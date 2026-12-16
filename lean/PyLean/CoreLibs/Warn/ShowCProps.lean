@@ -29,24 +29,33 @@ def lineArg : Option String → O
   | some sl => .str sl
   | none => .none
 
+/-- The same `filename` object as the two printers see it: an exact str is `O.str` to Python and
+`StrArg.exact` to C; a str subclass is another object `O.obj j` to Python, whose `str()` is the
+`__str__` C's first write calls (`StrArg.str`). -/
+def FnView (E : Fmt.OEnv) (fn : StrArg) (pf : O) : Prop :=
+  (pf = .str fn.data ∧ fn.str = .ok fn.data) ∨ (∃ j, pf = .obj j ∧ E.str j = fn.str)
+
 /-- The two printers see the same world: `format(o, '')` is `str(o)` (`object.__format__`, the
-documented convention for an empty format spec), the file's `write` returns, `linecache` imports
-and reads the line `display_source_line` reads. -/
-def SameWorld (F : Fmt.FEnv) (k : Nat) (readLine : String → Int → Option String) (filename : String)
-    (lineno : Int) : Prop :=
+documented convention for an empty format spec; for a str subclass `str.__format__` with an empty
+spec is `str(o)` too, Objects/unicode_formatter.c:1801-1807 and :1778-1789), the file's `write`
+returns, `linecache` imports and reads, for the object Python has, the line `display_source_line`
+reads for the file name's data. -/
+def SameWorld (F : Fmt.FEnv) (k : Nat) (readLine : String → Int → Option String) (fn : StrArg)
+    (pf : O) (lineno : Int) : Prop :=
   (∀ j, F.E.fmt j = F.E.str j) ∧ (∀ t, F.E.write k t = .ok ()) ∧ F.lcImport = .ok () ∧
-  F.getline (.str filename) (.int lineno) = .ok (lcLine readLine filename lineno)
+  F.getline pf (.int lineno) = .ok (lcLine readLine fn.data lineno)
 
 /-- C's fallback printer writes what Python's `_showwarnmsg_impl` writes, the text of
 `formatwarning(message, category, filename, lineno, line)`, `line` being the source line C got
 from `module_globals` (:1337, passed on as `WarningMessage`'s line, :774): for every message,
-category, file name, line number and source line, in the same world (`SameWorld`). Refuted. -/
+category, file name (a str or a str subclass, `FnView`), line number and source line, in the same
+world (`SameWorld`). Refuted. -/
 def ShowWarningTwin : Prop :=
-  ∀ (F : Fmt.FEnv) (k : Nat) (readLine : String → Int → Option String) (filename : String)
+  ∀ (F : Fmt.FEnv) (k : Nat) (readLine : String → Int → Option String) (fn : StrArg) (pf : O)
     (lineno : Int) (text category : O) (sourceline : Option String) (s : String),
-    HierOk F.H → SameWorld F k readLine filename lineno →
-    formatwarning F text category (.str filename) (.int lineno) (lineArg sourceline) = .ok s →
-    String.join (showWarning F.E (some (.obj k)) readLine filename lineno text category sourceline).written = s
+    HierOk F.H → FnView F.E fn pf → SameWorld F k readLine fn pf lineno →
+    formatwarning F text category pf (.int lineno) (lineArg sourceline) = .ok s →
+    String.join (showWarning F.E (some (.obj k)) readLine fn lineno text category sourceline).written = s
 
 /-- The counterexample's world: `UserWarning` is object 0, every write returns, no file. -/
 def wE : Fmt.OEnv where
@@ -72,22 +81,22 @@ def wF : Fmt.FEnv where
 loader gave it, with its four spaces (measured on 3.15.2, bug
 corelibs-warnings-c-show-warning-sourceline). -/
 theorem showWarningTwin_refuted : ¬ ShowWarningTwin := fun h => by
-  have e := h wF 0 (fun _ _ => none) "m.py" 2 (.str "hello") (.obj 0) (some "    x = 1")
-    "m.py:2: UserWarning: hello\n  x = 1\n" builtinHier_ok
+  have e := h wF 0 (fun _ _ => none) (StrArg.exact "m.py") (.str "m.py") 2 (.str "hello") (.obj 0) (some "    x = 1")
+    "m.py:2: UserWarning: hello\n  x = 1\n" builtinHier_ok (Or.inl ⟨rfl, rfl⟩)
     ⟨fun _ => rfl, fun _ => rfl, rfl, by decide +kernel⟩ (by decide +kernel)
   revert e
   decide +kernel
 
 /-- The C output in that counterexample, exactly. -/
 theorem showWarningTwin_witness :
-    showWarning wE (some (.obj 0)) (fun _ _ => none) "m.py" 2 (.str "hello") (.obj 0) (some "    x = 1") =
+    showWarning wE (some (.obj 0)) (fun _ _ => none) (StrArg.exact "m.py") 2 (.str "hello") (.obj 0) (some "    x = 1") =
       ⟨false, ["m.py", ":2: ", "UserWarning", ": ", "hello", "\n", "    x = 1", "\n"]⟩ := by
   decide +kernel
 
 /-- A blank source line: Python shows nothing (`''` is false), C writes an empty line. -/
 theorem showWarningTwin_refuted_blank : ¬ ShowWarningTwin := fun h => by
-  have e := h wF 0 (fun _ _ => none) "m.py" 2 (.str "hello") (.obj 0) (some "")
-    "m.py:2: UserWarning: hello\n" builtinHier_ok
+  have e := h wF 0 (fun _ _ => none) (StrArg.exact "m.py") (.str "m.py") 2 (.str "hello") (.obj 0) (some "")
+    "m.py:2: UserWarning: hello\n" builtinHier_ok (Or.inl ⟨rfl, rfl⟩)
     ⟨fun _ => rfl, fun _ => rfl, rfl, by decide +kernel⟩ (by decide +kernel)
   revert e
   decide +kernel
@@ -98,28 +107,28 @@ has no surrounding whitespace beyond the leading spaces, tabs and form feeds bot
 three). Then the C fallback writes exactly `formatwarning`'s text, and does not report a lost
 `sys.stderr`. -/
 def ShowWarningTwinNarrow : Prop :=
-  ∀ (F : Fmt.FEnv) (k : Nat) (readLine : String → Int → Option String) (filename : String)
+  ∀ (F : Fmt.FEnv) (k : Nat) (readLine : String → Int → Option String) (fn : StrArg) (pf : O)
     (lineno : Int) (text category : O) (s : String),
-    HierOk F.H → SameWorld F k readLine filename lineno →
-    (∀ l, srcRead readLine filename lineno = some l → pyStrip l.toList = l.toList.dropWhile cIndent) →
-    formatwarning F text category (.str filename) (.int lineno) .none = .ok s →
-    String.join (showWarning F.E (some (.obj k)) readLine filename lineno text category none).written = s ∧
-    (showWarning F.E (some (.obj k)) readLine filename lineno text category none).lost = false
+    HierOk F.H → FnView F.E fn pf → SameWorld F k readLine fn pf lineno →
+    (∀ l, srcRead readLine fn.data lineno = some l → pyStrip l.toList = l.toList.dropWhile cIndent) →
+    formatwarning F text category pf (.int lineno) .none = .ok s →
+    String.join (showWarning F.E (some (.obj k)) readLine fn lineno text category none).written = s ∧
+    (showWarning F.E (some (.obj k)) readLine fn lineno text category none).lost = false
 
 /-- Without the whitespace condition: refuted, a line `'x = 1 '` read from the file keeps its
 trailing space in C's output and loses it in Python's. -/
 def ShowWarningTwinAnyLine : Prop :=
-  ∀ (F : Fmt.FEnv) (k : Nat) (readLine : String → Int → Option String) (filename : String)
+  ∀ (F : Fmt.FEnv) (k : Nat) (readLine : String → Int → Option String) (fn : StrArg) (pf : O)
     (lineno : Int) (text category : O) (s : String),
-    HierOk F.H → SameWorld F k readLine filename lineno →
-    formatwarning F text category (.str filename) (.int lineno) .none = .ok s →
-    String.join (showWarning F.E (some (.obj k)) readLine filename lineno text category none).written = s
+    HierOk F.H → FnView F.E fn pf → SameWorld F k readLine fn pf lineno →
+    formatwarning F text category pf (.int lineno) .none = .ok s →
+    String.join (showWarning F.E (some (.obj k)) readLine fn lineno text category none).written = s
 
 def wF2 : Fmt.FEnv := { wF with getline := fun _ _ => .ok (.str "x = 1 \n") }
 
 theorem showWarningTwinAnyLine_refuted : ¬ ShowWarningTwinAnyLine := fun h => by
-  have e := h wF2 0 (fun _ _ => some "x = 1 ") "m.py" 2 (.str "hello") (.obj 0)
-    "m.py:2: UserWarning: hello\n  x = 1\n" builtinHier_ok
+  have e := h wF2 0 (fun _ _ => some "x = 1 ") (StrArg.exact "m.py") (.str "m.py") 2 (.str "hello") (.obj 0)
+    "m.py:2: UserWarning: hello\n  x = 1\n" builtinHier_ok (Or.inl ⟨rfl, rfl⟩)
     ⟨fun _ => rfl, fun _ => rfl, rfl, by decide +kernel⟩ (by decide +kernel)
   revert e
   decide +kernel
@@ -152,13 +161,25 @@ theorem writeObj_obj (E : Fmt.OEnv) (k : Nat) (hw : ∀ t, E.write k t = .ok ())
   unfold writeObj
   cases h : strO E v <;> simp [writeAttr, writeO, hw, bind, Except.bind, pure, Except.pure]
 
+theorem writeVal_obj (E : Fmt.OEnv) (k : Nat) (hw : ∀ t, E.write k t = .ok ()) (sv : Py String) :
+    writeVal E (.obj k) sv = sv := by
+  unfold writeVal
+  cases sv <;> simp [writeAttr, writeO, hw, bind, Except.bind, pure, Except.pure]
+
+/-- `str()` of the file name is the same on both sides. -/
+theorem fnView_str (E : Fmt.OEnv) (fn : StrArg) (pf : O) (h : FnView E fn pf) :
+    strO E pf = fn.str := by
+  rcases h with ⟨rfl, h⟩ | ⟨j, rfl, h⟩
+  · exact h.symm
+  · exact h
+
 /-- The header writes, :689-700. -/
-def hdrW (E : Fmt.OEnv) (f : O) (filename : String) (lineno : Int) (name text : O) : List (Py String) :=
-  [writeObj E f (.str filename), writeStr E f (":" ++ toString lineno ++ ": "), writeObj E f name,
+def hdrW (E : Fmt.OEnv) (f : O) (filename : StrArg) (lineno : Int) (name text : O) : List (Py String) :=
+  [writeVal E f filename.str, writeStr E f (":" ++ toString lineno ++ ": "), writeObj E f name,
     writeStr E f ": ", writeObj E f text, writeStr E f "\n"]
 
 theorem showWarning_some (E : Fmt.OEnv) (f : O) (readLine : String → Int → Option String)
-    (filename : String) (lineno : Int) (text category n : O) (sl : Option String)
+    (filename : StrArg) (lineno : Int) (text category n : O) (sl : Option String)
     (hn : nameO E category = .ok n) :
     showWarning E (some f) readLine filename lineno text category sl =
       if !(writes (hdrW E f filename lineno n text)).2 then ⟨false, (writes (hdrW E f filename lineno n text)).1⟩
@@ -166,7 +187,8 @@ theorem showWarning_some (E : Fmt.OEnv) (f : O) (readLine : String → Int → O
         | some sl => match writeObj E f (.str sl) with
           | .ok s => ⟨false, (writes (hdrW E f filename lineno n text)).1 ++ s :: (writes [writeStr E f "\n"]).1⟩
           | .error _ => ⟨false, (writes (hdrW E f filename lineno n text)).1⟩
-        | none => ⟨false, (writes (hdrW E f filename lineno n text)).1 ++ displaySourceLine E readLine f filename lineno⟩ := by
+        | none => ⟨false, (writes (hdrW E f filename lineno n text)).1 ++
+            displaySourceLine E readLine f filename.data lineno⟩ := by
   unfold showWarning
   rw [hn]
   rfl
@@ -183,40 +205,43 @@ theorem display_obj (E : Fmt.OEnv) (k : Nat) (hw : ∀ t, E.write k t = .ok ())
   · cases readLine filename lineno <;> simp [writeStr, writeObj_obj E k hw, strO_str, writes]
 
 theorem showWarningTwinNarrow_proven : ShowWarningTwinNarrow := by
-  intro F k readLine filename lineno text category s hH ⟨hfs, hw, hli, hgl⟩ hstrip hs
+  intro F k readLine fn pf lineno text category s hH hv ⟨hfs, hw, hli, hgl⟩ hstrip hs
   rw [(formatwarning_proven F text category _ _ _ hH).1] at hs
   have hfo := fmtO_eq_strO F.E hfs
   obtain ⟨_, _, h1⟩ := bind_ok_inv hs
   obtain ⟨n, hn, h2⟩ := bind_ok_inv h1
   obtain ⟨parts, hp, h3⟩ := bind_ok_inv h2
   obtain ⟨t, ht, h4⟩ := map_ok_inv h3
-  rw [hfo, hfo, hfo, hfo] at hp
+  rw [hfo, hfo, hfo, hfo, fnView_str F.E fn pf hv] at hp
+  cases hf : fn.str with
+  | error e => simp [hf, List.mapM_cons, bind, Except.bind] at hp
+  | ok fs =>
   cases hl : intStr lineno with
-  | error e => simp [strO_str, strO_int, hl, List.mapM_cons, bind, Except.bind] at hp
+  | error e => simp [hf, strO_int, hl, List.mapM_cons, bind, Except.bind] at hp
   | ok ls =>
   have hls : ls = toString lineno := by
     unfold intStr at hl; split at hl <;> simp_all
   subst hls
   cases hnm : strO F.E n with
-  | error e => simp [strO_str, strO_int, hl, hnm, List.mapM_cons, bind, Except.bind] at hp
+  | error e => simp [hf, strO_int, hl, hnm, List.mapM_cons, bind, Except.bind] at hp
   | ok nm =>
   cases htx : strO F.E text with
-  | error e => simp [strO_str, strO_int, hl, hnm, htx, List.mapM_cons, bind, Except.bind] at hp
+  | error e => simp [hf, strO_int, hl, hnm, htx, List.mapM_cons, bind, Except.bind] at hp
   | ok tx =>
-  simp [strO_str, strO_int, hl, hnm, htx, List.mapM_cons, bind, Except.bind, pure, Except.pure] at hp
+  simp [hf, strO_int, hl, hnm, htx, List.mapM_cons, bind, Except.bind, pure, Except.pure] at hp
   subst hp
-  rw [showWarning_some F.E (.obj k) readLine filename lineno text category n none hn]
-  simp only [hdrW, writeStr, writeObj_obj F.E k hw, strO_str, hnm, htx, writes, Bool.not_true,
-    ite_false, Bool.false_eq_true]
+  rw [showWarning_some F.E (.obj k) readLine fn lineno text category n none hn]
+  simp only [hdrW, writeStr, writeObj_obj F.E k hw, writeVal_obj F.E k hw, hf, strO_str, hnm, htx,
+    writes, Bool.not_true, ite_false, Bool.false_eq_true]
   rw [display_obj F.E k hw]
-  have hsrc : srcLine F ⟨text, category, .str filename, .int lineno, .none, .none, .none, .none, .none⟩ =
-      .ok (lcLine readLine filename lineno) := by
+  have hsrc : srcLine F ⟨text, category, pf, .int lineno, .none, .none, .none, .none, .none⟩ =
+      .ok (lcLine readLine fn.data lineno) := by
     simp [srcLine, hli, hgl]
   rw [hsrc] at ht
   subst h4
   refine ⟨?_, by simp⟩
   unfold lcLine at ht
-  cases hr : srcRead readLine filename lineno with
+  cases hr : srcRead readLine fn.data lineno with
   | none =>
     have h0 : (!("" : String).isEmpty) = false := by decide
     simp [hr, lineTxt, truthO, h0, Except.bind] at ht
@@ -244,16 +269,16 @@ It prints `lost sys.stderr` exactly when `category.__name__` was read and `sys.s
 `module_globals` and every write returning, it writes the header and then that line exactly as the
 loader gave it, indentation and all, and a newline. -/
 def StopsCore : Prop :=
-  ∀ (E : Fmt.OEnv) (stderr : Option O) (readLine : String → Int → Option String) (filename : String)
+  ∀ (E : Fmt.OEnv) (stderr : Option O) (readLine : String → Int → Option String) (filename : StrArg)
     (lineno : Int) (text category : O) (sourceline : Option String),
     (showWarning E stderr readLine filename lineno text category sourceline).written <+:
       (showWarning (okE E) stderr readLine filename lineno text category sourceline).written ∧
     ((showWarning E stderr readLine filename lineno text category sourceline).lost = true ↔
       ((∃ n, nameO E category = .ok n) ∧ stderr = none)) ∧
-    (∀ k sl n nm tx, (∀ t, E.write k t = .ok ()) → nameO E category = .ok n → strO E n = .ok nm →
-      strO E text = .ok tx →
+    (∀ k sl n fs nm tx, (∀ t, E.write k t = .ok ()) → filename.str = .ok fs →
+      nameO E category = .ok n → strO E n = .ok nm → strO E text = .ok tx →
       (showWarning E (some (.obj k)) readLine filename lineno text category (some sl)).written =
-        [filename, ":" ++ toString lineno ++ ": ", nm, ": ", tx, "\n", sl, "\n"])
+        [fs, ":" ++ toString lineno ++ ": ", nm, ": ", tx, "\n", sl, "\n"])
 
 /-- One write against the same write with `write` returning: the same, or an error. -/
 def Weaker (a b : Py String) : Prop := a = b ∨ ∃ e, a = .error e
@@ -267,18 +292,23 @@ theorem strO_okE (E : Fmt.OEnv) (v : O) : strO (okE E) v = strO E v := by cases 
 
 theorem nameO_okE (E : Fmt.OEnv) (v : O) : nameO (okE E) v = nameO E v := by cases v <;> rfl
 
-theorem writeObj_weaker (E : Fmt.OEnv) (f v : O) : Weaker (writeObj E f v) (writeObj (okE E) f v) := by
-  unfold Weaker writeObj
+theorem writeVal_weaker (E : Fmt.OEnv) (f : O) (sv : Py String) :
+    Weaker (writeVal E f sv) (writeVal (okE E) f sv) := by
+  unfold Weaker writeVal
   cases f with
   | obj k =>
-    simp only [writeAttr, strO_okE]
-    cases h : strO E v with
+    simp only [writeAttr]
+    cases h : sv with
     | error e => left; simp [bind, Except.bind]
     | ok s =>
       cases hw : E.write k s with
       | ok u => left; simp [bind, Except.bind, writeO, hw, okE]
       | error e => right; exact ⟨e, by simp [bind, Except.bind, writeO, hw]⟩
   | _ => left; simp [writeAttr, bind, Except.bind]
+
+theorem writeObj_weaker (E : Fmt.OEnv) (f v : O) : Weaker (writeObj E f v) (writeObj (okE E) f v) := by
+  rw [writeObj_eq, writeObj_eq, strO_okE]
+  exact writeVal_weaker E f (strO E v)
 
 theorem writes_prefix : ∀ (ws ws' : List (Py String)), WeakerL ws ws' →
     (writes ws).1 <+: (writes ws').1 ∧ ((writes ws).2 = true → writes ws = writes ws')
@@ -297,13 +327,13 @@ theorem writes_prefix : ∀ (ws ws' : List (Py String)), WeakerL ws ws' →
           rw [ih.2 h]
     · exact ⟨by simp [writes], fun h => by simp [writes] at h⟩
 
-theorem hdr_weaker (E : Fmt.OEnv) (f : O) (filename : String) (lineno : Int) (n text : O) :
+theorem hdr_weaker (E : Fmt.OEnv) (f : O) (filename : StrArg) (lineno : Int) (n text : O) :
     WeakerL (hdrW E f filename lineno n text) (hdrW (okE E) f filename lineno n text) := by
-  simp only [hdrW, writeStr, WeakerL, writeObj_weaker, and_self]
+  simp only [hdrW, writeStr, WeakerL, writeVal_weaker, writeObj_weaker, and_self]
 
 /-- Every outcome after the header starts with the header. -/
 theorem out_from_hdr (E : Fmt.OEnv) (f : O) (readLine : String → Int → Option String)
-    (filename : String) (lineno : Int) (text category n : O) (sl : Option String)
+    (filename : StrArg) (lineno : Int) (text category n : O) (sl : Option String)
     (hn : nameO E category = .ok n) :
     (writes (hdrW E f filename lineno n text)).1 <+:
       (showWarning E (some f) readLine filename lineno text category sl).written := by
@@ -364,7 +394,7 @@ theorem stopsCore_proven : StopsCore := by
         unfold displaySourceLine
         split
         · exact List.prefix_refl _
-        · cases readLine filename lineno with
+        · cases readLine filename.data lineno with
           | none => exact List.prefix_refl _
           | some l =>
             simp only
@@ -382,9 +412,9 @@ theorem stopsCore_proven : StopsCore := by
         · cases sourceline with
           | some sl => simp only; split <;> simp
           | none => simp
-  · intro k sl n nm tx hw hn hnm htx
+  · intro k sl n fs nm tx hw hfs hn hnm htx
     rw [showWarning_some E (.obj k) readLine filename lineno text category n (some sl) hn]
-    simp [hdrW, writeStr, writeObj_obj E k hw, strO_str, htx, hnm, writes]
+    simp [hdrW, writeStr, writeObj_obj E k hw, writeVal_obj E k hw, hfs, strO_str, htx, hnm, writes]
 
 /-- Whether `f.write(t)` returns, for the file object `k`. -/
 def pk (E : Fmt.OEnv) (k : Nat) (t : String) : Bool :=
@@ -396,7 +426,7 @@ def pk (E : Fmt.OEnv) (k : Nat) (t : String) : Bool :=
 to the first whose text the file refuses (a write that raises ends the output, :689-700 and
 traceback.c:616-627, and a failed source-line write also stops the newline after it, :724-726). -/
 def PartialWrites : Prop :=
-  ∀ (E : Fmt.OEnv) (k : Nat) (readLine : String → Int → Option String) (filename : String)
+  ∀ (E : Fmt.OEnv) (k : Nat) (readLine : String → Int → Option String) (filename : StrArg)
     (lineno : Int) (text category : O) (sourceline : Option String),
     (showWarning E (some (.obj k)) readLine filename lineno text category sourceline).written =
       (showWarning (okE E) (some (.obj k)) readLine filename lineno text category sourceline).written.takeWhile
@@ -427,6 +457,38 @@ theorem writes_map (E : Fmt.OEnv) (k : Nat) : ∀ vs : List O,
           simp [writeObj, writeAttr, writeO, hs, hp, bind, Except.bind, pure, Except.pure]
         have hpk : pk E k s = true := by simp [pk, hp]
         simp only [writes, this, ih, List.takeWhile_cons, hpk, ite_true, List.all_cons, Bool.true_and]
+
+theorem writes_mapV (E : Fmt.OEnv) (k : Nat) : ∀ vs : List (Py String),
+    writes (vs.map (writeVal E (.obj k))) =
+      ((writes vs).1.takeWhile (pk E k), (writes vs).2 && (writes vs).1.all (pk E k))
+  | [] => rfl
+  | v :: vs => by
+    have ih := writes_mapV E k vs
+    simp only [List.map_cons]
+    cases v with
+    | error e =>
+      have : writeVal E (.obj k) (.error e) = .error e := by
+        simp [writeVal, writeAttr, bind, Except.bind]
+      simp [writes, this]
+    | ok s =>
+      cases hp : E.write k s with
+      | error e =>
+        have : writeVal E (.obj k) (.ok s) = .error e := by
+          simp [writeVal, writeAttr, writeO, hp, bind, Except.bind]
+        have hpk : pk E k s = false := by simp [pk, hp]
+        simp [writes, this, hpk]
+      | ok u =>
+        have : writeVal E (.obj k) (.ok s) = .ok s := by
+          simp [writeVal, writeAttr, writeO, hp, bind, Except.bind, pure, Except.pure]
+        have hpk : pk E k s = true := by simp [pk, hp]
+        simp only [writes, this, ih, List.takeWhile_cons, hpk, ite_true, List.all_cons, Bool.true_and]
+
+theorem writes_mapV_okE (E : Fmt.OEnv) (k : Nat) (vs : List (Py String)) :
+    writes (vs.map (writeVal (okE E) (.obj k))) = writes vs := by
+  have : (vs.map (writeVal (okE E) (.obj k))) = vs := by
+    have h : writeVal (okE E) (.obj k) = id := funext (writeVal_obj (okE E) k (fun _ => rfl))
+    rw [h, List.map_id]
+  rw [this]
 
 theorem writes_map_okE (E : Fmt.OEnv) (k : Nat) (vs : List O) :
     writes (vs.map (writeObj (okE E) (.obj k))) = writes (vs.map (strO E)) := by
@@ -464,11 +526,11 @@ theorem takeWhile_all {p : String → Bool} {xs : List String} (h : xs.all p = t
 
 /-- `showWarning` after `category.__name__` gave `n`, the header as the six values written. -/
 theorem showWarning_hdr (E : Fmt.OEnv) (k : Nat) (readLine : String → Int → Option String)
-    (filename : String) (lineno : Int) (text category n : O) (sl : Option String)
+    (filename : StrArg) (lineno : Int) (text category n : O) (sl : Option String)
     (hn : nameO E category = .ok n) :
     hdrW E (.obj k) filename lineno n text =
-      [O.str filename, O.str (":" ++ toString lineno ++ ": "), n, O.str ": ", text, O.str "\n"].map
-        (writeObj E (.obj k)) := rfl
+      [filename.str, .ok (":" ++ toString lineno ++ ": "), strO E n, .ok ": ", strO E text, .ok "\n"].map
+        (writeVal E (.obj k)) := rfl
 
 theorem partialWrites_proven : PartialWrites := by
   intro E k readLine filename lineno text category sourceline
@@ -482,9 +544,9 @@ theorem partialWrites_proven : PartialWrites := by
     showWarning_some (okE E) (.obj k) readLine filename lineno text category n sourceline hn',
     showWarning_hdr E k readLine filename lineno text category n sourceline hn,
     showWarning_hdr (okE E) k readLine filename lineno text category n sourceline hn',
-    writes_map, writes_map_okE]
-  generalize writes ([O.str filename, O.str (":" ++ toString lineno ++ ": "), n, O.str ": ", text,
-    O.str "\n"].map (strO E)) = R
+    writes_mapV, writes_mapV_okE, strO_okE, strO_okE]
+  generalize writes [filename.str, .ok (":" ++ toString lineno ++ ": "), strO E n, .ok ": ",
+    strO E text, .ok "\n"] = R
   obtain ⟨hdr, ok⟩ := R
   cases ok with
   | false => simp
@@ -543,7 +605,7 @@ theorem partialWrites_proven : PartialWrites := by
       unfold displaySourceLine
       split
       · rfl
-      · cases readLine filename lineno with
+      · cases readLine filename.data lineno with
         | none => rfl
         | some l =>
           simp only [writeStr]

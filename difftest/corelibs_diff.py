@@ -18933,7 +18933,9 @@ def warn_run_fmtarea1(case):
 # module_globals=G) with an "always" filter. Objects: text 20 (str raises), 21 (str is 'T21');
 # categories 30 UserWarning, 31 (__name__ raises), 32 (__name__ is 42), 33 (__name__ is object 20); sys.stderr a recorder
 # (its write raises OSError for the text `fail`), None, deleted, or a str. G's loader gives the lines
-# `src`; the file wcs_m.py in the working directory has the lines `file`.
+# `src`; the file wcs_m.py in the working directory has the lines `file`. The file name is an exact str or
+# an instance of a str subclass (`fnsub`) whose __str__ is inherited, returns 'OTHER', '<string>', a str
+# subclass 'SUB', raises ValueError, or returns 5.
 WARN_CS_CHARS = ["x", "=", "1", " ", " ", "\t", "#", "é", "　", "y"]
 WARN_CS_FCHARS = WARN_CS_CHARS + ["\x0c", "\x0b", "\x85", " ", "\xa0"]
 
@@ -18949,12 +18951,13 @@ def warn_gen_cshow(rng):
          "filename": rng.choice(["wcs_m.py", "wcs_m.py", "nofile.py", "<string>", "<wcs_m.py>", "", "<x"]),
          "lineno": rng.choice([-1, 0, 1, 1, 2, 2, 3, 4, 5, 7, 2**31 - 1, -2**31]),
          "stderr": rng.choice(["rec"] * 12 + ["none", "del", "s"]),
+         "fnsub": rng.choice(["exact"] * 6 + ["same", "other", "ang", "sub", "raise", "nonstr"]),
          "mg": rng.random() < .5,
          "src": [warn_gen_csline(rng, WARN_CS_CHARS) for _ in range(rng.randint(0, 5))] + ["end"],
          "file": None if rng.random() < .2 else
          [warn_gen_csline(rng, WARN_CS_FCHARS) for _ in range(rng.randint(0, 5))] + ["end"]}
     c["fail"] = rng.choice([None] * 10 + [c["filename"], ":%d: " % c["lineno"], ": ", "\n", "  ", "UserWarning",
-                            "hello", "T21", "42", "None", rng.choice(c["src"]),
+                            "hello", "T21", "42", "None", "OTHER", "SUB", "<string>", rng.choice(c["src"]),
                             rng.choice(c["file"] or ["end"]).lstrip(" \t\x0c")])
     return c
 
@@ -18987,6 +18990,27 @@ class T21:
     def __str__(self):
         return "T21"
 OBJ = {20: T20(), 21: T21(), 30: UserWarning, 31: W31, 32: W32, 33: W33}
+class FSame(str):
+    pass
+class FOther(str):
+    def __str__(self):
+        return "OTHER"
+class FAng(str):
+    def __str__(self):
+        return "<string>"
+class Plain(str):
+    pass
+class FSub(str):
+    def __str__(self):
+        return Plain("SUB")
+class FRaise(str):
+    def __str__(self):
+        raise ValueError("fs")
+class FNonStr(str):
+    def __str__(self):
+        return 5
+FN = {"exact": str, "same": FSame, "other": FOther, "ang": FAng, "sub": FSub, "raise": FRaise,
+      "nonstr": FNonStr}
 def obj(v):
     if v is None or isinstance(v, str):
         return v
@@ -18999,7 +19023,7 @@ class Rec:
     def write(self, s):
         if s == fail:
             raise OSError("w")
-        out.append(s)
+        out.append(str.__str__(s))
 G = None
 if c["mg"]:
     src = "\n".join(c["src"])
@@ -19021,7 +19045,8 @@ elif se == "del":
 else:
     sys.stderr = "s"
 try:
-    warnings.warn_explicit(obj(c["text"]), obj(c["category"]), c["filename"], c["lineno"], module="m",
+    warnings.warn_explicit(obj(c["text"]), obj(c["category"]), FN[c.get("fnsub", "exact")](c["filename"]),
+                           c["lineno"], module="m",
                            registry=None, module_globals=G)
     r = "ok"
 except BaseException as e:

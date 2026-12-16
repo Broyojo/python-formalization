@@ -7,7 +7,8 @@ import PyLean.CoreLibs.Warn.ShowC
 (`__name__` is object 20, whose `str` raises);
 `sys.stderr` is object 40, a recorder whose `write` raises `OSError` for the text `fail`, or
 `None`, deleted, or a str. The source line is what `get_source_line` takes from the lines `src`
-(`module_globals`, :1213-1296), and `readLine` reads the lines `file` of `wcs_m.py`. -/
+(`module_globals`, :1213-1296), and `readLine` reads the lines `file` of `wcs_m.py`. The file name
+is an exact str or a str subclass instance (`fnsub`). -/
 
 namespace PyLean.CoreLibs.Warn
 
@@ -53,7 +54,17 @@ def runCShow (j : Json) : Except String Json := do
     | .error _ => pure none
   let readLine : String → Int → Option String := fun fn ln =>
     if fn = "wcs_m.py" then (file.bind fun ls => nthLine ls ln) else none
-  let r := ShowC.showWarning (csE fail) stderr readLine filename lineno text cat sourceline
+  -- `fnsub`: the file name passed as an exact str or as an instance of a str subclass whose
+  -- `__str__` is inherited, returns `'OTHER'`, `'<string>'`, a str subclass `'SUB'`, raises
+  -- `ValueError`, or returns `5` (`TypeError`)
+  let fn : ShowC.StrArg := match optStr j "fnsub" "exact" with
+    | "other" => ⟨filename, .ok "OTHER"⟩
+    | "ang" => ⟨filename, .ok "<string>"⟩
+    | "sub" => ⟨filename, .ok "SUB"⟩
+    | "raise" => ⟨filename, .error (.valueError "fs")⟩
+    | "nonstr" => ⟨filename, .error (.typeError "nonstr")⟩
+    | _ => ShowC.StrArg.exact filename
+  let r := ShowC.showWarning (csE fail) stderr readLine fn lineno text cat sourceline
   return Json.mkObj [("ok", Json.arr #[Json.arr (r.written.map jStr).toArray, toJson r.lost, jStr "ok"])]
 
 def showCHandler : Handler := fun fn j =>
