@@ -7,6 +7,7 @@ import PyLean.TextLibs.BinasciiB32c
 import PyLean.TextLibs.BinasciiB32d
 import PyLean.TextLibs.BinasciiA85b
 import PyLean.TextLibs.BinasciiB85g
+import PyLean.TextLibs.BinasciiB85h
 import PyLean.TextLibs.BinasciiCrc
 import PyLean.TextLibs.CsvRoundTrip
 import PyLean.TextLibs.ReParseProps
@@ -1384,6 +1385,11 @@ def binasciiExactEntries : List Entry := [
     source := "Modules/binascii.c:1071-1255; docs of a2b_ascii85 (foldspaces, adobe, ignorechars, canonical)", status := .proven
     prop := ``A85Exact, thm := some ``a85Exact_proven
     notes := "specA85 (TextLibs/BinasciiA85b.lean) reads the input by groups with takeWhile, not a byte at a time; the proof goes through a85_filter (exact, no message has a position). Wrong bodies rejected on 3.15.2 by decide witnesses: the frame kept (b'<~z!!~>'), no all-zero check under canonical (b'!!!!!'), a fold accepted inside a group (b'!!z'), a one-digit group accepted (b'!'), overflow unchecked (b'uuuuu'), the padding-bits check missing (b'!#'), y folded without foldspaces." },
+  { id := "textlibs-binascii-base85-exact", pyFile := "Modules/binascii.c", pyFns := ["binascii_a2b_base85_impl"]
+    statement := "a2b_base85(s, alphabet=, ignorechars=, canonical=) is specB85 for every byte string and every option, messages and their positions included: the alphabet type and length checks; then the digits with their raw indices and the first byte that is neither a digit nor ignored; by groups of five digits, 'bad Base85 character at position i' (i that byte's raw index) when it comes before the group's fifth digit, else 'Base85 overflow in hunk starting at byte j' for a group of value 2**32 or more, j the raw index of its fifth digit rounded down to a multiple of 5; after the last whole group, the bad byte if any, else the last group of m < 5 digits padded with 84, its overflow at (len(s) + 4 - m) // 5 * 5, Incomplete at m = 1, Non-zero padding bits with canonical, m - 1 bytes."
+    source := "Modules/binascii.c:1404-1534; docs of a2b_base85 (alphabet, ignorechars, canonical)", status := .proven
+    prop := ``B85Exact, thm := some ``b85Exact_proven
+    notes := "specB85 (TextLibs/BinasciiB85h.lean) is written on the list of digits with their raw indices (dIdx) and the first bad byte (badAt), five digits at a time, not a byte at a time. Every position is the raw index, ignored bytes counted, as the C computes data->len - ascii_len (:1466, :1477); for the overflow that is the index of the fifth digit, a padding digit past the end for the last group, // 5 * 5, so with ignored bytes it need not be where the hunk starts (b' ~~~~~' says 5); cosmetic, not recorded. Wrong bodies rejected on 3.15.2 and main by decide witnesses: the bad position off by one from 2 up (b'00\"' says 2, b'0\\n0\\n\"' with ignorechars=b'\\n' says 4), the overflow of a padded last group at 0 (b'|N\\n' with ignorechars=b'\\n' says 5), a bad byte inside an overflowing group reported after it (b'~~~~\"~' says position 4) or one after it reported first (b'~~~~~\"' overflows at 0)." },
   { id := "textlibs-binascii-base85-filter", pyFile := "Modules/binascii.c", pyFns := ["binascii_a2b_base85_impl"]
     statement := "a2b_base85(s, alphabet=a, ignorechars=g, canonical=k) gives the bytes of a2b_base85 on s with the ignored bytes (non-alphabet bytes in g) removed and no ignorechars, or the same error, up to the position named in a 'bad Base85 character' or 'Base85 overflow' message; for every byte string and every option."
     source := "Modules/binascii.c:1404-1534; docs of a2b_base85 (ignorechars)", status := .proven

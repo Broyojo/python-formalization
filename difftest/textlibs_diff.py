@@ -929,6 +929,32 @@ class BinasciiArea(Codec):
             c["d"] = cls.sprinkle(r, [r.randrange(256) for _ in range(r.choice(list(range(0, 21))))],
                                   [0, 0, 0, 0, 32, 32, 32, 32], r.choice([0, 4, 8]))
             c["wrapcol"] = r.choice(list(range(0, 13)) + [2**64 - 1, 2**64, -1])
+        if fn == "a2b_base85" and r.random() < 0.4:
+            a = alpha_dec(c.get("alpha"))
+            d85, c["ig"] = cls.b85_positions(r, a if isinstance(a, bytes) else None)
+            c["d"] = {"b": d85}
+
+    @staticmethod
+    def b85_positions(r, alpha):
+        """a2b_base85 input for the positions in its messages: an overflowing group (or a padded last
+        group that overflows, like b'|N') at every group index, ignored bytes interleaved anywhere, and a
+        bad byte mostly at raw index 2 or more."""
+        al = list(alpha) if alpha and len(alpha) == 85 else list(binascii.BASE85_ALPHABET)
+        ng = r.randint(0, 5)
+        b = [r.choice(al[-3:] if r.random() < 0.3 else al) for _ in range(5 * ng + r.choice([0, 0, 1, 2, 3, 4]))]
+        if r.random() < 0.6:
+            g = r.randint(0, len(b) // 5)
+            hi = r.choice([[al[84]] * 5, [al[82], al[84], al[84], al[84], al[84]], [al[82], al[23]], [al[82], al[23], al[84]],
+                           [al[84], al[84]], [al[84]] * 4])
+            b[5 * g:5 * g + len(hi)] = hi
+        igs = r.choice([[10], [10, 13, 32], [32], [10, 32]])
+        for _ in range(r.choice([0, 1, 2, 3, 5, 8])):
+            b.insert(r.randint(0, len(b)), r.choice(igs))
+        if r.random() < 0.4:
+            bad = [x for x in [34, 46, 44, 39, 0, 128, 255, 92] if x not in al and x not in igs]
+            lo = min(2, len(b)) if r.random() < 0.85 else 0
+            b.insert(r.randint(lo, len(b)), r.choice(bad))
+        return b, ({"b": igs} if r.random() < 0.85 else r.choice([None, {"b": []}]))
 
     @staticmethod
     def sprinkle(r, b, pool, k):
