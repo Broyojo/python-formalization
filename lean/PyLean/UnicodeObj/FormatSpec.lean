@@ -215,7 +215,7 @@ returns `previous` and does not advance, so nothing after a NUL is ever read). `
 the platform modelled (x86-64, `CHAR_MAX` = 127): `case CHAR_MAX` (:41-43) is the byte 127, and the
 `default` branch (:44-49) stores a byte from 128 up as the negative `ch = byte - 256` in `previous`,
 advances `i` and returns that negative length. Its only reader is the `while ((len = ...) > 0)` test
-of `_PyUnicode_InsertThousandsGrouping` (:193), which ends the loop on it as it does on 0, and the
+of `_PyUnicode_InsertThousandsGrouping` (:196), which ends the loop on it as it does on 0, and the
 generator is not called again, so `previous` is never read after it: the model returns 0 there. -/
 def groupNext (grouping : List Nat) (i prev : Nat) : Nat × Nat × Nat :=
   match grouping[i]? with

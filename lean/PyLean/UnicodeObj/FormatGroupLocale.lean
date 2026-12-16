@@ -11,8 +11,8 @@ the rest. `docGroupR` writes that out by recursion on the string, without the ge
 Two corner cases are CPython's, both stated with the source: a NUL with no size before it (an empty
 grouping, the C locale's) groups nothing, as `previous` starts at 0 (:26); and `char` is signed on
 the platform modelled (x86-64), so a byte from 128 up is a negative size, which ends grouping like
-`CHAR_MAX` (`while ((len = ...) > 0)`, :193). The fixed groupings of `,` and `_` are the strings
-`"\3"` and `"\4"` (:1059-1063), and `no_grouping` is `{CHAR_MAX}` (:1014).
+`CHAR_MAX` (`while ((len = ...) > 0)`, :196). The fixed groupings of `,` and `_` are the strings
+`"\3"` and `"\4"` (:1052-1057), and `no_grouping` is `{CHAR_MAX}` (:1014).
 
 `min_width` is the documented zero padding: the fewest leading zeros that make the grouped digits at
 least `min_width` long.
@@ -536,7 +536,7 @@ theorem zeroGroupedB_nonpos (gr : List Nat) (sep ds : Str) (w : Int) (hw : w ≤
 
 /-- `GroupGenerator_next` as `_PyUnicode_InsertThousandsGrouping` drives it, for every grouping
 string `gr` (any bytes: sizes, `CHAR_MAX`, bytes from 128 up, NULs anywhere), separator and
-`min_width`. Backwards (the integer part, unicode_formatter.c:850-855 and :973-978): the digits
+`min_width`. Backwards (the integer part, unicode_formatter.c:852-856 and :952-956): the digits
 with the fewest leading zeros that reach `min_width`, grouped as `docGroupR` reads the string, and
 the count it returns is the length of that text. Forwards (the fraction, :822-826 and :985-988,
 whose `min_width` is the fraction's length): the fraction grouped from the left as `docGroupL` reads
