@@ -15666,6 +15666,10 @@ def calstat_ndpair(n):
 def calstat_nd2(rng):
     """[class name, mu, sigma] of an instance; sigma may be negative (set through __setstate__)."""
     cls = rng.choice(["NormalDist", "NormalDist", "Sub", "N2"])
+    if rng.random() < 0.15:
+        # names past the %.50s / %.100s cuts of the C TypeErrors, multibyte at the cut
+        cls = rng.choice(["\u00e9" * 30, "A" * 60, "A" * 49 + "\u00e9", "\u00e9" * 60, "A" * 99 + "\u00e9",
+                          "\u00e9" * 120])
     mu = rng.choice([0.0, 1.0, -2.5, rng.uniform(-10, 10), 1e300, 0.1, -0.0, float("nan"), float("inf")])
     sigma = rng.choice([1.0, 0.5, 2.0, 0.0, rng.uniform(0.01, 10), 3.0, 1e-300, -1.0, -0.0, float("nan"),
                         float("inf"), 1e-160])

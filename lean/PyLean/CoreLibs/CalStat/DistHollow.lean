@@ -187,7 +187,7 @@ def FloatConvExact : Prop :=
   (∀ s, toFloat (.str s) =
     Flt.ofF64 <$> PyLean.Binary64.PyFloat_FromString (.str (s.toList.map Char.toNat))) ∧
   toFloat .none = .error (.typeError "~float() argument must be a string or a real number, not 'NoneType'") ∧
-  (∀ t, toFloat (.other t) = .error (.typeError s!"~float() argument must be a string or a real number, not '{t}'")) ∧
+  (∀ t, toFloat (.other t) = .error (.typeError s!"~float() argument must be a string or a real number, not '{Binary64.tpCut 200 t}'")) ∧
   (∀ n d, toFloat (.abc n d) = .error (.typeError "~float() argument must be a string or a real number, not 'abc'"))
 
 theorem floatConvExact_proven : FloatConvExact :=
@@ -220,7 +220,7 @@ def ssizeCount : Val → Py Int
   | .int k => if k < -2 ^ 63 || 2 ^ 63 ≤ k then
       .error (.overflowError "Python int too large to convert to C ssize_t")
     else .ok k
-  | v => .error (.typeError s!"'{v.tyName}' object cannot be interpreted as an integer")
+  | v => .error (.typeError s!"'{v.tpName 200}' object cannot be interpreted as an integer")
 
 /-- `NormalDist.samples(n, seed=seed)`, statistics.py:1251-1257. `rnd = random.random if seed is None
 else random.Random(seed).random` comes first: `Random.seed` (Lib/random.py:128-174) refuses a seed
@@ -247,7 +247,7 @@ def NDSamplesFull : Prop :=
   (∀ k, ssizeCount (.int k) = if k < -2 ^ 63 || 2 ^ 63 ≤ k then
       .error (.overflowError "Python int too large to convert to C ssize_t") else .ok k) ∧
   (∀ v, (∀ k, v ≠ .int k) →
-    ssizeCount v = .error (.typeError s!"'{v.tyName}' object cannot be interpreted as an integer")) ∧
+    ssizeCount v = .error (.typeError s!"'{v.tpName 200}' object cannot be interpreted as an integer")) ∧
   ∀ (L : Libm) (X : ND) (n seed : Val) (rnd : Nat → Flt),
     ndSamplesFull L X n seed rnd =
       if !seedOk seed then

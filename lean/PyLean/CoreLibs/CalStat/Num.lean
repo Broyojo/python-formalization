@@ -218,6 +218,43 @@ def Val.tyName (v : Val) : String :=
   | .dec _ => "decimal.Decimal"
   | _ => v.cls.name
 
+/-- `'%.<n>s'` of `Py_TYPE(x)->tp_name` in a C `PyErr_Format`: `unicode_fromformat_write_utf8`,
+Objects/unicodeobject.c:2623-2661, keeps the longest prefix of whole characters whose UTF-8 fits in
+`n` bytes (`Binary64.tpCut`). Only `.other t` carries an arbitrary name; the other names are fixed
+ASCII of at most 15 bytes, which every precision used here (50, 100, 200) keeps whole
+(`Val.tpName_eq_cut`). -/
+def Val.tpName (n : Nat) (v : Val) : String :=
+  match v with
+  | .other t => Binary64.tpCut n t
+  | v => v.tyName
+
+theorem Val.tpName_eq_cut (v : Val) :
+    v.tpName 50 = Binary64.tpCut 50 v.tyName ∧ v.tpName 100 = Binary64.tpCut 100 v.tyName ∧
+      v.tpName 200 = Binary64.tpCut 200 v.tyName := by
+  have hc : ∀ s ∈ ["int", "float", "Fraction", "decimal.Decimal", "str", "NoneType", "abc"],
+      s = Binary64.tpCut 50 s ∧ s = Binary64.tpCut 100 s ∧ s = Binary64.tpCut 200 s := by
+    decide +kernel
+  cases v with
+  | other t => exact ⟨rfl, rfl, rfl⟩
+  | int _ => exact hc "int" (by simp)
+  | flt _ => exact hc "float" (by simp)
+  | frac _ => exact hc "Fraction" (by simp)
+  | dec _ => exact hc "decimal.Decimal" (by simp)
+  | str _ => exact hc "str" (by simp)
+  | none => exact hc "NoneType" (by simp)
+  | abc _ _ => exact hc "abc" (by simp)
+
+/-- `%.100s` cuts an `.other` name by UTF-8 bytes, not characters: 'é'*60 (120 bytes) shows 50
+characters and 'A'*99 + 'é' (101 bytes) drops the 'é' (both checked on 3.15.2). -/
+theorem Val.tpName_witness :
+    (Val.other (String.ofList (List.replicate 60 'é'))).tpName 100 =
+        String.ofList (List.replicate 50 'é') ∧
+      (Val.other (String.ofList (List.replicate 99 'A' ++ ['é']))).tpName 100 =
+        String.ofList (List.replicate 99 'A') ∧
+      (Val.other (String.ofList (List.replicate 30 'é'))).tpName 50 =
+        String.ofList (List.replicate 25 'é') := by
+  decide +kernel
+
 structure PyN where
   cls : Cls
   v : Val
@@ -226,7 +263,7 @@ structure PyN where
 def Val.toN (v : Val) : PyN := ⟨v.cls, v⟩
 
 def unsupported (sym : String) (a b : Val) : PyExc :=
-  .typeError s!"~unsupported operand type(s) for {sym}: '{a.tyName}' and '{b.tyName}'"
+  .typeError s!"~unsupported operand type(s) for {sym}: '{a.tpName 100}' and '{b.tpName 100}'"
 
 structure ArithOp where
   sym : String
@@ -371,7 +408,7 @@ def vltPy (a b : Val) : Py Bool :=
       if (a.isDec || b.isDec) && (a.ext == some .nan || b.ext == some .nan) then
         .error (cmpNanErr (a.isSnan || b.isSnan))
       else .ok (vlt a b)
-    else .error (.typeError s!"~'<' not supported between instances of '{a.tyName}' and '{b.tyName}'")
+    else .error (.typeError s!"~'<' not supported between instances of '{a.tpName 100}' and '{b.tpName 100}'")
 
 def vlePy (a b : Val) : Py Bool := do
   let r ← vltPy a b
@@ -419,7 +456,7 @@ def toFloat (v : Val) : Py Flt :=
   | .dec .snan => .error (.valueError "cannot convert signaling NaN to float")
   | .dec d => .ok (decToFlt d)
   | .str s => floatOfStr s
-  | a => .error (.typeError s!"~float() argument must be a string or a real number, not '{a.tyName}'")
+  | a => .error (.typeError s!"~float() argument must be a string or a real number, not '{a.tpName 200}'")
 
 /-! ### What each `decimal` implementation shows -/
 
@@ -479,7 +516,7 @@ theorem decSignalsShown_proven : DecSignalsShown := by
 def asDouble (v : Val) : Py Flt :=
   match v with
   | .str _ | .none | .other _ | .abc _ _ =>
-    .error (.typeError s!"~must be real number, not {v.tyName}")
+    .error (.typeError s!"~must be real number, not {v.tpName 50}")
   | v => toFloat v
 
 /-- `math.fabs(x)`. -/

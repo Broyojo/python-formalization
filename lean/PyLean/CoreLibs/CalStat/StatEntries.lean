@@ -83,11 +83,11 @@ def statisticsEntries : List Entry := [
     "X - Y and X - c for every operand, as for __add__ with the means subtracted."
     "statistics.py:1396-1398" ``NDSubExact ``ndSubExact_proven,
   st "nd-mul-exact" ["NormalDist.__mul__"]
-    "X * c for every operand: NormalDist(mu * c, sigma * fabs(c)) for a number, the str and operator TypeErrors, and for an instance Y the __rmul__ round trip followed by fabs's TypeError naming Y's class."
-    "statistics.py:1406" ``NDMulExact ``ndMulExact_proven,
+    "X * c for every operand: NormalDist(mu * c, sigma * fabs(c)) for a number, the str and operator TypeErrors, and for an instance Y the __rmul__ round trip followed by fabs's TypeError naming Y's class cut to 50 UTF-8 bytes (PyFloat_AsDouble's %.50s; a multibyte character at the cut dropped)."
+    "statistics.py:1406; Objects/floatobject.c:273-274" ``NDMulExact ``ndMulExact_proven,
   st "nd-div-exact" ["NormalDist.__truediv__"]
-    "X / c for every operand: NormalDist(mu / c, sigma / fabs(c)) for a number (ZeroDivisionError first for zero), TypeError for non-numbers and for an instance."
-    "statistics.py:1414" ``NDDivExact ``ndDivExact_proven,
+    "X / c for every operand: NormalDist(mu / c, sigma / fabs(c)) for a number (ZeroDivisionError first for zero), TypeError for non-numbers and for an instance (binop_type_error's '%.100s': type names cut to 100 UTF-8 bytes)."
+    "statistics.py:1414; Objects/abstract.c:998-1008" ``NDDivExact ``ndDivExact_proven,
   st "nd-repr-exact" ["NormalDist.__repr__"]
     "repr(X) is type(X).__name__ + '(mu=' + repr(mu) + ', sigma=' + repr(sigma) + ')'."
     "statistics.py:1443" ``NDReprExact ``ndReprExact_proven,

@@ -34,7 +34,7 @@ def NormalDistInitExact : Prop :=
     | .dec .nan => .error (cmpNanErr false)
     | .dec .snan => .error (cmpNanErr true)
     | .str _ | .none | .other _ | .abc _ _ =>
-      .error (.typeError s!"~'<' not supported between instances of '{sigma.tyName}' and '{"float"}'")
+      .error (.typeError s!"~'<' not supported between instances of '{sigma.tpName 100}' and '{"float"}'")
     | _ =>
       if vlt sigma (.flt Flt.pz) then .error (statErr "sigma must be non-negative")
       else
@@ -81,7 +81,7 @@ def NDSamplesExact : Prop :=
     ndSamples L X n rnd =
       match n with
       | .int k => (List.range k.toNat).mapM (fun i => normalDistInvCdf L (rnd i) X.mu X.sigma)
-      | v => .error (.typeError s!"'{v.tyName}' object cannot be interpreted as an integer")
+      | v => .error (.typeError s!"'{v.tpName 200}' object cannot be interpreted as an integer")
 
 theorem ndSamplesExact_proven : NDSamplesExact := by
   intro L X n rnd
@@ -183,7 +183,7 @@ def NDInvCdfExact : Prop :=
     | .dec .nan => .error (cmpNanErr false)
     | .dec .snan => .error (cmpNanErr true)
     | .str _ | .none | .other _ | .abc _ _ =>
-      .error (.typeError s!"'<=' not supported between instances of '{p.tyName}' and 'float'")
+      .error (.typeError s!"'<=' not supported between instances of '{p.tpName 100}' and 'float'")
     | _ =>
       if vle p (.flt (.zero false)) || vle (.flt (.fin 1)) p then
         .error (statErr "p must be in the range 0.0 < p < 1.0")
@@ -209,7 +209,7 @@ def NDQuantilesExact : Prop :=
     | .int k => (rangeI 1 k).mapM (fun i => match intTrueDiv i k with
         | .error e => .error e
         | .ok q => inv (.flt q))
-    | v => .error (.typeError s!"'{v.tyName}' object cannot be interpreted as an integer")
+    | v => .error (.typeError s!"'{v.tpName 200}' object cannot be interpreted as an integer")
 
 theorem mapM_congr' {α β : Type} (f g : α → Py β) :
     ∀ l : List α, (∀ a ∈ l, f a = g a) → l.mapM f = l.mapM g
@@ -507,14 +507,15 @@ theorem ndSubExact_proven : NDSubExact := by
 `NormalDist(mu * x, sigma * fabs(x))`; a `str` is the sequence-repeat `TypeError`; another non-number
 the operator's `TypeError`; an instance `Y` first builds `Y * mu` through `Y.__rmul__` (which can
 raise `StatisticsError` for a negative `sigma` of `Y`) and then `fabs(Y)` raises `TypeError` naming
-`Y`'s class. -/
+`Y`'s class: `math_1` calls `PyFloat_AsDouble` (Objects/floatobject.c:273-274, "must be real number,
+not %.50s"), so the name is cut to 50 UTF-8 bytes (`Binary64.tpCut 50`). -/
 def NDMulExact : Prop :=
   ∀ (X : NDObj) (o : NDArg), ndMul X o =
     match o with
     | .nd Y =>
       if Flt.lt (Flt.mul Y.d.sigma (Flt.abs X.d.mu)) (.zero false) then
         .error (statErr "sigma must be non-negative")
-      else .error (.typeError s!"must be real number, not {Y.cls}")
+      else .error (.typeError s!"must be real number, not {Binary64.tpCut 50 Y.cls}")
     | .val (.str _) => .error (.typeError "can't multiply sequence by non-int of type 'float'")
     | .val c => match mixF c with
       | none => .error (unsupported "*" (.flt X.d.mu) c)
@@ -552,11 +553,12 @@ theorem ndMulExact_proven : NDMulExact := by
 /-- `NormalDist.__truediv__`, statistics.py:1414, for every operand: a number `x` gives
 `NormalDist(mu / x, sigma / fabs(x))`, `mu / x` raising `ZeroDivisionError` first for a zero `x`;
 another non-instance raises the operator's `TypeError`; an instance raises `TypeError` because
-`float / NormalDist` has no reflected method. -/
+`float / NormalDist` has no reflected method: `binop_type_error` (Objects/abstract.c:998-1008,
+`'%.100s'`) cuts the class name to 100 UTF-8 bytes (`Binary64.tpCut 100`). -/
 def NDDivExact : Prop :=
   ∀ (X : NDObj) (o : NDArg), ndDiv X o =
     match o with
-    | .nd Y => .error (.typeError s!"unsupported operand type(s) for /: 'float' and '{Y.cls}'")
+    | .nd Y => .error (.typeError s!"unsupported operand type(s) for /: 'float' and '{Binary64.tpCut 100 Y.cls}'")
     | .val c => match mixF c with
       | none => .error (unsupported "/" (.flt X.d.mu) c)
       | some (.error e) => .error e
@@ -604,6 +606,19 @@ theorem ndDivExact_proven : NDDivExact := by
       rw [← divKey X y]
       cases fltDiv X.d.mu y <;> (try rfl) <;> (cases fltDiv X.d.sigma (Flt.abs y) <;> rfl)
     | _ => rfl
+
+/-- The class name in the `*` and `/` errors is cut by UTF-8 bytes, a multibyte character that
+straddles the cut dropped: a subclass named 'é'*30 (60 bytes) shows 25 'é' after "must be real
+number, not " and all 30 in the `/` error; 'A'*60 shows 50 'A' in the first; 'é'*60 shows 50 'é' in
+the `/` error; 'A'*99 + 'é' (101 bytes) loses the 'é' there (all checked on 3.15.2). -/
+theorem ndCut_witness :
+    Binary64.tpCut 50 (String.ofList (List.replicate 30 'é')) = String.ofList (List.replicate 25 'é') ∧
+    Binary64.tpCut 100 (String.ofList (List.replicate 30 'é')) = String.ofList (List.replicate 30 'é') ∧
+    Binary64.tpCut 50 (String.ofList (List.replicate 60 'A')) = String.ofList (List.replicate 50 'A') ∧
+    Binary64.tpCut 100 (String.ofList (List.replicate 60 'é')) = String.ofList (List.replicate 50 'é') ∧
+    Binary64.tpCut 100 (String.ofList (List.replicate 99 'A' ++ ['é'])) =
+      String.ofList (List.replicate 99 'A') := by
+  decide +kernel
 
 /-! ## `__repr__` -/
 

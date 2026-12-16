@@ -35,7 +35,7 @@ def hLeZero (h : Val) : Py Bool :=
   | .dec .snan => .error (cmpNanErr true)
   | h =>
     if h.ordered then .ok (vle h (.flt Flt.pz))
-    else .error (.typeError s!"'<=' not supported between instances of '{h.tyName}' and 'float'")
+    else .error (.typeError s!"'<=' not supported between instances of '{h.tpName 100}' and 'float'")
 
 /-- `repr(int)` with the 4300-digit limit (Objects/longobject.c `long_to_decimal_string_internal`). -/
 def intReprPy (i : Int) : Py String :=
@@ -94,14 +94,14 @@ subclass of int, float, Fraction or Decimal that does not override it computes a
 def opN (f : Val → Val → Py Val) (sym : String) (a b : PyN) : Py Val :=
   match f a.v b.v with
   | .error (.typeError _) =>
-    .error (.typeError s!"~unsupported operand type(s) for {sym}: '{tyNameN a}' and '{tyNameN b}'")
+    .error (.typeError s!"~unsupported operand type(s) for {sym}: '{Binary64.tpCut 100 (tyNameN a)}' and '{Binary64.tpCut 100 (tyNameN b)}'")
   | r => r
 
 /-- `a < b` on operands with their classes; the `TypeError` names their own types. -/
 def vltPyN (a b : PyN) : Py Bool :=
   match vltPy a.v b.v with
   | .error (.typeError _) =>
-    .error (.typeError s!"~'<' not supported between instances of '{tyNameN a}' and '{tyNameN b}'")
+    .error (.typeError s!"~'<' not supported between instances of '{Binary64.tpCut 100 (tyNameN a)}' and '{Binary64.tpCut 100 (tyNameN b)}'")
   | r => r
 
 /-- `sorted(xs)` of numbers with the fallible `<` (`vltPyN`). -/
@@ -140,7 +140,7 @@ def vabs (v : Val) : Py Val :=
   | .dec .nan => .ok (.dec .nan)
   | .dec (.inf _) => .ok (.dec (.inf false))
   | .dec (.fin q) => .ok (.dec (.fin (decRound (if q < 0 then -q else q))))
-  | v => .error (.typeError s!"~bad operand type for abs(): '{v.tyName}'")
+  | v => .error (.typeError s!"~bad operand type for abs(): '{v.tpName 200}'")
 
 /-- `x ** n` for a float `x` and an int `n >= 1` (the kernels' 2, 3, 5, 7): `float_pow`,
 Objects/floatobject.c:687-803, with `iw = n` an integer, so the `iw` NaN/infinity branches and the
@@ -183,7 +183,7 @@ def vpowN (L : Libm) (v : Val) (n : Nat) : Py Val :=
   | .flt x => .flt <$> floatPowI L x n
   | .frac q => .ok (.frac (q ^ n))
   | .dec d => .dec <$> decPowN d n
-  | v => .error (.typeError s!"~unsupported operand type(s) for ** or pow(): '{v.tyName}' and 'int'")
+  | v => .error (.typeError s!"~unsupported operand type(s) for ** or pow(): '{v.tpName 100}' and 'int'")
 
 /-- A float constant as a `sumprod` operand. -/
 def fN (x : Flt) : PyN := (Val.flt x).toN
@@ -589,12 +589,12 @@ def KdeExact : Prop :=
   (∀ (f : Val → Val → Py Val) (sym : String) (a b : PyN), opN f sym a b =
     match f a.v b.v with
     | .error (.typeError _) =>
-      .error (.typeError s!"~unsupported operand type(s) for {sym}: '{tyNameN a}' and '{tyNameN b}'")
+      .error (.typeError s!"~unsupported operand type(s) for {sym}: '{Binary64.tpCut 100 (tyNameN a)}' and '{Binary64.tpCut 100 (tyNameN b)}'")
     | r => r) ∧
   (∀ a b : PyN, vltPyN a b =
     match vltPy a.v b.v with
     | .error (.typeError _) =>
-      .error (.typeError s!"~'<' not supported between instances of '{tyNameN a}' and '{tyNameN b}'")
+      .error (.typeError s!"~'<' not supported between instances of '{Binary64.tpCut 100 (tyNameN a)}' and '{Binary64.tpCut 100 (tyNameN b)}'")
     | r => r) ∧
   (∀ (K : Val → Py Val) (h x p : PyN), kTerm K h x p = do K (← opN vdiv "/" (← opN vsub "-" x p).toN h)) ∧
   (∀ (L : Libm) (data : List PyN) (h : PyN) (kernel : String),

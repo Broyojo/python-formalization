@@ -55,7 +55,7 @@ def vleFlt (a : Val) (b : Flt) : Py Bool :=
   | .dec .nan => .error (cmpNanErr false)
   | .dec .snan => .error (cmpNanErr true)
   | .str _ | .none | .other _ | .abc _ _ =>
-    .error (.typeError s!"'<=' not supported between instances of '{a.tyName}' and 'float'")
+    .error (.typeError s!"'<=' not supported between instances of '{a.tpName 100}' and 'float'")
   | a => .ok (vle a (.flt b))
 
 /-- `x1._mu * x2` for a non-instance `x2`: `float * str` is the sequence-repeat error. -/
@@ -79,20 +79,23 @@ def ndSub (X : NDObj) : NDArg → Py NDObj
 
 /-- `NormalDist.__mul__`, statistics.py:1400-1406 (also `__rmul__`, :1430). With an instance `x2`,
 `x1._mu * x2` is `float.__mul__` returning `NotImplemented` and then `x2.__rmul__(x1._mu)`, which is
-`x2.__mul__(x1._mu)`, a new `NormalDist`; then `fabs(x2)` raises `TypeError`. -/
+`x2.__mul__(x1._mu)`, a new `NormalDist`; then `fabs(x2)` raises `TypeError` from
+`PyFloat_AsDouble` (Objects/floatobject.c:273-274, "must be real number, not %.50s": `tp_name` cut
+to 50 UTF-8 bytes, `Binary64.tpCut`). -/
 def ndMul (X : NDObj) : NDArg → Py NDObj
   | .nd Y => do
     let _ ← ndNew (.flt (Flt.mul Y.d.mu X.d.mu)) (.flt (Flt.mul Y.d.sigma (Flt.abs X.d.mu)))
-    throw (.typeError s!"must be real number, not {Y.cls}")
+    throw (.typeError s!"must be real number, not {Binary64.tpCut 50 Y.cls}")
   | .val c => do
     let m ← fltMulVal X.d.mu c
     let f ← mathFabs c
     ndNew (.flt m) (.flt (Flt.mul X.d.sigma f))
 
 /-- `NormalDist.__truediv__`, statistics.py:1408-1414. With an instance `x2`, `x1._mu / x2` finds no
-`__rtruediv__` and raises. -/
+`__rtruediv__` and raises `binop_type_error` (Objects/abstract.c:998-1008, `'%.100s'`: `tp_name` cut
+to 100 UTF-8 bytes). -/
 def ndDiv (X : NDObj) : NDArg → Py NDObj
-  | .nd Y => .error (.typeError s!"unsupported operand type(s) for /: 'float' and '{Y.cls}'")
+  | .nd Y => .error (.typeError s!"unsupported operand type(s) for /: 'float' and '{Binary64.tpCut 100 Y.cls}'")
   | .val c => do
     let m ← vdiv (.flt X.d.mu) c
     let f ← mathFabs c
@@ -123,7 +126,7 @@ def ndInvCdf (L : Libm) (X : ND) (p : Val) : Py Flt := do
 def rangeFrom1 (n : Val) : Py (List Int) :=
   match n with
   | .int k => .ok (rangeI 1 k)
-  | v => .error (.typeError s!"'{v.tyName}' object cannot be interpreted as an integer")
+  | v => .error (.typeError s!"'{v.tpName 200}' object cannot be interpreted as an integer")
 
 /-- `NormalDist.quantiles`, statistics.py:1287-1296: `invCdf` is `self.inv_cdf`, looked up on
 `type(self)`, so a subclass may override it and return anything. -/
@@ -187,7 +190,7 @@ def ndOverlap (L : Libm) (A : NDView) : Option NDOvArg → Py Flt
 def ndSamples (L : Libm) (X : ND) (n : Val) (rnd : Nat → Flt) : Py (List Flt) :=
   match n with
   | .int k => (List.range k.toNat).mapM (fun i => normalDistInvCdf L (rnd i) X.mu X.sigma)
-  | v => .error (.typeError s!"'{v.tyName}' object cannot be interpreted as an integer")
+  | v => .error (.typeError s!"'{v.tpName 200}' object cannot be interpreted as an integer")
 
 /-- `NormalDist.__repr__`, statistics.py:1442-1443. -/
 def ndRepr (X : NDObj) : String := ND.repr X.cls X.d
