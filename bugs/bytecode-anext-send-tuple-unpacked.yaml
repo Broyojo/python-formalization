@@ -13,7 +13,8 @@ summary: |
   into the arguments. So `anext(ait, default).send((1, 2))` calls the inner iterator's
   `send(1, 2)` and `send(())` calls `send()`. A coroutine awaiting `anext(ait, default)` hits this
   whenever its event loop resumes it with a tuple: `SEND` passes the value to the awaitable's
-  `send` method (`PyObject_CallMethodOneArg`), so the async generator gets a TypeError instead of
+  `send` method (`PyObject_CallMethodOneArg`, `PyIter_Send` Objects/abstract.c:2943-2945, reached
+  from `_SEND` Python/bytecodes.c:1708-1710), so the async generator gets a TypeError instead of
   the tuple. Without a default (`anext(ait)` returns the `__anext__` awaitable itself) the tuple
   arrives intact.
 likelihood: |
@@ -78,9 +79,10 @@ duplicates:
     - {number: 131666, state: closed, relation: related, reason: "anextawaitable_close METH flags; not about send's argument"}
     - {number: 87917, state: closed, relation: related, reason: "await anext() returned None with a default; older, different"}
   queries: ["anext default send tuple", "anext_awaitable send", "anextawaitable", "anext default tuple",
-            "anext send takes exactly one argument", "gh search prs: anext default"]
+            "anext send takes exactly one argument", "gh search prs: anext default",
+            "review 2026-12-16 (unquoted words): anext send tuple; anextawaitable send; PyObject_CallMethod tuple argument anext; anext default send tuple; anext_awaitable send; anext takes exactly one argument; anext send; anext default send; PyObject_CallMethod tuple spread; PyObject_CallFunction O tuple unpacked; anext (top 30) -- no duplicate; nearest 89126 (anext_awaitable is not a collections.abc.Generator, closed, different)"]
   bugforge: "no anext entry in vendor/bugforge-results/README.md"
-  note: "Fixed on main as a side effect of gh-157361; would be a 3.15-only fix, like bytecode-anext-default-restarts-await, and goes in the same report."
+  note: "Fixed on main as a side effect of gh-157361 (type-feature, label 3.16, PR gh-157362 merged into main only, so not backported); 3.15 and 3.14 keep the C anext_awaitable, so a minimal C fix (PyObject_CallMethodOneArg for send) is the backport-relevant change, with gh-128078 (type-bug: a tuple default hit the same tuple-spread trap) as precedent for this bug class; would be a 3.15-only fix, like bytecode-anext-default-restarts-await, and goes in the same report."
 lean:
   property: PyLean.Bytecode.IterObj.AnextSendForwards
   theorem: PyLean.Bytecode.IterObj.anextSendForwards_refuted
