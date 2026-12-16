@@ -249,9 +249,10 @@ theorem resizeCompact_cases (A : Alloc) {u : SObj} (hu : BufOK u) {n : Int} (hn 
 /-! ## The writer's invariant -/
 
 /-- A readonly writer: `buffer` is a str it may not write to, and `size` is 0 so that the next
-`Prepare` copies it (unicode_writer.c:75-84). -/
+`Prepare` copies it (unicode_writer.c:75-84). It is a str, so its kind is canonical. -/
 def RO (w : CW) (b : SObj) : Prop :=
-  w.readonly = true ∧ w.kind = 0 ∧ w.size = 0 ∧ w.pos = b.chars.length ∧ 0 < w.pos
+  w.readonly = true ∧ w.kind = 0 ∧ w.size = 0 ∧ w.pos = b.chars.length ∧ 0 < w.pos ∧
+    b.maxv = limitOf (maxCharOf b.chars)
 
 /-- A writable writer: `kind` and `size` are the buffer's, `pos` within it, and the buffer is its
 own, or the empty singleton, which nothing is ever written to. -/
@@ -420,7 +421,7 @@ theorem prep_spec (A : Alloc) {w : CW} (hw : Inv w) {length : Int} {maxchar : Na
         (Or.inl rfl) (by rw [text_none hb, hp0]; simp) (by simp; omega) ?_ (by simp [hb]; omega)⟩
       intro _; rw [hm0]; simp
   · -- readonly: `size` is 0 and `pos` positive, so this is the resize + widen branch
-    obtain ⟨hr, hk, hs, hpe, hpp⟩ := hro
+    obtain ⟨hr, hk, hs, hpe, hpp, _⟩ := hro
     simp only [hb, hr, Bool.or_true, ↓reduceIte]
     have hgrow : w.pos + length > w.size := by omega
     simp only [hgrow, ↓reduceIte]
@@ -858,7 +859,7 @@ theorem step_str (A : Alloc) {w : CW} (hw : Inv w) {s : Str} (hv : ∀ c ∈ s, 
       rw [update_ro (b := ⟨s, strMaxv s, .arg⟩) rfl rfl]
       refine stepOK_ok hw ⟨by simp only; omega, hw.minLen, hw.minLen', hw.minChar,
         Or.inr ⟨_, rfl, ⟨strMaxv_lim s, fun c hc => mem_le_strMaxv hv hc, hl⟩, rfl,
-          Or.inl ⟨rfl, rfl, rfl, by simp only; omega, by simp only; omega⟩⟩⟩ ?_ ?_
+          Or.inl ⟨rfl, rfl, rfl, by simp only; omega, by simp only; omega, rfl⟩⟩⟩ ?_ ?_
       · rw [text_none hb, hwr]; simp only [text, List.nil_append]
         rw [show (w.pos + (s.length : Int)).toNat = s.length by omega, List.take_length]
       · simp only; rw [hz.2.2, Nat.zero_max, hwr]; simp only [strMaxv, limitOf_limitOf]
@@ -1043,7 +1044,8 @@ theorem step_ascii (A : Alloc) {w : CW} (hw : Inv w) {b : Bytes} {n : Int}
         Or.inr ⟨_, rfl, ⟨by rw [hum]; exact Or.inl rfl,
           by intro c hc; rw [huc] at hc; have := ha c hc; omega,
           by rw [huc]; exact hwl⟩, rfl,
-          Or.inl ⟨rfl, rfl, rfl, by simp only; rw [huc]; omega, by simp only; omega⟩⟩⟩ ?_ ?_
+          Or.inl ⟨rfl, rfl, rfl, by simp only; rw [huc]; omega, by simp only; omega,
+            by rw [hum, huc, hlim]⟩⟩⟩ ?_ ?_
       · rw [text_none hb]; simp only [text, List.nil_append]
         rw [show (w.pos + ((written (.ascii b n)).length : Int)).toNat = u.chars.length by
           rw [huc]; omega, List.take_length, huc]
@@ -1103,11 +1105,13 @@ theorem inv_congr {w w' : CW} (hw : Inv w) (hb : w'.buffer = w.buffer) (hp : w'.
     (hr : w'.readonly = w.readonly) (hc : w'.minChar = w.minChar) (hl : 0 ≤ w'.minLength)
     (hl' : w'.minLength ≤ ssizeMax) : Inv w' := by
   refine ⟨by rw [hp]; exact hw.pos, hl, hl', by rw [hc]; exact hw.minChar, ?_⟩
-  rcases hw.buf with ⟨h1, h2, h3, h4, h5, h6⟩ | ⟨b, h1, h2, h3, ⟨r1, r2, r3, r4, r5⟩ | ⟨r1, r2, r3, r4, r5⟩⟩
+  rcases hw.buf with ⟨h1, h2, h3, h4, h5, h6⟩ |
+    ⟨b, h1, h2, h3, ⟨r1, r2, r3, r4, r5, r6⟩ | ⟨r1, r2, r3, r4, r5⟩⟩
   · exact Or.inl ⟨by rw [hb, h1], by rw [hp, h2], by rw [hs, h3], by rw [hm, h4], by rw [hk, h5],
       by rw [hr, h6]⟩
   · exact Or.inr ⟨b, by rw [hb, h1], h2, by rw [hm, h3],
-      Or.inl ⟨by rw [hr, r1], by rw [hk, r2], by rw [hs, r3], by rw [hp, r4], by rw [hp]; exact r5⟩⟩
+      Or.inl ⟨by rw [hr, r1], by rw [hk, r2], by rw [hs, r3], by rw [hp, r4], by rw [hp]; exact r5,
+        r6⟩⟩
   · exact Or.inr ⟨b, by rw [hb, h1], h2, by rw [hm, h3],
       Or.inr ⟨by rw [hr, r1], by rw [hk, r2], by rw [hs, r3], by rw [hp, hs]; exact r4, r5⟩⟩
 
@@ -1175,5 +1179,164 @@ theorem run_inv (A : Alloc) : ∀ (ops : List CwOp) (w : CW), Inv w → (∀ op 
     · rw [heq]
       obtain ⟨i1, i2⟩ := ih w hw ht
       exact ⟨i1, fun hw' hc => i2 (fun o h => hw' o (List.mem_cons_of_mem _ h)) hc⟩
+
+/-! ## `_PyUnicodeWriter_Finish` -/
+
+theorem result_spec {u : SObj} (hne : u.chars ≠ []) (hlim : LimitVal u.maxv)
+    (ho : u.origin = .fresh) :
+    ((unicodeResult u).chars, kindOfMax (unicodeResult u).maxv) =
+        (⟨u.chars, u.maxv⟩ : UWriter).finish ∧ (unicodeResult u).origin ≠ .arg := by
+  obtain ⟨cs, m, o⟩ := u
+  simp only at hne hlim ho ⊢
+  subst ho
+  match cs, hne with
+  | [c], _ =>
+    by_cases hk : m ≤ 255
+    · have hk1 : kindOf m = 1 := by unfold kindOf; simp only [show m < 256 by omega, ↓reduceIte]
+      simp [unicodeResult, UWriter.finish, hk, hk1, latin1Obj, kindOfMax_limitOf]
+    · have hk1 : kindOf m ≠ 1 := by unfold kindOf; split <;> (try split) <;> omega
+      simp [unicodeResult, UWriter.finish, hk, hk1]
+  | c :: d :: t, _ =>
+    simp [unicodeResult, UWriter.finish]
+
+/-- What `Finish` returns: the text, with the kind `PyUnicodeWriter_Finish`'s model `UWriter.finish`
+gives it, and the very str a readonly writer holds. -/
+def FinishOK (w : CW) (p : CW × Py SObj) : Prop :=
+  p.1.buffer = none ∧ (p.2 = .error noMem ∨ ∃ o, p.2 = .ok o ∧
+    (o.chars, kindOfMax o.maxv) = (⟨text w, w.maxchar⟩ : UWriter).finish ∧
+    (w.readonly = true → w.buffer = some o) ∧ (w.readonly = false → o.origin ≠ .arg))
+
+theorem finish_spec (A : Alloc) {w : CW} (hw : Inv w) : FinishOK w (finish A w) := by
+  unfold finish
+  by_cases h0 : w.pos = 0
+  · simp only [h0, ↓reduceIte]
+    refine ⟨rfl, Or.inr ⟨_, rfl, ?_, ?_, ?_⟩⟩
+    · have : text w = [] := by
+        unfold text; split
+        · rfl
+        · rw [h0]; rfl
+      rw [this]; rfl
+    · intro hr
+      rcases hw.buf with ⟨_, _, _, _, _, h⟩ | ⟨b, _, _, _, ⟨_, _, _, _, hp, _⟩ | ⟨h, _⟩⟩
+      · rw [h] at hr; cases hr
+      · omega
+      · rw [h] at hr; cases hr
+    · intro _; simp [emptyObj]
+  simp only [h0, ↓reduceIte]
+  have hp := hw.pos
+  rcases hw.buf with ⟨_, hp0, _⟩ | ⟨b, hb, hbok, hmx, ⟨hr, _, _, hpe, hpp, hcan⟩ | ⟨hr, _, hs, hpl, ho⟩⟩
+  · omega
+  · rw [hb]
+    simp only [hr, ↓reduceIte]
+    refine ⟨rfl, Or.inr ⟨b, rfl, ?_, fun _ => hb, fun h => (by rw [hr] at h; cases h)⟩⟩
+    have ht : text w = b.chars := by
+      rw [text_some hb, show w.pos.toNat = b.chars.length by omega, List.take_length]
+    rw [ht, hmx, hcan]
+    unfold UWriter.finish
+    match hc : b.chars with
+    | [] => simp [hc] at hpe; omega
+    | [c] =>
+      simp only [maxCharOf_single, kindOfMax_limitOf]
+      split <;> rfl
+    | c :: d :: t => rfl
+  · rw [hb]
+    simp only [hr, Bool.false_eq_true, ↓reduceIte]
+    have hpn : ((w.pos.toNat : Nat) : Int) = w.pos := Int.toNat_of_nonneg hp
+    have hf : b.origin = .fresh := by
+      rcases ho with ho | ho
+      · exact ho
+      · rw [ho] at hs; simp at hs; omega
+    by_cases hlen : (b.chars.length : Int) ≠ w.pos
+    · rw [if_pos hlen]
+      rcases resizeCompact_cases A hbok (n := w.pos) (by omega) (by have := hw.pos_le; omega) with
+        he | ⟨u', he, hu', humx, huo, hul, hut⟩
+      · rw [he]; exact ⟨rfl, Or.inl rfl⟩
+      · rw [he]
+        have hut' : u'.chars = text w := by
+          rw [text_some hb, ← hut w.pos.toNat (by omega) (by omega)]
+          rw [List.take_of_length_le (by omega)]
+        have hne : u'.chars ≠ [] := by
+          intro h; rw [h] at hul; simp at hul; omega
+        obtain ⟨r1, r2⟩ := result_spec hne hu'.lim huo
+        refine ⟨rfl, Or.inr ⟨unicodeResult u', rfl, ?_, fun h => (by rw [hr] at h; cases h), fun _ => r2⟩⟩
+        rw [r1, hut', humx, hmx]
+    · rw [if_neg hlen]
+      have hne : b.chars ≠ [] := by
+        intro h; rw [h] at hlen; simp at hlen; omega
+      obtain ⟨r1, r2⟩ := result_spec hne hbok.lim hf
+      refine ⟨rfl, Or.inr ⟨unicodeResult b, rfl, ?_, fun h => (by rw [hr] at h; cases h), fun _ => r2⟩⟩
+      have ht : text w = b.chars := by
+        rw [text_some hb, show w.pos.toNat = b.chars.length by omega, List.take_length]
+      rw [r1, ht, hmx]
+
+/-! ## How a writer starts -/
+
+def Start.ok : Start → Bool
+  | .init | .create _ => true
+  | .buffer cs m => (m == 127 || m == 255 || m == 65535 || m == 0x10ffff) && cs.all (· ≤ m) &&
+      decide ((cs.length : Int) ≤ ssizeMax)
+
+/-- A start whose buffer, if any, is ASCII, as `PyUnicode_DecodeASCII` makes it. -/
+def Start.narrow : Start → Bool
+  | .buffer _ m => m == 127
+  | _ => true
+
+theorem inv_init : Inv init :=
+  ⟨Int.le_refl _, Int.le_refl _, by rw [ssizeMax_eq]; decide, by decide, Or.inl ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+
+theorem start_ok (A : Alloc) {st : Start} {w0 : CW} (hv : st.ok = true)
+    (h : Bodies.real.link.start A st = .ok w0) :
+    Inv w0 ∧ text w0 = [] ∧ (st.narrow = true → Canon w0) := by
+  cases st with
+  | init =>
+    simp only [Fns.start, Bodies.link, Bodies.real, Except.ok.injEq] at h
+    subst h
+    exact ⟨inv_init, rfl, fun _ => Or.inl rfl⟩
+  | create n =>
+    simp only [Fns.start, Bodies.link, Bodies.real] at h
+    unfold createB at h
+    by_cases hn : n < 0
+    · simp [hn] at h
+    simp only [hn, ↓reduceIte] at h
+    by_cases hA : A .writer = true
+    · simp [hA] at h
+    simp only [hA, Bool.false_eq_true, ↓reduceIte] at h
+    by_cases hn0 : n = 0
+    · subst hn0
+      have e : prepareM (prepareInternalB update) A init 0 127 = (init, .ok ()) := by
+        unfold prepareM; simp [init]
+      rw [e] at h; simp only [Except.ok.injEq] at h; subst h
+      exact ⟨inv_congr inv_init rfl rfl rfl rfl rfl rfl rfl (Int.le_refl _) (by rw [ssizeMax_eq]; decide),
+        rfl, fun _ => Or.inl rfl⟩
+    rcases prepM_spec A inv_init (length := n) (maxchar := 127) (by omega) (by decide) with ⟨hok, hm⟩ | he
+    · generalize prepareM (prepareInternalB update) A init n 127 = p at hok hm h
+      obtain ⟨w1, r1⟩ := p
+      simp only at hok hm; subst hok
+      simp only [Except.ok.injEq] at h
+      subst h
+      refine ⟨inv_congr hm.inv rfl rfl rfl rfl rfl rfl rfl hm.inv.minLen hm.inv.minLen', ?_, ?_⟩
+      · rw [text_congr (w' := { w1 with overallocate := true }) (w := w1) rfl rfl, hm.text]; rfl
+      · intro _
+        obtain ⟨_, _, hmx⟩ := hm.ready (by omega)
+        right
+        simp only
+        rw [text_congr (w' := { w1 with overallocate := true }) (w := w1) rfl rfl, hm.text, hmx]
+        simp [init, text, maxCharOf_nil, limitOf_eq]
+    · rw [he] at h; simp at h
+  | buffer cs m =>
+    simp only [Start.ok, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, List.all_eq_true,
+      decide_eq_true_eq] at hv
+    obtain ⟨⟨hm, hc⟩, hl⟩ := hv
+    simp only [Fns.start, Bodies.link, Bodies.real, Except.ok.injEq] at h
+    subst h
+    unfold initWithBufferB
+    rw [update_rw (b := ⟨cs, m, .fresh⟩) rfl rfl]
+    dsimp only
+    refine ⟨⟨Int.le_refl _, by simp, by simpa using hl, by simp, Or.inr ⟨_, rfl, ⟨by show LimitVal m; unfold LimitVal; omega, hc, hl⟩,
+      rfl, Or.inr ⟨rfl, rfl, rfl, by simp, Or.inl rfl⟩⟩⟩, by simp [text], ?_⟩
+    intro hn
+    simp only [Start.narrow, beq_iff_eq] at hn
+    right
+    simp [text, hn, maxCharOf_nil, limitOf_eq]
 
 end PyLean.UnicodeObj.WCore
