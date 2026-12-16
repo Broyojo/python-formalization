@@ -18,16 +18,36 @@ namespace PyLean.UnicodeObj
 
 open PyLean PyLean.Binary64
 
+/-- `PyOS_double_to_string` as 3.15 defines it, stated apart from the model's `doubleToString`: a
+precision of magnitude above `INT_MAX - 1024` (`DOUBLE_TO_STRING_PRECISION_MAX`, pystrtod.c:411) is
+refused with `ValueError("precision too big")` (pystrtod.c:1246-1251) whatever the value and code;
+any other gives the text of the digit producer. -/
+def docDts (x : F64) (code : Nat) (prec : Int) (fl : DtsFlags) : Py Str :=
+  if prec.natAbs > 2147483647 - 1024 then .error (.valueError "precision too big")
+  else match PyOS_double_to_string x code prec fl with
+    | none => .error .modelFuel
+    | some r => .ok (render r.1)
+
+theorem doubleToString_doc : doubleToString = docDts := by
+  funext x code prec fl
+  rw [doubleToString_eq, docDts]
+  by_cases h : prec.natAbs > 2147483647 - 1024
+  · have h' : prec > precisionMax ∨ prec < -precisionMax := by unfold precisionMax; omega
+    simp only [h, h', ↓reduceIte]
+  · have h' : ¬ (prec > precisionMax ∨ prec < -precisionMax) := by unfold precisionMax; omega
+    simp only [h, h', ↓reduceIte]
+    cases PyOS_double_to_string x code prec fl <;> rfl
+
 /-- The call of `PyOS_double_to_string` the docs describe for each float type. -/
 def docFloatBuf (x : F64) (f : FormatSpec) : Py Str :=
   let fl : DtsFlags := { alt := f.alternate, no_neg_0 := f.noNeg0 }
   if f.type = 0 then
-    if f.precision < 0 then doubleToString x 114 0 { fl with add_dot_0 := true }
-    else doubleToString x 103 f.precision { fl with add_dot_0 := true }
+    if f.precision < 0 then docDts x 114 0 { fl with add_dot_0 := true }
+    else docDts x 103 f.precision { fl with add_dot_0 := true }
   else if f.type = 37 then
     (fun b => b ++ [37]) <$>
-      doubleToString (F64.mul x (F64.ofInt 100)) 102 (if f.precision < 0 then 6 else f.precision) fl
-  else doubleToString x (if f.type = 110 then 103 else f.type) (if f.precision < 0 then 6 else f.precision) fl
+      docDts (F64.mul x (F64.ofInt 100)) 102 (if f.precision < 0 then 6 else f.precision) fl
+  else docDts x (if f.type = 110 then 103 else f.type) (if f.precision < 0 then 6 else f.precision) fl
 
 /-- What `format_float_internal` hands to `PyOS_double_to_string` (unicode_formatter.c:1409-1458)
 is what the docs ask for, for every float and every spec with a float type (the ones
@@ -40,6 +60,7 @@ theorem floatBufDoc_proven : FloatBufDoc := by
   intro x f ht
   simp only [List.mem_cons, List.mem_nil_iff, or_false] at ht
   unfold floatBuf docFloatBuf
+  rw [← doubleToString_doc]
   by_cases hp : f.precision < 0 <;>
   rcases ht with h | h | h | h | h | h | h | h | h <;>
   simp [h, hp, bind, Except.bind, pure, Except.pure, Functor.map, Except.map] <;>

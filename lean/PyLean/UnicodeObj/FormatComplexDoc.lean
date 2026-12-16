@@ -35,8 +35,8 @@ def docComplex (env : LocaleEnv) (re im : F64) (f : FormatSpec) : Py Str :=
     .error (.valueError "'=' alignment flag is not allowed in complex format specifier")
   else
     let fl : DtsFlags := { alt := f.alternate, no_neg_0 := f.noNeg0 }
-    doubleToString re (complexConv f).1 (complexConv f).2 fl >>= fun reBuf =>
-    doubleToString im (complexConv f).1 (complexConv f).2 fl >>= fun imBuf =>
+    docDts re (complexConv f).1 (complexConv f).2 fl >>= fun reBuf =>
+    docDts im (complexConv f).1 (complexConv f).2 fl >>= fun imBuf =>
     (if f.type = 110 then docLocaleStrings env else .ok ([46], [])) >>= fun p =>
     let lay (buf : Str) (g : FormatSpec) : Str :=
       if f.type = 110 then docFloatLayoutN p.1 p.2 env.grouping buf g else docFloatLayout buf g
@@ -138,6 +138,7 @@ theorem layout_fin (loc : LocaleFull) (reBuf imBuf : Str) (f : FormatSpec) (z : 
 theorem complexFormatDoc_proven : ComplexFormatDoc := by
   intro env re im f hf ht
   unfold formatComplexInternalL docComplex
+  rw [← doubleToString_doc]
   by_cases hp : f.precision > 2 ^ 31 - 1
   · rw [if_pos hp, if_pos hp]
   rw [if_neg hp, if_neg hp]

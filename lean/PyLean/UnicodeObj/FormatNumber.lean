@@ -176,11 +176,47 @@ def fillNumberFull (n : NumFields) (fill : Nat) : Str :=
 
 /-! ## `format_float_internal` -/
 
-/-- `PyOS_double_to_string` as text. `none` from the model is its fuel running out. -/
+/-- `PyOS_double_to_string` as text: `Binary64.PyOS_double_to_string_checked`, so the guard 3.15
+added at pystrtod.c:1246-1251 (`|precision| > DOUBLE_TO_STRING_PRECISION_MAX`, that is
+`INT_MAX - 1024`, raises `ValueError("precision too big")`) comes first, before the format code
+is looked at. `none` from the model is its fuel running out. -/
 def doubleToString (x : F64) (code : Nat) (prec : Int) (fl : DtsFlags) : Py Str :=
-  match PyOS_double_to_string x code prec fl with
-  | none => .error .modelFuel
-  | some r => .ok (render r.1)
+  match PyOS_double_to_string_checked x code prec fl with
+  | .error e => .error e
+  | .ok none => .error .modelFuel
+  | .ok (some r) => .ok (render r.1)
+
+/-- `doubleToString` unfolded: the guard of pystrtod.c:1246-1251, then the body. -/
+theorem doubleToString_eq (x : F64) (code : Nat) (prec : Int) (fl : DtsFlags) :
+    doubleToString x code prec fl =
+      if prec > precisionMax ∨ prec < -precisionMax then .error (.valueError "precision too big")
+      else match PyOS_double_to_string x code prec fl with
+        | none => .error .modelFuel
+        | some r => .ok (render r.1) := by
+  unfold doubleToString PyOS_double_to_string_checked
+  by_cases h : prec > precisionMax ∨ prec < -precisionMax
+  · simp only [h, ↓reduceIte]
+  · simp only [h, ↓reduceIte]
+    cases PyOS_double_to_string x code prec fl <;> rfl
+
+/-- A precision past the bound: `ValueError("precision too big")`, whatever the value and code. -/
+theorem doubleToString_big (x : F64) (code : Nat) (prec : Int) (fl : DtsFlags)
+    (h : prec > precisionMax) :
+    doubleToString x code prec fl = .error (.valueError "precision too big") := by
+  rw [doubleToString_eq]
+  simp only [h, true_or, ↓reduceIte]
+
+/-- A text from `doubleToString` is the rendering of the unguarded body's result. -/
+theorem doubleToString_ok {x : F64} {code : Nat} {prec : Int} {fl : DtsFlags} {buf : Str}
+    (h : doubleToString x code prec fl = .ok buf) :
+    ∃ r, PyOS_double_to_string x code prec fl = some r ∧ render r.1 = buf := by
+  rw [doubleToString_eq] at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · rename_i r hr
+      exact ⟨r, hr, by simpa using h⟩
 
 /-- The sign of a buffer and what follows it, unicode_formatter.c:1478-1482. -/
 def splitSign (buf : Str) : Nat × Str :=

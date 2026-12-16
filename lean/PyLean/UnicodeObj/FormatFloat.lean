@@ -607,12 +607,8 @@ theorem fss_head (d : F64) (code mode : Nat) (prec : Int) (fl : DtsFlags) (upper
 
 theorem dts_head (x : F64) (code : Nat) (prec : Int) (fl : DtsFlags) (buf : Str)
     (hs : fl.sign = false) (h : doubleToString x code prec fl = .ok buf) : NH 43 buf := by
-  unfold doubleToString at h
-  split at h
-  · cases h
-  · rename_i r hr
-    have hb : render r.1 = buf := by simpa using h
-    subst hb
+  obtain ⟨r, hr, hb⟩ := doubleToString_ok h
+  · subst hb
     obtain ⟨ps, ty⟩ := r
     simp only [PyOS_double_to_string] at hr
     repeat' split at hr
@@ -1690,12 +1686,8 @@ theorem slow_plus (buf : Str) (g : FormatSpec) (h1 : g.thousands = LT_NO_LOCALE)
 
 theorem dts_ok {x : F64} {code : Nat} {prec : Int} {fl : DtsFlags} {buf : Str}
     (h : doubleToString x code prec fl = .ok buf) :
-    ∃ r, PyOS_double_to_string x code prec fl = some r ∧ render r.1 = buf := by
-  unfold doubleToString at h
-  split at h
-  · cases h
-  · rename_i r hr
-    exact ⟨r, hr, by simpa using h⟩
+    ∃ r, PyOS_double_to_string x code prec fl = some r ∧ render r.1 = buf :=
+  doubleToString_ok h
 
 /-- `format(z, '<')` and the other specs with no type, no precision and no option are `str(z)`:
 two implementations of the same rule, down to when the real part is dropped and when the
