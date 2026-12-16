@@ -15,17 +15,24 @@ summary: |
   immediately, `await wrapped()` evaluates to the unawaited coroutine object, and the body runs (if the caller
   awaits that) outside the context. Nothing is raised.
 likelihood: |
-  Moderate. @asynccontextmanager-based decorators (spans, locks, timeouts, transactions) applied to async
-  handlers that are callable objects or are already wrapped by a sync decorator are common in web frameworks;
+  Moderate (not measured). @asynccontextmanager-based decorators (spans, locks, timeouts, transactions) are
+  plausibly applied to async handlers that are callable objects or are already wrapped by an unmarked sync
+  decorator (`def w(*a): return f(*a)`), a common way to write decorators;
   the failure is silent (the context is skipped), and a caller doing `await f()` gets a coroutine back instead of
   a result.
 maybe_intended: |
   Partly. The 3.15 docs add a note that synchronous functions are accepted and the wrapper returns their result
   asynchronously, so not awaiting a plain function's result is deliberate. But the change was announced in What's
-  New only as keeping the context open across await for coroutine functions; nothing mentions that callables
-  returning awaitables stop being awaited, and gh-125862 / PR 136212 discussion treated the change as fixing
-  generators and coroutines, not as removing the await from the existing path. A maintainer may answer that such
-  callables must use inspect.markcoroutinefunction.
+  New only as keeping the context open across await for coroutine functions, and nothing mentions that callables
+  returning awaitables stop being awaited. However, the gh-125862 thread did discuss the neighbouring case:
+  agronholm noted that detection fails when "wrapping a decorator that wraps an async function", and Zac-HD
+  answered that "it's the responsibility of each decorator to return an appropriate function type"
+  (inspect.markcoroutinefunction). He also floated an `isawaitable` warning in the fallback and left it open.
+  gpshead's approval on PR 136212 reasons only about the old ContextDecorator behaviour, where the context exited
+  before the body ran. It does not address the AsyncContextDecorator fallback, which awaited before 3.15 and
+  stopped awaiting in 3.15. A maintainer is likely to answer that such callables must use
+  inspect.markcoroutinefunction; the case for a fix is the silent change of a path that used to work, which needs
+  at least a What's New entry.
 reproducer: |
   import asyncio, contextlib, functools, inspect
 
@@ -92,7 +99,11 @@ duplicates:
     "gh search issues --repo python/cpython contextlib decorator coroutine returned unawaited",
     "gh search issues --repo python/cpython iscoroutinefunction AsyncContextDecorator",
     "gh search prs --repo python/cpython ContextDecorator",
-    "gh issue view 125862 (the feature; closed), PR 136212 comments: no mention of callables returning awaitables",
+    "gh issue view 125862 (the feature; closed 2026-04-28): wrapped-decorator detection discussed (agronholm, Zac-HD: decorators should markcoroutinefunction; isawaitable warning floated), the AsyncContextDecorator await removal not discussed",
+    "gh pr view 136212 --comments and gh api repos/python/cpython/pulls/136212/comments: gpshead's compatibility analysis covers only the ContextDecorator exit-before-body behaviour; closing()/aclosing() suggestion by Zac-HD",
+    "gh search issues --repo python/cpython AsyncContextDecorator (no report after 3.15; 125862, 81579, 84993, 82596, 100283 unrelated or the feature)",
+    "gh search issues --repo python/cpython ContextDecorator iscoroutinefunction (empty)",
+    "gh search prs --repo python/cpython AsyncContextDecorator (20516, 30233, 27269: older, unrelated)",
     "gh issue 114033 is contextmanager (sync) on async functions, not this",
     "bugforge README: no match for contextlib or ContextDecorator"]
 lean:
