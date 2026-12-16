@@ -9,6 +9,7 @@ import PyLean.CoreLibs.Misc.Types.Props
 import PyLean.CoreLibs.Misc.Contextlib.Props
 import PyLean.CoreLibs.Misc.Contextlib.StackProps
 import PyLean.CoreLibs.Misc.Contextlib.SuppressNested
+import PyLean.CoreLibs.Misc.Contextlib.DecoProps
 import PyLean.CoreLibs.Misc.Weakref.PropsWkd2
 import PyLean.CoreLibs.Misc.Weakref.PropsDeep
 import PyLean.CoreLibs.Misc.Weakref.PropsFin
@@ -402,7 +403,23 @@ def contextlibEntries : List Entry := [
     statement := "A decorated plain function is its body inside with self._recreate_cm(); a failing recreation does not run the function."
     source := "docstring of ContextDecorator"
     status := .proven, prop := ``Contextlib.DecoratorIsWith, thm := some ``Contextlib.decoratorIsWith_proven
-    notes := "The plain-function branch of ContextDecorator.__call__ only; that row stays todo until the generator and coroutine branches new in 3.15 are modelled." },
+    notes := "The plain-function branch of ContextDecorator.__call__ with a recreation that succeeds; misc-ctx-decorator-call covers the whole method." },
+  { id := "misc-ctx-decorator-call", pyFile := "Lib/contextlib.py"
+    pyFns := ["ContextDecorator.__call__"]
+    statement := "ContextDecorator.__call__ tests isasyncgenfunction, iscoroutinefunction, isgeneratorfunction in that order, any of which may raise, then update_wrapper on the inner function of the first kind that matched; the plain inner runs func inside with self._recreate_cm(); the generator, coroutine and async generator inners, driven by any send/throw/close requests, keep the with (and closing/aclosing of the generator) open across every suspension and exit only when the frame returns or raises, with that outcome; yield from and await forward every request to the delegate; the async generator re-yield loop forwards nothing."
+    source := "docs of ContextDecorator (3.15)"
+    status := .proven, prop := ``Contextlib.ContextDecoratorCall, thm := some ``Contextlib.contextDecoratorCall_proven },
+  { id := "misc-actx-decorator-call", pyFile := "Lib/contextlib.py"
+    pyFns := ["AsyncContextDecorator.__call__"]
+    statement := "AsyncContextDecorator.__call__ dispatches like ContextDecorator.__call__; every inner is a coroutine or async generator: the plain one runs func inside async with self._recreate_cm() when awaited, the generator one re-yields a synchronous generator's items inside async with and closing, the coroutine one keeps async with open across await func(...), the async generator one keeps async with and aclosing open across the re-yield loop, which forwards nothing."
+    source := "docs of AsyncContextDecorator (3.15)"
+    status := .proven, prop := ``Contextlib.AsyncContextDecoratorCall, thm := some ``Contextlib.asyncContextDecoratorCall_proven },
+  { id := "misc-actx-decorator-unawaited", pyFile := "Lib/contextlib.py"
+    pyFns := ["AsyncContextDecorator.__call__"]
+    statement := "When the decorated callable's call returns an awaitable but inspect does not call it a coroutine function (an object with an async __call__, a functools.wraps wrapper returning a coroutine), awaiting the wrapper runs that awaitable inside async with, as 3.14 did and as the 3.15 coroutine branch does."
+    source := "Lib/contextlib.py@3.14 inner (return await func(...)); Doc/whatsnew/3.15.rst: keep the context manager open across await"
+    status := .refuted, prop := ``Contextlib.AsyncPlainAwaitsAwaitable, thm := some ``Contextlib.asyncPlainAwaitsAwaitable_refuted
+    bug := some "corelibs-asyncctxdecorator-unawaited" },
   { id := "misc-ctx-gcm-init", pyFile := "Lib/contextlib.py"
     pyFns := ["_GeneratorContextManagerBase.__init__"]
     statement := "__init__ calls func first and fails with it; __doc__ is func.__doc__ unless None or missing (AttributeError), then the class's; another exception from the lookup propagates."

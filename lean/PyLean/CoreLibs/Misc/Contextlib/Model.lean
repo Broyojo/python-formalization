@@ -66,9 +66,9 @@ def withStmt {R : Type} (cm : CM σ V) (body : V → St σ → St σ × Res R) (
 
 /-! ### `ContextDecorator` -/
 
-/-- `inner` of `ContextDecorator.__call__`, Lib/contextlib.py:114-116, and of `AsyncContextDecorator.__call__`, :160-162:
-the branch for a plain function; `recreate` builds the context manager for this call. The branches for generator,
-coroutine and async generator functions, new in 3.15, are not modelled. -/
+/-- `inner` of `ContextDecorator.__call__`, Lib/contextlib.py:114-116: the branch for a plain function; `recreate`
+builds the context manager for this call. The dispatch and the other inner functions, including the coroutine
+`inner` of `AsyncContextDecorator.__call__`, are in `Deco.lean`. -/
 def ContextDecorator.call {R C : Type} (recreate : St σ → St σ × Res C) (toCM : C → CM σ V)
     (func : St σ → St σ × Res R) (s : St σ) : St σ × Res (Option R) :=
   match recreate s with

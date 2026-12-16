@@ -1,0 +1,100 @@
+id: corelibs-asyncctxdecorator-unawaited
+title: "AsyncContextDecorator (asynccontextmanager as a decorator) no longer awaits a callable that is not a coroutine function by inspect: the context exits before the body runs and the caller gets a coroutine object (regression from 3.14)"
+priority: P3
+kind: regression
+module: corelibs
+files: [Lib/contextlib.py]
+functions: ["AsyncContextDecorator.__call__"]
+summary: |
+  In 3.14, AsyncContextDecorator.__call__ always produced `async with self._recreate_cm(): return await
+  func(*args, **kwds)`. 3.15 (gh-125862) dispatches on inspect.isasyncgenfunction / iscoroutinefunction /
+  isgeneratorfunction and, for anything else, uses `async with self._recreate_cm(): return func(*args, **kwds)`
+  with no await. A callable whose call returns a coroutine but that inspect does not recognise -- an instance
+  whose __call__ is `async def`, or a plain functools.wraps decorator around a coroutine function (without
+  inspect.markcoroutinefunction) -- used to run inside the context; on 3.15 the context manager enters and exits
+  immediately, `await wrapped()` evaluates to the unawaited coroutine object, and the body runs (if the caller
+  awaits that) outside the context. Nothing is raised.
+likelihood: |
+  Moderate. @asynccontextmanager-based decorators (spans, locks, timeouts, transactions) applied to async
+  handlers that are callable objects or are already wrapped by a sync decorator are common in web frameworks;
+  the failure is silent (the context is skipped), and a caller doing `await f()` gets a coroutine back instead of
+  a result.
+maybe_intended: |
+  Partly. The 3.15 docs add a note that synchronous functions are accepted and the wrapper returns their result
+  asynchronously, so not awaiting a plain function's result is deliberate. But the change was announced in What's
+  New only as keeping the context open across await for coroutine functions; nothing mentions that callables
+  returning awaitables stop being awaited, and gh-125862 / PR 136212 discussion treated the change as fixing
+  generators and coroutines, not as removing the await from the existing path. A maintainer may answer that such
+  callables must use inspect.markcoroutinefunction.
+reproducer: |
+  import asyncio, contextlib, functools, inspect
+
+  log = []
+
+  @contextlib.asynccontextmanager
+  async def span():
+      log.append("enter")
+      yield
+      log.append("exit")
+
+  class Handler:                      # an object whose __call__ is a coroutine function
+      async def __call__(self):
+          log.append("body")
+          return 1
+
+  async def fetch():
+      log.append("body")
+      return 2
+
+  @functools.wraps(fetch)             # a plain decorator around a coroutine function
+  def logged(*a, **k):
+      return fetch(*a, **k)
+
+  results = []
+  for f in (Handler(), logged):
+      log.clear()
+      r = asyncio.run(span()(f)())
+      ok = inspect.iscoroutine(r)
+      if ok:
+          r.close()
+      results.append(ok and log == ["enter", "exit"])
+      print(type(f).__name__, "->", "coroutine object" if ok else r, log)
+  if all(results):
+      print("REPRODUCED corelibs-asyncctxdecorator-unawaited")
+expected: |
+  As on 3.14.4 (python3.14 on the pod): Handler -> 1 ['enter', 'body', 'exit'] and function -> 2
+  ['enter', 'body', 'exit'].
+observed: |
+  python3 3.15.2: Handler -> coroutine object ['enter', 'exit']; function -> coroutine object ['enter', 'exit'].
+  REPRODUCED.
+  main (python.exe 3.16.0a2+dev): same output, REPRODUCED.
+promised_by: |
+  Doc/whatsnew/3.15.rst:1168-1175 describes the change as keeping the context manager open across iteration or
+  await; Doc/library/contextlib.rst:492-503 says to decorate coroutine functions with AsyncContextDecorator.
+  Before 3.15, any callable returning an awaitable was awaited inside `async with`.
+cause: |
+  Lib/contextlib.py:158-164: the fallback branch `async def inner(*args, **kwds): async with
+  self._recreate_cm(): return func(*args, **kwds)` returns the call's result without awaiting it; the choice of
+  branch is made by inspect.iscoroutinefunction at :142 (lazily imported from inspect at :9-13), which is False for callable
+  instances with an async __call__ and for undecorated sync wrappers.
+possible_fix: |
+  In the fallback inner, await the result when it is awaitable (`r = func(*args, **kwds); if
+  inspect.isawaitable(r): r = await r; return r`), which keeps 3.14 behaviour for those callables and the new
+  behaviour for plain synchronous functions; or document the change in What's New and point to
+  inspect.markcoroutinefunction.
+duplicates:
+  issues: []
+  queries: ["gh search issues --repo python/cpython AsyncContextDecorator await",
+    "gh search issues --repo python/cpython AsyncContextDecorator callable",
+    "gh search issues --repo python/cpython AsyncContextDecorator regression",
+    "gh search issues --repo python/cpython asynccontextmanager decorator not awaited",
+    "gh search issues --repo python/cpython asynccontextmanager decorator callable __call__ coroutine",
+    "gh search issues --repo python/cpython contextlib decorator coroutine returned unawaited",
+    "gh search issues --repo python/cpython iscoroutinefunction AsyncContextDecorator",
+    "gh search prs --repo python/cpython ContextDecorator",
+    "gh issue view 125862 (the feature; closed), PR 136212 comments: no mention of callables returning awaitables",
+    "gh issue 114033 is contextmanager (sync) on async functions, not this",
+    "bugforge README: no match for contextlib or ContextDecorator"]
+lean:
+  property: PyLean.CoreLibs.Misc.Contextlib.AsyncPlainAwaitsAwaitable
+  theorem: PyLean.CoreLibs.Misc.Contextlib.asyncPlainAwaitsAwaitable_refuted
