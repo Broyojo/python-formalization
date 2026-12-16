@@ -101,6 +101,44 @@ theorem natDigits_len (k : Nat) : ∀ (fuel n : Nat) (acc : Str), n < 10 ^ (k + 
         simp only [List.length_cons] at this
         omega
 
+/-- In any base `b ≥ 2`, `n < b^(k+1)` has at most `k + 1` digits. -/
+theorem natDigits_lenB (b : Nat) (hb : 2 ≤ b) (k : Nat) : ∀ (fuel n : Nat) (acc : Str),
+    n < b ^ (k + 1) → (natDigits b fuel n acc).length ≤ acc.length + (k + 1) := by
+  induction k with
+  | zero =>
+    intro fuel n acc hn
+    cases fuel with
+    | zero => simp [natDigits]
+    | succ fuel =>
+      have : n / b = 0 := Nat.div_eq_of_lt (by simpa using hn)
+      simp [natDigits, this]
+  | succ k ih =>
+    intro fuel n acc hn
+    cases fuel with
+    | zero => simp [natDigits]
+    | succ fuel =>
+      simp only [natDigits]
+      split
+      · simp
+      · have hn' : n / b < b ^ (k + 1) := by
+          rw [Nat.div_lt_iff_lt_mul (by omega)]
+          rw [Nat.pow_succ] at hn
+          exact hn
+        have := ih fuel (n / b) (hexLower (n % b) :: acc) hn'
+        simp only [List.length_cons] at this
+        omega
+
+/-- A value of at most 64 bits has at most 65 digits in any base `b ≥ 2`. -/
+theorem digits_len64 {b n : Nat} (hb : 2 ≤ b) (hn : n ≤ 2 ^ 64) : (digitsOf b n).length ≤ 65 := by
+  have h : n < b ^ 65 := by
+    have h2 : (2 : Nat) ^ 65 ≤ b ^ 65 := Nat.pow_le_pow_left hb 65
+    have : (2 : Nat) ^ 64 < 2 ^ 65 := by decide
+    omega
+  have := natDigits_lenB b hb 64 (n + 1) n [] h
+  simp only [List.length_nil] at this
+  unfold digitsOf
+  omega
+
 theorem digits_limit {n : Nat} (hn : n ≤ 2 ^ 64) : (digitsOf 10 n).length ≤ 4300 := by
   have h : n < 10 ^ 20 := by
     have : (2 : Nat) ^ 64 < 10 ^ 20 := by decide
@@ -112,7 +150,8 @@ theorem digits_limit {n : Nat} (hn : n ≤ 2 ^ 64) : (digitsOf 10 n).length ≤ 
 
 theorem formatLongStr_form {v prec : Int} {t base : Nat}
     (hb : ((t = 100 ∨ t = 105 ∨ t = 117) ∧ base = 10) ∨ (t = 111 ∧ base = 8) ∨ (t = 120 ∧ base = 16))
-    (hlim : base = 10 → (digitsOf base v.natAbs).length ≤ 4300) (hp : prec ≤ 2 ^ 31 - 4) :
+    (hlim : base = 10 → (digitsOf base v.natAbs).length ≤ 4300) (hp : prec ≤ 2 ^ 31 - 4)
+    (hlen : (digitsOf base v.natAbs).length + 3 ≤ 2 ^ 31 - 1) :
     formatLongStr v false prec t =
       .ok ((if v < 0 then [45] else []) ++
         List.replicate (prec - (digitsOf base v.natAbs).length).toNat 48 ++
@@ -128,6 +167,7 @@ theorem formatLongStr_form {v prec : Int} {t base : Nat}
     cases ds with
     | nil => exact absurd rfl hd
     | cons d r => exact ⟨d, r, rfl⟩
+  simp only [List.length_cons] at hlen
   have hd45 : (d == 45) = false := by simpa using hm d List.mem_cons_self
   have hl : base = 10 → ¬4300 < r.length + 1 := by
     intro e
@@ -137,10 +177,10 @@ theorem formatLongStr_form {v prec : Int} {t base : Nat}
   have hz : prec.toNat - (r.length + 1) = (prec - ((r.length : Int) + 1)).toNat := by omega
   by_cases hq : prec > (r.length : Int) + 1
   · rcases hb with ⟨rfl | rfl | rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> by_cases hv : v < 0 <;>
-      simp [hv, hd45, hl, hq, hz]
+      simp [hv, hd45, hl, hq, hz] <;> omega
   · have hz0 : (prec - ((r.length : Int) + 1)).toNat = 0 := by omega
     rcases hb with ⟨rfl | rfl | rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> by_cases hv : v < 0 <;>
-      simp [hv, hd45, hl, hq, hz0]
+      simp [hv, hd45, hl, hq, hz0] <;> omega
 
 /-- `formatArgTail` with no `#`, the sign known to be `-`, and the body found. -/
 theorem pctTail_form (arg : FArg) (ha : arg.flags.alt = false) (fill : Nat) (sg : Bool) (sc : Nat)
@@ -563,7 +603,14 @@ theorem intMatchesPercent_proven : IntMatchesPercent := by
       · exact .inl ⟨by omega, rfl⟩
       · exact .inl ⟨by omega, h1.2⟩
       · exact .inr (.inl h1)
-      · exact .inr (.inr h1)) hlim hp2
+      · exact .inr (.inr h1)) hlim hp2 (by
+      have h2 : 2 ≤ base := by
+        rcases hb with ⟨_, _, rfl⟩ | ⟨⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩, _⟩ <;> omega
+      have hn : v.natAbs ≤ 2 ^ 64 := by
+        rcases hb with ⟨_, ⟨h1, h2⟩, _⟩ | ⟨_, ⟨h1, h2⟩⟩ <;>
+          · rcases sizeBits_cases sm with e | e <;> simp only [e] at h1 h2 <;> omega
+      have := digits_len64 h2 hn
+      omega)
     simpa using this
   have hN := intLayout_nf hd hne (decide (v < 0)) width prec zero ljust
   dsimp only at hN

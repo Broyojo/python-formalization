@@ -10,7 +10,7 @@ namespace PyLean.UnicodeObj
 open PyLean
 
 theorem percentIntFastSlow_proven : PercentIntFastSlow := by
-  intro v alt t base hb
+  intro v alt t base hb hlen
   obtain ⟨hd, hm⟩ := digitsOf_spec base v.natAbs
   have hneg : ∀ n : Nat, ¬ ((-1 : Int) > n) := by intro n; omega
   have hbase : (if t == 111 then 8 else if t == 120 || t == 88 then 16 else 10) = base := by
@@ -21,10 +21,11 @@ theorem percentIntFastSlow_proven : PercentIntFastSlow := by
     cases ds with
     | nil => exact absurd rfl hd
     | cons d r => exact ⟨d, r, rfl⟩
+  simp only [List.length_cons] at hlen
   have hd45 : (d == 45) = false := by simpa using hm d List.mem_cons_self
   by_cases hlim : 4300 < r.length + 1 <;>
     rcases hb with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
-    by_cases hv : v < 0 <;> cases alt <;> simp [hv, hd45, hneg, hlim]
+    by_cases hv : v < 0 <;> cases alt <;> simp [hv, hd45, hneg, hlim] <;> omega
 
 theorem formatLoop_plain (fmtlen fuel : Nat) (s : Str) (ctx : FCtx) (out : Str)
     (hs : ∀ c ∈ s, c ≠ 37) (hf : s.length < fuel) :
@@ -51,7 +52,7 @@ def PercentNoDirective : Prop :=
 
 theorem percentNoDirective_proven : PercentNoDirective := by
   intro fmt items h
-  simp only [pyUnicodeFormat, bind, Except.bind]
+  simp only [pyUnicodeFormat, FArgs.dictOf, bind, Except.bind]
   rw [formatLoop_plain _ _ fmt _ [] h (by omega)]
   cases items with
   | nil => simp

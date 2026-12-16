@@ -1896,6 +1896,7 @@ def pct_directive(rng):
 
 
 @gen("format", 8)
+@gen("percent", 6)
 def gen_fmt_percent(rng):
     if rng.random() < 0.85:
         fmt = rng.choice(["", "x"]) + "".join(pct_directive(rng) + rng.choice(["", " ", "%%"])
@@ -1924,6 +1925,7 @@ PCT_BIG_315 = [2 ** 31 - 1, 2 ** 31, -2 ** 31, -2 ** 31 - 1, 2 ** 63 - 1, 2 ** 6
 
 
 @gen("format", 3)
+@gen("percent", 3)
 def gen_fmt_percent_315(rng):
     """The branches 3.15 added: positions, argument numbers, and keys mixed with no keys."""
     obj = lambda: pct_enc(rng.choice(PCT_OBJS))
@@ -1985,6 +1987,233 @@ def run_fmt_percent(c):
     else:
         args = pct_dec(a["item"])
     return cps_of(s_of(c["fmt"]) % args)
+
+
+# `%` with objects of classes: __str__, __repr__, __index__, __int__ and __float__ that raise or
+# return the wrong type, int/float/str subclasses, and args with __getitem__ (fn fmt_percent_obj).
+# Classes are made by type() at run time, so they live in __main__ and %T prints their bare name.
+class ISub(int):
+    pass
+
+
+PO_EXCS = [("TypeError", "t-msg"), ("ValueError", "v-msg"), ("LookupError", "l-msg"),
+           ("OverflowError", "o-msg"), ("KeyError", "k")]
+PO_OTHER = {"NoneType": None, "list": [], "bytes": b"", "dict": {}}
+PO_INTS = [0, 1, -1, 7, 65, 255, -255, 0x10FFFF, 0x110000, -2 ** 63, 2 ** 63, 2 ** 64, 10 ** 4299,
+           10 ** 4300, -10 ** 4300]
+PO_STRS = ["", "a", "ab", "\xe9", "€", "\U0001f600", "it's", "-3", "+x", "0x1f"]
+PO_NAMES = ["C", "Num", "\xc9t\xe9", "K"]
+
+
+def po_exc(rng):
+    cls, msg = rng.choice(PO_EXCS)
+    return {"exc": cls, "msg": repr(msg) if cls == "KeyError" else msg}
+
+
+def po_ret(rng, want):
+    """A method outcome: mostly the right type (`want`), sometimes raising or the wrong type."""
+    r = rng.random()
+    if r < 0.15:
+        return {"raise": po_exc(rng)}
+    if r < 0.3:
+        t = rng.choice(["str", "int", "intsub", "float", "other"])
+    else:
+        t = want
+    if t == "str":
+        return {"ret": {"t": "str", "s": cps_of(rng.choice(PO_STRS))}}
+    if t == "int":
+        return {"ret": {"t": "int", "v": hex_of(rng.choice(PO_INTS))}}
+    if t == "intsub":
+        return {"ret": {"t": "intsub", "v": hex_of(rng.choice(PO_INTS)), "n": "ISub"}}
+    if t == "float":
+        return {"ret": {"t": "float", "v": format(float_bits(rng.choice(PCT_FLOATS_PO)), "x")}}
+    return {"ret": {"t": "other", "n": rng.choice(sorted(PO_OTHER))}}
+
+
+PCT_FLOATS_PO = [0.0, -0.0, 1.5, -2.5, 65.0, 1e300, float("inf"), float("-inf"), float("nan"), 0.1]
+
+
+def po_obj(rng):
+    """A class instance: base, value, and which methods it defines."""
+    base = rng.choice(["object", "object", "int", "float", "str"])
+    o = {"t": "obj", "name": rng.choice(PO_NAMES)}
+    if base == "int":
+        o["base"] = {"k": "int", "v": hex_of(rng.choice(PO_INTS[:10]))}
+    elif base == "float":
+        o["base"] = {"k": "float", "v": format(float_bits(rng.choice(PCT_FLOATS_PO)), "x")}
+    elif base == "str":
+        o["base"] = {"k": "str", "s": cps_of(rng.choice(PO_STRS))}
+    else:
+        o["base"] = {"k": "object"}
+    for meth, want, p in [("str", "str", 0.4), ("repr", "str", 0.5), ("index", "int", 0.35),
+                          ("int", "int", 0.35), ("float", "float", 0.3)]:
+        if rng.random() < p:
+            o[meth] = po_ret(rng, want)
+    if base == "object" and "repr" not in o:
+        o["repr"] = po_ret(rng, "str")    # object.__repr__ prints an address
+    if base == "str" and "float" in o and "int" not in o and "index" not in o:
+        del o["float"]                    # int(str subclass) parsing is out of the model's scope
+    return o
+
+
+def po_any(rng):
+    return po_obj(rng) if rng.random() < 0.65 else \
+        pct_enc(rng.choice(PCT_OBJS[:30] + [0x10FFFF, 0x110000, -0x110000, 2 ** 64 + 65]))
+
+
+def po_mapping(rng):
+    keys = ["a", "b", "x(y)", ""]
+    kind = rng.choice(["cls", "cls", "list", "bytes", "strsub", "str"])
+    if kind == "list":
+        return {"k": "mapping", "self": {"t": "obj", "name": "list", "base": {"k": "object"},
+                                         "repr": {"ret": {"t": "str", "s": cps_of("[1, 2]")}}},
+                "items": [], "missing": {"exc": "TypeError", "msg": "list indices must be integers or slices, not str"},
+                "py": "list"}
+    if kind == "bytes":
+        return {"k": "mapping", "self": {"t": "obj", "name": "bytes", "base": {"k": "object"},
+                                         "repr": {"ret": {"t": "str", "s": cps_of("b'ab'")}}},
+                "items": [], "missing": {"exc": "TypeError", "msg": "byte indices must be integers or slices, not str"},
+                "py": "bytes"}
+    if kind in ("strsub", "str"):
+        s = rng.choice(PO_STRS)
+        self = {"t": "str", "s": cps_of(s)} if kind == "str" else \
+            {"t": "obj", "name": "S", "base": {"k": "str", "s": cps_of(s)}}
+        return {"k": "mapping", "self": self, "items": [],
+                "missing": {"exc": "TypeError", "msg": "string indices must be integers, not 'str'"},
+                "py": kind}
+    items = []
+    for k in rng.sample(keys, rng.randint(0, 3)):
+        items.append([cps_of(k), {"raise": po_exc(rng)} if rng.random() < 0.2 else {"ok": po_any(rng)}])
+    self = po_obj(rng)
+    self["name"] = "Map"
+    miss = None if rng.random() < 0.6 else po_exc(rng)
+    return {"k": "mapping", "self": self, "items": items, "missing": miss, "py": "cls"}
+
+
+PO_CONVS = "sradiuoxXcfegsdxc"
+
+
+def po_directive(rng, key=None):
+    flags = "".join(rng.choice("-+ #0") for _ in range(rng.choice([0, 0, 1, 2])))
+    width = rng.choice(["", "", "", "3", "8"] + ([] if key else ["*"]))
+    prec = rng.choice(["", "", "", ".0", ".2"] + ([] if key else [".*"]))
+    typ = rng.choice(PO_CONVS) if rng.random() < 0.93 else rng.choice(["q", "%", "\xe9", ""])
+    return "%" + ("(" + key + ")" if key is not None else "") + flags + width + prec + typ
+
+
+@gen("format", 6)
+@gen("percent", 10)
+def gen_fmt_percent_obj(rng):
+    r = rng.random()
+    if r < 0.55:      # a tuple, or one object, of class instances
+        fmt = rng.choice(["", "x"]) + "".join(po_directive(rng) + rng.choice(["", " "])
+                                              for _ in range(rng.randint(1, 2)))
+        count = fmt.count("%") - 2 * fmt.count("%%") + fmt.count("*")
+        count = max(0, count + rng.choice([0, 0, 0, 0, 1, -1]))
+        items = [po_any(rng) if rng.random() < 0.85 else pct_enc(rng.choice([3, -3, 2 ** 63, -2 ** 63, 12]))
+                 for _ in range(count)]
+        if len(items) == 1 and rng.random() < 0.3:
+            args = {"k": "single", "item": items[0]}
+        else:
+            args = {"k": "tuple", "items": items}
+    elif r < 0.85:    # an args with __getitem__
+        args = po_mapping(rng)
+        key = rng.choice(["a", "b", "x(y)", "", "zz"])
+        fmt = rng.choice([po_directive(rng, key), po_directive(rng, key) + " " + po_directive(rng, "a"),
+                          po_directive(rng), "x", "", "%(" + key, po_directive(rng, key) + "%d"])
+    else:             # sizes: the writer's limits
+        w = rng.choice([2 ** 47, 2 ** 47 + 1, 2 ** 62, sys.maxsize, sys.maxsize + 1, 5])
+        fmt = rng.choice(["", "ab"]) + "%" + rng.choice(["", "-", "0", "+"]) + str(w) + rng.choice("sdxcfr")
+        args = {"k": "tuple", "items": [po_any(rng) if rng.random() < 0.5 else pct_enc(7)]}
+    return {"mod": "unicodeobj", "fn": "fmt_percent_obj", "fmt": cps_of(fmt), "args": args}
+
+
+def po_exc_dec(e):
+    cls = {"TypeError": TypeError, "ValueError": ValueError, "LookupError": LookupError,
+           "OverflowError": OverflowError, "KeyError": KeyError}[e["exc"]]
+    msg = e["msg"]
+    if cls is KeyError:
+        msg = eval(msg)  # the model carries str(KeyError(k)), which is repr(k)
+    return cls(msg)
+
+
+def po_ret_dec(r):
+    if "raise" in r:
+        e = r["raise"]
+
+        def f(self):
+            raise po_exc_dec(e)
+        return f
+    t = r["ret"]
+    if t["t"] == "str":
+        v = s_of(t["s"])
+    elif t["t"] == "int":
+        v = pct_dec({"t": "int", "v": t["v"]})
+    elif t["t"] == "intsub":
+        v = ISub(pct_dec({"t": "int", "v": t["v"]}))
+    elif t["t"] == "float":
+        v = float_of(t["v"])
+    else:
+        v = PO_OTHER[t["n"]]
+    return lambda self: v
+
+
+def po_dec(o, getitem=None):
+    if o["t"] != "obj":
+        return pct_dec(o)
+    b = o["base"]
+    pybase = {"object": object, "int": int, "float": float, "str": str}[b["k"]]
+    ns = {}
+    for meth in ["str", "repr", "index", "int", "float"]:
+        if o.get(meth) is not None:
+            ns["__" + meth + "__"] = po_ret_dec(o[meth])
+    if getitem is not None:
+        ns["__getitem__"] = getitem
+    cls = type(o["name"], (pybase,), ns)
+    if b["k"] == "int":
+        return cls(pct_dec({"t": "int", "v": b["v"]}))
+    if b["k"] == "float":
+        return cls(float_of(b["v"]))
+    if b["k"] == "str":
+        return cls(s_of(b["s"]))
+    return cls()
+
+
+def po_args(a):
+    if a["k"] == "tuple":
+        return tuple(po_dec(o) for o in a["items"])
+    if a["k"] == "single":
+        return po_dec(a["item"])
+    py = a["py"]
+    if py == "list":
+        return [1, 2]
+    if py == "bytes":
+        return b"ab"
+    if py == "str":
+        return s_of(a["self"]["s"])
+    if py == "strsub":
+        return po_dec(a["self"])
+    table = {s_of(k): v for k, v in a["items"]}
+    miss = a["missing"]
+    built = {}
+
+    def getitem(self, k):
+        if k in table:
+            v = table[k]
+            if "raise" in v:
+                raise po_exc_dec(v["raise"])
+            if k not in built:
+                built[k] = po_dec(v["ok"])
+            return built[k]
+        if miss is not None:
+            raise po_exc_dec(miss)
+        raise KeyError(k)
+    return po_dec(a["self"], getitem)
+
+
+@run("fmt_percent_obj")
+def run_fmt_percent_obj(c):
+    return cps_of(s_of(c["fmt"]) % po_args(c["args"]))
 
 
 # Subclasses of str, int, float and complex: the type name shows in the errors (cut to 200 bytes of

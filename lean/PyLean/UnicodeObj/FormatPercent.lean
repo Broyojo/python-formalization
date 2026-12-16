@@ -5,14 +5,71 @@ import PyLean.Binary64.Float
 /-!
 `%`-formatting, `PyUnicode_Format` and its helpers, Objects/unicode_format.c:97-1114.
 
-Arguments are a small universe of objects: `int`, `bool`, `float`, `str`, `None`, and a `dict` used
-as one argument. Generic objects would go through their `__str__`, `__repr__` and `__index__`; those
-cases are not modelled.
+Arguments are a universe of objects: `int`, `bool`, `float`, `str`, `None`, a `dict` used as one
+argument, and instances of classes (`FCls`) based on `object`, `int`, `float` or `str` that may define
+`__str__`, `__repr__`, `__index__`, `__int__` and `__float__`. Each method is a Python callback whose
+outcome is given: it raises, or it returns an object of some type, right or wrong. `args` may also be
+an object whose type has `__getitem__` (`FArgs.mapping`), which raises or returns per key. A class is
+named by `%T`; the classes are top level in `__main__`, so `%T` is the class name and so is
+`tp_name`, which `_PyNumber_Index` prints. Scope limits, stated:
+* `object.__repr__` prints an address, so a class based on `object` defines `__repr__` if anything
+  asks for it (`FObj.reprOf` gives the model's fuel error otherwise).
+* `PyNumber_Long` of a `str` subclass with `__float__` and neither `__int__` nor `__index__` parses
+  the string (`PyLong_FromUnicodeObject`), which is not modelled here (fuel error).
+* An `int` subclass returned by `__index__` or `__int__` (`FRet.intSub`) is accepted with a
+  `DeprecationWarning`, which the default filters do not turn into an error.
+* An exception raised by a callback is of a built-in class, so
+  `PyErr_ExceptionMatches(PyExc_TypeError)` is `PyExc.typeError`.
+* The writer: `_PyUnicodeWriter_Prepare` raises `MemoryError` past `PY_SSIZE_T_MAX`
+  (unicode_writer.c:173-176), and, as an assumption about the machine, for a buffer of `2 ^ 47`
+  characters or more (LP64 user address space). The difftest asks for no size between `2 ^ 20` and
+  `2 ^ 47`.
 -/
 
 namespace PyLean.UnicodeObj
 
 open PyLean PyLean.Binary64
+
+/-- What a `__str__`, `__repr__`, `__index__`, `__int__` or `__float__` of a class returns. -/
+inductive FRet where
+  /-- A `str`, or an instance of a `str` subclass: `PyUnicode_Check`. -/
+  | str (s : Str)
+  /-- An exact `int`. -/
+  | int (v : Int)
+  /-- An instance of the `int` subclass `name`. -/
+  | intSub (v : Int) (name : String)
+  /-- An exact `float`. -/
+  | float (x : F64)
+  /-- An object of any other type, by its `%T`. -/
+  | other (name : String)
+  deriving Repr, DecidableEq
+
+def FRet.typeName : FRet → String
+  | .str _ => "str"
+  | .int _ => "int"
+  | .intSub _ n => n
+  | .float _ => "float"
+  | .other n => n
+
+/-- The built-in type a class derives from, with the value of the instance. -/
+inductive FBase where
+  | object
+  | int (v : Int)
+  | float (x : F64)
+  | str (s : Str)
+  deriving Repr, DecidableEq
+
+/-- A class and one instance of it. `none` is a method the class does not define, which it inherits
+from its base. -/
+structure FCls where
+  name : String
+  base : FBase := .object
+  str : Option (Py FRet) := none
+  repr : Option (Py FRet) := none
+  index : Option (Py FRet) := none
+  int : Option (Py FRet) := none
+  float : Option (Py FRet) := none
+  deriving Repr, DecidableEq
 
 /-- The objects `%` is modelled on. -/
 inductive FObj where
@@ -24,8 +81,11 @@ inductive FObj where
   /-- A `dict` taken as one argument, by what its `repr` gives, which is an exception for an `int`
   over the digit limit. `repr` runs only if a conversion asks for it. -/
   | mapping (shown : Str) (fails : Option PyExc)
+  /-- An instance of a class. -/
+  | obj (c : FCls)
   deriving Repr, DecidableEq
 
+/-- `%T`. -/
 def FObj.typeName : FObj → String
   | .int _ => "int"
   | .bool _ => "bool"
@@ -33,12 +93,198 @@ def FObj.typeName : FObj → String
   | .str _ => "str"
   | .none => "NoneType"
   | .mapping _ _ => "dict"
+  | .obj c => c.name
 
-/-- `args`: a tuple, a dict, or one other object. -/
+/-- `PyLong_Check`: the value of an `int`, a `bool` or an instance of an `int` subclass. -/
+def FObj.asLong : FObj → Option Int
+  | .int v => some v
+  | .bool b => some (if b then 1 else 0)
+  | .obj c =>
+    match c.base with
+    | .int v => some v
+    | _ => Option.none
+  | _ => Option.none
+
+/-- `PyUnicode_Check`: the characters of a `str` or of an instance of a `str` subclass. -/
+def FObj.asUnicode : FObj → Option Str
+  | .str s => some s
+  | .obj c =>
+    match c.base with
+    | .str s => some s
+    | _ => Option.none
+  | _ => Option.none
+
+/-- `PyLong_AsDouble`, Objects/longobject.c: an `int` that rounds past the largest double
+overflows. -/
+def longAsDouble (v : Int) : Py F64 :=
+  if v.natAbs ≥ 2 ^ 1024 - 2 ^ 970 then .error (.overflowError "int too large to convert to float")
+  else .ok (F64.ofInt v)
+
+/-- The `nb_index` slot and what it returns: `int`'s own for an `int`, a `bool` or an `int` subclass
+that does not override it. -/
+def FObj.nbIndex : FObj → Option (Py FRet)
+  | .int v => some (.ok (.int v))
+  | .bool b => some (.ok (.int (if b then 1 else 0)))
+  | .obj c =>
+    match c.index with
+    | some r => some r
+    | Option.none =>
+      match c.base with
+      | .int v => some (.ok (.int v))
+      | _ => Option.none
+  | _ => Option.none
+
+/-- The `nb_int` slot: `int.__int__`, and `float.__int__` (`PyLong_FromDouble`), for the built-in
+types and the subclasses that do not override it. -/
+def FObj.nbInt : FObj → Option (Py FRet)
+  | .int v => some (.ok (.int v))
+  | .bool b => some (.ok (.int (if b then 1 else 0)))
+  | .float x => some (FRet.int <$> PyLong_FromDouble x)
+  | .obj c =>
+    match c.int with
+    | some r => some r
+    | Option.none =>
+      match c.base with
+      | .int v => some (.ok (.int v))
+      | .float x => some (FRet.int <$> PyLong_FromDouble x)
+      | _ => Option.none
+  | _ => Option.none
+
+/-- The `nb_float` slot. -/
+def FObj.nbFloat : FObj → Option (Py FRet)
+  | .int v => some (FRet.float <$> longAsDouble v)
+  | .bool b => some (.ok (.float (F64.ofInt (if b then 1 else 0))))
+  | .float x => some (.ok (.float x))
+  | .obj c =>
+    match c.float with
+    | some r => some r
+    | Option.none =>
+      match c.base with
+      | .int v => some (FRet.float <$> longAsDouble v)
+      | .float x => some (.ok (.float x))
+      | _ => Option.none
+  | _ => Option.none
+
+/-- `PyNumber_Check`, Objects/abstract.c:913-919 (no `complex` in the universe). -/
+def FObj.isNumber (o : FObj) : Bool := o.nbIndex.isSome || o.nbInt.isSome || o.nbFloat.isSome
+
+/-- The result check of `__index__` and `__int__`, Objects/abstract.c:1425-1446 and :1537-1557: an
+exact `int`, or an `int` subclass with a `DeprecationWarning`. -/
+def slotInt (o : FObj) (meth : String) : Py FRet → Py Int
+  | .ok (.int v) => .ok v
+  | .ok (.intSub v _) => .ok v
+  | .ok r => .error (.typeError s!"{o.typeName}.{meth}() must return an int, not {r.typeName}")
+  | .error e => .error e
+
+/-- `_PyNumber_Index`, Objects/abstract.c:1410-1450. -/
+def FObj.numberIndex (o : FObj) : Py Int :=
+  match o.asLong with
+  | some v => .ok v
+  | Option.none =>
+    match o.nbIndex with
+    | Option.none =>
+      .error (.typeError s!"'{o.typeName}' object cannot be interpreted as an integer")
+    | some r => slotInt o "__index__" r
+
+/-- `PyNumber_Long`, Objects/abstract.c:1519-1595. -/
+def FObj.numberLong (o : FObj) : Py Int :=
+  match o with
+  | .int v => .ok v
+  | _ =>
+    match o.nbInt with
+    | some r => slotInt o "__int__" r
+    | Option.none =>
+      match o.nbIndex with
+      | some _ => o.numberIndex
+      | Option.none =>
+        match o.asUnicode with
+        | some _ => .error .modelFuel  -- `PyLong_FromUnicodeObject`: out of scope
+        | Option.none =>
+          .error (.typeError
+            s!"int() argument must be a string, a bytes-like object or a real number, not '{o.typeName}'")
+
+/-- `PyErr_ExceptionMatches(PyExc_TypeError)`. -/
+def isTypeErr : PyExc → Bool
+  | .typeError _ => true
+  | _ => false
+
+/-- The result check of `PyObject_Repr` and `PyObject_Str`, Objects/object.c:791-795 and
+:833-837. -/
+def FRet.toStr (self meth : String) : Py FRet → Py Str
+  | .ok (.str s) => .ok s
+  | .ok r => .error (.typeError s!"{self}.{meth}() must return a str, not {r.typeName}")
+  | .error e => .error e
+
+/-- `tp_repr` of an instance, before anything checks what it returns. -/
+def FCls.reprSlot (c : FCls) : Py FRet :=
+  match c.repr with
+  | some r => r
+  | Option.none =>
+    match c.base with
+    | .int v => FRet.str <$> longFormat v 10 false
+    | .float x =>
+      match float_repr x with
+      | Option.none => .error .modelFuel
+      | some s => .ok (.str s)
+    | .str s => .ok (.str (unicodeRepr s))
+    | .object => .error .modelFuel  -- `object.__repr__`: an address, out of scope
+
+/-- `repr(v)`: `PyObject_Repr`, Objects/object.c:760-797, with the `tp_repr` of each type. -/
+def FObj.reprOf : FObj → Py Str
+  | .int v => longFormat v 10 false
+  | .bool b => .ok (lit (if b then "True" else "False"))
+  | .float x =>
+    match float_repr x with
+    | Option.none => .error .modelFuel
+    | some s => .ok s
+  | .str s => .ok (unicodeRepr s)
+  | .none => .ok (lit "None")
+  | .mapping s Option.none => .ok s
+  | .mapping _ (Option.some e) => .error e
+  | .obj c => FRet.toStr c.name "__repr__" c.reprSlot
+
+/-- `str(v)`: `PyObject_Str`, Objects/object.c:801-840. `int`, `bool`, `float` and `object` have
+no `tp_str` of their own, so they inherit `object_str`, which calls `tp_repr` directly
+(Objects/typeobject.c:7566-7574): what it returns is checked as `__str__`'s. `str`'s
+`unicode_str` gives the characters. -/
+def FObj.strOf : FObj → Py Str
+  | .str s => .ok s
+  | .obj c =>
+    match c.str with
+    | some r => FRet.toStr c.name "__str__" r
+    | Option.none =>
+      match c.base with
+      | .str s => .ok s
+      | _ => FRet.toStr c.name "__str__" c.reprSlot
+  | o => o.reprOf
+
+/-- The `__getitem__` of an `args` whose type has `mp_subscript`. -/
+structure FMap where
+  /-- What `__getitem__` does for each key it knows: raise, or return an object. -/
+  items : List (Str × Py FObj)
+  /-- What it raises for any other key: `none` is `KeyError(key)`. -/
+  missing : Option PyExc := Option.none
+  deriving Repr, DecidableEq
+
+/-- `str(key)` as `KeyError` prints it, and `%R` of a key. -/
+def keyErrorText (key : Str) : String := toLeanString (unicodeRepr key)
+
+/-- `PyObject_GetItem(ctx->dict, arg->key)`. -/
+def FMap.getItem (m : FMap) (key : Str) : Py FObj :=
+  match m.items.lookup key with
+  | some r => r
+  | Option.none =>
+    match m.missing with
+    | some e => .error e
+    | Option.none => .error (.keyError (keyErrorText key))
+
+/-- `args`: a tuple, a `dict`, an object whose type has `mp_subscript` (a list, bytes, a class with
+`__getitem__`; a `str` may be given either way), or any other object. -/
 inductive FArgs where
   | tuple (items : List FObj)
   | dict (items : List (Str × FObj))
   | single (o : FObj)
+  | mapping (self : FObj) (m : FMap)
   deriving Repr, DecidableEq
 
 /-- `%T` of `ctx->args`. -/
@@ -46,6 +292,7 @@ def FArgs.typeName : FArgs → String
   | .tuple _ => "tuple"
   | .dict _ => "dict"
   | .single o => o.typeName
+  | .mapping o _ => o.typeName
 
 /-- `F_LJUST`, `F_SIGN`, `F_BLANK`, `F_ALT`, `F_ZERO`. -/
 structure FFlags where
@@ -72,16 +319,13 @@ structure FCtx where
   cur : FArgs
   arglen : Int
   argidx : Int
-  dict : Option (List (Str × FObj))
+  dict : Option FMap
   deriving Repr, DecidableEq
 
 /-- The element `ctx->args` holds when it is not a tuple. -/
 def FArgs.obj : FArgs → FObj
   | .single o => o
   | _ => .none
-
-/-- `str(key)` as `KeyError` prints it, and `%R` of a key. -/
-def keyErrorText (key : Str) : String := toLeanString (unicodeRepr key)
 
 /-- `FORMAT_ERROR`, unicode_format.c:81-93. `ctx.argidx` has moved past the argument. -/
 def formatErr (mk : String → PyExc) (ctx : FCtx) (arg : FArg) (msg : String) : PyExc :=
@@ -138,7 +382,8 @@ def parseFlagsLoop : Nat → FParse → FParse
 
 def isAsciiDigit (c : Nat) : Bool := 48 ≤ c && c ≤ 57
 
-/-- The digit loops of the width and precision: `limit` is `PY_SSIZE_T_MAX` or `INT_MAX`. -/
+/-- The digit loops of the width and precision, unicode_format.c:577-596 and :629-650: `limit` is
+`PY_SSIZE_T_MAX` or `INT_MAX`. -/
 def digitsLoop (limit : Int) (msg : String) : Nat → Int → FParse → Py (Int × FParse)
   | 0, v, p => .ok (v, p)
   | fuel + 1, v, p =>
@@ -151,12 +396,6 @@ def digitsLoop (limit : Int) (msg : String) : Nat → Int → FParse → Py (Int
         let d : Int := (c : Int) - 48
         if v > (limit - d) / 10 then .error (.valueError msg)
         else digitsLoop limit msg fuel (v * 10 + d) p
-
-/-- An `int` or `bool` as `PyLong_Check` sees it. -/
-def FObj.asLong : FObj → Option Int
-  | .int v => some v
-  | .bool b => some (if b then 1 else 0)
-  | _ => Option.none
 
 /-- The refusal of a `*` in a `%(key)` conversion. -/
 def starKeyError (start : Nat) : PyExc :=
@@ -221,16 +460,14 @@ def formatArgParse (p : FParse) : Py FParse := do
     if p.arg.ch == 40 then
       match p.ctx.dict with
       | none => .error (.typeError s!"format requires a mapping, not {p.ctx.cur.typeName}")
-      | some items =>
+      | some m =>
         match scanKey fuel 1 [] p.rest.tail with
         | none => .error (.valueError s!"stray % or incomplete format key at position {start}")
         | some (key, rest) =>
-          match items.lookup key with
-          | none => .error (.keyError (keyErrorText key))
-          | some v =>
-            .ok ({ p with rest := rest, arg := { p.arg with key := some key },
-                          ctx := { p.ctx with cur := .single v, arglen := -3, argidx := -4 } } :
-                  FParse)
+          let v ← m.getItem key
+          .ok ({ p with rest := rest, arg := { p.arg with key := some key },
+                        ctx := { p.ctx with cur := .single v, arglen := -3, argidx := -4 } } :
+                FParse)
     else if p.ctx.arglen < -1 then
       .error (.valueError s!"format requires a parenthesised mapping key at position {start}")
     else pure p
@@ -241,12 +478,16 @@ def formatArgParse (p : FParse) : Py FParse := do
     if !p.exhausted && (p.arg.ch == 104 || p.arg.ch == 108 || p.arg.ch == 76) then p.next else p
   if p.exhausted then .error (.valueError s!"stray % at position {start}") else .ok p
 
-/-- `_PyUnicode_FormatLong`, unicode_format.c:193-315. -/
+/-- `_PyUnicode_FormatLong`, unicode_format.c:193-315. `PyNumber_ToBase` returns a new string, so
+the `_PyObject_IsUniquelyReferenced` check (:236-241) always passes. -/
 def formatLongStr (v : Int) (alt : Bool) (prec : Int) (type : Nat) : Py Str := do
   if prec > 2 ^ 31 - 1 - 3 then .error (.overflowError "precision too large")
   else
     let base : Nat := if type == 111 then 8 else if type == 120 || type == 88 then 16 else 10
     let result ← longFormat v base
+    if (result.length : Int) > 2 ^ 31 - 1 then
+      .error (.valueError "string too large in _PyUnicode_FormatLong")
+    else
     let nonDigitsBase : Nat := if base == 10 then 0 else 2
     let sign := result.head? == some 45
     let numnondigits := nonDigitsBase + (if sign then 1 else 0)
@@ -263,24 +504,6 @@ def formatLongStr (v : Int) (alt : Bool) (prec : Int) (type : Nat) : Py Str := d
     .ok (if type == 88 then
       buf.map fun c => if 97 ≤ c ∧ c ≤ 120 then c - 32 else c else buf)
 
-/-- `str(v)`. -/
-def FObj.strOf : FObj → Py Str
-  | .int v => longFormat v 10 false
-  | .bool b => .ok (lit (if b then "True" else "False"))
-  | .float x =>
-    match float_repr x with
-    | Option.none => .error .modelFuel
-    | some s => .ok s
-  | .str s => .ok s
-  | .none => .ok (lit "None")
-  | .mapping s Option.none => .ok s
-  | .mapping _ (Option.some e) => .error e
-
-/-- `repr(v)`. -/
-def FObj.reprOf : FObj → Py Str
-  | .str s => .ok (unicodeRepr s)
-  | o => o.strOf
-
 /-- `backslashreplace` on the non-ASCII characters, unicodeobject.c:763-825. -/
 def asciiEscapeChar (c : Nat) : Str :=
   if c < 128 then [c]
@@ -288,7 +511,7 @@ def asciiEscapeChar (c : Nat) : Str :=
   else if c < 0x10000 then [92, 117] ++ hexDigits 4 c
   else [92, 85] ++ hexDigits 8 c
 
-/-- `ascii(v)`: `PyObject_ASCII`, Objects/object.c. -/
+/-- `ascii(v)`: `PyObject_ASCII`, Objects/object.c:844-868. -/
 def FObj.asciiOf (o : FObj) : Py Str := do
   return (← o.reprOf).flatMap asciiEscapeChar
 
@@ -303,19 +526,21 @@ inductive FOut where
 /-- `mainformatlong`, unicode_format.c:323-413. -/
 def mainFormatLong (ctx : FCtx) (v : FObj) (arg : FArg) : Py FOut := do
   let t := arg.ch
+  let oxX := t == 111 || t == 120 || t == 88
+  -- wrongtype:, :395-411
   let wrong : PyExc :=
-    if t == 111 || t == 120 || t == 88 then
+    if oxX then
       formatErr .typeError ctx arg s!"%{Char.ofNat t} requires an integer, not {v.typeName}"
     else
       formatErr .typeError ctx arg s!"%{Char.ofNat t} requires a real number, not {v.typeName}"
-  let iobj ← match v with
-    | .float x =>
-      -- `_PyNumber_Index` fails with a TypeError; `PyNumber_Long` keeps its own errors
-      if t == 111 || t == 120 || t == 88 then .error wrong else PyLong_FromDouble x
-    | _ =>
-      match v.asLong with
-      | some i => .ok i
-      | Option.none => .error wrong
+  if !v.isNumber then .error wrong else
+  let iobj ← match v.asLong with
+    | some i => .ok i
+    | Option.none =>
+      -- make sure number is a type of integer for o, x, and X
+      match (if oxX then v.numberIndex else v.numberLong) with
+      | .ok i => .ok i
+      | .error e => if isTypeErr e then .error wrong else .error e
   let exact := match v with | .int _ => true | _ => false
   if exact && arg.width == -1 && arg.prec == -1 && !arg.flags.sign && !arg.flags.blank &&
       t != 88 then
@@ -324,32 +549,48 @@ def mainFormatLong (ctx : FCtx) (v : FObj) (arg : FArg) : Py FOut := do
   else
     return .viaOutput (← formatLongStr iobj arg.flags.alt arg.prec t) true
 
-/-- `formatchar`, unicode_format.c:417-454. -/
-def formatChar (ctx : FCtx) (arg : FArg) : FObj → Py Nat
-  | .str s =>
+/-- `formatchar`, unicode_format.c:417-454. `PyLong_AsLongAndOverflow` takes `_PyNumber_Index` of
+an object that is not an `int` (longobject.c:608-613); a value outside a C `long` sets the overflow
+flag and is out of range like any other. -/
+def formatChar (ctx : FCtx) (arg : FArg) (v : FObj) : Py Nat :=
+  match v.asUnicode with
+  | some s =>
     match s with
     | [c] => .ok c
     | _ => .error (formatErr .typeError ctx arg
         s!"%c requires an integer or a unicode character, not a string of length {s.length}")
-  | .none => .error (formatErr .typeError ctx arg
-      "%c requires an integer or a unicode character, not NoneType")
-  | .float _ => .error (formatErr .typeError ctx arg
-      "%c requires an integer or a unicode character, not float")
-  | .mapping _ _ => .error (formatErr .typeError ctx arg
-      "%c requires an integer or a unicode character, not dict")
-  | o =>
-    let x := (o.asLong).getD 0
-    if x < 0 ∨ x > maxUnicode then
-      .error (formatErr .overflowError ctx arg "%c argument not in range(0x110000)")
-    else .ok x.toNat
+  | Option.none =>
+    match v.numberIndex with
+    | .error e =>
+      if isTypeErr e then
+        .error (formatErr .typeError ctx arg
+          s!"%c requires an integer or a unicode character, not {v.typeName}")
+      else .error e
+    | .ok x =>
+      if x < 0 ∨ x > maxUnicode then
+        .error (formatErr .overflowError ctx arg "%c argument not in range(0x110000)")
+      else .ok x.toNat
 
-/-- `PyFloat_AsDouble` on the objects of the universe. -/
+/-- `PyFloat_AsDouble`, Objects/floatobject.c:247-300. -/
 def FObj.asDouble : FObj → Py F64
   | .float x => .ok x
   | .int v =>
     if v.natAbs ≥ 2 ^ 1024 - 2 ^ 970 then .error (.overflowError "int too large to convert to float")
     else .ok (F64.ofInt v)
   | .bool b => .ok (F64.ofInt (if b then 1 else 0))
+  | .obj c =>
+    match c.base with
+    | .float x => .ok x
+    | _ =>
+      match (FObj.obj c).nbFloat with
+      | some (.ok (.float x)) => .ok x
+      | some (.ok r) =>
+        .error (.typeError s!"{c.name}.__float__() must return a float, not {r.typeName}")
+      | some (.error e) => .error e
+      | Option.none =>
+        match (FObj.obj c).nbIndex with
+        | some _ => do longAsDouble (← (FObj.obj c).numberIndex)
+        | Option.none => .error (.typeError s!"must be real number, not {c.name}")
   | v => .error (.typeError s!"must be real number, not {v.typeName}")
 
 /-- `formatfloat`, unicode_format.c:124-171: a `TypeError` is replaced, an `OverflowError` is not. -/
@@ -389,10 +630,12 @@ def formatArgFormat (ctx : FCtx) (arg : FArg) (index : Nat) : Py (FOut × FCtx) 
     match v with
     | .int n =>
       if arg.width == -1 && arg.prec == -1 then
-        return (.direct (← longFormat n 10 false), ctx)
+        return (.direct (← longFormat n 10 arg.flags.alt), ctx)
       else pure ()
     | _ => pure ()
-    let s ← if c == 115 then v.strOf else if c == 114 then v.reprOf else v.asciiOf
+    let exactStr := match v with | .str _ => true | _ => false
+    let s ← if exactStr && c == 115 then .ok (v.asUnicode.getD [])
+      else if c == 115 then v.strOf else if c == 114 then v.reprOf else v.asciiOf
     return (.viaOutput s false, ctx)
   else if c == 105 || c == 100 || c == 117 || c == 111 || c == 120 || c == 88 then
     return (← mainFormatLong ctx v arg, ctx)
@@ -428,7 +671,8 @@ def formatArgTail (arg : FArg) (fill : Nat) (sign : Bool) (signchar : Nat) (len 
   let tail : Nat := if width > lenAfter then (width - lenAfter).toNat else 0
   out1 ++ out2 ++ List.replicate pad fill ++ out3 ++ out4 ++ body ++ List.replicate tail 32
 
-/-- `unicode_format_arg_output`, unicode_format.c:820-969, with `sign0` for `arg->sign`. -/
+/-- The text `unicode_format_arg_output` writes, unicode_format.c:820-969, with `sign0` for
+`arg->sign`. -/
 def formatArgOutput (arg : FArg) (sign0 : Bool) (str : Str) : Str :=
   let fl := arg.flags
   let fill : Nat := if sign0 && fl.zero then 48 else 32
@@ -449,37 +693,73 @@ def formatArgOutput (arg : FArg) (sign0 : Bool) (str : Str) : Str :=
       else (false, 0, len, 0)
     formatArgTail arg fill sign signchar len pindex str
 
+/-- `MemoryError()` of the writer. -/
+def writerNoMemory : PyExc := .named "MemoryError" ""
+
+/-- `_PyUnicodeWriter_Prepare(writer, n, maxchar)` fails at `pos`: the check of
+unicode_writer.c:173-176, and the stated limit of the machine (module docstring). -/
+def prepareFails (pos : Nat) (n : Int) : Bool :=
+  decide (n > ssizeMax - pos) || decide ((pos : Int) + n ≥ 2 ^ 47)
+
+/-- The characters `unicode_format_arg_output` asks the writer for: `str`'s length on the fast path
+(`_PyUnicodeWriter_WriteStr`, :838-844), else `buflen`, :851-917. -/
+def outputNeed (arg : FArg) (sign0 : Bool) (str : Str) : Int :=
+  let fl := arg.flags
+  let len0 : Int := str.length
+  if (arg.width == -1 ∨ arg.width ≤ len0) ∧ (arg.prec == -1 ∨ arg.prec ≥ len0) ∧
+      !fl.sign ∧ !fl.blank then len0
+  else
+    let strType := arg.ch == 115 || arg.ch == 114 || arg.ch == 97
+    let len : Int := if strType ∧ arg.prec ≥ 0 ∧ len0 > arg.prec then arg.prec else len0
+    let c0 := str.headD 0
+    let (sign, len) : Bool × Int :=
+      if sign0 then
+        if c0 == 45 || c0 == 43 then (true, len - 1)
+        else if fl.sign then (true, len)
+        else if fl.blank then (true, len)
+        else (false, len)
+      else (false, len)
+    let width : Int := if arg.width < len then len else arg.width
+    if sign && len == width then width + 1 else width
+
+/-- `unicode_format_arg_output`, unicode_format.c:820-969, at writer position `pos`. -/
+def formatArgOutputW (pos : Nat) (arg : FArg) (sign0 : Bool) (str : Str) : Py Str :=
+  if prepareFails pos (outputNeed arg sign0 str) then .error writerNoMemory
+  else .ok (formatArgOutput arg sign0 str)
+
 /-- The final check of `unicode_format_arg`. -/
 def checkDictArgs (ctx : FCtx) : Py Unit :=
   if ctx.dict.isSome && ctx.argidx < ctx.arglen then
     .error (.typeError "not all arguments converted during string formatting")
   else .ok ()
 
-/-- `unicode_format_arg`, unicode_format.c:975-1027: output, what follows, context. -/
-def formatArg (fmtlen : Nat) (rest : List Nat) (ctx : FCtx) : Py (Str × List Nat × FCtx) := do
+/-- `unicode_format_arg`, unicode_format.c:975-1027, at writer position `pos`: output, what
+follows, context. -/
+def formatArg (fmtlen pos : Nat) (rest : List Nat) (ctx : FCtx) :
+    Py (Str × List Nat × FCtx) := do
   let ch := rest.headD 0
   if ch == 37 then return ([37], rest.tail, ctx)
   let p0 : FParse := { arg := { ch := ch, fmtstart := fmtlen - rest.length - 1 }, rest := rest,
                        exhausted := false, ctx := ctx }
   let p ← formatArgParse p0
   let (r, ctx') ← formatArgFormat p.ctx p.arg (fmtlen - p.rest.length - 1)
-  let out := match r with
-    | .direct s => s
-    | .viaOutput s sign => formatArgOutput p.arg sign s
+  let out ← match r with
+    | .direct s => pure s
+    | .viaOutput s sign => formatArgOutputW pos p.arg sign s
   checkDictArgs ctx'
   return (out, p.rest, ctx')
 
-/-- The main loop of `PyUnicode_Format`. -/
+/-- The main loop of `PyUnicode_Format`, unicode_format.c:1079-1101. -/
 def formatLoop (fmtlen : Nat) : Nat → List Nat → FCtx → Str → Py (Str × FCtx)
   | 0, _, _, _ => .error .modelFuel
   | _ + 1, [], ctx, out => .ok (out, ctx)
   | fuel + 1, c :: t, ctx, out => do
     if c != 37 then formatLoop fmtlen fuel t ctx (out ++ [c])
     else
-      let (o, rest, ctx') ← formatArg fmtlen t ctx
+      let (o, rest, ctx') ← formatArg fmtlen out.length t ctx
       formatLoop fmtlen fuel rest ctx' (out ++ o)
 
-/-- The message at unicode_format.c:1095-1099. -/
+/-- The message at unicode_format.c:1103-1108. -/
 def notConvertedMsg (required got : Int) : String :=
   s!"not all arguments converted during string formatting (required {required}, got {got})"
 
@@ -489,17 +769,29 @@ def dictRepr (items : List (Str × FObj)) : Py Str := do
     return unicodeRepr kv.1 ++ lit ": " ++ (← kv.2.reprOf)
   .ok (lit "{" ++ (lit ", ").intercalate parts ++ lit "}")
 
-/-- `PyUnicode_Format`, unicode_format.c:1031-1114. A `dict` is also `ctx->args`, the one argument
-of a conversion with no key. -/
+/-- `PyMapping_Check(args) && !PyTuple_Check(args) && !PyUnicode_Check(args)`, unicode_format.c:1073:
+the `__getitem__` of `args`, if it is a mapping that is neither a tuple nor a str. -/
+def FArgs.dictOf : FArgs → Option FMap
+  | .tuple _ => none
+  | .dict items => some { items := items.map fun kv => (kv.1, .ok kv.2) }
+  | .single _ => none
+  | .mapping self m => if self.asUnicode.isSome then none else some m
+
+/-- `ctx->args` as one object: a `dict` by its `repr`. -/
+def FArgs.self : FArgs → FArgs
+  | .dict items =>
+    .single (match dictRepr items with
+      | .ok s => FObj.mapping s Option.none
+      | .error e => FObj.mapping [] (Option.some e))
+  | .mapping o _ => .single o
+  | a => a
+
+/-- `PyUnicode_Format`, unicode_format.c:1031-1114. -/
 def pyUnicodeFormat (format : Str) (args : FArgs) : Py Str := do
-  let ctx : FCtx ← match args with
-    | .tuple items => .ok { cur := args, arglen := items.length, argidx := 0, dict := none }
-    | .dict items =>
-      let shown := match dictRepr items with
-        | .ok s => FObj.mapping s Option.none
-        | .error e => FObj.mapping [] (Option.some e)
-      .ok { cur := .single shown, arglen := -1, argidx := -2, dict := some items }
-    | .single _ => .ok { cur := args, arglen := -1, argidx := -2, dict := none }
+  let (arglen, argidx) : Int × Int := match args with
+    | .tuple items => (items.length, 0)
+    | _ => (-1, -2)
+  let ctx : FCtx := { cur := args.self, arglen := arglen, argidx := argidx, dict := args.dictOf }
   let (out, ctx) ← formatLoop format.length (format.length + 1) format ctx []
   if ctx.argidx < ctx.arglen && ctx.dict.isNone then
     .error (.typeError (notConvertedMsg (if ctx.arglen < 0 then 0 else ctx.argidx)
@@ -544,10 +836,12 @@ theorem starWidthSpec_proven : StarWidthSpec := by
     split <;> exact ⟨hv.1, hv.2, by simp; omega, by simp [h3]⟩
 
 /-- `formatLongStr` with no precision is what the fast path `_PyLong_FormatWriter`
-writes, for `%d`, `%o`, `%x`, with or without `#`, for every int. -/
+writes, for `%d`, `%o`, `%x`, with or without `#`, for every int whose text fits a C `int`
+(`_PyUnicode_FormatLong` refuses a longer one, :244-249; the fast path has no such limit). -/
 def PercentIntFastSlow : Prop :=
   ∀ (v : Int) (alt : Bool) (t base : Nat),
     ((t = 100 ∧ base = 10) ∨ (t = 111 ∧ base = 8) ∨ (t = 120 ∧ base = 16)) →
+    (digitsOf base v.natAbs).length + 3 ≤ 2 ^ 31 - 1 →
     formatLongStr v alt (-1) t = longFormat v base alt
 
 example : pyUnicodeFormat (lit "%d") (.tuple [.int 7]) = .ok (lit "7") := by decide +kernel

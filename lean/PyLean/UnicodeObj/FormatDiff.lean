@@ -25,6 +25,35 @@ def getHexInt (j : Json) (key : String) : Except String Int := do
     acc * 16 + (if c ≤ '9' then c.toNat - 48 else c.toNat - 87)) 0
   return if neg then -(v : Int) else v
 
+/-- An exception raised by a callback: `{"exc": cls, "msg": str(e)}`. -/
+def getPctExc (j : Json) : Except String PyExc := do
+  let m ← getStr j "msg"
+  match ← getStr j "exc" with
+  | "TypeError" => return .typeError m
+  | "ValueError" => return .valueError m
+  | "KeyError" => return .keyError m
+  | "OverflowError" => return .overflowError m
+  | "IndexError" => return .indexError m
+  | c => return .named c m
+
+/-- What a method returns: `{"raise": exc}` or `{"ret": {...}}`. -/
+def getRet (j : Json) : Except String (Py FRet) := do
+  match j.getObjVal? "raise" with
+  | .ok e => return .error (← getPctExc e)
+  | .error _ =>
+    let r ← field j "ret"
+    match ← getStr r "t" with
+    | "str" => return .ok (.str (← getSeq r "s"))
+    | "int" => return .ok (.int (← getHexInt r "v"))
+    | "intsub" => return .ok (.intSub (← getHexInt r "v") (← getStr r "n"))
+    | "float" => return .ok (.float (Binary64.F64.ofBits (← getHexInt r "v").toNat))
+    | _ => return .ok (.other (← getStr r "n"))
+
+def getOptRet (j : Json) (key : String) : Except String (Option (Py FRet)) :=
+  match j.getObjVal? key with
+  | .ok .null | .error _ => .ok none
+  | .ok v => some <$> getRet v
+
 def getObj (j : Json) : Except String FObj := do
   match ← getStr j "t" with
   | "int" => return .int (← getHexInt j "v")
@@ -32,6 +61,16 @@ def getObj (j : Json) : Except String FObj := do
   | "float" => return .float (Binary64.F64.ofBits (← getHexInt j "v").toNat)
   | "str" => return .str (← getSeq j "s")
   | "none" => return .none
+  | "obj" =>
+    let b ← field j "base"
+    let base : FBase ← match ← getStr b "k" with
+      | "int" => pure (.int (← getHexInt b "v"))
+      | "float" => pure (.float (Binary64.F64.ofBits (← getHexInt b "v").toNat))
+      | "str" => pure (.str (← getSeq b "s"))
+      | _ => pure .object
+    return .obj { name := ← getStr j "name", base := base, str := ← getOptRet j "str",
+                  repr := ← getOptRet j "repr", index := ← getOptRet j "index",
+                  int := ← getOptRet j "int", float := ← getOptRet j "float" }
   | t => throw s!"bad obj {t}"
 
 def getArgs (j : Json) : Except String FArgs := do
@@ -45,6 +84,20 @@ def getArgs (j : Json) : Except String FArgs := do
       let pair ← e.getArr?
       let k ← (pair[0]!).getArr?
       return (← k.toList.mapM (·.getNat?), ← getObj pair[1]!))
+  | "mapping" =>
+    let arr ← (← field j "items").getArr?
+    let items ← arr.toList.mapM fun e => do
+      let pair ← e.getArr?
+      let k ← (pair[0]!).getArr?
+      let r := pair[1]!
+      let v : Py FObj ← match r.getObjVal? "raise" with
+        | .ok ex => pure (.error (← getPctExc ex))
+        | .error _ => pure (.ok (← getObj (← field r "ok")))
+      return ((← k.toList.mapM (·.getNat?)), v)
+    let missing ← match j.getObjVal? "missing" with
+      | .ok .null | .error _ => pure none
+      | .ok ex => some <$> getPctExc ex
+    return .mapping (← getObj (← field j "self")) { items := items, missing := missing }
   | _ => return .single (← getObj (← field j "item"))
 
 mutual
@@ -362,7 +415,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     let (text, kind) := w3.finish
     return encPy (fun (x : Json) => x)
       (.ok (Json.arr #[encPy (fun (_ : Unit) => Json.null) r, toJson text, kindJson kind]))
-  | "fmt_percent" =>
+  | "fmt_percent" | "fmt_percent_obj" =>
     return encPy toJson (pyUnicodeFormat (← getSeq j "fmt") (← getArgs (← field j "args")))
   | "fmt_float" =>
     let x := Binary64.F64.ofBits (← getHexInt j "x").toNat
