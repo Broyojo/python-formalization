@@ -1,0 +1,86 @@
+id: bytecode-anext-send-tuple-unpacked
+title: "anext(aiter, default): a tuple sent into the awaiting task is spread into separate arguments of the inner send() (3.15; gone on main)"
+priority: P3
+kind: behaviour-mismatch
+module: bytecode
+files: [Objects/iterobject.c, Objects/call.c]
+functions: ["anextawaitable_send", "anextawaitable_proxy"]
+summary: |
+  `anextawaitable_send` (Objects/iterobject.c:441-445, METH_O) hands its argument to
+  `anextawaitable_proxy` (:412-437), which calls `PyObject_CallMethod(awaitable, "send", "O", arg)`
+  (:420-422). `_PyObject_CallFunctionVa` (Objects/call.c:540-550) keeps a backward-compatibility
+  special case: when the format builds exactly one argument and it is a tuple, the tuple is spread
+  into the arguments. So `anext(ait, default).send((1, 2))` calls the inner iterator's
+  `send(1, 2)` and `send(())` calls `send()`. A coroutine awaiting `anext(ait, default)` hits this
+  whenever its event loop resumes it with a tuple: `SEND` passes the value to the awaitable's
+  `send` method (`PyObject_CallMethodOneArg`), so the async generator gets a TypeError instead of
+  the tuple. Without a default (`anext(ait)` returns the `__anext__` awaitable itself) the tuple
+  arrives intact.
+likelihood: |
+  Low. It needs anext() with a default, an awaited `__anext__` that suspends, and a loop that
+  resumes tasks with a tuple value. asyncio always sends None, so asyncio users never see it;
+  loops that pass trap results back through send (curio-style kernels, hand-written drivers) can.
+maybe_intended: |
+  No. `send_doc` (:464-466) says "send 'arg' into the wrapped iterator"; the spreading is an
+  accident of the "O" format, the same trap `_PyGen_SetStopIterationValue` documents avoiding
+  (Objects/genobject.c:786-790). main replaced the C implementation with a Python coroutine
+  (gh-157361, PR gh-157362, merged 2026-09-16, not backported), which passes the tuple whole.
+reproducer: |
+  import sys
+  class Trap:
+      def __await__(self):
+          return (yield 'trap')
+  async def agen():
+      yield await Trap()
+  async def main(use_default):
+      if use_default:
+          return await anext(agen(), 'default')
+      return await anext(agen())
+  def drive(use_default):
+      c = main(use_default)
+      assert c.send(None) == 'trap'
+      try:
+          c.send((1, 2))
+      except StopIteration as e:
+          return ('ok', e.value)
+      except TypeError as e:
+          return ('TypeError', str(e))
+      return ('pending',)
+  plain, with_default = drive(False), drive(True)
+  print(sys.version.split()[0])
+  print('anext(ait)         ->', plain)
+  print('anext(ait, dflt)   ->', with_default)
+  if plain == ('ok', (1, 2)) and with_default[0] == 'TypeError':
+      print('REPRODUCED bytecode-anext-send-tuple-unpacked')
+expected: |
+  Both forms resume the async generator with the tuple (1, 2), which it yields, so `main` returns
+  (1, 2) whether or not a default was given.
+observed: |
+  python3 3.15.2: anext(ait) -> ('ok', (1, 2)); anext(ait, dflt) -> ('TypeError',
+  'async_generator_asend.send() takes exactly one argument (2 given)'). REPRODUCED.
+  main (~/pf/vendor/cpython-main/python.exe, 3.16.0a2+dev): both ('ok', (1, 2)); NOT reproduced,
+  because main no longer has anext_awaitable (gh-157361).
+promised_by: |
+  send_doc, Objects/iterobject.c:464-466: "send(arg) -> send 'arg' into the wrapped iterator".
+  Doc/library/functions.rst (anext): awaiting anext(ait, default) is awaiting ait.__anext__()
+  with StopAsyncIteration turned into the default.
+cause: |
+  Objects/iterobject.c:420-422 builds the call with PyObject_CallMethod(awaitable, meth, "O", arg);
+  Objects/call.c:540-550 spreads a lone tuple argument. throw (METH_VARARGS) relies on that spread
+  on purpose; send (METH_O) shares the same path and gets it by accident.
+possible_fix: |
+  In anextawaitable_proxy, call PyObject_CallMethodOneArg(awaitable, name, arg) for send (or use
+  the "(O)" format), keeping the spread only for throw's argument tuple.
+duplicates:
+  issues:
+    - {number: 157361, state: closed, relation: fixed-by, reason: "anext() reimplemented in Python on main; removes anext_awaitable, so the spread is gone there"}
+    - {number: 128078, state: closed, relation: related, reason: "anext with a tuple default value gave SystemError; different path (_PyGen_SetStopIterationValue)"}
+    - {number: 131666, state: closed, relation: related, reason: "anextawaitable_close METH flags; not about send's argument"}
+    - {number: 87917, state: closed, relation: related, reason: "await anext() returned None with a default; older, different"}
+  queries: ["anext default send tuple", "anext_awaitable send", "anextawaitable", "anext default tuple",
+            "anext send takes exactly one argument", "gh search prs: anext default"]
+  bugforge: "no anext entry in vendor/bugforge-results/README.md"
+  note: "Fixed on main as a side effect of gh-157361; would be a 3.15-only fix, like bytecode-anext-default-restarts-await, and goes in the same report."
+lean:
+  property: PyLean.Bytecode.IterObj.AnextSendForwards
+  theorem: PyLean.Bytecode.IterObj.anextSendForwards_refuted

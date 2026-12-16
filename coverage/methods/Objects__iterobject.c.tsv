@@ -1,22 +1,22 @@
 file	line	endline	name	signature	status	entry	note
 Objects/iterobject.c	18	33	PySeqIter_New	PySeqIter_New(PyObject *seq)	modelled	bytecode-iter-exhausted-sticky	
-Objects/iterobject.c	36	42	iter_dealloc	iter_dealloc(PyObject *op)	todo		
-Objects/iterobject.c	45	50	iter_traverse	iter_traverse(PyObject *op, visitproc visit, void *arg)	todo		
+Objects/iterobject.c	36	42	iter_dealloc	iter_dealloc(PyObject *op)	excluded		no-behaviour: _PyObject_GC_UNTRACK, Py_XDECREF(it_seq), PyObject_GC_Del (:36-42): a tp_dealloc that only drops references, excluded by the finalization scope policy (AGENTS.md: no finalization model; dropping the last reference can run __del__, which we do not model); no PyObject_ClearWeakRefs (the type has no weaklist) and no finalizer of its own
+Objects/iterobject.c	45	50	iter_traverse	iter_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: Py_VISIT(it_seq) only (:45-50); GC traversal policy (AGENTS.md: no heap model)
 Objects/iterobject.c	53	83	iter_iternext	iter_iternext(PyObject *iterator)	modelled	typeobj-seqiter-sticky	
-Objects/iterobject.c	86	105	iter_len	iter_len(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		
-Objects/iterobject.c	110	123	iter_reduce	iter_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		
-Objects/iterobject.c	128	140	iter_setstate	iter_setstate(PyObject *op, PyObject *state)	todo		
+Objects/iterobject.c	86	105	iter_len	iter_len(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		awaiting re-review: bytecode-iter-len-hint,bytecode-iter-len-reduce
+Objects/iterobject.c	110	123	iter_reduce	iter_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		awaiting re-review: bytecode-iter-reduce,bytecode-iter-len-reduce
+Objects/iterobject.c	128	140	iter_setstate	iter_setstate(PyObject *op, PyObject *state)	todo		awaiting re-review: bytecode-iter-setstate,bytecode-iter-len-reduce
 Objects/iterobject.c	193	203	PyCallIter_New	PyCallIter_New(PyObject *callable, PyObject *sentinel)	modelled	bytecode-anext-default-restarts-await,bytecode-calliter-ends	
-Objects/iterobject.c	205	212	calliter_dealloc	calliter_dealloc(PyObject *op)	todo		
-Objects/iterobject.c	215	221	calliter_traverse	calliter_traverse(PyObject *op, visitproc visit, void *arg)	todo		
+Objects/iterobject.c	205	212	calliter_dealloc	calliter_dealloc(PyObject *op)	excluded		no-behaviour: _PyObject_GC_UNTRACK, Py_XDECREF of it_callable and it_sentinel, PyObject_GC_Del (:205-212): a tp_dealloc that only drops references, excluded by the finalization scope policy (AGENTS.md: no finalization model; dropping the last reference can run __del__, which we do not model); no PyObject_ClearWeakRefs (the type has no weaklist) and no finalizer of its own
+Objects/iterobject.c	215	221	calliter_traverse	calliter_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: Py_VISIT of it_callable and it_sentinel only (:215-221); GC traversal policy (AGENTS.md: no heap model)
 Objects/iterobject.c	224	254	calliter_iternext	calliter_iternext(PyObject *op)	modelled	bytecode-calliter-ends	
 Objects/iterobject.c	257	270	calliter_reduce	calliter_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	bytecode-calliter-ends	
-Objects/iterobject.c	321	328	anextawaitable_dealloc	anextawaitable_dealloc(PyObject *op)	todo		
-Objects/iterobject.c	331	337	anextawaitable_traverse	anextawaitable_traverse(PyObject *op, visitproc visit, void *arg)	todo		
+Objects/iterobject.c	321	328	anextawaitable_dealloc	anextawaitable_dealloc(PyObject *op)	excluded		no-behaviour: _PyObject_GC_UNTRACK, Py_XDECREF of wrapped and default_value, PyObject_GC_Del (:321-328): a tp_dealloc that only drops references, excluded by the finalization scope policy (AGENTS.md: no finalization model; dropping the last reference can run __del__, which we do not model); no PyObject_ClearWeakRefs (the type has no weaklist) and no finalizer of its own
+Objects/iterobject.c	331	337	anextawaitable_traverse	anextawaitable_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: Py_VISIT of wrapped and default_value only (:331-337); GC traversal policy (AGENTS.md: no heap model)
 Objects/iterobject.c	340	368	anextawaitable_getiter	anextawaitable_getiter(anextawaitableobject *obj)	modelled	bytecode-anext-default-restarts-await	
 Objects/iterobject.c	371	408	anextawaitable_iternext	anextawaitable_iternext(PyObject *op)	modelled	bytecode-anext-default-restarts-await	
 Objects/iterobject.c	412	437	anextawaitable_proxy	anextawaitable_proxy(anextawaitableobject *obj, char *meth, PyObject *arg)	modelled	bytecode-anext-default-restarts-await	
-Objects/iterobject.c	441	445	anextawaitable_send	anextawaitable_send(PyObject *op, PyObject *arg)	todo		
-Objects/iterobject.c	449	453	anextawaitable_throw	anextawaitable_throw(PyObject *op, PyObject *args)	todo		
-Objects/iterobject.c	457	461	anextawaitable_close	anextawaitable_close(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		
+Objects/iterobject.c	441	445	anextawaitable_send	anextawaitable_send(PyObject *op, PyObject *arg)	todo		awaiting re-review: bytecode-anext-send,bytecode-anext-send-tuple-unpacked
+Objects/iterobject.c	449	453	anextawaitable_throw	anextawaitable_throw(PyObject *op, PyObject *args)	todo		awaiting re-review: bytecode-anext-throw
+Objects/iterobject.c	457	461	anextawaitable_close	anextawaitable_close(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		awaiting re-review: bytecode-anext-close
 Objects/iterobject.c	531	542	PyAnextAwaitable_New	PyAnextAwaitable_New(PyObject *awaitable, PyObject *default_value)	modelled	bytecode-anext-default-restarts-await	

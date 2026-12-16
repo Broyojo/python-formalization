@@ -50,26 +50,6 @@ def iterIternext {α : Type} (getitem : Int → Py α) (it : SeqIter) : SeqIter 
       if stopsSeq e then ({ it with held := false }, .ok none)
       else (it, .error e)
 
-/-- `iter_len`, lines 85-105. `size` is `none` when `_PyObject_HasLen` is false,
-`Py (some n)` is `PySequence_Size`. The result is `none` for `NotImplemented`. -/
-def iterLen (size : Option (Py Int)) (it : SeqIter) : Py (Option Int) :=
-  if it.held then
-    match size with
-    | some (.ok n) =>
-      let len := n - it.index
-      if 0 ≤ len then .ok (some len) else .ok (some 0)
-    | some (.error e) => .error e
-    | none => .ok none
-  else .ok (some 0)
-
-/-- `iter_reduce`, lines 109-123: the index for `iter(seq)`, or `none` for `iter(())`. -/
-def iterReduce (it : SeqIter) : Option Int := if it.held then some it.index else none
-
-/-- `iter_setstate`, lines 127-140, with `index` already narrowed by
-`PyLong_AsSsize_t`. -/
-def iterSetstate (it : SeqIter) (index : Int) : SeqIter :=
-  if it.held then { it with index := if index < 0 then 0 else index } else it
-
 /-- `getitem` of a Python list. -/
 def listGet {α : Type} (l : List α) (i : Int) : Py α :=
   if 0 ≤ i then
@@ -362,19 +342,6 @@ theorem iterStep_proven : IterStep := by
     by_cases hs : stopsSeq e
     · simp [hs]
     · simp [hs]
-
-/-- `__setstate__` never leaves a negative index and never revives an exhausted
-iterator. -/
-def IterSetstate : Prop :=
-  ∀ (it : SeqIter) (i : Int), 0 ≤ it.index → 0 ≤ (iterSetstate it i).index ∧
-    (iterSetstate it i).held = it.held
-
-/-- `__length_hint__` is never negative, and pickling then unpickling a live
-iterator restores its index. -/
-def IterLenReduce : Prop :=
-  ∀ (it : SeqIter) (n : Int), 0 ≤ it.index → it.held = true →
-    (∀ h, iterLen (some (.ok n)) it = .ok (some h) → 0 ≤ h) ∧
-    iterReduce (iterSetstate ⟨true, 0⟩ it.index) = iterReduce it
 
 /-- A sentinel match ends a callable iterator for good, and so does `StopIteration`;
 any other exception keeps it alive. -/

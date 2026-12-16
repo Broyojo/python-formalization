@@ -5,6 +5,7 @@ import PyLean.Bytecode.Frames
 import PyLean.Bytecode.FrameProps
 import PyLean.Bytecode.StackEffect
 import PyLean.Bytecode.IterObj
+import PyLean.Bytecode.IterObjMethods
 import PyLean.Bytecode.GenObj
 import PyLean.Bytecode.SpecLocals
 import PyLean.Bytecode.SpecToBool
@@ -466,16 +467,45 @@ def entries : List Entry := GenObj.entries ++ [
     status := .proven, prop := ``FrameObj.FirstLine, thm := some ``FrameObj.firstLine_proven },
   { id := "bytecode-iter-setstate", pyFile := "Objects/iterobject.c"
     pyFns := ["iter_setstate"]
-    statement := "iter(seq).__setstate__(i) never leaves a negative index and never revives an exhausted iterator, for every i."
-    source := "iter_setstate, Objects/iterobject.c:127-140"
-    status := .open, prop := ``IterObj.IterSetstate
-    notes := "Proof did not survive; needs the arithmetic of the clamp at iterobject.c." },
+    statement := "iter(seq).__setstate__(state), for every state and iterator: a non-int (float, str, an object with only __index__) is TypeError('an integer is required') and an int outside Py_ssize_t is OverflowError, both raised before the iterator is looked at and with nothing changed, exhausted or not; an exhausted iterator ignores a valid index; a live one takes max(0, state). So it never revives an exhausted iterator and never leaves a negative index."
+    source := "iter_setstate, Objects/iterobject.c:128-140; PyLong_AsSsize_t, Objects/longobject.c:708-751"
+    status := .proven, prop := ``IterObj.IterSetstate, thm := some ``IterObj.iterSetstate_proven },
   { id := "bytecode-iter-len-reduce", pyFile := "Objects/iterobject.c"
-    pyFns := ["iter_len", "iter_reduce"]
-    statement := "iter(seq).__length_hint__() is never negative for a live iterator, and __reduce__/__setstate__ round-trips the index."
-    source := "iter_len/iter_reduce, Objects/iterobject.c:85-140"
-    status := .open, prop := ``IterObj.IterLenReduce
-    notes := "Proof did not survive; the statement was also ill-typed and is fixed here." },
+    pyFns := ["iter_len", "iter_reduce", "iter_setstate"]
+    statement := "iter(seq).__length_hint__() is never negative, whatever __len__ does to the iterator, and __reduce__ then iter(seq) and __setstate__(index) gives back the live iterator __reduce__ saw, for every index a seqiterobject can hold."
+    source := "invariant: iter_len/iter_reduce/iter_setstate, Objects/iterobject.c:86-140"
+    status := .proven, prop := ``IterObj.IterLenReduce, thm := some ``IterObj.iterLenReduce_proven },
+  { id := "bytecode-iter-len-hint", pyFile := "Objects/iterobject.c"
+    pyFns := ["iter_len"]
+    statement := "iter(seq).__length_hint__(), for every sequence, __len__ and iterator state: 0 for an exhausted iterator and NotImplemented for a sequence without a length slot, neither calling anything; an error from len(seq) propagates unchanged; otherwise max(0, len(seq) - index) with index read after __len__ returned (so a __len__ that moves the iterator is seen). For a list it equals the number of items the iterator still yields."
+    source := "length_hint_doc, Objects/iterobject.c:107 (estimate of len(list(it))); iter_len :86-105"
+    status := .proven, prop := ``IterObj.IterLenHint, thm := some ``IterObj.iterLenHint_proven },
+  { id := "bytecode-iter-reduce", pyFile := "Objects/iterobject.c"
+    pyFns := ["iter_reduce"]
+    statement := "iter(seq).__reduce__(), for every builtins mapping and iterator state: an error from looking up iter in the frame's builtins propagates, a missing iter is AttributeError('iter'), and otherwise the result is (builtins['iter'], (seq,), index) for a live iterator or (builtins['iter'], ((),)) for an exhausted one, judged on the iterator as the lookup left it (gh-101765)."
+    source := "reduce_doc, Objects/iterobject.c:125; iter_reduce :110-123; _PyEval_GetBuiltin, Python/ceval.c:2651-2658"
+    status := .proven, prop := ``IterObj.IterReduceProp, thm := some ``IterObj.iterReduceProp_proven },
+  { id := "bytecode-anext-send-tuple-unpacked", pyFile := "Objects/iterobject.c"
+    pyFns := ["anextawaitable_send", "anextawaitable_proxy", "anextawaitable_getiter"]
+    statement := "anext(aiter, default).send(v) sends v into the wrapped iterator, for every v. It does not when v is a tuple: anextawaitable_proxy passes v through PyObject_CallMethod(.., \"O\", v), which spreads a tuple into separate arguments, so send((1, 2)) calls it.send(1, 2) (TypeError on an async generator or coroutine)."
+    source := "send_doc, Objects/iterobject.c:464-466: send 'arg' into the wrapped iterator"
+    status := .refuted, prop := ``IterObj.AnextSendForwards, thm := some ``IterObj.anextSendForwards_refuted
+    bug := some "bytecode-anext-send-tuple-unpacked" },
+  { id := "bytecode-anext-send", pyFile := "Objects/iterobject.c"
+    pyFns := ["anextawaitable_send", "anextawaitable_proxy", "anextawaitable_getiter"]
+    statement := "anext(aiter, default).send(v), for every awaitable, value and state: fetch the iterator of the wrapped awaitable afresh (its error passes untranslated), call its send with v as the one argument when v is not a tuple and with v's items when it is, and pass the result and every error through except StopAsyncIteration, which becomes StopIteration(default); a missing or non-callable send gives its AttributeError or TypeError."
+    source := "send_doc, Objects/iterobject.c:464-466; the comment at :428-432"
+    status := .proven, prop := ``IterObj.AnextSend, thm := some ``IterObj.anextSend_proven },
+  { id := "bytecode-anext-throw", pyFile := "Objects/iterobject.c"
+    pyFns := ["anextawaitable_throw", "anextawaitable_proxy", "anextawaitable_getiter"]
+    statement := "anext(aiter, default).throw(*args), for every argument tuple, awaitable and state: it.throw(*args) on the wrapped awaitable's iterator fetched afresh, with the results and errors of send, StopAsyncIteration becoming StopIteration(default)."
+    source := "throw_doc, Objects/iterobject.c:469-476; the comment at :428-432"
+    status := .proven, prop := ``IterObj.AnextThrow, thm := some ``IterObj.anextThrow_proven },
+  { id := "bytecode-anext-close", pyFile := "Objects/iterobject.c"
+    pyFns := ["anextawaitable_close", "anextawaitable_proxy", "anextawaitable_getiter"]
+    statement := "anext(aiter, default).close(), for every awaitable and state: it.close() with no arguments on the wrapped awaitable's iterator fetched afresh; an iterator without close gives its AttributeError; StopAsyncIteration becomes StopIteration(default)."
+    source := "close_doc, Objects/iterobject.c:479-480; the comment at :428-432"
+    status := .proven, prop := ``IterObj.AnextClose, thm := some ``IterObj.anextClose_proven },
   { id := "bytecode-anext-coroutine", pyFile := "Objects/iterobject.c"
     pyFns := ["anextawaitable_iternext", "anextawaitable_getiter"]
     statement := "For a coroutine from __anext__ (state kept in the object), await anext(a, default) drives it to completion like await a.__anext__(), when it does not raise StopAsyncIteration."

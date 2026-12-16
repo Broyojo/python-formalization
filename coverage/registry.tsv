@@ -3605,8 +3605,14 @@ bytecode-create-init-frame	proven	Python/bytecodes.c	opcode:_CREATE_INIT_FRAME
 bytecode-end-for	proven	Python/bytecodes.c	opcode:END_FOR
 bytecode-frame-swap-shallow	proven	Objects/frameobject.c	stack_swap,peek,push_value,top_of_stack
 bytecode-frame-first-line	proven	Objects/frameobject.c	first_line_not_before,marklines
-bytecode-iter-setstate	open	Objects/iterobject.c	iter_setstate
-bytecode-iter-len-reduce	open	Objects/iterobject.c	iter_len,iter_reduce
+bytecode-iter-setstate	proven	Objects/iterobject.c	iter_setstate
+bytecode-iter-len-reduce	proven	Objects/iterobject.c	iter_len,iter_reduce,iter_setstate
+bytecode-iter-len-hint	proven	Objects/iterobject.c	iter_len
+bytecode-iter-reduce	proven	Objects/iterobject.c	iter_reduce
+bytecode-anext-send-tuple-unpacked	refuted	Objects/iterobject.c	anextawaitable_send,anextawaitable_proxy,anextawaitable_getiter
+bytecode-anext-send	proven	Objects/iterobject.c	anextawaitable_send,anextawaitable_proxy,anextawaitable_getiter
+bytecode-anext-throw	proven	Objects/iterobject.c	anextawaitable_throw,anextawaitable_proxy,anextawaitable_getiter
+bytecode-anext-close	proven	Objects/iterobject.c	anextawaitable_close,anextawaitable_proxy,anextawaitable_getiter
 bytecode-anext-coroutine	open	Objects/iterobject.c	anextawaitable_iternext,anextawaitable_getiter
 bytecode-enum-reduce	open	Objects/enumobject.c	enum_reduce
 bytecode-reversed-setstate	open	Objects/enumobject.c	reversed_setstate,reversed_len

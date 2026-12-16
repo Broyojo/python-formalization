@@ -1,7 +1,7 @@
 import PyLean.DiffCore
 import PyLean.Bytecode.Specialize
 import PyLean.Bytecode.FrameObj
-import PyLean.Bytecode.IterObj
+import PyLean.Bytecode.IterObjDiff
 import PyLean.Bytecode.GenObj.Diff
 
 /-!
@@ -316,25 +316,31 @@ def runIterSeq (j : Json) : Except String Json := do
       ro := ro'
       out := out.push (enc r)
     | "hint", false =>
-      out := out.push (match IterObj.iterLen (some size) it with
-        | .ok (some v) => toJson v
+      out := out.push (match (IterObj.iterLen (IterObj.listEnv Int) script.toList (it, ())).2 with
+        | .ok (.num v) => toJson v
         | _ => Json.null)
     | "hint", true =>
       out := out.push (match IterObj.revLen size ro with
         | .ok v => toJson v
         | .error e => toJson e.className)
     | "set", false =>
-      it := IterObj.iterSetstate it arg
-      out := out.push (toJson "set")
+      let (it', r) := IterObj.iterSetstate it (.long arg)
+      it := it'
+      out := out.push (match r with
+        | .ok () => toJson "set"
+        | .error e => toJson e.className)
     | "set", true =>
       match IterObj.revSetstate size ro arg with
       | .ok r => ro := r
       | .error _ => pure ()
       out := out.push (toJson "set")
     | _, false =>
-      out := out.push (match IterObj.iterReduce it with
-        | some v => toJson v
-        | none => Json.null)
+      let bi : IterObj.SeqEnv Unit Int :=
+        { hasLen := fun _ => true, size := fun _ st => (st, .ok script.size),
+          lookupIter := fun st => (st, .ok (some 0)) }
+      out := out.push (match (IterObj.iterReduce bi 0 (it, ())).2 with
+        | .ok (.live _ _ v) => toJson v
+        | _ => Json.null)
     | _, true =>
       out := out.push (match IterObj.revReduce ro with
         | some v => toJson v
@@ -389,6 +395,9 @@ def run (fn : String) (j : Json) : Except String Json :=
         toJson (Op.deopt op).toNat, toJson (Uop.instrSize op)])])
     | none => throw "unknown opcode"
   | _ =>
+    match IterObj.runMethods? fn j with
+    | some r => r
+    | none =>
     match GenObj.run? fn j with
     | some r => r
     | none => throw s!"unknown fn {fn}"
