@@ -457,35 +457,44 @@ def scanKey : Nat → Nat → List Nat → List Nat → Option (List Nat × List
     if pcount' = 0 then some (key.reverse, t)
     else scanKey fuel pcount' (c :: key) t
 
-/-- `unicode_format_arg_parse`, unicode_format.c:464-671. On entry `p.rest` starts at the character
-after `%`, which the flag loop reads again (`fmtpos` has not moved), and `p.arg.ch` already holds
-it (`NUL`, 0, past the end: a `str` keeps a terminating `NUL`). After the key `arg->ch` is its `)`
-(:489-490). The loops run on fuel `p.rest.length + 1`, which each read takes one of. -/
-def formatArgParse (p : FParse) : Py FParse := do
-  let fuel := p.rest.length + 1
-  let start := p.arg.fmtstart
-  let p ←
-    if p.arg.ch == 40 then
-      match p.ctx.dict with
-      | none => .error (.typeError
-          s!"format requires a mapping, not {p.ctx.argsType.getD p.ctx.cur.typeName}")
-      | some m =>
-        match scanKey fuel 1 [] p.rest.tail with
-        | none => .error (.valueError s!"stray % or incomplete format key at position {start}")
-        | some (key, rest) =>
-          let v ← m.getItem key
-          .ok ({ p with rest := rest, arg := { p.arg with key := some key, ch := 41 },
-                        ctx := { p.ctx with cur := .single v, arglen := -3, argidx := -4 } } :
-                FParse)
-    else if p.ctx.arglen < -1 then
-      .error (.valueError s!"format requires a parenthesised mapping key at position {start}")
-    else pure p
-  let p := parseFlagsLoop fuel p
-  let p ← parseWidthArg fuel p
-  let p ← parsePrecArg fuel p
+/-- The key of `%(key)` and the mapping lookup, unicode_format.c:472-526; without `(`, the refusal
+of a directive with no key after one with a key. After the key `arg->ch` is its `)` (:489-490). -/
+def parseKey (fuel start : Nat) (p : FParse) : Py FParse :=
+  if p.arg.ch == 40 then
+    match p.ctx.dict with
+    | none => .error (.typeError
+        s!"format requires a mapping, not {p.ctx.argsType.getD p.ctx.cur.typeName}")
+    | some m =>
+      match scanKey fuel 1 [] p.rest.tail with
+      | none => .error (.valueError s!"stray % or incomplete format key at position {start}")
+      | some (key, rest) => do
+        let v ← m.getItem key
+        .ok ({ p with rest := rest, arg := { p.arg with key := some key, ch := 41 },
+                      ctx := { p.ctx with cur := .single v, arglen := -3, argidx := -4 } } :
+              FParse)
+  else if p.ctx.arglen < -1 then
+    .error (.valueError s!"format requires a parenthesised mapping key at position {start}")
+  else .ok p
+
+/-- The end of `unicode_format_arg_parse`, unicode_format.c:654-668: an `h`, `l` or `L` is skipped,
+and the format may not end before the conversion character. -/
+def parseEnd (start : Nat) (p : FParse) : Py FParse :=
   let p : FParse :=
     if !p.exhausted && (p.arg.ch == 104 || p.arg.ch == 108 || p.arg.ch == 76) then p.next else p
   if p.exhausted then .error (.valueError s!"stray % at position {start}") else .ok p
+
+/-- `unicode_format_arg_parse`, unicode_format.c:464-671. On entry `p.rest` starts at the character
+after `%`, which the flag loop reads again (`fmtpos` has not moved), and `p.arg.ch` already holds
+it (`NUL`, 0, past the end: a `str` keeps a terminating `NUL`). The loops run on fuel
+`p.rest.length + 1`, and each read takes one of it. -/
+def formatArgParse (p : FParse) : Py FParse := do
+  let fuel := p.rest.length + 1
+  let start := p.arg.fmtstart
+  let p ← parseKey fuel start p
+  let p := parseFlagsLoop fuel p
+  let p ← parseWidthArg fuel p
+  let p ← parsePrecArg fuel p
+  parseEnd start p
 
 /-- `_PyUnicode_FormatLong`, unicode_format.c:193-315. `PyNumber_ToBase` returns a new string, so
 the `_PyObject_IsUniquelyReferenced` check (:239-244) always passes. -/
