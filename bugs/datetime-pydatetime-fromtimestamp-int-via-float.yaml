@@ -48,7 +48,7 @@ possible_fix: |
   In _fromtimestamp, handle an int `t` without `modf` (`us = 0`), as C does.
 reproduces:
   python3 (3.15.2): REPRODUCED (C OSError, Python OverflowError; Linux glibc)
-  main (3.16.0a1+dev, vendor/cpython-main/python.exe): NOT REPRODUCED, both OSError; main's _fromtimestamp takes an int exactly before falling back to modf (fixed on main)
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe): NOT REPRODUCED, both OSError; main's _fromtimestamp takes an int exactly before falling back to modf (fixed on main)
 duplicates:
   issues:
     - {number: 67795, state: open, relation: related (utcfromtimestamp(Decimal), the same float conversion)}

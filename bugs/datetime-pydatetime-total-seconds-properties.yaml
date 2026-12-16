@@ -1,0 +1,48 @@
+id: datetime-pydatetime-total-seconds-properties
+title: "_pydatetime timedelta.total_seconds() reads the days/seconds/microseconds properties; C reads the struct"
+priority: P5
+kind: twin-mismatch
+module: datetime
+files: [Lib/_pydatetime.py]
+functions: ["timedelta.total_seconds", "C delta_total_seconds"]
+summary: |
+  `timedelta.total_seconds` is `((self.days * 86400 + self.seconds) * 10**6 + self.microseconds)
+  / 10**6` (Lib/_pydatetime.py:796-799), through the attributes, so a subclass that overrides
+  `days` (or `seconds`, `microseconds`) changes the result or makes it raise; C's
+  `delta_total_seconds` uses `delta_to_microseconds`, the struct fields.
+  `class TD(timedelta): days = property(lambda self: 2.5)`: `TD(1).total_seconds()` is
+  216000.0 in Python and 86400.0 in C.
+likelihood: |
+  Very low: overriding the fields of a timedelta subclass is unusual.
+maybe_intended: |
+  The usual pure-Python/C difference for subclasses (Python goes through attributes).
+upstream_note: |
+  On record in Lean (TotalSecondsTwinsSub); not worth a report alone.
+reproducer: |
+  import datetime, _pydatetime
+  def run(m):
+      TD = type('TD', (m.timedelta,), {'days': property(lambda self: 2.5)})
+      return TD(1).total_seconds()
+  r = [run(m) for m in (datetime, _pydatetime)]
+  print('TD(1).total_seconds() C/Python:', r)
+  if r == [86400.0, 216000.0]:
+      print('REPRODUCED datetime-pydatetime-total-seconds-properties')
+expected: |
+  The same value in both implementations.
+promised_by: |
+  PEP 399 equivalence of _pydatetime and _datetime.
+cause: |
+  Lib/_pydatetime.py:796-799 reads the properties; C reads the struct.
+possible_fix: |
+  Use `self._to_microseconds()` (the private fields), or accept the difference.
+reproduces:
+  python3 (3.15.2): REPRODUCED
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe): REPRODUCED
+duplicates:
+  issues: []
+  queries: ["gh search issues: timedelta subclass total_seconds", "pydatetime total_seconds days property",
+            "total_seconds subclass property", "pydatetime subclass properties C struct",
+            "bugforge-results/README.md: total_seconds (no hits)"]
+lean:
+  property: PyLean.Datetime.T12.TotalSecondsTwinsSub
+  theorem: PyLean.Datetime.T12.totalSecondsTwinsSub_refuted

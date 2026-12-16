@@ -1,0 +1,70 @@
+id: datetime-pydatetime-timezone-init-subclass-hook
+title: "_pydatetime forbids timezone subclasses in __init_subclass__: __set_name__ runs first, and a direct call raises"
+priority: P5
+kind: twin-mismatch
+module: datetime
+files: [Lib/_pydatetime.py]
+functions: ["timezone.__init_subclass__", "C best_base", "C object_init_subclass"]
+summary: |
+  gh-112451 made `class X(_pydatetime.timezone)` fail like C's `TypeError("type
+  'datetime.timezone' is not an acceptable base type")` by raising it from
+  `timezone.__init_subclass__` (Lib/_pydatetime.py:2477-2478). C refuses the base in `best_base`
+  (Objects/typeobject.c:3771-3776), before the class exists. Two differences remain:
+  - `type.__new__` calls the `__set_name__` hooks of the class body before `__init_subclass__`,
+    so a body holding a descriptor whose `__set_name__` raises gives that exception (RuntimeError
+    with an "Error calling __set_name__" note) in Python and the TypeError in C; a hook with side
+    effects runs in Python and not in C.
+  - `timezone.__init_subclass__()` called directly raises the TypeError in Python and returns
+    None in C (`object.__init_subclass__`).
+likelihood: |
+  Very low: both refuse the subclass; only the exception and hook side effects differ.
+maybe_intended: |
+  The __init_subclass__ approach was the chosen fix for gh-112451; the remaining differences are
+  side effects of it.
+upstream_note: |
+  Cosmetic; on record in Lean (InitSubclassTwins, InitSubclassDirectTwins).
+reproducer: |
+  import datetime, _pydatetime
+  class D:
+      def __set_name__(self, owner, name):
+          raise RuntimeError('hook')
+  def body(m):
+      try:
+          type('X', (m.timezone,), {'a': D()})
+          return 'created'
+      except Exception as e:
+          return type(e).__name__
+  def direct(m):
+      try:
+          return repr(m.timezone.__init_subclass__())
+      except Exception as e:
+          return type(e).__name__
+  r1 = [body(m) for m in (datetime, _pydatetime)]
+  r2 = [direct(m) for m in (datetime, _pydatetime)]
+  print('raising __set_name__ C/Python:', r1)
+  print('direct __init_subclass__() C/Python:', r2)
+  if r1 == ['TypeError', 'RuntimeError'] and r2 == ['None', 'TypeError']:
+      print('REPRODUCED datetime-pydatetime-timezone-init-subclass-hook')
+expected: |
+  The same outcome in both implementations.
+promised_by: |
+  PEP 399 equivalence of _pydatetime and _datetime; gh-112451.
+cause: |
+  Lib/_pydatetime.py:2477-2478 refuses the subclass in `__init_subclass__`, which `type.__new__`
+  calls after `__set_name__` and which is callable directly; C refuses it in best_base
+  (Objects/typeobject.c:3771-3776).
+possible_fix: |
+  Accept the difference, or refuse the base before the class body's hooks run.
+reproduces:
+  python3 (3.15.2): REPRODUCED
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe): REPRODUCED
+duplicates:
+  issues:
+    - {number: 112451, state: closed, relation: related (introduced the __init_subclass__ check)}
+  queries: ["gh search issues: timezone subclass init_subclass", "timezone not an acceptable base type pydatetime",
+            "set_name timezone subclass", "bugforge-results/README.md: timezone (dateutil rrule only, unrelated)"]
+lean:
+  property: PyLean.Datetime.T12.InitSubclassTwins
+  theorem: PyLean.Datetime.T12.initSubclassTwins_refuted
+  also:
+    - {property: PyLean.Datetime.T12.InitSubclassDirectTwins, theorem: PyLean.Datetime.T12.initSubclassDirectTwins_refuted}

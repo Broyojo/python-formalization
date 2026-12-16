@@ -40,7 +40,7 @@ possible_fix: |
   Use the same text (the documented parameter name is `timestamp`).
 reproduces:
   python3 (3.15.2): REPRODUCED
-  main (3.16.0a1+dev, vendor/cpython-main/python.exe): REPRODUCED
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe): REPRODUCED
 duplicates:
   issues:
     - {number: 106392, state: closed, relation: related (made the UTC deprecation texts consistent)}
