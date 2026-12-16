@@ -821,6 +821,34 @@ strptime-calc-timezone-exact	proven	Lib/_strptime.py	LocaleTime.__calc_timezone
 strptime-locale-init-exact	proven	Lib/_strptime.py	LocaleTime.__init__
 strptime-time-exact	proven	Lib/_strptime.py	_strptime_time
 strptime-date-format-tz-independent	refuted	Lib/_strptime.py	LocaleTime.__calc_date_time
+datetime-pydatetime-total-seconds-whole	proven	Lib/_pydatetime.py	timedelta.total_seconds
+datetime-pydatetime-total-seconds-twins	proven	Lib/_pydatetime.py	timedelta.total_seconds,C delta_total_seconds
+datetime-pydatetime-total-seconds-twins-sub	refuted	Lib/_pydatetime.py	timedelta.total_seconds,C delta_total_seconds
+datetime-pydatetime-isocalendar-reduce-whole	proven	Lib/_pydatetime.py	IsoCalendarDate.__reduce__
+datetime-pydatetime-isocalendar-reduce-twins	proven	Lib/_pydatetime.py	IsoCalendarDate.__reduce__,C iso_calendar_date_reduce
+datetime-pydatetime-timezone-init-subclass-whole	proven	Lib/_pydatetime.py	timezone.__init_subclass__
+datetime-pydatetime-timezone-init-subclass-twins	refuted	Lib/_pydatetime.py	timezone.__init_subclass__
+datetime-pydatetime-timezone-init-subclass-twins-nohook	proven	Lib/_pydatetime.py	timezone.__init_subclass__
+datetime-pydatetime-timezone-init-subclass-direct-twins	refuted	Lib/_pydatetime.py	timezone.__init_subclass__
+datetime-pydatetime-timezone-repr-whole	proven	Lib/_pydatetime.py	timezone.__repr__,_get_class_module
+datetime-pydatetime-timezone-repr-twins	proven	Lib/_pydatetime.py	timezone.__repr__,C timezone_repr
+datetime-pydatetime-date-strftime-whole	proven	Lib/_pydatetime.py	date.strftime
+datetime-pydatetime-date-strftime-twins	refuted	Lib/_pydatetime.py	date.strftime,C datetime_date_strftime_impl,C wrap_strftime
+datetime-pydatetime-time-strftime-whole	proven	Lib/_pydatetime.py	time.strftime
+datetime-pydatetime-time-strftime-twins	refuted	Lib/_pydatetime.py	time.strftime,C datetime_time_strftime_impl,C wrap_strftime
+datetime-pydatetime-tzinfo-fromutc-whole	proven	Lib/_pydatetime.py	tzinfo.fromutc
+datetime-pydatetime-tzinfo-fromutc-twins	refuted	Lib/_pydatetime.py	tzinfo.fromutc,C tzinfo_fromutc
+datetime-pydatetime-tzinfo-fromutc-twins-const	proven	Lib/_pydatetime.py	tzinfo.fromutc,C tzinfo_fromutc
+datetime-pydatetime-timedelta-new-whole	proven	Lib/_pydatetime.py	timedelta.__new__
+datetime-pydatetime-fromtimestamp-core-whole	proven	Lib/_pydatetime.py	datetime._fromtimestamp
+datetime-pydatetime-fromtimestamp-whole	proven	Lib/_pydatetime.py	datetime.fromtimestamp,_check_tzinfo_arg
+datetime-pydatetime-utcfromtimestamp-whole	proven	Lib/_pydatetime.py	datetime.utcfromtimestamp
+datetime-pydatetime-timestamp-whole	proven	Lib/_pydatetime.py	datetime.timestamp
+datetime-pydatetime-fromtimestamp-twins	refuted	Lib/_pydatetime.py	datetime.fromtimestamp,datetime._fromtimestamp,C datetime_datetime_fromtimestamp_impl,C datetime_from_timestamp,C datetime_from_timet_and_us
+datetime-pydatetime-fromtimestamp-twins-small	refuted	Lib/_pydatetime.py	datetime.fromtimestamp,datetime._fromtimestamp,C datetime_from_timet_and_us,C local
+datetime-pydatetime-utcfromtimestamp-warning-twins	refuted	Lib/_pydatetime.py	datetime.utcfromtimestamp,C datetime_datetime_utcfromtimestamp_impl
+datetime-pydatetime-timestamp-aware-twins	proven	Lib/_pydatetime.py	datetime.timestamp,C datetime_timestamp
+datetime-pydatetime-timestamp-naive-twins	proven	Lib/_pydatetime.py	datetime.timestamp,C datetime_timestamp
 fractions-ctor-normalizes	proven	Lib/fractions.py	Fraction.__new__
 fractions-ctor-one-arg	proven	Lib/fractions.py	Fraction.__new__
 fractions-ctor-zero-denominator	refuted	Lib/fractions.py	Fraction.__new__
