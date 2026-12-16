@@ -2812,6 +2812,9 @@ unicodeobj-format-float-fast-slow	proven	Objects/unicode_formatter.c
 unicodeobj-format-float-width	proven	Objects/unicode_formatter.c	
 unicodeobj-format-int-width	proven	Objects/unicode_formatter.c	
 unicodeobj-format-float-grouping	proven	Objects/unicode_formatter.c	
+unicodeobj-format-group-locale	proven	Objects/unicode_formatter.c	GroupGenerator_next,GroupGenerator_init,_PyUnicode_InsertThousandsGrouping,InsertThousandsGrouping_fill
+unicodeobj-format-locale-doc	proven	Objects/unicode_formatter.c	get_locale_info,format_long_internal,format_float_internal,calc_number_widths,fill_number
+unicodeobj-format-complex-doc	proven	Objects/unicode_formatter.c	format_complex_internal
 unicodeobj-format-complex-internal	proven	Objects/unicode_formatter.c	format_complex_internal
 unicodeobj-format-complex-repr	proven	Objects/unicode_formatter.c	format_complex_internal
 unicodeobj-format-complex-width	proven	Objects/unicode_formatter.c	format_complex_internal
