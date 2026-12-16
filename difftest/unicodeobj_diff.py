@@ -2,7 +2,7 @@
 vs. the running CPython.
 
 Usage: python3 difftest/unicodeobj_diff.py [--cases N] [--seed S]
-Set UO_SLICE=object|codec|format|text to run one slice only (strformat: the str.format part of format).
+Set UO_SLICE=object|codec|format|text|writer to run one slice only (strformat: the str.format part of format).
 
 Strings and bytes travel as lists of ints, because JSON and Lean's `String` have
 no lone surrogates. A slice registers generators with `@gen(slice, weight)` and
@@ -6007,6 +6007,203 @@ def run_codecspy_read_ops(c, r, steps, lbh, rd_enc, exported):
         if lbh:
             step["lbh"] = [[list(y), exported(y)] for y in lbh]
         steps.append(step)
+
+
+# ==== _PyUnicodeWriter internals (slice writer; fn names uw_core, uw_asciidec) ====
+#
+# uw_core drives the private writer through ctypes: _PyUnicodeWriter_Init on a struct of ours, or
+# PyUnicodeWriter_Create, whose result is a _PyUnicodeWriter. The two macros
+# (_PyUnicodeWriter_Prepare, _PyUnicodeWriter_PrepareKind) are header text and are expanded
+# here; every function they call is CPython's. min_length and overallocate are set directly, as
+# CPython's own callers do. After each call the fields are read back. _PyUnicodeWriter_InitWithBuffer
+# is not exported, so uw_asciidec reaches it through bytes.decode('ascii', h), its caller in
+# PyUnicode_DecodeASCII, with the handlers that do not call back into Python.
+
+UW_CH = [0, 1, 65, 97, 0x7f, 0x80, 0xe9, 0xff, 0x100, 0x20ac, 0xd800, 0xfffd, 0xffff, 0x10000, 0x1f600,
+         0x10ffff]
+UW_HUGE = [M, M - 1, 2 ** 61, 2 ** 62 + 5]
+
+
+def uw_str(rng):
+    pool = rng.sample(UW_CH, rng.choice([1, 2, 3, 5]))
+    n = rng.choice([0, 1, 1, 2, 3, 4, 7, 20])
+    return [rng.choice(pool) for _ in range(n)]
+
+
+def uw_len(rng):
+    r = rng.random()
+    if r < 0.08:
+        return rng.choice(UW_HUGE)
+    return rng.choice([0, 0, 1, 1, 2, 3, 4, 5, 8, 16, 17, 31, 100, 1000])
+
+
+def uw_op(rng):
+    r = rng.random()
+    if r < 0.12:
+        return {"op": "prepare", "n": uw_len(rng), "m": rng.choice([0, 127, 128, 255, 256, 0xffff,
+                                                                    0x10000, 0x10ffff])}
+    if r < 0.18:
+        return {"op": "kind", "k": rng.choice([1, 2, 4])}
+    if r < 0.32:
+        return {"op": "char", "c": rng.choice(UW_CH)}
+    if r < 0.5:
+        return {"op": "str", "s": uw_str(rng)}
+    if r < 0.62:
+        s = uw_str(rng)
+        a = rng.randint(0, len(s))
+        b = rng.choice([a, len(s), rng.randint(a, len(s))])
+        if rng.random() < 0.2:
+            a, b = 0, len(s)
+        return {"op": "sub", "s": s, "a": a, "b": b}
+    if r < 0.74:
+        b = [rng.choice([0, 1, 65, 97, 0x7f]) if rng.random() < 0.15 else rng.choice([65, 97, 0x7f, 48])
+             for _ in range(rng.choice([0, 1, 1, 2, 3, 5, 12]))]
+        return {"op": "ascii", "s": b, "n": rng.choice([-1, -1, len(b), rng.randint(0, len(b))])}
+    if r < 0.84:
+        b = [rng.choice([0, 65, 0x7f, 0x80, 0xe9, 0xff]) for _ in range(rng.choice([0, 1, 2, 3, 6]))]
+        return {"op": "latin1", "s": b, "n": rng.choice([len(b), rng.randint(0, len(b))])}
+    if r < 0.93:
+        return {"op": "over", "v": rng.random() < 0.5}
+    return {"op": "minlen", "n": rng.choice([0, 1, 3, 10, 50]) if rng.random() < 0.95 else 2 ** 61}
+
+
+@gen("writer", 4)
+def gen_uw_core(rng):
+    r = rng.random()
+    if r < 0.5:
+        start = {"t": "init"}
+    else:
+        start = {"t": "create", "n": rng.choice([0, 0, 1, 2, 5, 16, 100, -1]) if rng.random() < 0.95
+                 else rng.choice(UW_HUGE)}
+    ops = [uw_op(rng) for _ in range(rng.choice([0, 1, 2, 3, 4, 6, 9]))]
+    if rng.random() < 0.25:
+        # Readonly shapes: overallocate off, a whole str (or ASCII bytes) first, then more.
+        first = rng.choice([{"op": "str", "s": uw_str(rng)}, {"op": "ascii", "s": [97, 98], "n": -1},
+                            {"op": "ascii", "s": [97], "n": 1}])
+        ops = [{"op": "over", "v": False}, first] + ops
+    return {"mod": "unicodeobj", "fn": "uw_core", "start": start, "ops": ops}
+
+
+@gen("writer", 1)
+def gen_uw_asciidec(rng):
+    pool = rng.sample([0, 65, 97, 0x7f, 0x80, 0xc3, 0xe9, 0xff], rng.choice([1, 2, 3, 4]))
+    b = [rng.choice(pool) for _ in range(rng.choice([0, 1, 1, 2, 3, 5, 9]))]
+    return {"mod": "unicodeobj", "fn": "uw_asciidec", "b": b,
+            "h": rng.choice(["replace", "surrogateescape", "ignore"])}
+
+
+_UW = None
+
+
+def uw_api():
+    global _UW
+    if _UW is not None:
+        return _UW
+    import ctypes
+
+    class W(ctypes.Structure):
+        _fields_ = [("buffer", ctypes.c_void_p), ("data", ctypes.c_void_p), ("kind", ctypes.c_int),
+                    ("maxchar", ctypes.c_uint32), ("size", ctypes.c_ssize_t), ("pos", ctypes.c_ssize_t),
+                    ("min_length", ctypes.c_ssize_t), ("min_char", ctypes.c_uint32),
+                    ("overallocate", ctypes.c_ubyte), ("readonly", ctypes.c_ubyte)]
+
+    api = ctypes.pythonapi
+    PW, N, I = ctypes.POINTER(W), ctypes.c_ssize_t, ctypes.c_int
+    for name, args in [("PrepareInternal", [PW, N, ctypes.c_uint32]), ("PrepareKindInternal", [PW, I]),
+                       ("WriteChar", [PW, ctypes.c_uint32]), ("WriteStr", [PW, ctypes.py_object]),
+                       ("WriteSubstring", [PW, ctypes.py_object, N, N]),
+                       ("WriteASCIIString", [PW, ctypes.c_char_p, N]),
+                       ("WriteLatin1String", [PW, ctypes.c_char_p, N])]:
+        f = getattr(api, "_PyUnicodeWriter_" + name)
+        f.restype, f.argtypes = I, args
+    api._PyUnicodeWriter_Init.restype, api._PyUnicodeWriter_Init.argtypes = None, [PW]
+    api._PyUnicodeWriter_Finish.restype, api._PyUnicodeWriter_Finish.argtypes = ctypes.py_object, [PW]
+    api.PyUnicodeWriter_Create.restype, api.PyUnicodeWriter_Create.argtypes = PW, [N]
+    api.PyUnicodeWriter_Finish.restype, api.PyUnicodeWriter_Finish.argtypes = ctypes.py_object, [PW]
+    _UW = (W, api)
+    return _UW
+
+
+def uw_tag(addr, args):
+    if not addr:
+        return "none"
+    if addr == id(""):
+        return "empty"
+    for c in range(256):
+        if addr == id(chr(c)):
+            return "latin1"
+    if any(addr == id(a) for a in args):
+        return "arg"
+    return "fresh"
+
+
+def uw_state(w, args):
+    return [w.pos, w.size, w.kind, w.maxchar, bool(w.readonly), uw_tag(w.buffer, args)]
+
+
+def uw_obj(r, args):
+    return [cps_of(r), kind_of(r), uw_tag(id(r), args)]
+
+
+def uw_step(api, p, op, args):
+    k = op["op"]
+    w = p.contents
+    if k == "prepare":
+        n, m = op["n"], op["m"]
+        if not (m <= w.maxchar and n <= w.size - w.pos) and n != 0:
+            api._PyUnicodeWriter_PrepareInternal(p, n, m)
+    elif k == "kind":
+        if not op["k"] <= w.kind:
+            api._PyUnicodeWriter_PrepareKindInternal(p, op["k"])
+    elif k == "char":
+        api._PyUnicodeWriter_WriteChar(p, op["c"])
+    elif k == "str":
+        s = s_of(op["s"])
+        args.append(s)
+        api._PyUnicodeWriter_WriteStr(p, s)
+    elif k == "sub":
+        s = s_of(op["s"])
+        args.append(s)
+        api._PyUnicodeWriter_WriteSubstring(p, s, op["a"], op["b"])
+    elif k == "ascii":
+        api._PyUnicodeWriter_WriteASCIIString(p, bytes(op["s"]), op["n"])
+    elif k == "latin1":
+        api._PyUnicodeWriter_WriteLatin1String(p, bytes(op["s"]), op["n"])
+    elif k == "over":
+        w.overallocate = 1 if op["v"] else 0
+    else:
+        w.min_length = op["n"]
+
+
+@run("uw_core")
+def run_uw_core(c):
+    import ctypes
+    W, api = uw_api()
+    st = c["start"]
+    if st["t"] == "init":
+        w = W()
+        p = ctypes.pointer(w)
+        api._PyUnicodeWriter_Init(p)
+        fin = api._PyUnicodeWriter_Finish
+    else:
+        p = api.PyUnicodeWriter_Create(st["n"])
+        fin = api.PyUnicodeWriter_Finish
+    args = []
+    first = uw_state(p.contents, args)
+    steps = []
+    for op in c["ops"]:
+        t = common.py_result(lambda: uw_step(api, p, op, args))
+        steps.append([{"ok": None} if "ok" in t else t, uw_state(p.contents, args)])
+    saved = [cps_of(a) for a in args]
+    r = common.py_result(lambda: uw_obj(fin(p), args))
+    # A str the caller still holds must not have been written to.
+    assert saved == [cps_of(a) for a in args], "writer mutated a caller's str"
+    return [first, steps, r]
+
+
+@run("uw_asciidec")
+def run_uw_asciidec(c):
+    return uw_obj(bytes(c["b"]).decode("ascii", c["h"]), [])
 
 
 active = [(w, f) for s, w, f in GENS if SLICE in (None, s)]
