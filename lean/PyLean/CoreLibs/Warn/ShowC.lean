@@ -29,9 +29,11 @@ Scope and environment (the objects and callbacks of `Fmt.lean`):
   takes a str subclass as it is, Modules/_io/_iomodule.c:219 and Modules/posixmodule.c:17378-17380;
   `_Py_FindSourceFile`'s `PyUnicode_EncodeFSDefault`, traceback.c:393), never its `__str__`, so
   `readLine` is a function of the data. Out of scope (no file-descriptor model): a str subclass
-  that also has `__index__`, `__int__` or `__float__` passes `PyNumber_Check` and `io.open` opens
-  it as that file descriptor (Modules/_io/_iomodule.c:214-217; on 3.15.2 a pipe's fd given that
-  way is closed afterwards), and a `sys.audit` hook on `open`.
+  that also has `__index__` is opened by `FileIO` as that file descriptor through `PyLong_AsInt`
+  (Modules/_io/fileio.c:296; on 3.15.2 a pipe's fd given that way is closed afterwards; a negative
+  `__index__` is a ValueError there and `display_source_line` falls back to the path search,
+  traceback.c:520-523); one with only `__int__` or `__float__` is opened by path. Also out of
+  scope: a `sys.audit` hook on `open`.
 * `sys.stderr` is read with `PySys_GetOptionalAttr` (Python/sysmodule.c:118-134): deleted is
   `none`; a lookup error in the sys dict itself (a key whose `__eq__` raises) is out of scope.
   `f.write` is found on another object (`O.obj`) and missing on `None`, a str or an int.
