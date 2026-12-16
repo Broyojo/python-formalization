@@ -382,7 +382,7 @@ def parseFlagsLoop : Nat → FParse → FParse
 
 def isAsciiDigit (c : Nat) : Bool := 48 ≤ c && c ≤ 57
 
-/-- The digit loops of the width and precision, unicode_format.c:577-596 and :629-650: `limit` is
+/-- The digit loops of the width and precision, unicode_format.c:579-596 and :636-650: `limit` is
 `PY_SSIZE_T_MAX` or `INT_MAX`. -/
 def digitsLoop (limit : Int) (msg : String) : Nat → Int → FParse → Py (Int × FParse)
   | 0, v, p => .ok (v, p)
@@ -479,7 +479,7 @@ def formatArgParse (p : FParse) : Py FParse := do
   if p.exhausted then .error (.valueError s!"stray % at position {start}") else .ok p
 
 /-- `_PyUnicode_FormatLong`, unicode_format.c:193-315. `PyNumber_ToBase` returns a new string, so
-the `_PyObject_IsUniquelyReferenced` check (:236-241) always passes. -/
+the `_PyObject_IsUniquelyReferenced` check (:239-244) always passes. -/
 def formatLongStr (v : Int) (alt : Bool) (prec : Int) (type : Nat) : Py Str := do
   if prec > 2 ^ 31 - 1 - 3 then .error (.overflowError "precision too large")
   else
@@ -527,7 +527,7 @@ inductive FOut where
 def mainFormatLong (ctx : FCtx) (v : FObj) (arg : FArg) : Py FOut := do
   let t := arg.ch
   let oxX := t == 111 || t == 120 || t == 88
-  -- wrongtype:, :395-411
+  -- wrongtype:, :396-411
   let wrong : PyExc :=
     if oxX then
       formatErr .typeError ctx arg s!"%{Char.ofNat t} requires an integer, not {v.typeName}"
@@ -650,7 +650,7 @@ def formatArgFormat (ctx : FCtx) (arg : FArg) (index : Nat) : Py (FOut × FCtx) 
     else return (.viaOutput [ch] false, ctx)
   else .error (unsupportedFormat c arg.fmtstart index)
 
-/-- The part of `unicode_format_arg_output` after the sign is known, unicode_format.c:880-969:
+/-- The part of `unicode_format_arg_output` after the sign is known, unicode_format.c:876-969:
 `sign`, `signchar`, `len`, `pindex` on entry. -/
 def formatArgTail (arg : FArg) (fill : Nat) (sign : Bool) (signchar : Nat) (len : Int) (pindex : Nat)
     (str : Str) : Str :=
@@ -702,7 +702,7 @@ def prepareFails (pos : Nat) (n : Int) : Bool :=
   decide (n > ssizeMax - pos) || decide ((pos : Int) + n ≥ 2 ^ 47)
 
 /-- The characters `unicode_format_arg_output` asks the writer for: `str`'s length on the fast path
-(`_PyUnicodeWriter_WriteStr`, :838-844), else `buflen`, :851-917. -/
+(`_PyUnicodeWriter_WriteStr`, :840-848), else `buflen`, :896-899. -/
 def outputNeed (arg : FArg) (sign0 : Bool) (str : Str) : Int :=
   let fl := arg.flags
   let len0 : Int := str.length
@@ -749,7 +749,7 @@ def formatArg (fmtlen pos : Nat) (rest : List Nat) (ctx : FCtx) :
   checkDictArgs ctx'
   return (out, p.rest, ctx')
 
-/-- The main loop of `PyUnicode_Format`, unicode_format.c:1079-1101. -/
+/-- The main loop of `PyUnicode_Format`, unicode_format.c:1068-1092. -/
 def formatLoop (fmtlen : Nat) : Nat → List Nat → FCtx → Str → Py (Str × FCtx)
   | 0, _, _, _ => .error .modelFuel
   | _ + 1, [], ctx, out => .ok (out, ctx)
@@ -759,7 +759,7 @@ def formatLoop (fmtlen : Nat) : Nat → List Nat → FCtx → Str → Py (Str ×
       let (o, rest, ctx') ← formatArg fmtlen out.length t ctx
       formatLoop fmtlen fuel rest ctx' (out ++ o)
 
-/-- The message at unicode_format.c:1103-1108. -/
+/-- The message at unicode_format.c:1094-1101. -/
 def notConvertedMsg (required got : Int) : String :=
   s!"not all arguments converted during string formatting (required {required}, got {got})"
 
@@ -769,7 +769,7 @@ def dictRepr (items : List (Str × FObj)) : Py Str := do
     return unicodeRepr kv.1 ++ lit ": " ++ (← kv.2.reprOf)
   .ok (lit "{" ++ (lit ", ").intercalate parts ++ lit "}")
 
-/-- `PyMapping_Check(args) && !PyTuple_Check(args) && !PyUnicode_Check(args)`, unicode_format.c:1073:
+/-- `PyMapping_Check(args) && !PyTuple_Check(args) && !PyUnicode_Check(args)`, unicode_format.c:1062:
 the `__getitem__` of `args`, if it is a mapping that is neither a tuple nor a str. -/
 def FArgs.dictOf : FArgs → Option FMap
   | .tuple _ => none
@@ -837,7 +837,7 @@ theorem starWidthSpec_proven : StarWidthSpec := by
 
 /-- `formatLongStr` with no precision is what the fast path `_PyLong_FormatWriter`
 writes, for `%d`, `%o`, `%x`, with or without `#`, for every int whose text fits a C `int`
-(`_PyUnicode_FormatLong` refuses a longer one, :244-249; the fast path has no such limit). -/
+(`_PyUnicode_FormatLong` refuses a longer one, :247-252; the fast path has no such limit). -/
 def PercentIntFastSlow : Prop :=
   ∀ (v : Int) (alt : Bool) (t base : Nat),
     ((t = 100 ∧ base = 10) ∨ (t = 111 ∧ base = 8) ∨ (t = 120 ∧ base = 16)) →
