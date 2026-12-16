@@ -3,7 +3,7 @@ import PyLean.UnicodeObj.StrFormatDoc
 
 /-!
 The error paths of float and complex formatting, Objects/unicode_formatter.c:
-`format_float_internal` (:1376-1523), `format_complex_internal` (:1529-1772),
+`format_float_internal` (:1376-1522), `format_complex_internal` (:1529-1772),
 `_PyFloat_FormatAdvancedWriter` (:1890-1926) and `_PyComplex_FormatAdvancedWriter` (:1929-1964).
 -/
 

@@ -252,7 +252,7 @@ def floatBuf (val0 : F64) (f : FormatSpec) : Py Str := do
   let buf0 ← doubleToString val type3 precision flags
   .ok (if addPct then buf0 ++ [37] else buf0)
 
-/-- `format_float_internal`, unicode_formatter.c:1376-1523. -/
+/-- `format_float_internal`, unicode_formatter.c:1376-1522. -/
 def formatFloatInternal (val0 : F64) (f : FormatSpec) : Py Str := do
   if f.precision > 2 ^ 31 - 1 then .error (.valueError "precision too big")
   else

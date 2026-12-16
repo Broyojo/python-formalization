@@ -153,7 +153,7 @@ def numberWith (loc : LocaleFull) (buf : Str) (f : FormatSpec) : Py Str :=
       (splitNumber (splitSign buf).2).2.1 (splitNumber (splitSign buf).2).2.2.1
       (splitNumber (splitSign buf).2).2.2.2 loc f >>= fun n => .ok (fillNumberFull n f.fillChar)
 
-/-- `format_float_internal`, unicode_formatter.c:1376-1523, under the locale `env`. -/
+/-- `format_float_internal`, unicode_formatter.c:1376-1522, under the locale `env`. -/
 def formatFloatInternalL (env : LocaleEnv) (val0 : F64) (f : FormatSpec) : Py Str := do
   if f.precision > 2 ^ 31 - 1 then .error (.valueError "precision too big")
   else
