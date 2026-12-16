@@ -11,18 +11,17 @@ open PyLean
 
 /-- `type(...)` called with no positional argument and no (or an empty) keyword dict returns the
 one `Ellipsis` object; any positional argument or a non-empty keyword dict raises exactly
-`TypeError('EllipsisType takes no arguments')`. The object's `repr` is `'Ellipsis'` and its
-`__reduce__` returns that same string, the name pickle saves it by. -/
+`TypeError('EllipsisType takes no arguments')`. (`ellipsis_repr` and `ellipsis_reduce` return
+the constant `'Ellipsis'` with no branch; they are `trivial:` exclusions, not stated here.) -/
 def EllipsisTypeSpec : Prop :=
   ∀ (nargs : Nat) (kw : Option Nat),
     (ellipsisNew nargs kw = .ok () ↔ nargs = 0 ∧ kw.getD 0 = 0) ∧
     (¬ (nargs = 0 ∧ kw.getD 0 = 0) →
-      ellipsisNew nargs kw = .error (.typeError "EllipsisType takes no arguments")) ∧
-    (∀ e : Unit, ellipsisRepr e = .ok "Ellipsis" ∧ ellipsisReduce e = ellipsisRepr e)
+      ellipsisNew nargs kw = .error (.typeError "EllipsisType takes no arguments"))
 
 theorem ellipsisTypeSpec_proven : EllipsisTypeSpec := by
   intro nargs kw
-  refine ⟨?_, ?_, fun _ => ⟨rfl, rfl⟩⟩
+  refine ⟨?_, ?_⟩
   · cases kw with
     | none => by_cases h : nargs = 0 <;> simp [ellipsisNew, h]
     | some k => by_cases h : nargs = 0 <;> by_cases hk : k = 0 <;> simp [ellipsisNew, h, hk]
@@ -37,22 +36,37 @@ theorem ellipsisTypeSpec_proven : EllipsisTypeSpec := by
         simp [ellipsisNew, hk]
       · simp [ellipsisNew, h0]
 
-/-- The slice-building entry points agree and store the given objects themselves: for every
-part type and every `start`, `stop`, `step` (each an object or `NULL`), `PySlice_New` stores
-`start`, `stop`, `step` with every `NULL` replaced by `None` and nothing else changed (no copy,
-no conversion, no default other than `None`); and `_PyBuildSlice_ConsumeRefs(a, b)`, the key of
-`x[a:b]` (`BINARY_SLICE`), is the slice `PySlice_New(a, b, NULL)` that `STORE_SLICE` and a
-two-argument `BUILD_SLICE` build. -/
+/-- `PySlice_New` stores the given objects themselves: for every part type and every `start`,
+`stop`, `step` (each an object or `NULL`), the slice holds `start`, `stop`, `step` with every
+`NULL` replaced by `None` and nothing else changed (no copy, no conversion, no default other
+than `None`). -/
 def SliceBuild : Prop :=
   ∀ (α : Type) (noneObj : α) (start stop step : Option α),
     pySliceNew noneObj start stop step =
-      ⟨start.getD noneObj, stop.getD noneObj, step.getD noneObj⟩ ∧
-    ∀ a b : α, buildSliceConsumeRefs noneObj a b = pySliceNew noneObj (some a) (some b) none
+      ⟨start.getD noneObj, stop.getD noneObj, step.getD noneObj⟩
 
 theorem sliceBuild_proven : SliceBuild := by
   intro α noneObj start stop step
-  refine ⟨?_, fun a b => rfl⟩
   cases start <;> cases stop <;> cases step <;> rfl
+
+/-- `container[a:b] = v` (`STORE_SLICE`, whose key is `_PyBuildSlice_ConsumeRefs(a, b)`) calls
+`__setitem__` exactly once, with the key `slice(a, b, None)` whose start and stop are `a` and
+`b` themselves, and its result, an exception included, is the statement's result; and that key
+is the one `container[a:b]` (`BINARY_SLICE`, through `PySlice_New(a, b, NULL)`) passes to
+`__getitem__` for a container other than an exact list, tuple or str. Stated for every part type,
+every `a`, `b`, and every fallible, state-threading callback (so a logging `__setitem__` sees the
+call). Allocation failure is out of scope (SliceObj.lean). -/
+def StoreSliceKey : Prop :=
+  ∀ (α σ : Type) (noneObj : α) (k : SliceOf α → σ → Py Unit × σ) (a b : α) (st : σ),
+    storeSlice noneObj k a b st = k ⟨a, b, noneObj⟩ st ∧
+    storeSlice noneObj k a b st = binarySliceGeneric noneObj k a b st
+
+theorem storeSliceKey_proven : StoreSliceKey := by
+  intro α σ noneObj k a b st
+  constructor
+  · simp only [storeSlice, buildSliceConsumeRefs, buildSliceConsume2]
+  · simp only [storeSlice, binarySliceGeneric, buildSliceConsumeRefs, buildSliceConsume2,
+      pySliceNew]
 
 /-- `slice(*args, **kw)` (and `slice.__new__(slice, *args, **kw)`), for every part type, every
 argument list and every keyword dict: a non-empty keyword dict is

@@ -915,8 +915,9 @@ rangeslice-search-exact	proven	Objects/rangeobject.c	range_contains,range_count,
 rangeslice-search-twin	proven	Objects/rangeobject.c	range_contains,range_count,range_index
 rangeslice-iter-choice	proven	Objects/rangeobject.c	range_iter,fast_range_iter
 rangeslice-reverse-choice	proven	Objects/rangeobject.c	range_reverse,fast_range_iter
-rangeslice-ellipsis-type	proven	Objects/sliceobject.c	ellipsis_new,ellipsis_repr,ellipsis_reduce
-rangeslice-slice-build	proven	Objects/sliceobject.c	_PyBuildSlice_Consume2,PySlice_New,_PyBuildSlice_ConsumeRefs
+rangeslice-ellipsis-type	proven	Objects/sliceobject.c	ellipsis_new
+rangeslice-slice-build	proven	Objects/sliceobject.c	_PyBuildSlice_Consume2,PySlice_New
+rangeslice-store-slice-key	proven	Objects/sliceobject.c	_PyBuildSlice_ConsumeRefs,_PyBuildSlice_Consume2
 rangeslice-slice-new	proven	Objects/sliceobject.c	slice_new,PySlice_New,_PyBuildSlice_Consume2
 rangeslice-slice-repr	proven	Objects/sliceobject.c	slice_repr
 rangeslice-slice-reduce	proven	Objects/sliceobject.c	slice_reduce,slice_new

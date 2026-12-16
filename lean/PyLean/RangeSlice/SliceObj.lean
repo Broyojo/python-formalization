@@ -56,11 +56,34 @@ def pySliceNew (noneObj : α) (start stop step : Option α) : SliceOf α :=
     | some x => x
   buildSliceConsume2 start stop step
 
-/-- `_PyBuildSlice_ConsumeRefs(start, stop)`, sliceobject.c:161-165: `_PyBuildSlice_Consume2`
-with `Py_None` as the step. `BINARY_SLICE` builds `x[a:b]`'s key with it
-(Python/bytecodes.c:1118). -/
+/-- `_PyBuildSlice_ConsumeRefs(start, stop)`, sliceobject.c:161-165: `start` and `stop` are
+never `NULL` (the assert at :163), so unlike `PySlice_New` there is no `NULL`-to-`None` step;
+it is `_PyBuildSlice_Consume2(start, stop, Py_None)` (:164), the two stolen references stored
+as they are with `Py_None` as the step. Its one caller in the 3.15.2 tree is `_STORE_SLICE`
+(Python/bytecodes.c:1117-1130, the call at :1118-1119; `storeSlice` below). `_BINARY_SLICE`
+(:1079-1106) does not use it: it builds its key with `PySlice_New(start, stop, NULL)` (:1094),
+and only for a container that is not an exact list, tuple or str (:1084-1093). -/
 def buildSliceConsumeRefs (noneObj : α) (start stop : α) : SliceOf α :=
   buildSliceConsume2 start stop noneObj
+
+/-- `_STORE_SLICE`, Python/bytecodes.c:1117-1130 (the body of `STORE_SLICE`, :1132), which
+`container[start:stop] = v` compiles to; the compiler pushes `None` for an omitted bound, so
+`start` and `stop` are objects. The key is `_PyBuildSlice_ConsumeRefs(start, stop)`
+(:1118-1119); its `NULL` result (:1121-1122) is the allocation failure, out of scope as above;
+otherwise `PyObject_SetItem(container, slice, v)` (:1125) is called once and its error is the
+result (:1129). `setItem` is that call with `container` and `v` fixed: a callback that takes
+the key, threads a state `σ` (any `__setitem__` may re-enter) and may raise. -/
+def storeSlice {σ : Type} (noneObj : α) (setItem : SliceOf α → σ → Py Unit × σ)
+    (start stop : α) (st : σ) : Py Unit × σ :=
+  setItem (buildSliceConsumeRefs noneObj start stop) st
+
+/-- `_BINARY_SLICE`, Python/bytecodes.c:1079-1106, for a container that is not an exact list,
+tuple or str (the `else` at :1093-1102): `PySlice_New(start, stop, NULL)` (:1094), whose `NULL`
+result (:1095-1096) is the allocation failure, out of scope; then
+`PyObject_GetItem(container, slice)` (:1099), a callback as in `storeSlice`. -/
+def binarySliceGeneric {σ β : Type} (noneObj : α) (getItem : SliceOf α → σ → Py β × σ)
+    (start stop : α) (st : σ) : Py β × σ :=
+  getItem (pySliceNew noneObj (some start) (some stop) none) st
 
 /-! ## `slice(...)` -/
 
@@ -148,11 +171,15 @@ def ellipsisNew (nargs : Nat) (kw : Option Nat) : Py Unit :=
     .error (.typeError "EllipsisType takes no arguments")
   else .ok ()
 
-/-- `ellipsis_repr(op)`, sliceobject.c:49-52. -/
+/-- `ellipsis_repr(op)`, sliceobject.c:49-52: the constant `PyUnicode_FromString("Ellipsis")`
+with no branch (its only failure is a `MemoryError`). Kept for the difftest only; the row is a
+`trivial:` exclusion, not coverage. -/
 def ellipsisRepr (_ : Unit) : Py String := .ok "Ellipsis"
 
-/-- `ellipsis_reduce(op)`, sliceobject.c:55-58: a string, which pickle reads as the name of
-the global to save (Doc/library/pickle.rst, `object.__reduce__`). -/
+/-- `ellipsis_reduce(op)`, sliceobject.c:55-58: the same branch-free constant
+`PyUnicode_FromString("Ellipsis")`, a string, which pickle reads as the name of the global to
+save (Doc/library/pickle.rst, `object.__reduce__`). Kept for the difftest only; the row is a
+`trivial:` exclusion, not coverage. -/
 def ellipsisReduce (_ : Unit) : Py String := .ok "Ellipsis"
 
 end PyLean.RangeSlice
