@@ -36,7 +36,7 @@ observed: |
   3.14.4: REPRODUCED (coordinator run), so not a 3.15 regression: 3.14 has the same stdin
   path in its `if __name__ == "__main__":` block (3.15 only moved it into `_main`), and
   `_genops`' unconditional `tell` is older still. A named FIFO or `/dev/stdin` given as a
-  path fails the same way (`open(arg, 'rb')` gives a pipe-backed reader; not run, by reading).
+  path fails the same way (`open(arg, 'rb')` gives a pipe-backed reader; run on 3.15.2: a FIFO fed b'N.' and /dev/stdin on a pipe both raise it; MainWitness has the FIFO).
   Kind (review 2026-12-16): an uncaught OSError traceback from a CLI on documented input is a
   logic error, not an interpreter crash.
 promised_by: |

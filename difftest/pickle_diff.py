@@ -657,7 +657,9 @@ def run_disio(c):
         e = x
     finally:
         pickletools.get_theme = plain
-    m = sorted(memo.items())
+    # The model keys the memo by int (memoKey). read_decimalnl_short gives True/False for
+    # b'01'/b'00', and True and 1 are one dict key, so a key is shown by its int value.
+    m = sorted((int(k), v) for k, v in memo.items())
     if e is None:
         return {"ok": [w.ws, [[k, v.name] for k, v in m]]}
     return {"exc": type(e).__name__ + "\x00" + "\x01".join(w.ws) + "\x00" + ",".join(f"{k}={v.name}" for k, v in m),

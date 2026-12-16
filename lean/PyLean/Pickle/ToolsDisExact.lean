@@ -494,13 +494,3 @@ theorem disWitness_proven : DisWitness := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 end PyLean.Pickle
-
-namespace PyLean.Pickle
-
-/-- `dis` on every opcode that passes its checks and on the whole run (`DisExact`), and on
-the concrete pickles of `DisWitness`. -/
-def DisWhole : Prop := DisExact ∧ DisWitness
-
-theorem disWhole_proven : DisWhole := ⟨disExact_proven, disWitness_proven⟩
-
-end PyLean.Pickle
