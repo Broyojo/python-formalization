@@ -2839,6 +2839,13 @@ unicodeobj-format-str-nested-spec	proven	Objects/stringlib/unicode_format.h	outp
 unicodeobj-format-str-nested-auto	proven	Objects/stringlib/unicode_format.h	output_markup,field_name_split
 unicodeobj-format-str-recursion-limit	proven	Objects/stringlib/unicode_format.h	build_string,output_markup
 unicodeobj-format-str-many-fields	proven	Objects/stringlib/unicode_format.h	do_markup,MarkupIterator_next,field_name_split
+unicodeobj-format-percent-getnextarg	proven	Objects/unicode_format.c	unicode_format_getnextarg
+unicodeobj-format-percent-formatlong	proven	Objects/unicode_format.c	_PyUnicode_FormatLong
+unicodeobj-format-percent-mainformatlong	proven	Objects/unicode_format.c	mainformatlong
+unicodeobj-format-percent-formatchar	proven	Objects/unicode_format.c	formatchar
+unicodeobj-format-percent-arg-format	proven	Objects/unicode_format.c	unicode_format_arg_format
+unicodeobj-format-percent-arg-output	proven	Objects/unicode_format.c	unicode_format_arg_output
+unicodeobj-format-percent-str-bytes-field	proven	Objects/unicode_format.c	unicode_format_arg_output
 unicodeobj-format-percent-no-directive	proven	Objects/unicode_format.c	
 unicodeobj-text-ctype-ascii	proven	Objects/unicodectype.c	
 unicodeobj-text-case-ascii-fast-path	proven	Objects/unicodeobject.c	ascii_upper_or_lower,do_upper,do_lower,do_upper_or_lower,do_casefold

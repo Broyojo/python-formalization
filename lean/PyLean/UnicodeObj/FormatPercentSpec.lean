@@ -21,7 +21,7 @@ def tupleCtx (items : List FObj) (i : Nat) (d : Option FMap) : FCtx :=
 there were, whether the caller is a conversion or a `*`; a lone argument (`arglen = -1`, or the value
 of a `%(key)`, `arglen = -3`) is handed out once, to a conversion only, and a `*` or a second
 conversion get `TypeError` naming one argument. These are all the states `PyUnicode_Format` and
-`unicode_format_arg_parse` create (unicode_format.c:497-499, :1063-1070). -/
+`unicode_format_arg_parse` create (unicode_format.c:515-516, :1053-1060). -/
 def PercentNextArgSpec : Prop :=
   (∀ (items : List FObj) (i : Nat) (d : Option FMap) (b : Bool), i ≤ items.length →
     getNextArg b (tupleCtx items i d) =
@@ -94,7 +94,7 @@ def PercentFormatLongSpec : Prop :=
   ∀ (v : Int) (alt : Bool) (prec : Int) (t : Nat), IntConv t →
     formatLongStr v alt prec t = docFormatLong v alt prec t
 
-/-- The hex fix-up of `_PyUnicode_FormatLong`, unicode_format.c:290-292. -/
+/-- The hex fix-up of `_PyUnicode_FormatLong`, unicode_format.c:296-303. -/
 def hexUp (c : Nat) : Nat := if 97 ≤ c ∧ c ≤ 120 then c - 32 else c
 
 theorem hexUp_digit (d : Nat) (h : d < 16) :
@@ -192,7 +192,7 @@ def docFastLong (v : Int) (alt : Bool) (t : Nat) : Py Str :=
   if convBase t = 10 ∧ 4300 < ds.length then .error (.valueError intLimitMessage)
   else .ok ((if v < 0 then [45] else []) ++ docLongMarker t alt ++ ds)
 
-/-- `%c requires an integer` / `%c requires a real number`, unicode_format.c:395-411. -/
+/-- `%c requires an integer` / `%c requires a real number`, unicode_format.c:396-411. -/
 def pctWrongType (ctx : FCtx) (arg : FArg) (v : FObj) : PyExc :=
   if arg.ch = 111 ∨ arg.ch = 120 ∨ arg.ch = 88 then
     formatErr .typeError ctx arg s!"%{Char.ofNat arg.ch} requires an integer, not {v.typeName}"

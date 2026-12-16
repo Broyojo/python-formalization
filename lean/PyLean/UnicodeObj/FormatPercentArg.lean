@@ -3,7 +3,7 @@ import PyLean.UnicodeObj.FormatPercentWrong
 /-!
 Whole-body property of `unicode_format_arg_format` (Objects/unicode_format.c:689-816): which
 argument each conversion takes, which conversion function it calls, and which results skip
-`unicode_format_arg_output`. In particular the `int` fast path of `%s %r %a` (:707-716) writes
+`unicode_format_arg_output`. In particular the `int` fast path of `%s %r %a` (:708-713) writes
 `str(n)`, whatever the `#` flag, as the general path would.
 -/
 

@@ -2,6 +2,8 @@ import PyLean.Registry
 import PyLean.UnicodeObj.FormatProps
 import PyLean.UnicodeObj.FormatFloat
 import PyLean.UnicodeObj.FormatPercentProps
+import PyLean.UnicodeObj.FormatPercentArg
+import PyLean.UnicodeObj.FormatPercentBytes
 import PyLean.UnicodeObj.FormatStrProps
 import PyLean.UnicodeObj.StrFormatDoc
 import PyLean.UnicodeObj.IntFormatDoc
@@ -306,6 +308,48 @@ def formatEntries : List Entry := [
     statement := "'{}{}...' is the concatenation of each object formatted with an empty spec, in order, and the first failure is the exception, for every list of objects."
     source := "Doc/library/string.rst: auto-numbering"
     status := .proven, prop := ``AutoFieldsConcat, thm := some ``autoFieldsConcat_proven },
+  { id := "unicodeobj-format-percent-getnextarg", pyFile := "Objects/unicode_format.c"
+    pyFns := ["unicode_format_getnextarg"]
+    statement := "For every tuple, position and caller, getnextarg hands out the next item and then raises 'not enough arguments for format string (got N)' with N the tuple's length; a lone argument (or a %(key) value) is handed out once, to a conversion only, and a * or a second conversion gets '(got 1)'."
+    source := "Doc/library/stdtypes.rst, printf-style String Formatting; unicode_format.c:97-114"
+    status := .proven, prop := ``PercentNextArgSpec, thm := some ``percentNextArgSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 values (wrongNextArg_rejected): off-by-one None, * taking a lone argument, the index in the message, items from the end." },
+  { id := "unicodeobj-format-percent-formatlong", pyFile := "Objects/unicode_format.c"
+    pyFns := ["_PyUnicode_FormatLong"]
+    statement := "For every int, # flag, precision and conversion d i u o x X, _PyUnicode_FormatLong gives the sign, the 0o/0x/0X marker with #, zeros up to the precision and the Nat.toDigits digits (upper case for X); it raises 'precision too large' past INT_MAX-3, the int/str digit-limit ValueError for a long decimal, and 'string too large in _PyUnicode_FormatLong' past INT_MAX characters."
+    source := "Doc/library/stdtypes.rst, printf-style String Formatting (conversion table, notes 1-2)"
+    status := .proven, prop := ``PercentFormatLongSpec, thm := some ``percentFormatLongSpec_proven
+    notes := "Wrong functions rejected (wrongFormatLong_rejected): sign counted in the precision, 0x for %#X, C's bare 0 for %#o, zeros before the marker." },
+  { id := "unicodeobj-format-percent-mainformatlong", pyFile := "Objects/unicode_format.c"
+    pyFns := ["mainformatlong"]
+    statement := "For every object (int, bool, float, str, None, class instances with fallible __index__/__int__/__float__) and integer conversion: a non-number gets '%x requires an integer' / '%d requires a real number', operator.index (o x X) or int() (d i u) runs, a TypeError of it becomes the conversion's own and any other exception passes through, and the text is _PyUnicode_FormatLong's, except an exact int with no width, precision, + or space and not %X, written at once by the fast path."
+    source := "Doc/library/stdtypes.rst, printf-style String Formatting; invariant: fast path vs general path"
+    status := .proven, prop := ``PercentIntConvSpec, thm := some ``percentIntConvSpec_proven
+    notes := "Wrong functions rejected (wrongMainLong_rejected): int() for %x, the callback's own TypeError, every error rewritten (NaN's ValueError), + dropped on the fast path." },
+  { id := "unicodeobj-format-percent-formatchar", pyFile := "Objects/unicode_format.c"
+    pyFns := ["formatchar"]
+    statement := "For every object, %c of a str (or subclass) of length 1 gives its character and any other length a TypeError naming it, checked first; any other object goes through operator.index, whose TypeError becomes %c's own and whose other exceptions pass through, and the value must be in range(0x110000), else OverflowError."
+    source := "Doc/library/stdtypes.rst, printf-style String Formatting ('c' conversion)"
+    status := .proven, prop := ``PercentCharSpec, thm := some ``percentCharSpec_proven
+    notes := "Wrong functions rejected (wrongChar_rejected): no upper bound, int() for floats, __index__ before the str check, __index__'s own TypeError." },
+  { id := "unicodeobj-format-percent-arg-format", pyFile := "Objects/unicode_format.c"
+    pyFns := ["unicode_format_arg_format"]
+    statement := "For every context, conversion and object, unicode_format_arg_format takes the next argument and dispatches: s r a give str()/repr()/ascii() for the output step, except an exact int with no width or precision, written at once as str(n) whatever the # flag; d i u o x X are mainformatlong; e E f F g G formatfloat, written at once with no width, precision, + or space; c formatchar, at once with no width or precision; anything else 'unsupported format' after the argument was taken."
+    source := "Doc/library/stdtypes.rst, printf-style String Formatting; invariant: the int fast path writes str(n)"
+    status := .proven, prop := ``PercentArgFormatSpec, thm := some ``percentArgFormatSpec_proven
+    notes := "Wrong functions rejected (wrongArgFormat_rejected): str() for %r, the fast path taking a bool, repr() for %a, the conversion's position in the message, # honoured on the fast path." },
+  { id := "unicodeobj-format-percent-arg-output", pyFile := "Objects/unicode_format.c"
+    pyFns := ["unicode_format_arg_output"]
+    statement := "For every converted text, flag set, width and precision the parser leaves (-1 or more) and writer position, unicode_format_arg_output writes the documented field (s r a cut to the precision; a number's sign, then the #-marker, then zeros for 0 or spaces before the sign, or spaces on the right for -), and raises MemoryError exactly when the writer cannot take that many characters."
+    source := "Doc/library/stdtypes.rst, printf-style String Formatting (flag table)"
+    status := .proven, prop := ``PercentOutputSpec, thm := some ``percentOutputSpec_proven
+    notes := "Preconditions: a text marked as a number is never from s r a (unicode_format_arg_format), and with # and o x X it starts with 0 and the conversion after the sign (the assertions at :916-917 and :946-947). Wrong functions rejected (wrongOut_rejected, out_memory): zeros before the sign, zeros on the right for -0, precision cutting %c, the marker after the zeros, no writer check." },
+  { id := "unicodeobj-format-percent-str-bytes-field", pyFile := "Objects/unicode_format.c"
+    pyFns := ["unicode_format_arg_output"]
+    statement := "For every converted number, flag set and width, the field str % writes (unicode_format_arg_output) equals the field bytes % writes (_PyBytes_FormatEx, bytesobject.c:1041-1123)."
+    source := "invariant: str vs bytes"
+    status := .proven, prop := ``PercentFieldStrBytes, thm := some ``percentFieldStrBytes_proven
+    notes := "Checked on 3.15.2: (fmt % v).encode() == fmt.encode() % v for 165760 int/float/flag/width/precision combinations." },
   { id := "unicodeobj-format-percent-no-directive", pyFile := "Objects/unicode_format.c"
     pyFns := []
     statement := "A format with no % gives itself for an empty tuple, and raises 'not all arguments converted' for a non-empty one."

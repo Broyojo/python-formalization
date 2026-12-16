@@ -39,7 +39,7 @@ def docOutput (arg : FArg) (sign0 : Bool) (s : Str) : Str :=
   else if sign0 ∧ arg.flags.zero then sg ++ pre ++ List.replicate pad 48 ++ core
   else List.replicate pad 32 ++ sg ++ pre ++ core
 
-/-- The assertion of unicode_format.c:926-927 and :953-954: with `#` and `x X o`, the text after the
+/-- The assertion of unicode_format.c:916-917 and :946-947: with `#` and `x X o`, the text after the
 sign starts with `0` and the conversion character, as `_PyUnicode_FormatLong` and
 `_PyLong_FormatWriter` write it. -/
 def AltMarked (arg : FArg) (sign0 : Bool) (s : Str) : Prop :=
