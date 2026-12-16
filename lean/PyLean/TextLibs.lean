@@ -5,6 +5,7 @@ import PyLean.TextLibs.BinasciiEq3
 import PyLean.TextLibs.BinasciiA85
 import PyLean.TextLibs.BinasciiB32c
 import PyLean.TextLibs.BinasciiB32d
+import PyLean.TextLibs.BinasciiA85b
 import PyLean.TextLibs.BinasciiCrc
 import PyLean.TextLibs.CsvRoundTrip
 import PyLean.TextLibs.ReParseProps
@@ -1376,7 +1377,12 @@ def binasciiExactEntries : List Entry := [
     statement := "a2b_base32(s, padded=, alphabet=, ignorechars=, canonical=) is spec32 for every byte string and every option with a 32-byte alphabet: the skipped bytes taken out, then (with '=' in ignorechars) the first byte that is neither data nor pad refused, else the data decoded with the pads counted since the last whole group of eight; or data, pads, next byte read with each message; and the Invalid (n) / Incorrect padding / Non-zero padding bits end checks."
     source := "Modules/binascii.c:1657-1858; docs of a2b_base32 (padded, ignorechars, canonical)", status := .proven
     prop := ``B32Exact, thm := some ``b32Exact_proven
-    notes := "spec32 (TextLibs/BinasciiB32d.lean) is written without the loop. 120k random 3.15.2 cases agree with a Python transcription of it. The pad count with '=' ignored is the defect textlibs-binascii-base32-ignored-pad-counts, pinned as it is. Wrong bodies rejected on 3.15.2 by decide witnesses: pads reset or refusal at an ignored byte (b'AA==n====', b'AnAAAAAA=' with ignorechars=b'n'), Excess data / Discontinuous swapped, Padding not allowed / Only base32 swapped, the count reset after each data character (b'AAAA=AAA') or never (b'AAAA====AAAAAAAA')." }
+    notes := "spec32 (TextLibs/BinasciiB32d.lean) is written without the loop. 120k random 3.15.2 cases agree with a Python transcription of it. The pad count with '=' ignored is the defect textlibs-binascii-base32-ignored-pad-counts, pinned as it is. Wrong bodies rejected on 3.15.2 by decide witnesses: pads reset or refusal at an ignored byte (b'AA==n====', b'AnAAAAAA=' with ignorechars=b'n'), Excess data / Discontinuous swapped, Padding not allowed / Only base32 swapped, the count reset after each data character (b'AAAA=AAA') or never (b'AAAA====AAAAAAAA')." },
+  { id := "textlibs-binascii-ascii85-exact", pyFile := "Modules/binascii.c", pyFns := ["binascii_a2b_ascii85_impl"]
+    statement := "a2b_ascii85(s, foldspaces=, adobe=, ignorechars=, canonical=) is specA85 for every byte string and every option: with adobe, b'~>' required at the end and a leading b'<~' dropped; the ignorechars bytes that are not digits or folds taken out; then by groups: z (y with foldspaces) is four zero (space) bytes, five digits a word refused at 2**32 ('Ascii85 overflow') and, with canonical, at 0 ('use z'); a fold or other byte after fewer than five digits refused with its message; the last group of m digits padded with u, refused on overflow, at m = 1 (Incomplete) and with canonical on non-encoder digits (Non-zero padding bits), giving m - 1 bytes."
+    source := "Modules/binascii.c:1071-1255; docs of a2b_ascii85 (foldspaces, adobe, ignorechars, canonical)", status := .proven
+    prop := ``A85Exact, thm := some ``a85Exact_proven
+    notes := "specA85 (TextLibs/BinasciiA85b.lean) reads the input by groups with takeWhile, not a byte at a time; the proof goes through a85_filter (exact, no message has a position). Wrong bodies rejected on 3.15.2 by decide witnesses: the frame kept (b'<~z!!~>'), no all-zero check under canonical (b'!!!!!'), a fold accepted inside a group (b'!!z'), a one-digit group accepted (b'!'), overflow unchecked (b'uuuuu'), the padding-bits check missing (b'!#'), y folded without foldspaces." }
 ]
 
 def entries : List Entry := [
