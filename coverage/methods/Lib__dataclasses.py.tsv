@@ -47,6 +47,6 @@ Lib/dataclasses.py	1495	1517	asdict	asdict(obj, *, dict_factory=dict)	modelled	c
 Lib/dataclasses.py	1520	1585	_asdict_inner	_asdict_inner(obj, dict_factory)	modelled	corelibs-dc-asdict-astuple,corelibs-dc-asdict-frozendict,corelibs-dc-asdict-where-astuple,corelibs-dc-counter,corelibs-dc-fast-slow,corelibs-dc-twins	
 Lib/dataclasses.py	1588	1610	astuple	astuple(obj, *, tuple_factory=tuple)	modelled	corelibs-dc-asdict-astuple	
 Lib/dataclasses.py	1613	1646	_astuple_inner	_astuple_inner(obj, tuple_factory)	modelled	corelibs-dc-asdict-astuple,corelibs-dc-asdict-frozendict,corelibs-dc-counter,corelibs-dc-twins	
-Lib/dataclasses.py	1649	1773	make_dataclass	make_dataclass(cls_name, fields, *, bases=(), namespace=None, init=True, repr=True, eq=True, order=False, unsafe_hash=False, frozen=False, match_args=True, kw_only=False, slots=False, weakref_slot=False, module=None, decorator=dataclass)	todo	corelibs-dc-make-dataclass	awaiting re-review: corelibs-dc-make-dataclass (byte-exact %.Ns, 3d4fc5e8)
+Lib/dataclasses.py	1649	1773	make_dataclass	make_dataclass(cls_name, fields, *, bases=(), namespace=None, init=True, repr=True, eq=True, order=False, unsafe_hash=False, frozen=False, match_args=True, kw_only=False, slots=False, weakref_slot=False, module=None, decorator=dataclass)	modelled	corelibs-dc-make-dataclass	
 Lib/dataclasses.py	1776	1792	replace	replace(obj, /, **changes)	modelled	corelibs-dc-replace-spec,corelibs-dc-replace-errors	
 Lib/dataclasses.py	1795	1826	_replace	_replace(self, /, **changes)	modelled	corelibs-dc-replace-spec,corelibs-dc-replace-errors	
