@@ -13071,6 +13071,8 @@ def misc_run_wraps(case):
 
 def misc_run_ctx(case):
     k = case["k"]
+    if k == "cdeco":
+        return misc_run_cdeco(case)
     if k == "wraps":
         return misc_run_wraps(case)
     if k == "gcm":
@@ -14177,8 +14179,308 @@ def misc_run_weakref(case):
         sys.unraisablehook = hook_saved
 
 
+import inspect as misc_inspect  # noqa: E402
+
+
+# ---- ContextDecorator.__call__ / AsyncContextDecorator.__call__ (Lib/contextlib.py:87-118, :129-164). The decorated
+# object is a plain function, a scripted generator, a function marked as a coroutine function that returns an
+# awaitable over a scripted generator, a scripted async generator, function-like objects whose __code__ flags say
+# generator (returning a list), async generator and coroutine at once, or coroutine and generator at once, one whose
+# __code__ raises, and a non-callable whose __name__ raises. The context manager logs _recreate_cm, enter and exit,
+# and may raise in each or return a true value or one whose __bool__ raises. The wrapper is then driven by a list of
+# requests: send, throw, close (asend, athrow, aclose for an async generator). ----
+def misc_cd_gen_of(script, log, subs, is_async):
+    if is_async:
+        async def agen():
+            log.append("start")
+            subs.append(sys._getframe().f_generator)
+            thrown = None
+            for step in script:
+                k = step[0]
+                if k == "y":
+                    try:
+                        yield step[1]
+                        thrown = None
+                    except BaseException as e:
+                        thrown = e
+                elif k == "ret":
+                    return
+                elif k == "raise":
+                    raise MISC_EXC[step[1]]("gen")
+                else:
+                    if thrown is not None:
+                        raise thrown
+                    raise RuntimeError("nothing")
+        return agen
+
+    def gen():
+        log.append("start")
+        subs.append(sys._getframe().f_generator)
+        thrown = None
+        for step in script:
+            k = step[0]
+            if k == "y":
+                try:
+                    yield step[1]
+                    thrown = None
+                except BaseException as e:
+                    thrown = e
+            elif k == "ret":
+                return
+            elif k == "raise":
+                raise MISC_EXC[step[1]]("gen")
+            else:
+                if thrown is not None:
+                    raise thrown
+                raise RuntimeError("nothing")
+    return gen
+
+
+class MiscCdAw:
+    def __init__(self, script, log, subs):
+        self.it = misc_cd_gen_of(script, log, subs, False)
+
+    def __await__(self):
+        return self.it()
+
+
+class MiscCdBool:
+    def __bool__(self):
+        raise ValueError("bool")
+
+
+def misc_cd_exit_result(spec, log, t):
+    log.append("exit:" + (t.__name__ if t is not None else "None"))
+    x = spec["exit"]
+    if x.startswith("raise:"):
+        raise MISC_EXC[x[6:]]("exit")
+    return {"false": False, "true": True, "boolraise": MiscCdBool()}[x]
+
+
+class MiscCdCM(misc_contextlib.ContextDecorator):
+    def __init__(self, spec, log):
+        self.spec, self.log = spec, log
+
+    def _recreate_cm(self):
+        self.log.append("rec")
+        if self.spec["rec"] == "raise":
+            raise ValueError("rec")
+        return self
+
+    def __enter__(self):
+        self.log.append("enter")
+        if self.spec["enter"]:
+            raise MISC_EXC[self.spec["enter"]]("enter")
+        return 5
+
+    def __exit__(self, t, v, tb):
+        return misc_cd_exit_result(self.spec, self.log, t)
+
+
+class MiscCdACM(misc_contextlib.AsyncContextDecorator):
+    def __init__(self, spec, log):
+        self.spec, self.log = spec, log
+
+    def _recreate_cm(self):
+        self.log.append("rec")
+        if self.spec["rec"] == "raise":
+            raise ValueError("rec")
+        return self
+
+    async def __aenter__(self):
+        self.log.append("enter")
+        if self.spec["enter"]:
+            raise MISC_EXC[self.spec["enter"]]("enter")
+        return 5
+
+    async def __aexit__(self, t, v, tb):
+        return misc_cd_exit_result(self.spec, self.log, t)
+
+
+def misc_cd_func(f, log, subs):
+    k = f["k"]
+    if k == "plain":
+        def plain():
+            if f["body"] is None:
+                return 1
+            raise MISC_EXC[f["body"]]("body")
+        return plain
+    if k == "gen":
+        return misc_cd_gen_of(f["script"], log, subs, False)
+    if k == "agen":
+        return misc_cd_gen_of(f["script"], log, subs, True)
+    if k == "coro":
+        def co():
+            if f["callraise"]:
+                raise ValueError("call")
+            return MiscCdAw(f["script"], log, subs)
+        return misc_inspect.markcoroutinefunction(co)
+    if k == "nameerr":
+        class NameErr:
+            @property
+            def __name__(self):
+                raise ValueError("name")
+        return NameErr()
+    if k == "codeerr":
+        class CodeErr:
+            __name__ = "ce"
+
+            @property
+            def __code__(self):
+                raise ValueError("code")
+
+            def __call__(self):
+                return 1
+        return CodeErr()
+
+    def g():
+        yield
+    async def ag():
+        yield
+    flags = {"genlist": g.__code__.co_flags,
+             "both": ag.__code__.co_flags | misc_inspect.CO_COROUTINE,
+             "cogen": misc_inspect.CO_COROUTINE | misc_inspect.CO_GENERATOR}[k]
+
+    class FnLike:
+        __name__ = "fl"
+        __code__ = g.__code__.replace(co_flags=flags)
+        __defaults__ = None
+        __kwdefaults__ = None
+
+        def __call__(self):
+            if k == "genlist":
+                return [1, 2]
+            if k == "both":
+                return misc_cd_gen_of(f["script"], log, subs, True)()
+            if f["callraise"]:
+                raise ValueError("call")
+            return MiscCdAw(f["script"], log, subs)
+    return FnLike()
+
+
+def misc_cd_outer(cls, fk):
+    if fk in ("agen", "both"):
+        return "agen"
+    if fk in ("coro", "cogen"):
+        return "coro"
+    if fk in ("gen", "genlist"):
+        return "agen" if cls == "async" else "gen"
+    return "coro" if cls == "async" else "plain"
+
+
+def misc_gen_cdeco(rng):
+    excs = ["ValueError", "KeyError", "RuntimeError", "StopIteration", "StopAsyncIteration", "GeneratorExit",
+            "KeyboardInterrupt"]
+
+    def script():
+        def step():
+            k = rng.random()
+            if k < 0.5:
+                return ["y", rng.randint(1, 9)]
+            if k < 0.62:
+                return ["ret"]
+            if k < 0.82:
+                return ["reraise"]
+            return ["raise", rng.choice(excs)]
+        s = [["y", 1]] if rng.random() < 0.8 else []
+        return s + [step() for _ in range(rng.randint(0, 4))]
+    cls = rng.choice(["sync", "async"])
+    fk = rng.choice(["plain", "plain", "gen", "gen", "gen", "coro", "coro", "agen", "agen", "agen", "genlist",
+                     "both", "cogen", "codeerr", "nameerr"])
+    f = {"k": fk}
+    if fk == "plain":
+        f["body"] = None if rng.random() < 0.5 else rng.choice(excs)
+    if fk in ("gen", "coro", "agen", "both", "cogen"):
+        f["script"] = script()
+    if fk in ("coro", "cogen"):
+        f["callraise"] = rng.random() < 0.15
+    ex = rng.random()
+    cm = {"rec": "raise" if rng.random() < 0.08 else "ok",
+          "enter": rng.choice(excs) if rng.random() < 0.12 else None,
+          "exit": "false" if ex < 0.4 else "true" if ex < 0.65 else "boolraise" if ex < 0.75
+          else "raise:" + rng.choice(excs)}
+    outer = misc_cd_outer(cls, fk)
+    thr = [e for e in excs if outer != "agen" or e != "GeneratorExit"]
+    reqs = []
+    k = rng.random()
+    if outer in ("gen", "coro") and k < 0.07:
+        reqs.append(["throw", rng.choice([e for e in thr if e != "StopIteration"])])
+    elif k < 0.13:
+        reqs.append(["close"])
+    else:
+        reqs.append(["send", None])
+    for _ in range(rng.randint(0, 5)):
+        k = rng.random()
+        if k < 0.45:
+            reqs.append(["send", None])
+        elif k < 0.6:
+            reqs.append(["send", rng.randint(1, 9)])
+        elif k < 0.85:
+            reqs.append(["throw", rng.choice(thr)])
+        else:
+            reqs.append(["close"])
+    return {"fn": "misc.ctx", "k": "cdeco", "cls": cls, "func": f, "cm": cm, "reqs": reqs}
+
+
+def misc_cd_drive(outer, obj, reqs, labels):
+    out = []
+    for i, r in enumerate(reqs):
+        ex = None
+        if r[0] == "throw":
+            ex = MISC_EXC[r[1]]("thrown")
+            labels.append((ex, "t%d" % i))
+        try:
+            if outer == "agen":
+                aw = obj.asend(r[1]) if r[0] == "send" else obj.athrow(ex) if r[0] == "throw" else obj.aclose()
+                try:
+                    aw.send(None)
+                    res = ["susp"]
+                except StopIteration as e:
+                    res = ["ok", None] if r[0] == "close" else ["y", e.value]
+                except StopAsyncIteration:
+                    res = ["stop", None]
+            elif r[0] == "close":
+                res = ["ok", obj.close()]
+            else:
+                try:
+                    res = ["y", obj.send(r[1]) if r[0] == "send" else obj.throw(ex)]
+                except StopIteration as e:
+                    res = ["stop", e.value]
+        except BaseException as e:
+            res = ["exc", misc_desc(e, labels)]
+        out.append(res)
+        frame = obj.ag_frame if outer == "agen" else obj.cr_frame if outer == "coro" else obj.gi_frame
+        # after aclose() an async generator is marked closed whatever its frame did: stop there
+        if frame is None or outer == "agen" and r[0] == "close":
+            break
+    return out
+
+
+def misc_run_cdeco(case):
+    log, subs = [], []
+    f = misc_cd_func(case["func"], log, subs)
+    cm = (MiscCdACM if case["cls"] == "async" else MiscCdCM)(case["cm"], log)
+    try:
+        d = cm(f)
+    except BaseException as e:
+        return {"ok": ["decorate", misc_desc(e, []), list(log)]}
+    name = d.__code__.co_name
+    if name == "inner" and case["cls"] == "sync":
+        res = misc_cres(d, [])
+        return {"ok": [name, res, list(log), []]}
+    outer = {"asyncgen_inner": "agen", "async_inner": "coro", "gen_inner": "agen" if case["cls"] == "async" else "gen",
+             "inner": "coro"}[name]
+    obj = d()
+    res = misc_cd_drive(outer, obj, case["reqs"], [])
+    fins = [(g.ag_frame if hasattr(g, "ag_frame") else g.gi_frame) is None for g in subs]
+    # copy the log now: finalizing an unfinished wrapper later runs __exit__ again
+    out = {"ok": [name, res, list(log), fins]}
+    del obj
+    return out
+
+
 MISC_GENS = [misc_gen_graphlib, misc_gen_sched, misc_gen_queue, misc_gen_numbers,
-             misc_gen_keyword, misc_gen_types, misc_gen_ctx, misc_gen_weakref]
+             misc_gen_keyword, misc_gen_types, misc_gen_ctx, misc_gen_weakref, misc_gen_cdeco]
 MISC_RUNS = {"misc.graphlib": misc_run_graphlib, "misc.sched": misc_run_sched,
              "misc.queue": misc_run_queue, "misc.numbers": misc_run_numbers,
              "misc.keyword": misc_run_keyword, "misc.types": misc_run_types,

@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.Misc.Common
 import PyLean.CoreLibs.Misc.Contextlib.Model
+import PyLean.CoreLibs.Misc.Contextlib.Deco
 
 /-!
 `misc.ctx` cases. The concrete generator is a script of steps, run by `GS`; it follows CPython's
@@ -973,8 +974,294 @@ def runWraps (j : Json) : Except String Json := do
       encWV w.typeParams, Json.arr (w.dict.map (fun p => Json.arr #[jStr p.1, encWV p.2])).toArray]
   return Json.mkObj [("ok", Json.arr #[encRes labels s.h enc r, Json.arr (s.g.map jStr).toArray])]
 
+/-! ### `cdeco`: `ContextDecorator.__call__` and `AsyncContextDecorator.__call__`, Lib/contextlib.py:87-164.
+The decorated function's generator is a `GS` script that logs `"start"` when its body begins; `lst` is the list a
+function-like "generator function" returns. Requests are driven as the generator object does it (genobject.c); the
+model is the frame. -/
+
+structure DS where
+  gs : GS
+  log : List String
+  lst : List Int
+
+def dsLift {α : Type} (f : St GS → St GS × α) (s : St DS) : St DS × α :=
+  match f { h := s.h, g := s.g.gs } with
+  | (t, a) => ({ h := t.h, g := { s.g with gs := t.g } }, a)
+
+def dsLog (s : St DS) (x : String) : St DS := { s with g := { s.g with log := s.g.log ++ [x] } }
+
+def dsNext (s : St DS) : St DS × Res Int :=
+  let s := if !s.g.gs.started && !s.g.gs.finished then dsLog s "start" else s
+  dsLift gsNext s
+
+def gsStepOf (s : St DS) (r : Res Int) : Step Int Unit :=
+  match r with
+  | .ok v => .yld v
+  | .error e => if s.h.isInst e "StopIteration" then .ret () else .raise e
+
+/-- A generator as the delegate of `yield from` or of the awaitable's `__await__`. -/
+def gsSub : Sub DS Int Int Unit where
+  send := fun _ s =>
+    let (s, r) := dsNext s
+    (s, gsStepOf s r)
+  throw := fun e s =>
+    let (s, r) := dsLift (fun t => gsThrow t e) s
+    match r with
+    | .ok v => (s, .yld v)
+    | .error x => (s, .raise x)
+  closeIter := fun s => dsLift (fun t => gsClose t none) s
+
+/-- A list as the delegate, which 3.15 iterates with an index on the stack: no `send`, `throw` or `close`. -/
+def listSub : Sub DS Int Int Unit where
+  send := fun x s =>
+    match x with
+    | some _ =>
+      let (s, e) := s.raiseNew clsAttr "'list' object has no attribute 'send'"
+      (s, .raise e)
+    | none =>
+      match s.g.lst with
+      | [] => (s, .ret ())
+      | v :: rest => ({ s with g := { s.g with lst := rest } }, .yld v)
+  throw := fun _ s => (s, .noMethod)
+  closeIter := fun s => (s, .ok ())
+
+def listNext (_ : Unit) (s : St DS) : St DS × Res (Option Int) :=
+  match s.g.lst with
+  | [] => (s, .ok none)
+  | v :: rest => ({ s with g := { s.g with lst := rest } }, .ok (some v))
+
+def listClose (_ : Unit) (handled : Option ExcId) (s : St DS) : St DS × Res Unit :=
+  let (s, e) := s.raiseNew clsAttr "'list' object has no attribute 'close'" handled
+  (s, .error e)
+
+def gsCloseCall (_ : Unit) (handled : Option ExcId) (s : St DS) : St DS × Res Unit :=
+  dsLift (fun t => gsClose t handled) s
+
+def gsNextOpt (_ : Unit) (s : St DS) : St DS × Res (Option Int) :=
+  let (s, r) := dsNext s
+  (s, r.map some)
+
+structure CdSpec where
+  rec_ : Bool
+  enter : Option String
+  exit : String
+
+def cdRec (sp : CdSpec) (s : St DS) : St DS × Res Unit :=
+  let s := dsLog s "rec"
+  if sp.rec_ then (s, .ok ()) else
+    let (s, e) := s.raiseNew (clsOf "ValueError") "rec"
+    (s, .error e)
+
+/-- The test's context manager; an `async def` `__aenter__`/`__aexit__` turns a `StopIteration` it raises into a
+`RuntimeError`. -/
+def cdCM (sp : CdSpec) (isAsync : Bool) : CM DS Unit where
+  enter := fun s =>
+    let s := dsLog s "enter"
+    match sp.enter with
+    | none => (s, .ok ())
+    | some c =>
+      let (s, e) := s.raiseNew (clsOf c) "enter"
+      if isAsync then coBoundary s (.error e) else (s, .error e)
+  exit := fun s e =>
+    let nm := match e with
+      | none => "None"
+      | some x => (s.h.get x).cls.headD ""
+    let s := dsLog s ("exit:" ++ nm)
+    match sp.exit with
+    | "false" => (s, .ok false)
+    | "true" => (s, .ok true)
+    | "boolraise" =>
+      match e with
+      | none => (s, .ok false)
+      | some _ =>
+        let (s, x) := s.raiseNew (clsOf "ValueError") "bool" e
+        (s, .error x)
+    | x =>
+      let (s, r) := s.raiseNew (clsOf ((x.drop 6).toString)) "exit" e
+      if isAsync then coBoundary s (.error r) else (s, .error r)
+
+inductive PReq where
+  | send (x : Option Int)
+  | throw (c : String)
+  | close
+
+def parsePReq (j : Json) : Except String PReq := do
+  match ← jStrAt j 0 with
+  | "send" => return .send (← jOptIntAt j 1)
+  | "throw" => return .throw (← jStrAt j 1)
+  | _ => return .close
+
+/-- PEP 479 at the end of the wrapper's frame (`gen_send_ex2`, the frame's `INTRINSIC_STOPITERATION_ERROR`). -/
+def pep479 (outer : String) (s : St DS) (e : ExcId) : St DS × ExcId :=
+  let conv (n : String) : St DS × ExcId :=
+    let pre := if outer == "gen" then "generator" else if outer == "coro" then "coroutine" else "async generator"
+    let (h, r) := s.h.alloc
+      { cls := clsRuntime, msg := pre ++ " raised " ++ n, context := some e, cause := some e }
+    ({ s with h := h }, r)
+  if s.h.isInst e "StopIteration" then conv "StopIteration"
+  else if outer == "agen" && s.h.isInst e "StopAsyncIteration" then conv "StopAsyncIteration"
+  else (s, e)
+
+def ignoredMsg (outer : String) : String :=
+  if outer == "gen" then "generator ignored GeneratorExit"
+  else if outer == "coro" then "coroutine ignored GeneratorExit" else "async generator ignored GeneratorExit"
+
+/-- Pair the frame's responses with the requests, then its end. -/
+def protoResps (outer : String) (labels : List (ExcId × String)) :
+    List (Req Int) → List (Resp Int) → St DS → St DS × List Json × Bool
+  | q :: qs, r :: rs, s =>
+    let (s, j) : St DS × Json := match r, q with
+      | .yld _, .close _ =>
+        let (s, x) := s.raiseNew clsRuntime (ignoredMsg outer)
+        (s, Json.arr #[jStr "exc", desc labels s.h 3 (some x)])
+      | .yld v, _ => (s, Json.arr #[jStr "y", jInt v])
+      | .err e, _ => (s, Json.arr #[jStr "exc", desc labels s.h 3 (some e)])
+    let stop := outer == "agen" && (match q with | .close _ => true | _ => false)
+    if stop then (s, [j], true) else
+    let (s, js, st) := protoResps outer labels qs rs s
+    (s, j :: js, st)
+  | _, _, s => (s, [], false)
+
+def protoFinish {R : Type} (outer : String) (enc : R → Json)
+    (frame : List (Req Int) → St DS → FRun DS Int Int R) (labels : List (ExcId × String)) (reqs : List (Req Int))
+    (s : St DS) : St DS × List Json :=
+  match reqs with
+  | [] => (s, [])
+  | .close _ :: _ => (s, [Json.arr #[jStr "ok", Json.null]])
+  | .throw e :: _ => (s, [Json.arr #[jStr "exc", desc labels s.h 3 (some e)]])
+  | .send _ :: rest =>
+    let (s, rs, fin) := frame rest s
+    let (s, js, stopped) := protoResps outer labels (.send none :: rest) rs s
+    if stopped then (s, js) else
+    let at_ : Option (Req Int) := (Req.send none :: rest)[rs.length]?
+    let isClose := match at_ with | some (.close _) => true | _ => false
+    match fin with
+    | .susp => (s, js)
+    | .ret r _ =>
+      let j := if isClose then Json.arr #[jStr "ok", if outer == "agen" then Json.null else enc r]
+        else Json.arr #[jStr "stop", if outer == "agen" then Json.null else enc r]
+      (s, js ++ [j])
+    | .raise e _ =>
+      let (s, e) := pep479 outer s e
+      let j := if isClose && s.h.isInst e "GeneratorExit" then Json.arr #[jStr "ok", Json.null]
+        else Json.arr #[jStr "exc", desc labels s.h 3 (some e)]
+      (s, js ++ [j])
+
+
+def protoRun {R : Type} (outer : String) (enc : R → Json)
+    (frame : List (Req Int) → St DS → FRun DS Int Int R) (preqs : List PReq) (s0 : St DS) : St DS × List Json :=
+  Id.run do
+  let mut s := s0
+  let mut labels : List (ExcId × String) := []
+  let mut reqs : List (Req Int) := []
+  let mut i := 0
+  for p in preqs do
+    match p with
+    | .send x => reqs := reqs ++ [.send x]
+    | .close => reqs := reqs ++ [.close none]
+    | .throw c =>
+      let (h, e) := s.h.alloc { cls := clsOf c, msg := "thrown" }
+      s := { s with h := h }
+      labels := labels ++ [(e, s!"t{i}")]
+      reqs := reqs ++ [.throw e]
+    i := i + 1
+  let s1 := s
+  let labels1 := labels
+  return protoFinish outer enc frame labels1 reqs s1
+def jNone {α : Type} (_ : α) : Json := Json.null
+
+def runCdeco (j : Json) : Except String Json := do
+  let isAsyncCls := (← getStr j "cls") == "async"
+  let f ← field j "func"
+  let fk ← getStr f "k"
+  let cmj ← field j "cm"
+  let sp : CdSpec := { rec_ := (← getStr cmj "rec") == "ok",
+                       enter := (← jBody (← field cmj "enter")), exit := ← getStr cmj "exit" }
+  let script ← match f.getObjVal? "script" with
+    | .ok sj => (← jArr sj).mapM parseStep
+    | .error _ => pure []
+  let callRaise := (f.getObjValAs? Bool "callraise").toOption.getD false
+  let body ← match f.getObjVal? "body" with
+    | .ok b => jBody b
+    | .error _ => pure none
+  let preqs ← (← jArr (← field j "reqs")).mapM parsePReq
+  let agenSub := fk == "agen" || fk == "both"
+  let s0 : St DS := { h := [], g := { gs := (initGS script agenSub).g, log := [], lst := [1, 2] } }
+  let ok (b : Bool) : St DS → St DS × Res Bool := fun s => (s, .ok b)
+  let raiseV (m : String) : St DS → St DS × Res Bool := fun s =>
+    let (s, e) := s.raiseNew (clsOf "ValueError") m
+    (s, .error e)
+  let isAG := if fk == "codeerr" then raiseV "code" else ok (fk == "agen" || fk == "both")
+  let isCo := ok (fk == "coro" || fk == "cogen")
+  let isGen := ok (fk == "gen" || fk == "genlist")
+  let wrap : DecoKind → St DS → St DS × Res Unit := fun _ s =>
+    if fk == "nameerr" then
+      let (s, e) := s.raiseNew (clsOf "ValueError") "name"
+      (s, .error e)
+    else (s, .ok ())
+  let (s, k) := (if isAsyncCls then AsyncContextDecorator.decorate else ContextDecorator.decorate) isAG isCo isGen wrap s0
+  match k with
+  | .error e => return Json.mkObj [("ok", Json.arr #[jStr "decorate", desc [] s.h 3 (some e), jList jStr s.g.log])]
+  | .ok k =>
+  let rec_ := cdRec sp
+  let toCM : Unit → CM DS Unit := fun _ => cdCM sp isAsyncCls
+  let callU : St DS → St DS × Res Unit := fun s =>
+    if callRaise then
+      let (s, e) := s.raiseNew (clsOf "ValueError") "call"
+      (s, .error e)
+    else (s, .ok ())
+  let callPlain : St DS → St DS × Res Int := fun s =>
+    match body with
+    | none => (s, .ok 1)
+    | some c =>
+      let (s, e) := s.raiseNew (clsOf c) "body"
+      (s, .error e)
+  let okU : Unit → St DS → St DS × Res Unit := fun _ s => (s, .ok ())
+  let fins (s : St DS) : Json := if s.g.gs.started then jList jBool [s.g.gs.finished] else jList jBool []
+  let fin (name : String) (s : St DS) (res : Json) : Json :=
+    Json.mkObj [("ok", Json.arr #[jStr name, res, jList jStr s.g.log, fins s])]
+  let isList := fk == "genlist"
+  match k, isAsyncCls with
+  | .plain, false =>
+    let (s, r) := ContextDecorator.call rec_ toCM (fun s => callPlain s) s
+    let res := match r with
+      | .ok v => Json.arr #[jStr "ok", jOpt jInt v]
+      | .error e => Json.arr #[jStr "exc", desc [] s.h 3 (some e)]
+    return fin "inner" s res
+  | .gen, false =>
+    let (s, js) := protoRun "gen" jNone
+      (ContextDecorator.genInner rec_ toCM callU (if isList then listClose else gsCloseCall) okU
+        (fun _ => if isList then listSub else gsSub) (fun _ _ => ())) preqs s
+    return fin "gen_inner" s (Json.arr js.toArray)
+  | .coro, false =>
+    let (s, js) := protoRun "coro" jNone
+      (ContextDecorator.asyncInner rec_ toCM callU okU (fun _ => gsSub) (fun _ _ => ())) preqs s
+    return fin "async_inner" s (Json.arr js.toArray)
+  | .asyncgen, false =>
+    let (s, js) := protoRun "agen" jNone
+      (ContextDecorator.asyncgenInner rec_ toCM callU gsCloseCall okU gsNextOpt) preqs s
+    return fin "asyncgen_inner" s (Json.arr js.toArray)
+  | .plain, true =>
+    let (s, js) := protoRun "coro" (fun (r : Option Int) => jOpt jInt r)
+      (AsyncContextDecorator.inner rec_ toCM callPlain) preqs s
+    return fin "inner" s (Json.arr js.toArray)
+  | .gen, true =>
+    let (s, js) := protoRun "agen" jNone
+      (AsyncContextDecorator.genInner rec_ toCM callU (if isList then listClose else gsCloseCall) okU
+        (if isList then listNext else gsNextOpt)) preqs s
+    return fin "gen_inner" s (Json.arr js.toArray)
+  | .coro, true =>
+    let (s, js) := protoRun "coro" jNone
+      (AsyncContextDecorator.asyncInner rec_ toCM callU okU (fun _ => gsSub) (fun _ _ => ())) preqs s
+    return fin "async_inner" s (Json.arr js.toArray)
+  | .asyncgen, true =>
+    let (s, js) := protoRun "agen" jNone
+      (AsyncContextDecorator.asyncgenInner rec_ toCM callU gsCloseCall okU gsNextOpt) preqs s
+    return fin "asyncgen_inner" s (Json.arr js.toArray)
+
 def runCase (j : Json) : Except String Json := do
   match ← getStr j "k" with
+  | "cdeco" => runCdeco j
   | "gcm" => runGcm j
   | "with" => runWith j
   | "deco" => runDeco j
