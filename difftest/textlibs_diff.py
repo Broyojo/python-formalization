@@ -5672,8 +5672,11 @@ class DifflibArea:
                       "l": cls.int_spec(r, [0, 0, 1, 2, 3, 7, 10, -3, 2**53 + 1, 2**61 - 1])})
         elif k == "charjunk":
             x = r.random()
-            if x < 0.15:
+            if x < 0.1:
                 c["ch"] = r.choice(["int", "NoneType", "bytes"])
+            elif x < 0.2:  # a class around the 100-byte cut of %.100s, some characters straddling it
+                ch1 = r.choice(["A", "\xe9", "\u20ac", "\U0001d538"])
+                c["ch"] = r.choice(["", "A" * 99, "A" * 98, "A" * 97]) + ch1 * r.choice([1, 2, 24, 25, 26, 33, 34, 49, 50, 51, 100, 101])
             else:
                 c["ch"] = [ord(ch) for ch in r.choice(["", " ", "\t", " \t", "\t ", "x", "\n", "  ", "a b", "　"])]
             y = r.random()
@@ -5709,7 +5712,11 @@ class DifflibArea:
                 return struct.unpack("<Q", struct.pack("<d", x))[0]
             if k == "charjunk":
                 ch = c["ch"]
-                ch = {"int": 5, "NoneType": None, "bytes": b"x"}[ch] if isinstance(ch, str) else s(ch)
+                if isinstance(ch, str):
+                    ch = {"int": 5, "NoneType": None, "bytes": b"x"}[ch] if ch in ("int", "NoneType", "bytes") \
+                        else type(ch, (), {})()
+                else:
+                    ch = s(ch)
                 if "ws" not in c:
                     return difflib.IS_CHARACTER_JUNK(ch)
                 ws = c["ws"]

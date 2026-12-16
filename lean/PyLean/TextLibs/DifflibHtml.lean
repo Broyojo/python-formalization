@@ -88,13 +88,20 @@ inductive WsArg where
   | str (s : Str)
   | other (contains : ChArg → Py Bool)
 
+/-- The longest prefix of `l` whose UTF-8 encoding fits in `n` bytes. -/
+def cutUtf8 : Nat → List Char → List Char
+  | _, [] => []
+  | n, c :: r => if c.utf8Size ≤ n then c :: cutUtf8 (n - c.utf8Size) r else []
+
 /-- `IS_CHARACTER_JUNK(ch, ws)`, `Lib/difflib.py:1067-1083`: `ch in ws`. On a `str`, `in` is
 `PyUnicode_Contains` (Objects/unicodeobject.c:11298-11310): a substring test, after a type check
-whose message has the type name cut at 100 characters. -/
+whose message is `%.100s` of the type's `tp_name` (:11306-11308): `unicode_fromformat_write_utf8`
+(:2623-2661) reads at most 100 bytes and drops a UTF-8 sequence cut at byte 100, so the name shown
+is the longest prefix of whole characters whose UTF-8 fits in 100 bytes. -/
 def isCharJunkPy (ch : ChArg) (ws : WsArg) : Py Bool :=
   match ws, ch with
   | .str w, .str c => .ok (decide (c <:+: w))
-  | .str _, .other ty => .error (.typeError s!"'in <string>' requires string as left operand, not {ty.take 100}")
+  | .str _, .other ty => .error (.typeError s!"'in <string>' requires string as left operand, not {String.ofList (cutUtf8 100 ty.toList)}")
   | .other f, c => f c
 
 /-- The default `ws`, `" \t"`. -/
@@ -442,11 +449,6 @@ def expandGo (ts : Int) : Nat → Str → Str
       else expandGo ts col r
     else if c = 10 ∨ c = 13 then c :: expandGo ts 0 r
     else c :: expandGo ts (col + 1) r
-
-/-- The longest prefix of `l` whose UTF-8 encoding fits in `n` bytes. -/
-def cutUtf8 : Nat → List Char → List Char
-  | _, [] => []
-  | n, c :: r => if c.utf8Size ≤ n then c :: cutUtf8 (n - c.utf8Size) r else []
 
 /-- `'%.200s'` of a type's `tp_name` in `PyErr_Format`: `unicode_fromformat_write_utf8`
 (Objects/unicodeobject.c:2623-2661) reads at most 200 bytes and drops an incomplete UTF-8 sequence at the

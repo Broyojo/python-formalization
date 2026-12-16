@@ -2950,8 +2950,8 @@ def entries : List Entry := [
     source := "Lib/difflib.py:40-43", status := .proven
     prop := ``CalcRatioBody, thm := some ``calcRatioBody_proven },
   { id := "textlibs-difflib-is-character-junk", pyFile := "Lib/difflib.py", pyFns := ["IS_CHARACTER_JUNK"]
-    statement := "IS_CHARACTER_JUNK(ch, ws) is `ch in ws`: substring test for str ws, TypeError naming a non-str ch, any other container's own __contains__; with the default ws exactly '', ' ', '\\t' and ' \\t' are junk."
-    source := "Lib/difflib.py:1067-1083", status := .proven
+    statement := "IS_CHARACTER_JUNK(ch, ws) is `ch in ws`: substring test for str ws, TypeError naming a non-str ch's type (cut to 100 UTF-8 bytes, %.100s, a straddling character dropped), any other container's own __contains__; with the default ws exactly '', ' ', '\\t' and ' \\t' are junk."
+    source := "Lib/difflib.py:1067-1083; Objects/unicodeobject.c:11306-11308, 2623-2661", status := .proven
     prop := ``IsCharJunkBody, thm := some ``isCharJunkBody_proven },
   { id := "textlibs-difflib-keep-original-ws", pyFile := "Lib/difflib.py", pyFns := ["_keep_original_ws"]
     statement := "_keep_original_ws(s, tag_s) has the shorter length and at each index the char of s where the tag is ' ' and that char isspace(), else the tag."

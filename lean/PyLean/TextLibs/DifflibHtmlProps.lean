@@ -108,13 +108,15 @@ theorem calcRatioBody_proven : CalcRatioBody := by
 /-! ### `IS_CHARACTER_JUNK` -/
 
 /-- `IS_CHARACTER_JUNK(ch, ws)` (`Lib/difflib.py:1067-1083`): on a `str` `ws`, whether `ch` occurs in it as
-a substring (`c <:+: w`: some `s ++ c ++ t` is `w`; so `''` and `' \t'` are junk too); `TypeError` naming the type of a non-`str` `ch`; for any
+a substring (`c <:+: w`: some `s ++ c ++ t` is `w`; so `''` and `' \t'` are junk too); `TypeError` naming the type of a non-`str` `ch`
+(`%.100s` of `tp_name`, Objects/unicodeobject.c:11306-11308: the longest prefix of whole characters
+whose UTF-8 fits in 100 bytes); for any
 other container, its own `in` test, failure included. With the default `ws`, exactly `''`, `' '`, `'\t'`
 and `' \t'` are junk. -/
 def IsCharJunkBody : Prop :=
   (∀ c w : Str, isCharJunkPy (.str c) (.str w) = .ok (decide (c <:+: w))) ∧
   (∀ (ty : String) (w : Str), isCharJunkPy (.other ty) (.str w) =
-    .error (.typeError s!"'in <string>' requires string as left operand, not {ty.take 100}")) ∧
+    .error (.typeError s!"'in <string>' requires string as left operand, not {String.ofList (cutUtf8 100 ty.toList)}")) ∧
   (∀ (ch : ChArg) (f : ChArg → Py Bool), isCharJunkPy ch (.other f) = f ch) ∧
   (∀ c : Str, isCharJunkPy (.str c) wsDefault = .ok (decide (c = [] ∨ c = [32] ∨ c = [9] ∨ c = [32, 9])))
 
@@ -144,6 +146,16 @@ theorem isCharJunkBody_proven : IsCharJunkBody := by
   refine ⟨fun c w => rfl, fun ty w => rfl, fun ch f => rfl, fun c => ?_⟩
   show Except.ok (decide (c <:+: [32, 9])) = _
   simp only [decide_eq_decide.2 (infix_two c)]
+
+/-- `%.100s` counts bytes: on 3.15.2, `difflib.IS_CHARACTER_JUNK(C(), 'ab')` for a class named
+`'A'*99+'é'` names `'A'*99`, and for `'é'*60` (120 bytes) names `'é'*50`. Cutting 100 characters
+would show the whole first name and 60 `é`s. -/
+theorem isCharJunk_tpName_bytes :
+    isCharJunkPy (.other "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAé") (.str [97, 98]) =
+      .error (.typeError "'in <string>' requires string as left operand, not AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA") ∧
+    isCharJunkPy (.other "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé") (.str [97, 98]) =
+      .error (.typeError "'in <string>' requires string as left operand, not éééééééééééééééééééééééééééééééééééééééééééééééééé") := by
+  constructor <;> decide +kernel
 
 /-! ### `_keep_original_ws` -/
 
