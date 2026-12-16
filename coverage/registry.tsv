@@ -2819,6 +2819,8 @@ unicodeobj-format-complex-internal	proven	Objects/unicode_formatter.c	format_com
 unicodeobj-format-complex-repr	proven	Objects/unicode_formatter.c	format_complex_internal
 unicodeobj-format-complex-width	proven	Objects/unicode_formatter.c	format_complex_internal
 unicodeobj-format-float-complex-errors	proven	Objects/unicode_formatter.c	format_float_internal,format_complex_internal,_PyFloat_FormatAdvancedWriter,_PyComplex_FormatAdvancedWriter
+unicodeobj-format-dts-precision-guard	proven	Objects/unicode_formatter.c	format_float_internal,format_complex_internal
+unicodeobj-format-percent-dts-guard	proven	Objects/unicode_format.c	formatfloat
 unicodeobj-format-float-nul-type	refuted	Objects/unicode_formatter.c	_PyFloat_FormatAdvancedWriter,_PyComplex_FormatAdvancedWriter
 unicodeobj-format-percent-float-errors	proven	Objects/unicode_format.c	formatfloat
 unicodeobj-format-percent-float	proven	Objects/unicode_format.c	formatfloat
