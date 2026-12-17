@@ -2,7 +2,8 @@ import PyLean.CoreLibs.Misc.Getopt.Props
 import PyLean.CoreLibs.Misc.Getopt.InOrder
 
 /-!
-`getopt` reads back the options it is documented to return: for every list of declared options,
+`getopt` reads back the options it is documented to return: for every `longopts` (a list of `str`,
+or one `str`) and every list of declared options,
 written on a command line the way the docs describe (short options in clusters, a required value
 attached to its letter or as the next argument, an optional value attached; long options by their
 name or by a prefix of it that matches exactly one entry, a required value after `=` or as the next
@@ -10,8 +11,8 @@ argument, an optional one after `=` or left out), followed by `--` and any argum
 returns exactly those `(option, value)` pairs in order, each long option under its full name, and
 the arguments after `--`; with nothing after the options, those pairs and `[]`; followed by an
 operand (`-` or an argument not starting with `-`) and any arguments, those pairs and the operand
-and the arguments after it, unchanged; when an argument that `do_longs` or `do_shorts` rejects
-follows the options instead, `getopt` raises that error. The theorem runs through `do_shorts` and
+and the arguments after it, unchanged; when an argument that the docs say raises `GetoptError`
+follows the options instead, `getopt` raises that error, its message written out. The theorem runs through `do_shorts` and
 `short_has_arg` for clusters, through `do_longs` and `long_has_args` for long options, and through
 `getopt`'s loop. `GnuRoundTrip.lean` states the same for `gnu_getopt` with operands between the
 options.
@@ -92,11 +93,48 @@ def Tok.Valid (so : Str) (lo : List Str) : Tok → Prop
   | .long p v att => p ≠ [] ∧ 61 ∉ p ∧ ∃ k n, longRes p lo = some (k, n) ∧
       ((k = .no ∨ (k = .opt ∧ att = false)) → v = [])
 
-/-- `x` is an option argument that `do_longs` or `do_shorts`, on a new list, rejects with `e` when
-the arguments `R` follow it: `--` and a non-empty rest that `do_longs` raises `e` on, or `-` and a
-cluster whose first letter is not `-` that `do_shorts` raises `e` on. Both `getopt` and
-`gnu_getopt` pass such an `x` to that function. -/
+/-- `x` is an argument that, with the arguments `R` after it, the docs say raises `GetoptError`
+("raised when an unrecognized option is found in the argument list or when an option requiring an
+argument is given none ... For long options, an argument given to an option which does not require
+one will also cause this exception to be raised"; "--f will not match uniquely, so GetoptError will
+be raised"), and `e` is that error, its `msg` written out (Lib/getopt.py:167, 170, 180, 190-194,
+211, 228), its `opt`, and `args` `(msg, opt)`:
+* `-`, letters declared without an argument, then a letter `d` that requires one, with nothing after
+  it: 'option -<d> requires argument', `opt` `d`;
+* `-`, letters declared without an argument, then an undeclared letter `c` (`':'` included) and
+  anything: 'option -<c> not recognized', `opt` `c`;
+  in both, the first letter is not `-` (that would make it a long option);
+* `--p` for a typed name `p` (non-empty, no `=`) that is a long option `n` or a prefix of that one
+  entry, where `n` requires a value, with nothing after it: 'option --<n> requires argument',
+  `opt` `n`;
+* `--p=v` for such a typed name `p` of an option `n` that takes no value: 'option --<n> must not
+  have an argument', `opt` `n`;
+* `--p` or `--p=v` (not `--` itself) where `p` is a prefix of no entry: 'option --<p> not
+  recognized', `opt` `p`;
+* `--p` or `--p=v` (not `--` itself) where no entry is exactly `p`, `p=` or `p=?` and `p` is a
+  prefix of two or more: 'option --<p> not a unique prefix; possible options: ' and those entries
+  in `longopts` order joined by ', ', `opt` `p`. -/
 def Rejects (so : Str) (lo : List Str) (x : Str) (R : List Str) (e : Err) : Prop :=
+  (∃ cs d, (∀ c ∈ cs, shortSpec c so = some .no) ∧ shortSpec d so = some .yes ∧
+    (cs ++ [d]).head? ≠ some 45 ∧ x = 45 :: (cs ++ [d]) ∧ R = [] ∧
+    e = errOf (textShortReq [d]) [d]) ∨
+  (∃ cs c w, (∀ c ∈ cs, shortSpec c so = some .no) ∧ shortSpec c so = none ∧
+    (cs ++ [c]).head? ≠ some 45 ∧ x = 45 :: (cs ++ c :: w) ∧
+    e = errOf (textShortUnknown [c]) [c]) ∨
+  (∃ p n, p ≠ [] ∧ 61 ∉ p ∧ longRes p lo = some (.yes, n) ∧ x = [45, 45] ++ p ∧ R = [] ∧
+    e = errOf (textLongReq n) n) ∨
+  (∃ p n v, 61 ∉ p ∧ longRes p lo = some (.no, n) ∧ x = [45, 45] ++ p ++ 61 :: v ∧
+    e = errOf (textLongNoArg n) n) ∨
+  (∃ p w, 61 ∉ p ∧ (w = [] ∨ ∃ v, w = 61 :: v) ∧ p ++ w ≠ [] ∧ x = [45, 45] ++ p ++ w ∧
+    possible p lo = [] ∧ e = errOf (textLongUnknown p) p) ∨
+  (∃ p w, 61 ∉ p ∧ (w = [] ∨ ∃ v, w = 61 :: v) ∧ p ++ w ≠ [] ∧ x = [45, 45] ++ p ++ w ∧
+    longKind p lo = none ∧ 2 ≤ (possible p lo).length ∧
+    e = errOf (textNotUnique p (possible p lo)) p)
+
+/-- Proof device, in no statement: `x` is an option argument that `do_longs` or `do_shorts`, on a
+new list, rejects with `e` when the arguments `R` follow it. `rejectsBy_of_rejects` derives it from
+`Rejects` through `MissingArgErrors`. -/
+def RejectsBy (so : Str) (lo : List Str) (x : Str) (R : List Str) (e : Err) : Prop :=
   (∃ c w, x = 45 :: 45 :: c :: w ∧ doLongs [] (c :: w) lo R = .error e) ∨
   (∃ c w, c ≠ 45 ∧ x = 45 :: c :: w ∧ (doShorts [] (c :: w) so R).2 = .error e)
 
@@ -110,8 +148,9 @@ program arguments left after the option list was stripped", the examples `-cfoo`
 `['color=?']` gives `('-C', 'on')`, `('-C', '')`, `('--color', 'off')`, `('--color', '')`), and
 "Long options on the command line can be recognized so long as they provide a prefix of the option
 name that matches exactly one of the accepted options. For example, if longopts is ['foo', 'frob'],
-the option --fo will match as --foo". For every `shortopts`, every
-`longopts` that `list()` turns into `lo`, every list of valid `Tok`s and every `rest`,
+the option --fo will match as --foo". For every `shortopts`, every `longopts` that is a list of
+`str` `lo` or a `str` `n` (docs: "If longopts is a string it gets treated as a list of a single
+element"; then `lo` is `[n]`), every list of valid `Tok`s and every `rest`,
 `getopt(args, shortopts, longopts)` with `args` the `Tok`s written out, then `'--'`, then `rest`,
 returns the `Tok`s' pairs in order and `rest` (a new list). Docs of `getopt`: "Unlike GNU
 getopt(), after a non-option argument, all further arguments are considered also non-options." and
@@ -125,11 +164,11 @@ In both cases the remaining list is `args` itself exactly when there are no `Tok
 (Lib/getopt.py:85-90 rebind `args` to a slice for each option argument read; the docs promise no
 identity). Docs of `GetoptError`: "This is raised when an unrecognized option is found in the
 argument list or when an option requiring an argument is given none": with the `Tok`s followed
-instead by an argument `x` that `do_longs` or `do_shorts` rejects with `e` (`Rejects`;
-`MissingArgErrors` states those errors), `getopt` raises `e`. -/
+instead by an argument `x` that the docs say raises `GetoptError` `e` (`Rejects`, which writes out
+each message), `getopt` raises `e`. -/
 def GetoptRoundTrip : Prop :=
   ∀ (so : Str) (l : LongArg) (lo : List Str) (toks : List Tok) (rest : List Str),
-    l.toList = .ok lo → (∀ t ∈ toks, t.Valid so lo) →
+    LongoptsGive l lo → (∀ t ∈ toks, t.Valid so lo) →
     getopt (toks.flatMap (Tok.render so lo) ++ [45, 45] :: rest) so l =
       .ok (toks.flatMap (Tok.pairs lo), rest, false) ∧
     getopt (toks.flatMap (Tok.render so lo)) so l =
@@ -141,9 +180,6 @@ def GetoptRoundTrip : Prop :=
       getopt (toks.flatMap (Tok.render so lo) ++ x :: R) so l = .error e
 
 @[simp] theorem pure_ok' {α : Type} (a : α) : (pure a : G α) = .ok a := rfl
-
-/-- `GetoptError(msg, opt)` as `__init__` leaves it. -/
-def errOf (msg opt : Str) : Err := .getopt { msg := msg, opt := opt, args := [msg, opt] }
 
 theorem shortHasArg_of_spec {c : Nat} {so : Str} {k : HasArg} (h : shortSpec c so = some k) :
     shortHasArg [c] so = .ok k := by
@@ -455,7 +491,7 @@ theorem loop_prefix (so : Str) (lo : List Str) (R : List Str)
 
 /-- `do_longs` and `do_shorts` raise the same error whatever the caller's list holds. -/
 theorem rejects_any {so : Str} {lo : List Str} {x : Str} {R : List Str} {e : Err}
-    (h : Rejects so lo x R e) (opts : List Opt) :
+    (h : RejectsBy so lo x R e) (opts : List Opt) :
     (∃ c w, x = 45 :: 45 :: c :: w ∧ doLongs opts (c :: w) lo R = .error e) ∨
     (∃ c w, c ≠ 45 ∧ x = 45 :: c :: w ∧ (doShorts opts (c :: w) so R).2 = .error e) := by
   rcases h with ⟨c, w, hx, hd⟩ | ⟨c, w, hc, hx, hd⟩
@@ -467,7 +503,7 @@ theorem rejects_any {so : Str} {lo : List Str} {x : Str} {R : List Str} {e : Err
     exact hd
 
 theorem getoptLoop_rejects {so : Str} {lo : List Str} {x : Str} {R : List Str} {e : Err}
-    (h : Rejects so lo x R e) (f : Nat) (opts : List Opt) (same : Bool) :
+    (h : RejectsBy so lo x R e) (f : Nat) (opts : List Opt) (same : Bool) :
     getoptLoop so lo (f + 1) opts (x :: R) same = .error e := by
   rcases rejects_any h opts with ⟨c, w, rfl, hd⟩ | ⟨c, w, hc, rfl, hd⟩
   · simp [getoptLoop, hd]
@@ -502,30 +538,6 @@ theorem getoptLoop_operand {so : Str} {lo : List Str} {a : Str}
       have hb : b ≠ 45 := by simpa using ha
       simp [getoptLoop, Ne.symm hb]
 
-theorem getoptRoundTrip_proven : GetoptRoundTrip := by
-  intro so l lo toks rest hl hv
-  simp only [getopt, hl, bind_ok']
-  refine ⟨loop_roundTrip so lo rest toks _ [] true hv (by omega), ?_, ?_, ?_⟩
-  · have h := loop_prefix so lo [] (fun o s => .ok (o, [], s)) (fun f opts same hf => by
-      cases f with
-      | zero => simp at hf
-      | succ f => simp [getoptLoop]) toks ((toks.flatMap (Tok.render so lo)).length + 1) []
-      true hv (by simp)
-    simpa using h
-  · intro a ha
-    have h := loop_prefix so lo (a :: rest) (fun o s => .ok (o, a :: rest, s))
-      (fun f opts same hf => by
-        cases f with
-        | zero => simp at hf
-        | succ f => exact getoptLoop_operand ha f opts rest same) toks
-      ((toks.flatMap (Tok.render so lo) ++ a :: rest).length + 1) [] true hv (by omega)
-    simpa using h
-  · intro x R e hx
-    exact loop_prefix so lo (x :: R) (fun _ _ => .error e) (fun f opts same hf => by
-      cases f with
-      | zero => simp at hf
-      | succ f => exact getoptLoop_rejects hx f opts same) toks _ [] true hv (by omega)
-
 /-- Docs of `GetoptError`: "raised when an unrecognized option is found in the argument list or
 when an option requiring an argument is given none ... For long options, an argument given to an
 option which does not require one will also cause this exception to be raised." For every
@@ -547,24 +559,27 @@ without `=`, with no value (`--p`) or with one (`--p=v`), and any arguments left
 * when no entry is exactly `p`, `p=` or `p=?` and `p` is a prefix of two or more entries, it
   raises 'option --<p> not a unique prefix; possible options: ' followed by those entries, in
   `longopts` order, joined by ', ';
-each with `opt` the typed name `p` and `args` `(msg, p)`. -/
+each with `opt` the typed name `p` and `args` `(msg, p)`. Docs of `GetoptError`: "if there is no
+specific option to which the exception relates, opt is an empty string": `GetoptError(msg)` has
+`msg`, `opt` `''` and `args` `(msg, '')`. -/
 def MissingArgErrors : Prop :=
   (∀ so opts cs d, (∀ c ∈ cs, shortSpec c so = some .no) → shortSpec d so = some .yes →
     doShorts opts (cs ++ [d]) so [] =
-      (opts ++ cs.map (fun c => .pair [45, c] []), .error (errOf (msgShortReq [d]) [d]))) ∧
+      (opts ++ cs.map (fun c => .pair [45, c] []), .error (errOf (textShortReq [d]) [d]))) ∧
   (∀ so opts cs e x args, (∀ c ∈ cs, shortSpec c so = some .no) → shortSpec e so = none →
     doShorts opts (cs ++ e :: x) so args =
-      (opts ++ cs.map (fun c => .pair [45, c] []), .error (errOf (msgShortUnknown [e]) [e]))) ∧
+      (opts ++ cs.map (fun c => .pair [45, c] []), .error (errOf (textShortUnknown [e]) [e]))) ∧
   (∀ lo opts p n, 61 ∉ p → longRes p lo = some (.yes, n) →
-    doLongs opts p lo [] = .error (errOf (msgLongReq n) n)) ∧
+    doLongs opts p lo [] = .error (errOf (textLongReq n) n)) ∧
   (∀ lo opts p n v args, 61 ∉ p → longRes p lo = some (.no, n) →
-    doLongs opts (p ++ 61 :: v) lo args = .error (errOf (msgLongNoArg n) n)) ∧
+    doLongs opts (p ++ 61 :: v) lo args = .error (errOf (textLongNoArg n) n)) ∧
   (∀ lo opts p v args, 61 ∉ p → possible p lo = [] →
-    doLongs opts p lo args = .error (errOf (msgLongUnknown p) p) ∧
-    doLongs opts (p ++ 61 :: v) lo args = .error (errOf (msgLongUnknown p) p)) ∧
+    doLongs opts p lo args = .error (errOf (textLongUnknown p) p) ∧
+    doLongs opts (p ++ 61 :: v) lo args = .error (errOf (textLongUnknown p) p)) ∧
   (∀ lo opts p v args, 61 ∉ p → longKind p lo = none → 2 ≤ (possible p lo).length →
-    doLongs opts p lo args = .error (errOf (msgNotUnique p (possible p lo)) p) ∧
-    doLongs opts (p ++ 61 :: v) lo args = .error (errOf (msgNotUnique p (possible p lo)) p))
+    doLongs opts p lo args = .error (errOf (textNotUnique p (possible p lo)) p) ∧
+    doLongs opts (p ++ 61 :: v) lo args = .error (errOf (textNotUnique p (possible p lo)) p)) ∧
+  (∀ msg : Str, GErr.init msg = { msg := msg, opt := [], args := [msg, []] })
 
 theorem longKind_none {p : Str} {lo : List Str} (h : longKind p lo = none) :
     p ∉ lo ∧ p ++ [61] ∉ lo ∧ p ++ [61, 63] ∉ lo := by
@@ -588,7 +603,7 @@ theorem doLongs_lhaErr {p : Str} {lo : List Str} {e : Err} (h61 : 61 ∉ p)
     simp [h]
 
 theorem missingArgErrors_proven : MissingArgErrors := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, fun _ => rfl⟩
   · intro so opts cs d hcs hd
     rw [doShorts_noarg so cs opts [d] [] hcs]
     simp [doShorts, shortHasArg_of_spec hd, HasArg.truth, HasArg.neQ, raiseG, GErr.init, errOf]
@@ -596,7 +611,7 @@ theorem missingArgErrors_proven : MissingArgErrors := by
     rw [doShorts_noarg so cs opts (e :: x) args hcs]
     have h := shortHasArgSpec_proven [e] so
     simp only [he] at h
-    simp [doShorts, h, errShortUnknown, errOf]
+    simp [doShorts, h, errShortUnknown]
   · intro lo opts p n h61 hr
     simp [doLongs, idxOf_none h61, longHasArgs_of_res hr, HasArg.truth, HasArg.neQ, raiseG,
       GErr.init, errOf]
@@ -609,5 +624,76 @@ theorem missingArgErrors_proven : MissingArgErrors := by
   · intro lo opts p v args h61 hk hn
     obtain ⟨a, b, c⟩ := longKind_none hk
     exact doLongs_lhaErr h61 (longHasArgsSpec_proven.2.2.2.2.2.1 p lo a b c hn) opts v args
+
+/-- A `--` argument with a non-empty rest that `do_longs` rejects. -/
+theorem rejectsBy_long {so : Str} {lo : List Str} {R : List Str} {e : Err} {y : Str} (hy : y ≠ [])
+    (hd : doLongs [] y lo R = .error e) : RejectsBy so lo (45 :: 45 :: y) R e := by
+  cases y with
+  | nil => exact absurd rfl hy
+  | cons c w => exact Or.inl ⟨c, w, rfl, hd⟩
+
+/-- A `-` argument with a non-empty cluster not starting with `-` that `do_shorts` rejects. -/
+theorem rejectsBy_short {so : Str} {lo : List Str} {R : List Str} {e : Err} {y : Str}
+    (hy : y.head? ≠ some 45) (hne : y ≠ []) (hd : (doShorts [] y so R).2 = .error e) :
+    RejectsBy so lo (45 :: y) R e := by
+  cases y with
+  | nil => exact absurd rfl hne
+  | cons c w => exact Or.inr ⟨c, w, by simpa using hy, rfl, hd⟩
+
+theorem head_append_cons (cs : List Nat) (c : Nat) (w : List Nat) :
+    (cs ++ c :: w).head? = (cs ++ [c]).head? := by
+  cases cs <;> rfl
+
+/-- Every documented error of `Rejects` is one `do_longs` or `do_shorts` raises
+(`MissingArgErrors`). -/
+theorem rejectsBy_of_rejects {so : Str} {lo : List Str} {x : Str} {R : List Str} {e : Err}
+    (h : Rejects so lo x R e) : RejectsBy so lo x R e := by
+  have M := missingArgErrors_proven
+  rcases h with ⟨cs, d, hcs, hd, hh, rfl, rfl, rfl⟩ | ⟨cs, c, w, hcs, hc, hh, rfl, rfl⟩ |
+    ⟨p, n, hp, h61, hr, rfl, rfl, rfl⟩ | ⟨p, n, v, h61, hr, rfl, rfl⟩ |
+    ⟨p, w, h61, hw, hne, rfl, hpos, rfl⟩ | ⟨p, w, h61, hw, hne, rfl, hk, hn, rfl⟩
+  · exact rejectsBy_short hh (by simp) (by rw [M.1 so [] cs d hcs hd])
+  · exact rejectsBy_short (by rw [head_append_cons]; exact hh) (by simp)
+      (by rw [M.2.1 so [] cs c w R hcs hc])
+  · exact rejectsBy_long hp (M.2.2.1 lo [] p n h61 hr)
+  · have hx : [45, 45] ++ p ++ 61 :: v = 45 :: 45 :: (p ++ 61 :: v) := by simp
+    rw [hx]
+    exact rejectsBy_long (by simp) (M.2.2.2.1 lo [] p n v R h61 hr)
+  · have hx : [45, 45] ++ p ++ w = 45 :: 45 :: (p ++ w) := by simp
+    rw [hx]
+    have h5 := M.2.2.2.2.1 lo [] p [] R h61 hpos
+    rcases hw with rfl | ⟨v, rfl⟩
+    · exact rejectsBy_long hne (by simpa using h5.1)
+    · exact rejectsBy_long hne (M.2.2.2.2.1 lo [] p v R h61 hpos).2
+  · have hx : [45, 45] ++ p ++ w = 45 :: 45 :: (p ++ w) := by simp
+    rw [hx]
+    rcases hw with rfl | ⟨v, rfl⟩
+    · exact rejectsBy_long hne (by simpa using (M.2.2.2.2.2.1 lo [] p [] R h61 hk hn).1)
+    · exact rejectsBy_long hne (M.2.2.2.2.2.1 lo [] p v R h61 hk hn).2
+
+theorem getoptRoundTrip_proven : GetoptRoundTrip := by
+  intro so l lo toks rest hl hv
+  simp only [getopt, toList_of_give hl, bind_ok']
+  refine ⟨loop_roundTrip so lo rest toks _ [] true hv (by omega), ?_, ?_, ?_⟩
+  · have h := loop_prefix so lo [] (fun o s => .ok (o, [], s)) (fun f opts same hf => by
+      cases f with
+      | zero => simp at hf
+      | succ f => simp [getoptLoop]) toks ((toks.flatMap (Tok.render so lo)).length + 1) []
+      true hv (by simp)
+    simpa using h
+  · intro a ha
+    have h := loop_prefix so lo (a :: rest) (fun o s => .ok (o, a :: rest, s))
+      (fun f opts same hf => by
+        cases f with
+        | zero => simp at hf
+        | succ f => exact getoptLoop_operand ha f opts rest same) toks
+      ((toks.flatMap (Tok.render so lo) ++ a :: rest).length + 1) [] true hv (by omega)
+    simpa using h
+  · intro x R e hx
+    exact loop_prefix so lo (x :: R) (fun _ _ => .error e) (fun f opts same hf => by
+      cases f with
+      | zero => simp at hf
+      | succ f => exact getoptLoop_rejects (rejectsBy_of_rejects hx) f opts same) toks _ [] true hv
+      (by omega)
 
 end PyLean.CoreLibs.Misc.Getopt

@@ -8,6 +8,70 @@ namespace PyLean.CoreLibs.Misc.Getopt
 
 open PyLean
 
+/-! ### What the statements expect, written apart from the mirror
+
+No statement uses `Model.lean`'s message definitions, its `cps` or its `LongArg.toList`: the
+expected messages and what a `str` or list `longopts` means are written here, so a wrong message or
+a wrong `list(longopts)` in the mirror breaks a statement instead of appearing on both sides. -/
+
+/-- A `str` literal as its code points (the statements' own conversion). -/
+def txt (s : String) : Str := s.toList.map Char.toNat
+
+/-- `", ".join(ps)`. -/
+def joinComma : List Str → Str
+  | [] => []
+  | [p] => p
+  | p :: q :: t => p ++ txt ", " ++ joinComma (q :: t)
+
+/-- `'option -<o> not recognized'` (Lib/getopt.py:228). -/
+def textShortUnknown (o : Str) : Str := txt "option -" ++ o ++ txt " not recognized"
+/-- `'option -<o> requires argument'` (Lib/getopt.py:211). -/
+def textShortReq (o : Str) : Str := txt "option -" ++ o ++ txt " requires argument"
+/-- `'option --<o> not recognized'` (Lib/getopt.py:180). -/
+def textLongUnknown (o : Str) : Str := txt "option --" ++ o ++ txt " not recognized"
+/-- `'option --<o> requires argument'` (Lib/getopt.py:167). -/
+def textLongReq (o : Str) : Str := txt "option --" ++ o ++ txt " requires argument"
+/-- `'option --<o> must not have an argument'` (Lib/getopt.py:170). -/
+def textLongNoArg (o : Str) : Str := txt "option --" ++ o ++ txt " must not have an argument"
+/-- `'option --<o> not a unique prefix; possible options: '` followed by the entries `ps` joined by
+`', '` (Lib/getopt.py:190-194). -/
+def textNotUnique (o : Str) (ps : List Str) : Str :=
+  txt "option --" ++ o ++ txt " not a unique prefix; possible options: " ++ joinComma ps
+
+/-- A `GetoptError(msg, opt)` as `__init__` leaves it: `msg`, `opt`, and `args` `(msg, opt)`. -/
+def errOf (msg opt : Str) : Err := .getopt { msg := msg, opt := opt, args := [msg, opt] }
+
+/-- `longopts` as the docs describe it, with `lo` the names `getopt` and `gnu_getopt` go by: a list
+of `str` (any object whose iteration gives the items `lo` and ends), or a `str` `n` (docs: "If
+longopts is a string it gets treated as a list of a single element."). -/
+def LongoptsGive (l : LongArg) (lo : List Str) : Prop :=
+  l = .iter lo none ∨ ∃ n, l = .str n ∧ lo = [n]
+
+@[simp] theorem msgShortUnknown_text (o : Str) : msgShortUnknown o = textShortUnknown o := rfl
+@[simp] theorem msgShortReq_text (o : Str) : msgShortReq o = textShortReq o := rfl
+@[simp] theorem msgLongUnknown_text (o : Str) : msgLongUnknown o = textLongUnknown o := rfl
+@[simp] theorem msgLongReq_text (o : Str) : msgLongReq o = textLongReq o := rfl
+@[simp] theorem msgLongNoArg_text (o : Str) : msgLongNoArg o = textLongNoArg o := rfl
+
+theorem flatten_intersperse_comma :
+    ∀ ps : List Str, (ps.intersperse (cps ", ")).flatten = joinComma ps
+  | [] => rfl
+  | [p] => by simp [joinComma]
+  | p :: q :: t => by
+    rw [List.intersperse_cons_cons, List.flatten_cons, List.flatten_cons,
+      flatten_intersperse_comma (q :: t)]
+    simp only [joinComma, List.append_assoc]
+    rfl
+
+@[simp] theorem msgNotUnique_text (o : Str) (ps : List Str) :
+    msgNotUnique o ps = textNotUnique o ps := by
+  simp only [msgNotUnique, textNotUnique, flatten_intersperse_comma]
+  rfl
+
+theorem toList_of_give {l : LongArg} {lo : List Str} (h : LongoptsGive l lo) :
+    l.toList = .ok lo := by
+  rcases h with rfl | ⟨n, rfl, rfl⟩ <;> rfl
+
 /-! ### `gnu_getopt` in POSIX mode is `getopt` -/
 
 /-- Drop `getopt`'s flag for whether the remaining list is `args` itself. -/
@@ -100,8 +164,7 @@ def shortSpec (c : Nat) : Str → Option HasArg
   | d :: q => if d = c ∧ c ≠ 58 then some (colonKind q) else shortSpec c q
 
 /-- `GetoptError('option -%s not recognized' % opt, opt)` as `__init__` leaves it. -/
-def errShortUnknown (opt : Str) : Err :=
-  .getopt { msg := msgShortUnknown opt, opt := opt, args := [msgShortUnknown opt, opt] }
+def errShortUnknown (opt : Str) : Err := errOf (textShortUnknown opt) opt
 
 /-- `short_has_arg(opt, shortopts)` for every `str` `opt` and `shortopts`: a one-letter `opt`
 other than `':'` that occurs in `shortopts` gets the kind its first occurrence declares, by the
@@ -126,7 +189,7 @@ theorem shortLoop_one (c : Nat) (s : Str) :
     intro i hi
     simp at hi
     subst hi
-    simp [shortLoop, shortSpec, raiseG, GErr.init, errShortUnknown]
+    simp [shortLoop, shortSpec, raiseG, GErr.init, errShortUnknown, errOf]
   | succ n ih =>
     intro i hi
     have hlt : i < s.length := by omega
@@ -157,7 +220,7 @@ theorem shortLoop_other (opt s : Str) (h : ∀ c, opt ≠ [c]) :
     ∀ n i, shortLoop opt s i n = .error (errShortUnknown opt) := by
   intro n
   induction n with
-  | zero => intro i; simp [shortLoop, raiseG, GErr.init, errShortUnknown]
+  | zero => intro i; simp [shortLoop, raiseG, GErr.init, errShortUnknown, errOf]
   | succ n ih =>
     intro i
     have : ¬ ((opt == [s.getD i 0] && s.getD i 0 != 58) = true) := by
@@ -209,12 +272,9 @@ def LongHasArgsSpec : Prop :=
   (∀ opt l, opt ∉ l → opt ++ [61] ∉ l → opt ++ [61, 63] ∈ l → longHasArgs opt l = .ok (.opt, opt)) ∧
   (∀ opt l u, opt ∉ l → opt ++ [61] ∉ l → opt ++ [61, 63] ∉ l → possible opt l = [u] →
     longHasArgs opt l = .ok (entryKind u, entryName u)) ∧
-  (∀ opt l, possible opt l = [] → longHasArgs opt l =
-    .error (.getopt { msg := msgLongUnknown opt, opt := opt, args := [msgLongUnknown opt, opt] })) ∧
+  (∀ opt l, possible opt l = [] → longHasArgs opt l = .error (errOf (textLongUnknown opt) opt)) ∧
   (∀ opt l, opt ∉ l → opt ++ [61] ∉ l → opt ++ [61, 63] ∉ l → 2 ≤ (possible opt l).length →
-    longHasArgs opt l = .error (.getopt
-      { msg := msgNotUnique opt (possible opt l), opt := opt,
-        args := [msgNotUnique opt (possible opt l), opt] })) ∧
+    longHasArgs opt l = .error (errOf (textNotUnique opt (possible opt l)) opt)) ∧
   (∀ opt l e, longHasArgs opt l ≠ .error (.py e))
 
 theorem possible_contains (opt x : Str) (l : List Str) (hx : opt.isPrefixOf x = true) :
@@ -268,7 +328,7 @@ theorem longHasArgsSpec_proven : LongHasArgsSpec := by
   · intro opt l h
     simp only [longHasArgs]
     rw [show (l.filter fun o => opt.isPrefixOf o) = possible opt l from rfl, h]
-    simp [raiseG, GErr.init]
+    simp [raiseG, GErr.init, errOf]
   · intro opt l h0 h1 h2 hn
     simp only [longHasArgs]
     rw [show (l.filter fun o => opt.isPrefixOf o) = possible opt l from rfl,
@@ -279,7 +339,7 @@ theorem longHasArgsSpec_proven : LongHasArgsSpec := by
       | nil => rw [h] at hn; simp at hn
       | cons _ _ => rfl
     rw [hne]
-    simp [show 1 < (possible opt l).length by omega, raiseG, GErr.init]
+    simp [show 1 < (possible opt l).length by omega, raiseG, GErr.init, errOf]
   · intro opt l e
     simp only [longHasArgs]
     generalize hp : (l.filter fun o => opt.isPrefixOf o) = ps

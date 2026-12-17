@@ -5,8 +5,8 @@ import PyLean.CoreLibs.Misc.Getopt.RoundTrip
 options' pairs in order, and the operands in order followed by whatever comes after `--`. With a
 leading `'-'` in `shortopts` (return in order): each run of operands that options follow becomes one
 `(None, run)` entry right before those options' pairs, and the operands after the last option,
-followed by whatever comes after `--`, are the remaining list. In both modes, an argument that
-`do_longs` or `do_shorts` rejects after such a command line raises that error.
+followed by whatever comes after `--`, are the remaining list. In both modes, an argument that the
+docs say raises `GetoptError`, after such a command line, raises that error, its message written out.
 -/
 
 namespace PyLean.CoreLibs.Misc.Getopt
@@ -60,8 +60,9 @@ are added to the list of option-and-value pairs as a pair that has None as its f
 the list of non-option arguments as its second element. The second element of the gnu_getopt()
 result is a list of program arguments after the last option." (example: `a1 -x a2 a3 a4 --long a5
 a6` with `'-x:'` and `['long=']` gives `(None, ['a1'])`, `('-x', 'a2')`, `(None, ['a3', 'a4'])`,
-`('--long', 'a5')` and `['a6']`). For every `longopts` that `list()` turns into `lo` and every
-`rest`:
+`('--long', 'a5')` and `['a6']`). For every `longopts` that is a list of `str` `lo` or a `str` `n`
+(docs of `getopt`: "If longopts is a string it gets treated as a list of a single element"; then
+`lo` is `[n]`) and every `rest`:
 * default mode: for every `shortopts` without a leading `'-'` or `'+'`, an unset or empty
   `POSIXLY_CORRECT`, and every list of valid options and operands in any order, `gnu_getopt` on
   them written out returns the options' pairs in order (each long option under its full name) and
@@ -72,12 +73,13 @@ a6` with `'-x:'` and `['long=']` gives `(None, ['a1'])`, `('-x', 'a2')`, `(None,
   pairs, and the trailing operands; with `'--'` and `rest` after them, the trailing operands
   followed by `rest`;
 in both modes, docs of `GetoptError` ("raised when an unrecognized option is found in the argument
-list or when an option requiring an argument is given none"): when an argument `x` that `do_longs`
-or `do_shorts` rejects with `e` (`Rejects`) follows such a command line, `gnu_getopt` raises `e`. -/
+list or when an option requiring an argument is given none"): when an argument `x` that the docs say
+raises `GetoptError` `e` (`Rejects`, which writes out each message) follows such a command line,
+`gnu_getopt` raises `e`. -/
 def GnuRoundTrip : Prop :=
   (∀ (so : Str) (l : LongArg) (lo : List Str) (env : Option Str) (xs : List GArg)
     (rest : List Str),
-    l.toList = .ok lo → [45].isPrefixOf so = false → [43].isPrefixOf so = false →
+    LongoptsGive l lo → [45].isPrefixOf so = false → [43].isPrefixOf so = false →
     (env = none ∨ env = some []) → (∀ x ∈ xs, x.Valid so lo) →
     gnuGetopt (xs.flatMap (GArg.render so lo)) so l env =
       .ok (xs.flatMap (GArg.pairs lo), xs.flatMap GArg.operands) ∧
@@ -87,7 +89,7 @@ def GnuRoundTrip : Prop :=
       gnuGetopt (xs.flatMap (GArg.render so lo) ++ x :: R) so l env = .error e) ∧
   (∀ (s : Str) (l : LongArg) (lo : List Str) (env : Option Str) (bs : List Block)
     (trail rest : List Str),
-    l.toList = .ok lo → (∀ b ∈ bs, b.Valid s lo) →
+    LongoptsGive l lo → (∀ b ∈ bs, b.Valid s lo) →
     (∀ a ∈ trail, a = [45] ∨ a.head? ≠ some 45) →
     gnuGetopt (bs.flatMap (Block.render s lo) ++ trail) (45 :: s) l env =
       .ok (bs.flatMap (Block.opts lo), trail) ∧
@@ -228,7 +230,7 @@ theorem gnuLoop_io_roundTrip (so : Str) (lo : List Str) (R : List Str)
     simp [Block.opts]
 
 theorem gnuLoop_rejects {so : Str} {lo : List Str} {x : Str} {R : List Str} {e : Err}
-    (h : Rejects so lo x R e) (io : Bool) (f : Nat) (opts : List Opt) (pa : List Str) :
+    (h : RejectsBy so lo x R e) (io : Bool) (f : Nat) (opts : List Opt) (pa : List Str) :
     gnuLoop so lo false io (f + 1) opts pa (x :: R) = .error e := by
   rcases h with ⟨c, w, rfl, hd⟩ | ⟨c, w, hc, rfl, hd⟩
   · have hd' : ∀ o, doLongs o (c :: w) lo R = .error e := fun o => by rw [doLongs_eq, hd]; rfl
@@ -241,7 +243,7 @@ theorem gnuRoundTrip_proven : GnuRoundTrip := by
   refine ⟨?_, ?_⟩
   · intro so l lo env xs rest hl h45 h43 henv hv
     have he : envTruth env = false := by rcases henv with rfl | rfl <;> rfl
-    simp only [gnuGetopt, hl, bind_ok', h45, h43, he, Bool.false_eq_true, ite_false]
+    simp only [gnuGetopt, toList_of_give hl, bind_ok', h45, h43, he, Bool.false_eq_true, ite_false]
     refine ⟨?_, ?_, ?_⟩
     · have h := gnuLoop_roundTrip so lo [] (fun o p => .ok (o, p)) (fun f opts pa hf => by
         cases f with
@@ -260,9 +262,10 @@ theorem gnuRoundTrip_proven : GnuRoundTrip := by
       exact gnuLoop_roundTrip so lo (x :: R) (fun _ _ => .error e) (fun f opts pa hf => by
         cases f with
         | zero => simp at hf
-        | succ f => exact gnuLoop_rejects hx false f opts pa) xs _ [] [] hv (by simp)
+        | succ f => exact gnuLoop_rejects (rejectsBy_of_rejects hx) false f opts pa) xs _ [] []
+          hv (by simp)
   · intro s l lo env bs trail rest hl hv htr
-    simp only [gnuGetopt, hl, bind_ok']
+    simp only [gnuGetopt, toList_of_give hl, bind_ok']
     simp only [show [45].isPrefixOf (45 :: s) = true by simp, ite_true]
     refine ⟨?_, ?_, ?_⟩
     · have h := gnuLoop_io_roundTrip s lo trail (fun o => .ok (o, trail)) (fun f opts hf => by
@@ -286,7 +289,8 @@ theorem gnuRoundTrip_proven : GnuRoundTrip := by
           obtain ⟨m, rfl⟩ : ∃ m, f = trail.length + (m + 1) :=
             ⟨f - trail.length - 1, by simp at hf; omega⟩
           rw [gnu_operands_io s lo trail (m + 1) opts [] _ htr]
-          exact gnuLoop_rejects hx true m opts _) bs _ [] hv (Nat.lt_succ_self _)
+          exact gnuLoop_rejects (rejectsBy_of_rejects hx) true m opts _) bs _ [] hv
+            (Nat.lt_succ_self _)
       simpa using h
 
 end PyLean.CoreLibs.Misc.Getopt

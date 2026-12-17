@@ -1,9 +1,10 @@
 import PyLean.CoreLibs.Misc.Getopt.Props
 
 /-!
-`getopt` and `gnu_getopt` raise only `GetoptError` once `list(longopts)` has succeeded: no
-`AssertionError` from `long_has_args`, no other exception, and the loops end (the model's fuel,
-one step per argument, never runs out).
+`getopt` and `gnu_getopt` raise only `GetoptError` for a `longopts` that is a `str` or a list of
+`str`: no `AssertionError` from `long_has_args`, no other exception, and the loops end (the model's
+fuel, one step per argument, never runs out). A `longopts` whose iteration raises makes both raise
+that exception.
 -/
 
 namespace PyLean.CoreLibs.Misc.Getopt
@@ -13,12 +14,19 @@ open PyLean
 /-- Docs of `GetoptError`: "This is raised when an unrecognized option is found in the argument
 list or when an option requiring an argument is given none", and the invariant that a parser
 neither hangs nor leaks an internal error. For every `args`, `shortopts`, environment and every
-`longopts` that `list()` accepts, an exception from `getopt` or `gnu_getopt` is a `GetoptError`:
-no `AssertionError` from `long_has_args`, nothing else, and the loops end. -/
+`longopts` that is a `str` or a list of `str` (docs of `getopt`: "longopts, if specified, must be a
+list of strings", "If longopts is a string it gets treated as a list of a single element"), an
+exception from `getopt` or `gnu_getopt` is a `GetoptError`: no `AssertionError` from
+`long_has_args`, nothing else, and the loops end. For a `longopts` whose iteration gives any items
+and then raises `e` (a non-iterable's `TypeError` included), both raise `e`, whatever `args`,
+`shortopts` and the environment are: `list(longopts)` runs before any of them is read
+(Lib/getopt.py:79-82, 111-114). -/
 def OnlyGetoptError : Prop :=
-  (∀ args s l lo, l.toList = .ok lo → ∀ e, getopt args s l = .error e → ∃ g, e = .getopt g) ∧
-  (∀ args s l lo env, l.toList = .ok lo → ∀ e, gnuGetopt args s l env = .error e →
-    ∃ g, e = .getopt g)
+  (∀ args s l lo, LongoptsGive l lo → ∀ e, getopt args s l = .error e → ∃ g, e = .getopt g) ∧
+  (∀ args s l lo env, LongoptsGive l lo → ∀ e, gnuGetopt args s l env = .error e →
+    ∃ g, e = .getopt g) ∧
+  (∀ args s xs e, getopt args s (.iter xs (some e)) = .error (.py e)) ∧
+  (∀ args s xs e env, gnuGetopt args s (.iter xs (some e)) env = .error (.py e))
 
 @[simp] theorem pure_ok_r {α : Type} (a : α) : (pure a : G α) = .ok a := rfl
 
@@ -158,12 +166,12 @@ theorem gnuLoop_raises (s : Str) (lo : List Str) (allFirst inOrder : Bool) :
             · exact ih opts _ rest (by omega) e h
 
 theorem onlyGetoptError_proven : OnlyGetoptError := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, fun _ _ _ _ => rfl, fun _ _ _ _ _ => rfl⟩
   · intro args s l lo hl e h
-    simp only [getopt, hl, bind_ok'] at h
+    simp only [getopt, toList_of_give hl, bind_ok'] at h
     exact getoptLoop_raises s lo _ [] args true (by omega) e h
   · intro args s l lo env hl e h
-    simp only [gnuGetopt, hl, bind_ok'] at h
+    simp only [gnuGetopt, toList_of_give hl, bind_ok'] at h
     split at h <;> (try split at h) <;> (try split at h) <;>
       exact gnuLoop_raises _ lo _ _ _ [] [] args (by omega) e h
 
