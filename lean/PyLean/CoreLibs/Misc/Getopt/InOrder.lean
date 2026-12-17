@@ -123,7 +123,7 @@ theorem doShorts_eq (so : Str) : ∀ (x : Str) (opts : List Opt) (r : List Str),
     | error e => simp
     | ok k =>
       cases k
-      · simp only [HasArg.truth, Bool.false_eq_true, if_false]
+      · simp only [HasArg.truth, Bool.false_eq_true, ite_false]
         rw [ih (opts ++ _) r, ih ([] ++ _) r]
         simp
       · cases x <;> cases r <;> simp [HasArg.truth, HasArg.neQ]
@@ -142,7 +142,7 @@ theorem doShorts_pairs (so : Str) : ∀ (x : Str) (r : List Str) (o : Opt),
     | ok k =>
       simp only [hs] at h
       cases k
-      · simp only [HasArg.truth, Bool.false_eq_true, if_false] at h
+      · simp only [HasArg.truth, Bool.false_eq_true, ite_false] at h
         rw [doShorts_eq so x _ r] at h
         simp at h
         rcases h with h | h
@@ -195,12 +195,12 @@ theorem gnuLoop_inOrder (s : Str) (l : List Str) :
     | nil => simpa [gnuLoop, InOrderOut] using hr
     | cons a rest =>
       by_cases h1 : (a == [45, 45]) = true
-      · simp only [gnuLoop, h1, if_true, InOrderOut]
+      · simp only [gnuLoop, h1, ite_true, InOrderOut]
         obtain ⟨r1, r2, r3⟩ := hr
         exact ⟨r1, by rw [← List.append_assoc, r2], r3⟩
       · have hr' := inOrderRel_step hr
         by_cases h2 : (a.take 2 == [45, 45]) = true
-        · simp only [gnuLoop, h1, h2, if_true, if_false, Bool.true_and, Bool.false_and,
+        · simp only [gnuLoop, h1, h2, ite_true, ite_false, Bool.true_and, Bool.false_and,
             Bool.false_eq_true]
           generalize (if (!p1.isEmpty) = true then (o1 ++ [Opt.nonopts p1], ([] : List Str))
             else (o1, p1)) = st at hr' ⊢
@@ -215,7 +215,7 @@ theorem gnuLoop_inOrder (s : Str) (l : List Str) :
             simp only [map_ok', bind_ok']
             exact ih _ _ _ _ _ (inOrderRel_add hr' (fun o ho => by simp at ho; exact ⟨nm, v, ho⟩))
         · by_cases h3 : (a.take 1 == [45] && a != [45]) = true
-          · simp only [gnuLoop, h1, h2, h3, if_true, if_false, Bool.true_and, Bool.false_and,
+          · simp only [gnuLoop, h1, h2, h3, ite_true, ite_false, Bool.true_and, Bool.false_and,
               Bool.false_eq_true]
             generalize (if (!p1.isEmpty) = true then (o1 ++ [Opt.nonopts p1], ([] : List Str))
               else (o1, p1)) = st at hr' ⊢
@@ -231,7 +231,7 @@ theorem gnuLoop_inOrder (s : Str) (l : List Str) :
               | ok a' =>
                 simp only [bind_ok']
                 exact ih _ _ _ _ _ (inOrderRel_add hr' hp)
-          · simp only [gnuLoop, h1, h2, h3, if_false, Bool.false_eq_true]
+          · simp only [gnuLoop, h1, h2, h3, ite_false, Bool.false_eq_true]
             obtain ⟨r1, r2, r3⟩ := hr
             exact ih _ _ _ _ _ ⟨r1, by rw [← List.append_assoc, r2], r3⟩
 

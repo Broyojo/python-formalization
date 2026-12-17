@@ -139,7 +139,7 @@ theorem shortLoop_one (c : Nat) (s : Str) :
         obtain ⟨h1, h2⟩ := hc
         subst h1
         simp [h2]
-      rw [if_pos hb, if_pos hc]
+      rw [ite_eq_left hb, ite_eq_left hc]
       simp only [colonKind]
       by_cases h1 : (![58].isPrefixOf (List.drop (i + 1) s)) = true <;>
         by_cases h3 : [58, 58].isPrefixOf (List.drop (i + 1) s) = true <;>
@@ -148,7 +148,7 @@ theorem shortLoop_one (c : Nat) (s : Str) :
         intro h
         simp at h
         exact hc ⟨h.1.symm, fun h58 => h.2 (h.1 ▸ h58)⟩
-      rw [if_neg hb, if_neg hc]
+      rw [ite_eq_right hb, ite_eq_right hc]
       exact ih (i + 1) (by omega)
 
 theorem shortLoop_other (opt s : Str) (h : ∀ c, opt ≠ [c]) :
@@ -233,7 +233,7 @@ theorem possible_ne_nil (opt x : Str) (l : List Str) (hx : x ∈ l) (hp : opt.is
 
 theorem longHasArgsSpec_proven : LongHasArgsSpec := by
   have pre0 : ∀ opt : Str, opt.isPrefixOf opt = true := fun opt => by
-    simpa using prefix_self opt []
+    simp
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro opt l h
     simp only [longHasArgs]

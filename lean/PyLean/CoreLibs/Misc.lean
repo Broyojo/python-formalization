@@ -15,6 +15,7 @@ import PyLean.CoreLibs.Misc.Weakref.PropsDeep
 import PyLean.CoreLibs.Misc.Weakref.PropsFin
 import PyLean.CoreLibs.Misc.Getopt.Props
 import PyLean.CoreLibs.Misc.Getopt.RoundTrip
+import PyLean.CoreLibs.Misc.Getopt.GnuRoundTrip
 import PyLean.CoreLibs.Misc.Getopt.InOrder
 import PyLean.CoreLibs.Misc.Getopt.Raises
 
@@ -847,7 +848,7 @@ def getoptScope : String := "Scope: Lib/getopt.py, 3.15.2. A str is its code poi
 
 def getoptEntries : List Entry := [
   { id := "misc-getopt-posix-twin", pyFile := "Lib/getopt.py"
-    pyFns := ["getopt", "gnu_getopt"]
+    pyFns := ["getopt", "gnu_getopt", "do_longs", "do_shorts"]
     statement := "gnu_getopt(args, '+' + s, l) and, with POSIXLY_CORRECT set and s not starting with '-' or '+', gnu_getopt(args, s, l) give what getopt(args, s, l) gives: the same options, remaining arguments and exceptions, for every args, s, l."
     source := "docs: gnu_getopt (\"If the first character of the option string is '+', or if the environment variable POSIXLY_CORRECT is set, then option processing stops as soon as a non-option argument is encountered.\")"
     status := .proven, prop := ``Getopt.GnuPosixTwin, thm := some ``Getopt.gnuPosixTwin_proven
@@ -866,24 +867,30 @@ def getoptEntries : List Entry := [
     notes := getoptScope },
   { id := "misc-getopt-round-trip", pyFile := "Lib/getopt.py"
     pyFns := ["getopt", "do_shorts", "short_has_arg", "do_longs", "long_has_args"]
-    statement := "For every shortopts, longopts and list of declared options written as the docs describe (short clusters, a required value as the next argument, an optional value attached, long names, a required value as the next argument, an optional one after '='), followed by '--' and any arguments, getopt returns exactly those (option, value) pairs in order and the arguments after '--'."
-    source := "docs: getopt (\"Each option-and-value pair returned has the option as its first element, prefixed with a hyphen for short options ... or two hyphens for long options ..., and the option argument as its second element, or an empty string if the option has no argument. The options occur in the list in the same order in which they were found\")"
+    statement := "For every shortopts, longopts and list of declared options written as the docs describe (short clusters; a required value attached, as in -cfoo, or as the next argument; an optional value attached; long options by their name or by a prefix of it that matches exactly one entry, as --fo for foo; a required value after '=', as in --condition=foo, or as the next argument; an optional one after '='), followed by '--' and any arguments, getopt returns exactly those (option, value) pairs in order, each long option under its full name, and the arguments after '--'."
+    source := "docs: getopt (\"Each option-and-value pair returned has the option as its first element, prefixed with a hyphen for short options ... or two hyphens for long options ..., and the option argument as its second element, or an empty string if the option has no argument. The options occur in the list in the same order in which they were found\"; \"Long options on the command line can be recognized so long as they provide a prefix of the option name that matches exactly one of the accepted options. For example, if longopts is ['foo', 'frob'], the option --fo will match as --foo\"; the examples -cfoo and --condition=foo)"
     status := .proven, prop := ``Getopt.GetoptRoundTrip, thm := some ``Getopt.getoptRoundTrip_proven
-    notes := getoptScope ++ " Clusters put the options without an argument first; the first letter after '-' is not '-' and long names have no '=', since getopt reads those differently. A long option that requires an argument is written with it as the next argument, so --name=value for it is not covered here (the difftest covers it)." },
+    notes := getoptScope ++ " Clusters put the options without an argument first; the first letter after '-' is not '-', a required value attached to its letter is not empty, and typed long names have no '=', since getopt reads those differently." },
+  { id := "misc-getopt-gnu-round-trip", pyFile := "Lib/getopt.py"
+    pyFns := ["gnu_getopt", "do_shorts", "short_has_arg", "do_longs", "long_has_args"]
+    statement := "For every shortopts without a leading '-' or '+', longopts, POSIXLY_CORRECT unset or empty, and the declared options of misc-getopt-round-trip intermixed in any order with operands ('-' or not starting with '-'): gnu_getopt returns the options' (option, value) pairs in order, each long option under its full name, and the operands in order; with '--' and any arguments after them, the operands followed by those arguments."
+    source := "docs: gnu_getopt (\"This function works like getopt(), except that GNU style scanning mode is used by default. This means that option and non-option arguments may be intermixed.\")"
+    status := .proven, prop := ``Getopt.GnuRoundTrip, thm := some ``Getopt.gnuRoundTrip_proven
+    notes := getoptScope ++ " With the in-order twin (misc-getopt-in-order-twin) this also fixes what gnu_getopt with a leading '-' returns on such command lines, up to how operands are grouped into (None, [...]) entries." },
   { id := "misc-getopt-missing-arg-errors", pyFile := "Lib/getopt.py"
-    pyFns := ["do_shorts", "do_longs", "GetoptError.__init__"]
-    statement := "do_shorts raises GetoptError 'option -<d> requires argument' for a required-argument letter ending a cluster with no argument left, and 'option -<e> not recognized' for an undeclared letter, both with the cluster's earlier options left in the caller's opts; do_longs raises 'option --<n> requires argument' with no value left and 'option --<n> must not have an argument' for n=value on an option without one; every GetoptError has opt the option and args (msg, opt)."
+    pyFns := ["do_shorts", "short_has_arg", "do_longs", "long_has_args", "GetoptError.__init__"]
+    statement := "do_shorts raises GetoptError 'option -<d> requires argument' for a required-argument letter ending a cluster with no argument left, and 'option -<e> not recognized' for an undeclared letter, both with the cluster's earlier options left in the caller's opts; for a typed name p that is a long option n or a prefix of exactly that one entry, do_longs raises 'option --<n> requires argument' when n requires a value and none is left, and 'option --<n> must not have an argument' for p=value when n takes none; every GetoptError has opt the option's full name and args (msg, opt)."
     source := "docs: GetoptError (\"raised when an unrecognized option is found in the argument list or when an option requiring an argument is given none ... For long options, an argument given to an option which does not require one will also cause this exception to be raised.\")"
     status := .proven, prop := ``Getopt.MissingArgErrors, thm := some ``Getopt.missingArgErrors_proven
     notes := getoptScope },
   { id := "misc-getopt-in-order-twin", pyFile := "Lib/getopt.py"
-    pyFns := ["gnu_getopt"]
+    pyFns := ["gnu_getopt", "do_longs", "do_shorts"]
     statement := "For every args, s without a leading '-' or '+', longopts and POSIXLY_CORRECT unset or empty, gnu_getopt(args, '-' + s, l) and gnu_getopt(args, s, l) raise the same exception, or both return: then the first has the second's (option, value) pairs in order, its (None, [...]) entries are non-empty, and their arguments followed by its remaining list are the second's remaining list."
     source := "docs: gnu_getopt (\"option and non-option arguments may be intermixed\"; \"If the first character of the option string is '-', non-option arguments that are followed by options are added to the list of option-and-value pairs as a pair that has None as its first element and the list of non-option arguments as its second element.\")"
     status := .proven, prop := ``Getopt.InOrderTwin, thm := some ``Getopt.inOrderTwin_proven
     notes := getoptScope },
   { id := "misc-getopt-only-getopt-error", pyFile := "Lib/getopt.py"
-    pyFns := ["getopt", "gnu_getopt", "do_longs", "do_shorts"]
+    pyFns := ["getopt", "gnu_getopt", "do_longs", "long_has_args", "do_shorts", "short_has_arg"]
     statement := "For every args, shortopts, environment and longopts that list() accepts, an exception from getopt or gnu_getopt is a GetoptError: long_has_args's assert never fails, nothing else is raised, and the loops end."
     source := "docs: GetoptError; invariant: no hang, no internal error"
     status := .proven, prop := ``Getopt.OnlyGetoptError, thm := some ``Getopt.onlyGetoptError_proven

@@ -3,11 +3,13 @@ import PyLean.CoreLibs.Misc.Getopt.Props
 /-!
 `getopt` reads back the options it is documented to return: for every list of declared options,
 written on a command line the way the docs describe (short options in clusters, a required value
-as the next argument, an optional value attached, long options by name, a required value as the
-next argument and an optional one after `=`), followed by `--` and any arguments, `getopt` returns
-exactly those `(option, value)` pairs in order and the arguments after `--`. The theorem runs
-through `do_shorts` and `short_has_arg` for clusters, through `do_longs` and `long_has_args` for
-long options, and through `getopt`'s loop.
+attached to its letter or as the next argument, an optional value attached; long options by their
+name or by a prefix of it that matches exactly one entry, a required value after `=` or as the next
+argument, an optional one after `=`), followed by `--` and any arguments, `getopt` returns exactly
+those `(option, value)` pairs in order, each long option under its full name, and the arguments
+after `--`. The theorem runs through `do_shorts` and `short_has_arg` for clusters, through
+`do_longs` and `long_has_args` for long options, and through `getopt`'s loop. `GnuRoundTrip.lean`
+states the same for `gnu_getopt` with operands between the options.
 -/
 
 namespace PyLean.CoreLibs.Misc.Getopt
@@ -21,52 +23,77 @@ def longKind (n : Str) (lo : List Str) : Option HasArg :=
   else if n ++ [61, 63] ∈ lo then some .opt
   else none
 
-/-- One command-line argument's worth of options. `short cs last`: `-` followed by the letters
-`cs` of options without an argument and, optionally, a letter `d` that takes one, with its value:
-the next argument when `d` requires one, attached when it is optional. `long n v`: `--n`, with the
-value as the next argument when `n` requires one, or as `--n=v` when it is optional. -/
+/-- The option `--p` stands for, by the docs ("a prefix of the option name that matches exactly
+one of the accepted options"): `p` itself with its kind when `longopts` declares it exactly (as
+`p`, `p=` or `p=?`), otherwise the name and kind of the one entry `p` is a prefix of; `none` when
+`p` is a prefix of no entry or of several. -/
+def longRes (p : Str) (lo : List Str) : Option (HasArg × Str) :=
+  match longKind p lo with
+  | some k => some (k, p)
+  | none =>
+    match possible p lo with
+    | [u] => some (entryKind u, entryName u)
+    | _ => none
+
+/-- One command-line argument's worth of options. `short cs last att`: `-` followed by the letters
+`cs` of options without an argument and, optionally, a letter `d` that takes one, with its value
+`v`: attached (`-dv`) when `d` accepts an optional value; when `d` requires one, attached if `att`
+and as the next argument otherwise. `long p v att`: `--p`, where `p` is a declared name or a prefix
+of one; a value the option requires follows as `--p=v` if `att` and as the next argument
+otherwise, and an optional one as `--p=v`. -/
 inductive Tok where
-  | short (cs : List Nat) (last : Option (Nat × Str))
-  | long (n : Str) (v : Str)
+  | short (cs : List Nat) (last : Option (Nat × Str)) (att : Bool)
+  | long (p : Str) (v : Str) (att : Bool)
 
 /-- The arguments a `Tok` is written as. -/
 def Tok.render (so : Str) (lo : List Str) : Tok → List Str
-  | .short cs none => [45 :: cs]
-  | .short cs (some (d, v)) =>
-    if shortSpec d so = some .yes then [45 :: (cs ++ [d]), v] else [45 :: (cs ++ d :: v)]
-  | .long n v =>
-    if longKind n lo = some .yes then [[45, 45] ++ n, v]
-    else if longKind n lo = some .opt then [[45, 45] ++ n ++ 61 :: v]
-    else [[45, 45] ++ n]
+  | .short cs none _ => [45 :: cs]
+  | .short cs (some (d, v)) att =>
+    if shortSpec d so = some .yes ∧ att = false then [45 :: (cs ++ [d]), v]
+    else [45 :: (cs ++ d :: v)]
+  | .long p v att =>
+    match longRes p lo with
+    | some (.yes, _) => if att then [[45, 45] ++ p ++ 61 :: v] else [[45, 45] ++ p, v]
+    | some (.opt, _) => [[45, 45] ++ p ++ 61 :: v]
+    | _ => [[45, 45] ++ p]
 
-/-- The `(option, value)` pairs the docs promise for a `Tok`. -/
-def Tok.pairs : Tok → List Opt
-  | .short cs last => cs.map (fun c => .pair [45, c] []) ++
+/-- The `(option, value)` pairs the docs promise for a `Tok`, a long option under its full name. -/
+def Tok.pairs (lo : List Str) : Tok → List Opt
+  | .short cs last _ => cs.map (fun c => .pair [45, c] []) ++
       (match last with
        | none => []
        | some (d, v) => [.pair [45, d] v])
-  | .long n v => [.pair ([45, 45] ++ n) v]
+  | .long p v _ =>
+    match longRes p lo with
+    | some (_, n) => [.pair ([45, 45] ++ n) v]
+    | none => []
 
 /-- A `Tok` of declared options: every letter in `cs` is an option without an argument, `d` one
-with a required or optional argument, and the argument does not start with `--`; a long name is
-non-empty, has no `=`, is declared exactly, and has the value `''` when it takes no argument. -/
+with a required or optional argument, a required value written attached is not empty, and the
+argument does not start with `--`; a typed long name is non-empty, has no `=`, names an option
+exactly or is a prefix of exactly one entry, and has the value `''` when that option takes no
+argument. -/
 def Tok.Valid (so : Str) (lo : List Str) : Tok → Prop
-  | .short cs last =>
+  | .short cs last att =>
     (∀ c ∈ cs, shortSpec c so = some .no) ∧
     (match last with
      | none => cs ≠ []
-     | some (d, _) => shortSpec d so = some .yes ∨ shortSpec d so = some .opt) ∧
+     | some (d, v) => (shortSpec d so = some .yes ∧ (att = true → v ≠ [])) ∨
+        shortSpec d so = some .opt) ∧
     (cs ++ (match last with
       | none => []
       | some (d, _) => [d])).head? ≠ some 45
-  | .long n v => n ≠ [] ∧ 61 ∉ n ∧ longKind n lo ≠ none ∧ (longKind n lo = some .no → v = [])
+  | .long p v _ => p ≠ [] ∧ 61 ∉ p ∧ ∃ k n, longRes p lo = some (k, n) ∧ (k = .no → v = [])
 
 /-- Docs of `getopt`: "Each option-and-value pair returned has the option as its first element,
 prefixed with a hyphen for short options (e.g., '-x') or two hyphens for long options (e.g.,
 '--long-option'), and the option argument as its second element, or an empty string if the option
 has no argument. The options occur in the list in the same order in which they were found, thus
-allowing multiple occurrences. Long and short options may be mixed." and "the second is the list
-of program arguments left after the option list was stripped". For every `shortopts`, every
+allowing multiple occurrences. Long and short options may be mixed.", "the second is the list of
+program arguments left after the option list was stripped", the examples `-cfoo` and
+`--condition=foo`, and "Long options on the command line can be recognized so long as they provide
+a prefix of the option name that matches exactly one of the accepted options. For example, if
+longopts is ['foo', 'frob'], the option --fo will match as --foo". For every `shortopts`, every
 `longopts` that `list()` turns into `lo`, every list of valid `Tok`s and every `rest`,
 `getopt(args, shortopts, longopts)` with `args` the `Tok`s written out, then `'--'`, then `rest`,
 returns the `Tok`s' pairs in order and `rest` (a new list). -/
@@ -74,9 +101,12 @@ def GetoptRoundTrip : Prop :=
   ∀ (so : Str) (l : LongArg) (lo : List Str) (toks : List Tok) (rest : List Str),
     l.toList = .ok lo → (∀ t ∈ toks, t.Valid so lo) →
     getopt (toks.flatMap (Tok.render so lo) ++ [45, 45] :: rest) so l =
-      .ok (toks.flatMap Tok.pairs, rest, false)
+      .ok (toks.flatMap (Tok.pairs lo), rest, false)
 
 @[simp] theorem pure_ok' {α : Type} (a : α) : (pure a : G α) = .ok a := rfl
+
+/-- `GetoptError(msg, opt)` as `__init__` leaves it. -/
+def errOf (msg opt : Str) : Err := .getopt { msg := msg, opt := opt, args := [msg, opt] }
 
 theorem shortHasArg_of_spec {c : Nat} {so : Str} {k : HasArg} (h : shortSpec c so = some k) :
     shortHasArg [c] so = .ok k := by
@@ -97,7 +127,7 @@ theorem doShorts_noarg (so : Str) :
   | cons c cs ih =>
     intro opts x args h
     have hc := shortHasArg_of_spec (h c (by simp))
-    simp only [List.cons_append, doShorts, hc, HasArg.truth, Bool.false_eq_true, if_false]
+    simp only [List.cons_append, doShorts, hc, HasArg.truth, Bool.false_eq_true, ite_false]
     rw [ih _ x args (fun c' hc' => h c' (by simp [hc']))]
     simp
 
@@ -106,10 +136,17 @@ theorem doShorts_yes {so : Str} {d : Nat} (h : shortSpec d so = some .yes) (opts
     doShorts opts [d] so (v :: args) = (opts ++ [.pair [45, d] v], .ok args) := by
   simp [doShorts, shortHasArg_of_spec h, HasArg.truth, HasArg.neQ]
 
-theorem doShorts_opt {so : Str} {d : Nat} (h : shortSpec d so = some .opt) (opts : List Opt)
-    (v : Str) (args : List Str) :
+/-- A letter that takes an argument, with a value attached: an optional one (possibly empty), or a
+required one that is not empty. -/
+theorem doShorts_att {so : Str} {d : Nat} {v : Str}
+    (h : (shortSpec d so = some .yes ∧ v ≠ []) ∨ shortSpec d so = some .opt) (opts : List Opt)
+    (args : List Str) :
     doShorts opts (d :: v) so args = (opts ++ [.pair [45, d] v], .ok args) := by
-  simp [doShorts, shortHasArg_of_spec h, HasArg.truth, HasArg.neQ]
+  rcases h with ⟨h, hv⟩ | h
+  · cases v with
+    | nil => exact absurd rfl hv
+    | cons a t => simp [doShorts, shortHasArg_of_spec h, HasArg.truth]
+  · simp [doShorts, shortHasArg_of_spec h, HasArg.truth, HasArg.neQ]
 
 theorem idxOf_none {n : Str} (h : 61 ∉ n) : n.idxOf? 61 = none :=
   List.idxOf?_eq_none_iff.2 h
@@ -121,46 +158,194 @@ theorem idxOf_sep {n : Str} (v : Str) (h : 61 ∉ n) : (n ++ 61 :: v).idxOf? 61 
     simp only [List.mem_cons, not_or] at h
     simp [List.idxOf?_cons, ih h.2, Ne.symm h.1]
 
-theorem doLongs_no {n : Str} {lo : List Str} (h61 : 61 ∉ n) (hk : longKind n lo = some .no)
-    (opts : List Opt) (args : List Str) :
-    doLongs opts n lo args = .ok (opts ++ [.pair ([45, 45] ++ n) []], args) := by
-  have h0 : n ∈ lo := by
-    unfold longKind at hk; split at hk
-    · assumption
-    · split at hk <;> (try split at hk) <;> simp at hk
-  simp [doLongs, idxOf_none h61, longHasArgsSpec_proven.1 n lo h0, HasArg.truth, orEmpty]
+theorem longHasArgs_of_kind {p : Str} {lo : List Str} {k : HasArg} (h : longKind p lo = some k) :
+    longHasArgs p lo = .ok (k, p) := by
+  unfold longKind at h
+  by_cases a : p ∈ lo
+  · simp only [a, ite_true, Option.some.injEq] at h
+    subst h
+    exact longHasArgsSpec_proven.1 p lo a
+  · by_cases b : p ++ [61] ∈ lo
+    · simp only [a, b, ite_true, ite_false, Option.some.injEq] at h
+      subst h
+      exact longHasArgsSpec_proven.2.1 p lo a b
+    · by_cases c : p ++ [61, 63] ∈ lo
+      · simp only [a, b, c, ite_true, ite_false, Option.some.injEq] at h
+        subst h
+        exact longHasArgsSpec_proven.2.2.1 p lo a b c
+      · simp [a, b, c] at h
 
-theorem doLongs_yes {n : Str} {lo : List Str} (h61 : 61 ∉ n) (hk : longKind n lo = some .yes)
-    (opts : List Opt) (v : Str) (args : List Str) :
-    doLongs opts n lo (v :: args) = .ok (opts ++ [.pair ([45, 45] ++ n) v], args) := by
-  have h : n ∉ lo ∧ n ++ [61] ∈ lo := by
-    unfold longKind at hk
-    by_cases a : n ∈ lo
-    · simp [a] at hk
-    · by_cases b : n ++ [61] ∈ lo
-      · exact ⟨a, b⟩
-      · simp [a, b] at hk
-  simp [doLongs, idxOf_none h61, longHasArgsSpec_proven.2.1 n lo h.1 h.2, HasArg.truth,
-    HasArg.neQ, orEmpty_some]
+/-- `long_has_args` gives what `longRes` says: the docs' reading of `--p`. -/
+theorem longHasArgs_of_res {p : Str} {lo : List Str} {k : HasArg} {n : Str}
+    (h : longRes p lo = some (k, n)) : longHasArgs p lo = .ok (k, n) := by
+  unfold longRes at h
+  cases hk : longKind p lo with
+  | some k' =>
+    rw [hk] at h
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact longHasArgs_of_kind hk
+  | none =>
+    rw [hk] at h
+    have hn : p ∉ lo ∧ p ++ [61] ∉ lo ∧ p ++ [61, 63] ∉ lo := by
+      unfold longKind at hk
+      by_cases a : p ∈ lo
+      · simp [a] at hk
+      · by_cases b : p ++ [61] ∈ lo
+        · simp [a, b] at hk
+        · by_cases c : p ++ [61, 63] ∈ lo
+          · simp [a, b, c] at hk
+          · exact ⟨a, b, c⟩
+    simp only at h
+    split at h
+    · rename_i u hu
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact longHasArgsSpec_proven.2.2.2.1 p lo u hn.1 hn.2.1 hn.2.2 hu
+    · simp at h
 
-theorem doLongs_opt {n : Str} {lo : List Str} (h61 : 61 ∉ n) (hk : longKind n lo = some .opt)
-    (opts : List Opt) (v : Str) (args : List Str) :
-    doLongs opts (n ++ 61 :: v) lo args = .ok (opts ++ [.pair ([45, 45] ++ n) v], args) := by
-  have h : n ∉ lo ∧ n ++ [61] ∉ lo ∧ n ++ [61, 63] ∈ lo := by
-    unfold longKind at hk
-    by_cases a : n ∈ lo
-    · simp [a] at hk
-    · by_cases b : n ++ [61] ∈ lo
-      · simp [a, b] at hk
-      · by_cases c : n ++ [61, 63] ∈ lo
-        · exact ⟨a, b, c⟩
-        · simp [a, b, c] at hk
-  have ht : (n ++ 61 :: v).take n.length = n := by simp
-  have hd : (n ++ 61 :: v).drop (n.length + 1) = v := by
-    rw [List.drop_append]
-    simp
+theorem doLongs_no {p : Str} {lo : List Str} {n : Str} (h61 : 61 ∉ p)
+    (h : longHasArgs p lo = .ok (.no, n)) (opts : List Opt) (args : List Str) :
+    doLongs opts p lo args = .ok (opts ++ [.pair ([45, 45] ++ n) []], args) := by
+  simp [doLongs, idxOf_none h61, h, HasArg.truth, orEmpty]
+
+theorem doLongs_yes {p : Str} {lo : List Str} {n : Str} (h61 : 61 ∉ p)
+    (h : longHasArgs p lo = .ok (.yes, n)) (opts : List Opt) (v : Str) (args : List Str) :
+    doLongs opts p lo (v :: args) = .ok (opts ++ [.pair ([45, 45] ++ n) v], args) := by
+  simp [doLongs, idxOf_none h61, h, HasArg.truth, HasArg.neQ, orEmpty_some]
+
+theorem doLongs_take_drop {p : Str} (v : Str) :
+    (p ++ 61 :: v).take p.length = p ∧ (p ++ 61 :: v).drop (p.length + 1) = v := by
+  refine ⟨by simp, ?_⟩
+  rw [List.drop_append]
+  simp
+
+/-- `--p=v` for an option that takes an argument, required or optional. -/
+theorem doLongs_eqv {p : Str} {lo : List Str} {k : HasArg} {n : Str} (h61 : 61 ∉ p)
+    (h : longHasArgs p lo = .ok (k, n)) (hk : k ≠ .no) (opts : List Opt) (v : Str)
+    (args : List Str) :
+    doLongs opts (p ++ 61 :: v) lo args = .ok (opts ++ [.pair ([45, 45] ++ n) v], args) := by
+  obtain ⟨ht, hd⟩ := doLongs_take_drop (p := p) v
   simp only [doLongs, idxOf_sep v h61, ht, hd]
-  simp [longHasArgsSpec_proven.2.2.1 n lo h.1 h.2.1 h.2.2, HasArg.truth, orEmpty_some]
+  cases k with
+  | no => exact absurd rfl hk
+  | yes => simp [h, HasArg.truth, orEmpty_some]
+  | opt => simp [h, HasArg.truth, orEmpty_some]
+
+/-- The first argument a valid `Tok` is written as is a long option (`--` and a non-empty rest) or
+a cluster (`-` and a letter other than `-`), and `do_longs` or `do_shorts` on it and the arguments
+after it gives the `Tok`'s pairs and leaves exactly the arguments that follow the `Tok`. -/
+theorem tok_parse (so : Str) (lo : List Str) (t : Tok) (ht : t.Valid so lo) (opts : List Opt)
+    (R : List Str) : ∃ a w, t.render so lo = a :: w ∧
+      ((∃ c x, a = 45 :: 45 :: c :: x ∧
+          doLongs opts (c :: x) lo (w ++ R) = .ok (opts ++ t.pairs lo, R)) ∨
+       (∃ c x, c ≠ 45 ∧ a = 45 :: c :: x ∧
+          doShorts opts (c :: x) so (w ++ R) = (opts ++ t.pairs lo, .ok R))) := by
+  cases t with
+  | short cs last att =>
+    obtain ⟨hcs, hlast, hhead⟩ := ht
+    cases last with
+    | none =>
+      cases cs with
+      | nil => simp at hlast
+      | cons c cs' =>
+        have hc : c ≠ 45 := by simpa using hhead
+        refine ⟨45 :: c :: cs', [], rfl, Or.inr ⟨c, cs', hc, rfl, ?_⟩⟩
+        have hd := doShorts_noarg so (c :: cs') opts [] R hcs
+        simp only [List.append_nil] at hd
+        rw [List.nil_append, hd]
+        simp [doShorts, Tok.pairs]
+    | some p =>
+      obtain ⟨d, v⟩ := p
+      have hpairs : Tok.pairs lo (.short cs (some (d, v)) att) =
+          cs.map (fun c => .pair [45, c] []) ++ [.pair [45, d] v] := rfl
+      rw [hpairs]
+      by_cases hy : shortSpec d so = some .yes ∧ att = false
+      · have hr : Tok.render so lo (.short cs (some (d, v)) att) = [45 :: (cs ++ [d]), v] := by
+          simp [Tok.render, hy]
+        have hd : doShorts opts (cs ++ [d]) so (v :: R) =
+            (opts ++ (cs.map (fun c => .pair [45, c] []) ++ [.pair [45, d] v]), .ok R) := by
+          rw [doShorts_noarg so cs opts [d] (v :: R) hcs, doShorts_yes hy.1]
+          simp
+        obtain ⟨c, w, hw⟩ : ∃ c w, cs ++ [d] = c :: w := by
+          cases cs with
+          | nil => exact ⟨d, [], rfl⟩
+          | cons c cs' => exact ⟨c, cs' ++ [d], rfl⟩
+        have hc : c ≠ 45 := by
+          intro h; apply hhead; simp only [hw, List.head?_cons, h]
+        rw [hw] at hd hr
+        exact ⟨_, _, hr, Or.inr ⟨c, w, hc, rfl, hd⟩⟩
+      · have ha : (shortSpec d so = some .yes ∧ v ≠ []) ∨ shortSpec d so = some .opt := by
+          rcases hlast with ⟨h1, h2⟩ | h
+          · refine Or.inl ⟨h1, h2 ?_⟩
+            cases att with
+            | true => rfl
+            | false => exact absurd ⟨h1, rfl⟩ hy
+          · exact Or.inr h
+        have hr : Tok.render so lo (.short cs (some (d, v)) att) = [45 :: (cs ++ d :: v)] := by
+          simp only [Tok.render]
+          rw [ite_eq_right hy]
+        have hd : doShorts opts (cs ++ d :: v) so R =
+            (opts ++ (cs.map (fun c => .pair [45, c] []) ++ [.pair [45, d] v]), .ok R) := by
+          rw [doShorts_noarg so cs opts (d :: v) R hcs, doShorts_att ha]
+          simp
+        obtain ⟨c, w, hw⟩ : ∃ c w, cs ++ d :: v = c :: w := by
+          cases cs with
+          | nil => exact ⟨d, v, rfl⟩
+          | cons c cs' => exact ⟨c, cs' ++ d :: v, rfl⟩
+        have hc : c ≠ 45 := by
+          intro h
+          apply hhead
+          cases cs with
+          | nil => simp at hw; simp [hw.1, h]
+          | cons c' cs' => simp at hw; simp [hw.1, h]
+        rw [hw] at hd hr
+        exact ⟨_, _, hr, Or.inr ⟨c, w, hc, rfl, by simpa using hd⟩⟩
+  | long p v att =>
+    obtain ⟨hp, h61, k, n, hres, hv⟩ := ht
+    obtain ⟨c, x, hw⟩ : ∃ c x, p = c :: x := by
+      cases p with
+      | nil => exact absurd rfl hp
+      | cons c x => exact ⟨c, x, rfl⟩
+    have hl := longHasArgs_of_res hres
+    have hpairs : Tok.pairs lo (.long p v att) = [.pair ([45, 45] ++ n) v] := by
+      simp [Tok.pairs, hres]
+    rw [hpairs]
+    cases k with
+    | no =>
+      obtain rfl := hv rfl
+      have hr : Tok.render so lo (.long p [] att) = [[45, 45] ++ p] := by
+        simp [Tok.render, hres]
+      refine ⟨_, [], hr, Or.inl ⟨c, x, by simp [hw], ?_⟩⟩
+      rw [← hw]
+      simpa using doLongs_no h61 hl opts R
+    | yes =>
+      cases att with
+      | false =>
+        have hr : Tok.render so lo (.long p v false) = [[45, 45] ++ p, v] := by
+          simp [Tok.render, hres]
+        refine ⟨_, [v], hr, Or.inl ⟨c, x, by simp [hw], ?_⟩⟩
+        rw [← hw]
+        simpa using doLongs_yes h61 hl opts v R
+      | true =>
+        have hr : Tok.render so lo (.long p v true) = [[45, 45] ++ p ++ 61 :: v] := by
+          simp [Tok.render, hres]
+        refine ⟨_, [], hr, Or.inl ⟨c, x ++ 61 :: v, by simp [hw], ?_⟩⟩
+        have hd := doLongs_eqv h61 hl (by simp) opts v R
+        rw [hw] at hd
+        simpa using hd
+    | opt =>
+      have hr : Tok.render so lo (.long p v att) = [[45, 45] ++ p ++ 61 :: v] := by
+        simp [Tok.render, hres]
+      refine ⟨_, [], hr, Or.inl ⟨c, x ++ 61 :: v, by simp [hw], ?_⟩⟩
+      have hd := doLongs_eqv h61 hl (by simp) opts v R
+      rw [hw] at hd
+      simpa using hd
+
+theorem tok_render_ne (so : Str) (lo : List Str) (t : Tok) (ht : t.Valid so lo) :
+    0 < (t.render so lo).length := by
+  obtain ⟨a, w, hr, _⟩ := tok_parse so lo t ht [] []
+  simp [hr]
 
 theorem step_short {so : Str} {lo : List Str} {c : Nat} (hc : c ≠ 45) (w : Str) (f : Nat)
     (opts o : List Opt) (R a : List Str) (same : Bool)
@@ -178,105 +363,21 @@ theorem step_long {so : Str} {lo : List Str} (c : Nat) (w : Str) (f : Nat)
 theorem tok_step (so : Str) (lo : List Str) (t : Tok) (ht : t.Valid so lo) (f : Nat)
     (opts : List Opt) (R : List Str) (same : Bool) :
     getoptLoop so lo (f + 1) opts (t.render so lo ++ R) same =
-      getoptLoop so lo f (opts ++ t.pairs) R false := by
-  cases t with
-  | short cs last =>
-    obtain ⟨hcs, hlast, hhead⟩ := ht
-    cases last with
-    | none =>
-      cases cs with
-      | nil => simp at hlast
-      | cons c cs' =>
-        have hc : c ≠ 45 := by simpa using hhead
-        have hd := doShorts_noarg so (c :: cs') opts [] R hcs
-        simp only [List.append_nil] at hd
-        rw [show Tok.render so lo (.short (c :: cs') none) ++ R = (45 :: c :: cs') :: R from rfl,
-          step_short hc cs' f opts (opts ++ (c :: cs').map (fun c => .pair [45, c] [])) R R same
-            (by rw [hd]; simp [doShorts])]
-        simp [Tok.pairs]
-    | some p =>
-      obtain ⟨d, v⟩ := p
-      have hpairs : Tok.pairs (.short cs (some (d, v))) =
-          cs.map (fun c => .pair [45, c] []) ++ [.pair [45, d] v] := rfl
-      rw [hpairs]
-      by_cases hy : shortSpec d so = some .yes
-      · have hr : Tok.render so lo (.short cs (some (d, v))) ++ R = (45 :: (cs ++ [d])) :: v :: R := by
-          simp [Tok.render, hy]
-        have hd : doShorts opts (cs ++ [d]) so (v :: R) =
-            (opts ++ (cs.map (fun c => .pair [45, c] []) ++ [.pair [45, d] v]), .ok R) := by
-          rw [doShorts_noarg so cs opts [d] (v :: R) hcs, doShorts_yes hy]
-          simp
-        rw [hr]
-        obtain ⟨c, w, hw⟩ : ∃ c w, cs ++ [d] = c :: w := by
-          cases cs with
-          | nil => exact ⟨d, [], rfl⟩
-          | cons c cs' => exact ⟨c, cs' ++ [d], rfl⟩
-        have hc : c ≠ 45 := by
-          intro h; apply hhead; simp only [hw, List.head?_cons, h]
-        rw [hw] at hd ⊢
-        exact step_short hc w f opts _ (v :: R) R same hd
-      · have ho : shortSpec d so = some .opt := by
-          rcases hlast with h | h
-          · exact absurd h hy
-          · exact h
-        have hr : Tok.render so lo (.short cs (some (d, v))) ++ R = (45 :: (cs ++ d :: v)) :: R := by
-          simp [Tok.render, hy]
-        have hd : doShorts opts (cs ++ d :: v) so R =
-            (opts ++ (cs.map (fun c => .pair [45, c] []) ++ [.pair [45, d] v]), .ok R) := by
-          rw [doShorts_noarg so cs opts (d :: v) R hcs, doShorts_opt ho]
-          simp
-        rw [hr]
-        obtain ⟨c, w, hw⟩ : ∃ c w, cs ++ d :: v = c :: w := by
-          cases cs with
-          | nil => exact ⟨d, v, rfl⟩
-          | cons c cs' => exact ⟨c, cs' ++ d :: v, rfl⟩
-        have hc : c ≠ 45 := by
-          intro h
-          apply hhead
-          cases cs with
-          | nil => simp at hw; simp [hw.1, h]
-          | cons c' cs' => simp at hw; simp [hw.1, h]
-        rw [hw] at hd ⊢
-        exact step_short hc w f opts _ R R same hd
-  | long n v =>
-    obtain ⟨hn, h61, hk, hv⟩ := ht
-    obtain ⟨c, w, hw⟩ : ∃ c w, n = c :: w := by
-      cases n with
-      | nil => exact absurd rfl hn
-      | cons c w => exact ⟨c, w, rfl⟩
-    have hpairs : Tok.pairs (.long n v) = [.pair ([45, 45] ++ n) v] := rfl
-    rw [hpairs]
-    by_cases hy : longKind n lo = some .yes
-    · have hr : Tok.render so lo (.long n v) ++ R = ([45, 45] ++ n) :: v :: R := by
-        simp [Tok.render, hy]
-      rw [hr]
-      have hd := doLongs_yes h61 hy opts v R
-      subst hw
-      exact step_long c w f opts _ (v :: R) R same hd
-    · by_cases ho : longKind n lo = some .opt
-      · have hr : Tok.render so lo (.long n v) ++ R = ([45, 45] ++ n ++ 61 :: v) :: R := by
-          simp [Tok.render, ho]
-        rw [hr]
-        have hd := doLongs_opt h61 ho opts v R
-        subst hw
-        exact step_long c (w ++ 61 :: v) f opts _ R R same (by simpa using hd)
-      · have hno : longKind n lo = some .no := by
-          cases h : longKind n lo with
-          | none => exact absurd h hk
-          | some k => cases k <;> simp_all
-        have hr : Tok.render so lo (.long n v) ++ R = ([45, 45] ++ n) :: R := by
-          simp [Tok.render, hy, ho]
-        rw [hr, hv hno]
-        have hd := doLongs_no h61 hno opts R
-        subst hw
-        exact step_long c w f opts _ R R same hd
+      getoptLoop so lo f (opts ++ t.pairs lo) R false := by
+  obtain ⟨a, w, hr, h | h⟩ := tok_parse so lo t ht opts R
+  · obtain ⟨c, x, rfl, hd⟩ := h
+    rw [hr, List.cons_append]
+    exact step_long c x f opts _ (w ++ R) R same hd
+  · obtain ⟨c, x, hc, rfl, hd⟩ := h
+    rw [hr, List.cons_append]
+    exact step_short hc x f opts _ (w ++ R) R same hd
 
 theorem loop_roundTrip (so : Str) (lo : List Str) (rest : List Str) :
     ∀ (toks : List Tok) (fuel : Nat) (opts : List Opt) (same : Bool),
       (∀ t ∈ toks, t.Valid so lo) →
       (toks.flatMap (Tok.render so lo) ++ [45, 45] :: rest).length < fuel →
       getoptLoop so lo fuel opts (toks.flatMap (Tok.render so lo) ++ [45, 45] :: rest) same =
-        .ok (opts ++ toks.flatMap Tok.pairs, rest, false) := by
+        .ok (opts ++ toks.flatMap (Tok.pairs lo), rest, false) := by
   intro toks
   induction toks with
   | nil =>
@@ -286,18 +387,13 @@ theorem loop_roundTrip (so : Str) (lo : List Str) (rest : List Str) :
     | succ f => simp [getoptLoop]
   | cons t toks ih =>
     intro fuel opts same hv hf
-    have hlen : 0 < (t.render so lo).length := by
-      cases t with
-      | short cs last => cases last with
-        | none => simp [Tok.render]
-        | some p => obtain ⟨d, v⟩ := p; simp only [Tok.render]; split <;> simp
-      | long n v => simp only [Tok.render]; split <;> (try split) <;> simp
+    have hlen := tok_render_ne so lo t (hv t (by simp))
     cases fuel with
     | zero => simp at hf
     | succ f =>
       simp only [List.flatMap_cons, List.append_assoc]
       rw [tok_step so lo t (hv t (by simp)) f opts _ same]
-      rw [ih f (opts ++ t.pairs) false (fun t' ht' => hv t' (by simp [ht'])) (by
+      rw [ih f (opts ++ t.pairs lo) false (fun t' ht' => hv t' (by simp [ht'])) (by
         simp only [List.flatMap_cons, List.length_append, List.length_cons] at hf ⊢
         omega)]
       simp
@@ -306,9 +402,6 @@ theorem getoptRoundTrip_proven : GetoptRoundTrip := by
   intro so l lo toks rest hl hv
   simp only [getopt, hl, bind_ok']
   exact loop_roundTrip so lo rest toks _ [] true hv (by omega)
-
-/-- `GetoptError(msg, opt)` as `__init__` leaves it. -/
-def errOf (msg opt : Str) : Err := .getopt { msg := msg, opt := opt, args := [msg, opt] }
 
 /-- Docs of `GetoptError`: "raised when an unrecognized option is found in the argument list or
 when an option requiring an argument is given none ... For long options, an argument given to an
@@ -319,11 +412,11 @@ option which does not require one will also cause this exception to be raised." 
   cluster's earlier options (they were appended before the raise);
 * `do_shorts` on such a cluster followed by an undeclared letter raises 'option -<e> not
   recognized', with the same earlier options in the caller's list;
-* `do_longs` on a long option that requires an argument, with no `=` and no argument left,
-  raises 'option --<n> requires argument';
-* `do_longs` on `n=v` for an option that takes no argument raises 'option --<n> must not have an
-  argument';
-each `GetoptError` with `opt` the option and `args` `(msg, opt)`. -/
+* `do_longs` on a typed name `p` (an exact name or a unique prefix) of a long option `n` that
+  requires an argument, with no `=` and no argument left, raises 'option --<n> requires argument';
+* `do_longs` on `p=v` for a typed name `p` of an option `n` that takes no argument raises
+  'option --<n> must not have an argument';
+each `GetoptError` with `opt` the option's full name and `args` `(msg, opt)`. -/
 def MissingArgErrors : Prop :=
   (∀ so opts cs d, (∀ c ∈ cs, shortSpec c so = some .no) → shortSpec d so = some .yes →
     doShorts opts (cs ++ [d]) so [] =
@@ -331,10 +424,10 @@ def MissingArgErrors : Prop :=
   (∀ so opts cs e x args, (∀ c ∈ cs, shortSpec c so = some .no) → shortSpec e so = none →
     doShorts opts (cs ++ e :: x) so args =
       (opts ++ cs.map (fun c => .pair [45, c] []), .error (errOf (msgShortUnknown [e]) [e]))) ∧
-  (∀ lo opts n, 61 ∉ n → longKind n lo = some .yes →
-    doLongs opts n lo [] = .error (errOf (msgLongReq n) n)) ∧
-  (∀ lo opts n v args, 61 ∉ n → longKind n lo = some .no →
-    doLongs opts (n ++ 61 :: v) lo args = .error (errOf (msgLongNoArg n) n))
+  (∀ lo opts p n, 61 ∉ p → longRes p lo = some (.yes, n) →
+    doLongs opts p lo [] = .error (errOf (msgLongReq n) n)) ∧
+  (∀ lo opts p n v args, 61 ∉ p → longRes p lo = some (.no, n) →
+    doLongs opts (p ++ 61 :: v) lo args = .error (errOf (msgLongNoArg n) n))
 
 theorem missingArgErrors_proven : MissingArgErrors := by
   refine ⟨?_, ?_, ?_, ?_⟩
@@ -346,26 +439,12 @@ theorem missingArgErrors_proven : MissingArgErrors := by
     have h := shortHasArgSpec_proven [e] so
     simp only [he] at h
     simp [doShorts, h, errShortUnknown, errOf]
-  · intro lo opts n h61 hk
-    have h : n ∉ lo ∧ n ++ [61] ∈ lo := by
-      unfold longKind at hk
-      by_cases a : n ∈ lo
-      · simp [a] at hk
-      · by_cases b : n ++ [61] ∈ lo
-        · exact ⟨a, b⟩
-        · simp [a, b] at hk
-    simp [doLongs, idxOf_none h61, longHasArgsSpec_proven.2.1 n lo h.1 h.2, HasArg.truth,
-      HasArg.neQ, raiseG, GErr.init, errOf]
-  · intro lo opts n v args h61 hk
-    have h0 : n ∈ lo := by
-      unfold longKind at hk; split at hk
-      · assumption
-      · split at hk <;> (try split at hk) <;> simp at hk
-    have ht : (n ++ 61 :: v).take n.length = n := by simp
-    have hd : (n ++ 61 :: v).drop (n.length + 1) = v := by
-      rw [List.drop_append]
-      simp
+  · intro lo opts p n h61 hr
+    simp [doLongs, idxOf_none h61, longHasArgs_of_res hr, HasArg.truth, HasArg.neQ, raiseG,
+      GErr.init, errOf]
+  · intro lo opts p n v args h61 hr
+    obtain ⟨ht, hd⟩ := doLongs_take_drop (p := p) v
     simp only [doLongs, idxOf_sep v h61, ht, hd]
-    simp [longHasArgsSpec_proven.1 n lo h0, HasArg.truth, raiseG, GErr.init, errOf]
+    simp [longHasArgs_of_res hr, HasArg.truth, raiseG, GErr.init, errOf]
 
 end PyLean.CoreLibs.Misc.Getopt
