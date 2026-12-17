@@ -15,6 +15,7 @@ import PyLean.CoreLibs.Misc.Weakref.PropsDeep
 import PyLean.CoreLibs.Misc.Weakref.PropsFin
 import PyLean.CoreLibs.Misc.Getopt.Props
 import PyLean.CoreLibs.Misc.Getopt.RoundTrip
+import PyLean.CoreLibs.Misc.Getopt.InOrder
 
 /-! Registry for the `Misc` area of CoreLibs: Lib/contextlib.py, Lib/numbers.py, Lib/keyword.py, Lib/types.py, Lib/weakref.py, Lib/graphlib.py, Lib/sched.py, Lib/queue.py, Lib/getopt.py, CPython 3.15.2. -/
 
@@ -873,6 +874,12 @@ def getoptEntries : List Entry := [
     statement := "do_shorts raises GetoptError 'option -<d> requires argument' for a required-argument letter ending a cluster with no argument left, and 'option -<e> not recognized' for an undeclared letter, both with the cluster's earlier options left in the caller's opts; do_longs raises 'option --<n> requires argument' with no value left and 'option --<n> must not have an argument' for n=value on an option without one; every GetoptError has opt the option and args (msg, opt)."
     source := "docs: GetoptError (\"raised when an unrecognized option is found in the argument list or when an option requiring an argument is given none ... For long options, an argument given to an option which does not require one will also cause this exception to be raised.\")"
     status := .proven, prop := ``Getopt.MissingArgErrors, thm := some ``Getopt.missingArgErrors_proven
+    notes := getoptScope },
+  { id := "misc-getopt-in-order-twin", pyFile := "Lib/getopt.py"
+    pyFns := ["gnu_getopt"]
+    statement := "For every args, s without a leading '-' or '+', longopts and POSIXLY_CORRECT unset or empty, gnu_getopt(args, '-' + s, l) and gnu_getopt(args, s, l) raise the same exception, or both return: then the first has the second's (option, value) pairs in order, its (None, [...]) entries are non-empty, and their arguments followed by its remaining list are the second's remaining list."
+    source := "docs: gnu_getopt (\"option and non-option arguments may be intermixed\"; \"If the first character of the option string is '-', non-option arguments that are followed by options are added to the list of option-and-value pairs as a pair that has None as its first element and the list of non-option arguments as its second element.\")"
+    status := .proven, prop := ``Getopt.InOrderTwin, thm := some ``Getopt.inOrderTwin_proven
     notes := getoptScope }
 ]
 
