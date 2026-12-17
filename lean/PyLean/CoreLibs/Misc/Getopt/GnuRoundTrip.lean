@@ -78,7 +78,7 @@ def GnuRoundTrip : Prop :=
   (∀ (so : Str) (l : LongArg) (lo : List Str) (env : Option Str) (xs : List GArg)
     (rest : List Str),
     l.toList = .ok lo → [45].isPrefixOf so = false → [43].isPrefixOf so = false →
-    envTruth env = false → (∀ x ∈ xs, x.Valid so lo) →
+    (env = none ∨ env = some []) → (∀ x ∈ xs, x.Valid so lo) →
     gnuGetopt (xs.flatMap (GArg.render so lo)) so l env =
       .ok (xs.flatMap (GArg.pairs lo), xs.flatMap GArg.operands) ∧
     gnuGetopt (xs.flatMap (GArg.render so lo) ++ [45, 45] :: rest) so l env =
@@ -239,7 +239,8 @@ theorem gnuLoop_rejects {so : Str} {lo : List Str} {x : Str} {R : List Str} {e :
 
 theorem gnuRoundTrip_proven : GnuRoundTrip := by
   refine ⟨?_, ?_⟩
-  · intro so l lo env xs rest hl h45 h43 he hv
+  · intro so l lo env xs rest hl h45 h43 henv hv
+    have he : envTruth env = false := by rcases henv with rfl | rfl <;> rfl
     simp only [gnuGetopt, hl, bind_ok', h45, h43, he, Bool.false_eq_true, ite_false]
     refine ⟨?_, ?_, ?_⟩
     · have h := gnuLoop_roundTrip so lo [] (fun o p => .ok (o, p)) (fun f opts pa hf => by

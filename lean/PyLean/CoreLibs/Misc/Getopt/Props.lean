@@ -16,14 +16,16 @@ def noFlag (r : List Opt × List Str × Bool) : List Opt × List Str := (r.1, r.
 /-- Docs of `gnu_getopt`: "If the first character of the option string is '+', or if the
 environment variable POSIXLY_CORRECT is set, then option processing stops as soon as a non-option
 argument is encountered", which is what `getopt` does. Both clauses are stated for every `args`,
-`shortopts`, `longopts` (including a failing `list(longopts)`) and environment: the results,
-options and remaining arguments, and the exceptions are equal. The second clause needs a
+`shortopts` and `longopts` (including a failing `list(longopts)`): the results, options and
+remaining arguments, and the exceptions are equal. The first clause holds in every environment.
+The second needs `POSIXLY_CORRECT` set to a non-empty string `c :: t` (Lib/getopt.py:125 tests
+`os.environ.get("POSIXLY_CORRECT")` for truth, so an empty value counts as unset) and a
 `shortopts` without a leading `'-'` or `'+'`, which `gnu_getopt` would strip and act on first.
 Only the identity of the remaining list differs: `getopt` can return `args` itself. -/
 def GnuPosixTwin : Prop :=
   (∀ args s l env, gnuGetopt args (43 :: s) l env = noFlag <$> getopt args s l) ∧
-  (∀ args s l env, envTruth env = true → [45].isPrefixOf s = false → [43].isPrefixOf s = false →
-    gnuGetopt args s l env = noFlag <$> getopt args s l)
+  (∀ args s l (c : Nat) (t : Str), [45].isPrefixOf s = false → [43].isPrefixOf s = false →
+    gnuGetopt args s l (some (c :: t)) = noFlag <$> getopt args s l)
 
 @[simp] theorem map_ok' {α β : Type} (f : α → β) (a : α) :
     (f <$> (Except.ok a : G α)) = .ok (f a) := rfl
@@ -78,11 +80,11 @@ theorem gnuPosixTwin_proven : GnuPosixTwin := by
     cases l.toList with
     | error e => rfl
     | ok lo => simp [gnuLoop_posix s lo _ [] args true]
-  · intro args s l env he h45 h43
+  · intro args s l c t h45 h43
     simp only [gnuGetopt, getopt]
     cases l.toList with
     | error e => rfl
-    | ok lo => simp [h45, h43, he, gnuLoop_posix s lo _ [] args true]
+    | ok lo => simp [h45, h43, envTruth, gnuLoop_posix s lo _ [] args true]
 
 /-! ### `short_has_arg` -/
 

@@ -44,7 +44,8 @@ exception, or both return, and then the first has the second's `(option, value)`
 same order, its `(None, [...])` entries are non-empty, and their arguments followed by its
 remaining list are the second's remaining list. -/
 def InOrderTwin : Prop :=
-  ∀ args s l env, [45].isPrefixOf s = false → [43].isPrefixOf s = false → envTruth env = false →
+  ∀ args s l env, [45].isPrefixOf s = false → [43].isPrefixOf s = false →
+    (env = none ∨ env = some []) →
     InOrderOut (gnuGetopt args (45 :: s) l env) (gnuGetopt args s l env)
 
 @[simp] theorem pure_ok'' {α : Type} (a : α) : (pure a : G α) = .ok a := rfl
@@ -236,7 +237,8 @@ theorem gnuLoop_inOrder (s : Str) (l : List Str) :
             exact ih _ _ _ _ _ ⟨r1, by rw [← List.append_assoc, r2], r3⟩
 
 theorem inOrderTwin_proven : InOrderTwin := by
-  intro args s l env h45 h43 he
+  intro args s l env h45 h43 henv
+  have he : envTruth env = false := by rcases henv with rfl | rfl <;> rfl
   simp only [gnuGetopt]
   cases l.toList with
   | error e => simp [InOrderOut]

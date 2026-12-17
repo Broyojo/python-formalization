@@ -8,8 +8,10 @@ attached to its letter or as the next argument, an optional value attached; long
 name or by a prefix of it that matches exactly one entry, a required value after `=` or as the next
 argument, an optional one after `=` or left out), followed by `--` and any arguments, `getopt`
 returns exactly those `(option, value)` pairs in order, each long option under its full name, and
-the arguments after `--`; when an argument that `do_longs` or `do_shorts` rejects follows the
-options instead, `getopt` raises that error. The theorem runs through `do_shorts` and
+the arguments after `--`; with nothing after the options, those pairs and `[]`; followed by an
+operand (`-` or an argument not starting with `-`) and any arguments, those pairs and the operand
+and the arguments after it, unchanged; when an argument that `do_longs` or `do_shorts` rejects
+follows the options instead, `getopt` raises that error. The theorem runs through `do_shorts` and
 `short_has_arg` for clusters, through `do_longs` and `long_has_args` for long options, and through
 `getopt`'s loop. `GnuRoundTrip.lean` states the same for `gnu_getopt` with operands between the
 options.
@@ -111,15 +113,30 @@ name that matches exactly one of the accepted options. For example, if longopts 
 the option --fo will match as --foo". For every `shortopts`, every
 `longopts` that `list()` turns into `lo`, every list of valid `Tok`s and every `rest`,
 `getopt(args, shortopts, longopts)` with `args` the `Tok`s written out, then `'--'`, then `rest`,
-returns the `Tok`s' pairs in order and `rest` (a new list). Docs of `GetoptError`: "This is raised
-when an unrecognized option is found in the argument list or when an option requiring an argument
-is given none": with the `Tok`s followed instead by an argument `x` that `do_longs` or `do_shorts`
-rejects with `e` (`Rejects`; `MissingArgErrors` states those errors), `getopt` raises `e`. -/
+returns the `Tok`s' pairs in order and `rest` (a new list). Docs of `getopt`: "Unlike GNU
+getopt(), after a non-option argument, all further arguments are considered also non-options." and
+"the second is the list of program arguments left after the option list was stripped (this is a
+trailing slice of args)"; docs of `gnu_getopt`: "The getopt() function stops processing options as
+soon as a non-option argument is encountered."; the three `getopt` examples, each ending `a1 a2`:
+with the `Tok`s alone, `getopt` returns their pairs and `[]`; with the `Tok`s followed by an
+operand `a` (`'-'`, or an argument not starting with `'-'`, `''` included) and any `rest`, it
+returns their pairs and `a` followed by `rest` as they are, even where `rest` looks like options.
+In both cases the remaining list is `args` itself exactly when there are no `Tok`s
+(Lib/getopt.py:85-90 rebind `args` to a slice for each option argument read; the docs promise no
+identity). Docs of `GetoptError`: "This is raised when an unrecognized option is found in the
+argument list or when an option requiring an argument is given none": with the `Tok`s followed
+instead by an argument `x` that `do_longs` or `do_shorts` rejects with `e` (`Rejects`;
+`MissingArgErrors` states those errors), `getopt` raises `e`. -/
 def GetoptRoundTrip : Prop :=
   ∀ (so : Str) (l : LongArg) (lo : List Str) (toks : List Tok) (rest : List Str),
     l.toList = .ok lo → (∀ t ∈ toks, t.Valid so lo) →
     getopt (toks.flatMap (Tok.render so lo) ++ [45, 45] :: rest) so l =
       .ok (toks.flatMap (Tok.pairs lo), rest, false) ∧
+    getopt (toks.flatMap (Tok.render so lo)) so l =
+      .ok (toks.flatMap (Tok.pairs lo), [], toks.isEmpty) ∧
+    (∀ a, (a = [45] ∨ a.head? ≠ some 45) →
+      getopt (toks.flatMap (Tok.render so lo) ++ a :: rest) so l =
+        .ok (toks.flatMap (Tok.pairs lo), a :: rest, toks.isEmpty)) ∧
     ∀ x R e, Rejects so lo x R e →
       getopt (toks.flatMap (Tok.render so lo) ++ x :: R) so l = .error e
 
@@ -408,15 +425,16 @@ theorem tok_step (so : Str) (lo : List Str) (t : Tok) (ht : t.Valid so lo) (f : 
     rw [hr, List.cons_append]
     exact step_short hc x f opts _ (w ++ R) R same hd
 
-/-- `getoptLoop` over valid `Tok`s and then `R`: what it does on `R` after their pairs. -/
+/-- `getoptLoop` over valid `Tok`s and then `R`: what it does on `R` after their pairs, with the
+flag for "still the caller's list" cleared once a `Tok` has been read. -/
 theorem loop_prefix (so : Str) (lo : List Str) (R : List Str)
-    (K : List Opt → G (List Opt × List Str × Bool))
-    (hR : ∀ f opts same, R.length < f → getoptLoop so lo f opts R same = K opts) :
+    (K : List Opt → Bool → G (List Opt × List Str × Bool))
+    (hR : ∀ f opts same, R.length < f → getoptLoop so lo f opts R same = K opts same) :
     ∀ (toks : List Tok) (fuel : Nat) (opts : List Opt) (same : Bool),
       (∀ t ∈ toks, t.Valid so lo) →
       (toks.flatMap (Tok.render so lo) ++ R).length < fuel →
       getoptLoop so lo fuel opts (toks.flatMap (Tok.render so lo) ++ R) same =
-        K (opts ++ toks.flatMap (Tok.pairs lo)) := by
+        K (opts ++ toks.flatMap (Tok.pairs lo)) (same && toks.isEmpty) := by
   intro toks
   induction toks with
   | nil =>
@@ -465,20 +483,48 @@ theorem loop_roundTrip (so : Str) (lo : List Str) (rest : List Str) (toks : List
     (hf : (toks.flatMap (Tok.render so lo) ++ [45, 45] :: rest).length < fuel) :
     getoptLoop so lo fuel opts (toks.flatMap (Tok.render so lo) ++ [45, 45] :: rest) same =
       .ok (opts ++ toks.flatMap (Tok.pairs lo), rest, false) :=
-  loop_prefix so lo ([45, 45] :: rest) (fun o => .ok (o, rest, false)) (fun f opts same hf => by
+  loop_prefix so lo ([45, 45] :: rest) (fun o _ => .ok (o, rest, false)) (fun f opts same hf => by
     cases f with
     | zero => simp at hf
     | succ f => simp [getoptLoop]) toks fuel opts same hv hf
 
+/-- At an operand (`'-'` or an argument not starting with `'-'`) `getopt`'s loop stops and returns
+it and the arguments after it, as they are (Lib/getopt.py:83, 92). -/
+theorem getoptLoop_operand {so : Str} {lo : List Str} {a : Str}
+    (ha : a = [45] ∨ a.head? ≠ some 45) (f : Nat) (opts : List Opt) (rest : List Str)
+    (same : Bool) :
+    getoptLoop so lo (f + 1) opts (a :: rest) same = .ok (opts, a :: rest, same) := by
+  rcases ha with rfl | ha
+  · simp [getoptLoop]
+  · match a, ha with
+    | [], _ => simp [getoptLoop]
+    | b :: t, ha =>
+      have hb : b ≠ 45 := by simpa using ha
+      simp [getoptLoop, Ne.symm hb]
+
 theorem getoptRoundTrip_proven : GetoptRoundTrip := by
   intro so l lo toks rest hl hv
   simp only [getopt, hl, bind_ok']
-  refine ⟨loop_roundTrip so lo rest toks _ [] true hv (by omega), ?_⟩
-  intro x R e hx
-  exact loop_prefix so lo (x :: R) (fun _ => .error e) (fun f opts same hf => by
-    cases f with
-    | zero => simp at hf
-    | succ f => exact getoptLoop_rejects hx f opts same) toks _ [] true hv (by omega)
+  refine ⟨loop_roundTrip so lo rest toks _ [] true hv (by omega), ?_, ?_, ?_⟩
+  · have h := loop_prefix so lo [] (fun o s => .ok (o, [], s)) (fun f opts same hf => by
+      cases f with
+      | zero => simp at hf
+      | succ f => simp [getoptLoop]) toks ((toks.flatMap (Tok.render so lo)).length + 1) []
+      true hv (by simp)
+    simpa using h
+  · intro a ha
+    have h := loop_prefix so lo (a :: rest) (fun o s => .ok (o, a :: rest, s))
+      (fun f opts same hf => by
+        cases f with
+        | zero => simp at hf
+        | succ f => exact getoptLoop_operand ha f opts rest same) toks
+      ((toks.flatMap (Tok.render so lo) ++ a :: rest).length + 1) [] true hv (by omega)
+    simpa using h
+  · intro x R e hx
+    exact loop_prefix so lo (x :: R) (fun _ _ => .error e) (fun f opts same hf => by
+      cases f with
+      | zero => simp at hf
+      | succ f => exact getoptLoop_rejects hx f opts same) toks _ [] true hv (by omega)
 
 /-- Docs of `GetoptError`: "raised when an unrecognized option is found in the argument list or
 when an option requiring an argument is given none ... For long options, an argument given to an
