@@ -14,6 +14,7 @@ import PyLean.CoreLibs.Misc.Weakref.PropsWkd2
 import PyLean.CoreLibs.Misc.Weakref.PropsDeep
 import PyLean.CoreLibs.Misc.Weakref.PropsFin
 import PyLean.CoreLibs.Misc.Getopt.Props
+import PyLean.CoreLibs.Misc.Getopt.RoundTrip
 
 /-! Registry for the `Misc` area of CoreLibs: Lib/contextlib.py, Lib/numbers.py, Lib/keyword.py, Lib/types.py, Lib/weakref.py, Lib/graphlib.py, Lib/sched.py, Lib/queue.py, Lib/getopt.py, CPython 3.15.2. -/
 
@@ -860,6 +861,18 @@ def getoptEntries : List Entry := [
     statement := "long_has_args(opt, longopts): an exact entry wins in the order opt, opt=, opt=?; otherwise a prefix of exactly one entry gets that entry's name and kind; a prefix of none raises GetoptError 'option --<opt> not recognized', of two or more GetoptError naming them all in order; every GetoptError has args (msg, opt), and the assert never fails."
     source := "docs: getopt (\"Long options on the command line can be recognized so long as they provide a prefix of the option name that matches exactly one of the accepted options.\"), docs: GetoptError"
     status := .proven, prop := ``Getopt.LongHasArgsSpec, thm := some ``Getopt.longHasArgsSpec_proven
+    notes := getoptScope },
+  { id := "misc-getopt-round-trip", pyFile := "Lib/getopt.py"
+    pyFns := ["getopt", "do_shorts", "short_has_arg", "do_longs", "long_has_args"]
+    statement := "For every shortopts, longopts and list of declared options written as the docs describe (short clusters, a required value as the next argument, an optional value attached, long names, a required value as the next argument, an optional one after '='), followed by '--' and any arguments, getopt returns exactly those (option, value) pairs in order and the arguments after '--'."
+    source := "docs: getopt (\"Each option-and-value pair returned has the option as its first element, prefixed with a hyphen for short options ... or two hyphens for long options ..., and the option argument as its second element, or an empty string if the option has no argument. The options occur in the list in the same order in which they were found\")"
+    status := .proven, prop := ``Getopt.GetoptRoundTrip, thm := some ``Getopt.getoptRoundTrip_proven
+    notes := getoptScope ++ " Clusters put the options without an argument first; the first letter after '-' is not '-' and long names have no '=', since getopt reads those differently. A long option that requires an argument is written with it as the next argument, so --name=value for it is not covered here (the difftest covers it)." },
+  { id := "misc-getopt-missing-arg-errors", pyFile := "Lib/getopt.py"
+    pyFns := ["do_shorts", "do_longs", "GetoptError.__init__"]
+    statement := "do_shorts raises GetoptError 'option -<d> requires argument' for a required-argument letter ending a cluster with no argument left, and 'option -<e> not recognized' for an undeclared letter, both with the cluster's earlier options left in the caller's opts; do_longs raises 'option --<n> requires argument' with no value left and 'option --<n> must not have an argument' for n=value on an option without one; every GetoptError has opt the option and args (msg, opt)."
+    source := "docs: GetoptError (\"raised when an unrecognized option is found in the argument list or when an option requiring an argument is given none ... For long options, an argument given to an option which does not require one will also cause this exception to be raised.\")"
+    status := .proven, prop := ``Getopt.MissingArgErrors, thm := some ``Getopt.missingArgErrors_proven
     notes := getoptScope }
 ]
 
