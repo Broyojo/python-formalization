@@ -5709,6 +5709,9 @@ misc-finalize-init	proven	Lib/weakref.py	finalize.__init__,finalize.__repr__
 misc-finalize-select	proven	Lib/weakref.py	finalize._select_for_exit
 misc-finalize-exitfunc	proven	Lib/weakref.py	finalize._exitfunc
 misc-finalize-exitfunc-paths	proven	Lib/weakref.py	finalize._exitfunc
+misc-getopt-posix-twin	proven	Lib/getopt.py	getopt,gnu_getopt
+misc-getopt-short-has-arg	proven	Lib/getopt.py	short_has_arg,GetoptError.__init__
+misc-getopt-long-has-args	proven	Lib/getopt.py	long_has_args,GetoptError.__init__
 calstat-calendar-text-formatday-exact	proven	calendar.py	TextCalendar.formatday
 calstat-calendar-text-formatweek-exact	proven	calendar.py	TextCalendar.formatweek,TextCalendar.prweek
 calstat-calendar-text-formatweekday-exact	proven	calendar.py	TextCalendar.formatweekday

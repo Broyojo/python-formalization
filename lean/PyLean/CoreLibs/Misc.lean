@@ -13,8 +13,9 @@ import PyLean.CoreLibs.Misc.Contextlib.DecoProps
 import PyLean.CoreLibs.Misc.Weakref.PropsWkd2
 import PyLean.CoreLibs.Misc.Weakref.PropsDeep
 import PyLean.CoreLibs.Misc.Weakref.PropsFin
+import PyLean.CoreLibs.Misc.Getopt.Props
 
-/-! Registry for the `Misc` area of CoreLibs: Lib/contextlib.py, Lib/numbers.py, Lib/keyword.py, Lib/types.py, Lib/weakref.py, Lib/graphlib.py, Lib/sched.py, Lib/queue.py, CPython 3.15.2. -/
+/-! Registry for the `Misc` area of CoreLibs: Lib/contextlib.py, Lib/numbers.py, Lib/keyword.py, Lib/types.py, Lib/weakref.py, Lib/graphlib.py, Lib/sched.py, Lib/queue.py, Lib/getopt.py, CPython 3.15.2. -/
 
 namespace PyLean.CoreLibs.Misc
 
@@ -839,8 +840,31 @@ def weakrefEntries : List Entry := [
     status := .proven, prop := ``Weakref.Fin.ExitfuncPaths, thm := some ``Weakref.Fin.exitfuncPaths_proven }
 ]
 
+def getoptScope : String := "Scope: Lib/getopt.py, 3.15.2. A str is its code points (lone surrogates included). args is a list of str, shortopts a str; longopts a str or any object list() iterates, whose iteration ends or raises (the TypeError of a non-iterable included) and whose items are str; os.environ.get(\"POSIXLY_CORRECT\") is an input; gettext is the identity (no messages catalog for the locale). A GetoptError is its msg, opt and args after __init__; str() of it is msg (GetoptError.__str__ returns self.msg). do_shorts appends to the caller's opts in place, so the list's contents are part of its outcome, also when it raises. Subclasses of str and list that override methods are out of scope. Difftest (difftest/corelibs_diff.py, misc area, misc.getopt): every module-level function called directly, getopt and gnu_getopt on random command lines over edge characters (':', '-', '+', '=', '?', non-ASCII, a surrogate) and on command lines built from declared options (clusters, attached and separate values, long names and their prefixes, '=' values, '--', '-'), longopts as str, list, tuple, a raising generator and an int, POSIXLY_CORRECT unset, empty or set, shortopts with a leading '-' or '+', GetoptError(msg[, opt]); compared: options, remaining arguments, whether getopt's remaining list is args itself, the caller's opts after do_longs/do_shorts, and every exception's class and message, with msg, opt, args and str() of a GetoptError: 50000/50000 on seeds 1, 2, 3."
+
+def getoptEntries : List Entry := [
+  { id := "misc-getopt-posix-twin", pyFile := "Lib/getopt.py"
+    pyFns := ["getopt", "gnu_getopt"]
+    statement := "gnu_getopt(args, '+' + s, l) and, with POSIXLY_CORRECT set and s not starting with '-' or '+', gnu_getopt(args, s, l) give what getopt(args, s, l) gives: the same options, remaining arguments and exceptions, for every args, s, l."
+    source := "docs: gnu_getopt (\"If the first character of the option string is '+', or if the environment variable POSIXLY_CORRECT is set, then option processing stops as soon as a non-option argument is encountered.\")"
+    status := .proven, prop := ``Getopt.GnuPosixTwin, thm := some ``Getopt.gnuPosixTwin_proven
+    notes := getoptScope ++ " Only the identity of the remaining list differs: getopt returns args itself when it parses no option." },
+  { id := "misc-getopt-short-has-arg", pyFile := "Lib/getopt.py"
+    pyFns := ["short_has_arg", "GetoptError.__init__"]
+    statement := "short_has_arg(opt, shortopts): a one-letter opt other than ':' that occurs in shortopts gets False, True or '?' by the colons after its first occurrence (none, one, two or more); any other opt raises GetoptError with msg 'option -<opt> not recognized', opt and args (msg, opt)."
+    source := "docs: getopt (\"options that require an argument followed by a colon (':') and options that accept an optional argument followed by two colons ('::')\"), docs: GetoptError"
+    status := .proven, prop := ``Getopt.ShortHasArgSpec, thm := some ``Getopt.shortHasArgSpec_proven
+    notes := getoptScope },
+  { id := "misc-getopt-long-has-args", pyFile := "Lib/getopt.py"
+    pyFns := ["long_has_args", "GetoptError.__init__"]
+    statement := "long_has_args(opt, longopts): an exact entry wins in the order opt, opt=, opt=?; otherwise a prefix of exactly one entry gets that entry's name and kind; a prefix of none raises GetoptError 'option --<opt> not recognized', of two or more GetoptError naming them all in order; every GetoptError has args (msg, opt), and the assert never fails."
+    source := "docs: getopt (\"Long options on the command line can be recognized so long as they provide a prefix of the option name that matches exactly one of the accepted options.\"), docs: GetoptError"
+    status := .proven, prop := ``Getopt.LongHasArgsSpec, thm := some ``Getopt.longHasArgsSpec_proven
+    notes := getoptScope }
+]
+
 def entries : List Entry :=
   graphlibEntries ++ schedEntries ++ queueEntries ++ numbersEntries ++ keywordEntries ++
-    typesEntries ++ contextlibEntries ++ weakrefEntries
+    typesEntries ++ contextlibEntries ++ weakrefEntries ++ getoptEntries
 
 end PyLean.CoreLibs.Misc
