@@ -13,7 +13,8 @@ covers the `TypeError` of a non-iterable; its items are `str`. `os.environ.get("
 is an input (`env`). `args` and `env` are their values when `getopt` or `gnu_getopt` reads them,
 after `list(longopts)` has run (Lib/getopt.py:79-83, 111-130): an iteration that runs code can
 change the caller's `args` list or `os.environ`, and the model starts from what it left, with
-`args` still a list of `str`. `gettext` returns its argument: there is no `messages` catalog for the locale,
+`args` still a list of `str`. `isinstance(longopts, str)` is true exactly for a `str`: an object
+whose `__class__` claims `str` (Lib/getopt.py:79, 111) is out of scope. `gettext` returns its argument: there is no `messages` catalog for the locale,
 as on a default install. Subclasses of `str` and `list` that override methods are out of scope.
 
 What the functions raise is an `Err`: a `GetoptError` instance after `__init__` (`GErr`: its
