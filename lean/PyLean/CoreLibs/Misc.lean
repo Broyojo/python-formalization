@@ -16,6 +16,7 @@ import PyLean.CoreLibs.Misc.Weakref.PropsFin
 import PyLean.CoreLibs.Misc.Getopt.Props
 import PyLean.CoreLibs.Misc.Getopt.RoundTrip
 import PyLean.CoreLibs.Misc.Getopt.InOrder
+import PyLean.CoreLibs.Misc.Getopt.Raises
 
 /-! Registry for the `Misc` area of CoreLibs: Lib/contextlib.py, Lib/numbers.py, Lib/keyword.py, Lib/types.py, Lib/weakref.py, Lib/graphlib.py, Lib/sched.py, Lib/queue.py, Lib/getopt.py, CPython 3.15.2. -/
 
@@ -880,7 +881,13 @@ def getoptEntries : List Entry := [
     statement := "For every args, s without a leading '-' or '+', longopts and POSIXLY_CORRECT unset or empty, gnu_getopt(args, '-' + s, l) and gnu_getopt(args, s, l) raise the same exception, or both return: then the first has the second's (option, value) pairs in order, its (None, [...]) entries are non-empty, and their arguments followed by its remaining list are the second's remaining list."
     source := "docs: gnu_getopt (\"option and non-option arguments may be intermixed\"; \"If the first character of the option string is '-', non-option arguments that are followed by options are added to the list of option-and-value pairs as a pair that has None as its first element and the list of non-option arguments as its second element.\")"
     status := .proven, prop := ``Getopt.InOrderTwin, thm := some ``Getopt.inOrderTwin_proven
-    notes := getoptScope }
+    notes := getoptScope },
+  { id := "misc-getopt-only-getopt-error", pyFile := "Lib/getopt.py"
+    pyFns := ["getopt", "gnu_getopt", "do_longs", "do_shorts"]
+    statement := "For every args, shortopts, environment and longopts that list() accepts, an exception from getopt or gnu_getopt is a GetoptError: long_has_args's assert never fails, nothing else is raised, and the loops end."
+    source := "docs: GetoptError; invariant: no hang, no internal error"
+    status := .proven, prop := ``Getopt.OnlyGetoptError, thm := some ``Getopt.onlyGetoptError_proven
+    notes := getoptScope ++ " A longopts that list() rejects (a non-iterable, an iterator that raises) raises that exception first; that path is in the model and the difftest, not in this statement." }
 ]
 
 def entries : List Entry :=
