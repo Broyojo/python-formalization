@@ -10,7 +10,10 @@ bytes in `sys.argv`) are in scope. `-` is 45, `:` 58, `=` 61, `?` 63 and `+` 43.
 Scope: `args` is a list of `str` and `shortopts` a `str`. `longopts` is a `str` or any other
 object, which `list()` turns into its items (`LongArg`): the iteration can end or raise, which
 covers the `TypeError` of a non-iterable; its items are `str`. `os.environ.get("POSIXLY_CORRECT")`
-is an input (`env`). `gettext` returns its argument: there is no `messages` catalog for the locale,
+is an input (`env`). `args` and `env` are their values when `getopt` or `gnu_getopt` reads them,
+after `list(longopts)` has run (Lib/getopt.py:79-83, 111-130): an iteration that runs code can
+change the caller's `args` list or `os.environ`, and the model starts from what it left, with
+`args` still a list of `str`. `gettext` returns its argument: there is no `messages` catalog for the locale,
 as on a default install. Subclasses of `str` and `list` that override methods are out of scope.
 
 What the functions raise is an `Err`: a `GetoptError` instance after `__init__` (`GErr`: its
