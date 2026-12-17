@@ -4,6 +4,7 @@ import PyLean.CoreLibs.Misc.Sched.Diff
 import PyLean.CoreLibs.Misc.Queue.Diff
 import PyLean.CoreLibs.Misc.Numbers.Diff
 import PyLean.CoreLibs.Misc.Keyword
+import PyLean.CoreLibs.Misc.Getopt.Diff
 import PyLean.CoreLibs.Misc.Types.Diff
 import PyLean.CoreLibs.Misc.Contextlib.Diff
 import PyLean.CoreLibs.Misc.Weakref.Diff
@@ -22,6 +23,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   | "queue" => Queue.runCase j
   | "numbers" => Numbers.runCase j
   | "keyword" => Keyword.runCase j
+  | "getopt" => Getopt.runCase j
   | "types" => Types.runCase j
   | "ctx" => Contextlib.runCase j
   | "weakref" => Weakref.runCase j
