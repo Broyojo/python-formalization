@@ -17,7 +17,7 @@ Core libraries, CPython 3.15.2. One area per group of source files:
 * `Functools`: Lib/functools.py, Modules/_functoolsmodule.c
 * `Operator`: Lib/operator.py, Modules/_operator.c, Lib/copy.py, Lib/abc.py
 * `EnumDC`: Lib/enum.py, Lib/dataclasses.py
-* `Misc`: Lib/contextlib.py, Lib/numbers.py, Lib/keyword.py, Lib/types.py, Lib/weakref.py, Lib/graphlib.py, Lib/sched.py, Lib/queue.py
+* `Misc`: Lib/contextlib.py, Lib/numbers.py, Lib/keyword.py, Lib/types.py, Lib/weakref.py, Lib/graphlib.py, Lib/sched.py, Lib/queue.py, Lib/getopt.py
 * `CalStat`: Lib/calendar.py, Lib/statistics.py
 * `Rand`: Lib/random.py, Modules/_randommodule.c
 * `Warn`: Python/_warnings.c, Lib/_py_warnings.py (`warn_explicit`)

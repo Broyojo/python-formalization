@@ -11365,7 +11365,7 @@ def enumdc_d1run(case):
     raise ValueError(fn)
 # ====== END AREA enumdc ======
 
-# ====== BEGIN AREA misc (Lib/contextlib.py, Lib/numbers.py, Lib/keyword.py, Lib/types.py, Lib/weakref.py, Lib/graphlib.py, Lib/sched.py, Lib/queue.py) ======
+# ====== BEGIN AREA misc (Lib/contextlib.py, Lib/numbers.py, Lib/keyword.py, Lib/types.py, Lib/weakref.py, Lib/graphlib.py, Lib/sched.py, Lib/queue.py, Lib/getopt.py) ======
 # Everything for this area stays between these two markers; prefix top-level names with misc_.
 import graphlib as misc_graphlib  # noqa: E402
 
@@ -14479,12 +14479,239 @@ def misc_run_cdeco(case):
     return out
 
 
+# --- getopt ---
+# A str travels as its code points. Every module-level function of Lib/getopt.py is run directly:
+# getopt, gnu_getopt (POSIXLY_CORRECT unset, empty or set), do_longs and do_shorts (the caller's
+# opts list afterwards, also when they raise), long_has_args, short_has_arg, GetoptError(...).
+
+import getopt as misc_getopt  # noqa: E402
+
+MISC_GO_CHARS = ["a", "b", "c", "x", "C", ":", ":", "-", "+", "=", "?", "é", "\udc80", ";", "W"]
+MISC_GO_NAMES = ["foo", "foo=", "foo=?", "fo", "foobar", "foobar=", "frob", "f", "", "=", "=?", "a=b",
+                 "b", "bar=?", "bar=", "color=?", "é", "\udc80x", "-x", "foo:", "foo=x?"]
+MISC_GO_SHORTS = ["a", "a:", "a::", "ab:c::", "abc:d:", "C::", "x:", "a:b", "a:::", "aa:", ":a", "-a",
+                  "+a:", "é:", "\udc80", "a:-", "W;", "abcx"]
+MISC_GO_ARGS = ["-", "--", "---", "", "x", "a1", "-a", "-b", "-c", "-x", "-C", "-:", "--:", "-ab",
+                "-abc", "-a1", "-ac", "-ax", "-ba", "-é", "-\udc80", "-Con", "--foo", "--fo", "--f",
+                "--foo=", "--foo=1", "--=", "--=x", "--foo=bar=baz", "--frob", "--foobar", "--b",
+                "--é", "--bar", "--bar=?", "--color", "--color=off", "-+", "-=", "-?", "-W", "--a=b"]
+
+
+def misc_go_s(rng, chars, n):
+    return "".join(rng.choice(chars) for _ in range(rng.randint(0, n)))
+
+
+def misc_go_shortopts(rng):
+    k = rng.random()
+    if k < 0.1:
+        s = ""
+    elif k < 0.6:
+        s = rng.choice(MISC_GO_SHORTS)
+    else:
+        s = misc_go_s(rng, MISC_GO_CHARS, 6)
+    if rng.random() < 0.25:
+        s = rng.choice(["-", "+", "-+", "+-"]) + s
+    return s
+
+
+def misc_go_name(rng):
+    if rng.random() < 0.7:
+        return rng.choice(MISC_GO_NAMES)
+    return misc_go_s(rng, ["f", "o", "b", "=", "?", "-", "é"], 5)
+
+
+def misc_go_arg(rng):
+    k = rng.random()
+    if k < 0.6:
+        return rng.choice(MISC_GO_ARGS)
+    if k < 0.75:
+        return "-" + misc_go_s(rng, MISC_GO_CHARS, 4)
+    if k < 0.9:
+        a = "--" + misc_go_name(rng).rstrip("=?")
+        return a + ("=" + misc_go_s(rng, MISC_GO_CHARS, 3) if rng.random() < 0.4 else "")
+    return misc_go_s(rng, MISC_GO_CHARS + ["1", " "], 4)
+
+
+def misc_go_cps(s):
+    return [ord(ch) for ch in s]
+
+
+def misc_go_str(c):
+    return "".join(map(chr, c))
+
+
+def misc_go_names(rng):
+    return [misc_go_name(rng) for _ in range(rng.choice([0, 1, 1, 2, 2, 3, 4, 6]))]
+
+
+def misc_go_lospec(rng):
+    k = rng.random()
+    if k < 0.12:
+        return {"s": misc_go_cps(misc_go_name(rng))}
+    items = [misc_go_cps(n) for n in misc_go_names(rng)]
+    if k < 0.17:
+        return {"l": [], "stop": "type"}
+    if k < 0.22:
+        return {"l": items, "stop": "value"}
+    return {"l": items, "stop": None, "tuple": rng.random() < 0.1}
+
+
+def misc_go_coherent(rng):
+    """Declared options and a command line built mostly from them: clusters, attached and
+    separate values, long names, their prefixes and = values, '--', '-' and operands."""
+    so = rng.choice(["ab:c::", "abc:d:", "C::x", "a:b", "ax:", "a::b:c"])
+    lo = rng.sample(["foo", "foo=", "frob=?", "foobar", "color=?", "bar=", "b", "output-file="],
+                    rng.randint(0, 4))
+    shorts = [ch for ch in so if ch != ":"]
+    args = []
+    for _ in range(rng.randint(0, 7)):
+        k = rng.random()
+        if k < 0.45 and shorts:
+            a = "-" + "".join(rng.choice(shorts) for _ in range(rng.randint(1, 3)))
+            args.append(a + (rng.choice(["v", "", "-x", "=1"]) if rng.random() < 0.3 else ""))
+        elif k < 0.75 and lo:
+            name = rng.choice(lo).rstrip("=?")
+            name = name[:rng.randint(1, len(name))] if rng.random() < 0.3 else name
+            args.append("--" + name + (rng.choice(["=", "=v", "=-a"]) if rng.random() < 0.35 else ""))
+        elif k < 0.8:
+            args.append(rng.choice(["--", "-"]))
+        else:
+            args.append(rng.choice(["x", "a1", "", "-z", "--zz", "v"]))
+    if rng.random() < 0.25:
+        so = rng.choice(["-", "+"]) + so
+    return args, so, lo
+
+
+def misc_gen_getopt(rng):
+    op = rng.choices(["getopt", "gnu", "longs", "shorts", "lha", "sha", "err"],
+                     [30, 30, 10, 10, 8, 8, 4])[0]
+    case = {"fn": "misc.getopt", "op": op}
+    args = [misc_go_cps(misc_go_arg(rng)) for _ in range(rng.choice([0, 1, 2, 3, 4, 5, 6, 8]))]
+    if op in ("getopt", "gnu") and rng.random() < 0.5:
+        cargs, so, lo = misc_go_coherent(rng)
+        case.update(args=[misc_go_cps(a) for a in cargs], so=misc_go_cps(so),
+                    lo={"s": misc_go_cps(lo[0])} if len(lo) == 1 and rng.random() < 0.3
+                    else {"l": [misc_go_cps(n) for n in lo], "stop": None})
+        if op == "gnu":
+            case["env"] = rng.choice([None, None, None, [], misc_go_cps("1")])
+    elif op in ("getopt", "gnu"):
+        case.update(args=args, so=misc_go_cps(misc_go_shortopts(rng)), lo=misc_go_lospec(rng))
+        if op == "gnu":
+            case["env"] = rng.choice([None, None, None, [], misc_go_cps("1"), misc_go_cps("0")])
+    elif op in ("longs", "shorts"):
+        opts = [[misc_go_cps("-a"), misc_go_cps("v")], [None, [misc_go_cps("p")]]][:rng.randint(0, 2)]
+        if op == "longs":
+            opt = misc_go_arg(rng)[2:] if rng.random() < 0.7 else misc_go_s(rng, MISC_GO_CHARS, 5)
+            case.update(opts=opts, opt=misc_go_cps(opt), lo=[misc_go_cps(n) for n in misc_go_names(rng)],
+                        args=args)
+        else:
+            opt = misc_go_arg(rng)[1:] if rng.random() < 0.7 else misc_go_s(rng, MISC_GO_CHARS, 5)
+            case.update(opts=opts, opt=misc_go_cps(opt), so=misc_go_cps(misc_go_shortopts(rng)), args=args)
+    elif op == "lha":
+        opt = misc_go_name(rng) if rng.random() < 0.5 else misc_go_s(rng, ["f", "o", "b", "=", "?", "r"], 4)
+        case.update(opt=misc_go_cps(opt), lo=[misc_go_cps(n) for n in misc_go_names(rng)])
+    elif op == "sha":
+        opt = rng.choice(MISC_GO_CHARS) if rng.random() < 0.8 else misc_go_s(rng, MISC_GO_CHARS, 3)
+        case.update(opt=misc_go_cps(opt), so=misc_go_cps(misc_go_shortopts(rng)))
+    else:
+        case.update(msg=misc_go_cps(misc_go_arg(rng)),
+                    opt=None if rng.random() < 0.4 else misc_go_cps(misc_go_name(rng)))
+    return case
+
+
+def misc_go_lo(spec):
+    if "s" in spec:
+        return misc_go_str(spec["s"])
+    items = [misc_go_str(x) for x in spec["l"]]
+    if spec["stop"] == "type":
+        return 5
+    if spec["stop"] == "value":
+        def gen():
+            yield from items
+            raise ValueError("boom")
+        return gen()
+    return tuple(items) if spec.get("tuple") else items
+
+
+def misc_go_enc_opts(opts):
+    return [[None, [misc_go_cps(a) for a in v]] if n is None else [misc_go_cps(n), misc_go_cps(v)]
+            for n, v in opts]
+
+
+def misc_go_res(thunk):
+    """["ok", v], ["gerr", msg, opt, args, str(e)] or ["exc", class, message]."""
+    try:
+        return ["ok", thunk()]
+    except misc_getopt.GetoptError as e:
+        return ["gerr", misc_go_cps(e.msg), misc_go_cps(e.opt), [misc_go_cps(a) for a in e.args],
+                misc_go_cps(str(e))]
+    except Exception as e:
+        return ["exc", type(e).__name__, str(e)]
+
+
+def misc_go_has(h):
+    assert h is False or h is True or h == "?", h
+    return h
+
+
+def misc_run_getopt(case):
+    op = case["op"]
+    if op == "err":
+        e = (misc_getopt.GetoptError(misc_go_str(case["msg"])) if case["opt"] is None
+             else misc_getopt.GetoptError(misc_go_str(case["msg"]), misc_go_str(case["opt"])))
+        return {"ok": [misc_go_cps(e.msg), misc_go_cps(e.opt), [misc_go_cps(a) for a in e.args],
+                       misc_go_cps(str(e))]}
+    if op == "sha":
+        return {"ok": misc_go_res(lambda: misc_go_has(
+            misc_getopt.short_has_arg(misc_go_str(case["opt"]), misc_go_str(case["so"]))))}
+    if op == "lha":
+        def lha():
+            h, n = misc_getopt.long_has_args(misc_go_str(case["opt"]), [misc_go_str(x) for x in case["lo"]])
+            return [misc_go_has(h), misc_go_cps(n)]
+        return {"ok": misc_go_res(lha)}
+    args = [misc_go_str(a) for a in case["args"]]
+    if op in ("longs", "shorts"):
+        opts = [(None if n is None else misc_go_str(n),
+                 [misc_go_str(a) for a in v] if n is None else misc_go_str(v)) for n, v in case["opts"]]
+        opt = misc_go_str(case["opt"])
+
+        def direct():
+            if op == "longs":
+                ro, ra = misc_getopt.do_longs(opts, opt, [misc_go_str(x) for x in case["lo"]], args)
+            else:
+                ro, ra = misc_getopt.do_shorts(opts, opt, misc_go_str(case["so"]), args)
+            return [ro is opts, [misc_go_cps(a) for a in ra]]
+        res = misc_go_res(direct)
+        return {"ok": [res, misc_go_enc_opts(opts)]}
+    so = misc_go_str(case["so"])
+    lo = misc_go_lo(case["lo"])
+    if op == "getopt":
+        def run():
+            o, r = misc_getopt.getopt(args, so, lo)
+            return [misc_go_enc_opts(o), [misc_go_cps(a) for a in r], r is args]
+        return {"ok": misc_go_res(run)}
+    saved = os.environ.pop("POSIXLY_CORRECT", None)
+    if case["env"] is not None:
+        os.environ["POSIXLY_CORRECT"] = misc_go_str(case["env"])
+    try:
+        def run_gnu():
+            o, r = misc_getopt.gnu_getopt(args, so, lo)
+            return [misc_go_enc_opts(o), [misc_go_cps(a) for a in r]]
+        return {"ok": misc_go_res(run_gnu)}
+    finally:
+        os.environ.pop("POSIXLY_CORRECT", None)
+        if saved is not None:
+            os.environ["POSIXLY_CORRECT"] = saved
+
+
 MISC_GENS = [misc_gen_graphlib, misc_gen_sched, misc_gen_queue, misc_gen_numbers,
-             misc_gen_keyword, misc_gen_types, misc_gen_ctx, misc_gen_weakref, misc_gen_cdeco]
+             misc_gen_keyword, misc_gen_types, misc_gen_ctx, misc_gen_weakref, misc_gen_cdeco,
+             misc_gen_getopt]
 MISC_RUNS = {"misc.graphlib": misc_run_graphlib, "misc.sched": misc_run_sched,
              "misc.queue": misc_run_queue, "misc.numbers": misc_run_numbers,
              "misc.keyword": misc_run_keyword, "misc.types": misc_run_types,
-             "misc.ctx": misc_run_ctx, "misc.weakref": misc_run_weakref}
+             "misc.ctx": misc_run_ctx, "misc.weakref": misc_run_weakref,
+             "misc.getopt": misc_run_getopt}
 
 
 MISC_ONLY = os.environ.get("MISC_ONLY")
