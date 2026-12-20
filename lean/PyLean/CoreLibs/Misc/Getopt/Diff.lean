@@ -40,15 +40,36 @@ def optJ (j : Json) : Except String Opt := do
 
 def optsJ (j : Json) : Except String (List Opt) := do (← j.getArr?).toList.mapM optJ
 
-/-- `{"s": str}` or `{"l": [str], "stop": null | "value" | "type"}`. -/
+/-- The `GetoptError` that `misc_go_mkgerr` makes: `GetoptError(msg[, opt])` (`init`), then `msg`
+and `opt` reversed and `args` reassigned (`set`), or `msg` and `opt` deleted so that the class's
+`''` shows (`del`); or `GetoptError.__new__(GetoptError, *args)` without `__init__` (`new`). -/
+def gerrJ (g : Json) : Except String GErr := do
+  let kind ← getStr g "kind"
+  let msg ← strJ (← field g "msg")
+  let opt : Option Str := match g.getObjVal? "opt" with
+    | .ok .null | .error _ => none
+    | .ok v => (strJ v).toOption
+  match kind, opt with
+  | "init", none => return GErr.init msg
+  | "init", some o => return GErr.init msg o
+  | "set", some o =>
+    return { msg := msg.reverse, opt := o.reverse, args := ← strsJ (← field g "args") }
+  | "del", some o => return { msg := [], opt := [], args := [msg, o] }
+  | "new", _ => return { msg := [], opt := [], args := ← strsJ (← field g "args") }
+  | _, _ => throw s!"bad GetoptError spec {kind}"
+
+/-- `{"s": str}` or `{"l": [str], "stop": null | "value" | "type" | "gerr"}`; for `"gerr"`, `"g"`
+is the `GetoptError` that a generator after its items, a `__len__` or a `__class__` raises. -/
 def longJ (j : Json) : Except String LongArg := do
   match j.getObjVal? "s" with
   | .ok s => return .str (← strJ s)
   | .error _ =>
     let items ← strsJ (← field j "l")
     match j.getObjVal? "stop" with
-    | .ok (.str "value") => return .iter items (some (.valueError "boom"))
-    | .ok (.str "type") => return .iter items (some (.typeError "'int' object is not iterable"))
+    | .ok (.str "value") => return .iter items (some (.py (.valueError "boom")))
+    | .ok (.str "type") =>
+      return .iter items (some (.py (.typeError "'int' object is not iterable")))
+    | .ok (.str "gerr") => return .iter items (some (.getopt (← gerrJ (← field j "g"))))
     | _ => return .iter items none
 
 def envJ (j : Json) : Except String (Option Str) :=

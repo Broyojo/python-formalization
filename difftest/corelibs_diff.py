@@ -14544,6 +14544,18 @@ def misc_go_names(rng):
     return [misc_go_name(rng) for _ in range(rng.choice([0, 1, 1, 2, 2, 3, 4, 6]))]
 
 
+def misc_go_gerrspec(rng):
+    """A GetoptError for longopts to raise: GetoptError(msg[, opt]) ("init"), then msg, opt and
+    args reassigned ("set") or msg and opt deleted ("del"), or GetoptError.__new__ without
+    __init__ ("new")."""
+    kind = rng.choice(["init", "init", "set", "del", "new"])
+    g = {"kind": kind, "msg": misc_go_cps(misc_go_arg(rng)),
+         "opt": None if kind == "init" and rng.random() < 0.3 else misc_go_cps(misc_go_name(rng))}
+    if kind in ("set", "new"):
+        g["args"] = [misc_go_cps(misc_go_arg(rng)) for _ in range(rng.randint(0, 3))]
+    return g
+
+
 def misc_go_lospec(rng):
     k = rng.random()
     if k < 0.12:
@@ -14553,6 +14565,12 @@ def misc_go_lospec(rng):
         return {"l": [], "stop": "type"}
     if k < 0.22:
         return {"l": items, "stop": "value"}
+    if k < 0.30:
+        # a GetoptError from a generator after its items, from __len__ (list() calls it before
+        # the first item) or from a __class__ property (isinstance looks it up before list())
+        via = rng.choice(["gen", "gen", "len", "cls"])
+        return {"l": items if via == "gen" else [], "stop": "gerr", "via": via,
+                "g": misc_go_gerrspec(rng)}
     return {"l": items, "stop": None, "tuple": rng.random() < 0.1}
 
 
@@ -14630,7 +14648,46 @@ def misc_go_lo(spec):
             yield from items
             raise ValueError("boom")
         return gen()
+    if spec["stop"] == "gerr":
+        err = misc_go_mkgerr(spec["g"])
+        if spec["via"] == "len":
+            class Lo:
+                def __iter__(self):
+                    return iter(items)
+
+                def __len__(self):
+                    raise err
+            return Lo()
+        if spec["via"] == "cls":
+            class Lo:
+                @property
+                def __class__(self):
+                    raise err
+
+                def __iter__(self):
+                    return iter(items)
+            return Lo()
+
+        def gen():
+            yield from items
+            raise err
+        return gen()
     return tuple(items) if spec.get("tuple") else items
+
+
+def misc_go_mkgerr(g):
+    kind = g["kind"]
+    if kind == "new":
+        return misc_getopt.GetoptError.__new__(misc_getopt.GetoptError, *map(misc_go_str, g["args"]))
+    msg = misc_go_str(g["msg"])
+    e = (misc_getopt.GetoptError(msg) if g["opt"] is None
+         else misc_getopt.GetoptError(msg, misc_go_str(g["opt"])))
+    if kind == "set":
+        e.msg, e.opt = misc_go_str(g["msg"])[::-1], misc_go_str(g["opt"])[::-1]
+        e.args = [misc_go_str(a) for a in g["args"]]
+    elif kind == "del":
+        del e.msg, e.opt
+    return e
 
 
 def misc_go_enc_opts(opts):

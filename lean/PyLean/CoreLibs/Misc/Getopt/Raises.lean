@@ -3,8 +3,8 @@ import PyLean.CoreLibs.Misc.Getopt.Props
 /-!
 `getopt` and `gnu_getopt` raise only `GetoptError` for a `longopts` that is a `str` or a list of
 `str`: no `AssertionError` from `long_has_args`, no other exception, and the loops end (the model's
-fuel, one step per argument, never runs out). A `longopts` whose iteration raises makes both raise
-that exception.
+fuel, one step per argument, never runs out). A `longopts` whose `list()` raises makes both raise
+that exception, a `GetoptError` with its `msg`, `opt` and `args` as they are.
 -/
 
 namespace PyLean.CoreLibs.Misc.Getopt
@@ -17,16 +17,18 @@ neither hangs nor leaks an internal error. For every `args`, `shortopts`, enviro
 `longopts` that is a `str` or a list of `str` (docs of `getopt`: "longopts, if specified, must be a
 list of strings", "If longopts is a string it gets treated as a list of a single element"), an
 exception from `getopt` or `gnu_getopt` is a `GetoptError`: no `AssertionError` from
-`long_has_args`, nothing else, and the loops end. For a `longopts` whose iteration gives any items
-and then raises `e` (a non-iterable's `TypeError` included), both raise `e`, whatever `args`,
-`shortopts` and the environment are: `list(longopts)` runs before any of them is read
-(Lib/getopt.py:79-82, 111-114). -/
+`long_has_args`, nothing else, and the loops end. For a `longopts` whose `list()` gives any items
+and then raises `e` (a non-iterable's `TypeError` and a `__class__` that raises in `isinstance`
+included), both raise `e`, whatever `args`, `shortopts` and the environment are: `list(longopts)`
+runs before any of them is read (Lib/getopt.py:79-82, 111-114). `e` is any `Err`: a `GetoptError`
+reaches the caller with the `msg`, `opt` and `args` it has, which need not be what `__init__` set,
+and another exception as itself. -/
 def OnlyGetoptError : Prop :=
   (∀ args s l lo, LongoptsGive l lo → ∀ e, getopt args s l = .error e → ∃ g, e = .getopt g) ∧
   (∀ args s l lo env, LongoptsGive l lo → ∀ e, gnuGetopt args s l env = .error e →
     ∃ g, e = .getopt g) ∧
-  (∀ args s xs e, getopt args s (.iter xs (some e)) = .error (.py e)) ∧
-  (∀ args s xs e env, gnuGetopt args s (.iter xs (some e)) env = .error (.py e))
+  (∀ args s xs (e : Err), getopt args s (.iter xs (some e)) = .error e) ∧
+  (∀ args s xs (e : Err) env, gnuGetopt args s (.iter xs (some e)) env = .error e)
 
 @[simp] theorem pure_ok_r {α : Type} (a : α) : (pure a : G α) = .ok a := rfl
 

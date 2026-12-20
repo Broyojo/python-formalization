@@ -42,7 +42,7 @@ def textNotUnique (o : Str) (ps : List Str) : Str :=
 def errOf (msg opt : Str) : Err := .getopt { msg := msg, opt := opt, args := [msg, opt] }
 
 /-- `longopts` as the docs describe it, with `lo` the names `getopt` and `gnu_getopt` go by: a list
-of `str` (any object whose iteration gives the items `lo` and ends), or a `str` `n` (docs: "If
+of `str` (any object whose `list()` gives the items `lo` and returns), or a `str` `n` (docs: "If
 longopts is a string it gets treated as a list of a single element."). -/
 def LongoptsGive (l : LongArg) (lo : List Str) : Prop :=
   l = .iter lo none ∨ ∃ n, l = .str n ∧ lo = [n]

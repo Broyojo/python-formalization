@@ -5712,8 +5712,8 @@ misc-finalize-exitfunc-paths	proven	Lib/weakref.py	finalize._exitfunc
 misc-getopt-posix-twin	proven	Lib/getopt.py	getopt,gnu_getopt,do_longs,long_has_args,do_shorts,short_has_arg
 misc-getopt-short-has-arg	proven	Lib/getopt.py	short_has_arg,GetoptError.__init__
 misc-getopt-long-has-args	proven	Lib/getopt.py	long_has_args,GetoptError.__init__
-misc-getopt-round-trip	proven	Lib/getopt.py	getopt,do_shorts,short_has_arg,do_longs,long_has_args
-misc-getopt-gnu-round-trip	proven	Lib/getopt.py	gnu_getopt,do_shorts,short_has_arg,do_longs,long_has_args
+misc-getopt-round-trip	proven	Lib/getopt.py	getopt,do_shorts,short_has_arg,do_longs,long_has_args,GetoptError.__init__
+misc-getopt-gnu-round-trip	proven	Lib/getopt.py	gnu_getopt,do_shorts,short_has_arg,do_longs,long_has_args,GetoptError.__init__
 misc-getopt-missing-arg-errors	proven	Lib/getopt.py	do_shorts,short_has_arg,do_longs,long_has_args,GetoptError.__init__
 misc-getopt-in-order-twin	proven	Lib/getopt.py	gnu_getopt,do_longs,long_has_args,do_shorts,short_has_arg
 misc-getopt-only-getopt-error	proven	Lib/getopt.py	getopt,gnu_getopt,do_longs,long_has_args,do_shorts,short_has_arg,GetoptError.__init__

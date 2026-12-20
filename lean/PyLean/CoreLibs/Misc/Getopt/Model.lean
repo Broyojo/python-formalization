@@ -8,18 +8,32 @@ A `str` is its code points (`Str`), so lone surrogates (what `os.fsdecode` gives
 bytes in `sys.argv`) are in scope. `-` is 45, `:` 58, `=` 61, `?` 63 and `+` 43.
 
 Scope: `args` is a list of `str` and `shortopts` a `str`. `longopts` is a `str` or any other
-object, which `list()` turns into its items (`LongArg`): the iteration can end or raise, which
-covers the `TypeError` of a non-iterable; its items are `str`. `os.environ.get("POSIXLY_CORRECT")`
-is an input (`env`). `args` and `env` are their values when `getopt` or `gnu_getopt` reads them,
-after `list(longopts)` has run (Lib/getopt.py:79-83, 111-130): an iteration that runs code can
-change the caller's `args` list or `os.environ`, and the model starts from what it left, with
-`args` still a list of `str`. `isinstance(longopts, str)` is true exactly for a `str`: an object
-whose `__class__` claims `str` (Lib/getopt.py:79, 111) is out of scope. `gettext` returns its argument: there is no `messages` catalog for the locale,
-as on a default install. Subclasses of `str` and `list` that override methods are out of scope.
+object (`LongArg`), which `list()` turns into its items, all `str`, and then returns or raises
+after any of them: `iter()` (the `TypeError` of a non-iterable), `__next__`, `__len__` or
+`__length_hint__` can raise, and so can the `__class__` that `isinstance` looks up first, before
+any item. `os.environ.get("POSIXLY_CORRECT")` is an input (`env`). `args` and `env` are their
+values when `getopt` or `gnu_getopt` reads them, after `list(longopts)` has run
+(Lib/getopt.py:79-83, 111-130): an iteration that runs code can change the caller's `args` list
+or `os.environ`, and the model starts from what it left, with `args` still a list of `str`.
+`isinstance(longopts, str)` is true exactly for a `str`: an object whose `__class__` claims `str`
+(Lib/getopt.py:79, 111) is out of scope. `gettext` returns its argument: there is no `messages`
+catalog for the locale, as on a default install. Lib/getopt.py's globals (`GetoptError`, `_`, `os`
+and its functions), the builtins it uses (`isinstance`, `str`, `list`, `len`, `range`,
+`ValueError`) and `os.environ` itself are the ones a fresh import gives, also after `list(longopts)`
+has run: an iteration that rebinds one (as `getopt.GetoptError = KeyError` does) is out of scope,
+one that changes what `os.environ` holds is not. Subclasses of `str` and `list` that override
+methods are out of scope, and so are running out of memory or recursion depth (`MemoryError`,
+`RecursionError`) and exceptions from signal handlers, which any call can raise.
 
-What the functions raise is an `Err`: a `GetoptError` instance after `__init__` (`GErr`: its
-`msg`, `opt` and `args`), or another exception (`.py`). `str()` of a `GetoptError` is its `msg`
-(`GetoptError.__str__`, Lib/getopt.py:44-45).
+What the functions raise is an `Err`: a `GetoptError` (`GErr`: its `msg`, `opt` and `args`), or
+another exception (`.py`, a `PyExc`: its class name and `str()`). Each `GetoptError` that
+Lib/getopt.py raises is as `__init__` leaves it. One that `isinstance` or `list(longopts)` raises
+reaches the caller unchanged, with its `msg`, `opt` and `args` as they are then, whatever happened
+to them since `__init__` (reassigned, deleted so that the class's `''` shows, or never set because
+`__init__` never ran); it is in scope when its class is `GetoptError` itself (a subclass is out of
+scope) and its `msg`, `opt` and every item of its `args` are `str`. Another exception is in scope
+when its `str()` returns and holds no lone surrogate (a Lean `String` holds none). `str()` of a
+`GetoptError` in scope is its `msg` (`GetoptError.__str__`, Lib/getopt.py:44-45).
 -/
 
 namespace PyLean.CoreLibs.Misc.Getopt
@@ -48,7 +62,7 @@ def HasArg.neQ : HasArg → Bool
   | .opt => false
   | _ => true
 
-/-- A `GetoptError` after `__init__`: `self.msg`, `self.opt` and `self.args`. -/
+/-- A `GetoptError`: `self.msg`, `self.opt` and `self.args`. -/
 structure GErr where
   msg : Str
   opt : Str
@@ -78,11 +92,13 @@ inductive Opt where
   | nonopts (args : List Str)
   deriving Repr, DecidableEq, Inhabited
 
-/-- `longopts` as passed: a `str`, or an object whose iteration gives `items` and then ends
-(`stop = none`) or raises `e` (`stop = some e`; a non-iterable raises `TypeError` at once). -/
+/-- `longopts` as passed: a `str`, or another object, which `list()` turns into `items` and then
+returns (`stop = none`) or raises `e` (`stop = some e`), any exception: a `GetoptError` keeps its
+`msg`, `opt` and `args` (`.getopt`). A non-iterable raises `TypeError` before any item, and a
+`__class__` that raises in `isinstance` raises its exception before any item. -/
 inductive LongArg where
   | str (s : Str)
-  | iter (items : List Str) (stop : Option PyExc)
+  | iter (items : List Str) (stop : Option Err)
   deriving Repr, Inhabited
 
 /-- `if isinstance(longopts, str): longopts = [longopts] else: longopts = list(longopts)`,
@@ -90,7 +106,7 @@ Lib/getopt.py:79-82 and 111-114. -/
 def LongArg.toList : LongArg → G (List Str)
   | .str s => .ok [s]
   | .iter items none => .ok items
-  | .iter _ (some e) => .error (.py e)
+  | .iter _ (some e) => .error e
 
 /-- `s.startswith(p, k)` for a non-empty `p`: false when `k > len(s)`. -/
 def startsAt (s p : Str) (k : Nat) : Bool := p.isPrefixOf (s.drop k)
