@@ -5716,7 +5716,7 @@ misc-getopt-round-trip	proven	Lib/getopt.py	getopt,do_shorts,short_has_arg,do_lo
 misc-getopt-gnu-round-trip	proven	Lib/getopt.py	gnu_getopt,do_shorts,short_has_arg,do_longs,long_has_args,GetoptError.__init__
 misc-getopt-missing-arg-errors	proven	Lib/getopt.py	do_shorts,short_has_arg,do_longs,long_has_args,GetoptError.__init__
 misc-getopt-in-order-twin	proven	Lib/getopt.py	gnu_getopt,do_longs,long_has_args,do_shorts,short_has_arg
-misc-getopt-only-getopt-error	proven	Lib/getopt.py	getopt,gnu_getopt,do_longs,long_has_args,do_shorts,short_has_arg,GetoptError.__init__
+misc-getopt-only-getopt-error	proven	Lib/getopt.py	getopt,gnu_getopt,do_longs,long_has_args,do_shorts,short_has_arg
 calstat-calendar-text-formatday-exact	proven	calendar.py	TextCalendar.formatday
 calstat-calendar-text-formatweek-exact	proven	calendar.py	TextCalendar.formatweek,TextCalendar.prweek
 calstat-calendar-text-formatweekday-exact	proven	calendar.py	TextCalendar.formatweekday

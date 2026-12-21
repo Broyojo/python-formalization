@@ -27,7 +27,9 @@ methods are out of scope, and so are running out of memory or recursion depth (`
 
 What the functions raise is an `Err`: a `GetoptError` (`GErr`: its `msg`, `opt` and `args`), or
 another exception (`.py`, a `PyExc`: its class name and `str()`). Each `GetoptError` that
-Lib/getopt.py raises is as `__init__` leaves it. One that `isinstance` or `list(longopts)` raises
+Lib/getopt.py raises is as `__init__` leaves it, and `GetoptError(msg[, opt])` called directly
+takes a `str` `msg` and `opt` (docs: "The argument to the exception is a string"; `str()` of
+`GetoptError(5)` raises `TypeError`). One that `isinstance` or `list(longopts)` raises
 reaches the caller unchanged, with its `msg`, `opt` and `args` as they are then, whatever happened
 to them since `__init__` (reassigned, deleted so that the class's `''` shows, or never set because
 `__init__` never ran); it is in scope when its class is `GetoptError` itself (a subclass is out of

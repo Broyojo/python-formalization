@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/getopt.py	39	42	GetoptError.__init__	__init__(self, msg, opt='')	modelled	misc-getopt-gnu-round-trip,misc-getopt-long-has-args,misc-getopt-missing-arg-errors,misc-getopt-only-getopt-error,misc-getopt-round-trip,misc-getopt-short-has-arg	
+Lib/getopt.py	39	42	GetoptError.__init__	__init__(self, msg, opt='')	modelled	misc-getopt-gnu-round-trip,misc-getopt-long-has-args,misc-getopt-missing-arg-errors,misc-getopt-round-trip,misc-getopt-short-has-arg	
 Lib/getopt.py	44	45	GetoptError.__str__	__str__(self)	excluded		trivial: returns self.msg (Lib/getopt.py:45), one field, no branch
 Lib/getopt.py	49	92	getopt	getopt(args, shortopts, longopts=[])	modelled	misc-getopt-only-getopt-error,misc-getopt-posix-twin,misc-getopt-round-trip	
 Lib/getopt.py	94	153	gnu_getopt	gnu_getopt(args, shortopts, longopts=[])	modelled	misc-getopt-gnu-round-trip,misc-getopt-in-order-twin,misc-getopt-only-getopt-error,misc-getopt-posix-twin	
