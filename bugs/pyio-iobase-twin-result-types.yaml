@@ -1,0 +1,75 @@
+id: pyio-iobase-twin-result-types
+title: "io.IOBase.readline/__next__ and io.RawIOBase.readall reject non-bytes answers that _pyio accepts (non-blocking None loses data in readline)"
+priority: P4
+kind: twin-divergence
+module: pyio
+files: [Modules/_io/iobase.c]
+functions: ["_io__IOBase_readline_impl", "iobase_iternext", "_io__RawIOBase_readall_impl"]
+summary: |
+  Where _pyio tests an answer's truth or length, the C base methods require bytes:
+  * IOBase.readline: read(1) answering None (a non-blocking stream with no data yet) raises
+    OSError("read() should have returned a bytes object, not 'NoneType'")
+    (Modules/_io/iobase.c:642-647) and the bytes already read are lost; _pyio
+    (Lib/_pyio.py:546-549, `if not b: break`) returns the partial line. Same for a bytearray.
+  * IOBase.__next__: a readline() override answering None raises TypeError("object of type
+    'NoneType' has no len()") from PyObject_Size (:696); _pyio (:559-563, `if not line`) stops
+    the iteration.
+  * RawIOBase.readall: a read() answering a bytearray or an int raises TypeError('read() should
+    return bytes') (:999-1003); _pyio (:629-638) joins a bytearray and returns a falsy int.
+likelihood: |
+  Low. readline on a non-blocking raw stream is the realistic case: the documentation says such
+  streams' read() returns None when no data is available, and the C readline then fails and drops
+  the data read so far, where _pyio returns it.
+maybe_intended: |
+  Largely: C is stricter by design. The readline data loss on a non-blocking stream is the part
+  that is arguably a defect.
+reproducer: |
+  import io, _pyio
+  def outcome(f):
+      try:
+          return repr(f())
+      except Exception as e:
+          return type(e).__name__ + ": " + str(e)
+  def run(mod):
+      class NB(mod.IOBase):            # non-blocking: b'a', then no data yet
+          def __init__(self): self.chunks = [b"a", None]
+          def read(self, n=-1): return self.chunks.pop(0) if self.chunks else b""
+      class RL(mod.IOBase):            # readline() answering None
+          def readline(self, size=-1): return None
+      class R0(mod.RawIOBase):         # read() answering a bytearray
+          def __init__(self): self.chunks = [bytearray(b"ab")]
+          def read(self, n=-1): return self.chunks.pop(0) if self.chunks else b""
+      return (outcome(lambda: NB().readline()), outcome(lambda: next(RL())),
+              outcome(lambda: R0().readall()))
+  c, p = run(io), run(_pyio)
+  for name, a, b in zip(("readline", "next", "readall"), c, p):
+      print(f"{name:9s} io: {a}\n{'':9s} _pyio: {b}")
+  if (c[0].startswith("OSError") and p[0] == "b'a'" and c[1].startswith("TypeError")
+          and p[1].startswith("StopIteration") and c[2].startswith("TypeError") and p[2] == "b'ab'"):
+      print("REPRODUCED pyio-iobase-twin-result-types")
+expected: |
+  The twins agree; at least readline returns the bytes it has read when read() answers None.
+observed: |
+  python3 3.15.2: io readline OSError (b'a' lost) vs _pyio b'a'; next(): io TypeError vs _pyio
+  StopIteration; readall: io TypeError vs _pyio b'ab'. REPRODUCED.
+  main (python.exe 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Twin agreement with _pyio; Doc/library/io.rst RawIOBase.read ("If the object is in non-blocking
+  mode and no bytes are available, None is returned").
+cause: |
+  Modules/_io/iobase.c:642 (PyBytes_Check on read()'s answer in readline), :696 (PyObject_Size on
+  readline()'s answer), :999 (PyBytes_Check in readall).
+possible_fix: |
+  In readline, treat None from read() as end of data (return what was read); otherwise document
+  that the C base methods require bytes.
+duplicates:
+  status: new
+  issues:
+    - {number: 140607, state: closed, relation: "heap-buffer-overflow in _io__RawIOBase_read", reason: "different function and defect"}
+  queries: ["IOBase readline read returns None non-blocking", "IOBase readline should have returned a bytes object None",
+            "RawIOBase readall bytearray read should return bytes", "IOBase __next__ readline None TypeError",
+            "_pyio C io readline difference non-blocking", "readline non-blocking None", "RawIOBase readall",
+            "IOBase readline None", "readall read returns None", "bugforge README: no iobase entries"]
+lean:
+  property: PyLean.PyIO.IOBaseReadlineTwins
+  theorem: PyLean.PyIO.iobaseReadlineTwins_refuted

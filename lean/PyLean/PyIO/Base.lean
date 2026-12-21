@@ -366,8 +366,8 @@ def readlines (u : UObj) (hint : Option Int) : UObj × Py Val :=
     | .error e => (u, .error e)
     | .ok () => readlinesLoop hint u 0 [] (fuelOf u)
 
-/-- The loop of `_io__IOBase_writelines`, iobase.c:804-824: `PyIter_Next` raising
-`stop` at the end of the lines returns `NULL` (:806-811). -/
+/-- The loop of `_io__IOBase_writelines`, iobase.c:804-825: `PyIter_Next` raising
+`stop` at the end of the lines returns `NULL` (:806-810). -/
 def writelinesLoop (stop : Option (String × String)) : UObj → List (List Nat) → Nat → UObj × Py Val
   | u, _, 0 => (u, .error .modelFuel)
   | u, [], _ =>

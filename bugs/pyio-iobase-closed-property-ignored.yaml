@@ -1,0 +1,66 @@
+id: pyio-iobase-closed-property-ignored
+title: "io.IOBase.flush()/close() ignore an overriding closed property; _pyio honours it"
+priority: P4
+kind: twin-divergence
+module: pyio
+files: [Modules/_io/iobase.c]
+functions: ["_io__IOBase_flush_impl", "_io__IOBase_close_impl", "iobase_is_closed"]
+summary: |
+  The C IOBase.flush() (Modules/_io/iobase.c:172-185) and close() (:270-291) decide whether the
+  stream is closed from the private attribute __IOBase_closed (iobase_is_closed, :81-84), never
+  from the `closed` property. _pyio's flush() is self._checkClosed() (Lib/_pyio.py:380-385,
+  473-478), which reads self.closed, and its close() calls that flush(). A subclass that
+  overrides `closed` (as every wrapper over another stream does) therefore sees C flush()/close()
+  succeed on a stream it reports closed, where _pyio raises ValueError('I/O operation on closed
+  file.'); with `closed` raising, _pyio propagates that exception and C ignores it. The C
+  finalizer, by contrast, does read the `closed` property (:306), so C itself uses both notions.
+likelihood: |
+  Low. It needs a subclass that overrides `closed` without overriding flush(); the base flush()
+  does nothing else, so the visible effect is only which call raises.
+maybe_intended: |
+  Possibly: the private flag is the C design since the io rewrite, and IOBase.closed's docs only
+  say "True if the stream is closed". Recorded as a twin divergence rather than a defect.
+reproducer: |
+  import io, _pyio
+  def run(mod):
+      class Stream(mod.IOBase):
+          @property
+          def closed(self):
+              return True       # reports closed although close() never ran
+      out = []
+      for op in ("flush", "close"):
+          try:
+              out.append((op, getattr(Stream(), op)()))
+          except ValueError as e:
+              out.append((op, "ValueError: " + str(e)))
+      return out
+  c, p = run(io), run(_pyio)
+  print("io   ", c)
+  print("_pyio", p)
+  if c == [("flush", None), ("close", None)] and all(str(r).startswith("ValueError") for _, r in p):
+      print("REPRODUCED pyio-iobase-closed-property-ignored")
+expected: |
+  Both twins agree on whether flush()/close() of a stream whose `closed` is True raises.
+observed: |
+  python3 3.15.2: io flush() and close() return None; _pyio raises ValueError('I/O operation on
+  closed file.') from both. REPRODUCED.
+  main (python.exe 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Twin agreement with _pyio; Doc/library/io.rst ("calling any method (even inquiries) on a closed
+  stream is undefined" lets either answer stand, so this is low priority).
+cause: |
+  Modules/_io/iobase.c:176 (flush) and :273 (close) call iobase_is_closed, which looks up
+  __IOBase_closed (:83) instead of the closed attribute; Lib/_pyio.py:385 and :476 use self.closed.
+possible_fix: |
+  Either document that the C base methods use the private flag, or have _pyio's flush check
+  self.__closed. Changing C to read `closed` risks recursion in subclasses whose closed property
+  calls flush().
+duplicates:
+  status: new
+  issues: []
+  queries: ["IOBase flush closed property override", "IOBase close ignores closed property",
+            "iobase closed attribute __IOBase_closed flush", "IOBase closed property", "IOBase flush closed",
+            "pyio IOBase differences", "bugforge README: no iobase entries"]
+lean:
+  property: PyLean.PyIO.IOBaseFlushTwins
+  theorem: PyLean.PyIO.iobaseFlushTwins_refuted
