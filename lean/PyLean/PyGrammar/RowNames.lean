@@ -107,6 +107,9 @@ def lex_untokenize_lossless : List String := [
 def peg_arguments_parsing_error : List String := [
   "_PyPegen_arguments_parsing_error"]
 
+def peg_augoperator_kind : List String := [
+  "_PyPegen_augoperator"]
+
 def peg_check_barry : List String := [
   "_PyPegen_check_barry_as_flufl"]
 
@@ -118,6 +121,9 @@ def peg_check_legacy_stmt : List String := [
 
 def peg_checked_from_import : List String := [
   "_PyPegen_checked_from_import"]
+
+def peg_cmpop_pairs : List String := [
+  "_PyPegen_cmpop_expr_pair", "_PyPegen_get_cmpops", "_PyPegen_get_exprs"]
 
 def peg_concat : List String := [
   "_build_concatenated_str"]
@@ -145,6 +151,12 @@ def peg_decode_format_spec : List String := [
 
 def peg_decode_known : List String := [
   ]
+
+def peg_def_decorators : List String := [
+  "_PyPegen_function_def_decorators", "_PyPegen_class_def_decorators"]
+
+def peg_empty_arguments : List String := [
+  "_PyPegen_empty_arguments"]
 
 def peg_ensure_complex : List String := [
   "_PyPegen_ensure_imaginary", "_PyPegen_ensure_real"]
@@ -176,11 +188,20 @@ def peg_fstring_literal_twin : List String := [
 def peg_interpolation_conversion : List String := [
   "_get_interpolation_conversion"]
 
+def peg_join_sequences : List String := [
+  "_PyPegen_join_sequences"]
+
 def peg_joined_str_literal : List String := [
   "_PyPegen_decode_fstring_part", "_get_resized_exprs", "_PyPegen_template_str", "_PyPegen_joined_str", "_PyPegen_constant_from_token"]
 
 def peg_joined_str_parts : List String := [
   "_get_resized_exprs", "_PyPegen_template_str", "_PyPegen_joined_str"]
+
+def peg_key_pattern_pairs : List String := [
+  "_PyPegen_key_pattern_pair", "_PyPegen_get_pattern_keys", "_PyPegen_get_patterns"]
+
+def peg_key_value_pairs : List String := [
+  "_PyPegen_key_value_pair", "_PyPegen_get_keys", "_PyPegen_get_values"]
 
 def peg_last_comprehension_item : List String := [
   "_PyPegen_get_last_comprehension_item"]
@@ -193,6 +214,12 @@ def peg_make_arguments : List String := [
 
 def peg_make_arguments_exact : List String := [
   "_get_names", "_get_defaults", "_PyPegen_make_arguments"]
+
+def peg_make_module : List String := [
+  "_PyPegen_make_module"]
+
+def peg_map_names_to_ids : List String := [
+  "_PyPegen_map_names_to_ids"]
 
 def peg_memo_cache : List String := [
   "_PyPegen_insert_memo", "_PyPegen_update_memo"]
@@ -211,6 +238,9 @@ def peg_never_silent : List String := [
 
 def peg_nonparen_genexp : List String := [
   "_PyPegen_nonparen_genexp_in_call"]
+
+def peg_param_records : List String := [
+  "_PyPegen_name_default_pair", "_PyPegen_slash_with_default", "_PyPegen_star_etc", "_PyPegen_new_type_comment", "_PyPegen_add_type_comment_to_arg"]
 
 def peg_raise_error : List String := [
   ]
@@ -236,6 +266,18 @@ def peg_roundtrip_parser : List String := [
 def peg_run_parser_paths : List String := [
   "_PyPegen_run_parser"]
 
+def peg_seq_count_dots : List String := [
+  "_PyPegen_seq_count_dots"]
+
+def peg_seq_flatten : List String := [
+  "_get_flattened_seq_size", "_PyPegen_seq_flatten"]
+
+def peg_seq_insert_append : List String := [
+  "_PyPegen_singleton_seq", "_PyPegen_seq_insert_in_front", "_PyPegen_seq_append_to_end"]
+
+def peg_seq_last_item : List String := [
+  "_PyPegen_seq_last_item"]
+
 def peg_set_syntax_error : List String := [
   ]
 
@@ -244,6 +286,9 @@ def peg_set_syntax_error_arms : List String := [
 
 def peg_setup_format_spec : List String := [
   "result_token_with_metadata", "_PyPegen_setup_full_format_spec"]
+
+def peg_starred_partition : List String := [
+  "_PyPegen_keyword_or_starred", "_seq_number_of_starred_exprs", "_PyPegen_seq_extract_starred_exprs", "_PyPegen_seq_delete_starred_exprs"]
 
 def peg_strip_continuations : List String := [
   "_strip_interpolation_debug_expr"]

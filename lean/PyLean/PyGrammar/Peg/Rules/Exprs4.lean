@@ -357,7 +357,7 @@ theorem lambdef_proven : Lambdef := by
         items_nil]), altResult_extra rfl rfl]
     cases hta : truth a <;>
       simp only [evalA, evalA.evalList, bind, StateT.bind, pure, StateT.pure, mkExtra, hta,
-        mkAt, extraLoc, locArgs, callHelper, ↓reduceIte, Bool.false_eq_true] <;>
+        mkAt, extraLoc, locArgs, callHelper, emptyArguments_eq, ↓reduceIte, Bool.false_eq_true] <;>
       simp [mkAst, nonNull, hta, h3e, StateT.pure, StateT.bind, pure, bind, makeArguments]
   · rw [alts_fail (by rfl) he (by
       dsimp only

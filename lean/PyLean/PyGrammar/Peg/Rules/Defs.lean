@@ -156,7 +156,7 @@ theorem classDef_proven : ClassDef := by
       rw [items_call (by rw [call_rule, h1]) hd, items_call (by rw [call_rule, h2]) (by simp),
         items_nil]), altResult_plain rfl rfl]
     simp only [evalA, evalA.evalList, bind, StateT.bind, pure, StateT.pure, callHelper]
-    simp [nonNull, h2e, StateT.pure, pure]
+    simp [classDefDecorators, nonNull, h2e, StateT.pure, pure]
   · rw [alts_fail (by rfl) he' (by dsimp only; rw [items_call_null (by rw [call_rule, h1])]),
       alts_ok (by rfl) (E s1 h1e) (by dsimp only; rw [items_call (by rw [call_rule, h2]) hc, items_nil]),
       altResult_none1 rfl rfl]
@@ -174,9 +174,11 @@ theorem classDef_proven : ClassDef := by
 ```
 As `class_def`: `_PyPegen_function_def_decorators` (`Parser/action_helpers.c:739-763`) rebuilds the
 `FunctionDef` or `AsyncFunctionDef`, whichever it was, with the decorators and every other field,
-location included, unchanged. -/
+location included, unchanged. Type invariant: `function_def_raw` gives one of those two kinds (the
+C turns any other kind into a `FunctionDef`). -/
 def FunctionDef : Prop := ∀ (f : Nat) (p : PS), p.errorIndicator = false → p.level ≠ MAXSTACK →
   (∀ (k : Ctor) (d n ar b x r tc tp : Ast) (l : Option Loc) (s1 s2 : PS),
+    (k = .FunctionDef ∨ k = .AsyncFunctionDef) →
     callRule (f + 1) 34 p.enter = (d, s1) → d ≠ .null →
     callRule f 38 s1 = (.node k [n, ar, b, x, r, tc, tp] l, s2) → s2.errorIndicator = false →
     callRule (f + 6) 37 p = (.node k [n, ar, b, d, r, tc, tp] l, s2.leave)) ∧
@@ -195,14 +197,14 @@ theorem functionDef_proven : FunctionDef := by
     fun s hs => hs
   rw [callRule_plain rfl rfl rfl rfl rfl he hl]
   simp only [show ruleOf 37 = r37 from rfl, r37]
-  refine ⟨fun k d n ar b x r tc tp l s1 s2 h1 hd h2 h2e => ?_, fun c s1 s2 h1 h1e h2 hc => ?_,
+  refine ⟨fun k d n ar b x r tc tp l s1 s2 hk h1 hd h2 h2e => ?_, fun c s1 s2 h1 h1e h2 hc => ?_,
     fun d s1 s2 s3 h1 hd h2 h2e h3 => ?_⟩
   · rw [alts_ok (by rfl) he' (by
       dsimp only
       rw [items_call (by rw [call_rule, h1]) hd, items_call (by rw [call_rule, h2]) (by simp),
         items_nil]), altResult_plain rfl rfl]
     simp only [evalA, evalA.evalList, bind, StateT.bind, pure, StateT.pure, callHelper]
-    simp [nonNull, h2e, StateT.pure, pure]
+    rcases hk with rfl | rfl <;> simp [functionDefDecorators, nonNull, h2e, StateT.pure, pure]
   · rw [alts_fail (by rfl) he' (by dsimp only; rw [items_call_null (by rw [call_rule, h1])]),
       alts_ok (by rfl) (E s1 h1e) (by dsimp only; rw [items_call (by rw [call_rule, h2]) hc, items_nil]),
       altResult_none1 rfl rfl]

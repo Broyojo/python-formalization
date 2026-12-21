@@ -19,6 +19,16 @@ def keywordsOf (a : Ast) : Ast :=
   let xs := (seqOf a).filter isKeywordRec
   if xs.isEmpty then .null else .seq (xs.map (recField · 0))
 
+theorem seqExtractStarred_eq (a : Ast) : seqExtractStarred a = starredOf a := by
+  unfold seqExtractStarred starredOf
+  rw [numStarred_eq]
+  cases h : (seqOf a).filter (fun k => !isKeywordRec k) <;> rfl
+
+theorem seqDeleteStarred_eq (a : Ast) : seqDeleteStarred a = keywordsOf a := by
+  unfold seqDeleteStarred keywordsOf
+  rw [length_sub_numStarred]
+  cases h : (seqOf a).filter isKeywordRec <;> rfl
+
 /-- `args` (`Grammar/python.gram:1081-1087`):
 ```
     | a[asdl_expr_seq*]=','.(starred_expression | ( assignment_expression | expression !':=') !'=')+ b=[',' k=kwargs {k}] {
@@ -73,7 +83,8 @@ theorem argsRule_proven : ArgsRule := by
       alts_ok (by rfl) (E s0 h0e) (by dsimp only; rw [items_call (by rw [call_rule, h1]) ha, items_nil]),
       altResult_extra rfl rfl]
     simp only [evalA, evalA.evalList, bind, StateT.bind, pure, StateT.pure, mkExtra, callHelper,
-      mkAt, extraLoc, locArgs, get, getThe, MonadStateOf.get, StateT.get]
+      mkAt, extraLoc, locArgs, get, getThe, MonadStateOf.get, StateT.get, seqExtractStarred_eq,
+      seqDeleteStarred_eq]
     by_cases hx : ((seqOf a).filter (fun k => !isKeywordRec k)).isEmpty <;>
     by_cases hy : ((seqOf a).filter isKeywordRec).isEmpty <;>
       simp [hx, hy, starredOf, keywordsOf, mkAst, nonNull, StateT.pure, StateT.bind, pure, bind,

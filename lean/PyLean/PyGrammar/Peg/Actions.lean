@@ -643,6 +643,87 @@ def isKeywordRec (k : Ast) : Bool :=
   | .int 0 => false
   | _ => true
 
+/-- `_seq_number_of_starred_exprs`, `Parser/action_helpers.c:794-804`: the loop counting the
+elements whose `is_keyword` is 0. -/
+def numStarred (seq : Ast) : Nat :=
+  (seqOf seq).foldl (fun n k => if !isKeywordRec k then n + 1 else n) 0
+
+theorem numStarred_foldl_filter (xs : List Ast) (n : Nat) :
+    xs.foldl (fun n k => if !isKeywordRec k then n + 1 else n) n =
+      n + (xs.filter (fun k => !isKeywordRec k)).length := by
+  induction xs generalizing n with
+  | nil => simp
+  | cons x xs ih =>
+    rw [List.foldl_cons, ih, List.filter_cons]
+    cases isKeywordRec x <;> simp <;> omega
+
+/-- `_seq_number_of_starred_exprs` is the number of starred records. -/
+theorem numStarred_eq (a : Ast) :
+    numStarred a = ((seqOf a).filter (fun k => !isKeywordRec k)).length := by
+  simp only [numStarred, numStarred_foldl_filter, Nat.zero_add]
+
+/-- `len - _seq_number_of_starred_exprs` is the number of keyword records. -/
+theorem length_sub_numStarred (a : Ast) :
+    (seqOf a).length - numStarred a = ((seqOf a).filter isKeywordRec).length := by
+  have h : ∀ xs : List Ast, xs.length = (xs.filter (fun k => !isKeywordRec k)).length +
+      (xs.filter isKeywordRec).length := by
+    intro xs
+    induction xs with
+    | nil => rfl
+    | cons x xs ih => cases hx : isKeywordRec x <;> simp [List.filter_cons, hx] <;> omega
+  rw [numStarred_eq, h (seqOf a)]
+  omega
+
+/-- `_PyPegen_seq_extract_starred_exprs`, `Parser/action_helpers.c:808-827`: `new_len ==
+0` gives `NULL`, else the elements of the starred records in order. -/
+def seqExtractStarred (kwargs : Ast) : Ast :=
+  let newLen := numStarred kwargs
+  if newLen == 0 then .null
+  else .seq (((seqOf kwargs).filter (fun k => !isKeywordRec k)).map (recField · 0))
+
+/-- `_PyPegen_seq_delete_starred_exprs`, `Parser/action_helpers.c:831-851`: `new_len = len -
+starred`, 0 gives `NULL`, else the elements of the keyword records in order. -/
+def seqDeleteStarred (kwargs : Ast) : Ast :=
+  let newLen := (seqOf kwargs).length - numStarred kwargs
+  if newLen == 0 then .null else .seq (((seqOf kwargs).filter isKeywordRec).map (recField · 0))
+
+/-- `_get_flattened_seq_size`, `Parser/action_helpers.c:74-82`: the sum of the inner lengths, a
+`NULL` inner sequence counting 0 (`asdl_seq_LEN(NULL)`). -/
+def flattenedSeqSize (seqs : Ast) : Nat :=
+  (seqOf seqs).foldl (fun size inner => size + (seqOf inner).length) 0
+
+/-- `_PyPegen_empty_arguments`, `Parser/action_helpers.c:698-723`: five new empty sequences
+(posonlyargs, posargs, posdefaults, kwonlyargs, kwdefaults; their allocation failures are out of
+scope) and `_PyAST_arguments(posonlyargs, posargs, NULL, kwonlyargs, kwdefaults, NULL,
+posdefaults)`. -/
+def emptyArguments : Ast :=
+  let posonlyargs := Ast.seq []
+  let posargs := Ast.seq []
+  let posdefaults := Ast.seq []
+  let kwonlyargs := Ast.seq []
+  let kwdefaults := Ast.seq []
+  mkAst .arguments_ [posonlyargs, posargs, .null, kwonlyargs, kwdefaults, .null, posdefaults]
+
+/-- The two bodies agree on five `NULL`s (`Peg/SeqHelperProps.lean`'s `EmptyArguments` states it
+through `callHelper`); proofs written against `makeArguments` use this to rewrite. -/
+theorem emptyArguments_eq : emptyArguments = makeArguments .null .null .null .null .null := rfl
+
+/-- `_PyPegen_function_def_decorators`, `Parser/action_helpers.c:739-763`: an
+`AsyncFunctionDef` is rebuilt as one, anything else as a `FunctionDef`, every field read back
+and `decorators` in `decorator_list`, at the input's location. -/
+def functionDefDecorators (decorators fd : Ast) : Ast :=
+  match fd with
+  | .node .AsyncFunctionDef [n, ar, b, _, r, tc, tp] l =>
+    .node .AsyncFunctionDef [n, ar, b, decorators, r, tc, tp] l
+  | .node _ [n, ar, b, _, r, tc, tp] l => .node .FunctionDef [n, ar, b, decorators, r, tc, tp] l
+  | x => x
+
+/-- `_PyPegen_class_def_decorators`, `Parser/action_helpers.c:767-777`. -/
+def classDefDecorators (decorators cd : Ast) : Ast :=
+  match cd with
+  | .node _ [n, ba, kw, b, _, tp] l => .node .ClassDef [n, ba, kw, b, decorators, tp] l
+  | x => x
+
 /-- `_PyPegen_ensure_imaginary`, `Parser/action_helpers.c`. -/
 def ensureImaginary (e : Ast) : PM Ast := do
   if !(isConstant e && isComplexConst e) then
@@ -746,14 +827,15 @@ def callHelper (h : Helper) (args : List Ast) : PM Ast := do
   let int (i : Nat) : Int := match args.getD i .null with
     | .int v => v
     | _ => 0
+  -- Line numbers in the comments below are `Parser/action_helpers.c`.
   match h with
-  | .dummy_name => return rec_ .PDummy []
-  | .singleton_seq => return .seq [a0]
-  | .seq_insert_in_front => return .seq (a0 :: seqOf a1)
-  | .seq_append_to_end => return .seq (seqOf a0 ++ [a1])
-  | .seq_flatten => return .seq ((seqOf a0).flatMap seqOf)
-  | .seq_first_item => return (seqOf a0).headD .null
-  | .seq_last_item => return (seqOf a0).getLastD .null
+  | .dummy_name => return rec_ .PDummy []  -- :13-16
+  | .singleton_seq => return .seq [a0]  -- :20-29
+  | .seq_insert_in_front => return .seq (a0 :: seqOf a1)  -- :33-50, NULL gives [a0]
+  | .seq_append_to_end => return .seq (seqOf a0 ++ [a1])  -- :54-71, NULL gives [a1]
+  | .seq_flatten => return .seq ((seqOf a0).flatMap seqOf)  -- :86-106
+  | .seq_first_item => return (seqOf a0).headD .null  -- :116-119
+  | .seq_last_item => return (seqOf a0).getLastD .null  -- :109-113: seq[len - 1]
   | .join_names_with_dot =>
     -- `_PyPegen_join_names_with_dot`, `Parser/action_helpers.c:123-139`: `"%U.%U"` of the two
     -- ids, a `Load` `Name` from the first name's start to the second's end.
@@ -764,51 +846,41 @@ def callHelper (h : Helper) (args : List Ast) : PM Ast := do
     let lb := locOf a1
     return mkAt .Name [.ident (id a0 ++ [46] ++ id a1), rec_ .Load []]
       ⟨la.lineno, la.colOffset, lb.endLineno, lb.endColOffset⟩
-  | .seq_count_dots => return .int (countDots a0)
+  | .seq_count_dots => return .int (countDots a0)  -- :143-161
   | .alias_for_star =>
     return mkAst .alias_ ([.ident [42], .null] ++ args)
-  | .map_names_to_ids => return .seq ((seqOf a0).map (fieldOf · "id"))
-  | .cmpop_expr_pair => return rec_ .PCmpopExprPair [a0, a1]
-  | .get_cmpops => return .seq ((seqOf a0).map (recField · 0))
-  | .get_exprs => return .seq ((seqOf a0).map (recField · 1))
+  | .map_names_to_ids => return .seq ((seqOf a0).map (fieldOf · "id"))  -- :180-194
+  | .cmpop_expr_pair => return rec_ .PCmpopExprPair [a0, a1]  -- :198-208
+  | .get_cmpops => return .seq ((seqOf a0).map (recField · 0))  -- :211-225
+  | .get_exprs => return .seq ((seqOf a0).map (recField · 1))  -- :228-242
   | .set_expr_context => return setExprContext a1 100000 a0
-  | .key_value_pair => return rec_ .PKeyValuePair [a0, a1]
-  | .get_keys => return .seq ((seqOf a0).map (recField · 0))
-  | .get_values => return .seq ((seqOf a0).map (recField · 1))
-  | .key_pattern_pair => return rec_ .PKeyPatternPair [a0, a1]
-  | .get_pattern_keys => return .seq ((seqOf a0).map (recField · 0))
-  | .get_patterns => return .seq ((seqOf a0).map (recField · 1))
-  | .name_default_pair => return rec_ .PNameDefaultPair [addTypeComment a0 a2, a1]
-  | .slash_with_default => return rec_ .PSlashWithDefault [a0, a1]
-  | .star_etc => return rec_ .PStarEtc [a0, a1, a2]
-  | .join_sequences => return joinSeq a0 a1
+  | .key_value_pair => return rec_ .PKeyValuePair [a0, a1]  -- :352-361
+  | .get_keys => return .seq ((seqOf a0).map (recField · 0))  -- :365-377
+  | .get_values => return .seq ((seqOf a0).map (recField · 1))  -- :381-393
+  | .key_pattern_pair => return rec_ .PKeyPatternPair [a0, a1]  -- :397-406
+  | .get_pattern_keys => return .seq ((seqOf a0).map (recField · 0))  -- :410-422
+  | .get_patterns => return .seq ((seqOf a0).map (recField · 1))  -- :426-438
+  | .name_default_pair => return rec_ .PNameDefaultPair [addTypeComment a0 a2, a1]  -- :442-454
+  | .slash_with_default => return rec_ .PSlashWithDefault [a0, a1]  -- :458-467
+  | .star_etc => return rec_ .PStarEtc [a0, a1, a2]  -- :471-481
+  | .join_sequences => return joinSeq a0 a1  -- :484-502
   | .make_arguments =>
     return makeArguments a0 a1 a2 (args.getD 3 .null) (args.getD 4 .null)
-  | .empty_arguments => return makeArguments .null .null .null .null .null
-  | .augoperator => return rec_ .PAugOperator [a0]
-  | .function_def_decorators =>
-    match a1 with
-    | .node c [n, ar, b, _, r, tc, tp] l => return .node c [n, ar, b, a0, r, tc, tp] l
-    | x => return x
-  | .class_def_decorators =>
-    match a1 with
-    | .node c [n, ba, kw, b, _, tp] l => return .node c [n, ba, kw, b, a0, tp] l
-    | x => return x
-  | .keyword_or_starred => return rec_ .PKeywordOrStarred [a0, a1]
-  | .seq_extract_starred_exprs =>
-    let xs := (seqOf a0).filter (fun k => !isKeywordRec k)
-    return if xs.isEmpty then .null else .seq (xs.map (recField · 0))
-  | .seq_delete_starred_exprs =>
-    let xs := (seqOf a0).filter isKeywordRec
-    return if xs.isEmpty then .null else .seq (xs.map (recField · 0))
+  | .empty_arguments => return emptyArguments
+  | .augoperator => return rec_ .PAugOperator [a0]  -- :727-735
+  | .function_def_decorators => return functionDefDecorators a0 a1
+  | .class_def_decorators => return classDefDecorators a0 a1
+  | .keyword_or_starred => return rec_ .PKeywordOrStarred [a0, a1]  -- :781-790
+  | .seq_extract_starred_exprs => return seqExtractStarred a0  -- :808-827
+  | .seq_delete_starred_exprs => return seqDeleteStarred a0  -- :831-851
   | .ensure_imaginary => ensureImaginary a0
   | .ensure_real => ensureReal a0
-  | .make_module =>
+  | .make_module =>  -- :874-897, the TypeIgnore list or NULL (read back as [])
     let ti := (← get).typeIgnores.map fun (line, tag) =>
       mkAst .TypeIgnore [.int line, .str (utf8Decode tag)]
     return mkAst .Module [a0, .seq ti]
-  | .add_type_comment_to_arg => return addTypeComment a0 a1
-  | .NEW_TYPE_COMMENT => return typeCommentOf a0
+  | .add_type_comment_to_arg => return addTypeComment a0 a1  -- :914-930
+  | .NEW_TYPE_COMMENT => return typeCommentOf a0  -- :900-911
   | .check_barry_as_flufl => checkBarry a0
   | .check_legacy_stmt => return .int (if isLegacyStmt a0 then 1 else 0)
   | .raise_error_for_missing_comma => raiseErrorForMissingComma a0 a1

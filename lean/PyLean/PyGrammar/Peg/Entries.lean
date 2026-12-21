@@ -6,6 +6,7 @@ import PyLean.PyGrammar.Peg.ImportProps
 import PyLean.PyGrammar.Peg.ReaderProps
 import PyLean.PyGrammar.Peg.ErrorArms
 import PyLean.PyGrammar.Peg.HelperProps
+import PyLean.PyGrammar.Peg.SeqHelperProps
 import PyLean.PyGrammar.Peg.RuleFacts
 import PyLean.PyGrammar.Peg.Rules.Entries
 
@@ -785,7 +786,142 @@ def entries : List Entry := [
     status := .proven
     prop := ``ConstantFromString
     thm := some ``constantFromString_proven
-    notes := "U\"a\" has no kind (the_str[0] == 'u'), as python/cpython#149267 observed." }
+    notes := "U\"a\" has no kind (the_str[0] == 'u'), as python/cpython#149267 observed." },
+  { id := "pygrammar-peg-seq-insert-append"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_seq_insert_append
+    statement := "_PyPegen_singleton_seq is [a]; _PyPegen_seq_insert_in_front and _PyPegen_seq_append_to_end give singleton_seq on a NULL sequence, otherwise a sequence one longer with a at index 0 and seq[i] at i + 1 (insert), or seq[i] at i and a at index len(seq) (append)."
+    source := "Parser/action_helpers.c:20-71"
+    status := .proven
+    prop := ``SeqInsertAppend
+    thm := some ``seqInsertAppend_proven
+    notes := "Wrong functions that fail: insert appending a at the end (index 0 is not a), either copying seq reversed or dropping its last element (index/length), singleton_seq returning [] or [a, a] (length)." },
+  { id := "pygrammar-peg-seq-flatten"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_seq_flatten
+    statement := "_get_flattened_seq_size is the sum of the inner lengths (NULL counting 0) and _PyPegen_seq_flatten is the inner sequences concatenated in order, exactly that many elements."
+    source := "Parser/action_helpers.c:74-106"
+    status := .proven
+    prop := ``SeqFlatten
+    thm := some ``seqFlatten_proven
+    notes := "Wrong functions that fail: a size counting the outer elements, or omitting the last inner sequence (first conjunct); flatten reversing the outer or an inner order, or dropping the last inner sequence (second and third)." },
+  { id := "pygrammar-peg-seq-last-item"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_seq_last_item
+    statement := "_PyPegen_seq_last_item is the last element seq[len - 1] of a non-empty sequence (every call site passes a + loop)."
+    source := "Parser/action_helpers.c:109-113"
+    status := .proven
+    prop := ``SeqLastItem
+    thm := some ``seqLastItem_proven
+    notes := "Wrong functions that fail: the first element, seq[len - 2], NULL. The empty case (C reads index -1) is excluded by the precondition, which every call site in Grammar/python.gram meets." },
+  { id := "pygrammar-peg-seq-count-dots"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_seq_count_dots
+    statement := "_PyPegen_seq_count_dots over '.' and '...' tokens is #'.' + 3 * #'...' (the from-import level)."
+    source := "Parser/action_helpers.c:143-161"
+    status := .proven
+    prop := ``SeqCountDots
+    thm := some ``seqCountDots_proven
+    notes := "Wrong functions that fail: '...' counting 1 or 2, '.' counting 0, the number of tokens. Checked against python3 3.15.2: 'from .... import x' has level 4 and 'from . . ... import y' level 5. int overflow needs 2^31 dots, out of reach in memory." },
+  { id := "pygrammar-peg-map-names-to-ids"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_map_names_to_ids
+    statement := "_PyPegen_map_names_to_ids is the id of each Name, in order."
+    source := "Parser/action_helpers.c:180-194"
+    status := .proven
+    prop := ``MapNamesToIds
+    thm := some ``mapNamesToIds_proven
+    notes := "Wrong functions that fail: reversed order, dropping the last name, returning the Name nodes themselves." },
+  { id := "pygrammar-peg-cmpop-pairs"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_cmpop_pairs
+    statement := "Over pairs from _PyPegen_cmpop_expr_pair(op, e), _PyPegen_get_cmpops is the operators and _PyPegen_get_exprs the operands, in order."
+    source := "Parser/action_helpers.c:198-242"
+    status := .proven
+    prop := ``CmpopPairs
+    thm := some ``cmpopPairs_proven
+    notes := "Wrong functions that fail: the pair storing (e, op), get_exprs reading the operator, either getter reversing or dropping the last pair." },
+  { id := "pygrammar-peg-key-value-pairs"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_key_value_pairs
+    statement := "Over pairs from _PyPegen_key_value_pair(k, v), _PyPegen_get_keys is the keys and _PyPegen_get_values the values, in order."
+    source := "Parser/action_helpers.c:352-393"
+    status := .proven
+    prop := ``KeyValuePairs
+    thm := some ``keyValuePairs_proven
+    notes := "Wrong functions that fail: the pair storing (v, k), get_values reading the key, either getter reversing or dropping the last pair." },
+  { id := "pygrammar-peg-key-pattern-pairs"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_key_pattern_pairs
+    statement := "Over pairs from _PyPegen_key_pattern_pair(k, pat), _PyPegen_get_pattern_keys is the keys and _PyPegen_get_patterns the patterns, in order."
+    source := "Parser/action_helpers.c:397-438"
+    status := .proven
+    prop := ``KeyPatternPairs
+    thm := some ``keyPatternPairs_proven
+    notes := "Wrong functions that fail: the pair storing (pat, k), get_patterns reading the key, either getter reversing or dropping the last pair." },
+  { id := "pygrammar-peg-join-sequences"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_join_sequences
+    statement := "_PyPegen_join_sequences(a, b) has len(a) + len(b) elements, a[i] at i and b[i] at len(a) + i, NULL counting as empty."
+    source := "Parser/action_helpers.c:484-502"
+    status := .proven
+    prop := ``JoinSequences
+    thm := some ``joinSequences_proven
+    notes := "Wrong functions that fail: b ++ a, dropping the last element of b, a ++ reverse b." },
+  { id := "pygrammar-peg-param-records"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_param_records
+    statement := "_PyPegen_add_type_comment_to_arg keeps an arg without a TYPE_COMMENT and otherwise sets only its type_comment to the decoded comment (_PyPegen_new_type_comment); the records of _PyPegen_name_default_pair, _PyPegen_slash_with_default and _PyPegen_star_etc reach _PyPegen_make_arguments as posonlyargs = plain ++ args, defaults, vararg, kwonly args, kw_defaults and kwarg, each in its own field."
+    source := "Parser/action_helpers.c:442-481, 900-930"
+    status := .proven
+    prop := ``ParamRecords
+    thm := some ``paramRecords_proven
+    notes := "Uses MakeArgumentsExact (pygrammar-peg-make-arguments-exact) for _PyPegen_make_arguments. Wrong functions that fail: add_type_comment writing the annotation, or ignoring tc, or dropping the location; name_default_pair swapping arg and default; star_etc swapping vararg and kwarg; slash_with_default swapping its two fields. Checked against python3 3.15.2 with type_comments=True." },
+  { id := "pygrammar-peg-empty-arguments"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_empty_arguments
+    statement := "_PyPegen_empty_arguments is arguments with five empty sequences and NULL vararg and kwarg, the same as _PyPegen_make_arguments of five NULLs."
+    source := "Parser/action_helpers.c:698-723"
+    status := .proven
+    prop := ``EmptyArguments
+    thm := some ``emptyArguments_proven
+    notes := "Mirror is now the C body (five empty sequences, NULL vararg/kwarg), no longer make_arguments of NULLs, so the second conjunct compares two bodies. Wrong functions that fail: vararg an empty sequence instead of NULL, a located node, any non-empty field." },
+  { id := "pygrammar-peg-augoperator-kind"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_augoperator_kind
+    statement := "_PyPegen_augoperator(p, kind) records kind, and the AugAssign action's b->kind reads back exactly that value."
+    source := "Parser/action_helpers.c:727-735"
+    status := .proven
+    prop := ``AugOperatorKind
+    thm := some ``augOperatorKind_proven
+    notes := "Quantified over every value, not only the 13 operators. Wrong functions that fail: returning kind itself (b->kind of a non-record is not kind), always Add, recording NULL." },
+  { id := "pygrammar-peg-def-decorators"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_def_decorators
+    statement := "_PyPegen_function_def_decorators rebuilds a FunctionDef as FunctionDef and an AsyncFunctionDef as AsyncFunctionDef with every field and the location kept and decorator_list replaced; _PyPegen_class_def_decorators does the same for ClassDef."
+    source := "Parser/action_helpers.c:739-777"
+    status := .proven
+    prop := ``DefDecorators
+    thm := some ``defDecorators_proven
+    notes := "Mirror now has the C's AsyncFunctionDef_kind branch (anything else becomes FunctionDef, ClassDef always ClassDef) instead of keeping the input constructor. Wrong functions that fail: always FunctionDef, keeping the old decorator_list, dropping the location, decorators in another field." },
+  { id := "pygrammar-peg-starred-partition"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_starred_partition
+    statement := "Over _PyPegen_keyword_or_starred(e, is_keyword) records, _seq_number_of_starred_exprs counts is_keyword == 0, _PyPegen_seq_extract_starred_exprs is those elements in order and _PyPegen_seq_delete_starred_exprs the others in order, each NULL when empty; the two split the arguments."
+    source := "Parser/action_helpers.c:781-851"
+    status := .proven
+    prop := ``StarredPartition
+    thm := some ``starredPartition_proven
+    notes := "Mirror now tests the C's new_len == 0 (via _seq_number_of_starred_exprs) instead of an empty filter; the theorem shows they agree. Wrong functions that fail: extract keeping keywords, reversing, the count off by one, an empty sequence instead of NULL, delete using new_len = len. Checked: f(*a, k=1, *b, **c) gives args [a, b], keywords [k, None]." },
+  { id := "pygrammar-peg-make-module"
+    pyFile := "Parser/action_helpers.c"
+    pyFns := Rows.peg_make_module
+    statement := "_PyPegen_make_module(p, a) is Module(a, type_ignores) with one TypeIgnore(lineno, decoded tag) per recorded type: ignore comment in order ([] for none and for a NULL body)."
+    source := "Parser/action_helpers.c:874-897"
+    status := .proven
+    prop := ``MakeModule
+    thm := some ``makeModule_proven
+    notes := "Wrong functions that fail: type_ignores reversed or missing the first, a tag left as bytes, a non-empty body for NULL. Checked: 'x = 1  # type: ignore[a]' then '# type: ignore' gives [(1, '[a]'), (2, '')]." }
 ] ++ ruleEntries
 
 end PyLean.PyGrammar.Peg
