@@ -125,6 +125,7 @@ def encRCall (m : Bool) : RCall → Json
   | .readlineSelf => Json.arr #[toJson "readline_self"]
   | .readall => Json.arr #[toJson "readall"]
   | .read => Json.arr #[toJson "read"]
+  | .readallGet => Json.arr #[toJson "readall_get"]
   | .ctx c msg => Json.arr #[toJson "ctx", toJson c, toJson msg]
 
 def getBfOp (j : Json) : Except String BfOp := do
@@ -196,7 +197,12 @@ def getRaw (j : Json) : Except String Raw := do
     | .ok .null | .error _ => pure RAll.inherit
     | .ok v => match v.getObjVal? "custom" with
       | .ok l => pure (RAll.custom (← (← l.getArr?).toList.mapM getAStep))
-      | .error _ => pure (RAll.absent (← (← (← v.getObjVal? "absent").getArr?).toList.mapM getAStep))
+      | .error _ => match v.getObjVal? "raises" with
+        | .ok r => do
+          match ← getAStep r with
+          | .raise c m mro => pure (RAll.raises c m mro)
+          | _ => throw "ra.raises: not an exception"
+        | .error _ => pure (RAll.absent (← (← (← v.getObjVal? "absent").getArr?).toList.mapM getAStep))
   return { data, pos := 0, rs, ws, ss, cs, qs, flushRet := fr, truncRet := tr, canRead := fl.getD 0 0 != 0, canWrite := fl.getD 1 0 != 0,
            canSeek := fl.getD 2 0 != 0, closed := false, excMro := [], closeFail := cf, hooks, tick := 0, log := [],
            closeRet, nameS := ← getASteps j "nameS", modeS := ← getASteps j "modeS",

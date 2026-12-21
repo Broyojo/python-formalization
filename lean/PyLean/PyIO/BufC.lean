@@ -968,6 +968,9 @@ def prefixBytes (pos cur : Int) : BM (List Nat) := if cur ≠ 0 then bufBytes po
   the answer's bytes (`None` adds nothing, :1727-1732). `abs_pos` is not touched on this path.
   The raw's inherited `readall` is `RawIOBase.readall` (`rawReadall`), a custom one answers
   its script (`Raw.raStep`);
+* a lookup that fails (`PyObject_GetOptionalAttr` returning -1, :1713-1715: a `readall` getter
+  raising anything but `AttributeError`) propagates its exception before any call; a getter
+  raising `AttributeError` counts as no `readall`;
 * with no `readall`, the `raw.read()` loop `readAllLoop` (:1736-1769). -/
 def readAll : BM Val := do
   let s ← get
@@ -995,6 +998,14 @@ def readAll : BM Val := do
     if cur = 0 then pure tmp
     else pure (.bytes (data ++ tmp.bytesOf))
   | .absent _ => readAllLoop (fuelOf s + s.raw.ra.len) cur data
+  | .raises c m mro =>
+    -- the getter of `readall` runs (Python code: a logged callback that may re-enter) and
+    -- raises; `PyObject_GetOptionalAttr` clears an `AttributeError` and reports no attribute
+    -- (Objects/object.c:1434-1435, :1450-1457: the harness raw defines `__getattr__`), so the `raw.read()` loop runs; any other
+    -- exception makes it return -1 and goes to `cleanup` (:1713-1715): it propagates
+    let e ← onRawObj .readallGet (fun r => ({ r with excMro := mro }, PyExc.named c m))
+    if mro.contains "AttributeError" then readAllLoop (fuelOf s) cur data
+    else thr e
 
 /-- `_io__Buffered_read_impl`, bufferedio.c:991-1024. -/
 def read (n : Int) : BM Val := do

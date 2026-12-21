@@ -169,15 +169,20 @@ def make_raw_class(mod):
             self.dw = None if c.get("dwarn") is None else list(c["dwarn"])
             self.rl = list(c.get("rlS") or [])
             ra = c.get("ra")
-            self.ra = None if ra is None else {k: list(v) for k, v in ra.items()}
+            self.ra = None if ra is None else {k: dict(v) if isinstance(v, dict) else list(v) for k, v in ra.items()}
 
         def __getattribute__(self, a):
-            # `readall`: inherited (no "ra"), the case's own (`custom`), or none (`absent`)
+            # `readall`: inherited (no "ra"), the case's own (`custom`), none (`absent`), or
+            # a getter that raises (`raises`, a logged callback; an AttributeError there then
+            # falls through to __getattr__, which reports no such attribute)
             if a == "readall":
                 ra = object.__getattribute__(self, "__dict__").get("ra")
                 if ra is not None:
                     if "absent" in ra:
                         raise AttributeError("'Raw' object has no attribute 'readall'")
+                    if "raises" in ra:
+                        self.enter(["readall_get"])
+                        raised(ra["raises"])
 
                     def readall():
                         self.enter(["readall"])
@@ -189,9 +194,9 @@ def make_raw_class(mod):
         def read(self, size=-1):
             # with no readall, read() answers the case's script; read(n) is RawIOBase.read
             ra = self.__dict__.get("ra")
-            if ra is not None and "absent" in ra and (size is None or size < 0):
+            if ra is not None and ("absent" in ra or "raises" in ra) and (size is None or size < 0):
                 self.enter(["read"])
-                sc = ra["absent"]
+                sc = ra.get("absent") or []
                 return astep(sc.pop(0)) if sc else b""
             return super().read(size)
 
@@ -675,6 +680,80 @@ def gen_sub_iter(rng):
     return c
 
 
+GETRAISE = ["AttributeError", "MyAttributeError", "RuntimeError", "ValueError", "MyValueError",
+            "LookupError", "OSError"]
+
+
+def gen_readall_get(rng):
+    """read() of everything on a raw whose `readall` is a property that raises (logged as
+    readall_get): an AttributeError (or a subclass) means no readall, so raw.read() is called;
+    anything else propagates from read() (bufferedio.c:1713-1715; _pyio's hasattr). Sometimes
+    after read(k) left bytes buffered, sometimes with a hook re-entering from the getter."""
+    fn = rng.choice(["buf_c", "buf_py"])
+    kind = rng.choice([0, 2])
+    size = rng.choice([1, 2, 4, 8])
+    cls = rng.choice(GETRAISE)
+    k = CLASSES.get(cls) or getattr(builtins, cls)
+    c = {"mod": "pyio", "fn": fn, "kind": kind, "size": size,
+         "data": [rng.choice([97, 98, 10]) for _ in range(rng.choice([0, 3, 10]))], "flags": [1, 1, 1],
+         "rs": [], "ws": [], "ss": [], "cs": [], "hooks": [], "qs": [], "flushRet": None,
+         "closeFail": None, "mask": False,
+         "ra": {"raises": {"raise": cls, "msg": rng.choice(["m", "x y"]), "mro": [x.__name__ for x in k.__mro__]}}}
+    ops = [{"op": "read", "n": rng.choice([None, -1])} for _ in range(rng.choice([1, 2]))]
+    if rng.random() < 0.5:
+        ops.insert(0, {"op": "read", "n": rng.choice([1, 2])})
+    if kind == 2 and rng.random() < 0.3:
+        ops.insert(0, {"op": "write", "b": [120] * rng.choice([1, 3])})
+    if rng.random() < 0.25:
+        ticks = rng.sample(range(1, 6), rng.choice([1, 2]))
+        c["hooks"] = [[t, gen_op(rng, rng.choice(HOOK_OPS), size, fn.split("_")[1], c["data"])] for t in ticks]
+        if fn == "buf_c" and any(h[1]["op"] == "reinit" for h in c["hooks"]):
+            c["mask"] = True
+            for h in c["hooks"]:
+                if h[1]["op"] in ("readline", "next"):
+                    h[1]["op"] = "read"
+    c["ops"] = ops + [{"op": "closed"}]
+    for op in c["ops"] + [h[1] for h in c["hooks"]]:
+        if op["op"] == "sizeof":
+            op["basic"] = CLS[fn.split("_")[1], kind].__basicsize__
+    return c
+
+
+def gen_readinto_loop(rng):
+    """readinto(b)/readinto1(b) with len(b) several times buffer_size over a raw whose readinto
+    answers short counts, EOF, None (would block) or an exception, so readinto's loop
+    (bufferedio.c:1128-1168) goes round several times: by direct reads into b
+    (remaining > buffer_size) and by fills of the buffer copied out, with or without bytes
+    already written when None or EOF comes; sometimes after read(k) left bytes buffered."""
+    fn = rng.choice(["buf_c", "buf_py"])
+    kind = rng.choice([0, 2])
+    size = rng.choice([1, 2, 3, 4, 8])
+    rs = []
+    for _ in range(rng.choice([0, 2, 4, 6, 8])):
+        r = rng.random()
+        if r < 0.6:
+            rs.append({"short": rng.choice([0, 1, 1, 2, 3, 5, 8, 100])})
+        elif r < 0.85:
+            rs.append(None)
+        else:
+            cl, m, e = rng.choice(EXC[:4])
+            rs.append({"raise": cl, "msg": m, "errno": e, "mro": [x.__name__ for x in CLASSES[cl].__mro__]})
+    c = {"mod": "pyio", "fn": fn, "kind": kind, "size": size,
+         "data": [rng.choice([97, 98, 10, 0]) for _ in range(rng.choice([0, 5, 20, 40, 70]))],
+         "flags": [1, 1, 1], "rs": rs, "ws": [], "ss": [], "cs": [], "hooks": [], "qs": [],
+         "flushRet": None, "closeFail": None, "mask": False}
+    ops = []
+    for _ in range(rng.choice([1, 2, 3])):
+        ops.append({"op": rng.choice(["readinto", "readinto", "readinto1"]),
+                    "n": rng.choice([size + 1, 2 * size, 2 * size + 1, 3 * size + 2, 7, 20, 40])})
+    if rng.random() < 0.4:
+        ops.insert(0, {"op": "read", "n": rng.choice([1, 2])})
+    if kind == 2 and rng.random() < 0.2:
+        ops.insert(0, {"op": "write", "b": [120] * rng.choice([1, 3])})
+    c["ops"] = ops + [{"op": "closed"}]
+    return c
+
+
 def gen_case(rng):
     fn = rng.choice(["buf_c", "buf_py"])
     key = fn.split("_")[1]
@@ -985,6 +1064,8 @@ def main():
     cases += [gen_tell_wrap(extra) for _ in range(args.cases // 50)]
     cases += [gen_seek_edge(extra) for _ in range(args.cases // 50)]
     cases += [gen_sub_iter(extra) for _ in range(args.cases // 50)]
+    cases += [gen_readall_get(extra) for _ in range(args.cases // 25)]
+    cases += [gen_readinto_loop(extra) for _ in range(args.cases // 25)]
     mismatches, bad, by_fn = 0, 0, {}
     ub, ub_init, ub_pre_ok, ub_ops = 0, 0, 0, 0
 

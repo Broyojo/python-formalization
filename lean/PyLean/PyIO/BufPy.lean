@@ -240,6 +240,12 @@ def readUnlocked (n : Int) : PM (Option (List Nat)) := do
       | .obj x => thr (.typeError s!"can't concat {atomName x} to bytes")
       | _ => thr (.typeError "can't concat SelfRepr to bytes")
     | .absent _ => readAllLoop (fuelOf s' + s'.raw.ra.len) [.bytes t]
+    | .raises c m mro =>
+      -- `hasattr` runs the getter, which raises: `AttributeError` is `False`, anything else
+      -- propagates
+      let e ← onRawObj .readallGet (fun r => ({ r with excMro := mro }, PyExc.named c m))
+      if mro.contains "AttributeError" then readAllLoop (fuelOf s') [.bytes t]
+      else thr e
   else
     let avail : Int := t.length
     if n ≤ avail then

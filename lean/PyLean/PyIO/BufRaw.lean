@@ -188,6 +188,9 @@ inductive RCall where
   | readall
   /-- A call `raw.read()` with no argument on a raw that has no `readall` (`RAll.absent`). -/
   | read
+  /-- A read of the raw's `readall` attribute whose getter is Python code that raises
+  (`RAll.raises`). -/
+  | readallGet
   /-- Not a call: the harness notes the `__context__` (class and message) of the exception
   a buffered `close()` raised, right after it raised. -/
   | ctx (c m : String)
@@ -198,16 +201,20 @@ inductive RCall where
 `readall()` of its own answering the script `l` (any object or an exception; `b''` once
 spent), each call logged; `absent l`, no `readall` attribute at all (`AttributeError` on
 lookup), and a `read()` with no argument answering `l` the same way, each call logged (a
-`read(n)` with `n >= 0` is still `RawIOBase.read`). -/
+`read(n)` with `n >= 0` is still `RawIOBase.read`); `raises c m mro`, a `readall` attribute
+whose getter (a property: Python code, a logged callback `RCall.readallGet` that may re-enter)
+raises `c(m)`, `mro` the classes of its type: an `AttributeError` there means no `readall`
+(`PyObject_GetOptionalAttr`, `hasattr`), and then `read()` with no argument answers `b''`. -/
 inductive RAll where
   | inherit
   | custom (l : List AStep)
   | absent (l : List AStep)
+  | raises (c m : String) (mro : List String)
   deriving Repr, DecidableEq, Inhabited
 
 /-- The length of the script of `RAll`, for loop fuel. -/
 def RAll.len : RAll → Nat
-  | .inherit => 0
+  | .inherit | .raises _ _ _ => 0
   | .custom l | .absent l => l.length
 
 structure Raw where

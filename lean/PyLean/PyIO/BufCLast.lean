@@ -524,6 +524,12 @@ def readAllTail (cur : Int) (data : List Nat) (R : CH) (s4 : BufS) : BufS × Py 
     | (s5, .ok (.ok (.obj (.bytes b)))) => (s5, .ok (if cur = 0 then .bytes b else .bytes (data ++ b)))
     | (s5, .ok (.ok _)) => (s5, .error (.typeError "readall() should return bytes"))
   | .absent _ => BC2.readAllLoop (BC2.fuelOf s4 + s4.raw.ra.len) cur data R s4
+  | .raises c m mro =>
+    match BC2.onRawObj .readallGet (fun r => ({ r with excMro := mro }, PyExc.named c m)) R s4 with
+    | (s5, .error e) => (s5, .error e)
+    | (s5, .ok e) =>
+      if mro.contains "AttributeError" then BC2.readAllLoop (BC2.fuelOf s4) cur data R s5
+      else (s5, .error e)
 
 theorem readAll_eq (R : CH) (s : BufS) :
     BC2.readAll R s =
@@ -552,7 +558,7 @@ theorem readAll_eq (R : CH) (s : BufS) :
         by_cases hn : s3.rawNull = true
         · simp [hn, BC2.crash, BC2.mod, BC2.thr, BC2.bind_def]
         · simp only [hn, Bool.false_eq_true, ite_false, BC2.pure_apply]
-          rcases hra : s3.raw.ra with _ | l | l
+          rcases hra : s3.raw.ra with _ | l | l | ⟨c, m, mro⟩
           · simp only [BC2.bind_def]
             rcases BC2.rawReadall _ [] false R _ with ⟨s5, e | tmp⟩
             · rfl
@@ -564,6 +570,10 @@ theorem readAll_eq (R : CH) (s : BufS) :
             · rcases a with ((_ | _ | _ | _ | _)) | ⟨_, _, _⟩ | _ <;>
                 by_cases hc : BC2.readahead s = 0 <;> simp [hc, BC2.pure_apply, BC2.ofPy, BC2.thr, BC2.bind_def, Val.bytesOf]
           · rfl
+          · simp only [BC2.bind_def]
+            rcases BC2.onRawObj RCall.readallGet _ R _ with ⟨s5, e | e⟩
+            · rfl
+            · by_cases ha : "AttributeError" ∈ mro <;> simp [ha, BC2.thr]
     · simp only [hw, Bool.false_eq_true, ite_false]
       show (do
           BC2.resetRead
@@ -583,12 +593,16 @@ theorem readAll_eq (R : CH) (s : BufS) :
               | _ => BC2.thr (.typeError "readall() should return bytes")
             if BC2.readahead _ = 0 then pure tmp
             else pure (.bytes (data ++ tmp.bytesOf))
-          | .absent _ => BC2.readAllLoop (BC2.fuelOf s + s.raw.ra.len) (BC2.readahead _) data : BM Val) R { s1 with pos := s1.pos + BC2.readahead s } = _
+          | .absent _ => BC2.readAllLoop (BC2.fuelOf s + s.raw.ra.len) (BC2.readahead _) data
+          | .raises c m mro => do
+            let e ← BC2.onRawObj .readallGet (fun r => ({ r with excMro := mro }, PyExc.named c m))
+            if mro.contains "AttributeError" then BC2.readAllLoop (BC2.fuelOf s) (BC2.readahead _) data
+            else BC2.thr e : BM Val) R { s1 with pos := s1.pos + BC2.readahead s } = _
       simp only [BC2.resetRead, BC2.mod, BC2.get_apply, readAllTail, BC2.bind_def]
       by_cases hn : s1.rawNull = true
       · simp [hn, BC2.crash, BC2.mod, BC2.thr, BC2.bind_def]
       · simp only [hn, Bool.false_eq_true, ite_false, BC2.pure_apply]
-        rcases hra : s1.raw.ra with _ | l | l
+        rcases hra : s1.raw.ra with _ | l | l | ⟨c, m, mro⟩
         · simp only [BC2.bind_def]
           rcases BC2.rawReadall _ [] false R _ with ⟨s5, e | tmp⟩
           · rfl
@@ -600,6 +614,10 @@ theorem readAll_eq (R : CH) (s : BufS) :
           · rcases a with ((_ | _ | _ | _ | _)) | ⟨_, _, _⟩ | _ <;>
               by_cases hc : BC2.readahead s = 0 <;> simp [hc, BC2.pure_apply, BC2.ofPy, BC2.thr, BC2.bind_def, Val.bytesOf]
         · rfl
+        · simp only [BC2.bind_def]
+          rcases BC2.onRawObj RCall.readallGet _ R _ with ⟨s5, e | e⟩
+          · rfl
+          · by_cases ha : "AttributeError" ∈ mro <;> simp [ha, BC2.thr]
 
 /-- What the `raw.read()` loop of `_bufferedreader_read_all` returns, by the raw's script
 `l` (`RAll.absent l`), from `current_size = cur` and chunks `acc`. -/
@@ -747,6 +765,40 @@ theorem readAllTail_absent (cur : Int) (data : List Nat) (R : CH) (s : BufS) (l 
   simp only [hd, Bool.false_eq_true, ite_false, hra]
   exact (readAllLoop_closed l _ cur data R s hd hh hra (by simp [RAll.len, BC2.fuelOf]) hp).1
 
+/-- A callback on the raw object with no hooks: logged and counted, then the method's answer. -/
+theorem onRawObj_nohook {α : Type} (c : RCall) (f : Raw → Raw × α) (R : CH) (s : BufS)
+    (hh : s.raw.hooks = []) :
+    BC2.onRawObj c f R s = ({ s with raw := (f (s.raw.enter c).1).1 }, .ok (f (s.raw.enter c).1).2) := by
+  unfold BC2.onRawObj
+  rw [BC2.bind_of_ok (BC2.callback_nohook _ R s hh)]
+  simp [BC2.bind_def, BC2.get_apply, BC2.put_apply, BC2.pure_apply]
+
+/-- A `readall` getter that raises (`PyObject_GetOptionalAttr`, :1713-1715), on an attached raw
+with no re-entering hooks: the getter runs once (logged); an exception that is not an
+`AttributeError` propagates with no other call; an `AttributeError` means no `readall`, so
+`raw.read()` is called (logged) and answers `b''`: the result is `b''` with nothing buffered,
+else the buffered bytes. -/
+theorem readAllTail_raises (cur : Int) (data : List Nat) (R : CH) (s : BufS) (c m : String)
+    (mro : List String) (hd : s.rawNull = false) (hh : s.raw.hooks = []) (hra : s.raw.ra = .raises c m mro) :
+    (readAllTail cur data R s).2 =
+      (if mro.contains "AttributeError" then .ok (if cur = 0 then .bytes [] else .bytes data)
+       else .error (.named c m)) ∧
+    (readAllTail cur data R s).1.raw.log =
+      s.raw.log ++ (if mro.contains "AttributeError" then [.readallGet, .read] else [.readallGet]) := by
+  unfold readAllTail
+  simp only [hd, Bool.false_eq_true, ite_false, hra]
+  rw [onRawObj_nohook _ _ R s hh]
+  dsimp only
+  by_cases ha : "AttributeError" ∈ mro
+  · have hc : mro.contains "AttributeError" = true := by simpa using ha
+    simp only [hc, ite_true]
+    obtain ⟨f, hf⟩ : ∃ f, BC2.fuelOf s = f + 1 := ⟨BC2.fuelOf s - 1, by unfold BC2.fuelOf; omega⟩
+    rw [hf, readAllLoop_step _ _ _ R _ (by simpa using hd) (by simp [Raw.enter, hh])]
+    simp only [readAllStep, Raw.raStep, Raw.enter, hra]
+    by_cases hc : cur = 0 <;> simp [hc]
+  · have hc : mro.contains "AttributeError" = false := by simpa using ha
+    simp [hc, ha, Raw.enter]
+
 theorem pReadAll_custom (R : PH) (p : BufP) (l : List AStep)
     (hd : p.detached = false) (hh : p.raw.hooks = []) (hra : p.raw.ra = .custom l) :
     (BP2.readUnlocked (-1) R p).2 = pCustomOut (BP2.tail p) (raHead l) := by
@@ -842,7 +894,11 @@ theorem custom_twin (t : List Nat) (a : AStep) (h : raOk a = true) :
   nothing was gathered, else the joined chunks; bytes appended; anything else
   `TypeError('read() should return bytes')`), and `abs_pos` grows by exactly the bytes appended
   (`cAbsentAdded`) unless it is -1. The addition is not wrapped, as at :1667-1668 elsewhere in
-  this model. -/
+  this model;
+* the lookup itself (`PyObject_GetOptionalAttr`, :1713-1715) as a fallible outcome, on an
+  attached raw with no re-entering hooks: present (`custom`, `inherit`), absent (`absent`), or
+  a getter that raises (`raises`): its exception propagates with only the getter's call logged,
+  unless it is an `AttributeError`, which counts as absent (`readAllTail_raises`). -/
 def ReadAllCSpec : Prop :=
   (∀ (R : CH) (s : BufS),
     BC2.readAll R s =
@@ -863,12 +919,20 @@ def ReadAllCSpec : Prop :=
       (if s.absPos = -1 then -1 else s.absPos + cAbsentAdded l)) ∧
   (∀ (cur : Int) (data : List Nat) (R : CH) (s : BufS) (l : List AStep),
     s.rawNull = false → s.raw.hooks = [] → s.raw.ra = .absent l → -1 ≤ s.absPos →
-    (readAllTail cur data R s).2 = cAbsentOut cur data l)
+    (readAllTail cur data R s).2 = cAbsentOut cur data l) ∧
+  (∀ (cur : Int) (data : List Nat) (R : CH) (s : BufS) (c m : String) (mro : List String),
+    s.rawNull = false → s.raw.hooks = [] → s.raw.ra = .raises c m mro →
+    (readAllTail cur data R s).2 =
+      (if mro.contains "AttributeError" then .ok (if cur = 0 then .bytes [] else .bytes data)
+       else .error (.named c m)) ∧
+    (readAllTail cur data R s).1.raw.log =
+      s.raw.log ++ (if mro.contains "AttributeError" then [.readallGet, .read] else [.readallGet]))
 
 theorem readAllCSpec_proven : ReadAllCSpec :=
   ⟨readAll_eq, fun cur data R s l hd hh hra => readAllTail_custom cur data R s l hd hh hra,
     fun fuel cur acc R s l hd hh hra hf hp => readAllLoop_closed l fuel cur acc R s hd hh hra hf hp,
-    fun cur data R s l hd hh hra hp => readAllTail_absent cur data R s l hd hh hra hp⟩
+    fun cur data R s l hd hh hra hp => readAllTail_absent cur data R s l hd hh hra hp,
+    fun cur data R s c m mro hd hh hra => readAllTail_raises cur data R s c m mro hd hh hra⟩
 
 /-- `read()` of everything, `io` against `_pyio`: a `BufferedReader` of buffer size 8 over the
 bytes `d`, after `read(k)`, on a raw whose `readall`/`read()` answers the script given by `ra`. -/
@@ -1083,6 +1147,125 @@ theorem readinto1_once (fuel : Nat) (rem w : Int) (out : List Nat) (hw : 0 ≤ w
   · simp [hp, BC2.pure_apply]
 
 
+/-- `readinto`'s loop (`readinto1 = 0`), one pass, every outcome written out: `remaining <= 0`
+ends it with `written` (:1129); `remaining > buffer_size` reads straight into the caller's
+buffer at `written` (:1133-1136), and then `0` (EOF) ends it with `written`, `-2` (would block)
+ends it with `written` when data was written and with `None` when none was (:1154-1161), an
+exception propagates, and a count `n > 0` goes round again with `written + n`,
+`remaining - n` and the bytes appended (:1130); otherwise `_bufferedreader_fill_buffer`
+(:1141): its exception propagates, `n > 0` copies `min(n, remaining)` bytes from `pos`
+(`bufCopy`, :1143-1146), advances `pos` and goes round again (:1147-1148, :1130), `-2` is
+`written` or `None` as above, and `0` ends it with `written`. -/
+theorem readinto0_step (fuel : Nat) (rem w : Int) (out : List Nat) (R : CH) (s : BufS) :
+    BC2.readintoLoop false (fuel + 1) rem w out R s =
+      if rem ≤ 0 then (s, .ok (some (w, out)))
+      else if rem > s.size then
+        match BC2.rawRead none none rem (BC2.fuelOf s) R s with
+        | (s1, .error e) => (s1, .error e)
+        | (s1, .ok (n, d)) =>
+          if n = 0 then (s1, .ok (some (w, out)))
+          else if n = -2 then (s1, .ok (if w > 0 then some (w, out) else none))
+          else BC2.readintoLoop false fuel (rem - n) (w + n) (out ++ BC2.pad n d 255) R s1
+      else
+        match BC2.fillBuffer R s with
+        | (s1, .error e) => (s1, .error e)
+        | (s1, .ok n) =>
+          if n > 0 then
+            match BC2.bufCopy s1.pos (min n rem) R s1 with
+            | (s2, .error e) => (s2, .error e)
+            | (s2, .ok ()) =>
+              BC2.readintoLoop false fuel (rem - min n rem) (w + min n rem)
+                (out ++ slice s1.buffer s1.pos.toNat (min n rem).toNat) R { s2 with pos := s2.pos + min n rem }
+          else if n = -2 then (s1, .ok (if w > 0 then some (w, out) else none))
+          else (s1, .ok (some (w, out))) := by
+  rw [BC2.readintoLoop]
+  by_cases hp : rem > 0
+  · have hp' : ¬ rem ≤ 0 := by omega
+    simp only [hp, hp', ite_true, ite_false, BC2.bind_def, BC2.get_apply]
+    by_cases hz : rem > s.size
+    · simp only [hz, ite_true]
+      rw [BC2.bind_def]
+      rcases BC2.rawRead none none rem (BC2.fuelOf s) R s with ⟨s1, e | ⟨n, d⟩⟩
+      · rfl
+      · dsimp only
+        by_cases h0 : n = 0
+        · simp [h0, BC2.pure_apply]
+        · by_cases h2 : n = -2
+          · by_cases hw : w > 0 <;> simp [h0, h2, hw, BC2.pure_apply]
+          · simp [h0, h2]
+    · simp only [hz, ite_false, Bool.false_and, Bool.not_false, ite_true]
+      rw [BC2.bind_def]
+      rcases BC2.fillBuffer R s with ⟨s1, e | n⟩
+      · rfl
+      · dsimp only
+        by_cases hn : n > 0
+        · simp only [hn, ite_true, BC2.bind_def, BC2.get_apply]
+          rcases BC2.bufCopy s1.pos (min n rem) R s1 with ⟨s2, e | u⟩
+          · rfl
+          · rfl
+        · simp only [hn, ite_false]
+          by_cases h0 : n = 0
+          · simp [h0, BC2.pure_apply]
+          · by_cases h2 : n = -2
+            · by_cases hw : w > 0 <;> simp [h0, h2, hw, BC2.pure_apply]
+            · simp [h0, h2, BC2.pure_apply]
+  · have hp' : rem ≤ 0 := by omega
+    simp [hp, hp', BC2.pure_apply]
+
+/-- The loop answers `None` only when nothing was written before it (`written <= 0` on
+entry): `written` never shrinks, and `-2` gives `None` only with `written == 0` (:1154-1161).
+So `readinto`/`readinto1` return `None` only when no byte came from the buffer either. -/
+theorem readintoLoop_none (one : Bool) : ∀ (fuel : Nat) (rem w : Int) (out : List Nat) (R : CH) (s s' : BufS),
+    BC2.readintoLoop one fuel rem w out R s = (s', .ok none) → w ≤ 0 := by
+  intro fuel
+  induction fuel with
+  | zero => intro rem w out R s s' h; simp [BC2.readintoLoop, BC2.thr] at h
+  | succ f ih =>
+    intro rem w out R s s' h
+    unfold BC2.readintoLoop at h
+    by_cases hp : rem > 0
+    · simp only [hp, ite_true] at h
+      obtain ⟨s1, s0, hg, h⟩ := BC2.bind_ok h
+      simp only [BC2.get_apply, Prod.mk.injEq, Except.ok.injEq] at hg
+      obtain ⟨rfl, rfl⟩ := hg
+      by_cases hz : rem > s.size
+      · simp only [hz, ite_true] at h
+        obtain ⟨s2, ⟨n, d⟩, hrr, h⟩ := BC2.bind_ok h
+        have hb := rawReadChecks_proven.1 _ _ _ _ _ _ _ _ _ (by omega) hrr
+        dsimp only at h
+        by_cases h0 : n = 0 ∨ (n = -2 ∧ w > 0)
+        · rw [if_pos h0] at h; have := BC2.pure_ok h; simp at this
+        · rw [if_neg h0] at h
+          by_cases h2 : n = -2
+          · omega
+          · rw [if_neg h2] at h
+            cases one
+            · simp only [Bool.false_eq_true, ite_false] at h
+              have := ih _ _ _ R _ _ h
+              omega
+            · simp only [ite_true] at h
+              have := BC2.pure_ok h; simp at this
+      · simp only [hz, ite_false] at h
+        by_cases hw : (!(one && decide (w ≠ 0))) = true
+        · rw [if_pos hw] at h
+          obtain ⟨s2, n, hfb, h⟩ := BC2.bind_ok h
+          by_cases hn : n > 0
+          · simp only [hn, ite_true] at h
+            obtain ⟨s3, s3', hg3, h⟩ := BC2.bind_ok h
+            obtain ⟨s4, u, -, h⟩ := BC2.bind_ok h
+            obtain ⟨s5, u', -, h⟩ := BC2.bind_ok h
+            have := ih _ _ _ R _ _ h
+            omega
+          · simp only [hn, ite_false] at h
+            by_cases h0 : n = 0 ∨ (n = -2 ∧ w > 0)
+            · rw [if_pos h0] at h; have := BC2.pure_ok h; simp at this
+            · rw [if_neg h0] at h
+              by_cases h2 : n = -2
+              · omega
+              · rw [if_neg h2] at h; have := BC2.pure_ok h; simp at this
+        · rw [if_neg hw] at h; have := BC2.pure_ok h; simp at this
+    · simp only [hp, ite_false] at h; have := BC2.pure_ok h; simp at this
+
 theorem readinto_init_err (len : Nat) (one : Bool) (R : CH) (s : BufS) (hk : s.ok = false) :
     BC2.readinto len one R s = (s, .error (BC2.initErr s)) := by
   unfold BC2.readinto
@@ -1184,7 +1367,12 @@ body, for every state, length, mode and re-entry handler:
    dropped and `pos = 0`, the loop, and the count `written` (or `None`) with the buffer;
 6. the loop's result: `written` grows by at most `remaining`, the bytes so far stay a prefix;
 7. `readinto1`: one raw read or one fill, then `readinto1Tail`, which reads again only when a
-   re-entrant `__init__` shrank `buffer_size` below what is left (`readinto1_tail`). -/
+   re-entrant `__init__` shrank `buffer_size` below what is left (`readinto1_tail`);
+8. `readinto` (`readinto1 = 0`): each pass of the loop, every outcome (`readinto0_step`): the
+   choice between a raw read straight into the caller's buffer (`remaining > buffer_size`) and a
+   fill of the internal buffer copied out; `0` ends it with `written`, `-2` with `written` or,
+   when nothing was written, `None`; an exception propagates; data goes round again;
+9. `None` only when nothing was written before the loop (`readintoLoop_none`). -/
 def ReadintoCSpec : Prop :=
   (∀ (a : Atom) (one : Bool) (R : CH) (s : BufS),
     BC2.stepOp (.readintoObj a one) R s =
@@ -1228,11 +1416,36 @@ def ReadintoCSpec : Prop :=
   (∀ (fuel : Nat) (rem w : Int) (out : List Nat), 0 ≤ w →
     BC2.readintoLoop true (fuel + 2) rem w out = readinto1Once rem w out) ∧
   (∀ (fuel : Nat) (rem w : Int) (out : List Nat), w ≠ 0 →
-    BC2.readintoLoop true (fuel + 1) rem w out = readinto1Tail rem w out)
+    BC2.readintoLoop true (fuel + 1) rem w out = readinto1Tail rem w out) ∧
+  (∀ (fuel : Nat) (rem w : Int) (out : List Nat) (R : CH) (s : BufS),
+    BC2.readintoLoop false (fuel + 1) rem w out R s =
+      if rem ≤ 0 then (s, .ok (some (w, out)))
+      else if rem > s.size then
+        match BC2.rawRead none none rem (BC2.fuelOf s) R s with
+        | (s1, .error e) => (s1, .error e)
+        | (s1, .ok (n, d)) =>
+          if n = 0 then (s1, .ok (some (w, out)))
+          else if n = -2 then (s1, .ok (if w > 0 then some (w, out) else none))
+          else BC2.readintoLoop false fuel (rem - n) (w + n) (out ++ BC2.pad n d 255) R s1
+      else
+        match BC2.fillBuffer R s with
+        | (s1, .error e) => (s1, .error e)
+        | (s1, .ok n) =>
+          if n > 0 then
+            match BC2.bufCopy s1.pos (min n rem) R s1 with
+            | (s2, .error e) => (s2, .error e)
+            | (s2, .ok ()) =>
+              BC2.readintoLoop false fuel (rem - min n rem) (w + min n rem)
+                (out ++ slice s1.buffer s1.pos.toNat (min n rem).toNat) R { s2 with pos := s2.pos + min n rem }
+          else if n = -2 then (s1, .ok (if w > 0 then some (w, out) else none))
+          else (s1, .ok (some (w, out)))) ∧
+  (∀ (one : Bool) (fuel : Nat) (rem w : Int) (out : List Nat) (R : CH) (s s' : BufS),
+    BC2.readintoLoop one fuel rem w out R s = (s', .ok none) → w ≤ 0)
 
 theorem readintoCSpec_proven : ReadintoCSpec :=
   ⟨stepOp_readintoObj, stepOp_readinto, readinto_init_err, readinto_eq, readintoLocked_eq,
-    fun one => readintoLoop_bound one, readinto1_once, readinto1_tail⟩
+    fun one => readintoLoop_bound one, readinto1_once, readinto1_tail, readinto0_step,
+    fun one => readintoLoop_none one⟩
 
 /-! ### `_buffered_readline` (bufferedio.c:1205-1311) and `_io__Buffered_readline_impl` -/
 

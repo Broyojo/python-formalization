@@ -130,7 +130,9 @@ the unread buffered bytes:
   empty; bytes `c` give `t + c`. A raw with its own `readall` (:1091-1096): one call, whose
   exception propagates; `None` gives `t` or `None`, bytes `b` give `t + b`, any other object
   the `TypeError` of `bytes + object`. A raw with no `readall`: the `self.raw.read()` loop
-  `BP2.readAllLoop` (:1097-1107) from the chunks `[t]`.
+  `BP2.readAllLoop` (:1097-1107) from the chunks `[t]`. A `readall` getter that raises
+  (`hasattr`, :1091, runs it as a logged callback): `AttributeError` means no `readall`, so the
+  same loop; any other exception propagates with no other call.
 * `n <= len(t)`: the first `n` unread bytes, the position advanced by `n`, no call.
 * otherwise the loop of `ReadMoreSpec` from chunks `t` with `wanted = max(buffer_size,
   n)` (its exception propagates); then, with `k = min(n, avail)`, the bytes past `k`
@@ -158,6 +160,12 @@ def ReadUnlockedSpec : Prop := ∀ (n : Int) (R : PH) (s : BufP), -1 ≤ n →
         | (s2, .ok (.ok (.obj x))) => (s2, .error (.typeError s!"can't concat {BP2.atomName x} to bytes"))
         | (s2, .ok (.ok _)) => (s2, .error (.typeError "can't concat SelfRepr to bytes"))
       | .absent _ => BP2.readAllLoop (BP2.fuelOf s1 + s1.raw.ra.len) [.bytes t] R s1
+      | .raises c m mro =>
+        match BP2.onRawObj .readallGet (fun r => ({ r with excMro := mro }, PyExc.named c m)) R s1 with
+        | (s2, .error e) => (s2, .error e)
+        | (s2, .ok e) =>
+          if mro.contains "AttributeError" then BP2.readAllLoop (BP2.fuelOf s1) [.bytes t] R s2
+          else (s2, .error e)
     else if n ≤ (t.length : Int) then
       ({ s with readPos := s.readPos + n.toNat }, .ok (some (t.take n.toNat)))
     else
@@ -176,7 +184,7 @@ theorem readUnlockedSpec_proven : ReadUnlockedSpec := by
     by_cases hd : s.detached = true
     · simp [hd, BP2.thr, BP2.bind_def]
     · simp only [hd, Bool.false_eq_true, ite_false, BP2.pure_def, BP2.bind_def]
-      rcases hra : s.raw.ra with _ | l | l
+      rcases hra : s.raw.ra with _ | l | l | ⟨c, m, mro⟩
       · simp only [BP2.bind_def]
         rcases BP2.rawReadall _ [] R _ with ⟨s2, e | (_ | c)⟩ <;> rfl
       · simp only [BP2.bind_def]
@@ -185,6 +193,10 @@ theorem readUnlockedSpec_proven : ReadUnlockedSpec := by
         · rfl
         · rcases a with (_ | _ | _ | _ | _) | ⟨_, _, _⟩ | _ <;> rfl
       · rfl
+      · simp only [BP2.bind_def]
+        rcases BP2.onRawObj RCall.readallGet _ R _ with ⟨s2, e | e⟩
+        · rfl
+        · by_cases ha : "AttributeError" ∈ mro <;> simp [ha, BP2.thr]
   · simp only [h1, ite_false]
     split
     · simp [BP2.mod, BP2.bind_def, BP2.pure_def]
