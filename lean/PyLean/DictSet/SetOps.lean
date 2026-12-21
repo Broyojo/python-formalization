@@ -62,11 +62,14 @@ def SetArg.toIterable : SetArg K → Iterable K
 def newBasetype (so : SetBody K) (id : Nat) : SetObj K :=
   { ident := id, frozen := so.frozen, tname := if so.frozen then "frozenset" else "set" }
 
-/-- `set_swap_bodies` (:1511-1568), seen from `a`: `b` is about to be dropped. -/
+/-- `set_swap_bodies` (:1511-1568), seen from `a`: `b` is about to be dropped. `a` takes `b`'s
+table pointer, or, when that is `b`'s small table, a copy of it in its own (:1533-1549); the bytes
+past the end of the table come with the pointer. -/
 def setSwapBodies (a b : SetObj K) : SetObj K :=
   { a with
     fill := b.fill, used := b.used, mask := b.mask, table := b.table
     tableId := b.tableId
+    stale := if b.tableId == 0 then [] else b.stale
     hash := if a.frozen && b.frozen then b.hash else -1 }
 
 namespace SetObj
@@ -249,19 +252,22 @@ def frozensetCopy (id : Nat) : SM K (SetObj K) := do
   if so.frozenExact then return { so with peers := [] }
   setCopy P id
 
+/-- One turn of the loop of `set_union_impl` (:1661-1668): `so` itself is skipped (:1662-1663),
+anything else is `set_update_local(result, other)` on the result, with `so` reachable (:1664). -/
+def unionStep (soId : Nat) (r : SetObj K) (other : SetArg K) : SM K (SetObj K) := do
+  let same := match other with
+    | .set o => o.ident == soId
+    | .sub o _ => o.ident == soId
+    | _ => false
+  if same then return r
+  let x ← onResult r (setUpdate P other)
+  return x.2
+
 /-- `set_union_impl` (:1646-1671). -/
 def setUnion (others : List (SetArg K)) (id : Nat) : SM K (SetObj K) := do
   let so ← M.get
   let r ← setCopy P id
-  let r ← others.foldlM (fun r other => do
-    let same := match other with
-      | .set o => o.ident == so.ident
-      | .sub o _ => o.ident == so.ident
-      | _ => false
-    if same then return r
-    let x ← onResult r (setUpdate P other)
-    return x.2) r
-  return r
+  others.foldlM (unionStep P so.ident) r
 
 /-- `set_or` (:1673-1693) on two sets (otherwise `NotImplemented`). -/
 def setOr (other : SetObj K) (id : Nat) : SM K (SetObj K) := do
@@ -461,10 +467,12 @@ def setDifferenceUpdateInternal (other : SetArg K) (id : Nat) : SM K Unit := do
       return false) it.steps
   setPurgeDummies
 
-/-- `set_difference_update_impl` (:2039-2057). -/
-def setDifferenceUpdateMulti (others : List (SetArg K)) (id : Nat) : SM K Unit := do
-  for o in others do
+/-- `set_difference_update_impl` (:2039-2057): each argument in order, the first failure the result. -/
+def setDifferenceUpdateMulti : List (SetArg K) → Nat → SM K Unit
+  | [], _ => pure ()
+  | o :: rest, id => do
     setDifferenceUpdateInternal P o id
+    setDifferenceUpdateMulti rest id
 
 /-- `set_copy_and_difference_untracked` (:2059-2071). -/
 def setCopyAndDifference (other : SetArg K) (id : Nat) : SM K (SetObj K) := do
@@ -520,9 +528,7 @@ def setDifferenceMulti (others : List (SetArg K)) (id : Nat) : SM K (SetObj K) :
   | [] => setCopy P id
   | o :: rest =>
     let r ← setDifference P o id
-    let x ← onResult r (do
-      for y in rest do
-        setDifferenceUpdateInternal P y (tempId id))
+    let x ← onResult r (setDifferenceUpdateMulti P rest (tempId id))
     return x.2
 
 /-- The body of `set_symmetric_difference_update_dict` (:2241-2251) and of

@@ -17,6 +17,7 @@ import PyLean.DictSet.KnownHash315
 import PyLean.DictSet.LookupIndex315
 import PyLean.DictSet.Api315
 import PyLean.DictSet.ViewNew315
+import PyLean.DictSet.SetSlots315
 
 /-! Differential-testing handler for `dictset` cases (`"mod": "dictset"`).
 
@@ -665,13 +666,24 @@ def stepC (st : St) (name : String) (a : Array Json) : Except String (Option (Js
   | "c_sadd" =>
     return some (resJ unitJ (withS st i (pySetAdd S (isAny && !so.frozen) false (← k 2))))
   | "c_spop" =>
-    if isAny && !so.frozen then return some (resJ enc (withS st i setPop))
+    if isAny then return some (resJ enc (withS st i (pySetPop (!so.frozen))))
     else return some (errJ setBadInternalCall, st)
   | "c_ssize" =>
-    return some ((if isAny then okJ (toJson so.used) else errJ setBadInternalCall), st)
+    return some (enc1 toJson (pySetSize isAny so), st)
   | "c_sclear" =>
-    if isAny && !so.frozen then
-      return some (okJ Json.null, { st with ss := st.ss.set! i (setClearInternal so) })
+    if isAny then return some (resJ unitJ (withS st i (pySetClear (!so.frozen))))
+    else return some (errJ setBadInternalCall, st)
+  | "c_snext" =>
+    -- `_PySet_NextEntryRef` through `_testinternalcapi.set_next_entry`.
+    let pos ← argN a 2
+    let r := pySetNextEntry isAny so pos
+    return some (enc1 (fun o => match o with
+      | some (p, x, h) => Json.arr #[toJson p, toJson h, enc x]
+      | none => Json.null) r, st)
+  | "c_supd" =>
+    -- `_PySet_Update` through `_testinternalcapi.set_update`.
+    let o ← setArg st (← arg a 2)
+    if isAny then return some (resJ unitJ (withS st i (pySetUpdate S (!so.frozen) o)))
     else return some (errJ setBadInternalCall, st)
   | _ => return none
 
@@ -1091,6 +1103,68 @@ def stepSet (st : St) (name : String) (a : Array Json) : Except String (Option (
   | "fnew" =>
     let (id, st) := fresh st
     return some (toSlot2 st (frozensetVectorcall P id [← setArg st (← arg a 2)] false))
+  | "s5_or" | "s5_and" | "s5_sub" | "s5_xor" =>
+    -- `s.__or__(x)` and so on: `NotImplemented` for an operand that is not a set.
+    let o ← setArg st (← arg a 2)
+    let (id, st) := fresh st
+    let m := match name with
+      | "s5_or" => setOrSlot P true o id
+      | "s5_and" => setAndSlot P true o id
+      | "s5_sub" => setSubSlot P true o id
+      | _ => setXorSlot P true o id
+    let (r, st) := withS st i m
+    match r with
+    | .ok none => return some (okJ (toJson "NI"), st)
+    | .ok (some x) => return some (okJ Json.null, { st with ss := st.ss.set! 2 x })
+    | .error e => return some (errJ e, st)
+  | "s5_ior" | "s5_iand" | "s5_isub" | "s5_ixor" =>
+    let o ← setArg st (← arg a 2)
+    let (id, st) := fresh st
+    let m := match name with
+      | "s5_ior" => setIorSlot P o
+      | "s5_iand" => setIandSlot P o id
+      | "s5_isub" => setIsubSlot P o id
+      | _ => setIxorSlot P o id
+    return some (resJ (fun b => if b then toJson "self" else toJson "NI") (withS st i m))
+  | "s5_cmp" =>
+    let o ← setArg st (← arg a 2)
+    let op ← cmpOf (← (← arg a 3).getStr?)
+    let (id, st) := fresh st
+    return some (resJ (fun r => match r with
+      | some b => toJson b
+      | none => toJson "NI") (withS st i (setRichcompareSlot P o op id)))
+  | "s5_repr" =>
+    return some (enc1 toJson (setReprLockHeld (.ok false) (fun x => .ok x.reprStr) so), st)
+  | "s5_sizeof" => return some (okJ (toJson (setSizeof 200 so)), st)
+  | "s5_reduce" =>
+    let r := (setReduce (fun s => (setAsList s, s)) (pure Json.null) so).1
+    return some (enc1 (fun (ks, stt) => Json.arr #[toJson so.tname, encs ks, stt]) r, st)
+  | "s5_add" => return some (resJ unitJ (withS st i (setAddImpl P (← k 2))))
+  | "s5_fnew" =>
+    let args ← argsAt 2
+    let kw ← (← arg a 3).getBool?
+    let mt ← (← arrOf (← arg a 4)).mapM fun j => j.getNat?
+    let mayTrack : DObj → Bool := fun x => match x with
+      | .atom q => mt.contains q.uid
+      | .tuple _ _ => true
+    let (id, st) := fresh st
+    match frozensetVectorcall315 P mayTrack id args kw with
+    | .ok (r, untracked) =>
+      let same := match args with
+        | [.set f] => f.ident == r.ident
+        | _ => false
+      let st := { st with ss := st.ss.set! 2 { r with peers := [] } }
+      return some (okJ (if same then toJson "same" else toJson (!untracked)), st)
+    | .error e => return some (errJ e, st)
+  | "s5_snew" =>
+    let args ← argsAt 2
+    let kw ← (← arg a 3).getBool?
+    let (id, st) := fresh st
+    return some (toSlot2 st (setVectorcall P id args kw))
+  | "s5_init" =>
+    let args ← argsAt 2
+    let kw ← (← arg a 3).getBool?
+    return some (resJ unitJ (withS st i (setInit315 P false args kw)))
   | _ => return none
 
 /-! ### The view set operations (`ViewOps315`), run in `envWorld dEnv` -/
