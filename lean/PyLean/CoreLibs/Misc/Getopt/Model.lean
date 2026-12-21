@@ -15,9 +15,13 @@ exception but `AttributeError` (which `isinstance` ignores, so `list()` runs).
 `os.environ.get("POSIXLY_CORRECT")` is an input (`env`). `args` and `env` are their values when
 `getopt` or `gnu_getopt` reads them, after `list(longopts)` has run (Lib/getopt.py:79-83, 111-130):
 an iteration that runs code can change the caller's `args` list or `os.environ`, and the model
-starts from what it left, with `args` still a list of `str`. `isinstance(longopts, str)` is true
-exactly for a `str`: an object whose `__class__` claims `str` (Lib/getopt.py:79, 111) is out of
-scope. `gettext` returns its argument: there is no `messages` catalog for the locale, as on a
+starts from what it left, with `args` still a list of `str`. `do_shorts` and `do_longs` called
+directly take `opts` and `args` as two different lists, as `getopt` and `gnu_getopt` always pass
+them (`args` is a new slice there): a call that passes one list as both is out of scope, since an
+append to `opts` then also lands in `args` (with `xs = []`, `do_shorts(xs, 'ab', 'ab:', xs)`
+appends `('-a', '')` to `xs` and then takes that tuple as `-b`'s argument).
+`isinstance(longopts, str)` is true exactly for a `str`: an object whose `__class__` claims `str`
+(Lib/getopt.py:79, 111) is out of scope. `gettext` returns its argument: there is no `messages` catalog for the locale, as on a
 default install. Lib/getopt.py's globals (`GetoptError`, `_`, `os` and its functions), the builtins
 it uses (`isinstance`, `str`, `list`, `len`, `range`, `ValueError`, `Exception`) and `os.environ`
 itself are the ones a fresh import gives, also after `list(longopts)` has run: an iteration that
