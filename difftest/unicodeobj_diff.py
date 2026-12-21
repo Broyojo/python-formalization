@@ -2608,6 +2608,8 @@ def loc_setup(rng):
         return
     d = _tf.mkdtemp(prefix="uo_loc_")
     LOC["dir"] = d
+    import atexit
+    atexit.register(_sh.rmtree, d, True)
     utf = os.path.join(d, "u8ctype")
     os.makedirs(utf)
     _sh.copy("/usr/lib/locale/C.utf8/LC_CTYPE", os.path.join(utf, "LC_CTYPE"))
