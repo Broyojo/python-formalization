@@ -37,12 +37,12 @@ Objects/longobject.c	954	963	PyLong_GetSign	PyLong_GetSign(PyObject *vv, int *si
 Objects/longobject.c	966	973	bit_length_digit	bit_length_digit(digit x)	todo		
 Objects/longobject.c	976	997	_PyLong_NumBits	_PyLong_NumBits(PyObject *vv)	modelled	longobj-native-bytes,longobj-num-bits	
 Objects/longobject.c	1000	1106	_PyLong_FromByteArray	_PyLong_FromByteArray(const unsigned char* bytes, size_t n, int little_endian, int is_signed)	modelled	mathint-from-bytes-value	
-Objects/longobject.c	1109	1254	_PyLong_AsByteArray	_PyLong_AsByteArray(PyLongObject* v, unsigned char* bytes, size_t n, int little_endian, int is_signed, int with_exceptions)	todo		review: asByteArray mirrors the control flow with with_exceptions=1, and ToBytesExact pins the bytes and the OverflowError for every v and n. Not modelled: the with_exceptions=0 mode, and the bytes already stored when the loop jumps to Overflow, which PyLong_AsNativeBytes relies on (comment at :1154-1157). The citations are about 10 lines stale: storeBytes cites :1181-1190 (actually :1191-1200), the loop :1155-1191 (actually :1164-1201), and the function :1109-1248 (it ends at :1254).
+Objects/longobject.c	1109	1254	_PyLong_AsByteArray	_PyLong_AsByteArray(PyLongObject* v, unsigned char* bytes, size_t n, int little_endian, int is_signed, int with_exceptions)	todo		awaiting re-review: longobj-as-byte-array-stores
 Objects/longobject.c	1258	1267	_fits_in_n_bits	_fits_in_n_bits(Py_ssize_t v, Py_ssize_t n)	modelled	longobj-native-bytes	
-Objects/longobject.c	1270	1279	_resolve_endianness	_resolve_endianness(int *endianness)	todo		
-Objects/longobject.c	1282	1463	PyLong_AsNativeBytes	PyLong_AsNativeBytes(PyObject* vv, void* buffer, Py_ssize_t n, int flags)	todo		
-Objects/longobject.c	1467	1485	PyLong_FromNativeBytes	PyLong_FromNativeBytes(const void* buffer, size_t n, int flags)	todo		
-Objects/longobject.c	1489	1502	PyLong_FromUnsignedNativeBytes	PyLong_FromUnsignedNativeBytes(const void* buffer, size_t n, int flags)	todo		
+Objects/longobject.c	1270	1279	_resolve_endianness	_resolve_endianness(int *endianness)	todo		awaiting re-review: longobj-as-native-bytes-exact,longobj-from-native-bytes-exact
+Objects/longobject.c	1282	1463	PyLong_AsNativeBytes	PyLong_AsNativeBytes(PyObject* vv, void* buffer, Py_ssize_t n, int flags)	todo		awaiting re-review: longobj-as-native-bytes-exact
+Objects/longobject.c	1467	1485	PyLong_FromNativeBytes	PyLong_FromNativeBytes(const void* buffer, size_t n, int flags)	todo		awaiting re-review: longobj-from-native-bytes-exact
+Objects/longobject.c	1489	1502	PyLong_FromUnsignedNativeBytes	PyLong_FromUnsignedNativeBytes(const void* buffer, size_t n, int flags)	todo		awaiting re-review: longobj-from-native-bytes-exact
 Objects/longobject.c	1508	1520	PyLong_FromVoidPtr	PyLong_FromVoidPtr(void *p)	modelled	longobj-from-c	
 Objects/longobject.c	1525	1555	PyLong_AsVoidPtr	PyLong_AsVoidPtr(PyObject *vv)	todo		
 Objects/longobject.c	1566	1569	PyLong_FromLongLong	PyLong_FromLongLong(long long ival)	modelled	longobj-from-c	
@@ -159,10 +159,10 @@ Objects/longobject.c	6788	6791	PyLong_FromInt32	PyObject* PyLong_FromInt32(int32
 Objects/longobject.c	6793	6796	PyLong_FromUInt32	PyObject* PyLong_FromUInt32(uint32_t value)	modelled	longobj-from-c	
 Objects/longobject.c	6798	6801	PyLong_FromInt64	PyObject* PyLong_FromInt64(int64_t value)	modelled	longobj-from-c	
 Objects/longobject.c	6803	6806	PyLong_FromUInt64	PyObject* PyLong_FromUInt64(uint64_t value)	modelled	longobj-from-c	
-Objects/longobject.c	6826	6829	PyLong_AsInt32	int PyLong_AsInt32(PyObject *obj, int32_t *result)	todo		changed-in-3.15:
-Objects/longobject.c	6831	6834	PyLong_AsInt64	int PyLong_AsInt64(PyObject *obj, int64_t *result)	todo		changed-in-3.15:
-Objects/longobject.c	6856	6859	PyLong_AsUInt32	int PyLong_AsUInt32(PyObject *obj, uint32_t *result)	todo		changed-in-3.15:
-Objects/longobject.c	6861	6864	PyLong_AsUInt64	int PyLong_AsUInt64(PyObject *obj, uint64_t *result)	todo		changed-in-3.15:
+Objects/longobject.c	6826	6829	PyLong_AsInt32	int PyLong_AsInt32(PyObject *obj, int32_t *result)	todo		awaiting re-review: longobj-fixed-width-exact
+Objects/longobject.c	6831	6834	PyLong_AsInt64	int PyLong_AsInt64(PyObject *obj, int64_t *result)	todo		awaiting re-review: longobj-fixed-width-exact
+Objects/longobject.c	6856	6859	PyLong_AsUInt32	int PyLong_AsUInt32(PyObject *obj, uint32_t *result)	todo		awaiting re-review: longobj-fixed-width-exact
+Objects/longobject.c	6861	6864	PyLong_AsUInt64	int PyLong_AsUInt64(PyObject *obj, uint64_t *result)	todo		awaiting re-review: longobj-fixed-width-exact
 Objects/longobject.c	6876	6879	PyLong_GetNativeLayout	PyLong_GetNativeLayout(void)	todo		
 Objects/longobject.c	6883	6922	PyLong_Export	PyLong_Export(PyObject *obj, PyLongExport *export_long)	todo		
 Objects/longobject.c	6926	6933	PyLong_FreeExport	PyLong_FreeExport(PyLongExport *export_long)	excluded		no-behaviour: drops the reference held by the export; no value is produced

@@ -6,6 +6,7 @@ import PyLean.LongObj.DiffStr
 import PyLean.LongObj.Compare
 import PyLean.LongObj.Binop
 import PyLean.LongObj.AsByteArray
+import PyLean.LongObj.DiffNative
 
 /-! Differential-testing handler for `longobj` cases (`"mod": "longobj"`). -/
 
@@ -185,6 +186,9 @@ def handler : Handler := fun fn j =>
   match runComplex fn j with
   | some r => some r
   | none =>
+    match runNative fn j with
+    | some r => some r
+    | none =>
     match runStr fn j with
     | some r => some r
     | none => some (run fn j)

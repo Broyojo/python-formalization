@@ -79,22 +79,4 @@ def asByteArrayW (v : Long) (n : Nat) (signed withExc : Bool) : ABResult :=
         if signBitSet = twos then ⟨.ok (), st.out⟩ else overflow st.out
       else fill st.out
 
-/-- Whenever `v >= 0` or the conversion is signed, `_PyLong_AsByteArray` stores exactly
-`n` bytes holding `v mod 256**n` (two's complement), whether or not it succeeds, as
-PyLong_AsNativeBytes relies on (comment at longobject.c:1154-1157); it returns 0
-exactly when `v` fits; on failure it sets OverflowError only when `with_exceptions`.
-A negative `v` with `is_signed = 0` stores nothing. Canonical objects are the type
-invariant. -/
-def AsByteArrayStores : Prop :=
-  ∀ (v : Int) (n : Nat) (signed withExc : Bool),
-    ((0 ≤ v ∨ signed = true) →
-      (asByteArrayW (.ofInt v) n signed withExc).stored.length = n ∧
-      (bytesVal (asByteArrayW (.ofInt v) n signed withExc).stored : Int) = v % 2 ^ (8 * n) ∧
-      ((asByteArrayW (.ofInt v) n signed withExc).ret = .ok () ↔ FitsBytes v n signed) ∧
-      (¬ FitsBytes v n signed → (asByteArrayW (.ofInt v) n signed withExc).ret =
-        .error (if withExc then some (.overflowError "int too big to convert") else none))) ∧
-    (v < 0 → signed = false →
-      asByteArrayW (.ofInt v) n signed withExc = ⟨.error (if withExc then
-        some (.overflowError "can't convert negative int to unsigned") else none), []⟩)
-
 end PyLean.LongObj
