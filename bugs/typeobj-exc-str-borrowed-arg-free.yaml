@@ -26,8 +26,9 @@ summary: |
   prints the TypeError. Main still has all of these (main object.c:793, :835; main
   exceptions.c:177, :195, :1934, :3093, :3816).
 likelihood: |
-  Low: needs a __str__ or __repr__ that reassigns the args of the exception being formatted and
-  returns a non-str. Pure Python, no ctypes. With the default allocator the freed object's type
+  Low: needs a __str__ or __repr__ that reassigns the attribute holding its object (args, name,
+  path or reason of the exception being formatted), or otherwise drops every other reference to
+  it, and returns a non-str. Pure Python, no ctypes. With the default allocator the freed object's type
   pointer is often intact and the TypeError prints; -X dev (debug allocator) crashes reliably.
 maybe_intended: "No; a crash from pure-Python code, and the same shape upstream fixed for OSError_str."
 reproducer: |
@@ -96,8 +97,8 @@ cause: |
   * Objects/object.c:791-793 (PyObject_Repr) and :833-835 (PyObject_Str), 3.15.2, format
     "%T.__repr__()/%T.__str__() must return a str, not %T" with v after tp_repr/tp_str returned
     (:785, :827), with no reference of their own to v. Introduced by commit
-    968f6e523afb9840d96cc18ba2eae7fdc7856b44, "gh-130821: Add type information to wrong type error
-    messages" (PR gh-130835, merged 2025-08-14, 3.15 only). 3.14's message used only
+    968f6e523afb9840d96cc18ba2eae7fdc7856b44, "gh-130821: Add type information to error messages
+    for invalid return type (GH-130835)" (PR gh-130835, merged 2025-08-14, 3.15 only). 3.14's message used only
     Py_TYPE(res) ("__str__ returned non-string (type %.200s)", 3.14.7 object.c:831-836, :788-793),
     so the same borrowed callers were harmless there.
   * Instances (borrowed argument, an attribute the method can reassign): Objects/exceptions.c:174,
