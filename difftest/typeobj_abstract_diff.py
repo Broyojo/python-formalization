@@ -6,7 +6,9 @@ The scenarios are those of typeobj_diff.py (same tree format, same Lean handler)
 reach every branch of PyObject_GetItem, the binary and in-place number dispatch, iteration,
 _PySequence_IterSearch (through `in`, operator.countOf and operator.indexOf), isinstance and
 issubclass (unions, tuples, __instancecheck__, __class__, __bases__), with hooks that log,
-return odd values, raise, and re-enter. A second kind of case compares PyBuffer_IsContiguous on
+return odd values, raise, and re-enter; int(), float(), PyNumber_Long, PyNumber_Float and
+PyNumber_Check of bytes, bytearray, memoryview, classes with __buffer__/__release_buffer__, and
+complex (fam_bufconv). A second kind of case compares PyBuffer_IsContiguous on
 _testbuffer.ndarray views of random shape, strides and suboffsets.
 """
 
@@ -312,6 +314,77 @@ def fam_numconv(g):
                          o))
 
 
+BUF_TEXTS = [b"12", b" -7 ", b"+0", b"1_000", b"1__0", b"_1", b"x", b"", b" ", b"1.5", b"-2.5e3",
+             b" inf ", b"nan", b"1_0.2_5", b"1e", b"0x10", b"1\x002", b"\xff", b"\t3\n",
+             b"9" * 30, b"7" * 4301, b"'q\"", b"1e400", b"-0.0", b"\xc3\xa9"]
+
+
+def buf_bytes(r, ctor=None):
+    """A `_bytes`/`_bytearray` call of one of BUF_TEXTS (or a random short text)."""
+    t = r.choice(BUF_TEXTS) if r.random() < 0.85 else bytes(
+        r.choice(b"0123456789 _.-+eEx\x00\xff") for _ in range(r.randrange(5)))
+    return call(name(ctor or r.choice(["_bytes", "_bytes", "_bytearray"])), *[lit(c) for c in t])
+
+
+def fam_bufconv(g):
+    """The buffer branches of PyNumber_Long (Objects/abstract.c:1569-1598) and of
+    PyFloat_FromString through PyNumber_Float, and PyNumber_Check of complex: bytes, bytearray and
+    memoryview arguments; classes whose __buffer__ logs, returns a memoryview or something else,
+    raises, or renames the class first; __release_buffer__ that logs, raises, or sits only on a
+    subclass; __repr__ (read by float's ValueError) that logs or raises; complex and a complex
+    subclass with and without __index__/__float__."""
+    r = g.rng
+    rets = [call(name("_memoryview"), buf_bytes(r)) for _ in range(3)] + [
+        buf_bytes(r, "_bytes"), lit(1), NONE, name("s")]
+    body = []
+    if r.random() < 0.9:
+        b = [["log", "BB.__buffer__"]]
+        if r.random() < 0.2:
+            b.append(["setattr", name("BB"), "__name__", lit("BB2")])
+        if r.random() < 0.2:
+            b.append(["raise", call(name(r.choice(EXC)), lit("boom"))])
+        else:
+            b.append(["ret", r.choice(rets) if r.random() < 0.3 else rets[0]])
+        body.append(meth(g, "__buffer__", "BB.__buffer__", ["s", "f"], b))
+    if r.random() < 0.5:
+        body.append(meth(g, "__release_buffer__", "BB.__release_buffer__", ["s", "mv"],
+                         ret_or_raise(g, "BB.__release_buffer__", [NONE, lit(3)], p_raise=0.3)))
+    if r.random() < 0.6:
+        body.append(meth(g, "__repr__", "BB.__repr__", ["s"],
+                         ret_or_raise(g, "BB.__repr__", [lit("R"), lit("r" * 210)], p_raise=0.2)))
+    cls(g, "BB", [], body or None)
+    sub = []
+    if r.random() < 0.5:
+        sub.append(meth(g, "__release_buffer__", "BC.__release_buffer__", ["s", "mv"],
+                        ret_or_raise(g, "BC.__release_buffer__", [NONE], p_raise=0.3)))
+    cls(g, "BC", ["BB"], sub or None)
+    cbody = []
+    for d in ["__index__", "__float__"]:
+        if r.random() < 0.25:
+            cbody.append(meth(g, d, f"CS.{d}", ["s"],
+                              ret_or_raise(g, f"CS.{d}", [lit(4), fbits(0.5)], p_raise=0.2)))
+    cls(g, "CS", ["complex"], cbody or None)
+    objs = [call(name("BB")), call(name("BC")), call(name("_memoryview"), buf_bytes(r)),
+            buf_bytes(r), buf_bytes(r), call(name("_complex"), name("complex")),
+            call(name("_complex"), name("CS")), name("complex"), name("CS"), lit(3), fbits(0.5),
+            lit("x"), NONE]
+    for _ in range(r.randrange(6, 12)):
+        o = r.choice(objs)
+        k = r.randrange(7)
+        if k == 0:
+            g.probe(call(name("int"), o))
+        elif k == 1:
+            g.probe(call(name("float"), o))
+        elif k == 2:
+            g.probe(call(name("PyNumber_Long"), o))
+        elif k == 3:
+            g.probe(call(name("PyNumber_Float"), o))
+        elif k == 4:
+            g.probe(call(name("PyNumber_Check"), o))
+        else:
+            g.probe(call(name(r.choice(["int", "float"])), r.choice(objs[:5])))
+
+
 def fam_pow(g):
     """ternary_op through pow(a, b), pow(a, b, c) and PyNumber_Power: the slots of all three
     operands, the subclass-first rule, a shared slot run once, NotImplemented, raising, and the
@@ -539,8 +612,8 @@ def fam_misc(g):
 
 
 FAMS = [fam_getitem, fam_binops, fam_iter, fam_isinstance, fam_numconv, fam_pow, fam_seqops,
-        fam_issub, fam_misc]
-WARN_FAMS = {"fam_numconv"}
+        fam_issub, fam_misc, fam_bufconv]
+WARN_FAMS = {"fam_numconv", "fam_bufconv"}
 
 # `Objects/abstract.c` functions the scenarios call directly, with their ctypes signatures.
 _O = None
@@ -567,6 +640,14 @@ def capi_env():
         f = getattr(ctypes.PyDLL(None), n)
         f.restype, f.argtypes = res, args
         env[n] = f
+    # An exception from __release_buffer__ is reported as unraisable and dropped; the model drops
+    # it the same way, and the report on stderr is not part of the trace.
+    sys.unraisablehook = lambda u: None
+    # The scenario helpers of the harness (Lean: `harnessExcFunctions`).
+    env["_bytes"] = lambda *a: bytes(a)
+    env["_bytearray"] = lambda *a: bytearray(a)
+    env["_memoryview"] = memoryview
+    env["_complex"] = lambda c: c()
     raw_next = env["PyIter_NextItem"]
 
     def next_item(it):

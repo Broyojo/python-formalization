@@ -87,6 +87,123 @@ theorem indexExact_proven : IndexExact := by
     | err e w1 => rfl
     | ok r w1 => by_cases ht : typeOf w1 r = B.int <;> simp [ht]
 
+/-! ## The buffer protocol as `PyNumber_Long` and `PyFloat_FromString` use it -/
+
+/-- **`PyObject_GetBuffer(o, &view, PyBUF_SIMPLE)`, every branch** (`Objects/abstract.c:438-458`,
+with `slot_bf_getbuffer`, `Objects/typeobject.c:11418-11461`). No `bf_getbuffer` is the
+`TypeError` `a bytes-like object is required, not '<type>'` (`%.100s`). A class's `__buffer__`
+is called as `__buffer__(o, 0)` (`PyBUF_SIMPLE`): its exception propagates; a result that is
+not exactly a `memoryview` is the `TypeError` `<T>.__buffer__() must return a memoryview, not <U>`
+with the names read after the call; a memoryview gives its bytes and is kept as `view.obj`'s
+wrapper. A C exporter (`bytes`, `bytearray`, `memoryview`) gives its bytes with no call. -/
+def GetBufferExact : Prop :=
+  ∀ (rt : Rt) (o : Val) (w : World),
+    (slotIn w o .bf_getbuffer = none →
+      pyObjectGetBuffer rt o w = .err (.exc B.TypeError
+        ("a bytes-like object is required, not '" ++ trunc 100 (typeName w o) ++ "'") none) w) ∧
+    (∀ e w1, slotIn w o .bf_getbuffer = some .generic →
+      vectorcallMethod rt "__buffer__" [o, .int 0] w = .err e w1 →
+      pyObjectGetBuffer rt o w = .err e w1) ∧
+    (∀ ret w1, slotIn w o .bf_getbuffer = some .generic →
+      vectorcallMethod rt "__buffer__" [o, .int 0] w = .ok ret w1 →
+      typeOf w1 ret ≠ B.memoryview →
+      pyObjectGetBuffer rt o w = .err (.exc B.TypeError (objFQN w1 o ++
+        ".__buffer__() must return a memoryview, not " ++ objFQN w1 ret) none) w1) ∧
+    (∀ ret w1 bs, slotIn w o .bf_getbuffer = some .generic →
+      vectorcallMethod rt "__buffer__" [o, .int 0] w = .ok ret w1 →
+      typeOf w1 ret = B.memoryview → payloadOf w1 ret = some (.bytes bs) →
+      pyObjectGetBuffer rt o w = .ok ⟨bs, some ret⟩ w1) ∧
+    (∀ f bs, slotIn w o .bf_getbuffer = some f → f ≠ .generic →
+      payloadOf w o = some (.bytes bs) → pyObjectGetBuffer rt o w = .ok ⟨bs, none⟩ w)
+
+theorem getBufferExact_proven : GetBufferExact := by
+  intro rt o w
+  refine ⟨fun h => ?_, fun e w1 h hc => ?_, fun ret w1 h hc ht => ?_,
+    fun ret w1 bs h hc ht hp => ?_, fun f bs h hf hp => ?_⟩
+  · simp [pyObjectGetBuffer, h, typeErr, raiseC]
+  · simp [pyObjectGetBuffer, h, slotBfGetbuffer, hc]
+  · simp [pyObjectGetBuffer, h, slotBfGetbuffer, hc, ht, typeErr, raiseC]
+  · simp [pyObjectGetBuffer, h, slotBfGetbuffer, hc, ht, hp]
+  · cases f with
+    | generic => exact absurd rfl hf
+    | _ => simp [pyObjectGetBuffer, h, hp]
+
+/-- **`PyBuffer_Release`, every branch** (`Objects/abstract.c:816-829`, with
+`bufferwrapper_releasebuf` and `releasebuffer_call_python`, `Objects/typeobject.c:11374-11399`,
+`:11515-11572`). A C exporter's release changes nothing visible. For the wrapper of a class's
+`__buffer__`, `__release_buffer__(o, mv)` runs with the memoryview `__buffer__` returned exactly
+when `o`'s type has `slot_bf_releasebuffer` at release time; an exception it raises is reported as
+unraisable and dropped, so the release itself never raises a Python exception. -/
+def BufferReleaseExact : Prop :=
+  ∀ (rt : Rt) (o : Val) (bs : List Nat) (w : World),
+    pyBufferRelease rt o ⟨bs, none⟩ w = .ok () w ∧
+    (∀ mv, slotIn w o .bf_releasebuffer ≠ some .generic →
+      pyBufferRelease rt o ⟨bs, some mv⟩ w = .ok () w) ∧
+    (∀ mv, slotIn w o .bf_releasebuffer = some .generic →
+      pyBufferRelease rt o ⟨bs, some mv⟩ w =
+        match vectorcallMethod rt "__release_buffer__" [o, mv] w with
+        | .ok _ w1 => .ok () w1
+        | .err (.exc _ _ _) w1 => .ok () w1
+        | .err e w1 => .err e w1)
+
+theorem bufferReleaseExact_proven : BufferReleaseExact := by
+  intro rt o bs w
+  refine ⟨?_, fun mv h => ?_, fun mv h => ?_⟩
+  · simp [pyBufferRelease]
+  · simp [pyBufferRelease, h]
+  · simp only [pyBufferRelease, getW_app, M.bind_app, h, beq_self_eq_true, ite_true, tryM_app]
+    cases vectorcallMethod rt "__release_buffer__" [o, mv] w with
+    | ok a w1 => rfl
+    | err e w1 => cases e <;> rfl
+
+/-- The outcome of a run, without its world. -/
+def R.out {α : Type} : R α → Except PyErr α
+  | .ok a _ => .ok a
+  | .err e _ => .error e
+
+/-- A model stop (fuel or a gap), never a Python outcome. -/
+def PyErr.isStop : PyErr → Bool
+  | .exc _ _ _ => false
+  | _ => true
+
+/-- The release ends normally or stops the model; it never raises a Python exception. -/
+theorem bufferRelease_ok_or_stop (rt : Rt) (o : Val) (b : PyBuf) (w : World) :
+    (∃ w2, pyBufferRelease rt o b w = .ok () w2) ∨
+      (∃ e w2, pyBufferRelease rt o b w = .err e w2 ∧ e.isStop = true) := by
+  have hrel := bufferReleaseExact_proven rt o b.data w
+  rcases b with ⟨bs, _ | mv⟩
+  · exact Or.inl ⟨w, hrel.1⟩
+  · by_cases hs : slotIn w o .bf_releasebuffer = some .generic
+    · rw [hrel.2.2 mv hs]
+      cases vectorcallMethod rt "__release_buffer__" [o, mv] w with
+      | ok _ w1 => exact Or.inl ⟨w1, rfl⟩
+      | err e w1 =>
+        cases e with
+        | exc _ _ _ => exact Or.inl ⟨w1, rfl⟩
+        | fuel => exact Or.inr ⟨_, w1, rfl, rfl⟩
+        | gap _ => exact Or.inr ⟨_, w1, rfl, rfl⟩
+    · exact Or.inl ⟨w, hrel.2.1 mv hs⟩
+
+/-- `withRelease body rel` has the outcome of `body`, unless `rel` stops the model. -/
+theorem withRelease_twin {α : Type} (body : M α) (rel : M Unit) (w : World)
+    (hrel : ∀ w1, (∃ w2, rel w1 = .ok () w2) ∨ (∃ e w2, rel w1 = .err e w2 ∧ e.isStop = true)) :
+    (withRelease body rel w).out = (body w).out ∨
+      ∃ e w2, withRelease body rel w = .err e w2 ∧ e.isStop = true := by
+  unfold withRelease
+  cases body w with
+  | ok a w1 =>
+    rcases hrel w1 with ⟨w2, h⟩ | ⟨e, w2, h, hs⟩
+    · left; simp [h, R.out]
+    · right; exact ⟨e, w2, by simp [h], hs⟩
+  | err e w1 =>
+    cases e with
+    | exc c m v =>
+      rcases hrel w1 with ⟨w2, h⟩ | ⟨e', w2, h, hs⟩
+      · left; simp [h, R.out]
+      · right; exact ⟨e', w2, by simp [h], hs⟩
+    | fuel => left; rfl
+    | gap _ => left; rfl
+
 /-! ## `PyNumber_Long` -/
 
 /-- **`PyNumber_Long`, every branch, in source order** (`Objects/abstract.c:1518-1599`). An exact
@@ -94,10 +211,12 @@ theorem indexExact_proven : IndexExact := by
 `int` is the `TypeError` `<T>.__int__() must return an int, not <U>`; an exact `int` is returned;
 a strict subclass (a `bool` too) raises the `DeprecationWarning` (an exception under an `"error"`
 filter) and is otherwise copied to an exact `int`. Without `nb_int` but with `nb_index`,
-`PyNumber_Index`. Then a `str` (or subclass) goes to `PyLong_FromUnicodeObject(o, 10)`, a
-`bytes` or `bytearray` (the model's buffers) to `_PyLong_FromBytes`, and anything else is the
-`TypeError` `int() argument must be a string, a bytes-like object or a real number, not '<type>'`.
--/
+`PyNumber_Index`. Then a `str` (or subclass) goes to `PyLong_FromUnicodeObject(o, 10)`; a `bytes`,
+then a `bytearray` (or subclass), to `_PyLong_FromBytes`; then `PyObject_GetBuffer`: on success
+`_PyLong_FromBytes` of the bytes, then the release (whatever the parse did); on a Python
+exception from the attempt, that exception is dropped and the result is the `TypeError`
+`int() argument must be a string, a bytes-like object or a real number, not '<type>'`, the name
+read in the world the attempt left. -/
 def LongExact : Prop :=
   ∀ (rt : Rt) (o : Val) (w : World),
     (typeOf w o = B.int → pyNumberLong rt o w = .ok o w) ∧
@@ -119,18 +238,28 @@ def LongExact : Prop :=
     (∀ s, typeOf w o ≠ B.int → slotIn w o .nb_int = none → slotIn w o .nb_index = none →
       strOf w o = some s → pyNumberLong rt o w = longFromUnicode10 rt o s w) ∧
     (∀ bs, typeOf w o ≠ B.int → slotIn w o .nb_int = none → slotIn w o .nb_index = none →
-      strOf w o = none → payloadOf w o = some (.bytes bs) →
-      pyNumberLong rt o w = longFromBytes10 bs w) ∧
+      strOf w o = none → isSubtype w (typeOf w o) B.bytes = true →
+      payloadOf w o = some (.bytes bs) → pyNumberLong rt o w = longFromBytes10 bs w) ∧
+    (∀ bs, typeOf w o ≠ B.int → slotIn w o .nb_int = none → slotIn w o .nb_index = none →
+      strOf w o = none → isSubtype w (typeOf w o) B.bytes = false →
+      isSubtype w (typeOf w o) B.bytearray = true →
+      payloadOf w o = some (.bytes bs) → pyNumberLong rt o w = longFromBytes10 bs w) ∧
     (typeOf w o ≠ B.int → slotIn w o .nb_int = none → slotIn w o .nb_index = none →
-      strOf w o = none → (∀ bs, payloadOf w o ≠ some (.bytes bs)) →
-      pyNumberLong rt o w = .err (.exc B.TypeError
-        ("int() argument must be a string, a bytes-like object or a real number, not '" ++
-          trunc 200 (typeName w o) ++ "'") none) w)
+      strOf w o = none → isSubtype w (typeOf w o) B.bytes = false →
+      isSubtype w (typeOf w o) B.bytearray = false →
+      pyNumberLong rt o w =
+        match pyObjectGetBuffer rt o w with
+        | .ok b w1 => withRelease (longFromBytes10 b.data) (pyBufferRelease rt o b) w1
+        | .err (.exc _ _ _) w1 => .err (.exc B.TypeError
+            ("int() argument must be a string, a bytes-like object or a real number, not '" ++
+              trunc 200 (typeName w1 o) ++ "'") none) w1
+        | .err e w1 => .err e w1)
 
 theorem longExact_proven : LongExact := by
   intro rt o w
   refine ⟨fun h => ?_, fun f h0 h1 => ?_, fun f h0 h1 h2 => ?_, fun s h0 h1 h2 h3 => ?_,
-    fun bs h0 h1 h2 h3 h4 => ?_, fun h0 h1 h2 h3 h4 => ?_⟩
+    fun bs h0 h1 h2 h3 h4 h5 => ?_, fun bs h0 h1 h2 h3 h4 h5 h6 => ?_,
+    fun h0 h1 h2 h3 h4 h5 => ?_⟩
   · simp [pyNumberLong, h]
   · simp only [pyNumberLong, M.bind_app, getW_app, h0, beq_iff_eq, ite_false, h1]
     cases callUnaryNb rt .nb_int "__int__" f o w with
@@ -145,21 +274,52 @@ theorem longExact_proven : LongExact := by
         · cases hw : w1.warnError <;> simp [ht, hw, warnC]
   · simp [pyNumberLong, h0, h1, h2]
   · simp [pyNumberLong, h0, h1, h2, h3]
-  · simp [pyNumberLong, h0, h1, h2, h3, h4]
-  · have h5 : ∀ p, payloadOf w o = some p →
-        (match p with | .bytes bs => longFromBytes10 bs | _ => (typeErr
-          s!"int() argument must be a string, a bytes-like object or a real number, not '{trunc 200 (typeName w o)}'" : M Val)) w =
-        .err (.exc B.TypeError
-          ("int() argument must be a string, a bytes-like object or a real number, not '" ++
-            trunc 200 (typeName w o) ++ "'") none) w := by
-      intro p hp
-      cases p <;> simp_all [typeErr, raiseC]
-    simp only [pyNumberLong, M.bind_app, getW_app, h0, beq_iff_eq, ite_false, h1, h2, h3]
-    cases hp : payloadOf w o with
-    | none => simp [typeErr, raiseC]
-    | some p =>
-      have := h5 p hp
-      cases p <;> simp_all
+  · simp [pyNumberLong, h0, h1, h2, h3, h4, h5]
+  · simp [pyNumberLong, h0, h1, h2, h3, h4, h5, h6]
+  · simp only [pyNumberLong, M.bind_app, getW_app, h0, beq_iff_eq, ite_false, h1, h2, h3, h4, h5,
+      Bool.false_eq_true, tryGetBuffer, tryM_app, M.bind_app]
+    cases pyObjectGetBuffer rt o w with
+    | ok b w1 => rfl
+    | err e w1 => cases e <;> simp [typeErr, raiseC]
+
+/-- **`int()` of an object with a class `__buffer__` is `int()` of the bytes it exposes, and a
+failing `__buffer__` never escapes** (`Objects/abstract.c:1581-1598`; the documentation of `int()`
+accepts any bytes-like object as a literal). For `o` with no `nb_int`/`nb_index`, not a `str`,
+`bytes` or `bytearray`, whose `bf_getbuffer` is `slot_bf_getbuffer`, and every `rt` (so
+`__buffer__`, `__release_buffer__` and the rest are arbitrary code): `__buffer__` raising, or
+returning anything but a `memoryview`, gives exactly the `int()` `TypeError`, naming the type as
+it is after the call; `__buffer__` returning a memoryview over `bs` gives the outcome of
+`_PyLong_FromBytes(bs)`, the parser of the `bytes` branch (`LongExact`), value or `ValueError`
+alike, unless the release step stops the model (fuel or a gap, never a Python outcome): an
+exception from `__release_buffer__` does not change it. -/
+def IntBufferTwin : Prop :=
+  ∀ (rt : Rt) (o : Val) (w : World),
+    typeOf w o ≠ B.int → slotIn w o .nb_int = none → slotIn w o .nb_index = none →
+    strOf w o = none → isSubtype w (typeOf w o) B.bytes = false →
+    isSubtype w (typeOf w o) B.bytearray = false → slotIn w o .bf_getbuffer = some .generic →
+    (∀ cls m v w1, vectorcallMethod rt "__buffer__" [o, .int 0] w = .err (.exc cls m v) w1 →
+      pyNumberLong rt o w = .err (.exc B.TypeError
+        ("int() argument must be a string, a bytes-like object or a real number, not '" ++
+          trunc 200 (typeName w1 o) ++ "'") none) w1) ∧
+    (∀ ret w1, vectorcallMethod rt "__buffer__" [o, .int 0] w = .ok ret w1 →
+      typeOf w1 ret ≠ B.memoryview →
+      pyNumberLong rt o w = .err (.exc B.TypeError
+        ("int() argument must be a string, a bytes-like object or a real number, not '" ++
+          trunc 200 (typeName w1 o) ++ "'") none) w1) ∧
+    (∀ ret w1 bs, vectorcallMethod rt "__buffer__" [o, .int 0] w = .ok ret w1 →
+      typeOf w1 ret = B.memoryview → payloadOf w1 ret = some (.bytes bs) →
+      (pyNumberLong rt o w).out = (longFromBytes10 bs w1).out ∨
+        ∃ e w2, pyNumberLong rt o w = .err e w2 ∧ e.isStop = true)
+
+theorem intBufferTwin_proven : IntBufferTwin := by
+  intro rt o w h0 h1 h2 h3 h4 h5 hg
+  have hl := (longExact_proven rt o w).2.2.2.2.2.2 h0 h1 h2 h3 h4 h5
+  have gb := getBufferExact_proven rt o w
+  refine ⟨fun cls m v w1 hc => ?_, fun ret w1 hc ht => ?_, fun ret w1 bs hc ht hp => ?_⟩
+  · rw [hl, gb.2.1 _ _ hg hc]
+  · rw [hl, gb.2.2.1 _ _ hg hc ht]
+  · rw [hl, gb.2.2.2.1 _ _ _ hg hc ht hp]
+    exact withRelease_twin _ _ _ (bufferRelease_ok_or_stop rt o _)
 
 /-! ## `PyNumber_Float` -/
 
@@ -226,6 +386,105 @@ theorem floatExact_proven : FloatExact := by
   · simp only [pyNumberFloat, M.bind_app, getW_app, h0, beq_iff_eq, ite_false, h1, h2]
     cases floatOf w o <;> rfl
 
+/-- **`PyFloat_FromString`, every branch, in source order** (`Objects/floatobject.c:179-227`), the
+last step of `PyNumber_Float`. A `str` (or subclass) is converted after the decimal and space
+transformation; a `bytes`, then a `bytearray` (or subclass), by its bytes; otherwise
+`PyObject_GetBuffer`: on success its bytes, converted before the buffer is released (so the
+`ValueError`'s `repr(v)` runs first); on a Python exception from the attempt, that exception is
+dropped and the result is the `TypeError` `float() argument must be a string or a real number,
+not '<type>'`, the name read in the world the attempt left. The conversion (`floatParse`) is
+`Binary64.PyFloat_FromString` of the text, its `ValueError` carrying `repr(v)`. -/
+def FromStringExact : Prop :=
+  ∀ (rt : Rt) (o : Val) (w : World),
+    (∀ s, strOf w o = some s →
+      floatFromString rt o w = floatParse rt o (.str (s.toList.map (·.toNat))) w) ∧
+    (∀ bs, strOf w o = none → isSubtype w (typeOf w o) B.bytes = true →
+      payloadOf w o = some (.bytes bs) → floatFromString rt o w = floatParse rt o (.bytes bs) w) ∧
+    (∀ bs, strOf w o = none → isSubtype w (typeOf w o) B.bytes = false →
+      isSubtype w (typeOf w o) B.bytearray = true →
+      payloadOf w o = some (.bytes bs) → floatFromString rt o w = floatParse rt o (.bytes bs) w) ∧
+    (strOf w o = none → isSubtype w (typeOf w o) B.bytes = false →
+      isSubtype w (typeOf w o) B.bytearray = false →
+      floatFromString rt o w =
+        match pyObjectGetBuffer rt o w with
+        | .ok b w1 => withRelease (floatParse rt o (.bytes b.data)) (pyBufferRelease rt o b) w1
+        | .err (.exc _ _ _) w1 => .err (.exc B.TypeError
+            ("float() argument must be a string or a real number, not '" ++
+              trunc 200 (typeName w1 o) ++ "'") none) w1
+        | .err e w1 => .err e w1)
+
+theorem fromStringExact_proven : FromStringExact := by
+  intro rt o w
+  refine ⟨fun s h => ?_, fun bs h0 h1 h2 => ?_, fun bs h0 h1 h2 h3 => ?_, fun h0 h1 h2 => ?_⟩
+  · simp [floatFromString, h]
+  · simp [floatFromString, h0, h1, h2]
+  · simp [floatFromString, h0, h1, h2, h3]
+  · simp only [floatFromString, M.bind_app, getW_app, h0, h1, h2, Bool.false_eq_true, ite_false,
+      tryGetBuffer, tryM_app, M.bind_app]
+    cases pyObjectGetBuffer rt o w with
+    | ok b w1 => rfl
+    | err e w1 => cases e <;> simp [typeErr, raiseC]
+
+/-- **The conversion of `PyFloat_FromString`** (`Objects/floatobject.c:139-177`, `:222-223`): a text
+`Binary64.PyFloat_FromString` accepts gives a new `float` of that value; one it refuses with a
+`ValueError` gives `could not convert string to float: <repr(v)>`, with `repr(v)` of the object
+itself computed then (its exception propagating instead). -/
+def FloatParseExact : Prop :=
+  ∀ (rt : Rt) (o : Val) (a : Binary64.StrArg) (w : World),
+    (∀ x, Binary64.PyFloat_FromString a = .ok x → floatParse rt o a w = mkFloat x w) ∧
+    (∀ m, Binary64.PyFloat_FromString a = .error (.valueError m) →
+      floatParse rt o a w =
+        match rt.repr o w with
+        | .ok r w1 => .err (.exc B.ValueError ("could not convert string to float: " ++ r) none) w1
+        | .err e w1 => .err e w1)
+
+theorem floatParseExact_proven : FloatParseExact := by
+  intro rt o a w
+  refine ⟨fun x h => ?_, fun m h => ?_⟩
+  · simp [floatParse, h]
+  · simp only [floatParse, h, M.bind_app]
+    cases rt.repr o w <;> simp [valueErr, raiseC]
+
+/-- **`float()` of an object with a class `__buffer__` converts the bytes it exposes, and a failing
+`__buffer__` never escapes** (`Objects/abstract.c:1657`, `Objects/floatobject.c:205-227`; the
+documentation of `float()` accepts a bytes-like object). For `o` with no `nb_float`/`nb_index`,
+not a `float`, `str`, `bytes` or `bytearray`, whose `bf_getbuffer` is `slot_bf_getbuffer`, and
+every `rt`: `__buffer__` raising, or returning anything but a `memoryview`, gives exactly the
+`float()` `TypeError`, naming the type as it is after the call; a memoryview over `bs` gives the
+outcome of `floatParse` of `bs` in the world `__buffer__` left (the value
+`Binary64.PyFloat_FromString (.bytes bs)`, the same conversion `bytes` gets, or the `ValueError`
+with `repr(o)` computed before the release), unless the release step stops the model. -/
+def FloatBufferTwin : Prop :=
+  ∀ (rt : Rt) (o : Val) (w : World),
+    typeOf w o ≠ B.float → slotIn w o .nb_float = none → slotIn w o .nb_index = none →
+    floatOf w o = none → strOf w o = none → isSubtype w (typeOf w o) B.bytes = false →
+    isSubtype w (typeOf w o) B.bytearray = false → slotIn w o .bf_getbuffer = some .generic →
+    (∀ cls m v w1, vectorcallMethod rt "__buffer__" [o, .int 0] w = .err (.exc cls m v) w1 →
+      pyNumberFloat rt o w = .err (.exc B.TypeError
+        ("float() argument must be a string or a real number, not '" ++
+          trunc 200 (typeName w1 o) ++ "'") none) w1) ∧
+    (∀ ret w1, vectorcallMethod rt "__buffer__" [o, .int 0] w = .ok ret w1 →
+      typeOf w1 ret ≠ B.memoryview →
+      pyNumberFloat rt o w = .err (.exc B.TypeError
+        ("float() argument must be a string or a real number, not '" ++
+          trunc 200 (typeName w1 o) ++ "'") none) w1) ∧
+    (∀ ret w1 bs, vectorcallMethod rt "__buffer__" [o, .int 0] w = .ok ret w1 →
+      typeOf w1 ret = B.memoryview → payloadOf w1 ret = some (.bytes bs) →
+      (pyNumberFloat rt o w).out = (floatParse rt o (.bytes bs) w1).out ∨
+        ∃ e w2, pyNumberFloat rt o w = .err e w2 ∧ e.isStop = true)
+
+theorem floatBufferTwin_proven : FloatBufferTwin := by
+  intro rt o w h0 h1 h2 h3 h4 h5 h6 hg
+  have hf : pyNumberFloat rt o w = floatFromString rt o w := by
+    rw [(floatExact_proven rt o w).2.2.2 h0 h1 h2, h3]
+  have hl := (fromStringExact_proven rt o w).2.2.2 h4 h5 h6
+  have gb := getBufferExact_proven rt o w
+  refine ⟨fun cls m v w1 hc => ?_, fun ret w1 hc ht => ?_, fun ret w1 bs hc ht hp => ?_⟩
+  · rw [hf, hl, gb.2.1 _ _ hg hc]
+  · rw [hf, hl, gb.2.2.1 _ _ hg hc ht]
+  · rw [hf, hl, gb.2.2.2.1 _ _ _ hg hc ht hp]
+    exact withRelease_twin _ _ _ (bufferRelease_ok_or_stop rt o _)
+
 /-! ## `PyNumber_ToBase` -/
 
 /-- **`PyNumber_ToBase`, every branch** (`Objects/abstract.c:1661-1675`): a base other than 2, 8,
@@ -273,18 +532,22 @@ theorem toBaseExact_proven : ToBaseExact := by
 /-! ## `PyNumber_Check` -/
 
 /-- **`PyNumber_Check`** (`Objects/abstract.c:912-919`): true exactly when the type has a non-NULL
-`tp_as_number` with `nb_index`, `nb_int` or `nb_float` (the model has no `complex`, so the
-`PyComplex_Check` disjunct is false). -/
+`tp_as_number` and either `nb_index`, `nb_int` or `nb_float`, or the object passes
+`PyComplex_Check` (`complex` or a subclass, `Include/complexobject.h:13`). In particular every
+instance of `complex` or a subclass, which has a `tp_as_number`, passes, whatever its slots, and
+the `complex` type object itself does not (its type is `type`). -/
 def NumberCheckExact : Prop :=
   ∀ (o : Val) (w : World),
     pyNumberCheck w o = (hasGroup w (typeOf w o) .number &&
       ((slotOf w (typeOf w o) .nb_index).isSome || (slotOf w (typeOf w o) .nb_int).isSome ||
-        (slotOf w (typeOf w o) .nb_float).isSome))
+        (slotOf w (typeOf w o) .nb_float).isSome || isSubtype w (typeOf w o) B.complex)) ∧
+    (hasGroup w (typeOf w o) .number = true → isSubtype w (typeOf w o) B.complex = true →
+      pyNumberCheck w o = true)
 
 theorem numberCheckExact_proven : NumberCheckExact := by
   intro o w
-  unfold pyNumberCheck slotIn
-  cases h : hasGroup w (typeOf w o) .number <;> simp [h, Slot.group]
+  refine ⟨rfl, fun h hc => ?_⟩
+  simp [pyNumberCheck, h, hc]
 
 /-! ## `ternary_op`, `PyNumber_Power`, `_PyNumber_PowerNoMod` -/
 

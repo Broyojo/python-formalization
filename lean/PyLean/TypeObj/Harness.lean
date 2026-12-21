@@ -594,6 +594,7 @@ def harnessFuel : Nat := 6000
 `_testcapi` entry points into `Objects/exceptions.c`. Each is an `excMethod` by name. -/
 def harnessExcFunctions : List (Name × String) :=
   [("_bytes", "harness.bytes"), ("_bytearray", "harness.bytearray"),
+   ("_memoryview", "harness.memoryview"), ("_complex", "harness.complex"),
    ("_prep_reraise_star", "capi.prep_reraise_star")] ++
   (["encode", "decode", "translate"].flatMap fun k =>
     ["get_start", "set_start", "get_end", "set_end"].map fun op =>

@@ -178,6 +178,23 @@ def excMethod (rt : Rt) (name : Name) (self : Val) (args : List Val) (_kw : Kw) 
     let w ← getW
     let bs := args.map fun a => ((intOf w a).getD 0).toNat
     alloc (if name == "harness.bytes" then B.bytes else B.bytearray) (.bytes bs)
+  | "harness.memoryview" =>
+    -- `memoryview(b)` of a `bytes` or `bytearray`: a live, 1-D, C-contiguous view of its bytes.
+    let w ← getW
+    match args with
+    | [b] =>
+      if typeOf w b == B.bytes || typeOf w b == B.bytearray then
+        match payloadOf w b with
+        | some (.bytes bs) => alloc B.memoryview (.bytes bs)
+        | _ => gap%
+      else gap%
+    | _ => gap%
+  | "harness.complex" =>
+    -- `c()` for `complex` or a subclass `c`: the value `0j`, whose payload the model does not keep.
+    let w ← getW
+    match args with
+    | [.obj t] => if typeCheck w (.obj t) && isSubtype w t B.complex then alloc t .plain else gap%
+    | _ => gap%
   | _ =>
     if name.startsWith "capi.unicode_" then excTestcapiUnicode rt (name.drop 5 |>.toString) args
     else gap%

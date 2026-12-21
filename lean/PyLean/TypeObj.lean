@@ -182,26 +182,56 @@ def abstractEntries : List Entry := [
     "abstract.c:1397-1401, :1409-1449, :1455-1463"
     ``IndexExact ``indexExact_proven
     "Wrong functions rejected on 3.15.2 (zz checks with A.__index__ returning IS(5), IS(int)): no warning (simplefilter('error'): operator.index(A()) raises DeprecationWarning); TypeError for a subclass result (ignore: operator.index(A()) == 5); PyNumber_Index without the copy (type(operator.index(A())) is int, while _PyNumber_Index via ctypes returns IS); calling __index__ on an int subclass (J(int) with __index__ -> 99: operator.index(J(7)) == 7). Scope: the warnings machinery is the filter action only (World.warnError); a replaced warnings.showwarning is not modelled.",
+  p "abstract-get-buffer-exact" ab []
+    "PyObject_GetBuffer(o, PyBUF_SIMPLE) as PyNumber_Long and PyFloat_FromString call it: no bf_getbuffer is the 'a bytes-like object is required' TypeError; a class's __buffer__ runs as __buffer__(o, 0), its error propagating, a result that is not exactly a memoryview the '%T.__buffer__() must return a memoryview, not %T' TypeError, a memoryview giving its bytes; bytes, bytearray and memoryview give theirs with no call."
+    "abstract.c:438-458; typeobject.c:11418-11461"
+    ``GetBufferExact ``getBufferExact_proven
+    "Helper of abstract-number-long-exact and abstract-float-from-string-exact; claims no row (only the PyBUF_SIMPLE path of PyObject_GetBuffer is modelled). Scope: the model's memoryviews are live 1-D C-contiguous byte views made by the harness from bytes or bytearray.",
+  p "abstract-buffer-release-exact" ab []
+    "PyBuffer_Release of such a buffer: nothing visible for bytes, bytearray or memoryview; for a class's __buffer__, __release_buffer__(o, mv) runs with the memoryview __buffer__ returned exactly when o's type has slot_bf_releasebuffer at release time, and its exception is dropped (unraisable)."
+    "abstract.c:816-829; typeobject.c:11374-11399, :11515-11572"
+    ``BufferReleaseExact ``bufferReleaseExact_proven
+    "Helper of abstract-number-long-exact and abstract-float-from-string-exact; claims no row (the view.obj == NULL early return is not modelled).",
   p "abstract-number-long-exact" ab ["PyNumber_Long"]
-    "PyNumber_Long, every branch in order: an exact int as it is; nb_int (its exception propagates, a non-int result is the '%T.__int__() must return an int, not %T' TypeError, an exact int returned, a strict subclass raising the DeprecationWarning under 'error' and otherwise copied); nb_index through PyNumber_Index; a str through PyLong_FromUnicodeObject(o, 10); bytes and bytearray through _PyLong_FromBytes; else the 'int() argument must be a string, a bytes-like object or a real number' TypeError."
+    "PyNumber_Long, every branch in order: an exact int as it is; nb_int (its exception propagates, a non-int result is the '%T.__int__() must return an int, not %T' TypeError, an exact int returned, a strict subclass raising the DeprecationWarning under 'error' and otherwise copied); nb_index through PyNumber_Index; a str through PyLong_FromUnicodeObject(o, 10); bytes, then bytearray, through _PyLong_FromBytes; then PyObject_GetBuffer: its bytes through _PyLong_FromBytes and the buffer released after the parse whatever it did, or, on any exception from the attempt, that exception dropped and the 'int() argument must be a string, a bytes-like object or a real number' TypeError with the type name read after __buffer__ ran."
     "abstract.c:1518-1599"
     ``LongExact ``longExact_proven
-    "Wrong functions rejected on 3.15.2: __index__ before __int__ (int(B2()) == 1 with __int__ -> 1, __index__ -> 2); no copy of a subclass result (type(int(C())) is int for __int__ -> True, and DeprecationWarning under 'error'); exact-int test replaced by PyLong_Check (J(int) with __int__ -> 42: int(J(7)) == 42); %R untruncated (int(SS('zz')) with a 230-char __repr__ gives a 200-char repr). The callees PyLong_FromUnicodeObject and _PyLong_FromBytes are longobject.c rows: here the str parser covers ASCII text without '_' (other text is a gap) and bytes parsing is a gap.",
+    "Wrong functions rejected on 3.15.2: __index__ before __int__ (int(B2()) == 1 with __int__ -> 1, __index__ -> 2); no copy of a subclass result (type(int(C())) is int for __int__ -> True, and DeprecationWarning under 'error'); exact-int test replaced by PyLong_Check (J(int) with __int__ -> 42: int(J(7)) == 42); %R untruncated (int(SS('zz')) with a 230-char __repr__ gives a 200-char repr); no buffer branch, TypeError for every non-bytes object (PyNumber_Long(C(b'12')) == 12 with __buffer__ returning memoryview(b'12')); __buffer__'s exception propagated (a __buffer__ raising KeyError gives the int() TypeError); type name read before __buffer__ (a __buffer__ that renames the class to C2 and raises: the message names 'C2'); buffer parsed as text (PyNumber_Long(C(b'x')) says b'x'); no release after a failed parse (D(b'x') with __release_buffer__: ValueError and __release_buffer__ ran); __release_buffer__'s exception propagated (D(b'1') raising IndexError there gives 1, reported unraisable). _PyLong_FromBytes is LongObj.pyLongFromBytes (longobj-int-bytes-grammar) with the 4300-digit limit; its '~' messages (non-UTF-8 text compared up to the object) are gaps.",
+  p "abstract-int-buffer-twin" ab ["PyNumber_Long"]
+    "For an object with a class __buffer__ (no nb_int/nb_index, not str/bytes/bytearray) and any user code: __buffer__ raising or returning a non-memoryview gives exactly the int() TypeError naming the type as it is after the call; a memoryview over bs gives the outcome of _PyLong_FromBytes(bs), the parser of the bytes branch, whatever __release_buffer__ does, unless the release stops the model."
+    "abstract.c:1569-1598"
+    ``IntBufferTwin ``intBufferTwin_proven
+    "Wrong functions rejected on 3.15.2: KeyError from __buffer__ escaping (the int() TypeError instead); parsing the buffer as str (b'x' in the message); __release_buffer__'s IndexError replacing the result (int(D(b'1')) == 1); a buffer branch that is a TypeError (int(C(b'12')) == 12).",
   p "abstract-number-float-exact" ab ["PyNumber_Float"]
-    "PyNumber_Float, every branch in order: an exact float as it is; nb_float (exception propagates, exact float returned, other non-float the '%T.__float__() must return a float, not %T' TypeError, a strict subclass raising the DeprecationWarning under 'error' and otherwise copied); nb_index through _PyNumber_Index and PyLong_AsDouble (OverflowError past the double range); a float subclass with no nb_float copied; else PyFloat_FromString."
+    "PyNumber_Float, every branch in order: an exact float as it is; nb_float (exception propagates, exact float returned, other non-float the '%T.__float__() must return a float, not %T' TypeError, a strict subclass raising the DeprecationWarning under 'error' and otherwise copied); nb_index through _PyNumber_Index and PyLong_AsDouble (OverflowError past the double range); a float subclass with no nb_float copied; else PyFloat_FromString (abstract-float-from-string-exact)."
     "abstract.c:1601-1658"
     ``FloatExact ``floatExact_proven
-    "Wrong functions rejected on 3.15.2: subclass result returned as is (type(float(Bf())) is float for __float__ -> FS(1.5); DeprecationWarning under 'error'); __index__ before __float__ (float(Bi()) == 1.25 with __float__ -> 1.25, __index__ -> 7); no overflow check on the __index__ value (float(E()) with __index__ -> 2**1024 raises OverflowError 'int too large to convert to float'); a float subclass skipping its __float__ (float(G(0.5)) == 9.5).",
+    "Wrong functions rejected on 3.15.2: subclass result returned as is (type(float(Bf())) is float for __float__ -> FS(1.5); DeprecationWarning under 'error'); __index__ before __float__ (float(Bi()) == 1.25 with __float__ -> 1.25, __index__ -> 7); no overflow check on the __index__ value (float(E()) with __index__ -> 2**1024 raises OverflowError 'int too large to convert to float'); a float subclass skipping its __float__ (float(G(0.5)) == 9.5); bytes refused at the last step (PyNumber_Float(b'1.5') == 1.5, PyNumber_Float(bytearray(b' 2 ')) == 2.0); a buffer refused (PyNumber_Float(C(b'1_0.2_5')) == 10.25 with __buffer__ returning memoryview).",
+  p "abstract-float-from-string-exact" ab ["PyNumber_Float"]
+    "The PyFloat_FromString step of PyNumber_Float, every branch in order: a str after the decimal/space transformation; bytes, then bytearray, by their bytes; then PyObject_GetBuffer, its bytes converted before the release, or on any exception from the attempt the 'float() argument must be a string or a real number' TypeError naming the type after __buffer__ ran. The conversion is Binary64.PyFloat_FromString; its ValueError says 'could not convert string to float: ' and repr(v) of the object itself, computed then."
+    "floatobject.c:139-177, :179-227; abstract.c:1657"
+    ``FromStringExact ``fromStringExact_proven
+    "Wrong functions rejected on 3.15.2: the old str-only stand-in (float(b'1.5') == 1.5); repr of the bytes copy instead of the object (float(D(b'x')) says 'CR', D's __repr__); repr after the release (log: __buffer__, __repr__, __release_buffer__); __buffer__'s KeyError escaping (the float() TypeError instead); bytearray's repr as bytes (float(bytearray(b'z')) says bytearray(b'z')). PyFloat_FromString is a floatobject.c row and is not claimed here; the decimal value of the conversion rests on Binary64's strtod mirror.",
+  p "abstract-float-parse-exact" ab ["PyNumber_Float"]
+    "The conversion PyFloat_FromString applies: an accepted text gives a new float of Binary64.PyFloat_FromString's value; a refused one the ValueError 'could not convert string to float: ' with repr(v) of the object, whose own exception propagates instead."
+    "floatobject.c:139-177, :222-223; pystrtod.c:344-402"
+    ``FloatParseExact ``floatParseExact_proven
+    "Wrong functions rejected on 3.15.2: %R of the text instead of v (float(D(b'x')) says 'CR'); a ValueError message without repr (float(b'x') says b'x'); underscores refused (float(b'1_0.2_5') == 10.25).",
+  p "abstract-float-buffer-twin" ab ["PyNumber_Float"]
+    "For an object with a class __buffer__ (no nb_float/nb_index, not float/str/bytes/bytearray) and any user code: __buffer__ raising or returning a non-memoryview gives exactly the float() TypeError naming the type after the call; a memoryview over bs gives the outcome of the conversion of bs (the one bytes get), in the world __buffer__ left, whatever __release_buffer__ does, unless the release stops the model."
+    "abstract.c:1657; floatobject.c:205-227"
+    ``FloatBufferTwin ``floatBufferTwin_proven
+    "Wrong functions rejected on 3.15.2: a buffer refused (float(C(b'1_0.2_5')) == 10.25); __buffer__'s KeyError escaping; __release_buffer__'s IndexError replacing the result; repr taken after the release.",
   p "abstract-to-base-exact" ab ["PyNumber_ToBase"]
     "PyNumber_ToBase: a base other than 2, 8, 10, 16 is the SystemError before n is looked at; otherwise _PyNumber_Index(n) (its error propagating) and _PyLong_Format: decimal text with the 4300-digit ValueError for base 10, else sign, 0b/0o/0x, lower-case digits."
     "abstract.c:1661-1675"
     ``ToBaseExact ``toBaseExact_proven
     "Wrong functions rejected on 3.15.2 (ctypes PyNumber_ToBase): base checked after the index (ToBase(object(), 3) is the SystemError, not a TypeError); sign after the prefix (hex(-31) == '-0x1f'); upper-case digits (hex(255) == '0xff'); no digit limit in base 10 (ToBase(10**5000, 10) is the ValueError).",
   p "abstract-number-check-exact" ab ["PyNumber_Check"]
-    "PyNumber_Check is true exactly when the type has tp_as_number with nb_index, nb_int or nb_float."
-    "abstract.c:912-919"
+    "PyNumber_Check is true exactly when the type has tp_as_number and either nb_index, nb_int or nb_float, or the object passes PyComplex_Check (complex or a subclass); every complex or complex-subclass instance passes, the complex type object does not."
+    "abstract.c:912-919; complexobject.h:13"
     ``NumberCheckExact ``numberCheckExact_proven
-    "Wrong functions rejected on 3.15.2 (ctypes PyNumber_Check): any tp_as_number (PyNumber_Check('') == 0, str has nb_remainder); nb_index only (PyNumber_Check(1.5) == 1); nb_int omitted (a class with only __int__ gives 1). Scope: the model has no complex type, so the PyComplex_Check disjunct is always false here.",
+    "Wrong functions rejected on 3.15.2 (ctypes PyNumber_Check): any tp_as_number (PyNumber_Check('') == 0, str has nb_remainder); nb_index only (PyNumber_Check(1.5) == 1); nb_int omitted (a class with only __int__ gives 1); no complex disjunct (PyNumber_Check(1j) == 1, complex has no nb_index/nb_int/nb_float); PyComplex_CheckExact instead of PyComplex_Check (PyNumber_Check(CS()) == 1 for class CS(complex)); the complex test applied to the type object (PyNumber_Check(complex) == 0). Scope: complex instances exist in the model (builtin row 110) but their own slots are unmodelled.",
   p "abstract-ternary-op-exact" ab ["ternary_op", "PyNumber_Power", "_PyNumber_PowerNoMod"]
     "ternary_op, every branch: v's and w's nb_power (w's dropped for the same type or slot; a subtype's first, then cleared) called as slot(v, w, z) until one answers other than NotImplemented or raises; then z's nb_power read after the calls, skipped when it equals slotv or the remaining slotw; then the TypeError with two names for z None, three otherwise, read last. PyNumber_Power uses '** or pow()', _PyNumber_PowerNoMod passes None."
     "abstract.c:1029-1121, :1199-1209"
@@ -1120,8 +1150,8 @@ def entries : List Entry := [
     "abstract.c:1529-1531, :1542-1545"
     ``NumberLongChecks ``numberLongChecks_proven,
   p "typeobj-number-check" ab []
-    "PyNumber_Check tests the three conversion slots."
-    "abstract.c:903"
+    "PyNumber_Check tests the three conversion slots, then PyComplex_Check."
+    "abstract.c:912-919"
     ``NumberCheckSlots ``numberCheckSlots_proven,
   p "typeobj-iter-next-stop" ab ["PyIter_Next"]
     "StopIteration means exhausted; other exceptions propagate."

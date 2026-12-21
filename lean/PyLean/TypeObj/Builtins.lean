@@ -40,6 +40,7 @@ def familyOf (a : Addr) : CFn :=
   | 106 => .dictKeys
   | 107 => .strIter
   | 109 => .frozendict
+  | 110 | 111 => .unmodelled
   | _ => .exception
 
 /-- Sequence types answer `__add__` and friends with `sq_*` slots. -/

@@ -3388,8 +3388,14 @@ abstract-object-isinstance-exact	proven	Objects/abstract.c	object_isinstance,che
 abstract-isinstance-exact	proven	Objects/abstract.c	object_recursive_isinstance
 abstract-recursive-issubclass-exact	proven	Objects/abstract.c	recursive_issubclass,check_class
 abstract-index-exact	proven	Objects/abstract.c	_PyNumber_Index,PyNumber_Index,PyIndex_Check
+abstract-get-buffer-exact	proven	Objects/abstract.c	
+abstract-buffer-release-exact	proven	Objects/abstract.c	
 abstract-number-long-exact	proven	Objects/abstract.c	PyNumber_Long
+abstract-int-buffer-twin	proven	Objects/abstract.c	PyNumber_Long
 abstract-number-float-exact	proven	Objects/abstract.c	PyNumber_Float
+abstract-float-from-string-exact	proven	Objects/abstract.c	PyNumber_Float
+abstract-float-parse-exact	proven	Objects/abstract.c	PyNumber_Float
+abstract-float-buffer-twin	proven	Objects/abstract.c	PyNumber_Float
 abstract-to-base-exact	proven	Objects/abstract.c	PyNumber_ToBase
 abstract-number-check-exact	proven	Objects/abstract.c	PyNumber_Check
 abstract-ternary-op-exact	proven	Objects/abstract.c	ternary_op,PyNumber_Power,_PyNumber_PowerNoMod

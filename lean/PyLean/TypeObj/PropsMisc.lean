@@ -262,13 +262,18 @@ theorem numberLongChecks_proven : NumberLongChecks := by
   · intro h0 h1 h2 h3
     simp [pyNumberLong, h0, h1, h2, h3]
 
-/-- `PyNumber_Check` is true exactly with `nb_index`, `nb_int` or `nb_float`. -/
+/-- `PyNumber_Check` is true exactly with `nb_index`, `nb_int` or `nb_float`, or for a `complex`
+(or subclass) instance, whose type has a `tp_as_number`. -/
 def NumberCheckSlots : Prop :=
   ∀ (o : Val) (w : World),
     pyNumberCheck w o = ((slotIn w o .nb_index).isSome || (slotIn w o .nb_int).isSome ||
-      (slotIn w o .nb_float).isSome)
+      (slotIn w o .nb_float).isSome ||
+      (hasGroup w (typeOf w o) .number && isSubtype w (typeOf w o) B.complex))
 
-theorem numberCheckSlots_proven : NumberCheckSlots := fun _ _ => rfl
+theorem numberCheckSlots_proven : NumberCheckSlots := by
+  intro o w
+  unfold pyNumberCheck slotIn
+  cases h : hasGroup w (typeOf w o) .number <;> simp [h, Slot.group]
 
 /-! ## Iteration -/
 

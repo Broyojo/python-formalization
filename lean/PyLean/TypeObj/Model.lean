@@ -561,6 +561,11 @@ def strIterU : Addr := 107
 /-- `ImportCycleError` and `frozendict`, new in 3.15. -/
 def ImportCycleError : Addr := 108
 def frozendict : Addr := 109
+/-- `complex` (`PyComplex_Type`) and `memoryview` (`PyMemoryView_Type`): their own C slots are not
+modelled; they exist for `PyComplex_Check` and for the buffer protocol (`slot_bf_getbuffer` requires
+a `memoryview`). -/
+def complex : Addr := 110
+def memoryview : Addr := 111
 -- Exception classes used by C code.
 def BaseException : Addr := 31
 def Exception : Addr := 32

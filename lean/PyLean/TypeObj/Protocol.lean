@@ -1,4 +1,5 @@
 import PyLean.TypeObj.FloatOps
+import PyLean.LongObj.FromString
 
 /-!
 The abstract object protocols: rich comparison, truth, hashing, repr/str
@@ -802,6 +803,21 @@ def callRepr (rt : Rt) (f : SlotFn) (v : Val) : M Val := do
         let l ← alloc B.list (.list ((dictOf w d).getD [] |>.map (·.1)))
         pure (.str s!"dict_keys({← rt.repr l})")
       | _ => gap%
+  | .c .unmodelled =>
+    -- `bytes_repr`, `Objects/bytesobject.c:1510-1513`, and `bytearray_repr_lock_held`,
+    -- `Objects/bytearrayobject.c:1185-1198`, of the exact types: `_Py_bytes_repr` with smart quotes
+    -- (`LongObj.reprBytes`), inside `bytearray(...)` for a `bytearray`; `memory_repr`,
+    -- `Objects/memoryobject.c:2456-2463`, of a memoryview, which the model never releases, with
+    -- the address rendered as `0x0` as for `object_repr`. The other types of this family keep
+    -- their `repr` unmodelled.
+    match payloadOf w v with
+    | some (.bytes bs) =>
+      if typeOf w v == B.bytes then pure (.str (String.ofList (PyLean.LongObj.reprBytes bs)))
+      else if typeOf w v == B.bytearray then
+        pure (.str ("bytearray(" ++ String.ofList (PyLean.LongObj.reprBytes bs) ++ ")"))
+      else if typeOf w v == B.memoryview then pure (.str "<memory at 0x0>")
+      else gap%
+    | _ => gap%
   | .c e => if isExcFamily e then excCallRepr rt e v else gap%
   | _ => gap%
 
@@ -1919,10 +1935,14 @@ def pyNumberPositive (rt : Rt) := unaryFunc rt .nb_positive "__pos__" "unary +"
 def pyNumberInvert (rt : Rt) := unaryFunc rt .nb_invert "__invert__" "unary ~"
 def pyNumberAbsolute (rt : Rt) := unaryFunc rt .nb_absolute "__abs__" "abs()"
 
-/-- `PyNumber_Check`, `Objects/abstract.c:912-919`: `tp_as_number` with `nb_index`, `nb_int` or
-`nb_float`, or a `complex`. The model has no `complex` type, so `PyComplex_Check` is false. -/
+/-- `PyNumber_Check`, `Objects/abstract.c:912-919`: a non-NULL `tp_as_number` with `nb_index`,
+`nb_int` or `nb_float`, or `PyComplex_Check(o)`, which is `PyObject_TypeCheck(o, &PyComplex_Type)`
+(`Include/complexobject.h:13`): `complex` or a subclass. The `nb &&` test comes first, as in C;
+`complex` and every heap type have a `tp_as_number`. -/
 def pyNumberCheck (w : World) (o : Val) : Bool :=
-  (slotIn w o .nb_index).isSome || (slotIn w o .nb_int).isSome || (slotIn w o .nb_float).isSome
+  hasGroup w (typeOf w o) .number &&
+    ((slotOf w (typeOf w o) .nb_index).isSome || (slotOf w (typeOf w o) .nb_int).isSome ||
+      (slotOf w (typeOf w o) .nb_float).isSome || isSubtype w (typeOf w o) B.complex)
 
 /-- `PyLong_FromString(s, &end, 10)` with its end check, for the ASCII text this model parses:
 spaces (`' '`, `\t`, `\n`, `\r`), a sign, decimal digits. `none` is a text it rejects. -/
@@ -1957,17 +1977,117 @@ def longFromUnicode10 (rt : Rt) (u : Val) (s : String) : M Val := do
     let r ← rt.repr u
     valueErr s!"invalid literal for int() with base 10: {truncChars 200 r}"
 
-/-- `_PyLong_FromBytes(s, len, 10)`, `Objects/longobject.c:3165-3183`, on the bytes of a
-`bytes`, a `bytearray` or a buffer. Parsing bytes is `LongObj`'s; a gap here. -/
-def longFromBytes10 (_bs : List Nat) : M Val := gap%
+/-- `_PyLong_FromBytes(s, len, 10)`, `Objects/longobject.c:3166-3183`, on the bytes of a `bytes`, a
+`bytearray` or a buffer copy, through the mirror `LongObj.pyLongFromBytes` (`LongObj/FromString.lean`,
+registry entry `longobj-int-bytes-grammar`) with the default limit of 4300 digits. Past 6000
+digits C calls `_pylong`, which the 4300-digit limit refuses first, so the hook is never reached
+(a `modelFuel` there would be a gap, not a Python outcome). A message `LongObj` marks with `~`
+(text compared only up to an object) is a gap here. -/
+def longFromBytes10 (bs : List Nat) : M Val :=
+  match PyLean.LongObj.pyLongFromBytes (fun _ => .error .modelFuel) 4300 bs 10 with
+  | .ok v => pure (.int v.toInt)
+  | .error (.valueError m) => if m.startsWith "~" then gap% else valueErr m
+  | .error _ => gap%
+
+/-- A `Py_buffer` that `PyObject_GetBuffer(o, &view, PyBUF_SIMPLE)` filled: `buf[0:len]` as `data`,
+and what `view.obj` is. `mv = some m` is the `_buffer_wrapper` that `slot_bf_getbuffer` installs
+(`Objects/typeobject.c:11443-11451`), holding the `memoryview` `m` that `__buffer__` returned;
+`mv = none` is a C exporter (`bytes`, `bytearray`, `memoryview`) whose `bf_releasebuffer` has no
+Python-visible effect (`bytes` has none; `bytearray_releasebuffer`,
+`Objects/bytearrayobject.c:99-106`, and `memory_releasebuf`, `Objects/memoryobject.c:1638-1644`,
+only decrement an export count). -/
+structure PyBuf where
+  data : List Nat
+  mv : Option Val
+
+/-- `slot_bf_getbuffer`, `Objects/typeobject.c:11418-11461`: `vectorcall_method(__buffer__, self,
+flags)` (its error propagates), the `TypeError` `%T.__buffer__() must return a memoryview, not %T`
+unless the result is exactly a `memoryview` (`PyMemoryView_Check` is `Py_IS_TYPE`,
+`Include/memoryobject.h:11`), then `PyObject_GetBuffer(ret, buffer, flags)`, which is
+`memory_getbuf` (`Objects/memoryobject.c:1557-1635`). The model's memoryviews are views of a
+`bytes` or `bytearray` made by the harness (`_memoryview`), never released or restricted, 1-D,
+C-contiguous, with format `B`, so `memory_getbuf` with `PyBUF_SIMPLE` succeeds on them with their
+bytes. -/
+def slotBfGetbuffer (rt : Rt) (self : Val) (flags : Int) : M PyBuf := do
+  let ret ← vectorcallMethod rt "__buffer__" [self, .int flags]
+  let w ← getW
+  if typeOf w ret != B.memoryview then
+    typeErr s!"{objFQN w self}.__buffer__() must return a memoryview, not {objFQN w ret}"
+  match payloadOf w ret with
+  | some (.bytes bs) => pure ⟨bs, some ret⟩
+  | _ => gap%
+
+/-- `PyObject_GetBuffer(obj, view, PyBUF_SIMPLE)`, `Objects/abstract.c:438-458`: no `bf_getbuffer`
+is the `TypeError` `a bytes-like object is required, not '%.100s'`; a class's `__buffer__` is
+`slot_bf_getbuffer`; the C exporters of the model (`bytes_buffer_getbuffer`,
+`Objects/bytesobject.c:1793-1798`, `bytearray_getbuffer`, `Objects/bytearrayobject.c:70-96`,
+`memory_getbuf`) all succeed for `PyBUF_SIMPLE` and expose the object's bytes. -/
+def pyObjectGetBuffer (rt : Rt) (o : Val) : M PyBuf := do
+  let w ← getW
+  match slotIn w o .bf_getbuffer with
+  | none => typeErr s!"a bytes-like object is required, not '{trunc 100 (typeName w o)}'"
+  | some .generic => slotBfGetbuffer rt o 0
+  | some _ =>
+    match payloadOf w o with
+    | some (.bytes bs) => pure ⟨bs, none⟩
+    | _ => gap%
+
+/-- `PyBuffer_Release(&view)`, `Objects/abstract.c:816-829`, of a buffer `PyObject_GetBuffer(o, ..)`
+filled. For the `_buffer_wrapper` of `slot_bf_getbuffer` it is `bufferwrapper_releasebuf`
+(`Objects/typeobject.c:11374-11399`): the memoryview's own `memory_releasebuf` (no visible
+effect), then, when `mv->view.obj != obj` and `o`'s type has `bf_releasebuffer ==
+slot_bf_releasebuffer` (a class with `__release_buffer__`, read now, after the body ran),
+`releasebuffer_call_python` (`:11515-11572`): `__release_buffer__(o, mv)` with the same
+memoryview, a pending exception stashed and restored around it (`:11522`, `:11571`), and an
+exception it raises reported as unraisable (`:11553`) and dropped. In the model `mv->view.obj` is
+the `bytes` or `bytearray` the harness viewed, never `o`, whose `bf_getbuffer` is
+`slot_bf_getbuffer`. -/
+def pyBufferRelease (rt : Rt) (o : Val) (b : PyBuf) : M Unit := do
+  match b.mv with
+  | none => pure ()
+  | some mv =>
+    let w ← getW
+    if slotIn w o .bf_releasebuffer == some .generic then
+      tryM (do let _ ← vectorcallMethod rt "__release_buffer__" [o, mv]; pure ())
+        fun e => match e with
+          | .exc _ _ _ => pure ()
+          | e => raise e
+
+/-- `result = body; PyBuffer_Release(&view); return result;`: the release runs whether `body`
+raised or not, and a Python exception of `body` survives it (`releasebuffer_call_python` stashes
+and restores it). A model gap or fuel exhaustion ends everything. -/
+def withRelease {α : Type} (body : M α) (rel : M Unit) : M α := fun w =>
+  match body w with
+  | .ok a w1 =>
+    match rel w1 with
+    | .ok _ w2 => .ok a w2
+    | .err e w2 => .err e w2
+  | .err e w1 =>
+    match e with
+    | .exc _ _ _ =>
+      match rel w1 with
+      | .ok _ w2 => .err e w2
+      | .err e' w2 => .err e' w2
+    | e => .err e w1
+
+/-- `PyObject_GetBuffer(o, &view, PyBUF_SIMPLE) == 0` as a test: a Python exception from the
+attempt (no `bf_getbuffer`, or `__buffer__` raising or returning a non-memoryview) is `none` and
+stays pending, as C leaves it; both callers (`PyNumber_Long`, `PyFloat_FromString`) then raise
+their own `TypeError` with `PyErr_Format`, which clears it first (`Python/errors.c:1226`). -/
+def tryGetBuffer (rt : Rt) (o : Val) : M (Option PyBuf) :=
+  tryM (do let b ← pyObjectGetBuffer rt o; pure (some b)) fun e => match e with
+    | .exc _ _ _ => pure none
+    | e => raise e
 
 /-- `PyNumber_Long`, `Objects/abstract.c:1518-1599`, every branch in order: an exact `int` as it
 is; `nb_int` (an `int` subclass result raises the `DeprecationWarning` and is copied, anything
 else not an `int` is the `TypeError`); `nb_index` through `PyNumber_Index`; a `str` through
-`PyLong_FromUnicodeObject`; `bytes`, `bytearray` and other buffers through `_PyLong_FromBytes`;
-otherwise the `TypeError`. As for `numberIndex`, `PyLong_Check` is tested before
-`PyLong_CheckExact`, which selects the same branch. The model's only buffer types are `bytes`
-and `bytearray` (`Payload.bytes`), so `PyObject_GetBuffer` succeeds exactly for those. -/
+`PyLong_FromUnicodeObject`; a `bytes` (`:1569-1575`), then a `bytearray` (`:1577-1579`), through
+`_PyLong_FromBytes`; then `PyObject_GetBuffer` (`:1581-1595`): on success the bytes are copied and
+parsed by `_PyLong_FromBytes`, and the buffer released after the parse whether it raised or not;
+on failure the `TypeError` (`:1597-1598`), with the type name read after `__buffer__` ran. As
+for `numberIndex`, `PyLong_Check` is tested before `PyLong_CheckExact`, which selects the same
+branch. -/
 def pyNumberLong (rt : Rt) (o : Val) : M Val := do
   let w ← getW
   if typeOf w o == B.int then pure o
@@ -1990,31 +2110,67 @@ def pyNumberLong (rt : Rt) (o : Val) : M Val := do
         match strOf w o with
         | some st => longFromUnicode10 rt o st
         | none =>
-          match payloadOf w o with
-          | some (.bytes bs) => longFromBytes10 bs
-          | _ =>
-            typeErr s!"int() argument must be a string, a bytes-like object or a real number, not '{trunc 200 (typeName w o)}'"
+          if isSubtype w (typeOf w o) B.bytes then
+            match payloadOf w o with
+            | some (.bytes bs) => longFromBytes10 bs
+            | _ => gap%
+          else if isSubtype w (typeOf w o) B.bytearray then
+            match payloadOf w o with
+            | some (.bytes bs) => longFromBytes10 bs
+            | _ => gap%
+          else
+            match ← tryGetBuffer rt o with
+            | some b => withRelease (longFromBytes10 b.data) (pyBufferRelease rt o b)
+            | none =>
+              let w ← getW
+              typeErr s!"int() argument must be a string, a bytes-like object or a real number, not '{trunc 200 (typeName w o)}'"
 
-/-- `PyFloat_FromString`, `Objects/floatobject.c:179`, for a str. Bytes and other buffers are not
-in the object model, and any other object is the exact `TypeError`. -/
+/-- The conversion `PyFloat_FromString` applies to the text of `v` (`Objects/floatobject.c:222-223`):
+`_Py_string_to_number_with_underscores` with `float_from_string_inner`, mirrored by
+`Binary64.PyFloat_FromString` (which also does the `str` transformation of `:188-196`), and on
+its `ValueError` the message `could not convert string to float: %R` of `v` itself, so `repr(v)`
+runs (and its exception propagates, `PyErr_Format` failing). -/
+def floatParse (rt : Rt) (o : Val) (a : Binary64.StrArg) : M Val :=
+  match Binary64.PyFloat_FromString a with
+  | .ok x => mkFloat x
+  | .error (.valueError _) => do
+    valueErr s!"could not convert string to float: {← rt.repr o}"
+  | .error e => pyToM (.error e)
+
+/-- `PyFloat_FromString`, `Objects/floatobject.c:179-227`, every branch in order: a `str` through
+`_PyUnicode_TransformDecimalAndSpaceToASCII` (`:188-196`); a `bytes` (`:197-200`), then a
+`bytearray` (`:201-204`), as they are; then `PyObject_GetBuffer` (`:205-214`), whose bytes are
+copied; otherwise the `TypeError` (`:216-220`), with the type name read after `__buffer__` ran.
+The text goes to `_Py_string_to_number_with_underscores` with `float_from_string_inner`
+(`:222-223`), mirrored by `Binary64.PyFloat_FromString`; its `ValueError` is
+`could not convert string to float: %R` of `v` itself (`:150-152`, `:166-168`,
+`Python/pystrtod.c:398-400`), so `repr(v)` runs (a class's `__repr__`) before the buffer is
+released (`:224`). -/
 def floatFromString (rt : Rt) (o : Val) : M Val := do
   let w ← getW
   match strOf w o with
-  | some s =>
-    match Binary64.PyFloat_FromString (.str (s.toList.map (·.toNat))) with
-    | .ok x => mkFloat x
-    -- `could not convert string to float: %R`, so a subclass's `__repr__` runs.
-    | .error (.valueError _) =>
-      valueErr s!"could not convert string to float: {← rt.repr o}"
-    | .error e => pyToM (.error e)
+  | some s => floatParse rt o (.str (s.toList.map (·.toNat)))
   | none =>
-    typeErr s!"float() argument must be a string or a real number, not '{trunc 200 (typeName w o)}'"
+    if isSubtype w (typeOf w o) B.bytes then
+      match payloadOf w o with
+      | some (.bytes bs) => floatParse rt o (.bytes bs)
+      | _ => gap%
+    else if isSubtype w (typeOf w o) B.bytearray then
+      match payloadOf w o with
+      | some (.bytes bs) => floatParse rt o (.bytes bs)
+      | _ => gap%
+    else
+      match ← tryGetBuffer rt o with
+      | some b => withRelease (floatParse rt o (.bytes b.data)) (pyBufferRelease rt o b)
+      | none =>
+        let w ← getW
+        typeErr s!"float() argument must be a string or a real number, not '{trunc 200 (typeName w o)}'"
 
 /-- `PyNumber_Float`, `Objects/abstract.c:1601-1658`, every branch in order: an exact `float` as
 it is; `nb_float` (an exact `float` result returned, a strict subclass raising the
 `DeprecationWarning` and copied, anything else the `TypeError`); `nb_index` through
 `_PyNumber_Index` and `PyLong_AsDouble` (`OverflowError` past the double range); a `float`
-subclass with no `nb_float`, copied; otherwise `PyFloat_FromString`. -/
+subclass with no `nb_float`, copied; otherwise `PyFloat_FromString` (`floatFromString`). -/
 def pyNumberFloat (rt : Rt) (o : Val) : M Val := do
   let w ← getW
   if typeOf w o == B.float then pure o
