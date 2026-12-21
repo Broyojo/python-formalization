@@ -1030,36 +1030,38 @@ def pySequenceSize (rt : Rt) (s : Val) : M Int := do
     | some _ => typeErr s!"{trunc 200 (typeName w s)} is not a sequence"
     | none => typeErr s!"object of type '{trunc 200 (typeName w s)}' has no len()"
 
-/-- `_PyObject_HasLen`, `Objects/abstract.c:83`. -/
+/-- `_PyObject_HasLen`, `Objects/abstract.c:82-86`. -/
 def hasLen (w : World) (o : Val) : Bool :=
   (slotIn w o .sq_length).isSome || (slotIn w o .mp_length).isSome
 
-/-- `PyObject_LengthHint`, `Objects/abstract.c:95`. -/
+/-- The `__length_hint__` half of `PyObject_LengthHint`, `Objects/abstract.c:113-151`. -/
+def lengthHintTail (rt : Rt) (o : Val) (dflt : Int) : M Int := do
+  match ← lookupSpecial rt o "__length_hint__" with
+  | none => pure dflt
+  | some hint =>
+    let r? ← catchMatch B.TypeError (some <$> rt.call hint [] []) (pure none)
+    match r? with
+    | none => pure dflt
+    | some .notImpl => pure dflt
+    | some result =>
+      let w ← getW
+      match intOf w result with
+      | none =>
+        typeErr s!"{objFQN w o}.__length_hint__() must return an int, not {objFQN w result}"
+      | some i =>
+        if !inSsize i then overflowErr "Python int too large to convert to C ssize_t"
+        else if i < 0 then valueErr s!"{objFQN w o}.__length_hint__() must return a non-negative int"
+        else pure i
+
+/-- `PyObject_LengthHint`, `Objects/abstract.c:94-152`: `PyObject_Length` when `_PyObject_HasLen`,
+falling through only on a `TypeError`, then `lengthHintTail`. -/
 def pyLengthHint (rt : Rt) (o : Val) (dflt : Int) : M Int := do
   let w ← getW
-  let first : M (Option Int) :=
-    if hasLen w o then
-      catchMatch B.TypeError (some <$> pyObjectSize rt o) (pure none)
-    else pure none
-  match ← first with
-  | some r => pure r
-  | none =>
-    match ← lookupSpecial rt o "__length_hint__" with
-    | none => pure dflt
-    | some hint =>
-      let r? ← catchMatch B.TypeError (some <$> rt.call hint [] []) (pure none)
-      match r? with
-      | none => pure dflt
-      | some .notImpl => pure dflt
-      | some result =>
-        let w ← getW
-        match intOf w result with
-        | none =>
-          typeErr s!"{objFQN w o}.__length_hint__() must return an int, not {objFQN w result}"
-        | some i =>
-          if !inSsize i then overflowErr "Python int too large to convert to C ssize_t"
-          else if i < 0 then valueErr s!"{objFQN w o}.__length_hint__() must return a non-negative int"
-          else pure i
+  if hasLen w o then
+    match ← catchMatch B.TypeError (some <$> pyObjectSize rt o) (pure none) with
+    | some r => pure r
+    | none => lengthHintTail rt o dflt
+  else lengthHintTail rt o dflt
 
 /-- `slot_nb_bool`, `Objects/typeobject.c:10904`. -/
 def slotNbBool (rt : Rt) (self : Val) : M Bool := do
@@ -2493,6 +2495,35 @@ def pyIterNext (rt : Rt) (it : Val) : M (Option Val) := do
   match slotOf w (typeOf w it) .tp_iternext with
   | some f => catchMatch B.StopIteration (callIterNext rt f it) (pure none)
   | none => gap%
+
+/-- `PyAIter_Check`, `Objects/abstract.c:2863-2870`: `tp_as_async` with an `am_anext` other than
+`_PyObject_NextNotImplemented`. -/
+def pyAIterCheck (w : World) (o : Val) : Bool :=
+  match slotIn w o .am_anext with
+  | none | some .nextNotImpl => false
+  | some _ => true
+
+/-- `PyObject_GetAIter`, `Objects/abstract.c:2836-2853`: no `am_aiter` is the `TypeError`;
+otherwise `am_aiter` (for a class, `slot_am_aiter`, which calls `__aiter__`), and a result that
+fails `PyAIter_Check` is the `TypeError` `%T.__aiter__() must return an async iterator, not %T`.
+-/
+def pyGetAIter (rt : Rt) (o : Val) : M Val := do
+  let w ← getW
+  match slotIn w o .am_aiter with
+  | none => typeErr s!"'{trunc 200 (typeName w o)}' object is not an async iterable"
+  | some _ =>
+    let it ← vectorcallMethod rt "__aiter__" [o]
+    let w ← getW
+    if pyAIterCheck w it then pure it
+    else typeErr s!"{objFQN w o}.__aiter__() must return an async iterator, not {objFQN w it}"
+
+/-- `PyIter_NextItem`, `Objects/abstract.c:2899-2912`: no `tp_iternext` is the `TypeError`,
+otherwise the static `iternext` (`:2873-2893`), which is `pyIterNext`. -/
+def pyIterNextItem (rt : Rt) (it : Val) : M (Option Val) := do
+  let w ← getW
+  match slotOf w (typeOf w it) .tp_iternext with
+  | none => typeErr s!"expected an iterator, got '{typeFQN w (typeOf w it)}'"
+  | some _ => pyIterNext rt it
 
 /-- `PySequence_List` by iteration; `fuel` bounds the loop. -/
 def collectIter (rt : Rt) (it : Val) : Nat → M (List Val)

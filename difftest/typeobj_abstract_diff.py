@@ -441,8 +441,105 @@ def fam_issub(g):
         g.probe(call(name(f), r.choice(ders), r.choice(clss)))
 
 
+def fam_misc(g):
+    """PyObject_Format (fast paths, subclasses, __format__ results and errors, a non-str spec),
+    PyObject_LengthHint (__len__ and __length_hint__ results and errors, TypeError swallowed),
+    PyObject_SetItem/DelItem (mapping slot, index keys through __index__, refusals),
+    PyIter_Check/PyIter_NextItem and PyAIter_Check/PyObject_GetAIter."""
+    r = g.rng
+    big = lit(["bigint", str(2**63)])
+    cls(g, "SS", ["str"], None)
+    fb = []
+    if r.random() < 0.8:
+        fb.append(meth(g, "__format__", "F.__format__", ["s", "spec"],
+                       ret_or_raise(g, "F.__format__",
+                                    [lit("x"), name("spec"), lit(1), NONE,
+                                     call(name("SS"), lit("y"))], p_raise=0.2)))
+    cls(g, "F", r.choice([[], [], ["str"], ["int"]]), fb or None)
+    hb = []
+    if r.random() < 0.5:
+        hb.append(meth(g, "__len__", "H.__len__", ["s"],
+                       ret_or_raise(g, "H.__len__", [lit(2), lit(0), lit(-1), lit("x"), big],
+                                    p_raise=0.3, excs=["TypeError", "ValueError", "KeyError"])))
+    if r.random() < 0.7:
+        hb.append(meth(g, "__length_hint__", "H.__length_hint__", ["s"],
+                       ret_or_raise(g, "H.__length_hint__",
+                                    [NOTIMPL, lit(3), lit(0), lit(-1), big, lit("x"), lit(True),
+                                     NONE], p_raise=0.3,
+                                    excs=["TypeError", "ValueError", "KeyError"])))
+    cls(g, "H", [], hb or None)
+    kb = []
+    for d, ps in [("__setitem__", ["s", "k", "v"]), ("__delitem__", ["s", "k"]),
+                  ("__getitem__", ["s", "k"])]:
+        if r.random() < 0.5:
+            kb.append(meth(g, d, f"K.{d}", ps,
+                           ret_or_raise(g, f"K.{d}", [NONE, lit(1)], p_raise=0.3)))
+    cls(g, "K", r.choice([[], [], ["list"], ["dict"]]), kb or None)
+    cls(g, "X", [], [meth(g, "__index__", "X.__index__", ["s"],
+                          ret_or_raise(g, "X.__index__", [lit(0), lit(1), lit(-1), big, lit("x")],
+                                       p_raise=0.2))])
+    ib = []
+    if r.random() < 0.8:
+        ib.append(meth(g, "__next__", "I.__next__", ["s"],
+                       ret_or_raise(g, "I.__next__", [lit(1), NONE],
+                                    p_raise=0.5, excs=["StopIteration", "ValueError"])))
+    cls(g, "I", [], ib or None)
+    ab = []
+    if r.random() < 0.8:
+        ab.append(meth(g, "__aiter__", "A.__aiter__", ["s"],
+                       ret_or_raise(g, "A.__aiter__", [name("s"), lit(1), call(name("I"))],
+                                    p_raise=0.2)))
+    if r.random() < 0.6:
+        ab.append(meth(g, "__anext__", "A.__anext__", ["s"],
+                       ret_or_raise(g, "A.__anext__", [lit(1)])))
+    cls(g, "A", [], ab or None)
+    fobjs = [lit(1), lit(-7), lit("s"), lit(""), call(name("F")), call(name("SS"), lit("q")),
+             NONE, ["list", []], lit(True)]
+    # Specs other than '' and 's' reach the format-spec mini-language, which is not this model's.
+    specs = [lit(""), lit(""), lit("s"), call(name("SS"), lit("")), call(name("SS"), lit("s"))]
+    hobjs = [call(name("H")), ["list", [lit(1), lit(2)]], lit(3), lit("abc"), call(name("I")),
+             ["dict", []]]
+    sobjs = [lambda: call(name("K")), lambda: ["list", [lit(1), lit(2), lit(3)]],
+             lambda: ["tuple", [lit(1)]], lambda: ["dict", []], lambda: lit("ab"),
+             lambda: lit(3)]
+    keys = [lit(0), lit(-1), lit(-4), lit(5), call(name("X")), lit("k"), big, NONE]
+    iobjs = [call(name("iter"), ["list", [lit(1)]]), call(name("iter"), lit("")),
+             call(name("I")), ["list", [lit(1)]], lit(3), call(name("A"))]
+    for _ in range(r.randrange(8, 16)):
+        k = r.randrange(9)
+        if k == 0:
+            g.probe(call(name("format"), r.choice(fobjs), r.choice(specs)))
+        elif k == 1:
+            sp = r.choice(specs + [lit(5), NONE])
+            g.probe(call(name("PyObject_Format"), r.choice(fobjs), sp))
+        elif k == 2:
+            g.probe(call(name("PyObject_LengthHint"), r.choice(hobjs), lit(r.choice([0, 7, -1]))))
+        elif k in (3, 4):
+            g.main.append(["probes", g.next_tag(), [["assign", "t", r.choice(sobjs)()]]])
+            key = r.choice(keys)
+            if r.random() < 0.5:
+                f = r.choice(["PyObject_SetItem", "PyObject_DelItem"])
+                args = [name("t"), key] + ([lit(9)] if f == "PyObject_SetItem" else [])
+                g.probe(call(name(f), *args))
+            else:
+                st = (["setitem", name("t"), key, lit(9)] if r.random() < 0.5
+                      else ["delitem", name("t"), key])
+                g.main.append(["probes", g.next_tag(), [st]])
+            g.probe(name("t"))
+        elif k == 5:
+            g.probe(call(name("PyIter_Check"), r.choice(iobjs)))
+        elif k == 6:
+            g.main.append(["probes", g.next_tag(), [["assign", "it", r.choice(iobjs)]]])
+            for _ in range(2):
+                g.probe(call(name(r.choice(["PyIter_NextItem", "next"])), name("it")))
+        elif k == 7:
+            g.probe(call(name("PyAIter_Check"), r.choice(iobjs + [call(name("A"))])))
+        else:
+            g.probe(call(name("PyObject_GetAIter"), r.choice(iobjs + [call(name("A"))])))
+
+
 FAMS = [fam_getitem, fam_binops, fam_iter, fam_isinstance, fam_numconv, fam_pow, fam_seqops,
-        fam_issub]
+        fam_issub, fam_misc]
 WARN_FAMS = {"fam_numconv"}
 
 # `Objects/abstract.c` functions the scenarios call directly, with their ctypes signatures.
@@ -460,12 +557,24 @@ def capi_env():
            "PyIndex_Check": (I, [O]), "PySequence_Check": (I, [O]), "PySequence_Size": (S, [O]),
            "PySequence_Concat": (O, [O, O]), "PySequence_InPlaceConcat": (O, [O, O]),
            "PySequence_Repeat": (O, [O, S]), "PySequence_InPlaceRepeat": (O, [O, S]),
-           "PyObject_IsSubclass": (I, [O, O]), "PyObject_IsInstance": (I, [O, O])}
+           "PyObject_IsSubclass": (I, [O, O]), "PyObject_IsInstance": (I, [O, O]),
+           "PyObject_Format": (O, [O, O]), "PyObject_LengthHint": (S, [O, S]),
+           "PyObject_SetItem": (I, [O, O, O]), "PyObject_DelItem": (I, [O, O]),
+           "PyIter_Check": (I, [O]), "PyAIter_Check": (I, [O]), "PyObject_GetAIter": (O, [O]),
+           "PyIter_NextItem": (I, [O, ctypes.POINTER(ctypes.c_void_p)])}
     env = {}
     for n, (res, args) in sig.items():
         f = getattr(ctypes.PyDLL(None), n)
         f.restype, f.argtypes = res, args
         env[n] = f
+    raw_next = env["PyIter_NextItem"]
+
+    def next_item(it):
+        p = ctypes.c_void_p()
+        r = raw_next(it, ctypes.byref(p))
+        # The item is a new reference; leaking it keeps the cast below valid.
+        return (r, ctypes.cast(p, ctypes.py_object).value if r == 1 else None)
+    env["PyIter_NextItem"] = next_item
     return env
 
 

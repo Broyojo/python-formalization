@@ -958,28 +958,40 @@ def objectFormat (rt : Rt) (self : Val) (spec : String) : M Val := do
     typeErr s!"unsupported format string passed to {trunc 200 (typeName w self)}.__format__"
   pyStrObj rt self
 
-/-- `PyObject_Format`, `Objects/abstract.c:853`. -/
-def pyFormat (rt : Rt) (obj : Val) (spec : Option Val) : M Val := do
-  let w ← getW
-  let specS : Option String := match spec with
-    | some s => strOf w s
-    | none => none
-  if spec.isSome && specS.isNone then
-    systemErr s!"Format specifier must be a string, not {trunc 200 (typeName w (spec.getD .none))}"
-  if specS.getD "" == "" then
-    match obj with
-    | .str _ => return obj
-    | .int _ => return .str (← rt.str obj)
-    | _ => pure ()
-  let specV : Val := spec.getD (.str "")
+/-- The format spec `PyObject_Format` works with: `''` for `NULL`, the text of a `str` (or
+subclass), `none` for anything else. -/
+def formatSpecText (w : World) : Option Val → Option String
+  | none => some ""
+  | some s => strOf w s
+
+/-- The `__format__` half of `PyObject_Format`, `Objects/abstract.c:876-904`. -/
+def pyFormatSlow (rt : Rt) (obj : Val) (spec : Option Val) : M Val := do
   match ← lookupSpecial rt obj "__format__" with
-  | none => typeErr s!"Type {trunc 100 (typeName w obj)} doesn't define __format__"
+  | none =>
+    let w ← getW
+    typeErr s!"Type {trunc 100 (typeName w obj)} doesn't define __format__"
   | some m =>
-    let r ← rt.call m [specV] []
+    let r ← rt.call m [spec.getD (.str "")] []
     let w ← getW
     match strOf w r with
     | some _ => pure r
     | none => typeErr s!"{objFQN w obj}.__format__() must return a str, not {objFQN w r}"
+
+/-- `PyObject_Format`, `Objects/abstract.c:852-909`: a non-`str` spec is the `SystemError`; with
+no spec or an empty one, an exact `str` is returned and an exact `int` goes to `PyObject_Str`;
+otherwise `pyFormatSlow`. -/
+def pyFormat (rt : Rt) (obj : Val) (spec : Option Val) : M Val := do
+  let w ← getW
+  match formatSpecText w spec with
+  | none =>
+    systemErr s!"Format specifier must be a string, not {trunc 200 (typeName w (spec.getD .none))}"
+  | some t =>
+    match t == "", obj with
+    | true, .str _ => pure obj
+    | true, .int _ => do
+      let s ← rt.str obj
+      pure (.str s)
+    | _, _ => pyFormatSlow rt obj spec
 
 /-- `dir(obj)` for the object protocol, `_dir_object`, `Objects/object.c:2235`. -/
 def pyDir (rt : Rt) (obj : Val) : M Val := do
@@ -1149,6 +1161,17 @@ def capiCall (rt : Rt) (n : String) (args : List Val) : M Val := do
   | "PySequence_InPlaceRepeat", [a, c] => pySequenceInPlaceRepeat rt a ((intOf w c).getD 0)
   | "PyObject_IsSubclass", [a, c] => flag <$> pyIsSubclass rt a c
   | "PyObject_IsInstance", [a, c] => flag <$> pyIsInstance rt a c
+  | "PyObject_Format", [o, sp] => pyFormat rt o (some sp)
+  | "PyObject_LengthHint", [o, d] => .int <$> pyLengthHint rt o ((intOf w d).getD 0)
+  | "PyObject_SetItem", [o, k, v] => do pySetItem rt o k (some v); pure (.int 0)
+  | "PyObject_DelItem", [o, k] => do pySetItem rt o k none; pure (.int 0)
+  | "PyIter_Check", [o] => pure (flag (pyIterCheck w o))
+  | "PyAIter_Check", [o] => pure (flag (pyAIterCheck w o))
+  | "PyObject_GetAIter", [o] => pyGetAIter rt o
+  | "PyIter_NextItem", [o] => do
+    match ← pyIterNextItem rt o with
+    | some x => pure (.tuple [.int 1, x])
+    | none => pure (.tuple [.int 0, .none])
   | _, _ => gapAt s!"capi:{n}"
 
 /-- Call a `Builtin`. `self` is `m_self`; methods receive their instance there. -/
@@ -1196,7 +1219,10 @@ def callBuiltin (rt : Rt) (b : Builtin) (self : Option Val) (args : List Val) (k
       match strOf w s with
       | some "" => .str <$> rt.str selfV
       | some "s" =>
+        -- `_PyUnicodeWriter_WriteStr`, `Objects/unicode_writer.c:288-295`: an empty string writes
+        -- nothing (the writer finishes with the exact `''`); otherwise the writer keeps the object.
         match strOf w selfV with
+        | some "" => pure (.str "")
         | some _ => pure selfV
         | none => gap%
       | some _ => gap%

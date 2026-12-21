@@ -137,30 +137,6 @@ def pyMappingItems (rt : Rt) (o : Val) : M Val := do
     alloc B.list (.list (((dictOf w o).getD []).map fun (k, v) => Val.tuple [k, v]))
   else methodOutputAsList rt o "items"
 
-/-- `PyAIter_Check`, `Objects/abstract.c:2864`. -/
-def pyAIterCheck (w : World) (o : Val) : Bool :=
-  match slotIn w o .am_anext with
-  | none | some .nextNotImpl => false
-  | some _ => true
-
-/-- `PyObject_GetAIter`, `Objects/abstract.c:2837`. -/
-def pyGetAIter (rt : Rt) (o : Val) : M Val := do
-  let w ← getW
-  match slotIn w o .am_aiter with
-  | none => typeErr s!"'{trunc 200 (typeName w o)}' object is not an async iterable"
-  | some _ =>
-    let it ← vectorcallMethod rt "__aiter__" [o]
-    let w ← getW
-    if pyAIterCheck w it then pure it
-    else typeErr s!"{objFQN w o}.__aiter__() must return an async iterator, not {objFQN w it}"
-
-/-- `PyIter_NextItem`, `Objects/abstract.c:2900`. -/
-def pyIterNextItem (rt : Rt) (it : Val) : M (Option Val) := do
-  let w ← getW
-  match slotOf w (typeOf w it) .tp_iternext with
-  | none => typeErr s!"expected an iterator, got '{typeFQN w (typeOf w it)}'"
-  | some _ => rt.iterNext it
-
 /-! ## Calls, `Objects/call.c` -/
 
 /-- `PyObject_CallNoArgs`, `Objects/call.c:102`. -/

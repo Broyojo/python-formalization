@@ -18,6 +18,7 @@ import PyLean.TypeObj.PropsExact3
 import PyLean.TypeObj.PropsAbstractInst
 import PyLean.TypeObj.PropsAbstractBuf
 import PyLean.TypeObj.PropsAbstractSeq2
+import PyLean.TypeObj.PropsAbstractMisc2
 
 /-!
 The data model: `Objects/typeobject.c`, `Objects/object.c`, `Objects/abstract.c`,
@@ -206,7 +207,7 @@ def abstractEntries : List Entry := [
     "abstract.c:1029-1121, :1199-1209"
     ``TernaryOpExact ``ternaryOpExact_proven
     "Wrong functions rejected on 3.15.2: left operand always first (pow(PA(), PB()) with PB(PA) runs PB.__rpow__ and answers 'rb'); type names read before the calls (PC.__rpow__ renames PA to PA2 before declining: the message names 'PA2'); two names for any z (pow(2, 3, Z()) names 'int', 'int', 'Z'); z's slot never tried or tried for None (pow(PA(), 2, None) names two types).",
-  p "abstract-issubclass-exact" ab ["object_issubclass"]
+  p "abstract-object-issubclass-exact" ab ["object_issubclass"]
     "object_issubclass, every branch in order: exact type cls answers true for derived is cls, else recursive_issubclass; a union becomes its args tuple; a tuple is any, stopping at the first true or exception; otherwise __subclasscheck__ on type(cls) decides through the truth of its result (lookup and call errors propagate), and with no checker recursive_issubclass."
     "abstract.c:2731-2788"
     ``IssubclassExact ``issubclassExact_proven
@@ -235,7 +236,32 @@ def abstractEntries : List Entry := [
     "PySequence_InPlaceRepeat: sq_inplace_repeat, else sq_repeat, final; else for a sequence nb_inplace_multiply then the * slots in binary_op1 order on (o, int(count)); a declined or impossible *= is ''%.200s' object can't be repeated'."
     "abstract.c:1806-1838"
     ``SequenceInPlaceRepeatExact ``sequenceInPlaceRepeatExact_proven
-    "Wrong functions rejected on 3.15.2 (ctypes): a new list instead of in place (t = [1]; InPlaceRepeat(t, 2) is t and t == [1, 1]); __imul__ skipped (InPlaceRepeat(Sq(), 2) == 'imul'); fallback for a non-sequence (InPlaceRepeat(OnlyMul(), 2) is the TypeError)." ]
+    "Wrong functions rejected on 3.15.2 (ctypes): a new list instead of in place (t = [1]; InPlaceRepeat(t, 2) is t and t == [1, 1]); __imul__ skipped (InPlaceRepeat(Sq(), 2) == 'imul'); fallback for a non-sequence (InPlaceRepeat(OnlyMul(), 2) is the TypeError).",
+  p "abstract-format-exact" ab ["PyObject_Format"]
+    "PyObject_Format, every branch: a non-str spec is the SystemError; with no spec or an empty one an exact str is returned and an exact int is PyObject_Str of it; everything else calls __format__ looked up on the type with the spec ('' for NULL): no __format__ is the 'Type %.100s doesn't define __format__' TypeError, its exception propagates, and a non-str result is the '%T.__format__() must return a str, not %T' TypeError."
+    "abstract.c:852-909"
+    ``FormatExact ``formatExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes PyObject_Format and format()): fast path for int subclasses (format(SI(3)) == 'sub' from SI.__format__); spec type unchecked (PyObject_Format(1, 5) is the SystemError 'Format specifier must be a string, not int'); result unchecked (format(B()) with __format__ -> 1 is the TypeError 'B.__format__() must return a str, not int'); exact-str result required (format(N()) with __format__ -> SS('z') returns the SS); fast path for any spec (format(3, 's') is ValueError from int.__format__). Scope: specs other than '' and 's' reach the format mini-language of int, str and float, which this model leaves as a gap.",
+  p "abstract-length-hint-exact" ab ["PyObject_LengthHint", "_PyObject_HasLen"]
+    "_PyObject_HasLen is sq_length or mp_length. PyObject_LengthHint, every branch: with a length, PyObject_Length's value, a TypeError (or subclass) falling through and any other error propagating; then __length_hint__ on the type: a lookup error propagates, none is the default, a TypeError from the call is the default and another exception propagates, NotImplemented is the default, a non-int is the '%T.__length_hint__() must return an int, not %T' TypeError, past Py_ssize_t the OverflowError, negative the '%T.__length_hint__() must return a non-negative int' ValueError."
+    "abstract.c:82-86, :94-152"
+    ``LengthHintExact ``lengthHintExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes PyObject_LengthHint(o, 7)): every __len__ error swallowed (a __len__ raising ValueError propagates; one raising TypeError falls through to __length_hint__ -> 4); __length_hint__ errors all propagated (raising TypeError gives 7); NotImplemented as an error (gives 7); negative hint clamped (-1 is the ValueError); hint preferred over __len__ (__len__ -> 0 with __length_hint__ -> 9 gives 0); non-int accepted (2.0 is the TypeError).",
+  p "abstract-setitem-exact" ab ["PyObject_SetItem", "PyObject_DelItem"]
+    "PyObject_SetItem and PyObject_DelItem, every branch: mp_ass_subscript when present, final; else for a type with tp_as_sequence an index key goes through PyNumber_AsSsize_t(key, IndexError) (error propagating) to PySequence_SetItem / PySequence_DelItem, and a non-index key with sq_ass_item is the 'sequence index must be integer, not '%.200s'' TypeError; else ''%.200s' object does not support item assignment' (or deletion)."
+    "abstract.c:235-301"
+    ``SetItemExact ``setItemExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): __index__ overflow clamped (key X with __index__ -> 2**63 into [1] is IndexError 'cannot fit 'X' into an index-sized integer'); one refusal for all (SetItem((1,), 0, 0) is PySequence_SetItem's message, DelItem(3, 0) is 'does not support item deletion'); sequence path for a class with only __getitem__ (SetItem(Sq(), 0, 1) is the refusal); mapping slot second (dict subclass stores the key).",
+  p "abstract-iter-nextitem-exact" ab ["PyIter_Check", "PyIter_NextItem"]
+    "PyIter_Check is a tp_iternext other than NULL and _PyObject_NextNotImplemented. PyIter_NextItem: no tp_iternext is the 'expected an iterator, got '%T'' TypeError; otherwise iternext: the item, exhaustion (no error or a StopIteration, subclasses too, cleared) as no item, another exception propagated."
+    "abstract.c:2855-2861, :2873-2893, :2899-2912"
+    ``IterNextItemExact ``iterNextItemExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes, PyIter_NextItem as (rc, item)): any iterable accepted (PyIter_Check([1]) == 0; NextItem([1]) is the TypeError); errors as exhaustion (a __next__ raising ValueError propagates); exact StopIteration only (a StopIteration subclass gives (0, None)); exhaustion as an error (StopIteration gives (0, None)).",
+  p "abstract-get-aiter-exact" ab ["PyAIter_Check", "PyObject_GetAIter"]
+    "PyAIter_Check is tp_as_async with an am_anext other than _PyObject_NextNotImplemented. PyObject_GetAIter: no am_aiter is the ''%.200s' object is not an async iterable' TypeError; otherwise am_aiter (slot_am_aiter: __aiter__), its error propagating, and a result failing PyAIter_Check (read after the call) the '%T.__aiter__() must return an async iterator, not %T' TypeError."
+    "abstract.c:2836-2853, :2863-2870"
+    ``GetAIterExact ``getAIterExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): result unchecked (GetAIter(A1()) with __aiter__ -> 1 is the TypeError); PyIter_Check used for the result (A2 with __aiter__ -> self and only __anext__ is accepted); __aiter__ required for the check (PyAIter_Check(A3()) == 1 with only __anext__); sync iterators accepted (PyAIter_Check(iter([])) == 0). Scope: the model's only am_aiter is slot_am_aiter, so builtin async iterables are not modelled." ]
 
 def entries : List Entry := [
   -- C3

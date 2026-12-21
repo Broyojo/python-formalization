@@ -178,7 +178,7 @@ def LengthHintDefault : Prop :=
 
 theorem lengthHintDefault_proven : LengthHintDefault := by
   intro rt o dflt w h1 h2
-  simp [pyLengthHint, h1, lookupSpecial, h2]
+  simp [pyLengthHint, lengthHintTail, h1, lookupSpecial, h2]
 
 /-- `__length_hint__` results: `NotImplemented` means the default. -/
 def LengthHintNotImplemented : Prop :=
@@ -189,7 +189,7 @@ def LengthHintNotImplemented : Prop :=
 
 theorem lengthHintNotImplemented_proven : LengthHintNotImplemented := by
   intro rt o hint dflt w w1 w2 h1 h2 h3
-  simp [pyLengthHint, h1, h2, catchMatch, h3]
+  simp [pyLengthHint, lengthHintTail, h1, h2, catchMatch, h3]
 
 /-- `o[k] = v` prefers `mp_ass_subscript`, `Objects/abstract.c:243-248`. -/
 def SetItemMappingFirst : Prop :=

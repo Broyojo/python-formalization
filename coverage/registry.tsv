@@ -3387,6 +3387,23 @@ abstract-issubclass-exact	proven	Objects/abstract.c	abstract_issubclass
 abstract-object-isinstance-exact	proven	Objects/abstract.c	object_isinstance,check_class
 abstract-isinstance-exact	proven	Objects/abstract.c	object_recursive_isinstance
 abstract-recursive-issubclass-exact	proven	Objects/abstract.c	recursive_issubclass,check_class
+abstract-index-exact	proven	Objects/abstract.c	_PyNumber_Index,PyNumber_Index,PyIndex_Check
+abstract-number-long-exact	proven	Objects/abstract.c	PyNumber_Long
+abstract-number-float-exact	proven	Objects/abstract.c	PyNumber_Float
+abstract-to-base-exact	proven	Objects/abstract.c	PyNumber_ToBase
+abstract-number-check-exact	proven	Objects/abstract.c	PyNumber_Check
+abstract-ternary-op-exact	proven	Objects/abstract.c	ternary_op,PyNumber_Power,_PyNumber_PowerNoMod
+abstract-object-issubclass-exact	proven	Objects/abstract.c	object_issubclass
+abstract-seq-size-exact	proven	Objects/abstract.c	PySequence_Size,PySequence_Check
+abstract-seq-concat-exact	proven	Objects/abstract.c	PySequence_Concat
+abstract-seq-repeat-exact	proven	Objects/abstract.c	PySequence_Repeat
+abstract-seq-inplace-concat-exact	proven	Objects/abstract.c	PySequence_InPlaceConcat
+abstract-seq-inplace-repeat-exact	proven	Objects/abstract.c	PySequence_InPlaceRepeat
+abstract-format-exact	proven	Objects/abstract.c	PyObject_Format
+abstract-length-hint-exact	proven	Objects/abstract.c	PyObject_LengthHint,_PyObject_HasLen
+abstract-setitem-exact	proven	Objects/abstract.c	PyObject_SetItem,PyObject_DelItem
+abstract-iter-nextitem-exact	proven	Objects/abstract.c	PyIter_Check,PyIter_NextItem
+abstract-get-aiter-exact	proven	Objects/abstract.c	PyAIter_Check,PyObject_GetAIter
 typeobj-exc-str-args	proven	Objects/exceptions.c	
 typeobj-exc-repr-args	proven	Objects/exceptions.c	
 typeobj-exc-keyerror-str	proven	Objects/exceptions.c	

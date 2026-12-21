@@ -232,7 +232,9 @@ def capiNames : List Name :=
   ["PyNumber_Index", "_PyNumber_Index", "PyNumber_Long", "PyNumber_Float", "PyNumber_ToBase",
    "PyNumber_Power", "PyNumber_Check", "PyIndex_Check", "PySequence_Check", "PySequence_Size",
    "PySequence_Concat", "PySequence_InPlaceConcat", "PySequence_Repeat",
-   "PySequence_InPlaceRepeat", "PyObject_IsSubclass", "PyObject_IsInstance"]
+   "PySequence_InPlaceRepeat", "PyObject_IsSubclass", "PyObject_IsInstance", "PyObject_Format",
+   "PyObject_LengthHint", "PyObject_SetItem", "PyObject_DelItem", "PyIter_Check", "PyAIter_Check",
+   "PyObject_GetAIter", "PyIter_NextItem"]
 
 /-- The names of `builtins` this model provides. -/
 def builtinFunctions : List (Name × Builtin) :=
