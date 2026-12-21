@@ -5318,6 +5318,16 @@ corelibs-lru-del-raises-py	proven	Lib/functools.py	_lru_cache_wrapper
 corelibs-lru-clear-resets	proven	Lib/functools.py	_lru_cache_wrapper,_functools__lru_cache_wrapper_cache_clear_impl
 corelibs-lru-uncached-runs	proven	Lib/functools.py	_lru_cache_wrapper,uncached_lru_cache_wrapper
 corelibs-lru-infinite-memo	proven	Lib/functools.py	_lru_cache_wrapper,infinite_lru_cache_wrapper
+corelibs-functools-c-partial-new	proven	Modules/_functoolsmodule.c	partial_new,_partial_new,_partial_prepare_merger
+corelibs-functools-c-partial-new-in-bounds	refuted	Modules/_functoolsmodule.c	partial_new,partial_setstate
+corelibs-functools-c-partial-call	proven	Modules/_functoolsmodule.c	partial_call,partial.__call__
+corelibs-functools-c-partial-call-reentrant	refuted	Modules/_functoolsmodule.c	partial_call,partial_setstate,partial.__call__
+corelibs-functools-c-reduce	proven	Modules/_functoolsmodule.c	_functools_reduce_impl,reduce
+corelibs-functools-c-reduce-sentinel	refuted	Modules/_functoolsmodule.c	_functools_reduce_impl,reduce
+corelibs-functools-c-lru-new	proven	Modules/_functoolsmodule.c	lru_cache_new,_lru_cache_wrapper
+corelibs-functools-c-lru-cache-info	proven	Modules/_functoolsmodule.c	_functools__lru_cache_wrapper_cache_info_impl,_lru_cache_wrapper
+corelibs-functools-c-lru-call	proven	Modules/_functoolsmodule.c	lru_cache_call,_lru_cache_wrapper,_make_key,lru_cache_make_key
+corelibs-functools-c-key-call	proven	Modules/_functoolsmodule.c	keyobject_call,_functools_cmp_to_key_impl,keyobject_text_signature
 corelibs-operator-binary-dispatch	proven	Lib/operator.py	sub,matmul,floordiv,truediv,mod,lshift,rshift,and_,xor,or_,_operator_sub_impl,_operator_matmul_impl,_operator_floordiv_impl,_operator_truediv_impl,_operator_mod_impl,_operator_lshift_impl,_operator_rshift_impl,_operator_and__impl,_operator_xor_impl,_operator_or__impl,_operator_add_impl,_operator_mul_impl,_operator_pow_impl,_operator_iadd_impl,_operator_isub_impl,_operator_imul_impl,_operator_imatmul_impl,_operator_ifloordiv_impl,_operator_itruediv_impl,_operator_imod_impl,_operator_ilshift_impl,_operator_irshift_impl,_operator_iand_impl,_operator_ixor_impl,_operator_ior_impl,_operator_ipow_impl,add,mul,pow
 corelibs-operator-heap-dispatch	proven	Lib/operator.py	sub,add,mul
 corelibs-operator-sequence-fallback	proven	Lib/operator.py	add,mul,_operator_add_impl,_operator_mul_impl
