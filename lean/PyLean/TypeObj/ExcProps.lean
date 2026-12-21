@@ -506,8 +506,8 @@ def excEntries : List Entry := [
     "For every rt: with neither name nor path set, BaseException_repr; otherwise that repr without its ')', then name=repr(name) if name is set in the world the repr left, then path=repr(path) if path is set after that, each after ', ' when an argument or name precedes it, then ')'; the first raise is the result."
     "exceptions.c:1928-1981" ``ImportErrorReprWhole ``importErrorReprWhole_proven,
   p "typeobj-exc-oserror-new" ["OSError_new"]
-    "OSError_new: with oserror_use_init the object has empty args whatever is passed; otherwise a keyword is the tp_name TypeError; the class is errnomap[errno] only on OSError itself with an int errno (OSError when absent; a raising __hash__/__eq__ is the result); the fields are those of oserror_init, and BlockingIOError's int third argument is characters_written with args kept or the PyNumber_AsSsize_t ValueError."
-    "exceptions.c:2204-2269, oserror_parse_args :2067-2121, oserror_init :2124-2178" ``OsErrorNewWhole ``osErrorNewWhole_proven,
+    "OSError_new: with oserror_use_init the object has empty args whatever is passed; otherwise a keyword is the tp_name TypeError; the class is errnomap[errno] only on OSError itself with an int errno (OSError when absent; a raising __hash__/__eq__ is the result), for an int subclass the entry whose key is its __hash__, taken when h == errno is true; the fields are those of oserror_init, also for BlockingIOError with a third argument failing PyNumber_Check (filename stored, args cut to two); BlockingIOError's int third argument is characters_written with args kept or the PyNumber_AsSsize_t ValueError, a number without __index__ is the 'cannot be interpreted as an integer' TypeError, and a raising __index__ is the result."
+    "exceptions.c:2204-2269, oserror_parse_args :2067-2121, oserror_init :2124-2178; PyDict_GetItemWithError :2231; abstract.c:1410-1430" ``OsErrorNewWhole ``osErrorNewWhole_proven,
   p "typeobj-exc-oserror-reduce-whole" ["OSError_reduce"]
     "OSError.__reduce__ is (type, args[, __dict__]) with args (a, b, filename) or (a, b, filename, None, filename2) when args has two items and filename is set, and self->args otherwise; it never raises or changes the world."
     "exceptions.c:2392-2431" ``OsErrorReduceWhole ``osErrorReduceWhole_proven,
@@ -531,8 +531,8 @@ def excEntries : List Entry := [
     "exceptions.c:585-592" ``PyExceptionSetArgsWhole ``pyExceptionSetArgsWhole_proven
     "The argument is a tuple, the documented use; the model's args is a list of items.",
   p "typeobj-exc-capi-add-note" ["_PyException_AddNote"]
-    "_PyException_AddNote: a non-exception is TypeError with the full tp_name; then the clinic wrapper's str check, a raising __notes__ lookup, the not-a-list TypeError, or the note appended."
-    "exceptions.c:4645-4658; Objects/clinic/exceptions.c.h:96-98" ``PyExceptionAddNoteWhole ``pyExceptionAddNoteWhole_proven,
+    "_PyException_AddNote: a non-exception is TypeError with the full tp_name; then the clinic wrapper's str check, a raising __notes__ lookup, the not-a-list TypeError, or the note appended; with __notes__ absent a new list is assigned by setattr (its raise is the result) and the note appended to that list after whatever setattr put there."
+    "exceptions.c:4645-4658, BaseException_add_note_impl :289-318; Objects/clinic/exceptions.c.h:96-98" ``PyExceptionAddNoteWhole ``pyExceptionAddNoteWhole_proven,
   r "typeobj-exc-str-no-crash" ["BaseException_str"]
     "From every reachable state where e.args has exactly one item, whatever e.args assignments a __str__ of that item makes, BaseException_str never reads a freed object."
     "invariant: no crash from pure-Python code" ``BaseStrC.BaseExceptionStrNoCrash ``BaseStrC.baseExceptionStrNoCrash_refuted

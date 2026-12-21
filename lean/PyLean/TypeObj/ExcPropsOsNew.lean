@@ -106,6 +106,37 @@ def errnoClass (i : Int) : Addr := ((errnoMap.find? (fun p => p.1 == i)).map (·
 
 /-! ## `OSError_new`, `Objects/exceptions.c:2204-2269` -/
 
+/-- The world after `tp_alloc` of a fresh exception object of class `c`. -/
+abbrev allocW (w : World) (c : Addr) : World :=
+  { w with heap := w.heap.push (.val { cls := c, body := .exc {} }) }
+
+/-- `v` existed before `tp_alloc` ran: not the fresh object (a type invariant of an argument). -/
+def Allocated (w : World) (v : Val) : Prop := ∀ a, v = .obj a → a < w.heap.size
+
+theorem typeOf_allocW {w : World} {v : Val} (c : Addr) (h : Allocated w v) :
+    typeOf (allocW w c) v = typeOf w v := by
+  cases v with
+  | obj a => simp only [typeOf, allocW]; rw [get_push_lt _ _ (h a rfl)]
+  | _ => rfl
+
+theorem intOf_allocW {w : World} {v : Val} (c : Addr) (h : Allocated w v) :
+    intOf (allocW w c) v = intOf w v := by
+  cases v with
+  | obj a => simp only [intOf, payloadOf, allocW]; rw [get_push_lt _ _ (h a rfl)]
+  | _ => rfl
+
+theorem excNumberCheck_allocW {w : World} {v : Val} (c : Addr) (h : Allocated w v) :
+    excNumberCheck (allocW w c) v = excNumberCheck w v := by
+  unfold excNumberCheck excSlotIn
+  rw [typeOf_allocW c h]
+  simp only [allocW, hasGroup_push, slotOf_push]
+
+theorem typeName_allocW {w : World} {v : Val} (c : Addr) (h : Allocated w v) :
+    typeName (allocW w c) v = typeName w v := by
+  unfold typeName tpName
+  rw [typeOf_allocW c h]
+  simp only [allocW, tdata_push_val]
+
 /-- What `oserror_init` leaves in a fresh object outside `BlockingIOError`'s count
 (`:2124-2178`): `errno` and `strerror` are positions 0 and 1; a filename that is neither NULL nor
 `None` is stored with `filename2` (when that is not `None`) and cuts `args` to two items; the
@@ -128,12 +159,25 @@ def OsNewFields (d : ExcData) (args : List Val) : Prop :=
 3. Otherwise the class is `type` unless `type` is `OSError` itself and `errno` is an `int`
    (`:2227-2237`); for an exact `int` or a `bool` it is the `errnomap` entry for that number, or
    `OSError` when there is none; a raise of `__hash__` or `__eq__` of the errno is the result,
-   with nothing allocated.
+   with nothing allocated. For an `int` subclass instance the lookup is
+   `PyDict_GetItemWithError(errnomap, errno)` (`:2231`): its `__hash__` `h` picks the entry
+   whose key is `h` (the keys are small ints, their own hash); with none the class is `OSError`;
+   with one, `h == errno` (`int.__eq__` or the subclass's reflected `__eq__`) and its truth
+   decide between that entry and `OSError`, and a raise of either is the result.
 4. The object then has the class chosen and the fields of `oserror_init` (`OsNewFields`) when
-   that class is not `BlockingIOError`.
+   that class is not `BlockingIOError`, or when it is and the third argument fails
+   `PyNumber_Check` (a `str` filename, say): the filename is stored and `args` cut to two
+   (`:2136-2163`).
 5. For `BlockingIOError` with an `int` third argument `n`, `characters_written` is `n` and
    `args` keeps every item (`:2141-2148`); an `n` outside `Py_ssize_t` is the `ValueError` of
-   `PyNumber_AsSsize_t`. -/
+   `PyNumber_AsSsize_t`. A third argument that passes `PyNumber_Check` but is no `int` goes
+   through `_PyNumber_Index` (`Objects/abstract.c:1410-1449`): without `__index__` (a `float`
+   such as `2.5`) it is `TypeError: '<tp_name>' object cannot be interpreted as an integer`
+   (`:1419-1424`), and a raise of a Python `__index__` is the result (`:1426-1430`, `:2142-2144`).
+
+`Allocated w v`: `v` is an object that exists before `tp_alloc` runs (a type invariant of an
+argument). `complex`, which passes `PyNumber_Check` through `PyComplex_Check` alone, is not a
+value of this model. -/
 def OsErrorNewWhole : Prop :=
   -- 1
   (∀ (rt : Rt) (t : Addr) (args : List Val) (kw : Kw) (w : World), oserrorUseInit w t = true →
@@ -157,10 +201,28 @@ def OsErrorNewWhole : Prop :=
     oserrorUseInit w B.OSError = false → (oserrorParseArgs args).myerrno = some e →
     (intOf w e).isSome → errnoLookup rt e w = .err ex w1 →
     osErrorNew rt B.OSError args [] w = .err ex w1) ∧
+  -- 3: lookup of an int subclass instance
+  (∀ (rt : Rt) (args : List Val) (a : Addr) (i hv : Int) (w w1 : World),
+    oserrorUseInit w B.OSError = false → (oserrorParseArgs args).myerrno = some (.obj a) →
+    intOf w (.obj a) = some i → rt.hash (.obj a) w = .ok hv w1 →
+    ((errnoMap.find? (fun p => p.1 == hv)) = none →
+      osErrorNewClass rt B.OSError args [] w = .ok (B.OSError, oserrorParseArgs args) w1) ∧
+    (∀ (c : Addr) (r : Val) (w2 : World), (errnoMap.find? (fun p => p.1 == hv)).map (·.2) = some c →
+      rt.richCompare (.int hv) (.obj a) .eq w1 = .ok r w2 →
+      (∀ (b : Bool) (w3 : World), rt.isTrue r w2 = .ok b w3 →
+        osErrorNewClass rt B.OSError args [] w =
+          .ok (if b then c else B.OSError, oserrorParseArgs args) w3) ∧
+      (∀ (ex : PyErr) (w3 : World), rt.isTrue r w2 = .err ex w3 →
+        osErrorNewClass rt B.OSError args [] w = .err ex w3)) ∧
+    (∀ (c : Addr) (ex : PyErr) (w2 : World), (errnoMap.find? (fun p => p.1 == hv)).map (·.2) = some c →
+      rt.richCompare (.int hv) (.obj a) .eq w1 = .err ex w2 →
+      osErrorNewClass rt B.OSError args [] w = .err ex w2)) ∧
   -- 4
   (∀ (rt : Rt) (t c : Addr) (args : List Val) (w w1 : World),
     osErrorNewClass rt t args [] w = .ok (c, oserrorParseArgs args) w1 →
-    oserrorUseInit w1 c = false → c ≠ B.BlockingIOError →
+    oserrorUseInit w1 c = false →
+    (c ≠ B.BlockingIOError ∨ ∀ fn, (oserrorParseArgs args).filename = some fn → fn.is .none = false →
+      Allocated w1 fn ∧ excNumberCheck w1 fn = false) →
     ∃ w', osErrorNew rt t args [] w = .ok (.obj w1.heap.size) w' ∧
       typeOf w' (.obj w1.heap.size) = c ∧ OsNewFields (excDataOf w' (.obj w1.heap.size)) args) ∧
   -- 5
@@ -178,7 +240,21 @@ def OsErrorNewWhole : Prop :=
         memGet (excDataOf w' (.obj w1.heap.size)) "strerror" = (oserrorParseArgs args).strerror) ∧
     (inSsize n = false →
       ∃ w', osErrorNew rt t args [] w =
-        .err (.exc B.ValueError s!"cannot fit '{trunc 200 (typeName w1 (.int n))}' into an index-sized integer" none) w'))
+        .err (.exc B.ValueError s!"cannot fit '{trunc 200 (typeName w1 (.int n))}' into an index-sized integer" none) w')) ∧
+  -- 5: a number that is no int
+  (∀ (rt : Rt) (t : Addr) (args : List Val) (fn : Val) (w w1 : World),
+    osErrorNewClass rt t args [] w = .ok (B.BlockingIOError, oserrorParseArgs args) w1 →
+    oserrorUseInit w1 B.BlockingIOError = false →
+    (oserrorParseArgs args).filename = some fn → fn.is .none = false → Allocated w1 fn →
+    excNumberCheck w1 fn = true → intOf w1 fn = none →
+    ((hasGroup w1 (typeOf w1 fn) .number = false ∨ slotOf w1 (typeOf w1 fn) .nb_index = none) →
+      osErrorNew rt t args [] w =
+        .err (.exc B.TypeError s!"'{trunc 200 (typeName w1 fn)}' object cannot be interpreted as an integer" none)
+          (allocW w1 B.BlockingIOError)) ∧
+    (∀ (ex : PyErr) (w2 : World), hasGroup w1 (typeOf w1 fn) .number = true →
+      slotOf w1 (typeOf w1 fn) .nb_index = some .generic →
+      vectorcallMethod rt "__index__" [fn] (allocW w1 B.BlockingIOError) = .err ex w2 →
+      osErrorNew rt t args [] w = .err ex w2))
 
 theorem osErrorNew_of_class {rt : Rt} {t c : Addr} {args : List Val} {kw : Kw} {p : OsParsed}
     {w w1 : World} (h : osErrorNewClass rt t args kw w = .ok (c, p) w1) :
@@ -203,9 +279,6 @@ theorem nonNone_some {fn : Val} (h : fn.is .none = false) : nonNone (some fn) = 
 theorem is_none_of_nonNone {fn : Val} (h : fn.is .none = true) : nonNone (some fn) = false := by
   cases fn <;> simp_all [nonNone, Val.is]
 
-/-- The world after `tp_alloc` of a fresh exception object of class `c`. -/
-abbrev allocW (w : World) (c : Addr) : World :=
-  { w with heap := w.heap.push (.val { cls := c, body := .exc {} }) }
 
 theorem osErrorNew_init_ok {rt : Rt} {t c : Addr} {args : List Val} {w w1 W : World}
     (hc : osErrorNewClass rt t args [] w = .ok (c, oserrorParseArgs args) w1)
@@ -240,7 +313,7 @@ theorem osNew_ex {P Q : World → Prop} {rt : Rt} {t c : Addr} {args : List Val}
 theorem memGet_empty (n : Name) : memGet ({} : ExcData) n = none := rfl
 
 theorem osErrorNewWhole_proven : OsErrorNewWhole := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · -- 1
     intro rt t args kw w hu
     have hc : osErrorNewClass rt t args kw w = .ok (t, {}) w := by
@@ -285,14 +358,59 @@ theorem osErrorNewWhole_proven : OsErrorNewWhole := by
   · -- 3, raising lookup
     intro rt args e ex w w1 hu hm hi hl
     simp [osErrorNew, osErrorNewClass, hu, argNoKeywords, hm, hi, hl]
+  · -- 3, int subclass instance
+    intro rt args a i hv w w1 hu hm hi hh
+    have hint : (intOf w (.obj a)).isSome = true := by simp [hi]
+    refine ⟨?_, ?_, ?_⟩
+    · intro hn
+      have hl : errnoLookup rt (.obj a) w = .ok none w1 := by
+        simp only [errnoLookup, M.bind_app, hh, hn]
+        rfl
+      simp [osErrorNewClass, hu, argNoKeywords, hm, hint, hl]
+    · intro c r w2 hf hr
+      have hk : ∃ k, errnoMap.find? (fun p => p.1 == hv) = some (k, c) ∧ k = hv := by
+        cases hq : errnoMap.find? (fun p => p.1 == hv) with
+        | none => rw [hq] at hf; simp at hf
+        | some q =>
+          obtain ⟨k, c'⟩ := q
+          rw [hq] at hf
+          simp only [Option.map_some, Option.some.injEq] at hf
+          subst hf
+          have := List.find?_some hq
+          exact ⟨k, rfl, by simpa using this⟩
+      obtain ⟨k, hq, rfl⟩ := hk
+      refine ⟨?_, ?_⟩
+      · intro b w3 hb
+        have hl : errnoLookup rt (.obj a) w = .ok (if b then some c else none) w3 := by
+          simp only [errnoLookup, M.bind_app, hh, hq, hr, hb]
+          cases b <;> rfl
+        simp [osErrorNewClass, hu, argNoKeywords, hm, hint, hl]
+        cases b <;> rfl
+      · intro ex w3 hb
+        have hl : errnoLookup rt (.obj a) w = .err ex w3 := by
+          simp only [errnoLookup, M.bind_app, hh, hq, hr, hb]
+        simp [osErrorNewClass, hu, argNoKeywords, hm, hint, hl]
+    · intro c ex w2 hf hr
+      have hk : ∃ k, errnoMap.find? (fun p => p.1 == hv) = some (k, c) ∧ k = hv := by
+        cases hq : errnoMap.find? (fun p => p.1 == hv) with
+        | none => rw [hq] at hf; simp at hf
+        | some q =>
+          obtain ⟨k, c'⟩ := q
+          rw [hq] at hf
+          simp only [Option.map_some, Option.some.injEq] at hf
+          subst hf
+          have := List.find?_some hq
+          exact ⟨k, rfl, by simpa using this⟩
+      obtain ⟨k, hq, rfl⟩ := hk
+      have hl : errnoLookup rt (.obj a) w = .err ex w2 := by
+        simp only [errnoLookup, M.bind_app, hh, hq, hr]
+      simp [osErrorNewClass, hu, argNoKeywords, hm, hint, hl]
   · -- 4
     intro rt t c args w w1 hc hu hb
     have hx : IsExc (allocW w1 c) w1.heap.size {} := isExc_alloc w1 c {}
     have hnd : MemNodup ({} : ExcData) := by simp [MemNodup]
     have hty : typeOf (allocW w1 c) (.obj w1.heap.size) = c := by
       simp [allocW, typeOf, get_push_size]
-    have hbt : (typeOf (allocW w1 c) (.obj w1.heap.size) == B.BlockingIOError) = false := by
-      rw [hty]; simpa using hb
     cases hf : (oserrorParseArgs args).filename with
     | none =>
       have h4 := isExc_memSet hx "errno" (oserrorParseArgs args).myerrno
@@ -338,6 +456,13 @@ theorem osErrorNewWhole_proven : OsErrorNewWhole := by
           all_goals first | rfl | trivial
       · have hfn' : fn.is .none = false := by simpa using hfn
         have hnn := nonNone_some hfn'
+        have hcond : (typeOf (allocW w1 c) (.obj w1.heap.size) == B.BlockingIOError) = false ∨
+            excNumberCheck (allocW w1 c) fn = false := by
+          rcases hb with hb | hb
+          · left; rw [hty]; simpa using hb
+          · right
+            obtain ⟨hal, hn⟩ := hb fn hf hfn'
+            rw [excNumberCheck_allocW c hal, hn]
         have hr := parse_filename_range hf
         have n1 := memSet_nodup hnd "filename" (some fn)
         have h1 := isExc_memSet hx "filename" (some fn)
@@ -349,8 +474,7 @@ theorem osErrorNewWhole_proven : OsErrorNewWhole := by
           have h6 := h5.update (fun d => { d with args := args.take 2 })
           refine osNew_ex hc hu h6 ?_ ?_ ?_
           · simp only [oserrorInit, M.bind_app, getW_app, hf]
-            simp [hfn', hbt, excUpdate_app, h2, hr]
-            try rfl
+            rcases hcond with hz | hz <;> simp [hfn', hz, excUpdate_app, h2, hr] <;> try rfl
           · rw [typeOf_excUpdW_self h5, typeOf_excUpdW_self h4, typeOf_excUpdW_self h3, typeOf_excUpdW_self h1,
               typeOf_excUpdW_self hx, hty]
           · simp only [OsNewFields, hf, hnn, h2, Bool.and_self, if_true]
@@ -372,8 +496,7 @@ theorem osErrorNewWhole_proven : OsErrorNewWhole := by
           have h6 := h5.update (fun d => { d with args := args.take 2 })
           refine osNew_ex hc hu h6 ?_ ?_ ?_
           · simp only [oserrorInit, M.bind_app, getW_app, hf]
-            simp [hfn', hbt, excUpdate_app, h2', hr]
-            try rfl
+            rcases hcond with hz | hz <;> simp [hfn', hz, excUpdate_app, h2', hr] <;> try rfl
           · rw [typeOf_excUpdW_self h5, typeOf_excUpdW_self h4, typeOf_excUpdW_self h1, typeOf_excUpdW_self hx, hty]
           · simp only [OsNewFields, hf, hnn, h2', Bool.and_false, if_true, Bool.false_eq_true,
               if_false]
@@ -425,6 +548,45 @@ theorem osErrorNewWhole_proven : OsErrorNewWhole := by
       simp only [oserrorInit, M.bind_app, getW_app, hf]
       simp [Val.is, hty, hnum', excAsSsizeValueError, excNumberIndex, intOf, hs, htn, valueErr,
         raiseC]
+  · -- 5, a number that is no int
+    intro rt t args fn w w1 hc hu hf hfn hal hnum hint
+    have hty : typeOf (allocW w1 B.BlockingIOError) (.obj w1.heap.size) = B.BlockingIOError := by
+      simp [allocW, typeOf, get_push_size]
+    have hnum' : excNumberCheck (allocW w1 B.BlockingIOError) fn = true := by
+      rw [excNumberCheck_allocW _ hal, hnum]
+    have hint' : intOf (allocW w1 B.BlockingIOError) fn = none := by rw [intOf_allocW _ hal, hint]
+    have htyf : typeOf (allocW w1 B.BlockingIOError) fn = typeOf w1 fn := typeOf_allocW _ hal
+    have htn : typeName (allocW w1 B.BlockingIOError) fn = typeName w1 fn := typeName_allocW _ hal
+    refine ⟨?_, ?_⟩
+    · intro hidx
+      apply osErrorNew_init_err hc hu
+      simp only [oserrorInit, M.bind_app, getW_app, hf]
+      rcases hidx with hg | hs
+      · have hg' : hasGroup (allocW w1 B.BlockingIOError) (typeOf w1 fn) .number = false := by
+          rw [hasGroup_push, hg]
+        simp [hfn, hty, hnum', excAsSsizeValueError, excNumberIndex, hint', htyf, hg', htn, typeErr,
+          raiseC]
+      · have hs' : slotOf (allocW w1 B.BlockingIOError) (typeOf w1 fn) .nb_index = none := by
+          rw [slotOf_push, hs]
+        cases hgp : hasGroup w1 (typeOf w1 fn) .number with
+        | false =>
+          have hg' : hasGroup (allocW w1 B.BlockingIOError) (typeOf w1 fn) .number = false := by
+            rw [hasGroup_push, hgp]
+          simp [hfn, hty, hnum', excAsSsizeValueError, excNumberIndex, hint', htyf, hg', htn,
+            typeErr, raiseC]
+        | true =>
+          have hg' : hasGroup (allocW w1 B.BlockingIOError) (typeOf w1 fn) .number = true := by
+            rw [hasGroup_push, hgp]
+          simp [hfn, hty, hnum', excAsSsizeValueError, excNumberIndex, hint', htyf, hg', hs', htn,
+            typeErr, raiseC]
+    · intro ex w2 hg hs hv
+      have hg' : hasGroup (allocW w1 B.BlockingIOError) (typeOf w1 fn) .number = true := by
+        rw [hasGroup_push, hg]
+      have hs' : slotOf (allocW w1 B.BlockingIOError) (typeOf w1 fn) .nb_index = some .generic := by
+        rw [slotOf_push, hs]
+      apply osErrorNew_init_err hc hu
+      simp only [oserrorInit, M.bind_app, getW_app, hf]
+      simp [hfn, hty, hnum', excAsSsizeValueError, excNumberIndex, hint', htyf, hg', hs', hv]
 /-! ## `OSError_reduce`, `Objects/exceptions.c:2392-2431` -/
 
 /-- **`OSError.__reduce__` puts the filenames back where `OSError(*args)` reads them.** The

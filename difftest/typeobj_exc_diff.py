@@ -796,6 +796,37 @@ class X(T.G):
             self.probe(call(name("str"), name(v + "b")))
             self.probe(call(name("repr"), name(v + "b")))
 
+    def block_oserror_new_edges(self):
+        """OSError_new: BlockingIOError's third argument that is no int (str, float, an
+        __index__ that raises or returns), and an int-subclass errno whose __hash__ and __eq__
+        decide the errnomap lookup, raise, or point at an entry other than its value."""
+        r = self.rng
+        self.user_classes()
+        self.cls("Ir", [], [self.method("__index__", "Ir.__index__", ["self"],
+                                        [["log", "Ir.__index__"], ["raise", call(name("ValueError"), lit("boom"))]])])
+        hv = r.choice([2, 5, 11, 13, 999, -1])
+        self.cls("Hn", ["int"], [self.method("__hash__", "Hn.__hash__", ["self"], [["log", "Hn.__hash__"], ["ret", lit(hv)]]),
+                                 self.method("__eq__", "Hn.__eq__", ["self", "o"],
+                                             [["log", "Hn.__eq__"], ["ret", r.choice([lit(True), lit(False), lit(0), lit("y")])]])])
+        self.cls("Hr", ["int"], [self.method("__hash__", "Hr.__hash__", ["self"],
+                                             [["log", "Hr.__hash__"], ["raise", call(name("KeyError"), lit("h"))]])])
+        self.cls("Er", ["int"], [self.method("__hash__", "Er.__hash__", ["self"], [["log", "Er.__hash__"], ["ret", lit(2)]]),
+                                 self.method("__eq__", "Er.__eq__", ["self", "o"],
+                                             [["log", "Er.__eq__"], ["raise", call(name("KeyError"), lit("eq"))]])])
+        v = self.fresh("e")
+        third = r.choice([T.fl(2.5), T.fl(0.0), T.fl(-1.0), call(name("Ir")), call(name("Ix")), lit("name"),
+                          call(name("Ss"), lit("a/b")), NONE, lit(True), big(2 ** 63), call(name("Ii"), lit(4))])
+        if r.random() < 0.5:
+            errno = call(name(r.choice(["Hn", "Hn", "Hr", "Er", "Ii"])), big(r.choice(ERRNOS[:-1])))
+            cname = r.choice(["OSError", "OSError", "IOError", "BlockingIOError", "FileNotFoundError"])
+        else:
+            errno = big(r.choice([11, 114, 115, 1, 2, 0]))
+            cname = r.choice(["BlockingIOError", "BlockingIOError", "OSError"])
+        args = [errno, lit("x"), third] + r.choice([[], [], [NONE, lit("f2")], [lit(5)]])
+        self.assign(v, call(name(cname), *args[:r.choice([2, 3, 3, len(args)])]))
+        self.probe(call(name("type"), name(v)))
+        self.probe_exc(v, ["errno", "strerror", "filename", "filename2", "characters_written"])
+
     def block_iter(self):
         r = self.rng
         v = self.fresh("e")
@@ -936,7 +967,7 @@ BLOCKS = ["block_strrepr", "block_strrepr", "block_strrepr", "block_longname", "
           "block_oserror", "block_kwargs", "block_syntax", "block_syntax", "block_unicode",
           "block_unicode", "block_unicode_reentrant", "block_group", "block_group", "block_group",
           "block_group_ctor", "block_prep", "block_memory", "block_iter", "block_userobj",
-          "block_userobj"]
+          "block_userobj", "block_oserror_new_edges", "block_oserror_new_edges"]
 
 
 def gen_case(rng):

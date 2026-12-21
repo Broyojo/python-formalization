@@ -281,8 +281,12 @@ its argument check.** A non-exception is `TypeError: exc must be an exception, n
 with the full `tp_name` (`:4648-4653`); a note that is not a `str` is the clinic wrapper's
 `TypeError: add_note() argument must be str, not <type>` (`Objects/clinic/exceptions.c.h:96-98`;
 the function calls the wrapper, not the `_impl`); then a failed `__notes__` lookup is the result,
-a `__notes__` that is not a list is `TypeError: Cannot add note: __notes__ is not a list`, and a
-list gets the note at its end. The `0`/`-1` result is success or the raise. -/
+a `__notes__` that is not a list is `TypeError: Cannot add note: __notes__ is not a list`
+(`:307-311`), and a list gets the note at its end (`:312`). When the lookup finds no `__notes__`
+(`:297-306`), a new empty list is made and assigned with `setattr` (which may run a user
+`__setattr__`, and that may change the list or raise): a raise of the assignment is the result,
+and otherwise the note is appended to that new list, after whatever the assignment put in it.
+The `0`/`-1` result is success or the raise. -/
 def PyExceptionAddNoteWhole : Prop :=
   (∀ (rt : Rt) (exc note : Val) (w : World), excInstanceCheck w exc = false →
     pyExceptionAddNote rt exc note w =
@@ -303,12 +307,26 @@ def PyExceptionAddNoteWhole : Prop :=
     excInstanceCheck w exc = true → (strOf w note).isSome →
     rt.getOptionalAttr exc "__notes__" w = .ok (some (.obj l)) w1 →
     w1.get l = .val o → o.body = .list ys → l < w1.heap.size →
-    ∃ w', pyExceptionAddNote rt exc note w = .ok () w' ∧ listOf w' (.obj l) = some (ys ++ [note]))
+    ∃ w', pyExceptionAddNote rt exc note w = .ok () w' ∧ listOf w' (.obj l) = some (ys ++ [note])) ∧
+  (∀ (rt : Rt) (exc note : Val) (w w1 w2 : World) (o : Obj) (ys : List Val),
+    excInstanceCheck w exc = true → (strOf w note).isSome →
+    rt.getOptionalAttr exc "__notes__" w = .ok none w1 →
+    rt.setAttr exc "__notes__" (some (.obj w1.heap.size))
+      { w1 with heap := w1.heap.push (.val { cls := B.list, body := .list [] }) } = .ok () w2 →
+    w2.get w1.heap.size = .val o → o.body = .list ys → w1.heap.size < w2.heap.size →
+    ∃ w', pyExceptionAddNote rt exc note w = .ok () w' ∧
+      listOf w' (.obj w1.heap.size) = some (ys ++ [note])) ∧
+  (∀ (rt : Rt) (exc note : Val) (e : PyErr) (w w1 w2 : World),
+    excInstanceCheck w exc = true → (strOf w note).isSome →
+    rt.getOptionalAttr exc "__notes__" w = .ok none w1 →
+    rt.setAttr exc "__notes__" (some (.obj w1.heap.size))
+      { w1 with heap := w1.heap.push (.val { cls := B.list, body := .list [] }) } = .err e w2 →
+    pyExceptionAddNote rt exc note w = .err e w2)
 
 theorem pyExceptionAddNoteWhole_proven : PyExceptionAddNoteWhole := by
   have hs' : ∀ (w : World) (note : Val), (strOf w note).isSome → strOf w note ≠ none := by
     intro w note h; cases hh : strOf w note <;> simp_all
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro rt exc note w h
     simp [pyExceptionAddNote, h, typeErr, raiseC]
   · intro rt exc note w h hs
@@ -325,5 +343,14 @@ theorem pyExceptionAddNoteWhole_proven : PyExceptionAddNoteWhole := by
     · simp only [pyExceptionAddNote, baseExceptionAddNote, M.bind_app, getW_app]
       simp [h, hs' w note hs, hg, hlist, modObj, hc]
     · simp [listOf, payloadOf, get_setCell_same _ _ _ hlt]
+  · intro rt exc note w w1 w2 o ys h hs hg hset hc hb hl
+    have hlist : listOf w2 (.obj w1.heap.size) = some ys := by simp [listOf, payloadOf, hc, hb]
+    refine ⟨w2.setCell w1.heap.size (.val { o with body := .list (ys ++ [note]) }), ?_, ?_⟩
+    · simp only [pyExceptionAddNote, baseExceptionAddNote, M.bind_app, getW_app]
+      simp [h, hs' w note hs, hg, alloc_app, allocCell, hset, modObj, hlist, hc]
+    · simp [listOf, payloadOf, get_setCell_same _ _ _ hl]
+  · intro rt exc note e w w1 w2 h hs hg hset
+    simp only [pyExceptionAddNote, baseExceptionAddNote, M.bind_app, getW_app]
+    simp [h, hs' w note hs, hg, alloc_app, allocCell, hset]
 
 end PyLean.TypeObj
