@@ -1,4 +1,6 @@
 import PyLean.PyIO.BufRaw
+import PyLean.PyIO.IOBaseClose
+import PyLean.UnicodeObj.Repr
 
 /-!
 `Modules/_io/bufferedio.c`: `BufferedReader`, `BufferedWriter`, `BufferedRandom`
@@ -129,13 +131,6 @@ def checkInit : BM Unit := do
 /-- `buffered_repr` (:1540-1572) of our objects: the raw has no `name`, and a
 detached object's `name` raises the `ValueError` that is cleared. -/
 def reprC (s : BufS) : String := s!"<_io.{className s}>"
-
-/-- `ENTER_BUFFERED`, bufferedio.c:329-332, with `_enter_buffered_busy` (:294-327):
-the lock held by this thread is a re-entrant call. -/
-def enter : BM Unit := do
-  let s ← get
-  if s.locked then thr (.named "RuntimeError" s!"reentrant call inside {reprC s}")
-  put { s with locked := true }
 
 /-- `LEAVE_BUFFERED`, bufferedio.c:334-338. -/
 def leave : BM Unit := mod fun s => { s with locked := false }
@@ -453,6 +448,125 @@ def flushRewind : BM Unit := do
     match r with
     | .error e => thr e
     | .ok _ => pure ()
+
+/-- `isinstance(e, cls)` for an exception `e` that was just raised: its own class is `cls`, or
+it is of the class whose MRO the raw recorded with its last raise (`Raw.excMro`) and that
+MRO holds `cls` (`PyErr_ExceptionMatches`, which follows the MRO). -/
+def excIs (s : BufS) (e : PyExc) (cls : String) : Bool :=
+  e.className == cls || (s.raw.excMro.head? == some e.className && s.raw.excMro.contains cls)
+
+/-- `'Raw' object has no attribute 'a'`, the lookup failure of an attribute the harness raw
+does not have. -/
+def rawNoAttr (a : String) : PyExc := .named "AttributeError" s!"'Raw' object has no attribute '{a}'"
+
+/-- `PyObject_GetAttr(self->raw, a)` (or the method lookup of `PyObject_CallMethodNoArgs`) of a
+scripted attribute of the raw (`k`: 0 `name`, 1 `mode`, 2 `fileno`): `self->raw == NULL` dies;
+while the script lasts the read is a logged callback (which may re-enter the buffered object)
+answering the script's next step, re-read after the callback; a spent script is `dflt`
+(`AttributeError` for `name`/`mode`, `RawIOBase.fileno`'s `UnsupportedOperation` for
+`fileno`), with no callback. -/
+def rawAttr (k : Nat) (dflt : PyExc) : BM AStep := do
+  let s ← get
+  if s.rawNull then crash
+  if (s.raw.attrS k).isEmpty then thr dflt
+  callback (if k = 0 then .name else if k = 1 then .mode else .fileno)
+  let s ← get
+  match s.raw.attrS k with
+  | [] => thr dflt
+  | a :: t =>
+    let r := (s.raw.setAttrS k t).astep a
+    mod fun s => { s with raw := r.1 }
+    ofPy r.2
+
+/-- An attribute's answer as the difftest renders a returned value: the object itself, and an
+object whose `__repr__` re-enters `repr(buffered)` as the str `'<SelfRepr>'`. -/
+def astepVal : AStep → Val
+  | .obj a => .atom a
+  | .reprSelf => .str ("<SelfRepr>".toList.map Char.toNat)
+  | .raise _ _ _ => .none
+
+/-- `_io__Buffered_name_get_impl`, bufferedio.c:681-686: `CHECK_INITIALIZED` (:684), then
+`PyObject_GetAttr(self->raw, "name")` returned as it is (:685). -/
+def nameGet : BM AStep := do
+  checkInit
+  rawAttr 0 (rawNoAttr "name")
+
+/-- `PyBytes_Repr(b, 1)`, Objects/bytesobject.c (3.15.2): single quotes unless the bytes hold
+`'` and no `"`; `\\`, the quote, `\t`, `\n`, `\r` escaped, other bytes below 32 or from 127 as
+`\xhh`. -/
+def bytesReprPy (b : List Nat) : List Nat :=
+  let q : Nat := if b.contains 39 && !b.contains 34 then 34 else 39
+  let hex (n : Nat) : Nat := if n < 10 then 48 + n else 87 + n
+  let one (c : Nat) : List Nat :=
+    if c == q || c == 92 then [92, c]
+    else if c == 9 then [92, 116]
+    else if c == 10 then [92, 110]
+    else if c == 13 then [92, 114]
+    else if c < 32 || c ≥ 127 then [92, 120, hex (c / 16), hex (c % 16)]
+    else [c]
+  98 :: q :: b.flatMap one ++ [q]
+
+def nats (t : String) : List Nat := t.toList.map Char.toNat
+
+/-- `repr(a)` of a harness object (`%R`): `None`, `True`/`False`, an int in decimal, a str by
+`unicode_repr`, bytes by `PyBytes_Repr`. -/
+def reprAtom : Atom → List Nat
+  | .none => nats "None"
+  | .bool b => nats (if b then "True" else "False")
+  | .int i => nats (toString i)
+  | .str t => UnicodeObj.unicodeRepr t
+  | .bytes b => bytesReprPy b
+
+/-- `buffered_repr`, bufferedio.c:1541-1572, with `inRepr` saying whether `Py_ReprEnter(self)`
+(:1557) finds `self` already being repr'd in this thread, and `fmt` the `%R` of the name
+object (:1560-1561):
+
+* `PyObject_GetOptionalAttr(self, "name")` (:1546) runs the `name` getter (`nameGet`): an
+  `AttributeError` (any subclass) means no name; otherwise a failure that is an instance of
+  `ValueError` is cleared (:1547-1551: the detached or uninitialized object), any other
+  propagates;
+* no name: `<{tp_name}>` (:1553-1554);
+* a name: `Py_ReprEnter` > 0 raises `RuntimeError('reentrant call inside {tp_name}.__repr__')`
+  (:1564-1567); otherwise `<{tp_name} name={repr(name)}>`, whose `repr` may fail. -/
+def reprBody (inRepr : Bool) (fmt : AStep → BM (List Nat)) : BM (List Nat) := do
+  let r ← attempt nameGet
+  let s ← get
+  let tp := nats s!"_io.{className s}"
+  let name : Option AStep ← match r with
+    | .ok a => pure (some a)
+    | .error e =>
+      if excIs s e "AttributeError" then pure none
+      else if excIs s e "ValueError" then pure none
+      else thr e
+  match name with
+  | none => pure (nats "<" ++ tp ++ nats ">")
+  | some a =>
+    if inRepr then thr (.named "RuntimeError" s!"reentrant call inside _io.{className s}.__repr__")
+    else do
+      let t ← fmt a
+      pure (nats "<" ++ tp ++ nats " name=" ++ t ++ nats ">")
+
+/-- `repr(self)` while `self` is being repr'd already: `buffered_repr` with `Py_ReprEnter` > 0. -/
+def reprInner : BM (List Nat) := reprBody true (fun _ => pure [])
+
+/-- `repr(self)` (`buffered_repr`, :1541-1572): the name object's `%R` is its `repr`; one whose
+`__repr__` returns `repr(self)` runs `buffered_repr` again inside the first (`reprInner`). -/
+def reprM : BM (List Nat) := reprBody false (fun a => match a with
+  | .obj x => pure (reprAtom x)
+  | .reprSelf => reprInner
+  | .raise _ _ _ => pure [])
+
+/-- `ENTER_BUFFERED`, bufferedio.c:329-332, with `_enter_buffered_busy` (:294-327): the lock
+held by this thread is a re-entrant call, refused with `PyErr_Format(PyExc_RuntimeError,
+"reentrant call inside %R", self)` (:299-303), whose `%R` is `repr(self)` (`reprM`: it reads
+`self.name`, a callback when the raw has a scripted `name`); a failing `repr` propagates
+instead (the format fails). -/
+def enter : BM Unit := do
+  let s ← get
+  if s.locked then
+    let r ← reprM
+    thr (.named "RuntimeError" ("reentrant call inside " ++ String.ofList (r.map Char.ofNat)))
+  put { s with locked := true }
 
 /-- Run `m` with the lock held: `ENTER_BUFFERED` ... `LEAVE_BUFFERED` on every path. -/
 def locked {α : Type} (m : BM α) : BM α := do
@@ -866,29 +980,48 @@ def truncate (p : Option Int) : BM Val := do
       let _ ← attempt rawTell
       pure (.int v)
 
-/-- `_io__Buffered_close_impl`, bufferedio.c:553-609: the lock is dropped around
-`flush()` and taken again for `raw.close()`. -/
-def close : BM Val := do
+/-- `_io__Buffered_close_impl`, bufferedio.c:554-609 (3.15.2), with the `__context__` of
+what it raises (`KExc`, one level). `self->finalizing` is 0 for a call of `close()` (only
+`buffered_dealloc` sets it, :429), so the `_dealloc_warn` branch (:572-578) is not taken.
+
+* `CHECK_INITIALIZED` (:560), then `ENTER_BUFFERED` (:561-563): a re-entrant call is refused;
+* `IS_CLOSED` (:565, gh-138720: no buffer, else `buffered_closed`): an error, or closed, goes
+  to `end` (:566-570), which releases the lock and returns the error or `None`;
+* the lock is dropped around `_PyFile_Flush(self)` (:580-581: `self.flush()`, the type's
+  `flush`), then taken again (:582-584); a flush failure is taken out (:585-588);
+* `res = raw.close()` (:590), whatever the flush did; the buffer is freed (:592-595);
+* a flush failure is put back with `_PyErr_ChainExceptions1` (:597-600): it becomes the
+  `__context__` of `raw.close()`'s exception when that raised too, else it is raised itself,
+  and `res` is dropped; otherwise `res`, the object `raw.close()` returned, or its exception;
+* `read_end = 0`, `pos = 0` (:602-603), then `end` (:605-608).
+
+The scripted callees raise fresh exceptions, and the flush failure is no longer being raised
+when `raw.close()` runs (taken out at :587), so `raw.close()`'s exception has no `__context__`
+of its own. -/
+def closeK : BM KRes := do
   checkInit
-  -- :561-581: ENTER, IS_CLOSED (an error or True goes to `end`, which leaves), LEAVE
   let c ← locked (attempt isClosed)
   match c with
   | .error e => thr e
-  | .ok true => pure .none
+  | .ok true => pure (.ok .none)
   | .ok false =>
     let fl ← attempt flushMethod
-    -- :583-607: ENTER (a failure returns at once), raw.close(), free, LEAVE
-    let res ← locked do
-      let s ← get
-      if s.rawNull then crash
-      let res ← attempt (onRaw .close Raw.close)
-      mod fun s => { s with hasBuf := false, readEnd := 0, pos := 0 }
-      pure res
-    match res, fl with
-    | .error e, _ => thr e
-    | .ok (.error e), _ => thr e
-    | .ok (.ok ()), .error e => thr e
-    | .ok (.ok ()), .ok _ => pure .none
+    locked do
+      let res ← onRaw .close Raw.closeV
+      mod fun s => { s with hasBuf := false }
+      mod fun s => { s with readEnd := 0, pos := 0 }
+      pure (match fl, res with
+        | .error e1, .error e2 => .error { e := e2, ctx := some e1 }
+        | .error e1, .ok _ => .error { e := e1 }
+        | .ok _, .error e2 => .error { e := e2 }
+        | .ok _, .ok v => .ok (.atom v))
+
+/-- `close()` as a method call: `closeK` with the `__context__` left out. -/
+def close : BM Val := do
+  let r ← closeK
+  match r with
+  | .ok v => pure v
+  | .error k => thr k.e
 
 /-- `_io__Buffered_detach_impl`, bufferedio.c:616-630. -/
 def detach : BM Val := do

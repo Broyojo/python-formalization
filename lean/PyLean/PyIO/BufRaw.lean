@@ -55,6 +55,12 @@ inductive BfOp where
   | readable | writable | seekable | isatty | fileno | name | mode | getstate
   /-- `obj.__init__(raw, size)` again, with the same raw stream. -/
   | reinit (size : Int)
+  /-- `repr(obj)`. -/
+  | repr
+  /-- `obj.__sizeof__()`; `basic` is `type(obj).__basicsize__`, a parameter of the build. -/
+  | sizeof (basic : Nat)
+  /-- `obj._dealloc_warn(obj)`. -/
+  | deallocWarn
   deriving Repr, DecidableEq, Inhabited
 
 /-- One answer of `readinto` or `write`. -/
@@ -134,6 +140,19 @@ def CObj.toVal : CObj → Val
   | .val v => v
   | .badBool _ _ _ => .str ("<BadBool>".toList.map Char.toNat)
 
+/-- One answer of a scripted attribute read or method call of the raw (`name`, `mode`,
+`fileno()`, `isatty()`, `_dealloc_warn(source)`). -/
+inductive AStep where
+  /-- The object `a`, returned as it is. -/
+  | obj (a : Atom)
+  /-- Raise `c(m)`; `mro` names the classes of `type(e).__mro__`. -/
+  | raise (c m : String) (mro : List String)
+  /-- An object whose `__repr__` returns `repr(buffered)`, the buffered object that owns
+  this raw (re-entering its `__repr__`); as a returned value the difftest renders it
+  `'<SelfRepr>'`. -/
+  | reprSelf
+  deriving Repr, DecidableEq, Inhabited
+
 /-- An entry of the raw's call log. `re r` is the outcome of a re-entered call. -/
 inductive RCall where
   | readinto (n : Int)
@@ -149,6 +168,17 @@ inductive RCall where
   | writable
   | seekable
   | re (r : Py Val)
+  /-- A read of the `name` attribute, while its script lasts (`Raw.nameS`). -/
+  | name
+  /-- A read of the `mode` attribute, while its script lasts. -/
+  | mode
+  /-- A call of `fileno()`, while its script lasts. -/
+  | fileno
+  /-- A call of `_dealloc_warn(source)` (the raw has that method: `Raw.dwarn`). -/
+  | deallocWarn
+  /-- Not a call: the harness notes the `__context__` (class and message) of the exception
+  a buffered `close()` raised, right after it raised. -/
+  | ctx (c m : String)
   deriving Repr, DecidableEq, Inhabited
 
 structure Raw where
@@ -180,6 +210,22 @@ structure Raw where
   /-- Callbacks so far. -/
   tick : Nat
   log : List RCall
+  /-- What a successful `close()` returns. -/
+  closeRet : Atom := .none
+  /-- Answers of reads of `name`: while the script lasts each read is a logged callback
+  (a property); once it is spent the raw has no `name` (`AttributeError`, no callback). -/
+  nameS : List AStep := []
+  /-- The same for `mode`. -/
+  modeS : List AStep := []
+  /-- Answers of `fileno()` calls; once spent, `RawIOBase.fileno` of the raw's base class
+  (`UnsupportedOperation`), not logged. -/
+  filenoS : List AStep := []
+  /-- Answers of `isatty()` calls (each logged); once spent, the harness raw's own `isatty`
+  (closed: `ValueError`, else `False`). -/
+  isattyS : List AStep := []
+  /-- `none`: the raw has no `_dealloc_warn` (`AttributeError`, no callback); `some l`: it
+  has one, whose calls are logged and answered by `l` (`None` once spent). -/
+  dwarn : Option (List AStep) := none
   deriving Repr, DecidableEq, Inhabited
 
 /-- What `readinto` or `write` answers. -/
@@ -333,9 +379,38 @@ def close (r : Raw) : Raw × Py Unit :=
   | some (c, m) => ({ r with closeFail := none }, .error (.named c m))
   | none => ({ r with closed := true }, .ok ())
 
-/-- `isatty()`. -/
+/-- `isatty()`: the harness raw's own method, which answers `bool`. -/
 def isatty (r : Raw) : Raw × Py Bool :=
   if r.closed then (r, .error closedFileErr) else (r, .ok false)
+
+/-- The object an `AStep` answers, or its exception (the exception's MRO recorded in
+`excMro`, as for every exception the raw's user code raises). -/
+def astep (r : Raw) : AStep → Raw × Py AStep
+  | .raise c m mro => ({ r with excMro := mro }, .error (.named c m))
+  | a => (r, .ok a)
+
+/-- `isatty()` with its script: a scripted answer is any object (or exception); once the
+script is spent, the harness raw's own `isatty` (`Raw.isatty`). -/
+def isattyObj (r : Raw) : Raw × Py AStep :=
+  match r.isattyS with
+  | a :: t => astep { r with isattyS := t } a
+  | [] => match r.isatty with
+    | (r, .ok b) => (r, .ok (.obj (.bool b)))
+    | (r, .error e) => (r, .error e)
+
+/-- The script of the attribute `k`: 0 `name`, 1 `mode`, 2 `fileno`. -/
+def attrS (r : Raw) (k : Nat) : List AStep :=
+  if k = 0 then r.nameS else if k = 1 then r.modeS else r.filenoS
+
+/-- The raw with the script of attribute `k` replaced by `t`. -/
+def setAttrS (r : Raw) (k : Nat) (t : List AStep) : Raw :=
+  if k = 0 then { r with nameS := t } else if k = 1 then { r with modeS := t } else { r with filenoS := t }
+
+/-- `close()` with what it returns: `None`, or the scripted `closeRet`. -/
+def closeV (r : Raw) : Raw × Py Atom :=
+  match r.close with
+  | (r', .ok ()) => (r', .ok r.closeRet)
+  | (r', .error e) => (r', .error e)
 
 /-- A read of the `closed` property: the object it returns, as it is. -/
 def closedAttr (r : Raw) : Raw × Py CObj :=

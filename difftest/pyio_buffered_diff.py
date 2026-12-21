@@ -70,9 +70,26 @@ class BadBool:
         raised(self.s)
 
 
+class SelfRepr:
+    """A `name` whose `__repr__` is `repr(buffered)`: C's `buffered_repr` meets itself in
+    `Py_ReprEnter`, _pyio's `__repr__` recurses. Returned as a value it renders "<SelfRepr>"."""
+
+    def __repr__(self):
+        return repr(CUR_RAW[0].buf)
+
+
+class MyAttributeError(AttributeError):
+    """`PyObject_GetOptionalAttr` and `except AttributeError` match subclasses."""
+
+
+class MyValueError(ValueError):
+    """`buffered_repr` clears any instance of ValueError."""
+
+
 CLASSES = {c.__name__: c for c in (ValueError, OSError, InterruptedError, PermissionError,
                                    FileExistsError, ConnectionResetError, io.UnsupportedOperation, MyOSError,
-                                   MyBlockingError, MyBlockingClosed)}
+                                   MyBlockingError, MyBlockingClosed, MyAttributeError, MyValueError,
+                                   AttributeError, LookupError)}
 EXC = [("ValueError", "boom", None), ("OSError", "bad", None), ("InterruptedError", "x", errno.EINTR),
        ("InterruptedError", "x", None), ("PermissionError", "x", errno.EINTR), ("PermissionError", "x", None),
        ("FileExistsError", "x", errno.EINTR), ("ConnectionResetError", "x", errno.EINTR),
@@ -115,9 +132,22 @@ def raised(r):
     raise cls(r["msg"])
 
 
+def enc_obj(v):
+    return pyio_diff.enc("<SelfRepr>" if isinstance(v, SelfRepr) else v)
+
+
+def astep(s):
+    """The answer of a scripted attribute or method: an object, an exception, a SelfRepr."""
+    if "selfrepr" in s:
+        return SelfRepr()
+    if "raise" in s:
+        raised(s)
+    return pyio_diff_dec(s["obj"])
+
+
 def outcome(thunk):
     try:
-        return {"ok": pyio_diff.enc(thunk())}
+        return {"ok": enc_obj(thunk())}
     except StopIteration:
         return {"exc": "StopIteration", "msg": ""}
     except Exception as e:
@@ -133,6 +163,34 @@ def make_raw_class(mod):
             self.qs, self.fr, self.tr = list(c["qs"]), c["flushRet"], c.get("truncRet")
             self.fl, self.cf, self.calls = c["flags"], c["closeFail"], []
             self.n, self.buf, self.shut, self.mask = 0, None, False, c["mask"]
+            self.cr = pyio_diff_dec(c.get("closeRet"))
+            self.nm, self.md = list(c.get("nameS") or []), list(c.get("modeS") or [])
+            self.fn, self.it = list(c.get("filenoS") or []), list(c.get("isattyS") or [])
+            self.dw = None if c.get("dwarn") is None else list(c["dwarn"])
+
+        def __getattr__(self, a):
+            # `name`, `mode` while their scripts last (a logged callback each), and
+            # `_dealloc_warn` when the raw has one; otherwise no such attribute
+            d = self.__dict__
+            if a in ("name", "mode") and d.get("nm" if a == "name" else "md"):
+                self.enter([a])
+                sc = d["nm" if a == "name" else "md"]
+                if sc:
+                    return astep(sc.pop(0))
+            if a == "_dealloc_warn" and d.get("dw") is not None:
+                def dealloc_warn(source):
+                    self.enter(["dealloc_warn"])
+                    if self.dw:
+                        astep(self.dw.pop(0))
+                return dealloc_warn
+            raise AttributeError(f"'Raw' object has no attribute '{a}'")
+
+        def fileno(self):
+            if self.fn:
+                self.enter(["fileno"])
+                if self.fn:
+                    return astep(self.fn.pop(0))
+            return super().fileno()
 
         def enter(self, entry):
             self.calls.append(entry)
@@ -282,15 +340,19 @@ def make_raw_class(mod):
                 c, self.cf = self.cf, None
                 raise getattr(builtins, c[0])(c[1])
             self.shut = True
+            return self.cr
 
         def isatty(self):
             self.enter(["isatty"])
+            if self.it:
+                return astep(self.it.pop(0))
             if self.shut:
                 raise ValueError("I/O operation on closed file.")
             return False
 
         def disarm(self):
             self.hooks, self.cs, self.rs, self.ws, self.ss, self.cf, self.qs = {}, [], [], [], [], None, []
+            self.nm, self.md, self.fn, self.it, self.dw = [], [], [], [], None
             self.buf = None
     return Raw
 
@@ -315,6 +377,7 @@ class WSubReader(_pyio.BufferedReader):
 # named as its base, since messages such as "cannot pickle 'BufferedReader' object"
 # embed the class name
 WSubReader.__name__ = WSubReader.__qualname__ = "BufferedReader"
+WSubReader.__module__ = "_pyio"
 
 
 CLS = {("c", 0): io.BufferedReader, ("c", 1): io.BufferedWriter, ("c", 2): io.BufferedRandom,
@@ -396,6 +459,23 @@ def cstep(rng, key):
     return {"raise": c, "msg": m}
 
 
+ATOMS = [{"s": [120]}, {"s": []}, {"s": [39]}, {"s": [97, 39, 34]}, {"s": [233, 10]}, 3, -1, 0, None,
+         True, False, {"b": [97]}, {"b": [39, 0, 200]}, {"b": []}]
+ARAISE = ["AttributeError", "MyAttributeError", "ValueError", "MyValueError", "LookupError", "OSError",
+          "UnsupportedOperation"]
+
+
+def astep_gen(rng, selfrepr=False):
+    r = rng.random()
+    if selfrepr and r < 0.15:
+        return {"selfrepr": 1}
+    if r < 0.7:
+        return {"obj": rng.choice(ATOMS)}
+    c = rng.choice(ARAISE)
+    cls = CLASSES.get(c) or getattr(builtins, c)
+    return {"raise": c, "msg": rng.choice(["m", "x y"]), "mro": [k.__name__ for k in cls.__mro__]}
+
+
 def gen_op(rng, k, size, key, data):
     op = {"op": k}
     if k == "reinit":
@@ -429,7 +509,8 @@ def gen_op(rng, k, size, key, data):
 
 
 HOOK_OPS = ["read", "read1", "peek", "readinto", "readline", "write", "flush", "tell", "seek",
-            "truncate", "close", "close", "detach", "detach", "closed", "isatty", "reinit", "reinit"]
+            "truncate", "close", "close", "detach", "detach", "closed", "isatty", "reinit", "reinit",
+            "repr", "name", "fileno", "dealloc_warn"]
 
 
 def gen_stale_mro(rng):
@@ -508,6 +589,19 @@ def gen_case(rng):
     # by its own flag)
     if key == "py" and kind == 0 and rng.random() < 0.3:
         c["wsub"] = [qstep(rng)]
+    # scripted name, mode, fileno(), isatty(), _dealloc_warn and close()'s answer
+    if rng.random() < 0.35:
+        c["nameS"] = [astep_gen(rng, True) for _ in range(rng.choice([1, 1, 2, 3]))]
+    if rng.random() < 0.2:
+        c["modeS"] = [astep_gen(rng) for _ in range(rng.choice([1, 2]))]
+    if rng.random() < 0.2:
+        c["filenoS"] = [astep_gen(rng) for _ in range(rng.choice([1, 2]))]
+    if rng.random() < 0.2:
+        c["isattyS"] = [astep_gen(rng) for _ in range(rng.choice([1, 2]))]
+    if rng.random() < 0.2:
+        c["dwarn"] = [astep_gen(rng) for _ in range(rng.choice([0, 1, 2]))]
+    if rng.random() < 0.25:
+        c["closeRet"] = rng.choice([1, 0, {"s": [120]}, True, None])
     if rng.random() < 0.4:
         ticks = rng.sample(range(1, 12), rng.choice([1, 1, 2, 3]))
         c["hooks"] = [[t, gen_op(rng, rng.choice(HOOK_OPS), size, key, data)] for t in ticks]
@@ -515,7 +609,8 @@ def gen_case(rng):
     # nobody wrote, which compare by length only
     c["mask"] = key == "c" and any(s and "bad" in s and 0 < s["bad"] < 2**63 for s in c["rs"])
     names = ["seek", "seek", "tell", "tell", "flush", "closed", "readable", "writable", "seekable",
-             "isatty", "fileno", "name", "mode", "getstate", "truncate", "reinit"]
+             "isatty", "fileno", "name", "mode", "getstate", "truncate", "reinit", "repr", "repr",
+             "sizeof", "dealloc_warn", "close"]
     if kind != 1:
         names += ["read"] * 4 + ["read1", "read1", "peek", "peek", "readinto", "readinto", "readinto1",
                                  "readline", "readline", "next"]
@@ -534,6 +629,10 @@ def gen_case(rng):
     if rng.random() < 0.12:
         ops.append({"op": "detach"})
     ops.append({"op": "closed"})
+    cls = WSubReader if c.get("wsub") else CLS[key, kind]
+    for op in ops + [h[1] for h in c["hooks"]]:
+        if op["op"] == "sizeof":
+            op["basic"] = cls.__basicsize__
     # a re-entered __init__ can leave a C method reading a buffer nobody filled
     if key == "c" and any(h[1]["op"] == "reinit" for h in c["hooks"]):
         c["mask"] = True
@@ -581,6 +680,21 @@ def apply(f, op):
     if k == "reinit":
         f.__init__(CUR_RAW[0], op["size"])
         return None
+    if k == "repr":
+        return repr(f)
+    if k == "sizeof":
+        return f.__sizeof__()
+    if k == "dealloc_warn":
+        return f._dealloc_warn(f)
+    if k == "close" and CUR_KEY[0] == "c":
+        # the __context__ of what C's close() raised, noted in the raw's log
+        try:
+            return f.close()
+        except Exception as e:
+            if e.__context__ is not None:
+                n = norm(e.__context__)
+                CUR_RAW[0].calls.append(["ctx", n["exc"], n["msg"]])
+            raise
     if k == "getstate":
         return f.__getstate__()
     return getattr(f, k)()

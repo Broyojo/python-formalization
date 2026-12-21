@@ -39,6 +39,61 @@ def iternext : BM Val := do
   let l ← readlineRaw (-1)
   if l = [] then thr .stopIteration else pure (Val.bytes l)
 
+/-- `_io__Buffered_mode_get_impl`, bufferedio.c:695-700: `CHECK_INITIALIZED` (:698), then
+`PyObject_GetAttr(self->raw, "mode")` returned as it is (:699). -/
+def modeGet : BM Val := do
+  checkInit
+  let a ← rawAttr 1 (rawNoAttr "mode")
+  pure (astepVal a)
+
+/-- `_io__Buffered_fileno_impl`, bufferedio.c:710-715: `CHECK_INITIALIZED` (:713), then
+`PyObject_CallMethodNoArgs(self->raw, "fileno")` returned as it is (:714); a harness raw with
+no scripted `fileno` runs `RawIOBase.fileno` (`iobase_unsupported`, Modules/_io/iobase.c). -/
+def filenoC : BM Val := do
+  checkInit
+  let a ← rawAttr 2 (unsupportedOp "fileno")
+  pure (astepVal a)
+
+/-- `_io__Buffered_isatty_impl`, bufferedio.c:723-728: `CHECK_INITIALIZED` (:726), then
+`PyObject_CallMethodNoArgs(self->raw, "isatty")` returned as it is (:727): any object the raw
+answers, not converted to `bool`. -/
+def isattyC : BM Val := do
+  checkInit
+  let r ← onRaw .isatty Raw.isattyObj
+  let a ← ofPy r
+  pure (astepVal a)
+
+/-- `_io__Buffered___sizeof___impl`, bufferedio.c:454-462: `_PyObject_SIZE(Py_TYPE(self))`
+(`basic`, the type's `tp_basicsize`) plus `(size_t)self->buffer_size` when `self->buffer` is
+set (:458-460), in `size_t` (64 bits, so modulo `2**64`: `buffer_size` is negative after a
+refused `__init__`, which stores it before refusing, :1605, and keeps the old buffer), then
+`PyLong_FromSize_t` (:461). No `CHECK_INITIALIZED`. -/
+def sizeofC (basic : Nat) : BM Val := do
+  let s ← get
+  let res : Int := (basic + (if s.hasBuf then s.size % 2 ^ 64 else 0)) % 2 ^ 64
+  pure (.int res)
+
+/-- `_io__Buffered__dealloc_warn_impl`, bufferedio.c:486-498: when `self->ok` and
+`self->raw` (:489), `raw._dealloc_warn(source)` (:491), whose answer is dropped (:492-493)
+and whose failure, the lookup's `AttributeError` included, is cleared (:494-495); `None`
+(:497). The lookup of a raw with no `_dealloc_warn` fails with no callback; a call is logged
+(and may re-enter). -/
+def deallocWarn : BM Val := do
+  let s ← get
+  if s.ok && !s.rawNull then
+    match s.raw.dwarn with
+    | none => pure .none
+    | some _ =>
+      callback .deallocWarn
+      let s ← get
+      match s.raw.dwarn with
+      | some (a :: t) =>
+        -- the answer, or the exception (cleared), of the call
+        mod fun s' => { s' with raw := (({ s.raw with dwarn := some t } : Raw).astep a).1 }
+        pure .none
+      | _ => pure .none
+  else pure .none
+
 /-- The methods and properties of the three types (bufferedio.c:2550-2749). -/
 def stepOp (op : BfOp) : BM Val := do
   let s ← get
@@ -83,7 +138,14 @@ def stepOp (op : BfOp) : BM Val := do
   | .tell => tell
   | .truncate n => truncate n
   | .flush => flushMethod
-  | .close => close
+  | .close => do
+    let r ← closeK
+    match r with
+    | .ok v => pure v
+    | .error k =>
+      -- the harness notes the `__context__` of what `close()` raised
+      if let some c := k.ctx then mod fun s => { s with raw := { s.raw with log := s.raw.log ++ [.ctx c.className c.message] } }
+      thr k.e
   | .detach => do
     detach
   | .closed => do
@@ -103,15 +165,13 @@ def stepOp (op : BfOp) : BM Val := do
     if !s.writable then pure (Val.bool false) else do
     checkInit; let a ← inquiry .writable Raw.canWrite; pure a.val
   | .seekable => do checkInit; let a ← inquiry .seekable Raw.canSeek; pure a.val
-  | .isatty => do
-    -- `_io__Buffered_isatty_impl`, bufferedio.c:722-728
-    checkInit
-    let r ← onRaw .isatty Raw.isatty
-    let b ← ofPy r
-    pure (Val.bool b)
-  | .fileno => do checkInit; thr (unsupportedOp "fileno")
-  | .name => do checkInit; thr (noRawAttr "name")
-  | .mode => do checkInit; thr (noRawAttr "mode")
+  | .isatty => isattyC
+  | .fileno => filenoC
+  | .name => do let a ← nameGet; pure (astepVal a)
+  | .mode => modeGet
+  | .repr => do let t ← reprM; pure (Val.str t)
+  | .sizeof basic => sizeofC basic
+  | .deallocWarn => deallocWarn
   | .getstate => thr (.typeError s!"cannot pickle '{className s}' instances")
   -- `buffer_size: Py_ssize_t` (clinic/bufferedio.c.h)
   | .reinit n => wrapArg (argSsize n) (fun n => do init (kindOf s) n; pure .none)
@@ -129,6 +189,43 @@ namespace BP2
 def next : PM Val := do
   let l ← readlineRaw none
   if l = [] then thr .stopIteration else pure (Val.bytes l)
+
+/-- `self.raw.<a>` of a scripted attribute (`k`: 0 `name`, 1 `mode`, 2 `fileno`), as
+`BC2.rawAttr`: `self.raw` is `None` after `detach` (`AttributeError`). -/
+def rawAttr (k : Nat) (attr : String) (dflt : PyExc) : PM AStep := do
+  let s ← get
+  if s.detached then thr (noneAttr attr)
+  if (s.raw.attrS k).isEmpty then thr dflt
+  callback (if k = 0 then .name else if k = 1 then .mode else .fileno)
+  let s ← get
+  match s.raw.attrS k with
+  | [] => thr dflt
+  | a :: t =>
+    let (r, x) := (s.raw.setAttrS k t).astep a
+    put { s with raw := r }
+    ofPy x
+
+/-- `_BufferedIOMixin.__repr__`, _pyio.py:851-859: `self.name` (`self.raw.name`, :845-847);
+an exception that is an instance of `AttributeError` gives `<_pyio.Cls>`, any other
+propagates (a `ValueError` too); a name gives `<_pyio.Cls name={name!r}>`, and a name whose
+`__repr__` returns `repr(self)` runs this again, with no guard (one more level per script
+step: `fuel`). -/
+def reprP : Nat → PM (List Nat)
+  | 0 => thr .modelFuel
+  | fuel + 1 => do
+    let r ← attempt (rawAttr 0 "name" (BC2.rawNoAttr "name"))
+    let s ← get
+    let tp := BC2.nats s!"_pyio.{className s}"
+    match r with
+    | .error e =>
+      if excIsInst s.raw.excMro e "AttributeError" then pure (BC2.nats "<" ++ tp ++ BC2.nats ">")
+      else thr e
+    | .ok a =>
+      let t ← match a with
+        | .obj x => pure (BC2.reprAtom x)
+        | .reprSelf => reprP fuel
+        | .raise _ _ _ => pure []
+      pure (BC2.nats "<" ++ tp ++ BC2.nats " name=" ++ t ++ BC2.nats ">")
 
 def stepOp (op : BfOp) : PM Val := do
   let s ← get
@@ -176,14 +273,34 @@ def stepOp (op : BfOp) : PM Val := do
     if s.kind = 0 then do let a ← selfWritable; pure a.val else do
     let a ← inquiry "writable" .writable Raw.canWrite; pure a.val
   | .seekable => do let a ← inquiry "seekable" .seekable Raw.canSeek; pure a.val
+  -- `_BufferedIOMixin.isatty`/`fileno`/`name`/`mode`, _pyio.py:845-875
   | .isatty => do
-    let r ← onRaw "isatty" .isatty Raw.isatty
-    let b ← ofPy r
-    pure (Val.bool b)
-  | .fileno =>
-    if s.detached then thr (noneAttr "fileno") else thr (unsupportedOp "Raw.fileno() not supported")
-  | .name => if s.detached then thr (noneAttr "name") else thr (noRawAttr "name")
-  | .mode => if s.detached then thr (noneAttr "mode") else thr (noRawAttr "mode")
+    let r ← onRaw "isatty" .isatty Raw.isattyObj
+    let a ← ofPy r
+    pure (BC2.astepVal a)
+  | .fileno => do
+    let a ← rawAttr 2 "fileno" (unsupportedOp "Raw.fileno() not supported")
+    pure (BC2.astepVal a)
+  | .name => do let a ← rawAttr 0 "name" (noRawAttr "name"); pure (BC2.astepVal a)
+  | .mode => do let a ← rawAttr 1 "mode" (noRawAttr "mode"); pure (BC2.astepVal a)
+  | .repr => do let t ← reprP (s.raw.nameS.length + 1); pure (Val.str t)
+  -- `object.__sizeof__`: the type's basic size
+  | .sizeof basic => pure (.int basic)
+  -- `_BufferedIOMixin._dealloc_warn`, _pyio.py:863-865
+  | .deallocWarn =>
+    if s.detached then pure .none else
+    match s.raw.dwarn with
+    | none => pure .none
+    | some _ => do
+      callback .deallocWarn
+      let s ← get
+      match s.raw.dwarn with
+      | some (a :: t) =>
+        let (r, x) := ({ s.raw with dwarn := some t } : Raw).astep a
+        put { s with raw := r }
+        let _ ← ofPy x
+        pure .none
+      | _ => pure .none
   | .getstate => thr (.typeError s!"cannot pickle '{className s}' object")
   | .reinit n => do init s.kind n; pure .none
 

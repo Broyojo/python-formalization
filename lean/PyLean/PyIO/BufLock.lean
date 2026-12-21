@@ -112,65 +112,6 @@ theorem keeps_attempt {α : Type} {m : BM α} (hm : Keeps m) : Keeps (attempt m)
 theorem keeps_crash {α : Type} : Keeps (crash : BM α) := ⟨fun _ _ _ => .inl ⟨rfl, _, rfl⟩⟩
 theorem keeps_hangC {α : Type} : Keeps (hangC : BM α) := ⟨fun _ _ _ => .inl ⟨rfl, _, rfl⟩⟩
 
-theorem enter_held (R : CH) (s : BufS) (h : s.locked = true) :
-    enter R s = (s, .error (.named "RuntimeError" s!"reentrant call inside {reprC s}")) := by
-  rcases s with ⟨raw, ok, det, rn, rd, wr, lk, ap, hb, buf, pos, rp, re, wp, we, sz, cr, lg, mk, bl⟩
-  simp only at h
-  subst h
-  rfl
-
-theorem enter_free (R : CH) (s : BufS) (h : s.locked = false) :
-    enter R s = ({ s with locked := true }, .ok ()) := by
-  rcases s with ⟨raw, ok, det, rn, rd, wr, lk, ap, hb, buf, pos, rp, re, wp, we, sz, cr, lg, mk, bl⟩
-  simp only at h
-  subst h
-  rfl
-
-/-- A locked section keeps the lock whatever its body does: refused while held;
-otherwise released on every path, and if `__init__` replaced the lock meanwhile the
-release aborts the process. -/
-theorem keeps_locked {α : Type} (m : BM α) : Keeps (locked m) := by
-  constructor
-  intro R _ s
-  unfold locked
-  cases hl : s.locked with
-  | true =>
-    rw [bind_err (enter_held R s hl)]
-    exact linv_same s _
-  | false =>
-    rw [bind_of_ok (enter_free R s hl)]
-    rw [bind_of_ok (get_apply R _)]
-    dsimp only
-    rcases ha : attempt m R { s with locked := true } with ⟨s2, r2⟩
-    cases r2 with
-    | error e =>
-      rw [bind_err ha]
-      -- `attempt` raises only when the process died
-      unfold attempt at ha
-      rcases hm : m R { s with locked := true } with ⟨s3, r3⟩
-      rw [hm] at ha
-      dsimp only at ha
-      split at ha
-      · next hc =>
-        simp only [Prod.mk.injEq] at ha
-        obtain ⟨rfl, -⟩ := ha
-        exact .inl ⟨hc, e, rfl⟩
-      · simp at ha
-    | ok r =>
-      rw [bind_of_ok ha]
-      rw [bind_of_ok (get_apply R s2)]
-      try dsimp only
-      by_cases hg : s2.lockGen = s.lockGen
-      · have hn : ¬ (s2.lockGen ≠ ({ s with locked := true } : BufS).lockGen) := fun h => h hg
-        rw [if_neg hn]
-        refine .inr (.inl ⟨?_, ?_⟩)
-        · show false = s.locked
-          rw [hl]
-        · exact hg
-      · have hn : s2.lockGen ≠ ({ s with locked := true } : BufS).lockGen := hg
-        rw [if_pos hn]
-        exact .inl ⟨rfl, _, rfl⟩
-
 theorem keeps_callback (c : RCall) : Keeps (callback c) := by
   constructor
   intro R hR s
@@ -230,7 +171,6 @@ macro_rules | `(tactic| keeps_step) => `(tactic| (apply PyLean.PyIO.BC2.keeps_mo
 macro_rules | `(tactic| keeps_step) => `(tactic| (apply PyLean.PyIO.BC2.keeps_relock; intro _; exact ⟨rfl, rfl⟩))
 macro_rules | `(tactic| keeps_step) => `(tactic| exact PyLean.PyIO.BC2.keeps_getput _)
 macro_rules | `(tactic| keeps_step) => `(tactic| exact PyLean.PyIO.BC2.keeps_callback _)
-macro_rules | `(tactic| keeps_step) => `(tactic| exact PyLean.PyIO.BC2.keeps_locked _)
 macro_rules | `(tactic| keeps_step) => `(tactic| exact PyLean.PyIO.BC2.keeps_crash)
 macro_rules | `(tactic| keeps_step) => `(tactic| exact PyLean.PyIO.BC2.keeps_hangC)
 macro_rules | `(tactic| keeps_step) => `(tactic| exact PyLean.PyIO.BC2.keeps_ofPy _)
@@ -258,6 +198,98 @@ theorem keeps_onRawObj {α : Type} (c : RCall) (f : Raw → Raw × α) : Keeps (
 theorem keeps_checkInit : Keeps checkInit := by unfold checkInit; keeps
 end BC2
 keeps_use PyLean.PyIO.BC2.keeps_onRawObj
+namespace BC2
+theorem keeps_rawAttr (k : Nat) (d : PyExc) : Keeps (rawAttr k d) := by unfold rawAttr; keeps
+theorem keeps_nameGet : Keeps nameGet := by unfold nameGet; keeps
+end BC2
+keeps_use PyLean.PyIO.BC2.keeps_rawAttr
+keeps_use PyLean.PyIO.BC2.keeps_nameGet
+namespace BC2
+theorem keeps_reprBody (inRepr : Bool) (fmt : AStep → BM (List Nat)) (hf : ∀ a, Keeps (fmt a)) :
+    Keeps (reprBody inRepr fmt) := by
+  unfold reprBody; keeps
+  all_goals exact hf _
+theorem keeps_reprInner : Keeps reprInner := keeps_reprBody _ _ (fun _ => keeps_pure _)
+theorem keeps_reprM : Keeps reprM := by
+  apply keeps_reprBody
+  intro a
+  cases a
+  · exact keeps_pure _
+  · exact keeps_pure _
+  · exact keeps_reprInner
+
+/-- `ENTER_BUFFERED` while this thread holds the lock: `repr(self)` (`reprM`), then its
+`RuntimeError`, or `repr`'s own exception. -/
+theorem linv_any_err {α β : Type} {s s1 : BufS} {r : Py α} (e : PyExc) (h : LInv s s1 r) :
+    LInv s s1 (.error e : Py β) := by
+  rcases h with ⟨hc, _, _⟩ | h | h
+  · exact .inl ⟨hc, e, rfl⟩
+  · exact .inr (.inl h)
+  · exact .inr (.inr h)
+
+theorem enter_held (R : CH) (s : BufS) (h : s.locked = true) :
+    enter R s = ((reprM R s).1, (.error (match (reprM R s).2 with
+      | .ok r => .named "RuntimeError" ("reentrant call inside " ++ String.ofList (r.map Char.ofNat))
+      | .error e => e) : Py Unit)) := by
+  unfold enter
+  rw [bind_of_ok (get_apply R s)]
+  simp only [h, ite_true, bind_def]
+  rcases reprM R s with ⟨s1, r1 | r1⟩ <;> rfl
+
+theorem enter_free (R : CH) (s : BufS) (h : s.locked = false) :
+    enter R s = ({ s with locked := true }, .ok ()) := by
+  unfold enter
+  rw [bind_of_ok (get_apply R s)]
+  simp only [h, Bool.false_eq_true, ite_false]
+  rfl
+
+/-- A locked section keeps the lock whatever its body does: refused while held;
+otherwise released on every path, and if `__init__` replaced the lock meanwhile the
+release aborts the process. -/
+theorem keeps_locked {α : Type} (m : BM α) : Keeps (locked m) := by
+  constructor
+  intro R hR s
+  unfold locked
+  cases hl : s.locked with
+  | true =>
+    rw [bind_err (enter_held R s hl)]
+    exact linv_any_err _ (keeps_reprM.run R hR s)
+  | false =>
+    rw [bind_of_ok (enter_free R s hl)]
+    rw [bind_of_ok (get_apply R _)]
+    dsimp only
+    rcases ha : attempt m R { s with locked := true } with ⟨s2, r2⟩
+    cases r2 with
+    | error e =>
+      rw [bind_err ha]
+      -- `attempt` raises only when the process died
+      unfold attempt at ha
+      rcases hm : m R { s with locked := true } with ⟨s3, r3⟩
+      rw [hm] at ha
+      dsimp only at ha
+      split at ha
+      · next hc =>
+        simp only [Prod.mk.injEq] at ha
+        obtain ⟨rfl, -⟩ := ha
+        exact .inl ⟨hc, e, rfl⟩
+      · simp at ha
+    | ok r =>
+      rw [bind_of_ok ha]
+      rw [bind_of_ok (get_apply R s2)]
+      try dsimp only
+      by_cases hg : s2.lockGen = s.lockGen
+      · have hn : ¬ (s2.lockGen ≠ ({ s with locked := true } : BufS).lockGen) := fun h => h hg
+        rw [if_neg hn]
+        refine .inr (.inl ⟨?_, ?_⟩)
+        · show false = s.locked
+          rw [hl]
+        · exact hg
+      · have hn : s2.lockGen ≠ ({ s with locked := true } : BufS).lockGen := hg
+        rw [if_pos hn]
+        exact .inl ⟨rfl, _, rfl⟩
+
+end BC2
+keeps_use PyLean.PyIO.BC2.keeps_locked
 keeps_use PyLean.PyIO.BC2.keeps_checkInit
 namespace BC2
 theorem keeps_truthC (o : CObj) : Keeps (truthC o) := by
@@ -323,7 +355,9 @@ theorem keeps_peek : Keeps peek := by unfold peek; keeps
 theorem keeps_tell : Keeps tell := by unfold tell; keeps
 theorem keeps_seek (p w : Int) : Keeps (seek p w) := by unfold seek; keeps
 theorem keeps_truncate (p : Option Int) : Keeps (truncate p) := by unfold truncate; keeps
-theorem keeps_close : Keeps close := by unfold close; keeps
+theorem keeps_closeK : Keeps closeK := by unfold closeK; keeps
+theorem keeps_close : Keeps close := by
+  unfold close; exact keeps_bind keeps_closeK (fun r => by cases r <;> keeps)
 theorem keeps_detach : Keeps detach := by unfold detach; keeps
 theorem keeps_write (b : List Nat) : Keeps (write b) := by unfold write; keeps
 theorem keeps_unsupported (m : String) : Keeps (bufferediobaseUnsupported m) := by
@@ -338,15 +372,27 @@ keeps_use PyLean.PyIO.BC2.keeps_tell
 keeps_use PyLean.PyIO.BC2.keeps_seek
 keeps_use PyLean.PyIO.BC2.keeps_truncate
 keeps_use PyLean.PyIO.BC2.keeps_close
+keeps_use PyLean.PyIO.BC2.keeps_closeK
 keeps_use PyLean.PyIO.BC2.keeps_detach
 keeps_use PyLean.PyIO.BC2.keeps_write
 keeps_use PyLean.PyIO.BC2.keeps_unsupported
 namespace BC2
 theorem keeps_iternext : Keeps iternext := by unfold iternext; keeps
+theorem keeps_modeGet : Keeps modeGet := by unfold modeGet; keeps
+theorem keeps_filenoC : Keeps filenoC := by unfold filenoC; keeps
+theorem keeps_isattyC : Keeps isattyC := by unfold isattyC; keeps
+theorem keeps_sizeofC (b : Nat) : Keeps (sizeofC b) := by unfold sizeofC; keeps
+theorem keeps_deallocWarn : Keeps deallocWarn := by unfold deallocWarn; keeps
 theorem keeps_bioReadinto (len : Nat) (one : Bool) : Keeps (bufferediobaseReadinto len one) := by
   unfold bufferediobaseReadinto; keeps
 end BC2
 keeps_use PyLean.PyIO.BC2.keeps_iternext
+keeps_use PyLean.PyIO.BC2.keeps_modeGet
+keeps_use PyLean.PyIO.BC2.keeps_filenoC
+keeps_use PyLean.PyIO.BC2.keeps_isattyC
+keeps_use PyLean.PyIO.BC2.keeps_sizeofC
+keeps_use PyLean.PyIO.BC2.keeps_deallocWarn
+keeps_use PyLean.PyIO.BC2.keeps_reprM
 keeps_use PyLean.PyIO.BC2.keeps_bioReadinto
 namespace BC2
 theorem keeps_stepOp (op : BfOp) : Keeps (stepOp op) := by
@@ -360,6 +406,22 @@ theorem stepC_keeps : ∀ fuel, BC2.RK (stepC fuel) := by
   | zero => intro op s; exact BC2.linv_same s _
   | succ n ih => intro op s; exact (BC2.keeps_stepOp op).run (stepC n) ih s
 
+/-- `repr(self)` of an initialized object whose raw is set and has no `name`: the getter's
+lookup fails with `AttributeError` and no callback, so `<_io.Cls>` with nothing changed. -/
+theorem BC2.nats_ofNat (t : String) : String.ofList ((BC2.nats t).map Char.ofNat) = t := by
+  simp [BC2.nats, List.map_map, Function.comp_def, Char.ofNat_toNat]
+
+theorem BC2.reentrant_lit : ("reentrant call inside " ++ "<_io." : String) = "reentrant call inside <_io." := by
+  decide
+
+theorem BC2.reprM_noname (R : CH) (s : BufS) (hok : s.ok = true) (hn : s.rawNull = false)
+    (hs : s.raw.nameS = []) (hc : s.crashed = false) :
+    BC2.reprM R s = (s, .ok (BC2.nats s!"<_io.{BC2.className s}>")) := by
+  simp [BC2.reprM, BC2.reprBody, BC2.attempt, BC2.nameGet, BC2.checkInit, BC2.rawAttr, BC2.bind_def,
+    BC2.get, BC2.thr, BC2.pure_apply, hok, hn, hs, Raw.attrS, BC2.excIs, BC2.rawNoAttr, BC2.nats,
+    PyExc.className, hc]
+  rfl
+
 /-- Over the bodies of every method of `BufferedReader`, `BufferedWriter` and
 `BufferedRandom` (bufferedio.c:2550-2749), `__init__` included, with re-entered calls
 run by the same methods (`stepC`), for every state and raw stream:
@@ -372,7 +434,8 @@ run by the same methods (`stepC`), for every state and raw stream:
 3. a call that must take the lock while this thread holds it (here `close()`, and
    `write(b)` on a writer) is refused by `_enter_buffered_busy` (:299-303) with
    `RuntimeError("reentrant call inside <_io.Buffered...>")` and leaves the object
-   exactly as it was.
+   exactly as it was, when the process is alive and the raw has no `name` (then `%R`, `buffered_repr`, finds no name
+   and runs no user code; with one it reads `raw.name`, a callback: `reprM`).
 
 Invariant: the lock serializes and a failure never leaves it held. The scope is a
 single thread and no interpreter finalization (:305-325). A re-entrant `__init__`
@@ -385,15 +448,17 @@ def LockDiscipline : Prop :=
     (s.lockGen < (stepC fuel op s).1.lockGen ∧ (stepC fuel op s).1.locked = false)) ∧
   (∀ (fuel : Nat) (op : BfOp) (s : BufS), s.locked = false →
     (stepC fuel op s).1.crashed = true ∨ (stepC fuel op s).1.locked = false) ∧
-  (∀ (fuel : Nat) (s : BufS), s.ok = true → s.locked = true →
-    stepC (fuel + 1) .close s =
+  (∀ (fuel : Nat) (s : BufS), s.ok = true → s.locked = true → s.rawNull = false → s.raw.nameS = [] →
+    s.crashed = false → stepC (fuel + 1) .close s =
       (s, .error (.named "RuntimeError" s!"reentrant call inside <_io.{BC2.className s}>"))) ∧
   (∀ (fuel : Nat) (s : BufS) (b : List Nat), s.ok = true → s.writable = true → s.locked = true →
+    s.rawNull = false → s.raw.nameS = [] → s.crashed = false →
     stepC (fuel + 1) (.write b) s =
       (s, .error (.named "RuntimeError" s!"reentrant call inside <_io.{BC2.className s}>")))
 
 theorem lockDiscipline_proven : LockDiscipline := by
-  refine ⟨fun fuel op s => ?_, fun fuel op s hl => ?_, fun fuel s hok hl => ?_, fun fuel s b hok hw hl => ?_⟩
+  refine ⟨fun fuel op s => ?_, fun fuel op s hl => ?_, fun fuel s hok hl hn hs hc => ?_,
+    fun fuel s b hok hw hl hn hs hc => ?_⟩
   · rcases stepC_keeps fuel op s with ⟨h, _⟩ | h | h
     · exact .inl h
     · exact .inr (.inl h)
@@ -402,13 +467,15 @@ theorem lockDiscipline_proven : LockDiscipline := by
     · exact .inl h
     · exact .inr (h.trans hl)
     · exact .inr h
-  · rcases s with ⟨raw, ok, det, rn, rd, wr, lk, ap, hb, buf, pos, rp, re, wp, we, sz, cr, lg, mk, bl⟩
-    simp only at hok hl
-    subst hok hl
-    rfl
-  · rcases s with ⟨raw, ok, det, rn, rd, wr, lk, ap, hb, buf, pos, rp, re, wp, we, sz, cr, lg, mk, bl⟩
-    simp only at hok hw hl
-    subst hok hw hl
-    rfl
+  · have hr := BC2.reprM_noname (stepC fuel) s hok hn hs hc
+    simp only [stepC, BC2.stepOp, BC2.closeK, BC2.bind_def, BC2.get, BC2.checkInit, hok, BC2.locked,
+      BC2.enter_held _ s hl, hr, Bool.not_true, Bool.false_eq_true, ite_false, BC2.pure_apply,
+      BC2.nats_ofNat, toString]
+    simp only [← String.append_assoc, BC2.reentrant_lit]
+  · have hr := BC2.reprM_noname (stepC fuel) s hok hn hs hc
+    simp only [stepC, BC2.stepOp, BC2.write, BC2.bind_def, BC2.get, BC2.checkInit, hok, hw, BC2.locked,
+      BC2.enter_held _ s hl, hr, Bool.not_true, Bool.false_eq_true, ite_false, BC2.pure_apply,
+      BC2.nats_ofNat, toString]
+    simp only [← String.append_assoc, BC2.reentrant_lit]
 
 end PyLean.PyIO

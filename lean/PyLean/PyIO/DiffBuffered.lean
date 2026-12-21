@@ -67,6 +67,29 @@ def getCStep (j : Json) : Except String CStep := do
         return .obj (.str (t.toList.filterMap (fun x => x.getNat?.toOption)))
   return .lie (← (← j.getObjVal? "lie").getBool?)
 
+/-- A harness object: `None`, a bool, an int, or bytes/str as `{"b": ...}`/`{"s": ...}`. -/
+def getAtom (v : Json) : Except String Atom :=
+  match v with
+  | .null => return .none
+  | .bool b => return .bool b
+  | .num _ => return .int (← v.getInt?)
+  | _ =>
+    match v.getObjVal? "b" with
+    | .ok b => return .bytes ((← b.getArr?).toList.filterMap (fun x => x.getNat?.toOption))
+    | .error _ => do
+      let t ← (← v.getObjVal? "s").getArr?
+      return .str (t.toList.filterMap (fun x => x.getNat?.toOption))
+
+def getAStep (j : Json) : Except String AStep := do
+  if let .ok _ := j.getObjVal? "selfrepr" then return .reprSelf
+  if let some (c, m) ← getRaise j then return .raise c m (← getMro j)
+  return .obj (← getAtom (← j.getObjVal? "obj"))
+
+def getASteps (j : Json) (k : String) : Except String (List AStep) :=
+  match j.getObjVal? k with
+  | .ok .null | .error _ => pure []
+  | .ok v => do (← v.getArr?).toList.mapM getAStep
+
 /-- Bytes the harness cannot predict (uninitialized memory) compare by length. -/
 def maskAtom : Atom → Atom
   | .bytes b => .bytes (b.map fun _ => 0)
@@ -94,6 +117,11 @@ def encRCall (m : Bool) : RCall → Json
   | .writable => Json.arr #[toJson "writable"]
   | .seekable => Json.arr #[toJson "seekable"]
   | .re r => Json.arr #[toJson "re", encPy bVal (maskPy m r)]
+  | .name => Json.arr #[toJson "name"]
+  | .mode => Json.arr #[toJson "mode"]
+  | .fileno => Json.arr #[toJson "fileno"]
+  | .deallocWarn => Json.arr #[toJson "dealloc_warn"]
+  | .ctx c msg => Json.arr #[toJson "ctx", toJson c, toJson msg]
 
 def getBfOp (j : Json) : Except String BfOp := do
   match ← getStr j "op" with
@@ -121,6 +149,9 @@ def getBfOp (j : Json) : Except String BfOp := do
   | "mode" => return .mode
   | "getstate" => return .getstate
   | "reinit" => return .reinit (← getInt j "size")
+  | "repr" => return .repr
+  | "sizeof" => return .sizeof (← getNat j "basic")
+  | "dealloc_warn" => return .deallocWarn
   | o => throw s!"unknown op {o}"
 
 def getReHook (j : Json) : Except String (Nat × BfOp) := do
@@ -145,8 +176,16 @@ def getRaw (j : Json) : Except String Raw := do
     | .ok v =>
       let a ← v.getArr?
       pure (some ((← (a.getD 0 .null).getStr?), (← (a.getD 1 .null).getStr?)))
+  let closeRet ← match j.getObjVal? "closeRet" with
+    | .ok v => getAtom v
+    | .error _ => pure .none
+  let dwarn ← match j.getObjVal? "dwarn" with
+    | .ok .null | .error _ => pure none
+    | .ok v => some <$> (← v.getArr?).toList.mapM getAStep
   return { data, pos := 0, rs, ws, ss, cs, qs, flushRet := fr, truncRet := tr, canRead := fl.getD 0 0 != 0, canWrite := fl.getD 1 0 != 0,
-           canSeek := fl.getD 2 0 != 0, closed := false, excMro := [], closeFail := cf, hooks, tick := 0, log := [] }
+           canSeek := fl.getD 2 0 != 0, closed := false, excMro := [], closeFail := cf, hooks, tick := 0, log := [],
+           closeRet, nameS := ← getASteps j "nameS", modeS := ← getASteps j "modeS",
+           filenoS := ← getASteps j "filenoS", isattyS := ← getASteps j "isattyS", dwarn }
 
 def encOutcome {σ : Type} (m : Bool) (raw : σ → Raw) : Outcome σ → Json
   | .crashed => Json.mkObj [("ok", Json.null), ("crash", Json.bool true)]
