@@ -1,6 +1,6 @@
 id: corelibs-warnings-explicit-format-null-category
 title: "PyErr_WarnExplicitFormat crashes on a NULL category; PyErr_WarnExplicit warns a RuntimeWarning"
-priority: P4
+priority: P4  # lowest: undocumented input, no in-tree caller passes NULL
 kind: crash
 module: corelibs
 files: [Python/_warnings.c]
@@ -12,7 +12,7 @@ summary: |
   with PyExc_RuntimeWarning (Python/_warnings.c:1486-1487), as PyErr_WarnEx and PyErr_WarnFormat
   do (through warn_unicode, :1387-1388). PyErr_WarnExplicitFormat calls warn_explicit directly
   (:1562-1563) with the NULL category, and warn_explicit calls PyObject_CallOneArg(category,
-  message) (:829) on it. Measured on 3.15.2 through ctypes:
+  message) (:830) on it. Measured on 3.15.2 through ctypes:
   PyErr_WarnExplicit(NULL, "x", "f.py", 1, "m", NULL) warns RuntimeWarning('x'), while
   PyErr_WarnExplicitFormat(NULL, "f.py", 1, "m", NULL, "x") kills the interpreter with SIGSEGV.
 likelihood: |
@@ -20,9 +20,16 @@ likelihood: |
   function of the C API (PyErr_WarnEx, PyErr_WarnFormat, PyErr_WarnExplicit,
   PyErr_WarnExplicitObject) turns NULL into RuntimeWarning.
 maybe_intended: |
-  Possibly: the docs never say NULL is allowed for the explicit functions, and passing NULL may be
-  considered a caller error. But the sibling functions all default it, the docs call the two
-  functions similar, and the failure is a crash rather than an exception.
+  Likely. NULL is documented only for PyErr_WarnEx ("a warning category (see below) or NULL",
+  Doc/c-api/exceptions.rst:392-393), and by "similar to PyErr_WarnEx" for PyErr_WarnFormat. The
+  explicit family documents NULL only for module and registry (PyErr_WarnExplicitObject,
+  :415-421); PyErr_WarnExplicit is "similar to PyErr_WarnExplicitObject" and
+  PyErr_WarnExplicitFormat "similar to PyErr_WarnExplicit" (:442-446), so for these a NULL
+  category is an undocumented input, i.e. caller error under the usual C-API convention, and
+  PyErr_WarnExplicitObject defaulting it is implementation leniency. In CPython itself every
+  caller (Python/gc.c:1846, :2113, gc_free_threading.c:2618, :2837) passes ResourceWarning. The
+  case for a fix is only consistency: the one-line default is cheap. Best reported, if at all, as
+  a note inside a bundled warnings C-API issue, not on its own.
 reproducer: |
   import ctypes, subprocess, sys, warnings
   api = ctypes.pythonapi
@@ -52,7 +59,7 @@ promised_by: |
 cause: |
   Python/_warnings.c:1535-1577: unlike PyErr_WarnExplicitObject (:1486-1487) it has no
   `if (category == NULL) category = PyExc_RuntimeWarning;` before calling warn_explicit
-  (:1562-1563), which calls PyObject_CallOneArg(category, message) (:829).
+  (:1562-1563), which calls PyObject_CallOneArg(category, message) (:830), after its registry type check (:815-818): with a registry that is neither a dict nor None the call raises TypeError instead of crashing.
 possible_fix: |
   Add `if (category == NULL) category = PyExc_RuntimeWarning;` at the top of
   PyErr_WarnExplicitFormat, or call PyErr_WarnExplicitObject from it.
@@ -61,8 +68,15 @@ duplicates:
   queries: ["PyErr_WarnExplicitFormat NULL category", "PyErr_WarnExplicitFormat crash",
             "PyErr_WarnExplicitFormat", "WarnExplicitFormat segfault",
             "PyErr_WarnExplicit NULL category RuntimeWarning", "warn_explicit NULL category crash",
-            "PyErr_WarnFormat NULL category"]
+            "PyErr_WarnFormat NULL category",
+            "PyErr_WarnExplicitFormat NULL", "PyErr_WarnExplicitFormat category",
+            "WarnExplicitFormat RuntimeWarning default", "warn_explicit NULL category segfault",
+            "PyErr_WarnExplicitObject NULL category", "PyErr_WarnExplicit category NULL documentation",
+            "warnings C API NULL category crash", "PyErr_Warn category NULL segfault",
+            "warn_explicit category NULL", "prs: PyErr_WarnExplicitFormat"]
   note: |
+    Re-checked 2026-12-21 by the reviewer (issues and PRs, unquoted words): still no report; the
+    only PRs naming the function are gh-141187 and its backports (documenting it, gh-141004).
     gh search issues (unquoted words, python/cpython): no report of this; the only hits for
     PyErr_WarnExplicitFormat are gh-141004, gh-111777, gh-108295, unrelated. Bugforge README: no
     warnings entry.
