@@ -12,7 +12,8 @@ summary: |
   (:1441-1442) in Py_off_t with no check. A reader holding k bytes of read-ahead has
   RAW_OFFSET = k > 0, so a relative target within k of -2**63 overflows; CPython is built
   with -fno-strict-overflow (configure.ac:2563-2565), so it wraps to a large positive offset,
-  and _buffered_raw_seek (:805-835) passes raw.seek(2**63 - k + ..., 1). _pyio's
+  and _buffered_raw_seek (:805-835) passes raw.seek(target - k + 2**64, 1), that is
+  raw.seek(2**63 - k, 1) for target -2**63. _pyio's
   BufferedReader.seek (Lib/_pyio.py:1227-1236) computes `pos -= len(self._read_buf) -
   self._read_pos` in Python ints and asks raw.seek(-2**63 - k, 1). The same subtraction in
   the in-buffer path (:1414) and in tell() (pyio-buffered-tell-offset-wrap) is unchecked too,
@@ -96,6 +97,14 @@ duplicates:
             "local: bugs/pyio-buffered-tell-offset-wrap.yaml is the same unchecked RAW_OFFSET arithmetic in tell()
             (:1344), a separate line and symptom"]
   related: ["pyio-buffered-tell-offset-wrap (same RAW_OFFSET arithmetic in _io__Buffered_tell_impl)"]
+  review: |
+    Review 2026-12-21: same root cause family as pyio-buffered-tell-offset-wrap (unchecked
+    Py_off_t arithmetic with RAW_OFFSET after a range-checked position), but a different line
+    (:1442 vs :1344), function and symptom (wrong-sign raw offset vs a clamped 0), and each
+    record backs its own refutation (ReaderSeekRelTwins, TellAdjusted). Keep both records; file
+    them upstream as one issue with one fix (overflow-checked RAW_OFFSET adjustment in seek and
+    tell). Extra unquoted searches, all empty: BufferedReader seek whence 1 overflow; buffered
+    seek RAW_OFFSET overflow; seek relative offset overflow Py_off_t; seek overflow buffered.
 lean:
   property: PyLean.PyIO.ReaderSeekRelTwins
   theorem: PyLean.PyIO.readerSeekRelTwins_refuted

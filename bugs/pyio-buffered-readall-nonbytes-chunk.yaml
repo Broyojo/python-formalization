@@ -78,6 +78,13 @@ duplicates:
             "local: bugs/pyio-iobase-twin-result-types.yaml is the same family (C type-checks raw answers in
             IOBase.readline and RawIOBase.readall) but other functions"]
   related: ["pyio-iobase-twin-result-types (RawIOBase.readall/IOBase.readline type checks)"]
+  review: |
+    Review 2026-12-21: agree P4, probably intended (C type-checks raw answers, _pyio defers to
+    the join); counterexample and cause lines checked (Lib/_pyio.py:1101-1107,
+    bufferedio.c:1751-1754). Extra unquoted searches, all empty or unrelated: BufferedReader
+    readall str TypeError; read should return bytes BufferedReader; readall raw read returns str
+    _pyio; bufferedio read_all non-bytes; readall (gh-130821 is about magic-method messages,
+    unrelated). Bugforge: no io entries.
 lean:
   property: PyLean.PyIO.ReadAllTwins
   theorem: PyLean.PyIO.readAllTwins_refuted

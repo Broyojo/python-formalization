@@ -79,7 +79,8 @@ duplicates:
             buffered tell wrong; tell overflow; bufferedio overflow; tell wraparound; buffered seek large offset;
             io tell large file position wrong; Py_off_t overflow tell buffered; RAW_OFFSET overflow: no duplicate",
             "bugforge README: no bufferedio entries (only wave.Wave_write.tell, unrelated)"]
-  related: ["gh-95782 (the GH-95782 clamp that turns the wrapped value into 0)"]
+  related: ["gh-95782 (the GH-95782 clamp that turns the wrapped value into 0)",
+            "pyio-buffered-seek-offset-wrap (same unchecked RAW_OFFSET arithmetic in seek, :1442; one upstream issue for both)"]
 lean:
   property: PyLean.PyIO.TellAdjusted
   theorem: PyLean.PyIO.tellAdjusted_refuted
