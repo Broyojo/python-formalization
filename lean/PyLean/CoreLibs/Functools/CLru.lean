@@ -3,7 +3,7 @@ import PyLean.CoreLibs.Functools.LruProps
 
 /-!
 `lru_cache_new`, `lru_cache_call` and `cache_info`, Modules/_functoolsmodule.c:1620-1692, :1745-1751 and :1770-1786, with
-`PyArg_ParseTupleAndKeywords` (Python/getargs.c:1673-2012) for formats whose arguments are all required, and their twin
+`PyArg_ParseTupleAndKeywords` (`vgetargskeywords_impl`, Python/getargs.c:1672-2012) for formats whose arguments are all required, and their twin
 `_lru_cache_wrapper`, Lib/functools.py:604-735.
 -/
 
@@ -26,9 +26,10 @@ def kLookupStr {β : Type} (E : KEnv Unit) (name : String) : List (KKey × β) �
       | .ok true => .ok (some v)
       | .ok false => kLookupStr E name rest
 
-/-- The loop of `vgetargskeywords_impl`, Python/getargs.c:1757-1886, when no argument is optional and none positional-only:
-argument `i` is `args[i]`, or else looked up by name while keywords remain, :1830-1849, and converted at once, :1851-1859, so
-a conversion error comes before a later missing argument; a missing one is "missing required argument", :1862-1878. The
+/-- The loop of `vgetargskeywords_impl`, Python/getargs.c:1759-1893, when no argument is optional and none positional-only:
+argument `i` is `args[i]`, :1826-1828, or else looked up by name while keywords remain, :1829-1841, and converted at once,
+:1846-1855, so a conversion error comes before a later missing argument; a missing one is "missing required argument",
+:1857-1875. The
 result is the converted values and the number of keywords not consumed. -/
 def parseReqLoop {α β : Type} (E : KEnv Unit) (fname : String) (conv : Nat → α → Py β) (args : List α)
     (kw : List (KKey × α)) : List String → Nat → Nat → Py (List β × Nat)
@@ -49,8 +50,8 @@ def parseReqLoop {α β : Type} (E : KEnv Unit) (fname : String) (conv : Nat →
     | (none, _) => .error (.typeError s!"{fname}() missing required argument '{name}' (pos {i + 1})")
 
 /-- `PyArg_ParseTupleAndKeywords(args, kwargs, "<formats>:fname", names, ...)` with every argument required:
-"takes at most" when there are more arguments than names, :1741-1752, then the loop. Keywords left over after every
-argument was found cannot happen here (each one found used up one), so the checks at :1914-2006 are not reached; they are
+"takes at most" when there are more arguments than names, :1744-1756, then the loop. Keywords left over after every
+argument was found cannot happen here (each one found used up one), so the checks at :1915-2009 are not reached; they are
 the last branch. -/
 def parseReq {α β : Type} (E : KEnv Unit) (fname : String) (names : List String) (conv : Nat → α → Py β)
     (args : List α) (kw : List (KKey × α)) : Py (List β) :=

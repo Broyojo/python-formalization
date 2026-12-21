@@ -4822,20 +4822,36 @@ def functools_crow_parg(rng, ph):
     return "PH" if rng.random() < ph else rng.randrange(-3, 10)
 
 
-def functools_crow_pspec(rng, depth):
+def functools_crow_stale(rng):
+    """A state for C's __setstate__ with a tuple subclass: the raw items are counted (no trailing Placeholder), the
+    iteration is stored. The stored placeholders never outnumber the count, so no call or flattening reads out of
+    bounds (corelibs-partial-setstate-phcount covers that crash)."""
+    while True:
+        raw = [functools_crow_parg(rng, .5) for _ in range(rng.randrange(1, 6))]
+        if raw[-1] == "PH":
+            continue
+        it = [functools_crow_parg(rng, .35) for _ in range(rng.randrange(0, 6))]
+        if it.count("PH") <= raw[:-1].count("PH"):
+            return [raw, it]
+
+
+def functools_crow_pspec(rng, depth, stale_ok=False):
     if depth == 0 or rng.random() < .35:
         return {"kind": "base", "id": rng.randrange(1, 4), "callable": rng.random() < .93}
     args = [functools_crow_parg(rng, .35) for _ in range(rng.randrange(0, 5))]
     kw = [[k, s, rng.randrange(0, 9)] for k, s in functools_crow_kw(rng, ["a", "b", "c"], 2)]
-    return {"kind": "part", "fn": functools_crow_pspec(rng, depth - 1), "args": args, "kw": kw,
+    spec = {"kind": "part", "fn": functools_crow_pspec(rng, depth - 1, stale_ok), "args": args, "kw": kw,
             "dict": rng.random() < .2}
+    if stale_ok and rng.random() < .3:
+        spec["stale"] = functools_crow_stale(rng)
+    return spec
 
 
 def functools_crow_gen(rng):
     r = rng.randrange(4)
     twin = rng.choice(["c", "py"])
     if r == 0:
-        spec = functools_crow_pspec(rng, 3)
+        spec = functools_crow_pspec(rng, 3, twin == "c")
         if spec["kind"] == "base":
             spec = {"kind": "part", "fn": spec, "args": [], "kw": [], "dict": False}
         cargs = [functools_crow_parg(rng, .1) for _ in range(rng.randrange(0, 6))]
@@ -4903,6 +4919,13 @@ def functools_crow_build(m, spec):
     f = functools_crow_build(m, spec["fn"])
     kw = {functools_crow_key((k, s)): functools_crow_ph(m, v) for k, s, v in spec["kw"]}
     p = m.partial(f, *[functools_crow_ph(m, a) for a in spec["args"]], **kw)
+    if "stale" in spec:
+        raw, it = ([functools_crow_ph(m, a) for a in l] for l in spec["stale"])
+
+        class T(tuple):
+            def __iter__(self):
+                return iter(it)
+        p.__setstate__((p.func, T(raw), p.keywords, None))
     if spec["dict"]:
         p.attr = 1
     return p

@@ -6,7 +6,7 @@ fallible iterator, a function that can raise, take items from the iterator itsel
 `initial` argument as an object, which may be `functools._initial_missing` passed explicitly.
 
 C reuses one argument tuple for every call while nobody else holds it, :1112-1116, and writes the two arguments into it in
-place, :1131-1133. The tuples live in a heap, so that a tuple the function kept can be seen to keep its contents.
+place, :1130-1131, before the call at :1132. The tuples live in a heap, so that a tuple the function kept can be seen to keep its contents.
 -/
 
 namespace PyLean.CoreLibs.Functools.CRow
@@ -53,9 +53,9 @@ structure RHeap (α : Type) where
 def RHeap.write {α : Type} (h : RHeap α) (v : α × α) : RHeap α :=
   { h with heap := fun i => if i = h.args then some v else h.heap i }
 
-/-- The `for (;;)` loop of `_functools_reduce_impl`, Modules/_functoolsmodule.c:1109-1141: a fresh tuple when the old one
+/-- The `for (;;)` loop of `_functools_reduce_impl`, Modules/_functoolsmodule.c:1109-1139: a fresh tuple when the old one
 is shared, :1112-1116; `PyIter_Next`, :1118-1123; the first item becomes `result` when there is none, :1125-1126; otherwise
-the tuple takes `(result, op2)` in place and `func` is called with it, :1128-1138. One unit of fuel per `__next__`. -/
+the tuple takes `(result, op2)` in place and `func` is called with it, :1127-1138. One unit of fuel per `__next__`. -/
 def reduceCLoop {α : Type} (f : RFunc α) (step : Nat → IStep α) :
     Nat → Nat → Option α → RHeap α → Py (Option α) × Nat × RHeap α
   | 0, pos, _, h => (.error .modelFuel, pos, h)
@@ -80,7 +80,7 @@ def reduceCLoop {α : Type} (f : RFunc α) (step : Nat → IStep α) :
 function kept, in the order it kept them. -/
 abbrev ROut (α : Type) := Py α × Nat × List (Option (α × α))
 
-/-- After the loop, Modules/_functoolsmodule.c:1143-1150: no result is the empty-iterable error. -/
+/-- After the loop, Modules/_functoolsmodule.c:1141-1148: no result is the empty-iterable error. -/
 def reduceFinish {α : Type} : Py (Option α) × Nat × RHeap α → ROut α
   | (r, pos, h) =>
     let kept := h.kept.map h.heap
@@ -90,8 +90,8 @@ def reduceFinish {α : Type} : Py (Option α) × Nat × RHeap α → ROut α
     | .ok (some v) => (.ok v, pos, kept)
 
 /-- `_functools_reduce_impl`, Modules/_functoolsmodule.c:1088-1155. A `TypeError` from `PyObject_GetIter` becomes "reduce()
-arg 2 must support iteration", :1096-1101. `initial` passed explicitly, `functools._initial_missing` too, is the first
-`result`, :1093-1094: only a missing argument is `NULL`. After the loop, no result is the empty-iterable error, :1145-1147. -/
+arg 2 must support iteration", :1097-1104. `initial` passed explicitly, `functools._initial_missing` too, is the first
+`result`, :1094-1095: only a missing argument is `NULL`. After the loop, no result is the empty-iterable error, :1143-1145. -/
 def reduceC {α : Type} (fuel : Nat) (f : RFunc α) (seq : RSeq α) (init : RInit α) : ROut α :=
   match seq.getIter with
   | some (e, isType) => (.error (if isType then .typeError "reduce() arg 2 must support iteration" else e), 0, [])

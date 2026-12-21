@@ -293,6 +293,44 @@ theorem cNewArgs_oob {α : Type} (pa args : List (PArg α)) (pp : Int) (hpp : 0 
     | nil => simp at h2; omega
     | cons _ _ => rfl
 
+/-- C's merge of the arguments for any stored count `pp`, right or stale: with `pp > 0` and new arguments, the stored
+slots take `min (phCount pa) n` of them in order, the tail is the next `n - pp` (none when `n ≤ pp`), read with no bound,
+and the count is `pp` less the slots filled plus the new placeholders; otherwise the tuples are concatenated. -/
+theorem cNewArgs_stale {α : Type} (pa args : List (PArg α)) (pp : Int) (ht : trailingPh args = false) :
+    cNewArgs (some pa) pp args =
+      if 0 < pp ∧ args ≠ [] then
+        (if min (phCount pa) args.length + ((args.length : Int) - pp).toNat ≤ args.length then
+          .ok (fillHead pa args ++ (args.drop (min (phCount pa) args.length)).take ((args.length : Int) - pp).toNat,
+            pp - (min (phCount pa) args.length : Nat) + (phCount args : Int))
+        else .error oobReadNew)
+      else .ok (pa ++ args, pp + (phCount args : Int)) := by
+  unfold cNewArgs
+  rw [countPhInit_eq args ht]
+  simp only [newHead_spec, List.drop_zero, Nat.zero_add, Nat.sub_zero, readTail_spec]
+  have hex : (if (args.length : Int) > pp then ((args.length : Int) - pp).toNat else 0) =
+      ((args.length : Int) - pp).toNat := by
+    split <;> omega
+  rw [hex]
+  by_cases hc : 0 < pp ∧ args ≠ []
+  · have hc' : pp > 0 ∧ (!args.isEmpty) = true := by
+      refine ⟨hc.1, ?_⟩
+      cases args with
+      | nil => exact absurd rfl hc.2
+      | cons _ _ => rfl
+    rw [if_pos hc', if_pos hc]
+    have hm : min (phCount pa) args.length ≤ args.length := Nat.min_le_right _ _
+    by_cases hb : min (phCount pa) args.length + ((args.length : Int) - pp).toNat ≤ args.length
+    · rw [if_pos (Or.inr hb), if_pos hb]
+    · rw [if_neg (by omega), if_neg hb]
+  · have hc' : ¬ (pp > 0 ∧ (!args.isEmpty) = true) := by
+      intro ⟨h1, h2⟩
+      apply hc
+      refine ⟨h1, ?_⟩
+      intro h
+      subst h
+      simp at h2
+    rw [if_neg hc', if_neg hc]
+
 /-- `partial(func, *args, **kw)` in C, Modules/_functoolsmodule.c:161-322, and in Python, Lib/functools.py:313-357:
 
 * the twins build the same object, or raise the same exception with the same message, whenever `func` is not a
@@ -302,7 +340,17 @@ theorem cNewArgs_oob {α : Type} (pa args : List (PArg α)) (pp : Int) (hpp : 0 
   `__eq__`, and nested placeholders, keyword overlap and every rejected call are included;
 * a `partial` with an instance `__dict__` is stored as it is, unflattened;
 * on a wrapped `partial` with any count `pto_phcount ≥ 0` and no new keywords, C reads past the end of `new_args`
-  exactly when `0 < pto_phcount < new_nargs` and the stored tuple holds more than `pto_phcount` placeholders. -/
+  exactly when `0 < pto_phcount < new_nargs` and the stored tuple holds more than `pto_phcount` placeholders;
+* the twin difference when a key's `__eq__` replaces the wrapped partial's `func` (by `__setstate__`): for every `__eq__`,
+  C builds what Python builds except that `func` is the one C read before the merge (:218, :230), where Python reads
+  `func.func` after it (Lib/functools.py:345-346);
+* on a wrapped `partial` with any count, right or stale (a count `__setstate__` took from the raw items of a tuple
+  subclass), and no new keywords, what C builds: `new_nargs > 0` and `pto_phcount > 0` fill the first
+  `min(placeholders, new_nargs)` slots, append the next `new_nargs - pto_phcount` arguments (dropping the rest) and
+  store `pto_phcount` less the slots filled plus the new placeholders, or read out of bounds; otherwise the tuples are
+  concatenated and the counts added. So `partial(p, 10)` for stored `(1, 2)` with count 1 has args `(1, 2)` and
+  count 1. (Every count a constructor or `__setstate__` stores counts items, so `0 ≤ pp` in the third conjunct is a
+  type invariant.) -/
 def PartialNewCTwins : Prop :=
   ∀ (α : Type) (E : KEnv (PObj α)) (args : List (PArg α)) (kw : List (KKey × PArg α)),
     partialNewC E none args kw = .error partialNoFuncC ∧
@@ -316,11 +364,23 @@ def PartialNewCTwins : Prop :=
         .ok ⟨.part sub true fn pa pk pp, args, kw, (phCount args : Int)⟩) ∧
     (∀ sub fn pa pk (pp : Int), 0 ≤ pp → trailingPh args = false →
       (partialNewC E (some (.part sub false fn pa pk pp)) args [] = .error oobReadNew ↔
-        0 < pp ∧ pp < args.length ∧ pp < phCount pa))
+        0 < pp ∧ pp < args.length ∧ pp < phCount pa)) ∧
+    (∀ sub fn pa pk,
+      partialNewC E (some (.part sub false fn pa pk (phCount pa : Int))) args kw =
+        (partialNewPy E (some (.part sub false fn pa pk (phCount pa : Int))) args kw).map
+          (fun o => { o with fn := fn })) ∧
+    (∀ sub fn pa pk (pp : Int), trailingPh args = false →
+      partialNewC E (some (.part sub false fn pa pk pp)) args [] =
+        if 0 < pp ∧ args ≠ [] then
+          (if min (phCount pa) args.length + ((args.length : Int) - pp).toNat ≤ args.length then
+            .ok ⟨fn, fillHead pa args ++ (args.drop (min (phCount pa) args.length)).take ((args.length : Int) - pp).toNat,
+              pk, pp - (min (phCount pa) args.length : Nat) + (phCount args : Int)⟩
+          else .error oobReadNew)
+        else .ok ⟨fn, pa ++ args, pk, pp + (phCount args : Int)⟩)
 
 theorem partialNewCTwins_proven : PartialNewCTwins := by
   intro α E args kw
-  refine ⟨rfl, ?_, ?_, ?_⟩
+  refine ⟨rfl, ?_, ?_, ?_, ?_, ?_⟩
   · intro func hE hd hwf
     unfold partialNewC partialNewPy
     by_cases hc : func.callable = false
@@ -382,9 +442,43 @@ theorem partialNewCTwins_proven : PartialNewCTwins := by
       constructor
       · intro h; cases h
       · intro h; have := hr.mpr h; cases this
+  · intro sub fn pa pk
+    unfold partialNewC partialNewPy
+    simp only [PFn.callable, Bool.not_true, Bool.false_eq_true, ite_false]
+    by_cases ht : trailingPh args = true
+    · simp [ht, Except.map]
+    have ht' : trailingPh args = false := by simpa using ht
+    simp only [ht', Bool.false_eq_true, ite_false]
+    by_cases hk : kw.any (fun p => isPh p.2) = true
+    · simp [hk, Except.map]
+    have hk' : kw.any (fun p => isPh p.2) = false := by simpa using hk
+    simp only [hk', Bool.false_eq_true, ite_false]
+    rw [cNewArgs_wf pa args ht', pyNewArgs_wf pa args]
+    simp only
+    by_cases hpk : pk.isEmpty = true
+    · have : pk = [] := List.isEmpty_iff.mp hpk
+      subst this
+      simp [kMerge_nil_left, PFn.state, Except.map]
+    · simp only [hpk, Bool.false_eq_true, ite_false]
+      cases kMerge E pk kw (PFn.state (.part sub false fn pa pk (phCount pa : Int))) with
+      | mk r w => cases r <;> rfl
+  · intro sub fn pa pk pp ht
+    have hkw : (if pk.isEmpty = true then (Except.ok [] : Py (List (KKey × PArg α)))
+        else (kMerge E pk [] (PFn.part sub false fn pa pk pp).state).1) = .ok pk := by
+      split
+      · rename_i h
+        rw [List.isEmpty_iff.mp h]
+      · simp [kMerge]
+    simp only [partialNewC, PFn.callable, Bool.not_true, Bool.false_eq_true, ite_false, ht, List.any_nil, hkw,
+      cNewArgs_stale pa args pp ht]
+    by_cases hc : 0 < pp ∧ args ≠ []
+    · by_cases hb : min (phCount pa) args.length + ((args.length : Int) - pp).toNat ≤ args.length
+      · simp only [if_pos hc, if_pos hb]
+      · simp only [if_pos hc, if_neg hb]
+    · simp only [if_neg hc]
 
 /-- `partial_new` never reads past the end of its own arguments. False: a `partial` whose count `__setstate__` took from
-the raw items of a tuple subclass (corelibs-partial-setstate-phcount), wrapped again, makes the merge loop at :269-271 read
+the raw items of a tuple subclass (corelibs-partial-setstate-phcount), wrapped again, makes the merge loop at :269-272 read
 `new_args[j]` past the end. -/
 def PartialNewInBounds : Prop :=
   ∀ (α : Type) (E : KEnv (PObj α)) (func : PFn α) (args : List (PArg α)) (kw : List (KKey × PArg α)),
@@ -440,7 +534,7 @@ theorem fillHead_takeFill {α : Type} : ∀ (p n : List (PArg α)), phCount p �
     have ih := fillHead_takeFill rest n (by simpa [phCount, List.filter_cons, isPh] using h)
     cases n <;> simp [fillHead, takeFill, ih]
 
-/-- Calling a `partial` in C, `partial_call` (Modules/_functoolsmodule.c:590-675), and in Python, `partial.__call__`
+/-- Calling a `partial` in C, `partial_call` (Modules/_functoolsmodule.c:591-675), and in Python, `partial.__call__`
 (Lib/functools.py:380-393):
 
 * the twins make the same call of the same object, raise the same `TypeError` with the same message when there are fewer
@@ -448,7 +542,12 @@ theorem fillHead_takeFill {α : Type} : ∀ (p n : List (PArg α)), phCount p �
   keywords that overlap, keys whose `__eq__` raises or answers anything, whenever the count is right (the invariant every
   constructor keeps) and no `__eq__` changes the object;
 * the count is read before the keyword merge and the stored arguments after it: with no stored placeholders and stored
-  keywords, the call gets the arguments the object holds once the merge is over, and `pto->fn` from then too. -/
+  keywords, the call gets the arguments the object holds once the merge is over, and `pto->fn` from then too;
+* for any count, right or stale (corelibs-partial-setstate-phcount), when no `__eq__` changes the object: fewer call
+  arguments than the count is the missing-arguments `TypeError`; else after the merge a count of `0` concatenates, and
+  any other count fills the stored placeholders from the call's arguments in order and appends the next
+  `nargs - pto_phcount` of them (dropping the rest), or reads past the end of the call's arguments when the stored
+  placeholders plus that tail outnumber them. So stored `(1, 2)` with count 1 called with `(10)` calls `f(1, 2)`. -/
 def PartialCallCTwins : Prop :=
   ∀ (α : Type) (E : KEnv (PObj α)) (p : PObj α) (args : List (PArg α)) (kwargs : List (KKey × PArg α)),
     ((∀ k k' s, (E.eq k k' s).2 = s) → p.phcount = phCount p.args →
@@ -457,11 +556,22 @@ def PartialCallCTwins : Prop :=
       partialCallC E p args kwargs =
         match kMerge E p.kw kwargs p with
         | (.error e, p') => (.error e, p')
-        | (.ok kw, p') => (.ok ⟨p'.fn, p'.args ++ args, kw⟩, p'))
+        | (.ok kw, p') => (.ok ⟨p'.fn, p'.args ++ args, kw⟩, p')) ∧
+    ((∀ k k' s, (E.eq k k' s).2 = s) →
+      partialCallC E p args kwargs =
+        ((if (args.length : Int) < p.phcount then .error (.typeError (missingMsgI p.phcount args.length)) else
+          match (kMerge E p.kw kwargs p).1 with
+          | .error e => .error e
+          | .ok kw =>
+            if p.phcount = 0 then .ok ⟨p.fn, p.args ++ args, kw⟩
+            else if phCount p.args + ((args.length : Int) - p.phcount).toNat ≤ args.length then
+              .ok ⟨p.fn, fillHead p.args args ++
+                (args.drop (phCount p.args)).take ((args.length : Int) - p.phcount).toNat, kw⟩
+            else .error oobRead), p))
 
 theorem partialCallCTwins_proven : PartialCallCTwins := by
   intro α E p args kwargs
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · intro hE hph
     have hkeep := kMerge_keeps E (fun s => s = p) (fun k k' s h => (hE k k' s).trans h) p.kw kwargs p rfl
     have hkw : (if p.kw.isEmpty = true then ((.ok kwargs : Py (List (KKey × PArg α))), p) else kMerge E p.kw kwargs p) =
@@ -515,6 +625,45 @@ theorem partialCallCTwins_proven : PartialCallCTwins := by
     simp only [hn, ite_false]
     cases kMerge E p.kw kwargs p with
     | mk r w => cases r <;> rfl
+  · intro hE
+    have hkeep := kMerge_keeps E (fun s => s = p) (fun k k' s h => (hE k k' s).trans h) p.kw kwargs p rfl
+    have hkw : (if p.kw.isEmpty = true then ((.ok kwargs : Py (List (KKey × PArg α))), p) else kMerge E p.kw kwargs p) =
+        kMerge E p.kw kwargs p := by
+      split
+      · rename_i h
+        rw [List.isEmpty_iff.mp h, kMerge_nil_left]
+      · rfl
+    unfold partialCallC
+    simp only [hkw]
+    by_cases hn : (args.length : Int) < p.phcount
+    · simp only [hn, ite_true]
+    · simp only [hn, ite_false]
+      revert hkeep
+      cases kMerge E p.kw kwargs p with
+      | mk r w =>
+        intro hkeep
+        simp only at hkeep
+        have hk2 := hkeep.symm
+        subst hk2
+        cases r with
+        | error e => rfl
+        | ok kw =>
+          by_cases h0 : p.phcount = 0
+          · simp only [h0, ne_eq, not_true_eq_false, ite_false, ite_true]
+          · simp only [h0, ne_eq, not_false_eq_true, ite_true, ite_false, callHead_spec, Nat.zero_add,
+              List.drop_zero, readTail_spec]
+            have hcnt : ((p.args.length + args.length : Int) - p.phcount - p.args.length).toNat =
+                ((args.length : Int) - p.phcount).toNat := by omega
+            rw [hcnt]
+            by_cases hb : phCount p.args + ((args.length : Int) - p.phcount).toNat ≤ args.length
+            · rw [if_pos (Or.inr (by omega))]
+              simp only
+              rw [if_pos (Or.inr hb), if_pos hb]
+            · by_cases hP : phCount p.args = 0 ∨ phCount p.args ≤ args.length
+              · rw [if_pos hP]
+                simp only
+                rw [if_neg (by omega), if_neg hb]
+              · rw [if_neg hP, if_neg hb]
 
 /-- `partial_call` agrees with `partial.__call__` even when a key's `__eq__` calls `__setstate__` on the object, with a
 right count before and after. False: C read the count before the merge and reads the arguments after it, so a count of

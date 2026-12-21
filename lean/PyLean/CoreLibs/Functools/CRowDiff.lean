@@ -56,7 +56,10 @@ def kwOf (base : Nat) (l : List Json) : Except String (List (KKey × PArg Int)) 
   pure out
 
 /-- Build the object of a `crow_partial` spec with the twin's constructor: a callable (no vectorcall, so a C partial over
-it calls through `partial_call`) or `0`, or `partial(fn, *args, **kw)`, given a `__dict__` when `dict`. -/
+it calls through `partial_call`) or `0`, or `partial(fn, *args, **kw)`, given a `__dict__` when `dict`. A `stale` pair
+`[raw, it]` (C only) is C's `__setstate__((p.func, T(raw), p.keywords, None))` with a tuple subclass `T` iterating as
+`it`: Modules/_functoolsmodule.c:826-832 count the raw items, :834-835 turn the subclass into the tuple of its iteration,
+and :856-860 store it with that count and no `__dict__` (`None`, :852-853). -/
 partial def buildP (c : Bool) (ctr : Nat) (j : Json) : Except String (Py (PFn Int)) := do
   match ← getStr j "kind" with
   | "base" => pure (.ok (.obj (← getNat j "id") (← getBool j "callable") false))
@@ -69,7 +72,15 @@ partial def buildP (c : Bool) (ctr : Nat) (j : Json) : Except String (Py (PFn In
       let E := envJ (PObj Int)
       let r := (if c then partialNewC else partialNewPy) E (some f) args kw
       let d ← getBool j "dict"
-      pure (r.map fun o => .part none d o.fn o.args o.kw o.phcount)
+      let stale : Option (List (PArg Int) × List (PArg Int)) ← match (j.getObjVal? "stale").toOption with
+        | some sj => do
+          let raw ← (← (← sj.getArrVal? 0).getArr?).toList.mapM pargOf
+          let it ← (← (← sj.getArrVal? 1).getArr?).toList.mapM pargOf
+          pure (some (raw, it))
+        | none => pure none
+      pure (r.map fun o => match stale with
+        | some (raw, it) => .part none d o.fn it o.kw (phCount raw.dropLast : Int)
+        | none => .part none d o.fn o.args o.kw o.phcount)
 
 def fnId : PFn Int → Nat
   | .obj i _ _ => i

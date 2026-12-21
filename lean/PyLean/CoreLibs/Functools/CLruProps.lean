@@ -27,9 +27,15 @@ with the same message, for every `typed` whose truth does not raise and every `m
 * converts `typed` with the `p` format before anything else, so a raising `__bool__` raises at decoration, even for a
   function that is not callable (Python tests it at each call);
 * makes a negative `int` the uncached wrapper (Python's private `_lru_cache_wrapper` keeps it as a bounded size);
-* rejects anything that is not `None` and has no `__index__` with "maxsize should be integer or None", and an `int` outside
-  `Py_ssize_t` with "cannot fit ... into an index-sized integer" (corelibs-lru-cache-maxsize-overflow);
-* with more than four arguments, says "lru_cache() takes at most 4 arguments". -/
+* rejects anything that is not `None` and has no `__index__` with "maxsize should be integer or None", an `int` outside
+  `Py_ssize_t`, above `PY_SSIZE_T_MAX` or below `PY_SSIZE_T_MIN`, with "cannot fit ... into an index-sized integer"
+  (corelibs-lru-cache-maxsize-overflow), and propagates what a raising `__index__` raises (Objects/abstract.c:1472-1474,
+  Modules/_functoolsmodule.c:1654-1656);
+* with more than four arguments, says "lru_cache() takes at most 4 arguments";
+* takes its arguments by keyword too, in any order (`PyArg_ParseTupleAndKeywords` looks each name up), so the call with
+  every argument named, or with the last two named in reverse order, is the positional call; a missing argument, or one
+  under another name, is "lru_cache() missing required argument '<name>' (pos <i>)", after the conversions before it; and
+  the error of a `str` subclass keyword's `__eq__` run by the lookup propagates. -/
 def LruNewTwins : Prop :=
   ∀ (α : Type) (O : LruArgOps α) (E : KEnv Unit) (eq0 : α → Py Bool) (intOf : α → Option Int) (func maxsize typed cit : α),
     ((∀ b, O.truth typed = .ok b →
@@ -48,15 +54,34 @@ def LruNewTwins : Prop :=
     (∀ b, O.truth typed = .ok b → O.callable func = true → O.isNone maxsize = false → O.index maxsize = none →
       lruNewC O E [func, maxsize, typed, cit] [] = .error (.typeError "maxsize should be integer or None")) ∧
     (∀ b (n : Int), O.truth typed = .ok b → O.callable func = true → O.isNone maxsize = false →
-      O.index maxsize = some (.ok n) → ssizeMax < n →
+      O.index maxsize = some (.ok n) → (ssizeMax < n ∨ n < ssizeMin) →
       lruNewC O E [func, maxsize, typed, cit] [] =
         .error (.overflowError s!"cannot fit '{O.tname maxsize}' into an index-sized integer")) ∧
+    (∀ b e, O.truth typed = .ok b → O.callable func = true → O.isNone maxsize = false →
+      O.index maxsize = some (.error e) → lruNewC O E [func, maxsize, typed, cit] [] = .error e) ∧
     (∀ x, lruNewC O E [func, maxsize, typed, cit, x] [] =
-      .error (.typeError "lru_cache() takes at most 4 arguments (5 given)"))
+      .error (.typeError "lru_cache() takes at most 4 arguments (5 given)")) ∧
+    (∀ i1 i2 i3 i4 : Nat,
+      lruNewC O E [] [(⟨i1, "cache_info_type", true, .str "cache_info_type"⟩, cit), (⟨i2, "typed", true, .str "typed"⟩, typed),
+        (⟨i3, "maxsize", true, .str "maxsize"⟩, maxsize), (⟨i4, "user_function", true, .str "user_function"⟩, func)] =
+        lruNewC O E [func, maxsize, typed, cit] [] ∧
+      lruNewC O E [func, maxsize]
+        [(⟨i1, "cache_info_type", true, .str "cache_info_type"⟩, cit), (⟨i2, "typed", true, .str "typed"⟩, typed)] =
+        lruNewC O E [func, maxsize, typed, cit] []) ∧
+    lruNewC O E [func] [] = .error (.typeError "lru_cache() missing required argument 'maxsize' (pos 2)") ∧
+    (∀ b, O.truth typed = .ok b →
+      lruNewC O E [func, maxsize, typed] [] =
+        .error (.typeError "lru_cache() missing required argument 'cache_info_type' (pos 4)") ∧
+      (∀ (i : Nat) (s : String), s ≠ "cache_info_type" →
+        lruNewC O E [func, maxsize, typed] [(⟨i, s, true, .str s⟩, cit)] =
+          .error (.typeError "lru_cache() missing required argument 'cache_info_type' (pos 4)")) ∧
+      (∀ (k : KKey) e, k.exact = false → k.hash = .str "cache_info_type" →
+        (E.eq k ⟨0, "cache_info_type", true, .str "cache_info_type"⟩ ()).1 = .error e →
+        lruNewC O E [func, maxsize, typed] [(k, cit)] = .error e))
 
 theorem lruNewTwins_proven : LruNewTwins := by
   intro α O E eq0 intOf func maxsize typed cit
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro b hb hm
     refine ⟨fun hc => ?_, fun hc => ?_⟩
     · constructor
@@ -101,11 +126,39 @@ theorem lruNewTwins_proven : LruNewTwins := by
     simp [lruNewC, parseReq, parseReqLoop, lruKeywords, lruConv, hb, hc, hn, hix, bind, Except.bind, pure,
       Except.pure, Except.map]
   · intro b n hb hc hn hix hbig
+    have hbig' : n > ssizeMax ∨ n < ssizeMin := hbig
     simp [lruNewC, parseReq, parseReqLoop, lruKeywords, lruConv, hb, hc, hn, hix, bind, Except.bind, pure,
-      Except.pure, Except.map, hbig]
+      Except.pure, Except.map, hbig']
+  · intro b e hb hc hn hix
+    simp [lruNewC, parseReq, parseReqLoop, lruKeywords, lruConv, hb, hc, hn, hix, bind, Except.bind, pure,
+      Except.pure, Except.map]
   · intro x
     simp [lruNewC, parseReq, lruKeywords, bind, Except.bind]
     rfl
+  · intro i1 i2 i3 i4
+    cases hb : O.truth typed with
+    | error e =>
+      constructor <;>
+      simp [lruNewC, parseReq, parseReqLoop, lruKeywords, lruConv, kLookupStr, hb, bind, Except.bind, pure,
+        Except.pure, Except.map]
+    | ok b =>
+      constructor <;>
+      simp [lruNewC, parseReq, parseReqLoop, lruKeywords, lruConv, kLookupStr, hb, bind, Except.bind, pure,
+        Except.pure, Except.map]
+  · simp [lruNewC, parseReq, parseReqLoop, lruKeywords, bind, Except.bind, pure, Except.pure]
+    rfl
+  · intro b hb
+    refine ⟨?_, ?_, ?_⟩
+    · simp [lruNewC, parseReq, parseReqLoop, lruKeywords, lruConv, hb, bind, Except.bind, pure, Except.pure,
+        Except.map]
+      rfl
+    · intro i s hs
+      simp [lruNewC, parseReq, parseReqLoop, lruKeywords, lruConv, kLookupStr, hb, hs, bind, Except.bind, pure,
+        Except.pure, Except.map]
+      rfl
+    · intro k e hx hh he
+      simp [lruNewC, parseReq, parseReqLoop, lruKeywords, lruConv, kLookupStr, hb, hx, hh, he, bind, Except.bind,
+        pure, Except.pure, Except.map]
 
 /-- `cache_info()` reports the same `CacheInfo` in C (Modules/_functoolsmodule.c:1770-1786) and Python
 (Lib/functools.py:718-721) for every pair of wrappers that describe the same cache: `maxsize=None` for the unbounded

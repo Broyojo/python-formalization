@@ -1,7 +1,7 @@
 import PyLean.CoreLibs.Functools.Partial
 
 /-!
-`partial_new` and `partial_call`, Modules/_functoolsmodule.c:161-322 and :590-675, with their twins `_partial_new` and
+`partial_new` and `partial_call`, Modules/_functoolsmodule.c:161-322 and :591-675, with their twins `_partial_new` and
 `partial.__call__`, Lib/functools.py:313-357 and :380-393, on objects whose keyword names are keys of a real dict.
 
 The keyword dicts are lists of `(key, value)` in insertion order. A key is an exact `str` or a `str` subclass with its own
@@ -9,9 +9,9 @@ The keyword dicts are lists of `(key, value)` in insertion order. A key is an ex
 same hash, in insertion order, which is the order of their slots on the probe chain; two exact `str` compare without
 running code, any other pair runs `__eq__`, which can raise, and can change the world, here the `partial` object being
 merged or called (`__setstate__`). Copying a dict clones its table and compares nothing: `PyDict_Copy`,
-Objects/dictobject.c:4504-4528, and `{**d}` into an empty dict, `dict_dict_merge` :4178-4203. Both clone only a dict
-without (many) deleted entries; a stored keyword dict after `del p.keywords[k]` is re-inserted instead, which compares its
-own colliding keys, and is out of scope.
+Objects/dictobject.c:4549-4564, through the fast copy of `copy_lock_held_untracked` :4490-4529, and `{**d}` into an empty
+dict, `dict_dict_merge` :4178-4205. Both clone only a dict without (many) deleted entries; a stored keyword dict after
+`del p.keywords[k]` is re-inserted instead, which compares its own colliding keys, and is out of scope.
 
 Every object is a `PArg α`: `.ph` is the `Placeholder` singleton, which a call can also pass on.
 -/
@@ -40,7 +40,8 @@ exact `str`: the `__eq__` that runs, its truth value, and what it does to the wo
 structure KEnv (σ : Type) where
   eq : KKey → KKey → σ → Py Bool × σ
 
-/-- The lookup of `insertdict`, Objects/dictobject.c:2001-2060, through `do_lookup` and `compare_generic`, :1082-1124: the
+/-- The lookup of `insertdict`, Objects/dictobject.c:2001-2049, through `do_lookup`, :1082-1123, and `compare_generic`,
+:1182-1207: the
 first stored key that is the same object, or of the same hash and equal. Two exact `str` are compared by `unicode_eq`. The
 dict being filled is not reachable from Python, so the lookup never restarts. -/
 def kFind {σ β : Type} (E : KEnv σ) (key : KKey) : List (KKey × β) → Nat → σ → Py (Option Nat) × σ
@@ -113,7 +114,7 @@ def PFn.state {α : Type} : PFn α → PObj α
   | .part _ _ fn args kw ph => ⟨fn, args, kw, ph⟩
   | f => ⟨f, [], [], 0⟩
 
-/-- A read past the end of the `new_args` tuple in the merge loop of `partial_new`, :269-271, which C does not check. -/
+/-- A read past the end of the `new_args` tuple in the merge loop of `partial_new`, :269-272, which C does not check. -/
 def oobReadNew : PyExc := .named "SIGSEGV" "read past the end of the new arguments"
 
 /-! ### `partial_new` -/
@@ -141,12 +142,13 @@ def readTail {β : Type} (src : List β) : Nat → Nat → Option (List β)
     | none => none
     | some x => (readTail src (j + 1) k).map (x :: ·)
 
-/-- The number of placeholders among `new_args[0 .. new_nargs - 2]`, :238-243: the last one was checked at :186. -/
+/-- The number of placeholders among `new_args[0 .. new_nargs - 2]`, :239-245: the last one was checked at :187. -/
 def countPhInit {α : Type} (args : List (PArg α)) : Nat := phCount args.dropLast
 
-/-- The arguments of `partial_new`, Modules/_functoolsmodule.c:237-293: `ptoArgs` is the stored tuple of a `partial` taken
-apart, `pph` its `pto_phcount`, trusted. The merge loop runs when `pto_phcount > 0 && new_nargs > 0`, :245-280, into a tuple of
-`npargs + max(0, new_nargs - pto_phcount)` items; otherwise the tuples are concatenated, :285-293. The count is
+/-- The arguments of `partial_new`, Modules/_functoolsmodule.c:233-293: `ptoArgs` is the stored tuple of a `partial` taken
+apart, `pph` its `pto_phcount`, trusted. The merge loop runs when `pto_phcount > 0 && new_nargs > 0`, :247-279, into a tuple of
+`npargs + max(0, new_nargs - pto_phcount)` items; otherwise `new_args` alone, :280-283, or the two tuples concatenated,
+:284-293. The count is
 `pto_phcount`, decremented once per slot filled, plus the placeholders of `new_args`. -/
 def cNewArgs {α : Type} (ptoArgs : Option (List (PArg α))) (pph : Int) (args : List (PArg α)) :
     Py (List (PArg α) × Int) :=
@@ -164,10 +166,11 @@ def cNewArgs {α : Type} (ptoArgs : Option (List (PArg α))) (pph : Int) (args :
 
 /-- `partial_new`, Modules/_functoolsmodule.c:161-322. `func` is `none` when `args` has no first item. `type` is not
 modelled: the new object is its state. A `partial` instance is taken apart only when its `__dict__` was never created,
-:212-223, and then `pto_phcount` is the stored count, trusted. `E`'s world is the wrapped `partial`; C has read all of
-it before the keywords are merged, :300-313, so what `__eq__` does to it there does not matter. The empty-dict tests of
-:299-307 make the keywords the call's `kw`, a reference or a copy, and otherwise a copy of the stored ones with `kw`
-merged in, whose failure fails the call, :309-312. -/
+:212-223, and then `pto_phcount` is the stored count, trusted. `E`'s world is the wrapped `partial`; C read `fn` at :218 and
+stored it at :230, and built the arguments at :247-293, before the keywords are copied and merged, :306-314, so what
+`__eq__` does to it there does not matter: the result keeps `fn` even when a key's `__eq__` replaces the wrapped
+partial's `func`. The empty-dict tests of :295-305 make the keywords the call's `kw`, a reference or a copy, and otherwise
+a copy of the stored ones with `kw` merged in, whose failure fails the call, :309-312. -/
 def partialNewC {α : Type} (E : KEnv (PObj α)) (func : Option (PFn α)) (args : List (PArg α))
     (kw : List (KKey × PArg α)) : Py (PObj α) :=
   match func with
@@ -190,7 +193,7 @@ def partialNewC {α : Type} (E : KEnv (PObj α)) (func : Option (PFn α)) (args 
         | .error e => .error e
         | .ok k => .ok ⟨fn, targs, k, ph⟩
 
-/-- Lines 328-345 of `_partial_new`, Lib/functools.py, for the arguments: `func._merger` is the merger of `func.args`,
+/-- Lines 329-344 of `_partial_new`, Lib/functools.py, for the arguments: `func._merger` is the merger of `func.args`,
 which is what every constructor stores. `None` in its place is called when `_phcount` is not `0` but there are no
 placeholders, which only `__setstate__` with a tuple subclass can store. -/
 def pyNewArgs {α : Type} (pa : List (PArg α)) (pph : Int) (args : List (PArg α)) : Py (List (PArg α) × Int) :=
@@ -211,8 +214,8 @@ def pyNewArgs {α : Type} (pa : List (PArg α)) (pph : Int) (args : List (PArg �
   else .ok (pa, pph)
 
 /-- `_partial_new`, Lib/functools.py:313-357, for `partial`. `isinstance(func, partial)` takes every `partial` apart,
-with or without a `__dict__`. `{**func.keywords, **keywords}` at :346 runs the merge, and `func.func` is read after it,
-at :347, from the world as `__eq__` left it. -/
+with or without a `__dict__`. `{**func.keywords, **keywords}` at :345 runs the merge, and `func.func` is read after it,
+at :346, from the world as `__eq__` left it. -/
 def partialNewPy {α : Type} (E : KEnv (PObj α)) (func : Option (PFn α)) (args : List (PArg α))
     (kw : List (KKey × PArg α)) : Py (PObj α) :=
   match func with
@@ -257,10 +260,10 @@ def callHead {α : Type} (args : List (PArg α)) : List (PArg α) → Nat → Op
       | some a => (callHead args rest (j + 1)).map (fun r => (a :: r.1, r.2))
     | .val _ => (callHead args rest j).map (fun r => (item :: r.1, r.2))
 
-/-- `partial_call`, Modules/_functoolsmodule.c:590-675. `pto->phcount` is read at :600, before the keywords are merged;
-`pto->args` at :634 and :643, and `pto->fn` at :670, after. A merge runs only when there are stored keywords, and then on a
-copy, :617-627; `E`'s world is the object itself, so a re-entrant `__setstate__` in a key's `__eq__` shows. With no stored
-placeholders the stored tuple is concatenated as it is, :662-667. The result is the call of `pto->fn`, and the object as
+/-- `partial_call`, Modules/_functoolsmodule.c:591-675. `pto->phcount` is read at :600, before the keywords are merged;
+`pto->args` at :634 and :642, and `pto->fn` at :671, after. A merge runs only when there are stored keywords, and then on a
+copy, :618-628; `E`'s world is the object itself, so a re-entrant `__setstate__` in a key's `__eq__` shows. With no stored
+placeholders the stored tuple is concatenated as it is, :662-669. The result is the call of `pto->fn`, and the object as
 the merge left it. -/
 def partialCallC {α : Type} (E : KEnv (PObj α)) (p : PObj α) (args : List (PArg α)) (kwargs : List (KKey × PArg α)) :
     Py (CallRec α) × PObj α :=
@@ -284,7 +287,7 @@ def partialCallC {α : Type} (E : KEnv (PObj α)) (p : PObj α) (args : List (PA
       else (.ok ⟨p.fn, p.args ++ args, totKw⟩, p)
 
 /-- `partial.__call__`, Lib/functools.py:380-393: `_phcount`, the merger and `args` are read first, :381-384, then the
-keywords are merged, :390, and `self.func` is read for the call, :391. `self._merger` is the merger of `self.args`. -/
+keywords are merged, :392, and `self.func` is read for the call, :393. `self._merger` is the merger of `self.args`. -/
 def partialCallPy {α : Type} (E : KEnv (PObj α)) (p : PObj α) (args : List (PArg α)) (kwargs : List (KKey × PArg α)) :
     Py (CallRec α) × PObj α :=
   let phcount := p.phcount
