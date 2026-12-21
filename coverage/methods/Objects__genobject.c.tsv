@@ -5,7 +5,7 @@ Objects/genobject.c	74	79	PyGen_GetCode	PyGen_GetCode(PyGenObject *gen) {	exclud
 Objects/genobject.c	82	105	gen_traverse	gen_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of the references a generator holds; no effect on the state machine
 Objects/genobject.c	108	164	gen_finalize	gen_finalize(PyObject *self)	modelled	gen-finalize-outcomes	
 Objects/genobject.c	167	175	gen_clear_frame	gen_clear_frame(PyGenObject *gen)	modelled	gen-close-fast-slow-agree,gen-close-idempotent	
-Objects/genobject.c	178	203	_PyGen_ClearFrame	_PyGen_ClearFrame(PyGenObject *gen)	todo		awaiting re-review: gen-clear-frame-outcomes
+Objects/genobject.c	178	203	_PyGen_ClearFrame	_PyGen_ClearFrame(PyGenObject *gen)	modelled	gen-clear-frame-outcomes	
 Objects/genobject.c	206	239	gen_dealloc	gen_dealloc(PyObject *self)	modelled	gen-dealloc-finalizers	
 Objects/genobject.c	242	252	gen_raise_already_executing_error	gen_raise_already_executing_error(PyGenObject *gen)	modelled	gen-already-executing	
 Objects/genobject.c	260	325	gen_send_ex2	gen_send_ex2(PyGenObject *gen, PyObject *arg, PyObject **presult, int exc)	modelled	gen-send-ex-outcomes,gen-close-outcomes	
@@ -21,53 +21,53 @@ Objects/genobject.c	604	613	gen_throw_current_exception	gen_throw_current_except
 Objects/genobject.c	625	726	_gen_throw	_gen_throw(PyGenObject *gen, int close_on_genexit, PyObject *typ, PyObject *val, PyObject *tb)	modelled	gen-throw-outcomes	
 Objects/genobject.c	730	757	gen_throw	gen_throw(PyObject *op, PyObject *const *args, Py_ssize_t nargs)	modelled	gen-throw-args,gen-throw-arity	
 Objects/genobject.c	761	774	gen_iternext	gen_iternext(PyObject *self)	modelled	gen-iternext-vs-send-none	
-Objects/genobject.c	783	799	_PyGen_SetStopIterationValue	_PyGen_SetStopIterationValue(PyObject *value)	todo		awaiting re-review: gen-stop-iteration-value
-Objects/genobject.c	811	826	_PyGen_FetchStopIterationValue	_PyGen_FetchStopIterationValue(PyObject **pvalue)	todo		awaiting re-review: gen-stop-iteration-value,gen-fetch-stopiteration-null
-Objects/genobject.c	829	834	gen_repr	gen_repr(PyObject *self)	todo		awaiting re-review: gen-repr-outcomes
+Objects/genobject.c	783	799	_PyGen_SetStopIterationValue	_PyGen_SetStopIterationValue(PyObject *value)	modelled	gen-stop-iteration-value	
+Objects/genobject.c	811	826	_PyGen_FetchStopIterationValue	_PyGen_FetchStopIterationValue(PyObject **pvalue)	modelled	gen-stop-iteration-value,gen-fetch-stopiteration-null	
+Objects/genobject.c	829	834	gen_repr	gen_repr(PyObject *self)	modelled	gen-repr-outcomes	
 Objects/genobject.c	837	842	gen_get_name	gen_get_name(PyObject *self, void *Py_UNUSED(ignored))	excluded		trivial: Py_NewRef(gi_name) (:837-842), one field read with no branch
 Objects/genobject.c	845	861	gen_set_name	gen_set_name(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	modelled	gen-name-setters	
 Objects/genobject.c	864	869	gen_get_qualname	gen_get_qualname(PyObject *self, void *Py_UNUSED(ignored))	excluded		trivial: Py_NewRef(gi_qualname) (:864-869), one field read with no branch
 Objects/genobject.c	872	888	gen_set_qualname	gen_set_qualname(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	modelled	gen-name-setters	
-Objects/genobject.c	891	914	gen_getyieldfrom	gen_getyieldfrom(PyObject *self, void *Py_UNUSED(ignored))	todo		awaiting re-review: gen-yieldfrom-attr
-Objects/genobject.c	918	923	gen_getrunning	gen_getrunning(PyObject *self, void *Py_UNUSED(ignored))	todo		awaiting re-review: gen-state-attrs
-Objects/genobject.c	926	931	gen_getsuspended	gen_getsuspended(PyObject *self, void *Py_UNUSED(ignored))	todo		awaiting re-review: gen-state-attrs
-Objects/genobject.c	934	951	gen_getstate	gen_getstate(PyObject *self, void *Py_UNUSED(ignored))	todo		awaiting re-review: gen-state-attrs
-Objects/genobject.c	954	965	_gen_getframe	_gen_getframe(PyGenObject *gen, const char *const name)	todo		awaiting re-review: gen-frame-attr
-Objects/genobject.c	968	972	gen_getframe	gen_getframe(PyObject *self, void *Py_UNUSED(ignored))	todo		awaiting re-review: gen-frame-attr
-Objects/genobject.c	975	981	_gen_getcode	_gen_getcode(PyGenObject *gen, const char *const name)	todo		awaiting re-review: gen-code-attr
-Objects/genobject.c	984	988	gen_getcode	gen_getcode(PyObject *self, void *Py_UNUSED(ignored))	todo		awaiting re-review: gen-code-attr
-Objects/genobject.c	1011	1019	gen_sizeof	gen_sizeof(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		awaiting re-review: gen-sizeof-slots
+Objects/genobject.c	891	914	gen_getyieldfrom	gen_getyieldfrom(PyObject *self, void *Py_UNUSED(ignored))	modelled	gen-yieldfrom-attr	
+Objects/genobject.c	918	923	gen_getrunning	gen_getrunning(PyObject *self, void *Py_UNUSED(ignored))	modelled	gen-state-attrs	
+Objects/genobject.c	926	931	gen_getsuspended	gen_getsuspended(PyObject *self, void *Py_UNUSED(ignored))	modelled	gen-state-attrs	
+Objects/genobject.c	934	951	gen_getstate	gen_getstate(PyObject *self, void *Py_UNUSED(ignored))	modelled	gen-state-attrs	
+Objects/genobject.c	954	965	_gen_getframe	_gen_getframe(PyGenObject *gen, const char *const name)	modelled	gen-frame-attr	
+Objects/genobject.c	968	972	gen_getframe	gen_getframe(PyObject *self, void *Py_UNUSED(ignored))	modelled	gen-frame-attr	
+Objects/genobject.c	975	981	_gen_getcode	_gen_getcode(PyGenObject *gen, const char *const name)	modelled	gen-code-attr	
+Objects/genobject.c	984	988	gen_getcode	gen_getcode(PyObject *self, void *Py_UNUSED(ignored))	modelled	gen-code-attr	
+Objects/genobject.c	1011	1019	gen_sizeof	gen_sizeof(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	gen-sizeof-slots	
 Objects/genobject.c	1096	1115	make_gen	make_gen(PyTypeObject *type, PyFunctionObject *func)	modelled	gen-make-coro-kinds	
 Objects/genobject.c	1118	1162	_Py_MakeCoro	_Py_MakeCoro(PyFunctionObject *func)	modelled	gen-make-coro-kinds	
-Objects/genobject.c	1165	1199	gen_new_with_qualname	gen_new_with_qualname(PyTypeObject *type, PyFrameObject *f, PyObject *name, PyObject *qualname)	todo		awaiting re-review: gen-new-from-frame
-Objects/genobject.c	1202	1205	PyGen_NewWithQualName	PyGen_NewWithQualName(PyFrameObject *f, PyObject *name, PyObject *qualname)	todo		awaiting re-review: gen-new-from-frame
-Objects/genobject.c	1208	1211	PyGen_New	PyGen_New(PyFrameObject *f)	todo		awaiting re-review: gen-new-from-frame
+Objects/genobject.c	1165	1199	gen_new_with_qualname	gen_new_with_qualname(PyTypeObject *type, PyFrameObject *f, PyObject *name, PyObject *qualname)	modelled	gen-new-from-frame	
+Objects/genobject.c	1202	1205	PyGen_NewWithQualName	PyGen_NewWithQualName(PyFrameObject *f, PyObject *name, PyObject *qualname)	modelled	gen-new-from-frame	
+Objects/genobject.c	1208	1211	PyGen_New	PyGen_New(PyFrameObject *f)	modelled	gen-new-from-frame	
 Objects/genobject.c	1226	1235	gen_is_coroutine	gen_is_coroutine(PyObject *o)	modelled	gen-awaitable-iter-outcomes	
 Objects/genobject.c	1246	1284	_PyCoro_GetAwaitableIter	_PyCoro_GetAwaitableIter(PyObject *o)	modelled	gen-awaitable-iter-outcomes	
-Objects/genobject.c	1287	1292	coro_repr	coro_repr(PyObject *self)	todo		awaiting re-review: gen-repr-outcomes
-Objects/genobject.c	1295	1304	coro_await	coro_await(PyObject *coro)	todo		awaiting re-review: gen-coro-wrapper-outcomes
-Objects/genobject.c	1307	1310	cr_getframe	cr_getframe(PyObject *coro, void *Py_UNUSED(ignored))	todo		awaiting re-review: gen-frame-attr
-Objects/genobject.c	1313	1316	cr_getcode	cr_getcode(PyObject *coro, void *Py_UNUSED(ignored))	todo		awaiting re-review: gen-code-attr
-Objects/genobject.c	1319	1336	cr_getstate	cr_getstate(PyObject *self, void *Py_UNUSED(ignored))	todo		awaiting re-review: gen-state-attrs
+Objects/genobject.c	1287	1292	coro_repr	coro_repr(PyObject *self)	modelled	gen-repr-outcomes	
+Objects/genobject.c	1295	1304	coro_await	coro_await(PyObject *coro)	modelled	gen-coro-wrapper-outcomes	
+Objects/genobject.c	1307	1310	cr_getframe	cr_getframe(PyObject *coro, void *Py_UNUSED(ignored))	modelled	gen-frame-attr	
+Objects/genobject.c	1313	1316	cr_getcode	cr_getcode(PyObject *coro, void *Py_UNUSED(ignored))	modelled	gen-code-attr	
+Objects/genobject.c	1319	1336	cr_getstate	cr_getstate(PyObject *self, void *Py_UNUSED(ignored))	modelled	gen-state-attrs	
 Objects/genobject.c	1446	1452	coro_wrapper_dealloc	coro_wrapper_dealloc(PyObject *self)	excluded		no-behaviour: releases the reference to the coroutine
-Objects/genobject.c	1455	1459	coro_wrapper_iternext	coro_wrapper_iternext(PyObject *self)	todo		awaiting re-review: gen-coro-wrapper-outcomes
-Objects/genobject.c	1462	1466	coro_wrapper_send	coro_wrapper_send(PyObject *self, PyObject *arg)	todo		awaiting re-review: gen-coro-wrapper-outcomes
-Objects/genobject.c	1469	1473	coro_wrapper_throw	coro_wrapper_throw(PyObject *self, PyObject *const *args, Py_ssize_t nargs)	todo		awaiting re-review: gen-coro-wrapper-outcomes
-Objects/genobject.c	1476	1480	coro_wrapper_close	coro_wrapper_close(PyObject *self, PyObject *args)	todo		awaiting re-review: gen-coro-wrapper-outcomes
+Objects/genobject.c	1455	1459	coro_wrapper_iternext	coro_wrapper_iternext(PyObject *self)	modelled	gen-coro-wrapper-outcomes	
+Objects/genobject.c	1462	1466	coro_wrapper_send	coro_wrapper_send(PyObject *self, PyObject *arg)	modelled	gen-coro-wrapper-outcomes	
+Objects/genobject.c	1469	1473	coro_wrapper_throw	coro_wrapper_throw(PyObject *self, PyObject *const *args, Py_ssize_t nargs)	modelled	gen-coro-wrapper-outcomes	
+Objects/genobject.c	1476	1480	coro_wrapper_close	coro_wrapper_close(PyObject *self, PyObject *args)	modelled	gen-coro-wrapper-outcomes	
 Objects/genobject.c	1483	1488	coro_wrapper_traverse	coro_wrapper_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal
 Objects/genobject.c	1541	1570	_PyCoro_ComputeOrigin	_PyCoro_ComputeOrigin(int origin_depth, _PyInterpreterFrame *current_frame)	modelled	gen-cr-origin-take	
-Objects/genobject.c	1573	1595	PyCoro_New	PyCoro_New(PyFrameObject *f, PyObject *name, PyObject *qualname)	todo		awaiting re-review: gen-new-from-frame
+Objects/genobject.c	1573	1595	PyCoro_New	PyCoro_New(PyFrameObject *f, PyObject *name, PyObject *qualname)	modelled	gen-new-from-frame	
 Objects/genobject.c	1651	1656	async_gen_traverse	async_gen_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal
-Objects/genobject.c	1660	1665	async_gen_repr	async_gen_repr(PyObject *self)	todo		awaiting re-review: gen-repr-outcomes
+Objects/genobject.c	1660	1665	async_gen_repr	async_gen_repr(PyObject *self)	modelled	gen-repr-outcomes	
 Objects/genobject.c	1669	1702	async_gen_init_hooks	async_gen_init_hooks(PyAsyncGenObject *o)	modelled	gen-async-init-hooks-outcomes	
 Objects/genobject.c	1706	1713	async_gen_anext	async_gen_anext(PyObject *self)	modelled	gen-async-methods-outcomes	
 Objects/genobject.c	1717	1724	async_gen_asend	async_gen_asend(PyObject *op, PyObject *arg)	modelled	gen-async-methods-outcomes	
 Objects/genobject.c	1728	1735	async_gen_aclose	async_gen_aclose(PyObject *op, PyObject *arg)	modelled	gen-async-methods-outcomes	
 Objects/genobject.c	1738	1753	async_gen_athrow	async_gen_athrow(PyObject *op, PyObject *args)	modelled	gen-async-methods-outcomes	
-Objects/genobject.c	1756	1759	ag_getframe	ag_getframe(PyObject *ag, void *Py_UNUSED(ignored))	todo		awaiting re-review: gen-frame-attr
-Objects/genobject.c	1762	1765	ag_getcode	ag_getcode(PyObject *gen, void *Py_UNUSED(ignored))	todo		awaiting re-review: gen-code-attr
-Objects/genobject.c	1768	1785	ag_getstate	ag_getstate(PyObject *self, void *Py_UNUSED(ignored))	todo		awaiting re-review: gen-state-attrs
-Objects/genobject.c	1895	1909	PyAsyncGen_New	PyAsyncGen_New(PyFrameObject *f, PyObject *name, PyObject *qualname)	todo		awaiting re-review: gen-new-from-frame
+Objects/genobject.c	1756	1759	ag_getframe	ag_getframe(PyObject *ag, void *Py_UNUSED(ignored))	modelled	gen-frame-attr	
+Objects/genobject.c	1762	1765	ag_getcode	ag_getcode(PyObject *gen, void *Py_UNUSED(ignored))	modelled	gen-code-attr	
+Objects/genobject.c	1768	1785	ag_getstate	ag_getstate(PyObject *self, void *Py_UNUSED(ignored))	modelled	gen-state-attrs	
+Objects/genobject.c	1895	1909	PyAsyncGen_New	PyAsyncGen_New(PyFrameObject *f, PyObject *name, PyObject *qualname)	modelled	gen-new-from-frame	
 Objects/genobject.c	1912	1938	async_gen_unwrap_value	async_gen_unwrap_value(PyAsyncGenObject *gen, PyObject *result)	modelled	gen-async-unwrap-outcomes	
 Objects/genobject.c	1945	1961	async_gen_asend_dealloc	async_gen_asend_dealloc(PyObject *self)	modelled	gen-dealloc-finalizers	
 Objects/genobject.c	1964	1970	async_gen_asend_traverse	async_gen_asend_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal
