@@ -4879,6 +4879,16 @@ def functools_crow_gen(rng):
                 return rng.choice([0, 1, "raise", "empty", "full"])
             return rng.choice(["ci"] * 6 + ["ciraise"])
         names = ["user_function", "maxsize", "typed", "cache_info_type"]
+        if rng.random() < .25:
+            # Conversion order against a later missing argument (getargs.c:1846-1875): typed converted at position 3
+            # before cache_info_type is found missing, and typed by keyword never reached when maxsize is missing.
+            if rng.random() < .6:
+                pos = [tok(0), tok(1), rng.choice(["raise", "raise", 0, 1, "empty"])]
+                kw = [] if rng.random() < .6 else [[rng.choice(["bogus", "cache_info", "typed"]), rng.choice([0, 1]), 1]]
+            else:
+                pos = [tok(0)]
+                kw = [["typed", rng.choice([0, 0, 1, 2]), rng.choice(["raise", "raise", 0, 1])]]
+            return {"fn": "functools.crow_lru_new", "pos": pos, "kw": kw, "calls": []}
         npos = rng.choice([0, 1, 2, 3, 4, 4, 4, 5])
         pos = [tok(i) if i < 4 else 7 for i in range(npos)]
         kwn = [n for n in names[npos:] if rng.random() < .85]

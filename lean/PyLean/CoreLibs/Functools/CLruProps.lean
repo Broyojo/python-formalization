@@ -35,7 +35,12 @@ with the same message, for every `typed` whose truth does not raise and every `m
 * takes its arguments by keyword too, in any order (`PyArg_ParseTupleAndKeywords` looks each name up), so the call with
   every argument named, or with the last two named in reverse order, is the positional call; a missing argument, or one
   under another name, is "lru_cache() missing required argument '<name>' (pos <i>)", after the conversions before it; and
-  the error of a `str` subclass keyword's `__eq__` run by the lookup propagates. -/
+  the error of a `str` subclass keyword's `__eq__` run by the lookup propagates;
+* converts each argument as the loop of `vgetargskeywords_impl` reaches it (Python/getargs.c:1846-1855) and reports a
+  missing one only when the loop reaches that one (:1857-1875): so `lru_cache(f, 1, x)` with a raising `x.__bool__`
+  raises that error, not "missing required argument 'cache_info_type'", also with a misnamed fourth keyword; and
+  `lru_cache(f, typed=x)` is "missing required argument 'maxsize' (pos 2)" whatever `x.__bool__` does, since `typed` is
+  never reached. -/
 def LruNewTwins : Prop :=
   ∀ (α : Type) (O : LruArgOps α) (E : KEnv Unit) (eq0 : α → Py Bool) (intOf : α → Option Int) (func maxsize typed cit : α),
     ((∀ b, O.truth typed = .ok b →
@@ -77,11 +82,17 @@ def LruNewTwins : Prop :=
           .error (.typeError "lru_cache() missing required argument 'cache_info_type' (pos 4)")) ∧
       (∀ (k : KKey) e, k.exact = false → k.hash = .str "cache_info_type" →
         (E.eq k ⟨0, "cache_info_type", true, .str "cache_info_type"⟩ ()).1 = .error e →
-        lruNewC O E [func, maxsize, typed] [(k, cit)] = .error e))
+        lruNewC O E [func, maxsize, typed] [(k, cit)] = .error e)) ∧
+    (∀ e, O.truth typed = .error e →
+      lruNewC O E [func, maxsize, typed] [] = .error e ∧
+      (∀ (i : Nat) (s : String), s ≠ "cache_info_type" →
+        lruNewC O E [func, maxsize, typed] [(⟨i, s, true, .str s⟩, cit)] = .error e)) ∧
+    (∀ i : Nat, lruNewC O E [func] [(⟨i, "typed", true, .str "typed"⟩, typed)] =
+      .error (.typeError "lru_cache() missing required argument 'maxsize' (pos 2)"))
 
 theorem lruNewTwins_proven : LruNewTwins := by
   intro α O E eq0 intOf func maxsize typed cit
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro b hb hm
     refine ⟨fun hc => ?_, fun hc => ?_⟩
     · constructor
@@ -159,6 +170,16 @@ theorem lruNewTwins_proven : LruNewTwins := by
     · intro k e hx hh he
       simp [lruNewC, parseReq, parseReqLoop, lruKeywords, lruConv, kLookupStr, hb, hx, hh, he, bind, Except.bind,
         pure, Except.pure, Except.map]
+  · intro e he
+    refine ⟨?_, ?_⟩
+    · simp [lruNewC, parseReq, parseReqLoop, lruKeywords, lruConv, he, bind, Except.bind, pure, Except.pure,
+        Except.map]
+    · intro i s hs
+      simp [lruNewC, parseReq, parseReqLoop, lruKeywords, lruConv, he, bind, Except.bind, pure, Except.pure,
+        Except.map]
+  · intro i
+    simp [lruNewC, parseReq, parseReqLoop, lruKeywords, lruConv, kLookupStr, bind, Except.bind, pure, Except.pure]
+    rfl
 
 /-- `cache_info()` reports the same `CacheInfo` in C (Modules/_functoolsmodule.c:1770-1786) and Python
 (Lib/functools.py:718-721) for every pair of wrappers that describe the same cache: `maxsize=None` for the unbounded
