@@ -1234,4 +1234,378 @@ theorem readintoCSpec_proven : ReadintoCSpec :=
   ⟨stepOp_readintoObj, stepOp_readinto, readinto_init_err, readinto_eq, readintoLocked_eq,
     fun one => readintoLoop_bound one, readinto1_once, readinto1_tail⟩
 
+/-! ### `_buffered_readline` (bufferedio.c:1205-1311) and `_io__Buffered_readline_impl` -/
+
+theorem findIdx_some (l : List Nat) (c : Nat) : ∀ i, findIdx? l c = some i →
+    c ∉ l.take i ∧ i < l.length := by
+  induction l with
+  | nil => intro i h; simp [findIdx?] at h
+  | cons x xs ih =>
+    intro i h
+    unfold findIdx? at h
+    by_cases hx : x = c
+    · simp only [hx, ite_true, Option.some.injEq] at h
+      subst h; simp
+    · simp only [hx, ite_false, Option.map_eq_some_iff] at h
+      obtain ⟨j, hj, rfl⟩ := h
+      obtain ⟨h1, h2⟩ := ih j hj
+      refine ⟨?_, by simp; omega⟩
+      simp only [List.take_succ_cons, List.mem_cons, not_or]
+      exact ⟨fun e => hx e.symm, h1⟩
+
+theorem findIdx_none (l : List Nat) (c : Nat) : findIdx? l c = none → c ∉ l := by
+  induction l with
+  | nil => intro _; simp
+  | cons x xs ih =>
+    intro h
+    unfold findIdx? at h
+    by_cases hx : x = c
+    · simp [hx] at h
+    · simp only [hx, ite_false, Option.map_eq_none_iff] at h
+      simp only [List.mem_cons, not_or]
+      exact ⟨fun e => hx e.symm, ih h⟩
+
+/-- A found line: everything before its last byte is free of `\n`. -/
+theorem take_line (l : List Nat) (i : Nat) (h : findIdx? l 10 = some i) (acc : List Nat) (ha : 10 ∉ acc) :
+    10 ∉ (acc ++ l.take (i + 1)).dropLast := by
+  obtain ⟨h1, h2⟩ := findIdx_some l 10 i h
+  have : l.take (i + 1) = l.take i ++ [l[i]] := by
+    rw [List.take_succ, List.getElem?_eq_getElem h2]; rfl
+  rw [this, ← List.append_assoc, List.dropLast_concat]
+  simp only [List.mem_append, not_or]
+  exact ⟨ha, h1⟩
+
+theorem locked_ok {α : Type} (m : BM α) (R : CH) (s s' : BufS) (a : α)
+    (h : BC2.locked m R s = (s', .ok a)) : ∃ s1 s2, m R s1 = (s2, .ok a) := by
+  unfold BC2.locked at h
+  obtain ⟨s1, u, -, h⟩ := BC2.bind_ok h
+  obtain ⟨s2, x, hx, h⟩ := BC2.bind_ok h
+  simp only [BC2.get_apply, Prod.mk.injEq, Except.ok.injEq] at hx
+  obtain ⟨rfl, rfl⟩ := hx
+  obtain ⟨s3, r, hr, h⟩ := BC2.bind_ok h
+  obtain ⟨s4, y, hy, h⟩ := BC2.bind_ok h
+  simp only [BC2.get_apply, Prod.mk.injEq, Except.ok.injEq] at hy
+  obtain ⟨rfl, rfl⟩ := hy
+  dsimp only at h
+  split at h
+  · obtain ⟨s5, z, h5, -⟩ := BC2.bind_ok h
+    exact absurd h5 (BC2.crash_not_ok _ _ _ _)
+  · obtain ⟨s6, w, -, h⟩ := BC2.bind_ok h
+    simp only [BC2.ofPy, Prod.mk.injEq] at h
+    obtain ⟨-, rfl⟩ := h
+    refine ⟨s1, (m R s1).1, ?_⟩
+    unfold BC2.attempt at hr
+    rcases hm : m R s1 with ⟨t, e | b⟩ <;> rw [hm] at hr <;> dsimp only at hr <;>
+      by_cases hc : t.crashed = true <;> simp [hc] at hr
+    simp [hr.2]
+
+
+theorem mem_dropLast {l : List Nat} {a : Nat} (h : a ∈ l.dropLast) : a ∈ l := by
+  induction l with
+  | nil => simp at h
+  | cons x xs ih =>
+    cases xs with
+    | nil => simp at h
+    | cons y ys =>
+      simp only [List.dropLast_cons₂, List.mem_cons] at h ⊢
+      rcases h with h | h
+      · exact Or.inl h
+      · exact Or.inr (by simpa using ih h)
+
+theorem slice_len (b : List Nat) (q : Nat) (n : Int) : ((slice b q n.toNat).length : Int) ≤ max n 0 := by
+  simp only [slice, List.length_take]; omega
+
+theorem readlineLoop_result : ∀ (fuel : Nat) (limit : Int) (acc : List Nat) (R : CH) (s s' : BufS) (r : List Nat),
+    10 ∉ acc → BC2.readlineLoop fuel limit acc R s = (s', .ok r) →
+    10 ∉ r.dropLast ∧ (0 ≤ limit → (r.length : Int) ≤ acc.length + limit) := by
+  intro fuel
+  induction fuel with
+  | zero => intro limit acc R s s' r _ h; simp [BC2.readlineLoop, BC2.thr] at h
+  | succ f ih =>
+    intro limit acc R s s' r ha h
+    unfold BC2.readlineLoop at h
+    obtain ⟨s1, u, -, h⟩ := BC2.bind_ok h
+    obtain ⟨s2, n, -, h⟩ := BC2.bind_ok h
+    by_cases hn : n ≤ 0
+    · simp only [hn, ite_true] at h
+      have := BC2.pure_ok h; subst this
+      refine ⟨fun hm => ha (mem_dropLast hm), fun _ => by omega⟩
+    · simp only [hn, ite_false] at h
+      obtain ⟨s3, u3, -, h⟩ := BC2.bind_ok h
+      obtain ⟨s4, s4', hg, h⟩ := BC2.bind_ok h
+      simp only [BC2.get_apply, Prod.mk.injEq, Except.ok.injEq] at hg
+      obtain ⟨rfl, rfl⟩ := hg
+      generalize hm : (if limit ≥ 0 ∧ n > limit then limit else n) = m at h
+      have hml : 0 ≤ limit → m ≤ limit := by intro hl; rw [← hm]; split <;> omega
+      have hseg := slice_len s3.buffer 0 m
+      try dsimp only at h
+      rcases hf : findIdx? (slice s3.buffer 0 m.toNat) 10 with _ | i
+      · simp only [hf] at h
+        have hno := findIdx_none _ 10 hf
+        have hm0 : 0 ≤ m := by rw [← hm]; split <;> omega
+        split at h
+        · obtain ⟨s5, u5, -, h⟩ := BC2.bind_ok h
+          have := BC2.pure_ok h; subst this
+          refine ⟨fun hmem => ?_, fun hl => ?_⟩
+          · have := mem_dropLast hmem
+            simp only [List.mem_append] at this
+            rcases this with h1 | h1
+            · exact ha h1
+            · exact hno h1
+          · simp only [List.length_append]; omega
+        · have ha' : 10 ∉ acc ++ slice s3.buffer 0 m.toNat := by
+            simp only [List.mem_append, not_or]; exact ⟨ha, hno⟩
+          obtain ⟨h1, h2⟩ := ih _ _ R _ _ _ ha' h
+          refine ⟨h1, fun hl => ?_⟩
+          have := h2 (by split <;> omega)
+          simp only [List.length_append] at this
+          split at this <;> omega
+      · simp only [hf] at h
+        obtain ⟨s5, u5, -, h⟩ := BC2.bind_ok h
+        have := BC2.pure_ok h; subst this
+        refine ⟨take_line _ i hf acc ha, fun hl => ?_⟩
+        have := findIdx_some _ 10 i hf
+        simp only [List.length_append, List.length_take]
+        have hm0 : 0 ≤ m := by rw [← hm]; split <;> omega
+        omega
+
+theorem readlineLocked_eq (n limit : Int) (seg : List Nat) (R : CH) (s : BufS) :
+    BC2.readlineLocked n limit seg R s =
+      let s1 : BufS := if n > 0 then { s with pos := s.pos + n } else s
+      match (if s1.writable then BC2.flushRewind R s1 else (s1, .ok ())) with
+      | (s2, .error e) => (s2, .error e)
+      | (s2, .ok ()) =>
+        BC2.readlineLoop (BC2.fuelOf s2) (if n > 0 ∧ limit ≥ 0 then limit - n else limit)
+          (if n > 0 then seg else []) R s2 := by
+  unfold BC2.readlineLocked
+  by_cases hp : n > 0
+  · simp only [hp, ite_true, true_and, BC2.bind_def, BC2.mod, BC2.get_apply]
+    by_cases hw : s.writable = true
+    · simp only [hw, ite_true, BC2.bind_def]
+      rcases BC2.flushRewind R _ with ⟨s2, e | u⟩ <;> rfl
+    · have e1 : (if ({ s with pos := s.pos + n } : BufS).writable = true then
+          BC2.flushRewind R { s with pos := s.pos + n } else ({ s with pos := s.pos + n }, Except.ok ())) =
+          ({ s with pos := s.pos + n }, .ok ()) := if_neg hw
+      rw [e1]
+      simp only [hw, Bool.false_eq_true, ite_false, BC2.pure_apply, BC2.get_apply, BC2.bind_def]
+  · simp only [hp, ite_false, false_and, BC2.bind_def, BC2.pure_apply, BC2.get_apply]
+    by_cases hw : s.writable = true
+    · simp only [hw, ite_true, BC2.bind_def]
+      rcases BC2.flushRewind R _ with ⟨s2, e | u⟩ <;> rfl
+    · have e1 : (if s.writable = true then BC2.flushRewind R s else (s, Except.ok ())) = (s, .ok ()) := if_neg hw
+      rw [e1]
+      simp only [hw, Bool.false_eq_true, ite_false, BC2.pure_apply, BC2.get_apply, BC2.bind_def]
+
+theorem readlineRaw_result (limit : Int) (R : CH) (s s' : BufS) (r : List Nat)
+    (h : BC2.readlineRaw limit R s = (s', .ok r)) :
+    10 ∉ r.dropLast ∧ (0 ≤ limit → (r.length : Int) ≤ limit) := by
+  unfold BC2.readlineRaw at h
+  obtain ⟨s1, u, -, h⟩ := BC2.bind_ok h
+  obtain ⟨s2, s2', hg, h⟩ := BC2.bind_ok h
+  simp only [BC2.get_apply, Prod.mk.injEq, Except.ok.injEq] at hg
+  obtain ⟨rfl, rfl⟩ := hg
+  obtain ⟨s3, u3, -, h⟩ := BC2.bind_ok h
+  generalize hm : (if limit ≥ 0 ∧ BC2.readahead s1 > limit then limit else BC2.readahead s1) = m at h
+  have hml : 0 ≤ limit → m ≤ limit := by intro hl; rw [← hm]; split <;> omega
+  have hseg := slice_len s1.buffer s1.pos.toNat m
+  dsimp only at h
+  rcases hf : findIdx? (slice s1.buffer s1.pos.toNat m.toNat) 10 with _ | i
+  · simp only [hf] at h
+    have hno := findIdx_none _ 10 hf
+    split at h
+    · obtain ⟨s5, u5, -, h⟩ := BC2.bind_ok h
+      have := BC2.pure_ok h; subst this
+      exact ⟨fun hmem => hno (mem_dropLast hmem), fun hl => by omega⟩
+    · next hnl =>
+      obtain ⟨t1, t2, h⟩ := locked_ok _ R _ _ _ h
+      rw [readlineLocked_eq] at h
+      dsimp only at h
+      split at h
+      · simp at h
+      · next s4 hfl =>
+        have hacc : 10 ∉ (if m > 0 then slice s1.buffer s1.pos.toNat m.toNat else []) := by
+          split
+          · exact hno
+          · simp
+        obtain ⟨h1, h2⟩ := readlineLoop_result _ _ _ R _ _ _ hacc h
+        refine ⟨h1, fun hl => ?_⟩
+        by_cases hp : m > 0
+        · have := h2 (by simp only [hp, true_and]; split <;> omega)
+          simp only [hp, ite_true, true_and] at this
+          split at this <;> omega
+        · have := h2 (by simp only [hp, false_and, ite_false]; omega)
+          simp only [hp, ite_false, false_and, List.length_nil] at this
+          omega
+  · simp only [hf] at h
+    obtain ⟨s5, u5, -, h⟩ := BC2.bind_ok h
+    have := BC2.pure_ok h; subst this
+    have := take_line _ i hf [] (by simp)
+    refine ⟨by simpa using this, fun hl => ?_⟩
+    have := findIdx_some _ 10 i hf
+    simp only [List.length_take]
+    omega
+
+
+theorem bufReadlineRaw_eq (limit : Int) (R : CH) (s : BufS) :
+    BC2.readlineRaw limit R s =
+      match BC2.checkClosed "readline of closed file" R s with
+      | (s1, .error e) => (s1, .error e)
+      | (s1, .ok ()) =>
+        let n := if limit ≥ 0 ∧ BC2.readahead s1 > limit then limit else BC2.readahead s1
+        match BC2.bufCopy s1.pos n R s1 with
+        | (s2, .error e) => (s2, .error e)
+        | (s2, .ok ()) =>
+          let seg := slice s1.buffer s1.pos.toNat n.toNat
+          match findIdx? seg 10 with
+          | some i => ({ s2 with pos := s2.pos + i + 1 }, .ok (seg.take (i + 1)))
+          | none =>
+            if n = limit then ({ s2 with pos := s2.pos + n }, .ok seg)
+            else BC2.locked (BC2.readlineLocked n limit seg) R s2 := by
+  unfold BC2.readlineRaw
+  rw [BC2.bind_def]
+  rcases BC2.checkClosed "readline of closed file" R s with ⟨s1, e | u⟩
+  · rfl
+  · simp only [BC2.bind_def, BC2.get_apply]
+    rcases BC2.bufCopy _ _ R s1 with ⟨s2, e | u⟩
+    · rfl
+    · dsimp only
+      rcases findIdx? (slice s1.buffer s1.pos.toNat
+        (if limit ≥ 0 ∧ BC2.readahead s1 > limit then limit else BC2.readahead s1).toNat) 10 with _ | i
+      · dsimp only
+        by_cases hq : (if limit ≥ 0 ∧ BC2.readahead s1 > limit then limit else BC2.readahead s1) = limit
+        · rw [if_pos hq, if_pos hq]; simp [BC2.mod, BC2.bind_def, BC2.pure_apply]
+        · rw [if_neg hq, if_neg hq]
+      · simp [BC2.mod, BC2.bind_def, BC2.pure_apply]
+
+theorem readlineLoop_step (fuel : Nat) (limit : Int) (acc : List Nat) (R : CH) (s : BufS) :
+    BC2.readlineLoop (fuel + 1) limit acc R s =
+      match BC2.fillBuffer R { s with readEnd := -1 } with
+      | (s2, .error e) => (s2, .error e)
+      | (s2, .ok n) =>
+        if n ≤ 0 then (s2, .ok acc) else
+        let m := if limit ≥ 0 ∧ n > limit then limit else n
+        match BC2.bufCopy 0 m R s2 with
+        | (s3, .error e) => (s3, .error e)
+        | (s3, .ok ()) =>
+          let seg := slice s3.buffer 0 m.toNat
+          match findIdx? seg 10 with
+          | some i => ({ s3 with pos := i + 1 }, .ok (acc ++ seg.take (i + 1)))
+          | none =>
+            if m = limit then ({ s3 with pos := m }, .ok (acc ++ seg))
+            else BC2.readlineLoop fuel (if limit ≥ 0 then limit - m else limit) (acc ++ seg) R s3 := by
+  rw [BC2.readlineLoop]
+  simp only [BC2.resetRead, BC2.mod, BC2.bind_def]
+  rcases BC2.fillBuffer R _ with ⟨s2, e | n⟩
+  · rfl
+  · dsimp only
+    by_cases hn : n ≤ 0
+    · simp [hn, BC2.pure_apply]
+    · simp only [hn, ite_false, BC2.bind_def]
+      rcases BC2.bufCopy _ _ R s2 with ⟨s3, e | u⟩
+      · rfl
+      · simp only [BC2.get_apply]
+        rcases findIdx? (slice s3.buffer 0
+          (if limit ≥ 0 ∧ n > limit then limit else n).toNat) 10 with _ | i
+        · dsimp only
+          by_cases hq : (if limit ≥ 0 ∧ n > limit then limit else n) = limit
+          · rw [if_pos hq, if_pos hq]; simp [BC2.mod, BC2.bind_def, BC2.pure_apply]
+          · rw [if_neg hq, if_neg hq]
+        · simp [BC2.bind_def, BC2.pure_apply, BC2.mod]
+
+theorem stepOp_readline (n : Option Int) (R : CH) (s : BufS) (hr : s.readable = true) :
+    BC2.stepOp (.readline n) R s =
+      match optSsize (-1) n with
+      | .error e => (s, .error e)
+      | .ok l =>
+        if s.ok then
+          match BC2.readlineRaw l R s with
+          | (s1, .error e) => (s1, .error e)
+          | (s1, .ok r) => (s1, .ok (.bytes r))
+        else (s, .error (BC2.initErr s)) := by
+  simp only [BC2.stepOp, BC2.bind_def, BC2.get_apply, hr, Bool.not_true, Bool.false_eq_true, ite_false]
+  rcases optSsize (-1) n with e | l
+  · rfl
+  · simp only [BC2.wrapArg]
+    by_cases hk : s.ok = true
+    · simp only [hk, ite_true, BC2.bind_def, BC2.checkInit_ok R s hk]
+      rcases BC2.readlineRaw l R s with ⟨s1, e | r⟩ <;> rfl
+    · have hk' : s.ok = false := by simpa using hk
+      simp only [hk', Bool.false_eq_true, ite_false, BC2.bind_def, BC2.checkInit_err R s hk']
+
+
+/-- `_io__Buffered_readline_impl` (bufferedio.c:1320-1326) with its converter and
+`_buffered_readline` (:1205-1311), whole body, for every state, limit and re-entry handler:
+
+1. on a readable object, `readline(size)`: `_Py_convert_optional_to_ssize_t` (`None` is -1, an
+   int outside `Py_ssize_t` raises `OverflowError("cannot fit 'int' into an index-sized
+   integer")`), then `CHECK_INITIALIZED` (:1324), then `_buffered_readline` (:1325), its bytes
+   returned;
+2. `CHECK_CLOSED`, the unlocked scan of at most `limit` buffered bytes (`limit >= 0`): the line
+   through a newline, or those bytes when there are `limit` of them, `pos` advanced past what is
+   returned; else the locked part;
+3. the locked part: the buffered bytes are the first chunk, a writable object flushes and
+   rewinds, then the loop;
+4. one pass of the loop: the read buffer dropped, a fill (failure propagates; 0 or `None` ends
+   it with the chunks so far), at most `limit` new bytes scanned: the line through a newline
+   (`pos` after it), or `limit` reached (`pos = n`), or a new chunk and the next pass with
+   `limit - n`;
+5. whatever it returns contains no newline before its last byte, and at most `limit` bytes
+   when `limit >= 0`. -/
+def ReadlineCSpec : Prop :=
+  (∀ (n : Option Int) (R : CH) (s : BufS), s.readable = true →
+    BC2.stepOp (.readline n) R s =
+      match optSsize (-1) n with
+      | .error e => (s, .error e)
+      | .ok l =>
+        if s.ok then
+          match BC2.readlineRaw l R s with
+          | (s1, .error e) => (s1, .error e)
+          | (s1, .ok r) => (s1, .ok (.bytes r))
+        else (s, .error (BC2.initErr s))) ∧
+  (∀ (limit : Int) (R : CH) (s : BufS),
+    BC2.readlineRaw limit R s =
+      match BC2.checkClosed "readline of closed file" R s with
+      | (s1, .error e) => (s1, .error e)
+      | (s1, .ok ()) =>
+        let n := if limit ≥ 0 ∧ BC2.readahead s1 > limit then limit else BC2.readahead s1
+        match BC2.bufCopy s1.pos n R s1 with
+        | (s2, .error e) => (s2, .error e)
+        | (s2, .ok ()) =>
+          let seg := slice s1.buffer s1.pos.toNat n.toNat
+          match findIdx? seg 10 with
+          | some i => ({ s2 with pos := s2.pos + i + 1 }, .ok (seg.take (i + 1)))
+          | none =>
+            if n = limit then ({ s2 with pos := s2.pos + n }, .ok seg)
+            else BC2.locked (BC2.readlineLocked n limit seg) R s2) ∧
+  (∀ (n limit : Int) (seg : List Nat) (R : CH) (s : BufS),
+    BC2.readlineLocked n limit seg R s =
+      let s1 : BufS := if n > 0 then { s with pos := s.pos + n } else s
+      match (if s1.writable then BC2.flushRewind R s1 else (s1, .ok ())) with
+      | (s2, .error e) => (s2, .error e)
+      | (s2, .ok ()) =>
+        BC2.readlineLoop (BC2.fuelOf s2) (if n > 0 ∧ limit ≥ 0 then limit - n else limit)
+          (if n > 0 then seg else []) R s2) ∧
+  (∀ (fuel : Nat) (limit : Int) (acc : List Nat) (R : CH) (s : BufS),
+    BC2.readlineLoop (fuel + 1) limit acc R s =
+      match BC2.fillBuffer R { s with readEnd := -1 } with
+      | (s2, .error e) => (s2, .error e)
+      | (s2, .ok n) =>
+        if n ≤ 0 then (s2, .ok acc) else
+        let m := if limit ≥ 0 ∧ n > limit then limit else n
+        match BC2.bufCopy 0 m R s2 with
+        | (s3, .error e) => (s3, .error e)
+        | (s3, .ok ()) =>
+          let seg := slice s3.buffer 0 m.toNat
+          match findIdx? seg 10 with
+          | some i => ({ s3 with pos := i + 1 }, .ok (acc ++ seg.take (i + 1)))
+          | none =>
+            if m = limit then ({ s3 with pos := m }, .ok (acc ++ seg))
+            else BC2.readlineLoop fuel (if limit ≥ 0 then limit - m else limit) (acc ++ seg) R s3) ∧
+  (∀ (limit : Int) (R : CH) (s s' : BufS) (r : List Nat),
+    BC2.readlineRaw limit R s = (s', .ok r) →
+    10 ∉ r.dropLast ∧ (0 ≤ limit → (r.length : Int) ≤ limit))
+
+theorem readlineCSpec_proven : ReadlineCSpec :=
+  ⟨stepOp_readline, bufReadlineRaw_eq, readlineLocked_eq, readlineLoop_step, readlineRaw_result⟩
+
 end PyLean.PyIO

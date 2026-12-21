@@ -1123,7 +1123,12 @@ body runs: no `CHECK_INITIALIZED`, no call, no change. -/
 def readintoArgErr (a : Atom) (one : Bool) : BM Val :=
   thr (.typeError s!"{if one then "readinto1" else "readinto"}() argument must be read-write bytes-like object, not {badArgName a}")
 
-/-- The loop of `_buffered_readline`, bufferedio.c:1263-1298. -/
+/-- The loop of `_buffered_readline`, bufferedio.c:1263-1298: the read buffer dropped (:1264),
+`_bufferedreader_fill_buffer` (:1265; `-1` is a failure, which propagates, :1266-1267; `0` or
+`-2` ends the loop, :1268-1269, and the chunks so far are joined, :1300-1304), at most `limit`
+bytes of what it read (:1270-1271) scanned for a newline: found, the line through it is the last
+chunk and `pos` is after it (:1272-1282); else the bytes are a chunk, and `n == limit` ends the
+loop with `pos = n` (:1284-1290), else `limit` shrinks by `n` (:1291-1297). -/
 def readlineLoop : Nat → Int → List Nat → BM (List Nat)
   | 0, _, _ => thr .modelFuel
   | fuel + 1, limit, acc => do
@@ -1145,8 +1150,23 @@ def readlineLoop : Nat → Int → List Nat → BM (List Nat)
       else
         readlineLoop fuel (if limit ≥ 0 then limit - n else limit) (acc ++ seg)
 
-/-- `_buffered_readline`, bufferedio.c:1205-1311: the buffered part is scanned
-before the lock is taken. -/
+/-- The locked part of `_buffered_readline` (bufferedio.c:1240-1306), after the unlocked scan
+of the `n` buffered bytes `seg` found no newline: the `n > 0` bytes become the first chunk,
+`pos` advances and `limit` shrinks by `n` (:1243-1255), a writable object's
+`buffered_flush_and_rewind_unlocked` (:1256-1261, failure propagates), then the loop. -/
+def readlineLocked (n limit : Int) (seg : List Nat) : BM (List Nat) := do
+  let acc := if n > 0 then seg else []
+  let limit := if n > 0 ∧ limit ≥ 0 then limit - n else limit
+  if n > 0 then mod fun s => { s with pos := s.pos + n }
+  let s ← get
+  if s.writable then flushRewind
+  let s ← get
+  readlineLoop (fuelOf s) limit acc
+
+/-- `_buffered_readline`, bufferedio.c:1205-1311: `CHECK_CLOSED` (:1213); the buffered bytes,
+at most `limit` of them when `limit >= 0` (:1218-1220), are scanned before the lock is taken:
+a newline returns the line through it (:1221-1228), `n == limit` returns the `n` bytes
+(:1229-1234), else the locked part (`ENTER_BUFFERED`, :1236-1237; `LEAVE_BUFFERED`, :1307). -/
 def readlineRaw (limit : Int) : BM (List Nat) := do
   checkClosed "readline of closed file"
   let s ← get
@@ -1163,14 +1183,7 @@ def readlineRaw (limit : Int) : BM (List Nat) := do
       mod fun s => { s with pos := s.pos + n }
       pure seg
     else
-      locked do
-        let acc := if n > 0 then seg else []
-        let limit := if n > 0 ∧ limit ≥ 0 then limit - n else limit
-        if n > 0 then mod fun s => { s with pos := s.pos + n }
-        let s ← get
-        if s.writable then flushRewind
-        let s ← get
-        readlineLoop (fuelOf s) limit acc
+      locked (readlineLocked n limit seg)
 
 /-- `_bufferedreader_peek_unlocked`, bufferedio.c:1893-1918. -/
 def peekUnlocked : BM Val := do
