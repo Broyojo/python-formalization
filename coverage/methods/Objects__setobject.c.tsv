@@ -6,9 +6,9 @@ Objects/setobject.c	172	193	set_compare_frozenset	set_compare_frozenset(PySetObj
 Objects/setobject.c	196	207	set_zero_table	set_zero_table(setentry *table, size_t size)	excluded		no-behaviour: memset of a table, the zeroing `newsize` slots that the model's fresh table is
 Objects/setobject.c	221	248	set_do_lookup	set_do_lookup(PySetObject *so, setentry *table, size_t mask, PyObject *key, Py_hash_t hash, setentry **epp, compare_func compare_entry)	modelled	set-contains-body,set-probe-failure,set-table-refines	
 Objects/setobject.c	253	335	set_add_entry_takeref	set_add_entry_takeref(PySetObject *so, PyObject *key, Py_hash_t hash)	modelled	set-add-restart,set-add-restarts-on-resize,set-add-step-branches,set-add-trusts-yes,set-probe-failure,set-table-refines	
-Objects/setobject.c	338	343	set_add_entry	set_add_entry(PySetObject *so, PyObject *key, Py_hash_t hash)	todo		awaiting re-review: set-add-body
+Objects/setobject.c	338	343	set_add_entry	set_add_entry(PySetObject *so, PyObject *key, Py_hash_t hash)	todo		withdrawn: No Lean definition of its own (setAddEntry models set_add_entry_takeref, row 253); SetAddBody's third conjunct is setAddEntry_spec restated, an alias of another row's theorem, as the old note said.
 Objects/setobject.c	346	359	set_unhashable_type	set_unhashable_type(PyObject *key)	modelled	set-contains-retry,set-unhashable-type	
-Objects/setobject.c	362	373	_PySet_AddTakeRef	_PySet_AddTakeRef(PySetObject *so, PyObject *key)	todo		awaiting re-review: set-add-body
+Objects/setobject.c	362	373	_PySet_AddTakeRef	_PySet_AddTakeRef(PySetObject *so, PyObject *key)	todo		withdrawn: No Lean definition of its own: the entry credits it through setAddImpl = setAddKey, which is set_add_key's model, and SetAddBody restates SetHashFailure and setAddEntry_spec; an alias restated as a conjunct is not coverage.
 Objects/setobject.c	376	408	set_table_resize	Internal routine used by set_table_resize() to insert an item which is known to be absent from the set. Besides the performance benefit, there is also safety benefit since using set_add_entry() risks making a callback in the middle of a set_table_resize(), see issue 1456209. The caller is responsible for updating the key's reference count and the setobject's fill and used fields. */ static void set_insert_clean(setentry *table, size_t mask, PyObject *key, Py_hash_t hash)	modelled	set-table-refines	
 Objects/setobject.c	414	433	set_lookkey	set_lookkey(PySetObject *so, PyObject *key, Py_hash_t hash, setentry **epp)	modelled	set-lookkey-body,set-probe-failure,set-table-refines	
 Objects/setobject.c	437	464	set_lookkey_threadsafe	set_lookkey_threadsafe(PySetObject *so, PyObject *key, Py_hash_t hash)	excluded		platform: free-threaded build only (Py_GIL_DISABLED); the GIL build the model covers has no such code
@@ -23,8 +23,8 @@ Objects/setobject.c	634	643	set_empty_to_minsize	set_empty_to_minsize(PySetObjec
 Objects/setobject.c	646	694	set_clear_internal	set_clear_internal(PyObject *self)	modelled	set-clear	
 Objects/setobject.c	710	731	set_next	set_next(PySetObject *so, Py_ssize_t *pos_ptr, setentry **entry_ptr)	modelled	set-iter-order	
 Objects/setobject.c	734	754	set_dealloc	set_dealloc(PyObject *self)	modelled	set-dealloc-order	
-Objects/setobject.c	757	808	set_repr_lock_held	set_repr_lock_held(PySetObject *so)	todo		awaiting re-review: set-repr-body
-Objects/setobject.c	811	819	set_repr	set_repr(PyObject *self)	todo		awaiting re-review: set-repr-body
+Objects/setobject.c	757	808	set_repr_lock_held	set_repr_lock_held(PySetObject *so)	modelled	set-repr-body	
+Objects/setobject.c	811	819	set_repr	set_repr(PyObject *self)	modelled	set-repr-body	
 Objects/setobject.c	822	826	set_len	set_len(PyObject *self)	excluded		trivial: returns so->used (FT_ATOMIC_LOAD_SSIZE_RELAXED) with no branch
 Objects/setobject.c	829	898	set_merge_lock_held	set_merge_lock_held(PySetObject *so, PyObject *otherset)	modelled	set-merge-refines	
 Objects/setobject.c	911	934	set_pop_impl	set_pop_impl(PySetObject *so) /*[clinic end generated code: output=4d65180f1271871b input=9296c84921125060]*/	modelled	set-pop	
@@ -35,78 +35,78 @@ Objects/setobject.c	1015	1027	frozenset_hash	frozenset_hash(PyObject *self)	mode
 Objects/setobject.c	1040	1047	setiter_dealloc	setiter_dealloc(PyObject *self)	excluded		no-behaviour: deallocation, runs when no reference remains
 Objects/setobject.c	1050	1055	setiter_traverse	setiter_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
 Objects/setobject.c	1058	1065	setiter_len	setiter_len(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	set-iter-len	
-Objects/setobject.c	1070	1085	setiter_reduce	setiter_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		awaiting re-review: setiter-reduce-body
+Objects/setobject.c	1070	1085	setiter_reduce	setiter_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	setiter-reduce-body	
 Objects/setobject.c	1095	1136	setiter_iternext	static PyObject *setiter_iternext(PyObject *self)	modelled	set-iter-len	
 Objects/setobject.c	1172	1184	set_iter	set_iter(PyObject *so)	modelled	set-iter-len	
-Objects/setobject.c	1187	1219	set_update_dict_lock_held	set_update_dict_lock_held(PySetObject *so, PyObject *other)	todo		awaiting re-review: set-update-body
+Objects/setobject.c	1187	1219	set_update_dict_lock_held	set_update_dict_lock_held(PySetObject *so, PyObject *other)	modelled	set-update-body	
 Objects/setobject.c	1222	1244	set_update_iterable_lock_held	set_update_iterable_lock_held(PySetObject *so, PyObject *other)	modelled	set-iter-routes,set-update-iterable-body,set-update-iterable-refines	
-Objects/setobject.c	1247	1256	set_update_lock_held	set_update_lock_held(PySetObject *so, PyObject *other)	todo		awaiting re-review: set-update-body
-Objects/setobject.c	1260	1281	set_update_local	set_update_local(PySetObject *so, PyObject *other)	todo		awaiting re-review: set-update-body
-Objects/setobject.c	1284	1317	set_update_internal	set_update_internal(PySetObject *so, PyObject *other)	todo		awaiting re-review: set-update-body
-Objects/setobject.c	1328	1340	set_update_impl	set_update_impl(PySetObject *so, PyObject * const *others, Py_ssize_t others_length) /*[clinic end generated code: output=017c781c992d5c23 input=ed5d78885b076636]*/	todo		awaiting re-review: set-update-body
-Objects/setobject.c	1351	1376	make_new_set_untracked	make_new_set_untracked(PyTypeObject *type, PyObject *iterable)	todo		awaiting re-review: set-construct-body
-Objects/setobject.c	1379	1386	make_new_set	make_new_set(PyTypeObject *type, PyObject *iterable)	todo		awaiting re-review: set-construct-body
-Objects/setobject.c	1389	1398	make_new_set_basetype_untracked	make_new_set_basetype_untracked(PyTypeObject *type, PyObject *iterable)	todo		awaiting re-review: set-construct-body
-Objects/setobject.c	1401	1408	make_new_set_basetype	make_new_set_basetype(PyTypeObject *type, PyObject *iterable)	todo		awaiting re-review: set-construct-body
-Objects/setobject.c	1412	1428	_PyFrozenSet_MaybeUntrack	_PyFrozenSet_MaybeUntrack(PyObject *op)	todo		awaiting re-review: frozenset-maybe-untrack-body
-Objects/setobject.c	1431	1446	make_new_frozenset	make_new_frozenset(PyTypeObject *type, PyObject *iterable)	todo		awaiting re-review: set-construct-body
-Objects/setobject.c	1449	1464	frozenset_new	frozenset_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		awaiting re-review: set-construct-body
-Objects/setobject.c	1467	1481	frozenset_vectorcall	frozenset_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	todo		awaiting re-review: set-construct-body
-Objects/setobject.c	1484	1487	set_new	set_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		awaiting re-review: set-construct-body
+Objects/setobject.c	1247	1256	set_update_lock_held	set_update_lock_held(PySetObject *so, PyObject *other)	modelled	set-update-body	
+Objects/setobject.c	1260	1281	set_update_local	set_update_local(PySetObject *so, PyObject *other)	modelled	set-update-body	
+Objects/setobject.c	1284	1317	set_update_internal	set_update_internal(PySetObject *so, PyObject *other)	modelled	set-update-body	
+Objects/setobject.c	1328	1340	set_update_impl	set_update_impl(PySetObject *so, PyObject * const *others, Py_ssize_t others_length) /*[clinic end generated code: output=017c781c992d5c23 input=ed5d78885b076636]*/	modelled	set-update-body	
+Objects/setobject.c	1351	1376	make_new_set_untracked	make_new_set_untracked(PyTypeObject *type, PyObject *iterable)	modelled	set-construct-body	
+Objects/setobject.c	1379	1386	make_new_set	make_new_set(PyTypeObject *type, PyObject *iterable)	modelled	set-construct-body	
+Objects/setobject.c	1389	1398	make_new_set_basetype_untracked	make_new_set_basetype_untracked(PyTypeObject *type, PyObject *iterable)	modelled	set-construct-body	
+Objects/setobject.c	1401	1408	make_new_set_basetype	make_new_set_basetype(PyTypeObject *type, PyObject *iterable)	modelled	set-construct-body	
+Objects/setobject.c	1412	1428	_PyFrozenSet_MaybeUntrack	_PyFrozenSet_MaybeUntrack(PyObject *op)	modelled	frozenset-maybe-untrack-body	
+Objects/setobject.c	1431	1446	make_new_frozenset	make_new_frozenset(PyTypeObject *type, PyObject *iterable)	modelled	set-construct-body	
+Objects/setobject.c	1449	1464	frozenset_new	frozenset_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	modelled	set-construct-body	
+Objects/setobject.c	1467	1481	frozenset_vectorcall	frozenset_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	todo		withdrawn: SetConstructBody pins only the two refusals of frozensetVectorcall315 (keywords, more than one argument); the 0- and 1-argument calls to make_new_frozenset(frozenset, iterable) are never stated, so a body that returned an empty frozenset, or an error, for every valid call passes.
+Objects/setobject.c	1484	1487	set_new	set_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	modelled	set-construct-body	
 Objects/setobject.c	1491	1497	copy_small_table	copy_small_table(setentry *dest, setentry *src)	excluded		platform: free-threaded build only (Py_GIL_DISABLED); the GIL build the model covers has no such code
-Objects/setobject.c	1512	1568	set_swap_bodies	set_swap_bodies(PySetObject *a, PySetObject *b)	todo		awaiting re-review: set-swap-bodies
+Objects/setobject.c	1512	1568	set_swap_bodies	set_swap_bodies(PySetObject *a, PySetObject *b)	modelled	set-swap-bodies	
 Objects/setobject.c	1571	1583	set_copy_untracked_lock_held	set_copy_untracked_lock_held(PySetObject *so)	modelled	set-copy-refines	
 Objects/setobject.c	1594	1602	set_copy_impl	set_copy_impl(PySetObject *so) /*[clinic end generated code: output=c9223a1e1cc6b041 input=c169a4fbb8209257]*/	modelled	set-copy-refines	
-Objects/setobject.c	1613	1620	frozenset_copy_impl	frozenset_copy_impl(PySetObject *so) /*[clinic end generated code: output=b356263526af9e70 input=fbf5bef131268dd7]*/	todo		awaiting re-review: set-construct-body
-Objects/setobject.c	1631	1636	set_clear_impl	set_clear_impl(PySetObject *so) /*[clinic end generated code: output=4e71d5a83904161a input=c6f831b366111950]*/	todo		awaiting re-review: set-capi-body
-Objects/setobject.c	1647	1671	set_union_impl	set_union_impl(PySetObject *so, PyObject * const *others, Py_ssize_t others_length) /*[clinic end generated code: output=b1bfa3d74065f27e input=55a2e81db6347a4f]*/	todo		awaiting re-review: set-union-body
-Objects/setobject.c	1674	1693	set_or	set_or(PyObject *self, PyObject *other)	todo		awaiting re-review: set-or-slot
-Objects/setobject.c	1696	1706	set_ior	set_ior(PyObject *self, PyObject *other)	todo		awaiting re-review: set-ior-slot
+Objects/setobject.c	1613	1620	frozenset_copy_impl	frozenset_copy_impl(PySetObject *so) /*[clinic end generated code: output=b356263526af9e70 input=fbf5bef131268dd7]*/	modelled	set-construct-body	
+Objects/setobject.c	1631	1636	set_clear_impl	set_clear_impl(PySetObject *so) /*[clinic end generated code: output=4e71d5a83904161a input=c6f831b366111950]*/	todo		withdrawn: No Lean definition of its own (pySetClear is PySet_Clear with its PySet_Check); the conjunct about the cleared set is SetClearSpec restated for set_clear_internal, so the old withdrawal (rfl on a thin definition) is not addressed.
+Objects/setobject.c	1647	1671	set_union_impl	set_union_impl(PySetObject *so, PyObject * const *others, Py_ssize_t others_length) /*[clinic end generated code: output=b1bfa3d74065f27e input=55a2e81db6347a4f]*/	modelled	set-union-body	
+Objects/setobject.c	1674	1693	set_or	set_or(PyObject *self, PyObject *other)	modelled	set-or-slot	
+Objects/setobject.c	1696	1706	set_ior	set_ior(PyObject *self, PyObject *other)	modelled	set-ior-slot	
 Objects/setobject.c	1709	1791	set_intersection	set_intersection(PySetObject *so, PyObject *other)	modelled	set-inter-iter-body,set-inter-iter-refines,set-inter-refines,set-intersection-branches	
-Objects/setobject.c	1802	1826	set_intersection_multi_impl	set_intersection_multi_impl(PySetObject *so, PyObject * const *others, Py_ssize_t others_length) /*[clinic end generated code: output=db9ff9f875132b6b input=36c7b615694cadae]*/	todo		awaiting re-review: set-intersection-multi-body
-Objects/setobject.c	1829	1839	set_intersection_update	set_intersection_update(PySetObject *so, PyObject *other)	todo		awaiting re-review: set-intersection-update-body
-Objects/setobject.c	1850	1864	set_intersection_update_multi_impl	set_intersection_update_multi_impl(PySetObject *so, PyObject * const *others, Py_ssize_t others_length) /*[clinic end generated code: output=d768b5584675b48d input=782e422fc370e4fc]*/	todo		awaiting re-review: set-intersection-multi-body
-Objects/setobject.c	1867	1879	set_and	set_and(PyObject *self, PyObject *other)	todo		awaiting re-review: set-and-slot
-Objects/setobject.c	1882	1898	set_iand	set_iand(PyObject *self, PyObject *other)	todo		awaiting re-review: set-intersection-update-body
+Objects/setobject.c	1802	1826	set_intersection_multi_impl	set_intersection_multi_impl(PySetObject *so, PyObject * const *others, Py_ssize_t others_length) /*[clinic end generated code: output=db9ff9f875132b6b input=36c7b615694cadae]*/	modelled	set-intersection-multi-body	
+Objects/setobject.c	1829	1839	set_intersection_update	set_intersection_update(PySetObject *so, PyObject *other)	modelled	set-intersection-update-body	
+Objects/setobject.c	1850	1864	set_intersection_update_multi_impl	set_intersection_update_multi_impl(PySetObject *so, PyObject * const *others, Py_ssize_t others_length) /*[clinic end generated code: output=d768b5584675b48d input=782e422fc370e4fc]*/	modelled	set-intersection-multi-body	
+Objects/setobject.c	1867	1879	set_and	set_and(PyObject *self, PyObject *other)	modelled	set-and-slot	
+Objects/setobject.c	1882	1898	set_iand	set_iand(PyObject *self, PyObject *other)	modelled	set-intersection-update-body	
 Objects/setobject.c	1911	1968	set_isdisjoint_impl	set_isdisjoint_impl(PySetObject *so, PyObject *other) /*[clinic end generated code: output=273493f2d57c565e input=32f8dcab5e0fc7d6]*/	modelled	set-disjoint-iter-refines,set-disjoint-refines,set-isdisjoint-branches,set-iter-routes	
-Objects/setobject.c	1971	2029	set_difference_update_internal	set_difference_update_internal(PySetObject *so, PyObject *other)	todo		awaiting re-review: set-diff-update-body
-Objects/setobject.c	2040	2057	set_difference_update_impl	set_difference_update_impl(PySetObject *so, PyObject * const *others, Py_ssize_t others_length) /*[clinic end generated code: output=04a22179b322cfe6 input=93ac28ba5b233696]*/	todo		awaiting re-review: set-diff-update-multi-body
-Objects/setobject.c	2060	2071	set_copy_and_difference_untracked	set_copy_and_difference_untracked(PySetObject *so, PyObject *other)	todo		awaiting re-review: set-difference-body
-Objects/setobject.c	2074	2147	set_difference_untracked	set_difference_untracked(PySetObject *so, PyObject *other)	todo		awaiting re-review: set-difference-body
-Objects/setobject.c	2159	2190	set_difference_multi_impl	set_difference_multi_impl(PySetObject *so, PyObject * const *others, Py_ssize_t others_length) /*[clinic end generated code: output=b0d33fb05d5477a7 input=e0fbedbf79d91d4e]*/	todo		awaiting re-review: set-difference-body
-Objects/setobject.c	2193	2207	set_sub	set_sub(PyObject *self, PyObject *other)	todo		awaiting re-review: set-sub-slot
-Objects/setobject.c	2210	2224	set_isub	set_isub(PyObject *self, PyObject *other)	todo		awaiting re-review: set-sub-slot
-Objects/setobject.c	2227	2255	set_symmetric_difference_update_dict	set_symmetric_difference_update_dict(PySetObject *so, PyObject *other)	todo		awaiting re-review: set-sym-update-body
+Objects/setobject.c	1971	2029	set_difference_update_internal	set_difference_update_internal(PySetObject *so, PyObject *other)	modelled	set-diff-update-body	
+Objects/setobject.c	2040	2057	set_difference_update_impl	set_difference_update_impl(PySetObject *so, PyObject * const *others, Py_ssize_t others_length) /*[clinic end generated code: output=04a22179b322cfe6 input=93ac28ba5b233696]*/	modelled	set-diff-update-multi-body	
+Objects/setobject.c	2060	2071	set_copy_and_difference_untracked	set_copy_and_difference_untracked(PySetObject *so, PyObject *other)	modelled	set-difference-body	
+Objects/setobject.c	2074	2147	set_difference_untracked	set_difference_untracked(PySetObject *so, PyObject *other)	modelled	set-difference-body	
+Objects/setobject.c	2159	2190	set_difference_multi_impl	set_difference_multi_impl(PySetObject *so, PyObject * const *others, Py_ssize_t others_length) /*[clinic end generated code: output=b0d33fb05d5477a7 input=e0fbedbf79d91d4e]*/	modelled	set-difference-body	
+Objects/setobject.c	2193	2207	set_sub	set_sub(PyObject *self, PyObject *other)	modelled	set-sub-slot	
+Objects/setobject.c	2210	2224	set_isub	set_isub(PyObject *self, PyObject *other)	modelled	set-sub-slot	
+Objects/setobject.c	2227	2255	set_symmetric_difference_update_dict	set_symmetric_difference_update_dict(PySetObject *so, PyObject *other)	modelled	set-sym-update-body	
 Objects/setobject.c	2258	2282	set_symmetric_difference_update_set	set_symmetric_difference_update_set(PySetObject *so, PySetObject *other)	modelled	set-sym-update-refines	
-Objects/setobject.c	2295	2334	set_symmetric_difference_update_impl	set_symmetric_difference_update_impl(PySetObject *so, PyObject *other) /*[clinic end generated code: output=79f80b4ee5da66c1 input=86a3dddac9bfb15e]*/	todo		awaiting re-review: set-sym-update-body
-Objects/setobject.c	2348	2366	set_symmetric_difference_impl	set_symmetric_difference_impl(PySetObject *so, PyObject *other) /*[clinic end generated code: output=270ee0b5d42b0797 input=8c29b0be90d47feb]*/	todo		awaiting re-review: set-sym-diff-body
-Objects/setobject.c	2369	2375	set_xor	set_xor(PyObject *self, PyObject *other)	todo		awaiting re-review: set-sym-diff-body
-Objects/setobject.c	2378	2391	set_ixor	set_ixor(PyObject *self, PyObject *other)	todo		awaiting re-review: set-sym-update-body
-Objects/setobject.c	2404	2436	set_issubset_impl	set_issubset_impl(PySetObject *so, PyObject *other) /*[clinic end generated code: output=b2b59d5f314555ce input=f2a4fd0f2537758b]*/	todo		awaiting re-review: set-issubset-superset-body
-Objects/setobject.c	2449	2477	set_issuperset_impl	set_issuperset_impl(PySetObject *so, PyObject *other) /*[clinic end generated code: output=ecf00ce552c09461 input=5f2e1f262e6e4ccc]*/	todo		awaiting re-review: set-issubset-superset-body,set-issuperset-iter-refines
-Objects/setobject.c	2480	2521	set_richcompare	set_richcompare(PyObject *self, PyObject *w, int op)	todo		awaiting re-review: set-richcompare-body
-Objects/setobject.c	2536	2542	set_add_impl	set_add_impl(PySetObject *so, PyObject *key) /*[clinic end generated code: output=4cc4a937f1425c96 input=03baf62cb0e66514]*/	todo		awaiting re-review: set-add-body
+Objects/setobject.c	2295	2334	set_symmetric_difference_update_impl	set_symmetric_difference_update_impl(PySetObject *so, PyObject *other) /*[clinic end generated code: output=79f80b4ee5da66c1 input=86a3dddac9bfb15e]*/	modelled	set-sym-update-body	
+Objects/setobject.c	2348	2366	set_symmetric_difference_impl	set_symmetric_difference_impl(PySetObject *so, PyObject *other) /*[clinic end generated code: output=270ee0b5d42b0797 input=8c29b0be90d47feb]*/	modelled	set-sym-diff-body	
+Objects/setobject.c	2369	2375	set_xor	set_xor(PyObject *self, PyObject *other)	modelled	set-sym-diff-body	
+Objects/setobject.c	2378	2391	set_ixor	set_ixor(PyObject *self, PyObject *other)	modelled	set-sym-update-body	
+Objects/setobject.c	2404	2436	set_issubset_impl	set_issubset_impl(PySetObject *so, PyObject *other) /*[clinic end generated code: output=b2b59d5f314555ce input=f2a4fd0f2537758b]*/	modelled	set-issubset-superset-body	
+Objects/setobject.c	2449	2477	set_issuperset_impl	set_issuperset_impl(PySetObject *so, PyObject *other) /*[clinic end generated code: output=ecf00ce552c09461 input=5f2e1f262e6e4ccc]*/	modelled	set-issubset-superset-body,set-issuperset-iter-refines	
+Objects/setobject.c	2480	2521	set_richcompare	set_richcompare(PyObject *self, PyObject *w, int op)	modelled	set-richcompare-body	
+Objects/setobject.c	2536	2542	set_add_impl	set_add_impl(PySetObject *so, PyObject *key) /*[clinic end generated code: output=4cc4a937f1425c96 input=03baf62cb0e66514]*/	todo		withdrawn: setAddImpl is defined as setAddKey (an alias of set_add_key, row 601), and SetAddBody's first two conjuncts are SetHashFailure restated (the proof is exact setHashFailure_proven) while its third is about setAddEntry, not this function, so nothing beyond the alias is pinned: the honest add is never stated for setAddImpl.
 Objects/setobject.c	2545	2564	_PySet_Contains	_PySet_Contains(PySetObject *so, PyObject *key)	modelled	set-contains-body,set-contains-retry	
 Objects/setobject.c	2567	2571	set_contains	set_contains(PyObject *self, PyObject *key)	modelled	set-contains-body,set-contains-retry	
 Objects/setobject.c	2584	2593	set___contains___impl	set___contains___impl(PySetObject *so, PyObject *key) /*[clinic end generated code: output=b44863d034b3c70e input=cf4c72db704e4cf0]*/	modelled	set-contains-body,set-contains-retry	
 Objects/setobject.c	2606	2626	frozenset___contains___impl	frozenset___contains___impl(PySetObject *so, PyObject *key) /*[clinic end generated code: output=2301ed91bc3a6dd5 input=2f04922a98d8bab7]*/	modelled	set-contains-body,set-contains-retry	
-Objects/setobject.c	2641	2665	set_remove_impl	set_remove_impl(PySetObject *so, PyObject *key) /*[clinic end generated code: output=0b9134a2a2200363 input=893e1cb1df98227a]*/	todo		awaiting re-review: set-remove-discard-body
-Objects/setobject.c	2681	2700	set_discard_impl	set_discard_impl(PySetObject *so, PyObject *key) /*[clinic end generated code: output=eec3b687bf32759e input=861cb7fb69b4def0]*/	todo		awaiting re-review: set-remove-discard-body
-Objects/setobject.c	2711	2731	set___reduce___impl	set___reduce___impl(PySetObject *so) /*[clinic end generated code: output=9af7d0e029df87ee input=59405a4249e82f71]*/	todo		awaiting re-review: set-reduce-body
-Objects/setobject.c	2742	2750	set___sizeof___impl	set___sizeof___impl(PySetObject *so) /*[clinic end generated code: output=4bfa3df7bd38ed88 input=09e1a09f168eaa23]*/	todo		awaiting re-review: set-sizeof-body
-Objects/setobject.c	2753	2779	set_init	set_init(PyObject *so, PyObject *args, PyObject *kwds)	todo		awaiting re-review: set-construct-body
-Objects/setobject.c	2782	2801	set_vectorcall	set_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	todo		awaiting re-review: set-construct-body
-Objects/setobject.c	3023	3026	PySet_New	PySet_New(PyObject *iterable)	todo		awaiting re-review: set-construct-body
-Objects/setobject.c	3029	3036	PyFrozenSet_New	PyFrozenSet_New(PyObject *iterable)	todo		awaiting re-review: set-construct-body
-Objects/setobject.c	3039	3046	PySet_Size	PySet_Size(PyObject *anyset)	todo		awaiting re-review: set-capi-body
-Objects/setobject.c	3049	3057	PySet_Clear	PySet_Clear(PyObject *set)	todo		awaiting re-review: set-capi-body
-Objects/setobject.c	3060	3063	_PySet_ClearInternal	_PySet_ClearInternal(PySetObject *so)	todo		awaiting re-review: set-capi-body
-Objects/setobject.c	3066	3080	PySet_Contains	PySet_Contains(PyObject *anyset, PyObject *key)	todo		awaiting re-review: set-capi-body
-Objects/setobject.c	3083	3095	PySet_Discard	PySet_Discard(PyObject *set, PyObject *key)	todo		awaiting re-review: set-capi-body
+Objects/setobject.c	2641	2665	set_remove_impl	set_remove_impl(PySetObject *so, PyObject *key) /*[clinic end generated code: output=0b9134a2a2200363 input=893e1cb1df98227a]*/	modelled	set-remove-discard-body	
+Objects/setobject.c	2681	2700	set_discard_impl	set_discard_impl(PySetObject *so, PyObject *key) /*[clinic end generated code: output=eec3b687bf32759e input=861cb7fb69b4def0]*/	modelled	set-remove-discard-body	
+Objects/setobject.c	2711	2731	set___reduce___impl	set___reduce___impl(PySetObject *so) /*[clinic end generated code: output=9af7d0e029df87ee input=59405a4249e82f71]*/	todo		withdrawn: The mirror drops Py_TYPE(so) from the result: setReduce returns (keys, state), not (type(so), (keys,), state) (:2725), so a body that returned set (or the base type) for a subclass passes; and iterKeys is an arbitrary action never tied to PySequence_List(so), so the third conjunct about setAsList says nothing about what setReduce returns.
+Objects/setobject.c	2742	2750	set___sizeof___impl	set___sizeof___impl(PySetObject *so) /*[clinic end generated code: output=4bfa3df7bd38ed88 input=09e1a09f168eaa23]*/	modelled	set-sizeof-body	
+Objects/setobject.c	2753	2779	set_init	set_init(PyObject *so, PyObject *args, PyObject *kwds)	modelled	set-construct-body	
+Objects/setobject.c	2782	2801	set_vectorcall	set_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	set-construct-body	
+Objects/setobject.c	3023	3026	PySet_New	PySet_New(PyObject *iterable)	todo		withdrawn: The model's citation is wrong: pySetNew cites (:3020-3024), a comment, a blank line and the signature, which leaves out the body; PySet_New is :3022-3026 (the registry source :3020-3036 repeats the shift).
+Objects/setobject.c	3029	3036	PyFrozenSet_New	PyFrozenSet_New(PyObject *iterable)	todo		withdrawn: The model's citation is wrong: pyFrozenSetNew cites (:3026-3036), whose first line is PySet_New's closing brace; PyFrozenSet_New is :3028-3036 (same shift in the prop docstring and registry source). The mirror and conjunct (a new frozenset even from an exact frozenset, then MaybeUntrack) are otherwise right.
+Objects/setobject.c	3039	3046	PySet_Size	PySet_Size(PyObject *anyset)	modelled	set-capi-body	
+Objects/setobject.c	3049	3057	PySet_Clear	PySet_Clear(PyObject *set)	modelled	set-capi-body	
+Objects/setobject.c	3060	3063	_PySet_ClearInternal	_PySet_ClearInternal(PySetObject *so)	todo		withdrawn: No Lean definition of its own; the only conjunct naming its effect is SetClearSpec for setClearInternal restated (set_clear_internal, row 646), an alias restated as a conjunct.
+Objects/setobject.c	3066	3080	PySet_Contains	PySet_Contains(PyObject *anyset, PyObject *key)	modelled	set-capi-body	
+Objects/setobject.c	3083	3095	PySet_Discard	PySet_Discard(PyObject *set, PyObject *key)	modelled	set-capi-body	
 Objects/setobject.c	3098	3123	PySet_Add	PySet_Add(PyObject *anyset, PyObject *key)	todo		changed-in-3.15: not mirrored: the GC tracking of a uniquely referenced exact frozenset (:3113-3115, observable by gc.is_tracked) is not modelled; pySetAdd has the rest
-Objects/setobject.c	3126	3139	_PySet_NextEntry	_PySet_NextEntry(PyObject *set, Py_ssize_t *pos, PyObject **key, Py_hash_t *hash)	todo		awaiting re-review: set-capi-body
-Objects/setobject.c	3142	3156	_PySet_NextEntryRef	_PySet_NextEntryRef(PyObject *set, Py_ssize_t *pos, PyObject **key, Py_hash_t *hash)	todo		awaiting re-review: set-capi-body
-Objects/setobject.c	3159	3166	PySet_Pop	PySet_Pop(PyObject *set)	todo		awaiting re-review: set-capi-body
-Objects/setobject.c	3169	3176	_PySet_Update	_PySet_Update(PyObject *set, PyObject *iterable)	todo		awaiting re-review: set-capi-body
+Objects/setobject.c	3126	3139	_PySet_NextEntry	_PySet_NextEntry(PyObject *set, Py_ssize_t *pos, PyObject **key, Py_hash_t *hash)	modelled	set-capi-body	
+Objects/setobject.c	3142	3156	_PySet_NextEntryRef	_PySet_NextEntryRef(PyObject *set, Py_ssize_t *pos, PyObject **key, Py_hash_t *hash)	modelled	set-capi-body	
+Objects/setobject.c	3159	3166	PySet_Pop	PySet_Pop(PyObject *set)	modelled	set-capi-body	
+Objects/setobject.c	3169	3176	_PySet_Update	_PySet_Update(PyObject *set, PyObject *iterable)	modelled	set-capi-body	
 Objects/setobject.c	3184	3187	dummy_repr	dummy_repr(PyObject *op)	excluded		no-behaviour: repr of the private dummy key, which Python code cannot reach
 Objects/setobject.c	3190	3193	dummy_dealloc	dummy_dealloc(PyObject* ignore)	excluded		no-behaviour: Py_FatalError path for an object that is never deallocated
