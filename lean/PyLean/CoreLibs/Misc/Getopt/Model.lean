@@ -19,8 +19,8 @@ or `os.environ`, and the model starts from what it left, with `args` still a lis
 (Lib/getopt.py:79, 111) is out of scope. `gettext` returns its argument: there is no `messages`
 catalog for the locale, as on a default install. Lib/getopt.py's globals (`GetoptError`, `_`, `os`
 and its functions), the builtins it uses (`isinstance`, `str`, `list`, `len`, `range`,
-`ValueError`) and `os.environ` itself are the ones a fresh import gives, also after `list(longopts)`
-has run: an iteration that rebinds one (as `getopt.GetoptError = KeyError` does) is out of scope,
+`ValueError`, `Exception`) and `os.environ` itself are the ones a fresh import gives, also after
+`list(longopts)` has run: an iteration that rebinds one (as `getopt.GetoptError = KeyError` does) is out of scope,
 one that changes what `os.environ` holds is not. Subclasses of `str` and `list` that override
 methods are out of scope, and so are running out of memory or recursion depth (`MemoryError`,
 `RecursionError`) and exceptions from signal handlers, which any call can raise.
