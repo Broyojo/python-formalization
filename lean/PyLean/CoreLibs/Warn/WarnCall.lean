@@ -149,11 +149,18 @@ def internal0 : List Frame → Bool
   | f :: _ => internalFn f.filename
   | [] => false
 
+/-- How many times `while (--stack_level > 0 && f != NULL)` (:1047, :1053) can step a
+`Py_ssize_t` stack level `s`: `s - 1` for `s >= 1`, none for `s <= 0`, except `PY_SSIZE_T_MIN`,
+whose decrement wraps (CPython builds with `-fno-strict-overflow`) to `PY_SSIZE_T_MAX`, so the
+loop steps until `f` is `NULL` (measured on 3.15.2: `stacklevel=-2**63` warns from `<sys>`). -/
+def cDecIters (s : Int) : Nat :=
+  if s = -9223372036854775808 then 9223372036854775807 else (s - 1).toNat
+
 /-- `setup_context`'s walk, :1043-1056: `none` is `NULL`. -/
 def cWalk (fr : List Frame) (ps : List String) (s : Int) : Option Nat :=
   let f0 : Option Nat := if fr.isEmpty then none else some 0
-  if s ≤ 0 || internal0 fr then cLoop (cBack fr) (s - 1).toNat f0
-  else cLoop (cStep fr ps) (s - 1).toNat f0
+  if s ≤ 0 || internal0 fr then cLoop (cBack fr) (cDecIters s) f0
+  else cLoop (cStep fr ps) (cDecIters s) f0
 
 /-- `for x in range(n): frame = _next_external_frame(frame, ...); if frame is None: raise
 ValueError`, :494-497: `none` is the `ValueError`. -/

@@ -89,6 +89,8 @@ theorem pyWalk_eq (fr : List Frame) (ps : List String) (s : Int) (h1 : 1 ≤ s) 
     rw [if_neg hfit, if_neg hs0]
     split <;> simp_all [Except.map]
   unfold pyWalk cPos cWalk
+  have hc : cDecIters s = (s - 1).toNat := by unfold cDecIters; rw [if_neg (by omega)]
+  rw [hc]
   by_cases hs1 : s ≤ 1
   · have hs : s = 1 := by omega
     subst hs

@@ -18116,6 +18116,8 @@ def warn_gen_defaults(rng):
 
 
 def warn_gen(rng):
+    if os.environ.get("WARN_CAPI"):
+        return warn_gen_capi(rng)
     if os.environ.get("WARN_FMT"):
         return warn_gen_fmtarea(rng)
     k = rng.random()
@@ -18144,6 +18146,8 @@ def warn_run(case):
 
 def warn_run1(case):
     fn = case["fn"]
+    if fn.startswith("warn.capi_"):
+        return warn_run_capi(case)
     if fn in ("warn.fmt", "warn.fimpl", "warn.wm", "warn.show", "warn.mf", "warn.depinit", "warn.depcall",
               "warn.depfn", "warn.unaw", "warn.cshow"):
         return warn_run_fmtarea(case)
@@ -19462,6 +19466,704 @@ def warn_run_cshow(case):
         return {"ok": ["crash", p.returncode, p.stderr[-300:]]}
     d = warn_json.loads(p.stdout)
     return {"ok": [d["written"], p.stderr == "lost sys.stderr\n", d["r"]]}
+
+
+# --- the C API (Warn/Capi.lean, DiffCapi.lean): PyErr_WarnEx, PyErr_Warn, PyErr_WarnFormat,
+# PyErr_ResourceWarning, PyErr_WarnExplicitObject, PyErr_WarnExplicit, PyErr_WarnExplicitFormat through
+# ctypes (a private PyDLL handle per function), the unawaited async generator method and coroutine
+# warnings through real objects dropped from a generated stack, get_source_line through
+# _warnings.warn_explicit(module_globals=G) with a patched _bless_my_loader, and the fork hooks through
+# os.fork. Only under WARN_CAPI=1. Categories (index): 1 UserWarning, 3 DeprecationWarning, 5 BadInit,
+# 8 ResourceWarning, 9 RuntimeWarning, 10 the int 5, 11 ValueError, 12 W1; sources: 0..2 objects,
+# 100 the async generator, 101 the coroutine. Every case runs with empty filters and a chosen
+# defaultaction; _showwarnmsg records.
+import ctypes as warn_ctypes  # noqa: E402
+import io as warn_cio  # noqa: E402
+import builtins as warn_builtins  # noqa: E402
+
+warn_CAPI_CATS = {1: UserWarning, 3: DeprecationWarning, 5: warn_BadInit, 8: ResourceWarning, 9: RuntimeWarning,
+                  10: 5, 11: ValueError, 12: warn_W1}
+warn_CAPI_SRCS = [type("Src%d" % i, (), {})() for i in range(3)]
+warn_CAPI_ACTS = ["default", "default", "always", "ignore", "error", "error", "once", "module"]
+warn_CAPI_SL = [-2**63, -2**40, -1, 0, 1, 1, 1, 2, 2, 3, 4, 2**31, 2**63 - 1]
+warn_CAPI_TXT = [b"m", b"ab", b"", b"caf\xc3\xa9", b"\xe2\x80\xa8x", b"\xc2\x85", b"a\x80b", b"\xff", b"\xed\xa0\x80",
+                 b"\xe2\x82", b"\xf0\x9f\x98\x80", b"\xc0\xaf", b"x%y"]
+
+
+# a bottom frame like warn_TOPG["top"] that keeps the call's return value (nxt() is on line 3)
+exec(compile("def topr(nxt, box, done, E=None):\n    try:\n        r = nxt()\n        box.append(['ok', r])\n"
+             "    except E as e:\n        box.append(['exc', type(e).__name__, str(e)])\n"
+             "    finally:\n        done.release()\n", "<top>", "exec"), warn_TOPG)
+warn_TOPG["topr"].__defaults__ = (warn_EXC,)
+
+
+def warn_capi_fn(name, restype=warn_ctypes.c_int, argtypes=None):
+    f = getattr(warn_ctypes.PyDLL(None), name)
+    f.restype = restype
+    if argtypes is not None:
+        f.argtypes = argtypes
+    return f
+
+
+def warn_capi_ptr(o):
+    return warn_ctypes.c_void_p(None if o is None else id(o))
+
+
+def warn_capi_cat(c):
+    return None if c is None else warn_CAPI_CATS[c]
+
+
+def warn_capi_catidx(k):
+    for i, c in warn_CAPI_CATS.items():
+        if c is k:
+            return i
+    return -1
+
+
+class warn_CapiObj:
+    """%S / %R arguments: str() and repr() give a text, raise, or return a non-str."""
+
+    def __init__(self, s, r):
+        self.s, self.r = s, r
+
+    def __str__(self):
+        return warn_capi_beh(self.s)
+
+    def __repr__(self):
+        return warn_capi_beh(self.r)
+
+
+def warn_capi_beh(b):
+    if b[0] == "t":
+        return b[1]
+    if b[0] == "ve":
+        raise ValueError(b[1])
+    if b[0] == "rt":
+        raise RuntimeError(b[1])
+    return 5
+
+
+warn_CAPI_BEH = [["t", "S0"], ["t", "é\u2028"], ["t", ""], ["ve", "sv"], ["rt", "sr"], ["int"]]
+
+
+def warn_capi_gen_fmt(rng):
+    ps = []
+    for _ in range(rng.randint(0, 4)):
+        k = rng.random()
+        if k < .3:
+            lit = rng.choice([b"a", b"x y", b"!", b"\xc3\xa9", b"\x7f", b"\x80"]) if rng.random() < .2 else \
+                rng.choice([b"a", b"x y", b"!", b"m=", b"<", b"'"])
+            ps.append(["lit", list(lit)])
+        elif k < .37:
+            ps.append(["pct"])
+        elif k < .5:
+            ps.append(["s", list(rng.choice(warn_CAPI_TXT))])
+        elif k < .62:
+            ps.append(["d", rng.choice([0, 1, -1, 42, 2**31 - 1, -2**31])])
+        elif k < .72:
+            ps.append(["U", rng.choice(["u", "é", "", "\u2028"])])
+        else:
+            ps.append([rng.choice(["S", "R"]), rng.randrange(len(warn_CAPI_BEH)), rng.randrange(len(warn_CAPI_BEH))])
+    return ps
+
+
+def warn_capi_fmt_args(ps):
+    fmt = b""
+    args = []
+    for p in ps:
+        if p[0] == "lit":
+            fmt += bytes(p[1])
+        elif p[0] == "pct":
+            fmt += b"%%"
+        elif p[0] == "s":
+            fmt += b"%s"
+            args.append(warn_ctypes.c_char_p(bytes(p[1])))
+        elif p[0] == "d":
+            fmt += b"%d"
+            args.append(warn_ctypes.c_int(p[1]))
+        elif p[0] == "U":
+            fmt += b"%U"
+            args.append(warn_ctypes.py_object(p[1]))
+        else:
+            fmt += b"%" + p[0].encode()
+            args.append(warn_ctypes.py_object(warn_CapiObj(warn_CAPI_BEH[p[1]], warn_CAPI_BEH[p[2]])))
+    return fmt, args
+
+
+def warn_capi_gen_stack(rng, case):
+    ng = rng.choice([1, 2, 3])
+    case["globals"] = [[rng.choice(["m", "m", "n", "none", "obj", "missing"]),
+                        rng.choice(["missing", "missing", "empty", "stale", "none", "obj"])] for _ in range(ng)]
+    case["frames"] = [[rng.choice(warn_FNAMES), rng.randrange(ng), rng.randrange(3)]
+                      for _ in range(rng.choice([0, 1, 1, 2, 3, 4]))]
+    case["act"] = rng.choice(warn_CAPI_ACTS)
+    return case
+
+
+def warn_capi_gen_cat(rng, null=True):
+    return rng.choice(([None, None] if null else []) + [1, 3, 5, 8, 9, 9, 10, 11])
+
+
+warn_CAPI_QUAL = [["p", "q"], ["p", "f.<locals>.g"], ["p", "é"], ["rr", "q"], ["sr", "q"]]
+warn_CAPI_UFN = ["ok", "ok", "rw", "rwsub", "ve", "del", "ga", "gae"]
+
+
+def warn_gen_capi(rng):
+    k = rng.random()
+    if k < .2:
+        return warn_capi_gen_stack(rng, {"fn": "warn.capi_ex", "cat": warn_capi_gen_cat(rng),
+                                         "text": list(rng.choice(warn_CAPI_TXT)), "sl": rng.choice(warn_CAPI_SL)})
+    if k < .32:
+        return warn_capi_gen_stack(rng, {"fn": "warn.capi_fmt", "cat": warn_capi_gen_cat(rng),
+                                         "sl": rng.choice(warn_CAPI_SL), "ps": warn_capi_gen_fmt(rng)})
+    if k < .42:
+        return warn_capi_gen_stack(rng, {"fn": "warn.capi_res", "src": rng.choice([None, None, 0, 1, 2]),
+                                         "sl": rng.choice(warn_CAPI_SL), "ps": warn_capi_gen_fmt(rng)})
+    if k < .5:
+        return warn_capi_gen_stack(rng, {"fn": "warn.capi_agen", "qual": rng.choice(warn_CAPI_QUAL),
+                                         "meth": rng.choice(["asend", "athrow", "aclose"])})
+    if k < .6:
+        return warn_capi_gen_stack(rng, {"fn": "warn.capi_coro", "qual": rng.choice(warn_CAPI_QUAL),
+                                         "ufn": rng.choice(warn_CAPI_UFN),
+                                         "imp": rng.choice(["ok", "ok", "ok", "raise", "none"])})
+    if k < .85:
+        return warn_capi_gen_x(rng)
+    if k < .98:
+        return warn_capi_gen_gsl(rng)
+    return {"fn": "warn.capi_fork", "who": rng.choice(["none", "self", "other"]), "n": rng.randrange(3)}
+
+
+def warn_capi_gen_x(rng):
+    fn = rng.choice(["xo", "x", "x", "xf", "xf"])
+    case = {"fn": "warn.capi_" + fn, "act": rng.choice(warn_CAPI_ACTS),
+            "cat": rng.choice([None, 1, 3, 5, 9, 10, 11]) if fn != "xf" or rng.random() < .03
+            else rng.choice([1, 3, 5, 9, 10, 11]),
+            "ln": rng.choice([0, 1, 2, -1, 7, 2**31 - 1, -2**31]),
+            "reg": rng.choice(["null", "none", "empty", "stale", "seen", "obj"])}
+    if fn == "xo":
+        case["msg"] = rng.choice([["s", "m"], ["s", "ab"], ["w", 1, "wm"], ["w", 12, "w1"]])
+        case["file"] = rng.choice(["a.py", "<x>", "é.py"])
+        case["modv"] = rng.choice([["null"], ["s", "m"], ["s", "mod"], ["none"], ["obj"]])
+    else:
+        case["file"] = list(rng.choice([b"a.py", b"<x>", b"\xc3\xa9.py"]))
+        case["modv"] = rng.choice([None, None, list(b"m"), list(b"mod"), list(b"\xff"), list(b"a\xc3")])
+        if fn == "x":
+            case["text"] = list(rng.choice(warn_CAPI_TXT))
+        else:
+            case["ps"] = warn_capi_gen_fmt(rng) if case["cat"] is not None else [["lit", [120]]]
+    return case
+
+
+def warn_run_capi(case):
+    return warn_cpify(warn_run_capi1(case))
+
+
+def warn_run_capi1(case):
+    fn = case["fn"]
+    if fn in ("warn.capi_xo", "warn.capi_x", "warn.capi_xf"):
+        return warn_run_capi_x(case)
+    if fn == "warn.capi_gsl":
+        return warn_run_capi_gsl(case)
+    if fn == "warn.capi_fork":
+        return warn_run_capi_fork(case)
+    return warn_run_capi_stack(case)
+
+
+def warn_capi_enc_reg(r, cur):
+    if not isinstance(r, dict):
+        return None
+    out = []
+    for k, v in r.items():
+        if k == "version":
+            out.append(["v", "cur" if v == cur else "stale" if v == cur - 1 else int(v)])
+        elif len(k) == 3:
+            out.append(["t", str(k[0]), warn_capi_catidx(k[1]), k[2], int(v)])
+        else:
+            out.append(["p", str(k[0]), warn_capi_catidx(k[1]), int(v)])
+    return sorted(out, key=lambda e: warn_json.dumps(e, separators=(',', ':'), ensure_ascii=False))
+
+
+def warn_capi_enc_g(g, cur):
+    r = g.get("__warningregistry__", warn_SENT)
+    if r is warn_SENT:
+        return ["missing"]
+    if r is None:
+        return ["none"]
+    if not isinstance(r, dict):
+        return ["obj"]
+    return ["dict", warn_capi_enc_reg(r, cur)]
+
+
+def warn_capi_enc_src(s, ag, co):
+    if s is None:
+        return None
+    for i, o in enumerate(warn_CAPI_SRCS):
+        if s is o:
+            return i
+    if s is ag:
+        return 100
+    if s is co:
+        return 101
+    return -1
+
+
+def warn_capi_shown(m, ag=None, co=None):
+    mo = m.module
+    return [m.filename if isinstance(m.filename, str) else ["obj"], m.lineno,
+            mo if isinstance(mo, str) or mo is None else ["obj"], str(m.message),
+            warn_capi_catidx(m.category), warn_capi_enc_src(m.source, ag, co)]
+
+
+def warn_capi_setup(act):
+    sys.modules['warnings'] = warn_c
+    warn_c.filters[:] = []
+    warn_c.defaultaction = act
+    warn_c.onceregistry.clear()
+    cur = warn_cver()
+    shown = []
+    warn_c._showwarnmsg = lambda m: shown.append(m)
+    return cur, shown
+
+
+async def warn_capi_agen_fn():
+    yield 1
+
+
+async def warn_capi_coro_fn():
+    pass
+
+
+class warn_QualRR(str):
+    def __repr__(self):
+        raise ValueError("qr")
+
+
+class warn_QualSR(str):
+    def __str__(self):
+        raise RuntimeError("qs")
+
+
+class warn_RWSub(RuntimeWarning):
+    pass
+
+
+warn_RWSub.__name__ = "RWSub"
+
+
+def warn_capi_mkqual(q):
+    return q[1] if q[0] == "p" else warn_QualRR(q[1]) if q[0] == "rr" else warn_QualSR(q[1])
+
+
+def warn_capi_ufn(kind, calls):
+    def ok(coro):
+        calls.append(1)
+
+    def rw(coro):
+        raise RuntimeWarning("rw")
+
+    def rwsub(coro):
+        raise warn_RWSub("rws")
+
+    def ve(coro):
+        raise ValueError("v")
+    return {"ok": ok, "rw": rw, "rwsub": rwsub, "ve": ve}.get(kind)
+
+
+def warn_run_capi_stack(case):
+    fn = case["fn"]
+    cur, shown = warn_capi_setup(case["act"])
+    gls = [warn_mk_globals(s, cur) for s in case["globals"]]
+    extra = [sys.__dict__, warn_py.__dict__, warn_TOPG]
+    for g in extra:
+        g.pop("__warningregistry__", None)
+    keep = []
+    ag = co = None
+    ret = []
+    unr = []
+    calls = []
+    saved_hook = sys.unraisablehook
+    saved_ufn = warn_c.__dict__.get("_warn_unawaited_coroutine", warn_SENT)
+    saved_getattr = warn_c.__dict__.get("__getattr__", warn_SENT)
+    saved_import = warn_builtins.__import__
+    saved_stderr = sys.stderr
+    err = warn_cio.StringIO()
+    reprs = None
+    if fn in ("warn.capi_ex", "warn.capi_fmt", "warn.capi_res"):
+        if fn == "warn.capi_ex":
+            f = warn_capi_fn("PyErr_WarnEx", argtypes=[warn_ctypes.c_void_p, warn_ctypes.c_char_p,
+                                                       warn_ctypes.c_ssize_t])
+            args = (warn_capi_ptr(warn_capi_cat(case["cat"])), bytes(case["text"]), case["sl"])
+        else:
+            fmt, va = warn_capi_fmt_args(case["ps"])
+            keep.append(va)
+            if fn == "warn.capi_fmt":
+                f = warn_capi_fn("PyErr_WarnFormat")
+                args = (warn_capi_ptr(warn_capi_cat(case["cat"])), warn_ctypes.c_ssize_t(case["sl"]),
+                        warn_ctypes.c_char_p(fmt), *va)
+            else:
+                f = warn_capi_fn("PyErr_ResourceWarning")
+                src = None if case["src"] is None else warn_CAPI_SRCS[case["src"]]
+                args = (warn_capi_ptr(src), warn_ctypes.c_ssize_t(case["sl"]), warn_ctypes.c_char_p(fmt), *va)
+
+        inner = warn_functools.partial(f, *args)
+    else:
+        qual = warn_capi_mkqual(case["qual"])
+        box = []
+        if fn == "warn.capi_agen":
+            ag = warn_capi_agen_fn()
+            ag.__qualname__ = qual
+            m = case["meth"]
+            box.append(ag.asend(None) if m == "asend" else ag.athrow(ValueError) if m == "athrow" else ag.aclose())
+            try:
+                reprs = ["ok", repr(ag)]
+            except Exception as e:
+                reprs = ["exc", type(e).__name__, str(e)]
+        else:
+            c = warn_capi_coro_fn()
+            c.__qualname__ = qual
+            try:
+                reprs = ["ok", repr(c)]
+            except Exception as e:
+                reprs = ["exc", type(e).__name__, str(e)]
+            box.append(c)
+            del c
+            k = case["ufn"]
+            if k in ("del", "ga", "gae"):
+                warn_c.__dict__.pop("_warn_unawaited_coroutine", None)
+                if k != "del":
+                    def ga(name, k=k):
+                        if name == "_warn_unawaited_coroutine":
+                            raise KeyError("k") if k == "ga" else warn_AE("a")
+                        raise AttributeError(name)
+                    warn_c.__getattr__ = ga
+            else:
+                warn_c._warn_unawaited_coroutine = warn_capi_ufn(k, calls)
+        sys.unraisablehook = lambda u: unr.append([type(u.exc_value).__name__, str(u.exc_value), u.err_msg])
+        imp = case.get("imp", "ok")
+        inner = warn_functools.partial(box.clear)
+    nxt = inner
+    for fname, gi, blank in case["frames"]:
+        ns = gls[gi]
+        before = dict(ns)
+        exec(compile("\n" * blank + "def _f(nxt):\n    return nxt()\n", fname, "exec"), ns)
+        f_ = ns.pop("_f")
+        for kk in list(ns):
+            if kk not in before and kk != "__builtins__":
+                del ns[kk]
+        nxt = warn_functools.partial(f_, nxt)
+    done = warn_thread.allocate_lock()
+    done.acquire()
+    box2 = []
+    warn_TOPG.pop("__warningregistry__", None)
+    imp = case.get("imp", "ok")
+    try:
+        if imp == "raise":
+            def hook(name, *a, **kw):
+                if name == "warnings":
+                    raise RuntimeError("no import")
+                return saved_import(name, *a, **kw)
+            warn_builtins.__import__ = hook
+        elif imp == "none":
+            sys.modules["warnings"] = None
+        sys.stderr = err
+        warn_thread.start_new_thread(warn_TOPG["topr"], (nxt, box2, done))
+        done.acquire()
+    finally:
+        sys.stderr = saved_stderr
+        warn_builtins.__import__ = saved_import
+        sys.modules["warnings"] = warn_c
+        sys.unraisablehook = saved_hook
+        if saved_ufn is warn_SENT:
+            warn_c.__dict__.pop("_warn_unawaited_coroutine", None)
+        else:
+            warn_c._warn_unawaited_coroutine = saved_ufn
+        if saved_getattr is warn_SENT:
+            warn_c.__dict__.pop("__getattr__", None)
+        else:
+            warn_c.__getattr__ = saved_getattr
+    out = box2[0]
+    if out[0] == "ok":
+        ret = out[1]
+        out = ["ok", bool(shown) or err.getvalue() != ""]
+        if ret not in (0, None):
+            out = ["ret", ret]
+    else:
+        out = [out[0], out[1], out[2]]
+    sh = warn_capi_shown(shown[0], ag, warn_SENT) if shown else None
+    if shown and fn == "warn.capi_coro" and shown[0].source is not None:
+        sh[5] = 101
+    regs = [warn_capi_enc_g(g, cur) for g in gls + extra]
+    for g in extra:
+        g.pop("__warningregistry__", None)
+    for g in gls:
+        g.pop("__builtins__", None)
+    warn_c._showwarnmsg = lambda m: None
+    res = [out, sh, regs]
+    if fn in ("warn.capi_agen", "warn.capi_coro"):
+        rt = reprs[1] if reprs[0] == "ok" else None
+        res += [[[n, m, None if em is None else em[:-len(rt)] + "<REPR>" if rt and em.endswith(rt) else em]
+                 for n, m, em in unr], calls != []]
+    return {"ok": res}
+
+
+def warn_capi_x_reg(kind, cur):
+    return {"null": None, "none": None, "empty": {}, "stale": {"version": cur - 1},
+            "seen": {"version": cur, ("m", RuntimeWarning, 1): 1, ("m", UserWarning, 7): 1}, "obj": 5}[kind]
+
+
+import signal as warn_signal
+
+WARN_CAPI_XF_NULL = r"""
+import ctypes, json, sys
+f = ctypes.PyDLL(None).PyErr_WarnExplicitFormat
+f.restype = ctypes.c_int
+a = json.loads(sys.argv[1])
+try:
+    r = f(None, bytes(a[0]), ctypes.c_int(a[1]), None if a[2] is None else bytes(a[2]), None, b"x")
+    print(json.dumps(["ok", False] if r == 0 else ["ret", r]))
+except Exception as e:
+    print(json.dumps(["exc", type(e).__name__, str(e)]))
+"""
+
+
+def warn_run_capi_x(case):
+    fn = case["fn"]
+    cur, shown = warn_capi_setup(case["act"])
+    reg = warn_capi_x_reg(case["reg"], cur)
+    regp = None if case["reg"] == "null" else reg
+    cat = warn_capi_ptr(warn_capi_cat(case["cat"]))
+    keep = [reg]
+    try:
+        if fn == "warn.capi_xo":
+            f = warn_capi_fn("PyErr_WarnExplicitObject", argtypes=[warn_ctypes.c_void_p] * 3 + [warn_ctypes.c_int] +
+                             [warn_ctypes.c_void_p] * 2)
+            m = case["msg"]
+            msg = m[1] if m[0] == "s" else (UserWarning if m[1] == 1 else warn_W1)(m[2])
+            mo = case["modv"]
+            mod = {"null": warn_SENT, "s": mo[-1], "none": None, "obj": 5}[mo[0]]
+            keep += [msg, mod]
+            r = f(cat, warn_capi_ptr(msg), warn_capi_ptr(case["file"]), case["ln"],
+                  None if mod is warn_SENT else warn_ctypes.c_void_p(id(mod)),
+                  None if regp is None else warn_capi_ptr(regp))
+        elif fn == "warn.capi_x":
+            f = warn_capi_fn("PyErr_WarnExplicit", argtypes=[warn_ctypes.c_void_p, warn_ctypes.c_char_p,
+                                                             warn_ctypes.c_char_p, warn_ctypes.c_int,
+                                                             warn_ctypes.c_char_p, warn_ctypes.c_void_p])
+            r = f(cat, bytes(case["text"]), bytes(case["file"]), case["ln"],
+                  None if case["modv"] is None else bytes(case["modv"]), None if regp is None else warn_capi_ptr(regp))
+        else:
+            fmt, va = warn_capi_fmt_args(case["ps"])
+            keep.append(va)
+            args = (cat, warn_ctypes.c_char_p(bytes(case["file"])), warn_ctypes.c_int(case["ln"]),
+                    warn_ctypes.c_char_p(None if case["modv"] is None else bytes(case["modv"])),
+                    None if regp is None else warn_capi_ptr(regp), warn_ctypes.c_char_p(fmt), *va)
+            if case["cat"] is None:
+                # a NULL category, in a child process, whose death by a signal is the outcome
+                p = warn_subprocess.run([sys.executable, "-I", "-c", WARN_CAPI_XF_NULL,
+                                         warn_json.dumps([case["file"], case["ln"], case["modv"]])],
+                                        capture_output=True, text=True)
+                # (the child passes no registry: it dies or fails before warn_explicit reads one, so
+                # the case's registry is reported untouched)
+                rg = warn_capi_enc_reg(reg, cur) if isinstance(reg, dict) and regp is not None else None
+                if p.returncode < 0:
+                    sig = warn_signal.Signals(-p.returncode).name
+                    return {"ok": [["exc", sig, "PyObject_CallOneArg(NULL, message)"], None, rg]}
+                return {"ok": [warn_json.loads(p.stdout), None, rg]}
+            r = warn_capi_fn("PyErr_WarnExplicitFormat")(*args)
+        out = ["ok", bool(shown)] if r == 0 else ["ret", r]
+    except warn_EXC as e:
+        out = ["exc", type(e).__name__, str(e)]
+    finally:
+        warn_c._showwarnmsg = lambda m: None
+    sh = warn_capi_shown(shown[0]) if shown else None
+    return {"ok": [out, sh, warn_capi_enc_reg(reg, cur) if isinstance(reg, dict) and regp is not None else None]}
+
+
+# get_source_line: names "m", "pkg.m", None (n), 7 (i); a loader maps each to a get_source outcome.
+warn_CAPI_SRC_CH = ["a", " ", "x", "\n", "\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x85", "\u2028", "é", "\t"]
+
+
+def warn_capi_gen_src(rng):
+    k = rng.random()
+    if k < .55:
+        return ["str", "".join(rng.choice(warn_CAPI_SRC_CH) for _ in range(rng.randint(0, 9)))]
+    return [rng.choice(["none", "bytes", "imp", "mnf", "myimp", "ve"])]
+
+
+def warn_capi_gen_gsl(rng):
+    return {"fn": "warn.capi_gsl", "dict": rng.choice(["dict", "dict", "frozen"]),
+            "spec": rng.choice(["missing", "none", "noname", "namenone", "m", "pkg.m", "int", "ae", "ve", "eq"]),
+            "name": rng.choice(["missing", "m", "pkg.m", "none", "int", "eq"]),
+            "bless": rng.choice(["src", "src", "src", "src", "none", "nogs", "gsve", "gsae", "raise"]),
+            "srcs": {k: warn_capi_gen_src(rng) for k in ["m", "pkg.m", "n", "i"] if rng.random() < .8},
+            "ln": rng.choice([-1, 0, 1, 1, 2, 2, 3, 4, 6, 2**31 - 1, -2**31])}
+
+
+class warn_CapiBadKey:
+    def __init__(self, target):
+        self.h = hash(target)
+
+    def __hash__(self):
+        return self.h
+
+    def __eq__(self, other):
+        raise RuntimeError("eq")
+
+
+class warn_MyImportError(ImportError):
+    pass
+
+
+warn_MyImportError.__name__ = "MyImportError"
+
+
+class warn_CapiSpec:
+    def __init__(self, kind):
+        self.kind = kind
+
+    def __getattr__(self, a):
+        if a != "name" or self.kind == "noname":
+            raise AttributeError(a)
+        if self.kind == "ae":
+            raise warn_AE("a")
+        if self.kind == "ve":
+            raise ValueError("sn")
+        return {"namenone": None, "m": "m", "pkg.m": "pkg.m", "int": 7}[self.kind]
+
+
+def warn_capi_key(name):
+    return "m" if name == "m" else "pkg.m" if name == "pkg.m" else "n" if name is None else "i" if name == 7 else "?"
+
+
+class warn_CapiLoader:
+    def __init__(self, kind, srcs):
+        self.kind, self.srcs = kind, srcs
+
+    def __getattr__(self, a):
+        if a != "get_source" or self.kind == "nogs":
+            raise AttributeError(a)
+        if self.kind == "gsve":
+            raise ValueError("gs")
+        if self.kind == "gsae":
+            raise warn_AE("a")
+        return self.get_source_
+
+    def get_source_(self, name):
+        s = self.srcs.get(warn_capi_key(name), ["ve"])
+        if s[0] == "str":
+            return s[1]
+        if s[0] == "none":
+            return None
+        if s[0] == "bytes":
+            return b"x"
+        if s[0] == "imp":
+            raise ImportError("imp")
+        if s[0] == "mnf":
+            raise ModuleNotFoundError("mnf")
+        if s[0] == "myimp":
+            raise warn_MyImportError("my")
+        raise ValueError("nosrc")
+
+
+def warn_run_capi_gsl(case):
+    cur, shown = warn_capi_setup("always")
+    d = {}
+    sp, nm = case["spec"], case["name"]
+    if sp == "eq":
+        d[warn_CapiBadKey("__spec__")] = 0
+    elif sp != "missing":
+        d["__spec__"] = None if sp == "none" else warn_CapiSpec(sp)
+    if nm == "eq":
+        d[warn_CapiBadKey("__name__")] = 0
+    elif nm != "missing":
+        d["__name__"] = {"m": "m", "pkg.m": "pkg.m", "none": None, "int": 7}[nm]
+    G = frozendict(d) if case["dict"] == "frozen" else d
+    b = case["bless"]
+
+    def bless(g):
+        if b == "raise":
+            raise RuntimeError("bless")
+        if b == "none":
+            return None
+        return warn_CapiLoader(b, case["srcs"])
+    ext = sys.modules["_frozen_importlib"]._bootstrap_external
+    saved = ext._bless_my_loader
+    ext._bless_my_loader = bless
+    try:
+        warn_c.warn_explicit("msg", UserWarning, "f.py", case["ln"], module="m", registry=None, module_globals=G)
+        r = ["ok", shown[0].line if shown else "NOT SHOWN"]
+    except warn_EXC as e:
+        r = ["exc", type(e).__name__, str(e)]
+    finally:
+        ext._bless_my_loader = saved
+        warn_c._showwarnmsg = lambda m: None
+    return {"ok": r}
+
+
+def warn_run_capi_fork(case):
+    import _warnings
+    import signal
+    warn_c.filters[:] = [("ignore", None, Warning, None, 0)]
+    n = case["n"] + 1
+    who = case["who"]
+    started = warn_thread.allocate_lock()
+    started.acquire()
+    if who == "self":
+        for _ in range(n):
+            _warnings._acquire_lock()
+    elif who == "other":
+        def holder():
+            for _ in range(n):
+                _warnings._acquire_lock()
+            started.release()
+            import time
+            time.sleep(.3)
+            for _ in range(n):
+                _warnings._release_lock()
+        warn_thread.start_new_thread(holder, ())
+        started.acquire()
+    rfd, wfd = warn_os.pipe()
+    pid = warn_os.fork()
+    if pid == 0:
+        try:
+            warn_os.close(rfd)
+            signal.alarm(3)
+            try:
+                _warnings._filters_mutated_lock_held()
+                held = True
+            except RuntimeError:
+                held = False
+            rel = 0
+            for _ in range(6):
+                try:
+                    _warnings._release_lock()
+                    rel += 1
+                except RuntimeError:
+                    break
+            _warnings._acquire_lock()
+            _warnings._release_lock()
+            warn_os.write(wfd, warn_json.dumps([held, rel, True]).encode())
+        finally:
+            warn_os._exit(0)
+    warn_os.close(wfd)
+    data = b""
+    while True:
+        chunk = warn_os.read(rfd, 1000)
+        if not chunk:
+            break
+        data += chunk
+    warn_os.close(rfd)
+    _, status = warn_os.waitpid(pid, 0)
+    if who == "self":
+        for _ in range(n):
+            _warnings._release_lock()
+    elif who == "other":
+        _warnings._acquire_lock()
+        _warnings._release_lock()
+    warn_c.filters[:] = []
+    if not data:
+        return {"ok": ["child", status]}
+    return {"ok": warn_json.loads(data)}
 
 
 # @@WARN_EXT@@
