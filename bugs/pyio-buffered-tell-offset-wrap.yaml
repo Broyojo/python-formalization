@@ -19,11 +19,15 @@ summary: |
   _buffered_raw_tell and _buffered_raw_seek themselves do no arithmetic on the position, and
   a reader's RAW_OFFSET is non-negative, so tell() of a BufferedReader cannot overflow.
 likelihood: |
-  Very low. It needs a raw stream reporting a position within the buffer size of 2**63 - 1,
-  which no regular file reaches (file systems cap sizes far below it); only a user RawIOBase
-  or an unusual device can. The effect is a silently wrong position, not a crash.
+  Very low, but not limited to custom raw streams. A position is not a file size: lseek() past
+  EOF succeeds up to the file system's s_maxbytes, which on Linux is MAX_LFS_FILESIZE
+  (LLONG_MAX = 2**63 - 1) for tmpfs, XFS and btrfs (ext4 caps it at 16 TiB with EINVAL), so by
+  that reading `f = open(path, 'wb'); f.seek(2**63 - 5); f.write(b'x' * 10); f.tell()` on a
+  real fd there should report 0 (review 2026-12-21, from the kernel's limits; not executed).
+  No realistic program seeks there, the later flush fails anyway (EFBIG/EINVAL), and the
+  effect is a silently wrong position, not a crash.
 maybe_intended: |
-  Unlikely to be intended: the code checks the raw position's range (:791-800) and then does
+  Unlikely to be intended: the code checks the raw position's range (:790-798) and then does
   unchecked arithmetic on it; the clamp was added for a different cause (gh-95782, a negative
   position from a stale read buffer) and hides the wrap. A fix may well be judged not worth it
   given that real files cannot reach such positions.
@@ -56,7 +60,7 @@ promised_by: |
   Lib/_pyio.py:1317-1318; invariant: no silent wraparound of a checked value.
 cause: |
   Modules/_io/bufferedio.c:1344 (`pos -= RAW_OFFSET(self);` with no overflow check) after
-  :1341 (_buffered_raw_tell accepts any non-negative Py_off_t, :791-800), and the clamp
+  :1341 (_buffered_raw_tell accepts any non-negative Py_off_t, :790-798), and the clamp
   :1346-1348 that maps the wrapped negative value to 0.
 possible_fix: |
   Check for overflow before subtracting (e.g. if RAW_OFFSET < 0 and pos > PY_OFF_T_MAX +
@@ -71,6 +75,9 @@ duplicates:
             "results read: gh-95782 (closed, 'Negative _io.BufferedReader.tell', the origin of the clamp: a stale
             read buffer, not an overflow); gh-80592 (append+read mode tell out of sync, different cause);
             gh-107158, gh-56325, gh-74415 (performance / seek inside buffer / lseek count); none is this wrap",
+            "review 2026-12-21, unquoted: BufferedWriter tell (gh-95782 only); BufferedRandom tell (gh-47726, thread safety);
+            buffered tell wrong; tell overflow; bufferedio overflow; tell wraparound; buffered seek large offset;
+            io tell large file position wrong; Py_off_t overflow tell buffered; RAW_OFFSET overflow: no duplicate",
             "bugforge README: no bufferedio entries (only wave.Wave_write.tell, unrelated)"]
   related: ["gh-95782 (the GH-95782 clamp that turns the wrapped value into 0)"]
 lean:
