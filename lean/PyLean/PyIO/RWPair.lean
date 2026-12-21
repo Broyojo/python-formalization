@@ -162,14 +162,19 @@ def pyPairInit (p : Pair) (size : Int) : Pair × Py Val :=
   | .error e => (p, .error e)
   | .ok o => ({ p with writer := some o }, .ok .none)
 
-/-- The C twin's methods, bufferedio.c:2357-2465: `_forward_call` (:2337-2355) passes
-the arguments as given (`read(None)` forwards `None`) and refuses a NULL side with
-`ValueError('I/O operation on uninitialized object')`. -/
+/-- `_forward_call` (bufferedio.c:2337-2355): a NULL side is refused with
+`ValueError('I/O operation on uninitialized object')` (:2340-2344); otherwise
+`PyObject_GetAttr(side, name)` (:2346-2350) and `PyObject_CallObject` with the arguments as
+given (:2352): `read(None)` forwards `None`. The side is an exact `io.BufferedReader` or
+`io.BufferedWriter` made by `__init__`, which has every forwarded method, so the
+`AttributeError(name)` of :2347-2349 (only a failing attribute lookup reaches it) is out of
+scope. -/
 def Pair.cfwd (p : Pair) (rd : Bool) (m : String) (args : List Arg) : Pair × Py Val :=
   match p.side rd with
   | none => (p, .error (.valueError "I/O operation on uninitialized object"))
   | some t => let (p, a) := p.call t m args; (p, a.py)
 
+/-- The C twin's methods, bufferedio.c:2358-2465. -/
 def cPair (p : Pair) : POp → Pair × Py Val
   | .read n => p.cfwd true "read" [.v (match n with | some n => .int n | none => .none)]
   | .readinto b => p.cfwd true "readinto" [.buf b]
@@ -195,7 +200,12 @@ def cPair (p : Pair) : POp → Pair × Py Val
     match a with
     | .ok (.bool false) => p.cfwd true "isatty" []
     | a => (p, a)
-  | .closed => p.cfwd false "closed" []
+  -- :2456-2465: a NULL writer is refused with its own message (not `_forward_call`'s);
+  -- otherwise `PyObject_GetAttr(writer, "closed")`, answered as is
+  | .closed =>
+    match p.writer with
+    | none => (p, .error (.named "RuntimeError" "the BufferedRWPair object is being garbage-collected"))
+    | some t => let (p, a) := p.call t "closed" []; (p, a.py)
 
 /-! ## Properties -/
 

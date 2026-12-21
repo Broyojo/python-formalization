@@ -9,7 +9,7 @@ Modules/_io/bufferedio.c	189	195	_io__BufferedIOBase_read1_impl	_io__BufferedIOB
 Modules/_io/bufferedio.c	214	220	_io__BufferedIOBase_write_impl	_io__BufferedIOBase_write_impl(PyObject *self, PyTypeObject *cls, PyObject *Py_UNUSED(b)) /*[clinic end generated code: output=712c635246bf2306 input=9793f5c8f71029ad]*/	todo		awaiting re-review: pyio-bufferediobase-c-stubs
 Modules/_io/bufferedio.c	295	327	_enter_buffered_busy	_enter_buffered_busy(buffered *self)	modelled	pyio-buffered-lock-discipline	
 Modules/_io/bufferedio.c	415	422	buffered_clear	buffered_clear(PyObject *op)	excluded		no-behaviour: GC tp_clear of the raw and dict references (policy: no finalization model); it also sets self->ok = 0, which only turns calls made after tp_clear into ValueError instead of a NULL dereference
-Modules/_io/bufferedio.c	425	446	buffered_dealloc	buffered_dealloc(PyObject *op)	todo		
+Modules/_io/bufferedio.c	425	446	buffered_dealloc	buffered_dealloc(PyObject *op)	todo		open: explicit effects, not only reference drops: _PyIOBase_finalize (:430) runs iobase_finalize (closed, then close(): raw.closed, _dealloc_warn, flush, raw.close, unraisable errors) and FT_CLEAR_WEAKREFS (:434). The finalize part is mirrored for one path as Pair.finalizeReader (RWPairC.lean, used by pyio-bufferedrwpair-c-init); a whole-body entry over BC2 needs BC2.close to return raw.close()'s result and a weakref model.
 Modules/_io/bufferedio.c	454	462	_io__Buffered___sizeof___impl	_io__Buffered___sizeof___impl(buffered *self) /*[clinic end generated code: output=0231ef7f5053134e input=07a32d578073ea64]*/	todo		
 Modules/_io/bufferedio.c	465	472	buffered_traverse	buffered_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal/clear of object references, no Python-visible result
 Modules/_io/bufferedio.c	486	498	_io__Buffered__dealloc_warn_impl	_io__Buffered__dealloc_warn_impl(buffered *self, PyObject *source) /*[clinic end generated code: output=d8db21c6dec0e614 input=8f845f2a4786391c]*/	todo		
@@ -59,21 +59,21 @@ Modules/_io/bufferedio.c	1944	1974	_io_BufferedWriter___init___impl	_io_Buffered
 Modules/_io/bufferedio.c	1977	2021	_bufferedwriter_raw_write	_bufferedwriter_raw_write(buffered *self, char *start, Py_ssize_t len)	modelled	pyio-buffered-raw-write-checks	
 Modules/_io/bufferedio.c	2024	2077	_bufferedwriter_flush_unlocked	_bufferedwriter_flush_unlocked(buffered *self)	todo		review: flushUnlocked mirrors :2028-2076, but the failed-seek counterexample only takes the empty-buffer goto end; no property exercises the rewind, the write loop, the BlockingIOError or the partial-write state.
 Modules/_io/bufferedio.c	2087	2234	_io_BufferedWriter_write_impl	_io_BufferedWriter_write_impl(buffered *self, Py_buffer *buffer) /*[clinic end generated code: output=7f8d1365759bfc6b input=6a9c041de0c337be]*/	modelled	pyio-buffered-c-no-hang	
-Modules/_io/bufferedio.c	2274	2301	_io_BufferedRWPair___init___impl	_io_BufferedRWPair___init___impl(rwpair *self, PyObject *reader, PyObject *writer, Py_ssize_t buffer_size) /*[clinic end generated code: output=327e73d1aee8f984 input=620d42d71f33a031]*/	todo		
+Modules/_io/bufferedio.c	2274	2301	_io_BufferedRWPair___init___impl	_io_BufferedRWPair___init___impl(rwpair *self, PyObject *reader, PyObject *writer, Py_ssize_t buffer_size) /*[clinic end generated code: output=327e73d1aee8f984 input=620d42d71f33a031]*/	todo		awaiting re-review: pyio-bufferedrwpair-c-init, pyio-bufferedrwpair-init-twins
 Modules/_io/bufferedio.c	2304	2312	bufferedrwpair_traverse	bufferedrwpair_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of the reader, writer and dict references, no Python-visible result (policy: no heap model)
 Modules/_io/bufferedio.c	2315	2322	bufferedrwpair_clear	bufferedrwpair_clear(PyObject *op)	excluded		no-behaviour: tp_clear that only drops the reader, writer and dict references (policy: no finalization model)
-Modules/_io/bufferedio.c	2325	2334	bufferedrwpair_dealloc	bufferedrwpair_dealloc(PyObject *op)	todo		
-Modules/_io/bufferedio.c	2337	2355	_forward_call	_forward_call(buffered *self, PyObject *name, PyObject *args)	todo		
-Modules/_io/bufferedio.c	2358	2362	bufferedrwpair_read	bufferedrwpair_read(PyObject *op, PyObject *args)	todo		
-Modules/_io/bufferedio.c	2365	2369	bufferedrwpair_peek	bufferedrwpair_peek(PyObject *op, PyObject *args)	todo		
-Modules/_io/bufferedio.c	2372	2376	bufferedrwpair_read1	bufferedrwpair_read1(PyObject *op, PyObject *args)	todo		
-Modules/_io/bufferedio.c	2379	2383	bufferedrwpair_readinto	bufferedrwpair_readinto(PyObject *op, PyObject *args)	todo		
-Modules/_io/bufferedio.c	2386	2390	bufferedrwpair_readinto1	bufferedrwpair_readinto1(PyObject *op, PyObject *args)	todo		
-Modules/_io/bufferedio.c	2393	2397	bufferedrwpair_write	bufferedrwpair_write(PyObject *op, PyObject *args)	todo		
-Modules/_io/bufferedio.c	2400	2404	bufferedrwpair_flush	bufferedrwpair_flush(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		
-Modules/_io/bufferedio.c	2407	2411	bufferedrwpair_readable	bufferedrwpair_readable(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		
-Modules/_io/bufferedio.c	2414	2418	bufferedrwpair_writable	bufferedrwpair_writable(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		
-Modules/_io/bufferedio.c	2421	2438	bufferedrwpair_close	bufferedrwpair_close(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		
-Modules/_io/bufferedio.c	2441	2453	bufferedrwpair_isatty	bufferedrwpair_isatty(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		
-Modules/_io/bufferedio.c	2456	2465	bufferedrwpair_closed_get	bufferedrwpair_closed_get(PyObject *op, void *Py_UNUSED(dummy))	todo		
+Modules/_io/bufferedio.c	2325	2334	bufferedrwpair_dealloc	bufferedrwpair_dealloc(PyObject *op)	todo		open: FT_CLEAR_WEAKREFS (:2330) is an explicit PyObject_ClearWeakRefs effect (weakref callbacks run), which the Pair harness cannot express (no weakref model); the rest only drops references (no finalization model). Needs a weakref-callback model.
+Modules/_io/bufferedio.c	2337	2355	_forward_call	_forward_call(buffered *self, PyObject *name, PyObject *args)	todo		awaiting re-review: pyio-bufferedrwpair-c-forward, pyio-bufferedrwpair-twins-narrow
+Modules/_io/bufferedio.c	2358	2362	bufferedrwpair_read	bufferedrwpair_read(PyObject *op, PyObject *args)	todo		awaiting re-review: pyio-bufferedrwpair-c-forward, pyio-bufferedrwpair-twins-narrow
+Modules/_io/bufferedio.c	2365	2369	bufferedrwpair_peek	bufferedrwpair_peek(PyObject *op, PyObject *args)	todo		awaiting re-review: pyio-bufferedrwpair-c-forward, pyio-bufferedrwpair-twins-narrow
+Modules/_io/bufferedio.c	2372	2376	bufferedrwpair_read1	bufferedrwpair_read1(PyObject *op, PyObject *args)	todo		awaiting re-review: pyio-bufferedrwpair-c-forward, pyio-bufferedrwpair-twins-narrow
+Modules/_io/bufferedio.c	2379	2383	bufferedrwpair_readinto	bufferedrwpair_readinto(PyObject *op, PyObject *args)	todo		awaiting re-review: pyio-bufferedrwpair-c-forward, pyio-bufferedrwpair-twins-narrow
+Modules/_io/bufferedio.c	2386	2390	bufferedrwpair_readinto1	bufferedrwpair_readinto1(PyObject *op, PyObject *args)	todo		awaiting re-review: pyio-bufferedrwpair-c-forward, pyio-bufferedrwpair-twins-narrow
+Modules/_io/bufferedio.c	2393	2397	bufferedrwpair_write	bufferedrwpair_write(PyObject *op, PyObject *args)	todo		awaiting re-review: pyio-bufferedrwpair-c-forward, pyio-bufferedrwpair-twins-narrow
+Modules/_io/bufferedio.c	2400	2404	bufferedrwpair_flush	bufferedrwpair_flush(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		awaiting re-review: pyio-bufferedrwpair-c-forward, pyio-bufferedrwpair-twins-narrow
+Modules/_io/bufferedio.c	2407	2411	bufferedrwpair_readable	bufferedrwpair_readable(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		awaiting re-review: pyio-bufferedrwpair-c-forward, pyio-bufferedrwpair-twins-narrow
+Modules/_io/bufferedio.c	2414	2418	bufferedrwpair_writable	bufferedrwpair_writable(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		awaiting re-review: pyio-bufferedrwpair-c-forward, pyio-bufferedrwpair-twins-narrow
+Modules/_io/bufferedio.c	2421	2438	bufferedrwpair_close	bufferedrwpair_close(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		awaiting re-review: pyio-bufferedrwpair-c-close-isatty-closed
+Modules/_io/bufferedio.c	2441	2453	bufferedrwpair_isatty	bufferedrwpair_isatty(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		awaiting re-review: pyio-bufferedrwpair-c-close-isatty-closed
+Modules/_io/bufferedio.c	2456	2465	bufferedrwpair_closed_get	bufferedrwpair_closed_get(PyObject *op, void *Py_UNUSED(dummy))	todo		awaiting re-review: pyio-bufferedrwpair-c-close-isatty-closed
 Modules/_io/bufferedio.c	2485	2520	_io_BufferedRandom___init___impl	_io_BufferedRandom___init___impl(buffered *self, PyObject *raw, Py_ssize_t buffer_size) /*[clinic end generated code: output=d3d64eb0f64e64a3 input=a4e818fb86d0e50c]*/	modelled	pyio-buffered-c-init-success,pyio-bufferedrandom-init-inquiry-twins	

@@ -1,4 +1,5 @@
-"""Differential test: _pyio.BufferedRWPair against the Lean model (PyIO/RWPair.lean).
+"""Differential test: _pyio.BufferedRWPair and io.BufferedRWPair against the Lean models
+(PyIO/RWPair.lean, PyIO/RWPairC.lean).
 
 Usage: python3 difftest/pyio_rwpair_diff.py [--cases N] [--seed S]
 
@@ -10,7 +11,20 @@ BufferedWriter are swapped for a scripted call on the raw object that, unless it
 raises, makes a new Fake; the pair's reader/writer attributes are reported by identity
 afterwards. For the other methods the attributes are preset to objects 0 and 1, or left
 unset. Exits non-zero on any mismatch. See difftest/common.py.
+
+For io (C) the pair's reader and writer are struct fields made by __init__. For the
+methods (`rwpair_c`) the pair is built over two Fakes in setup mode (objects 0 and 1,
+answering True/0 silently), then the methods of the io.BufferedReader/Writer it made
+(found with gc.get_referents) are replaced on the instances by those Fakes' methods, so
+_forward_call's PyObject_GetAttr finds the scripted ones; `closed` is a getter (a data
+descriptor), so it goes through io.BufferedWriter.closed to the writer's raw, Fake 1. A
+pair with no sides is io.BufferedRWPair.__new__. For __init__ (`rwpair_cinit`) the real
+io.BufferedReader/BufferedWriter run over the raw Fakes: they call readable()/writable()
+and tell() on them, which the log records.
 """
+
+import gc
+import io
 
 import _pyio
 
@@ -27,9 +41,12 @@ class Fake:
     def __init__(self, ref, case):
         self.ref, self.case = ref, case
         self.script = list(case["scripts"].get(str(ref), []))
+        self.setup = False
         case["fakes"].append(self)
 
     def _call(self, name, *args):
+        if self.setup:
+            return {"readable": True, "writable": True, "tell": 0, "closed": False}.get(name)
         self.case["log"].append([self.ref, name, list(args)])
         if not self.script:
             return None
@@ -58,6 +75,7 @@ class Fake:
     def flush(self): return self._call("flush")
     def close(self): return self._call("close")
     def isatty(self): return self._call("isatty")
+    def tell(self): return self._call("tell")
 
     @property
     def closed(self):
@@ -87,6 +105,26 @@ def scripts(rng, refs):
 
 
 def gen_case(rng):
+    c = gen_case_py(rng)
+    if rng.random() < 0.5:
+        if c["fn"] == "rwpair_init":
+            c["fn"] = "rwpair_cinit"
+            c["size"] = rng.choice([-1, 0, 1, 8192, 2**63, 2**47, -2**63 - 1])
+            if rng.random() < 0.4:
+                # reach BufferedWriter(...)'s failure, so the new reader is finalized
+                c["size"] = rng.choice([1, 8192])
+                tell = pyio_diff.enc(rng.choice([0, 0, 5, -1, "x"]))
+                c["ans"] = [["rawR", [True, True, tell] + [ans(rng) for _ in range(rng.randint(0, 4))]],
+                            ["rawW", [True, ans(rng) if rng.random() < 0.7 else True,
+                                      ans(rng)]]]
+        else:
+            c["fn"] = "rwpair_c"
+            both = rng.random() < 0.9
+            c["reader"], c["writer"] = (0, 1) if both else (None, None)
+    return c
+
+
+def gen_case_py(rng):
     if rng.random() < 0.3:
         return {"mod": "pyio", "fn": "rwpair_init", "ans": scripts(rng, ["rawR", "rawW"]),
                 "reader": None, "writer": None, "made": 0,
@@ -138,11 +176,51 @@ def ref_of(pair, attr):
     return None if x is None else x.ref
 
 
+def c_side(pair, cls):
+    xs = [o for o in gc.get_referents(pair) if type(o) is cls]
+    return xs[0] if xs else None
+
+
+READER_METHODS = ["read", "peek", "read1", "readinto", "readinto1", "readable", "isatty", "close"]
+WRITER_METHODS = ["write", "flush", "writable", "isatty", "close"]
+
+
+def run_c(c, case):
+    if c["fn"] == "rwpair_cinit":
+        pair = io.BufferedRWPair.__new__(io.BufferedRWPair)
+        r, w = Fake("rawR", case), Fake("rawW", case)
+        out = [res(lambda: io.BufferedRWPair.__init__(pair, r, w, c["size"]))]
+        # a constructor that finished made one object: its tell() is its last call
+        made = sum(1 for e in case["log"] if e[1] == "tell")
+        rd = 0 if c_side(pair, io.BufferedReader) is not None else None
+        wr = 1 if c_side(pair, io.BufferedWriter) is not None else None
+        return pair, out, rd, wr, made
+    if c["reader"] is None:
+        pair = io.BufferedRWPair.__new__(io.BufferedRWPair)
+    else:
+        fr, fw = Fake(0, case), Fake(1, case)
+        fr.setup = fw.setup = True
+        pair = io.BufferedRWPair(fr, fw)
+        fr.setup = fw.setup = False
+        reader, writer = c_side(pair, io.BufferedReader), c_side(pair, io.BufferedWriter)
+        for m in READER_METHODS:
+            setattr(reader, m, getattr(fr, m))
+        for m in WRITER_METHODS:
+            setattr(writer, m, getattr(fw, m))
+    out = [res(lambda: call_op(pair, op, case)) for op in c["ops"]]
+    return pair, out, c["reader"], c["writer"], c["made"]
+
+
 def run_python(c):
     case = {"scripts": {}, "log": [], "bufs": {}, "fakes": [], "made": c["made"]}
     # the first script given for an object counts, as in the model's lookup
     for r, s in c["ans"]:
         case["scripts"].setdefault(str(r), s)
+    if c["fn"] in ("rwpair_c", "rwpair_cinit"):
+        pair, out, rd, wr, made = run_c(c, case)
+        result = {"ok": out, "log": case["log"], "reader": rd, "writer": wr, "made": made}
+        done(case)
+        return result
     pair = object.__new__(_pyio.BufferedRWPair)
     if c["fn"] == "rwpair_init":
         r, w = Fake("rawR", case), Fake("rawW", case)

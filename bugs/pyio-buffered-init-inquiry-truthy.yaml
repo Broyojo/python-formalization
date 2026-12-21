@@ -1,12 +1,13 @@
 id: pyio-buffered-init-inquiry-truthy
-title: "io.Buffered* constructors refuse a raw whose readable()/writable()/seekable() returns a truthy non-bool; _pyio accepts it"
+title: "io.Buffered* and io.BufferedRWPair constructors refuse a raw whose readable()/writable()/seekable() returns a truthy non-bool; _pyio accepts it"
 priority: P4
 kind: sibling-mismatch
 module: pyio
 files: [Modules/_io/bufferedio.c, Modules/_io/iobase.c, Lib/_pyio.py]
 functions: ["_io_BufferedReader___init___impl", "_io_BufferedWriter___init___impl", "_io_BufferedRandom___init___impl",
             "_PyIOBase_check_readable", "_PyIOBase_check_writable", "_PyIOBase_check_seekable",
-            "BufferedReader.__init__", "BufferedWriter.__init__", "BufferedRandom.__init__"]
+            "BufferedReader.__init__", "BufferedWriter.__init__", "BufferedRandom.__init__",
+            "_io_BufferedRWPair___init___impl", "BufferedRWPair.__init__"]
 summary: |
   The C constructors check the raw stream with _PyIOBase_check_readable/_writable/_seekable,
   which accept only the object True (`res != Py_True` refuses everything else). The _pyio
@@ -15,6 +16,12 @@ summary: |
   "UnsupportedOperation: File or stream is not readable." and accepted by _pyio.BufferedReader;
   the same holds for writable() and BufferedWriter, and seekable() and BufferedRandom. The same
   exact check guards io.BufferedReader.seek (via _PyIOBase_check_seekable at every call).
+  io.BufferedRWPair(reader, writer) checks both raw objects the same way
+  (Modules/_io/bufferedio.c:2279-2284) and refuses a reader whose readable() returns 1 with
+  "UnsupportedOperation: File or stream is not readable."; _pyio.BufferedRWPair tests
+  `if not reader.readable()` (Lib/_pyio.py:1364-1368) and accepts it, and its refusal of a
+  falsy answer is OSError('"reader" argument must be readable.') rather than
+  UnsupportedOperation.
 likelihood: |
   Low. Raw streams written in Python normally return bools; one that returns an int (for
   example a flag field) works with _pyio and fails with io.
@@ -36,15 +43,26 @@ reproducer: |
           out[mod.__name__] = "accepted"
       except Exception as e:
           out[mod.__name__] = f"{type(e).__name__}: {e}"
+      class W(mod.RawIOBase):
+          def writable(self):
+              return True
+      try:
+          mod.BufferedRWPair(Raw(), W())
+          out[mod.__name__ + " pair"] = "accepted"
+      except Exception as e:
+          out[mod.__name__ + " pair"] = f"{type(e).__name__}: {e}"
   print(out)
-  if out["io"].startswith("UnsupportedOperation") and out["_pyio"] == "accepted":
+  if (out["io"].startswith("UnsupportedOperation") and out["_pyio"] == "accepted"
+          and out["io pair"].startswith("UnsupportedOperation") and out["_pyio pair"] == "accepted"):
       print("REPRODUCED pyio-buffered-init-inquiry-truthy")
 expected: |
   Both twins agree, either both accepting a truthy answer or both refusing a non-bool one.
 observed: |
-  python3 3.15.2: io "UnsupportedOperation: File or stream is not readable.", _pyio accepted.
-  REPRODUCED.
+  python3 3.15.2: io "UnsupportedOperation: File or stream is not readable.", _pyio accepted;
+  the same for BufferedRWPair (2026-12-21). REPRODUCED.
   main (python.exe 3.16.0a1+dev): identical. REPRODUCED.
+  main (python.exe 3.16.0a2+dev c76d734, 2026-12-21), with the BufferedRWPair case: identical.
+  REPRODUCED.
 promised_by: |
   Twin agreement between Modules/_io/bufferedio.c and Lib/_pyio.py.
 cause: |
@@ -60,8 +78,13 @@ duplicates:
   issues: []
   queries: ["BufferedReader readable returns non bool", "_PyIOBase_check_readable Py_True",
             "readable return truthy BufferedReader", "check_readable is not True", "io BufferedReader readable 1 not readable",
-            "bugforge README: no bufferedio entries"]
+            "bugforge README: no bufferedio entries",
+            "2026-12-21 (unquoted words): BufferedRWPair readable; BufferedRWPair reader argument must be readable;
+            BufferedRWPair init UnsupportedOperation; RWPair readable not True (all empty); BufferedRWPair (30 results
+            read: gh-162246 is the open BufferedRWPair parity meta issue, re-init leak / forwarding / dealloc
+            warning, not the inquiry check; gh-96780 is readable()/writable() on closed files; none match);
+            bugforge README: no BufferedRWPair entry"]
 lean:
   property: PyLean.PyIO.ReaderInitTwins
   theorem: PyLean.PyIO.readerInitTwins_refuted
-  also_refuted: "PyLean.PyIO.BaseChecksTwins (baseChecksTwins_refuted): the same check called directly, IOBase._checkSeekable() over a seekable() returning 1 (C UnsupportedOperation, _pyio None); C also returns True where _pyio returns None for a True answer (pyio-base-checks)"
+  also_refuted: "PyLean.PyIO.RWPairInitTwins (rwPairInitTwins_refuted): BufferedRWPair.__init__ over a reader whose readable() answers 1 (C UnsupportedOperation, _pyio accepted); PyLean.PyIO.BaseChecksTwins (baseChecksTwins_refuted): the same check called directly, IOBase._checkSeekable() over a seekable() returning 1 (C UnsupportedOperation, _pyio None); C also returns True where _pyio returns None for a True answer (pyio-base-checks)"

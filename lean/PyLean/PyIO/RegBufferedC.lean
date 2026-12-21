@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.PyIO.BufCRows
 import PyLean.PyIO.BufCBase
+import PyLean.PyIO.RWPairC
 
 /-! Registry entries for the C bodies of `Modules/_io/bufferedio.c` stated over `BC2`
 (`PyIO/BufCRows.lean` and its companions). -/
@@ -11,9 +12,50 @@ open PyLean.Registry
 
 /-- The difftest that checks `BC2` against `io` end to end. -/
 def bufCDiffNote : String :=
-  "Difftest pyio_buffered_diff.py (buf_c against io on 3.15.2, every result, the raw's call log with re-entered outcomes, and its final contents): see the run recorded in the commit that added this entry."
+  "Difftest pyio_buffered_diff.py (buf_c against io on 3.15.2, every result, the raw's call log with re-entered outcomes, and its final contents), --cases 17000: seed 1 17676/17676 agree (4 ub, not compared), seed 2 17676/17676 (4 ub), seed 3 17673/17673 (7 ub)."
+
+def rwpairCDiffNote : String :=
+  "Difftest pyio_rwpair_diff.py: rwpair_c (io.BufferedRWPair over scripted reader and writer objects injected into the io.BufferedReader/Writer it made) and rwpair_cinit (the real io constructors over scripted raws), with _pyio's rwpair_py/rwpair_init; 40% of rwpair_cinit cases reach BufferedWriter(...)'s failure so the new reader is finalized. python 3.15.2, --cases 17000: seed 1 17000/17000 (rwpair_c 5901, rwpair_cinit 2575), seed 2 17000/17000 (5929, 2490), seed 3 17000/17000 (5925, 2504)."
 
 def bufferedCEntries : List Entry := [
+  { id := "pyio-bufferedrwpair-c-forward", pyFile := "Modules/_io/bufferedio.c"
+    pyFns := ["_forward_call", "bufferedrwpair_read", "bufferedrwpair_peek", "bufferedrwpair_read1",
+      "bufferedrwpair_readinto", "bufferedrwpair_readinto1", "bufferedrwpair_write", "bufferedrwpair_flush",
+      "bufferedrwpair_readable", "bufferedrwpair_writable"]
+    statement := "io.BufferedRWPair's read, peek, read1, readinto, readinto1, readable (on the reader) and write, flush, writable (on the writer), for every pair, arguments and answer: a NULL side (no successful __init__) raises ValueError('I/O operation on uninitialized object') with no call; otherwise exactly one call of that method on that side with the arguments as given (read(None) passes None; a buffer is the caller's object itself), whose answer is returned or whose exception propagates unchanged."
+    source := "invariant: the pair forwards to its reader and writer (Doc/library/io.rst, BufferedRWPair: 'implements all of BufferedIOBase's methods except for detach()'); the bodies bufferedio.c:2337-2355, :2358-2418"
+    status := .proven, prop := ``CPairForward, thm := some ``cPairForward_proven
+    notes := "Wrong functions rejected on 3.15.2 (scratch smoke test, scripted methods set on the instances the pair made): read(None) converted to -1 (io's reader receives read(None)); read sent to the writer (only the reader logs it); a NULL side replaced by an AttributeError (io.BufferedRWPair.__new__(io.BufferedRWPair).read() raises ValueError('I/O operation on uninitialized object')); a swallowed exception (the callee's propagates, the difftest scripts ValueError, OSError, LookupError, BlockingIOError, RuntimeError). Scope: the sides are the exact io.BufferedReader/Writer __init__ made, which have every method, so the AttributeError(name) of :2347-2349 is unreachable without a failing attribute lookup. " ++ rwpairCDiffNote },
+  { id := "pyio-bufferedrwpair-c-close-isatty-closed", pyFile := "Modules/_io/bufferedio.c"
+    pyFns := ["bufferedrwpair_close", "bufferedrwpair_isatty", "bufferedrwpair_closed_get"]
+    statement := "io.BufferedRWPair, for every pair and answer: close() calls writer.close() and then reader.close() whatever the first did (a NULL side is its ValueError); the reader's exception wins (the writer's becomes its __context__), else the writer's propagates, else what reader.close() returned is returned; isatty() asks the writer first and returns its answer unless it is the object False (an exception, True, 0 or None come back as they are), and only then asks the reader; the closed getter refuses a NULL writer with RuntimeError('the BufferedRWPair object is being garbage-collected') and otherwise reads the writer's closed once and returns it as is."
+    source := "Doc/library/io.rst (IOBase.close: 'Flush and close this stream'); the bodies bufferedio.c:2421-2438, :2441-2453, :2456-2465"
+    status := .proven, prop := ``CPairCloseIsattyClosed, thm := some ``cPairCloseIsattyClosed_proven
+    notes := "Wrong functions rejected on 3.15.2 (scratch smoke test): closing only the writer when it raised (both log close); the writer's exception winning (reader KeyError('rc') raised with ValueError('wc') as __context__); close returning None (a reader whose close returns 1 makes pair.close() return 1); a truth test on the writer's isatty (0 is returned without asking the reader; False asks the reader); the uninitialized ValueError for closed (RuntimeError('the BufferedRWPair object is being garbage-collected')). The model's cPair closed used _forward_call's ValueError before this entry; fixed to :2459-2463. Twin: isatty is refuted against _pyio in pyio-bufferedrwpair-isatty-twins (bug pyio-bufferedrwpair-isatty-order, which also notes the close result). " ++ rwpairCDiffNote },
+  { id := "pyio-bufferedrwpair-c-init", pyFile := "Modules/_io/bufferedio.c"
+    pyFns := ["_io_BufferedRWPair___init___impl"]
+    statement := "io.BufferedRWPair.__init__(reader, writer, buffer_size), for every pair, size, allocator and answer: a size outside Py_ssize_t raises OverflowError('Python int too large to convert to C ssize_t') with no call; otherwise reader.readable(), writer.writable(), then io.BufferedReader(reader, size) (reader.readable() again, the size checks, reader.tell()) and io.BufferedWriter(writer, size) (writer.writable(), writer.tell()) run in that order up to the first failure: an exception propagates, an answer other than the object True (1 included) raises UnsupportedOperation('File or stream is not readable.') (or writable), size <= 0 ValueError('buffer size must be strictly positive'), an allocation failure MemoryError; the result is None when all succeed. When BufferedWriter(...) fails, Py_CLEAR(self->reader) finalizes the new reader: raw reader .closed, and unless that raised or was truthy .closed again, .flush() and .close(), all exceptions unraisable (finCalls). The reader field is the new reader on success, NULL once BufferedReader(...) or BufferedWriter(...) failed, unchanged after an earlier failure; the writer field is the new writer on success, NULL once BufferedWriter(...) failed, otherwise unchanged."
+    source := "the docstring bufferedio.c:2262-2269 ('reader and writer are RawIOBase objects that are readable and writeable respectively'); the body :2274-2301 with _PyIOBase_check_readable/_writable (Modules/_io/iobase.c:446-461, :479-494) and the constructors :1592-1620, :1944-1974, :838-872"
+    status := .proven, prop := ``CPairInit, thm := some ``cPairInit_proven
+    notes := "Wrong functions rejected on 3.15.2: a truth test of readable() (a reader answering 1 gets UnsupportedOperation('File or stream is not readable.')); _pyio's OSError('\"reader\" argument must be readable.'); keeping a reader after a failed constructor (q.__init__(raw, raw, 0) on io.BufferedRWPair.__new__ raises ValueError('buffer size must be strictly positive') and gc.get_referents(q) holds no reader); skipping the size converter (2**63 raises OverflowError before any call); dropping the reader silently (a writer whose writable() answers 0 the second time is followed by raw reader closed, closed, flush, close in the log: the model first missed this and the difftest caught it). The constructors' bodies are BC2.init (pyio-buffered-c-init-success); here only what the raw objects see is stated. The allocator is a parameter (the difftest's is testAllocLimit, 2**47). " ++ rwpairCDiffNote },
+  { id := "pyio-bufferedrwpair-twins-narrow", pyFile := "Modules/_io/bufferedio.c"
+    pyFns := ["_forward_call", "bufferedrwpair_read", "bufferedrwpair_peek", "bufferedrwpair_read1",
+      "bufferedrwpair_readinto", "bufferedrwpair_readinto1", "bufferedrwpair_write", "bufferedrwpair_flush",
+      "bufferedrwpair_readable", "bufferedrwpair_writable", "bufferedrwpair_close", "bufferedrwpair_closed_get",
+      "BufferedRWPair.read", "BufferedRWPair.peek", "BufferedRWPair.read1", "BufferedRWPair.readinto",
+      "BufferedRWPair.readinto1", "BufferedRWPair.write", "BufferedRWPair.flush", "BufferedRWPair.readable",
+      "BufferedRWPair.writable", "BufferedRWPair.close", "BufferedRWPair.closed"]
+    statement := "With both sides set, io and _pyio BufferedRWPair agree: every forwarder except read(None), and closed, leaves the same state and gives the same answer; read(None) makes the same call answered alike, but C passes None where _pyio passes -1; close() makes the same calls and raises the same exception, and on success _pyio returns None where C returns reader.close()'s answer."
+    source := "invariant: C accelerator vs pure-Python twin (bufferedio.c:2337-2465 vs _pyio.py:1373-1413)"
+    status := .proven, prop := ``RWPairTwinsNarrow, thm := some ``rwPairTwinsNarrow_proven
+    notes := "The narrowing is the whole difference: an unset side is ValueError/RuntimeError in C and the attribute's AttributeError in _pyio; isatty's order is refuted in pyio-bufferedrwpair-isatty-twins; __init__ in pyio-bufferedrwpair-init-twins. The close result (C returns reader.close()'s answer) is the 'related' finding already written in bugs/pyio-bufferedrwpair-isatty-order.yaml. " ++ rwpairCDiffNote },
+  { id := "pyio-bufferedrwpair-init-twins", pyFile := "Modules/_io/bufferedio.c"
+    pyFns := ["_io_BufferedRWPair___init___impl", "BufferedRWPair.__init__"]
+    statement := "io.BufferedRWPair(reader, writer) and _pyio.BufferedRWPair(reader, writer) accept the same objects."
+    source := "invariant: C accelerator vs pure-Python twin"
+    status := .refuted, prop := ``RWPairInitTwins, thm := some ``rwPairInitTwins_refuted
+    bug := some "pyio-buffered-init-inquiry-truthy"
+    notes := "Counterexample oneReaderPair: reader.readable() answers 1, writer.writable() True. C refuses it (_PyIOBase_check_readable requires the object True, iobase.c:452), _pyio accepts (`if not reader.readable()`, _pyio.py:1364). Reproduced on 3.15.2 and main (3.16.0a2+dev c76d734) by the extended reproducer of the bug. " ++ rwpairCDiffNote },
   { id := "pyio-bufferediobase-c-readinto", pyFile := "Modules/_io/bufferedio.c"
     pyFns := ["_bufferediobase_readinto_generic", "_io__BufferedIOBase_readinto_impl", "_io__BufferedIOBase_readinto1_impl"]
     statement := "io.BufferedIOBase.readinto(b) and readinto1(b) on a subclass, b a bytearray of n bytes, for every answer of the subclass's read/read1 (bytes of any length, None, an int, an exception): exactly one call self.read(n) (readinto) or self.read1(n) (readinto1); its exception propagates; a non-bytes answer raises TypeError('read() should return bytes'); bytes longer than n raise ValueError('read() returned too much data: <n> bytes requested, <len> returned') with b untouched; otherwise they are copied to the front of b and their length returned. Twin: _pyio.BufferedIOBase makes the same call and leaves the same object, returns the same result when the call raises or the bytes fit, and otherwise raises an exception of the same class (TypeError, ValueError) with another message."

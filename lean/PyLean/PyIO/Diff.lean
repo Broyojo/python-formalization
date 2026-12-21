@@ -6,6 +6,7 @@ import PyLean.PyIO.StringC
 import PyLean.PyIO.StringPy
 import PyLean.PyIO.DiffText
 import PyLean.PyIO.DiffBuffered
+import PyLean.PyIO.RWPairC
 import PyLean.PyIO.DiffFile
 import PyLean.PyIO.BytesShare
 import PyLean.PyIO.BytesCallbacks
@@ -312,13 +313,16 @@ def run (fn : String) (j : Json) : Except String Json := do
     let (r, calls) := textEncoding enc (← getInt j "stacklevel") (← getBool j "utf8") (← getBool j "warn") warn
     return Json.mkObj [("ok", Json.mkObj [("r", encPy bAtom r),
       ("calls", Json.arr (calls.map (fun (m, c, l) => Json.arr #[toJson m, toJson c, toJson l])).toArray)])]
-  | "rwpair_py" | "rwpair_init" =>
+  | "rwpair_py" | "rwpair_init" | "rwpair_c" | "rwpair_cinit" =>
     let p : Pair := ⟨← getScripts j, [], ← getOptRef j "reader", ← getOptRef j "writer", ← getNat j "made"⟩
     let (p, rs) ← if fn = "rwpair_init" then pure (Prod.map id (fun r => [r]) (pyPairInit p (← getInt j "size")))
+      else if fn = "rwpair_cinit" then
+        pure (Prod.map id (fun r => [r]) (cPairInit testAllocLimit p (← getInt j "size")))
       else do
         let ops ← (← (← field j "ops").getArr?).toList.mapM getPOp
+        let step := if fn = "rwpair_c" then cPair else pyPair
         pure (ops.foldl (fun (acc : Pair × List (Py Val)) o =>
-          let (p, r) := pyPair acc.1 o; (p, acc.2 ++ [r])) (p, []))
+          let (p, r) := step acc.1 o; (p, acc.2 ++ [r])) (p, []))
     let optRef : Option Ref → Json := fun o => match o with | none => Json.null | some r => encRef r
     return Json.mkObj [("ok", Json.arr (rs.map (encPy bVal)).toArray),
       ("log", Json.arr (p.log.map fun (t, m, a) =>
