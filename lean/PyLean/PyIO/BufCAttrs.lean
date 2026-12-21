@@ -5,7 +5,7 @@ import PyLean.PyIO.BufLock
 Whole-body statements for the attribute forwarders and small methods of
 `Modules/_io/bufferedio.c` (3.15.2) over the C model `BC2`: the `name` and `mode` getters,
 `fileno()`, `isatty()`, `buffered_repr`, `__sizeof__` and `_dealloc_warn`, with the
-`_pyio` twins of the forwarders (`Lib/_pyio.py:845-875`).
+`_pyio` twins of the forwarders (`Lib/_pyio.py:842-848`, `:869-873`).
 
 The raw stream is the harness raw of `PyIO/BufRaw.lean`. Its `name`, `mode`, `fileno()`,
 `isatty()` and `_dealloc_warn` answer from scripts (`AStep`): any harness object, an
@@ -176,7 +176,7 @@ theorem onRaw_nohook {α : Type} (attr : String) (c : RCall) (f : Raw → Raw ×
 end BP2
 
 /-- The forwarders against `_pyio`'s `_BufferedIOMixin` (`name`/`mode` properties,
-`fileno()`, `isatty()`, Lib/_pyio.py:845-875), narrowed: for an initialized C object and an
+`fileno()`, `isatty()`, Lib/_pyio.py:842-844, :846-848, :869-870, :872-873), narrowed: for an initialized C object and an
 attached `_pyio` object over the same raw stream with no hooks, `name`, `mode` and
 `isatty()` give the same answer (object or exception) and leave the raw the same, and so does
 `fileno()` while the raw has a `fileno` of its own (a spent script runs the raw base class's
@@ -186,7 +186,7 @@ attached `_pyio` object over the same raw stream with no hooks, `name`, `mode` a
 The rest of the broad twin is outside the narrowing on purpose: before `__init__` or after
 `detach` C raises the `CHECK_INITIALIZED` `ValueError` where `_pyio` raises
 `AttributeError("'NoneType' object has no attribute 'name'")` from `self.raw` being `None`
-(Lib/_pyio.py:836-847), the long-standing difference of every forwarder (as for `closed`). -/
+(the `raw` property :834-836 read by `name`, :842-844), the long-standing difference of every forwarder (as for `closed`). -/
 def ForwardAttrTwins : Prop :=
   ∀ (R : CH) (R' : PH) (s : BufS) (p : BufP), s.ok = true → s.rawNull = false → s.raw.hooks = [] →
     p.detached = false → p.raw = s.raw →
@@ -266,8 +266,9 @@ def reprNamed (s : BufS) (t : List Nat) : List Nat :=
 def reentrantRepr (s : BufS) : PyExc :=
   .named "RuntimeError" s!"reentrant call inside _io.{className s}.__repr__"
 
-/-- One `buffered_repr` body over a raw with no hooks: the name read is `attrOut`. -/
-def reprBodyOut (s : BufS) (inRepr : Bool) (k : BufS → AStep → BufS × Py (List Nat)) :
+/-- One `buffered_repr` body over a raw with no hooks: the name read is `attrOut`; a name is
+refused when `Py_ReprEnter` finds `self` marked, else `self` is marked around `%R` (`k`). -/
+def reprBodyOut (s : BufS) (k : BufS → AStep → BufS × Py (List Nat)) :
     BufS × Py (List Nat) :=
   match attrOut s 0 (rawNoAttr "name") with
   | (s1, .error e) =>
@@ -275,17 +276,38 @@ def reprBodyOut (s : BufS) (inRepr : Bool) (k : BufS → AStep → BufS × Py (L
     else if excIs s1 e "ValueError" then (s1, .ok (reprPlain s))
     else (s1, .error e)
   | (s1, .ok a) =>
-    if inRepr then (s1, .error (reentrantRepr s))
-    else match k s1 a with
-      | (s2, .ok t) => (s2, .ok (reprNamed s t))
-      | (s2, .error e) => (s2, .error e)
+    if s1.inRepr then (s1, .error (reentrantRepr s))
+    else match k { s1 with inRepr := true } a with
+      | (s2, .ok t) => ({ s2 with inRepr := false }, .ok (reprNamed s t))
+      | (s2, .error e) => ({ s2 with inRepr := false }, .error e)
 
 theorem attrOut_fst (s : BufS) (k : Nat) (d : PyExc) :
     (attrOut s k d).1 = { s with raw := (attrOutR s.raw k d).1 } := rfl
 
-theorem reprBody_nohook (b : Bool) (fmt : AStep → BM (List Nat)) (R : CH) (s : BufS)
-    (hk : s.ok = true) (hd : s.rawNull = false) (hh : s.raw.hooks = []) (hc : s.crashed = false) :
-    reprBody b fmt R s = reprBodyOut s b (fun s1 a => fmt a R s1) := by
+/-- The side conditions of the statements below: initialized, attached, no hooks, alive. -/
+def Plain (s : BufS) : Prop := s.ok = true ∧ s.rawNull = false ∧ s.raw.hooks = [] ∧ s.crashed = false
+
+theorem reprBodyOut_crashed (s : BufS) (k : BufS → AStep → BufS × Py (List Nat))
+    (hk : ∀ s' a, s'.crashed = false → (k s' a).1.crashed = false) (hc : s.crashed = false) :
+    (reprBodyOut s k).1.crashed = false := by
+  unfold reprBodyOut
+  rcases hA : attrOut s 0 (rawNoAttr "name") with ⟨s1, r1⟩
+  have hc1 : s1.crashed = false := by
+    have := congrArg (fun p => p.1.crashed) hA; simp only [attrOut] at this; rw [← this]; exact hc
+  rcases r1 with e | a
+  · dsimp only; split <;> (try split) <;> exact hc1
+  · dsimp only
+    split
+    · exact hc1
+    · have := hk { s1 with inRepr := true } a hc1
+      rcases hm : k { s1 with inRepr := true } a with ⟨s2, e | t⟩ <;> rw [hm] at this <;> exact this
+
+theorem reprBody_nohook (fmt : AStep → BM (List Nat)) (k : BufS → AStep → BufS × Py (List Nat))
+    (R : CH) (s : BufS) (hp : Plain s)
+    (hf : ∀ s' a, Plain s' → (fmt a R s').1.crashed = false)
+    (hfk : ∀ s' a, Plain s' → fmt a R s' = k s' a) :
+    reprBody fmt R s = reprBodyOut s k := by
+  obtain ⟨hk, hd, hh, hc⟩ := hp
   unfold reprBody reprBodyOut
   rcases hA : attrOut s 0 (rawNoAttr "name") with ⟨s1, r1⟩
   have hs1 : s1 = { s with raw := (attrOutR s.raw 0 (rawNoAttr "name")).1 } := by
@@ -300,9 +322,18 @@ theorem reprBody_nohook (b : Bool) (fmt : AStep → BM (List Nat)) (R : CH) (s :
       simp [h1, h2, bind_def, pure_apply, thr, hcls, reprPlain]
   · dsimp only
     rw [bind_of_ok (pure_apply _ R s1)]
-    cases b
-    · simp only [Bool.false_eq_true, ite_false, hcls, bind_def, pure_apply, reprNamed]
-      rcases fmt a R s1 with ⟨s2, e | t⟩ <;> rfl
+    cases hi : s1.inRepr
+    · have hp1 : Plain { s1 with inRepr := true } := by
+        refine ⟨?_, ?_, ?_, hc1⟩ <;> rw [hs1]
+        · exact hk
+        · exact hd
+        · simp only [attrOutR_hooks]; exact hh
+      have hcr := hf _ a hp1
+      rw [hfk _ a hp1] at hcr
+      simp only [Bool.false_eq_true, ite_false, hcls, bind_def, mod, attempt]
+      rw [hfk _ a hp1]
+      rcases hm : k { s1 with inRepr := true } a with ⟨s2, e | t⟩ <;> rw [hm] at hcr <;>
+        simp only at hcr <;> simp [hcr, ofPy, pure_apply, reprNamed]
     · simp [thr, hcls, reentrantRepr]
 
 end BC2
@@ -310,15 +341,17 @@ end BC2
 /-- `repr()` of a C buffered object whose raw has no hooks (`buffered_repr`, bufferedio.c:1541-1572):
 the `name` getter reads the raw's `name` once (`attrOut`); an exception that is an instance of
 `AttributeError` (no name, :1546) or of `ValueError` (cleared, :1547-1551) gives `<_io.Cls>`,
-any other propagates; a name object gives `<_io.Cls name={repr(name)}>`; a name whose `__repr__`
-returns `repr(self)` runs `buffered_repr` again inside the first (`reprBodyOut s1 true`): it
-reads `name` again, and if that finds a name `Py_ReprEnter` refuses it with
-`RuntimeError('reentrant call inside _io.Cls.__repr__')` (:1564-1567), which propagates out of
-the outer `%R`; if it finds none the inner repr is `<_io.Cls>`. -/
+any other propagates; a name meets `Py_ReprEnter` (:1557): if `self`'s repr is already
+formatting on this thread (`inRepr`, an enclosing `buffered_repr`), `RuntimeError('reentrant call
+inside _io.Cls.__repr__')` (:1564-1567); otherwise `self` is marked while the name is formatted:
+an object gives `<_io.Cls name={repr(name)}>`; a name whose `__repr__` returns `repr(self)` runs
+`buffered_repr` again inside the first, which reads `name` again and, finding a name, is refused
+by `Py_ReprEnter`, the `RuntimeError` propagating out of the outer `%R`; finding none, the inner
+repr is `<_io.Cls>`. `Py_ReprLeave` (:1561) unmarks `self` either way. -/
 def reprOut (s : BufS) : BufS × Py (List Nat) :=
-  BC2.reprBodyOut s false (fun s1 a => match a with
+  BC2.reprBodyOut s (fun s1 a => match a with
     | .obj x => (s1, .ok (BC2.reprAtom x))
-    | .reprSelf => BC2.reprBodyOut s1 true (fun s2 _ => (s2, .ok []))
+    | .reprSelf => BC2.reprBodyOut s1 (fun s2 _ => (s2, .ok []))
     | .raise _ _ _ => (s1, .ok []))
 
 /-- `buffered_repr` (bufferedio.c:1541-1572), for every state of a live process:
@@ -328,9 +361,11 @@ def reprOut (s : BufS) : BufS × Py (List Nat) :=
 2. with an attached raw that has no hooks, exactly `reprOut`: one read of `raw.name` (two when
    the name's `__repr__` re-enters), `AttributeError` and `ValueError` instances (by the MRO of
    their class: `MyAttributeError`, `UnsupportedOperation` count) cleared, any other exception
-   propagated, the name's `repr` embedded, and the re-entrant `repr` refused by `Py_ReprEnter`.
+   propagated, the name's `repr` embedded, and a `repr` of `self` inside a `repr` of `self`
+   refused by `Py_ReprEnter`, whether the outer one is this call's own `%R` or an enclosing one
+   (`inRepr` set: a method re-entered from the name's `__repr__` whose `%R` reads `name`).
 
-`_pyio`'s `__repr__` (Lib/_pyio.py:851-859) differs on purpose in two places: it lets a
+`_pyio`'s `__repr__` (Lib/_pyio.py:853-861) differs on purpose in two places: it lets a
 `ValueError` from `name` propagate (only `AttributeError` is caught) and it has no
 `Py_ReprEnter` guard, so a name whose `__repr__` re-enters is formatted again
 (`BP2.reprP`; both compared by the difftest).
@@ -339,12 +374,33 @@ Wrong functions that fail: `_pyio`'s (2, a `ValueError` from `name` must give `<
 re-entering name must raise `RuntimeError`), one that ignores the name (2, an `obj` step), one
 that catches every exception (2, a `LookupError` must propagate), one that converts the name
 with `str` instead of `repr` (2, a str name is quoted), one that reads `name` from the raw
-without the getter's `CHECK_INITIALIZED` (1, no call). -/
+without the getter's `CHECK_INITIALIZED` (1, no call), one whose recursion guard is local to the
+call (2, `inRepr` already set must refuse: the difftest case of seed 16, a `readline` re-entered
+from inside the name's `__repr__`). -/
 def ReprCSpec : Prop :=
   (∀ (R : CH) (s : BufS), s.ok = false → s.crashed = false →
     BC2.reprM R s = (s, .ok (BC2.nats "<" ++ BC2.nats s!"_io.{BC2.className s}" ++ BC2.nats ">"))) ∧
-  (∀ (R : CH) (s : BufS), s.ok = true → s.rawNull = false → s.raw.hooks = [] → s.crashed = false →
-    BC2.reprM R s = reprOut s)
+  (∀ (R : CH) (s : BufS), BC2.Plain s → BC2.reprM R s = reprOut s)
+
+theorem reprM_eq (R : CH) (s : BufS) (hp : BC2.Plain s) : BC2.reprM R s = reprOut s := by
+  have inner : ∀ s' : BufS, BC2.Plain s' →
+      BC2.reprBody (fun _ => pure []) R s' = BC2.reprBodyOut s' (fun s2 _ => (s2, .ok [])) :=
+    fun s' hp' => BC2.reprBody_nohook _ _ R s' hp' (fun s'' a h => h.2.2.2) (fun _ _ _ => rfl)
+  unfold BC2.reprM reprOut
+  apply BC2.reprBody_nohook _ _ R s hp
+  · intro s' a hp'
+    cases a with
+    | obj x => exact hp'.2.2.2
+    | raise c m mro => exact hp'.2.2.2
+    | reprSelf =>
+      show (BC2.reprBody (fun _ => pure []) R s').1.crashed = false
+      rw [inner s' hp']
+      exact BC2.reprBodyOut_crashed _ _ (fun _ _ h => h) hp'.2.2.2
+  · intro s' a hp'
+    cases a with
+    | obj x => rfl
+    | raise c m mro => rfl
+    | reprSelf => exact inner s' hp'
 
 theorem reprCSpec_proven : ReprCSpec := by
   constructor
@@ -353,25 +409,7 @@ theorem reprCSpec_proven : ReprCSpec := by
     rw [BC2.bind_of_ok (BC2.attempt_nocrash _ R s s _ (BC2.nameGet_uninit R s hk) hc),
       BC2.bind_of_ok (BC2.get_apply R s)]
     simp [BC2.excIs, BC2.initErr, PyExc.className, BC2.pure_apply, BC2.bind_def]
-  · intro R s hk hd hh hc
-    unfold BC2.reprM reprOut
-    rw [BC2.reprBody_nohook _ _ R s hk hd hh hc]
-    unfold BC2.reprBodyOut
-    rcases hA : attrOut s 0 (BC2.rawNoAttr "name") with ⟨s1, r1⟩
-    rcases r1 with e | a
-    · rfl
-    · have hs1 : s1 = { s with raw := (attrOutR s.raw 0 (BC2.rawNoAttr "name")).1 } := by
-        rw [← BC2.attrOut_fst, hA]
-      dsimp only
-      cases a with
-      | obj x => rfl
-      | raise c m mro => rfl
-      | reprSelf =>
-        simp only [Bool.false_eq_true, ite_false]
-        unfold BC2.reprInner
-        rw [BC2.reprBody_nohook _ _ R s1 (by rw [hs1]; exact hk) (by rw [hs1]; exact hd)
-          (by rw [hs1]; simp only [attrOutR_hooks]; exact hh) (by rw [hs1]; exact hc)]
-        rfl
+  · exact reprM_eq
 
 /-! ## `__sizeof__` and `_dealloc_warn` -/
 
@@ -418,29 +456,32 @@ theorem sizeofCSpec_proven : SizeofCSpec := by
     have : ((basic : Int) + (-1) % 2 ^ 64) % 2 ^ 64 = basic - 1 := by omega
     rw [this]
 
-/-- `_io__Buffered__dealloc_warn_impl` (bufferedio.c:486-498), for every state:
+/-- `_io__Buffered__dealloc_warn_impl` (bufferedio.c:486-498), for every state and every
+`source` (`src`: `none` the buffered object itself, `some a` any other harness object):
 
 1. before `__init__` succeeded, or with `self->raw == NULL` (:489), `None` with no call;
 2. a raw with no `_dealloc_warn`: the lookup's `AttributeError` is cleared (:494-495), `None`
    with no call and no change;
-3. a raw with one, no hooks: one logged call `raw._dealloc_warn(source)` (:491), whose answer is
-   dropped (:492-493) and whose exception, of any class, is cleared (:494-495): `None`, with the
-   raw left as the call left it.
+3. a raw with one, no hooks: one logged call `raw._dealloc_warn(source)` (:490-491) with that
+   same `source`, whose answer is dropped (:492-493) and whose exception, of any class, is
+   cleared (:494-495): `None` (:497), with the raw left as the call left it.
 
-`_pyio`'s `_dealloc_warn` (Lib/_pyio.py:863-865) lets the call's exception propagate, so the twins
-agree exactly when the call does not raise (`DeallocWarnTwins`).
+`_pyio`'s `_dealloc_warn` (Lib/_pyio.py:863-865) lets the call's exception propagate.
 
 Wrong functions that fail: `_pyio`'s (3, a `raise` step must give `None`); one that skips the
-call (3, the log); one that checks `closed` or `detached` instead of `ok` (1); one that
-returns the call's answer (3, an `obj` step gives `None`). -/
+call (3, the log); one that passes `self`, `None` or nothing instead of `source` (3, the logged
+argument: `FileIO._dealloc_warn` names it in its `ResourceWarning`); one that checks `closed`
+or `detached` instead of `ok` (1); one that returns the call's answer (3, an `obj` step gives
+`None`). -/
 def DeallocWarnCSpec : Prop :=
-  (∀ (R : CH) (s : BufS), (s.ok = false ∨ s.rawNull = true) →
-    BC2.stepOp .deallocWarn R s = (s, .ok .none)) ∧
-  (∀ (R : CH) (s : BufS), s.raw.dwarn = none → BC2.stepOp .deallocWarn R s = (s, .ok .none)) ∧
-  (∀ (R : CH) (s : BufS) (a : AStep) (t : List AStep), s.ok = true → s.rawNull = false →
-    s.raw.hooks = [] → s.raw.dwarn = some (a :: t) →
-    BC2.stepOp .deallocWarn R s =
-      ({ s with raw := (({ (s.raw.enter .deallocWarn).1 with dwarn := some t } : Raw).astep a).1 },
+  (∀ (R : CH) (s : BufS) (src : Option Atom), (s.ok = false ∨ s.rawNull = true) →
+    BC2.stepOp (.deallocWarn src) R s = (s, .ok .none)) ∧
+  (∀ (R : CH) (s : BufS) (src : Option Atom), s.raw.dwarn = none →
+    BC2.stepOp (.deallocWarn src) R s = (s, .ok .none)) ∧
+  (∀ (R : CH) (s : BufS) (src : Option Atom) (a : AStep) (t : List AStep), s.ok = true →
+    s.rawNull = false → s.raw.hooks = [] → s.raw.dwarn = some (a :: t) →
+    BC2.stepOp (.deallocWarn src) R s =
+      ({ s with raw := (({ (s.raw.enter (.deallocWarn src)).1 with dwarn := some t } : Raw).astep a).1 },
         .ok .none))
 
 theorem enter_dwarn (r : Raw) (c : RCall) : (r.enter c).1.dwarn = r.dwarn := by
@@ -448,16 +489,44 @@ theorem enter_dwarn (r : Raw) (c : RCall) : (r.enter c).1.dwarn = r.dwarn := by
 
 theorem deallocWarnCSpec_proven : DeallocWarnCSpec := by
   refine ⟨?_, ?_, ?_⟩
-  · intro R s h
+  · intro R s src h
     rcases h with h | h <;>
       simp [BC2.stepOp, BC2.deallocWarn, BC2.bind_def, BC2.get_apply, BC2.pure_apply, h]
-  · intro R s h
+  · intro R s src h
     simp [BC2.stepOp, BC2.deallocWarn, BC2.bind_def, BC2.get_apply, BC2.pure_apply, h]
-  · intro R s a t hk hd hh hw
+  · intro R s src a t hk hd hh hw
     simp only [BC2.stepOp, BC2.deallocWarn, BC2.bind_def, BC2.get_apply, hk, hd, hw,
       Bool.not_false, Bool.and_self, ite_true]
     rw [BC2.callback_nohook _ R s hh]
     simp only [BC2.get_apply, enter_dwarn, hw, BC2.mod, BC2.pure_apply, BC2.bind_def]
     rw [hk, hd]
+
+/-! ## `_enter_buffered_busy` -/
+
+/-- `_enter_buffered_busy` (bufferedio.c:294-327) as `close()` and a writer's `write(b)` reach
+it, for every state of a live, initialized object whose lock this thread holds, over an attached
+raw with no hooks (a `repr` of it may be in progress: `Py_ReprEnter` then refuses), and every answer of the raw's `name`
+(`reprOut`): the call is refused with `RuntimeError("reentrant call inside %R")` (:299-303),
+`%R` being `repr(self)`: `<_io.Cls>` when the raw has no `name` (or an `AttributeError` /
+`ValueError` instance), `<_io.Cls name={repr(name)}>` for a name, and for a name whose
+`__repr__` re-enters, the nested `repr`'s outcome; when that `repr` fails (a `name` raising
+another exception, `Py_ReprEnter`'s `RuntimeError`) its exception propagates instead
+(`PyErr_Format` fails). The object is left as the `repr` left it (the raw's `name` script
+advanced, nothing else).
+
+Wrong functions that fail: the fixed message `<_io.Cls>` (a `name` object must appear); one
+that ignores `repr`'s failure (a `LookupError` from `name` must propagate); one that reads
+`str(self)`'s `__str__` or `name` without `repr`; one that takes the lock anyway (the
+`RuntimeError`). -/
+def EnterBusySpec : Prop :=
+  (∀ (fuel : Nat) (s : BufS), BC2.Plain s → s.locked = true →
+    stepC (fuel + 1) .close s = busyOut (reprOut s)) ∧
+  (∀ (fuel : Nat) (s : BufS) (b : List Nat), BC2.Plain s → s.writable = true → s.locked = true →
+    stepC (fuel + 1) (.write b) s = busyOut (reprOut s))
+
+theorem enterBusySpec_proven : EnterBusySpec := by
+  refine ⟨fun fuel s hp hl => ?_, fun fuel s b hp hw hl => ?_⟩
+  · rw [lockDiscipline_proven.2.2.1 fuel s hp.1 hl, reprM_eq _ s hp]
+  · rw [lockDiscipline_proven.2.2.2 fuel s b hp.1 hw hl, reprM_eq _ s hp]
 
 end PyLean.PyIO

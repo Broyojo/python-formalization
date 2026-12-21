@@ -33,20 +33,60 @@ def bufferediobaseReadinto (len : Nat) (one : Bool) : BM Val := do
   let _ ← wrapArg (argCInt len) (fun _ => bufferediobaseUnsupported (if one then "read1" else "read"))
   pure (Val.int 0)
 
-/-- `next()` on the exact types. `BufferedReader` and `BufferedRandom` have
+/-- `type(x).__name__` of a harness object. -/
+def atomType : Atom → String
+  | .none => "NoneType"
+  | .int _ => "int"
+  | .bool _ => "bool"
+  | .bytes _ => "bytes"
+  | .str _ => "str"
+
+/-- `next()`. `BufferedReader` and `BufferedRandom` have
 `buffered_iternext` (bufferedio.c:2598, :2774; the body :1498-1538): `CHECK_INITIALIZED`
 (:1504), then `_buffered_readline(self, -1)` (:1508-1515); an empty line ends the iteration
-(:1532-1536): `NULL` with no exception, `StopIteration`. `BufferedWriter` has no `tp_iternext`
+(:1531-1535): `NULL` with no exception, `StopIteration`. `BufferedWriter` has no `tp_iternext`
 of its own and inherits `iobase_iternext` (Modules/_io/iobase.c:689-703), with no
 `CHECK_INITIALIZED`: `self.readline()` is `_IOBase.readline` (iobase.c:569-677), which finds no
 `peek` (:577) and calls `self.read(1)`, `_io__BufferedIOBase_read_impl`'s
-`UnsupportedOperation('read')` (bufferedio.c:166-172), which propagates. -/
+`UnsupportedOperation('read')` (bufferedio.c:166-172), which propagates.
+
+A subclass of `BufferedReader`/`BufferedRandom` is not the exact type (:1508-1509), so
+`buffered_iternext` calls `self.readline()` by method lookup (:1516-1518): an override's answer
+that is not `bytes` raises `OSError("readline() should have returned a bytes object, not
+'<type>'")` (:1519-1525); its exception propagates (:1528-1529); bytes go on as above (:1531-1537). The
+harness's subclass overrides `readline` from a script (`Raw.rlS`); without one (or once it is
+spent) the inherited `readline` is `_io__Buffered_readline_impl`, the same as the fast path. -/
 def iternext : BM Val := do
   let s ← get
   if !s.readable then thr (unsupportedOp "read")
   checkInit
-  let l ← readlineRaw (-1)
-  if l = [] then thr .stopIteration else pure (Val.bytes l)
+  let s ← get
+  if s.raw.rlS = [] then
+    -- the exact type (:1508-1515), or a subclass whose `readline` is the inherited
+    -- `_io__Buffered_readline_impl` (:1321-1326), which does the same
+    let l ← readlineRaw (-1)
+    if l = [] then thr .stopIteration else pure (Val.bytes l)
+  else
+    -- a subclass: `PyObject_CallMethodNoArgs(self, "readline")` (:1517-1518), Python code
+    callback .readlineSelf
+    let s ← get
+    match s.raw.rlS with
+    | [] =>
+      -- spent while the callback ran: the inherited `readline`
+      let l ← readlineRaw (-1)
+      if l = [] then thr .stopIteration else pure (Val.bytes l)
+    | a :: t =>
+      let r := ({ s.raw with rlS := t } : Raw).astep a
+      mod fun s => { s with raw := r.1 }
+      let v ← ofPy r.2
+      match v with
+      | .obj (.bytes []) => thr .stopIteration
+      | .obj (.bytes l) => pure (Val.bytes l)
+      -- :1519-1525
+      | .obj x => thr (osError s!"readline() should have returned a bytes object, not '{atomType x}'")
+      -- a `__repr__`-re-entering object is not bytes either
+      | .reprSelf => thr (osError "readline() should have returned a bytes object, not 'SelfRepr'")
+      | .raise _ _ _ => thr (osError "readline() should have returned a bytes object, not 'SelfRepr'")
 
 /-- `_io__Buffered_mode_get_impl`, bufferedio.c:695-700: `CHECK_INITIALIZED` (:698), then
 `PyObject_GetAttr(self->raw, "mode")` returned as it is (:699). -/
@@ -81,27 +121,6 @@ def sizeofC (basic : Nat) : BM Val := do
   let s ← get
   let res : Int := (basic + (if s.hasBuf then s.size % 2 ^ 64 else 0)) % 2 ^ 64
   pure (.int res)
-
-/-- `_io__Buffered__dealloc_warn_impl`, bufferedio.c:486-498: when `self->ok` and
-`self->raw` (:489), `raw._dealloc_warn(source)` (:491), whose answer is dropped (:492-493)
-and whose failure, the lookup's `AttributeError` included, is cleared (:494-495); `None`
-(:497). The lookup of a raw with no `_dealloc_warn` fails with no callback; a call is logged
-(and may re-enter). -/
-def deallocWarn : BM Val := do
-  let s ← get
-  if s.ok && !s.rawNull then
-    match s.raw.dwarn with
-    | none => pure .none
-    | some _ =>
-      callback .deallocWarn
-      let s ← get
-      match s.raw.dwarn with
-      | some (a :: t) =>
-        -- the answer, or the exception (cleared), of the call
-        mod fun s' => { s' with raw := (({ s.raw with dwarn := some t } : Raw).astep a).1 }
-        pure .none
-      | _ => pure .none
-  else pure .none
 
 /-- The methods and properties of the three types (bufferedio.c:2550-2749). -/
 def stepOp (op : BfOp) : BM Val := do
@@ -180,7 +199,8 @@ def stepOp (op : BfOp) : BM Val := do
   | .mode => modeGet
   | .repr => do let t ← reprM; pure (Val.str t)
   | .sizeof basic => sizeofC basic
-  | .deallocWarn => deallocWarn
+  | .deallocWarn src => deallocWarn src
+  | .setFinalizing b => do mod fun s => { s with finalizing := b }; pure .none
   | .getstate => thr (.typeError s!"cannot pickle '{className s}' instances")
   -- `buffer_size: Py_ssize_t` (clinic/bufferedio.c.h)
   | .reinit n => wrapArg (argSsize n) (fun n => do init (kindOf s) n; pure .none)
@@ -218,7 +238,7 @@ def rawAttr (k : Nat) (attr : String) (dflt : PyExc) : PM AStep := do
     put { s with raw := r }
     ofPy x
 
-/-- `_BufferedIOMixin.__repr__`, _pyio.py:851-859: `self.name` (`self.raw.name`, :845-847);
+/-- `_BufferedIOMixin.__repr__`, _pyio.py:853-861: `self.name` (`self.raw.name`, :842-844);
 an exception that is an instance of `AttributeError` gives `<_pyio.Cls>`, any other
 propagates (a `ValueError` too); a name gives `<_pyio.Cls name={name!r}>`, and a name whose
 `__repr__` returns `repr(self)` runs this again, with no guard (one more level per script
@@ -286,7 +306,7 @@ def stepOp (op : BfOp) : PM Val := do
     if s.kind = 0 then do let a ← selfWritable; pure a.val else do
     let a ← inquiry "writable" .writable Raw.canWrite; pure a.val
   | .seekable => do let a ← inquiry "seekable" .seekable Raw.canSeek; pure a.val
-  -- `_BufferedIOMixin.isatty`/`fileno`/`name`/`mode`, _pyio.py:845-875
+  -- `_BufferedIOMixin.isatty`/`fileno`/`name`/`mode`, _pyio.py:842-848, :869-873
   | .isatty => do
     let r ← onRaw "isatty" .isatty Raw.isattyObj
     let a ← ofPy r
@@ -300,12 +320,12 @@ def stepOp (op : BfOp) : PM Val := do
   -- `object.__sizeof__`: the type's basic size
   | .sizeof basic => pure (.int basic)
   -- `_BufferedIOMixin._dealloc_warn`, _pyio.py:863-865
-  | .deallocWarn =>
+  | .deallocWarn src =>
     if s.detached then pure .none else
     match s.raw.dwarn with
     | none => pure .none
     | some _ => do
-      callback .deallocWarn
+      callback (.deallocWarn src)
       let s ← get
       match s.raw.dwarn with
       | some (a :: t) =>
@@ -314,6 +334,8 @@ def stepOp (op : BfOp) : PM Val := do
         let _ ← ofPy x
         pure .none
       | _ => pure .none
+  -- an attribute like any other on a `_pyio` object: nothing reads it
+  | .setFinalizing _ => pure .none
   | .getstate => thr (.typeError s!"cannot pickle '{className s}' object")
   | .reinit n => do init s.kind n; pure .none
 

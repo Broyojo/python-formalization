@@ -70,6 +70,17 @@ structure BufS where
   A property of the machine, not of CPython: statements quantify over it, and the
   difftest runs with `testAllocLimit`. -/
   allocLimit : Nat
+  /-- `Py_ReprEnter(self)` has been entered and not left: a `buffered_repr` of this object is
+  formatting its name (`%R`, bufferedio.c:1557-1562). Per thread; the model has one thread. -/
+  inRepr : Bool := false
+  /-- `self->finalizing`, the writable member `_finalizing` (bufferedio.c:2578, :2637, :2754):
+  `buffered_dealloc` sets it (:429), `iobase_finalize` sets it through the attribute
+  (Modules/_io/iobase.c:319-321), and so can any caller. -/
+  finalizing : Bool := false
+  /-- An oracle for `PyErr_CheckSignals()`: the exception a pending signal's Python handler
+  raises when the C code next checks (none: no signal pending, or a handler that returns).
+  The harness sets none; statements quantify over it. -/
+  signal : Option PyExc := none
   deriving Repr, DecidableEq, Inhabited
 
 /-- A byte of memory nobody wrote. -/
@@ -158,8 +169,11 @@ def callback (c : RCall) : BM Unit := fun R s =>
   match h with
   | none => (s, .ok ())
   | some op =>
+    -- the re-entered operation's own raw exceptions are handled inside it (the harness
+    -- catches what it raises): they are not what this call raises
+    let saved := s.rawExc
     let (s, v) := R op s
-    let s := { s with raw := s.raw.note v }
+    let s := { s with raw := s.raw.note v, rawExc := saved }
     if s.crashed then (s, .error crashErr) else (s, .ok ())
 
 /-- A method call or attribute read on `self->raw` through `PyObject_CallMethod*`
@@ -411,6 +425,16 @@ where `errno` is the C thread's `errno` at that moment, which the model does not
 def blocking (written : Int) : PyExc :=
   .named "BlockingIOError" s!"errno|write could not complete without blocking|{written}"
 
+/-- `PyErr_CheckSignals()` (Modules/signalmodule.c): runs the Python handlers of pending
+signals; a handler's exception is raised (the oracle `BufS.signal`, consumed). -/
+def checkSignals : BM Unit := do
+  let s ← get
+  match s.signal with
+  | some e => do
+    mod fun s => { s with signal := none }
+    thr e
+  | none => pure ()
+
 /-- The loop of `_bufferedwriter_flush_unlocked`, bufferedio.c:2039-2059. -/
 def flushLoop : Nat → BM Unit
   | 0 => thr .modelFuel
@@ -421,6 +445,8 @@ def flushLoop : Nat → BM Unit
         (slice s.buffer s.writePos.toNat (s.writeEnd - s.writePos).toNat) (fuelOf s)
       if n = -2 then thr (blocking 0)
       mod fun s => { s with writePos := s.writePos + n, rawPos := s.writePos + n }
+      -- `PyErr_CheckSignals()` (:2057-2058): a pending signal's handler may raise
+      checkSignals
       flushLoop fuel
 
 /-- `_bufferedwriter_flush_unlocked`, bufferedio.c:2023-2077. -/
@@ -517,18 +543,21 @@ def reprAtom : Atom → List Nat
   | .str t => UnicodeObj.unicodeRepr t
   | .bytes b => bytesReprPy b
 
-/-- `buffered_repr`, bufferedio.c:1541-1572, with `inRepr` saying whether `Py_ReprEnter(self)`
-(:1557) finds `self` already being repr'd in this thread, and `fmt` the `%R` of the name
-object (:1560-1561):
+/-- `buffered_repr`, bufferedio.c:1541-1572, with `fmt` the `%R` of the name object
+(:1559-1560):
 
 * `PyObject_GetOptionalAttr(self, "name")` (:1546) runs the `name` getter (`nameGet`): an
   `AttributeError` (any subclass) means no name; otherwise a failure that is an instance of
   `ValueError` is cleared (:1547-1551: the detached or uninitialized object), any other
   propagates;
 * no name: `<{tp_name}>` (:1553-1554);
-* a name: `Py_ReprEnter` > 0 raises `RuntimeError('reentrant call inside {tp_name}.__repr__')`
-  (:1564-1567); otherwise `<{tp_name} name={repr(name)}>`, whose `repr` may fail. -/
-def reprBody (inRepr : Bool) (fmt : AStep → BM (List Nat)) : BM (List Nat) := do
+* a name: `Py_ReprEnter(self)` (:1557) finds `self` being repr'd already on this thread
+  (`BufS.inRepr`, set by an enclosing `buffered_repr` of this object, also one reached through
+  a re-entered method's `%R`) and raises `RuntimeError('reentrant call inside
+  {tp_name}.__repr__')` (:1564-1567); otherwise it marks `self`, formats
+  `<{tp_name} name={repr(name)}>`, whose `repr` may fail, and `Py_ReprLeave` (:1561) unmarks it
+  either way. -/
+def reprBody (fmt : AStep → BM (List Nat)) : BM (List Nat) := do
   let r ← attempt nameGet
   let s ← get
   let tp := nats s!"_io.{className s}"
@@ -541,19 +570,22 @@ def reprBody (inRepr : Bool) (fmt : AStep → BM (List Nat)) : BM (List Nat) := 
   match name with
   | none => pure (nats "<" ++ tp ++ nats ">")
   | some a =>
-    if inRepr then thr (.named "RuntimeError" s!"reentrant call inside _io.{className s}.__repr__")
+    -- `Py_ReprEnter` (:1557): this object's repr is already formatting on this thread
+    if s.inRepr then thr (.named "RuntimeError" s!"reentrant call inside _io.{className s}.__repr__")
     else do
-      let t ← fmt a
+      mod fun s => { s with inRepr := true }
+      let t ← attempt (fmt a)
+      -- `Py_ReprLeave` (:1561), whether the format succeeded or not
+      mod fun s => { s with inRepr := false }
+      let t ← ofPy t
       pure (nats "<" ++ tp ++ nats " name=" ++ t ++ nats ">")
 
-/-- `repr(self)` while `self` is being repr'd already: `buffered_repr` with `Py_ReprEnter` > 0. -/
-def reprInner : BM (List Nat) := reprBody true (fun _ => pure [])
-
 /-- `repr(self)` (`buffered_repr`, :1541-1572): the name object's `%R` is its `repr`; one whose
-`__repr__` returns `repr(self)` runs `buffered_repr` again inside the first (`reprInner`). -/
-def reprM : BM (List Nat) := reprBody false (fun a => match a with
+`__repr__` returns `repr(self)` runs `buffered_repr` again inside the first, which reads `name`
+again and meets `Py_ReprEnter`. -/
+def reprM : BM (List Nat) := reprBody (fun a => match a with
   | .obj x => pure (reprAtom x)
-  | .reprSelf => reprInner
+  | .reprSelf => reprBody (fun _ => pure [])
   | .raise _ _ _ => pure [])
 
 /-- `ENTER_BUFFERED`, bufferedio.c:329-332, with `_enter_buffered_busy` (:294-327): the lock
@@ -980,6 +1012,27 @@ def truncate (p : Option Int) : BM Val := do
       let _ ← attempt rawTell
       pure (.int v)
 
+/-- `_io__Buffered__dealloc_warn_impl`, bufferedio.c:486-498: when `self->ok` and
+`self->raw` (:489), `raw._dealloc_warn(source)` (:491), passing `source` on as it is, whose answer is dropped (:492-493)
+and whose failure, the lookup's `AttributeError` included, is cleared (:494-495); `None`
+(:497). The lookup of a raw with no `_dealloc_warn` fails with no callback; a call is logged
+(and may re-enter). -/
+def deallocWarn (src : Option Atom) : BM Val := do
+  let s ← get
+  if s.ok && !s.rawNull then
+    match s.raw.dwarn with
+    | none => pure .none
+    | some _ =>
+      callback (.deallocWarn src)
+      let s ← get
+      match s.raw.dwarn with
+      | some (a :: t) =>
+        -- the answer, or the exception (cleared), of the call
+        mod fun s' => { s' with raw := (({ s.raw with dwarn := some t } : Raw).astep a).1 }
+        pure .none
+      | _ => pure .none
+  else pure .none
+
 /-- The result of `close()` from the flush's outcome `fl` and `raw.close()`'s `res`
 (bufferedio.c:591, :598-601, :607): a flush failure is chained by `_PyErr_ChainExceptions1`
 (the `__context__` of `raw.close()`'s exception when that raised too, else raised itself, and
@@ -999,27 +1052,46 @@ def closeTail (fl : Py Val) : BM KRes := do
   mod fun s => { s with readEnd := 0, pos := 0 }
   pure (closeChain fl res)
 
+/-- The part of `close()` under the lock before the flush (bufferedio.c:565-579): `IS_CLOSED`
+(gh-138720), and when it says open and `self->finalizing` is set,
+`_io__Buffered__dealloc_warn_impl(self, self)` (:573-579), whose failure is cleared (it has none:
+the impl clears its own and returns `None`). -/
+def closeHead : BM (Py Bool) := do
+  let c ← attempt isClosed
+  match c with
+  | .ok false =>
+    let s ← get
+    if s.finalizing then
+      let _ ← deallocWarn none
+      pure c
+    else pure c
+  | _ => pure c
+
 /-- `_io__Buffered_close_impl`, bufferedio.c:554-609 (3.15.2), with the `__context__` of
-what it raises (`KExc`, one level). `self->finalizing` is 0 for a call of `close()` (only
-`buffered_dealloc` sets it, :429), so the `_dealloc_warn` branch (:573-579) is not taken.
+what it raises (`KExc`, one level). `self->finalizing` is the writable member `_finalizing`
+(:2578, :2637, :2754): `buffered_dealloc` sets it (:429), `iobase_finalize` sets it through the
+attribute before calling `close()` (Modules/_io/iobase.c:319-321), and so can any caller; when
+it is set the `_dealloc_warn` branch (:573-579) runs under the lock (`closeHead`).
 
 * `CHECK_INITIALIZED` (:560), then `ENTER_BUFFERED` (:561-563): a re-entrant call is refused;
 * `IS_CLOSED` (:565, gh-138720: no buffer, else `buffered_closed`): an error, or closed, goes
-  to `end` (:566-571), which releases the lock and returns the error or `None`;
+  to `end` (:566-571), which releases the lock and returns the error or `None`; open and
+  finalizing: `_dealloc_warn(self)` (:573-579);
 * the lock is dropped around `_PyFile_Flush(self)` (:581-582: `self.flush()`, the type's
   `flush`), then taken again (:583-585); a flush failure is taken out (:586-589);
 * `res = raw.close()` (:591), whatever the flush did; the buffer is freed (:593-596);
 * a flush failure is put back with `_PyErr_ChainExceptions1` (:598-601): it becomes the
   `__context__` of `raw.close()`'s exception when that raised too, else it is raised itself,
   and `res` is dropped; otherwise `res`, the object `raw.close()` returned, or its exception;
-* `read_end = 0`, `pos = 0` (:603-604), then `end` (:606-609).
+* `read_end = 0`, `pos = 0` (:603-604), then `end` (:606-609): `LEAVE_BUFFERED` (:607) and
+  `return res` (:608).
 
 The scripted callees raise fresh exceptions, and the flush failure is no longer being raised
 when `raw.close()` runs (taken out at :588), so `raw.close()`'s exception has no `__context__`
 of its own. -/
 def closeK : BM KRes := do
   checkInit
-  let c ← locked (attempt isClosed)
+  let c ← locked closeHead
   match c with
   | .error e => thr e
   | .ok true => pure (.ok .none)
@@ -1074,7 +1146,10 @@ def writeLoop (b : List Nat) : Nat → Int → Int → BM (Int × Int)
           let s ← get
           thr (blocking (written + s.size))
         else pure (written, remaining)
-      else writeLoop b fuel (written + n) (remaining - n)
+      else do
+        -- `PyErr_CheckSignals()` (:2213-2214)
+        checkSignals
+        writeLoop b fuel (written + n) (remaining - n)
     else pure (written, remaining)
 
 /-- `_buffered_check_blocking_error` (bufferedio.c:769-781): whether the exception being raised
@@ -1092,7 +1167,7 @@ def checkBlocking (e : PyExc) : BM Bool := do
 `_buffered_check_blocking_error` (:2132-2134): anything but a `BlockingIOError` propagates;
 otherwise the read buffer is dropped (:2135-2136), the unwritten bytes are shifted to the start
 (:2138-2145), and `b` is buffered whole (`PyErr_Clear`, :2148-2155) or as far as `avail` goes,
-raising a new `BlockingIOError(errno, msg, avail)` (`_set_BlockingIOError`, :2157-2165). -/
+raising a new `BlockingIOError(errno, msg, avail)` (`_set_BlockingIOError`, :2157-2166). -/
 def afterFlushErr (b : List Nat) (e : PyExc) : BM Val := do
   let len : Int := b.length
   let isBlocking ← checkBlocking e
@@ -1138,6 +1213,9 @@ def writeLocked (b : List Nat) : BM Val := do
     mod fun s => if s.pos > s.writeEnd then { s with writeEnd := s.pos } else s
     pure (.int len)
   else
+    -- `rawExc` records only a raw exception raised by this flush, so that
+    -- `_buffered_check_blocking_error` sees the class of the exception object being raised
+    mod fun s => { s with rawExc := none }
     let r ← attempt flushUnlocked
     match r with
     | .error e => afterFlushErr b e

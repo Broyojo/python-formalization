@@ -59,8 +59,10 @@ inductive BfOp where
   | repr
   /-- `obj.__sizeof__()`; `basic` is `type(obj).__basicsize__`, a parameter of the build. -/
   | sizeof (basic : Nat)
-  /-- `obj._dealloc_warn(obj)`. -/
-  | deallocWarn
+  /-- `obj._dealloc_warn(source)`: `none` passes `obj` itself, `some a` another object. -/
+  | deallocWarn (src : Option Atom)
+  /-- `obj._finalizing = b`, the writable member (bufferedio.c:2578, :2637, :2754). -/
+  | setFinalizing (b : Bool)
   deriving Repr, DecidableEq, Inhabited
 
 /-- One answer of `readinto` or `write`. -/
@@ -174,8 +176,11 @@ inductive RCall where
   | mode
   /-- A call of `fileno()`, while its script lasts. -/
   | fileno
-  /-- A call of `_dealloc_warn(source)` (the raw has that method: `Raw.dwarn`). -/
-  | deallocWarn
+  /-- A call of `_dealloc_warn(source)` (the raw has that method: `Raw.dwarn`), with its
+  argument: `none` the buffered object itself, `some a` another object. -/
+  | deallocWarn (src : Option Atom)
+  /-- A call of the `readline()` a subclass of the buffered type overrides (`Raw.rlS`). -/
+  | readlineSelf
   /-- Not a call: the harness notes the `__context__` (class and message) of the exception
   a buffered `close()` raised, right after it raised. -/
   | ctx (c m : String)
@@ -226,6 +231,11 @@ structure Raw where
   /-- `none`: the raw has no `_dealloc_warn` (`AttributeError`, no callback); `some l`: it
   has one, whose calls are logged and answered by `l` (`None` once spent). -/
   dwarn : Option (List AStep) := none
+  /-- Not the raw's: the buffered object's type is a subclass that overrides `readline()`,
+  answering from this script while it lasts (a logged callback each, `RCall.readlineSelf`), then
+  the inherited one (`super().readline(size)`). Empty: the exact type, or a subclass that does
+  not override it, which behave alike. Kept here with the other scripts of the harness. -/
+  rlS : List AStep := []
   deriving Repr, DecidableEq, Inhabited
 
 /-- What `readinto` or `write` answers. -/

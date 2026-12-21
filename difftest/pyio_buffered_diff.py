@@ -167,6 +167,7 @@ def make_raw_class(mod):
             self.nm, self.md = list(c.get("nameS") or []), list(c.get("modeS") or [])
             self.fn, self.it = list(c.get("filenoS") or []), list(c.get("isattyS") or [])
             self.dw = None if c.get("dwarn") is None else list(c["dwarn"])
+            self.rl = list(c.get("rlS") or [])
 
         def __getattr__(self, a):
             # `name`, `mode` while their scripts last (a logged callback each), and
@@ -179,7 +180,7 @@ def make_raw_class(mod):
                     return astep(sc.pop(0))
             if a == "_dealloc_warn" and d.get("dw") is not None:
                 def dealloc_warn(source):
-                    self.enter(["dealloc_warn"])
+                    self.enter(["dealloc_warn", "self" if source is self.buf else enc_obj(source)])
                     if self.dw:
                         astep(self.dw.pop(0))
                 return dealloc_warn
@@ -380,6 +381,26 @@ WSubReader.__name__ = WSubReader.__qualname__ = "BufferedReader"
 WSubReader.__module__ = "_pyio"
 
 
+class _RlSub:
+    """A subclass that overrides readline(): answers from the case's script (rlS) while it
+    lasts, each a logged callback on the raw, then the inherited readline."""
+    def readline(self, size=-1):
+        raw = CUR_RAW[0]
+        if raw.rl:
+            raw.enter(["readline_self"])
+            if raw.rl:
+                return astep(raw.rl.pop(0))
+        return super().readline(size)
+
+
+class CSubReader(_RlSub, io.BufferedReader):
+    pass
+
+
+class CSubRandom(_RlSub, io.BufferedRandom):
+    pass
+
+
 CLS = {("c", 0): io.BufferedReader, ("c", 1): io.BufferedWriter, ("c", 2): io.BufferedRandom,
        ("py", 0): _pyio.BufferedReader, ("py", 1): _pyio.BufferedWriter, ("py", 2): _pyio.BufferedRandom}
 
@@ -478,6 +499,10 @@ def astep_gen(rng, selfrepr=False):
 
 def gen_op(rng, k, size, key, data):
     op = {"op": k}
+    if k == "dealloc_warn" and rng.random() < 0.4:
+        op["src"] = rng.choice(ATOMS)
+    if k == "set_finalizing":
+        op["b"] = rng.random() < 0.8
     if k == "reinit":
         # a refused size is stored before it is refused; 2**48 frees the buffer and
         # then fails to allocate
@@ -564,6 +589,24 @@ def gen_huge_size(rng):
     return c
 
 
+def gen_sub_iter(rng):
+    """next() on a C subclass of BufferedReader/BufferedRandom whose readline() is overridden
+    (bufferedio.c:1516-1526: by method lookup, a non-bytes line raises OSError). No hooks and
+    no name: the subclass's tp_name would show in repr."""
+    kind = rng.choice([0, 2])
+    c = {"mod": "pyio", "fn": "buf_c", "kind": kind, "size": rng.choice([1, 4, 8]),
+         "data": [rng.choice([97, 10]) for _ in range(rng.choice([0, 3, 10]))], "flags": [1, 1, 1],
+         "rs": [], "ws": [], "ss": [], "cs": [], "hooks": [], "qs": [], "flushRet": None,
+         "closeFail": None, "mask": False,
+         "rlS": [rng.choice([{"obj": {"b": [97, 10]}}, {"obj": {"b": []}}, astep_gen(rng)])
+                 for _ in range(rng.choice([1, 2, 3]))]}
+    ops = [{"op": "next"} for _ in range(rng.randint(1, 5))]
+    if rng.random() < 0.3:
+        ops.insert(rng.randrange(len(ops)), {"op": rng.choice(["close", "read", "detach"]), "n": 1})
+    c["ops"] = ops + [{"op": "closed"}]
+    return c
+
+
 def gen_case(rng):
     fn = rng.choice(["buf_c", "buf_py"])
     key = fn.split("_")[1]
@@ -610,7 +653,7 @@ def gen_case(rng):
     c["mask"] = key == "c" and any(s and "bad" in s and 0 < s["bad"] < 2**63 for s in c["rs"])
     names = ["seek", "seek", "tell", "tell", "flush", "closed", "readable", "writable", "seekable",
              "isatty", "fileno", "name", "mode", "getstate", "truncate", "reinit", "repr", "repr",
-             "sizeof", "dealloc_warn", "close"]
+             "sizeof", "dealloc_warn", "close", "set_finalizing"]
     if kind != 1:
         names += ["read"] * 4 + ["read1", "read1", "peek", "peek", "readinto", "readinto", "readinto1",
                                  "readline", "readline", "next"]
@@ -688,7 +731,10 @@ def apply(f, op):
     if k == "sizeof":
         return f.__sizeof__()
     if k == "dealloc_warn":
-        return f._dealloc_warn(f)
+        return f._dealloc_warn(pyio_diff_dec(op["src"]) if "src" in op else f)
+    if k == "set_finalizing":
+        f._finalizing = op["b"]
+        return None
     if k == "close" and CUR_KEY[0] == "c":
         # the __context__ of what C's close() raised, noted in the raw's log
         try:
@@ -736,6 +782,8 @@ def run_case(c):
     raw.setup(c)
     CUR_RAW[0] = raw
     cls = CLS[key, c["kind"]]
+    if c.get("rlS"):
+        cls = CSubReader if c["kind"] == 0 else CSubRandom
     WSUB[0] = c.get("wsub")
     if WSUB[0]:
         cls = WSubReader
@@ -847,6 +895,7 @@ def main():
     cases += [gen_stale_mro(extra) for _ in range(args.cases // 50)]
     cases += [gen_huge_size(extra) for _ in range(args.cases // 50)]
     cases += [gen_tell_wrap(extra) for _ in range(args.cases // 50)]
+    cases += [gen_sub_iter(extra) for _ in range(args.cases // 50)]
     mismatches, bad, by_fn = 0, 0, {}
     ub, ub_init, ub_pre_ok, ub_ops = 0, 0, 0, 0
 

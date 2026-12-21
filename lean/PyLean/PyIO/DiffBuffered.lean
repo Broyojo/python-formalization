@@ -120,7 +120,9 @@ def encRCall (m : Bool) : RCall → Json
   | .name => Json.arr #[toJson "name"]
   | .mode => Json.arr #[toJson "mode"]
   | .fileno => Json.arr #[toJson "fileno"]
-  | .deallocWarn => Json.arr #[toJson "dealloc_warn"]
+  | .deallocWarn none => Json.arr #[toJson "dealloc_warn", toJson "self"]
+  | .deallocWarn (some a) => Json.arr #[toJson "dealloc_warn", bVal (.atom a)]
+  | .readlineSelf => Json.arr #[toJson "readline_self"]
   | .ctx c msg => Json.arr #[toJson "ctx", toJson c, toJson msg]
 
 def getBfOp (j : Json) : Except String BfOp := do
@@ -151,7 +153,11 @@ def getBfOp (j : Json) : Except String BfOp := do
   | "reinit" => return .reinit (← getInt j "size")
   | "repr" => return .repr
   | "sizeof" => return .sizeof (← getNat j "basic")
-  | "dealloc_warn" => return .deallocWarn
+  | "dealloc_warn" =>
+    match j.getObjVal? "src" with
+    | .ok v => return .deallocWarn (some (← getAtom v))
+    | .error _ => return .deallocWarn none
+  | "set_finalizing" => return .setFinalizing (← (← field j "b").getBool?)
   | o => throw s!"unknown op {o}"
 
 def getReHook (j : Json) : Except String (Nat × BfOp) := do
@@ -185,7 +191,8 @@ def getRaw (j : Json) : Except String Raw := do
   return { data, pos := 0, rs, ws, ss, cs, qs, flushRet := fr, truncRet := tr, canRead := fl.getD 0 0 != 0, canWrite := fl.getD 1 0 != 0,
            canSeek := fl.getD 2 0 != 0, closed := false, excMro := [], closeFail := cf, hooks, tick := 0, log := [],
            closeRet, nameS := ← getASteps j "nameS", modeS := ← getASteps j "modeS",
-           filenoS := ← getASteps j "filenoS", isattyS := ← getASteps j "isattyS", dwarn }
+           filenoS := ← getASteps j "filenoS", isattyS := ← getASteps j "isattyS", dwarn,
+           rlS := ← getASteps j "rlS" }
 
 def encOutcome {σ : Type} (m : Bool) (raw : σ → Raw) : Outcome σ → Json
   | .crashed => Json.mkObj [("ok", Json.null), ("crash", Json.bool true)]
