@@ -912,4 +912,326 @@ theorem readAllTwinsNarrow_proven : ReadAllTwinsNarrow := by
     have := absent_twin l [.bytes t] (by simp) hok
     simpa [flat] using this
 
+/-! ### `_buffered_readinto_generic` (bufferedio.c:1094-1174), `readinto`, `readinto1` -/
+
+/-- What `readintoLoop` gathers: `written` only grows, by at most `remaining`, and the bytes of
+the caller's buffer so far stay a prefix, extended by at most what `written` grew by (the raw's
+count is checked against its length by `_bufferedreader_raw_read`, `RawReadChecks`). -/
+theorem readintoLoop_bound (one : Bool) : ∀ (fuel : Nat) (rem w : Int) (out : List Nat) (R : CH) (s s' : BufS)
+    (w' : Int) (o : List Nat), 0 ≤ rem → BC2.readintoLoop one fuel rem w out R s = (s', .ok (some (w', o))) →
+    w ≤ w' ∧ w' ≤ w + rem ∧ out <+: o ∧ (o.length : Int) - out.length ≤ w' - w := by
+  intro fuel
+  induction fuel with
+  | zero => intro rem w out R s s' w' o _ h; simp [BC2.readintoLoop, BC2.thr] at h
+  | succ f ih =>
+    intro rem w out R s s' w' o hr h
+    unfold BC2.readintoLoop at h
+    by_cases hp : rem > 0
+    · simp only [hp, ite_true] at h
+      obtain ⟨s1, s0, hg, h⟩ := BC2.bind_ok h
+      simp only [BC2.get_apply, Prod.mk.injEq, Except.ok.injEq] at hg
+      obtain ⟨rfl, rfl⟩ := hg
+      by_cases hz : rem > s.size
+      · simp only [hz, ite_true] at h
+        obtain ⟨s2, ⟨n, d⟩, hrr, h⟩ := BC2.bind_ok h
+        have hb := rawReadChecks_proven.1 _ _ _ _ _ _ _ _ _ (by omega) hrr
+        dsimp only at h
+        by_cases h0 : n = 0 ∨ (n = -2 ∧ w > 0)
+        · rw [if_pos h0] at h
+          have := BC2.pure_ok h
+          simp only [Option.some.injEq, Prod.mk.injEq] at this
+          obtain ⟨rfl, rfl⟩ := this
+          exact ⟨Int.le_refl _, by omega, List.prefix_refl _, by omega⟩
+        · rw [if_neg h0] at h
+          by_cases h2 : n = -2
+          · rw [if_pos h2] at h
+            have := BC2.pure_ok h
+            simp at this
+          · rw [if_neg h2] at h
+            have hn : 0 < n ∧ n ≤ rem ∧ (d.length : Int) ≤ n := by omega
+            have hpl : ((BC2.pad n d 255).length : Int) = n := by
+              simp [BC2.pad]; omega
+            cases one
+            · simp only [Bool.false_eq_true, ite_false] at h
+              obtain ⟨h1, h2', hp1, hl1⟩ := ih (rem - n) _ _ R _ _ _ _ (by omega) h
+              refine ⟨by omega, by omega, List.IsPrefix.trans (List.prefix_append _ _) hp1, ?_⟩
+              simp only [List.length_append] at hl1 ⊢
+              push_cast at hl1 ⊢
+              omega
+            · simp only [ite_true] at h
+              have := BC2.pure_ok h
+              simp only [Option.some.injEq, Prod.mk.injEq] at this
+              obtain ⟨rfl, rfl⟩ := this
+              refine ⟨by omega, by omega, List.prefix_append _ _, ?_⟩
+              simp only [List.length_append]
+              push_cast
+              omega
+      · simp only [hz, ite_false] at h
+        by_cases hw : (!(one && decide (w ≠ 0))) = true
+        · rw [if_pos hw] at h
+          obtain ⟨s2, n, hfb, h⟩ := BC2.bind_ok h
+          by_cases hn : n > 0
+          · simp only [hn, ite_true] at h
+            obtain ⟨s3, s3', hg3, h⟩ := BC2.bind_ok h
+            simp only [BC2.get_apply, Prod.mk.injEq, Except.ok.injEq] at hg3
+            obtain ⟨rfl, rfl⟩ := hg3
+            obtain ⟨s4, u, -, h⟩ := BC2.bind_ok h
+            obtain ⟨s5, u', hm, h⟩ := BC2.bind_ok h
+            simp only [BC2.mod, Prod.mk.injEq] at hm
+            obtain ⟨rfl, -⟩ := hm
+            obtain ⟨h1, h2', hp1, hl1⟩ := ih _ _ _ R _ _ _ _ (by omega) h
+            refine ⟨by omega, by omega, List.IsPrefix.trans (List.prefix_append _ _) hp1, ?_⟩
+            have hsl : ∀ (b : List Nat) (q : Nat), ((slice b q (min n rem).toNat).length : Int) ≤ min n rem := by
+              intro b q
+              simp only [slice, List.length_take]
+              omega
+            have := hsl s2.buffer s2.pos.toNat
+            simp only [List.length_append] at hl1 ⊢
+            push_cast at hl1 ⊢
+            omega
+          · simp only [hn, ite_false] at h
+            split at h
+            · have := BC2.pure_ok h; simp only [Option.some.injEq, Prod.mk.injEq] at this
+              obtain ⟨rfl, rfl⟩ := this
+              exact ⟨Int.le_refl _, by omega, List.prefix_refl _, by omega⟩
+            · split at h
+              · have := BC2.pure_ok h; simp at this
+              · have := BC2.pure_ok h; simp only [Option.some.injEq, Prod.mk.injEq] at this
+                obtain ⟨rfl, rfl⟩ := this
+                exact ⟨Int.le_refl _, by omega, List.prefix_refl _, by omega⟩
+        · rw [if_neg hw] at h
+          have := BC2.pure_ok h; simp only [Option.some.injEq, Prod.mk.injEq] at this
+          obtain ⟨rfl, rfl⟩ := this
+          exact ⟨Int.le_refl _, by omega, List.prefix_refl _, by omega⟩
+    · simp only [hp, ite_false] at h
+      have := BC2.pure_ok h; simp only [Option.some.injEq, Prod.mk.injEq] at this
+      obtain ⟨rfl, rfl⟩ := this
+      exact ⟨Int.le_refl _, by omega, List.prefix_refl _, by omega⟩
+
+/-- What `readinto1`'s loop does once data is written (`written != 0`): `readinto1 && written`
+skips the fill (:1140, :1151-1152), so only `remaining > buffer_size` can still read, straight
+into the caller's buffer, once (:1133-1136, :1164-1167). -/
+def readinto1Tail (rem w : Int) (out : List Nat) : BM (Option (Int × List Nat)) := do
+  if rem > 0 then
+    let s ← BC2.get
+    if rem > s.size then
+      let (n, d) ← BC2.rawRead none none rem (BC2.fuelOf s)
+      if n = 0 ∨ (n = -2 ∧ w > 0) then pure (some (w, out))
+      else if n = -2 then pure none
+      else pure (some (w + n, out ++ BC2.pad n d 255))
+    else pure (some (w, out))
+  else pure (some (w, out))
+
+/-- `readinto1`'s loop with the recursion removed: one raw read straight into the caller's
+buffer, or one `_bufferedreader_fill_buffer` whose bytes are copied out and then
+`readinto1Tail`, which reads again only when `remaining - n > buffer_size`, that is when a
+re-entrant `__init__` shrank `buffer_size` during the fill. -/
+def readinto1Once (rem w : Int) (out : List Nat) : BM (Option (Int × List Nat)) := do
+  if rem > 0 then
+    let s ← BC2.get
+    if rem > s.size then
+      let (n, d) ← BC2.rawRead none none rem (BC2.fuelOf s)
+      if n = 0 ∨ (n = -2 ∧ w > 0) then pure (some (w, out))
+      else if n = -2 then pure none
+      else pure (some (w + n, out ++ BC2.pad n d 255))
+    else if w = 0 then
+      let n ← BC2.fillBuffer
+      if n > 0 then
+        let s ← BC2.get
+        let k := min n rem
+        BC2.bufCopy s.pos k
+        BC2.mod fun s => { s with pos := s.pos + k }
+        readinto1Tail (rem - k) (w + k) (out ++ slice s.buffer s.pos.toNat k.toNat)
+      else if n = 0 ∨ (n = -2 ∧ w > 0) then pure (some (w, out))
+      else if n = -2 then pure none
+      else pure (some (w, out))
+    else pure (some (w, out))
+  else pure (some (w, out))
+
+theorem readinto1_tail (fuel : Nat) (rem w : Int) (out : List Nat) (hw : w ≠ 0) :
+    BC2.readintoLoop true (fuel + 1) rem w out = readinto1Tail rem w out := by
+  funext R s
+  unfold readinto1Tail
+  rw [BC2.readintoLoop]
+  by_cases hp : rem > 0
+  · simp only [hp, ite_true, BC2.bind_def, BC2.get_apply]
+    by_cases hz : rem > s.size
+    · simp only [hz, ite_true]
+    · simp [hz, hw, BC2.pure_apply]
+  · simp [hp, BC2.pure_apply]
+
+theorem readinto1_once (fuel : Nat) (rem w : Int) (out : List Nat) (hw : 0 ≤ w) :
+    BC2.readintoLoop true (fuel + 2) rem w out = readinto1Once rem w out := by
+  funext R s
+  unfold readinto1Once
+  rw [BC2.readintoLoop]
+  by_cases hp : rem > 0
+  · simp only [hp, ite_true, BC2.bind_def, BC2.get_apply]
+    by_cases hz : rem > s.size
+    · simp only [hz, ite_true]
+    · simp only [hz, ite_false, Bool.true_and]
+      by_cases h0 : w = 0
+      · subst h0
+        simp only [ne_eq, not_true_eq_false, decide_false, Bool.not_false, ite_true]
+        refine congrArg (fun f => (BC2.fillBuffer >>= f) R s) (funext fun n => ?_)
+        by_cases hn : n > 0
+        · simp only [hn, ite_true]
+          have hk : (0 : Int) + min n rem ≠ 0 := by omega
+          simp only [readinto1_tail fuel _ (0 + min n rem) _ hk]
+        · simp only [hn, ite_false]
+      · simp [h0, BC2.pure_apply]
+  · simp [hp, BC2.pure_apply]
+
+
+theorem readinto_init_err (len : Nat) (one : Bool) (R : CH) (s : BufS) (hk : s.ok = false) :
+    BC2.readinto len one R s = (s, .error (BC2.initErr s)) := by
+  unfold BC2.readinto
+  rw [BC2.bind_def, BC2.checkInit_err R s hk]
+
+theorem readinto_eq (len : Nat) (one : Bool) (R : CH) (s : BufS) (hk : s.ok = true) :
+    BC2.readinto len one R s =
+      match BC2.checkClosed "readinto of closed file" R s with
+      | (s1, .error e) => (s1, .error e)
+      | (s1, .ok ()) =>
+        let n := BC2.readahead s1
+        if n > 0 ∧ n ≥ len then
+          match BC2.bufCopy s1.pos len R s1 with
+          | (s2, .error e) => (s2, .error e)
+          | (s2, .ok ()) => ({ s2 with pos := s2.pos + len },
+              .ok (BC2.readintoFin len (slice s1.buffer s1.pos.toNat len) (.int len)))
+        else
+          match BC2.bufCopy s1.pos n R s1 with
+          | (s2, .error e) => (s2, .error e)
+          | (s2, .ok ()) =>
+            BC2.locked (BC2.readintoLocked len one (if n > 0 then n else 0)
+                (if n > 0 then slice s1.buffer s1.pos.toNat n.toNat else []))
+              R (if n > 0 then { s2 with pos := s2.pos + n } else s2) := by
+  unfold BC2.readinto
+  rw [BC2.bind_def, BC2.checkInit_ok R s hk]
+  dsimp only
+  rw [BC2.bind_def]
+  rcases BC2.checkClosed "readinto of closed file" R s with ⟨s1, e | u⟩
+  · rfl
+  · dsimp only
+    simp only [BC2.bind_def, BC2.get_apply]
+    by_cases hf : BC2.readahead s1 > 0 ∧ BC2.readahead s1 ≥ len
+    · simp only [hf, and_self, ite_true]
+      rw [BC2.bind_def]
+      rcases BC2.bufCopy s1.pos len R s1 with ⟨s2, e | u⟩
+      · rfl
+      · simp [BC2.mod, BC2.pure_apply, BC2.bind_def]
+    · simp only [hf, ite_false]
+      rw [BC2.bind_def]
+      rcases BC2.bufCopy s1.pos (BC2.readahead s1) R s1 with ⟨s2, e | u⟩
+      · rfl
+      · dsimp only
+        by_cases hn : BC2.readahead s1 > 0
+        · simp [hn, BC2.mod, BC2.bind_def]
+        · simp [hn, BC2.pure_apply, BC2.bind_def]
+
+theorem readintoLocked_eq (len : Nat) (one : Bool) (w0 : Int) (out : List Nat) (R : CH) (s : BufS) :
+    BC2.readintoLocked len one w0 out R s =
+      match (if s.writable then BC2.flushRewind R s else (s, .ok ())) with
+      | (s1, .error e) => (s1, .error e)
+      | (s1, .ok ()) =>
+        let s2 : BufS := { s1 with readEnd := -1, pos := 0 }
+        match BC2.readintoLoop one (BC2.fuelOf s2 + len) (len - w0) w0 out R s2 with
+        | (s3, .error e) => (s3, .error e)
+        | (s3, .ok (some (w, o))) => (s3, .ok (BC2.readintoFin len o (.int w)))
+        | (s3, .ok none) => (s3, .ok (BC2.readintoFin len out .none)) := by
+  unfold BC2.readintoLocked
+  rw [BC2.bind_def, BC2.get_apply]
+  dsimp only
+  by_cases hw : s.writable = true
+  · simp only [hw, ite_true, BC2.bind_def]
+    rcases BC2.flushRewind R s with ⟨s1, e | u⟩
+    · rfl
+    · simp only [BC2.resetRead, BC2.mod, BC2.get_apply, BC2.bind_def]
+      rcases BC2.readintoLoop _ _ _ _ _ R _ with ⟨s3, e | (_ | ⟨w, o⟩)⟩ <;> simp [BC2.pure_apply]
+  · have hw' : s.writable = false := by simpa using hw
+    have e1 : (if s.writable = true then BC2.flushRewind R s else (s, Except.ok ())) = (s, .ok ()) := by
+      rw [if_neg hw]
+    rw [e1, if_neg hw]
+    dsimp only
+    simp only [BC2.resetRead, BC2.mod, BC2.get_apply, BC2.bind_def]
+    rcases BC2.readintoLoop _ _ _ _ _ R _ with ⟨s3, e | (_ | ⟨w, o⟩)⟩ <;> simp [BC2.pure_apply]
+
+theorem stepOp_readintoObj (a : Atom) (one : Bool) (R : CH) (s : BufS) :
+    BC2.stepOp (.readintoObj a one) R s =
+      (s, .error (.typeError s!"{if one then "readinto1" else "readinto"}() argument must be read-write bytes-like object, not {BC2.badArgName a}")) := by
+  simp [BC2.stepOp, BC2.bind_def, BC2.get_apply, BC2.readintoArgErr, BC2.thr]
+
+theorem stepOp_readinto (n : Nat) (R : CH) (s : BufS) (hr : s.readable = true) :
+    BC2.stepOp (.readinto n) R s = BC2.readinto n false R s ∧
+    BC2.stepOp (.readinto1 n) R s = BC2.readinto n true R s := by
+  constructor <;> simp [BC2.stepOp, BC2.bind_def, BC2.get_apply, hr]
+
+
+/-- `_io__Buffered_readinto_impl` and `_io__Buffered_readinto1_impl` (bufferedio.c:1184-1188,
+:1198-1202) with their clinic wrappers, and `_buffered_readinto_generic` (:1094-1174), whole
+body, for every state, length, mode and re-entry handler:
+
+1. the converter: an object that is not a writable buffer (`None`, an int, a bool, a str, a
+   read-only `bytes`) raises `TypeError('<readinto|readinto1>() argument must be read-write
+   bytes-like object, not <type>')` with no call and no change, before `CHECK_INITIALIZED`;
+2. on a readable object `readinto(b)` is `_buffered_readinto_generic(.., 0)` and `readinto1(b)`
+   is `(.., 1)` (the writer inherits `BufferedIOBase`'s, `pyio-bufferediobase-c-readinto`);
+3. uninitialized or detached: the `CHECK_INITIALIZED` error, nothing else;
+4. `CHECK_CLOSED`, then with `n = READAHEAD`: `n > 0` and `n >= len(b)` copies `len(b)` buffered
+   bytes and returns `len(b)` with no lock and no call; otherwise the `n > 0` buffered bytes are
+   copied and counted, `pos` advances, and the locked part follows;
+5. the locked part: a writable object's flush and rewind (failure propagates), the read buffer
+   dropped and `pos = 0`, the loop, and the count `written` (or `None`) with the buffer;
+6. the loop's result: `written` grows by at most `remaining`, the bytes so far stay a prefix;
+7. `readinto1`: one raw read or one fill, then `readinto1Tail`, which reads again only when a
+   re-entrant `__init__` shrank `buffer_size` below what is left (`readinto1_tail`). -/
+def ReadintoCSpec : Prop :=
+  (∀ (a : Atom) (one : Bool) (R : CH) (s : BufS),
+    BC2.stepOp (.readintoObj a one) R s =
+      (s, .error (.typeError s!"{if one then "readinto1" else "readinto"}() argument must be read-write bytes-like object, not {BC2.badArgName a}"))) ∧
+  (∀ (n : Nat) (R : CH) (s : BufS), s.readable = true →
+    BC2.stepOp (.readinto n) R s = BC2.readinto n false R s ∧
+    BC2.stepOp (.readinto1 n) R s = BC2.readinto n true R s) ∧
+  (∀ (len : Nat) (one : Bool) (R : CH) (s : BufS), s.ok = false →
+    BC2.readinto len one R s = (s, .error (BC2.initErr s))) ∧
+  (∀ (len : Nat) (one : Bool) (R : CH) (s : BufS), s.ok = true →
+    BC2.readinto len one R s =
+      match BC2.checkClosed "readinto of closed file" R s with
+      | (s1, .error e) => (s1, .error e)
+      | (s1, .ok ()) =>
+        let n := BC2.readahead s1
+        if n > 0 ∧ n ≥ len then
+          match BC2.bufCopy s1.pos len R s1 with
+          | (s2, .error e) => (s2, .error e)
+          | (s2, .ok ()) => ({ s2 with pos := s2.pos + len },
+              .ok (BC2.readintoFin len (slice s1.buffer s1.pos.toNat len) (.int len)))
+        else
+          match BC2.bufCopy s1.pos n R s1 with
+          | (s2, .error e) => (s2, .error e)
+          | (s2, .ok ()) =>
+            BC2.locked (BC2.readintoLocked len one (if n > 0 then n else 0)
+                (if n > 0 then slice s1.buffer s1.pos.toNat n.toNat else []))
+              R (if n > 0 then { s2 with pos := s2.pos + n } else s2)) ∧
+  (∀ (len : Nat) (one : Bool) (w0 : Int) (out : List Nat) (R : CH) (s : BufS),
+    BC2.readintoLocked len one w0 out R s =
+      match (if s.writable then BC2.flushRewind R s else (s, .ok ())) with
+      | (s1, .error e) => (s1, .error e)
+      | (s1, .ok ()) =>
+        let s2 : BufS := { s1 with readEnd := -1, pos := 0 }
+        match BC2.readintoLoop one (BC2.fuelOf s2 + len) (len - w0) w0 out R s2 with
+        | (s3, .error e) => (s3, .error e)
+        | (s3, .ok (some (w, o))) => (s3, .ok (BC2.readintoFin len o (.int w)))
+        | (s3, .ok none) => (s3, .ok (BC2.readintoFin len out .none))) ∧
+  (∀ (one : Bool) (fuel : Nat) (rem w : Int) (out : List Nat) (R : CH) (s s' : BufS) (w' : Int)
+    (o : List Nat), 0 ≤ rem → BC2.readintoLoop one fuel rem w out R s = (s', .ok (some (w', o))) →
+    w ≤ w' ∧ w' ≤ w + rem ∧ out <+: o ∧ (o.length : Int) - out.length ≤ w' - w) ∧
+  (∀ (fuel : Nat) (rem w : Int) (out : List Nat), 0 ≤ w →
+    BC2.readintoLoop true (fuel + 2) rem w out = readinto1Once rem w out) ∧
+  (∀ (fuel : Nat) (rem w : Int) (out : List Nat), w ≠ 0 →
+    BC2.readintoLoop true (fuel + 1) rem w out = readinto1Tail rem w out)
+
+theorem readintoCSpec_proven : ReadintoCSpec :=
+  ⟨stepOp_readintoObj, stepOp_readinto, readinto_init_err, readinto_eq, readintoLocked_eq,
+    fun one => readintoLoop_bound one, readinto1_once, readinto1_tail⟩
+
 end PyLean.PyIO

@@ -160,6 +160,7 @@ def getBfOp (j : Json) : Except String BfOp := do
     | .ok v => return .deallocWarn (some (← getAtom v))
     | .error _ => return .deallocWarn none
   | "set_finalizing" => return .setFinalizing (← (← field j "b").getBool?)
+  | "readinto_obj" => return .readintoObj (← getAtom (← field j "obj")) (← (← field j "one").getBool?)
   | o => throw s!"unknown op {o}"
 
 def getReHook (j : Json) : Except String (Nat × BfOp) := do

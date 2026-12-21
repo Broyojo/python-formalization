@@ -1029,63 +1029,99 @@ def read1 (n : Int) : BM Val := do
       let (r, d) ← rawRead none none n (fuelOf s)
       pure (.bytes (if r = -2 then [] else pad r d uninit))
 
-/-- The loop of `_buffered_readinto_generic`, bufferedio.c:1128-1168: the
-final bytes written, or `none` for the `None` result. Bytes of the caller's
-buffer that `readinto` left alone stay `0xff` (the harness fills it). -/
-def readintoLoop (one : Bool) : Nat → Int → List Nat → BM (Option (List Nat))
-  | 0, _, _ => thr .modelFuel
-  | fuel + 1, remaining, out => do
+/-- The loop of `_buffered_readinto_generic`, bufferedio.c:1128-1168, from `remaining` and
+`written` (the C counters, :1097, :1128-1130) and the bytes of the caller's buffer so far:
+`(written, bytes)` at the end, or `none` for the `None` result (:1156-1161). Each pass: with
+`remaining > buffer_size` (:1133-1136) `_bufferedreader_raw_read` straight into the caller's
+buffer; else, unless `readinto1` already has data (:1140), `_bufferedreader_fill_buffer` and,
+when it read `n > 0`, `min(n, remaining)` bytes copied out, `pos` advanced, `continue`, which
+runs `written += n, remaining -= n` (:1141-1149, :1130); else `n = 0` (:1151-1152). Then `0`, or
+`-2` with data already written, breaks (:1154-1155); `-2` alone is `None` (:1156-1161), and a
+failure (`-1`, an exception set) propagates; `readinto1` stops after one raw read (:1164-1167). Bytes of the caller's buffer that
+`readinto` left alone stay `0xff` (the harness fills it). -/
+def readintoLoop (one : Bool) : Nat → Int → Int → List Nat → BM (Option (Int × List Nat))
+  | 0, _, _, _ => thr .modelFuel
+  | fuel + 1, remaining, written, out => do
     if remaining > 0 then
       let s ← get
-      let written := out.length
       if remaining > s.size then
         let (n, d) ← rawRead none none remaining (fuelOf s)
-        if n = 0 ∨ (n = -2 ∧ written > 0) then pure (some out)
+        if n = 0 ∨ (n = -2 ∧ written > 0) then pure (some (written, out))
         else if n = -2 then pure none
-        else if one then pure (some (out ++ pad n d 255))
-        else readintoLoop one fuel (remaining - n) (out ++ pad n d 255)
-      else if !(one && decide (written > 0)) then
+        else if one then pure (some (written + n, out ++ pad n d 255))
+        else readintoLoop one fuel (remaining - n) (written + n) (out ++ pad n d 255)
+      else if !(one && decide (written ≠ 0)) then
         let n ← fillBuffer
         if n > 0 then
           let s ← get
           let k := min n remaining
           bufCopy s.pos k
           mod fun s => { s with pos := s.pos + k }
-          readintoLoop one fuel (remaining - k) (out ++ slice s.buffer s.pos.toNat k.toNat)
-        else if n = 0 ∨ (n = -2 ∧ written > 0) then pure (some out)
+          readintoLoop one fuel (remaining - k) (written + k) (out ++ slice s.buffer s.pos.toNat k.toNat)
+        else if n = 0 ∨ (n = -2 ∧ written > 0) then pure (some (written, out))
         else if n = -2 then pure none
-        else pure (some out)
-      else pure (some out)
-    else pure (some out)
+        else pure (some (written, out))
+      else pure (some (written, out))
+    else pure (some (written, out))
+
+/-- The result `[count, buffer]` of a `readinto` of `len` bytes `0xff`. -/
+def readintoFin (len : Nat) (out : List Nat) (c : Atom) : Val :=
+  .list [c, .bytes (out ++ List.replicate (len - out.length) 255)]
+
+/-- The locked part of `_buffered_readinto_generic` (:1118-1169), after `written = w0` bytes
+`out` were copied from the buffer. -/
+def readintoLocked (len : Nat) (one : Bool) (w0 : Int) (out : List Nat) : BM Val := do
+  let s ← get
+  if s.writable then flushRewind
+  resetRead
+  mod fun s => { s with pos := 0 }
+  let s ← get
+  let r ← readintoLoop one (fuelOf s + len) (len - w0) w0 out
+  match r with
+  | some (w, o) => pure (readintoFin len o (.int w))
+  | none => pure (readintoFin len out .none)
 
 /-- `_buffered_readinto_generic`, bufferedio.c:1094-1174, with a buffer of `len`
-bytes `0xff`; the result is `[count, buffer]`. The bytes already buffered are
-copied before the lock is taken (:1103-1113). -/
+bytes `0xff`; the result is `[count, buffer]`. `CHECK_INITIALIZED` (:1100), `CHECK_CLOSED`
+(:1101); with `READAHEAD = n > 0` (:1103-1104): `n >= len` copies `len` bytes and returns `len`
+with no lock and no call (:1105-1108), else the `n` bytes are copied and counted as written
+(:1110-1112), all before the lock is taken (:1115-1116); then a writable object's
+`buffered_flush_and_rewind_unlocked` (:1118-1123), the read buffer dropped and `pos = 0`
+(:1125-1126), the loop `readintoLoop`, and `PyLong_FromSsize_t(written)` or `None`
+(:1158, :1169); the lock is released on every path (:1171-1173). -/
 def readinto (len : Nat) (one : Bool) : BM Val := do
   checkInit
   checkClosed "readinto of closed file"
   let s ← get
   let n := readahead s
-  let fin (out : List Nat) (c : Atom) : BM Val :=
-    pure (.list [c, .bytes (out ++ List.replicate (len - out.length) 255)])
   if n > 0 ∧ n ≥ len then
     bufCopy s.pos len
     mod fun s => { s with pos := s.pos + len }
-    fin (slice s.buffer s.pos.toNat len) (.int len)
+    pure (readintoFin len (slice s.buffer s.pos.toNat len) (.int len))
   else
     bufCopy s.pos n
+    let w0 : Int := if n > 0 then n else 0
     let out := if n > 0 then slice s.buffer s.pos.toNat n.toNat else []
     if n > 0 then mod fun s => { s with pos := s.pos + n }
-    locked do
-      let s ← get
-      if s.writable then flushRewind
-      resetRead
-      mod fun s => { s with pos := 0 }
-      let s ← get
-      let r ← readintoLoop one (fuelOf s + len) (len - out.length) out
-      match r with
-      | some o => fin o (.int o.length)
-      | none => fin out .none
+    locked (readintoLocked len one w0 out)
+
+/-- The type name `_PyArg_BadArgument` prints (Python/getargs.c: `None` for `None`, else
+`Py_TYPE(arg)->tp_name`). -/
+def badArgName : Atom → String
+  | .none => "None"
+  | .int _ => "int"
+  | .bool _ => "bool"
+  | .bytes _ => "bytes"
+  | .str _ => "str"
+
+/-- The clinic wrappers of `readinto`/`readinto1` (Modules/_io/clinic/bufferedio.c.h:740-760,
+:774-794 for `_io._Buffered`, :25-45, :59-79 for `_io._BufferedIOBase` that the writer
+inherits): `PyObject_GetBuffer(arg, &buffer, PyBUF_WRITABLE)` fails for every object here
+(`bytes` is read-only, the others export no buffer), and `_PyArg_BadArgument` raises
+`TypeError('<name>() argument must be read-write bytes-like object, not <type>')` before the
+body runs: no `CHECK_INITIALIZED`, no call, no change. -/
+def readintoArgErr (a : Atom) (one : Bool) : BM Val :=
+  thr (.typeError s!"{if one then "readinto1" else "readinto"}() argument must be read-write bytes-like object, not {badArgName a}")
 
 /-- The loop of `_buffered_readline`, bufferedio.c:1263-1298. -/
 def readlineLoop : Nat → Int → List Nat → BM (List Nat)

@@ -445,6 +445,44 @@ def readinto (len : Nat) (one : Bool) : PM Val := do
   let (w, out) ← withLock false (readintoLoop len one (fuelOf s + len) 0 [])
   pure (.list [.int w, .bytes (out ++ List.replicate (len - out.length) 255)])
 
+/-- `memoryview(a)`'s refusal (Objects/memoryobject.c, `PyMemoryView_FromObject`). -/
+def memoryviewErr (a : Atom) : PyExc :=
+  .typeError s!"memoryview: a bytes-like object is required, not '{atomName a}'"
+
+/-- `readinto(a)`/`readinto1(a)` with an object other than a `bytearray`. A writer runs
+`BufferedIOBase._readinto` (_pyio.py:727-740): `memoryview(a)` (`TypeError` for non-bytes), then
+`self.read(len)`/`self.read1(len)`, `BufferedIOBase`'s `_unsupported`. A reader or random runs
+`BufferedRandom`'s `self.flush()` first (:1465-1467, :1477-1479), then `_readinto`
+(:1175-1221): the closed check, `memoryview(a)` (`TypeError` for non-bytes), `0` for an empty
+`bytes`; for a non-empty (read-only) `bytes`, under the lock, unread bytes make the first
+`buf[written:written+avail] = ...` raise `TypeError('cannot modify read-only memory')` with
+nothing consumed; with none and `len(buf) <= buffer_size`, `_peek_unlocked(1)` fills the read
+buffer and the next pass raises the same, or answers 0 at EOF. With `len(buf) > buffer_size`
+the raw's `readinto` gets the read-only view: only the harness raw's unscripted answer, whose
+`b[:k] = d` raises the same `TypeError` after its call is logged, is modelled (the difftest
+compares this case only for `io`). -/
+def readintoObj (a : Atom) (one : Bool) : PM Val := do
+  let s ← get
+  if s.kind = 1 then
+    match a with
+    | .bytes _ => thr (unsupportedOp (if one then "BufferedWriter.read1() not supported"
+        else "BufferedWriter.read() not supported"))
+    | _ => thr (memoryviewErr a)
+  flushIfRandom
+  checkClosed "readinto of closed file"
+  match a with
+  | .bytes [] => pure (.int 0)
+  | .bytes b =>
+    withLock false do
+      let s ← get
+      if tail s ≠ [] then thr (.typeError "cannot modify read-only memory")
+      if b.length > s.size then
+        let _ ← onRaw "readinto" (.readinto b.length) (fun r => (r, ()))
+        thr (.typeError "cannot modify read-only memory")
+      let r ← peekUnlocked 1
+      if r = [] then pure (.int 0) else thr (.typeError "cannot modify read-only memory")
+  | _ => thr (memoryviewErr a)
+
 /-- `nreadahead()` with `peek`, _pyio.py:525-532, with `len` bytes already in `res`. -/
 def nreadahead (size : Int) (len : Nat) (ra : List Nat) : Nat :=
   if ra = [] then 1

@@ -201,6 +201,7 @@ def stepOp (op : BfOp) : BM Val := do
   | .sizeof basic => sizeofC basic
   | .deallocWarn src => deallocWarn src
   | .setFinalizing b => do mod fun s => { s with finalizing := b }; pure .none
+  | .readintoObj a one => readintoArgErr a one
   | .getstate => thr (.typeError s!"cannot pickle '{className s}' instances")
   -- `buffer_size: Py_ssize_t` (clinic/bufferedio.c.h)
   | .reinit n => wrapArg (argSsize n) (fun n => do init (kindOf s) n; pure .none)
@@ -336,6 +337,7 @@ def stepOp (op : BfOp) : PM Val := do
       | _ => pure .none
   -- an attribute like any other on a `_pyio` object: nothing reads it
   | .setFinalizing _ => pure .none
+  | .readintoObj a one => readintoObj a one
   | .getstate => thr (.typeError s!"cannot pickle '{className s}' object")
   | .reinit n => do init s.kind n; pure .none
 

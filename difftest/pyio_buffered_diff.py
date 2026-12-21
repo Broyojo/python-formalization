@@ -535,6 +535,16 @@ def gen_op(rng, k, size, key, data):
         op["src"] = rng.choice(ATOMS)
     if k == "set_finalizing":
         op["b"] = rng.random() < 0.8
+    if k == "readinto_obj":
+        # a read-only bytes longer than buffer_size reaches the raw's readinto in _pyio,
+        # which the model does not follow: io only
+        objs = [None, 3, True, {"s": [120]}, {"b": []}, {"b": [97]}]
+        if key == "c" or size >= 2:
+            objs.append({"b": [97, 98]})
+        if key == "c":
+            objs.append({"b": [97] * (size + 1)} if 0 < size < 64 else {"b": [97] * 3})
+        op["obj"] = rng.choice(objs)
+        op["one"] = rng.random() < 0.5
     if k == "reinit":
         # a refused size is stored before it is refused; 2**48 frees the buffer and
         # then fails to allocate
@@ -715,7 +725,7 @@ def gen_case(rng):
     c["mask"] = key == "c" and any(s and "bad" in s and 0 < s["bad"] < 2**63 for s in c["rs"])
     names = ["seek", "seek", "tell", "tell", "flush", "closed", "readable", "writable", "seekable",
              "isatty", "fileno", "name", "mode", "getstate", "truncate", "reinit", "repr", "repr",
-             "sizeof", "dealloc_warn", "close", "set_finalizing"]
+             "sizeof", "dealloc_warn", "close", "set_finalizing", "readinto_obj"]
     if kind != 1:
         names += ["read"] * 4 + ["read1", "read1", "peek", "peek", "readinto", "readinto", "readinto1",
                                  "readline", "readline", "next"]
@@ -765,6 +775,8 @@ def apply(f, op):
         return f.read1(op["n"])
     if k == "peek":
         return f.peek(op["n"])
+    if k == "readinto_obj":
+        return getattr(f, "readinto1" if op["one"] else "readinto")(pyio_diff_dec(op["obj"]))
     if k in ("readinto", "readinto1"):
         b = bytearray(b"\xff" * op["n"])
         r = getattr(f, k)(b)

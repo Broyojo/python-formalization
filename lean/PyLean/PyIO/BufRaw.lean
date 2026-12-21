@@ -63,6 +63,9 @@ inductive BfOp where
   | deallocWarn (src : Option Atom)
   /-- `obj._finalizing = b`, the writable member (bufferedio.c:2578, :2637, :2754). -/
   | setFinalizing (b : Bool)
+  /-- `obj.readinto(a)` (`one`: `readinto1`) with an object other than a `bytearray`:
+  `None`, an int, a bool, a str or a (read-only) `bytes`. -/
+  | readintoObj (a : Atom) (one : Bool)
   deriving Repr, DecidableEq, Inhabited
 
 /-- One answer of `readinto` or `write`. -/
