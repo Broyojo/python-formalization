@@ -64,6 +64,8 @@ inductive Call where
   /-- `self._dealloc_warn(self)` (`IOBase.__del__`, _pyio.py:413-414), with `self` as
   its argument. -/
   | deallocWarn
+  /-- `self.readline()` of a class that overrides `readline` (`UObj.readlineOv`). -/
+  | readline
   deriving Repr, DecidableEq, Inhabited
 
 structure UObj where
@@ -93,6 +95,13 @@ structure UObj where
   call answers `r`, which may raise. `_BufferedIOMixin` (:863), `FileIO` (:1643) and
   `TextIOWrapper` (:2735) define it. -/
   deallocWarn : Option IRet := none
+  /-- The initial contents of the bytearray C's `RawIOBase.read` hands to `readinto`:
+  `PyByteArray_FromStringAndSize(NULL, n)` (iobase.c:932) does not initialise it, so byte `i`
+  is `junk.getD i 0`, whatever memory held. `_pyio`'s `bytearray(size)` is zeroed. -/
+  junk : List Nat := []
+  /-- `none`: `readline` is not overridden; `some rs`: an overriding `readline()` answers from
+  `rs` (logged as `Call.readline`; an exhausted script answers `b''`). -/
+  readlineOv : Option (List Ret) := none
   deriving Repr, DecidableEq, Inhabited
 
 def excOf (cls msg : String) : PyExc := .named cls msg
@@ -179,6 +188,16 @@ inductive UOp where
 def closedDotE : PyExc := .valueError "I/O operation on closed file."
 def bufSize : Nat := 131072
 
+/-- The `n` bytes of an uninitialised buffer whose memory held `junk` (zeros past it). -/
+def junkBytes (junk : List Nat) (n : Nat) : List Nat := (List.range n).map (fun i => junk.getD i 0)
+
+/-- `self.readline()` of a class that overrides `readline`, from its script. -/
+def UObj.callReadline (u : UObj) (rs : List Ret) : UObj × Ret :=
+  let u := { u with log := u.log ++ [Call.readline] }
+  match rs with
+  | [] => (u, .bytes [])
+  | r :: rs => ({ u with readlineOv := some rs }, r)
+
 namespace BC
 
 /-- `_PyIO_trap_eintr`, bufferedio.c:878-901, for a scripted exception of this model's
@@ -237,7 +256,7 @@ def rawReadN (u : UObj) (n : Nat) : UObj × Py Val :=
     else if k < 0 ∨ k > n then
       (u, .error (.valueError s!"readinto returned {k} outside buffer size {n}"))
     else if u.keepView then (u, .error bufferError)
-    else (u, .ok (.bytes ((d.take n ++ List.replicate (n - (d.take n).length) 0).take k.toNat)))
+    else (u, .ok (.bytes ((d.take n ++ (junkBytes u.junk n).drop (d.take n).length).take k.toNat)))
   | (u, (_, .bytes _)) =>
     (u, .error (.typeError "'bytes' object cannot be interpreted as an integer"))
 
@@ -292,7 +311,8 @@ def readlineLoop (limit : Int) : UObj → List Nat → Nat → UObj × Py (List 
         | (u, r) => (u, .error (osError s!"read() should have returned a bytes object, not '{r.typeName}'"))
     else (u, .ok res)
 
-def fuelOf (u : UObj) : Nat := u.reads.length + u.intos.length + (u.peeks.getD []).length + 2
+def fuelOf (u : UObj) : Nat :=
+  u.reads.length + u.intos.length + (u.peeks.getD []).length + (u.readlineOv.getD []).length + 2
 
 /-- `_io__IOBase_readline_impl`, iobase.c:569-677. -/
 def readline (u : UObj) (limit : Option Int) : UObj × Py Val :=
@@ -303,11 +323,25 @@ def readline (u : UObj) (limit : Option Int) : UObj × Py Val :=
     | (u, .error e) => (u, .error e)
     | (u, .ok r) => (u, .ok (.bytes r))
 
-/-- `iobase_iternext`, iobase.c:689-703. -/
+/-- `PyObject_Size(line) <= 0` of `iobase_iternext` (iobase.c:697) on what `readline()`
+answered: `bytes` has a length; `None` and an `int` have none (`TypeError`, from
+`PyObject_Size`, Objects/abstract.c). -/
+def sizeCheck (u : UObj) : Ret → UObj × Py Val
+  | .raise c m => (u, .error (excOf c m))
+  | .bytes b => if b = [] then (u, .error .stopIteration) else (u, .ok (.bytes b))
+  | .none => (u, .error (.typeError "object of type 'NoneType' has no len()"))
+  | .int _ => (u, .error (.typeError "object of type 'int' has no len()"))
+
+/-- `iobase_iternext`, iobase.c:689-703: `self.readline()` through the method table (an
+override, or `_IOBase.readline`), then `PyObject_Size(line) <= 0` is the end (no error set:
+`StopIteration`) or the size's error. -/
 def next (u : UObj) : UObj × Py Val :=
-  match readline u none with
-  | (u, .error e) => (u, .error e)
-  | (u, .ok v) => if v.bytesOf = [] then (u, .error .stopIteration) else (u, .ok v)
+  match u.readlineOv with
+  | some rs => let (u, r) := u.callReadline rs; sizeCheck u r
+  | none =>
+    match readline u none with
+    | (u, .error e) => (u, .error e)
+    | (u, .ok v) => if v.bytesOf = [] then (u, .error .stopIteration) else (u, .ok v)
 
 /-- The loop of `_io__IOBase_readlines_impl`, iobase.c:746-769. -/
 def readlinesLoop (hint : Int) : UObj → Int → List Atom → Nat → UObj × Py Val
@@ -572,11 +606,23 @@ def readline (u : UObj) (size : Option Int) : UObj × Py Val :=
   | (u, .error e) => (u, .error e)
   | (u, .ok r) => (u, .ok (.bytes r))
 
-/-- `IOBase.__next__`, _pyio.py:559-563. -/
+/-- `if not line: raise StopIteration; return line` (_pyio.py:561-563) on what an
+overriding `readline()` answered. -/
+def truthCheck (u : UObj) : Ret → UObj × Py Val
+  | .raise c m => (u, .error (excOf c m))
+  | .bytes b => if b = [] then (u, .error .stopIteration) else (u, .ok (.bytes b))
+  | .none => (u, .error .stopIteration)
+  | .int k => if k = 0 then (u, .error .stopIteration) else (u, .ok (.int k))
+
+/-- `IOBase.__next__`, _pyio.py:559-563: `self.readline()` (an override, or
+`IOBase.readline`), then its truth. -/
 def next (u : UObj) : UObj × Py Val :=
-  match readline u none with
-  | (u, .error e) => (u, .error e)
-  | (u, .ok v) => if v.bytesOf = [] then (u, .error .stopIteration) else (u, .ok v)
+  match u.readlineOv with
+  | some rs => let (u, r) := u.callReadline rs; truthCheck u r
+  | none =>
+    match readline u none with
+    | (u, .error e) => (u, .error e)
+    | (u, .ok v) => if v.bytesOf = [] then (u, .error .stopIteration) else (u, .ok v)
 
 /-- `for line in self` of `IOBase.readlines`, _pyio.py:565-581. -/
 def readlinesLoop (hint : Option Int) : UObj → Int → List Atom → Nat → UObj × Py Val
@@ -585,6 +631,12 @@ def readlinesLoop (hint : Option Int) : UObj → Int → List Atom → Nat → U
     match next u with
     | (u, .error .stopIteration) => (u, .ok (.list acc.reverse))
     | (u, .error e) => (u, .error e)
+    | (u, .ok (.int k)) =>
+      -- an overriding `readline` answered a truthy int: `lines.append(line)`, then
+      -- `n += len(line)` (:578) has no length
+      match hint with
+      | some _ => (u, .error (.typeError "object of type 'int' has no len()"))
+      | none => readlinesLoop hint u n (Atom.int k :: acc) fuel
     | (u, .ok v) =>
       let l := v.bytesOf
       let acc := Atom.bytes l :: acc

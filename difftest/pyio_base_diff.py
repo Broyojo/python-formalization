@@ -121,6 +121,12 @@ class PeekMix:
         return ret(self.peeks.pop(0)) if self.peeks else b""
 
 
+class RLMix:
+    def readline(self, size=-1):
+        self.calls.append(["readline"])
+        return ret(self.rlov.pop(0)) if self.rlov else b""
+
+
 class IntoMix:
     def readinto(self, b):
         self.calls.append(["readinto", len(b)])
@@ -146,10 +152,11 @@ for key, mod in MODS.items():
                 for seek in (False, True):
                     for inq in (False, True):
                         for cl in (False, True):
-                            mix = ([Mix] + ([PeekMix] if peek else []) + ([] if raw else [ReadMix]) + [IntoMix]
-                                   + ([SeekMix] if seek else []) + ([InqMix] if inq else [])
-                                   + ([ClosedMix] if cl else []))
-                            CLASSES[key, kind, peek, raw, seek, inq, cl] = type("S", tuple(mix) + (base,), {})
+                            for rl in (False, True):
+                                mix = ([Mix] + ([PeekMix] if peek else []) + ([] if raw else [ReadMix]) + [IntoMix]
+                                       + ([SeekMix] if seek else []) + ([InqMix] if inq else [])
+                                       + ([ClosedMix] if cl else []) + ([RLMix] if rl else []))
+                                CLASSES[key, kind, peek, raw, seek, inq, cl, rl] = type("S", tuple(mix) + (base,), {})
 # what an overridden inquiry or `closed` answers
 IRETS = [True, False, True, False, 1, 0, 2, None, {"raise": "AttributeError", "msg": "nope"}] + [
     {"raise": c, "msg": m} for c, m in EXC]
@@ -226,6 +233,9 @@ def gen_case(rng):
         c["closedprop"] = {"v": rng.choice(IRETS)}
     if rng.random() < 0.4:
         c["dw"] = rng.choice(IRETS)
+    if rng.random() < 0.2:
+        # an overriding readline() answering bytes, None, ints (0 included) or raising
+        c["rlov"] = [rng.choice([script_ret(rng), {"b": []}, 0, None]) for _ in range(rng.randint(0, 4))]
     names = ["seek", "tell", "truncate", "flush", "close", "closed", "seekable", "readable", "writable",
              "checkClosed", "checkSeekable", "checkReadable", "checkWritable", "enter", "exit", "fileno",
              "isatty", "readline", "readline", "readline", "iter", "next", "next", "readlines", "writelines", "del"]
@@ -320,12 +330,13 @@ def apply(f, op, mod):
 def run_base(c):
     key = c["fn"].split("_")[1]
     mod = MODS[key]
-    cls = CLASSES[key, c["kind"], c["peek"], c["raw"], "seeks" in c, "inqs" in c, "closedprop" in c]
+    cls = CLASSES[key, c["kind"], c["peek"], c["raw"], "seeks" in c, "inqs" in c, "closedprop" in c, "rlov" in c]
     f = cls()
     f.setup(c)
     f.peeks = list(c["peeks"])
     f.seeks = list(c.get("seeks", []))
     f.inqs = list(c.get("inqs", []))
+    f.rlov = list(c.get("rlov", []))
     if "closedprop" in c:
         f.closed_prop = c["closedprop"]["v"]
     if "dw" in c:

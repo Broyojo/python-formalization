@@ -113,6 +113,7 @@ def encCall : Call → Json
   | .seek p w => Json.arr #[toJson "seek", toJson p, toJson w]
   | .inquiry n => Json.arr #[toJson "inquiry", toJson n]
   | .deallocWarn => Json.arr #[toJson "dealloc_warn"]
+  | .readline => Json.arr #[toJson "readline"]
 
 def runUOps (step : UObj → UOp → UObj × Py Val) : UObj → List UOp → UObj × List (Py Val)
   | u, [] => (u, [])
@@ -147,8 +148,12 @@ def getUObj (j : Json) : Except String (UObj × List UOp) := do
   let deallocWarn : Option IRet ← match j.getObjVal? "dw" with
     | .error _ => pure none
     | .ok v => some <$> getIRet v
+  let readlineOv : Option (List Ret) ← match j.getObjVal? "rlov" with
+    | .ok .null | .error _ => pure none
+    | .ok v => some <$> (← v.getArr?).toList.mapM getRet
   return ({ name := "S", reads, peeks := if peek then some peeks else none, intos, writes, flushes,
-            rawRead := raw, isClosed := false, log := [], keepView := keep, seeks, inqs, closedProp, deallocWarn }, ops)
+            rawRead := raw, isClosed := false, log := [], keepView := keep, seeks, inqs, closedProp, deallocWarn,
+            readlineOv }, ops)
 
 def getHook (j : Json) : Except String Hook := do
   match ← getStr j "h" with
