@@ -339,7 +339,7 @@ def scanNl (remaining : Int) (n : Nat) : List Nat → Nat
   | [] => n
   | x :: xs => if (n : Int) ≥ remaining then n else if x = 10 then n + 1 else scanNl remaining (n + 1) xs
 
-/-- The peek step of `_io__IOBase_readline_impl`, iobase.c:582-630, with `len` bytes
+/-- The peek step of `_io__IOBase_readline_impl`, iobase.c:591-631 (default `nreadahead = 1`, :588), with `len` bytes
 already in `buffer`: `remaining = limit - len`, iobase.c:612. -/
 def readahead (limit : Int) (len : Nat) (r : List Nat) : Nat :=
   if r.length > 0 then

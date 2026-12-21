@@ -546,7 +546,7 @@ theorem rawReadOut_resized (u : UObj) (n L : Nat) (d : List Nat) (k : Int) (hn :
   result: its exception, `None`, `ValueError` for a count beyond `Py_ssize_t` or outside
   `[0, size]` (the original size, whatever `readinto` did to `b`), `TypeError` for `bytes`,
   `BufferError` when `readinto` kept a view, else `b` resized to the count: its first bytes,
-  then uninitialised memory past what `readinto` left in it;
+  then whatever memory lies past what `readinto` left in it (`junkBytes`);
 * `_pyio`'s `RawIOBase.read` (_pyio.py:610-627) leaves the same state; when `readinto` did not
   resize `b` it raises an exception of the same class whenever C raises and succeeds whenever
   C succeeds; and it returns the same bytes whenever the count is at most what `readinto`
@@ -567,11 +567,29 @@ def IOBaseRawReadC : Prop := ∀ (u : UObj) (n : Int),
       | (d, r) :: t => (d, r, t)
     let u' := { u with log := u.log ++ [Call.readinto n], intos := x.2.2 }
     BC.step u (.rawRead (some n)) = (u', rawReadOutC u n.toNat x.1 x.2.1) ∧
-    BP.step u (.rawRead (some n)) = (u', rawReadOutP u n.toNat x.1 x.2.1))
+    BP.step u (.rawRead (some n)) = (u', rawReadOutP u n.toNat x.1 x.2.1)) ∧
+  (∀ (m : Nat) (d : List Nat) (r : Ret), (m : Int) ≤ ssizeMax →
+    (u.intoResize = none →
+      (∀ e, rawReadOutC u m d r = .error e → ∃ e', rawReadOutP u m d r = .error e' ∧ e'.className = e.className) ∧
+      (∀ v, rawReadOutC u m d r = .ok v → ∃ v', rawReadOutP u m d r = .ok v')) ∧
+    (∀ k, r = .int k → 0 ≤ k → k ≤ m → k ≤ u.intoResize.getD m → k ≤ (d.take m).length →
+      rawReadOutC u m d r = rawReadOutP u m d r)) ∧
+  (∀ (m L : Nat) (d : List Nat) (k : Int), (m : Int) ≤ ssizeMax →
+    u.intoResize = some L → u.keepView = false →
+    ((L : Int) < k → k ≤ m →
+      (∃ v, rawReadOutC u m d (.int k) = .ok (.bytes v) ∧ v.length = k.toNat ∧
+        v.take L = intoBuf (some L) (junkBytes u.junk m) m d ∧
+        v.drop L = (junkBytes u.junk k.toNat).drop L) ∧
+      rawReadOutP u m d (.int k) = .error (.valueError s!"readinto returned {k} outside buffer size {L}")) ∧
+    ((m : Int) < k → k ≤ L → InSsize k →
+      rawReadOutC u m d (.int k) = .error (.valueError s!"readinto returned {k} outside buffer size {m}") ∧
+      rawReadOutP u m d (.int k) = .ok (.bytes ((intoBuf (some L) (List.replicate m 0) m d).take k.toNat))))
 
 theorem iobaseRawReadC_proven : IOBaseRawReadC := by
   intro u n
-  refine ⟨rfl, rfl, fun _ => rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨rfl, rfl, fun _ => rfl, ?_, ?_, ?_, ?_,
+    fun m d r hm => rawReadOut_rel u m d r hm,
+    fun m L d k hm hL hkv => rawReadOut_resized u m L d k hm hL hkv⟩
   · intro hn; simp [BC.step, hn]
   · intro hs hn; simp [BC.step, hs, hn]
   · intro h0 hs hbad
@@ -620,7 +638,8 @@ def IOBaseRawReadTwins : Prop := ∀ (u : UObj) (n : Option Int), BC.step u (.ra
 
 /-- `readinto` stores `b'abcd'` into the 4-byte buffer, shrinks it with `del b[1:]` and answers
 3: C checks 3 against the original 4 and regrows the bytearray, returning `b'a'` and two bytes
-of memory nobody wrote (zeros in this model's memory); `_pyio` raises `ValueError('readinto
+past the shrunk buffer, whatever its memory holds (the shrink's NUL and stale bytes `readinto`
+wrote on CPython's allocator; zeros in this model's memory); `_pyio` raises `ValueError('readinto
 returned 3 outside buffer size 1')`. -/
 theorem iobaseRawReadTwins_refuted : ¬IOBaseRawReadTwins := by
   intro h

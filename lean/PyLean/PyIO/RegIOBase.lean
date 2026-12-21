@@ -113,7 +113,7 @@ def iobaseEntries : List Entry := [
     source := "invariant: C accelerator vs pure-Python twin; no uninitialised memory reaches Python objects"
     status := .refuted, prop := ``IOBaseRawReadTwins, thm := some ``iobaseRawReadTwins_refuted
     bug := some "pyio-iobase-rawread-resized-buffer"
-    notes := "readinto storing b'abcd', then del b[1:] and answering 3, with read(4): C returns b'a' and two bytes nobody wrote (it checks 3 against the original 4 and regrows b), _pyio ValueError('readinto returned 3 outside buffer size 1')." },
+    notes := "readinto storing b'abcd', then del b[1:] and answering 3, with read(4): C returns b'a' and two bytes from past the shrunk buffer: the shrink's NUL and stale bytes readinto wrote, in general whatever that memory holds (it checks 3 against the original 4 and regrows b), _pyio ValueError('readinto returned 3 outside buffer size 1')." },
   { id := "pyio-iobase-rawread-none-twins", pyFile := "Modules/_io/iobase.c"
     pyFns := ["_io__RawIOBase_read_impl"]
     statement := "RawIOBase.read(None) gives the same outcome in C and _pyio for every object."
