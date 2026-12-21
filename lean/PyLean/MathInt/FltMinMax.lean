@@ -5,7 +5,8 @@ import PyLean.MathInt.FltLemmas
 
 `math.fmax`/`math.fmin` (new in 3.15) return the C library's `fmax(x, y)`/`fmin(x, y)` of the
 converted arguments (mathmodule.c:1094-1116). Doc/library/math.rst:158-179 describes them as
-IEEE 754-2008 maxNum/minNum, which C11 F.10.9.2-3 refine: NaNs are missing data, and the sign
+the larger/smaller value treating NaNs as missing data, citing C11 Annex F (F.10.0.3, F.10.9.2-3),
+which is IEEE 754-2008 maxNum/minNum: NaNs are missing data, and the sign
 of a zero result of two zeros (and the NaN returned for two NaNs) is implementation-defined.
 `MaxNumSpec`/`MinNumSpec` state that description; the theorem holds for every C library
 meeting it, and the platform's own `fmax`/`fmin` (`glibcFmax`/`glibcFmin`, difftested bit for
