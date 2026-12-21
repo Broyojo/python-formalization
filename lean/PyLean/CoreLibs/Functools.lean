@@ -8,6 +8,7 @@ import PyLean.CoreLibs.Functools.LruPtrProps
 import PyLean.CoreLibs.Functools.DescrProps
 import PyLean.CoreLibs.Functools.CPartialProps
 import PyLean.CoreLibs.Functools.CReduceProps
+import PyLean.CoreLibs.Functools.CLruProps
 
 /-! Registry for the `Functools` area of CoreLibs: Lib/functools.py, Modules/_functoolsmodule.c, CPython 3.15.2. -/
 
@@ -1258,7 +1259,31 @@ def entries : List Entry := [
     status := .refuted
     prop := ``CRow.ReduceTwinsSentinel
     thm := some ``CRow.reduceTwinsSentinel_refuted
-    bug := some "corelibs-functools-reduce-initial-missing" }
+    bug := some "corelibs-functools-reduce-initial-missing" },
+  { id := "corelibs-functools-c-lru-new"
+    pyFile := cfile
+    pyFns := ["lru_cache_new", "_lru_cache_wrapper"]
+    statement := "lru_cache_new, with PyArg_ParseTupleAndKeywords 'OOpO' mirrored, builds the same cache as _lru_cache_wrapper (branch, size, function, typed as its truth, maxsize as cache_info reads it) or the same 'must be callable' error, for maxsize None or 0..sys.maxsize; C alone tests typed's truth first, makes a negative int uncached, and rejects a non-index maxsize, an int past Py_ssize_t, and a fifth argument with CPython's messages."
+    source := "twin agreement; Modules/_functoolsmodule.c:1620-1692"
+    status := .proven
+    prop := ``CRow.LruNewTwins
+    thm := some ``CRow.lruNewTwins_proven },
+  { id := "corelibs-functools-c-lru-cache-info"
+    pyFile := cfile
+    pyFns := ["_functools__lru_cache_wrapper_cache_info_impl", "_lru_cache_wrapper"]
+    statement := "cache_info() calls cache_info_type with the same arguments in C and Python (maxsize None for the unbounded cache, the number otherwise) for every pair of wrappers that describe the same cache, so it returns the same object or raises the same error."
+    source := "twin agreement"
+    status := .proven
+    prop := ``CRow.CacheInfoTwins
+    thm := some ``CRow.cacheInfoTwins_proven },
+  { id := "corelibs-functools-c-lru-call"
+    pyFile := cfile
+    pyFns := ["lru_cache_call", "_lru_cache_wrapper", "_make_key", "lru_cache_make_key"]
+    statement := "Calling an lru_cache wrapper dispatches on the branch lru_cache_new chose and agrees with the Python wrapper of that branch for re-entrant user functions, every argument and keyword list and typed or not: the same result and state for the uncached and unbounded wrappers, and the same result and related states for the bounded one while the dict's store and deletion do not raise."
+    source := "twin agreement"
+    status := .proven
+    prop := ``CRow.LruCallTwins
+    thm := some ``CRow.lruCallTwins_proven }
 ]
 
 end PyLean.CoreLibs.Functools
