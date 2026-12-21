@@ -168,6 +168,32 @@ def make_raw_class(mod):
             self.fn, self.it = list(c.get("filenoS") or []), list(c.get("isattyS") or [])
             self.dw = None if c.get("dwarn") is None else list(c["dwarn"])
             self.rl = list(c.get("rlS") or [])
+            ra = c.get("ra")
+            self.ra = None if ra is None else {k: list(v) for k, v in ra.items()}
+
+        def __getattribute__(self, a):
+            # `readall`: inherited (no "ra"), the case's own (`custom`), or none (`absent`)
+            if a == "readall":
+                ra = object.__getattribute__(self, "__dict__").get("ra")
+                if ra is not None:
+                    if "absent" in ra:
+                        raise AttributeError("'Raw' object has no attribute 'readall'")
+
+                    def readall():
+                        self.enter(["readall"])
+                        sc = ra["custom"]
+                        return astep(sc.pop(0)) if sc else b""
+                    return readall
+            return object.__getattribute__(self, a)
+
+        def read(self, size=-1):
+            # with no readall, read() answers the case's script; read(n) is RawIOBase.read
+            ra = self.__dict__.get("ra")
+            if ra is not None and "absent" in ra and (size is None or size < 0):
+                self.enter(["read"])
+                sc = ra["absent"]
+                return astep(sc.pop(0)) if sc else b""
+            return super().read(size)
 
         def __getattr__(self, a):
             # `name`, `mode` while their scripts last (a logged callback each), and
@@ -486,6 +512,12 @@ ARAISE = ["AttributeError", "MyAttributeError", "ValueError", "MyValueError", "L
           "UnsupportedOperation"]
 
 
+RA_STEPS = [{"obj": {"b": [97, 98]}}, {"obj": {"b": [10]}}, {"obj": {"b": []}}, {"obj": None},
+            {"obj": {"s": [120]}}, {"obj": {"s": []}}, {"obj": 3}, {"obj": 0}, {"obj": True},
+            {"raise": "ValueError", "msg": "ra", "mro": ["ValueError", "Exception", "BaseException", "object"]},
+            {"selfrepr": 1}]
+
+
 def astep_gen(rng, selfrepr=False):
     r = rng.random()
     if selfrepr and r < 0.15:
@@ -658,6 +690,10 @@ def gen_case(rng):
     # by its own flag)
     if key == "py" and kind == 0 and rng.random() < 0.3:
         c["wsub"] = [qstep(rng)]
+    # a raw with its own readall() or with none (then read() is called until b''/None)
+    if kind != 1 and rng.random() < 0.25:
+        steps = [rng.choice(RA_STEPS) for _ in range(rng.choice([0, 1, 2, 3, 4]))]
+        c["ra"] = {rng.choice(["custom", "absent"]): steps}
     # scripted name, mode, fileno(), isatty(), _dealloc_warn and close()'s answer
     if rng.random() < 0.35:
         c["nameS"] = [astep_gen(rng, True) for _ in range(rng.choice([1, 1, 2, 3]))]
@@ -689,6 +725,9 @@ def gen_case(rng):
         # a writer's next() calls its readline(), IOBase's: self.read(1)
         names += ["next"]
     ops = [gen_op(rng, rng.choice(names), size, key, data) for _ in range(rng.randint(1, 10))]
+    if c.get("ra"):
+        for _ in range(rng.choice([1, 2])):
+            ops.insert(rng.randrange(len(ops) + 1), {"op": "read", "n": rng.choice([None, -1])})
     if rng.random() < 0.3:
         ops.append({"op": "close"})
     if rng.random() < 0.3:

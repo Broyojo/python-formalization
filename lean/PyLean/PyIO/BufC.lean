@@ -929,20 +929,72 @@ def rawReadall : Nat → List Nat → Bool → BM Val
     | .ok none => if !any then pure .none else pure (.bytes acc)
     | .ok (some d) => if d = [] then pure (.bytes acc) else rawReadall fuel (acc ++ d) true
 
-/-- `_bufferedreader_read_all`, bufferedio.c:1689-1777 (`raw.readall` exists). -/
+/-- The loop of `_bufferedreader_read_all` for a raw stream with no `readall`
+(bufferedio.c:1740-1769): `PyObject_CallMethodNoArgs(self->raw, "read")` (:1748, which reads
+`self->raw` again each time), whose failure propagates (:1749-1750); an answer that is neither
+`None` nor `bytes` raises `TypeError('read() should return bytes')` (:1751-1754); `None` or
+`b''` ends the loop (:1755-1765): with `current_size` still 0 that object itself is the result,
+otherwise the chunks joined; other bytes are appended (:1741-1745), counted in `current_size`
+(:1766) and added to `abs_pos` when it is set (:1767-1768). `cur` is `current_size` and `acc`
+the chunks joined so far (the buffered prefix first). -/
+def readAllLoop : Nat → Int → List Nat → BM Val
+  | 0, _, _ => thr .modelFuel
+  | fuel + 1, cur, acc => do
+    let r ← onRaw .read Raw.raStep
+    let a ← ofPy r
+    match a with
+    | .obj .none => if cur = 0 then pure .none else pure (.bytes acc)
+    | .obj (.bytes []) => if cur = 0 then pure (.bytes []) else pure (.bytes acc)
+    | .obj (.bytes b) => do
+      mod fun s => if s.absPos ≠ -1 then { s with absPos := s.absPos + b.length } else s
+      readAllLoop fuel (cur + b.length) (acc ++ b)
+    | _ => thr (.typeError "read() should return bytes")
+
+/-- `if (current_size) data = PyBytes_FromStringAndSize(self->buffer + self->pos,
+current_size)` (bufferedio.c:1697-1701). -/
+def prefixBytes (pos cur : Int) : BM (List Nat) := if cur ≠ 0 then bufBytes pos cur else pure []
+
+/-- `_bufferedreader_read_all`, bufferedio.c:1689-1777:
+
+* `current_size = READAHEAD` (:1696); when it is not 0 the buffered bytes are copied out and
+  `pos` advances past them (:1697-1703);
+* a writable object's `buffered_flush_and_rewind_unlocked` (:1705-1710), whose failure
+  propagates; the read buffer is dropped (:1711);
+* `PyObject_GetOptionalAttr(self->raw, "readall")` (:1713-1715, `Py_TYPE(NULL)` when a
+  re-entrant `detach` left `self->raw` `NULL`): when the raw has `readall` it is called once
+  (:1716-1720): its failure propagates; an answer that is neither `None` nor `bytes` raises
+  `TypeError('readall() should return bytes')` (:1721-1724); with nothing buffered the answer
+  itself is the result (`None` or bytes, :1725-1726), otherwise the buffered bytes followed by
+  the answer's bytes (`None` adds nothing, :1727-1732). `abs_pos` is not touched on this path.
+  The raw's inherited `readall` is `RawIOBase.readall` (`rawReadall`), a custom one answers
+  its script (`Raw.raStep`);
+* with no `readall`, the `raw.read()` loop `readAllLoop` (:1736-1769). -/
 def readAll : BM Val := do
   let s ← get
   let cur := readahead s
-  let data ← if cur ≠ 0 then bufBytes s.pos cur else pure []
+  let data ← prefixBytes s.pos cur
   mod fun s => { s with pos := s.pos + cur }
   if s.writable then flushRewind
   resetRead
   -- `PyObject_GetOptionalAttr(self->raw, &_Py_ID(readall), ...)`
   let s ← get
   if s.rawNull then crash
-  let tmp ← rawReadall (fuelOf s) [] false
-  if cur = 0 then pure tmp
-  else pure (.bytes (data ++ tmp.bytesOf))
+  match s.raw.ra with
+  | .inherit =>
+    let tmp ← rawReadall (fuelOf s) [] false
+    if cur = 0 then pure tmp
+    else pure (.bytes (data ++ tmp.bytesOf))
+  | .custom _ =>
+    -- `_PyObject_CallNoArgs(readall)` on the bound method looked up above
+    let r ← onRawObj .readall Raw.raStep
+    let a ← ofPy r
+    let tmp : Val ← match a with
+      | .obj .none => pure .none
+      | .obj (.bytes b) => pure (.bytes b)
+      | _ => thr (.typeError "readall() should return bytes")
+    if cur = 0 then pure tmp
+    else pure (.bytes (data ++ tmp.bytesOf))
+  | .absent _ => readAllLoop (fuelOf s + s.raw.ra.len) cur data
 
 /-- `_io__Buffered_read_impl`, bufferedio.c:991-1024. -/
 def read (n : Int) : BM Val := do

@@ -178,6 +178,42 @@ def readMore (n : Int) (wanted : Nat) : Nat → List Nat → Int → PM (List Na
         else readMore n wanted fuel (chunks ++ d) (avail + d.length)
     else pure (chunks, avail, some [])
 
+/-- `type(a).__name__` of a harness object. -/
+def atomName : Atom → String
+  | .none => "NoneType"
+  | .int _ => "int"
+  | .bool _ => "bool"
+  | .bytes _ => "bytes"
+  | .str _ => "str"
+
+/-- `b"".join(chunks) or nodata_val` (_pyio.py:1107) over chunks that are bytes or str: the
+first str (at index `i`) raises `TypeError('sequence item i: expected a bytes-like object, str
+found')`; an empty join gives `nodata` (`none` for `None`). -/
+def joinChunks (chunks : List Atom) (nodata : Option (List Nat)) : PM (Option (List Nat)) :=
+  match chunks.findIdx? (fun a => match a with | .str _ => true | _ => false) with
+  | some i => thr (.typeError s!"sequence item {i}: expected a bytes-like object, str found")
+  | none =>
+    let b := chunks.flatMap (fun a => match a with | .bytes b => b | _ => [])
+    pure (if b = [] then nodata else some b)
+
+/-- The loop of `_read_unlocked` for a raw with no `readall`, _pyio.py:1097-1107:
+`chunk = self.raw.read()` until `chunk in (b"", None)`, which is `nodata_val`; every other
+answer is measured with `len(chunk)` (an int, a bool or another object without `len` raises
+`TypeError("object of type '<type>' has no len()")`) and appended, a str too, which the
+join then refuses. -/
+def readAllLoop : Nat → List Atom → PM (Option (List Nat))
+  | 0, _ => thr .modelFuel
+  | fuel + 1, chunks => do
+    let r ← onRaw "read" .read Raw.raStep
+    let a ← ofPy r
+    match a with
+    | .obj .none => joinChunks chunks none
+    | .obj (.bytes []) => joinChunks chunks (some [])
+    | .obj (.bytes b) => readAllLoop fuel (chunks ++ [.bytes b])
+    | .obj (.str c) => readAllLoop fuel (chunks ++ [.str c])
+    | .obj x => thr (.typeError s!"object of type '{atomName x}' has no len()")
+    | _ => thr (.typeError "object of type 'SelfRepr' has no len()")
+
 /-- `_read_unlocked`, _pyio.py:1082-1132 (`n = -1` for "all"): `none` is `None`. -/
 def readUnlocked (n : Int) : PM (Option (List Nat)) := do
   let s ← get
@@ -187,10 +223,23 @@ def readUnlocked (n : Int) : PM (Option (List Nat)) := do
     let s' ← get
     -- `hasattr(self.raw, 'readall')` is False for `None`; the loop then reads `self.raw.read`
     if s'.detached then thr (noneAttr "read")
-    let chunk ← rawReadall (fuelOf s') []
-    match chunk with
-    | none => pure (if t ≠ [] then some t else none)
-    | some c => pure (some (t ++ c))
+    match s'.raw.ra with
+    | .inherit =>
+      let chunk ← rawReadall (fuelOf s') []
+      match chunk with
+      | none => pure (if t ≠ [] then some t else none)
+      | some c => pure (some (t ++ c))
+    | .custom _ =>
+      -- `chunk = self.raw.readall()` (:1092-1096): `None` gives `buf[pos:] or None`, anything
+      -- else `buf[pos:] + chunk`, which only bytes can follow
+      let r ← onRaw "readall" .readall Raw.raStep
+      let a ← ofPy r
+      match a with
+      | .obj .none => pure (if t ≠ [] then some t else none)
+      | .obj (.bytes b) => pure (some (t ++ b))
+      | .obj x => thr (.typeError s!"can't concat {atomName x} to bytes")
+      | _ => thr (.typeError "can't concat SelfRepr to bytes")
+    | .absent _ => readAllLoop (fuelOf s' + s'.raw.ra.len) [.bytes t]
   else
     let avail : Int := t.length
     if n ≤ avail then

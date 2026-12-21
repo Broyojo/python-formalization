@@ -1,0 +1,83 @@
+id: pyio-buffered-readall-nonbytes-chunk
+title: "BufferedReader.read() on a raw stream without readall(): a str chunk from raw.read() stops io at once, but _pyio keeps calling raw.read() (consuming later data) before b''.join fails"
+priority: P4
+kind: twin-divergence
+module: pyio
+files: [Modules/_io/bufferedio.c, Lib/_pyio.py]
+functions: ["_bufferedreader_read_all", "BufferedReader._read_unlocked"]
+summary: |
+  BufferedReader.read() (size None or -1) on a raw stream with no readall attribute loops
+  over raw.read(). io checks each answer: anything but bytes or None raises
+  TypeError('read() should return bytes') at once (Modules/_io/bufferedio.c:1751-1754).
+  _pyio only takes len(chunk) and appends it (Lib/_pyio.py:1101-1106), so a str answer is
+  accepted, the loop calls raw.read() again until b''/None, and only then
+  b"".join(chunks) (:1107) raises TypeError('sequence item i: expected a bytes-like object,
+  str found'). The data read after the str chunk is consumed and lost. With the raw's own
+  readall answering a non-bytes object both raise TypeError, with different messages
+  ('readall() should return bytes' against "can't concat str to bytes", :1092-1096). An int
+  answer from read() is TypeError in both ("object of type 'int' has no len()" in _pyio).
+likelihood: |
+  Very low: a raw stream whose read() answers str breaks the RawIOBase contract. Only the
+  number of raw.read() calls (and so the data consumed) differs; both twins raise TypeError.
+maybe_intended: |
+  Likely: the C implementation type-checks raw results and _pyio generally does not. Same
+  family as pyio-iobase-twin-result-types. Recorded for the twin refutation, not for filing
+  on its own.
+reproducer: |
+  import io, _pyio
+  def run(mod):
+      class Raw(mod.RawIOBase):          # a raw stream with read() but no readall()
+          def __init__(self): self.answers = ["x", b"yz"]; self.calls = 0
+          def readable(self): return True
+          def readinto(self, b): return 0
+          def __getattribute__(self, a):
+              if a == "readall":
+                  raise AttributeError(a)
+              return object.__getattribute__(self, a)
+          def read(self, n=-1):
+              self.calls += 1
+              return self.answers.pop(0) if self.answers else b""
+      raw = Raw()
+      try:
+          out = repr(mod.BufferedReader(raw).read())
+      except Exception as e:
+          out = type(e).__name__ + ": " + str(e)
+      return out, raw.calls, raw.answers
+  c, p = run(io), run(_pyio)
+  print("io   :", c)
+  print("_pyio:", p)
+  if c != p:
+      print("REPRODUCED pyio-buffered-readall-nonbytes-chunk")
+expected: |
+  The same outcome from both twins: TypeError after the first raw.read() call, leaving
+  b'yz' unread (as io does), or both accepting the same answers.
+observed: |
+  python3 3.15.2 (pod, 2026-12-21): io ('TypeError: read() should return bytes', 1, [b'yz']);
+  _pyio ('TypeError: sequence item 1: expected a bytes-like object, str found', 3, []).
+  REPRODUCED.
+  main (python.exe 3.16.0a2+dev, pod, 2026-12-21): identical. REPRODUCED.
+promised_by: |
+  Twin agreement between Modules/_io/bufferedio.c:1736-1769 and Lib/_pyio.py:1097-1107
+  (Lib/_pyio.py's docstring: "Python implementation of the io module").
+cause: |
+  Lib/_pyio.py:1101-1106 appends any answer with a len() and defers the type error to the
+  join at :1107; Modules/_io/bufferedio.c:1751-1754 checks each answer.
+possible_fix: |
+  In _pyio, raise TypeError("read() should return bytes") for an answer that is not bytes
+  or None before appending it.
+duplicates:
+  status: new
+  issues: []
+  queries: ["gh search issues --repo python/cpython (unquoted words, 2026-12-21): BufferedReader read readall raw str
+            TypeError _pyio; read() should return bytes BufferedReader; _pyio BufferedReader readall raw returns str;
+            BufferedReader read raw read returns str; pyio read readall chunks join TypeError; BufferedReader readall
+            non-bytes (all empty); _bufferedreader_read_all",
+            "results read: gh-154997 and gh-157363 (re-entrant detach), gh-140607 (RawIOBase.read overflow), gh-62544 and
+            gh-80470 (reference leaks), gh-53713 (signals); none is this",
+            "bugforge results: no io/bufferedio entries",
+            "local: bugs/pyio-iobase-twin-result-types.yaml is the same family (C type-checks raw answers in
+            IOBase.readline and RawIOBase.readall) but other functions"]
+  related: ["pyio-iobase-twin-result-types (RawIOBase.readall/IOBase.readline type checks)"]
+lean:
+  property: PyLean.PyIO.ReadAllTwins
+  theorem: PyLean.PyIO.readAllTwins_refuted

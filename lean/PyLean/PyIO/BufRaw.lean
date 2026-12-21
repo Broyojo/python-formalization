@@ -181,10 +181,31 @@ inductive RCall where
   | deallocWarn (src : Option Atom)
   /-- A call of the `readline()` a subclass of the buffered type overrides (`Raw.rlS`). -/
   | readlineSelf
+  /-- A call of the raw's own `readall()` (`RAll.custom`). -/
+  | readall
+  /-- A call `raw.read()` with no argument on a raw that has no `readall` (`RAll.absent`). -/
+  | read
   /-- Not a call: the harness notes the `__context__` (class and message) of the exception
   a buffered `close()` raised, right after it raised. -/
   | ctx (c m : String)
   deriving Repr, DecidableEq, Inhabited
+
+/-- How the raw stream provides `readall`, which `BufferedReader.read()` (all) looks up:
+`inherit`, `RawIOBase.readall` of its base class (reading through `readinto`); `custom l`, a
+`readall()` of its own answering the script `l` (any object or an exception; `b''` once
+spent), each call logged; `absent l`, no `readall` attribute at all (`AttributeError` on
+lookup), and a `read()` with no argument answering `l` the same way, each call logged (a
+`read(n)` with `n >= 0` is still `RawIOBase.read`). -/
+inductive RAll where
+  | inherit
+  | custom (l : List AStep)
+  | absent (l : List AStep)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- The length of the script of `RAll`, for loop fuel. -/
+def RAll.len : RAll → Nat
+  | .inherit => 0
+  | .custom l | .absent l => l.length
 
 structure Raw where
   data : List Nat
@@ -236,6 +257,8 @@ structure Raw where
   the inherited one (`super().readline(size)`). Empty: the exact type, or a subclass that does
   not override it, which behave alike. Kept here with the other scripts of the harness. -/
   rlS : List AStep := []
+  /-- How the raw provides `readall` (`RAll`). -/
+  ra : RAll := .inherit
   deriving Repr, DecidableEq, Inhabited
 
 /-- What `readinto` or `write` answers. -/
@@ -421,6 +444,15 @@ def closeV (r : Raw) : Raw × Py Atom :=
   match r.close with
   | (r', .ok ()) => (r', .ok r.closeRet)
   | (r', .error e) => (r', .error e)
+
+/-- A call of the raw's own `readall()` (`RAll.custom`) or of its `read()` (`RAll.absent`):
+the script's next answer (an exception's MRO recorded in `excMro`), `b''` once it is spent
+(and for a raw that has neither). -/
+def raStep (r : Raw) : Raw × Py AStep :=
+  match r.ra with
+  | .custom (a :: t) => astep { r with ra := .custom t } a
+  | .absent (a :: t) => astep { r with ra := .absent t } a
+  | _ => (r, .ok (.obj (.bytes [])))
 
 /-- A read of the `closed` property: the object it returns, as it is. -/
 def closedAttr (r : Raw) : Raw × Py CObj :=
