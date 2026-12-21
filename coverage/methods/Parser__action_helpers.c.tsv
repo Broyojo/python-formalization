@@ -35,7 +35,7 @@ Parser/action_helpers.c	505	517	_get_names	_get_names(Parser *p, asdl_seq *names
 Parser/action_helpers.c	520	532	_get_defaults	_get_defaults(Parser *p, asdl_seq *names_with_defaults)	modelled	pygrammar-peg-make-arguments,pygrammar-peg-make-arguments-exact	
 Parser/action_helpers.c	655	692	_PyPegen_make_arguments	_PyPegen_make_arguments(Parser *p, asdl_arg_seq *slash_without_default, SlashWithDefault *slash_with_default, asdl_arg_seq *plain_names, asdl_seq *names_with_default, StarEtc *star_etc)	modelled	pygrammar-peg-make-arguments,pygrammar-peg-make-arguments-exact	
 Parser/action_helpers.c	698	723	_PyPegen_empty_arguments	_PyPegen_empty_arguments(Parser *p)	modelled	pygrammar-peg-empty-arguments	
-Parser/action_helpers.c	727	735	_PyPegen_augoperator	_PyPegen_augoperator(Parser *p, operator_ty kind)	todo		withdrawn: docstring of AugOperatorKind (Peg/SeqHelperProps.lean:336) cites the AugAssign action as Grammar/python.gram:166, which is | invalid_assignment; the action is at :165
+Parser/action_helpers.c	727	735	_PyPegen_augoperator	_PyPegen_augoperator(Parser *p, operator_ty kind)	todo		awaiting re-review: AugOperatorKind now cites Grammar/python.gram:165 (review 97a3b558); entry augoperator-kind
 Parser/action_helpers.c	739	763	_PyPegen_function_def_decorators	_PyPegen_function_def_decorators(Parser *p, asdl_expr_seq *decorators, stmt_ty function_def)	modelled	pygrammar-peg-def-decorators	
 Parser/action_helpers.c	767	777	_PyPegen_class_def_decorators	_PyPegen_class_def_decorators(Parser *p, asdl_expr_seq *decorators, stmt_ty class_def)	modelled	pygrammar-peg-def-decorators	
 Parser/action_helpers.c	781	790	_PyPegen_keyword_or_starred	_PyPegen_keyword_or_starred(Parser *p, void *element, int is_keyword)	modelled	pygrammar-peg-starred-partition	

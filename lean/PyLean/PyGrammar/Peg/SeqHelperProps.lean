@@ -334,7 +334,7 @@ theorem emptyArguments_proven : EmptyArguments := by
 /-! ### `_PyPegen_augoperator` -/
 
 /-- `_PyPegen_augoperator(p, kind)` (`Parser/action_helpers.c:727-735`) records `kind`, and the
-`AugAssign` action's `b->kind` (`Grammar/python.gram:166`, `.kind` in the action language) reads
+`AugAssign` action's `b->kind` (`Grammar/python.gram:165`, `.kind` in the action language) reads
 back exactly that value, whatever it is. State unchanged. -/
 def AugOperatorKind : Prop := ∀ (v : Ast) (ex : Extra) (p : PS),
   evalA #[v] ex (.kind (.call .augoperator [.var 0])) p = (v, p)
