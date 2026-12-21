@@ -507,7 +507,7 @@ def excEntries : List Entry := [
     "exceptions.c:1928-1981" ``ImportErrorReprWhole ``importErrorReprWhole_proven,
   p "typeobj-exc-oserror-new" ["OSError_new"]
     "OSError_new: with oserror_use_init the object has empty args whatever is passed; otherwise a keyword is the tp_name TypeError; the class is errnomap[errno] only on OSError itself with an int errno (OSError when absent; a raising __hash__/__eq__ is the result), for an int subclass the entry whose key is its __hash__, taken when h == errno is true; the fields are those of oserror_init, also for BlockingIOError with a third argument failing PyNumber_Check (filename stored, args cut to two); BlockingIOError's int third argument is characters_written with args kept or the PyNumber_AsSsize_t ValueError, a number without __index__ is the 'cannot be interpreted as an integer' TypeError, and a raising __index__ is the result."
-    "exceptions.c:2204-2269, oserror_parse_args :2067-2121, oserror_init :2124-2178; PyDict_GetItemWithError :2231; abstract.c:1410-1430" ``OsErrorNewWhole ``osErrorNewWhole_proven,
+    "exceptions.c:2204-2269, oserror_parse_args :2067-2121, oserror_init :2124-2176; PyDict_GetItemWithError :2231; abstract.c:1410-1430" ``OsErrorNewWhole ``osErrorNewWhole_proven,
   p "typeobj-exc-oserror-reduce-whole" ["OSError_reduce"]
     "OSError.__reduce__ is (type, args[, __dict__]) with args (a, b, filename) or (a, b, filename, None, filename2) when args has two items and filename is set, and self->args otherwise; it never raises or changes the world."
     "exceptions.c:2392-2431" ``OsErrorReduceWhole ``osErrorReduceWhole_proven,
@@ -549,14 +549,14 @@ def excEntries : List Entry := [
     "typeobj-exc-str-borrowed-arg-free"
     "Counterexample: KeyError(S()) with the same __repr__.",
   p "typeobj-exc-str-no-crash-else" ["BaseException_str"]
-    "From every reachable state, whatever e.args assignments the items' methods make: with no argument or two or more, BaseException_str never reads a freed object (tuple_repr's Py_ReprEnter holds the tuple and its items); with one argument that has a reference besides e.args, neither."
+    "From every reachable state, whatever the items' methods do (e.args assignments, drops of any reference Python code holds, the frame's self included): with no argument or two or more, BaseException_str never reads a freed object (tuple_repr's Py_ReprEnter holds the tuple and its items, a reference Python code cannot drop). With one argument no reference besides e.args protects the item (heldLone_ub)."
     "invariant: no crash from pure-Python code; tupleobject.c:298, :346, :351; object.c:3136" ``BaseStrC.BaseExceptionStrNoCrashElse ``BaseStrC.baseExceptionStrNoCrashElse_proven
-    "Heap model: ext references plus one per occurrence in a live tuple; methods act by e.args = (items). TwoArgsRaise checks the reproducer's two-argument state raises TypeError, as 3.15.2 does under -X dev.",
+    "Heap model: ext references plus one per occurrence in a live tuple; methods act by e.args = (items) and by dropping references to objects and Python references to tuples. Out of scope: the repr list reached through gc.get_referrers, which clears it and does crash 3.15.2 under -X dev. TwoArgsRaise and TwoArgsDropRaise check the two-argument states raise TypeError, as 3.15.2 does under -X dev.",
   p "typeobj-exc-repr-no-crash-else" ["BaseException_repr"]
-    "From every reachable state: with no argument or two or more, BaseException_repr never reads a freed object; with one argument that has a reference besides e.args, neither."
+    "From every reachable state, whatever the items' methods do (e.args assignments, drops of any reference Python code holds): with no argument or two or more, BaseException_repr never reads a freed object."
     "invariant: no crash from pure-Python code; tupleobject.c:290-292, :298, :346, :351" ``BaseStrC.BaseExceptionReprNoCrashElse ``BaseStrC.baseExceptionReprNoCrashElse_proven,
   p "typeobj-exc-keyerror-str-no-crash-else" ["KeyError_str"]
-    "From every reachable state: with no argument or two or more (BaseException_str), KeyError_str never reads a freed object; with one argument that has a reference besides e.args, neither."
+    "From every reachable state, whatever the items' methods do (e.args assignments, drops of any reference Python code holds): with no argument or two or more (BaseException_str), KeyError_str never reads a freed object."
     "invariant: no crash from pure-Python code; exceptions.c:3031-3034" ``BaseStrC.KeyErrorStrNoCrashElse ``BaseStrC.keyErrorStrNoCrashElse_proven,
 ]
 

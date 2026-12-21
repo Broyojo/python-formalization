@@ -16,7 +16,7 @@ Hypotheses used below, and what they are:
 * `excNumberCheck w (.int n)`: `int` has `nb_index`, a type invariant of the builtin `int`.
 
 Windows `winerror` handling is outside the scope (the model is the POSIX build: position 3 is
-parsed and dropped, `:2084-2090`).
+parsed and dropped, `:2082-2083`, `:2088-2092`).
 -/
 
 namespace PyLean.TypeObj
@@ -138,9 +138,9 @@ theorem typeName_allocW {w : World} {v : Val} (c : Addr) (h : Allocated w v) :
   simp only [allocW, tdata_push_val]
 
 /-- What `oserror_init` leaves in a fresh object outside `BlockingIOError`'s count
-(`:2124-2178`): `errno` and `strerror` are positions 0 and 1; a filename that is neither NULL nor
+(`:2124-2176`): `errno` and `strerror` are positions 0 and 1; a filename that is neither NULL nor
 `None` is stored with `filename2` (when that is not `None`) and cuts `args` to two items; the
-fields `tp_alloc` and `:2240-2242` set are NULL and `written` is `-1`. -/
+fields `tp_alloc` (`:2240`) and `:2244-2246` set are NULL and `written` is `-1`. -/
 def OsNewFields (d : ExcData) (args : List Val) : Prop :=
   let p := oserrorParseArgs args
   memGet d "errno" = p.myerrno ∧ memGet d "strerror" = p.strerror ∧
@@ -154,7 +154,7 @@ def OsNewFields (d : ExcData) (args : List Val) : Prop :=
 
 1. When `oserror_use_init(type)` holds (a subclass with its own `__init__` and the inherited
    `__new__`), the object is made with empty `args` and nothing else, whatever the arguments and
-   keywords (`:2215`, `:2240-2242`, `:2253-2256`).
+   keywords (`:2215`, `:2240-2246`, `:2248`, `:2256-2260`).
 2. Otherwise a keyword is `TypeError: <tp_name>() takes no keyword arguments` (`:2216-2217`).
 3. Otherwise the class is `type` unless `type` is `OSError` itself and `errno` is an `int`
    (`:2227-2237`); for an exact `int` or a `bool` it is the `errnomap` entry for that number, or
@@ -169,7 +169,7 @@ def OsNewFields (d : ExcData) (args : List Val) : Prop :=
    `PyNumber_Check` (a `str` filename, say): the filename is stored and `args` cut to two
    (`:2136-2163`).
 5. For `BlockingIOError` with an `int` third argument `n`, `characters_written` is `n` and
-   `args` keeps every item (`:2141-2148`); an `n` outside `Py_ssize_t` is the `ValueError` of
+   `args` keeps every item (`:2137-2145`); an `n` outside `Py_ssize_t` is the `ValueError` of
    `PyNumber_AsSsize_t`. A third argument that passes `PyNumber_Check` but is no `int` goes
    through `_PyNumber_Index` (`Objects/abstract.c:1410-1449`): without `__index__` (a `float`
    such as `2.5`) it is `TypeError: '<tp_name>' object cannot be interpreted as an integer`

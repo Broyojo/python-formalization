@@ -13,11 +13,13 @@ which object in each branch:
   code runs.
 * **One argument.** The functions pass the borrowed pointer `PyTuple_GET_ITEM(self->args, 0)` to
   `PyObject_Str` or `PyObject_Repr` (`:174`, `:194-195` through `%R`, `:3032`) and hold no
-  reference of their own; only `self->args` does. The item's method runs with `self` held by its
-  frame. When the method has replaced `e.args`, that frame's reference is the last one and the
-  item is freed as the method returns. If the method returned something other than a `str`,
-  `PyObject_Str`/`PyObject_Repr` then format `"%T.__str__() must return a str, not %T"` with the
-  freed item (`Objects/object.c:833-835`, `:791-793`): a read of freed memory.
+  reference of their own. The item's method runs with `self` held by its frame, and can drop
+  every other reference to the item: replace `e.args`, `del` a global, empty a list. When it has,
+  the frame's reference is the last one and the item is freed as the method returns. A reference
+  of the method's caller's (a variable, a list) does not protect the item, because the method can
+  drop it too. If the method returned something other than a `str`, `PyObject_Str`/`PyObject_Repr`
+  then format `"%T.__str__() must return a str, not %T"` with the freed item
+  (`Objects/object.c:833-835`, `:791-793`): a read of freed memory.
 * **Two or more arguments.** `PyObject_Str(self->args)` and the `%R` of `self->args` reach
   `tuple_repr`, which calls `Py_ReprEnter(v)` (`Objects/tupleobject.c:298`) before converting any
   item. `Py_ReprEnter` appends the tuple to the thread's repr list with `PyList_Append`
@@ -25,33 +27,50 @@ which object in each branch:
   `:351`; `object.c:3162`). An `e.args = ...` inside an item's method drops only the exception's
   reference: the tuple, and so each of its items, stays alive for the whole loop, including the
   `%T` that `PyObject_Repr` formats for an item (`PyUnicodeWriter_WriteRepr`,
-  `tupleobject.c:332`). After `tuple_repr` returns a `str` nothing reads the tuple.
+  `tupleobject.c:332`). Python code has no name for that list and cannot drop its reference:
+  dropping its own references to the tuple or the items (`del t`, `del g`) leaves the list's.
+  After `tuple_repr` returns a `str` nothing reads the tuple.
 
 ## The heap
 
 Objects are numbered; `0` is `None`, immortal. An object's references are `ext` (held by frames,
-variables and closures) plus one per occurrence in each live tuple, so an object is freed exactly
-when `ext` is `0` and no live tuple holds it (`live`). Items are not tuples, so no cycle arises and
-this is the reference count. A tuple's own references (`self->args`, the repr list, variables) are
-its `ext`; at `0` it is freed and stops holding its items. A freed tuple is never referenced
-again, and Python code reaches only objects it holds (`wf`), so nothing freed comes back.
+variables, closures and containers that Python code reaches) plus one per occurrence in each live
+tuple, so an object is freed exactly when `ext` is `0` and no live tuple holds it (`live`). Items
+are not tuples, so no cycle arises and this is the reference count. A tuple's references are split
+in two: `TObj.ext`, held by C (`self->args` and the repr list), and `pyT t`, held by Python
+variables and containers; it is freed when both are `0` and then stops holding its items. A freed
+tuple is never referenced again, and Python code reaches only objects it holds (`wf`), so nothing
+freed comes back.
 
 ## Scope
 
-* What a method does is `e.args = (items)` (`setArgs`): `BaseException_args_set_impl`
-  (`:352-365`) builds a new tuple (`PySequence_Tuple`, here always a fresh one) and `Py_XSETREF`
-  drops the exception's reference to the old one. Any other effect is outside the scope, including
-  a nested `repr(e)` (the `"(...)"` branch of `Py_ReprEnter`, `tupleobject.c:299-301`) and the
-  memory errors of `Py_ReprEnter` and `PyUnicodeWriter`.
+* What a method does, any number of times in any order: `e.args = (items)` (`setArgs`):
+  `BaseException_args_set_impl` (`:352-365`) builds a new tuple (`PySequence_Tuple`, here always a
+  fresh one) and `Py_XSETREF` drops the exception's reference to the old one; drop one reference
+  to any object (`drop`: `del g`, `del self`, a list emptied, a global rebound), its own frame's
+  reference to `self` included, so the item's count after the method is any value the method
+  chooses; drop one Python reference to a tuple (`dropT`: `del t` after `t = e.args`). A drop
+  below `0` is a no-op, as there is nothing left to drop.
+* Outside the scope: a nested `repr(e)` (the `"(...)"` branch of `Py_ReprEnter`,
+  `tupleobject.c:299-301`); the memory errors of `Py_ReprEnter` and `PyUnicodeWriter`; new
+  references a method creates (they only keep objects alive longer); and the repr list's reference
+  reached through `gc.get_referrers` (gc introspection is a stated scope limit of the project). That
+  last route is real: on 3.15.2 under `-X dev`, a method of the first of two arguments that runs
+  `for r in gc.get_referrers(t): if type(r) is list and any(x is t for x in r): r.clear()`, then
+  `del g1, g2, t; e.args = (); return 1` crashes `str`, `repr` and `KeyError` `str` (SIGSEGV), so
+  the two-or-more-argument statements below hold only without it.
 * A method's result is a `str`, a raise, or another object (`nonStr`). An exact `str` item, whose
-  `PyObject_Str` returns it with no call (`object.c:810-812`), behaves as a method with no acts.
+  `PyObject_Str` returns it with no call (`object.c:808-810`), behaves as a method with no acts.
 -/
 
 namespace PyLean.TypeObj.BaseStrC
 
-/-- What Python code does to the exception while a method runs: `e.args = (items)`. -/
+/-- What Python code does while a method runs: `e.args = (items)`, drop a reference to an
+object, or drop a Python reference to a tuple. -/
 inductive Act where
   | setArgs (items : List Nat)
+  | drop (a : Nat)
+  | dropT (t : Nat)
   deriving DecidableEq, Repr
 
 /-- The result of a `__str__` or `__repr__`. -/
@@ -67,20 +86,21 @@ structure Meth where
   result : MRes
   deriving DecidableEq, Repr
 
-/-- A tuple: the references to it from outside tuples, and its items. -/
+/-- A tuple: the references to it held by C (`self->args`, the repr list), and its items. -/
 structure TObj where
   ext : Nat
   items : List Nat
   deriving DecidableEq, Repr
 
 /-- The C heap. `str a`/`repr a` are the methods of object `a`, `ext a` its references from
-outside tuples; `tups` are the tuples by address; `args` is the tuple in `self->args`; `fresh` the
-next tuple address. -/
+outside tuples; `tups` are the tuples by address, `pyT t` the Python references to tuple `t`;
+`args` is the tuple in `self->args`; `fresh` the next tuple address. -/
 structure St where
   str : Nat → Meth
   repr : Nat → Meth
   ext : Nat → Nat
   tups : List (Nat × TObj)
+  pyT : Nat → Nat
   args : Nat
   fresh : Nat
 
@@ -100,10 +120,11 @@ def findT (s : St) (t : Nat) : Option TObj := (s.tups.find? (·.1 == t)).map (·
 /-- The items of `self->args`. -/
 def argItems (s : St) : List Nat := ((findT s s.args).map (·.items)).getD []
 
-/-- Is object `a` still allocated: `None`, held from outside tuples, or held by a live tuple. -/
+/-- Is object `a` still allocated: `None`, held from outside tuples, or held by a live tuple
+(one with a reference from C or from Python). -/
 def live (s : St) (a : Nat) : Bool :=
   a == 0 || decide (1 ≤ s.ext a) ||
-    s.tups.any (fun p => decide (1 ≤ p.2.ext) && p.2.items.contains a)
+    s.tups.any (fun p => decide (1 ≤ p.2.ext + s.pyT p.1) && p.2.items.contains a)
 
 /-- `Py_INCREF` of an object. -/
 def incObj (s : St) (a : Nat) : St := { s with ext := fun b => if b = a then s.ext a + 1 else s.ext b }
@@ -124,11 +145,14 @@ def decTup (s : St) (t : Nat) : St := modT s t fun x => { x with ext := x.ext - 
 def pushT (s : St) (xs : List Nat) : St :=
   { s with tups := (s.fresh, ⟨1, xs⟩) :: s.tups, args := s.fresh, fresh := s.fresh + 1 }
 
-/-- `e.args = (items)` (`:352-365`): a fresh tuple holding the items goes into `self->args`, then
-`Py_XSETREF` drops the exception's reference to the old tuple. -/
+/-- One act of a method. `e.args = (items)` (`:352-365`): a fresh tuple holding the items goes
+into `self->args`, then `Py_XSETREF` drops the exception's reference to the old tuple. `drop a`:
+`Py_DECREF` of one reference to `a`. `dropT t`: one Python reference to tuple `t` goes. -/
 def runAct (s : St) : Act → St
   | .setArgs xs =>
     decTup (pushT s xs) s.args
+  | .drop a => decObj s a
+  | .dropT t => { s with pyT := fun u => if u = t then s.pyT t - 1 else s.pyT u }
 
 /-- `PyObject_Str(v)` (`str := true`) or `PyObject_Repr(v)` on a borrowed `v`,
 `Objects/object.c:760-841`: the method runs with `self` held by its frame; a non-`str` result is
@@ -198,11 +222,13 @@ def keyStrC (s : St) : CR String :=
   | [x] => conv false x s
   | _ => baseStrC s
 
-/-- A state Python code can reach (type invariants): tuple addresses distinct and below `fresh`;
-`self->args` a live tuple; and every object a method assigns into `e.args` held from outside
+/-- A state Python code can reach (type invariants): tuple addresses distinct and below `fresh`,
+and no Python reference to an address not yet used; `self->args` a live tuple, whose `ext` counts
+the exception's reference; and every object a method assigns into `e.args` held from outside
 tuples, since the method's code names it (a global, a closure or an attribute). -/
 def wf (s : St) : Prop :=
   (∀ p ∈ s.tups, p.1 < s.fresh) ∧ (s.tups.map (·.1)).Nodup ∧
+  (∀ t, s.fresh ≤ t → s.pyT t = 0) ∧
   (∃ tt, findT s s.args = some tt ∧ 1 ≤ tt.ext) ∧
   (∀ a, ∀ m ∈ [s.str a, s.repr a], ∀ xs, Act.setArgs xs ∈ m.acts → ∀ x ∈ xs, x = 0 ∨ 1 ≤ s.ext x)
 
@@ -242,6 +268,8 @@ theorem hold_runAct {t : Nat} {xs : List Nat} {s : St} (act : Act) (h : Hold t x
     Hold t xs (runAct s act) := by
   obtain ⟨hf, e, he, hle⟩ := h
   cases act with
+  | drop a => exact ⟨hf, e, he, hle⟩
+  | dropT u => exact ⟨hf, e, he, hle⟩
   | setArgs ys =>
     have hne : t ≠ s.fresh := Nat.ne_of_lt hf
     have h1 : findT (pushT s ys) t = some ⟨e, xs⟩ := by
@@ -280,8 +308,8 @@ theorem live_of_hold {t : Nat} {xs : List Nat} {s : St} {a : Nat} (h : Hold t xs
   have hc : p.2.items.contains a = true := by
     rw [hpe]
     first | exact List.elem_eq_true_of_mem ha | simpa using ha
-  have hany : s.tups.any (fun p => decide (1 ≤ p.2.ext) && p.2.items.contains a) = true :=
-    List.any_eq_true.mpr ⟨p, hp, by rw [hc, hpe]; simp [h1]⟩
+  have hany : s.tups.any (fun p => decide (1 ≤ p.2.ext + s.pyT p.1) && p.2.items.contains a) = true :=
+    List.any_eq_true.mpr ⟨p, hp, by rw [hc, hpe]; simp; omega⟩
   unfold live
   rw [hany]
   simp
@@ -360,37 +388,12 @@ theorem tupleRepr_noUb {s : St} {t : Nat} {tt : TObj} (hf : t < s.fresh) (ht : f
     cases reprItems tt.items (incTup s t) <;> simp [CR.okWith, CR.isUb]
 
 theorem wf_args {s : St} (h : wf s) : s.args < s.fresh ∧ ∃ tt, findT s s.args = some tt ∧ 1 ≤ tt.ext := by
-  obtain ⟨hlt, _, ⟨tt, ht, he⟩, _⟩ := h
+  obtain ⟨hlt, _, _, ⟨tt, ht, he⟩, _⟩ := h
   refine ⟨?_, tt, ht, he⟩
   simp only [findT, Option.map_eq_some_iff] at ht
   obtain ⟨q, hq, _⟩ := ht
   have hq1 : q.1 = s.args := by simpa using List.find?_some hq
   exact hq1 ▸ hlt q (List.mem_of_find?_eq_some hq)
-
-theorem ext_runAct (s : St) (act : Act) : (runAct s act).ext = s.ext := by
-  cases act; rfl
-
-theorem ext_foldl (acts : List Act) : ∀ s, (acts.foldl runAct s).ext = s.ext := by
-  induction acts with
-  | nil => intro s; rfl
-  | cons a acts ih => intro s; simp only [List.foldl_cons]; rw [ih, ext_runAct]
-
-/-- `PyObject_Str`/`PyObject_Repr` of an object with a reference besides the tuple's never reads
-freed memory: nothing a method does lowers `ext`. -/
-theorem conv_held {s : St} {a : Nat} (b : Bool) (h : a = 0 ∨ 1 ≤ s.ext a) :
-    (conv b a s).isUb = false := by
-  unfold conv
-  by_cases h0 : a = 0
-  · simp [h0, CR.isUb]
-  · have he : 1 ≤ s.ext a := h.resolve_left h0
-    have hl : live s a = true := by simp [live, he]
-    simp only [h0, ite_false, hl, Bool.true_eq_false]
-    generalize (if b = true then s.str a else s.repr a) = m
-    have hl3 : live (decObj (m.acts.foldl runAct (incObj s a)) a) a = true := by
-      have : (decObj (m.acts.foldl runAct (incObj s a)) a).ext a = s.ext a := by
-        simp [decObj, ext_foldl, incObj]
-      simp [live, this, he]
-    cases m.result <;> simp [hl3, CR.isUb]
 
 /-! ## Properties -/
 
@@ -407,26 +410,26 @@ def BaseExceptionReprNoCrash : Prop :=
 def KeyErrorStrNoCrash : Prop :=
   ∀ s : St, wf s → (argItems s).length = 1 → (keyStrC s).isUb = false
 
-/-- **`str(e)` reads freed memory only through a lone argument held by nothing but `e.args`.**
-From every reachable state, whatever `e.args` assignments the items' methods make:
-(1) with no argument or two or more, `BaseException_str` never reads freed memory, because
-`tuple_repr`'s `Py_ReprEnter` holds the tuple and its items (`tupleobject.c:298`,
-`object.c:3136`); (2) with one argument that has a reference of its own (a variable, or the
-`Py_NewRef` of the possible fix), it never does either. -/
+/-- **`str(e)` with no argument or two or more never reads freed memory.** From every reachable
+state, whatever the items' methods do (`e.args` assignments, drops of any reference Python code
+holds, the frame's `self` included): with no argument the result is the constant `""`; with two or
+more `tuple_repr`'s `Py_ReprEnter` holds the tuple and so its items (`tupleobject.c:298`,
+`object.c:3136`) until `Py_ReprLeave` (`tupleobject.c:346`, `:351`), and Python code cannot drop
+that reference (except through `gc.get_referrers`, outside the scope; see the module doc). With one
+argument there is no such statement: any reference besides `e.args` can be dropped by the method
+(`heldLone_ub`). -/
 def BaseExceptionStrNoCrashElse : Prop :=
-  (∀ s : St, wf s → (argItems s).length ≠ 1 → (baseStrC s).isUb = false) ∧
-  (∀ (s : St) (x : Nat), wf s → argItems s = [x] → 1 ≤ s.ext x → (baseStrC s).isUb = false)
+  ∀ s : St, wf s → (argItems s).length ≠ 1 → (baseStrC s).isUb = false
 
-/-- **`repr(e)`: the same for `BaseException_repr`.** -/
+/-- **`repr(e)`: the same for `BaseException_repr`**; with no argument `tuple_repr` returns
+`"()"` before anything else (`tupleobject.c:290-292`). -/
 def BaseExceptionReprNoCrashElse : Prop :=
-  (∀ s : St, wf s → (argItems s).length ≠ 1 → (baseReprC s).isUb = false) ∧
-  (∀ (s : St) (x : Nat), wf s → argItems s = [x] → 1 ≤ s.ext x → (baseReprC s).isUb = false)
+  ∀ s : St, wf s → (argItems s).length ≠ 1 → (baseReprC s).isUb = false
 
 /-- **`str(KeyError(...))`: the same for `KeyError_str`**, whose other counts go through
-`BaseException_str`. -/
+`BaseException_str` (`exceptions.c:3034`). -/
 def KeyErrorStrNoCrashElse : Prop :=
-  (∀ s : St, wf s → (argItems s).length ≠ 1 → (keyStrC s).isUb = false) ∧
-  (∀ (s : St) (x : Nat), wf s → argItems s = [x] → 1 ≤ s.ext x → (keyStrC s).isUb = false)
+  ∀ s : St, wf s → (argItems s).length ≠ 1 → (keyStrC s).isUb = false
 
 theorem tupleRepr_args_noUb {s : St} (h : wf s) : (tupleRepr s.args s).isUb = false := by
   obtain ⟨hf, tt, ht, he⟩ := wf_args h
@@ -440,46 +443,25 @@ theorem baseStrC_else {s : St} (h : wf s) (hn : (argItems s).length ≠ 1) :
   | [x] => rw [hm] at hn; simp at hn
   | _ :: _ :: _ => exact tupleRepr_args_noUb h
 
-theorem baseExceptionStrNoCrashElse_proven : BaseExceptionStrNoCrashElse := by
-  refine ⟨fun s h hn => baseStrC_else h hn, ?_⟩
-  intro s x _ hx he
-  unfold baseStrC
-  rw [hx]
-  exact conv_held true (Or.inr he)
+theorem baseExceptionStrNoCrashElse_proven : BaseExceptionStrNoCrashElse :=
+  fun _ h hn => baseStrC_else h hn
 
 theorem baseExceptionReprNoCrashElse_proven : BaseExceptionReprNoCrashElse := by
-  refine ⟨?_, ?_⟩
-  · intro s h hn
-    unfold baseReprC
-    have ht := tupleRepr_args_noUb h
-    match hm : argItems s with
-    | [x] => rw [hm] at hn; simp at hn
-    | [] => revert ht; cases tupleRepr s.args s <;> simp [CR.isUb]
-    | _ :: _ :: _ => revert ht; cases tupleRepr s.args s <;> simp [CR.isUb]
-  · intro s x _ hx he
-    unfold baseReprC
-    rw [hx]
-    have hc := conv_held false (s := s) (Or.inr he)
-    simp only
-    split
-    · rfl
-    · rfl
-    · rename_i w s1 hcv
-      rw [hcv] at hc
-      exact hc
+  intro s h hn
+  unfold baseReprC
+  have ht := tupleRepr_args_noUb h
+  match hm : argItems s with
+  | [x] => rw [hm] at hn; simp at hn
+  | [] => revert ht; cases tupleRepr s.args s <;> simp [CR.isUb]
+  | _ :: _ :: _ => revert ht; cases tupleRepr s.args s <;> simp [CR.isUb]
 
 theorem keyErrorStrNoCrashElse_proven : KeyErrorStrNoCrashElse := by
-  refine ⟨?_, ?_⟩
-  · intro s h hn
-    unfold keyStrC
-    match hm : argItems s with
-    | [x] => rw [hm] at hn; simp at hn
-    | [] => exact baseStrC_else h hn
-    | _ :: _ :: _ => exact baseStrC_else h hn
-  · intro s x _ hx he
-    unfold keyStrC
-    rw [hx]
-    exact conv_held false (Or.inr he)
+  intro s h hn
+  unfold keyStrC
+  match hm : argItems s with
+  | [x] => rw [hm] at hn; simp at hn
+  | [] => exact baseStrC_else h hn
+  | _ :: _ :: _ => exact baseStrC_else h hn
 
 /-- The method of the reproducer: `e.args = ()`, then `return 1`. -/
 def dropArgs : Meth := { acts := [.setArgs []], result := .nonStr }
@@ -490,10 +472,10 @@ the item (object 1) is held only by the args tuple (tuple 0). The reproducer of
 def uafArg : St :=
   { str := fun a => if a = 1 then dropArgs else { result := .str "" },
     repr := fun a => if a = 1 then dropArgs else { result := .str "" },
-    ext := fun _ => 0, tups := [(0, ⟨1, [1]⟩)], args := 0, fresh := 1 }
+    ext := fun _ => 0, tups := [(0, ⟨1, [1]⟩)], pyT := fun _ => 0, args := 0, fresh := 1 }
 
 theorem uafArg_wf : wf uafArg := by
-  refine ⟨by simp [uafArg], by simp [uafArg], ⟨_, rfl, Nat.le_refl _⟩, ?_⟩
+  refine ⟨by simp [uafArg], by simp [uafArg], fun _ _ => rfl, ⟨_, rfl, Nat.le_refl _⟩, ?_⟩
   intro a m hm xs hx x hxm
   by_cases ha : a = 1 <;> simp_all [uafArg, dropArgs]
 
@@ -541,5 +523,51 @@ def TwoArgsRaise : Prop :=
     (∃ s', keyStrC uafTwo = .raise s')
 
 theorem twoArgsRaise_proven : TwoArgsRaise := ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩
+
+/-- A method that returns `""` and does nothing else. -/
+def emptyMeth : Meth := { result := .str "" }
+
+/-- The method of `g = S(); e = Exception(g)` where `S.__str__`/`__repr__` run `global g; del g;
+e.args = (); return 1`. -/
+def dropHeld : Meth := { acts := [.drop 1, .setArgs []], result := .nonStr }
+
+/-- The item (object 1) is held by the args tuple and by the global `g`. -/
+def heldArg : St :=
+  { uafArg with
+    ext := fun a => if a = 1 then 1 else 0
+    str := fun a => if a = 1 then dropHeld else emptyMeth
+    repr := fun a => if a = 1 then dropHeld else emptyMeth }
+
+/-- **A lone argument with a reference of its own is still read after it is freed**: the method
+drops that reference and `e.args`, so the frame's is the last one. What 3.15.2 does under
+`-X dev` (SIGSEGV in `str`, `repr` and `KeyError` `str`); an earlier version of this file claimed
+the opposite, from a model whose methods could only assign `e.args`. -/
+theorem heldLone_ub : wf heldArg ∧ argItems heldArg = [1] ∧ heldArg.ext 1 = 1 ∧
+    (baseStrC heldArg).isUb = true ∧ (baseReprC heldArg).isUb = true ∧
+    (keyStrC heldArg).isUb = true := by
+  refine ⟨⟨by simp [heldArg, uafArg], by simp [heldArg, uafArg], fun _ _ => rfl,
+    ⟨_, rfl, Nat.le_refl _⟩, ?_⟩, by decide, rfl, by decide, by decide, by decide⟩
+  intro a m hm xs hx x hxm
+  by_cases ha : a = 1 <;> simp_all [heldArg, dropHeld, emptyMeth]
+
+/-- `Exception(g1, g2)` where each method runs `del g1, g2, t; e.args = (); return 1`, with
+`t = e.args` held (tuple 0 has one Python reference) and both items held by globals. -/
+def dropTwo : Meth := { acts := [.drop 1, .drop 2, .dropT 0, .setArgs []], result := .nonStr }
+
+def heldTwo : St :=
+  { uafArg with
+    tups := [(0, ⟨1, [1, 2]⟩)]
+    pyT := fun t => if t = 0 then 1 else 0
+    ext := fun a => if a = 1 ∨ a = 2 then 1 else 0
+    str := fun a => if a = 1 ∨ a = 2 then dropTwo else emptyMeth
+    repr := fun a => if a = 1 ∨ a = 2 then dropTwo else emptyMeth }
+
+/-- **Dropping every Python reference with two arguments still raises the `TypeError`**, as
+3.15.2 does under `-X dev`: the repr list holds the tuple. -/
+def TwoArgsDropRaise : Prop :=
+  (∃ s', baseStrC heldTwo = .raise s') ∧ (∃ s', baseReprC heldTwo = .raise s') ∧
+    (∃ s', keyStrC heldTwo = .raise s')
+
+theorem twoArgsDropRaise_proven : TwoArgsDropRaise := ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩
 
 end PyLean.TypeObj.BaseStrC
