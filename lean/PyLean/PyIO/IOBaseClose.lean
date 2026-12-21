@@ -130,11 +130,11 @@ mutual
 def closeG (base : KObj → KRes) (attr : String) : Nat → KObj → KObj × KRes
   | 0, u => fuelOut u
   | f + 1, u =>
-    -- iobase.c:274-280 / _pyio.py:394: the private flag
+    -- iobase.c:273-280 / _pyio.py:395: the private flag
     if u.flag then (u, .ok .none) else
-    -- iobase.c:282 `_PyFile_Flush(self)` / _pyio.py:396 `self.flush()`
+    -- iobase.c:282 `_PyFile_Flush(self)` / _pyio.py:396-397 `try: self.flush()`
     let (u, r1) := flushCallG base attr f u
-    -- iobase.c:283-285 / _pyio.py:398-399: set the flag, chaining the exceptions
+    -- iobase.c:283-288 / _pyio.py:398-399: set the flag, chaining the exceptions
     let (u, e2) := u.setAttr attr
     let u := if e2.isNone then { u with flag := true } else u
     (u, chain r1 e2)
@@ -192,10 +192,10 @@ def finalize (f : Nat) (u : KObj) : KObj :=
   | .raise _ _ => u
   | r =>
     if r.truthy then u else
-    -- :319-322: `self._finalizing = True`, a failure cleared
+    -- :319-320: `self._finalizing = True`, a failure cleared
     let (u, e) := u.setAttr "_finalizing"
     let u := if e.isNone then { u with finalizing := true } else u
-    -- :323-330: `self.close()`; its exception goes to `sys.unraisablehook`
+    -- :321: `self.close()`; its exception goes to `sys.unraisablehook` (:322-325)
     match closeCall f u with
     | (u, .error k) => { u with log := u.log ++ [KCall.unraisable k.e.className] }
     | (u, .ok _) => u
@@ -264,8 +264,9 @@ def pyioFinalize (f : Nat) (zombie : Bool) (l : Life) : Life × Int :=
 
 /-- `iobase_dealloc`, iobase.c:370-393: finalize; if that resurrected the object, stop
 (the type's reference is kept for a heap type, :381-386); otherwise clear the weak references
-(`FT_CLEAR_WEAKREFS`, `PyObject_ClearWeakRefs`: their callbacks run) and free the object. The
-`__dict__` and GC untracking (:388-389) only drop references. -/
+(`FT_CLEAR_WEAKREFS`, :389, `PyObject_ClearWeakRefs`: their callbacks run) and free the object
+(`tp_free`, :391). GC untracking (:388) and the `__dict__` clear (`Py_CLEAR(self->dict)`, :390)
+only drop references (no finalization model, AGENTS.md scope). -/
 def dealloc (f : Nat) (l : Life) : Life :=
   match pyioFinalize f true l with
   | (l, rc) =>

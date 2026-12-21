@@ -128,11 +128,13 @@ class RLMix:
 
 
 class IntoMix:
+    resize = None
+
     def readinto(self, b):
         self.calls.append(["readinto", len(b)])
-        if self.keep:
-            self.views.append(memoryview(b))
         if not self.intos:
+            if self.keep:
+                self.views.append(memoryview(b))
             return 0
         d, r = self.intos.pop(0)
         m = min(len(d), len(b))
@@ -140,7 +142,35 @@ class IntoMix:
         # zeroed one, so a count above what was written is not comparable
         b[:] = bytes(len(b))
         b[:m] = bytes(d[:m])
+        if self.resize is not None:
+            if self.resize < len(b):
+                del b[self.resize:]
+            else:
+                b.extend(b"Z" * (self.resize - len(b)))
+        if self.keep:
+            self.views.append(memoryview(b))
         return ret(r)
+
+
+def mask(r, f):
+    # C RawIOBase.read regrows a bytearray that readinto shrank (iobase.c:953): the bytes
+    # past what readinto left are memory nobody initialised, so only their count is compared
+    L = f.resize
+    if isinstance(r, bytes) and L is not None and len(r) > L:
+        return r[:L] + bytes(len(r) - L)
+    return r
+
+
+class MaskMix:
+    # a raw class whose read is C's RawIOBase.read: readline/readall see the masked bytes
+    def read(self, n=-1):
+        return mask(super().read(n), self)
+
+
+class PeekAttrMix:
+    @property
+    def peek(self):
+        raised(self.peek_attr)
 
 
 CLASSES = {}
@@ -233,14 +263,20 @@ def gen_case(rng):
         c["closedprop"] = {"v": rng.choice(IRETS)}
     if rng.random() < 0.4:
         c["dw"] = rng.choice(IRETS)
+    if rng.random() < 0.15:
+        c["peekattr"] = rng.choice([{"raise": "AttributeError", "msg": "nope"}] + [{"raise": a, "msg": m} for a, m in EXC])
+    if kind == "raw" and rng.random() < 0.3:
+        c["resize"] = rng.choice([0, 1, 2, 3, 5, 8, 10, rng.randint(0, 12)])
     if rng.random() < 0.2:
         # an overriding readline() answering bytes, None, ints (0 included) or raising
         c["rlov"] = [rng.choice([script_ret(rng), {"b": []}, 0, None]) for _ in range(rng.randint(0, 4))]
     names = ["seek", "tell", "truncate", "flush", "close", "closed", "seekable", "readable", "writable",
              "checkClosed", "checkSeekable", "checkReadable", "checkWritable", "enter", "exit", "fileno",
-             "isatty", "readline", "readline", "readline", "iter", "next", "next", "readlines", "writelines", "del"]
+             "isatty", "readline", "readline", "readline", "iter", "next", "next", "readlines", "writelines", "del",
+             "writelinesBad"]
     if kind == "raw":
-        names += ["rawRead", "rawRead", "rawReadall", "rawReadall", "rawReadinto", "rawWrite"]
+        names += ["rawRead", "rawRead", "rawRead", "rawReadall", "rawReadall", "rawReadinto", "rawWrite",
+                  "rawReadNone", "rawReadFloat", "rawStub"]
     if kind == "buf":
         names += ["bRead", "bRead1", "bReadinto", "bReadinto", "bReadinto1", "bReadinto1", "bWrite", "bDetach"]
     if kind == "text":
@@ -261,6 +297,20 @@ def gen_case(rng):
             if rng.random() < 0.3:
                 cls, msg = rng.choice(EXC)
                 op["stop"] = {"raise": cls, "msg": msg}
+        if k == "writelinesBad":
+            h = rng.random()
+            if h < 0.5:
+                op["notiter"] = rng.choice(["int", "NoneType", "N", "é" * rng.randint(95, 105),
+                                            "x" * rng.randint(195, 205), "ab\u20ac" * rng.randint(60, 70)])
+            elif h < 0.75:
+                op["raise"], op["msg"] = rng.choice(EXC)
+            else:
+                op.update({"raise": "TypeError", "msg": "X.__iter__() must return an iterator, not int", "badret": True})
+        if k == "rawReadFloat":
+            x = rng.choice([2.5, 0.0, -0.0, 1e300, float("inf"), float("nan"), -0.5, -1.5, float("-inf")])
+            op["x"], op["neg"] = repr(x), x < 0
+        if k == "rawStub":
+            op["write"], op["nargs"] = rng.random() < 0.5, rng.choice([0, 1, 1, 2, 3])
         if k.startswith("check") and rng.random() < 0.3:
             op["msg"] = rng.choice(["m", "peek of closed file", ""])
         ops.append(op)
@@ -304,8 +354,28 @@ def apply(f, op, mod):
         return mod.IOBase.writelines(f, lines())
     if k == "del":
         return f.__del__()
+    if k == "writelinesBad":
+        if "notiter" in op:
+            t = op["notiter"]
+            arg = {"int": 5, "NoneType": None}.get(t) if t in ("int", "NoneType") else type(t, (), {})()
+        elif op.get("badret"):
+            arg = type("X", (), {"__iter__": lambda s: 5})()
+        else:
+            def bad_iter(s, r={"raise": op["raise"], "msg": op["msg"]}):
+                raised(r)
+            arg = type("X", (), {"__iter__": bad_iter})()
+        return mod.IOBase.writelines(f, arg)
+    if k == "rawReadNone":
+        return mod.RawIOBase.read(f, None)
+    if k == "rawReadFloat":
+        return mod.RawIOBase.read(f, float(op["x"]))
+    if k == "rawStub":
+        args = [bytearray(1)] * op["nargs"]
+        return getattr(mod.RawIOBase, "write" if op["write"] else "readinto")(f, *args)
     if k == "rawRead":
-        return mod.RawIOBase.read(f, op["n"]) if op["n"] is not None else mod.RawIOBase.read(f)
+        r = mod.RawIOBase.read(f, op["n"]) if op["n"] is not None else mod.RawIOBase.read(f)
+        # only a direct readinto result: a negative size is readall, whose read calls MaskMix
+        return mask(r, f) if mod is io and op["n"] is not None and op["n"] >= 0 else r
     if k == "rawReadall":
         return mod.RawIOBase.readall(f)
     if k == "rawReadinto":
@@ -331,8 +401,17 @@ def run_base(c):
     key = c["fn"].split("_")[1]
     mod = MODS[key]
     cls = CLASSES[key, c["kind"], c["peek"], c["raw"], "seeks" in c, "inqs" in c, "closedprop" in c, "rlov" in c]
+    extra = []
+    if "peekattr" in c:
+        extra.append(PeekAttrMix)
+    if key == "c" and c.get("resize") is not None and c["raw"]:
+        extra.append(MaskMix)
+    if extra:
+        cls = type("S", tuple(extra) + (cls,), {})
     f = cls()
     f.setup(c)
+    f.peek_attr = c.get("peekattr")
+    f.resize = c.get("resize")
     f.peeks = list(c["peeks"])
     f.seeks = list(c.get("seeks", []))
     f.inqs = list(c.get("inqs", []))

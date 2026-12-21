@@ -155,17 +155,23 @@ theorem bReadintoSpec_proven : BReadintoSpec := by
 /-- `RawIOBase.read(size)` (:610-627, 3.15.2), with `readinto` of the class answering
 from its script (bytes it stored and a return value; an exhausted script stores nothing
 and returns 0; `keepView`: it keeps a view of `b`):
-* `None` or a negative size is `self.readall()`;
+* `None` or a negative size (an int, or a negative float) is `self.readall()`; any other
+  float fails `size.__index__` with `AttributeError`;
 * `bytearray(size)` refuses a size beyond `Py_ssize_t` with `OverflowError` and one of
   `2 ** 47` bytes or more with `MemoryError`, with no call;
 * otherwise exactly one `readinto(b)` with `len(b) = size` (logged), whose exception
-  propagates; `None` is returned as is; an int `k` outside `[0, size]` raises
-  `ValueError(f"readinto returned {k} outside buffer size {size}")`; a `bytes` answer
+  propagates; `None` is returned as is; an int `k` outside `[0, len(b)]`, `len(b)` taken
+  after the call (`size`, or `L` when `readinto` resized `b` to `L` bytes), raises
+  `ValueError(f"readinto returned {k} outside buffer size {len(b)}")`; a `bytes` answer
   fails the `n < 0` comparison with `TypeError`; else, with a live view, `del b[k:]`
   (or `take_bytes`) raises `BufferError`, and without one the first `k` bytes of `b`
-  (what `readinto` stored, then zeros) are returned. -/
+  (what `readinto` stored, then zeros, then what a resize appended) are returned. -/
 def RawReadSpec : Prop := ∀ (u : UObj) (n : Int),
   BP.step u (.rawRead none) = BP.step u .rawReadall ∧
+  BP.step u .rawReadNone = BP.step u .rawReadall ∧
+  BP.step u (.rawReadFloat true) = BP.step u .rawReadall ∧
+  BP.step u (.rawReadFloat false) = (u, .error (.named "AttributeError" "'float' object has no attribute '__index__'")) ∧
+  (∀ d, 0 ≤ n → (intoBuf u.intoResize (List.replicate n.toNat 0) n.toNat d).length = u.intoResize.getD n.toNat) ∧
   (n < 0 → BP.step u (.rawRead (some n)) = BP.step u .rawReadall) ∧
   (0 ≤ n → ¬InSsize n →
     BP.step u (.rawRead (some n)) = (u, .error (.overflowError "cannot fit 'int' into an index-sized integer"))) ∧
@@ -179,14 +185,27 @@ def RawReadSpec : Prop := ∀ (u : UObj) (n : Int),
       | .raise c m => .error (excOf c m)
       | .none => .ok .none
       | .int k =>
-        if k < 0 ∨ k > n then .error (.valueError s!"readinto returned {k} outside buffer size {n.toNat}")
+        let b := intoBuf u.intoResize (List.replicate n.toNat 0) n.toNat x.1
+        if k < 0 ∨ k > b.length then .error (.valueError s!"readinto returned {k} outside buffer size {b.length}")
         else if u.keepView then .error bufferError
-        else .ok (.bytes ((x.1.take n.toNat ++ List.replicate (n.toNat - (x.1.take n.toNat).length) 0).take k.toNat))
+        else .ok (.bytes (b.take k.toNat))
       | .bytes _ => .error (.typeError "'<' not supported between instances of 'bytes' and 'int'")))
+
+theorem intoBuf_length (r : Option Nat) (init : List Nat) (n : Nat) (d : List Nat)
+    (h : init.length = n) : (intoBuf r init n d).length = r.getD n := by
+  have hc : (d.take n ++ init.drop (d.take n).length).length = n := by
+    simp only [List.length_append, List.length_drop, List.length_take, h]; omega
+  cases r with
+  | none => simpa [intoBuf] using hc
+  | some L =>
+    simp only [intoBuf, Option.getD_some]
+    rw [List.length_append, List.length_take, hc, List.length_replicate]; omega
+
+theorem natCast_lt_zero_iff (m : Nat) : ((m : Int) < 0) ↔ False := ⟨fun h => by omega, False.elim⟩
 
 theorem rawReadSpec_proven : RawReadSpec := by
   intro u n
-  refine ⟨rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, fun d _ => intoBuf_length _ _ _ _ (by simp), ?_, ?_, ?_, ?_⟩
   · intro h; simp [BP.step, h]
   · intro h0 hs; simp [BP.step, Int.not_lt.mpr h0, hs]
   · intro h0 hs hm
@@ -202,7 +221,7 @@ theorem rawReadSpec_proven : RawReadSpec := by
     simp only [show ¬ (memLimit : Int) ≤ n from hm', ↓reduceIte]
     rcases hi : u.intos with _ | ⟨⟨d, r⟩, t⟩
     · simp [BP.rawReadN, UObj.callInto, hi]
-      cases hk : u.keepView <;> simp [hk, Int.not_lt.mpr h0, show max n 0 = n by omega]
+      cases hk : u.keepView <;> simp [hk, natCast_lt_zero_iff, show max n 0 = n by omega]
     · simp only [BP.rawReadN, UObj.callInto, hi]
       cases r <;> simp [hn] <;> split <;> (try split) <;> simp_all
 
@@ -260,7 +279,7 @@ theorem readCall_le (u : UObj) (n : Nat) :
       intro c hc hne
       exfalso
       simp only [BP.readCall, hrr, ↓reduceIte, BP.rawReadN, UObj.callInto, hi, hn] at hc
-      cases hk : u.keepView <;> simp_all [Val.bytesOf, bufferError]
+      cases hk : u.keepView <;> simp_all [Val.bytesOf, bufferError, natCast_lt_zero_iff]
     · simp [UObj.callInto, hi]
 
 theorem readSeq_exists : ∀ (k : Nat) (u : UObj), scriptLen u ≤ k →

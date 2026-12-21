@@ -80,14 +80,19 @@ theorem readlineLoop_twin (limit : Int) : ∀ (f : Nat) (u : UObj) (res : List N
     simp only [BC.readlineLoop, BP.readlineLoop]
     by_cases hc : limit < 0 ∨ (res.length : Int) < limit
     · simp only [hc, ↓reduceIte]
-      rcases hp : u.peeks with _ | ⟨_ | ⟨r, ps⟩⟩
-      · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+      cases hpk : u.peekOk
+      · simp only [Bool.false_eq_true, ↓reduceIte]
         exact readStage_twin limit f ih u res 1 hT
-      · simp only [Option.isSome_some, ↓reduceIte, UObj.callPeek, hp]
+      have hps : u.peeks.isSome = true := by
+        simp only [UObj.peekOk, Bool.and_eq_true] at hpk; exact hpk.2
+      simp only [↓reduceIte]
+      rcases hp : u.peeks with _ | ⟨_ | ⟨r, ps⟩⟩
+      · simp [hp] at hps
+      · simp only [UObj.callPeek, hp]
         simp only [BC.readahead, BP.nreadahead, List.length_nil, Nat.lt_irrefl, ↓reduceIte]
         exact readStage_twin limit f ih _ res 1
           ⟨hT.raw, hT.reads, fun qs hq x hx => by simp only [Option.some.injEq] at hq; subst hq; simp at hx⟩
-      · simp only [Option.isSome_some, ↓reduceIte, UObj.callPeek, hp]
+      · simp only [UObj.callPeek, hp]
         have hT' := typedRL_peek hT 1 r ps hp
         have hok := hT.peeks _ hp r (List.mem_cons_self ..)
         rcases hok with ⟨b, rfl⟩ | ⟨c, m, rfl, he⟩
@@ -108,25 +113,33 @@ theorem readlineLoop_twin (limit : Int) : ∀ (f : Nat) (u : UObj) (res : List N
 /-! ## `_io__IOBase_readline_impl` -/
 
 /-- `_IOBase.readline(size)` (iobase.c:569-677, 3.15.2), for every object:
-* a `size` outside `Py_ssize_t` raises `OverflowError` before any call (the clinic converter);
+* a `size` outside `Py_ssize_t` raises `OverflowError` before any call (the clinic converter),
+  even when looking up `peek` would raise;
+* then looking up `self.peek` (:577-579): an exception other than `AttributeError` propagates,
+  with no call; an `AttributeError` means the class has no `peek`;
 * a `peek()` that answers anything but `bytes` raises `OSError('peek() should have returned a
   bytes object, not ...')` after that one call, and a `read()` that does the same raises
   `OSError('read() should have returned a bytes object, not ...')`;
 * a `peek()` or `read()` raising `InterruptedError` is called again (the rest is what the
-  object without that answer gives);
+  object without that answer gives); with no usable `peek` (none, or its lookup raised
+  `AttributeError`), `read(1)` is called;
 * for every object whose `read` is overridden and whose `read`/`peek` answer `bytes` or raise
-  something else, the whole result, state and call log are those of `_pyio`'s
-  `IOBase.readline` (_pyio.py:513-553), for every `size` in `Py_ssize_t` or `None`. -/
+  something else (and whatever looking up `peek` does), the whole result, state and call log
+  are those of `_pyio`'s `IOBase.readline` (_pyio.py:513-553), for every `size` in
+  `Py_ssize_t` or `None`. -/
 def IOBaseReadlineC : Prop := ∀ u : UObj,
   (∀ n, ¬InSsize n → BC.step u (.readline (some n)) =
     (u, .error (.overflowError "cannot fit 'int' into an index-sized integer"))) ∧
+  (∀ l e, (l = none ∨ ∃ n, l = some n ∧ InSsize n) → u.peekLookupErr = some e →
+    BC.step u (.readline l) = (u, .error e)) ∧
+  (∀ c m, u.peekAttr = some (c, m) → (u.peekLookupErr = none ↔ c = "AttributeError")) ∧
   (∀ l, (l = none ∨ ∃ n, l = some n ∧ InSsize n ∧ n ≠ 0) →
-    (∀ r ps, u.peeks = some (r :: ps) → (r = .none ∨ ∃ k, r = .int k) →
+    (u.peekAttr = none → ∀ r ps, u.peeks = some (r :: ps) → (r = .none ∨ ∃ k, r = .int k) →
       BC.step u (.readline l) = ({ u with log := u.log ++ [Call.peek 1], peeks := some ps },
         .error (osError s!"peek() should have returned a bytes object, not '{r.typeName}'"))) ∧
-    (∀ c m ps, u.peeks = some (.raise c m :: ps) → BC.trapEintr c = true →
+    (u.peekAttr = none → ∀ c m ps, u.peeks = some (.raise c m :: ps) → BC.trapEintr c = true →
       BC.step u (.readline l) = BC.step { u with log := u.log ++ [Call.peek 1], peeks := some ps } (.readline l)) ∧
-    (u.peeks = none → u.rawRead = false →
+    (u.peekLookupErr = none → u.peekOk = false → u.rawRead = false →
       (∀ r rs, u.reads = r :: rs → (r = .none ∨ ∃ k, r = .int k) →
         BC.step u (.readline l) = ({ u with log := u.log ++ [Call.read 1], reads := rs },
           .error (osError s!"read() should have returned a bytes object, not '{r.typeName}'"))) ∧
@@ -143,36 +156,49 @@ theorem optSsize_none_or (l : Option Int) (h : l = none ∨ ∃ n, l = some n �
 
 theorem iobaseReadlineC_proven : IOBaseReadlineC := by
   intro u
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro n hn; simp [BC.step, BC.readline, optSsize, hn]
+  · intro l e hl he
+    have hopt : ∃ lim, optSsize (-1) l = .ok lim := by
+      rcases hl with rfl | ⟨n, rfl, hs⟩
+      · exact ⟨-1, rfl⟩
+      · exact ⟨n, by simp [optSsize, hs]⟩
+    obtain ⟨lim, hopt⟩ := hopt
+    simp only [BC.step, BC.readline, hopt, he]
+  · intro c m hpa
+    simp only [UObj.peekLookupErr, hpa]
+    by_cases hc : c = "AttributeError" <;> simp [hc]
   · intro l hl
     obtain ⟨lim, hopt, hlim, -⟩ := optSsize_none_or l hl
     have hc : lim < 0 ∨ (([] : List Nat).length : Int) < lim := by simp; omega
     refine ⟨?_, ?_, ?_⟩
-    · intro r ps hp hr
+    · intro hpa r ps hp hr
       have hf : BC.fuelOf u = (BC.fuelOf u - 1) + 1 := by simp [BC.fuelOf]
-      simp only [BC.step, BC.readline, hopt]
+      simp only [BC.step, BC.readline, hopt, UObj.peekLookupErr, hpa]
       rw [hf, BC.readlineLoop]
-      rcases hr with rfl | ⟨k, rfl⟩ <;> simp [hlim, hp, UObj.callPeek, Ret.typeName]
-    · intro c m ps hp he
+      rcases hr with rfl | ⟨k, rfl⟩ <;> simp [hlim, hp, hpa, UObj.peekOk, UObj.callPeek, Ret.typeName]
+    · intro hpa c m ps hp he
       have hf : BC.fuelOf u = BC.fuelOf { u with log := u.log ++ [Call.peek 1], peeks := some ps } + 1 := by
         simp [BC.fuelOf, hp]; omega
-      simp only [BC.step, BC.readline, hopt]
+      simp only [BC.step, BC.readline, hopt, UObj.peekLookupErr, hpa]
       rw [hf, BC.readlineLoop]
-      simp [hlim, hp, UObj.callPeek, he]
-    · intro hp hraw
+      simp [hlim, hp, hpa, UObj.peekOk, UObj.callPeek, he]
+    · intro hpe hpk hraw
+      have hpk' : (u.peekAttr.isNone && u.peeks.isSome) = false := hpk
       refine ⟨?_, ?_⟩
       · intro r rs hr hr'
         have hf : BC.fuelOf u = (BC.fuelOf u - 1) + 1 := by simp [BC.fuelOf]
-        simp only [BC.step, BC.readline, hopt]
+        simp only [BC.step, BC.readline, hopt, hpe]
         rw [hf, BC.readlineLoop]
-        rcases hr' with rfl | ⟨k, rfl⟩ <;> simp [hlim, hp, BC.readCall, hraw, UObj.callRead, hr, Ret.typeName]
+        rcases hr' with rfl | ⟨k, rfl⟩ <;>
+          simp [hlim, UObj.peekOk, hpk', BC.readCall, hraw, UObj.callRead, hr, Ret.typeName]
       · intro c m rs hr he
         have hf : BC.fuelOf u = BC.fuelOf { u with log := u.log ++ [Call.read 1], reads := rs } + 1 := by
           simp [BC.fuelOf, hr]; omega
-        simp only [BC.step, BC.readline, hopt]
+        have hpe' : ({ u with log := u.log ++ [Call.read 1], reads := rs } : UObj).peekLookupErr = none := hpe
+        simp only [BC.step, BC.readline, hopt, hpe, hpe']
         rw [hf, BC.readlineLoop]
-        simp [hlim, hp, BC.readCall, hraw, UObj.callRead, hr, he]
+        simp [hlim, UObj.peekOk, hpk', BC.readCall, hraw, UObj.callRead, hr, he]
   · intro hT l hl
     have hopt : ∃ lim, optSsize (-1) l = .ok lim ∧ l.getD (-1) = lim := by
       rcases hl with rfl | ⟨n, rfl, hs⟩
@@ -180,7 +206,9 @@ theorem iobaseReadlineC_proven : IOBaseReadlineC := by
       · exact ⟨n, by simp [optSsize, hs], rfl⟩
     obtain ⟨lim, hopt, hget⟩ := hopt
     simp only [BC.step, BP.step, BC.readline, BP.readline, hopt, hget]
-    rw [readlineLoop_twin lim _ u [] hT]
+    cases u.peekLookupErr with
+    | some e => rfl
+    | none => simp only; rw [readlineLoop_twin lim _ u [] hT]
 
 /-- `readline()` gives the same result in C and `_pyio` for every object. -/
 def IOBaseReadlineTwins : Prop := ∀ u : UObj, BC.step u (.readline none) = BP.step u (.readline none)
@@ -243,7 +271,7 @@ theorem iobaseIternextC_proven : IOBaseIternextC := by
     refine ⟨?_, ?_⟩
     · simp only [BC.step, BC.next, hr]; rfl
     · intro hT
-      have e := (iobaseReadlineC_proven u).2.2 hT none (Or.inl rfl)
+      have e := (iobaseReadlineC_proven u).2.2.2.2 hT none (Or.inl rfl)
       simp only [BC.step, BP.step] at e
       simp only [BC.step, BP.step, BC.next, BP.next, hr, e]
 
@@ -285,17 +313,25 @@ theorem writelinesLoop_twin (stop : Option (String × String)) :
         simp [this]
       | _ => exact ih _ _ hw' (by simp at hf; omega)
 
-/-- `_IOBase.writelines(lines)` (iobase.c:792-829) on every object and every iterable of
-lines (`ls`, after which the iterator ends or raises `stop`):
+/-- `_IOBase.writelines(lines)` (iobase.c:792-828) on every object and every argument:
 * `_checkClosed` first (a `closed` raising `AttributeError` counts as open, any other
-  exception or a true value stops it before any `write`);
+  exception or a true value stops it before any `write`, even when `lines` is not iterable);
+* then `iter(lines)` (:800-802): when it fails (`lines` not iterable, or its `__iter__`
+  raising or returning a non-iterator) its exception propagates with no `write`, as in
+  `_pyio`'s `for line in lines`; otherwise, over the lines `ls` after which the iterator ends
+  or raises `stop`:
 * a `write()` raising `InterruptedError` is called again with the same line;
 * when no `write()` raises `InterruptedError` and `closed` does not raise `AttributeError`,
   the whole outcome, state and call log are `_pyio`'s `IOBase.writelines` (_pyio.py:583-591),
   which `BaseWritelines` characterises (lines written in order up to the first raising
   `write`, whose exception propagates, else the iterator's outcome). -/
 def IOBaseWritelinesC : Prop := ∀ (u : UObj) (ls : List (List Nat)) (stop : Option (String × String)),
-  (∀ e, BC.checkClosed u = .error e → BC.step u (.writelines ls stop) = (u, .error e)) ∧
+  (∀ e, BC.checkClosed u = .error e → BC.step u (.writelines ls stop) = (u, .error e) ∧
+    ∀ g, BC.step u (.writelinesBad g) = (u, .error e)) ∧
+  (BC.checkClosed u = .ok () → ∀ g, BC.step u (.writelinesBad g) = (u, .error g.exc)) ∧
+  (∀ t, (IterFail.notIter t).exc = .typeError s!"'{String.ofList (iterTrunc 200 t.toList)}' object is not iterable") ∧
+  ((∀ m, u.readClosed ≠ .raise "AttributeError" m) → ∀ g,
+    BC.step u (.writelinesBad g) = BP.step u (.writelinesBad g)) ∧
   (BC.checkClosed u = .ok () → ∀ c m ws l rest, ls = l :: rest → u.writes = .raise c m :: ws →
     BC.trapEintr c = true →
     BC.step u (.writelines ls stop) =
@@ -306,24 +342,30 @@ def IOBaseWritelinesC : Prop := ∀ (u : UObj) (ls : List (List Nat)) (stop : Op
 
 theorem iobaseWritelinesC_proven : IOBaseWritelinesC := by
   intro u ls stop
-  refine ⟨?_, ?_, ?_⟩
-  · intro e he; simp [BC.step, he]
+  have hcc : (∀ m, u.readClosed ≠ .raise "AttributeError" m) → BC.checkClosed u = BP.checkClosed u none := by
+    intro ha
+    unfold BC.checkClosed BP.checkClosed
+    generalize hr : u.readClosed = r at ha
+    cases r with
+    | raise c m =>
+      by_cases hca : c = "AttributeError"
+      · subst hca; exact absurd rfl (ha m)
+      · simp
+    | _ => rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro e he; exact ⟨by simp [BC.step, he], fun g => by simp [BC.step, he]⟩
+  · intro hc g; simp [BC.step, hc]
+  · intro t; rfl
+  · intro ha g
+    simp only [BC.step, BP.step, ← hcc ha]
+    try (cases BC.checkClosed u <;> rfl)
   · intro hc c m ws l rest hls hw he
     have hc' : BC.checkClosed { u with log := u.log ++ [Call.write l], writes := ws } = .ok () := hc
     simp only [BC.step, hc, hc', hls, hw, List.length_cons]
     rw [show rest.length + 1 + (ws.length + 1) + 1 = (rest.length + 1 + ws.length + 1) + 1 by omega]
     simp [BC.writelinesLoop, UObj.callWrite, hw, he]
   · intro ha hw
-    have hcc : BC.checkClosed u = BP.checkClosed u none := by
-      unfold BC.checkClosed BP.checkClosed
-      generalize hr : u.readClosed = r at ha
-      cases r with
-      | raise c m =>
-        by_cases hca : c = "AttributeError"
-        · subst hca; exact absurd rfl (ha m)
-        · simp [hca]
-      | _ => rfl
-    simp only [BC.step, BP.step, ← hcc]
+    simp only [BC.step, BP.step, ← hcc ha]
     cases BC.checkClosed u with
     | error e => rfl
     | ok _ => exact writelinesLoop_twin stop ls u _ hw (by omega)
@@ -331,8 +373,9 @@ theorem iobaseWritelinesC_proven : IOBaseWritelinesC := by
 /-! ## `_io__RawIOBase_read_impl` -/
 
 /-- What C's `RawIOBase.read(n)` returns once `readinto` stored `d` and answered `r`, for
-`0 <= n` (iobase.c:937-960): the bytearray's first `k` bytes, where `readinto` stored `d` over
-memory that held `junk`. -/
+`0 <= n` (iobase.c:937-960): the count is checked against the original `n` (:947), then the
+bytearray `b` (what `readinto` left in it, over memory that held `junk`) is resized to `k`
+(:953), exposing uninitialised memory past `len(b)`. -/
 def rawReadOutC (u : UObj) (n : Nat) (d : List Nat) (r : Ret) : Py Val :=
   match r with
   | .raise c m => .error (excOf c m)
@@ -341,109 +384,178 @@ def rawReadOutC (u : UObj) (n : Nat) (d : List Nat) (r : Ret) : Py Val :=
     if ¬InSsize k then .error (.valueError "cannot fit 'int' into an index-sized integer")
     else if k < 0 ∨ k > n then .error (.valueError s!"readinto returned {k} outside buffer size {n}")
     else if u.keepView then .error bufferError
-    else .ok (.bytes ((d.take n ++ (junkBytes u.junk n).drop (d.take n).length).take k.toNat))
+    else .ok (.bytes (regrow (intoBuf u.intoResize (junkBytes u.junk n) n d) u.junk k.toNat))
   | .bytes _ => .error (.typeError "'bytes' object cannot be interpreted as an integer")
 
 /-- What `_pyio`'s `RawIOBase.read(n)` returns once `readinto` stored `d` and answered `r`
-(_pyio.py:619-627), as `RawReadSpec` states it. -/
+(_pyio.py:621-627), as `RawReadSpec` states it: the count is checked against `len(b)` after
+the call. -/
 def rawReadOutP (u : UObj) (n : Nat) (d : List Nat) (r : Ret) : Py Val :=
   match r with
   | .raise c m => .error (excOf c m)
   | .none => .ok .none
   | .int k =>
-    if k < 0 ∨ k > n then .error (.valueError s!"readinto returned {k} outside buffer size {n}")
+    let b := intoBuf u.intoResize (List.replicate n 0) n d
+    if k < 0 ∨ k > b.length then .error (.valueError s!"readinto returned {k} outside buffer size {b.length}")
     else if u.keepView then .error bufferError
-    else .ok (.bytes ((d.take n ++ List.replicate (n - (d.take n).length) 0).take k.toNat))
+    else .ok (.bytes (b.take k.toNat))
   | .bytes _ => .error (.typeError "'<' not supported between instances of 'bytes' and 'int'")
 
-theorem junk_take_zero (junk : List Nat) (n s k : Nat) (hk : k ≤ s) (d : List Nat) (hd : d.length = s) :
-    (d ++ (junkBytes junk n).drop s).take k = (d ++ List.replicate (n - s) 0).take k := by
-  rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)]
+theorem junkBytes_length (junk : List Nat) (n : Nat) : (junkBytes junk n).length = n := by
+  simp [junkBytes]
+
+/-- `regrow`: `k` bytes, `buf`'s first ones, then (past `buf`) the uninitialised memory. -/
+theorem regrow_spec (buf junk : List Nat) (k : Nat) :
+    (regrow buf junk k).length = k ∧
+    (k ≤ buf.length → regrow buf junk k = buf.take k) ∧
+    (buf.length ≤ k → (regrow buf junk k).take buf.length = buf ∧
+      (regrow buf junk k).drop buf.length = (junkBytes junk k).drop buf.length) := by
+  unfold regrow
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [List.length_take, List.length_append, List.length_drop, junkBytes_length]; omega
+  · intro hk; rw [List.take_append_of_le_length hk]
+  · intro hk
+    have hl : (buf ++ (junkBytes junk k).drop buf.length).length = k := by
+      simp only [List.length_append, List.length_drop, junkBytes_length]; omega
+    have e : (buf ++ (junkBytes junk k).drop buf.length).take k = buf ++ (junkBytes junk k).drop buf.length :=
+      List.take_of_length_le (by omega)
+    rw [e]
+    simp
+
+/-- `b` after `readinto`, its first `k` bytes, when `k` is at most what `readinto` stored and
+at most `len(b)`: what `readinto` stored, whatever `b` held before. -/
+theorem intoBuf_take (r : Option Nat) (init : List Nat) (n : Nat) (d : List Nat) (k : Nat)
+    (hk : k ≤ (d.take n).length) (hr : k ≤ r.getD n) :
+    (intoBuf r init n d).take k = (d.take n).take k := by
+  have h1 : (d.take n ++ init.drop (d.take n).length).take k = (d.take n).take k :=
+    List.take_append_of_le_length hk
+  cases r with
+  | none => simpa [intoBuf] using h1
+  | some L =>
+    simp only [Option.getD_some] at hr
+    have hl : k ≤ ((d.take n ++ init.drop (d.take n).length).take L).length := by
+      rw [List.length_take, List.length_append]; omega
+    simp only [intoBuf]
+    rw [List.take_append_of_le_length hl, List.take_take, show min k L = k by omega, h1]
 
 theorem rawReadOut_rel (u : UObj) (n : Nat) (d : List Nat) (r : Ret) (hn : (n : Int) ≤ ssizeMax) :
-    (∀ e, rawReadOutC u n d r = .error e → ∃ e', rawReadOutP u n d r = .error e' ∧ e'.className = e.className) ∧
-    (∀ v, rawReadOutC u n d r = .ok v → ∃ v', rawReadOutP u n d r = .ok v') ∧
-    (∀ k, r = .int k → 0 ≤ k → k ≤ (d.take n).length → rawReadOutC u n d r = rawReadOutP u n d r) := by
-  cases r with
-  | raise c m =>
-    refine ⟨fun e h => ⟨e, h, rfl⟩, fun v h => ?_, fun k hk => ?_⟩
-    · simp [rawReadOutC] at h
-    · cases hk
-  | none =>
-    refine ⟨fun e h => ?_, fun v h => ⟨_, rfl⟩, fun k hk => ?_⟩
-    · simp [rawReadOutC] at h
-    · cases hk
-  | bytes b =>
-    refine ⟨fun e h => ?_, fun v h => ?_, fun k hk => ?_⟩
-    · simp only [rawReadOutC, Except.error.injEq] at h; subst h
+    (u.intoResize = none →
+      (∀ e, rawReadOutC u n d r = .error e → ∃ e', rawReadOutP u n d r = .error e' ∧ e'.className = e.className) ∧
+      (∀ v, rawReadOutC u n d r = .ok v → ∃ v', rawReadOutP u n d r = .ok v')) ∧
+    (∀ k, r = .int k → 0 ≤ k → k ≤ n → k ≤ u.intoResize.getD n → k ≤ (d.take n).length →
+      rawReadOutC u n d r = rawReadOutP u n d r) := by
+  have hlenP : (intoBuf u.intoResize (List.replicate n 0) n d).length = u.intoResize.getD n :=
+    intoBuf_length _ _ _ _ (by simp)
+  have hlenC : (intoBuf u.intoResize (junkBytes u.junk n) n d).length = u.intoResize.getD n :=
+    intoBuf_length _ _ _ _ (junkBytes_length _ _)
+  refine ⟨fun hres => ?_, fun k hk h0 hkn hkL hks => ?_⟩
+  · have hP : (intoBuf u.intoResize (List.replicate n 0) n d).length = n := by rw [hlenP, hres]; rfl
+    cases r with
+    | raise c m => exact ⟨fun e h => ⟨e, h, rfl⟩, fun v h => by simp [rawReadOutC] at h⟩
+    | none => exact ⟨fun e h => by simp [rawReadOutC] at h, fun v h => ⟨_, rfl⟩⟩
+    | bytes b =>
+      refine ⟨fun e h => ?_, fun v h => by simp [rawReadOutC] at h⟩
+      simp only [rawReadOutC, Except.error.injEq] at h; subst h
       exact ⟨_, rfl, rfl⟩
-    · simp [rawReadOutC] at h
-    · cases hk
-  | int k =>
-    by_cases hks : InSsize k
-    · by_cases hr : k < 0 ∨ k > n
-      · have e1 : rawReadOutC u n d (.int k) =
-            .error (.valueError s!"readinto returned {k} outside buffer size {n}") := by
-          simp [rawReadOutC, hks, hr]
-        have e2 : rawReadOutP u n d (.int k) =
-            .error (.valueError s!"readinto returned {k} outside buffer size {n}") := by
-          simp [rawReadOutP, hr]
-        rw [e1, e2]
-        refine ⟨fun e h => ?_, fun v h => ?_, fun _ _ _ _ => rfl⟩
-        · simp only [Except.error.injEq] at h; subst h; exact ⟨_, rfl, rfl⟩
-        · simp at h
-      · cases hkv : u.keepView
-        · have e1 : rawReadOutC u n d (.int k) =
-              .ok (.bytes ((d.take n ++ (junkBytes u.junk n).drop (d.take n).length).take k.toNat)) := by
-            simp [rawReadOutC, hks, hr, hkv]
-          have e2 : rawReadOutP u n d (.int k) =
-              .ok (.bytes ((d.take n ++ List.replicate (n - (d.take n).length) 0).take k.toNat)) := by
-            simp [rawReadOutP, hr, hkv]
-          rw [e1, e2]
-          refine ⟨fun e h => ?_, fun v h => ⟨_, rfl⟩, fun k' hk' _ hle => ?_⟩
-          · simp at h
-          · simp only [Ret.int.injEq] at hk'; subst hk'
-            have hkn : k.toNat ≤ (d.take n).length := by omega
-            rw [junk_take_zero u.junk n _ k.toNat hkn _ rfl]
-        · have e1 : rawReadOutC u n d (.int k) = .error bufferError := by
-            simp [rawReadOutC, hks, hr, hkv]
-          have e2 : rawReadOutP u n d (.int k) = .error bufferError := by
-            simp [rawReadOutP, hr, hkv]
-          rw [e1, e2]
-          refine ⟨fun e h => ?_, fun v h => ?_, fun _ _ _ _ => rfl⟩
-          · simp only [Except.error.injEq] at h; subst h; exact ⟨_, rfl, rfl⟩
-          · simp at h
-    · have hr : k < 0 ∨ k > n := by
-        unfold InSsize at hks; simp only [ssizeMin, ssizeMax] at hks hn; omega
-      have e1 : rawReadOutC u n d (.int k) =
-          .error (.valueError "cannot fit 'int' into an index-sized integer") := by
-        simp [rawReadOutC, hks]
-      have e2 : rawReadOutP u n d (.int k) =
-          .error (.valueError s!"readinto returned {k} outside buffer size {n}") := by
-        simp [rawReadOutP, hr]
-      rw [e1, e2]
-      refine ⟨fun e h => ?_, fun v h => ?_, fun k' hk' h0 hle => ?_⟩
-      · simp only [Except.error.injEq] at h; subst h; exact ⟨_, rfl, rfl⟩
-      · simp at h
-      · simp only [Ret.int.injEq] at hk'; subst hk'
-        have := List.length_take_le n d
-        unfold InSsize at hks; simp only [ssizeMin, ssizeMax] at hks hn; omega
+    | int k =>
+      by_cases hks : InSsize k
+      · by_cases hr : k < 0 ∨ k > n
+        · have hr' : k < 0 ∨ k > ((intoBuf u.intoResize (List.replicate n 0) n d).length : Int) := by
+            rw [hP]; exact hr
+          refine ⟨fun e h => ?_, fun v h => ?_⟩
+          · simp only [rawReadOutC, hks, hr, not_true_eq_false, ↓reduceIte, Except.error.injEq] at h
+            subst h
+            refine ⟨.valueError s!"readinto returned {k} outside buffer size {n}", ?_, rfl⟩
+            simp only [rawReadOutP]; rw [if_pos hr', hP]
+          · simp [rawReadOutC, hks, hr] at h
+        · have hr' : ¬(k < 0 ∨ k > ((intoBuf u.intoResize (List.replicate n 0) n d).length : Int)) := by
+            rw [hP]; exact hr
+          cases hkv : u.keepView
+          · refine ⟨fun e h => by simp [rawReadOutC, hks, hr, hkv] at h, fun v h => ?_⟩
+            refine ⟨.bytes ((intoBuf u.intoResize (List.replicate n 0) n d).take k.toNat), ?_⟩
+            simp only [rawReadOutP]; rw [if_neg hr']; simp [hkv]
+          · refine ⟨fun e h => ?_, fun v h => by simp [rawReadOutC, hks, hr, hkv] at h⟩
+            simp only [rawReadOutC, hks, hr, hkv, not_true_eq_false, ↓reduceIte, Except.error.injEq] at h
+            subst h
+            refine ⟨bufferError, ?_, rfl⟩
+            simp only [rawReadOutP]; rw [if_neg hr']; simp [hkv]
+      · have hr : k < 0 ∨ k > n := by
+          unfold InSsize at hks; simp only [ssizeMin, ssizeMax] at hks hn; omega
+        have hr' : k < 0 ∨ k > ((intoBuf u.intoResize (List.replicate n 0) n d).length : Int) := by
+          rw [hP]; exact hr
+        refine ⟨fun e h => ?_, fun v h => by simp [rawReadOutC, hks] at h⟩
+        simp only [rawReadOutC, hks, not_false_eq_true, ↓reduceIte, Except.error.injEq] at h
+        subst h
+        refine ⟨.valueError s!"readinto returned {k} outside buffer size {n}", ?_, rfl⟩
+        simp only [rawReadOutP]; rw [if_pos hr', hP]
+  · subst hk
+    have hks' : InSsize k := by unfold InSsize at *; simp only [ssizeMin, ssizeMax] at hn ⊢; omega
+    have hr : ¬(k < 0 ∨ k > n) := by omega
+    have hr' : ¬(k < 0 ∨ k > ((intoBuf u.intoResize (List.replicate n 0) n d).length : Int)) := by
+      rw [hlenP]; omega
+    have hkC : k.toNat ≤ (intoBuf u.intoResize (junkBytes u.junk n) n d).length := by rw [hlenC]; omega
+    simp only [rawReadOutC, rawReadOutP, hks', hr, not_true_eq_false, ↓reduceIte]
+    rw [if_neg hr']
+    cases u.keepView
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [(regrow_spec _ u.junk k.toNat).2.1 hkC,
+        intoBuf_take _ _ _ _ _ (by omega) (by omega), intoBuf_take _ _ _ _ _ (by omega) (by omega)]
+    · rfl
 
-/-- `_RawIOBase.read(size)` (iobase.c:923-961, 3.15.2), for every object and every int size
-(the class does not override `readall`):
-* `None` or a negative size is `self.readall()`; a size outside `Py_ssize_t` raises
-  `OverflowError` with no call;
+/-- The twin difference when `readinto` resizes `b` to `L` bytes and answers `k` (no view
+kept): C checks `k` against the original size `n`, `_pyio` against `L`. With `L < k <= n`, C
+returns `k` bytes whose first `L` are `b` and the rest uninitialised memory, where `_pyio`
+raises `ValueError`; with `n < k <= L`, C raises `ValueError` where `_pyio` returns `b[:k]`. -/
+theorem rawReadOut_resized (u : UObj) (n L : Nat) (d : List Nat) (k : Int) (hn : (n : Int) ≤ ssizeMax)
+    (hL : u.intoResize = some L) (hkv : u.keepView = false) :
+    ((L : Int) < k → k ≤ n →
+      (∃ v, rawReadOutC u n d (.int k) = .ok (.bytes v) ∧ v.length = k.toNat ∧
+        v.take L = intoBuf (some L) (junkBytes u.junk n) n d ∧
+        v.drop L = (junkBytes u.junk k.toNat).drop L) ∧
+      rawReadOutP u n d (.int k) = .error (.valueError s!"readinto returned {k} outside buffer size {L}")) ∧
+    ((n : Int) < k → k ≤ L → InSsize k →
+      rawReadOutC u n d (.int k) = .error (.valueError s!"readinto returned {k} outside buffer size {n}") ∧
+      rawReadOutP u n d (.int k) = .ok (.bytes ((intoBuf (some L) (List.replicate n 0) n d).take k.toNat))) := by
+  have hlenP : (intoBuf (some L) (List.replicate n 0) n d).length = L := intoBuf_length _ _ _ _ (by simp)
+  have hlenC : (intoBuf (some L) (junkBytes u.junk n) n d).length = L :=
+    intoBuf_length _ _ _ _ (junkBytes_length _ _)
+  refine ⟨fun h1 h2 => ?_, fun h1 h2 hks => ?_⟩
+  · have hks : InSsize k := by unfold InSsize; simp only [ssizeMin, ssizeMax] at hn ⊢; omega
+    have hr : ¬(k < 0 ∨ k > n) := by omega
+    obtain ⟨g1, -, g3⟩ := regrow_spec (intoBuf (some L) (junkBytes u.junk n) n d) u.junk k.toNat
+    rw [hlenC] at g3
+    obtain ⟨g3a, g3b⟩ := g3 (by omega)
+    refine ⟨⟨_, by simp [rawReadOutC, hks, hr, hkv, hL], g1, g3a, g3b⟩, ?_⟩
+    simp only [rawReadOutP, hL]
+    rw [hlenP, if_pos (by omega)]
+  · have hr : k < 0 ∨ k > n := by omega
+    refine ⟨by simp [rawReadOutC, hks, hr], ?_⟩
+    simp only [rawReadOutP, hL]
+    rw [hlenP, if_neg (by omega)]
+    simp [hkv]
+
+/-- `_RawIOBase.read(size)` (iobase.c:923-961 with its clinic converter, clinic/iobase.c.h:401-429,
+3.15.2), for every object and every argument (the class does not override `readall`):
+* an omitted or negative size is `self.readall()`; `None` and a float raise
+  `TypeError("'...' object cannot be interpreted as an integer")` from `_PyNumber_Index`, with
+  no call (`_pyio` reads all for `None` and a negative float, and fails `__index__` with
+  `AttributeError` for another float); a size outside `Py_ssize_t` raises `OverflowError`;
 * the bytearray `bytearray(size)` refuses a size above `PY_SSIZE_T_MAX - 33` with
   `OverflowError` and one of `2 ** 47` bytes or more with `MemoryError`, with no call;
 * otherwise `readinto(b)` is called once with `len(b) == size`, and `rawReadOutC` is the
   result: its exception, `None`, `ValueError` for a count beyond `Py_ssize_t` or outside
-  `[0, size]`, `TypeError` for `bytes`, `BufferError` when `readinto` kept a view, else the first
-  `k` bytes of the buffer, which holds uninitialised memory wherever `readinto` stored nothing;
-* `_pyio`'s `RawIOBase.read` (_pyio.py:610-627) raises an exception of the same class whenever
-  C raises, succeeds whenever C succeeds, and returns the same bytes whenever `readinto`
-  stored at least the `k` bytes it reports. -/
+  `[0, size]` (the original size, whatever `readinto` did to `b`), `TypeError` for `bytes`,
+  `BufferError` when `readinto` kept a view, else `b` resized to the count: its first bytes,
+  then uninitialised memory past what `readinto` left in it;
+* `_pyio`'s `RawIOBase.read` (_pyio.py:610-627) leaves the same state; when `readinto` did not
+  resize `b` it raises an exception of the same class whenever C raises and succeeds whenever
+  C succeeds; and it returns the same bytes whenever the count is at most what `readinto`
+  stored and at most `len(b)` (`rawReadOut_rel`); when `readinto` resized `b`, the two checks
+  disagree as `rawReadOut_resized` states. -/
 def IOBaseRawReadC : Prop := ∀ (u : UObj) (n : Int),
   BC.step u (.rawRead none) = BC.step u .rawReadall ∧
+  BC.step u .rawReadNone = (u, .error (.typeError "'NoneType' object cannot be interpreted as an integer")) ∧
+  (∀ neg, BC.step u (.rawReadFloat neg) = (u, .error (.typeError "'float' object cannot be interpreted as an integer"))) ∧
   (¬InSsize n → BC.step u (.rawRead (some n)) =
     (u, .error (.overflowError "Python int too large to convert to C ssize_t"))) ∧
   (InSsize n → n < 0 → BC.step u (.rawRead (some n)) = BC.step u .rawReadall) ∧
@@ -455,16 +567,11 @@ def IOBaseRawReadC : Prop := ∀ (u : UObj) (n : Int),
       | (d, r) :: t => (d, r, t)
     let u' := { u with log := u.log ++ [Call.readinto n], intos := x.2.2 }
     BC.step u (.rawRead (some n)) = (u', rawReadOutC u n.toNat x.1 x.2.1) ∧
-    (BP.step u (.rawRead (some n))).1 = u' ∧
-    (∀ e, (BC.step u (.rawRead (some n))).2 = .error e →
-      ∃ e', (BP.step u (.rawRead (some n))).2 = .error e' ∧ e'.className = e.className) ∧
-    (∀ v, (BC.step u (.rawRead (some n))).2 = .ok v → ∃ v', (BP.step u (.rawRead (some n))).2 = .ok v') ∧
-    (∀ k, x.2.1 = .int k → 0 ≤ k → k ≤ (x.1.take n.toNat).length →
-      (BC.step u (.rawRead (some n))).2 = (BP.step u (.rawRead (some n))).2))
+    BP.step u (.rawRead (some n)) = (u', rawReadOutP u n.toNat x.1 x.2.1))
 
 theorem iobaseRawReadC_proven : IOBaseRawReadC := by
   intro u n
-  refine ⟨rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨rfl, rfl, fun _ => rfl, ?_, ?_, ?_, ?_⟩
   · intro hn; simp [BC.step, hn]
   · intro hs hn; simp [BC.step, hs, hn]
   · intro h0 hs hbad
@@ -486,40 +593,52 @@ theorem iobaseRawReadC_proven : IOBaseRawReadC := by
       unfold allocBytes; simp only [show ¬ n > ssizeMax - 33 by omega, show ¬ n ≥ (memLimit : Int) by omega, ↓reduceIte]
     have hmx : max n 0 = n := by omega
     have hn : ((n.toNat : Nat) : Int) = n := Int.toNat_of_nonneg h0
-    have hP := (rawReadSpec_proven u n).2.2.2.2 h0 hm
+    have hP := (rawReadSpec_proven u n).2.2.2.2.2.2.2.2 h0 hm
     dsimp only at hP ⊢
     have hC : BC.step u (.rawRead (some n)) = BC.rawReadN u n.toNat := by
       simp [BC.step, hsz, hn0, ha]
-    have hle : ((n.toNat : Nat) : Int) ≤ ssizeMax := by rw [hn]; exact hsz.2
     rw [hC]
     rcases hi : u.intos with _ | ⟨⟨d, r⟩, t⟩
     · simp only [hi] at hP ⊢
-      have hP' : BP.step u (.rawRead (some n)) = ({ u with log := u.log ++ [Call.readinto n], intos := [] },
-          rawReadOutP u n.toNat [] (.int 0)) := by
-        rw [hP]; simp [rawReadOutP, hn]
-      have e : BC.rawReadN u n.toNat = ({ u with log := u.log ++ [Call.readinto n], intos := [] },
-          rawReadOutC u n.toNat [] (.int 0)) := by
-        have hk0 : InSsize (0 : Int) := by unfold InSsize ssizeMin ssizeMax; omega
+      refine ⟨?_, ?_⟩
+      · have hk0 : InSsize (0 : Int) := by unfold InSsize ssizeMin ssizeMax; omega
         simp only [BC.rawReadN, UObj.callInto, hi, rawReadOutC]
         cases hkv : u.keepView <;> simp [hk0, hkv, hmx, hn0, hn]
-      rw [e, hP']
-      obtain ⟨r1, r2, r3⟩ := rawReadOut_rel u n.toNat [] (.int 0) hle
-      exact ⟨rfl, rfl, r1, r2, r3⟩
+      · rw [hP]; simp [rawReadOutP, hn]
     · simp only [hi] at hP ⊢
-      have hP' : BP.step u (.rawRead (some n)) = ({ u with log := u.log ++ [Call.readinto n], intos := t },
-          rawReadOutP u n.toNat d r) := by
-        rw [hP]; cases r <;> simp [rawReadOutP, hn]
-      have e : BC.rawReadN u n.toNat = ({ u with log := u.log ++ [Call.readinto n], intos := t },
-          rawReadOutC u n.toNat d r) := by
-        simp only [BC.rawReadN, UObj.callInto, hi, rawReadOutC]
+      refine ⟨?_, ?_⟩
+      · simp only [BC.rawReadN, UObj.callInto, hi, rawReadOutC]
         cases r with
         | int k =>
           by_cases hks : InSsize k <;> by_cases hr : k < 0 ∨ k > n <;> cases hkv : u.keepView <;>
             simp [hks, hr, hkv, hmx, hn]
         | _ => simp [hmx]
-      rw [e, hP']
-      obtain ⟨r1, r2, r3⟩ := rawReadOut_rel u n.toNat d r hle
-      exact ⟨rfl, rfl, r1, r2, r3⟩
+      · rw [hP]; cases r <;> simp [rawReadOutP, hn]
+
+/-- `RawIOBase.read(size)` gives the same outcome in C and `_pyio` for every object and size. -/
+def IOBaseRawReadTwins : Prop := ∀ (u : UObj) (n : Option Int), BC.step u (.rawRead n) = BP.step u (.rawRead n)
+
+/-- `readinto` stores `b'abcd'` into the 4-byte buffer, shrinks it with `del b[1:]` and answers
+3: C checks 3 against the original 4 and regrows the bytearray, returning `b'a'` and two bytes
+of memory nobody wrote (zeros in this model's memory); `_pyio` raises `ValueError('readinto
+returned 3 outside buffer size 1')`. -/
+theorem iobaseRawReadTwins_refuted : ¬IOBaseRawReadTwins := by
+  intro h
+  have := h { (default : UObj) with rawRead := true, intos := [([97, 98, 99, 100], .int 3)], intoResize := some 1 }
+    (some 4)
+  revert this
+  decide
+
+/-- `RawIOBase.read(None)` gives the same outcome in C and `_pyio` for every object. -/
+def IOBaseRawReadNoneTwins : Prop := ∀ u : UObj, BC.step u .rawReadNone = BP.step u .rawReadNone
+
+/-- C raises `TypeError("'NoneType' object cannot be interpreted as an integer")`; `_pyio`
+calls `readall()` (here `b''` from an exhausted script). -/
+theorem iobaseRawReadNoneTwins_refuted : ¬IOBaseRawReadNoneTwins := by
+  intro h
+  have := h (default : UObj)
+  revert this
+  decide
 
 /-! ## `_io__RawIOBase_readall_impl` -/
 
@@ -601,16 +720,38 @@ theorem iobaseReadallTwins_refuted : ¬IOBaseReadallTwins := by
 
 /-! ## `rawiobase_readinto`, `rawiobase_write` -/
 
-/-- `_RawIOBase.readinto(*args)` and `.write(*args)` (iobase.c:1022-1034, `METH_VARARGS`)
-raise a bare `NotImplementedError()` on every object, whatever the arguments, and change
-nothing; `_pyio`'s `RawIOBase.readinto(b)`/`write(b)` raise `UnsupportedOperation('<class>.
-readinto() not supported')` (the C class is the outcome of bpo-9858). -/
-def IOBaseRawStubsC : Prop := ∀ u : UObj,
-  BC.step u .rawReadinto = (u, .error (.named "NotImplementedError" "")) ∧
-  BC.step u .rawWrite = (u, .error (.named "NotImplementedError" "")) ∧
-  BP.step u .rawReadinto = (u, .error (pyUnsupported u.name "readinto")) ∧
-  BP.step u .rawWrite = (u, .error (pyUnsupported u.name "write"))
+/-- `_RawIOBase.readinto(*args)` and `.write(*args)` (iobase.c:1022-1034, `METH_VARARGS` at
+:1039-1040) raise a bare `NotImplementedError()` on every object, for any number of
+arguments, calling nothing and changing nothing; `_pyio`'s `RawIOBase.readinto(b)`/`write(b)`
+(_pyio.py:640-654) bind exactly one argument (`TypeError` otherwise) and then raise
+`UnsupportedOperation('<class>.readinto() not supported')`, so the twins never agree. -/
+def IOBaseRawStubsC : Prop := ∀ (u : UObj) (w : Bool) (k : Nat),
+  BC.step u (.rawStub w k) = (u, .error (.named "NotImplementedError" "")) ∧
+  BC.step u (.rawStub w k) = BC.step u (if w then .rawWrite else .rawReadinto) ∧
+  BP.step u (.rawStub w 1) = (u, .error (pyUnsupported u.name (if w then "write" else "readinto"))) ∧
+  BP.step u (.rawStub w 0) = (u, .error (.typeError
+    s!"RawIOBase.{if w then "write" else "readinto"}() missing 1 required positional argument: 'b'")) ∧
+  (2 ≤ k → BP.step u (.rawStub w k) = (u, .error (.typeError
+    s!"RawIOBase.{if w then "write" else "readinto"}() takes 2 positional arguments but {k + 1} were given"))) ∧
+  (BC.step u (.rawStub w k)).2 ≠ (BP.step u (.rawStub w k)).2
 
-theorem iobaseRawStubsC_proven : IOBaseRawStubsC := fun _ => ⟨rfl, rfl, rfl, rfl⟩
+theorem iobaseRawStubsC_proven : IOBaseRawStubsC := by
+  intro u w k
+  refine ⟨rfl, by cases w <;> rfl, by cases w <;> rfl, rfl, ?_, ?_⟩
+  · intro hk
+    simp [BP.step, show k ≠ 1 by omega, show k ≠ 0 by omega]
+  · by_cases h1 : k = 1
+    · subst h1; cases w <;> simp [BC.step, BP.step, BP.unsupported, pyUnsupported, unsupportedOp]
+    · by_cases h0 : k = 0 <;> simp [BC.step, BP.step, h1, h0]
+
+/-- `RawIOBase.readinto(b)` and `write(b)` raise the same exception in C and `_pyio`. -/
+def IOBaseRawStubsTwins : Prop := ∀ (u : UObj) (w : Bool), BC.step u (.rawStub w 1) = BP.step u (.rawStub w 1)
+
+/-- C raises `NotImplementedError()`, `_pyio` `UnsupportedOperation('S.readinto() not supported')`. -/
+theorem iobaseRawStubsTwins_refuted : ¬IOBaseRawStubsTwins := by
+  intro h
+  have := h (default : UObj) false
+  revert this
+  decide
 
 end PyLean.PyIO

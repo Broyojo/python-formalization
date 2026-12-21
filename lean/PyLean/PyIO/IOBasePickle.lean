@@ -71,6 +71,16 @@ theorem lastSeg_of_noDot : ∀ s : List Nat, 46 ∉ s → lastSeg s = s := by
     simp only [List.mem_cons, not_or] at h
     simp [lastSeg, h.2, Ne.symm h.1]
 
+/-- After the last `.`: a name `pre ++ "." ++ seg` with no `.` in `seg` gives `seg`, whatever
+`pre` is (dots included). -/
+theorem lastSeg_dotted (s : List Nat) (hs : 46 ∉ s) : ∀ pre : List Nat, lastSeg (pre ++ 46 :: s) = s := by
+  intro pre
+  induction pre with
+  | nil => simp [lastSeg, hs]
+  | cons c cs ih =>
+    simp only [List.cons_append, lastSeg]
+    rw [if_pos (by simp), ih]
+
 theorem truncUtf8_spec : ∀ (s : List Nat) (p : Nat),
     truncUtf8 s p <+: s ∧ utf8Size (truncUtf8 s p) ≤ p ∧ (utf8Size s ≤ p → truncUtf8 s p = s) ∧
     (∀ c rest, s = truncUtf8 s p ++ c :: rest → p < utf8Size (truncUtf8 s p) + utf8Len c) := by
@@ -100,9 +110,12 @@ theorem truncUtf8_spec : ∀ (s : List Nat) (p : Nat),
 
 /-- `__getstate__` of every C `FileIO`, `Buffered*` and `TextIOWrapper` and their subclasses
 (`_PyIOBase_cannot_pickle`, iobase.c:249-255) raises `TypeError("cannot pickle 'N' instances")`
-for every type name `tp`, where `N`, the `%.100s` of `_PyType_Name`:
-* is a prefix of the part of `tp` after its last `.` (which has no `.`), and is all of it
-  when that part is at most 100 bytes of UTF-8;
+for every type name `tp`, where `N` is the `%.100s` of `_PyType_Name`, the part `seg` of
+`tp` after its last `.` (all of `tp` when it has none):
+* for every name `pre ++ "." ++ seg` with no `.` in `seg` (any `pre`, dots included), the
+  message is exactly `"cannot pickle '" ++ truncUtf8 seg 100 ++ "' instances"`, and for a
+  name with no `.` it is that of the whole name;
+* `N` is a prefix of that part, and is all of it when it is at most 100 bytes of UTF-8;
 * is at most 100 bytes, and stops before the first character that would not fit (a character
   is never cut);
 `_pyio`'s `_BufferedIOMixin.__getstate__` (_pyio.py:850-851) raises `TypeError` too, with
@@ -114,12 +127,17 @@ def IOBasePickleC : Prop := ∀ tp : List Nat,
   seg <:+ tp ∧ 46 ∉ seg ∧ (46 ∉ tp → seg = tp) ∧
   n <+: seg ∧ utf8Size n ≤ 100 ∧ (utf8Size seg ≤ 100 → n = seg) ∧
   (∀ c rest, seg = n ++ c :: rest → 100 < utf8Size n + utf8Len c) ∧
-  (∃ e, Dlg.Mix.getstate tp = .error e ∧ e.cls = "TypeError")
+  (∃ e, Dlg.Mix.getstate tp = .error e ∧ e.cls = "TypeError") ∧
+  (∀ pre s, 46 ∉ s → cannotPickle (pre ++ 46 :: s) =
+    .error (.typeError ("cannot pickle '" ++ FIO.strOf (truncUtf8 s 100) ++ "' instances"))) ∧
+  (46 ∉ tp → cannotPickle tp = .error (.typeError ("cannot pickle '" ++ FIO.strOf (truncUtf8 tp 100) ++ "' instances")))
 
 theorem iobasePickleC_proven : IOBasePickleC := by
   intro tp
   obtain ⟨h1, h2, h3, h4⟩ := truncUtf8_spec (lastSeg tp) 100
-  exact ⟨rfl, lastSeg_suffix tp, lastSeg_noDot tp, lastSeg_of_noDot tp, h1, h2, h3, h4,
-    ⟨_, rfl, rfl⟩⟩
+  refine ⟨rfl, lastSeg_suffix tp, lastSeg_noDot tp, lastSeg_of_noDot tp, h1, h2, h3, h4,
+    ⟨_, rfl, rfl⟩, fun pre s hs => ?_, fun h => ?_⟩
+  · simp only [cannotPickle, cMsg, lastSeg_dotted s hs pre]
+  · simp only [cannotPickle, cMsg, lastSeg_of_noDot tp h]
 
 end PyLean.PyIO.IOBP

@@ -1428,6 +1428,10 @@ pyio-iobase-iternext-c	proven	Modules/_io/iobase.c	iobase_iternext
 pyio-iobase-iternext-twins	refuted	Modules/_io/iobase.c	iobase_iternext
 pyio-iobase-writelines-c	proven	Modules/_io/iobase.c	_io__IOBase_writelines
 pyio-iobase-rawread-c	proven	Modules/_io/iobase.c	_io__RawIOBase_read_impl
+pyio-iobase-rawread-twins	refuted	Modules/_io/iobase.c	_io__RawIOBase_read_impl
+pyio-iobase-rawread-none-twins	refuted	Modules/_io/iobase.c	_io__RawIOBase_read_impl
+pyio-iobase-rawstubs-c	proven	Modules/_io/iobase.c	rawiobase_readinto,rawiobase_write
+pyio-iobase-rawstubs-twins	refuted	Modules/_io/iobase.c	rawiobase_readinto,rawiobase_write
 pyio-iobase-readall-c	proven	Modules/_io/iobase.c	_io__RawIOBase_readall_impl
 pyio-iobase-readall-twins	refuted	Modules/_io/iobase.c	_io__RawIOBase_readall_impl
 json-loads-twins	refuted	Lib/json/decoder.py	JSONDecoder.decode,JSONDecoder.raw_decode,py_make_scanner,py_scanstring,scanstring_unicode,scan_once_unicode,scanner_call,raise_errmsg

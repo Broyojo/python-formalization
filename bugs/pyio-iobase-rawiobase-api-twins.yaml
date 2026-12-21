@@ -1,0 +1,77 @@
+id: pyio-iobase-rawiobase-api-twins
+title: "io.RawIOBase.read(None) and the readinto/write stubs differ from _pyio (TypeError vs readall, NotImplementedError vs UnsupportedOperation)"
+priority: P4
+kind: twin-divergence
+module: pyio
+files: [Modules/_io/iobase.c, Modules/_io/clinic/iobase.c.h]
+functions: ["_io__RawIOBase_read_impl", "rawiobase_readinto", "rawiobase_write"]
+summary: |
+  * RawIOBase.read(None): the C argument converter (Py_ssize_t, clinic/iobase.c.h:412-423)
+    raises TypeError("'NoneType' object cannot be interpreted as an integer"); _pyio maps None
+    to -1 and calls readall() (Lib/_pyio.py:616-619). A float raises TypeError in C; in _pyio a
+    negative float reads all and another raises AttributeError("'float' object has no
+    attribute '__index__'").
+  * RawIOBase.readinto(b) and write(b): C raises a bare NotImplementedError()
+    (Modules/_io/iobase.c:1022-1034), for any number of arguments (METH_VARARGS); _pyio raises
+    UnsupportedOperation('<class>.readinto() not supported') (Lib/_pyio.py:640-654), and
+    TypeError for a wrong number of arguments.
+likelihood: |
+  Low. read(None) is accepted by FileIO.read, BufferedReader.read and BytesIO.read, so code
+  written against those may pass None to a custom RawIOBase subclass; the stubs only matter to
+  code that catches UnsupportedOperation (or OSError/ValueError, its bases) around a subclass
+  that does not implement readinto/write.
+maybe_intended: |
+  The stubs: yes, the C stubs were added deliberately as NotImplementedError in bpo-9858
+  (gh-54067, "Add missing method stubs to _io.RawIOBase"). read(None): the documentation only
+  promises "if size is unspecified or -1" (Doc/library/io.rst:475-476), so C is within it.
+reproducer: |
+  import io, _pyio
+  def run(mod):
+      class R(mod.RawIOBase):
+          def readall(self):
+              return b"ALL"
+      def o(f):
+          try:
+              return repr(f())
+          except Exception as e:
+              return type(e).__name__ + ": " + str(e)
+      r = R()
+      return (o(lambda: r.read(None)), o(lambda: mod.RawIOBase.readinto(r, bytearray(1))),
+              o(lambda: mod.RawIOBase.write(r, b"x")), o(lambda: mod.RawIOBase.readinto(r)))
+  c, p = run(io), run(_pyio)
+  for name, a, b in zip(("read(None)", "readinto(b)", "write(b)", "readinto()"), c, p):
+      print(f"{name:12s} io: {a}\n{'':12s} _pyio: {b}")
+  if (c[0].startswith("TypeError") and p[0] == "b'ALL'" and c[1] == "NotImplementedError: "
+          and p[1].startswith("UnsupportedOperation") and c[2] == "NotImplementedError: "
+          and p[2].startswith("UnsupportedOperation")):
+      print("REPRODUCED pyio-iobase-rawiobase-api-twins")
+expected: |
+  The twins agree (both accept None as -1; both raise UnsupportedOperation from the stubs).
+observed: |
+  python3 3.15.2: read(None) io TypeError("'NoneType' object cannot be interpreted as an integer"),
+  _pyio b'ALL'; readinto(b)/write(b) io NotImplementedError(''), _pyio
+  UnsupportedOperation('R.readinto() not supported'); readinto() with no argument io
+  NotImplementedError, _pyio TypeError (missing argument). REPRODUCED.
+  main (python.exe 3.16.0a2+dev c76d734): identical, except that readinto() with no argument now
+  raises TypeError("_RawIOBase.readinto() takes exactly one argument (0 given)") (the stubs take
+  one argument on main). REPRODUCED.
+promised_by: |
+  Twin agreement with _pyio; Doc/library/io.rst:229-232 (UnsupportedOperation "is raised when
+  an unsupported operation is called on a stream") and :258-260 (implementations "are allowed
+  to raise UnsupportedOperation"), neither a promise for RawIOBase.
+cause: |
+  Modules/_io/iobase.c:916-919 declares size as Py_ssize_t without accept={int, NoneType}
+  (readline at :556 has it); :1025 and :1032 PyErr_SetNone(PyExc_NotImplementedError).
+possible_fix: |
+  Use the Py_ssize_t(accept={int, NoneType}) converter for RawIOBase.read; raise
+  UnsupportedOperation from the stubs (or document the difference).
+duplicates:
+  status: "stubs known (bpo-9858 added them as NotImplementedError on purpose); read(None) not reported"
+  issues:
+    - {number: 54067, state: closed, relation: "Python and C implementations of io are out of sync (bpo-9858)", reason: "added the C stubs with NotImplementedError; the exception-class difference was accepted"}
+    - {number: 57531, state: open, relation: "The io module doesn't support non-blocking files", reason: "None as a read result, not as an argument"}
+  queries: ["RawIOBase read None (unquoted)", "_pyio RawIOBase read None readall", "RawIOBase readinto NotImplementedError",
+            "RawIOBase write NotImplementedError UnsupportedOperation", "bugforge README: no RawIOBase entries"]
+lean:
+  property: PyLean.PyIO.IOBaseRawStubsTwins
+  theorem: PyLean.PyIO.iobaseRawStubsTwins_refuted

@@ -21,6 +21,8 @@ namespace PyLean.PyIO
 open PyLean
 
 /-- What a scripted user method does. -/
+def excOf (cls msg : String) : PyExc := .named cls msg
+
 inductive Ret where
   | bytes (b : List Nat)
   | none
@@ -102,9 +104,46 @@ structure UObj where
   /-- `none`: `readline` is not overridden; `some rs`: an overriding `readline()` answers from
   `rs` (logged as `Call.readline`; an exhausted script answers `b''`). -/
   readlineOv : Option (List Ret) := none
+  /-- `some (c, m)`: looking up `self.peek` raises `c(m)` (a `peek` property or `__getattr__`
+  that raises); it overrides `peeks`. -/
+  peekAttr : Option (String × String) := none
+  /-- `some L`: the class's `readinto(b)` resizes `b` to `L` bytes after storing its data
+  (`del b[L:]`, or `b.extend(b'Z' * (L - len(b)))`, `Z` = 90). -/
+  intoResize : Option Nat := none
   deriving Repr, DecidableEq, Inhabited
 
-def excOf (cls msg : String) : PyExc := .named cls msg
+/-- The exception of looking up `self.peek`: `PyObject_GetOptionalAttr` (iobase.c:577-579) and
+`hasattr(self, "peek")` (_pyio.py:524) both take an `AttributeError` as "no attribute" and
+propagate every other exception. -/
+def UObj.peekLookupErr (u : UObj) : Option PyExc :=
+  match u.peekAttr with
+  | some (c, m) => if c = "AttributeError" then none else some (excOf c m)
+  | none => none
+
+/-- `peek != NULL` (iobase.c:591) / the `hasattr` branch (_pyio.py:524): the class has a
+`peek` whose lookup succeeds. -/
+def UObj.peekOk (u : UObj) : Bool := u.peekAttr.isNone && u.peeks.isSome
+
+/-- `%.200s` of a type name: the longest prefix of whole characters whose UTF-8 encoding fits
+in 200 bytes (`unicode_fromformat_write_utf8`, Objects/unicodeobject.c:2623-2653). -/
+def iterTrunc : Nat → List Char → List Char
+  | _, [] => []
+  | n, c :: cs => if c.utf8Size ≤ n then c :: iterTrunc (n - c.utf8Size) cs else []
+
+/-- How `PyObject_GetIter(lines)` (Objects/abstract.c:2813-2834) fails: the object is not
+iterable (`notIter`, its type's name), or its `__iter__` raises, or returns a non-iterator
+(`raises`: the exception, e.g. `TypeError('X.__iter__() must return an iterator, not int')`,
+:2826-2830). `_pyio`'s `for line in lines` reaches the same function through `GET_ITER`. -/
+inductive IterFail where
+  | notIter (typeName : String)
+  | raises (cls msg : String)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- The exception `PyObject_GetIter` raises: `"'%.200s' object is not iterable"` (:2822). -/
+def IterFail.exc : IterFail → PyExc
+  | .notIter t => .typeError s!"'{String.ofList (iterTrunc 200 t.toList)}' object is not iterable"
+  | .raises c m => excOf c m
+
 
 def unsup (m : String) : PyExc := unsupportedOp m
 
@@ -181,6 +220,13 @@ inductive UOp where
   | readline (n : Option Int) | iter | next | readlines (h : Option Int)
   | writelines (ls : List (List Nat)) (stop : Option (String × String)) | del
   | rawRead (n : Option Int) | rawReadall | rawReadinto | rawWrite
+  /-- `writelines(lines)` where `iter(lines)` fails. -/
+  | writelinesBad (g : IterFail)
+  /-- `RawIOBase.read(None)`, and `RawIOBase.read(x)` for a float `x` (`neg`: `x < 0`). -/
+  | rawReadNone | rawReadFloat (neg : Bool)
+  /-- `RawIOBase.readinto(self, *args)` (`write = false`) or `RawIOBase.write(self, *args)`
+  with `nargs` arguments after `self`. -/
+  | rawStub (write : Bool) (nargs : Nat)
   | bRead | bRead1 | bReadinto (n : Nat) | bReadinto1 (n : Nat) | bWrite | bDetach
   | tRead | tReadline | tWrite | tTruncate | tDetach | tEncoding | tNewlines | tErrors
   deriving Repr, DecidableEq, Inhabited
@@ -190,6 +236,20 @@ def bufSize : Nat := 131072
 
 /-- The `n` bytes of an uninitialised buffer whose memory held `junk` (zeros past it). -/
 def junkBytes (junk : List Nat) (n : Nat) : List Nat := (List.range n).map (fun i => junk.getD i 0)
+
+/-- `b` after the class's `readinto(b)` stored `d` into a bytearray of `n` bytes whose
+contents were `init`, then resized it (`UObj.intoResize`). -/
+def intoBuf (resize : Option Nat) (init : List Nat) (n : Nat) (d : List Nat) : List Nat :=
+  let c0 := d.take n ++ init.drop (d.take n).length
+  match resize with
+  | none => c0
+  | some L => c0.take L ++ List.replicate (L - n) 90
+
+/-- `PyByteArray_Resize(b, k)` (Objects/bytearrayobject.c:264-343) then `take_bytes`: the
+first `k` bytes of `b`, and past its end the memory the resize exposes, which nothing
+initialises (here the model's `junk` at the same index). -/
+def regrow (buf junk : List Nat) (k : Nat) : List Nat :=
+  (buf ++ (junkBytes junk k).drop buf.length).take k
 
 /-- `self.readline()` of a class that overrides `readline`, from its script. -/
 def UObj.callReadline (u : UObj) (rs : List Ret) : UObj × Ret :=
@@ -245,8 +305,11 @@ def checkInq (u : UObj) (name msg : String) : UObj × Py Val :=
   | (u, .bool true) => (u, .ok (.bool true))
   | (u, _) => (u, .error (unsup msg))
 
-/-- `_io__RawIOBase_read_impl`, iobase.c:923-961, for `n >= 0`: `PyByteArray_Resize`
-(:953) and `take_bytes` (:956) each refuse while a view of the bytearray is alive. -/
+/-- `_io__RawIOBase_read_impl`, iobase.c:923-961, for `n >= 0`: the bytearray of `n`
+uninitialised bytes (:932), `readinto(b)` (:937), `None` or its exception returned (:938-940),
+the count converted (:942-946) and checked against the original `n`, not `len(b)` (:947-952),
+then `PyByteArray_Resize(b, k)` (:953) and `take_bytes` (:956), which refuse while a view of
+the bytearray is alive. -/
 def rawReadN (u : UObj) (n : Nat) : UObj × Py Val :=
   match u.callInto n with
   | (u, (_, .raise c m)) => (u, .error (excOf c m))
@@ -256,7 +319,7 @@ def rawReadN (u : UObj) (n : Nat) : UObj × Py Val :=
     else if k < 0 ∨ k > n then
       (u, .error (.valueError s!"readinto returned {k} outside buffer size {n}"))
     else if u.keepView then (u, .error bufferError)
-    else (u, .ok (.bytes ((d.take n ++ (junkBytes u.junk n).drop (d.take n).length).take k.toNat)))
+    else (u, .ok (.bytes (regrow (intoBuf u.intoResize (junkBytes u.junk n) n d) u.junk k.toNat)))
   | (u, (_, .bytes _)) =>
     (u, .error (.typeError "'bytes' object cannot be interpreted as an integer"))
 
@@ -284,13 +347,13 @@ def readahead (limit : Int) (len : Nat) (r : List Nat) : Nat :=
     else nlPrefix r
   else 1
 
-/-- The loop of `_io__IOBase_readline_impl`, iobase.c:577-645. -/
+/-- The loop of `_io__IOBase_readline_impl`, iobase.c:587-666. -/
 def readlineLoop (limit : Int) : UObj → List Nat → Nat → UObj × Py (List Nat)
   | u, _, 0 => (u, .error .modelFuel)
   | u, res, fuel + 1 =>
     if limit < 0 ∨ (res.length : Int) < limit then
       let pk : UObj × Py (Option Nat) :=
-        if u.peeks.isSome then
+        if u.peekOk then
           match u.callPeek 1 with
           | (u, .bytes r) => (u, .ok (some (readahead limit res.length r)))
           | (u, .raise c m) =>
@@ -314,16 +377,20 @@ def readlineLoop (limit : Int) : UObj → List Nat → Nat → UObj × Py (List 
 def fuelOf (u : UObj) : Nat :=
   u.reads.length + u.intos.length + (u.peeks.getD []).length + (u.readlineOv.getD []).length + 2
 
-/-- `_io__IOBase_readline_impl`, iobase.c:569-677. -/
+/-- `_io__IOBase_readline_impl`, iobase.c:569-677: the clinic converter of `size`
+(`optSsize`) runs first, then the `peek` lookup (:577-579), then the loop. -/
 def readline (u : UObj) (limit : Option Int) : UObj × Py Val :=
   match optSsize (-1) limit with
   | .error e => (u, .error e)
   | .ok limit =>
+    match u.peekLookupErr with
+    | some e => (u, .error e)
+    | none =>
     match readlineLoop limit u [] (fuelOf u) with
     | (u, .error e) => (u, .error e)
     | (u, .ok r) => (u, .ok (.bytes r))
 
-/-- `PyObject_Size(line) <= 0` of `iobase_iternext` (iobase.c:697) on what `readline()`
+/-- `PyObject_Size(line) <= 0` of `iobase_iternext` (iobase.c:696) on what `readline()`
 answered: `bytes` has a length; `None` and an `int` have none (`TypeError`, from
 `PyObject_Size`, Objects/abstract.c). -/
 def sizeCheck (u : UObj) : Ret → UObj × Py Val
@@ -366,7 +433,8 @@ def readlines (u : UObj) (hint : Option Int) : UObj × Py Val :=
     | .error e => (u, .error e)
     | .ok () => readlinesLoop hint u 0 [] (fuelOf u)
 
-/-- The loop of `_io__IOBase_writelines`, iobase.c:804-825: `PyIter_Next` raising
+/-- The loop of `_io__IOBase_writelines`, iobase.c:804-825, after `PyObject_GetIter(lines)`
+succeeded (:800-802): `PyIter_Next` raising
 `stop` at the end of the lines returns `NULL` (:806-810). -/
 def writelinesLoop (stop : Option (String × String)) : UObj → List (List Nat) → Nat → UObj × Py Val
   | u, _, 0 => (u, .error .modelFuel)
@@ -470,6 +538,12 @@ def step (u : UObj) : UOp → UObj × Py Val
     match checkClosed u with
     | .error e => (u, .error e)
     | .ok () => writelinesLoop stop u ls (ls.length + u.writes.length + 1)
+  -- `_io__IOBase_writelines`, iobase.c:797-802: `iobase_check_closed`, then
+  -- `PyObject_GetIter(lines)` fails before any `write`
+  | .writelinesBad g =>
+    match checkClosed u with
+    | .error e => (u, .error e)
+    | .ok () => (u, .error g.exc)
   | .del =>
     -- iobase_finalize, iobase.c:296-333: a `closed` that is missing or raises means
     -- "do nothing", and errors of close() are unraisable
@@ -486,8 +560,15 @@ def step (u : UObj) : UOp → UObj × Py Val
       | .error e => (u, .error e)
       | .ok () => rawReadN u n.toNat
   | .rawReadall => readallLoop u [] false (u.intos.length + u.reads.length + 2)
+  -- the clinic converter of `_io__RawIOBase_read` (clinic/iobase.c.h:412-423):
+  -- `_PyNumber_Index` (Objects/abstract.c:1419-1424) refuses `None` and a float
+  | .rawReadNone => (u, .error (.typeError "'NoneType' object cannot be interpreted as an integer"))
+  | .rawReadFloat _ => (u, .error (.typeError "'float' object cannot be interpreted as an integer"))
+  -- `rawiobase_readinto` / `rawiobase_write`, iobase.c:1022-1034: `METH_VARARGS`
+  -- (:1039-1040), so any arguments; `PyErr_SetNone(PyExc_NotImplementedError)`
   | .rawReadinto => (u, .error (.named "NotImplementedError" ""))
   | .rawWrite => (u, .error (.named "NotImplementedError" ""))
+  | .rawStub _ _ => (u, .error (.named "NotImplementedError" ""))
   | .bRead => (u, .error (unsup "read"))
   | .bRead1 => (u, .error (unsup "read1"))
   | .bReadinto n => bReadinto u n false
@@ -543,17 +624,20 @@ def close (u : UObj) : UObj × Py Val :=
   let (u', r) := flush u
   ({ u' with isClosed := true }, r.map (fun _ => .none))
 
-/-- `RawIOBase.read`, _pyio.py:610-627, for `size >= 0`: `del b[n:]` and
-`b.take_bytes()` each refuse while a view of `b` is alive. -/
+/-- `RawIOBase.read`, _pyio.py:610-627, for `size >= 0`: the zeroed `bytearray(size)`
+(:620), `readinto(b)` (:621), the count checked against `len(b)` after the call (:624-625),
+then `del b[n:]` and `b.take_bytes()` (:626-627), which each refuse while a view of `b` is
+alive. -/
 def rawReadN (u : UObj) (n : Nat) : UObj × Py Val :=
   match u.callInto n with
   | (u, (_, .raise c m)) => (u, .error (excOf c m))
   | (u, (_, .none)) => (u, .ok .none)
   | (u, (d, .int k)) =>
-    if k < 0 ∨ k > n then
-      (u, .error (.valueError s!"readinto returned {k} outside buffer size {n}"))
+    let b := intoBuf u.intoResize (List.replicate n 0) n d
+    if k < 0 ∨ k > b.length then
+      (u, .error (.valueError s!"readinto returned {k} outside buffer size {b.length}"))
     else if u.keepView then (u, .error bufferError)
-    else (u, .ok (.bytes ((d.take n ++ List.replicate (n - (d.take n).length) 0).take k.toNat)))
+    else (u, .ok (.bytes (b.take k.toNat)))
   | (u, (_, .bytes _)) =>
     (u, .error (.typeError "'<' not supported between instances of 'bytes' and 'int'"))
 
@@ -584,7 +668,7 @@ def readlineLoop (size : Int) : UObj → List Nat → Nat → UObj × Py (List N
   | u, res, fuel + 1 =>
     if size < 0 ∨ (res.length : Int) < size then
       let pk : UObj × Py Nat :=
-        if u.peeks.isSome then
+        if u.peekOk then
           let (u, r) := u.callPeek 1
           (u, nreadahead size res.length r)
         else (u, .ok 1)
@@ -600,8 +684,12 @@ def readlineLoop (size : Int) : UObj → List Nat → Nat → UObj × Py (List N
           if res.getLast? = some 10 then (u, .ok res) else readlineLoop size u res fuel
     else (u, .ok res)
 
-/-- `IOBase.readline`, _pyio.py:513-553. -/
+/-- `IOBase.readline`, _pyio.py:513-553: `hasattr(self, "peek")` (:524) first, before `size`
+is looked at (:536-544). -/
 def readline (u : UObj) (size : Option Int) : UObj × Py Val :=
+  match u.peekLookupErr with
+  | some e => (u, .error e)
+  | none =>
   match readlineLoop (size.getD (-1)) u [] (BC.fuelOf u) with
   | (u, .error e) => (u, .error e)
   | (u, .ok r) => (u, .ok (.bytes r))
@@ -742,6 +830,11 @@ def step (u : UObj) : UOp → UObj × Py Val
     match checkClosed u none with
     | .error e => (u, .error e)
     | .ok () => writelinesLoop stop u ls
+  -- :589-590: `self._checkClosed()`, then `for line in lines` (`GET_ITER`) fails
+  | .writelinesBad g =>
+    match checkClosed u none with
+    | .error e => (u, .error e)
+    | .ok () => (u, .error g.exc)
   | .del =>
     -- IOBase.__del__, _pyio.py:401-418 (`closed` at :404, the early returns :405-411):
     -- only an `AttributeError` from `closed` means
@@ -768,6 +861,19 @@ def step (u : UObj) : UOp → UObj × Py Val
   | .rawReadall => readallLoop u [] (u.intos.length + u.reads.length + 2)
   | .rawReadinto => (u, .error (unsupported u "readinto"))
   | .rawWrite => (u, .error (unsupported u "write"))
+  -- :616-619: `None` is `-1`, so `self.readall()`; a float is compared with 0 (a negative
+  -- one reads all), then `size.__index__` does not exist (:620)
+  | .rawReadNone => readallLoop u [] (u.intos.length + u.reads.length + 2)
+  | .rawReadFloat neg =>
+    if neg then readallLoop u [] (u.intos.length + u.reads.length + 2)
+    else (u, .error (.named "AttributeError" "'float' object has no attribute '__index__'"))
+  -- :640-654: `def readinto(self, b)` / `def write(self, b)`: the call binds exactly one
+  -- argument after `self`, then `self._unsupported(name)`
+  | .rawStub w k =>
+    let name := if w then "write" else "readinto"
+    if k = 1 then (u, .error (unsupported u name))
+    else if k = 0 then (u, .error (.typeError s!"RawIOBase.{name}() missing 1 required positional argument: 'b'"))
+    else (u, .error (.typeError s!"RawIOBase.{name}() takes 2 positional arguments but {k + 1} were given"))
   | .bRead => (u, .error (unsupported u "read"))
   | .bRead1 => (u, .error (unsupported u "read1"))
   | .bReadinto n => bReadinto u n false

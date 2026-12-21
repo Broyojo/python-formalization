@@ -1,0 +1,81 @@
+id: pyio-iobase-rawread-resized-buffer
+title: "io.RawIOBase.read returns bytes readinto never left in the buffer when readinto shrinks it"
+priority: P3
+kind: memory-disclosure
+module: pyio
+files: [Modules/_io/iobase.c]
+functions: ["_io__RawIOBase_read_impl"]
+summary: |
+  RawIOBase.read(n) creates a bytearray b of n bytes, calls self.readinto(b), and checks the
+  returned count k against the original n (Modules/_io/iobase.c:947), not against len(b) after
+  the call. readinto may resize b (it is an ordinary bytearray: del b[1:], b.clear()). With
+  len(b) < k <= n, PyByteArray_Resize(b, k) (:953) grows b back to k bytes, and take_bytes
+  (:956) returns them: the bytes past what readinto left are whatever the bytearray's storage
+  held (stale contents, or fresh uninitialised heap memory after b.clear()). _pyio checks
+  len(b) after the call (Lib/_pyio.py:624-625) and raises ValueError("readinto returned k
+  outside buffer size len(b)"). The reverse also differs: a readinto that grows b and answers
+  n < k <= len(b) gets ValueError in C and b[:k] in _pyio.
+likelihood: |
+  Low. It needs a readinto that resizes the buffer it was lent and then reports more bytes than
+  it left, which breaks the readinto contract. The consequence is that Python code receives
+  memory contents nobody wrote, where _pyio raises; the zero-fill suggested for
+  pyio-bufferedreader-uninitialized-read (iobase.c:932) does not cover it, because the bytes come
+  from the regrowth at :953.
+maybe_intended: |
+  Probably not: the count check at :947 was added (gh-140607) precisely to stop read() from
+  returning bytes outside what readinto could have filled, and _pyio checks the length after
+  the call.
+reproducer: |
+  import io, _pyio
+  def run(mod, how, n, k):
+      class R(mod.RawIOBase):
+          def readinto(self, b):
+              b[:] = b"x" * len(b)
+              if how == "shrink":
+                  del b[1:]
+              else:
+                  b.clear()
+              return k
+      try:
+          return R().read(n)
+      except Exception as e:
+          return f"{type(e).__name__}: {e}"
+  c, p = run(io, "shrink", 8, 8), run(_pyio, "shrink", 8, 8)
+  print("shrink to 1, answer 8:  io", c, " _pyio", p)
+  junk = [run(io, "clear", 4096, 4096) for _ in range(20)]
+  nonzero = [r for r in junk if isinstance(r, bytes) and r.strip(b"\x00")]
+  print("clear, answer 4096: io returned", len(junk[0]), "bytes;", len(nonzero), "of 20 runs had non-zero bytes nobody wrote")
+  print("                    _pyio", run(_pyio, "clear", 4096, 4096))
+  if (isinstance(c, bytes) and len(c) == 8 and c[:1] == b"x" and c[1:] != b"x" * 7
+          and p == "ValueError: readinto returned 8 outside buffer size 1"):
+      print("REPRODUCED pyio-iobase-rawread-resized-buffer")
+expected: |
+  read() raises ValueError when the count exceeds len(b) after readinto, as _pyio does (or at
+  least never returns bytes readinto did not leave in b).
+observed: |
+  python3 3.15.2: shrink to 1 byte and answer 8 with read(8): io b'x\x00xxxxxx' (the byte readinto
+  left, a NUL the shrink wrote, then the stale bytes), _pyio ValueError('readinto returned 8
+  outside buffer size 1'); b.clear() and answer 4096: io returns 4096 bytes, non-zero in 20 of 20
+  runs (heap memory nobody wrote), _pyio ValueError. REPRODUCED.
+  main (python.exe 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Invariant: no uninitialised or stale memory reaches Python objects; twin agreement with _pyio
+  (Lib/_pyio.py:624-625).
+cause: |
+  Modules/_io/iobase.c:947 compares bytes_filled with the size n requested at :932 instead of
+  PyByteArray_GET_SIZE(b) after the readinto call at :937; :953 then grows b to bytes_filled
+  (Objects/bytearrayobject.c:264-343 does not clear the grown part).
+possible_fix: |
+  Check bytes_filled against PyByteArray_GET_SIZE(b) at :947 (with that size in the message), as
+  _pyio does.
+duplicates:
+  status: new
+  issues:
+    - {number: 140607, state: closed, relation: "heap-buffer-overflow in _io__RawIOBase_read (count above n)", reason: "its fix added the check against n; a readinto that shrinks b is not covered"}
+    - {number: 60198, state: open, relation: "io: memoryview to freed buffer can cause segfault", reason: "buffer lifetime in readinto, not the count check"}
+  queries: ["RawIOBase read readinto resize (unquoted)", "readinto shrink bytearray RawIOBase", "RawIOBase read uninitialized",
+            "RawIOBase readinto", "readinto resize", "readinto returned outside buffer size", "_io__RawIOBase_read_impl uninitialized",
+            "bugforge README: checked, no RawIOBase.read resize entry"]
+lean:
+  property: PyLean.PyIO.IOBaseRawReadTwins
+  theorem: PyLean.PyIO.iobaseRawReadTwins_refuted

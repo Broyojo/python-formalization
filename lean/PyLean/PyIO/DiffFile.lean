@@ -94,7 +94,14 @@ def getUOp (j : Json) : Except String UOp := do
     return .writelines (← (← (← field j "ls").getArr?).toList.mapM bNats) stop
   | "del" => return .del | "rawRead" => return .rawRead (← getOptInt j "n")
   | "rawReadall" => return .rawReadall | "rawReadinto" => return .rawReadinto
-  | "rawWrite" => return .rawWrite | "bRead" => return .bRead | "bRead1" => return .bRead1
+  | "rawWrite" => return .rawWrite | "bRead" => return .bRead
+  | "writelinesBad" =>
+    match j.getObjVal? "notiter" with
+    | .ok t => return .writelinesBad (.notIter (← t.getStr?))
+    | .error _ => return .writelinesBad (.raises (← getStr j "raise") (← getStr j "msg"))
+  | "rawReadNone" => return .rawReadNone
+  | "rawReadFloat" => return .rawReadFloat (← getBool j "neg")
+  | "rawStub" => return .rawStub (← getBool j "write") (← getNat j "nargs") | "bRead1" => return .bRead1
   | "bReadinto" => return .bReadinto (← getNat j "n")
   | "bReadinto1" => return .bReadinto1 (← getNat j "n")
   | "bWrite" => return .bWrite | "bDetach" => return .bDetach
@@ -151,9 +158,15 @@ def getUObj (j : Json) : Except String (UObj × List UOp) := do
   let readlineOv : Option (List Ret) ← match j.getObjVal? "rlov" with
     | .ok .null | .error _ => pure none
     | .ok v => some <$> (← v.getArr?).toList.mapM getRet
+  let peekAttr : Option (String × String) ← match j.getObjVal? "peekattr" with
+    | .ok .null | .error _ => pure none
+    | .ok r => pure (some ((← (← r.getObjVal? "raise").getStr?), (← (← r.getObjVal? "msg").getStr?)))
+  let intoResize : Option Nat ← match j.getObjVal? "resize" with
+    | .ok .null | .error _ => pure none
+    | .ok v => some <$> v.getNat?
   return ({ name := "S", reads, peeks := if peek then some peeks else none, intos, writes, flushes,
             rawRead := raw, isClosed := false, log := [], keepView := keep, seeks, inqs, closedProp, deallocWarn,
-            readlineOv }, ops)
+            readlineOv, peekAttr, intoResize }, ops)
 
 def getHook (j : Json) : Except String Hook := do
   match ← getStr j "h" with
