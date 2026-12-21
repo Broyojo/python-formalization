@@ -355,6 +355,48 @@ theorem blockedWriteCSpec_proven : BlockedWriteCSpec := by
         · simp only [bufCopy_has, hb, BC2.mod, BC2.bind_def, BC2.thr]
           rw [if_pos (by omega)]
 
+/-! ## `next()` -/
+
+/-- `next()` of the three types, for every state, hook and handler:
+
+1. a `BufferedWriter` (no `tp_iternext` of its own: `iobase_iternext`, Modules/_io/iobase.c:689-703)
+   raises `UnsupportedOperation('read')` from `_IOBase.readline`'s `self.read(1)`
+   (iobase.c:569-677, bufferedio.c:166-172), with no `CHECK_INITIALIZED`, no call and no change;
+2. a `BufferedReader` or `BufferedRandom` (`buffered_iternext`, bufferedio.c:1498-1538): the
+   `CHECK_INITIALIZED` `ValueError` (:1504) with no call; otherwise `_buffered_readline(self, -1)`
+   (:1513), whose failure propagates; an empty line raises `StopIteration` (:1532-1536); any other
+   line is returned.
+
+Wrong functions that fail: one that checks a writer's initialization (1: an uninitialized
+writer raises `UnsupportedOperation('read')`, measured on 3.15.2 by the difftest); `_pyio`'s
+writer message `'BufferedWriter.read() not supported'` (1); one that returns `b''` at the end
+(2); one that reads with a limit (2: `-1`). -/
+def IterNextCSpec : Prop :=
+  (∀ (R : CH) (s : BufS), s.readable = false →
+    BC2.stepOp .next R s = (s, .error (unsupportedOp "read"))) ∧
+  (∀ (R : CH) (s : BufS), s.readable = true → s.ok = false →
+    BC2.stepOp .next R s = (s, .error (BC2.initErr s))) ∧
+  (∀ (R : CH) (s : BufS), s.readable = true → s.ok = true →
+    BC2.stepOp .next R s =
+      match BC2.readlineRaw (-1) R s with
+      | (s1, .error e) => (s1, .error e)
+      | (s1, .ok []) => (s1, .error .stopIteration)
+      | (s1, .ok l) => (s1, .ok (.bytes l)))
+
+theorem iterNextCSpec_proven : IterNextCSpec := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro R s hr
+    simp [BC2.stepOp, BC2.iternext, BC2.bind_def, BC2.get_apply, hr, BC2.thr]
+  · intro R s hr hk
+    simp only [BC2.stepOp, BC2.iternext, BC2.bind_def, BC2.get_apply, hr, Bool.not_true,
+      Bool.false_eq_true, ite_false, BC2.pure_apply, BC2.checkInit_err R s hk]
+  · intro R s hr hk
+    simp only [BC2.stepOp, BC2.iternext, BC2.bind_def, BC2.get_apply, hr, Bool.not_true,
+      Bool.false_eq_true, ite_false, BC2.pure_apply, BC2.checkInit_ok R s hk]
+    rcases BC2.readlineRaw (-1) R s with ⟨s1, e | l⟩
+    · rfl
+    · cases l <;> simp [BC2.thr, BC2.pure_apply]
+
 /-! ## `close()` -/
 
 /-- `_io__Buffered_close_impl` (bufferedio.c:554-609, 3.15.2), with the `__context__` of what

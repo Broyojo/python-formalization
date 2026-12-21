@@ -1450,6 +1450,7 @@ pyio-buffered-c-flush-unlocked	proven	Modules/_io/bufferedio.c	_bufferedwriter_f
 pyio-buffered-c-flush-rewind	proven	Modules/_io/bufferedio.c	buffered_flush_and_rewind_unlocked
 pyio-buffered-c-flush	proven	Modules/_io/bufferedio.c	_io__Buffered_flush_impl
 pyio-buffered-c-blocked-write	proven	Modules/_io/bufferedio.c	_buffered_check_blocking_error,_set_BlockingIOError
+pyio-buffered-c-iternext	proven	Modules/_io/bufferedio.c	buffered_iternext
 pyio-buffered-c-close	proven	Modules/_io/bufferedio.c	_io__Buffered_close_impl
 pyio-buffered-c-close-twin	refuted	Modules/_io/bufferedio.c	_io__Buffered_close_impl,_BufferedIOMixin.close
 pyio-buffered-c-raw-pos	proven	Modules/_io/bufferedio.c	_buffered_raw_tell,_buffered_raw_seek
