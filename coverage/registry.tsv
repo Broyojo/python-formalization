@@ -1441,6 +1441,17 @@ pyio-bufferedrwpair-twins-narrow	proven	Modules/_io/bufferedio.c	_forward_call,b
 pyio-bufferedrwpair-init-twins	refuted	Modules/_io/bufferedio.c	_io_BufferedRWPair___init___impl,BufferedRWPair.__init__
 pyio-bufferediobase-c-readinto	proven	Modules/_io/bufferedio.c	_bufferediobase_readinto_generic,_io__BufferedIOBase_readinto_impl,_io__BufferedIOBase_readinto1_impl
 pyio-bufferediobase-c-stubs	proven	Modules/_io/bufferedio.c	bufferediobase_unsupported,_io__BufferedIOBase_detach_impl,_io__BufferedIOBase_read_impl,_io__BufferedIOBase_read1_impl,_io__BufferedIOBase_write_impl
+pyio-buffered-c-forward-attrs	proven	Modules/_io/bufferedio.c	_io__Buffered_name_get_impl,_io__Buffered_mode_get_impl,_io__Buffered_fileno_impl,_io__Buffered_isatty_impl
+pyio-buffered-c-forward-attrs-twins	proven	Modules/_io/bufferedio.c	_io__Buffered_name_get_impl,_io__Buffered_mode_get_impl,_io__Buffered_fileno_impl,_io__Buffered_isatty_impl,_BufferedIOMixin.name,_BufferedIOMixin.mode,_BufferedIOMixin.fileno,_BufferedIOMixin.isatty
+pyio-buffered-c-repr	proven	Modules/_io/bufferedio.c	buffered_repr
+pyio-buffered-c-sizeof	proven	Modules/_io/bufferedio.c	_io__Buffered___sizeof___impl
+pyio-buffered-c-dealloc-warn	proven	Modules/_io/bufferedio.c	_io__Buffered__dealloc_warn_impl
+pyio-buffered-c-flush-unlocked	proven	Modules/_io/bufferedio.c	_bufferedwriter_flush_unlocked,_set_BlockingIOError
+pyio-buffered-c-flush-rewind	proven	Modules/_io/bufferedio.c	buffered_flush_and_rewind_unlocked
+pyio-buffered-c-flush	proven	Modules/_io/bufferedio.c	_io__Buffered_flush_impl
+pyio-buffered-c-blocked-write	proven	Modules/_io/bufferedio.c	_buffered_check_blocking_error,_set_BlockingIOError
+pyio-buffered-c-close	proven	Modules/_io/bufferedio.c	_io__Buffered_close_impl
+pyio-buffered-c-close-twin	refuted	Modules/_io/bufferedio.c	_io__Buffered_close_impl,_BufferedIOMixin.close
 pyio-buffered-c-raw-pos	proven	Modules/_io/bufferedio.c	_buffered_raw_tell,_buffered_raw_seek
 pyio-buffered-c-tell	proven	Modules/_io/bufferedio.c	_io__Buffered_tell_impl
 pyio-buffered-c-tell-adjusted	refuted	Modules/_io/bufferedio.c	_io__Buffered_tell_impl

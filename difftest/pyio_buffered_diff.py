@@ -616,6 +616,9 @@ def gen_case(rng):
                                  "readline", "readline", "next"]
     if kind != 0:
         names += ["write"] * 5
+    if kind == 1:
+        # a writer's next() calls its readline(), IOBase's: self.read(1)
+        names += ["next"]
     ops = [gen_op(rng, rng.choice(names), size, key, data) for _ in range(rng.randint(1, 10))]
     if rng.random() < 0.3:
         ops.append({"op": "close"})

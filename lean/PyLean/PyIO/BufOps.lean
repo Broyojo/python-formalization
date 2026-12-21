@@ -33,8 +33,17 @@ def bufferediobaseReadinto (len : Nat) (one : Bool) : BM Val := do
   let _ ← wrapArg (argCInt len) (fun _ => bufferediobaseUnsupported (if one then "read1" else "read"))
   pure (Val.int 0)
 
-/-- `buffered_iternext`, bufferedio.c:1497-1538 (exact types only). -/
+/-- `next()` on the exact types. `BufferedReader` and `BufferedRandom` have
+`buffered_iternext` (bufferedio.c:2598, :2774; the body :1498-1538): `CHECK_INITIALIZED`
+(:1504), then `_buffered_readline(self, -1)` (:1508-1515); an empty line ends the iteration
+(:1532-1536): `NULL` with no exception, `StopIteration`. `BufferedWriter` has no `tp_iternext`
+of its own and inherits `iobase_iternext` (Modules/_io/iobase.c:689-703), with no
+`CHECK_INITIALIZED`: `self.readline()` is `_IOBase.readline` (iobase.c:569-677), which finds no
+`peek` (:577) and calls `self.read(1)`, `_io__BufferedIOBase_read_impl`'s
+`UnsupportedOperation('read')` (bufferedio.c:166-172), which propagates. -/
 def iternext : BM Val := do
+  let s ← get
+  if !s.readable then thr (unsupportedOp "read")
   checkInit
   let l ← readlineRaw (-1)
   if l = [] then thr .stopIteration else pure (Val.bytes l)
@@ -185,8 +194,12 @@ def stepC : Nat → BfOp → SM BufS Val
 
 namespace BP2
 
-/-- `IOBase.__next__` over the buffered `readline`, _pyio.py:559-563. -/
+/-- `IOBase.__next__` over `self.readline()`, _pyio.py:559-563: the buffered `readline` of a
+reader or random; a writer's is `IOBase.readline` (:513-553), which has no `peek` and calls
+`self.read(1)`: `BufferedIOBase.read`'s `UnsupportedOperation`. -/
 def next : PM Val := do
+  let s ← get
+  if s.kind = 1 then thr (unsupportedOp "BufferedWriter.read() not supported")
   let l ← readlineRaw none
   if l = [] then thr .stopIteration else pure (Val.bytes l)
 

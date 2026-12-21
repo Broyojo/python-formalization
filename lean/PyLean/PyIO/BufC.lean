@@ -980,23 +980,42 @@ def truncate (p : Option Int) : BM Val := do
       let _ ← attempt rawTell
       pure (.int v)
 
+/-- The result of `close()` from the flush's outcome `fl` and `raw.close()`'s `res`
+(bufferedio.c:591, :598-601, :607): a flush failure is chained by `_PyErr_ChainExceptions1`
+(the `__context__` of `raw.close()`'s exception when that raised too, else raised itself, and
+`res` dropped); otherwise `res`, the object `raw.close()` returned, or its exception. -/
+def closeChain (fl : Py Val) (res : Py Atom) : KRes :=
+  match fl, res with
+  | .error e1, .error e2 => .error { e := e2, ctx := some e1 }
+  | .error e1, .ok _ => .error { e := e1 }
+  | .ok _, .error e2 => .error { e := e2 }
+  | .ok _, .ok v => .ok (.atom v)
+
+/-- The part of `close()` after the flush, under the lock again (bufferedio.c:591-604):
+`raw.close()`, the buffer freed, `read_end = pos = 0`, and `closeChain`. -/
+def closeTail (fl : Py Val) : BM KRes := do
+  let res ← onRaw .close Raw.closeV
+  mod fun s => { s with hasBuf := false }
+  mod fun s => { s with readEnd := 0, pos := 0 }
+  pure (closeChain fl res)
+
 /-- `_io__Buffered_close_impl`, bufferedio.c:554-609 (3.15.2), with the `__context__` of
 what it raises (`KExc`, one level). `self->finalizing` is 0 for a call of `close()` (only
-`buffered_dealloc` sets it, :429), so the `_dealloc_warn` branch (:572-578) is not taken.
+`buffered_dealloc` sets it, :429), so the `_dealloc_warn` branch (:573-579) is not taken.
 
 * `CHECK_INITIALIZED` (:560), then `ENTER_BUFFERED` (:561-563): a re-entrant call is refused;
 * `IS_CLOSED` (:565, gh-138720: no buffer, else `buffered_closed`): an error, or closed, goes
-  to `end` (:566-570), which releases the lock and returns the error or `None`;
-* the lock is dropped around `_PyFile_Flush(self)` (:580-581: `self.flush()`, the type's
-  `flush`), then taken again (:582-584); a flush failure is taken out (:585-588);
-* `res = raw.close()` (:590), whatever the flush did; the buffer is freed (:592-595);
-* a flush failure is put back with `_PyErr_ChainExceptions1` (:597-600): it becomes the
+  to `end` (:566-571), which releases the lock and returns the error or `None`;
+* the lock is dropped around `_PyFile_Flush(self)` (:581-582: `self.flush()`, the type's
+  `flush`), then taken again (:583-585); a flush failure is taken out (:586-589);
+* `res = raw.close()` (:591), whatever the flush did; the buffer is freed (:593-596);
+* a flush failure is put back with `_PyErr_ChainExceptions1` (:598-601): it becomes the
   `__context__` of `raw.close()`'s exception when that raised too, else it is raised itself,
   and `res` is dropped; otherwise `res`, the object `raw.close()` returned, or its exception;
-* `read_end = 0`, `pos = 0` (:602-603), then `end` (:605-608).
+* `read_end = 0`, `pos = 0` (:603-604), then `end` (:606-609).
 
 The scripted callees raise fresh exceptions, and the flush failure is no longer being raised
-when `raw.close()` runs (taken out at :587), so `raw.close()`'s exception has no `__context__`
+when `raw.close()` runs (taken out at :588), so `raw.close()`'s exception has no `__context__`
 of its own. -/
 def closeK : BM KRes := do
   checkInit
@@ -1006,15 +1025,7 @@ def closeK : BM KRes := do
   | .ok true => pure (.ok .none)
   | .ok false =>
     let fl ← attempt flushMethod
-    locked do
-      let res ← onRaw .close Raw.closeV
-      mod fun s => { s with hasBuf := false }
-      mod fun s => { s with readEnd := 0, pos := 0 }
-      pure (match fl, res with
-        | .error e1, .error e2 => .error { e := e2, ctx := some e1 }
-        | .error e1, .ok _ => .error { e := e1 }
-        | .ok _, .error e2 => .error { e := e2 }
-        | .ok _, .ok v => .ok (.atom v))
+    locked (closeTail fl)
 
 /-- `close()` as a method call: `closeK` with the `__context__` left out. -/
 def close : BM Val := do
@@ -1066,6 +1077,50 @@ def writeLoop (b : List Nat) : Nat → Int → Int → BM (Int × Int)
       else writeLoop b fuel (written + n) (remaining - n)
     else pure (written, remaining)
 
+/-- `_buffered_check_blocking_error` (bufferedio.c:769-781): whether the exception being raised
+is an instance of `BlockingIOError`, by its class's MRO (`PyErr_GivenExceptionMatches`): its
+own class, or the class whose MRO the raw recorded with the raise (a subclass from
+`raw.write`). It changes nothing: the exception stays raised. -/
+def checkBlocking (e : PyExc) : BM Bool := do
+  let s ← get
+  pure (e.className == "BlockingIOError" ||
+    (match s.rawExc with
+     | some (e', mro) => e' == e && mro.contains "BlockingIOError"
+     | none => false))
+
+/-- The write path after `_bufferedwriter_flush_unlocked` failed with `e`, bufferedio.c:2131-2165:
+`_buffered_check_blocking_error` (:2132-2134): anything but a `BlockingIOError` propagates;
+otherwise the read buffer is dropped (:2135-2136), the unwritten bytes are shifted to the start
+(:2138-2145), and `b` is buffered whole (`PyErr_Clear`, :2148-2155) or as far as `avail` goes,
+raising a new `BlockingIOError(errno, msg, avail)` (`_set_BlockingIOError`, :2157-2165). -/
+def afterFlushErr (b : List Nat) (e : PyExc) : BM Val := do
+  let len : Int := b.length
+  let isBlocking ← checkBlocking e
+  if !isBlocking then thr e else
+  let s ← get
+  if s.readable then resetRead
+  let s ← get
+  bufCopy 0 (s.writeEnd - s.writePos)
+  let moved := slice s.buffer s.writePos.toNat (s.writeEnd - s.writePos).toNat
+  mod fun t => { t with buffer := writeAt t.buffer 0 moved }
+  mod fun t => { t with writeEnd := s.writeEnd - s.writePos, rawPos := s.rawPos - s.writePos }
+  mod fun t => { t with pos := s.pos - s.writePos, writePos := 0 }
+  let s ← get
+  let avail := s.size - s.writeEnd
+  if len ≤ avail then
+    bufCopy s.writeEnd len
+    mod fun s => { s with buffer := writeAt s.buffer s.writeEnd.toNat b }
+    mod fun s => { s with writeEnd := s.writeEnd + len, pos := s.pos + len }
+    pure (.int len)
+  else
+    -- `avail` is negative when a re-entered `__init__` shrank `buffer_size`: the
+    -- `memcpy` of :2158 gets a huge `size_t` length
+    if avail < 0 then corruptC
+    bufCopy s.writeEnd avail
+    mod fun s => { s with buffer := writeAt s.buffer s.writeEnd.toNat (b.take avail.toNat) }
+    mod fun s => { s with writeEnd := s.writeEnd + avail, pos := s.pos + avail }
+    thr (blocking avail)
+
 /-- The body of `_io_BufferedWriter_write_impl` under the lock, bufferedio.c:2100-2228. -/
 def writeLocked (b : List Nat) : BM Val := do
   let c ← isClosed
@@ -1085,38 +1140,7 @@ def writeLocked (b : List Nat) : BM Val := do
   else
     let r ← attempt flushUnlocked
     match r with
-    | .error e =>
-      -- `_buffered_check_blocking_error`, :769-781
-      let s ← get
-      -- the class test follows the MRO: a subclass from `raw.write` counts
-      let isBlocking : Bool := e.className == "BlockingIOError" ||
-        (match s.rawExc with
-         | some (e', mro) => e' == e && mro.contains "BlockingIOError"
-         | none => false)
-      if !isBlocking then thr e else
-      let s ← get
-      if s.readable then resetRead
-      let s ← get
-      bufCopy 0 (s.writeEnd - s.writePos)
-      let moved := slice s.buffer s.writePos.toNat (s.writeEnd - s.writePos).toNat
-      mod fun t => { t with buffer := writeAt t.buffer 0 moved }
-      mod fun t => { t with writeEnd := s.writeEnd - s.writePos, rawPos := s.rawPos - s.writePos }
-      mod fun t => { t with pos := s.pos - s.writePos, writePos := 0 }
-      let s ← get
-      let avail := s.size - s.writeEnd
-      if len ≤ avail then
-        bufCopy s.writeEnd len
-        mod fun s => { s with buffer := writeAt s.buffer s.writeEnd.toNat b }
-        mod fun s => { s with writeEnd := s.writeEnd + len, pos := s.pos + len }
-        pure (.int len)
-      else
-        -- `avail` is negative when a re-entered `__init__` shrank `buffer_size`: the
-        -- `memcpy` of :2158 gets a huge `size_t` length
-        if avail < 0 then corruptC
-        bufCopy s.writeEnd avail
-        mod fun s => { s with buffer := writeAt s.buffer s.writeEnd.toNat (b.take avail.toNat) }
-        mod fun s => { s with writeEnd := s.writeEnd + avail, pos := s.pos + avail }
-        thr (blocking avail)
+    | .error e => afterFlushErr b e
     | .ok () =>
       let s ← get
       let offset := rawOffset s
