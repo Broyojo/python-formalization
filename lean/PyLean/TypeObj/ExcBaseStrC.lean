@@ -27,7 +27,7 @@ which object in each branch:
   `:351`; `object.c:3162`). An `e.args = ...` inside an item's method drops only the exception's
   reference: the tuple, and so each of its items, stays alive for the whole loop, including the
   `%T` that `PyObject_Repr` formats for an item (`PyUnicodeWriter_WriteRepr`,
-  `tupleobject.c:332`). Python code has no name for that list and cannot drop its reference:
+  `tupleobject.c:332`). Python code has no name for that list and, without gc introspection, cannot drop its reference:
   dropping its own references to the tuple or the items (`del t`, `del g`) leaves the list's.
   After `tuple_repr` returns a `str` nothing reads the tuple.
 
@@ -54,7 +54,7 @@ freed comes back.
 * Outside the scope: a nested `repr(e)` (the `"(...)"` branch of `Py_ReprEnter`,
   `tupleobject.c:299-301`); the memory errors of `Py_ReprEnter` and `PyUnicodeWriter`; new
   references a method creates (they only keep objects alive longer); and the repr list's reference
-  reached through `gc.get_referrers` (gc introspection is a stated scope limit of the project). That
+  reached through `gc.get_referrers` (excluded by the entries' stated hypothesis: Doc/library/gc.rst:78-82, :175-179 say get_objects and get_referrers are for debugging only). That
   last route is real: on 3.15.2 under `-X dev`, a method of the first of two arguments that runs
   `for r in gc.get_referrers(t): if type(r) is list and any(x is t for x in r): r.clear()`, then
   `del g1, g2, t; e.args = (); return 1` crashes `str`, `repr` and `KeyError` `str` (SIGSEGV), so
@@ -415,7 +415,7 @@ state, whatever the items' methods do (`e.args` assignments, drops of any refere
 holds, the frame's `self` included): with no argument the result is the constant `""`; with two or
 more `tuple_repr`'s `Py_ReprEnter` holds the tuple and so its items (`tupleobject.c:298`,
 `object.c:3136`) until `Py_ReprLeave` (`tupleobject.c:346`, `:351`), and Python code cannot drop
-that reference (except through `gc.get_referrers`, outside the scope; see the module doc). With one
+that reference (except through `gc.get_referrers` or `gc.get_objects`, excluded by the stated hypothesis; see the module doc). With one
 argument there is no such statement: any reference besides `e.args` can be dropped by the method
 (`heldLone_ub`). -/
 def BaseExceptionStrNoCrashElse : Prop :=
