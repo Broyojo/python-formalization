@@ -3512,6 +3512,9 @@ typeobj-exc-capi-add-note	proven	Objects/exceptions.c	_PyException_AddNote
 typeobj-exc-str-no-crash	refuted	Objects/exceptions.c	BaseException_str
 typeobj-exc-repr-no-crash	refuted	Objects/exceptions.c	BaseException_repr
 typeobj-exc-keyerror-str-no-crash	refuted	Objects/exceptions.c	KeyError_str
+typeobj-exc-str-no-crash-else	proven	Objects/exceptions.c	BaseException_str
+typeobj-exc-repr-no-crash-else	proven	Objects/exceptions.c	BaseException_repr
+typeobj-exc-keyerror-str-no-crash-else	proven	Objects/exceptions.c	KeyError_str
 gen-send-ex-outcomes	proven	Objects/genobject.c	gen_send_ex,gen_send_ex2
 gen-send-stop-iteration	proven	Objects/genobject.c	gen_send,gen_set_stop_iteration
 gen-throw-current-outcomes	proven	Objects/genobject.c	gen_throw_current_exception,gen_set_stop_iteration
