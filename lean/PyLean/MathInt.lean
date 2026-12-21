@@ -34,6 +34,7 @@ import PyLean.MathInt.FltSinpi
 import PyLean.MathInt.FltLgammaRefl
 import PyLean.MathInt.FltFsumPaths
 import PyLean.MathInt.CmathProps
+import PyLean.MathInt.FltMinMax
 
 /-!
 Integer functions of `math.integer` (`Modules/mathintegermodule.c`, re-exported by
@@ -398,7 +399,19 @@ def entries : List Entry := [
     statement := "For k > 0: pow(a, -k, m) raises ValueError for m == 0; is 0 for abs(m) == 1; for abs(m) > 1 returns r with r*a**k == 1 (mod m) in the range of % m when gcd(a, m) == 1, and raises ValueError otherwise."
     source := "built-in pow() docs", status := .proven
     prop := ``PowNegExpInverse, thm := some ``powNegExpInverse_proven
-    notes := "The windowed exponentiation loop of long_pow is taken as a**e % c." }
+    notes := "The windowed exponentiation loop of long_pow is taken as a**e % c." },
+  { id := "mathint-fmax-fmin", pyFile := "Modules/mathmodule.c"
+    pyFns := ["math.fmax", "math.fmin"]
+    statement := "For every argument list and every C library whose fmax/fmin are IEEE 754-2008 maxNum/minNum: with other than two arguments both raise the TypeError of _PyArg_CheckPositional ('fmax expected 2 arguments, got n'); otherwise the conversion error of x (PyFloat_AsDouble, e.g. OverflowError for an int past the float range, the TypeError or exception of __float__/__index__), then of y, is raised unchanged; otherwise, with x, y the converted floats, fmax returns the larger and fmin the smaller of two non-NaN values (x for an equal nonzero pair, some zero for two zeros), the other argument when exactly one is a quiet NaN, and a NaN for two NaNs or a signaling NaN. The platform's own fmax/fmin (glibc 2.43, x86-64) meet the hypothesis."
+    source := "Doc/library/math.rst:158-179 (\"treating NaNs as missing data\"; the sign of a zero or NaN result of two zeros or NaNs is implementation-defined, C11 F.10.9.2-3); mathmodule.c:1094-1116; clinic/mathmodule.c.h:45-137", status := .proven
+    prop := ``FmaxFmin, thm := some ``fmaxFmin_proven
+    notes := "Scope limit: math_fmax_impl returns the C library's fmax(x, y), so which zero (fmax(-0.0, 0.0)) and which NaN come back is the platform's; on glibc 2.43/x86-64 equal zeros give y and two NaNs the first quieted, and glibcFmax/glibcFmin, which the theorem proves meet the hypothesis, are difftested bit for bit (difftest/mathint_sumprod_diff.py, NaN payloads and signaling NaNs included). Rejected wrong functions on 3.15.2: max(x, y) (max(nan, 1.0) is nan, math.fmax(nan, 1.0) is 1.0); x if x >= y else y (gives nan for (1.0, nan), fmax gives 1.0); min's analogue for fmin (min(nan, 1.0) is nan, fmin gives 1.0); converting y first (fmax(A(), B()) with both __float__ raising raises A's ValueError); returning a NaN for one quiet NaN (C23 fmaximum)." },
+  { id := "mathint-degrees-radians", pyFile := "Modules/mathmodule.c"
+    pyFns := ["math.degrees", "math.radians"]
+    statement := "For every argument object, degrees and radians raise the conversion error of PyFloat_AsDouble unchanged; otherwise, with x the converted float, the result is x * K rounded once for finite nonzero x (an infinity, without OverflowError, past the float range; a signed zero or subnormal below it), x itself for zeros and infinities, and the NaN x quieted (sign and payload kept), where K is radToDeg = 57.29577951308232 (0x404ca5dc1a63c1f8) or degToRad = 0.017453292519943295 (0x3f91df46a2529d39), each within half an ulp of the exact 180/pi and pi/180."
+    source := "Doc/library/math.rst:583-590 (\"Convert angle x from radians to degrees\", \"from degrees to radians\"); mathmodule.c:2435-2436, :2447-2469; Py_MATH_PI, Include/pymath.h:15", status := .proven
+    prop := ``DegreesRadians, thm := some ``degreesRadians_proven
+    notes := "The NaN case states the x86-64 SSE2 rule that mulsd returns a NaN operand quieted (a stated platform assumption, Intel SDM vol. 1 table 4-7); the difftest compares the bits. Rejected wrong functions on 3.15.2: x * 180 / pi (degrees(-482.1664994140733) is -27626.105439023482, that gives -27626.10543902348), x / (pi / 180) (804.3319008791655: 46084.82324811105 vs 46084.823248111046), x * pi / 180 (radians(-190.13172509917138) is -3.3184246154772827, that gives ...823), x / (180 / pi) (radians(-46.80609169528839): -0.8169204100731569 vs ...567); raising OverflowError like math_1 (degrees(1e308) is inf); a canonical NaN (copysign(1.0, degrees(-nan)) is -1.0); exact int arithmetic (radians(2**1024) raises OverflowError('int too large to convert to float'))." },
 ]
 
 end PyLean.MathInt

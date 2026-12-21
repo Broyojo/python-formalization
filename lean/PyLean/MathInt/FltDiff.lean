@@ -3,6 +3,7 @@ import PyLean.MathInt.FltFns
 import PyLean.MathInt.FltLog
 import PyLean.MathInt.FltGamma
 import PyLean.MathInt.FltSum
+import PyLean.MathInt.FltSumprod
 
 /-!
 Differential-testing handler for the `Modules/mathmodule.c` cases of `"mod": "mathint"`.
@@ -140,6 +141,22 @@ def encRet : Ret → Json
   | .intSub t n => Json.mkObj [("is", toJson n), ("fq", toJson t)]
   | .other t => Json.mkObj [("o", toJson t)]
 
+/-- A float bit for bit, NaN sign and payload included. -/
+def encBits (x : F64) : Json := toJson x.bits
+
+/-- `encRet` with floats bit for bit. -/
+def encRetB : Ret → Json
+  | .float x => Json.mkObj [("f", encBits x)]
+  | .floatSub t x => Json.mkObj [("fs", encBits x), ("fq", toJson t)]
+  | r => encRet r
+
+/-- An iterable: `{"noiter": tp}` for an object `PyObject_GetIter` rejects, else as `getIt`. -/
+def getPyIt (j : Json) (key : String) : Except String (Py It) := do
+  let o ← field j key
+  match o.getObjVal? "noiter" with
+  | .ok t => return .error (.typeError s!"'{← t.getStr?}' object is not iterable")
+  | .error _ => return .ok (← getIt j key)
+
 def encFlPair (p : F64 × F64) : Json := Json.arr #[encFl p.1, encFl p.2]
 def encFrexp (p : F64 × Int) : Json := Json.arr #[encFl p.1, toJson p.2]
 
@@ -169,8 +186,11 @@ def runFlt (fn : String) (j : Json) : Except String Json := do
   | "floor" => return encPy encRet (math_floor (← getArgF j "x"))
   | "ceil" => return encPy encRet (math_ceil (← getArgF j "x"))
   | "trunc" => return encPy encRet (math_trunc (← getArgF j "x"))
-  | "degrees" => return encPy encFl (math_degrees (← getArgF j "x"))
-  | "radians" => return encPy encFl (math_radians (← getArgF j "x"))
+  | "degrees" => return encPy encBits (math_degrees (← getArgF j "x"))
+  | "radians" => return encPy encBits (math_radians (← getArgF j "x"))
+  | "fmax" => return encPy encBits (math_fmax glibcFmax (← getArgs j "args"))
+  | "fmin" => return encPy encBits (math_fmin glibcFmin (← getArgs j "args"))
+  | "sumprod" => return encPy encRetB (math_sumprod (← getPyIt j "p") (← getPyIt j "q"))
   | "log" => return encPy encFl (math_log (platform1 Float.log) (← getArgs j "args"))
   | "log2" => return encPy encFl (math_log2 (platform1 Float.log2) (← getArgF j "x"))
   | "log10" => return encPy encFl (math_log10 (platform1 Float.log10) (← getArgF j "x"))

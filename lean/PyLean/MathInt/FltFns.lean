@@ -328,9 +328,85 @@ evaluates in `double`. -/
 def degToRad : F64 := F64.div piD c180
 def radToDeg : F64 := F64.div c180 piD
 
-/-- `math_degrees_impl`, mathmodule.c:2447-2452. -/
-def math_degrees (o : Arg) : Py F64 := do return F64.mul (← convDouble o) radToDeg
-/-- `math_radians_impl`, mathmodule.c:2464-2469. -/
-def math_radians (o : Arg) : Py F64 := do return F64.mul (← convDouble o) degToRad
+/-! ## NaN operands on the platform
+
+`F64.add` and `F64.mul` give the canonical quiet NaN for every NaN result, but Python exposes
+a NaN's sign and payload (`struct.pack`, `math.copysign`). The platform of 3.15.2 that the
+difftest runs on is x86-64 with SSE2 (glibc 2.43, GCC 15.2): `addsd`/`mulsd` return a NaN
+operand quieted (the first operand if both are NaNs), and an invalid operation (`inf - inf`,
+`0 * inf`) the default NaN `0xfff8000000000000` (Intel SDM vol. 1, 4.8.3.5, table 4-7, and
+4.8.3.7). This is a stated platform assumption; IEEE 754-2008 6.2.3 only recommends keeping
+the payload. -/
+
+/-- The quiet bit of a NaN (bit 51 of the fraction) is set. -/
+def isQuiet (x : F64) : Bool := (x.bits / 2 ^ 51) % 2 == 1
+
+/-- A signaling NaN: a NaN whose quiet bit is clear. -/
+def isSignaling (x : F64) : Bool := x.isNaN && !isQuiet x
+
+/-- A NaN quieted: its quiet bit set, sign and the rest of the payload kept. -/
+def quietNaN (x : F64) : F64 := if isQuiet x then x else F64.ofBits (x.bits + 2 ^ 51)
+
+/-- The default NaN of x86-64 SSE2 (the "real indefinite"). -/
+def defaultNaN : F64 := F64.ofBits 0xfff8000000000000
+
+/-- C `a * b` on the platform: `F64.mul`, with the NaN rules above. -/
+def x86Mul (a b : F64) : F64 :=
+  if a.isNaN then quietNaN a
+  else if b.isNaN then quietNaN b
+  else let r := F64.mul a b; if r.isNaN then defaultNaN else r
+
+/-- C `a + b` on the platform: `F64.add`, with the NaN rules above. -/
+def x86Add (a b : F64) : F64 :=
+  if a.isNaN then quietNaN a
+  else if b.isNaN then quietNaN b
+  else let r := F64.add a b; if r.isNaN then defaultNaN else r
+
+/-- `math_degrees_impl`, mathmodule.c:2447-2452: `PyFloat_FromDouble(x * radToDeg)`. The
+clinic wrapper (clinic/mathmodule.c.h:610-630) converts `x`. -/
+def math_degrees (o : Arg) : Py F64 := do return x86Mul (← convDouble o) radToDeg
+/-- `math_radians_impl`, mathmodule.c:2464-2469: `PyFloat_FromDouble(x * degToRad)`; clinic
+wrapper clinic/mathmodule.c.h:644-664. -/
+def math_radians (o : Arg) : Py F64 := do return x86Mul (← convDouble o) degToRad
+
+/-! ## `fmax`, `fmin` -/
+
+/-- The `fmax` of the platform 3.15.2 is difftested on (glibc 2.43, x86-64), as observed bit
+for bit through `math.fmax`: `y` unless `x > y` when neither argument is a NaN (so equal zeros
+give `y`, as `maxsd` does); the other argument when exactly one is a quiet NaN; otherwise
+(two NaNs, or a signaling NaN) the first NaN argument quieted, as `x + y` gives. -/
+def glibcFmax (x y : F64) : F64 :=
+  if x.isNaN || y.isNaN then
+    if (x.isNaN && y.isNaN) || isSignaling x || isSignaling y then
+      (if x.isNaN then quietNaN x else quietNaN y)
+    else if x.isNaN then y else x
+  else if F64.lt y x then x else y
+
+/-- The platform's `fmin`, observed the same way: `y` unless `x < y` (as `minsd`); NaNs as
+`glibcFmax`. -/
+def glibcFmin (x y : F64) : F64 :=
+  if x.isNaN || y.isNaN then
+    if (x.isNaN && y.isNaN) || isSignaling x || isSignaling y then
+      (if x.isNaN then quietNaN x else quietNaN y)
+    else if x.isNaN then y else x
+  else if F64.lt x y then x else y
+
+/-- `math.fmax`: the clinic wrapper clinic/mathmodule.c.h:45-84 (`_PyArg_CheckPositional`,
+then `x` and `y` converted in order, then `math_fmax_impl`, whose `-1.0` return with no
+error set is a value) and `math_fmax_impl`, mathmodule.c:1094-1099, `return fmax(x, y);`.
+The C library's `fmax` is the parameter `cfmax`. -/
+def math_fmax (cfmax : F64 → F64 → F64) (args : List Arg) : Py F64 := do
+  checkPositional "fmax" args.length 2 2
+  let x ← convDouble (args.getD 0 default)
+  let y ← convDouble (args.getD 1 default)
+  return cfmax x y
+
+/-- `math.fmin`: clinic/mathmodule.c.h:98-137 and `math_fmin_impl`, mathmodule.c:1111-1116,
+`return fmin(x, y);`. -/
+def math_fmin (cfmin : F64 → F64 → F64) (args : List Arg) : Py F64 := do
+  checkPositional "fmin" args.length 2 2
+  let x ← convDouble (args.getD 0 default)
+  let y ← convDouble (args.getD 1 default)
+  return cfmin x y
 
 end PyLean.MathInt

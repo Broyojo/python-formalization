@@ -397,6 +397,8 @@ def call(c):
         return getattr(math, fn)(build(c["x"]))
     if fn in ("floor", "ceil", "trunc"):
         return enc_ret(getattr(math, fn)(build(c["x"])))
+    if fn in ("degrees", "radians"):
+        return f2b(getattr(math, fn)(build(c["x"])))  # bit for bit, NaN payload included
     if fn in UNARY or fn in FUNC1:
         return enc_f(getattr(math, fn)(build(c["x"])))
     if fn == "log":
