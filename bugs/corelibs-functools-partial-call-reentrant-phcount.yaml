@@ -1,0 +1,91 @@
+id: corelibs-functools-partial-call-reentrant-phcount
+title: "partial_call reads phcount before the keyword merge and the stored args after it, so a re-entrant __setstate__ passes Placeholder on or reads past the call's arguments"
+priority: P2
+kind: crash
+module: corelibs
+files: [Modules/_functoolsmodule.c]
+functions: ["partial_call"]
+summary: |
+  partial_call (the tp_call path, used when the wrapped object has no vectorcall, for example an instance of a class with
+  __call__) reads pto_phcount = pto->phcount at :600 and checks the argument count against it. It then merges the stored
+  and the call keywords with PyDict_Merge at :623-628, which compares a call key with a stored key of the same hash and so
+  runs the __eq__ of a str subclass key. Only after that does it read pto->args (:634, :643) and pto->fn (:670). An __eq__
+  that calls p.__setstate__ with an ordinary, well-formed state therefore makes the merge loop at :645-660 combine the new
+  args with the old count. With an old count of 0 and new args (Placeholder, 1), the callee receives the Placeholder object
+  itself: p(10) calls f(Placeholder, 1, 10). With an old count of 1 and new args of many placeholders, the loop at :648
+  indexes the call's one-element argument tuple far past its end and the interpreter segfaults. The pure-Python
+  partial.__call__ reads _phcount, the merger and args before the merge (Lib/functools.py:381-384), so it passes the old
+  arguments: the twins disagree.
+likelihood: |
+  Low: it needs a str subclass keyword whose hash collides with a stored keyword and an __eq__ that calls __setstate__ on
+  the partial being called, and a wrapped object without vectorcall. But it is an out-of-bounds read from pure Python
+  with no tuple subclass and no threads, and no state is ever malformed: every state passed to __setstate__ is valid.
+maybe_intended: |
+  No. gh-154189 fixed the same re-entrancy in partial_vectorcall by holding references across the merge, and gh-163184
+  fixed partial_call's borrowed pto->fn; the count read before the merge is the remaining stale read in partial_call.
+reproducer: |
+  import subprocess, sys
+  from functools import partial, Placeholder
+  class Fn:
+      def __call__(self, *a, **k):
+          return a
+  fn = Fn()
+  p = partial(fn, 1, a=0)
+  class S(str):
+      def __hash__(self):
+          return str.__hash__(self)
+      def __eq__(self, o):
+          p.__setstate__((fn, (Placeholder, 1), {}, None))
+          return str.__eq__(self, o)
+  got = p(10, **{S('a'): 5})
+  print('callee got', got, got[0] is Placeholder)
+  crash = r"""
+  from functools import partial, Placeholder
+  class Fn:
+      def __call__(self, *a, **k):
+          return a
+  fn = Fn()
+  p = partial(fn, Placeholder, 1, a=0)
+  class S(str):
+      def __hash__(self):
+          return str.__hash__(self)
+      def __eq__(self, o):
+          p.__setstate__((fn, (Placeholder,) * 50000 + (1,), {}, None))
+          return str.__eq__(self, o)
+  print(len(p(10, **{S('a'): 5})))
+  """
+  r = subprocess.run([sys.executable, '-c', crash], capture_output=True, text=True, timeout=120)
+  print('subprocess exit', r.returncode)
+  if got[0] is Placeholder and r.returncode < 0:
+      print('REPRODUCED corelibs-functools-partial-call-reentrant-phcount')
+expected: |
+  The call uses one consistent view of the object: the count, the stored args and func read together (after the merge, or
+  all before it with references held), as partial.__call__ does. No Placeholder reaches the callee and no read past the
+  call's arguments.
+observed: |
+  python3 3.15.2: callee got (Placeholder, 1, 10) True; subprocess exit -11 (SIGSEGV). REPRODUCED.
+  main (3.16.0a1+dev, ~/pf/vendor/cpython-main/python.exe): subprocess exit -11. REPRODUCED.
+  Pure-Python twin (functools imported with _functools blocked): the same first call gives (1, 10).
+promised_by: |
+  No interpreter crash from pure Python; the C partial agrees with its documented pure-Python equivalent.
+cause: |
+  Modules/_functoolsmodule.c:599-605 read pto->phcount and check nargs against it; :608-629 merge the keywords with
+  PyDict_Merge, which can run Python code; :631-660 then read pto->args and index the call's args with j up to the number of
+  placeholders now stored, with no bound; :670 calls pto->fn as it is then.
+possible_fix: |
+  Do the keyword merge first and read pto->phcount, pto->args and pto->fn after it (with strong references), re-checking
+  nargs against the count; or take strong references to args and fn and the count together before the merge, as
+  partial_vectorcall does since gh-154189.
+duplicates:
+  issues: []
+  related: ["gh-163184 use-after-free in partial_call when the callee mutates the partial via __setstate__, closed: a borrowed pto->fn during the call, not the stale count before it",
+            "gh-154189 use-after-free: functools partial, closed: the same re-entrancy in partial_vectorcall, fixed by holding references",
+            "gh-157841 concurrent partial.__setstate__ crashes, free-threaded only"]
+  queries: ["gh search issues --repo python/cpython partial setstate eq crash", "gh search issues --repo python/cpython partial_call phcount",
+            "gh search issues --repo python/cpython partial reentrant setstate", "gh search issues --repo python/cpython partial keywords merge setstate",
+            "gh search issues --repo python/cpython functools partial placeholder segfault", "gh search issues --repo python/cpython partial_call use-after-free",
+            "gh search issues --repo python/cpython partial __setstate__ re-entrant", "gh issue view 163184", "gh issue view 154189",
+            "bugforge README: no match for functools.partial"]
+lean:
+  property: PyLean.CoreLibs.Functools.CRow.PartialCallTwinsReentrant
+  theorem: PyLean.CoreLibs.Functools.CRow.partialCallTwinsReentrant_refuted

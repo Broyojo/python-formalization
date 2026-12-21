@@ -6,6 +6,7 @@ import PyLean.CoreLibs.Functools.CompareProps
 import PyLean.CoreLibs.Functools.WrapProps
 import PyLean.CoreLibs.Functools.LruPtrProps
 import PyLean.CoreLibs.Functools.DescrProps
+import PyLean.CoreLibs.Functools.CPartialProps
 
 /-! Registry for the `Functools` area of CoreLibs: Lib/functools.py, Modules/_functoolsmodule.c, CPython 3.15.2. -/
 
@@ -14,6 +15,7 @@ namespace PyLean.CoreLibs.Functools
 open PyLean.Registry
 
 private def file := "Lib/functools.py"
+private def cfile := "Modules/_functoolsmodule.c"
 
 /-- `.open`: stated, on the mirror, not proven. -/
 def recencyOf (ks : List Nat) : List Nat :=
@@ -1204,7 +1206,41 @@ def entries : List Entry := [
     source := "Lib/functools.py:634-646"
     status := .proven
     prop := ``LruInfiniteMemo
-    thm := some ``lruInfiniteMemo_proven }
+    thm := some ``lruInfiniteMemo_proven },
+  { id := "corelibs-functools-c-partial-new"
+    pyFile := cfile
+    pyFns := ["partial_new", "_partial_new", "_partial_prepare_merger"]
+    statement := "partial(func, *args, **kw) builds the same object in C and Python (same func, args, keywords and placeholder count, or the same exception and message) for nested partials with placeholders, keyword overlap and keys whose __eq__ raises, when the wrapped partial has no __dict__, a right count and no __eq__ replaces its func; a partial with a __dict__ is kept unflattened; C reads past new_args exactly when 0 < pto_phcount < new_nargs and the stored tuple holds more than pto_phcount placeholders."
+    source := "twin agreement; no crash"
+    status := .proven
+    prop := ``CRow.PartialNewCTwins
+    thm := some ``CRow.partialNewCTwins_proven },
+  { id := "corelibs-functools-c-partial-new-in-bounds"
+    pyFile := cfile
+    pyFns := ["partial_new", "partial_setstate"]
+    statement := "partial_new reads only its own arguments, for every wrapped partial."
+    source := "no crash"
+    status := .refuted
+    prop := ``CRow.PartialNewInBounds
+    thm := some ``CRow.partialNewInBounds_refuted
+    bug := some "corelibs-partial-setstate-phcount" },
+  { id := "corelibs-functools-c-partial-call"
+    pyFile := cfile
+    pyFns := ["partial_call", "partial.__call__"]
+    statement := "Calling a partial makes the same call in C (partial_call) and Python (partial.__call__), or raises the same TypeError, and leaves the object as it was, for every placeholder pattern and overlapping or raising keyword keys, when the count is right and no __eq__ changes the object; C reads the count before the keyword merge and the stored arguments and func after it."
+    source := "twin agreement"
+    status := .proven
+    prop := ``CRow.PartialCallCTwins
+    thm := some ``CRow.partialCallCTwins_proven },
+  { id := "corelibs-functools-c-partial-call-reentrant"
+    pyFile := cfile
+    pyFns := ["partial_call", "partial_setstate", "partial.__call__"]
+    statement := "partial_call agrees with partial.__call__ even when a keyword key's __eq__ calls __setstate__ with a well-formed state."
+    source := "twin agreement; no crash"
+    status := .refuted
+    prop := ``CRow.PartialCallTwinsReentrant
+    thm := some ``CRow.partialCallTwinsReentrant_refuted
+    bug := some "corelibs-functools-partial-call-reentrant-phcount" }
 ]
 
 end PyLean.CoreLibs.Functools

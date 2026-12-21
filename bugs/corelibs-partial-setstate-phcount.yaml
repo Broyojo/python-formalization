@@ -4,7 +4,7 @@ priority: P1
 kind: crash
 module: corelibs
 files: [Modules/_functoolsmodule.c]
-functions: ["partial_setstate", "partial_call", "partial_vectorcall"]
+functions: ["partial_setstate", "partial_call", "partial_vectorcall", "partial_new"]
 summary: |
   partial_setstate walks the storage of the state's args tuple with PyTuple_GET_ITEM to check for a
   trailing Placeholder and to count placeholders (:821-832), and only then turns a tuple subclass into a
@@ -52,7 +52,10 @@ reproducer: |
   """
   r = subprocess.run([sys.executable, '-c', crash], capture_output=True, text=True, timeout=60)
   print('subprocess exit', r.returncode)
-  if silent == (1, 2) and r.returncode < 0:
+  crash_new = crash.replace("print(len(p(10)))", "print(len(partial(p, *range(5000)).args))")
+  r2 = subprocess.run([sys.executable, '-c', crash_new], capture_output=True, text=True, timeout=60)
+  print('partial_new subprocess exit', r2.returncode)
+  if silent == (1, 2) and r.returncode < 0 and r2.returncode < 0:
       print('REPRODUCED corelibs-partial-setstate-phcount')
 expected: |
   phcount describes the stored args in every path: either the count is taken after the conversion, or
@@ -65,6 +68,8 @@ observed: |
   arguments abort with stack smashing detected (exit -6). REPRODUCED. main (python 3.16.0a1+dev): REPRODUCED, the same
   code order at Modules/_functoolsmodule.c:916-938.
   python3 3.15.2: REPRODUCED. main (3.16.0a1+dev): REPRODUCED.
+  partial_new trusts the same count when it flattens such a partial: partial(p, *range(5000)) with 40000 stored placeholders
+  and a count of 1 reads new_args past its end in the merge loop at :269-271 and segfaults (exit -11) on 3.15.2 and on main.
 promised_by: |
   No interpreter crash from pure Python. The pure-Python twin has the same stale count but stays memory
   safe: it returns garbled arguments instead.
