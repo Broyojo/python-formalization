@@ -4,25 +4,25 @@ import PyLean.CoreLibs.Misc.Getopt.Props
 `getopt` and `gnu_getopt` raise only `GetoptError` for a `longopts` that is a `str` or a list of
 `str`: no `AssertionError` from `long_has_args`, no other exception, and the loops end (the model's
 fuel, one step per argument, never runs out). A `longopts` whose `list()` raises makes both raise
-that exception, a `GetoptError` with its `msg`, `opt` and `args` as they are.
+that exception; a `GetoptError` keeps its `msg`, `opt` and `args` as they are.
 -/
 
 namespace PyLean.CoreLibs.Misc.Getopt
 
 open PyLean
 
-/-- Docs of `GetoptError`: "This is raised when an unrecognized option is found in the argument
-list or when an option requiring an argument is given none", and the invariant that a parser
-neither hangs nor leaks an internal error. For every `args`, `shortopts`, environment and every
-`longopts` that is a `str` or a list of `str` (docs of `getopt`: "longopts, if specified, must be a
-list of strings", "If longopts is a string it gets treated as a list of a single element"), an
-exception from `getopt` or `gnu_getopt` is a `GetoptError`: no `AssertionError` from
-`long_has_args`, nothing else, and the loops end. For a `longopts` whose `list()` gives any items
-and then raises `e` (a non-iterable's `TypeError` and a `__class__` that raises in `isinstance`
-included), both raise `e`, whatever `args`, `shortopts` and the environment are: `list(longopts)`
-runs before any of them is read (Lib/getopt.py:79-82, 111-114). `e` is any `Err`: a `GetoptError`
-reaches the caller with the `msg`, `opt` and `args` it has, which need not be what `__init__` set,
-and another exception as itself. -/
+/-- Docs of `GetoptError`: "This is raised when an unrecognized option is found in the argument list
+or when an option requiring an argument is given none", and the invariant that a parser neither
+hangs nor leaks an internal error. For every `args`, `shortopts`, environment and every `longopts`
+that is a `str` or a list of `str` (docs of `getopt`: "longopts, if specified, must be a list of
+strings", "If longopts is a string it gets treated as a list of a single element"), an exception
+from `getopt` or `gnu_getopt` is a `GetoptError`: no `AssertionError` from `long_has_args`, nothing
+else, and the loops end. For a `longopts` whose `list()` gives any items and then raises `e` (a
+non-iterable's `TypeError` included, and a `__class__` whose lookup in `isinstance` raises something
+other than `AttributeError`), both raise `e`, whatever `args`, `shortopts` and the environment are:
+`list(longopts)` runs before any of them is read (Lib/getopt.py:79-82, 111-114). `e` is any `Err`: a
+`GetoptError` reaches the caller with the `msg`, `opt` and `args` it has, which need not be what
+`__init__` set, and another exception as itself. -/
 def OnlyGetoptError : Prop :=
   (∀ args s l lo, LongoptsGive l lo → ∀ e, getopt args s l = .error e → ∃ g, e = .getopt g) ∧
   (∀ args s l lo env, LongoptsGive l lo → ∀ e, gnuGetopt args s l env = .error e →

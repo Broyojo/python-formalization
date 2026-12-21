@@ -7,23 +7,25 @@ import PyLean.Core
 A `str` is its code points (`Str`), so lone surrogates (what `os.fsdecode` gives for undecodable
 bytes in `sys.argv`) are in scope. `-` is 45, `:` 58, `=` 61, `?` 63 and `+` 43.
 
-Scope: `args` is a list of `str` and `shortopts` a `str`. `longopts` is a `str` or any other
-object (`LongArg`), which `list()` turns into its items, all `str`, and then returns or raises
-after any of them: `iter()` (the `TypeError` of a non-iterable), `__next__`, `__len__` or
-`__length_hint__` can raise, and so can the `__class__` that `isinstance` looks up first, before
-any item. `os.environ.get("POSIXLY_CORRECT")` is an input (`env`). `args` and `env` are their
-values when `getopt` or `gnu_getopt` reads them, after `list(longopts)` has run
-(Lib/getopt.py:79-83, 111-130): an iteration that runs code can change the caller's `args` list
-or `os.environ`, and the model starts from what it left, with `args` still a list of `str`.
-`isinstance(longopts, str)` is true exactly for a `str`: an object whose `__class__` claims `str`
-(Lib/getopt.py:79, 111) is out of scope. `gettext` returns its argument: there is no `messages`
-catalog for the locale, as on a default install. Lib/getopt.py's globals (`GetoptError`, `_`, `os`
-and its functions), the builtins it uses (`isinstance`, `str`, `list`, `len`, `range`,
-`ValueError`, `Exception`) and `os.environ` itself are the ones a fresh import gives, also after
-`list(longopts)` has run: an iteration that rebinds one (as `getopt.GetoptError = KeyError` does) is out of scope,
-one that changes what `os.environ` holds is not. Subclasses of `str` and `list` that override
-methods are out of scope, and so are running out of memory or recursion depth (`MemoryError`,
-`RecursionError`) and exceptions from signal handlers, which any call can raise.
+Scope: `args` is a list of `str` and `shortopts` a `str`. `longopts` is a `str` or any other object
+(`LongArg`), which `list()` turns into its items, all `str`, and then returns or raises after any of
+them: `iter()` (the `TypeError` of a non-iterable), `__next__`, `__len__` or `__length_hint__` can
+raise, and so can the `__class__` that `isinstance` looks up first, before any item, with any
+exception but `AttributeError` (which `isinstance` ignores, so `list()` runs).
+`os.environ.get("POSIXLY_CORRECT")` is an input (`env`). `args` and `env` are their values when
+`getopt` or `gnu_getopt` reads them, after `list(longopts)` has run (Lib/getopt.py:79-83, 111-130):
+an iteration that runs code can change the caller's `args` list or `os.environ`, and the model
+starts from what it left, with `args` still a list of `str`. `isinstance(longopts, str)` is true
+exactly for a `str`: an object whose `__class__` claims `str` (Lib/getopt.py:79, 111) is out of
+scope. `gettext` returns its argument: there is no `messages` catalog for the locale, as on a
+default install. Lib/getopt.py's globals (`GetoptError`, `_`, `os` and its functions), the builtins
+it uses (`isinstance`, `str`, `list`, `len`, `range`, `ValueError`, `Exception`) and `os.environ`
+itself are the ones a fresh import gives, also after `list(longopts)` has run: an iteration that
+rebinds one or changes a class or function among them (as `getopt.GetoptError = KeyError` or a new
+`GetoptError.__init__` does) is out of scope, one that changes what `os.environ` holds is not.
+Subclasses of `str` and `list` that override methods are out of scope, and so are running out of
+memory or recursion depth (`MemoryError`, `RecursionError`) and exceptions from signal handlers,
+which any call can raise.
 
 What the functions raise is an `Err`: a `GetoptError` (`GErr`: its `msg`, `opt` and `args`), or
 another exception (`.py`, a `PyExc`: its class name and `str()`). Each `GetoptError` that
@@ -97,7 +99,8 @@ inductive Opt where
 /-- `longopts` as passed: a `str`, or another object, which `list()` turns into `items` and then
 returns (`stop = none`) or raises `e` (`stop = some e`), any exception: a `GetoptError` keeps its
 `msg`, `opt` and `args` (`.getopt`). A non-iterable raises `TypeError` before any item, and a
-`__class__` that raises in `isinstance` raises its exception before any item. -/
+`__class__` that raises in `isinstance` raises its exception before any item, unless it is an
+`AttributeError`, which `isinstance` ignores. -/
 inductive LongArg where
   | str (s : Str)
   | iter (items : List Str) (stop : Option Err)
