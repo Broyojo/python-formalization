@@ -1,0 +1,78 @@
+id: pyio-buffered-tell-offset-wrap
+title: "io.BufferedWriter/BufferedRandom.tell() wraps Py_off_t when the raw position is near 2**63 - 1 and silently returns 0; _pyio returns raw.tell() + buffered bytes"
+priority: P4
+kind: silent-wraparound
+module: pyio
+files: [Modules/_io/bufferedio.c, Lib/_pyio.py]
+functions: ["_io__Buffered_tell_impl", "BufferedWriter.tell"]
+summary: |
+  _io__Buffered_tell_impl computes `pos = _buffered_raw_tell(self); pos -= RAW_OFFSET(self);`
+  in Py_off_t (bufferedio.c:1341-1344). With bytes buffered for writing, RAW_OFFSET
+  (raw_pos - pos, :401-403) is negative (-k for k buffered bytes after a fast-path write,
+  :2110-2126), so the subtraction adds k. _buffered_raw_tell accepts any non-negative position
+  that fits Py_off_t (:784-802), so a raw stream whose tell() answers a position within k of
+  2**63 - 1 makes `pos -= RAW_OFFSET` overflow. CPython is built with -fno-strict-overflow
+  (configure.ac:2563-2565), so it wraps to a negative number, and the GH-95782 clamp
+  (:1346-1348, meant for a stale read buffer) turns it into 0: tell() reports position 0
+  with no error. _pyio's BufferedWriter.tell (Lib/_pyio.py:1317-1318) returns
+  raw.tell() + len(self._write_buf), the true position 2**63 + 9 in the reproducer.
+  _buffered_raw_tell and _buffered_raw_seek themselves do no arithmetic on the position, and
+  a reader's RAW_OFFSET is non-negative, so tell() of a BufferedReader cannot overflow.
+likelihood: |
+  Very low. It needs a raw stream reporting a position within the buffer size of 2**63 - 1,
+  which no regular file reaches (file systems cap sizes far below it); only a user RawIOBase
+  or an unusual device can. The effect is a silently wrong position, not a crash.
+maybe_intended: |
+  Unlikely to be intended: the code checks the raw position's range (:791-800) and then does
+  unchecked arithmetic on it; the clamp was added for a different cause (gh-95782, a negative
+  position from a stale read buffer) and hides the wrap. A fix may well be judged not worth it
+  given that real files cannot reach such positions.
+reproducer: |
+  import io, _pyio, sys, sysconfig
+  out = {}
+  for mod in (io, _pyio):
+      class Raw(mod.RawIOBase):
+          def writable(self): return True
+          def seekable(self): return True
+          def tell(self): return 2**63 - 1      # a valid Py_off_t position
+          def write(self, b): return len(b)
+      f = mod.BufferedWriter(Raw(), 16)
+      f.write(b"x" * 10)                         # buffered, not yet written
+      out[mod.__name__] = f.tell()
+      f.close()
+  print(sys.version.split()[0], out, "-fno-strict-overflow" in (sysconfig.get_config_var("CFLAGS") or ""))
+  if out["io"] == 0 and out["_pyio"] == 2**63 + 9:
+      print("REPRODUCED pyio-buffered-tell-offset-wrap")
+expected: |
+  tell() returns 2**63 + 9 (what _pyio returns), or raises OverflowError because the position
+  does not fit Py_off_t; never a silently wrong position.
+observed: |
+  python3 3.15.2 (pod, 2026-12-21): {'io': 0, '_pyio': 9223372036854775817}, CFLAGS has
+  -fno-strict-overflow. REPRODUCED. Raw positions 2**63-1 and 2**63-10 with 10 buffered
+  bytes both give 0 in io; 2**63-11 gives 2**63-1 (no overflow); BufferedRandom the same.
+  main (python.exe 3.16.0a2+dev c76d734, 2026-12-21): identical. REPRODUCED.
+promised_by: |
+  Doc/library/io.rst (IOBase.tell: "Return the current stream position"); twin agreement with
+  Lib/_pyio.py:1317-1318; invariant: no silent wraparound of a checked value.
+cause: |
+  Modules/_io/bufferedio.c:1344 (`pos -= RAW_OFFSET(self);` with no overflow check) after
+  :1341 (_buffered_raw_tell accepts any non-negative Py_off_t, :791-800), and the clamp
+  :1346-1348 that maps the wrapped negative value to 0.
+possible_fix: |
+  Check for overflow before subtracting (e.g. if RAW_OFFSET < 0 and pos > PY_OFF_T_MAX +
+  RAW_OFFSET, raise OverflowError("position too large")), or compute in PyLong when the
+  result would leave Py_off_t.
+duplicates:
+  status: new
+  issues: []
+  queries: ["gh search issues --repo python/cpython (unquoted words, 2026-12-21): BufferedWriter tell overflow;
+            buffered tell wrap; RAW_OFFSET; BufferedWriter tell returns 0; tell negative position clamp buffered;
+            95782; bufferedio tell large; BufferedRandom tell wrong position",
+            "results read: gh-95782 (closed, 'Negative _io.BufferedReader.tell', the origin of the clamp: a stale
+            read buffer, not an overflow); gh-80592 (append+read mode tell out of sync, different cause);
+            gh-107158, gh-56325, gh-74415 (performance / seek inside buffer / lseek count); none is this wrap",
+            "bugforge README: no bufferedio entries (only wave.Wave_write.tell, unrelated)"]
+  related: ["gh-95782 (the GH-95782 clamp that turns the wrapped value into 0)"]
+lean:
+  property: PyLean.PyIO.TellAdjusted
+  theorem: PyLean.PyIO.tellAdjusted_refuted

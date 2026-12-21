@@ -63,6 +63,8 @@ observed: |
   main (python.exe 3.16.0a1+dev): identical. REPRODUCED.
   main (python.exe 3.16.0a2+dev c76d734, 2026-12-21), with the BufferedRWPair case: identical.
   REPRODUCED.
+  Rerun 2026-12-21 after the Lean counterexample was redone against the real _pyio
+  constructors: python3 3.15.2 and main (3.16.0a2+dev c76d734) both print REPRODUCED.
 promised_by: |
   Twin agreement between Modules/_io/bufferedio.c and Lib/_pyio.py.
 cause: |
@@ -87,4 +89,4 @@ duplicates:
 lean:
   property: PyLean.PyIO.ReaderInitTwins
   theorem: PyLean.PyIO.readerInitTwins_refuted
-  also_refuted: "PyLean.PyIO.RWPairInitTwins (rwPairInitTwins_refuted): BufferedRWPair.__init__ over a reader whose readable() answers 1 (C UnsupportedOperation, _pyio accepted); PyLean.PyIO.BaseChecksTwins (baseChecksTwins_refuted): the same check called directly, IOBase._checkSeekable() over a seekable() returning 1 (C UnsupportedOperation, _pyio None); C also returns True where _pyio returns None for a True answer (pyio-base-checks)"
+  also_refuted: "PyLean.PyIO.RWPairInitTwins (rwPairInitTwins_refuted): BufferedRWPair.__init__ over a reader whose readable() answers 1 every time it is asked (twice: by the pair and by the reader's constructor) and a writer answering True, against _pyio with its real BufferedReader/BufferedWriter constructors (pyPairInitReal, Pair.pyConstruct: the truth tests of Lib/_pyio.py:1052, :1248) (C UnsupportedOperation, _pyio accepted); PyLean.PyIO.BaseChecksTwins (baseChecksTwins_refuted): the same check called directly, IOBase._checkSeekable() over a seekable() returning 1 (C UnsupportedOperation, _pyio None); C also returns True where _pyio returns None for a True answer (pyio-base-checks)"
