@@ -62,9 +62,15 @@ theorem indexResultIsInt_proven : IndexResultIsInt := by
           cases hx : intOf w1 x with
           | none => simp [hx, typeErr, raiseC] at h
           | some j =>
-            simp [hx] at h
-            obtain ⟨rfl, rfl⟩ := h
-            exact ⟨j, hx⟩
+            by_cases ht : typeOf w1 x = B.int
+            · simp [hx, ht] at h
+              obtain ⟨rfl, rfl⟩ := h
+              exact ⟨j, hx⟩
+            · cases hw : w1.warnError
+              · simp [hx, ht, hw, warnC] at h
+                obtain ⟨rfl, rfl⟩ := h
+                exact ⟨j, hx⟩
+              · simp [hx, ht, hw, warnC] at h
 
 /-- **`PyNumber_AsSsize_t` clips or raises**: with `err = NULL` the result is in `Py_ssize_t`
 range and has the sign of the input, with `err` set an out-of-range index raises `err`. -/

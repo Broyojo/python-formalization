@@ -17,6 +17,7 @@ import PyLean.TypeObj.PropsGetstate
 import PyLean.TypeObj.PropsExact3
 import PyLean.TypeObj.PropsAbstractInst
 import PyLean.TypeObj.PropsAbstractBuf
+import PyLean.TypeObj.PropsAbstractSeq2
 
 /-!
 The data model: `Objects/typeobject.c`, `Objects/object.c`, `Objects/abstract.c`,
@@ -174,7 +175,67 @@ def abstractEntries : List Entry := [
   p "abstract-recursive-issubclass-exact" ab ["recursive_issubclass", "check_class"]
     "recursive_issubclass: two classes use PyType_IsSubtype; else check_class(derived) with the arg 1 message, check_class(cls) with the arg 2 message unless cls is a union, then abstract_issubclass."
     "abstract.c:2587-2600, :2712-2729"
-    ``RecursiveIssubclassExact ``recursiveIssubclassExact_proven ]
+    ``RecursiveIssubclassExact ``recursiveIssubclassExact_proven,
+  p "abstract-index-exact" ab ["_PyNumber_Index", "PyNumber_Index", "PyIndex_Check"]
+    "PyIndex_Check is tp_as_number with nb_index. _PyNumber_Index, every branch: an int (or subclass, or bool) as it is with no call; no nb_index is the 'cannot be interpreted as an integer' TypeError; nb_index's exception propagates; a non-int result is the '%T.__index__() must return an int, not %T' TypeError; an exact int is returned; a strict subclass raises the DeprecationWarning (an exception under an 'error' filter) and is otherwise returned. PyNumber_Index copies a non-exact result to an exact int."
+    "abstract.c:1397-1401, :1409-1449, :1455-1463"
+    ``IndexExact ``indexExact_proven
+    "Wrong functions rejected on 3.15.2 (zz checks with A.__index__ returning IS(5), IS(int)): no warning (simplefilter('error'): operator.index(A()) raises DeprecationWarning); TypeError for a subclass result (ignore: operator.index(A()) == 5); PyNumber_Index without the copy (type(operator.index(A())) is int, while _PyNumber_Index via ctypes returns IS); calling __index__ on an int subclass (J(int) with __index__ -> 99: operator.index(J(7)) == 7). Scope: the warnings machinery is the filter action only (World.warnError); a replaced warnings.showwarning is not modelled.",
+  p "abstract-number-long-exact" ab ["PyNumber_Long"]
+    "PyNumber_Long, every branch in order: an exact int as it is; nb_int (its exception propagates, a non-int result is the '%T.__int__() must return an int, not %T' TypeError, an exact int returned, a strict subclass raising the DeprecationWarning under 'error' and otherwise copied); nb_index through PyNumber_Index; a str through PyLong_FromUnicodeObject(o, 10); bytes and bytearray through _PyLong_FromBytes; else the 'int() argument must be a string, a bytes-like object or a real number' TypeError."
+    "abstract.c:1518-1599"
+    ``LongExact ``longExact_proven
+    "Wrong functions rejected on 3.15.2: __index__ before __int__ (int(B2()) == 1 with __int__ -> 1, __index__ -> 2); no copy of a subclass result (type(int(C())) is int for __int__ -> True, and DeprecationWarning under 'error'); exact-int test replaced by PyLong_Check (J(int) with __int__ -> 42: int(J(7)) == 42); %R untruncated (int(SS('zz')) with a 230-char __repr__ gives a 200-char repr). The callees PyLong_FromUnicodeObject and _PyLong_FromBytes are longobject.c rows: here the str parser covers ASCII text without '_' (other text is a gap) and bytes parsing is a gap.",
+  p "abstract-number-float-exact" ab ["PyNumber_Float"]
+    "PyNumber_Float, every branch in order: an exact float as it is; nb_float (exception propagates, exact float returned, other non-float the '%T.__float__() must return a float, not %T' TypeError, a strict subclass raising the DeprecationWarning under 'error' and otherwise copied); nb_index through _PyNumber_Index and PyLong_AsDouble (OverflowError past the double range); a float subclass with no nb_float copied; else PyFloat_FromString."
+    "abstract.c:1601-1658"
+    ``FloatExact ``floatExact_proven
+    "Wrong functions rejected on 3.15.2: subclass result returned as is (type(float(Bf())) is float for __float__ -> FS(1.5); DeprecationWarning under 'error'); __index__ before __float__ (float(Bi()) == 1.25 with __float__ -> 1.25, __index__ -> 7); no overflow check on the __index__ value (float(E()) with __index__ -> 2**1024 raises OverflowError 'int too large to convert to float'); a float subclass skipping its __float__ (float(G(0.5)) == 9.5).",
+  p "abstract-to-base-exact" ab ["PyNumber_ToBase"]
+    "PyNumber_ToBase: a base other than 2, 8, 10, 16 is the SystemError before n is looked at; otherwise _PyNumber_Index(n) (its error propagating) and _PyLong_Format: decimal text with the 4300-digit ValueError for base 10, else sign, 0b/0o/0x, lower-case digits."
+    "abstract.c:1661-1675"
+    ``ToBaseExact ``toBaseExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes PyNumber_ToBase): base checked after the index (ToBase(object(), 3) is the SystemError, not a TypeError); sign after the prefix (hex(-31) == '-0x1f'); upper-case digits (hex(255) == '0xff'); no digit limit in base 10 (ToBase(10**5000, 10) is the ValueError).",
+  p "abstract-number-check-exact" ab ["PyNumber_Check"]
+    "PyNumber_Check is true exactly when the type has tp_as_number with nb_index, nb_int or nb_float."
+    "abstract.c:912-919"
+    ``NumberCheckExact ``numberCheckExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes PyNumber_Check): any tp_as_number (PyNumber_Check('') == 0, str has nb_remainder); nb_index only (PyNumber_Check(1.5) == 1); nb_int omitted (a class with only __int__ gives 1). Scope: the model has no complex type, so the PyComplex_Check disjunct is always false here.",
+  p "abstract-ternary-op-exact" ab ["ternary_op", "PyNumber_Power", "_PyNumber_PowerNoMod"]
+    "ternary_op, every branch: v's and w's nb_power (w's dropped for the same type or slot; a subtype's first, then cleared) called as slot(v, w, z) until one answers other than NotImplemented or raises; then z's nb_power read after the calls, skipped when it equals slotv or the remaining slotw; then the TypeError with two names for z None, three otherwise, read last. PyNumber_Power uses '** or pow()', _PyNumber_PowerNoMod passes None."
+    "abstract.c:1029-1121, :1199-1209"
+    ``TernaryOpExact ``ternaryOpExact_proven
+    "Wrong functions rejected on 3.15.2: left operand always first (pow(PA(), PB()) with PB(PA) runs PB.__rpow__ and answers 'rb'); type names read before the calls (PC.__rpow__ renames PA to PA2 before declining: the message names 'PA2'); two names for any z (pow(2, 3, Z()) names 'int', 'int', 'Z'); z's slot never tried or tried for None (pow(PA(), 2, None) names two types).",
+  p "abstract-issubclass-exact" ab ["object_issubclass"]
+    "object_issubclass, every branch in order: exact type cls answers true for derived is cls, else recursive_issubclass; a union becomes its args tuple; a tuple is any, stopping at the first true or exception; otherwise __subclasscheck__ on type(cls) decides through the truth of its result (lookup and call errors propagate), and with no checker recursive_issubclass."
+    "abstract.c:2731-2788"
+    ``IssubclassExact ``issubclassExact_proven
+    "Wrong functions rejected on 3.15.2: tuple searched out of order or with errors swallowed (issubclass(int, (RR, int)) raises the checker's ValueError, issubclass(int, (int, RR)) is True); checker result taken only as a bool (M.__subclasscheck__ returning 1: issubclass(int, P) is True); unions not expanded (issubclass(bool, int | str) is True); nested tuples flattened only one level (issubclass(bool, ((str, (int,)),)) is True); a non-class arg 1 accepted (issubclass(1, R) raises 'issubclass() arg 1 must be a class').",
+  p "abstract-seq-size-exact" ab ["PySequence_Size", "PySequence_Check"]
+    "PySequence_Check is false for a dict (or subclass) and otherwise tp_as_sequence with sq_item. PySequence_Size calls sq_length when present; otherwise '%.200s is not a sequence' with mp_length, else 'object of type '%.200s' has no len()'."
+    "abstract.c:1680-1710"
+    ``SequenceSizeExact ``sequenceSizeExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): PyObject_Size semantics (PySequence_Size({}) is 'dict is not a sequence'); no dict test (PySequence_Check(D()) == 0 for a dict subclass with __getitem__); __len__'s result unchecked (a __len__ of -1 gives ValueError '__len__() should return >= 0'); one message for both refusals (PySequence_Size(3) is 'has no len()').",
+  p "abstract-seq-concat-exact" ab ["PySequence_Concat"]
+    "PySequence_Concat: the left operand's sq_concat, final; else, only for two sequences, the + number slots in binary_op1 order; a declined or impossible + is ''%.200s' object can't be concatenated' with the name read after the calls."
+    "abstract.c:1720-1744"
+    ``SequenceConcatExact ``sequenceConcatExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): fallback without the two-sequence test (Concat(Sq(), 3) is the TypeError though Sq.__add__ answers); the name read before the calls (Ren.__add__ renames the class: the message says 'Ren2'); the right operand's sq_concat used (Concat(3, [1]) is ''int' object can't be concatenated').",
+  p "abstract-seq-repeat-exact" ab ["PySequence_Repeat"]
+    "PySequence_Repeat: sq_repeat with the Py_ssize_t count, final; else for a sequence the * number slots in binary_op1 order on (o, int(count)); a declined or impossible * is ''%.200s' object can't be repeated'."
+    "abstract.c:1746-1775"
+    ``SequenceRepeatExact ``sequenceRepeatExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): fallback for a non-sequence (Repeat(OnlyMul(), 2) is the TypeError); the count not passed as an int (Repeat(Sq(), 3) gives ('mul', 'int', 3)); the count clamped or rejected when negative (Repeat([1], -1) == []); str overflow (Repeat('ab', 2**62) is OverflowError 'repeated string is too long').",
+  p "abstract-seq-inplace-concat-exact" ab ["PySequence_InPlaceConcat"]
+    "PySequence_InPlaceConcat: sq_inplace_concat, else sq_concat, final; else for two sequences nb_inplace_add then the + slots in binary_op1 order; a declined or impossible += is ''%.200s' object can't be concatenated'."
+    "abstract.c:1777-1804"
+    ``SequenceInPlaceConcatExact ``sequenceInPlaceConcatExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): sq_concat before sq_inplace_concat (t = [1]; InPlaceConcat(t, [2]) is t and t == [1, 2]); __iadd__ skipped in the fallback (InPlaceConcat(Sq(), [1]) == 'iadded'); no sq_concat step (InPlaceConcat((1,), (2,)) == (1, 2)).",
+  p "abstract-seq-inplace-repeat-exact" ab ["PySequence_InPlaceRepeat"]
+    "PySequence_InPlaceRepeat: sq_inplace_repeat, else sq_repeat, final; else for a sequence nb_inplace_multiply then the * slots in binary_op1 order on (o, int(count)); a declined or impossible *= is ''%.200s' object can't be repeated'."
+    "abstract.c:1806-1838"
+    ``SequenceInPlaceRepeatExact ``sequenceInPlaceRepeatExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): a new list instead of in place (t = [1]; InPlaceRepeat(t, 2) is t and t == [1, 1]); __imul__ skipped (InPlaceRepeat(Sq(), 2) == 'imul'); fallback for a non-sequence (InPlaceRepeat(OnlyMul(), 2) is the TypeError)." ]
 
 def entries : List Entry := [
   -- C3

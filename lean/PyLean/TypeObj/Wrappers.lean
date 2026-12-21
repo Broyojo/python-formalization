@@ -82,57 +82,7 @@ def pyMappingHasKeyWithError (rt : Rt) (o k : Val) : M Bool := do
 def pyMappingHasKey (rt : Rt) (o k : Val) : M Bool :=
   tryM (pyMappingHasKeyWithError rt o k) (fun _ => pure false)
 
-/-- `PySequence_Concat`, `Objects/abstract.c:1721`. -/
-def pySequenceConcat (rt : Rt) (s o : Val) : M Val := do
-  let w ← getW
-  let fail : M Val := typeErr s!"'{trunc 200 (typeName w s)}' object can't be concatenated"
-  match slotIn w s .sq_concat with
-  | some f => callSqConcat rt f s o
-  | none =>
-    if pySequenceCheck w s && pySequenceCheck w o then
-      match ← binaryOp1 rt s o .nb_add with
-      | .notImpl => fail
-      | r => pure r
-    else fail
-
-/-- `PySequence_Repeat`, `Objects/abstract.c:1747`. -/
-def pySequenceRepeat (rt : Rt) (o : Val) (count : Int) : M Val := do
-  let w ← getW
-  let fail : M Val := typeErr s!"'{trunc 200 (typeName w o)}' object can't be repeated"
-  match slotIn w o .sq_repeat with
-  | some f => callSqRepeat f o count
-  | none =>
-    if pySequenceCheck w o then
-      match ← binaryOp1 rt o (.int count) .nb_multiply with
-      | .notImpl => fail
-      | r => pure r
-    else fail
-
-/-- `PySequence_InPlaceConcat`, `Objects/abstract.c:1778`. -/
-def pySequenceInPlaceConcat (rt : Rt) (s o : Val) : M Val := do
-  let w ← getW
-  let fail : M Val := typeErr s!"'{trunc 200 (typeName w s)}' object can't be concatenated"
-  match slotIn w s .sq_inplace_concat, slotIn w s .sq_concat with
-  | some f, _ | none, some f => callSqConcat rt f s o
-  | none, none =>
-    if pySequenceCheck w s && pySequenceCheck w o then
-      match ← binaryIop1 rt s o .nb_inplace_add .nb_add with
-      | .notImpl => fail
-      | r => pure r
-    else fail
-
-/-- `PySequence_InPlaceRepeat`, `Objects/abstract.c:1807`. -/
-def pySequenceInPlaceRepeat (rt : Rt) (o : Val) (count : Int) : M Val := do
-  let w ← getW
-  let fail : M Val := typeErr s!"'{trunc 200 (typeName w o)}' object can't be repeated"
-  match slotIn w o .sq_inplace_repeat, slotIn w o .sq_repeat with
-  | some f, _ | none, some f => callSqRepeat f o count
-  | none, none =>
-    if pySequenceCheck w o then
-      match ← binaryIop1 rt o (.int count) .nb_inplace_multiply .nb_multiply with
-      | .notImpl => fail
-      | r => pure r
-    else fail
+-- `PySequence_Concat`, `PySequence_Repeat` and their in-place forms are in `Protocol.lean`.
 
 /-- `PySequence_Fast`, `Objects/abstract.c:2104`. -/
 def pySequenceFast (rt : Rt) (v : Val) (m : String) : M Val := do

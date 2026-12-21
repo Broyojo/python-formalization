@@ -352,7 +352,7 @@ theorem inPlacePowerExact_proven : InPlacePowerExact := by
   intro rt v u z w
   refine ⟨rfl, rfl, fun h0 h1 h2 h3 => ?_⟩
   simp only [pyNumberInPlacePower, ternaryIop, M.bind_app, getW_app, h0, M.pure_app]
-  unfold ternaryOp
+  unfold ternaryOp ternaryOpW ternaryOpZ
   by_cases hz : z.is .none = true
   · simp [h1, h2, h3, hz, binopMsg, typeErr, raiseC]
   · simp [h1, h2, h3, hz, typeErr, raiseC]

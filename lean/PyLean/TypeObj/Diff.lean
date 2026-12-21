@@ -153,7 +153,11 @@ def run (fn : String) (j : Json) : Except String Json := do
     let codes ← (← (← field j "codes").getArr?).mapM fun b => do
       (← b.getArr?).toList.mapM parseStmt
     let main ← (← (← field j "main").getArr?).toList.mapM parseStmt
-    pure (Json.mkObj [("ok", toJson (runScenario codes main))])
+    -- `"warn": "error"` runs the scenario under `warnings.simplefilter("error")`.
+    let warnError := match j.getObjValAs? String "warn" with
+      | .ok "error" => true
+      | _ => false
+    pure (Json.mkObj [("ok", toJson (runScenario codes main warnError))])
   | "fromspec_sizes" =>
     let e ← getInt j "extra"
     let sp ← getInt j "spec"

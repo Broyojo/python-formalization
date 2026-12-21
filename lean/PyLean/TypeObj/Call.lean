@@ -1126,6 +1126,31 @@ def descrReduce (self : Val) : M Val := do
   | some (o, nm) => reduceToGetattr (.obj o) (.str nm)
   | none => gap%
 
+/-- Harness: the `Objects/abstract.c` functions the difftest calls through `ctypes`, with the
+`ctypes` conversions: `py_object` results as they are, `int` and `Py_ssize_t` results as `int`.
+`ctypes.PyDLL` raises the exception the function left set. -/
+def capiCall (rt : Rt) (n : String) (args : List Val) : M Val := do
+  let w ← getW
+  let flag (b : Bool) : Val := .int (if b then 1 else 0)
+  match n, args with
+  | "PyNumber_Index", [o] => pyNumberIndexObj rt o
+  | "_PyNumber_Index", [o] => numberIndex rt o
+  | "PyNumber_Long", [o] => pyNumberLong rt o
+  | "PyNumber_Float", [o] => pyNumberFloat rt o
+  | "PyNumber_ToBase", [o, b] => pyNumberToBase rt o ((intOf w b).getD 0)
+  | "PyNumber_Power", [a, b, c] => pyNumberPower rt a b c
+  | "PyNumber_Check", [o] => pure (flag (pyNumberCheck w o))
+  | "PyIndex_Check", [o] => pure (flag (indexCheck w o))
+  | "PySequence_Check", [o] => pure (flag (pySequenceCheck w o))
+  | "PySequence_Size", [o] => .int <$> pySequenceSize rt o
+  | "PySequence_Concat", [a, b] => pySequenceConcat rt a b
+  | "PySequence_InPlaceConcat", [a, b] => pySequenceInPlaceConcat rt a b
+  | "PySequence_Repeat", [a, c] => pySequenceRepeat rt a ((intOf w c).getD 0)
+  | "PySequence_InPlaceRepeat", [a, c] => pySequenceInPlaceRepeat rt a ((intOf w c).getD 0)
+  | "PyObject_IsSubclass", [a, c] => flag <$> pyIsSubclass rt a c
+  | "PyObject_IsInstance", [a, c] => flag <$> pyIsInstance rt a c
+  | _, _ => gapAt s!"capi:{n}"
+
 /-- Call a `Builtin`. `self` is `m_self`; methods receive their instance there. -/
 def callBuiltin (rt : Rt) (b : Builtin) (self : Option Val) (args : List Val) (kw : Kw)
     (owner : Option Addr := none) : M Val := do
@@ -1324,6 +1349,7 @@ def callBuiltin (rt : Rt) (b : Builtin) (self : Option Val) (args : List Val) (k
     match args with
     | [o] => .int <$> rt.hash o
     | _ => typeErr s!"hash() takes exactly one argument ({args.length} given)"
+  | .capi n => capiCall rt n args
   | .hashProbe =>
     match args with
     | [o] =>

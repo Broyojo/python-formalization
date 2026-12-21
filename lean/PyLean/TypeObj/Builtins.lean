@@ -227,13 +227,21 @@ def bootstrap : M Unit := do
     let w ← getW
     modType t fun d => { d with slots := setSlot d.slots .tp_new (resolveNew w r) }
 
+/-- The `Objects/abstract.c` functions the difftest calls through `ctypes` (`capiCall`). -/
+def capiNames : List Name :=
+  ["PyNumber_Index", "_PyNumber_Index", "PyNumber_Long", "PyNumber_Float", "PyNumber_ToBase",
+   "PyNumber_Power", "PyNumber_Check", "PyIndex_Check", "PySequence_Check", "PySequence_Size",
+   "PySequence_Concat", "PySequence_InPlaceConcat", "PySequence_Repeat",
+   "PySequence_InPlaceRepeat", "PyObject_IsSubclass", "PyObject_IsInstance"]
+
 /-- The names of `builtins` this model provides. -/
 def builtinFunctions : List (Name × Builtin) :=
   [("isinstance", .isinstance), ("issubclass", .issubclass), ("getattr", .getattr),
    ("setattr", .setattr), ("delattr", .delattr), ("hasattr", .hasattr), ("len", .len),
    ("iter", .iter), ("next", .next), ("repr", .repr), ("hash", .hash),
    ("callable", .callable), ("dir", .dir), ("abs", .abs), ("divmod", .divmod), ("pow", .pow),
-   ("format", .format), ("_hash", .hashProbe), ("countOf", .countOf), ("indexOf", .indexOf)]
+   ("format", .format), ("_hash", .hashProbe), ("countOf", .countOf), ("indexOf", .indexOf)] ++
+  capiNames.map fun n => (n, .capi n)
 
 /-- The initial world and the `builtins` namespace. -/
 def initialState : World × NameDict :=

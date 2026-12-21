@@ -451,7 +451,7 @@ theorem sequenceRepeatFallback_proven : SequenceRepeatFallback := by
 def SequenceInPlaceConcatOrder : Prop :=
   ∀ (rt : Rt) (s o : Val) (f : SlotFn) (w : World),
     slotIn w s .sq_inplace_concat = some f →
-    pySequenceInPlaceConcat rt s o w = callSqConcat rt f s o w
+    pySequenceInPlaceConcat rt s o w = callSqInplaceConcat rt f s o w
 
 theorem sequenceInPlaceConcatOrder_proven : SequenceInPlaceConcatOrder := by
   intro rt s o f w h

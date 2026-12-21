@@ -909,8 +909,19 @@ def callUnaryNb (rt : Rt) (s : Slot) (dunder : Name) (f : SlotFn) (v : Val) : M 
     mkFloat x
   | _, _ => gap%
 
-/-- `_PyNumber_Index`, `Objects/abstract.c:1410`. The `DeprecationWarning` for a strict
-`int` subclass does not change the result. -/
+/-- The text of the `DeprecationWarning` of `_PyNumber_Index`, `PyNumber_Long` and
+`PyNumber_Float` for a result of a strict subclass (`Objects/abstract.c:1438-1441`,
+`:1550-1553`, `:1628-1631`): `dunder` is `__index__`, `__int__` or `__float__`, `kind` is `int` or
+`float`. -/
+def strictSubclassMsg (w : World) (o res : Val) (dunder kind : String) : String :=
+  s!"{objFQN w o}.{dunder}() must return {if kind == "int" then "an" else "a"} {kind}, not {objFQN w res}.  The ability to return an instance of a strict subclass of {kind} is deprecated, and may be removed in a future version of Python."
+
+/-- `_PyNumber_Index`, `Objects/abstract.c:1409-1449`. A result that is not an `int` is the
+`TypeError`; an exact `int` is returned; a strict subclass (a `bool` too) raises the
+`DeprecationWarning`, which only an `"error"` filter turns into an exception, and is then
+returned as it is. The C tests `PyLong_CheckExact` before `PyLong_Check`; `intOf` is
+`PyLong_Check`, and an exact `int` passes both, so testing `PyLong_Check` first selects the same
+branch. -/
 def numberIndex (rt : Rt) (item : Val) : M Val := do
   let w ← getW
   match intOf w item with
@@ -925,10 +936,21 @@ def numberIndex (rt : Rt) (item : Val) : M Val := do
         let result ← callUnaryNb rt .nb_index "__index__" f item
         let w ← getW
         match intOf w result with
-        | some _ => pure result
         | none => typeErr s!"{objFQN w item}.__index__() must return an int, not {objFQN w result}"
+        | some _ =>
+          if typeOf w result == B.int then pure result
+          else do
+            warnC B.DeprecationWarning (strictSubclassMsg w item result "__index__" "int")
+            pure result
 
-/-- `PyNumber_Index`, `Objects/abstract.c:1456`: an exact `int`. -/
+/-- `PyNumber_Index`, `Objects/abstract.c:1455-1463`: `_PyNumber_Index`, and a result that is
+not an exact `int` replaced by `_PyLong_Copy`, an exact `int` of the same value. -/
+def pyNumberIndexObj (rt : Rt) (item : Val) : M Val := do
+  let r ← numberIndex rt item
+  let w ← getW
+  if typeOf w r == B.int then pure r else pure (.int ((intOf w r).getD 0))
+
+/-- `PyNumber_Index` as an exact `int`. -/
 def pyNumberIndex (rt : Rt) (item : Val) : M Int := do
   let v ← numberIndex rt item
   let w ← getW
@@ -1796,62 +1818,72 @@ def callNbPower (rt : Rt) (f : SlotFn) (a b c : Val) : M Val := do
   | .c .float => floatPow a b c
   | _ => gap%
 
-/-- `ternary_op`, `Objects/abstract.c:1030`. -/
+/-- The third operand of `ternary_op`, `Objects/abstract.c:1084-1119`: its `nb_power`, read now,
+unless it equals `slotv` or `slotw`; then the `TypeError`, with the type names read last. -/
+def ternaryOpZ (rt : Rt) (v w' z : Val) (name : String) (slotv slotw : Option SlotFn) :
+    M Val := do
+  let w ← getW
+  let slotz0 := slotIn w z .nb_power
+  let slotz := if slotz0 == slotv || slotz0 == slotw then none else slotz0
+  let x ← match slotz with
+    | some f => callNbPower rt f v w' z
+    | none => pure Val.notImpl
+  match x with
+  | .notImpl =>
+    let w ← getW
+    if z.is .none then
+      typeErr s!"unsupported operand type(s) for {trunc 100 name}: '{trunc 100 (typeName w v)}' and '{trunc 100 (typeName w w')}'"
+    else
+      typeErr s!"unsupported operand type(s) for {trunc 100 name}: '{trunc 100 (typeName w v)}', '{trunc 100 (typeName w w')}', '{trunc 100 (typeName w z)}'"
+  | x => pure x
+
+/-- `if (slotw)`, `Objects/abstract.c:1075-1082`, then the third operand. -/
+def ternaryOpW (rt : Rt) (v w' z : Val) (name : String) (slotv slotw : Option SlotFn) :
+    M Val := do
+  let x ← match slotw with
+    | some f => callNbPower rt f v w' z
+    | none => pure Val.notImpl
+  match x with
+  | .notImpl => ternaryOpZ rt v w' z name slotv slotw
+  | x => pure x
+
+/-- `ternary_op`, `Objects/abstract.c:1029-1121`. `slotv` and `slotw` are read before any call
+(`:1037-1056`); with both, a right operand whose type is a subtype goes first and `slotw` is
+cleared after it declines (`:1060-1067`); then `slotv` (`:1068-1073`), then `ternaryOpW`. -/
 def ternaryOp (rt : Rt) (v w' z : Val) (name : String) : M Val := do
   let w ← getW
-  let s : Slot := .nb_power
-  let slotv := slotIn w v s
+  let slotv := slotIn w v .nb_power
   let slotw0 : Option SlotFn :=
     if typeOf w w' != typeOf w v then
-      let sw := slotIn w w' s
+      let sw := slotIn w w' .nb_power
       if sw == slotv then none else sw
     else none
-  let afterZ (slotw : Option SlotFn) : M Val := do
-    let w ← getW
-    let slotz0 := slotIn w z s
-    let slotz := if slotz0 == slotv || slotz0 == slotw then none else slotz0
-    let x ← match slotz with
-      | some f => callNbPower rt f v w' z
-      | none => pure Val.notImpl
-    match x with
-    | .notImpl =>
-      let w ← getW
-      if z.is .none then
-        typeErr s!"unsupported operand type(s) for {trunc 100 name}: '{trunc 100 (typeName w v)}' and '{trunc 100 (typeName w w')}'"
-      else
-        typeErr s!"unsupported operand type(s) for {trunc 100 name}: '{trunc 100 (typeName w v)}', '{trunc 100 (typeName w w')}', '{trunc 100 (typeName w z)}'"
-    | x => pure x
-  let afterV (slotw : Option SlotFn) : M Val := do
-    let x ← match slotw with
-      | some f => callNbPower rt f v w' z
-      | none => pure Val.notImpl
-    match x with
-    | .notImpl => afterZ slotw
-    | x => pure x
   match slotv with
   | some sv =>
-    let first : M (Option Val × Option SlotFn) :=
-      match slotw0 with
-      | some sw =>
-        if isSubtype w (typeOf w w') (typeOf w v) then do
-          let x ← callNbPower rt sw v w' z
-          match x with
-          | .notImpl => pure (none, none)
-          | x => pure (some x, none)
-        else pure (none, slotw0)
-      | none => pure (none, slotw0)
-    let (early, slotw) ← first
-    match early with
-    | some x => pure x
+    match slotw0 with
+    | some sw =>
+      if isSubtype w (typeOf w w') (typeOf w v) then
+        match ← callNbPower rt sw v w' z with
+        | .notImpl =>
+          match ← callNbPower rt sv v w' z with
+          | .notImpl => ternaryOpW rt v w' z name slotv none
+          | x => pure x
+        | x => pure x
+      else
+        match ← callNbPower rt sv v w' z with
+        | .notImpl => ternaryOpW rt v w' z name slotv slotw0
+        | x => pure x
     | none =>
-      let x ← callNbPower rt sv v w' z
-      match x with
-      | .notImpl => afterV slotw
+      match ← callNbPower rt sv v w' z with
+      | .notImpl => ternaryOpW rt v w' z name slotv slotw0
       | x => pure x
-  | none => afterV slotw0
+  | none => ternaryOpW rt v w' z name slotv slotw0
 
 /-- `PyNumber_Power`, `Objects/abstract.c:1200`. -/
 def pyNumberPower (rt : Rt) (v w' z : Val) : M Val := ternaryOp rt v w' z "** or pow()"
+
+/-- `_PyNumber_PowerNoMod`, `Objects/abstract.c:1205-1209`: `PyNumber_Power(lhs, rhs, None)`. -/
+def pyNumberPowerNoMod (rt : Rt) (lhs rhs : Val) : M Val := pyNumberPower rt lhs rhs .none
 
 /-- `ternary_iop`, `Objects/abstract.c:1272`. `slot_nb_inplace_power` drops the third
 argument (`Objects/typeobject.c:10971`). -/
@@ -1885,15 +1917,17 @@ def pyNumberPositive (rt : Rt) := unaryFunc rt .nb_positive "__pos__" "unary +"
 def pyNumberInvert (rt : Rt) := unaryFunc rt .nb_invert "__invert__" "unary ~"
 def pyNumberAbsolute (rt : Rt) := unaryFunc rt .nb_absolute "__abs__" "abs()"
 
-/-- `PyNumber_Check`, `Objects/abstract.c:913` (no `complex` in this model). -/
+/-- `PyNumber_Check`, `Objects/abstract.c:912-919`: `tp_as_number` with `nb_index`, `nb_int` or
+`nb_float`, or a `complex`. The model has no `complex` type, so `PyComplex_Check` is false. -/
 def pyNumberCheck (w : World) (o : Val) : Bool :=
   (slotIn w o .nb_index).isSome || (slotIn w o .nb_int).isSome || (slotIn w o .nb_float).isSome
 
-/-- `PyLong_FromUnicodeObject(s, 10)` for ASCII decimal literals with surrounding
-whitespace and a sign. `LongObj` has the full parser. -/
+/-- `PyLong_FromString(s, &end, 10)` with its end check, for the ASCII text this model parses:
+spaces (`' '`, `\t`, `\n`, `\r`), a sign, decimal digits. `none` is a text it rejects. -/
 def parseIntLiteral (s : String) : Option Int :=
-  let t := (s.trimAscii).toString
-  let (neg, digits) := match t.toList with
+  let isSp (c : Char) : Bool := c == ' ' || c == '\t' || c == '\n' || c == '\r'
+  let t := ((s.toList.dropWhile isSp).reverse.dropWhile isSp).reverse
+  let (neg, digits) := match t with
     | '-' :: r => (true, r)
     | '+' :: r => (false, r)
     | r => (false, r)
@@ -1902,35 +1936,62 @@ def parseIntLiteral (s : String) : Option Int :=
     let n : Nat := digits.foldl (fun acc c => acc * 10 + (c.toNat - 48)) 0
     some (if neg then -(n : Int) else n)
 
-/-- `PyNumber_Long`, `Objects/abstract.c:1519`, up to the string-parsing fallbacks. -/
+/-- The text `parseIntLiteral` decides as CPython does: printable ASCII and the four spaces
+above, no `_` (digit separators), at most 4300 characters (the digit limit). -/
+def plainIntText (cs : List Char) : Bool :=
+  cs.length ≤ 4300 && cs.all fun c =>
+    c == ' ' || c == '\t' || c == '\n' || c == '\r' ||
+      (decide (32 ≤ c.toNat) && decide (c.toNat < 127) && c != '_')
+
+/-- `PyLong_FromUnicodeObject(u, 10)`, `Objects/longobject.c:3185-3212`, for the text
+`plainIntText` accepts: the value, or `invalid literal for int() with base 10: %.200R` with the
+`repr` of `u` itself (so a `str` subclass's `__repr__` runs). Other text (non-ASCII digits and
+spaces, `_`, the digit limit) belongs to `LongObj`'s parser and is a gap here. -/
+def longFromUnicode10 (rt : Rt) (u : Val) (s : String) : M Val := do
+  if !plainIntText s.toList then gap% else
+  match parseIntLiteral s with
+  | some i => pure (.int i)
+  | none =>
+    let r ← rt.repr u
+    valueErr s!"invalid literal for int() with base 10: {truncChars 200 r}"
+
+/-- `_PyLong_FromBytes(s, len, 10)`, `Objects/longobject.c:3165-3183`, on the bytes of a
+`bytes`, a `bytearray` or a buffer. Parsing bytes is `LongObj`'s; a gap here. -/
+def longFromBytes10 (_bs : List Nat) : M Val := gap%
+
+/-- `PyNumber_Long`, `Objects/abstract.c:1518-1599`, every branch in order: an exact `int` as it
+is; `nb_int` (an `int` subclass result raises the `DeprecationWarning` and is copied, anything
+else not an `int` is the `TypeError`); `nb_index` through `PyNumber_Index`; a `str` through
+`PyLong_FromUnicodeObject`; `bytes`, `bytearray` and other buffers through `_PyLong_FromBytes`;
+otherwise the `TypeError`. As for `numberIndex`, `PyLong_Check` is tested before
+`PyLong_CheckExact`, which selects the same branch. The model's only buffer types are `bytes`
+and `bytearray` (`Payload.bytes`), so `PyObject_GetBuffer` succeeds exactly for those. -/
 def pyNumberLong (rt : Rt) (o : Val) : M Val := do
-  match o with
-  | .int _ => pure o
-  | _ =>
-    let w ← getW
+  let w ← getW
+  if typeOf w o == B.int then pure o
+  else
     match slotIn w o .nb_int with
     | some f =>
       let result ← callUnaryNb rt .nb_int "__int__" f o
       let w ← getW
-      match result with
-      | .int _ => pure result
-      | _ =>
-        match intOf w result with
-        | some i => pure (.int i)
-        | none => typeErr s!"{objFQN w o}.__int__() must return an int, not {objFQN w result}"
+      match intOf w result with
+      | none => typeErr s!"{objFQN w o}.__int__() must return an int, not {objFQN w result}"
+      | some i =>
+        if typeOf w result == B.int then pure result
+        else do
+          warnC B.DeprecationWarning (strictSubclassMsg w o result "__int__" "int")
+          pure (.int i)
     | none =>
       match slotIn w o .nb_index with
-      | some _ => .int <$> pyNumberIndex rt o
+      | some _ => pyNumberIndexObj rt o
       | none =>
         match strOf w o with
-        | some st =>
-          match parseIntLiteral st with
-          | some i => pure (.int i)
-          | none =>
-            let r ← rt.repr o
-            valueErr s!"invalid literal for int() with base 10: {r}"
+        | some st => longFromUnicode10 rt o st
         | none =>
-          typeErr s!"int() argument must be a string, a bytes-like object or a real number, not '{trunc 200 (typeName w o)}'"
+          match payloadOf w o with
+          | some (.bytes bs) => longFromBytes10 bs
+          | _ =>
+            typeErr s!"int() argument must be a string, a bytes-like object or a real number, not '{trunc 200 (typeName w o)}'"
 
 /-- `PyFloat_FromString`, `Objects/floatobject.c:179`, for a str. Bytes and other buffers are not
 in the object model, and any other object is the exact `TypeError`. -/
@@ -1947,8 +2008,11 @@ def floatFromString (rt : Rt) (o : Val) : M Val := do
   | none =>
     typeErr s!"float() argument must be a string or a real number, not '{trunc 200 (typeName w o)}'"
 
-/-- `PyNumber_Float`, `Objects/abstract.c:1602`. `__float__` may return a subclass of `float`,
-which gives a plain copy. -/
+/-- `PyNumber_Float`, `Objects/abstract.c:1601-1658`, every branch in order: an exact `float` as
+it is; `nb_float` (an exact `float` result returned, a strict subclass raising the
+`DeprecationWarning` and copied, anything else the `TypeError`); `nb_index` through
+`_PyNumber_Index` and `PyLong_AsDouble` (`OverflowError` past the double range); a `float`
+subclass with no `nb_float`, copied; otherwise `PyFloat_FromString`. -/
 def pyNumberFloat (rt : Rt) (o : Val) : M Val := do
   let w ← getW
   if typeOf w o == B.float then pure o
@@ -1960,9 +2024,11 @@ def pyNumberFloat (rt : Rt) (o : Val) : M Val := do
       if typeOf w res == B.float then pure res
       else
         match floatOf w res with
-        | some x => mkFloat x
         | none =>
           typeErr s!"{objFQN w o}.__float__() must return a float, not {objFQN w res}"
+        | some x => do
+          warnC B.DeprecationWarning (strictSubclassMsg w o res "__float__" "float")
+          mkFloat x
     | none =>
       match slotIn w o .nb_index with
       | some _ =>
@@ -1975,6 +2041,25 @@ def pyNumberFloat (rt : Rt) (o : Val) : M Val := do
         | some x => mkFloat x
         | none => floatFromString rt o
 
+/-- `_PyLong_Format(v, base)`, `Objects/longobject.c`, for the four bases: decimal through
+`long_to_decimal_string` (with its 4300-digit limit), the others with the `0b`/`0o`/`0x`
+prefix after the sign and lower-case digits. -/
+def longFormat (i : Int) (base : Nat) : M Val :=
+  if base == 10 then .str <$> intDecimalString i
+  else
+    let pre := if base == 2 then "0b" else if base == 8 then "0o" else "0x"
+    pure (.str ((if i < 0 then "-" else "") ++ pre ++ String.ofList (Nat.toDigits base i.natAbs)))
+
+/-- `PyNumber_ToBase`, `Objects/abstract.c:1661-1675`: the `SystemError` for a base other than
+2, 8, 10 and 16, then `_PyNumber_Index` (its error propagating), then `_PyLong_Format`. -/
+def pyNumberToBase (rt : Rt) (n : Val) (base : Int) : M Val := do
+  if !(base == 2 || base == 8 || base == 10 || base == 16) then
+    systemErr "PyNumber_ToBase: base must be 2, 8, 10 or 16"
+  else
+    let index ← numberIndex rt n
+    let w ← getW
+    longFormat ((intOf w index).getD 0) base.toNat
+
 /-- `slot_sq_contains`, `sq_item`, ... use these. `PySequence_Check`,
 `Objects/abstract.c:1681`. -/
 def pySequenceCheck (w : World) (s : Val) : Bool :=
@@ -1982,6 +2067,78 @@ def pySequenceCheck (w : World) (s : Val) : Bool :=
 
 /-- `PyMapping_Check`, `Objects/abstract.c:2269`. -/
 def pyMappingCheck (w : World) (o : Val) : Bool := (slotIn w o .mp_subscript).isSome
+
+/-- `PySequence_Concat`, `Objects/abstract.c:1720-1744`: the left operand's `sq_concat`; without
+it, when both operands pass `PySequence_Check`, `binary_op1` with `nb_add`; a declined or missing
+`+` is the `TypeError` `'<type>' object can't be concatenated`, the type name read last. -/
+def pySequenceConcat (rt : Rt) (s o : Val) : M Val := do
+  let w ← getW
+  match slotIn w s .sq_concat with
+  | some f => callSqConcat rt f s o
+  | none =>
+    let r ← if pySequenceCheck w s && pySequenceCheck w o then binaryOp1 rt s o .nb_add
+      else pure Val.notImpl
+    match r with
+    | .notImpl =>
+      let w ← getW
+      typeErr s!"'{trunc 200 (typeName w s)}' object can't be concatenated"
+    | x => pure x
+
+/-- `PySequence_Repeat`, `Objects/abstract.c:1746-1775`: the operand's `sq_repeat` with the
+`Py_ssize_t` count; without it, for a sequence, `binary_op1(o, int(count))` with `nb_multiply`;
+a declined or missing `*` is the `TypeError` `'<type>' object can't be repeated`. -/
+def pySequenceRepeat (rt : Rt) (o : Val) (count : Int) : M Val := do
+  let w ← getW
+  match slotIn w o .sq_repeat with
+  | some f => callSqRepeat f o count
+  | none =>
+    let r ← if pySequenceCheck w o then binaryOp1 rt o (.int count) .nb_multiply
+      else pure Val.notImpl
+    match r with
+    | .notImpl =>
+      let w ← getW
+      typeErr s!"'{trunc 200 (typeName w o)}' object can't be repeated"
+    | x => pure x
+
+/-- `PySequence_InPlaceConcat`, `Objects/abstract.c:1777-1804`: `sq_inplace_concat`, else
+`sq_concat`, else for two sequences `binary_iop1` with `nb_inplace_add` and `nb_add`; then the
+`TypeError` `'<type>' object can't be concatenated`. -/
+def pySequenceInPlaceConcat (rt : Rt) (s o : Val) : M Val := do
+  let w ← getW
+  match slotIn w s .sq_inplace_concat with
+  | some f => callSqInplaceConcat rt f s o
+  | none =>
+    match slotIn w s .sq_concat with
+    | some f => callSqConcat rt f s o
+    | none =>
+      let r ← if pySequenceCheck w s && pySequenceCheck w o then
+          binaryIop1 rt s o .nb_inplace_add .nb_add
+        else pure Val.notImpl
+      match r with
+      | .notImpl =>
+        let w ← getW
+        typeErr s!"'{trunc 200 (typeName w s)}' object can't be concatenated"
+      | x => pure x
+
+/-- `PySequence_InPlaceRepeat`, `Objects/abstract.c:1806-1838`: `sq_inplace_repeat`, else
+`sq_repeat`, else for a sequence `binary_iop1(o, int(count))` with `nb_inplace_multiply` and
+`nb_multiply`; then the `TypeError` `'<type>' object can't be repeated`. -/
+def pySequenceInPlaceRepeat (rt : Rt) (o : Val) (count : Int) : M Val := do
+  let w ← getW
+  match slotIn w o .sq_inplace_repeat with
+  | some f => callSqInplaceRepeat f o count
+  | none =>
+    match slotIn w o .sq_repeat with
+    | some f => callSqRepeat f o count
+    | none =>
+      let r ← if pySequenceCheck w o then
+          binaryIop1 rt o (.int count) .nb_inplace_multiply .nb_multiply
+        else pure Val.notImpl
+      match r with
+      | .notImpl =>
+        let w ← getW
+        typeErr s!"'{trunc 200 (typeName w o)}' object can't be repeated"
+      | x => pure x
 
 /-- `slot_sq_item`, `Objects/typeobject.c:10748`, and `sq_item` of builtin sequences. -/
 def callSqItem (rt : Rt) (f : SlotFn) (s : Val) (i : Int) : M Val := do

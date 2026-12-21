@@ -11,6 +11,7 @@ _testbuffer.ndarray views of random shape, strides and suboffsets.
 """
 
 import os
+import struct
 import sys
 
 import common
@@ -253,7 +254,219 @@ def fam_isinstance(g):
                  r.choice(insts[4:] + [name("ab"), name("Q")])))
 
 
-FAMS = [fam_getitem, fam_binops, fam_iter, fam_isinstance]
+def fbits(x):
+    """A float literal of the scenario format."""
+    return lit(["float", str(int.from_bytes(struct.pack("<d", x), "little"))])
+
+
+def fam_numconv(g):
+    """_PyNumber_Index, PyNumber_Index, PyNumber_Long, PyNumber_Float, PyNumber_ToBase,
+    PyIndex_Check and PyNumber_Check: __index__/__int__/__float__ returning exact values, strict
+    subclasses (the DeprecationWarning, an error under "warn": "error"), wrong types, raising;
+    int and float subclasses overriding the dunders; str subclasses with odd __repr__."""
+    r = g.rng
+    cls(g, "IS", ["int"], None)
+    cls(g, "FS", ["float"], None)
+    rbody = []
+    if r.random() < 0.7:
+        rbody.append(meth(g, "__repr__", "SS.__repr__", ["s"],
+                          ret_or_raise(g, "SS.__repr__", [lit("R"), lit("r" * 230), lit("")],
+                                       p_raise=0.2)))
+    cls(g, "SS", ["str"], rbody or None)
+    rets = [lit(5), lit(-3), lit(0), call(name("IS"), lit(3)), lit(True), lit(False),
+            fbits(1.5), call(name("FS"), fbits(-2.0)), lit("x"), NONE, NOTIMPL,
+            lit(["bigint", str(2**1100)]), lit(["bigint", str(-2**64)]),
+            call(name("IS"), lit(["bigint", str(-2**70)]))]
+    for cname, base in [("N", []), ("M", []), ("J", ["int"]), ("G", ["float"])]:
+        body = []
+        for d in ["__index__", "__int__", "__float__"]:
+            if r.random() < 0.5:
+                body.append(meth(g, d, f"{cname}.{d}", ["s"],
+                                 ret_or_raise(g, f"{cname}.{d}", rets, p_raise=0.15)))
+        cls(g, cname, base, body or None)
+    objs = [call(name("N")), call(name("M")), call(name("J"), lit(7)), call(name("G"), fbits(0.5)),
+            call(name("IS"), lit(9)), call(name("FS"), fbits(3.25)), lit(4), lit(True),
+            lit(["bigint", str(2**64)]), fbits(2.5), NONE, lit("12"), lit(" -3 "), lit("+7"),
+            lit("x"), lit(""), lit("\t5\n"), lit("1 2"), lit("0x10"), lit("1.5"), lit("inf"),
+            call(name("SS"), lit("12")), call(name("SS"), lit("zz")), ["list", [lit(1)]],
+            ["tuple", []]]
+    for _ in range(r.randrange(8, 16)):
+        o = r.choice(objs)
+        k = r.randrange(9)
+        if k == 0:
+            g.probe(call(name("int"), o))
+        elif k == 1:
+            g.probe(call(name("float"), o))
+        elif k == 2:
+            g.probe(call(name(r.choice(["PyNumber_Index", "_PyNumber_Index"])), o))
+        elif k == 3:
+            g.probe(call(name("PyNumber_Long"), o))
+        elif k == 4:
+            g.probe(call(name("PyNumber_Float"), o))
+        elif k == 5:
+            g.probe(call(name("PyNumber_ToBase"), o, lit(r.choice([2, 8, 10, 16, 16, 3, 0, -2]))))
+        elif k == 6:
+            g.probe(call(name(r.choice(["PyIndex_Check", "PyNumber_Check"])), o))
+        else:
+            g.probe(call(name(r.choice(["PyNumber_Index", "PyNumber_Long", "PyNumber_Float"])),
+                         o))
+
+
+def fam_pow(g):
+    """ternary_op through pow(a, b), pow(a, b, c) and PyNumber_Power: the slots of all three
+    operands, the subclass-first rule, a shared slot run once, NotImplemented, raising, and the
+    two- and three-name TypeErrors with names read after the calls."""
+    r = g.rng
+    vals = [NOTIMPL, NOTIMPL, lit(1), lit("r"), NONE, name("s"), name("o")]
+    pick = lambda names: r.sample(names, r.randrange(len(names) + 1))
+    num_class(g, "A", pick(["__pow__", "__rpow__"]), vals)
+    num_class(g, "B", pick(["__pow__", "__rpow__"]), vals, base=r.choice([(), ("A",)]))
+    body = []
+    if r.random() < 0.5:
+        # A __rpow__ that renames both classes before declining.
+        body.append(meth(g, "__rpow__", "C.__rpow__", ["s", "o"],
+                         [["log", "C.__rpow__"], ["setattr", name("A"), "__name__", lit("A2")],
+                          ["ret", NOTIMPL]]))
+    if r.random() < 0.5:
+        body.append(meth(g, "__pow__", "C.__pow__", ["s", "o", "m"],
+                         ret_or_raise(g, "C.__pow__", vals)))
+    cls(g, "C", [], body or None)
+    for v in ["a", "b", "c"]:
+        g.main.append(["probes", g.next_tag(), [["assign", v, call(name(v.upper()))]]])
+    ops = [name("a"), name("b"), name("c"), lit(2), lit(3), lit(-1), lit(0), lit(True), NONE,
+           lit("ab"), fbits(2.0)]
+    for _ in range(r.randrange(8, 16)):
+        x, y = r.choice(ops), r.choice(ops)
+        k = r.randrange(4)
+        if k == 0:
+            g.probe(call(name("pow"), x, y))
+        elif k in (1, 2):
+            # No negative int exponent with a modulus: the modular inverse is longobject.c's.
+            y = r.choice([o for o in ops if o != lit(-1)])
+            g.probe(call(name("pow" if k == 1 else "PyNumber_Power"), x, y, r.choice(ops)))
+        else:
+            g.probe(["bin", "**", x, y])
+
+
+def fam_seqops(g):
+    """PySequence_Check, PySequence_Size, PySequence_Concat, PySequence_Repeat and the in-place
+    forms: sq_* slots of builtins, the nb_add/nb_multiply fallbacks for classes with
+    __getitem__, NotImplemented, raising, renaming the class before declining."""
+    r = g.rng
+    vals = [NOTIMPL, NOTIMPL, lit(1), ["list", [lit(9)]], NONE, name("s"), name("o")]
+    for cname in ["S", "T"]:
+        body = []
+        if r.random() < 0.8:
+            # Finite as an old-style iterable: list.extend and friends stop at the IndexError.
+            body.append(meth(g, "__getitem__", f"{cname}.__getitem__", ["s", "i"], [
+                ["log", f"{cname}.__getitem__"],
+                ["if", ["cmp", ">=", name("i"), lit(r.choice([0, 1, 2]))],
+                 [["raise", name(r.choice(["IndexError", "IndexError", "ValueError"]))]],
+                 [["ret", name("i")]]]]))
+        if r.random() < 0.6:
+            body.append(meth(g, "__len__", f"{cname}.__len__", ["s"],
+                             ret_or_raise(g, f"{cname}.__len__",
+                                          [lit(2), lit(0), lit(-1), lit(True), lit("x"),
+                                           lit(["bigint", str(2**63)])], p_raise=0.15)))
+        for d in ["__add__", "__radd__", "__mul__", "__rmul__", "__iadd__", "__imul__"]:
+            if r.random() < 0.4:
+                if r.random() < 0.2:
+                    body.append(meth(g, d, f"{cname}.{d}", ["s", "o"],
+                                     [["log", f"{cname}.{d}"],
+                                      ["setattr", name(cname), "__name__", lit(cname + "2")],
+                                      ["ret", NOTIMPL]]))
+                else:
+                    body.append(meth(g, d, f"{cname}.{d}", ["s", "o"],
+                                     ret_or_raise(g, f"{cname}.{d}", vals, p_raise=0.15)))
+        cls(g, cname, r.choice([[], [], ["list"], ["tuple"], ["dict"]]) if cname == "T" else [],
+            body or None)
+    cls(g, "L", ["list"], None)
+    objs = [call(name("S")), call(name("T")), ["list", [lit(1), lit(2)]], ["tuple", [lit(1)]],
+            lit("ab"), lit(""), ["dict", [[lit(0), lit(1)]]], lit(3), NONE,
+            call(name("L"), ["list", [lit(5)]]), ["list", []]]
+    counts = [0, 1, 2, -1, 3, 2**62, -2**63]
+    for _ in range(r.randrange(8, 16)):
+        k = r.randrange(7)
+        a, b = r.choice(objs), r.choice(objs)
+        if k == 0:
+            g.probe(call(name(r.choice(["PySequence_Concat", "PySequence_InPlaceConcat"])), a, b))
+        elif k == 1:
+            g.probe(call(name(r.choice(["PySequence_Repeat", "PySequence_InPlaceRepeat"])), a,
+                         lit(r.choice(counts))))
+        elif k == 2:
+            g.probe(call(name("PySequence_Size"), a))
+        elif k == 3:
+            g.probe(call(name("PySequence_Check"), a))
+        else:
+            # In place on a fresh binding, then the binding itself: a list is extended in place.
+            g.main.append(["probes", g.next_tag(), [["assign", "t", a]]])
+            if k == 4:
+                g.probe(call(name("PySequence_InPlaceConcat"), name("t"), b))
+            else:
+                g.probe(call(name("PySequence_InPlaceRepeat"), name("t"), lit(r.choice(counts[:5]))))
+            g.probe(name("t"))
+
+
+def fam_issub(g):
+    """object_issubclass: exact type, unions, nested tuples, __subclasscheck__ on a metaclass
+    (odd results, raising), the recursive_issubclass fallbacks for non-classes, through
+    issubclass and PyObject_IsSubclass."""
+    r = g.rng
+    mbody = []
+    if r.random() < 0.6:
+        mbody.append(meth(g, "__subclasscheck__", "M.__subclasscheck__", ["c", "x"],
+                          ret_or_raise(g, "M.__subclasscheck__",
+                                       [lit(True), lit(False), lit(1), lit(""), NONE,
+                                        ["list", []]])))
+    cls(g, "M", ["type"], mbody or None)
+    cls(g, "P", [], None, kw=[("metaclass", name("M"))] if r.random() < 0.6 else [])
+    cls(g, "Q", ["P"], None)
+    cls(g, "R", [], None)
+    bb = [meth(g, "_b", "AB._b", ["s"],
+               ret_or_raise(g, "AB._b", [["tuple", []], ["tuple", [name("P")]], lit(1),
+                                         ["tuple", [name("R"), name("Q")]]],
+                            p_raise=0.25, excs=["AttributeError", "ValueError"])),
+          ["assign", "__bases__", call(name("property"), name("_b"))]]
+    cls(g, "AB", [], bb)
+    g.main.append(["probes", g.next_tag(), [["assign", "ab", call(name("AB"))]]])
+    clss = [name("P"), name("Q"), name("R"), name("M"), name("int"), name("object"), name("ab"),
+            lit(1), ["tuple", []], ["tuple", [name("R"), name("P")]],
+            ["tuple", [["tuple", [name("Q"), ["tuple", [name("R")]]]], name("ab")]],
+            ["tuple", [lit(1), name("P")]], ["bin", "|", name("int"), name("str")],
+            ["bin", "|", name("P"), NONE], ["bin", "|", name("R"), name("Q")]]
+    ders = [name("P"), name("Q"), name("R"), name("M"), name("int"), name("bool"), name("ab"),
+            lit(1), NONE]
+    for _ in range(r.randrange(8, 16)):
+        f = r.choice(["issubclass", "issubclass", "PyObject_IsSubclass"])
+        g.probe(call(name(f), r.choice(ders), r.choice(clss)))
+
+
+FAMS = [fam_getitem, fam_binops, fam_iter, fam_isinstance, fam_numconv, fam_pow, fam_seqops,
+        fam_issub]
+WARN_FAMS = {"fam_numconv"}
+
+# `Objects/abstract.c` functions the scenarios call directly, with their ctypes signatures.
+_O = None
+
+
+def capi_env():
+    """The C-API names of `capiCall` (TypeObj/Call.lean) bound to ctypes functions, each from its
+    own `PyDLL` handle so no two share argtypes."""
+    import ctypes
+    O, I, S = ctypes.py_object, ctypes.c_int, ctypes.c_ssize_t
+    sig = {"PyNumber_Index": (O, [O]), "_PyNumber_Index": (O, [O]), "PyNumber_Long": (O, [O]),
+           "PyNumber_Float": (O, [O]), "PyNumber_ToBase": (O, [O, I]),
+           "PyNumber_Power": (O, [O, O, O]), "PyNumber_Check": (I, [O]),
+           "PyIndex_Check": (I, [O]), "PySequence_Check": (I, [O]), "PySequence_Size": (S, [O]),
+           "PySequence_Concat": (O, [O, O]), "PySequence_InPlaceConcat": (O, [O, O]),
+           "PySequence_Repeat": (O, [O, S]), "PySequence_InPlaceRepeat": (O, [O, S]),
+           "PyObject_IsSubclass": (I, [O, O]), "PyObject_IsInstance": (I, [O, O])}
+    env = {}
+    for n, (res, args) in sig.items():
+        f = getattr(ctypes.PyDLL(None), n)
+        f.restype, f.argtypes = res, args
+        env[n] = f
+    return env
 
 
 def gen_buffer(rng):
@@ -325,7 +538,10 @@ def gen_case(rng):
                     return c
         g = G(rng)
         globals()[only](g)
-        return {"mod": "typeobj", "fn": "scenario", "codes": g.codes, "main": g.main}
+        case = {"mod": "typeobj", "fn": "scenario", "codes": g.codes, "main": g.main}
+        if only in WARN_FAMS and rng.random() < 0.4:
+            case["warn"] = "error"
+        return case
     if rng.random() < 0.25:
         while True:
             c = gen_buffer(rng)
@@ -334,14 +550,21 @@ def gen_case(rng):
                 c["expected"] = py
                 return c
     g = G(rng)
-    rng.choice(FAMS)(g)
-    return {"mod": "typeobj", "fn": "scenario", "codes": g.codes, "main": g.main}
+    fam = rng.choice(FAMS)
+    fam(g)
+    case = {"mod": "typeobj", "fn": "scenario", "codes": g.codes, "main": g.main}
+    if fam.__name__ in WARN_FAMS and rng.random() < 0.4:
+        case["warn"] = "error"
+    return case
 
 
 def run_python(case):
+    global _O
     if case["fn"] == "buffer_contig":
         return case["expected"]
-    return td.run_python(case)
+    if _O is None:
+        _O = capi_env()
+    return td.run_python(case, _O)
 
 
 if __name__ == "__main__":

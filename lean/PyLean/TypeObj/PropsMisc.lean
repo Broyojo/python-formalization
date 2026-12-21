@@ -226,7 +226,7 @@ def TernaryNoSlots : Prop :=
 
 theorem ternaryNoSlots_proven : TernaryNoSlots := by
   intro rt v u name w h1 h2 h3
-  simp [ternaryOp, h1, h2, h3, Val.is]
+  simp [ternaryOp, ternaryOpW, ternaryOpZ, h1, h2, h3, Val.is]
 
 /-- `x += y` tries `__iadd__` first; a non-`NotImplemented` result is final and `+` never
 runs, `Objects/abstract.c:1234-1245`. -/
@@ -250,23 +250,17 @@ theorem inPlaceFirst_proven : InPlaceFirst := by
 def NumberLongChecks : Prop :=
   ∀ (rt : Rt) (o r : Val) (f : SlotFn) (i : Int) (w w1 : World),
     pyNumberLong rt (.int i) w = .ok (.int i) w ∧
-    ((∀ j, o ≠ .int j) → slotIn w o .nb_int = some f →
+    (typeOf w o ≠ B.int → slotIn w o .nb_int = some f →
       callUnaryNb rt .nb_int "__int__" f o w = .ok r w1 → intOf w1 r = none →
-      (∀ j, r ≠ .int j) →
       pyNumberLong rt o w =
         (typeErr s!"{objFQN w1 o}.__int__() must return an int, not {objFQN w1 r}" : M Val) w1)
 
 theorem numberLongChecks_proven : NumberLongChecks := by
   intro rt o r f i w w1
   constructor
-  · simp [pyNumberLong]
-  · intro h0 h1 h2 h3 h4
-    cases o with
-    | int j => exact (h0 j rfl).elim
-    | _ =>
-      cases r with
-      | int j => exact (h4 j rfl).elim
-      | _ => simp [pyNumberLong, h1, h2, h3]
+  · simp [pyNumberLong, typeOf]
+  · intro h0 h1 h2 h3
+    simp [pyNumberLong, h0, h1, h2, h3]
 
 /-- `PyNumber_Check` is true exactly with `nb_index`, `nb_int` or `nb_float`. -/
 def NumberCheckSlots : Prop :=

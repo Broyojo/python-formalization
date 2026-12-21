@@ -258,6 +258,9 @@ inductive Builtin where
   | excMethod (name : String)
   /-- Harness: `hash(x)` as the difftest can compare it. -/
   | hashProbe
+  /-- Harness: a C-API function of `Objects/abstract.c` called through `ctypes.pythonapi`, by
+  name; the difftest binds the same names to `ctypes` wrappers. -/
+  | capi (name : String)
   deriving Repr, Inhabited, DecidableEq
 
 /-- Which C wrapper function a `wrapper_descriptor` uses (`slotdefs`'s `wrapper` column).
@@ -437,6 +440,11 @@ structure World where
   auditHooks : List Val := []
   /-- The address of `types.ModuleType` when the world has it; the model's builtins do not. -/
   moduleType : Option Addr := none
+  /-- The action of the `warnings` filter that matches a `DeprecationWarning` raised from C:
+  `false` is `"ignore"` or `"default"` (the warning has no effect on the result), `true` is
+  `"error"` (`PyErr_WarnFormat` raises the warning). A program that replaces
+  `warnings.showwarning` is out of scope. -/
+  warnError : Bool := false
   deriving Inhabited
 
 /-- A raised exception. `val` is the exception object when one exists; a C-level
@@ -727,6 +735,11 @@ def systemErr {α : Type} (msg : String) : M α := raiseC B.SystemError msg
 def indexErr {α : Type} (msg : String) : M α := raiseC B.IndexError msg
 def keyErr {α : Type} (msg : String) : M α := raiseC B.KeyError msg
 def overflowErr {α : Type} (msg : String) : M α := raiseC B.OverflowError msg
+/-- `PyErr_WarnFormat(category, 1, msg)` (`Python/_warnings.c`): under an `"error"` filter it
+raises `category(msg)` and the caller returns `NULL`; otherwise it returns 0 and the caller goes
+on with the world unchanged (`World.warnError`). -/
+def warnC (cat : Addr) (msg : String) : M Unit := fun w =>
+  if w.warnError then .err (.exc cat msg none) w else .ok () w
 /-- A code path this model leaves out, written `gap%` (`Gap.lean`), which names the site. Not
 a Python outcome. -/
 def gapAt {α : Type} (site : String) : M α := raise (.gap site)

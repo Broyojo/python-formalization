@@ -35,35 +35,35 @@ Objects/abstract.c	832	836	_buffer_release_call	_buffer_release_call(void *arg)	
 Objects/abstract.c	839	843	_PyBuffer_ReleaseInInterpreter	_PyBuffer_ReleaseInInterpreter(PyInterpreterState *interp, Py_buffer *view)	todo		todo: not no-behaviour. It runs PyBuffer_Release (bf_releasebuffer, which can run __release_buffer__, then drops view->obj) through _Py_CallInInterpreter, which calls it at once when interp is the current interpreter and otherwise queues it as a pending call in that interpreter (Python/crossinterp.c:261-269). The TypeObj model has no interpreter states, pending calls or buffer release, so this is not modelled yet.
 Objects/abstract.c	846	850	_PyBuffer_ReleaseInInterpreterAndRawFree	_PyBuffer_ReleaseInInterpreterAndRawFree(PyInterpreterState *interp, Py_buffer *view)	todo		todo: not no-behaviour. As _PyBuffer_ReleaseInInterpreter, through _Py_CallInInterpreterAndRawFree (Python/crossinterp.c:273-284), which also PyMem_RawFree's the view after the call, or queues the call with _Py_PENDING_RAWFREE. Needs an interpreter-state and pending-call model the TypeObj model does not have.
 Objects/abstract.c	853	909	PyObject_Format	PyObject_Format(PyObject *obj, PyObject *format_spec)	todo		changed-in-3.15:
-Objects/abstract.c	913	919	PyNumber_Check	PyNumber_Check(PyObject *o)	todo		
+Objects/abstract.c	913	919	PyNumber_Check	PyNumber_Check(PyObject *o)	todo		awaiting re-review: abstract-number-check-exact
 Objects/abstract.c	999	1008	binop_type_error	binop_type_error(PyObject *v, PyObject *w, const char *op_name)	modelled	abstract-binary-op-exact,abstract-add-exact	
 Objects/abstract.c	1011	1019	binary_op	binary_op(PyObject *v, PyObject *w, const int op_slot, const char *op_name)	modelled	abstract-binary-op-exact,abstract-binop-candidates	
-Objects/abstract.c	1030	1121	ternary_op	ternary_op(PyObject *v, PyObject *w, PyObject *z, const int op_slot, const char *op_name )	todo		
+Objects/abstract.c	1030	1121	ternary_op	ternary_op(PyObject *v, PyObject *w, PyObject *z, const int op_slot, const char *op_name )	todo		awaiting re-review: abstract-ternary-op-exact
 Objects/abstract.c	1138	1154	PyNumber_Add	PyNumber_Add(PyObject *v, PyObject *w)	modelled	abstract-add-exact	
 Objects/abstract.c	1157	1173	sequence_repeat	sequence_repeat(ssizeargfunc repeatfunc, PyObject *seq, PyObject *n)	modelled	abstract-multiply-exact	
 Objects/abstract.c	1176	1192	PyNumber_Multiply	PyNumber_Multiply(PyObject *v, PyObject *w)	modelled	abstract-multiply-exact	
-Objects/abstract.c	1200	1203	PyNumber_Power	PyNumber_Power(PyObject *v, PyObject *w, PyObject *z)	todo		
-Objects/abstract.c	1206	1209	_PyNumber_PowerNoMod	_PyNumber_PowerNoMod(PyObject *lhs, PyObject *rhs)	todo		
+Objects/abstract.c	1200	1203	PyNumber_Power	PyNumber_Power(PyObject *v, PyObject *w, PyObject *z)	todo		awaiting re-review: abstract-ternary-op-exact
+Objects/abstract.c	1206	1209	_PyNumber_PowerNoMod	_PyNumber_PowerNoMod(PyObject *lhs, PyObject *rhs)	todo		awaiting re-review: abstract-ternary-op-exact
 Objects/abstract.c	1260	1269	binary_iop	binary_iop(PyObject *v, PyObject *w, const int iop_slot, const int op_slot, const char *op_name)	modelled	abstract-binary-iop-exact	
 Objects/abstract.c	1272	1287	ternary_iop	ternary_iop(PyObject *v, PyObject *w, PyObject *z, const int iop_slot, const int op_slot, const char *op_name)	modelled	abstract-ternary-iop-exact	
 Objects/abstract.c	1307	1327	PyNumber_InPlaceAdd	PyNumber_InPlaceAdd(PyObject *v, PyObject *w)	modelled	abstract-inplace-add-exact	
 Objects/abstract.c	1330	1356	PyNumber_InPlaceMultiply	PyNumber_InPlaceMultiply(PyObject *v, PyObject *w)	modelled	typeobj-imul-matches-mul	
 Objects/abstract.c	1359	1363	PyNumber_InPlacePower	PyNumber_InPlacePower(PyObject *v, PyObject *w, PyObject *z)	modelled	abstract-inplace-power-exact	
 Objects/abstract.c	1366	1369	_PyNumber_InPlacePowerNoMod	_PyNumber_InPlacePowerNoMod(PyObject *lhs, PyObject *rhs)	modelled	abstract-inplace-power-exact	
-Objects/abstract.c	1398	1401	PyIndex_Check	PyIndex_Check(PyObject *obj)	todo		
-Objects/abstract.c	1410	1449	_PyNumber_Index	_PyNumber_Index(PyObject *item)	todo		changed-in-3.15: was typeobj-index-identity,typeobj-index-required,typeobj-index-result-int
-Objects/abstract.c	1456	1463	PyNumber_Index	PyNumber_Index(PyObject *item)	todo		
+Objects/abstract.c	1398	1401	PyIndex_Check	PyIndex_Check(PyObject *obj)	todo		awaiting re-review: abstract-index-exact
+Objects/abstract.c	1410	1449	_PyNumber_Index	_PyNumber_Index(PyObject *item)	todo		awaiting re-review: abstract-index-exact
+Objects/abstract.c	1456	1463	PyNumber_Index	PyNumber_Index(PyObject *item)	todo		awaiting re-review: abstract-index-exact
 Objects/abstract.c	1468	1515	PyNumber_AsSsize_t	PyNumber_AsSsize_t(PyObject *item, PyObject *err)	modelled	abstract-as-ssize-exact	
-Objects/abstract.c	1519	1599	PyNumber_Long	PyNumber_Long(PyObject *o)	todo		changed-in-3.15: was typeobj-number-long
-Objects/abstract.c	1602	1658	PyNumber_Float	PyNumber_Float(PyObject *o)	todo		changed-in-3.15:
-Objects/abstract.c	1662	1675	PyNumber_ToBase	PyNumber_ToBase(PyObject *n, int base)	todo		
-Objects/abstract.c	1681	1687	PySequence_Check	PySequence_Check(PyObject *s)	todo		
-Objects/abstract.c	1690	1710	PySequence_Size	PySequence_Size(PyObject *s)	todo		
+Objects/abstract.c	1519	1599	PyNumber_Long	PyNumber_Long(PyObject *o)	todo		awaiting re-review: abstract-number-long-exact
+Objects/abstract.c	1602	1658	PyNumber_Float	PyNumber_Float(PyObject *o)	todo		awaiting re-review: abstract-number-float-exact
+Objects/abstract.c	1662	1675	PyNumber_ToBase	PyNumber_ToBase(PyObject *n, int base)	todo		awaiting re-review: abstract-to-base-exact
+Objects/abstract.c	1681	1687	PySequence_Check	PySequence_Check(PyObject *s)	todo		awaiting re-review: abstract-seq-size-exact
+Objects/abstract.c	1690	1710	PySequence_Size	PySequence_Size(PyObject *s)	todo		awaiting re-review: abstract-seq-size-exact
 Objects/abstract.c	1714	1717	PySequence_Length	PySequence_Length(PyObject *s)	excluded		no-behaviour: same function as its PyObject_Size or PySequence_Size target, an ABI alias
-Objects/abstract.c	1721	1744	PySequence_Concat	PySequence_Concat(PyObject *s, PyObject *o)	todo		
-Objects/abstract.c	1747	1775	PySequence_Repeat	PySequence_Repeat(PyObject *o, Py_ssize_t count)	todo		
-Objects/abstract.c	1778	1804	PySequence_InPlaceConcat	PySequence_InPlaceConcat(PyObject *s, PyObject *o)	todo		
-Objects/abstract.c	1807	1838	PySequence_InPlaceRepeat	PySequence_InPlaceRepeat(PyObject *o, Py_ssize_t count)	todo		
+Objects/abstract.c	1721	1744	PySequence_Concat	PySequence_Concat(PyObject *s, PyObject *o)	todo		awaiting re-review: abstract-seq-concat-exact
+Objects/abstract.c	1747	1775	PySequence_Repeat	PySequence_Repeat(PyObject *o, Py_ssize_t count)	todo		awaiting re-review: abstract-seq-repeat-exact
+Objects/abstract.c	1778	1804	PySequence_InPlaceConcat	PySequence_InPlaceConcat(PyObject *s, PyObject *o)	todo		awaiting re-review: abstract-seq-inplace-concat-exact
+Objects/abstract.c	1807	1838	PySequence_InPlaceRepeat	PySequence_InPlaceRepeat(PyObject *o, Py_ssize_t count)	todo		awaiting re-review: abstract-seq-inplace-repeat-exact
 Objects/abstract.c	1841	1868	PySequence_GetItem	PySequence_GetItem(PyObject *s, Py_ssize_t i)	modelled	abstract-seq-getitem-exact	
 Objects/abstract.c	1871	1890	PySequence_GetSlice	PySequence_GetSlice(PyObject *s, Py_ssize_t i1, Py_ssize_t i2)	todo		
 Objects/abstract.c	1893	1923	PySequence_SetItem	PySequence_SetItem(PyObject *s, Py_ssize_t i, PyObject *o)	modelled	abstract-seq-setitem-exact	
@@ -76,7 +76,7 @@ Objects/abstract.c	2104	2129	PySequence_Fast	PySequence_Fast(PyObject *v, const 
 Objects/abstract.c	2138	2227	_PySequence_IterSearch	_PySequence_IterSearch(PyObject *seq, PyObject *obj, int operation)	modelled	abstract-itersearch-start,abstract-itersearch-loop,typeobj-itersearch-identity	
 Objects/abstract.c	2231	2234	PySequence_Count	PySequence_Count(PyObject *s, PyObject *o)	todo		
 Objects/abstract.c	2240	2250	PySequence_Contains	PySequence_Contains(PyObject *seq, PyObject *ob)	modelled	abstract-contains-exact	
-Objects/abstract.c	2255	2258	PySequence_In	PySequence_In(PyObject *w, PyObject *v)	todo		
+Objects/abstract.c	2255	2258	PySequence_In	PySequence_In(PyObject *w, PyObject *v)	excluded		no-behaviour: ABI alias: the body is return PySequence_Contains(w, v) (:2257), so its behaviour is that row's (abstract-contains-exact)
 Objects/abstract.c	2261	2264	PySequence_Index	PySequence_Index(PyObject *s, PyObject *o)	todo		
 Objects/abstract.c	2269	2273	PyMapping_Check	PyMapping_Check(PyObject *o)	todo		
 Objects/abstract.c	2276	2297	PyMapping_Size	PyMapping_Size(PyObject *o)	modelled	abstract-mapping-size-exact,typeobj-size-protocols	
@@ -97,12 +97,12 @@ Objects/abstract.c	2536	2584	abstract_issubclass	abstract_issubclass(PyObject *d
 Objects/abstract.c	2587	2600	check_class	check_class(PyObject *cls, const char *error)	modelled	abstract-object-isinstance-exact,abstract-recursive-issubclass-exact	
 Objects/abstract.c	2603	2636	object_isinstance	object_isinstance(PyObject *inst, PyObject *cls)	modelled	abstract-object-isinstance-exact	
 Objects/abstract.c	2639	2700	object_recursive_isinstance	object_recursive_isinstance(PyThreadState *tstate, PyObject *inst, PyObject *cls)	modelled	abstract-isinstance-exact	
-Objects/abstract.c	2704	2708	PyObject_IsInstance	PyObject_IsInstance(PyObject *inst, PyObject *cls)	todo		
+Objects/abstract.c	2704	2708	PyObject_IsInstance	PyObject_IsInstance(PyObject *inst, PyObject *cls)	excluded		no-behaviour: ABI wrapper: the body is object_recursive_isinstance(tstate, inst, cls) with the current thread state (:2706-2707), so its behaviour is that row's (abstract-isinstance-exact)
 Objects/abstract.c	2712	2729	recursive_issubclass	recursive_issubclass(PyObject *derived, PyObject *cls)	modelled	abstract-recursive-issubclass-exact	
-Objects/abstract.c	2732	2788	object_issubclass	object_issubclass(PyThreadState *tstate, PyObject *derived, PyObject *cls)	todo		
-Objects/abstract.c	2792	2796	PyObject_IsSubclass	PyObject_IsSubclass(PyObject *derived, PyObject *cls)	todo		
-Objects/abstract.c	2800	2803	_PyObject_RealIsInstance	_PyObject_RealIsInstance(PyObject *inst, PyObject *cls)	todo		
-Objects/abstract.c	2806	2809	_PyObject_RealIsSubclass	_PyObject_RealIsSubclass(PyObject *derived, PyObject *cls)	todo		
+Objects/abstract.c	2732	2788	object_issubclass	object_issubclass(PyThreadState *tstate, PyObject *derived, PyObject *cls)	todo		awaiting re-review: abstract-issubclass-exact
+Objects/abstract.c	2792	2796	PyObject_IsSubclass	PyObject_IsSubclass(PyObject *derived, PyObject *cls)	excluded		no-behaviour: ABI wrapper: the body is object_issubclass(tstate, derived, cls) with the current thread state (:2794-2795), so its behaviour is that row's (abstract-issubclass-exact)
+Objects/abstract.c	2800	2803	_PyObject_RealIsInstance	_PyObject_RealIsInstance(PyObject *inst, PyObject *cls)	excluded		no-behaviour: ABI wrapper: the body is return object_isinstance(inst, cls) (:2802), so its behaviour is that row's (abstract-object-isinstance-exact)
+Objects/abstract.c	2806	2809	_PyObject_RealIsSubclass	_PyObject_RealIsSubclass(PyObject *derived, PyObject *cls)	excluded		no-behaviour: ABI wrapper: the body is return recursive_issubclass(derived, cls) (:2808), so its behaviour is that row's (abstract-recursive-issubclass-exact)
 Objects/abstract.c	2813	2834	PyObject_GetIter	PyObject_GetIter(PyObject *o)	modelled	abstract-getiter-exact	
 Objects/abstract.c	2837	2853	PyObject_GetAIter	PyObject_GetAIter(PyObject *o) {	todo		changed-in-3.15:
 Objects/abstract.c	2856	2861	PyIter_Check	PyIter_Check(PyObject *obj)	todo		

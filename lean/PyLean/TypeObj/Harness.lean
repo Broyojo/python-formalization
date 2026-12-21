@@ -608,8 +608,10 @@ def installExcFunctions (env : Env) : List (Name × String) → M Unit
     installExcFunctions env rest
 
 /-- Run a scenario: the observable trace in order. -/
-def runScenario (codes : Array (List Stmt)) (main : List Stmt) : List String :=
+def runScenario (codes : Array (List Stmt)) (main : List Stmt) (warnError : Bool := false) :
+    List String :=
   let (w0, bi) := initialState
+  let w0 := { w0 with warnError := warnError }
   let setup : M Unit := do
     let g ← alloc B.dict (.dict [])
     match g with

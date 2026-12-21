@@ -230,7 +230,7 @@ def run_sized(case):
     return {"ok": [sub.__basicsize__, off, size]}
 
 
-def run_python(case):
+def run_python(case, extra_env=None):
     if case["fn"] == "fromspec_sizes":
         return run_sized(case)
     src_lines = []
@@ -265,10 +265,14 @@ def run_python(case):
     env = {"__name__": "__main__", "_log": trace.append, "_probe": probe, "_note": note,
            "_text": text, "_hash": hash_probe, "countOf": operator.countOf,
            "indexOf": operator.indexOf}
-    try:
-        exec(compile("\n".join(src_lines) + "\n", "<scenario>", "exec"), env)
-    except BaseException as e:
-        trace.append(f"UNCAUGHT {type(e).__name__}: {e}")
+    env.update(extra_env or {})
+    with warnings.catch_warnings():
+        # `"warn": "error"` turns the DeprecationWarnings of Objects/abstract.c into exceptions.
+        warnings.simplefilter(case.get("warn", "ignore"))
+        try:
+            exec(compile("\n".join(src_lines) + "\n", "<scenario>", "exec"), env)
+        except BaseException as e:
+            trace.append(f"UNCAUGHT {type(e).__name__}: {e}")
     return {"ok": trace}
 
 
