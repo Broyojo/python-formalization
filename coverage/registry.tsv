@@ -3632,6 +3632,17 @@ gen-make-coro-kinds	proven	Objects/genobject.c	make_gen,_Py_MakeCoro
 gen-cr-origin-take	proven	Objects/genobject.c	_PyCoro_ComputeOrigin
 gen-awaitable-iter-result	proven	Objects/genobject.c	_PyCoro_GetAwaitableIter,gen_is_coroutine
 gen-finalize-branches	proven	Objects/genobject.c	gen_finalize
+gen-state-attrs	proven	Objects/genobject.c	gen_getrunning,gen_getsuspended,gen_getstate,cr_getstate,ag_getstate
+gen-yieldfrom-attr	proven	Objects/genobject.c	gen_getyieldfrom
+gen-frame-attr	proven	Objects/genobject.c	_gen_getframe,gen_getframe,cr_getframe,ag_getframe
+gen-code-attr	proven	Objects/genobject.c	_gen_getcode,gen_getcode,cr_getcode,ag_getcode
+gen-repr-outcomes	proven	Objects/genobject.c	gen_repr,coro_repr,async_gen_repr
+gen-sizeof-slots	proven	Objects/genobject.c	gen_sizeof
+gen-new-from-frame	proven	Objects/genobject.c	gen_new_with_qualname,PyGen_NewWithQualName,PyGen_New,PyCoro_New,PyAsyncGen_New
+gen-clear-frame-outcomes	proven	Objects/genobject.c	_PyGen_ClearFrame
+gen-stop-iteration-value	proven	Objects/genobject.c	_PyGen_SetStopIterationValue,_PyGen_FetchStopIterationValue
+gen-fetch-stopiteration-null	refuted	Objects/genobject.c	_PyGen_FetchStopIterationValue
+gen-coro-wrapper-outcomes	proven	Objects/genobject.c	coro_await,coro_wrapper_iternext,coro_wrapper_send,coro_wrapper_throw,coro_wrapper_close
 bytecode-load-name	proven	Python/bytecodes.c	
 bytecode-name-roundtrip	proven	Python/bytecodes.c	
 bytecode-global-roundtrip	proven	Python/bytecodes.c	opcode:STORE_GLOBAL

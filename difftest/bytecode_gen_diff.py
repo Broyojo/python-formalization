@@ -22,6 +22,7 @@ import ctypes
 import gc
 import inspect
 import json
+import os
 import re
 import sys
 import threading
@@ -736,6 +737,32 @@ def capi():
 
 
 def run_new(c):
+    """run_new_here in a forked child. A frame handed to these constructors keeps pointing at
+    the generator's frame data, and the leaked frames left behind make later gc.collect()
+    calls in this process spin; the child takes that state with it when it exits."""
+    rd, wr = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        os.close(rd)
+        try:
+            out = json.dumps(run_new_here(c)).encode()
+        except BaseException as e:
+            out = json.dumps({"harness_error": repr(e)}).encode()
+        os.write(wr, out)
+        os._exit(0)
+    os.close(wr)
+    chunks = []
+    while True:
+        b = os.read(rd, 65536)
+        if not b:
+            break
+        chunks.append(b)
+    os.close(rd)
+    os.waitpid(pid, 0)
+    return json.loads(b"".join(chunks))
+
+
+def run_new_here(c):
     """The four frame-copying constructors through ctypes, on the frame object of a call that
     has returned (it owns its frame data, FRAME_OWNED_BY_FRAME_OBJECT)."""
     api = capi()
@@ -818,7 +845,15 @@ def run_stopval(c):
     return {"ok": [0, cls, val, fetched]}
 
 
+FROZEN = []
+
+
 def run_python(c):
+    if not FROZEN:
+        # everything alive before the first case (the model's parsed results included) is
+        # never garbage: keep it out of the per-case gc.collect() in run_drive
+        gc.freeze()
+        FROZEN.append(True)
     return {"gen_drive": run_drive, "gen_names": run_names, "gen_origin": run_origin,
             "gen_make": run_make, "gen_sizeof": run_sizeof, "gen_audit": run_audit,
             "gen_repr": run_repr, "gen_new": run_new, "gen_stopval": run_stopval}[c["fn"]](c)
