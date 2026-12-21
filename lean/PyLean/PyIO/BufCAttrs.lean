@@ -347,7 +347,7 @@ inside _io.Cls.__repr__')` (:1564-1567); otherwise `self` is marked while the na
 an object gives `<_io.Cls name={repr(name)}>`; a name whose `__repr__` returns `repr(self)` runs
 `buffered_repr` again inside the first, which reads `name` again and, finding a name, is refused
 by `Py_ReprEnter`, the `RuntimeError` propagating out of the outer `%R`; finding none, the inner
-repr is `<_io.Cls>`. `Py_ReprLeave` (:1561) unmarks `self` either way. -/
+repr is `<_io.Cls>`. `Py_ReprLeave` (:1562) unmarks `self` either way. -/
 def reprOut (s : BufS) : BufS × Py (List Nat) :=
   BC2.reprBodyOut s (fun s1 a => match a with
     | .obj x => (s1, .ok (BC2.reprAtom x))

@@ -20,24 +20,40 @@ set_option linter.unusedSimpArgs false
 
 /-! ## `_bufferedwriter_flush_unlocked` -/
 
-/-- One iteration of the loop of `_bufferedwriter_flush_unlocked` (bufferedio.c:2039-2059), for
-every fuel, state, hook and handler: with `write_pos < write_end`, one
-`_bufferedwriter_raw_write(self, self->buffer + write_pos, write_end - write_pos)` (`rawWrite`,
-whose answers `RawWriteChecks` pins: a count in `[0, len]` or `-2`); its failure (`-1`)
-propagates with the state as the call left it (:2044-2045); `-2`, a raw `write` that answered
-`None`, raises `BlockingIOError(errno, 'write could not complete without blocking', 0)`
-(`_set_BlockingIOError`, :2047-2050), keeping what earlier iterations wrote (`write_pos`
-advanced); a count `n` advances `write_pos` by `n` from its value after the call and sets
-`raw_pos = write_pos` (:2052-2053); then `PyErr_CheckSignals()` (:2057-2058): a pending
-signal's handler that raises (the oracle `BufS.signal`) ends the loop with that exception, the
-partial state kept; otherwise the loop goes on. With `write_pos >= write_end` it ends.
+/-- The loop of `_bufferedwriter_flush_unlocked` (bufferedio.c:2039-2059), whole: with no fuel
+left it is the model's `modelFuel` (never a Python outcome: the body starts it with more fuel
+than raw calls its script answers); otherwise one iteration, for every fuel, state, hook,
+signal handler and handler of re-entered operations:
+
+* `write_pos >= write_end`: the loop ends, nothing changed (:2039);
+* one `_bufferedwriter_raw_write(self, self->buffer + write_pos, write_end - write_pos)`
+  (:2040-2043; `rawWrite`, whose answers `RawWriteChecks` pins: a count in `[0, len]`, `-2`, or
+  `-1` with an exception): `-1` propagates with the state as the call left it (:2044-2045);
+  `-2`, a raw `write` that answered `None`, raises
+  `BlockingIOError(errno, 'write could not complete without blocking', 0)`
+  (`_set_BlockingIOError`, :2047-2050), keeping what earlier iterations wrote; a count `n`
+  advances `write_pos` by `n` from its value after the call (a hook may have moved it) and sets
+  `raw_pos = write_pos` (:2052-2053);
+* then `PyErr_CheckSignals()` (:2057-2058): with no signal pending the loop goes on with that
+  state. A pending signal's handler (consumed) runs while this thread holds the lock: its
+  re-entered operation (`op`) runs through the handler `R` (on 3.15.2 a re-entered `write` or
+  `flush` is `RuntimeError('reentrant call inside <_io.BufferedWriter>')` from
+  `_enter_buffered_busy`; a re-entered `__init__` takes no lock); that operation's exception
+  ends the loop with the state it left unless the handler catches it; a process killed inside
+  it ends everything; then the handler's own exception (with its class's MRO, which
+  `_buffered_check_blocking_error` reads) ends the loop with the partial state kept, and a
+  handler that returns lets the loop go on from the state the handler left (`write_pos`,
+  `write_end` re-read at :2039).
 
 Wrong functions that fail: one that reports `characters_written` as the bytes written so far
-(the `None` answer after a partial write gives 0), one that resets the buffer on `-2` (the
-partial state is kept), one that adds `n` to the `write_pos` read before the call (a re-entered
-write moves it), one that stops after one partial write, one that ignores a signal handler's
-exception (or checks signals before advancing `write_pos`). -/
-def FlushLoopCSpec : Prop := ∀ (fuel : Nat) (R : CH) (s : BufS),
+(the `None` answer after a partial write gives 0); one that resets the buffer on `-2` (the
+partial state is kept); one that adds `n` to the `write_pos` read before the call (a hook that
+re-enters `write` moves it); one that stops after one partial write; one that drops
+`PyErr_CheckSignals` or checks it before advancing `write_pos`; one that ignores what a
+handler's re-entered operation did to the state, or swallows its exception. -/
+def FlushLoopCSpec : Prop :=
+  (∀ (R : CH) (s : BufS), BC2.flushLoop 0 R s = (s, .error .modelFuel)) ∧
+  ∀ (fuel : Nat) (R : CH) (s : BufS),
   BC2.flushLoop (fuel + 1) R s =
     if s.writePos < s.writeEnd then
       match BC2.rawWrite (BC2.bufPtr s s.writePos) (some s.bufGen)
@@ -48,11 +64,26 @@ def FlushLoopCSpec : Prop := ∀ (fuel : Nat) (R : CH) (s : BufS),
         else
           let s2 := { s1 with writePos := s1.writePos + n, rawPos := s1.writePos + n }
           match s2.signal with
-          | some e => ({ s2 with signal := none }, .error e)
           | none => BC2.flushLoop fuel R s2
+          | some h =>
+            let s3 := { s2 with signal := none }
+            let fin : BufS → BufS × Py Unit := fun t =>
+              match h.exc with
+              | some (e, mro) => ({ t with rawExc := some (e, mro) }, .error e)
+              | none => BC2.flushLoop fuel R t
+            match h.op with
+            | none => fin s3
+            | some op =>
+              match R op s3 with
+              | (s4, .error e) =>
+                if s4.crashed then (s4, .error crashErr)
+                else if h.catches then fin { s4 with rawExc := s3.rawExc } else (s4, .error e)
+              | (s4, .ok _) =>
+                if s4.crashed then (s4, .error crashErr) else fin { s4 with rawExc := s3.rawExc }
     else (s, .ok ())
 
 theorem flushLoopCSpec_proven : FlushLoopCSpec := by
+  refine ⟨fun R s => rfl, ?_⟩
   intro fuel R s
   simp only [BC2.flushLoop, BC2.bind_def, BC2.get_apply]
   by_cases hw : s.writePos < s.writeEnd
@@ -63,34 +94,56 @@ theorem flushLoopCSpec_proven : FlushLoopCSpec := by
     · rfl
     · by_cases h2 : n = -2
       · simp only [h2, ite_true]; rfl
-      · simp only [h2, ite_false, BC2.pure_apply, BC2.mod, BC2.bind_def, BC2.checkSignals,
-          BC2.get_apply]
-        rcases hs : s1.signal with _ | e <;>
-          simp [hs, BC2.thr, BC2.mod, BC2.bind_def, BC2.pure_apply, BC2.get_apply]
+      · simp only [h2, ite_false, BC2.pure_apply, BC2.mod, BC2.bind_def]
+        unfold BC2.checkSignals
+        rcases hs : s1.signal with _ | ⟨op, c, ex⟩
+        · simp only [hs]
+        · simp only [hs]
+          rcases op with _ | op
+          · rcases ex with _ | ⟨e, mro⟩ <;> rfl
+          · dsimp only
+            generalize hR : R op _ = r
+            rcases r with ⟨s4, e | v⟩
+            · dsimp only
+              by_cases hc : s4.crashed = true
+              · simp [hc]
+              · simp only [hc, Bool.false_eq_true, ite_false]
+                cases c
+                · rfl
+                · rcases ex with _ | ⟨e', mro⟩ <;> rfl
+            · dsimp only
+              by_cases hc : s4.crashed = true
+              · simp [hc]
+              · simp only [hc, Bool.false_eq_true, ite_false]
+                rcases ex with _ | ⟨e', mro⟩ <;> rfl
   · simp [hw, BC2.pure_apply]
 
-/-- `_bufferedwriter_flush_unlocked` (bufferedio.c:2023-2077), for every state, hook and handler:
+/-- `_bufferedwriter_flush_unlocked` (bufferedio.c:2023-2077), whole, for every state, hook,
+signal handler and handler of re-entered operations:
 
-1. no valid write buffer, or `write_pos == write_end`: `goto end` (:2028-2029), which resets
-   the write buffer (`write_pos = 0`, `write_end = -1`, :2072) with no call;
-2. otherwise `rewind = RAW_OFFSET + (pos - write_pos)` (:2031); a non-zero rewind seeks the raw
+1. its loop (:2039-2059) is `FlushLoopCSpec` (part 1 of this statement), so every iteration's
+   raw `write` outcome, the `PyErr_CheckSignals` point and its handler are pinned here;
+2. no valid write buffer, or `write_pos == write_end`: `goto end` (:2028-2029), which resets
+   the write buffer (`_bufferedwriter_reset_buf`: `write_pos = 0`, `write_end = -1`, :2072)
+   with no call and returns `None` (:2073);
+3. otherwise `rewind = RAW_OFFSET + (pos - write_pos)` (:2031); a non-zero rewind seeks the raw
    by `-rewind` from the current position (`_buffered_raw_seek(self, -rewind, 1)`, :2033),
    whose failure propagates (:2034-2036) and whose success lowers `raw_pos` by `rewind`
-   (:2037); then the loop (`FlushLoopCSpec`), whose failure propagates with the write buffer as
-   it is, and on success the reset of 1.
+   (:2037); then the loop of 1, whose failure propagates with the write buffer as it is, and on
+   success the reset of 2.
 
-So (3), whenever it returns successfully, for every hook, the write buffer is invalid and
-`write_pos = 0`: the guarantee of the comment :2063-2071 (bpo-32228) that `tell()` relies on.
-A failure (`goto error`, :2075-2076: the seek's, a raw write's, the `BlockingIOError` of `None`,
-a signal handler's) returns at once with `write_pos` as far as the loop got and the buffer not
-reset: the error arms of 1-2 and of `FlushLoopCSpec`, which return the failing step's state as
-it is (no `write_pos = 0`, no `write_end = -1`).
+So (4), whenever it returns successfully, for every hook and signal handler, the write buffer
+is invalid and `write_pos = 0`: the guarantee of the comment :2063-2071 (bpo-32228) that
+`tell()` relies on. A failure (`goto error`, :2075-2076: the seek's, a raw write's, the
+`BlockingIOError` of `None`, a signal handler's) returns at once with `write_pos` as far as the
+loop got and the buffer not reset.
 
-Wrong functions that fail: one that rewinds by `rewind` instead of `-rewind`, or skips the
-seek's failure (2); one that resets the buffer on failure (2, the partial state is the
-documented `BlockingIOError` contract); one that returns without the reset (3); one that seeks
-when `rewind == 0` (2, the log). -/
+Wrong functions that fail: those of `FlushLoopCSpec` (1); one that rewinds by `rewind` instead
+of `-rewind`, or skips the seek's failure (3); one that resets the buffer on failure (3, the
+partial state is the documented `BlockingIOError` contract); one that returns without the reset
+(2, 4); one that seeks when `rewind == 0` (3, the log). -/
 def FlushUnlockedCSpec : Prop :=
+  FlushLoopCSpec ∧
   (∀ (R : CH) (s : BufS),
     BC2.flushUnlocked R s =
       if !BC2.validWrite s || s.writePos == s.writeEnd then
@@ -158,7 +211,8 @@ theorem flushUnlocked_resets (R : CH) (s s' : BufS) (h : BC2.flushUnlocked R s =
       · simp at h
       · simp only [Prod.mk.injEq] at h; exact fin _ h.1.symm
 
-theorem flushUnlockedCSpec_proven : FlushUnlockedCSpec := ⟨flushUnlocked_eq, flushUnlocked_resets⟩
+theorem flushUnlockedCSpec_proven : FlushUnlockedCSpec :=
+  ⟨flushLoopCSpec_proven, flushUnlocked_eq, flushUnlocked_resets⟩
 
 /-! ## `buffered_flush_and_rewind_unlocked`, `flush()` -/
 
@@ -286,76 +340,163 @@ def shiftedState (s : BufS) : BufS :=
     writeEnd := s.writeEnd - s.writePos, rawPos := s.rawPos - s.writePos,
     pos := s.pos - s.writePos, writePos := 0 }
 
-/-- What the write path does after `_bufferedwriter_flush_unlocked` failed with `e`
-(bufferedio.c:2130-2166), for every state, every exception and every `b`:
+/-- What the write path makes of a `BlockingIOError` from the flush, with the buffer allocated
+(bufferedio.c:2135-2166): the bytes shifted (`shiftedState`); then, with
+`avail = buffer_size - write_end`, `b` fits: it is appended and `len(b)` returned (the exception
+cleared, `PyErr_Clear` :2150); it does not fit and `avail >= 0`: the first `avail` bytes are
+appended and `_set_BlockingIOError(msg, avail)` raises a new
+`BlockingIOError(errno, 'write could not complete without blocking', avail)` (:2157-2166);
+`avail < 0` (a shrunk `buffer_size`) is the `memcpy` of a huge length: undefined behaviour. -/
+def blockedOut (b : List Nat) (s : BufS) : BufS × Py Val :=
+  let t := shiftedState s
+  let avail := t.size - t.writeEnd
+  if (b.length : Int) ≤ avail then
+    ({ t with buffer := writeAt t.buffer t.writeEnd.toNat b, writeEnd := t.writeEnd + b.length, pos := t.pos + b.length },
+      .ok (.int b.length))
+  else if 0 ≤ avail then
+    ({ t with buffer := writeAt t.buffer t.writeEnd.toNat (b.take avail.toNat), writeEnd := t.writeEnd + avail, pos := t.pos + avail },
+      .error (BC2.blocking avail))
+  else ({ t with crashed := true, corrupt := true }, .error crashErr)
 
-1. `_buffered_check_blocking_error` (:769-781) tests the class of the exception object being
-   raised (`PyErr_GivenExceptionMatches`, :773) through its MRO, changing nothing. The model
-   knows an exception's MRO only for one the raw raised (`rawExc`); the write path clears
-   `rawExc` before the flush (`writeLocked`), a re-entered operation's raw exceptions do not
-   survive its callback (1b), and a raw exception ends the flush at once, so `rawExc` is set at
-   the test only by the raw call whose exception is the one being raised: the test is about
-   that object, not about an equal value. With `rawExc` clear (an exception the C code raised
-   itself) only its own class counts (1a). Anything that is not a `BlockingIOError` propagates
-   unchanged, with the state as the flush left it (:2133-2134) (1c);
-3. a `BlockingIOError` (or an instance of a subclass, from `raw.write`), with the buffer
-   allocated: the bytes are shifted (`shiftedState`); then, with
-   `avail = buffer_size - (write_end - write_pos)`, `b` fits: it is appended and `len(b)` is
-   returned, the exception cleared (:2148-2155); it does not fit and `avail >= 0`: the first
-   `avail` bytes are appended and a new `BlockingIOError(errno, 'write could not complete without
-   blocking', avail)` is raised (`_set_BlockingIOError`, :2157-2166, the XXX comment :2161-2163:
-   a new error, not the flush's), so `characters_written` counts only the bytes of `b` taken
-   into the buffer.
+/-- `_buffered_check_blocking_error` (bufferedio.c:769-781) and what `_io_BufferedWriter_write_impl`
+does with its answer after `_bufferedwriter_flush_unlocked` failed with `e` (:2130-2166), for
+every state, every exception `e`, every MRO and every `b`.
 
-Scope: `_set_BlockingIOError`'s `errno` (:760-761) is the C thread's `errno` at that moment,
-which nothing in the model or the harness determines: the statement holds for every value (the
-token `errno`; the difftest prints it so). Its `PyErr_Clear` (:759) has no visible effect here:
-`PyErr_SetObject` chains `__context__` to the exception being handled, not to the one being
-raised (Python/errors.c), so the new error's `__context__` is the same either way.
+The object checked is the exception being raised, `e` (`PyErr_GetRaisedException`, :772; never
+`NULL` here, as the flush returned `NULL` with an exception set), by
+`PyErr_GivenExceptionMatches(exc, PyExc_BlockingIOError)` (:773), an `isinstance` through the
+MRO of its class; it is put back as it was (`PyErr_SetRaisedException`, :774 or :779) and the
+answer is `NULL` or `&err->written` (:775, :780). The caller only tests that pointer against
+`NULL` (:2132-2134): it never reads `characters_written` through it (the sanity check is a
+TODO, :777), so the flush error's `characters_written` has no effect and there is no failure
+path for that read. The model knows the MRO of an exception the C code did not raise itself
+from `rawExc`: set by a raw `write`/`seek`/`tell` or a signal handler at the moment it raised
+(the MRO of that exception's class), cleared by the write path before its flush
+(`writeLocked`) and restored by a raw callback after the operation its hook re-entered (5), so
+when it holds `e` it is the record of the exception being raised. Then:
 
-The buffer freed by a re-entered `__init__` (the `NULL` accesses) and a negative `avail` (a
-shrunk `buffer_size`) are the crash paths of `pyio-buffered-c-no-crash` and
-`pyio-buffered-reentrant-init-size0`, outside 2 by its hypotheses.
+1. no record (`rawExc = none`: an exception the C code raised itself): `e` is a `BlockingIOError` exactly when its own class is;
+2. a record of `e` with the MRO `mro`: `e` is a `BlockingIOError` exactly when `mro` contains it
+   (or its own class is `BlockingIOError`), so a `raw.write` or signal handler raising a
+   subclass counts;
+3. a record of another exception `e'` (an earlier raw exception, not the one being raised):
+   ignored, `e`'s own class decides.
 
-Wrong functions that fail: one that re-raises the flush's `BlockingIOError` (2,
-`characters_written` must be `avail`, a new exception); one that reports the bytes the flush
-wrote, or `len(b)`, as `characters_written` (2); one that keeps the read buffer (2); one that
-catches every `OSError` (1, an `OSError` propagates); one that tests the class name only
-(1-2, a `raw.write` raising a `BlockingIOError` subclass counts). -/
+In each case a non-`BlockingIOError` propagates unchanged, the state as the flush left it
+(:2133-2134, `goto error`), whether the buffer is allocated or not; a `BlockingIOError` with the
+buffer allocated is `blockedOut b s`. (4) `_buffered_check_blocking_error` itself changes
+nothing and answers exactly the test of 1-3.
+
+Scope: `_set_BlockingIOError` (:756-765) is `PyErr_Clear()`, then
+`PyObject_CallFunction(PyExc_BlockingIOError, "isn", errno, msg, written)`, then
+`PyErr_SetObject(PyExc_BlockingIOError, err)`. Its object (`BC2.blocking`, what the difftest
+compares field by field) has type exactly `BlockingIOError` (no errno remapping:
+Objects/exceptions.c:2228-2237 remaps only for `type == OSError`), `args == (errno, msg,
+written)` (with a numeric third argument the `else` that slices args, :2146-2163, is not taken), `errno`, `strerror ==
+msg`, `characters_written == written` (`PyNumber_AsSsize_t` of a `Py_ssize_t`, cannot fail,
+:2137-2145) and `filename` `None`. `errno` is the C thread's `errno` at that moment, which
+nothing in the model or the harness determines: the statement holds for every value (the token
+`errno`). The constructor's only failure with these arguments is running out of memory (the
+`int`, `str` and object allocations, `tp_alloc` :2240), after which its `MemoryError` stays raised; the
+model has no object allocator (only `PyMem_Malloc`, `allocLimit`), so that path is a stated
+scope limit. `PyErr_Clear` (:759) has no visible effect: `PyErr_SetObject` chains
+`__context__` to the exception being handled, not the one being raised (Python/errors.c:152-241).
+
+The buffer freed by a re-entered `__init__` (the `NULL` accesses) and a negative `avail` are the
+crash paths of `pyio-buffered-c-no-crash` and `pyio-buffered-reentrant-init-size0`.
+
+Wrong functions that fail: testing the class name only (2: a record `["MyBlockingError",
+"BlockingIOError", ...]` of `e` makes it blocking); using a record of another exception (3);
+catching every `OSError` (1-3: an `OSError` propagates); answering by the class of the last raw
+exception rather than of `e` (3); re-raising the flush's `BlockingIOError` or reporting its
+`characters_written`, the bytes the flush wrote, or `len(b)` (`blockedOut`: a new exception
+with `avail`); keeping the read buffer (`shiftedState`). -/
 def BlockedWriteCSpec : Prop :=
-  (∀ (R : CH) (s : BufS) (e : PyExc), s.rawExc = none →
-    BC2.checkBlocking e R s = (s, .ok (e.className == "BlockingIOError"))) ∧
-  (∀ (c : RCall) (R : CH) (s : BufS), (BC2.callback c R s).1.rawExc = s.rawExc) ∧
-  (∀ (R : CH) (s : BufS) (b : List Nat) (e : PyExc), (BC2.checkBlocking e R s).2 = .ok false →
-    BC2.afterFlushErr b e R s = (s, .error e)) ∧
-  (∀ (R : CH) (s : BufS) (b : List Nat) (e : PyExc), (BC2.checkBlocking e R s).2 = .ok true →
-    s.hasBuf = true →
-    let t := shiftedState s
-    let avail := t.size - t.writeEnd
-    BC2.afterFlushErr b e R s =
-      if (b.length : Int) ≤ avail then
-        ({ t with buffer := writeAt t.buffer t.writeEnd.toNat b, writeEnd := t.writeEnd + b.length, pos := t.pos + b.length },
-          .ok (.int b.length))
-      else if 0 ≤ avail then
-        ({ t with buffer := writeAt t.buffer t.writeEnd.toNat (b.take avail.toNat), writeEnd := t.writeEnd + avail, pos := t.pos + avail },
-          .error (BC2.blocking avail))
-      else ({ t with crashed := true, corrupt := true }, .error crashErr))
+  (∀ (R : CH) (s : BufS) (b : List Nat) (e : PyExc), s.rawExc = none →
+    (e.className = "BlockingIOError" → s.hasBuf = true → BC2.afterFlushErr b e R s = blockedOut b s) ∧
+    (e.className ≠ "BlockingIOError" → BC2.afterFlushErr b e R s = (s, .error e))) ∧
+  (∀ (R : CH) (s : BufS) (b : List Nat) (e : PyExc) (mro : List String), s.rawExc = some (e, mro) →
+    ((mro.contains "BlockingIOError" ∨ e.className = "BlockingIOError") → s.hasBuf = true →
+      BC2.afterFlushErr b e R s = blockedOut b s) ∧
+    (mro.contains "BlockingIOError" = false → e.className ≠ "BlockingIOError" →
+      BC2.afterFlushErr b e R s = (s, .error e))) ∧
+  (∀ (R : CH) (s : BufS) (b : List Nat) (e e' : PyExc) (mro : List String),
+    s.rawExc = some (e', mro) → e' ≠ e →
+    (e.className = "BlockingIOError" → s.hasBuf = true → BC2.afterFlushErr b e R s = blockedOut b s) ∧
+    (e.className ≠ "BlockingIOError" → BC2.afterFlushErr b e R s = (s, .error e))) ∧
+  (∀ (R : CH) (s : BufS) (e : PyExc),
+    BC2.checkBlocking e R s = (s, .ok (match s.rawExc with
+      | some (e', mro) =>
+        if e' = e then mro.contains "BlockingIOError" || e.className == "BlockingIOError"
+        else e.className == "BlockingIOError"
+      | none => e.className == "BlockingIOError"))) ∧
+  (∀ (c : RCall) (R : CH) (s : BufS), (BC2.callback c R s).1.rawExc = s.rawExc)
 
 theorem bufCopy_has (off n : Int) (R : CH) (s : BufS) (h : s.hasBuf = true) :
     BC2.bufCopy off n R s = (s, .ok ()) := by
   simp [BC2.bufCopy, BC2.bufPtr, h, BC2.bind_def, BC2.get_apply, BC2.nullAccess, BC2.pure_apply]
 
+theorem checkBlocking_eq (R : CH) (s : BufS) (e : PyExc) :
+    BC2.checkBlocking e R s = (s, .ok (e.className == "BlockingIOError" ||
+      (match s.rawExc with
+       | some (e', mro) => e' == e && mro.contains "BlockingIOError"
+       | none => false))) := rfl
+
+theorem afterFlushErr_not (R : CH) (s : BufS) (b : List Nat) (e : PyExc)
+    (h : (BC2.checkBlocking e R s).2 = .ok false) : BC2.afterFlushErr b e R s = (s, .error e) := by
+  rw [checkBlocking_eq] at h
+  unfold BC2.afterFlushErr
+  rw [BC2.bind_of_ok (checkBlocking_eq R s e)]
+  simp only [Except.ok.injEq] at h
+  simp only [h, Bool.not_false, ite_true, BC2.thr]
+
+theorem afterFlushErr_blk (R : CH) (s : BufS) (b : List Nat) (e : PyExc)
+    (h : (BC2.checkBlocking e R s).2 = .ok true) (hb : s.hasBuf = true) :
+    BC2.afterFlushErr b e R s = blockedOut b s := by
+  rw [checkBlocking_eq] at h
+  simp only [Except.ok.injEq] at h
+  unfold BC2.afterFlushErr blockedOut
+  rw [BC2.bind_of_ok (checkBlocking_eq R s e)]
+  simp only [h, Bool.not_true, Bool.false_eq_true, ite_false, BC2.bind_def, BC2.get_apply]
+  by_cases hr : s.readable = true
+  all_goals
+    simp only [hr, ite_true, ite_false, Bool.false_eq_true, BC2.resetRead, BC2.mod, BC2.bind_def,
+      BC2.get_apply, BC2.pure_apply]
+    simp only [bufCopy_has, hb]
+    simp only [BC2.mod, BC2.bind_def, BC2.get_apply, BC2.pure_apply, shiftedState, hr, ite_true,
+      ite_false, Bool.false_eq_true]
+    split
+    · simp only [bufCopy_has, hb]; rfl
+    · split
+      · simp [BC2.corruptC, BC2.mod, BC2.bind_def, BC2.thr]
+        rw [if_neg (by omega), hb]
+      · simp only [bufCopy_has, hb, BC2.mod, BC2.bind_def, BC2.thr]
+        rw [if_pos (by omega)]
+
 theorem blockedWriteCSpec_proven : BlockedWriteCSpec := by
-  have hcb : ∀ (R : CH) (s : BufS) (e : PyExc),
-      BC2.checkBlocking e R s = (s, .ok (e.className == "BlockingIOError" ||
-        (match s.rawExc with
-         | some (e', mro) => e' == e && mro.contains "BlockingIOError"
-         | none => false))) := by
-    intro R s e; rfl
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro R s e h
-    rw [hcb, h]
-    simp
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro R s b e hn
+    refine ⟨fun hc hb => afterFlushErr_blk R s b e ?_ hb, fun hc => afterFlushErr_not R s b e ?_⟩
+    · rw [checkBlocking_eq, hn]; simp [hc]
+    · rw [checkBlocking_eq, hn]; simp [hc]
+  · intro R s b e mro hr
+    refine ⟨fun hc hb => afterFlushErr_blk R s b e ?_ hb, fun hm hc => afterFlushErr_not R s b e ?_⟩
+    · rw [checkBlocking_eq, hr]
+      rcases hc with hc | hc
+      · simp at hc; simp [hc]
+      · simp [hc]
+    · rw [checkBlocking_eq, hr]; simp at hm; simp [hc, hm]
+  · intro R s b e e' mro hr hne
+    refine ⟨fun hc hb => afterFlushErr_blk R s b e ?_ hb, fun hc => afterFlushErr_not R s b e ?_⟩
+    · rw [checkBlocking_eq, hr]; simp [hc]
+    · rw [checkBlocking_eq, hr]; simp [hc, hne]
+  · intro R s e
+    rw [checkBlocking_eq]
+    rcases hr : s.rawExc with _ | ⟨e', mro⟩
+    · simp
+    · by_cases he : e' = e
+      · subst he; simp [Bool.or_comm]
+      · simp [he]
   · intro c R s
     unfold BC2.callback
     rcases hn : s.raw.enter c with ⟨r, h | op⟩
@@ -364,32 +505,6 @@ theorem blockedWriteCSpec_proven : BlockedWriteCSpec := by
       rcases R op { s with raw := r } with ⟨s2, v⟩
       dsimp only
       split <;> rfl
-  · intro R s b e h
-    rw [hcb] at h
-    unfold BC2.afterFlushErr
-    rw [BC2.bind_of_ok (hcb R s e)]
-    simp only [Except.ok.injEq] at h
-    simp only [h, Bool.not_false, ite_true, BC2.thr]
-  · intro R s b e h hb
-    rw [hcb] at h
-    simp only [Except.ok.injEq] at h
-    unfold BC2.afterFlushErr
-    rw [BC2.bind_of_ok (hcb R s e)]
-    simp only [h, Bool.not_true, Bool.false_eq_true, ite_false, BC2.bind_def, BC2.get_apply]
-    by_cases hr : s.readable = true
-    all_goals
-      simp only [hr, ite_true, ite_false, Bool.false_eq_true, BC2.resetRead, BC2.mod, BC2.bind_def,
-        BC2.get_apply, BC2.pure_apply]
-      simp only [bufCopy_has, hb]
-      simp only [BC2.mod, BC2.bind_def, BC2.get_apply, BC2.pure_apply, shiftedState, hr, ite_true,
-        ite_false, Bool.false_eq_true]
-      split
-      · simp only [bufCopy_has, hb]; rfl
-      · split
-        · simp [BC2.corruptC, BC2.mod, BC2.bind_def, BC2.thr]
-          rw [if_neg (by omega), hb]
-        · simp only [bufCopy_has, hb, BC2.mod, BC2.bind_def, BC2.thr]
-          rw [if_pos (by omega)]
 
 /-! ## `next()` -/
 

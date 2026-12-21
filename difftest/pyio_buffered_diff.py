@@ -753,8 +753,19 @@ def norm(e):
     if type(e) is BlockingIOError:
         # C passes the thread's `errno` (bufferedio.c:760), which the model does not track
         eno = "errno" if CUR_KEY[0] == "c" else errno.errorcode.get(e.errno, e.errno)
-        return {"exc": "BlockingIOError",
-                "msg": f"{eno}|{e.strerror}|{getattr(e, 'characters_written', 'unset')}"}
+        cw = getattr(e, 'characters_written', 'unset')
+        msg = f"{eno}|{e.strerror}|{cw}"
+        # the whole object of _set_BlockingIOError (bufferedio.c:760-761): args is exactly
+        # (errno, strerror, characters_written) and filename None; anything else shows up
+        if cw != "unset":
+            exp = (e.errno, e.strerror, cw)
+        elif e.errno is not None or e.strerror is not None:
+            exp = (e.errno, e.strerror)
+        else:
+            exp = e.args
+        if e.args != exp or e.filename is not None or e.filename2 is not None:
+            msg += f"|args={e.args!r}|filename={e.filename!r}"
+        return {"exc": "BlockingIOError", "msg": msg}
     if type(e) is SystemError and ("without setting an exception" in str(e)
                                    or str(e) == "error return without exception set"):
         # the text depends on whether the call site was specialized; the model's `~` text

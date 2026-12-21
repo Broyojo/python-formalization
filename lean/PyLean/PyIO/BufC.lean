@@ -27,6 +27,18 @@ namespace PyLean.PyIO
 
 open PyLean
 
+/-- A pending signal's Python handler, which `PyErr_CheckSignals()` runs
+(`_PyErr_CheckSignalsTstate`, Modules/signalmodule.c). The handler is arbitrary Python code; what
+it can do to this object is call one of its operations (`op`, run by the handler of re-entered
+operations, the same one a raw callback's hook uses: with the lock held, a locking method meets
+`_enter_buffered_busy`), catch that operation's exception (`catches`) or let it through, and then
+raise `exc` (the exception with the MRO of its class) or return. -/
+structure SigH where
+  op : Option BfOp := none
+  catches : Bool := false
+  exc : Option (PyExc × List String) := none
+  deriving Repr, DecidableEq, Inhabited
+
 structure BufS where
   raw : Raw
   ok : Bool
@@ -48,7 +60,8 @@ structure BufS where
   writeEnd : Int
   /-- `buffer_size`, a `Py_ssize_t`: a refused `__init__` stores any value (:1605). -/
   size : Int
-  /-- The last exception a raw `write`, `seek` or `tell` raised, with its MRO, for
+  /-- The last exception a raw `write`, `seek` or `tell`, or a signal handler run by
+  `PyErr_CheckSignals`, raised, with the MRO of its class, for
   `PyErr_GivenExceptionMatches(exc, PyExc_BlockingIOError)`. -/
   rawExc : Option (PyExc × List String)
   /-- The process died. -/
@@ -77,10 +90,10 @@ structure BufS where
   `buffered_dealloc` sets it (:429), `iobase_finalize` sets it through the attribute
   (Modules/_io/iobase.c:319-321), and so can any caller. -/
   finalizing : Bool := false
-  /-- An oracle for `PyErr_CheckSignals()`: the exception a pending signal's Python handler
-  raises when the C code next checks (none: no signal pending, or a handler that returns).
-  The harness sets none; statements quantify over it. -/
-  signal : Option PyExc := none
+  /-- An oracle for `PyErr_CheckSignals()`: the Python handler of a signal pending when the C
+  code next checks (none: no signal pending). The difftest harness sets none; statements
+  quantify over it. -/
+  signal : Option SigH := none
   deriving Repr, DecidableEq, Inhabited
 
 /-- A byte of memory nobody wrote. -/
@@ -425,15 +438,35 @@ where `errno` is the C thread's `errno` at that moment, which the model does not
 def blocking (written : Int) : PyExc :=
   .named "BlockingIOError" s!"errno|write could not complete without blocking|{written}"
 
-/-- `PyErr_CheckSignals()` (Modules/signalmodule.c): runs the Python handlers of pending
-signals; a handler's exception is raised (the oracle `BufS.signal`, consumed). -/
-def checkSignals : BM Unit := do
-  let s ← get
+/-- The end of a signal handler `h` (`SigH.exc`): it raises its exception, whose MRO the C
+code's `PyErr_GivenExceptionMatches` then sees, or returns. -/
+def sigEnd (h : SigH) (s : BufS) : BufS × Py Unit :=
+  match h.exc with
+  | some (e, mro) => ({ s with rawExc := some (e, mro) }, .error e)
+  | none => (s, .ok ())
+
+/-- `PyErr_CheckSignals()` (Modules/signalmodule.c): the pending signal's handler (the oracle
+`BufS.signal`, consumed) runs: it may re-enter this object with `op` through the handler of
+re-entered operations, the lock still held by the caller (a locking method is refused by
+`_enter_buffered_busy`); that operation's exception propagates out of the handler unless the
+handler catches it (the state as the operation left it, its raw exception's MRO included); a
+re-entered operation that killed the process ends everything; then the handler raises its own
+exception or returns. A handler's exception makes `PyErr_CheckSignals` return -1. -/
+def checkSignals : BM Unit := fun R s =>
   match s.signal with
-  | some e => do
-    mod fun s => { s with signal := none }
-    thr e
-  | none => pure ()
+  | none => (s, .ok ())
+  | some h =>
+    let s := { s with signal := none }
+    match h.op with
+    | none => sigEnd h s
+    | some op =>
+      let saved := s.rawExc
+      match R op s with
+      | (s', .error e) =>
+        if s'.crashed then (s', .error crashErr)
+        else if h.catches then sigEnd h { s' with rawExc := saved } else (s', .error e)
+      | (s', .ok _) =>
+        if s'.crashed then (s', .error crashErr) else sigEnd h { s' with rawExc := saved }
 
 /-- The loop of `_bufferedwriter_flush_unlocked`, bufferedio.c:2039-2059. -/
 def flushLoop : Nat → BM Unit
@@ -544,7 +577,7 @@ def reprAtom : Atom → List Nat
   | .bytes b => bytesReprPy b
 
 /-- `buffered_repr`, bufferedio.c:1541-1572, with `fmt` the `%R` of the name object
-(:1559-1560):
+(:1560-1561):
 
 * `PyObject_GetOptionalAttr(self, "name")` (:1546) runs the `name` getter (`nameGet`): an
   `AttributeError` (any subclass) means no name; otherwise a failure that is an instance of
@@ -555,7 +588,7 @@ def reprAtom : Atom → List Nat
   (`BufS.inRepr`, set by an enclosing `buffered_repr` of this object, also one reached through
   a re-entered method's `%R`) and raises `RuntimeError('reentrant call inside
   {tp_name}.__repr__')` (:1564-1567); otherwise it marks `self`, formats
-  `<{tp_name} name={repr(name)}>`, whose `repr` may fail, and `Py_ReprLeave` (:1561) unmarks it
+  `<{tp_name} name={repr(name)}>`, whose `repr` may fail, and `Py_ReprLeave` (:1562) unmarks it
   either way. -/
 def reprBody (fmt : AStep → BM (List Nat)) : BM (List Nat) := do
   let r ← attempt nameGet
@@ -575,7 +608,7 @@ def reprBody (fmt : AStep → BM (List Nat)) : BM (List Nat) := do
     else do
       mod fun s => { s with inRepr := true }
       let t ← attempt (fmt a)
-      -- `Py_ReprLeave` (:1561), whether the format succeeded or not
+      -- `Py_ReprLeave` (:1562), whether the format succeeded or not
       mod fun s => { s with inRepr := false }
       let t ← ofPy t
       pure (nats "<" ++ tp ++ nats " name=" ++ t ++ nats ">")
@@ -1034,7 +1067,7 @@ def deallocWarn (src : Option Atom) : BM Val := do
   else pure .none
 
 /-- The result of `close()` from the flush's outcome `fl` and `raw.close()`'s `res`
-(bufferedio.c:591, :598-601, :607): a flush failure is chained by `_PyErr_ChainExceptions1`
+(bufferedio.c:591, :598-601, :608): a flush failure is chained by `_PyErr_ChainExceptions1`
 (the `__context__` of `raw.close()`'s exception when that raised too, else raised itself, and
 `res` dropped); otherwise `res`, the object `raw.close()` returned, or its exception. -/
 def closeChain (fl : Py Val) (res : Py Atom) : KRes :=

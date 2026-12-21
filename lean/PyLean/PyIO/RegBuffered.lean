@@ -155,7 +155,7 @@ def bufferedEntries : List Entry := [
     statement := "Over the bodies of every method of BufferedReader, BufferedWriter and BufferedRandom, __init__ included, for every state, raw stream and re-entered call: a call ends with the same lock, held or not as it found it, unless the process died or __init__ replaced it by a new free lock; a call made with the lock free leaves it free unless the process died; and close(), or write() on a writer, made while this thread holds the lock is refused by _enter_buffered_busy with RuntimeError('reentrant call inside ' + repr(self)), the object left as that repr left it, or the repr's own exception when it fails (for every raw name outcome: pyio-buffered-c-enter-busy)."
     source := "invariant: the lock serializes and a failure never leaves it held (bufferedio.c:294-338)"
     status := .proven, prop := ``LockDiscipline, thm := some ``lockDiscipline_proven
-    notes := "Proved compositionally over every method body (BufLock.lean, Keeps), with re-entered calls run by stepC. Scope: one thread and no interpreter finalization, so the timed acquire and fatal error of :305-325 are not modelled." }
+    notes := "Proved compositionally over every method body (BufLock.lean, Keeps), with re-entered calls run by stepC (also those a signal handler makes from PyErr_CheckSignals, BufS.signal : SigH, since review 596a5aae). Scope: one thread and no interpreter finalization, so the timed acquire and fatal error of :305-325 are not modelled." }
 ]
 
 end PyLean.PyIO
