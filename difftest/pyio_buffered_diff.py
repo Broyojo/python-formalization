@@ -526,8 +526,8 @@ def gen_op(rng, k, size, key, data):
             [0, 1, 2, 3, size - 1 if size > 1 else 1, size, size + 1, 2 * size, 3 * size + 2]))]
     if k == "seek":
         op["pos"] = rng.choice([0, 0, 1, 2, -1, -2, 5, 20, len(data), len(data) + 3]
-                               + ([M + 1, 2**64] if key == "c" else []))
-        op["whence"] = rng.choice([0, 0, 0, 1, 1, 2, 2, 3, 5, -1])
+                               + ([M + 1, 2**64, -M - 2] if key == "c" else []))
+        op["whence"] = rng.choice([0, 0, 0, 1, 1, 2, 2, 3, 4, 5, -1])
     if k == "truncate":
         op["n"] = rng.choice([None, 0, 1, 5, 20, -1])
     return op
@@ -578,6 +578,32 @@ def gen_tell_wrap(rng):
     if kind != 1 and rng.random() < 0.5:
         ops.insert(0, {"op": "read", "n": rng.choice([1, 2])})
     c["ops"] = ops + [{"op": "tell"}, {"op": "tell"}, {"op": "closed"}]
+    return c
+
+
+def gen_seek_edge(rng):
+    """seek(p, w) after read(k), with p at the edges of the in-buffer path (-pos, 0, READAHEAD,
+    READAHEAD + 1, for whence 0 and 1) and at the Py_off_t bounds (-2**63, where C's
+    target - RAW_OFFSET wraps for whence 1), then tell() and read(1)."""
+    fn = rng.choice(["buf_c", "buf_py"])
+    kind = rng.choice([0, 2])
+    size = rng.choice([1, 2, 4, 8])
+    data = list(b"0123456789abcdef")[:rng.choice([3, 10, 16])]
+    c = {"mod": "pyio", "fn": fn, "kind": kind, "size": size, "data": data,
+         "flags": [1, 1, 1], "rs": [], "ws": [], "ss": [], "cs": [], "hooks": [], "qs": [],
+         "flushRet": None, "closeFail": None, "mask": False}
+    k = rng.choice([0, 1, 2, 3])
+    w = rng.choice([0, 1])
+    p = rng.choice([-1, 0, 1, 2, 3, -2, size, size + 1, k, k + 1, k - 1, 2 * size])
+    if fn == "buf_c" and rng.random() < 0.3:
+        # nothing is written after this seek: a raw position near 2**63 would make the
+        # harness raw pad its contents up to it
+        p = rng.choice([-M - 1, -M, -M + 1, M, M - 1])
+    ops = [{"op": "read", "n": k}, {"op": "seek", "pos": p, "whence": w}, {"op": "tell"},
+           {"op": "read", "n": 1}]
+    if kind == 2 and rng.random() < 0.4:
+        ops.insert(1, {"op": "write", "b": [120] * rng.choice([1, 2])})
+    c["ops"] = ops + [{"op": "closed"}]
     return c
 
 
@@ -906,6 +932,7 @@ def main():
     cases += [gen_stale_mro(extra) for _ in range(args.cases // 50)]
     cases += [gen_huge_size(extra) for _ in range(args.cases // 50)]
     cases += [gen_tell_wrap(extra) for _ in range(args.cases // 50)]
+    cases += [gen_seek_edge(extra) for _ in range(args.cases // 50)]
     cases += [gen_sub_iter(extra) for _ in range(args.cases // 50)]
     mismatches, bad, by_fn = 0, 0, {}
     ub, ub_init, ub_pre_ok, ub_ops = 0, 0, 0, 0

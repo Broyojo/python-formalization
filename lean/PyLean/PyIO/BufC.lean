@@ -432,11 +432,139 @@ def rawWrite (ptr : Option Int) (gen : Option Nat) (b : List Nat) : Nat → BM I
         if n > 0 then mod fun s => if s.absPos ≠ -1 then { s with absPos := s.absPos + n } else s
         pure n
 
-/-- `_set_BlockingIOError`, bufferedio.c:755-765: `BlockingIOError(errno, msg, written)`
-where `errno` is the C thread's `errno` at that moment, which the model does not track
-(the token `errno`; the difftest prints it so for the C side). -/
+/-- An argument object of an `OSError` constructor call: what the `"isn"` format of
+`PyObject_CallFunction` builds (`i`: a C `int` as `int`, `s`: a C string decoded as `str`,
+`n`: a `Py_ssize_t` as `int`), plus `bool` and `None`. -/
+inductive OArg where
+  | int (i : Int)
+  | bool (b : Bool)
+  | str (s : String)
+  | none
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `PyNumber_Check(o)`, Objects/abstract.c:913-919: `int` and `bool` have `nb_index`; `str`
+and `None` have no number slots. -/
+def OArg.isNumber : OArg → Bool
+  | .int _ | .bool _ => true
+  | _ => false
+
+/-- The Python-visible fields of a `PyOSErrorObject` (Include/cpython/pyerrors.h:59-69):
+the type, `args`, `errno` (`myerrno`), `strerror`, `filename`, `filename2`, and `written`
+(`characters_written`, -1 when unset). A `NULL` member reads as `None`. -/
+structure OSErrObj where
+  tp : String
+  args : List OArg
+  myerrno : OArg
+  strerror : OArg
+  filename : OArg
+  filename2 : OArg
+  written : Int
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `PyNumber_AsSsize_t(o, PyExc_ValueError)` of a number argument. -/
+def oargAsSsize : OArg → Py Int
+  | .int v => if InSsize v then .ok v else .error (.valueError "cannot fit 'int' into an index-sized integer")
+  | .bool b => .ok (if b then 1 else 0)
+  | _ => .error (.typeError "an integer is required")
+
+/-- `OSError_new(type, args, NULL)` (Objects/exceptions.c:2204-2269) for a `type` whose
+`tp_init` is `OSError_init` and whose `tp_new` is `OSError_new` (`oserror_use_init` false,
+:2183-2201), which is `BlockingIOError` (`MiddlingExtendsException`, :2502-2503), followed by
+`OSError_init`, which then does nothing (:2281-2283):
+
+* `oserror_parse_args` (:2067-2121): with 2 to 5 arguments, `errno`, `strerror`, `filename`,
+  `winerror`, `filename2` are unpacked (:2088-2092); otherwise none is;
+* the `errnomap` lookup (:2228-2237) runs only for `type == PyExc_OSError` itself (`tp =
+  "OSError"`), mapping an int `errno` to its subclass (`errnomap`);
+* `tp_alloc` (:2240-2242: its `MemoryError` is not modelled, there is no object allocator);
+  `written = -1` (:2246);
+* `oserror_init` (:2124-2176): a `filename` that is not `None` is, for an object of exactly
+  `BlockingIOError` with a number there, converted by `PyNumber_AsSsize_t(filename,
+  PyExc_ValueError)` into `written` (:2137-2144), whose failure is the constructor's;
+  otherwise it is stored as `filename` (with `filename2` when given and not `None`) and
+  `args` is cut to its first two items (:2146-2162); `errno`, `strerror` and `args` are
+  stored (:2165-2172). -/
+def oserrorNew (errnomap : Int → Option String) (tp : String) (args : List OArg) : Py OSErrObj :=
+  -- :2088-2092
+  let (eno, se, fn, fn2) : OArg × OArg × OArg × OArg :=
+    if 2 ≤ args.length ∧ args.length ≤ 5 then
+      (args.getD 0 .none, args.getD 1 .none, args.getD 2 .none, args.getD 4 .none)
+    else (.none, .none, .none, .none)
+  -- :2228-2237
+  let tp := match tp, eno with
+    | "OSError", .int e => (errnomap e).getD tp
+    | _, _ => tp
+  -- :2240-2246
+  let o : OSErrObj := { tp, args, myerrno := .none, strerror := .none, filename := .none,
+                        filename2 := .none, written := -1 }
+  -- `oserror_init`, :2136-2164
+  let r : Py OSErrObj :=
+    if fn ≠ .none then
+      if tp = "BlockingIOError" ∧ fn.isNumber then
+        match oargAsSsize fn with
+        | .error e => .error e
+        | .ok w => .ok { o with written := w }
+      else
+        let o := { o with filename := fn }
+        let o := if fn2 ≠ .none then { o with filename2 := fn2 } else o
+        .ok (if 2 ≤ args.length ∧ args.length ≤ 5 then { o with args := args.take 2 } else o)
+    else .ok o
+  -- :2165-2172
+  match r with
+  | .error e => .error e
+  | .ok o => .ok { o with myerrno := eno, strerror := se }
+
+/-- The `errnomap` of Linux x86-64 (Objects/exceptions.c:4554-4579, `ADD_ERRNO`): only the
+`OSError(errno, ...)` constructor consults it (:2228-2237). -/
+def linuxErrnomap (e : Int) : Option String :=
+  if e = 11 ∨ e = 114 ∨ e = 115 then some "BlockingIOError"
+  else if e = 32 ∨ e = 108 then some "BrokenPipeError"
+  else if e = 10 then some "ChildProcessError"
+  else if e = 103 then some "ConnectionAbortedError"
+  else if e = 111 then some "ConnectionRefusedError"
+  else if e = 104 then some "ConnectionResetError"
+  else if e = 17 then some "FileExistsError"
+  else if e = 2 then some "FileNotFoundError"
+  else if e = 21 then some "IsADirectoryError"
+  else if e = 20 then some "NotADirectoryError"
+  else if e = 4 then some "InterruptedError"
+  else if e = 13 ∨ e = 1 then some "PermissionError"
+  else if e = 3 then some "ProcessLookupError"
+  else if e = 110 then some "TimeoutError"
+  else none
+
+/-- `_set_BlockingIOError(msg, written)`, bufferedio.c:755-765: `PyErr_Clear()` (:759; the
+exception it clears was being raised, not handled, so it is no `__context__` of the new one),
+then `PyObject_CallFunction(PyExc_BlockingIOError, "isn", errno, msg, written)` (:760-761),
+whose result, when it is not `NULL`, is raised with `PyErr_SetObject(PyExc_BlockingIOError,
+err)` (:762-763) as it is (an instance of that class); when it is `NULL` the constructor's own
+exception stays raised. `eno` is the C thread's `errno` at that moment (any C `int`). -/
+def setBlockingIOError (eno : Int) (msg : String) (written : Int) : Py OSErrObj :=
+  oserrorNew linuxErrnomap "BlockingIOError" [.int eno, .str msg, .int written]
+
+/-- `OSError.characters_written`, `OSError_written_get` (Objects/exceptions.c:2433-2442):
+`AttributeError('characters_written')` while `written == -1`. -/
+def OSErrObj.charactersWritten (o : OSErrObj) : Py Int :=
+  if o.written = -1 then .error (.named "AttributeError" "characters_written") else .ok o.written
+
+/-- How the difftest's `norm` prints a C `BlockingIOError`: the token `errno` (the model
+does not track the thread's `errno`), `strerror`, `characters_written` (or `unset`). -/
+def OSErrObj.render (o : OSErrObj) : PyExc :=
+  let se := match o.strerror with | .str t => t | _ => "None"
+  let cw := match o.charactersWritten with | .ok w => toString w | .error _ => "unset"
+  .named o.tp s!"errno|{se}|{cw}"
+
+/-- The message every caller of `_set_BlockingIOError` passes (bufferedio.c:2048-2049,
+:2164-2165, :2201-2202). -/
+def blockingMsg : String := "write could not complete without blocking"
+
+/-- The exception `_set_BlockingIOError(blockingMsg, written)` leaves raised, as the difftest
+prints it: the rendering does not depend on `errno` (`setBlockingCSpec` proves it for every
+`errno`), so the model builds it with `errno` 0. -/
 def blocking (written : Int) : PyExc :=
-  .named "BlockingIOError" s!"errno|write could not complete without blocking|{written}"
+  match setBlockingIOError 0 blockingMsg written with
+  | .ok o => o.render
+  | .error e => e
 
 /-- The end of a signal handler `h` (`SigH.exc`): it raises its exception, whose MRO the C
 code's `PyErr_GivenExceptionMatches` then sees, or returns. -/
@@ -992,58 +1120,116 @@ def checkRawSeekable : BM Unit := do
   let a ← inquiry .seekable Raw.canSeek
   checkInq a "File or stream is not seekable."
 
-/-- `_io__Buffered_seek_impl`, bufferedio.c:1361-1454, after `whence` is converted.
-`abs_pos` is only ever assigned a value `>= 0` (:800, :833) or incremented, so
-`RAW_TELL` (:405-406) never calls the raw and its unchecked failure cannot arise. -/
-def seek (target whence : Int) : BM Val := do
+/-- `type(a).__name__` of a harness object. -/
+def atomTypeName : Atom → String
+  | .none => "NoneType"
+  | .int _ => "int"
+  | .bool _ => "bool"
+  | .bytes _ => "bytes"
+  | .str _ => "str"
+
+/-- `PyNumber_AsOff_t(targetobj, PyExc_ValueError)` (Modules/_io/_iomodule.c:525-563) of any
+object: `_PyNumber_Index` (:529) refuses an object with no `__index__` (`None`, `bytes`,
+`str`: `TypeError("'<type>' object cannot be interpreted as an integer")`), a `bool` is its
+int, and an int outside `Py_off_t` fails `PyLong_AsOff_t` with `OverflowError`, replaced by
+`ValueError("cannot fit 'int' into an offset-sized integer")` (:539-557, `asOff`). -/
+def asOffObj : Atom → BM Int
+  | .int v => asOff v
+  | .bool b => pure (if b then 1 else 0)
+  | a => thr (.typeError s!"'{atomTypeName a}' object cannot be interpreted as an integer")
+
+/-- The `whence` check of `_io__Buffered_seek_impl` (bufferedio.c:1373-1384), with Linux's
+`SEEK_DATA` 3 and `SEEK_HOLE` 4. -/
+def whenceBad (whence : Int) : Bool := (whence < 0 || whence > 2) && whence != 4 && whence != 3
+
+/-- The unlocked in-buffer path of `_io__Buffered_seek_impl` (bufferedio.c:1401-1427): for
+`whence` 0 or 1 on a readable object, `current = RAW_TELL(self)` (:1409, `abs_pos`, which is
+only ever set to a value `>= 0` (:800, :833) and incremented, so the raw is not asked),
+`avail = READAHEAD(self)` (:1410); with `avail > 0` the offset into the buffer (:1413-1416) is
+computed in `Py_off_t`, which wraps (`offWrap`: CPython builds with `-fno-strict-overflow`);
+when `-pos <= offset <= avail` (:1417) `pos += offset` (:1418, in range by that check) and the
+new position `current - avail + offset` (in `Py_off_t`) is returned, clamped at 0 (GH-95782,
+:1420-1424). `none`: the locked path follows. -/
+def seekFast (target whence : Int) : BM (Option Int) := do
+  let s ← get
+  if (whence = 0 ∨ whence = 1) ∧ s.readable then do
+    let current ← if s.absPos ≠ -1 then pure s.absPos else rawTell
+    let s ← get
+    let avail := readahead s
+    if avail > 0 then
+      let offset := if whence = 0 then offWrap (target - offWrap (current - rawOffset s)) else target
+      if offset ≥ -s.pos ∧ offset ≤ avail then
+        mod fun s => { s with pos := s.pos + offset }
+        let r := offWrap (offWrap (current - avail) + offset)
+        pure (some (if r < 0 then 0 else r))
+      else pure none
+    else pure none
+  else pure none
+
+/-- The locked path of `_io__Buffered_seek_impl` (bufferedio.c:1432-1449): a writer's
+`_bufferedwriter_flush_unlocked` (:1433-1438, whose failure propagates), `target -=
+RAW_OFFSET(self)` for `whence` 1 in `Py_off_t` (:1441-1442, `offWrap`), `_buffered_raw_seek`
+(:1443-1445), `raw_pos = -1` (:1446) and, on a readable object, the read buffer dropped
+(:1447-1449). -/
+def seekSlow (target whence : Int) : BM Val := do
+  let s ← get
+  if s.writable then flushUnlocked
+  let s ← get
+  let target := if whence = 1 then offWrap (target - rawOffset s) else target
+  let n ← rawSeek target whence
+  mod fun s => { s with rawPos := -1 }
+  let s ← get
+  if s.readable then resetRead
+  pure (.int n)
+
+/-- `_io__Buffered_seek_impl`, bufferedio.c:1361-1454, after the clinic converter of `whence`
+(`int`): `CHECK_INITIALIZED` (:1368), the `whence` check (:1373-1384, `whenceBad`),
+`CHECK_CLOSED` (:1386), `_PyIOBase_check_seekable(state, self->raw, Py_True)` (:1388-1391),
+`PyNumber_AsOff_t(targetobj)` (:1393-1395, `asOffObj`), the unlocked in-buffer path
+(`seekFast`), else `ENTER_BUFFERED` (:1429-1430) and the locked path (`seekSlow`) with
+`LEAVE_BUFFERED` (:1451-1453). -/
+def seek (targetobj : Atom) (whence : Int) : BM Val := do
   checkInit
-  if whence < 0 ∨ (whence > 2 ∧ whence ≠ 3 ∧ whence ≠ 4) then
+  if whenceBad whence then
     thr (.valueError s!"whence value {whence} unsupported")
   checkClosed "seek of closed file"
   checkRawSeekable
-  let target ← asOff target
-  let s ← get
-  let fast : Option Int ←
-    if (whence = 0 ∨ whence = 1) ∧ s.readable then do
-      let current ← if s.absPos ≠ -1 then pure s.absPos else rawTell
-      let s ← get
-      let avail := readahead s
-      if avail > 0 then
-        let offset := if whence = 0 then target - (current - rawOffset s) else target
-        if offset ≥ -s.pos ∧ offset ≤ avail then
-          mod fun s => { s with pos := s.pos + offset }
-          pure (some (if current - avail + offset < 0 then 0 else current - avail + offset))
-        else pure none
-      else pure none
-    else pure none
+  let target ← asOffObj targetobj
+  let fast ← seekFast target whence
   match fast with
   | some v => pure (.int v)
-  | none =>
-    locked do
-      let s ← get
-      if s.writable then flushUnlocked
-      let s ← get
-      let target := if whence = 1 then target - rawOffset s else target
-      let n ← rawSeek target whence
-      mod fun s => { s with rawPos := -1 }
-      let s ← get
-      if s.readable then resetRead
-      pure (.int n)
+  | none => locked (seekSlow target whence)
 
-/-- `_io__Buffered_truncate_impl`, bufferedio.c:1464-1495. -/
+/-- The call of `_io__Buffered_truncate_impl` after the flush (bufferedio.c:1485-1490):
+`PyObject_CallMethodOneArg(self->raw, "truncate", pos)` (:1485-1487), whose failure propagates
+and whose answer is the result; then `_buffered_raw_tell` (:1488-1490) to reset the cached
+position, whose failure is cleared (`PyErr_Clear`). -/
+def truncateRaw (p : Option Int) : BM Val := do
+  let res ← onRaw (.truncate p) (fun r => r.truncate p)
+  match res with
+  | .error e => thr e
+  | .ok v =>
+    let _ ← attempt rawTell
+    pure (.int v)
+
+/-- The part of `_io__Buffered_truncate_impl` under the lock (bufferedio.c:1479-1490):
+`buffered_flush_and_rewind_unlocked` (:1479-1483), whose failure propagates, then
+`truncateRaw`. -/
+def truncateLocked (p : Option Int) : BM Val := do
+  flushRewind
+  truncateRaw p
+
+/-- `_io__Buffered_truncate_impl`, bufferedio.c:1464-1495: `CHECK_INITIALIZED` (:1470),
+`CHECK_CLOSED` (:1471), a type that is not writable (`BufferedReader`) refused with
+`bufferediobase_unsupported(state, "truncate")` (:1472-1475, `UnsupportedOperation('truncate')`),
+`ENTER_BUFFERED` (:1476-1477), `truncateLocked`, `LEAVE_BUFFERED` (:1492-1494). The `pos` object is
+passed to the raw stream as it is (the harness passes `None` or an int). -/
 def truncate (p : Option Int) : BM Val := do
   checkInit
   checkClosed "truncate of closed file"
   let s ← get
   if !s.writable then thr (unsupportedOp "truncate")
-  locked do
-    flushRewind
-    let res ← onRaw (.truncate p) (fun r => r.truncate p)
-    match res with
-    | .error e => thr e
-    | .ok v =>
-      let _ ← attempt rawTell
-      pure (.int v)
+  locked (truncateLocked p)
 
 /-- `_io__Buffered__dealloc_warn_impl`, bufferedio.c:486-498: when `self->ok` and
 `self->raw` (:489), `raw._dealloc_warn(source)` (:491), passing `source` on as it is, whose answer is dropped (:492-493)

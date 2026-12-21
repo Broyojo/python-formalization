@@ -1,0 +1,101 @@
+id: pyio-buffered-seek-offset-wrap
+title: "io.BufferedReader/BufferedRandom.seek(target, 1) wraps `target - RAW_OFFSET` in Py_off_t: seek(-2**63, 1) asks the raw stream to seek by 2**63 - k; _pyio asks for -2**63 - k"
+priority: P4
+kind: silent-wraparound
+module: pyio
+files: [Modules/_io/bufferedio.c, Lib/_pyio.py]
+functions: ["_io__Buffered_seek_impl", "BufferedReader.seek"]
+summary: |
+  _io__Buffered_seek_impl converts the target with PyNumber_AsOff_t (bufferedio.c:1393-1395),
+  which accepts every int in [-2**63, 2**63 - 1]. When the in-buffer path declines
+  (:1401-1427), the locked path does `if (whence == 1) target -= RAW_OFFSET(self);`
+  (:1441-1442) in Py_off_t with no check. A reader holding k bytes of read-ahead has
+  RAW_OFFSET = k > 0, so a relative target within k of -2**63 overflows; CPython is built
+  with -fno-strict-overflow (configure.ac:2563-2565), so it wraps to a large positive offset,
+  and _buffered_raw_seek (:805-835) passes raw.seek(2**63 - k + ..., 1). _pyio's
+  BufferedReader.seek (Lib/_pyio.py:1227-1236) computes `pos -= len(self._read_buf) -
+  self._read_pos` in Python ints and asks raw.seek(-2**63 - k, 1). The same subtraction in
+  the in-buffer path (:1414) and in tell() (pyio-buffered-tell-offset-wrap) is unchecked too,
+  but there the wrapped value is either rejected by the range check or needs a raw position
+  near 2**63 that a valid read buffer cannot reach.
+likelihood: |
+  Very low. Only a relative seek by almost -2**63 triggers it, and on a real file both twins
+  fail anyway (io: lseek EINVAL, OSError; _pyio: OverflowError from FileIO.seek), with a
+  different exception type. A custom raw stream sees a huge positive relative offset instead
+  of a huge negative one.
+maybe_intended: |
+  Unlikely to be intended (no comment, no check), but probably not worth more than an
+  overflow check: no realistic program seeks by -2**63.
+reproducer: |
+  import io, _pyio, sys, os, tempfile
+  out = {}
+  for mod in (io, _pyio):
+      class Raw(mod.RawIOBase):
+          def __init__(self): self.p, self.asked = 0, []
+          def readable(self): return True
+          def seekable(self): return True
+          def tell(self): return self.p
+          def readinto(self, b):
+              d = b"0123456789"[self.p:self.p + len(b)]
+              b[:len(d)] = d; self.p += len(d); return len(d)
+          def seek(self, off, whence=0):
+              self.asked.append((off, whence))
+              raise ValueError("refused")
+      raw = Raw()
+      f = mod.BufferedReader(raw, 8)
+      f.read(1)                                  # 7 bytes read ahead: RAW_OFFSET = 7
+      try:
+          f.seek(-2**63, 1)
+      except ValueError:
+          pass
+      out[mod.__name__] = raw.asked
+  print(sys.version.split()[0], out)
+  # the same on a real file: the kernel refuses both, with different exceptions
+  fd, path = tempfile.mkstemp()
+  os.write(fd, b"0123456789"); os.close(fd)
+  for mod in (io, _pyio):
+      with mod.open(path, "rb", buffering=8) as g:
+          g.read(1)
+          try:
+              print(mod.__name__, "file:", g.seek(-2**63, 1))
+          except Exception as e:
+              print(mod.__name__, "file:", type(e).__name__, e)
+  os.unlink(path)
+  if out["io"] == [(2**63 - 7, 1)] and out["_pyio"] == [(-2**63 - 7, 1)]:
+      print("REPRODUCED pyio-buffered-seek-offset-wrap")
+expected: |
+  raw.seek(-2**63 - 7, 1) as _pyio asks, or OverflowError/ValueError because the relative
+  offset does not fit Py_off_t; never a relative offset of the opposite sign.
+observed: |
+  python3 3.15.2 (pod, 2026-12-21): {'io': [(9223372036854775801, 1)], '_pyio':
+  [(-9223372036854775815, 1)]}; on a real file io raises OSError [Errno 22] Invalid argument,
+  _pyio OverflowError('Python int too large to convert to C long'). REPRODUCED.
+  main (python.exe 3.16.0a2+dev, pod, 2026-12-21): identical. REPRODUCED.
+promised_by: |
+  Twin agreement with Lib/_pyio.py:1227-1236; invariant: no silent wraparound of a checked
+  value (the target passed PyNumber_AsOff_t's range check). Doc/library/io.rst (IOBase.seek:
+  "offset is interpreted relative to the position indicated by whence").
+cause: |
+  Modules/_io/bufferedio.c:1441-1442 (`target -= RAW_OFFSET(self);` with no overflow check)
+  after :1393-1395 (PyNumber_AsOff_t accepts the whole Py_off_t range).
+possible_fix: |
+  Check before subtracting (RAW_OFFSET > 0 and target < PY_OFF_T_MIN + RAW_OFFSET, or the
+  symmetric case) and raise OverflowError, or do the adjustment in PyLong as _pyio does.
+duplicates:
+  status: new
+  issues: []
+  queries: ["gh search issues --repo python/cpython (unquoted words, 2026-12-21): BufferedReader seek overflow;
+            buffered seek whence 1 overflow; bufferedio seek RAW_OFFSET; seek relative large negative buffered;
+            Py_off_t overflow seek; BufferedReader seek -2**63; buffered seek wraparound; seek overflow;
+            bufferedio overflow; seek OverflowError buffered; io seek negative offset whence; seek large offset;
+            lseek overflow (all empty); BufferedReader seek; BufferedRandom seek; Py_off_t",
+            "results read: gh-57296 (C BufferedReader seek and UnsupportedOperation, other cause); gh-51889 (bpo-7640,
+            2010, relative seek bookkeeping in 2.6, fixed); gh-56754 (os.lseek/FileIO.seek cannot take offsets above
+            2**63-1, a limit, not this wrap); gh-143375 (re-entrant close in BufferedWriter.seek); none is this wrap",
+            "bugforge README: no bufferedio entries",
+            "local: bugs/pyio-buffered-tell-offset-wrap.yaml is the same unchecked RAW_OFFSET arithmetic in tell()
+            (:1344), a separate line and symptom"]
+  related: ["pyio-buffered-tell-offset-wrap (same RAW_OFFSET arithmetic in _io__Buffered_tell_impl)"]
+lean:
+  property: PyLean.PyIO.ReaderSeekRelTwins
+  theorem: PyLean.PyIO.readerSeekRelTwins_refuted

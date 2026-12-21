@@ -162,7 +162,7 @@ def stepOp (op : BfOp) : BM Val := do
   | .write b =>
     if !s.writable then thr (unsupportedOp "write") else
     write b
-  | .seek p w => wrapArg (argCInt w) (seek p)
+  | .seek p w => wrapArg (argCInt w) (seek (.int p))
   | .tell => tell
   | .truncate n => truncate n
   | .flush => flushMethod

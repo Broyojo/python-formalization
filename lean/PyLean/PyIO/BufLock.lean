@@ -347,13 +347,20 @@ theorem keeps_nullAccess (p : Option Int) (n : Int) : Keeps (nullAccess p n) := 
 end BC2
 keeps_use PyLean.PyIO.BC2.keeps_nullAccess
 namespace BC2
+theorem keeps_asOffObj (a : Atom) : Keeps (asOffObj a) := by
+  cases a <;> (unfold asOffObj; keeps)
+theorem keeps_seekFast (t w : Int) : Keeps (seekFast t w) := by unfold seekFast; keeps
+end BC2
+keeps_use PyLean.PyIO.BC2.keeps_asOffObj
+keeps_use PyLean.PyIO.BC2.keeps_seekFast
+namespace BC2
 theorem keeps_read (n : Int) : Keeps (read n) := by unfold read; keeps
 theorem keeps_read1 (n : Int) : Keeps (read1 n) := by unfold read1; keeps
 theorem keeps_readinto (len : Nat) (one : Bool) : Keeps (readinto len one) := by unfold readinto; keeps
 theorem keeps_readlineRaw (l : Int) : Keeps (readlineRaw l) := by unfold readlineRaw; keeps
 theorem keeps_peek : Keeps peek := by unfold peek; keeps
 theorem keeps_tell : Keeps tell := by unfold tell; keeps
-theorem keeps_seek (p w : Int) : Keeps (seek p w) := by unfold seek; keeps
+theorem keeps_seek (p : Atom) (w : Int) : Keeps (seek p w) := by unfold seek; keeps
 theorem keeps_truncate (p : Option Int) : Keeps (truncate p) := by unfold truncate; keeps
 theorem keeps_closeK : Keeps closeK := by unfold closeK; keeps
 theorem keeps_close : Keeps close := by
