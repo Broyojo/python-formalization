@@ -42,6 +42,7 @@ import PyLean.DictSet.Managed315Props
 import PyLean.DictSet.NewDict315
 import PyLean.DictSet.ViewNew315
 import PyLean.DictSet.KeysLookup315
+import PyLean.DictSet.SetBodies315
 
 /-!
 `Objects/dictobject.c`, `Objects/setobject.c`, `Objects/odictobject.c`, CPython 3.15.2.
@@ -1174,7 +1175,163 @@ def entries : List Entry := [
       "PyObject_ClearManagedDict", "_PyDict_DetachFromObject"]
     statement := "For every allocator, instance state and new dict: without inline values the pointer is replaced or cleared; with no dict yet the new one is published and valid inline values become invalid with every slot NULL; a dict not on the inline values is replaced unchanged; the dict on them is detached first: if copy_values cannot allocate values_size_from_count(capacity), o.__dict__ = new raises MemoryError with nothing changed and freeing reports an unraisable MemoryError and empties that dict; otherwise the old dict keeps every slot and the insertion order in a non-embedded copy, the inline values are invalidated and cleared, and the pointer holds the new dict or NULL."
     source := "Doc/reference/datamodel.rst object.__dict__; Doc/c-api/object.rst PyObject_ClearManagedDict; dictobject.c:7728-7750, :7827-7992; difftest: o.__dict__ = {...}, del o.__dict__", status := .proven
-    prop := ``SetManagedDictSpec, thm := some ``setManagedDictSpec_proven }
+    prop := ``SetManagedDictSpec, thm := some ``setManagedDictSpec_proven },
+  { id := "set-or-slot", pyFile := "Objects/setobject.c",
+    pyFns := ["set_or"]
+    statement := "For every key protocol and operand: s.__or__(x) is NotImplemented when either operand is not a set (nothing runs); otherwise set_copy(self), whose failure is the result; s | s is that copy; otherwise the copy updated by set_merge_lock_held over the other set's table (never its __iter__), the result or the exception in the state it left."
+    source := "setobject.c:1673-1693; difftest dictset_set315_diff.py (s5_or with set, subclass, dict, list, generator, int operands)", status := .proven
+    prop := ``SetOrSlotBody, thm := some ``setOrSlotBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) accepting any iterable like set.union: {1}.__or__([1]) is NotImplemented (probe, difftest s5_or 'NI'); (2) iterating a set subclass operand through its __iter__: SSub operands with a different __iter__ agree only with the table merge (difftest 'S' args); (3) returning self instead of a new set: the digest shows slot 0 unchanged and slot 2 the union." },
+  { id := "set-ior-slot", pyFile := "Objects/setobject.c",
+    pyFns := ["set_ior"]
+    statement := "For every key protocol and operand: s.__ior__(x) is NotImplemented unless x is a set; otherwise set_update_internal(so, x), a set_merge_lock_held over x's table, returning so itself or the exception in the state the merge left."
+    source := "setobject.c:1695-1706; difftest dictset_set315_diff.py (s5_ior)", status := .proven
+    prop := ``SetIorSlotBody, thm := some ``setIorSlotBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) set.__ior__({1}, [2]) accepting a list: it is NotImplemented (probe q); (2) returning a new set: difftest s5_ior asserts the result is s; (3) dropping the partial update on a failing __eq__: digest after ValueError('eq') agrees only with the state the merge left." },
+  { id := "set-union-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_union_impl"]
+    statement := "For every key protocol and argument list: the copy of so, whose failure is the result; then each argument in order, so itself skipped, anything else set_update_local on the result with so reachable, the first failure ending the loop in the state it left."
+    source := "setobject.c:1646-1671; difftest dictset_diff.py and difftest dictset_set315_diff.py (sunion with 0-3 mixed arguments)", status := .proven
+    prop := ``SetUnionBody, thm := some ``setUnionBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) updating so in place: s.union(s) is a new set, not s (probe l); (2) stopping at the first argument: sunion with 2-3 args; (3) swallowing a generator's ValueError('stop'): the difftest sees it raised." },
+  { id := "set-swap-bodies", pyFile := "Objects/setobject.c",
+    pyFns := ["set_swap_bodies"]
+    statement := "set_swap_bodies seen from a, the set that stays: it takes b's fill, used, mask and table, keeps its identity, type and reachable sets, and its hash is b's when both are frozensets, otherwise -1."
+    source := "setobject.c:1511-1568", status := .proven
+    prop := ``SetSwapBodiesSpec, thm := some ``setSwapBodiesSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) keeping a's table: s &= t changes s (difftest siand/s5_iand digests); (2) taking b's identity: s &= t leaves s the same object (difftest s5_iand returns s); (3) keeping a's table size: __sizeof__ after intersection_update of a 712-byte set down to a few items is 200 in the digest. The hash conjunct for two frozensets is unreachable from Python (no in-place op on a frozenset) and checked only against the source." },
+  { id := "set-and-slot", pyFile := "Objects/setobject.c",
+    pyFns := ["set_and"]
+    statement := "For every key protocol and operand: s.__and__(x) is NotImplemented unless both are sets; otherwise set_intersection(so, x), the result or its failure."
+    source := "setobject.c:1866-1879; difftest dictset_set315_diff.py (s5_and)", status := .proven
+    prop := ``SetAndSlotBody, thm := some ``setAndSlotBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) accepting a tuple: {1}.__and__((1,)) is NotImplemented (probe y); (2) returning so: slot 2 receives the new set (digest); (3) always the empty set: s5_and of overlapping sets gives the common keys." },
+  { id := "set-intersection-update-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_intersection_update", "set_iand"]
+    statement := "For every key protocol and operand: intersection_update is set_intersection(so, other), its failure the result with nothing swapped, otherwise that result's body swapped into so; set_iand is NotImplemented for a non-set and otherwise that, returning so."
+    source := "setobject.c:1828-1839, :1881-1898; difftest dictset_set315_diff.py (s5_iand), dictset_diff.py (sinterupd, siand)", status := .proven
+    prop := ``SetIntersectionUpdateBody, thm := some ``setIntersectionUpdateBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) clearing so or applying part of the result on failure: s = {1, 2}; s.intersection_update(g) with g yielding 1 then raising leaves {1, 2} (probe); (2) set_iand accepting a list: s5_iand with 'l' is NotImplemented; (3) leaving so's table: the digest shows the intersection." },
+  { id := "set-intersection-multi-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_intersection_multi_impl", "set_intersection_update_multi_impl"]
+    statement := "For every key protocol and argument list: none is set_copy(so); otherwise set_intersection with the first and then with each further argument on the last result, the first failure the result; the update form swaps the result's body into so or fails with nothing swapped."
+    source := "setobject.c:1801-1826, :1849-1864; dictset_diff.py (sinter, sinterupd with 0-3 arguments)", status := .proven
+    prop := ``SetIntersectionMultiBody, thm := some ``setIntersectionMultiBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) returning so for no arguments: s.intersection() is not s (probe); (2) intersecting only the first argument: sinter with 2-3 args; (3) the update leaving a partial result on failure: sinterupd with a raising generator leaves so unchanged." },
+  { id := "set-diff-update-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_difference_update_internal"]
+    statement := "For every key protocol, argument and iterator script: so == other clears so; a set is walked by its table (intersection first when it is more than eight times larger), each entry discarded with its stored hash; anything else is iterated with set_discard_key; then dummies are purged; each failure is the result in the state it left."
+    source := "setobject.c:1970-2029; dictset_diff.py (sdiffupd, sisub) and difftest dictset_set315_diff.py (s5_isub)", status := .proven
+    prop := ``SetDiffUpdateBody, thm := some ``setDiffUpdateBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) treating s.difference_update(s) as a no-op: it empties s (probe g3); (2) iterating a set subclass through its __iter__: 'S' args agree only with the table walk; (3) resizing whenever a dummy exists: set(range(100)).difference_update(range(90)) keeps 8392 bytes, 90 dummies being under mask/4 = 127 (probe)." },
+  { id := "set-diff-update-multi-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_difference_update_impl"]
+    statement := "For every key protocol and argument list: each argument in order through set_difference_update_internal, the first failure the result."
+    source := "setobject.c:2039-2057; dictset_diff.py (sdiffupd with 0-3 arguments)", status := .proven
+    prop := ``SetDiffUpdateMultiBody, thm := some ``setDiffUpdateMultiBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) only the first argument, (2) continuing after a failure, (3) rolling back on failure: s = {1, 2, 3}; s.difference_update([1], g, [3]) with g yielding 2 then raising leaves s == {3} (probe), which each of the three gets wrong." },
+  { id := "set-difference-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_copy_and_difference_untracked", "set_difference_untracked", "set_difference_multi_impl"]
+    statement := "For every key protocol, argument and script: copy-and-difference for a non-set non-exact-dict argument or one under a quarter of so's size; otherwise a new base-type set of so's keys that the dict (_PyDict_Contains_KnownHash) or the other set does not hold, walked by set_next with stored hashes; the multi form is a copy for no argument, else the first difference then difference_update with each further argument, first failure the result."
+    source := "setobject.c:2059-2190; dictset_diff.py (sdiff), difftest dictset_set315_diff.py (s5_sub, frozendict slot 2 via fz ops)", status := .proven
+    prop := ``SetDifferenceBody, thm := some ``setDifferenceBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) treating a dict by its values or items: {1,2}.difference({1:2}) is {2} (probe x); (2) always copy-and-difference, which iterates the dict and hashes each key through set_discard_key: {H(1)}.difference({H(1): 1, H(2): 2}) makes no __hash__ call (probe, a counting __hash__); (3) subtracting only the first argument: sdiff with 2-3 args." },
+  { id := "set-sub-slot", pyFile := "Objects/setobject.c",
+    pyFns := ["set_sub", "set_isub"]
+    statement := "For every key protocol and operand: NotImplemented unless the operands are sets (set_isub tests only other); then set_difference_untracked, or set_difference_update_internal returning so; a failure is the result."
+    source := "setobject.c:2192-2224; difftest dictset_set315_diff.py (s5_sub, s5_isub)", status := .proven
+    prop := ``SetSubSlotBody, thm := some ``setSubSlotBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) accepting a dict: {1} - {1: 2} is a TypeError, {1}.__sub__([1]) NotImplemented (probe x); (2) s -= s as a no-op: it empties s (probe g2); (3) __isub__ returning a new set: s5_isub asserts the result is s." },
+  { id := "set-sym-update-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_symmetric_difference_update_dict", "set_symmetric_difference_update_impl", "set_ixor"]
+    statement := "For every key protocol and argument: so ^ so clears so; an exact dict or frozendict is walked with stored hashes, each key discarded or else added; another set is stepped through by its table; anything else first becomes a new base-type set, whose failure changes nothing; set_ixor is NotImplemented for a non-set."
+    source := "setobject.c:2226-2334, :2377-2391; dictset_diff.py (ssymupd, sixor) and difftest dictset_set315_diff.py (s5_ixor, frozendict operands)", status := .proven
+    prop := ``SetSymUpdateBody, thm := some ``setSymUpdateBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) s ^= s as a no-op: it empties s (probes g1, g4); (2) applying a non-set argument item by item: s = {1}; s.symmetric_difference_update(g) with g yielding 2 then raising leaves s == {1} (probe); (3) set_ixor accepting a list: s5_ixor 'l' is NotImplemented." },
+  { id := "set-sym-diff-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_symmetric_difference_impl", "set_xor"]
+    statement := "For every key protocol and argument: a new base-type set filled from other by set_update_lock_held, then symmetric-difference-updated with so's live table; set_xor is NotImplemented unless both are sets."
+    source := "setobject.c:2347-2375; dictset_diff.py (ssym, sxor) and difftest dictset_set315_diff.py (s5_xor)", status := .proven
+    prop := ``SetSymDiffBody, thm := some ``setSymDiffBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) the union: {1,2}.symmetric_difference([2,3]) is {1,3} (probe y); (2) set_xor accepting a list: {1}.__xor__([1]) is NotImplemented; (3) a result in so's order rather than other-first: the digest's element order agrees only with the fill-from-other order." },
+  { id := "set-issubset-superset-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_issubset_impl", "set_issuperset_impl"]
+    statement := "For every key protocol, argument and script: issubset with a set is False when so is larger, else set_next over so with set_contains_entry in the other, False at the first miss; with anything else, the size of set_intersection(so, other) against so's size after; issuperset with a set is issubset reversed, otherwise iterate other with set_contains_key, False at the first item not held, an iterator error the result."
+    source := "setobject.c:2403-2477; dictset_diff.py (ssubset, ssuper with sets, lists, generators, subclass instances)", status := .proven
+    prop := ``SetIssubsetSupersetBody, thm := some ``setIssubsetSupersetBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) issuperset draining the iterator before answering: {1}.issuperset(g) with g yielding 2 then raising is False (probe e1); (2) issubset via set(other) first: {1}.issubset(g) where g yields 1 then raises is True, since the intersection stops once complete (probe f2); (3) always propagating the iterator error: e1 again." },
+  { id := "set-issuperset-iter-refines", pyFile := "Objects/setobject.c",
+    pyFns := ["set_issuperset_impl"]
+    statement := "For an honest key protocol and a well-formed set, issuperset of an iterable: a failed __iter__ is the result; an item the set does not hold answers False before any later failure; otherwise the iterator's exception if any, else True; the set does not change."
+    source := "set.issuperset docstring; setobject.c:2456-2476", status := .proven
+    prop := ``SetIssupersetIterRefines, thm := some ``setIssupersetIterRefines_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) True on an empty set regardless of failure: {1}.issuperset(g([1])) raises ValueError (probe e2); (2) False only after the iterator ends: probe e1; (3) changing the set: digest after ssuper." },
+  { id := "set-richcompare-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_richcompare"]
+    statement := "For every key protocol and operand: NotImplemented unless w is a set; == is False for different sizes or two different cached hashes, else issubset; != negates ==; <= issubset, >= issuperset; < False unless smaller, else issubset; > False unless larger, else issuperset."
+    source := "setobject.c:2479-2521; difftest dictset_set315_diff.py (s5_cmp with every operand kind), dictset_diff.py (scmp)", status := .proven
+    prop := ``SetRichcompareBody, thm := some ``setRichcompareBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) comparing with a list: {1}.__eq__([1]) is NotImplemented (probe r); (2) < as <=: {1} < {1} is False (probe r); (3) == by type: {1} == frozenset({1}) is True." },
+  { id := "set-add-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_add_impl", "_PySet_AddTakeRef", "set_add_entry"]
+    statement := "For every key protocol: __hash__ first, its failure set_unhashable_type's exception in the state it left, otherwise set_add_entry with that hash; for an honest protocol on a well-formed set, set_add_entry with the key's hash finds an equal key and changes nothing, or adds it (resizing as needed), or fails with MemoryError for a table too big."
+    source := "setobject.c:337-343, :361-373, :2535-2542; difftest dictset_set315_diff.py (s5_add), dictset_diff.py (sadd)", status := .proven
+    prop := ``SetAddBody, thm := some ``setAddBody_proven
+    notes := "_PySet_AddTakeRef is set_add_key with the key's reference stolen (set_add_entry_takeref instead of set_add_entry); no Python-visible difference. Wrong functions rejected on 3.15.2: (1) a bare TypeError from __hash__: {1}.add([]) gives \"cannot use 'list' as a set element (unhashable type: 'list')\" (probe s); (2) the ValueError of a raising __hash__ rewrapped: s5_add 'ValueError: hash' passes through; (3) adding a duplicate of an equal key: 1, 1.0 and True give one element in the digest." },
+  { id := "set-remove-discard-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_remove_impl", "set_discard_impl"]
+    statement := "For every key protocol: set_discard_key first; a failure that is a TypeError (or subclass) for a set key is retried with frozenset_hash_impl of its body as it stands, any other failure is the result; not found, remove raises KeyError(key) and discard does nothing; for an honest protocol a held key goes and the set is otherwise unchanged."
+    source := "setobject.c:2640-2700; dictset_diff.py (srem, sdisc with set keys and TypeError subclasses)", status := .proven
+    prop := ``SetRemoveDiscardBody, thm := some ``setRemoveDiscardBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) no frozenset retry: {frozenset({1})}.remove({1}) succeeds (probe j); (2) discard raising for a missing set key: discard({2}) is None, remove({2}) KeyError({2}) (probe j2); (3) retrying a ValueError from __hash__: the difftest sees it raised." },
+  { id := "set-repr-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_repr_lock_held", "set_repr"]
+    statement := "For every element repr and set: a failed Py_ReprEnter is the result; a repr already running gives '<type>(...)'; an empty set '<type>()'; otherwise the reprs of the keys in table order, the first failure the result, joined by ', ' in braces, bare for an exact set and inside '<type>(...)' otherwise."
+    source := "setobject.c:757-819; difftest dictset_set315_diff.py (s5_repr), earlier probe: '{set(...)}', 'S({1})', 'FS()', 'frozenset({1})'", status := .proven
+    prop := ``SetReprBody, thm := some ``setReprBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) '{}' for an empty set: repr(S()) is 'S()' (probe p); (2) braces only for a frozenset: repr(FS([1])) is 'FS({1})' (probe p); (3) sorted keys: s5_repr shows table order, e.g. '{2305843009213693951, 0, K(10)}'." },
+  { id := "set-sizeof-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set___sizeof___impl"]
+    statement := "For every set and basic size: the basic size while the table is the small table, plus (mask + 1) * 16 once it is separate; set's 200 bytes is the digest's sizeOf; after clear it is the basic size."
+    source := "setobject.c:2741-2750; difftest dictset_set315_diff.py (s5_sizeof) and every digest", status := .proven
+    prop := ``SetSizeofBody, thm := some ``setSizeofBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) proportional to len: set(range(10)) is 712 (probe v), (2) unchanged by clear: a cleared 712-byte set is 200 (probe v2); (3) 200 + 16 * used: 712 = 200 + 32 * 16 for 10 elements." },
+  { id := "set-reduce-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set___reduce___impl"]
+    statement := "For every way of listing the keys and of getting the state: the keys first, whose failure is the result and __getstate__ does not run; then the state, whose failure is the result; otherwise (type(so), (keys,), state); for a set keeping set's __iter__ the keys are the table's keys in table order."
+    source := "setobject.c:2710-2731; difftest dictset_set315_diff.py (s5_reduce), probe p", status := .proven
+    prop := ``SetReduceBody, thm := some ``setReduceBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) type(so) replaced by set: S([1]).__reduce__()[0] is S (probe p); (2) a tuple of keys: it is a list (probe p); (3) a state of {} for a plain set: it is None." },
+  { id := "setiter-reduce-body", pyFile := "Objects/setobject.c",
+    pyFns := ["setiter_reduce"]
+    statement := "For every set and iterator: an exhausted iterator gives []; one whose set changed size raises RuntimeError('Set changed size during iteration'); a negative len is a ValueError from __length_hint__; otherwise the rest of the table from the iterator's position, in table order; the iterator does not move."
+    source := "setobject.c:1067-1085; difftest dictset_set315_diff.py (it_reduce after it_next and mutations)", status := .proven
+    prop := ``SetiterReduceBody, thm := some ``setiterReduceBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) the whole set after a next: it_reduce after one next has 2 of 3 elements (probe z); (2) [] after a size change: RuntimeError (difftest it_reduce 311 times); (3) advancing the iterator: it_next after it_reduce agrees." },
+  { id := "frozenset-maybe-untrack-body", pyFile := "Objects/setobject.c",
+    pyFns := ["_PyFrozenSet_MaybeUntrack"]
+    statement := "For every set and _PyObject_GC_MAY_BE_TRACKED: it untracks exactly an exact frozenset none of whose elements may be tracked; a subclass instance is left alone, and one element that may be tracked keeps it."
+    source := "setobject.c:1410-1428; difftest dictset_set315_diff.py (s5_fnew reports gc.is_tracked)", status := .proven
+    prop := ``FrozensetMaybeUntrackBody, thm := some ``frozensetMaybeUntrackBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) untracking subclass instances: gc.is_tracked(FS([1])) is True (probe u); (2) looking only at the first element: s5_fnew with mixed int and K elements; (3) never untracking: gc.is_tracked(frozenset([1])) is False, frozenset([frozenset()]) True (probe u)." },
+  { id := "set-construct-body", pyFile := "Objects/setobject.c",
+    pyFns := ["make_new_set_untracked", "make_new_set", "make_new_set_basetype_untracked", "make_new_set_basetype", "make_new_frozenset", "frozenset_new", "frozenset_vectorcall", "set_new", "set_init", "set_vectorcall", "PySet_New", "PyFrozenSet_New", "frozenset_copy_impl"]
+    statement := "For every key protocol, shell and argument: make_new_set is the empty shell or set_update_local on it, its failure the result; the base type is an empty exact set or frozenset; make_new_frozenset returns an exact frozenset argument itself and otherwise may untrack the new one; frozenset(...) and set(...) refuse keywords, then more than one argument (with the type's name); set_new ignores its arguments; set_init clears a set that held anything, sets hash -1 and updates from its argument; PyFrozenSet_New always makes a new frozenset; frozenset.copy of an exact frozenset is itself."
+    source := "setobject.c:1346-1487, :1612-1620, :2752-2801, :3020-3036; difftest dictset_set315_diff.py (s5_fnew, s5_snew, s5_init with 0-2 arguments and keywords); earlier probe for frozenset_new via subclasses", status := .proven
+    prop := ``SetConstructBody, thm := some ``setConstructBody_proven
+    notes := "frozenset_new (a subclass) is checked by probe only: FS(1,2) 'FS expected at most 1 argument, got 2', FS(x=1) 'frozenset() takes no keyword arguments', a subclass with its own __init__ accepts keywords. Wrong functions rejected on 3.15.2: (1) frozenset(f) copying: it is f, FS(f) is not (probe t); (2) arity before keywords: frozenset(1, 2, x=1) and set(1, 2, x=1) report the keyword (probe); (3) set.__init__ appending: s.__init__() empties s (probe w2)." },
+  { id := "set-capi-body", pyFile := "Objects/setobject.c",
+    pyFns := ["PySet_Size", "PySet_Clear", "_PySet_ClearInternal", "set_clear_impl", "PySet_Contains", "PySet_Discard", "_PySet_NextEntry", "_PySet_NextEntryRef", "PySet_Pop", "_PySet_Update"]
+    statement := "For every key protocol and argument: each refuses the wrong kind with SystemError and changes nothing (PyAnySet_Check for size, contains and next-entry; PySet_Check for clear, discard, pop and update); otherwise size is used, clear leaves a well-formed empty set with its identity, PySet_Contains hashes with no frozenset retry (a failed hash is set_unhashable_type's exception), discard, pop and update are set_discard_key, set_pop and set_update_internal, and next-entry gives the entries in table order from pos, each once."
+    source := "setobject.c:1630-1636, :3038-3176; dictset_diff.py (c_s* through _testlimitedcapi), difftest dictset_set315_diff.py (c_snext via _testinternalcapi.set_next_entry, c_supd via set_update)", status := .proven
+    prop := ``SetCapiBody, thm := some ``setCapiBody_proven
+    notes := "_PySet_NextEntry differs from _PySet_NextEntryRef only in not taking a reference; the difftest reaches the Ref form. pos is a Nat: a negative pos is an assert in C, not modelled. Wrong functions rejected on 3.15.2: (1) PySet_Contains retrying a set key like set.__contains__: tl.set_contains({frozenset({1})}, {1}) is TypeError (probe i); (2) PySet_Clear/Pop/_PySet_Update accepting a frozenset: SystemError (probes n, o), while PySet_Size accepts it; (3) next-entry wrapping past the end: set_next_entry({1}, 8) and set_next_entry({1}, 1000) are None (probe m)." },
+  { id := "set-update-body", pyFile := "Objects/setobject.c",
+    pyFns := ["set_update_dict_lock_held", "set_update_lock_held", "set_update_local", "set_update_internal", "set_update_impl"]
+    statement := "For every key protocol, argument and script: a set (or subclass) is set_merge_lock_held over its table, set_update_internal's own Py_Is test giving what the merge's does; an exact dict or frozendict gets one resize to (used + len) * 2 when (fill + len) * 5 >= mask * 3, its failure the result, then set_add_entry of each stored (key, hash) of its walk with no __hash__ call, the first failure the result; anything else set_update_iterable_lock_held; set.update(*others) each in order, the first failure the result."
+    source := "setobject.c:1186-1340; dictset_diff.py (supd), difftest dictset_set315_diff.py (c_supd, s5_init, fz ops for frozendict operands)", status := .proven
+    prop := ``SetUpdateBody, thm := some ``setUpdateBody_proven
+    notes := "Wrong functions rejected on 3.15.2: (1) calling __hash__ on dict keys: set().update({H(1): 1, H(2): 2}) makes no __hash__ call (probe, a counting __hash__); (2) refusing a frozendict or taking its values: {3}.union(frozendict({1: 2})) is {1, 3} (probe); (3) no up-front resize: the digest's __sizeof__ after s.update(dict) agrees only with the one resize." }
 ]
 
 end PyLean.DictSet
