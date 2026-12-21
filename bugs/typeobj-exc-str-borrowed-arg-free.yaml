@@ -1,24 +1,30 @@
 id: typeobj-exc-str-borrowed-arg-free
-title: "BaseException.__str__/__repr__ and KeyError.__str__ convert a borrowed args[0]; a __str__/__repr__ that reassigns e.args and returns a non-str makes PyObject_Str/Repr format %T of the freed item"
+title: "PyObject_Str/PyObject_Repr read their argument after __str__/__repr__ may have freed it (%T in the new non-str error, 968f6e52, gh-130821); every caller passing a borrowed object crashes: BaseException.__str__/__repr__, KeyError.__str__, ImportError.__repr__, UnicodeError __str__"
 priority: P2
 kind: memory-safety
 module: typeobj
 files: [Objects/exceptions.c, Objects/object.c]
-functions: ["BaseException_str", "BaseException_repr", "KeyError_str"]
+functions: ["PyObject_Str", "PyObject_Repr", "BaseException_str", "BaseException_repr", "KeyError_str", "ImportError_repr", "UnicodeEncodeError_str"]
 status: new
 summary: |
-  `BaseException_str` (Objects/exceptions.c:174), `BaseException_repr` (:194-195) and
-  `KeyError_str` (:3032) pass the borrowed pointer `PyTuple_GET_ITEM(self->args, 0)` to
-  `PyObject_Str`/`PyObject_Repr` (directly, or through `%R` of `PyUnicode_FromFormat`). Only
-  `self->args` keeps the item alive. If the item's `__str__`/`__repr__` runs `e.args = ()`, the
-  old tuple is freed and the frame of the method holds the last reference to the item, which is
-  released when the method returns. When the method returned a non-str, `PyObject_Str`/`Repr`
-  then format `"%T.__str__() must return a str, not %T"` with the freed item
-  (Objects/object.c:833-835, :791-793): a read of freed memory.
-
-  Same pattern as gh-160773 (OSError_str, fixed by gh-160822 with strong references), in three
-  other functions that fix did not touch. Main still has the borrowed calls
-  (main exceptions.c:177, :195, :3093).
+  In 3.15, `PyObject_Str` and `PyObject_Repr` format the error for a non-`str` result as
+  `"%T.__str__() must return a str, not %T"` with `v`, their argument, after `tp_str`/`tp_repr`
+  returned (Objects/object.c:833-835, :791-793; commit 968f6e52, gh-130821, PR gh-130835). They
+  hold no reference to `v` across the call. When the caller passed a borrowed pointer and the
+  method dropped the last other reference (by reassigning the attribute that held the object),
+  the method's frame frees `v` as it returns, and `%T` reads the freed object. So every caller
+  that passes a borrowed object is an instance. Found and checked under -X dev on 3.15.2:
+  * `BaseException_str` (Objects/exceptions.c:174), `BaseException_repr` (:194-195, via `%R`) and
+    `KeyError_str` (:3032) with the borrowed `PyTuple_GET_ITEM(self->args, 0)`, a method running
+    `e.args = ()`;
+  * `ImportError_repr` (:1956, :1967, new in 3.15) with the borrowed `exc->name`/`exc->path` and
+    `%R`, a `__repr__` running `e.name = None` (or `e.path = None`);
+  * `UnicodeEncodeError_str` (:3755) with the borrowed `exc->reason`, a `__str__` running
+    `e.reason = "x"` (the Decode and Translate twins, :3878, :3981, have the same line).
+  With two or more args the tuple branch is safe: `tuple_repr`'s `Py_ReprEnter` holds the tuple
+  (Objects/tupleobject.c:298, Objects/object.c:3136), and the reproducer's two-argument case
+  prints the TypeError. Main still has all of these (main object.c:793, :835; main
+  exceptions.c:177, :195, :1934, :3093, :3816).
 likelihood: |
   Low: needs a __str__ or __repr__ that reassigns the args of the exception being formatted and
   returns a non-str. Pure Python, no ctypes. With the default allocator the freed object's type
@@ -28,6 +34,7 @@ reproducer: |
   import subprocess, sys
   child = r'''
   import sys
+  which = sys.argv[1]
   class S:
       def __str__(self):
           e.args = ()
@@ -35,58 +42,85 @@ reproducer: |
       def __repr__(self):
           e.args = ()
           return 1
-  which = sys.argv[1]
-  e = (KeyError if which == "key" else Exception)(S())
+  class N:
+      def __repr__(self):
+          e.name = None
+          return 1
+  class P:
+      def __repr__(self):
+          e.path = None
+          return 1
+  class U:
+      def __str__(self):
+          e.reason = "x"
+          return 1
+  if which == "imp_name":
+      e, f = ImportError(name=N()), repr
+  elif which == "imp_path":
+      e, f = ImportError(path=P()), repr
+  elif which == "unicode":
+      e, f = UnicodeEncodeError("ascii", "abc", 0, 1, "r"), str
+      e.reason = U()
+  elif which == "two_args":
+      e, f = Exception(S(), S()), str
+  else:
+      e = (KeyError if which == "key" else Exception)(S())
+      f = repr if which == "repr" else str
   try:
-      (repr if which == "repr" else str)(e)
+      f(e)
   except TypeError as x:
       print("TypeError:", x)
   print("survived", flush=True)
   '''
   crashed = []
-  for which in ("str", "repr", "key"):
+  for which in ("str", "repr", "key", "imp_name", "imp_path", "unicode", "two_args"):
       p = subprocess.run([sys.executable, "-X", "dev", "-c", child, which],
                          capture_output=True, text=True)
       print(which, "returncode:", p.returncode, "stdout:", p.stdout.strip().replace("\n", " | "))
       if p.returncode != 0 and "survived" not in p.stdout:
           crashed.append(which)
+  print("crashed:", crashed)
   if crashed:
       print("REPRODUCED typeobj-exc-str-borrowed-arg-free")
-expected: "TypeError: S.__str__() must return a str, not int (or S.__repr__()), and the process continues."
+expected: "TypeError: S.__str__() must return a str, not int (or S.__repr__(), N.__repr__(), U.__str__()), and the process continues; two_args already does this."
 observed: |
-  python3 3.15.2 with -X dev: SIGSEGV in all three (str, repr, key).
-  main (3.16.0a2+dev c76d734) with -X dev: SIGSEGV in all three. REPRODUCED on both.
+  2026-12-20, each case in a child under -X dev:
+  python3 3.15.2: SIGSEGV (rc -11) in str, repr, key, imp_name, imp_path, unicode; two_args prints
+  "TypeError: S.__repr__() must return a str, not int" and survives. REPRODUCED.
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe): the same six crash, two_args survives. REPRODUCED.
+  /usr/bin/python3.14 (3.14.4): all seven survive ("TypeError: __str__ returned non-string (type int)";
+  the ImportError cases print nothing, 3.14's repr does not show name/path). Not reproduced.
 promised_by: "Invariant: no crash from pure-Python code."
 cause: |
-  Two pieces, one old and one new in 3.15:
-  * Objects/exceptions.c:174, :194-195, :3032 (3.15.2) pass a borrowed args[0] to code that runs
-    the item's __str__/__repr__. This is unchanged from 3.14 (3.14.7 exceptions.c:182, :202-203,
-    :2955) and was harmless there: 3.14's PyObject_Str/PyObject_Repr read only Py_TYPE(res)
-    after the call ("__str__ returned non-string (type %.200s)", 3.14.7 object.c:831-836,
-    :788-793), never the argument.
-  * Objects/object.c:833-835 (PyObject_Str) and :791-793 (PyObject_Repr) in 3.15.2 format
-    "%T.__str__() must return a str, not %T" with v, the argument, after tp_str/tp_repr returned
-    (:827, :785). When the method's frame held the last reference, v is freed by then.
-  The second piece is commit 968f6e523afb9840d96cc18ba2eae7fdc7856b44, "gh-130821: Add type
-  information to wrong type error messages" (PR gh-130835, merged 2025-08-14, in 3.15 only; not
-  backported, 3.14.x prints the old message). It made every caller that passes a borrowed object
-  to PyObject_Str/PyObject_Repr (or %S/%R) read freed memory on this path; the three functions
-  here are the instances found. ImportError_repr (new in 3.15, :1956, :1967) passes the borrowed
-  exc->name and exc->path to %R the same way (a __repr__ that reassigns e.name and returns a
-  non-str); not run, only read.
+  The defect is in Objects/object.c, generic to every borrowed caller:
+  * Objects/object.c:791-793 (PyObject_Repr) and :833-835 (PyObject_Str), 3.15.2, format
+    "%T.__repr__()/%T.__str__() must return a str, not %T" with v after tp_repr/tp_str returned
+    (:785, :827), with no reference of their own to v. Introduced by commit
+    968f6e523afb9840d96cc18ba2eae7fdc7856b44, "gh-130821: Add type information to wrong type error
+    messages" (PR gh-130835, merged 2025-08-14, 3.15 only). 3.14's message used only
+    Py_TYPE(res) ("__str__ returned non-string (type %.200s)", 3.14.7 object.c:831-836, :788-793),
+    so the same borrowed callers were harmless there.
+  * Instances (borrowed argument, an attribute the method can reassign): Objects/exceptions.c:174,
+    :194-195, :3032 (args[0], unchanged since 3.14), :1956 and :1967 (ImportError_repr, name and
+    path, new in 3.15), :3755, :3878, :3981 (UnicodeEncode/Decode/TranslateError_str, reason; :3759,
+    :3882 encoding likewise). Others exist by grep (e.g. Modules/_operator.c:1828 repr of
+    methodcaller args, whose tuple the method cannot replace, so not reachable that way); not chased.
+  * Not instances: the 2+-argument branch (tuple_repr holds the tuple through Py_ReprEnter,
+    Objects/tupleobject.c:298, :346, :351; Objects/object.c:3136), and defaultdict's repr of
+    default_factory (Modules/_collectionsmodule.c:2387-2397, held by Py_ReprEnter too).
 regression: |
-  Yes. 3.14.4 survives the reproducer with "TypeError: __str__ returned non-string (type int)"
-  (checked on the pod); 3.15.2 and main crash. Introduced by 968f6e52 (gh-130821 / PR gh-130835)
-  in Objects/object.c, not by any change to Objects/exceptions.c (BaseException_str/repr and
-  KeyError_str bodies are identical in 3.14.7 and 3.15.2).
+  Yes. /usr/bin/python3.14 (3.14.4) survives every case of the reproducer with
+  "TypeError: __str__ returned non-string (type int)" (ImportError's repr does not show name/path
+  in 3.14, so those cases print 'ImportError()'); 3.15.2 and main crash. Introduced by 968f6e52
+  (gh-130821 / PR gh-130835) in Objects/object.c; BaseException_str/repr and KeyError_str bodies
+  are identical in 3.14.7 and 3.15.2.
 possible_fix: |
-  Either (a) at the root, keep v alive across the call in PyObject_Str/PyObject_Repr
-  (Py_INCREF(v) before tp_str/tp_repr, Py_DECREF(v) after formatting the error), which also covers
-  every other borrowed caller that 968f6e52 exposed; or (b) per caller, take a strong reference
-  before converting, as gh-160822 did for OSError_str:
-  `PyObject *arg = Py_NewRef(PyTuple_GET_ITEM(self->args, 0)); res = PyObject_Str(arg);
-  Py_DECREF(arg);` (likewise for the repr and KeyError_str; the tuple branch is safe because
-  tuple_repr's Py_ReprEnter holds the tuple, Objects/tupleobject.c:298, :346).
+  At the root, in Objects/object.c: keep v alive across the call in PyObject_Str and
+  PyObject_Repr (`Py_INCREF(v)` before tp_str/tp_repr, `Py_DECREF(v)` after the error is
+  formatted), or read `Py_TYPE(v)` into a local, with a strong reference to the type, before the
+  call and format that. Either covers every borrowed caller at once. Per caller (as gh-160822 did
+  for OSError_str: `Py_NewRef` the item, convert, `Py_DECREF`) would need each instance above found
+  and fixed separately.
 duplicates:
   issues:
     - {number: 130821, state: open, relation: "cause: its PR gh-130835 (968f6e52) added the %T of the argument that reads the freed object; no crash reported there"}
@@ -141,10 +175,21 @@ duplicates:
     - "str non-string use-after-free 3.15"
     - "PyObject_Str self freed during call"
     - "PyObject_Str freed (5 unrelated)"
+    - "2026-12-20, generic form, issues: PyObject_Str use after free returned non-string (none)"
+    - "__str__ returned non-string crash (none)"
+    - "gh-130821 (none beyond 130821 itself)"
+    - "130821 (130821 open, 132343 unrelated)"
+    - "must return a str segfault 3.15 (none)"
+    - "PyObject_Repr use after free %T (none)"
+    - "UnicodeEncodeError str reason crash (none)"
+    - "ImportError repr name crash (none)"
+    - "use after free str (5 unrelated: 163188, 164023, 162288, 158898, 164095)"
+    - "PRs: PyObject_Str use after free (4 unrelated)"
 reproduces:
-  python3 (3.15.2): REPRODUCED (rc -11 for str, repr and KeyError str, 2026-12-16)
-  main (3.16.0a2+dev c76d734, vendor/cpython-main/python.exe): REPRODUCED (rc -11 for all three)
+  python3 (3.15.2): REPRODUCED (rc -11 for str, repr, key, imp_name, imp_path, unicode; two_args survives; 2026-12-20)
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe): REPRODUCED (same six)
+  python3.14 (3.14.4, /usr/bin/python3.14): not reproduced (regression in 3.15)
 lean:
-  property: PyLean.TypeObj.BaseStrC.BaseExceptionStrNoCrash (also BaseExceptionReprNoCrash, KeyErrorStrNoCrash)
+  property: PyLean.TypeObj.BaseStrC.BaseExceptionStrNoCrash (also BaseExceptionReprNoCrash, KeyErrorStrNoCrash; one-argument states only; the 0 and 2+ argument paths are proven safe in BaseExceptionStrNoCrashElse and its twins)
   theorem: PyLean.TypeObj.BaseStrC.baseExceptionStrNoCrash_refuted
   model: "lean/PyLean/TypeObj/ExcBaseStrC.lean (the three functions over a reference-counted C heap; uafArg is the reproducer)"
