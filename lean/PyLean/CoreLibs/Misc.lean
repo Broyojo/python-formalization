@@ -848,7 +848,7 @@ def getoptScope : String := "Scope: Lib/getopt.py, 3.15.2. A str is its code poi
 
 def getoptEntries : List Entry := [
   { id := "misc-getopt-posix-twin", pyFile := "Lib/getopt.py"
-    pyFns := ["getopt", "gnu_getopt", "do_longs", "long_has_args", "do_shorts", "short_has_arg"]
+    pyFns := ["getopt", "gnu_getopt"]
     statement := "gnu_getopt(args, '+' + s, l) in every environment and, with POSIXLY_CORRECT set to a non-empty string and s not starting with '-' or '+', gnu_getopt(args, s, l) give what getopt(args, s, l) gives: the same options, remaining arguments and exceptions, for every args, s, l, with args and POSIXLY_CORRECT as they stand after list(l) has run."
     source := "docs: gnu_getopt (\"If the first character of the option string is '+', or if the environment variable POSIXLY_CORRECT is set, then option processing stops as soon as a non-option argument is encountered.\")"
     status := .proven, prop := ``Getopt.GnuPosixTwin, thm := some ``Getopt.gnuPosixTwin_proven
@@ -886,13 +886,13 @@ def getoptEntries : List Entry := [
     status := .proven, prop := ``Getopt.MissingArgErrors, thm := some ``Getopt.missingArgErrors_proven
     notes := getoptScope },
   { id := "misc-getopt-in-order-twin", pyFile := "Lib/getopt.py"
-    pyFns := ["gnu_getopt", "do_longs", "long_has_args", "do_shorts", "short_has_arg"]
+    pyFns := ["gnu_getopt"]
     statement := "For every args, s without a leading '-' or '+', longopts and POSIXLY_CORRECT unset or empty, with args and POSIXLY_CORRECT as they stand after list(longopts) has run, gnu_getopt(args, '-' + s, l) and gnu_getopt(args, s, l) raise the same exception, or both return: then the first has the second's (option, value) pairs in order, its (None, [...]) entries are non-empty, and their arguments followed by its remaining list are the second's remaining list."
     source := "docs: gnu_getopt (\"option and non-option arguments may be intermixed\"; \"If the first character of the option string is '-', non-option arguments that are followed by options are added to the list of option-and-value pairs as a pair that has None as its first element and the list of non-option arguments as its second element.\")"
     status := .proven, prop := ``Getopt.InOrderTwin, thm := some ``Getopt.inOrderTwin_proven
     notes := getoptScope },
   { id := "misc-getopt-only-getopt-error", pyFile := "Lib/getopt.py"
-    pyFns := ["getopt", "gnu_getopt", "do_longs", "long_has_args", "do_shorts", "short_has_arg"]
+    pyFns := ["getopt", "gnu_getopt"]
     statement := "For every shortopts, longopts that is a str or another object that isinstance and list() turn into str items without raising, and args (a list of str) and environment as they stand after list(longopts) has run, an exception from getopt or gnu_getopt is a GetoptError: long_has_args's assert never fails, nothing else is raised, and the loops end. A longopts whose list() raises after any items (a non-iterable's TypeError included, and a __class__ whose lookup in isinstance raises something other than AttributeError) makes getopt and gnu_getopt raise that exception; a GetoptError keeps the msg, opt and args it has."
     source := "docs: GetoptError; docs: getopt (\"longopts, if specified, must be a list of strings\"; \"If longopts is a string it gets treated as a list of a single element.\"); invariant: no hang, no internal error, an iteration error propagates"
     status := .proven, prop := ``Getopt.OnlyGetoptError, thm := some ``Getopt.onlyGetoptError_proven
