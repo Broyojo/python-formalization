@@ -21,8 +21,12 @@ likelihood: |
   code that catches UnsupportedOperation (or OSError/ValueError, its bases) around a subclass
   that does not implement readinto/write.
 maybe_intended: |
-  The stubs: yes, the C stubs were added deliberately as NotImplementedError in bpo-9858
-  (gh-54067, "Add missing method stubs to _io.RawIOBase"). read(None): the documentation only
+  The stubs: probably. The C stubs were added in bpo-9858 (gh-54067, "Python and C
+  implementations of io are out of sync"); the request asked for "a failing one (raising
+  io.UnsupportedOperation like the BufferedIOBase.{read,readinto} methods do)", and the patch
+  author wrote "The python class readinto and write methods raise UnsupportedOperation, so the c
+  methods return a PyExc_NotImplementedError". No reply in the thread discusses the exception
+  class, so it was a choice of the patch, not a reviewed decision. read(None): the documentation only
   promises "if size is unspecified or -1" (Doc/library/io.rst:475-476), so C is within it.
 reproducer: |
   import io, _pyio
@@ -68,10 +72,11 @@ possible_fix: |
 duplicates:
   status: "stubs known (bpo-9858 added them as NotImplementedError on purpose); read(None) not reported"
   issues:
-    - {number: 54067, state: closed, relation: "Python and C implementations of io are out of sync (bpo-9858)", reason: "added the C stubs with NotImplementedError; the exception-class difference was accepted"}
+    - {number: 54067, state: closed, relation: "Python and C implementations of io are out of sync (bpo-9858)", reason: "added the C stubs with NotImplementedError; the request asked for UnsupportedOperation and the thread never discusses the switch"}
     - {number: 57531, state: open, relation: "The io module doesn't support non-blocking files", reason: "None as a read result, not as an argument"}
   queries: ["RawIOBase read None (unquoted)", "_pyio RawIOBase read None readall", "RawIOBase readinto NotImplementedError",
-            "RawIOBase write NotImplementedError UnsupportedOperation", "bugforge README: no RawIOBase entries"]
+            "RawIOBase write NotImplementedError UnsupportedOperation", "bugforge README: no RawIOBase entries",
+            "review 2026-12-21: RawIOBase read None; RawIOBase readinto NotImplementedError; RawIOBase read None TypeError readall; pyio RawIOBase (unquoted; no hits beyond 54067, 57531, 52201 (bpo-7953, AttributeError from a missing readinto, invalid))"]
 lean:
   property: PyLean.PyIO.IOBaseRawStubsTwins
   theorem: PyLean.PyIO.iobaseRawStubsTwins_refuted

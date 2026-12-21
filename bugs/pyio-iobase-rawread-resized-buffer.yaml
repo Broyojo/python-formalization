@@ -65,6 +65,18 @@ cause: |
   Modules/_io/iobase.c:947 compares bytes_filled with the size n requested at :932 instead of
   PyByteArray_GET_SIZE(b) after the readinto call at :937; :953 then grows b to bytes_filled
   (Objects/bytearrayobject.c:264-343 does not clear the grown part).
+notes: |
+  Not a 3.15 regression (source review, 2026-12-21; not run). 3.14.7 has the same check against
+  the original n (Modules/_io/iobase.c@3.14.7:949, from gh-140607) and then copies with
+  PyBytes_FromStringAndSize(PyByteArray_AsString(b), bytes_filled) (@3.14.7:957) out of b's
+  current storage. After a shrink, Objects/bytearrayobject.c@3.14.7 bytearray_resize_lock_held
+  reallocates a major downsize to size + 1 bytes (del b[1:] of 8 bytes: 2 bytes; b.clear(): 1
+  byte), so 3.14 reads bytes_filled bytes past the end of a smaller heap block: an
+  out-of-bounds read (ASan heap-buffer-overflow, as in gh-140607), worse than 3.15's in-bounds
+  regrow. The returned bytes depend on the allocator, so the reproducer's exact-content test
+  can miss on 3.14 (a 3.14.4 run printed no REPRODUCED line); that does not mean 3.14 is
+  unaffected. 3.15 replaced the copy with PyByteArray_Resize + take_bytes (gh-60107), which
+  keeps the read in bounds but still hands over memory readinto did not leave in b.
 possible_fix: |
   Check bytes_filled against PyByteArray_GET_SIZE(b) at :947 (with that size in the message), as
   _pyio does.
@@ -73,9 +85,11 @@ duplicates:
   issues:
     - {number: 140607, state: closed, relation: "heap-buffer-overflow in _io__RawIOBase_read (count above n)", reason: "its fix added the check against n; a readinto that shrinks b is not covered"}
     - {number: 60198, state: open, relation: "io: memoryview to freed buffer can cause segfault", reason: "buffer lifetime in readinto, not the count check"}
+    - {number: 60107, state: closed, relation: "bpo-15903, remove the bytearray-to-bytes copy in rawiobase_read (closed 2025-11-20)", reason: "the change that brought PyByteArray_Resize + take_bytes (:953-956) to 3.15; its thread notes raw memory from a readinto that writes nothing (pyio-bufferedreader-uninitialized-read), not a resized b"}
   queries: ["RawIOBase read readinto resize (unquoted)", "readinto shrink bytearray RawIOBase", "RawIOBase read uninitialized",
             "RawIOBase readinto", "readinto resize", "readinto returned outside buffer size", "_io__RawIOBase_read_impl uninitialized",
-            "bugforge README: checked, no RawIOBase.read resize entry"]
+            "bugforge README: checked, no RawIOBase.read resize entry",
+            "review 2026-12-21: RawIOBase read readinto resize; readinto shrink bytearray; readinto del bytearray RawIOBase; RawIOBase uninitialized; RawIOBase read; readinto bytearray; _io__RawIOBase_read (unquoted; only 140607, 60107, 157363 relevant hits)"]
 lean:
   property: PyLean.PyIO.IOBaseRawReadTwins
   theorem: PyLean.PyIO.iobaseRawReadTwins_refuted
