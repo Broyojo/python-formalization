@@ -13,6 +13,7 @@ import PyLean.LongObj.SignApi
 import PyLean.LongObj.Compare
 import PyLean.LongObj.AsByteArrayProof
 import PyLean.LongObj.NativeBytesProof
+import PyLean.LongObj.IntIdentity
 import PyLean.LongObj.RoundNear
 import PyLean.LongObj.PowObj
 
@@ -98,6 +99,25 @@ def entriesNative : List Entry := [
     notes := "Little-endian build. Rejected wrong functions, each checked on 3.15.2: treat flags 2 as big endian (b'\\x01\\x02' with flags 2 gives 513, as with 1 and 3; flags 0 gives 258); signed regardless of UNSIGNED_BUFFER (b'\\xff' with flags 4 gives 255, with -1 gives -1); PyLong_FromUnsignedNativeBytes signed (gives 255); accept NULL (SystemError naming :1470)." }
 ]
 
-def entries : List Entry := entriesArith ++ entriesConv ++ entriesMethods ++ entriesConv2 ++ entriesIntNew ++ entriesComplex ++ entriesFloat ++ entriesStr ++ entriesBinop ++ entriesSign ++ entriesCompare ++ entriesNative
+def entriesIdentity : List Entry := [
+  { id := "longobj-int-identity", pyFile := "Objects/longobject.c"
+    pyFns := ["long_long", "_PyLong_Copy", "long_long_meth", "long_long_getter", "int___getnewargs___impl", "int_as_integer_ratio_impl", "int___sizeof___impl"]
+    statement := "For every receiver (class by identity, value): long_long, and __trunc__/real/numerator through it, returns self exactly when the class is int, otherwise an exact int of the same value that is the cached object exactly for -5 <= v < 1025 and a new object otherwise; __getnewargs__ always copies (so for an exact int outside the cache it is not self); as_integer_ratio is (long_long(self), cached 1); __sizeof__ is the class's tp_basicsize plus tp_itemsize per 30-bit digit, at least one."
+    source := "invariant (object identity of the copy); int.__sizeof__ comment at longobject.c:6277-6278", status := .proven
+    prop := ``IntIdentityExact, thm := some ``intIdentityExact_proven
+    notes := "Classes by identity (stated scope limit). An exact small receiver is itself the cached object, so .self and .small v name one object there; the difftest (fn int_ident) prints both as the cached one. Rejected wrong functions, each checked on 3.15.2: always return self (type(MyInt(7).__int__()) is int); always copy (x.__int__() is x for x = int('100000')); copy without the small cache (MyInt(1024).__int__() is MyInt(1024).__int__()); the pre-3.14 cache bound 257 (1024 is cached, 1025 is not); __getnewargs__ as long_long (int('100000').__getnewargs__()[0] is not the receiver); __sizeof__ without the one-digit minimum ((0).__sizeof__() is 28, not 24). Difftest difftest/longobj_native_diff.py fn int_ident." },
+  { id := "longobj-subtype-new", pyFile := "Objects/longobject.c", pyFns := ["long_subtype_new"]
+    statement := "For every strict subclass, behaviour of the conversions and arguments, long_subtype_new returns the failure of long_new_impl unchanged and otherwise a new instance of the subclass holding the value long_new_impl computed, never int's cached small int."
+    source := "int() docs; invariant (copy keeps the value)", status := .proven
+    prop := ``SubtypeNewExact, thm := some ``subtypeNewExact_proven
+    notes := "Mirrors the 3.15.2 body (:6026-6059): sign from the compact or non-compact tag, size digits with ndigits = size ? size : 1 allocated and copied. Generic over the conversions long_new_impl calls. Rejected wrong functions, each checked on 3.15.2: return tmp (type(M(5)) is M); return the cached small int (M(5) is not 5); swallow the error (M('1', 1) raises ValueError 'int() base must be >= 2 and <= 36, or 0'); drop the sign (M(-7) == -7 through the copy)." },
+  { id := "longobj-vectorcall", pyFile := "Objects/longobject.c", pyFns := ["long_vectorcall"]
+    statement := "For every argument list and conversion behaviour: with keywords long_vectorcall is the tp_call route; without, zero, one and two arguments give what long_new_impl gives, failures included, and three or more raise TypeError 'int expected at most 2 arguments, got N', worded differently from tp_new's 'int() takes at most 2 arguments (N given)'."
+    source := "the implementation disagreeing with itself (vectorcall vs tp_new)", status := .proven
+    prop := ``VectorcallExact, thm := some ``vectorcallExact_proven
+    notes := "Rejected wrong functions, each checked on 3.15.2: treat keywords positionally (int(**{'base': 10}) raises 'int() missing string argument' through tp_call, int('11', base=2) is 3); tp_new's wording for 3 arguments (int(1, 2, 3) says 'int expected at most 2 arguments, got 3', int.__new__(int, 1, 2, 3) says 'int() takes at most 2 arguments (3 given)'); a second argument ignored (int('11', 2) is 3). The wording difference is cosmetic and not filed." }
+]
+
+def entries : List Entry := entriesArith ++ entriesConv ++ entriesMethods ++ entriesConv2 ++ entriesIntNew ++ entriesComplex ++ entriesFloat ++ entriesStr ++ entriesBinop ++ entriesSign ++ entriesCompare ++ entriesNative ++ entriesIdentity
 
 end PyLean.LongObj

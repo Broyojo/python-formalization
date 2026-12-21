@@ -2329,7 +2329,13 @@ longobj-negate	proven	Objects/longobject.c	_PyLong_Negate
 longobj-divmod-near	proven	Objects/longobject.c	_PyLong_DivmodNear
 longobj-int-round	proven	Objects/longobject.c	int___round___impl
 longobj-pow-obj	proven	Objects/longobject.c	long_pow
-longobj-as-byte-array-stores	open	Objects/longobject.c	_PyLong_AsByteArray
+longobj-as-byte-array-stores	proven	Objects/longobject.c	_PyLong_AsByteArray
+longobj-as-native-bytes-exact	proven	Objects/longobject.c	PyLong_AsNativeBytes,_resolve_endianness
+longobj-fixed-width-exact	proven	Objects/longobject.c	PyLong_AsInt32,PyLong_AsInt64,PyLong_AsUInt32,PyLong_AsUInt64
+longobj-from-native-bytes-exact	proven	Objects/longobject.c	PyLong_FromNativeBytes,PyLong_FromUnsignedNativeBytes,_resolve_endianness
+longobj-int-identity	proven	Objects/longobject.c	long_long,_PyLong_Copy,long_long_meth,long_long_getter,int___getnewargs___impl,int_as_integer_ratio_impl,int___sizeof___impl
+longobj-subtype-new	proven	Objects/longobject.c	long_subtype_new
+longobj-vectorcall	proven	Objects/longobject.c	long_vectorcall
 bytesobj-tuple-hash-empty	proven	Objects/tupleobject.c	tuple_hash
 bytesobj-tuple-hash-not-minus-one	proven	Objects/tupleobject.c	tuple_hash
 bytesobj-tuple-hash-cached	proven	Objects/tupleobject.c	tuple_hash

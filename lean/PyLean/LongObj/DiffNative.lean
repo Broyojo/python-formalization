@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.LongObj.NativeBytes
+import PyLean.LongObj.IntIdentity
 
 /-!
 Differential-testing cases for `PyLong_AsNativeBytes`, `PyLong_FromNativeBytes`,
@@ -34,8 +35,30 @@ def encCOut {α : Type} (enc : α → Json) (r : Py α) (extra : Json) : Json :=
   | .ok v => Json.arr #[toJson "ok", enc v, extra]
   | .error e => Json.arr #[toJson "exc", toJson e.className, toJson e.message, extra]
 
+/-- An `IntRef` as the object it names. The difftest builds an exact-int receiver with
+`int(str(v))`, which for a small value is the cached object itself, so there `.self` and
+`.small v` are one object and both print as the cached one. -/
+def encRef (r : IntRecv) : IntRef → Json
+  | .self => if r.cls = .int ∧ isSmallInt r.val then Json.arr #[toJson "small", toJson r.val]
+      else toJson ["self"]
+  | .small v => Json.arr #[toJson "small", toJson v]
+  | .fresh .int v => Json.arr #[toJson "fresh", toJson "int", toJson v]
+  | .fresh (.sub n) v => Json.arr #[toJson "fresh", toJson n, toJson v]
+
 def runNative (fn : String) (j : Json) : Option (Except String Json) :=
   match fn with
+  | "int_ident" => some do
+    let cls ← getStr j "cls"
+    let r : IntRecv := ⟨if cls = "int" then .int else .sub cls, ← getInt j "a"⟩
+    let out : Json ← match ← getStr j "meth" with
+      | "int" => pure (encRef r (longLongR r))
+      | "trunc" => pure (encRef r (longLongMethR r))
+      | "real" => pure (encRef r (longLongGetterR r))
+      | "getnewargs" => pure (Json.arr ((getNewArgsR r).map (encRef r)).toArray)
+      | "ratio" => pure (Json.arr #[encRef r (asIntegerRatioR r).1, encRef r (asIntegerRatioR r).2])
+      | "sizeof" => pure (toJson (sizeofR 24 4 r))
+      | m => throw s!"unknown meth {m}"
+    return encPy id (.ok out)
   | "nb_as_native" => some do
     let vv ← getCArg j
     let buf ← (← (← field j "buf").getArr?).toList.mapM (fun v => v.getNat?)

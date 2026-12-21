@@ -121,8 +121,21 @@ def gen_flags(rng):
 
 
 def gen_case(rng):
-    fn = rng.choice(["nb_as_native"] * 4 + ["nb_fixed"] * 3 + ["nb_from_native"] * 2 + ["nb_byte_array"] * 2)
+    fn = rng.choice(["nb_as_native"] * 4 + ["nb_fixed"] * 3 + ["nb_from_native"] * 2 + ["nb_byte_array"] * 2
+                    + ["int_ident"] * 2)
     c = {"mod": "longobj", "fn": fn}
+    if fn == "int_ident":
+        c["cls"] = rng.choice(["int", "int", "MyInt", "bool"])
+        if c["cls"] == "bool":
+            a = rng.choice([0, 1])
+        else:
+            k = rng.choice([0, 1, 5, 6, 10, 11, 29, 30, 31, 60, 61, 62, 63, 64, 100])
+            a = rng.choice([(1 << k) + rng.choice([-1, 0, 1]), -5, -6, 1024, 1025, 1023, 256, 257,
+                            rng.randrange(-10, 1100), rng.getrandbits(rng.choice([8, 40, 200]))])
+            a = rng.choice([a, -a])
+        c["a"] = a
+        c["meth"] = rng.choice(["int", "trunc", "real", "getnewargs", "ratio", "sizeof"])
+        return c
     if fn == "nb_as_native":
         c["obj"] = gen_obj(rng)
         n = rng.choice([0, 0, 1, 2, 3, 4, 5, 7, 8, 9, 12, 16, 17, 32, 33, -1, -(1 << 63),
@@ -200,6 +213,29 @@ def run_python(c):
                 except Exception as e:
                     return exc_out(e, None)
                 return ["ok", r, None]
+            if fn == "int_ident":
+                a = c["a"]
+                x = {"int": lambda: int(str(a)), "MyInt": lambda: MyInt(a), "bool": lambda: bool(a)}[c["cls"]]()
+
+                def kind(r):
+                    # the cached small int first: an exact small receiver is that object
+                    if r is int(str(int(r))):
+                        return ["small", int(r)]
+                    if r is x:
+                        return ["self"]
+                    return ["fresh", "int" if type(r) is int else type(r).__name__, int(r)]
+                m = c["meth"]
+                if m == "int":
+                    return kind(x.__int__())
+                if m == "trunc":
+                    return kind(x.__trunc__())
+                if m == "real":
+                    return kind(x.real)
+                if m == "getnewargs":
+                    return [kind(y) for y in x.__getnewargs__()]
+                if m == "ratio":
+                    return [kind(y) for y in x.as_integer_ratio()]
+                return x.__sizeof__()
             if fn == "nb_byte_array":
                 n = len(c["buf"])
                 buf = (ctypes.c_ubyte * max(n, 1))(*c["buf"])
