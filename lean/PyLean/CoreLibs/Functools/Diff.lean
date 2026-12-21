@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.CoreLibs.Functools.Wrap
 import PyLean.CoreLibs.Functools.LruPtr
 import PyLean.CoreLibs.Functools.DescrDiff
+import PyLean.CoreLibs.Functools.CRowDiff
 
 /-! Differential-testing handler for `corelibs` cases with `"fn": "functools.<name>"`.
 The dispatcher in `CoreLibs/Diff.lean` strips the `functools.` prefix. Most cases carry
@@ -872,6 +873,6 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "lru_misc" => pure (okJ (toJson [lruReduce (← getStr j "q")]))
   | _ => throw s!"unknown fn functools.{fn}"
 
-def handler : Handler := fun fn j => some (run fn j)
+def handler : Handler := fun fn j => (CRow.runCRow fn j).getD (run fn j)
 
 end PyLean.CoreLibs.Functools

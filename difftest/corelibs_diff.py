@@ -2988,6 +2988,8 @@ def functools_kw_crashes(stored, call):
 
 
 def functools_gen(rng):
+    if functools_CROW_ONLY or rng.random() < .06:
+        return functools_crow_gen(rng)
     if rng.random() < .1:
         return functools_descr_case(rng)
     if rng.random() < .12:
@@ -3384,6 +3386,8 @@ def functools_reader_cls(callable_, hasget):
 
 def functools_run(case):
     fn = case["fn"].split(".")[1]
+    if fn.startswith("crow_"):
+        return functools_crow_run(case)
     m = functools_mod(case)
     if fn == "reduce":
         bad, kind = case["bad"], case["kind"]
@@ -4780,6 +4784,267 @@ def functools_descr_sdm(case):
            py_result(lambda: functools_lab(table, sd.__isabstractmethod__)),
            py_result(lambda: "m" in functools_abc.ABCMeta("K", (), {"m": sd}).__abstractmethods__)]
     return {"ok": out}
+# ---- C rows of Modules/_functoolsmodule.c (CoreLibs/Functools/C*.lean) ----
+# FUNCTOOLS_CROW=1 generates only these cases.
+
+functools_CROW_ONLY = bool(os.environ.get("FUNCTOOLS_CROW"))
+functools_EDGE = [0, 1, 2, -1, -5, 3, 2**63 - 1, 2**63, -2**63, -2**63 - 1, 2**64, 10**30, -10**30]
+
+
+class functools_KS(str):
+    """A str subclass key: str's hash, and an __eq__ that raises or defers to str."""
+    def __new__(cls, s, raises):
+        o = super().__new__(cls, s)
+        o.raises = raises
+        return o
+
+    __hash__ = str.__hash__
+
+    def __eq__(self, other):
+        if self.raises:
+            raise ValueError("eq")
+        return str.__eq__(self, other)
+
+
+def functools_crow_key(k):
+    name, sub = k
+    return name if sub == 0 else functools_KS(name, sub == 2)
+
+
+def functools_crow_kw(rng, names, nmax):
+    out = []
+    for n in rng.sample(names, rng.randrange(0, nmax + 1)):
+        out.append([n, rng.choice([0, 0, 0, 1, 2])])
+    return out
+
+
+def functools_crow_parg(rng, ph):
+    return "PH" if rng.random() < ph else rng.randrange(-3, 10)
+
+
+def functools_crow_pspec(rng, depth):
+    if depth == 0 or rng.random() < .35:
+        return {"kind": "base", "id": rng.randrange(1, 4), "callable": rng.random() < .93}
+    args = [functools_crow_parg(rng, .35) for _ in range(rng.randrange(0, 5))]
+    kw = [[k, s, rng.randrange(0, 9)] for k, s in functools_crow_kw(rng, ["a", "b", "c"], 2)]
+    return {"kind": "part", "fn": functools_crow_pspec(rng, depth - 1), "args": args, "kw": kw,
+            "dict": rng.random() < .2}
+
+
+def functools_crow_gen(rng):
+    r = rng.randrange(4)
+    twin = rng.choice(["c", "py"])
+    if r == 0:
+        spec = functools_crow_pspec(rng, 3)
+        if spec["kind"] == "base":
+            spec = {"kind": "part", "fn": spec, "args": [], "kw": [], "dict": False}
+        cargs = [functools_crow_parg(rng, .1) for _ in range(rng.randrange(0, 6))]
+        ckw = [[k, s, rng.randrange(0, 9)] for k, s in functools_crow_kw(rng, ["a", "b", "d"], 2)]
+        return {"fn": "functools.crow_partial", "twin": twin, "spec": spec, "cargs": cargs, "ckw": ckw}
+    if r == 1:
+        n = rng.choice([0, 1, 2, 3, 4, 5, 6, 7])
+        its = []
+        for i in range(n):
+            its.append(rng.choice(["item"] * 6 + ["raise"]))
+        calls = [[rng.random() < .15, rng.random() < .2, rng.random() < .2] for _ in range(n + 1)]
+        return {"fn": "functools.crow_reduce", "twin": twin, "xs": [rng.randrange(-5, 9) for _ in range(n)],
+                "its": its, "calls": calls,
+                "getiter": rng.choice([None] * 8 + ["TypeError", "ValueError"]),
+                "selfiter": rng.random() < .1,
+                "init": rng.choice(["missing", "missing", "given", "sentinel"]), "initv": rng.randrange(-3, 5)}
+    if r == 2:
+        def tok(slot):
+            if slot == 0:
+                return rng.choice(["callable"] * 5 + ["noncallable"])
+            if slot == 1:
+                return rng.choice([None, None, "float", "str", "idxraise", "idxbig", True, False]
+                                  + functools_EDGE)
+            if slot == 2:
+                return rng.choice([0, 1, "raise", "empty", "full"])
+            return rng.choice(["ci"] * 6 + ["ciraise"])
+        names = ["user_function", "maxsize", "typed", "cache_info_type"]
+        npos = rng.choice([0, 1, 2, 3, 4, 4, 4, 5])
+        pos = [tok(i) if i < 4 else 7 for i in range(npos)]
+        kwn = [n for n in names[npos:] if rng.random() < .85]
+        if rng.random() < .15:
+            kwn.append("bogus")
+        rng.shuffle(kwn)
+        kw = [[n, rng.choice([0, 0, 0, 1, 2]), tok(names.index(n)) if n in names else 1] for n in kwn]
+        return {"fn": "functools.crow_lru_new", "pos": pos, "kw": kw,
+                "calls": [rng.randrange(0, 3) for _ in range(rng.randrange(0, 5))]}
+    npos = rng.choice([0, 1, 1, 1, 2, 3])
+    kw = [[n, rng.choice([0, 0, 1, 2])] for n in rng.sample(["obj", "x", "o"], rng.choice([0, 0, 1, 1, 2]))]
+    return {"fn": "functools.crow_key", "pos": [rng.randrange(-4, 5) for _ in range(npos)],
+            "kw": [[n, s, rng.randrange(-4, 5)] for n, s in kw], "chain": rng.random() < .4,
+            "other": rng.randrange(-4, 5), "factory": rng.random() < .3}
+
+
+def functools_crow_ph(m, v):
+    return m.Placeholder if v == "PH" else v
+
+
+def functools_crow_unph(m, v):
+    return "PH" if v is m.Placeholder else v
+
+
+class functools_CrowRec:
+    """A callable without vectorcall, so that a C partial over it goes through partial_call."""
+    def __init__(self, i):
+        self.i = i
+
+    # No named parameter: binding a keyword to one would compare its name with ==, running a key's __eq__.
+    def __call__(*a, **k):
+        return ["call", a[0].i, list(a[1:]), [[str(x), type(x) is not str, v] for x, v in k.items()]]
+
+
+def functools_crow_build(m, spec):
+    if spec["kind"] == "base":
+        return functools_CrowRec(spec["id"]) if spec["callable"] else 0
+    f = functools_crow_build(m, spec["fn"])
+    kw = {functools_crow_key((k, s)): functools_crow_ph(m, v) for k, s, v in spec["kw"]}
+    p = m.partial(f, *[functools_crow_ph(m, a) for a in spec["args"]], **kw)
+    if spec["dict"]:
+        p.attr = 1
+    return p
+
+
+def functools_crow_partial(case):
+    m = functools_mod(case)
+
+    def go():
+        p = functools_crow_build(m, case["spec"])
+        ckw = {functools_crow_key((k, s)): v for k, s, v in case["ckw"]}
+        out = p(*[functools_crow_ph(m, a) for a in case["cargs"]], **ckw)
+        out[2] = [functools_crow_unph(m, a) for a in out[2]]
+        out[3] = [[k, s, functools_crow_unph(m, v)] for k, s, v in out[3]]
+        return out
+    return py_result(go)
+
+
+def functools_crow_reduce(case):
+    m = functools_mod(case)
+    nexts = [0]
+    kept = []
+    xs, its = case["xs"], case["its"]
+
+    class It:
+        def __iter__(self):
+            if case["selfiter"]:
+                raise ValueError("selfiter")
+            return self
+
+        def __next__(self):
+            i = nexts[0]
+            nexts[0] += 1
+            if i >= len(xs):
+                raise StopIteration
+            if its[i] == "raise":
+                raise ValueError("it")
+            return xs[i]
+
+    class Seq:
+        def __iter__(self):
+            if case["getiter"]:
+                raise {"TypeError": TypeError, "ValueError": ValueError}[case["getiter"]]("mine")
+            return it
+    it = It()
+    sent = 1000003
+
+    def f(*a):
+        raises, advance, keep = case["calls"][min(nexts[0], len(case["calls"]) - 1)]
+        a = [sent if x is m._initial_missing else x for x in a]
+        if keep:
+            kept.append(list(a))
+        if advance:
+            try:
+                next(it)
+            except StopIteration:
+                pass
+        if raises:
+            raise ValueError("f")
+        return a[0] * 2 + a[1]
+    args = [f, Seq()]
+    if case["init"] == "given":
+        args.append(case["initv"])
+    elif case["init"] == "sentinel":
+        args.append(m._initial_missing)
+    r = py_result(lambda: m.reduce(*args))
+    if "ok" in r and r["ok"] is m._initial_missing:
+        r["ok"] = "SENTINEL"
+    return {"ok": [r, nexts[0], kept]}
+
+
+def functools_crow_lru_obj(tok):
+    if tok == "callable":
+        return lambda x: x * 10
+    if tok == "noncallable":
+        return 0
+    if tok == "float":
+        return 1.5
+    if tok == "str":
+        return "3"
+    if tok == "idxraise":
+        class IdxR:
+            def __index__(self):
+                raise ValueError("idx")
+        return IdxR()
+    if tok == "idxbig":
+        class IdxB:
+            def __index__(self):
+                return 2**70
+        return IdxB()
+    if tok == "raise":
+        class BoolR:
+            def __bool__(self):
+                raise ValueError("bool")
+        return BoolR()
+    if tok == "empty":
+        return []
+    if tok == "full":
+        return [0]
+    if tok == "ci":
+        return lambda *a: list(a)
+    if tok == "ciraise":
+        def cir(*a):
+            raise ValueError("ci")
+        return cir
+    return tok
+
+
+def functools_crow_lru_new(case):
+    W = functools_C._lru_cache_wrapper
+    pos = [functools_crow_lru_obj(t) for t in case["pos"]]
+    kw = {functools_crow_key((k, s)): functools_crow_lru_obj(t) for k, s, t in case["kw"]}
+    r = py_result(lambda: W(*pos, **kw))
+    if "exc" in r:
+        return r
+    w = r["ok"]
+    outs = [py_result(lambda a=a: w(a)) for a in case["calls"]]
+    return {"ok": [outs, py_result(lambda: w.cache_info())]}
+
+
+def functools_crow_keycall(case):
+    K = functools_C.cmp_to_key(lambda a, b: a - b)
+    kw = {functools_crow_key((k, s)): v for k, s, v in case["kw"]}
+
+    def go():
+        k = K(*case["pos"], **kw)
+        if case["chain"]:
+            k = k(case["other"])
+        cmpto = K if case["factory"] else K(case["other"])
+        return [k.obj, py_result(lambda: k < cmpto), py_result(lambda: cmpto <= k)]
+    return py_result(go)
+
+
+def functools_crow_run(case):
+    fn = case["fn"].split(".")[1]
+    if fn == "crow_partial":
+        return functools_crow_partial(case)
+    if fn == "crow_reduce":
+        return functools_crow_reduce(case)
+    if fn == "crow_lru_new":
+        return functools_crow_lru_new(case)
+    return functools_crow_keycall(case)
 # ====== END AREA functools ======
 
 # ====== BEGIN AREA operator (Lib/operator.py, Modules/_operator.c, Lib/copy.py, Lib/abc.py) ======
