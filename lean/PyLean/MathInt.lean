@@ -35,6 +35,7 @@ import PyLean.MathInt.FltLgammaRefl
 import PyLean.MathInt.FltFsumPaths
 import PyLean.MathInt.CmathProps
 import PyLean.MathInt.FltMinMax
+import PyLean.MathInt.FltSumprodProps
 
 /-!
 Integer functions of `math.integer` (`Modules/mathintegermodule.c`, re-exported by
@@ -412,6 +413,12 @@ def entries : List Entry := [
     source := "Doc/library/math.rst:583-590 (\"Convert angle x from radians to degrees\", \"from degrees to radians\"); mathmodule.c:2435-2436, :2447-2469; Py_MATH_PI, Include/pymath.h:15", status := .proven
     prop := ``DegreesRadians, thm := some ``degreesRadians_proven
     notes := "The NaN case states the x86-64 SSE2 rule that mulsd returns a NaN operand quieted (a stated platform assumption, Intel SDM vol. 1 table 4-7); the difftest compares the bits. Rejected wrong functions on 3.15.2: x * 180 / pi (degrees(-482.1664994140733) is -27626.105439023482, that gives -27626.10543902348), x / (pi / 180) (804.3319008791655: 46084.82324811105 vs 46084.823248111046), x * pi / 180 (radians(-190.13172509917138) is -3.3184246154772827, that gives ...823), x / (180 / pi) (radians(-46.80609169528839): -0.8169204100731569 vs ...567); raising OverflowError like math_1 (degrees(1e308) is inf); a canonical NaN (copysign(1.0, degrees(-nan)) is -1.0); exact int arithmetic (radians(2**1024) raises OverflowError('int too large to convert to float'))." },
+  { id := "mathint-sumprod-twin", pyFile := "Modules/mathmodule.c"
+    pyFns := ["math.sumprod", "long_add_would_overflow", "_check_long_mult_overflow"]
+    statement := "For every pair of iterables (PyObject_GetIter may fail; iteration may fail after the items) whose items are ints of any size, bools, floats, float subclasses or objects without __mul__/__add__: math.sumprod(p, q) raises exactly the exception that the generic loop total = 0; total = total + p_i * q_i (PyNumber_Multiply/PyNumber_Add, the same p-then-q iteration and ValueError('Inputs are not the same length')) raises, and otherwise returns the same int or, like it, a float; when no item is an exact float the results are equal, so the C long fast path is exact; and for all C longs long_add_would_overflow(a, b) is false exactly when a + b fits a long."
+    source := "Doc/library/math.rst:564-575 (\"Roughly equivalent to: sum(map(operator.mul, p, q, strict=True))\"; \"Raises ValueError if the inputs do not have the same length\"); mathmodule.c:2114-2118, :2137-2347", status := .proven
+    prop := ``SumprodTwin, thm := some ``sumprodTwin_proven
+    notes := "Not stated: the value of the triple-length float path (tl_fma, tl_to_d, dl_sum, dl_mul). It is not always the correctly rounded sum of products: sumprod([1.0, 2.0**-53, 2.0**-200], [1.0]*3) is 1.0 on 3.15.2 while the exact sum rounds to 1.0000000000000002 (fsum gives that), because tl_to_d rounds tiny + last.lo before adding last.hi; the docs promise only extended precision. Platform: C + and * follow the x86-64 SSE2 NaN rules (x86Add, x86Mul). Smoke-tested on 100000 generated pairs against a Python generic loop on 3.15.2 (the 19183 without exact floats equal). Rejected wrong functions on 3.15.2: a long path without the add-overflow check (sumprod([2**62, 2**62], [1, 1]) is 2**63, a wrapped long gives -2**63); returning the long total as a float (sumprod([2], [3]) is the int 6); raising q's iterator error before p's (with both raising after one item, p's ValueError comes out); checking the lengths before p's error (a p raising at once with q = [1] gives p's ValueError, not 'Inputs are not the same length')." },
 ]
 
 end PyLean.MathInt

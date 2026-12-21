@@ -997,6 +997,9 @@ mathint-lcm-general	proven	Modules/mathintegermodule.c	math.integer.lcm,long_lcm
 mathint-divmod-floor	proven	Objects/longobject.c	divmod,l_divmod,fast_floor_div,fast_mod,_pylong.int_divmod
 mathint-round-half-even	proven	Objects/longobject.c	int.__round__,_PyLong_DivmodNear
 mathint-pow-neg-exp-inverse	proven	Objects/longobject.c	pow,long_pow,long_invmod
+mathint-fmax-fmin	proven	Modules/mathmodule.c	math.fmax,math.fmin
+mathint-degrees-radians	proven	Modules/mathmodule.c	math.degrees,math.radians
+mathint-sumprod-twin	proven	Modules/mathmodule.c	math.sumprod,long_add_would_overflow,_check_long_mult_overflow
 strsearch-find-str-bytes	proven	Objects/unicodeobject.c	str.find,str.rfind,str.index,str.rindex,str.count,bytes.find,bytes.rfind,bytes.index,bytes.rindex,bytes.count
 strsearch-find-extreme	proven	Objects/unicodeobject.c	str.find,str.rfind
 strsearch-find-slice-literal	refuted	Objects/unicodeobject.c	str.find,str.count,str.startswith
