@@ -6,10 +6,12 @@ module: corelibs
 files: [Modules/_functoolsmodule.c, Lib/functools.py]
 functions: ["_functools_reduce_impl", "reduce"]
 summary: |
-  Since initial became positional-or-keyword (gh-125916), the clinic declaration of _functools.reduce gives it the
-  default functools._initial_missing with c_default="NULL" (Modules/_functoolsmodule.c:1070-1076), and
-  inspect.signature(functools.reduce) shows (function, iterable, /, initial=_initial_missing). Only an absent argument is
-  NULL, though: passing that very object makes it the first result (:1093-1094), so reduce(f, [], _initial_missing)
+  In 3.15, gh-149591 (gh-149083, PEP 661 sentinels) made functools._initial_missing a sentinel() and gave the clinic
+  declaration of _functools.reduce the default functools._initial_missing with c_default="NULL"
+  (Modules/_functoolsmodule.c:1068-1085, initial at :1075), "just to fix signature, NULL is fine as C default"; so
+  inspect.signature(functools.reduce) now shows (function, iterable, /, initial=_initial_missing). On 3.14 the default was
+  <unrepresentable> and inspect.signature raised ValueError (invalid signature), though C already folded from
+  an explicit _initial_missing. Only an absent argument is NULL: passing that very object makes it the first result (:1094-1095), so reduce(f, [], _initial_missing)
   returns the sentinel and reduce(operator.add, [1, 2], _initial_missing) calls _initial_missing + 1. The pure-Python
   reduce tests `initial is _initial_missing` (Lib/functools.py:253) and treats the explicit sentinel as missing: it raises
   "reduce() of empty iterable with no initial value" and returns 3. Calling a function with the default its signature
@@ -18,8 +20,12 @@ likelihood: |
   Very low: the sentinel is private. It matters to wrappers that forward a signature's defaults explicitly (for example
   code built from inspect.signature(...).bind and apply_defaults()), which get the sentinel back.
 maybe_intended: |
-  Possibly: a private sentinel shown as a default is a common clinic idiom, and the C result is not harmful. The
-  disagreement with the pure-Python twin, which explicitly honours the sentinel, is the part worth a note.
+  Probably. The sentinel is private, and the PR that put it in the signature said "NULL is fine as C default"; in
+  gh-149083 Serhiy Storchaka described sentinels used as default placeholders as objects that "should not be accessible
+  by user". The documented equivalent code (Doc/library/functools.rst:471-475) uses its own local sentinel, so passing
+  functools._initial_missing is undocumented use of a private name. What remains is that the signature now advertises
+  it, so apply_defaults() forwarding passes it, and the C and pure-Python twins disagree; maintainers may well call this
+  a non-issue. Hold it, or fold it as a footnote into a functools report; do not file it alone.
 reproducer: |
   import functools, inspect, operator
   from test.support import import_helper
@@ -44,22 +50,27 @@ expected: |
 observed: |
   python3 3.15.2: (function, iterable, /, initial=_initial_missing) _initial_missing reduce() of empty iterable with no
   initial value _initial_missing. REPRODUCED. main (3.16.0a2+dev, ~/pf/vendor/cpython-main/python.exe): REPRODUCED.
+  3.14.4: inspect.signature(functools.reduce) raises ValueError (the default was <unrepresentable>), so the reproducer
+  stops there; the signature half of the finding is new in 3.15.
 promised_by: |
-  The signature's default and the pure-Python twin (Lib/functools.py:253), which is documented as roughly equivalent.
+  The signature's default (new in 3.15) and the pure-Python twin (Lib/functools.py:253). The documented "roughly
+  equivalent" code (Doc/library/functools.rst:471-475) uses a fresh local sentinel, so it promises nothing about passing
+  functools._initial_missing.
 cause: |
-  Modules/_functoolsmodule.c:1070-1076 declare initial with c_default="NULL" and the Python default
-  functools._initial_missing; _functools_reduce_impl, :1093-1094, takes any non-NULL result as the initial value.
+  Modules/_functoolsmodule.c:1075 declares initial with c_default="NULL" and the Python default
+  functools._initial_missing; _functools_reduce_impl, :1094-1095, takes any non-NULL result as the initial value.
 possible_fix: |
   In _functools_reduce_impl, treat result == the module's _initial_missing as NULL (as the Python twin does), or declare
   the parameter as optional without a shown default.
 duplicates:
   issues: []
-  related: ["gh-125916 allow functools.reduce's initial to be a keyword argument, closed: introduced the clinic default",
+  related: ["gh-149083 use PEP 661 sentinels in the stdlib (open); its PR gh-149591, backported to 3.15 as gh-149653, introduced the shown default",
+            "gh-125916 allow functools.reduce's initial to be a keyword argument, closed: made initial optional with C default NULL (shown as <unrepresentable> on 3.14)",
             "gh-102757 function signature mismatch for functools.reduce between C, Python and docs, closed",
             "gh-139114 functools.reduce does not accept keyword arguments for its parameters, closed"]
   queries: ["gh search issues --repo python/cpython reduce _initial_missing", "gh search issues --repo python/cpython reduce initial sentinel signature",
             "gh search issues --repo python/cpython functools reduce initial keyword", "gh search issues --repo python/cpython reduce initial_missing explicit",
-            "gh issue view 125954", "bugforge README: no match for reduce"]
+            "gh issue view 125954", "gh search issues --repo python/cpython reduce _initial_missing (none)", "gh search issues --repo python/cpython reduce initial sentinel signature (none)", "gh search issues --repo python/cpython functools reduce sentinel clinic (none)", "gh search issues --repo python/cpython reduce unrepresentable (none)", "gh search prs --repo python/cpython reduce signature", "gh issue view 149083", "gh pr view 149591", "bugforge README: no match for reduce"]
 lean:
   property: PyLean.CoreLibs.Functools.CRow.ReduceTwinsSentinel
   theorem: PyLean.CoreLibs.Functools.CRow.reduceTwinsSentinel_refuted

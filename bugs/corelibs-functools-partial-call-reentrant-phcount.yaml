@@ -9,7 +9,7 @@ summary: |
   partial_call (the tp_call path, used when the wrapped object has no vectorcall, for example an instance of a class with
   __call__) reads pto_phcount = pto->phcount at :600 and checks the argument count against it. It then merges the stored
   and the call keywords with PyDict_Merge at :623-628, which compares a call key with a stored key of the same hash and so
-  runs the __eq__ of a str subclass key. Only after that does it read pto->args (:634, :643) and pto->fn (:670). An __eq__
+  runs the __eq__ of a str subclass key. Only after that does it read pto->args (:634, :642) and pto->fn (:671). An __eq__
   that calls p.__setstate__ with an ordinary, well-formed state therefore makes the merge loop at :645-660 combine the new
   args with the old count. With an old count of 0 and new args (Placeholder, 1), the callee receives the Placeholder object
   itself: p(10) calls f(Placeholder, 1, 10). With an old count of 1 and new args of many placeholders, the loop at :648
@@ -21,8 +21,13 @@ likelihood: |
   the partial being called, and a wrapped object without vectorcall. But it is an out-of-bounds read from pure Python
   with no tuple subclass and no threads, and no state is ever malformed: every state passed to __setstate__ is valid.
 maybe_intended: |
-  No. gh-154189 fixed the same re-entrancy in partial_vectorcall by holding references across the merge, and gh-163184
-  fixed partial_call's borrowed pto->fn; the count read before the merge is the remaining stale read in partial_call.
+  No, and it is already known: gh-154189 fixed the same re-entrancy in partial_vectorcall by holding references across
+  the merge. partial_call was not fixed: gh-163184 (its borrowed pto->fn replaced through __setstate__) was closed as a
+  duplicate of gh-157841, which was itself closed as a duplicate (2026-12-12), and the open PR gh-160480 for gh-157841
+  (core developer mpage) makes partial_call work from one snapshot of fn, args, kw and phcount and adds
+  test_call_snapshot_reentrancy, a str-subclass keyword whose __eq__ calls __setstate__ with placeholders during the
+  tp_call keyword merge: this exact scenario. Do not report separately; at most offer the out-of-bounds form as an extra
+  test for that PR.
 reproducer: |
   import subprocess, sys
   from functools import partial, Placeholder
@@ -71,20 +76,24 @@ promised_by: |
 cause: |
   Modules/_functoolsmodule.c:599-605 read pto->phcount and check nargs against it; :608-629 merge the keywords with
   PyDict_Merge, which can run Python code; :631-660 then read pto->args and index the call's args with j up to the number of
-  placeholders now stored, with no bound; :670 calls pto->fn as it is then.
+  placeholders now stored, with no bound; :671 calls pto->fn as it is then.
 possible_fix: |
   Do the keyword merge first and read pto->phcount, pto->args and pto->fn after it (with strong references), re-checking
   nargs against the count; or take strong references to args and fn and the count together before the merge, as
   partial_vectorcall does since gh-154189.
 duplicates:
-  issues: []
-  related: ["gh-163184 use-after-free in partial_call when the callee mutates the partial via __setstate__, closed: a borrowed pto->fn during the call, not the stale count before it",
+  issues: ["gh-157841 (closed as duplicate) with open PR gh-160480, whose snapshot fix and test_call_snapshot_reentrancy cover this re-entrant keyword merge in partial_call"]
+  related: ["gh-163184 use-after-free in partial_call when the callee mutates the partial via __setstate__, closed as a duplicate of gh-157841 (not fixed): a borrowed pto->fn during the call, the same missing snapshot",
+            "corelibs-partial-setstate-phcount (this repo): a stale count stored by __setstate__ itself on a tuple subclass; a different cause and fix (count after PySequence_Tuple), not touched by gh-160480",
             "gh-154189 use-after-free: functools partial, closed: the same re-entrancy in partial_vectorcall, fixed by holding references",
-            "gh-157841 concurrent partial.__setstate__ crashes, free-threaded only"]
+            "gh-157841 concurrent partial.__setstate__ crashes, filed for free-threaded builds; gh-163184, a GIL-build re-entrant case, was closed into it"]
   queries: ["gh search issues --repo python/cpython partial setstate eq crash", "gh search issues --repo python/cpython partial_call phcount",
             "gh search issues --repo python/cpython partial reentrant setstate", "gh search issues --repo python/cpython partial keywords merge setstate",
             "gh search issues --repo python/cpython functools partial placeholder segfault", "gh search issues --repo python/cpython partial_call use-after-free",
             "gh search issues --repo python/cpython partial __setstate__ re-entrant", "gh issue view 163184", "gh issue view 154189",
+            "gh search issues --repo python/cpython partial setstate", "gh search issues --repo python/cpython partial_call",
+            "gh search issues --repo python/cpython partial phcount", "gh search issues --repo python/cpython functools partial reentrant",
+            "gh issue view 163184 (stateReason DUPLICATE)", "gh api repos/python/cpython/issues/157841/timeline", "gh pr view 160480", "gh pr diff 160480",
             "bugforge README: no match for functools.partial"]
 lean:
   property: PyLean.CoreLibs.Functools.CRow.PartialCallTwinsReentrant

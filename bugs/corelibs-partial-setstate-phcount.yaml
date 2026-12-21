@@ -83,10 +83,12 @@ duplicates:
   issues: []
   related: ["#70133 type confusion in partial_setstate (2016, the reason for the conversion)",
             "#157841 and #157099 concurrent __setstate__ crashes, free-threaded only, a different cause",
-            "#154189 use-after-free through a re-entrant __setstate__, a different cause"]
+            "#154189 use-after-free through a re-entrant __setstate__, a different cause",
+            "corelibs-functools-partial-call-reentrant-phcount (this repo): partial_call reads phcount before a re-entrant keyword merge and args after it, with well-formed states; a different cause and fix (a snapshot in partial_call, open PR gh-160480), which does not touch this count",
+            "gh-160480 (open PR for gh-157841): snapshots partial state under a lock but still counts placeholders on the raw tuple before PySequence_Tuple, so it does not fix this"]
   queries: ["gh search issues partial setstate crash", "gh search issues partial Placeholder segfault",
             "gh search issues partial __setstate__ tuple subclass", "gh issue view 157197", "gh issue view 154189",
-            "gh issue view 157099", "bugforge README: no match for partial and setstate"]
+            "gh issue view 157099", "gh pr diff 160480 (no change to the placeholder count in partial_setstate)", "bugforge README: no match for partial and setstate"]
 lean:
   property: PyLean.CoreLibs.Functools.PartialCallInBoundsAlways
   theorem: PyLean.CoreLibs.Functools.partialCallInBoundsAlways_refuted
