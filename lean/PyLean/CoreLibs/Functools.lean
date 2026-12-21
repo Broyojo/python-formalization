@@ -7,6 +7,7 @@ import PyLean.CoreLibs.Functools.WrapProps
 import PyLean.CoreLibs.Functools.LruPtrProps
 import PyLean.CoreLibs.Functools.DescrProps
 import PyLean.CoreLibs.Functools.CPartialProps
+import PyLean.CoreLibs.Functools.CReduceProps
 
 /-! Registry for the `Functools` area of CoreLibs: Lib/functools.py, Modules/_functoolsmodule.c, CPython 3.15.2. -/
 
@@ -1240,7 +1241,24 @@ def entries : List Entry := [
     status := .refuted
     prop := ``CRow.PartialCallTwinsReentrant
     thm := some ``CRow.partialCallTwinsReentrant_refuted
-    bug := some "corelibs-functools-partial-call-reentrant-phcount" }
+    bug := some "corelibs-functools-partial-call-reentrant-phcount" },
+  { id := "corelibs-functools-c-reduce"
+    pyFile := cfile
+    pyFns := ["_functools_reduce_impl", "reduce"]
+    statement := "functools.reduce gives the same result or exception in C and Python, makes the same number of __next__ calls, and every argument tuple the function kept still holds its own call's arguments (C reuses an unshared tuple in place), for raising iterators, raising or re-entrant functions and every initial but _initial_missing; C rewrites a TypeError from iter() and folds from an explicit _initial_missing."
+    source := "twin agreement"
+    status := .proven
+    prop := ``CRow.ReduceCTwins
+    thm := some ``CRow.reduceCTwins_proven },
+  { id := "corelibs-functools-c-reduce-sentinel"
+    pyFile := cfile
+    pyFns := ["_functools_reduce_impl", "reduce"]
+    statement := "reduce gives the same result in C and Python for every third argument, functools._initial_missing (the default inspect.signature shows) included."
+    source := "twin agreement; signature default"
+    status := .refuted
+    prop := ``CRow.ReduceTwinsSentinel
+    thm := some ``CRow.reduceTwinsSentinel_refuted
+    bug := some "corelibs-functools-reduce-initial-missing" }
 ]
 
 end PyLean.CoreLibs.Functools
