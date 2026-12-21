@@ -30,6 +30,7 @@ def parseReOp (j : Json) : EJ ReOp := do
     | "next" => pure .next
     | "close" => pure .close
     | "flags" => pure .flags
+    | "fclear" => pure .fclear
     | "anext" => pure .anext
     | "aclose" => pure .aclose
     | s => throw s!"bad reop {s}"
@@ -139,22 +140,46 @@ def encStatus (w : W) : CStatus SV → W × Json
 /-- `yf`/`cr_await`/`ag_await`, or "None". -/
 def yfRender (g : GenObj SV) : String := renderObj (genGetYieldFrom g)
 
-/-- `inspect.getgeneratorstate` and its two siblings, which on 3.15 read `gen_getstate`,
-`cr_getstate` and `ag_getstate` (`Objects/genobject.c:933-951`, :1318-1336, :1767-1785). So an
-async generator is `AGEN_RUNNING` by its frame state, whatever `ag_running_async` says. -/
+/-- `inspect.getgeneratorstate` and its two siblings, which on 3.15 read `gi_state`, `cr_state`
+and `ag_state`: `gen_getstate`, `cr_getstate`, `ag_getstate` by the object's type. So an async
+generator is `AGEN_RUNNING` by its frame state, whatever `ag_running_async` says. -/
 def stateName (w : W) (r : Ref) : String :=
   let g := w.get r
-  let prefix_ := match g.kind with | .gen => "GEN" | .coro => "CORO" | .asyncGen => "AGEN"
-  match g.state with
-  | .created => prefix_ ++ "_CREATED"
-  | .suspended | .suspendedYieldFrom => prefix_ ++ "_SUSPENDED"
-  | .executing => prefix_ ++ "_RUNNING"
-  | .cleared => prefix_ ++ "_CLOSED"
+  match g.kind with
+  | .gen => genGetstate g
+  | .coro => crGetstate g
+  | .asyncGen => agGetstate g
+
+/-- `gi_frame`/`cr_frame`/`ag_frame` by type. -/
+def frameAttr (h : H) (w : W) (r : Ref) : W × Ret SV :=
+  match (w.get r).kind with
+  | .gen => genGetframe h w r
+  | .coro => crGetframe h w r
+  | .asyncGen => agGetframe h w r
+
+/-- `gi_code`/`cr_code`/`ag_code` by type. -/
+def codeAttr (h : H) (w : W) (r : Ref) : W × Except (Exc SV) Code :=
+  match (w.get r).kind with
+  | .gen => genGetcode h w r
+  | .coro => crGetcode h w r
+  | .asyncGen => agGetcode h w r
+
+/-- `__sizeof__` on the x86-64 build: `offsetof(PyGenObject, gi_iframe) +
+offsetof(_PyInterpreterFrame, localsplus)`. -/
+def genBase : Nat := 152
 
 def encFlags (w : W) (r : Ref) : Json :=
   let g := w.get r
+  let h := hooksAt depth
+  let noFrame : Bool := match (frameAttr h w r).2 with
+    | .ok .none => true
+    | _ => false
+  let codeName : String := match (codeAttr h w r).2 with
+    | .ok c => c.name
+    | .error e => "exc:" ++ e.cls
   toJson [toJson (runningFlag w r), toJson (genGetSuspended g),
-          toJson (g.state.finished), toJson (yfRender g), toJson (stateName w r)]
+          toJson noFrame, toJson (yfRender g), toJson (stateName w r), toJson codeName,
+          toJson (genSizeof genBase g)]
 
 def nextConv : W × Ret SV → W × Ret SV
   | (w, .err none) => (w, .err (some Exc.stopIterationNone))
@@ -178,10 +203,16 @@ def runOp (w : W) (op : Json) : EJ (W × Json) := do
     | "send", [a] => pure (ret (genSend h w r (some (← parseArg a))))
     | "close", [] => pure (ret (genCloseF h n w r))
     | "throw", [as] => pure (ret (genThrow h n w r (← parseThrowArgs as)))
-    | "cw_next", [] => pure (ret (nextConv (coroWrapperIternext h w r)))
-    | "cw_send", [a] => pure (ret (coroWrapperSend h w r (← parseArg a)))
-    | "cw_throw", [as] => pure (ret (coroWrapperThrow h n w r (← parseThrowArgs as)))
-    | "cw_close", [] => pure (ret (coroWrapperClose h n w r))
+    | "cw_next", [] => pure (ret (nextConv (coroWrapperIternext h w (coroAwait r))))
+    | "cw_send", [a] => pure (ret (coroWrapperSend h w (coroAwait r) (← parseArg a)))
+    | "cw_throw", [as] => pure (ret (coroWrapperThrow h n w (coroAwait r) (← parseThrowArgs as)))
+    | "cw_close", [] => pure (ret (coroWrapperClose h n w (coroAwait r)))
+    | "fclear", [] =>
+      if (w.get r).state.finished = true then pure (w, toJson ["skip"])
+      else
+        match pyGenClearFrame h w r with
+        | (w1, .ok) => pure (w1, encRet (.ok .none))
+        | (w1, .fail e) => pure (w1, encRet (.err e))
     | "new_anext", [] =>
       let (w0, a) := allocAw w
       match asyncGenAnext h w0 r a with
@@ -237,6 +268,7 @@ def runDrive (j : Json) : EJ Json := do
   let ops ← arr (← field j "ops")
   let warnErr ← getBool j "warnerr"
   let w0 := initialWorld kind body warnErr (← getNat j "firstiter") (← getNat j "finalizer")
+    (← getNat j "nlp") (← getNat j "stk")
   let mut w := w0
   let mut out : Array Json := #[]
   for op in ops do
@@ -250,8 +282,7 @@ def runDrive (j : Json) : EJ Json := do
 /-- Name getter and setter sequences on a fresh object. -/
 def runNames (j : Json) : EJ Json := do
   let kind ← parseKind (← getStr j "kind")
-  let code := codeFor kind
-  let g : GenObj SV := pyGenNewWithKind kind code
+  let g : GenObj SV := pyGenNewWithKind kind (frameFor kind)
   let w0 : W := (initialWorld kind [] false 0 0).set 0 g
   let mut w := w0
   let mut out : Array Json := #[]
@@ -274,8 +305,8 @@ def runNames (j : Json) : EJ Json := do
     | _ => throw "bad op"
   return Json.mkObj [("ok", Json.arr out)]
 where
-  pyGenNewWithKind (kind : GenKind) (code : Code) : GenObj SV :=
-    genNewWithQualname kind code (some (.str "f")) (some (.str "f"))
+  pyGenNewWithKind (kind : GenKind) (f : FrameIn SV) : GenObj SV :=
+    genNewWithQualname kind f (some (.str "f")) (some (.str "f"))
 
 /-- `_PyCoro_ComputeOrigin` and `_Py_MakeCoro`'s use of it. The stack is `n` frames
 named `f`, then the thread's frames. -/
@@ -293,6 +324,122 @@ def runOrigin (j : Json) : EJ Json := do
     | none => return Json.mkObj [("ok", Json.null)]
   | none => throw "no object"
 
+/-- `repr()` by type. -/
+def reprOf (str : StrHook SV Ext) (w : W) (r : Ref) (addr : String) :
+    W × Except (Exc SV) String :=
+  match (w.get r).kind with
+  | .gen => genRepr str w r addr
+  | .coro => coroRepr str w r addr
+  | .asyncGen => asyncGenRepr str w r addr
+
+def encStr : Except (Exc SV) String → Json
+  | .ok s => toJson ["ok", s]
+  | .error e => encRet (.err (some e))
+
+/-- Bring the top object forward `k` times before an attribute read: `next` on a generator,
+`send(None)` on a coroutine, `__anext__().send(None)` on an async generator, each result
+dropped. -/
+def prep (w : W) (kind : GenKind) : Nat → W
+  | 0 => w
+  | k + 1 =>
+    let h := hooksAt depth
+    let w1 := match kind with
+      | .gen => (nextCall h w 0).1
+      | .coro => (genSend h w 0 (some .none)).1
+      | .asyncGen => (doReOp h depth w 0 .anext).1
+    prep w1 kind k
+
+/-- `gi_frame`/`gi_code` (and the `cr_`/`ag_` ones) under an audit hook that raises or re-enters. -/
+def runAudit (j : Json) : EJ Json := do
+  let kind ← parseKind (← getStr j "kind")
+  let body ← parseBody (← field j "body")
+  let w0 := initialWorld kind body false 0 0 (← getNat j "nlp") (← getNat j "stk")
+  let w1 := prep w0 kind (← getNat j "prep")
+  let w2 : W := { w1 with ext.auditB := ← getNat j "audit" }
+  let h := hooksAt depth
+  let (w3, res) := match ← getStr j "attr" with
+    | "frame" =>
+      let p := frameAttr h w2 0
+      (p.1, encRet p.2)
+    | _ =>
+      let p := codeAttr h w2 0
+      (p.1, match p.2 with
+        | .ok c => toJson ["ok", c.name]
+        | .error e => encRet (.err (some e)))
+  let w4 : W := { w3 with ext.auditB := 0 }
+  return Json.mkObj [("ok", toJson [res, encFlags w4 0, toJson w4.ext.trace.reverse])]
+
+/-- `repr()` with a qualname whose `str()` does what `strB` says. -/
+def runRepr (j : Json) : EJ Json := do
+  let kind ← parseKind (← getStr j "kind")
+  let body ← parseBody (← field j "body")
+  let w0 := initialWorld kind body false 0 0 (← getNat j "nlp") (← getNat j "stk")
+  let w1 := prep w0 kind (← getNat j "prep")
+  let setq ← getBool j "setq"
+  let strb ← getNat j "strb"
+  let w2 := if setq then (genSetQualname w1 0 (some (.str "q"))).1 else w1
+  let w3 : W := { w2 with ext.strB := if setq then strb else 0 }
+  let (w4, res) := reprOf (scriptStr depth) w3 0 "ADDR"
+  return Json.mkObj [("ok", toJson [encStr res, encFlags w4 0, toJson w4.ext.trace.reverse])]
+
+def parseNameArg (j : Json) : EJ (Option O) :=
+  match j with
+  | .null => pure none
+  | .str s => pure (some (.str s))
+  | v => do pure (some (.other (.int (← jint v))))
+
+/-- `PyGen_New`, `PyGen_NewWithQualName`, `PyCoro_New` and `PyAsyncGen_New` on the frame of a
+returned call of a function named `_mkframe`. -/
+def runNew (j : Json) : EJ Json := do
+  let api ← getStr j "api"
+  let name ← parseNameArg (← field j "name")
+  let qual ← parseNameArg (← field j "qualname")
+  let d ← getNat j "depth"
+  let n ← getNat j "frames"
+  let f : FrameIn SV :=
+    { code := { name := "_mkframe", qualname := "_mkframe", nlocalsplus := ← getNat j "nlp",
+                stacksize := ← getNat j "stk" }
+      instr := InstrPtr.other, stackTop := .none }
+  let stack : List (String × Nat × String) :=
+    (List.replicate n ("", 0, "f")) ++
+      [("", 0, "target"), ("", 0, "run"), ("", 0, "_bootstrap_inner"), ("", 0, "_bootstrap")]
+  let w : W := { initialWorld .gen [] false 0 0 with originDepth := d, callStack := stack }
+  let g : GenObj SV ← match api with
+    | "gen" => pure (pyGenNew f)
+    | "genq" => pure (pyGenNewWithQualName f name qual)
+    | "coro" => pure (pyCoroNew w f name qual)
+    | "agen" => pure (pyAsyncGenNew f name qual)
+    | s => throw s!"bad api {s}"
+  let w1 := w.set 0 g
+  let origin : Json := match g.kind, g.origin with
+    | .coro, some o => toJson (o.map (·.2.2))
+    | _, _ => Json.null
+  let kindName := match g.kind with
+    | .gen => "generator" | .coro => "coroutine" | .asyncGen => "async_generator"
+  return Json.mkObj [("ok", toJson [toJson kindName, toJson (renderObj (genGetName g)),
+    toJson (renderObj (genGetQualname g)), toJson (genGetRunning g), encFlags w1 0, origin])]
+
+/-- A value returned by a generator: `StopIteration.value` as `next()` sees it
+(`_PyGen_SetStopIterationValue`) and what a delegating `yield from` gets
+(`_PyGen_FetchStopIterationValue` through `PyIter_Send`... on the instance). -/
+def stopValOf (s : String) : O :=
+  match s with
+  | "int" => .other (.int 7)
+  | "tuple" => .other (.junk "tuple")
+  | "etuple" => .other (.junk "tuple")
+  | "exc" => .excInst .plain "ValueError" "x" .none
+  | "si" => .excInst .stopIteration "StopIteration" "5" (.other (.int 5))
+  | _ => .other (.junk "list")
+
+def runStopVal (j : Json) : EJ Json := do
+  let v := stopValOf (← getStr j "v")
+  let (code, e) := pyGenSetStopIterationValue stopIterationCall (some v)
+  let fetched : Json := match pyGenFetchStopIterationValue (some (e, some e.value)) with
+    | .ok x => toJson ["ok", renderObj x]
+    | .err e' => encRet (.err (some e'))
+    | .nullDeref => toJson ["crash"]
+  return Json.mkObj [("ok", toJson [toJson code, toJson e.cls, toJson (renderObj e.value), fetched])]
+
 /-- Which object the `co_flags` select, and its initial state after
 `RETURN_GENERATOR`. -/
 def runMake (j : Json) : EJ Json := do
@@ -303,18 +450,18 @@ def runMake (j : Json) : EJ Json := do
   match pyMakeCoro w (codeFor kind) (.str name) (.str qual) with
   | some g =>
     let g' := { g with state := .created }
+    let w1 := w.set 0 g'
+    let rep := reprOf (scriptStr depth) w1 0 "ADDR"
     return Json.mkObj [("ok", toJson
-      [toJson (reprPrefix g'.kind), toJson (renderObj (genGetName g')),
+      [toJson (renderObj (genGetName g')),
        toJson (renderObj (genGetQualname g')), toJson (genGetRunning g'),
        toJson (genGetSuspended g'), toJson g'.state.finished,
-       toJson (genRepr g' "ADDR" (renderObj g'.qualname))])]
+       toJson (match rep.2 with | .ok s => s | .error e => "exc:" ++ e.cls)])]
   | none => throw "no object"
 
-def genBase : Nat := 152
-
 def runSizeof (j : Json) : EJ Json := do
-  let code : Code := { nlocalsplus := ← getNat j "nlocals", stacksize := ← getNat j "stacksize" }
-  let g : GenObj SV := { code := code }
+  let g : GenObj SV :=
+    genNewWithQualname .gen (frameFor .gen (← getNat j "nlocals") (← getNat j "stacksize")) none none
   return Json.mkObj [("ok", toJson (genSizeof genBase g))]
 
 def run? (fn : String) (j : Json) : Option (Except String Json) :=
@@ -324,6 +471,10 @@ def run? (fn : String) (j : Json) : Option (Except String Json) :=
   | "gen_origin" => some (runOrigin j)
   | "gen_make" => some (runMake j)
   | "gen_sizeof" => some (runSizeof j)
+  | "gen_audit" => some (runAudit j)
+  | "gen_repr" => some (runRepr j)
+  | "gen_new" => some (runNew j)
+  | "gen_stopval" => some (runStopVal j)
   | _ => none
 
 end PyLean.Bytecode.GenObj

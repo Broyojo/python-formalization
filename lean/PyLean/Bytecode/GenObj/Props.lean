@@ -321,7 +321,7 @@ theorem genSendVsAmSend_proven : GenSendVsAmSend := by
       Exc.stopIterationNone, Exc.isStopIteration, setStopIterationValue]
 
 /-- `_PyGen_SetStopIterationValue` and `_PyGen_FetchStopIterationValue` round-trip
-every value, tuples included (the comment at @3.14.7:655-659), and the fetch leaves any
+every value, tuples included (the comment at :786-790), and the fetch leaves any
 other exception pending. -/
 def StopIterationValueRoundTrip : Prop :=
   ∀ (V : Type) (v : Obj V) (e : Exc V),
@@ -438,7 +438,7 @@ def noopHooks : Hooks Unit Unit where
   normalize w _ _ := (w, Exc.generatorExit)
   typeName _ := "x"
   typeFqName _ := "x"
-  audit _ _ := none
+  audit w _ _ := (w, none)
   frameObject _ _ := .none
   isIter _ := false
   amAwait _ _ := none

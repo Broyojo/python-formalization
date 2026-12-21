@@ -54,6 +54,8 @@ inductive ReOp where
   | next | send (v : Int) | close | throw (cls : String) | flags
   | anext | asend (v : Int) | aclose | athrow (cls : String)
   | heldSend (i : Nat) | heldThrow (i : Nat) (cls : String) | heldClose (i : Nat)
+  /-- `frame.clear()` on the target's frame, if it has one (`_PyGen_ClearFrame`). -/
+  | fclear
   deriving Inhabited
 
 mutual
@@ -174,6 +176,13 @@ structure Ext where
   warnErr : Bool := false
   firstiterB : Nat := 0
   finalizerB : Nat := 0
+  /-- What the next `object.__getattr__` audit hook call on the top object does: 0 nothing,
+  1 raises `ValueError("audit")`, 2 `close`, 3 `next`, 4 `aclose` on the top object (logged);
+  the hook then turns itself off. -/
+  auditB : Nat := 0
+  /-- What `str()` of the qualname does: 0 the string, 1 returns `"zz"`, 2 raises
+  `ValueError("boom")`, 3 returns an `int`, 4 calls `next` on the top object first (logged). -/
+  strB : Nat := 0
 
 abbrev W := World SV Ext
 abbrev H := Hooks SV Ext
@@ -197,15 +206,20 @@ def depth1 : List K → Bool
   | .afterFin (.unwind _) :: _ => false
   | _ :: k => depth1 k
 
-def codeFor (kind : GenKind) : Code :=
-  { name := "f", qualname := "f"
+def codeFor (kind : GenKind) (nlocalsplus stacksize : Nat := 0) : Code :=
+  { name := "f", qualname := "f", nlocalsplus := nlocalsplus, stacksize := stacksize
     flags := match kind with
       | .gen => CO_GENERATOR | .coro => CO_COROUTINE | .asyncGen => CO_ASYNC_GENERATOR }
+
+/-- The frame `RETURN_GENERATOR` copies, at its first `RESUME`. -/
+def frameFor (kind : GenKind) (nlocalsplus stacksize : Nat := 0) : FrameIn SV :=
+  { code := codeFor kind nlocalsplus stacksize, instr := { opcode := RESUME, oparg := 0 },
+    stackTop := .none }
 
 /-- Allocate a generator object for a script. -/
 def allocGen (w : W) (kind : GenKind) (body : List Act) : W × Ref :=
   let r := w.ext.nextGen
-  let g : GenObj SV := genNewWithQualname kind (codeFor kind) none none
+  let g : GenObj SV := genNewWithQualname kind (frameFor kind) none none
   let w1 := setFrame (w.set r g) r [.seq body]
   ({ w1 with ext.nextGen := r + 1 }, r)
 
@@ -293,12 +307,18 @@ def doReOp (h : H) (n : Nat) (w : W) (r : Ref) (op : ReOp) : W × Ret SV :=
     | some (true, a) => asyncGenAsendClose h n w a
     | some (false, a) => asyncGenAthrowClose h n w a
     | none => (w, .ok .none)
+  | .fclear =>
+    if (w.get r).state.finished = true then (w, .ok .none)
+    else
+      match pyGenClearFrame h w r with
+      | (w1, .ok) => (w1, .ok .none)
+      | (w1, .fail e) => (w1, .err e)
 
 def opName : ReOp → String
   | .next => "next" | .send _ => "send" | .close => "close" | .throw _ => "throw"
   | .flags => "flags" | .anext => "anext" | .asend _ => "asend" | .aclose => "aclose"
   | .athrow _ => "athrow" | .heldSend _ => "hsend" | .heldThrow _ _ => "hthrow"
-  | .heldClose _ => "hclose"
+  | .heldClose _ => "hclose" | .fclear => "fclear"
 
 def boolStr (b : Bool) : String := if b then "1" else "0"
 
@@ -483,7 +503,7 @@ def baseHooks : H where
   normalize w typ val := (w, normalize typ val)
   typeName := typeNameOf
   typeFqName := typeFqNameOf
-  audit _ _ := none
+  audit w _ _ := (w, none)
   frameObject _ _ := .other (.junk "frame")
   isIter _ := false
   amAwait _ _ := none
@@ -591,11 +611,34 @@ def scriptHooks (inner : H) (n : Nat) : H :=
       | .other (.awaitable _ 2) => some (w, .ok (.other (.int 3)))
       | .other (.awaitable _ 4) => none
       | .other (.awaitable _ _) => some (w, .err (some (raised "ValueError" "aw")))
-      | _ => none }
+      | _ => none
+    audit := fun w o _ =>
+      let off : W := { w with ext.auditB := 0 }
+      match o with
+      | .gen q =>
+        if q = w.ext.top then
+          match w.ext.auditB with
+          | 1 => (off, some (raised "ValueError" "audit"))
+          | 2 => (logReOp inner n off q .close, none)
+          | 3 => (logReOp inner n off q .next, none)
+          | 4 => (logReOp inner n off q .aclose, none)
+          | _ => (w, none)
+        else (w, none)
+      | _ => (w, none) }
 
 def hooksAt : Nat → H
   | 0 => baseHooks
   | n + 1 => scriptHooks (hooksAt n) n
+
+/-- `str()` of the qualname, by `strB`. -/
+def scriptStr (n : Nat) : StrHook SV Ext := fun w o =>
+  let s := renderObj o
+  match w.ext.strB with
+  | 1 => (w, .ok "zz")
+  | 2 => (w, .error (raised "ValueError" "boom"))
+  | 3 => (w, .error (mkExc "TypeError" "S3.__str__() must return a str, not int"))
+  | 4 => (logReOp (hooksAt n) n w w.ext.top .next, .ok s)
+  | _ => (w, .ok s)
 
 /-- Recursion depth the difftest runs with. -/
 def depth : Nat := 24
@@ -604,7 +647,7 @@ def emptyGen : GenObj SV := {}
 
 /-- A world holding one object of the given kind at `Ref` 0. -/
 def initialWorld (kind : GenKind) (body : List Act) (warnErr : Bool)
-    (firstiterB finalizerB : Nat) : W :=
+    (firstiterB finalizerB : Nat) (nlocalsplus stacksize : Nat := 0) : W :=
   let w0 : W :=
     { gens := fun _ => emptyGen
       asends := fun _ => default
@@ -612,7 +655,7 @@ def initialWorld (kind : GenKind) (body : List Act) (warnErr : Bool)
       firstiter := if firstiterB = 0 then none else some (.other (.junk "firstiter"))
       finalizerHook := if finalizerB = 0 then none else some (.other (.junk "finalizer"))
       ext := { warnErr := warnErr, firstiterB := firstiterB, finalizerB := finalizerB } }
-  let g : GenObj SV := genNewWithQualname kind (codeFor kind) none none
+  let g : GenObj SV := genNewWithQualname kind (frameFor kind nlocalsplus stacksize) none none
   setFrame (w0.set 0 g) 0 [.seq body]
 
 end PyLean.Bytecode.GenObj.Script

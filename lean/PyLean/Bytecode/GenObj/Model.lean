@@ -203,6 +203,8 @@ structure GenObj (V : Type) where
   agClosed : Bool := false
   agHooksInited : Bool := false
   agRunningAsync : Bool := false
+  /-- `ob_size` of the `PyObject_GC_NewVar` allocation: the frame's slots (:1099-1100, :1169-1170). -/
+  slots : Nat := 0
   deriving Inhabited
 
 /-- `AwaitableState`, :1601-1605. -/
@@ -350,9 +352,12 @@ structure Hooks (V X : Type) where
   `__qualname__` prefixed by `__module__` unless that is `builtins` or `__main__`
   (`Objects/typeobject.c`). -/
   typeFqName : Obj V → String
-  /-- `PySys_Audit("object.__getattr__", "Os", gen, name)` (:956, @3.14.7:799). -/
-  audit : World V X → String → Option (Exc V)
-  /-- `_PyFrame_GetFrameObject` (:964). -/
+  /-- `PySys_Audit("object.__getattr__", "Os", gen, name)` (:956, :977): runs every audit hook
+  with the object and the attribute name. A hook is Python code: it acts on the world (it may
+  re-enter the model, closing or resuming the generator) and may raise. -/
+  audit : World V X → Obj V → String → World V X × Option (Exc V)
+  /-- `_PyFrame_GetFrameObject(&gen->gi_iframe)` (:964), the frame object of a generator's frame.
+  Its allocation failure is not modelled. -/
   frameObject : World V X → Ref → Obj V
   /-- `PyIter_Check`. -/
   isIter : Obj V → Bool
@@ -454,6 +459,67 @@ def setStopIterationValue (value : Obj V) : Exc V :=
 def fetchStopIterationValue (pending : Option (Exc V)) : Ret V :=
   match pending with
   | some e => if e.isStopIteration then .ok e.value else .err (some e)
+  | none => .ok .none
+
+/-! ### The C functions, with their failure paths
+
+`setStopIterationValue` and `fetchStopIterationValue` above are what the rest of the model uses;
+the two definitions below mirror the C bodies with what they can do besides that: the
+constructor call that may fail, and the `value` slot that may be NULL. -/
+
+/-- `PyObject_CallNoArgs(PyExc_StopIteration)` (`none`) or
+`PyObject_CallOneArg(PyExc_StopIteration, value)`: the instance, or the exception the call
+raised. -/
+abbrev StopIterationCall (V : Type) := Option (Obj V) → Except (Exc V) (Exc V)
+
+/-- The call as CPython makes it: `BaseException_new` and `StopIteration_init`
+(`Objects/exceptions.c:750-765`) set `value` to the first argument, or `None` with none. Neither
+fails except on allocation, which is not modelled. -/
+def stopIterationCall : StopIterationCall V
+  | none => .ok ⟨.stopIteration, "StopIteration", "", .none⟩
+  | some v => .ok ⟨.stopIteration, "StopIteration", "", v⟩
+
+/-- `_PyGen_SetStopIterationValue`, :783-799: the instance built by calling the class (not
+`PyErr_SetObject`, which would unpack a tuple value, :786-793), set with
+`PyErr_SetRaisedException`. The result is the return value with the exception then pending:
+`(0, instance)`, or `(-1, e)` when the call failed with `e` (:794-796). -/
+def pyGenSetStopIterationValue (call : StopIterationCall V) (value : Option (Obj V)) :
+    Int × Exc V :=
+  let exc := match value with
+    | none => call none
+    | some v => call (some v)
+  match exc with
+  | .error e => (-1, e)
+  | .ok x => (0, x)
+
+/-- What `_PyGen_FetchStopIterationValue` can do. -/
+inductive FetchResult (V : Type) where
+  /-- Returns 0 with `*pvalue` set. -/
+  | ok (v : Obj V)
+  /-- Returns -1, the exception left pending. -/
+  | err (e : Exc V)
+  /-- `Py_NewRef` of a NULL `value` slot (:816): a NULL dereference, the process crashes. -/
+  | nullDeref
+  deriving Inhabited
+
+/-- `_PyGen_FetchStopIterationValue`, :811-826. `pending` is the pending exception with, for a
+`StopIteration` (or subclass) instance, its C `value` slot: `none` is NULL, which is what an
+instance has when `StopIteration_init` never ran on it (a subclass `__init__` that does not call
+`super().__init__`, or `StopIteration.__new__(StopIteration)`). The slot is read with `Py_NewRef`
+(:816), which dereferences it, before the NULL test at :821; that test only sees the
+no-exception case. -/
+def pyGenFetchStopIterationValue (pending : Option (Exc V × Option (Obj V))) : FetchResult V :=
+  match pending with
+  | some (e, slot) =>
+    if e.isStopIteration = true then
+      -- :814-816, `value = Py_NewRef(((PyStopIterationObject *)exc)->value)`
+      match slot with
+      | none => .nullDeref
+      -- :821, `value == NULL` is false
+      | some v => .ok v
+    -- :818-819, `PyErr_Occurred()`
+    else .err e
+  -- :821-823, nothing pending: `value` is still NULL and becomes `None`
   | none => .ok .none
 
 /-- `gen_set_stop_iteration`, :385-399, on a `PYGEN_RETURN`. -/
@@ -787,54 +853,158 @@ def genSetQualname (w : World V X) (r : Ref) (value : Option (Obj V)) : World V 
   | some v@(.str _) => (w.set r { w.get r with qualname := v }, .ok)
   | _ => (w, .fail (some (Exc.typeError "__qualname__ must be set to a string object")))
 
-/-- `gen_getyieldfrom`, :891-914, which on 3.15 is also `cr_await` and `ag_await`. -/
-def genGetYieldFrom (g : GenObj V) : Obj V := (genYf g).getD .none
+/-- `gen_getyieldfrom`, :891-914, the default build's branch :907-912 (the free-threaded loop
+at :894-906 is out of scope): `frame_state != FRAME_SUSPENDED_YIELD_FROM` is `None`, else the
+receiver `_PyFrame_StackPeek(&gen->gi_iframe, 2)`. On 3.15 it is also `cr_await` and `ag_await`. -/
+def genGetYieldFrom (g : GenObj V) : Obj V :=
+  if g.state.toInt ≠ 2 then .none else g.stackTop
 
-/-- `gen_getrunning`, :918-923, also `cr_running` on 3.15. -/
-def genGetRunning (g : GenObj V) : Bool := decide (g.state = .executing)
+/-- `gen_getrunning`, :918-923 (`gi_running`, also `cr_running` on 3.15):
+`frame_state == FRAME_EXECUTING`. -/
+def genGetRunning (g : GenObj V) : Bool := g.state.toInt == 4
 
-/-- `gen_getsuspended`, :926-931, also `cr_suspended` and `ag_suspended` on 3.15. -/
-def genGetSuspended (g : GenObj V) : Bool := g.state.isSuspended
+/-- `gen_getsuspended`, :926-931 (`gi_suspended`, `cr_suspended`, `ag_suspended`):
+`FRAME_STATE_SUSPENDED(frame_state)`, `(S) >= FRAME_SUSPENDED && (S) <= FRAME_SUSPENDED_YIELD_FROM_LOCKED`
+(`Include/internal/pycore_frame.h:56`). -/
+def genGetSuspended (g : GenObj V) : Bool := 1 ≤ g.state.toInt && g.state.toInt ≤ 3
 
-/-- `_gen_getframe`, :954-965, for `gi_frame`, `cr_frame`, `ag_frame`. -/
-def genGetFrame (h : Hooks V X) (w : World V X) (r : Ref) (name : String) : Ret V :=
-  match h.audit w name with
-  | some e => .err (some e)
-  | none =>
-    if (w.get r).state.finished = true then .ok .none
-    else .ok (h.frameObject w r)
+/-- `state_strings[frame_state]` of `gen_getstate`, :934-951: `FRAME_CREATED` (0), the three
+suspended states (1, 2, 3), `FRAME_EXECUTING` (4) and `FRAME_CLEARED` (5). The `assert` at
+:948-949 keeps the index in the table, so the last case is index 5. -/
+def genGetstate (g : GenObj V) : String :=
+  let i := g.state.toInt
+  if i = 0 then "GEN_CREATED"
+  else if i = 1 ∨ i = 2 ∨ i = 3 then "GEN_SUSPENDED"
+  else if i = 4 then "GEN_RUNNING"
+  else "GEN_CLOSED"
 
-/-- `_gen_getcode`, :975-981, for `gi_code`, `cr_code`, `ag_code`: `_PyGen_GetCode`
-(:68-71) and `PyGen_GetCode` (:73-79) are this read of `f_executable`. -/
-def genGetCode (h : Hooks V X) (w : World V X) (r : Ref) (name : String) :
-    Except (Exc V) Code :=
-  match h.audit w name with
-  | some e => .error e
-  | none => .ok (w.get r).code
+/-- `cr_getstate`, :1319-1336, the same table with the `CORO_` strings. -/
+def crGetstate (g : GenObj V) : String :=
+  let i := g.state.toInt
+  if i = 0 then "CORO_CREATED"
+  else if i = 1 ∨ i = 2 ∨ i = 3 then "CORO_SUSPENDED"
+  else if i = 4 then "CORO_RUNNING"
+  else "CORO_CLOSED"
+
+/-- `ag_getstate`, :1768-1785, the same table with the `AGEN_` strings. -/
+def agGetstate (g : GenObj V) : String :=
+  let i := g.state.toInt
+  if i = 0 then "AGEN_CREATED"
+  else if i = 1 ∨ i = 2 ∨ i = 3 then "AGEN_SUSPENDED"
+  else if i = 4 then "AGEN_RUNNING"
+  else "AGEN_CLOSED"
+
+/-- `_gen_getframe`, :954-965: the audit event first (its exception is the result, :956-958),
+then `frame_state` read in the world the audit hooks left (:959-960), `None` when finished, else the
+frame object (:964). -/
+def genGetFrameNamed (h : Hooks V X) (w : World V X) (r : Ref) (name : String) :
+    World V X × Ret V :=
+  match h.audit w (.gen r) name with
+  | (w1, some e) => (w1, .err (some e))
+  | (w1, none) =>
+    if (w1.get r).state.finished = true then (w1, .ok .none)
+    else (w1, .ok (h.frameObject w1 r))
+
+/-- `gen_getframe`, :968-972 (`gi_frame`). -/
+def genGetframe (h : Hooks V X) (w : World V X) (r : Ref) : World V X × Ret V :=
+  genGetFrameNamed h w r "gi_frame"
+
+/-- `cr_getframe`, :1307-1310 (`cr_frame`). -/
+def crGetframe (h : Hooks V X) (w : World V X) (r : Ref) : World V X × Ret V :=
+  genGetFrameNamed h w r "cr_frame"
+
+/-- `ag_getframe`, :1756-1759 (`ag_frame`). -/
+def agGetframe (h : Hooks V X) (w : World V X) (r : Ref) : World V X × Ret V :=
+  genGetFrameNamed h w r "ag_frame"
+
+/-- `_PyGen_GetCode`, :68-71: `_PyFrame_GetCode(&gen->gi_iframe)`, the frame's `f_executable`,
+which `gen_clear_frame` keeps (`_PyFrame_ClearExceptCode`, :173). -/
+def pyGenGetCode (g : GenObj V) : Code := g.code
+
+/-- `_gen_getcode`, :975-981: the audit event first (its exception is the result), then
+`_PyGen_GetCode` in the world the audit hooks left. -/
+def genGetCodeNamed (h : Hooks V X) (w : World V X) (r : Ref) (name : String) :
+    World V X × Except (Exc V) Code :=
+  match h.audit w (.gen r) name with
+  | (w1, some e) => (w1, .error e)
+  | (w1, none) => (w1, .ok (pyGenGetCode (w1.get r)))
+
+/-- `gen_getcode`, :984-988 (`gi_code`). -/
+def genGetcode (h : Hooks V X) (w : World V X) (r : Ref) : World V X × Except (Exc V) Code :=
+  genGetCodeNamed h w r "gi_code"
+
+/-- `cr_getcode`, :1313-1316 (`cr_code`). -/
+def crGetcode (h : Hooks V X) (w : World V X) (r : Ref) : World V X × Except (Exc V) Code :=
+  genGetCodeNamed h w r "cr_code"
+
+/-- `ag_getcode`, :1762-1765 (`ag_code`). -/
+def agGetcode (h : Hooks V X) (w : World V X) (r : Ref) : World V X × Except (Exc V) Code :=
+  genGetCodeNamed h w r "ag_code"
 
 /-- `gen_sizeof`, :1011-1019. `base` is
-`offsetof(PyGenObject, gi_iframe) + offsetof(_PyInterpreterFrame, localsplus)` and
-`_PyFrame_NumSlotsForCodeObject` is `co_nlocalsplus + co_stacksize`
-(`Include/internal/pycore_interpframe.h`). -/
+`offsetof(PyGenObject, gi_iframe) + offsetof(_PyInterpreterFrame, localsplus)` (:1015), a
+constant of the build (152 on the x86-64 build the difftest runs), and
+`_PyFrame_NumSlotsForCodeObject(code)` is `co_framesize - FRAME_SPECIALS_SIZE`
+(`Include/internal/pycore_interpframe.h:125-131`), which is `co_nlocalsplus + co_stacksize`
+(`Objects/codeobject.c:550`), times `sizeof(PyObject *)`, 8. The code is `_PyGen_GetCode`
+(:1016). -/
 def genSizeof (base : Nat) (g : GenObj V) : Nat :=
-  base + (g.code.nlocalsplus + g.code.stacksize) * 8
+  base + (pyGenGetCode g).nlocalsplus * 8 + (pyGenGetCode g).stacksize * 8
 
-/-- `gen_repr`, :829-834, `coro_repr`, :1287-1292, `async_gen_repr`, :1660-1665,
-without the trailing `%p`. -/
-def reprPrefix : GenKind → String
-  | .gen => "<generator object "
-  | .coro => "<coroutine object "
-  | .asyncGen => "<async_generator object "
+/-- `PyObject_Str`, which `%S` of `PyUnicode_FromFormat` calls on the qualname
+(`Objects/unicodeobject.c`, `unicode_fromformat_arg`): for a `str` subclass with `__str__` this
+is Python code, which acts on the world, may raise, and may return a non-`str` (a `TypeError`). -/
+abbrev StrHook (V X : Type) := World V X → Obj V → World V X × Except (Exc V) String
 
-def genRepr (g : GenObj V) (addr : String) (q : String) : String :=
-  reprPrefix g.kind ++ q ++ " at " ++ addr ++ ">"
+/-- `PyUnicode_FromFormat("<... object %S at %p>", qualname, obj)`: `%S` is `str()` of the
+qualname, its failure the result; `%p` is the address, abstracted as `addr`. -/
+def reprFormat (pfx : String) (str : StrHook V X) (w : World V X) (r : Ref) (addr : String) :
+    World V X × Except (Exc V) String :=
+  match str w (w.get r).qualname with
+  | (w1, .error e) => (w1, .error e)
+  | (w1, .ok s) => (w1, .ok (pfx ++ s ++ " at " ++ addr ++ ">"))
+
+/-- `gen_repr`, :829-834, on `gi_qualname`. -/
+def genRepr (str : StrHook V X) (w : World V X) (r : Ref) (addr : String) :
+    World V X × Except (Exc V) String :=
+  reprFormat "<generator object " str w r addr
+
+/-- `coro_repr`, :1287-1292, on `cr_qualname`. -/
+def coroRepr (str : StrHook V X) (w : World V X) (r : Ref) (addr : String) :
+    World V X × Except (Exc V) String :=
+  reprFormat "<coroutine object " str w r addr
+
+/-- `async_gen_repr`, :1660-1665, on `ag_qualname`. -/
+def asyncGenRepr (str : StrHook V X) (w : World V X) (r : Ref) (addr : String) :
+    World V X × Except (Exc V) String :=
+  reprFormat "<async_generator object " str w r addr
+
+/-- `_PyGen_ClearFrame`, :178-203 (`frame.clear()` on a generator's frame,
+`Objects/frameobject.c:2009-2014`). The `do`/`while` runs once on the default build, where
+`_Py_GEN_TRY_SET_FRAME_STATE` is the assignment and `true` (:55-57). Finished: nothing; running
+or suspended: a `RuntimeError` (the C's own wording, "an suspended"); created: the state becomes
+`FRAME_CLEARED`, then a `CO_COROUTINE` code warns that the coroutine was never awaited (Python
+code, run in the cleared world), then `gen_clear_frame`. -/
+def pyGenClearFrame (h : Hooks V X) (w : World V X) (r : Ref) : World V X × CStatus V :=
+  let s := (w.get r).state
+  if s.finished = true then (w, .ok)
+  else if s = .executing then
+    (w, .fail (some (Exc.runtimeError "cannot clear an executing frame")))
+  else if s.isSuspended = true then
+    (w, .fail (some (Exc.runtimeError "cannot clear an suspended frame")))
+  else
+    let w1 := w.setState r .cleared
+    let w2 := if (pyGenGetCode (w1.get r)).hasFlag CO_COROUTINE = true then
+      h.warnUnawaitedCoro w1 r else w1
+    (genClearFrame w2 r, .ok)
 
 /-! ## Construction -/
 
 /-- `make_gen`, :1096-1115: the frame state is `FRAME_CLEARED` until the frame is
 copied in (`RETURN_GENERATOR` then sets `FRAME_CREATED`). -/
 def makeGen (kind : GenKind) (code : Code) (funcName funcQualname : Obj V) : GenObj V :=
-  { kind := kind, state := .cleared, code := code, name := funcName, qualname := funcQualname }
+  { kind := kind, slots := code.nlocalsplus + code.stacksize, state := .cleared, code := code,
+    name := funcName, qualname := funcQualname }
 
 /-- The first loop of `_PyCoro_ComputeOrigin`, :1544-1549: count up to `origin_depth`
 frames. -/
@@ -878,33 +1048,51 @@ def pyMakeCoro (w : World V X) (code : Code) (funcName funcQualname : Obj V) : O
     else
       some { g with origin := some (computeCrOrigin w.originDepth w.callStack) }
 
-/-- `gen_new_with_qualname`, :1165-1199: the frame is copied, the state is
-`FRAME_CREATED`, and a NULL name or qualname falls back to the code object's. -/
-def genNewWithQualname (kind : GenKind) (code : Code) (name qualname : Option (Obj V)) :
+/-- What `gen_new_with_qualname` reads of the `PyFrameObject *f` it is given: the frame's code,
+and what `_PyFrame_Copy` (`Include/internal/pycore_interpframe.h:133-160`) copies of the frame that
+this model holds, the instruction pointer and the stack. -/
+structure FrameIn (V : Type) where
+  code : Code
+  instr : InstrPtr
+  stackTop : Obj V
+
+/-- `gen_new_with_qualname`, :1165-1199: `size` is `co_nlocalsplus + co_stacksize` of the frame's
+code (:1168-1169) and is the allocation's `ob_size` (:1170); the frame is copied (:1179), the state
+is `FRAME_CREATED` (:1180), and a NULL name or qualname falls back to `co_name` or `co_qualname`
+of the copied frame's code (:1189-1196), while a given one is stored as it is, whatever its type.
+Allocation failure (:1171-1174) is not modelled; the frame object's ownership switch
+(:1182-1183) and its reference (:1185) are not visible here. -/
+def genNewWithQualname (kind : GenKind) (f : FrameIn V) (name qualname : Option (Obj V)) :
     GenObj V :=
-  { kind := kind
-    state := .created
-    instr := { opcode := RESUME, oparg := 0 }
-    code := code
-    name := name.getD (.str code.name)
-    qualname := qualname.getD (.str code.qualname) }
+  let size := f.code.nlocalsplus + f.code.stacksize
+  let g : GenObj V := { kind := kind, slots := size }
+  let g := { g with code := f.code, instr := f.instr, stackTop := f.stackTop }
+  let g := { g with state := .created }
+  let g := { g with name := match name with
+                             | some n => n
+                             | none => .str (pyGenGetCode g).name }
+  { g with qualname := match qualname with
+                       | some q => q
+                       | none => .str (pyGenGetCode g).qualname }
 
 /-- `PyGen_NewWithQualName`, :1202-1205. -/
-def pyGenNewWithQualName (code : Code) (name qualname : Option (Obj V)) : GenObj V :=
-  genNewWithQualname .gen code name qualname
+def pyGenNewWithQualName (f : FrameIn V) (name qualname : Option (Obj V)) : GenObj V :=
+  genNewWithQualname .gen f name qualname
 
 /-- `PyGen_New`, :1208-1211. -/
-def pyGenNew (code : Code) : GenObj V := genNewWithQualname .gen code none none
+def pyGenNew (f : FrameIn V) : GenObj V := genNewWithQualname .gen f none none
 
-/-- `PyCoro_New`, :1573-1595. -/
-def pyCoroNew (w : World V X) (code : Code) (name qualname : Option (Obj V)) : GenObj V :=
-  let g := genNewWithQualname .coro code name qualname
+/-- `PyCoro_New`, :1573-1595: the coroutine, then `cr_origin_or_finalizer` NULL when the thread's
+`coroutine_origin_tracking_depth` is 0 (:1583-1584), else `_PyCoro_ComputeOrigin` of the current
+frame (:1586-1587; its tuple-allocation failure, :1588-1591, is not modelled). -/
+def pyCoroNew (w : World V X) (f : FrameIn V) (name qualname : Option (Obj V)) : GenObj V :=
+  let g := genNewWithQualname .coro f name qualname
   if w.originDepth = 0 then { g with origin := none }
   else { g with origin := some (computeCrOrigin w.originDepth w.callStack) }
 
-/-- `PyAsyncGen_New`, :1895-1909. -/
-def pyAsyncGenNew (code : Code) (name qualname : Option (Obj V)) : GenObj V :=
-  { genNewWithQualname .asyncGen code name qualname with
+/-- `PyAsyncGen_New`, :1895-1909: the async generator with its four fields zeroed (:1904-1907). -/
+def pyAsyncGenNew (f : FrameIn V) (name qualname : Option (Obj V)) : GenObj V :=
+  { genNewWithQualname .asyncGen f name qualname with
     finalizer := none, agClosed := false, agHooksInited := false, agRunningAsync := false }
 
 /-! ## Coroutines -/
@@ -949,23 +1137,33 @@ def pyCoroGetAwaitableIter (h : Hooks V X) (w : World V X) (o : Obj V) : World V
     | none =>
       (w, .err (some (Exc.typeError ("'" ++ trunc100 (h.typeName o) ++ "' object can't be awaited"))))
 
-/-- `coro_wrapper_iternext`, :1455-1459. `coro_await` (:1142-1152) just pairs the
-coroutine with a wrapper, so a wrapper is its coroutine's `Ref`. -/
-def coroWrapperIternext (h : Hooks V X) (w : World V X) (cw : Ref) : World V X × Ret V :=
-  genIternext h w cw
+/-- `PyCoroWrapper`, the object `coro.__await__()` returns: a reference to its coroutine. -/
+structure CoroWrapper where
+  coroutine : Ref
+  deriving DecidableEq, Repr, Inhabited
 
-/-- `coro_wrapper_send`, :1462-1466. -/
-def coroWrapperSend (h : Hooks V X) (w : World V X) (cw : Ref) (arg : Obj V) : World V X × Ret V :=
-  genSend h w cw (some arg)
+/-- `coro_await`, :1295-1304 (`coro.__await__()`): a new wrapper holding the coroutine
+(allocation failure, :1298-1300, is not modelled). -/
+def coroAwait (r : Ref) : CoroWrapper := { coroutine := r }
 
-/-- `coro_wrapper_throw`, :1469-1473. -/
-def coroWrapperThrow (h : Hooks V X) (fuel : Nat) (w : World V X) (cw : Ref)
+/-- `coro_wrapper_iternext`, :1455-1459: `gen_iternext` on the coroutine. -/
+def coroWrapperIternext (h : Hooks V X) (w : World V X) (cw : CoroWrapper) : World V X × Ret V :=
+  genIternext h w cw.coroutine
+
+/-- `coro_wrapper_send`, :1462-1466: `gen_send` on the coroutine. -/
+def coroWrapperSend (h : Hooks V X) (w : World V X) (cw : CoroWrapper) (arg : Obj V) :
+    World V X × Ret V :=
+  genSend h w cw.coroutine (some arg)
+
+/-- `coro_wrapper_throw`, :1469-1473: `gen_throw` on the coroutine with the same arguments. -/
+def coroWrapperThrow (h : Hooks V X) (fuel : Nat) (w : World V X) (cw : CoroWrapper)
     (args : List (Obj V)) : World V X × Ret V :=
-  genThrow h fuel w cw args
+  genThrow h fuel w cw.coroutine args
 
-/-- `coro_wrapper_close`, :1476-1480. -/
-def coroWrapperClose (h : Hooks V X) (fuel : Nat) (w : World V X) (cw : Ref) : World V X × Ret V :=
-  genCloseF h fuel w cw
+/-- `coro_wrapper_close`, :1476-1480: `gen_close` on the coroutine. -/
+def coroWrapperClose (h : Hooks V X) (fuel : Nat) (w : World V X) (cw : CoroWrapper) :
+    World V X × Ret V :=
+  genCloseF h fuel w cw.coroutine
 
 /-! ## PEP 479 (`Python/intrinsics.c`) -/
 

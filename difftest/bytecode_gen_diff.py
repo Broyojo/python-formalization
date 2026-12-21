@@ -6,9 +6,19 @@ loops, reentrant calls) and driven through random sequences of next, send, throw
 close, asend, athrow and aclose. After every operation the outcome, message and
 state flags are compared with the Lean model running the same script
 (lean/PyLean/Bytecode/GenObj/Script.lean), along with a trace of everything the
-body and its sub-iterators did.
+body and its sub-iterators did. The state flags are gi_running, gi_suspended, whether
+gi_frame is None, gi_yieldfrom, gi_state (through inspect), gi_code's name and
+__sizeof__ (and the cr_/ag_ ones). frame.clear() runs as a driver step and from bodies.
+
+Other case kinds: gen_audit reads gi_frame/gi_code under an audit hook that raises,
+closes or resumes the object; gen_repr calls repr() with a qualname whose __str__
+returns another string, raises, returns an int or resumes the object (only the
+address is abstracted); gen_new calls PyGen_New, PyGen_NewWithQualName, PyCoro_New and
+PyAsyncGen_New through ctypes on the frame of a returned call; gen_stopval returns
+tuples, exception instances and other values from a generator and delegates to them.
 """
 
+import ctypes
 import gc
 import inspect
 import json
@@ -43,6 +53,7 @@ class Ctx:
     fib = 0
     finb = 0
     ncases = 0
+    audit = 0
 
 
 C = Ctx()
@@ -71,6 +82,14 @@ def r(x):
     if name == "async_generator_wrapped_value":
         return "<wrapped>"
     return name
+
+
+def frame_of(t):
+    if isinstance(t, types.GeneratorType):
+        return t.gi_frame
+    if isinstance(t, types.CoroutineType):
+        return t.cr_frame
+    return t.ag_frame
 
 
 def running(t):
@@ -108,6 +127,9 @@ def rop(op, target):
             v = C.held[op[1]].throw(CLS[op[2]]) if op[1] < len(C.held) else None
         elif t == "hclose":
             v = C.held[op[1]].close() if op[1] < len(C.held) else None
+        elif t == "fclear":
+            fr = frame_of(target)
+            v = fr.clear() if fr is not None else None
         else:
             raise AssertionError(t)
         res = "ok:" + r(v)
@@ -379,12 +401,12 @@ def enc(thunk):
 def flags(o):
     if isinstance(o, types.GeneratorType):
         return [o.gi_running, o.gi_suspended, o.gi_frame is None, r(o.gi_yieldfrom),
-                inspect.getgeneratorstate(o)]
+                inspect.getgeneratorstate(o), o.gi_code.co_name, o.__sizeof__()]
     if isinstance(o, types.CoroutineType):
         return [o.cr_running, o.cr_suspended, o.cr_frame is None, r(o.cr_await),
-                inspect.getcoroutinestate(o)]
+                inspect.getcoroutinestate(o), o.cr_code.co_name, o.__sizeof__()]
     return [o.ag_running, o.ag_suspended, o.ag_frame is None, r(o.ag_await),
-            inspect.getasyncgenstate(o)]
+            inspect.getasyncgenstate(o), o.ag_code.co_name, o.__sizeof__()]
 
 
 def apply(op, o, cw):
@@ -405,6 +427,11 @@ def apply(op, o, cw):
         return enc(lambda: cw.throw(*[pyarg(a) for a in op[1]]))
     if t == "cw_close":
         return enc(cw.close)
+    if t == "fclear":
+        fr = frame_of(o)
+        if fr is None:
+            return ["skip"]
+        return enc(fr.clear)
     if t.startswith("new_"):
         def make():
             if t == "new_anext":
@@ -565,8 +592,7 @@ def run_make(c):
     else:
         fl = [o.ag_running, o.ag_suspended, o.ag_frame is None]
     s = re.sub(r"0x[0-9a-f]+", "ADDR", repr(o))
-    prefix = s[:s.index(c["qualname"])]
-    res = [prefix, o.__name__, o.__qualname__] + fl + [s]
+    res = [o.__name__, o.__qualname__] + fl + [s]
     if c["kind"] == "coro":
         o.close()
     return {"ok": res}
@@ -583,9 +609,220 @@ def run_sizeof(c):
     return {"ok": a}
 
 
+def advance(o, kind):
+    try:
+        if kind == "gen":
+            next(o)
+        elif kind == "coro":
+            o.send(None)
+        else:
+            o.__anext__().send(None)
+    except BaseException:
+        pass
+
+
+def fresh(c):
+    C.trace = []
+    C.held = []
+    C.keep = []
+    gc.collect()
+    C.trace = []
+    kind = c["kind"]
+    sys.set_asyncgen_hooks(None, None)
+    o = compile_body(c["body"], kind)(None)
+    C.top = o
+    for _ in range(c["prep"]):
+        advance(o, kind)
+    return o
+
+
+def finish(res):
+    trace = C.trace
+    C.trace = []
+    C.top = None
+    C.held = []
+    C.keep = []
+    C.audit = 0
+    C.trace = []
+    return {"ok": res + [trace]}
+
+
+AUDIT_NAMES = {"gi_frame", "cr_frame", "ag_frame", "gi_code", "cr_code", "ag_code"}
+
+
+def audit_hook(ev, args):
+    if C.audit and ev == "object.__getattr__" and args[0] is C.top and args[1] in AUDIT_NAMES:
+        a = C.audit
+        C.audit = 0
+        if a == 1:
+            raise ValueError("audit")
+        rop([None, None, ["close"], ["next"], ["aclose"]][a], C.top)
+
+
+def run_audit(c):
+    o = fresh(c)
+    pre = {"gen": "gi_", "coro": "cr_", "agen": "ag_"}[c["kind"]]
+    C.audit = c["audit"]
+    try:
+        if c["attr"] == "frame":
+            res = ["ok", r(getattr(o, pre + "frame"))]
+        else:
+            res = ["ok", getattr(o, pre + "code").co_name]
+    except BaseException as e:
+        res = enc_exc(e)
+    C.audit = 0
+    fl = flags(o)
+    o = None
+    return finish([res, fl])
+
+
+class S1(str):
+    def __str__(self):
+        return "zz"
+
+
+class S2(str):
+    def __str__(self):
+        raise ValueError("boom")
+
+
+class S3(str):
+    def __str__(self):
+        return 5
+
+
+class S4(str):
+    def __str__(self):
+        rop(["next"], C.top)
+        return str.__str__(self)
+
+
+STRCLS = [str, S1, S2, S3, S4]
+
+
+def run_repr(c):
+    o = fresh(c)
+    if c["setq"]:
+        o.__qualname__ = STRCLS[c["strb"]]("q")
+    try:
+        res = ["ok", re.sub(r"0x[0-9a-f]+", "ADDR", repr(o))]
+    except BaseException as e:
+        res = enc_exc(e)
+    fl = flags(o)
+    o = None
+    return finish([res, fl])
+
+
+def _mkframe(a, b=2):
+    c = a + b
+    return sys._getframe()
+
+
+API = {}
+
+
+def capi():
+    if not API:
+        api = ctypes.pythonapi
+        api.Py_IncRef.argtypes = [ctypes.py_object]
+        api.PyGen_New.argtypes = [ctypes.py_object]
+        api.PyGen_New.restype = ctypes.py_object
+        for fn in ("PyGen_NewWithQualName", "PyCoro_New", "PyAsyncGen_New"):
+            getattr(api, fn).argtypes = [ctypes.py_object, ctypes.c_void_p, ctypes.c_void_p]
+            getattr(api, fn).restype = ctypes.py_object
+        API.update(gen=api.PyGen_New, genq=api.PyGen_NewWithQualName, coro=api.PyCoro_New,
+                   agen=api.PyAsyncGen_New, incref=api.Py_IncRef)
+    return API
+
+
+def run_new(c):
+    """The four frame-copying constructors through ctypes, on the frame object of a call that
+    has returned (it owns its frame data, FRAME_OWNED_BY_FRAME_OBJECT)."""
+    api = capi()
+    names = [c["name"], c["qualname"]]
+    box = []
+
+    def f(n):
+        if n > 1:
+            return f(n - 1)
+        fr = _mkframe(1)
+        api["incref"](fr)  # gen_new_with_qualname steals the frame reference (:1185)
+        if c["api"] == "gen":
+            return api["gen"](fr)
+        return api[c["api"]](fr, *[None if x is None else id(x) for x in names])
+
+    def target():
+        old = sys.get_coroutine_origin_tracking_depth()
+        sys.set_coroutine_origin_tracking_depth(c["depth"])
+        try:
+            g = f(c["frames"])
+        finally:
+            sys.set_coroutine_origin_tracking_depth(old)
+        box.append(g)
+
+    t = threading.Thread(target=target)
+    t.start()
+    t.join()
+    g = box.pop()
+    kind = type(g).__name__
+    origin = None
+    if kind == "coroutine":
+        origin = None if g.cr_origin is None else [x[2] for x in g.cr_origin]
+    run = g.ag_running if kind == "async_generator" else running(g)
+    res = [kind, r(g.__name__), r(g.__qualname__), run, flags(g), origin]
+    g = None
+    return {"ok": res}
+
+
+VALS = {"int": lambda: 7, "tuple": lambda: (1, 2), "etuple": lambda: (),
+        "exc": lambda: ValueError("x"), "si": lambda: StopIteration(5), "list": lambda: [1]}
+
+
+def run_stopval(c):
+    """A generator's return value: StopIteration.value as next() sees it
+    (_PyGen_SetStopIterationValue, :783-799), and what `yield from` of an iterator re-raising
+    that StopIteration gets (PyIter_Send through _PyGen_FetchStopIterationValue, :811-826)."""
+    v = VALS[c["v"]]()
+
+    def g():
+        return v
+        yield
+
+    try:
+        next(g())
+        raise AssertionError("no StopIteration")
+    except StopIteration as e:
+        cls, val = type(e).__name__, r(e.value)
+
+    class W:
+        def __init__(self):
+            self.g = g()
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            return next(self.g)
+
+    def outer():
+        x = yield from W()
+        return x
+
+    try:
+        next(outer())
+        fetched = ["ok", "?"]
+    except StopIteration as e:
+        fetched = ["ok", r(e.value)]
+    except BaseException as e:
+        fetched = enc_exc(e)
+    return {"ok": [0, cls, val, fetched]}
+
+
 def run_python(c):
     return {"gen_drive": run_drive, "gen_names": run_names, "gen_origin": run_origin,
-            "gen_make": run_make, "gen_sizeof": run_sizeof}[c["fn"]](c)
+            "gen_make": run_make, "gen_sizeof": run_sizeof, "gen_audit": run_audit,
+            "gen_repr": run_repr, "gen_new": run_new, "gen_stopval": run_stopval}[c["fn"]](c)
+
 
 
 EXCS = ["ValueError", "KeyError", "RuntimeError", "StopIteration", "StopAsyncIteration",
@@ -614,6 +851,8 @@ def gen_reop(rng, kind, self_):
                          ["hsend", 0], ["hthrow", 0, "ValueError"], ["hclose", 0], ["hsend", 1]])
     if op[0] == "send" and op[1] is None:
         op = ["next"]
+    if rng.random() < 0.06:
+        op = ["fclear"]
     return op
 
 
@@ -713,6 +952,8 @@ def gen_ops(rng, kind):
                 else:
                     ops.append(["new_athrow", gen_throw_args(rng)])
                 held += 1
+            if rng.random() < 0.05:
+                ops.append(["fclear"])
             i = rng.randrange(held) if rng.random() < 0.3 else held - 1
             k = rng.random()
             if k < 0.5:
@@ -727,6 +968,8 @@ def gen_ops(rng, kind):
     for _ in range(n):
         x = rng.random()
         pre = "cw_" if kind == "coro" and rng.random() < 0.3 else ""
+        if rng.random() < 0.07:
+            ops.append(["fclear"])
         if x < 0.4:
             if kind == "gen" or pre:
                 ops.append([pre + "next"])
@@ -744,28 +987,66 @@ def gen_ops(rng, kind):
 TOPKIND = ["gen"]
 
 
+def code_shape(body, kind):
+    co = compile_body(body, kind).__code__
+    return co.co_nlocals + len(co.co_cellvars) + len(co.co_freevars), co.co_stacksize
+
+
+def top_body(rng, kind):
+    TOPKIND[0] = kind
+    body = gen_body(rng, kind)
+    if kind == "agen" and not any(a[0] == "y" for a in body):
+        body.append(["y", 1])
+    return body
+
+
 def gen_case(rng):
     x = rng.random()
-    if x < 0.94:
+    if x < 0.86:
         kind = rng.choice(["gen", "gen", "coro", "agen", "agen"])
-        TOPKIND[0] = kind
-        body = gen_body(rng, kind)
-        if kind == "agen" and not any(a[0] == "y" for a in body):
-            body.append(["y", 1])
+        body = top_body(rng, kind)
         ops = gen_ops(rng, kind)
         if not has_reent(body) and rng.random() < 0.3:
             ops.append(["del"])
         hooks = kind == "agen" and rng.random() < 0.3
+        nlp, stk = code_shape(body, kind)
         return {"mod": "bytecode", "fn": "gen_drive", "kind": kind, "body": body, "ops": ops,
                 "warnerr": rng.random() < 0.05,
                 "firstiter": rng.randint(0, 2) if hooks else 0,
-                "finalizer": rng.randint(0, 2) if hooks else 0}
-    if x < 0.96:
+                "finalizer": rng.randint(0, 2) if hooks else 0, "nlp": nlp, "stk": stk}
+    if x < 0.90:
+        kind = rng.choice(["gen", "coro", "agen"])
+        audit = rng.choice([0, 1, 2, 3] if kind == "gen" else [0, 1, 2] if kind == "coro"
+                           else [0, 1, 4])
+        body = top_body(rng, kind)
+        nlp, stk = code_shape(body, kind)
+        return {"mod": "bytecode", "fn": "gen_audit", "kind": kind, "body": body,
+                "prep": rng.randint(0, 3), "audit": audit, "attr": rng.choice(["frame", "code"]),
+                "nlp": nlp, "stk": stk}
+    if x < 0.93:
+        kind = rng.choice(["gen", "coro", "agen"])
+        body = top_body(rng, kind)
+        nlp, stk = code_shape(body, kind)
+        return {"mod": "bytecode", "fn": "gen_repr", "kind": kind, "body": body,
+                "prep": rng.randint(0, 3), "setq": rng.random() < 0.85,
+                "strb": rng.randint(0, 4 if kind == "gen" else 3), "nlp": nlp, "stk": stk}
+    if x < 0.945:
+        api = rng.choice(["gen", "genq", "coro", "agen"])
+        co = _mkframe.__code__
+        return {"mod": "bytecode", "fn": "gen_new", "api": api,
+                "name": rng.choice([None, "nm", 42]), "qualname": rng.choice([None, "qq", 43]),
+                "depth": rng.randint(0, 6) if api == "coro" else 0, "frames": rng.randint(1, 4),
+                "nlp": co.co_nlocals, "stk": co.co_stacksize}
+    if x < 0.955:
+        return {"mod": "bytecode", "fn": "gen_stopval",
+                "v": rng.choice(["int", "tuple", "etuple", "exc", "si", "list"])}
+    if x < 0.97:
+
         ops = [[rng.choice(["name", "qualname"]), rng.choice(["a", "", "b.c", None, 1])]
                for _ in range(rng.randint(1, 5))]
         return {"mod": "bytecode", "fn": "gen_names", "kind": rng.choice(["gen", "coro", "agen"]),
                 "ops": ops}
-    if x < 0.97:
+    if x < 0.975:
         return {"mod": "bytecode", "fn": "gen_origin", "depth": rng.randint(0, 9),
                 "frames": rng.randint(1, 5)}
     if x < 0.985:
@@ -781,6 +1062,7 @@ def gen_case(rng):
 
 
 if __name__ == "__main__":
+    sys.addaudithook(audit_hook)
     sys.unraisablehook = lambda u: log(f"unraisable:{type(u.exc_value).__name__}:{u.exc_value}")
     warnings.showwarning = lambda msg, cat, *a, **k: log("warn:" + cat.__name__)
     warnings.simplefilter("always")

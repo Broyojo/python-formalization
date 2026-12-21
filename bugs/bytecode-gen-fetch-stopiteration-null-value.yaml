@@ -1,0 +1,71 @@
+id: bytecode-gen-fetch-stopiteration-null-value
+title: "_PyGen_FetchStopIterationValue dereferences a NULL StopIteration.value: yield from an iterator raising a StopIteration subclass whose __init__ skips super() segfaults"
+priority: P2
+kind: crash
+module: bytecode
+files: [Objects/genobject.c, Objects/abstract.c, Objects/exceptions.c]
+functions: ["_PyGen_FetchStopIterationValue"]
+summary: |
+  _PyGen_FetchStopIterationValue (Objects/genobject.c:811-826) reads the pending StopIteration's C
+  slot with
+      value = Py_NewRef(((PyStopIterationObject *)exc)->value);     // :816
+  and only afterwards tests `if (value == NULL)` (:821). The slot is NULL on any instance that
+  StopIteration_init (Objects/exceptions.c:750-765) never ran on: BaseException_new zeroes it, so a
+  subclass whose __init__ does not call super().__init__() (or StopIteration.__new__(StopIteration))
+  raises an instance with value NULL, while e.value reads None at Python level. PyIter_Send
+  (Objects/abstract.c:2930-2953) calls the function whenever tp_iternext or send() returns NULL,
+  which is every `yield from`/`await` of a non-generator iterator, so Py_NewRef(NULL) increments
+  through a NULL pointer and the process segfaults.
+likelihood: |
+  Moderate for a crash: custom StopIteration subclasses with their own __init__ are ordinary Python,
+  and nothing at Python level shows the slot is empty. Pure Python code, no C extension needed.
+maybe_intended: |
+  No: the NULL test at :821 shows NULL was meant to become None, and the Reference says the value
+  of a StopIteration without arguments is None. The open issue below has a fix PR.
+reproducer: |
+  import subprocess, sys, textwrap
+  code = textwrap.dedent('''
+  class Stop(StopIteration):
+      def __init__(self):
+          pass                      # no super().__init__(): the C value slot stays NULL
+  class It:
+      def __iter__(self): return self
+      def __next__(self): raise Stop()
+  def outer():
+      v = yield from It()           # PyIter_Send -> _PyGen_FetchStopIterationValue
+      yield v
+  print("value at Python level:", Stop().value)
+  print(list(outer()))
+  ''')
+  r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+  print("returncode", r.returncode, r.stdout.strip())
+  if r.returncode < 0:
+      print('REPRODUCED bytecode-gen-fetch-stopiteration-null-value')
+expected: |
+  [None]: the delegation ends with the StopIteration's value, None, as Stop().value reads.
+observed: |
+  python3 3.15.2: returncode -11 (SIGSEGV) after "value at Python level: None". REPRODUCED.
+  main (~/pf/vendor/cpython-main/python.exe): returncode -11. REPRODUCED.
+  The same crash through ctypes.pythonapi.PyIter_Send on such an iterator, so the fault is in this
+  function and not in the interpreter loop (a plain `for` loop over the iterator does not crash).
+promised_by: |
+  The function's own comment (:801-808, "fetches its 'value' attribute if any, otherwise sets pvalue
+  to None") and its NULL test at :821; the Reference: StopIteration.value is None by default.
+cause: |
+  Objects/genobject.c:816 uses Py_NewRef where Py_XNewRef is needed; the :821 fallback runs after
+  the dereference.
+possible_fix: |
+  value = Py_XNewRef(((PyStopIterationObject *)exc)->value);  (the :821 test then turns NULL into
+  None), or make StopIteration's tp_new set value to None. gh-159107 (linked from #159090).
+duplicates:
+  issues:
+    - {number: 159090, state: open, relation: "duplicate: same Py_NewRef at the same line; its first comment gives this exact subclass reproducer", reason: "fix PR gh-159107 open"}
+    - {number: 68184, state: closed, relation: "different: unnormalised exceptions (bpo-23996), fixed 2016", reason: "fixed"}
+  bugforge: "no StopIteration or genobject entries in vendor/bugforge-results/README.md (only heapq.merge, cpython#158717)"
+  queries: ["_PyGen_FetchStopIterationValue", "StopIteration subclass crash", "StopIteration value segfault",
+            "StopIteration subclass init value", "yield from StopIteration subclass", "StopIteration value NULL",
+            "PyIter_Send crash", "StopIteration __new__ value"]
+lean:
+  property: PyLean.Bytecode.GenObj.GenFetchStopIterationNoCrash
+  theorem: PyLean.Bytecode.GenObj.genFetchStopIterationNoCrash_refuted
+  also: [PyLean.Bytecode.GenObj.GenStopIterationValue, PyLean.Bytecode.GenObj.genStopIterationValue_proven]

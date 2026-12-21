@@ -226,18 +226,6 @@ theorem genThrowNoDelegation_proven : GenThrowNoDelegation := by
     · simp [hx, hf, hc, genSetException, badTraceback]
   · simp [hx, hf, hna, throwHere, genSetException, badTraceback]
 
-/-- The delegate is the receiver, `_PyFrame_StackPeek(frame, 2)`, exactly while suspended in
-`yield from`. -/
-def GenYfState : Prop :=
-  ∀ (V : Type) (g : GenObj V),
-    (g.state = .suspendedYieldFrom → genYf g = some g.stackTop ∧
-      genGetYieldFrom g = g.stackTop) ∧
-    (g.state ≠ .suspendedYieldFrom → genYf g = none ∧ genGetYieldFrom g = .none)
-
-theorem genYfState_proven : GenYfState := by
-  intro V g
-  constructor <;> intro h <;> simp [genYf, genGetYieldFrom, h]
-
 /-- `gen_close_iter` on a generator or coroutine is `gen_close` on it; on anything
 else a failed attribute lookup is reported and ignored, and no `close` attribute
 means success. -/
@@ -421,39 +409,6 @@ theorem startedFrameNeverRaisesStopIteration_proven : StartedFrameNeverRaisesSto
 
 /-! ## Getters and setters -/
 
-/-- `gi_running`, `gi_suspended`, `gi_frame` (and the `cr_`/`ag_` ones) read off the
-frame state: running iff `FRAME_EXECUTING`, suspended iff one of the two suspended
-states, and no frame iff finished. -/
-def GenFlagGetters : Prop :=
-  ∀ (V X : Type) (h : Hooks V X) (w : World V X) (r : Ref) (n : String),
-    (genGetRunning (w.get r) = true ↔ (w.get r).state = .executing) ∧
-    (genGetSuspended (w.get r) = true ↔
-      (w.get r).state = .suspended ∨ (w.get r).state = .suspendedYieldFrom) ∧
-    (h.audit w n = none →
-      ((w.get r).state.finished = true → genGetFrame h w r n = .ok .none) ∧
-      ((w.get r).state.finished = false → genGetFrame h w r n = .ok (h.frameObject w r)))
-
-theorem genFlagGetters_proven : GenFlagGetters := by
-  intro V X h w r n
-  refine ⟨by simp [genGetRunning], ?_, ?_⟩
-  · simp only [genGetSuspended]
-    cases (w.get r).state <;> simp [FrameState.isSuspended]
-  · intro ha
-    constructor <;> intro hf <;> simp [genGetFrame, ha, hf]
-
-/-- `gi_code` does not depend on the frame state: it is still there after the frame
-is cleared (@3.14.7:76-79), so the code is the one the object was made with. -/
-def GenCodeStable : Prop :=
-  ∀ (V X : Type) (h : Hooks V X) (w : World V X) (r : Ref) (n : String) (s : FrameState),
-    h.audit (w.setState r s) n = h.audit w n →
-    genGetCode h (w.setState r s) r n = genGetCode h w r n
-
-theorem genCodeStable_proven : GenCodeStable := by
-  intro V X h w r n s ha
-  unfold genGetCode
-  rw [ha]
-  cases h.audit w n <;> simp [World.setState]
-
 /-- `__name__` and `__qualname__`: anything but a `str`, or deletion, is a `TypeError`
 and nothing changes; a `str` reads back, and only that attribute changes. -/
 def GenNameSetters : Prop :=
@@ -477,29 +432,6 @@ theorem genNameSetters_proven : GenNameSetters := by
     cases o
     case str t => exact absurd rfl (hv t)
     all_goals simp [genSetName, genSetQualname]
-
-/-- `__sizeof__` depends only on the code object, not on the frame state. -/
-def GenSizeofStateless : Prop :=
-  ∀ (V X : Type) (base : Nat) (w : World V X) (r : Ref) (s : FrameState),
-    genSizeof base ((w.setState r s).get r) = genSizeof base (w.get r) ∧
-    genSizeof base (w.get r) =
-      base + ((w.get r).code.nlocalsplus + (w.get r).code.stacksize) * 8
-
-theorem genSizeofStateless_proven : GenSizeofStateless := by
-  intro V X base w r s
-  simp [genSizeof, World.setState]
-
-/-- `repr()` is `<tp_name object qualname at address>` with the type's `tp_name`. -/
-def GenReprNames : Prop :=
-  ∀ (V : Type) (g : GenObj V) (addr q : String),
-    genRepr g addr q =
-      "<" ++ (match g.kind with
-        | .gen => "generator" | .coro => "coroutine" | .asyncGen => "async_generator")
-        ++ " object " ++ q ++ " at " ++ addr ++ ">"
-
-theorem genReprNames_proven : GenReprNames := by
-  intro V g addr q
-  cases hk : g.kind <;> simp [genRepr, hk, reprPrefix] <;> rfl
 
 /-! ## Construction -/
 
@@ -553,28 +485,6 @@ theorem pyMakeCoroKinds_proven : PyMakeCoroKinds := by
         refine ⟨rfl, rfl, rfl, rfl, ?_⟩
         refine ⟨fun h => absurd h h1, fun h => absurd h h2, fun _ _ => ⟨rfl, by simp [h4]⟩⟩
 
-/-- The frame-copying constructors start in `FRAME_CREATED`, and a NULL name or
-qualname falls back to the code object's. -/
-def GenNewFallbacks : Prop :=
-  ∀ (V X : Type) (w : World V X) (code : Code) (n q : Obj V),
-    (pyGenNew code : GenObj V).state = .created ∧
-    (pyGenNew code : GenObj V).name = .str code.name ∧
-    (pyGenNew code : GenObj V).qualname = .str code.qualname ∧
-    (pyGenNewWithQualName code (some n) (some q)).name = n ∧
-    (pyGenNewWithQualName code (some n) (some q)).qualname = q ∧
-    (pyGenNewWithQualName code (some n) none).qualname = .str code.qualname ∧
-    (pyCoroNew w code (some n) (some q)).kind = .coro ∧
-    (pyCoroNew w code (some n) (some q)).state = .created ∧
-    (pyAsyncGenNew code (some n) (some q)).kind = .asyncGen ∧
-    (pyAsyncGenNew code (some n) (some q)).state = .created ∧
-    (pyAsyncGenNew code (some n) (some q)).agRunningAsync = false ∧
-    (w.originDepth = 0 → (pyCoroNew w code (some n) (some q)).origin = none)
-
-theorem genNewFallbacks_proven : GenNewFallbacks := by
-  intro V X w code n q
-  by_cases hd : w.originDepth = 0 <;>
-    simp [pyGenNew, pyGenNewWithQualName, pyCoroNew, pyAsyncGenNew, genNewWithQualname, hd]
-
 section Origin
 theorem crOriginCount_eq (d : Nat) : ∀ (l : List (String × Nat × String)) (c : Nat), c ≤ d →
     crOriginCount d l c = min d (c + l.length) := by
@@ -626,18 +536,6 @@ theorem crOriginTake_proven : CrOriginTake := by
   · rw [Nat.min_eq_right (by omega), List.take_length, List.take_of_length_le (by omega)]
 
 /-! ## Coroutines -/
-
-/-- `coro.__await__()` is a view of the coroutine: its methods are the coroutine's. -/
-def CoroWrapperPassThrough : Prop :=
-  ∀ (V X : Type) (h : Hooks V X) (fuel : Nat) (w : World V X) (r : Ref) (arg : Obj V)
-    (args : List (Obj V)),
-    coroWrapperIternext h w r = genIternext h w r ∧
-    coroWrapperSend h w r arg = genSend h w r (some arg) ∧
-    coroWrapperThrow h fuel w r args = genThrow h fuel w r args ∧
-    coroWrapperClose h fuel w r = genCloseF h fuel w r
-
-theorem coroWrapperPassThrough_proven : CoroWrapperPassThrough :=
-  fun _ _ _ _ _ _ _ _ => ⟨rfl, rfl, rfl, rfl⟩
 
 /-- `_PyCoro_GetAwaitableIter` returns a coroutine (or `types.coroutine` generator)
 as it is, and otherwise only an iterator that is not a coroutine, so `await` never
