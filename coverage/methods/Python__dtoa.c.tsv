@@ -15,12 +15,12 @@ Python/dtoa.c	775	816	lshift	lshift(Bigint *b, int k)	modelled	dtoa-lshift
 Python/dtoa.c	822	848	cmp	cmp(Bigint *a, Bigint *b)	modelled	dtoa-cmp	
 Python/dtoa.c	855	906	diff	diff(Bigint *a, Bigint *b)	modelled	dtoa-diff	
 Python/dtoa.c	912	921	ulp	ulp(U *x)	modelled	dtoa-ulp	
-Python/dtoa.c	926	958	b2d	b2d(Bigint *a, int *e)	todo		open entry dtoa-b2d
+Python/dtoa.c	926	958	b2d	b2d(Bigint *a, int *e)	modelled	dtoa-b2d	
 Python/dtoa.c	982	1028	sd2b	sd2b(U *d, int scale, int *e)	modelled	dtoa-sd2b	
-Python/dtoa.c	1040	1082	d2b	d2b(U *d, int *e, int *bits)	todo		open entry dtoa-d2b
+Python/dtoa.c	1040	1082	d2b	d2b(U *d, int *e, int *bits)	modelled	dtoa-d2b	
 Python/dtoa.c	1088	1103	ratio	ratio(Bigint *a, Bigint *b)	todo		open entry dtoa-ratio
 Python/dtoa.c	1129	1135	dshift	dshift(Bigint *b, int p2)	modelled	dtoa-dshift	
-Python/dtoa.c	1142	1205	quorem	quorem(Bigint *b, Bigint *S)	todo		open entry dtoa-quorem
+Python/dtoa.c	1142	1205	quorem	quorem(Bigint *b, Bigint *S)	modelled	dtoa-quorem	
 Python/dtoa.c	1214	1228	sulp	sulp(U *x, BCinfo *bc)	modelled	dtoa-ulp	
 Python/dtoa.c	1277	1384	bigcomp	bigcomp(U *rv, const char *s0, BCinfo *bc)	modelled	dtoa-bigcomp-choice	
 Python/dtoa.c	1388	2110	_Py_dg_strtod	_Py_dg_strtod(const char *s00, char **se)	modelled	dtoa-strtod-no-number,dtoa-strtod-sign,dtoa-strtod-fast-path	
