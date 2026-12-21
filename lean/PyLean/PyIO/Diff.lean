@@ -15,6 +15,7 @@ import PyLean.PyIO.RWPair
 import PyLean.PyIO.FileIODiff
 import PyLean.PyIO.DelegDiff
 import PyLean.PyIO.StringState
+import PyLean.PyIO.IOBaseDiff
 
 /-! Differential-testing handler for `pyio` cases (`"mod": "pyio"`).
 
@@ -326,6 +327,9 @@ def run (fn : String) (j : Json) : Except String Json := do
   | other => throw s!"unknown fn {other}"
 
 def handler : Handler := fun fn j =>
+  match runIOBase fn j with
+  | some r => some r
+  | none =>
   match Txt.runTxt fn j with
   | some r => some r
   | none =>
