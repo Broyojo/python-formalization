@@ -1443,6 +1443,7 @@ pyio-bufferediobase-c-readinto	proven	Modules/_io/bufferedio.c	_bufferediobase_r
 pyio-bufferediobase-c-stubs	proven	Modules/_io/bufferedio.c	bufferediobase_unsupported,_io__BufferedIOBase_detach_impl,_io__BufferedIOBase_read_impl,_io__BufferedIOBase_read1_impl,_io__BufferedIOBase_write_impl
 pyio-buffered-c-raw-pos	proven	Modules/_io/bufferedio.c	_buffered_raw_tell,_buffered_raw_seek
 pyio-buffered-c-tell	proven	Modules/_io/bufferedio.c	_io__Buffered_tell_impl
+pyio-buffered-c-tell-adjusted	refuted	Modules/_io/bufferedio.c	_io__Buffered_tell_impl
 pyio-buffered-c-forward	proven	Modules/_io/bufferedio.c	_io__Buffered_simple_flush_impl,buffered_closed,_io__Buffered_closed_get_impl,_io__Buffered_seekable_impl,_io__Buffered_readable_impl,_io__Buffered_writable_impl
 pyio-buffered-c-reset	proven	Modules/_io/bufferedio.c	_bufferedreader_reset_buf,_bufferedwriter_reset_buf
 pyio-buffered-c-read-fast	proven	Modules/_io/bufferedio.c	_bufferedreader_read_fast

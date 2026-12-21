@@ -313,18 +313,30 @@ def run (fn : String) (j : Json) : Except String Json := do
     let (r, calls) := textEncoding enc (← getInt j "stacklevel") (← getBool j "utf8") (← getBool j "warn") warn
     return Json.mkObj [("ok", Json.mkObj [("r", encPy bAtom r),
       ("calls", Json.arr (calls.map (fun (m, c, l) => Json.arr #[toJson m, toJson c, toJson l])).toArray)])]
-  | "rwpair_py" | "rwpair_init" | "rwpair_c" | "rwpair_cinit" =>
+  | "rwpair_py" | "rwpair_init" | "rwpair_c" | "rwpair_cinit" | "rwpair_pyinit" =>
     let p : Pair := ⟨← getScripts j, [], ← getOptRef j "reader", ← getOptRef j "writer", ← getNat j "made"⟩
-    let (p, rs) ← if fn = "rwpair_init" then pure (Prod.map id (fun r => [r]) (pyPairInit p (← getInt j "size")))
+    -- C's `close` reports the `__context__` of what it raises (`cPairCloseK`)
+    let encK : Except KExc Val → Json := fun r => match r with
+      | .ok v => Json.mkObj [("ok", bVal v)]
+      | .error k => Json.mkObj [("exc", toJson k.e.className), ("msg", toJson k.e.message),
+          ("ctx", match k.ctx with
+            | none => Json.null
+            | some c => Json.mkObj [("exc", toJson c.className), ("msg", toJson c.message)])]
+    let (p, rs) ← if fn = "rwpair_init" then pure (Prod.map id (fun r => [encPy bVal r]) (pyPairInit p (← getInt j "size")))
+      else if fn = "rwpair_pyinit" then
+        pure (Prod.map id (fun r => [encPy bVal r]) (pyPairInitReal p (← getInt j "size")))
       else if fn = "rwpair_cinit" then
-        pure (Prod.map id (fun r => [r]) (cPairInit testAllocLimit p (← getInt j "size")))
+        pure (Prod.map id (fun r => [encPy bVal r]) (cPairInit testAllocLimit p (← getInt j "size")))
       else do
         let ops ← (← (← field j "ops").getArr?).toList.mapM getPOp
-        let step := if fn = "rwpair_c" then cPair else pyPair
-        pure (ops.foldl (fun (acc : Pair × List (Py Val)) o =>
+        let step : Pair → POp → Pair × Json := fun p o =>
+          if fn = "rwpair_c" then
+            if o = .close then Prod.map id encK (cPairCloseK p) else Prod.map id (encPy bVal) (cPair p o)
+          else Prod.map id (encPy bVal) (pyPair p o)
+        pure (ops.foldl (fun (acc : Pair × List Json) o =>
           let (p, r) := step acc.1 o; (p, acc.2 ++ [r])) (p, []))
     let optRef : Option Ref → Json := fun o => match o with | none => Json.null | some r => encRef r
-    return Json.mkObj [("ok", Json.arr (rs.map (encPy bVal)).toArray),
+    return Json.mkObj [("ok", Json.arr rs.toArray),
       ("log", Json.arr (p.log.map fun (t, m, a) =>
         Json.arr #[encRef t, toJson m, Json.arr (a.map encArg).toArray]).toArray),
       ("reader", optRef p.reader), ("writer", optRef p.writer), ("made", toJson p.made)]

@@ -51,7 +51,20 @@ def getCStep (j : Json) : Except String CStep := do
   -- a `BlockingIOError` comes with the model's rendering `errno|strerror|written`
   if let .ok l := j.getObjVal? "lmsg" then
     if let some (c, _) ← getRaise j then return .raise c (← l.getStr?) (← getMro j)
+  if let .ok b := j.getObjVal? "badbool" then
+    return .badBool (← b.getStr?) (← (← j.getObjVal? "msg").getStr?) (← getMro j)
   if let some (c, m) ← getRaise j then return .raise c m (← getMro j)
+  if let .ok v := j.getObjVal? "obj" then
+    -- `None`, an int, or bytes/str as `{"b": ...}`/`{"s": ...}`
+    match v with
+    | .null => return .obj .none
+    | .num _ => return .obj (.int (← v.getInt?))
+    | _ =>
+      match v.getObjVal? "b" with
+      | .ok b => return .obj (.bytes ((← b.getArr?).toList.filterMap (fun x => x.getNat?.toOption)))
+      | .error _ => do
+        let t ← (← v.getObjVal? "s").getArr?
+        return .obj (.str (t.toList.filterMap (fun x => x.getNat?.toOption)))
   return .lie (← (← j.getObjVal? "lie").getBool?)
 
 /-- Bytes the harness cannot predict (uninitialized memory) compare by length. -/

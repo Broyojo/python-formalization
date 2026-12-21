@@ -260,6 +260,12 @@ end BC2
 keeps_use PyLean.PyIO.BC2.keeps_onRawObj
 keeps_use PyLean.PyIO.BC2.keeps_checkInit
 namespace BC2
+theorem keeps_truthC (o : CObj) : Keeps (truthC o) := by
+  unfold truthC
+  exact keeps_bind (keeps_getput (fun r => r.truth o)) (fun _ => keeps_ofPy _)
+end BC2
+keeps_use PyLean.PyIO.BC2.keeps_truthC
+namespace BC2
 theorem keeps_bufferedClosed : Keeps bufferedClosed := by unfold bufferedClosed; keeps
 end BC2
 keeps_use PyLean.PyIO.BC2.keeps_bufferedClosed

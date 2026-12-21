@@ -175,14 +175,21 @@ theorem rawPosSpec_proven : RawPosSpec := by
 
 /-- `_io__Buffered_tell_impl` (bufferedio.c:1335-1351): no lock; `CHECK_INITIALIZED`
 (`ValueError('raw stream has been detached')` after `detach`, else 'I/O operation on
-uninitialized object'), then `_buffered_raw_tell`, minus `RAW_OFFSET` of the state after
-the call, clamped at 0 (GH-95782, :1345-1348). With an attached raw that has no hooks,
-for every answer of `raw.tell()`: its failure (`rawPosOutcome`) propagates; a position
-`p` gives `max(p - RAW_OFFSET, 0)` with `abs_pos = p` and nothing else changed. For every
-hook and handler a success is a non-negative int.
+uninitialized object', :1340), then `_buffered_raw_tell` (:1341-1343), then `pos -=
+RAW_OFFSET(self)` of the state after the call (:1344), computed in `Py_off_t` and so wrapped
+to 64 bits (`BC2.offWrap`: CPython builds with `-fno-strict-overflow`), then clamped at 0
+(GH-95782, :1346-1348). With an attached raw that has no hooks, for every answer of
+`raw.tell()`: its failure (`rawPosOutcome`) propagates; a position `p` gives
+`max(wrap(p - RAW_OFFSET), 0)` with `abs_pos = p` and nothing else changed. For every hook and
+handler a success is a non-negative int.
+
+`RAW_OFFSET` is negative exactly when a write buffer holds bytes past `raw_pos`, so a raw
+position near `2**63 - 1` wraps to a negative value, which the clamp turns into 0
+(`tellAdjusted_refuted` below, bug `pyio-buffered-tell-offset-wrap`).
 
 Wrong functions that fail: returning the raw position (no `RAW_OFFSET`), not clamping,
-clamping the raw position instead of the difference, checking `closed` first (the raw
+clamping the raw position instead of the difference, subtracting in unbounded integers
+(`2**63 + 9` where C gives 0: `tellAdjusted_refuted`), checking `closed` first (the raw
 logs no `closed` read), raising on a detached object with the uninitialized message. -/
 def TellCSpec : Prop :=
   (∀ (R : CH) (s : BufS), s.ok = false → BC2.tell R s = (s, .error (BC2.initErr s))) ∧
@@ -192,7 +199,8 @@ def TellCSpec : Prop :=
       match rawPosOutcome s r.1 r.2 with
       | (s1, .error e) => (s1, .error e)
       | (s1, .ok p) =>
-        (s1, .ok (.int (if p - BC2.rawOffset s < 0 then 0 else p - BC2.rawOffset s)))) ∧
+        let q := BC2.offWrap (p - BC2.rawOffset s)
+        (s1, .ok (.int (if q < 0 then 0 else q)))) ∧
   (∀ (R : CH) (s s' : BufS) (v : Val), BC2.tell R s = (s', .ok v) → ∃ p : Int, v = .int p ∧ 0 ≤ p)
 
 theorem rawOffset_absPos (s : BufS) (r : Raw) (n : Int) :
@@ -222,6 +230,52 @@ theorem tellCSpec_proven : TellCSpec := by
     refine ⟨_, rfl, ?_⟩
     split <;> omega
 
+/-- "`tell()` is the raw position adjusted by what is buffered": for every initialized state
+with an attached raw that has no hooks, when `raw.tell()` answers a valid position `p`
+(`0 <= p <= 2**63 - 1`), `tell()` returns `max(p - RAW_OFFSET, 0)`, `RAW_OFFSET` being
+`raw_pos - pos` while a buffer is valid (Doc/library/io.rst, IOBase.tell: 'Return the current
+stream position'; `_pyio`'s `BufferedWriter.tell`, Lib/_pyio.py:1317-1318, returns
+`raw.tell() + len(self._write_buf)`).
+
+Refuted: a `BufferedWriter` holding 10 bytes (`pos = 10`, `raw_pos = 0`, `write_end = 10`, so
+`RAW_OFFSET = -10`) over a raw whose `tell()` answers `2**63 - 1` makes `pos -= RAW_OFFSET`
+wrap to `-2**63 + 9`, which the GH-95782 clamp turns into 0; the statement says `2**63 + 9`
+(what `_pyio` returns). -/
+def TellAdjusted : Prop := ∀ (R : CH) (s : BufS) (p : Int), s.ok = true → s.rawNull = false →
+  s.raw.hooks = [] → (s.raw.enter .tell).1.tell.2 = .ok (.int p) → 0 ≤ p → p ≤ ssizeMax →
+  (BC2.tell R s).2 = .ok (.int (max (p - BC2.rawOffset s) 0))
+
+/-- The counterexample's writer: `BufferedWriter(raw, 16)` after `write(b'x' * 10)` (the
+fast path, bufferedio.c:2110-2126, leaves `pos = 10`, `raw_pos = 0`, `write_pos = 0`, `write_end = 10`),
+over a raw whose next `tell()` answers `2**63 - 1`. -/
+def wrapWriter : BufS :=
+  { raw := { data := [], pos := 0, rs := [], ws := [], ss := [.bad (2 ^ 63 - 1)], excMro := [],
+             cs := [], qs := [], flushRet := none, canRead := false, canWrite := true,
+             canSeek := true, closed := false, closeFail := none, hooks := [], tick := 0, log := [] }
+    ok := true, detached := false, rawNull := false, readable := false, writable := true,
+    locked := false, absPos := 0, hasBuf := true, buffer := List.replicate 16 120, pos := 10,
+    rawPos := 0, readEnd := -1, writePos := 0, writeEnd := 10, size := 16, rawExc := none,
+    crashed := false, lockGen := 0, bufGen := 0, mask := 15, blocked := false, corrupt := false,
+    allocLimit := testAllocLimit }
+
+theorem wrapWriter_tell (R : CH) : (BC2.tell R wrapWriter).2 = .ok (.int 0) := by
+  have h := tellCSpec_proven.2.1 R wrapWriter rfl rfl rfl
+  rw [h]
+  rfl
+
+theorem tellAdjusted_refuted : ¬TellAdjusted := by
+  intro h
+  have h1 := h (fun _ s => (s, .ok .none)) wrapWriter (2 ^ 63 - 1) rfl rfl rfl rfl (by decide)
+    (by decide)
+  have h0 := h1.symm.trans (wrapWriter_tell _)
+  have h2 : max ((2 : Int) ^ 63 - 1 - BC2.rawOffset wrapWriter) 0 = 2 ^ 63 + 9 := by decide
+  rw [h2] at h0
+  injection h0 with h3
+  injection h3 with h4
+  injection h4 with h5
+  revert h5
+  decide
+
 /-! ## `simple_flush`, `buffered_closed`, `closed` and the inquiries -/
 
 /-- The forwarding methods of a buffered object, `_io__Buffered_simple_flush_impl`
@@ -230,33 +284,48 @@ theorem tellCSpec_proven : TellCSpec := by
 `_io__Buffered_writable_impl` (:666-671), and the helper `buffered_closed` (:521-532):
 
 1. before `__init__` succeeded, or after `detach`, each raises the `CHECK_INITIALIZED`
-   `ValueError` with no call;
+   `ValueError` (:516, :525, :544, :643, :656, :669) with no call: 'raw stream has been
+   detached' after `detach`, else 'I/O operation on uninitialized object' (`readable` on the
+   types that list it, a reader or a random; `writable` on a writer or a random);
 2. otherwise each makes exactly one call on the raw stream, logged, with no `closed` check,
-   no lock and no other change, and returns the raw's answer as it is, for every answer:
-   `flush()`'s value (`None`, or the int its script returns: not replaced by `None`) or the
-   exception of a closed raw; `seekable()`/`readable()`/`writable()`'s `bool` or `int`
-   (not converted to `bool`) or exception; the `closed` attribute's value (honest or a lie)
-   or exception, which `buffered_closed` passes through `PyObject_IsTrue` and the getter
-   returns as is.
+   no lock and no other change:
+   * `flush()` returns the raw's answer as it is (`None`, or the int its script returns: not
+     replaced by `None`) or the exception of a closed raw;
+   * `seekable()`/`readable()`/`writable()` return the raw's `bool` or `int` (not converted to
+     `bool`) or exception;
+   * the `closed` getter returns the object `raw.closed` returned, whatever it is (a `bool`,
+     honest or a lie, an int, `None`, bytes, a str, an object whose `__bool__` raises), or the
+     property's exception;
+   * `buffered_closed` reads `raw.closed` (its exception propagates) and then takes
+     `PyObject_IsTrue` of the object (`Raw.truth`: `5` is true, `0`, `None`, `b''` false), whose
+     `__bool__` exception propagates too.
 
 The readable/writable rows are the types that list them: a reader's `readable` and a
 writer's `writable` (a writer has no `readable` and answers `_IOBase`'s `False`).
 Wrong functions that fail: a flush that returns `None` (2, `flushRet = some v`), one that
 checks `closed` first (2, the log has no `closed` entry), an inquiry that converts to
-`bool` (2, an `int` answer), a `closed` getter that inverts or caches the answer (2). -/
+`bool` (2, an `int` answer), a `closed` getter that returns `bool(raw.closed)` (2, `.obj (.int
+5)` must come back as `5`; a `badBool` object must not raise), a `buffered_closed` testing
+`res == Py_True` (2, `5` is closed) or treating a raising `__bool__` as open (2), a `readable`
+or `writable` that skips `CHECK_INITIALIZED` (1). -/
 def ForwardCSpec : Prop :=
   (∀ (R : CH) (s : BufS), s.ok = false →
     BC2.simpleFlush R s = (s, .error (BC2.initErr s)) ∧
     BC2.bufferedClosed R s = (s, .error (BC2.initErr s)) ∧
     BC2.stepOp .closed R s = (s, .error (BC2.initErr s)) ∧
-    BC2.stepOp .seekable R s = (s, .error (BC2.initErr s))) ∧
+    BC2.stepOp .seekable R s = (s, .error (BC2.initErr s)) ∧
+    (s.readable = true → BC2.stepOp .readable R s = (s, .error (BC2.initErr s))) ∧
+    (s.writable = true → BC2.stepOp .writable R s = (s, .error (BC2.initErr s)))) ∧
   (∀ (R : CH) (s : BufS), s.ok = true → s.rawNull = false → s.raw.hooks = [] →
     BC2.simpleFlush R s =
       (let r := (s.raw.enter .flush).1.flush; ({ s with raw := r.1 }, r.2)) ∧
     BC2.bufferedClosed R s =
-      (let r := (s.raw.enter .closed).1.closedAttr; ({ s with raw := r.1 }, r.2)) ∧
+      (let r := (s.raw.enter .closed).1.closedAttr
+       match r.2 with
+       | .error e => ({ s with raw := r.1 }, .error e)
+       | .ok o => ({ s with raw := (r.1.truth o).1 }, (r.1.truth o).2)) ∧
     BC2.stepOp .closed R s =
-      (let r := (s.raw.enter .closed).1.closedAttr; ({ s with raw := r.1 }, r.2.map Val.bool)) ∧
+      (let r := (s.raw.enter .closed).1.closedAttr; ({ s with raw := r.1 }, r.2.map CObj.toVal)) ∧
     BC2.stepOp .seekable R s =
       (let r := (s.raw.enter .seekable).1.inquire (s.raw.enter .seekable).1.canSeek
        ({ s with raw := r.1 }, r.2.map QAns.val)) ∧
@@ -270,9 +339,15 @@ def ForwardCSpec : Prop :=
 theorem forwardCSpec_proven : ForwardCSpec := by
   constructor
   · intro R s hk
-    refine ⟨?_, ?_, ?_, ?_⟩ <;>
-      simp [BC2.simpleFlush, BC2.bufferedClosed, BC2.stepOp, BC2.checkInit, BC2.bind_def, BC2.get,
-        BC2.thr, hk]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [BC2.simpleFlush, BC2.checkInit, BC2.bind_def, BC2.get, BC2.thr, hk]
+    · simp [BC2.bufferedClosed, BC2.checkInit, BC2.bind_def, BC2.get, BC2.thr, hk]
+    · simp [BC2.stepOp, BC2.checkInit, BC2.bind_def, BC2.get, BC2.thr, hk]
+    · simp [BC2.stepOp, BC2.checkInit, BC2.bind_def, BC2.get, BC2.thr, hk]
+    · intro hr
+      simp [BC2.stepOp, BC2.checkInit, BC2.bind_def, BC2.get, BC2.thr, hk, hr]
+    · intro hw
+      simp [BC2.stepOp, BC2.checkInit, BC2.bind_def, BC2.get, BC2.thr, hk, hw]
   · intro R s hk hd hh
     have hon : ∀ {α : Type} (c : RCall) (f : Raw → Raw × α),
         BC2.onRaw c f R s = ({ s with raw := (f (s.raw.enter c).1).1 }, .ok (f (s.raw.enter c).1).2) :=
@@ -285,7 +360,8 @@ theorem forwardCSpec_proven : ForwardCSpec := by
       rfl
     · simp only [BC2.bufferedClosed]
       rw [BC2.bind_of_ok hci, BC2.bind_of_ok (hon _ _)]
-      rfl
+      generalize ((s.raw.enter .closed).1.closedAttr) = r
+      rcases r with ⟨r, e | o⟩ <;> rfl
     · simp only [BC2.stepOp]
       rw [BC2.bind_of_ok (BC2.get_apply R s)]
       rw [BC2.bind_of_ok hci, BC2.bind_of_ok (hon _ _)]

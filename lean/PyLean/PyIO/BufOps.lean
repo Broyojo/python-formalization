@@ -87,11 +87,12 @@ def stepOp (op : BfOp) : BM Val := do
   | .detach => do
     detach
   | .closed => do
-    -- `_io__Buffered_closed_get_impl`, bufferedio.c:540-546
+    -- `_io__Buffered_closed_get_impl`, bufferedio.c:541-546: `CHECK_INITIALIZED` (:544),
+    -- then `PyObject_GetAttr(self->raw, "closed")` returned as it is (:545)
     checkInit
     let r ← onRaw .closed Raw.closedAttr
-    let b ← ofPy r
-    pure (Val.bool b)
+    let o ← ofPy r
+    pure o.toVal
   -- bufferedio.c:652-670 forwards to the raw, but only the types that list the
   -- method do: a reader has no `writable` and a writer no `readable`, so those
   -- are `_IOBase`'s False. The harness raw answers from flags init checked.
@@ -165,7 +166,7 @@ def stepOp (op : BfOp) : PM Val := do
   | .flush => flush
   | .close => close
   | .detach => detach
-  | .closed => do let b ← closed; pure (Val.bool b)
+  | .closed => do let o ← closedObj; pure o.toVal
   -- `BufferedWriter` has no `readable`, `BufferedReader` no `writable`: IOBase's False
   | .readable =>
     if s.kind = 1 then pure (Val.bool false) else do

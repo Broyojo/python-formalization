@@ -6,7 +6,8 @@ Usage: python3 difftest/pyio_buffered_diff.py [--cases N] [--seed S]
 The raw stream is a RawIOBase subclass holding bytes and a position. Scripts
 force short reads and writes, None (would block), int answers that move no byte
 (out of range, or in range: a lie), a str answer, and exceptions; the `closed`
-property has its own script (honest, a lie, an exception). Hooks re-enter the
+property has its own script (honest, a lie, an exception, any other object, an object whose
+`__bool__` raises). Hooks re-enter the
 buffered object from inside a raw callback. Each operation's result, the raw call
 log (with the outcomes of re-entered calls), and the raw's final contents and
 position are compared with the Lean models (`buf_c`, `buf_py`).
@@ -56,6 +57,17 @@ class MyBlockingClosed(BlockingIOError):
     def __str__(self):
         return (f"{errno.errorcode.get(self.errno, self.errno)}|{self.strerror}|"
                 f"{getattr(self, 'characters_written', 'unset')}")
+
+
+class BadBool:
+    """A `closed` answer whose `__bool__` raises: the getter returns it as it is (rendered
+    "<BadBool>"), a truth test raises its exception."""
+
+    def __init__(self, s):
+        self.s = s
+
+    def __bool__(self):
+        raised(self.s)
 
 
 CLASSES = {c.__name__: c for c in (ValueError, OSError, InterruptedError, PermissionError,
@@ -155,8 +167,12 @@ def make_raw_class(mod):
             if self.cs:
                 s = self.cs.pop(0)
                 if s is not None:
+                    if "badbool" in s:
+                        return BadBool({"raise": s["badbool"], "msg": s["msg"]})
                     if "raise" in s:
                         raised(s)
+                    if "obj" in s:
+                        return pyio_diff_dec(s["obj"])
                     return s["lie"]
             return self.shut
 
@@ -345,12 +361,27 @@ def qstep(rng):
     return {"raise": c, "msg": m}
 
 
+def pyio_diff_dec(v):
+    if isinstance(v, dict) and "b" in v:
+        return bytes(v["b"])
+    if isinstance(v, dict) and "s" in v:
+        return "".join(map(chr, v["s"]))
+    return v
+
+
 def cstep(rng, key):
     r = rng.random()
     if r < 0.6:
         return None
-    if r < 0.9:
+    if r < 0.82:
         return {"lie": rng.random() < 0.5}
+    if r < 0.88:
+        # any object: buffered_closed tests its truth, the getter returns it as it is
+        return {"obj": rng.choice([0, 1, 7, -1, None, {"b": []}, {"b": [1]}, {"s": []}, {"s": [120]}])}
+    if r < 0.9:
+        # an object whose __bool__ raises
+        c, m, _ = rng.choice(EXC[:2])
+        return {"badbool": c, "msg": m, "mro": [k.__name__ for k in CLASSES[c].__mro__]}
     if key == "py" and rng.random() < 0.4:
         # a BlockingIOError, or a user subclass of it, from `closed`, with or without an
         # errno: write's `except BlockingIOError as e` (:1279) catches both and re-raises
@@ -420,6 +451,27 @@ def gen_stale_mro(rng):
     if rng.random() < 0.5:
         ops.insert(rng.randrange(1, len(ops)), {"op": rng.choice(["tell", "flush", "seek"]), "pos": -1, "whence": 1})
     c["ops"] = ops + [{"op": "closed"}]
+    return c
+
+
+def gen_tell_wrap(rng):
+    """tell() with a raw position near 2**63 - 1: a writer (or random) holding k buffered bytes
+    subtracts RAW_OFFSET = -k in Py_off_t, which wraps; a reader's RAW_OFFSET is positive.
+    C's __init__ asks raw.tell() first (answered honestly), _pyio's does not."""
+    fn = rng.choice(["buf_c", "buf_py"])
+    kind = rng.choice([0, 1, 2, 2])
+    size = rng.choice([4, 16])
+    p = rng.choice([M, M - 1, M - 2, M - 3, M - 5, M - 9, M - 10, M - 11, M - 15, M - 16, 2**62, 0])
+    c = {"mod": "pyio", "fn": fn, "kind": kind, "size": size, "data": list(b"abcdefghijklmnop"),
+         "flags": [1, 1, 1], "rs": [], "ws": [],
+         "ss": ([None] if fn == "buf_c" else []) + [{"bad": p}, {"bad": p}],
+         "cs": [], "hooks": [], "qs": [], "flushRet": None, "closeFail": None, "mask": False}
+    ops = []
+    if kind != 0:
+        ops.append({"op": "write", "b": [120] * rng.choice([1, 2, size - 1])})
+    if kind != 1 and rng.random() < 0.5:
+        ops.insert(0, {"op": "read", "n": rng.choice([1, 2])})
+    c["ops"] = ops + [{"op": "tell"}, {"op": "tell"}, {"op": "closed"}]
     return c
 
 
@@ -516,7 +568,8 @@ def apply(f, op):
     if k == "next":
         return next(f)
     if k == "closed":
-        return f.closed
+        v = f.closed
+        return "<BadBool>" if isinstance(v, BadBool) else v
     if k == "detach":
         # the raw object, or None when a re-entrant detach ran inside the flush
         r = f.detach()
@@ -676,6 +729,7 @@ def main():
     extra = random.Random(f"{args.seed}-{os.environ.get('CHUNK_START', '0')}")
     cases += [gen_stale_mro(extra) for _ in range(args.cases // 50)]
     cases += [gen_huge_size(extra) for _ in range(args.cases // 50)]
+    cases += [gen_tell_wrap(extra) for _ in range(args.cases // 50)]
     mismatches, bad, by_fn = 0, 0, {}
     ub, ub_init, ub_pre_ok, ub_ops = 0, 0, 0, 0
 

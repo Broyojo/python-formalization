@@ -165,7 +165,9 @@ raw stream's `readinto`:
 4. a negative `len` (`buffer_size - start` in `_bufferedreader_fill_buffer` after a
    refused re-entered `__init__` stored a negative or zero `buffer_size`) gives the
    raw a view of negative length, whose `len()` raises `SystemError` before
-   anything else happens.
+   anything else happens, unless a re-entrant `detach` left `self->raw` `NULL`: then
+   the call `PyObject_CallMethodOneArg(self->raw, ...)` (:1640) reads `Py_TYPE(NULL)`
+   and the process dies.
 
 Invariant: what is copied out of the buffer was counted as read. In 2 and 3 the
 raw is attached, open and has no hooks, which is what makes its answer the one the
@@ -190,7 +192,11 @@ def RawReadChecks : Prop :=
     (¬(H.sub c "OSError" = true ∧ eno = some 4) →
       (BC2.rawRead none none len (fuel + 1) R s).2 = .error (.named c (errMsg m eno)))) ∧
   (∀ (ptr : Option Int) (gen : Option Nat) (len : Int) (fuel : Nat) (R : CH) (s : BufS), ptr ≠ some 0 → len < 0 →
-    BC2.rawRead ptr gen len (fuel + 1) R s = (s, .error (.named "SystemError" "~NULL without an exception")))
+    s.rawNull = false →
+    BC2.rawRead ptr gen len (fuel + 1) R s = (s, .error (.named "SystemError" "~NULL without an exception"))) ∧
+  (∀ (ptr : Option Int) (gen : Option Nat) (len : Int) (fuel : Nat) (R : CH) (s : BufS), ptr ≠ some 0 → len < 0 →
+    s.rawNull = true →
+    BC2.rawRead ptr gen len (fuel + 1) R s = ({ s with crashed := true }, .error crashErr))
 
 theorem rawRead_count (ptr : Option Int) (gen : Option Nat) (len : Int) (hl : 0 ≤ len) : ∀ (fuel : Nat) (R : CH)
     (s s' : BufS) (n : Int) (d : List Nat), BC2.rawRead ptr gen len fuel R s = (s', .ok (n, d)) →
@@ -256,7 +262,7 @@ theorem rawRead_count (ptr : Option Int) (gen : Option Nat) (len : Int) (hl : 0 
               right; simp; omega
 
 theorem rawReadChecks_proven : RawReadChecks := by
-  refine ⟨fun ptr gen len fuel R s s' n d hl h => rawRead_count ptr gen len hl fuel R s s' n d h, ?_, ?_, ?_⟩
+  refine ⟨fun ptr gen len fuel R s s' n d hl h => rawRead_count ptr gen len hl fuel R s s' n d h, ?_, ?_, ?_, ?_⟩
   · intro len fuel R s v t hl hd hc hh hr hv
     have hl' : ¬ len < 0 := by omega
     unfold BC2.rawRead
@@ -311,11 +317,16 @@ theorem rawReadChecks_proven : RawReadChecks := by
             simp [h4]
         · left; simpa using h1
       simp only [ht, Bool.false_eq_true, ite_false, BC2.thr]
-  · intro ptr gen len fuel R s hp hl
+  · intro ptr gen len fuel R s hp hl hn
     unfold BC2.rawRead
     dsimp only
     rw [if_neg hp, if_pos hl]
-    rfl
+    simp [BC2.bind_def, BC2.get, hn, BC2.thr]
+  · intro ptr gen len fuel R s hp hl hn
+    unfold BC2.rawRead
+    dsimp only
+    rw [if_neg hp, if_pos hl]
+    simp [BC2.bind_def, BC2.get, hn, BC2.crash, BC2.mod, BC2.thr]
 
 
 /-! ## `_bufferedwriter_raw_write` -/

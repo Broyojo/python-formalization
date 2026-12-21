@@ -6,9 +6,10 @@ Usage: python3 difftest/pyio_rwpair_diff.py [--cases N] [--seed S]
 Every object the pair touches is a scripted Fake with an identity (the raw reader
 "rawR", the raw writer "rawW", or the k-th object a constructor made) that logs every
 call (object, method, arguments; a caller's buffer by its identity) and answers the next
-item of its own script, a value or an exception. For __init__, _pyio.BufferedReader /
+item of its own script, a value or an exception. For __init__ (`rwpair_init`), _pyio.BufferedReader /
 BufferedWriter are swapped for a scripted call on the raw object that, unless it
-raises, makes a new Fake; the pair's reader/writer attributes are reported by identity
+raises, makes a new Fake; `rwpair_pyinit` runs the real _pyio constructors over the raw
+Fakes instead; the pair's reader/writer attributes are reported by identity
 afterwards. For the other methods the attributes are preset to objects 0 and 1, or left
 unset. Exits non-zero on any mismatch. See difftest/common.py.
 
@@ -20,7 +21,8 @@ _forward_call's PyObject_GetAttr finds the scripted ones; `closed` is a getter (
 descriptor), so it goes through io.BufferedWriter.closed to the writer's raw, Fake 1. A
 pair with no sides is io.BufferedRWPair.__new__. For __init__ (`rwpair_cinit`) the real
 io.BufferedReader/BufferedWriter run over the raw Fakes: they call readable()/writable()
-and tell() on them, which the log records.
+and tell() on them, which the log records. C's close() reports the __context__ of
+what it raises.
 """
 
 import gc
@@ -121,6 +123,13 @@ def gen_case(rng):
             c["fn"] = "rwpair_c"
             both = rng.random() < 0.9
             c["reader"], c["writer"] = (0, 1) if both else (None, None)
+    elif c["fn"] == "rwpair_init" and rng.random() < 0.5:
+        # the real _pyio.BufferedReader/BufferedWriter over the raw Fakes
+        c["fn"] = "rwpair_pyinit"
+        if rng.random() < 0.5:
+            # truthy answers that are not True, asked twice each (the pair, the constructor)
+            t = lambda: pyio_diff.enc(rng.choice([True, 1, 7, "x", b"ab", 0, None]))
+            c["ans"] = [["rawR", [t(), t()]], ["rawW", [t(), t()]]]
     return c
 
 
@@ -171,6 +180,15 @@ def res(f):
         return pyio_diff.norm(e)
 
 
+def res_ctx(f):
+    """res, with the __context__ of the exception (C's close chains the writer's)."""
+    try:
+        return {"ok": pyio_diff.enc(f())}
+    except Exception as e:
+        ctx = e.__context__
+        return dict(pyio_diff.norm(e), ctx=None if ctx is None else pyio_diff.norm(ctx))
+
+
 def ref_of(pair, attr):
     x = pair.__dict__.get(attr)
     return None if x is None else x.ref
@@ -207,7 +225,7 @@ def run_c(c, case):
             setattr(reader, m, getattr(fr, m))
         for m in WRITER_METHODS:
             setattr(writer, m, getattr(fw, m))
-    out = [res(lambda: call_op(pair, op, case)) for op in c["ops"]]
+    out = [(res_ctx if op["op"] == "close" else res)(lambda: call_op(pair, op, case)) for op in c["ops"]]
     return pair, out, c["reader"], c["writer"], c["made"]
 
 
@@ -222,6 +240,21 @@ def run_python(c):
         done(case)
         return result
     pair = object.__new__(_pyio.BufferedRWPair)
+    if c["fn"] == "rwpair_pyinit":
+        r, w = Fake("rawR", case), Fake("rawW", case)
+        try:
+            _pyio.BufferedRWPair.__init__(pair, r, w, c["size"])
+            out, log = [{"ok": None}], list(case["log"])
+        except Exception as e:
+            # the log as the constructor left it: a half-built BufferedReader is finalized
+            # (raw.closed, ...) only when this exception is freed, outside the model
+            out, log = [pyio_diff.norm(e)], list(case["log"])
+        rd = 0 if "reader" in pair.__dict__ else None
+        wr = 1 if "writer" in pair.__dict__ else None
+        result = {"ok": out, "log": log, "reader": rd, "writer": wr,
+                  "made": (rd is not None) + (wr is not None)}
+        done(case)
+        return result
     if c["fn"] == "rwpair_init":
         r, w = Fake("rawR", case), Fake("rawW", case)
 

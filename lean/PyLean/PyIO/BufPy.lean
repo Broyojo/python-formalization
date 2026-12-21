@@ -105,9 +105,15 @@ def withLock {α : Type} (w : Bool) (m : PM α) : PM α := fun R s =>
   let (s2, r) := m R (if w then { s with wl := true } else { s with rl := true })
   ((if w then { s2 with wl := false } else { s2 with rl := false }), r)
 
-/-- `_BufferedIOMixin.closed`, _pyio.py:838-840: `self.raw.closed`. -/
-def closed : PM Bool := do
+/-- `_BufferedIOMixin.closed`, _pyio.py:838-840: `self.raw.closed`, the object as it is. -/
+def closedObj : PM CObj := do
   let r ← onRaw "closed" .closed Raw.closedAttr
+  ofPy r
+
+/-- `if self.closed:` (or `not self.closed`): the property `self.raw.closed`, then the truth
+of its object, whose `__bool__` may raise (`Raw.closedTruth`). -/
+def closed : PM Bool := do
+  let r ← onRaw "closed" .closed Raw.closedTruth
   ofPy r
 
 /-- `IOBase._checkClosed`, _pyio.py:473-478. -/

@@ -8,8 +8,8 @@ object:
 * `readinto`, `write`, `seek`, `tell` follow scripts that force short counts,
   `None` (would block), arbitrary int answers (out of range, or in range without
   touching the buffer), a `str` answer, and exceptions;
-* the `closed` attribute is a property with its own script (honest, a lie, or an
-  exception);
+* the `closed` attribute is a property with its own script (honest, a lie, an
+  exception, any other object, or an object whose `__bool__` raises);
 * `hooks` re-enter the buffered object: at the start of the raw callback number
   `n` (counting `readinto`, `write`, `seek`, `tell`, `truncate`, `flush`,
   `close`, `isatty` and reads of `closed`) the raw calls the buffered object's
@@ -113,7 +113,26 @@ inductive CStep where
   /-- Raise `c(m)`; `mro` names the classes of `type(e).__mro__` (empty: a builtin class
   whose name is its only class of interest). -/
   | raise (c m : String) (mro : List String)
+  /-- The property returns the object `v` (an int, `None`, bytes, a str: not a `bool`). -/
+  | obj (v : Val)
+  /-- The property returns an object whose `__bool__` raises `c(m)`; `mro` names the classes
+  of that exception's `type(e).__mro__`. -/
+  | badBool (c m : String) (mro : List String)
   deriving Repr, DecidableEq, Inhabited
+
+/-- The object a read of the `closed` property returns: a harness value, or an object whose
+`__bool__` raises. -/
+inductive CObj where
+  | val (v : Val)
+  | badBool (c m : String) (mro : List String)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- The object as the difftest renders a returned value: a harness value as itself; an object
+whose `__bool__` raises (no harness value) as the str `'<BadBool>'`, which the generator never
+scripts as a value of its own. -/
+def CObj.toVal : CObj → Val
+  | .val v => v
+  | .badBool _ _ _ => .str ("<BadBool>".toList.map Char.toNat)
 
 /-- An entry of the raw's call log. `re r` is the outcome of a re-entered call. -/
 inductive RCall where
@@ -318,14 +337,36 @@ def close (r : Raw) : Raw × Py Unit :=
 def isatty (r : Raw) : Raw × Py Bool :=
   if r.closed then (r, .error closedFileErr) else (r, .ok false)
 
-/-- A read of the `closed` property. -/
-def closedAttr (r : Raw) : Raw × Py Bool :=
+/-- A read of the `closed` property: the object it returns, as it is. -/
+def closedAttr (r : Raw) : Raw × Py CObj :=
   match r.cs with
-  | [] => (r, .ok r.closed)
-  | .ok :: t => ({ r with cs := t }, .ok r.closed)
-  | .lie b :: t => ({ r with cs := t }, .ok b)
+  | [] => (r, .ok (.val (.bool r.closed)))
+  | .ok :: t => ({ r with cs := t }, .ok (.val (.bool r.closed)))
+  | .lie b :: t => ({ r with cs := t }, .ok (.val (.bool b)))
   -- the exception carries the MRO of its own class in `excMro`, as `seek`/`tell` do
   | .raise c m mro :: t => ({ r with cs := t, excMro := mro }, .error (.named c m))
+  | .obj v :: t => ({ r with cs := t }, .ok (.val v))
+  | .badBool c m mro :: t => ({ r with cs := t }, .ok (.badBool c m mro))
+
+/-- `PyObject_IsTrue(o)` (Objects/object.c) / Python's `if o:` on what `closed` returned:
+`None` is false, an int or a bool its value, bytes and str (and a list) true when non-empty;
+an object whose `__bool__` raises raises, its class's MRO recorded in `excMro` as for every
+exception the raw's user code raises. -/
+def truth (r : Raw) : CObj → Raw × Py Bool
+  | .val (.atom .none) => (r, .ok false)
+  | .val (.atom (.int i)) => (r, .ok (i != 0))
+  | .val (.atom (.bool b)) => (r, .ok b)
+  | .val (.atom (.bytes b)) => (r, .ok !b.isEmpty)
+  | .val (.atom (.str t)) => (r, .ok !t.isEmpty)
+  | .val (.list l) => (r, .ok !l.isEmpty)
+  | .badBool c m mro => ({ r with excMro := mro }, .error (.named c m))
+
+/-- `if raw.closed:`: a read of the property (`closedAttr`), whose exception propagates, then
+the truth of the object it returned (`truth`). -/
+def closedTruth (r : Raw) : Raw × Py Bool :=
+  match r.closedAttr with
+  | (r, .error e) => (r, .error e)
+  | (r, .ok o) => r.truth o
 
 end Raw
 

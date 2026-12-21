@@ -1,5 +1,6 @@
 import PyLean.PyIO.RWPair
 import PyLean.PyIO.BufRaw
+import PyLean.PyIO.IOBaseClose
 
 /-!
 `io.BufferedRWPair`, the C twin (`Modules/_io/bufferedio.c:2274-2465`, 3.15.2), over the
@@ -49,11 +50,12 @@ theorem Ref.rawW_beq_rawW : (Ref.rawW == Ref.rawW) = true := by decide
 /-- The finalization of the `BufferedReader` that `__init__` made, when `Py_CLEAR(self->reader)`
 (bufferedio.c:2296) drops its only reference: `buffered_dealloc` (:425-446) sets `finalizing`
 and runs `iobase_finalize` (Modules/_io/iobase.c:296-333), which reads `reader.closed`
-(`buffered_closed_get`, :539-546, so `raw.closed`), and unless that raises or is truthy calls
-`reader.close()` (`_io__Buffered_close_impl`, :554-609): `IS_CLOSED` reads `raw.closed` again
-(:565-571, a raise or a truthy answer ends it), `_dealloc_warn` (:573-579, :486-498) calls
-`raw._dealloc_warn(self)` and clears its error, `_PyFile_Flush` calls the reader's `flush`
-(`raw.flush()`, :1578-1581), then `raw.close()` (:591). Every exception is reported as
+(`_io__Buffered_closed_get_impl`, :541-546, so `raw.closed`), and unless that raises or is
+truthy calls `reader.close()` (`_io__Buffered_close_impl`, :554-609): `IS_CLOSED` reads
+`raw.closed` again (:565-571, a raise or a truthy answer ends it), `_dealloc_warn` (:573-579,
+:486-498) calls `raw._dealloc_warn(self)` and clears its error, `_PyFile_Flush` (:582) calls the
+reader's `flush`, `_io__Buffered_simple_flush_impl` (:513-518), so `raw.flush()`, then
+`raw.close()` (:591). Every exception is reported as
 unraisable and dropped, so only the calls are visible. Scope: the raw objects are the harness's,
 which have no `_dealloc_warn` attribute (the lookup's `AttributeError` is cleared, no call). -/
 def Pair.finalizeReader (p : Pair) : Pair :=
@@ -172,29 +174,57 @@ theorem cPairForward_proven : CPairForward := by
     rcases h with ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl, rfl⟩ <;> exact key _ _ _ _
   all_goals exact key _ _ _ _
 
+/-- `bufferedrwpair_close` (bufferedio.c:2421-2438), with the `__context__` of what it raises
+(`KExc`, one level): `ret = _forward_call(self->writer, close)` (:2425); on failure its
+exception is taken out (`PyErr_GetRaisedException`, :2427), else the answer dropped (:2430);
+then `ret = _forward_call(self->reader, close)` (:2432); if the writer failed,
+`_PyErr_ChainExceptions1(exc)` (:2434) makes the writer's exception the `__context__` of the
+reader's when the reader raised too (`PyException_SetContext`), or raises the writer's as it
+is when the reader did not, and `Py_CLEAR(ret)` (:2435) drops the reader's answer; otherwise
+the reader's answer or exception is returned (:2437). The scripted callees raise fresh
+exceptions with no `__context__` of their own, and the writer's is no longer being raised
+when the reader is called (taken out at :2427), so the reader's has none either unless
+:2434 sets it. -/
+def cPairCloseK (p : Pair) : Pair × Except KExc Val :=
+  let (p1, a) := p.cfwd false "close" []
+  let (p2, b) := p1.cfwd true "close" []
+  (p2, match a, b with
+    | .error ea, .error eb => .error { e := eb, ctx := some ea }
+    | .error ea, .ok _ => .error { e := ea }
+    | .ok _, .error eb => .error { e := eb }
+    | .ok _, .ok v => .ok v)
+
 /-- `bufferedrwpair_close` (bufferedio.c:2421-2438), `bufferedrwpair_isatty` (:2441-2453) and
 `bufferedrwpair_closed_get` (:2456-2465), for every pair and every answer:
 
 1. `close()` always calls `writer.close()` and then `reader.close()` (each through
-   `_forward_call`, so a `NULL` side is its `ValueError` and the other is still closed); the
-   reader's exception wins (the writer's becomes its context, `_PyErr_ChainExceptions1`),
-   else the writer's propagates, else the reader's answer is returned (not `None`);
+   `_forward_call`, so a `NULL` side is its `ValueError` and the other is still closed); when
+   both raise, the reader's exception propagates with the writer's as its `__context__`
+   (`_PyErr_ChainExceptions1`, :2434); when only one raises, its exception propagates with no
+   `__context__`; otherwise the reader's answer is returned (not `None`). `cPair`'s `close`,
+   which the other statements use, is this with the context dropped;
 2. `isatty()` asks the writer first and returns its answer unless it is the object `False`
    (an exception, `True`, `0` or `None` are returned as they are), and only then the reader;
 3. the `closed` getter refuses a `NULL` writer with `RuntimeError('the BufferedRWPair object
    is being garbage-collected')`, else reads the writer's `closed` once and returns it as is.
 
 Wrong functions that fail: closing only the writer when it raised (1, the log), letting the
-writer's exception win (1), returning `None` from close (1, a reader answering 1), testing
+writer's exception win (1), discarding the writer's exception when the reader raised too (1,
+`ctx = some ea`), chaining the reader's under the writer's (1), returning `None` from close
+(1, a reader answering 1), testing
 the writer's answer for truth (2, `0` must be returned), the uninitialized `ValueError` for
 a `NULL` writer in `closed` (3). -/
 def CPairCloseIsattyClosed : Prop := ∀ p : Pair,
   (let (p1, a) := p.cfwd false "close" []
    let (p2, b) := p1.cfwd true "close" []
-   cPair p .close = (p2, match b, a with
-     | .error e, _ => .error e
-     | .ok _, .error e => .error e
-     | .ok v, .ok _ => .ok v)) ∧
+   cPairCloseK p = (p2, match a, b with
+     | .error ea, .error eb => .error { e := eb, ctx := some ea }
+     | .error ea, .ok _ => .error { e := ea, ctx := none }
+     | .ok _, .error eb => .error { e := eb, ctx := none }
+     | .ok _, .ok v => .ok v)) ∧
+  (cPair p .close = ((cPairCloseK p).1, match (cPairCloseK p).2 with
+     | .error k => .error k.e
+     | .ok v => .ok v)) ∧
   (∀ r w, p.reader = some r → p.writer = some w →
     (cPair p .close).1.log = p.log ++ [(w, "close", []), (r, "close", [])]) ∧
   (let (p1, a) := p.cfwd false "isatty" []
@@ -206,7 +236,13 @@ def CPairCloseIsattyClosed : Prop := ∀ p : Pair,
 
 theorem cPairCloseIsattyClosed_proven : CPairCloseIsattyClosed := by
   intro p
-  refine ⟨rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨rfl, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [cPair, cPairCloseK]
+    generalize p.cfwd false "close" [] = q1
+    rcases q1 with ⟨p1, a⟩
+    generalize p1.cfwd true "close" [] = q2
+    rcases q2 with ⟨p2, b⟩
+    rcases a with ea | va <;> rcases b with eb | vb <;> rfl
   · intro r w hr hw
     simp [cPair, Pair.cfwd, Pair.side, hw, hr, Pair.call]
   · simp only [cPair]
@@ -377,14 +413,81 @@ theorem rwPairTwinsNarrow_proven : RWPairTwinsNarrow := by
     rcases q2 with ⟨p2, b⟩
     rcases b with eb | vb <;> rcases a with ea | va <;> simp [Except.toBool]
 
-/-- The constructors of the twins accept the same objects. Refuted: C accepts only the object
-`True` from `readable()`/`writable()` (`_PyIOBase_check_readable`, Modules/_io/iobase.c:452),
-`_pyio` any truthy answer (_pyio.py:1364-1368). -/
-def RWPairInitTwins : Prop := ∀ (p : Pair) (size : Int),
-  (cPairInit testAllocLimit p size).2.toBool = (pyPairInit p size).2.toBool
+/-- `_pyio.BufferedReader(raw, size)` (`rd = true`, Lib/_pyio.py:1049-1060) or
+`_pyio.BufferedWriter(raw, size)` (:1247-1256), as the raw stream sees it: `if not
+raw.readable():` (resp. `writable()`, :1052-1053, :1248-1249) raises `OSError('"raw" argument
+must be readable.')` (or `writable`) on a falsy answer, its exception propagating;
+`_BufferedIOMixin.__init__` stores `raw` (:774-775, no call); `buffer_size <= 0` raises
+`ValueError("invalid buffer size")` (:1056-1057, :1252-1253); the rest (`_reset_read_buf`, a
+`bytearray()`, a `Lock()`) makes no call. Then the new object, `obj made`. Scope: the
+finalization of an object whose `__init__` raised after storing `raw` (the size check) runs
+only once the exception is freed, after the constructor's caller has seen it, and is not
+modelled. -/
+def Pair.pyConstruct (p : Pair) (raw : Ref) (rd : Bool) (size : Int) : Pair × Py Ref :=
+  let (p, a) := p.call raw (if rd then "readable" else "writable") []
+  match a with
+  | .raise c m => (p, .error (.named c m))
+  | .val v =>
+  if !v.truthy then
+    (p, .error (osError (if rd then "\"raw\" argument must be readable." else "\"raw\" argument must be writable.")))
+  else if size ≤ 0 then (p, .error (.valueError "invalid buffer size"))
+  else ({ p with made := p.made + 1 }, .ok (.obj p.made))
 
-/-- The counterexample: `reader.readable()` answers `1`, `writer.writable()` `True`. -/
-def oneReaderPair : Pair := ⟨[(.rawR, [PAns.val (Val.int 1)]), (.rawW, [PAns.val (Val.bool true)])], [], none, none, 0⟩
+/-- `_pyio.BufferedRWPair.__init__(reader, writer, buffer_size)` (Lib/_pyio.py:1359-1371)
+with the real `_pyio` constructors (`Pair.pyConstruct`), where `pyPairInit` takes any
+constructor call (the difftest's stand-ins, `rwpair_init`). -/
+def pyPairInitReal (p : Pair) (size : Int) : Pair × Py Val :=
+  -- :1364-1365
+  let (p, a) := p.call .rawR "readable" []
+  match a with
+  | .raise c m => (p, .error (.named c m))
+  | .val v =>
+  if !v.truthy then (p, .error (osError "\"reader\" argument must be readable.")) else
+  -- :1367-1368
+  let (p, a) := p.call .rawW "writable" []
+  match a with
+  | .raise c m => (p, .error (.named c m))
+  | .val v =>
+  if !v.truthy then (p, .error (osError "\"writer\" argument must be writable.")) else
+  -- :1370 `self.reader = BufferedReader(reader, buffer_size)`
+  let (p, r) := p.pyConstruct .rawR true size
+  match r with
+  | .error e => (p, .error e)
+  | .ok o =>
+  let p := { p with reader := some o }
+  -- :1371 `self.writer = BufferedWriter(writer, buffer_size)`
+  let (p, w) := p.pyConstruct .rawW false size
+  match w with
+  | .error e => (p, .error e)
+  | .ok o => ({ p with writer := some o }, .ok .none)
+
+/-- The constructors of the twins accept the same objects: for every pair (every answer of
+the raw reader's and writer's methods) and size, `io.BufferedRWPair.__init__` succeeds exactly
+when `_pyio.BufferedRWPair.__init__` (with `_pyio`'s own `BufferedReader`/`BufferedWriter`)
+does. Refuted: C accepts only the object `True` from `readable()`/`writable()`
+(`_PyIOBase_check_readable`, Modules/_io/iobase.c:452, called at bufferedio.c:2279 and again
+inside `BufferedReader.__init__`, :1600), `_pyio` any truthy answer (Lib/_pyio.py:1364, and
+:1052 in its `BufferedReader`). -/
+def RWPairInitTwins : Prop := ∀ (p : Pair) (size : Int),
+  (cPairInit testAllocLimit p size).2.toBool = (pyPairInitReal p size).2.toBool
+
+/-- The counterexample: a raw reader whose `readable()` answers `1` every time it is asked
+(twice in each twin: once by the pair, once by the reader's constructor), a raw writer whose
+`writable()` answers `True` every time, buffer size 8. -/
+def oneReaderPair : Pair :=
+  ⟨[(.rawR, [PAns.val (Val.int 1), PAns.val (Val.int 1)]),
+    (.rawW, [PAns.val (Val.bool true), PAns.val (Val.bool true)])], [], none, none, 0⟩
+
+/-- C refuses it at the pair's own check, `_pyio` accepts it after both constructors ran. -/
+theorem oneReaderPair_outcomes :
+    cPairInit testAllocLimit oneReaderPair 8 =
+      ({ oneReaderPair with log := [(.rawR, "readable", [])],
+                            ans := [(.rawR, [PAns.val (Val.int 1)])] ++ oneReaderPair.ans },
+       .error (unsupportedOp "File or stream is not readable.")) ∧
+    (pyPairInitReal oneReaderPair 8).2 = .ok .none ∧
+    (pyPairInitReal oneReaderPair 8).1.log =
+      [(.rawR, "readable", []), (.rawW, "writable", []), (.rawR, "readable", []), (.rawW, "writable", [])] := by
+  exact ⟨rfl, rfl, rfl⟩
 
 theorem rwPairInitTwins_refuted : ¬RWPairInitTwins := by
   intro h

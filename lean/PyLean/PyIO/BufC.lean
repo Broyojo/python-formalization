@@ -211,11 +211,24 @@ Modules/_io/iobase.c:413-428, :446-461, :479-494: the answer must be `True` itse
 def checkInq (a : QAns) (msg : String) : BM Unit :=
   if a = .bool true then pure () else thr (unsupportedOp msg)
 
-/-- `buffered_closed`, bufferedio.c:520-532: `PyObject_IsTrue(raw.closed)`. -/
+/-- `PyObject_IsTrue(o)` on an object the raw stream returned: its `__bool__` is the raw's
+user code (`Raw.truth`), which may raise. -/
+def truthC (o : CObj) : BM Bool := do
+  let r ← (do
+    let s ← get
+    let (r, a) := s.raw.truth o
+    put { s with raw := r }
+    pure a : BM (Py Bool))
+  ofPy r
+
+/-- `buffered_closed`, bufferedio.c:521-532: `CHECK_INITIALIZED_INT` (:525), `res =
+PyObject_GetAttr(self->raw, "closed")` whose failure is -1 (:526-528), then
+`PyObject_IsTrue(res)` (:529), whose failure is -1 too. -/
 def bufferedClosed : BM Bool := do
   checkInit
   let r ← onRaw .closed Raw.closedAttr
-  ofPy r
+  let o ← ofPy r
+  truthC o
 
 /-- `IS_CLOSED`, bufferedio.c:364-368. -/
 def isClosed : BM Bool := do
@@ -232,6 +245,11 @@ def checkClosed (msg : String) : BM Unit := do
 def resetRead : BM Unit := mod fun s => { s with readEnd := -1 }
 /-- `_bufferedwriter_reset_buf`, bufferedio.c:1925-1929. -/
 def resetWrite : BM Unit := mod fun s => { s with writePos := 0, writeEnd := -1 }
+
+/-- A `Py_off_t` (`long long`, 64 bits on LP64) result of `+`/`-`, in two's complement:
+CPython is compiled with `-fno-strict-overflow` by default (configure.ac:2563-2565, the flag
+found at :2305-2321), so signed overflow wraps instead of being undefined. -/
+def offWrap (x : Int) : Int := (x + 2 ^ 63) % 2 ^ 64 - 2 ^ 63
 
 /-- `PyNumber_AsOff_t(res, PyExc_ValueError)` on LP64. -/
 def asOff (v : Int) : BM Int :=
@@ -320,8 +338,12 @@ def rawRead (ptr : Option Int) (gen : Option Nat) (len : Int) : Nat → BM (Int 
     -- a view of negative length (`buffer_size - start < 0` after a refused
     -- `__init__`): `len(b)` in the raw's `readinto` gets a negative `mp_length` with
     -- no exception set, a `SystemError` (whose text depends on the call site), before
-    -- the harness raw logs the call
-    if len < 0 then thr (.named "SystemError" "~NULL without an exception")
+    -- the harness raw logs the call; but the call itself (:1640) first reads
+    -- `Py_TYPE(self->raw)`, which dies when a re-entrant `detach` left it `NULL`
+    if len < 0 then do
+      let s ← get
+      if s.rawNull then crash
+      thr (.named "SystemError" "~NULL without an exception")
     let res ← onRaw (.readinto len) (fun r => r.readinto len.toNat)
     match res with
     | .exc e eno mro => if trapEintr eno mro then rawRead ptr gen len fuel else thr e
@@ -776,12 +798,14 @@ def peek : BM Val := do
     if s.writable then flushRewind
     peekUnlocked
 
-/-- `_io__Buffered_tell_impl`, bufferedio.c:1334-1351: no lock. -/
+/-- `_io__Buffered_tell_impl`, bufferedio.c:1335-1351: no lock; `CHECK_INITIALIZED`
+(:1340), `_buffered_raw_tell` (:1341-1343), `pos -= RAW_OFFSET(self)` in `Py_off_t`, which
+wraps (`offWrap`, :1344), then the GH-95782 clamp (:1346-1348). -/
 def tell : BM Val := do
   checkInit
   let p ← rawTell
   let s ← get
-  let p := p - rawOffset s
+  let p := offWrap (p - rawOffset s)
   pure (.int (if p < 0 then 0 else p))
 
 /-- `_PyIOBase_check_seekable(state, raw, Py_True)`, Modules/_io/iobase.c:413-428. -/
