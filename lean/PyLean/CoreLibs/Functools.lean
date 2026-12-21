@@ -9,6 +9,7 @@ import PyLean.CoreLibs.Functools.DescrProps
 import PyLean.CoreLibs.Functools.CPartialProps
 import PyLean.CoreLibs.Functools.CReduceProps
 import PyLean.CoreLibs.Functools.CLruProps
+import PyLean.CoreLibs.Functools.CKey
 
 /-! Registry for the `Functools` area of CoreLibs: Lib/functools.py, Modules/_functoolsmodule.c, CPython 3.15.2. -/
 
@@ -1283,7 +1284,15 @@ def entries : List Entry := [
     source := "twin agreement"
     status := .proven
     prop := ``CRow.LruCallTwins
-    thm := some ``CRow.lruCallTwins_proven }
+    thm := some ``CRow.lruCallTwins_proven },
+  { id := "corelibs-functools-c-key-call"
+    pyFile := cfile
+    pyFns := ["keyobject_call", "_functools_cmp_to_key_impl", "keyobject_text_signature"]
+    statement := "Calling a C key object parses 'O:K' with the keyword obj as PyArg_ParseTupleAndKeywords does (at most 1 argument, missing 'obj' (pos 1), a str-subclass keyword's __eq__ run and its error propagated) and returns a key with the caller's cmp, so any key object is callable; the key cmp_to_key returns holds no object, so comparing it raises AttributeError('object'); __text_signature__ '(obj)' names exactly the parsed keyword."
+    source := "Modules/_functoolsmodule.c:948-952, :986-1004, :1050-1064"
+    status := .proven
+    prop := ``CRow.KeyCallC
+    thm := some ``CRow.keyCallC_proven }
 ]
 
 end PyLean.CoreLibs.Functools
