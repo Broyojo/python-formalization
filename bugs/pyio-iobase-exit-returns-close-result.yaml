@@ -13,10 +13,11 @@ summary: |
   `return super().close() or True`, `return 1`, or the number of bytes flushed, makes every
   exception raised inside `with stream:` vanish without a trace. _pyio.IOBase.__exit__
   (Lib/_pyio.py:487-489) calls self.close() and returns None, so the pure-Python twin propagates
-  the exception. io.rst documents __exit__ only as "closes the stream" and says nothing about
-  passing close()'s value through.
+  the exception. io.rst (Doc/library/io.rst:336-338) documents the context manager only as closing
+  the file after the suite, "even if an exception occurs", and says nothing about passing close()'s
+  value through.
 likelihood: |
-  Low to moderate. close() is documented to return nothing and most overrides return None, but a
+  Low to moderate. io.rst documents no return value for close() and most overrides return None, but a
   close() returning a status (a byte count, True for "did close") is plausible in user code, and
   the effect is silent loss of arbitrary exceptions, including KeyboardInterrupt-derived errors
   raised in the body, which is hard to diagnose.
@@ -48,8 +49,9 @@ observed: |
   python3 3.15.2: io swallows the exception, s.__exit__(...) returns 1; _pyio propagates
   ValueError('lost'). REPRODUCED.
   main (python.exe 3.16.0a2+dev c76d734): identical. REPRODUCED.
+  3.14.4: identical (checked by the coordinating session). REPRODUCED.
 promised_by: |
-  Twin agreement with _pyio (Lib/_pyio.py:487-489 returns None); Doc/library/io.rst IOBase
+  Twin agreement with _pyio (Lib/_pyio.py:487-489 returns None); Doc/library/io.rst:336-338 IOBase
   context-manager text (close on exit only); the with-statement protocol (a true __exit__ result
   suppresses the exception), so passing an unrelated return value through changes control flow.
 cause: |
@@ -66,7 +68,11 @@ duplicates:
             "RawIOBase close returns True with statement exception swallowed", "io IOBase exit returns close",
             "IOBase context manager exit return value", "iobase exit PyObject_CallMethodNoArgs close", "__exit__ close return",
             "IOBase __exit__", "iobase_exit", "exit swallow exception io", "context manager suppress exception close return value",
-            "IOBase close return value", "bugforge README: no iobase entries"]
+            "IOBase close return value", "bugforge README: no iobase entries",
+            "review 2026-12-21 (unquoted, gh search issues): iobase exit close return value; IOBase __exit__ returns close;
+            with swallows exception close returns True; RawIOBase __exit__ suppress exception; __exit__ return value close;
+            IOBase exit exception swallowed; iobase_exit; __exit__ returns result of close; IOBase exit returns True
+            (only #103573 relevant; search API rate-limited after these)"]
 lean:
   property: PyLean.PyIO.IOBaseExitTwins
   theorem: PyLean.PyIO.iobaseExitTwins_refuted

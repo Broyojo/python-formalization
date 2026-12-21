@@ -21,7 +21,8 @@ likelihood: |
   streams' read() returns None when no data is available, and the C readline then fails and drops
   the data read so far, where _pyio returns it.
 maybe_intended: |
-  Largely: C is stricter by design. The readline data loss on a non-blocking stream is the part
+  Largely: C is stricter by design, and the non-blocking readline behaviour has been known and
+  unresolved since 2011 (gh-57531). The readline data loss on a non-blocking stream is the part
   that is arguably a defect.
 reproducer: |
   import io, _pyio
@@ -63,13 +64,17 @@ possible_fix: |
   In readline, treat None from read() as end of data (return what was read); otherwise document
   that the C base methods require bytes.
 duplicates:
-  status: new
+  status: "partly known: the readline/__next__ OSError on a non-blocking raw stream with no data is listed in gh-57531 (open, bpo-13322; M. Panter's 2015 table: SocketIO readline/readlines/__next__ raise OSError, 'raw I/O readline() is probably buggy as well'); the _pyio divergence, the lost partial line, __next__ on a None readline() and readall's type checks are not reported"
   issues:
+    - {number: 57531, state: open, relation: "The io module doesn't support non-blocking files: raw readline() raising OSError on no data is recorded there", reason: "same readline symptom on non-blocking raw streams, not the twin comparison"}
     - {number: 140607, state: closed, relation: "heap-buffer-overflow in _io__RawIOBase_read", reason: "different function and defect"}
   queries: ["IOBase readline read returns None non-blocking", "IOBase readline should have returned a bytes object None",
             "RawIOBase readall bytearray read should return bytes", "IOBase __next__ readline None TypeError",
             "_pyio C io readline difference non-blocking", "readline non-blocking None", "RawIOBase readall",
-            "IOBase readline None", "readall read returns None", "bugforge README: no iobase entries"]
+            "IOBase readline None", "readall read returns None", "bugforge README: no iobase entries",
+            "review 2026-12-21 (unquoted): IOBase readline read returns None; readline should have returned a bytes object;
+            readall read should return bytes; iobase iternext readline None; RawIOBase readall None non-blocking (hit #57531);
+            readline non-blocking None IOBase"]
 lean:
   property: PyLean.PyIO.IOBaseReadlineTwins
   theorem: PyLean.PyIO.iobaseReadlineTwins_refuted

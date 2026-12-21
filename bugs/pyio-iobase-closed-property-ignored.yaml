@@ -18,8 +18,12 @@ likelihood: |
   Low. It needs a subclass that overrides `closed` without overriding flush(); the base flush()
   does nothing else, so the visible effect is only which call raises.
 maybe_intended: |
-  Possibly: the private flag is the C design since the io rewrite, and IOBase.closed's docs only
-  say "True if the stream is closed". Recorded as a twin divergence rather than a defect.
+  Likely, on the C side: the private flag is the C design since the io rewrite, io.rst:327-328 says
+  calling any method on a closed stream "is undefined. Implementations may raise ValueError", and
+  io.rst:347 says close() "has no effect if the file is already closed", which C honours for a
+  stream whose closed property is True while _pyio's close() raises ValueError from its flush().
+  If either twin is off the documentation it is _pyio's close(). Recorded as a twin divergence
+  rather than a defect.
 reproducer: |
   import io, _pyio
   def run(mod):
@@ -46,8 +50,9 @@ observed: |
   closed file.') from both. REPRODUCED.
   main (python.exe 3.16.0a2+dev c76d734): identical. REPRODUCED.
 promised_by: |
-  Twin agreement with _pyio; Doc/library/io.rst ("calling any method (even inquiries) on a closed
-  stream is undefined" lets either answer stand, so this is low priority).
+  Twin agreement with _pyio; Doc/library/io.rst:327-328 ("calling any method (even inquiries) on a
+  closed stream is undefined" lets either flush() answer stand, so this is low priority) and
+  io.rst:347 (close() has no effect on a closed file, which _pyio's close() does not honour here).
 cause: |
   Modules/_io/iobase.c:176 (flush) and :273 (close) call iobase_is_closed, which looks up
   __IOBase_closed (:83) instead of the closed attribute; Lib/_pyio.py:385 and :476 use self.closed.
@@ -60,7 +65,9 @@ duplicates:
   issues: []
   queries: ["IOBase flush closed property override", "IOBase close ignores closed property",
             "iobase closed attribute __IOBase_closed flush", "IOBase closed property", "IOBase flush closed",
-            "pyio IOBase differences", "bugforge README: no iobase entries"]
+            "pyio IOBase differences", "bugforge README: no iobase entries",
+            "review 2026-12-21 (unquoted): IOBase closed property flush; __IOBase_closed (hits #161184, #78249, #63714: unrelated);
+            IOBase closed property override close"]
 lean:
   property: PyLean.PyIO.IOBaseFlushTwins
   theorem: PyLean.PyIO.iobaseFlushTwins_refuted
