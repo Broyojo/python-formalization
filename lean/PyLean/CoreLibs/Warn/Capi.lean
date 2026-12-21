@@ -21,10 +21,11 @@ Scope:
 * A C string is a list of bytes (no NUL). `PyUnicode_FromString` is strict UTF-8
   (`UnicodeObj.utf8Decode`); `PyUnicode_DecodeFSDefault` is the interpreter's filesystem codec, a
   callback that can fail.
-* `PyUnicode_FromFormatV` (Objects/unicodeobject.c:3116-3179, `unicode_fromformat_arg`
-  :2699-3113) is modelled for the conversions the C callers here use, without width or precision:
-  `%%`, `%s` (UTF-8 with the `replace` handler, :2623-2661), `%d` (a C `int`), `%U`, `%S` and `%R`
-  (`str()` / `repr()`, callbacks that can raise).
+* `PyUnicode_FromFormatV` (Objects/unicodeobject.c:3169-3180, with `unicode_from_format`
+  :3115-3167 and `unicode_fromformat_arg` :2698-3113) is modelled for the conversions the C
+  callers here use, without width or precision: `%%`, `%s` (`unicode_fromformat_write_utf8`,
+  UTF-8 with the `replace` handler, :2622-2661), `%d` (a C `int`), `%U`, `%S` and `%R` (`str()` /
+  `repr()`, callbacks that can raise).
 * `source` is `none` (`NULL` or `None`, which `warn_explicit` turns into `NULL`, :839-841) or an
   object id; the result records the `source` `WarningMessage` got when the warning was shown
   through `_showwarnmsg` (`call_show_warning`, :774-777).
@@ -189,11 +190,15 @@ def hex2 (b : Nat) : String :=
 def nonAsciiErr (b : Nat) : PyExc :=
   .valueError s!"PyUnicode_FromFormatV() expects an ASCII-encoded format string, got a non-ASCII byte: 0x{hex2 b}"
 
-/-- One step of the loop of `unicode_from_format`, :3141-3160: a literal run is written as ASCII,
-a `%` goes to `unicode_fromformat_arg` (`%%` :2711-2716, `%s` :2944-2958, `%d` :2815-2862 via
-`sprintf("%d")`, `%U` :2961-2968, `%S` :2995-3010, `%R` :3012-3027). -/
+/-- A literal piece from ASCII text. -/
 def litS (s : String) : FPiece := .lit (s.toList.map Char.toNat)
 
+/-- One step of the loop of `unicode_from_format` (Objects/unicodeobject.c:3139-3160): a literal
+run is written as ASCII (:3145-3159), a `%` goes to `unicode_fromformat_arg` (:3140-3144), whose
+cases are, in Objects/unicodeobject.c: `%%` :2710-2715; `%d` the `case 'd'` block :2835-2921
+(`sprintf("%d")` of a C `int`, no width or precision); `%s` :2946-2960 (`unicode_fromformat_write_utf8`,
+:2622-2661); `%U` :2962-2970; `%S` :3001-3015 (`PyObject_Str`, whose failure returns `NULL`);
+`%R` :3017-3031 (`PyObject_Repr`, likewise). -/
 def fmtStep : FPiece → Py String
   | .lit b => .ok (String.ofList (b.map Char.ofNat))
   | .pct => .ok "%"
@@ -210,8 +215,9 @@ def fmtLoop : List FPiece → String → Py String
     | .error e => .error e
     | .ok t => fmtLoop ps (acc ++ t)
 
-/-- `PyUnicode_FromFormatV`, :3170-3179, and `unicode_from_format`, :3116-3167: the whole format
-string must be ASCII (checked before any argument is read, :3126-3137), then the loop. -/
+/-- `PyUnicode_FromFormatV`, Objects/unicodeobject.c:3169-3180, and `unicode_from_format`,
+:3115-3167: the whole format string must be ASCII (checked before any argument is read,
+:3128-3137), then the loop (:3139-3160). -/
 def fromFormat (ps : List FPiece) : Py String :=
   match (ps.flatMap FPiece.lits).find? (fun b => decide (128 ≤ b)) with
   | some b => .error (nonAsciiErr b)
@@ -334,9 +340,12 @@ def pyErrWarnExplicit (rw : Nat) (E : Env) (K : WCfg) (fs : List Item) (ver : In
 def segvNullCategory : PyExc := .named "SIGSEGV" "PyObject_CallOneArg(NULL, message)"
 
 /-- `PyErr_WarnExplicitFormat(category, filename_str, lineno, module_str, registry, format,
-...)`, :1535-1577: the filename, the module, then the message; the category is passed as it is,
-so a `NULL` category reaches `warn_explicit`'s `PyObject_CallOneArg(category, message)`
-(:829). -/
+...)`, :1535-1577: the filename, the module, then the message; the category is passed as it is
+to `warn_explicit` (:1562-1563). There a `NULL` category is first used by
+`PyObject_CallOneArg(category, message)` (:830), after the two checks before it: `module == None`
+(:812-813; never here, `module` is a str or `NULL`, :1549-1553) and the registry type check
+(:815-818), so a registry that is neither a dict nor `None` raises `TypeError` and any other dies
+in the call. -/
 def pyErrWarnExplicitFormat (E : Env) (K : WCfg) (fs : List Item) (ver : Int)
     (mk : Nat → Py Unit) (fsDec : List Nat → Py String) (cat : Option Nat) (filename : List Nat)
     (lineno : Int) (module : Option (List Nat)) (reg : RegArg) (ps : List FPiece) : XRes :=
@@ -356,7 +365,11 @@ def pyErrWarnExplicitFormat (E : Env) (K : WCfg) (fs : List Item) (ver : Int)
   | .error e => errX K e
   | .ok msg =>
   match cat with
-  | none => errX K segvNullCategory
+  | none =>
+    -- warn_explicit :815-818, then :830
+    match reg with
+    | .obj | .mapping _ => errX K regTypeErr
+    | .none | .dict _ => errX K segvNullCategory
   | some k =>
     -- :1558-1569
     let r := cWarnExplicit E K fs ver (callX mk k (.str msg) fn lineno mod) reg

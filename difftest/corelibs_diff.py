@@ -19918,8 +19918,11 @@ import ctypes, json, sys
 f = ctypes.PyDLL(None).PyErr_WarnExplicitFormat
 f.restype = ctypes.c_int
 a = json.loads(sys.argv[1])
+# the registry: NULL, None, a dict (empty, stale or seen: a NULL category dies before reading it)
+# or the int 5
+reg = None if a[3] == "null" else ctypes.py_object({"none": None, "obj": 5}.get(a[3], {}))
 try:
-    r = f(None, bytes(a[0]), ctypes.c_int(a[1]), None if a[2] is None else bytes(a[2]), None, b"x")
+    r = f(None, bytes(a[0]), ctypes.c_int(a[1]), None if a[2] is None else bytes(a[2]), reg, b"x")
     print(json.dumps(["ok", False] if r == 0 else ["ret", r]))
 except Exception as e:
     print(json.dumps(["exc", type(e).__name__, str(e)]))
@@ -19960,10 +19963,10 @@ def warn_run_capi_x(case):
             if case["cat"] is None:
                 # a NULL category, in a child process, whose death by a signal is the outcome
                 p = warn_subprocess.run([sys.executable, "-I", "-c", WARN_CAPI_XF_NULL,
-                                         warn_json.dumps([case["file"], case["ln"], case["modv"]])],
+                                         warn_json.dumps([case["file"], case["ln"], case["modv"], case["reg"]])],
                                         capture_output=True, text=True)
-                # (the child passes no registry: it dies or fails before warn_explicit reads one, so
-                # the case's registry is reported untouched)
+                # (the child passes a registry of the case's kind: it dies or fails before
+                # warn_explicit reads its contents, so the case's registry is reported untouched)
                 rg = warn_capi_enc_reg(reg, cur) if isinstance(reg, dict) and regp is not None else None
                 if p.returncode < 0:
                     sig = warn_signal.Signals(-p.returncode).name

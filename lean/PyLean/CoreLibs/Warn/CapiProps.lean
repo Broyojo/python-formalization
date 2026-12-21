@@ -452,15 +452,18 @@ theorem pyErrWarnExplicit_proven : PyErrWarnExplicitSpec := by
         | error e => rfl
         | ok s => exact pyErrWarnExplicitObject_proven rw E K fs ver mk cat _ f ln _ reg
 
-/-- `PyErr_WarnExplicitFormat(category, filename, lineno, module, registry, format, ...)` for a
-category that is not `NULL`: `filename`, then `module`, then the format (`fmtSpec`), the first
-failure returned; otherwise `warnings.warn_explicit(message, category, filename, lineno, module,
-registry)`. (A `NULL` category: `warnExplicitFormatNull_refuted`.) -/
+/-- `PyErr_WarnExplicitFormat(category, filename, lineno, module, registry, format, ...)`:
+`filename`, then `module`, then the format (`fmtSpec`), the first failure returned; otherwise, for
+a category that is not `NULL`, `warnings.warn_explicit(message, category, filename, lineno, module,
+registry)`; for a `NULL` category, a registry that is neither a dict nor `None` raises
+`TypeError("'registry' must be a dict or None")` (`warn_explicit`'s check, before the category is
+used), and any other registry crashes the process in `PyObject_CallOneArg(NULL, message)`
+(modelled as the outcome named SIGSEGV; `warnExplicitFormatNull_refuted`). -/
 def PyErrWarnExplicitFormatSpec : Prop :=
   ∀ (E : Env) (K : WCfg) (fs : List Item) (ver : Int) (mk : Nat → Py Unit)
-    (fsDec : List Nat → Py String) (k : Nat) (fn : List Nat) (ln : Int)
+    (fsDec : List Nat → Py String) (cat : Option Nat) (fn : List Nat) (ln : Int)
     (mod : Option (List Nat)) (reg : RegArg) (ps : List FPiece),
-    pyErrWarnExplicitFormat E K fs ver mk fsDec (some k) fn ln mod reg ps =
+    pyErrWarnExplicitFormat E K fs ver mk fsDec cat fn ln mod reg ps =
       match fsDec fn,
           (match mod with
            | none => .ok .omitted
@@ -469,10 +472,16 @@ def PyErrWarnExplicitFormatSpec : Prop :=
       | .error e, _, _ => errX K e
       | .ok _, .error e, _ => errX K e
       | .ok _, .ok _, .error e => errX K e
-      | .ok f, .ok m, .ok t => pyLevelWarnExplicit E K fs ver mk k (.str t) f ln m reg
+      | .ok f, .ok m, .ok t =>
+        match cat with
+        | some k => pyLevelWarnExplicit E K fs ver mk k (.str t) f ln m reg
+        | none =>
+          match reg with
+          | .obj | .mapping _ => errX K (.typeError "'registry' must be a dict or None")
+          | .none | .dict _ => errX K (.named "SIGSEGV" "PyObject_CallOneArg(NULL, message)")
 
 theorem pyErrWarnExplicitFormat_proven : PyErrWarnExplicitFormatSpec := by
-  intro E K fs ver mk fsDec k fn ln mod reg ps
+  intro E K fs ver mk fsDec cat fn ln mod reg ps
   unfold pyErrWarnExplicitFormat
   rw [fromFormat_eq]
   cases fsDec fn with
@@ -481,12 +490,23 @@ theorem pyErrWarnExplicitFormat_proven : PyErrWarnExplicitFormatSpec := by
     cases mod with
     | none =>
       simp only
-      cases fmtSpec ps <;> rfl
+      cases fmtSpec ps with
+      | error e => rfl
+      | ok t =>
+        cases cat with
+        | none => cases reg <;> rfl
+        | some k => rfl
     | some b =>
       simp only [fromCStr, Except.map]
       cases UnicodeObj.utf8Decode b .strict with
       | error e => rfl
-      | ok s => cases fmtSpec ps <;> rfl
+      | ok s =>
+        cases fmtSpec ps with
+        | error e => rfl
+        | ok t =>
+        cases cat with
+        | none => cases reg <;> rfl
+        | some k => rfl
 
 /-- "Similar to `PyErr_WarnExplicit`, but uses `PyUnicode_FromFormat`" (Doc/c-api/exceptions.rst):
 for a format with no conversion and the same text, `PyErr_WarnExplicitFormat` and
