@@ -12,8 +12,8 @@ Python/_warnings.c	224	256	get_warnings_attr	get_warnings_attr(PyInterpreterStat
 Python/_warnings.c	259	264	warnings_lock	warnings_lock(PyInterpreterState *interp)	modelled	warn-lock-spec	
 Python/_warnings.c	267	272	warnings_unlock	warnings_unlock(PyInterpreterState *interp)	modelled	warn-lock-spec	
 Python/_warnings.c	275	278	warnings_lock_held	warnings_lock_held(WarningsState *st)	modelled	warn-lock-spec	
-Python/_warnings.c	287	291	_PyWarnings_BeforeFork	_PyWarnings_BeforeFork(PyInterpreterState *interp)	todo		changed-in-3.15: new function
-Python/_warnings.c	294	299	_PyWarnings_AfterFork	_PyWarnings_AfterFork(PyInterpreterState *interp)	todo		changed-in-3.15: new function
+Python/_warnings.c	287	291	_PyWarnings_BeforeFork	_PyWarnings_BeforeFork(PyInterpreterState *interp)	todo		awaiting re-review: warn-capi-fork
+Python/_warnings.c	294	299	_PyWarnings_AfterFork	_PyWarnings_AfterFork(PyInterpreterState *interp)	todo		awaiting re-review: warn-capi-fork
 Python/_warnings.c	303	315	get_warnings_context	get_warnings_context(PyInterpreterState *interp)	modelled	warn-filter-list-twins	
 Python/_warnings.c	318	339	get_warnings_context_filters	get_warnings_context_filters(PyInterpreterState *interp)	modelled	warn-ctx-filter-list-set,warn-filter-list-twins,warn-filter-list-twins-tuple,warn-filters-lookup-raises	
 Python/_warnings.c	343	362	get_warnings_filters	get_warnings_filters(PyInterpreterState *interp)	modelled	warn-filters-lookup-raises,warn-filter-list-twins,warn-filter-list-twins-any,warn-filter-list-cached,warn-filter-list-twins-cached,warn-filter-list-twins-tuple,warn-ctx-filter-list-set	
@@ -36,21 +36,21 @@ Python/_warnings.c	1015	1116	setup_context	setup_context(Py_ssize_t stack_level,
 Python/_warnings.c	1119	1144	get_category	get_category(PyObject *message, PyObject *category)	modelled	warn-call-twins-narrow,warn-category-errors,warn-call-twins-cls-c,warn-category-message	
 Python/_warnings.c	1147	1170	do_warn	do_warn(PyObject *message, PyObject *category, Py_ssize_t stack_level, PyObject *source, PyTupleObject *skip_file_prefixes)	modelled	warn-call-twins-narrow	
 Python/_warnings.c	1193	1211	warnings_warn_impl	warnings_warn_impl(PyObject *module, PyObject *message, PyObject *category, Py_ssize_t stacklevel, PyObject *source, PyTupleObject *skip_file_prefixes) /*[clinic end generated code: output=a68e0f6906c65f80 input=2b52e8b20f508f51]*/	modelled	warn-call-twins-narrow,warn-category-errors,warn-call-twins	
-Python/_warnings.c	1214	1296	get_source_line	get_source_line(PyInterpreterState *interp, PyObject *module_globals, int lineno)	todo		changed-in-3.15:
+Python/_warnings.c	1214	1296	get_source_line	get_source_line(PyInterpreterState *interp, PyObject *module_globals, int lineno)	todo		awaiting re-review: warn-capi-get-source-line
 Python/_warnings.c	1314	1349	warnings_warn_explicit_impl	warnings_warn_explicit_impl(PyObject *module, PyObject *message, PyObject *category, PyObject *filename, int lineno, PyObject *mod, PyObject *registry, PyObject *module_globals, PyObject *sourceobj) /*[clinic end generated code: output=c49c62b15a49a186 input=df6eeb8b45e712f1]*/	modelled	warn-twins-narrow,warn-twins-once,warn-twins-globals	
 Python/_warnings.c	1357	1377	warnings_filters_mutated_lock_held_impl	warnings_filters_mutated_lock_held_impl(PyObject *module) /*[clinic end generated code: output=df5c84f044e856ec input=34208bf03d70e432]*/	modelled	warn-version-bumps-c,warn-lock-spec	
-Python/_warnings.c	1382	1396	warn_unicode	warn_unicode(PyObject *category, PyObject *message, Py_ssize_t stack_level, PyObject *source)	todo		
-Python/_warnings.c	1399	1413	_PyErr_WarnFormatV	_PyErr_WarnFormatV(PyObject *source, PyObject *category, Py_ssize_t stack_level, const char *format, va_list vargs)	todo		
-Python/_warnings.c	1416	1426	PyErr_WarnFormat	PyErr_WarnFormat(PyObject *category, Py_ssize_t stack_level, const char *format, ...)	todo		
-Python/_warnings.c	1429	1439	_PyErr_WarnFormat	_PyErr_WarnFormat(PyObject *source, PyObject *category, Py_ssize_t stack_level, const char *format, ...)	todo		
-Python/_warnings.c	1442	1453	PyErr_ResourceWarning	PyErr_ResourceWarning(PyObject *source, Py_ssize_t stack_level, const char *format, ...)	todo		
-Python/_warnings.c	1457	1466	PyErr_WarnEx	PyErr_WarnEx(PyObject *category, const char *text, Py_ssize_t stack_level)	todo		
-Python/_warnings.c	1474	1477	PyErr_Warn	PyErr_Warn(PyObject *category, const char *text)	todo		
-Python/_warnings.c	1481	1501	PyErr_WarnExplicitObject	PyErr_WarnExplicitObject(PyObject *category, PyObject *message, PyObject *filename, int lineno, PyObject *module, PyObject *registry)	todo		
-Python/_warnings.c	1504	1533	PyErr_WarnExplicit	PyErr_WarnExplicit(PyObject *category, const char *text, const char *filename_str, int lineno, const char *module_str, PyObject *registry)	todo		
-Python/_warnings.c	1536	1577	PyErr_WarnExplicitFormat	PyErr_WarnExplicitFormat(PyObject *category, const char *filename_str, int lineno, const char *module_str, PyObject *registry, const char *format, ...)	todo		
-Python/_warnings.c	1580	1591	_PyErr_WarnUnawaitedAgenMethod	_PyErr_WarnUnawaitedAgenMethod(PyAsyncGenObject *agen, PyObject *method)	todo		
-Python/_warnings.c	1595	1643	_PyErr_WarnUnawaitedCoroutine	_PyErr_WarnUnawaitedCoroutine(PyObject *coro)	todo		
+Python/_warnings.c	1382	1396	warn_unicode	warn_unicode(PyObject *category, PyObject *message, Py_ssize_t stack_level, PyObject *source)	todo		awaiting re-review: warn-capi-warn-unicode, warn-capi-warn-ex, warn-capi-warn-format-v, warn-capi-warn-format, warn-capi-warn-format-private, warn-capi-resource-warning, warn-capi-unawaited-agen, warn-capi-unawaited-coro
+Python/_warnings.c	1399	1413	_PyErr_WarnFormatV	_PyErr_WarnFormatV(PyObject *source, PyObject *category, Py_ssize_t stack_level, const char *format, va_list vargs)	todo		awaiting re-review: warn-capi-warn-format-v, warn-capi-warn-format, warn-capi-warn-format-private, warn-capi-resource-warning, warn-capi-unawaited-agen, warn-capi-unawaited-coro
+Python/_warnings.c	1416	1426	PyErr_WarnFormat	PyErr_WarnFormat(PyObject *category, Py_ssize_t stack_level, const char *format, ...)	todo		awaiting re-review: warn-capi-warn-format
+Python/_warnings.c	1429	1439	_PyErr_WarnFormat	_PyErr_WarnFormat(PyObject *source, PyObject *category, Py_ssize_t stack_level, const char *format, ...)	todo		awaiting re-review: warn-capi-warn-format-private, warn-capi-unawaited-agen, warn-capi-unawaited-coro
+Python/_warnings.c	1442	1453	PyErr_ResourceWarning	PyErr_ResourceWarning(PyObject *source, Py_ssize_t stack_level, const char *format, ...)	todo		awaiting re-review: warn-capi-resource-warning
+Python/_warnings.c	1457	1466	PyErr_WarnEx	PyErr_WarnEx(PyObject *category, const char *text, Py_ssize_t stack_level)	todo		awaiting re-review: warn-capi-warn-ex
+Python/_warnings.c	1474	1477	PyErr_Warn	PyErr_Warn(PyObject *category, const char *text)	excluded		no-behaviour: the body (:1473-1477, PyErr_WarnEx(category, text, 1)) never runs: the symbol is not exported (no PyAPI_FUNC; nm on the 3.15.2 python3 lists a local 't PyErr_Warn', and ctypes cannot find it) and every PyErr_Warn call in C, CPython's own (Objects/funcobject.c:689) and extensions', is the macro Include/cpython/warnings.h:20 expanding to PyErr_WarnEx(category, msg, 1), modelled by warn-capi-warn-ex
+Python/_warnings.c	1481	1501	PyErr_WarnExplicitObject	PyErr_WarnExplicitObject(PyObject *category, PyObject *message, PyObject *filename, int lineno, PyObject *module, PyObject *registry)	todo		awaiting re-review: warn-capi-warn-explicit-object, warn-capi-warn-explicit
+Python/_warnings.c	1504	1533	PyErr_WarnExplicit	PyErr_WarnExplicit(PyObject *category, const char *text, const char *filename_str, int lineno, const char *module_str, PyObject *registry)	todo		awaiting re-review: warn-capi-warn-explicit
+Python/_warnings.c	1536	1577	PyErr_WarnExplicitFormat	PyErr_WarnExplicitFormat(PyObject *category, const char *filename_str, int lineno, const char *module_str, PyObject *registry, const char *format, ...)	todo		awaiting re-review: warn-capi-warn-explicit-format, warn-capi-warn-explicit-format-null
+Python/_warnings.c	1580	1591	_PyErr_WarnUnawaitedAgenMethod	_PyErr_WarnUnawaitedAgenMethod(PyAsyncGenObject *agen, PyObject *method)	todo		awaiting re-review: warn-capi-unawaited-agen
+Python/_warnings.c	1595	1643	_PyErr_WarnUnawaitedCoroutine	_PyErr_WarnUnawaitedCoroutine(PyObject *coro)	todo		awaiting re-review: warn-capi-unawaited-coro
 Python/_warnings.c	1658	1681	warnings_module_exec	warnings_module_exec(PyObject *module)	excluded		internal-bootstrap: exports the state objects as _warnings.filters, _onceregistry, _defaultaction, _warnings_context
 Python/_warnings.c	1703	1706	_PyWarnings_Init	_PyWarnings_Init(void)	excluded		internal-bootstrap: module definition
 Python/_warnings.c	1710	1713	_PyWarnings_Fini	_PyWarnings_Fini(PyInterpreterState *interp)	excluded		no-behaviour: calls warnings_clear_state at finalization

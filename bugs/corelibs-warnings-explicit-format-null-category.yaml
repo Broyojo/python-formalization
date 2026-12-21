@@ -1,0 +1,71 @@
+id: corelibs-warnings-explicit-format-null-category
+title: "PyErr_WarnExplicitFormat crashes on a NULL category; PyErr_WarnExplicit warns a RuntimeWarning"
+priority: P4
+kind: crash
+module: corelibs
+files: [Python/_warnings.c]
+functions: ["PyErr_WarnExplicitFormat", "PyErr_WarnExplicit", "PyErr_WarnExplicitObject", "warn_explicit"]
+summary: |
+  PyErr_WarnExplicitFormat is documented as "Similar to PyErr_WarnExplicit, but uses
+  PyUnicode_FromFormat to format the warning message" (Doc/c-api/exceptions.rst:442-447).
+  PyErr_WarnExplicit passes a NULL category on to PyErr_WarnExplicitObject, which replaces it
+  with PyExc_RuntimeWarning (Python/_warnings.c:1486-1487), as PyErr_WarnEx and PyErr_WarnFormat
+  do (through warn_unicode, :1387-1388). PyErr_WarnExplicitFormat calls warn_explicit directly
+  (:1562-1563) with the NULL category, and warn_explicit calls PyObject_CallOneArg(category,
+  message) (:829) on it. Measured on 3.15.2 through ctypes:
+  PyErr_WarnExplicit(NULL, "x", "f.py", 1, "m", NULL) warns RuntimeWarning('x'), while
+  PyErr_WarnExplicitFormat(NULL, "f.py", 1, "m", NULL, "x") kills the interpreter with SIGSEGV.
+likelihood: |
+  Low: an extension has to pass NULL as the category to this one function. Every other warning
+  function of the C API (PyErr_WarnEx, PyErr_WarnFormat, PyErr_WarnExplicit,
+  PyErr_WarnExplicitObject) turns NULL into RuntimeWarning.
+maybe_intended: |
+  Possibly: the docs never say NULL is allowed for the explicit functions, and passing NULL may be
+  considered a caller error. But the sibling functions all default it, the docs call the two
+  functions similar, and the failure is a crash rather than an exception.
+reproducer: |
+  import ctypes, subprocess, sys, warnings
+  api = ctypes.pythonapi
+  api.PyErr_WarnExplicit.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p,
+                                     ctypes.c_int, ctypes.c_char_p, ctypes.c_void_p]
+  with warnings.catch_warnings(record=True) as log:
+      warnings.simplefilter("always")
+      api.PyErr_WarnExplicit(None, b"x", b"f.py", 1, b"m", None)
+  explicit = [(w.category.__name__, str(w.message)) for w in log]
+  child = ("import ctypes; f = ctypes.pythonapi.PyErr_WarnExplicitFormat; "
+           "f(None, b'f.py', ctypes.c_int(1), b'm', None, b'x')")
+  rc = subprocess.run([sys.executable, "-c", child]).returncode
+  print("PyErr_WarnExplicit(NULL, ...):", explicit)
+  print("PyErr_WarnExplicitFormat(NULL, ...) child exit code:", rc)
+  if explicit == [("RuntimeWarning", "x")] and rc < 0:
+      print("REPRODUCED corelibs-warnings-explicit-format-null-category")
+expected: |
+  PyErr_WarnExplicitFormat(NULL, ...) warns a RuntimeWarning, as PyErr_WarnExplicit(NULL, ...)
+  does (or raises an exception).
+observed: |
+  python3 3.15.2: PyErr_WarnExplicit warns [('RuntimeWarning', 'x')]; the PyErr_WarnExplicitFormat
+  child exits with -11 (SIGSEGV). REPRODUCED.
+  main (cpython-main/python.exe): same output. REPRODUCED.
+promised_by: |
+  Doc/c-api/exceptions.rst:442-447 ("Similar to PyErr_WarnExplicit"); the NULL default in every
+  sibling (:1387-1388, :1486-1487).
+cause: |
+  Python/_warnings.c:1535-1577: unlike PyErr_WarnExplicitObject (:1486-1487) it has no
+  `if (category == NULL) category = PyExc_RuntimeWarning;` before calling warn_explicit
+  (:1562-1563), which calls PyObject_CallOneArg(category, message) (:829).
+possible_fix: |
+  Add `if (category == NULL) category = PyExc_RuntimeWarning;` at the top of
+  PyErr_WarnExplicitFormat, or call PyErr_WarnExplicitObject from it.
+duplicates:
+  issues: []
+  queries: ["PyErr_WarnExplicitFormat NULL category", "PyErr_WarnExplicitFormat crash",
+            "PyErr_WarnExplicitFormat", "WarnExplicitFormat segfault",
+            "PyErr_WarnExplicit NULL category RuntimeWarning", "warn_explicit NULL category crash",
+            "PyErr_WarnFormat NULL category"]
+  note: |
+    gh search issues (unquoted words, python/cpython): no report of this; the only hits for
+    PyErr_WarnExplicitFormat are gh-141004, gh-111777, gh-108295, unrelated. Bugforge README: no
+    warnings entry.
+lean:
+  property: PyLean.CoreLibs.Warn.WarnExplicitFormatNull
+  theorem: PyLean.CoreLibs.Warn.warnExplicitFormatNull_refuted
