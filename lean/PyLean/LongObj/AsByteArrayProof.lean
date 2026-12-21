@@ -262,7 +262,7 @@ theorem asByteArrayW_eq (v : Int) (n : Nat) (signed withExc : Bool) :
           · simp only [hq, ite_false]
 
 /-- `_PyLong_AsByteArray` writes through `p += pincr`: `bytes[0]` upward for little
-endian, `bytes[n-1]` downward for big endian (:1136-1143). `init` is the caller's buffer
+endian, `bytes[n-1]` downward for big endian (:1141-1148). `init` is the caller's buffer
 of `n` bytes; bytes not stored keep their contents. -/
 def abWrite (little : Bool) (init stored : List Nat) : List Nat :=
   if little then stored ++ init.drop stored.length

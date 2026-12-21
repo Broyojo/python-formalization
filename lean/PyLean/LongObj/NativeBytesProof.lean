@@ -276,10 +276,11 @@ the value-level result `asNativeRes` and leaves the low bytes of `a` in the buff
 theorem asNativeBytes_value (w : Bool) (vv : CArg) (buffer : List Nat) (n flags a : Int)
     (hn : 0 ≤ n) (hlen : buffer.length = n.toNat) (hc : convArg w vv flags = .ok a)
     (hr : ¬ (rejectNegOf flags = true ∧ a < 0)) :
-    asNativeBytes w vv buffer n flags =
+    asNativeBytes w (some vv) buffer n flags =
       (.ok (asNativeRes (.ofInt a) n.toNat (ubufOf flags)),
         if n.toNat = 0 then buffer else nativeBuf (resolveEndian flags) a n.toNat) := by
   unfold asNativeBytes
+  dsimp only
   rw [if_neg (by omega), hc]
   simp only
   have hneg : (Long.ofInt a).neg = decide (a < 0) := rfl
@@ -429,45 +430,51 @@ theorem bytesSigned_low_unsigned {a : Int} {n : Nat} (h1 : 0 ≤ a) (h2 : a < 2 
 
 /-! ## Statements -/
 
-/-- `PyLong_AsNativeBytes` for every argument, buffer, size and flag word: a negative size is
-a bad internal call; a non-int without `ALLOW_INDEX` (or with `flags == -1`) is TypeError;
+/-- `PyLong_AsNativeBytes` for every argument, buffer, size and flag word: a NULL argument is a
+bad internal call whatever `n`, `flags` and the buffer (`vv == NULL || n < 0`, :1292-1295),
+as is a negative size; a non-int without `ALLOW_INDEX` (or with `flags == -1`) is TypeError;
 `__index__`'s failure passes through; a negative value with `REJECT_NEGATIVE` is ValueError;
 otherwise the return value is the size needed (never 0), at most `n` exactly when the value
 fits (signed, or unsigned with `UNSIGNED_BUFFER` or -1), and all `n` bytes of the buffer hold
 the low bytes of the value in the resolved order, as a C cast would; with `n == 0` the buffer
-is untouched and the size returned is large enough. The C API docs, `PyLong_AsNativeBytes`. -/
+is untouched and the size returned is large enough. Every error leaves the buffer untouched.
+The C API docs, `PyLong_AsNativeBytes`. -/
 def NativeBytesExact : Prop :=
-  ∀ (w : Bool) (vv : CArg) (buffer : List Nat) (n flags : Int), buffer.length = n.toNat →
-    (n < 0 → asNativeBytes w vv buffer n flags = (.error (badInternalCall 1293), buffer)) ∧
+  ∀ (w : Bool) (buffer : List Nat) (n flags : Int),
+  asNativeBytes w none buffer n flags = (.error (badInternalCall 1293), buffer) ∧
+  ∀ vv : CArg, buffer.length = n.toNat →
+    (n < 0 → asNativeBytes w (some vv) buffer n flags = (.error (badInternalCall 1293), buffer)) ∧
     (0 ≤ n →
       (∀ o, vv = .other o → allowIndexOf flags = false →
-        asNativeBytes w vv buffer n flags = (.error (.typeError s!"expect int, got {o.fq}"), buffer)) ∧
+        asNativeBytes w (some vv) buffer n flags = (.error (.typeError s!"expect int, got {o.fq}"), buffer)) ∧
       (∀ o e, vv = .other o → allowIndexOf flags = true → numberIndex w o = .error e →
-        asNativeBytes w vv buffer n flags = (.error e, buffer)) ∧
+        asNativeBytes w (some vv) buffer n flags = (.error e, buffer)) ∧
       (∀ a, (vv = .int a ∨ ∃ o, vv = .other o ∧ allowIndexOf flags = true ∧ numberIndex w o = .ok a) →
         (rejectNegOf flags = true → a < 0 →
-          asNativeBytes w vv buffer n flags = (.error (.valueError "Cannot convert negative int"), buffer)) ∧
+          asNativeBytes w (some vv) buffer n flags = (.error (.valueError "Cannot convert negative int"), buffer)) ∧
         (¬ (rejectNegOf flags = true ∧ a < 0) →
-          (asNativeBytes w vv buffer n flags).1 = .ok (asNativeRes (.ofInt a) n.toNat (ubufOf flags)) ∧
+          (asNativeBytes w (some vv) buffer n flags).1 = .ok (asNativeRes (.ofInt a) n.toNat (ubufOf flags)) ∧
           1 ≤ asNativeRes (.ofInt a) n.toNat (ubufOf flags) ∧
-          (n = 0 → (asNativeBytes w vv buffer n flags).2 = buffer ∧
+          (n = 0 → (asNativeBytes w (some vv) buffer n flags).2 = buffer ∧
             NativeFit a (asNativeRes (.ofInt a) 0 (ubufOf flags)) (ubufOf flags)) ∧
-          (1 ≤ n → (asNativeBytes w vv buffer n flags).2 = nativeBuf (resolveEndian flags) a n.toNat ∧
+          (1 ≤ n → (asNativeBytes w (some vv) buffer n flags).2 = nativeBuf (resolveEndian flags) a n.toNat ∧
             (asNativeRes (.ofInt a) n.toNat (ubufOf flags) ≤ n.toNat ↔
               NativeFit a n.toNat (ubufOf flags))))))
 
 theorem nativeBytesExact_proven : NativeBytesExact := by
-  intro w vv buffer n flags hlen
+  intro w buffer n flags
+  refine ⟨rfl, fun vv hlen => ?_⟩
   refine ⟨fun hn => ?_, fun hn => ⟨fun o hv hi => ?_, fun o e hv hi he => ?_, fun a ha => ?_⟩⟩
-  · unfold asNativeBytes; rw [if_pos hn]
-  · subst hv; unfold asNativeBytes convArg; rw [if_neg (by omega)]; simp [hi]
-  · subst hv; unfold asNativeBytes convArg; rw [if_neg (by omega)]; simp [hi, he]
+  · unfold asNativeBytes; dsimp only; rw [if_pos hn]
+  · subst hv; unfold asNativeBytes convArg; dsimp only; rw [if_neg (by omega)]; simp [hi]
+  · subst hv; unfold asNativeBytes convArg; dsimp only; rw [if_neg (by omega)]; simp [hi, he]
   · have hc : convArg w vv flags = .ok a := by
       rcases ha with h | ⟨o, h1, h2, h3⟩
       · subst h; rfl
       · subst h1; simp [convArg, h2, h3]
     refine ⟨fun hr hneg => ?_, fun hr => ?_⟩
     · unfold asNativeBytes
+      dsimp only
       rw [if_neg (by omega), hc]
       have hneg' : (Long.ofInt a).neg = decide (a < 0) := rfl
       simp [hr, hneg', hneg]
@@ -505,16 +512,16 @@ theorem asFixedC_spec (w : Bool) (vv : CArg) (size : Nat) (unsigned : Bool) (ty 
   dsimp only
   cases hidx : indexOf w vv with
   | error e =>
-    have := (nativeBytesExact_proven w vv junk size f hlen).2 (by omega)
-    have h2 : asNativeBytes w vv junk size f = (.error e, junk) := by
-      unfold asNativeBytes; rw [if_neg (by omega), hconv, hidx]
+    have h2 : asNativeBytes w (some vv) junk size f = (.error e, junk) := by
+      unfold asNativeBytes; dsimp only; rw [if_neg (by omega), hconv, hidx]
     rw [h2]
   | ok a =>
     have hc : convArg w vv f = .ok a := by rw [hconv, hidx]
     simp only
     by_cases hneg : unsigned = true ∧ a < 0
-    · have h2 : asNativeBytes w vv junk size f = (.error (.valueError "Cannot convert negative int"), junk) := by
+    · have h2 : asNativeBytes w (some vv) junk size f = (.error (.valueError "Cannot convert negative int"), junk) := by
         unfold asNativeBytes
+        dsimp only
         rw [if_neg (by omega), hc]
         have hneg' : (Long.ofInt a).neg = decide (a < 0) := rfl
         simp [hrej, hneg', hneg.1, hneg.2]
@@ -642,9 +649,9 @@ def FromNativeBytesExact2 : Prop :=
     ¬ (rejectNegOf flags = true ∧ a < 0) →
     ((-(2 ^ (8 * n.toNat - 1) : Int) ≤ a ∧ a < 2 ^ (8 * n.toNat - 1) →
         (flags = -1 ∨ flagBit flags 2 = false) →
-        fromNativeBytesC (some (asNativeBytes w (.int a) buffer n flags).2) flags = .ok a) ∧
+        fromNativeBytesC (some (asNativeBytes w (some (.int a)) buffer n flags).2) flags = .ok a) ∧
       (0 ≤ a ∧ a < 2 ^ (8 * n.toNat) →
-        fromUnsignedNativeBytesC (some (asNativeBytes w (.int a) buffer n flags).2) flags = .ok a)))
+        fromUnsignedNativeBytesC (some (asNativeBytes w (some (.int a)) buffer n flags).2) flags = .ok a)))
 
 theorem fromNativeBytesExact2_proven : FromNativeBytesExact2 := by
   refine ⟨fun _ => ⟨rfl, rfl⟩, resolveEndian_false, fun bs flags hall => ?_,

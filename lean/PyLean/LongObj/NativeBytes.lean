@@ -74,13 +74,13 @@ def flagBit (flags : Int) (k : Nat) : Bool := ((flags % 2 ^ 32).toNat).testBit k
 def resolveEndian (flags : Int) : Bool :=
   if flags = -1 ∨ flagBit flags 1 = true then true else flagBit flags 0
 
-/-- `flags == -1 || (flags & Py_ASNATIVEBYTES_UNSIGNED_BUFFER)`, :1394 and :1448. -/
+/-- `flags == -1 || (flags & Py_ASNATIVEBYTES_UNSIGNED_BUFFER)`, :1364 and :1448. -/
 def ubufOf (flags : Int) : Bool := decide (flags = -1) || flagBit flags 2
 
-/-- `flags != -1 && (flags & Py_ASNATIVEBYTES_REJECT_NEGATIVE)`, :1325. -/
+/-- `flags != -1 && (flags & Py_ASNATIVEBYTES_REJECT_NEGATIVE)`, :1317. -/
 def rejectNegOf (flags : Int) : Bool := decide (flags ≠ -1) && flagBit flags 3
 
-/-- `flags != -1 && (flags & Py_ASNATIVEBYTES_ALLOW_INDEX)`, :1313. -/
+/-- `flags != -1 && (flags & Py_ASNATIVEBYTES_ALLOW_INDEX)`, :1305. -/
 def allowIndexOf (flags : Int) : Bool := decide (flags ≠ -1) && flagBit flags 4
 
 /-! ## `PyLong_AsNativeBytes` -/
@@ -96,8 +96,9 @@ def edgeLoop (little : Bool) (n : Nat) : Nat → List Nat → Bool
   | _, [] => true
   | i, b :: bs => if b == edgeByte little n i then edgeLoop little n (i + 1) bs else false
 
-/-- The conversion of the argument, longobject.c:1302-1318: an int as it is, another object
-through `_PyNumber_Index` when `ALLOW_INDEX` is set, else `TypeError`. -/
+/-- The conversion of a non-NULL argument, longobject.c:1302-1315: an int as it is (:1302-1304),
+another object through `_PyNumber_Index` when `ALLOW_INDEX` is set (:1305-1311), else
+`TypeError` (:1312-1315). -/
 def convArg (warnErr : Bool) (vv : CArg) (flags : Int) : Py Int :=
   match vv with
   | .int a => .ok a
@@ -106,9 +107,12 @@ def convArg (warnErr : Bool) (vv : CArg) (flags : Int) : Py Int :=
     else .error (.typeError s!"expect int, got {o.fq}")
 
 /-- `PyLong_AsNativeBytes(vv, buffer, n, flags)`, longobject.c:1282-1463: the return value
-(`.error` for -1 with the exception set) and the buffer afterwards. -/
-def asNativeBytes (warnErr : Bool) (vv : CArg) (buffer : List Nat) (n flags : Int) :
+(`.error` for -1 with the exception set) and the buffer afterwards. `vv` is `none` for NULL. -/
+def asNativeBytes (warnErr : Bool) (vv : Option CArg) (buffer : List Nat) (n flags : Int) :
     Py Int × List Nat :=
+  match vv with
+  | none => (.error (badInternalCall 1293), buffer)                          -- :1292-1295
+  | some vv =>
   if n < 0 then (.error (badInternalCall 1293), buffer)                      -- :1292-1295
   else
   let little := resolveEndian flags                                         -- :1297-1300
@@ -116,11 +120,11 @@ def asNativeBytes (warnErr : Bool) (vv : CArg) (buffer : List Nat) (n flags : In
   | .error e => (.error e, buffer)
   | .ok a =>
     let v := Long.ofInt a
-    if rejectNegOf flags ∧ v.neg then                                        -- :1320-1327
+    if rejectNegOf flags ∧ v.neg then                                        -- :1317-1324
       (.error (.valueError "Cannot convert negative int"), buffer)
     else
     let nn := n.toNat
-    if v.isCompact then                                                      -- :1329-1400
+    if v.isCompact then                                                      -- :1326-1403
       let cv := v.medium
       let cb := lowBytes (cv % 2 ^ 64).toNat 8
       if nn = 0 then (.ok 8, buffer)
@@ -136,7 +140,7 @@ def asNativeBytes (warnErr : Bool) (vv : CArg) (buffer : List Nat) (n flags : In
         let buf := if little then cb ++ List.replicate (nn - 8) fill
           else List.replicate (nn - 8) fill ++ cb.reverse
         (.ok 8, buf)
-    else                                                                     -- :1401-1456
+    else                                                                     -- :1404-1456
       let buf := if nn > 0 then (asByteArrayBuf v buffer little true false).2 else buffer
       let nb := numBits v
       let res := nb / 8 + 1
@@ -169,11 +173,12 @@ def fromUnsignedNativeBytesC (buffer : Option (List Nat)) (flags : Int) : Py Int
 
 /-- `LONG_TO_INT` (longobject.c:6808-6824) and `LONG_TO_UINT` (:6836-6854) with a `size`-byte
 `type`: the return value and `*result` afterwards. `junk` is the uninitialized local
-`value`; `*result` is written only on success (:6822, :6852). -/
+`value`; `*result` is written only on success (:6822, :6852). `obj` is not NULL here (a NULL
+`obj` is the SystemError of `asNativeBytes none`, :1292-1295). -/
 def asFixedC (warnErr : Bool) (vv : CArg) (size : Nat) (unsigned : Bool) (ty : String)
     (junk : List Nat) (result : Int) : Py Unit × Int :=
   let flags : Int := if unsigned then ((3 ||| 4 ||| 8 ||| 16 : Nat) : Int) else ((3 ||| 16 : Nat) : Int)
-  match asNativeBytes warnErr vv junk size flags with
+  match asNativeBytes warnErr (some vv) junk size flags with
   | (.error e, _) => (.error e, result)
   | (.ok bytes, buf) =>
     if bytes > size then (.error (.overflowError s!"Python int too large to convert to C {ty}"), result)

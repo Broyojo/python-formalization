@@ -9,7 +9,9 @@ users of ctypes.pythonapi. The argument is an int, a bool, an int subclass, or a
 whose __index__ returns an int, an int subclass (under warnings "ignore" and "error"), a
 non-int, or raises, or that has no __index__. Buffers start with random bytes, so bytes
 the C code does not write are seen. Values: 0, +-1, +-2**k and +-1 around them for every
-k near a byte, digit or C-type boundary, and huge ints.
+k near a byte, digit or C-type boundary, and huge ints. PyLong_AsNativeBytes also gets NULL.
+int.__sizeof__ runs on int, bool, a Python subclass, and C subclasses of int whose
+tp_basicsize/tp_itemsize differ from int's; each case carries every class's layout.
 """
 
 import ctypes
@@ -29,6 +31,9 @@ def cfunc(name, restype, argtypes):
 
 AS_NATIVE = cfunc("PyLong_AsNativeBytes", ctypes.c_ssize_t,
                   [ctypes.py_object, ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_int])
+# The same function with a raw pointer first argument, to pass vv == NULL.
+AS_NATIVE_P = cfunc("PyLong_AsNativeBytes", ctypes.c_ssize_t,
+                    [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_int])
 FROM_NATIVE = cfunc("PyLong_FromNativeBytes", ctypes.py_object, [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int])
 FROM_UNATIVE = cfunc("PyLong_FromUnsignedNativeBytes", ctypes.py_object,
                      [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int])
@@ -44,6 +49,36 @@ for (_size, _u), (_name, _ct) in {(4, False): ("PyLong_AsInt32", ctypes.c_int32)
 
 class MyInt(int):
     pass
+
+
+class _Slot(ctypes.Structure):
+    _fields_ = [("slot", ctypes.c_int), ("pfunc", ctypes.c_void_p)]
+
+
+class _Spec(ctypes.Structure):
+    _fields_ = [("name", ctypes.c_char_p), ("basicsize", ctypes.c_int), ("itemsize", ctypes.c_int),
+                ("flags", ctypes.c_uint), ("slots", ctypes.POINTER(_Slot))]
+
+
+_SLOTS = (_Slot * 1)(_Slot(0, None))
+_FROM_SPEC = cfunc("PyType_FromSpecWithBases", ctypes.py_object, [ctypes.POINTER(_Spec), ctypes.py_object])
+_SPECS = []
+
+
+def c_subclass(basic, item):
+    """A C-level subclass of int with tp_basicsize `basic` and tp_itemsize `item` (0 inherits
+    int's), which a Python class statement cannot make: there every subclass keeps 24/4."""
+    spec = _Spec(b"longobj_diff.Big%d_%d" % (basic, item), basic, item,
+                 (1 << 18) | (1 << 10), _SLOTS)  # Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE
+    _SPECS.append(spec)
+    return _FROM_SPEC(ctypes.byref(spec), (int,))
+
+
+SIZEOF_CLASSES = {"int": int, "MyInt": MyInt, "bool": bool}
+for _b, _i in [(40, 0), (64, 4), (24, 8), (32, 4), (48, 2)]:
+    _t = c_subclass(_b, _i)
+    SIZEOF_CLASSES[_t.__name__] = _t
+LAYOUT = [[n, t.__basicsize__, t.__itemsize__] for n, t in SIZEOF_CLASSES.items()]
 
 
 class Idx:
@@ -125,7 +160,7 @@ def gen_case(rng):
                     + ["int_ident"] * 2)
     c = {"mod": "longobj", "fn": fn}
     if fn == "int_ident":
-        c["cls"] = rng.choice(["int", "int", "MyInt", "bool"])
+        c["cls"] = rng.choice(["int", "int", "MyInt", "bool"] + [n for n in SIZEOF_CLASSES if n.startswith("Big")])
         if c["cls"] == "bool":
             a = rng.choice([0, 1])
         else:
@@ -134,10 +169,12 @@ def gen_case(rng):
                             rng.randrange(-10, 1100), rng.getrandbits(rng.choice([8, 40, 200]))])
             a = rng.choice([a, -a])
         c["a"] = a
-        c["meth"] = rng.choice(["int", "trunc", "real", "getnewargs", "ratio", "sizeof"])
+        c["meth"] = rng.choice(["int", "trunc", "real", "getnewargs", "ratio", "sizeof", "sizeof"])
+        if c["meth"] == "sizeof":
+            c["layout"] = LAYOUT
         return c
     if fn == "nb_as_native":
-        c["obj"] = gen_obj(rng)
+        c["obj"] = gen_obj(rng) if rng.random() < 0.93 else {"kind": "null", "py": "null"}
         n = rng.choice([0, 0, 1, 2, 3, 4, 5, 7, 8, 9, 12, 16, 17, 32, 33, -1, -(1 << 63),
                         rng.randrange(1, 40)])
         a = c["obj"].get("a", 0)
@@ -186,11 +223,13 @@ def run_python(c):
         with warnings.catch_warnings():
             warnings.simplefilter("error" if c.get("warn_err") else "ignore", DeprecationWarning)
             if fn == "nb_as_native":
-                obj = build_obj(c["obj"])
                 n = c["n"]
                 buf = (ctypes.c_ubyte * max(n, 1))(*c["buf"]) if n > 0 else None
                 try:
-                    r = AS_NATIVE(obj, buf, n, c["flags"])
+                    if c["obj"]["kind"] == "null":
+                        r = AS_NATIVE_P(None, buf, n, c["flags"])
+                    else:
+                        r = AS_NATIVE(build_obj(c["obj"]), buf, n, c["flags"])
                 except Exception as e:
                     return exc_out(e, list(buf)[:n] if n > 0 else [])
                 return ["ok", r, list(buf)[:n] if n > 0 else []]
@@ -215,7 +254,7 @@ def run_python(c):
                 return ["ok", r, None]
             if fn == "int_ident":
                 a = c["a"]
-                x = {"int": lambda: int(str(a)), "MyInt": lambda: MyInt(a), "bool": lambda: bool(a)}[c["cls"]]()
+                x = int(str(a)) if c["cls"] == "int" else SIZEOF_CLASSES[c["cls"]](a)
 
                 def kind(r):
                     # the cached small int first: an exact small receiver is that object

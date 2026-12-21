@@ -63,10 +63,17 @@ def getNewArgsR (r : IntRecv) : List IntRef := [pyLongCopy (.ofInt r.val)]
 cached 1 of `_PyLong_GetOne()`. -/
 def asIntegerRatioR (r : IntRecv) : IntRef × IntRef := (longLongR r, .small 1)
 
-/-- `int___sizeof___impl`, longobject.c:6274-6281: `tp_basicsize + tp_itemsize * ndigits`
-of the receiver's class, `ndigits = Py_MAX(_PyLong_DigitCount(self), 1)`. -/
-def sizeofR (basic item : Nat) (r : IntRecv) : Nat :=
-  basic + item * max (Long.ofInt r.val).ds.length 1
+/-- The layout of each class: `layout t = (t->tp_basicsize, t->tp_itemsize)`. A class's
+layout is any pair: a C subclass of int may declare a larger basic size or another item
+size (`PyType_FromSpecWithBases` accepts both). -/
+abbrev TypeLayout := TypeRef → Nat × Nat
+
+/-- `int___sizeof___impl`, longobject.c:6274-6281: `ndigits = Py_MAX(_PyLong_DigitCount(self), 1)`
+(:6279), then `Py_TYPE(self)->tp_basicsize + Py_TYPE(self)->tp_itemsize * ndigits` (:6280),
+both sizes read from the receiver's own class `r.cls`. -/
+def sizeofR (layout : TypeLayout) (r : IntRecv) : Nat :=
+  let ndigits := max (Long.ofInt r.val).ds.length 1
+  (layout r.cls).1 + (layout r.cls).2 * ndigits
 
 /-- `long_subtype_new(type, x, obase)`, longobject.c:6026-6059, for a strict subclass
 `type`: `long_new_impl(&PyLong_Type, x, obase)` (:6033-6035, its failure returned), then a
@@ -132,8 +139,8 @@ theorem pyLongCopy_ofInt (v : Int) :
 class is `int`; otherwise an exact int of the same value, which is the cached object exactly
 for -5 <= v < 1025 and a new object otherwise. `__getnewargs__` always copies, so for an
 exact int outside the cache it is not `self`. `as_integer_ratio` is `(long_long(self), 1)`
-with the cached 1. `__sizeof__` is the class's basic size plus one item per 30-bit digit,
-at least one. -/
+with the cached 1. `__sizeof__` is the `tp_basicsize` of the receiver's own class plus its
+`tp_itemsize` per 30-bit digit, at least one digit, for every layout of every class. -/
 def IntIdentityExact : Prop :=
   ∀ r : IntRecv,
     (longLongR r).value r = r.val ∧ (longLongR r).cls r = .int ∧
@@ -143,7 +150,8 @@ def IntIdentityExact : Prop :=
     longLongMethR r = longLongR r ∧ longLongGetterR r = longLongR r ∧
     getNewArgsR r = [if -5 ≤ r.val ∧ r.val < 1025 then .small r.val else .fresh .int r.val] ∧
     asIntegerRatioR r = (longLongR r, .small 1) ∧
-    (∀ basic item, sizeofR basic item r = basic + item * max (digitCount r.val.natAbs) 1)
+    (∀ layout : TypeLayout,
+      sizeofR layout r = (layout r.cls).1 + (layout r.cls).2 * max (digitCount r.val.natAbs) 1)
 
 theorem intIdentityExact_proven : IntIdentityExact := by
   intro ⟨cls, v⟩
@@ -156,7 +164,7 @@ theorem intIdentityExact_proven : IntIdentityExact := by
     · by_cases h1 : -5 ≤ v
       · simp [h, h1, show ¬ v < 1025 by omega]
       · simp [h, h1]
-  refine ⟨?_, ?_, ?_, fun hn => ?_, rfl, rfl, ?_, rfl, fun basic item => ?_⟩
+  refine ⟨?_, ?_, ?_, fun hn => ?_, rfl, rfl, ?_, rfl, fun layout => ?_⟩
   · unfold longLongR
     by_cases h : cls = .int
     · simp [h, IntRef.value]

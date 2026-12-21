@@ -13,10 +13,12 @@ namespace PyLean.LongObj
 
 open Lean PyLean PyLean.Diff
 
-def getCArg (j : Json) : Except String CArg := do
+/-- The argument; `none` is NULL (`"kind": "null"`). -/
+def getCArgO (j : Json) : Except String (Option CArg) := do
   let o ← field j "obj"
   match ← getStr o "kind" with
-  | "int" => return .int (← getInt o "a")
+  | "null" => return none
+  | "int" => return some (.int (← getInt o "a"))
   | "other" =>
     let idx ← field o "idx"
     let nb : Option (Py IdxRet) ← match idx with
@@ -27,8 +29,23 @@ def getCArg (j : Json) : Except String CArg := do
         | "int" => pure (some (.ok (.int (← getInt v "a") (← getBool v "exact") (← getStr v "fq"))))
         | "other" => pure (some (.ok (.other (← getStr v "fq"))))
         | _ => throw "bad idx"
-    return .other ⟨← getStr o "tp", ← getStr o "fq", nb⟩
+    return some (.other ⟨← getStr o "tp", ← getStr o "fq", nb⟩)
   | _ => throw "bad obj"
+
+def getCArg (j : Json) : Except String CArg := do
+  match ← getCArgO j with
+  | some a => return a
+  | none => throw "NULL argument not expected here"
+
+/-- The class layouts of the case, `[[name, tp_basicsize, tp_itemsize], ...]`, as a
+`TypeLayout` (`int` is named "int", a subclass by its name). -/
+def getLayout (j : Json) : Except String TypeLayout := do
+  let rows ← (← field j "layout").getArr?
+  let tbl ← rows.toList.mapM fun row => do
+    return ((← (← row.getArrVal? 0).getStr?), (← (← row.getArrVal? 1).getNat?),
+      (← (← row.getArrVal? 2).getNat?))
+  let name : TypeRef → String := fun | .int => "int" | .sub n => n
+  return fun t => ((tbl.find? (·.1 = name t)).map (·.2)).getD (0, 0)
 
 def encCOut {α : Type} (enc : α → Json) (r : Py α) (extra : Json) : Json :=
   match r with
@@ -56,11 +73,11 @@ def runNative (fn : String) (j : Json) : Option (Except String Json) :=
       | "real" => pure (encRef r (longLongGetterR r))
       | "getnewargs" => pure (Json.arr ((getNewArgsR r).map (encRef r)).toArray)
       | "ratio" => pure (Json.arr #[encRef r (asIntegerRatioR r).1, encRef r (asIntegerRatioR r).2])
-      | "sizeof" => pure (toJson (sizeofR 24 4 r))
+      | "sizeof" => do pure (toJson (sizeofR (← getLayout j) r))
       | m => throw s!"unknown meth {m}"
     return encPy id (.ok out)
   | "nb_as_native" => some do
-    let vv ← getCArg j
+    let vv ← getCArgO j
     let buf ← (← (← field j "buf").getArr?).toList.mapM (fun v => v.getNat?)
     let r := asNativeBytes (← getBool j "warn_err") vv buf (← getInt j "n") (← getInt j "flags")
     return encPy id (.ok (encCOut toJson r.1 (toJson r.2)))
