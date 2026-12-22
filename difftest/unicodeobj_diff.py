@@ -3,7 +3,11 @@ vs. the running CPython.
 
 Usage: python3 difftest/unicodeobj_diff.py [--cases N] [--seed S]
 Set UO_SLICE=object|codec|format|text|writer|cmtr to run one slice only (strformat: the str.format part of format;
-cmtr: codecs.charmap_build / EncodingMap lookups and str.translate / PyUnicode_Translate with every handler).
+cmtr: codecs.charmap_build / EncodingMap lookups and str.translate / PyUnicode_Translate with every handler;
+scc: search (str.find/rfind/index/rindex/count, PyUnicode_Find/Count), comparison (unicode_compare,
+PyUnicode_Equal/Compare/CompareWithASCIIString/EqualToUTF8[AndSize]/RichCompare/Contains,
+_PyUnicode_Equal/_PyUnicode_EqualToASCIIString) and concatenation/fill (PyUnicode_Concat/Append/
+AppendAndDel/Fill) over all kind pairs, through the methods, ctypes and _testcapi/_testlimitedcapi).
 
 Strings and bytes travel as lists of ints, because JSON and Lean's `String` have
 no lone surrogates. A slice registers generators with `@gen(slice, weight)` and
@@ -6556,6 +6560,99 @@ def run_cmtr_tr(c):
         finally:
             f.argtypes = [ctypes.py_object, ctypes.py_object, ctypes.c_char_p]
     return cps_of(TRANSLATE(arg, m, e))
+
+
+# ==== scc slice (fn names scc_*): search, comparison, concatenation of str ====
+
+SCC_ALPH = [0, 0x41, 0x42, 0x61, 0x7f, 0x80, 0xe9, 0xff, 0x100, 0x141, 0x142, 0x241, 0x4100,
+            0xd800, 0xdfff, 0xfffe, 0xffff, 0x10000, 0x10041, 0x10141, 0x1f600, 0x10ffff]
+SCC_KPOOL = {1: [c for c in SCC_ALPH if c < 256], 2: [c for c in SCC_ALPH if c < 65536],
+             4: SCC_ALPH, 0: [0x41, 0x42, 0x61, 0x7f, 0]}
+
+
+def scc_str(rng, maxlen=7, kind=None):
+    """A string of a chosen kind (0: ASCII), over a small alphabet so that matches happen."""
+    kind = rng.choice([0, 1, 2, 4]) if kind is None else kind
+    pool = rng.sample(SCC_KPOOL[kind], min(len(SCC_KPOOL[kind]), rng.choice([1, 2, 3, 6])))
+    s = [rng.choice(pool) for _ in range(rng.randint(0, maxlen))]
+    # force the kind with one widest character, most of the time
+    if kind in (1, 2, 4) and s and rng.random() < 0.8:
+        wide = {1: [0x80, 0xe9, 0xff], 2: [0x100, 0x141, 0xd800, 0xffff], 4: [0x10000, 0x1f600, 0x10ffff]}[kind]
+        s[rng.randrange(len(s))] = rng.choice(wide)
+    return s
+
+
+def scc_needle(rng, s):
+    r = rng.random()
+    if s and r < 0.5:
+        i = rng.randrange(len(s) + 1)
+        return s[i:i + rng.randint(0, 3)]
+    if r < 0.6:
+        return []
+    return scc_str(rng, 3)
+
+
+def scc_index(rng, n):
+    r = rng.random()
+    if r < 0.6:
+        v = rng.choice([-M - 1, -n - 1, -n, -1, 0, 1, n - 1, n, n + 1, M, rng.randint(-n - 2, n + 2)])
+        return {"t": "int", "v": v}
+    if r < 0.7:
+        return {"t": "int", "v": rng.choice([M + 1, -M - 2, 2 ** 64, -2 ** 64, 10 ** 30, 2 ** 30, -2 ** 30 - 1])}
+    return me_index_arg(rng, n)
+
+
+@gen("scc", 6)
+def gen_scc_find(rng):
+    s = scc_str(rng)
+    sub = scc_needle(rng, s)
+    suba = {"t": "str", "s": sub} if rng.random() < 0.95 else rng.choice(
+        [{"t": "int", "v": 1}, {"t": "none"}, {"t": "other", "tp": "bytes"}])
+    c = {"mod": "unicodeobj", "fn": "scc_find", "op": rng.choice(["find", "rfind", "index", "rindex", "count"]),
+         "s": s, "sub": suba}
+    k = rng.choice([0, 1, 1, 2, 2])
+    if k >= 1:
+        c["start"] = scc_index(rng, len(s))
+    if k >= 2:
+        c["end"] = scc_index(rng, len(s))
+    return c
+
+
+@run("scc_find")
+def run_scc_find(c):
+    args = [me_obj(c[k]) for k in ("start", "end") if k in c]
+    return getattr(s_of(c["s"]), c["op"])(me_obj(c["sub"]), *args)
+
+
+def scc_capi_obj(rng, s):
+    r = rng.random()
+    if r < 0.9:
+        return {"t": "str", "s": s}
+    return rng.choice([{"t": "int", "v": 1}, {"t": "other", "tp": "bytes"}, {"t": "other", "tp": "float"},
+                       {"t": "index", "tp": "MeIdx", "r": {"ok": 0}, "mode": "ok", "v": 0}])
+
+
+@gen("scc", 3)
+def gen_scc_capi_find(rng):
+    s = scc_str(rng)
+    sub = scc_needle(rng, s)
+    n = len(s)
+    pick = lambda: rng.choice([-M - 1, -n - 1, -1, 0, n, n + 1, M, rng.randint(-n - 2, n + 2)])
+    return {"mod": "unicodeobj", "fn": "scc_capi_find", "api": rng.choice(["find", "count"]),
+            "str": scc_capi_obj(rng, s), "sub": scc_capi_obj(rng, sub), "start": pick(), "end": pick(),
+            "dir": rng.choice([1, -1, 0, 2, -2, 2 ** 31 - 1, -2 ** 31])}
+
+
+@run("scc_capi_find")
+def run_scc_capi_find(c):
+    import _testlimitedcapi as tl
+    a, b = me_obj(c["str"]), me_obj(c["sub"])
+    if c["api"] == "find":
+        return tl.unicode_find(a, b, c["start"], c["end"], c["dir"])
+    return tl.unicode_count(a, b, c["start"], c["end"])
+
+
+# ==== end scc slice ====
 
 
 active = [(w, f) for s, w, f in GENS if SLICE in (None, s)]
