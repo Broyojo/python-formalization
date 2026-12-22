@@ -2250,7 +2250,9 @@ set-sym-diff-body	proven	Objects/setobject.c	set_symmetric_difference_impl,set_x
 set-issubset-superset-body	proven	Objects/setobject.c	set_issubset_impl,set_issuperset_impl
 set-issuperset-iter-refines	proven	Objects/setobject.c	set_issuperset_impl
 set-richcompare-body	proven	Objects/setobject.c	set_richcompare
-set-add-body	proven	Objects/setobject.c	set_add_impl,_PySet_AddTakeRef,set_add_entry
+set-add-entry-body	proven	Objects/setobject.c	set_add_entry
+set-add-takeref-body	proven	Objects/setobject.c	_PySet_AddTakeRef
+set-add-body	proven	Objects/setobject.c	set_add_impl
 set-remove-discard-body	proven	Objects/setobject.c	set_remove_impl,set_discard_impl
 set-repr-body	proven	Objects/setobject.c	set_repr_lock_held,set_repr
 set-sizeof-body	proven	Objects/setobject.c	set___sizeof___impl
@@ -2258,7 +2260,8 @@ set-reduce-body	proven	Objects/setobject.c	set___reduce___impl
 setiter-reduce-body	proven	Objects/setobject.c	setiter_reduce
 frozenset-maybe-untrack-body	proven	Objects/setobject.c	_PyFrozenSet_MaybeUntrack
 set-construct-body	proven	Objects/setobject.c	make_new_set_untracked,make_new_set,make_new_set_basetype_untracked,make_new_set_basetype,make_new_frozenset,frozenset_new,frozenset_vectorcall,set_new,set_init,set_vectorcall,PySet_New,PyFrozenSet_New,frozenset_copy_impl
-set-capi-body	proven	Objects/setobject.c	PySet_Size,PySet_Clear,_PySet_ClearInternal,set_clear_impl,PySet_Contains,PySet_Discard,_PySet_NextEntry,_PySet_NextEntryRef,PySet_Pop,_PySet_Update
+set-clear-body	proven	Objects/setobject.c	set_clear_impl,_PySet_ClearInternal
+set-capi-body	proven	Objects/setobject.c	PySet_Size,PySet_Clear,PySet_Contains,PySet_Discard,_PySet_NextEntry,_PySet_NextEntryRef,PySet_Pop,_PySet_Update
 set-update-body	proven	Objects/setobject.c	set_update_dict_lock_held,set_update_lock_held,set_update_local,set_update_internal,set_update_impl
 longobj-normalize	proven	Objects/longobject.c	long_normalize
 longobj-from-stwodigits	proven	Objects/longobject.c	_PyLong_FromSTwoDigits,_PyLong_FromMedium,_PyLong_FromLarge,is_medium_int

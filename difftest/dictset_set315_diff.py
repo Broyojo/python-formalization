@@ -5,7 +5,7 @@ Usage: python3 difftest/dictset_set315_diff.py [--cases N] [--seed S]
 Scenarios as in dictset_diff.py (same pool, slots, digest and Lean handler), with operations that
 reach what the older generator does not: the number slots called directly with operands that are
 not sets (`NotImplemented`), rich comparison with any operand, `repr`, `__sizeof__`,
-`__reduce__`, `set.add`, `frozenset(...)`/`set(...)`/`set.__init__` with 0-2 arguments and
+`__reduce__`, `set.add` (with the change in `sys.getrefcount(key)`), `frozenset(...)`/`set(...)`/`set.__init__` with 0-2 arguments and
 keywords, whether the new frozenset is tracked by the GC (`_PyFrozenSet_MaybeUntrack`),
 `_PySet_NextEntryRef` and `_PySet_Update`, the set iterator, and set subclass and frozendict
 operands.
@@ -52,7 +52,7 @@ def arg5(rng, n, s=None):
     return ["n"]
 
 
-def op5(rng, n, mt):
+def op5(rng, n, mt, imm):
     k = lambda: rng.randrange(n)
     s = rng.choice([0, 0, 1])
     o = rng.random()
@@ -66,7 +66,8 @@ def op5(rng, n, mt):
     if o < 0.50:
         return [rng.choice(["s5_repr", "s5_sizeof", "s5_reduce"]), rng.randrange(3)]
     if o < 0.62:
-        return ["s5_add", s, k()]
+        j = k()
+        return ["s5_add", s, j, j in imm]
     nargs = rng.choice([0, 1, 1, 1, 1, 2])
     kw = rng.random() < 0.15
     if o < 0.78:
@@ -90,7 +91,10 @@ def gen_case(rng):
     else:
         D.mixed_pool(pool, rng)
     n = len(pool.specs)
-    mt = [s["u"] for s, o in zip(pool.specs, (D.build(s) for s in pool.specs)) if may_track(o)]
+    objs = [D.build(s) for s in pool.specs]
+    mt = [s["u"] for s, o in zip(pool.specs, objs) if may_track(o)]
+    # Immortal pool objects (small ints, bools): sys.getrefcount says nothing about them.
+    imm = {i for i, o in enumerate(objs) if sys._is_immortal(o)}
     SAFE[0] = [s["u"] for s in pool.specs
                if s["hk"] == 0 and not s["r"] and s["py"][0] in ("int", "str", "float", "bool")]
     ops = []
@@ -98,7 +102,7 @@ def gen_case(rng):
     for _ in range(rng.randint(5, 60)):
         r = rng.random()
         if r < 0.55:
-            ops.append(op5(rng, n, mt))
+            ops.append(op5(rng, n, mt, imm))
         elif r < 0.80:
             ops.append(D.set_op(rng, n))
         elif r < 0.90:
@@ -157,10 +161,19 @@ class Runner5(D.Runner):
         if name == "s5_reduce":
             r = s.__reduce__()
             assert len(r) == 3 and len(r[1]) == 1
-            return [r[0].__name__, self.Es(r[1][0]), r[2]]
+            return [r[0].__name__, [self.Es(a) for a in r[1]],
+                    None if r[2] is None else "state"]
         if name == "s5_add":
-            s.add(self.pool[op[2]])
-            return None
+            # set_add_entry takes its own reference: +1 when the key is stored, 0 when the set
+            # already holds an equal key.
+            x = self.pool[op[2]]
+            assert sys._is_immortal(x) == op[3]
+            if op[3]:
+                s.add(x)
+                return None
+            r0 = sys.getrefcount(x)
+            s.add(x)
+            return sys.getrefcount(x) - r0
         args = [self.set_arg(a) for a in op[2]]
         kw = {"x": 1} if op[3] else {}
         if name == "s5_fnew":

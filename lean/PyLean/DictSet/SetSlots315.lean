@@ -64,14 +64,73 @@ def setReprLockHeld (enter : Py Bool) (krepr : K → Py String) (so : SetObj K) 
 `set_len`, then `setiter_iternext` to the end. Nothing in it runs Python code. -/
 def setAsList (so : SetObj K) : Py (List K) := (setiterToList so (setIterNew so)).1
 
-/-- `set___reduce___impl` (:2710-2731): `keys = PySequence_List(so)` (which runs the type's
-`__iter__`: `iterKeys`), then `args = (keys,)`, then `state = _PyObject_GetState(so)` (`__getstate__`,
-Python code in general: `getState`); the result is `(type(so), (keys,), state)`, here
-`(keys, state)`. A failure of either is the result, and `getState` does not run when the keys fail. -/
-def setReduce {S : Type} (iterKeys : SM K (List K)) (getState : SM K S) : SM K (List K × S) := do
-  let keys ← iterKeys
-  let state ← getState
-  return (keys, state)
+/-- How `_PyObject_GetState(so)` (`Objects/typeobject.c:8126-8130`, `object_getstate(obj, 0)`,
+:8103-8124) runs for this set. `custom call`: the `__getstate__` that `PyObject_GetAttr` finds
+(:8108-8111) is not `object.__getstate__` bound to `so` (:8112-8114), so it is called with no
+arguments (:8120), Python code with any effect and any result (a failed lookup is a `call` that
+fails). `dflt dict slots`: `object_getstate_default(so, 0)` (:7978-8101), where `required = 0` skips
+both `cannot pickle` checks (:7984, :8008): `dict` is the instance `__dict__` when
+`_PyObject_IsInstanceDictEmpty` says it is not empty (:7991-7999), and `slots` is
+`_PyType_GetSlotNames` and the walk over `__slotnames__` (:8001-8098), Python code (`copyreg`) that
+may fail, giving the dict of the slot attributes found, `none` when there are no slot names or none
+of them is set (:8031, :8084). Scope: a
+`__getattribute__` override that answers `object.__getstate__` but has other effects is not modelled. -/
+inductive GetStateHow (K S : Type) where
+  | custom (call : SM K S)
+  | dflt (dict : Option S) (slots : SM K (Option S))
+
+/-- The `state` of `__reduce__`: what a custom `__getstate__` returned; `None` (:7991); the instance
+dict (:7995); or the pair `(state, slots)` of `_PyTuple_FromPair` (:8087), `state` being `None` or
+the dict. -/
+inductive ReduceState (S : Type) where
+  | value (v : S)
+  | none
+  | dict (d : S)
+  | withSlots (dict : Option S) (slots : S)
+  deriving Repr, DecidableEq
+
+/-- `_PyObject_GetState(so)`, as `GetStateHow` describes it. -/
+def objectGetState {S : Type} : GetStateHow K S → SM K (ReduceState S)
+  | .custom call => do
+    let v ← call
+    return .value v
+  | .dflt dict slots => do
+    let sl ← slots
+    match sl with
+    | some s => return .withSlots dict s
+    | none =>
+      match dict with
+      | some d => return .dict d
+      | none => return .none
+
+/-- The tuple `set.__reduce__` returns: `(type(so), (keys,), state)`. `type` is the type's name
+(classes by identity: a metaclass that overrides `__eq__` or `__repr__` is out of scope); `args` is
+the 1-tuple `(keys,)`. -/
+structure SetReduceResult (K S : Type) where
+  type : String
+  args : List (List K)
+  state : ReduceState S
+  deriving Repr, DecidableEq
+
+/-- `set___reduce___impl` (:2710-2731). `keys = PySequence_List(so)` (:2716): `iterOverride` is
+`none` for a type that keeps `set`'s `__iter__` (and `__len__`, which `PySequence_List` asks for a
+length hint), and then it is `setAsList` of the set as it is now, running no Python code; `some it`
+is an overriding `__iter__` listed to the end, Python code with any effect and any keys. Its failure
+is the result (:2717-2718). `args = PyTuple_Pack(1, keys)` (:2719, its `MemoryError` not modelled);
+`state = _PyObject_GetState(so)` (:2722), whose failure is the result (:2723-2724); then
+`PyTuple_Pack(3, Py_TYPE(so), args, state)` (:2725), the type read from the object as the state
+call left it. Scope: a `__class__` assignment is not in `SetObj`, so `tname` is the type. -/
+def setReduce {S : Type} (iterOverride : Option (SM K (List K))) (gs : GetStateHow K S) :
+    SM K (SetReduceResult K S) := do
+  let keys ← match iterOverride with
+    | none => do
+      let so ← M.get
+      M.lift (setAsList so)
+    | some it => it
+  let args := [keys]
+  let state ← objectGetState gs
+  let so ← M.get
+  return { type := so.tname, args := args, state := state }
 
 /-- `_PyFrozenSet_MaybeUntrack` (:1410-1428): whether it calls `_PyObject_GC_UNTRACK(op)`. Only an
 exact frozenset (`PyFrozenSet_CheckExact`, :1415) is considered, and the `set_next` walk stops at
@@ -84,6 +143,94 @@ def untrackScan (mayTrack : K → Bool) : List (K × Int) → Bool
 def frozensetMaybeUntrack (mayTrack : K → Bool) (op : SetObj K) : Bool :=
   if !op.frozenExact then false
   else untrackScan mayTrack (setEntries op)
+
+/-! ### References to the key
+
+`set_add_entry_takeref` takes over the reference it is handed: it stores it in a slot or drops it
+with `Py_DECREF(key)`. Which of the two happens is visible from Python as `sys.getrefcount(key)`
+(a key the set already holds, or a failing comparison, leaves the count where it was after
+`s.add(key)`; a new key raises it by one), and it is what separates `set_add_entry` (which first
+takes a new reference, `Py_NewRef`) from `_PySet_AddTakeRef` (which steals the caller's). `RM` runs
+the set model with a count beside it: the references to the key that the call has taken (+1) or
+dropped (-1), the ones the table holds included. -/
+
+/-- The set model's state with the count of references to the key taken (+1) or dropped (-1). -/
+abbrev RM (K : Type) := M (SetObj K × Int)
+
+namespace RM
+/-- A step of the set model that does not touch the key's references. -/
+def liftS {α : Type} (m : SM K α) : RM K α := fun p =>
+  match m p.1 with
+  | (x, s') => (x, (s', p.2))
+/-- `Py_INCREF(key)` (`d = 1`) or `Py_DECREF(key)` (`d = -1`). -/
+def ref (d : Int) : RM K Unit := fun p => (.ok (), (p.1, p.2 + d))
+/-- Run from a count of 0 and pair the result with the count it ends at (an exception forgets it). -/
+def withCount {α : Type} (m : RM K α) : SM K (α × Int) := fun s =>
+  match m (s, 0) with
+  | (.ok a, (s', d)) => (.ok (a, d), s')
+  | (.error e, (s', _)) => (.error e, s')
+end RM
+
+section
+variable [DecidableEq K] (P : Proto K (SetObj K))
+
+/-- `set_add_entry_takeref` (:252-335) with the reference it is handed followed: the walk of
+`setAddEntryAux` (the same `addOuter`, restarts and stores), and `Py_DECREF(key)` at
+`comparison_error` (:332-334), the walk's exception, and at `found_active` (:328-330). A key stored
+in a slot (:314-317, :319-323) keeps the reference, also when the resize after it fails (:324-326). -/
+def setAddEntryTakerefRC (key : K) (hash : Int) : Nat → RM K Unit
+  | 0 => M.throw .modelFuel
+  | restarts + 1 => do
+    let so ← RM.liftS M.get
+    let u := toU64 hash
+    let r ← M.tryCatch (RM.liftS (addOuter P key hash (setProbeFuel so.mask) (u &&& so.mask) u so.mask none))
+      fun e => do
+        RM.ref (-1)
+        M.throw e
+    match r with
+    | .active => RM.ref (-1)
+    | .restart => setAddEntryTakerefRC key hash restarts
+    | .next _ _ => M.unreachable
+    | .unused slot freeslot mask =>
+      let so ← RM.liftS M.get
+      match freeslot with
+      | none =>
+        let so' := { so.storeAt slot (.active key hash) with
+          fill := so.fill + 1
+          used := so.used + 1 }
+        RM.liftS (M.put so')
+        if so'.fill * 5 < mask * 3 then return ()
+        RM.liftS setGrow
+      | some fs =>
+        match so.mem fs with
+        | .dummy =>
+          RM.liftS (M.put { so.storeAt fs (.active key hash) with used := so.used + 1 })
+        | _ => setAddEntryTakerefRC key hash restarts
+
+/-- `set_add_entry` (:337-343): `set_add_entry_takeref(so, Py_NewRef(key), hash)` (:342): a new reference
+(+1), which the walk then stores or drops, so the caller's own is never consumed. -/
+def setAddEntryNewRef (key : K) (hash : Int) : RM K Unit := do
+  RM.ref 1
+  setAddEntryTakerefRC P key hash 256
+
+/-- `_PySet_AddTakeRef` (:361-373), what `BUILD_SET` and `SET_ADD` (`{x for ...}`) call with a
+reference they hand over: `_PyObject_HashFast(key)`, Python code whose effect stands; on failure
+`set_unhashable_type(key)` and `Py_DECREF(key)`, dropping the stolen reference (:364-369);
+otherwise `set_add_entry_takeref` with that reference, no new one taken (:370-372). -/
+def pySetAddTakeRef (key : K) : RM K Unit := do
+  let hash ← M.tryCatch (RM.liftS (P.hashM key)) fun e => do
+    RM.ref (-1)
+    M.throw (setUnhashableType P key e)
+  setAddEntryTakerefRC P key hash 256
+
+/-- `set_add_key` (:600-609) as `set_add_impl` reaches it: the hash (`setHashKey`, its failure
+`set_unhashable_type`'s exception, :603-607), then `set_add_entry`, which takes its own reference
+(:608). -/
+def setAddKeyRC (key : K) : RM K Unit := do
+  let hash ← RM.liftS (setHashKey P key)
+  setAddEntryNewRef P key hash
+
+end
 
 section
 variable [DecidableEq K] (P : Proto K (SetObj K))
@@ -177,8 +324,12 @@ def setRichcompareSlot (w : SetArg K) (op : CmpOp) (id : Nat) : SM K (Option Boo
 
 /-! ### `set.add`, `set.remove`, `set.discard` -/
 
-/-- `set_add_impl` (:2535-2542): `set_add_key`, then `None`. -/
-def setAddImpl (key : K) : SM K Unit := setAddKey P key
+/-- `set_add_impl` (:2535-2542): `set_add_key(so, key)` (`setAddKeyRC`, which takes its own
+reference to the key and leaves the caller's alone, :2539); a failure is the result (`return NULL`,
+:2540), otherwise `None` (:2541). -/
+def setAddImplRC (key : K) : RM K Unit := do
+  setAddKeyRC P key
+  return ()
 
 /-! ### Construction -/
 
@@ -213,8 +364,9 @@ def frozensetNew (mayTrack : K → Bool) (exactType kwCheck : Bool) (shell : Set
     | [a] => makeNewFrozenset P mayTrack exactType shell (some a)
     | _ => .error (.typeError s!"{shell.tname} expected at most 1 argument, got {args.length}")
 
-/-- `frozenset_vectorcall` (:1466-1481), `frozenset(...)` itself: `_PyArg_NoKwnames`, then
-`_PyArg_CheckPositional("frozenset", nargs, 0, 1)`, then `make_new_frozenset(frozenset, iterable)`. -/
+/-- `frozenset_vectorcall` (:1466-1481), `frozenset(...)` itself: `_PyArg_NoKwnames` (:1470-1472),
+then `_PyArg_CheckPositional("frozenset", nargs, 0, 1)` (:1474-1477), then
+`make_new_frozenset(frozenset, nargs ? args[0] : NULL)` (:1479-1480). -/
 def frozensetVectorcall315 (mayTrack : K → Bool) (id : Nat) (args : List (SetArg K)) (hasKw : Bool) :
     Py (SetObj K × Bool) :=
   let shell : SetObj K := { ident := id, frozen := true, tname := "frozenset" }
@@ -259,12 +411,13 @@ def setTypeCall (shell : SetObj K) (args : List (SetArg K)) (hasKw : Bool) : Py 
   | .error e => .error e
   | .ok so => runNew (setInit315 P true args hasKw) so
 
-/-- `PySet_New` (:3020-3024): `make_new_set(&PySet_Type, iterable)`. -/
+/-- `PySet_New` (:3022-3026): `make_new_set(&PySet_Type, iterable)` (:3025). -/
 def pySetNew (id : Nat) (iterable : Option (SetArg K)) : Py (SetObj K) :=
   makeNewSet P { ident := id } iterable
 
-/-- `PyFrozenSet_New` (:3026-3036): a new frozenset even from a frozenset (no `make_new_frozenset`),
-then `_PyFrozenSet_MaybeUntrack`. -/
+/-- `PyFrozenSet_New` (:3028-3036): `make_new_set(&PyFrozenSet_Type, iterable)` (:3031), a new
+frozenset even from an exact frozenset (no `make_new_frozenset`), then, when that succeeded,
+`_PyFrozenSet_MaybeUntrack(result)` (:3032-3034). -/
 def pyFrozenSetNew (mayTrack : K → Bool) (id : Nat) (iterable : Option (SetArg K)) :
     Py (SetObj K × Bool) :=
   match makeNewSet P { ident := id, frozen := true, tname := "frozenset" } iterable with
@@ -281,6 +434,18 @@ def pySetSize (isAny : Bool) (so : SetObj K) : Py Nat :=
 def pySetClear (isSet : Bool) : SM K Unit := do
   if !isSet then M.throw setBadInternalCall
   M.modify setClearInternal
+
+/-- `set_clear_impl` (:1630-1636), `set.clear()`: `set_clear_internal(so)` (:1634), whose result
+(always 0) is not looked at, then `None` (:1635). The `Py_DECREF`s of the old keys at :684-689 can
+run `__del__`, which the finalization scope leaves out. -/
+def setClearImpl : SM K Unit := do
+  let so ← M.get
+  M.put (setClearInternal so)
+  return ()
+
+/-- `_PySet_ClearInternal` (:3059-3063): `(void)set_clear_internal(so)` (:3062), no type check and no
+result. -/
+def pySetClearInternal : SM K Unit := M.modify setClearInternal
 
 /-- `PySet_Pop` (:3158-3166). -/
 def pySetPop (isSet : Bool) : SM K K :=

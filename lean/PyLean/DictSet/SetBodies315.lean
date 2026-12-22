@@ -740,28 +740,308 @@ theorem setRichcompareBody_proven : SetRichcompareBody := by
 
 /-! ## `set.add`, `set.remove`, `set.discard` -/
 
-/-- `set_add_impl` (:2535-2542), `_PySet_AddTakeRef` (:361-373) and `set_add_entry` (:337-343), for
-every key protocol: `__hash__` runs first (`_PyObject_HashFast`); its failure is
-`set_unhashable_type`'s exception in the state it left, and otherwise `set_add_entry` runs with the
-hash from that state. For an honest protocol on a well-formed set, `set_add_entry` with the key's
-own hash finds an equal key and changes nothing, or adds the key (resizing as needed), or fails with
-`MemoryError` for a table too big. -/
-def SetAddBody : Prop :=
-  ∀ (K : Type) [DecidableEq K] (P : Proto K (SetObj K)) (key : K) (so s' : SetObj K),
-    (∀ e, P.hashM key so = (.error e, s') → setAddImpl P key so = (.error (setUnhashableType P key e), s')) ∧
-    (∀ h, P.hashM key so = (.ok h, s') → setAddImpl P key so = setAddEntry P key h s') ∧
+section AddRef
+variable {K : Type} [DecidableEq K] (P : Proto K (SetObj K))
+
+/-- The set half of `setAddEntryTakerefRC` is the walk of `setAddEntryAux` (row 253's model): the
+count beside it changes nothing in the set. -/
+theorem takerefRC_set (key : K) (hash : Int) : ∀ (n : Nat) (so : SetObj K) (r : Int),
+    (setAddEntryTakerefRC P key hash n (so, r)).1 = (setAddEntryAux P key hash n so).1 ∧
+    (setAddEntryTakerefRC P key hash n (so, r)).2.1 = (setAddEntryAux P key hash n so).2 := by
+  intro n
+  induction n with
+  | zero => intro so r; exact ⟨rfl, rfl⟩
+  | succ n ih =>
+    intro so r
+    cases hq : addOuter P key hash (setProbeFuel so.mask) (toU64 hash &&& so.mask) (toU64 hash) so.mask
+        none so with
+    | mk x s1 =>
+      cases x with
+      | error e =>
+        simp [setAddEntryTakerefRC, setAddEntryAux, M.bind_run, RM.liftS, M.tryCatch, RM.ref, hq]
+      | ok a =>
+        cases a with
+        | active =>
+          simp [setAddEntryTakerefRC, setAddEntryAux, M.bind_run, RM.liftS, M.tryCatch, RM.ref, hq]
+        | restart =>
+          simp only [setAddEntryTakerefRC, setAddEntryAux, M.bind_run, RM.liftS, M.tryCatch, M.get_run, hq]
+          exact ih s1 r
+        | next fs m =>
+          simp [setAddEntryTakerefRC, setAddEntryAux, M.bind_run, RM.liftS, M.tryCatch, M.unreachable, hq]
+        | unused slot fs m =>
+          cases fs with
+          | none =>
+            by_cases hc : (s1.fill + 1) * 5 < m * 3
+            · simp [setAddEntryTakerefRC, setAddEntryAux, M.bind_run, RM.liftS, M.tryCatch, hq, hc]
+            · simp [setAddEntryTakerefRC, setAddEntryAux, M.bind_run, RM.liftS, M.tryCatch, hq, hc]
+          | some f =>
+            cases hm : s1.mem f with
+            | dummy =>
+              simp [setAddEntryTakerefRC, setAddEntryAux, M.bind_run, RM.liftS, M.tryCatch, hq, hm]
+            | null =>
+              simp only [setAddEntryTakerefRC, setAddEntryAux, M.bind_run, RM.liftS, M.tryCatch,
+                M.get_run, hq, hm]
+              exact ih s1 r
+            | active k h =>
+              simp only [setAddEntryTakerefRC, setAddEntryAux, M.bind_run, RM.liftS, M.tryCatch,
+                M.get_run, hq, hm]
+              exact ih s1 r
+
+/-- `comparison_error` (:332-334): the walk's exception, the handed reference dropped. -/
+theorem takerefRC_error (key : K) (hash : Int) (n : Nat) (so s' : SetObj K) (r : Int) (e : PyExc)
+    (he : addOuter P key hash (setProbeFuel so.mask) (toU64 hash &&& so.mask) (toU64 hash) so.mask
+      none so = (.error e, s')) :
+    setAddEntryTakerefRC P key hash (n + 1) (so, r) = (.error e, (s', r - 1)) := by
+  simp [setAddEntryTakerefRC, M.bind_run, RM.liftS, M.tryCatch, RM.ref, he]
+  omega
+
+/-- `found_active` (:328-330): nothing stored, the handed reference dropped. -/
+theorem takerefRC_active (key : K) (hash : Int) (n : Nat) (so s' : SetObj K) (r : Int)
+    (he : addOuter P key hash (setProbeFuel so.mask) (toU64 hash &&& so.mask) (toU64 hash) so.mask
+      none so = (.ok .active, s')) :
+    setAddEntryTakerefRC P key hash (n + 1) (so, r) = (.ok (), (s', r - 1)) := by
+  simp [setAddEntryTakerefRC, M.bind_run, RM.liftS, M.tryCatch, RM.ref, he]
+  omega
+
+/-- The first walk of `set_add_entry_takeref` on a well-formed set, for an honest protocol: it ends
+at an equal key, or, when there is none, at a NULL with no dummy before it or at one, the state
+untouched. -/
+theorem addOuter_first {hf : K → Int} {eqv : K → K → Bool} (H : HonestSet P hf eqv) {so : SetObj K}
+    (w : SetWF hf eqv so) (key : K) :
+    ((setKeys so).any (eqv · key) = true ∧
+      addOuter P key (hf key) (setProbeFuel so.mask) (toU64 (hf key) &&& so.mask) (toU64 (hf key))
+        so.mask none so = (.ok .active, so)) ∨
+    ((setKeys so).any (eqv · key) = false ∧ ∃ slot,
+      addOuter P key (hf key) (setProbeFuel so.mask) (toU64 (hf key) &&& so.mask) (toU64 (hf key))
+        so.mask none so = (.ok (.unused slot none so.mask), so) ∨
+      ∃ f, addOuter P key (hf key) (setProbeFuel so.mask) (toU64 (hf key) &&& so.mask)
+        (toU64 (hf key)) so.mask none so = (.ok (.unused slot (some f) so.mask), so) ∧
+        so.mem f = .dummy) := by
+  let u := toU64 (hf key)
+  obtain ⟨t0, ht0, hn0⟩ := w.null_on_walk u (toU64_lt _)
+  obtain ⟨t, j, _, a, b, c, d0, e, f⟩ := addOuter_walk (P := P) H w key u
+    (setProbeFuel so.mask) 0 none ⟨t0, by omega, by omega, 0, by omega, Or.inl (by simpa using hn0)⟩
+  have d : ∀ t'', t'' < t → ∀ j', j' ≤ linearProbes (spos so.mask u t'') so.mask →
+      ¬ SStop so eqv key (spos so.mask u t'' + j') := fun t'' h1 => d0 t'' (by omega) h1
+  rcases f with ⟨f1, k, h, f2, f3⟩ | ⟨f1, fs, f2, f3⟩
+  · exact Or.inl ⟨any_keys_true so _ k h key f2 f3, f1⟩
+  · have hne := absent_of_null H w.toSetCore b f1 d e
+    refine Or.inr ⟨any_keys_false so key hne, spos so.mask u t + j, ?_⟩
+    rcases f2 with rfl | ⟨t1, j1, _, g2, g3, g4⟩
+    · exact Or.inl f3
+    · obtain ⟨rfl⟩ : fs = some (spos so.mask u t1 + j1) := g3
+      exact Or.inr ⟨_, f3, (SetObj.mem_of_ne_null so (by rw [g4]; exact nofun)).trans g4⟩
+
+/-- The count of `set_add_entry_takeref` on a well-formed set, for an honest protocol: a key the set
+holds (an equal one) has the handed reference dropped at `found_active`, the set unchanged; any other
+key keeps it in the table, whatever the resize after it does. -/
+theorem takerefRC_honest {hf : K → Int} {eqv : K → K → Bool} (H : HonestSet P hf eqv) {so : SetObj K}
+    (w : SetWF hf eqv so) (key : K) (n : Nat) (r : Int) :
+    ((setKeys so).any (eqv · key) = true ∧
+      setAddEntryTakerefRC P key (hf key) (n + 1) (so, r) = (.ok (), (so, r - 1))) ∨
+    ((setKeys so).any (eqv · key) = false ∧
+      (setAddEntryTakerefRC P key (hf key) (n + 1) (so, r)).2.2 = r) := by
+  rcases addOuter_first P H w key with ⟨h1, h2⟩ | ⟨h1, slot, h2 | ⟨f, h2, hm⟩⟩
+  · left
+    refine ⟨h1, ?_⟩
+    simp [setAddEntryTakerefRC, M.bind_run, RM.liftS, M.tryCatch, RM.ref, h2]
+    omega
+  · right
+    refine ⟨h1, ?_⟩
+    by_cases hc : (so.fill + 1) * 5 < so.mask * 3
+    · simp [setAddEntryTakerefRC, M.bind_run, RM.liftS, M.tryCatch, h2, hc]
+    · simp [setAddEntryTakerefRC, M.bind_run, RM.liftS, M.tryCatch, h2, hc]
+  · right
+    refine ⟨h1, ?_⟩
+    simp [setAddEntryTakerefRC, M.bind_run, RM.liftS, M.tryCatch, h2, hm]
+
+end AddRef
+
+/-- `set_add_entry` (:337-343), for every key protocol, hash and count: it takes a new reference
+(`Py_NewRef`) and hands it to `set_add_entry_takeref`. The set half of the result is the takeref
+walk's (`setAddEntry`); a comparison that raises (the walk's exception) drops the new reference at
+`comparison_error`, and a walk that ends at an equal key (`found_active`) drops it, so in both the
+caller's count is where it was. For an honest protocol on a well-formed set: a key the set holds
+changes nothing, the count included; any other key raises the count by one (the set keeps a
+reference) and is added, resizing as needed, or the resize fails with `MemoryError` for a table too
+big. -/
+def SetAddEntryBody : Prop :=
+  ∀ (K : Type) [DecidableEq K] (P : Proto K (SetObj K)) (key : K) (hash : Int) (so : SetObj K) (r : Int),
+    ((setAddEntryNewRef P key hash (so, r)).1 = (setAddEntry P key hash so).1 ∧
+      (setAddEntryNewRef P key hash (so, r)).2.1 = (setAddEntry P key hash so).2) ∧
+    (∀ e s', addOuter P key hash (setProbeFuel so.mask) (toU64 hash &&& so.mask) (toU64 hash) so.mask
+        none so = (.error e, s') → setAddEntryNewRef P key hash (so, r) = (.error e, (s', r))) ∧
+    (∀ s', addOuter P key hash (setProbeFuel so.mask) (toU64 hash &&& so.mask) (toU64 hash) so.mask
+        none so = (.ok .active, s') → setAddEntryNewRef P key hash (so, r) = (.ok (), (s', r))) ∧
     (∀ (hf : K → Int) (eqv : K → K → Bool), HonestSet P hf eqv → SetWF hf eqv so →
-      ((setKeys so).any (eqv · key) = true ∧ setAddEntry P key (hf key) so = (.ok (), so)) ∨
+      ((setKeys so).any (eqv · key) = true ∧
+        setAddEntryNewRef P key (hf key) (so, r) = (.ok (), (so, r))) ∨
       ((setKeys so).any (eqv · key) = false ∧
-        ((SetTooBig (so.used + 1) ∧ ∃ s, setAddEntry P key (hf key) so = (.error memoryError, s)) ∨
-         ∃ so', setAddEntry P key (hf key) so = (.ok (), so') ∧ SetWF hf eqv so' ∧
+        (setAddEntryNewRef P key (hf key) (so, r)).2.2 = r + 1 ∧
+        ((SetTooBig (so.used + 1) ∧ (setAddEntryNewRef P key (hf key) (so, r)).1 = .error memoryError) ∨
+         ∃ so', setAddEntryNewRef P key (hf key) (so, r) = (.ok (), (so', r + 1)) ∧ SetWF hf eqv so' ∧
            (setEntries so').Perm ((key, hf key) :: setEntries so) ∧
            so'.peers = so.peers ∧ so'.ident = so.ident)))
-theorem setAddBody_proven : SetAddBody := by
-  intro K _ P key so s'
-  refine ⟨fun e he => ?_, fun h he => ?_, fun hf eqv H w => setAddEntry_spec H w key⟩
-  · exact (setHashFailure_proven K P key so s').1 e he |>.1
-  · exact (setHashFailure_proven K P key so s').2 h he |>.1
+
+theorem setAddEntryNewRef_run {K : Type} [DecidableEq K] (P : Proto K (SetObj K)) (key : K) (hash : Int)
+    (so : SetObj K) (r : Int) :
+    setAddEntryNewRef P key hash (so, r) = setAddEntryTakerefRC P key hash 256 (so, r + 1) := rfl
+
+theorem setAddEntryBody_proven : SetAddEntryBody := by
+  intro K _ P key hash so r
+  rw [setAddEntryNewRef_run]
+  refine ⟨takerefRC_set P key hash 256 so (r + 1), fun e s' he => ?_, fun s' he => ?_,
+    fun hf eqv H w => ?_⟩
+  · exact (takerefRC_error P key hash 255 so s' (r + 1) e he).trans (by simp)
+  · exact (takerefRC_active P key hash 255 so s' (r + 1) he).trans (by simp)
+  · rw [setAddEntryNewRef_run]
+    have hp := takerefRC_set P key (hf key) 256 so (r + 1)
+    have hh := takerefRC_honest P H w key 255 (r + 1)
+    try simp only [Nat.reduceAdd] at hh
+    rcases hh with ⟨h1, h2⟩ | ⟨h1, h2⟩
+    · left
+      exact ⟨h1, by rw [h2]; simp⟩
+    · right
+      refine ⟨h1, h2, ?_⟩
+      rcases setAddEntry_spec H w key with ⟨h1', _⟩ | ⟨_, h3 | ⟨so', h4, h5, h6, h7, h8⟩⟩
+      · rw [h1] at h1'; exact absurd h1' (by simp)
+      · obtain ⟨tb, s, hs⟩ := h3
+        left
+        refine ⟨tb, ?_⟩
+        rw [hp.1]
+        show (setAddEntry P key (hf key) so).1 = _
+        rw [hs]
+      · right
+        refine ⟨so', ?_, h5, h6, h7, h8⟩
+        have e1 := hp.1
+        have e2 := hp.2
+        simp only [setAddEntry] at h4
+        rw [h4] at e1 e2
+        revert e1 e2 h2
+        generalize setAddEntryTakerefRC P key (hf key) 256 (so, r + 1) = q
+        obtain ⟨x, s2, c⟩ := q
+        intro h2 e1 e2
+        simp at h2 e1 e2
+        subst h2 e1 e2
+        rfl
+
+/-- `_PySet_AddTakeRef` (:361-373), for every key protocol and count: it steals the caller's
+reference. `__hash__` runs first and its effect stands; its failure is `set_unhashable_type`'s
+exception with the stolen reference dropped (count one lower); otherwise `set_add_entry_takeref` with
+that reference, no new one taken, so a comparison that raises drops it too. For an honest protocol
+on a well-formed set: a key the set holds leaves the set as it was and drops the reference (count one
+lower); any other key is added (or the resize fails with `MemoryError`) and the table keeps the
+reference (count unchanged). -/
+def SetAddTakeRefBody : Prop :=
+  ∀ (K : Type) [DecidableEq K] (P : Proto K (SetObj K)) (key : K) (so s' : SetObj K) (r : Int),
+    (∀ e, P.hashM key so = (.error e, s') →
+      pySetAddTakeRef P key (so, r) = (.error (setUnhashableType P key e), (s', r - 1))) ∧
+    (∀ h, P.hashM key so = (.ok h, s') →
+      pySetAddTakeRef P key (so, r) = setAddEntryTakerefRC P key h 256 (s', r) ∧
+      (pySetAddTakeRef P key (so, r)).1 = (setAddEntry P key h s').1 ∧
+      (pySetAddTakeRef P key (so, r)).2.1 = (setAddEntry P key h s').2 ∧
+      ∀ e s'', addOuter P key h (setProbeFuel s'.mask) (toU64 h &&& s'.mask) (toU64 h) s'.mask none s' =
+        (.error e, s'') → pySetAddTakeRef P key (so, r) = (.error e, (s'', r - 1))) ∧
+    (∀ (hf : K → Int) (eqv : K → K → Bool), HonestSet P hf eqv → SetWF hf eqv so →
+      ((setKeys so).any (eqv · key) = true ∧ pySetAddTakeRef P key (so, r) = (.ok (), (so, r - 1))) ∨
+      ((setKeys so).any (eqv · key) = false ∧ (pySetAddTakeRef P key (so, r)).2.2 = r ∧
+        ((SetTooBig (so.used + 1) ∧ (pySetAddTakeRef P key (so, r)).1 = .error memoryError) ∨
+         ∃ so', pySetAddTakeRef P key (so, r) = (.ok (), (so', r)) ∧ SetWF hf eqv so' ∧
+           (setEntries so').Perm ((key, hf key) :: setEntries so) ∧
+           so'.peers = so.peers ∧ so'.ident = so.ident)))
+
+theorem pySetAddTakeRef_ok {K : Type} [DecidableEq K] (P : Proto K (SetObj K)) (key : K) (so s' : SetObj K)
+    (r : Int) (h : Int) (he : P.hashM key so = (.ok h, s')) :
+    pySetAddTakeRef P key (so, r) = setAddEntryTakerefRC P key h 256 (s', r) := by
+  simp only [pySetAddTakeRef, M.bind_run, RM.liftS, M.tryCatch, he]
+
+theorem setAddTakeRefBody_proven : SetAddTakeRefBody := by
+  intro K _ P key so s' r
+  refine ⟨fun e he => ?_, fun h he => ?_, fun hf eqv H w => ?_⟩
+  · simp [pySetAddTakeRef, M.bind_run, RM.liftS, M.tryCatch, RM.ref, he]
+    omega
+  · rw [pySetAddTakeRef_ok P key so s' r h he]
+    refine ⟨rfl, (takerefRC_set P key h 256 s' r).1, (takerefRC_set P key h 256 s' r).2,
+      fun e s'' hq => ?_⟩
+    exact takerefRC_error P key h 255 s' s'' r e hq
+  · rw [pySetAddTakeRef_ok P key so so r (hf key) (H.hash_ok key so)]
+    have hp := takerefRC_set P key (hf key) 256 so r
+    have hh := takerefRC_honest P H w key 255 r
+    try simp only [Nat.reduceAdd] at hh
+    rcases hh with ⟨h1, h2⟩ | ⟨h1, h2⟩
+    · exact Or.inl ⟨h1, h2⟩
+    · right
+      refine ⟨h1, h2, ?_⟩
+      rcases setAddEntry_spec H w key with ⟨h1', _⟩ | ⟨_, h3 | ⟨so', h4, h5, h6, h7, h8⟩⟩
+      · rw [h1] at h1'; exact absurd h1' (by simp)
+      · obtain ⟨tb, s, hs⟩ := h3
+        left
+        refine ⟨tb, ?_⟩
+        rw [hp.1]
+        show (setAddEntry P key (hf key) so).1 = _
+        rw [hs]
+      · right
+        refine ⟨so', ?_, h5, h6, h7, h8⟩
+        have e1 := hp.1
+        have e2 := hp.2
+        simp only [setAddEntry] at h4
+        rw [h4] at e1 e2
+        revert e1 e2 h2
+        generalize setAddEntryTakerefRC P key (hf key) 256 (so, r) = q
+        obtain ⟨x, s2, c⟩ := q
+        intro h2 e1 e2
+        simp at h2 e1 e2
+        subst h2 e1 e2
+        rfl
+
+/-- `set_add_impl` (:2535-2542), `set.add(key)`, for every key protocol and count: `set_add_key`
+(:600-609): `__hash__` first; its failure is `set_unhashable_type`'s exception in the state it left,
+no reference touched (count unchanged); otherwise `set_add_entry` with that hash, which takes its own
+reference. The set half is `set_add_key`'s model (`setAddKey`). For an honest protocol on a
+well-formed set: a key the set holds changes nothing (set and count); any other key is added and the
+count goes up by one (`sys.getrefcount(key)` after `s.add(key)`), or the resize fails with
+`MemoryError` for a table too big; on success the result is `None`. -/
+def SetAddImplBody : Prop :=
+  ∀ (K : Type) [DecidableEq K] (P : Proto K (SetObj K)) (key : K) (so s' : SetObj K) (r : Int),
+    ((setAddImplRC P key (so, r)).1 = (setAddKey P key so).1 ∧
+      (setAddImplRC P key (so, r)).2.1 = (setAddKey P key so).2) ∧
+    (∀ e, P.hashM key so = (.error e, s') →
+      setAddImplRC P key (so, r) = (.error (setUnhashableType P key e), (s', r))) ∧
+    (∀ h, P.hashM key so = (.ok h, s') →
+      setAddImplRC P key (so, r) = setAddEntryNewRef P key h (s', r)) ∧
+    (∀ (hf : K → Int) (eqv : K → K → Bool), HonestSet P hf eqv → SetWF hf eqv so →
+      ((setKeys so).any (eqv · key) = true ∧ setAddImplRC P key (so, r) = (.ok (), (so, r))) ∨
+      ((setKeys so).any (eqv · key) = false ∧ (setAddImplRC P key (so, r)).2.2 = r + 1 ∧
+        ((SetTooBig (so.used + 1) ∧ (setAddImplRC P key (so, r)).1 = .error memoryError) ∨
+         ∃ so', setAddImplRC P key (so, r) = (.ok (), (so', r + 1)) ∧ SetWF hf eqv so' ∧
+           (setEntries so').Perm ((key, hf key) :: setEntries so) ∧
+           so'.peers = so.peers ∧ so'.ident = so.ident)))
+
+theorem setAddImplRC_ok {K : Type} [DecidableEq K] (P : Proto K (SetObj K)) (key : K) (so s' : SetObj K)
+    (r : Int) (h : Int) (he : P.hashM key so = (.ok h, s')) :
+    setAddImplRC P key (so, r) = setAddEntryNewRef P key h (s', r) := by
+  simp only [setAddImplRC, setAddKeyRC, M.bind_run, RM.liftS, setHashKey, M.tryCatch, he]
+  cases setAddEntryNewRef P key h (s', r) with
+  | mk x p => cases x <;> rfl
+
+theorem setAddImplBody_proven : SetAddImplBody := by
+  intro K _ P key so s' r
+  have body := setAddEntryBody_proven K P key
+  refine ⟨?_, fun e he => ?_, fun h he => setAddImplRC_ok P key so s' r h he, fun hf eqv H w => ?_⟩
+  · cases hh : P.hashM key so with
+    | mk x s1 =>
+      cases x with
+      | error e =>
+        simp [setAddImplRC, setAddKeyRC, setAddKey, setHashKey, M.bind_run, RM.liftS, M.tryCatch, hh]
+      | ok h =>
+        rw [setAddImplRC_ok P key so s1 r h hh]
+        have hk : setAddKey P key so = setAddEntry P key h s1 :=
+          ((setHashFailure_proven K P key so s1).2 h hh).1
+        rw [hk]
+        exact (body h s1 r).1
+  · simp [setAddImplRC, setAddKeyRC, setHashKey, M.bind_run, RM.liftS, M.tryCatch, he]
+  · rw [setAddImplRC_ok P key so so r (hf key) (H.hash_ok key so)]
+    exact (body (hf key) so r).2.2.2 hf eqv H w
 
 /-- `set_remove_impl` (:2640-2665) and `set_discard_impl` (:2680-2700), for every key protocol and
 every relation saying which keys are sets: `set_discard_key` first. When it fails with `e` in state
@@ -893,31 +1173,84 @@ theorem setSizeofBody_proven : SetSizeofBody := by
       · rename_i h1 _
         simp_all [setSizeof]
 
-/-- `set___reduce___impl` (:2710-2731), for every way of listing the keys and of getting the state:
-the keys first (`PySequence_List(so)`, the type's `__iter__`), whose failure is the result and
-`__getstate__` does not run (:2716-2718); then the state (:2722-2724), whose failure is the result;
-otherwise `(type(so), (keys,), state)`. For a set that keeps `set`'s `__iter__` and is well formed,
-the keys are the table's keys in table order. -/
+/-- `set___reduce___impl` (:2710-2731), for every set, every `__iter__` and every way
+`_PyObject_GetState` goes. The keys come first: for a type with its own `__iter__` that listing,
+whose failure is the result with `__getstate__` never run (:2716-2718); for one that keeps `set`'s,
+`PySequence_List(so)` of the set as it is, which on a well-formed set is its keys in table order and
+runs nothing. Then the state (:2722), whose failure is the result (:2723-2724); otherwise
+`(type(so), (keys,), state)` (:2725), the type read after the state call. The state
+(`_PyObject_GetState`, `Objects/typeobject.c:8103-8130`): a custom `__getstate__`'s value; by default
+`None` for an empty instance dict and the dict otherwise, paired as `(state, slots)` with the slot
+values when there are any (:7991-8099), the slot walk's failure the result. So a plain set (or a
+subclass instance with no attributes) reduces to `(type(so), (keys,), None)`, changing nothing. -/
 def SetReduceBody : Prop :=
-  ∀ (K : Type) [DecidableEq K] (S : Type) (iterKeys : SM K (List K)) (getState : SM K S) (so : SetObj K),
-    (∀ e s, iterKeys so = (.error e, s) → setReduce iterKeys getState so = (.error e, s)) ∧
-    (∀ ks s, iterKeys so = (.ok ks, s) →
-      setReduce iterKeys getState so =
-        match getState s with
-        | (.ok st, s') => (.ok (ks, st), s')
+  ∀ (K : Type) [DecidableEq K] (S : Type) (gs : GetStateHow K S) (so : SetObj K),
+    (∀ (it : SM K (List K)) e s, it so = (.error e, s) → setReduce (some it) gs so = (.error e, s)) ∧
+    (∀ (it : SM K (List K)) ks s, it so = (.ok ks, s) →
+      setReduce (some it) gs so =
+        match objectGetState gs s with
+        | (.ok st, s') => (.ok { type := s'.tname, args := [ks], state := st }, s')
         | (.error e, s') => (.error e, s')) ∧
-    (∀ (hf : K → Int) (eqv : K → K → Bool), SetWF hf eqv so → setAsList so = .ok (setKeys so))
+    (∀ (hf : K → Int) (eqv : K → K → Bool), SetWF hf eqv so →
+      setReduce none gs so =
+        match objectGetState gs so with
+        | (.ok st, s') => (.ok { type := s'.tname, args := [setKeys so], state := st }, s')
+        | (.error e, s') => (.error e, s')) ∧
+    (∀ (call : SM K S), objectGetState (.custom call) so =
+      match call so with
+      | (.ok v, s') => (.ok (.value v), s')
+      | (.error e, s') => (.error e, s')) ∧
+    (∀ (dict : Option S) (slots : SM K (Option S)), objectGetState (.dflt dict slots) so =
+      match slots so with
+      | (.ok (some x), s') => (.ok (.withSlots dict x), s')
+      | (.ok none, s') => (.ok (match dict with
+          | some d => .dict d
+          | none => .none), s')
+      | (.error e, s') => (.error e, s')) ∧
+    (∀ (hf : K → Int) (eqv : K → K → Bool), SetWF hf eqv so →
+      setReduce none (.dflt (none : Option S) (pure none)) so =
+        (.ok { type := so.tname, args := [setKeys so], state := .none }, so))
 theorem setReduceBody_proven : SetReduceBody := by
-  intro K _ S iterKeys getState so
-  refine ⟨fun e s h => by simp [setReduce, M.bind_run, h], fun ks s h => ?_, fun hf eqv w => ?_⟩
-  · simp only [setReduce, M.bind_run, h]
-    cases getState s with
+  intro K _ S gs so
+  have hgs : ∀ (s : SetObj K) (ks : List K),
+      ((do
+        let state ← objectGetState gs
+        let so ← M.get
+        return ({ type := so.tname, args := [ks], state := state } : SetReduceResult K S)) : SM K _) s =
+        match objectGetState gs s with
+        | (.ok st, s') => (.ok { type := s'.tname, args := [ks], state := st }, s')
+        | (.error e, s') => (.error e, s') := by
+    intro s ks
+    simp only [M.bind_run, M.get_run]
+    cases objectGetState gs s with
     | mk x s' => cases x <;> rfl
-  · have hhint : setiterLengthHint so (setIterNew so) = .ok so.used := by
+  have hlist : ∀ (hf : K → Int) (eqv : K → K → Bool), SetWF hf eqv so → setAsList so = .ok (setKeys so) := by
+    intro hf eqv w
+    have hhint : setiterLengthHint so (setIterNew so) = .ok so.used := by
       simp [setiterLengthHint, setiterLen, setIterNew]
     have h := setIterOrder_proven K hf eqv so w
     simp only [setAsList, setiterToList, hhint]
     exact h
+  refine ⟨fun it e s h => by simp [setReduce, M.bind_run, h], fun it ks s h => ?_,
+    fun hf eqv w => ?_, fun call => ?_, fun dict slots => ?_, fun hf eqv w => ?_⟩
+  · simp only [setReduce, M.bind_run, h]
+    exact hgs s ks
+  · simp only [setReduce, M.bind_run, M.get_run, M.lift_run, hlist hf eqv w]
+    exact hgs so (setKeys so)
+  · simp only [objectGetState, M.bind_run]
+    cases call so with
+    | mk x s' => cases x <;> rfl
+  · simp only [objectGetState, M.bind_run]
+    cases slots so with
+    | mk x s' =>
+      cases x with
+      | error e => rfl
+      | ok o =>
+        cases o with
+        | some x => rfl
+        | none => cases dict <;> rfl
+  · simp only [setReduce, M.bind_run, M.get_run, M.lift_run, hlist hf eqv w]
+    rfl
 
 /-- `setiter_reduce` (:1067-1085), for every set and iterator state: the copy is listed by
 `PySequence_List`, which asks `__length_hint__` (`setiter_len`) first, so an iterator whose `len` has
@@ -983,8 +1316,8 @@ theorem frozensetMaybeUntrackBody_proven : FrozensetMaybeUntrackBody := by
 /-- `make_new_set_untracked` (:1350-1376), `make_new_set` (:1378-1386),
 `make_new_set_basetype(_untracked)` (:1388-1408), `make_new_frozenset` (:1430-1446),
 `frozenset_new` (:1448-1464), `frozenset_vectorcall` (:1466-1481), `set_new` (:1483-1487),
-`set_init` (:2752-2779), `set_vectorcall` (:2781-2801), `PySet_New` (:3020-3024),
-`PyFrozenSet_New` (:3026-3036) and `frozenset_copy_impl` (:1612-1620), for every key protocol,
+`set_init` (:2752-2779), `set_vectorcall` (:2781-2801), `PySet_New` (:3022-3026),
+`PyFrozenSet_New` (:3028-3036) and `frozenset_copy_impl` (:1612-1620), for every key protocol,
 shell and argument.
 
 * `make_new_set`: no iterable is the empty shell; otherwise `set_update_local` on the shell, whose
@@ -994,14 +1327,17 @@ shell and argument.
 * `make_new_frozenset`: a subclass is `make_new_set` and is never untracked; for `frozenset` itself
   an exact frozenset argument is returned as it is; otherwise a new frozenset, untracked by
   `_PyFrozenSet_MaybeUntrack`.
-* `frozenset(...)`: keywords are refused, then more than one argument; `type(...)` of a frozenset
+* `frozenset(...)`: keywords are refused (:1470), then more than one argument (:1475); with none it
+  is a new empty exact frozenset, untracked (it has nothing that may be tracked; no singleton); with
+  an exact frozenset it is that object; with anything else `make_new_set(frozenset, arg)`, then
+  `_PyFrozenSet_MaybeUntrack` (:1479-1480). `type(...)` of a frozenset
   subclass refuses keywords only when it keeps `frozenset`'s `__init__`, and names the subclass in
   the count error.
 * `set_new` ignores the arguments; `set_init` refuses keywords, then more than one argument (with
   the type's name), then, whichever branch it takes, updates from the argument the set as cleared
   (if it ever held anything) with `hash = -1`.
 * `set(...)`: keywords, then more than one argument, then `make_new_set`.
-* `PySet_New` is `make_new_set(set)`; `PyFrozenSet_New` always makes a new frozenset, even from an
+* `PySet_New` is `make_new_set(set)` (:3025); `PyFrozenSet_New` (:3031-3034) always makes a new frozenset, even from an
   exact frozenset, and then may untrack it.
 * `frozenset.copy` of an exact frozenset is the object itself; of anything else, `set_copy_impl`. -/
 def SetConstructBody : Prop :=
@@ -1032,6 +1368,17 @@ def SetConstructBody : Prop :=
       .error (.typeError "frozenset() takes no keyword arguments")) ∧
     (2 ≤ args.length → frozensetVectorcall315 P mayTrack id args false =
       .error (.typeError s!"frozenset expected at most 1 argument, got {args.length}")) ∧
+    (frozensetVectorcall315 P mayTrack id [] false =
+        .ok ({ ident := id, frozen := true, tname := "frozenset" }, true) ∧
+      setEntries ({ ident := id, frozen := true, tname := "frozenset" } : SetObj K) = [] ∧
+      ({ ident := id, frozen := true, tname := "frozenset" } : SetObj K).frozenExact = true) ∧
+    (∀ f : SetObj K, f.frozenExact = true →
+      frozensetVectorcall315 P mayTrack id [.set f] false = .ok (f, false)) ∧
+    (∀ a, (∀ f : SetObj K, a = .set f → f.frozenExact = false) →
+      frozensetVectorcall315 P mayTrack id [a] false =
+        match makeNewSet P { ident := id, frozen := true, tname := "frozenset" } (some a) with
+        | .ok r => .ok (r, frozensetMaybeUntrack mayTrack r)
+        | .error e => .error e) ∧
     (∀ exactType kwCheck, kwCheck = true →
       frozensetNew P mayTrack exactType kwCheck shell args true =
         .error (.typeError "frozenset() takes no keyword arguments")) ∧
@@ -1071,7 +1418,7 @@ theorem setConstructBody_proven : SetConstructBody := by
     match l, h with
     | a :: b :: t, _ => exact ⟨a, b, t, rfl⟩
   refine ⟨rfl, fun it => ?_, fun b hf eqv => ?_, fun it => ?_, fun f hf => ?_, fun it hit => ?_,
-    ?_, fun h2 => ?_, fun e k hk => ?_, fun e k hk h2 => ?_, fun e k hk => ⟨?_, fun a => ?_⟩, rfl, rfl,
+    ?_, fun h2 => ?_, ⟨?_, rfl, rfl⟩, fun f hf => ?_, fun a ha => ?_, fun e k hk => ?_, fun e k hk h2 => ?_, fun e k hk => ⟨?_, fun a => ?_⟩, rfl, rfl,
     ?_, fun h2 => ?_, ?_, fun it => ?_, ?_, fun h2 => ?_, rfl, fun a => rfl, fun it => rfl,
     fun it => rfl, fun h => ?_, fun h => ?_⟩
   · simp only [makeNewSet, runNew]
@@ -1093,6 +1440,15 @@ theorem setConstructBody_proven : SetConstructBody := by
   · simp [frozensetVectorcall315]
   · obtain ⟨a, b, t, rfl⟩ := hlen args h2
     simp [frozensetVectorcall315]
+  · rfl
+  · simp [frozensetVectorcall315, makeNewFrozenset, hf]
+  · cases a with
+    | set f =>
+      have h0 := ha f rfl
+      simp only [frozensetVectorcall315, makeNewFrozenset, h0, Bool.not_true, Bool.false_eq_true,
+        ite_false]
+      cases makeNewSet P { ident := id, frozen := true, tname := "frozenset" } (some (SetArg.set f)) <;> rfl
+    | _ => rfl
   · subst hk; simp [frozensetNew]
   · obtain ⟨a, b, t, rfl⟩ := hlen args h2
     have : (k && hasKw) = false := by rcases hk with h | h <;> simp [h]
@@ -1118,8 +1474,65 @@ theorem setConstructBody_proven : SetConstructBody := by
 
 /-! ## The C API -/
 
-/-- `PySet_Size` (:3038-3046), `PySet_Clear` (:3048-3057), `_PySet_ClearInternal` (:3059-3063),
-`set_clear_impl` (:1630-1636), `PySet_Contains` (:3065-3080), `PySet_Discard` (:3082-3095),
+/-- `set_clear_impl` (:1630-1636), `set.clear()`, and `_PySet_ClearInternal` (:3059-3063), for every
+set: each runs `set_clear_internal` on it and gives no value of its own (`None` for `set.clear`,
+`void` for the other). On a well-formed set the result is well formed and empty (`used` and `fill`
+0, no entries), back on the small table (`tableId = 0`, so `__sizeof__` is the basic 200 bytes), and
+keeps its identity, its kind (`frozen`, `exact`, type name) and the sets reachable from it. -/
+def SetClearBody : Prop :=
+  ∀ (K : Type) [DecidableEq K] (so : SetObj K),
+    setClearImpl so = (.ok (), setClearInternal so) ∧
+    pySetClearInternal so = (.ok (), setClearInternal so) ∧
+    ∀ (hf : K → Int) (eqv : K → K → Bool), SetWF hf eqv so →
+      ∀ m ∈ [setClearImpl (K := K), pySetClearInternal], ∃ c, m so = (.ok (), c) ∧
+        SetWF hf eqv c ∧ setEntries c = [] ∧ c.used = 0 ∧ c.fill = 0 ∧ c.tableId = 0 ∧ c.sizeOf = 200 ∧
+        c.ident = so.ident ∧ c.peers = so.peers ∧ c.frozen = so.frozen ∧ c.exact = so.exact ∧
+        c.tname = so.tname
+theorem setClearBody_proven : SetClearBody := by
+  intro K _ so
+  have h1 : setClearImpl so = (.ok (), setClearInternal so) := by
+    simp [setClearImpl, M.bind_run]
+  have h2 : pySetClearInternal so = (.ok (), setClearInternal so) := by
+    simp [pySetClearInternal]
+  refine ⟨h1, h2, fun hf eqv w m hm => ?_⟩
+  have hc : ∃ c, m so = (.ok (), c) ∧ c = setClearInternal so := by
+    simp only [List.mem_cons] at hm
+    rcases hm with rfl | rfl | h
+    · exact ⟨_, h1, rfl⟩
+    · exact ⟨_, h2, rfl⟩
+    · simp at h
+  obtain ⟨c, hmc, rfl⟩ := hc
+  obtain ⟨wc, he⟩ := setClearSpec_proven K hf eqv so w
+  have hused : (setClearInternal so).used = 0 := by rw [wc.used, he]; rfl
+  refine ⟨_, hmc, wc, he, hused, ?_, ?_, ?_⟩
+  · simp only [setClearInternal]
+    split
+    · rfl
+    · split
+      · rfl
+      · omega
+  · simp only [setClearInternal]
+    split
+    · rfl
+    · split
+      · rfl
+      · simp_all
+  · have ht : (setClearInternal so).tableId = 0 := by
+      simp only [setClearInternal]
+      split
+      · rfl
+      · split
+        · rfl
+        · simp_all
+    refine ⟨by simp [SetObj.sizeOf, ht], ?_⟩
+    simp only [setClearInternal]
+    split
+    · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    · split
+      · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `PySet_Size` (:3038-3046), `PySet_Clear` (:3048-3057), `PySet_Contains` (:3065-3080), `PySet_Discard` (:3082-3095),
 `PySet_Add` (:3097-3123), `_PySet_NextEntry` (:3125-3139), `_PySet_NextEntryRef` (:3141-3156),
 `PySet_Pop` (:3158-3166) and `_PySet_Update` (:3168-3176), for every key protocol and argument: each
 refuses an object of the wrong kind with `SystemError` (`PyErr_BadInternalCall`), changing nothing:

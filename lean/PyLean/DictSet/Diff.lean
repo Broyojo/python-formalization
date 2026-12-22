@@ -1137,9 +1137,18 @@ def stepSet (st : St) (name : String) (a : Array Json) : Except String (Option (
     return some (enc1 toJson (setReprLockHeld (.ok false) (fun x => .ok x.reprStr) so), st)
   | "s5_sizeof" => return some (okJ (toJson (setSizeof 200 so)), st)
   | "s5_reduce" =>
-    let r := (setReduce (fun s => (setAsList s, s)) (pure Json.null) so).1
-    return some (enc1 (fun (ks, stt) => Json.arr #[toJson so.tname, encs ks, stt]) r, st)
-  | "s5_add" => return some (resJ unitJ (withS st i (setAddImpl P (← k 2))))
+    -- The scenario's sets and subclass instances keep set's `__iter__` and have no attributes.
+    let r := (setReduce (none : Option (SM DObj (List DObj))) (.dflt (none : Option Json) (pure none)) so).1
+    let stJ : ReduceState Json → Json := fun x => match x with
+      | .none => Json.null
+      | _ => toJson "state"
+    return some (enc1 (fun (x : SetReduceResult DObj Json) =>
+      Json.arr #[toJson x.type, Json.arr (x.args.map encs).toArray, stJ x.state]) r, st)
+  | "s5_add" =>
+    -- `sys.getrefcount(key)` after `s.add(key)` minus before, `null` for an immortal key.
+    let imm ← (← arg a 3).getBool?
+    return some (resJ (fun (_, d) => if imm then Json.null else toJson d)
+      (withS st i (RM.withCount (setAddImplRC P (← k 2)))))
   | "s5_fnew" =>
     let args ← argsAt 2
     let kw ← (← arg a 3).getBool?
