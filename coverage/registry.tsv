@@ -3210,6 +3210,13 @@ unicodeobj-rtx-istitle-doc	proven	Objects/unicodeobject.c	unicode_istitle_impl
 unicodeobj-jrs-join-exact	proven	Objects/unicodeobject.c	unicode_join
 unicodeobj-jrs-replace-exact	proven	Objects/unicodeobject.c	unicode_replace_impl
 unicodeobj-jrs-capi-replace-exact	proven	Objects/unicodeobject.c	PyUnicode_Replace
+unicodeobj-jrs-split-exact	proven	Objects/unicodeobject.c	unicode_split_impl,split
+unicodeobj-jrs-rsplit-exact	proven	Objects/unicodeobject.c	unicode_rsplit_impl,rsplit
+unicodeobj-jrs-capi-split-exact	proven	Objects/unicodeobject.c	PyUnicode_Split,split
+unicodeobj-jrs-capi-rsplit-exact	proven	Objects/unicodeobject.c	PyUnicode_RSplit,rsplit
+unicodeobj-jrs-capi-splitlines-exact	proven	Objects/unicodeobject.c	PyUnicode_Splitlines
+unicodeobj-jrs-splitlines-exact	proven	Objects/unicodeobject.c	unicode_splitlines_impl,PyUnicode_Splitlines
+unicodeobj-jrs-split-subclass-noself	refuted	Objects/unicodeobject.c	unicode_split_impl,split
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
