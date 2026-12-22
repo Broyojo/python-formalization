@@ -171,12 +171,22 @@ def matchLastgroup (m : MObj) : IGItem :=
     if 0 ≤ m.lastindex ∧ m.lastindex < ig.length then ig.getD m.lastindex.toNat none else none
   | none => none
 
+/-- `_pair`, `Modules/_sre/sre.c:2574-2587`: `PyLong_FromSsize_t(i1)`, then `PyLong_FromSsize_t(i2)`
+(each `NULL` only when allocation fails, which is out of the model), then the 2-tuple
+`(i1, i2)` (`_PyTuple_FromPairSteal`). -/
+def pair (i1 i2 : Int) : Int × Int := (i1, i2)
+
+/-- `match_regs`, `Modules/_sre/sre.c:2614-2636`: a tuple of `self->groups` items, item `index`
+being `_pair(self->mark[index*2], self->mark[index*2+1])` (`:2624-2631`); `MObj.mark` holds those
+two marks as its `index`th pair. -/
+def matchRegs (m : MObj) : List (Int × Int) := m.mark.map fun x => pair x.1 x.2
+
 /-- `match_regs_get`, `Modules/_sre/sre.c:2699-2706`, with `match_regs` (`:2614-2636`): the cached
-tuple, or a new one that is cached. The flag says whether the tuple is the cached object. -/
+tuple, or a new one that is cached (`:2633`). The flag says whether the tuple is the cached object. -/
 def matchRegsGet (m : MObj) : (List (Int × Int) × Bool) × MObj :=
   match m.regs with
   | some r => ((r, true), m)
-  | none => ((m.mark, false), { m with regs := some m.mark })
+  | none => ((matchRegs m, false), { m with regs := some (matchRegs m) })
 
 /-- `match_repr`, `Modules/_sre/sre.c:2709-2722`: `re.Match` is `Py_TYPE(self)->tp_name`;
 `group0` is `match_getslice_by_index(self, 0, None)` and `%.50R` its `repr` cut to 50. -/

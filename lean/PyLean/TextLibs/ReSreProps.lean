@@ -115,14 +115,6 @@ theorem stateInit_proven : StateInitSpec := by
       simp only [stateInit, hg, bind, Except.bind, pure, Except.pure]
       rw [if_neg c1, if_neg (by simpa using c2)]
 
-/-- `state_reset` (`Modules/_sre/sre.c:488-499`): `lastmark` and `lastindex` back to `-1`, no
-current repeat, the data stack dropped; the marks, the position and `must_advance` stay. -/
-def StateResetSpec : Prop := ∀ st : SSt,
-  (stateReset st).lastmark = -1 ∧ (stateReset st).lastindex = -1 ∧ (stateReset st).repeat_ = none ∧
-  (stateReset st).reps = #[] ∧ (stateReset st).mark = st.mark ∧ (stateReset st).ptr = st.ptr ∧
-  (stateReset st).start = st.start ∧ (stateReset st).mustAdvance = st.mustAdvance
-
-theorem stateReset_proven : StateResetSpec := fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ### `getslice`, `state_getslice` -/
 
@@ -377,6 +369,33 @@ theorem newMatch_proven : NewMatchSpec := by
     · intro i hi
       simp [List.getElem?_map, List.getElem?_range hi]
 
+/-- `state_reset` (`Modules/_sre/sre.c:488-499`): `lastmark` and `lastindex` back to `-1`, no
+current repeat, the data stack dropped; the marks, the position and `must_advance` stay. Its effect on
+what is read next: in the reset state every group reads as unset, both through `state_getslice`
+(the empty slice when `empty`, else `None`) and through `pattern_new_match` (`(-1, -1)` for every
+group), whatever marks the previous search left. The engine calls of the scanner and of the loops
+start from it (`ScanStepSpec`, `Hits`). -/
+def StateResetSpec : Prop := ∀ st : SSt,
+  (stateReset st).lastmark = -1 ∧ (stateReset st).lastindex = -1 ∧ (stateReset st).repeat_ = none ∧
+  (stateReset st).reps = #[] ∧ (stateReset st).mark = st.mark ∧ (stateReset st).ptr = st.ptr ∧
+  (stateReset st).start = st.start ∧ (stateReset st).mustAdvance = st.mustAdvance ∧
+  (∀ (s : State) (index : Nat) (empty : Bool), stateGetslice s (stateReset st) index empty =
+      (if empty then some <$> getslice s.g.isbytes s.g.data s.string 0 0 else .ok none)) ∧
+  (∀ p : PatO, groupMarks p (stateReset st) = .ok (List.replicate p.groups (-1, -1)))
+
+theorem stateReset_proven : StateResetSpec := by
+  intro st
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun s index empty => ?_, fun p => ?_⟩
+  · unfold stateGetslice
+    dsimp only
+    rw [if_pos (Or.inl (by simp only [stateReset]; omega))]
+  · rw [groupMarks_eq, mapM_ok (gmStep (stateReset st)) (fun _ => ((-1 : Int), (-1 : Int)))]
+    · rw [List.map_const', List.length_range]
+    · intro i _
+      unfold gmStep
+      dsimp only
+      rw [if_neg (by simp only [stateReset]; omega)]
+
 /-! ### The clinic `Py_ssize_t` converter -/
 
 /-- The `Py_ssize_t` converter of the clinic wrappers (`_PyNumber_Index`, then `PyLong_AsSsize_t`):
@@ -481,7 +500,9 @@ theorem scanner_proven : ScannerSpec := by
 `ValueError` and leaves the scanner as it is; an exhausted scanner returns `None` without calling the
 engine; otherwise the engine runs from `start` with the state reset, an exception propagates, and a
 status goes to `pattern_new_match`; status 0 exhausts the scanner, any other status moves `start` to
-where the engine stopped and sets `must_advance` when that match was empty. After every call that
+where the engine stopped and sets `must_advance` when that match was empty. The engine starts
+from the state `state_reset` leaves (`:2882-2884`, `:2932-2934`), written out here: `ptr` and `start` at the
+scanner's `start`, `lastmark` and `lastindex` `-1`, no repeat, no data stack, the marks kept. After every call that
 got past the guard the scanner is no longer executing. -/
 def ScanStepSpec : Prop := ∀ (eng : Eng) (k : Nat) (search : Bool) (sc : ScanO),
   (sc.executing = true →
@@ -489,7 +510,8 @@ def ScanStepSpec : Prop := ∀ (eng : Eng) (k : Nat) (search : Bool) (sc : ScanO
   (sc.executing = false → sc.start = none →
     scanStep eng k search sc = (.ok none, sc)) ∧
   (sc.executing = false → ∀ a, sc.start = some a →
-    let st0 := stateReset { sc.s.st with ptr := a, start := a }
+    let st0 : SSt :=
+      { sc.s.st with ptr := a, start := a, lastmark := -1, lastindex := -1, repeat_ := none, reps := #[] }
     (∀ e st, eng k search (sc.s.env sc.pat) st0 = .exc e st →
       (scanStep eng k search sc).1 = .error e ∧ (scanStep eng k search sc).2.executing = false ∧
       (scanStep eng k search sc).2.pat = sc.pat) ∧
@@ -508,10 +530,13 @@ theorem scanStep_proven : ScanStepSpec := by
   · simp [scanStep, scannerBegin, h]
   · cases sc
     simp_all [scanStep, scannerBegin, scannerEnd]
-  · simp [scanStep, scannerBegin, h, ha, he, scannerEnd]
-  · simp only [scanStep, scannerBegin, h, Bool.false_eq_true, if_false, ha]
-    simp only [State.env] at he ⊢
-    rw [he]
+  · have he' : eng k search (sc.s.env sc.pat) (stateReset { sc.s.st with ptr := a, start := a }) = .exc e st := he
+    simp [scanStep, scannerBegin, h, ha, he', scannerEnd]
+  · have he' : eng k search (sc.s.env sc.pat) (stateReset { sc.s.st with ptr := a, start := a }) =
+      .done status st := he
+    simp only [scanStep, scannerBegin, h, Bool.false_eq_true, if_false, ha]
+    simp only [State.env] at he' ⊢
+    rw [he']
     by_cases h0 : status = 0
     · simp [h0, scannerEnd]
     · simp [h0, scannerEnd]
@@ -599,30 +624,64 @@ theorem templateItems_err : ∀ rest : List TArg, (∃ x ∈ pairsOf rest, ¬ id
           · obtain ⟨e, he, hm⟩ := templateItems_err r ⟨x, hx, hn⟩
             exact ⟨e, by simp [he], hm⟩
 
+theorem templateItems_app_err : ∀ pre : List TArg, pre.length % 2 = 0 → (∀ x ∈ pairsOf pre, idxOk x.1) →
+    ∀ rest e, templateItems rest = .error e → templateItems (pre ++ rest) = .error e
+  | [], _, _, _, _, h => h
+  | [_], h, _, _, _, _ => by simp at h
+  | a :: b :: r, hl, h, rest, e, he => by
+    have ha := h (a, b) (by simp [pairsOf])
+    have ih := templateItems_app_err r (by simp at hl; omega) (fun x hx => h x (by simp [pairsOf, hx])) rest e he
+    cases a with
+    | obj _ => exact absurd ha (by simp [idxOk])
+    | int v =>
+      simp only [idxOk] at ha
+      have hc : ¬ (v < -2 ^ 63 ∨ v > 2 ^ 63 - 1) := by omega
+      have hc2 : ¬ v < 0 := by omega
+      simp only [List.cons_append, templateItems, asSsize, PY_SSIZE_T_MIN, PY_SSIZE_T_MAX, bind, Except.bind, hc,
+        hc2, ↓reduceIte, ih]
+
+/-- `templateImpl` on `lit :: pre ++ x :: l :: post` whose items fail at `x`. -/
+theorem templateImpl_at (lit : TArg) (pre post : List TArg) (x l : TArg) (e : PyExc)
+    (hpre : pre.length % 2 = 0) (hpost : post.length % 2 = 0) (hok : ∀ y ∈ pairsOf pre, idxOk y.1)
+    (hx : templateItems (x :: l :: post) = .error e) :
+    templateImpl (lit :: pre ++ x :: l :: post) = .error e := by
+  have hlen : ¬ ((lit :: pre ++ x :: l :: post).length % 2 = 0 ∨ (lit :: pre ++ x :: l :: post).length < 1) := by
+    simp only [List.cons_append, List.length_cons, List.length_append]; omega
+  unfold templateImpl
+  rw [if_neg hlen]
+  simp only [List.cons_append, templateItems_app_err pre hpre hok _ e hx]
+  rfl
+
 /-- `_sre.template` (`_sre_template_impl`, `Modules/_sre/sre.c:1725-1774`): a list of even length
-(or empty) is `TypeError('invalid template')`. Otherwise, if every group index is an `int` in
-`[0, sys.maxsize]`, the template keeps the first literal, one `(index, literal)` item per pair with
-an empty `str` or `bytes` (subclasses included, not `bytearray`) literal dropped, and `chunks` is
-`1 + 2n` less the dropped literals; a non-`int` index, a negative one, or one past `Py_ssize_t`
-is an error, each with its own message. -/
+(or empty) is `TypeError('invalid template')` (`:1735-1737`). Otherwise, if every group index is an
+`int` in `[0, sys.maxsize]`, the template keeps the first literal, one `(index, literal)` item per
+pair with an empty `str` or `bytes` (subclasses included, not `bytearray`) literal dropped, and
+`chunks` is `1 + 2n` less the dropped literals. Else the first pair, in order, whose index is bad
+decides the error (`PyLong_AsSsize_t`, `:1745-1750`, then the sign test, `:1751-1754`): a non-`int`
+index (an object with only `__index__` included) is `TypeError('an integer is required')`, an
+`int` outside `Py_ssize_t` is `OverflowError`, and a negative `int` in range is
+`TypeError('invalid template')`. -/
 def TemplateImplSpec : Prop :=
   (∀ t : List TArg, t.length % 2 = 0 → templateImpl t = .error (.typeError "invalid template")) ∧
   (∀ lit rest, rest.length % 2 = 0 → (∀ x ∈ pairsOf rest, idxOk x.1) →
     templateImpl (lit :: rest) = .ok ⟨lit,
       (pairsOf rest).map (fun x => (idxVal x.1, if emptyLit x.2 then none else some x.2)),
       1 + 2 * (pairsOf rest).length - ((pairsOf rest).filter (fun x => emptyLit x.2)).length⟩) ∧
-  (∀ lit rest, rest.length % 2 = 0 → (∃ x ∈ pairsOf rest, ¬ idxOk x.1) →
-    ∃ e, templateImpl (lit :: rest) = .error e ∧
-      (e = .typeError "an integer is required" ∨ e = .typeError "invalid template" ∨
-       e = .overflowError "Python int too large to convert to C ssize_t")) ∧
+  (∀ lit pre x l post, pre.length % 2 = 0 → post.length % 2 = 0 → (∀ y ∈ pairsOf pre, idxOk y.1) →
+    (∀ o, x = .obj o → templateImpl (lit :: pre ++ x :: l :: post) = .error (.typeError "an integer is required")) ∧
+    (∀ v : Int, x = .int v → (v < -2 ^ 63 ∨ 2 ^ 63 - 1 < v) →
+      templateImpl (lit :: pre ++ x :: l :: post) =
+        .error (.overflowError "Python int too large to convert to C ssize_t")) ∧
+    (∀ v : Int, x = .int v → -2 ^ 63 ≤ v → v < 0 →
+      templateImpl (lit :: pre ++ x :: l :: post) = .error (.typeError "invalid template"))) ∧
   (∀ e c, emptyLit (.obj (.str [] e c)) = true) ∧
   (∀ bk n c, bk ≠ .other → emptyLit (.obj (.buf [] bk n c)) = true) ∧
   (∀ n c, emptyLit (.obj (.buf [] .other n c)) = false) ∧
   (∀ o, o.chars ≠ [] → emptyLit (.obj o) = false)
 
 theorem templateImpl_proven : TemplateImplSpec := by
-  refine ⟨fun t h => ?_, fun lit rest hl h => ?_, fun lit rest hl h => ?_, fun e c => rfl,
-    fun bk n c hb => ?_, fun n c => rfl, fun o ho => ?_⟩
+  refine ⟨fun t h => ?_, fun lit rest hl h => ?_, fun lit pre x l post hpre hpost hok => ⟨fun o hx => ?_,
+    fun v hx hv => ?_, fun v hx h1 h2 => ?_⟩, fun e c => rfl, fun bk n c hb => ?_, fun n c => rfl, fun o ho => ?_⟩
   · simp [templateImpl, h]
   · have hlen : ¬ ((lit :: rest).length % 2 = 0 ∨ (lit :: rest).length < 1) := by simp; omega
     unfold templateImpl
@@ -636,12 +695,17 @@ theorem templateImpl_proven : TemplateImplSpec := by
       simp only [Function.comp_apply]
       split <;> simp_all
     rw [hf, List.length_map]
-  · have hlen : ¬ ((lit :: rest).length % 2 = 0 ∨ (lit :: rest).length < 1) := by simp; omega
-    obtain ⟨e, he, hm⟩ := templateItems_err rest h
-    refine ⟨e, ?_, hm⟩
-    unfold templateImpl
-    rw [if_neg hlen]
-    simp [he, bind, Except.bind]
+  · subst hx
+    exact templateImpl_at lit pre post _ l _ hpre hpost hok rfl
+  · subst hx
+    have hc : v < -2 ^ 63 ∨ v > 2 ^ 63 - 1 := by omega
+    refine templateImpl_at lit pre post _ l _ hpre hpost hok ?_
+    simp only [templateItems, asSsize, PY_SSIZE_T_MIN, PY_SSIZE_T_MAX, bind, Except.bind, hc, ↓reduceIte]
+  · subst hx
+    have hc : ¬ (v < -2 ^ 63 ∨ v > 2 ^ 63 - 1) := by omega
+    refine templateImpl_at lit pre post _ l _ hpre hpost hok ?_
+    simp only [templateItems, asSsize, PY_SSIZE_T_MIN, PY_SSIZE_T_MAX, bind, Except.bind, hc, h2, ↓reduceIte,
+      throw, throwThe, MonadExceptOf.throw]
   · cases bk <;> simp_all [emptyLit, SObj.isBytes]
   · cases o with
     | str cs _ _ => cases cs <;> simp_all [emptyLit, SObj.chars]
@@ -923,20 +987,86 @@ theorem last_proven : LastSpec := by
   · simp only [matchLastgroup, h]; rw [if_neg (by omega)]
   · simp only [matchLastgroup, h]; rw [if_pos ⟨h1, h2⟩]; simp [List.getD_eq_getElem?_getD]
 
-/-- `Match.regs` (`match_regs_get` and `match_regs`, `Modules/_sre/sre.c:2614-2636`, `:2699-2706`):
-the spans of all groups, group 0 first, `(-1, -1)` for an unset group; the first call makes the
-tuple and caches it, and every later call returns that same object. -/
-def RegsSpec : Prop := ∀ m : MObj,
-  (m.regs = none → matchRegsGet m = ((m.mark, false), { m with regs := some m.mark })) ∧
+theorem gmStep_val (st : SSt) (i : Nat) (v : Int × Int) (h : gmStep st i = .ok v) : v = gmVal st i := by
+  unfold gmStep at h
+  unfold gmVal groupSet
+  dsimp only at h
+  split at h
+  · rename_i hs
+    split at h
+    · cases h
+    · cases h; rw [if_pos hs]
+  · rename_i hs
+    cases h; rw [if_neg hs]
+
+theorem mapM_ok_eq {α β : Type} (f : α → Py β) (g : α → β) (hf : ∀ x v, f x = .ok v → v = g x) :
+    ∀ (l : List α) (r : List β), l.mapM f = .ok r → r = l.map g
+  | [], r, h => by cases h; rfl
+  | x :: xs, r, h => by
+    rw [List.mapM_cons] at h
+    cases hx : f x with
+    | error e => rw [hx] at h; cases h
+    | ok v =>
+      rw [hx] at h
+      cases hr : xs.mapM f with
+      | error e => simp only [hr, bind, Except.bind] at h; cases h
+      | ok vs =>
+        simp only [hr, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
+        subst h
+        rw [hf x v hx, mapM_ok_eq f g hf xs vs hr]
+        rfl
+
+/-- A match object `pattern_new_match` made: its marks are the span `(state->start, state->ptr)`,
+then each group's `gmVal` (its two marks when set, `(-1, -1)` when not), and no `regs` yet. -/
+theorem newMatch_marks {p : PatO} {s : State} {status : Int} {st : SSt} {m : MObj}
+    (h : newMatch p s status st = .ok (some m)) :
+    m.regs = none ∧ m.mark = ((st.start : Int), (st.ptr : Int)) :: (List.range p.groups).map (gmVal st) := by
+  unfold newMatch at h
+  split at h
+  · simp only [bind, Except.bind] at h
+    split at h
+    · cases h
+    · rename_i gm hgm
+      simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
+      subst h
+      refine ⟨rfl, ?_⟩
+      rw [groupMarks_eq] at hgm
+      simp only [mapM_ok_eq (gmStep st) (gmVal st) (gmStep_val st) _ _ hgm]
+  · split at h
+    · cases h
+    · cases h
+
+/-- `Match.regs` (`match_regs_get` and `match_regs`, `Modules/_sre/sre.c:2699-2706`, `:2614-2636`,
+with `_pair`, `:2574-2587`): item `i` of the tuple is `_pair` of group `i`'s two marks, start first;
+the first access makes the tuple and caches it, and every later access returns that same object.
+For a match `pattern_new_match` made, item 0 is `(start, end)` of the match and item `i + 1` is
+group `i + 1`'s `(start, end)` when the group is set and `(-1, -1)` when it is not. -/
+def RegsSpec : Prop :=
+  (∀ i1 i2 : Int, pair i1 i2 = (i1, i2)) ∧
+  ∀ m : MObj,
+  (m.regs = none → matchRegsGet m = ((matchRegs m, false), { m with regs := some (matchRegs m) })) ∧
   (∀ r, m.regs = some r → matchRegsGet m = ((r, true), m)) ∧
+  (matchRegs m).length = m.mark.length ∧
+  (∀ (i : Nat) (a b : Int), m.mark[i]? = some (a, b) → (matchRegs m)[i]? = some (a, b)) ∧
   ((matchRegsGet (matchRegsGet m).2).1 = ((matchRegsGet m).1.1, true)) ∧
-  (matchRegsGet (matchRegsGet m).2).2 = (matchRegsGet m).2
+  (matchRegsGet (matchRegsGet m).2).2 = (matchRegsGet m).2 ∧
+  (∀ p s status st, newMatch p s status st = .ok (some m) →
+    (matchRegsGet m).1.1.length = p.groups + 1 ∧
+    (matchRegsGet m).1.1[0]? = some ((st.start : Int), (st.ptr : Int)) ∧
+    ∀ i < p.groups, (matchRegsGet m).1.1[i + 1]? = some
+      (if groupSet st i then ((((markAt st (2 * i)).getD 0 : Nat) : Int), (((markAt st (2 * i + 1)).getD 0 : Nat) : Int))
+       else ((-1 : Int), (-1 : Int))))
 
 theorem regs_proven : RegsSpec := by
-  intro m
-  refine ⟨fun h => by simp [matchRegsGet, h], fun r h => by simp [matchRegsGet, h], ?_, ?_⟩
+  refine ⟨fun _ _ => rfl, fun m => ⟨fun h => by simp [matchRegsGet, h], fun r h => by simp [matchRegsGet, h],
+    by simp [matchRegs], fun i a b h => by simp [matchRegs, pair, h], ?_, ?_, ?_⟩⟩
   · cases h : m.regs <;> simp [matchRegsGet, h]
   · cases h : m.regs <;> simp [matchRegsGet, h]
+  · intro p s status st hm
+    obtain ⟨hr, hmk⟩ := newMatch_marks hm
+    simp only [matchRegsGet, hr, matchRegs, hmk, pair]
+    refine ⟨by simp, by simp, fun i hi => ?_⟩
+    simp [List.getElem?_map, List.getElem?_range hi, gmVal]
 
 /-- `Match.__repr__` (`match_repr`, `Modules/_sre/sre.c:2709-2722`): the span of group 0 and the
 `repr` of the matched text cut to 50 characters, for a `str` and a bytes subject alike. -/

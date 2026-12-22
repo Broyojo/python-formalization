@@ -188,8 +188,9 @@ def stateInit (p : PatO) (string : SObj) (start end_ : Int) : Py State := do
   let b := clamp end_ g.length
   return ⟨g, string, a, b, false, { ptr := a, start := a, mark := Array.replicate (2 * p.groups) none }⟩
 
-/-- `state_reset`, `Modules/_sre/sre.c:488-499`: `lastmark`, `lastindex`, `repeat`, and the data
-stack (`data_stack_dealloc`) dropped; the marks stay. -/
+/-- `state_reset`, `Modules/_sre/sre.c:488-499`: `lastmark` and `lastindex` to `-1` (`:493-494`), no
+`repeat` (`:496`), and the data stack dropped (`data_stack_dealloc`, `:498`); the marks stay
+(`:490-491`). -/
 def stateReset (st : SSt) : SSt :=
   { st with lastmark := -1, lastindex := -1, repeat_ := none, reps := #[] }
 
@@ -278,7 +279,8 @@ structure MObj where
   regs : Option (List (Int × Int)) := none
   deriving Repr, Inhabited
 
-/-- The group loop of `pattern_new_match`, `Modules/_sre/sre.c:2756-2770`. -/
+/-- The group loop of `pattern_new_match`, `Modules/_sre/sre.c:2764-2778`: a set group's two marks,
+`SystemError` when its start is past its end (`:2770-2776`), else `(-1, -1)` (`:2777-2778`). -/
 def groupMarks (p : PatO) (st : SSt) : Py (List (Int × Int)) :=
   (List.range p.groups).mapM fun i =>
     let j : Nat := 2 * i
@@ -328,7 +330,7 @@ inductive FItem where
   | tuple (vs : List Val)
   deriving Repr, Inhabited, DecidableEq
 
-/-- The `switch (self->groups)` of `findall`, `Modules/_sre/sre.c:955-980`. -/
+/-- The `switch (self->groups)` of `findall`, `Modules/_sre/sre.c:954-981`. -/
 def findItem (p : PatO) (s : State) (st : SSt) : Py FItem :=
   if p.groups = 0 then FItem.one <$> getslice s.g.isbytes s.g.data s.string st.start st.ptr
   else if p.groups = 1 then do
@@ -337,7 +339,9 @@ def findItem (p : PatO) (s : State) (st : SSt) : Py FItem :=
     let vs ← (List.range p.groups).mapM fun i => stateGetslice s st (i + 1) true
     return .tuple (vs.map (·.getD default))
 
-/-- The loop of `findall`, `Modules/_sre/sre.c:934-990`. -/
+/-- The loop of `findall`, `Modules/_sre/sre.c:934-990`: `state_reset`, `ptr = start`, `sre_search`
+(`:938-944`), the status (`:946-951`), the item (`:954-986`), `must_advance` and `start`
+(`:988-989`). -/
 def findallLoop (eng : Eng) (p : PatO) (s : State) : (fuel k : Nat) → SSt → Py (List FItem)
   | 0, _, _ => .error .modelFuel
   | fuel + 1, k, st =>
@@ -417,9 +421,10 @@ def emptyLit : TArg → Bool
       | _ => false)
   | .int _ => false
 
-/-- The `for` loop of `_sre_template_impl`, `Modules/_sre/sre.c:1748-1766`, from pair `i`:
-`PyLong_AsSsize_t` of the index (`TypeError('an integer is required')` for a non-`int`), a negative
-index is `invalid template`. -/
+/-- The `for` loop of `_sre_template_impl`, `Modules/_sre/sre.c:1744-1766`, from pair `i`:
+`PyLong_AsSsize_t` of the index (`:1745`; `TypeError('an integer is required')` for a non-`int`,
+`OverflowError` past `Py_ssize_t`, both returned at `:1746-1750`), a negative index is
+`invalid template` (`:1751-1754`). -/
 def templateItems : List TArg → Py (List (Int × Option TArg))
   | idx :: lit :: rest => do
     let index ← match idx with
@@ -486,7 +491,9 @@ def getsliceByIndex (m : MObj) (index : Nat) : Py (Option Val) :=
     let j := min b g.length
     some <$> getslice g.isbytes g.data m.string i j
 
-/-- The item loop of `expand_template`, `Modules/_sre/sre.c:3044-3061`, from item `i`. -/
+/-- The item loop of `expand_template`, `Modules/_sre/sre.c:3046-3065`, from item `i`: the index check
+(`:3048-3051`), the group's slice or nothing for `None` (`:3052-3059`), the literal when not `NULL`
+(`:3061-3064`). -/
 def expandItems (m : MObj) : List (Int × Option TArg) → Nat → Py (List Val)
   | [], _ => .ok []
   | (index, lit) :: rest, i => do
@@ -547,7 +554,7 @@ inductive Filter where
   | template (t : TplO)
   | callable (f : Nat → MObj → Py (Option SObj))
 
-/-- The filter set-up of `pattern_subx`, `Modules/_sre/sre.c:1248-1287`: a callable as is; else a
+/-- The filter set-up of `pattern_subx`, `Modules/_sre/sre.c:1249-1288`: a callable as is; else a
 `str` or buffer without a backslash (`memchr` or `PyUnicode_FindChar`) is a literal, and anything
 else (a failing `getstring` included, its error cleared) goes to `compile_template`, whose
 template with no group reference is its literal. -/
@@ -563,12 +570,13 @@ def subFilter (ct : SObj → Py CTOut) : Repl → Py Filter
       if t.items.isEmpty then return .literal (t.literal.val 0)
       else return .template t
 
-/-- The segment before a match, `Modules/_sre/sre.c:1323-1334`: only when the match starts after
+/-- The segment before a match, `Modules/_sre/sre.c:1324-1335`: only when the match starts after
 `i`. -/
 def subPre (s : State) (i b : Nat) : Py (List Val) :=
   if i < b then (fun v => [v]) <$> getslice s.g.isbytes s.g.data s.string i b else pure []
 
-/-- The replacement of one match, `Modules/_sre/sre.c:1336-1356`, and the count of callable calls. -/
+/-- The replacement of one match, `Modules/_sre/sre.c:1337-1356`, and the count of callable calls
+(a `None` result is not appended, `:1359-1365`, in `subLoop`). -/
 def subItem (p : PatO) (s : State) (f : Filter) (c : Nat) (st : SSt) : Py (Option Val × Nat) :=
   match f with
   | .literal v => pure (some v, c)
@@ -600,7 +608,7 @@ def subLoop (eng : Eng) (p : PatO) (s : State) (f : Filter) (count : Int) :
             { st with mustAdvance := st.ptr == st.start, start := st.ptr }
           return (pre ++ item.toList ++ rest, i2, n2)
 
-/-- The end of `pattern_subx`, `Modules/_sre/sre.c:1372-1405`: the rest of the subject after the
+/-- The end of `pattern_subx`, `Modules/_sre/sre.c:1372-1407`: the rest of the subject after the
 last match, then the join (an empty list gives the empty slice, the joiner). -/
 def subxFinish (s : State) (items : List Val) (i : Nat) : Py Val := do
   let tail ← if (i : Int) < s.endpos then (fun v => [v]) <$> getslice s.g.isbytes s.g.data s.string i s.endpos
