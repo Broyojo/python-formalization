@@ -1,16 +1,16 @@
 file	line	endline	name	signature	status	entry	note
-Modules/mathmodule.c	96	103	dl_fast_sum	dl_fast_sum(double a, double b)	todo		awaiting re-review: mathint-dl-fast-sum
-Modules/mathmodule.c	106	113	dl_sum	dl_sum(double a, double b)	todo		awaiting re-review: mathint-dl-sum-whole
+Modules/mathmodule.c	96	103	dl_fast_sum	dl_fast_sum(double a, double b)	modelled	mathint-dl-fast-sum	
+Modules/mathmodule.c	106	113	dl_sum	dl_sum(double a, double b)	modelled	mathint-dl-sum-whole	
 Modules/mathmodule.c	118	124	dl_mul	dl_mul(double x, double y)	modelled	mathint-dl-mul,mathint-dl-mul-nonfinite	
 Modules/mathmodule.c	144	150	dl_split	dl_split(double x) {	excluded		platform: compiled only under UNRELIABLE_FMA (Modules/mathmodule.c:115-165), which no configure or pyconfig.h of 3.15.2 defines; the default build uses the fma version of dl_mul at :117-124
 Modules/mathmodule.c	153	163	dl_mul	dl_mul(double x, double y)	excluded		platform: the Dekker dl_mul, compiled only under UNRELIABLE_FMA (Modules/mathmodule.c:115-165), which no configure or pyconfig.h of 3.15.2 defines; the default build uses the fma version at :117-124
-Modules/mathmodule.c	172	180	tl_fma	tl_fma(double x, double y, TripleLength total)	todo		awaiting re-review: mathint-tl-fma
-Modules/mathmodule.c	183	187	tl_to_d	tl_to_d(TripleLength total)	todo		awaiting re-review: mathint-tl-to-d
+Modules/mathmodule.c	172	180	tl_fma	tl_fma(double x, double y, TripleLength total)	modelled	mathint-tl-fma	
+Modules/mathmodule.c	183	187	tl_to_d	tl_to_d(TripleLength total)	modelled	mathint-tl-to-d	
 Modules/mathmodule.c	223	254	m_sinpi	m_sinpi(double x)	todo		review: SinpiSign, GammaUnderflowSign and LgammaReflection pin only that m_sinpi is finite, nonzero, leaves errno alone and has the sign of sin(pi*x) (LgammaReflection uses m_sinpi itself inside its formula), so a version returning copysign(1.0, x) times +-1 by the parity of floor(|x|), never calling sin or cos, passes; nothing ties its magnitude to the five reductions (e.g. oddness, period 2, or m_sinpi(n + 0.5) == +-1 given cos(0) == 1).
 Modules/mathmodule.c	352	378	lanczos_sum	lanczos_sum(double x)	todo		
 Modules/mathmodule.c	382	475	m_tgamma	m_tgamma(double x)	todo		review: GammaDoc pins only the special values, the table for 1..23, OverflowError above 200 and when ValueError is raised, so a m_tgamma returning 0.0 for every other finite non-integer (the 1/x branch below 1e-20, which needs no libm, the 0/m_sinpi branch below -200 and the Lanczos branch) passes.
 Modules/mathmodule.c	483	524	m_lgamma	m_lgamma(double x)	todo		review: GammaDoc pins only nan, +-inf, lgamma(1), lgamma(2) and the poles, so the value for every other finite x (-log(absx) below 1e-20, the Lanczos sum and the reflection) is unconstrained; returning 0.0 there passes.
-Modules/mathmodule.c	531	618	m_remainder	m_remainder(double x, double y)	todo		awaiting re-review: mathint-remainder-whole
+Modules/mathmodule.c	531	618	m_remainder	m_remainder(double x, double y)	modelled	mathint-remainder-whole	
 Modules/mathmodule.c	629	648	m_log	m_log(double x)	modelled	mathint-log-twins	
 Modules/mathmodule.c	661	685	m_log2	m_log2(double x)	modelled	mathint-log-twins,mathint-log2-powers-of-two	
 Modules/mathmodule.c	688	707	m_log10	m_log10(double x)	modelled	mathint-log-twins	
@@ -23,7 +23,7 @@ Modules/mathmodule.c	1060	1082	math_floor	math_floor(PyObject *module, PyObject 
 Modules/mathmodule.c	1095	1099	math_fmax_impl	math_fmax_impl(PyObject *module, double x, double y) /*[clinic end generated code: output=00692358d312fee2 input=021596c027336ffe]*/	modelled	mathint-fmax-fmin	
 Modules/mathmodule.c	1112	1116	math_fmin_impl	math_fmin_impl(PyObject *module, double x, double y) /*[clinic end generated code: output=3d5b7826bd292dd9 input=d12e64ccc33f878a]*/	modelled	mathint-fmax-fmin	
 Modules/mathmodule.c	1148	1152	math_signbit_impl	math_signbit_impl(PyObject *module, double x) /*[clinic end generated code: output=20c5f20156a9b871 input=3d3493fbcb5bdb3e]*/	modelled	mathint-classify	
-Modules/mathmodule.c	1213	1237	_fsum_realloc	_fsum_realloc(double **p_ptr, Py_ssize_t n, double *ps, Py_ssize_t *m_ptr)	todo		awaiting re-review: mathint-fsum-realloc
+Modules/mathmodule.c	1213	1237	_fsum_realloc	_fsum_realloc(double **p_ptr, Py_ssize_t n, double *ps, Py_ssize_t *m_ptr)	modelled	mathint-fsum-realloc	
 Modules/mathmodule.c	1281	1396	math_fsum	math_fsum(PyObject *module, PyObject *seq) /*[clinic end generated code: output=ba5c672b87fe34fc input=4506244ded6057dc]*/	todo		todo: mathint-fsum-correctly-rounded is open (needs Shewchuk's nonoverlap invariant over the partials and the half-even correction of :1371-1383; the EFT lemmas are in MathInt/FltEft.lean); mathint-fsum-realloc covers only its MemoryError
 Modules/mathmodule.c	1413	1430	math_trunc	math_trunc(PyObject *module, PyObject *x) /*[clinic end generated code: output=34b9697b707e1031 input=2168b34e0a09134d]*/	modelled	mathint-floor-ceil-trunc	
 Modules/mathmodule.c	1447	1460	math_frexp_impl	math_frexp_impl(PyObject *module, double x) /*[clinic end generated code: output=03e30d252a15ad4a input=215cf8ea28a0959b]*/	modelled	mathint-frexp-ldexp	
@@ -40,7 +40,7 @@ Modules/mathmodule.c	1897	1945	vector_norm	vector_norm(Py_ssize_t n, double *vec
 Modules/mathmodule.c	1966	2044	math_dist_impl	math_dist_impl(PyObject *module, PyObject *p, PyObject *q) /*[clinic end generated code: output=56bd9538d06bbcfe input=74e85e1b6092e68e]*/	modelled	mathint-hypot-dist,mathint-hypot-dist-args	
 Modules/mathmodule.c	2066	2105	math_hypot_impl	math_hypot_impl(PyObject *module, PyObject * const *args, Py_ssize_t args_length) /*[clinic end generated code: output=c9de404e24370068 input=1bceaf7d4fdcd9c2]*/	modelled	mathint-hypot-dist,mathint-hypot-dist-args	
 Modules/mathmodule.c	2115	2118	long_add_would_overflow	long_add_would_overflow(long a, long b)	modelled	mathint-sumprod-twin	
-Modules/mathmodule.c	2138	2347	math_sumprod_impl	math_sumprod_impl(PyObject *module, PyObject *p, PyObject *q) /*[clinic end generated code: output=6722dbfe60664554 input=a2880317828c61d2]*/	todo		awaiting re-review: mathint-sumprod-float-path, mathint-sumprod-float-no-nan
+Modules/mathmodule.c	2138	2347	math_sumprod_impl	math_sumprod_impl(PyObject *module, PyObject *p, PyObject *q) /*[clinic end generated code: output=6722dbfe60664554 input=a2880317828c61d2]*/	todo		withdrawn: SumprodFloatPath now pins mixed float/int/bool pairs, iterator errors and both hand-overs to the generic loop (citations :2253-2311, :2259-2282, :2284, :2294, :2318-2326 and the math.rst quote check out), but every conjunct starts from the initial state with float-path pairs only, so an int-path prefix followed by float pairs (finalize_int_path :2233-2250 adding int_total, then the float path at :2253) is pinned only by SumprodTwin's 'a float': a sumprod that drops int_total (or never adds it) when float pairs follow passes, e.g. sumprod([1, 1.5], [1, 1.0]) returning 1.5 instead of 2.5.
 Modules/mathmodule.c	2367	2432	math_pow_impl	math_pow_impl(PyObject *module, double x, double y) /*[clinic end generated code: output=fff93e65abccd6b0 input=c26f1f6075088bfd]*/	modelled	mathint-pow-twin	
 Modules/mathmodule.c	2448	2452	math_degrees_impl	math_degrees_impl(PyObject *module, double x) /*[clinic end generated code: output=7fea78b294acd12f input=81e016555d6e3660]*/	modelled	mathint-degrees-radians	
 Modules/mathmodule.c	2465	2469	math_radians_impl	math_radians_impl(PyObject *module, double x) /*[clinic end generated code: output=34daa47caf9b1590 input=91626fc489fe3d63]*/	modelled	mathint-degrees-radians	
@@ -54,5 +54,5 @@ Modules/mathmodule.c	2631	2678	_check_long_mult_overflow	_check_long_mult_overfl
 Modules/mathmodule.c	2698	2832	math_prod_impl	math_prod_impl(PyObject *module, PyObject *iterable, PyObject *start) /*[clinic end generated code: output=36153bedac74a198 input=4c5ab0682782ed54]*/	modelled	mathint-prod-twin	
 Modules/mathmodule.c	2854	2965	math_nextafter_impl	math_nextafter_impl(PyObject *module, double x, double y, PyObject *steps) /*[clinic end generated code: output=cc6511f02afc099e input=3a9151e6b1e9f346]*/	modelled	mathint-nextafter-default-step	
 Modules/mathmodule.c	2978	2996	math_ulp_impl	math_ulp_impl(PyObject *module, double x) /*[clinic end generated code: output=f5207867a9384dd4 input=31f9bfbbe373fcaa]*/	modelled	mathint-ulp-doc	
-Modules/mathmodule.c	2999	3045	math_exec	math_exec(PyObject *module)	todo		awaiting re-review: mathint-math-exec
+Modules/mathmodule.c	2999	3045	math_exec	math_exec(PyObject *module)	modelled	mathint-math-exec	
 Modules/mathmodule.c	3129	3132	PyInit_math	PyInit_math(void)	excluded		internal-bootstrap: returns PyModuleDef_Init(&mathmodule); module creation boilerplate with no math behaviour (the module's contents are set up by math_exec)
