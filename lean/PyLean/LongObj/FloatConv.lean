@@ -117,7 +117,20 @@ def fdLoop : Nat → F64 → List Nat
     let frac' := F64.ldexp (F64.sub frac (cdbl bits)) 30
     fdLoop k frac' ++ [bits]
 
-/-- `PyLong_FromDouble(dval)`, longobject.c:469-521. -/
+/-- Lines 506-516 of `PyLong_FromDouble`, for the non-negative `dval` left after :502-505:
+`frexp`, `ndig`, `long_alloc(ndig)`, the first `ldexp` and the digit loop. -/
+def fromDoubleMag (dval : F64) : Py Long :=
+  let (frac, expo) := F64.frexp dval
+  let ndig := ((expo - 1) / 30 + 1).toNat
+  match longAlloc ndig with
+  | .error e => .error e
+  | .ok () =>
+    let frac := F64.ldexp frac ((expo - 1) % 30 + 1)
+    .ok ⟨false, fdLoop ndig frac⟩
+
+/-- `PyLong_FromDouble(dval)`, longobject.c:469-521: the `long` fast path (:481-484), the
+infinity and NaN checks (:490-499), the sign (:500-503), the digits, and `_PyLong_FlipSign`
+(:517-519). -/
 def fromDouble (dval : F64) : Py Long :=
   if F64.lt (F64.neg intMax) dval && F64.lt dval intMax then
     .ok (fromCInt dval.truncInt)
@@ -125,13 +138,8 @@ def fromDouble (dval : F64) : Py Long :=
   else if dval.isNaN then .error (.valueError "cannot convert float NaN to integer")
   else
     let (neg, dval) := if F64.lt dval (F64.zero false) then (true, F64.neg dval) else (false, dval)
-    let (frac, expo) := F64.frexp dval
-    let ndig := ((expo - 1) / 30 + 1).toNat
-    match longAlloc ndig with
+    match fromDoubleMag dval with
     | .error e => .error e
-    | .ok () =>
-      let frac := F64.ldexp frac ((expo - 1) % 30 + 1)
-      let v : Long := ⟨false, fdLoop ndig frac⟩
-      .ok (if neg then v.flip else v)
+    | .ok v => .ok (if neg then v.flip else v)
 
 end PyLean.LongObj.FloatConv

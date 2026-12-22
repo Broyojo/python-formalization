@@ -621,4 +621,285 @@ theorem asDouble_int (a : Int) : asDouble (.int (Long.ofInt a)) = Binary64.PyLon
         · simp only [hs, decide_false, ↓reduceIte, Bool.false_eq_true]; rw [hv]
 
 
+/-! ## `PyLong_FromDouble` -/
+
+theorem intMax_hasVal : HasVal intMax ((2 ^ 63 : Nat) : Rat) := by
+  unfold HasVal intMax cdbl; decide +kernel
+
+theorem mod_grid (Mu E0 K : Nat) : ∃ Mu', Mu' ≤ Mu ∧ (Mu * 2 ^ E0) % 2 ^ K = Mu' * 2 ^ E0 := by
+  by_cases h : K ≤ E0
+  · refine ⟨0, Nat.zero_le _, ?_⟩
+    have : 2 ^ K ∣ Mu * 2 ^ E0 := Nat.dvd_mul_left_of_dvd (Nat.pow_dvd_pow 2 h) _
+    rw [Nat.zero_mul]
+    exact Nat.mod_eq_zero_of_dvd this
+  · refine ⟨Mu % 2 ^ (K - E0), Nat.mod_le _ _, ?_⟩
+    have : 2 ^ K = 2 ^ (K - E0) * 2 ^ E0 := by rw [← Nat.pow_add]; congr 1; omega
+    rw [this, Nat.mul_mod_mul_right]
+
+theorem pw_nat_mul (M E : Nat) : ((M * 2 ^ E : Nat) : Rat) = (M : Rat) * pw (E : Int) := by
+  rw [pw_natCast, Rat.natCast_mul]
+
+/-- The digit loop: from `frac = U / 2 ^ (30 k)` it stores the `k + 1` digits of `U`. -/
+theorem fdLoop_spec (k : Nat) : ∀ (frac : F64) (U Mu E0 : Nat),
+    HasVal frac ((U : Rat) * pw (-((30 * k : Nat) : Int))) → U < 2 ^ (30 * (k + 1)) →
+    U = Mu * 2 ^ E0 → Mu < 2 ^ 53 → 30 * k ≤ E0 + 1074 → E0 ≤ 971 →
+    val (fdLoop (k + 1) frac) = U ∧ IsDigits (fdLoop (k + 1) frac) ∧
+      (fdLoop (k + 1) frac).length = k + 1 := by
+  induction k with
+  | zero =>
+    intro frac U Mu E0 hv hU hUe hMu hk hE
+    have ht : frac.truncInt = ((U / 2 ^ (30 * 0) : Nat) : Int) := by
+      rw [truncInt_of_nonneg hv (grid_nonneg _ _), floor_nat_pw]
+    have hU1 : U < 2 ^ 30 := by simpa using hU
+    simp only [Nat.mul_zero, Nat.pow_zero, Nat.div_one] at ht
+    unfold fdLoop
+    have hbits : u32 frac.truncInt.toNat = U := by
+      rw [ht, Int.toNat_natCast]; unfold u32; exact Nat.mod_eq_of_lt (Nat.lt_trans hU1 (by decide))
+    simp only [hbits, fdLoop, List.nil_append, val_cons, val_nil, Nat.mul_zero, Nat.add_zero,
+      List.length_singleton, Nat.zero_add, and_true, true_and]
+    exact isDigits_cons.2 ⟨hU1, isDigits_nil⟩
+  | succ k' ih =>
+    intro frac U Mu E0 hv hU hUe hMu hk hE
+    have ht : frac.truncInt = ((U / 2 ^ (30 * (k' + 1)) : Nat) : Int) := by
+      rw [truncInt_of_nonneg hv (grid_nonneg _ _), floor_nat_pw]
+    have hB : U / 2 ^ (30 * (k' + 1)) < 2 ^ 30 := by
+      apply Nat.div_lt_of_lt_mul
+      rw [← Nat.pow_add]; rw [show 30 * (k' + 1) + 30 = 30 * (k' + 1 + 1) by omega]; exact hU
+    have hbits : u32 frac.truncInt.toNat = U / 2 ^ (30 * (k' + 1)) := by
+      rw [ht, Int.toNat_natCast]; unfold u32; exact Nat.mod_eq_of_lt (Nat.lt_trans hB (by decide))
+    unfold fdLoop
+    simp only [hbits]
+    generalize hBdef : U / 2 ^ (30 * (k' + 1)) = B at *
+    obtain ⟨Mu', hMu', hmod⟩ := mod_grid Mu E0 (30 * (k' + 1))
+    rw [← hUe] at hmod
+    have hsplit := nat_split U (30 * (k' + 1))
+    rw [hBdef] at hsplit
+    have hBv := cdbl_hasVal (V := B) (Or.inl (by omega))
+    have hsubq : (U : Rat) * pw (-((30 * (k' + 1) : Nat) : Int)) - ((B : Int) : Rat) =
+        (Mu' : Rat) * pw ((E0 : Int) - ((30 * (k' + 1) : Nat) : Int)) := by
+      rw [hsplit, hmod, pw_nat_mul, Rat.intCast_natCast, Rat.mul_assoc, ← pw_add]
+      grind
+    have hsub := sub_hasVal hv hBv (N := Mu') (e := (E0 : Int) - ((30 * (k' + 1) : Nat) : Int))
+      (by omega) (by omega) (by omega) hsubq
+    have hldq : ((U : Rat) * pw (-((30 * (k' + 1) : Nat) : Int)) - ((B : Int) : Rat)) * pw 30 =
+        (Mu' : Rat) * pw ((E0 : Int) - ((30 * (k' + 1) : Nat) : Int) + 30) := by
+      rw [hsubq, Rat.mul_assoc, ← pw_add]
+    have hld := ldexp_hasVal hsub (n := 30) (by decide) (by decide) (N := Mu')
+      (e := (E0 : Int) - ((30 * (k' + 1) : Nat) : Int) + 30) (by omega) (by omega) (by omega) hldq
+    have hval' : ((U : Rat) * pw (-((30 * (k' + 1) : Nat) : Int)) - (B : Rat)) * pw 30 =
+        ((U % 2 ^ (30 * (k' + 1)) : Nat) : Rat) * pw (-((30 * k' : Nat) : Int)) := by
+      rw [hsplit]
+      have : ((B : Nat) : Rat) + ((U % 2 ^ (30 * (k' + 1)) : Nat) : Rat) * pw (-((30 * (k' + 1) : Nat) : Int))
+          - (B : Rat) = ((U % 2 ^ (30 * (k' + 1)) : Nat) : Rat) * pw (-((30 * (k' + 1) : Nat) : Int)) := by
+        grind
+      rw [this, Rat.mul_assoc, ← pw_add]
+      congr 2; omega
+    rw [hval'] at hld
+    have hU' : U % 2 ^ (30 * (k' + 1)) < 2 ^ (30 * (k' + 1)) := Nat.mod_lt _ (Nat.two_pow_pos _)
+    obtain ⟨ih1, ih2, ih3⟩ := ih _ (U % 2 ^ (30 * (k' + 1))) Mu' E0 hld hU' hmod
+      (by omega) (by omega) hE
+    refine ⟨?_, isDigits_append.2 ⟨ih2, isDigits_cons.2 ⟨hB, isDigits_nil⟩⟩, by simp [ih3]⟩
+    rw [val_append, ih1, ih3]
+    simp only [val_cons, val_nil, Nat.mul_zero, Nat.add_zero]
+    rw [← hBdef]
+    exact Nat.mod_add_div U _
+
+theorem normal_of_big {l : List Nat} (hd : IsDigits l) (hne : l ≠ [])
+    (hbig : 2 ^ (30 * (l.length - 1)) ≤ val l) : Normal l := by
+  obtain ⟨init, last, rfl⟩ := (List.eq_nil_or_concat l).resolve_left hne
+  simp only [List.concat_eq_append] at *
+  apply normal_concat
+  intro h0
+  subst h0
+  have hi := val_lt (isDigits_append.1 hd).1
+  rw [val_append] at hbig
+  simp at hbig
+  omega
+
+/-- The magnitude path: a finite `dval >= 2 ** 63` gives the canonical int of its value. -/
+theorem fromDoubleMag_spec {dval : F64} {Q : Rat} (hv : HasVal dval Q)
+    (hQ : ((2 ^ 63 : Nat) : Rat) ≤ Q) :
+    ∃ T : Nat, Q = (T : Rat) ∧ fromDoubleMag dval = .ok (Long.ofInt (T : Int)) := by
+  obtain ⟨hf, hq⟩ := hv
+  have hQpos : (0 : Rat) < Q := by have := natCast_pos' (n := 2 ^ 63) (by decide); grind
+  have hgrid := grid_nonneg dval.mant dval.lsbExp
+  have hsign : dval.sign = false := by
+    have := F64.toRat_of_finite hf
+    cases hs : dval.sign
+    · rfl
+    · rw [hs] at this; simp only [↓reduceIte] at this; grind
+  have hQe : Q = (dval.mant : Rat) * pw dval.lsbExp := by
+    rw [← hq, F64.toRat_of_finite hf, hsign]; rfl
+  have hz : dval.isZero = false := by
+    cases h : dval.isZero
+    · rfl
+    · have := F64.toRat_of_isZero h; grind
+  have hM := F64.mant_lt dval
+  have hMpos := F64.mant_pos_of_not_zero hz
+  have hEle := F64.lsbExp_le dval hf
+  generalize hMd : dval.mant = M at *
+  generalize hEd : dval.lsbExp = E at *
+  have hE11 : 11 ≤ E := by
+    apply Int.not_lt.1
+    intro hlt
+    have h1 : pw E ≤ pw 10 := pw_le (by omega)
+    have h2 : (M : Rat) * pw E ≤ (M : Rat) * pw 10 := Rat.mul_le_mul_of_nonneg_left h1 Rat.natCast_nonneg
+    have h3 : (M : Rat) * pw 10 = ((M * 2 ^ 10 : Nat) : Rat) := (pw_nat_mul M 10).symm
+    have h4 : ((M * 2 ^ 10 : Nat) : Rat) < ((2 ^ 63 : Nat) : Rat) :=
+      Rat.natCast_lt_natCast.2 (by omega)
+    grind
+  obtain ⟨e, rfl⟩ : ∃ e : Nat, E = (e : Int) := ⟨E.toNat, by omega⟩
+  refine ⟨M * 2 ^ e, by rw [hQe, pw_nat_mul], ?_⟩
+  obtain ⟨hfr, hex⟩ := frexp_hasVal hf hz
+  rw [hsign, hMd] at hfr
+  rw [hMd, hEd] at hex
+  simp only [Bool.false_eq_true, ↓reduceIte] at hfr
+  unfold fromDoubleMag
+  generalize F64.frexp dval = p at hfr hex
+  obtain ⟨frac, expo⟩ := p
+  simp only at hfr hex ⊢
+  subst hex
+  generalize hb : Nat.log2 M + 1 = bm at *
+  have hbm : bm ≤ 53 := by
+    have := (Nat.log2_lt (n := M) (k := 53) (by omega)).2 hM; omega
+  have hMlow : 2 ^ (bm - 1) ≤ M := by
+    have := Nat.log2_self_le (n := M) (by omega); rw [show bm - 1 = Nat.log2 M by omega]; exact this
+  have hMhigh : M < 2 ^ bm := by rw [← hb]; exact Nat.lt_log2_self
+  -- the digit count
+  generalize hK : e + bm = K
+  have hexpo : (e : Int) + ((bm : Nat) : Int) = (K : Int) := by omega
+  rw [hexpo]
+  have hnd : (((K : Int) - 1) / 30 + 1).toNat = (K - 1) / 30 + 1 := by omega
+  have hr : ((K : Int) - 1) % 30 + 1 = (((K - 1) % 30 + 1 : Nat) : Int) := by omega
+  rw [hnd, hr, longAlloc_ok (by unfold maxLongDigits; omega)]
+  simp only
+  generalize hkd : (K - 1) / 30 = k
+  generalize hrd : (K - 1) % 30 + 1 = r
+  have hKr : K = 30 * k + r := by omega
+  have hr30 : 1 ≤ r ∧ r ≤ 30 := by omega
+  -- the first `ldexp`
+  have hldq : (M : Rat) * pw (-((bm : Nat) : Int)) * pw ((r : Nat) : Int) =
+      (M : Rat) * pw ((r : Int) - bm) := by
+    rw [Rat.mul_assoc, ← pw_add]; congr 2; omega
+  have hld := ldexp_hasVal hfr (n := ((r : Nat) : Int)) (by omega) (by omega) (N := M)
+    (e := (r : Int) - bm) hM (by omega) (by omega) hldq
+  have hval : (M : Rat) * pw (-((bm : Nat) : Int)) * pw ((r : Nat) : Int) =
+      ((M * 2 ^ e : Nat) : Rat) * pw (-((30 * k : Nat) : Int)) := by
+    rw [hldq, pw_nat_mul, Rat.mul_assoc, ← pw_add]; congr 2; omega
+  rw [hval] at hld
+  have hT : M * 2 ^ e < 2 ^ (30 * (k + 1)) := by
+    have : M * 2 ^ e < 2 ^ bm * 2 ^ e := Nat.mul_lt_mul_of_pos_right hMhigh (Nat.two_pow_pos e)
+    have h2 : 2 ^ bm * 2 ^ e ≤ 2 ^ (30 * (k + 1)) := by
+      rw [← Nat.pow_add]; exact Nat.pow_le_pow_right (by decide) (by omega)
+    omega
+  obtain ⟨h1, h2, h3⟩ := fdLoop_spec k _ (M * 2 ^ e) M e hld hT rfl hM (by omega) (by omega)
+  have hTlow : 2 ^ (30 * k) ≤ M * 2 ^ e := by
+    have : 2 ^ (bm - 1) * 2 ^ e ≤ M * 2 ^ e := Nat.mul_le_mul_right _ hMlow
+    have h2 : 2 ^ (30 * k) ≤ 2 ^ (bm - 1) * 2 ^ e := by
+      rw [← Nat.pow_add]; exact Nat.pow_le_pow_right (by decide) (by omega)
+    omega
+  have hne : fdLoop (k + 1) (F64.ldexp frac ((r : Nat) : Int)) ≠ [] := by
+    intro h; rw [h] at h3; simp at h3
+  have hn := normal_of_big h2 hne (by rw [h3, h1]; simpa using hTlow)
+  rw [Long.ofInt_natCast, ← h1, digitsOf_unique h2 hn]
+
+
+theorem floor_bound {q : Rat} {P : Nat} (h1 : -(P : Rat) < q) (h2 : q < (P : Rat)) :
+    q.floor.natAbs ≤ P := by
+  have a1 := Rat.floor_le q
+  have a2 := Rat.lt_floor_add_one q
+  rw [Rat.intCast_add] at a2
+  have e1 : ((1 : Int) : Rat) = 1 := rfl
+  rw [e1] at a2
+  have h3 : (q.floor : Rat) < ((P : Int) : Rat) := by
+    rw [Rat.intCast_natCast]; grind
+  have h4 : ((-(P : Int) - 1 : Int) : Rat) < (q.floor : Rat) := by
+    rw [Rat.intCast_sub, Rat.intCast_neg, Rat.intCast_natCast, e1]; grind
+  have := Rat.intCast_lt_intCast.1 h3
+  have := Rat.intCast_lt_intCast.1 h4
+  omega
+
+theorem floor_small {q : Rat} (h1 : -((2 ^ 63 : Nat) : Rat) < q) (h2 : q < ((2 ^ 63 : Nat) : Rat)) :
+    q.floor.natAbs ≤ 2 ^ 63 := floor_bound h1 h2
+
+theorem trunc_small {x : F64} (h1 : -((2 ^ 63 : Nat) : Rat) < x.toRat)
+    (h2 : x.toRat < ((2 ^ 63 : Nat) : Rat)) : x.truncInt.natAbs ≤ 2 ^ 64 := by
+  unfold F64.truncInt F64.floorInt F64.ceilInt
+  split
+  · rw [Rat.ceil_eq_neg_floor_neg, Int.natAbs_neg]
+    have := floor_small (q := -x.toRat) (by grind) (by grind)
+    omega
+  · have := floor_small h1 h2; omega
+
+theorem intMax_facts : intMax.isNaN = false ∧ intMax.isInf = false ∧ intMax.sign = false ∧
+    (F64.neg intMax).isNaN = false ∧ (F64.neg intMax).isInf = false := by
+  unfold intMax cdbl; decide +kernel
+
+/-- `PyLong_FromDouble` agrees with the specification `Binary64.PyLong_FromDouble`: truncation
+toward zero, `OverflowError` for an infinity, `ValueError` for a NaN. -/
+theorem fromDouble_spec (x : F64) :
+    fromDouble x = (match Binary64.PyLong_FromDouble x with
+      | .ok n => .ok (Long.ofInt n) | .error e => .error e) := by
+  obtain ⟨i1, i2, i3, i4, i5⟩ := intMax_facts
+  unfold fromDouble Binary64.PyLong_FromDouble
+  rcases F64.classify x with hf | hi | hn
+  · have hx := hasVal_self hf
+    have hI := F64.isInf_false_of_finite hf
+    have hN := F64.isNaN_false_of_finite hf
+    rw [lt_hasVal (neg_hasVal intMax_hasVal) hx, lt_hasVal hx intMax_hasVal]
+    simp only [hI, hN, Bool.false_eq_true, ↓reduceIte]
+    by_cases hfast : -((2 ^ 63 : Nat) : Rat) < x.toRat ∧ x.toRat < ((2 ^ 63 : Nat) : Rat)
+    · simp only [hfast, decide_true, Bool.and_self, ↓reduceIte]
+      rw [fromCInt_spec (trunc_small hfast.1 hfast.2)]
+    · have hd : (decide (-((2 ^ 63 : Nat) : Rat) < x.toRat) && decide (x.toRat < ((2 ^ 63 : Nat) : Rat))) = false := by
+        simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
+        by_cases h : -((2 ^ 63 : Nat) : Rat) < x.toRat
+        · right; exact fun h' => hfast ⟨h, h'⟩
+        · left; exact h
+      rw [hd]
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [lt_hasVal hx (hasVal_zero false)]
+      by_cases hs : x.toRat < 0
+      · simp only [hs, decide_true, ↓reduceIte]
+        have hbig : ((2 ^ 63 : Nat) : Rat) ≤ -x.toRat := by
+          have : ¬ (-((2 ^ 63 : Nat) : Rat) < x.toRat) := by
+            intro h; apply hfast; refine ⟨h, ?_⟩; have := natCast_pos' (n := 2 ^ 63) (by decide); grind
+          grind
+        obtain ⟨T, hT, hmag⟩ := fromDoubleMag_spec (neg_hasVal hx) hbig
+        rw [hmag]
+        have hT0 : 0 < T := by
+          have := natCast_pos' (n := 2 ^ 63) (by decide)
+          have : (0 : Rat) < (T : Rat) := by grind
+          exact Rat.natCast_pos.1 this
+        have htr : x.truncInt = -(T : Int) := truncInt_of_int (by push_cast; grind)
+        simp only [htr, Long.ofInt_neg]
+      · simp only [hs, decide_false, Bool.false_eq_true, ↓reduceIte]
+        have hbig : ((2 ^ 63 : Nat) : Rat) ≤ x.toRat := by
+          have : ¬ (x.toRat < ((2 ^ 63 : Nat) : Rat)) := by
+            intro h; apply hfast; refine ⟨?_, h⟩; have := natCast_pos' (n := 2 ^ 63) (by decide); grind
+          grind
+        obtain ⟨T, hT, hmag⟩ := fromDoubleMag_spec hx hbig
+        rw [hmag]
+        have htr : x.truncInt = (T : Int) := truncInt_of_int (by rw [hT]; rfl)
+        simp only [htr]
+  · have hn : x.isNaN = false := by
+      have h1 := (F64.isInf_eq x).1 hi
+      cases h : x.isNaN
+      · rfl
+      · have := (F64.isNaN_eq x).1 h; omega
+    have hc : (F64.lt (F64.neg intMax) x && F64.lt x intMax) = false := by
+      simp only [F64.lt, i1, i2, i4, i5, hn, hi, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
+        Bool.and_true, Bool.false_and, Bool.not_false, Bool.and_false]
+      cases x.sign <;> rfl
+    simp only [hc, hi, Bool.false_eq_true, ↓reduceIte]
+  · have hi : x.isInf = false := by
+      cases h : x.isInf
+      · rfl
+      · have h1 := (F64.isInf_eq x).1 h
+        have := (F64.isNaN_eq x).1 hn; omega
+    have hc : (F64.lt (F64.neg intMax) x && F64.lt x intMax) = false := by
+      simp [F64.lt, hn]
+    simp only [hc, hi, hn, Bool.false_eq_true, ↓reduceIte]
+
+
 end PyLean.LongObj.FloatConv
