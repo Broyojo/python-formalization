@@ -1157,28 +1157,141 @@ theorem vOuter_ok_iff {c : Array Nat} {g : Int} (hc : ∀ x ∈ c, x < 2 ^ 32) (
 `_validate_inner` reads outside the code array at two places only, both for code that its own
 checks let through to the read:
 
-* an `IN` (`IN_IGNORE`, `IN_UNI_IGNORE`, `IN_LOC_IGNORE`) whose skip is `0` or `1`:
+* (a) an `IN` (`IN_IGNORE`, `IN_UNI_IGNORE`, `IN_LOC_IGNORE`) whose skip is `0` or `1`:
   `code[skip-2]` (`sre.c:2008`) with `skip-2` computed in `SRE_CODE` is `code[2^32-2]` or
   `code[2^32-1]`, 16 GiB past the op (`_validate_charset(code, code+skip-2)` at `:2006` returns at
   once, its `end` being before its `code`);
-* an `INFO` whose flags are `PREFIX` or `PREFIX|LITERAL` and whose skip is below `6`: then
+* (b) an `INFO` whose flags are `PREFIX` or `PREFIX|LITERAL` and whose skip is below `6`: then
   `newcode = code+skip-1` (`:2022`) lies before the prefix, `(uintptr_t)(newcode - code)` is huge,
   both length checks (`:2045`, `:2049`) pass, and the overlap loop (`:2052-2055`) reads
-  `code[i]` for the `prefix_len` words after the prefix, past the array when the array is shorter.
+  `code[i]` for the `prefix_len` words after the prefix, past the array when the array is shorter
+  and no entry inside the array has already failed the `< prefix_len` check.
 
-`OobRead` states these two shapes on the words alone, at any position, without asking whether the
-validator gets there: it is a syntactic over-approximation of the undefined-behaviour inputs, and
-the theorem below claims `RuntimeError` for every rejected code outside it. -/
+Both are stated at an op that the validator *reaches*: `Reach c g lo hi p e` is the walk of
+`_validate_inner` over the block `[lo, hi)`, defined on the grammar (`Seq`, `Br`, `CharsetOK`,
+`InfoOK`), not on the mirror. It gets to the op at `p`, inside the innermost block, which ends at
+`e`, when every op before `p` in that block passed all its checks (`Item`, the premises of the
+`Seq` constructors) and every enclosing op passed the checks C makes before it descends into its
+body. `BadAt c p e` is (a) or (b) at that op, with the reads C makes before the bad read inside
+`e` (`GET_*`). -/
 
-/-- Some position `i` holds an `IN` op whose skip is below `2`, or an `INFO` op with skip below
-`6`, flags `PREFIX` (1) or `PREFIX|LITERAL` (3), a prefix length `plen ≥ 1` at `i + 5`, and an
-overlap table (words `i + 7 + plen .. i + 6 + 2*plen`) that runs past the end of the array. -/
-def OobRead (c : Array Nat) : Prop :=
-  ∃ i : Int, 0 ≤ i ∧ i + 1 < c.size ∧
-    (((cw c i = OP_IN ∨ cw c i = OP_IN_IGNORE ∨ cw c i = OP_IN_UNI_IGNORE ∨ cw c i = OP_IN_LOC_IGNORE) ∧
-        cw c (i + 1) < 2) ∨
-      (cw c i = OP_INFO ∧ cw c (i + 1) < 6 ∧ (cw c (i + 2) = 1 ∨ cw c (i + 2) = 3) ∧ 1 ≤ cw c (i + 5) ∧
-        (c.size : Int) < i + 7 + 2 * cw c (i + 5)))
+/-- `Item c g lo hi m`: the op at `lo`, in a block that ends at `hi`, passes every check of its case
+of `_validate_inner` and the walk goes on at `m`. These are the premises of the `Seq` constructors
+without the rest of the block; a `JUMP` has none, since it ends the block. -/
+inductive Item (c : Array Nat) (g : Nat) : Int → Int → Int → Prop
+  | mark {lo hi : Int} : lo + 1 < hi → opKind (cw c lo) = .mark → cw c (lo + 1) < 2 * g →
+      Item c g lo hi (lo + 2)
+  | literal {lo hi : Int} : lo + 1 < hi → opKind (cw c lo) = .literal → Item c g lo hi (lo + 2)
+  | nullary {lo hi : Int} : lo < hi → (opKind (cw c lo) = .succfail ∨ opKind (cw c lo) = .any) →
+      Item c g lo hi (lo + 1)
+  | at {lo hi : Int} : lo + 1 < hi → opKind (cw c lo) = .at → cw c (lo + 1) ≤ 11 → Item c g lo hi (lo + 2)
+  | in_ {lo hi : Int} : opKind (cw c lo) = .in_ → 2 ≤ cw c (lo + 1) →
+      lo + 1 + cw c (lo + 1) ≤ hi → CharsetOK c (lo + 2) (lo + cw c (lo + 1)) →
+      cw c (lo + cw c (lo + 1)) = OP_FAILURE → Item c g lo hi (lo + 1 + cw c (lo + 1))
+  | info {lo hi : Int} : lo + 4 < hi → opKind (cw c lo) = .info → lo + 1 + cw c (lo + 1) ≤ hi →
+      InfoOK c lo → Item c g lo hi (lo + 1 + cw c (lo + 1))
+  | branch {lo hi out : Int} : lo < hi → opKind (cw c lo) = .branch → Br c g (lo + 1) hi none out →
+      Item c g lo hi out
+  | repeatOne {lo hi : Int} : lo + 3 < hi → opKind (cw c lo) = .repeatOne → 4 ≤ cw c (lo + 1) →
+      lo + 1 + cw c (lo + 1) ≤ hi → cw c (lo + 2) ≤ cw c (lo + 3) →
+      Seq c g (lo + 4) (lo + cw c (lo + 1)) 0 → cw c (lo + cw c (lo + 1)) = OP_SUCCESS →
+      Item c g lo hi (lo + cw c (lo + 1) + 1)
+  | repeat {lo hi : Int} : lo + 3 < hi → opKind (cw c lo) = .repeat → 3 ≤ cw c (lo + 1) →
+      lo + 1 + cw c (lo + 1) < hi → cw c (lo + 2) ≤ cw c (lo + 3) →
+      Seq c g (lo + 4) (lo + cw c (lo + 1) + 1) 0 →
+      (cw c lo = OP_POSSESSIVE_REPEAT → cw c (lo + cw c (lo + 1) + 1) = OP_SUCCESS) →
+      (cw c lo ≠ OP_POSSESSIVE_REPEAT → cw c (lo + cw c (lo + 1) + 1) = OP_MAX_UNTIL ∨
+        cw c (lo + cw c (lo + 1) + 1) = OP_MIN_UNTIL) →
+      Item c g lo hi (lo + cw c (lo + 1) + 2)
+  | atomic {lo hi : Int} : opKind (cw c lo) = .atomic → 2 ≤ cw c (lo + 1) →
+      lo + 1 + cw c (lo + 1) ≤ hi → Seq c g (lo + 2) (lo + cw c (lo + 1)) 0 →
+      cw c (lo + cw c (lo + 1)) = OP_SUCCESS → Item c g lo hi (lo + cw c (lo + 1) + 1)
+  | groupref {lo hi : Int} : lo + 1 < hi → opKind (cw c lo) = .groupref → cw c (lo + 1) < g →
+      Item c g lo hi (lo + 2)
+  | gexists0 {lo hi : Int} : opKind (cw c lo) = .groupexists → cw c (lo + 1) < g →
+      2 ≤ cw c (lo + 2) → lo + 1 + cw c (lo + 2) ≤ hi →
+      Seq c g (lo + 3) (lo + 1 + cw c (lo + 2)) 0 → Item c g lo hi (lo + 1 + cw c (lo + 2))
+  | gexists1 {lo hi : Int} : opKind (cw c lo) = .groupexists → cw c (lo + 1) < g →
+      2 ≤ cw c (lo + 2) → lo + 1 + cw c (lo + 2) ≤ hi →
+      Seq c g (lo + 3) (lo + 1 + cw c (lo + 2)) 1 →
+      lo + cw c (lo + 2) + cw c (lo + cw c (lo + 2)) ≤ hi → 1 ≤ cw c (lo + cw c (lo + 2)) →
+      Seq c g (lo + cw c (lo + 2) + 1) (lo + cw c (lo + 2) + cw c (lo + cw c (lo + 2))) 0 →
+      Item c g lo hi (lo + cw c (lo + 2) + cw c (lo + cw c (lo + 2)))
+  | assert {lo hi : Int} : opKind (cw c lo) = .assert → 3 ≤ cw c (lo + 1) →
+      lo + 1 + cw c (lo + 1) ≤ hi → Seq c g (lo + 3) (lo + cw c (lo + 1)) 0 →
+      cw c (lo + cw c (lo + 1)) = OP_SUCCESS → Item c g lo hi (lo + cw c (lo + 1) + 1)
+
+mutual
+/-- `Reach c g lo hi p e`: walking the block `[lo, hi)`, `_validate_inner` gets to the op at `p`
+(`code < end` holds there, so it reads it) in the innermost block, which ends at `e`, every check
+before it having passed. -/
+inductive Reach (c : Array Nat) (g : Nat) : Int → Int → Int → Int → Prop
+  /-- The first op of the block (`while (code < end)`, `sre.c:1942`). -/
+  | here {lo hi : Int} : lo < hi → Reach c g lo hi lo hi
+  /-- Past a whole valid op, on to the next one. -/
+  | after {lo hi m p e : Int} : Item c g lo hi m → Reach c g m hi p e → Reach c g lo hi p e
+  /-- Into the alternatives of a `BRANCH` (`:2073-2098`). -/
+  | branch {lo hi p e : Int} : lo < hi → opKind (cw c lo) = .branch → BrReach c g (lo + 1) hi none p e →
+      Reach c g lo hi p e
+  /-- Into a `REPEAT_ONE` body, after `GET_SKIP`, `GET_ARG` twice and `min <= max` (`:2105-2112`). -/
+  | repeatOne {lo hi p e : Int} : lo + 3 < hi → opKind (cw c lo) = .repeatOne → lo + 1 + cw c (lo + 1) ≤ hi →
+      cw c (lo + 2) ≤ cw c (lo + 3) → Reach c g (lo + 4) (lo + cw c (lo + 1)) p e → Reach c g lo hi p e
+  /-- Into a `REPEAT` body (`:2125-2132`). -/
+  | repeat {lo hi p e : Int} : lo + 3 < hi → opKind (cw c lo) = .repeat → lo + 1 + cw c (lo + 1) ≤ hi →
+      cw c (lo + 2) ≤ cw c (lo + 3) → Reach c g (lo + 4) (lo + cw c (lo + 1) + 1) p e → Reach c g lo hi p e
+  /-- Into an `ATOMIC_GROUP` body (`:2149-2150`). -/
+  | atomic {lo hi p e : Int} : lo + 1 < hi → opKind (cw c lo) = .atomic → lo + 1 + cw c (lo + 1) ≤ hi →
+      Reach c g (lo + 2) (lo + cw c (lo + 1)) p e → Reach c g lo hi p e
+  /-- Into an `ASSERT` body, after `GET_SKIP` and `GET_ARG` (`:2217-2221`). -/
+  | assert {lo hi p e : Int} : lo + 2 < hi → opKind (cw c lo) = .assert → lo + 1 + cw c (lo + 1) ≤ hi →
+      Reach c g (lo + 3) (lo + cw c (lo + 1)) p e → Reach c g lo hi p e
+  /-- Into a `GROUPREF_EXISTS` then-part, after the group check and `GET_SKIP_ADJ(1)` (`:2172-2175`, `:2203`). -/
+  | gthen {lo hi p e : Int} : lo + 2 < hi → opKind (cw c lo) = .groupexists → cw c (lo + 1) < g →
+      1 ≤ cw c (lo + 2) → lo + 1 + cw c (lo + 2) ≤ hi → Reach c g (lo + 3) (lo + 1 + cw c (lo + 2)) p e →
+      Reach c g lo hi p e
+  /-- Into a `GROUPREF_EXISTS` else-part: the then-part was valid and ended with a `JUMP`, whose
+  skip passed `GET_SKIP` (`:2204-2208`). -/
+  | gelse {lo hi p e : Int} : opKind (cw c lo) = .groupexists → cw c (lo + 1) < g →
+      2 ≤ cw c (lo + 2) → lo + 1 + cw c (lo + 2) ≤ hi → Seq c g (lo + 3) (lo + 1 + cw c (lo + 2)) 1 →
+      lo + cw c (lo + 2) + cw c (lo + cw c (lo + 2)) ≤ hi →
+      Reach c g (lo + cw c (lo + 2) + 1) (lo + cw c (lo + 2) + cw c (lo + cw c (lo + 2))) p e →
+      Reach c g lo hi p e
+
+/-- `BrReach c g q hi t p e`: the same, for the alternatives of a `BRANCH` from the skip at `q`. -/
+inductive BrReach (c : Array Nat) (g : Nat) : Int → Int → Option Int → Int → Int → Prop
+  /-- Into the body of the alternative whose non-zero skip at `q` passed `GET_SKIP`. -/
+  | body {q hi p e : Int} {t : Option Int} : q < hi → cw c q ≠ 0 → q + cw c q ≤ hi →
+      Reach c g (q + 1) (q + cw c q - 2) p e → BrReach c g q hi t p e
+  /-- Past a whole valid alternative (the premises of `Br.alt`), on to the next one. -/
+  | next {q hi p e : Int} {t : Option Int} : 3 ≤ cw c q → q + cw c q ≤ hi →
+      Seq c g (q + 1) (q + cw c q - 2) 0 → cw c (q + cw c q - 2) = OP_JUMP →
+      q + cw c q - 1 < hi → q + cw c q - 1 + cw c (q + cw c q - 1) ≤ hi →
+      (t = none ∨ t = some (q + cw c q - 1 + cw c (q + cw c q - 1))) →
+      BrReach c g (q + cw c q) hi (some (q + cw c q - 1 + cw c (q + cw c q - 1))) p e → BrReach c g q hi t p e
+end
+
+/-- The op at `p`, in a block ending at `e`, makes the validator read outside the array: (a) an `IN`
+op whose skip (read by `GET_SKIP`, so `p + 1 < e`) is below `2`; or (b) an `INFO` op whose skip,
+flags, min, max, prefix length and prefix skip word are read (`p + 6 < e`), with skip below `6`,
+flags `PREFIX` or `PREFIX|LITERAL`, every overlap entry inside the array `< prefix_len`, and the
+overlap table (words `p + 7 + plen .. p + 6 + 2*plen`) running past the end of the array. -/
+def BadAt (c : Array Nat) (p e : Int) : Prop :=
+  (opKind (cw c p) = .in_ ∧ p + 1 < e ∧ cw c (p + 1) < 2) ∨
+  (opKind (cw c p) = .info ∧ p + 6 < e ∧ cw c (p + 1) < 6 ∧ (cw c (p + 2) = 1 ∨ cw c (p + 2) = 3) ∧
+    (∀ j < cw c (p + 5), p + 7 + (cw c (p + 5) : Int) + (j : Int) < (c.size : Int) →
+      cw c (p + 7 + cw c (p + 5) + j) < cw c (p + 5)) ∧
+    (c.size : Int) < p + 7 + 2 * cw c (p + 5))
+
+/-- `_validate_outer`'s own checks pass (`sre.c:2248-2250`) and the walk of the code before the
+final `SUCCESS` reaches a `BadAt` op. -/
+def OobReach (c : Array Nat) (g : Int) : Prop :=
+  0 ≤ g ∧ g ≤ SRE_MAXGROUPS ∧ 0 < c.size ∧ cw c (c.size - 1) = OP_SUCCESS ∧
+    ∃ p e, Reach c g.toNat 0 (c.size - 1) p e ∧ BadAt c p e
+
+theorem Reach.cast2 {c : Array Nat} {g : Nat} {lo lo' hi hi' p e : Int} (h : Reach c g lo hi p e)
+    (h1 : lo = lo') (h2 : hi = hi') : Reach c g lo' hi' p e := h1 ▸ h2 ▸ h
+theorem BrReach.cast2 {c : Array Nat} {g : Nat} {q q' hi p e : Int} {t t' : Option Int}
+    (h : BrReach c g q hi t p e) (h1 : q = q') (h2 : t = t') : BrReach c g q' hi t' p e := h1 ▸ h2 ▸ h
 
 /-- Not the model's out-of-array outcome. -/
 def NO {α : Type} (x : V α) : Prop := x ≠ .error .oob
@@ -1213,10 +1326,27 @@ theorem no_vOverlap {c : Array Nat} {code : Int} {plen : Nat} (h0 : 0 ≤ code) 
   | n + 1, i, h => no_bind (no_vRead (by omega) (by omega)) (fun _ _ => no_bind no_failIf (fun _ _ =>
       no_vOverlap h0 n (i + 1) (by omega)))
 
+/-- The overlap loop stops with `FAIL` at an entry `>= plen` inside the array before it reads past it. -/
+theorem no_vOverlap_fail {c : Array Nat} {code : Int} {plen : Nat} (h0 : 0 ≤ code) :
+    ∀ n i : Nat, (∃ k : Nat, i ≤ k ∧ k < i + n ∧ code + (k : Int) < c.size ∧ plen ≤ cw c (code + k)) →
+    NO (vOverlap c code plen n i)
+  | 0, _, ⟨_, h1, h2, _⟩ => absurd h2 (by omega)
+  | n + 1, i, ⟨k, h1, h2, h3, h4⟩ => by
+    rw [vOverlap]
+    refine no_bind (no_vRead (by omega) (by omega)) (fun w hw => no_bind no_failIf (fun _ hf => ?_))
+    obtain ⟨_, _, rfl⟩ := vRead_ok.1 hw
+    have hf := failIf_ok.1 hf
+    by_cases hk : k = i
+    · subst hk; exact absurd h4 (by omega)
+    · exact no_vOverlap_fail h0 n (i + 1) ⟨k, by omega, by omega, h3, h4⟩
+
 /-- The prefix block reads inside the array when the prefix fits before `newcode`, or the overlap
-table ends inside the array (or the prefix length cannot be read). -/
+table ends inside the array, or an entry inside the array fails first (or the prefix length cannot
+be read). -/
 theorem prefix_no {c : Array Nat} {code e nc : Int} (h0 : 0 ≤ code) (he : e ≤ c.size) (hn : nc ≤ c.size)
-    (H : code + 1 < e → code + 2 ≤ nc ∨ code + 2 + 2 * (cw c code : Int) ≤ c.size) :
+    (H : code + 1 < e → code + 2 ≤ nc ∨ code + 2 + 2 * (cw c code : Int) ≤ c.size ∨
+      ∃ k < cw c code, code + 2 + (cw c code : Int) + (k : Int) < c.size ∧
+        cw c code ≤ cw c (code + 2 + cw c code + k)) :
     NO (vPrefix c code e nc) := by
   unfold vPrefix
   refine no_bind (no_vGet h0 he) (fun plen hp => no_bind (no_vGet (by omega) he) (fun _ hp2 =>
@@ -1226,9 +1356,12 @@ theorem prefix_no {c : Array Nat} {code e nc : Int} (h0 : 0 ≤ code) (he : e �
   have g1 := failIf_ok.1 g1
   have g2 := failIf_ok.1 g2
   unfold uptr at g1 g2
-  refine no_vOverlap (by omega) _ 0 ?_
-  have hH := H (by omega)
-  split at g1 <;> split at g2 <;> omega
+  rcases H (by omega) with hH | hH | ⟨k, hk, hk1, hk2⟩
+  · refine no_vOverlap (by omega) _ 0 ?_
+    split at g1 <;> split at g2 <;> omega
+  · refine no_vOverlap (by omega) _ 0 ?_
+    split at g1 <;> split at g2 <;> omega
+  · exact no_vOverlap_fail (by omega) _ 0 ⟨k, by omega, by omega, hk1, hk2⟩
 
 theorem cs_no {c : Array Nat} : ∀ (f : Nat) (lo hi : Int), 0 ≤ lo → hi ≤ c.size → NO (vCharset c f lo hi)
   | 0, _, _, _, _ => by simp [vCharset, NO]
@@ -1259,23 +1392,13 @@ theorem opKind_bad {op : Nat} (h : 43 ≤ op) : opKind op = .bad := by
   obtain ⟨k, rfl⟩ : ∃ k, op = k + 43 := ⟨op - 43, by omega⟩
   simp (config := {maxSteps := 1000000}) [opKind, OP_FAILURE, OP_SUCCESS, OP_ANY, OP_ANY_ALL, OP_ASSERT, OP_ASSERT_NOT, OP_AT, OP_BRANCH, OP_GROUPREF, OP_GROUPREF_EXISTS, OP_IN, OP_INFO, OP_JUMP, OP_LITERAL, OP_MARK, OP_NOT_LITERAL, OP_REPEAT, OP_REPEAT_ONE, OP_MIN_REPEAT_ONE, OP_ATOMIC_GROUP, OP_POSSESSIVE_REPEAT, OP_POSSESSIVE_REPEAT_ONE, OP_GROUPREF_IGNORE, OP_IN_IGNORE, OP_LITERAL_IGNORE, OP_NOT_LITERAL_IGNORE, OP_GROUPREF_LOC_IGNORE, OP_IN_LOC_IGNORE, OP_LITERAL_LOC_IGNORE, OP_NOT_LITERAL_LOC_IGNORE, OP_GROUPREF_UNI_IGNORE, OP_IN_UNI_IGNORE, OP_LITERAL_UNI_IGNORE, OP_NOT_LITERAL_UNI_IGNORE]
 
-theorem opKind_in {op : Nat} (h : opKind op = .in_) :
-    op = OP_IN ∨ op = OP_IN_IGNORE ∨ op = OP_IN_UNI_IGNORE ∨ op = OP_IN_LOC_IGNORE := by
-  by_cases hb : op < 43
-  · revert h; revert hb; revert op; decide
-  · rw [opKind_bad (by omega)] at h; cases h
-
-theorem opKind_info {op : Nat} (h : opKind op = .info) : op = OP_INFO := by
-  by_cases hb : op < 43
-  · revert h; revert hb; revert op; decide
-  · rw [opKind_bad (by omega)] at h; cases h
-
 theorem flags13 {n : Nat} (h : n = 0 ∨ n = 1 ∨ n = 3 ∨ n = 4) (h1 : n &&& 1 ≠ 0) : n = 1 ∨ n = 3 := by
   rcases h with rfl | rfl | rfl | rfl <;> revert h1 <;> decide
 
-/-- `INFO` at `lo` reads outside the array only in the `OobRead` shape. -/
-theorem info_no {c : Array Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) (hno : ¬ OobRead c) {f : Nat} {lo hi : Int}
-    (hop : cw c lo = OP_INFO) (h0 : 0 ≤ lo) (hs : hi ≤ c.size) : NO (vInfo c f (lo + 1) hi) := by
+/-- `INFO` at `lo` reads outside the array only when it is `BadAt` (b). -/
+theorem info_no {c : Array Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) {f : Nat} {lo hi : Int}
+    (hk : opKind (cw c lo) = .info) (hbad : ¬ BadAt c lo hi) (h0 : 0 ≤ lo) (hs : hi ≤ c.size) :
+    NO (vInfo c f (lo + 1) hi) := by
   unfold vInfo
   refine no_bind (no_vSkip (by omega) hs) (fun skip hsk => ?_)
   obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := (vSkip0_ok hc).1 hsk
@@ -1283,7 +1406,7 @@ theorem info_no {c : Array Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) (hno : ¬ OobRead
     no_bind (no_vGet (by omega) hs) (fun _ _ => no_bind no_failIf (fun _ f1 => no_bind no_failIf (fun _ f2 =>
     no_bind no_failIf (fun _ f3 => ?_))))))
   simp only []
-  have hk : ∀ code : Int, 0 ≤ code →
+  have hk' : ∀ code : Int, 0 ≤ code →
       NO (if flags &&& 4 ≠ 0 then do
           vCharset c f code (lo + 1 + 1 + ↑(cw c (lo + 1)) - 1 - 1)
           let w ← vRead c (lo + 1 + 1 + ↑(cw c (lo + 1)) - 1 - 1)
@@ -1299,7 +1422,7 @@ theorem info_no {c : Array Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) (hno : ¬ OobRead
     · exact no_bind no_failIf (fun _ _ => no_pure)
   split
   · next hp =>
-    refine no_bind (prefix_no (by omega) hs (by omega) ?_) (fun code hc' => hk _ (by have := vPrefix_ge hc'; omega))
+    refine no_bind (prefix_no (by omega) hs (by omega) ?_) (fun code hc' => hk' _ (by have := vPrefix_ge hc'; omega))
     intro hlt
     have hfe := (vGet_ok.1 hfl).2.2.2
     have hf := (flags_ok (n := flags) (by rw [hfe]; exact cw_lt hc _)).1
@@ -1308,26 +1431,37 @@ theorem info_no {c : Array Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) (hno : ¬ OobRead
     by_cases A : lo + 1 + 1 + 3 + 2 ≤ lo + 1 + 1 + ↑(cw c (lo + 1)) - 1
     · exact .inl A
     by_cases B : lo + 1 + 1 + 3 + 2 + 2 * (cw c (lo + 1 + 1 + 3) : Int) ≤ c.size
-    · exact .inr B
+    · exact .inr (.inl B)
+    by_cases C : ∃ k < cw c (lo + 1 + 1 + 3), lo + 1 + 1 + 3 + 2 + (cw c (lo + 1 + 1 + 3) : Int) + (k : Int) < c.size ∧
+        cw c (lo + 1 + 1 + 3) ≤ cw c (lo + 1 + 1 + 3 + 2 + cw c (lo + 1 + 1 + 3) + k)
+    · exact .inr (.inr C)
     exfalso
     have e2 : cw c (lo + 2) = cw c (lo + 1 + 1) := cw_congr (by omega)
     have e5 : cw c (lo + 5) = cw c (lo + 1 + 1 + 3) := cw_congr (by omega)
-    exact hno ⟨lo, h0, by omega, Or.inr ⟨hop, by omega, by rw [e2, ← hfe]; exact h13, by rw [e5]; omega,
-      by rw [e5]; omega⟩⟩
-  · exact hk _ (by omega)
+    refine hbad (Or.inr ⟨hk, by omega, by omega, by rw [e2, ← hfe]; exact h13, fun j hj hjs => ?_,
+      by rw [e5]; omega⟩)
+    have e7 : cw c (lo + 7 + ↑(cw c (lo + 5)) + ↑j) =
+        cw c (lo + 1 + 1 + 3 + 2 + ↑(cw c (lo + 1 + 1 + 3)) + ↑j) := cw_congr (by rw [e5]; omega)
+    exact Nat.lt_of_not_le fun hle => C ⟨j, by omega, by rw [← e5]; omega, by omega⟩
+  · exact hk' _ (by omega)
 
-/-- Under `¬ OobRead c`, no read of `_validate_inner` leaves the array (`0 ≤ code`, `end ≤ size`). -/
-theorem loop_no {c : Array Nat} {g : Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) (hs : c.size < 2 ^ 32)
-    (hno : ¬ OobRead c) : ∀ f : Nat,
-    (∀ lo hi : Int, 0 ≤ lo → hi ≤ c.size → NO (vLoop c g f lo hi)) ∧
-    (∀ lo hi : Int, 0 ≤ lo → hi ≤ c.size → NO (vInner c g f lo hi)) ∧
-    (∀ (q hi : Int) t, 0 ≤ q → hi ≤ c.size → NO (vBranch c g f q hi t))
-  | 0 => ⟨fun _ _ _ _ => by simp [vLoop, NO], fun _ _ _ _ => by simp [vInner, NO],
-      fun _ _ _ _ _ => by simp [vBranch, NO]⟩
+/-- If the walk of a block reaches no `BadAt` op, no read of `_validate_inner` on it leaves the
+array (`0 ≤ code`, `end ≤ size`). -/
+theorem loop_reach {c : Array Nat} {g : Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) (hs : c.size < 2 ^ 32) : ∀ f : Nat,
+    (∀ lo hi : Int, 0 ≤ lo → hi ≤ c.size → (∀ p e, Reach c g lo hi p e → ¬ BadAt c p e) →
+      NO (vLoop c g f lo hi)) ∧
+    (∀ lo hi : Int, 0 ≤ lo → hi ≤ c.size → (∀ p e, Reach c g lo hi p e → ¬ BadAt c p e) →
+      NO (vInner c g f lo hi)) ∧
+    (∀ (q hi : Int) t, 0 ≤ q → hi ≤ c.size → (∀ p e, BrReach c g q hi t p e → ¬ BadAt c p e) →
+      NO (vBranch c g f q hi t))
+  | 0 => ⟨fun _ _ _ _ _ => by simp [vLoop, NO], fun _ _ _ _ _ => by simp [vInner, NO],
+      fun _ _ _ _ _ _ => by simp [vBranch, NO]⟩
   | f + 1 => by
-    obtain ⟨ihL, ihI, ihB⟩ := loop_no hc hs hno f
-    refine ⟨fun lo hi h0 hs' => ?_, fun lo hi h0 hs' => ?_, fun q hi t h0 hs' => ?_⟩
-    · rw [vLoop]
+    obtain ⟨ihL, ihI, ihB⟩ := loop_reach hc hs f
+    refine ⟨fun lo hi h0 hs' H => ?_, fun lo hi h0 hs' H => ?_, fun q hi t h0 hs' H => ?_⟩
+    · have go : ∀ m m' : Int, m = m' → Item c g lo hi m → ∀ p e, Reach c g m' hi p e → ¬ BadAt c p e := by
+        rintro m _ rfl it p e r; exact H p e (.after it r)
+      rw [vLoop]
       by_cases hlt : lo < hi
       · rw [ifp hlt]
         refine no_bind (no_vGet h0 hs') (fun op hop => ?_)
@@ -1335,117 +1469,243 @@ theorem loop_no {c : Array Nat} {g : Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) (hs : c
         have hw1 := cw_lt hc (lo + 1)
         cases hk : opKind (cw c lo)
         · -- MARK
-          exact no_bind (no_vGet (by omega) hs') (fun _ _ => no_bind no_failIf (fun _ _ => ihL _ _ (by omega) hs'))
+          refine no_bind (no_vGet (by omega) hs') (fun a ha => no_bind no_failIf (fun _ hf => ?_))
+          obtain ⟨ha1, -, -, rfl⟩ := vGet_ok.1 ha
+          have hf := failIf_ok.1 hf
+          exact ihL _ _ (by omega) hs' (go _ _ (by omega) (.mark (by omega) hk (by omega)))
         · -- literals
-          exact no_bind (no_vGet (by omega) hs') (fun _ _ => ihL _ _ (by omega) hs')
-        · exact ihL _ _ (by omega) hs'
+          refine no_bind (no_vGet (by omega) hs') (fun a ha => ?_)
+          obtain ⟨ha1, -, -, -⟩ := vGet_ok.1 ha
+          exact ihL _ _ (by omega) hs' (go _ _ (by omega) (.literal (by omega) hk))
+        · exact ihL _ _ (by omega) hs' (go _ _ (by omega) (.nullary hlt (.inl hk)))
         · -- AT
-          exact no_bind (no_vGet (by omega) hs') (fun _ _ => no_bind no_failIf (fun _ _ => ihL _ _ (by omega) hs'))
-        · exact ihL _ _ (by omega) hs'
+          refine no_bind (no_vGet (by omega) hs') (fun a ha => no_bind no_failIf (fun _ hf => ?_))
+          obtain ⟨ha1, -, -, rfl⟩ := vGet_ok.1 ha
+          have hf := failIf_ok.1 hf
+          exact ihL _ _ (by omega) hs' (go _ _ (by omega) (.at (by omega) hk (by omega)))
+        · exact ihL _ _ (by omega) hs' (go _ _ (by omega) (.nullary hlt (.inr hk)))
         · -- IN
           refine no_bind (no_vSkip (by omega) hs') (fun sk hsk => ?_)
           obtain ⟨h1, _, h3, h4, rfl⟩ := (vSkip0_ok hc).1 hsk
           by_cases h2 : 2 ≤ cw c (lo + 1)
-          · have e : (word32 ((cw c (lo + 1) : Int) - 2) : Int) = cw c (lo + 1) - 2 := w32 (by omega) (by omega)
-            exact no_bind (cs_no f _ _ (by omega) (by omega)) (fun _ _ => no_bind (no_vRead (by omega) (by omega))
-              (fun _ _ => no_bind no_failIf (fun _ _ => ihL _ _ (by omega) hs')))
-          · exact absurd ⟨lo, h0, h3, Or.inl ⟨opKind_in hk, by omega⟩⟩ hno
+          · have e2 : (word32 ((cw c (lo + 1) : Int) - 2) : Int) = cw c (lo + 1) - 2 := w32 (by omega) (by omega)
+            have e1 : (word32 ((cw c (lo + 1) : Int) - 1) : Int) = cw c (lo + 1) - 1 := w32 (by omega) (by omega)
+            refine no_bind (cs_no f _ _ (by omega) (by omega)) (fun _ hcs => no_bind (no_vRead (by omega) (by omega))
+              (fun w hr => no_bind no_failIf (fun _ hf => ?_)))
+            obtain ⟨_, _, rfl⟩ := vRead_ok.1 hr
+            have hf := Decidable.of_not_not (failIf_ok.1 hf)
+            exact ihL _ _ (by omega) hs' (go _ _ (by omega) (.in_ hk h2 (by omega)
+              ((cs_sound _ _ _ hcs).cast2 (by omega) (by omega)) ((cw_congr (by omega)).trans hf)))
+          · exact absurd (Or.inl ⟨hk, by omega, by omega⟩) (H lo hi (.here hlt))
         · -- INFO
-          refine no_bind (info_no hc hno (opKind_info hk) h0 hs') (fun nx hnx => ?_)
-          obtain ⟨_, _, _, _, rfl⟩ := info_sound hc hnx
-          exact ihL _ _ (by omega) hs'
+          refine no_bind (info_no hc hk (H lo hi (.here hlt)) h0 hs') (fun nx hnx => ?_)
+          obtain ⟨_, h4, hk1, hio, rfl⟩ := info_sound hc hnx
+          exact ihL _ _ (by omega) hs' (go _ _ rfl (.info h4 hk hk1 hio))
         · -- BRANCH
-          refine no_bind (ihB _ _ _ (by omega) hs') (fun out hout => ?_)
-          have := ((sound (g := g) hc hs f).2.2 _ _ _ _ hout).out_ge
-          exact ihL _ _ (by omega) hs'
+          refine no_bind (ihB _ _ _ (by omega) hs' (fun p e r => H p e (.branch hlt hk r))) (fun out hout => ?_)
+          have hbr := (sound (g := g) hc hs f).2.2 _ _ _ _ hout
+          have := hbr.out_ge
+          exact ihL _ _ (by omega) hs' (go _ _ rfl (.branch hlt hk hbr))
         · -- REPEAT_ONE
           refine no_bind (no_vSkip (by omega) hs') (fun sk hsk => ?_)
-          obtain ⟨_, _, _, _, rfl⟩ := (vSkip0_ok hc).1 hsk
-          exact no_bind (no_vGet (by omega) hs') (fun _ _ => no_bind (no_vGet (by omega) hs') (fun _ _ =>
-            no_bind no_failIf (fun _ _ => no_bind no_failIf (fun _ _ => no_bind (ihI _ _ (by omega) (by omega))
-            (fun _ _ => no_bind no_failIf (fun _ _ => no_bind (no_vGet (by omega) hs') (fun _ _ =>
-            no_bind no_failIf (fun _ _ => ihL _ _ (by omega) hs'))))))))
+          obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := (vSkip0_ok hc).1 hsk
+          refine no_bind (no_vGet (by omega) hs') (fun mn hmn => no_bind (no_vGet (by omega) hs') (fun mx hmx =>
+            no_bind no_failIf (fun _ hmm => no_bind no_failIf (fun _ _ => ?_))))
+          obtain ⟨hm1, -, -, rfl⟩ := vGet_ok.1 hmn
+          obtain ⟨hx1, -, -, rfl⟩ := vGet_ok.1 hmx
+          have hmm := failIf_ok.1 hmm
+          have ea : cw c (lo + 2) = cw c (lo + 1 + 1) := cw_congr (by omega)
+          have eb : cw c (lo + 3) = cw c (lo + 1 + 2) := cw_congr (by omega)
+          refine no_bind (ihI _ _ (by omega) (by omega) (fun p e r => H p e (.repeatOne (by omega) hk (by omega)
+            (by omega) (r.cast2 (by omega) (by omega))))) (fun rc hrc => no_bind no_failIf (fun _ hrc0 =>
+            no_bind (no_vGet (by omega) hs') (fun o2 ho2 => no_bind no_failIf (fun _ hu => ?_))))
+          obtain ⟨hle, hseq⟩ := (sound hc hs f).2.1 _ _ _ hrc
+          have hrc0 : rc = 0 := Decidable.of_not_not (failIf_ok.1 hrc0)
+          subst hrc0
+          have e4 := w32 (x := (cw c (lo + 1) : Int) - 4) (by omega) (by omega)
+          obtain ⟨ho1, -, -, rfl⟩ := vGet_ok.1 ho2
+          have hu := Decidable.of_not_not (failIf_ok.1 hu)
+          exact ihL _ _ (by omega) hs' (go _ _ (by omega) (.repeatOne (by omega) hk (by omega) (by omega)
+            (by omega) (hseq.cast2 (by omega) (by omega)) ((cw_congr (by omega)).trans hu)))
         · -- REPEAT
           refine no_bind (no_vSkip (by omega) hs') (fun sk hsk => ?_)
-          obtain ⟨_, _, _, _, rfl⟩ := (vSkip0_ok hc).1 hsk
-          exact no_bind (no_vGet (by omega) hs') (fun _ _ => no_bind (no_vGet (by omega) hs') (fun _ _ =>
-            no_bind no_failIf (fun _ _ => no_bind no_failIf (fun _ _ => no_bind (ihI _ _ (by omega) (by omega))
-            (fun _ _ => no_bind no_failIf (fun _ _ => no_bind (no_vGet (by omega) hs') (fun _ _ =>
-            no_bind no_failIf (fun _ _ => ihL _ _ (by omega) hs'))))))))
+          obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := (vSkip0_ok hc).1 hsk
+          refine no_bind (no_vGet (by omega) hs') (fun mn hmn => no_bind (no_vGet (by omega) hs') (fun mx hmx =>
+            no_bind no_failIf (fun _ hmm => no_bind no_failIf (fun _ _ => ?_))))
+          obtain ⟨hm1, -, -, rfl⟩ := vGet_ok.1 hmn
+          obtain ⟨hx1, -, -, rfl⟩ := vGet_ok.1 hmx
+          have hmm := failIf_ok.1 hmm
+          have ea : cw c (lo + 2) = cw c (lo + 1 + 1) := cw_congr (by omega)
+          have eb : cw c (lo + 3) = cw c (lo + 1 + 2) := cw_congr (by omega)
+          refine no_bind (ihI _ _ (by omega) (by omega) (fun p e r => H p e (.repeat (by omega) hk (by omega)
+            (by omega) (r.cast2 (by omega) (by omega))))) (fun rc hrc => no_bind no_failIf (fun _ hrc0 =>
+            no_bind (no_vGet (by omega) hs') (fun o2 ho2 => no_bind no_failIf (fun _ hu => ?_))))
+          obtain ⟨hle, hseq⟩ := (sound hc hs f).2.1 _ _ _ hrc
+          have hrc0 : rc = 0 := Decidable.of_not_not (failIf_ok.1 hrc0)
+          subst hrc0
+          have e3 := w32 (x := (cw c (lo + 1) : Int) - 3) (by omega) (by omega)
+          obtain ⟨ho1, -, -, rfl⟩ := vGet_ok.1 ho2
+          have hu := failIf_ok.1 hu
+          have ep : cw c (lo + cw c (lo + 1) + 1) = cw c (lo + 1 + 3 + ↑(word32 (↑(cw c (lo + 1)) - 3))) :=
+            cw_congr (by omega)
+          refine ihL _ _ (by omega) hs' (go _ _ (by omega) (.repeat (by omega) hk (by omega) (by omega) (by omega)
+            (hseq.cast2 (by omega) (by omega)) (fun hp => ?_) (fun hp => ?_)))
+          · rw [ifp hp] at hu; rw [ep]; exact Decidable.of_not_not hu
+          · rw [ifn hp] at hu; rw [ep]; omega
         · -- ATOMIC_GROUP
           refine no_bind (no_vSkip (by omega) hs') (fun sk hsk => ?_)
-          obtain ⟨_, _, _, _, rfl⟩ := (vSkip0_ok hc).1 hsk
-          exact no_bind (ihI _ _ (by omega) (by omega)) (fun _ _ => no_bind no_failIf (fun _ _ =>
-            no_bind (no_vGet (by omega) hs') (fun _ _ => no_bind no_failIf (fun _ _ => ihL _ _ (by omega) hs'))))
+          obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := (vSkip0_ok hc).1 hsk
+          refine no_bind (ihI _ _ (by omega) (by omega) (fun p e r => H p e (.atomic (by omega) hk (by omega)
+            (r.cast2 (by omega) (by omega))))) (fun rc hrc => no_bind no_failIf (fun _ hrc0 =>
+            no_bind (no_vGet (by omega) hs') (fun o2 ho2 => no_bind no_failIf (fun _ hu => ?_))))
+          obtain ⟨hle, hseq⟩ := (sound hc hs f).2.1 _ _ _ hrc
+          have hrc0 : rc = 0 := Decidable.of_not_not (failIf_ok.1 hrc0)
+          subst hrc0
+          have e2 := w32 (x := (cw c (lo + 1) : Int) - 2) (by omega) (by omega)
+          obtain ⟨ho1, -, -, rfl⟩ := vGet_ok.1 ho2
+          have hu := Decidable.of_not_not (failIf_ok.1 hu)
+          exact ihL _ _ (by omega) hs' (go _ _ (by omega) (.atomic hk (by omega) (by omega)
+            (hseq.cast2 (by omega) (by omega)) ((cw_congr (by omega)).trans hu)))
         · -- GROUPREF
-          exact no_bind (no_vGet (by omega) hs') (fun _ _ => no_bind no_failIf (fun _ _ => ihL _ _ (by omega) hs'))
+          refine no_bind (no_vGet (by omega) hs') (fun a ha => no_bind no_failIf (fun _ hf => ?_))
+          obtain ⟨ha1, -, -, rfl⟩ := vGet_ok.1 ha
+          have hf := failIf_ok.1 hf
+          exact ihL _ _ (by omega) hs' (go _ _ (by omega) (.groupref (by omega) hk (by omega)))
         · -- GROUPREF_EXISTS
-          refine no_bind (no_vGet (by omega) hs') (fun _ _ => no_bind no_failIf (fun _ _ =>
+          refine no_bind (no_vGet (by omega) hs') (fun a ha => no_bind no_failIf (fun _ hga =>
             no_bind (no_vSkip (by omega) hs') (fun sk hsk => ?_)))
+          obtain ⟨ha1, -, -, rfl⟩ := vGet_ok.1 ha
+          have hga := failIf_ok.1 hga
           obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := vSkip_ok.1 hsk
           have hw2 := cw_lt hc (lo + 1 + 1)
-          have hsk' : (cw c (lo + 1 + 1) : Int) ≤ hi - (lo + 1 + 1) + 1 := by
-            by_cases h0 : cw c (lo + 1 + 1) = 0
-            · omega
-            · rw [w32 (by omega) (by omega), uptr_eq (by omega)] at hs3; omega
-          refine no_bind (ihI _ _ (by omega) (by omega)) (fun rc _ => ?_)
-          split
-          · refine no_bind (no_vSkip (by omega) hs') (fun sk2 hsk2 => ?_)
-            obtain ⟨_, _, _, _, rfl⟩ := (vSkip0_ok hc).1 hsk2
-            exact no_bind (ihI _ _ (by omega) (by omega)) (fun _ _ => no_bind no_failIf (fun _ _ =>
-              ihL _ _ (by omega) hs'))
-          · exact no_bind no_failIf (fun _ _ => ihL _ _ (by omega) hs')
+          rw [uptr_eq (by omega)] at hs3
+          have hsk1 : 1 ≤ cw c (lo + 1 + 1) := by
+            apply Nat.le_of_not_lt; intro hz
+            have := word32_neg (x := (cw c (lo + 1 + 1) : Int) - ((1 : Nat) : Int)) (by omega) (by omega)
+            omega
+          have e1 := w32 (x := (cw c (lo + 1 + 1) : Int) - ((1 : Nat) : Int)) (by omega) (by omega)
+          have e1' := w32 (x := (cw c (lo + 1 + 1) : Int) - 1) (by omega) (by omega)
+          have ew : cw c (lo + 2) = cw c (lo + 1 + 1) := cw_congr (by omega)
+          refine no_bind (ihI _ _ (by omega) (by omega) (fun p e r => H p e (.gthen (by omega) hk (by omega)
+            (by omega) (by omega) (r.cast2 (by omega) (by omega))))) (fun rc hrc => ?_)
+          obtain ⟨hle, hseq⟩ := (sound hc hs f).2.1 _ _ _ hrc
+          by_cases hr1 : rc = 1
+          · subst hr1
+            rw [ifp rfl]
+            have e2 := w32 (x := (cw c (lo + 1 + 1) : Int) - 2) (by omega) (by omega)
+            refine no_bind (no_vSkip (by omega) hs') (fun sk2 hsk2 => ?_)
+            obtain ⟨t1, t0, t2, t3, rfl⟩ := (vSkip0_ok hc).1 hsk2
+            have hw3 := cw_lt hc (lo + 1 + 1 + ↑(word32 (↑(cw c (lo + 1 + 1)) - 2)))
+            have eq2 : cw c (lo + cw c (lo + 2)) = cw c (lo + 1 + 1 + ↑(word32 (↑(cw c (lo + 1 + 1)) - 2))) :=
+              cw_congr (by omega)
+            refine no_bind (ihI _ _ (by omega) (by omega) (fun p e r => H p e (.gelse hk (by omega) (by omega)
+              (by omega) (hseq.cast2 (by omega) (by omega)) (by omega) (r.cast2 (by omega) (by omega)))))
+              (fun rc2 hrc2 => no_bind no_failIf (fun _ hrc0 => ?_))
+            obtain ⟨hle2, hseq2⟩ := (sound hc hs f).2.1 _ _ _ hrc2
+            have hrc0 : rc2 = 0 := Decidable.of_not_not (failIf_ok.1 hrc0)
+            subst hrc0
+            have e3 := w32 (x := (cw c (lo + 1 + 1 + ↑(word32 (↑(cw c (lo + 1 + 1)) - 2))) : Int) - 1)
+              (by omega) (by omega)
+            exact ihL _ _ (by omega) hs' (go _ _ (by omega) (.gexists1 hk (by omega) (by omega) (by omega)
+              (hseq.cast2 (by omega) (by omega)) (by omega) (by omega) (hseq2.cast2 (by omega) (by omega))))
+          · rw [ifn hr1]
+            refine no_bind no_failIf (fun _ hrc0 => ?_)
+            have hrc0 : rc = 0 := Decidable.of_not_not (failIf_ok.1 hrc0)
+            subst hrc0
+            exact ihL _ _ (by omega) hs' (go _ _ (by omega) (.gexists0 hk (by omega) (by omega) (by omega)
+              (hseq.cast2 (by omega) (by omega))))
         · -- ASSERT
           refine no_bind (no_vSkip (by omega) hs') (fun sk hsk => ?_)
-          obtain ⟨_, _, _, _, rfl⟩ := (vSkip0_ok hc).1 hsk
-          exact no_bind (no_vGet (by omega) hs') (fun _ _ => no_bind (ihI _ _ (by omega) (by omega)) (fun _ _ =>
-            no_bind no_failIf (fun _ _ => no_bind (no_vGet (by omega) hs') (fun _ _ => no_bind no_failIf
-            (fun _ _ => ihL _ _ (by omega) hs')))))
+          obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := (vSkip0_ok hc).1 hsk
+          refine no_bind (no_vGet (by omega) hs') (fun a ha => ?_)
+          obtain ⟨ha1, -, -, -⟩ := vGet_ok.1 ha
+          refine no_bind (ihI _ _ (by omega) (by omega) (fun p e r => H p e (.assert (by omega) hk (by omega)
+            (r.cast2 (by omega) (by omega))))) (fun rc hrc => no_bind no_failIf (fun _ hrc0 =>
+            no_bind (no_vGet (by omega) hs') (fun o2 ho2 => no_bind no_failIf (fun _ hu => ?_))))
+          obtain ⟨hle, hseq⟩ := (sound hc hs f).2.1 _ _ _ hrc
+          have hrc0 : rc = 0 := Decidable.of_not_not (failIf_ok.1 hrc0)
+          subst hrc0
+          have e2 := w32 (x := (cw c (lo + 1) : Int) - 2) (by omega) (by omega)
+          obtain ⟨ho1, -, -, rfl⟩ := vGet_ok.1 ho2
+          have hu := Decidable.of_not_not (failIf_ok.1 hu)
+          exact ihL _ _ (by omega) hs' (go _ _ (by omega) (.assert hk (by omega) (by omega)
+            (hseq.cast2 (by omega) (by omega)) ((cw_congr (by omega)).trans hu)))
         · -- JUMP
           exact no_bind no_failIf (fun _ _ => no_pure)
         · exact no_fail
       · rw [ifn hlt]; exact no_ok
     · rw [vInner]
-      exact no_bind no_failIf (fun _ _ => ihL _ _ h0 hs')
+      exact no_bind no_failIf (fun _ _ => ihL _ _ h0 hs' H)
     · rw [vBranch]
       refine no_bind (no_vSkip h0 hs') (fun sk hsk => ?_)
-      obtain ⟨_, _, _, _, rfl⟩ := (vSkip0_ok hc).1 hsk
+      obtain ⟨hq1, hq0, hq2, hq3, rfl⟩ := (vSkip0_ok hc).1 hsk
       split
       · exact no_bind no_failIf (fun _ _ => no_pure)
-      · refine no_bind (ihI _ _ (by omega) (by omega)) (fun _ _ => no_bind no_failIf (fun _ _ =>
-          no_bind (no_vGet (by omega) hs') (fun _ _ => no_bind no_failIf (fun _ _ =>
-          no_bind (no_vSkip (by omega) hs') (fun _ _ => ?_)))))
-        split
-        · exact ihB _ _ _ (by omega) hs'
-        · exact no_bind no_failIf (fun _ _ => ihB _ _ _ (by omega) hs')
+      · next hz =>
+        refine no_bind (ihI _ _ (by omega) (by omega) (fun p e r => H p e (.body hq1 hz (by omega)
+          (r.cast2 (by omega) (by omega))))) (fun rc hrc => no_bind no_failIf (fun _ hrc0 =>
+          no_bind (no_vGet (by omega) hs') (fun o2 ho2 => no_bind no_failIf (fun _ hj =>
+          no_bind (no_vSkip (by omega) hs') (fun s2 hs2' => ?_)))))
+        obtain ⟨hle, hseq⟩ := (sound hc hs f).2.1 _ _ _ hrc
+        have hrc0 : rc = 0 := Decidable.of_not_not (failIf_ok.1 hrc0)
+        subst hrc0
+        have hwq := cw_lt hc q
+        have e3 := w32 (x := (cw c q : Int) - 3) (by omega) (by omega)
+        obtain ⟨ho1, -, -, rfl⟩ := vGet_ok.1 ho2
+        have hj := Decidable.of_not_not (failIf_ok.1 hj)
+        obtain ⟨t1, t0, t2, t3, rfl⟩ := (vSkip0_ok hc).1 hs2'
+        have ej : cw c (q + cw c q - 2) = cw c (q + 1 + ↑(word32 (↑(cw c q) - 3))) := cw_congr (by omega)
+        have es : cw c (q + cw c q - 1) = cw c (q + 1 + ↑(word32 (↑(cw c q) - 3)) + 1) := cw_congr (by omega)
+        cases t with
+        | none =>
+          exact ihB _ _ _ (by omega) hs' (fun p e r => H p e (.next (by omega) (by omega)
+            (hseq.cast2 (by omega) (by omega)) (ej.trans hj) (by omega) (by omega) (.inl rfl)
+            (r.cast2 (by omega) (by rw [es]; congr 1; omega))))
+        | some t0 =>
+          refine no_bind no_failIf (fun _ ht => ?_)
+          have ht := Decidable.of_not_not (failIf_ok.1 ht)
+          exact ihB _ _ _ (by omega) hs' (fun p e r => H p e (.next (by omega) (by omega)
+            (hseq.cast2 (by omega) (by omega)) (ej.trans hj) (by omega) (by omega)
+            (.inr (by rw [es, ← ht]; congr 1; omega)) (r.cast2 (by omega) (by rw [es, ← ht]; congr 1; omega))))
 
-/-- The model's out-of-array outcome happens only on `OobRead` code. -/
+/-- The model's out-of-array outcome happens only when the walk reaches a `BadAt` op. -/
 theorem vOuter_oob {c : Array Nat} {g : Int} (hc : ∀ x ∈ c, x < 2 ^ 32) (hs : c.size < 2 ^ 32)
-    (h : vOuter c g = .error .oob) : OobRead c := by
+    (h : vOuter c g = .error .oob) : OobReach c g := by
   refine Classical.byContradiction fun hno => ?_
   have hn : NO (vOuter c g) := by
     unfold vOuter
-    exact no_bind no_failIf (fun _ h1 => no_bind (no_vRead (by have := failIf_ok.1 h1; omega)
-      (by have := failIf_ok.1 h1; omega)) (fun _ _ => no_bind no_failIf (fun _ _ =>
-      (loop_no (g := g.toNat) hc hs hno _).2.1 0 (c.size - 1) (by omega) (by have := failIf_ok.1 h1; omega))))
+    refine no_bind no_failIf (fun _ h1 => ?_)
+    have h1 := failIf_ok.1 h1
+    refine no_bind (no_vRead (by omega) (by omega)) (fun last hl => no_bind no_failIf (fun _ h2 => ?_))
+    obtain ⟨_, _, rfl⟩ := vRead_ok.1 hl
+    have h2 := Decidable.of_not_not (failIf_ok.1 h2)
+    exact (loop_reach (g := g.toNat) hc hs _).2.1 0 (c.size - 1) (by omega) (by omega)
+      (fun p e r bad => hno ⟨by omega, by omega, by omega, h2, p, e, r, bad⟩)
   exact hn h
+
+/-- `[IN 1, SUCCESS]`: the walk reaches the `IN`, its skip `1` passes `GET_SKIP`, and the model stops
+at the read `code[skip-2]` outside the array, so `OobReach` is not empty. -/
+theorem inOneCode_oob : vOuter #[13, 1, 1] 0 = .error .oob := by rfl
 
 /-! ### `_validate`: the theorem -/
 
 /-- What a validator `v` must do: accept exactly the code of the grammar `OuterOK`, and raise
-`RuntimeError("invalid SRE code")` for every other code that is not `OobRead`. Hypotheses: every
-word is an `SRE_CODE` (`_sre.compile` raises `OverflowError` first otherwise, `sre.c:1654-1666`),
-and the code has fewer than `2^32` words (a 16 GiB array; past it `code[skip-2]` with `skip < 2`
-lands inside the array instead of outside). On `OobRead` code nothing is claimed beyond the first
-conjunct (rejected code is not accepted): C's behaviour there is undefined. -/
+`RuntimeError("invalid SRE code")` for every other code unless its walk reaches an op at which C
+reads outside the array (`OobReach`: an `IN` with skip below `2` or an `INFO` prefix with skip
+below `6` whose overlap table runs past the array, reached with every earlier check passing).
+Hypotheses: every word is an `SRE_CODE` (`_sre.compile` raises `OverflowError` first otherwise,
+`sre.c:1654-1666`), and the code has fewer than `2^32` words (a 16 GiB array; past it
+`code[skip-2]` with `skip < 2` lands inside the array instead of outside). On `OobReach` code
+nothing is claimed beyond the first conjunct (rejected code is not accepted): C's behaviour there
+is undefined. -/
 def ValidatorSpec (v : Array Nat → Int → Py Unit) : Prop :=
   ∀ (c : Array Nat) (g : Int), (∀ x ∈ c, x < 2 ^ 32) → c.size < 2 ^ 32 →
     (v c g = .ok () ↔ OuterOK c g) ∧
-    (¬ OuterOK c g → ¬ OobRead c → v c g = .error (.named "RuntimeError" "invalid SRE code"))
+    (¬ OuterOK c g → ¬ OobReach c g → v c g = .error (.named "RuntimeError" "invalid SRE code"))
 
 /-- `_validate` (with `_validate_outer`, `_validate_inner` and `_validate_charset`) meets
 `ValidatorSpec`. The model's fuel never runs out (`vOuter_nf`) and its out-of-array outcome needs
-`OobRead` (`vOuter_oob`). -/
+`OobReach` (`vOuter_oob`). -/
 def ValidateExact : Prop := ValidatorSpec validate
 
 theorem validateExact_proven : ValidateExact := by
@@ -1474,8 +1734,27 @@ theorem validateExact_proven : ValidateExact := by
 theorem words_lit {l : List Nat} (h : ∀ x ∈ l, x < 2 ^ 32) : ∀ x ∈ l.toArray, x < 2 ^ 32 :=
   fun x hx => h x (by simpa using hx)
 
+/-- A walk that starts at a `MARK` naming no mark stays there: C fails at the check `:1951-1953`. -/
+theorem reach_mark {c : Array Nat} {g : Nat} {lo hi p e : Int} (r : Reach c g lo hi p e)
+    (hk : opKind (cw c lo) = .mark) (hg : 2 * g ≤ cw c (lo + 1)) : p = lo ∧ e = hi := by
+  cases r with
+  | here _ => exact ⟨rfl, rfl⟩
+  | after it _ => cases it <;> first | omega | simp_all
+  | _ => simp_all
+
+/-- Code that opens with `MARK n`, `n ≥ 2*groups`, is not `OobReach`, whatever follows. -/
+theorem not_oobReach_mark {c : Array Nat} {g : Int} (hk : opKind (cw c 0) = .mark)
+    (hg : 2 * g.toNat ≤ cw c 1) : ¬ OobReach c g := by
+  rintro ⟨-, -, -, -, p, e, r, bad⟩
+  obtain ⟨rfl, -⟩ := reach_mark r hk (by simpa using hg)
+  rcases bad with ⟨h, -⟩ | ⟨h, -⟩ <;> rw [hk] at h <;> cases h
+
 /-- `[MARK 0, SUCCESS]` with no groups: the mark is out of range. -/
 def markCode : Array Nat := #[17, 0, 1]
+/-- `[MARK 0, LITERAL 35, SUCCESS]` with no groups (a pattern ending in a literal `#` after a mark):
+C fails at the `MARK` check before it reads anything else, although the words `35, 1` look like an
+`IN_LOC_IGNORE` with skip `1` (the shape the earlier, position-blind predicate excluded). -/
+def hashLitCode : Array Nat := #[17, 0, 16, 35, 1]
 /-- `[IN 3, LITERAL 97, FAILURE, SUCCESS]`: the skip `3` is too short for the `LITERAL` item, and
 `2 ≤ 3`, so nothing is read outside the array. -/
 def inShortCode : Array Nat := #[13, 3, 16, 97, 0, 1]
@@ -1484,24 +1763,32 @@ theorem markCode_not_ok : ¬ OuterOK markCode 0 := fun h => by
   have := (vOuter_ok_iff (words_lit (by decide)) (by decide)).2 h
   exact absurd this (by intro e; rw [show vOuter #[17, 0, 1] 0 = .error .fail by rfl] at e; cases e)
 
-theorem markCode_not_oob : ¬ OobRead markCode := by
-  rintro ⟨i, h0, h1, h⟩
-  have : i = 0 ∨ i = 1 := by simp [markCode] at h1; omega
-  rcases this with rfl | rfl <;> revert h <;> decide +kernel
+theorem markCode_not_oob : ¬ OobReach markCode 0 := not_oobReach_mark (by decide) (by decide)
+
+theorem hashLitCode_not_ok : ¬ OuterOK hashLitCode 0 := fun h => by
+  have := (vOuter_ok_iff (words_lit (by decide)) (by decide)).2 h
+  exact absurd this (by intro e; rw [show vOuter #[17, 0, 16, 35, 1] 0 = .error .fail by rfl] at e; cases e)
+
+theorem hashLitCode_not_oob : ¬ OobReach hashLitCode 0 := not_oobReach_mark (by decide) (by decide)
+
+/-- The words `35, 1` at position `3` are an `IN`-kind op with a skip below `2`. -/
+theorem hashLitCode_shape : opKind (cw hashLitCode 3) = .in_ ∧ cw hashLitCode 4 < 2 := by decide
 
 theorem inShortCode_not_ok : ¬ OuterOK inShortCode 0 := fun h => by
   have := (vOuter_ok_iff (words_lit (by decide)) (by decide)).2 h
   exact absurd this (by intro e; rw [show vOuter #[13, 3, 16, 97, 0, 1] 0 = .error .fail by rfl] at e; cases e)
 
-theorem inShortCode_not_oob : ¬ OobRead inShortCode := by
-  rintro ⟨i, h0, h1, h⟩
-  have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 := by simp [inShortCode] at h1; omega
-  rcases this with rfl | rfl | rfl | rfl | rfl <;> revert h <;> decide +kernel
-
 theorem successCode_ok : OuterOK #[1] 0 :=
   (vOuter_ok_iff (words_lit (by decide)) (by decide)).1 (by rfl)
 
-/-- Crashes (here: the undefined-behaviour marker) on a `MARK` at the start that is `≥ 2*groups`. -/
+/-- Crashes (here: the undefined-behaviour marker) on any code with an `IN`-kind word followed by a
+word below `2`, anywhere: the crashing validator the position-blind predicate let through. -/
+def crashOnInShape (c : Array Nat) (g : Int) : Py Unit :=
+  if (List.range c.size).any (fun i => opKind (c.getD i 0) = .in_ ∧ c.getD (i + 1) 2 < 2) then
+    .error (.named "SegmentationFault" "")
+  else validate c g
+
+/-- Crashes on a `MARK` at the start that is `≥ 2*groups`. -/
 def crashOnMark (c : Array Nat) (g : Int) : Py Unit :=
   if cw c 0 = OP_MARK ∧ 2 * g ≤ (cw c 1 : Int) then .error (.named "SegmentationFault" "") else validate c g
 
@@ -1518,6 +1805,10 @@ def raiseOnValid (c : Array Nat) (g : Int) : Py Unit :=
 /-- Accepts any leading `IN` whose skip is at least `2`, without checking the set inside it. -/
 def acceptShortIn (c : Array Nat) (g : Int) : Py Unit :=
   if opKind (cw c 0) = .in_ ∧ 2 ≤ cw c 1 then .ok () else validate c g
+
+theorem crashOnInShape_rejected : ¬ ValidatorSpec crashOnInShape := fun h => by
+  have := (h hashLitCode 0 (words_lit (by decide)) (by decide)).2 hashLitCode_not_ok hashLitCode_not_oob
+  revert this; decide +kernel
 
 theorem crashOnMark_rejected : ¬ ValidatorSpec crashOnMark := fun h => by
   have := (h markCode 0 (words_lit (by decide)) (by decide)).2 markCode_not_ok markCode_not_oob

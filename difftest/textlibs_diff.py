@@ -3079,23 +3079,234 @@ class ReArea:
                                     30, 42, 43, code[i] + 1, code[i] - 1 if code[i] else 0, code[i] + 2, len(code), 2**29, 2**32 - 1])
         if r.random() < 0.1:
             code = code[:r.randrange(len(code) + 1)]
-        # OobRead (ReSreValidate.lean): an IN with a skip below 2 (code[skip-2], sre.c:2008) or an
-        # INFO with a skip below 6, flags PREFIX or PREFIX|LITERAL and an overlap table running past
-        # the array (sre.c:2052-2055) makes the validator itself read outside the array, which is
-        # undefined behaviour, not an outcome to compare. Every other code is compared.
-        if cls.oob_read(code):
+        # OobReach (ReSreValidate.lean): the validator's walk reaches, every earlier check passing, an
+        # IN with a skip below 2 (code[skip-2], sre.c:2008) or an INFO with a skip below 6, flags
+        # PREFIX or PREFIX|LITERAL and an overlap table running past the array (sre.c:2052-2055); the
+        # validator then reads outside the array, which is undefined behaviour, not an outcome to
+        # compare. Every other code is compared, including code with those shapes the walk never reaches.
+        groups = r.choice([groups, groups, groups, 0, groups + 1, -1])
+        if cls.oob_reach(code, groups):
             code = [1]
         return {"mod": "textlibs", "fn": "re.validate", "text": True, "pat": [], "flags": 0, "code": code,
-                "groups": r.choice([groups, groups, groups, 0, groups + 1, -1])}
+                "groups": groups}
 
     @staticmethod
-    def oob_read(code):
-        def cw(i):
-            return code[i] if 0 <= i < len(code) else 0
-        return any(i + 1 < len(code) and ((cw(i) in (13, 31, 35, 39) and cw(i + 1) < 2) or
-                                          (cw(i) == 14 and cw(i + 1) < 6 and cw(i + 2) in (1, 3) and cw(i + 5) >= 1
-                                           and len(code) < i + 7 + 2 * cw(i + 5)))
-                   for i in range(len(code)))
+    def oob_reach(code, groups):
+        """OobReach of ReSreValidate.lean, computed by walking the code as _validate_outer and
+        _validate_inner do (sre.c:1843-2252): True when a read outside the array is reached."""
+        if any(w < 0 or w >= 2**32 for w in code):
+            return False  # OverflowError before the validator runs (sre.c:1654-1666)
+
+        class Fail(Exception):
+            pass
+
+        class Oob(Exception):
+            pass
+
+        n, M = len(code), 2**32
+
+        def rd(i):
+            if i < 0 or i >= n:
+                raise Oob
+            return code[i]
+
+        def uptr(x):
+            return x + 2**64 if x < 0 else x
+
+        def get(pos, end):
+            if pos >= end:
+                raise Fail
+            return rd(pos)
+
+        def skip_adj(pos, end, adj):
+            s = get(pos, end)
+            if (s - adj) % M > uptr(end - pos):
+                raise Fail
+            return s
+
+        def charset(pos, end):
+            while pos < end:
+                op = get(pos, end)
+                if op == 21:  # NEGATE
+                    pos += 1
+                elif op == 16:  # LITERAL
+                    get(pos + 1, end)
+                    pos += 2
+                elif op in (22, 42):  # RANGE, RANGE_UNI_IGNORE
+                    get(pos + 1, end)
+                    get(pos + 2, end)
+                    pos += 3
+                elif op == 9:  # CHARSET
+                    if 8 > uptr(end - (pos + 1)):
+                        raise Fail
+                    pos += 9
+                elif op == 10:  # BIGCHARSET
+                    arg = get(pos + 1, end)
+                    if 64 > uptr(end - (pos + 2)):
+                        raise Fail
+                    for i in range(256):
+                        if (rd(pos + 2 + i // 4) >> (8 * (i % 4))) & 255 >= arg:
+                            raise Fail
+                    off = (arg * 8) % M
+                    if off > uptr(end - (pos + 66)):
+                        raise Fail
+                    pos += 66 + off
+                elif op == 8:  # CATEGORY
+                    if get(pos + 1, end) > 17:
+                        raise Fail
+                    pos += 2
+                else:
+                    raise Fail
+
+        def inner(pos, end):
+            if pos > end:
+                raise Fail
+            while pos < end:
+                op = get(pos, end)
+                pos += 1
+                if op == 17:  # MARK
+                    if get(pos, end) >= 2 * groups:
+                        raise Fail
+                    pos += 1
+                elif op in (16, 20, 32, 33, 40, 41, 36, 37):  # LITERAL kinds
+                    get(pos, end)
+                    pos += 1
+                elif op in (0, 1, 2, 3):  # FAILURE, SUCCESS, ANY, ANY_ALL
+                    pass
+                elif op == 6:  # AT
+                    if get(pos, end) > 11:
+                        raise Fail
+                    pos += 1
+                elif op in (13, 31, 39, 35):  # IN kinds
+                    skip = skip_adj(pos, end, 0)
+                    pos += 1
+                    charset(pos, pos + skip - 2)
+                    if rd(pos + (skip - 2) % M) != 0:
+                        raise Fail
+                    pos += (skip - 1) % M
+                elif op == 14:  # INFO
+                    skip = skip_adj(pos, end, 0)
+                    pos += 1
+                    newcode = pos + skip - 1
+                    flags = get(pos, end)
+                    get(pos + 1, end)
+                    get(pos + 2, end)
+                    pos += 3
+                    if flags & (M - 1 - 7) or (flags & 1 and flags & 4) or (flags & 2 and not flags & 1):
+                        raise Fail
+                    if flags & 1:
+                        plen = get(pos, end)
+                        get(pos + 1, end)
+                        pos += 2
+                        if plen > uptr(newcode - pos):
+                            raise Fail
+                        pos += plen
+                        if plen > uptr(newcode - pos):
+                            raise Fail
+                        for i in range(plen):
+                            if rd(pos + i) >= plen:
+                                raise Fail
+                        pos += plen
+                    if flags & 4:
+                        charset(pos, newcode - 1)
+                        if rd(newcode - 1) != 0:
+                            raise Fail
+                        pos = newcode
+                    elif pos != newcode:
+                        raise Fail
+                elif op == 7:  # BRANCH
+                    target = None
+                    while True:
+                        skip = skip_adj(pos, end, 0)
+                        pos += 1
+                        if skip == 0:
+                            break
+                        if inner(pos, pos + skip - 3):
+                            raise Fail
+                        pos += (skip - 3) % M
+                        if get(pos, end) != 15:
+                            raise Fail
+                        pos += 1
+                        skip = skip_adj(pos, end, 0)
+                        pos += 1
+                        if target is None:
+                            target = pos + skip - 1
+                        elif pos + skip - 1 != target:
+                            raise Fail
+                    if pos != target:
+                        raise Fail
+                elif op in (24, 26, 29, 23, 28):  # REPEAT_ONE kinds, REPEAT kinds
+                    adj = 4 if op in (24, 26, 29) else 3
+                    skip = skip_adj(pos, end, 0)
+                    mn = get(pos + 1, end)
+                    mx = get(pos + 2, end)
+                    pos += 3
+                    if mn > mx or mx > M - 1:
+                        raise Fail
+                    if inner(pos, pos + skip - adj):
+                        raise Fail
+                    pos += (skip - adj) % M
+                    op2 = get(pos, end)
+                    pos += 1
+                    if op in (24, 26, 29, 28):
+                        if op2 != 1:
+                            raise Fail
+                    elif op2 not in (18, 19):
+                        raise Fail
+                elif op == 27:  # ATOMIC_GROUP
+                    skip = skip_adj(pos, end, 0)
+                    pos += 1
+                    if inner(pos, pos + skip - 2):
+                        raise Fail
+                    pos += (skip - 2) % M
+                    if get(pos, end) != 1:
+                        raise Fail
+                    pos += 1
+                elif op in (11, 30, 38, 34):  # GROUPREF kinds
+                    if get(pos, end) >= groups:
+                        raise Fail
+                    pos += 1
+                elif op == 12:  # GROUPREF_EXISTS
+                    if get(pos, end) >= groups:
+                        raise Fail
+                    pos += 1
+                    skip = skip_adj(pos, end, 1)
+                    rc = inner(pos + 1, pos + skip - 1)
+                    if rc == 1:
+                        pos += (skip - 2) % M
+                        skip = skip_adj(pos, end, 0)
+                        pos += 1
+                        rc = inner(pos, pos + skip - 1)
+                    if rc:
+                        raise Fail
+                    pos += (skip - 1) % M
+                elif op in (4, 5):  # ASSERT, ASSERT_NOT
+                    skip = skip_adj(pos, end, 0)
+                    get(pos + 1, end)
+                    pos += 1
+                    if inner(pos + 1, pos + skip - 2):
+                        raise Fail
+                    pos += (skip - 2) % M
+                    if get(pos, end) != 1:
+                        raise Fail
+                    pos += 1
+                elif op == 15:  # JUMP
+                    if pos + 1 != end:
+                        raise Fail
+                    return 1
+                else:
+                    raise Fail
+            return 0
+
+        try:
+            if groups < 0 or groups > (2**31 - 1) // 2 or n == 0 or code[n - 1] != 1:
+                raise Fail
+            inner(0, n - 1)
+        except Fail:
+            return False
+        except Oob:
+            return True
+        return False
 
     @classmethod
     def run_validate(cls, c):

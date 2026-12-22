@@ -18,8 +18,8 @@ open PyLean
 model fuel. C does not check its reads: `code[skip-2]` with `skip < 2` (`Modules/_sre/sre.c:2008`)
 reads `4 * (2^32 - 2)` bytes away (`skip-2` is an `SRE_CODE`), and the `INFO` overlap loop
 (`:2052-2055`) can read past the array; that is undefined behaviour, not an outcome, so the model
-stops there with `oob`. `ReSreValidate.lean` (`vOuter_oob`) shows that `oob` needs one of these two
-shapes in the words (`OobRead`). -/
+stops there with `oob`. `ReSreValidate.lean` (`vOuter_oob`) shows that `oob` needs the validator's
+walk to reach one of these two reads with every earlier check passing (`OobReach`). -/
 inductive VErr where
   | fail | oob | fuel
   deriving Repr, DecidableEq
