@@ -150,7 +150,7 @@ def gen_case(rng):
                      "as_double_capi",
                      "true_div_round", "as_double_round",
                      "as_int", "as_ssize", "as_ulong", "as_size_t", "as_mask", "from_c", "get_sign",
-                     "bit_length", "bit_count", "hash", "bool_repr", "bool_invert", "bool_op", "bool_fromlong",
+                     "bit_length", "bit_count", "gcd", "gcd", "gcd", "hash", "bool_repr", "bool_invert", "bool_op", "bool_fromlong",
                      "as_longlong_overflow", "richcmp", "richcmp", "byte_array_w"])
     c = {"mod": "longobj", "fn": fn}
     if fn == "compact":
@@ -178,6 +178,42 @@ def gen_case(rng):
                              digits(rng, 2), digits(rng, 3), (1 << 60) - 1, 1 << 60, M, M + 1, M - 1, 2 * M])
         if rng.random() < 0.4:
             c["a"] = -c["a"]
+    elif fn == "gcd":
+        # _PyLong_GCD: the two-digit shortcut, size_b == 0, Euclidean steps (k == 0), Lehmer
+        # steps with odd and even k, and pairs sharing large factors.
+        style = rng.randrange(6)
+        if style == 0:
+            c["a"], c["b"] = edge_int(rng), edge_int(rng)
+        elif style == 1:
+            # consecutive Fibonacci numbers (every quotient 1, the longest Lehmer runs), scaled
+            f0, f1 = 0, 1
+            for _ in range(rng.randrange(40, 900)):
+                f0, f1 = f1, f0 + f1
+            g = rng.choice([1, 2, 3, digits(rng, rng.randrange(1, 4))])
+            c["a"], c["b"] = f1 * g + rng.choice([0, 0, 1, -1]), f0 * g
+        elif style == 2:
+            g = digits(rng, rng.randrange(1, 8))
+            c["a"] = g * digits(rng, rng.randrange(1, 12))
+            c["b"] = g * digits(rng, rng.randrange(1, 12))
+        elif style == 3:
+            # near-equal operands, and one operand much shorter (Euclidean steps)
+            a = digits(rng, rng.randrange(3, 20))
+            c["a"], c["b"] = a, rng.choice([a, a - 1, a + 1, a - rng.randrange(1, B), rng.randrange(1, B),
+                                            digits(rng, 2), 0, a * 2, a // 2])
+        elif style == 4:
+            # top digits at the extremes of nbits, and powers of two
+            n = rng.randrange(3, 12)
+            a = rng.choice([1, B - 1, B >> 1]) << (30 * (n - 1))
+            a += rng.choice([0, 1, B - 1, rng.randrange(1 << (30 * (n - 1)))])
+            c["a"] = a
+            c["b"] = rng.choice([a - 1, a >> rng.randrange(1, 60), rng.randrange(a), 1 << rng.randrange(0, 300)])
+        else:
+            c["a"] = digits(rng, rng.randrange(1, 40))
+            c["b"] = digits(rng, rng.randrange(1, 40))
+        c["a"] *= rng.choice([1, -1])
+        c["b"] *= rng.choice([1, -1])
+        if rng.random() < 0.5:
+            c["a"], c["b"] = c["b"], c["a"]
     elif fn in ("square", "invert", "neg", "abs", "bool", "get_sign", "bit_length", "bit_count",
                 "sizeof", "ratio"):
         c["a"] = edge_int(rng)
@@ -498,6 +534,9 @@ def run_python(c):
             o = ctypes.c_int(9)
             API.PyLong_GetSign(a, ctypes.byref(o))
             return o.value
+        if fn == "gcd":
+            import math
+            return math.gcd(a, b)
         if fn == "bit_length":
             return a.bit_length()
         if fn == "bit_count":

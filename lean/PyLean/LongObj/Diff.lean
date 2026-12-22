@@ -8,6 +8,7 @@ import PyLean.LongObj.Compare
 import PyLean.LongObj.Binop
 import PyLean.LongObj.AsByteArray
 import PyLean.LongObj.DiffNative
+import PyLean.LongObj.Gcd
 
 /-! Differential-testing handler for `longobj` cases (`"mod": "longobj"`). -/
 
@@ -159,6 +160,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "as_size_t" => encResult toJson (asSizeT (← getLong j "a"))
   | "as_mask" => return encPy toJson (.ok (asUnsignedMask (← getLong j "a")))
   | "get_sign" => return encPy toJson (.ok (longSign (← getLong j "a")))
+  | "gcd" => encResult toJson (Gcd.pyLongGCDD (← getInt j "a") (← getInt j "b"))
   | "bit_length" => return encPy toJson (.ok (numBits (← getLong j "a")))
   | "bit_count" => return encPy toJson (.ok (bitCount (← getLong j "a")))
   | "hash" => return encPy toJson (.ok (longHash (← getLong j "a")))
