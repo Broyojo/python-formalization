@@ -139,7 +139,7 @@ def strEncodeRegistry (W : World) (st : Reg) (s : Str) (enc : List Nat) (errors 
     match v with
     | .bytes _ => (st', .ok v)
     | .bytearray b => (st', .ok (.bytes b))
-    | _ => (st', .error ⟨.typeError s!"'{toLeanString (trunc400 ((utf8Decode enc .strict).toOption.getD []))}' encoder returned '{v.tpName}' instead of 'bytes'; use codecs.encode() to encode to arbitrary types", []⟩)
+    | _ => (st', .error ⟨.typeError s!"'{toLeanString (trunc400 ((utf8Decode enc .strict).toOption.getD []))}' encoder returned '{v.tpCut 400}' instead of 'bytes'; use codecs.encode() to encode to arbitrary types", []⟩)
 
 /-- `bytes.decode` of non-empty bytes with a name that misses the shortcuts:
 `_PyCodec_DecodeText` on a `memoryview` of the bytes, then the check of `PyUnicode_Decode`,
@@ -151,7 +151,7 @@ def bytesDecodeRegistry (W : World) (st : Reg) (view : Val) (enc : List Nat) (er
   | (st', .ok v) =>
     match v with
     | .str _ => (st', .ok v)
-    | _ => (st', .error ⟨.typeError s!"'{toLeanString (trunc400 ((utf8Decode enc .strict).toOption.getD []))}' decoder returned '{v.tpName}' instead of 'str'; use codecs.decode() to decode to arbitrary types", []⟩)
+    | _ => (st', .error ⟨.typeError s!"'{toLeanString (trunc400 ((utf8Decode enc .strict).toOption.getD []))}' decoder returned '{v.tpCut 400}' instead of 'str'; use codecs.decode() to decode to arbitrary types", []⟩)
 
 end PyLean.UnicodeObj.Codecs
 

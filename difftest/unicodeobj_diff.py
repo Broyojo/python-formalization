@@ -400,8 +400,11 @@ def sf_user(rng, depth):
     attrs = [[cps_of(n), sf_resp(rng, depth, False)] for n in rng.sample(["real", "imag"], rng.randint(0, 2))]
     r = rng.random()
     item = {"k": "echo"} if r < 0.25 else sf_resp(rng, depth, False) if r < 0.7 else None
-    return {"t": "user", "fmt": sf_resp(rng, depth), "str": sf_resp(rng, depth), "repr": sf_resp(rng, depth),
-            "attrs": attrs, "item": item, "echo": rng.random() < 0.2}
+    u = {"t": "user", "fmt": sf_resp(rng, depth), "str": sf_resp(rng, depth), "repr": sf_resp(rng, depth),
+         "attrs": attrs, "item": item, "echo": rng.random() < 0.2}
+    if rng.random() < 0.3:
+        u["name"], u["mod"], u["q"] = rng.choice(PO_MODN)
+    return u
 
 
 def sf_dec(j):
@@ -447,9 +450,10 @@ def sf_dec(j):
             if name in attrs:
                 return answer(attrs[name])
             raise AttributeError(f"'U' object has no attribute '{name}'")
-    # `%T` prints the module and qualified name: keep them what the model calls the class
-    U.__qualname__ = "U"
-    U.__module__ = "__main__"
+    # `%T` prints the module and qualified name, tp_name is __name__ (the model's TpN)
+    U.__name__ = j.get("name", "U")
+    U.__qualname__ = j.get("q", "U")
+    U.__module__ = j.get("mod", "__main__")
     if j["item"] is not None and j["item"].get("k") == "echo":
         U.__getitem__ = lambda self, k: f"{type(k).__name__}:{k}"
     elif j["item"] is not None:
@@ -1918,7 +1922,10 @@ def cm_enc_item(rng):
         return {"t": "int", "v": rng.choice([0, 63, 65, 255, 256, -1, 2 ** 70])}
     if r < 0.85:
         return {"t": "bytes", "s": rng.choice([[], [65], [65, 66]])}
-    return {"t": rng.choice(["none", "wrong", "raise"])}
+    t = rng.choice(["none", "wrong", "raise"])
+    if t == "wrong" and rng.random() < 0.4:
+        return {"t": "wrong", "n": rng.choice(REG_OBJ_NAMES)}
+    return {"t": t}
 
 
 @gen("codec", 3)
@@ -1965,6 +1972,8 @@ def cm_dec_conv(v):
 
 
 def cm_enc_conv(v):
+    if v["t"] == "wrong" and "n" in v:
+        return REG_OBJ_CLS[v["n"]]()   # "not %.400s" of its tp_name
     return {"none": None, "int": v.get("v"), "bytes": bytes(v.get("s", [])), "raise": RAISE,
             "wrong": 1.5}[v["t"]]
 
@@ -2365,6 +2374,12 @@ PO_INTS = [0, 1, -1, 7, 65, 255, -255, 0x10FFFF, 0x110000, -2 ** 63, 2 ** 63, 2 
            10 ** 4300, -10 ** 4300]
 PO_STRS = ["", "a", "ab", "\xe9", "€", "\U0001f600", "it's", "-3", "+x", "0x1f"]
 PO_NAMES = ["C", "Num", "\xc9t\xe9", "K"]
+# %T prints module.qualname (no module for builtins and __main__), uncut; tp_name (%.200s, %.50s)
+# is __name__, cut to whole characters within that many UTF-8 bytes.
+PO_MODN = [("C", "pf_mod", "C"), ("Num", "__main__", "Outer.Num"), ("K", "pf_mod.sub", "Outer.K"),
+           ("K", "builtins", "Outer.K"), ("P" * 250, "__main__", "P" * 250),
+           ("P" * 199 + "\u20ac" + "Q", "pf_mod", "P" * 199 + "\u20ac" + "Q"),
+           ("P" * 49 + "\U0001f600" + "Q" * 160, "__main__", "P" * 49 + "\U0001f600" + "Q" * 160)]
 
 
 def po_exc(rng):
@@ -2399,6 +2414,8 @@ def po_obj(rng):
     """A class instance: base, value, and which methods it defines."""
     base = rng.choice(["object", "object", "int", "float", "str"])
     o = {"t": "obj", "name": rng.choice(PO_NAMES)}
+    if rng.random() < 0.25:
+        o["name"], o["mod"], o["q"] = rng.choice(PO_MODN)
     if base == "int":
         o["base"] = {"k": "int", "v": hex_of(rng.choice(PO_INTS[:10]))}
     elif base == "float":
@@ -2531,6 +2548,8 @@ def po_dec(o, getitem=None):
             ns["__" + meth + "__"] = po_ret_dec(o[meth])
     if getitem is not None:
         ns["__getitem__"] = getitem
+    if "mod" in o:
+        ns["__module__"], ns["__qualname__"] = o["mod"], o["q"]
     cls = type(o["name"], (pybase,), ns)
     if b["k"] == "int":
         return cls(pct_dec({"t": "int", "v": b["v"]}))
@@ -3316,18 +3335,47 @@ for _n in ME_LONG:
     ME_OTHER[_n] = type(_n, (), {})()
     ME_IDX_CLS[_n] = type(_n, (MeIdx,), {})
 
+# Classes whose %T (module.qualname, no module for builtins and __main__) differs from tp_name
+# (__name__): a module, a nested qualname, builtins, and long names cut in tp_name, not in %T.
+ME_MODN = {"MeMod": ("pf_mod.sub", "MeMod"), "MeIn": ("__main__", "Outer.MeIn"),
+           "MeBi": ("builtins", "Outer.MeBi"), "MeModIn": ("pf_mod", "Outer.MeModIn"),
+           "N" * 250: ("pf_mod", "N" * 250),
+           "N" * 199 + "\u00e9" + "P" * 5: ("pf_mod", "Q." + "N" * 199 + "\u00e9" + "P" * 5),
+           "N" * 49 + "\u00e9" + "P" * 70: ("__main__", "N" * 49 + "\u00e9" + "P" * 70)}
+for _n, (_m, _q) in ME_MODN.items():
+    ME_OTHER[_n] = type(_n, (), {"__module__": _m, "__qualname__": _q})()
+    ME_IDX_CLS[_n] = type(_n, (MeIdx,), {"__module__": _m, "__qualname__": _q})
+
+
+def me_annot(c):
+    """Add `mod` and `q` to every argument of a class in ME_MODN (the Lean side's TpN)."""
+    if isinstance(c, dict):
+        if c.get("t") in ("other", "index") and isinstance(c.get("tp"), str) and c["tp"] in ME_MODN:
+            c["mod"], c["q"] = ME_MODN[c["tp"]]
+        for v in c.values():
+            me_annot(v)
+    elif isinstance(c, list):
+        for v in c:
+            me_annot(v)
+
 
 ME_OTHER_BASE = ["float", "list", "bytes", "dict"]
 
 
 def me_other_tp(rng):
     """The class of an object without __index__: a builtin, or a class with a long name."""
-    return rng.choice(ME_OTHER_BASE) if rng.random() < 0.75 else rng.choice(ME_LONG)
+    r = rng.random()
+    if r < 0.7:
+        return rng.choice(ME_OTHER_BASE)
+    return rng.choice(ME_LONG) if r < 0.88 else rng.choice(sorted(ME_MODN))
 
 
 def me_idx_tp(rng):
     """The class of an __index__ object: MeIdx, or a subclass with a long name."""
-    return "MeIdx" if rng.random() < 0.8 else rng.choice(ME_LONG)
+    r = rng.random()
+    if r < 0.8:
+        return "MeIdx"
+    return rng.choice(ME_LONG) if r < 0.92 else rng.choice(sorted(ME_MODN))
 
 
 def me_idx_v(rng, tp, v):
@@ -3550,8 +3598,10 @@ _ME_TAILMATCH.restype = ctypes.c_ssize_t
 @gen("meth", 3)
 def gen_meth_tailmatch(rng):
     s = me_str(rng)
-    a = {"t": "str", "s": s} if rng.random() < 0.95 else {"t": "int", "v": 3}
-    b = {"t": "str", "s": me_affix(rng, s)} if rng.random() < 0.95 else {"t": "none"}
+    odd = lambda: rng.choice([{"t": "int", "v": 3}, {"t": "none"}, {"t": "other", "tp": me_other_tp(rng)},
+                              {"t": "other", "tp": rng.choice(sorted(ME_MODN))}])
+    a = {"t": "str", "s": s} if rng.random() < 0.95 else odd()
+    b = {"t": "str", "s": me_affix(rng, s)} if rng.random() < 0.95 else odd()
     return {"mod": "unicodeobj", "fn": "meth_tailmatch", "str": a, "sub": b,
             "start": me_ssize(rng), "end": me_ssize(rng), "dir": rng.choice([1, -1, 0, 2])}
 
@@ -3598,7 +3648,8 @@ def gen_meth_partition(rng):
     elif r < 0.92:
         sep = {"t": "str", "s": s + me_str(rng, 2)}
     else:
-        sep = rng.choice([{"t": "int", "v": 1}, {"t": "none"}, {"t": "other", "tp": "bytes"}])
+        sep = rng.choice([{"t": "int", "v": 1}, {"t": "none"}, {"t": "other", "tp": "bytes"},
+                          {"t": "other", "tp": me_other_tp(rng)}, {"t": "other", "tp": rng.choice(sorted(ME_MODN))}])
     return {"mod": "unicodeobj", "fn": "meth_partition", "s": s, "sep": sep,
             "op": rng.choice(["partition", "rpartition"])}
 
@@ -3953,7 +4004,7 @@ def reg_coder(rng):
         return {"t": "nargs"}
     if r < 0.75:
         v = rng.choice([{"k": "bytes", "v": [120, 255]}, {"k": "str", "v": [233]}, {"k": "bytearray", "v": [1]},
-                        {"k": "int", "v": 7}])
+                        {"k": "int", "v": 7}, {"k": "obj", "n": rng.choice(REG_OBJ_NAMES)}])
         return {"t": "pair", "v": v}
     if r < 0.88:
         return {"t": "bad", "form": rng.randrange(3)}
@@ -4029,10 +4080,17 @@ class RegTupleSub(tuple):
     pass
 
 
+# Classes of a coder's result: tp_name past the %.400s cut of "encoder returned '%.400s'", ASCII or
+# with a 2- or 4-byte character straddling byte 400 (dropped), or a 3-byte one ending there (kept).
+REG_OBJ_NAMES = ["Rx", "R" * 450, "R" * 399 + "\u00e9" + "S", "R" * 398 + "\U0001f600" + "S" * 10,
+                 "R" * 397 + "\u20ac" + "S" * 5]
+REG_OBJ_CLS = {n: type(n, (), {}) for n in REG_OBJ_NAMES}
+
+
 def reg_val(v):
     k = v["k"]
     return {"bytes": lambda: bytes(v["v"]), "str": lambda: s_of(v["v"]), "bytearray": lambda: bytearray(v["v"]),
-            "int": lambda: v["v"]}[k]()
+            "int": lambda: v["v"], "obj": lambda: REG_OBJ_CLS[v["n"]]()}[k]()
 
 
 @run("codecs_registry")
@@ -6749,7 +6807,9 @@ def scc_capi_obj(rng, s):
     if r < 0.9:
         return {"t": "str", "s": s}
     return rng.choice([{"t": "int", "v": 1}, {"t": "other", "tp": "bytes"}, {"t": "other", "tp": "float"},
-                       {"t": "index", "tp": "MeIdx", "r": {"ok": 0}, "mode": "ok", "v": 0}])
+                       {"t": "index", "tp": "MeIdx", "r": {"ok": 0}, "mode": "ok", "v": 0},
+                       {"t": "other", "tp": me_other_tp(rng)}, {"t": "other", "tp": rng.choice(sorted(ME_MODN))},
+                       {"t": "index", "tp": rng.choice(sorted(ME_MODN)), "r": {"ok": 0}, "mode": "ok", "v": 0}])
 
 
 @gen("scc", 3)
@@ -8498,6 +8558,8 @@ def gen_case(rng):
             break
     else:
         c = active[-1][1](rng)
+    if c is not None:
+        me_annot(c)
     return c if c is None or size_ok(c) else None
 
 

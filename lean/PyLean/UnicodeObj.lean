@@ -21,6 +21,8 @@ import PyLean.UnicodeObj.RepTabReg
 import PyLean.UnicodeObj.JrsReg
 import PyLean.UnicodeObj.FromFormatReg
 import PyLean.UnicodeObj.SrReg
+import PyLean.UnicodeObj.TpWrong
+import PyLean.UnicodeObj.CharmapCutWrong
 
 /-!
 All of `Objects/unicodeobject.c`, `Objects/unicode_writer.c`, `Objects/unicode_format.c`,

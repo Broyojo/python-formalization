@@ -218,7 +218,7 @@ whose type has no `__iter__` and is no sequence becomes "cannot unpack non-itera
 def unpackIter (H : Hooks σ) (v : Val) : PyS σ Itr := fun s =>
   match iterV H v s with
   | (s', .error (.typeError m)) =>
-    (s', .error (.typeError (if H.noIter v then s!"cannot unpack non-iterable {v.tpName} object" else m)))
+    (s', .error (.typeError (if H.noIter v then s!"cannot unpack non-iterable {v.tpCut 200} object" else m)))
   | r => r
 
 /-- `a, b = v`: `UNPACK_SEQUENCE 2`. An exact tuple of two items is taken directly; anything else

@@ -254,12 +254,12 @@ theorem readOpsSpec_proven : ReadOpsSpec := by
     simp only [cmpR, deref_none hb, ha]
     simp [hu]
   case c4 =>
-    simp only [cmpR, deref, baAt, intOf, plainUser, userV, isTup, Val.tpName, Bool.false_and,
+    simp only [cmpR, deref, baAt, intOf, plainUser, userV, isTup, Val.tpName, Val.tpCut, tpCutS, utf8CutN, Bool.false_and,
       Bool.false_or, Bool.false_eq_true, ↓reduceIte, toString_str, String.append_assoc]
     congr
     all_goals decide +kernel
   case c5 =>
-    simp only [cmpR, deref, baAt, intOf, plainUser, userV, isTup, Val.tpName, Bool.false_and,
+    simp only [cmpR, deref, baAt, intOf, plainUser, userV, isTup, Val.tpName, Val.tpCut, tpCutS, utf8CutN, Bool.false_and,
       Bool.false_or, Bool.false_eq_true, ↓reduceIte, toString_str, String.append_assoc]
     congr
     all_goals decide +kernel
@@ -488,7 +488,7 @@ theorem readBAOpsSpec_proven : ReadBAOpsSpec := by
   · simp only [lenR, hd]; rfl
   · simp only [truthR, hd]; rfl
   · have hi : deref s.1 (.int n) = .int n := rfl
-    simp only [cmpR, hd, hi, intOf, plainUser, userV, isTup, Val.tpName, Bool.false_and,
+    simp only [cmpR, hd, hi, intOf, plainUser, userV, isTup, Val.tpName, Val.tpCut, tpCutS, utf8CutN, Bool.false_and,
       Bool.false_or, Bool.false_eq_true, ↓reduceIte, toString_str, String.append_assoc]
     congr
     all_goals decide +kernel
@@ -512,7 +512,10 @@ theorem readBAOpsSpec_proven : ReadBAOpsSpec := by
     simp
   · simp only [iaddR, hd, hb, userV, isTup, Bool.false_or, Bool.false_eq_true, ↓reduceIte, Val.is]
     by_cases he : x.data.isEmpty <;> simp [he]
-  · simp only [iaddR, hd, hb, userV, isTup, Bool.false_or, Bool.false_eq_true, ↓reduceIte, Val.tpName]
+  · have hdt : deref s.1 (.str t) = .str t := rfl
+    have hc : tpCutS 100 "str" = "str" := by decide +kernel
+    simp only [iaddR, hd, hb, hdt, userV, isTup, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+      Val.tpName, Val.tpCut, hc]
     rfl
   · simp only [iaddR, hd, userV, isTup, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
     rfl

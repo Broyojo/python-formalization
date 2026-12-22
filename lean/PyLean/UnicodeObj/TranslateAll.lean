@@ -28,10 +28,12 @@ namespace PyLean.UnicodeObj.TrAll
 
 open PyLean
 
-/-- `PyUnicode_Translate`'s first argument: a `str`, or an object of another type. -/
+/-- `PyUnicode_Translate`'s first argument: a `str`, or an object of another type, given by what
+`%T` prints of that type (`TpN.full`: the fully qualified name, with no length limit), the only use
+of it (`_PyUnicode_EnsureUnicode`). -/
 inductive TrArg where
   | str (s : Str)
-  | other (tpName : String)
+  | other (fq : String)
 
 /-- `_PyUnicode_TranslateCharmap` with its NULL-mapping refusal (:9405-9408). -/
 def translateCharmapC (m : Option MapH) (H : TH) (input : Str) (fuel : Nat) : Py Str :=

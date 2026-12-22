@@ -183,7 +183,7 @@ def replaceDocW (W : Nat → String → String) (sid : Nat) (stp : String) (s : 
     (count : Option Arg) (mallocOk : Bool) : Py TRes :=
   match old, new, count with
   | .str .., .str .., some (.other tp) =>
-    .error (.typeError s!"'{W 200 tp}' object cannot be interpreted as an integer")
+    .error (.typeError s!"'{W 200 tp.name}' object cannot be interpreted as an integer")
   | _, _, _ => unicodeReplaceDoc sid stp s old new count mallocOk
 
 def ReplaceBy (doc : Nat → String → Str → MArg → MArg → Option Arg → Bool → Py TRes) : Prop :=
@@ -219,7 +219,7 @@ theorem replace_rejects :
 def splitDocW (W : Nat → String → String) (rev : Bool) (sid : Nat) (stp : String) (s : Str)
     (sep : MArg) (maxsplit : Option Arg) : Py (List TRes) :=
   match maxsplit with
-  | some (.other tp) => .error (.typeError s!"'{W 200 tp}' object cannot be interpreted as an integer")
+  | some (.other tp) => .error (.typeError s!"'{W 200 tp.name}' object cannot be interpreted as an integer")
   | _ => unicodeSplitDoc rev sid stp s sep maxsplit
 
 def SplitBy (rev : Bool) (doc : Nat → String → Str → MArg → Option Arg → Py (List TRes)) : Prop :=

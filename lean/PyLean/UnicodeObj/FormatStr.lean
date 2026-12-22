@@ -35,12 +35,12 @@ inductive GObj where
   | none
   | tuple (items : List GObj)
   | dict (items : List (Str × GObj))
-  /-- An instance of a class called `tp`. `item` is `none` with no `__getitem__`. -/
-  | user (tp : String) (fmt : Str → Except PyExc GObj) (toStr toRepr : Except PyExc GObj)
+  /-- An instance of the class `tp` (`TpN`: `tp_name` and what `%T` prints). `item` is `none` with
+  no `__getitem__`. -/
+  | user (tp : TpN) (fmt : Str → Except PyExc GObj) (toStr toRepr : Except PyExc GObj)
       (attr : Str → Except PyExc GObj) (item : Option (GKey → Except PyExc GObj))
 
-/-- `Py_TYPE(obj)->tp_name`, which is also what `%T` prints for these objects: `%T` adds the module
-and the qualified name, and the classes of the difftest have neither to add. -/
+/-- `Py_TYPE(obj)->tp_name`. -/
 def GObj.tpName : GObj → String
   | .int _ => "int"
   | .bool _ => "bool"
@@ -50,7 +50,12 @@ def GObj.tpName : GObj → String
   | .none => "NoneType"
   | .tuple _ => "tuple"
   | .dict _ => "dict"
-  | .user tp _ _ _ _ _ => tp
+  | .user tp _ _ _ _ _ => tp.name
+
+/-- `%T`: `PyType_GetFullyQualifiedName(Py_TYPE(obj))` (`TpN.full`). -/
+def GObj.fqName : GObj → String
+  | .user tp _ _ _ _ _ => tp.full
+  | o => o.tpName
 
 /-- `PyObject_Repr`. `fuel` bounds the nesting. -/
 def reprG : Nat → GObj → Py Str
@@ -79,7 +84,7 @@ def reprG : Nat → GObj → Py Str
   | _ + 1, .user tp _ _ toRepr _ _ => do
     match ← toRepr with
     | .str s => .ok s
-    | o => .error (.typeError s!"{tp}.__repr__() must return a str, not {o.tpName}")
+    | o => .error (.typeError s!"{tp.full}.__repr__() must return a str, not {o.fqName}")
 
 /-- `PyObject_Str`. -/
 def strG (fuel : Nat) : GObj → Py Str
@@ -87,7 +92,7 @@ def strG (fuel : Nat) : GObj → Py Str
   | .user tp _ toStr _ _ _ => do
     match ← toStr with
     | .str s => .ok s
-    | o => .error (.typeError s!"{tp}.__str__() must return a str, not {o.tpName}")
+    | o => .error (.typeError s!"{tp.full}.__str__() must return a str, not {o.fqName}")
   | o => reprG fuel o
 
 /-- `PyObject_ASCII`. -/
@@ -100,7 +105,7 @@ def reprFuel : Nat := 8
 /-- `object___format___impl`, Objects/typeobject.c:8503-8513. -/
 def objectFormat (o : GObj) (spec : Str) : Py Str :=
   if spec.length > 0 then
-    .error (.typeError s!"unsupported format string passed to {o.tpName}.__format__")
+    .error (.typeError s!"unsupported format string passed to {tpCutS 200 o.tpName}.__format__")
   else strG reprFuel o
 
 /-- `int.__format__` and `bool.__format__`. -/
@@ -122,7 +127,7 @@ def pyObjectFormat (o : GObj) (spec : Str) : Py Str :=
   | .user tp fmt _ _ _ _, _ => do
     match ← fmt spec with
     | .str s => .ok s
-    | r => .error (.typeError s!"{tp}.__format__() must return a str, not {r.tpName}")
+    | r => .error (.typeError s!"{tp.full}.__format__() must return a str, not {r.fqName}")
   | o, _ => objectFormat o spec
 
 /-- `render_field`, unicode_format.h:500-552: the exact types go straight to their formatter. -/
@@ -154,7 +159,7 @@ def fieldInteger (s : Str) : Py (Option Nat) :=
 
 /-- `AttributeError`. -/
 def attrError (o : GObj) (name : Str) : PyExc :=
-  .named "AttributeError" s!"'{o.tpName}' object has no attribute '{toLeanString name}'"
+  .named "AttributeError" s!"'{tpCutS 100 o.tpName}' object has no attribute '{toLeanString name}'"
 
 /-- `PyObject_GetAttr`: the attributes of the built-in objects modelled here, and a class's
 `__getattr__`. -/
@@ -202,7 +207,7 @@ def getitemG (o : GObj) (k : GKey) : Py GObj :=
     | some x => .ok x
     | Option.none => .error (.keyError (toLeanString (unicodeRepr s)))
   | .user _ _ _ _ _ (some item), k => item k
-  | o, _ => .error (.typeError s!"'{o.tpName}' object is not subscriptable")
+  | o, _ => .error (.typeError s!"'{tpCutS 200 o.tpName}' object is not subscriptable")
 
 /-! ## Field names -/
 
@@ -299,7 +304,7 @@ def pySequenceGetItem (o : GObj) (n : Nat) : Py GObj :=
     | Option.none => .error (.indexError "tuple index out of range")
   | .user _ _ _ _ _ (some item) => item (.idx n)
   | .dict _ => .error (.typeError "dict is not a sequence")
-  | o => .error (.typeError s!"'{o.tpName}' object does not support indexing")
+  | o => .error (.typeError s!"'{tpCutS 200 o.tpName}' object does not support indexing")
 
 /-- `getattr`, unicode_format.h:148-158: `obj.name` through `PyObject_GetAttr` on a new str. -/
 def getattrField (o : GObj) (name : Str) : Py GObj := getattrG o name

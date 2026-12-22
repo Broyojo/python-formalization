@@ -10,8 +10,10 @@ argument, and instances of classes (`FCls`) based on `object`, `int`, `float` or
 `__str__`, `__repr__`, `__index__`, `__int__` and `__float__`. Each method is a Python callback whose
 outcome is given: it raises, or it returns an object of some type, right or wrong. `args` may also be
 an object whose type has `__getitem__` (`FArgs.mapping`), which raises or returns per key. A class is
-named by `%T`; the classes are top level in `__main__`, so `%T` is the class name and so is
-`tp_name`, which `_PyNumber_Index` prints. Scope limits, stated:
+named in two ways: `%T` prints its fully qualified name (`FCls.fqName`, `TpN.full`: `__qualname__`,
+after `__module__` unless that is `builtins` or `__main__`), uncut; `tp_name`, which `_PyNumber_Index`,
+`PyNumber_Long` and `PyFloat_AsDouble` print with `%.200s` or `%.50s`, is `__name__`, cut to whole
+characters within that many UTF-8 bytes (`tpCutS`). Scope limits, stated:
 * `object.__repr__` prints an address, so a class based on `object` defines `__repr__` if anything
   asks for it (`FObj.reprOf` gives the model's fuel error otherwise).
 * `PyNumber_Long` of a `str` subclass with `__float__` and neither `__int__` nor `__index__` parses
@@ -62,7 +64,12 @@ inductive FBase where
 /-- A class and one instance of it. `none` is a method the class does not define, which it inherits
 from its base. -/
 structure FCls where
+  /-- `__name__`, which is `tp_name`. -/
   name : String
+  /-- `__module__` (a `str`). -/
+  module : String := "__main__"
+  /-- `__qualname__`. -/
+  qualname : String := name
   base : FBase := .object
   str : Option (Py FRet) := none
   repr : Option (Py FRet) := none
@@ -85,6 +92,19 @@ inductive FObj where
   | obj (c : FCls)
   deriving Repr, DecidableEq
 
+/-- `%T` of an instance of the class: `PyType_GetFullyQualifiedName`. -/
+def FCls.fqName (c : FCls) : String := TpN.full { name := c.name, module := c.module, qualname := c.qualname }
+
+/-- `Py_TYPE(o)->tp_name`. -/
+def FObj.tpNameS : FObj → String
+  | .int _ => "int"
+  | .bool _ => "bool"
+  | .float _ => "float"
+  | .str _ => "str"
+  | .none => "NoneType"
+  | .mapping _ _ => "dict"
+  | .obj c => c.name
+
 /-- `%T`. -/
 def FObj.typeName : FObj → String
   | .int _ => "int"
@@ -93,7 +113,7 @@ def FObj.typeName : FObj → String
   | .str _ => "str"
   | .none => "NoneType"
   | .mapping _ _ => "dict"
-  | .obj c => c.name
+  | .obj c => c.fqName
 
 /-- `PyLong_Check`: the value of an `int`, a `bool` or an instance of an `int` subclass. -/
 def FObj.asLong : FObj → Option Int
@@ -183,7 +203,7 @@ def FObj.numberIndex (o : FObj) : Py Int :=
   | Option.none =>
     match o.nbIndex with
     | Option.none =>
-      .error (.typeError s!"'{o.typeName}' object cannot be interpreted as an integer")
+      .error (.typeError s!"'{tpCutS 200 o.tpNameS}' object cannot be interpreted as an integer")
     | some r => slotInt o "__index__" r
 
 /-- `PyNumber_Long`, Objects/abstract.c:1519-1595. -/
@@ -201,7 +221,7 @@ def FObj.numberLong (o : FObj) : Py Int :=
         | some _ => .error .modelFuel  -- `PyLong_FromUnicodeObject`: out of scope
         | Option.none =>
           .error (.typeError
-            s!"int() argument must be a string, a bytes-like object or a real number, not '{o.typeName}'")
+            s!"int() argument must be a string, a bytes-like object or a real number, not '{tpCutS 200 o.tpNameS}'")
 
 /-- `PyErr_ExceptionMatches(PyExc_TypeError)`. -/
 def isTypeErr : PyExc → Bool
@@ -241,7 +261,7 @@ def FObj.reprOf : FObj → Py Str
   | .none => .ok (lit "None")
   | .mapping s Option.none => .ok s
   | .mapping _ (Option.some e) => .error e
-  | .obj c => FRet.toStr c.name "__repr__" c.reprSlot
+  | .obj c => FRet.toStr c.fqName "__repr__" c.reprSlot
 
 /-- `str(v)`: `PyObject_Str`, Objects/object.c:801-840. `int`, `bool`, `float` and `object` have
 no `tp_str` of their own, so they inherit `object_str`, which calls `tp_repr` directly
@@ -251,11 +271,11 @@ def FObj.strOf : FObj → Py Str
   | .str s => .ok s
   | .obj c =>
     match c.str with
-    | some r => FRet.toStr c.name "__str__" r
+    | some r => FRet.toStr c.fqName "__str__" r
     | Option.none =>
       match c.base with
       | .str s => .ok s
-      | _ => FRet.toStr c.name "__str__" c.reprSlot
+      | _ => FRet.toStr c.fqName "__str__" c.reprSlot
   | o => o.reprOf
 
 /-- The `__getitem__` of an `args` whose type has `mp_subscript`. -/
@@ -613,13 +633,13 @@ def FObj.asDouble : FObj → Py F64
       match (FObj.obj c).nbFloat with
       | some (.ok (.float x)) => .ok x
       | some (.ok r) =>
-        .error (.typeError s!"{c.name}.__float__() must return a float, not {r.typeName}")
+        .error (.typeError s!"{c.fqName}.__float__() must return a float, not {r.typeName}")
       | some (.error e) => .error e
       | Option.none =>
         match (FObj.obj c).nbIndex with
         | some _ => do longAsDouble (← (FObj.obj c).numberIndex)
-        | Option.none => .error (.typeError s!"must be real number, not {c.name}")
-  | v => .error (.typeError s!"must be real number, not {v.typeName}")
+        | Option.none => .error (.typeError s!"must be real number, not {tpCutS 50 c.name}")
+  | v => .error (.typeError s!"must be real number, not {tpCutS 50 v.tpNameS}")
 
 /-- `formatfloat`, unicode_format.c:124-171: a `TypeError` is replaced, an `OverflowError` is not. -/
 def formatFloatPct (ctx : FCtx) (v : FObj) (arg : FArg) : Py Str := do

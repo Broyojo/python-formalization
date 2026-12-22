@@ -173,17 +173,22 @@ theorem tailmatchDoc_proven : TailmatchDoc := by
 /-- The C API: `PyUnicode_Tailmatch(str, substr, start, end, direction)` "Return 1 if substr
 matches unicode[start:end] at the given tail end (direction == -1 means to do a prefix match,
 direction == 1 a suffix match), 0 otherwise", with `TypeError` for an argument that is not a
-`str`, the first one checked first. For all arguments. -/
-def TailmatchApi : Prop :=
+`str`, the first one checked first, naming its type by `N`. For all arguments. -/
+def TailmatchApiBy (N : Arg → String) : Prop :=
   ∀ (str substr : Arg) (start «end» direction : Int),
     ((∀ t, str ≠ .str t) → pyUnicodeTailmatch str substr start «end» direction =
-      .error (.typeError s!"must be str, not {str.tpName}")) ∧
+      .error (.typeError s!"must be str, not {N str}")) ∧
     (∀ s, Str.Valid s → (∀ t, substr ≠ .str t) →
       pyUnicodeTailmatch (.str s) substr start «end» direction =
-        .error (.typeError s!"must be str, not {substr.tpName}")) ∧
+        .error (.typeError s!"must be str, not {N substr}")) ∧
     (∀ s sub, Str.Valid s → Str.Valid sub →
       pyUnicodeTailmatch (.str s) (.str sub) start «end» direction =
         .ok (if tailDoc s sub start «end» direction then 1 else 0))
+
+/-- `TailmatchApiBy` with the type named as `_PyUnicode_EnsureUnicode`
+(Include/internal/pycore_unicodeobject.h:96-105) names it: `%T`, the fully qualified name
+(`Arg.fqName`, `TpN.full`), uncut. -/
+def TailmatchApi : Prop := TailmatchApiBy Arg.fqName
 
 theorem tailmatchApi_proven : TailmatchApi := by
   intro str substr start e dir

@@ -22,9 +22,9 @@ inductive Arg where
   | none
   | tuple (items : List Arg)
   /-- An instance of class `tp` whose `__index__` answers `r`. -/
-  | index (tp : String) (r : Py Int)
+  | index (tp : TpN) (r : Py Int)
   /-- An instance of class `tp` with no `__index__` (a float, a list, ...). -/
-  | other (tp : String)
+  | other (tp : TpN)
 
 /-- `Py_TYPE(obj)->tp_name`. -/
 def Arg.tpName : Arg → String
@@ -32,20 +32,17 @@ def Arg.tpName : Arg → String
   | .str _ => "str"
   | .none => "NoneType"
   | .tuple _ => "tuple"
-  | .index tp _ => tp
-  | .other tp => tp
+  | .index tp _ => tp.name
+  | .other tp => tp.name
 
-/-- The longest prefix of `cs` whose UTF-8 encoding fits in `n` bytes. -/
-def utf8CutN : Nat → List Char → List Char
-  | _, [] => []
-  | n, c :: cs => if c.utf8Size ≤ n then c :: utf8CutN (n - c.utf8Size) cs else []
-
-/-- `%.Ns` of `Py_TYPE(obj)->tp_name` in `PyErr_Format`: `unicode_fromformat_write_utf8`,
-Objects/unicodeobject.c:2623-2661, reads at most `n` bytes and, when it stops at the limit
-(:2633-2643), decodes with `pconsumed` set, which drops a UTF-8 sequence cut short there. A
-`tp_name` is the UTF-8 of the type's name, with no NUL and no surrogate (`type_new` refuses both),
-so the text shown is the longest prefix of whole characters whose UTF-8 fits in `n` bytes. -/
-def tpCutS (n : Nat) (tp : String) : String := String.ofList (utf8CutN n tp.toList)
+/-- `%T` of the argument: `PyType_GetFullyQualifiedName(Py_TYPE(obj))` (`TpN.full`). -/
+def Arg.fqName : Arg → String
+  | .int _ => "int"
+  | .str _ => "str"
+  | .none => "NoneType"
+  | .tuple _ => "tuple"
+  | .index tp _ => tp.full
+  | .other tp => tp.full
 
 /-- `%.Ns` of `Py_TYPE(a)->tp_name`. -/
 def Arg.tpCut (n : Nat) (a : Arg) : String := tpCutS n a.tpName

@@ -85,7 +85,10 @@ partial def getObj (j : Json) : Except String FObj := do
       | "float" => pure (.float (Binary64.F64.ofBits (← getHexInt b "v").toNat))
       | "str" => pure (.str (← getSeq b "s"))
       | _ => pure .object
-    return .obj { name := ← getStr j "name", base := base, str := ← getOptRet j "str",
+    let name ← getStr j "name"
+    let module := (j.getObjValAs? String "mod").toOption.getD "__main__"
+    let qualname := (j.getObjValAs? String "q").toOption.getD name
+    return .obj { name := name, module := module, qualname := qualname, base := base, str := ← getOptRet j "str",
                   repr := ← getOptRet j "repr", index := ← getOptRet j "index",
                   int := ← getOptRet j "int", float := ← getOptRet j "float" }
   | t => throw s!"bad obj {t}"
@@ -167,7 +170,10 @@ mutual
         .named "AttributeError" s!"'U' object has no attribute '{toLeanString name}'"
       -- `"echo": true`: `__getattr__` returns `attr:<name>` for every name
       let echo := (j.getObjValAs? Bool "echo").toOption.getD false
-      return .user "U" (fun _ => fmt) toStr toRepr
+      let name := (j.getObjValAs? String "name").toOption.getD "U"
+      let tp : TpN := { name := name, module := (j.getObjValAs? String "mod").toOption.getD "__main__",
+                        qualname := (j.getObjValAs? String "q").toOption.getD name }
+      return .user tp (fun _ => fmt) toStr toRepr
         (fun name => if echo then .ok (.str (lit "attr:" ++ name))
           else (attrs.lookup name).getD (.error (self name))) item
     | t => throw s!"bad object {t}"

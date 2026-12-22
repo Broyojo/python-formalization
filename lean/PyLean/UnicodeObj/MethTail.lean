@@ -42,7 +42,7 @@ def tailmatch (s sub : Str) (start «end» : Int) (direction : Int) : Int :=
 /-- `_PyUnicode_EnsureUnicode`, Include/internal/pycore_unicodeobject.h:96-105. -/
 def ensureUnicode : Arg → Py Str
   | .str s => .ok s
-  | a => .error (.typeError s!"must be str, not {a.tpName}")
+  | a => .error (.typeError s!"must be str, not {a.fqName}")
 
 /-- `PyUnicode_Tailmatch`, unicodeobject.c:9775-9785. -/
 def pyUnicodeTailmatch (str substr : Arg) (start «end» : Int) (direction : Int) : Py Int := do

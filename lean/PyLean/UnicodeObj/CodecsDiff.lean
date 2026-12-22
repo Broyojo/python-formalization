@@ -82,6 +82,7 @@ def getVal (j : Json) : Except String Val := do
   | "str" => return .str (← getSeq j "v")
   | "bytearray" => return .bytearray (← getSeq j "v")
   | "int" => return .int (← getInt j "v")
+  | "obj" => return .obj 9996 (← getStr j "n")
   | k => throw s!"bad val {k}"
 
 /-- A search function's or a coder's answer. -/

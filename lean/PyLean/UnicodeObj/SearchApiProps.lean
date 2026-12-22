@@ -381,7 +381,11 @@ theorem countImplExact_proven : CountImplExact := by
 
 /-! ## `PyUnicode_Find` and `PyUnicode_Count` -/
 
-def mustBeStr (a : Arg) : PyExc := .typeError s!"must be str, not {a.tpName}"
+/-- The `TypeError` of `_PyUnicode_EnsureUnicode`, Include/internal/pycore_unicodeobject.h:96-105:
+"must be str, not %T", the fully qualified name (`Arg.fqName`, `TpN.full`), uncut. -/
+def mustBeStrBy (N : Arg → String) (a : Arg) : PyExc := .typeError s!"must be str, not {N a}"
+
+def mustBeStr : Arg → PyExc := mustBeStrBy Arg.fqName
 
 /-- `PyUnicode_Find(str, substr, start, end, direction)`, its whole body, for every pair of
 arguments: a first argument that is not a `str` raises `TypeError("must be str, not T")` (the
@@ -393,16 +397,19 @@ Wrong functions this rejects on 3.15.2 (through `_testlimitedcapi.unicode_find`)
 `substr` first (`PyUnicode_Find(1.5, 2, ...)` names `float`, not `int`), returning -1 for a type
 error (it is -2 with `TypeError` set: the test module raises), treating `direction = 0` as
 forward (`PyUnicode_Find('abab', 'ab', 0, 4, 0)` is 2: `direction > 0` is the test). -/
-def PyUnicodeFindExact : Prop :=
+def PyUnicodeFindExactBy (N : Arg → String) : Prop :=
   ∀ (str substr : Arg) (start «end» direction : Int) (alloc : Bool),
     ((∀ t, str ≠ .str t) →
-      pyUnicodeFind str substr start «end» direction alloc = .error (mustBeStr str)) ∧
+      pyUnicodeFind str substr start «end» direction alloc = .error (mustBeStrBy N str)) ∧
     (∀ s, (∀ t, substr ≠ .str t) →
-      pyUnicodeFind (.str s) substr start «end» direction alloc = .error (mustBeStr substr)) ∧
+      pyUnicodeFind (.str s) substr start «end» direction alloc = .error (mustBeStrBy N substr)) ∧
     (∀ s sub, Str.Valid s → Str.Valid sub →
       pyUnicodeFind (.str s) (.str sub) start «end» direction alloc =
         if alloc = false ∧ findWidens s sub start «end» = true then .error memErr
         else .ok (findSpec s sub start «end» direction))
+
+/-- `PyUnicodeFindExactBy` with `%T` (`mustBeStr`), as CPython 3.15.2 names the type. -/
+def PyUnicodeFindExact : Prop := PyUnicodeFindExactBy Arg.fqName
 
 theorem pyUnicodeFindExact_proven : PyUnicodeFindExact := by
   intro str substr st en dir alloc
@@ -425,16 +432,19 @@ theorem pyUnicodeFindExact_proven : PyUnicodeFindExact := by
 Wrong functions this rejects on 3.15.2: checking `substr` first (`PyUnicode_Count(1.5, b'')`
 names `float`), reporting a missing needle as -1 (`PyUnicode_Count('ab', 'c', 0, 2)` is 0),
 counting the empty needle once (`PyUnicode_Count('ab', '', 0, 2)` is 3). -/
-def PyUnicodeCountExact : Prop :=
+def PyUnicodeCountExactBy (N : Arg → String) : Prop :=
   ∀ (str substr : Arg) (start «end» : Int) (alloc : Bool),
     ((∀ t, str ≠ .str t) →
-      pyUnicodeCount str substr start «end» alloc = .error (mustBeStr str)) ∧
+      pyUnicodeCount str substr start «end» alloc = .error (mustBeStrBy N str)) ∧
     (∀ s, (∀ t, substr ≠ .str t) →
-      pyUnicodeCount (.str s) substr start «end» alloc = .error (mustBeStr substr)) ∧
+      pyUnicodeCount (.str s) substr start «end» alloc = .error (mustBeStrBy N substr)) ∧
     (∀ s sub, Str.Valid s → Str.Valid sub →
       pyUnicodeCount (.str s) (.str sub) start «end» alloc =
         if alloc = false ∧ countWidens s sub start «end» = true then .error memErr
         else .ok (countSpec s sub start «end»))
+
+/-- `PyUnicodeCountExactBy` with `%T` (`mustBeStr`), as CPython 3.15.2 names the type. -/
+def PyUnicodeCountExact : Prop := PyUnicodeCountExactBy Arg.fqName
 
 theorem pyUnicodeCountExact_proven : PyUnicodeCountExact := by
   intro str substr st en alloc

@@ -66,9 +66,10 @@ def methEntries : List Entry := [
     status := .proven, prop := ``TailmatchDoc, thm := some ``tailmatchDoc_proven },
   { id := "unicodeobj-meth-tailmatch-api", pyFile := "Objects/unicodeobject.c"
     pyFns := ["PyUnicode_Tailmatch", "tailmatch"]
-    statement := "For all arguments, PyUnicode_Tailmatch raises TypeError for a str or substr that is not a str (str checked first) and otherwise returns 1 or 0 as the documented tail match."
-    source := "C API docs of PyUnicode_Tailmatch"
-    status := .proven, prop := ``TailmatchApi, thm := some ``tailmatchApi_proven },
+    statement := "For all arguments, PyUnicode_Tailmatch raises TypeError('must be str, not T') for a str or substr that is not a str (str checked first), T the fully qualified name that %T prints (module.qualname, no module for builtins and __main__, uncut), and otherwise returns 1 or 0 as the documented tail match."
+    source := "C API docs of PyUnicode_Tailmatch; Include/internal/pycore_unicodeobject.h:96-105"
+    status := .proven, prop := ``TailmatchApi, thm := some ``tailmatchApi_proven
+    notes := "%T is PyType_GetFullyQualifiedName (Objects/typeobject.c:1693-1724, unicodeobject.c:3049-3073): __qualname__, after __module__ and a dot unless the module is builtins or __main__, uncut; Arg's classes carry __name__ (tp_name), __module__ and __qualname__ (TpN). Wrong namings rejected in TpWrong (tailmatch_rejects, tailmatchApi_firstReading_false): tp_name (what this entry said before 2026-12-22, review b746cf18), the module always printed, and __name__ in place of __qualname__; witnesses a class MeMod in module pf_mod.sub (3.15.2 says 'pf_mod.sub.MeMod') and a class MeIn with qualname Outer.MeIn in __main__ (3.15.2 says 'Outer.MeIn'). Difftest slices meth and scc: ME_MODN classes (a module, nested qualnames, builtins, long names cut in tp_name and not in %T) as separator, tailmatch argument and find/count argument. Seeds 31, 32, 33 x 17000 of slices meth, scc, percent, format, codecs, codec, rtx, jrs and srs: 100% each; a full run of every slice (seed 34): 100%." },
   { id := "unicodeobj-meth-startsends-doc", pyFile := "Objects/unicodeobject.c"
     pyFns := ["unicode_startswith_impl", "unicode_endswith_impl", "tailmatch"]
     statement := "For every string and Py_ssize_t start and end, startswith/endswith answer the tail match for a str, any() over a tuple of str, raise TypeError at the first non-str tuple element only when no earlier element matched, and TypeError for any other argument."
@@ -96,10 +97,10 @@ def methEntries : List Entry := [
   { id := "unicodeobj-meth-partition-doc", pyFile := "Objects/unicodeobject.c"
     pyFns := ["PyUnicode_Partition", "PyUnicode_RPartition", "unicode_partition",
       "unicode_rpartition", "stringlib_partition", "stringlib_rpartition"]
-    statement := "For every string and separator object, partition/rpartition split at the first/last occurrence or return the string with two empty strings, raise ValueError for an empty separator and TypeError for a non-str; the shortcut for a separator of a wider kind or greater length (the length test new in 3.15) agrees with the general path."
-    source := "str.partition/rpartition docs; invariant: shortcut vs general path"
+    statement := "For every string and separator object, partition/rpartition split at the first/last occurrence or return the string with two empty strings, raise ValueError for an empty separator and TypeError('must be str, not T') for a non-str, T the fully qualified name that %T prints (module.qualname, no module for builtins and __main__, uncut); the shortcut for a separator of a wider kind or greater length (the length test new in 3.15) agrees with the general path."
+    source := "str.partition/rpartition docs; invariant: shortcut vs general path; Include/internal/pycore_unicodeobject.h:96-105"
     status := .proven, prop := ``PartitionDoc, thm := some ``partitionDoc_proven
-    notes := "FASTSEARCH is modelled by its result (StrSearch.findL/rfindL), the first/last occurrence." }
+    notes := "FASTSEARCH is modelled by its result (StrSearch.findL/rfindL), the first/last occurrence. %T is PyType_GetFullyQualifiedName (Objects/typeobject.c:1693-1724, unicodeobject.c:3049-3073): __qualname__, after __module__ and a dot unless the module is builtins or __main__, uncut; Arg's classes carry __name__ (tp_name), __module__ and __qualname__ (TpN). Wrong namings rejected in TpWrong (partition_rejects, partitionDoc_firstReading_false): tp_name (what this entry said before 2026-12-22, review b746cf18), the module always printed, and __name__ in place of __qualname__; witnesses a class MeMod in module pf_mod.sub (3.15.2 says 'pf_mod.sub.MeMod') and a class MeIn with qualname Outer.MeIn in __main__ (3.15.2 says 'Outer.MeIn'). Difftest slices meth and scc: ME_MODN classes (a module, nested qualnames, builtins, long names cut in tp_name and not in %T) as separator, tailmatch argument and find/count argument. Seeds 31, 32, 33 x 17000 of slices meth, scc, percent, format, codecs, codec, rtx, jrs and srs: 100% each; a full run of every slice (seed 34): 100%." }
 ]
 
 end PyLean.UnicodeObj

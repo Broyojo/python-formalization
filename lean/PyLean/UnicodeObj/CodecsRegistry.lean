@@ -47,6 +47,9 @@ def Val.tpName : Val → String
   | .tuple _ _ false => "CodecInfo"
   | .obj _ tp => tp
 
+/-- `%.Ns` of `Py_TYPE(v)->tp_name` (`tpCutS`: whole characters within `n` UTF-8 bytes). -/
+def Val.tpCut (n : Nat) (v : Val) : String := tpCutS n v.tpName
+
 /-- A registry operation a call performs before it returns. -/
 inductive Op where
   | register (f : Val)
@@ -183,7 +186,7 @@ def codecGetitem (W : World) (st : Reg) (enc : List Nat) (index : Nat) : Reg × 
 
 /-- The `AttributeError` of `PyObject_GetAttrString` on a missing attribute. -/
 def attrErr (v : Val) (name : String) : PyExc :=
-  .named "AttributeError" s!"~'{v.tpName}' object has no attribute '{name}'"
+  .named "AttributeError" s!"~'{v.tpCut 100}' object has no attribute '{name}'"
 
 /-- Calling a value: the operations its code performs, then its result. -/
 def callVal (W : World) (st : Reg) (f : Val) (args : List Val) : Reg × Py Val :=

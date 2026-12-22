@@ -280,7 +280,7 @@ def cmpR (X : RX (RS σ)) (op : String) (a b : Val) : PyS (RS σ) Bool := fun s 
   | _, _ =>
     if plainUser a' || plainUser b' || isTup a' || isTup b' then X.cmp op a b s
     else (s, .error (.typeError
-      s!"'{op}' not supported between instances of '{a'.tpName}' and '{b'.tpName}'"))
+      s!"'{op}' not supported between instances of '{a'.tpCut 100}' and '{b'.tpCut 100}'"))
 
 /-- `a != b` (:594): `str`/`str` and bytes-like pairs (a `bytearray` object's current bytes) by
 content, ints by value, a user object or a tuple through the hook (given the operands themselves),
@@ -403,7 +403,7 @@ def iaddR (X : RX (RS σ)) (a b : Val) : PyS (RS σ) Val := fun s =>
       if y.isEmpty then (s, .ok a)
       else if 0 < x.exports + (if a.is b then 1 else 0) then (s, .error bufErr)
       else (baMod p (fun z => { z with data := x.data ++ y }) s, .ok a)
-    | _ => (s, .error (.typeError s!"can't concat {b'.tpName} to bytearray"))
+    | _ => (s, .error (.typeError s!"can't concat {b'.tpCut 100} to bytearray"))
   | none => (do let r ← iaddV X a' b'; newObj r) s
 
 /-- `readsize *= 2` (:609) on values. -/

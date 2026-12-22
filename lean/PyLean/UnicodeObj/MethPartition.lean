@@ -52,8 +52,9 @@ def unicodeRPartition (s : Str) (sep : Arg) : Py (Str × Str × Str) := pyUnicod
 3-tuple containing the part before the separator, the separator itself, and the part after
 it. If the separator is not found, return a 3-tuple containing the string itself, followed by
 two empty strings." `rpartition`: the last occurrence, and two empty strings followed by the
-string. An empty separator raises `ValueError`, a separator that is not a `str` `TypeError`. -/
-def partitionDoc (s : Str) (sep : Arg) (last : Bool) : Py (Str × Str × Str) :=
+string. An empty separator raises `ValueError`, a separator that is not a `str` `TypeError`, naming
+its type by `N`. -/
+def partitionDocBy (N : Arg → String) (s : Str) (sep : Arg) (last : Bool) : Py (Str × Str × Str) :=
   match sep with
   | .str sep =>
     if sep = [] then .error (.valueError "empty separator")
@@ -61,15 +62,23 @@ def partitionDoc (s : Str) (sep : Arg) (last : Bool) : Py (Str × Str × Str) :=
       match (if last then StrSearch.rfindL sep s else StrSearch.findL sep s) with
       | none => .ok (if last then ([], [], s) else (s, [], []))
       | some i => .ok (s.take i, sep, s.drop (i + sep.length))
-  | a => .error (.typeError s!"must be str, not {a.tpName}")
+  | a => .error (.typeError s!"must be str, not {N a}")
+
+/-- The documented result, with the type named as `_PyUnicode_EnsureUnicode` names it
+(Include/internal/pycore_unicodeobject.h:96-105): `%T`, the fully qualified name (`Arg.fqName`,
+`TpN.full`), uncut. -/
+def partitionDoc : Str → Arg → Bool → Py (Str × Str × Str) := partitionDocBy Arg.fqName
 
 /-- For every string and every separator object, `partition` and `rpartition` give the
 documented result, through the shortcut for a separator of a wider kind or a longer length
-and through the general path alike. Type invariants: `Str.Valid`. -/
-def PartitionDoc : Prop :=
+and through the general path alike, naming the type of a separator that is not a `str` by `N`. -/
+def PartitionDocBy (N : Arg → String) : Prop :=
   ∀ (s : Str) (sep : Arg), Str.Valid s → (∀ t, sep = .str t → Str.Valid t) →
-    unicodePartition s sep = partitionDoc s sep false ∧
-    unicodeRPartition s sep = partitionDoc s sep true
+    unicodePartition s sep = partitionDocBy N s sep false ∧
+    unicodeRPartition s sep = partitionDocBy N s sep true
+
+/-- `PartitionDocBy` with `%T`, as CPython 3.15.2 names the type. Type invariants: `Str.Valid`. -/
+def PartitionDoc : Prop := PartitionDocBy Arg.fqName
 
 theorem findL_infix {p s : Str} {i : Nat} (h : StrSearch.findL p s = some i) :
     ∀ c ∈ p, c ∈ s := by
@@ -143,8 +152,8 @@ theorem wider_kind_char (s sep : Str) (hs : Str.Valid s) (hk : kindWidth s < kin
   · exact ⟨maxCharOf sep, hin, fun hm => by
       have := mem_lt_kindWidth hs hm; omega⟩
 
-theorem partitionDoc_str (s t : Str) (last : Bool) :
-    partitionDoc s (.str t) last =
+theorem partitionDoc_str (N : Arg → String) (s t : Str) (last : Bool) :
+    partitionDocBy N s (.str t) last =
       if t = [] then .error (.valueError "empty separator")
       else
         match (if last then StrSearch.rfindL t s else StrSearch.findL t s) with

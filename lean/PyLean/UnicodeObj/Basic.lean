@@ -76,4 +76,36 @@ pass valid scalar values here; anything else prints as U+FFFD. -/
 def toLeanString (s : Str) : String :=
   String.ofList (s.map fun c => if c.isValidChar then Char.ofNat c else '�')
 
+/-- The longest prefix of `cs` whose UTF-8 encoding fits in `n` bytes. -/
+def utf8CutN : Nat → List Char → List Char
+  | _, [] => []
+  | n, c :: cs => if c.utf8Size ≤ n then c :: utf8CutN (n - c.utf8Size) cs else []
+
+/-- `%.Ns` of `Py_TYPE(obj)->tp_name` in `PyErr_Format`: `unicode_fromformat_write_utf8`,
+Objects/unicodeobject.c:2623-2661, reads at most `n` bytes and, when it stops at the limit
+(:2633-2643), decodes with `pconsumed` set, which drops a UTF-8 sequence cut short there. A
+`tp_name` is the UTF-8 of the type's name, with no NUL and no surrogate (`type_new` refuses both),
+so the text shown is the longest prefix of whole characters whose UTF-8 fits in `n` bytes. -/
+def tpCutS (n : Nat) (tp : String) : String := String.ofList (utf8CutN n tp.toList)
+
+/-- A class as error messages print it. `name` is `tp_name`, which for a class made by a `class`
+statement or `type()` is the UTF-8 of its `__name__` (and for a static type its C name). `%T` prints
+`_PyType_GetFullyQualifiedName(type, '.')`, Objects/typeobject.c:1693-1724 (with
+`PyUnicode_FromFormat` %T, Objects/unicodeobject.c:3049-3073): a static type's `tp_name`; a heap
+type's `__qualname__`, after `__module__` and a dot unless the module is `builtins` or `__main__`
+(:1712-1720). The defaults are a class defined at the top level of `__main__`, and they also give a
+static type, whose `%T` is its `tp_name`. Scope limit: `__module__` is a `str` (the full case
+analysis is `TName`/`typeFullName` of the `PyUnicode_FromFormat` model). -/
+structure TpN where
+  name : String
+  module : String := "__main__"
+  qualname : String := name
+  deriving Repr, DecidableEq, Inhabited
+
+instance : Coe String TpN := ⟨fun s => { name := s }⟩
+
+/-- `%T` of an instance of the class (`_PyType_GetFullyQualifiedName`, typeobject.c:1693-1724). -/
+def TpN.full (t : TpN) : String :=
+  if t.module = "builtins" ∨ t.module = "__main__" then t.qualname else t.module ++ "." ++ t.qualname
+
 end PyLean.UnicodeObj

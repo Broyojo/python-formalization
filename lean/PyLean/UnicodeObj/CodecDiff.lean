@@ -146,7 +146,7 @@ def getEncMap (j : Json) : Except String EncMap := do
         | "none" => pure .pyNone
         | "int" => pure (.int (← getInt i "v"))
         | "bytes" => pure (.bytes (← getSeq i "s"))
-        | "wrong" => pure (.wrong "float")
+        | "wrong" => pure (.wrong ((i.getObjValAs? String "n").toOption.getD "float"))
         | "raise" => pure (.raises (.valueError "boom"))
         | t => throw s!"bad item {t}"
       return (← pair[0]!.getNat?, item)

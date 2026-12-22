@@ -142,6 +142,7 @@ inductive EncItem where
   | missing | pyNone
   | int (v : Int)
   | bytes (b : Bytes)
+  /-- An object of another type, by its `tp_name`. -/
   | wrong (typeName : String)
   | raises (e : PyExc)
   deriving Repr, DecidableEq
@@ -161,7 +162,7 @@ def charmapencodeLookup (m : Nat → EncItem) (c : Nat) : Py (Option Bytes) :=
     else .ok (some [v.toNat])
   | .bytes b => .ok (some b)
   | .wrong t =>
-    .error (.typeError s!"character mapping must return integer, bytes or None, not {t}")
+    .error (.typeError s!"character mapping must return integer, bytes or None, not {tpCutS 400 t}")
 
 /-- `charmapencode_output`, unicodeobject.c:8773-8831: the bytes, or `none` for
 `enc_FAILED`. -/

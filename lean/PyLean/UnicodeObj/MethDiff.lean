@@ -23,6 +23,17 @@ def decExc (cls msg : String) : PyExc :=
   | "OverflowError" => .overflowError msg
   | c => .named c msg
 
+/-- A class: `tp` (`tp_name`), with `mod` (`__module__`) and `q` (`__qualname__`) when given. -/
+def decTpN (j : Json) : Except String TpN := do
+  let name ← getStr j "tp"
+  let module ← match j.getObjValAs? String "mod" with
+    | .ok m => pure m
+    | .error _ => pure "__main__"
+  let qualname ← match j.getObjValAs? String "q" with
+    | .ok q => pure q
+    | .error _ => pure name
+  return { name, module, qualname }
+
 partial def decArg (j : Json) : Except String Arg := do
   match ← getStr j "t" with
   | "int" => return .int (← getInt j "v")
@@ -36,8 +47,8 @@ partial def decArg (j : Json) : Except String Arg := do
     let res : Py Int ← match r.getObjVal? "ok" with
       | .ok v => pure (.ok (← v.getInt?))
       | .error _ => pure (.error (decExc (← getStr r "exc") (← getStr r "msg")))
-    return .index (← getStr j "tp") res
-  | "other" => return .other (← getStr j "tp")
+    return .index (← decTpN j) res
+  | "other" => return .other (← decTpN j)
   | t => throw s!"bad arg {t}"
 
 def stripKind : String → Except String StripKind
