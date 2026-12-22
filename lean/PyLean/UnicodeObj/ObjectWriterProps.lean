@@ -255,7 +255,7 @@ def opText : WOp → Py Str
       if start < 0 ∨ start > stop then .error (.valueError "invalid start argument")
       else if stop > s.length then .error (.valueError "invalid end argument")
       else .ok ((s.drop start.toNat).take (stop.toNat - start.toNat))
-    | o => .error (.typeError s!"expect str, not {o.tpName}")
+    | o => .error (.typeError s!"expect str, not {o.fqName}")
   | .utf8 b size => utf8Decode (sizedBytes b size) .strict
   | .decode b size h true => (utf8DecodeStateful (sizedBytes b size) h).map (·.1)
   | .decode b size h false => utf8Decode (sizedBytes b size) h

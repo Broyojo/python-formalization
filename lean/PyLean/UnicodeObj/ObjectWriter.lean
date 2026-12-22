@@ -209,7 +209,7 @@ def writeSubOp (w : UWriter) (o : GObj) (start stop : Int) : UWriter × Py Nat :
     if start < 0 ∨ start > stop then (w, .error (.valueError "invalid start argument"))
     else if stop > s.length then (w, .error (.valueError "invalid end argument"))
     else (writeSubstring w s start.toNat stop.toNat, .ok 0)
-  | o => (w, .error (.typeError s!"expect str, not {o.tpName}"))
+  | o => (w, .error (.typeError s!"expect str, not {o.fqName}"))
 
 /-- `PyUnicodeWriter_WriteStr`, unicode_writer.c:313-332. -/
 def writeStrOp (w : UWriter) (o : GObj) : UWriter × Py Nat :=

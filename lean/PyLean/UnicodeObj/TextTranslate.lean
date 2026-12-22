@@ -15,17 +15,28 @@ namespace PyLean.UnicodeObj
 
 open PyLean
 
+/-- `PyErr_ExceptionMatches(PyExc_LookupError)` for an exception raised by `__getitem__`
+(Python/errors.c:331-370, by MRO): `KeyError` and `IndexError` are subclasses of `LookupError`, the
+other built-in constructors of `PyExc` are not, and for an exception of any other class
+(`.named cls msg`, `LookupError` itself, a user subclass, a class with several bases) `lookup` says
+whether `LookupError` is in its class's MRO. Scope: classes by identity, as `.named` gives them. -/
+def excMatchesLookup : PyExc → Bool → Bool
+  | .keyError _, _ | .indexError _, _ => true
+  | .named _ _, lookup => lookup
+  | _, _ => false
+
 /-- What `PyMapping_GetOptionalItem(mapping, ch)` produces. -/
 inductive MapItem where
-  /-- Missing key, or `LookupError` from `__getitem__`. -/
+  /-- Missing key (`PyMapping_GetOptionalItem` returns 0). -/
   | missing
   | pyNone
   | int (v : Int)
   | str (s : Str)
   /-- Any other object. -/
   | wrong
-  /-- `__getitem__` raised something that is not a `LookupError`. -/
-  | raises (e : PyExc)
+  /-- `__getitem__` raised `e`; `lookup` is whether its class has `LookupError` in its MRO (used
+  only for `.named`, see `excMatchesLookup`). -/
+  | raises (e : PyExc) (lookup : Bool)
   deriving Repr, DecidableEq
 
 abbrev Mapping := Nat → MapItem
@@ -38,12 +49,14 @@ inductive Looked where
   | str (s : Str)
   deriving Repr, DecidableEq
 
-/-- `charmaptranslate_lookup`, unicodeobject.c:9182-9233. `PyLong_AsLong`
-failing returns -1, which lands in the same `value < 0` branch. -/
+/-- `charmaptranslate_lookup`, unicodeobject.c:9182-9233: `rc == 0` (:9191-9195) and a
+`LookupError` or any subclass (:9196-9202) are the 1:1 mapping (`NULL`), any other exception is
+returned (:9203-9204). `PyLong_AsLong` failing returns -1, which lands in the same `value < 0`
+branch. -/
 def charmaptranslateLookup (m : Mapping) (c : Nat) : Py Looked :=
   match m c with
   | .missing => .ok .null
-  | .raises e => .error e
+  | .raises e l => if excMatchesLookup e l then .ok .null else .error e
   | .pyNone => .ok .pyNone
   | .int v =>
     if v < 0 ∨ v > maxUnicode then
@@ -220,6 +233,20 @@ def unicodeMaketrans (x : MkArg) (y z : Option Str) : Py TransDict :=
     match x with
     | .dict items => maketransFromDict items []
     | _ => .error (.typeError "if you give only one argument to maketrans it must be a dict")
+
+/-- The exceptions the difftest's `__getitem__` raises (difftest/unicodeobj_diff.py, `LK_EXC`), all
+with the argument `"boom"`, and whether `LookupError` is in the class's MRO: `PfLookupSub(LookupError)`,
+`PfMultiLookup(ValueError, LookupError)`, `PfValSub(ValueError)`. Difftest only. -/
+def excOfKind : String → Option (PyExc × Bool)
+  | "key" => some (.keyError "'boom'", false)
+  | "index" => some (.indexError "boom", false)
+  | "lookup" => some (.named "LookupError" "boom", true)
+  | "sublookup" => some (.named "PfLookupSub" "boom", true)
+  | "multi" => some (.named "PfMultiLookup" "boom", true)
+  | "value" => some (.valueError "boom", false)
+  | "subvalue" => some (.named "PfValSub" "boom", false)
+  | "runtime" => some (.named "RuntimeError" "boom", false)
+  | _ => none
 
 /-- The table as a `Mapping`: `dict.__getitem__`. -/
 def dictMapping (d : TransDict) : Mapping := fun c =>

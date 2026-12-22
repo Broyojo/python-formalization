@@ -64,7 +64,7 @@ def trSpec (c : Nat) : MapItem → TrOut
       else .raise (.valueError "character mapping must be in range(0x110000)")
   | .str s => .chars s
   | .wrong => .raise (.typeError "character mapping must return integer, None or str")
-  | .raises e => .raise e
+  | .raises e l => if excMatchesLookup e l then .chars [c] else .raise e
 
 /-- `c` maps to `None`. -/
 def isDel (m : Mapping) (c : Nat) : Bool := trSpec c (m c) == .deleted
@@ -92,7 +92,7 @@ theorem output_eq (m : Mapping) (c : Nat) :
   | pyNone => rfl
   | str s => rfl
   | wrong => rfl
-  | raises e => rfl
+  | raises e l => cases hl : excMatchesLookup e l <;> simp [trSpec, hl] <;> rfl
   | int v =>
     simp only [trSpec]
     by_cases hv : v < 0 ∨ v > (maxUnicode : Int)
@@ -113,7 +113,10 @@ theorem lookup_cases (m : Mapping) (c : Nat) :
   | pyNone => rfl
   | str s => exact ⟨_, rfl, by simp⟩
   | wrong => rfl
-  | raises e => rfl
+  | raises e l =>
+    cases hl : excMatchesLookup e l
+    · simp [trSpec, hl]
+    · simp only [trSpec, hl, if_true]; exact ⟨_, rfl, by simp⟩
   | int v =>
     simp only [trSpec]
     by_cases hv : v < 0 ∨ v > (maxUnicode : Int)
@@ -384,9 +387,14 @@ theorem fast_eq (m : Mapping) (ignore : Bool) : ∀ (s : List Nat) (t : AsciiTab
       | pyNone =>
         simp only [bind, Except.bind, Bool.not_true, Bool.false_eq_true, if_false]
         exact step _ (tabOk_set ht (Or.inl ⟨rfl, by simp [trSpec, hm]⟩)) (by simp [tableSet])
-      | raises e =>
-        rw [fastSpec_stop m ignore c cs out pos (by simp [fastOk, trSpec, hm])]
-        simp [trSpec, hm, bind, Except.bind]
+      | raises e l =>
+        cases hl : excMatchesLookup e l with
+        | true =>
+          simp only [hl, if_true, bind, Except.bind, Bool.not_true, Bool.false_eq_true, if_false]
+          exact step _ (tabOk_set ht (Or.inr ⟨hc, by simp [trSpec, hm, hl]⟩)) (by simp [tableSet]; omega)
+        | false =>
+          rw [fastSpec_stop m ignore c cs out pos (by simp [fastOk, trSpec, hm, hl])]
+          simp [trSpec, hm, hl, bind, Except.bind]
       | wrong =>
         rw [fastSpec_stop m ignore c cs out pos (by simp [fastOk, trSpec, hm])]
         simp [trSpec, hm, bind, Except.bind]

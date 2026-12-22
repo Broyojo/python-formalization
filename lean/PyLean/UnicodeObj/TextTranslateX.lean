@@ -484,13 +484,15 @@ def docImage (m : Mapping) (c : Nat) : Str :=
   | .pyNone => []
   | .int v => [v.toNat]
   | .str s => s
+  | .raises e l => if excMatchesLookup e l then [c] else []
   | _ => []
 
 /-- A lookup result the docstring allows. -/
 def ItemOk : MapItem → Prop
   | .missing | .pyNone | .str _ => True
   | .int v => 0 ≤ v ∧ v ≤ maxUnicode
-  | .wrong | .raises _ => False
+  | .raises e l => excMatchesLookup e l = true
+  | .wrong => False
 
 /-- `str.translate` does what its docstring says, one character at a time, for every table with no
 state whose answers are allowed, on the fast path and the general path alike. Unlike
@@ -524,9 +526,11 @@ theorem translateSpec_doc (m : Mapping) : ∀ s : List Nat, (∀ c ∈ s, ItemOk
     | wrong =>
       rw [hm] at hc
       exact hc.elim
-    | raises e =>
+    | raises e l =>
       rw [hm] at hc
-      exact hc.elim
+      simp only [ItemOk] at hc
+      simp only [hc, if_true]
+      rfl
 
 theorem translateDocReading_proven : TranslateDocReading := by
   intro m s h
@@ -538,7 +542,7 @@ def badItem : MapItem → Option PyExc
     if v < 0 ∨ v > maxUnicode then some (.valueError "character mapping must be in range(0x110000)")
     else none
   | .wrong => some (.typeError "character mapping must return integer, None or str")
-  | .raises e => some e
+  | .raises e l => if excMatchesLookup e l then none else some e
   | _ => none
 
 /-- The first answer that is not allowed decides the result, whatever follows it. An ordinal out of
@@ -565,10 +569,14 @@ theorem translateSpec_bad (m : Mapping) (c : Nat) (post : Str) (e : PyExc) (hb :
       simp only [hm, badItem, Option.some.injEq] at hb
       subst hb
       rfl
-    | raises x =>
-      simp only [hm, badItem, Option.some.injEq] at hb
-      subst hb
-      rfl
+    | raises x l =>
+      simp only [hm, badItem] at hb
+      cases hl : excMatchesLookup x l with
+      | true => simp [hl] at hb
+      | false =>
+        simp only [hl, Bool.false_eq_true, if_false, Option.some.injEq] at hb
+        subst hb
+        simp only [hl, Bool.false_eq_true, if_false]
     | int v =>
       simp only [hm, badItem] at hb
       split at hb
@@ -596,9 +604,10 @@ theorem translateSpec_bad (m : Mapping) (c : Nat) (post : Str) (e : PyExc) (hb :
     | wrong =>
       rw [hm] at ha
       exact ha.elim
-    | raises x =>
+    | raises x l =>
       rw [hm] at ha
-      exact ha.elim
+      simp only [ItemOk] at ha
+      simp only [ha, if_true]
 
 theorem translateBadItem_proven : TranslateBadItem := by
   intro m pre c post e hp hb

@@ -19,7 +19,11 @@ def getItem (j : Json) : Except String MapItem := do
   | "int" => return .int (← getInt j "v")
   | "str" => return .str (← getSeq j "s")
   | "wrong" => return .wrong
-  | "raise" => return .raises (.valueError "boom")
+  | "raise" => return .raises (.valueError "boom") false
+  | "exc" =>
+    match excOfKind (← getStr j "e") with
+    | some (e, l) => return .raises e l
+    | none => throw "bad exc kind"
   | t => throw s!"bad item {t}"
 
 def encItem : MapItem → Json
@@ -28,7 +32,7 @@ def encItem : MapItem → Json
   | .str s => Json.arr #["str", toJson s]
   | .wrong => Json.arr #["wrong"]
   | .missing => Json.arr #["missing"]
-  | .raises _ => Json.arr #["raise"]
+  | .raises _ _ => Json.arr #["raise"]
 
 def getTable (j : Json) : Except String TransDict := do
   let arr ← (← field j "table").getArr?

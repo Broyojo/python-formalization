@@ -23,8 +23,10 @@ def getItem (j : Json) : Except String MapItem := do
   | "bool" => return .int (if ← getBool j "v" then 1 else 0)
   | "str" => return .str (← getSeq j "s")
   | "bytes" | "float" => return .wrong
-  | "lookup" | "key" | "index" => return .missing
-  | "value" => return .raises (.valueError "boom")
+  | "lookup" | "key" | "index" | "value" | "sublookup" | "multi" | "subvalue" | "runtime" =>
+    match excOfKind (← getStr j "t") with
+    | some (e, l) => return .raises e l
+    | none => throw "bad exc kind"
   | t => throw s!"bad item {t}"
 
 /-- The table: a `list` gives its items below its length, a dict or a class its keys. -/

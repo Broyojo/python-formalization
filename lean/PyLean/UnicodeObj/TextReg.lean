@@ -106,14 +106,16 @@ def textEntries : List Entry := [
     status := .proven, prop := ``FastPathOneLookupPerChar, thm := some ``fastPathOneLookupPerChar_proven },
   { id := "unicodeobj-text-translate-doc", pyFile := "Objects/unicodeobject.c"
     pyFns := ["charmaptranslate_lookup", "charmaptranslate_output", "unicode_translate"]
-    statement := "With allowed answers, str.translate leaves a character on LookupError, deletes it on None, and replaces it with an ordinal or a string, for every table with no state."
+    statement := "With allowed answers, str.translate leaves a character on a missing key or a LookupError or any subclass (KeyError, IndexError, a user subclass, a class with LookupError among its bases; PyErr_ExceptionMatches) raised by __getitem__, deletes it on None, and replaces it with an ordinal or a string, for every table with no state."
     source := "str.translate docs"
-    status := .proven, prop := ``TranslateDocReading, thm := some ``translateDocReading_proven },
+    status := .proven, prop := ``TranslateDocReading, thm := some ``translateDocReading_proven
+    notes := "Restated 2026-12-22: a raised LookupError (by MRO) is now an allowed answer (ItemOk), kept like a missing key; the reading before (every raise disallowed) was weaker, not false. LookupError rule (charmaptranslate_lookup :9196-9203, excMatchesLookup). Wrong rules rejected in LookupWrong (doc_rejects, translateDocReadingL_iff): every exception propagates (lkNever), only LookupError itself (lkExact), only KeyError (lkKeyOnly); witness __getitem__ raising IndexError, for which 3.15.2 keeps the character ('ab'.translate(m) is 'ab'). Difftest slices text and cmtr: LK_EXC. Seeds 35, 36, 37 x 17000 of slices codec, l1cm, cmtr, text, format and scc: 100% each; a full run of every slice (seed 38): 100%." },
   { id := "unicodeobj-text-translate-bad-item", pyFile := "Objects/unicodeobject.c"
     pyFns := ["charmaptranslate_lookup", "charmaptranslate_output"]
-    statement := "The first answer that is not allowed decides the result: an ordinal out of range, an object of the wrong type, or an exception from __getitem__ other than LookupError."
+    statement := "The first answer that is not allowed decides the result: an ordinal out of range, an object of the wrong type, or an exception from __getitem__ other than a LookupError or any subclass (KeyError, IndexError, a user subclass, a class with LookupError among its bases; PyErr_ExceptionMatches)."
     source := "str.translate docs; invariant: exact errors"
-    status := .proven, prop := ``TranslateBadItem, thm := some ``translateBadItem_proven },
+    status := .proven, prop := ``TranslateBadItem, thm := some ``translateBadItem_proven
+    notes := "LookupError rule (charmaptranslate_lookup :9196-9203, excMatchesLookup). Wrong rules rejected in LookupWrong (badItem_rejects, translateBadItem_lookup_firstReading_false, translateBadItemL_iff): every exception propagates (lkNever, what this entry said before 2026-12-22, review 64d9009b), only LookupError itself (lkExact), only KeyError (lkKeyOnly); witness __getitem__ raising IndexError, for which 3.15.2 keeps the character. Difftest slices text and cmtr: LK_EXC. Seeds 35, 36, 37 x 17000 of slices codec, l1cm, cmtr, text, format and scc: 100% each; a full run of every slice (seed 38): 100%." },
   { id := "unicodeobj-text-translate-callback-position", pyFile := "Objects/unicodeobject.c"
     pyFns := []
     statement := "A translate handler's position lands inside the string, and a negative one counts from the end."

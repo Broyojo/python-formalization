@@ -2905,7 +2905,7 @@ unicodeobj-fromformat-int-matches-percent	proven	Objects/unicodeobject.c
 unicodeobj-fromformat-escape	proven	Objects/unicodeobject.c	
 unicodeobj-writer-format-appends	proven	Objects/unicodeobject.c	PyUnicodeWriter_Format,_PyUnicodeWriter_FormatV
 unicodeobj-writer-format-unobservable	refuted	Objects/unicodeobject.c	
-unicodeobj-writer-text	proven	Objects/unicode_writer.c	PyUnicodeWriter_WriteStr,PyUnicodeWriter_WriteRepr,PyUnicodeWriter_WriteASCII,PyUnicodeWriter_WriteWideChar,find_maxchar_surrogates,PyUnicodeWriter_WriteUTF8
+unicodeobj-writer-text	proven	Objects/unicode_writer.c	PyUnicodeWriter_WriteStr,PyUnicodeWriter_WriteRepr,PyUnicodeWriter_WriteASCII,PyUnicodeWriter_WriteWideChar,find_maxchar_surrogates,PyUnicodeWriter_WriteUTF8,PyUnicodeWriter_WriteSubstring
 unicodeobj-writer-consumed	proven	Objects/unicodeobject.c	
 unicodeobj-writer-finish-one-byte	proven	Objects/unicodeobject.c	_PyUnicode_Result
 unicodeobj-writer-consumed-failure	proven	Objects/unicodeobject.c	

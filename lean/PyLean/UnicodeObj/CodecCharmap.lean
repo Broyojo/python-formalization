@@ -24,14 +24,16 @@ def stepCharmapString (table : Str) : List Nat → DStep
     let x := if ch < table.length then table.getD ch 0 else 0xfffe
     if x == 0xfffe then .fail "character maps to <undefined>" 0 1 else .char x 1
 
-/-- One round of `charmap_decode_mapping`, unicodeobject.c:8389-8459. -/
+/-- One round of `charmap_decode_mapping`, unicodeobject.c:8389-8459: `rc == 0` (:8400-8403) and a
+`LookupError` or any subclass (:8404-8409) are undefined, any other exception goes to `onError`
+(:8410). -/
 def stepCharmapMapping (m : Mapping) : List Nat → DStep
   | [] => .stop
   | ch :: _ =>
     let undefined : DStep := .fail "character maps to <undefined>" 0 1
     match m ch with
     | .missing | .pyNone => undefined
-    | .raises e => .raise e
+    | .raises e l => if excMatchesLookup e l then undefined else .raise e
     | .int v =>
       if v = 0xFFFE then undefined
       else if v < 0 ∨ v > maxUnicode then
@@ -144,7 +146,9 @@ inductive EncItem where
   | bytes (b : Bytes)
   /-- An object of another type, by its `tp_name`. -/
   | wrong (typeName : String)
-  | raises (e : PyExc)
+  /-- `__getitem__` raised `e`; `lookup` is whether its class has `LookupError` in its MRO (used
+  only for `.named`, see `excMatchesLookup`). -/
+  | raises (e : PyExc) (lookup : Bool)
   deriving Repr, DecidableEq
 
 /-- `mapping` of the encoder. -/
@@ -152,11 +156,13 @@ inductive EncMap where
   | trie (t : Trie)
   | map (m : Nat → EncItem)
 
-/-- `charmapencode_lookup`, unicodeobject.c:8707-8751: `none` stands for `Py_None`. -/
+/-- `charmapencode_lookup`, unicodeobject.c:8707-8751: `none` stands for `Py_None`. `rc == 0`
+(:8716-8719) and a `LookupError` or any subclass (`PyErr_ExceptionMatches`, :8720-8724) are
+`Py_None`, any other exception is returned (:8725-8726). -/
 def charmapencodeLookup (m : Nat → EncItem) (c : Nat) : Py (Option Bytes) :=
   match m c with
   | .missing | .pyNone => .ok none
-  | .raises e => .error e
+  | .raises e l => if excMatchesLookup e l then .ok none else .error e
   | .int v =>
     if v < 0 ∨ v > 255 then .error (.typeError "character mapping must be in range(256)")
     else .ok (some [v.toNat])

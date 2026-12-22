@@ -35,7 +35,7 @@ def cmMapSpec (it : MapItem) : CmOut :=
     else .raise (.typeError "character mapping must be in range(0x110000)")
   | .str s => if s = [0xFFFE] then .undefined else .chars s
   | .wrong => .raise (.typeError "character mapping must return integer, None or str")
-  | .raises e => .raise e
+  | .raises e l => if excMatchesLookup e l then .undefined else .raise e
 
 /-- A step of the decoder does what `o` says. -/
 def StepIs (d : DStep) (o : CmOut) : Prop :=
@@ -61,7 +61,7 @@ theorem map_stepIs (m : Mapping) (x : Nat) (r : List Nat) : StepIs (stepCharmapM
   cases hm : m x with
   | missing => simp [cmMapSpec, StepIs, cmReason]
   | pyNone => simp [cmMapSpec, StepIs, cmReason]
-  | raises e => simp [cmMapSpec, StepIs]
+  | raises e l => cases hl : excMatchesLookup e l <;> simp [cmMapSpec, StepIs, cmReason, hl]
   | wrong => simp [cmMapSpec, StepIs]
   | int v =>
     simp only [cmMapSpec]

@@ -654,7 +654,11 @@ def gen_wop(rng):
     if r < 0.68:
         s = rng.choice(WR_STRS)
         o = {"t": "str", "s": cps_of(s)} if rng.random() < 0.9 else rng.choice([
-            {"t": "int", "v": hex_of(1)}, {"t": "none"}])
+            {"t": "int", "v": hex_of(1)}, {"t": "none"}, "user", "user"])
+        if o == "user":
+            # "expect str, not %T" (unicode_writer.c:397): module and qualname, uncut
+            o = sf_user(rng, 1)
+            o["name"], o["mod"], o["q"] = rng.choice(PO_MODN)
         if rng.random() < 0.7:
             a = rng.randint(0, len(s))
             return {"op": "sub", "o": o, "a": a, "b": rng.randint(a, len(s))}
@@ -1913,6 +1917,8 @@ def cm_dec_item(rng):
         return {"t": "int", "v": rng.choice([65, 233, 0xfffe, 0x20ac, 0x10ffff, 0x110000, -1, 2 ** 70])}
     if r < 0.8:
         return {"t": "str", "s": rng.choice([[], [65], [0xfffe], [0x20ac], [65, 66], [0x1f600]])}
+    if rng.random() < 0.4:
+        return lk_item(rng)
     return {"t": rng.choice(["none", "none", "wrong", "raise"])}
 
 
@@ -1922,6 +1928,8 @@ def cm_enc_item(rng):
         return {"t": "int", "v": rng.choice([0, 63, 65, 255, 256, -1, 2 ** 70])}
     if r < 0.85:
         return {"t": "bytes", "s": rng.choice([[], [65], [65, 66]])}
+    if rng.random() < 0.3:
+        return lk_item(rng)
     t = rng.choice(["none", "wrong", "raise"])
     if t == "wrong" and rng.random() < 0.4:
         return {"t": "wrong", "n": rng.choice(REG_OBJ_NAMES)}
@@ -1956,6 +1964,30 @@ def gen_codec_charmap_build(rng):
     return {"mod": "unicodeobj", "fn": "codec_charmap_build", "table": cm_table(rng)}
 
 
+class PfLookupSub(LookupError):
+    pass
+
+
+class PfMultiLookup(ValueError, LookupError):
+    pass
+
+
+class PfValSub(ValueError):
+    pass
+
+
+# What a mapping's __getitem__ raises, all with "boom": charmapencode_lookup, charmap_decode_mapping
+# and charmaptranslate_lookup clear a LookupError or any subclass (PyErr_ExceptionMatches) and let
+# anything else through (unicodeobject.c:8720-8726, :8404-8410, :9196-9203). The model: excOfKind.
+LK_EXC = {"key": KeyError, "index": IndexError, "lookup": LookupError, "sublookup": PfLookupSub,
+          "multi": PfMultiLookup, "value": ValueError, "subvalue": PfValSub, "runtime": RuntimeError}
+LK_KINDS = list(LK_EXC)
+
+
+def lk_item(rng):
+    return {"t": "exc", "e": rng.choice(LK_KINDS)}
+
+
 class CmMapping:
     def __init__(self, items, conv):
         self.d = {k: conv(v) for k, v in items}
@@ -1964,14 +1996,20 @@ class CmMapping:
         v = self.d[k]
         if v is RAISE:
             raise ValueError("boom")
+        if isinstance(v, tuple):
+            raise LK_EXC[v[1]]("boom")
         return v
 
 
 def cm_dec_conv(v):
+    if v["t"] == "exc":
+        return ("exc", v["e"])
     return {"none": None, "int": v.get("v"), "str": s_of(v.get("s", [])), "raise": RAISE, "wrong": 1.5}[v["t"]]
 
 
 def cm_enc_conv(v):
+    if v["t"] == "exc":
+        return ("exc", v["e"])
     if v["t"] == "wrong" and "n" in v:
         return REG_OBJ_CLS[v["n"]]()   # "not %.400s" of its tp_name
     return {"none": None, "int": v.get("v"), "bytes": bytes(v.get("s", [])), "raise": RAISE,
@@ -3027,7 +3065,7 @@ def gen_text_repr(rng):
 def gen_text_translate(rng):
     s = text_str(rng)
     keys = (s + rng.sample(TEXT_ALPH, 2)) if rng.random() < 0.8 else rng.sample(TEXT_ALPH, 3)
-    table = {k: text_item(rng) for k in keys if rng.random() < 0.6}
+    table = {k: text_item(rng) if rng.random() < 0.85 else lk_item(rng) for k in keys if rng.random() < 0.6}
     fn = "text_translate" if rng.random() < 0.8 else "text_translate_strict"
     return {"mod": "unicodeobj", "fn": fn, "s": s, "table": [[k, v] for k, v in table.items()]}
 
@@ -3038,7 +3076,8 @@ def gen_text_translate_x(rng):
     if rng.random() < 0.25:
         s = s + [rng.choice([0xe9, 0x20ac, 0x1f600])]
     keys = list(dict.fromkeys(s + rng.sample(TEXT_ALPH, 2)))
-    table = [[k, [text_item(rng) for _ in range(rng.randint(1, 3))]] for k in keys if rng.random() < 0.75]
+    table = [[k, [text_item(rng) if rng.random() < 0.85 else lk_item(rng) for _ in range(rng.randint(1, 3))]]
+             for k in keys if rng.random() < 0.75]
     mode = rng.choice(["ignore", "ignore", "strict", "custom"])
     script = []
     for _ in range(rng.randint(1, 4)):
@@ -3108,6 +3147,8 @@ RAISE = object()
 
 
 def conv_item(v):
+    if v["t"] == "exc":
+        return ("exc", v["e"])
     return {"none": None, "int": v.get("v"), "str": s_of(v.get("s", [])), "raise": RAISE,
             "wrong": 1.5}[v["t"]]
 
@@ -3120,6 +3161,8 @@ class TextMapping:
         v = self.d[k]
         if v is RAISE:
             raise ValueError("boom")
+        if isinstance(v, tuple):
+            raise LK_EXC[v[1]]("boom")
         return v
 
 
@@ -3168,6 +3211,8 @@ class ScriptMapping:
         v = vs[min(n, len(vs) - 1)]
         if v is RAISE:
             raise ValueError("boom")
+        if isinstance(v, tuple):
+            raise LK_EXC[v[1]]("boom")
         return v
 
 
@@ -5296,6 +5341,8 @@ def cmd_item(rng):
         return {"t": "int", "v": rng.choice([0, 65, 233, 0x20ac, 0xfffe, 0x10ffff, 0x110000, -1, 2 ** 63, 2 ** 70])}
     if r < 0.7:
         return {"t": "str", "s": rng.choice([[], [65], [0xfffe], [0xe9], [0x20ac], [65, 66], [0xfffe, 65], [0x1f600]])}
+    if rng.random() < 0.3:
+        return lk_item(rng)
     return {"t": rng.choice(["none", "none", "wrong", "raise", "lookuperr", "true"])}
 
 
@@ -5328,6 +5375,8 @@ class CmdMap:
             raise ValueError("boom")
         if t == "lookuperr":
             raise IndexError("x")
+        if t == "exc":
+            raise LK_EXC[v["e"]]("boom")
         return {"none": None, "int": v.get("v"), "str": s_of(v.get("s", [])), "wrong": 1.5, "true": True}[t]
 
 
@@ -5351,6 +5400,8 @@ def cme_item(rng):
         return {"t": "int", "v": rng.choice([0, 63, 65, 255, 256, -1, 2 ** 63, 2 ** 70])}
     if r < 0.75:
         return {"t": "bytes", "s": rng.choice([[], [65], [65, 66], [0xff] * 5, list(range(20))])}
+    if rng.random() < 0.3:
+        return lk_item(rng)
     return {"t": rng.choice(["none", "none", "wrong", "raise", "lookuperr", "true"])}
 
 
@@ -5397,6 +5448,8 @@ class CmdEncMap:
             raise ValueError("boom")
         if t == "lookuperr":
             raise IndexError("x")
+        if t == "exc":
+            raise LK_EXC[v["e"]]("boom")
         return {"none": None, "int": v.get("v"), "bytes": bytes(v.get("s", [])), "wrong": 1.5, "true": True}[t]
 
 
@@ -6580,7 +6633,7 @@ def cmtr_item(rng):
                                              [0xe9, 0x20ac, 97]])}
     if r < 0.86:
         return {"t": rng.choice(["bytes", "float"])}
-    return {"t": rng.choice(["lookup", "key", "index", "value"])}
+    return {"t": rng.choice(LK_KINDS)}
 
 
 @gen("cmtr", 4)
@@ -6593,13 +6646,13 @@ def gen_cmtr_tr(rng):
     if kind == "list":
         n = rng.choice([0, 1, 98, 100, 128, 256])
         table = [[k, cmtr_item(rng)] for k in range(n)]
-        table = [[k, v] for k, v in table if v["t"] not in ("lookup", "key", "index", "value")]
+        table = [[k, v] for k, v in table if v["t"] not in LK_EXC]
         if len(table) != n:
             kind = "custom"
     else:
         keys = list(dict.fromkeys(s + rng.sample(CMTR_TR_ALPH, 2)))
         table = [[k, cmtr_item(rng)] for k in keys if rng.random() < 0.75]
-        if kind == "dict" and any(v["t"] in ("lookup", "key", "index", "value") for _, v in table):
+        if kind == "dict" and any(v["t"] in LK_EXC for _, v in table):
             kind = "custom"
     c = {"mod": "unicodeobj", "fn": "cmtr_tr", "s": s, "table": table, "kind": kind,
          "missing": rng.choice(["LookupError", "KeyError", "IndexError"])}
@@ -6677,7 +6730,7 @@ class CmtrMapping:
             raise self.missing(k)
         v = self.d[k]
         if isinstance(v, dict):
-            raise {"lookup": LookupError, "key": KeyError, "index": IndexError, "value": ValueError}[v["t"]]("boom")
+            raise LK_EXC[v["t"]]("boom")
         return v
 
 
@@ -6784,8 +6837,10 @@ def scc_index(rng, n):
 def gen_scc_find(rng):
     s = scc_str(rng)
     sub = scc_needle(rng, s)
+    # "argument 1 must be str, not %.50s" (Python/getargs.c:663-666): long names straddle byte 50
     suba = {"t": "str", "s": sub} if rng.random() < 0.95 else rng.choice(
-        [{"t": "int", "v": 1}, {"t": "none"}, {"t": "other", "tp": "bytes"}])
+        [{"t": "int", "v": 1}, {"t": "none"}, {"t": "other", "tp": "bytes"},
+         {"t": "other", "tp": rng.choice(sorted(ME_MODN))}, {"t": "other", "tp": me_other_tp(rng)}])
     c = {"mod": "unicodeobj", "fn": "scc_find", "op": rng.choice(["find", "rfind", "index", "rindex", "count"]),
          "s": s, "sub": suba}
     k = rng.choice([0, 1, 1, 2, 2])

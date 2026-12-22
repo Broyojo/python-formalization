@@ -169,10 +169,11 @@ def anylibCount (kind : Nat) (sbuf buf1 : List Nat) (maxcount : Int) : Option In
 
 /-! ## The clinic wrappers -/
 
-/-- `_PyArg_BadArgument(fname, "argument 1", "str", arg)`, Python/getargs.c:663-670. The type
-names that reach it here are short ASCII names. -/
+/-- `_PyArg_BadArgument(fname, "argument 1", "str", arg)`, Python/getargs.c:660-667:
+"%.200s() %.200s must be %.50s, not %.50s", the type's `tp_name` cut to whole characters within 50
+UTF-8 bytes (`tpCutS`); `fname` is a short ASCII method name, under the 200-byte cut. -/
 def badArg1 (fname : String) (a : Arg) : PyExc :=
-  .typeError s!"{fname}() argument 1 must be str, not {match a with | .none => "None" | _ => a.tpName}"
+  .typeError s!"{fname}() argument 1 must be str, not {match a with | .none => "None" | _ => tpCutS 50 a.tpName}"
 
 /-- The clinic wrappers of `find`, `rfind`, `index`, `rindex`
 (Objects/clinic/unicodeobject.c.h:384-421 and the same shape at :440-477, :1091-1128,

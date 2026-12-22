@@ -116,7 +116,11 @@ def getMapItem (j : Json) : Except String MapItem := do
   | "int" => return .int (← getInt j "v")
   | "str" => return .str (← getSeq j "s")
   | "wrong" => return .wrong
-  | "raise" => return .raises (.valueError "boom")
+  | "raise" => return .raises (.valueError "boom") false
+  | "exc" =>
+    match excOfKind (← getStr j "e") with
+    | some (e, l) => return .raises e l
+    | none => throw "bad exc kind"
   | t => throw s!"bad item {t}"
 
 def getDecMap (j : Json) : Except String DecMap := do
@@ -147,7 +151,11 @@ def getEncMap (j : Json) : Except String EncMap := do
         | "int" => pure (.int (← getInt i "v"))
         | "bytes" => pure (.bytes (← getSeq i "s"))
         | "wrong" => pure (.wrong ((i.getObjValAs? String "n").toOption.getD "float"))
-        | "raise" => pure (.raises (.valueError "boom"))
+        | "raise" => pure (.raises (.valueError "boom") false)
+        | "exc" =>
+          match excOfKind (← getStr i "e") with
+          | some (e, l) => pure (.raises e l)
+          | none => throw "bad exc kind"
         | t => throw s!"bad item {t}"
       return (← pair[0]!.getNat?, item)
     return .map fun c => (items.lookup c).getD .missing

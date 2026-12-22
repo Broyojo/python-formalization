@@ -30,7 +30,7 @@ def ceItemSpec : EncItem → CeOut
   | .int v => if 0 ≤ v ∧ v ≤ 255 then .bytes [v.toNat] else .raise (.typeError "character mapping must be in range(256)")
   | .bytes b => .bytes b
   | .wrong t => .raise (.typeError s!"character mapping must return integer, bytes or None, not {tpCutS 400 t}")
-  | .raises e => .raise e
+  | .raises e l => if excMatchesLookup e l then .undefined else .raise e
 
 /-- A mapping or an `EncodingMap`. -/
 def ceSpec : EncMap → Nat → CeOut
@@ -54,7 +54,7 @@ theorem ce_out (mp : EncMap) (c : Nat) :
     cases m c with
     | missing => rfl
     | pyNone => rfl
-    | raises e => rfl
+    | raises e l => cases hl : excMatchesLookup e l <;> simp [ceItemSpec, hl]
     | bytes b => rfl
     | wrong t => rfl
     | int v =>

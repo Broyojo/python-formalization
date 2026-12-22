@@ -36,13 +36,14 @@ def run (fn : String) (j : Json) : Except String Json := do
         -- a `str` subclass is not exactly a `str`: its `__getitem__` gives one character, or
         -- IndexError (a LookupError) past the end
         let t ← getSeq j "table"
-        pure (.map fun x => if x < t.length then .str [t.getD x 0] else .missing)
+        pure (.map fun x => if x < t.length then .str [t.getD x 0]
+          else .raises (.indexError "string index out of range") false)
       | _ =>
         let arr ← (← field j "items").getArr?
         let items ← arr.toList.mapM fun e => do
           let pair ← e.getArr?
           let it ← match ← getStr pair[1]! "t" with
-            | "lookuperr" => pure MapItem.missing
+            | "lookuperr" => pure (MapItem.raises (.indexError "x") false)
             | "true" => pure (MapItem.int 1)
             | _ => getMapItem pair[1]!
           return (← pair[0]!.getNat?, it)
@@ -66,8 +67,12 @@ def run (fn : String) (j : Json) : Except String Json := do
             | "true" => pure (.int 1)
             | "bytes" => pure (.bytes (← getSeq i "s"))
             | "wrong" => pure (.wrong "float")
-            | "lookuperr" => pure .missing
-            | "raise" => pure (.raises (.valueError "boom"))
+            | "lookuperr" => pure (.raises (.indexError "x") false)
+            | "raise" => pure (.raises (.valueError "boom") false)
+            | "exc" =>
+              match excOfKind (← getStr i "e") with
+              | some (e, l) => pure (.raises e l)
+              | none => throw "bad exc kind"
             | t => throw s!"bad item {t}"
           return (← pair[0]!.getNat?, item)
         pure (some (.map fun c => (items.lookup c).getD .missing))

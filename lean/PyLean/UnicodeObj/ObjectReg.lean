@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.UnicodeObj.ObjectKinds
 import PyLean.UnicodeObj.ObjectWriterProps
+import PyLean.UnicodeObj.WriterTpWrong
 import PyLean.UnicodeObj.ObjectFromFormatTwin
 import PyLean.UnicodeObj.ObjectFromFormatWriter
 import PyLean.UnicodeObj.ObjectIterProps
@@ -311,10 +312,11 @@ def objectEntries : List Entry := [
     status := .refuted, prop := ``WriterFormatUnobservable, thm := some ``writerFormatUnobservable_refuted
     bug := some "unicodeobj-writer-rollback-noncanonical" },
   { id := "unicodeobj-writer-text", pyFile := "Objects/unicode_writer.c"
-    pyFns := ["PyUnicodeWriter_WriteStr", "PyUnicodeWriter_WriteRepr", "PyUnicodeWriter_WriteASCII", "PyUnicodeWriter_WriteWideChar", "find_maxchar_surrogates", "PyUnicodeWriter_WriteUTF8"]
-    statement := "For every script of writer operations, the text is what the successful ones wrote, in order: WriteStr is str(), WriteRepr is repr(), a decode is bytes.decode, each raises what they raise, and a failed operation leaves no characters."
-    source := "implementation against itself: the exact-str and exact-int fast paths and the writer's decoder against the object-level functions; Doc/c-api/unicode.rst"
-    status := .proven, prop := ``WriterText, thm := some ``writerText_proven },
+    pyFns := ["PyUnicodeWriter_WriteStr", "PyUnicodeWriter_WriteRepr", "PyUnicodeWriter_WriteASCII", "PyUnicodeWriter_WriteWideChar", "find_maxchar_surrogates", "PyUnicodeWriter_WriteUTF8", "PyUnicodeWriter_WriteSubstring"]
+    statement := "For every script of writer operations, the text is what the successful ones wrote, in order: WriteStr is str(), WriteRepr is repr(), a decode is bytes.decode, WriteSubstring of a non-str raises TypeError('expect str, not T') with T the type's fully qualified name (%T), each raises what they raise, and a failed operation leaves no characters."
+    source := "implementation against itself: the exact-str and exact-int fast paths and the writer's decoder against the object-level functions; Doc/c-api/unicode.rst; unicode_writer.c:393-411"
+    status := .proven, prop := ``WriterText, thm := some ``writerText_proven
+    notes := "%T in PyUnicodeWriter_WriteSubstring (unicode_writer.c:396-398) is PyType_GetFullyQualifiedName (Objects/typeobject.c:1693-1724): __qualname__, after __module__ and a dot unless the module is builtins or __main__, uncut (GObj.fqName, TpN.full). Wrong namings rejected in WriterTpWrong (text_rejects, writerText_firstReading_false, writerTextBy_iff): tp_name (what the model said before 2026-12-22), the module always printed, and __name__ in place of __qualname__; witnesses, on 3.15.2 through ctypes, an instance of class C of module pf_mod ('expect str, not pf_mod.C') and of class Num with qualname Outer.Num in __main__ ('expect str, not Outer.Num'). Difftest slice format (fmt_writer): sub of objects of the PO_MODN classes. Seeds 35, 36, 37 x 17000 of slices codec, l1cm, cmtr, text, format and scc: 100% each; a full run of every slice (seed 38): 100%." },
   { id := "unicodeobj-writer-consumed", pyFile := "Objects/unicodeobject.c"
     pyFns := []
     statement := "PyUnicodeWriter_DecodeUTF8Stateful writes the text and reports the *consumed of PyUnicode_DecodeUTF8Stateful, for every built-in handler."
