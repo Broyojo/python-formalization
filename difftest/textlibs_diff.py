@@ -2733,6 +2733,8 @@ class ReArea:
 
     @classmethod
     def gen(cls, r):
+        if os.environ.get("RE_SRE") == "1" or r.random() < 0.06:
+            return ReSre.gen(r)
         pat = cls.gen_pat(r)
         if r.random() < 0.05:
             pat += "\n" + cls.gen_pat(r)
@@ -3343,6 +3345,8 @@ class ReArea:
 
     @classmethod
     def run(cls, c):
+        if c["fn"] == "re.sre":
+            return ReSre.run(c)
         if c["fn"] == "re.dis":
             return cls.run_dis(c)
         if c["fn"] == "re.mod":
@@ -3401,6 +3405,467 @@ class ReArea:
 # ---- re module level: _compile's caches, the public functions, purge, escape, _compile_template ----
 # re.mod: `_compiler.compile` and `Pattern` are replaced by recording fakes, so each public function
 # runs its real body against _compile's real caches and the call it forwards is observed.
+
+# ---- re.sre: the Modules/_sre/sre.c layer (TextLibs/ReSre.lean, ReSreObj.lean) -----------------
+#
+# Each case compiles its pattern the way re._compiler.compile does but calls _sre.compile itself,
+# so the Lean side gets the same code words, groups, groupindex and indexgroup; the Lean engine
+# model is the oracle. Objects travel as {"t": kind, "d": [code points or bytes]}; an integer
+# argument is {"i": v}, {"idx": v} (an object whose __index__ returns v), {"raise": msg} (its
+# __index__ raises ValueError(msg)), {"badret": "float"} (it returns 1.5) or {"noidx": "float"}
+# (the float 1.5). Result identity ("subject", "repl", "ret:k") is reported only for two or more
+# characters: shorter str and bytes objects are shared singletons.
+
+class _SreStr(str):
+    pass
+
+
+class _SreBytes(bytes):
+    pass
+
+
+_SreStr.__name__ = "S"
+_SreStr.__qualname__ = "S"
+_SreBytes.__name__ = "B"
+_SreBytes.__qualname__ = "B"
+
+
+class I:
+    def __init__(self, spec):
+        self.spec = spec
+
+    def __index__(self):
+        s = self.spec
+        if "raise" in s:
+            raise ValueError(s["raise"])
+        if "badret" in s:
+            return 1.5
+        return s["idx"]
+
+
+def _sre_iarg(a):
+    if "i" in a:
+        return a["i"]
+    if "noidx" in a:
+        return 1.5
+    return I(a)
+
+
+class ReSre:
+    STR_PATS = ["a", "ab", "", "(a)", "(a)(b)?", "(a)|(b)", "(?P<x>a)(?P<y>b)?", "(?P<n>a*)", "a*", "x*", "b|",
+                "(a)?b", "\\w+", "(?P<w>\\w)+", ".", "(?i)é", "((a)|b)+", "(?:a|)+?", "^", "$", "\\b", "(a*)*",
+                "(?P<a1>a)|(?P<b1>b)", "(x)(y)(z)", "é+", "[^a]", "(?:)", "()", "a|b|c", "(?P<x>a)(?P<y>b)(?P<z>c)?"]
+    BYTES_PATS = ["a", "ab", "", "(a)", "(a)|(b)", "(?P<x>a)(?P<y>b)?", "a*", "\\w+", ".", "(a)?b", "\\xe9", "(?:)"]
+    CH = ["a", "b", "x", "y", "z", "é", "€", "\U0001F600", " ", "_", "A", "c"]
+    REPLS = ["", "x", "xy", "\\g<0>", "[\\g<0>]", "\\1", "\\g<1>", "a\\1b", "\\n", "\\\\", "\\2", "\\g<x>", "\\g<99>",
+             "\\g<nope>", "\\q", "\\g<", "\\0", "\\101", "ab\\g<0>cd", "\\g<0>\\g<0>", "é\\g<0>", "\\g<2>xy"]
+
+    @classmethod
+    def subj_text(cls, r, alpha):
+        return "".join(r.choice(alpha) for _ in range(r.choice([0, 0, 1, 2, 3, 4, 6, 9])))
+
+    @classmethod
+    def gen_obj(cls, r, text, s=None, allow_bad=True):
+        if s is None:
+            s = cls.subj_text(r, cls.CH if text else ["a", "b", "x", "\xe9", " "])
+        roll = r.random()
+        if allow_bad and roll < 0.08:
+            return {"t": r.choice(["int", "none", "list", "float", "mvnc", "mvrel"])}
+        if roll < 0.2:
+            text = not text
+        if text:
+            return {"t": r.choice(["str", "str", "str", "strsub"]), "d": [ord(x) for x in s]}
+        return {"t": r.choice(["bytes", "bytes", "bytessub", "bytearray", "mv", "mvw", "array"]),
+                "d": [ord(x) % 256 for x in s]}
+
+    @classmethod
+    def gen_iarg(cls, r, n):
+        roll = r.random()
+        pool = [0, 1, 2, n, n + 1, n - 1, -1, -2, -(n + 1), M, -M, -M - 1, 2**63, -2**63, 2**63 - 1, 2**64, -2**64,
+                -2**63 - 1, 10**30]
+        if roll < 0.75:
+            return {"i": r.choice(pool)}
+        if roll < 0.85:
+            return {"idx": r.choice(pool)}
+        if roll < 0.92:
+            return {"raise": r.choice(["p", "q"])}
+        if roll < 0.96:
+            return {"badret": "float"}
+        return {"noidx": "float"}
+
+    @classmethod
+    def gen_pat(cls, r):
+        text = r.random() < 0.75
+        src = r.choice(cls.STR_PATS if text else cls.BYTES_PATS)
+        flags = r.choice([0, 0, 0, 2, 8, 16, 256] if text else [0, 0, 2, 8])
+        if r.random() < 0.08:
+            # a pattern object of None, a bytearray, or a str/bytes subclass
+            return {"src": r.choice([None, "ba", "S"]), "s": src, "text": text, "flags": flags}
+        return {"src": "x", "s": src, "text": text, "flags": flags}
+
+    @classmethod
+    def gen(cls, r):
+        op = r.choice(["match", "prefixmatch", "fullmatch", "search", "search", "findall", "findall", "finditer",
+                       "scanner", "split", "split", "sub", "sub", "subn", "subn", "expand", "expand", "tpl", "repr",
+                       "hash", "eq", "groupindex", "compile", "mget", "mget", "uni"])
+        c = {"mod": "textlibs", "fn": "re.sre", "op": op, "p": cls.gen_pat(r)}
+        text = c["p"]["text"] if c["p"]["src"] is not None else r.random() < 0.6
+        s = cls.subj_text(r, cls.CH if text else ["a", "b", "x", "\xe9", "c"])
+        c["s"] = cls.gen_obj(r, text, s)
+        n = len(s)
+        if op in ("match", "prefixmatch", "fullmatch", "search", "findall", "finditer", "scanner"):
+            if r.random() < 0.6:
+                c["pos"] = cls.gen_iarg(r, n)
+                if r.random() < 0.7:
+                    c["endpos"] = cls.gen_iarg(r, n)
+            elif r.random() < 0.2:
+                c["endpos"] = cls.gen_iarg(r, n)
+            c["n"] = r.randint(1, 8)
+            c["ops"] = [r.choice("ms") for _ in range(r.randint(0, 6))]
+        if op == "split" and r.random() < 0.7:
+            c["maxsplit"] = cls.gen_iarg(r, n) if r.random() < 0.3 else {"i": r.choice([0, 1, 2, -1, M])}
+        if op in ("sub", "subn"):
+            c["wmv"] = False
+            if r.random() < 0.7:
+                c["count"] = cls.gen_iarg(r, n) if r.random() < 0.3 else {"i": r.choice([0, 1, 2, -1])}
+            if r.random() < 0.3:
+                script = [r.choice([None, "obj", "obj", {"raise": "boom"}]) for _ in range(r.randint(0, 5))]
+                c["script"] = [cls.gen_obj(r, text, r.choice(["", "q", "qq", "é1"])) if x == "obj" else x
+                               for x in script]
+            else:
+                c["repl"] = cls.gen_obj(r, text, r.choice(cls.REPLS))
+                c["wmv"] = c["repl"]["t"] == "mvw"
+        if op == "expand":
+            c["tpl"] = cls.gen_obj(r, text, r.choice(cls.REPLS))
+            c["wmv"] = c["tpl"]["t"] == "mvw"
+        if op == "tpl":
+            items = []
+            for i in range(r.choice([0, 1, 1, 2, 3, 3, 4, 5, 7, 11, 25])):
+                if i % 2 == 0:
+                    items.append(r.choice([{"t": "str", "d": []}, {"t": "str", "d": [97]}, {"t": "bytes", "d": []},
+                                           {"t": "bytes", "d": [97, 98]}, {"t": "int"}, {"t": "bytearray", "d": []},
+                                           {"t": "strsub", "d": []}, {"t": "bytessub", "d": []}]))
+                else:
+                    items.append(r.choice([{"int": r.choice([0, 1, 5, -1, 2**63, 2**63 - 1, -2**63, -2**63 - 1])},
+                                           {"t": "str", "d": [49]}, {"t": "none"}]))
+            c["items"] = items
+        if op == "eq":
+            c["cmp"] = r.choice(["eq", "eq", "ne", "ne", "lt", "ge"])
+            roll = r.random()
+            if roll < 0.2:
+                c["q"] = None
+            elif roll < 0.35:
+                c["q"] = "same"
+            else:
+                q = dict(c["p"])
+                if r.random() < 0.5:
+                    q = cls.gen_pat(r)
+                elif r.random() < 0.5:
+                    q["flags"] = q["flags"] ^ r.choice([2, 8])
+                c["q"] = q
+        if op == "compile":
+            c["c"] = cls.gen_compile(r)
+        # the Lean side runs first, so everything it needs is computed here
+        pspec = c["p"]
+        c["pspec"] = pspec
+        pat, c["p"], _ = cls.mk_pat(pspec)
+        if op == "hash":
+            try:
+                c["hp"] = hash(pat.pattern)
+            except TypeError:
+                c["op"] = "repr"
+            c["hb"] = hash(struct.pack("<%dI" % len(c["p"]["code"]), *c["p"]["code"]))
+        if op == "eq":
+            q = c["q"]
+            if q is None:
+                c["peq"] = False
+            elif q == "same":
+                c["qspec"], c["q"], c["same"], c["peq"] = "same", c["p"], True, True
+            else:
+                other, c["q"], _ = cls.mk_pat(q)
+                c["qspec"], c["same"] = q, False
+                c["peq"] = bool(pat.pattern == other.pattern)
+        if op == "uni":
+            c["f"] = r.choice(["uic", "uil", "aic", "ail"])
+            v = r.choice([0, 65, 97, 0xc9, 0x130, 0x131, 0x17f, 0x212a, 0x10400, 0x10ffff, 0x110000, -1, 2**31 - 1,
+                          -2**31, 2**31, -2**31 - 1, 0x1e9e, 0xdf, 0x1c5, r.randrange(0x110000), r.randrange(0x110000)])
+            c["a"] = r.choice([{"i": v}, {"i": v}, {"i": v}, {"idx": v}, {"raise": "u"}, {"noidx": "float"}])
+        return c
+
+    @classmethod
+    def gen_compile(cls, r):
+        src = r.choice(cls.STR_PATS)
+        try:
+            p = _sre_parse(src)
+            code = list(_sre_code(p))
+            groups = p.state.groups - 1
+            gi = dict(p.state.groupdict)
+        except Exception:
+            code, groups, gi = [1], 0, {}
+        if r.random() < 0.3:
+            i = r.randrange(len(code))
+            code[i] = r.choice([-1, 2**32, 2**64, 2**64 - 1, 2**32 - 1, "x", code[i] + 1])
+        # a skip below these bounds makes the validator read outside the array (see re.validate)
+        if any(isinstance(w, int) and ((w in (13, 31, 35, 39) and isinstance(nx, int) and nx < 2)
+                                       or (w == 14 and isinstance(nx, int) and nx < 5))
+               for w, nx in zip(code, code[1:] + [None])):
+            code = [1]
+        return {"pattern": r.choice([{"t": "str", "d": [ord(x) for x in src]}, None, {"t": "bytes", "d": [97]},
+                                     {"t": "int"}, {"t": "bytearray", "d": [98]}, {"t": "mvrel"}, {"t": "strsub", "d": [97]}]),
+                "flags": r.choice([{"i": 0}, {"i": 32}, {"i": 2**31}, {"i": -1}, {"i": -2**31 - 1}, {"idx": 2},
+                                   {"raise": "f"}, {"noidx": "float"}]),
+                "code": code if r.random() < 0.95 else r.choice(["tuple", "NoneType"]),
+                "groups": r.choice([{"i": groups}, {"i": groups}, {"i": groups + 1}, {"i": -1}, {"i": 2**63},
+                                    {"i": 2**30 - 1}, {"i": 2**30}, {"raise": "g"}]),
+                "gi": [[[ord(x) for x in k], v] for k, v in gi.items()] if r.random() < 0.95 else "list",
+                "ig": r.choice([[None] * (groups + 1), [], [[120]], "list"])}
+
+    @staticmethod
+    def mk_obj(o):
+        t = o["t"]
+        d = o.get("d", [])
+        if t == "str":
+            return "".join(map(chr, d))
+        if t == "strsub":
+            return _SreStr("".join(map(chr, d)))
+        if t == "bytes":
+            return bytes(d)
+        if t == "bytessub":
+            return _SreBytes(bytes(d))
+        if t == "bytearray":
+            return bytearray(d)
+        if t == "mv":
+            return memoryview(bytes(d))
+        if t == "mvw":
+            return memoryview(bytearray(d))
+        if t == "array":
+            return array.array("B", d)
+        if t == "mvnc":
+            return memoryview(b"abcd")[::2]
+        if t == "mvrel":
+            m = memoryview(b"ab")
+            m.release()
+            return m
+        return {"int": 5, "none": None, "list": [], "float": 1.5}[t]
+
+    @classmethod
+    def mk_pat(cls, pj):
+        src = pj["s"] if pj["text"] else pj["s"].encode("latin-1")
+        p = sre_parse.parse(src, pj["flags"])
+        code = list(re._compiler._code(p, pj["flags"]))
+        gi = dict(p.state.groupdict)
+        ig = [None] * p.state.groups
+        for k, i in gi.items():
+            ig[i] = k
+        kind = pj["src"]
+        if kind == "x":
+            obj = src
+        elif kind is None:
+            obj = None
+        elif kind == "ba":
+            obj = bytearray(src.encode("latin-1") if pj["text"] else src)
+        else:
+            obj = _SreStr(src) if pj["text"] else _SreBytes(src)
+        pat = _sre.compile(obj, pj["flags"] | p.state.flags, code, p.state.groups - 1, gi, tuple(ig))
+
+        def enc_obj(o):
+            if o is None:
+                return None
+            if isinstance(o, str):
+                return {"t": "str" if type(o) is str else "strsub", "d": [ord(x) for x in o]}
+            if type(o) is bytearray:
+                return {"t": "bytearray", "d": list(o)}
+            return {"t": "bytes" if type(o) is bytes else "bytessub", "d": list(o)}
+        enc = {"src": enc_obj(obj), "code": code, "groups": p.state.groups - 1, "flags": pj["flags"] | p.state.flags,
+               "gi": [[[ord(x) for x in k], v] for k, v in gi.items()],
+               "ig": [None if x is None else [ord(y) for y in x] for x in ig]}
+        return pat, enc, gi
+
+    @staticmethod
+    def enc_val(v, subj, repl=None, rets=()):
+        if isinstance(v, (str, bytes)):
+            d = [ord(x) for x in v] if isinstance(v, str) else list(v)
+            ident = "x"
+            if len(d) >= 2:
+                if v is subj:
+                    ident = "subject"
+                elif repl is not None and v is repl:
+                    ident = "repl"
+                else:
+                    for k, x in enumerate(rets):
+                        if v is x:
+                            ident = f"ret:{k}"
+                            break
+            return {"s": d, "b": isinstance(v, bytes), "id": ident}
+        return {"o": type(v).__name__}
+
+    @staticmethod
+    def enc_m(m):
+        lg = m.lastgroup
+        return {"regs": [list(x) for x in m.regs], "pos": m.pos, "endpos": m.endpos, "li": m.lastindex,
+                "lg": None if lg is None else [ord(x) for x in lg]}
+
+    @classmethod
+    def run(cls, c):
+        op = c["op"]
+        if op == "uni":
+            f = {"uic": _sre.unicode_iscased, "uil": _sre.unicode_tolower, "aic": _sre.ascii_iscased,
+                 "ail": _sre.ascii_tolower}[c["f"]]
+            return common.py_result(lambda: f(_sre_iarg(c["a"])))
+        if op == "compile":
+            return cls.run_compile(c)
+        pat, enc, gi = cls.mk_pat(c["pspec"])
+        subj = cls.mk_obj(c["s"])
+
+        def pe(name):
+            if "pos" in c:
+                return getattr(pat, name)(subj, *[_sre_iarg(c[k]) for k in ("pos", "endpos") if k in c])
+            if "endpos" in c:
+                return getattr(pat, name)(subj, endpos=_sre_iarg(c["endpos"]))
+            return getattr(pat, name)(subj)
+
+        if op in ("match", "prefixmatch", "fullmatch", "search"):
+            return common.py_result(lambda: None if (m := pe(op)) is None else cls.enc_m(m))
+        if op == "findall":
+            return common.py_result(lambda: [{"t": [cls.enc_val(x, subj) for x in v]} if isinstance(v, tuple)
+                                             else cls.enc_val(v, subj) for v in pe("findall")])
+        if op == "finditer":
+            try:
+                it = pe("finditer")
+            except Exception as e:
+                return {"exc": type(e).__name__, "msg": str(e)}
+            out = []
+            for _ in range(c["n"]):
+                try:
+                    out.append({"ok": cls.enc_m(next(it))})
+                except StopIteration:
+                    out.append({"exc": "StopIteration", "msg": ""})
+                except Exception as e:
+                    out.append({"exc": type(e).__name__, "msg": str(e)})
+            return {"ok": out}
+        if op == "scanner":
+            try:
+                sc = pe("scanner")
+            except Exception as e:
+                return {"exc": type(e).__name__, "msg": str(e)}
+            # only a bytearray shows the export; the other buffers are reported as the model has them
+            held = not isinstance(subj, str)
+            if isinstance(subj, bytearray):
+                try:
+                    subj.append(0)
+                    subj.pop()
+                    held = False
+                except BufferError:
+                    held = True
+            res = []
+            for o in c["ops"]:
+                f = sc.search if o == "s" else sc.match
+                res.append(common.py_result(lambda: None if (m := f()) is None else cls.enc_m(m)))
+            return {"ok": {"held": held, "r": res}}
+        if op == "split":
+            args = [] if "maxsplit" not in c else [_sre_iarg(c["maxsplit"])]
+            return common.py_result(lambda: [None if v is None else cls.enc_val(v, subj) for v in pat.split(subj, *args)])
+        if op in ("sub", "subn"):
+            args = [] if "count" not in c else [_sre_iarg(c["count"])]
+            rets = []
+            if "script" in c:
+                script = c["script"]
+                made = [None if (x is None or "raise" in x) else cls.mk_obj(x) for x in script]
+
+                def repl(m):
+                    k = len(rets)
+                    x = script[k] if k < len(script) else None
+                    rets.append(made[k] if k < len(script) else None)
+                    if x is not None and "raise" in x:
+                        raise ValueError(x["raise"])
+                    return rets[-1]
+            else:
+                repl = cls.mk_obj(c["repl"])
+
+            def body():
+                if op == "sub":
+                    return [cls.enc_val(pat.sub(repl, subj, *args), subj, repl, rets), None]
+                v, n = pat.subn(repl, subj, *args)
+                return [cls.enc_val(v, subj, repl, rets), n]
+            r = common.py_result(body)
+            if isinstance(subj, bytearray):
+                # the state released the export
+                subj.append(0)
+                subj.pop()
+            return r
+        if op == "expand":
+            t = cls.mk_obj(c["tpl"])
+            return common.py_result(lambda: None if (m := pat.search(subj)) is None else cls.enc_val(m.expand(t), subj))
+        if op == "tpl":
+            items = [x["int"] if "int" in x else cls.mk_obj(x) for x in c["items"]]
+            return common.py_result(lambda: _sre.template(pat, items) and None)
+        if op == "repr":
+            return common.py_result(lambda: [ord(x) for x in repr(pat)])
+        if op == "hash":
+            return common.py_result(lambda: hash(pat))
+        if op == "eq":
+            q = c.get("qspec")
+            other = 5 if q is None else pat if q == "same" else cls.mk_pat(q)[0]
+
+            def cmp():
+                v = getattr(pat, "__" + c["cmp"] + "__")(other)
+                return "NotImplemented" if v is NotImplemented else v
+            return common.py_result(cmp)
+        if op == "groupindex":
+            g = pat.groupindex
+            items = [[[ord(x) for x in k], v] for k, v in g.items()]
+            gi["zz_live"] = 99
+            live = "zz_live" in g
+            del gi["zz_live"]
+            return {"ok": {"kind": type(g).__name__, "items": items, "live": live}}
+        if op == "mget":
+            def mg():
+                m = pat.search(subj)
+                if m is None:
+                    return None
+                r1 = m.regs
+                r2 = m.regs
+                return {"m": cls.enc_m(m), "regs": [list(x) for x in r1], "same": r1 is r2,
+                        "repr": [ord(x) for x in repr(m)]}
+            return common.py_result(mg)
+        raise ValueError(op)
+
+    @classmethod
+    def run_compile(cls, c):
+        cj = c["c"]
+        rd, wr = os.pipe()
+        pid = os.fork()
+        if pid == 0:
+            os.close(rd)
+            try:
+                pattern = None if cj["pattern"] is None else cls.mk_obj(cj["pattern"])
+                code = cj["code"]
+                code = {"tuple": (), "NoneType": None}[code] if isinstance(code, str) else code
+                gi = {"".join(map(chr, k)): v for k, v in cj["gi"]} if isinstance(cj["gi"], list) else []
+                ig = (tuple(None if x is None else "".join(map(chr, x)) for x in cj["ig"])
+                      if isinstance(cj["ig"], list) else [])
+                p = _sre.compile(pattern, _sre_iarg(cj["flags"]), code, _sre_iarg(cj["groups"]), gi, ig)
+                out = {"ok": {"isbytes": -1 if p.pattern is None else (0 if isinstance(p.pattern, str) else 1),
+                              "flags": p.flags, "groups": p.groups,
+                              "gi": type(p.groupindex).__name__ == "mappingproxy"}}
+            except Exception as e:
+                out = {"exc": type(e).__name__, "msg": str(e)}
+            os.write(wr, json.dumps(out).encode())
+            os._exit(0)
+        os.close(wr)
+        buf = b""
+        while True:
+            chunk = os.read(rd, 4096)
+            if not chunk:
+                break
+            buf += chunk
+        os.close(rd)
+        _, status = os.waitpid(pid, 0)
+        if os.WIFSIGNALED(status) or not buf:
+            return {"exc": "SegmentationFault", "msg": ""}
+        return json.loads(buf)
+
+
 
 class ReMod:
     FNS = ["prefixmatch", "match", "fullmatch", "search", "findall", "finditer", "compile", "sub", "subn",
