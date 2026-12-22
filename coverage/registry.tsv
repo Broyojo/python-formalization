@@ -3193,6 +3193,11 @@ unicodeobj-cmp-equal-ascii-exact	proven	Objects/unicodeobject.c	_PyUnicode_Equal
 unicodeobj-cmp-compare-ascii-exact	proven	Objects/unicodeobject.c	PyUnicode_CompareWithASCIIString
 unicodeobj-cmp-compare-ascii-order	refuted	Objects/unicodeobject.c	PyUnicode_CompareWithASCIIString
 unicodeobj-cmp-equal-utf8-exact	proven	Objects/unicodeobject.c	PyUnicode_EqualToUTF8AndSize,PyUnicode_EqualToUTF8
+unicodeobj-cat-concat-exact	proven	Objects/unicodeobject.c	PyUnicode_Concat
+unicodeobj-cat-append-exact	proven	Objects/unicodeobject.c	PyUnicode_Append,PyUnicode_AppendAndDel
+unicodeobj-fill-exact	proven	Objects/unicodeobject.c	PyUnicode_Fill,unicode_check_modifiable,_PyUnicode_IsModifiable
+unicodeobj-fastfill-exact	proven	Objects/unicodeobject.c	_PyUnicode_FastFill
+unicodeobj-replace-1char-exact	proven	Objects/unicodeobject.c	replace_1char_inplace
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked

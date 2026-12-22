@@ -10,7 +10,7 @@ Concatenation and in-place filling of `str` in Objects/unicodeobject.c (CPython 
 `replace_1char_inplace` (:10552-10574) with `STRINGLIB(replace_1char_inplace)`
 (Objects/stringlib/replace.h:7-53), with the callees `PyUnicode_FromObject` (:3448-3464),
 `_PyUnicode_Copy` (:2435-2455), `unicode_resize` (:1769-1807) and `_PyUnicode_ResizeCompact`
-(:1074-1129).
+(:1074-1133).
 
 Objects are modelled by identity and type (`CObj` of `CompareApi`); the empty-string singleton
 is the object whose identity is `E`. Every exact `str` is compact (3.12+ creates no other).
@@ -83,18 +83,18 @@ def ensureUnicodeC : CObj → Py Str
 
 /-- `PyUnicode_Concat(left, right)`, :11359-11405. -/
 def concat (left right : CObj) (E : Nat) (mallocOk : Bool) : Py CRes := do
-  let ls ← ensureUnicodeC left                                         -- :11366-11367
-  let rs ← match right with                                            -- :11369-11374
+  let ls ← ensureUnicodeC left                                         -- :11365-11366
+  let rs ← match right with                                            -- :11368-11373
     | .str _ _ s => pure s
     | .other _ tp _ =>
       throw (.typeError s!"can only concatenate str (not \"{tp200 tp}\") to str")
-  if left.id = E then return ← fromObject right mallocOk               -- :11378-11380
-  if right.id = E then return ← fromObject left mallocOk               -- :11381-11383
-  if (ls.length : Int) > ssizeMax - rs.length then                     -- :11387-11391
+  if left.id = E then return ← fromObject right mallocOk               -- :11377-11379
+  if right.id = E then return ← fromObject left mallocOk               -- :11380-11382
+  if (ls.length : Int) > ssizeMax - rs.length then                     -- :11386-11390
     throw (.overflowError "strings are too large to concat")
-  let maxchar := max (maxCharValue ls) (maxCharValue rs)               -- :11394-11396
-  newObj (ls.length + rs.length) maxchar mallocOk                      -- :11399-11401
-  return .fresh (ls ++ rs)                                             -- :11402-11404
+  let maxchar := max (maxCharValue ls) (maxCharValue rs)               -- :11393-11395
+  newObj (ls.length + rs.length) maxchar mallocOk                      -- :11398-11400
+  return .fresh (ls ++ rs)                                             -- :11401-11404
 
 /-! ## `_PyUnicode_IsModifiable`, `unicode_check_modifiable` -/
 
@@ -111,10 +111,10 @@ structure SFlags where
 def isModifiable (o : CObj) (f : SFlags) : Bool :=
   match o with
   | .str _ tp _ =>
-    if tp ≠ "str" then false                  -- :1752-1753 PyUnicode_CheckExact
-    else if f.refcnt ≠ 1 then false           -- :1756-1757 _PyObject_IsUniquelyReferenced
-    else if f.hash ≠ -1 then false            -- :1758-1759
-    else if f.interned then false             -- :1760-1761
+    if tp ≠ "str" then false                  -- :1751-1752 PyUnicode_CheckExact
+    else if f.refcnt ≠ 1 then false           -- :1755-1756 _PyObject_IsUniquelyReferenced
+    else if f.hash ≠ -1 then false            -- :1757-1758
+    else if f.interned then false             -- :1759-1760
     else true
   | .other .. => false
 
@@ -131,11 +131,11 @@ structure AOut where
   left : Option CRes
   err : Option PyExc
 
-/-- `goto error` (:11479-11481): `Py_CLEAR(*p_left)` with `e` set. -/
+/-- `goto error` (:11480-11481): `Py_CLEAR(*p_left)` with `e` set. -/
 def aFail (e : PyExc) : AOut := ⟨none, some e⟩
 
 /-- `unicode_resize(p_left, length)` (:1769-1807) with the compact branch
-`_PyUnicode_ResizeCompact` (:1074-1129), for the exact (so compact) `str` `left` holding `ls`,
+`_PyUnicode_ResizeCompact` (:1074-1133), for the exact (so compact) `str` `left` holding `ls`,
 followed by the copy of `rs` into the new area (:11454-11455); `none` is a failure with
 `MemoryError` set. -/
 def resizeAppend (left : CObj) (f : SFlags) (ls rs : Str) (E : Nat) (mallocOk : Bool) :
@@ -148,14 +148,14 @@ def resizeAppend (left : CObj) (f : SFlags) (ls rs : Str) (E : Nat) (mallocOk : 
     | .ok _ => some (.fresh (ls ++ rs))
     | .error _ => none
   else
-    -- _PyUnicode_ResizeCompact: :1085 is the same check, true here; :1093-1102 the size limit
+    -- _PyUnicode_ResizeCompact: :1084 is the same check, true here; :1100-1103 the size limit
     -- for this kind (`newSizes (maxCharValue ls)` is `char_size`, `struct_size` of `ls`'s
-    -- kind); :1114-1119 PyObject_Realloc.
+    -- kind); :1116-1121 PyObject_Realloc.
     match pyUnicodeNew length (maxCharValue ls) with
     | .error _ => none
     | .ok _ => if !mallocOk then none else some (.fresh (ls ++ rs))
 
-/-- Whether `PyUnicode_Append` takes the in-place branch, :11443-11450. -/
+/-- Whether `PyUnicode_Append` takes the in-place branch, :11447-11454. -/
 def inPlace (left : CObj) (f : SFlags) (rtp : String) (ls rs : Str) : Bool :=
   isModifiable left f && rtp == "str" && decide (kindWidth rs ≤ kindWidth ls) &&
     !(isAsciiS ls && !isAsciiS rs)
@@ -174,16 +174,16 @@ def append (pLeft : Option (Option CObj)) (right : Option CObj) (pending : Optio
       else if ri = E then ⟨some (.same l), pending⟩                     -- :11434-11436
       else if (ls.length : Int) > ssizeMax - rs.length then             -- :11440-11444
         aFail (.overflowError "strings are too large to concat")
-      else if inPlace l f rtp ls rs then                             -- :11447-11456
+      else if inPlace l f rtp ls rs then                             -- :11447-11462
         match resizeAppend l f ls rs E mallocOk with
         | some res => ⟨some res, pending⟩
         | none => aFail memoryError
-      else                                                              -- :11458-11473
+      else                                                              -- :11463-11476
         let maxchar := max (maxCharValue ls) (maxCharValue rs)
         match newObj (ls.length + rs.length) maxchar mallocOk with
         | .ok _ => ⟨some (.fresh (ls ++ rs)), pending⟩
         | .error e => aFail e
-    | _, _ => ⟨none, some (pending.getD (badCall 11423))⟩               -- :11420-11426
+    | _, _ => ⟨none, some (pending.getD (badCall 11423))⟩               -- :11420-11425
 
 /-- `PyUnicode_AppendAndDel(pleft, right)`, :11485-11489: `PyUnicode_Append`, then
 `Py_XDECREF(right)`; the second component is whether a reference to `right` was released. -/
@@ -209,12 +209,13 @@ def FStr.obj (u : FStr) : CObj := .str u.id u.tp u.units
 /-- `_PyUnicode_Fill(kind, data, value, start, length)`,
 Include/internal/pycore_unicodeobject.h:64-94: the 1-byte kind `memset`s `(size_t)length`
 copies of `(unsigned char)value`, the 2- and 4-byte kinds loop `to < end` with the value cast to
-the unit type. `none`: a write outside the string's buffer (`length` negative for `memset`, or
-`start + length` past the end). -/
+the unit type. `n` is the number of units written; `none`: a write outside the string's buffer
+(`length` negative for `memset`, or `start + length` past the end). -/
 def cFill (k : Kind) (units : List Nat) (value start : Nat) (length : Int) : Option (List Nat) :=
   let n : Nat := if k.width = 1 then (length % 2 ^ 64).toNat else length.toNat
   let v := value % 2 ^ (8 * k.width)
-  if start + n > units.length then none
+  if n = 0 then some units
+  else if start + n > units.length then none
   else some (units.mapIdx fun i x => if start ≤ i ∧ i < start + n then v else x)
 
 /-- `_PyUnicode_FastFill(unicode, start, length, fill_char)`, :10212-10222. -/
@@ -262,7 +263,7 @@ def r1Scan (w : Nat) (d : List Nat) (u1 : Nat) : Nat → Nat → Option Nat
         firstFrom d (u1 % 2 ^ (8 * w)) (s + 1)                         -- :33-44
       | a + 2 => r1Scan w d u1 (a + 1) s
 
-/-- The outer loop of replace.h:12-51 from a position `s` just written; `maxcount` is the value
+/-- The outer loop of replace.h:12-52 from a position `s` just written; `maxcount` is the value
 before the `--maxcount` of :12. -/
 def r1Loop (w : Nat) (u1 u2 : Nat) : Nat → List Nat → Nat → Int → List Nat
   | 0, d, _, _ => d
@@ -276,7 +277,7 @@ def r1Loop (w : Nat) (u1 u2 : Nat) : Nat → List Nat → Nat → Int → List N
         let next := if d.getD s 0 ≠ u1 then r1Scan w d u1 10 s else some s   -- :21-49
         match next with
         | none => d
-        | some s' => r1Loop w u1 u2 fuel (d.set s' (u2 % 2 ^ (8 * w))) s' maxcount  -- :50
+        | some s' => r1Loop w u1 u2 fuel (d.set s' (u2 % 2 ^ (8 * w))) s' maxcount  -- :51
 
 /-- `STRINGLIB(replace_1char_inplace)(data + pos, data + len, u1, u2, maxcount)`,
 replace.h:7-53: `*s = u2`, then the loop. -/

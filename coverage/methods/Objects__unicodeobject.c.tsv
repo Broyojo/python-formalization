@@ -38,7 +38,7 @@ Objects/unicodeobject.c	1235	1238	_PyUnicode_compact_data	const void *_PyUnicode
 Objects/unicodeobject.c	1239	1248	_PyUnicode_data	const void *_PyUnicode_data(void *unicode_raw) {	todo		review: Not a plain field accessor: it printf's six lines to stdout before returning the data pointer (:1241-1246), so the no-behaviour reason does not describe it (it is a debugger helper).
 Objects/unicodeobject.c	1251	1273	_PyUnicode_Dump	_PyUnicode_Dump(PyObject *op)	excluded		test-support: debug-build consistency or dump helper
 Objects/unicodeobject.c	1278	1371	PyUnicode_New	PyUnicode_New(Py_ssize_t size, Py_UCS4 maxchar)	todo		review: NewSizeExact assumes size > 0 and maxchar <= 0x10FFFF, and PadDoc never reaches them, so the two SystemError refusals (:1310-1314, :1320-1324) are never pinned.
-Objects/unicodeobject.c	1374	1382	unicode_check_modifiable	unicode_check_modifiable(PyObject *unicode)	todo		changed-in-3.15:
+Objects/unicodeobject.c	1374	1382	unicode_check_modifiable	unicode_check_modifiable(PyObject *unicode)	todo		awaiting re-review: unicodeobj-fill-exact
 Objects/unicodeobject.c	1385	1525	_copy_characters	_copy_characters(PyObject *to, Py_ssize_t to_start, PyObject *from, Py_ssize_t from_start, Py_ssize_t how_many, int check_maxchar)	todo		
 Objects/unicodeobject.c	1528	1533	_PyUnicode_FastCopyCharacters	_PyUnicode_FastCopyCharacters( PyObject *to, Py_ssize_t to_start, PyObject *from, Py_ssize_t from_start, Py_ssize_t how_many)	todo		
 Objects/unicodeobject.c	1536	1584	PyUnicode_CopyCharacters	PyUnicode_CopyCharacters(PyObject *to, Py_ssize_t to_start, PyObject *from, Py_ssize_t from_start, Py_ssize_t how_many)	todo		
@@ -46,7 +46,7 @@ Objects/unicodeobject.c	1588	1593	unicode_invalid_character	unicode_invalid_char
 Objects/unicodeobject.c	1602	1637	find_maxchar_surrogates	find_maxchar_surrogates(const wchar_t *begin, const wchar_t *end, Py_UCS4 *maxchar, Py_ssize_t *num_surrogates)	modelled	unicodeobj-writer-text	
 Objects/unicodeobject.c	1640	1725	unicode_dealloc	unicode_dealloc(PyObject *unicode)	excluded		no-behaviour: memory management with no Python-visible effect
 Objects/unicodeobject.c	1729	1743	unicode_is_singleton	unicode_is_singleton(PyObject *unicode)	todo		
-Objects/unicodeobject.c	1748	1766	_PyUnicode_IsModifiable	_PyUnicode_IsModifiable(PyObject *unicode)	todo		changed-in-3.15: new function
+Objects/unicodeobject.c	1748	1766	_PyUnicode_IsModifiable	_PyUnicode_IsModifiable(PyObject *unicode)	todo		awaiting re-review: unicodeobj-fill-exact
 Objects/unicodeobject.c	1769	1807	unicode_resize	unicode_resize(PyObject **p_unicode, Py_ssize_t length)	todo		changed-in-3.15:
 Objects/unicodeobject.c	1810	1824	PyUnicode_Resize	PyUnicode_Resize(PyObject **p_unicode, Py_ssize_t length)	todo		
 Objects/unicodeobject.c	1827	1831	get_latin1_char	get_latin1_char(Py_UCS1 ch)	todo		
@@ -222,15 +222,15 @@ Objects/unicodeobject.c	9947	9971	do_title	do_title(int kind, const void *data, 
 Objects/unicodeobject.c	9974	10017	case_operation	case_operation(PyObject *self, Py_ssize_t (*perform)(int, const void *, Py_ssize_t, Py_UCS4 *, Py_UCS4 *))	modelled	unicodeobj-meth-case-doc	
 Objects/unicodeobject.c	10020	10042	PyUnicode_Join	PyUnicode_Join(PyObject *separator, PyObject *seq)	modelled	unicodeobj-join-sequence	pyUnicodeJoin, with sequenceFast and iterList
 Objects/unicodeobject.c	10045	10209	_PyUnicode_JoinArray	_PyUnicode_JoinArray(PyObject *separator, PyObject *const *items, Py_ssize_t seqlen)	modelled	unicodeobj-join-spec,unicodeobj-join-errors,unicodeobj-join-memcpy-safe	joinArray; the two copy loops are one, and JoinMemcpySafe is why that is sound
-Objects/unicodeobject.c	10212	10222	_PyUnicode_FastFill	_PyUnicode_FastFill(PyObject *unicode, Py_ssize_t start, Py_ssize_t length, Py_UCS4 fill_char)	todo		changed-in-3.15:
-Objects/unicodeobject.c	10225	10255	PyUnicode_Fill	PyUnicode_Fill(PyObject *unicode, Py_ssize_t start, Py_ssize_t length, Py_UCS4 fill_char)	todo		
+Objects/unicodeobject.c	10212	10222	_PyUnicode_FastFill	_PyUnicode_FastFill(PyObject *unicode, Py_ssize_t start, Py_ssize_t length, Py_UCS4 fill_char)	todo		awaiting re-review: unicodeobj-fastfill-exact
+Objects/unicodeobject.c	10225	10255	PyUnicode_Fill	PyUnicode_Fill(PyObject *unicode, Py_ssize_t start, Py_ssize_t length, Py_UCS4 fill_char)	todo		awaiting re-review: unicodeobj-fill-exact
 Objects/unicodeobject.c	10258	10297	pad	pad(PyObject *self, Py_ssize_t left, Py_ssize_t right, Py_UCS4 fill)	modelled	unicodeobj-meth-pad-doc	
 Objects/unicodeobject.c	10300	10332	PyUnicode_Splitlines	PyUnicode_Splitlines(PyObject *string, int keepends)	todo		
 Objects/unicodeobject.c	10335	10424	split	split(PyObject *self, PyObject *substring, Py_ssize_t maxcount)	modelled	strsearch-replace-split-join,strsearch-split-str-bytes	
 Objects/unicodeobject.c	10427	10516	rsplit	rsplit(PyObject *self, PyObject *substring, Py_ssize_t maxcount)	todo		review: Its only entry, SplitStrBytes, holds only for byte-valued strings, so the kind1 < kind2 shortcut (:10477) and every wide-kind input are never exercised; its pyFns also say 'str.rsplit', not this name.
 Objects/unicodeobject.c	10519	10534	anylib_find	anylib_find(int kind, PyObject *str1, const void *buf1, Py_ssize_t len1, PyObject *str2, const void *buf2, Py_ssize_t len2, Py_ssize_t offset)	modelled	unicodeobj-srch-anylib-exact	
 Objects/unicodeobject.c	10537	10549	anylib_count	anylib_count(int kind, PyObject *sstr, const void* sbuf, Py_ssize_t slen, PyObject *str1, const void *buf1, Py_ssize_t len1, Py_ssize_t maxcount)	modelled	unicodeobj-srch-anylib-exact	
-Objects/unicodeobject.c	10552	10574	replace_1char_inplace	replace_1char_inplace(PyObject *u, Py_ssize_t pos, Py_UCS4 u1, Py_UCS4 u2, Py_ssize_t maxcount)	todo		
+Objects/unicodeobject.c	10552	10574	replace_1char_inplace	replace_1char_inplace(PyObject *u, Py_ssize_t pos, Py_UCS4 u1, Py_UCS4 u2, Py_ssize_t maxcount)	todo		awaiting re-review: unicodeobj-replace-1char-exact
 Objects/unicodeobject.c	10577	10853	replace	replace(PyObject *self, PyObject *str1, PyObject *str2, Py_ssize_t maxcount)	modelled	strsearch-replace-split-join,strsearch-replace-str-bytes	
 Objects/unicodeobject.c	10867	10871	unicode_title_impl	unicode_title_impl(PyObject *self) /*[clinic end generated code: output=c75ae03809574902 input=2a07e2c7df94627a]*/	modelled	unicodeobj-meth-case-doc	
 Objects/unicodeobject.c	10883	10889	unicode_capitalize_impl	unicode_capitalize_impl(PyObject *self) /*[clinic end generated code: output=e49a4c333cdb7667 input=e50e50ed45a654cf]*/	modelled	unicodeobj-meth-case-doc	
@@ -247,9 +247,9 @@ Objects/unicodeobject.c	11175	11242	PyUnicode_EqualToUTF8AndSize	PyUnicode_Equal
 Objects/unicodeobject.c	11245	11260	_PyUnicode_EqualToASCIIString	_PyUnicode_EqualToASCIIString(PyObject *unicode, const char *str)	modelled	unicodeobj-cmp-equal-ascii-exact	
 Objects/unicodeobject.c	11263	11295	PyUnicode_RichCompare	PyUnicode_RichCompare(PyObject *left, PyObject *right, int op)	modelled	unicodeobj-cmp-richcompare-exact	
 Objects/unicodeobject.c	11298	11354	PyUnicode_Contains	PyUnicode_Contains(PyObject *str, PyObject *substr)	modelled	unicodeobj-cmp-contains-exact	
-Objects/unicodeobject.c	11359	11405	PyUnicode_Concat	PyUnicode_Concat(PyObject *left, PyObject *right)	todo		changed-in-3.15:
-Objects/unicodeobject.c	11408	11482	PyUnicode_Append	PyUnicode_Append(PyObject **p_left, PyObject *right)	todo		changed-in-3.15:
-Objects/unicodeobject.c	11485	11489	PyUnicode_AppendAndDel	PyUnicode_AppendAndDel(PyObject **pleft, PyObject *right)	todo		
+Objects/unicodeobject.c	11359	11405	PyUnicode_Concat	PyUnicode_Concat(PyObject *left, PyObject *right)	todo		awaiting re-review: unicodeobj-cat-concat-exact
+Objects/unicodeobject.c	11408	11482	PyUnicode_Append	PyUnicode_Append(PyObject **p_left, PyObject *right)	todo		awaiting re-review: unicodeobj-cat-append-exact
+Objects/unicodeobject.c	11485	11489	PyUnicode_AppendAndDel	PyUnicode_AppendAndDel(PyObject **pleft, PyObject *right)	todo		awaiting re-review: unicodeobj-cat-append-exact
 Objects/unicodeobject.c	11509	11574	unicode_count_impl	unicode_count_impl(PyObject *str, PyObject *substr, Py_ssize_t start, Py_ssize_t end) /*[clinic end generated code: output=8fcc3aef0b18edbf input=c9209e05438cc352]*/	modelled	unicodeobj-srch-count-impl-exact	
 Objects/unicodeobject.c	11592	11596	unicode_encode_impl	unicode_encode_impl(PyObject *self, const char *encoding, const char *errors) /*[clinic end generated code: output=bf78b6e2a9470e3c input=b85a9645cb33b729]*/	todo		
 Objects/unicodeobject.c	11609	11682	unicode_expandtabs_impl	unicode_expandtabs_impl(PyObject *self, int tabsize) /*[clinic end generated code: output=3457c5dcee26928f input=8a01914034af4c85]*/	todo		changed-in-3.15:

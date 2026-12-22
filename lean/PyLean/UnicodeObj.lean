@@ -30,6 +30,6 @@ namespace PyLean.UnicodeObj
 
 open PyLean.Registry
 
-def entries : List Entry := objectEntries ++ codecEntries ++ formatEntries ++ textEntries ++ methEntries ++ codecsEntries ++ wideEntries ++ utf8Entries ++ utf8EncEntries ++ utf7Entries ++ ucs1Entries ++ charmapEntries ++ codecsPyEntries ++ writerCoreEntries ++ utf8ExEntries ++ cmtrEntries ++ sccSearchEntries ++ sccCompareEntries
+def entries : List Entry := objectEntries ++ codecEntries ++ formatEntries ++ textEntries ++ methEntries ++ codecsEntries ++ wideEntries ++ utf8Entries ++ utf8EncEntries ++ utf7Entries ++ ucs1Entries ++ charmapEntries ++ codecsPyEntries ++ writerCoreEntries ++ utf8ExEntries ++ cmtrEntries ++ sccSearchEntries ++ sccCompareEntries ++ sccConcatEntries
 
 end PyLean.UnicodeObj

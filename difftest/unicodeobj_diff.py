@@ -6881,20 +6881,37 @@ def scc_raw_str(rng, sub=False):
     return {"k": "str", "s": s, "tp": "SccStr" if sub else "str"}
 
 
+def scc_api(name, argtypes, restype):
+    """A private prototype of a C API function: `pythonapi[name]` is a new object each time, so
+    the argtypes other slices set on `pythonapi.<name>` do not apply."""
+    import ctypes
+    f = ctypes.pythonapi[name]
+    f.argtypes, f.restype = argtypes, restype
+    return f
+
+
+def scc_incref(addr):
+    import ctypes
+    scc_api("Py_IncRef", [ctypes.c_void_p], None)(addr)
+
+
+def scc_decref(addr):
+    import ctypes
+    scc_api("Py_DecRef", [ctypes.c_void_p], None)(addr)
+
+
 def scc_raw_ptr(o, mode):
     """A new strong reference to a fresh object, owned by the returned address only."""
     import ctypes
     x = scc_build(o)
     x = type(x)(x[:1] + x[1:]) if type(x) is not str else x[:1] + x[1:]
     addr = id(x)
-    ctypes.pythonapi.Py_IncRef(ctypes.py_object(x))
+    scc_incref(addr)
     del x
     if mode == "hashed":
-        f = ctypes.pythonapi.PyObject_Hash
-        f.argtypes, f.restype = [ctypes.c_void_p], ctypes.c_ssize_t
-        f(addr)
+        scc_api("PyObject_Hash", [ctypes.c_void_p], ctypes.c_ssize_t)(addr)
     elif mode == "incref":
-        ctypes.pythonapi.Py_IncRef(ctypes.c_void_p(addr))
+        scc_incref(addr)
     return addr
 
 
@@ -6930,8 +6947,7 @@ def run_scc_append(c):
         res = common.py_result(lambda: scc_cat_desc(f(left, right), left, right))
         delta = sys.getrefcount(right) - before
         return {"res": res, "delta": delta} if c["api"] == "appendanddel" else {"res": res}
-    f = ctypes.pythonapi.PyUnicode_Append
-    f.argtypes, f.restype = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p], None
+    f = scc_api("PyUnicode_Append", [ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p], None)
     rp = None if right is None else id(right)
     if c["mode"] == "nullp":
         return {"res": common.py_result(lambda: f(None, rp))}
@@ -6947,10 +6963,10 @@ def run_scc_append(c):
         r = ctypes.cast(pp.value, ctypes.py_object).value
         out = scc_cat_desc(r, None, right)
         out["isLeft"] = pp.value == addr and len(r) == len(c["left"]["s"])
-        ctypes.pythonapi.Py_DecRef(ctypes.c_void_p(pp.value))
+        scc_decref(pp.value)
         del r
     if c["mode"] == "incref":
-        ctypes.pythonapi.Py_DecRef(ctypes.c_void_p(addr))
+        scc_decref(addr)
     return {"res": res if res is not None else {"ok": out}}
 
 
@@ -6988,9 +7004,8 @@ def run_scc_fill(c):
         import _testcapi
         r, n = _testcapi.unicode_fill(scc_build(c["to"]), c["start"], c["length"], c["fill"])
         return [cps_of(r), scc_kind(r), n]
-    f = ctypes.pythonapi.PyUnicode_Fill
-    f.argtypes = [ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_ssize_t, ctypes.c_uint32]
-    f.restype = ctypes.c_ssize_t
+    f = scc_api("PyUnicode_Fill", [ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_ssize_t, ctypes.c_uint32],
+                ctypes.c_ssize_t)
     addr = scc_raw_ptr(c["to"], c["mode"])
     try:
         n = f(addr, c["start"], c["length"], c["fill"])
@@ -6998,8 +7013,8 @@ def run_scc_fill(c):
         return [cps_of(r), scc_kind(r), n]
     finally:
         if c["mode"] == "incref":
-            ctypes.pythonapi.Py_DecRef(ctypes.c_void_p(addr))
-        ctypes.pythonapi.Py_DecRef(ctypes.c_void_p(addr))
+            scc_decref(addr)
+        scc_decref(addr)
 
 
 @gen("scc", 3)

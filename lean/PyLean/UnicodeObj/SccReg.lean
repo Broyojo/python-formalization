@@ -1,13 +1,14 @@
 import PyLean.Registry
 import PyLean.UnicodeObj.SearchApiProps
 import PyLean.UnicodeObj.CompareUtf8
+import PyLean.UnicodeObj.ConcatFillProps
 
 /-! Registry entries for the search, comparison and concatenation functions of
 Objects/unicodeobject.c (difftest slice `scc`). -/
 
 namespace PyLean.UnicodeObj
 
-open PyLean.Registry PyLean.UnicodeObj.SrchApi PyLean.UnicodeObj.CmpApi
+open PyLean.Registry PyLean.UnicodeObj.SrchApi PyLean.UnicodeObj.CmpApi PyLean.UnicodeObj.CatFill
 
 def sccSearchEntries : List Entry := [
   { id := "unicodeobj-srch-any-find-slice-exact", pyFile := "Objects/unicodeobject.c"
@@ -110,6 +111,39 @@ def sccCompareEntries : List Entry := [
     source := "C API docs (PyUnicode_EqualToUTF8AndSize, PyUnicode_EqualToUTF8); unicodeobject.c:11169-11242"
     status := .proven, prop := ``EqualToUtf8Exact, thm := some ``equalToUtf8Exact_proven
     notes := "Difftest slice scc (scc_utf8: cache present or not, truncated/corrupted/invalid UTF-8, embedded NULs in the string, sizes len, len-1, 0, -1, -2, -PY_SSIZE_T_MAX-1). Type invariants: size is a Py_ssize_t; strings and C strings shorter than 2^61 (address space), which the negative-size shortcut needs." }
+]
+
+def sccConcatEntries : List Entry := [
+  { id := "unicodeobj-cat-concat-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["PyUnicode_Concat"]
+    statement := "PyUnicode_Concat(left, right), for every pair of objects and both outcomes of PyObject_Malloc: a non-str left raises TypeError('must be str, not T') first, then a non-str right TypeError('can only concatenate str (not \"T\") to str') with the type name cut to 200 UTF-8 bytes; for two strings every success is an exact str holding left + right, the empty-singleton shortcuts return the other operand itself when it is an exact str and a copy when it is a str subclass instance, the only errors are MemoryError and OverflowError('strings are too large to concat') for lengths summing past PY_SSIZE_T_MAX, and with a working allocator and a result within PyUnicode_New's limit it succeeds."
+    source := "invariant (str + str is the concatenation, as an exact str); unicodeobject.c:11359-11405, :3448-3464, :2435-2455, :1278-1371"
+    status := .proven, prop := ``ConcatExact, thm := some ``concatExact_proven
+    notes := "Difftest slice scc (scc_concat through _testlimitedcapi.unicode_concat and the + operator: every kind, the empty singleton, str subclasses, non-str operands including a 250-character type name, the same object twice; results compared by value, exactness and identity)." },
+  { id := "unicodeobj-cat-append-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["PyUnicode_Append", "PyUnicode_AppendAndDel"]
+    statement := "PyUnicode_Append(p_left, right) and PyUnicode_AppendAndDel, for every p_left, *p_left, right, pending error, state of *p_left (exact type, reference count, cached hash, interned) and allocator outcome: NULL p_left sets SystemError (line 11416) unless an error is set; a NULL or non-str operand clears *p_left and sets the line-11423 SystemError unless one is set; for two strings an empty-singleton left becomes right itself (a str subclass instance included), an empty-singleton right leaves *p_left, and otherwise *p_left holds left + right with the error indicator untouched whichever of the in-place resize and the new-object branch runs, or is cleared with MemoryError or OverflowError('strings are too large to concat'); a working allocator and a result within PyUnicode_New's limit always succeed with an exact str. AppendAndDel does the same and releases right exactly when it is not NULL."
+    source := "invariant (s += t is the concatenation; the in-place fast path does not change the value); unicodeobject.c:11408-11489, :1748-1766, :1769-1807, :1074-1133"
+    status := .proven, prop := ``AppendExact, thm := some ``appendExact_proven
+    notes := "Scope limit: the identity of a left resized in place (its only reference is *p_left). Difftest slice scc (scc_append through _testlimitedcapi.unicode_append/appendanddel, whose UTF-8 copy is modifiable or a cached singleton, with the refcount of right checked; and through ctypes with a raw-pointer left that is fresh, hashed, doubly referenced or a str subclass instance, and a NULL p_left)." },
+  { id := "unicodeobj-fill-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["PyUnicode_Fill", "unicode_check_modifiable", "_PyUnicode_IsModifiable"]
+    statement := "PyUnicode_Fill(unicode, start, length, fill_char), for every object, start, length and fill_char: a non-str raises SystemError (bad internal call); a str that is not an exact str, has another reference, a cached hash or is interned raises SystemError('Cannot modify a string currently used'); then a negative start IndexError('string index out of range'), a fill_char above the maximum of the string's kind ValueError('fill character is bigger than the string maximum character'); otherwise it writes fill_char at exactly the indices of unicode[start:start+length] (none when start is past the end or length is not positive), returns their number, keeps the kind, and never writes outside the string."
+    source := "C API docs (PyUnicode_Fill: 'write fill_char into unicode[start:start+length]'); unicodeobject.c:10225-10255, :1374-1382, :1748-1766"
+    status := .proven, prop := ``FillExact, thm := some ``fillExact_proven
+    notes := "Difftest slice scc (scc_fill through _testcapi.unicode_fill, whose fresh copy is modifiable and '' the immortal singleton, and ctypes PyUnicode_Fill on raw pointers: fresh, hashed, doubly referenced, str subclass; start and length at -PY_SSIZE_T_MAX-1, -len-1, -1, 0, 1, 2, len-1, len, len+1, PY_SSIZE_T_MAX; fill_char of every width up to 2**32-1; result kind read from sys.getsizeof)." },
+  { id := "unicodeobj-fastfill-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["_PyUnicode_FastFill"]
+    statement := "_PyUnicode_FastFill(unicode, start, length, fill_char) with _PyUnicode_Fill, for every kind and every argument its asserts allow: it writes fill_char at exactly the indices start .. start+length-1; for a negative length, which the asserts allow, the 2- and 4-byte loops write nothing while the 1-byte memset of (size_t)length bytes writes past the buffer."
+    source := "unicodeobject.c:10212-10222; Include/internal/pycore_unicodeobject.h:64-94"
+    status := .proven, prop := ``FastFillExact, thm := some ``fastFillExact_proven
+    notes := "PyUnicode_Fill calls it with 0 < length <= len - start; its other callers pass padding counts (unicode_formatter.c:655, :661, :920, :944, :1006), not examined here. Difftest through PyUnicode_Fill (scc_fill)." },
+  { id := "unicodeobj-replace-1char-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["replace_1char_inplace"]
+    statement := "replace_1char_inplace(u, pos, u1, u2, maxcount) with STRINGLIB(replace_1char_inplace), for every kind, string, position and count its caller passes: the character at pos becomes u2 and so do the first maxcount - 1 occurrences of u1 after it, nothing else changes; the ten inline attempts and the memchr/wmemchr/FASTSEARCH fallback find the same next occurrence."
+    source := "str.replace docs (count: the first count occurrences); unicodeobject.c:10552-10574; Objects/stringlib/replace.h:7-53"
+    status := .proven, prop := ``Replace1charExact, thm := some ``replace1charExact_proven
+    notes := "Difftest slice scc (scc_repl1: str.replace with one-character arguments of every kind, dense and sparse occurrences in strings up to 45 characters so the fallback runs, counts -1, 0, 1, 2, 3, 5, 11, PY_SSIZE_T_MAX)." }
 ]
 
 end PyLean.UnicodeObj
