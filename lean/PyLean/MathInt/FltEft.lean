@@ -367,13 +367,12 @@ theorem exact_of_small {A B : Rat} (hA : Rep binary64 A) (hB : Rep binary64 B)
 theorem fin_of {q : Rat} (h : Rat.abs q < overflowLimit) : (ofRat q).isFinite = true :=
   (ofRat_isFinite q).2 h
 
-/-- Knuth's TwoSum on values (mathmodule.c:105-113): with `S = fl(A + B)`, `Z = fl(S - A)`,
-`W = fl(S - Z)`, every step stays finite and `fl(fl(A - W) + fl(B - Z)) = A + B - S` exactly,
-when `|A| + |B|` is below the overflow limit. -/
-theorem twoSumQ {A B : Rat} (hA : Rep binary64 A) (hB : Rep binary64 B)
-    (hl : Rat.abs A + Rat.abs B < overflowLimit) :
-    (ofRat (A + B)).isFinite = true ∧
-    (ofRat (rnd (A + B) - A)).isFinite = true ∧
+/-- Knuth's TwoSum on values (mathmodule.c:105-113): with `S = fl(A + B)` finite and
+`Z = fl(S - A)` finite, every later step stays finite and `fl(fl(A - W) + fl(B - Z)) = A + B - S`
+exactly, where `W = fl(S - Z)`. -/
+theorem twoSumG {A B : Rat} (hA : Rep binary64 A) (hB : Rep binary64 B)
+    (lA : Rat.abs A < overflowLimit) (lB : Rat.abs B < overflowLimit)
+    (fS : (ofRat (A + B)).isFinite = true) (fZ : (ofRat (rnd (A + B) - A)).isFinite = true) :
     (ofRat (rnd (A + B) - rnd (rnd (A + B) - A))).isFinite = true ∧
     (ofRat (A - rnd (rnd (A + B) - rnd (rnd (A + B) - A)))).isFinite = true ∧
     (ofRat (B - rnd (rnd (A + B) - A))).isFinite = true ∧
@@ -383,30 +382,22 @@ theorem twoSumQ {A B : Rat} (hA : Rep binary64 A) (hB : Rep binary64 B)
       = A + B - rnd (A + B) := by
   have a0 := abs_nonneg A
   have b0 := abs_nonneg B
-  have lA : Rat.abs A < overflowLimit := by grind
-  have lB : Rat.abs B < overflowLimit := by grind
-  have hq : Rat.abs (A + B) < overflowLimit := by have := abs_add_le A B; grind
-  have fS := fin_of hq
+  have hq : Rat.abs (A + B) < overflowLimit := (ofRat_isFinite _).1 fS
   obtain ⟨eR, eA, eB⟩ := add_err hA hB fS
   have hSrep := rnd_rep fS
   have hSl := rnd_lt_lim fS
-  generalize hS : rnd (A + B) = S at eR eA eB hSrep hSl ⊢
-  refine ⟨fS, ?_⟩
+  generalize hS : rnd (A + B) = S at eR eA eB hSrep hSl fZ ⊢
   by_cases hab : Rat.abs B ≤ Rat.abs A
   · obtain ⟨r1, b1⟩ := fts hA hB hab fS
     rw [hS] at r1 b1
-    have fZ := fin_of (q := S - A) (by grind)
     have hZ : rnd (S - A) = S - A := rnd_exact r1 (by grind)
     rw [hZ, show S - (S - A) = A by grind, rnd_exact hA lA, Rat.sub_self, rnd_zero,
       show B - (S - A) = A + B - S by grind, rnd_exact eR (by grind), Rat.zero_add,
       rnd_exact eR (by grind)]
-    exact ⟨fZ, fin_of lA, fin_of (by rw [abs_of_nonneg (a := 0) (by decide)]; exact overflowLimit_pos),
+    exact ⟨fin_of lA, fin_of (by rw [abs_of_nonneg (a := 0) (by decide)]; exact overflowLimit_pos),
       fin_of (by grind), fin_of (by grind), rfl⟩
   · have hba : Rat.abs A < Rat.abs B := Rat.not_le.1 hab
     have e1 : S - A = B + -(A + B - S) := by grind
-    have lZ : Rat.abs (S - A) < overflowLimit := by
-      rw [e1]; have := abs_add_le B (-(A + B - S)); rw [abs_neg] at this; grind
-    have fZ := fin_of lZ
     have fZ' : (ofRat (B + -(A + B - S))).isFinite = true := by rw [← e1]; exact fZ
     obtain ⟨r2, b2⟩ := fts hB (rep_neg eR) (by rw [abs_neg]; grind) fZ'
     rw [← e1] at r2 b2
@@ -442,7 +433,43 @@ theorem twoSumQ {A B : Rat} (hA : Rep binary64 A) (hB : Rep binary64 B)
       rw [show B - Z = -(Z - B) by grind, abs_neg]; grind
     rw [rnd_exact v1r v1l, rnd_exact v2r v2l, show A - (S - Z) + (B - Z) = A + B - S by grind,
       rnd_exact eR (by grind)]
-    exact ⟨fZ, fin_of hWl, fin_of v1l, fin_of v2l, fin_of (by grind), rfl⟩
+    exact ⟨fin_of hWl, fin_of v1l, fin_of v2l, fin_of (by grind), rfl⟩
+
+/-- With `|B| <= |A|`, `Z = fl(S - A)` is exact, hence finite. -/
+theorem twoSum_z_fin {A B : Rat} (hA : Rep binary64 A) (hB : Rep binary64 B)
+    (lA : Rat.abs A < overflowLimit) (hab : Rat.abs B ≤ Rat.abs A)
+    (fS : (ofRat (A + B)).isFinite = true) : (ofRat (rnd (A + B) - A)).isFinite = true := by
+  obtain ⟨_, b1⟩ := fts hA hB hab fS
+  exact fin_of (by grind)
+
+/-- `Z = fl(S - A)` is finite when `|A| + |B|` is below the overflow limit. -/
+theorem twoSum_z_fin_lim {A B : Rat} (hA : Rep binary64 A) (hB : Rep binary64 B)
+    (hl : Rat.abs A + Rat.abs B < overflowLimit) :
+    (ofRat (A + B)).isFinite = true ∧ (ofRat (rnd (A + B) - A)).isFinite = true := by
+  have a0 := abs_nonneg A
+  have b0 := abs_nonneg B
+  have hq : Rat.abs (A + B) < overflowLimit := by have := abs_add_le A B; grind
+  have fS := fin_of hq
+  obtain ⟨eR, eA, eB⟩ := add_err hA hB fS
+  refine ⟨fS, fin_of ?_⟩
+  have e1 : rnd (A + B) - A = B + -(A + B - rnd (A + B)) := by grind
+  rw [e1]; have := abs_add_le B (-(A + B - rnd (A + B))); rw [abs_neg] at this; grind
+
+theorem twoSumQ {A B : Rat} (hA : Rep binary64 A) (hB : Rep binary64 B)
+    (hl : Rat.abs A + Rat.abs B < overflowLimit) :
+    (ofRat (A + B)).isFinite = true ∧
+    (ofRat (rnd (A + B) - A)).isFinite = true ∧
+    (ofRat (rnd (A + B) - rnd (rnd (A + B) - A))).isFinite = true ∧
+    (ofRat (A - rnd (rnd (A + B) - rnd (rnd (A + B) - A)))).isFinite = true ∧
+    (ofRat (B - rnd (rnd (A + B) - A))).isFinite = true ∧
+    (ofRat (rnd (A - rnd (rnd (A + B) - rnd (rnd (A + B) - A))) +
+      rnd (B - rnd (rnd (A + B) - A)))).isFinite = true ∧
+    rnd (rnd (A - rnd (rnd (A + B) - rnd (rnd (A + B) - A))) + rnd (B - rnd (rnd (A + B) - A)))
+      = A + B - rnd (A + B) := by
+  have a0 := abs_nonneg A
+  have b0 := abs_nonneg B
+  obtain ⟨fS, fZ⟩ := twoSum_z_fin_lim hA hB hl
+  exact ⟨fS, fZ, twoSumG hA hB (by grind) (by grind) fS fZ⟩
 
 /-! ## Products -/
 
@@ -761,5 +788,207 @@ theorem dlMulExact_proven : DlMulExact := by
     have iz := nonfinite_inf nz fz
     simp [F64.fma, isNaN_false_of_finite fx, isNaN_false_of_finite fy, isInf_false_of_finite fx,
       isInf_false_of_finite fy, neg_isNaN, nz, neg_isInf, iz]
+
+/-! ## Every input of `dl_sum` and `dl_mul` -/
+
+theorem inf_notNaN {x : F64} (h : x.isInf = true) : x.isNaN = false := by
+  simp only [F64.isInf, F64.isNaN, Bool.and_eq_true, beq_iff_eq] at h ⊢
+  simp [h.2]
+
+theorem sub_nan_l {x y : F64} (h : x.isNaN = true) : (F64.sub x y).isNaN = true := add_nan_l h
+theorem sub_nan_r {x y : F64} (h : y.isNaN = true) : (F64.sub x y).isNaN = true :=
+  add_nan_r (by rw [neg_isNaN]; exact h)
+
+theorem add_inf_negself {z : F64} (h : z.isInf = true) : (F64.add z z.neg).isNaN = true := by
+  simp [F64.add, inf_notNaN h, neg_isNaN, neg_isInf, h, (neg_fields z).1, qnan_isNaN]
+
+theorem sub_inf_self {z : F64} (h : z.isInf = true) : (F64.sub z z).isNaN = true :=
+  add_inf_negself h
+
+theorem sub_inf_fin {x y : F64} (hx : x.isInf = true) (hy : y.isFinite = true) : F64.sub x y = x :=
+  add_inf_fin hx (by rw [neg_isFinite]; exact hy)
+
+theorem sub_fin_inf {x y : F64} (hx : x.isFinite = true) (hy : y.isInf = true) : F64.sub x y = y.neg :=
+  add_fin_inf hx (by rw [neg_isInf]; exact hy)
+
+theorem add_finite_notNaN {a b : F64} (fa : a.isFinite = true) (fb : b.isFinite = true) :
+    (F64.add a b).isNaN = false := by
+  rw [add_of_finite fa fb]; split
+  · exact isNaN_false_of_finite (zero_isFinite _)
+  · exact ofRat_isNaN _
+
+/-- `a + b` with an infinite operand and a non-NaN result is that operand. -/
+theorem add_inf_l_res {a b : F64} (ha : a.isInf = true) (hn : (F64.add a b).isNaN = false) :
+    F64.add a b = a := by
+  have na := inf_notNaN ha
+  by_cases nb : b.isNaN = true
+  · rw [add_nan_r nb] at hn; cases hn
+  · have nb' : b.isNaN = false := by simpa using nb
+    have : ¬ (b.isInf && a.sign != b.sign) = true := by
+      intro h; rw [show F64.add a b = qnan by simp [F64.add, na, nb', ha, h]] at hn
+      rw [qnan_isNaN] at hn; cases hn
+    simp [F64.add, na, nb', ha, this]
+
+/-- `dl_sum(a, b)` (mathmodule.c:105-113) on every pair of doubles. `hi` is `a + b` rounded.
+When `a`, `b`, `hi = a + b` and `z = hi - a` are all finite, `lo` is finite and
+`hi + lo == a + b` exactly (Knuth's TwoSum); `z` is finite in particular when `|b| <= |a|`, and
+both `hi` and `z` are finite when `|a| + |b|` is below the overflow limit. In every other case
+(a NaN or infinite input, an overflowing `hi`, or an overflowing `z` such as
+`dl_sum(-3 * 2**970, DBL_MAX)`) `lo` is a NaN. -/
+def DlSumWhole : Prop :=
+  ∀ a b : F64,
+    (dl_sum a b).hi = F64.add a b ∧
+    (a.isFinite = true → b.isFinite = true → (F64.add a b).isFinite = true →
+      (F64.sub (F64.add a b) a).isFinite = true →
+      (dl_sum a b).lo.isFinite = true ∧
+        (dl_sum a b).hi.toRat + (dl_sum a b).lo.toRat = a.toRat + b.toRat) ∧
+    (¬ (a.isFinite = true ∧ b.isFinite = true ∧ (F64.add a b).isFinite = true ∧
+        (F64.sub (F64.add a b) a).isFinite = true) → (dl_sum a b).lo.isNaN = true) ∧
+    (a.isFinite = true → b.isFinite = true → Rat.abs b.toRat ≤ Rat.abs a.toRat →
+      (F64.add a b).isFinite = true → (F64.sub (F64.add a b) a).isFinite = true) ∧
+    (a.isFinite = true → b.isFinite = true → Rat.abs a.toRat + Rat.abs b.toRat < overflowLimit →
+      (F64.add a b).isFinite = true ∧ (F64.sub (F64.add a b) a).isFinite = true)
+
+theorem dlSumWhole_proven : DlSumWhole := by
+  intro a b
+  refine ⟨rfl, fun fa fb fx fz => ?_, fun hnot => ?_, fun fa fb hab fx => ?_, fun fa fb hl => ?_⟩
+  · obtain ⟨x1, x2⟩ := add_facts fa fb
+    have fS : (ofRat (a.toRat + b.toRat)).isFinite = true := by rw [← x2]; exact fx
+    obtain ⟨z1, z2, _⟩ := sub_facts fx fa
+    rw [x1] at z1 z2
+    have fZ : (ofRat (rnd (a.toRat + b.toRat) - a.toRat)).isFinite = true := by rw [← z2]; exact fz
+    obtain ⟨f3, f4, f5, f6, hy⟩ := twoSumG (toRat_rep fa) (toRat_rep fb) (abs_toRat_lt fa)
+      (abs_toRat_lt fb) fS fZ
+    simp only [dl_sum]
+    generalize F64.add a b = x at x1 x2 fx z1 z2 fz
+    generalize F64.sub x a = z at z1 z2 fz
+    obtain ⟨w1, w2, _⟩ := sub_facts fx fz
+    rw [x1, z1] at w1 w2
+    have fw : (F64.sub x z).isFinite = true := by rw [w2]; exact f3
+    generalize F64.sub x z = w at w1 w2 fw
+    obtain ⟨v1, v2, _⟩ := sub_facts fa fw
+    rw [w1] at v1 v2
+    have fv : (F64.sub a w).isFinite = true := by rw [v2]; exact f4
+    obtain ⟨u1, u2, _⟩ := sub_facts fb fz
+    rw [z1] at u1 u2
+    have fu : (F64.sub b z).isFinite = true := by rw [u2]; exact f5
+    obtain ⟨y1, y2⟩ := add_facts fv fu
+    rw [v1, u1] at y1 y2
+    refine ⟨by rw [y2]; exact f6, ?_⟩
+    rw [y1, hy, x1]; grind
+  · simp only [dl_sum]
+    -- `w = x - z` is a NaN, or `z` overflowed with `x` finite
+    by_cases fin4 : a.isFinite = true ∧ b.isFinite = true ∧ (F64.add a b).isFinite = true
+    · obtain ⟨fa, fb, fx⟩ := fin4
+      have fz : (F64.sub (F64.add a b) a).isFinite = false := by
+        cases h : (F64.sub (F64.add a b) a).isFinite
+        · rfl
+        · exact absurd ⟨fa, fb, fx, h⟩ hnot
+      have iz : (F64.sub (F64.add a b) a).isInf = true :=
+        nonfinite_inf (sub_facts fx fa).2.2 fz
+      generalize F64.sub (F64.add a b) a = z at fz iz
+      rw [sub_fin_inf fx iz, sub_fin_inf fa (by rw [neg_isInf]; exact iz), neg_neg,
+        sub_fin_inf fb iz]
+      exact add_inf_negself iz
+    · apply add_nan_l
+      apply sub_nan_r
+      -- the NaN reaches `w`
+      by_cases nx : (F64.add a b).isNaN = true
+      · exact sub_nan_l nx
+      · have nx' : (F64.add a b).isNaN = false := by simpa using nx
+        by_cases fx : (F64.add a b).isFinite = true
+        · exfalso; apply fin4
+          refine ⟨?_, ?_, fx⟩
+          · cases fa : a.isFinite
+            · rcases classify a with h | h | h
+              · rw [h] at fa; cases fa
+              · rw [add_inf_l_res h nx'] at fx; rw [fx] at fa; cases fa
+              · rw [add_nan_l h] at nx'; cases nx'
+            · rfl
+          · cases fb : b.isFinite
+            · rcases classify b with h | h | h
+              · rw [h] at fb; cases fb
+              · exfalso
+                have : (F64.add a b).isFinite = false := by
+                  rcases classify a with h' | h' | h'
+                  · rw [add_fin_inf h' h]; exact (by cases hh : b.isFinite <;> simp_all)
+                  · exact add_nonfin_l (by cases hh : a.isFinite <;> simp_all [isInf_false_of_finite])
+                  · rw [add_nan_l h'] at nx'; cases nx'
+                rw [this] at fx; cases fx
+              · rw [add_nan_r h] at nx'; cases nx'
+            · rfl
+        · have fx' : (F64.add a b).isFinite = false := by simpa using fx
+          have ix := nonfinite_inf nx' fx'
+          -- `z = x - a` is `x` (finite `a`) or a NaN (`a == x` infinite)
+          rcases classify a with ha | ha | ha
+          · rw [sub_inf_fin ix ha]; exact sub_inf_self ix
+          · rw [add_inf_l_res ha nx']
+            have : (F64.sub a a).isNaN = true := sub_inf_self ha
+            exact sub_nan_r this
+          · rw [add_nan_l ha] at nx'; cases nx'
+  · obtain ⟨x1, x2⟩ := add_facts fa fb
+    have fS : (ofRat (a.toRat + b.toRat)).isFinite = true := by rw [← x2]; exact fx
+    obtain ⟨z1, z2, _⟩ := sub_facts fx fa
+    rw [z2, x1]
+    exact twoSum_z_fin (toRat_rep fa) (toRat_rep fb) (abs_toRat_lt fa) hab fS
+  · obtain ⟨fS, fZ⟩ := twoSum_z_fin_lim (toRat_rep fa) (toRat_rep fb) hl
+    obtain ⟨x1, x2⟩ := add_facts fa fb
+    have fx : (F64.add a b).isFinite = true := by rw [x2]; exact fS
+    obtain ⟨z1, z2, _⟩ := sub_facts fx fa
+    rw [x1] at z2
+    exact ⟨fx, by rw [z2]; exact fZ⟩
+
+/-- `dl_mul` with an infinite or NaN operand: `lo` is a NaN. -/
+def DlMulNonFinite : Prop :=
+  ∀ x y : F64, (x.isFinite = false ∨ y.isFinite = false) → (dl_mul x y).lo.isNaN = true
+
+theorem dlMulNonFinite_proven : DlMulNonFinite := by
+  intro x y h
+  simp only [dl_mul]
+  by_cases nz : (F64.mul x y).isNaN = true
+  · simp [F64.fma, neg_isNaN, nz, qnan_isNaN]
+  · have nz' : (F64.mul x y).isNaN = false := by simpa using nz
+    have nx : x.isNaN = false := by
+      cases hx : x.isNaN
+      · rfl
+      · simp [F64.mul, hx, qnan_isNaN] at nz'
+    have ny : y.isNaN = false := by
+      cases hy : y.isNaN
+      · rfl
+      · simp [F64.mul, hy, qnan_isNaN] at nz'
+    have hinf : x.isInf = true ∨ y.isInf = true := by
+      rcases h with h | h
+      · left; exact nonfinite_inf nx h
+      · right; exact nonfinite_inf ny h
+    -- `x * y` is the infinity of sign `s`, `-(x * y)` the other one
+    have hm : F64.mul x y = F64.inf (x.sign != y.sign) ∧ x.isZero = false ∧ y.isZero = false := by
+      rcases hinf with hi | hi
+      · by_cases hz : y.isZero = true
+        · simp [F64.mul, nx, ny, hi, hz, qnan_isNaN] at nz'
+        · have hz' : y.isZero = false := by simpa using hz
+          refine ⟨by simp [F64.mul, nx, ny, hi, hz'], ?_, hz'⟩
+          cases h2 : x.isZero
+          · rfl
+          · have := isFinite_of_isZero h2; rw [isInf_false_of_finite this] at hi; cases hi
+      · by_cases hz : x.isZero = true
+        · have : x.isInf = false := isInf_false_of_finite (isFinite_of_isZero hz)
+          simp [F64.mul, nx, ny, hi, hz, this, qnan_isNaN] at nz'
+        · have hz' : x.isZero = false := by simpa using hz
+          refine ⟨?_, hz', ?_⟩
+          · cases hxi : x.isInf
+            · simp [F64.mul, nx, ny, hi, hz', hxi]
+            · have h2 : y.isZero = false := by
+                cases h2 : y.isZero
+                · rfl
+                · have := isFinite_of_isZero h2; rw [isInf_false_of_finite this] at hi; cases hi
+              simp [F64.mul, nx, ny, hxi, h2]
+          · cases h2 : y.isZero
+            · rfl
+            · have := isFinite_of_isZero h2; rw [isInf_false_of_finite this] at hi; cases hi
+    obtain ⟨hm, hxz, hyz⟩ := hm
+    rw [hm, neg_inf]
+    rcases hinf with hi | hi <;>
+    · cases sx : x.sign <;> cases sy : y.sign <;>
+        simp [F64.fma, nx, ny, hi, hxz, hyz, sx, sy, inf_isNaN, inf_isInf, (inf_bits _).2, qnan_isNaN]
 
 end PyLean.MathInt
