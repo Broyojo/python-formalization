@@ -7,14 +7,15 @@ import PyLean.UnicodeObj.ObjectWriterProps
 `str.replace` and the `split` family of Objects/unicodeobject.c (CPython 3.15.2):
 `replace` (:10576-10853) with `unicode_adjust_maxchar` (:2391-2432), `PyUnicode_Replace`
 (:12614-12624), `unicode_replace_impl` (:12642-12648) and its clinic wrapper
-(Objects/clinic/unicodeobject.c.h:934-1006); `split` (:10334-10424), `rsplit` (:10426-10516),
-`PyUnicode_Split` (:12867-12874), `unicode_split_impl` (:12900-12913), `PyUnicode_RSplit`
-(:13062-13069), `unicode_rsplit_impl` (:13080-13093) and their clinic wrapper
-(clinic/unicodeobject.c.h:1264-1323, :1390-1449); `PyUnicode_Splitlines` (:10299-10332),
-`unicode_splitlines_impl` (:13107-13112) and its clinic wrapper (clinic/unicodeobject.c.h:1474-1514);
-with the loops of Objects/stringlib/split.h (:53-389), whose `STRINGLIB_NEW` is
-`_PyUnicode_FromASCII` (:2137-2153), `_PyUnicode_FromUCS1` (:2171-2192), `_PyUnicode_FromUCS2`
-(:2194-2218) or `_PyUnicode_FromUCS4` (:2220-2265).
+(Objects/clinic/unicodeobject.c.h:934-1006); `split` (:10335-10424), `rsplit` (:10427-10516),
+`PyUnicode_Split` (:12868-12874), `unicode_split_impl` (:12901-12913), `PyUnicode_RSplit`
+(:13063-13069), `unicode_rsplit_impl` (:13081-13093) and their clinic wrappers
+(clinic/unicodeobject.c.h:1264-1331, :1390-1457); `PyUnicode_Splitlines` (:10300-10332),
+`unicode_splitlines_impl` (:13108-13112) and its clinic wrapper (clinic/unicodeobject.c.h:1474-1526);
+with the loops of Objects/stringlib/split.h (:54-389), whose `STRINGLIB_NEW` (asciilib.h:20,
+ucs1lib.h:20, ucs2lib.h:20, ucs4lib.h:20) is `_PyUnicode_FromASCII` (:2138-2154),
+`_PyUnicode_FromUCS1` (:2172-2192), `_PyUnicode_FromUCS2` (:2195-2218) or `_PyUnicode_FromUCS4`
+(:2221-2267).
 
 A `str` argument is its identity, its type name (`"str"` for an exact `str`) and its code points;
 the type invariant `_PyUnicode_CheckConsistency` makes its kind the canonical kind of its code
@@ -155,10 +156,10 @@ inductive Piece where
   | whole
   | sub (u : Str)
 
-/-- `STRINGLIB_NEW(data, len)` of the four instantiations: `_PyUnicode_FromASCII` (:2137-2153),
-`_PyUnicode_FromUCS1` (:2171-2192), `_PyUnicode_FromUCS2` (:2194-2218), `_PyUnicode_FromUCS4`
-(:2220-2265). Each gives the empty singleton for no character (`PyUnicode_New(0, 127)` for ASCII,
-:1281-1283), `unicode_char(c)` (:1833-1855) for one (the `LATIN1(c)` singleton below 256, else a new
+/-- `STRINGLIB_NEW(data, len)` of the four instantiations: `_PyUnicode_FromASCII` (:2138-2154),
+`_PyUnicode_FromUCS1` (:2172-2192), `_PyUnicode_FromUCS2` (:2195-2218), `_PyUnicode_FromUCS4`
+(:2221-2267). Each gives the empty singleton for no character (`PyUnicode_New(0, 127)` for ASCII,
+:1281-1283), `unicode_char(c)` (:1834-1855) for one (the `LATIN1(c)` singleton below 256, else a new
 string of the kind of `c`; ASCII and UCS1 pieces are below 256), and otherwise a new string of the
 kind of `find_max_char`, the canonical kind. -/
 def strNew (u : Str) : TRes :=
@@ -173,7 +174,7 @@ def pieceObjs (sid : Nat) (ps : List Piece) : List TRes :=
     | .whole => .same sid
     | .sub u => strNew u
 
-/-- `STRINGLIB(split_whitespace)`, split.h:53-99, from position `i` (`rest = str + i`), with
+/-- `STRINGLIB(split_whitespace)`, split.h:54-99, from position `i` (`rest = str + i`), with
 `maxcount` before the `maxcount--` of :66. `isSp` is `STRINGLIB_ISSPACE`, `Py_UNICODE_ISSPACE`
 for all four (asciilib.h:14, ucs1lib.h:14, ucs2lib.h:14, ucs4lib.h:14). -/
 def splitWsM (isSp : Nat → Bool) (exact : Bool) (len : Nat) (maxcount : Int) (i : Nat)
@@ -185,10 +186,10 @@ def splitWsM (isSp : Nat → Bool) (exact : Bool) (len : Nat) (maxcount : Int) (
       let j := i + (rest.length - (c :: cs).length)                     -- :70 `j = i`
       let w := c :: cs.takeWhile (fun x => !isSp x)                     -- :70-72
       let rest2 := cs.dropWhile (fun x => !isSp x)
-      if j = 0 ∧ rest2 = [] ∧ exact then [.whole]                       -- :74-80 (`i == str_len`)
+      if j = 0 ∧ rest2 = [] ∧ exact then [.whole]                       -- :73-81 (`i == str_len`)
       else .sub w :: splitWsM isSp exact len (maxcount - 1) (j + w.length) rest2  -- :82
   else
-    let r := rest.dropWhile isSp                                        -- :85-89
+    let r := rest.dropWhile isSp                                        -- :85-89 (`i < str_len`, skip)
     if r = [] then [] else [.sub r]                                     -- :90-91
 termination_by rest.length
 decreasing_by
@@ -196,7 +197,7 @@ decreasing_by
   have h2 := StrSearch.dropWhile_length_le isSp rest
   rw [h] at h2; simp at h2; omega
 
-/-- `STRINGLIB(rsplit_whitespace)`, split.h:192-240: the same scan from the right on the
+/-- `STRINGLIB(rsplit_whitespace)`, split.h:193-240: the same scan from the right on the
 reversed characters (`j == str_len - 1 && i < 0` at :213 is the piece covering everything), the
 pieces collected right to left and then `PyList_Reverse` (:233). -/
 def rsplitWsM (isSp : Nat → Bool) (exact : Bool) (maxcount : Int) (s : Str) : List Piece :=
@@ -210,28 +211,28 @@ order), then the `count == 0 && STRINGLIB_CHECK_EXACT(str_obj)` test (split.h:12
 def withWhole (exact : Bool) (pcs : List Str) : List Piece :=
   if pcs.length = 1 ∧ exact then [.whole] else pcs.map .sub
 
-/-- `STRINGLIB(split)`, split.h:144-190, with `split_char` (:101-142) for a one-character
+/-- `STRINGLIB(split)`, split.h:145-190, with `split_char` (:102-142) for a one-character
 separator. -/
 def stringlibSplitM (exact : Bool) (s sep : Str) (maxcount : Int) : Py (List Piece) :=
   if sep.length = 0 then .error (.valueError "empty separator")         -- :153-156
   else if sep.length = 1 then
-    .ok (withWhole exact (StrSearch.splitChar (sep.getD 0 0) maxcount s))  -- :157-158, :114-136
+    .ok (withWhole exact (StrSearch.splitChar (sep.getD 0 0) maxcount s))  -- :157-158, :114-135
   else .ok (withWhole exact (StrSearch.splitLoop sep maxcount s))       -- :164-183
 
-/-- `STRINGLIB(rsplit)`, split.h:286-333, with `rsplit_char` (:242-284); `PyList_Reverse` at
+/-- `STRINGLIB(rsplit)`, split.h:287-333, with `rsplit_char` (:243-284); `PyList_Reverse` at
 :277, :326. -/
 def stringlibRSplitM (exact : Bool) (s sep : Str) (maxcount : Int) : Py (List Piece) :=
   if sep.length = 0 then .error (.valueError "empty separator")         -- :295-298
   else if sep.length = 1 then
-    .ok (withWhole exact (StrSearch.rsplitCharLoop (sep.getD 0 0) maxcount s)).reverse  -- :299-300, :255-279
-  else .ok (withWhole exact (StrSearch.rsplitLoop sep maxcount s)).reverse  -- :306-327
+    .ok (withWhole exact (StrSearch.rsplitCharLoop (sep.getD 0 0) maxcount s)).reverse  -- :299-300, :255-275, :277
+  else .ok (withWhole exact (StrSearch.rsplitLoop sep maxcount s)).reverse  -- :306-324, :326
 
 /-- The default `maxcount` of a whitespace split, `(len1 - 1) / 2 + 1` in C division
-(:10345-10347, :10441-10443). -/
+(:10347-10349, :10440-10442). -/
 def wsMaxcount (len : Nat) (maxcount : Int) : Int :=
   if maxcount < 0 then Int.tdiv ((len : Int) - 1) 2 + 1 else maxcount
 
-/-- The default `maxcount` with a separator (:10374-10379, :10469-10474): `len1 / len2 + 1`,
+/-- The default `maxcount` with a separator (:10379-10384, :10471-10476): `len1 / len2 + 1`,
 `0` for an empty separator, and `len1` if the sum overflowed (it cannot: `len1 < PY_SSIZE_T_MAX`). -/
 def sepMaxcount (len1 len2 : Nat) (maxcount : Int) : Int :=
   if maxcount < 0 then
@@ -239,43 +240,45 @@ def sepMaxcount (len1 len2 : Nat) (maxcount : Int) : Int :=
     if m < 0 then len1 else m
   else maxcount
 
-/-- `split(self, substring, maxcount)`, :10334-10424 (`substring` `none` for `NULL`), or `rsplit`
-(:10426-10516) for `rev`. -/
+/-- `split(self, substring, maxcount)`, :10335-10424 (`substring` `none` for `NULL`), or `rsplit`
+(:10427-10516) for `rev`. -/
 def splitCore (rev : Bool) (sid : Nat) (stp : String) (s : Str) (sep : Option Str)
     (maxcount : Int) : Py (List TRes) := do
   let exact := stp == "str"
   match sep with
   | Option.none =>
-    let mc := wsMaxcount s.length maxcount                              -- :10345-10347
-    let ps := if rev then rsplitWsM isSpace exact mc s                  -- :10437-10462
-      else splitWsM isSpace exact s.length mc 0 s                       -- :10348-10370
+    let mc := wsMaxcount s.length maxcount                              -- :10347-10349, :10440-10442
+    let ps := if rev then rsplitWsM isSpace exact mc s                  -- :10443-10467
+      else splitWsM isSpace exact s.length mc 0 s                       -- :10350-10374
     return pieceObjs sid ps
   | some t =>
-    let mc := sepMaxcount s.length t.length maxcount                    -- :10374-10379
+    let mc := sepMaxcount s.length t.length maxcount                    -- :10377-10384, :10469-10476
     if (canonicalKind s).width < (canonicalKind t).width ∨ s.length < t.length then
-      return [.same sid]                                                -- :10380-10386
-    let ps ← if rev then stringlibRSplitM exact s t mc                  -- :10394-10418
+      return [.same sid]                                                -- :10385-10391, :10477-10483
+    -- :10392-10398 `unicode_askind` widens `sep` (values kept); :10400-10419, :10492-10511
+    let ps ← if rev then stringlibRSplitM exact s t mc
       else stringlibSplitM exact s t mc
     return pieceObjs sid ps
 
-/-- `split(self, substring, maxcount)`, :10334-10424. -/
+/-- `split(self, substring, maxcount)`, :10335-10424. -/
 def splitU := splitCore false
-/-- `rsplit(self, substring, maxcount)`, :10426-10516. -/
+/-- `rsplit(self, substring, maxcount)`, :10427-10516. -/
 def rsplitU := splitCore true
 
-/-- `ensure_unicode`, Include/internal/pycore_unicodeobject.h:96-105, of `sep` unless it is
+/-- `ensure_unicode` (unicodeobject.c:105, `_PyUnicode_EnsureUnicode`,
+Include/internal/pycore_unicodeobject.h:96-105) of `sep` unless it is
 `NULL` (`none`). -/
 def ensureSep : Option CObj → Py (Option Str)
   | Option.none => .ok Option.none
   | some o => do return some (← ensureUnicodeC o)
 
-/-- `PyUnicode_Split(s, sep, maxsplit)` (:12867-12874), or `PyUnicode_RSplit` (:13062-13069) for
+/-- `PyUnicode_Split(s, sep, maxsplit)` (:12868-12874), or `PyUnicode_RSplit` (:13063-13069) for
 `rev`. -/
 def pyUnicodeSplitCore (rev : Bool) (s : CObj) (sep : Option CObj) (maxsplit : Int) :
     Py (List TRes) := do
-  let _ ← ensureUnicodeC s                                              -- :12870
-  let t ← ensureSep sep                                                 -- :12870
-  match s with                                                          -- :12873
+  let _ ← ensureUnicodeC s                                              -- :12870, :13065
+  let t ← ensureSep sep                                                 -- :12870, :13065
+  match s with                                                          -- :12873, :13068
   | .str sid stp v => splitCore rev sid stp v t maxsplit
   | .other .. => .error (.typeError "unreachable")
 
@@ -283,9 +286,9 @@ def pyUnicodeSplit := pyUnicodeSplitCore false
 def pyUnicodeRSplit := pyUnicodeSplitCore true
 
 /-- `str.split(sep=None, maxsplit=-1)` (or `str.rsplit` for `rev`): the clinic wrapper
-(clinic/unicodeobject.c.h:1264-1323, :1390-1449; `maxsplit` by `_PyNumber_Index` and
-`PyLong_AsSsize_t`, :1305-1316) and `unicode_split_impl` (:12900-12913) or `unicode_rsplit_impl`
-(:13080-13093): `None` splits on whitespace, a `str` (any subclass) by itself, anything else is a
+(clinic/unicodeobject.c.h:1264-1331, :1390-1457; `maxsplit` by `_PyNumber_Index` and
+`PyLong_AsSsize_t`, :1314-1325, :1440-1451) and `unicode_split_impl` (:12901-12913) or
+`unicode_rsplit_impl` (:13081-13093): `None` splits on whitespace, a `str` (any subclass) by itself, anything else is a
 `TypeError` with `%.100s` of its type name. -/
 def unicodeSplitCore (rev : Bool) (sid : Nat) (stp : String) (s : Str) (sep : MArg)
     (maxsplit : Option Arg) : Py (List TRes) := do
@@ -293,9 +296,9 @@ def unicodeSplitCore (rev : Bool) (sid : Nat) (stp : String) (s : Str) (sep : MA
     | Option.none => pure (-1)
     | some a => argSsizeObj a
   match sep with
-  | .none => splitCore rev sid stp s Option.none m                     -- :12905-12906
-  | .str _ _ t => splitCore rev sid stp s (some t) m                    -- :12907-12908
-  | .other tp => throw (.typeError s!"must be str or None, not {tpCut 100 tp}")  -- :12910-12912
+  | .none => splitCore rev sid stp s Option.none m                     -- :12904-12905, :13084-13085
+  | .str _ _ t => splitCore rev sid stp s (some t) m                    -- :12906-12907, :13086-13087
+  | .other tp => throw (.typeError s!"must be str or None, not {tpCut 100 tp}")  -- :12909-12912, :13089-13092
 
 def unicodeSplit := unicodeSplitCore false
 def unicodeRSplit := unicodeSplitCore true
@@ -305,18 +308,20 @@ def unicodeRSplit := unicodeSplitCore true
 /-- `ascii_linebreak`, :436-461: LF, VT, FF, CR and the three separators U+001C-U+001E. -/
 def asciiLinebreak : List Nat := [10, 11, 12, 13, 28, 29, 30]
 
-/-- The characters `_PyUnicode_InitGlobalObjects` puts in `bloom_linebreak` (:14141-14159). -/
-def bloomChars : List Nat := [10, 11, 12, 13, 28, 29, 30, 0x85, 0x2028, 0x2029]
+/-- The characters `_init_global_state` puts in `bloom_linebreak` (:14145-14158): LF, CR, the
+three separators U+001C-U+001E, NEL, LS and PS (not VT and FF, which are below 128). -/
+def bloomChars : List Nat := [10, 13, 28, 29, 30, 0x85, 0x2028, 0x2029]
 
-/-- `BLOOM(bloom_linebreak, ch)`, :913-915: the bit `ch & 63` (a 64-bit `long`) of the mask
-`make_bloom_mask` (:921-951) sets from `bloomChars`. -/
+/-- `BLOOM(bloom_linebreak, ch)`, :913, :915: the bit `ch & 63` (`BLOOM_WIDTH` 64, an `unsigned long`)
+of the mask `make_bloom_mask` (:921-957) sets from `bloomChars`. -/
 def bloom (ch : Nat) : Bool := (bloomChars.map (· % 64)).contains (ch % 64)
 
-/-- `BLOOM_LINEBREAK(ch)`, :917-919, the `STRINGLIB_ISLINEBREAK` of all four instantiations. -/
+/-- `BLOOM_LINEBREAK(ch)`, :917-919, the `STRINGLIB_ISLINEBREAK` of all four instantiations
+(asciilib.h:15, ucs1lib.h:15, ucs2lib.h:15, ucs4lib.h:15). -/
 def bloomLinebreak (ch : Nat) : Bool :=
   if ch < 128 then asciiLinebreak.contains ch else bloom ch && isLinebreak ch
 
-/-- `STRINGLIB(splitlines)`, split.h:335-389, from position `j` (`rest = str + j`). -/
+/-- `STRINGLIB(splitlines)`, split.h:336-389, from position `j` (`rest = str + j`). -/
 def splitlinesM (exact keepends : Bool) (len : Nat) (j : Nat) (rest : Str) : List Piece :=
   if h : rest = [] then []                                              -- :356 `i < str_len`
   else
@@ -326,23 +331,23 @@ def splitlinesM (exact keepends : Bool) (len : Nat) (j : Nat) (rest : Str) : Lis
 termination_by rest.length
 decreasing_by exact StrSearch.lineBreak_snd_len bloomLinebreak keepends h
 
-/-- `PyUnicode_Splitlines(string, keepends)`, :10299-10332, on a `str`. -/
+/-- `PyUnicode_Splitlines(string, keepends)`, :10300-10332, on a `str`. -/
 def splitlinesCore (sid : Nat) (stp : String) (s : Str) (keepends : Bool) : List TRes :=
-  pieceObjs sid (splitlinesM (stp == "str") keepends s.length 0 s)    -- :10306-10329
+  pieceObjs sid (splitlinesM (stp == "str") keepends s.length 0 s)    -- :10307-10330
 
-/-- `PyUnicode_Splitlines(string, keepends)`, :10299-10332. -/
+/-- `PyUnicode_Splitlines(string, keepends)`, :10300-10332. -/
 def pyUnicodeSplitlines (string : CObj) (keepends : Int) : Py (List TRes) := do
   let _ ← ensureUnicodeC string                                         -- :10304-10305
   match string with
   | .str sid stp s => return splitlinesCore sid stp s (keepends != 0)   -- `if (keepends)`, split.h:370
   | .other .. => .error (.typeError "unreachable")
 
-/-- `str.splitlines(keepends=False)`: the clinic wrapper (clinic/unicodeobject.c.h:1474-1514;
-`keepends = PyObject_IsTrue(arg)`, whose outcome, a `__bool__`/`__len__` that answers or raises, is
-`truth`) and `unicode_splitlines_impl` (:13107-13112). -/
+/-- `str.splitlines(keepends=False)`: the clinic wrapper (clinic/unicodeobject.c.h:1474-1526;
+`keepends = PyObject_IsTrue(arg)`, :1517-1520, whose outcome, a `__bool__`/`__len__` that answers or
+raises, is `truth`) and `unicode_splitlines_impl` (:13108-13112). -/
 def unicodeSplitlines (sid : Nat) (stp : String) (s : Str) (truth : Option (Py Bool)) :
     Py (List TRes) := do
-  let k ← match truth with                                              -- clinic :1505-1508
+  let k ← match truth with                                              -- clinic :1507, :1514-1520
     | Option.none => pure false
     | some r => r
   return splitlinesCore sid stp s k                                     -- :13111

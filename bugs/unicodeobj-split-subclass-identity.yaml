@@ -1,0 +1,78 @@
+id: unicodeobj-split-subclass-identity
+title: "str.split/rsplit return a str subclass instance itself only when sep is longer or wider than it"
+priority: P5
+kind: twin-mismatch
+module: unicodeobject
+files: [Objects/unicodeobject.c, Objects/stringlib/split.h]
+functions: ["split", "rsplit", "unicode_split_impl", "unicode_rsplit_impl", "PyUnicode_Split", "PyUnicode_RSplit"]
+summary: |
+  When str.split/str.rsplit make no cut, the list's only item is self for an exact str and an
+  exact-str copy for a str subclass instance: every stringlib loop guards its "return self"
+  shortcut with STRINGLIB_CHECK_EXACT (split.h:74, :126, :174, :213, :266, :315). But split()
+  and rsplit() in unicodeobject.c first return [self] with no exactness check when the separator
+  is longer than self or needs a wider kind (:10385-10391, :10477-10483). So for
+  class S(str): pass, S('ab').split('abc') and S('ab').split('\U0001F600') hold the S instance,
+  while S('ab').split('x'), S('ab').split('xy'), S('ab').split() and S('ab').split('a', 0) hold
+  an exact str 'ab'. bytes.split and bytearray.split (same split.h, no shortcut) always return
+  exact bytes/bytearray pieces for a subclass instance.
+likelihood: |
+  Low. Only the type (and identity) of the single item changes, for a subclass instance and a
+  separator that cannot occur. Code that relies on split() pieces being exact str (type(x) is str,
+  or a subclass that carries state or overrides methods) sees a different type for the same kind
+  of "no split" result depending on the separator's length or kind.
+maybe_intended: |
+  Probably not. The "return self when nothing was split" optimization was added in bpo-1538
+  (gh-45879, 2007), where Guido van Rossum asked that self be returned only for an exact string
+  instance and a subclass be copied; the split.h loops still do that. The kind/length shortcut came
+  later with PEP 393 and omits the check. str.partition behaves differently again (it returns a
+  subclass self on every no-match path), so CPython has no single rule across methods; the docs do
+  not state the type of the pieces.
+reproducer: |
+  class S(str):
+      pass
+  s = S('ab')
+  r1 = s.split('abc')
+  r2 = s.split('x')
+  r3 = s.split()
+  r4 = s.rsplit('\U0001F600')
+  r5 = s.rsplit('x')
+  class B(bytes):
+      pass
+  b = B(b'ab')
+  r6 = b.split(b'abc')
+  print([type(r[0]).__name__ for r in (r1, r2, r3, r4, r5, r6)], r1[0] is s, r4[0] is s)
+  if (type(r1[0]) is S and r1[0] is s and type(r2[0]) is str and type(r3[0]) is str
+          and type(r4[0]) is S and type(r5[0]) is str and type(r6[0]) is bytes):
+      print('REPRODUCED unicodeobj-split-subclass-identity')
+expected: |
+  The same type for every no-cut result of a subclass instance: an exact str copy, as split.h
+  does for S('ab').split('x') and as bytes.split does for a bytes subclass.
+observed: |
+  ['S', 'str', 'str', 'S', 'str', 'bytes'] True True: the S instance itself for a separator longer
+  or wider than self, an exact str otherwise.
+tested: "REPRODUCED on python3 3.15.2; REPRODUCED on main (3.16.0a2+dev, ~/pf/vendor/cpython-main/python.exe)"
+promised_by: |
+  The implementation disagreeing with itself: split.h:74-80, :126-131, :174-179 (and :213, :266,
+  :315 for rsplit) return self only under STRINGLIB_CHECK_EXACT, the policy agreed in bpo-1538;
+  bytes.split/bytearray.split (Objects/bytesobject.c:1861-1881, Objects/bytearrayobject.c:1869-1899)
+  follow it on every path. Doc/library/stdtypes.rst (str.split) says only "Return a list of the
+  words in the string".
+cause: |
+  Objects/unicodeobject.c:10385-10391 (split) and :10477-10483 (rsplit):
+  `if (kind1 < kind2 || len1 < len2) { ... PyList_SET_ITEM(out, 0, Py_NewRef(self)); }`
+  with no PyUnicode_CheckExact(self).
+possible_fix: |
+  In both shortcuts, put `PyUnicode_CheckExact(self) ? Py_NewRef(self) : _PyUnicode_Copy(self)`
+  (or unicode_result_unchanged(self)) in the list instead of Py_NewRef(self).
+lean: |
+  unicodeSplitExact_proven / unicodeRSplitExact_proven (lean/PyLean/UnicodeObj/JrsSplit.lean) pin
+  both behaviours exactly; splitSubclassNoSelf_refuted refutes "a str subclass instance never comes
+  back itself from str.split" with S('ab').split('abc').
+duplicates:
+  issues:
+    - {number: 45879, state: closed, relation: related, reason: "bpo-1538, the 2007 change that made split return self when nothing is split, exact str only on review; not the later kind/length shortcut"}
+    - {number: 76022, state: open, relation: unrelated, reason: "collections.UserString methods returning plain str"}
+  queries: ["split subclass returns self", "str subclass split identity", "split returns subclass instance",
+            "split str subclass", "rsplit subclass", "partition subclass self", "split subclass exact",
+            "STRINGLIB_CHECK_EXACT", "unicode split subclass", "str split"]
+  bugforge: "no match in vendor/bugforge-results/README.md (only string.capwords mentions str subclasses)"

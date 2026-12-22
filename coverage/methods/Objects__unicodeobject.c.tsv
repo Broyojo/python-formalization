@@ -225,9 +225,9 @@ Objects/unicodeobject.c	10045	10209	_PyUnicode_JoinArray	_PyUnicode_JoinArray(Py
 Objects/unicodeobject.c	10212	10222	_PyUnicode_FastFill	_PyUnicode_FastFill(PyObject *unicode, Py_ssize_t start, Py_ssize_t length, Py_UCS4 fill_char)	modelled	unicodeobj-fastfill-exact	
 Objects/unicodeobject.c	10225	10255	PyUnicode_Fill	PyUnicode_Fill(PyObject *unicode, Py_ssize_t start, Py_ssize_t length, Py_UCS4 fill_char)	modelled	unicodeobj-fill-exact	
 Objects/unicodeobject.c	10258	10297	pad	pad(PyObject *self, Py_ssize_t left, Py_ssize_t right, Py_UCS4 fill)	modelled	unicodeobj-meth-pad-doc	
-Objects/unicodeobject.c	10300	10332	PyUnicode_Splitlines	PyUnicode_Splitlines(PyObject *string, int keepends)	todo		
+Objects/unicodeobject.c	10300	10332	PyUnicode_Splitlines	PyUnicode_Splitlines(PyObject *string, int keepends)	todo		awaiting re-review: unicodeobj-jrs-capi-splitlines-exact, unicodeobj-jrs-splitlines-exact
 Objects/unicodeobject.c	10335	10424	split	split(PyObject *self, PyObject *substring, Py_ssize_t maxcount)	modelled	strsearch-replace-split-join,strsearch-split-str-bytes	
-Objects/unicodeobject.c	10427	10516	rsplit	rsplit(PyObject *self, PyObject *substring, Py_ssize_t maxcount)	todo		review: Its only entry, SplitStrBytes, holds only for byte-valued strings, so the kind1 < kind2 shortcut (:10477) and every wide-kind input are never exercised; its pyFns also say 'str.rsplit', not this name.
+Objects/unicodeobject.c	10427	10516	rsplit	rsplit(PyObject *self, PyObject *substring, Py_ssize_t maxcount)	todo		awaiting re-review: unicodeobj-jrs-rsplit-exact, unicodeobj-jrs-capi-rsplit-exact
 Objects/unicodeobject.c	10519	10534	anylib_find	anylib_find(int kind, PyObject *str1, const void *buf1, Py_ssize_t len1, PyObject *str2, const void *buf2, Py_ssize_t len2, Py_ssize_t offset)	modelled	unicodeobj-srch-anylib-exact	
 Objects/unicodeobject.c	10537	10549	anylib_count	anylib_count(int kind, PyObject *sstr, const void* sbuf, Py_ssize_t slen, PyObject *str1, const void *buf1, Py_ssize_t len1, Py_ssize_t maxcount)	modelled	unicodeobj-srch-anylib-exact	
 Objects/unicodeobject.c	10552	10574	replace_1char_inplace	replace_1char_inplace(PyObject *u, Py_ssize_t pos, Py_UCS4 u1, Py_UCS4 u2, Py_ssize_t maxcount)	modelled	unicodeobj-replace-1char-exact	
@@ -292,15 +292,15 @@ Objects/unicodeobject.c	12707	12795	unicode_repr	unicode_repr(PyObject *unicode)
 Objects/unicodeobject.c	12808	12817	unicode_rfind_impl	unicode_rfind_impl(PyObject *str, PyObject *substr, Py_ssize_t start, Py_ssize_t end) /*[clinic end generated code: output=880b29f01dd014c8 input=2e67789533baf2f5]*/	modelled	unicodeobj-srch-find-impl-exact	
 Objects/unicodeobject.c	12830	12842	unicode_rindex_impl	unicode_rindex_impl(PyObject *str, PyObject *substr, Py_ssize_t start, Py_ssize_t end) /*[clinic end generated code: output=5f3aef124c867fe1 input=e29d446c8234c9d9]*/	modelled	unicodeobj-srch-find-impl-exact	
 Objects/unicodeobject.c	12858	12865	unicode_rjust_impl	unicode_rjust_impl(PyObject *self, Py_ssize_t width, Py_UCS4 fillchar) /*[clinic end generated code: output=804a1a57fbe8d5cf input=1256a8d659589907]*/	modelled	unicodeobj-meth-pad-args,unicodeobj-meth-pad-doc	
-Objects/unicodeobject.c	12868	12874	PyUnicode_Split	PyUnicode_Split(PyObject *s, PyObject *sep, Py_ssize_t maxsplit)	todo		
-Objects/unicodeobject.c	12901	12913	unicode_split_impl	unicode_split_impl(PyObject *self, PyObject *sep, Py_ssize_t maxsplit) /*[clinic end generated code: output=3a65b1db356948dc input=288cfd6bc8828f5a]*/	todo		
+Objects/unicodeobject.c	12868	12874	PyUnicode_Split	PyUnicode_Split(PyObject *s, PyObject *sep, Py_ssize_t maxsplit)	todo		awaiting re-review: unicodeobj-jrs-capi-split-exact
+Objects/unicodeobject.c	12901	12913	unicode_split_impl	unicode_split_impl(PyObject *self, PyObject *sep, Py_ssize_t maxsplit) /*[clinic end generated code: output=3a65b1db356948dc input=288cfd6bc8828f5a]*/	todo		awaiting re-review: unicodeobj-jrs-split-exact, unicodeobj-jrs-split-subclass-noself
 Objects/unicodeobject.c	12916	12964	PyUnicode_Partition	PyUnicode_Partition(PyObject *str_obj, PyObject *sep_obj)	modelled	unicodeobj-meth-partition-doc	
 Objects/unicodeobject.c	12968	13016	PyUnicode_RPartition	PyUnicode_RPartition(PyObject *str_obj, PyObject *sep_obj)	modelled	unicodeobj-meth-partition-doc	
 Objects/unicodeobject.c	13035	13039	unicode_partition	unicode_partition(PyObject *self, PyObject *sep) /*[clinic end generated code: output=e4ced7bd253ca3c4 input=e45faa8c26270cb1]*/	modelled	unicodeobj-meth-partition-doc	
 Objects/unicodeobject.c	13056	13060	unicode_rpartition	unicode_rpartition(PyObject *self, PyObject *sep) /*[clinic end generated code: output=1aa13cf1156572aa input=53a7f8cb19975b7c]*/	modelled	unicodeobj-meth-partition-doc	
-Objects/unicodeobject.c	13063	13069	PyUnicode_RSplit	PyUnicode_RSplit(PyObject *s, PyObject *sep, Py_ssize_t maxsplit)	todo		
-Objects/unicodeobject.c	13081	13093	unicode_rsplit_impl	unicode_rsplit_impl(PyObject *self, PyObject *sep, Py_ssize_t maxsplit) /*[clinic end generated code: output=c2b815c63bcabffc input=0f762e30d267fa83]*/	todo		
-Objects/unicodeobject.c	13108	13112	unicode_splitlines_impl	unicode_splitlines_impl(PyObject *self, int keepends) /*[clinic end generated code: output=f664dcdad153ec40 input=b45ea0f87645a06d]*/	todo		
+Objects/unicodeobject.c	13063	13069	PyUnicode_RSplit	PyUnicode_RSplit(PyObject *s, PyObject *sep, Py_ssize_t maxsplit)	todo		awaiting re-review: unicodeobj-jrs-capi-rsplit-exact
+Objects/unicodeobject.c	13081	13093	unicode_rsplit_impl	unicode_rsplit_impl(PyObject *self, PyObject *sep, Py_ssize_t maxsplit) /*[clinic end generated code: output=c2b815c63bcabffc input=0f762e30d267fa83]*/	todo		awaiting re-review: unicodeobj-jrs-rsplit-exact
+Objects/unicodeobject.c	13108	13112	unicode_splitlines_impl	unicode_splitlines_impl(PyObject *self, int keepends) /*[clinic end generated code: output=f664dcdad153ec40 input=b45ea0f87645a06d]*/	todo		awaiting re-review: unicodeobj-jrs-splitlines-exact
 Objects/unicodeobject.c	13115	13118	unicode_str	PyObject *unicode_str(PyObject *self)	modelled	unicodeobj-rtx-str-exact	
 Objects/unicodeobject.c	13128	13132	unicode_swapcase_impl	unicode_swapcase_impl(PyObject *self) /*[clinic end generated code: output=5d28966bf6d7b2af input=85bc39a9b4e8ee91]*/	modelled	unicodeobj-meth-case-doc	
 Objects/unicodeobject.c	13135	13171	unicode_maketrans_from_dict	unicode_maketrans_from_dict(PyObject *x, PyObject *newdict)	todo		
