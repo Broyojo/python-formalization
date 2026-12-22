@@ -7,7 +7,9 @@ cmtr: codecs.charmap_build / EncodingMap lookups and str.translate / PyUnicode_T
 scc: search (str.find/rfind/index/rindex/count, PyUnicode_Find/Count), comparison (unicode_compare,
 PyUnicode_Equal/Compare/CompareWithASCIIString/EqualToUTF8[AndSize]/RichCompare/Contains,
 _PyUnicode_Equal/_PyUnicode_EqualToASCIIString) over all kind pairs, through the methods, ctypes and
-_testlimitedcapi; PyUnicode_Concat/Append/AppendAndDel/Fill and str.replace of one character).
+_testlimitedcapi; PyUnicode_Concat/Append/AppendAndDel/Fill and str.replace of one character;
+rtx: s * n, str.expandtabs, str.__str__, str.__getnewargs__, str.__sizeof__ and
+str.isspace/isalpha/isalnum/istitle, see the rtx section).
 
 Strings and bytes travel as lists of ints, because JSON and Lean's `String` have
 no lone surrogates. A slice registers generators with `@gen(slice, weight)` and
@@ -7047,6 +7049,198 @@ def run_scc_repl1(c):
 
 
 # ==== end scc slice ====
+
+
+# ==== rtx slice (fn names rtx_*) ====
+# Run with UO_SLICE=rtx. unicode_repeat (operator.mul(s, n), PyNumber_Multiply/sequence_repeat),
+# unicode_expandtabs_impl (str.expandtabs through its clinic wrapper), unicode_str (str.__str__),
+# unicode_getnewargs, unicode_sizeof_impl (exact and subclass strings, before and after
+# PyUnicode_AsUTF8 caches the UTF-8), and str.isspace/isalpha/isalnum/istitle. Strings of every
+# kind (ASCII, Latin-1, UCS-2 with lone surrogates, astral), str subclass instances, repeat counts
+# at 0, 1, the Py_ssize_t limits and just past sys.maxsize // len (OverflowError) or at it
+# (PyUnicode_New's MemoryError), objects whose __index__ answers, raises or returns a non-int,
+# tab sizes at 0, negative, 1, INT_MAX, INT_MIN and past them, every line boundary and whitespace
+# character. A result is described by its code points, whether it is an exact str, whether it is
+# the argument itself, the empty-string singleton or the LATIN1 singleton, and its kind.
+
+class RtxStr(str):
+    pass
+
+
+RTX_ALPH = sorted(set(SCC_ALPH + [9, 10, 11, 12, 13, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x85, 0xa0,
+                                  0x1680, 0x2028, 0x2029, 0x3000, 0x200b, 0x30, 0x39, 0xb2, 0xbd,
+                                  0x660, 0x1d7ce, 0x2160, 0x1c5, 0x1f88, 0x3a3, 0x3c3, 0xdf, 0xaa,
+                                  0xba, 0x5d0, 0x4e00, 0x2d, 0x27, 0x5f, 0x2bb, 0x10400, 0x10428]))
+RTX_POOLS = {0: [c for c in RTX_ALPH if c < 128], 1: [c for c in RTX_ALPH if c < 256],
+             2: [c for c in RTX_ALPH if c < 65536], 4: RTX_ALPH}
+RTX_EMPTY = str()
+
+
+def rtx_str(rng, maxlen=8):
+    kind = rng.choice([0, 1, 2, 4])
+    pool = rng.sample(RTX_POOLS[kind], min(len(RTX_POOLS[kind]), rng.choice([1, 2, 3, 5, 40])))
+    if rng.random() < 0.3:
+        pool = pool + [9] * 3
+    return [rng.choice(pool) for _ in range(rng.choice([0, 1, 1, 2, rng.randint(0, maxlen)]))]
+
+
+def rtx_build(s, sub):
+    v = s_of(s)
+    return RtxStr(v) if sub else v
+
+
+def rtx_desc(r, x):
+    if not isinstance(r, str):
+        return {"other": True}
+    empty = r is RTX_EMPTY
+    lat = len(r) == 1 and ord(r) < 256 and r is chr(ord(r))
+    if empty or lat or r is x:
+        kind = 0 if r.isascii() else (1 if max(map(ord, r)) < 256 else
+                                      (2 if max(map(ord, r)) < 65536 else 4))
+    else:
+        kind = scc_kind(r)
+    return {"v": cps_of(r), "exact": type(r) is str, "same": r is x, "empty": empty,
+            "latin1": lat, "kind": kind}
+
+
+def rtx_arg(rng, ints):
+    r = rng.random()
+    if r < 0.8:
+        return {"t": "int", "v": rng.choice(ints)}
+    if r < 0.93:
+        mode = rng.choice(["ok", "ok", "raise", "bad"])
+        v = rng.choice(ints)
+        try:
+            res = {"ok": operator.index(MeIdx(mode, v))}
+        except Exception as e:
+            res = {"exc": type(e).__name__, "msg": str(e)}
+        return {"t": "index", "tp": "MeIdx", "r": res, "mode": mode, "v": v}
+    return {"t": "other", "tp": rng.choice(list(ME_OTHER))}
+
+
+@gen("rtx", 4)
+def gen_rtx_repeat(rng):
+    s = rtx_str(rng)
+    n = len(s)
+    ints = [-M - 1, -2 ** 63, -5, -1, 0, 1, 1, 2, 3, 7, rng.randint(0, 40), M, M + 1, 2 ** 64,
+            -2 ** 64]
+    if n:
+        ints += [M // n, M // n + 1, M // n + 2, M // n - 1]
+    n_arg = rtx_arg(rng, ints)
+    v = n_arg.get("v") if n_arg["t"] == "int" else (n_arg["r"].get("ok") if n_arg["t"] == "index" else None)
+    if v is not None and -M - 1 <= v <= M and n * v > SIZE_CAP and n * v <= M:
+        # only counts PyUnicode_New refuses at once stay in (no real allocation)
+        width = 1 if all(c < 256 for c in s) else (2 if all(c < 65536 for c in s) else 4)
+        struct = 40 if all(c < 128 for c in s) else 56
+        if n * v <= (M - struct) // width - 1:
+            return None
+    # n * s: list and bytes have their own sq_repeat, which PyNumber_Multiply tries first
+    return {"mod": "unicodeobj", "fn": "rtx_repeat", "s": s, "sub": rng.random() < 0.2,
+            "n": n_arg, "swap": n_arg["t"] != "other" and rng.random() < 0.2}
+
+
+@run("rtx_repeat")
+def run_rtx_repeat(c):
+    x = rtx_build(c["s"], c["sub"])
+    n = me_obj(c["n"])
+    # operator.mul is PyNumber_Multiply itself: a `x * n` site specialized to BINARY_OP_EXTEND
+    # converts n with PyLong_AsSsize_t instead (bugs/bytesobj-seq-repeat-specialized-overflow-message)
+    return rtx_desc(operator.mul(n, x) if c["swap"] else operator.mul(x, n), x)
+
+
+@gen("rtx", 4)
+def gen_rtx_expandtabs(rng):
+    s = rtx_str(rng, 12)
+    if rng.random() < 0.5:
+        s = [rng.choice([9, 9, 10, 13, 0x41, 0x20, 0x85, 0x2028, 0x1c, 0xe9, 0x100, 0x10000])
+             for _ in range(rng.randint(0, 12))]
+    ints = [-2 ** 31 - 1, -2 ** 31, -7, -1, 0, 1, 2, 3, 4, 5, 8, rng.randint(0, 17),
+            2 ** 31 - 1, 2 ** 31, M, 2 ** 64]
+    t = None if rng.random() < 0.15 else rtx_arg(rng, ints)
+    c = {"mod": "unicodeobj", "fn": "rtx_expandtabs", "s": s, "sub": rng.random() < 0.2,
+         "tabsize": t, "kw": rng.random() < 0.3}
+    return None if rtx_tab_huge(c) else c
+
+
+def rtx_tab_huge(c):
+    """A tab size that would really build a string of gigabytes."""
+    t = c["tabsize"]
+    v = t.get("v") if t and t["t"] == "int" else (t["r"].get("ok") if t and t["t"] == "index" else None)
+    return v is not None and 2 ** 16 < v <= 2 ** 31 - 1 and 9 in c["s"]
+
+
+@run("rtx_expandtabs")
+def run_rtx_expandtabs(c):
+    x = rtx_build(c["s"], c["sub"])
+    if c["tabsize"] is None:
+        r = x.expandtabs()
+    elif c["kw"]:
+        r = x.expandtabs(tabsize=me_obj(c["tabsize"]))
+    else:
+        r = x.expandtabs(me_obj(c["tabsize"]))
+    return rtx_desc(r, x)
+
+
+@gen("rtx", 2)
+def gen_rtx_str(rng):
+    return {"mod": "unicodeobj", "fn": "rtx_str", "s": rtx_str(rng), "sub": rng.random() < 0.5,
+            "op": rng.choice(["str", "getnewargs"])}
+
+
+@run("rtx_str")
+def run_rtx_str(c):
+    x = rtx_build(c["s"], c["sub"])
+    if c["op"] == "str":
+        return rtx_desc(str.__str__(x), x)
+    t = x.__getnewargs__()
+    assert type(t) is tuple and len(t) == 1
+    return rtx_desc(t[0], x)
+
+
+_RTX_ASUTF8 = ctypes.pythonapi.PyUnicode_AsUTF8AndSize
+_RTX_ASUTF8.restype = ctypes.c_void_p
+_RTX_ASUTF8.argtypes = [ctypes.py_object, ctypes.c_void_p]
+
+
+@gen("rtx", 2)
+def gen_rtx_sizeof(rng):
+    s = rtx_str(rng)
+    # a one-character Latin-1 str is the shared LATIN1 singleton, whose UTF-8 cache other code sets
+    if len(s) == 1 and 128 <= s[0] < 256:
+        s = s + [0x41]
+    return {"mod": "unicodeobj", "fn": "rtx_sizeof", "s": s, "sub": rng.random() < 0.4,
+            "asked": rng.random() < 0.5}
+
+
+@run("rtx_sizeof")
+def run_rtx_sizeof(c):
+    x = rtx_build(c["s"], c["sub"])
+    if c["asked"]:
+        try:
+            _RTX_ASUTF8(x, None)
+        except UnicodeEncodeError:
+            pass
+    return x.__sizeof__()
+
+
+@gen("rtx", 4)
+def gen_rtx_is(rng):
+    return {"mod": "unicodeobj", "fn": "rtx_is", "s": rtx_str(rng, 6),
+            "op": rng.choice(["isspace", "isalpha", "isalnum", "istitle"])}
+
+
+@run("rtx_is")
+def run_rtx_is(c):
+    return getattr(s_of(c["s"]), c["op"])()
+
+
+# the one-character shortcuts on all of Latin-1 and a sample above it, every predicate
+for _cp in list(range(256)) + [0x1c5, 0x1f88, 0x1680, 0x2028, 0x2029, 0x3000, 0x2160, 0x10400,
+                               0x10428, 0x1d7ce, 0x10ffff, 0xe0001]:
+    for _op in ["isspace", "isalpha", "isalnum", "istitle"]:
+        ONCE.append(("rtx", {"mod": "unicodeobj", "fn": "rtx_is", "s": [_cp], "op": _op}))
+
+# ==== end rtx slice ====
 
 
 active = [(w, f) for s, w, f in GENS if SLICE in (None, s)]
