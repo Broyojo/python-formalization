@@ -111,7 +111,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     if ← getBool j "unsigned" then encResult toJson (fromUnsignedNativeBytes bs flags)
     else encResult toJson (fromNativeBytes bs flags)
   | "true_div" =>
-    encResult (fun d : Cplx.Dbl => toJson d.bits) (trueDivide (← getLong j "a") (← getLong j "b"))
+    encResult (fun d : Binary64.F64 => toJson d.bits) (FloatConv.trueDivideF (← getLong j "a") (← getLong j "b"))
   | "as_double" => encResult (fun d : Binary64.F64 => toJson d.bits) (FloatConv.longFloat (← getLong j "a"))
   | "as_double_capi" =>
     let arg : FloatConv.Arg ← match ← getStr j "kind" with

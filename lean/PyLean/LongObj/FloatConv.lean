@@ -1,4 +1,5 @@
 import PyLean.LongObj.LongFloat
+import PyLean.LongObj.Binop
 import PyLean.Binary64.Exact
 
 /-!
@@ -142,5 +143,73 @@ def fromDouble (dval : F64) : Py Long :=
     match fromDoubleMag dval with
     | .error e => .error e
     | .ok v => .ok (if neg then v.flip else v)
+
+/-! ## `long_true_divide` -/
+
+/-- Step 2 of `long_true_divide`, longobject.c:4760-4801: `x = a << -shift` (:4763-4786, with the
+intermediate-overflow check and `long_alloc`) or `x = a >> shift` with `inexact` set when a bit
+shifted out is non-zero (:4787-4800); then `long_normalize(x)`. -/
+def tdShift (as : List Nat) (shift : Int) : Py (List Nat × Bool) :=
+  if shift ≤ 0 then
+    let n := (-shift).toNat
+    let sd := n / 30
+    if (as.length : Int) ≥ ssizeMax - 1 - sd then
+      .error (.overflowError "intermediate overflow during division")
+    else
+      match longAlloc (as.length + sd + 1) with
+      | .error e => .error e
+      | .ok _ =>
+        let (r, rem) := vLshiftGo (n % 30) as 0
+        .ok (normalize (List.replicate sd 0 ++ r ++ [rem]), false)
+  else
+    let n := shift.toNat
+    let sd := n / 30
+    match longAlloc (as.length - sd) with
+    | .error e => .error e
+    | .ok _ =>
+      let (z, rem) := vRshiftGo (n % 30) (as.drop sd)
+      .ok (normalize z, rem ≠ 0 ∨ stickyOf (as.take sd) 0 ≠ 0)
+
+/-- `long_true_divide(v, w)`, longobject.c:4607-4861, for two ints, on `Binary64.F64`. -/
+def trueDivideF (a b : Long) : Py F64 :=
+  let negate := a.neg != b.neg
+  if b.ds.length = 0 then .error (.zeroDivisionError "division by zero")
+  else if a.ds.length = 0 then .ok (F64.zero negate)
+  else if isSmallForDouble a.ds ∧ isSmallForDouble b.ds then
+    let result := F64.div (digitsToDouble a.ds) (digitsToDouble b.ds)
+    .ok (if negate then F64.neg result else result)
+  else
+    let diff0 : Int := (a.ds.length : Int) - b.ds.length
+    if diff0 > ssizeMax / 30 - 1 then .error divOverflow
+    else if diff0 < 1 - ssizeMax / 30 then .ok (F64.zero negate)
+    else
+      -- `bit_length_digit` (:966-973) is `_Py_bit_length`, `bitLength` here
+      let diff : Int := diff0 * 30 + bitLength (a.ds.getD (a.ds.length - 1) 0)
+        - bitLength (b.ds.getD (b.ds.length - 1) 0)
+      if diff > 1024 then .error divOverflow
+      else if diff < -1021 - 53 - 1 then .ok (F64.zero negate)
+      else
+        let shift : Int := max diff (-1021) - 53 - 2
+        match tdShift a.ds shift with
+        | .error e => .error e
+        | .ok (x, inexact) =>
+          match xDivB x b.ds inexact with
+          | .error e => .error e
+          | .ok (x, inexact) =>
+            let xBits := numBits ⟨false, x⟩
+            let extra := (max (xBits : Int) (-1021 - shift) - 53).toNat
+            let x := match x with
+              | d :: t => roundLow (d ||| (if inexact then 1 else 0)) extra :: t
+              | [] => []
+            let dx := digitsToDouble x
+            if shift + xBits ≥ 1024 ∧ (shift + xBits > 1024 ∨ F64.eq dx (F64.ldexp F64.one xBits))
+            then .error divOverflow
+            else
+              let result := F64.ldexp dx shift
+              .ok (if negate then F64.neg result else result)
+
+/-- The slot: `CHECK_BINOP` (:4615), `none` being `NotImplemented`. -/
+def trueDivideObj {α : Type} : Obj α → Obj α → Py (Option F64) := checkBinop trueDivideF
+
 
 end PyLean.LongObj.FloatConv
