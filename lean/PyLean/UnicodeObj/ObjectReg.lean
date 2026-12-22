@@ -10,6 +10,8 @@ import PyLean.UnicodeObj.ObjectAscii
 import PyLean.UnicodeObj.ObjectChunksUtf8
 import PyLean.UnicodeObj.ObjectEscapeErrors
 import PyLean.UnicodeObj.EscDoc
+import PyLean.UnicodeObj.RawDecDoc
+import PyLean.UnicodeObj.RawEncDoc
 
 /-! Registry entries of the object slice. -/
 
@@ -52,8 +54,20 @@ def objectEntries : List Entry := [
   { id := "unicodeobj-raw-escape-failures", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_PyUnicode_DecodeRawUnicodeEscapeStateful"]
     statement := "In raw_unicode_escape a backslash at the very end is itself, before anything but u or U it is itself and that byte, and truncated \\u and \\U and a value above U+10FFFF fail with their own reasons."
-    source := "unicodeobject.c:6971-7025"
+    source := "unicodeobject.c:6970-7027"
     status := .proven, prop := ``RawEscapeFailures, thm := some ``rawEscapeFailures_proven },
+  { id := "unicodeobj-raw-escape-decode-doc", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["_PyUnicode_DecodeRawUnicodeEscapeStateful", "PyUnicode_DecodeRawUnicodeEscape"]
+    statement := "For every byte string made of bytes other than backslash, \\u with 4 and \\U with 8 hex digits of either case (value up to U+10FFFF), a backslash before any other byte (kept, both bytes consumed), and, when final, a backslash as the last byte, raw_unicode_escape decoding returns the Latin-1 bytes, the code points and the kept backslashes, consumes the whole input, for every error handler."
+    source := "Doc/library/codecs.rst, raw_unicode_escape (Latin-1 with \\uXXXX and \\UXXXXXXXX for other code points); unicodeobject.c:6953-7047"
+    status := .proven, prop := ``RawDecDoc.RawEscapeDecodeDoc, thm := some ``RawDecDoc.rawEscapeDecodeDoc_proven
+    notes := "Answers the review (a decoder reading uXXXX to the wrong character passed the failure entries). RawDoc is stated over the bytes, digits from their value, independent of stepRawEscape. Wrong functions rejected by the theorem: \\u digits read in another order or as decimal; \\U accepted with 4 digits; \\\\u0041 read as A (the escaped backslash consumes the next byte); a final trailing backslash dropped. Smoke test on 3.15.2: 60000 random RawDoc inputs, final and not, equal to codecs.raw_unicode_escape_decode." },
+  { id := "unicodeobj-raw-escape-encode-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["PyUnicode_AsRawUnicodeEscapeString"]
+    statement := "PyUnicode_AsRawUnicodeEscapeString: an object that is not a str gives TypeError('bad argument type for built-in operation'); for every str, MemoryError exactly when it is not all Latin-1 and longer than PY_SSIZE_T_MAX / (2*kind + 2), and otherwise the bytes are its characters in order, each Latin-1 one as itself, each other one as \\u and 4 or (from U+10000) \\U and 8 lower-case hex digits whose value is the code point."
+    source := "Doc/library/codecs.rst, raw_unicode_escape; unicodeobject.c:7069-7131"
+    status := .proven, prop := ``RawEncDoc.RawEscapeEncodeExact, thm := some ``RawEncDoc.rawEscapeEncodeExact_proven
+    notes := "Answers the review (an encoder writing '?' above U+00FF satisfied the old spec). RawChar fixes each piece from the code point (digits as lower-case hex of the value, count by range), independently of rawEscapeChar. Wrong functions rejected: '?' for non-Latin-1; upper-case digits; \\U00000100 for a BMP character; \\x for U+0100..U+FFFF; escaping Latin-1 characters; accepting bytes. Smoke test on 3.15.2 through _testlimitedcapi.unicode_asrawunicodeescapestring: 60000 random strs (with lone surrogates) equal the per-character spec, and b'x' gives that TypeError. Scope: PyBytesWriter_Create's own allocation failure; canonical kind." },
   { id := "unicodeobj-escape-printable", pyFile := "Objects/unicodeobject.c"
     pyFns := ["PyUnicode_AsUnicodeEscapeString"]
     statement := "Every byte of s.encode('unicode_escape') is printable ASCII, for every string."
@@ -62,7 +76,7 @@ def objectEntries : List Entry := [
   { id := "unicodeobj-raw-escape-encode-spec", pyFile := "Objects/unicodeobject.c"
     pyFns := ["PyUnicode_AsRawUnicodeEscapeString"]
     statement := "raw_unicode_escape copies Latin-1 text unchanged, and writes every other character as printable ASCII."
-    source := "unicodeobject.c:7081-7127"
+    source := "unicodeobject.c:7081-7128"
     status := .proven, prop := ``RawEscapeEncodeSpec, thm := some ``rawEscapeEncodeSpec_proven },
   { id := "unicodeobj-codec-utf8-chunks", pyFile := "Objects/unicodeobject.c"
     pyFns := ["unicode_decode_utf8_impl"]
