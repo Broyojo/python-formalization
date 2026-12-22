@@ -10,7 +10,7 @@ summary: |
   sum(map(operator.mul, p, q)) and math.fsum(p) both return the finite 1.7976931348623155e+308
   (the exact sum, (2**53 - 2.5) * 2**971, rounds to the even neighbour (2**53 - 2) * 2**971).
   The float path keeps a triple-length total and only checks that the new hi is finite
-  (mathmodule.c:2283). The second tl_fma calls dl_sum(total.hi, pr.hi) = dl_sum(a, b) with
+  (mathmodule.c:2284). The second tl_fma calls dl_sum(total.hi, pr.hi) = dl_sum(a, b) with
   a = -3 * 2**970 and b = DBL_MAX: x = a + b is finite, but z = x - a is exactly DBL_MAX + 2**970,
   the overflow threshold, which rounds to inf; then x - z = -inf, a - (x - z) = inf, b - z = -inf
   and lo = inf + -inf = nan. The nan sits in lo and tiny, passes the isfinite(hi) check, and
@@ -48,9 +48,9 @@ promised_by: |
 cause: |
   Modules/mathmodule.c:105-113 (dl_sum): z = x - a can overflow when |a| < |b| and |a + b| is
   near DBL_MAX, though x = a + b is finite. :171-180 (tl_fma) passes that NaN into lo and tiny,
-  and :2283 only tests isfinite(new_flt_total.hi) before accepting the new total.
+  and :2284 only tests isfinite(new_flt_total.hi) before accepting the new total.
 possible_fix: |
-  Test the whole new total at :2283 (isfinite(hi) && isfinite(lo) && isfinite(tiny)), so the
+  Test the whole new total at :2284 (isfinite(hi) && isfinite(lo) && isfinite(tiny)), so the
   float path hands over to the generic path as it already does when hi overflows.
 duplicates:
   issues: []

@@ -25,8 +25,9 @@ open PyLean PyLean.Binary64 PyLean.Binary64.F64
 /-- `math.remainder(x, y)` on all floats: for finite `x` and finite nonzero `y` the exact IEEE
 remainder (`RemainderExact`); `ValueError('math domain error')` for a zero `y` with finite `x`
 and for an infinite `x` with non-NaN `y` (the C function returns a NaN from non-NaN arguments,
-:537-539 and :612-613, which `math_2` reports); a NaN `x` is returned (:606-608), else a NaN `y`
-(:609-611); and `x` for finite `x` and infinite `y` (:614-616), as Doc/library/math.rst documents
+:537-539 and `if (isinf(x)) return Py_NAN;` at :613-615, which `math_2` reports); a NaN `x` is
+returned (:607-609), else a NaN `y` (:610-612); and `x` for finite `x` and infinite `y`
+(`assert(isinf(y)); return x;` at :616-617), as Doc/library/math.rst documents
 ("remainder(x, math.inf) is x for any finite x, and remainder(x, 0) and remainder(math.inf, x)
 raise ValueError for any non-NaN x"). -/
 def RemainderWhole : Prop :=
@@ -166,8 +167,8 @@ theorem loghelperIntWhole_proven : LoghelperIntWhole := by
 
 /-- `_fsum_realloc(p, n, ps, m)` doubles the capacity `m`, and fails with
 `MemoryError('math.fsum partials')` exactly when `n >= 2m` or `2m >= PY_SSIZE_T_MAX / 8`
-(:1218-1236; a failing allocator is not modelled). Inside `math_fsum` it is called only when the
-partials fill the array (`n == m`, :1336), and the capacity never exceeds the number of items
+(:1219-1236; a failing allocator is not modelled). Inside `math_fsum` it is called only when the
+partials fill the array (`n >= m && _fsum_realloc(&p, n, ps, &m)`, :1340), and the capacity never exceeds the number of items
 seen (or the initial 32); so `fsum` over fewer than `2**59` items never raises that `MemoryError`
 itself (an item's `__float__` or the iterator may still raise any exception). -/
 def FsumReallocWhole : Prop :=
