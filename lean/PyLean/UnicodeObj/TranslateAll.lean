@@ -183,17 +183,16 @@ def trResume (m : Mapping) (H : TH) (input : Str) (fuel i collend : Nat) (rest o
   match H with
   | .ignore => translateLoopX (pureH m) H input fuel collend rest out hist th
   | .strict => .error (translateError input i collend)
-  | .missing name => .error (lookupError name)
-  | .custom cb => do
-    let (th', rep, newpos) ← translateCallback cb th input i collend
+  | .named name found => do
+    let (th', rep, newpos) ← translateCallErrorhandler name found th input i collend
     translateLoopX (pureH m) H input fuel newpos (input.drop newpos) (out ++ rep) hist th'
 
 /-- One round of `_PyUnicode_TranslateCharmap`'s loop (:9438-9492), for every table with no state,
 every handler and every history: a character that maps to characters writes them; one whose lookup
 raises is the result; one that maps to `None` starts a run, which takes every following character
 that maps to `None` (the first one after it whose lookup raises is the result), and then `ignore`
-goes on after the run, `strict` raises `UnicodeTranslateError` over the run, an unknown handler
-name raises `LookupError`, and any other handler is called once over the run and the loop resumes
+goes on after the run, `strict` raises `UnicodeTranslateError` over the run, a name with nothing
+registered raises `LookupError` (`translateLookupHandler`), and any other handler is called once over the run and the loop resumes
 where it says with its replacement written. -/
 def TranslateStep : Prop :=
   ∀ (m : Mapping) (H : TH) (input : Str) (fuel i ch : Nat) (cs out hist : List Nat)
@@ -295,8 +294,7 @@ theorem loop_hist (m : Mapping) (H : TH) (input : Str) : ∀ (fuel i : Nat) (res
               cases H with
               | ignore => exact ih ..
               | strict => rfl
-              | missing => rfl
-              | custom cb =>
+              | named name found =>
                 simp only
                 split
                 · rfl
@@ -749,18 +747,33 @@ theorem translateFastSlowAll_proven : TranslateFastSlowAll := by
 /-- `_PyUnicode_TranslateCharmap`, the whole function (:9388-9502): a NULL mapping is refused
 with `PyErr_BadArgument` before anything else, the empty string is returned as it is, the fast
 path is invisible (`TranslateFastSlowAll`), the loop ends with what it wrote, and each round of the general loop does what
-`TranslateStep` says, for every table with no state and every handler. -/
+`TranslateStep` says, for every table with no state and every handler; after a run, a name with
+nothing registered raises `LookupError` with the name as `%.400s` prints it (Python/codecs.c:658;
+see `cfmtS400_spec`), and `strict` raises `UnicodeTranslateError` over the run.
+
+Wrong functions this rejects (3.15.2): the untruncated or character-truncated name in the
+unknown-handler message (see `TranslateCallbackExact`); a handler lookup at entry rather than at
+the first run (`PyUnicode_Translate('abc', {}, b'nosuch')` returns `'abc'`); `strict` that skips
+the run collection (`'a\x01\x01b'` with `{1: None}` reports the run 1..3). -/
 def TranslateCharmapWhole : Prop :=
   (∀ (H : TH) (s : Str) (fuel : Nat),
     translateCharmapC none H s fuel = .error (.typeError "bad argument type for built-in operation")) ∧
   (∀ (m : MapH) (H : TH) (fuel : Nat), translateCharmapC (some m) H [] fuel = .ok []) ∧
   TranslateFastSlowAll ∧ TranslateStep ∧
   (∀ (m : Mapping) (H : TH) (input : Str) (fuel i : Nat) (out hist : List Nat) (th : List TransView),
-    translateLoopX (pureH m) H input (fuel + 1) i [] out hist th = .ok out)
+    translateLoopX (pureH m) H input (fuel + 1) i [] out hist th = .ok out) ∧
+  (∀ (m : Mapping) (input : Str) (fuel i collend : Nat) (rest out hist : List Nat)
+    (th : List TransView) (name : String),
+    trResume m (.named name none) input fuel i collend rest out hist th =
+      .error (.named "LookupError" s!"unknown error handler name '{cfmtS400 name}'")) ∧
+  (∀ (m : Mapping) (input : Str) (fuel i collend : Nat) (rest out hist : List Nat)
+    (th : List TransView),
+    trResume m .strict input fuel i collend rest out hist th = .error (translateError input i collend))
 
 theorem translateCharmapWhole_proven : TranslateCharmapWhole :=
   ⟨fun _ _ _ => rfl, fun _ _ _ => by simp [translateCharmapC, translateCharmapX],
-    translateFastSlowAll_proven, translateStep_proven, fun _ _ _ _ _ _ _ _ => rfl⟩
+    translateFastSlowAll_proven, translateStep_proven, fun _ _ _ _ _ _ _ _ => rfl,
+    fun _ _ _ _ _ _ _ _ _ _ => rfl, fun _ _ _ _ _ _ _ _ _ => rfl⟩
 
 /-- `PyUnicode_Translate(str, mapping, errors)` (:9505-9512): an object that is not a `str` is
 refused with `TypeError('must be str, not T')` before the mapping is looked at; otherwise, for
@@ -787,15 +800,33 @@ theorem pyUnicodeTranslateExact_proven : PyUnicodeTranslateExact := by
 /-! ## The handler call -/
 
 /-- `unicode_translate_call_errorhandler` (:9125-9174) with `make_translate_exception`
-(:9098-9118), for every handler and every history of calls: the handler sees the history with one
-more view (the string, the run, 'character maps to <undefined>'); what it raises comes through;
-anything but a `(str, int)` tuple is `TypeError('translating error handler must return (str, int)
-tuple')`; a position outside the C `Py_ssize_t` range is `OverflowError`; a position below `-len` or
-above `len` is `IndexError` naming the position after a negative one is counted from the end;
-otherwise the replacement and that position. -/
+(:9098-9118), for every handler name, every registry answer and every history of calls. With
+nothing registered under the name, `PyCodec_LookupError` (:9138-9142, Python/codecs.c:646-662)
+raises `LookupError("unknown error handler name '%.400s'")` (:658) before any exception object is
+made or anything is called, and what `%.400s` prints is the longest prefix of the name before its
+first NUL whose UTF-8 encoding fits in 400 bytes (`cfmtS400_spec`; a character straddling byte 400
+is dropped). Otherwise the handler found sees the history with one more view (the string, the run,
+'character maps to <undefined>'); what it raises comes through; anything but a `(str, int)` tuple
+is `TypeError('translating error handler must return (str, int) tuple')`; a position outside the C
+`Py_ssize_t` range is `OverflowError`; a position below `-len` or above `len` is `IndexError`
+naming the position after a negative one is counted from the end; otherwise the replacement and
+that position.
+
+Wrong functions this rejects, each checked on 3.15.2 through `PyUnicode_Translate`: the whole
+name in the message (a 401-byte ASCII name prints 400 bytes); 400 characters instead of 400 bytes
+(500 bytes of `é` print 200 characters); a cut at byte 400 that replaces a straddling character by
+U+FFFD (`'a'*399 + 'é'` prints `'a'*399`, no U+FFFD); a message ignoring the NUL (`'ab\0cd'` prints
+`ab`); a lookup done before the call regardless of `found` (a registered handler runs). -/
 def TranslateCallbackExact : Prop :=
-  ∀ (cb : TransCB) (hist : List TransView) (input : Str) (start stop : Nat),
-    translateCallback cb hist input start stop =
+  (∀ (name : String) (hist : List TransView) (input : Str) (start stop : Nat),
+    translateCallErrorhandler name none hist input start stop =
+      .error (.named "LookupError" s!"unknown error handler name '{cfmtS400 name}'")) ∧
+  (∀ name : String, ∃ k, (cfmtS400 name).toList = (name.toList.takeWhile (· ≠ '\x00')).take k ∧
+      utf8LenC ((name.toList.takeWhile (· ≠ '\x00')).take k) ≤ 400 ∧
+      (k ≥ (name.toList.takeWhile (· ≠ '\x00')).length ∨
+        400 < utf8LenC ((name.toList.takeWhile (· ≠ '\x00')).take (k + 1)))) ∧
+  ∀ (name : String) (cb : TransCB) (hist : List TransView) (input : Str) (start stop : Nat),
+    translateCallErrorhandler name (some cb) hist input start stop =
       match cb (hist ++ [{ object := input, start, stop, reason := "character maps to <undefined>" }]) with
       | .raises e => .error e
       | .bad => .error (.typeError "translating error handler must return (str, int) tuple")
@@ -811,8 +842,9 @@ def TranslateCallbackExact : Prop :=
             rep, if p < 0 then input.length - p.natAbs else p.toNat)
 
 theorem translateCallbackExact_proven : TranslateCallbackExact := by
-  intro cb hist input start stop
-  unfold translateCallback
+  refine ⟨fun _ _ _ _ _ => rfl, cfmtS400_spec, ?_⟩
+  intro name cb hist input start stop
+  unfold translateCallErrorhandler translateLookupHandler translateCallback
   simp only [bind, Except.bind]
   cases cb (hist ++ [{ object := input, start, stop, reason := "character maps to <undefined>" }]) with
   | raises e => rfl

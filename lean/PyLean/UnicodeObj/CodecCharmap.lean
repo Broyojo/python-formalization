@@ -76,7 +76,7 @@ inductive EMap where
 /-- A `memset`-to-`d` array updated at some indices. -/
 def fnSet (f : Nat → Nat) (i v : Nat) : Nat → Nat := fun j => if j = i then v else f j
 
-/-- The first loop of `PyUnicode_BuildEncodingMap`, unicodeobject.c:8584-8599:
+/-- The first loop of `PyUnicode_BuildEncodingMap`, unicodeobject.c:8585-8601:
 `(level1, level2, count2, count3, need_dict)`. -/
 def buildScan : List Nat → (Nat → Nat) → (Nat → Nat) → Nat → Nat → (Nat → Nat) × (Nat → Nat) × Nat × Nat × Bool
   | [], l1, l2, c2, c3 => (l1, l2, c2, c3, false)
@@ -90,7 +90,7 @@ def buildScan : List Nat → (Nat → Nat) → (Nat → Nat) → Nat → Nat →
       let (l2, c3) := if l2 k2 == 0xFF then (fnSet l2 k2 c3, c3 + 1) else (l2, c3)
       buildScan t l1 l2 c2 c3
 
-/-- The trie filling loop, unicodeobject.c:8642-8657: `(mlevel2, mlevel3, count3)`. -/
+/-- The trie filling loop, unicodeobject.c:8652-8666: `(mlevel2, mlevel3, count3)`. -/
 def trieFill (mlevel1 : Nat → Nat) : Nat → List Nat → (Nat → Nat) → (Nat → Nat) → Nat →
     (Nat → Nat) × (Nat → Nat) × Nat
   | _, [], m2, m3, c3 => (m2, m3, c3)

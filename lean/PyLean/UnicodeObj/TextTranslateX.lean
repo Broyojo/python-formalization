@@ -73,13 +73,21 @@ abbrev TransCB := List TransView → TransResp
 
 /-- The `errors` of `_PyUnicode_TranslateCharmap`. -/
 inductive TH where
+  /-- `errors` is `"ignore"`: tested with `strcmp` (:9423) and never looked up. -/
   | ignore
+  /-- `errors` is NULL or `"strict"` and the registry holds the built-in handler under `"strict"`
+  (`PyCodec_LookupError` looks NULL up as `"strict"`, Python/codecs.c:651-652):
+  `PyCodec_StrictErrors` raises the exception it is given (codecs.c:777-780). A re-registered
+  `"strict"` is `named "strict" (some cb)`. -/
   | strict
-  | custom (cb : TransCB)
-  /-- No handler of that name: `PyCodec_LookupError` (:9138-9142) fails at the first error. -/
-  | missing (name : String)
+  /-- Any other name. `found` is what the registry holds under `name` when `PyCodec_LookupError`
+  runs at the first error (:9138-9142), `none` if nothing. The handler found is kept in
+  `*errorHandler` and not looked up again, so one `found` serves every round. Scope: the name is
+  valid UTF-8 (a `String`), as every Python caller passes it; a C caller's invalid bytes make
+  `PyDict_GetItemStringRef` fail with `UnicodeDecodeError`, which is not modelled. -/
+  | named (name : String) (found : Option TransCB)
 
-/-- `unicode_translate_call_errorhandler`, unicodeobject.c:9125-9174, with
+/-- `unicode_translate_call_errorhandler` after the lookup, unicodeobject.c:9144-9173, with
 `make_translate_exception`, :9098-9118. -/
 def translateCallback (cb : TransCB) (hist : List TransView) (input : Str) (start stop : Nat) :
     Py (List TransView × Str × Nat) := do
@@ -95,6 +103,21 @@ def translateCallback (cb : TransCB) (hist : List TransView) (input : Str) (star
       .error (.indexError s!"position {newpos} from error handler out of bounds")
     else .ok (hist', rep, newpos.toNat)
 
+/-- The handler lookup of `unicode_translate_call_errorhandler`, :9138-9142:
+`PyCodec_LookupError(errors)` (Python/codecs.c:646-662), which raises
+`LookupError("unknown error handler name '%.400s'")` (:658) when nothing is registered. -/
+def translateLookupHandler (name : String) (found : Option TransCB) : Py TransCB :=
+  match found with
+  | some cb => .ok cb
+  | none => .error (lookupError name)
+
+/-- `unicode_translate_call_errorhandler`, unicodeobject.c:9125-9174: the lookup (:9138-9142), then
+the exception, the call and the checks of its result (`translateCallback`, :9144-9173). -/
+def translateCallErrorhandler (name : String) (found : Option TransCB) (hist : List TransView)
+    (input : Str) (start stop : Nat) : Py (List TransView × Str × Nat) := do
+  let cb ← translateLookupHandler name found
+  translateCallback cb hist input start stop
+
 /-- The outer `while (i<size)` of `_PyUnicode_TranslateCharmap`, unicodeobject.c:9438-9492. -/
 def translateLoopX (m : MapH) (H : TH) (input : Str) :
     Nat → Nat → List Nat → Str → List Nat → List TransView → Py Str
@@ -109,9 +132,8 @@ def translateLoopX (m : MapH) (H : TH) (input : Str) :
       match H with
       | .ignore => translateLoopX m H input fuel collend rest out hist' th
       | .strict => .error (translateError input i collend)
-      | .missing name => .error (lookupError name)
-      | .custom cb =>
-        let (th', rep, newpos) ← translateCallback cb th input i collend
+      | .named name found =>
+        let (th', rep, newpos) ← translateCallErrorhandler name found th input i collend
         translateLoopX m H input fuel newpos (input.drop newpos) (out ++ rep) hist' th'
 
 /-- `ignore = (errors != NULL && strcmp(errors, "ignore") == 0)`, unicodeobject.c:9423. -/

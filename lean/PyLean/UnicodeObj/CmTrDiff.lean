@@ -75,19 +75,20 @@ def getTH (j : Json) : Except String TH := do
   let name ← e.getStr?
   if name == "strict" then return .strict
   if name == "ignore" then return .ignore
-  if name == "replace" then return .custom replaceCB
-  if name == "backslashreplace" then return .custom backslashCB
+  if name == "replace" then return .named name (some replaceCB)
+  if name == "backslashreplace" then return .named name (some backslashCB)
   if ["xmlcharrefreplace", "namereplace", "surrogateescape", "surrogatepass"].contains name then
-    return .custom refuseCB
-  if name == "script" then return .custom (← getScript j)
-  return .missing name
+    return .named name (some refuseCB)
+  if name == "script" then return .named "uo_cmtr" (some (← getScript j))
+  return .named name none
 
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "cmtr_build" =>
     let table ← getSeq j "table"
     let probes ← getSeq j "probes"
-    match buildEncodingMapC table with
+    let arg : BuildArg := if (j.getObjValAs? String "arg").toOption == some "other" then .other else .str table
+    match buildEncodingMapC arg with
     | .error e => return encPy (fun (_ : Unit) => Json.null) (.error e)
     | .ok em =>
       let kind := match em with

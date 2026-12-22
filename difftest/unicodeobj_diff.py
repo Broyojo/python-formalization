@@ -1900,7 +1900,19 @@ def run_codec_charmap_encode(c):
 @run("codec_charmap_build")
 def run_codec_charmap_build(c):
     import codecs
-    m = codecs.charmap_build(s_of(c["table"]))
+    arg = c.get("arg", "str")
+    if arg == "other":
+        f = ctypes.pythonapi.PyUnicode_BuildEncodingMap
+        f.restype = ctypes.py_object
+        f.argtypes = [ctypes.py_object]
+        obj = {"int": 5, "bytes": bytes(c["table"][:3]) if all(x < 256 for x in c["table"][:3]) else b"x",
+               "none": None, "list": c["table"]}[c["obj"]]
+        f(obj)
+        raise AssertionError("PyUnicode_BuildEncodingMap accepted a non-str")
+    table = s_of(c["table"])
+    if arg == "sub":
+        table = CmtrStr(table)
+    m = codecs.charmap_build(table)
     return [[k, v] for k, v in m.items()] if isinstance(m, dict) else m.size()
 
 
@@ -6325,7 +6337,9 @@ def cmtr_table(rng):
         return []
     if r < 0.3:
         # many distinct rows (c >> 7): 253, 254 or 255 of them, around the dict fallback
-        nrows = rng.choice([253, 254, 254, 255, 255])
+        # or far more (300..511), so the 255-row threshold is crossed inside the first 256
+        # characters and the rest lies past the 256-character cut
+        nrows = rng.choice([253, 254, 254, 255, 255, 300, 400, 511])
         rows = rng.sample(range(1, 512), nrows)
         t = [0] + [k * 128 + rng.randrange(128) for k in rows]
         for _ in range(rng.choice([0, 0, 1, 2])):
@@ -6356,7 +6370,15 @@ def gen_cmtr_build(rng):
     probes = [rng.choice(pool) for _ in range(4)] + rng.sample(CMTR_CH, 4)
     probes += [rng.choice(pool) ^ rng.randrange(1, 128) for _ in range(2)]
     probes = [p for p in probes if 0 <= p <= 0x10ffff]
-    return {"mod": "unicodeobj", "fn": "cmtr_build", "table": t, "probes": probes}
+    c = {"mod": "unicodeobj", "fn": "cmtr_build", "table": t, "probes": probes}
+    r = rng.random()
+    if r < 0.08:
+        # PyUnicode_BuildEncodingMap through the C API with an object that is not a str
+        c["arg"] = "other"
+        c["obj"] = rng.choice(["int", "bytes", "none", "list"])
+    elif r < 0.16:
+        c["arg"] = "sub"  # a str subclass passes PyUnicode_Check
+    return c
 
 
 CMTR_TR_ALPH = [97, 98, 99, 32, 0, 127, 0xe9, 0x20ac, 0x1f600]
@@ -6406,7 +6428,10 @@ def gen_cmtr_tr(rng):
     c["arg"] = "str" if rng.random() < 0.95 else "int"
     c["null"] = rng.random() < 0.04
     c["errors"] = rng.choice([None, "strict", "ignore", "replace", "backslashreplace", "xmlcharrefreplace",
-                              "surrogateescape", "uo_no_such_handler", "script", "script", "script"])
+                              "surrogateescape", "uo_no_such_handler", "script", "script", "script",
+                              "long", "long"])
+    if c["errors"] == "long":
+        c["errors"] = cmtr_long_name(rng)
     script = []
     for _ in range(rng.randint(1, 4)):
         r = rng.random()
@@ -6420,6 +6445,29 @@ def gen_cmtr_tr(rng):
                            "rel": rel})
     c["script"] = script
     return c
+
+
+CMTR_NAME_CH = ["a", "\xe9", "\u20ac", "\U0001f600"]
+
+
+def cmtr_long_name(rng):
+    """An unregistered handler name of 399/400/401/1000 UTF-8 bytes, or one whose last character
+    straddles byte 400 (2, 3 or 4 bytes), or with a NUL (C cuts the name there)."""
+    r = rng.random()
+    if r < 0.4:
+        n = rng.choice([1, 398, 399, 400, 401, 402, 1000])
+        return "uo_" + "a" * (n - 3)
+    if r < 0.8:
+        wide = rng.choice(CMTR_NAME_CH[1:])
+        width = len(wide.encode())
+        start = rng.randint(400 - width + 1, 400)  # its bytes start..start+width-1 hold byte 400
+        if rng.random() < 0.3:
+            start = rng.choice([400 - width, 401])  # just fits, or just past
+        tail = "".join(rng.choice(CMTR_NAME_CH) for _ in range(rng.randint(0, 3)))
+        return "uo_" + "a" * (start - 1 - 3) + wide + tail
+    if r < 0.9:
+        return "".join(rng.choice(CMTR_NAME_CH) for _ in range(rng.randint(100, 400)))
+    return "uo_" + "a" * rng.choice([0, 5, 450]) + "\x00" + "b" * rng.choice([0, 500])
 
 
 def cmtr_conv(v):
@@ -6459,10 +6507,26 @@ def cmtr_mapping(c):
     return CmtrMapping(c["table"], c["missing"])
 
 
+class CmtrStr(str):
+    pass
+
+
 @run("cmtr_build")
 def run_cmtr_build(c):
     import codecs
-    m = codecs.charmap_build(s_of(c["table"]))
+    arg = c.get("arg", "str")
+    if arg == "other":
+        f = ctypes.pythonapi.PyUnicode_BuildEncodingMap
+        f.restype = ctypes.py_object
+        f.argtypes = [ctypes.py_object]
+        obj = {"int": 5, "bytes": bytes(c["table"][:3]) if all(x < 256 for x in c["table"][:3]) else b"x",
+               "none": None, "list": c["table"]}[c["obj"]]
+        f(obj)
+        raise AssertionError("PyUnicode_BuildEncodingMap accepted a non-str")
+    table = s_of(c["table"])
+    if arg == "sub":
+        table = CmtrStr(table)
+    m = codecs.charmap_build(table)
     kind = ["dict", [[k, v] for k, v in m.items()]] if isinstance(m, dict) else ["trie", m.size()]
     probes = [common.py_result(lambda p=p: list(codecs.charmap_encode(chr(p), "strict", m)[0]))
               for p in c["probes"]]

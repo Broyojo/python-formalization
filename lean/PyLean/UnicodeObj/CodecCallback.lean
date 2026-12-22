@@ -63,9 +63,69 @@ inductive DH where
   /-- No handler of that name: `PyCodec_LookupError` fails at the first error. -/
   | missing (name : String)
 
-/-- `PyCodec_LookupError`, Python/codecs.c, when nothing is registered. -/
+/-- `%.400s` of `PyErr_Format` on a C string, `unicode_fromformat_write_utf8`
+(Objects/unicodeobject.c:2623-2661): the bytes before the first NUL, at most 400 of them
+(:2633-2636); if all 400 were taken, an incomplete UTF-8 sequence at the end is cut off
+(:2637-2644), and the rest is decoded. A `String` holds only whole characters, so what is printed
+is the longest run of whole characters before the first NUL whose UTF-8 encoding fits in 400
+bytes: a character straddling byte 400 is dropped whole, not replaced by U+FFFD. -/
+def cfmtS400 (name : String) : String :=
+  String.ofList (go 400 name.toList)
+where
+  go : Nat → List Char → List Char
+    | _, [] => []
+    | room, c :: cs =>
+      if c = '\x00' then []
+      else if c.utf8Size ≤ room then c :: go (room - c.utf8Size) cs
+      else []
+
+/-- `PyCodec_LookupError`, Python/codecs.c:646-662, when nothing is registered under `name`:
+`LookupError("unknown error handler name '%.400s'")`, :658. -/
 def lookupError (name : String) : PyExc :=
-  .named "LookupError" s!"unknown error handler name '{name}'"
+  .named "LookupError" s!"unknown error handler name '{cfmtS400 name}'"
+
+/-- The UTF-8 length of a list of characters. -/
+def utf8LenC (cs : List Char) : Nat := (cs.map Char.utf8Size).sum
+
+/-- What `%.400s` prints, for every name: a prefix of the name before its first NUL, of at most
+400 UTF-8 bytes, and the longest one: either the whole of that part, or the next character would
+pass 400 bytes. -/
+theorem cfmtS400_spec (name : String) :
+    ∃ k, (cfmtS400 name).toList = (name.toList.takeWhile (· ≠ '\x00')).take k ∧
+      utf8LenC ((name.toList.takeWhile (· ≠ '\x00')).take k) ≤ 400 ∧
+      (k ≥ (name.toList.takeWhile (· ≠ '\x00')).length ∨
+        400 < utf8LenC ((name.toList.takeWhile (· ≠ '\x00')).take (k + 1))) := by
+  suffices h : ∀ (cs : List Char) (room : Nat), ∃ k, cfmtS400.go room cs = (cs.takeWhile (· ≠ '\x00')).take k ∧
+      utf8LenC ((cs.takeWhile (· ≠ '\x00')).take k) ≤ room ∧
+      (k ≥ (cs.takeWhile (· ≠ '\x00')).length ∨
+        room < utf8LenC ((cs.takeWhile (· ≠ '\x00')).take (k + 1))) by
+    obtain ⟨k, h1, h2, h3⟩ := h name.toList 400
+    exact ⟨k, by simp [cfmtS400, h1], h2, h3⟩
+  intro cs
+  induction cs with
+  | nil => intro room; exact ⟨0, by simp [cfmtS400.go], by simp [utf8LenC], by simp⟩
+  | cons c cs ih =>
+    intro room
+    by_cases h0 : c = '\x00'
+    · subst h0
+      exact ⟨0, by simp [cfmtS400.go], by simp [utf8LenC], by simp⟩
+    · by_cases hr : c.utf8Size ≤ room
+      · obtain ⟨k, h1, h2, h3⟩ := ih (room - c.utf8Size)
+        refine ⟨k + 1, ?_, ?_, ?_⟩
+        · simp [cfmtS400.go, h0, hr, h1]
+        · simp only [List.takeWhile_cons, h0, ne_eq, not_false_eq_true, decide_true, if_true,
+            List.take_succ_cons, utf8LenC, List.map_cons, List.sum_cons] at h2 ⊢
+          omega
+        · simp only [List.takeWhile_cons, h0, ne_eq, not_false_eq_true, decide_true, if_true,
+            List.length_cons, List.take_succ_cons, utf8LenC, List.map_cons, List.sum_cons] at h3 ⊢
+          omega
+      · refine ⟨0, ?_, by simp [utf8LenC], ?_⟩
+        · simp [cfmtS400.go, h0, hr]
+        · right
+          simp only [List.takeWhile_cons, h0, ne_eq, not_false_eq_true, decide_true, if_true,
+            Nat.zero_add, List.take_succ_cons, List.take_zero, utf8LenC, List.map_cons,
+            List.map_nil, List.sum_cons, List.sum_nil]
+          omega
 
 /-- The `n` conversion of `PyArg_ParseTuple`. It keeps its own error instead of the format's. -/
 def ssizeOfIndex (n : Int) : Py Int :=

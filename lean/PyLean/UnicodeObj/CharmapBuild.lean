@@ -8,32 +8,47 @@ import PyLean.UnicodeObj.CodecCharmap
 The mirror is `buildEncodingMap`, `encodingMapLookup` and `encodingMapSize` in CodecCharmap.lean.
 Here every result is pinned against the table itself, for every table:
 
-* the empty string is refused with `PyErr_BadArgument` (:8570-8573); `codecs.charmap_build` takes
-  only a `str` (its clinic converter), so that is the refusal Python reaches;
+* an object that is not a `str` (`!PyUnicode_Check`, so a `str` subclass passes) and the empty
+  string are refused with `PyErr_BadArgument`, `TypeError('bad argument type for built-in
+  operation')` (:8570-8573, Python/errors.c:804-810); `codecs.charmap_build` takes only a `str`
+  (its clinic converter refuses anything else first), so a non-`str` reaches this check only
+  through the C API;
 * the trie is built exactly when the first character is NUL, no later one is NUL or past the BMP,
-  and fewer than 255 distinct `c >> 7` rows (and `c >> 11` blocks) are used (:8580-8603);
+  and fewer than 255 distinct `c >> 7` rows (and `c >> 11` blocks) are used (:8583-8604);
 * the trie's lookup gives every character its last position in the first 256, U+FFFE and
-  characters not in the table nothing (:8642-8657, :8671-8699);
+  characters not in the table nothing (:8652-8666, :8671-8699);
 * `EncodingMap.size()` is `sizeof(struct encoding_map) - 1 = 63` plus 16 bytes a block and 128 a
   row: the distinct blocks and rows of the mapped characters, which is what was allocated
-  (:8626-8627), since the second count of rows (:8641-8654) equals the first;
+  (:8635-8636), since the second count of rows (:8651-8666) equals the first;
 * the dict fallback gives every character, U+FFFE included, its last position, with keys in order
-  of first appearance (:8605-8624).
+  of first appearance (:8606-8631).
 
 Wrong functions these reject (each checked on 3.15.2): a lookup without the `c == 0` test (NUL
 would be unmapped), a dict fallback that skips U+FFFE as the trie does, a fallback taken only for
 characters past the BMP (a NUL at position 2 would give a trie), a size counting U+FFFE's row,
-first positions instead of last ones for repeated characters.
+first positions instead of last ones for repeated characters; for the argument check, a
+`PyUnicode_CheckExact` test (a `str` subclass builds a map), the clinic's
+`argument must be str, not int` message for a non-`str` (the C check says `bad argument type for
+built-in operation`), and a fallback only above 255 rows (`count3 > 0xFF`; 255 rows give a dict).
 -/
 
 namespace PyLean.UnicodeObj.CmBuild
 
 open PyLean
 
-/-- `PyUnicode_BuildEncodingMap` with its refusal, unicodeobject.c:8570-8573. -/
-def buildEncodingMapC (string : Str) : Py EMap :=
-  if string = [] then .error (.typeError "bad argument type for built-in operation")
-  else .ok (buildEncodingMap string)
+/-- The argument of `PyUnicode_BuildEncodingMap`: a `str` (or an instance of a subclass, which
+`PyUnicode_Check` accepts) with its characters, or any other object. -/
+inductive BuildArg where
+  | str (s : Str)
+  | other
+
+/-- `PyUnicode_BuildEncodingMap` with its refusal, unicodeobject.c:8570-8573:
+`if (!PyUnicode_Check(string) || !PyUnicode_GET_LENGTH(string)) PyErr_BadArgument()`. -/
+def buildEncodingMapC : BuildArg → Py EMap
+  | .other => .error (.typeError "bad argument type for built-in operation")
+  | .str string =>
+    if string = [] then .error (.typeError "bad argument type for built-in operation")
+    else .ok (buildEncodingMap string)
 
 /-- The distinct `f c`, in order of first appearance after `S`, of the characters `c` that `skip`
 does not drop. -/
@@ -263,7 +278,7 @@ theorem scan_mono : ∀ (L : List Nat) (l1 l2 : Nat → Nat) (c2 c3 : Nat),
         exact ⟨Nat.le_trans (by omega) (scan_mono _ _ _ _ _).1,
           Nat.le_trans (by omega) (scan_mono _ _ _ _ _).2⟩
 
-/-- A NUL or a character past the BMP sets `need_dict`, :8586-8589. -/
+/-- A NUL or a character past the BMP sets `need_dict`, :8588-8591. -/
 theorem scan_bad : ∀ (L : List Nat) (l1 l2 : Nat → Nat) (c2 c3 : Nat),
     (∃ c ∈ L, ¬ (c ≠ 0 ∧ c ≤ 0xFFFF)) → (buildScan L l1 l2 c2 c3).2.2.2.2 = true
   | [], _, _, _, _, ⟨_, h, _⟩ => absurd h List.not_mem_nil
@@ -407,7 +422,7 @@ theorem fill_inv (B : List Nat) : ∀ (t P : List Nat) (m2 m3 : Nat → Nat) (c3
     generalize hS : firstSeen skipF d7 [] P = S at hcount hblk hrow hfree hfresh hcell hSl hsnoc
     have hSlen : S.length < 255 := by omega
     by_cases hf : x = 0xFFFE
-    · -- unmapped: skipped (:8646-8648)
+    · -- unmapped: skipped (:8655-8657)
       subst hf
       simp only [true_or, ite_true] at hsnoc
       refine ⟨m2, m3, c3, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
@@ -466,7 +481,7 @@ theorem fill_inv (B : List Nat) : ∀ (t P : List Nat) (m2 m3 : Nat → Nat) (c3
           rw [if_neg hcx, hi2, if_neg hne]
           dsimp only
           rw [hr, hi]
-      · -- a new row, numbered `count3` (:8651-8652)
+      · -- a new row, numbered `count3` (:8661-8662)
         have hfr := hfree (x / 128) hkB hkS
         rw [if_neg (by simp only [hf, false_or]; exact hkS)] at hsnoc
         refine ⟨fnSet m2 (rowIdx B (x / 128)) S.length,
@@ -633,7 +648,7 @@ theorem dictAssign_keys (d : List (Nat × Nat)) (k v : Nat) :
   · rw [if_neg hk, if_neg (fun m => hk (hiff.2 m))]
     simp
 
-/-- The dict fallback, :8605-8624: `dict[table[i]] = i` for `i` in order. -/
+/-- The dict fallback, :8606-8631: `dict[table[i]] = i` for `i` in order. -/
 theorem dict_fold (T : List Nat) : ∀ n, n ≤ T.length →
     (∀ c, ((List.range n).foldl (fun d i => dictAssign d (T.getD i 0) i) []).lookup c =
       lastIn 0 (T.take n) c) ∧
@@ -725,21 +740,23 @@ theorem trie_lookup (tl B : List Nat) (m2 m3 : Nat → Nat) (c3 : Nat)
 
 /-! ## The whole function -/
 
-/-- What keeps `PyUnicode_BuildEncodingMap` on the trie (:8580-8603): NUL first, no other NUL and
+/-- What keeps `PyUnicode_BuildEncodingMap` on the trie (:8583-8604): NUL first, no other NUL and
 nothing past the BMP after it, fewer than 255 blocks and rows. -/
 def trieFits (T : Str) : Prop :=
   T.headD 0 = 0 ∧ (∀ c ∈ T.tail, c ≠ 0 ∧ c ≤ 0xFFFF) ∧
     (firstSeen skipF d11 [] T.tail).length < 255 ∧ (firstSeen skipF d7 [] T.tail).length < 255
 
-/-- `codecs.charmap_build(table)` for every `str`: the empty one is refused; otherwise, of the first
+/-- `PyUnicode_BuildEncodingMap(obj)` for every argument: an object that is not a `str` and the
+empty `str` are refused with `TypeError('bad argument type for built-in operation')`; otherwise, of the first
 256 characters `T`, the trie is built exactly when `trieFits T`, and then its lookup gives every
 character but U+FFFE its last position in `T` (nothing if absent) and `EncodingMap.size()` is 63
 plus 16 per block and 128 per row of the mapped characters; otherwise the dict gives every character
 its last position, U+FFFE included, with keys in order of first appearance. -/
 def BuildEncodingMapExact : Prop :=
-  buildEncodingMapC [] = .error (.typeError "bad argument type for built-in operation") ∧
+  buildEncodingMapC .other = .error (.typeError "bad argument type for built-in operation") ∧
+  buildEncodingMapC (.str []) = .error (.typeError "bad argument type for built-in operation") ∧
   ∀ string : Str, string ≠ [] →
-    buildEncodingMapC string = .ok (buildEncodingMap string) ∧
+    buildEncodingMapC (.str string) = .ok (buildEncodingMap string) ∧
     match buildEncodingMap string with
     | .trie t => trieFits (string.take 256) ∧
         (∀ c, encodingMapLookup c t = if c = 0xFFFE then none else lastIn 0 (string.take 256) c) ∧
@@ -750,7 +767,7 @@ def BuildEncodingMapExact : Prop :=
         d.map (·.1) = firstSeen (fun _ => false) id [] (string.take 256)
 
 theorem buildEncodingMapExact_proven : BuildEncodingMapExact := by
-  refine ⟨by simp [buildEncodingMapC], fun string hne => ⟨by simp [buildEncodingMapC, hne], ?_⟩⟩
+  refine ⟨rfl, by simp [buildEncodingMapC], fun string hne => ⟨by simp [buildEncodingMapC, hne], ?_⟩⟩
   have hT : string.take 256 ≠ [] := by
     cases string with
     | nil => exact absurd rfl hne

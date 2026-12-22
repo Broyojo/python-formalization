@@ -169,7 +169,7 @@ def run (fn : String) (j : Json) : Except String Json := do
         match script[hist.length - 1]? with
         | some f => f ((hist.getLast?.map (·.stop)).getD 0)
         | none => .raises (.named "RuntimeError" "done")
-      return encPy encStr (translateCharmapX m (.custom cb) s fuel)
+      return encPy encStr (translateCharmapX m (.named "uo_tr" (some cb)) s fuel)
   | "text_translate" =>
     let d ← getTable j
     return encPy encStr (unicodeTranslate (← getSeq j "s") (dictMapping d))
