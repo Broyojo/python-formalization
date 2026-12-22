@@ -1,0 +1,79 @@
+id: typeobj-dict-lookup-probe-order
+title: "NOT FOR FILING: a dict lookup meets keys of one hash in probe order, not insertion order: a later key that reused a deleted slot is compared first (scope record, not a bug)"
+priority: P5
+kind: scope-record
+module: typeobj
+files: [Objects/dictobject.c]
+functions: ["compare_generic", "do_lookup", "find_empty_slot", "delitem_common"]
+summary: |
+  This record exists because the Lean entry `typeobj-dict-lookup-identity-insertion-order` is a
+  refutation. It puts a model correction on record; it is not a defect report.
+
+  The TypeObj model used to look a key up by scanning the dict's entries in insertion order. CPython
+  walks the index table along the hash's probe sequence (do_lookup), and a deleted entry leaves
+  DKIX_DUMMY in its slot, which find_empty_slot gives to the next key inserted along the same
+  sequence. So after d[a] = 1; d[c] = 3; del d[a]; d[e] = 4, with a, c and e of one hash, e sits in
+  a's old slot, before c's, and `c in d` runs e.__eq__(c) before finding c by identity. The entry
+  said that a key is found without running Python code when no entry inserted before it shares its
+  hash; c is the first entry, and e.__eq__ still runs. Review e24299de found the same model error
+  from the other side: hash 97 in an 8-slot table probes slot 1 twice, so CPython calls the stored
+  key's __eq__ twice where the insertion-order scan called it once.
+likelihood: |
+  Not a defect. Any dict with deletions and keys of equal hash shows it.
+maybe_intended: |
+  Yes: this is how open addressing works, and nothing promises insertion-order comparisons. Not to
+  be filed.
+reproducer: |
+  log = []
+  class K:
+      def __init__(self, name, h=1):
+          self.name = name
+          self.h = h
+      def __hash__(self):
+          return self.h
+      def __eq__(self, other):
+          log.append((self.name, other.name))
+          return False
+  a, c, e = K('a'), K('c'), K('e')
+  d = {}
+  d[a] = 1
+  d[c] = 3
+  del d[a]
+  d[e] = 4
+  log.clear()
+  found = c in d
+  reuse = list(log)
+  print([k.name for k in d], found, reuse)
+  d97 = {K('s', 97): 1}
+  log.clear()
+  found97 = K('q', 97) in d97
+  twice = list(log)
+  print(found97, twice)
+  if ([k.name for k in d] == ['c', 'e'] and found and reuse == [('e', 'c')]
+          and not found97 and twice == [('s', 'q'), ('s', 'q')]):
+      print('REPRODUCED typeobj-dict-lookup-probe-order')
+expected: |
+  (Within the old statement of the entry) `c in d` is True and runs no __eq__: c is the first
+  entry and no entry inserted before it shares its hash.
+observed: |
+  `c in d` is True after e.__eq__(c) ran once (log [('e', 'c')]): e took a's freed slot, which
+  comes first on the probe sequence of hash 1 (slots 1, 6, 7, ...). With hash 97 in an 8-slot
+  table, `K('q', 97) in d97` runs the stored key's __eq__ twice (slots 1, 1, 6, ...).
+tested: "REPRODUCED on python3 3.15.2 and on main (3.16.0a2+dev), checked 2026-12-22"
+promised_by: |
+  Nothing; recorded to put the model correction of the dict lookup on record.
+cause: |
+  Objects/dictobject.c:1082-1123 (do_lookup walks slots `i = mask & (i*5 + perturb + 1)`,
+  `perturb >>= 5`), :1846-1859 (find_empty_slot takes the first DKIX_EMPTY or DKIX_DUMMY slot),
+  :2883-2923 (delitem_common leaves DKIX_DUMMY).
+possible_fix: |
+  None needed; the model now walks the index table (lean/PyLean/TypeObj/DictTable.lean).
+lean: |
+  Refuted by dictProbeFindsIdenticalInsertionOrder_refuted (lean/PyLean/TypeObj/PropsDict.lean)
+  with reuseWorld, the table of the reproducer's dict, and an Rt whose comparisons log.
+  DictProbeFindsIdentical, entry typeobj-dict-lookup-identity, is what holds: probe order.
+duplicates:
+  issues: []
+  queries: ["dict lookup probe order eq called twice", "dict __eq__ called twice same hash",
+            "dict lookup deleted slot reused comparison order"]
+  bugforge: "not applicable (not a bug); no probe-order entry in vendor/bugforge-results/README.md"

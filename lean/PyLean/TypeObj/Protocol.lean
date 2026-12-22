@@ -136,65 +136,73 @@ def unicodeRichcompare (w : World) (a b : Val) (op : CmpOp) : Val :=
   | some x, some y => .bool (cmpInt (strCompare x.toList y.toList) 0 op)
   | _, _ => .notImpl
 
-/-- The hash of a str. CPython randomises it per process, so only equality of hashes can be
-observed. This is FNV-1a over the code points, kept away from the small ints of ordinary code. -/
-def strHash (t : String) : Int :=
-  let h := t.toList.foldl (fun (acc : Nat) c => ((acc ^^^ c.toNat) * 1099511628211) % 2 ^ 64)
-    14695981039346656037
-  ((h % 2 ^ 61 : Nat) : Int) + 2 ^ 61
+/-- `do_lookup(mp, dk, key, hash, compare_generic)`, `Objects/dictobject.c:1082-1123`, from slot
+`i` with `perturb`, on the keys object `ver` that the lookup started on. At each slot: an entry
+index goes to `compare_generic` (`:1182-1207`): the identical key matches; an entry of equal
+`me_hash` runs `PyObject_RichCompareBool(startkey, key, Py_EQ)`, whose error propagates
+(`DKIX_ERROR`), and afterwards the match counts only if `dk == mp->ma_keys && ep->me_key ==
+startkey`, else the lookup restarts (`DKIX_KEY_CHANGED`, `none` here); `DKIX_EMPTY` ends the
+lookup, absent (`some none`); `DKIX_DUMMY` and a different hash go on along the probe sequence.
+The table is read again at each slot: the comparison may have changed it in place. `some (some
+j)` is the found entry as its position among the live entries. An index with no live entry
+behind it, which no table of the model has (deletion leaves `DKIX_DUMMY`), is passed over.
 
-/-- The entries of the dict at `a`. -/
-def dictEntries (w : World) (a : Addr) : List (Val × Val) :=
-  match (w.objAt a).body with
-  | .dict es | .frozen es => es
-  | _ => []
-
-/-- `me_hash` of key `k` of the dict at `a`. A key with no record was stored by a C path of the
-model, and is an exact str. -/
-def storedHash (w : World) (a : Addr) (k : Val) : Int :=
-  match (w.objAt a).keyHashes.find? (·.1.is k), k with
-  | some (_, h), _ => h
-  | none, .str t => strHash t
-  | none, _ => 0
-
-/-- `_Py_dict_lookup`, `Objects/dictobject.c:1328`, through `compare_generic`, `:1182`: identity,
-then the stored hash, then `PyObject_RichCompareBool(startkey, key, Py_EQ)`, and a restart when
-the entry changed under the comparison (`:1121`). `some i` is the index of the entry.
-
-The model has no hash table, so it visits entries in insertion order. Only entries of equal hash
-can be compared, and those share a probe sequence in the same order, unless a deletion left a slot
-that a later key reused. C deletes in place, so deleting another entry during the comparison
-leaves `ep->me_key` alone; the list here closes the gap, so the entry is found again by identity,
-and only its removal restarts. A resize during the comparison also restarts C
-(`dk != mp->ma_keys`), which the model cannot see. -/
-def dictProbe (rt : Rt) (a : Addr) (key : Val) (hash : Int) : Nat → Nat → M (Option Nat)
-  | 0, _ => raise .fuel
-  | fuel + 1, i => do
+`unicodekeys_lookup_generic` (`compare_unicode_generic`, `:1126-1153`) has no identity test,
+which cannot matter (its key is not an exact `str`, every stored key is), and
+`unicodekeys_lookup_unicode` (`:1161-1179`) compares two exact strs without running Python code,
+which the `str` comparison of the model does not either. -/
+def doLookup (rt : Rt) (a : Addr) (key : Val) (hash : Int) (ver : Nat) :
+    Nat → Nat → Nat → M (Option (Option Nat))
+  | 0, _, _ => raise .fuel
+  | fuel + 1, i, perturb => do
     let w ← getW
-    match (dictEntries w a)[i]? with
-    | none => pure none
-    | some (k, _) =>
-      if k.is key then pure (some i)
-      else if storedHash w a k == hash then
-        let cmp ← richCompareBool rt k key .eq
-        let w ← getW
-        match (dictEntries w a).findIdx? (·.1.is k) with
-        | some j =>
-          if cmp then pure (some j) else dictProbe rt a key hash fuel (j + 1)
-        | none => dictProbe rt a key hash fuel 0
-      else dictProbe rt a key hash fuel (i + 1)
+    let t := dictKeysOf w a
+    let ix := t.slot i
+    let (i', p') := probeNext t.log2 i perturb
+    if ix ≥ 0 then
+      match (dictEntries w a)[t.livePos ix.toNat]? with
+      | none => doLookup rt a key hash ver fuel i' p'
+      | some (k, _) =>
+        if k.is key then pure (some (some (t.livePos ix.toNat)))
+        else if storedHash w a k == hash then
+          let cmp ← richCompareBool rt k key .eq
+          let w ← getW
+          let t' := dictKeysOf w a
+          if t'.ver == ver && t'.live.getD ix.toNat false then
+            if cmp then pure (some (some (t'.livePos ix.toNat)))
+            else doLookup rt a key hash ver fuel i' p'
+          else pure none
+        else doLookup rt a key hash ver fuel i' p'
+    else if ix == -1 then pure (some none)
+    else doLookup rt a key hash ver fuel i' p'
 
-/-- The loop of `dict_equal_lock_held`, `Objects/dictobject.c:4633`: for each entry of `a`, look
-its key up in `b` with the stored hash, then compare `aval` with `bval`. Both dicts are read again
-each time, because the comparisons can change them. -/
+/-- `_Py_dict_lookup`, `Objects/dictobject.c:1328-1390`: start on the current keys object at slot
+`hash & mask` (`start:`), and start again after `DKIX_KEY_CHANGED`. `some j` is the found entry,
+as its position among the live entries. -/
+def dictProbe (rt : Rt) (a : Addr) (key : Val) (hash : Int) : Nat → M (Option Nat)
+  | 0 => raise .fuel
+  | fuel + 1 => do
+    let t := dictKeysOf (← getW) a
+    match ← doLookup rt a key hash t.ver iterFuel (hashBits hash % t.size) (hashBits hash) with
+    | some r => pure r
+    | none => dictProbe rt a key hash fuel
+
+/-- The loop of `dict_equal_lock_held`, `Objects/dictobject.c:4632-4676`: for each entry index `i`
+of `a`'s current keys object (deleted entries skipped), look its key up in `b` with the stored
+hash, then compare `aval` with `bval`. Both dicts are read again each time, because the
+comparisons can change them. -/
 def dictEqualLoop (rt : Rt) (a b : Addr) : Nat → Nat → M Bool
   | 0, _ => raise .fuel
   | fuel + 1, i => do
     let w ← getW
-    match (dictEntries w a)[i]? with
+    let ta := dictKeysOf w a
+    if i ≥ ta.nentries then pure true
+    else if !(ta.live.getD i false) then dictEqualLoop rt a b fuel (i + 1)
+    else
+    match (dictEntries w a)[ta.livePos i]? with
     | none => pure true
     | some (k, aval) =>
-      match ← dictProbe rt b k (storedHash w a k) iterFuel 0 with
+      match ← dictProbe rt b k (storedHash w a k) iterFuel with
       | none => pure false
       | some j =>
         let w ← getW
@@ -1247,35 +1255,76 @@ def raiseWithNote {α : Type} (rt : Rt) (e : PyErr) (note : String) : M α := do
     | .exc c m _ => .exc c m (some x)
     | e => e)
 
-/-- `insertdict`, `Objects/dictobject.c:2001`, with a known hash: an existing entry keeps its key
-and takes the value; otherwise the pair goes at the end with its hash recorded. -/
+/-- The table side of storing a new key `k` of hash `h` in the dict at `addr`:
+`insert_to_emptydict` on `Py_EMPTY_KEYS`, else `insert_combined_dict`, `Objects/dictobject.c:1868-1909`,
+whose resizes refuse a size of `2 ** 64` slots or more with `PyErr_NoMemory()` (`dictresize`,
+`:2162-2165`). The pair goes at the end of the entries with its hash recorded. -/
+def dictInsertNew (addr : Addr) (k : Val) (h : Int) (v : Val) : M Unit := do
+  let o := (← getW).objAt addr
+  let t := objTable o
+  if !t.isEmptyKeys && ((t.unicode && !isExactStr k) || t.usable ≤ 0) &&
+      growthLog2 (objLiveHashes o).length ≥ 64 then
+    raiseC B.MemoryError ""
+  modObj addr fun o =>
+    match o.body with
+    | .dict es =>
+      { o with body := .dict (es ++ [(k, v)]), keyHashes := (k, h) :: o.keyHashes,
+               table := some ((objTable o).insertNew (objLiveHashes o) (hashBits h) (isExactStr k)) }
+    | body => { o with body := body }
+
+/-- `insertdict`, `Objects/dictobject.c:2001-2048`, with a known hash, on a combined table: the
+lookup (`_Py_dict_lookup`, which can run `__eq__`); an existing entry keeps its key and takes the
+value (`replace_value`); otherwise `insert_combined_dict`. -/
 def dictInsert (rt : Rt) (addr : Addr) (k : Val) (h : Int) (v : Val) : M Unit := do
-  match ← dictProbe rt addr k h iterFuel 0 with
+  match ← dictProbe rt addr k h iterFuel with
   | some i =>
     modObj addr fun o =>
       match o.body with
       | .dict es => { o with body := .dict (es.modify i fun e => (e.1, v)) }
       | body => { o with body := body }
-  | none =>
-    modObj addr fun o =>
-      match o.body with
-      | .dict es =>
-        { o with body := .dict (es ++ [(k, v)]), keyHashes := (k, h) :: o.keyHashes }
-      | body => { o with body := body }
+  | none => dictInsertNew addr k h v
 
-/-- `setitem_lock_held` on the dict at `addr`: hash the key, then `insertdict`. -/
+/-- `setitem_take2_lock_held_known_hash`, `Objects/dictobject.c:2734-2746`: `insert_to_emptydict`
+without a lookup on `Py_EMPTY_KEYS`, else `insertdict`. -/
+def dictSetKnownHash (rt : Rt) (addr : Addr) (k : Val) (h : Int) (v : Val) : M Unit := do
+  if (dictKeysOf (← getW) addr).isEmptyKeys then dictInsertNew addr k h v
+  else dictInsert rt addr k h v
+
+/-- `setitem_lock_held` (and `PyDict_SetItem`) on the dict at `addr`: hash the key, then
+`setitem_take2_lock_held_known_hash`. -/
 def dictSetAt (rt : Rt) (addr : Addr) (k v : Val) : M Unit := do
   let h ← dictHashKey rt k
-  dictInsert rt addr k h v
+  dictSetKnownHash rt addr k h v
 
-/-- The loop of `dict_dict_merge`, `Objects/dictobject.c:4223`: `_PyDict_Next` over `other`, each
-pair through `insertdict` with its stored hash, which can run `__eq__`, and that can change
-`other`. -/
+/-- `delitem_common(mp, hash, ix, old_value)`, `Objects/dictobject.c:2883-2923`, on the dict at
+`addr` for the live entry at position `j`, found by a lookup with hash `h`: `lookdict_index` finds
+its slot, which becomes `DKIX_DUMMY`, and the entry loses its key. -/
+def dictDelAt (addr : Addr) (j : Nat) (h : Int) : M Unit := do
+  let t := dictKeysOf (← getW) addr
+  match t.entryOfPos j with
+  | none => gap%
+  | some ix =>
+    match t.delete (hashBits h) ix with
+    | none => gap%
+    | some t' =>
+      modObj addr fun ob =>
+        match ob.body with
+        | .dict es => { ob with body := .dict (es.eraseIdx j), table := some t' }
+        | body => { ob with body := body }
+
+/-- The loop of `dict_dict_merge`, `Objects/dictobject.c:4214-4256`: `_PyDict_Next` over the
+entry indices of `other`'s current keys object (deleted entries skipped), each pair through
+`insertdict` with its stored hash, which can run `__eq__`, and that can change `other`; a change
+of `other`'s size stops the loop (`:4249-4253`). -/
 def dictDictMergeLoop (rt : Rt) (addr other : Addr) (orig : Nat) : Nat → Nat → M Unit
   | 0, _ => raise .fuel
   | fuel + 1, i => do
     let w ← getW
-    match (dictEntries w other)[i]? with
+    let t := dictKeysOf w other
+    if i ≥ t.nentries then pure ()
+    else if !(t.live.getD i false) then dictDictMergeLoop rt addr other orig fuel (i + 1)
+    else
+    match (dictEntries w other)[t.livePos i]? with
     | none => pure ()
     | some (k, v) =>
       dictInsert rt addr k (storedHash w other k) v
@@ -1283,17 +1332,30 @@ def dictDictMergeLoop (rt : Rt) (addr other : Addr) (orig : Nat) : Nat → Nat �
       if (dictEntries w other).length != orig then runtimeErr "dict mutated during update"
       dictDictMergeLoop rt addr other orig fuel (i + 1)
 
-/-- `dict_dict_merge`, `Objects/dictobject.c:4170`. An empty target takes a clone of the table,
-which C does only for a clean `other` (`:4187`); the model has no table to test that on, and the
-difference shows only for keys of equal hash. -/
+/-- `dict_dict_merge`, `Objects/dictobject.c:4170-4257`, with `override` 1. An empty target takes a
+clone of `other`'s keys object when `other` has no deleted entry and is either of minimal size
+or more than a third full (`:4179-4199`, `clone_combined_dict_keys`); otherwise one resize to
+`estimate_log2_keysize(used + other used)` when `other` would not fit (`:4204-4211`), then the
+loop. -/
 def dictDictMerge (rt : Rt) (addr other : Addr) : M Unit := do
   let w ← getW
   let es := dictEntries w other
   if other == addr || es.isEmpty then pure ()
-  else if (dictEntries w addr).isEmpty then
+  else
+  let tm := dictKeysOf w addr
+  let tother := dictKeysOf w other
+  if (dictEntries w addr).isEmpty && tother.used == tother.nentries &&
+      (tother.log2 == 3 || usableFraction (tother.size / 2) < tother.used) then
     let hashes := (w.objAt other).keyHashes
-    modObj addr fun o => { o with body := .dict es, keyHashes := hashes }
-  else dictDictMergeLoop rt addr other es.length iterFuel 0
+    modObj addr fun o => { o with body := .dict es, keyHashes := hashes,
+                                  table := some { tother with ver := (objTable o).ver + 1 } }
+  else
+    if usableFraction tm.size < es.length then
+      let n := estimateLog2Keysize ((dictEntries w addr).length + es.length)
+      if n ≥ 64 then raiseC B.MemoryError ""
+      modObj addr fun o =>
+        { o with table := some ((objTable o).resize n tother.unicode (objLiveHashes o)) }
+    dictDictMergeLoop rt addr other es.length iterFuel 0
 
 /-- `PySequence_Fast(v, "object is not iterable")`, `Objects/abstract.c`: an exact list or tuple
 is used as it is, and only a `TypeError` from `PyObject_GetIter` is replaced. -/
@@ -1374,13 +1436,24 @@ def dictUpdateArg (rt : Rt) (addr : Addr) (x : Val) : M Unit := do
       let it ← rt.getIter x
       mergeSeq2Loop rt addr it iterFuel 0
 
-/-- `PyDict_Copy`, `Objects/dictobject.c:4549`, with `copy_lock_held_untracked`, `:4433`: an empty
-dict copies to a new one and runs nothing, whatever its type overrides. Otherwise a fresh dict is
+/-- `PyDict_Copy`, `Objects/dictobject.c:4549`, with `copy_lock_held_untracked`, `:4433-4546`: an
+empty dict copies to a new one and runs nothing, whatever its type overrides. A dict whose type
+keeps `dict`'s `tp_iter` and that is at least two thirds live (`:4489-4527`) gets a clone of its
+keys object (`clone_combined_dict_keys`), which runs nothing either. Otherwise a fresh dict is
 filled by `dict_merge`, which sees an overridden `tp_iter`. -/
 def dictCopy (rt : Rt) (x : Val) : M Addr := do
   let w ← getW
+  if ((anyDictOf w x).getD []).isEmpty then
+    return ← allocCell (.val { cls := B.dict, body := .dict [] })
+  match x with
+  | .obj xa =>
+    let t := dictKeysOf w xa
+    if slotOf w (typeOf w x) .tp_iter == some (.c .dict) && t.used ≥ (t.nentries * 2) / 3 then
+      let o := w.objAt xa
+      return ← allocCell (.val { cls := B.dict, body := .dict (dictEntries w xa),
+                                 keyHashes := o.keyHashes, table := some { t with ver := 1 } })
+  | _ => pure ()
   let d ← allocCell (.val { cls := B.dict, body := .dict [] })
-  if ((anyDictOf w x).getD []).isEmpty then return d
   dictMerge rt d x
   pure d
 
@@ -2337,7 +2410,7 @@ def callMpSubscript (rt : Rt) (f : SlotFn) (o key : Val) : M Val := do
     let h ← dictHashKey rt key
     let found ← match o with
       | .obj a =>
-        match ← dictProbe rt a key h iterFuel 0 with
+        match ← dictProbe rt a key h iterFuel with
         | some i =>
           let w ← getW
           pure (((dictEntries w a)[i]?).map (·.2))
@@ -2417,19 +2490,15 @@ def callAssSubscript (rt : Rt) (f : SlotFn) (o key : Val) (value : Option Val) :
     | none => let _ ← vectorcallMethod rt "__delitem__" [o, key]
     | some v => let _ ← vectorcallMethod rt "__setitem__" [o, key, v]
   | .c .dict =>
-    -- `_PyDict_StoreSubscript`, `Objects/dictobject.c:3797`, then `insertdict` or `PyDict_DelItem`.
+    -- `_PyDict_StoreSubscript`, `Objects/dictobject.c:3797`: `PyDict_SetItem` or `PyDict_DelItem`.
     let h ← dictHashKey rt key
     match o with
     | .obj a =>
       match value with
-      | some v => dictInsert rt a key h v
+      | some v => dictSetKnownHash rt a key h v
       | none =>
-        match ← dictProbe rt a key h iterFuel 0 with
-        | some i =>
-          modObj a fun ob =>
-            match ob.body with
-            | .dict es => { ob with body := .dict (es.eraseIdx i) }
-            | body => { ob with body := body }
+        match ← dictProbe rt a key h iterFuel with
+        | some i => dictDelAt a i h
         | none =>
           let x ← alloc B.KeyError (.exc { args := [key] })
           raise (.exc B.KeyError "" (some x))
@@ -2811,7 +2880,7 @@ def callContains (rt : Rt) (f : SlotFn) (seq ob : Val) : M Bool := do
     -- `PyDict_Contains`, `Objects/dictobject.c:5248`.
     let h ← dictHashKey rt ob
     match seq with
-    | .obj a => pure (← dictProbe rt a ob h iterFuel 0).isSome
+    | .obj a => pure (← dictProbe rt a ob h iterFuel).isSome
     | _ => gap%
   | .c .mappingproxy =>
     -- `mappingproxy_contains`, `Objects/descrobject.c:1089`: `PyDict_Contains` on an exact
@@ -2823,7 +2892,7 @@ def callContains (rt : Rt) (f : SlotFn) (seq ob : Val) : M Bool := do
     match payloadOf w seq with
     | some (.seqIter (some (.obj d)) _) =>
       let h ← dictHashKey rt ob
-      pure (← dictProbe rt d ob h iterFuel 0).isSome
+      pure (← dictProbe rt d ob h iterFuel).isSome
     | _ => gap%
   | .c .str =>
     match strOf w ob with

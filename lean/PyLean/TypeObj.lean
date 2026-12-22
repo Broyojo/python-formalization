@@ -322,7 +322,7 @@ def abstractEntries : List Entry := [
     "PyMapping_GetOptionalItem: an exact dict or frozendict goes to PyDict_GetItemRef, where the hash's exact TypeError becomes 'cannot use '%T' as a dict key (%S)' (frozendict key for a frozendict) and every other exception propagates, a KeyError included; anything else is PyObject_GetItem with a KeyError (or subclass) cleared into 0 and every other exception propagated."
     "abstract.c:209-225; dictobject.c:2442-2460, :2565-2581"
     ``MappingGetOptionalItemExact ``mappingGetOptionalItemExact_proven
-    "Wrong functions rejected on 3.15.2 (ctypes, out-parameter as (rc, value)): every exception swallowed (a __getitem__ raising ValueError propagates); exact KeyError only (a KeyError subclass is cleared to (0, None)); KeyError swallowed on the dict path too (a key whose __hash__ raises KeyError propagates from {1: 2}); the fast path for dict subclasses (a dict subclass's __getitem__ answers 'sub'); one message for both dict kinds ('frozendict key'). _PyMapping_GetOptionalItem2 is a repackaging wrapper of this row (excluded).",
+    "Wrong functions rejected on 3.15.2 (ctypes, out-parameter as (rc, value)): every exception swallowed (a __getitem__ raising ValueError propagates); exact KeyError only (a KeyError subclass is cleared to (0, None)); KeyError swallowed on the dict path too (a key whose __hash__ raises KeyError propagates from {1: 2}); the fast path for dict subclasses (a dict subclass's __getitem__ answers 'sub'); one message for both dict kinds ('frozendict key'). _PyMapping_GetOptionalItem2 is a repackaging wrapper of this row (excluded). The lookup the dict path states (dictProbe) walks the index table in probe order since review e24299de: a stored key of hash 97 in an 8-slot table is compared twice, as on 3.15.2.",
   p "abstract-mapping-string-exact" ab ["PyMapping_GetItemString", "PyMapping_GetOptionalItemString", "PyMapping_SetItemString", "PyObject_DelItemString"]
     "PyMapping_GetItemString, PyMapping_GetOptionalItemString, PyMapping_SetItemString, PyObject_DelItemString: a NULL key (or object, for DelItemString) is null_error; the key is PyUnicode_FromString(key), whose UnicodeDecodeError propagates before anything else runs; then PyObject_GetItem, PyMapping_GetOptionalItem, PyObject_SetItem or PyObject_DelItem with that str in the world the decoding left."
     "abstract.c:2308-2359, :304-319"
@@ -619,7 +619,8 @@ def entries : List Entry := [
   p "typeobj-getstate-default-exact" ty ["object_getstate_default"]
     "For an instance: with required, a variable-size type, then an oversized basicsize, raise the exact 'cannot pickle' TypeErrors; the state is None or the __dict__; slot names come from _PyType_GetSlotNames (exceptions propagate); with no slot names the state is returned, otherwise each name in turn is read with PyObject_GetOptionalAttr (a non-str name raising 'attribute name must be string, not '%.200s'', an exception propagating, a missing attribute skipped) and a found value stored under the name object by PyDict_SetItem, a resized __slotnames__ raising the RuntimeError, and the result is the state, or (state, slots) when any was set; with getters that leave __slotnames__'s length alone the loop is the rounds 0..n-1 in order, the first exception ending it."
     "typeobject.c:7979-8101"
-    ``GetstateDefaultAll ``getstateDefaultAll_proven,
+    ``GetstateDefaultAll ``getstateDefaultAll_proven
+    (notes := "Since the dict model carries its index table (review e24299de), the store round states the slots dict it starts from as fresh from PyDict_New (Py_EMPTY_KEYS, typeobject.c:8035), and its result as insert_to_emptydict's table."),
   -- metaclass
   p "typeobj-metaclass-winner" ty ["_PyType_CalculateMetaclass"]
     "Under a reflexive transitive subtype order, the winner is a subclass of the given metaclass and of the metaclass of every base."
@@ -1390,12 +1391,27 @@ def entries : List Entry := [
     ``ListInitClearsFirst ``listInitClearsFirst_proven,
   p "typeobj-dict-lookup-other-hash" "Objects/dictobject.c" ["compare_generic", "dictkeys_generic_lookup"]
     "A key that is no entry and shares no entry's hash is reported absent and no comparison runs, for every __eq__."
-    "dictobject.c:1187-1206"
-    ``DictProbeSkipsOtherHashes ``dictProbeSkipsOtherHashes_proven,
+    "dictobject.c:1082-1123, 1187-1206"
+    ``DictProbeSkipsOtherHashes ``dictProbeSkipsOtherHashes_proven
+    (notes := "Restated over the index table (DictTable.lean) after review e24299de found the insertion-order scan unfaithful: the hypothesis that the walk ends is now that the hash's probe sequence meets a DKIX_EMPTY slot within the model's step bound (the invariant that ends do_lookup's for (;;)), instead of a count of entries. A lookup that compared every entry, or every slot's entry, would run __eq__ and change the world."),
   p "typeobj-dict-lookup-identity" "Objects/dictobject.c" ["compare_generic", "dictkeys_generic_lookup"]
-    "A key object already in the dict is found without running Python code when no earlier entry shares its hash."
-    "dictobject.c:1187"
-    ``DictProbeFindsIdentical ``dictProbeFindsIdentical_proven,
+    "A key object already in the dict is found without running Python code when every slot before its own on its hash's probe sequence is DKIX_DUMMY or holds an entry that is neither the key nor of its hash."
+    "dictobject.c:1082-1123, 1187"
+    ``DictProbeFindsIdentical ``dictProbeFindsIdentical_proven
+    (notes := "Restated over the probe order of the table; the insertion-order reading is refuted (typeobj-dict-lookup-identity-insertion-order). A lookup that scanned entries in insertion order, or compared before testing identity, would run __eq__ and fail."),
+  p "typeobj-dict-lookup-compare-raises" "Objects/dictobject.c" ["compare_generic", "dictkeys_generic_lookup"]
+    "When every slot before slot s on the hash's probe sequence is passed over and slot s holds an entry of the key's hash that is not the key, the lookup compares that entry with the key, and an exception from the comparison is the lookup's, with the world the comparison left, for every __eq__."
+    "dictobject.c:1082-1123, 1191-1197"
+    ``DictProbeFirstCompareRaises ``dictProbeFirstCompareRaises_proven
+    (notes := "Pins that the comparison runs and in probe order: a lookup that tested identity only, or met the entries in insertion order, would not raise this exception."),
+  { id := "typeobj-dict-lookup-identity-insertion-order", pyFile := "Objects/dictobject.c"
+    pyFns := ["compare_generic", "dictkeys_generic_lookup"]
+    statement := "A key object already in the dict is found without running Python code when no entry inserted before it is the key or shares its hash."
+    source := "the earlier statement of typeobj-dict-lookup-identity, which read 'earlier' as insertion order"
+    status := .refuted, prop := ``DictProbeFindsIdenticalInsertionOrder,
+    thm := some ``dictProbeFindsIdenticalInsertionOrder_refuted,
+    bug := some "typeobj-dict-lookup-probe-order"
+    notes := "Model correction, not a CPython defect: d[a]=1; d[c]=3; del d[a]; d[e]=4 with a, c, e of one hash puts e in a's freed slot, before c's on the probe sequence, so c in d runs e.__eq__(c) first. The scope record bugs/typeobj-dict-lookup-probe-order.yaml reproduces it." },
   p "typeobj-reduce-newargs-validated" ty ["_PyObject_GetNewArguments"]
     "Whatever __getnewargs_ex__ returned, only a pair of a tuple and a dict is accepted, and nothing else happens."
     "typeobject.c:8164-8200"

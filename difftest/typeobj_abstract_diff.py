@@ -646,10 +646,11 @@ def fam_capi_map(g):
     excs = ["KeyError", "KE", "TypeError", "TE", "ValueError", "IndexError"]
     # A key whose __hash__ and __eq__ log, answer oddly or raise.
     kb = [meth(g, "__hash__", "Hk.__hash__", ["s"],
-               # Not 0: hash("") is 0 in CPython and an opaque value in the model. Below 32, so
-               # the probe sequence of a small table never meets the same entry twice (97 does:
-               # CPython then calls __eq__ twice, which the model's insertion-order scan cannot).
-               ret_or_raise(g, "Hk.__hash__", [lit(1), lit(13), lit(5)], p_raise=0.3,
+               # Not 0: hash("") is 0 in CPython and an opaque value in the model. 97, 33, 225
+               # and 105 make the probe sequence of an 8-slot table visit a slot twice, so a
+               # lookup can run the same stored key's __eq__ twice.
+               ret_or_raise(g, "Hk.__hash__", [lit(1), lit(13), lit(5), lit(97), lit(33),
+                                               lit(225), lit(105)], p_raise=0.3,
                             excs=["TypeError", "TE", "KeyError", "ValueError"])),
           meth(g, "__eq__", "Hk.__eq__", ["s", "o"],
                ret_or_raise(g, "Hk.__eq__", [lit(True), lit(False), lit(0), lit("y")],
@@ -714,7 +715,15 @@ def fam_capi_map(g):
     g.main.append(["def", "_kf", "_kf", {"pos": [], "posonly": 0, "kwonly": [], "varargs": None,
                                          "varkw": None, "defaults": [], "kwdefaults": []},
                    g.code([["log", "_kf"], ["ret", ["list", [lit("i")]]]])])
-    dct = lambda: ["dict", [[lit("a"), lit(1)], [lit(2), lit("b")], [call(name("Hk")), lit(3)]]]
+    # Several Hk keys of one hash: inserting the later ones compares them with the earlier, and
+    # a lookup meets them in probe order, some twice. No str key next to them: a str's hash is
+    # randomised per process, so the slot it takes, and the slots the Hk keys then get, cannot
+    # be reproduced.
+    dct = lambda: r.choice([
+        ["dict", [[lit(7), lit(1)], [lit(2), lit("b")], [call(name("Hk")), lit(3)]]],
+        ["dict", [[lit(4), lit(1)], [call(name("Hk")), lit(3)], [call(name("Hk")), lit(4)]]],
+        ["dict", [[call(name("Hk")), lit(3)], [lit(1), lit(2)], [call(name("Hk")), lit(4)],
+                  [call(name("Hk")), lit(5)]]]])
     frz = lambda: call(name("frozendict"), ["dict", [[lit("a"), lit(1)], [lit(3), lit("c")]]])
     objs = [lambda: name("m"), dct, frz, lambda: ["list", [lit(1), lit(2)]],
             lambda: ["tuple", [lit(4)]], lambda: lit("ab"), lambda: lit(3), lambda: NONE,

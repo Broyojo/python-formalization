@@ -114,7 +114,7 @@ a key of the same hash runs its `__eq__`. -/
 def kwdefaultLookup (rt : Rt) (d : Val) (name : Name) : M (Option Val) := do
   match d with
   | .obj a =>
-    match ← dictProbe rt a (.str name) (strHash name) iterFuel 0 with
+    match ← dictProbe rt a (.str name) (strHash name) iterFuel with
     | some i =>
       let w ← getW
       pure (((dictEntries w a)[i]?).map (·.2))

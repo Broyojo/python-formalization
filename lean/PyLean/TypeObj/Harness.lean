@@ -160,7 +160,9 @@ def ibinopE (rt : Rt) (op : BinOpE) (a b : Val) : M Val :=
 def storeGlobal (env : Env) (n : Name) (v : Val) : M Unit :=
   modObj env.globals fun o =>
     match o.body with
-    | .dict es => { o with body := .dict (dictSetEntry es (.str n) v) }
+    | .dict es =>
+      if es.any (·.1.is (.str n)) then { o with body := .dict (dictSetEntry es (.str n) v) }
+      else objDictAppend o es (.str n) v
     | _ => o
 
 /-- `LOAD_NAME`/`LOAD_GLOBAL`. -/
@@ -295,9 +297,20 @@ mutual
         let xs ← evalList env rt fr fuel es
         alloc B.list (.list xs)
       | .dictE es => do
-        -- `key, value, key, value`, then `BUILD_MAP`, which stores them in order.
+        -- `key, value, key, value`, then `BUILD_MAP n` (`_PyDict_FromItems`,
+        -- `Objects/dictobject.c:2342-2377`), which presizes the dict (`dict_new_presized`) and
+        -- stores the pairs in order. From 16 pairs on, `codegen_subdict` (`Python/codegen.c:3587`)
+        -- emits `BUILD_MAP 0` and one `MAP_ADD` per pair instead, into `PyDict_New()`; past 17 it
+        -- splits the display into chunks merged with `DICT_UPDATE`, which the model leaves out.
         let xs ← evalList env rt fr fuel (es.flatMap fun (k, v) => [k, v])
-        let d ← allocCell (.val { cls := B.dict, body := .dict [] })
+        if es.length > 17 then gap%
+        let rec keysOf : List Val → List Val
+          | k :: _ :: rest => k :: keysOf rest
+          | _ => []
+        let table := if es.length ≤ 15 then
+            some (presizedTable es.length ((keysOf xs).all isExactStr))
+          else none
+        let d ← allocCell (.val { cls := B.dict, body := .dict [], table := table })
         let rec store : List Val → M Unit
           | k :: v :: rest => do
             dictSetAt rt d k v

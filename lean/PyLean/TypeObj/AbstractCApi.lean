@@ -129,7 +129,7 @@ def anyDictHashKey (rt : Rt) (frozen : Bool) (key : Val) : M Int := do
 then `_Py_dict_lookup` (`dictProbe`, which calls `__eq__`), `none` for a missing key. -/
 def dictGetItemRef (rt : Rt) (a : Addr) (frozen : Bool) (key : Val) : M (Option Val) := do
   let h ← anyDictHashKey rt frozen key
-  match ← dictProbe rt a key h iterFuel 0 with
+  match ← dictProbe rt a key h iterFuel with
   | some i =>
     let w ← getW
     pure (((dictEntries w a)[i]?).map (·.2))

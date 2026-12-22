@@ -400,15 +400,17 @@ theorem objectSetClassAll_proven : ObjectSetClassAll := by
 /-! ## One round of the slot loop of `object_getstate_default` -/
 
 theorem dictSetAt_empty (rt : Rt) (a : Addr) (k v : Val) (hsh : Int) (w w1 : World) (o : Obj)
-    (hh : rt.hash k w = .ok hsh w1) (ho : w1.get a = .val o) (hb : o.body = .dict []) :
+    (hh : rt.hash k w = .ok hsh w1) (ho : w1.get a = .val o) (hb : o.body = .dict [])
+    (ht : (objTable o).isEmptyKeys = true) :
     dictSetAt rt a k v w =
-      .ok () (w1.setCell a (.val { o with body := .dict [(k, v)], keyHashes := (k, hsh) :: o.keyHashes })) := by
-  have hd : dictEntries w1 a = [] := by
-    simp [dictEntries, World.objAt, ho, hb]
-  have hp : dictProbe rt a k hsh iterFuel 0 w1 = .ok none w1 := by
-    rw [show iterFuel = 99999 + 1 from rfl, dictProbe]
-    simp [hd]
-  simp [dictSetAt, dictHashKey, hh, dictInsert, hp, modObj, ho, hb]
+      .ok () (w1.setCell a (.val { o with
+        body := .dict [(k, v)]
+        keyHashes := (k, hsh) :: o.keyHashes
+        table := some ((objTable o).insertToEmpty (hashBits hsh) (isExactStr k)) })) := by
+  have hk : dictKeysOf w1 a = objTable o := by simp [dictKeysOf, World.objAt, ho]
+  have hl : objLiveHashes o = [] := by simp [objLiveHashes, objEntries, hb]
+  simp [dictSetAt, dictHashKey, hh, dictSetKnownHash, hk, ht, dictInsertNew, World.objAt, ho,
+    modObj, hb, DictKeys.insertNew, hl]
 
 /-- **One round of the slot loop of `object_getstate_default`.** `Objects/typeobject.c:8046-8062`,
 for the `i`-th name of `__slotnames__` (`PyList_GET_ITEM`, read again each round):
@@ -417,8 +419,9 @@ for the `i`-th name of `__slotnames__` (`PyList_GET_ITEM`, read again each round
 * an exception from the attribute lookup propagates (`:8049-8052`);
 * a missing attribute stores nothing and is not an error (`:8053-8056`);
 * a found value is stored under the name object itself by `PyDict_SetItem` (`:8057-8061`); in the
-  first round, into the empty dict, that makes the dict exactly `{name: value}` when hashing the
-  name succeeds without side effects (an exact `str`). -/
+  first round, into the dict `PyDict_New()` made (empty, its keys object `Py_EMPTY_KEYS`), that
+  makes the dict exactly `{name: value}`, the entry in a new table of 8 slots
+  (`insert_to_emptydict`), when hashing the name succeeds without side effects (an exact `str`). -/
 def GetstateSlotStepExact : Prop :=
   ∀ (rt : Rt) (obj names : Val) (slots : Addr) (i : Nat) (w : World),
     let name := ((listOf w names).getD [])[i]?.getD .none
@@ -431,9 +434,13 @@ def GetstateSlotStepExact : Prop :=
       (∀ v w1, rt.getOptionalAttr obj n w = .ok (some v) w1 →
         getstateSlotStep rt obj names slots i w = dictSetAt rt slots name v w1 ∧
         (∀ hsh w2 o, rt.hash name w1 = .ok hsh w2 → w2.get slots = .val o → o.body = .dict [] →
+          (objTable o).isEmptyKeys = true →
           getstateSlotStep rt obj names slots i w =
             .ok () (w2.setCell slots
-              (.val { o with body := .dict [(name, v)], keyHashes := (name, hsh) :: o.keyHashes })))))
+              (.val { o with
+                body := .dict [(name, v)]
+                keyHashes := (name, hsh) :: o.keyHashes
+                table := some ((objTable o).insertToEmpty (hashBits hsh) (isExactStr name)) })))))
 
 theorem getstateSlotStepExact_proven : GetstateSlotStepExact := by
   intro rt obj names slots i w name
@@ -448,7 +455,8 @@ theorem getstateSlotStepExact_proven : GetstateSlotStepExact := by
   · simp only [name] at h
     have hs : getstateSlotStep rt obj names slots i w = dictSetAt rt slots name v w1 := by
       simp [getstateSlotStep, h, hg, name]
-    exact ⟨hs, fun hsh w2 o hh ho hb => by rw [hs]; exact dictSetAt_empty rt slots name v hsh w1 w2 o hh ho hb⟩
+    exact ⟨hs, fun hsh w2 o hh ho hb ht => by
+      rw [hs]; exact dictSetAt_empty rt slots name v hsh w1 w2 o hh ho hb ht⟩
 
 /-- **The slot loop of `object_getstate_default`, as a fold.** `Objects/typeobject.c:8043-8080`:
 when no getter changes the length of `__slotnames__` (the case `GetstateSlotsGuard` does not

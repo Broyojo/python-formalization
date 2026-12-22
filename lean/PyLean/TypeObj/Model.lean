@@ -1,5 +1,6 @@
 import PyLean.Core
 import PyLean.TypeObj.Gap
+import PyLean.TypeObj.DictTable
 
 /-!
 # The Python object model (CPython 3.15.2)
@@ -409,6 +410,10 @@ structure Obj where
   stored by a C path of the model (attribute dicts, keyword arguments) is an exact str and is not
   listed: see `storedHash`. -/
   keyHashes : List (Val × Int) := []
+  /-- The index table of a dict (`ma_keys`, `DictTable.lean`), once a dict operation of the model
+  has set it; `none` reads as the table of `PyDict_New()` plus the entries inserted in order
+  (`objTable`). -/
+  table : Option DictKeys := none
 
 /-- A heap cell: an ordinary object or a type object. -/
 inductive Cell where

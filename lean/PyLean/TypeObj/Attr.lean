@@ -1,4 +1,5 @@
 import PyLean.TypeObj.Slots
+import PyLean.TypeObj.DictObj
 
 /-!
 Descriptors and attribute access: `Objects/object.c:1310-2132`, `Objects/typeobject.c`
@@ -904,7 +905,9 @@ def genericSetAttr (rt : Rt) (obj : Val) (n : Name) (value : Option Val) : M Uni
         let da ← ensureDict obj
         modObj da fun o =>
           match o.body with
-          | .dict es => { o with body := .dict (dictSetEntry es (.str n) v) }
+          | .dict es =>
+            if es.any (·.1.is (.str n)) then { o with body := .dict (dictSetEntry es (.str n) v) }
+            else objDictAppend o es (.str n) v
           | b => { o with body := b }
       | none =>
         let found : Bool := match instDictAddr w obj with
@@ -917,7 +920,7 @@ def genericSetAttr (rt : Rt) (obj : Val) (n : Name) (value : Option Val) : M Uni
           let da ← ensureDict obj
           modObj da fun o =>
             match o.body with
-            | .dict es => { o with body := .dict (dictDelEntry es (.str n)) }
+            | .dict es => objDictDelStr o es (.str n)
             | b => { o with body := b }
         else
           -- `_PyObjectDict_SetItem` creates a `tp_dictoffset > 0` dict before deleting.

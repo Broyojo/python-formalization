@@ -1602,13 +1602,12 @@ def fam_dict_lookup(g):
         g.main.append(["assign", v, call(name("K"))])
         g.main.append(["setattr", name(v), "h", lit(h)])
 
-    h = r.choice([1, 2, 7])
+    # 3 shares 51's home slot; 33, 97 and 105 visit a slot twice in 8 slots.
+    h = r.choice([1, 2, 7, 3, 33, 97, 105])
     key("k1", h)
     key("k2", h)
     key("k3", r.choice([h, h + 1]))
     if mode == "clear":
-        # 51 has a home slot of its own: reuse of a freed slot among keys of equal hash needs the
-        # real table, and the model visits such keys in insertion order (see `dictProbe`).
         g.main.append(["setitem", name("target"), lit(51), lit(0)])
     g.probes(["setitem", name("target"), name("k1"), lit("one")])
     for e in [name("target"), ["in", name("k1"), name("target")], ["in", name("k2"), name("target")],
@@ -1681,6 +1680,103 @@ def fam_dict_lookup(g):
                 return ["tuple", [tv(i) for i in x]]
             return lit(["bigint", str(x)]) if isinstance(x, int) and not isinstance(x, bool) and abs(x) > 2**31 else lit(x)
         g.probe(["cmp", "==", call(name("hash"), tv(t)), lit(["bigint", str(hash(t))])])
+
+
+def bigl(x):
+    return lit(["bigint", str(x)]) if abs(x) > 2**31 else lit(x)
+
+
+def fam_dict_probe(g):
+    """dict lookups along the real probe sequence (Objects/dictobject.c do_lookup): keys of one
+    hash share a sequence that can visit a slot twice (hash 97 in 8 slots), a deleted slot goes to
+    the next key of the sequence, a table grows at 2/3 full, a display of 6..15 pairs is presized,
+    and an __eq__ that logs (count and order), raises, or changes the dict (a restart) shows all
+    of it. No str keys: their hashes are randomised per process, so the slots they take, and with
+    them the slots the other keys get, cannot be reproduced."""
+    r = g.rng
+    H = r.choice([0, 1, 7, 33, 97, 105, 225, 1025, -2, -97, 2**31 + 97, 2**60 + 33, 2**61 - 2,
+                  -(2**61) + 5, 2**62 + 97, -(2**62)])
+    mut = r.choice(["none", "grow", "delself", "reinsert", "delother", "delints"])
+    names = ["Ka", "Kb", "Kc", "Kd"]
+    for nm in names:
+        eq = [["log", f"{nm}.__eq__"]]
+        if nm == "Kb":
+            eq.append(["if", attr(name("s"), "x"),
+                       [["raise", call(name(r.choice(["ValueError", "KeyError"])), lit("q"))]], []])
+        if nm == "Kd" and mut != "none":
+            act = {"grow": [["setitem", name("target"), lit(1000 + i), lit(0)] for i in range(6)],
+                   "delself": [["delitem", name("target"), name("s")]],
+                   "reinsert": [["delitem", name("target"), name("s")],
+                                ["setitem", name("target"), name("s"), lit(5)]],
+                   "delother": [["if", ["in", lit(3), name("target")],
+                                 [["delitem", name("target"), lit(3)]], []]],
+                   "delints": [["if", ["in", lit(j), name("target")],
+                                [["delitem", name("target"), lit(j)]], []] for j in (3, 4, 1)]}[mut]
+            eq.append(["if", attr(name("s"), "once"),
+                       [["setattr", name("s"), "once", lit(False)]] + act, []])
+        eq.append(["ret", attr(name("s"), "r")])
+        cls(g, nm, (), [g.method("__hash__", f"{nm}.__hash__", ["s"], [["ret", attr(name("s"), "h")]]),
+                        g.method("__eq__", f"{nm}.__eq__", ["s", "o"], eq),
+                        g.method("__repr__", f"{nm}.__repr__", ["s"], [["ret", lit(nm)]])])
+    g.main.append(["assign", "target", ["dict", []]])
+    keys = []
+    for i in range(r.randrange(2, 6)):
+        nm = r.choice(names)
+        v = f"k{i}"
+        g.main.append(["assign", v, call(name(nm))])
+        hv = r.choice([H, H, H, H + 8, H + 1])
+        g.main.append(["setattr", name(v), "h", bigl(hv)])
+        g.main.append(["setattr", name(v), "r", r.choice([lit(False), lit(False), lit(True), lit(0),
+                                                          lit("yes")])])
+        g.main.append(["setattr", name(v), "x", lit(r.random() < 0.15)])
+        g.main.append(["setattr", name(v), "once", lit(True)])
+        keys.append(v)
+    q = "q"
+    g.main.append(["assign", q, call(name(r.choice(names)))])
+    g.main.append(["setattr", name(q), "h", bigl(H)])
+    g.main.append(["setattr", name(q), "r", lit(False)])
+    g.main.append(["setattr", name(q), "x", lit(False)])
+    g.main.append(["setattr", name(q), "once", lit(False)])
+    # Fill the table with keys of other hashes and of this one, deleting some on the way.
+    for _ in range(r.randrange(3, 12)):
+        c = r.random()
+        if c < 0.45:
+            g.probes(["setitem", name("target"), name(r.choice(keys)), lit(r.randrange(9))])
+        elif c < 0.7:
+            g.probes(["setitem", name("target"), lit(r.choice([3, 4, 1, 2, 9, 11, 17, 97, 33])),
+                      lit(r.randrange(9))])
+        elif c < 0.88:
+            g.probes(["delitem", name("target"), name(r.choice(keys))])
+        else:
+            g.probes(["delitem", name("target"), lit(r.choice([3, 4, 1]))])
+    g.probe(name("target"))
+    for _ in range(r.randrange(3, 9)):
+        c = r.randrange(10)
+        k = name(r.choice(keys + [q, q]))
+        if c == 0:
+            g.probe(["in", k, name("target")])
+        elif c == 1:
+            g.probe(["sub", name("target"), k])
+        elif c == 2:
+            g.probes(["setitem", name("target"), k, lit(7)])
+        elif c == 3:
+            g.probes(["delitem", name("target"), k])
+        elif c == 4:
+            g.probe(["cmp", "==", name("target"), call(name("dict"), name("target"))])
+        elif c == 5:
+            g.probe(["in", name(q), call(name("dict"), name("target"))])
+        elif c == 6:
+            g.probe(["in", name(q), ["bin", "|", name("target"), ["dict", []]]])
+        elif c == 7:
+            pairs = [[name(x), lit(i)] for i, x in enumerate(keys)]
+            pairs += [[lit(j), lit(j)] for j in r.sample(range(2, 40), r.randrange(1, 11))]
+            r.shuffle(pairs)
+            g.probe(["in", name(q), ["dict", pairs]])
+        elif c == 8:
+            g.probe(["cmp", "==", name("target"), ["dict", [[name(x), lit(0)] for x in keys]]])
+        else:
+            g.probe(name("target"))
+    g.probe(name("target"))
 
 
 def fam_reduce(g):
@@ -2699,7 +2795,7 @@ def fam_uncaught(g):
 FAMILIES = [fam_calls, fam_property, fam_super, fam_mro, fam_class_stmt, fam_class_assign,
             fam_wrappers, fam_abstract, fam_type_attrs, fam_slot_updates, fam_descriptors,
             fam_iter_seq, fam_numbers, fam_list_extend, fam_repr, fam_descr_proto,
-            fam_dict_update, fam_dict_lookup, fam_reduce, fam_attrs, fam_float, fam_methods,
+            fam_dict_update, fam_dict_lookup, fam_dict_probe, fam_reduce, fam_attrs, fam_float, fam_methods,
             fam_funcattrs, fam_repin, fam_exact, fam_exact, fam_exact, fam_exact3, fam_exact3,
             fam_getattr_hook, fam_getattr_hook, fam_uncaught]
 

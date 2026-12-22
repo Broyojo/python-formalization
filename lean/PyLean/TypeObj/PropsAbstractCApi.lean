@@ -158,7 +158,7 @@ def MappingGetOptionalItemExact : Prop :=
         match anyDictHashKey rt (typeOf w obj == B.frozendict) key w with
         | .err e w1 => .err e w1
         | .ok h w1 =>
-          match dictProbe rt a key h iterFuel 0 w1 with
+          match dictProbe rt a key h iterFuel w1 with
           | .err e w2 => .err e w2
           | .ok none w2 => .ok none w2
           | .ok (some i) w2 => .ok (((dictEntries w2 a)[i]?).map (·.2)) w2) ∧
@@ -183,7 +183,7 @@ theorem mappingGetOptionalItemExact_proven : MappingGetOptionalItemExact := by
     | err e w1 => rfl
     | ok hv w1 =>
       simp only [M.bind_app]
-      cases dictProbe rt a key hv iterFuel 0 w1 with
+      cases dictProbe rt a key hv iterFuel w1 with
       | err e w2 => rfl
       | ok r w2 => cases r <;> rfl
   · simp only [anyDictHashKey, tryM_app, hh]

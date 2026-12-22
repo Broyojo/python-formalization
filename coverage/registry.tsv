@@ -3388,6 +3388,8 @@ typeobj-list-extend-iter-first	proven	Objects/listobject.c
 typeobj-list-init-clears	proven	Objects/listobject.c	
 typeobj-dict-lookup-other-hash	proven	Objects/dictobject.c	compare_generic,dictkeys_generic_lookup
 typeobj-dict-lookup-identity	proven	Objects/dictobject.c	compare_generic,dictkeys_generic_lookup
+typeobj-dict-lookup-compare-raises	proven	Objects/dictobject.c	compare_generic,dictkeys_generic_lookup
+typeobj-dict-lookup-identity-insertion-order	refuted	Objects/dictobject.c	compare_generic,dictkeys_generic_lookup
 typeobj-reduce-newargs-validated	proven	Objects/typeobject.c	_PyObject_GetNewArguments
 typeobj-slotnames-typed	proven	Objects/typeobject.c	_PyType_GetSlotNames
 typeobj-getstate-guard	proven	Objects/typeobject.c	object_getstate_default
