@@ -44,7 +44,7 @@ Objects/longobject.c	1282	1463	PyLong_AsNativeBytes	PyLong_AsNativeBytes(PyObjec
 Objects/longobject.c	1467	1485	PyLong_FromNativeBytes	PyLong_FromNativeBytes(const void* buffer, size_t n, int flags)	modelled	longobj-from-native-bytes-exact	
 Objects/longobject.c	1489	1502	PyLong_FromUnsignedNativeBytes	PyLong_FromUnsignedNativeBytes(const void* buffer, size_t n, int flags)	modelled	longobj-from-native-bytes-exact	
 Objects/longobject.c	1508	1520	PyLong_FromVoidPtr	PyLong_FromVoidPtr(void *p)	modelled	longobj-from-c	
-Objects/longobject.c	1525	1555	PyLong_AsVoidPtr	PyLong_AsVoidPtr(PyObject *vv)	todo		
+Objects/longobject.c	1525	1555	PyLong_AsVoidPtr	PyLong_AsVoidPtr(PyObject *vv)	todo		awaiting re-review: longobj-void-ptr
 Objects/longobject.c	1566	1569	PyLong_FromLongLong	PyLong_FromLongLong(long long ival)	modelled	longobj-from-c	
 Objects/longobject.c	1574	1577	PyLong_FromSsize_t	PyLong_FromSsize_t(Py_ssize_t ival)	modelled	longobj-from-c	
 Objects/longobject.c	1583	1622	PyLong_AsLongLong	PyLong_AsLongLong(PyObject *vv)	modelled	longobj-index-conversions	
