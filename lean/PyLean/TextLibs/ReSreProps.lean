@@ -401,7 +401,8 @@ theorem ssizeArg_proven : SsizeArgSpec := by
       ↓reduceIte]
 
 theorem stateInit_ok {p : PatO} {o : SObj} {a b : Int} {s : State} (h : stateInit p o a b = .ok s) :
-    s.st.start = s.pos ∧ s.st.ptr = s.pos ∧ s.matchAll = false ∧ getstring o = .ok s.g ∧ s.string = o := by
+    s.st.start = s.pos ∧ s.st.ptr = s.pos ∧ s.matchAll = false ∧ getstring o = .ok s.g ∧ s.string = o ∧
+      s.pos = clamp a s.g.length ∧ s.endpos = clamp b s.g.length := by
   unfold stateInit at h
   cases hg : getstring o with
   | error e => rw [hg] at h; cases h
@@ -412,7 +413,7 @@ theorem stateInit_ok {p : PatO} {o : SObj} {a b : Int} {s : State} (h : stateIni
     · cases h
     · split at h
       · cases h
-      · cases h; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+      · cases h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ### `prefixmatch` (`match`), `fullmatch`, `search` -/
 

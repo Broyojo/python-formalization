@@ -563,6 +563,24 @@ def subFilter (ct : SObj → Py CTOut) : Repl → Py Filter
       if t.items.isEmpty then return .literal (t.literal.val 0)
       else return .template t
 
+/-- The segment before a match, `Modules/_sre/sre.c:1325-1333`: only when the match starts after
+`i`. -/
+def subPre (s : State) (i b : Nat) : Py (List Val) :=
+  if i < b then (fun v => [v]) <$> getslice s.g.isbytes s.g.data s.string i b else pure []
+
+/-- The replacement of one match, `Modules/_sre/sre.c:1335-1358`, and the count of callable calls. -/
+def subItem (p : PatO) (s : State) (f : Filter) (c : Nat) (st : SSt) : Py (Option Val × Nat) :=
+  match f with
+  | .literal v => pure (some v, c)
+  | .template t => do
+    let m ← newMatch p s 1 st
+    let v ← expandTemplate t (m.getD default)
+    pure (some v, c)
+  | .callable g => do
+    let m ← newMatch p s 1 st
+    let r ← g c (m.getD default)
+    pure (r.map (fun o => ⟨o, .ret c⟩), c + 1)
+
 /-- The loop of `pattern_subx`, `Modules/_sre/sre.c:1304-1370`: the list, `i` and `n`. `c` counts
 the calls of a callable filter. -/
 def subLoop (eng : Eng) (p : PatO) (s : State) (f : Filter) (count : Int) :
@@ -576,23 +594,21 @@ def subLoop (eng : Eng) (p : PatO) (s : State) (f : Filter) (count : Int) :
       | .done status st =>
         if status ≤ 0 then (if status = 0 then .ok ([], i, n) else .error (patternError status))
         else do
-          let b := st.start
-          let e := st.ptr
-          let pre ← if i < b then (fun v => [v]) <$> getslice s.g.isbytes s.g.data s.string i b
-            else pure []
-          let (item, c') ← match f with
-            | .literal v => pure (some v, c)
-            | .template t => do
-              let m ← newMatch p s 1 st
-              let v ← expandTemplate t (m.getD default)
-              pure (some v, c)
-            | .callable g => do
-              let m ← newMatch p s 1 st
-              let r ← g c (m.getD default)
-              pure (r.map (fun o => ⟨o, .ret c⟩), c + 1)
-          let (rest, i2, n2) ← subLoop eng p s f count fuel (k + 1) c' e (n + 1)
+          let pre ← subPre s i st.start
+          let (item, c') ← subItem p s f c st
+          let (rest, i2, n2) ← subLoop eng p s f count fuel (k + 1) c' st.ptr (n + 1)
             { st with mustAdvance := st.ptr == st.start, start := st.ptr }
           return (pre ++ item.toList ++ rest, i2, n2)
+
+/-- The end of `pattern_subx`, `Modules/_sre/sre.c:1372-1405`: the rest of the subject after the
+last match, then the join (an empty list gives the empty slice, the joiner). -/
+def subxFinish (s : State) (items : List Val) (i : Nat) : Py Val := do
+  let tail ← if (i : Int) < s.endpos then (fun v => [v]) <$> getslice s.g.isbytes s.g.data s.string i s.endpos
+    else pure []
+  let list := items ++ tail
+  let joiner ← getslice s.g.isbytes s.g.data s.string 0 0
+  if list.isEmpty then return joiner
+  if s.g.isbytes then bytesJoin list else unicodeJoin list
 
 /-- `pattern_subx`, `Modules/_sre/sre.c:1228-1420`, after the clinic wrapper of `sub`/`subn`
 (`count` converted first). The second component is `n`, which `subn` returns. -/
@@ -602,12 +618,7 @@ def subx (eng : Eng) (ct : SObj → Py CTOut) (p : PatO) (repl : Repl) (string :
   let f ← subFilter ct repl
   let s ← stateInit p string 0 PY_SSIZE_T_MAX
   let (items, i, n) ← subLoop eng p s f count (loopFuel s) 0 0 0 0 s.st
-  let tail ← if (i : Int) < s.endpos then (fun v => [v]) <$> getslice s.g.isbytes s.g.data s.string i s.endpos
-    else pure []
-  let list := items ++ tail
-  let joiner ← getslice s.g.isbytes s.g.data s.string 0 0
-  if list.isEmpty then return (joiner, n)
-  let r ← if s.g.isbytes then bytesJoin list else unicodeJoin list
+  let r ← subxFinish s items i
   return (r, n)
 
 /-- `_sre_SRE_Pattern_sub_impl`, `Modules/_sre/sre.c:1436-1443`. -/
