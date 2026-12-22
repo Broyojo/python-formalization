@@ -39,7 +39,11 @@ def Math1Rules : Prop :=
       (errno = .zero → (r.isNaN = true → x.isNaN = true) → (r.isInf = true → x.isFinite = false) →
         call = .ok r) ∧
       -- any other `errno`: `PyErr_SetFromErrno(PyExc_ValueError)`, :750-753
-      (∀ n, r.isFinite = true → errno = .other n → call = .error (.valueError s!"~[Errno {n}]")))
+      (∀ n, r.isFinite = true → errno = .other n → call = .error (.valueError s!"~[Errno {n}]")) ∧
+      -- the `isfinite(r)` guard, :807: a NaN from a NaN, or an infinity from a non-finite
+      -- argument, is returned whatever `errno` is
+      (r.isFinite = false → (r.isNaN = true → x.isNaN = true) → (r.isInf = true → x.isFinite = false) →
+        call = .ok r))
 
 /-- `math_1a(arg, func, err_msg)` for every C function `func` that sets `errno` itself:
 `errno` alone decides. -/
@@ -105,7 +109,7 @@ theorem math1Rules_proven : Math1Rules := by
     generalize (func x).1 = r
     generalize (func x).2 = errno
     refine ⟨fun v hv => ?_, fun hn hx' => ?_, fun hi hf => ?_, fun hf he => ?_, fun hf he => ?_,
-      fun he hn hi => ?_, fun n hf he => ?_⟩
+      fun he hn hi => ?_, fun n hf he => ?_, fun hf hn hi => ?_⟩
     · constructor
       · intro hvn
         cases hxn : x.isNaN
@@ -164,6 +168,14 @@ theorem math1Rules_proven : Math1Rules := by
     · simp only [isNaN_false_of_finite hf, isInf_false_of_finite hf, hf, he, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte, Bool.true_and]
       rfl
+    · cases hrn : r.isNaN
+      · have hri : r.isInf = true := by
+          rcases classify r with h | h | h
+          · rw [h] at hf; cases hf
+          · exact h
+          · rw [h] at hrn; cases hrn
+        simp [hrn, hri, hf, hi hri]
+      · simp [hrn, hn hrn, hf, not_inf_of_nan hrn]
 
 theorem math1aRules_proven : Math1aRules := by
   intro func errMsg o
