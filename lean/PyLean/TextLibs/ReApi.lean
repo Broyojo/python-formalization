@@ -14,244 +14,328 @@ open PyLean
 
 /-! ### The code validator, `Modules/_sre/sre.c:1776-2265` -/
 
-/-- Why `_validate_inner` stops: `FAIL`, a read outside the code array (which C does not check, so
-it is undefined behaviour rather than an outcome), or model fuel. -/
+/-- Why the validator stops: `FAIL` (`Modules/_sre/sre.c:1812`), a read outside the code array, or
+model fuel. C does not check its reads: `code[skip-2]` with `skip < 2` reads `4 * (2^32 - 2)` bytes
+away (`skip-2` is an `SRE_CODE`), which is undefined behaviour, not an outcome, so the model stops
+there with `oob` and states nothing about it. -/
 inductive VErr where
   | fail | oob | fuel
   deriving Repr, DecidableEq
 
 abbrev V := Except VErr
 
-/-- `*code`, where nothing in C proves that `code` is inside the array. -/
+/-- `*code` or `code[i]`, where nothing in C proves that the address is inside the array. -/
 def vRead (c : Array Nat) (i : Int) : V Nat :=
   if i < 0 ∨ i ≥ c.size then .error .oob else .ok (c.getD i.toNat 0)
 
-/-- `GET_OP`, `GET_ARG`. -/
-def vGet (c : Array Nat) (code end_ : Int) : V (Nat × Int) := do
-  if code ≥ end_ then throw .fail
-  return (← vRead c code, code + 1)
+/-- `if (cond) FAIL;` (`FAIL`, `Modules/_sre/sre.c:1812`). -/
+def failIf (b : Prop) [Decidable b] : V Unit := if b then .error .fail else .ok ()
 
-/-- `(uintptr_t)(end - code)`. -/
+/-- `GET_OP` / `GET_ARG`, `Modules/_sre/sre.c:1815-1828`: `code >= end` fails, else the word at
+`code`; the caller steps `code` by one (`*code++`). -/
+def vGet (c : Array Nat) (code end_ : Int) : V Nat := do
+  failIf (code ≥ end_)
+  vRead c code
+
+/-- `(uintptr_t)(p - q)` for a pointer difference. -/
 def uptr (x : Int) : Int := if x < 0 then x + 2 ^ 64 else x
 
-/-- `SRE_CODE` arithmetic. -/
+/-- An `SRE_CODE` (`Py_UCS4`, 32 bits) result: `skip-adj`, `skip-2`, `arg * 8` stored in `offset`. -/
 def word32 (x : Int) : Nat := (x % 2 ^ 32).toNat
 
-/-- `GET_SKIP_ADJ(adj)`. -/
-def vSkip (c : Array Nat) (code end_ : Int) (adj : Nat) : V (Nat × Int) := do
-  if code ≥ end_ then throw .fail
+/-- `GET_SKIP_ADJ(adj)`, `Modules/_sre/sre.c:1829-1839`: `skip-adj` is `SRE_CODE` arithmetic,
+compared with `end - code` taken before `code++`; the caller steps `code` by one. -/
+def vSkip (c : Array Nat) (code end_ : Int) (adj : Nat) : V Nat := do
+  failIf (code ≥ end_)
   let skip ← vRead c code
-  if (word32 ((skip : Int) - adj) : Int) > uptr (end_ - code) then throw .fail
-  return (skip, code + 1)
+  failIf ((word32 ((skip : Int) - adj) : Int) > uptr (end_ - code))
+  return skip
 
-/-- The byte table check of `SRE_OP_BIGCHARSET`, `Modules/_sre/sre.c:1881-1884`. -/
+/-- The byte table check of `SRE_OP_BIGCHARSET`, `Modules/_sre/sre.c:1881-1884`: byte `i` of the
+table is `((unsigned char *)code)[i]`, so the words are read little-endian (x86-64 and AArch64, the
+platforms the difftest runs on). -/
 def vBlocks (c : Array Nat) (code : Int) (arg : Nat) : (n i : Nat) → V Unit
   | 0, _ => .ok ()
   | n + 1, i => do
     let w ← vRead c (code + (i / 4 : Nat))
-    if (w / 256 ^ (i % 4)) % 256 ≥ arg then throw .fail
+    failIf ((w / 256 ^ (i % 4)) % 256 ≥ arg)
     vBlocks c code arg n (i + 1)
 
-/-- `_validate_charset`, `Modules/_sre/sre.c:1842-1926`. -/
+/-- The `case` labels of the `switch (op)` of `_validate_charset`, `Modules/_sre/sre.c:1853-1922`. -/
+inductive CK where
+  | negate | literal | range | charset | bigcharset | category | bad
+  deriving Repr, DecidableEq
+
+def csKind (op : Nat) : CK :=
+  if op = OP_NEGATE then .negate
+  else if op = OP_LITERAL then .literal
+  else if op = OP_RANGE ∨ op = OP_RANGE_UNI_IGNORE then .range
+  else if op = OP_CHARSET then .charset
+  else if op = OP_BIGCHARSET then .bigcharset
+  else if op = OP_CATEGORY then .category
+  else .bad
+
+/-- `_validate_charset`, `Modules/_sre/sre.c:1843-1926`; `code` is the position of the op. The
+`CATEGORY` switch (`:1894-1916`) lists every category `0..17`. -/
 def vCharset (c : Array Nat) : (fuel : Nat) → (code end_ : Int) → V Unit
   | 0, _, _ => .error .fuel
-  | fuel + 1, code, end_ => do
-    if code ≥ end_ then return ()
-    let (op, code) ← vGet c code end_
-    if op == OP_NEGATE then vCharset c fuel code end_
-    else if op == OP_LITERAL then
-      let (_, code) ← vGet c code end_
-      vCharset c fuel code end_
-    else if op == OP_RANGE || op == OP_RANGE_UNI_IGNORE then
-      let (_, code) ← vGet c code end_
-      let (_, code) ← vGet c code end_
-      vCharset c fuel code end_
-    else if op == OP_CHARSET then
-      if (8 : Int) > uptr (end_ - code) then throw .fail
-      vCharset c fuel (code + 8) end_
-    else if op == OP_BIGCHARSET then
-      let (arg, code) ← vGet c code end_
-      if (64 : Int) > uptr (end_ - code) then throw .fail
-      vBlocks c code arg 256 0
-      let code := code + 64
-      let offset : Int := word32 ((arg : Int) * 8)
-      if offset > uptr (end_ - code) then throw .fail
-      vCharset c fuel (code + offset) end_
-    else if op == OP_CATEGORY then
-      let (arg, code) ← vGet c code end_
-      if arg ≤ 17 then vCharset c fuel code end_ else throw .fail
-    else throw .fail
+  | fuel + 1, code, end_ =>
+    if code < end_ then do
+      let op ← vGet c code end_
+      match csKind op with
+      | .negate => vCharset c fuel (code + 1) end_
+      | .literal => do
+        let _ ← vGet c (code + 1) end_
+        vCharset c fuel (code + 2) end_
+      | .range => do
+        let _ ← vGet c (code + 1) end_
+        let _ ← vGet c (code + 2) end_
+        vCharset c fuel (code + 3) end_
+      | .charset => do
+        failIf ((8 : Int) > uptr (end_ - (code + 1)))
+        vCharset c fuel (code + 1 + 8) end_
+      | .bigcharset => do
+        let arg ← vGet c (code + 1) end_
+        failIf ((64 : Int) > uptr (end_ - (code + 2)))
+        vBlocks c (code + 2) arg 256 0
+        let offset : Int := word32 ((arg : Int) * 8)
+        failIf (offset > uptr (end_ - (code + 66)))
+        vCharset c fuel (code + 66 + offset) end_
+      | .category => do
+        let arg ← vGet c (code + 1) end_
+        failIf (arg > 17)
+        vCharset c fuel (code + 2) end_
+      | .bad => .error .fail
+    else .ok ()
 
 /-- The overlap table check, `Modules/_sre/sre.c:2052-2055`. -/
 def vOverlap (c : Array Nat) (code : Int) (plen : Nat) : (n i : Nat) → V Unit
   | 0, _ => .ok ()
   | n + 1, i => do
-    if (← vRead c (code + i)) ≥ plen then throw .fail
+    let w ← vRead c (code + i)
+    failIf (w ≥ plen)
     vOverlap c code plen n (i + 1)
 
-/-- The `SRE_OP_INFO` case, `Modules/_sre/sre.c:2013-2071`: the `code` after it. -/
+/-- The prefix block of `SRE_OP_INFO`, `Modules/_sre/sre.c:2040-2057`: the `code` after it. -/
+def vPrefix (c : Array Nat) (code end_ newcode : Int) : V Int := do
+  let plen ← vGet c code end_
+  let _ ← vGet c (code + 1) end_
+  let code := code + 2
+  failIf ((plen : Int) > uptr (newcode - code))
+  let code := code + plen
+  failIf ((plen : Int) > uptr (newcode - code))
+  vOverlap c code plen plen 0
+  return code + plen
+
+/-- The `SRE_OP_INFO` case, `Modules/_sre/sre.c:2013-2071`; `code` is the position of the skip.
+The `code` after it. -/
 def vInfo (c : Array Nat) (fuel : Nat) (code end_ : Int) : V Int := do
-  let (skip, code) ← vSkip c code end_ 0
+  let skip ← vSkip c code end_ 0
+  let code := code + 1
   let newcode := code + skip - 1
-  let (flags, code) ← vGet c code end_
-  let (_, code) ← vGet c code end_
-  let (_, code) ← vGet c code end_
-  if flags &&& (2 ^ 32 - 1 - 7) ≠ 0 then throw .fail
-  if flags &&& 1 ≠ 0 ∧ flags &&& 4 ≠ 0 then throw .fail
-  if flags &&& 2 ≠ 0 ∧ flags &&& 1 = 0 then throw .fail
-  let code ←
-    if flags &&& 1 ≠ 0 then do
-      let (plen, code) ← vGet c code end_
-      let (_, code) ← vGet c code end_
-      if (plen : Int) > uptr (newcode - code) then throw .fail
-      let code := code + plen
-      if (plen : Int) > uptr (newcode - code) then throw .fail
-      vOverlap c code plen plen 0
-      pure (code + plen)
-    else pure code
-  if flags &&& 4 ≠ 0 then
+  let flags ← vGet c code end_
+  let _ ← vGet c (code + 1) end_
+  let _ ← vGet c (code + 2) end_
+  let code := code + 3
+  failIf (flags &&& (2 ^ 32 - 1 - 7) ≠ 0)
+  failIf (flags &&& 1 ≠ 0 ∧ flags &&& 4 ≠ 0)
+  failIf (flags &&& 2 ≠ 0 ∧ flags &&& 1 = 0)
+  let code ← if flags &&& 1 ≠ 0 then vPrefix c code end_ newcode else pure code
+  if flags &&& 4 ≠ 0 then do
     vCharset c fuel code (newcode - 1)
-    if (← vRead c (newcode - 1)) != OP_FAILURE then throw .fail
+    let w ← vRead c (newcode - 1)
+    failIf (w ≠ OP_FAILURE)
     return newcode
-  else if code != newcode then throw .fail
-  else return code
+  else do
+    failIf (code ≠ newcode)
+    return code
+
+/-- The `case` labels of the `switch (op)` of `_validate_inner`, `Modules/_sre/sre.c:1944-2238`. -/
+inductive OK where
+  | mark | literal | succfail | at | any | in_ | info | branch | repeatOne | repeat | atomic
+  | groupref | groupexists | assert | jump | bad
+  deriving Repr, DecidableEq
+
+def opKind (op : Nat) : OK :=
+  if op = OP_MARK then .mark
+  else if op = OP_LITERAL ∨ op = OP_NOT_LITERAL ∨ op = OP_LITERAL_IGNORE ∨
+      op = OP_NOT_LITERAL_IGNORE ∨ op = OP_LITERAL_UNI_IGNORE ∨ op = OP_NOT_LITERAL_UNI_IGNORE ∨
+      op = OP_LITERAL_LOC_IGNORE ∨ op = OP_NOT_LITERAL_LOC_IGNORE then .literal
+  else if op = OP_SUCCESS ∨ op = OP_FAILURE then .succfail
+  else if op = OP_AT then .at
+  else if op = OP_ANY ∨ op = OP_ANY_ALL then .any
+  else if op = OP_IN ∨ op = OP_IN_IGNORE ∨ op = OP_IN_UNI_IGNORE ∨ op = OP_IN_LOC_IGNORE then .in_
+  else if op = OP_INFO then .info
+  else if op = OP_BRANCH then .branch
+  else if op = OP_REPEAT_ONE ∨ op = OP_MIN_REPEAT_ONE ∨ op = OP_POSSESSIVE_REPEAT_ONE then .repeatOne
+  else if op = OP_REPEAT ∨ op = OP_POSSESSIVE_REPEAT then .repeat
+  else if op = OP_ATOMIC_GROUP then .atomic
+  else if op = OP_GROUPREF ∨ op = OP_GROUPREF_IGNORE ∨ op = OP_GROUPREF_UNI_IGNORE ∨
+      op = OP_GROUPREF_LOC_IGNORE then .groupref
+  else if op = OP_GROUPREF_EXISTS then .groupexists
+  else if op = OP_ASSERT ∨ op = OP_ASSERT_NOT then .assert
+  else if op = OP_JUMP then .jump
+  else .bad
+
+/-- `SRE_MAXREPEAT`, `Modules/_sre/sre.h:19` (64-bit build): `~(SRE_CODE)0`. -/
+def SRE_MAXREPEAT : Nat := 2 ^ 32 - 1
 
 mutual
-  /-- `_validate_inner`, `Modules/_sre/sre.c:1929-2243`: `0`, or `1` when the last op is `JUMP`. -/
+  /-- `_validate_inner`, `Modules/_sre/sre.c:1930-2243`: `0`, or `1` when the last op is `JUMP`. -/
   def vInner (c : Array Nat) (groups : Nat) : (fuel : Nat) → (code end_ : Int) → V Nat
     | 0, _, _ => .error .fuel
-    | fuel + 1, code, end_ =>
-      if code > end_ then .error .fail else vLoop c groups fuel code end_
+    | fuel + 1, code, end_ => do
+      failIf (code > end_)
+      vLoop c groups fuel code end_
 
-  /-- The `while (code < end)`. -/
+  /-- The `while (code < end)` of `_validate_inner`, `Modules/_sre/sre.c:1942-2239`; `code` is the
+  position of the op, and each case steps it past what it read. -/
   def vLoop (c : Array Nat) (groups : Nat) : (fuel : Nat) → (code end_ : Int) → V Nat
     | 0, _, _ => .error .fuel
-    | fuel + 1, code, end_ => do
-      if code ≥ end_ then return 0
-      let (op, code) ← vGet c code end_
-      if op == OP_MARK then
-        let (arg, code) ← vGet c code end_
-        if arg ≥ 2 * groups then throw .fail
-        vLoop c groups fuel code end_
-      else if op == OP_LITERAL || op == OP_NOT_LITERAL || op == OP_LITERAL_IGNORE ||
-          op == OP_NOT_LITERAL_IGNORE || op == OP_LITERAL_UNI_IGNORE ||
-          op == OP_NOT_LITERAL_UNI_IGNORE || op == OP_LITERAL_LOC_IGNORE ||
-          op == OP_NOT_LITERAL_LOC_IGNORE then
-        let (_, code) ← vGet c code end_
-        vLoop c groups fuel code end_
-      else if op == OP_SUCCESS || op == OP_FAILURE || op == OP_ANY || op == OP_ANY_ALL then
-        vLoop c groups fuel code end_
-      else if op == OP_AT then
-        let (arg, code) ← vGet c code end_
-        if arg ≤ 11 then vLoop c groups fuel code end_ else throw .fail
-      else if op == OP_IN || op == OP_IN_IGNORE || op == OP_IN_UNI_IGNORE ||
-          op == OP_IN_LOC_IGNORE then
-        let (skip, code) ← vSkip c code end_ 0
-        vCharset c fuel code (code + skip - 2)
-        if (← vRead c (code + word32 ((skip : Int) - 2))) != OP_FAILURE then throw .fail
-        vLoop c groups fuel (code + word32 ((skip : Int) - 1)) end_
-      else if op == OP_INFO then
-        vLoop c groups fuel (← vInfo c fuel code end_) end_
-      else if op == OP_BRANCH then
-        vLoop c groups fuel (← vBranch c groups fuel code end_ none) end_
-      else if op == OP_REPEAT_ONE || op == OP_MIN_REPEAT_ONE || op == OP_POSSESSIVE_REPEAT_ONE then
-        let (skip, code) ← vSkip c code end_ 0
-        let (mn, code) ← vGet c code end_
-        let (mx, code) ← vGet c code end_
-        if mn > mx then throw .fail
-        if mx > 2 ^ 32 - 1 then throw .fail
-        if (← vInner c groups fuel code (code + skip - 4)) != 0 then throw .fail
-        let code := code + word32 ((skip : Int) - 4)
-        let (op2, code) ← vGet c code end_
-        if op2 != OP_SUCCESS then throw .fail
-        vLoop c groups fuel code end_
-      else if op == OP_REPEAT || op == OP_POSSESSIVE_REPEAT then
-        let (skip, code) ← vSkip c code end_ 0
-        let (mn, code) ← vGet c code end_
-        let (mx, code) ← vGet c code end_
-        if mn > mx then throw .fail
-        if mx > 2 ^ 32 - 1 then throw .fail
-        if (← vInner c groups fuel code (code + skip - 3)) != 0 then throw .fail
-        let code := code + word32 ((skip : Int) - 3)
-        let (op2, code) ← vGet c code end_
-        if op == OP_POSSESSIVE_REPEAT then
-          if op2 != OP_SUCCESS then throw .fail
-        else if op2 != OP_MAX_UNTIL && op2 != OP_MIN_UNTIL then throw .fail
-        vLoop c groups fuel code end_
-      else if op == OP_ATOMIC_GROUP then
-        let (skip, code) ← vSkip c code end_ 0
-        if (← vInner c groups fuel code (code + skip - 2)) != 0 then throw .fail
-        let code := code + word32 ((skip : Int) - 2)
-        let (op2, code) ← vGet c code end_
-        if op2 != OP_SUCCESS then throw .fail
-        vLoop c groups fuel code end_
-      else if op == OP_GROUPREF || op == OP_GROUPREF_IGNORE || op == OP_GROUPREF_UNI_IGNORE ||
-          op == OP_GROUPREF_LOC_IGNORE then
-        let (arg, code) ← vGet c code end_
-        if arg ≥ groups then throw .fail
-        vLoop c groups fuel code end_
-      else if op == OP_GROUPREF_EXISTS then
-        let (arg, code) ← vGet c code end_
-        if arg ≥ groups then throw .fail
-        let (skip, code) ← vSkip c code end_ 1
-        let code := code - 1
-        let rc ← vInner c groups fuel (code + 1) (code + skip - 1)
-        if rc == 1 then
-          let code := code + word32 ((skip : Int) - 2)
-          let (skip, code) ← vSkip c code end_ 0
-          if (← vInner c groups fuel code (code + skip - 1)) != 0 then throw .fail
+    | fuel + 1, code, end_ =>
+      if code < end_ then do
+        let op ← vGet c code end_
+        let code := code + 1
+        match opKind op with
+        | .mark => do
+          let arg ← vGet c code end_
+          failIf (arg ≥ 2 * groups)
+          vLoop c groups fuel (code + 1) end_
+        | .literal => do
+          let _ ← vGet c code end_
+          vLoop c groups fuel (code + 1) end_
+        | .succfail => vLoop c groups fuel code end_
+        | .at => do
+          let arg ← vGet c code end_
+          failIf (arg > 11)
+          vLoop c groups fuel (code + 1) end_
+        | .any => vLoop c groups fuel code end_
+        | .in_ => do
+          let skip ← vSkip c code end_ 0
+          let code := code + 1
+          vCharset c fuel code (code + skip - 2)
+          let w ← vRead c (code + word32 ((skip : Int) - 2))
+          failIf (w ≠ OP_FAILURE)
           vLoop c groups fuel (code + word32 ((skip : Int) - 1)) end_
-        else if rc != 0 then throw .fail
-        else vLoop c groups fuel (code + word32 ((skip : Int) - 1)) end_
-      else if op == OP_ASSERT || op == OP_ASSERT_NOT then
-        let (skip, code) ← vSkip c code end_ 0
-        let (_, code) ← vGet c code end_
-        let code := code - 1
-        if (← vInner c groups fuel (code + 1) (code + skip - 2)) != 0 then throw .fail
-        let code := code + word32 ((skip : Int) - 2)
-        let (op2, code) ← vGet c code end_
-        if op2 != OP_SUCCESS then throw .fail
-        vLoop c groups fuel code end_
-      else if op == OP_JUMP then
-        if code + 1 != end_ then throw .fail
-        return 1
-      else throw .fail
+        | .info => do
+          let code ← vInfo c fuel code end_
+          vLoop c groups fuel code end_
+        | .branch => do
+          let code ← vBranch c groups fuel code end_ none
+          vLoop c groups fuel code end_
+        | .repeatOne => do
+          let skip ← vSkip c code end_ 0
+          let mn ← vGet c (code + 1) end_
+          let mx ← vGet c (code + 2) end_
+          let code := code + 3
+          failIf (mn > mx)
+          failIf (mx > SRE_MAXREPEAT)
+          let rc ← vInner c groups fuel code (code + skip - 4)
+          failIf (rc ≠ 0)
+          let code := code + word32 ((skip : Int) - 4)
+          let op2 ← vGet c code end_
+          failIf (op2 ≠ OP_SUCCESS)
+          vLoop c groups fuel (code + 1) end_
+        | .repeat => do
+          let skip ← vSkip c code end_ 0
+          let mn ← vGet c (code + 1) end_
+          let mx ← vGet c (code + 2) end_
+          let code := code + 3
+          failIf (mn > mx)
+          failIf (mx > SRE_MAXREPEAT)
+          let rc ← vInner c groups fuel code (code + skip - 3)
+          failIf (rc ≠ 0)
+          let code := code + word32 ((skip : Int) - 3)
+          let op2 ← vGet c code end_
+          failIf (if op = OP_POSSESSIVE_REPEAT then op2 ≠ OP_SUCCESS
+            else op2 ≠ OP_MAX_UNTIL ∧ op2 ≠ OP_MIN_UNTIL)
+          vLoop c groups fuel (code + 1) end_
+        | .atomic => do
+          let skip ← vSkip c code end_ 0
+          let code := code + 1
+          let rc ← vInner c groups fuel code (code + skip - 2)
+          failIf (rc ≠ 0)
+          let code := code + word32 ((skip : Int) - 2)
+          let op2 ← vGet c code end_
+          failIf (op2 ≠ OP_SUCCESS)
+          vLoop c groups fuel (code + 1) end_
+        | .groupref => do
+          let arg ← vGet c code end_
+          failIf (arg ≥ groups)
+          vLoop c groups fuel (code + 1) end_
+        | .groupexists => do
+          let arg ← vGet c code end_
+          failIf (arg ≥ groups)
+          let code := code + 1
+          -- `GET_SKIP_ADJ(1); code--;`: `code` stays at the skip
+          let skip ← vSkip c code end_ 1
+          let rc ← vInner c groups fuel (code + 1) (code + skip - 1)
+          if rc = 1 then do
+            let code := code + word32 ((skip : Int) - 2)
+            let skip ← vSkip c code end_ 0
+            let code := code + 1
+            let rc ← vInner c groups fuel code (code + skip - 1)
+            failIf (rc ≠ 0)
+            vLoop c groups fuel (code + word32 ((skip : Int) - 1)) end_
+          else do
+            failIf (rc ≠ 0)
+            vLoop c groups fuel (code + word32 ((skip : Int) - 1)) end_
+        | .assert => do
+          let skip ← vSkip c code end_ 0
+          let _ ← vGet c (code + 1) end_
+          -- `GET_SKIP; GET_ARG; code--;`: `code` is at the arg
+          let code := code + 1
+          let rc ← vInner c groups fuel (code + 1) (code + skip - 2)
+          failIf (rc ≠ 0)
+          let code := code + word32 ((skip : Int) - 2)
+          let op2 ← vGet c code end_
+          failIf (op2 ≠ OP_SUCCESS)
+          vLoop c groups fuel (code + 1) end_
+        | .jump => do
+          failIf (code + 1 ≠ end_)
+          return 1
+        | .bad => .error .fail
+      else .ok 0
 
-  /-- The `for (;;)` of `SRE_OP_BRANCH`, `Modules/_sre/sre.c:2076-2096`. -/
+  /-- The `for (;;)` of `SRE_OP_BRANCH`, `Modules/_sre/sre.c:2076-2096`; `code` is the position of
+  a skip and `target` is `none` while it is `NULL`. The `code` after the branch. -/
   def vBranch (c : Array Nat) (groups : Nat) : (fuel : Nat) → (code end_ : Int) → Option Int → V Int
     | 0, _, _, _ => .error .fuel
     | fuel + 1, code, end_, target => do
-      let (skip, code) ← vSkip c code end_ 0
-      if skip == 0 then
-        if some code != target then throw .fail
+      let skip ← vSkip c code end_ 0
+      let code := code + 1
+      if skip = 0 then do
+        failIf (some code ≠ target)
         return code
-      if (← vInner c groups fuel code (code + skip - 3)) != 0 then throw .fail
-      let code := code + word32 ((skip : Int) - 3)
-      let (op, code) ← vGet c code end_
-      if op != OP_JUMP then throw .fail
-      let (skip, code) ← vSkip c code end_ 0
-      match target with
-      | none => vBranch c groups fuel code end_ (some (code + skip - 1))
-      | some t =>
-        if code + skip - 1 != t then throw .fail
-        vBranch c groups fuel code end_ target
+      else do
+        let rc ← vInner c groups fuel code (code + skip - 3)
+        failIf (rc ≠ 0)
+        let code := code + word32 ((skip : Int) - 3)
+        let op ← vGet c code end_
+        failIf (op ≠ OP_JUMP)
+        let code := code + 1
+        let skip ← vSkip c code end_ 0
+        let code := code + 1
+        match target with
+        | none => vBranch c groups fuel code end_ (some (code + skip - 1))
+        | some t => do
+          failIf (code + skip - 1 ≠ t)
+          vBranch c groups fuel code end_ target
 end
 
-/-- `SRE_MAXGROUPS`, `Modules/_sre/sre.h:21`. -/
+/-- `SRE_MAXGROUPS`, `Modules/_sre/sre.h:20` (64-bit build): `(SRE_CODE)INT32_MAX / 2`. -/
 def SRE_MAXGROUPS : Nat := (2 ^ 31 - 1) / 2
 
-/-- `_validate_outer`, `Modules/_sre/sre.c:2245-2252`. -/
-def vOuter (c : Array Nat) (groups : Int) : V Nat :=
-  let end_ : Int := c.size
-  if groups < 0 ∨ groups > SRE_MAXGROUPS ∨ 0 ≥ end_ then .error .fail
-  else
-    match vRead c (end_ - 1) with
-    | .error e => .error e
-    | .ok w =>
-      if w != OP_SUCCESS then .error .fail
-      else vInner c groups.toNat (3 * c.size + 8) 0 (end_ - 1)
+/-- `_validate_outer`, `Modules/_sre/sre.c:2246-2252`: `end[-1]` is read only once `code >= end`
+has failed (`||`). The fuel is enough for every input (`ReSreValidate.lean`). -/
+def vOuter (c : Array Nat) (groups : Int) : V Nat := do
+  failIf (groups < 0 ∨ groups > SRE_MAXGROUPS ∨ 0 ≥ (c.size : Int))
+  let last ← vRead c (c.size - 1)
+  failIf (last ≠ OP_SUCCESS)
+  vInner c groups.toNat (3 * c.size + 8) 0 (c.size - 1)
 
-/-- `_validate`, `Modules/_sre/sre.c:2254-2265`. `vOuter` returning `1` is `true` in C. -/
+/-- `_validate`, `Modules/_sre/sre.c:2255-2265`: `vOuter` returning `1` is true in C, so it fails
+too. `oob` is undefined behaviour (see `VErr`); the difftest keeps away from it. -/
 def validate (c : Array Nat) (groups : Int) : Py Unit :=
   match vOuter c groups with
   | .ok 0 => .ok ()

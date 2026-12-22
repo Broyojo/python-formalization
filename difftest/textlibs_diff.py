@@ -2733,6 +2733,8 @@ class ReArea:
 
     @classmethod
     def gen(cls, r):
+        if os.environ.get("RE_VALIDATE") == "1":
+            return cls.gen_validate(r)
         if os.environ.get("RE_SRE") == "1" or r.random() < 0.06:
             return ReSre.gen(r)
         pat = cls.gen_pat(r)
@@ -3067,13 +3069,20 @@ class ReArea:
         code = list(code)
         for _ in range(r.choice([0, 1, 1, 2, 3])):
             i = r.randrange(len(code))
-            code[i] = r.choice([0, 1, 2, 3, 4, 5, 8, 13, 14, 15, 16, 17, 18, 19, 23, 24, 27, 28, 29, code[i] + 1, code[i] - 1 if code[i] else 0,
-                                len(code), 2**32 - 1])
+            k = r.random()
+            if k < 0.1 and len(code) > 1:
+                del code[i]
+            elif k < 0.2:
+                code.insert(i, r.choice([0, 1, 2, 3, 4, 5, 6, 15, 17, 21]))
+            else:
+                code[i] = r.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 27, 28, 29,
+                                    30, 42, 43, code[i] + 1, code[i] - 1 if code[i] else 0, code[i] + 2, len(code), 2**29, 2**32 - 1])
         if r.random() < 0.1:
             code = code[:r.randrange(len(code) + 1)]
         # A skip below these bounds makes the validator itself read outside the array, which is
         # undefined behaviour, not an outcome to compare. The model reports it as a separate case.
-        if any((w in (13, 31, 35, 39) and code[i + 1:i + 2] and code[i + 1] < 2) or (w == 14 and code[i + 1:i + 2] and code[i + 1] < 5)
+        # (INFO with a skip below 6 and the PREFIX flag reads its overlap table past the skip target.)
+        if any((w in (13, 31, 35, 39) and code[i + 1:i + 2] and code[i + 1] < 2) or (w == 14 and code[i + 1:i + 2] and code[i + 1] < 6)
                for i, w in enumerate(code)):
             code = [1]
         return {"mod": "textlibs", "fn": "re.validate", "text": True, "pat": [], "flags": 0, "code": code,

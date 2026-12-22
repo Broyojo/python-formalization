@@ -1,0 +1,1220 @@
+import PyLean.TextLibs.ReApi
+
+/-!
+The code validator of `Modules/_sre/sre.c` (`_validate_charset`, `_validate_inner`,
+`_validate_outer`, `_validate`, `:1843-2265`), CPython 3.15.2, against a grammar of valid code.
+
+`Seq c g lo hi r` says that the words `c[lo..hi)` are a sequence of ops in which every skip lands
+inside the enclosing block, every `MARK` names one of the `2*g` marks, every group reference one of
+the `g` groups, every `IN` set ends with `FAILURE`, every repeat and assertion body with its closing op,
+and every branch alternative with a `JUMP` to one common target (`r = 1`: the block ends with a
+`JUMP`, which only a `GROUPREF_EXISTS` then-part may). The positions are plain integers: no
+`SRE_CODE` wraparound, except `arg * 8` of `BIGCHARSET`, which `sre.c:1886` stores in an `SRE_CODE`
+(the refuted `BigcharsetFits` shows the gap it leaves).
+-/
+
+namespace PyLean.TextLibs.Re.Validate
+
+open PyLean PyLean.TextLibs.Re
+
+/-- The word at position `i`. -/
+def cw (c : Array Nat) (i : Int) : Nat := c.getD i.toNat 0
+
+/-- Byte `i` of the `BIGCHARSET` table at `base`, little-endian. -/
+def tblByte (c : Array Nat) (base : Int) (i : Nat) : Nat := cw c (base + (i / 4 : Nat)) / 256 ^ (i % 4) % 256
+
+/-- A set: the items `_validate_charset` accepts, in order, covering `[lo, hi)`. -/
+inductive CharsetOK (c : Array Nat) : Int → Int → Prop
+  | done {lo hi : Int} : hi ≤ lo → CharsetOK c lo hi
+  | negate {lo hi : Int} : lo < hi → csKind (cw c lo) = .negate → CharsetOK c (lo + 1) hi → CharsetOK c lo hi
+  | literal {lo hi : Int} : lo + 1 < hi → csKind (cw c lo) = .literal → CharsetOK c (lo + 2) hi →
+      CharsetOK c lo hi
+  | range {lo hi : Int} : lo + 2 < hi → csKind (cw c lo) = .range → CharsetOK c (lo + 3) hi →
+      CharsetOK c lo hi
+  | charset {lo hi : Int} : lo + 9 ≤ hi → csKind (cw c lo) = .charset → CharsetOK c (lo + 9) hi →
+      CharsetOK c lo hi
+  | big {lo hi : Int} : lo + 66 ≤ hi → csKind (cw c lo) = .bigcharset →
+      (∀ i < 256, tblByte c (lo + 2) i < cw c (lo + 1)) →
+      lo + 66 + word32 ((cw c (lo + 1) : Int) * 8) ≤ hi →
+      CharsetOK c (lo + 66 + word32 ((cw c (lo + 1) : Int) * 8)) hi → CharsetOK c lo hi
+  | category {lo hi : Int} : lo + 1 < hi → csKind (cw c lo) = .category → cw c (lo + 1) ≤ 17 →
+      CharsetOK c (lo + 2) hi → CharsetOK c lo hi
+
+/-! ### Small lemmas -/
+
+theorem ifp {p : Prop} [Decidable p] {α : Sort _} {t e : α} (h : p) : (if p then t else e) = t := by simp [h]
+theorem ifn {p : Prop} [Decidable p] {α : Sort _} {t e : α} (h : ¬p) : (if p then t else e) = e := by simp [h]
+
+
+theorem bind_ok {ε α β : Type} {x : Except ε α} {f : α → Except ε β} {b : β} :
+    (x >>= f) = .ok b ↔ ∃ a, x = .ok a ∧ f a = .ok b := by
+  cases x <;> simp [bind, Except.bind]
+
+@[simp] theorem ok_bind {ε α β : Type} {a : α} {f : α → Except ε β} : (Except.ok a >>= f) = f a := rfl
+@[simp] theorem error_bind {ε α β : Type} {e : ε} {f : α → Except ε β} :
+    ((Except.error e : Except ε α) >>= f) = .error e := rfl
+@[simp] theorem pure_bind' {ε α β : Type} {a : α} {f : α → Except ε β} : (pure a >>= f) = f a := rfl
+@[simp] theorem pure_ok {ε α : Type} {a b : α} : (pure a : Except ε α) = .ok b ↔ a = b := by
+  simp [pure, Except.pure]
+
+@[simp high] theorem failIf_bind {β : Type} {b : Prop} [Decidable b] {k : Unit → V β} {r : β} :
+    (failIf b >>= k) = .ok r ↔ ¬b ∧ k () = .ok r := by
+  unfold failIf; by_cases h : b <;> simp [h, bind, Except.bind]
+
+theorem failIf_ok {b : Prop} [Decidable b] : failIf b = .ok () ↔ ¬b := by
+  unfold failIf; by_cases h : b <;> simp [h]
+
+theorem vRead_ok {c : Array Nat} {i : Int} {v : Nat} :
+    vRead c i = .ok v ↔ 0 ≤ i ∧ i < c.size ∧ v = cw c i := by
+  unfold vRead cw; by_cases h : i < 0 ∨ i ≥ c.size
+  · simp only [h, ite_true]; simp; omega
+  · simp only [h, ite_false]; simp; constructor
+    · intro e; exact ⟨by omega, by omega, e.symm⟩
+    · intro e; exact e.2.2.symm
+
+theorem vGet_ok {c : Array Nat} {code e : Int} {v : Nat} :
+    vGet c code e = .ok v ↔ code < e ∧ 0 ≤ code ∧ code < c.size ∧ v = cw c code := by
+  unfold vGet; rw [failIf_bind, vRead_ok]; omega
+
+theorem vSkip_ok {c : Array Nat} {code e : Int} {adj v : Nat} :
+    vSkip c code e adj = .ok v ↔ code < e ∧ 0 ≤ code ∧ code < c.size ∧
+      ¬ (word32 ((cw c code : Int) - adj) : Int) > uptr (e - code) ∧ v = cw c code := by
+  unfold vSkip
+  simp only [failIf_bind]
+  cases hr : vRead c code with
+  | error e' =>
+    simp only [error_bind, reduceCtorEq]
+    rw [vRead] at hr; split at hr <;> simp_all; omega
+  | ok w =>
+    rw [vRead_ok] at hr
+    simp only [ok_bind, failIf_bind, pure_ok]
+    constructor
+    · rintro ⟨h1, h2, h3⟩; exact ⟨by omega, hr.1, hr.2.1, hr.2.2 ▸ h2, h3 ▸ hr.2.2⟩
+    · rintro ⟨h1, h2, h3, h4, h5⟩; exact ⟨by omega, hr.2.2 ▸ h4, by rw [hr.2.2, h5]⟩
+
+theorem word32_eq {x : Int} (h0 : 0 ≤ x) (h1 : x < 2 ^ 32) : (word32 x : Int) = x := by
+  unfold word32; rw [Int.emod_eq_of_lt h0 h1]; omega
+
+theorem word32_neg {x : Int} (h0 : -2 ^ 32 ≤ x) (h1 : x < 0) : (word32 x : Int) = x + 2 ^ 32 := by
+  unfold word32
+  have : x % 2 ^ 32 = x + 2 ^ 32 := by omega
+  rw [this]; omega
+
+theorem uptr_eq {x : Int} (h : 0 ≤ x) : uptr x = x := by unfold uptr; simp; omega
+
+theorem cw_lt {c : Array Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) (i : Int) : cw c i < 2 ^ 32 := by
+  unfold cw
+  by_cases h : i.toNat < c.size
+  · rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem h]; exact hc _ (Array.getElem_mem h)
+  · rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_none (by omega)]; simp
+
+theorem vRead_eq {c : Array Nat} {i : Int} (h0 : 0 ≤ i) (h1 : i < c.size) : vRead c i = .ok (cw c i) :=
+  vRead_ok.2 ⟨h0, h1, rfl⟩
+
+theorem vGet_eq {c : Array Nat} {code e : Int} (h1 : code < e) (h2 : 0 ≤ code) (h3 : code < c.size) :
+    vGet c code e = .ok (cw c code) := vGet_ok.2 ⟨h1, h2, h3, rfl⟩
+
+theorem failIf_eq {b : Prop} [Decidable b] (h : ¬b) : failIf b = .ok () := failIf_ok.2 h
+
+theorem vBlocks_ok {c : Array Nat} {code : Int} {arg : Nat} : ∀ (n i : Nat),
+    vBlocks c code arg n i = .ok () ↔ ∀ k < n, 0 ≤ code + (((i + k) / 4 : Nat) : Int) ∧
+      code + (((i + k) / 4 : Nat) : Int) < c.size ∧ tblByte c code (i + k) < arg
+  | 0, i => by simp [vBlocks]
+  | n + 1, i => by
+    rw [vBlocks]
+    cases hr : vRead c (code + ((i / 4 : Nat) : Int)) with
+    | error e =>
+      simp only [error_bind, reduceCtorEq, false_iff]
+      intro hall
+      have := hall 0 (by omega)
+      simp only [Nat.add_zero] at this
+      rw [vRead_eq this.1 this.2.1] at hr; cases hr
+    | ok w =>
+      rw [vRead_ok] at hr
+      simp only [ok_bind, failIf_bind]
+      rw [vBlocks_ok n (i + 1)]
+      constructor
+      · rintro ⟨h1, h2⟩ k hk
+        cases k with
+        | zero => simp only [Nat.add_zero]; exact ⟨hr.1, hr.2.1, by unfold tblByte; rw [← hr.2.2]; omega⟩
+        | succ k =>
+          have := h2 k (by omega)
+          rw [show i + (k + 1) = i + 1 + k by omega]; exact this
+      · intro hall
+        refine ⟨?_, fun k hk => ?_⟩
+        · have := (hall 0 (by omega)).2.2
+          unfold tblByte at this; simp only [Nat.add_zero] at this; rw [hr.2.2]; omega
+        · have := hall (k + 1) (by omega)
+          rw [show i + (k + 1) = i + 1 + k by omega] at this; exact this
+
+/-! ### `_validate_charset` -/
+
+theorem cs_sound {c : Array Nat} : ∀ (f : Nat) (lo hi : Int), vCharset c f lo hi = .ok () → CharsetOK c lo hi
+  | 0, _, _, h => by simp [vCharset] at h
+  | f + 1, lo, hi, h => by
+    rw [vCharset] at h
+    by_cases hlt : lo < hi
+    · rw [ifp hlt, bind_ok] at h
+      obtain ⟨op, hg, h⟩ := h
+      obtain ⟨_, h0, hs, rfl⟩ := vGet_ok.1 hg
+      cases hk : csKind (cw c lo) <;> simp only [hk] at h
+      · exact .negate hlt hk (cs_sound f _ _ h)
+      · obtain ⟨_, hg2, h⟩ := bind_ok.1 h
+        have := vGet_ok.1 hg2
+        exact .literal (by omega) hk (cs_sound f _ _ h)
+      · obtain ⟨_, hg2, h⟩ := bind_ok.1 h
+        obtain ⟨_, hg3, h⟩ := bind_ok.1 h
+        have := vGet_ok.1 hg2; have := vGet_ok.1 hg3
+        exact .range (by omega) hk (cs_sound f _ _ h)
+      · rw [failIf_bind, uptr_eq (by omega)] at h
+        rw [show lo + 1 + 8 = lo + 9 by omega] at h
+        exact .charset (by omega) hk (cs_sound f _ _ h.2)
+      · obtain ⟨_, hg2, h⟩ := bind_ok.1 h
+        obtain ⟨_, _, _, _, rfl⟩ := vGet_ok.1 hg2
+        rw [failIf_bind, uptr_eq (by omega)] at h
+        obtain ⟨h64, h⟩ := h
+        obtain ⟨_, hb, h⟩ := bind_ok.1 h
+        rw [vBlocks_ok] at hb
+        simp only [failIf_bind] at h
+        rw [uptr_eq (by omega)] at h
+        refine .big (by omega) hk (fun i hi => by simpa using (hb i hi).2.2) (by omega) (cs_sound f _ _ h.2)
+      · obtain ⟨_, hg2, h⟩ := bind_ok.1 h
+        obtain ⟨_, _, _, _, rfl⟩ := vGet_ok.1 hg2
+        rw [failIf_bind] at h
+        exact .category (by omega) hk (by omega) (cs_sound f _ _ h.2)
+      · cases h
+    · rw [ifn hlt] at h; exact .done (by omega)
+
+theorem cs_complete {c : Array Nat} : ∀ (f : Nat) (lo hi : Int), CharsetOK c lo hi → 0 ≤ lo →
+    hi ≤ c.size → (hi - lo).toNat < f → vCharset c f lo hi = .ok ()
+  | 0, _, _, _, _, _, hf => by omega
+  | f + 1, lo, hi, h, h0, hs, hf => by
+    rw [vCharset]
+    cases h with
+    | done h => rw [ifn (by omega)]
+    | negate h1 hk h =>
+      rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind, hk]
+      exact cs_complete f _ _ h (by omega) hs (by omega)
+    | literal h1 hk h =>
+      rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind, hk]
+      simp only []
+      rw [vGet_eq (by omega) (by omega) (by omega), ok_bind]
+      exact cs_complete f _ _ h (by omega) hs (by omega)
+    | range h1 hk h =>
+      rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind, hk]
+      simp only []
+      rw [vGet_eq (by omega) (by omega) (by omega), ok_bind, vGet_eq (by omega) (by omega) (by omega), ok_bind]
+      exact cs_complete f _ _ h (by omega) hs (by omega)
+    | charset h1 hk h =>
+      rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind, hk]
+      simp only []
+      rw [failIf_bind, uptr_eq (by omega), show lo + 1 + 8 = lo + 9 by omega]
+      exact ⟨by omega, cs_complete f _ _ h (by omega) hs (by omega)⟩
+    | big h1 hk htb h2 h =>
+      rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind, hk]
+      simp only []
+      rw [vGet_eq (by omega) (by omega) (by omega), ok_bind, failIf_bind, uptr_eq (by omega)]
+      refine ⟨by omega, ?_⟩
+      rw [(vBlocks_ok 256 0).2 (fun k hk => ⟨by omega, by omega, by simpa using htb k hk⟩), ok_bind]
+      simp only [failIf_bind]
+      rw [uptr_eq (by omega)]
+      exact ⟨by omega, cs_complete f _ _ h (by omega) hs (by omega)⟩
+    | category h1 hk h3 h =>
+      rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind, hk]
+      simp only []
+      rw [vGet_eq (by omega) (by omega) (by omega), ok_bind, failIf_bind]
+      exact ⟨by omega, cs_complete f _ _ h (by omega) hs (by omega)⟩
+
+/-! ### The grammar of `_validate_inner` -/
+
+/-- The `INFO` block at `lo` (skip at `lo + 1`, flags at `lo + 2`, min and max at `lo + 3`, `lo + 4`):
+no flags and nothing more; `PREFIX` (with or without `LITERAL`), a prefix of `plen` words (`plen` at
+`lo + 5`) and an overlap table of `plen` entries, each `< plen`, which end exactly at the skip target;
+or `CHARSET`, a set ending with `FAILURE` just before the skip target. -/
+def InfoOK (c : Array Nat) (lo : Int) : Prop :=
+  (cw c (lo + 2) = 0 ∧ cw c (lo + 1) = 4) ∨
+  ((cw c (lo + 2) = 1 ∨ cw c (lo + 2) = 3) ∧ cw c (lo + 1) = 6 + 2 * cw c (lo + 5) ∧
+    ∀ i < cw c (lo + 5), cw c (lo + 7 + cw c (lo + 5) + i) < cw c (lo + 5)) ∨
+  (cw c (lo + 2) = 4 ∧ CharsetOK c (lo + 5) (lo + cw c (lo + 1)) ∧ cw c (lo + cw c (lo + 1)) = OP_FAILURE)
+
+mutual
+/-- `Seq c g lo hi r`: `c[lo..hi)` is a sequence of ops that `_validate_inner` accepts (`hi ≤ lo`: the
+empty sequence); `r = 1` when it ends with a `JUMP` that ends the block. `skip` is the word after
+the op. -/
+inductive Seq (c : Array Nat) (g : Nat) : Int → Int → Nat → Prop
+  | done {lo hi : Int} : hi ≤ lo → Seq c g lo hi 0
+  /-- `MARK n`, `n < 2 * groups`. -/
+  | mark {lo hi : Int} {r : Nat} : lo + 1 < hi → opKind (cw c lo) = .mark → cw c (lo + 1) < 2 * g →
+      Seq c g (lo + 2) hi r → Seq c g lo hi r
+  /-- A literal op and its character. -/
+  | literal {lo hi : Int} {r : Nat} : lo + 1 < hi → opKind (cw c lo) = .literal →
+      Seq c g (lo + 2) hi r → Seq c g lo hi r
+  /-- `SUCCESS`, `FAILURE`, `ANY`, `ANY_ALL`. -/
+  | nullary {lo hi : Int} {r : Nat} : lo < hi → (opKind (cw c lo) = .succfail ∨ opKind (cw c lo) = .any) →
+      Seq c g (lo + 1) hi r → Seq c g lo hi r
+  /-- `AT` one of the 12 positions. -/
+  | at {lo hi : Int} {r : Nat} : lo + 1 < hi → opKind (cw c lo) = .at → cw c (lo + 1) ≤ 11 →
+      Seq c g (lo + 2) hi r → Seq c g lo hi r
+  /-- `IN skip <set> FAILURE`: the set is `[lo + 2, lo + skip)` and the `FAILURE` at `lo + skip`. -/
+  | in_ {lo hi : Int} {r : Nat} : opKind (cw c lo) = .in_ → 2 ≤ cw c (lo + 1) →
+      lo + 1 + cw c (lo + 1) ≤ hi → CharsetOK c (lo + 2) (lo + cw c (lo + 1)) →
+      cw c (lo + cw c (lo + 1)) = OP_FAILURE → Seq c g (lo + 1 + cw c (lo + 1)) hi r → Seq c g lo hi r
+  /-- `INFO skip flags min max ...`, then the code at the skip target `lo + 1 + skip`. -/
+  | info {lo hi : Int} {r : Nat} : lo + 4 < hi → opKind (cw c lo) = .info → lo + 1 + cw c (lo + 1) ≤ hi →
+      InfoOK c lo → Seq c g (lo + 1 + cw c (lo + 1)) hi r → Seq c g lo hi r
+  /-- `BRANCH` and its alternatives (`Br`), which end at `out`. -/
+  | branch {lo hi out : Int} {r : Nat} : lo < hi → opKind (cw c lo) = .branch → Br c g (lo + 1) hi none out →
+      Seq c g out hi r → Seq c g lo hi r
+  /-- `REPEAT_ONE skip min max <body> SUCCESS`, `min ≤ max`, the body `[lo + 4, lo + skip)`. -/
+  | repeatOne {lo hi : Int} {r : Nat} : lo + 3 < hi → opKind (cw c lo) = .repeatOne → 4 ≤ cw c (lo + 1) →
+      lo + 1 + cw c (lo + 1) ≤ hi → cw c (lo + 2) ≤ cw c (lo + 3) →
+      Seq c g (lo + 4) (lo + cw c (lo + 1)) 0 → cw c (lo + cw c (lo + 1)) = OP_SUCCESS →
+      Seq c g (lo + cw c (lo + 1) + 1) hi r → Seq c g lo hi r
+  /-- `REPEAT skip min max <body> UNTIL`, the body `[lo + 4, lo + skip + 1)`; `MAX_UNTIL` or
+  `MIN_UNTIL` ends a `REPEAT`, `SUCCESS` a `POSSESSIVE_REPEAT`. -/
+  | repeat {lo hi : Int} {r : Nat} : lo + 3 < hi → opKind (cw c lo) = .repeat → 3 ≤ cw c (lo + 1) →
+      lo + 1 + cw c (lo + 1) < hi → cw c (lo + 2) ≤ cw c (lo + 3) →
+      Seq c g (lo + 4) (lo + cw c (lo + 1) + 1) 0 →
+      (cw c lo = OP_POSSESSIVE_REPEAT → cw c (lo + cw c (lo + 1) + 1) = OP_SUCCESS) →
+      (cw c lo ≠ OP_POSSESSIVE_REPEAT → cw c (lo + cw c (lo + 1) + 1) = OP_MAX_UNTIL ∨
+        cw c (lo + cw c (lo + 1) + 1) = OP_MIN_UNTIL) →
+      Seq c g (lo + cw c (lo + 1) + 2) hi r → Seq c g lo hi r
+  /-- `ATOMIC_GROUP skip <body> SUCCESS`, the body `[lo + 2, lo + skip)`. -/
+  | atomic {lo hi : Int} {r : Nat} : opKind (cw c lo) = .atomic → 2 ≤ cw c (lo + 1) →
+      lo + 1 + cw c (lo + 1) ≤ hi → Seq c g (lo + 2) (lo + cw c (lo + 1)) 0 →
+      cw c (lo + cw c (lo + 1)) = OP_SUCCESS → Seq c g (lo + cw c (lo + 1) + 1) hi r → Seq c g lo hi r
+  /-- `GROUPREF n`, `n < groups`. -/
+  | groupref {lo hi : Int} {r : Nat} : lo + 1 < hi → opKind (cw c lo) = .groupref → cw c (lo + 1) < g →
+      Seq c g (lo + 2) hi r → Seq c g lo hi r
+  /-- `GROUPREF_EXISTS n skip <then>`, `n < groups`, the then-part `[lo + 3, lo + 1 + skip)` not
+  ending with a `JUMP`. -/
+  | gexists0 {lo hi : Int} {r : Nat} : opKind (cw c lo) = .groupexists → cw c (lo + 1) < g →
+      2 ≤ cw c (lo + 2) → lo + 1 + cw c (lo + 2) ≤ hi →
+      Seq c g (lo + 3) (lo + 1 + cw c (lo + 2)) 0 → Seq c g (lo + 1 + cw c (lo + 2)) hi r → Seq c g lo hi r
+  /-- `GROUPREF_EXISTS n skip <then> JUMP skip2 <else>`: the then-part ends with the `JUMP`, whose
+  skip at `lo + skip` covers the else-part `[lo + skip + 1, lo + skip + skip2)`. -/
+  | gexists1 {lo hi : Int} {r : Nat} : opKind (cw c lo) = .groupexists → cw c (lo + 1) < g →
+      2 ≤ cw c (lo + 2) → lo + 1 + cw c (lo + 2) ≤ hi →
+      Seq c g (lo + 3) (lo + 1 + cw c (lo + 2)) 1 →
+      lo + cw c (lo + 2) + cw c (lo + cw c (lo + 2)) ≤ hi → 1 ≤ cw c (lo + cw c (lo + 2)) →
+      Seq c g (lo + cw c (lo + 2) + 1) (lo + cw c (lo + 2) + cw c (lo + cw c (lo + 2))) 0 →
+      Seq c g (lo + cw c (lo + 2) + cw c (lo + cw c (lo + 2))) hi r → Seq c g lo hi r
+  /-- `ASSERT skip width <body> SUCCESS`, the body `[lo + 3, lo + skip)`. -/
+  | assert {lo hi : Int} {r : Nat} : opKind (cw c lo) = .assert → 3 ≤ cw c (lo + 1) →
+      lo + 1 + cw c (lo + 1) ≤ hi → Seq c g (lo + 3) (lo + cw c (lo + 1)) 0 →
+      cw c (lo + cw c (lo + 1)) = OP_SUCCESS → Seq c g (lo + cw c (lo + 1) + 1) hi r → Seq c g lo hi r
+  /-- `JUMP skip` as the last two words of the block. -/
+  | jump {lo hi : Int} : lo < hi → opKind (cw c lo) = .jump → lo + 2 = hi → Seq c g lo hi 1
+
+/-- `Br c g q hi t out`: the alternatives of a `BRANCH` from the skip at `q`. Each is `skip <body>
+JUMP skip2`, the body `[q + 1, q + skip - 2)` and the `JUMP` at `q + skip - 2`, every `JUMP` with
+the same target `q + skip - 1 + skip2`; a `0` skip ends the list, at the target. -/
+inductive Br (c : Array Nat) (g : Nat) : Int → Int → Option Int → Int → Prop
+  | stop {q hi : Int} : q < hi → cw c q = 0 → Br c g q hi (some (q + 1)) (q + 1)
+  | alt {q hi out : Int} {t : Option Int} : 3 ≤ cw c q → q + cw c q ≤ hi →
+      Seq c g (q + 1) (q + cw c q - 2) 0 → cw c (q + cw c q - 2) = OP_JUMP →
+      q + cw c q - 1 < hi → q + cw c q - 1 + cw c (q + cw c q - 1) ≤ hi →
+      (t = none ∨ t = some (q + cw c q - 1 + cw c (q + cw c q - 1))) →
+      Br c g (q + cw c q) hi (some (q + cw c q - 1 + cw c (q + cw c q - 1))) out → Br c g q hi t out
+end
+
+/-- `_validate_outer`'s conditions: `0 ≤ groups ≤ SRE_MAXGROUPS`, a non-empty code ending with
+`SUCCESS`, and before it a sequence that does not end with a `JUMP`. -/
+def OuterOK (c : Array Nat) (g : Int) : Prop :=
+  0 ≤ g ∧ g ≤ SRE_MAXGROUPS ∧ 0 < c.size ∧ cw c (c.size - 1) = OP_SUCCESS ∧
+    Seq c g.toNat 0 (c.size - 1) 0
+
+theorem Seq.cast {c : Array Nat} {g : Nat} {lo lo' hi : Int} {r : Nat} (h : Seq c g lo hi r) (e : lo = lo') :
+    Seq c g lo' hi r := e ▸ h
+theorem Seq.cast2 {c : Array Nat} {g : Nat} {lo lo' hi hi' : Int} {r : Nat} (h : Seq c g lo hi r)
+    (e : lo = lo') (e2 : hi = hi') : Seq c g lo' hi' r := e ▸ e2 ▸ h
+theorem CharsetOK.cast2 {c : Array Nat} {lo lo' hi hi' : Int} (h : CharsetOK c lo hi)
+    (e : lo = lo') (e2 : hi = hi') : CharsetOK c lo' hi' := e ▸ e2 ▸ h
+
+/-! ### `INFO` -/
+
+theorem vOverlap_ok {c : Array Nat} {code : Int} {plen : Nat} : ∀ (n i : Nat),
+    vOverlap c code plen n i = .ok () ↔ ∀ k < n, 0 ≤ code + ((i + k : Nat) : Int) ∧
+      code + ((i + k : Nat) : Int) < c.size ∧ cw c (code + ((i + k : Nat) : Int)) < plen
+  | 0, i => by simp [vOverlap]
+  | n + 1, i => by
+    rw [vOverlap]
+    cases hr : vRead c (code + (i : Int)) with
+    | error e =>
+      simp only [error_bind, reduceCtorEq, false_iff]
+      intro hall
+      have := hall 0 (by omega)
+      simp only [Nat.add_zero] at this
+      rw [vRead_eq this.1 this.2.1] at hr; cases hr
+    | ok w =>
+      rw [vRead_ok] at hr
+      simp only [ok_bind, failIf_bind]
+      rw [vOverlap_ok n (i + 1)]
+      constructor
+      · rintro ⟨h1, h2⟩ k hk
+        cases k with
+        | zero => simp only [Nat.add_zero]; exact ⟨hr.1, hr.2.1, by rw [← hr.2.2]; omega⟩
+        | succ k =>
+          have := h2 k (by omega)
+          rw [show i + (k + 1) = i + 1 + k by omega]; exact this
+      · intro hall
+        refine ⟨?_, fun k hk => ?_⟩
+        · have := (hall 0 (by omega)).2.2
+          simp only [Nat.add_zero] at this; rw [hr.2.2]; omega
+        · have := hall (k + 1) (by omega)
+          rw [show i + (k + 1) = i + 1 + k by omega] at this; exact this
+
+theorem and_mask_lt8 {n : Nat} (h : n < 2 ^ 32) (hm : n &&& (2 ^ 32 - 1 - 7) = 0) : n < 8 := by
+  apply Nat.lt_of_not_le; intro h8
+  have hne : n / 2 ^ 3 ≠ 0 := by omega
+  obtain ⟨j, hj⟩ := Nat.exists_testBit_of_ne_zero hne
+  rw [Nat.testBit_div_two_pow] at hj
+  have hj32 : j + 3 < 32 := by
+    apply Nat.lt_of_not_le; intro hle
+    have : n < 2 ^ (j + 3) := Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by omega) hle)
+    rw [Nat.testBit_lt_two_pow this] at hj; cases hj
+  have hb : (2 ^ 32 - 1 - 7 : Nat).testBit (j + 3) = true := by
+    have : ∀ j < 29, (4294967288 : Nat).testBit (j + 3) = true := by decide
+    exact this j (by omega)
+  have : (n &&& (2 ^ 32 - 1 - 7)).testBit (j + 3) = true := by rw [Nat.testBit_and, hj, hb]; rfl
+  rw [hm, Nat.zero_testBit] at this; cases this
+
+/-- The three flag checks (`sre.c:2027-2038`) pass exactly for the flags `0`, `PREFIX`,
+`PREFIX|LITERAL` and `CHARSET`. -/
+theorem flags_ok {n : Nat} (h : n < 2 ^ 32) :
+    (¬ n &&& (2 ^ 32 - 1 - 7) ≠ 0 ∧ ¬ (n &&& 1 ≠ 0 ∧ n &&& 4 ≠ 0) ∧ ¬ (n &&& 2 ≠ 0 ∧ n &&& 1 = 0)) ↔
+      (n = 0 ∨ n = 1 ∨ n = 3 ∨ n = 4) := by
+  constructor
+  · rintro ⟨h1, h2, h3⟩
+    have h8 := and_mask_lt8 h (Classical.byContradiction h1)
+    have : ∀ n < 8, ¬ (n &&& 1 ≠ 0 ∧ n &&& 4 ≠ 0) → ¬ (n &&& 2 ≠ 0 ∧ n &&& 1 = 0) →
+      (n = 0 ∨ n = 1 ∨ n = 3 ∨ n = 4) := by decide
+    exact this n h8 h2 h3
+  · rintro (rfl | rfl | rfl | rfl) <;> decide
+
+theorem prefix_sound {c : Array Nat} {code hi nc x : Int} (h : vPrefix c code hi nc = .ok x) (hx : x = nc) :
+    0 ≤ code ∧ code + 1 < hi ∧ nc = code + 2 + 2 * cw c code ∧
+      ∀ i < cw c code, cw c (code + 2 + cw c code + i) < cw c code := by
+  unfold vPrefix at h
+  obtain ⟨plen, hp, h⟩ := bind_ok.1 h
+  obtain ⟨_, h0, _, rfl⟩ := vGet_ok.1 hp
+  obtain ⟨_, hp2, h⟩ := bind_ok.1 h
+  have hp2 := vGet_ok.1 hp2
+  simp only [failIf_bind] at h
+  obtain ⟨_, _, h⟩ := h
+  obtain ⟨_, ho, h⟩ := bind_ok.1 h
+  rw [vOverlap_ok] at ho
+  simp only [pure_ok] at h
+  refine ⟨h0, by omega, by omega, fun i hi => ?_⟩
+  have := (ho i hi).2.2
+  simp only [Nat.zero_add] at this; exact this
+
+theorem prefix_complete {c : Array Nat} {code hi : Int} (h0 : 0 ≤ code) (h1 : code + 1 < hi)
+    (hs : hi ≤ c.size) (hn : code + 2 + 2 * cw c code ≤ hi)
+    (ho : ∀ i < cw c code, cw c (code + 2 + cw c code + i) < cw c code) :
+    vPrefix c code hi (code + 2 + 2 * cw c code) = .ok (code + 2 + 2 * cw c code) := by
+  unfold vPrefix
+  rw [vGet_eq (by omega) h0 (by omega), ok_bind, vGet_eq h1 (by omega) (by omega), ok_bind]
+  simp only [failIf_bind]
+  rw [uptr_eq (by omega), uptr_eq (by omega)]
+  refine ⟨by omega, by omega, ?_⟩
+  rw [(vOverlap_ok _ 0).2 (fun k hk => ⟨by omega, by omega, by simpa using ho k hk⟩), ok_bind, pure_ok]
+  omega
+
+theorem info_sound {c : Array Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) {f : Nat} {lo hi nx : Int}
+    (h : vInfo c f (lo + 1) hi = .ok nx) :
+    0 ≤ lo + 1 ∧ lo + 4 < hi ∧ lo + 1 + cw c (lo + 1) ≤ hi ∧ InfoOK c lo ∧ nx = lo + 1 + cw c (lo + 1) := by
+  unfold vInfo at h
+  obtain ⟨skip, hk, h⟩ := bind_ok.1 h
+  obtain ⟨hk1, hk0, hk2, hk3, rfl⟩ := vSkip_ok.1 hk
+  have hsk := cw_lt hc (lo + 1)
+  rw [show ((cw c (lo + 1) : Int) - ((0 : Nat) : Int)) = cw c (lo + 1) by omega,
+    word32_eq (by omega) (by omega), uptr_eq (by omega)] at hk3
+  obtain ⟨flags, hfl, h⟩ := bind_ok.1 h
+  obtain ⟨_, _, _, rfl⟩ := vGet_ok.1 hfl
+  obtain ⟨_, h3, h⟩ := bind_ok.1 h
+  have h3 := vGet_ok.1 h3
+  obtain ⟨_, h4, h⟩ := bind_ok.1 h
+  have h4 := vGet_ok.1 h4
+  rw [failIf_bind, failIf_bind, failIf_bind] at h
+  obtain ⟨f1, f2, f3, h⟩ := h
+  have hf := (flags_ok (cw_lt hc _)).1 ⟨f1, f2, f3⟩
+  refine ⟨hk0, by omega, by omega, ?_⟩
+  simp only [] at h
+  rw [show lo + 1 + 1 = lo + 2 by omega] at hf h h3 h4
+  rw [show lo + 2 + ↑(cw c (lo + 1)) - 1 - 1 = lo + cw c (lo + 1) by omega,
+    show lo + 2 + ↑(cw c (lo + 1)) - 1 = lo + 1 + cw c (lo + 1) by omega, show lo + 2 + 3 = lo + 5 by omega] at h
+  rcases hf with hf | hf | hf | hf <;> rw [hf] at h <;> simp (config := {decide := true}) only [ite_true, ite_false] at h
+  · simp only [pure_bind', failIf_bind, pure_ok] at h
+    exact ⟨Or.inl ⟨hf, by omega⟩, by omega⟩
+  all_goals first
+    | (obtain ⟨x, hx, h⟩ := bind_ok.1 h
+       simp only [failIf_bind, pure_ok] at h
+       obtain ⟨p0, p1, p2, p3⟩ := prefix_sound hx (by omega)
+       exact ⟨Or.inr (Or.inl ⟨by omega, by omega, fun i hi => by
+         have := p3 i hi; rw [show lo + 5 + 2 + ↑(cw c (lo + 5)) + ↑i = lo + 7 + ↑(cw c (lo + 5)) + ↑i by omega] at this
+         exact this⟩), by omega⟩)
+    | (simp only [pure_bind'] at h
+       obtain ⟨_, hcs, h⟩ := bind_ok.1 h
+       obtain ⟨_, hr, h⟩ := bind_ok.1 h
+       obtain ⟨_, _, _, rfl⟩ := vRead_ok.1 hr
+       simp only [failIf_bind, pure_ok] at h
+       exact ⟨Or.inr (Or.inr ⟨hf, cs_sound _ _ _ hcs, by simpa using h.1⟩), by omega⟩)
+
+theorem info_complete {c : Array Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) {f : Nat} {lo hi : Int}
+    (h0 : 0 ≤ lo) (hs : hi ≤ c.size) (h4 : lo + 4 < hi) (hk : lo + 1 + cw c (lo + 1) ≤ hi)
+    (hi_ : InfoOK c lo) (hf : (hi - lo).toNat ≤ f) :
+    vInfo c f (lo + 1) hi = .ok (lo + 1 + cw c (lo + 1)) := by
+  unfold vInfo
+  have hsk := cw_lt hc (lo + 1)
+  rw [(vSkip_ok (adj := 0)).2 ⟨by omega, by omega, by omega, by
+    rw [show ((cw c (lo + 1) : Int) - ((0 : Nat) : Int)) = cw c (lo + 1) by omega,
+      word32_eq (by omega) (by omega), uptr_eq (by omega)]; omega, rfl⟩, ok_bind]
+  simp only []
+  rw [show lo + 1 + 1 = lo + 2 by omega, vGet_eq (by omega) (by omega) (by omega), ok_bind,
+    vGet_eq (by omega) (by omega) (by omega), ok_bind, vGet_eq (by omega) (by omega) (by omega), ok_bind]
+  have hfl : cw c (lo + 2) = 0 ∨ cw c (lo + 2) = 1 ∨ cw c (lo + 2) = 3 ∨ cw c (lo + 2) = 4 := by
+    unfold InfoOK at hi_; omega
+  rw [failIf_bind, failIf_bind, failIf_bind]
+  refine ⟨(flags_ok (cw_lt hc _)).2 hfl |>.1, (flags_ok (cw_lt hc _)).2 hfl |>.2.1,
+    (flags_ok (cw_lt hc _)).2 hfl |>.2.2, ?_⟩
+  rw [show lo + 2 + ↑(cw c (lo + 1)) - 1 - 1 = lo + cw c (lo + 1) by omega,
+    show lo + 2 + ↑(cw c (lo + 1)) - 1 = lo + 1 + cw c (lo + 1) by omega, show lo + 2 + 3 = lo + 5 by omega]
+  unfold InfoOK at hi_
+  rcases hi_ with ⟨hf0, hs4⟩ | ⟨hf1, hs6, hov⟩ | ⟨hf4, hcs, hfa⟩
+  · rw [hf0]; simp (config := {decide := true}) only [ite_true, ite_false]
+    simp only [pure_bind', failIf_bind, pure_ok]; omega
+  · have e : lo + 1 + (cw c (lo + 1) : Int) = lo + 5 + 2 + 2 * cw c (lo + 5) := by omega
+    have hp := prefix_complete (c := c) (code := lo + 5) (hi := hi) (by omega) (by omega) hs (by omega)
+      (fun i hi => by rw [show lo + 5 + 2 + ↑(cw c (lo + 5)) + ↑i = lo + 7 + ↑(cw c (lo + 5)) + ↑i by omega]; exact hov i hi)
+    rcases hf1 with hf1 | hf1 <;> rw [hf1] <;> simp (config := {decide := true}) only [ite_true, ite_false] <;>
+      rw [e, hp, ok_bind] <;> simp only [failIf_bind, pure_ok] <;> exact ⟨by simp, trivial⟩
+  · rw [hf4]; simp (config := {decide := true}) only [ite_true, ite_false]
+    simp only [pure_bind']
+    rw [cs_complete f _ _ hcs (by omega) (by omega) (by omega), ok_bind, vRead_eq (by omega) (by omega), ok_bind]
+    simp only [failIf_bind, pure_ok]; exact ⟨by simpa using hfa, trivial⟩
+
+/-! ### `_validate_inner`: soundness -/
+
+theorem cw_congr {c : Array Nat} {i j : Int} (e : i = j) : cw c i = cw c j := e ▸ rfl
+
+theorem Br.cast2 {c : Array Nat} {g : Nat} {q q' hi out : Int} {t t' : Option Int} (h : Br c g q hi t out)
+    (e : q = q') (e2 : t = t') : Br c g q' hi t' out := e ▸ e2 ▸ h
+
+theorem vSkip0_ok {c : Array Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) {code e : Int} {v : Nat} :
+    vSkip c code e 0 = .ok v ↔ code < e ∧ 0 ≤ code ∧ code < c.size ∧ (cw c code : Int) ≤ e - code ∧
+      v = cw c code := by
+  rw [vSkip_ok]
+  have := cw_lt hc code
+  constructor
+  · rintro ⟨h1, h2, h3, h4, h5⟩
+    rw [show ((cw c code : Int) - ((0 : Nat) : Int)) = cw c code by omega, word32_eq (by omega) (by omega),
+      uptr_eq (by omega)] at h4
+    exact ⟨h1, h2, h3, by omega, h5⟩
+  · rintro ⟨h1, h2, h3, h4, h5⟩
+    refine ⟨h1, h2, h3, ?_, h5⟩
+    rw [show ((cw c code : Int) - ((0 : Nat) : Int)) = cw c code by omega, word32_eq (by omega) (by omega),
+      uptr_eq (by omega)]; omega
+
+theorem w32 {x : Int} (h0 : 0 ≤ x) (h1 : x < 2 ^ 32) : (word32 x : Int) = x := word32_eq h0 h1
+
+theorem sound {c : Array Nat} {g : Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) (hs : c.size < 2 ^ 32) : ∀ f : Nat,
+    (∀ lo hi r, vLoop c g f lo hi = .ok r → Seq c g lo hi r) ∧
+    (∀ lo hi r, vInner c g f lo hi = .ok r → lo ≤ hi ∧ Seq c g lo hi r) ∧
+    (∀ q hi t out, vBranch c g f q hi t = .ok out → Br c g q hi t out)
+  | 0 => ⟨fun _ _ _ h => by simp [vLoop] at h, fun _ _ _ h => by simp [vInner] at h,
+      fun _ _ _ _ h => by simp [vBranch] at h⟩
+  | f + 1 => by
+    obtain ⟨ihL, ihI, ihB⟩ := sound hc hs f
+    refine ⟨fun lo hi r h => ?_, fun lo hi r h => ?_, fun q hi t out h => ?_⟩
+    · rw [vLoop] at h
+      by_cases hlt : lo < hi
+      · rw [ifp hlt] at h
+        obtain ⟨op, hg, h⟩ := bind_ok.1 h
+        obtain ⟨_, h0, hsz, rfl⟩ := vGet_ok.1 hg
+        have hw1 := cw_lt hc (lo + 1)
+        cases hk : opKind (cw c lo) <;> simp only [hk] at h
+        · -- MARK
+          obtain ⟨a, ha, h⟩ := bind_ok.1 h
+          obtain ⟨ha1, -, -, rfl⟩ := vGet_ok.1 ha
+          rw [failIf_bind] at h
+          exact .mark (by omega) hk (by omega) ((ihL _ _ _ h.2).cast (by omega))
+        · -- literals
+          obtain ⟨a, ha, h⟩ := bind_ok.1 h
+          obtain ⟨ha1, -, -, -⟩ := vGet_ok.1 ha
+          exact .literal (by omega) hk ((ihL _ _ _ h).cast (by omega))
+        · exact .nullary hlt (.inl hk) ((ihL _ _ _ h).cast (by omega))
+        · -- AT
+          obtain ⟨a, ha, h⟩ := bind_ok.1 h
+          obtain ⟨ha1, -, -, rfl⟩ := vGet_ok.1 ha
+          rw [failIf_bind] at h
+          exact .at (by omega) hk (by omega) ((ihL _ _ _ h.2).cast (by omega))
+        · exact .nullary hlt (.inr hk) ((ihL _ _ _ h).cast (by omega))
+        · -- IN
+          obtain ⟨sk, hsk, h⟩ := bind_ok.1 h
+          obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := (vSkip0_ok hc).1 hsk
+          obtain ⟨_, hcs, h⟩ := bind_ok.1 h
+          obtain ⟨wv, hr, h⟩ := bind_ok.1 h
+          obtain ⟨hr0, hr1, rfl⟩ := vRead_ok.1 hr
+          have h2 : 2 ≤ cw c (lo + 1) := by
+            apply Nat.le_of_not_lt; intro hlt2
+            have := word32_neg (x := (cw c (lo + 1) : Int) - 2) (by omega) (by omega)
+            omega
+          have e2 := w32 (x := (cw c (lo + 1) : Int) - 2) (by omega) (by omega)
+          have e1 := w32 (x := (cw c (lo + 1) : Int) - 1) (by omega) (by omega)
+          rw [failIf_bind] at h
+          exact .in_ hk h2 (by omega) ((cs_sound _ _ _ hcs).cast2 (by omega) (by omega))
+            ((cw_congr (by omega)).trans (Decidable.of_not_not h.1)) ((ihL _ _ _ h.2).cast (by omega))
+        · -- INFO
+          obtain ⟨nx, hnx, h⟩ := bind_ok.1 h
+          obtain ⟨_, h4, hk1, hio, rfl⟩ := info_sound hc hnx
+          exact .info h4 hk hk1 hio (ihL _ _ _ h)
+        · -- BRANCH
+          obtain ⟨nx, hnx, h⟩ := bind_ok.1 h
+          exact .branch hlt hk (ihB _ _ _ _ hnx) (ihL _ _ _ h)
+        · -- REPEAT_ONE
+          obtain ⟨sk, hsk, h⟩ := bind_ok.1 h
+          obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := (vSkip0_ok hc).1 hsk
+          obtain ⟨mn, hmn, h⟩ := bind_ok.1 h
+          obtain ⟨hm1, -, -, rfl⟩ := vGet_ok.1 hmn
+          obtain ⟨mx, hmx, h⟩ := bind_ok.1 h
+          obtain ⟨hx1, -, -, rfl⟩ := vGet_ok.1 hmx
+          simp only [failIf_bind] at h
+          obtain ⟨hmm, -, h⟩ := h
+          have ea : cw c (lo + 2) = cw c (lo + 1 + 1) := cw_congr (by omega)
+          have eb : cw c (lo + 3) = cw c (lo + 1 + 2) := cw_congr (by omega)
+          obtain ⟨rc, hrc, h⟩ := bind_ok.1 h
+          obtain ⟨hle, hseq⟩ := ihI _ _ _ hrc
+          rw [failIf_bind] at h
+          obtain ⟨hrc0, h⟩ := h
+          have hrc0 : rc = 0 := Decidable.of_not_not hrc0
+          subst hrc0
+          have e4 := w32 (x := (cw c (lo + 1) : Int) - 4) (by omega) (by omega)
+          obtain ⟨o2, ho2, h⟩ := bind_ok.1 h
+          obtain ⟨ho1, -, -, rfl⟩ := vGet_ok.1 ho2
+          rw [failIf_bind] at h
+          exact .repeatOne (by omega) hk (by omega) (by omega) (by omega) (hseq.cast2 (by omega) (by omega))
+            ((cw_congr (by omega)).trans (Decidable.of_not_not h.1)) ((ihL _ _ _ h.2).cast (by omega))
+        · -- REPEAT
+          obtain ⟨sk, hsk, h⟩ := bind_ok.1 h
+          obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := (vSkip0_ok hc).1 hsk
+          obtain ⟨mn, hmn, h⟩ := bind_ok.1 h
+          obtain ⟨hm1, -, -, rfl⟩ := vGet_ok.1 hmn
+          obtain ⟨mx, hmx, h⟩ := bind_ok.1 h
+          obtain ⟨hx1, -, -, rfl⟩ := vGet_ok.1 hmx
+          simp only [failIf_bind] at h
+          obtain ⟨hmm, -, h⟩ := h
+          have ea : cw c (lo + 2) = cw c (lo + 1 + 1) := cw_congr (by omega)
+          have eb : cw c (lo + 3) = cw c (lo + 1 + 2) := cw_congr (by omega)
+          obtain ⟨rc, hrc, h⟩ := bind_ok.1 h
+          obtain ⟨hle, hseq⟩ := ihI _ _ _ hrc
+          rw [failIf_bind] at h
+          obtain ⟨hrc0, h⟩ := h
+          have hrc0 : rc = 0 := Decidable.of_not_not hrc0
+          subst hrc0
+          have e3 := w32 (x := (cw c (lo + 1) : Int) - 3) (by omega) (by omega)
+          obtain ⟨o2, ho2, h⟩ := bind_ok.1 h
+          obtain ⟨ho1, -, -, rfl⟩ := vGet_ok.1 ho2
+          rw [failIf_bind] at h
+          obtain ⟨hu, h⟩ := h
+          have ep : cw c (lo + cw c (lo + 1) + 1) = cw c (lo + 1 + 3 + ↑(word32 (↑(cw c (lo + 1)) - 3))) :=
+            cw_congr (by omega)
+          refine .repeat (by omega) hk (by omega) (by omega) (by omega) (hseq.cast2 (by omega) (by omega))
+            (fun hp => ?_) (fun hp => ?_) ((ihL _ _ _ h).cast (by omega))
+          · rw [ifp hp] at hu; rw [ep]; exact Decidable.of_not_not hu
+          · rw [ifn hp] at hu; rw [ep]; omega
+        · -- ATOMIC_GROUP
+          obtain ⟨sk, hsk, h⟩ := bind_ok.1 h
+          obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := (vSkip0_ok hc).1 hsk
+          obtain ⟨rc, hrc, h⟩ := bind_ok.1 h
+          obtain ⟨hle, hseq⟩ := ihI _ _ _ hrc
+          rw [failIf_bind] at h
+          obtain ⟨hrc0, h⟩ := h
+          have hrc0 : rc = 0 := Decidable.of_not_not hrc0
+          subst hrc0
+          have e2 := w32 (x := (cw c (lo + 1) : Int) - 2) (by omega) (by omega)
+          obtain ⟨o2, ho2, h⟩ := bind_ok.1 h
+          obtain ⟨ho1, -, -, rfl⟩ := vGet_ok.1 ho2
+          rw [failIf_bind] at h
+          exact .atomic hk (by omega) (by omega) (hseq.cast2 (by omega) (by omega))
+            ((cw_congr (by omega)).trans (Decidable.of_not_not h.1)) ((ihL _ _ _ h.2).cast (by omega))
+        · -- GROUPREF
+          obtain ⟨a, ha, h⟩ := bind_ok.1 h
+          obtain ⟨ha1, -, -, rfl⟩ := vGet_ok.1 ha
+          rw [failIf_bind] at h
+          exact .groupref (by omega) hk (by omega) ((ihL _ _ _ h.2).cast (by omega))
+        · -- GROUPREF_EXISTS
+          obtain ⟨a, ha, h⟩ := bind_ok.1 h
+          obtain ⟨ha1, -, -, rfl⟩ := vGet_ok.1 ha
+          rw [failIf_bind] at h
+          obtain ⟨hga, h⟩ := h
+          obtain ⟨sk, hsk, h⟩ := bind_ok.1 h
+          obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := vSkip_ok.1 hsk
+          have hw2 := cw_lt hc (lo + 1 + 1)
+          obtain ⟨rc, hrc, h⟩ := bind_ok.1 h
+          obtain ⟨hle, hseq⟩ := ihI _ _ _ hrc
+          have e1 := w32 (x := (cw c (lo + 1 + 1) : Int) - ((1 : Nat) : Int)) (by omega) (by omega)
+          rw [uptr_eq (by omega)] at hs3
+          have ew : cw c (lo + 2) = cw c (lo + 1 + 1) := cw_congr (by omega)
+          have e1' := w32 (x := (cw c (lo + 1 + 1) : Int) - 1) (by omega) (by omega)
+          by_cases hr1 : rc = 1
+          · subst hr1
+            rw [ifp rfl] at h
+            have e2 := w32 (x := (cw c (lo + 1 + 1) : Int) - 2) (by omega) (by omega)
+            obtain ⟨s2, hs2', h⟩ := bind_ok.1 h
+            obtain ⟨t1, t0, t2, t3, rfl⟩ := (vSkip0_ok hc).1 hs2'
+            have hw3 := cw_lt hc (lo + 1 + 1 + ↑(word32 (↑(cw c (lo + 1 + 1)) - 2)))
+            obtain ⟨rc2, hrc2, h⟩ := bind_ok.1 h
+            obtain ⟨hle2, hseq2⟩ := ihI _ _ _ hrc2
+            rw [failIf_bind] at h
+            obtain ⟨hrc0, h⟩ := h
+            have hrc0 : rc2 = 0 := Decidable.of_not_not hrc0
+            subst hrc0
+            have e3 := w32 (x := (cw c (lo + 1 + 1 + ↑(word32 (↑(cw c (lo + 1 + 1)) - 2))) : Int) - 1)
+              (by omega) (by omega)
+            have eq2 : cw c (lo + cw c (lo + 2)) = cw c (lo + 1 + 1 + ↑(word32 (↑(cw c (lo + 1 + 1)) - 2))) :=
+              cw_congr (by omega)
+            exact .gexists1 hk (by omega) (by omega) (by omega) (hseq.cast2 (by omega) (by omega))
+              (by omega) (by omega) (hseq2.cast2 (by omega) (by omega)) ((ihL _ _ _ h).cast (by omega))
+          · rw [ifn hr1] at h
+            rw [failIf_bind] at h
+            obtain ⟨hrc0, h⟩ := h
+            have hrc0 : rc = 0 := Decidable.of_not_not hrc0
+            subst hrc0
+            exact .gexists0 hk (by omega) (by omega) (by omega) (hseq.cast2 (by omega) (by omega))
+              ((ihL _ _ _ h).cast (by omega))
+        · -- ASSERT
+          obtain ⟨sk, hsk, h⟩ := bind_ok.1 h
+          obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := (vSkip0_ok hc).1 hsk
+          obtain ⟨a, ha, h⟩ := bind_ok.1 h
+          obtain ⟨ha1, -, -, -⟩ := vGet_ok.1 ha
+          obtain ⟨rc, hrc, h⟩ := bind_ok.1 h
+          obtain ⟨hle, hseq⟩ := ihI _ _ _ hrc
+          rw [failIf_bind] at h
+          obtain ⟨hrc0, h⟩ := h
+          have hrc0 : rc = 0 := Decidable.of_not_not hrc0
+          subst hrc0
+          have e2 := w32 (x := (cw c (lo + 1) : Int) - 2) (by omega) (by omega)
+          obtain ⟨o2, ho2, h⟩ := bind_ok.1 h
+          obtain ⟨ho1, -, -, rfl⟩ := vGet_ok.1 ho2
+          rw [failIf_bind] at h
+          exact .assert hk (by omega) (by omega) (hseq.cast2 (by omega) (by omega))
+            ((cw_congr (by omega)).trans (Decidable.of_not_not h.1)) ((ihL _ _ _ h.2).cast (by omega))
+        · -- JUMP
+          rw [failIf_bind] at h
+          obtain ⟨h1, h⟩ := h
+          rw [pure_ok] at h; subst h
+          exact .jump hlt hk (by omega)
+        · cases h
+      · rw [ifn hlt] at h
+        simp only [Except.ok.injEq] at h; subst h
+        exact .done (by omega)
+    · rw [vInner, failIf_bind] at h
+      exact ⟨by omega, ihL _ _ _ h.2⟩
+    · rw [vBranch] at h
+      obtain ⟨sk, hsk, h⟩ := bind_ok.1 h
+      obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := (vSkip0_ok hc).1 hsk
+      by_cases hz : cw c q = 0
+      · rw [ifp hz, failIf_bind] at h
+        obtain ⟨ht, h⟩ := h
+        rw [pure_ok] at h; subst h
+        have ht := Decidable.of_not_not ht; subst ht
+        exact .stop hs1 hz
+      · rw [ifn hz] at h
+        obtain ⟨rc, hrc, h⟩ := bind_ok.1 h
+        obtain ⟨hle, hseq⟩ := ihI _ _ _ hrc
+        rw [failIf_bind] at h
+        obtain ⟨hrc0, h⟩ := h
+        have hrc0 : rc = 0 := Decidable.of_not_not hrc0
+        subst hrc0
+        have hwq := cw_lt hc q
+        have e3 := w32 (x := (cw c q : Int) - 3) (by omega) (by omega)
+        obtain ⟨o2, ho2, h⟩ := bind_ok.1 h
+        obtain ⟨ho1, -, -, rfl⟩ := vGet_ok.1 ho2
+        rw [failIf_bind] at h
+        obtain ⟨hj, h⟩ := h
+        obtain ⟨s2, hs2', h⟩ := bind_ok.1 h
+        obtain ⟨t1, t0, t2, t3, rfl⟩ := (vSkip0_ok hc).1 hs2'
+        have ej : cw c (q + cw c q - 2) = cw c (q + 1 + ↑(word32 (↑(cw c q) - 3))) := cw_congr (by omega)
+        have es : cw c (q + cw c q - 1) = cw c (q + 1 + ↑(word32 (↑(cw c q) - 3)) + 1) := cw_congr (by omega)
+        cases t with
+        | none =>
+          exact .alt (by omega) (by omega) (hseq.cast2 (by omega) (by omega))
+            (ej.trans (Decidable.of_not_not hj)) (by omega) (by omega) (.inl rfl)
+            ((ihB _ _ _ _ h).cast2 (by omega) (by rw [es]; congr 1; omega))
+        | some t0 =>
+          rw [failIf_bind] at h
+          obtain ⟨ht, h⟩ := h
+          have ht := Decidable.of_not_not ht
+          exact .alt (by omega) (by omega) (hseq.cast2 (by omega) (by omega))
+            (ej.trans (Decidable.of_not_not hj)) (by omega) (by omega) (.inr (by rw [es, ← ht]; congr 1; omega))
+            ((ihB _ _ _ _ h).cast2 (by omega) (by rw [es, ← ht]; congr 1; omega))
+
+/-! ### `_validate_inner`: completeness -/
+
+theorem vSkip0_eq {c : Array Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) {code e : Int} (h1 : code < e) (h2 : 0 ≤ code)
+    (h3 : code < c.size) (h4 : (cw c code : Int) ≤ e - code) : vSkip c code e 0 = .ok (cw c code) :=
+  (vSkip0_ok hc).2 ⟨h1, h2, h3, h4, rfl⟩
+
+theorem Br.out_ge {c : Array Nat} {g : Nat} : ∀ {q hi : Int} {t : Option Int} {out : Int},
+    Br c g q hi t out → q + 1 ≤ out
+  | _, _, _, _, .stop _ _ => by omega
+  | _, _, _, _, .alt h3 _ _ _ _ _ _ hbr => by have := Br.out_ge hbr; omega
+
+theorem complete {c : Array Nat} {g : Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) : ∀ f : Nat,
+    (∀ lo hi r, Seq c g lo hi r → 0 ≤ lo → hi ≤ c.size → (hi - lo).toNat < f →
+      vLoop c g f lo hi = .ok r) ∧
+    (∀ lo hi r, lo ≤ hi → Seq c g lo hi r → 0 ≤ lo → hi ≤ c.size → (hi - lo).toNat + 1 < f →
+      vInner c g f lo hi = .ok r) ∧
+    (∀ q hi t out, Br c g q hi t out → 0 ≤ q → hi ≤ c.size → (hi - q).toNat < f →
+      vBranch c g f q hi t = .ok out)
+  | 0 => ⟨fun _ _ _ _ _ _ h => by omega, fun _ _ _ _ _ _ _ h => by omega, fun _ _ _ _ _ _ _ h => by omega⟩
+  | f + 1 => by
+    obtain ⟨ihL, ihI, ihB⟩ := complete hc f
+    refine ⟨fun lo hi r h h0 hs hf => ?_, fun lo hi r hle h h0 hs hf => ?_, fun q hi t out h h0 hs hf => ?_⟩
+    · rw [vLoop]
+      have hw1 := cw_lt hc (lo + 1)
+      cases h with
+      | done h => rw [ifn (by omega)]
+      | mark h1 hk hm h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        rw [vGet_eq (by omega) (by omega) (by omega), ok_bind, failIf_bind]
+        exact ⟨by omega, ihL _ _ _ (h.cast (by omega)) (by omega) hs (by omega)⟩
+      | literal h1 hk h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        rw [vGet_eq (by omega) (by omega) (by omega), ok_bind]
+        exact ihL _ _ _ (h.cast (by omega)) (by omega) hs (by omega)
+      | nullary h1 hk h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        rcases hk with hk | hk <;> simp only [hk] <;>
+          exact ihL _ _ _ (h.cast (by omega)) (by omega) hs (by omega)
+      | «at» h1 hk hm h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        rw [vGet_eq (by omega) (by omega) (by omega), ok_bind, failIf_bind]
+        exact ⟨by omega, ihL _ _ _ (h.cast (by omega)) (by omega) hs (by omega)⟩
+      | in_ hk h2 hb hcs hfa h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        rw [vSkip0_eq hc (by omega) (by omega) (by omega) (by omega), ok_bind]
+        have e2 := w32 (x := (cw c (lo + 1) : Int) - 2) (by omega) (by omega)
+        have e1 := w32 (x := (cw c (lo + 1) : Int) - 1) (by omega) (by omega)
+        rw [cs_complete f _ _ (hcs.cast2 (by omega) (by omega)) (by omega) (by omega) (by omega), ok_bind,
+          vRead_eq (by omega) (by omega), ok_bind, failIf_bind]
+        exact ⟨by rw [← cw_congr (by omega : lo + ↑(cw c (lo + 1)) = _), hfa]; simp,
+          ihL _ _ _ (h.cast (by omega)) (by omega) hs (by omega)⟩
+      | info h4 hk hb hio h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        rw [info_complete hc h0 hs h4 hb hio (by omega), ok_bind]
+        exact ihL _ _ _ h (by omega) hs (by omega)
+      | branch h1 hk hbr h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        have hout := hbr.out_ge
+        rw [ihB _ _ _ _ hbr (by omega) hs (by omega), ok_bind]
+        exact ihL _ _ _ h (by omega) hs (by omega)
+      | repeatOne h3 hk h4 hb hmm hseq hsu h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        rw [vSkip0_eq hc (by omega) (by omega) (by omega) (by omega), ok_bind,
+          vGet_eq (by omega) (by omega) (by omega), ok_bind, vGet_eq (by omega) (by omega) (by omega), ok_bind]
+        have ea : cw c (lo + 2) = cw c (lo + 1 + 1) := cw_congr (by omega)
+        have eb : cw c (lo + 3) = cw c (lo + 1 + 2) := cw_congr (by omega)
+        have := cw_lt hc (lo + 1 + 2)
+        simp only [failIf_bind]
+        refine ⟨by omega, by unfold SRE_MAXREPEAT; omega, ?_⟩
+        rw [ihI _ _ _ (by omega) (hseq.cast2 (by omega) (by omega)) (by omega) (by omega) (by omega), ok_bind,
+          failIf_bind]
+        have e4 := w32 (x := (cw c (lo + 1) : Int) - 4) (by omega) (by omega)
+        rw [vGet_eq (by omega) (by omega) (by omega), ok_bind, failIf_bind]
+        exact ⟨by simp, by rw [← cw_congr (by omega : lo + ↑(cw c (lo + 1)) = _), hsu]; simp,
+          ihL _ _ _ (h.cast (by omega)) (by omega) hs (by omega)⟩
+      | «repeat» h3 hk h4 hb hmm hseq hp hnp h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        rw [vSkip0_eq hc (by omega) (by omega) (by omega) (by omega), ok_bind,
+          vGet_eq (by omega) (by omega) (by omega), ok_bind, vGet_eq (by omega) (by omega) (by omega), ok_bind]
+        have ea : cw c (lo + 2) = cw c (lo + 1 + 1) := cw_congr (by omega)
+        have eb : cw c (lo + 3) = cw c (lo + 1 + 2) := cw_congr (by omega)
+        have := cw_lt hc (lo + 1 + 2)
+        simp only [failIf_bind]
+        refine ⟨by omega, by unfold SRE_MAXREPEAT; omega, ?_⟩
+        rw [ihI _ _ _ (by omega) (hseq.cast2 (by omega) (by omega)) (by omega) (by omega) (by omega), ok_bind,
+          failIf_bind]
+        have e3 := w32 (x := (cw c (lo + 1) : Int) - 3) (by omega) (by omega)
+        rw [vGet_eq (by omega) (by omega) (by omega), ok_bind, failIf_bind]
+        have ep : cw c (lo + cw c (lo + 1) + 1) = cw c (lo + 1 + 3 + ↑(word32 (↑(cw c (lo + 1)) - 3))) :=
+          cw_congr (by omega)
+        refine ⟨by simp, ?_, ihL _ _ _ (h.cast (by omega)) (by omega) hs (by omega)⟩
+        by_cases hq : cw c lo = OP_POSSESSIVE_REPEAT
+        · rw [ifp hq, ← ep, hp hq]; simp
+        · rw [ifn hq, ← ep]; have := hnp hq; omega
+      | atomic hk h2 hb hseq hsu h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        rw [vSkip0_eq hc (by omega) (by omega) (by omega) (by omega), ok_bind]
+        rw [ihI _ _ _ (by omega) (hseq.cast2 (by omega) (by omega)) (by omega) (by omega) (by omega), ok_bind,
+          failIf_bind]
+        have e2 := w32 (x := (cw c (lo + 1) : Int) - 2) (by omega) (by omega)
+        rw [vGet_eq (by omega) (by omega) (by omega), ok_bind, failIf_bind]
+        exact ⟨by simp, by rw [← cw_congr (by omega : lo + ↑(cw c (lo + 1)) = _), hsu]; simp,
+          ihL _ _ _ (h.cast (by omega)) (by omega) hs (by omega)⟩
+      | groupref h1 hk hm h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        rw [vGet_eq (by omega) (by omega) (by omega), ok_bind, failIf_bind]
+        exact ⟨by omega, ihL _ _ _ (h.cast (by omega)) (by omega) hs (by omega)⟩
+      | gexists0 hk hm h2 hb hseq h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        have hw2 := cw_lt hc (lo + 1 + 1)
+        have ew : cw c (lo + 2) = cw c (lo + 1 + 1) := cw_congr (by omega)
+        have e1 := w32 (x := (cw c (lo + 1 + 1) : Int) - ((1 : Nat) : Int)) (by omega) (by omega)
+        have e1' := w32 (x := (cw c (lo + 1 + 1) : Int) - 1) (by omega) (by omega)
+        rw [vGet_eq (by omega) (by omega) (by omega), ok_bind, failIf_bind]
+        refine ⟨by omega, ?_⟩
+        rw [(vSkip_ok (adj := 1)).2 ⟨by omega, by omega, by omega, by rw [uptr_eq (by omega)]; omega, rfl⟩, ok_bind,
+          ihI _ _ _ (by omega) (hseq.cast2 (by omega) (by omega)) (by omega) (by omega) (by omega), ok_bind,
+          ifn (by omega), failIf_bind]
+        exact ⟨by omega, ihL _ _ _ (h.cast (by omega)) (by omega) hs (by omega)⟩
+      | gexists1 hk hm h2 hb hseq hb2 hs2 hseq2 h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        have hw2 := cw_lt hc (lo + 1 + 1)
+        have ew : cw c (lo + 2) = cw c (lo + 1 + 1) := cw_congr (by omega)
+        have e1 := w32 (x := (cw c (lo + 1 + 1) : Int) - ((1 : Nat) : Int)) (by omega) (by omega)
+        have e2 := w32 (x := (cw c (lo + 1 + 1) : Int) - 2) (by omega) (by omega)
+        rw [vGet_eq (by omega) (by omega) (by omega), ok_bind, failIf_bind]
+        refine ⟨by omega, ?_⟩
+        rw [(vSkip_ok (adj := 1)).2 ⟨by omega, by omega, by omega, by rw [uptr_eq (by omega)]; omega, rfl⟩, ok_bind,
+          ihI _ _ _ (by omega) (hseq.cast2 (by omega) (by omega)) (by omega) (by omega) (by omega), ok_bind,
+          ifp rfl]
+        have eq2 : cw c (lo + cw c (lo + 2)) = cw c (lo + 1 + 1 + ↑(word32 (↑(cw c (lo + 1 + 1)) - 2))) :=
+          cw_congr (by omega)
+        have hw3 := cw_lt hc (lo + 1 + 1 + ↑(word32 (↑(cw c (lo + 1 + 1)) - 2)))
+        rw [vSkip0_eq hc (by omega) (by omega) (by omega) (by omega), ok_bind]
+        have e3 := w32 (x := (cw c (lo + 1 + 1 + ↑(word32 (↑(cw c (lo + 1 + 1)) - 2))) : Int) - 1)
+          (by omega) (by omega)
+        rw [ihI _ _ _ (by omega) (hseq2.cast2 (by omega) (by omega)) (by omega) (by omega) (by omega), ok_bind,
+          failIf_bind]
+        exact ⟨by omega, ihL _ _ _ (h.cast (by omega)) (by omega) hs (by omega)⟩
+      | «assert» hk h3 hb hseq hsu h =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        rw [vSkip0_eq hc (by omega) (by omega) (by omega) (by omega), ok_bind,
+          vGet_eq (by omega) (by omega) (by omega), ok_bind]
+        rw [ihI _ _ _ (by omega) (hseq.cast2 (by omega) (by omega)) (by omega) (by omega) (by omega), ok_bind,
+          failIf_bind]
+        have e2 := w32 (x := (cw c (lo + 1) : Int) - 2) (by omega) (by omega)
+        rw [vGet_eq (by omega) (by omega) (by omega), ok_bind, failIf_bind]
+        exact ⟨by simp, by rw [← cw_congr (by omega : lo + ↑(cw c (lo + 1)) = _), hsu]; simp,
+          ihL _ _ _ (h.cast (by omega)) (by omega) hs (by omega)⟩
+      | jump h1 hk h2 =>
+        rw [ifp (by omega), vGet_eq (by omega) h0 (by omega), ok_bind]
+        simp only [hk]
+        rw [failIf_bind, pure_ok]
+        exact ⟨by omega, rfl⟩
+    · rw [vInner, failIf_bind]
+      exact ⟨by omega, ihL _ _ _ h h0 hs (by omega)⟩
+    · rw [vBranch]
+      have hwq := cw_lt hc q
+      cases h with
+      | stop h1 hz =>
+        rw [vSkip0_eq hc h1 h0 (by omega) (by omega), ok_bind, ifp hz, failIf_bind, pure_ok]
+        exact ⟨by simp, rfl⟩
+      | alt h3 hb hseq hj hj1 hb2 ht hbr =>
+        rw [vSkip0_eq hc (by omega) h0 (by omega) (by omega), ok_bind, ifn (by omega)]
+        rw [ihI _ _ _ (by omega) (hseq.cast2 (by omega) (by omega)) (by omega) (by omega) (by omega), ok_bind,
+          failIf_bind]
+        refine ⟨by simp, ?_⟩
+        have e3 := w32 (x := (cw c q : Int) - 3) (by omega) (by omega)
+        have ej : cw c (q + cw c q - 2) = cw c (q + 1 + ↑(word32 (↑(cw c q) - 3))) := cw_congr (by omega)
+        have es : cw c (q + cw c q - 1) = cw c (q + 1 + ↑(word32 (↑(cw c q) - 3)) + 1) := cw_congr (by omega)
+        have hw4 := cw_lt hc (q + cw c q - 1)
+        simp only []
+        rw [vGet_eq (by omega) (by omega) (by omega), ok_bind, failIf_bind]
+        refine ⟨by rw [← ej, hj]; simp, ?_⟩
+        rw [vSkip0_eq hc (by omega) (by omega) (by omega) (by omega), ok_bind]
+        rcases ht with rfl | rfl
+        · exact ihB _ _ _ _ (hbr.cast2 (by omega) (by rw [← es]; congr 1; omega)) (by omega) hs (by omega)
+        · simp only []
+          rw [failIf_bind]
+          exact ⟨by rw [← es]; simp; omega,
+            ihB _ _ _ _ (hbr.cast2 (by omega) rfl) (by omega) hs (by omega)⟩
+
+/-! ### The fuel never runs out -/
+
+/-- Not the model's fuel error. -/
+def NF {α : Type} (x : V α) : Prop := x ≠ .error .fuel
+
+theorem nf_bind {α β : Type} {x : V α} {k : α → V β} (h1 : NF x) (h2 : ∀ a, x = .ok a → NF (k a)) :
+    NF (x >>= k) := by
+  cases hx : x with
+  | error e => rw [hx] at h1; intro h; cases h; exact h1 rfl
+  | ok a => exact h2 a hx
+
+theorem nf_ok {α : Type} {a : α} : NF (.ok a : V α) := by intro h; cases h
+theorem nf_pure {α : Type} {a : α} : NF (pure a : V α) := by intro h; cases h
+theorem nf_fail {α : Type} : NF (.error .fail : V α) := by intro h; cases h
+theorem nf_failIf {b : Prop} [Decidable b] : NF (failIf b) := by
+  unfold failIf NF; split <;> intro h <;> cases h
+theorem nf_vRead {c : Array Nat} {i : Int} : NF (vRead c i) := by
+  unfold vRead NF; split <;> intro h <;> cases h
+theorem nf_vGet {c : Array Nat} {code e : Int} : NF (vGet c code e) :=
+  nf_bind nf_failIf (fun _ _ => nf_vRead)
+theorem nf_vSkip {c : Array Nat} {code e : Int} {adj : Nat} : NF (vSkip c code e adj) :=
+  nf_bind nf_failIf (fun _ _ => nf_bind nf_vRead (fun _ _ => nf_bind nf_failIf (fun _ _ => nf_pure)))
+theorem nf_vBlocks {c : Array Nat} {code : Int} {arg : Nat} : ∀ n i, NF (vBlocks c code arg n i)
+  | 0, _ => nf_ok
+  | n + 1, _ => nf_bind nf_vRead (fun _ _ => nf_bind nf_failIf (fun _ _ => nf_vBlocks n _))
+theorem nf_vOverlap {c : Array Nat} {code : Int} {plen : Nat} : ∀ n i, NF (vOverlap c code plen n i)
+  | 0, _ => nf_ok
+  | n + 1, _ => nf_bind nf_vRead (fun _ _ => nf_bind nf_failIf (fun _ _ => nf_vOverlap n _))
+theorem nf_vPrefix {c : Array Nat} {code e nc : Int} : NF (vPrefix c code e nc) :=
+  nf_bind nf_vGet (fun _ _ => nf_bind nf_vGet (fun _ _ => nf_bind nf_failIf (fun _ _ =>
+    nf_bind nf_failIf (fun _ _ => nf_bind (nf_vOverlap _ _) (fun _ _ => nf_pure)))))
+
+theorem cs_nf {c : Array Nat} : ∀ (f : Nat) (lo hi : Int), (hi - lo).toNat < f → NF (vCharset c f lo hi)
+  | 0, _, _, h => by omega
+  | f + 1, lo, hi, h => by
+    rw [vCharset]
+    by_cases hlt : lo < hi
+    · rw [ifp hlt]
+      refine nf_bind nf_vGet (fun op hop => ?_)
+      have := vGet_ok.1 hop
+      cases csKind op
+      · exact cs_nf f _ _ (by omega)
+      · exact nf_bind nf_vGet (fun _ _ => cs_nf f _ _ (by omega))
+      · exact nf_bind nf_vGet (fun _ _ => nf_bind nf_vGet (fun _ _ => cs_nf f _ _ (by omega)))
+      · exact nf_bind nf_failIf (fun _ _ => cs_nf f _ _ (by omega))
+      · exact nf_bind nf_vGet (fun _ _ => nf_bind nf_failIf (fun _ _ => nf_bind (nf_vBlocks _ _)
+          (fun _ _ => nf_bind nf_failIf (fun _ _ => cs_nf f _ _ (by omega)))))
+      · exact nf_bind nf_vGet (fun _ _ => nf_bind nf_failIf (fun _ _ => cs_nf f _ _ (by omega)))
+      · exact nf_fail
+    · rw [ifn hlt]; exact nf_ok
+
+theorem vPrefix_ge {c : Array Nat} {code e nc x : Int} (h : vPrefix c code e nc = .ok x) : code ≤ x := by
+  unfold vPrefix at h
+  obtain ⟨_, _, h⟩ := bind_ok.1 h
+  obtain ⟨_, _, h⟩ := bind_ok.1 h
+  simp only [failIf_bind] at h
+  obtain ⟨_, _, h⟩ := h
+  obtain ⟨_, _, h⟩ := bind_ok.1 h
+  rw [pure_ok] at h; omega
+
+theorem info_nf {c : Array Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) {f : Nat} {lo hi : Int} (hf : (hi - lo).toNat ≤ f) :
+    NF (vInfo c f (lo + 1) hi) := by
+  unfold vInfo
+  refine nf_bind nf_vSkip (fun skip hsk => ?_)
+  obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := (vSkip0_ok hc).1 hsk
+  refine nf_bind nf_vGet (fun flags _ => nf_bind nf_vGet (fun _ _ => nf_bind nf_vGet (fun _ _ =>
+    nf_bind nf_failIf (fun _ _ => nf_bind nf_failIf (fun _ _ => nf_bind nf_failIf (fun _ _ => ?_))))))
+  simp only []
+  have hk : ∀ code : Int, lo + 1 ≤ code →
+      NF (if flags &&& 4 ≠ 0 then do
+          vCharset c f code (lo + 1 + 1 + ↑(cw c (lo + 1)) - 1 - 1)
+          let w ← vRead c (lo + 1 + 1 + ↑(cw c (lo + 1)) - 1 - 1)
+          failIf (w ≠ OP_FAILURE)
+          pure (lo + 1 + 1 + ↑(cw c (lo + 1)) - 1)
+        else do
+          failIf (code ≠ lo + 1 + 1 + ↑(cw c (lo + 1)) - 1)
+          pure code) := by
+    intro code hcode
+    split
+    · exact nf_bind (cs_nf f _ _ (by omega)) (fun _ _ => nf_bind nf_vRead (fun _ _ =>
+        nf_bind nf_failIf (fun _ _ => nf_pure)))
+    · exact nf_bind nf_failIf (fun _ _ => nf_pure)
+  split
+  · exact nf_bind nf_vPrefix (fun code hc' => hk _ (by have := vPrefix_ge hc'; omega))
+  · exact hk _ (by omega)
+
+theorem w32_nonneg (x : Int) : 0 ≤ (word32 x : Int) := Int.natCast_nonneg _
+
+theorem loop_nf {c : Array Nat} {g : Nat} (hc : ∀ x ∈ c, x < 2 ^ 32) (hs : c.size < 2 ^ 32) : ∀ f : Nat,
+    (∀ lo hi, (hi - lo).toNat < f → NF (vLoop c g f lo hi)) ∧
+    (∀ lo hi, (hi - lo + 1).toNat < f → NF (vInner c g f lo hi)) ∧
+    (∀ q hi t, (hi - q).toNat < f → NF (vBranch c g f q hi t))
+  | 0 => ⟨fun _ _ h => by omega, fun _ _ h => by omega, fun _ _ _ h => by omega⟩
+  | f + 1 => by
+    obtain ⟨ihL, ihI, ihB⟩ := loop_nf hc hs f
+    refine ⟨fun lo hi hf => ?_, fun lo hi hf => ?_, fun q hi t hf => ?_⟩
+    · rw [vLoop]
+      by_cases hlt : lo < hi
+      · rw [ifp hlt]
+        refine nf_bind nf_vGet (fun op hop => ?_)
+        obtain ⟨_, h0, _, rfl⟩ := vGet_ok.1 hop
+        have hw1 := cw_lt hc (lo + 1)
+        cases opKind (cw c lo)
+        · exact nf_bind nf_vGet (fun _ _ => nf_bind nf_failIf (fun _ _ => ihL _ _ (by omega)))
+        · exact nf_bind nf_vGet (fun _ _ => ihL _ _ (by omega))
+        · exact ihL _ _ (by omega)
+        · exact nf_bind nf_vGet (fun _ _ => nf_bind nf_failIf (fun _ _ => ihL _ _ (by omega)))
+        · exact ihL _ _ (by omega)
+        · refine nf_bind nf_vSkip (fun sk hsk => ?_)
+          obtain ⟨_, _, _, _, rfl⟩ := (vSkip0_ok hc).1 hsk
+          exact nf_bind (cs_nf f _ _ (by omega)) (fun _ _ => nf_bind nf_vRead (fun _ _ =>
+            nf_bind nf_failIf (fun _ _ => ihL _ _ (by have := w32_nonneg (↑(cw c (lo + 1)) - 1); omega))))
+        · refine nf_bind (info_nf hc (by omega)) (fun nx hnx => ?_)
+          obtain ⟨_, _, _, _, rfl⟩ := info_sound hc hnx
+          exact ihL _ _ (by omega)
+        · refine nf_bind (ihB _ _ _ (by omega)) (fun out hout => ?_)
+          have := ((sound (g := g) hc hs f).2.2 _ _ _ _ hout).out_ge
+          exact ihL _ _ (by omega)
+        all_goals first
+          | exact nf_fail
+          | exact nf_bind nf_vGet (fun _ _ => nf_bind nf_failIf (fun _ _ => ihL _ _ (by omega)))
+          | exact nf_bind nf_failIf (fun _ _ => nf_pure)
+          | skip
+        · -- REPEAT_ONE
+          refine nf_bind nf_vSkip (fun sk hsk => ?_)
+          obtain ⟨_, _, _, _, rfl⟩ := (vSkip0_ok hc).1 hsk
+          exact nf_bind nf_vGet (fun _ _ => nf_bind nf_vGet (fun _ _ => nf_bind nf_failIf (fun _ _ =>
+            nf_bind nf_failIf (fun _ _ => nf_bind (ihI _ _ (by omega)) (fun _ _ => nf_bind nf_failIf (fun _ _ =>
+            nf_bind nf_vGet (fun _ _ => nf_bind nf_failIf (fun _ _ =>
+              ihL _ _ (by have := w32_nonneg (↑(cw c (lo + 1)) - 4); omega)))))))))
+        · -- REPEAT
+          refine nf_bind nf_vSkip (fun sk hsk => ?_)
+          obtain ⟨_, _, _, _, rfl⟩ := (vSkip0_ok hc).1 hsk
+          exact nf_bind nf_vGet (fun _ _ => nf_bind nf_vGet (fun _ _ => nf_bind nf_failIf (fun _ _ =>
+            nf_bind nf_failIf (fun _ _ => nf_bind (ihI _ _ (by omega)) (fun _ _ => nf_bind nf_failIf (fun _ _ =>
+            nf_bind nf_vGet (fun _ _ => nf_bind nf_failIf (fun _ _ =>
+              ihL _ _ (by have := w32_nonneg (↑(cw c (lo + 1)) - 3); omega)))))))))
+        · -- ATOMIC_GROUP
+          refine nf_bind nf_vSkip (fun sk hsk => ?_)
+          obtain ⟨_, _, _, _, rfl⟩ := (vSkip0_ok hc).1 hsk
+          exact nf_bind (ihI _ _ (by omega)) (fun _ _ => nf_bind nf_failIf (fun _ _ =>
+            nf_bind nf_vGet (fun _ _ => nf_bind nf_failIf (fun _ _ =>
+              ihL _ _ (by have := w32_nonneg (↑(cw c (lo + 1)) - 2); omega)))))
+        · -- GROUPREF_EXISTS
+          refine nf_bind nf_vGet (fun _ _ => nf_bind nf_failIf (fun _ _ => nf_bind nf_vSkip (fun sk hsk => ?_)))
+          obtain ⟨hs1, hs0, hs2, hs3, rfl⟩ := vSkip_ok.1 hsk
+          have hw2 := cw_lt hc (lo + 1 + 1)
+          have hsk' : (cw c (lo + 1 + 1) : Int) ≤ hi - (lo + 1 + 1) + 1 := by
+            by_cases h0 : cw c (lo + 1 + 1) = 0
+            · omega
+            · rw [w32 (by omega) (by omega), uptr_eq (by omega)] at hs3; omega
+          refine nf_bind (ihI _ _ (by omega)) (fun rc _ => ?_)
+          split
+          · refine nf_bind nf_vSkip (fun sk2 hsk2 => ?_)
+            obtain ⟨_, _, _, _, rfl⟩ := (vSkip0_ok hc).1 hsk2
+            have := w32_nonneg (↑(cw c (lo + 1 + 1)) - 2)
+            exact nf_bind (ihI _ _ (by omega)) (fun _ _ => nf_bind nf_failIf (fun _ _ =>
+              ihL _ _ (by have := w32_nonneg (↑(cw c (lo + 1 + 1 + ↑(word32 (↑(cw c (lo + 1 + 1)) - 2)))) - 1); omega)))
+          · exact nf_bind nf_failIf (fun _ _ =>
+              ihL _ _ (by have := w32_nonneg (↑(cw c (lo + 1 + 1)) - 1); omega))
+        · -- ASSERT
+          refine nf_bind nf_vSkip (fun sk hsk => ?_)
+          obtain ⟨_, _, _, _, rfl⟩ := (vSkip0_ok hc).1 hsk
+          exact nf_bind nf_vGet (fun _ _ => nf_bind (ihI _ _ (by omega)) (fun _ _ => nf_bind nf_failIf (fun _ _ =>
+            nf_bind nf_vGet (fun _ _ => nf_bind nf_failIf (fun _ _ =>
+              ihL _ _ (by have := w32_nonneg (↑(cw c (lo + 1)) - 2); omega))))))
+      · rw [ifn hlt]; exact nf_ok
+    · rw [vInner]
+      exact nf_bind nf_failIf (fun _ h => ihL _ _ (by have := failIf_ok.1 h; omega))
+    · rw [vBranch]
+      refine nf_bind nf_vSkip (fun sk hsk => ?_)
+      obtain ⟨_, _, _, _, rfl⟩ := (vSkip0_ok hc).1 hsk
+      have hwq := cw_lt hc q
+      split
+      · exact nf_bind nf_failIf (fun _ _ => nf_pure)
+      · refine nf_bind (ihI _ _ (by omega)) (fun _ _ => nf_bind nf_failIf (fun _ _ => nf_bind nf_vGet (fun _ _ =>
+          nf_bind nf_failIf (fun _ _ => nf_bind nf_vSkip (fun _ _ => ?_)))))
+        have := w32_nonneg (↑(cw c q) - 3)
+        split
+        · exact ihB _ _ _ (by omega)
+        · exact nf_bind nf_failIf (fun _ _ => ihB _ _ _ (by omega))
+
+/-! ### `_validate_outer` and `_validate` -/
+
+theorem vOuter_nf {c : Array Nat} {g : Int} (hc : ∀ x ∈ c, x < 2 ^ 32) (hs : c.size < 2 ^ 32) :
+    NF (vOuter c g) := by
+  unfold vOuter
+  exact nf_bind nf_failIf (fun _ _ => nf_bind nf_vRead (fun _ _ => nf_bind nf_failIf (fun _ _ =>
+    (loop_nf hc hs _).2.1 _ _ (by omega))))
+
+theorem vOuter_ok_iff {c : Array Nat} {g : Int} (hc : ∀ x ∈ c, x < 2 ^ 32) (hs : c.size < 2 ^ 32) :
+    vOuter c g = .ok 0 ↔ OuterOK c g := by
+  unfold vOuter OuterOK
+  rw [failIf_bind]
+  constructor
+  · rintro ⟨h1, h⟩
+    obtain ⟨last, hr, h⟩ := bind_ok.1 h
+    obtain ⟨_, _, rfl⟩ := vRead_ok.1 hr
+    rw [failIf_bind] at h
+    obtain ⟨h2, h⟩ := h
+    have := ((sound hc hs _).2.1 _ _ _ h).2
+    exact ⟨by omega, by omega, by omega, Decidable.of_not_not h2, this⟩
+  · rintro ⟨h1, h2, h3, h4, h5⟩
+    refine ⟨by omega, ?_⟩
+    rw [vRead_eq (by omega) (by omega), ok_bind, failIf_bind]
+    exact ⟨by rw [h4]; simp, (complete hc _).2.1 _ _ _ (by omega) h5 (by omega) (by omega) (by omega)⟩
+
+/-- `_validate` (with `_validate_outer`, `_validate_inner` and `_validate_charset`) accepts exactly
+the code of the grammar `OuterOK`; any other code raises `RuntimeError("invalid SRE code")`, except
+code on which the C validator itself reads outside the array (`VErr.oob`, undefined behaviour). The
+model's fuel never runs out. Hypotheses: every word is an `SRE_CODE` (`_sre.compile` raises
+`OverflowError` first otherwise, `sre.c:1654-1666`), and the code has fewer than `2^32` words (a
+16 GiB array; past it `code[skip-2]` with `skip < 2` lands inside the array instead of outside). -/
+def ValidateExact : Prop := ∀ (c : Array Nat) (g : Int), (∀ x ∈ c, x < 2 ^ 32) → c.size < 2 ^ 32 →
+  (validate c g = .ok () ↔ OuterOK c g) ∧
+  (¬ OuterOK c g → validate c g = .error (.named "RuntimeError" "invalid SRE code") ∨
+    vOuter c g = .error .oob)
+
+theorem validateExact_proven : ValidateExact := by
+  intro c g hc hs
+  have hnf := vOuter_nf (g := g) hc hs
+  have hiff := vOuter_ok_iff (g := g) hc hs
+  unfold validate
+  cases hv : vOuter c g with
+  | ok n =>
+    cases n with
+    | zero => rw [hv] at hiff; simp only [true_iff] at hiff; exact ⟨by simp [hiff], fun h => absurd hiff h⟩
+    | succ n =>
+      rw [hv] at hiff
+      have : ¬ OuterOK c g := fun h => by have := hiff.2 h; cases this
+      exact ⟨by simp [this], fun _ => .inl rfl⟩
+  | error e =>
+    rw [hv] at hiff
+    have : ¬ OuterOK c g := fun h => by have := hiff.2 h; cases this
+    cases e with
+    | fail => exact ⟨by simp [this], fun _ => .inl rfl⟩
+    | oob => exact ⟨by simp [this], fun _ => .inr rfl⟩
+    | fuel => exact absurd hv hnf
+
+/-! ### Refuted: `BIGCHARSET` blocks inside the set -/
+
+/-- Every `BIGCHARSET` that `_validate_charset` accepts is followed, after its 64-word table, by the
+`arg` blocks of 8 words its table entries point to (`sre.c:1880` "Make sure that each byte points to
+a valid block"; the engine reads block `b` at `set[b*8 ..]` and then skips `count * 8` words,
+`Modules/_sre/sre_lib.h:151-167`). False: `offset = arg * (256/SRE_CODE_BITS)` (`sre.c:1886`) is
+stored in an `SRE_CODE`, so `arg = 2^29` gives `offset = 0`. -/
+def BigcharsetFits : Prop := ∀ (c : Array Nat) (f : Nat) (lo hi : Int),
+  vCharset c f lo hi = .ok () → lo < hi → csKind (cw c lo) = .bigcharset →
+    lo + 66 + 8 * (cw c (lo + 1) : Int) ≤ hi
+
+/-- `[BIGCHARSET, 2**29]` and a table of 64 zero words: no block follows. -/
+def bigWrapSet : Array Nat := ⟨10 :: 536870912 :: List.replicate 64 0⟩
+
+set_option maxRecDepth 100000 in
+theorem bigWrapSet_accepted : vCharset bigWrapSet 2 0 66 = .ok () := by rfl
+
+theorem bigcharsetFits_refuted : ¬ BigcharsetFits := by
+  intro h
+  have := h bigWrapSet 2 0 66 bigWrapSet_accepted (by omega) (by decide)
+  have e : cw bigWrapSet 1 = 536870912 := by decide
+  rw [show (0 : Int) + 1 = 1 by rfl, e] at this
+  omega
+
+/-- The same set inside a whole pattern, `[IN, 68, BIGCHARSET, 2**29, 0 * 64, FAILURE, SUCCESS]`
+(the reproducer of `bugs/textlibs-re-bigcharset-count-wrap.yaml`): `_sre.compile` accepts it, while
+with a block count of 1 (one block of 8 words promised, none present) it raises. -/
+def bigWrapCode (n : Nat) : Array Nat := ⟨13 :: 68 :: 10 :: n :: List.replicate 64 0 ++ [0, 1]⟩
+
+theorem bigWrapCode_accepted : validate (bigWrapCode 536870912) 0 = .ok () := by decide +kernel
+theorem bigWrapCode_one_rejected :
+    validate (bigWrapCode 1) 0 = .error (.named "RuntimeError" "invalid SRE code") := by decide +kernel
+
+end PyLean.TextLibs.Re.Validate

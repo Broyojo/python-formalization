@@ -5133,6 +5133,8 @@ textlibs-re-sre-sub	proven	Modules/_sre/sre.c	pattern_subx,_sre_SRE_Pattern_sub_
 textlibs-re-sre-hash	proven	Modules/_sre/sre.c	pattern_hash
 textlibs-re-sre-richcompare	proven	Modules/_sre/sre.c	pattern_richcompare
 textlibs-re-sre-compile	proven	Modules/_sre/sre.c	_sre_compile_impl,pattern_groupindex
+textlibs-re-sre-validate	proven	Modules/_sre/sre.c	_validate_charset,_validate_inner,_validate_outer,_validate
+textlibs-re-sre-bigcharset-wrap	refuted	Modules/_sre/sre.c	_validate_charset
 textlibs-re-sre-last	proven	Modules/_sre/sre.c	match_lastindex_get,match_lastgroup_get
 textlibs-re-sre-regs	proven	Modules/_sre/sre.c	match_regs_get,match_regs,_pair
 textlibs-re-sre-match-repr	proven	Modules/_sre/sre.c	match_repr

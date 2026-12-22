@@ -1,0 +1,58 @@
+id: textlibs-re-bigcharset-count-wrap
+title: "_sre code validator accepts a BIGCHARSET whose block count times 8 wraps to 0"
+priority: P4
+kind: logic-error
+module: textlibs
+files: [Modules/_sre/sre.c]
+functions: ["_validate_charset", "_validate_inner", "_validate_outer", "_validate"]
+summary: |
+  The validator checks that the blocks of a BIGCHARSET fit before the end of the set with
+  `offset = arg * (256/SRE_CODE_BITS)` (sre.c:1886), but `offset` is an `SRE_CODE` (32 bits), so
+  the product is taken modulo 2**32. A block count of 2**29 gives `offset == 0`: `_sre.compile`
+  accepts a set that promises 2**29 blocks of 8 words and contains none, while the same code with a
+  block count of 1 (8 words promised, none present) is rejected with RuntimeError. The table check
+  (each byte < count) passes for any byte, so every table entry may name a block that is not there.
+likelihood: |
+  Very low. Only code passed to the private `_sre.compile` reaches it; `re._compiler` emits at most
+  256 blocks. The same class as #160814 (validator gap for IN with skip < 2), which a maintainer
+  called not necessary to fix but cheap since the code is validated anyway.
+maybe_intended: |
+  Not intended: the check exists to bound the blocks (comment "256-bit bitmap times arg"), and the
+  engine trusts it (sre_lib.h:151-167 reads block b at set[b*8..] and then skips count*8 words).
+reproducer: |
+  import _sre
+  def ok(code):
+      try:
+          _sre.compile(None, 0, code, 0, {}, ())
+          return True
+      except RuntimeError as e:
+          return str(e)
+  tail = [0] * 64 + [0, 1]
+  wrapped = ok([13, 68, 10, 2**29] + tail)
+  one = ok([13, 68, 10, 1] + tail)
+  print(wrapped, one)
+  if wrapped is True and one == 'invalid SRE code':
+      print('REPRODUCED textlibs-re-bigcharset-count-wrap')
+expected: |
+  Both codes rejected with RuntimeError('invalid SRE code'): neither contains the blocks its count
+  promises.
+observed: |
+  python3 3.15.2: True invalid SRE code. REPRODUCED.
+  main 3.16.0a2+dev (~/pf/vendor/cpython-main/python.exe): True invalid SRE code. REPRODUCED.
+promised_by: |
+  The validator's own contract (sre.c:1779-1781: the functions check the code array "for
+  conformance with the code patterns generated" by the compiler) and the comment at sre.c:1880.
+cause: |
+  Modules/_sre/sre.c:1886: `offset = arg * (256/SRE_CODE_BITS);` with `SRE_CODE offset` (:1848);
+  the product (size_t) is truncated to 32 bits before the comparison at :1887.
+possible_fix: |
+  Compare in a wide type, e.g. `if (arg > (uintptr_t)(end - code) / (256/SRE_CODE_BITS)) FAIL;`
+  before `code += arg * (256/SRE_CODE_BITS)`.
+duplicates: |
+  None found. #160814 (open, PR #160815) is the IN skip < 2 read in the same validator, a different
+  check. #34775 (closed) is a BIGCHARSET endianness fix. Bugforge list: no _sre entry. Queries
+  (gh search issues --repo python/cpython, unquoted): _sre.compile validate; sre validator
+  BIGCHARSET; bigcharset validate overflow; _validate_charset; invalid SRE code crash;
+  sre_compile code validation crash; _sre compile crafted code; SRE_OP_BIGCHARSET; sre validator;
+  sre code validator out-of-bounds; re validator charset block; _sre bigcharset.
+lean: lean/PyLean/TextLibs/ReSreValidate.lean (BigcharsetFits refuted by bigWrapSet; bigWrapCode_accepted, bigWrapCode_one_rejected)
