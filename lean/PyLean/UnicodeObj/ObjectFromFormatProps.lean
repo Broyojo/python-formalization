@@ -716,7 +716,7 @@ theorem unicodeFromFormat_inv {w0 w : UWriter} (hI : WInv w0) {fmt : Bytes} {arg
 
 theorem fromFormatCanonical_proven : FromFormatCanonical := by
   intro fmt args t k h
-  unfold pyUnicodeFromFormat at h
+  unfold pyUnicodeFromFormat pyUnicodeFromFormatV at h
   cases hu : unicodeFromFormat {} fmt args with
   | mk w r =>
     rw [hu] at h

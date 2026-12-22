@@ -343,7 +343,7 @@ theorem writerFormatAppends_proven : WriterFormatAppends := by
   intro w fmt args
   obtain ⟨hs, x, h1, h2⟩ := same_format w {} fmt args
   simp only [List.nil_append] at h2
-  unfold pyUnicodeFromFormat writerFormat
+  unfold pyUnicodeFromFormat pyUnicodeFromFormatV writerFormat
   dsimp only
   cases hu : unicodeFromFormat w fmt args with
   | mk w' r =>
@@ -521,7 +521,7 @@ theorem fromFormatEscape_proven : FromFormatEscape := by
     rw [Prod.ext_iff]
     exact ⟨rfl, h1⟩
   have hI := unicodeFromFormat_inv (w0 := {}) (.inr ⟨rfl, rfl⟩) hu
-  unfold pyUnicodeFromFormat
+  unfold pyUnicodeFromFormat pyUnicodeFromFormatV
   rw [hu]
   dsimp only
   rw [hI.finish, h2]

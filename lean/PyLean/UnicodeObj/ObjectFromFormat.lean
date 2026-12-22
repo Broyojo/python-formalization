@@ -411,14 +411,21 @@ def unicodeFromFormat (w : UWriter) (format : Bytes) (args : List VArg) : UWrite
       s!"got a non-ASCII byte: 0x{ffHex2 b}")))
   | none => fromFormatLoop (f.length + 1) f args w
 
-/-- `PyUnicode_FromFormat`, unicodeobject.c:3170-3192. -/
-def pyUnicodeFromFormat (format : Bytes) (args : List VArg) : Py (Str × Kind) :=
+/-- `PyUnicode_FromFormatV`, unicodeobject.c:3169-3180: a new writer, `unicode_from_format`, then
+`_PyUnicodeWriter_Finish`, or `_PyUnicodeWriter_Dealloc` and NULL on failure. -/
+def pyUnicodeFromFormatV (format : Bytes) (args : List VArg) : Py (Str × Kind) :=
   let (w, r) := unicodeFromFormat {} format args
   match r with
   | .ok _ => .ok w.finish
   | .error e => .error e
 
-/-- `PyUnicodeWriter_Format`, unicodeobject.c:3195-3217: `pos` is put back, and only `pos`. -/
+/-- `PyUnicode_FromFormat`, unicodeobject.c:3182-3192: `va_start`, `PyUnicode_FromFormatV` with the
+`va_list` (the argument list), `va_end`. -/
+def pyUnicodeFromFormat (format : Bytes) (args : List VArg) : Py (Str × Kind) :=
+  pyUnicodeFromFormatV format args
+
+/-- `PyUnicodeWriter_Format` and `_PyUnicodeWriter_FormatV`, unicodeobject.c:3194-3216: `pos` is put
+back, and only `pos`. -/
 def writerFormat (w : UWriter) (format : Bytes) (args : List VArg) : UWriter × Py Unit :=
   let (w', r) := unicodeFromFormat w format args
   match r with
