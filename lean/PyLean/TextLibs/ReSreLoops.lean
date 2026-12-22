@@ -518,4 +518,205 @@ theorem sub_proven : SubSpec := by
     · have : t.items.isEmpty = false := by cases h : t.items <;> simp_all
       rw [hlit]; simp [ht, this, bind, Except.bind, pure, Except.pure]
 
+
+/-! ### `expand_template`, `Match.expand` -/
+
+/-- The text a group contributes: its slice, or nothing for an unset group. -/
+def groupChars (m : MObj) (idx : Nat) : List Nat :=
+  match getsliceByIndex m idx with
+  | .ok (some v) => v.o.chars
+  | _ => []
+
+def litChars : Option TArg → List Nat
+  | some (.obj o) => o.chars
+  | _ => []
+
+/-- What `pattern_new_match` guarantees of the spans: unset, or `0 <= start <= end`. -/
+def MarksOK (m : MObj) : Prop := ∀ x ∈ m.mark, x.1 < 0 ∨ (0 ≤ x.1 ∧ x.1 ≤ x.2)
+
+theorem getslice_str_ok (data : List Nat) (o : SObj) (i j : Int) (hi : 0 ≤ i) (hj : 0 ≤ j)
+    (ho : o.isStr = true) : ∃ v, getslice false data o i j = .ok v ∧ v.o.isStr = true := by
+  unfold getslice
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  split
+  · exact ⟨_, rfl, by split <;> first | exact ho | simp [SObj.isStr, mkStr]⟩
+  · split
+    · rename_i h2; exfalso; rcases h2 with h2 | h2 <;> omega
+    · split
+      · exact ⟨_, rfl, by simp [SObj.isStr, mkStr]⟩
+      · exact ⟨_, rfl, by simp [SObj.isStr, mkStr]⟩
+
+theorem getsliceByIndex_str (m : MObj) (cs : List Nat) (e : Bool) (c : String) (hs : m.string = .str cs e c)
+    (hm : MarksOK m) (idx : Nat) :
+    ∃ r, getsliceByIndex m idx = .ok r ∧ ∀ v, r = some v → v.o.isStr = true := by
+  unfold getsliceByIndex
+  have hx : m.mark.getD idx (-1, -1) = (-1, -1) ∨ m.mark.getD idx (-1, -1) ∈ m.mark := by
+    rw [List.getD_eq_getElem?_getD]
+    cases h : m.mark[idx]? with
+    | none => left; rfl
+    | some x => right; simp only [Option.getD_some]; exact List.mem_of_getElem? h
+  generalize hxy : m.mark.getD idx (-1, -1) = xy at hx
+  obtain ⟨a, b⟩ := xy
+  have hab : a < 0 ∨ (0 ≤ a ∧ a ≤ b) := by
+    rcases hx with h | h
+    · simp at h; omega
+    · exact hm _ h
+  simp only
+  split
+  · exact ⟨none, rfl, fun v h => by cases h⟩
+  · rename_i ha
+    rw [hs]
+    simp only [getstring, bind, Except.bind, Functor.map, Except.map]
+    obtain ⟨v, hv, hvs⟩ := getslice_str_ok cs (.str cs e c) (min a cs.length) (min b cs.length)
+      (by omega) (by omega) rfl
+    rw [hv]
+    exact ⟨some v, rfl, fun w h => by cases h; exact hvs⟩
+
+theorem unicodeJoin_go_str : ∀ (l : List Val) (i : Nat) (acc : List Nat), (∀ v ∈ l, v.o.isStr = true) →
+    unicodeJoin.go l i acc = .ok ⟨mkStr (acc ++ (l.map (·.o.chars)).flatten), .fresh⟩
+  | [], _, acc, _ => by simp [unicodeJoin.go]
+  | x :: r, i, acc, h => by
+    have hx := h x List.mem_cons_self
+    obtain ⟨o, id⟩ := x
+    cases o with
+    | str cs e c =>
+      simp only [unicodeJoin.go]
+      rw [unicodeJoin_go_str r (i + 1) (acc ++ cs) (fun v hv => h v (List.mem_cons_of_mem _ hv))]
+      simp [SObj.chars]
+    | _ => simp [SObj.isStr] at hx
+
+theorem unicodeJoin_str (l : List Val) (h : ∀ v ∈ l, v.o.isStr = true) :
+    ∃ r, unicodeJoin l = .ok r ∧ r.o.chars = (l.map (·.o.chars)).flatten := by
+  unfold unicodeJoin
+  split
+  · exact ⟨_, rfl, by simp [mkStr, SObj.chars]⟩
+  · rename_i x
+    split
+    · exact ⟨x, rfl, by simp⟩
+    · exact ⟨_, unicodeJoin_go_str _ 0 [] h, by simp [mkStr, SObj.chars]⟩
+  · exact ⟨_, unicodeJoin_go_str _ 0 [] h, by simp [mkStr, SObj.chars]⟩
+
+theorem expandItems_str (m : MObj) (cs : List Nat) (e : Bool) (c : String) (hs : m.string = .str cs e c)
+    (hm : MarksOK m) :
+    ∀ (items : List (Int × Option TArg)) (i : Nat), (∀ x ∈ items, 0 ≤ x.1 ∧ x.1 < m.mark.length) →
+      (∀ x ∈ items, ∀ l, x.2 = some l → ∃ a b d, l = .obj (.str a b d)) →
+      ∃ out, expandItems m items i = .ok out ∧ (∀ v ∈ out, v.o.isStr = true) ∧
+        (out.map (·.o.chars)).flatten = (items.map fun x => groupChars m x.1.toNat ++ litChars x.2).flatten
+  | [], _, _, _ => ⟨[], rfl, by simp, rfl⟩
+  | (index, lit) :: rest, i, h1, h2 => by
+    have hi := h1 _ List.mem_cons_self
+    obtain ⟨r, hr, hrs⟩ := getsliceByIndex_str m cs e c hs hm index.toNat
+    obtain ⟨out, ho, hos, hoc⟩ := expandItems_str m cs e c hs hm rest (i + 1)
+      (fun x hx => h1 x (List.mem_cons_of_mem _ hx)) (fun x hx => h2 x (List.mem_cons_of_mem _ hx))
+    have hl := h2 _ List.mem_cons_self
+    refine ⟨r.toList ++ (match lit with
+      | some l => [l.val (i + 1)]
+      | none => []) ++ out, ?_, ?_, ?_⟩
+    · simp only [expandItems, bind, Except.bind]
+      have : ¬ index ≥ (m.mark.length : Int) := by simp at hi; omega
+      simp only [this, ↓reduceIte, hr, ho, pure, Except.pure]
+      cases lit <;> rfl
+    · intro v hv
+      simp only [List.mem_append] at hv
+      rcases hv with (hv | hv) | hv
+      · cases r with
+        | none => simp at hv
+        | some w => simp at hv; rw [hv]; exact hrs w rfl
+      · cases lit with
+        | none => simp at hv
+        | some l =>
+          obtain ⟨a, b, d, rfl⟩ := hl l rfl
+          simp at hv; subst hv; simp [TArg.val, SObj.isStr]
+      · exact hos v hv
+    · simp only [List.map_append, List.flatten_append, hoc, List.map_cons, List.flatten_cons]
+      have hg : groupChars m index.toNat = (r.toList.map (·.o.chars)).flatten := by
+        simp only [groupChars, hr]
+        cases r <;> simp
+      rw [hg]
+      cases lit with
+      | none => simp [litChars]
+      | some l =>
+        obtain ⟨a, b, d, rfl⟩ := hl l rfl
+        simp [litChars, TArg.val, SObj.chars]
+
+/-- `expand_template` (`Modules/_sre/sre.c:3022-3085`) and `Match.expand`
+(`_sre_SRE_Match_expand_impl`, `:2390-2401`): a template without group references gives its
+literal object itself; a group index at or past the number of groups is `IndexError('no such
+group')`; on a `str` match with a `str` template, the result is the literal followed, for each
+reference, by the group's text (nothing for a group that did not take part) and the next literal.
+`Match.expand` compiles the template first (`compile_template`), whose error comes first. -/
+def ExpandSpec : Prop :=
+  (∀ (t : TplO) (m : MObj), t.items = [] → expandTemplate t m = .ok (t.literal.val 0)) ∧
+  (∀ (t : TplO) (m : MObj) cs e c, m.string = .str cs e c → MarksOK m →
+    (∀ x ∈ t.items, 0 ≤ x.1) → (∃ x ∈ t.items, (m.mark.length : Int) ≤ x.1) →
+    expandTemplate t m = .error (.indexError "no such group")) ∧
+  (∀ (t : TplO) (m : MObj) cs e c lc le lcl, m.string = .str cs e c → MarksOK m →
+    (∀ x ∈ t.items, 0 ≤ x.1 ∧ x.1 < m.mark.length) → t.literal = .obj (.str lc le lcl) →
+    (∀ x ∈ t.items, ∀ l, x.2 = some l → ∃ a b d, l = .obj (.str a b d)) →
+    ∃ v, expandTemplate t m = .ok v ∧
+      v.o.chars = lc ++ (t.items.map fun x => groupChars m x.1.toNat ++ litChars x.2).flatten) ∧
+  (∀ ct (m : MObj) (o : SObj), (∀ e, compileTemplate ct o = .error e → matchExpand ct m o = .error e) ∧
+    (∀ t, compileTemplate ct o = .ok t → matchExpand ct m o = expandTemplate t m))
+
+theorem expandItems_idx (m : MObj) (cs : List Nat) (e : Bool) (c : String) (hs : m.string = .str cs e c)
+    (hm : MarksOK m) :
+    ∀ (items : List (Int × Option TArg)) (i : Nat), (∀ x ∈ items, 0 ≤ x.1) →
+      (∃ x ∈ items, (m.mark.length : Int) ≤ x.1) → expandItems m items i = .error (.indexError "no such group")
+  | [], _, _, ⟨_, h, _⟩ => by simp at h
+  | (index, lit) :: rest, i, h1, ⟨x, hx, hge⟩ => by
+    simp only [expandItems, bind, Except.bind]
+    by_cases hb : index ≥ (m.mark.length : Int)
+    · simp [hb, throw, throwThe, MonadExceptOf.throw]
+    · simp only [hb, ↓reduceIte]
+      obtain ⟨r, hr, -⟩ := getsliceByIndex_str m cs e c hs hm index.toNat
+      have hx' : x ∈ rest := by
+        rcases List.mem_cons.mp hx with rfl | hx
+        · simp at hge; omega
+        · exact hx
+      rw [hr, expandItems_idx m cs e c hs hm rest (i + 1) (fun y hy => h1 y (List.mem_cons_of_mem _ hy))
+        ⟨x, hx', hge⟩]
+
+theorem expand_proven : ExpandSpec := by
+  refine ⟨fun t m h => ?_, fun t m cs e c hs hm h1 h2 => ?_, fun t m cs e c lc le lcl hs hm h1 hl h2 => ?_,
+    fun ct m o => ⟨fun e he => ?_, fun t ht => ?_⟩⟩
+  · simp [expandTemplate, h, pure, Except.pure]
+  · have hne : t.items.isEmpty = false := by
+      obtain ⟨x, hx, _⟩ := h2; cases h : t.items <;> simp_all
+    simp only [expandTemplate, hne, Bool.false_eq_true, ↓reduceIte, bind, Except.bind]
+    rw [expandItems_idx m cs e c hs hm t.items 0 h1 h2]
+  · by_cases hne : t.items = []
+    · refine ⟨t.literal.val 0, by simp [expandTemplate, hne, pure, Except.pure], ?_⟩
+      simp [hne, hl, TArg.val, SObj.chars]
+    · have hne' : t.items.isEmpty = false := by cases h : t.items <;> simp_all
+      obtain ⟨out, ho, hos, hoc⟩ := expandItems_str m cs e c hs hm t.items 0 h1 h2
+      have hall : ∀ v ∈ t.literal.val 0 :: out, v.o.isStr = true := by
+        intro v hv
+        rcases List.mem_cons.mp hv with rfl | hv
+        · simp [hl, TArg.val, SObj.isStr]
+        · exact hos v hv
+      obtain ⟨r, hr, hrc⟩ := unicodeJoin_str _ hall
+      refine ⟨r, ?_, ?_⟩
+      · simp only [expandTemplate, hne', Bool.false_eq_true, ↓reduceIte, bind, Except.bind, ho]
+        rw [hl] at hr ⊢
+        exact hr
+      · rw [hrc, List.map_cons, List.flatten_cons, hoc, hl]
+        rfl
+  · simp [matchExpand, he, bind, Except.bind]
+  · simp [matchExpand, ht, bind, Except.bind]
+
+
+/-! ### Entries that pair two statements -/
+
+/-- `Scanner.prefixmatch`/`search` with the `state_reset` the engine call starts from. -/
+def ScannerStepSpec : Prop := ScanStepSpec ∧ StateResetSpec
+theorem scannerStep_proven : ScannerStepSpec := ⟨scanStep_proven, stateReset_proven⟩
+
+/-- `_sre.compile`: the code words and the whole call. -/
+def CompileSpec : Prop := CodeWordSpec ∧ SreCompileSpec
+theorem compile_proven : CompileSpec := ⟨codeWord_proven, sreCompile_proven⟩
+
+/-- `finditer`: creation and iteration. -/
+def FinditerSpec : Prop := ScannerSpec ∧ FinditerNextSpec
+theorem finditer_proven : FinditerSpec := ⟨scanner_proven, finditerNext_proven⟩
+
 end PyLean.TextLibs.Re.Sre

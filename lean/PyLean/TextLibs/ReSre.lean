@@ -145,7 +145,7 @@ def intArg (a : IArg) : Py Int := do
 /-- An item of `indexgroup`: a name or `None`. -/
 abbrev IGItem := Option (List Nat)
 
-/-- `PatternObject`, `Modules/_sre/sre.h:30-50`. `pattern` is `none` for `Py_None`; `groupindex` is
+/-- `PatternObject`, `Modules/_sre/sre.h:27-45`. `pattern` is `none` for `Py_None`; `groupindex` is
 `none` when `self->groupindex` is `NULL` (an empty dict was passed), else the dict's identity and
 items; likewise `indexgroup`. -/
 structure PatO where
@@ -266,7 +266,7 @@ def stateGetslice (s : State) (st : SSt) (index : Nat) (empty : Bool) : Py (Opti
 
 /-! ### Match objects -/
 
-/-- `MatchObject`, `Modules/_sre/sre.h:52-62`: `mark` holds `(mark[2i], mark[2i+1])` for group `i`,
+/-- `MatchObject`, `Modules/_sre/sre.h:49-58`: `mark` holds `(mark[2i], mark[2i+1])` for group `i`,
 group 0 first, `-1` for an undefined group; `regs` is the cached `regs` tuple. -/
 structure MObj where
   pat : PatO
@@ -401,7 +401,7 @@ inductive TArg where
   | obj (o : SObj)
   deriving Repr, Inhabited, DecidableEq
 
-/-- `TemplateObject`, `Modules/_sre/sre.h:64-72`: `literal`, then `(index, literal or NULL)` per
+/-- `TemplateObject`, `Modules/_sre/sre.h:60-69`: `literal`, then `(index, literal or NULL)` per
 group reference; `chunks` counts the group references and the non-`NULL` literals. -/
 structure TplO where
   literal : TArg
@@ -444,7 +444,7 @@ def TArg.val (i : Nat) : TArg → Val
   | .obj o => ⟨o, .tlit i⟩
   | .int _ => ⟨.other "int", .tlit i⟩
 
-/-- `PyUnicode_Join` / `_PyUnicode_JoinArray` with an empty separator, `Objects/unicodeobject.c:10045-10130`:
+/-- `PyUnicode_Join` / `_PyUnicode_JoinArray` with an empty separator, `Objects/unicodeobject.c:10045-10209`:
 one exact `str` is returned as is. -/
 def unicodeJoin (items : List Val) : Py Val :=
   match items with
@@ -460,7 +460,7 @@ where
       | o => .error (.typeError ("sequence item " ++ toString i ++ ": expected str instance, " ++
           trunc 80 o.tpName ++ " found"))
 
-/-- `PyBytes_Join` (`Objects/stringlib/join.h:7-80`): one exact `bytes` is returned as is; every
+/-- `PyBytes_Join` (`Objects/stringlib/join.h:7-154`, `:156-172`): one exact `bytes` is returned as is; every
 other item goes through the buffer protocol. -/
 def bytesJoin (items : List Val) : Py Val :=
   match items with
@@ -563,12 +563,12 @@ def subFilter (ct : SObj → Py CTOut) : Repl → Py Filter
       if t.items.isEmpty then return .literal (t.literal.val 0)
       else return .template t
 
-/-- The segment before a match, `Modules/_sre/sre.c:1325-1333`: only when the match starts after
+/-- The segment before a match, `Modules/_sre/sre.c:1323-1334`: only when the match starts after
 `i`. -/
 def subPre (s : State) (i b : Nat) : Py (List Val) :=
   if i < b then (fun v => [v]) <$> getslice s.g.isbytes s.g.data s.string i b else pure []
 
-/-- The replacement of one match, `Modules/_sre/sre.c:1335-1358`, and the count of callable calls. -/
+/-- The replacement of one match, `Modules/_sre/sre.c:1336-1356`, and the count of callable calls. -/
 def subItem (p : PatO) (s : State) (f : Filter) (c : Nat) (st : SSt) : Py (Option Val × Nat) :=
   match f with
   | .literal v => pure (some v, c)
@@ -631,7 +631,7 @@ def subn (eng : Eng) (ct : SObj → Py CTOut) (p : PatO) (repl : Repl) (string :
 
 /-! ### Scanner objects -/
 
-/-- `ScannerObject`, `Modules/_sre/sre.h:96-101`: the pattern, the state (`start = none` is
+/-- `ScannerObject`, `Modules/_sre/sre.h:116-121`: the pattern, the state (`start = none` is
 `state->start == NULL`), the `executing` flag, and whether the state still holds the subject's
 buffer. -/
 structure ScanO where
