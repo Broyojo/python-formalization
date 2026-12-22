@@ -36,6 +36,12 @@ inductive JSeq where
   | iter (steps : List (Py JItem))
   /-- `PyObject_GetIter` raises this. -/
   | getIterFails (e : PyExc)
+  /-- `PyObject_GetIter` gave an iterator, and `PySequence_List` (Objects/abstract.c:2081-2101)
+  raised `e` before calling `next`: in `list_extend_iter_lock_held` (Objects/listobject.c:1301-1314)
+  the second `PyObject_GetIter` of the iterator, or `PyObject_LengthHint(it, 8)`
+  (Objects/abstract.c:95-145, which swallows a `TypeError` from `__len__` or `__length_hint__`
+  and raises for any other exception or a bad hint). -/
+  | extendFails (e : PyExc)
 
 /-- `PySequence_List` of an iterator: the first exception ends it, whatever came before. -/
 def iterList : List (Py JItem) → Py (List JItem)
@@ -43,13 +49,14 @@ def iterList : List (Py JItem) → Py (List JItem)
   | .error e :: _ => .error e
   | .ok x :: t => do return x :: (← iterList t)
 
-/-- `PySequence_Fast`, Objects/abstract.c. Only a `TypeError` from `PyObject_GetIter` is replaced,
-not one raised while iterating. -/
+/-- `PySequence_Fast`, Objects/abstract.c:2104-2129. Only a `TypeError` from the first
+`PyObject_GetIter` is replaced (:2116-2122), not one raised by `PySequence_List` (:2125). -/
 def sequenceFast : JSeq → Py (List JItem)
   | .array items => .ok items
   | .iter steps => iterList steps
   | .getIterFails (.typeError _) => .error (.typeError "can only join an iterable")
   | .getIterFails e => .error e
+  | .extendFails e => .error e
 
 /-- `PyUnicode_MAX_CHAR_VALUE` of a canonical string. -/
 def strMaxValue (s : Str) : Nat :=

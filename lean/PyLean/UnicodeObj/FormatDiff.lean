@@ -287,6 +287,7 @@ def getJSeq (j : Json) : Except String JSeq := do
   | "array" => return .array (← (← (← field j "items").getArr?).toList.mapM getJItem)
   | "iter" => return .iter (← (← (← field j "steps").getArr?).toList.mapM getJStep)
   | "getiter" => return .getIterFails (getJExc (← getStr j "exc"))
+  | "extend" => return .extendFails (getJExc (← getStr j "exc"))
   | o => throw s!"bad sequence {o}"
 
 def kindJson : Kind → Json

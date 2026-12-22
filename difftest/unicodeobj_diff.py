@@ -9,7 +9,9 @@ PyUnicode_Equal/Compare/CompareWithASCIIString/EqualToUTF8[AndSize]/RichCompare/
 _PyUnicode_Equal/_PyUnicode_EqualToASCIIString) over all kind pairs, through the methods, ctypes and
 _testlimitedcapi; PyUnicode_Concat/Append/AppendAndDel/Fill and str.replace of one character;
 rtx: s * n, str.expandtabs, str.__str__, str.__getnewargs__, str.__sizeof__ and
-str.isspace/isalpha/isalnum/istitle, see the rtx section).
+str.isspace/isalpha/isalnum/istitle, see the rtx section;
+jrs: str.join, str.replace/PyUnicode_Replace, str.split/rsplit/PyUnicode_Split/RSplit,
+str.splitlines/PyUnicode_Splitlines, see the jrs section).
 
 Strings and bytes travel as lists of ints, because JSON and Lean's `String` have
 no lone surrogates. A slice registers generators with `@gen(slice, weight)` and
@@ -7241,6 +7243,396 @@ for _cp in list(range(256)) + [0x1c5, 0x1f88, 0x1680, 0x2028, 0x2029, 0x3000, 0x
         ONCE.append(("rtx", {"mod": "unicodeobj", "fn": "rtx_is", "s": [_cp], "op": _op}))
 
 # ==== end rtx slice ====
+
+
+# ==== jrs slice (fn names jrs_*) ====
+# Run with UO_SLICE=jrs. str.join (unicode_join through PyUnicode_Join/_PyUnicode_JoinArray), str.replace
+# and PyUnicode_Replace, str.split/str.rsplit and PyUnicode_Split/PyUnicode_RSplit, str.splitlines and
+# PyUnicode_Splitlines. Strings of every kind (ASCII, Latin-1, UCS-2 with lone surrogates, astral), str
+# subclass instances as self, items and arguments; join over lists, tuples, generators raising at every
+# position, iterators whose __iter__ or __length_hint__ raises (a TypeError from __length_hint__ is
+# swallowed), non-str items at every position; replace with old/new the same object, old being self,
+# empty old and new, old wider than self, one-character and longer arguments, counts -1, 0, 1, 2, big,
+# +-sys.maxsize, +-2**63 and __index__ objects; split with None, every whitespace character, separators
+# of every kind and length (empty: ValueError), maxsplit -2..3, big and past Py_ssize_t; splitlines on
+# every line boundary (\n \r \r\n \x0b \x0c \x1c-\x1e \x85 \u2028 \u2029) with keepends from objects
+# whose __bool__ answers, raises or returns a non-bool. A result is described as in the rtx slice.
+# The overflow branches ("join() result is too long", "replace string is too long") need results of
+# more than 2**62 characters and are not reached.
+
+class JrsStr(str):
+    pass
+
+
+JRS_WS = [9, 10, 11, 12, 13, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x85, 0xa0, 0x1680, 0x2000, 0x200a, 0x2028,
+          0x2029, 0x202f, 0x205f, 0x3000, 0x200b, 0x180e]
+JRS_ALPH = [0x61, 0x62, 0x41, 0x2c, 0x30, 0xe9, 0xff, 0x80, 0x100, 0x20ac, 0xd800, 0xffff, 0x10000,
+            0x1f600, 0x10ffff] + JRS_WS
+JRS_POOLS = {k: [c for c in JRS_ALPH if c < lim] for k, lim in ((0, 128), (1, 256), (2, 65536), (4, 0x110000))}
+
+
+def jrs_str(rng, maxlen=10, pool=None):
+    if pool is None:
+        kind = rng.choice([0, 0, 1, 2, 4])
+        p = JRS_POOLS[kind]
+        pool = rng.sample(p, min(len(p), rng.choice([1, 2, 3, 4, 8])))
+    n = rng.choice([0, 1, 1, 2, 3, rng.randint(0, maxlen)])
+    out = []
+    for _ in range(n):
+        if rng.random() < 0.08:
+            out += [13, 10]
+        else:
+            out.append(rng.choice(pool))
+    return out
+
+
+def jrs_build(cps, sub):
+    v = s_of(cps)
+    return JrsStr(v) if sub else v
+
+
+def jrs_list(r, x):
+    return [rtx_desc(p, x) for p in r]
+
+
+JRS_INTS = [-1, -1, -2, 0, 0, 1, 1, 2, 3, 5, 100, M, -M - 1, M + 1, -M - 2, 2 ** 64]
+
+
+def jrs_count_arg(rng):
+    return rtx_arg(rng, JRS_INTS)
+
+
+def jrs_count_obj(a):
+    if a is None:
+        return None
+    if a["t"] == "int":
+        return a["v"]
+    if a["t"] == "index":
+        return MeIdx(a["mode"], a["v"])
+    return ME_OTHER[a["tp"]]
+
+
+JRS_OTHERS = {"int": 1, "NoneType": None, "bytes": b"a", "list": [], "T" * 60: None}
+
+
+def jrs_marg(rng, cps, allow_none=False):
+    r = rng.random()
+    if r < 0.9:
+        return {"t": "str", "s": cps, "sub": rng.random() < 0.2}
+    if allow_none and r < 0.95:
+        return {"t": "none"}
+    return {"t": "other", "tp": rng.choice(["int", "bytes", "list", "T" * 60])}
+
+
+def jrs_marg_obj(a):
+    if a["t"] == "str":
+        return jrs_build(a["s"], a.get("sub", False))
+    if a["t"] == "none":
+        return None
+    return {"int": 1, "bytes": b"a", "list": []}.get(a["tp"]) if a["tp"] != "T" * 60 else type("T" * 60, (), {})()
+
+
+# --- join ---
+
+def jrs_join_item(rng, bad):
+    if rng.random() < bad:
+        return {"t": "other", "n": rng.choice(JN_NAMES)}
+    return {"t": "sub" if rng.random() < 0.15 else "exact", "s": jrs_str(rng, 4)}
+
+
+@gen("jrs", 3)
+def gen_jrs_join(rng):
+    n = rng.choice([0, 1, 1, 2, 2, 3, 4, 7])
+    bad = rng.choice([0, 0, 0.1, 0.4])
+    r = rng.random()
+    if r < 0.5:
+        seq = {"t": "array", "kind": rng.choice(["list", "tuple"]), "items": [jrs_join_item(rng, bad) for _ in range(n)]}
+    elif r < 0.85:
+        steps = [jrs_join_item(rng, bad) for _ in range(n)]
+        if rng.random() < 0.4:
+            steps.insert(rng.randint(0, n), {"exc": rng.choice(["ValueError", "TypeError"])})
+        seq = {"t": "iter", "steps": steps}
+        if rng.random() < 0.2:
+            seq["hint"] = rng.choice(["ValueError", "TypeError"])
+    else:
+        seq = {"t": "getiter", "exc": rng.choice(["ValueError", "TypeError"])}
+    return {"mod": "unicodeobj", "fn": "jrs_join", "s": jrs_str(rng, 3), "sub": rng.random() < 0.2,
+            "seq": seq, "lean_seq": jrs_lean_seq(seq)}
+
+
+def jrs_lean_seq(q):
+    # What the model is given: an iterator whose __length_hint__ raises anything but a TypeError fails
+    # before next (PyObject_LengthHint swallows a TypeError).
+    if q["t"] == "iter" and q.get("hint") == "ValueError":
+        return {"t": "extend", "exc": "ValueError"}
+    if q["t"] == "iter":
+        return {"t": "iter", "steps": q["steps"]}
+    return q
+
+
+class JrsHintIter:
+    def __init__(self, gen, exc):
+        self.g, self.exc = gen, exc
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return next(self.g)
+
+    def __length_hint__(self):
+        raise jn_exc(self.exc)
+
+
+@run("jrs_join")
+def run_jrs_join(c):
+    x = jrs_build(c["s"], c["sub"])
+    q = c["seq"]
+    seq, items = jn_seq(q)
+    if q["t"] == "iter" and "hint" in q:
+        seq = JrsHintIter(seq, q["hint"])
+    r = x.join(seq)
+    if items is not None and len(items) == 1 and r is items[0]:
+        return "itself"
+    return {"v": cps_of(r), "kind": scc_kind(r)}
+
+
+# --- replace ---
+
+@gen("jrs", 4)
+def gen_jrs_replace(rng):
+    s = jrs_str(rng, 12)
+    r = rng.random()
+    if r < 0.45 and s:
+        i = rng.randrange(len(s) + 1)
+        old = s[i:i + rng.choice([0, 1, 1, 2, 3])]
+    elif r < 0.6:
+        old = []
+    else:
+        old = jrs_str(rng, 3)
+    new = rng.choice([[], old, jrs_str(rng, 3), jrs_str(rng, 3), [rng.choice(JRS_ALPH)]])
+    same = rng.random() < 0.1
+    oldself = rng.random() < 0.05
+    if oldself:
+        old = s
+    count = None if rng.random() < 0.3 else jrs_count_arg(rng)
+    c = {"mod": "unicodeobj", "fn": "jrs_replace", "s": s, "sub": rng.random() < 0.2,
+         "old": jrs_marg(rng, old), "new": jrs_marg(rng, new), "same": same, "oldself": oldself,
+         "count": count}
+    if same:
+        c["new"] = c["old"]
+    if oldself:
+        c["old"] = {"t": "str", "s": s, "sub": c["sub"]}
+        c["same"] = False
+    # identities: self is 1; '' and one Latin-1 character built as exact str are singletons
+    selfa = {"t": "str", "s": s, "sub": c["sub"]}
+    c["id1"] = 1 if oldself or jrs_same_obj(c["old"], selfa) else 2
+    c["id2"] = c["id1"] if c["same"] or jrs_same_obj(c["new"], c["old"]) else (
+        1 if jrs_same_obj(c["new"], selfa) else 3)
+    return c
+
+
+def jrs_same_obj(a, b):
+    """Whether building a and b separately gives one object: the empty and LATIN1 singletons."""
+    def key(x):
+        if x.get("t") != "str" or x.get("sub"):
+            return None
+        v = x["s"]
+        return tuple(v) if len(v) == 0 or (len(v) == 1 and v[0] < 256) else None
+    return key(a) is not None and key(a) == key(b)
+
+
+@run("jrs_replace")
+def run_jrs_replace(c):
+    x = jrs_build(c["s"], c["sub"])
+    old = x if c["oldself"] else jrs_marg_obj(c["old"])
+    new = old if c["same"] else jrs_marg_obj(c["new"])
+    if c["count"] is None:
+        r = x.replace(old, new)
+    else:
+        r = x.replace(old, new, jrs_count_obj(c["count"]))
+    return rtx_desc(r, x)
+
+
+def jrs_cobj(rng, cps):
+    if rng.random() < 0.9:
+        return {"t": "str", "s": cps, "sub": rng.random() < 0.2}
+    tp, fq = rng.choice([("int", "int"), ("NoneType", "NoneType"), ("bytes", "bytes"), ("JrsOther", "JrsOther")])
+    return {"t": "other", "tp": tp, "fq": fq}
+
+
+class JrsOther:
+    pass
+
+
+def jrs_cobj_obj(a):
+    if a["t"] == "str":
+        return jrs_build(a["s"], a["sub"])
+    return {"int": 1, "NoneType": None, "bytes": b"a", "JrsOther": JrsOther()}[a["tp"]]
+
+
+@gen("jrs", 2)
+def gen_jrs_capi_replace(rng):
+    c = gen_jrs_replace(rng)
+    a = jrs_cobj(rng, c["s"])
+    b = jrs_cobj(rng, c["old"]["s"] if c["old"]["t"] == "str" else [])
+    d = jrs_cobj(rng, c["new"]["s"] if c["new"]["t"] == "str" else [])
+    same = rng.random() < 0.1
+    if same:
+        d = b
+    n = rng.choice([-1, -1, -5, 0, 1, 2, 3, M, -M - 1])
+    id1 = 1 if jrs_same_obj(b, a) else 2
+    id2 = id1 if same or jrs_same_obj(d, b) else (1 if jrs_same_obj(d, a) else 3)
+    return {"mod": "unicodeobj", "fn": "jrs_capi_replace", "a": a, "b": b, "c": d, "same": same, "n": n,
+            "id1": id1, "id2": id2}
+
+
+@run("jrs_capi_replace")
+def run_jrs_capi_replace(c):
+    import ctypes
+    f = ctypes.pythonapi.PyUnicode_Replace
+    f.restype, f.argtypes = ctypes.py_object, [ctypes.py_object, ctypes.py_object, ctypes.py_object, ctypes.c_ssize_t]
+    a, b = jrs_cobj_obj(c["a"]), jrs_cobj_obj(c["b"])
+    d = b if c["same"] else jrs_cobj_obj(c["c"])
+    return rtx_desc(f(a, b, d, c["n"]), a)
+
+
+# --- split, rsplit ---
+
+@gen("jrs", 5)
+def gen_jrs_split(rng):
+    s = jrs_str(rng, 14)
+    if rng.random() < 0.35:
+        pool = rng.sample(JRS_WS, 3) + [0x61, 0x62, 0xe9, 0x20ac, 0x1f600]
+        s = jrs_str(rng, 14, pool)
+    r = rng.random()
+    if r < 0.35:
+        sep = {"t": "none"}
+    elif r < 0.4:
+        sep = {"t": "other", "tp": rng.choice(["int", "bytes", "list", "T" * 60])}
+    else:
+        if r < 0.7 and s:
+            i = rng.randrange(len(s))
+            t = s[i:i + rng.choice([1, 1, 2, 3])]
+        else:
+            t = rng.choice([[], jrs_str(rng, 3), [rng.choice(JRS_ALPH)], [0x100], [0x1f600]])
+        sep = {"t": "str", "s": t, "sub": rng.random() < 0.15}
+    m = None if rng.random() < 0.3 else jrs_count_arg(rng)
+    return {"mod": "unicodeobj", "fn": "jrs_split", "s": s, "sub": rng.random() < 0.2,
+            "rev": rng.random() < 0.5, "sep": sep, "maxsplit": m}
+
+
+@run("jrs_split")
+def run_jrs_split(c):
+    x = jrs_build(c["s"], c["sub"])
+    f = x.rsplit if c["rev"] else x.split
+    sep = jrs_marg_obj(c["sep"])
+    if c["maxsplit"] is None:
+        r = f(sep) if rng_flip(c) else f(sep=sep)
+    else:
+        r = f(sep, jrs_count_obj(c["maxsplit"]))
+    return jrs_list(r, x)
+
+
+def rng_flip(c):
+    return len(c["s"]) % 2 == 0
+
+
+@gen("jrs", 2)
+def gen_jrs_capi_split(rng):
+    c = gen_jrs_split(rng)
+    a = jrs_cobj(rng, c["s"])
+    sep = None if c["sep"]["t"] != "str" else jrs_cobj(rng, c["sep"]["s"])
+    n = rng.choice([-1, -1, -3, 0, 1, 2, 3, M, -M - 1])
+    return {"mod": "unicodeobj", "fn": "jrs_capi_split", "a": a, "sep": sep, "rev": c["rev"], "n": n}
+
+
+@run("jrs_capi_split")
+def run_jrs_capi_split(c):
+    import ctypes
+    f = ctypes.pythonapi.PyUnicode_RSplit if c["rev"] else ctypes.pythonapi.PyUnicode_Split
+    f.restype, f.argtypes = ctypes.py_object, [ctypes.py_object, ctypes.c_void_p, ctypes.c_ssize_t]
+    a = jrs_cobj_obj(c["a"])
+    sep = None if c["sep"] is None else jrs_cobj_obj(c["sep"])
+    return jrs_list(f(a, None if c["sep"] is None else id(sep), c["n"]), a)
+
+
+# --- splitlines ---
+
+JRS_LB = [10, 13, 11, 12, 0x1c, 0x1d, 0x1e, 0x85, 0x2028, 0x2029, 0x1f, 9, 0x20, 0x2027, 0x202a, 0x0a85]
+
+
+class JrsBool:
+    def __init__(self, mode):
+        self.mode = mode
+
+    def __bool__(self):
+        if self.mode == "raise":
+            raise ValueError("boom")
+        if self.mode == "bad":
+            return 1
+        return self.mode == "true"
+
+
+@gen("jrs", 3)
+def gen_jrs_splitlines(rng):
+    pool = rng.sample(JRS_LB, 4) + [0x61, rng.choice([0xe9, 0x100, 0x1f600, 0x62])]
+    s = jrs_str(rng, 12, pool)
+    r = rng.random()
+    if r < 0.3:
+        k = None
+    elif r < 0.75:
+        k = {"t": "val", "v": rng.choice([True, False, 0, 1, 2, "", "x", None, []])}
+    else:
+        k = {"t": "obj", "mode": rng.choice(["true", "false", "raise", "bad"])}
+    return {"mod": "unicodeobj", "fn": "jrs_splitlines", "s": s, "sub": rng.random() < 0.2,
+            "k": k, "truth": None if k is None else common.py_result(lambda: bool(jrs_kobj(k)))}
+
+
+def jrs_kobj(k):
+    return k["v"] if k["t"] == "val" else JrsBool(k["mode"])
+
+
+@run("jrs_splitlines")
+def run_jrs_splitlines(c):
+    x = jrs_build(c["s"], c["sub"])
+    if c["k"] is None:
+        r = x.splitlines()
+    else:
+        r = x.splitlines(jrs_kobj(c["k"]))
+    return jrs_list(r, x)
+
+
+@gen("jrs", 1)
+def gen_jrs_capi_splitlines(rng):
+    c = gen_jrs_splitlines(rng)
+    return {"mod": "unicodeobj", "fn": "jrs_capi_splitlines", "a": jrs_cobj(rng, c["s"]),
+            "k": rng.choice([0, 1, -1, 2, 2 ** 31 - 1])}
+
+
+@run("jrs_capi_splitlines")
+def run_jrs_capi_splitlines(c):
+    import ctypes
+    f = ctypes.pythonapi.PyUnicode_Splitlines
+    f.restype, f.argtypes = ctypes.py_object, [ctypes.py_object, ctypes.c_int]
+    a = jrs_cobj_obj(c["a"])
+    return jrs_list(f(a, c["k"]), a)
+
+
+# every line boundary alone, doubled, and with \r\n, both keepends
+for _cp in JRS_LB:
+    for _s in ([_cp], [0x61, _cp], [_cp, 0x61], [_cp, _cp], [13, 10, _cp], [_cp, 13, 10]):
+        for _k in (None, {"t": "val", "v": True}):
+            ONCE.append(("jrs", {"mod": "unicodeobj", "fn": "jrs_splitlines", "s": _s, "sub": False,
+                                 "k": _k, "truth": None if _k is None else {"ok": True}}))
+# every whitespace character as a separator of the default split, both directions
+for _cp in JRS_WS + [0x61, 0xe9]:
+    for _rev in (False, True):
+        for _m in (None, {"t": "int", "v": 0}, {"t": "int", "v": 1}):
+            ONCE.append(("jrs", {"mod": "unicodeobj", "fn": "jrs_split", "s": [0x61, _cp, 0x62, _cp], "sub": False,
+                                 "rev": _rev, "sep": {"t": "none"}, "maxsplit": _m}))
+
+# ==== end jrs slice ====
 
 
 active = [(w, f) for s, w, f in GENS if SLICE in (None, s)]
