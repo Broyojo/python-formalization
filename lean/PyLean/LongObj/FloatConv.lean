@@ -170,6 +170,29 @@ def tdShift (as : List Nat) (shift : Int) : Py (List Nat × Bool) :=
       let (z, rem) := vRshiftGo (n % 30) (as.drop sd)
       .ok (normalize z, rem ≠ 0 ∨ stickyOf (as.take sd) 0 ≠ 0)
 
+/-- Steps 2 to 5 of `long_true_divide`, longobject.c:4760-4851, from the chosen `shift` on: the
+shift (:4760-4802), `x //= b` with the inexact flag (:4804-4822), `x_bits` (:4823-4825),
+`extra_bits` (:4827-4829), the rounding of the low digit (:4831-4836), the exact conversion
+(:4838-4842), the overflow test (:4844-4847), `ldexp` (:4848) and the sign (:4851). -/
+def trueDivSlowF (as bs : List Nat) (negate : Bool) (shift : Int) : Py F64 :=
+  match tdShift as shift with
+  | .error e => .error e
+  | .ok (x, inexact) =>
+    match xDivB x bs inexact with
+    | .error e => .error e
+    | .ok (x, inexact) =>
+      let xBits := numBits ⟨false, x⟩
+      let extra := (max (xBits : Int) (-1021 - shift) - 53).toNat
+      let x := match x with
+        | d :: t => roundLow (d ||| (if inexact then 1 else 0)) extra :: t
+        | [] => []
+      let dx := digitsToDouble x
+      if shift + xBits ≥ 1024 ∧ (shift + xBits > 1024 ∨ F64.eq dx (F64.ldexp F64.one xBits))
+      then .error divOverflow
+      else
+        let result := F64.ldexp dx shift
+        .ok (if negate then F64.neg result else result)
+
 /-- `long_true_divide(v, w)`, longobject.c:4607-4861, for two ints, on `Binary64.F64`. -/
 def trueDivideF (a b : Long) : Py F64 :=
   let negate := a.neg != b.neg
@@ -189,24 +212,7 @@ def trueDivideF (a b : Long) : Py F64 :=
       if diff > 1024 then .error divOverflow
       else if diff < -1021 - 53 - 1 then .ok (F64.zero negate)
       else
-        let shift : Int := max diff (-1021) - 53 - 2
-        match tdShift a.ds shift with
-        | .error e => .error e
-        | .ok (x, inexact) =>
-          match xDivB x b.ds inexact with
-          | .error e => .error e
-          | .ok (x, inexact) =>
-            let xBits := numBits ⟨false, x⟩
-            let extra := (max (xBits : Int) (-1021 - shift) - 53).toNat
-            let x := match x with
-              | d :: t => roundLow (d ||| (if inexact then 1 else 0)) extra :: t
-              | [] => []
-            let dx := digitsToDouble x
-            if shift + xBits ≥ 1024 ∧ (shift + xBits > 1024 ∨ F64.eq dx (F64.ldexp F64.one xBits))
-            then .error divOverflow
-            else
-              let result := F64.ldexp dx shift
-              .ok (if negate then F64.neg result else result)
+        trueDivSlowF a.ds b.ds negate (max diff (-1021) - 53 - 2)
 
 /-- The slot: `CHECK_BINOP` (:4615), `none` being `NotImplemented`. -/
 def trueDivideObj {α : Type} : Obj α → Obj α → Py (Option F64) := checkBinop trueDivideF

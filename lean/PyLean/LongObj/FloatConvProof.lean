@@ -249,13 +249,22 @@ theorem x0_round (n b : Nat) :
 
 /-! ## `digitsToDouble` is exact -/
 
-/-- A natural that binary64 holds: below `2 ^ 53`, or up to `2 ^ 55` and a multiple of 4. -/
-def OkV (V : Nat) : Prop := V < 2 ^ 53 ∨ (V ≤ 2 ^ 55 ∧ V % 4 = 0)
+/-- A natural that binary64 holds: below `2 ^ 53`, up to `2 ^ 55` and a multiple of 4, or up
+to `2 ^ 56` and a multiple of 8. -/
+def OkV (V : Nat) : Prop := V < 2 ^ 53 ∨ (V ≤ 2 ^ 55 ∧ V % 4 = 0) ∨ (V ≤ 2 ^ 56 ∧ V % 8 = 0)
 
-theorem okV_grid {V : Nat} (h : OkV V) : ∃ (N : Nat) (e : Int), N < 2 ^ 53 ∧ 0 ≤ e ∧ e ≤ 3 ∧
+theorem okV_grid {V : Nat} (h : OkV V) : ∃ (N : Nat) (e : Int), N < 2 ^ 53 ∧ 0 ≤ e ∧ e ≤ 4 ∧
     (V : Rat) = (N : Rat) * pw e := by
-  rcases h with h | ⟨h1, h2⟩
+  rcases h with h | ⟨h1, h2⟩ | ⟨h1, h2⟩
   · exact ⟨V, 0, h, by omega, by omega, by rw [pw_zero, Rat.mul_one]⟩
+  rotate_left
+  · by_cases h3 : V < 2 ^ 56
+    · refine ⟨V / 8, 3, by omega, by omega, by omega, ?_⟩
+      rw [show (3 : Int) = ((3 : Nat) : Int) from rfl, pw_natCast, ← Rat.natCast_mul]
+      congr 1; omega
+    · refine ⟨2 ^ 52, 4, by omega, by omega, by omega, ?_⟩
+      rw [show (4 : Int) = ((4 : Nat) : Int) from rfl, pw_natCast, ← Rat.natCast_mul]
+      congr 1; omega
   · by_cases h3 : V < 2 ^ 55
     · refine ⟨V / 4, 2, by omega, by omega, by omega, ?_⟩
       rw [show (2 : Int) = ((2 : Nat) : Int) from rfl, pw_natCast, ← Rat.natCast_mul]
@@ -290,14 +299,14 @@ theorem fold_hasVal : ∀ (lower : List Nat) (P : Nat) (dx : F64), HasVal dx (P 
       rw [hlen, hval, Nat.mul_add 30, Nat.pow_add]; grind
     rw [hF] at hok ⊢
     have hF2 : OkV ((P * 2 ^ 30 + d) * 2 ^ (30 * rest.length) + val rest.reverse) := hok
-    have hbig : (P * 2 ^ 30 + d) * 2 ^ (30 * rest.length) ≤ 2 ^ 55 := by
-      rcases hok with h | h <;> omega
+    have hbig : (P * 2 ^ 30 + d) * 2 ^ (30 * rest.length) ≤ 2 ^ 56 := by
+      rcases hok with h | h | h <;> omega
     have hpos := Nat.two_pow_pos (30 * rest.length)
-    have hP' : P * 2 ^ 30 + d ≤ 2 ^ 55 := by
+    have hP' : P * 2 ^ 30 + d ≤ 2 ^ 56 := by
       have : (P * 2 ^ 30 + d) * 1 ≤ (P * 2 ^ 30 + d) * 2 ^ (30 * rest.length) :=
         Nat.mul_le_mul_left _ hpos
       omega
-    have hPs : P ≤ 2 ^ 25 := by omega
+    have hPs : P ≤ 2 ^ 26 := by omega
     -- the multiplication `dx * PyLong_BASE`
     have hm := mul_hasVal h baseD_hasVal (N := P) (e := 30) (by omega) (by omega) (by omega)
       (by rw [show (30 : Int) = ((30 : Nat) : Int) from rfl, pw_natCast])
@@ -342,7 +351,7 @@ theorem digitsToDouble_hasVal {xs : List Nat} (hne : xs ≠ []) (hok : OkV (val 
         have : 2 ^ 30 ≤ 2 ^ (30 * (e :: r).length) :=
           Nat.pow_le_pow_right (by decide) (by simp; omega)
         have : top * 2 ^ 30 ≤ top * 2 ^ (30 * (e :: r).length) := Nat.mul_le_mul_left _ this
-        rcases hok with h | h <;> omega
+        rcases hok with h | h | h <;> omega
     exact fold_hasVal lower top _ (cdbl_hasVal htop) hok
 
 /-! ## Constants -/
@@ -462,7 +471,7 @@ theorem frexp_spec (a : Int) (ha : a ≠ 0) :
   have hX : val (frexpRound (d :: t)) = 4 * rnd n := by
     rw [frexpRound_val, hx, x0_round]; rfl
   obtain ⟨hR1, hR2⟩ := rnd_bounds hn
-  have hok : OkV (val (frexpRound (d :: t))) := by right; rw [hX]; omega
+  have hok : OkV (val (frexpRound (d :: t))) := by right; left; rw [hX]; omega
   have hdx := digitsToDouble_hasVal (by simp [frexpRound]) hok
   rw [hX] at hdx
   have hdiv : HasVal (F64.div (digitsToDouble (frexpRound (d :: t))) (F64.mul lit4 exp2MantDig))
