@@ -53,47 +53,9 @@ def pyIsFalseObj (x : Val) : Bool := x.is (.bool false)
 
 /-! ## Abstract object layer -/
 
-/-- `PyObject_Type`, `Objects/abstract.c:44`. -/
-def pyObjectType (w : World) (o : Val) : Val := .obj (typeOf w o)
-
-/-- `PyMapping_GetOptionalItem`, `Objects/abstract.c:209`. -/
-def pyMappingGetOptionalItem (rt : Rt) (obj key : Val) : M (Option Val) := do
-  let w ← getW
-  if typeOf w obj == B.dict then
-    pure (dictLookup ((dictOf w obj).getD []) key)
-  else
-    catchMatch B.KeyError (some <$> pyGetItem rt obj key) (pure none)
-
-/-- `PyObject_DelItemString`, `Objects/abstract.c:304`. -/
-def pyDelItemString (rt : Rt) (o : Val) (k : Name) : M Unit := pySetItem rt o (.str k) none
-
-/-- `PyMapping_GetItemString`, `Objects/abstract.c:2308`. -/
-def pyMappingGetItemString (rt : Rt) (o : Val) (k : Name) : M Val := pyGetItem rt o (.str k)
-
-/-- `PyMapping_SetItemString`, `Objects/abstract.c:2343`. -/
-def pyMappingSetItemString (rt : Rt) (o : Val) (k : Name) (v : Val) : M Unit :=
-  pySetItem rt o (.str k) (some v)
-
-/-- `PyMapping_HasKeyWithError`, `Objects/abstract.c:2371`. -/
-def pyMappingHasKeyWithError (rt : Rt) (o k : Val) : M Bool := do
-  pure (← pyMappingGetOptionalItem rt o k).isSome
-
-/-- `PyMapping_HasKey`, `Objects/abstract.c:2405`: failures read as absent. -/
-def pyMappingHasKey (rt : Rt) (o k : Val) : M Bool :=
-  tryM (pyMappingHasKeyWithError rt o k) (fun _ => pure false)
-
--- `PySequence_Concat`, `PySequence_Repeat` and their in-place forms are in `Protocol.lean`.
-
-/-- `PySequence_Fast`, `Objects/abstract.c:2104`. -/
-def pySequenceFast (rt : Rt) (v : Val) (m : String) : M Val := do
-  let w ← getW
-  if typeOf w v == B.list || typeOf w v == B.tuple then pure v
-  else
-    let it ← tryM (rt.getIter v) fun e => do
-      let w ← getW
-      if excMatches w e B.TypeError then typeErr m else raise e
-    let xs ← pySequenceList rt it
-    alloc B.list (.list xs)
+-- `PyObject_Type`, the `PyMapping_*` functions, `PyObject_DelItemString`, `PySequence_List`,
+-- `PySequence_Fast` and `method_output_as_list` are in `AbstractCApi.lean`; `PySequence_Concat`,
+-- `PySequence_Repeat` and their in-place forms are in `Protocol.lean`.
 
 /-- `PySequence_Count`, `Objects/abstract.c:2231`. -/
 def pySequenceCount (rt : Rt) (s o : Val) : M Int := pySequenceIterSearch rt s o .count
@@ -101,41 +63,6 @@ def pySequenceCount (rt : Rt) (s o : Val) : M Int := pySequenceIterSearch rt s o
 def pySequenceIndex (rt : Rt) (s o : Val) : M Int := pySequenceIterSearch rt s o .index
 /-- `PySequence_In`, `Objects/abstract.c:2255`. -/
 def pySequenceIn (rt : Rt) (w' v : Val) : M Bool := pySequenceContains rt w' v
-
-/-- `method_output_as_list`, `Objects/abstract.c:2433`. -/
-def methodOutputAsList (rt : Rt) (o : Val) (meth : Name) : M Val := do
-  let out ← callMethod rt o meth [] []
-  let w ← getW
-  if typeOf w out == B.list then pure out
-  else
-    let it ← tryM (rt.getIter out) fun e => do
-      let w ← getW
-      if excMatches w e B.TypeError then
-        typeErr s!"{objFQN w o}.{meth}() must return an iterable, not {objFQN w out}"
-      else raise e
-    let xs ← pySequenceList rt it
-    alloc B.list (.list xs)
-
-/-- `PyMapping_Keys`, `Objects/abstract.c:2460`. -/
-def pyMappingKeys (rt : Rt) (o : Val) : M Val := do
-  let w ← getW
-  if typeOf w o == B.dict then
-    alloc B.list (.list (((dictOf w o).getD []).map (·.1)))
-  else methodOutputAsList rt o "keys"
-
-/-- `PyMapping_Values`, `Objects/abstract.c:2484`. -/
-def pyMappingValues (rt : Rt) (o : Val) : M Val := do
-  let w ← getW
-  if typeOf w o == B.dict then
-    alloc B.list (.list (((dictOf w o).getD []).map (·.2)))
-  else methodOutputAsList rt o "values"
-
-/-- `PyMapping_Items`, `Objects/abstract.c:2472`. -/
-def pyMappingItems (rt : Rt) (o : Val) : M Val := do
-  let w ← getW
-  if typeOf w o == B.dict then
-    alloc B.list (.list (((dictOf w o).getD []).map fun (k, v) => Val.tuple [k, v]))
-  else methodOutputAsList rt o "items"
 
 /-! ## Calls, `Objects/call.c` -/
 

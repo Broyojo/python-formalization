@@ -332,7 +332,8 @@ def fam_bufconv(g):
     memoryview arguments; classes whose __buffer__ logs, returns a memoryview or something else,
     raises, or renames the class first; __release_buffer__ that logs, raises, or sits only on a
     subclass; __repr__ (read by float's ValueError) that logs or raises; complex and a complex
-    subclass with and without __index__/__float__."""
+    subclass with and without __index__/__float__. The same objects go to PyObject_CheckBuffer,
+    PyObject_CheckReadBuffer and PyObject_AsReadBuffer (as_read_buffer)."""
     r = g.rng
     rets = [call(name("_memoryview"), buf_bytes(r)) for _ in range(3)] + [
         buf_bytes(r, "_bytes"), lit(1), NONE, name("s")]
@@ -370,8 +371,14 @@ def fam_bufconv(g):
             lit("x"), NONE]
     for _ in range(r.randrange(6, 12)):
         o = r.choice(objs)
-        k = r.randrange(7)
-        if k == 0:
+        k = r.randrange(10)
+        if k == 7:
+            g.probe(call(name(r.choice(["PyObject_CheckBuffer", "PyObject_CheckReadBuffer"])), o))
+        elif k == 8:
+            # PyObject_AsReadBuffer (as_read_buffer): NULL object or NULL out-pointers too.
+            g.probe(call(name("PyObject_AsReadBuffer"), ELL if r.random() < 0.1 else o,
+                         lit(r.random() < 0.85)))
+        elif k == 0:
             g.probe(call(name("int"), o))
         elif k == 1:
             g.probe(call(name("float"), o))
@@ -611,8 +618,163 @@ def fam_misc(g):
             g.probe(call(name("PyObject_GetAIter"), r.choice(iobjs + [call(name("A"))])))
 
 
+ELL = lit(["ellipsis"])  # a NULL object argument of the C-API probes
+
+
+def cbytes(*bs):
+    """A C string argument: the bytes of a `bytes` object."""
+    return call(name("_bytes"), *[lit(b) for b in bs])
+
+
+CKEYS = [lambda: cbytes(97), lambda: cbytes(98), lambda: cbytes(), lambda: cbytes(0xff),
+         lambda: cbytes(97, 0xc3), lambda: cbytes(0xe0, 0x80), lambda: cbytes(0xed, 0xa0, 0x80),
+         lambda: cbytes(0xc3, 0xa9), lambda: cbytes(0xf0, 0x9f, 0x98, 0x80),
+         lambda: cbytes(0xf4, 0x90, 0x80, 0x80), lambda: cbytes(97, 0, 0xff),
+         lambda: cbytes(0xe2, 0x82), lambda: cbytes(0xc0, 0x80), lambda: NONE]
+
+
+def fam_capi_map(g):
+    """The mapping protocol of the C API (PyMapping_Check, GetOptionalItem with the exact dict and
+    frozendict fast path, the *String variants with C strings that are not UTF-8 or NULL, HasKey*
+    with unraisable reports, Keys/Values/Items with method_output_as_list), PyObject_Type,
+    PyObject_DelItemString, PySequence_List and PySequence_Fast, PyIter_Send. Hooks log, raise
+    (KeyError, a KeyError subclass, TypeError, ValueError) and return odd values."""
+    r = g.rng
+    cls(g, "KE", ["KeyError"], None)
+    cls(g, "TE", ["TypeError"], None)
+    cls(g, "Stop", ["StopIteration"], None)
+    excs = ["KeyError", "KE", "TypeError", "TE", "ValueError", "IndexError"]
+    # A key whose __hash__ and __eq__ log, answer oddly or raise.
+    kb = [meth(g, "__hash__", "Hk.__hash__", ["s"],
+               # Not 0: hash("") is 0 in CPython and an opaque value in the model. Below 32, so
+               # the probe sequence of a small table never meets the same entry twice (97 does:
+               # CPython then calls __eq__ twice, which the model's insertion-order scan cannot).
+               ret_or_raise(g, "Hk.__hash__", [lit(1), lit(13), lit(5)], p_raise=0.3,
+                            excs=["TypeError", "TE", "KeyError", "ValueError"])),
+          meth(g, "__eq__", "Hk.__eq__", ["s", "o"],
+               ret_or_raise(g, "Hk.__eq__", [lit(True), lit(False), lit(0), lit("y")],
+                            p_raise=0.3, excs=excs))]
+    cls(g, "Hk", [], kb)
+    # A mapping-like class: __getitem__, keys/values/items returning lists, tuples, non-iterables,
+    # iterators, or raising; __setitem__/__delitem__ for the *String setters.
+    iterb = [meth(g, "__iter__", "It.__iter__", ["s"], [["log", "It.__iter__"], ["ret", name("s")]]),
+             meth(g, "__next__", "It.__next__", ["s"], [
+                 ["log", "It.__next__"],
+                 ["if", ["cmp", ">=", attr(name("s"), "n"), lit(r.choice([0, 1, 2]))],
+                  [["raise", r.choice([name("StopIteration"), call(name("Stop"), lit(5)),
+                                       call(name("ValueError"), lit("nx"))])]],
+                  [["setattr", name("s"), "n", ["bin", "+", attr(name("s"), "n"), lit(1)]],
+                   ["ret", attr(name("s"), "n")]]]]),
+             ["assign", "n", lit(0)]]
+    if r.random() < 0.5:
+        iterb.append(meth(g, "send", "It.send", ["s", "v"],
+                          ret_or_raise(g, "It.send", [name("v"), lit(3), NONE], p_raise=0.4,
+                                       excs=["StopIteration", "Stop", "ValueError", "TypeError"])))
+    if r.random() < 0.3:
+        iterb.append(meth(g, "__length_hint__", "It.__length_hint__", ["s"],
+                          ret_or_raise(g, "It.__length_hint__", [lit(2), NOTIMPL, lit(-1)],
+                                       p_raise=0.2)))
+    cls(g, "It", [], iterb)
+    rets = [["list", [lit(1), lit("a")]], ["tuple", [lit(2)]], lit(5), NONE, lit("ab"),
+            call(name("It")), ["dict", [[lit("k"), lit(1)]]], ["list", []]]
+    mb = []
+    base = r.choice([[], [], ["dict"], ["list"]])
+    if r.random() < 0.8:
+        # Index 1 stops the sequence iteration a class with __getitem__ gets.
+        mb.append(meth(g, "__getitem__", "Mp.__getitem__", ["s", "k"], [
+            ["if", ["cmp", "==", name("k"), lit(1)], [["raise", name("IndexError")]],
+             ret_or_raise(g, "Mp.__getitem__", [name("k"), lit(1), NONE], p_raise=0.5,
+                          excs=excs)]]))
+    for d in ["keys", "values", "items"]:
+        # dict.values and dict.items are not in the model: a dict subclass overrides them.
+        if r.random() < 0.75 or (base == ["dict"] and d != "keys"):
+            mb.append(meth(g, d, f"Mp.{d}", ["s"],
+                           ret_or_raise(g, f"Mp.{d}", rets, p_raise=0.2, excs=excs)))
+        elif r.random() < 0.3:
+            mb.append(["assign", d, r.choice([NONE, lit(3)])])
+    for d, ps in [("__setitem__", ["s", "k", "v"]), ("__delitem__", ["s", "k"])]:
+        if r.random() < 0.6:
+            mb.append(meth(g, d, f"Mp.{d}", ps, ret_or_raise(g, f"Mp.{d}", [NONE], p_raise=0.3,
+                                                             excs=excs)))
+    cls(g, "Mp", base, mb or None)
+    # A class with only __getitem__ (a sequence to PyObject_GetIter).
+    cls(g, "Sq", [], [meth(g, "__getitem__", "Sq.__getitem__", ["s", "i"], [
+        ["log", "Sq.__getitem__"],
+        ["if", ["cmp", ">=", name("i"), lit(r.choice([0, 1, 2]))],
+         [["raise", name(r.choice(["IndexError", "StopIteration", "KeyError"]))]],
+         [["ret", ["bin", "+", name("i"), lit(10)]]]]])])
+    cls(g, "Ni", [], [meth(g, "__iter__", "Ni.__iter__", ["s"],
+                           ret_or_raise(g, "Ni.__iter__", [lit(1), call(name("It"))], p_raise=0.3,
+                                        excs=["TypeError", "TE", "ValueError"]))])
+    g.main.append(["probes", g.next_tag(), [["assign", "m", call(name("Mp"))]]])
+    if r.random() < 0.3:
+        # An instance attribute shadows the class's keys (PyObject_CallMethodNoArgs looks in the
+        # instance dict first).
+        g.main.append(["probes", g.next_tag(), [["setattr", name("m"), "keys", name("_kf")]]])
+    g.main.append(["def", "_kf", "_kf", {"pos": [], "posonly": 0, "kwonly": [], "varargs": None,
+                                         "varkw": None, "defaults": [], "kwdefaults": []},
+                   g.code([["log", "_kf"], ["ret", ["list", [lit("i")]]]])])
+    dct = lambda: ["dict", [[lit("a"), lit(1)], [lit(2), lit("b")], [call(name("Hk")), lit(3)]]]
+    frz = lambda: call(name("frozendict"), ["dict", [[lit("a"), lit(1)], [lit(3), lit("c")]]])
+    objs = [lambda: name("m"), dct, frz, lambda: ["list", [lit(1), lit(2)]],
+            lambda: ["tuple", [lit(4)]], lambda: lit("ab"), lambda: lit(3), lambda: NONE,
+            lambda: call(name("Sq")), lambda: call(name("It")), lambda: call(name("Ni")),
+            lambda: ELL, lambda: name("Mp"), lambda: ["dict", []]]
+    keys = [lit("a"), lit(2), lit(5), lit(0), call(name("Hk")), ["list", []], NONE, lit(-1),
+            ELL]
+    for _ in range(r.randrange(8, 16)):
+        k = r.randrange(14)
+        o = r.choice(objs)()
+        if k in (3, 9, 10) and o[0] == "call" and o[1] == name("frozendict"):
+            # frozendict's mp_subscript and tp_iter are not in the model; PyObject_GetItem and
+            # iteration of it are not these rows.
+            o = dct()
+        if k == 0:
+            g.probe(call(name(r.choice(["PyMapping_Check", "PyObject_Type"])), o))
+        elif k == 1:
+            g.probe(call(name(r.choice(["PyMapping_GetOptionalItem", "PyMapping_HasKeyWithError"])),
+                         o if o != ELL else lit(1), r.choice(keys[:-1])))
+        elif k == 2:
+            g.probe(call(name("PyMapping_HasKey"), o, r.choice(keys)))
+        elif k == 3:
+            f = r.choice(["PyMapping_GetItemString", "PyMapping_GetOptionalItemString",
+                          "PyMapping_HasKeyStringWithError"])
+            g.probe(call(name(f), o if o != ELL else lit(1), r.choice(CKEYS)()))
+        elif k == 4:
+            g.probe(call(name("PyMapping_HasKeyString"), o, r.choice(CKEYS)()))
+        elif k in (5, 6):
+            g.main.append(["probes", g.next_tag(), [["assign", "t", r.choice(
+                [lambda: call(name("Mp")), dct, lambda: ["list", [lit(1)]], frz])()]]])
+            if r.random() < 0.5:
+                g.probe(call(name("PyMapping_SetItemString"), name("t"), r.choice(CKEYS)(),
+                             lit(9)))
+            else:
+                g.probe(call(name("PyObject_DelItemString"),
+                             name("t") if r.random() < 0.9 else ELL, r.choice(CKEYS)()))
+            g.probe(name("t"))
+        elif k in (7, 8):
+            g.probe(call(name(r.choice(["PyMapping_Keys", "PyMapping_Values", "PyMapping_Items"])),
+                         o))
+        elif k == 9:
+            g.probe(call(name("PySequence_List"), o))
+        elif k == 10:
+            g.probe(call(name("PySequence_Fast"), o, lit(r.choice(["need a sequence", "", "é"]))))
+        elif k == 11:
+            g.main.append(["probes", g.next_tag(), [["assign", "t", r.choice(
+                [lambda: call(name("Mp")), lambda: ["list", [lit(1)]], lambda: ["tuple", [lit(2)]],
+                 lambda: ["tuple", []]])()]]])
+            g.probe(["is", call(name("PySequence_Fast"), name("t"), lit("x")), name("t")])
+        else:
+            g.main.append(["probes", g.next_tag(), [["assign", "it", r.choice(
+                [lambda: call(name("It")), lambda: call(name("iter"), ["list", [lit(1)]]),
+                 lambda: call(name("Mp")), lambda: lit(3), lambda: call(name("Sq"))])()]]])
+            for _ in range(r.randrange(1, 4)):
+                g.probe(call(name("PyIter_Send"), name("it"),
+                             r.choice([NONE, NONE, lit(1), lit("v")])))
+
+
 FAMS = [fam_getitem, fam_binops, fam_iter, fam_isinstance, fam_numconv, fam_pow, fam_seqops,
-        fam_issub, fam_misc, fam_bufconv]
+        fam_issub, fam_misc, fam_bufconv, fam_capi_map]
 WARN_FAMS = {"fam_numconv", "fam_bufconv"}
 
 # `Objects/abstract.c` functions the scenarios call directly, with their ctypes signatures.
@@ -635,6 +797,21 @@ def capi_env():
            "PyObject_SetItem": (I, [O, O, O]), "PyObject_DelItem": (I, [O, O]),
            "PyIter_Check": (I, [O]), "PyAIter_Check": (I, [O]), "PyObject_GetAIter": (O, [O]),
            "PyIter_NextItem": (I, [O, ctypes.POINTER(ctypes.c_void_p)])}
+    C = ctypes.c_char_p
+    PP = ctypes.POINTER(ctypes.c_void_p)
+    sig.update({"PyObject_Type": (O, [O]), "PyMapping_Check": (I, [O]),
+                "PyMapping_GetOptionalItem": (I, [O, O, PP]),
+                "PyMapping_GetItemString": (O, [O, C]),
+                "PyMapping_GetOptionalItemString": (I, [O, C, PP]),
+                "PyMapping_SetItemString": (I, [O, C, O]), "PyObject_DelItemString": (I, [O, C]),
+                "PyMapping_HasKeyWithError": (I, [O, O]),
+                "PyMapping_HasKeyStringWithError": (I, [O, C]), "PyMapping_HasKey": (I, [O, O]),
+                "PyMapping_HasKeyString": (I, [O, C]), "PyMapping_Keys": (O, [O]),
+                "PyMapping_Values": (O, [O]), "PyMapping_Items": (O, [O]),
+                "PySequence_List": (O, [O]), "PySequence_Fast": (O, [O, C]),
+                "PyIter_Send": (I, [O, O, PP]), "PyObject_CheckBuffer": (I, [O]),
+                "PyObject_CheckReadBuffer": (I, [O]),
+                "PyObject_AsReadBuffer": (I, [O, PP, ctypes.POINTER(S)])})
     env = {}
     for n, (res, args) in sig.items():
         f = getattr(ctypes.PyDLL(None), n)
@@ -656,6 +833,57 @@ def capi_env():
         # The item is a new reference; leaking it keeps the cast below valid.
         return (r, ctypes.cast(p, ctypes.py_object).value if r == 1 else None)
     env["PyIter_NextItem"] = next_item
+
+    def nul(x):
+        """`...` is a NULL object (an empty `py_object`)."""
+        return ctypes.py_object() if x is Ellipsis else x
+
+    def out_call(f):
+        """`(rc, *result)` of a function with a `PyObject **` out-parameter; the item is a new
+        reference, leaked so the cast stays valid."""
+        def g(*a):
+            p = ctypes.c_void_p()
+            rc = f(*[nul(x) for x in a], ctypes.byref(p))
+            return (rc, ctypes.cast(p, ctypes.py_object).value if p.value else None)
+        return g
+
+    def unraisable(f):
+        """Log what `PyErr_FormatUnraisable` hands to `sys.unraisablehook` into the scenario's
+        trace, as the model does."""
+        def g(*a):
+            log = sys._getframe(1).f_globals["_log"]
+            old = sys.unraisablehook
+            sys.unraisablehook = lambda u: log(
+                f"unraisable {type(u.exc_value).__name__}: {u.err_msg}")
+            try:
+                return f(*[nul(x) for x in a])
+            finally:
+                sys.unraisablehook = old
+        return g
+
+    def plain(f):
+        return lambda *a: f(*[nul(x) for x in a])
+
+    for n in ["PyMapping_GetOptionalItem", "PyMapping_GetOptionalItemString", "PyIter_Send"]:
+        env[n] = out_call(env[n])
+    for n in ["PyMapping_HasKey", "PyMapping_HasKeyString"]:
+        env[n] = unraisable(env[n])
+    for n in ["PyObject_Type", "PyMapping_Check", "PyObject_DelItemString", "PyMapping_Keys",
+              "PyMapping_Values", "PyMapping_Items", "PySequence_List"]:
+        env[n] = plain(env[n])
+    for n in ["PyObject_CheckBuffer", "PyObject_CheckReadBuffer"]:
+        env[n] = plain(env[n])
+    read_buf = env["PyObject_AsReadBuffer"]
+
+    def as_read_buffer(o, outs):
+        """`(0, buffer_len)`; `outs` False passes NULL for both out-pointers."""
+        p, n = ctypes.c_void_p(), S(-1)
+        rc = read_buf(nul(o), ctypes.byref(p) if outs else None,
+                      ctypes.byref(n) if outs else None)
+        return (rc, n.value)
+    env["PyObject_AsReadBuffer"] = as_read_buffer
+    fast = env["PySequence_Fast"]
+    env["PySequence_Fast"] = lambda o, m: fast(nul(o), m.encode())
     return env
 
 

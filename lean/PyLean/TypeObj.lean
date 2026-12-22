@@ -19,6 +19,7 @@ import PyLean.TypeObj.PropsAbstractInst
 import PyLean.TypeObj.PropsAbstractBuf
 import PyLean.TypeObj.PropsAbstractSeq2
 import PyLean.TypeObj.PropsAbstractMisc2
+import PyLean.TypeObj.PropsAbstractCApi
 
 /-!
 The data model: `Objects/typeobject.c`, `Objects/object.c`, `Objects/abstract.c`,
@@ -291,7 +292,92 @@ def abstractEntries : List Entry := [
     "PyAIter_Check is tp_as_async with an am_anext other than _PyObject_NextNotImplemented. PyObject_GetAIter: no am_aiter is the ''%.200s' object is not an async iterable' TypeError; otherwise am_aiter (slot_am_aiter: __aiter__), its error propagating, and a result failing PyAIter_Check (read after the call) the '%T.__aiter__() must return an async iterator, not %T' TypeError."
     "abstract.c:2836-2853, :2863-2870"
     ``GetAIterExact ``getAIterExact_proven
-    "Wrong functions rejected on 3.15.2 (ctypes): result unchecked (GetAIter(A1()) with __aiter__ -> 1 is the TypeError); PyIter_Check used for the result (A2 with __aiter__ -> self and only __anext__ is accepted); __aiter__ required for the check (PyAIter_Check(A3()) == 1 with only __anext__); sync iterators accepted (PyAIter_Check(iter([])) == 0). Scope: the model's only am_aiter is slot_am_aiter, so builtin async iterables are not modelled." ]
+    "Wrong functions rejected on 3.15.2 (ctypes): result unchecked (GetAIter(A1()) with __aiter__ -> 1 is the TypeError); PyIter_Check used for the result (A2 with __aiter__ -> self and only __anext__ is accepted); __aiter__ required for the check (PyAIter_Check(A3()) == 1 with only __anext__); sync iterators accepted (PyAIter_Check(iter([])) == 0). Scope: the model's only am_aiter is slot_am_aiter, so builtin async iterables are not modelled.",
+  p "abstract-type-error-exact" ab ["type_error"]
+    "type_error raises TypeError with the format's %.200s replaced by tp_name cut to 200 bytes, read in the current world, which is unchanged; PyMapping_Size, PyObject_GetIter and PySequence_GetItem raise exactly it on their refusal paths."
+    "abstract.c:24-28"
+    ``TypeErrorExact ``typeErrorExact_proven
+    "Wrong functions rejected on 3.15.2: the name uncut (len() of an instance of a class named 'x'*300 says 200 x's); __qualname__ for tp_name (a class Cq made in a function is 'Cq', not 'mk.<locals>.Cq'); repr of the type ('<class ...>' never appears). Every model call site is a %.200s format (grep type_error( in abstract.c).",
+  p "abstract-null-error-exact" ab ["null_error"]
+    "null_error: with no exception pending, SystemError 'null argument to internal routine'; with one pending, that exception unchanged; the world is not touched."
+    "abstract.c:31-39"
+    ``NullErrorExact ``nullErrorExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes, a NULL py_object): TypeError instead of SystemError, another text, or a value (PyObject_Type(NULL) is SystemError 'null argument to internal routine'). The pending branch cannot be reached through ctypes (PyDLL raises a pending error at once); it is mirrored from :34-37.",
+  p "abstract-object-type-exact" ab ["PyObject_Type"]
+    "PyObject_Type: NULL is null_error; any object gives Py_TYPE(o), with no __class__ lookup and the world unchanged."
+    "abstract.c:44-54"
+    ``ObjectTypeExact ``objectTypeExact_proven
+    "Wrong functions rejected on 3.15.2: o.__class__ (a class whose __class__ property says int gives the class itself); o itself (PyObject_Type(3) is int); type(type(o)) (gives int, not type); a NULL accepted (SystemError).",
+  p "abstract-unicode-fromstring-exact" "Objects/unicodeobject.c" []
+    "PyUnicode_FromString as abstract.c's *String functions use it: ASCII bytes become the same characters; the utf8_decode loop's decoded text otherwise; its first malformed sequence is UnicodeDecodeError('utf-8', all the bytes, start, end, reason) raised as built."
+    "unicodeobject.c:2043-2051, :5310-5399, :5187-5306"
+    ``UnicodeFromStringExact ``unicodeFromStringExact_proven
+    "Support for abstract-mapping-string-exact; credits no unicodeobject.c row.",
+  p "abstract-mapping-check-exact" ab ["PyMapping_Check"]
+    "PyMapping_Check: NULL is 0; otherwise 1 iff the type has tp_as_mapping with mp_subscript."
+    "abstract.c:2269-2273"
+    ``MappingCheckExact ``mappingCheckExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): PyDict_Check (PyMapping_Check([]) == 1); always 1 (PyMapping_Check(3) == 0); __len__ for mp_subscript (a class with only __len__ is 0, one with only __getitem__ is 1); NULL accepted (0).",
+  p "abstract-mapping-getoptionalitem-exact" ab ["PyMapping_GetOptionalItem"]
+    "PyMapping_GetOptionalItem: an exact dict or frozendict goes to PyDict_GetItemRef, where the hash's exact TypeError becomes 'cannot use '%T' as a dict key (%S)' (frozendict key for a frozendict) and every other exception propagates, a KeyError included; anything else is PyObject_GetItem with a KeyError (or subclass) cleared into 0 and every other exception propagated."
+    "abstract.c:209-225; dictobject.c:2442-2460, :2565-2581"
+    ``MappingGetOptionalItemExact ``mappingGetOptionalItemExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes, out-parameter as (rc, value)): every exception swallowed (a __getitem__ raising ValueError propagates); exact KeyError only (a KeyError subclass is cleared to (0, None)); KeyError swallowed on the dict path too (a key whose __hash__ raises KeyError propagates from {1: 2}); the fast path for dict subclasses (a dict subclass's __getitem__ answers 'sub'); one message for both dict kinds ('frozendict key'). _PyMapping_GetOptionalItem2 is a repackaging wrapper of this row (excluded).",
+  p "abstract-mapping-string-exact" ab ["PyMapping_GetItemString", "PyMapping_GetOptionalItemString", "PyMapping_SetItemString", "PyObject_DelItemString"]
+    "PyMapping_GetItemString, PyMapping_GetOptionalItemString, PyMapping_SetItemString, PyObject_DelItemString: a NULL key (or object, for DelItemString) is null_error; the key is PyUnicode_FromString(key), whose UnicodeDecodeError propagates before anything else runs; then PyObject_GetItem, PyMapping_GetOptionalItem, PyObject_SetItem or PyObject_DelItem with that str in the world the decoding left."
+    "abstract.c:2308-2359, :304-319"
+    ``MappingStringExact ``mappingStringExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes c_char_p): Latin-1 decoding (b'\\xc3\\xa9' finds the key 'é'); a replacing decoder (b'\\xff' is UnicodeDecodeError, not the key '\\ufffd'); a NULL key as TypeError or as '' (SystemError 'null argument to internal routine'); a NULL object for DelItemString passed on (SystemError). Difftest keys: invalid start, truncated, overlong, surrogate, 4-byte and out-of-range sequences, embedded NUL.",
+  p "abstract-mapping-haskeywitherror-exact" ab ["PyMapping_HasKeyWithError", "PyMapping_HasKeyStringWithError"]
+    "PyMapping_HasKeyWithError and PyMapping_HasKeyStringWithError return PyMapping_GetOptionalItem(String)'s code: 1 for a value (whatever its truth), 0 for a missing key, and propagate every other exception."
+    "abstract.c:2362-2377"
+    ``MappingHasKeyWithErrorExact ``mappingHasKeyWithErrorExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): all errors swallowed (a __getitem__ raising ValueError propagates); the value's truth (a value None gives 1); KeyError propagated (a KeyError subclass gives 0).",
+  p "abstract-mapping-haskey-exact" ab ["PyMapping_HasKey", "PyMapping_HasKeyString"]
+    "PyMapping_HasKey and PyMapping_HasKeyString: a NULL object (or key, for HasKey) is null_error, anything else PyMapping_GetOptionalItem(String); 1/0 is the result, and every exception, null_error's included, goes to sys.unraisablehook with the function's own 'Exception ignored in ...' message and gives 0."
+    "abstract.c:2380-2427"
+    ``MappingHasKeyExact ``mappingHasKeyExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes, sys.unraisablehook logging into the trace): the exception propagated (HasKey of a ValueError-raising __getitem__ returns 0); no report (the hook sees ValueError with 'Exception ignored in PyMapping_HasKey(); ...'); one message for both (HasKeyString's names PyMapping_HasKeyStringWithError()); -1 returned (0). Scope: what a replaced hook does beyond receiving the exception is not modelled.",
+  p "abstract-method-output-exact" ab ["method_output_as_list"]
+    "method_output_as_list: o.meth() through PyObject_CallMethodNoArgs (instance dict first); its error propagates; an exact list is returned as the same object; otherwise PyObject_GetIter of the result, a TypeError (or subclass) becoming '%T.%U() must return an iterable, not %T' with names read after GetIter and any other error propagating; then PySequence_List of the iterator."
+    "abstract.c:2433-2457"
+    ``MethodOutputAsListExact ``methodOutputAsListExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): every result copied (PyMapping_Keys(m) is m.keys()'s list); every GetIter error replaced (an __iter__ raising ValueError propagates); no replacement (keys() -> 5 is 'Mk.values() must return an iterable, not int'); the type's method only (an instance attribute keys answers); a tuple result kept (items() -> (1, 2) gives [1, 2]).",
+  p "abstract-mapping-views-exact" ab ["PyMapping_Keys", "PyMapping_Values", "PyMapping_Items"]
+    "PyMapping_Keys, PyMapping_Values, PyMapping_Items: NULL is null_error; an exact dict or frozendict gives a new list of keys, values or (key, value) tuples in order with no Python code run; anything else, a dict subclass included, is method_output_as_list with 'keys', 'values' or 'items'."
+    "abstract.c:2460-2493; dictobject.c:3812-3970"
+    ``MappingViewsExact ``mappingViewsExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): the fast path for dict subclasses (a subclass overriding keys gives ['over']); items as lists (PyMapping_Items({1: 2}) == [(1, 2)]); frozendict through the method path (no method trace; PyMapping_Values(frozendict({1: 2})) == [2]); NULL accepted (SystemError).",
+  p "abstract-sequence-list-exact" ab ["PySequence_List"]
+    "PySequence_List: NULL is null_error; otherwise a new empty list extended by _PyList_Extend(result, v) (exact list, tuple, dict, dict_keys copied; anything else iterated after __length_hint__), its exception propagating; the result is the new list, never v."
+    "abstract.c:2081-2101; listobject.c:1554-1557"
+    ``SequenceListExact ``sequenceListExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): v returned for a list (PySequence_List(l) is not l); a tuple result (type is list); iteration errors swallowed (an iterator raising ValueError propagates in the difftest).",
+  p "abstract-sequence-fast-exact" ab ["PySequence_Fast"]
+    "PySequence_Fast: NULL is null_error; an exact list or tuple is returned as it is; anything else goes to PyObject_GetIter, a TypeError (or subclass) replaced by TypeError(m) and any other error propagating, then PySequence_List of the iterator."
+    "abstract.c:2104-2129"
+    ``SequenceFastExact ``sequenceFastExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): exact lists copied (Fast(l) is l); subclasses passed through (a list subclass gives a new exact list); every GetIter error replaced (an __iter__ raising ValueError propagates); the original TypeError kept (an __iter__ raising TypeError('orig') gives TypeError('need')). Scope: m is UTF-8 (a malformed m makes CPython build the UnicodeDecodeError while the TypeError is still set, a SystemError).",
+  p "abstract-iter-send-exact" ab ["PyIter_Send"]
+    "PyIter_Send: a type with am_send answers alone; otherwise tp_iternext(iter) when arg is None and PyIter_Check(iter), else iter.send(arg); a result is PYGEN_NEXT, NULL with no exception or with StopIteration (or subclass) is PYGEN_RETURN with None or the exception's value, any other exception is PYGEN_ERROR."
+    "abstract.c:2931-2953; genobject.c:811-826"
+    ``IterSendExact ``iterSendExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes, out-parameter as (rc, result)): always send (an iterator without send and arg None gives (1, 1) through __next__); always __next__ (arg 7 calls send: AttributeError for an iterator without it); StopIteration as an error (Stop(5) gives (0, 5)); the value dropped (0, None for a bare StopIteration from send). Scope: am_send is a parameter, since generators and coroutines are outside the TypeObj model and no slotdef fills am_send; _PyIter_Send is a repackaging wrapper of this row (excluded).",
+  p "abstract-check-buffer-exact" ab ["PyObject_CheckBuffer"]
+    "PyObject_CheckBuffer is 1 iff the type has bf_getbuffer (C exporters, or __buffer__ in the class MRO); nothing is called."
+    "abstract.c:324-328"
+    ``CheckBufferExact ``checkBufferExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): __buffer__ looked up on the instance (an instance attribute __buffer__ gives 0); a buffer actually requested (a class whose __buffer__ raises gives 1); str accepted (0); bytes refused (1).",
+  p "abstract-check-read-buffer-exact" ab ["PyObject_CheckReadBuffer"]
+    "PyObject_CheckReadBuffer: no bf_getbuffer is 0; otherwise PyObject_GetBuffer(PyBUF_SIMPLE), any Python exception cleared into 0; a filled view is released (__release_buffer__ runs) and the answer is 1."
+    "abstract.c:341-355"
+    ``CheckReadBufferExact ``checkReadBufferExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): PyObject_CheckBuffer's answer (a __buffer__ raising ValueError gives 0, not 1); the exception propagated (0 with nothing pending); no release (a class with __release_buffer__ logs 'rel'); 1 for any bytes-like name (str gives 0).",
+  p "abstract-as-read-buffer-exact" ab ["as_read_buffer"]
+    "as_read_buffer: a NULL object or out-pointer is null_error before anything runs; else PyObject_GetBuffer(PyBUF_SIMPLE), whose error propagates ('a bytes-like object is required, not '%.100s''); a filled view gives buffer_len = view.len after it is released, and 0."
+    "abstract.c:358-373"
+    ``AsReadBufferExact ``asReadBufferExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes, through PyObject_AsReadBuffer as (rc, buffer_len)): NULL out-pointers written (SystemError 'null argument to internal routine'); __buffer__'s error replaced (ValueError propagates); no release (__release_buffer__ logs 'rel'); the length of the object rather than the view (a class whose __buffer__ returns memoryview(b'abc') gives 3). PyObject_AsCharBuffer and PyObject_AsReadBuffer only return this function's result (excluded)." ]
 
 def entries : List Entry := [
   -- C3

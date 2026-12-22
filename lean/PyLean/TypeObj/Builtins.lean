@@ -235,7 +235,13 @@ def capiNames : List Name :=
    "PySequence_Concat", "PySequence_InPlaceConcat", "PySequence_Repeat",
    "PySequence_InPlaceRepeat", "PyObject_IsSubclass", "PyObject_IsInstance", "PyObject_Format",
    "PyObject_LengthHint", "PyObject_SetItem", "PyObject_DelItem", "PyIter_Check", "PyAIter_Check",
-   "PyObject_GetAIter", "PyIter_NextItem"]
+   "PyObject_GetAIter", "PyIter_NextItem",
+   "PyObject_Type", "PyMapping_Check", "PyMapping_GetOptionalItem", "PyMapping_GetItemString",
+   "PyMapping_GetOptionalItemString", "PyMapping_SetItemString", "PyObject_DelItemString",
+   "PyMapping_HasKeyWithError", "PyMapping_HasKeyStringWithError", "PyMapping_HasKey",
+   "PyMapping_HasKeyString", "PyMapping_Keys", "PyMapping_Values", "PyMapping_Items",
+   "PySequence_List", "PySequence_Fast", "PyIter_Send", "PyObject_CheckBuffer",
+   "PyObject_CheckReadBuffer", "PyObject_AsReadBuffer"]
 
 /-- The names of `builtins` this model provides. -/
 def builtinFunctions : List (Name × Builtin) :=

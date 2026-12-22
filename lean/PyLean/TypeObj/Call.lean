@@ -1,4 +1,5 @@
 import PyLean.TypeObj.Reduce
+import PyLean.TypeObj.AbstractCApi
 import PyLean.LongObj.FromString
 
 /-!
@@ -1138,6 +1139,53 @@ def descrReduce (self : Val) : M Val := do
   | some (o, nm) => reduceToGetattr (.obj o) (.str nm)
   | none => gap%
 
+/-- Harness: `Objects/abstract.c` entry points with `NULL` arguments, C strings and
+out-parameters (`AbstractCApi.lean`). `Ellipsis` stands for a `NULL` object; a `bytes` object is a
+C string (its bytes before the first NUL), `None` a `NULL` one. An out-parameter comes back with the
+return code as `(rc, value)`. No exception is pending on entry. -/
+def capiCall2 (rt : Rt) (n : String) (args : List Val) : M Val := do
+  let w ← getW
+  let flag (b : Bool) : Val := .int (if b then 1 else 0)
+  let nul (v : Val) : Option Val := if v.is .ellipsis then none else some v
+  let cstr (v : Val) : Option (List Nat) :=
+    if v.is .none then none else some (((bytesOf w v).getD []).takeWhile (· ≠ 0))
+  let opt (r : Option Val) : Val := match r with
+    | some x => .tuple [.int 1, x]
+    | none => .tuple [.int 0, .none]
+  match n, args with
+  | "PyObject_Type", [o] => pyObjectTypeC none (nul o)
+  | "PyMapping_Check", [o] => pure (flag (pyMappingCheckC w (nul o)))
+  | "PyMapping_GetOptionalItem", [o, k] => opt <$> pyMappingGetOptionalItemC rt o k
+  | "PyMapping_GetItemString", [o, k] => pyMappingGetItemStringC rt none o (cstr k)
+  | "PyMapping_GetOptionalItemString", [o, k] =>
+    opt <$> pyMappingGetOptionalItemStringC rt none o (cstr k)
+  | "PyMapping_SetItemString", [o, k, v] => do
+    pyMappingSetItemStringC rt none o (cstr k) v
+    pure (.int 0)
+  | "PyObject_DelItemString", [o, k] => do
+    pyDelItemStringC rt none (nul o) (cstr k)
+    pure (.int 0)
+  | "PyMapping_HasKeyWithError", [o, k] => flag <$> pyMappingHasKeyWithErrorC rt o k
+  | "PyMapping_HasKeyStringWithError", [o, k] =>
+    flag <$> pyMappingHasKeyStringWithErrorC rt none o (cstr k)
+  | "PyMapping_HasKey", [o, k] => flag <$> pyMappingHasKeyC rt none (nul o) (nul k)
+  | "PyMapping_HasKeyString", [o, k] => flag <$> pyMappingHasKeyStringC rt none (nul o) (cstr k)
+  | "PyMapping_Keys", [o] => pyMappingViewC rt .keys none (nul o)
+  | "PyMapping_Values", [o] => pyMappingViewC rt .values none (nul o)
+  | "PyMapping_Items", [o] => pyMappingViewC rt .items none (nul o)
+  | "PySequence_List", [o] => pySequenceListC rt none (nul o)
+  | "PySequence_Fast", [o, m] => pySequenceFastC rt none (nul o) ((strOf w m).getD "")
+  | "PyObject_CheckBuffer", [o] => pure (flag (pyObjectCheckBufferC w o))
+  | "PyObject_CheckReadBuffer", [o] => flag <$> pyObjectCheckReadBufferC rt o
+  | "PyObject_AsReadBuffer", [o, outs] => do
+    let n ← asReadBufferC rt none (nul o) (outs.is (.bool false))
+    pure (.tuple [.int 0, .int n])
+  | "PyIter_Send", [it, a] => do
+    match ← pyIterSendC rt (fun _ => none) it a with
+    | .ret v => pure (.tuple [.int 0, v])
+    | .next v => pure (.tuple [.int 1, v])
+  | _, _ => gapAt s!"capi:{n}"
+
 /-- Harness: the `Objects/abstract.c` functions the difftest calls through `ctypes`, with the
 `ctypes` conversions: `py_object` results as they are, `int` and `Py_ssize_t` results as `int`.
 `ctypes.PyDLL` raises the exception the function left set. -/
@@ -1172,7 +1220,7 @@ def capiCall (rt : Rt) (n : String) (args : List Val) : M Val := do
     match ← pyIterNextItem rt o with
     | some x => pure (.tuple [.int 1, x])
     | none => pure (.tuple [.int 0, .none])
-  | _, _ => gapAt s!"capi:{n}"
+  | _, _ => capiCall2 rt n args
 
 /-- Call a `Builtin`. `self` is `m_self`; methods receive their instance there. -/
 def callBuiltin (rt : Rt) (b : Builtin) (self : Option Val) (args : List Val) (kw : Kw)

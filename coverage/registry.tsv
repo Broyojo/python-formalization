@@ -3490,6 +3490,23 @@ abstract-length-hint-exact	proven	Objects/abstract.c	PyObject_LengthHint,_PyObje
 abstract-setitem-exact	proven	Objects/abstract.c	PyObject_SetItem,PyObject_DelItem
 abstract-iter-nextitem-exact	proven	Objects/abstract.c	PyIter_Check,PyIter_NextItem
 abstract-get-aiter-exact	proven	Objects/abstract.c	PyAIter_Check,PyObject_GetAIter
+abstract-type-error-exact	proven	Objects/abstract.c	type_error
+abstract-null-error-exact	proven	Objects/abstract.c	null_error
+abstract-object-type-exact	proven	Objects/abstract.c	PyObject_Type
+abstract-unicode-fromstring-exact	proven	Objects/unicodeobject.c	
+abstract-mapping-check-exact	proven	Objects/abstract.c	PyMapping_Check
+abstract-mapping-getoptionalitem-exact	proven	Objects/abstract.c	PyMapping_GetOptionalItem
+abstract-mapping-string-exact	proven	Objects/abstract.c	PyMapping_GetItemString,PyMapping_GetOptionalItemString,PyMapping_SetItemString,PyObject_DelItemString
+abstract-mapping-haskeywitherror-exact	proven	Objects/abstract.c	PyMapping_HasKeyWithError,PyMapping_HasKeyStringWithError
+abstract-mapping-haskey-exact	proven	Objects/abstract.c	PyMapping_HasKey,PyMapping_HasKeyString
+abstract-method-output-exact	proven	Objects/abstract.c	method_output_as_list
+abstract-mapping-views-exact	proven	Objects/abstract.c	PyMapping_Keys,PyMapping_Values,PyMapping_Items
+abstract-sequence-list-exact	proven	Objects/abstract.c	PySequence_List
+abstract-sequence-fast-exact	proven	Objects/abstract.c	PySequence_Fast
+abstract-iter-send-exact	proven	Objects/abstract.c	PyIter_Send
+abstract-check-buffer-exact	proven	Objects/abstract.c	PyObject_CheckBuffer
+abstract-check-read-buffer-exact	proven	Objects/abstract.c	PyObject_CheckReadBuffer
+abstract-as-read-buffer-exact	proven	Objects/abstract.c	as_read_buffer
 typeobj-exc-str-args	proven	Objects/exceptions.c	
 typeobj-exc-repr-args	proven	Objects/exceptions.c	
 typeobj-exc-keyerror-str	proven	Objects/exceptions.c	

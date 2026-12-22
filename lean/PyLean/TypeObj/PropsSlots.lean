@@ -460,12 +460,13 @@ theorem sequenceInPlaceConcatOrder_proven : SequenceInPlaceConcatOrder := by
 /-- `PyMapping_GetOptionalItem` turns `KeyError` into "absent". -/
 def MappingOptionalItem : Prop :=
   ∀ (rt : Rt) (o k : Val) (e : PyErr) (w w1 : World),
-    typeOf w o ≠ B.dict → pyGetItem rt o k w = .err e w1 → excMatches w1 e B.KeyError = true →
-    pyMappingGetOptionalItem rt o k w = .ok none w1
+    anyDictCheckExact w o = false → pyGetItem rt o k w = .err e w1 →
+    excMatches w1 e B.KeyError = true →
+    pyMappingGetOptionalItemC rt o k w = .ok none w1
 
 theorem mappingOptionalItem_proven : MappingOptionalItem := by
   intro rt o k e w w1 h1 h2 h3
-  simp [pyMappingGetOptionalItem, h1, catchMatch, h2, h3]
+  simp [pyMappingGetOptionalItemC, h1, catchMatch, h2, h3]
 
 /-- `PyObject_CallObject` with `NULL`-like `None` args calls with no arguments, and a
 tuple is unpacked. -/
