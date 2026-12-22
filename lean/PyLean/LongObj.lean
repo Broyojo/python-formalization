@@ -7,6 +7,7 @@ import PyLean.LongObj.Conv2
 import PyLean.LongObj.IntNew
 import PyLean.LongObj.EntriesComplex
 import PyLean.LongObj.LongFloat
+import PyLean.LongObj.FloatConvProof
 import PyLean.LongObj.EntriesStr
 import PyLean.LongObj.Binop
 import PyLean.LongObj.SignApi

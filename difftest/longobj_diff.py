@@ -146,7 +146,8 @@ def gen_case(rng):
                      "pow", "powmod", "lopsided", "balanced", "balanced", "bigsquare", "knuth", "bigdiv",
                      "as_long_overflow", "as_long", "sizeof", "ratio", "int_info", "as_longlong",
                      "as_ulonglong", "void_ptr", "native", "native", "fixed", "int_new", "from_native",
-                     "true_div", "true_div", "true_div", "as_double", "as_double", "from_double",
+                     "true_div", "true_div", "true_div", "as_double", "as_double", "from_double", "from_double",
+                     "as_double_capi",
                      "true_div_round", "as_double_round",
                      "as_int", "as_ssize", "as_ulong", "as_size_t", "as_mask", "from_c", "get_sign",
                      "bit_length", "bit_count", "hash", "bool_repr", "bool_invert", "bool_op", "bool_fromlong",
@@ -201,16 +202,29 @@ def gen_case(rng):
         else:
             c["a"] = digits(rng, rng.randrange(1, 60)) * rng.choice([1, -1])
             c["b"] = (digits(rng, rng.randrange(1, 60)) + 1) * rng.choice([1, -1])
-    elif fn in ("as_double", "as_double_round"):
-        k = rng.choice([54, 55, 56, 64, 100, 1000, 1022, 1023, 1024, 1025])
-        v = ((1 << 53) + rng.randrange(-3, 4)) << (k - 53)
-        v += rng.choice([0, 0, 1, -1, 1 << (k - 54), -(1 << (k - 54)), (1 << (k - 54)) + 1])
-        c["a"] = rng.choice([v, -v, edge_int(rng), ((1 << 1024) - (1 << 970)) + rng.randrange(-2, 3)])
+    elif fn in ("as_double", "as_double_round", "as_double_capi"):
+        k = rng.choice([30, 31, 52, 53, 54, 55, 56, 57, 60, 61, 64, 85, 86, 100, 1000, 1022, 1023, 1024, 1025,
+                        rng.randrange(31, 1100)])
+        v = ((1 << 53) + rng.randrange(-3, 4)) << max(k - 53, 0) if k >= 53 else rng.randrange(1 << (k - 1), 1 << k)
+        if k > 54:
+            # halfway cases, one ulp either side, and sticky bits far below
+            v += rng.choice([0, 0, 1, -1, 1 << (k - 54), -(1 << (k - 54)), (1 << (k - 54)) + 1,
+                             (1 << (k - 54)) - 1, 3 << (k - 55), (1 << (k - 54)) + (1 << rng.randrange(0, k - 54))])
+        c["a"] = rng.choice([v, -v, v, -v, edge_int(rng), ((1 << 1024) - (1 << 970)) + rng.randrange(-2, 3),
+                             -((1 << 1024) - (1 << 970)) + rng.randrange(-2, 3), (1 << 30) - 1, 1 << 30,
+                             -(1 << 30), rng.randrange(-(1 << 30), 1 << 30), (1 << 54) + 3, (1 << 53) + 1])
+        if fn == "as_double_capi":
+            c["kind"] = rng.choice(["int", "int", "int", "null", "other"])
     elif fn == "from_double":
         c["bits"] = rng.choice([
             0, 1 << 63, 0x7ff << 52, (0x7ff << 52) + (1 << 63), (0x7ff << 52) + 1,
             rng.getrandbits(64), (rng.randrange(1023, 1100) << 52) + rng.getrandbits(52),
-            ((1023 + 63) << 52) + rng.choice([0, 1]), (((1023 + 63) << 52) | (1 << 63)) + rng.choice([0, 1])])
+            ((1023 + 63) << 52) + rng.choice([0, 1]), (((1023 + 63) << 52) | (1 << 63)) + rng.choice([0, 1]),
+            ((1023 + 63) << 52) - rng.choice([1, 2]), (((1023 + 63) << 52) | (1 << 63)) - rng.choice([1, 2]),
+            ((1023 + rng.randrange(-3, 110)) << 52) + rng.choice([0, 1, (1 << 52) - 1, rng.getrandbits(52)])
+            + rng.choice([0, 1 << 63]),
+            0x4004000000000000, 0xc004000000000000, rng.getrandbits(52), 0x7fefffffffffffff,
+            0xffefffffffffffff, (0x7ff << 52) + (1 << 51) + rng.choice([0, 1 << 63])])
     elif fn == "int_new":
         # the paths that stop before a parser: the parsers have their own cases
         kind = rng.choice(["none", "str", "other"])
@@ -431,6 +445,10 @@ def run_python(c):
             return struct.unpack("<Q", struct.pack("<d", a / b))[0]
         if fn == "as_double":
             return struct.unpack("<Q", struct.pack("<d", float(a)))[0]
+        if fn == "as_double_capi":
+            import _testlimitedcapi
+            arg = {"null": None, "other": "x", "int": a}[c["kind"]]
+            return struct.unpack("<Q", struct.pack("<d", _testlimitedcapi.pylong_asdouble(arg)))[0]
         if fn == "from_double":
             return int(struct.unpack("<d", struct.pack("<Q", c["bits"]))[0])
         if fn == "int_new":

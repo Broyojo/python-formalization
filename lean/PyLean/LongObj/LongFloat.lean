@@ -9,8 +9,9 @@ The `int` functions that produce or consume a `double`: `_PyLong_Frexp`, `PyLong
 These are integer algorithms up to their last step, so they are mirrored with the digit
 kernels and finish on the exact `Cplx.Dbl`. Every double they build is exactly
 representable, so `roundQ` there is a conversion and not a rounding step. They are
-differentially tested. Correct rounding is stated here and left open, because `Dbl` has no
-rounding theory; `lean/PyLean/Binary64/` is where that proof belongs.
+differentially tested. `FloatConv.lean` mirrors `_PyLong_Frexp`, `PyLong_AsDouble`, `long_float`
+and `PyLong_FromDouble` again on the exact `Binary64.F64` and proves them; the versions here stay
+for `Datetime`, which uses `trueDivide`.
 -/
 
 namespace PyLean.LongObj
@@ -174,24 +175,5 @@ def TrueDivideRounds : Prop :=
 def FromDoubleRoundTrip : Prop :=
   ∀ d : Dbl, d.bits < 2 ^ 64 → d.isNaN = false → d.isInf = false →
     d.mag % 2 ^ 1074 = 0 → ∃ n, fromDouble d = .ok n ∧ d.mag = n.natAbs * 2 ^ 1074
-
-def entriesFloat : List Entry := [
-  { id := "longobj-as-double-rounds", pyFile := "Objects/longobject.c"
-    pyFns := ["PyLong_AsDouble", "_PyLong_Frexp", "long_float"]
-    statement := "float(a) is a rounded to the nearest double, ties to even, and raises OverflowError exactly when that rounds to infinity."
-    source := "comment at longobject.c:3563-3564", status := .open
-    prop := ``AsDoubleRounds
-    notes := "Mirrored and difftested. Open: needs a rounding theory of Dbl.roundQ, or the Binary64 model." },
-  { id := "longobj-true-divide-rounds", pyFile := "Objects/longobject.c", pyFns := ["long_true_divide"]
-    statement := "a / b is the correctly rounded quotient, and raises OverflowError exactly when that rounds to infinity."
-    source := "comment at longobject.c:4601", status := .open
-    prop := ``TrueDivideRounds
-    notes := "Mirrored and difftested. Open: needs a rounding theory of Dbl.roundQ, or the Binary64 model." },
-  { id := "longobj-from-double", pyFile := "Objects/longobject.c", pyFns := ["PyLong_FromDouble"]
-    statement := "int(x) of an integral double x is that integer."
-    source := "invariant: round trip", status := .open
-    prop := ``FromDoubleRoundTrip
-    notes := "The model takes the value from the significand and does not mirror the digit loop at longobject.c:511-516 line by line, so this entry stays open and its row unmodelled." }
-]
 
 end PyLean.LongObj

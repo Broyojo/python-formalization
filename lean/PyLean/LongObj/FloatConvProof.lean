@@ -902,4 +902,131 @@ theorem fromDouble_spec (x : F64) :
     simp only [hc, hi, hn, Bool.false_eq_true, ↓reduceIte]
 
 
+/-! ## Registry statements -/
+
+/-- `_PyLong_Frexp`, longobject.c:3455-3561, as its comment promises: for `a == 0` the result is
+`0.0` with `e = 0`; otherwise `x` is finite, `0.5 <= |x| < 1`, and `x * 2 ** e` is `a` rounded to
+`DBL_MANT_DIG` significant bits, ties to even. The rounded value is `roundedInt binary64 n 1 *
+2 ** roundExp binary64 n 1` for `n = |a|`: `Binary64.Round` proves it a nearest 53-bit number to
+`n` (`rounded_nearest`) and the even one on a tie (`rounded_tie`); `roundExp` is never below the
+subnormal limit here, so no exponent clamps it. -/
+def FrexpExact : Prop :=
+  frexp (Long.ofInt 0) = (F64.zero false, 0) ∧
+  ∀ a : Int, a ≠ 0 →
+    (frexp (Long.ofInt a)).1.isFinite = true ∧
+    (frexp (Long.ofInt a)).1.toRat * pw ((frexp (Long.ofInt a)).2 : Int) =
+      (if a < 0 then -1 else 1) *
+        ((roundedInt binary64 a.natAbs 1 : Rat) * pw (roundExp binary64 a.natAbs 1)) ∧
+    pw (-1) ≤ Rat.abs (frexp (Long.ofInt a)).1.toRat ∧ Rat.abs (frexp (Long.ofInt a)).1.toRat < 1
+
+theorem frexpExact_proven : FrexpExact := by
+  refine ⟨by decide, ?_⟩
+  intro a ha
+  have hn : 0 < a.natAbs := by omega
+  obtain ⟨he, hx⟩ := frexp_spec a ha
+  obtain ⟨hR1, hR2⟩ := rnd_bounds hn
+  rw [roundedInt_int hn, roundExp_int hn]
+  generalize frexp (Long.ofInt a) = p at he hx
+  obtain ⟨x, e⟩ := p
+  simp only at he hx ⊢
+  obtain ⟨hf, hv⟩ := hx
+  refine ⟨hf, ?_, ?_⟩
+  · rw [hv, he]
+    generalize Nat.log2 a.natAbs = L
+    by_cases hr : rnd a.natAbs = 2 ^ 53
+    · simp only [hr, ↓reduceIte]
+      have hv1 : ((1 : Nat) : Rat) * pw (-1) * pw ((L + 2 : Nat) : Int) =
+          ((2 ^ 53 : Nat) : Rat) * pw (((L + 1 : Nat) : Int) - 53) := by
+        rw [show (2 ^ 53 : Nat) = 2 ^ (53 : Nat) from rfl, ← pw_natCast, pw_mul_pw,
+          show ((1 : Nat) : Rat) = 1 from rfl, Rat.one_mul, pw_mul_pw]
+        congr 1; omega
+      split <;> grind
+    · simp only [hr, ↓reduceIte]
+      have hv1 : (rnd a.natAbs : Rat) * pw (-53) * pw ((L + 1 : Nat) : Int) =
+          (rnd a.natAbs : Rat) * pw (((L + 1 : Nat) : Int) - 53) := by
+        rw [Rat.mul_assoc, pw_mul_pw]; congr 2
+      split <;> grind
+  · rw [hv]
+    have key : pw (-1) ≤ (if rnd a.natAbs = 2 ^ 53 then (1 : Nat) * pw (-1) else (rnd a.natAbs : Rat) * pw (-53)) ∧
+        (if rnd a.natAbs = 2 ^ 53 then (1 : Nat) * pw (-1) else (rnd a.natAbs : Rat) * pw (-53)) < 1 := by
+      by_cases hr : rnd a.natAbs = 2 ^ 53
+      · simp only [hr, ↓reduceIte]
+        have : pw (-1) < 1 := by
+          have := pw_lt (a := -1) (b := 0) (by decide); rwa [pw_zero] at this
+        refine ⟨by rw [show ((1 : Nat) : Rat) = 1 from rfl, Rat.one_mul]; exact Rat.le_refl, ?_⟩
+        rw [show ((1 : Nat) : Rat) = 1 from rfl, Rat.one_mul]; exact this
+      · simp only [hr, ↓reduceIte]
+        have e1 : pw (-1) = ((2 ^ 52 : Nat) : Rat) * pw (-53) := by
+          rw [show (2 ^ 52 : Nat) = 2 ^ (52 : Nat) from rfl, ← pw_natCast, pw_mul_pw]; rfl
+        have e2 : (1 : Rat) = ((2 ^ 53 : Nat) : Rat) * pw (-53) := by
+          rw [show (2 ^ 53 : Nat) = 2 ^ (53 : Nat) from rfl, ← pw_natCast, pw_mul_pw]; rfl
+        refine ⟨?_, ?_⟩
+        · rw [e1]
+          exact Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.2 hR1) (Rat.le_of_lt (pw_pos _))
+        · rw [e2]
+          exact (Rat.mul_lt_mul_right (pw_pos _)).2 (Rat.natCast_lt_natCast.2 (by omega))
+    have hnn : 0 ≤ (if rnd a.natAbs = 2 ^ 53 then (1 : Nat) * pw (-1) else (rnd a.natAbs : Rat) * pw (-53)) := by
+      split
+      · exact grid_nonneg _ _
+      · exact grid_nonneg _ _
+    split
+    · rw [F64.abs_neg, abs_of_nonneg hnn]; exact key
+    · rw [abs_of_nonneg hnn]; exact key
+
+/-- `PyLong_AsDouble`, longobject.c:3563-3596, and `long_float`, :5954-5961: `NULL` is
+`PyErr_BadInternalCall`, a non-int is `TypeError('an integer is required')`, and every int `a`
+gives `Binary64.PyLong_AsDouble a`: `F64.ofInt a`, the nearest double with ties to even
+(`F64.ofRat_nearest`, `F64.ofRat_tie`), or `OverflowError('int too large to convert to float')`
+exactly when that is an infinity (`|a| >= 2 ** 1024 - 2 ** 970`, `F64.ofRat_isInf`). -/
+def AsDoubleExact : Prop :=
+  asDouble .null = .error badCall ∧
+  asDouble .notInt = .error (.typeError "an integer is required") ∧
+  ∀ a : Int, asDouble (.int (Long.ofInt a)) = Binary64.PyLong_AsDouble a ∧
+    longFloat (Long.ofInt a) = Binary64.PyLong_AsDouble a
+
+theorem asDoubleExact_proven : AsDoubleExact := by
+  refine ⟨rfl, rfl, fun a => ⟨asDouble_int a, ?_⟩⟩
+  unfold longFloat; rw [asDouble_int a]
+  cases Binary64.PyLong_AsDouble a <;> rfl
+
+/-- `PyLong_FromDouble`, longobject.c:469-521: an infinity raises `OverflowError('cannot convert
+float infinity to integer')`, a NaN `ValueError('cannot convert float NaN to integer')`, and every
+other double gives the canonical int of its value truncated toward zero
+(`Binary64.PyLong_FromDouble`), through the `long` fast path and through the digit loop alike. -/
+def FromDoubleExact : Prop :=
+  ∀ x : F64, fromDouble x = (match Binary64.PyLong_FromDouble x with
+    | .ok n => .ok (Long.ofInt n) | .error e => .error e)
+
+theorem fromDoubleExact_proven : FromDoubleExact := fromDouble_spec
+
+
 end PyLean.LongObj.FloatConv
+
+namespace PyLean.LongObj
+
+open PyLean.Registry
+
+def entriesFloat : List Entry := [
+  { id := "longobj-frexp", pyFile := "Objects/longobject.c", pyFns := ["_PyLong_Frexp"]
+    statement := "_PyLong_Frexp(0) is (0.0, 0); for every other int a it returns a finite x and e with 0.5 <= |x| < 1 and x * 2**e equal to a rounded to 53 significant bits, ties to even, through the shift into x_digits, the sticky bit, half_even_correction, the dx loop, the division by 4.0 * 2**53 and the dx == 1.0 carry."
+    source := "comment at longobject.c:3455-3458", status := .proven
+    prop := ``FloatConv.FrexpExact, thm := some ``FloatConv.frexpExact_proven
+    notes := "FloatConv.frexp mirrors :3468-3561 on Binary64.F64: frexpLeft/frexpRight are :3500-3525 (v_lshift, v_rshift, the sticky loop), frexpRound is :3545, digitsToDouble the loop at :3546-3548 with F64.add/F64.mul, then F64.div by F64.mul 4.0 EXP2_DBL_MANT_DIG (:3551), F64.eq with 1.0 (:3552-3556) and the sign (:3560). The proof shows every double step exact (FloatConv.digitsToDouble_hasVal) and the correction equal to Binary64.roundInt at the scale bit_length - 53 (FloatConv.x0_round). Rejected wrong functions, through float(), which calls it, on 3.15.2: truncating instead of rounding (float(2**54+3) is 18014398509481988.0, not ...984), rounding ties up (float(2**53+1) is 9007199254740992.0 and float(2**54+2) is 18014398509481984.0), dropping the carry so x = 1.0 (then |x| < 1 fails, and float(2**1024-2**970) would be finite; it raises), returning (a rounded, 0) (fails 0.5 <= |x|). Difftest fn as_double." },
+  { id := "longobj-as-double-rounds", pyFile := "Objects/longobject.c", pyFns := ["PyLong_AsDouble", "long_float"]
+    statement := "PyLong_AsDouble(NULL) is SystemError, a non-int is TypeError('an integer is required'), and for every int a both PyLong_AsDouble(a) and float(a) are a rounded to the nearest double, ties to even, or OverflowError('int too large to convert to float') exactly when that rounds to infinity; the compact fast path and the _PyLong_Frexp path agree."
+    source := "comment at longobject.c:3563-3564", status := .proven
+    prop := ``FloatConv.AsDoubleExact, thm := some ``FloatConv.asDoubleExact_proven
+    notes := "FloatConv.asDouble mirrors :3567-3596 (NULL, PyLong_Check, the compact (double)medium_value, _PyLong_Frexp, exponent > DBL_MAX_EXP, ldexp) and longFloat :5954-5961. The right-hand side Binary64.PyLong_AsDouble is F64.ofInt, nearest-even by F64.ofRat_nearest/ofRat_tie. Rejected wrong functions, each on 3.15.2 through _testlimitedcapi.pylong_asdouble and float(): TypeError for NULL (None passes NULL: SystemError 'Objects/longobject.c:3573: bad argument to internal function'); converting a float argument (1.5 gives TypeError 'an integer is required'); overflow only from 2**1024 on (2**1024-2**970 and its negative raise, 2**1024-2**970-1 gives 1.7976931348623157e+308); ties away from zero (2**53+1 gives 9007199254740992.0); truncation (2**54+3 gives 18014398509481988.0). Difftest fns as_double, as_double_capi." },
+  { id := "longobj-from-double", pyFile := "Objects/longobject.c", pyFns := ["PyLong_FromDouble"]
+    statement := "PyLong_FromDouble(x) is OverflowError('cannot convert float infinity to integer') for an infinity, ValueError('cannot convert float NaN to integer') for a NaN, and otherwise the canonical int of x truncated toward zero, on the (long) fast path inside (-2**63, 2**63) and through frexp, ldexp and the digit loop outside it."
+    source := "comment at longobject.c:471-480; int() docs: truncates toward zero", status := .proven
+    prop := ``FloatConv.FromDoubleExact, thm := some ``FloatConv.fromDoubleExact_proven
+    notes := "FloatConv.fromDouble mirrors :469-521 on Binary64.F64: the comparison with -int_max and int_max (int_max is (double)2**63), the C truncation, isinf before isnan, the sign, frexp, ndig, long_alloc, ldexp and the loop bits = (digit)frac; frac -= bits; frac = ldexp(frac, 30) (fdLoop), and _PyLong_FlipSign. The proof shows each frac exact (FloatConv.fdLoop_spec). Rejected wrong functions, on 3.15.2: rounding (int(2.5) is 2), flooring (int(-2.5) is -2), NaN as OverflowError (int(nan) is ValueError), infinity as ValueError (OverflowError), a fast path closed at -2**63 that loses the sign (int(-2.0**63) is -9223372036854775808). Difftest fn from_double." },
+  { id := "longobj-true-divide-rounds", pyFile := "Objects/longobject.c", pyFns := ["long_true_divide"]
+    statement := "a / b is the correctly rounded quotient, and raises OverflowError exactly when that rounds to infinity."
+    source := "comment at longobject.c:4601", status := .open
+    prop := ``TrueDivideRounds
+    notes := "LongFloat.trueDivide mirrors the body on Cplx.Dbl and is difftested; open: the correct-rounding proof (the subnormal shift, the inexact flag and the extra_bits rounding) is not done, and the model still ends on Dbl.roundQ rather than F64 ldexp." }
+]
+
+end PyLean.LongObj

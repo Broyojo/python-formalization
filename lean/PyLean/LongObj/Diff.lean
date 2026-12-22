@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.LongObj.IntNew
 import PyLean.LongObj.DiffComplex
 import PyLean.LongObj.LongFloat
+import PyLean.LongObj.FloatConv
 import PyLean.LongObj.DiffStr
 import PyLean.LongObj.Compare
 import PyLean.LongObj.Binop
@@ -111,8 +112,16 @@ def run (fn : String) (j : Json) : Except String Json := do
     else encResult toJson (fromNativeBytes bs flags)
   | "true_div" =>
     encResult (fun d : Cplx.Dbl => toJson d.bits) (trueDivide (← getLong j "a") (← getLong j "b"))
-  | "as_double" => encResult (fun d : Cplx.Dbl => toJson d.bits) (longFloat (← getLong j "a"))
-  | "from_double" => encResult toJson (fromDouble ⟨← getNat j "bits"⟩)
+  | "as_double" => encResult (fun d : Binary64.F64 => toJson d.bits) (FloatConv.longFloat (← getLong j "a"))
+  | "as_double_capi" =>
+    let arg : FloatConv.Arg ← match ← getStr j "kind" with
+      | "null" => pure .null
+      | "other" => pure .notInt
+      | "int" => pure (.int (← getLong j "a"))
+      | _ => throw "bad kind"
+    encResult (fun d : Binary64.F64 => toJson d.bits) (FloatConv.asDouble arg)
+  | "from_double" =>
+    encResult encCanon (FloatConv.fromDouble (Binary64.F64.ofBits (← getNat j "bits")))
   | "true_div_round" =>
     let a ← getInt j "a"
     let b ← getInt j "b"
