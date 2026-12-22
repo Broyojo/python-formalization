@@ -3079,14 +3079,23 @@ class ReArea:
                                     30, 42, 43, code[i] + 1, code[i] - 1 if code[i] else 0, code[i] + 2, len(code), 2**29, 2**32 - 1])
         if r.random() < 0.1:
             code = code[:r.randrange(len(code) + 1)]
-        # A skip below these bounds makes the validator itself read outside the array, which is
-        # undefined behaviour, not an outcome to compare. The model reports it as a separate case.
-        # (INFO with a skip below 6 and the PREFIX flag reads its overlap table past the skip target.)
-        if any((w in (13, 31, 35, 39) and code[i + 1:i + 2] and code[i + 1] < 2) or (w == 14 and code[i + 1:i + 2] and code[i + 1] < 6)
-               for i, w in enumerate(code)):
+        # OobRead (ReSreValidate.lean): an IN with a skip below 2 (code[skip-2], sre.c:2008) or an
+        # INFO with a skip below 6, flags PREFIX or PREFIX|LITERAL and an overlap table running past
+        # the array (sre.c:2052-2055) makes the validator itself read outside the array, which is
+        # undefined behaviour, not an outcome to compare. Every other code is compared.
+        if cls.oob_read(code):
             code = [1]
         return {"mod": "textlibs", "fn": "re.validate", "text": True, "pat": [], "flags": 0, "code": code,
                 "groups": r.choice([groups, groups, groups, 0, groups + 1, -1])}
+
+    @staticmethod
+    def oob_read(code):
+        def cw(i):
+            return code[i] if 0 <= i < len(code) else 0
+        return any(i + 1 < len(code) and ((cw(i) in (13, 31, 35, 39) and cw(i + 1) < 2) or
+                                          (cw(i) == 14 and cw(i + 1) < 6 and cw(i + 2) in (1, 3) and cw(i + 5) >= 1
+                                           and len(code) < i + 7 + 2 * cw(i + 5)))
+                   for i in range(len(code)))
 
     @classmethod
     def run_validate(cls, c):

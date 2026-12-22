@@ -220,6 +220,11 @@ chk("v-groups-max", V([1], 2**30 - 1), "noexc")
 chk("v-groups-over", V([1], 2**30), BAD)
 chk("v-empty", V([]), BAD)
 chk("v-no-success", V([16, 97, 0]), BAD)
+# ValidatorSpec wrong functions (ReSreValidate.lean): each input is not OobRead, so it must raise, not crash
+chk("v-mark-raise", V([17, 0, 1], 0), BAD)
+chk("v-success-only", V([1], 0), "noexc")
+chk("v-in-short", V([13, 3, 16, 97, 0, 1]), BAD)
+chk("v-info-short-inarray", V([14, 2, 1, 0, 0, 1, 0, 16, 0, 1]), BAD)
 # pattern_repr: _sre.compile(obj, flags, [SUCCESS], 0, {}, ())
 def R(obj, fl):
     return lambda: repr(_sre.compile(obj, fl, [1], 0, {}, ()))

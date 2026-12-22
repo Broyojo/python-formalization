@@ -15,9 +15,11 @@ open PyLean
 /-! ### The code validator, `Modules/_sre/sre.c:1776-2265` -/
 
 /-- Why the validator stops: `FAIL` (`Modules/_sre/sre.c:1812`), a read outside the code array, or
-model fuel. C does not check its reads: `code[skip-2]` with `skip < 2` reads `4 * (2^32 - 2)` bytes
-away (`skip-2` is an `SRE_CODE`), which is undefined behaviour, not an outcome, so the model stops
-there with `oob` and states nothing about it. -/
+model fuel. C does not check its reads: `code[skip-2]` with `skip < 2` (`Modules/_sre/sre.c:2008`)
+reads `4 * (2^32 - 2)` bytes away (`skip-2` is an `SRE_CODE`), and the `INFO` overlap loop
+(`:2052-2055`) can read past the array; that is undefined behaviour, not an outcome, so the model
+stops there with `oob`. `ReSreValidate.lean` (`vOuter_oob`) shows that `oob` needs one of these two
+shapes in the words (`OobRead`). -/
 inductive VErr where
   | fail | oob | fuel
   deriving Repr, DecidableEq
