@@ -1319,7 +1319,30 @@ class BBoom(Exception):
 
 def b_exc(e):
     return {"TypeError": TypeError, "ValueError": ValueError, "OverflowError": OverflowError,
-            "BBoom": BBoom, "TSub": TSub, "VSub": VSub, "StopIteration": StopIteration}[e[0]](e[1])
+            "BBoom": BBoom, "TSub": TSub, "VSub": VSub, "StopIteration": StopIteration,
+            "SSub": SSub}[e[0]](e[1])
+
+
+class BNextRaises:
+    """A class iterator whose `__next__` gives `xs` and then raises `e` (a `StopIteration` or a
+    subclass ends `PySequence_Fast`'s list, listobject.c:1341-1343)."""
+
+    def __init__(self, xs, e):
+        self.xs, self.e, self.i = xs, e, 0
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.i < len(self.xs):
+            self.i += 1
+            return self.xs[self.i - 1]
+        raise b_exc(self.e)
+
+
+# What a class's `__next__` can raise in the join cases.
+B_NEXT_EXC = [["TypeError", "boom"], ["ValueError", "boom"], ["TSub", "boom"], ["StopIteration", "boom"],
+              ["SSub", "boom"], ["BBoom", "boom"]]
 
 
 class BIdxRaises:
@@ -1444,6 +1467,8 @@ def b_build(o):
         return b_iter_raises([b_build(x) for x in o[1]], o[2])
     if t == "mapraises":
         return b_map_raises([b_build(x) for x in o[1]], o[2])
+    if t == "nextraises":
+        return BNextRaises([b_build(x) for x in o[1]], o[2])
     if t == "iterhint":
         return BHint([b_build(x) for x in o[1]], o[2])
     if t == "itercallraises":
@@ -1710,7 +1735,8 @@ def b_robj_ascii(rng, depth=2):
 def b_noaddr(o):
     """`%a` of a misaligned argument: objects whose repr has an address are out of scope."""
     t = o[0]
-    if t in ("memview", "plain", "iter", "index", "dunder", "iterraises", "mapraises", "iterhint", "itercallraises",
+    if t in ("memview", "plain", "iter", "index", "dunder", "iterraises", "mapraises", "nextraises", "iterhint",
+             "itercallraises",
              "indexraises", "dunderraises"):
         return ["int", 1]
     if t in ("list", "tuple"):
@@ -1795,6 +1821,12 @@ def b_sweep():
     for it in items:
         objs += [["iterhint", it, h] for h in [0, 1, 64, -1, 2 ** 70, -2 ** 70]]
     cases = []
+    # join only: a class iterator whose __next__ raises, and __iter__ raising a subclass
+    for ty in ("bytes", "bytearray"):
+        for e in B_NEXT_EXC:
+            for it in items + [[["bytes", [120]], ["bytes", [121]]]]:
+                cases.append({"mod": "bytesobj", "s": [97, 98], "fn": ty + ".join", "it": ["nextraises", it, e]})
+            cases.append({"mod": "bytesobj", "s": [97, 98], "fn": ty + ".join", "it": ["itercallraises", e]})
     for ty in ("bytes", "bytearray"):
         for x in objs:
             base = {"mod": "bytesobj", "s": [97, 98]}
@@ -1979,6 +2011,9 @@ def b_gen_fail(rng):
         c["fn"], c["sub"] = ty + ".contains", x
     elif k == 3:
         c["fn"], c["it"] = ty + ".join", x
+        if rng.random() < 0.3:
+            c["it"] = ["nextraises", [["bytes", [rng.randint(97, 99)] * rng.randint(0, 2)] if rng.random() < 0.9
+                                      else ["int", 1] for _ in range(rng.randint(0, 4))], rng.choice(B_NEXT_EXC)]
     elif k == 4:
         c["fn"] = ty + "." + rng.choice(["startswith", "endswith"])
         c["sub"] = rng.choice([x, ["tuple", [["bytes", s[:1]], x]]])
@@ -3517,6 +3552,10 @@ class TSub(TypeError):
     pass
 
 
+class SSub(StopIteration):
+    pass
+
+
 class VSub(ValueError):
     pass
 
@@ -4075,7 +4114,7 @@ def run_acts(acts):
 
 def _exc(e):
     return {"TypeError": TypeError, "ValueError": ValueError, "OverflowError": OverflowError,
-            "TSub": TSub, "BBoom": BBoom, "StopIteration": StopIteration}[e[0]](e[1])
+            "TSub": TSub, "BBoom": BBoom, "StopIteration": StopIteration, "SSub": SSub}[e[0]](e[1])
 
 
 class RIdx:
@@ -4464,7 +4503,7 @@ def _barg(rng, kinds, vals=_SMALLV, bufs=None, resize=True):
                 return ["buf", _bacts(rng, resize, 2), ["ok", _bseq(rng, 0, 3)], _bacts(rng, resize, 2)]
             return ["me"]
         steps = [[_bacts(rng, resize, 2), item()] for _ in range(rng.randint(0, 4))]
-        fin = None if rng.random() < 0.85 else rng.choice([["ValueError", "end"], ["StopIteration", ""], ["TSub", "t"]])
+        fin = None if rng.random() < 0.85 else rng.choice([["ValueError", "end"], ["StopIteration", ""], ["TSub", "t"], ["SSub", "s"]])
         return ["it", steps, _bacts(rng, resize, 2), fin]
     raise ValueError(k)
 

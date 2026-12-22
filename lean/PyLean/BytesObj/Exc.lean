@@ -20,6 +20,7 @@ def excBases : String → List String
   | "OSub" => ["OverflowError"]
   | "ISub" => ["ImportError"]
   | "MSub" => ["MemoryError"]
+  | "SSub" => ["StopIteration"]
   | _ => []
 
 /-- `PyErr_ExceptionMatches(cls)`, Python/errors.c: the class itself or a subclass. -/

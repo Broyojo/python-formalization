@@ -74,7 +74,9 @@ inductive Obj where
   generator reaches the caller as `RuntimeError('generator raised StopIteration')`. -/
   | iterRaises (xs : List Obj) (e : PyExc)
   /-- A C iterator, `map(f, ...)`, that gives `xs` and then has `f` raise `e`; a `StopIteration` from
-  `f` passes through `map_next` and ends the iteration. -/
+  `f` passes through `map_next` and ends the iteration. A class whose `__next__` gives `xs` and then
+  raises `e` is the same object to every caller here: `slot_tp_iternext` returns `NULL` with `e`
+  set, as `map_next` does (the difftest's `nextraises`). -/
   | mapRaises (xs : List Obj) (e : PyExc)
   /-- An iterator with a `__length_hint__`: `xs`, then the hint's value or exception. -/
   | iterHint (xs : List Obj) (hint : Py Int)
