@@ -1,6 +1,6 @@
 import PyLean.Registry
 import PyLean.UnicodeObj.SearchApiProps
-import PyLean.UnicodeObj.CompareCStr
+import PyLean.UnicodeObj.CompareUtf8
 
 /-! Registry entries for the search, comparison and concatenation functions of
 Objects/unicodeobject.c (difftest slice `scc`). -/
@@ -106,10 +106,10 @@ def sccCompareEntries : List Entry := [
     notes := "The general branch stops at the string's NUL (unicodeobject.c:11155) and then answers 1 at :11160-11161." },
   { id := "unicodeobj-cmp-equal-utf8-exact", pyFile := "Objects/unicodeobject.c"
     pyFns := ["PyUnicode_EqualToUTF8AndSize", "PyUnicode_EqualToUTF8"]
-    statement := "PyUnicode_EqualToUTF8AndSize(unicode, str, size) and PyUnicode_EqualToUTF8, for every string of every kind and every byte buffer: 1 exactly when size >= 0, the string has no surrogate and its UTF-8 form is the first size bytes of str, whichever branch (ASCII memcmp, cached UTF-8 memcmp, the bit loop with its length shortcuts) answers."
-    source := "C API docs (PyUnicode_EqualToUTF8AndSize); unicodeobject.c:11169-11242"
-    status := .open, prop := ``EqualToUtf8Exact
-    notes := "Model mirrored and difftested (scc_utf8: cache present or not, truncated/corrupted/invalid UTF-8, sizes len, len-1, 0, -1, -2, -PY_SSIZE_T_MAX-1). Proof missing: the bit operations of eqUtf8Loop (0xc0 | ch >> 6 etc.) must be shown equal to utf8EncodeChar's arithmetic, plus the length bounds len < utf8 length <= 4*len for non-ASCII strings behind the two shortcuts." }
+    statement := "PyUnicode_EqualToUTF8AndSize(unicode, str, size), for every string of every kind and every byte buffer: 1 exactly when size >= 0, the string has no surrogate and its UTF-8 form is the first size bytes of str, whichever branch (ASCII memcmp, cached UTF-8 memcmp, the bit loop with its two length shortcuts) answers; so invalid, truncated or surrogate-encoding UTF-8 never equals. PyUnicode_EqualToUTF8(unicode, str): the same against the bytes of str before its first NUL, so a string holding a NUL is never equal."
+    source := "C API docs (PyUnicode_EqualToUTF8AndSize, PyUnicode_EqualToUTF8); unicodeobject.c:11169-11242"
+    status := .proven, prop := ``EqualToUtf8Exact, thm := some ``equalToUtf8Exact_proven
+    notes := "Difftest slice scc (scc_utf8: cache present or not, truncated/corrupted/invalid UTF-8, embedded NULs in the string, sizes len, len-1, 0, -1, -2, -PY_SSIZE_T_MAX-1). Type invariants: size is a Py_ssize_t; strings and C strings shorter than 2^61 (address space), which the negative-size shortcut needs." }
 ]
 
 end PyLean.UnicodeObj

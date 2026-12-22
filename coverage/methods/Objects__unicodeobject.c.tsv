@@ -242,8 +242,8 @@ Objects/unicodeobject.c	11077	11085	_PyUnicode_Equal	_PyUnicode_Equal(PyObject *
 Objects/unicodeobject.c	11089	11103	PyUnicode_Equal	PyUnicode_Equal(PyObject *str1, PyObject *str2)	modelled	unicodeobj-cmp-pyunicode-equal-exact	
 Objects/unicodeobject.c	11107	11121	PyUnicode_Compare	PyUnicode_Compare(PyObject *left, PyObject *right)	modelled	unicodeobj-cmp-pyunicode-compare-exact	
 Objects/unicodeobject.c	11124	11166	PyUnicode_CompareWithASCIIString	PyUnicode_CompareWithASCIIString(PyObject* uni, const char* str)	modelled	unicodeobj-cmp-compare-ascii-exact,unicodeobj-cmp-compare-ascii-order	
-Objects/unicodeobject.c	11169	11172	PyUnicode_EqualToUTF8	PyUnicode_EqualToUTF8(PyObject *unicode, const char *str)	todo		
-Objects/unicodeobject.c	11175	11242	PyUnicode_EqualToUTF8AndSize	PyUnicode_EqualToUTF8AndSize(PyObject *unicode, const char *str, Py_ssize_t size)	todo		
+Objects/unicodeobject.c	11169	11172	PyUnicode_EqualToUTF8	PyUnicode_EqualToUTF8(PyObject *unicode, const char *str)	todo		awaiting re-review: unicodeobj-cmp-equal-utf8-exact
+Objects/unicodeobject.c	11175	11242	PyUnicode_EqualToUTF8AndSize	PyUnicode_EqualToUTF8AndSize(PyObject *unicode, const char *str, Py_ssize_t size)	todo		awaiting re-review: unicodeobj-cmp-equal-utf8-exact
 Objects/unicodeobject.c	11245	11260	_PyUnicode_EqualToASCIIString	_PyUnicode_EqualToASCIIString(PyObject *unicode, const char *str)	modelled	unicodeobj-cmp-equal-ascii-exact	
 Objects/unicodeobject.c	11263	11295	PyUnicode_RichCompare	PyUnicode_RichCompare(PyObject *left, PyObject *right, int op)	modelled	unicodeobj-cmp-richcompare-exact	
 Objects/unicodeobject.c	11298	11354	PyUnicode_Contains	PyUnicode_Contains(PyObject *str, PyObject *substr)	modelled	unicodeobj-cmp-contains-exact	

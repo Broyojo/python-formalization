@@ -349,28 +349,4 @@ theorem compareWithAsciiOrder_refuted : ¬ CompareWithAsciiOrder := by
   revert e
   decide
 
-/-! ## `PyUnicode_EqualToUTF8AndSize` (open) -/
-
-/-- `PyUnicode_EqualToUTF8AndSize(unicode, str, size)` and `PyUnicode_EqualToUTF8`, for every
-string of every kind and every byte buffer: 1 exactly when `size` is not negative, the string has
-no surrogate, and its UTF-8 form is the first `size` bytes of `str`, whichever of the ASCII
-`memcmp`, the cached-UTF-8 `memcmp` or the bit-by-bit loop (with its two length shortcuts)
-answers. Type invariants: `Str.Valid`; the cache is NULL or the strict UTF-8 form, which exists
-only without surrogates; a string is shorter than 2^61 characters (its 4-byte buffer fits in
-`PY_SSIZE_T_MAX` bytes). Documented precondition: `str` holds at least `size` bytes.
-
-Wrong functions this would reject on 3.15.2: encoding surrogates with `surrogatepass`
-(`('\ud800', b'\xed\xa0\x80', 3)` is 0), ignoring `size` (`('a', b'ab', 1)` is 1), trusting a
-negative `size` as `(size_t)` (`('a', b'a', -1)` is 0), comparing code points with the bytes
-(`('\xe9', b'\xe9', 1)` is 0). -/
-def EqualToUtf8Exact : Prop :=
-  ∀ (s : Str) (cache : Option (List Nat)) (str : List Nat) (size : Int),
-    Str.Valid s → s.length < 2 ^ 61 →
-    (cache = none ∨ (s.all (fun c => !isSurrogate c) = true ∧
-      cache = some (s.flatMap PyLean.UnicodeObj.utf8EncodeChar))) →
-    (0 ≤ size → size ≤ str.length) →
-    equalToUtf8AndSize s cache str size =
-      (decide (0 ≤ size) && s.all (fun c => !isSurrogate c) &&
-        decide (s.flatMap PyLean.UnicodeObj.utf8EncodeChar = str.take size.toNat))
-
 end PyLean.UnicodeObj.CmpApi

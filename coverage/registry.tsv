@@ -3192,7 +3192,7 @@ unicodeobj-cmp-contains-exact	proven	Objects/unicodeobject.c	PyUnicode_Contains
 unicodeobj-cmp-equal-ascii-exact	proven	Objects/unicodeobject.c	_PyUnicode_EqualToASCIIString
 unicodeobj-cmp-compare-ascii-exact	proven	Objects/unicodeobject.c	PyUnicode_CompareWithASCIIString
 unicodeobj-cmp-compare-ascii-order	refuted	Objects/unicodeobject.c	PyUnicode_CompareWithASCIIString
-unicodeobj-cmp-equal-utf8-exact	open	Objects/unicodeobject.c	PyUnicode_EqualToUTF8AndSize,PyUnicode_EqualToUTF8
+unicodeobj-cmp-equal-utf8-exact	proven	Objects/unicodeobject.c	PyUnicode_EqualToUTF8AndSize,PyUnicode_EqualToUTF8
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
