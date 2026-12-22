@@ -54,8 +54,8 @@ tested: "REPRODUCED on python3 3.15.2; REPRODUCED on main (3.16.0a2+dev, ~/pf/ve
 promised_by: |
   The implementation disagreeing with itself: split.h:74-80, :126-131, :174-179 (and :213, :266,
   :315 for rsplit) return self only under STRINGLIB_CHECK_EXACT, the policy agreed in bpo-1538;
-  bytes.split/bytearray.split (Objects/bytesobject.c:1861-1881, Objects/bytearrayobject.c:1869-1899)
-  follow it on every path. Doc/library/stdtypes.rst (str.split) says only "Return a list of the
+  bytes.split/bytearray.split (Objects/bytesobject.c:1861-1881, Objects/bytearrayobject.c:1869-1900)
+  follow it on every path. Doc/builtins/stdtypes.rst (str.split) says only "Return a list of the
   words in the string".
 cause: |
   Objects/unicodeobject.c:10385-10391 (split) and :10477-10483 (rsplit):
