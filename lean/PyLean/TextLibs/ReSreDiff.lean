@@ -46,6 +46,15 @@ def decIArg (j : Json) : Except String IArg := do
   if let .ok v := j.getObjVal? "noidx" then return .noIndex (← v.getStr?)
   throw "bad iarg"
 
+/-- A `m[key]` key of the difftest (`ReSre.gen_key`). -/
+def decKey (j : Json) : Except String GKey := do
+  if let .ok v := j.getObjVal? "bool" then return .index (.int (← v.getInt?))
+  if let .ok v := j.getObjVal? "name" then return .str (← natsJ v)
+  if let .ok _ := j.getObjVal? "unh" then return .raises (.typeError "cannot use 'list' as a dict key (unhashable type: 'list')")
+  if let .ok v := j.getObjVal? "hraise" then return .raises (.valueError (← v.getStr?))
+  if let .ok _ := j.getObjVal? "oth" then return .other
+  return .index (← decIArg j)
+
 def optIArg (j : Json) (k : String) (d : IArg) : Except String IArg :=
   match j.getObjVal? k with
   | .ok v => decIArg v
@@ -275,6 +284,22 @@ def run (j : Json) : Except String Json := do
     return encPy (fun (q : PatO) => Json.mkObj [("isbytes", toJson q.isbytes), ("flags", toJson q.flags),
         ("groups", toJson q.groups), ("gi", toJson (patternGroupindex q != .newEmpty))])
       (sreCompile 1 pattern flags code groups gi ig)
+  | "getitem" =>
+    let s ← decObj (← field j "s")
+    let k ← decKey (← field j "key")
+    return encPy (fun x => x) (do
+      match ← matchLike modelEng .search p s posDefault endposDefault with
+      | none => return toJson "nomatch"
+      | some m => return encOptVal (← matchGetitem m k))
+  | "reprf" =>
+    let pattern ← match j.getObjVal? "obj" with
+      | .ok .null => pure none
+      | .ok v => some <$> decObj v
+      | .error _ => pure none
+    let fl ← getInt j "flags"
+    return encPy toJson (do
+      let q ← sreCompile 1 pattern (.int fl) (.ok [.int 1]) (.int 0) (.ok (3, [])) (.ok [])
+      patternRepr q (reprOf q.pattern))
   | "mget" =>
     let s ← decObj (← field j "s")
     return encPy (fun x => x) (do

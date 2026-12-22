@@ -16,7 +16,7 @@ open PyLean PyLean.TextLibs.Re
 /-- A C `int` as the `unsigned int` that `%x` prints and `&`/`&= ~` act on. -/
 def u32 (x : Int) : Nat := (x % 2 ^ 32).toNat
 
-/-- The flag loop of `pattern_repr`, `Modules/_sre/sre.c:1550-1564`: the names found and the bits
+/-- The flag loop of `pattern_repr`, `Modules/_sre/sre.c:1552-1565`: the names found and the bits
 left. -/
 def flagItems (flags : Nat) : List String × Nat :=
   flagNames.foldl (fun acc x =>
@@ -200,6 +200,52 @@ def matchRepr (m : MObj) : Py (List Nat) := do
   let (a, b) := m.mark.getD 0 (-1, -1)
   return asciiNats "<re.Match object; span=(" ++ decNats a ++ asciiNats ", " ++ decNats b ++
     asciiNats "), match=" ++ rep.take 50 ++ asciiNats ">"
+
+/-! ### `match_getitem` -/
+
+/-- What `m[key]` is given. `index` is an object that `PyIndex_Check` accepts (`int`, `bool`, a class
+with `__index__`; its `__index__` may raise or return a non-`int`); the others are not. `str` is a
+`str` key, `other` a hashable object that equals no key, `raises` a key on which
+`PyDict_GetItemWithError` raises (an unhashable object, or a `__hash__` that raises). A `groupindex`
+value is an `int` (what `re` and the difftest pass to `_sre.compile`); a non-`int` value (`:2350`) is
+out of the model. -/
+inductive GKey where
+  | index (a : IArg)
+  | str (s : List Nat)
+  | other
+  | raises (e : PyExc)
+
+/-- `PyNumber_AsSsize_t(item, NULL)`, `Objects/abstract.c:1467-1515`: `_PyNumber_Index`, then an
+`int` outside `Py_ssize_t` clipped to its sign's bound (`:1495-1503`). -/
+def numberAsSsizeClip (a : IArg) : Py Int := do
+  let v ← numberIndex a
+  return if v < PY_SSIZE_T_MIN then PY_SSIZE_T_MIN else if v > PY_SSIZE_T_MAX then PY_SSIZE_T_MAX else v
+
+/-- `match_getindex`, `Modules/_sre/sre.c:2333-2366`, for a non-`NULL` index: `__index__` when
+`PyIndex_Check` (`:2342-2343`), else `-1` unless `groupindex` holds the key as an `int`
+(`:2345-2353`, `PyLong_AsSsize_t` raising `OverflowError`); a pending error is returned as is, else
+`IndexError` out of `[0, groups)` (`:2355-2361`). `self->groups` is `m.mark.length`. -/
+def matchGetindexO (m : MObj) (k : GKey) : Py Nat := do
+  let i : Int ← match k with
+    | .index a => numberAsSsizeClip a
+    | k =>
+      match m.pat.groupindex with
+      | none => pure (-1)
+      | some (_, items) =>
+        match k with
+        | .str s =>
+          match items.lookup s with
+          | some v => asSsize v
+          | none => pure (-1)
+        | .raises e => throw e
+        | _ => pure (-1)
+  if i < 0 ∨ i ≥ m.mark.length then throw (.indexError "no such group")
+  return i.toNat
+
+/-- `match_getitem`, `Modules/_sre/sre.c:2439-2444`, through `match_getslice` (`:2368-2378`):
+`none` is the default `Py_None`. -/
+def matchGetitem (m : MObj) (k : GKey) : Py (Option Val) := do
+  getsliceByIndex m (← matchGetindexO m k)
 
 /-! ### The Unicode case helpers -/
 

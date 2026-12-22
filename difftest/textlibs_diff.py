@@ -3425,6 +3425,11 @@ class ReArea:
 # (the float 1.5). Result identity ("subject", "repl", "ret:k") is reported only for two or more
 # characters: shorter str and bytes objects are shared singletons.
 
+class _SreBadHash:
+    def __hash__(self):
+        raise ValueError("h")
+
+
 class _SreStr(str):
     pass
 
@@ -3503,6 +3508,34 @@ class ReSre:
         return {"noidx": "float"}
 
     @classmethod
+    def gen_key(cls, r):
+        roll = r.random()
+        if roll < 0.45:
+            return {"i": r.choice([0, 1, 2, 3, 4, -1, -2, 2**31, 2**63 - 1, 2**63, -2**63, -2**63 - 1, 2**64, 10**30,
+                                   -10**30])}
+        if roll < 0.5:
+            return {"bool": r.choice([0, 1])}
+        if roll < 0.6:
+            return r.choice([{"idx": r.choice([0, 1, 2, -1, 2**63, 10**30])}, {"raise": "k"}, {"badret": "float"}])
+        if roll < 0.85:
+            return {"name": [ord(x) for x in r.choice(["x", "y", "z", "n", "w", "a1", "b1", "q", ""])]}
+        return r.choice([{"unh": 1}, {"hraise": "h"}, {"oth": 1}])
+
+    @staticmethod
+    def mk_key(k):
+        if "bool" in k:
+            return bool(k["bool"])
+        if "name" in k:
+            return "".join(map(chr, k["name"]))
+        if "unh" in k:
+            return []
+        if "hraise" in k:
+            return _SreBadHash()
+        if "oth" in k:
+            return 1.5
+        return _sre_iarg(k)
+
+    @classmethod
     def gen_pat(cls, r):
         text = r.random() < 0.75
         src = r.choice(cls.STR_PATS if text else cls.BYTES_PATS)
@@ -3516,7 +3549,10 @@ class ReSre:
     def gen(cls, r):
         op = r.choice(["match", "prefixmatch", "fullmatch", "search", "search", "findall", "findall", "finditer",
                        "scanner", "split", "split", "sub", "sub", "subn", "subn", "expand", "expand", "tpl", "repr",
-                       "hash", "eq", "groupindex", "compile", "mget", "mget", "uni"])
+                       "hash", "eq", "groupindex", "compile", "mget", "mget", "uni", "getitem", "getitem", "getitem",
+                       "reprf", "reprf"])
+        if os.environ.get("RE_SRE_OP"):
+            op = r.choice(os.environ["RE_SRE_OP"].split(","))
         c = {"mod": "textlibs", "fn": "re.sre", "op": op, "p": cls.gen_pat(r)}
         text = c["p"]["text"] if c["p"]["src"] is not None else r.random() < 0.6
         s = cls.subj_text(r, cls.CH if text else ["a", "b", "x", "\xe9", "c"])
@@ -3574,6 +3610,20 @@ class ReSre:
                 c["q"] = q
         if op == "compile":
             c["c"] = cls.gen_compile(r)
+        if op == "getitem":
+            c["key"] = cls.gen_key(r)
+        if op == "reprf":
+            c["obj"] = r.choice([None, {"t": "str", "d": [97]}, {"t": "bytes", "d": [97]},
+                                 {"t": "str", "d": [r.choice([97, 39, 10, 233, 0x20ac]) for _ in range(r.choice([0, 1, 5, 199, 200, 201, 260]))]},
+                                 {"t": "bytes", "d": [r.randrange(256) for _ in range(r.choice([0, 3, 197, 198, 199, 250]))]},
+                                 {"t": "bytearray", "d": [98]}, {"t": "strsub", "d": [97]}])
+            bits = [2, 4, 8, 16, 32, 64, 128, 256, 1, 512, 2**30, 2**31]
+            fl = 0
+            for b in bits:
+                if r.random() < 0.3:
+                    fl |= b
+            c["flags"] = r.choice([fl, fl, fl, fl - 2**32 if fl >= 2**31 else fl, -1, -2**31, 2**31 - 1, 0, 32, 32 | 4,
+                                   32 | 256, 34])
         # the Lean side runs first, so everything it needs is computed here
         pspec = c["p"]
         c["pspec"] = pspec
@@ -3827,6 +3877,20 @@ class ReSre:
             live = "zz_live" in g
             del gi["zz_live"]
             return {"ok": {"kind": type(g).__name__, "items": items, "live": live}}
+        if op == "getitem":
+            k = cls.mk_key(c["key"])
+
+            def gt():
+                m = pat.search(subj)
+                if m is None:
+                    return "nomatch"
+                v = m[k]
+                return None if v is None else cls.enc_val(v, subj)
+            return common.py_result(gt)
+        if op == "reprf":
+            o = c["obj"]
+            obj = None if o is None else cls.mk_obj(o)
+            return common.py_result(lambda: [ord(x) for x in repr(_sre.compile(obj, c["flags"], [1], 0, {}, ()))])
         if op == "mget":
             def mg():
                 m = pat.search(subj)
