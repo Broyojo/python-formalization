@@ -3,7 +3,7 @@ import PyLean.UnicodeObj.TextCase
 
 /-!
 `str` methods of Objects/unicodeobject.c (CPython 3.15.2) that build a new string or report on
-the object: `unicode_repeat` (:12560-12612) with `_PyBytes_Repeat` (Objects/bytesobject.c:3646-3666),
+the object: `unicode_repeat` (:12561-12612) with `_PyBytes_Repeat` (Objects/bytesobject.c:3646-3666),
 `unicode_expandtabs_impl` (:11609-11682), `unicode_str` (:13115-13118), `unicode_getnewargs`
 (:13557-13563) and `unicode_sizeof_impl` (:13528-13554), with `unicode_result_unchanged`
 (:750-758), `_PyUnicode_Copy` (:2435-2455) and `_PyUnicode_Result` (:718-746).
@@ -47,8 +47,8 @@ def resultUnchanged (id : Nat) (tp : String) (s : Str) (mallocOk : Bool) : Py TR
   else unicodeCopyT s mallocOk                                          -- :756-757
 
 /-- `_PyUnicode_Result(unicode)`, :718-746, of a new object of kind `k` holding `units`: the
-empty singleton for length 0 (:722-728), `LATIN1(ch)` for one character of the one-byte kind
-(:731-742), the object otherwise (:745). -/
+empty singleton for length 0 (:722-729), `LATIN1(ch)` for one character of the one-byte kind
+(:731-742), the object otherwise (:744-745). -/
 def unicodeResult (k : Kind) (units : Str) : TRes :=
   match units with
   | [] => .empty
@@ -94,7 +94,7 @@ def leVal : List Nat → Nat
 def fromLE (w : Nat) (b : List Nat) : Str :=
   (List.range (b.length / w)).map fun i => leVal ((b.drop (i * w)).take w)
 
-/-- `unicode_repeat(str, len)`, :12560-12612. The kind of `str` is its canonical kind. -/
+/-- `unicode_repeat(str, len)`, :12561-12612. The kind of `str` is its canonical kind. -/
 def unicodeRepeat (id : Nat) (tp : String) (s : Str) (len : Int) (mallocOk : Bool) : Py TRes := do
   if len < 1 then return .empty                                         -- :12566-12567
   if len = 1 then return ← resultUnchanged id tp s mallocOk             -- :12570-12571
@@ -128,43 +128,43 @@ def sequenceRepeat (id : Nat) (tp : String) (s : Str) (n : Arg) (mallocOk : Bool
 
 def etOverflow : PyExc := .overflowError "new string is too long"
 
-/-- The first pass, :11623-11645: `found`, `j`, `line_pos` carried through the characters. `C`'s
+/-- The first pass, :11620-11646: `found`, `j`, `line_pos` carried through the characters. `C`'s
 `line_pos % tabsize` with `line_pos ≥ 0` and `tabsize > 0` is Lean's `%`. -/
 def etPass1 (tabsize : Int) : List Nat → Bool → Int → Int → Py (Bool × Int)
   | [], found, j, _ => .ok (found, j)
   | ch :: cs, found, j, linePos =>
-    if ch = 9 then                                                      -- :11625
-      if tabsize > 0 then                                               -- :11627
-        let incr := tabsize - linePos % tabsize                         -- :11628
-        if j > ssizeMax - incr then .error etOverflow                   -- :11629-11630
-        else etPass1 tabsize cs true (j + incr) (linePos + incr)        -- :11626, :11631-11632
-      else etPass1 tabsize cs true j linePos                            -- :11626
+    if ch = 9 then                                                      -- :11628
+      if tabsize > 0 then                                               -- :11630
+        let incr := tabsize - linePos % tabsize                         -- :11631
+        if j > ssizeMax - incr then .error etOverflow                   -- :11632-11633
+        else etPass1 tabsize cs true (j + incr) (linePos + incr)        -- :11629, :11634-11635
+      else etPass1 tabsize cs true j linePos                            -- :11629
     else
-      if j > ssizeMax - 1 then .error etOverflow                        -- :11636-11637
-      else etPass1 tabsize cs found (j + 1)                             -- :11638-11639
-        (if ch = 10 ∨ ch = 13 then 0 else linePos + 1)                  -- :11640-11641
+      if j > ssizeMax - 1 then .error etOverflow                        -- :11639-11640
+      else etPass1 tabsize cs found (j + 1)                             -- :11641-11642
+        (if ch = 10 ∨ ch = 13 then 0 else linePos + 1)                  -- :11643-11644
 
-/-- The second pass, :11657-11677: the units written left to right from `j = 0`, the spaces by
+/-- The second pass, :11656-11675: the units written left to right from `j = 0`, the spaces by
 `_PyUnicode_Fill(kind, dest_data, ' ', j, incr)` and the other characters by `PyUnicode_WRITE`, in
 the kind of `self` (which is the new object's kind). -/
 def etPass2 (tabsize : Int) : List Nat → Int → Str
   | [], _ => []
   | ch :: cs, linePos =>
-    if ch = 9 then                                                      -- :11659
-      if tabsize > 0 then                                               -- :11660
-        let incr := tabsize - linePos % tabsize                         -- :11661
-        List.replicate incr.toNat 32 ++ etPass2 tabsize cs (linePos + incr)  -- :11662-11664
+    if ch = 9 then                                                      -- :11660
+      if tabsize > 0 then                                               -- :11661
+        let incr := tabsize - linePos % tabsize                         -- :11662
+        List.replicate incr.toNat 32 ++ etPass2 tabsize cs (linePos + incr)  -- :11663-11665
       else etPass2 tabsize cs linePos
     else
-      ch :: etPass2 tabsize cs (if ch = 10 ∨ ch = 13 then 0 else linePos + 1)  -- :11668-11673
+      ch :: etPass2 tabsize cs (if ch = 10 ∨ ch = 13 then 0 else linePos + 1)  -- :11669-11673
 
 /-- `unicode_expandtabs_impl(self, tabsize)`, :11609-11682. -/
 def expandtabsImpl (id : Nat) (tp : String) (s : Str) (tabsize : Int) (mallocOk : Bool) :
     Py TRes := do
-  let (found, j) ← etPass1 tabsize s false 0 0                          -- :11618-11645
-  if !found then return ← resultUnchanged id tp s mallocOk              -- :11646-11647
-  let k ← newObj j.toNat (maxCharValue s) mallocOk                      -- :11650-11652
-  return unicodeResult k (etPass2 tabsize s 0)                          -- :11655-11677, :11679
+  let (found, j) ← etPass1 tabsize s false 0 0                          -- :11620-11646, :11679-11681
+  if !found then return ← resultUnchanged id tp s mallocOk              -- :11647-11648
+  let k ← newObj j.toNat (maxCharValue s) mallocOk                      -- :11651-11653
+  return unicodeResult k (etPass2 tabsize s 0)                          -- :11656-11675, :11677
 
 /-- `PyLong_AsInt`, Objects/longobject.c:690-702, through `_PyNumber_Index`. -/
 def asCInt (a : Arg) : Py Int := do
@@ -173,7 +173,7 @@ def asCInt (a : Arg) : Py Int := do
     throw (.overflowError "Python int too large to convert to C int")
   return v
 
-/-- The clinic wrapper `unicode_expandtabs`, Objects/clinic/unicodeobject.c.h:313-364: `tabsize`
+/-- The clinic wrapper `unicode_expandtabs`, Objects/clinic/unicodeobject.c.h:313-365: `tabsize`
 defaults to 8, else `PyLong_AsInt`. -/
 def unicodeExpandtabs (id : Nat) (tp : String) (s : Str) (tabsize : Option Arg) (mallocOk : Bool) :
     Py TRes := do
@@ -219,11 +219,11 @@ def hasUtf8Memory (o : SzObj) : Bool :=
 /-- `unicode_sizeof_impl(self)`, :13528-13554. -/
 def unicodeSizeof (o : SzObj) : Int :=
   let size : Int :=
-    if o.compactAscii then asciiStructSize + o.len + 1                  -- :13536-13538
-    else if o.compact then compactStructSize + (o.len + 1) * o.width    -- :13539-13542
-    else                                                                -- :13543-13550
+    if o.compactAscii then asciiStructSize + o.len + 1                  -- :13535-13537
+    else if o.compact then compactStructSize + (o.len + 1) * o.width    -- :13538-13541
+    else                                                                -- :13542-13549
       legacyStructSize + (if o.dataAny then (o.len + 1) * o.width else 0)
-  if hasUtf8Memory o then size + ((o.utf8.map (·.1)).getD 0) + 1 else size  -- :13551-13552
+  if hasUtf8Memory o then size + ((o.utf8.map (·.1)).getD 0) + 1 else size  -- :13550-13551
 
 /-- Whether every code point is ASCII (the `ascii` state bit of a canonical string). -/
 def allAscii (s : Str) : Bool := s.all (· < 128)
@@ -235,7 +235,7 @@ def utf8Bytes (s : Str) : Option (List Nat) :=
 
 /-- An exact `str` (always compact, 3.12+) holding `s`, after `PyUnicode_AsUTF8` was called on it
 (`asked`) or not: a compact ASCII string's UTF-8 is its data; another caches the UTF-8 in its own
-block (`unicode_fill_utf8`, :5830-5861) when the encoding succeeds. -/
+block (`unicode_fill_utf8`, :5785-5833) when the encoding succeeds. -/
 def exactObj (s : Str) (asked : Bool) : SzObj :=
   { compactAscii := allAscii s, compact := true, width := (canonicalKind s).width, len := s.length,
     dataAny := false
@@ -244,7 +244,7 @@ def exactObj (s : Str) (asked : Bool) : SzObj :=
 
 /-- An instance of a `str` subclass holding `s`, as `unicode_subtype_new` (:13975-14049) leaves it
 (non-compact, with a data block; the UTF-8 shares the data when the string is ASCII,
-:14010-14013, :14035-14038), then after `PyUnicode_AsUTF8` (`asked`) or not. -/
+:14008-14013, :14033-14037), then after `PyUnicode_AsUTF8` (`asked`) or not. -/
 def subObj (s : Str) (asked : Bool) : SzObj :=
   { compactAscii := false, compact := false, width := (canonicalKind s).width, len := s.length,
     dataAny := true

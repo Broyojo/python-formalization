@@ -23,7 +23,7 @@ Objects/unicodeobject.c	497	521	get_error_handler_wide	get_error_handler_wide(co
 Objects/unicodeobject.c	525	584	unicode_check_encoding_errors	unicode_check_encoding_errors(const char *encoding, const char *errors)	todo		
 Objects/unicodeobject.c	588	715	_PyUnicode_CheckConsistency	_PyUnicode_CheckConsistency(PyObject *op, int check_content)	excluded		test-support: debug-build consistency or dump helper
 Objects/unicodeobject.c	718	746	_PyUnicode_Result	_PyUnicode_Result(PyObject *unicode)	modelled	unicodeobj-writer-finish-canonical,unicodeobj-writer-finish-one-byte	
-Objects/unicodeobject.c	750	758	unicode_result_unchanged	unicode_result_unchanged(PyObject *unicode)	todo		
+Objects/unicodeobject.c	750	758	unicode_result_unchanged	unicode_result_unchanged(PyObject *unicode)	todo		awaiting re-review: unicodeobj-rtx-str-exact
 Objects/unicodeobject.c	763	825	backslashreplace	backslashreplace(PyBytesWriter *writer, char *str, PyObject *unicode, Py_ssize_t collstart, Py_ssize_t collend)	todo		changed-in-3.15:
 Objects/unicodeobject.c	830	891	xmlcharrefreplace	xmlcharrefreplace(PyBytesWriter *writer, char *str, PyObject *unicode, Py_ssize_t collstart, Py_ssize_t collend)	todo		changed-in-3.15:
 Objects/unicodeobject.c	922	957	make_bloom_mask	make_bloom_mask(int kind, const void* ptr, Py_ssize_t len)	excluded		no-behaviour: a speed filter; unicodeobj-text-bloom-superset shows it never rejects a member, so results cannot depend on it
@@ -252,18 +252,18 @@ Objects/unicodeobject.c	11408	11482	PyUnicode_Append	PyUnicode_Append(PyObject *
 Objects/unicodeobject.c	11485	11489	PyUnicode_AppendAndDel	PyUnicode_AppendAndDel(PyObject **pleft, PyObject *right)	modelled	unicodeobj-cat-append-exact	
 Objects/unicodeobject.c	11509	11574	unicode_count_impl	unicode_count_impl(PyObject *str, PyObject *substr, Py_ssize_t start, Py_ssize_t end) /*[clinic end generated code: output=8fcc3aef0b18edbf input=c9209e05438cc352]*/	modelled	unicodeobj-srch-count-impl-exact	
 Objects/unicodeobject.c	11592	11596	unicode_encode_impl	unicode_encode_impl(PyObject *self, const char *encoding, const char *errors) /*[clinic end generated code: output=bf78b6e2a9470e3c input=b85a9645cb33b729]*/	todo		
-Objects/unicodeobject.c	11609	11682	unicode_expandtabs_impl	unicode_expandtabs_impl(PyObject *self, int tabsize) /*[clinic end generated code: output=3457c5dcee26928f input=8a01914034af4c85]*/	todo		changed-in-3.15:
+Objects/unicodeobject.c	11609	11682	unicode_expandtabs_impl	unicode_expandtabs_impl(PyObject *self, int tabsize) /*[clinic end generated code: output=3457c5dcee26928f input=8a01914034af4c85]*/	todo		awaiting re-review: unicodeobj-rtx-expandtabs-doc
 Objects/unicodeobject.c	11695	11704	unicode_find_impl	unicode_find_impl(PyObject *str, PyObject *substr, Py_ssize_t start, Py_ssize_t end) /*[clinic end generated code: output=51dbe6255712e278 input=f57e93c59d1ee927]*/	modelled	unicodeobj-srch-find-impl-exact	
 Objects/unicodeobject.c	11707	11725	unicode_getitem	unicode_getitem(PyObject *self, Py_ssize_t index)	modelled	unicodeobj-meth-index-doc	
 Objects/unicodeobject.c	11730	11746	unicode_hash	unicode_hash(PyObject *self)	todo		
 Objects/unicodeobject.c	11759	11771	unicode_index_impl	unicode_index_impl(PyObject *str, PyObject *substr, Py_ssize_t start, Py_ssize_t end) /*[clinic end generated code: output=77558288837cdf40 input=5900ab84de55e628]*/	modelled	unicodeobj-srch-find-impl-exact	
-Objects/unicodeobject.c	11784	11788	unicode_isascii_impl	unicode_isascii_impl(PyObject *self) /*[clinic end generated code: output=c5910d64b5a8003f input=dc74e1ced821159f]*/	todo		
+Objects/unicodeobject.c	11784	11788	unicode_isascii_impl	unicode_isascii_impl(PyObject *self) /*[clinic end generated code: output=c5910d64b5a8003f input=dc74e1ced821159f]*/	excluded		trivial: returns PyBool_FromLong(PyUnicode_IS_ASCII(self)), the state.ascii bit of the object, with no branch
 Objects/unicodeobject.c	11800	11831	unicode_islower_impl	unicode_islower_impl(PyObject *self) /*[clinic end generated code: output=dbd41995bd005b81 input=1879b48dfc628366]*/	modelled	unicodeobj-text-is-case-doc	
 Objects/unicodeobject.c	11843	11874	unicode_isupper_impl	unicode_isupper_impl(PyObject *self) /*[clinic end generated code: output=049209c8e7f15f59 input=77d29904aef0e3a0]*/	modelled	unicodeobj-text-is-case-doc	
-Objects/unicodeobject.c	11886	11930	unicode_istitle_impl	unicode_istitle_impl(PyObject *self) /*[clinic end generated code: output=e9bf6eb91f5d3f0e input=98d32bd2e1f06f8c]*/	todo		
-Objects/unicodeobject.c	11942	11968	unicode_isspace_impl	unicode_isspace_impl(PyObject *self) /*[clinic end generated code: output=163a63bfa08ac2b9 input=29e09560fc23fbeb]*/	todo		
-Objects/unicodeobject.c	11980	12005	unicode_isalpha_impl	unicode_isalpha_impl(PyObject *self) /*[clinic end generated code: output=cc81b9ac3883ec4f input=9906a07f3e04892e]*/	todo		
-Objects/unicodeobject.c	12018	12045	unicode_isalnum_impl	unicode_isalnum_impl(PyObject *self) /*[clinic end generated code: output=a5a23490ffc3660c input=892f64ebc171fd4f]*/	todo		
+Objects/unicodeobject.c	11886	11930	unicode_istitle_impl	unicode_istitle_impl(PyObject *self) /*[clinic end generated code: output=e9bf6eb91f5d3f0e input=98d32bd2e1f06f8c]*/	todo		awaiting re-review: unicodeobj-rtx-istitle-doc
+Objects/unicodeobject.c	11942	11968	unicode_isspace_impl	unicode_isspace_impl(PyObject *self) /*[clinic end generated code: output=163a63bfa08ac2b9 input=29e09560fc23fbeb]*/	todo		awaiting re-review: unicodeobj-rtx-isspace-doc
+Objects/unicodeobject.c	11980	12005	unicode_isalpha_impl	unicode_isalpha_impl(PyObject *self) /*[clinic end generated code: output=cc81b9ac3883ec4f input=9906a07f3e04892e]*/	todo		awaiting re-review: unicodeobj-rtx-isalpha-doc
+Objects/unicodeobject.c	12018	12045	unicode_isalnum_impl	unicode_isalnum_impl(PyObject *self) /*[clinic end generated code: output=a5a23490ffc3660c input=892f64ebc171fd4f]*/	todo		awaiting re-review: unicodeobj-rtx-isalnum-doc
 Objects/unicodeobject.c	12057	12082	unicode_isdecimal_impl	unicode_isdecimal_impl(PyObject *self) /*[clinic end generated code: output=fb2dcdb62d3fc548 input=63b0453c48cad0af]*/	modelled	unicodeobj-text-is-predicates	
 Objects/unicodeobject.c	12094	12120	unicode_isdigit_impl	unicode_isdigit_impl(PyObject *self) /*[clinic end generated code: output=10a6985311da6858 input=353b03747b062e4b]*/	modelled	unicodeobj-text-is-predicates	
 Objects/unicodeobject.c	12132	12157	unicode_isnumeric_impl	unicode_isnumeric_impl(PyObject *self) /*[clinic end generated code: output=9172a32d9013051a input=83b2a072ed7aff48]*/	modelled	unicodeobj-text-is-predicates	
@@ -272,7 +272,7 @@ Objects/unicodeobject.c	12194	12200	PyUnicode_IsIdentifier	PyUnicode_IsIdentifie
 Objects/unicodeobject.c	12213	12217	unicode_isidentifier_impl	unicode_isidentifier_impl(PyObject *self) /*[clinic end generated code: output=fe585a9666572905 input=cabde62c20a3be6b]*/	modelled	unicodeobj-text-isidentifier	
 Objects/unicodeobject.c	12229	12251	unicode_isprintable_impl	unicode_isprintable_impl(PyObject *self) /*[clinic end generated code: output=3ab9626cd32dd1a0 input=18345ba847084ec5]*/	modelled	unicodeobj-text-isprintable-repr	
 Objects/unicodeobject.c	12268	12272	unicode_join	unicode_join(PyObject *self, PyObject *iterable) /*[clinic end generated code: output=6857e7cecfe7bf98 input=fd330a11ee845fb2]*/	todo		
-Objects/unicodeobject.c	12275	12278	unicode_length	unicode_length(PyObject *self)	todo		
+Objects/unicodeobject.c	12275	12278	unicode_length	unicode_length(PyObject *self)	excluded		trivial: returns PyUnicode_GET_LENGTH(self), the length field, with no branch
 Objects/unicodeobject.c	12294	12301	unicode_ljust_impl	unicode_ljust_impl(PyObject *self, Py_ssize_t width, Py_UCS4 fillchar) /*[clinic end generated code: output=1cce0e0e0a0b84b3 input=8a55f06694c20ed6]*/	modelled	unicodeobj-meth-pad-args,unicodeobj-meth-pad-doc	
 Objects/unicodeobject.c	12310	12316	unicode_lower_impl	unicode_lower_impl(PyObject *self) /*[clinic end generated code: output=84ef9ed42efad663 input=60a2984b8beff23a]*/	modelled	unicodeobj-meth-case-doc	
 Objects/unicodeobject.c	12329	12373	_PyUnicode_XStrip	_PyUnicode_XStrip(PyObject *self, int striptype, PyObject *sepobj)	modelled	unicodeobj-meth-strip-doc	
@@ -283,7 +283,7 @@ Objects/unicodeobject.c	12485	12499	do_argstrip	do_argstrip(PyObject *self, int 
 Objects/unicodeobject.c	12515	12519	unicode_strip_impl	unicode_strip_impl(PyObject *self, PyObject *chars) /*[clinic end generated code: output=ca19018454345d57 input=8bc6353450345fbd]*/	modelled	unicodeobj-meth-strip-doc	
 Objects/unicodeobject.c	12534	12538	unicode_lstrip_impl	unicode_lstrip_impl(PyObject *self, PyObject *chars) /*[clinic end generated code: output=3b43683251f79ca7 input=529f9f3834448671]*/	modelled	unicodeobj-meth-strip-doc	
 Objects/unicodeobject.c	12553	12557	unicode_rstrip_impl	unicode_rstrip_impl(PyObject *self, PyObject *chars) /*[clinic end generated code: output=4a59230017cc3b7a input=62566c627916557f]*/	modelled	unicodeobj-meth-strip-doc	
-Objects/unicodeobject.c	12561	12612	unicode_repeat	unicode_repeat(PyObject *str, Py_ssize_t len)	todo		
+Objects/unicodeobject.c	12561	12612	unicode_repeat	unicode_repeat(PyObject *str, Py_ssize_t len)	todo		awaiting re-review: unicodeobj-rtx-repeat-exact
 Objects/unicodeobject.c	12615	12624	PyUnicode_Replace	PyUnicode_Replace(PyObject *str, PyObject *substr, PyObject *replstr, Py_ssize_t maxcount)	todo		
 Objects/unicodeobject.c	12643	12648	unicode_replace_impl	unicode_replace_impl(PyObject *self, PyObject *old, PyObject *new, Py_ssize_t count) /*[clinic end generated code: output=b63f1a8b5eebf448 input=d15a6886b05e2edc]*/	todo		
 Objects/unicodeobject.c	12664	12676	unicode_removeprefix_impl	unicode_removeprefix_impl(PyObject *self, PyObject *prefix) /*[clinic end generated code: output=f1e5945e9763bcb9 input=90d162724944bfa7]*/	modelled	unicodeobj-meth-removeaffix-doc	
@@ -301,7 +301,7 @@ Objects/unicodeobject.c	13056	13060	unicode_rpartition	unicode_rpartition(PyObje
 Objects/unicodeobject.c	13063	13069	PyUnicode_RSplit	PyUnicode_RSplit(PyObject *s, PyObject *sep, Py_ssize_t maxsplit)	todo		
 Objects/unicodeobject.c	13081	13093	unicode_rsplit_impl	unicode_rsplit_impl(PyObject *self, PyObject *sep, Py_ssize_t maxsplit) /*[clinic end generated code: output=c2b815c63bcabffc input=0f762e30d267fa83]*/	todo		
 Objects/unicodeobject.c	13108	13112	unicode_splitlines_impl	unicode_splitlines_impl(PyObject *self, int keepends) /*[clinic end generated code: output=f664dcdad153ec40 input=b45ea0f87645a06d]*/	todo		
-Objects/unicodeobject.c	13115	13118	unicode_str	PyObject *unicode_str(PyObject *self)	todo		
+Objects/unicodeobject.c	13115	13118	unicode_str	PyObject *unicode_str(PyObject *self)	todo		awaiting re-review: unicodeobj-rtx-str-exact
 Objects/unicodeobject.c	13128	13132	unicode_swapcase_impl	unicode_swapcase_impl(PyObject *self) /*[clinic end generated code: output=5d28966bf6d7b2af input=85bc39a9b4e8ee91]*/	modelled	unicodeobj-meth-case-doc	
 Objects/unicodeobject.c	13135	13171	unicode_maketrans_from_dict	unicode_maketrans_from_dict(PyObject *x, PyObject *newdict)	todo		
 Objects/unicodeobject.c	13199	13277	unicode_maketrans_impl	unicode_maketrans_impl(PyObject *x, PyObject *y, PyObject *z) /*[clinic end generated code: output=a925c89452bd5881 input=66bc00a1b4258a6e]*/	todo		review: MaketransTranslate covers only the two-string form, so the one-argument dict form (:13258-13272) and the three TypeError/ValueError refusals are never exercised by this row's entry.
@@ -311,8 +311,8 @@ Objects/unicodeobject.c	13331	13362	unicode_zfill_impl	unicode_zfill_impl(PyObje
 Objects/unicodeobject.c	13381	13418	unicode_startswith_impl	unicode_startswith_impl(PyObject *self, PyObject *subobj, Py_ssize_t start, Py_ssize_t end) /*[clinic end generated code: output=4bd7cfd0803051d4 input=766bdbd33df251dc]*/	modelled	unicodeobj-meth-startsends-doc	
 Objects/unicodeobject.c	13438	13474	unicode_endswith_impl	unicode_endswith_impl(PyObject *self, PyObject *subobj, Py_ssize_t start, Py_ssize_t end) /*[clinic end generated code: output=cce6f8ceb0102ca9 input=b66bf6d5547ba1aa]*/	modelled	unicodeobj-meth-startsends-doc	
 Objects/unicodeobject.c	13504	13519	unicode___format___impl	unicode___format___impl(PyObject *self, PyObject *format_spec) /*[clinic end generated code: output=45fceaca6d2ba4c8 input=77a2a19f3f7969f2]*/	todo		
-Objects/unicodeobject.c	13528	13554	unicode_sizeof_impl	unicode_sizeof_impl(PyObject *self) /*[clinic end generated code: output=6dbc2f5a408b6d4f input=6dd011c108e33fb0]*/	todo		
-Objects/unicodeobject.c	13557	13563	unicode_getnewargs	unicode_getnewargs(PyObject *v, PyObject *Py_UNUSED(ignored))	todo		
+Objects/unicodeobject.c	13528	13554	unicode_sizeof_impl	unicode_sizeof_impl(PyObject *self) /*[clinic end generated code: output=6dbc2f5a408b6d4f input=6dd011c108e33fb0]*/	todo		awaiting re-review: unicodeobj-rtx-sizeof-exact
+Objects/unicodeobject.c	13557	13563	unicode_getnewargs	unicode_getnewargs(PyObject *v, PyObject *Py_UNUSED(ignored))	todo		awaiting re-review: unicodeobj-rtx-getnewargs-exact
 Objects/unicodeobject.c	13572	13643	search_longest_common_leading_whitespace	search_longest_common_leading_whitespace( const char *const src, const char *const end, const char **output)	todo		review: One of its two entries, dedent-textwrap, states an 'exact match of textwrap.dedent' quoted from the 3.14.7 comment; 3.15.2 replaced it with 'Unlike textwrap.dedent, this only supports spaces and tabs' (:13645-13649), so the refuted property is documented behaviour.
 Objects/unicodeobject.c	13651	13721	_PyUnicode_Dedent	_PyUnicode_Dedent(PyObject *unicode)	todo		review: Same as above: DedentMatchesTextwrap is refuted by a form-feed line that the 3.15.2 comment says is unsupported, so that entry and its bug record do not stand (DedentDefined does).
 Objects/unicodeobject.c	13778	13783	unicode_mod	unicode_mod(PyObject *v, PyObject *w)	todo		

@@ -621,4 +621,167 @@ theorem expandtabsExact_proven : ExpandtabsExact := by
     · rfl
     · rw [unicodeCopyT_eq]
 
+/-! ## `unicode_str`, `unicode_getnewargs` -/
+
+/-- **`str.__str__` returns the string itself, or an exact copy for a subclass.** For every
+`str` argument (valid code points) and both outcomes of `PyObject_Malloc`: an exact `str` is
+returned itself (a new reference); an instance of a subclass gives a new exact `str` with the
+same code points in their canonical kind (the empty singleton for `''`), or `MemoryError` when
+`PyUnicode_New` refuses the size or the allocation fails. Wrong functions it rejects: always
+copying (`s.__str__() is s`), returning the subclass instance (`type(S('a').__str__()) is str`),
+a copy through `_PyUnicode_Result` (a one-character copy is a new object, not `LATIN1`), a copy
+in another kind. -/
+def StrExact : Prop :=
+  ∀ (id : Nat) (tp : String) (s : Str) (mallocOk : Bool),
+    unicodeStr id tp s mallocOk =
+      if tp = "str" then .ok (.same id)
+      else if s = [] then .ok .empty
+      else if mallocOk ∧ newFits s.length (canonicalKind s) then .ok (.fresh (canonicalKind s) s)
+      else .error memoryError
+
+theorem strExact_proven : StrExact := by
+  intro id tp s ok
+  unfold unicodeStr resultUnchanged
+  split
+  · rfl
+  · rw [unicodeCopyT_eq]
+
+/-- **`str.__getnewargs__` is a 1-tuple holding a new copy.** For every `str` argument, exact or
+not, and both outcomes of `PyObject_Malloc` and of the tuple allocation: the item is a new exact
+`str` with the same code points in their canonical kind, never the argument itself (the empty
+singleton for `''`, which `PyUnicode_New(0, ·)` returns); `MemoryError` when the copy or the
+tuple cannot be allocated, the copy's failure first. Wrong functions it rejects: `(self,)`
+(`'ab'.__getnewargs__()[0] is not 'ab'`), the `LATIN1` singleton for one character
+(`'a'.__getnewargs__()[0] is not 'a'`), a tuple built before the copy, a wider kind. -/
+def GetnewargsExact : Prop :=
+  ∀ (s : Str) (mallocOk tupleOk : Bool),
+    unicodeGetnewargs s mallocOk tupleOk =
+      if s = [] then (if tupleOk then .ok .empty else .error memoryError)
+      else if mallocOk ∧ newFits s.length (canonicalKind s) then
+        (if tupleOk then .ok (.fresh (canonicalKind s) s) else .error memoryError)
+      else .error memoryError
+
+theorem getnewargsExact_proven : GetnewargsExact := by
+  intro s ok tok
+  unfold unicodeGetnewargs
+  rw [unicodeCopyT_eq]
+  by_cases h : s = []
+  · cases tok <;> simp [h, bind, Except.bind, pure, Except.pure, throw, throwThe,
+      MonadExceptOf.throw]
+  · by_cases hf : ok = true ∧ newFits s.length (canonicalKind s) = true
+    · cases tok <;> simp only [h, hf, if_true, if_false, bind, Except.bind, pure, Except.pure,
+        throw, throwThe, MonadExceptOf.throw, Bool.not_true, Bool.not_false, Bool.false_eq_true,
+        and_self] <;> rfl
+    · simp only [h, hf, if_false, bind, Except.bind]
+
+/-! ## `unicode_sizeof_impl` -/
+
+/-- Bytes of the UTF-8 encoding of one code point (1 to 4). -/
+def utf8Width (c : Nat) : Nat :=
+  if c < 0x80 then 1 else if c < 0x800 then 2 else if c < 0x10000 then 3 else 4
+
+theorem utf8EncodeChar_length (c : Nat) : (utf8EncodeChar c).length = utf8Width c := by
+  unfold utf8EncodeChar utf8Width
+  repeat' split
+  all_goals rfl
+
+theorem utf8_length (s : Str) :
+    (s.flatMap utf8EncodeChar).length = (s.map utf8Width).sum := by
+  induction s with
+  | nil => rfl
+  | cons c cs ih => simp [List.flatMap_cons, utf8EncodeChar_length, ih]
+
+/-- **`str.__sizeof__` is the object's memory, by its layout.** For every string `s` (valid),
+whether or not `PyUnicode_AsUTF8` was called on it (`asked`):
+* an exact `str` takes 41 + len bytes when ASCII (`PyASCIIObject` and the data with its NUL), else
+  56 + (len + 1) * width of its canonical kind (`PyCompactUnicodeObject`), plus the cached UTF-8
+  with its NUL (the sum of the code points' UTF-8 widths, plus 1) when it was asked for and has
+  no lone surrogate (else nothing is cached);
+* an instance of a `str` subclass (made by `unicode_subtype_new`) takes 64 + (len + 1) * width
+  (`PyUnicodeObject` and its data block), plus the cached UTF-8 likewise but only when the string
+  is not ASCII (an ASCII one shares its data as its UTF-8).
+
+Wrong functions it rejects: one byte less for the NUL (`sys.getsizeof('') == 41`), the
+`PyCompactUnicodeObject` header for ASCII strings, a width of 4 for every kind
+(`'ab\u0100'.__sizeof__() == 64`), counting the UTF-8 in characters rather than bytes, counting a
+shared UTF-8 (`S('abc').__sizeof__() == 68` after `PyUnicode_AsUTF8`), forgetting the cached one
+(`65` for `'ab\xe9'` after it). -/
+def SizeofExact : Prop :=
+  ∀ (s : Str) (asked : Bool), Str.Valid s →
+    unicodeSizeof (exactObj s asked) =
+      (if ∀ c ∈ s, c < 128 then 41 + (s.length : Int)
+       else 56 + ((s.length : Int) + 1) * (canonicalKind s).width +
+         (if asked = true ∧ ∀ c ∈ s, ¬ (0xD800 ≤ c ∧ c ≤ 0xDFFF) then ((s.map utf8Width).sum : Int) + 1
+          else 0)) ∧
+    unicodeSizeof (subObj s asked) =
+      64 + ((s.length : Int) + 1) * (canonicalKind s).width +
+        (if (∃ c ∈ s, 128 ≤ c) ∧ asked = true ∧ ∀ c ∈ s, ¬ (0xD800 ≤ c ∧ c ≤ 0xDFFF) then
+          ((s.map utf8Width).sum : Int) + 1
+         else 0)
+
+theorem allAscii_iff (s : Str) : allAscii s = true ↔ ∀ c ∈ s, c < 128 := by
+  simp [allAscii, List.all_eq_true]
+
+theorem utf8Bytes_eq (s : Str) :
+    utf8Bytes s = if ∀ c ∈ s, ¬ (0xD800 ≤ c ∧ c ≤ 0xDFFF) then some (s.flatMap utf8EncodeChar)
+      else none := by
+  unfold utf8Bytes
+  by_cases h : ∀ c ∈ s, ¬ (0xD800 ≤ c ∧ c ≤ 0xDFFF)
+  · rw [if_pos h, if_neg]
+    simp only [List.any_eq_true, decide_eq_true_eq]
+    intro ⟨c, hc, h'⟩; exact h c hc h'
+  · rw [if_neg h, if_pos]
+    simp only [List.any_eq_true, decide_eq_true_eq]
+    rcases Classical.em (∃ c ∈ s, 0xD800 ≤ c ∧ c ≤ 0xDFFF) with h' | h'
+    · exact h'
+    · exact absurd (fun c hc hh => h' ⟨c, hc, hh⟩) h
+
+theorem nonascii_exists (s : Str) (ha : ¬ allAscii s = true) : ∃ c ∈ s, 128 ≤ c := by
+  rcases Classical.em (∃ c ∈ s, 128 ≤ c) with h | h
+  · exact h
+  · exact absurd ((allAscii_iff s).2 (fun c hc => by
+      have : ¬ 128 ≤ c := fun h' => h ⟨c, hc, h'⟩
+      omega)) ha
+
+theorem sizeofExact_proven : SizeofExact := by
+  intro s asked hv
+  constructor
+  · by_cases ha : allAscii s = true
+    · rw [if_pos ((allAscii_iff s).1 ha)]
+      simp [unicodeSizeof, exactObj, hasUtf8Memory, ha, asciiStructSize]
+      omega
+    · rw [if_neg (fun h => ha ((allAscii_iff s).2 h))]
+      cases asked
+      · rw [if_neg (fun h => Bool.false_ne_true h.1)]
+        simp [unicodeSizeof, exactObj, hasUtf8Memory, ha, compactStructSize]
+      · by_cases hs : ∀ c ∈ s, ¬ (0xD800 ≤ c ∧ c ≤ 0xDFFF)
+        · have hu : utf8Bytes s = some (s.flatMap utf8EncodeChar) := by
+            rw [utf8Bytes_eq, if_pos hs]
+          rw [if_pos ⟨rfl, hs⟩]
+          simp [unicodeSizeof, exactObj, hasUtf8Memory, ha, hu, compactStructSize, utf8EncodeChar_length]
+          have e : List.map (fun a => utf8Width a) s = List.map utf8Width s := rfl
+          rw [e]; omega
+        · have hu : utf8Bytes s = none := by rw [utf8Bytes_eq, if_neg hs]
+          rw [if_neg (fun h => hs h.2)]
+          simp [unicodeSizeof, exactObj, hasUtf8Memory, ha, hu, compactStructSize]
+  · by_cases ha : allAscii s = true
+    · have hn : ¬ ∃ c ∈ s, 128 ≤ c := fun ⟨c, hc, h⟩ => by
+        have := (allAscii_iff s).1 ha c hc; omega
+      rw [if_neg (fun h => hn h.1)]
+      simp [unicodeSizeof, subObj, hasUtf8Memory, ha, legacyStructSize]
+    · have h1 := nonascii_exists s ha
+      cases asked
+      · rw [if_neg (fun h => Bool.false_ne_true h.2.1)]
+        simp [unicodeSizeof, subObj, hasUtf8Memory, ha, legacyStructSize]
+      · by_cases hs : ∀ c ∈ s, ¬ (0xD800 ≤ c ∧ c ≤ 0xDFFF)
+        · have hu : utf8Bytes s = some (s.flatMap utf8EncodeChar) := by
+            rw [utf8Bytes_eq, if_pos hs]
+          rw [if_pos ⟨h1, rfl, hs⟩]
+          simp [unicodeSizeof, subObj, hasUtf8Memory, ha, hu, legacyStructSize, utf8EncodeChar_length]
+          have e : List.map (fun a => utf8Width a) s = List.map utf8Width s := rfl
+          rw [e]; omega
+        · have hu : utf8Bytes s = none := by rw [utf8Bytes_eq, if_neg hs]
+          rw [if_neg (fun h => hs h.2.2)]
+          simp [unicodeSizeof, subObj, hasUtf8Memory, ha, hu, legacyStructSize]
+
 end PyLean.UnicodeObj.RepTab

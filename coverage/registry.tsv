@@ -3198,6 +3198,15 @@ unicodeobj-cat-append-exact	proven	Objects/unicodeobject.c	PyUnicode_Append,PyUn
 unicodeobj-fill-exact	proven	Objects/unicodeobject.c	PyUnicode_Fill,unicode_check_modifiable,_PyUnicode_IsModifiable
 unicodeobj-fastfill-exact	proven	Objects/unicodeobject.c	_PyUnicode_FastFill
 unicodeobj-replace-1char-exact	proven	Objects/unicodeobject.c	replace_1char_inplace
+unicodeobj-rtx-repeat-exact	proven	Objects/unicodeobject.c	unicode_repeat
+unicodeobj-rtx-expandtabs-doc	proven	Objects/unicodeobject.c	unicode_expandtabs_impl
+unicodeobj-rtx-str-exact	proven	Objects/unicodeobject.c	unicode_str,unicode_result_unchanged
+unicodeobj-rtx-getnewargs-exact	proven	Objects/unicodeobject.c	unicode_getnewargs
+unicodeobj-rtx-sizeof-exact	proven	Objects/unicodeobject.c	unicode_sizeof_impl
+unicodeobj-rtx-isspace-doc	proven	Objects/unicodeobject.c	unicode_isspace_impl
+unicodeobj-rtx-isalpha-doc	proven	Objects/unicodeobject.c	unicode_isalpha_impl
+unicodeobj-rtx-isalnum-doc	proven	Objects/unicodeobject.c	unicode_isalnum_impl
+unicodeobj-rtx-istitle-doc	proven	Objects/unicodeobject.c	unicode_istitle_impl
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
