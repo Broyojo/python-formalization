@@ -49,7 +49,7 @@ def UWriter.finish (w : UWriter) : Str × Kind :=
   | [c] => if w.cap ≤ 255 then ([c], kindOfMax c) else ([c], kindOfMax w.cap)
   | t => (t, kindOfMax w.cap)
 
-/-- `unicode_decode_utf8_impl`, unicodeobject.c:5206-5298, into a writer. It is `utf8DecodeLoop` with
+/-- `unicode_decode_utf8_impl`, unicodeobject.c:5187-5306, into a writer. It is `utf8DecodeLoop` with
 one difference: it also says what had been written when it failed, because those characters decide
 how wide the buffer got. `utf8WriterLoop_tie` is the proof that it is otherwise the same loop. -/
 def utf8WriterLoop (input : Bytes) (h : ErrHandler) (consumed : Bool) :
@@ -193,7 +193,7 @@ def writeUCS4 (w : UWriter) (s : Str) (size : Int) : UWriter × Py Nat :=
     if t.isEmpty then (w, .ok 0)
     else ({ text := w.text ++ t, cap := prepareCap w.cap (maxCharOf t) }, .ok 0)
 
-/-- `PyUnicodeWriter_WriteWideChar`, unicodeobject.c:1973-2038. -/
+/-- `PyUnicodeWriter_WriteWideChar`, unicodeobject.c:1973-2020. -/
 def writeWide (w : UWriter) (s : Str) (size : Int) : UWriter × Py Nat :=
   let t := sizedWide s size
   if t.isEmpty then (w, .ok 0)

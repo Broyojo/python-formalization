@@ -17,14 +17,14 @@ namespace PyLean.UnicodeObj
 
 open PyLean
 
-/-- One round of the general path of `charmap_decode_string`, unicodeobject.c:8332-8357. -/
+/-- One round of the general path of `charmap_decode_string`, unicodeobject.c:8338-8362. -/
 def stepCharmapString (table : Str) : List Nat → DStep
   | [] => .stop
   | ch :: _ =>
     let x := if ch < table.length then table.getD ch 0 else 0xfffe
     if x == 0xfffe then .fail "character maps to <undefined>" 0 1 else .char x 1
 
-/-- One round of `charmap_decode_mapping`, unicodeobject.c:8389-8459: `rc == 0` (:8400-8403) and a
+/-- One round of `charmap_decode_mapping`, unicodeobject.c:8390-8466: `rc == 0` (:8400-8403) and a
 `LookupError` or any subclass (:8404-8409) are undefined, any other exception goes to `onError`
 (:8410). -/
 def stepCharmapMapping (m : Mapping) : List Nat → DStep

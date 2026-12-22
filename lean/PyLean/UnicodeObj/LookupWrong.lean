@@ -561,7 +561,7 @@ theorem tr_ignore_index : translateCharmapX (pureH (rmap (.indexError "x"))) .ig
   decide
 
 /-- With `ItemOk` fixed, a rule that clears too much agrees with CPython on every allowed answer, so
-`TranslateDocReading` rejects the rules that clear too little; `TranslateBadItem` the other way. -/
+`TranslateDocReading` rejects the rules that clear too little (no theorem here pins the rules that clear too much). -/
 theorem doc_keep_rejects (R : PyExc → Bool → Bool) (hR : KeepsIndex R) : ¬TranslateDocReadingL R := by
   intro h
   have h1 := h (rmap (.indexError "x")) [97] (by intro c _; simp [rmap, ItemOk, excMatchesLookup])

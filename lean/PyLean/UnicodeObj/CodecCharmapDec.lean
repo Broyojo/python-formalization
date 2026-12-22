@@ -8,15 +8,15 @@ The charmap decoder of 3.15.2: `PyUnicode_DecodeCharmap` (Objects/unicodeobject.
 for any other mapping, with any error handler.
 
 `charmap_decode_string` has two fast paths for tables of at least 256 characters: a one-byte table
-is copied through without a check (:8280-8302; no character of it can be U+FFFE), and a two-byte
-table is read in an inner loop chosen by the writer's kind (:8305-8333), which jumps to the
-`Error:` label (:8340) when the character is wider than the writer (one-byte writer) or is U+FFFE
+is copied through without a check (:8281-8303; no character of it can be U+FFFE), and a two-byte
+table is read in an inner loop chosen by the writer's kind (:8307-8336), which jumps to the
+`Error:` label (:8344) when the character is wider than the writer (one-byte writer) or is U+FFFE
 (two-byte writer). `cmDecStr` keeps the writer's `maxchar` (`UWriter.cap`, ObjectWriter.lean) to
 take the same branches. The byte is read as `unsigned char` (`ch % 256`).
 
 `charmap_decode_mapping` asks the mapping for each byte with `PyMapping_GetOptionalItem`
-(:8389-8401); `MapItem` (TextTranslate.lean) is what that gives: missing (a missing key or a
-`LookupError` from `__getitem__`), `None`, an `int`, a `str`, another object, or another exception.
+(:8394-8403); `MapItem` (TextTranslate.lean) is what that gives: missing (no such key, rc == 0), or a
+raised exception (a `LookupError` or subclass is then undefined, :8404-8409, via `excMatchesLookup`), `None`, an `int`, a `str` or another object.
 Its loop is `decodeDriverX` with `stepCharmapMapping` (CodecCharmap.lean), whose handler call is
 `unicode_decode_call_errorhandler_writer` (CodecCallback.lean).
 
@@ -31,10 +31,10 @@ open PyLean
 /-- The reason of every charmap error. -/
 def cmReason : String := "character maps to <undefined>"
 
-/-- The `str` table's character for `ch`, or U+FFFE past its end (:8336-8339). -/
+/-- The `str` table's character for `ch`, or U+FFFE past its end (:8338-8343). -/
 def cmTableChar (t : Str) (ch : Nat) : Nat := if ch % 256 < t.length then t.getD (ch % 256) 0 else 0xfffe
 
-/-- The general path of `charmap_decode_string` for one byte (:8336-8361). -/
+/-- The general path of `charmap_decode_string` for one byte (:8338-8362). -/
 def cmStrStep (t : Str) : List Nat → DStep
   | [] => .stop
   | ch :: _ => if cmTableChar t ch == 0xfffe then .fail cmReason 0 1 else .char (cmTableChar t ch) 1
@@ -42,7 +42,7 @@ def cmStrStep (t : Str) : List Nat → DStep
 /-- `_PyUnicodeWriter_WriteCharInline`: the text and `maxchar`. -/
 def UWriter.putc (w : UWriter) (x : Nat) : UWriter := { text := w.text ++ [x], cap := prepareCap w.cap x }
 
-/-- The loop of `charmap_decode_string` after the one-byte fast path (:8304-8362), with any
+/-- The loop of `charmap_decode_string` after the one-byte fast path (:8306-8363), with any
 handler. `tk` is the table's kind. -/
 def cmDecStr (t : Str) (tk : Kind) (H : DH) :
     Nat → Bytes → List DecView → Nat → List Nat → UWriter → Py UWriter
@@ -51,7 +51,7 @@ def cmDecStr (t : Str) (tk : Kind) (H : DH) :
     match rest with
     | [] => .ok w
     | ch :: tl =>
-      -- the `Error:` label, :8340-8361
+      -- the `Error:` label, :8344-8362
       let general (x : Nat) : Py UWriter :=
         if x == 0xfffe then
           match handlerStep H "charmap" .unknown cmReason input hist pos (pos + 1) with
@@ -61,18 +61,18 @@ def cmDecStr (t : Str) (tk : Kind) (H : DH) :
               { text := w.text ++ rep, cap := prepareCap w.cap (maxCharOf rep) }
         else cmDecStr t tk H fuel input hist (pos + 1) tl (w.putc x)
       if tk = .ucs2 ∧ 256 ≤ t.length ∧ w.cap ≤ 255 then
-        -- one-byte writer, :8308-8320
+        -- one-byte writer, :8310-8323
         let x := t.getD (ch % 256) 0
         if x > w.cap then general x
         else cmDecStr t tk H fuel input hist (pos + 1) tl { text := w.text ++ [x], cap := w.cap }
       else if tk = .ucs2 ∧ 256 ≤ t.length ∧ w.cap = 65535 then
-        -- two-byte writer, :8321-8333
+        -- two-byte writer, :8324-8336
         let x := t.getD (ch % 256) 0
         if x == 0xFFFE then general x
         else cmDecStr t tk H fuel input hist (pos + 1) tl { text := w.text ++ [x], cap := w.cap }
       else general (cmTableChar t ch)
 
-/-- The one-byte fast path (:8280-8302): every byte through the table. -/
+/-- The one-byte fast path (:8281-8303): every byte through the table. -/
 def cmDecStr1 (t : Str) : List Nat → UWriter → UWriter
   | [], w => w
   | ch :: tl, w =>
