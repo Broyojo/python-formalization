@@ -1,12 +1,13 @@
 import PyLean.Registry
 import PyLean.UnicodeObj.SearchApiProps
+import PyLean.UnicodeObj.CompareCStr
 
 /-! Registry entries for the search, comparison and concatenation functions of
 Objects/unicodeobject.c (difftest slice `scc`). -/
 
 namespace PyLean.UnicodeObj
 
-open PyLean.Registry PyLean.UnicodeObj.SrchApi
+open PyLean.Registry PyLean.UnicodeObj.SrchApi PyLean.UnicodeObj.CmpApi
 
 def sccSearchEntries : List Entry := [
   { id := "unicodeobj-srch-any-find-slice-exact", pyFile := "Objects/unicodeobject.c"
@@ -45,6 +46,70 @@ def sccSearchEntries : List Entry := [
     source := "invariant: PEP 393 kind dispatch does not change a result; unicodeobject.c:10519-10534, :10537-10549"
     status := .proven, prop := ``AnylibExact, thm := some ``anylibExact_proven
     notes := "Their only callers are in replace() (unicodeobject.c:10648, :10687, :10711, :10762), not modelled here, so the difftest does not reach them." }
+]
+
+def sccCompareEntries : List Entry := [
+  { id := "unicodeobj-cmp-unicode-compare-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["unicode_compare"]
+    statement := "unicode_compare(str1, str2), for every pair of strings of every kind: the 1-byte memcmp, the 4-byte wmemcmp over signed wchar_t, the seven COMPARE loops and the length tie-break all give -1, 0 or 1 by code point (lexicographic, a proper prefix first)."
+    source := "Python language reference (strings compare by code point); unicodeobject.c:10960-11073"
+    status := .proven, prop := ``UnicodeCompareExact, thm := some ``unicodeCompareExact_proven
+    notes := "Bytes modelled little-endian (dataBytes); memcmp over unsigned bytes, wmemcmp over signed 32-bit units. Difftest slice scc (scc_cmp api compare/rich, every kind pair, shared prefixes)." },
+  { id := "unicodeobj-cmp-equal-priv-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["_PyUnicode_Equal"]
+    statement := "_PyUnicode_Equal(str1, str2), for every pair of strings of every kind and every pair of identities: 1 exactly when the code points are equal; the identity shortcut and unicode_eq's length check, kind check and memcmp of len*kind bytes decide it."
+    source := "invariant (str equality); unicodeobject.c:11077-11085; Objects/stringlib/eq.h:6-22"
+    status := .proven, prop := ``EqualPrivExact, thm := some ``equalPrivExact_proven
+    notes := "Difftest slice scc (scc_cmp api equalpriv, through ctypes)." },
+  { id := "unicodeobj-cmp-pyunicode-equal-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["PyUnicode_Equal"]
+    statement := "PyUnicode_Equal(a, b), for every pair of objects: TypeError('first argument must be str, not T') (T fully qualified) for a non-str first argument, then the same for the second; for two strings, subclasses included and their __eq__ never called, 1 exactly when the code points are equal."
+    source := "C API docs (PyUnicode_Equal); unicodeobject.c:11089-11103"
+    status := .proven, prop := ``PyUnicodeEqualExact, thm := some ``pyUnicodeEqualExact_proven
+    notes := "Difftest slice scc (scc_cmp api equal, through _testlimitedcapi.unicode_equal; ints, bytes, None-free objects, classes with a 120-character name, str subclasses with lying __eq__)." },
+  { id := "unicodeobj-cmp-pyunicode-compare-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["PyUnicode_Compare"]
+    statement := "PyUnicode_Compare(left, right), for every pair of objects: two strings (subclasses included) give -1, 0 or 1 by code point, the identity shortcut included; anything else raises TypeError(\"Can't compare A and B\") with both type names cut to 100 bytes."
+    source := "C API docs (PyUnicode_Compare); unicodeobject.c:11107-11121"
+    status := .proven, prop := ``PyUnicodeCompareExact, thm := some ``pyUnicodeCompareExact_proven
+    notes := "Difftest slice scc (scc_cmp api compare)." },
+  { id := "unicodeobj-cmp-richcompare-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["PyUnicode_RichCompare"]
+    statement := "PyUnicode_RichCompare(left, right, op), for every pair of objects and every int op: NotImplemented unless both are strings; for two strings and op in Py_LT..Py_GE, op applied to the order by code point (identity shortcut, unicode_eq for ==/!=, unicode_compare otherwise); for another op, TypeError('bad argument type for built-in operation') when left is right, Py_UNREACHABLE() otherwise."
+    source := "Python language reference (str comparisons); unicodeobject.c:11263-11295; Include/object.h Py_RETURN_RICHCOMPARE"
+    status := .proven, prop := ``RichCompareExact, thm := some ``richCompareExact_proven
+    notes := "Difftest slice scc (scc_cmp api rich through _testlimitedcapi.unicode_richcompare and str.__lt__ etc. on subclasses; bad ops -1, 6, 7, INT_MAX, INT_MIN only for identical objects)." },
+  { id := "unicodeobj-cmp-contains-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["PyUnicode_Contains"]
+    statement := "PyUnicode_Contains(str, substr), for every pair of objects and both outcomes of PyMem_New: a non-str substr raises TypeError(\"'in <string>' requires string as left operand, not T\") (tp_name cut to 100 bytes), checked first; then a non-str str raises TypeError('must be str, not T'); for two strings, whether substr occurs in str, whatever the kinds (the kind and length exits, findchar, the ucs1lib/ucs2lib/ucs4lib dispatch), or MemoryError exactly when a narrower needle of length other than 1, no longer than str, cannot be widened."
+    source := "Python language reference (in for strings); unicodeobject.c:11298-11354"
+    status := .proven, prop := ``ContainsExact, thm := some ``containsExact_proven
+    notes := "Difftest slice scc (scc_cmp api contains through _testlimitedcapi.unicode_contains)." },
+  { id := "unicodeobj-cmp-equal-ascii-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["_PyUnicode_EqualToASCIIString"]
+    statement := "_PyUnicode_EqualToASCIIString(unicode, str), for every string of every kind and every ASCII C string: 1 exactly when the string equals the bytes of str before its first NUL; a non-ASCII string is refused before any byte is read."
+    source := "unicodeobject.c:11245-11260 (ASCII precondition asserted)"
+    status := .proven, prop := ``EqualToAsciiExact, thm := some ``equalToAsciiExact_proven
+    notes := "Difftest slice scc (scc_eqascii through ctypes; embedded NULs in the C string)." },
+  { id := "unicodeobj-cmp-compare-ascii-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["PyUnicode_CompareWithASCIIString"]
+    statement := "PyUnicode_CompareWithASCIIString(uni, str), for every string of every kind and every C string: a 1-byte string gives the order by code point against the bytes of str before its NUL; a 2- or 4-byte string gives the same unless it holds a NUL, in which case only the part before that NUL is compared and a prefix in either direction gives 1."
+    source := "C API docs (PyUnicode_CompareWithASCIIString); unicodeobject.c:11124-11166"
+    status := .proven, prop := ``CompareWithAsciiExact, thm := some ``compareWithAsciiExact_proven
+    notes := "Difftest slice scc (scc_cwa through _testlimitedcapi.unicode_comparewithasciistring; NULs inserted into the Python string, Latin-1 C bytes)." },
+  { id := "unicodeobj-cmp-compare-ascii-order", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["PyUnicode_CompareWithASCIIString"]
+    statement := "PyUnicode_CompareWithASCIIString(uni, str) returns -1, 0 or 1 as uni is less than, equal to or greater than the ASCII string str by code point, for every string of every kind. Refuted: 'x\\0\\u0100' vs \"xa\" gives 1 where 'x\\0' gives -1."
+    source := "C API docs: Doc/c-api/unicode.rst:1726-1727"
+    status := .refuted, prop := ``CompareWithAsciiOrder, thm := some ``compareWithAsciiOrder_refuted
+    bug := some "unicodeobj-compare-ascii-nul-kind"
+    notes := "The general branch stops at the string's NUL (unicodeobject.c:11155) and then answers 1 at :11160-11161." },
+  { id := "unicodeobj-cmp-equal-utf8-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["PyUnicode_EqualToUTF8AndSize", "PyUnicode_EqualToUTF8"]
+    statement := "PyUnicode_EqualToUTF8AndSize(unicode, str, size) and PyUnicode_EqualToUTF8, for every string of every kind and every byte buffer: 1 exactly when size >= 0, the string has no surrogate and its UTF-8 form is the first size bytes of str, whichever branch (ASCII memcmp, cached UTF-8 memcmp, the bit loop with its length shortcuts) answers."
+    source := "C API docs (PyUnicode_EqualToUTF8AndSize); unicodeobject.c:11169-11242"
+    status := .open, prop := ``EqualToUtf8Exact
+    notes := "Model mirrored and difftested (scc_utf8: cache present or not, truncated/corrupted/invalid UTF-8, sizes len, len-1, 0, -1, -2, -PY_SSIZE_T_MAX-1). Proof missing: the bit operations of eqUtf8Loop (0xc0 | ch >> 6 etc.) must be shown equal to utf8EncodeChar's arithmetic, plus the length bounds len < utf8 length <= 4*len for non-ASCII strings behind the two shortcuts." }
 ]
 
 end PyLean.UnicodeObj

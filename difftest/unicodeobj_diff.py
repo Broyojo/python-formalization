@@ -6,8 +6,8 @@ Set UO_SLICE=object|codec|format|text|writer|cmtr to run one slice only (strform
 cmtr: codecs.charmap_build / EncodingMap lookups and str.translate / PyUnicode_Translate with every handler;
 scc: search (str.find/rfind/index/rindex/count, PyUnicode_Find/Count), comparison (unicode_compare,
 PyUnicode_Equal/Compare/CompareWithASCIIString/EqualToUTF8[AndSize]/RichCompare/Contains,
-_PyUnicode_Equal/_PyUnicode_EqualToASCIIString) and concatenation/fill (PyUnicode_Concat/Append/
-AppendAndDel/Fill) over all kind pairs, through the methods, ctypes and _testcapi/_testlimitedcapi).
+_PyUnicode_Equal/_PyUnicode_EqualToASCIIString) over all kind pairs, through the methods, ctypes and
+_testlimitedcapi).
 
 Strings and bytes travel as lists of ints, because JSON and Lean's `String` have
 no lone surrogates. A slice registers generators with `@gen(slice, weight)` and
@@ -6562,7 +6562,7 @@ def run_cmtr_tr(c):
     return cps_of(TRANSLATE(arg, m, e))
 
 
-# ==== scc slice (fn names scc_*): search, comparison, concatenation of str ====
+# ==== scc slice (fn names scc_*): search and comparison of str ====
 
 SCC_ALPH = [0, 0x41, 0x42, 0x61, 0x7f, 0x80, 0xe9, 0xff, 0x100, 0x141, 0x142, 0x241, 0x4100,
             0xd800, 0xdfff, 0xfffe, 0xffff, 0x10000, 0x10041, 0x10141, 0x1f600, 0x10ffff]
@@ -6650,6 +6650,191 @@ def run_scc_capi_find(c):
     if c["api"] == "find":
         return tl.unicode_find(a, b, c["start"], c["end"], c["dir"])
     return tl.unicode_count(a, b, c["start"], c["end"])
+
+
+class SccStr(str):
+    """A str subclass whose comparisons lie: PyUnicode_* never call them."""
+
+    def __eq__(self, other):
+        return True
+
+    def __ne__(self, other):
+        return True
+
+    def __lt__(self, other):
+        return True
+
+    def __gt__(self, other):
+        return True
+
+    def __hash__(self):
+        return 0
+
+
+class SccObj:
+    pass
+
+
+SCC_LONG = type("L" * 120, (), {})
+SCC_OTHER = {"int": (lambda: 7), "bytes": (lambda: b"a"), "float": (lambda: 2.5), "SccObj": SccObj,
+             "L" * 120: SCC_LONG}
+
+
+def scc_obj(rng, s, other_p=0.15):
+    if rng.random() < other_p:
+        tp = rng.choice(list(SCC_OTHER))
+        return {"k": "other", "tp": tp, "fq": tp}
+    return {"k": "str", "s": s, "tp": "SccStr" if rng.random() < 0.2 else "str"}
+
+
+def scc_build(o):
+    if o["k"] == "other":
+        return SCC_OTHER[o["tp"]]()
+    v = s_of(o["s"])
+    return SccStr(v) if o["tp"] == "SccStr" else v
+
+
+def scc_pair(rng):
+    a = scc_str(rng)
+    r = rng.random()
+    if r < 0.3:
+        b = list(a)
+    elif r < 0.5 and a:
+        b = a[:rng.randint(0, len(a))]
+    elif r < 0.7 and a:
+        b = list(a)
+        b[rng.randrange(len(b))] = rng.choice(SCC_ALPH)
+    else:
+        b = scc_str(rng)
+    return a, b
+
+
+@gen("scc", 5)
+def gen_scc_cmp(rng):
+    a, b = scc_pair(rng)
+    api = rng.choice(["compare", "equal", "equalpriv", "rich", "rich", "dunder", "contains", "contains"])
+    if api == "contains" and rng.random() < 0.5:
+        b = scc_needle(rng, a)
+    same = rng.random() < 0.15
+    oa = scc_obj(rng, a, 0 if api in ("equalpriv", "dunder") else 0.15)
+    ob = scc_obj(rng, b, 0 if api == "equalpriv" else 0.15)
+    op = rng.choice([0, 1, 2, 3, 4, 5])
+    if api == "rich" and same and rng.random() < 0.3:
+        op = rng.choice([-1, 6, 7, 2 ** 31 - 1, -2 ** 31])
+    return {"mod": "unicodeobj", "fn": "scc_cmp", "api": api, "a": oa, "b": ob, "same": same, "op": op}
+
+
+SCC_DUNDER = ["__lt__", "__le__", "__eq__", "__ne__", "__gt__", "__ge__"]
+
+
+@run("scc_cmp")
+def run_scc_cmp(c):
+    import ctypes
+    import _testlimitedcapi as tl
+    a = scc_build(c["a"])
+    b = a if c["same"] else scc_build(c["b"])
+    api = c["api"]
+    if api == "compare":
+        return tl.unicode_compare(a, b)
+    if api == "equal":
+        return tl.unicode_equal(a, b)
+    if api == "equalpriv":
+        f = ctypes.pythonapi._PyUnicode_Equal
+        f.argtypes, f.restype = [ctypes.py_object, ctypes.py_object], ctypes.c_int
+        return f(a, b)
+    if api == "contains":
+        return tl.unicode_contains(a, b)
+    if api == "dunder":
+        r = getattr(str, SCC_DUNDER[c["op"]])(a, b)
+    else:
+        r = tl.unicode_richcompare(a, b, c["op"])
+    return "NI" if r is NotImplemented else r
+
+
+def scc_cbytes(rng, s, ascii_only=False):
+    r = rng.random()
+    if r < 0.4:
+        b = [c for c in s if c < (128 if ascii_only else 256)]
+    elif r < 0.6:
+        b = [c for c in s if c < 256][:rng.randint(0, len(s))]
+    else:
+        pool = [0, 0x41, 0x61, 0x78, 0x7f] + ([] if ascii_only else [0x80, 0xe9, 0xff])
+        b = [rng.choice(pool) for _ in range(rng.randint(0, 5))]
+    if b and rng.random() < 0.2:
+        b.insert(rng.randrange(len(b) + 1), 0)
+    return b
+
+
+@gen("scc", 2)
+def gen_scc_cwa(rng):
+    s = scc_str(rng)
+    if s and rng.random() < 0.3:
+        s.insert(rng.randrange(len(s) + 1), 0)
+    return {"mod": "unicodeobj", "fn": "scc_cwa", "s": s, "cs": scc_cbytes(rng, s)}
+
+
+@run("scc_cwa")
+def run_scc_cwa(c):
+    import _testlimitedcapi as tl
+    return tl.unicode_comparewithasciistring(s_of(c["s"]), bytes(c["cs"]))
+
+
+@gen("scc", 3)
+def gen_scc_utf8(rng):
+    s = scc_str(rng)
+    if s and rng.random() < 0.2:
+        s.insert(rng.randrange(len(s) + 1), 0)
+    r = rng.random()
+    if r < 0.4:
+        b = list(s_of(s).encode("utf-8", "surrogatepass"))
+    elif r < 0.6:
+        b = list(s_of(s).encode("utf-8", "surrogatepass"))
+        if b:
+            i = rng.randrange(len(b))
+            b[i] = rng.choice([0, 0x80, 0xbf, 0xc0, 0xc3, 0xed, 0xf0, 0xff, b[i] ^ 1])
+            if rng.random() < 0.3:
+                b = b[:rng.randint(0, len(b))]
+    elif r < 0.75:
+        b = list(s_of(s).encode("utf-8", "surrogatepass")) + [rng.choice([0, 0x41, 0x80])]
+    else:
+        b = [rng.choice([0, 0x41, 0x80, 0xc3, 0xa9, 0xed, 0xa0, 0xf0, 0x9f, 0xff]) for _ in range(rng.randint(0, 8))]
+    size = None
+    if rng.random() < 0.6:
+        size = rng.choice([len(b), len(b), len(b) - 1, 0, -1, -2, -M - 1, rng.randint(0, len(b))])
+        if size == -100 or size > len(b):
+            size = len(b)
+    return {"mod": "unicodeobj", "fn": "scc_utf8", "s": s, "b": b, "size": size,
+            "cache": rng.random() < 0.5}
+
+
+@run("scc_utf8")
+def run_scc_utf8(c):
+    import ctypes
+    import _testlimitedcapi as tl
+    s = s_of(c["s"])
+    if len(s) > 1:
+        s = s[:1] + s[1:]  # a fresh object, not a cached singleton
+    if c["cache"] and not any(0xd800 <= ch <= 0xdfff for ch in c["s"]):
+        f = ctypes.pythonapi.PyUnicode_AsUTF8
+        f.argtypes, f.restype = [ctypes.py_object], ctypes.c_void_p
+        f(s)
+    if c["size"] is None:
+        return tl.unicode_equaltoutf8(s, bytes(c["b"]))
+    return tl.unicode_equaltoutf8andsize(s, bytes(c["b"]), c["size"])
+
+
+@gen("scc", 1)
+def gen_scc_eqascii(rng):
+    s = scc_str(rng)
+    return {"mod": "unicodeobj", "fn": "scc_eqascii", "s": s, "cs": scc_cbytes(rng, s, ascii_only=True)}
+
+
+@run("scc_eqascii")
+def run_scc_eqascii(c):
+    import ctypes
+    f = ctypes.pythonapi._PyUnicode_EqualToASCIIString
+    f.argtypes, f.restype = [ctypes.py_object, ctypes.c_char_p], ctypes.c_int
+    return f(s_of(c["s"]), bytes(c["cs"]))
 
 
 # ==== end scc slice ====

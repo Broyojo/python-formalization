@@ -1,0 +1,59 @@
+id: unicodeobj-compare-ascii-nul-kind
+title: "PyUnicode_CompareWithASCIIString orders a string with an embedded NUL differently by its kind"
+priority: P5
+kind: twin-mismatch
+module: unicodeobject
+files: [Objects/unicodeobject.c]
+functions: ["PyUnicode_CompareWithASCIIString"]
+summary: |
+  PyUnicode_CompareWithASCIIString has two branches. For a 1-byte string it memcmp()s the whole
+  string against the C string and breaks ties by length, which is the order by code point. For a
+  2- or 4-byte string it walks both until either holds a NUL, so a NUL inside the Python string
+  ends the comparison there, and the check after the loop then answers 1 ("uni is longer") even
+  when the C string is greater at that position. The same characters before and at the NUL
+  therefore compare differently depending on whether a later character is above U+00FF:
+  'x\0' vs "xa" gives -1, but 'x\0\u0100' vs "xa" gives 1, although 'x\0\u0100' < 'xa' in Python.
+likelihood: |
+  Very low. Callers compare against identifiers and keywords, and Python strings holding NUL are
+  rare there; only the sign of an inequality is affected (equality is still never reported for a
+  string with an embedded NUL, which is what the comment at :11158 protects).
+maybe_intended: |
+  The NUL handling of the general branch is deliberate (comment at :11158-11159) for equality;
+  the wrong sign for "less" is probably not. Report only alongside other findings.
+reproducer: |
+  import ctypes
+  f = ctypes.pythonapi.PyUnicode_CompareWithASCIIString
+  f.restype = ctypes.c_int
+  f.argtypes = [ctypes.py_object, ctypes.c_char_p]
+  a = f('x\0', b'xa')
+  b = f('x\0\u0100', b'xa')
+  c = f('x\0\U0001F600', b'xa')
+  print(a, b, c, 'x\0\u0100' < 'xa')
+  if a == -1 and b == 1 and c == 1:
+      print('REPRODUCED unicodeobj-compare-ascii-nul-kind')
+expected: |
+  -1 for all three: each string is less than "xa" by code point ('\0' < 'a').
+observed: |
+  -1 for the 1-byte string, 1 for the 2-byte and 4-byte ones.
+tested: "REPRODUCED on python3 3.15.2; REPRODUCED on main (3.16.0a2+dev); both by scripts/check_bugs.py"
+promised_by: |
+  Doc/c-api/unicode.rst:1726-1727 ("return -1, 0, 1 for less than, equal, and greater than,
+  respectively") and the function's own 1-byte branch, which orders the same inputs by code point.
+cause: |
+  Objects/unicodeobject.c:11155-11161: the loop stops at `chr == 0`, then `if (... || chr)`
+  is false but `PyUnicode_GET_LENGTH(uni) != i` is true, so it returns 1 without comparing the
+  NUL with str[i].
+possible_fix: |
+  After the loop, when i < length and str[i] != 0 (so chr == 0 stopped it), return -1; or compare
+  `chr` with `(unsigned char)str[i]` before the length check.
+lean: |
+  compareWithAsciiExact_proven states both branches exactly; compareWithAsciiOrder_refuted
+  (lean/PyLean/UnicodeObj/CompareCStr.lean) refutes the documented order.
+duplicates:
+  issues:
+    - {number: 72994, state: closed, relation: related, reason: "made the function never fail; not the NUL order"}
+    - {number: 53007, state: closed, relation: unrelated, reason: "name mangling"}
+  queries: ["PyUnicode_CompareWithASCIIString", "CompareWithASCIIString null character",
+            "CompareWithASCIIString embedded NUL", "CompareWithASCIIString kind",
+            "compare ascii string NUL unicode"]
+  bugforge: "no match in vendor/bugforge-results/README.md"

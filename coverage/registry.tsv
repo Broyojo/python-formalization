@@ -3183,6 +3183,16 @@ unicodeobj-srch-count-impl-exact	proven	Objects/unicodeobject.c	unicode_count_im
 unicodeobj-srch-pyunicode-find-exact	proven	Objects/unicodeobject.c	PyUnicode_Find
 unicodeobj-srch-pyunicode-count-exact	proven	Objects/unicodeobject.c	PyUnicode_Count
 unicodeobj-srch-anylib-exact	proven	Objects/unicodeobject.c	anylib_find,anylib_count
+unicodeobj-cmp-unicode-compare-exact	proven	Objects/unicodeobject.c	unicode_compare
+unicodeobj-cmp-equal-priv-exact	proven	Objects/unicodeobject.c	_PyUnicode_Equal
+unicodeobj-cmp-pyunicode-equal-exact	proven	Objects/unicodeobject.c	PyUnicode_Equal
+unicodeobj-cmp-pyunicode-compare-exact	proven	Objects/unicodeobject.c	PyUnicode_Compare
+unicodeobj-cmp-richcompare-exact	proven	Objects/unicodeobject.c	PyUnicode_RichCompare
+unicodeobj-cmp-contains-exact	proven	Objects/unicodeobject.c	PyUnicode_Contains
+unicodeobj-cmp-equal-ascii-exact	proven	Objects/unicodeobject.c	_PyUnicode_EqualToASCIIString
+unicodeobj-cmp-compare-ascii-exact	proven	Objects/unicodeobject.c	PyUnicode_CompareWithASCIIString
+unicodeobj-cmp-compare-ascii-order	refuted	Objects/unicodeobject.c	PyUnicode_CompareWithASCIIString
+unicodeobj-cmp-equal-utf8-exact	open	Objects/unicodeobject.c	PyUnicode_EqualToUTF8AndSize,PyUnicode_EqualToUTF8
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked

@@ -237,16 +237,16 @@ Objects/unicodeobject.c	10883	10889	unicode_capitalize_impl	unicode_capitalize_i
 Objects/unicodeobject.c	10898	10904	unicode_casefold_impl	unicode_casefold_impl(PyObject *self) /*[clinic end generated code: output=0120daf657ca40af input=384d66cc2ae30daf]*/	modelled	unicodeobj-meth-case-doc	
 Objects/unicodeobject.c	10910	10927	convert_uc	convert_uc(PyObject *obj, void *addr)	modelled	unicodeobj-meth-pad-args	
 Objects/unicodeobject.c	10943	10955	unicode_center_impl	unicode_center_impl(PyObject *self, Py_ssize_t width, Py_UCS4 fillchar) /*[clinic end generated code: output=420c8859effc7c0c input=df91017dfd186a78]*/	modelled	unicodeobj-meth-pad-args,unicodeobj-meth-pad-doc	
-Objects/unicodeobject.c	10960	11073	unicode_compare	unicode_compare(PyObject *str1, PyObject *str2)	todo		
-Objects/unicodeobject.c	11077	11085	_PyUnicode_Equal	_PyUnicode_Equal(PyObject *str1, PyObject *str2)	todo		
-Objects/unicodeobject.c	11089	11103	PyUnicode_Equal	PyUnicode_Equal(PyObject *str1, PyObject *str2)	todo		
-Objects/unicodeobject.c	11107	11121	PyUnicode_Compare	PyUnicode_Compare(PyObject *left, PyObject *right)	todo		
-Objects/unicodeobject.c	11124	11166	PyUnicode_CompareWithASCIIString	PyUnicode_CompareWithASCIIString(PyObject* uni, const char* str)	todo		
+Objects/unicodeobject.c	10960	11073	unicode_compare	unicode_compare(PyObject *str1, PyObject *str2)	todo		awaiting re-review: unicodeobj-cmp-unicode-compare-exact
+Objects/unicodeobject.c	11077	11085	_PyUnicode_Equal	_PyUnicode_Equal(PyObject *str1, PyObject *str2)	todo		awaiting re-review: unicodeobj-cmp-equal-priv-exact
+Objects/unicodeobject.c	11089	11103	PyUnicode_Equal	PyUnicode_Equal(PyObject *str1, PyObject *str2)	todo		awaiting re-review: unicodeobj-cmp-pyunicode-equal-exact
+Objects/unicodeobject.c	11107	11121	PyUnicode_Compare	PyUnicode_Compare(PyObject *left, PyObject *right)	todo		awaiting re-review: unicodeobj-cmp-pyunicode-compare-exact
+Objects/unicodeobject.c	11124	11166	PyUnicode_CompareWithASCIIString	PyUnicode_CompareWithASCIIString(PyObject* uni, const char* str)	todo		awaiting re-review: unicodeobj-cmp-compare-ascii-exact, unicodeobj-cmp-compare-ascii-order
 Objects/unicodeobject.c	11169	11172	PyUnicode_EqualToUTF8	PyUnicode_EqualToUTF8(PyObject *unicode, const char *str)	todo		
 Objects/unicodeobject.c	11175	11242	PyUnicode_EqualToUTF8AndSize	PyUnicode_EqualToUTF8AndSize(PyObject *unicode, const char *str, Py_ssize_t size)	todo		
-Objects/unicodeobject.c	11245	11260	_PyUnicode_EqualToASCIIString	_PyUnicode_EqualToASCIIString(PyObject *unicode, const char *str)	todo		
-Objects/unicodeobject.c	11263	11295	PyUnicode_RichCompare	PyUnicode_RichCompare(PyObject *left, PyObject *right, int op)	todo		
-Objects/unicodeobject.c	11298	11354	PyUnicode_Contains	PyUnicode_Contains(PyObject *str, PyObject *substr)	todo		
+Objects/unicodeobject.c	11245	11260	_PyUnicode_EqualToASCIIString	_PyUnicode_EqualToASCIIString(PyObject *unicode, const char *str)	todo		awaiting re-review: unicodeobj-cmp-equal-ascii-exact
+Objects/unicodeobject.c	11263	11295	PyUnicode_RichCompare	PyUnicode_RichCompare(PyObject *left, PyObject *right, int op)	todo		awaiting re-review: unicodeobj-cmp-richcompare-exact
+Objects/unicodeobject.c	11298	11354	PyUnicode_Contains	PyUnicode_Contains(PyObject *str, PyObject *substr)	todo		awaiting re-review: unicodeobj-cmp-contains-exact
 Objects/unicodeobject.c	11359	11405	PyUnicode_Concat	PyUnicode_Concat(PyObject *left, PyObject *right)	todo		changed-in-3.15:
 Objects/unicodeobject.c	11408	11482	PyUnicode_Append	PyUnicode_Append(PyObject **p_left, PyObject *right)	todo		changed-in-3.15:
 Objects/unicodeobject.c	11485	11489	PyUnicode_AppendAndDel	PyUnicode_AppendAndDel(PyObject **pleft, PyObject *right)	todo		
