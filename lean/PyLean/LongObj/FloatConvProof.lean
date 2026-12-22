@@ -494,4 +494,131 @@ theorem frexp_spec (a : Int) (ha : a ≠ 0) :
     · simp only [hs, decide_true, ↓reduceIte]; exact neg_hasVal hdiv
     · simp only [hs, decide_false, ↓reduceIte, Bool.false_eq_true]; exact hdiv
 
+/-! ## `PyLong_AsDouble` and `long_float` -/
+
+theorem ofInt_encode {a : Int} (ha : a ≠ 0) :
+    F64.ofInt a = F64.ofBits (binary64.encode (decide (a < 0)) (roundPos binary64 a.natAbs 1)) := by
+  unfold F64.ofInt
+  have h : (a : Rat) ≠ 0 := by
+    intro h0; apply ha; exact_mod_cast h0
+  rw [F64.ofRat_of_ne h, Rat.num_intCast, Rat.den_intCast]
+  have : decide ((a : Rat) < 0) = decide (a < 0) := by
+    simp only [decide_eq_decide]; exact_mod_cast Iff.rfl
+  rw [this]
+
+theorem roundPos_int {n : Nat} (hn : 0 < n) :
+    roundPos binary64 n 1 =
+      if rnd n = 2 ^ 53 then
+        (if 1023 < ((Nat.log2 n + 1 : Nat) : Int) - 53 + 1 + 52 then none
+         else some (2 ^ 52, ((Nat.log2 n + 1 : Nat) : Int) - 53 + 1))
+      else
+        (if 1023 < ((Nat.log2 n + 1 : Nat) : Int) - 53 + 52 then none
+         else some (rnd n, ((Nat.log2 n + 1 : Nat) : Int) - 53)) := by
+  unfold roundPos
+  rw [roundExp_int hn]
+  show (if (1023 : Int) < (if rnd n = 2 ^ 53 then ((2 ^ 52, ((Nat.log2 n + 1 : Nat) : Int) - 53 + 1) : Nat × Int)
+      else (rnd n, ((Nat.log2 n + 1 : Nat) : Int) - 53)).2 + ((52 : Nat) : Int) then none
+    else some (if rnd n = 2 ^ 53 then ((2 ^ 52, ((Nat.log2 n + 1 : Nat) : Int) - 53 + 1) : Nat × Int)
+      else (rnd n, ((Nat.log2 n + 1 : Nat) : Int) - 53))) = _
+  split <;> simp_all
+
+theorem ldexp_val {x : F64} {q : Rat} (hx : HasVal x q) (hq : q ≠ 0) {n : Nat} (hn : n ≤ 2200) :
+    F64.ldexp x (n : Int) = F64.ofRat (q * pw (n : Int)) := by
+  obtain ⟨hf, rfl⟩ := hx
+  have hz : x.isZero = false := by
+    cases h : x.isZero
+    · rfl
+    · exact absurd (F64.toRat_of_isZero h) hq
+  have h1 : ¬ (2200 < (n : Int)) := by omega
+  have h2 : ¬ ((n : Int) < -2200) := by omega
+  simp only [F64.ldexp, hf, hz, Bool.not_true, Bool.or_false, Bool.false_eq_true, ↓reduceIte, h1, h2,
+    dyadic_eq]
+  rw [show ((1 : Nat) : Rat) = 1 from rfl, Rat.one_mul]
+
+/-- The rounded datum: the finite encoding of `(m, e)` is what `ofRat` of its value gives. -/
+theorem ofRat_decoded {neg : Bool} {m : Nat} {e : Int} (h1 : m < 2 ^ 53) (h2 : -1074 ≤ e)
+    (h3 : 2 ^ 52 ≤ m) (h4 : e ≤ 971) :
+    F64.ofRat (if neg then -((m : Rat) * pw e) else (m : Rat) * pw e) =
+      F64.ofBits (binary64.encode neg (some (m, e))) ∧
+    (F64.ofBits (binary64.encode neg (some (m, e)))).isInf = false := by
+  have hd := F64.encode_decode neg h1 h2 (Or.inl h3) h4
+  have hz : (F64.ofBits (binary64.encode neg (some (m, e)))).isZero = false := by
+    cases h : (F64.ofBits (binary64.encode neg (some (m, e)))).isZero
+    · rfl
+    · have := F64.mant_eq_zero_of_zero h; rw [hd.mant] at this; omega
+  refine ⟨?_, F64.isInf_false_of_finite hd.finite⟩
+  rw [← F64.toRat_decoded hd]
+  exact F64.ofRat_toRat hd.finite hz
+
+theorem pw_mul_pw (a b : Int) : pw a * pw b = pw (a + b) := (pw_add a b).symm
+
+theorem asDouble_int (a : Int) : asDouble (.int (Long.ofInt a)) = Binary64.PyLong_AsDouble a := by
+  unfold asDouble Binary64.PyLong_AsDouble
+  by_cases hc : a.natAbs < 2 ^ 30
+  · have h1 : (Long.ofInt a).isCompact = true := by rw [Long.isCompact_ofInt]; simp [hc]
+    have hv := ofInt_hasVal (n := a) (by omega)
+    simp only [h1, ↓reduceIte, Long.medium_ofInt hc, cdbl, F64.isInf_false_of_finite hv.1,
+      Bool.false_eq_true]
+  · have h1 : (Long.ofInt a).isCompact = false := by rw [Long.isCompact_ofInt]; simp [hc]
+    have ha : a ≠ 0 := by omega
+    have hn : 0 < a.natAbs := by omega
+    obtain ⟨he, hx⟩ := frexp_spec a ha
+    obtain ⟨hR1, hR2⟩ := rnd_bounds hn
+    have hlog : 30 ≤ Nat.log2 a.natAbs := by
+      have : ¬ Nat.log2 a.natAbs < 30 := fun h => hc ((Nat.log2_lt (by omega)).1 h)
+      omega
+    simp only [h1, Bool.false_eq_true, ↓reduceIte]
+    generalize frexp (Long.ofInt a) = p at he hx
+    obtain ⟨x, e⟩ := p
+    simp only at he hx ⊢
+    rw [ofInt_encode ha, roundPos_int hn]
+    generalize Nat.log2 a.natAbs = L at *
+    by_cases hr : rnd a.natAbs = 2 ^ 53
+    · simp only [hr, ↓reduceIte] at he hx ⊢
+      subst he
+      by_cases hov : L + 2 > 1024
+      · have : (1023 : Int) < ((L + 1 : Nat) : Int) - 53 + 1 + 52 := by omega
+        simp only [hov, ↓reduceIte, this, F64.encode_none, F64.inf_isInf]
+      · have : ¬ (1023 : Int) < ((L + 1 : Nat) : Int) - 53 + 1 + 52 := by omega
+        simp only [hov, ↓reduceIte, this]
+        obtain ⟨hq, hinf⟩ := ofRat_decoded (neg := decide (a < 0)) (m := 2 ^ 52)
+          (e := ((L + 1 : Nat) : Int) - 53 + 1) (by decide) (by omega) (by omega) (by omega)
+        rw [hinf]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        have hq0 : (if a < 0 then -((1 : Nat) * pw (-1)) else ((1 : Nat) : Rat) * pw (-1)) ≠ 0 := by
+          have := pw_pos (-1); split <;> simp <;> grind
+        rw [ldexp_val hx hq0 (n := L + 2) (by omega), ← hq]
+        have hv : ((1 : Nat) : Rat) * pw (-1) * pw ((L + 2 : Nat) : Int) =
+            ((2 ^ 52 : Nat) : Rat) * pw (((L + 1 : Nat) : Int) - 53 + 1) := by
+          rw [show (2 ^ 52 : Nat) = 2 ^ (52 : Nat) from rfl, ← pw_natCast, pw_mul_pw,
+            show ((1 : Nat) : Rat) = 1 from rfl, Rat.one_mul, pw_mul_pw]
+          congr 1; omega
+        congr 1
+        by_cases hs : a < 0
+        · simp only [hs, decide_true, ↓reduceIte]; rw [← hv]; grind
+        · simp only [hs, decide_false, ↓reduceIte, Bool.false_eq_true]; rw [hv]
+    · simp only [hr, ↓reduceIte] at he hx ⊢
+      subst he
+      by_cases hov : L + 1 > 1024
+      · have : (1023 : Int) < ((L + 1 : Nat) : Int) - 53 + 52 := by omega
+        simp only [hov, ↓reduceIte, this, F64.encode_none, F64.inf_isInf]
+      · have : ¬ (1023 : Int) < ((L + 1 : Nat) : Int) - 53 + 52 := by omega
+        simp only [hov, ↓reduceIte, this]
+        obtain ⟨hq, hinf⟩ := ofRat_decoded (neg := decide (a < 0)) (m := rnd a.natAbs)
+          (e := ((L + 1 : Nat) : Int) - 53) (by omega) (by omega) hR1 (by omega)
+        rw [hinf]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        have hR0 : (0 : Rat) < (rnd a.natAbs : Rat) := natCast_pos' (by omega)
+        have hq0 : (if a < 0 then -((rnd a.natAbs : Rat) * pw (-53)) else (rnd a.natAbs : Rat) * pw (-53)) ≠ 0 := by
+          have := Rat.mul_pos hR0 (pw_pos (-53)); split <;> grind
+        rw [ldexp_val hx hq0 (n := L + 1) (by omega), ← hq]
+        have hv : (rnd a.natAbs : Rat) * pw (-53) * pw ((L + 1 : Nat) : Int) =
+            (rnd a.natAbs : Rat) * pw (((L + 1 : Nat) : Int) - 53) := by
+          rw [Rat.mul_assoc, pw_mul_pw]; congr 2
+        congr 1
+        by_cases hs : a < 0
+        · simp only [hs, decide_true, ↓reduceIte]; rw [← hv]; grind
+        · simp only [hs, decide_false, ↓reduceIte, Bool.false_eq_true]; rw [hv]
+
+
 end PyLean.LongObj.FloatConv
