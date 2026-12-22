@@ -3207,6 +3207,9 @@ unicodeobj-rtx-isspace-doc	proven	Objects/unicodeobject.c	unicode_isspace_impl
 unicodeobj-rtx-isalpha-doc	proven	Objects/unicodeobject.c	unicode_isalpha_impl
 unicodeobj-rtx-isalnum-doc	proven	Objects/unicodeobject.c	unicode_isalnum_impl
 unicodeobj-rtx-istitle-doc	proven	Objects/unicodeobject.c	unicode_istitle_impl
+unicodeobj-jrs-join-exact	proven	Objects/unicodeobject.c	unicode_join
+unicodeobj-jrs-replace-exact	proven	Objects/unicodeobject.c	unicode_replace_impl
+unicodeobj-jrs-capi-replace-exact	proven	Objects/unicodeobject.c	PyUnicode_Replace
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
