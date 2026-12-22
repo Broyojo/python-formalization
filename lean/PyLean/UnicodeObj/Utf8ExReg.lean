@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.UnicodeObj.Utf8Ex
+import PyLean.UnicodeObj.Utf8ExPass
 import PyLean.UnicodeObj.Utf8Count
 import PyLean.UnicodeObj.WideWrap
 import PyLean.UnicodeObj.CharmapNone
@@ -18,16 +19,22 @@ def utf8ExEntries : List Entry := [
   { id := "unicodeobj-utf8ex-decode", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_Py_DecodeUTF8Ex", "_Py_DecodeUTF8_surrogateescape"]
     statement := "For every byte string: _Py_DecodeUTF8Ex returns -3 for an error handler other than strict, surrogateescape and surrogatepass, and -1 above PY_SSIZE_T_MAX/sizeof(wchar_t) - 1 bytes; with strict it returns the decoded longest prefix that is UTF-8 (Table 3-6) of scalar values when that is all, and otherwise -2 with *wlen the byte offset where the rest starts and *reason what Table 3-7 says there (invalid start byte, invalid continuation byte, unexpected end of data); with surrogateescape, and through _Py_DecodeUTF8_surrogateescape, it returns exactly what bytes.decode('utf-8', 'surrogateescape') returns (the wrapper NULL with *wlen = (size_t)-1 above the size limit)."
-    source := "The Unicode Standard §3.9 Table 3-6, Table 3-7, D93b; PEP 383 (surrogateescape); the function's comment at unicodeobject.c:5455-5466; twin: unicode_decode_utf8_impl"
+    source := "The Unicode Standard §3.9 Table 3-6, Table 3-7, D93b; PEP 383 (surrogateescape); the function's comment at unicodeobject.c:5456-5467; callers: _Py_DecodeLocaleEx (Python/fileutils.c:623-662), Modules/getpath.c:390; twin: unicode_decode_utf8_impl"
     status := .proven, prop := ``PyDecodeUtf8ExSpec, thm := some ``pyDecodeUtf8ExSpec_proven
     notes := "Scope: SIZEOF_WCHAR_T == 4 (the 2-byte wchar_t surrogate-pair branch is not compiled there); PyMem_RawMalloc failure is not modelled. Wrong functions rejected on 3.15.2 and by the theorem: reporting 'invalid continuation byte' for a truncated sequence (b'abc\\xe0\\xa0' gives pos=3, 'unexpected end of data'); *wlen at the failing continuation byte instead of the start (b'\\xe0\\x80\\x80' gives pos=0); escaping the whole maximal subpart as one character or dropping it under surrogateescape (b'\\xe0\\xa0' gives '\\udce0\\udca0'); refusing surrogateescape with -3. Difftest difftest/unicodeobj_cdecode_diff.py (fn u8x_ex, through _testinternalcapi.DecodeLocaleEx under -X utf8, inputs without NUL): 3 seeds x 17000 cases, 100%." },
+  { id := "unicodeobj-utf8ex-surrogatepass", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["_Py_DecodeUTF8Ex"]
+    statement := "For every byte string within the size limit, _Py_DecodeUTF8Ex with surrogatepass splits the input left to right into pieces that are either the Table 3-6 encoding of a scalar value or three bytes E0..EF 80..BF 80..BF, and stops at the first byte where neither starts; it returns the pieces' values (a triple x0 x1 x2 giving (x0 - 0xE0) * 4096 + (x1 - 0x80) * 64 + (x2 - 0x80)) when nothing is left, and otherwise -2 with *wlen the offset of the rest and *reason what Table 3-7 says there. In particular every three-byte input with lead byte E0..EF and two continuation bytes decodes to that one code point: the well-formed sequences, the encoded surrogates ED A0..BF xx and the overlong E0 80..9F xx alike."
+    source := "unicodeobject.c:5533-5543 (the comment 'Is it a valid three-byte code?', the bit test :5534-5538 and the value :5540); The Unicode Standard §3.9 Table 3-6, Table 3-7; the function's comment at unicodeobject.c:5456-5467"
+    status := .proven, prop := ``Utf8ExSurrogatepassSpec, thm := some ``utf8ExSurrogatepassSpec_proven
+    notes := "Answers the review (the surrogatepass branch was pinned only by the refutation's one input). loose3 states the C bit test and value in byte-range arithmetic, with no bit operations; spCond_eq/spVal_eq prove the C expressions equal to it for bytes. Wrong functions rejected by the theorem and on 3.15.2 (difftest): dropping the (s[0] & 0x0f) << 12 term (ED A0 80 must give U+D800, not 0x800); accepting only lead byte E0 (ED A0 80 must not be -2); accepting only surrogates, the fix proposed in the bug record (E0 81 81 gives 'A' on 3.15.2); a two-byte step (consuming s += 2). Scope: SIZEOF_WCHAR_T == 4, as for unicodeobj-utf8ex-decode. Difftest fn u8x_ex with generator gen_sp3 (every lead byte E0..EF, boundary and random continuation bytes, alone and between other pieces) in difftest/unicodeobj_cdecode_diff.py: 3 seeds x 17000 cases, 100%." },
   { id := "unicodeobj-utf8ex-surrogatepass-twin", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_Py_DecodeUTF8Ex"]
     statement := "Wherever _Py_DecodeUTF8Ex with surrogatepass succeeds, bytes.decode('utf-8', 'surrogatepass') succeeds with the same text."
     source := "Twin: the surrogatepass handler of Python/codecs.c and the encoder twin _Py_EncodeUTF8Ex let only surrogates through; RFC 3629 §3 (no overlong forms)"
     status := .refuted, prop := ``Utf8ExSurrogatepassTwin, thm := some ``utf8ExSurrogatepassTwin_refuted
     bug := some "unicodeobj-utf8ex-surrogatepass-overlong"
-    notes := "The three-byte test at unicodeobject.c:5534-5543 checks only the bit pattern, so the overlong E0 80..9F xx that utf8_decode refused are decoded: E0 81 81 gives 'A', E0 80 80 gives NUL, where the codec raises UnicodeDecodeError. Reproduces on 3.15.2 and main." },
+    notes := "The three-byte test at unicodeobject.c:5534-5538 checks only the bit pattern, so the overlong E0 80..9F xx that utf8_decode refused are decoded: E0 81 81 gives 'A', E0 80 80 gives NUL, where the codec raises UnicodeDecodeError. Reproduces on 3.15.2 and main." },
   { id := "unicodeobj-utf8-count-codepoints", pyFile := "Objects/unicodeobject.c"
     pyFns := ["utf8_count_codepoints", "scalar_utf8_start_char", "vector_utf8_start_chars"]
     statement := "For every byte string and every address of its first byte, utf8_count_codepoints (alignment loop, word loop in chunks of 255 words with vector_utf8_start_chars and the horizontal lane sum, byte tail with scalar_utf8_start_char) returns the number of bytes that are not continuation bytes (0xxxxxxx or 11xxxxxx); for UTF-8 of scalar values that is the number of code points, the size unicode_decode_utf8 allocates before utf8_decode writes into it unchecked."

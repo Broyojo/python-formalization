@@ -22,7 +22,7 @@ def errorsOf (s : String) : ExErrors :=
   | _ => .other
 
 /-- What `_testinternalcapi.DecodeLocaleEx(b, 0, errors)` makes of each return value
-(Modules/_testinternalcapi.c:1086-1131). -/
+(Modules/_testinternalcapi.c:1086-1125). -/
 def encEx : Option ExRes → Except String Json
   | none => throw "fuel"
   | some (.ok w) => return Json.mkObj [("ok", toJson w)]

@@ -81,6 +81,21 @@ def gen_ex(rng):
     return {"mod": "unicodeobj", "fn": "u8x_ex", "b": list(b), "errors": rng.choice(ERRORS)}
 
 
+def gen_sp3(rng):
+    """The surrogatepass three-byte branch (unicodeobject.c:5534-5543): every lead byte E0..EF with
+    two continuation bytes (boundaries and random), alone or between other pieces."""
+    x0 = rng.randint(0xE0, 0xEF)
+    cont = [0x80, 0x81, 0x9F, 0xA0, 0xBF]
+    x1 = rng.choice(cont) if rng.random() < 0.5 else rng.randint(0x80, 0xBF)
+    x2 = rng.choice(cont) if rng.random() < 0.5 else rng.randint(0x80, 0xBF)
+    b = bytes([x0, x1, x2])
+    if rng.random() < 0.4:
+        b = b"".join(piece(rng) for _ in range(rng.randint(0, 2))) + b + \
+            b"".join(piece(rng) for _ in range(rng.randint(0, 2)))
+    b = b.replace(b"\x00", b"\x01")
+    return {"mod": "unicodeobj", "fn": "u8x_ex", "b": list(b), "errors": "surrogatepass"}
+
+
 def gen_count(rng):
     parts = []
     n = rng.choice([0, 1, 3, 7, 8, 9, 20, 300, 2040, 2041, 2047, 2048, 4100])
@@ -147,7 +162,7 @@ def gen_cm_none(rng):
 
 def gen_case(rng):
     r = rng.random()
-    return (gen_ex(rng) if r < 0.5 else gen_count(rng) if r < 0.6 else gen_wide(rng) if r < 0.8
+    return (gen_ex(rng) if r < 0.4 else gen_sp3(rng) if r < 0.5 else gen_count(rng) if r < 0.6 else gen_wide(rng) if r < 0.8
             else gen_cm_none(rng))
 
 

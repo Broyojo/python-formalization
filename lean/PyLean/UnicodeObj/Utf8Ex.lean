@@ -2,9 +2,13 @@ import PyLean.UnicodeObj.CodecUtf8Dec
 
 /-!
 `_Py_DecodeUTF8Ex` (Objects/unicodeobject.c:5469-5574) and `_Py_DecodeUTF8_surrogateescape`
-(:5578-5594), CPython 3.15.2: the UTF-8 decoder to `wchar_t` used before the codec machinery is
-ready and for the locale and filesystem encodings in UTF-8 mode (`_Py_DecodeLocaleEx`,
-Python/fileutils.c:623-660; `_testinternalcapi.DecodeLocaleEx` reaches it under `-X utf8`).
+(:5578-5594), CPython 3.15.2: the UTF-8 decoder to `wchar_t` that needs no codec machinery.
+`_Py_DecodeLocaleEx` (Python/fileutils.c:623-662) calls it with `current_locale` set only under
+`_Py_FORCE_UTF8_LOCALE` (Android, VxWorks: :627-630) and otherwise under
+`_Py_FORCE_UTF8_FS_ENCODING` (also macOS: :636-638), in UTF-8 mode, or on Windows without the
+legacy filesystem encoding (:640-647); Python/initconfig.c:4318 calls it with strict and
+Modules/getpath.c:390 through `_Py_DecodeUTF8_surrogateescape`. `_testinternalcapi.DecodeLocaleEx`
+(current_locale 0) reaches it under `-X utf8`.
 
 The build has `SIZEOF_WCHAR_T == 4` (Linux, macOS): `ucs4lib_utf8_decode` (`utf8Step`, the same
 model of Objects/stringlib/codecs.h:22-252 the UTF-8 codec rows use) never returns a character
@@ -376,7 +380,7 @@ theorem pyDecodeUtf8ExSpec_proven : PyDecodeUtf8ExSpec := by
     · simp only [pyDecodeUtf8Surrogateescape, pyDecodeUtf8Ex, Nat.not_lt.2 hsmall, if_false, e2]
 
 /-- `_Py_DecodeUTF8Ex` with surrogatepass agrees with `bytes.decode('utf-8', 'surrogatepass')`
-wherever it succeeds. Refuted: the three-byte test at :5534-5543 checks only the bit patterns
+wherever it succeeds. Refuted: the three-byte test at :5534-5538 (branch :5534-5543) checks only the bit patterns
 `1110xxxx 10xxxxxx 10xxxxxx`, so it also accepts the overlong forms `E0 80..9F xx` that
 `utf8_decode` refused, and decodes `E0 81 81` to 'A' and `E0 80 80` to NUL, where the codec's
 surrogatepass handler (Python/codecs.c, which checks for a surrogate) raises. -/

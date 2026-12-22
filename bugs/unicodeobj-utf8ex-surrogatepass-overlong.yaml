@@ -6,21 +6,34 @@ module: unicodeobject
 files: [Objects/unicodeobject.c, Python/fileutils.c]
 functions: ["_Py_DecodeUTF8Ex"]
 summary: |
-  _Py_DecodeUTF8Ex, the UTF-8 decoder behind _Py_DecodeLocaleEx in UTF-8 mode (and the locale
-  decoder on macOS, and the filesystem decoder before the codecs are ready on Windows, whose
-  filesystem error handler is surrogatepass), handles surrogatepass by re-reading the three bytes
-  that utf8_decode refused and accepting them whenever they have the bit pattern 1110xxxx 10xxxxxx
-  10xxxxxx. That pattern is also matched by the overlong forms E0 80..9F xx, which utf8_decode
-  refused precisely because they are overlong. So E0 81 81 decodes to 'A' and E0 80 80 to U+0000,
-  where bytes.decode('utf-8', 'surrogatepass') raises UnicodeDecodeError (Python/codecs.c only lets
+  _Py_DecodeUTF8Ex, the UTF-8 decoder that _Py_DecodeLocaleEx (Python/fileutils.c:623-662) uses
+  when the locale or filesystem encoding is UTF-8 by construction, handles surrogatepass by
+  re-reading the three bytes that utf8_decode refused and accepting them whenever they have the
+  bit pattern 1110xxxx 10xxxxxx 10xxxxxx (Objects/unicodeobject.c:5534-5538). That pattern is also
+  matched by the overlong forms E0 80..9F xx, which utf8_decode refused precisely because they are
+  overlong. So E0 81 81 decodes to 'A' and E0 80 80 to U+0000, where
+  bytes.decode('utf-8', 'surrogatepass') raises UnicodeDecodeError (Python/codecs.c only lets
   surrogatepass decode a surrogate). An overlong NUL inside a C string is the classic way to smuggle
   a NUL or a '/' past a check on the bytes.
 likelihood: |
-  Low. Reached from Python only through _testinternalcapi under -X utf8, from the C API
-  (PyUnicode_DecodeLocale(s, "surrogatepass") on macOS, Py_DecodeLocale-family callers passing
-  _Py_ERROR_SURROGATEPASS), and on Windows during startup when argv or paths are decoded before the
-  codec machinery is initialised (PyUnicode_DecodeFSDefaultAndSize's last branch with
-  filesystem_errors = surrogatepass).
+  Low. The function is reached with surrogatepass only through _Py_DecodeLocaleEx, in these cases
+  (3.15.2 source):
+  - current_locale != 0 (PyUnicode_DecodeLocale, PyUnicode_DecodeLocaleAndSize, via
+    unicode_decode_locale(..., 1), Objects/unicodeobject.c:4003-4016): only under
+    _Py_FORCE_UTF8_LOCALE, i.e. Android and VxWorks (fileutils.c:627-630, Include/pyport.h:505-510).
+    On Linux, macOS and Windows these go to decode_current_locale (mbstowcs) instead.
+  - current_locale == 0: always under _Py_FORCE_UTF8_FS_ENCODING (macOS, Android, VxWorks;
+    fileutils.c:636-638, pyport.h:512-517), and otherwise in UTF-8 mode (-X utf8) or on Windows
+    without the legacy filesystem encoding (fileutils.c:640-647). The callers with
+    current_locale == 0 that can pass surrogatepass are unicode_decode_locale(..., 0) from the last
+    branch of PyUnicode_DecodeFSDefaultAndSize (unicodeobject.c:4043-4056), taken only before
+    _PyUnicode_InitEncodings and only where _Py_FORCE_UTF8_FS_ENCODING is not defined (so Linux in
+    UTF-8 mode and Windows, whose default filesystem_errors is surrogatepass,
+    Python/initconfig.c:2796-2834), and _testinternalcapi.DecodeLocaleEx (Modules/_testinternalcapi.c:1086-1125,
+    the reproducer's route: on macOS directly, elsewhere under -X utf8). Py_DecodeLocale passes
+    surrogateescape, Python/initconfig.c:4318 strict and Modules/getpath.c:390 surrogateescape, so
+    they never take this branch.
+  No ordinary Python-level call reaches it.
 maybe_intended: |
   Unlikely: the comment says "Is it a valid three-byte code?", and the encoder twin _Py_EncodeUTF8Ex
   only lets surrogates through for surrogatepass. The check was meant to pass encoded surrogates
@@ -57,7 +70,7 @@ promised_by: |
   encoder twin _Py_EncodeUTF8Ex both restrict surrogatepass to surrogate code points; RFC 3629
   section 3 forbids decoding overlong forms.
 cause: |
-  Objects/unicodeobject.c:5534-5543: the three-byte test checks only the bit pattern of s[0..2] and
+  Objects/unicodeobject.c:5534-5538: the three-byte test checks only the bit pattern of s[0..2] and
   not that the decoded value is a surrogate (Py_UNICODE_IS_SURROGATE(ch)), so overlong E0 80..9F xx
   pass.
 possible_fix: |
@@ -65,11 +78,18 @@ possible_fix: |
   through to the decode error.
 lean: |
   Refuted by utf8ExSurrogatepassTwin_refuted (lean/PyLean/UnicodeObj/Utf8Ex.lean), counterexample
-  E0 81 81.
+  E0 81 81. What the branch does for every input is proven in utf8ExSurrogatepassSpec_proven
+  (lean/PyLean/UnicodeObj/Utf8ExPass.lean): every E0..EF 80..BF 80..BF triple is accepted with
+  value (x0 - 0xE0) * 4096 + (x1 - 0x80) * 64 + (x2 - 0x80).
 duplicates:
   issues: []
   queries: ["_Py_DecodeUTF8Ex surrogatepass", "DecodeUTF8Ex overlong", "surrogatepass overlong utf-8",
             "DecodeLocale surrogatepass", "utf8 mode surrogatepass decode", "_Py_DecodeLocaleEx",
             "surrogatepass overlong", "utf8 decode surrogatepass overlong", "DecodeFSDefault surrogatepass",
             "PEP 529 surrogatepass overlong", "fileutils utf8 decoder surrogatepass", "surrogatepass (30 most relevant titles read)"]
+  reviewer_queries: ["surrogatepass overlong", "_Py_DecodeUTF8Ex", "DecodeLocale surrogatepass",
+            "DecodeUTF8Ex surrogatepass", "overlong utf-8 locale decode", "surrogatepass three-byte decode",
+            "Py_DecodeLocale overlong", "surrogatepass utf-8 overlong", "surrogatepass decoder accepts",
+            "fileutils surrogatepass"]
+  reviewer_result: "gh search issues --repo python/cpython, unquoted: no duplicate (gh-78109, gh-91421, gh-80064 are unrelated)"
   bugforge: "no match in vendor/bugforge-results/README.md (no DecodeUTF8Ex, DecodeLocale, surrogatepass or overlong entry)"
