@@ -1,20 +1,20 @@
 file	line	endline	name	signature	status	entry	note
-Objects/abstract.c	24	28	type_error	type_error(const char *msg, PyObject *obj)	todo		awaiting re-review: abstract-type-error-exact
-Objects/abstract.c	31	39	null_error	null_error(void)	todo		awaiting re-review: abstract-null-error-exact
-Objects/abstract.c	44	54	PyObject_Type	PyObject_Type(PyObject *o)	todo		awaiting re-review: abstract-object-type-exact
+Objects/abstract.c	24	28	type_error	type_error(const char *msg, PyObject *obj)	modelled	abstract-type-error-exact	
+Objects/abstract.c	31	39	null_error	null_error(void)	modelled	abstract-null-error-exact	
+Objects/abstract.c	44	54	PyObject_Type	PyObject_Type(PyObject *o)	modelled	abstract-object-type-exact	
 Objects/abstract.c	57	72	PyObject_Size	PyObject_Size(PyObject *o)	modelled	typeobj-size-order	
 Objects/abstract.c	76	79	PyObject_Length	PyObject_Length(PyObject *o)	excluded		no-behaviour: same function as its PyObject_Size or PySequence_Size target, an ABI alias
 Objects/abstract.c	83	86	_PyObject_HasLen	_PyObject_HasLen(PyObject *o) {	modelled	abstract-length-hint-exact	
 Objects/abstract.c	95	152	PyObject_LengthHint	PyObject_LengthHint(PyObject *o, Py_ssize_t defaultvalue)	modelled	abstract-length-hint-exact	
 Objects/abstract.c	155	206	PyObject_GetItem	PyObject_GetItem(PyObject *o, PyObject *key)	modelled	abstract-getitem-exact	
-Objects/abstract.c	209	225	PyMapping_GetOptionalItem	PyMapping_GetOptionalItem(PyObject *obj, PyObject *key, PyObject **result)	todo		awaiting re-review: abstract-mapping-getoptionalitem-exact
+Objects/abstract.c	209	225	PyMapping_GetOptionalItem	PyMapping_GetOptionalItem(PyObject *obj, PyObject *key, PyObject **result)	todo		withdrawn: abstract-mapping-getoptionalitem-exact states the exact-dict/frozendict path as the hash then dictProbe, the model's insertion-order scan calling __eq__ once per equal-hash entry, but _Py_dict_lookup's open-addressing probe can revisit a slot (a key hash of 97 in an 8-slot table probes index 1 twice) and then calls __eq__ twice, so for colliding hashes >= 32 (or negative) the trace, and with a stateful __eq__ the result, differ from 3.15.2; the difftest restricts Hk.__hash__ to 1/13/5 to avoid exactly this, and dictProbe's docstring does not state it; the abstract.c:209-225 dispatch itself is mirrored
 Objects/abstract.c	228	233	_PyMapping_GetOptionalItem2	_PyMapping_GetOptionalItem2(PyObject *obj, PyObject *key, int *err)	excluded		no-behaviour: ABI repackaging wrapper (:228-233); stores PyMapping_GetOptionalItem's code in *err and returns its result, nothing else (modelled in abstract-mapping-getoptionalitem-exact)
 Objects/abstract.c	236	267	PyObject_SetItem	PyObject_SetItem(PyObject *o, PyObject *key, PyObject *value)	modelled	abstract-setitem-exact	
 Objects/abstract.c	270	301	PyObject_DelItem	PyObject_DelItem(PyObject *o, PyObject *key)	modelled	abstract-setitem-exact	
-Objects/abstract.c	304	319	PyObject_DelItemString	PyObject_DelItemString(PyObject *o, const char *key)	todo		awaiting re-review: abstract-mapping-string-exact
-Objects/abstract.c	324	328	PyObject_CheckBuffer	PyObject_CheckBuffer(PyObject *obj)	todo		awaiting re-review: abstract-check-buffer-exact
-Objects/abstract.c	341	355	PyObject_CheckReadBuffer	PyObject_CheckReadBuffer(PyObject *obj)	todo		awaiting re-review: abstract-check-read-buffer-exact
-Objects/abstract.c	358	373	as_read_buffer	as_read_buffer(PyObject *obj, const void **buffer, Py_ssize_t *buffer_len)	todo		awaiting re-review: abstract-as-read-buffer-exact
+Objects/abstract.c	304	319	PyObject_DelItemString	PyObject_DelItemString(PyObject *o, const char *key)	modelled	abstract-mapping-string-exact	
+Objects/abstract.c	324	328	PyObject_CheckBuffer	PyObject_CheckBuffer(PyObject *obj)	modelled	abstract-check-buffer-exact	
+Objects/abstract.c	341	355	PyObject_CheckReadBuffer	PyObject_CheckReadBuffer(PyObject *obj)	modelled	abstract-check-read-buffer-exact	
+Objects/abstract.c	358	373	as_read_buffer	as_read_buffer(PyObject *obj, const void **buffer, Py_ssize_t *buffer_len)	modelled	abstract-as-read-buffer-exact	
 Objects/abstract.c	382	387	PyObject_AsCharBuffer	PyObject_AsCharBuffer(PyObject *obj, const char **buffer, Py_ssize_t *buffer_len)	excluded		no-behaviour: ABI wrapper (:382-387) that only returns as_read_buffer(obj, buffer, buffer_len) (modelled in abstract-as-read-buffer-exact)
 Objects/abstract.c	396	401	PyObject_AsReadBuffer	PyObject_AsReadBuffer(PyObject *obj, const void **buffer, Py_ssize_t *buffer_len)	excluded		no-behaviour: ABI wrapper (:396-401) that only returns as_read_buffer(obj, buffer, buffer_len) (modelled in abstract-as-read-buffer-exact)
 Objects/abstract.c	410	434	PyObject_AsWriteBuffer	PyObject_AsWriteBuffer(PyObject *obj, void **buffer, Py_ssize_t *buffer_len)	todo		todo: needs PyBUF_WRITABLE through the exporters (bytes_buffer_getbuffer -> PyBuffer_FillInfo BufferError, memory_getbuf on a readonly view); the harness memoryview payload has no readonly flag
@@ -71,27 +71,27 @@ Objects/abstract.c	1926	1956	PySequence_DelItem	PySequence_DelItem(PyObject *s, 
 Objects/abstract.c	1959	1979	PySequence_SetSlice	PySequence_SetSlice(PyObject *s, Py_ssize_t i1, Py_ssize_t i2, PyObject *o)	todo		todo: needs _PySlice_FromIndices and slice objects as mp_subscript / mp_ass_subscript keys; the TypeObj model has no slice value (slices live in RangeSlice/Sequences)
 Objects/abstract.c	1982	2002	PySequence_DelSlice	PySequence_DelSlice(PyObject *s, Py_ssize_t i1, Py_ssize_t i2)	todo		todo: needs _PySlice_FromIndices and slice objects as mp_subscript / mp_ass_subscript keys; the TypeObj model has no slice value (slices live in RangeSlice/Sequences)
 Objects/abstract.c	2005	2078	PySequence_Tuple	PySequence_Tuple(PyObject *v)	modelled	typeobj-sequence-tuple	
-Objects/abstract.c	2081	2101	PySequence_List	PySequence_List(PyObject *v)	todo		awaiting re-review: abstract-sequence-list-exact
-Objects/abstract.c	2104	2129	PySequence_Fast	PySequence_Fast(PyObject *v, const char *m)	todo		awaiting re-review: abstract-sequence-fast-exact
+Objects/abstract.c	2081	2101	PySequence_List	PySequence_List(PyObject *v)	modelled	abstract-sequence-list-exact	
+Objects/abstract.c	2104	2129	PySequence_Fast	PySequence_Fast(PyObject *v, const char *m)	modelled	abstract-sequence-fast-exact	
 Objects/abstract.c	2138	2227	_PySequence_IterSearch	_PySequence_IterSearch(PyObject *seq, PyObject *obj, int operation)	modelled	abstract-itersearch-start,abstract-itersearch-loop,typeobj-itersearch-identity	
 Objects/abstract.c	2231	2234	PySequence_Count	PySequence_Count(PyObject *s, PyObject *o)	excluded		no-behaviour: ABI wrapper: the body is return _PySequence_IterSearch(s, o, PY_ITERSEARCH_COUNT) (:2233), so its behaviour is that row's COUNT case (abstract-itersearch-start, abstract-itersearch-loop)
 Objects/abstract.c	2240	2250	PySequence_Contains	PySequence_Contains(PyObject *seq, PyObject *ob)	modelled	abstract-contains-exact	
 Objects/abstract.c	2255	2258	PySequence_In	PySequence_In(PyObject *w, PyObject *v)	excluded		no-behaviour: ABI alias: the body is return PySequence_Contains(w, v) (:2257), so its behaviour is that row's (abstract-contains-exact)
 Objects/abstract.c	2261	2264	PySequence_Index	PySequence_Index(PyObject *s, PyObject *o)	excluded		no-behaviour: ABI wrapper: the body is return _PySequence_IterSearch(s, o, PY_ITERSEARCH_INDEX) (:2263), so its behaviour is that row's INDEX case (abstract-itersearch-start, abstract-itersearch-loop)
-Objects/abstract.c	2269	2273	PyMapping_Check	PyMapping_Check(PyObject *o)	todo		awaiting re-review: abstract-mapping-check-exact
+Objects/abstract.c	2269	2273	PyMapping_Check	PyMapping_Check(PyObject *o)	modelled	abstract-mapping-check-exact	
 Objects/abstract.c	2276	2297	PyMapping_Size	PyMapping_Size(PyObject *o)	modelled	abstract-mapping-size-exact,typeobj-size-protocols	
 Objects/abstract.c	2301	2304	PyMapping_Length	PyMapping_Length(PyObject *o)	excluded		no-behaviour: same function as its PyObject_Size or PySequence_Size target, an ABI alias
-Objects/abstract.c	2308	2322	PyMapping_GetItemString	PyMapping_GetItemString(PyObject *o, const char *key)	todo		awaiting re-review: abstract-mapping-string-exact
-Objects/abstract.c	2325	2340	PyMapping_GetOptionalItemString	PyMapping_GetOptionalItemString(PyObject *obj, const char *key, PyObject **result)	todo		awaiting re-review: abstract-mapping-string-exact
-Objects/abstract.c	2343	2359	PyMapping_SetItemString	PyMapping_SetItemString(PyObject *o, const char *key, PyObject *value)	todo		awaiting re-review: abstract-mapping-string-exact
-Objects/abstract.c	2362	2368	PyMapping_HasKeyStringWithError	PyMapping_HasKeyStringWithError(PyObject *obj, const char *key)	todo		awaiting re-review: abstract-mapping-haskeywitherror-exact
-Objects/abstract.c	2371	2377	PyMapping_HasKeyWithError	PyMapping_HasKeyWithError(PyObject *obj, PyObject *key)	todo		awaiting re-review: abstract-mapping-haskeywitherror-exact
-Objects/abstract.c	2380	2402	PyMapping_HasKeyString	PyMapping_HasKeyString(PyObject *obj, const char *key)	todo		awaiting re-review: abstract-mapping-haskey-exact
-Objects/abstract.c	2405	2427	PyMapping_HasKey	PyMapping_HasKey(PyObject *obj, PyObject *key)	todo		awaiting re-review: abstract-mapping-haskey-exact
-Objects/abstract.c	2433	2457	method_output_as_list	method_output_as_list(PyObject *o, PyObject *meth)	todo		awaiting re-review: abstract-method-output-exact
-Objects/abstract.c	2460	2469	PyMapping_Keys	PyMapping_Keys(PyObject *o)	todo		awaiting re-review: abstract-mapping-views-exact
-Objects/abstract.c	2472	2481	PyMapping_Items	PyMapping_Items(PyObject *o)	todo		awaiting re-review: abstract-mapping-views-exact
-Objects/abstract.c	2484	2493	PyMapping_Values	PyMapping_Values(PyObject *o)	todo		awaiting re-review: abstract-mapping-views-exact
+Objects/abstract.c	2308	2322	PyMapping_GetItemString	PyMapping_GetItemString(PyObject *o, const char *key)	modelled	abstract-mapping-string-exact	
+Objects/abstract.c	2325	2340	PyMapping_GetOptionalItemString	PyMapping_GetOptionalItemString(PyObject *obj, const char *key, PyObject **result)	modelled	abstract-mapping-string-exact	
+Objects/abstract.c	2343	2359	PyMapping_SetItemString	PyMapping_SetItemString(PyObject *o, const char *key, PyObject *value)	modelled	abstract-mapping-string-exact	
+Objects/abstract.c	2362	2368	PyMapping_HasKeyStringWithError	PyMapping_HasKeyStringWithError(PyObject *obj, const char *key)	modelled	abstract-mapping-haskeywitherror-exact	
+Objects/abstract.c	2371	2377	PyMapping_HasKeyWithError	PyMapping_HasKeyWithError(PyObject *obj, PyObject *key)	modelled	abstract-mapping-haskeywitherror-exact	
+Objects/abstract.c	2380	2402	PyMapping_HasKeyString	PyMapping_HasKeyString(PyObject *obj, const char *key)	modelled	abstract-mapping-haskey-exact	
+Objects/abstract.c	2405	2427	PyMapping_HasKey	PyMapping_HasKey(PyObject *obj, PyObject *key)	modelled	abstract-mapping-haskey-exact	
+Objects/abstract.c	2433	2457	method_output_as_list	method_output_as_list(PyObject *o, PyObject *meth)	modelled	abstract-method-output-exact	
+Objects/abstract.c	2460	2469	PyMapping_Keys	PyMapping_Keys(PyObject *o)	modelled	abstract-mapping-views-exact	
+Objects/abstract.c	2472	2481	PyMapping_Items	PyMapping_Items(PyObject *o)	modelled	abstract-mapping-views-exact	
+Objects/abstract.c	2484	2493	PyMapping_Values	PyMapping_Values(PyObject *o)	modelled	abstract-mapping-views-exact	
 Objects/abstract.c	2522	2532	abstract_get_bases	abstract_get_bases(PyObject *cls)	modelled	abstract-get-bases-exact	
 Objects/abstract.c	2536	2584	abstract_issubclass	abstract_issubclass(PyObject *derived, PyObject *cls)	modelled	abstract-issubclass-exact	
 Objects/abstract.c	2587	2600	check_class	check_class(PyObject *cls, const char *error)	modelled	abstract-object-isinstance-exact,abstract-recursive-issubclass-exact	
@@ -110,5 +110,5 @@ Objects/abstract.c	2864	2870	PyAIter_Check	PyAIter_Check(PyObject *obj)	modelled
 Objects/abstract.c	2873	2893	iternext	iternext(PyObject *iter, PyObject **item)	modelled	abstract-iter-next-exact	
 Objects/abstract.c	2900	2912	PyIter_NextItem	PyIter_NextItem(PyObject *iter, PyObject **item)	modelled	abstract-iter-nextitem-exact	
 Objects/abstract.c	2923	2928	PyIter_Next	PyIter_Next(PyObject *iter)	modelled	abstract-iter-next-exact	
-Objects/abstract.c	2931	2953	PyIter_Send	PyIter_Send(PyObject *iter, PyObject *arg, PyObject **result)	todo		awaiting re-review: abstract-iter-send-exact
+Objects/abstract.c	2931	2953	PyIter_Send	PyIter_Send(PyObject *iter, PyObject *arg, PyObject **result)	modelled	abstract-iter-send-exact	
 Objects/abstract.c	2956	2961	_PyIter_Send	_PyIter_Send(PyObject *iter, PyObject *arg)	excluded		no-behaviour: ABI repackaging wrapper (:2956-2961); packs PyIter_Send's kind and object into a PySendResultPair, nothing else (modelled in abstract-iter-send-exact)
