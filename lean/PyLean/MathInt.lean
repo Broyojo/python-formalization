@@ -36,6 +36,10 @@ import PyLean.MathInt.FltFsumPaths
 import PyLean.MathInt.CmathProps
 import PyLean.MathInt.FltMinMax
 import PyLean.MathInt.FltSumprodProps
+import PyLean.MathInt.FltEft
+import PyLean.MathInt.FltTriple
+import PyLean.MathInt.FltWhole
+import PyLean.MathInt.FltExec
 
 /-!
 Integer functions of `math.integer` (`Modules/mathintegermodule.c`, re-exported by
@@ -65,11 +69,90 @@ open PyLean.Registry
 
 def entries : List Entry := [
   { id := "mathint-fsum-correctly-rounded", pyFile := "Modules/mathmodule.c"
-    pyFns := ["math.fsum", "_fsum_realloc"]
+    pyFns := ["math.fsum"]
     statement := "For every list of finite floats, math.fsum returns the exact sum rounded once (a zero for an exact zero sum) or raises OverflowError('intermediate overflow in fsum')."
     source := "Doc/library/math.rst: fsum (\"Return an accurate floating-point sum\"); the msum comment at mathmodule.c:1239-1267", status := .open
     prop := ``FsumCorrectlyRounded
-    notes := "Open: needs the invariant that the partials stay non-overlapping and sum exactly (Shewchuk) and the half-even correction of :1371-1383. Smoke-tested on 100000 random lists against Fraction sums; the model agrees with CPython in the difftest." },
+    notes := "Open: needs the invariant that the partials stay non-overlapping and sum exactly (Shewchuk) and the half-even correction of :1371-1383. The building blocks are proven in MathInt/FltEft.lean (each inner step x = hi + lo is Fast2Sum after the swap of :1315-1316, exact by fts when hi is finite; add_err: the error of a rounded sum is a double); missing is the nonoverlap invariant over the partials list (each partial's lowest set bit above the next's highest) and the argument that sum_exact (:1361-1370) plus the correction yields the correctly rounded total. Smoke-tested on 100000 random lists against Fraction sums; the model agrees with CPython in the difftest." },
+  { id := "mathint-fsum-realloc", pyFile := "Modules/mathmodule.c"
+    pyFns := ["_fsum_realloc"]
+    statement := "_fsum_realloc(n, m) doubles the capacity and fails with MemoryError('math.fsum partials') exactly when n >= 2m or 2m >= PY_SSIZE_T_MAX / 8 (allocator failure not modelled); and math.fsum over fewer than 2**59 items never raises that MemoryError itself, because at most one partial per item is kept and the array is grown only when full."
+    source := "mathmodule.c:1210-1237 (\"Extend the partials array p[] by doubling its size\") and :1336-1339", status := .proven
+    prop := ``FsumReallocWhole, thm := some ``fsumReallocWhole_proven
+    notes := "MathInt/FltWhole.lean. Rejected wrong functions: no size check (accepts n >= 2m); a check against PY_SSIZE_T_MAX instead of PY_SSIZE_T_MAX / sizeof(double) (2**62 accepted); tripling instead of doubling; and an fsum that grows only past m (the n == m case) fails CapInv. Awaiting re-review." },
+  { id := "mathint-dl-fast-sum", pyFile := "Modules/mathmodule.c"
+    pyFns := ["dl_fast_sum"]
+    statement := "Under its assert fabs(a) >= fabs(b): hi is a + b rounded; for finite a, either hi is finite and lo is finite with hi + lo == a + b exactly (Fast2Sum), or hi overflowed and lo == -hi; for infinite a, lo is a NaN."
+    source := "mathmodule.c:93-103 (\"Algorithm 3.1 Error-free transformation of the sum\", assert(fabs(a) >= fabs(b)))", status := .proven
+    prop := ``DlFastSumExact, thm := some ``dlFastSumExact_proven
+    notes := "MathInt/FltEft.lean, from Sterbenz's lemma and the representability of a rounding error (add_err). Rejected wrong functions: lo = 0 (fails exactness at 1 + 2**-60), lo = b - (hi - a) computed as (a - hi) + b with a different rounding on overflow (lo would not be -hi), and lo = a + b - hi in one rounding (not -hi on overflow). Awaiting re-review." },
+  { id := "mathint-dl-sum-whole", pyFile := "Modules/mathmodule.c"
+    pyFns := ["dl_sum"]
+    statement := "For every pair of doubles: hi is a + b rounded; when a, b, hi and z = hi - a are finite, lo is finite and hi + lo == a + b exactly (Knuth's TwoSum); z is finite whenever |b| <= |a|, and hi and z are both finite whenever |a| + |b| is below the overflow limit; in every other case (NaN or infinite input, hi overflowing, or z overflowing as in dl_sum(-3*2**970, DBL_MAX)) lo is a NaN."
+    source := "mathmodule.c:105-113 (\"Algorithm 3.2 Error-free transformation of a sum\")", status := .proven
+    prop := ``DlSumWhole, thm := some ``dlSumWhole_proven
+    notes := "MathInt/FltEft.lean (twoSumG, dlSumExact_proven). Rejected wrong functions: Fast2Sum without the swap (inexact for |b| > |a|, e.g. 2**-60 + 1), lo always finite (refuted by dlSumFiniteLo_refuted), and lo = 0. Awaiting re-review." },
+  { id := "mathint-dl-sum-finite-lo", pyFile := "Modules/mathmodule.c"
+    pyFns := ["dl_sum", "tl_fma"]
+    statement := "Whenever a, b and a + b are finite, dl_sum(a, b).lo is finite."
+    source := "mathmodule.c:105-113 and the float path of math_sumprod (:2270-2290), which checks only isfinite(hi)", status := .refuted
+    prop := ``DlSumFiniteLo, thm := some ``dlSumFiniteLo_refuted
+    bug := some "mathint-sumprod-float-path-nan"
+    notes := "Counterexample dl_sum(-3*2**970, DBL_MAX): z = x - a is exactly the overflow threshold DBL_MAX + 2**970 and rounds to inf; lo = inf - inf." },
+  { id := "mathint-dl-mul", pyFile := "Modules/mathmodule.c"
+    pyFns := ["dl_mul"]
+    statement := "For finite x and y: hi is x * y rounded; if hi is finite, lo is finite and equals fma(x, y, -hi) = (x*y - hi) rounded, which is exact (hi + lo == x*y) exactly when that error is a double, in particular when the exponents of the lowest set bits of x and y sum to at least -1074; if hi overflowed, lo == -hi. With an infinite or NaN operand lo is a NaN."
+    source := "mathmodule.c:115-124 (\"Algorithm 3.5. Error-free transformation of a product\", the fma branch compiled when UNRELIABLE_FMA is 0)", status := .proven
+    prop := ``DlMulExact, thm := some ``dlMulExact_proven
+    notes := "MathInt/FltEft.lean (mul_err; dlMulNonFinite_proven, entry mathint-dl-mul-nonfinite, covers the non-finite operands). Platform: the Dekker-split branch for UNRELIABLE_FMA (:126-161) is not compiled on x86-64/aarch64 builds. Rejected wrong functions: lo = 0, lo = x*y - hi in two roundings (fl(fl(x*y) - hi) is 0), and an always-exact claim (false when the error underflows, e.g. 2**-600 * (1 + 2**-52) squared)." },
+  { id := "mathint-dl-mul-nonfinite", pyFile := "Modules/mathmodule.c"
+    pyFns := ["dl_mul"]
+    statement := "dl_mul with an infinite or NaN operand has a NaN lo."
+    source := "mathmodule.c:117-124", status := .proven
+    prop := ``DlMulNonFinite, thm := some ``dlMulNonFinite_proven },
+  { id := "mathint-tl-fma", pyFile := "Modules/mathmodule.c"
+    pyFns := ["tl_fma"]
+    statement := "tl_fma(x, y, total) for finite x, y, total.hi, total.lo, when the product error is a double (lowest-set-bit exponents of x and y sum to at least -1074) and |hi| + 2|lo| + 4|x*y| is below the overflow limit: the new hi is fl(hi + fl(x*y)), the new hi and lo are finite, and for finite doubles e1, e2 new.hi + new.lo + e1 + e2 == hi + lo + x*y exactly with new.tiny == fl(fl(tiny + e1) + e2)."
+    source := "mathmodule.c:163-180 (\"Algorithm 5.10 with SumKVert for K=3\")", status := .proven
+    prop := ``TlFmaExact, thm := some ``tlFmaExact_proven
+    notes := "MathInt/FltTriple.lean. The hypothesis on the sizes is where TwoSum is exact (DlSumWhole); outside it the refutations mathint-dl-sum-finite-lo and mathint-sumprod-float-no-nan show lo can become a NaN. Rejected wrong functions: dropping r1.lo into tiny only (breaks the exact identity), lo = sm.lo without pr.lo, tiny = tiny + r1.lo + r2.lo in one rounding." },
+  { id := "mathint-tl-to-d", pyFile := "Modules/mathmodule.c"
+    pyFns := ["tl_to_d"]
+    statement := "tl_to_d(total) for finite hi and lo with |lo| + |hi| below the overflow limit is fl(fl(tiny + l) + h) where h = fl(lo + hi) and l is finite with h + l == hi + lo exactly."
+    source := "mathmodule.c:182-187", status := .proven
+    prop := ``TlToDExact, thm := some ``tlToDExact_proven
+    notes := "MathInt/FltTriple.lean. Rejected wrong functions: hi + lo + tiny left to right (differs at sumprod([1.0, 2.0**-53, 2.0**-200], [1.0]*3)), returning last.hi only, and adding tiny after hi." },
+  { id := "mathint-sumprod-float-path", pyFile := "Modules/mathmodule.c"
+    pyFns := ["math_sumprod_impl", "tl_fma", "tl_to_d"]
+    statement := "math.sumprod(p, q) on two lists of exact floats of equal nonzero length: while every new hi is finite the result is 0 + tl_to_d(total) for the tl_fma fold; and when TlFmaExact's hypotheses hold at every step, the fold's hi and lo are finite and hi + lo + sum(es) == sum(p_i*q_i) exactly for finite doubles es whose left-to-right float sum from 0.0 is tiny."
+    source := "mathmodule.c:2270-2310 (the float path) and Doc/library/math.rst sumprod (\"computed with extended precision\")", status := .proven
+    prop := ``SumprodFloatPath, thm := some ``sumprodFloatPath_proven
+    notes := "MathInt/FltTriple.lean. Rejected wrong functions: the plain float loop fl(fl(total + p*q)) (no error terms), a result without the int-start PyNumber_Add (returns -0.0 for an all -0.0 product list where CPython returns 0.0), and a fold that resets tiny per step." },
+  { id := "mathint-sumprod-float-no-nan", pyFile := "Modules/mathmodule.c"
+    pyFns := ["math_sumprod_impl", "dl_sum", "tl_fma", "tl_to_d"]
+    statement := "For finite floats p and q of equal nonzero length, whenever every new hi is finite, math.sumprod(p, q) returns a non-NaN float."
+    source := "mathmodule.c:2283 (the isfinite(new_hi) check, the only fallback to the generic path); Doc/library/math.rst sumprod", status := .refuted
+    prop := ``SumprodFloatNoNaN, thm := some ``sumprodFloatNoNaN_refuted
+    bug := some "mathint-sumprod-float-path-nan"
+    notes := "sumprod([-3*2.0**970, DBL_MAX], [1.0, 1.0]) is nan on 3.15.2 and main; sum and fsum give 1.7976931348623155e+308." },
+  { id := "mathint-remainder-whole", pyFile := "Modules/mathmodule.c"
+    pyFns := ["m_remainder", "math.remainder"]
+    statement := "math.remainder(x, y) on all floats: exact IEEE remainder for finite x and finite nonzero y (a zero result has x's sign); ValueError('math domain error') for finite x with y == 0 and for infinite x with non-NaN y; x when x is a NaN, else y when y is a NaN; x for finite x and infinite y."
+    source := "mathmodule.c:530-618 and Doc/library/math.rst remainder (\"remainder(x, math.inf) is x for any finite x, and remainder(x, 0) and remainder(math.inf, x) raise ValueError for any non-NaN x\")", status := .proven
+    prop := ``RemainderWhole, thm := some ``remainderWhole_proven
+    notes := "MathInt/FltWhole.lean, on top of remainderExact_proven and math2Rules_proven. Rejected wrong functions: fmod (not nearest; remainder(3, 2) is -1.0), returning NaN for (finite, inf) instead of x, returning x for (inf, y) instead of raising, and returning the first NaN argument's payload from y before x. Awaiting re-review." },
+  { id := "mathint-loghelper-int-whole", pyFile := "Modules/mathmodule.c"
+    pyFns := ["loghelper_int"]
+    statement := "loghelper_int(n, func) for every int n and C function func: ValueError('expected a positive input') for n <= 0; func(float(n)) when float(n) is finite; otherwise, with b the bit length of n and x = n / 2**b rounded (0.5 <= x <= 1), fma(func(2.0), b, func(x)), or fma(func(2.0), b + 1, func(0.5)) when x rounded up to 1.0 (_PyLong_Frexp)."
+    source := "mathmodule.c:1582-1612 (\"Value is ~= x * 2**e, so the log ~= log(x) + log(2) * e\") and _PyLong_Frexp, Objects/longobject.c", status := .proven
+    prop := ``LoghelperIntWhole, thm := some ``loghelperIntWhole_proven
+    notes := "MathInt/FltWhole.lean; pins the mantissa the review found ignored. Rejected wrong functions: fma(func(2.0), b, func(1.0)) (ignores the mantissa), using b instead of b + 1 after the round-up to 1.0, and converting with truncation instead of round-half-even. Awaiting re-review." },
+  { id := "mathint-math-exec", pyFile := "Modules/mathmodule.c"
+    pyFns := ["math_exec"]
+    statement := "import math adds pi, e, tau, inf, nan, comb, factorial, gcd, isqrt, lcm, perm, integer in that order, or raises the error of importing _math_integer; pi, e and tau are the doubles every rational within 10**-17 of the C literals rounds to (884279719003555/2**48, 6121026514868073/2**51, and exactly 2*pi), inf is +inf and nan is a NaN with the sign bit clear."
+    source := "mathmodule.c:2998-3045, Include/pymath.h:15, :24, :29", status := .proven
+    prop := ``MathExecWhole, thm := some ``mathExecWhole_proven
+    notes := "MathInt/FltExec.lean. 3.15 added the _math_integer import and the math.integer submodule (3.14.7 stopped after nan). Scope: PyModule_Add/PyFloat_FromDouble allocation failure and a missing attribute of _math_integer are not modelled. Rejected wrong functions: the 3.14.7 body (no integer, comb, ...), tau = pi, nan = Py_NAN with its sign (math.copysign(1, math.nan) is 1.0 on 3.15.2), and a double-rounded long double tau that differs (it does not, by the 10**-17 margin). Awaiting re-review." },
   { id := "mathint-cmath-special-type", pyFile := "Modules/cmathmodule.c"
     pyFns := ["special_type"]
     statement := "For every double d, special_type(d) is ST_NAN exactly for a NaN, ST_PINF and ST_NINF exactly for +inf and -inf, ST_PZERO and ST_NZERO exactly for +0.0 and -0.0, and ST_POS and ST_NEG exactly for the other finite numbers by sign."
@@ -254,7 +337,8 @@ def entries : List Entry := [
     pyFns := ["math_1", "is_error"]
     statement := "For every C function f, can_overflow flag, error message and argument object, math_1 raises conversion errors unchanged and otherwise never returns a NaN for a non-NaN argument nor an infinity for a finite one: a NaN result from a non-NaN argument is ValueError, an infinite result from a finite argument is OverflowError('math range error') when can_overflow and ValueError otherwise, a finite result with errno EDOM is ValueError('math domain error'), with ERANGE is returned when below 1.5 in magnitude (an underflow) and OverflowError otherwise, a finite result with any other errno n is ValueError from PyErr_SetFromErrno ('[Errno n] ...'), and anything else is f's result."
     source := "mathmodule.c:757-785 (the comment above math_1) and :725-744 (is_error); Doc/library/math.rst: \"A NaN will not be returned from any of the functions above unless one or more of the input arguments was a NaN\"", status := .proven
-    prop := ``Math1Rules, thm := some ``math1Rules_proven },
+    prop := ``Math1Rules, thm := some ``math1Rules_proven
+    notes := "The last conjunct pins the isfinite(r) guard (:791-813): a non-finite result passing both checks (NaN from a NaN argument, infinity from a non-finite argument) is returned unchanged without reading errno. Rejected wrong functions: checking errno before isfinite (would turn math.exp(inf) with a stray ERANGE into OverflowError), raising for every infinite result, and ignoring can_overflow. Awaiting re-review." },
   { id := "mathint-math1a-rules", pyFile := "Modules/mathmodule.c"
     pyFns := ["math_1a", "is_error"]
     statement := "For every C function f that sets errno, error message and argument object, math_1a raises conversion errors unchanged and otherwise returns f's result when errno is 0, raises ValueError (with the formatted message when there is one) on EDOM, and on ERANGE returns the result when below 1.5 in magnitude and raises OverflowError('math range error') otherwise; any other errno n raises ValueError from PyErr_SetFromErrno ('[Errno n] ...')."
