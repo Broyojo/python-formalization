@@ -9,6 +9,7 @@ import PyLean.UnicodeObj.ObjectJoinProps
 import PyLean.UnicodeObj.ObjectAscii
 import PyLean.UnicodeObj.ObjectChunksUtf8
 import PyLean.UnicodeObj.ObjectEscapeErrors
+import PyLean.UnicodeObj.EscDoc
 
 /-! Registry entries of the object slice. -/
 
@@ -20,8 +21,14 @@ def objectEntries : List Entry := [
   { id := "unicodeobj-escape-warns", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_PyUnicode_DecodeUnicodeEscapeInternal2", "_PyUnicode_DecodeUnicodeEscapeStateful", "PyUnicode_DecodeUnicodeEscape"]
     statement := "The first invalid escape after any encoder text is what the decoder reports, with its position, whatever follows and whatever a handler does; it is a DeprecationWarning, an exception only if warnings are errors, and it never changes the text or replaces a failure of the decode."
-    source := "unicodeobject.c:6733-6741, 6833-6840 and 6892-6913"
+    source := "unicodeobject.c:6626-6633, 6727-6733 and 6785-6805"
     status := .proven, prop := ``UnicodeEscapeWarns, thm := some ``unicodeEscapeWarns_proven },
+  { id := "unicodeobj-escape-decode-doc", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["_PyUnicode_DecodeUnicodeEscapeInternal2", "_PyUnicode_DecodeUnicodeEscapeStateful", "PyUnicode_DecodeUnicodeEscape"]
+    statement := "For every byte string made of documented escapes (bytes other than backslash as Latin-1, backslash-newline as nothing, \\\\ \\' \\\" \\a \\b \\f \\n \\r \\t \\v, one to three octal digits as many as there are, exactly 2/4/8 hex digits of either case for \\x \\u \\U up to U+10FFFF, \\N{name} known to the name database, and a backslash before any other byte kept with it), every error handler, every name database and final or not, unicode_escape decoding returns the documented text and consumes the whole input; the stateful decoder returns it unchanged when warnings are not errors."
+    source := "Doc/reference/lexical_analysis.rst, Escape sequences (the table Doc/library/codecs.rst gives for unicode_escape); unicodeobject.c:6583-6736"
+    status := .proven, prop := ``EscDoc.UnicodeEscapeDecodeDoc, thm := some ``EscDoc.unicodeEscapeDecodeDoc_proven
+    notes := "Answers the review (no entry checked successful escapes). DocDec states the table as an inductive relation over the bytes, independent of the model's step function (hex digits from their value, octal maximal munch as a condition on the next byte). Wrong functions rejected by the theorem: '\\n' or '\\v' read as another character; octal read in decimal or stopping after two digits; \\x read as one digit; dropping the backslash of an unknown escape; keeping back a complete escape at the end when final is false. Smoke test on 3.15.2: 60000 random DocDec inputs (real names), final and non-final, 100% equal to codecs.unicode_escape_decode. Scope: the name database is the parameter (_PyUnicode_GetNameCAPI's failure to import unicodedata is not modelled)." },
   { id := "unicodeobj-escape-clean", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_PyUnicode_DecodeUnicodeEscapeStateful", "PyUnicode_AsUnicodeEscapeString"]
     statement := "Text from s.encode('unicode_escape') decodes back with no warning, even when warnings are errors, for any handler."
@@ -35,7 +42,7 @@ def objectEntries : List Entry := [
   { id := "unicodeobj-escape-failures", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_PyUnicode_DecodeUnicodeEscapeInternal2"]
     statement := "Each form of unicode_escape that cannot be read fails with its own reason and span: truncated \\x, \\u and \\U, a backslash at the end, a malformed or unknown \\N, and a value above U+10FFFF."
-    source := "unicodeobject.c:6696-6831"
+    source := "unicodeobject.c:6589-6594, 6640-6680, 6686-6724 and 6739-6753"
     status := .proven, prop := ``UnicodeEscapeFailures, thm := some ``unicodeEscapeFailures_proven },
   { id := "unicodeobj-raw-escape-fails-at", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_PyUnicode_DecodeRawUnicodeEscapeStateful", "PyUnicode_DecodeRawUnicodeEscape"]

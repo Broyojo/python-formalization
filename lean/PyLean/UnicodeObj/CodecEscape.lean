@@ -15,7 +15,7 @@ namespace PyLean.UnicodeObj
 
 open PyLean
 
-/-- The value of a hex digit, as the three branches at unicodeobject.c:6664-6676 compute it. -/
+/-- The value of a hex digit, as the three branches at unicodeobject.c:6662-6670 compute it. -/
 def hexValue (c : Nat) : Option Nat :=
   if 48 ≤ c ∧ c ≤ 57 then some (c - 48)
   else if 97 ≤ c ∧ c ≤ 102 then some (c - 87)
@@ -47,7 +47,7 @@ def nameBytes : List Nat → Option (List Nat)
   | 125 :: _ => some []
   | c :: cs => (nameBytes cs).map (c :: ·)
 
-/-- The `\N` case, unicodeobject.c:6686-6718. `rest` follows the `N`. -/
+/-- The `\N` case, unicodeobject.c:6686-6724. `rest` follows the `N`. -/
 def stepName (nameToCode : List Nat → Option Nat) (consumed : Bool) (rest : List Nat) : DStep :=
   let malformed := "malformed \\N character escape"
   match rest with
@@ -62,7 +62,7 @@ def stepName (nameToCode : List Nat → Option Nat) (consumed : Bool) (rest : Li
       | none => .fail "unknown Unicode character name" 0 (4 + name.length)
   | _ => .fail malformed 0 2
 
-/-- One octal escape, unicodeobject.c:6640-6655: the value and the digits after the first. -/
+/-- One octal escape, unicodeobject.c:6617-6636: the value and the digits after the first. -/
 def octalEscape (d0 : Nat) : List Nat → Nat × Nat
   | a :: b :: _ =>
     if 48 ≤ a ∧ a ≤ 55 then
@@ -72,7 +72,7 @@ def octalEscape (d0 : Nat) : List Nat → Nat × Nat
   | [a] => if 48 ≤ a ∧ a ≤ 55 then (d0 * 8 + (a - 48), 1) else (d0, 0)
   | [] => (d0, 0)
 
-/-- One round of the loop of the `unicode_escape` decoder, unicodeobject.c:6577-6746. -/
+/-- One round of the loop of the `unicode_escape` decoder, unicodeobject.c:6559-6758. -/
 def stepUnicodeEscape (nameToCode : List Nat → Option Nat) (consumed : Bool) : List Nat → DStep
   | [] => .stop
   | c :: t =>
@@ -131,7 +131,7 @@ def unicodeEscapeChar (ch : Nat) : Bytes :=
 /-- `PyUnicode_AsUnicodeEscapeString`, unicodeobject.c:6821-6919. -/
 def unicodeEscapeEncode (s : Str) : Bytes := s.flatMap unicodeEscapeChar
 
-/-- The `\\u` and `\\U` forms of the raw decoder, unicodeobject.c:6994-7027. -/
+/-- The `\\u` and `\\U` forms of the raw decoder, unicodeobject.c:6987-7027. -/
 def rawHex (consumed : Bool) (count : Nat) (message : String) (r : List Nat) : DStep :=
   match hexEscape count r 0 0 with
   | .ok ch =>
@@ -140,7 +140,7 @@ def rawHex (consumed : Bool) (count : Nat) (message : String) (r : List Nat) : D
   | .error (n, true) => if consumed then .stop else .fail message 0 (2 + n)
   | .error (n, false) => .fail message 0 (2 + n)
 
-/-- One round of the loop of the raw decoder, unicodeobject.c:6961-7047. -/
+/-- One round of the loop of the raw decoder, unicodeobject.c:6953-7047. -/
 def stepRawEscape (consumed : Bool) : List Nat → DStep
   | [] => .stop
   | c :: t =>
@@ -161,7 +161,7 @@ def rawEscapeDecode (input : Bytes) (h : ErrHandler) (final : Bool) : Py (Str ×
       input []
 
 /-- The bytes `PyUnicode_AsRawUnicodeEscapeString` writes for one character,
-unicodeobject.c:7095-7124. -/
+unicodeobject.c:7098-7128. -/
 def rawEscapeChar (ch : Nat) : Bytes :=
   if ch < 0x100 then [ch]
   else if ch < 0x10000 then [92, 117] ++ hex4 ch

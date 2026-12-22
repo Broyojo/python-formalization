@@ -22,8 +22,8 @@ structure EscInfo where
   pos : Option Nat := none
   deriving Repr, DecidableEq
 
-/-- What one round of the loop records: an octal escape above `0377`, :6733-6741, or an escape with
-no meaning, the `default:` at :6833-6840. -/
+/-- What one round of the loop records: an octal escape above `0377`, :6626-6633, or an escape with
+no meaning, the `default:` at :6727-6733. -/
 def escInvalid : List Nat → Option Nat
   | 92 :: e :: r =>
     if e == 10 || e == 92 || e == 39 || e == 34 || e == 98 || e == 102 || e == 116 || e == 110 ||
@@ -69,7 +69,7 @@ def escInternal (input : Bytes) (H : DH) (names : List Nat → Option Nat) (fina
 /-- The digits of `%o`. -/
 def octalText (c : Nat) : String := String.ofList (Nat.toDigits 8 c)
 
-/-- The two warnings of :6892-6913. -/
+/-- The two warnings of :6785-6805. -/
 def escWarning (ch : Int) : PyExc :=
   if ch > 0xff then
     .named "DeprecationWarning" (s!"\"\\{octalText ch.toNat}\" is an invalid octal escape sequence. " ++
