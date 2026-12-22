@@ -131,6 +131,21 @@ SPECIAL_SP = [
     ([-MAXF, 3 * 2.0 ** 970], [1.0, 1.0]),
     ([2.0 ** 1023, 2.0 ** 1023, -MAXF], [1.0, 1.0, 1.0]),
     ([MAXF, -MAXF, MAXF], [1.0, 1.0, 1.0]),
+    # mixed int/float/bool pairs on the float path
+    ([1.5], [2]),
+    ([0.5, 3, True], [2.0, 0.25, 1.5]),
+    ([0.1] * 10, [1] * 10),
+    ([2 ** 53 + 1, 0.5], [1.0, 3]),
+    # hand-over to the generic loop: a non-finite hi, then more pairs
+    ([1e308, 1e308, -1e308], [1.0, 1.0, 1.0]),
+    ([1e308, 1e308, -1e308, 2.0], [1, 1, 1, 3]),
+    ([1e200, 2.0, 3], [1e200, 3, 0.5]),
+    ([True, 1e308, 1.0], [1e308, 10.0, -1.0]),
+    ([1.0, MAXF, -MAXF], [1.0, 2, 1]),
+    # hand-over at a pair the float path does not take
+    ([1.0, 1.0, 1.0], [1.5, 2 ** 1024, 2.0]),
+    ([1.5, 2, 3], [2.5, 4, 5]),
+    ([2.0, 2 ** 1030], [0.5, 2 ** 1030]),
 ]
 
 # near the overflow threshold: totals within a factor of two of DBL_MAX

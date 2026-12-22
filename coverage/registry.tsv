@@ -943,12 +943,12 @@ mathint-fsum-correctly-rounded	open	Modules/mathmodule.c	math.fsum
 mathint-fsum-realloc	proven	Modules/mathmodule.c	_fsum_realloc
 mathint-dl-fast-sum	proven	Modules/mathmodule.c	dl_fast_sum
 mathint-dl-sum-whole	proven	Modules/mathmodule.c	dl_sum
-mathint-dl-sum-finite-lo	refuted	Modules/mathmodule.c	dl_sum,tl_fma
+mathint-dl-sum-finite-lo	refuted	Modules/mathmodule.c	dl_sum
 mathint-dl-mul	proven	Modules/mathmodule.c	dl_mul
 mathint-dl-mul-nonfinite	proven	Modules/mathmodule.c	dl_mul
 mathint-tl-fma	proven	Modules/mathmodule.c	tl_fma
 mathint-tl-to-d	proven	Modules/mathmodule.c	tl_to_d
-mathint-sumprod-float-path	proven	Modules/mathmodule.c	math_sumprod_impl,tl_fma,tl_to_d
+mathint-sumprod-float-path	proven	Modules/mathmodule.c	math_sumprod_impl
 mathint-sumprod-float-no-nan	refuted	Modules/mathmodule.c	math_sumprod_impl,dl_sum,tl_fma,tl_to_d
 mathint-remainder-whole	proven	Modules/mathmodule.c	m_remainder,math.remainder
 mathint-loghelper-int-whole	proven	Modules/mathmodule.c	loghelper_int
