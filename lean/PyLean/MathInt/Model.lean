@@ -275,7 +275,7 @@ def euclid : Nat → Nat → Nat → Nat
   | 0, x, _ => x
   | fuel + 1, x, y => if y ≠ 0 then euclid fuel y (x % y) else x
 
-/-- The `simple:` tail, longobject.c:5911-5942: `a` and `b` fit in a `long`. -/
+/-- The `simple:` tail, longobject.c:5911-5943: `a` and `b` fit in a `long`. -/
 def gcdSimple (a b : Int) : Nat := euclid (b.natAbs + 1) a.natAbs b.natAbs
 
 /-- State of Lehmer's inner loop: `x, y, A, B, C, D` and the step count `k`. -/

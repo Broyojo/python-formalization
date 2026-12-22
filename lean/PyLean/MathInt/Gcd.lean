@@ -3,7 +3,7 @@ import PyLean.MathInt.Factorial
 
 /-!
 `math.gcd` / `math.lcm` on arguments below `2**60`, where `_PyLong_GCD`
-takes its `simple:` path (Euclid on C `long`s, longobject.c:5911-5942).
+takes its `simple:` path (Euclid on C `long`s, longobject.c:5911-5943).
 The general statements `GcdGeneral` / `LcmGeneral`, which go through Lehmer's
 step, are proven in `Lehmer.lean`.
 -/
