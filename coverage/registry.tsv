@@ -2364,7 +2364,9 @@ complex-float-strings-are-complex-strings	proven	Objects/complexobject.c	complex
 longobj-frexp	proven	Objects/longobject.c	_PyLong_Frexp
 longobj-as-double-rounds	proven	Objects/longobject.c	PyLong_AsDouble,long_float
 longobj-from-double	proven	Objects/longobject.c	PyLong_FromDouble
-longobj-true-divide-rounds	open	Objects/longobject.c	long_true_divide
+longobj-true-divide-rounds	proven	Objects/longobject.c	long_true_divide
+longobj-gcd-digits	proven	Objects/longobject.c	_PyLong_GCD
+longobj-void-ptr	proven	Objects/longobject.c	PyLong_AsVoidPtr
 longobj-int-bytes-grammar	proven	Objects/longobject.c	_PyLong_FromBytes,PyLong_FromString,long_from_string_base,long_from_binary_base,long_from_non_binary_base,pylong_int_from_string
 longobj-int-str-grammar	proven	Objects/longobject.c	PyLong_FromUnicodeObject
 longobj-str-round-trip	proven	Objects/longobject.c	long_to_decimal_string_internal,long_to_decimal_string,pylong_int_to_decimal_string
