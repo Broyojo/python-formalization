@@ -52,21 +52,24 @@ def optCat (j : Json) (key : String) (id : Nat) : Except String (Option CObj) :=
   let v ← field j key
   if v.isNull then return none else return some (← decCat v id)
 
-/-- A result: its characters, whether it is an exact `str`, and which inputs it is. -/
+def kindCode : Kind → Int
+  | .ascii => 0 | .ucs1 => 1 | .ucs2 => 2 | .ucs4 => 4
+
+/-- A result: its characters, whether it is an exact `str`, which inputs it is (a left grown in
+place has a new length, so it is not the input as it was), and its kind (`PyUnicode_KIND` with
+the ASCII flag, read from the object's state on the Python side). -/
 def encCat (a b : Option CObj) (r : CRes) : Json :=
   let rid : Option Nat := match r with
     | .same o => some o.id
-    | .fresh s => if s = [] then some emptyId else none
+    | .fresh _ s => if s = [] then some emptyId else none
+    | .grown .. => none
   let isOf (o : Option CObj) : Bool := match o, rid with
     | some o, some i => o.id == i
     | _, _ => false
   match r.value with
   | some v => Json.mkObj [("v", toJson v), ("exact", toJson r.exact), ("isLeft", toJson (isOf a)),
-      ("isRight", toJson (isOf b))]
+      ("isRight", toJson (isOf b)), ("kind", toJson ((r.kind.map kindCode).getD (-1)))]
   | none => Json.mkObj [("other", toJson true)]
-
-def kindCode : Kind → Int
-  | .ascii => 0 | .ucs1 => 1 | .ucs2 => 2 | .ucs4 => 4
 
 def freshFlags : SFlags := ⟨1, -1, false⟩
 

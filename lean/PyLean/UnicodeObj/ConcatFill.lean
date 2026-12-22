@@ -16,9 +16,16 @@ Objects are modelled by identity and type (`CObj` of `CompareApi`); the empty-st
 is the object whose identity is `E`. Every exact `str` is compact (3.12+ creates no other).
 `PyObject_Malloc`/`PyObject_Realloc` succeed or fail as the oracle `mallocOk` says.
 
+A result records the kind it is stored in (`PyUnicode_KIND` with the ASCII flag): a new object
+has the kind `PyUnicode_New` chose for its `maxchar`, an input or a left grown in place keeps
+its own (the canonical kind of its characters, the type invariant `_PyUnicode_CheckConsistency`
+checks). Characters are copied into a result by `_PyUnicode_FastCopyCharacters` (`copyUnits`),
+which casts each to the result's unit type, so a result too narrow for them is visible.
+
 Scope limit: object identity of a string resized in place. `PyUnicode_Append` may grow the left
-object where it lies (`PyObject_Realloc` may move it); its only reference is `*p_left`, so no
-other holder can tell, and the model returns it as a new string (`.fresh`).
+object where it lies or `PyObject_Realloc` may move it; its only reference is `*p_left`, so no
+other holder can tell. The model records that branch as `.grown left s` (the left object, with
+its kind, now holding `s`), not as a new string.
 -/
 
 namespace PyLean.UnicodeObj.CatFill
@@ -28,29 +35,57 @@ open PyLean PyLean.UnicodeObj PyLean.UnicodeObj.CmpApi PyLean.UnicodeObj.SrchApi
 /-! ## Results and allocation -/
 
 /-- The object a call returns or leaves in `*p_left`: one of its inputs (a new reference to the
-very same object), or a new exact `str` holding `s` (for `s = []`, `PyUnicode_New(0, ·)` gives
-the empty-string singleton, :1281-1283). -/
+very same object); a new exact `str` of kind `k` holding the units `s` (for `s = []`,
+`PyUnicode_New(0, ·)` gives the empty-string singleton, :1281-1283); or the input `o` resized
+in place by `_PyUnicode_ResizeCompact`, keeping its kind and now holding the units `s`. -/
 inductive CRes where
   | same (o : CObj)
-  | fresh (s : Str)
+  | fresh (k : Kind) (s : Str)
+  | grown (o : CObj) (s : Str)
 
 /-- The characters of a result. -/
 def CRes.value : CRes → Option Str
   | .same (.str _ _ s) => some s
   | .same (.other ..) => none
-  | .fresh s => some s
+  | .fresh _ s => some s
+  | .grown _ s => some s
 
 /-- Whether a result is an exact `str`. -/
 def CRes.exact : CRes → Bool
   | .same (.str _ tp _) => tp == "str"
   | .same (.other ..) => false
-  | .fresh _ => true
+  | .fresh .. => true
+  | .grown (.str _ tp _) _ => tp == "str"
+  | .grown (.other ..) _ => false
+
+/-- The kind a result is stored in (`PyUnicode_KIND`, with the ASCII flag): an input's own
+(canonical) kind, kept by a resize in place (`_PyUnicode_ResizeCompact` reallocates with
+`char_size = PyUnicode_KIND(unicode)`, :1094-1098), or the kind `PyUnicode_New` gave a new
+object. -/
+def CRes.kind : CRes → Option Kind
+  | .same (.str _ _ s) => some (canonicalKind s)
+  | .grown (.str _ _ s) _ => some (canonicalKind s)
+  | .fresh k _ => some k
+  | _ => none
+
+/-- `_PyUnicode_FastCopyCharacters` (:1528-1533), i.e. `_copy_characters` (:1384-1525) with
+`check_maxchar = 0`, of the units `src` into a string of kind `k`: `memcpy` for the same kind
+(:1427-1442), `_PyUnicode_CONVERT_BYTES` otherwise (widening :1443-1472, narrowing
+:1476-1506), which casts each unit to the target's unit type (the `Py_DEBUG` assert of
+:1413-1425 is not in a release build). Each source unit is below `2 ^ (8 * width)` of its own kind, so one
+cast covers every branch. -/
+def copyUnits (k : Kind) (src : Str) : Str := src.map (· % 2 ^ (8 * k.width))
+
+/-- The kind of the object `PyUnicode_New(size, maxchar)` returns: the empty-string singleton
+(ASCII) for size 0 (:1281-1283), else the kind chosen from `maxchar` (:1295-1317). -/
+def newKind (size maxchar : Nat) : Kind := if size = 0 then .ascii else kindOfMax maxchar
 
 /-- `PyUnicode_New(size, maxchar)`, :1278-1371: its checks (`pyUnicodeNew`), then
-`PyObject_Malloc` (:1332-1335) for a non-empty string. -/
-def newObj (size : Nat) (maxchar : Nat) (mallocOk : Bool) : Py Unit := do
+`PyObject_Malloc` (:1332-1335) for a non-empty string; the kind of the new object. -/
+def newObj (size : Nat) (maxchar : Nat) (mallocOk : Bool) : Py Kind := do
   pyUnicodeNew size maxchar
   if size ≠ 0 ∧ !mallocOk then throw memoryError
+  return newKind size maxchar
 
 /-- `%.200s` of a type name. -/
 def tp200 (n : String) : String := String.ofList (truncUtf8 200 n.toList)
@@ -64,8 +99,8 @@ def badCall (line : Nat) : PyExc :=
 /-- `_PyUnicode_Copy(unicode)`, :2435-2455, for a `str` (the only callers here pass one):
 `PyUnicode_New(length, PyUnicode_MAX_CHAR_VALUE(unicode))`, then the units copied. -/
 def unicodeCopy (s : Str) (mallocOk : Bool) : Py CRes := do
-  newObj s.length (maxCharValue s) mallocOk
-  return .fresh s
+  let k ← newObj s.length (maxCharValue s) mallocOk                   -- :2446-2449
+  return .fresh k (copyUnits k s)                                      -- :2450-2454 (memcpy)
 
 /-- `PyUnicode_FromObject(obj)`, :3448-3464: an exact `str` itself, a `str` subclass instance
 copied, anything else a `TypeError`. -/
@@ -93,8 +128,8 @@ def concat (left right : CObj) (E : Nat) (mallocOk : Bool) : Py CRes := do
   if (ls.length : Int) > ssizeMax - rs.length then                     -- :11386-11390
     throw (.overflowError "strings are too large to concat")
   let maxchar := max (maxCharValue ls) (maxCharValue rs)               -- :11393-11395
-  newObj (ls.length + rs.length) maxchar mallocOk                      -- :11398-11400
-  return .fresh (ls ++ rs)                                             -- :11401-11404
+  let k ← newObj (ls.length + rs.length) maxchar mallocOk              -- :11398-11400
+  return .fresh k (copyUnits k ls ++ copyUnits k rs)                   -- :11401-11404
 
 /-! ## `_PyUnicode_IsModifiable`, `unicode_check_modifiable` -/
 
@@ -134,26 +169,42 @@ structure AOut where
 /-- `goto error` (:11480-11481): `Py_CLEAR(*p_left)` with `e` set. -/
 def aFail (e : PyExc) : AOut := ⟨none, some e⟩
 
-/-- `unicode_resize(p_left, length)` (:1769-1807) with the compact branch
-`_PyUnicode_ResizeCompact` (:1074-1133), for the exact (so compact) `str` `left` holding `ls`,
-followed by the copy of `rs` into the new area (:11454-11455); `none` is a failure with
-`MemoryError` set. -/
-def resizeAppend (left : CObj) (f : SFlags) (ls rs : Str) (E : Nat) (mallocOk : Bool) :
-    Option CRes :=
-  let length := ls.length + rs.length
+/-- `unicode_resize(p_left, length)` (:1769-1807) with `resize_copy` (:1058-1071) and the
+compact branch `_PyUnicode_ResizeCompact` (:1074-1133), for the exact (so compact) `str` `left`
+holding `ls`: what `*p_left` then is, its first `left_len` units being `ls`'s (the rest is not
+yet written); `none` is a failure with `MemoryError` set. -/
+def unicodeResize (left : CObj) (f : SFlags) (ls : Str) (length : Nat) (E : Nat)
+    (mallocOk : Bool) : Option CRes :=
   if ls.length = length then some (.same left)                         -- :1782-1783
   else if length = 0 then some (.same (.str E "str" []))               -- :1785-1789
   else if !isModifiable left f then                                    -- :1791-1797 resize_copy
-    match newObj length (maxCharValue ls) mallocOk with
-    | .ok _ => some (.fresh (ls ++ rs))
+    match newObj length (maxCharValue ls) mallocOk with                -- :1065-1067
+    | .ok k => some (.fresh k (copyUnits k (ls.take length)))          -- :1069-1070
     | .error _ => none
   else
-    -- _PyUnicode_ResizeCompact: :1084 is the same check, true here; :1100-1103 the size limit
+    -- _PyUnicode_ResizeCompact: :1084 is the same check, false here; :1094-1102 the size limit
     -- for this kind (`newSizes (maxCharValue ls)` is `char_size`, `struct_size` of `ls`'s
-    -- kind); :1116-1121 PyObject_Realloc.
+    -- kind); :1116-1121 PyObject_Realloc; the object keeps its kind.
     match pyUnicodeNew length (maxCharValue ls) with
     | .error _ => none
-    | .ok _ => if !mallocOk then none else some (.fresh (ls ++ rs))
+    | .ok _ => if !mallocOk then none else some (.grown left ls)
+
+/-- `_PyUnicode_FastCopyCharacters(*p_left, left_len, right, 0, right_len)` (:11461): `rs`
+written after the first `left_len` units of `res`, in `res`'s kind; nothing for `right_len = 0`
+(:1401-1403). `unicode_resize` keeps `*p_left` (`.same`) only when the length is unchanged, so
+`right_len = 0` there. -/
+def copyTail (res : CRes) (rs : Str) : CRes :=
+  if rs = [] then res
+  else match res with
+    | .fresh k s => .fresh k (s ++ copyUnits k rs)
+    | .grown o@(.str _ _ ls) s => .grown o (s ++ copyUnits (canonicalKind ls) rs)
+    | r => r
+
+/-- The in-place branch of `PyUnicode_Append`, :11456-11461: `unicode_resize(p_left, new_len)`,
+then the copy of `rs` into the new area. -/
+def resizeAppend (left : CObj) (f : SFlags) (ls rs : Str) (E : Nat) (mallocOk : Bool) :
+    Option CRes :=
+  (unicodeResize left f ls (ls.length + rs.length) E mallocOk).map (copyTail · rs)
 
 /-- Whether `PyUnicode_Append` takes the in-place branch, :11447-11454. -/
 def inPlace (left : CObj) (f : SFlags) (rtp : String) (ls rs : Str) : Bool :=
@@ -174,14 +225,14 @@ def append (pLeft : Option (Option CObj)) (right : Option CObj) (pending : Optio
       else if ri = E then ⟨some (.same l), pending⟩                     -- :11434-11436
       else if (ls.length : Int) > ssizeMax - rs.length then             -- :11440-11444
         aFail (.overflowError "strings are too large to concat")
-      else if inPlace l f rtp ls rs then                             -- :11447-11462
-        match resizeAppend l f ls rs E mallocOk with
+      else if inPlace l f rtp ls rs then                                -- :11447-11454
+        match resizeAppend l f ls rs E mallocOk with                    -- :11456-11461
         | some res => ⟨some res, pending⟩
-        | none => aFail memoryError
+        | none => aFail memoryError                                     -- :11457-11458
       else                                                              -- :11463-11476
-        let maxchar := max (maxCharValue ls) (maxCharValue rs)
-        match newObj (ls.length + rs.length) maxchar mallocOk with
-        | .ok _ => ⟨some (.fresh (ls ++ rs)), pending⟩
+        let maxchar := max (maxCharValue ls) (maxCharValue rs)          -- :11464-11466
+        match newObj (ls.length + rs.length) maxchar mallocOk with      -- :11469-11471
+        | .ok k => ⟨some (.fresh k (copyUnits k ls ++ copyUnits k rs)), pending⟩  -- :11472-11475
         | .error e => aFail e
     | _, _ => ⟨none, some (pending.getD (badCall 11423))⟩               -- :11420-11425
 

@@ -6847,10 +6847,20 @@ def scc_cat_obj(rng, other_p=0.1):
     return scc_obj(rng, scc_str(rng, 5), other_p)
 
 
+def scc_state_kind(r):
+    """PyUnicode_KIND with the ASCII flag, read from the object's state bit field
+    (Include/cpython/unicodeobject.h: after ob_refcnt, ob_type, length, hash; interned:2,
+    kind:3, compact:1, ascii:1), not from its characters: 0 for ASCII, else 1, 2 or 4."""
+    import ctypes
+    st = ctypes.c_uint32.from_address(id(r) + 32).value
+    return 0 if (st >> 6) & 1 else (st >> 2) & 7
+
+
 def scc_cat_desc(r, a, b):
     if not isinstance(r, str):
         return {"other": True}
-    return {"v": cps_of(r), "exact": type(r) is str, "isLeft": r is a, "isRight": r is b}
+    return {"v": cps_of(r), "exact": type(r) is str, "isLeft": r is a, "isRight": r is b,
+            "kind": scc_state_kind(r)}
 
 
 @gen("scc", 3)

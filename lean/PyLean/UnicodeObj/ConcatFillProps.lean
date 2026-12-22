@@ -1,4 +1,5 @@
 import PyLean.UnicodeObj.ConcatFill
+import PyLean.UnicodeObj.ObjectKinds
 
 /-!
 What `replace_1char_inplace`, `_PyUnicode_FastFill`, `PyUnicode_Fill`, `PyUnicode_Concat`,
@@ -452,10 +453,22 @@ theorem pyUnicodeNew_ok (n mc : Nat) (hm : mc ≤ 0x10FFFF) (hn : (n : Int) ≤ 
     first | rfl | (rw [if_neg (by unfold ssizeMax; omega)])
 
 theorem newObj_ok (n maxchar : Nat) (hm : maxchar ≤ 0x10FFFF) (hn : (n : Int) ≤ newLimit) :
-    newObj n maxchar true = .ok () := by
+    newObj n maxchar true = .ok (newKind n maxchar) := by
   unfold newObj
   rw [pyUnicodeNew_ok n maxchar hm hn]
   simp [bind, Except.bind, pure, Except.pure]
+
+theorem newObj_kind (n maxchar : Nat) (ok : Bool) (k : Kind)
+    (h : newObj n maxchar ok = .ok k) : k = newKind n maxchar := by
+  unfold newObj at h
+  cases hp : pyUnicodeNew n maxchar with
+  | error e' => rw [hp] at h; cases h
+  | ok _ =>
+    rw [hp] at h
+    simp only [bind, Except.bind] at h
+    split at h
+    · cases h
+    · simp only [pure, Except.pure] at h; cases h; rfl
 
 theorem newObj_err (n maxchar : Nat) (ok : Bool) (e : PyExc) (hm : maxchar ≤ 0x10FFFF)
     (h : newObj n maxchar ok = .error e) : e = memoryError := by
@@ -470,21 +483,125 @@ theorem newObj_err (n maxchar : Nat) (ok : Bool) (e : PyExc) (hm : maxchar ≤ 0
     simp only [bind, Except.bind] at h
     split at h
     · cases h; rfl
-    · cases h
+    · simp only [pure, Except.pure] at h; cases h
 
 theorem maxCharValue_le (s : Str) : maxCharValue s ≤ 0x10FFFF := by
   unfold maxCharValue; cases canonicalKind s <;> decide
+
+/-! ### Kinds and copies -/
+
+theorem maxCharOf_le_valid {s : Str} (h : Str.Valid s) : maxCharOf s ≤ 0x10FFFF :=
+  foldl_max_le s 0 _ (Nat.zero_le _) h
+
+/-- `_PyUnicode_FastCopyCharacters` changes nothing when every unit fits the target kind. -/
+theorem copyUnits_id (k : Kind) (s : Str) (h : ∀ c ∈ s, c ≤ k.maxChar) : copyUnits k s = s := by
+  induction s with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [copyUnits, List.map_cons] at *
+    rw [Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (h x List.mem_cons_self) (maxChar_lt k)),
+      ih (fun c hc => h c (List.mem_cons_of_mem _ hc))]
+
+/-- Units of a valid `t` copied into a string of `t`'s canonical kind are kept. -/
+theorem copyUnits_sub (t s : Str) (hv : Str.Valid t) (hs : ∀ c ∈ s, c ∈ t) :
+    copyUnits (canonicalKind t) s = s :=
+  copyUnits_id _ _ (fun c hc => Nat.le_trans (foldl_max_mem t 0 c (hs c hc)) (maxChar_kind t hv))
+
+theorem canonicalKind_nil : canonicalKind [] = .ascii := by decide
+
+/-- `PyUnicode_New(left_len + right_len, max(MAX_CHAR_VALUE(left), MAX_CHAR_VALUE(right)))`
+makes exactly the canonical kind of the concatenation. -/
+theorem newKind_cat (as bs : Str) (ha : Str.Valid as) (hb : Str.Valid bs) :
+    newKind (as.length + bs.length) (max (maxCharValue as) (maxCharValue bs)) =
+      canonicalKind (as ++ bs) := by
+  unfold newKind
+  split
+  · rename_i h
+    have h1 : as = [] := List.eq_nil_of_length_eq_zero (by omega)
+    have h2 : bs = [] := List.eq_nil_of_length_eq_zero (by omega)
+    subst h1 h2; decide
+  · unfold maxCharValue canonicalKind
+    rw [maxCharOf_append]
+    exact kind_max _ _ (maxCharOf_le_valid ha) (maxCharOf_le_valid hb)
+
+theorem copyUnits_cat (as bs : Str) (ha : Str.Valid as) (hb : Str.Valid bs) :
+    copyUnits (canonicalKind (as ++ bs)) as ++ copyUnits (canonicalKind (as ++ bs)) bs = as ++ bs := by
+  have hv : Str.Valid (as ++ bs) := fun c hc => by
+    rcases List.mem_append.1 hc with h | h
+    · exact ha c h
+    · exact hb c h
+  rw [copyUnits_sub _ as hv (fun c h => List.mem_append_left _ h),
+    copyUnits_sub _ bs hv (fun c h => List.mem_append_right _ h)]
+
+/-- `_PyUnicode_Copy` makes the canonical kind of its operand. -/
+theorem newKind_copy (s : Str) : newKind s.length (maxCharValue s) = canonicalKind s := by
+  unfold newKind
+  split
+  · rename_i h; rw [List.eq_nil_of_length_eq_zero h]; decide
+  · unfold maxCharValue; exact kindOfMax_maxChar s
+
+theorem kindOfMax_spec (x : Nat) :
+    (kindOfMax x = .ascii ∧ x < 128) ∨ (kindOfMax x = .ucs1 ∧ 128 ≤ x ∧ x < 256) ∨
+      (kindOfMax x = .ucs2 ∧ 256 ≤ x ∧ x < 65536) ∨ (kindOfMax x = .ucs4 ∧ 65536 ≤ x) := by
+  unfold kindOfMax
+  split
+  · exact Or.inl ⟨rfl, by omega⟩
+  · split
+    · exact Or.inr (Or.inl ⟨rfl, by omega, by omega⟩)
+    · split
+      · exact Or.inr (Or.inr (Or.inl ⟨rfl, by omega, by omega⟩))
+      · exact Or.inr (Or.inr (Or.inr ⟨rfl, by omega⟩))
+
+/-- Under the kind conditions of the in-place branch (:11449-11454), the left's kind is the
+canonical kind of the concatenation. -/
+theorem kind_absorb (ls rs : Str) (hw : (canonicalKind rs).width ≤ (canonicalKind ls).width)
+    (ha : ¬(canonicalKind ls = .ascii ∧ canonicalKind rs ≠ .ascii)) :
+    canonicalKind (ls ++ rs) = canonicalKind ls := by
+  unfold canonicalKind at *
+  rw [maxCharOf_append]
+  generalize maxCharOf ls = a at *
+  generalize maxCharOf rs = b at *
+  rcases Nat.le_total a b with hab | hab
+  · rw [Nat.max_eq_right hab]
+    rcases kindOfMax_spec a with ⟨ka, ra⟩ | ⟨ka, ra⟩ | ⟨ka, ra⟩ | ⟨ka, ra⟩ <;>
+    rcases kindOfMax_spec b with ⟨kb, rb⟩ | ⟨kb, rb⟩ | ⟨kb, rb⟩ | ⟨kb, rb⟩ <;>
+    simp only [ka, kb] at hw ha ⊢ <;>
+    first
+      | omega
+      | (simp at ha; done)
+      | (simp [Kind.width] at hw; done)
+  · rw [Nat.max_eq_left hab]
+
+/-! ## `PyUnicode_Concat` -/
 
 theorem fromObject_str (i : Nat) (tp : String) (s : Str) (ok : Bool) :
     fromObject (.str i tp s) ok =
       if tp = "str" then .ok (.same (.str i tp s))
       else match newObj s.length (maxCharValue s) ok with
-        | .ok _ => .ok (.fresh s)
+        | .ok k => .ok (.fresh k (copyUnits k s))
         | .error e => .error e := by
   simp only [fromObject, unicodeCopy]
   split
   · rfl
   · cases newObj s.length (maxCharValue s) ok <;> rfl
+
+/-- A `str` subclass instance copied by `PyUnicode_FromObject` is an exact `str` of its
+canonical kind holding the same characters. -/
+theorem fromObject_copy (i : Nat) (tp : String) (s : Str) (ok : Bool) (hv : Str.Valid s)
+    (r : CRes) (h : fromObject (.str i tp s) ok = .ok r) :
+    r = .same (.str i tp s) ∨ r = .fresh (canonicalKind s) s := by
+  rw [fromObject_str] at h
+  split at h
+  · cases h; exact Or.inl rfl
+  · cases hn : newObj s.length (maxCharValue s) ok with
+    | error e => rw [hn] at h; cases h
+    | ok k =>
+      rw [hn] at h; cases h
+      have hk := newObj_kind _ _ _ _ hn
+      rw [newKind_copy] at hk
+      subst hk
+      rw [copyUnits_sub s s hv (fun _ h => h)]
+      exact Or.inr rfl
 
 theorem concat_strs (ai bi : Nat) (atp btp : String) (as bs : Str) (E : Nat) (ok : Bool) :
     concat (.str ai atp as) (.str bi btp bs) E ok =
@@ -493,7 +610,7 @@ theorem concat_strs (ai bi : Nat) (atp btp : String) (as bs : Str) (E : Nat) (ok
       else if (as.length : Int) > ssizeMax - bs.length then
         .error (.overflowError "strings are too large to concat")
       else match newObj (as.length + bs.length) (max (maxCharValue as) (maxCharValue bs)) ok with
-        | .ok _ => .ok (.fresh (as ++ bs))
+        | .ok k => .ok (.fresh k (copyUnits k as ++ copyUnits k bs))
         | .error e => .error e := by
   unfold concat
   simp only [ensureUnicodeC, CObj.id, bind, Except.bind, pure, Except.pure]
@@ -506,22 +623,38 @@ theorem concat_strs (ai bi : Nat) (atp btp : String) (as bs : Str) (E : Nat) (ok
   · rfl
   · cases newObj (as.length + bs.length) (max (maxCharValue as) (maxCharValue bs)) ok <;> rfl
 
+/-- The general branch of `PyUnicode_Concat` (:11384-11404) yields the canonical kind of
+`left + right` holding `left + right`. -/
+theorem concat_fresh (as bs : Str) (ok : Bool) (ha : Str.Valid as) (hb : Str.Valid bs) (k : Kind)
+    (h : newObj (as.length + bs.length) (max (maxCharValue as) (maxCharValue bs)) ok = .ok k) :
+    CRes.fresh k (copyUnits k as ++ copyUnits k bs) = .fresh (canonicalKind (as ++ bs)) (as ++ bs) := by
+  have hk := newObj_kind _ _ _ _ h
+  rw [newKind_cat as bs ha hb] at hk
+  subst hk
+  rw [copyUnits_cat as bs ha hb]
+
 /-- `PyUnicode_Concat(left, right)` (:11359-11405) with `PyUnicode_FromObject` (:3448-3464) and
 `_PyUnicode_Copy` (:2435-2455), for every pair of objects and both outcomes of
 `PyObject_Malloc`: a non-`str` left raises `TypeError('must be str, not T')` (checked first),
 then a non-`str` right raises `TypeError('can only concatenate str (not "T") to str')` (type
 name cut to 200 UTF-8 bytes). For two strings every success is an exact `str` holding
-`left + right`; the empty-singleton shortcuts return the other operand itself when it is an
-exact `str` (a `str` subclass instance is copied); the only errors are `MemoryError` and, for
+`left + right` stored in the canonical kind of `left + right` (`PyUnicode_KIND` with the ASCII
+flag): the empty-singleton shortcuts return the other operand itself when it is an exact `str`
+(a `str` subclass instance is copied into its own kind), and otherwise the result is a new
+object whose kind is the wider of the two operands' kinds (:11393-11398), never narrower (no
+character truncated by the copy) and never wider; the only errors are `MemoryError` and, for
 lengths summing past `PY_SSIZE_T_MAX`, `OverflowError('strings are too large to concat')`; and
 when the allocation succeeds and the result fits `PyUnicode_New`'s limit it succeeds. Type
-invariants: the object with identity `E` is the singleton `''`.
+invariants: the object with identity `E` is the singleton `''`; every `str` holds code points
+(`Str.Valid`).
 
 Wrong functions this rejects on 3.15.2 (through `_testlimitedcapi.unicode_concat`):
-`fun _ => .error`, copying an exact operand (`unicode_concat('', s) is s` for a fresh `s`),
-returning a `str` subclass operand itself (`type(unicode_concat('', SccStr('x'))) is str`),
-`right + left` (`unicode_concat('a', 'b') == 'ab'`), checking the right operand first
-(`unicode_concat(1, 1)` says 'must be str, not int'), the type name uncut (a 250-character type
+`fun _ => .error`; `maxchar := MAX_CHAR_VALUE(left)` (`'a' + 'é'` is stored ASCII, `'a' + 'Ā'`
+truncated to `'a\x00'`); `maxchar := 0x10FFFF` (`'a' + 'b'` stored UCS-4: the kind read from
+the object's state is 0); copying an exact operand (`unicode_concat('', s) is s` for a fresh
+`s`); returning a `str` subclass operand itself (`type(unicode_concat('', SccStr('x'))) is
+str`); `right + left` (`unicode_concat('a', 'b') == 'ab'`); checking the right operand first
+(`unicode_concat(1, 1)` says 'must be str, not int'); the type name uncut (a 250-character type
 name is cut to 200). -/
 def ConcatExact : Prop :=
   ∀ (a b : CObj) (E : Nat) (mallocOk : Bool), SingletonInv E a → SingletonInv E b →
@@ -531,8 +664,12 @@ def ConcatExact : Prop :=
       concat a b E mallocOk =
         .error (.typeError s!"can only concatenate str (not \"{tp200 tp}\") to str")) ∧
     (∀ ai atp as bi btp bs, a = .str ai atp as → b = .str bi btp bs →
+      Str.Valid as → Str.Valid bs →
       (∀ r, concat a b E mallocOk = .ok r →
-        r.value = some (as ++ bs) ∧ r.exact = true ∧ (r = .same a ∨ r = .same b ∨ r = .fresh (as ++ bs))) ∧
+        r.value = some (as ++ bs) ∧ r.exact = true ∧ r.kind = some (canonicalKind (as ++ bs)) ∧
+          (r = .same a ∨ r = .same b ∨ r = .fresh (canonicalKind (as ++ bs)) (as ++ bs))) ∧
+      (ai ≠ E → bi ≠ E → ∀ r, concat a b E mallocOk = .ok r →
+        r = .fresh (canonicalKind (as ++ bs)) (as ++ bs)) ∧
       (∀ e, concat a b E mallocOk = .error e →
         e = memoryError ∨ (e = .overflowError "strings are too large to concat" ∧ ai ≠ E ∧ bi ≠ E ∧
           (as.length + bs.length : Int) > ssizeMax)) ∧
@@ -546,41 +683,53 @@ theorem concatExact_proven : ConcatExact := by
   refine ⟨?_, ?_, ?_⟩
   · intro i tp fq rfl; rfl
   · intro ai atp as bi tp fq rfl rfl; rfl
-  intro ai atp as bi btp bs hae hbe
+  intro ai atp as bi btp bs hae hbe hva hvb
   subst hae hbe
   have hm1 := maxCharValue_le as
   have hm2 := maxCharValue_le bs
   have hlim : newLimit < ssizeMax := by unfold newLimit ssizeMax; omega
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro r h
     rw [concat_strs] at h
     by_cases h1 : ai = E
     · rw [if_pos h1] at h
       have := ha h1; cases this
-      rw [fromObject_str] at h
-      by_cases ht : btp = "str"
-      · rw [if_pos ht] at h; cases h; simp [CRes.value, CRes.exact, ht]
-      · rw [if_neg ht] at h
-        cases hn : newObj bs.length (maxCharValue bs) ok with
-        | error e => rw [hn] at h; cases h
-        | ok _ => rw [hn] at h; cases h; simp [CRes.value, CRes.exact]
+      rcases fromObject_copy _ _ _ _ hvb r h with rfl | rfl
+      · by_cases ht : btp = "str"
+        · subst ht; simp [CRes.value, CRes.exact, CRes.kind]
+        · rw [fromObject_str, if_neg ht] at h
+          cases hn : newObj bs.length (maxCharValue bs) ok with
+          | error e => rw [hn] at h; cases h
+          | ok _ => rw [hn] at h; cases h
+      · simp [CRes.value, CRes.exact, CRes.kind]
     rw [if_neg h1] at h
     by_cases h2 : bi = E
     · rw [if_pos h2] at h
       have := hb h2; cases this
-      rw [fromObject_str] at h
-      by_cases ht : atp = "str"
-      · rw [if_pos ht] at h; cases h; simp [CRes.value, CRes.exact, ht]
-      · rw [if_neg ht] at h
-        cases hn : newObj as.length (maxCharValue as) ok with
-        | error e => rw [hn] at h; cases h
-        | ok _ => rw [hn] at h; cases h; simp [CRes.value, CRes.exact]
+      rcases fromObject_copy _ _ _ _ hva r h with rfl | rfl
+      · by_cases ht : atp = "str"
+        · subst ht; simp [CRes.value, CRes.exact, CRes.kind]
+        · rw [fromObject_str, if_neg ht] at h
+          cases hn : newObj as.length (maxCharValue as) ok with
+          | error e => rw [hn] at h; cases h
+          | ok _ => rw [hn] at h; cases h
+      · simp [CRes.value, CRes.exact, CRes.kind]
     rw [if_neg h2] at h
     split at h
     · cases h
     · cases hn : newObj (as.length + bs.length) (max (maxCharValue as) (maxCharValue bs)) ok with
       | error e => rw [hn] at h; cases h
-      | ok _ => rw [hn] at h; cases h; simp [CRes.value, CRes.exact]
+      | ok k =>
+        rw [hn] at h; cases h
+        rw [concat_fresh as bs ok hva hvb k hn]
+        simp [CRes.value, CRes.exact, CRes.kind]
+  · intro h1 h2 r h
+    rw [concat_strs, if_neg h1, if_neg h2] at h
+    split at h
+    · cases h
+    · cases hn : newObj (as.length + bs.length) (max (maxCharValue as) (maxCharValue bs)) ok with
+      | error e => rw [hn] at h; cases h
+      | ok k => rw [hn] at h; cases h; exact concat_fresh as bs ok hva hvb k hn
   · intro e h
     rw [concat_strs] at h
     by_cases h1 : ai = E
@@ -631,49 +780,83 @@ theorem concatExact_proven : ConcatExact := by
 
 /-! ## `PyUnicode_Append` and `PyUnicode_AppendAndDel` -/
 
-theorem isModifiable_exact (i : Nat) (tp : String) (s : Str) (f : SFlags)
-    (h : isModifiable (.str i tp s) f = true) : tp = "str" := by
-  unfold isModifiable at h
-  by_cases ht : tp = "str"
-  · exact ht
-  · simp [ht] at h
+/-- The condition of the in-place branch of `PyUnicode_Append`, :11447-11454, spelled out on the
+modelled state: `_PyUnicode_IsModifiable(left)` (:1748-1766: an exact `str`, one reference, no
+cached hash, not interned), `PyUnicode_CheckExact(right)`, `PyUnicode_KIND(right) <=
+PyUnicode_KIND(left)`, and not ASCII `+=` non-ASCII. -/
+def AppendGuard (ltp rtp : String) (ls rs : Str) (f : SFlags) : Prop :=
+  ltp = "str" ∧ f.refcnt = 1 ∧ f.hash = -1 ∧ f.interned = false ∧ rtp = "str" ∧
+    (canonicalKind rs).width ≤ (canonicalKind ls).width ∧
+    ¬(canonicalKind ls = .ascii ∧ canonicalKind rs ≠ .ascii)
 
-theorem resizeAppend_some (li : Nat) (ltp : String) (ls rs : Str) (f : SFlags) (E : Nat) (ok : Bool)
+theorem inPlace_iff (li : Nat) (ltp rtp : String) (ls rs : Str) (f : SFlags) :
+    inPlace (.str li ltp ls) f rtp ls rs = true ↔ AppendGuard ltp rtp ls rs f := by
+  have hm := isModifiable_iff ⟨li, ltp, .ascii, ls, f⟩
+  simp only [FStr.obj] at hm
+  unfold inPlace AppendGuard kindWidth isAsciiS
+  simp only [Bool.and_eq_true, hm, beq_iff_eq, decide_eq_true_eq, Bool.not_eq_true',
+    Bool.and_eq_false_iff, Bool.not_eq_false]
+  constructor
+  · rintro ⟨⟨⟨⟨h1, h2, h3, h4⟩, h5⟩, h6⟩, h7⟩
+    refine ⟨h1, h2, h3, h4, h5, h6, ?_⟩
+    rintro ⟨ha, hb⟩
+    rcases h7 with h7 | h7
+    · exact absurd ha (by simpa using h7)
+    · exact hb (by simpa using h7)
+  · rintro ⟨h1, h2, h3, h4, h5, h6, h7⟩
+    refine ⟨⟨⟨⟨h1, h2, h3, h4⟩, h5⟩, h6⟩, ?_⟩
+    by_cases ha : canonicalKind ls = .ascii
+    · exact Or.inr (by simpa using Classical.not_not.1 (fun hb => h7 ⟨ha, hb⟩))
+    · exact Or.inl (by simpa using ha)
+
+/-- The in-place branch (:11456-11461) under its guard: `*p_left` is the left grown to hold
+`left + right` in its own kind, or unchanged for an empty right. -/
+theorem resizeAppend_guard (li : Nat) (ltp rtp : String) (ls rs : Str) (f : SFlags) (E : Nat)
+    (ok : Bool) (hva : Str.Valid ls) (hv : Str.Valid rs) (hg : AppendGuard ltp rtp ls rs f)
     (res : CRes) (h : resizeAppend (.str li ltp ls) f ls rs E ok = some res) :
-    (res = .same (.str li ltp ls) ∧ rs = []) ∨ res = .fresh (ls ++ rs) := by
-  unfold resizeAppend at h
-  simp only at h
-  by_cases h1 : ls.length = ls.length + rs.length
-  · rw [if_pos h1] at h; cases h
-    exact Or.inl ⟨rfl, List.eq_nil_of_length_eq_zero (by omega)⟩
-  rw [if_neg h1, if_neg (by omega)] at h
+    res = .grown (.str li ltp ls) (ls ++ rs) ∨ (rs = [] ∧ res = .same (.str li ltp ls)) := by
+  obtain ⟨h1, h2, h3, h4, -, hw, hasc⟩ := hg
+  have hm : isModifiable (.str li ltp ls) f = true :=
+    (isModifiable_iff ⟨li, ltp, .ascii, ls, f⟩).2 ⟨h1, h2, h3, h4⟩
+  unfold resizeAppend unicodeResize at h
+  by_cases he : ls.length = ls.length + rs.length
+  · have hr : rs = [] := List.eq_nil_of_length_eq_zero (by omega)
+    subst hr
+    rw [if_pos he] at h
+    simp only [Option.map_some] at h
+    cases h
+    exact Or.inr ⟨rfl, rfl⟩
+  rw [if_neg he, if_neg (by omega), hm] at h
+  simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
   split at h
+  · simp at h
   · split at h
-    · cases h; exact Or.inr rfl
-    · cases h
-  · split at h
-    · cases h
-    · split at h
-      · cases h
-      · cases h; exact Or.inr rfl
+    · simp at h
+    · simp only [Option.map_some, Option.some.injEq] at h
+      subst h
+      have hr : rs ≠ [] := fun hr => he (by simp [hr])
+      unfold copyTail
+      rw [if_neg hr]
+      simp only
+      have hvc : Str.Valid (ls ++ rs) := fun c hc => by
+        rcases List.mem_append.1 hc with h | h
+        · exact hva c h
+        · exact hv c h
+      have hk := kind_absorb ls rs hw hasc
+      rw [← hk, copyUnits_sub (ls ++ rs) rs hvc (fun c h => List.mem_append_right _ h)]
+      exact Or.inl rfl
 
-theorem resizeAppend_ok (li : Nat) (ltp : String) (ls rs : Str) (f : SFlags) (E : Nat)
+theorem resizeAppend_none_or (li : Nat) (ltp : String) (ls rs : Str) (f : SFlags) (E : Nat)
     (hm : isModifiable (.str li ltp ls) f = true)
     (hn : ((ls.length + rs.length : Nat) : Int) ≤ newLimit) :
-    ∃ res, resizeAppend (.str li ltp ls) f ls rs E true = some res ∧
-      res.value = some (ls ++ rs) ∧ res.exact = true := by
-  have ht := isModifiable_exact li ltp ls f hm
-  unfold resizeAppend
-  simp only
+    ∃ res, resizeAppend (.str li ltp ls) f ls rs E true = some res := by
+  unfold resizeAppend unicodeResize
   by_cases h1 : ls.length = ls.length + rs.length
-  · rw [if_pos h1]
-    have : rs = [] := List.eq_nil_of_length_eq_zero (by omega)
-    subst this
-    exact ⟨_, rfl, by simp [CRes.value], by simp [CRes.exact, ht]⟩
+  · rw [if_pos h1]; exact ⟨_, rfl⟩
   rw [if_neg h1, if_neg (by omega), hm]
   simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   rw [pyUnicodeNew_ok _ _ (maxCharValue_le ls) hn]
-  exact ⟨_, rfl, rfl, rfl⟩
+  exact ⟨_, rfl⟩
 
 theorem append_strs (li ri : Nat) (ltp rtp : String) (ls rs : Str) (pending : Option PyExc)
     (f : SFlags) (E : Nat) (ok : Bool) :
@@ -688,32 +871,103 @@ theorem append_strs (li ri : Nat) (ltp rtp : String) (ls rs : Str) (pending : Op
         | none => aFail memoryError
       else
         match newObj (ls.length + rs.length) (max (maxCharValue ls) (maxCharValue rs)) ok with
-        | .ok _ => ⟨some (.fresh (ls ++ rs)), pending⟩
+        | .ok k => ⟨some (.fresh k (copyUnits k ls ++ copyUnits k rs)), pending⟩
         | .error e => aFail e := rfl
 
+/-- What `PyUnicode_Append` leaves in `*p_left` for two strings, neither the empty singleton:
+the left grown in place exactly under the guard of :11447-11454 (or kept, for an empty right),
+else a new object of the canonical kind of `left + right`. -/
+theorem append_path (li ri : Nat) (ltp rtp : String) (ls rs : Str) (pending : Option PyExc)
+    (f : SFlags) (E : Nat) (ok : Bool) (hva : Str.Valid ls) (hvb : Str.Valid rs)
+    (h1 : li ≠ E) (h2 : ri ≠ E) (x : CRes)
+    (hx : (append (some (some (.str li ltp ls))) (some (.str ri rtp rs)) pending f E ok).left =
+      some x) :
+    (AppendGuard ltp rtp ls rs f →
+        x = .grown (.str li ltp ls) (ls ++ rs) ∨ (rs = [] ∧ x = .same (.str li ltp ls))) ∧
+      (¬AppendGuard ltp rtp ls rs f → x = .fresh (canonicalKind (ls ++ rs)) (ls ++ rs)) := by
+  rw [append_strs, if_neg h1, if_neg h2] at hx
+  split at hx
+  · simp [aFail] at hx
+  by_cases hg : AppendGuard ltp rtp ls rs f
+  · have hip := (inPlace_iff li ltp rtp ls rs f).2 hg
+    rw [if_pos hip] at hx
+    refine ⟨fun _ => ?_, fun hng => absurd hg hng⟩
+    cases hres : resizeAppend (.str li ltp ls) f ls rs E ok with
+    | none => rw [hres] at hx; simp [aFail] at hx
+    | some res =>
+      rw [hres] at hx
+      simp only [Option.some.injEq] at hx
+      subst hx
+      exact resizeAppend_guard li ltp rtp ls rs f E ok hva hvb hg res hres
+  · have hip : inPlace (.str li ltp ls) f rtp ls rs = false := by
+      cases h : inPlace (.str li ltp ls) f rtp ls rs
+      · rfl
+      · exact absurd ((inPlace_iff li ltp rtp ls rs f).1 h) hg
+    rw [if_neg (by simp [hip])] at hx
+    refine ⟨fun hg' => absurd hg' hg, fun _ => ?_⟩
+    cases hn : newObj (ls.length + rs.length) (max (maxCharValue ls) (maxCharValue rs)) ok with
+    | error e => rw [hn] at hx; simp [aFail] at hx
+    | ok k =>
+      rw [hn] at hx
+      simp only [Option.some.injEq] at hx
+      subst hx
+      exact concat_fresh ls rs ok hva hvb k hn
+
+/-- The value and kind of what `append_path` says `*p_left` is. -/
+theorem append_facts (li ri : Nat) (ltp rtp : String) (ls rs : Str) (f : SFlags)
+    (hva : Str.Valid ls) (hvb : Str.Valid rs) (x : CRes)
+    (hp : (AppendGuard ltp rtp ls rs f →
+        x = .grown (.str li ltp ls) (ls ++ rs) ∨ (rs = [] ∧ x = .same (.str li ltp ls))) ∧
+      (¬AppendGuard ltp rtp ls rs f → x = .fresh (canonicalKind (ls ++ rs)) (ls ++ rs))) :
+    x.value = some (ls ++ rs) ∧ x.kind = some (canonicalKind (ls ++ rs)) ∧
+      (x = .same (.str ri rtp rs) ∨ x = .same (.str li ltp ls) ∨
+        x = .grown (.str li ltp ls) (ls ++ rs) ∨
+        x = .fresh (canonicalKind (ls ++ rs)) (ls ++ rs)) := by
+  by_cases hg : AppendGuard ltp rtp ls rs f
+  · rcases hp.1 hg with rfl | ⟨rfl, rfl⟩
+    · obtain ⟨-, -, -, -, -, hw, hasc⟩ := hg
+      exact ⟨rfl, by simp only [CRes.kind]; rw [kind_absorb ls rs hw hasc],
+        Or.inr (Or.inr (Or.inl rfl))⟩
+    · exact ⟨by simp [CRes.value], by simp [CRes.kind], Or.inr (Or.inl rfl)⟩
+  · rw [hp.2 hg]
+    exact ⟨rfl, rfl, Or.inr (Or.inr (Or.inr rfl))⟩
+
 /-- `PyUnicode_Append(p_left, right)` (:11408-11482) with `_PyUnicode_IsModifiable`
-(:1748-1766), `unicode_resize` (:1769-1807) and `_PyUnicode_ResizeCompact` (:1074-1133), and
+(:1748-1766), `unicode_resize` (:1769-1807), `resize_copy` (:1058-1071),
+`_PyUnicode_ResizeCompact` (:1074-1133) and `_PyUnicode_FastCopyCharacters` (:1528-1533), and
 `PyUnicode_AppendAndDel(pleft, right)` (:11485-11489), for every `p_left`, `*p_left`, `right`,
-pending error, state of `*p_left` and outcome of the allocator: a NULL `p_left` sets
-`SystemError` (bad internal call, line 11416) unless an error is already set, and nothing else;
-a NULL or non-`str` operand clears `*p_left` and sets the line-11423 `SystemError` unless an
-error is set. For two strings: an empty-singleton left is replaced by `right` itself (even a
-`str` subclass instance), an empty-singleton right leaves `*p_left`; otherwise either `*p_left`
-holds `left + right` with the error indicator untouched, whichever of the in-place resize (an
-exact, unshared, unhashed, uninterned left whose kind can hold right, not ASCII += non-ASCII)
-and the new-object branch runs, or `*p_left` is cleared with `MemoryError` or, for lengths
-summing past `PY_SSIZE_T_MAX`, `OverflowError`; and with a working allocator and a result
-within `PyUnicode_New`'s limit it succeeds with an exact `str`. `PyUnicode_AppendAndDel` does
-the same and releases the reference to `right` exactly when it is not NULL. Type invariant:
-the object with identity `E` is the singleton `''`.
+pending error, state of `*p_left` (exact type, reference count, cached hash, interned) and
+outcome of the allocator: a NULL `p_left` sets `SystemError` (bad internal call, line 11416)
+unless an error is already set, and nothing else; a NULL or non-`str` operand clears `*p_left`
+and sets the line-11423 `SystemError` unless an error is set. For two strings: an
+empty-singleton left is replaced by `right` itself (even a `str` subclass instance), an
+empty-singleton right leaves `*p_left`; otherwise either `*p_left` holds `left + right` stored
+in the canonical kind of `left + right` with the error indicator untouched, or `*p_left` is
+cleared with `MemoryError` or, for lengths summing past `PY_SSIZE_T_MAX`, `OverflowError`.
+Which branch runs is pinned: the left is grown in place (keeping its own kind) exactly when it
+is an exact, singly referenced, unhashed, uninterned `str`, the right is an exact `str` whose
+kind is no wider than the left's, and it is not ASCII `+=` non-ASCII (`AppendGuard`; an empty
+right then leaves the left as it is); otherwise `*p_left` is a new object of the canonical kind
+of `left + right`. With a working allocator and a result within `PyUnicode_New`'s limit it
+succeeds with an exact `str`. `PyUnicode_AppendAndDel` does the same and releases the reference
+to `right` exactly when it is not NULL. Type invariants: the object with identity `E` is the
+singleton `''`; every `str` holds code points (`Str.Valid`).
+
+Scope limit: the identity of a left grown in place (`PyObject_Realloc` may move it; its only
+reference is `*p_left`), recorded as `.grown`.
 
 Wrong functions this rejects on 3.15.2 (`_testlimitedcapi.unicode_append`,
-`unicode_appendanddel`, and `ctypes` with raw pointers): copying a `str`-subclass right onto an
-empty left (`type(unicode_append('', SccStr('x')))` is `SccStr`), keeping `*p_left` on error
-(`unicode_append('a', 1)` returns NULL with the error), the line-11423 message for a NULL
-`p_left` (it is 11416), resizing a hashed left in place (`PyUnicode_Append` on a fresh hashed
-string gives a new object, same value), not releasing `right` in `AppendAndDel` (the wrapper's
-`Py_XINCREF` is balanced: refcount unchanged), `right + left`. -/
+`unicode_appendanddel`, and `ctypes` with raw pointers; kinds read from the object's state):
+`inPlace := true` (a hashed or doubly referenced left would be grown, and ASCII `'ab' += 'é'`
+or `'ab' += 'Ā'` copied into the 1-byte ASCII left: kind 0, or `'ab\x00'`); `inPlace := false`
+(a fresh left would never be grown); the guard without the ASCII clause (`'ab' += 'é'` gives
+kind 1, not an ASCII-flagged left); the guard without the kind clause (`'ab' += 'Ā'` truncated);
+`maxchar := MAX_CHAR_VALUE(left)` in the new-object branch (a hashed `'ab'` `+= 'Ā'` keeps
+`'Ā'`, kind 2); `maxchar := 0x10FFFF` (kind 4 for `'ab' + 'cd'` on a hashed left); copying a
+`str`-subclass right onto an empty left (`type(unicode_append('', SccStr('x')))` is `SccStr`);
+keeping `*p_left` on error (`unicode_append('a', 1)` returns NULL with the error); the line-11423
+message for a NULL `p_left` (it is 11416); not releasing `right` in `AppendAndDel` (the
+wrapper's `Py_XINCREF` is balanced: refcount unchanged); `right + left`. -/
 def AppendExact : Prop :=
   ∀ (pLeft : Option (Option CObj)) (right : Option CObj) (pending : Option PyExc) (f : SFlags)
     (E : Nat) (mallocOk : Bool),
@@ -724,9 +978,13 @@ def AppendExact : Prop :=
       (∀ li ltp ls ri rtp rs, l = some (.str li ltp ls) → right = some (.str ri rtp rs) → False) →
       append pLeft right pending f E mallocOk = ⟨none, some (pending.getD (badCall 11423))⟩) ∧
     (∀ li ltp ls ri rtp rs, pLeft = some (some (.str li ltp ls)) → right = some (.str ri rtp rs) →
+      Str.Valid ls → Str.Valid rs →
       (((append pLeft right pending f E mallocOk).err = pending ∧
-          ∃ x, (append pLeft right pending f E mallocOk).left = some x ∧ x.value = some (ls ++ rs) ∧
-            (x = .same (.str ri rtp rs) ∨ x = .same (.str li ltp ls) ∨ x = .fresh (ls ++ rs))) ∨
+          ∃ x, (append pLeft right pending f E mallocOk).left = some x ∧
+            x.value = some (ls ++ rs) ∧ x.kind = some (canonicalKind (ls ++ rs)) ∧
+            (x = .same (.str ri rtp rs) ∨ x = .same (.str li ltp ls) ∨
+              x = .grown (.str li ltp ls) (ls ++ rs) ∨
+              x = .fresh (canonicalKind (ls ++ rs)) (ls ++ rs))) ∨
         ((append pLeft right pending f E mallocOk).left = none ∧
           ((append pLeft right pending f E mallocOk).err = some memoryError ∨
             ((append pLeft right pending f E mallocOk).err =
@@ -735,6 +993,10 @@ def AppendExact : Prop :=
       (li = E → append pLeft right pending f E mallocOk = ⟨some (.same (.str ri rtp rs)), pending⟩) ∧
       (li ≠ E → ri = E →
         append pLeft right pending f E mallocOk = ⟨some (.same (.str li ltp ls)), pending⟩) ∧
+      (li ≠ E → ri ≠ E → ∀ x, (append pLeft right pending f E mallocOk).left = some x →
+        (AppendGuard ltp rtp ls rs f →
+            x = .grown (.str li ltp ls) (ls ++ rs) ∨ (rs = [] ∧ x = .same (.str li ltp ls))) ∧
+          (¬AppendGuard ltp rtp ls rs f → x = .fresh (canonicalKind (ls ++ rs)) (ls ++ rs))) ∧
       (li ≠ E → ri ≠ E → mallocOk = true → (ls.length + rs.length : Int) ≤ newLimit →
         (append pLeft right pending f E mallocOk).err = pending ∧
           ∃ x, (append pLeft right pending f E mallocOk).left = some x ∧
@@ -750,58 +1012,66 @@ theorem appendExact_proven : AppendExact := by
     rcases l with _ | (⟨li, ltp, ls⟩ | ⟨_, _, _⟩) <;>
       rcases right with _ | (⟨ri, rtp, rs⟩ | ⟨_, _, _⟩) <;>
       first | rfl | exact (hns _ _ _ _ _ _ rfl rfl).elim
-  intro li ltp ls ri rtp rs hpl hrt
+  intro li ltp ls ri rtp rs hpl hrt hva hvb
   subst hpl hrt
   have ha := hl _ rfl
   have hb := hr _ rfl
   have hm1 := maxCharValue_le ls
   have hm2 := maxCharValue_le rs
   have hlim : newLimit < ssizeMax := by unfold newLimit ssizeMax; omega
-  rw [append_strs]
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, fun h1 h2 x hx => append_path li ri ltp rtp ls rs pending f E ok hva hvb h1 h2 x hx, ?_⟩
   · by_cases h1 : li = E
     · have := ha h1; cases this
-      rw [if_pos rfl]
-      exact Or.inl ⟨rfl, _, rfl, by simp [CRes.value], Or.inl rfl⟩
-    rw [if_neg h1]
+      rw [append_strs, if_pos rfl]
+      exact Or.inl ⟨rfl, _, rfl, by simp [CRes.value], by simp [CRes.kind], Or.inl rfl⟩
     by_cases h2 : ri = E
     · have := hb h2; cases this
-      rw [if_pos rfl]
-      exact Or.inl ⟨rfl, _, rfl, by simp [CRes.value], Or.inr (Or.inl rfl)⟩
-    rw [if_neg h2]
+      rw [append_strs, if_neg h1, if_pos rfl]
+      exact Or.inl ⟨rfl, _, rfl, by simp [CRes.value], by simp [CRes.kind],
+        Or.inr (Or.inl rfl)⟩
     by_cases h3 : (ls.length : Int) > ssizeMax - rs.length
-    · rw [if_pos h3]
+    · rw [append_strs, if_neg h1, if_neg h2, if_pos h3]
       exact Or.inr ⟨rfl, Or.inr ⟨rfl, by omega⟩⟩
-    rw [if_neg h3]
-    split
-    · cases hres : resizeAppend (.str li ltp ls) f ls rs E ok with
+    have hp := fun x hx => append_path li ri ltp rtp ls rs pending f E ok hva hvb h1 h2 x hx
+    rw [append_strs, if_neg h1, if_neg h2, if_neg h3] at hp ⊢
+    cases hip : inPlace (.str li ltp ls) f rtp ls rs
+    · simp only [hip, Bool.false_eq_true, ↓reduceIte] at hp ⊢
+      cases hn : newObj (ls.length + rs.length) (max (maxCharValue ls) (maxCharValue rs)) ok with
+      | error e =>
+        refine Or.inr ⟨rfl, Or.inl ?_⟩
+        show some e = some memoryError
+        rw [newObj_err _ _ _ _ (Nat.max_le.2 ⟨hm1, hm2⟩) hn]
+      | ok k =>
+        simp only [hn] at hp
+        exact Or.inl ⟨rfl, _, rfl, append_facts li ri ltp rtp ls rs f hva hvb _ (hp _ rfl)⟩
+    · simp only [hip, ↓reduceIte] at hp ⊢
+      cases hres : resizeAppend (.str li ltp ls) f ls rs E ok with
       | none => exact Or.inr ⟨rfl, Or.inl rfl⟩
       | some res =>
-        refine Or.inl ⟨rfl, res, rfl, ?_⟩
-        rcases resizeAppend_some li ltp ls rs f E ok res hres with ⟨rfl, rfl⟩ | rfl
-        · exact ⟨by simp [CRes.value], Or.inr (Or.inl rfl)⟩
-        · exact ⟨rfl, Or.inr (Or.inr rfl)⟩
-    · cases hn : newObj (ls.length + rs.length) (max (maxCharValue ls) (maxCharValue rs)) ok with
-      | ok _ => exact Or.inl ⟨rfl, _, rfl, rfl, Or.inr (Or.inr rfl)⟩
-      | error e =>
-        have := newObj_err _ _ _ _ (Nat.max_le.2 ⟨hm1, hm2⟩) hn
-        subst this
-        exact Or.inr ⟨rfl, Or.inl rfl⟩
+        simp only [hres] at hp
+        exact Or.inl ⟨rfl, _, rfl, append_facts li ri ltp rtp ls rs f hva hvb _ (hp _ rfl)⟩
   · intro h1
-    rw [if_pos h1]
+    rw [append_strs, if_pos h1]
   · intro h1 h2
-    rw [if_neg h1, if_pos h2]
+    rw [append_strs, if_neg h1, if_pos h2]
   · intro h1 h2 hok hn
     subst hok
-    rw [if_neg h1, if_neg h2, if_neg (by omega)]
+    rw [append_strs, if_neg h1, if_neg h2, if_neg (by omega)]
     split
     · rename_i hip
       have hm : isModifiable (.str li ltp ls) f = true := by
         unfold inPlace at hip; simp only [Bool.and_eq_true] at hip; exact hip.1.1.1
-      obtain ⟨res, hres, hv, he⟩ := resizeAppend_ok li ltp ls rs f E hm (by push_cast; omega)
+      obtain ⟨res, hres⟩ := resizeAppend_none_or li ltp ls rs f E hm (by push_cast; omega)
       rw [hres]
-      exact ⟨rfl, res, rfl, hv, he⟩
+      have hg := (inPlace_iff li ltp rtp ls rs f).1 hip
+      refine ⟨rfl, res, rfl, ?_⟩
+      rcases resizeAppend_guard li ltp rtp ls rs f E true hva hvb hg res hres with rfl | ⟨rfl, rfl⟩
+      · exact ⟨rfl, by simp [CRes.exact, hg.1]⟩
+      · exact ⟨by simp [CRes.value], by simp [CRes.exact, hg.1]⟩
     · rw [newObj_ok _ _ (Nat.max_le.2 ⟨hm1, hm2⟩) (by push_cast; omega)]
-      exact ⟨rfl, _, rfl, rfl, rfl⟩
+      refine ⟨rfl, _, rfl, ?_, rfl⟩
+      rw [concat_fresh ls rs true hva hvb _
+        (newObj_ok _ _ (Nat.max_le.2 ⟨hm1, hm2⟩) (by push_cast; omega))]
+      rfl
 
 end PyLean.UnicodeObj.CatFill
