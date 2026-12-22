@@ -5,6 +5,7 @@ import PyLean.UnicodeObj.MethPadProps
 import PyLean.UnicodeObj.MethTailProps
 import PyLean.UnicodeObj.MethSliceProps
 import PyLean.UnicodeObj.MethPartition
+import PyLean.UnicodeObj.MethCutWrong
 
 /-! Registry entries of the `str` method slice. -/
 
@@ -49,9 +50,10 @@ def methEntries : List Entry := [
   { id := "unicodeobj-meth-pad-args", pyFile := "Objects/unicodeobject.c"
     pyFns := ["convert_uc", "unicode_center_impl", "unicode_ljust_impl", "unicode_rjust_impl",
       "unicode_zfill_impl"]
-    statement := "For every argument objects, center/ljust/rjust/zfill convert the width first (its __index__ errors and OverflowError win), then require the fill character to be a str of exactly one character (TypeError otherwise), then pad."
-    source := "str.center/ljust/rjust docs: 'fillchar'; clinic converters"
-    status := .proven, prop := ``PadArgs, thm := some ``padArgs_proven },
+    statement := "For every argument objects, center/ljust/rjust/zfill convert the width first (its __index__ errors, TypeError(\"'%.200s' object cannot be interpreted as an integer\") for an object without __index__, and OverflowError win), then require the fill character to be a str of exactly one character (TypeError('The fill character must be exactly one character long'), or 'The fill character must be a unicode character, not %.100s' for a non-str), then pad; %.Ns of a type name is (the longest prefix of whole characters whose UTF-8 fits in N bytes: unicode_fromformat_write_utf8 drops a sequence cut at byte N)."
+    source := "str.center/ljust/rjust docs: 'fillchar'; clinic converters; Objects/abstract.c:1420-1422; unicodeobject.c:10915-10917"
+    status := .proven, prop := ``PadArgs, thm := some ``padArgs_proven
+    notes := "Wrong functions rejected in CutWrong (padArgs_rejects, padArgs_firstReading_false): the type name uncut (what this entry said before 2026-12-22), the first 200 code points, and 200 bytes with the cut sequence replaced by U+FFFD; witness a class named 'A' * 199 + 'é' + 'B' * 10, whose message shows 199 characters on 3.15.2. Difftest slice meth: classes named 'L' * 250 and with a 2-, 3- or 4-byte character straddling or ending at byte 200, 100 and 50, as index, width, fill, startswith/removeprefix argument and tuple element, with __index__ answering inside and outside Py_ssize_t. Seeds 27, 28, 29 x 17000: 100% each; a full run of every slice: 100%." },
   { id := "unicodeobj-meth-substring-doc", pyFile := "Objects/unicodeobject.c"
     pyFns := ["PyUnicode_Substring"]
     statement := "For every string and pair of Py_ssize_t, PyUnicode_Substring raises IndexError for a negative index and otherwise returns the Python slice str[start:end], through its shortcuts for the whole string, an empty result and the ASCII and kind copies."
@@ -70,14 +72,16 @@ def methEntries : List Entry := [
   { id := "unicodeobj-meth-startsends-doc", pyFile := "Objects/unicodeobject.c"
     pyFns := ["unicode_startswith_impl", "unicode_endswith_impl", "tailmatch"]
     statement := "For every string and Py_ssize_t start and end, startswith/endswith answer the tail match for a str, any() over a tuple of str, raise TypeError at the first non-str tuple element only when no earlier element matched, and TypeError for any other argument."
-    source := "str.startswith/endswith docs"
-    status := .proven, prop := ``StartsEndsDoc, thm := some ``startsEndsDoc_proven },
+    source := "str.startswith/endswith docs; unicodeobject.c:13390-13393, :13408-13410, :13447-13450, :13464-13466"
+    status := .proven, prop := ``StartsEndsDoc, thm := some ``startsEndsDoc_proven
+    notes := "The TypeErrors name the type with %.100s (the longest prefix of whole characters whose UTF-8 fits in 100 bytes: unicode_fromformat_write_utf8 drops a sequence cut at byte 100). Wrong functions rejected in CutWrong (startsEnds_rejects, startsEndsDoc_firstReading_false): the type name uncut (what this entry said before 2026-12-22), the first 100 code points, and 100 bytes with the cut sequence replaced by U+FFFD; witness a class named 'A' * 99 + 'é' + 'B' * 10, whose message shows 99 characters on 3.15.2. Difftest slice meth: classes named 'L' * 250 and with a 2-, 3- or 4-byte character straddling or ending at byte 200, 100 and 50, as index, width, fill, startswith/removeprefix argument and tuple element, with __index__ answering inside and outside Py_ssize_t. Seeds 27, 28, 29 x 17000: 100% each; a full run of every slice: 100%." },
   { id := "unicodeobj-meth-removeaffix-doc", pyFile := "Objects/unicodeobject.c"
     pyFns := ["unicode_removeprefix_impl", "unicode_removesuffix_impl", "tailmatch",
       "PyUnicode_Substring"]
-    statement := "For every string, removeprefix returns string[len(prefix):] when it starts with the prefix and the string otherwise; removesuffix returns string[:-len(suffix)] when it ends with a non-empty suffix and the string otherwise; a non-str argument raises TypeError."
-    source := "str.removeprefix/removesuffix docs"
-    status := .proven, prop := ``RemoveAffixDoc, thm := some ``removeAffixDoc_proven },
+    statement := "For every string, removeprefix returns string[len(prefix):] when it starts with the prefix and the string otherwise; removesuffix returns string[:-len(suffix)] when it ends with a non-empty suffix and the string otherwise; a non-str argument raises TypeError('removeprefix() argument must be str, not %.50s'), 'None' for None."
+    source := "str.removeprefix/removesuffix docs; Python/getargs.c:662-670 (_PyArg_BadArgument)"
+    status := .proven, prop := ``RemoveAffixDoc, thm := some ``removeAffixDoc_proven
+    notes := "%.50s (the longest prefix of whole characters whose UTF-8 fits in 50 bytes: unicode_fromformat_write_utf8 drops a sequence cut at byte 50). Wrong functions rejected in CutWrong (removeAffix_rejects, removeAffixDoc_firstReading_false): the type name uncut (what this entry said before 2026-12-22), the first 50 code points, and 50 bytes with the cut sequence replaced by U+FFFD; witness a class named 'A' * 49 + 'é' + 'B' * 10, whose message shows 49 characters on 3.15.2. Difftest slice meth: classes named 'L' * 250 and with a 2-, 3- or 4-byte character straddling or ending at byte 200, 100 and 50, as index, width, fill, startswith/removeprefix argument and tuple element, with __index__ answering inside and outside Py_ssize_t. Seeds 27, 28, 29 x 17000: 100% each; a full run of every slice: 100%." },
   { id := "unicodeobj-meth-slice-twin", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_PyUnicode_BinarySlice", "unicode_subscript", "PyUnicode_Substring"]
     statement := "For every string and every pair of bound objects (any ints, None, objects whose __index__ answers or raises, objects without __index__), the 3.15 fast path _PyUnicode_BinarySlice behind s[a:b] gives what unicode_subscript gives for s[slice(a, b)], result or exception; for int bounds both are Python's slice."
@@ -85,9 +89,10 @@ def methEntries : List Entry := [
     status := .proven, prop := ``SliceTwin, thm := some ``sliceTwin_proven },
   { id := "unicodeobj-meth-index-doc", pyFile := "Objects/unicodeobject.c"
     pyFns := ["unicode_subscript", "unicode_getitem"]
-    statement := "For every string and object i, s[i] is the character at i (from the end when negative) for an index in [-len, len), IndexError for any other int, the __index__ exception when it raises, and TypeError for an object without __index__."
-    source := "sequence indexing docs"
-    status := .proven, prop := ``IndexDoc, thm := some ``indexDoc_proven },
+    statement := "For every string and object i, s[i] is the character at i (from the end when negative) for an index in [-len, len), IndexError('string index out of range') for any other int in Py_ssize_t, IndexError(\"cannot fit '%.200s' into an index-sized integer\") beyond it, the __index__ exception when it raises, and TypeError(\"string indices must be integers, not '%.200s'\") for an object without __index__, where %.200s of the type name is (the longest prefix of whole characters whose UTF-8 fits in 200 bytes: unicode_fromformat_write_utf8 drops a sequence cut at byte 200)."
+    source := "sequence indexing docs; Objects/abstract.c:1507-1509; unicodeobject.c:13867-13869, :2623-2661"
+    status := .proven, prop := ``IndexDoc, thm := some ``indexDoc_proven
+    notes := "Hypothesis: len(s) <= PY_SSIZE_T_MAX (type invariant). Wrong functions rejected in CutWrong (indexDoc_rejects, indexDoc_firstReading_false): the type name uncut (what this entry said before 2026-12-22), the first 200 code points, and 200 bytes with the cut sequence replaced by U+FFFD; witness a class named 'A' * 199 + 'é' + 'B' * 10, whose message shows 199 characters on 3.15.2. Difftest slice meth: classes named 'L' * 250 and with a 2-, 3- or 4-byte character straddling or ending at byte 200, 100 and 50, as index, width, fill, startswith/removeprefix argument and tuple element, with __index__ answering inside and outside Py_ssize_t. Seeds 27, 28, 29 x 17000: 100% each; a full run of every slice: 100%." },
   { id := "unicodeobj-meth-partition-doc", pyFile := "Objects/unicodeobject.c"
     pyFns := ["PyUnicode_Partition", "PyUnicode_RPartition", "unicode_partition",
       "unicode_rpartition", "stringlib_partition", "stringlib_rpartition"]

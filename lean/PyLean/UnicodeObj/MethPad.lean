@@ -58,7 +58,7 @@ def convertUc : Arg → Py Nat
   | .str c =>
     if c.length ≠ 1 then .error (.typeError "The fill character must be exactly one character long")
     else .ok (c.getD 0 0)
-  | a => .error (.typeError s!"The fill character must be a unicode character, not {a.tpName}")
+  | a => .error (.typeError s!"The fill character must be a unicode character, not {a.tpCut 100}")
 
 /-- `unicode_center_impl`, unicodeobject.c:10943-10955. -/
 def unicodeCenterImpl (s : Str) (width : Int) (fill : Nat) : Py Str :=

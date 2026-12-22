@@ -58,7 +58,7 @@ def unicodeSubscript (s : Str) : SubItem → Py Str
       let i ← asSsizeIndexError a
       let i := if i < 0 then i + s.length else i
       unicodeGetitem s i
-    else .error (.typeError s!"string indices must be integers, not '{a.tpName}'")
+    else .error (.typeError s!"string indices must be integers, not '{a.tpCut 200}'")  -- :13867-13869
   | .slice r => do
     let (start, stop, step) ← sliceUnpackObj r
     let (start, _, slicelength) := RangeSlice.adjustIndices s.length start stop step

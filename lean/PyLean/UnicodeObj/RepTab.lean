@@ -119,7 +119,7 @@ def sequenceRepeat (id : Nat) (tp : String) (s : Str) (n : Arg) (mallocOk : Bool
   if n.hasIndex then do                                                 -- abstract.c:1160
     let v ← numberIndex n                                               -- PyNumber_AsSsize_t
     if v < ssizeMin ∨ v > ssizeMax then                                 -- abstract.c:1468-1513
-      throw (.overflowError s!"cannot fit '{n.tpName}' into an index-sized integer")
+      throw (.overflowError s!"cannot fit '{tp200 n.tpName}' into an index-sized integer")
     unicodeRepeat id tp s v mallocOk                                    -- abstract.c:1170
   else .error (.typeError
     s!"can't multiply sequence by non-int of type '{tp200 n.tpName}'")  -- abstract.c:1167-1168

@@ -3303,6 +3303,40 @@ class MeIdx:
         return "x"
 
 
+# Type names past the %.Ns cuts of PyErr_Format (unicode_fromformat_write_utf8): 250 ASCII
+# characters, and a 2-, 3- or 4-byte character straddling byte 200, 100 or 50 (the cut drops it),
+# or ending exactly there (kept).
+ME_LONG = ["L" * 250, "L" * 199 + "\u00e9" + "M" * 20, "L" * 198 + "\u20ac" + "M" * 20,
+           "L" * 197 + "\U0001F600" + "M" * 20, "L" * 198 + "\u00e9" + "M" * 20,
+           "L" * 99 + "\u00e9" + "M" * 120, "L" * 97 + "\U0001F600" + "M" * 120,
+           "L" * 49 + "\u00e9" + "M" * 170, "L" * 47 + "\U0001F600" + "M" * 170,
+           "L" * 48 + "\u00e9" + "M" * 170]
+ME_IDX_CLS = {"MeIdx": MeIdx}
+for _n in ME_LONG:
+    ME_OTHER[_n] = type(_n, (), {})()
+    ME_IDX_CLS[_n] = type(_n, (MeIdx,), {})
+
+
+ME_OTHER_BASE = ["float", "list", "bytes", "dict"]
+
+
+def me_other_tp(rng):
+    """The class of an object without __index__: a builtin, or a class with a long name."""
+    return rng.choice(ME_OTHER_BASE) if rng.random() < 0.75 else rng.choice(ME_LONG)
+
+
+def me_idx_tp(rng):
+    """The class of an __index__ object: MeIdx, or a subclass with a long name."""
+    return "MeIdx" if rng.random() < 0.8 else rng.choice(ME_LONG)
+
+
+def me_idx_v(rng, tp, v):
+    """For a long class name, often a value outside Py_ssize_t ('cannot fit '%.200s'')."""
+    if tp != "MeIdx" and rng.random() < 0.5:
+        return rng.choice([2 ** 63, -2 ** 63 - 1, 2 ** 64, 10 ** 30])
+    return v
+
+
 def me_str(rng, maxlen=8):
     k = rng.random()
     if k < 0.3:
@@ -3330,18 +3364,19 @@ def me_index_arg(rng, n=8):
         return {"t": "int", "v": me_int(rng, n)}
     if r < 0.85:
         mode = rng.choice(["ok", "ok", "raise", "bad"])
-        v = me_int(rng, n)
-        obj = MeIdx(mode, v)
+        tp = me_idx_tp(rng)
+        v = me_idx_v(rng, tp, me_int(rng, n))
+        obj = ME_IDX_CLS[tp](mode, v)
         try:
             res = {"ok": operator.index(obj)}
         except Exception as e:
             res = {"exc": type(e).__name__, "msg": str(e)}
-        return {"t": "index", "tp": "MeIdx", "r": res, "mode": mode, "v": v}
+        return {"t": "index", "tp": tp, "r": res, "mode": mode, "v": v}
     if r < 0.9:
         return {"t": "none"}
     if r < 0.95:
         return {"t": "str", "s": me_str(rng, 2)}
-    return {"t": "other", "tp": rng.choice(list(ME_OTHER))}
+    return {"t": "other", "tp": me_other_tp(rng)}
 
 
 def me_obj(a):
@@ -3355,7 +3390,7 @@ def me_obj(a):
     if t == "tuple":
         return tuple(me_obj(x) for x in a["items"])
     if t == "index":
-        return MeIdx(a["mode"], a["v"])
+        return ME_IDX_CLS[a["tp"]](a["mode"], a["v"])
     return ME_OTHER[a["tp"]]
 
 
@@ -3433,7 +3468,7 @@ def gen_meth_pad(rng):
         elif r < 0.9:
             c["fill"] = {"t": "str", "s": me_str(rng, 3)}
         else:
-            c["fill"] = rng.choice([{"t": "int", "v": 32}, {"t": "none"}, {"t": "other", "tp": "bytes"}])
+            c["fill"] = rng.choice([{"t": "int", "v": 32}, {"t": "none"}, {"t": "other", "tp": me_other_tp(rng)}])
     return c
 
 
@@ -3467,10 +3502,10 @@ def gen_meth_startswith(rng):
         items = [{"t": "str", "s": me_affix(rng, s)} for _ in range(rng.randint(0, 3))]
         if rng.random() < 0.3:
             items.insert(rng.randint(0, len(items)), rng.choice(
-                [{"t": "int", "v": 1}, {"t": "none"}, {"t": "other", "tp": "bytes"}]))
+                [{"t": "int", "v": 1}, {"t": "none"}, {"t": "other", "tp": me_other_tp(rng)}]))
         sub = {"t": "tuple", "items": items}
     else:
-        sub = rng.choice([{"t": "int", "v": 1}, {"t": "none"}, {"t": "other", "tp": "list"}])
+        sub = rng.choice([{"t": "int", "v": 1}, {"t": "none"}, {"t": "other", "tp": me_other_tp(rng)}])
     c = {"mod": "unicodeobj", "fn": "meth_startswith", "op": rng.choice(["startswith", "endswith"]),
          "s": s, "sub": sub}
     if rng.random() < 0.6:
@@ -3496,7 +3531,7 @@ def gen_meth_removeaffix(rng):
     if rng.random() < 0.9:
         affix = {"t": "str", "s": me_affix(rng, s)}
     else:
-        affix = rng.choice([{"t": "int", "v": 1}, {"t": "none"}, {"t": "other", "tp": "bytes"}])
+        affix = rng.choice([{"t": "int", "v": 1}, {"t": "none"}, {"t": "other", "tp": me_other_tp(rng)}])
     return {"mod": "unicodeobj", "fn": "meth_removeaffix", "s": s, "affix": affix,
             "op": rng.choice(["removeprefix", "removesuffix"])}
 
@@ -7192,13 +7227,14 @@ def rtx_arg(rng, ints):
         return {"t": "int", "v": rng.choice(ints)}
     if r < 0.93:
         mode = rng.choice(["ok", "ok", "raise", "bad"])
-        v = rng.choice(ints)
+        tp = me_idx_tp(rng)
+        v = me_idx_v(rng, tp, rng.choice(ints))
         try:
-            res = {"ok": operator.index(MeIdx(mode, v))}
+            res = {"ok": operator.index(ME_IDX_CLS[tp](mode, v))}
         except Exception as e:
             res = {"exc": type(e).__name__, "msg": str(e)}
-        return {"t": "index", "tp": "MeIdx", "r": res, "mode": mode, "v": v}
-    return {"t": "other", "tp": rng.choice(list(ME_OTHER))}
+        return {"t": "index", "tp": tp, "r": res, "mode": mode, "v": v}
+    return {"t": "other", "tp": me_other_tp(rng)}
 
 
 @gen("rtx", 4)
@@ -7389,7 +7425,7 @@ def jrs_count_obj(a):
     if a["t"] == "int":
         return a["v"]
     if a["t"] == "index":
-        return MeIdx(a["mode"], a["v"])
+        return ME_IDX_CLS[a["tp"]](a["mode"], a["v"])
     return ME_OTHER[a["tp"]]
 
 
@@ -8116,7 +8152,7 @@ def sr_idx(rng, n, big=True):
         return {"t": "none"}
     if r < 0.97:
         return {"t": "str", "s": [97]}
-    return {"t": "other", "tp": rng.choice(list(ME_OTHER))}
+    return {"t": "other", "tp": me_other_tp(rng)}
 
 
 def sr_obj(a):

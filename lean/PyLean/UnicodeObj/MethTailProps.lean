@@ -203,8 +203,10 @@ theorem tailmatchApi_proven : TailmatchApi := by
 /-- `str.startswith` and `str.endswith` for every string, every `Py_ssize_t` start and end:
 a `str` argument answers `tailDoc`; a tuple of `str` answers whether any element does; in a
 tuple, the first element that is not a `str` raises `TypeError` unless an earlier element
-matched; any other argument raises `TypeError`. Type invariants: `Str.Valid`. -/
-def StartsEndsDoc : Prop :=
+matched; any other argument raises `TypeError`. The type name in both messages goes through
+`cut` (`%.100s`, Objects/unicodeobject.c:13390-13393, :13408-13410, :13447-13450, :13464-13466).
+Type invariants: `Str.Valid`. -/
+def StartsEndsDocBy (cut : Nat → String → String) : Prop :=
   ∀ (s : Str) (a b : Int), Str.Valid s →
     ∀ (name : String) (dir : Int), (name = "startswith" ∧ dir = -1 ∨ name = "endswith" ∧ dir = 1) →
       (∀ sub, Str.Valid sub → startsEndsImpl name dir s (.str sub) a b = .ok (tailDoc s sub a b dir)) ∧
@@ -215,10 +217,14 @@ def StartsEndsDoc : Prop :=
         (∀ t, x ≠ .str t) →
         startsEndsImpl name dir s (.tuple (subs.map .str ++ x :: rest)) a b =
           if subs.any (fun t => tailDoc s t a b dir) then .ok true
-          else .error (.typeError s!"tuple for {name} must only contain str, not {x.tpName}")) ∧
+          else .error (.typeError s!"tuple for {name} must only contain str, not {cut 100 x.tpName}")) ∧
       (∀ x : Arg, (∀ t, x ≠ .str t) → (∀ l, x ≠ .tuple l) →
         startsEndsImpl name dir s x a b =
-          .error (.typeError s!"{name} first arg must be str or a tuple of str, not {x.tpName}"))
+          .error (.typeError s!"{name} first arg must be str or a tuple of str, not {cut 100 x.tpName}"))
+
+/-- `StartsEndsDocBy` with CPython's cut: the longest prefix of whole characters whose UTF-8
+fits in 100 bytes (`tpCutS`). -/
+def StartsEndsDoc : Prop := StartsEndsDocBy tpCutS
 
 theorem tailmatch_ne (s sub : Str) (a b dir : Int) (hs : Str.Valid s) (hsub : Str.Valid sub) :
     (tailmatch s sub a b dir ≠ 0) = tailDoc s sub a b dir := by
@@ -263,21 +269,31 @@ theorem startsEndsDoc_proven : StartsEndsDoc := by
     | tuple l => exact absurd rfl (h2 l)
     | _ => rfl
 
+/-- `TypeError("<fname>() argument must be str, not <name>")`, the name `None` for `None` and
+otherwise the type name through `cut`. -/
+def badStrBy (cut : Nat → String → String) (fname : String) (x : Arg) : PyExc :=
+  .typeError s!"{fname}() argument must be str, not {match x with | .none => "None" | _ => cut 50 x.tpName}"
+
 /-- `str.removeprefix`: "If the string starts with the prefix string, return
 string[len(prefix):]. Otherwise, return a copy of the original string." `str.removesuffix`:
 "If the string ends with the suffix string and that suffix is not empty, return
 string[:-len(suffix)]. Otherwise, return a copy of the original string." Any argument that is
-not a `str` raises `TypeError`. For every string; type invariants: `Str.Valid`, and a length
-that is a `Py_ssize_t`. -/
-def RemoveAffixDoc : Prop :=
+not a `str` raises `TypeError("removeprefix() argument must be str, not <name>")` (or
+`removesuffix()`), `None` for `None` and otherwise the type name through `cut` (`%.50s` in
+`_PyArg_BadArgument`, Python/getargs.c:662-670). For every string; type invariants: `Str.Valid`,
+and a length that is a `Py_ssize_t`. -/
+def RemoveAffixDocBy (cut : Nat → String → String) : Prop :=
   ∀ (s : Str), Str.Valid s → (s.length : Int) ≤ ssizeMax →
     (∀ p, Str.Valid p → unicodeRemoveprefix s (.str p) =
       .ok (if p.isPrefixOf s then s.drop p.length else s)) ∧
     (∀ p, Str.Valid p → unicodeRemovesuffix s (.str p) =
       .ok (if p ≠ [] ∧ p.isSuffixOf s then s.take (s.length - p.length) else s)) ∧
     (∀ x : Arg, (∀ t, x ≠ .str t) →
-      unicodeRemoveprefix s x = .error (badStrArgument "removeprefix" x) ∧
-      unicodeRemovesuffix s x = .error (badStrArgument "removesuffix" x))
+      unicodeRemoveprefix s x = .error (badStrBy cut "removeprefix" x) ∧
+      unicodeRemovesuffix s x = .error (badStrBy cut "removesuffix" x))
+
+/-- `RemoveAffixDocBy` with CPython's cut: whole characters within 50 UTF-8 bytes (`tpCutS`). -/
+def RemoveAffixDoc : Prop := RemoveAffixDocBy tpCutS
 
 theorem tailDoc_whole (s p : Str) (dir : Int) (hlen : (s.length : Int) ≤ ssizeMax) :
     tailDoc s p 0 ssizeMax dir = if dir > 0 then p.isSuffixOf s else p.isPrefixOf s := by

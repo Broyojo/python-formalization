@@ -56,7 +56,7 @@ def tailTuple (name : String) (dir : Int) (s : Str) (start «end» : Int) : List
   | [] => .ok false
   | .str sub :: rest =>
     if tailmatch s sub start «end» dir ≠ 0 then .ok true else tailTuple name dir s start «end» rest
-  | a :: _ => .error (.typeError s!"tuple for {name} must only contain str, not {a.tpName}")
+  | a :: _ => .error (.typeError s!"tuple for {name} must only contain str, not {a.tpCut 100}")
 
 /-- `unicode_startswith_impl` (`name = "startswith"`, `dir = -1`) and `unicode_endswith_impl`
 (`"endswith"`, `+1`). -/
@@ -65,7 +65,7 @@ def startsEndsImpl (name : String) (dir : Int) (s : Str) (subobj : Arg) (start �
   match subobj with
   | .tuple items => tailTuple name dir s start «end» items
   | .str sub => .ok (tailmatch s sub start «end» dir ≠ 0)
-  | a => .error (.typeError s!"{name} first arg must be str or a tuple of str, not {a.tpName}")
+  | a => .error (.typeError s!"{name} first arg must be str or a tuple of str, not {a.tpCut 100}")
 
 /-- The clinic wrappers of `startswith`/`endswith`: `start` and `end` through
 `_PyEval_SliceIndex` (defaults 0 and `PY_SSIZE_T_MAX`), in that order, before the impl. -/
@@ -77,7 +77,7 @@ def unicodeStartsEnds (name : String) (dir : Int) (s : Str) (subobj : Arg)
 
 /-- `_PyArg_BadArgument(fname, "argument", "str", arg)`, Python/getargs.c:663-670. -/
 def badStrArgument (fname : String) (a : Arg) : PyExc :=
-  .typeError s!"{fname}() argument must be str, not {match a with | .none => "None" | _ => a.tpName}"
+  .typeError s!"{fname}() argument must be str, not {match a with | .none => "None" | _ => a.tpCut 50}"
 
 /-- `str.removeprefix`: the clinic `unicode` converter, then `unicode_removeprefix_impl`,
 unicodeobject.c:12664-12676. -/

@@ -228,49 +228,65 @@ theorem padDoc_proven : PadDoc := by
         simp only [bind, Except.bind]
         split <;> rfl
 
+/-- `_PyNumber_Index` with the type name of its `TypeError` through `cut` (`%.200s`,
+Objects/abstract.c:1420-1422). -/
+def indexBy (cut : Nat → String → String) : Arg → Py Int
+  | .int v => .ok v
+  | .index _ r => r
+  | a => .error (.typeError s!"'{cut 200 a.tpName}' object cannot be interpreted as an integer")
+
+theorem numberIndex_eq (a : Arg) : numberIndex a = indexBy tpCutS a := by
+  cases a <;> rfl
+
 /-- The fill character as the documentation describes it: default a space, otherwise a `str`
-of exactly one character. -/
-def fillDoc : Option Arg → Py Nat
+of exactly one character; the type name of any other object through `cut` (`%.100s`,
+Objects/unicodeobject.c:10915-10917). -/
+def fillDocBy (cut : Nat → String → String) : Option Arg → Py Nat
   | none => .ok 32
   | some (.str [c]) => .ok c
   | some (.str _) => .error (.typeError "The fill character must be exactly one character long")
-  | some a => .error (.typeError s!"The fill character must be a unicode character, not {a.tpName}")
+  | some a => .error (.typeError s!"The fill character must be a unicode character, not {cut 100 a.tpName}")
 
 /-- The arguments as Python sees them: `width` goes through `__index__` (which may raise or
 answer a non-int) and must fit `Py_ssize_t`; only then is the fill character checked; only
 then does the method run. -/
-def withWidth (w : Arg) (k : Int → Py Str) : Py Str :=
-  match numberIndex w with
+def withWidthBy (cut : Nat → String → String) (w : Arg) (k : Int → Py Str) : Py Str :=
+  match indexBy cut w with
   | .error e => .error e
   | .ok v => if v < ssizeMin ∨ v > ssizeMax then .error ssizeOverflowExc else k v
 
-def withFill (f : Option Arg) (k : Nat → Py Str) : Py Str :=
-  match fillDoc f with
+def withFillBy (cut : Nat → String → String) (f : Option Arg) (k : Nat → Py Str) : Py Str :=
+  match fillDocBy cut f with
   | .error e => .error e
   | .ok c => k c
 
 /-- For every string, width argument and fill argument, `center`, `ljust`, `rjust` and `zfill`
 convert the width first (its `__index__` errors and `OverflowError` win), then the fill
-character (a one-character `str`, else `TypeError`), then pad. -/
-def PadArgs : Prop :=
+character (a one-character `str`, else `TypeError`), then pad; type names in the messages
+through `cut`. -/
+def PadArgsBy (cut : Nat → String → String) : Prop :=
   ∀ (s : Str) (w : Arg) (f : Option Arg),
-    unicodeCenter s w f = withWidth w (fun v => withFill f (unicodeCenterImpl s v)) ∧
-    unicodeLjust s w f = withWidth w (fun v => withFill f (unicodeLjustImpl s v)) ∧
-    unicodeRjust s w f = withWidth w (fun v => withFill f (unicodeRjustImpl s v)) ∧
-    unicodeZfill s w = withWidth w (unicodeZfillImpl s)
+    unicodeCenter s w f = withWidthBy cut w (fun v => withFillBy cut f (unicodeCenterImpl s v)) ∧
+    unicodeLjust s w f = withWidthBy cut w (fun v => withFillBy cut f (unicodeLjustImpl s v)) ∧
+    unicodeRjust s w f = withWidthBy cut w (fun v => withFillBy cut f (unicodeRjustImpl s v)) ∧
+    unicodeZfill s w = withWidthBy cut w (unicodeZfillImpl s)
 
-theorem convertUc_doc (a : Arg) : convertUc a = fillDoc (some a) := by
+/-- `PadArgsBy` with CPython's cut (`tpCutS`: whole characters within 200 and 100 UTF-8 bytes). -/
+def PadArgs : Prop := PadArgsBy tpCutS
+
+theorem convertUc_doc (a : Arg) : convertUc a = fillDocBy tpCutS (some a) := by
   cases a with
   | str c =>
     match c with
     | [] => rfl
     | [x] => rfl
-    | x :: y :: t => simp [convertUc, fillDoc]
+    | x :: y :: t => simp [convertUc, fillDocBy]
   | _ => rfl
 
-theorem argSsize_bind (w : Arg) (k : Int → Py Str) : (argSsizeObj w >>= k) = withWidth w k := by
-  unfold argSsizeObj withWidth mLongAsSsize
-  cases numberIndex w with
+theorem argSsize_bind (w : Arg) (k : Int → Py Str) : (argSsizeObj w >>= k) = withWidthBy tpCutS w k := by
+  unfold argSsizeObj withWidthBy mLongAsSsize
+  rw [numberIndex_eq]
+  cases indexBy tpCutS w with
   | error e => rfl
   | ok v =>
     show (if v < ssizeMin ∨ v > ssizeMax then .error ssizeOverflowExc else .ok v) >>= k =
@@ -279,14 +295,14 @@ theorem argSsize_bind (w : Arg) (k : Int → Py Str) : (argSsizeObj w >>= k) = w
     · rw [if_pos h, if_pos h]; rfl
     · rw [if_neg h, if_neg h]; rfl
 
-theorem fill_bind (f : Option Arg) (k : Nat → Py Str) : (fillArg f >>= k) = withFill f k := by
+theorem fill_bind (f : Option Arg) (k : Nat → Py Str) : (fillArg f >>= k) = withFillBy tpCutS f k := by
   cases f with
   | none => rfl
   | some a =>
     show convertUc a >>= k = _
     rw [convertUc_doc]
-    unfold withFill
-    cases fillDoc (some a) <;> rfl
+    unfold withFillBy
+    cases fillDocBy tpCutS (some a) <;> rfl
 
 theorem padArgs_proven : PadArgs := by
   intro s w f

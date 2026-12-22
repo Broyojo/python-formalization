@@ -35,16 +35,32 @@ def Arg.tpName : Arg → String
   | .index tp _ => tp
   | .other tp => tp
 
+/-- The longest prefix of `cs` whose UTF-8 encoding fits in `n` bytes. -/
+def utf8CutN : Nat → List Char → List Char
+  | _, [] => []
+  | n, c :: cs => if c.utf8Size ≤ n then c :: utf8CutN (n - c.utf8Size) cs else []
+
+/-- `%.Ns` of `Py_TYPE(obj)->tp_name` in `PyErr_Format`: `unicode_fromformat_write_utf8`,
+Objects/unicodeobject.c:2623-2661, reads at most `n` bytes and, when it stops at the limit
+(:2633-2643), decodes with `pconsumed` set, which drops a UTF-8 sequence cut short there. A
+`tp_name` is the UTF-8 of the type's name, with no NUL and no surrogate (`type_new` refuses both),
+so the text shown is the longest prefix of whole characters whose UTF-8 fits in `n` bytes. -/
+def tpCutS (n : Nat) (tp : String) : String := String.ofList (utf8CutN n tp.toList)
+
+/-- `%.Ns` of `Py_TYPE(a)->tp_name`. -/
+def Arg.tpCut (n : Nat) (a : Arg) : String := tpCutS n a.tpName
+
 /-- `_PyIndex_Check`: the type has `nb_index`. -/
 def Arg.hasIndex : Arg → Bool
   | .int _ | .index _ _ => true
   | _ => false
 
-/-- `_PyNumber_Index`, Objects/abstract.c:1410-1449. -/
+/-- `_PyNumber_Index`, Objects/abstract.c:1410-1449: "'%.200s' object cannot be interpreted as an
+integer" (:1420-1422) for a type without `nb_index`. -/
 def numberIndex : Arg → Py Int
   | .int v => .ok v
   | .index _ r => r
-  | a => .error (.typeError s!"'{a.tpName}' object cannot be interpreted as an integer")
+  | a => .error (.typeError s!"'{a.tpCut 200}' object cannot be interpreted as an integer")
 
 def ssizeOverflowExc : PyExc := .overflowError "Python int too large to convert to C ssize_t"
 
@@ -64,11 +80,12 @@ def asSsizeClamp (a : Arg) : Py Int := do
   let v ← numberIndex a
   .ok (if v < ssizeMin then ssizeMin else if v > ssizeMax then ssizeMax else v)
 
-/-- `PyNumber_AsSsize_t(item, PyExc_IndexError)`: out-of-range values raise `IndexError`. -/
+/-- `PyNumber_AsSsize_t(item, PyExc_IndexError)`, Objects/abstract.c:1468-1513: out-of-range values
+raise `IndexError("cannot fit '%.200s' into an index-sized integer")` (:1507-1509). -/
 def asSsizeIndexError (a : Arg) : Py Int := do
   let v ← numberIndex a
   if v < ssizeMin ∨ v > ssizeMax then
-    .error (.indexError s!"cannot fit '{a.tpName}' into an index-sized integer")
+    .error (.indexError s!"cannot fit '{a.tpCut 200}' into an index-sized integer")
   else .ok v
 
 /-- `_PyEval_SliceIndexNotNone`, Python/ceval.c:2957-2979. A compact int is one digit,

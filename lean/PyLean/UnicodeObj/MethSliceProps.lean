@@ -151,11 +151,14 @@ theorem sliceTwin_proven : SliceTwin := by
     congr 2
     all_goals (first | omega | simp)
 
-/-- `s[i]` for every object `i`: an int (or `__index__` answer) `v` in `[-len(s), len(s))` gives
-the character at `v`, counted from the end when negative; any other int raises `IndexError`
-(`cannot fit` beyond `Py_ssize_t`); an exception from `__index__` propagates; an object without
-`__index__` raises `TypeError`. For every string with a `Py_ssize_t` length. -/
-def IndexDoc : Prop :=
+/-- `s[i]` for every object `i`, with the type name in its messages through `cut` (`%.200s` in
+`PyErr_Format`, Objects/abstract.c:1507-1509 and Objects/unicodeobject.c:13867-13869): an int (or
+`__index__` answer) `v` in `[-len(s), len(s))` gives the character at `v`, counted from the end when
+negative; any other int in `Py_ssize_t` raises `IndexError("string index out of range")`, one
+beyond it `IndexError("cannot fit '<name>' into an index-sized integer")`; an exception from
+`__index__` propagates; an object without `__index__` raises
+`TypeError("string indices must be integers, not '<name>'")`. -/
+def IndexDocBy (cut : Nat → String → String) : Prop :=
   ∀ (s : Str) (a : Arg), (s.length : Int) ≤ ssizeMax →
     unicodeSubscript s (.obj a) =
       if a.hasIndex then
@@ -163,11 +166,16 @@ def IndexDoc : Prop :=
         | .error e => .error e
         | .ok v =>
           if v < ssizeMin ∨ v > ssizeMax then
-            .error (.indexError s!"cannot fit '{a.tpName}' into an index-sized integer")
+            .error (.indexError s!"cannot fit '{cut 200 a.tpName}' into an index-sized integer")
           else if -(s.length : Int) ≤ v ∧ v < s.length then
             .ok [s.getD (if v < 0 then v + s.length else v).toNat 0]
           else .error (.indexError "string index out of range")
-      else .error (.typeError s!"string indices must be integers, not '{a.tpName}'")
+      else .error (.typeError s!"string indices must be integers, not '{cut 200 a.tpName}'")
+
+/-- `IndexDocBy` with the cut CPython 3.15.2 applies: the longest prefix of whole characters whose
+UTF-8 fits in 200 bytes (`tpCutS`, `unicode_fromformat_write_utf8`, :2623-2661). For every string
+with a `Py_ssize_t` length (type invariant). -/
+def IndexDoc : Prop := IndexDocBy tpCutS
 
 theorem indexDoc_proven : IndexDoc := by
   intro s a hlen
@@ -188,6 +196,6 @@ theorem indexDoc_proven : IndexDoc := by
         by_cases hin : -(s.length : Int) ≤ v ∧ v < s.length
         · rw [if_pos hin, if_neg (by split <;> omega)]
         · rw [if_neg hin, if_pos (by split <;> omega)]
-  · rw [if_neg hi, if_neg hi]
+  · rw [if_neg hi, if_neg hi]; rfl
 
 end PyLean.UnicodeObj
