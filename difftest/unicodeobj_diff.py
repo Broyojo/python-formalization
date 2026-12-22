@@ -2,7 +2,8 @@
 vs. the running CPython.
 
 Usage: python3 difftest/unicodeobj_diff.py [--cases N] [--seed S]
-Set UO_SLICE=object|codec|format|text|writer to run one slice only (strformat: the str.format part of format).
+Set UO_SLICE=object|codec|format|text|writer|cmtr to run one slice only (strformat: the str.format part of format;
+cmtr: codecs.charmap_build / EncodingMap lookups and str.translate / PyUnicode_Translate with every handler).
 
 Strings and bytes travel as lists of ints, because JSON and Lean's `String` have
 no lone surrogates. A slice registers generators with `@gen(slice, weight)` and
@@ -6309,6 +6310,188 @@ def run_uw_core(c):
 @run("uw_asciidec")
 def run_uw_asciidec(c):
     return uw_obj(bytes(c["b"]).decode("ascii", c["h"]), [])
+
+
+# ==== cmtr slice (fn names cmtr_*): PyUnicode_BuildEncodingMap, encoding_map_lookup,
+# EncodingMap.size, and str.translate / PyUnicode_Translate with every table and handler ====
+
+CMTR_CH = [0, 1, 65, 97, 127, 128, 255, 256, 0x7ff, 0x800, 0x20ac, 0xd800, 0xfffd, 0xfffe, 0xffff,
+           0x10000, 0x10ffff]
+
+
+def cmtr_table(rng):
+    r = rng.random()
+    if r < 0.05:
+        return []
+    if r < 0.3:
+        # many distinct rows (c >> 7): 253, 254 or 255 of them, around the dict fallback
+        nrows = rng.choice([253, 254, 254, 255, 255])
+        rows = rng.sample(range(1, 512), nrows)
+        t = [0] + [k * 128 + rng.randrange(128) for k in rows]
+        for _ in range(rng.choice([0, 0, 1, 2])):
+            i = rng.randrange(1, len(t))
+            t[i] = rng.choice([0xfffe, t[rng.randrange(1, len(t))], 0, 0x10000, rng.randrange(1, 0x10000)])
+        if rng.random() < 0.2:
+            t += [rng.choice(CMTR_CH) for _ in range(rng.randint(1, 4))]
+        return t
+    if r < 0.65:
+        n = rng.choice([1, 2, 128, 200, 255, 256, 256, 257, 300])
+        t = list(range(n)) if rng.random() < 0.6 else [rng.choice(CMTR_CH) for _ in range(n)]
+        if rng.random() < 0.7 and t:
+            t[0] = 0
+        for _ in range(rng.randint(0, 6)):
+            if len(t) > 1:
+                t[rng.randrange(1, len(t))] = rng.choice(CMTR_CH + [rng.randrange(0x110000)])
+        return t
+    t = [rng.choice(CMTR_CH) for _ in range(rng.randint(1, 8))]
+    if rng.random() < 0.6:
+        t[0] = 0
+    return t
+
+
+@gen("cmtr", 3)
+def gen_cmtr_build(rng):
+    t = cmtr_table(rng)
+    pool = list(set(t)) or [0]
+    probes = [rng.choice(pool) for _ in range(4)] + rng.sample(CMTR_CH, 4)
+    probes += [rng.choice(pool) ^ rng.randrange(1, 128) for _ in range(2)]
+    probes = [p for p in probes if 0 <= p <= 0x10ffff]
+    return {"mod": "unicodeobj", "fn": "cmtr_build", "table": t, "probes": probes}
+
+
+CMTR_TR_ALPH = [97, 98, 99, 32, 0, 127, 0xe9, 0x20ac, 0x1f600]
+
+
+def cmtr_item(rng):
+    r = rng.random()
+    if r < 0.2:
+        return {"t": "none"}
+    if r < 0.5:
+        return {"t": "int", "v": rng.choice([0, 65, 120, 127, 128, 255, 0x20ac, 0x10ffff, 0x110000, -1,
+                                             2 ** 31, 2 ** 63, 2 ** 64, -2 ** 63])}
+    if r < 0.55:
+        return {"t": "bool", "v": rng.random() < 0.5}
+    if r < 0.8:
+        return {"t": "str", "s": rng.choice([[], [120], [0x7f], [0x80], [0xe9], [120, 121], [0x1f600],
+                                             [0xe9, 0x20ac, 97]])}
+    if r < 0.86:
+        return {"t": rng.choice(["bytes", "float"])}
+    return {"t": rng.choice(["lookup", "key", "index", "value"])}
+
+
+@gen("cmtr", 4)
+def gen_cmtr_tr(rng):
+    if rng.random() < 0.6:
+        s = [rng.choice([97, 98, 99, 32]) for _ in range(rng.randint(0, 8))]
+    else:
+        s = [rng.choice(CMTR_TR_ALPH) for _ in range(rng.randint(0, 8))]
+    kind = rng.choice(["dict", "list", "custom", "custom"])
+    if kind == "list":
+        n = rng.choice([0, 1, 98, 100, 128, 256])
+        table = [[k, cmtr_item(rng)] for k in range(n)]
+        table = [[k, v] for k, v in table if v["t"] not in ("lookup", "key", "index", "value")]
+        if len(table) != n:
+            kind = "custom"
+    else:
+        keys = list(dict.fromkeys(s + rng.sample(CMTR_TR_ALPH, 2)))
+        table = [[k, cmtr_item(rng)] for k in keys if rng.random() < 0.75]
+        if kind == "dict" and any(v["t"] in ("lookup", "key", "index", "value") for _, v in table):
+            kind = "custom"
+    c = {"mod": "unicodeobj", "fn": "cmtr_tr", "s": s, "table": table, "kind": kind,
+         "missing": rng.choice(["LookupError", "KeyError", "IndexError"])}
+    if rng.random() < 0.3:
+        c["mode"] = "translate"
+        return c
+    c["mode"] = "api"
+    c["arg"] = "str" if rng.random() < 0.95 else "int"
+    c["null"] = rng.random() < 0.04
+    c["errors"] = rng.choice([None, "strict", "ignore", "replace", "backslashreplace", "xmlcharrefreplace",
+                              "surrogateescape", "uo_no_such_handler", "script", "script", "script"])
+    script = []
+    for _ in range(rng.randint(1, 4)):
+        r = rng.random()
+        if r < 0.1:
+            script.append({"t": "raise"})
+        elif r < 0.2:
+            script.append({"t": "bad", "form": rng.randint(0, 2)})
+        else:
+            pos, rel = (rng.choice([0, 0, 0, 1, -1]), True) if rng.random() < 0.7 else (rng.choice(CB_POS), False)
+            script.append({"t": "ret", "rep": cps_of(rng.choice(["", "x", "\xe9", "\U0001f600"])), "pos": pos,
+                           "rel": rel})
+    c["script"] = script
+    return c
+
+
+def cmtr_conv(v):
+    t = v["t"]
+    if t == "none":
+        return None
+    if t in ("int", "bool"):
+        return v["v"]
+    if t == "str":
+        return s_of(v["s"])
+    if t == "bytes":
+        return b"x"
+    if t == "float":
+        return 1.5
+    return v
+
+
+class CmtrMapping:
+    def __init__(self, table, missing):
+        self.d = {k: cmtr_conv(v) for k, v in table}
+        self.missing = {"LookupError": LookupError, "KeyError": KeyError, "IndexError": IndexError}[missing]
+
+    def __getitem__(self, k):
+        if k not in self.d:
+            raise self.missing(k)
+        v = self.d[k]
+        if isinstance(v, dict):
+            raise {"lookup": LookupError, "key": KeyError, "index": IndexError, "value": ValueError}[v["t"]]("boom")
+        return v
+
+
+def cmtr_mapping(c):
+    if c["kind"] == "dict":
+        return {k: cmtr_conv(v) for k, v in c["table"]}
+    if c["kind"] == "list":
+        return [cmtr_conv(v) for _, v in c["table"]]
+    return CmtrMapping(c["table"], c["missing"])
+
+
+@run("cmtr_build")
+def run_cmtr_build(c):
+    import codecs
+    m = codecs.charmap_build(s_of(c["table"]))
+    kind = ["dict", [[k, v] for k, v in m.items()]] if isinstance(m, dict) else ["trie", m.size()]
+    probes = [common.py_result(lambda p=p: list(codecs.charmap_encode(chr(p), "strict", m)[0]))
+              for p in c["probes"]]
+    return [kind, probes]
+
+
+@run("cmtr_tr")
+def run_cmtr_tr(c):
+    import codecs
+    import ctypes
+    s, m = s_of(c["s"]), cmtr_mapping(c)
+    if c["mode"] == "translate":
+        return cps_of(s.translate(m))
+    errors = c["errors"]
+    if errors == "script":
+        codecs.register_error("uo_cmtr", tr_handler(c["script"]))
+        e = b"uo_cmtr"
+    else:
+        e = None if errors is None else errors.encode()
+    arg = s if c["arg"] == "str" else 5
+    if c["null"]:
+        f = ctypes.pythonapi.PyUnicode_Translate
+        f.restype = ctypes.py_object
+        f.argtypes = [ctypes.py_object, ctypes.c_void_p, ctypes.c_char_p]
+        try:
+            return cps_of(f(arg, None, e))
+        finally:
+            f.argtypes = [ctypes.py_object, ctypes.py_object, ctypes.c_char_p]
+    return cps_of(TRANSLATE(arg, m, e))
 
 
 active = [(w, f) for s, w, f in GENS if SLICE in (None, s)]

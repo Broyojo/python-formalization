@@ -2,7 +2,7 @@ import PyLean.UnicodeObj.TextCase
 
 /-!
 `str.translate`, `PyUnicode_Translate` and `str.maketrans`,
-Objects/unicodeobject.c:9096-9512 and :13135-13301.
+Objects/unicodeobject.c:9098-9512 and :13199-13301.
 
 The table is an abstract pure function from ordinal to what `__getitem__` does
 (`Mapping`), which covers every dict, list or other mapping whose `__getitem__`

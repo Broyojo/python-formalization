@@ -3172,6 +3172,11 @@ unicodeobj-ctz	proven	Objects/unicodeobject.c	ctz
 unicodeobj-codec-utf16-decode-wrapper	proven	Objects/unicodeobject.c	PyUnicode_DecodeUTF16
 unicodeobj-codec-utf32-decode-wrapper	proven	Objects/unicodeobject.c	PyUnicode_DecodeUTF32
 unicodeobj-codec-charmap-none-latin1	proven	Objects/unicodeobject.c	PyUnicode_DecodeCharmap,_PyUnicode_EncodeCharmap
+unicodeobj-codec-charmap-build-exact	proven	Objects/unicodeobject.c	PyUnicode_BuildEncodingMap,encoding_map_lookup,EncodingMap_size_impl
+unicodeobj-text-translate-callback-exact	proven	Objects/unicodeobject.c	make_translate_exception,unicode_translate_call_errorhandler
+unicodeobj-text-translate-fast-exact	proven	Objects/unicodeobject.c	unicode_fast_translate,unicode_fast_translate_lookup
+unicodeobj-text-translate-charmap-whole	proven	Objects/unicodeobject.c	_PyUnicode_TranslateCharmap,charmaptranslate_output,charmaptranslate_lookup
+unicodeobj-text-translate-api-exact	proven	Objects/unicodeobject.c	PyUnicode_Translate,_PyUnicode_TranslateCharmap
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked

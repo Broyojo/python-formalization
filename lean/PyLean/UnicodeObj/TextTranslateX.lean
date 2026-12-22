@@ -76,9 +76,11 @@ inductive TH where
   | ignore
   | strict
   | custom (cb : TransCB)
+  /-- No handler of that name: `PyCodec_LookupError` (:9138-9142) fails at the first error. -/
+  | missing (name : String)
 
-/-- `unicode_translate_call_errorhandler`, unicodeobject.c:9125-9175, with
-`make_translate_exception`, :9098-9119. -/
+/-- `unicode_translate_call_errorhandler`, unicodeobject.c:9125-9174, with
+`make_translate_exception`, :9098-9118. -/
 def translateCallback (cb : TransCB) (hist : List TransView) (input : Str) (start stop : Nat) :
     Py (List TransView × Str × Nat) := do
   let hist' := hist ++ [{ object := input, start, stop, reason := "character maps to <undefined>" }]
@@ -107,11 +109,12 @@ def translateLoopX (m : MapH) (H : TH) (input : Str) :
       match H with
       | .ignore => translateLoopX m H input fuel collend rest out hist' th
       | .strict => .error (translateError input i collend)
+      | .missing name => .error (lookupError name)
       | .custom cb =>
         let (th', rep, newpos) ← translateCallback cb th input i collend
         translateLoopX m H input fuel newpos (input.drop newpos) (out ++ rep) hist' th'
 
-/-- `ignore = (errors != NULL && strcmp(errors, "ignore") == 0)`, unicodeobject.c:9421. -/
+/-- `ignore = (errors != NULL && strcmp(errors, "ignore") == 0)`, unicodeobject.c:9423. -/
 def TH.isIgnore : TH → Bool
   | .ignore => true
   | _ => false
