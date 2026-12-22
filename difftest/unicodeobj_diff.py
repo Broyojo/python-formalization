@@ -12,7 +12,9 @@ rtx: s * n, str.expandtabs, str.__str__, str.__getnewargs__, str.__sizeof__ and
 str.isspace/isalpha/isalnum/istitle, see the rtx section;
 jrs: str.join, str.replace/PyUnicode_Replace, str.split/rsplit/PyUnicode_Split/RSplit,
 str.splitlines/PyUnicode_Splitlines, see the jrs section;
-ffmt: PyUnicode_FromFormat edge cases with every argument of its C type, see the ffmt section).
+ffmt: PyUnicode_FromFormat edge cases with every argument of its C type, see the ffmt section;
+srs: repr, s[i] and s[i:j:k] with the returned object, str.maketrans, hash and PyUnicode_FromOrdinal/
+GetLength/ReadChar/WriteChar through ctypes, see the srs section).
 
 Strings and bytes travel as lists of ints, because JSON and Lean's `String` have
 no lone surrogates. A slice registers generators with `@gen(slice, weight)` and
@@ -8018,6 +8020,431 @@ fx_once(b"")
 fx_once(b"a%%b%")
 
 # ==== end ffmt slice ====
+
+# ==== srs slice: unicode_repr, unicode_subscript, str.maketrans, unicode_hash and the C API
+# PyUnicode_FromOrdinal/GetLength/ReadChar/WriteChar (fn names sr_*) ====
+# Run with UO_SLICE=srs. Strings of every kind with both quotes, backslash, \t \n \r, C0 and C1
+# controls, U+007F, U+00A0, U+00AD, U+2028, lone surrogates, private use and unassigned code
+# points, astral characters; str subclass receivers. Indices: ints at 0, +-1, +-len, past it,
+# +-sys.maxsize, +-2**63, 2**64, 10**30; bool; an int subclass (its __index__ never called); objects
+# whose __index__ answers, raises or returns a non-int; a class with a 250-character name whose
+# __index__ answers 2**70 (the %.200s cut); objects without __index__. Slices with every field
+# None, an int (+-maxsize, +-2**63, steps +-1, +-2, +-3, 0), an __index__ object or a bad object.
+# maketrans: exact dict and frozendict (and a dict subclass, refused) with str keys of length 0, 1
+# and 2 (exact and subclass), int, bool and int-subclass keys whose __hash__ answers (colliding
+# with another key or not) or raises, other keys; one-, two- and three-argument forms with
+# repeated characters. Hash: hash(s) against hash of the bytes of its kind's buffer. C API through
+# ctypes.pythonapi with typed arguments (c_int, c_ssize_t, c_uint32); WriteChar on PyUnicode_New
+# buffers (fresh, after Py_IncRef, after PyObject_Hash), shared literals, subclass instances and
+# bytes. A result object is described as in the rtx slice (rtx_desc).
+
+class SrStr(str):
+    pass
+
+
+class SrInt(int):
+    pass
+
+
+SR_HASH_FAIL = [False]
+
+
+class SrHInt(int):
+    """An int subclass whose __hash__ answers `h`; with h None it answers 7 while the dict `x` is
+    built and raises KeyError('boom') once SR_HASH_FAIL is set (when maketrans copies it)."""
+
+    def __new__(cls, v, h):
+        o = int.__new__(cls, v)
+        o.h = h
+        return o
+
+    def __hash__(self):
+        if self.h is None:
+            if SR_HASH_FAIL[0]:
+                raise KeyError("boom")
+            return 7
+        return self.h
+
+
+SR_LONG = type("L" * 250, (), {"__index__": lambda self: 2 ** 70})
+SR_ALPH = [0, 7, 9, 10, 13, 27, 31, 32, 34, 39, 65, 92, 97, 126, 127, 128, 0x85, 0x9f, 0xa0, 0xa1,
+           0xad, 0xe9, 0xff, 0x100, 0x378, 0x2028, 0x20ac, 0xd800, 0xdfff, 0xe000, 0xfffe, 0xffff,
+           0x10000, 0x1f600, 0xe0001, 0x10fffd, 0x10ffff]
+SR_POOLS = {0: [c for c in SR_ALPH if c < 128], 1: [c for c in SR_ALPH if c < 256],
+            2: [c for c in SR_ALPH if c < 65536], 4: SR_ALPH}
+SR_BIG = [M, -M, M + 1, -M - 1, 2 ** 63, -2 ** 63, 2 ** 64, -2 ** 64, 10 ** 30, -10 ** 30]
+
+
+def sr_str(rng, maxlen=7):
+    kind = rng.choice([0, 1, 2, 4])
+    pool = rng.sample(SR_POOLS[kind], min(len(SR_POOLS[kind]), rng.choice([1, 2, 3, 6, 40])))
+    if rng.random() < 0.3:
+        pool = pool + [34, 39]
+    return [rng.choice(pool) for _ in range(rng.choice([0, 1, 1, 2, rng.randint(0, maxlen)]))]
+
+
+def sr_int(rng, n):
+    r = rng.random()
+    if r < 0.6:
+        return rng.randint(-n - 2, n + 2)
+    if r < 0.85:
+        return rng.choice(SR_BIG)
+    return rng.choice([0, 1, -1, 2, -2, 3, -3])
+
+
+def sr_idx(rng, n, big=True):
+    r = rng.random()
+    if r < 0.6:
+        return {"t": "int", "v": sr_int(rng, n) if big else rng.randint(-n - 2, n + 2)}
+    if r < 0.68:
+        b = rng.choice([True, False])
+        return {"t": "index", "tp": "bool", "r": {"ok": int(b)}, "mk": "bool", "v": int(b)}
+    if r < 0.76:
+        v = sr_int(rng, n)
+        return {"t": "index", "tp": "SrInt", "r": {"ok": v}, "mk": "sub", "v": v}
+    if r < 0.88:
+        mode = rng.choice(["ok", "ok", "raise", "bad"])
+        v = sr_int(rng, n)
+        try:
+            res = {"ok": operator.index(MeIdx(mode, v))}
+        except Exception as e:
+            res = {"exc": type(e).__name__, "msg": str(e)}
+        return {"t": "index", "tp": "MeIdx", "r": res, "mk": "me", "mode": mode, "v": v}
+    if r < 0.91:
+        return {"t": "index", "tp": "L" * 250, "r": {"ok": 2 ** 70}, "mk": "long"}
+    if r < 0.95:
+        return {"t": "none"}
+    if r < 0.97:
+        return {"t": "str", "s": [97]}
+    return {"t": "other", "tp": rng.choice(list(ME_OTHER))}
+
+
+def sr_obj(a):
+    if a["t"] == "index":
+        mk = a["mk"]
+        if mk == "bool":
+            return bool(a["v"])
+        if mk == "sub":
+            return SrInt(a["v"])
+        if mk == "long":
+            return SR_LONG()
+        return MeIdx(a["mode"], a["v"])
+    return me_obj(a)
+
+
+@gen("srs", 4)
+def gen_sr_repr(rng):
+    return {"mod": "unicodeobj", "fn": "sr_repr", "s": sr_str(rng, 12), "sub": rng.random() < 0.2}
+
+
+@run("sr_repr")
+def run_sr_repr(c):
+    x = s_of(c["s"])
+    r = str.__repr__(SrStr(x) if c["sub"] else x)
+    return {"v": cps_of(r), "kind": scc_kind(r)}
+
+
+@gen("srs", 8)
+def gen_sr_sub(rng):
+    s = sr_str(rng)
+    n = len(s)
+    if rng.random() < 0.35:
+        item = {"k": "obj", "a": sr_idx(rng, n)}
+    else:
+        def fld(step):
+            r = rng.random()
+            if r < 0.3:
+                return {"t": "none"}
+            if step and r < 0.75:
+                return {"t": "int", "v": rng.choice([1, -1, 2, -2, 3, -3, 0, 1, -1, 2, M, -M, -M - 1,
+                                                     2 ** 63, -2 ** 63, 10 ** 30])}
+            return sr_idx(rng, n)
+        item = {"k": "slice", "a": fld(False), "b": fld(False), "c": fld(True)}
+    return {"mod": "unicodeobj", "fn": "sr_sub", "s": s, "sub": rng.random() < 0.2, "item": item}
+
+
+@run("sr_sub")
+def run_sr_sub(c):
+    x = rtx_build(c["s"], c["sub"])
+    it = c["item"]
+    if it["k"] == "obj":
+        r = x[sr_obj(it["a"])]
+    else:
+        r = x[slice(sr_obj(it["a"]), sr_obj(it["b"]), sr_obj(it["c"]))]
+    return rtx_desc(r, x)
+
+
+def sr_key(rng):
+    r = rng.random()
+    if r < 0.4:
+        return {"t": "str", "s": [rng.choice([97, 98, 1, 0xe9, 0x20ac, 0x1f600])
+                                  for _ in range(rng.choice([1, 1, 1, 0, 2]))], "sub": rng.random() < 0.2}
+    if r < 0.85:
+        v = rng.choice([97, 98, 1, 0, -1, 0xe9, 2 ** 61, 2 ** 64, -5])
+        tp = rng.choice(["int", "int", "bool", "SrInt", "SrHInt"])
+        if tp == "bool":
+            v = rng.choice([0, 1])
+        if tp == "SrHInt":
+            h = rng.choice([None, 1, 97, 5, 123456789])
+            return {"t": "int", "tp": tp, "v": v, "hh": h}
+        return {"t": "int", "tp": tp, "v": v}
+    return {"t": "other", "tp": rng.choice(["float", "bytes", "tuple"])}
+
+
+def sr_key_obj(k):
+    if k["t"] == "str":
+        v = s_of(k["s"])
+        return SrStr(v) if k["sub"] else v
+    if k["t"] == "int":
+        if k["tp"] == "bool":
+            return bool(k["v"])
+        if k["tp"] == "SrInt":
+            return SrInt(k["v"])
+        if k["tp"] == "SrHInt":
+            return SrHInt(k["v"], k["hh"])
+        return k["v"]
+    return {"float": 2.5, "bytes": b"a", "tuple": ()}[k["tp"]]
+
+
+def sr_key_hash(k):
+    if k["tp"] == "SrHInt" and k["hh"] is None:
+        return {"exc": "KeyError", "msg": "'boom'"}
+    return {"ok": hash(sr_key_obj(k))}
+
+
+@gen("srs", 5)
+def gen_sr_maketrans(rng):
+    r = rng.random()
+    c = {"mod": "unicodeobj", "fn": "sr_maketrans"}
+    if r < 0.55:
+        items, seen = [], {}
+        for i in range(rng.randint(0, 5)):
+            k = sr_key(rng)
+            ko = sr_key_obj(k)
+            if ko in seen:
+                continue  # the dict x holds one item per key
+            seen[ko] = i
+            if k["t"] == "int":
+                k["h"] = sr_key_hash(k)
+            items.append([k, i])
+        c["x"] = {"t": "dict", "items": items, "how": rng.choice(["dict", "dict", "frozen", "sub"])}
+        c["y"] = None
+        c["z"] = None
+        if rng.random() < 0.1:
+            c["y"] = sr_str(rng, 3)
+    else:
+        xs = sr_str(rng, 5)
+        ys = [rng.choice(SR_ALPH) for _ in xs] if rng.random() < 0.85 else sr_str(rng, 5)
+        c["x"] = {"t": "str", "s": xs} if rng.random() < 0.9 else {"t": "other"}
+        c["y"] = ys if rng.random() < 0.9 else None
+        c["z"] = sr_str(rng, 4) if rng.random() < 0.5 and c["y"] is not None else None
+    return c
+
+
+@run("sr_maketrans")
+def run_sr_maketrans(c):
+    x = c["x"]
+    if x["t"] == "dict":
+        d = {}
+        for k, i in x["items"]:
+            d[sr_key_obj(k)] = ("v", i)
+        xo = {"dict": lambda: d, "frozen": lambda: frozendict(d),
+              "sub": lambda: type("SrDict", (dict,), {})(d)}[x["how"]]()
+    elif x["t"] == "str":
+        xo = s_of(x["s"])
+    else:
+        xo = 2.5
+    args = [xo] + ([s_of(c["y"])] if c["y"] is not None else []) + ([s_of(c["z"])] if c["z"] is not None else [])
+    SR_HASH_FAIL[0] = True
+    try:
+        res = str.maketrans(*args)
+    finally:
+        SR_HASH_FAIL[0] = False
+    out = []
+    for k, v in res.items():
+        if isinstance(v, tuple):
+            ve = {"obj": v[1]}
+        elif v is None:
+            ve = {"none": True}
+        else:
+            ve = {"int": v}
+        out.append([type(k).__name__, int(k), ve])
+    return out
+
+
+@gen("srs", 2)
+def gen_sr_hash(rng):
+    return {"mod": "unicodeobj", "fn": "sr_hash", "s": sr_str(rng, 9), "sub": rng.random() < 0.3}
+
+
+def sr_kind(o):
+    import ctypes
+    f = ctypes.pythonapi.PyUnicode_KIND
+    f.restype = ctypes.c_int
+    f.argtypes = [ctypes.py_object]
+    return f(o)
+
+
+@run("sr_hash")
+def run_sr_hash(c):
+    x = rtx_build(c["s"], c["sub"])
+    k = sr_kind(x)
+    buf = str(x).encode({1: "latin-1", 2: "utf-16-le", 4: "utf-32-le"}[k], "surrogatepass")
+    return {"buf": list(buf), "eq": hash(x) == hash(buf), "again": hash(x) == hash(x)}
+
+
+def sr_api():
+    import ctypes
+    api = ctypes.pythonapi
+    api.PyUnicode_FromOrdinal.restype = ctypes.py_object
+    api.PyUnicode_FromOrdinal.argtypes = [ctypes.c_int]
+    api.PyUnicode_GetLength.restype = ctypes.c_ssize_t
+    api.PyUnicode_GetLength.argtypes = [ctypes.py_object]
+    api.PyUnicode_ReadChar.restype = ctypes.c_uint32
+    api.PyUnicode_ReadChar.argtypes = [ctypes.py_object, ctypes.c_ssize_t]
+    return api
+
+
+def sr_cobj(rng):
+    r = rng.random()
+    if r < 0.8:
+        return {"t": "str", "s": sr_str(rng), "sub": rng.random() < 0.25}
+    return {"t": "other", "tp": rng.choice(["bytes", "int", "none"])}
+
+
+def sr_cobj_build(o):
+    if o["t"] == "str":
+        return rtx_build(o["s"], o["sub"])
+    return {"bytes": b"ab", "int": 5, "none": None}[o["tp"]]
+
+
+@gen("srs", 2)
+def gen_sr_fromord(rng):
+    v = rng.choice([0, 65, 127, 128, 255, 256, 0x20ac, 0xd800, 0xffff, 0x10000, 0x10ffff, 0x110000,
+                    -1, 2 ** 31 - 1, -2 ** 31, rng.randint(0, 0x10ffff), rng.randint(-2 ** 31, 2 ** 31 - 1)])
+    return {"mod": "unicodeobj", "fn": "sr_fromord", "v": v}
+
+
+@run("sr_fromord")
+def run_sr_fromord(c):
+    r = sr_api().PyUnicode_FromOrdinal(c["v"])
+    return rtx_desc(r, None)
+
+
+@gen("srs", 2)
+def gen_sr_getlen(rng):
+    return {"mod": "unicodeobj", "fn": "sr_getlen", "o": sr_cobj(rng)}
+
+
+@run("sr_getlen")
+def run_sr_getlen(c):
+    return sr_api().PyUnicode_GetLength(sr_cobj_build(c["o"]))
+
+
+@gen("srs", 3)
+def gen_sr_readchar(rng):
+    o = sr_cobj(rng)
+    n = len(o.get("s", []))
+    i = rng.choice([rng.randint(-n - 1, n + 1), M, -M - 1, 0, -1, n, n - 1])
+    return {"mod": "unicodeobj", "fn": "sr_readchar", "o": o, "i": i}
+
+
+@run("sr_readchar")
+def run_sr_readchar(c):
+    return sr_api().PyUnicode_ReadChar(sr_cobj_build(c["o"]), c["i"])
+
+
+SR_UCS4 = [0, 65, 127, 128, 255, 256, 0x20ac, 0xd800, 0xffff, 0x10000, 0x10ffff, 0x110000, 2 ** 31,
+           2 ** 32 - 1]
+
+
+@gen("srs", 3)
+def gen_sr_writechar(rng):
+    how = rng.choice(["fresh", "fresh", "fresh", "incref", "hashed", "literal", "sub", "other"])
+    maxchar = rng.choice([0, 65, 127, 128, 255, 256, 0xffff, 0x10000, 0x10ffff])
+    n = rng.randint(0, 3) if how in ("fresh", "incref", "hashed") else 0
+    fill = [rng.randint(0, min(maxchar, 127) if maxchar < 128 else maxchar) for _ in range(n)]
+    s = sr_str(rng, 3)
+    ops = [[rng.choice([-1, 0, 1, 2, 3, M, -M - 1, rng.randint(-1, 3)]), rng.choice(SR_UCS4 + fill + [rng.randint(0, maxchar)])]
+           for _ in range(rng.randint(1, 3))]
+    return {"mod": "unicodeobj", "fn": "sr_writechar", "how": how, "maxchar": maxchar, "fill": fill,
+            "s": s, "ops": ops}
+
+
+@run("sr_writechar")
+def run_sr_writechar(c):
+    import ctypes
+    api = ctypes.pythonapi
+    how = c["how"]
+    out = []
+    if how in ("fresh", "incref", "hashed"):
+        new = api.PyUnicode_New
+        new.restype = ctypes.c_void_p
+        new.argtypes = [ctypes.c_ssize_t, ctypes.c_uint32]
+        w = api.PyUnicode_WriteChar
+        w.restype = ctypes.c_int
+        w.argtypes = [ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_uint32]
+        rd = api.PyUnicode_ReadChar
+        rd.restype = ctypes.c_uint32
+        rd.argtypes = [ctypes.c_void_p, ctypes.c_ssize_t]
+        api.Py_IncRef.argtypes = [ctypes.c_void_p]
+        api.Py_DecRef.argtypes = [ctypes.c_void_p]
+        api.PyObject_Hash.argtypes = [ctypes.c_void_p]
+        api.PyObject_Hash.restype = ctypes.c_ssize_t
+        p = new(len(c["fill"]), c["maxchar"])
+        for i, ch in enumerate(c["fill"]):
+            assert w(p, i, ch) == 0
+        if how == "incref":
+            api.Py_IncRef(p)
+        if how == "hashed":
+            api.PyObject_Hash(p)
+        for i, ch in c["ops"]:
+            out.append(common.py_result(lambda: w(p, i, ch)))
+        final = [rd(p, i) for i in range(len(c["fill"]))]
+        if how == "incref":
+            api.Py_DecRef(p)
+        api.Py_DecRef(p)
+        return {"ops": out, "final": final}
+    w = api.PyUnicode_WriteChar
+    w.restype = ctypes.c_int
+    w.argtypes = [ctypes.py_object, ctypes.c_ssize_t, ctypes.c_uint32]
+    o = {"literal": lambda: s_of(c["s"]), "sub": lambda: SrStr(s_of(c["s"])), "other": lambda: b"ab"}[how]()
+    for i, ch in c["ops"]:
+        out.append(common.py_result(lambda: w(o, i, ch)))
+    return {"ops": out, "final": cps_of(o) if isinstance(o, str) else []}
+
+
+# The witnesses of the wrong functions in SrWrong.lean, SrApiProps.lean, SrMaketransProps.lean.
+def sr_once(c):
+    ONCE.append(("srs", dict({"mod": "unicodeobj"}, **c)))
+
+
+for s in ([39], [0x80], [0x2028], [34], [39, 34], [92, 0x7f, 0xad, 0xa0, 0xe0001, 0xd800]):
+    sr_once({"fn": "sr_repr", "s": s, "sub": False})
+sr_once({"fn": "sr_sub", "s": [97], "sub": True, "item": {"k": "slice", "a": {"t": "none"}, "b": {"t": "none"}, "c": {"t": "none"}}})
+sr_once({"fn": "sr_sub", "s": [97, 98], "sub": False, "item": {"k": "slice", "a": {"t": "none"}, "b": {"t": "none"}, "c": {"t": "int", "v": 2}}})
+sr_once({"fn": "sr_sub", "s": [97, 98], "sub": False, "item": {"k": "slice", "a": {"t": "none"}, "b": {"t": "none"}, "c": {"t": "int", "v": 0}}})
+sr_once({"fn": "sr_sub", "s": [97, 98], "sub": False, "item": {"k": "obj", "a": {"t": "int", "v": -1}}})
+sr_once({"fn": "sr_sub", "s": [97, 98], "sub": False, "item": {"k": "obj", "a": {"t": "index", "tp": "L" * 250, "r": {"ok": 2 ** 70}, "mk": "long"}}})
+for v in (0x110000, 0xe9, 0x20ac):
+    sr_once({"fn": "sr_fromord", "v": v})
+sr_once({"fn": "sr_getlen", "o": {"t": "str", "s": [0x20ac], "sub": False}})
+sr_once({"fn": "sr_getlen", "o": {"t": "str", "s": [97, 98], "sub": True}})
+sr_once({"fn": "sr_getlen", "o": {"t": "other", "tp": "bytes"}})
+sr_once({"fn": "sr_readchar", "o": {"t": "str", "s": [97, 98], "sub": True}, "i": -1})
+sr_once({"fn": "sr_readchar", "o": {"t": "str", "s": [97, 98], "sub": True}, "i": 2})
+sr_once({"fn": "sr_readchar", "o": {"t": "str", "s": [0x20ac], "sub": False}, "i": 0})
+sr_once({"fn": "sr_writechar", "how": "hashed", "maxchar": 127, "fill": [97], "s": [], "ops": [[0, 66]]})
+sr_once({"fn": "sr_writechar", "how": "fresh", "maxchar": 255, "fill": [97], "s": [], "ops": [[0, 0x100]]})
+sr_once({"fn": "sr_writechar", "how": "literal", "maxchar": 0, "fill": [], "s": [97, 98], "ops": [[5, 66]]})
+sr_once({"fn": "sr_maketrans", "x": {"t": "dict", "how": "dict", "items": [[{"t": "int", "tp": "int", "v": 1, "h": {"ok": 1}}, 0], [{"t": "int", "tp": "bool", "v": 1, "h": {"ok": 1}}, 1]]}, "y": None, "z": None})
+sr_once({"fn": "sr_maketrans", "x": {"t": "dict", "how": "dict", "items": [[{"t": "int", "tp": "SrHInt", "v": 3, "hh": None, "h": {"exc": "KeyError", "msg": "'boom'"}}, 0], [{"t": "str", "s": [97, 98], "sub": False}, 1]]}, "y": None, "z": None})
+sr_once({"fn": "sr_maketrans", "x": {"t": "dict", "how": "dict", "items": [[{"t": "str", "s": [1], "sub": False}, 0], [{"t": "int", "tp": "int", "v": 1, "h": {"ok": 1}}, 1]]}, "y": None, "z": None})
+sr_once({"fn": "sr_maketrans", "x": {"t": "str", "s": [97]}, "y": [98], "z": [97]})
+sr_once({"fn": "sr_maketrans", "x": {"t": "dict", "how": "dict", "items": []}, "y": [97], "z": None})
+sr_once({"fn": "sr_maketrans", "x": {"t": "str", "s": [97]}, "y": [98], "z": None})
+
+# ==== end srs slice ====
 
 active = [(w, f) for s, w, f in GENS if SLICE in (None, s)]
 pending = [c for s, c in ONCE if SLICE in (None, s)]

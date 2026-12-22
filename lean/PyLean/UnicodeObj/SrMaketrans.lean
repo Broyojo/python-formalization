@@ -1,8 +1,8 @@
 import PyLean.UnicodeObj.SrApi
 
 /-!
-`str.maketrans`: `unicode_maketrans_impl` (Objects/unicodeobject.c:13198-13277) and
-`unicode_maketrans_from_dict` (:13134-13171), CPython 3.15.2, over any type `α` of dict values.
+`str.maketrans`: `unicode_maketrans_impl` (Objects/unicodeobject.c:13199-13277) and
+`unicode_maketrans_from_dict` (:13135-13171), CPython 3.15.2, over any type `α` of dict values.
 
 The result is the new dict as its entries in insertion order: each key is the key object
 (`PyLong_FromLong` of a code point, an exact `int`, or a key of `x` itself, whose type is kept),
@@ -64,7 +64,7 @@ def dictSetItem {α : Type} (d : List (MtEntry α)) (tp : String) (k : Int) (h :
   | .error e => .error e
   | .ok hv => .ok (insertEntry d tp k hv v)
 
-/-- `unicode_maketrans_from_dict(x, newdict)`, :13134-13171: the `PyDict_Next` loop over the
+/-- `unicode_maketrans_from_dict(x, newdict)`, :13135-13171: the `PyDict_Next` loop over the
 items of `x`. The two messages lack a space in the C source. -/
 def maketransFromDict {α : Type} : List (MtKey × α) → List (MtEntry α) → Py (List (MtEntry α))
   | [], d => .ok d                                                          -- :13170
@@ -101,7 +101,7 @@ def mtDeletes {α : Type} (d : List (MtEntry α)) : Str → List (MtEntry α)
   | [] => d
   | c :: zs => mtDeletes (insertEntry d "int" c (intHash c) .none) zs
 
-/-- `unicode_maketrans_impl(x, y, z)`, :13198-13277. -/
+/-- `unicode_maketrans_impl(x, y, z)`, :13199-13277. -/
 def maketransImpl {α : Type} (x : MtArg α) (y z : Option Str) : Py (List (MtEntry α)) :=
   match y with                                                              -- :13209
   | some y =>

@@ -4,10 +4,10 @@ import PyLean.UnicodeObj.JrsModel
 import PyLean.RangeSlice.Slice
 
 /-!
-`unicode_subscript(self, item)`, Objects/unicodeobject.c:13803-13871 (CPython 3.15.2), with the
+`unicode_subscript(self, item)`, Objects/unicodeobject.c:13804-13871 (CPython 3.15.2), with the
 object it returns (`TRes`: `self` itself, the empty or a `LATIN1` singleton, or a new exact `str`
 of a kind), for a `str` `self` (identity `id`, type name `tp`, `"str"` when exact), with
-`unicode_getitem` (:11706-11725), `unicode_char` (`unicodeCharT`), `PyUnicode_Substring`
+`unicode_getitem` (:11707-11725), `unicode_char` (`unicodeCharT`), `PyUnicode_Substring`
 (:12388-12419), `unicode_result_unchanged` (:750-758, `RepTab.resultUnchanged`), `PySlice_Unpack`
 (Objects/sliceobject.c:219-262, `sliceUnpackT`), `PySlice_AdjustIndices` (:264-304,
 `RangeSlice.adjustIndices`) and `PyNumber_AsSsize_t(item, PyExc_IndexError)`
@@ -61,7 +61,7 @@ def sliceUnpackT (r : SliceObj) : Py (Int × Int × Int) :=
       | .error e => .error e
       | .ok stop => .ok (start, stop, step)                                 -- :261
 
-/-- `unicode_getitem(self, index)`, :11706-11725, for a `str` `self` (its `PyUnicode_Check`
+/-- `unicode_getitem(self, index)`, :11707-11725, for a `str` `self` (its `PyUnicode_Check`
 holds). -/
 def getitemT (s : Str) (index : Int) : Py TRes :=
   if index < 0 ∨ index ≥ s.length then .error strIndexError                 -- :11717-11720
@@ -77,7 +77,7 @@ def substringT (id : Nat) (tp : String) (s : Str) (start «end» : Int) : Py TRe
   else if start ≥ length ∨ «end» < start then .ok .empty                    -- :12404-12405
   else .ok (Jrs.strNew ((s.drop start.toNat).take («end» - start).toNat))  -- :12407-12418
 
-/-- `unicode_subscript(self, item)`, :13803-13871. The general case keeps the `size_t` cursor
+/-- `unicode_subscript(self, item)`, :13804-13871. The general case keeps the `size_t` cursor
 `cur` (:13843, :13860) as `RangeSlice.toU`; the `max_char` loop (:13840-13854) is
 `sliceMaxChar`, and `PyUnicode_WRITE` (:13862) stores each unit cast to the new kind. -/
 def subscriptT (id : Nat) (tp : String) (s : Str) : SubItem → Py TRes

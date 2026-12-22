@@ -20,6 +20,7 @@ import PyLean.UnicodeObj.SccReg
 import PyLean.UnicodeObj.RepTabReg
 import PyLean.UnicodeObj.JrsReg
 import PyLean.UnicodeObj.FromFormatReg
+import PyLean.UnicodeObj.SrReg
 
 /-!
 All of `Objects/unicodeobject.c`, `Objects/unicode_writer.c`, `Objects/unicode_format.c`,
@@ -33,6 +34,6 @@ namespace PyLean.UnicodeObj
 
 open PyLean.Registry
 
-def entries : List Entry := objectEntries ++ codecEntries ++ formatEntries ++ textEntries ++ methEntries ++ codecsEntries ++ wideEntries ++ utf8Entries ++ utf8EncEntries ++ utf7Entries ++ ucs1Entries ++ charmapEntries ++ codecsPyEntries ++ writerCoreEntries ++ utf8ExEntries ++ cmtrEntries ++ sccSearchEntries ++ sccCompareEntries ++ sccConcatEntries ++ rtxEntries ++ jrsEntries ++ fromFormatEntries
+def entries : List Entry := objectEntries ++ codecEntries ++ formatEntries ++ textEntries ++ methEntries ++ codecsEntries ++ wideEntries ++ utf8Entries ++ utf8EncEntries ++ utf7Entries ++ ucs1Entries ++ charmapEntries ++ codecsPyEntries ++ writerCoreEntries ++ utf8ExEntries ++ cmtrEntries ++ sccSearchEntries ++ sccCompareEntries ++ sccConcatEntries ++ rtxEntries ++ jrsEntries ++ fromFormatEntries ++ srEntries
 
 end PyLean.UnicodeObj

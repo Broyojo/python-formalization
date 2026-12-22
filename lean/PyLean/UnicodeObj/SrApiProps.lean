@@ -3,7 +3,7 @@ import PyLean.UnicodeObj.SrApi
 /-!
 Whole-body theorems for the rows of `SrApi.lean`, each against the documented reading, and after
 each the wrong functions it rejects (each witness was run on CPython 3.15.2 by the difftest
-slice `srapi`).
+slice `srs`, fixed cases).
 -/
 
 namespace PyLean.UnicodeObj.SubRepr
@@ -295,5 +295,39 @@ theorem hashExact_proven : HashExact := by
   · rw [h1]
     unfold unicodeHash
     simp only [ne_eq, hne, not_false_eq_true, if_true]
+
+/-- `HashExact`'s first conjunct with the mirror replaced by `spec`. -/
+def HashBy (spec : (List Nat → Int) → UObj → Int × UObj) : Prop :=
+  ∀ (hb : List Nat → Int), (∀ b, hb b ≠ -1) → ∀ o : UObj, o.Inv → HashInv hb o →
+    spec hb o = (hb (toLE o.kind.width o.units), { o with hash := hb (toLE o.kind.width o.units) })
+
+theorem hashBy_mirror : HashBy unicodeHash := fun hb hne o hio hinv =>
+  (hashExact_proven hb hne o hio hinv).1
+
+/-- Wrong: the four-byte buffer for every kind. Witness `hash('a') == hash(b'a')` on 3.15.2. -/
+def hsUcs4 (hb : List Nat → Int) (o : UObj) : Int × UObj :=
+  if o.hash ≠ -1 then (o.hash, o) else (hb (toLE 4 o.units), { o with hash := hb (toLE 4 o.units) })
+/-- Wrong: one byte per code point. Witness `hash('\u20ac') == hash(b'\xac\x20')` on 3.15.2. -/
+def hsBytePer (hb : List Nat → Int) (o : UObj) : Int × UObj :=
+  if o.hash ≠ -1 then (o.hash, o) else (hb o.units, { o with hash := hb o.units })
+/-- Wrong: the hash not stored (the C API sees `-1` in the cache afterwards; the docs of
+`PyUnicode_WriteChar` and `unicode_modifiable` depend on it). -/
+def hsNoCache (hb : List Nat → Int) (o : UObj) : Int × UObj :=
+  if o.hash ≠ -1 then (o.hash, o) else (hb (toLE o.kind.width o.units), o)
+
+/-- A `Py_HashBuffer` stand-in that never answers -1: the length of the buffer. -/
+def hbLen (b : List Nat) : Int := b.length
+
+theorem hbLen_ne (b : List Nat) : hbLen b ≠ -1 := by unfold hbLen; omega
+
+def asciiA : UObj := ⟨true, true, .ascii, [97], 1, -1, false⟩
+
+theorem hash_rejects : ¬HashBy hsUcs4 ∧ ¬HashBy hsBytePer ∧ ¬HashBy hsNoCache := by
+  have ia : asciiA.Inv := by intro c hc; simp [asciiA] at hc; subst hc; decide
+  have ie : euro.Inv := by intro c hc; simp [euro] at hc; subst hc; decide
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · exact absurd (h hbLen hbLen_ne asciiA ia (.inl rfl)) (by decide)
+  · exact absurd (h hbLen hbLen_ne euro ie (.inl rfl)) (by decide)
+  · exact absurd (h hbLen hbLen_ne asciiA ia (.inl rfl)) (by decide)
 
 end PyLean.UnicodeObj.SubRepr

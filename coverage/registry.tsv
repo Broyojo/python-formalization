@@ -3224,6 +3224,15 @@ unicodeobj-fromformat-arg-exact	proven	Objects/unicodeobject.c	unicode_fromforma
 unicodeobj-fromformat-loop-exact	proven	Objects/unicodeobject.c	unicode_from_format,unicode_fromformat_arg
 unicodeobj-fromformat-v-exact	proven	Objects/unicodeobject.c	PyUnicode_FromFormatV,unicode_from_format
 unicodeobj-fromformat-exact	proven	Objects/unicodeobject.c	PyUnicode_FromFormat,PyUnicode_FromFormatV
+unicodeobj-sr-repr-exact	proven	Objects/unicodeobject.c	unicode_repr
+unicodeobj-sr-subscript-exact	proven	Objects/unicodeobject.c	unicode_subscript
+unicodeobj-sr-maketrans-from-dict-exact	proven	Objects/unicodeobject.c	unicode_maketrans_from_dict
+unicodeobj-sr-maketrans-exact	proven	Objects/unicodeobject.c	unicode_maketrans_impl,unicode_maketrans_from_dict
+unicodeobj-sr-hash-exact	proven	Objects/unicodeobject.c	unicode_hash
+unicodeobj-sr-fromordinal-exact	proven	Objects/unicodeobject.c	PyUnicode_FromOrdinal
+unicodeobj-sr-getlength-exact	proven	Objects/unicodeobject.c	PyUnicode_GetLength
+unicodeobj-sr-readchar-exact	proven	Objects/unicodeobject.c	PyUnicode_ReadChar
+unicodeobj-sr-writechar-exact	proven	Objects/unicodeobject.c	PyUnicode_WriteChar,unicode_check_modifiable,_PyUnicode_IsModifiable
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
