@@ -3159,6 +3159,8 @@ unicodeobj-utf8ex-decode	proven	Objects/unicodeobject.c	_Py_DecodeUTF8Ex,_Py_Dec
 unicodeobj-utf8ex-surrogatepass-twin	refuted	Objects/unicodeobject.c	_Py_DecodeUTF8Ex
 unicodeobj-utf8-count-codepoints	proven	Objects/unicodeobject.c	utf8_count_codepoints,scalar_utf8_start_char,vector_utf8_start_chars
 unicodeobj-ctz	proven	Objects/unicodeobject.c	ctz
+unicodeobj-codec-utf16-decode-wrapper	proven	Objects/unicodeobject.c	PyUnicode_DecodeUTF16
+unicodeobj-codec-utf32-decode-wrapper	proven	Objects/unicodeobject.c	PyUnicode_DecodeUTF32
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked

@@ -1,7 +1,13 @@
-"""Differential test: Lean model of _Py_DecodeUTF8Ex and utf8_count_codepoints
-(Objects/unicodeobject.c, lean/PyLean/UnicodeObj/Utf8Ex.lean, Utf8Count.lean) vs. CPython.
+"""Differential test: Lean models of C-level decoder entry points of Objects/unicodeobject.c
+(lean/PyLean/UnicodeObj/Utf8Ex.lean, Utf8Count.lean, WideWrap.lean) vs. CPython.
 
-Usage: python3 difftest/unicodeobj_utf8ex_diff.py [--cases N] [--seed S]
+Usage: python3 difftest/unicodeobj_cdecode_diff.py [--cases N] [--seed S]
+
+PyUnicode_DecodeUTF16 / PyUnicode_DecodeUTF32 (fn wide_dec) are called through
+_testlimitedcapi.unicode_decodeutf16/32(byteorder, data, errors), which return the byteorder
+the decoder leaves and the str; the handler is a standard one by name or a scripted callback
+(the scripts of difftest/unicodeobj_diff.py: raising, bad returns, any position, replacing
+exc.object).
 
 _Py_DecodeUTF8Ex is reached through _testinternalcapi.DecodeLocaleEx(b, 0, errors), which calls
 _Py_DecodeLocaleEx, which uses it in UTF-8 mode: the script re-runs itself under -X utf8. The
@@ -19,9 +25,13 @@ import sys
 if not sys.flags.utf8_mode:
     os.execv(sys.executable, [sys.executable, "-X", "utf8"] + sys.argv)
 
+import codecs
+
 import _testinternalcapi
+import _testlimitedcapi
 
 import common
+import unicodeobj_diff as U
 
 DEC = getattr(_testinternalcapi, "DecodeLocaleEx", None) or _testinternalcapi.decode_locale
 
@@ -87,14 +97,57 @@ def gen_count(rng):
     return {"mod": "unicodeobj", "fn": "u8x_count", "b": list(b), "addr": rng.randint(0, 15)}
 
 
+WIDE_UNITS16 = [b"\xff\xfe", b"\xfe\xff", b"A\x00", b"\x00A", b"\x00\xd8", b"\xd8\x00", b"\x00\xdc",
+                b"\xdc\x00", b"\xff\xdb", b"\xff\xdf", b"\x3d\xd8\x00\xde", b"\xd8\x3d\xde\x00"]
+WIDE_UNITS32 = [b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff", b"A\x00\x00\x00", b"\x00\x00\x00A",
+                b"\x00\xd8\x00\x00", b"\x00\x00\xd8\x00", b"\xff\xff\x10\x00", b"\x00\x00\x11\x00",
+                b"\x00\x00\x00\x80", b"\x00\x11\x00\x00", b"\xff\xff\x10\x00"[::-1]]
+
+
+def gen_wide(rng):
+    w = rng.choice([16, 32])
+    units = WIDE_UNITS16 if w == 16 else WIDE_UNITS32
+    b = b"".join(rng.choice(units) for _ in range(rng.randint(0, 4)))
+    if rng.random() < 0.4:
+        b = b[:rng.randint(0, len(b))]  # odd lengths and truncation at every offset
+    if rng.random() < 0.2:
+        b += bytes(rng.randint(0, 255) for _ in range(rng.randint(1, 3)))
+    c = {"mod": "unicodeobj", "fn": "wide_dec", "w": w, "b": list(b),
+         "bo": rng.choice([-1, 0, 0, 1, 2, -7])}
+    r = rng.random()
+    if r < 0.6:
+        c["handler"] = rng.choice(["strict", "ignore", "replace", "surrogatepass", "surrogateescape",
+                                   "backslashreplace"])
+    elif r < 0.97:
+        c["script"] = [U.gen_dec_step(rng) for _ in range(rng.randint(1, 5))]
+    else:
+        c["missing"] = True
+    return c
+
+
 def gen_case(rng):
-    return gen_ex(rng) if rng.random() < 0.85 else gen_count(rng)
+    r = rng.random()
+    return gen_ex(rng) if r < 0.6 else gen_count(rng) if r < 0.7 else gen_wide(rng)
 
 
 def run_python(case):
     b = bytes(case["b"])
     if case["fn"] == "u8x_ex":
         return common.py_result(lambda: [ord(c) for c in DEC(b, 0, case["errors"])])
+    if case["fn"] == "wide_dec":
+        if "handler" in case:
+            errors = case["handler"]
+        elif case.get("missing"):
+            errors = "uo_nonesuch"
+        else:
+            codecs.register_error("uo_cb", U.dec_handler(case["script"]))
+            errors = "uo_cb"
+        f = _testlimitedcapi.unicode_decodeutf16 if case["w"] == 16 else _testlimitedcapi.unicode_decodeutf32
+
+        def go():
+            bo, s = f(case["bo"], b, errors)
+            return [bo, [ord(c) for c in s]]
+        return common.py_result(go)
     return common.py_result(lambda: len(b.decode("utf-8")))
 
 
