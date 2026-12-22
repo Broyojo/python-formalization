@@ -36,14 +36,14 @@ def FromFormatNoNegativeCopy : Prop :=
 
 theorem fromFormatNoNegativeCopy_refuted : ¬FromFormatNoNegativeCopy := by
   intro h
-  exact h [37, 46, 42, 85] [.int (-1), .obj (.str [97, 98, 99])]
+  exact h [37, 46, 42, 85] [.int .int (-1), .obj (.str [97, 98, 99])]
     (endsIn_eq (by decide +kernel))
 
 /-- A negative `*` precision is an omitted precision, as in C, for every conversion. Refuted by
 `%s`, which writes nothing, so `%.*s` and `%s` differ, with no crash involved. -/
 def FromFormatNegativeStarOmitted : Prop :=
   ∀ (c : Nat) (args : List VArg),
-    okText (pyUnicodeFromFormat [37, 46, 42, c] (.int (-1) :: args)) =
+    okText (pyUnicodeFromFormat [37, 46, 42, c] (.int .int (-1) :: args)) =
       okText (pyUnicodeFromFormat [37, c] args)
 
 theorem fromFormatNegativeStarOmitted_refuted : ¬FromFormatNegativeStarOmitted := by
@@ -758,7 +758,7 @@ def WriterFormatUnobservable : Prop :=
 
 theorem writerFormatUnobservable_refuted : ¬WriterFormatUnobservable := by
   intro h
-  have := h { text := [97], cap := 127 } [37, 99, 37, 99] [.int 0x20ac, .int 0x110000]
+  have := h { text := [97], cap := 127 } [37, 99, 37, 99] [.int .int 0x20ac, .int .int 0x110000]
     (.overflowError "character argument not in range(0x110000)") (.inl (by decide))
     (by decide +kernel)
   revert this

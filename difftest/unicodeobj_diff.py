@@ -11,7 +11,8 @@ _testlimitedcapi; PyUnicode_Concat/Append/AppendAndDel/Fill and str.replace of o
 rtx: s * n, str.expandtabs, str.__str__, str.__getnewargs__, str.__sizeof__ and
 str.isspace/isalpha/isalnum/istitle, see the rtx section;
 jrs: str.join, str.replace/PyUnicode_Replace, str.split/rsplit/PyUnicode_Split/RSplit,
-str.splitlines/PyUnicode_Splitlines, see the jrs section).
+str.splitlines/PyUnicode_Splitlines, see the jrs section;
+ffmt: PyUnicode_FromFormat edge cases with every argument of its C type, see the ffmt section).
 
 Strings and bytes travel as lists of ints, because JSON and Lean's `String` have
 no lone surrogates. A slice registers generators with `@gen(slice, weight)` and
@@ -735,7 +736,25 @@ def run_fmt_writer(c):
 
 FF_INTS = [0, 1, -1, 7, 123, -123, 255, 2 ** 31 - 1, -2 ** 31, 2 ** 31, 2 ** 32 - 1, 2 ** 32, 2 ** 63 - 1,
            -2 ** 63, 2 ** 63, 2 ** 64 - 1]
-FF_CT = {"": "int", "l": "long", "ll": "longlong", "z": "ssize", "t": "ssize", "j": "longlong"}
+# The C type va_arg asks for (unicodeobject.c:2865-2871): signed for d/i, unsigned for o/u/x/X, ptrdiff_t for t.
+FF_CT = {"": ("int", "uint"), "l": ("long", "ulong"), "ll": ("longlong", "ulonglong"), "z": ("ssize", "size"),
+         "t": ("ptrdiff", "ptrdiff"), "j": ("intmax", "uintmax")}
+FF_RANGE = {"int": (-2 ** 31, 2 ** 31 - 1), "uint": (0, 2 ** 32 - 1), "long": (-2 ** 63, 2 ** 63 - 1),
+            "ulong": (0, 2 ** 64 - 1), "longlong": (-2 ** 63, 2 ** 63 - 1), "ulonglong": (0, 2 ** 64 - 1),
+            "ssize": (-2 ** 63, 2 ** 63 - 1), "size": (0, 2 ** 64 - 1), "ptrdiff": (-2 ** 63, 2 ** 63 - 1),
+            "intmax": (-2 ** 63, 2 ** 63 - 1), "uintmax": (0, 2 ** 64 - 1)}
+
+
+def ff_ctype(conv, mod):
+    return FF_CT[mod][conv in "ouxX"]
+
+
+def ff_in_range(c, v):
+    """v brought into the range of C type c (the type invariant of an argument)."""
+    lo, hi = FF_RANGE[c]
+    return (v - lo) % (hi - lo + 1) + lo
+
+
 FF_CSTR = [b"", b"a", b"abc", b"abcdefgh", b"\xc3\xa9", b"a\xc3\xa9b", b"\xe2\x82\xac", b"ab\xe2\x82\xac", b"ab\xe2\x82",
            b"\xf0\x9f\x98\x80", b"a\xf0\x9f\x98", b"\xff", b"a\xffb", b"\xc0\x80", b"a\x00b", b"\xed\xa0\x80"]
 FF_STRS = ["", "a", "abc", "abcdefgh", "\xe9", "a\xe9b", "€", "ab€", "\U0001f600", "a\U0001f600", "\ud800"]
@@ -782,7 +801,8 @@ def ff_directive(rng):
     conv = rng.choice("ddiouxXcpsssUVVSRATNq")
     if conv in "diouxX":
         mod = rng.choice(["", "", "l", "ll", "z", "t", "j"])
-        args.append({"t": "int", "c": FF_CT[mod], "v": rng.choice(FF_INTS)})
+        ct = ff_ctype(conv, mod)
+        args.append({"t": "int", "c": ct, "v": ff_in_range(ct, rng.choice(FF_INTS))})
     elif conv == "c":
         mod = rng.choice(["", "", "", "l"])
         args.append({"t": "int", "c": "int", "v": rng.choice([0, 97, 233, 0x20ac, 0x1f600, 0x10ffff, 0x110000, -1])})
@@ -871,6 +891,13 @@ def str_of(cps):
 
 
 def ff_type(n):
+    if n["k"] == "nomod":
+        # type() puts no __module__ in the dict when the caller's globals have no __name__.
+        g = {"__builtins__": __builtins__}
+        exec("C = type('C', (), {})", g)
+        cls = g["C"]
+        cls.__qualname__ = str_of(n["q"])
+        return cls
     if n["k"] == "static":
         import types
         return {"int": int, "str": str, "NoneType": type(None), "tuple": tuple,
@@ -886,7 +913,9 @@ def ff_type(n):
 
 def ff_args(args, keep):
     import ctypes
-    ct = {"int": ctypes.c_int, "long": ctypes.c_long, "longlong": ctypes.c_longlong, "ssize": ctypes.c_ssize_t}
+    ct = {"int": ctypes.c_int, "uint": ctypes.c_uint, "long": ctypes.c_long, "ulong": ctypes.c_ulong,
+          "longlong": ctypes.c_longlong, "ulonglong": ctypes.c_ulonglong, "ssize": ctypes.c_ssize_t,
+          "size": ctypes.c_size_t, "ptrdiff": ctypes.c_ssize_t, "intmax": ctypes.c_int64, "uintmax": ctypes.c_uint64}
     out = []
     for a in args:
         t = a["t"]
@@ -7718,6 +7747,276 @@ for _s in JRS_KIND_STRS:
 
 # ==== end jrs slice ====
 
+
+# ==== ffmt slice: PyUnicode_FromFormat, edge-heavy, every argument with its C type ====
+# Run with UO_SLICE=ffmt. Cases use fn fmt_fromformat (the Lean model pyUnicodeFromFormat): unicode_from_format
+# (NUL-ended format, non-ASCII byte check, literal chunks), unicode_fromformat_arg (flags - 0 #, width and precision
+# as digits or '*', 'width/precision too big' at PY_SSIZE_T_MAX, length modifiers l ll z t j on every conversion,
+# the first switch's SystemError, unknown conversions and a trailing '%'), unicode_fromformat_write_str (%U %V %S %R
+# %A %T %N), unicode_fromformat_write_utf8 (%s, %V with NULL: precision in bytes, straddling and invalid UTF-8,
+# embedded NUL) and unicode_fromformat_write_wcstr (%ls, %lV: out of range wchar_t). Every argument is passed with
+# the C type va_arg asks for; mismatched varargs are undefined behaviour and never generated. Not generated: a
+# negative '*' precision with %U %V(object) %S %R %A %T %N, which copies a negative count (the refuted entry
+# unicodeobj-fromformat-no-negative-copy), and widths or precisions that make CPython allocate gigabytes.
+
+FX_INT_EDGES = [0, 1, -1, 2, 7, 9, 10, 15, 16, 127, 128, 255, 256, 2 ** 15, 2 ** 31 - 1, -2 ** 31, 2 ** 31,
+                2 ** 32 - 1, 2 ** 32, 2 ** 63 - 1, -2 ** 63, 2 ** 63, 2 ** 64 - 1, -2 ** 31 - 1, 10 ** 18]
+FX_CSTR = [b"", b"a", b"ab", b"abc", b"abcdefghij", b"\xc3\xa9", b"a\xc3\xa9", b"\xc3\xa9\xe2\x82\xac",
+           b"a\xe2\x82\xac", b"ab\xe2\x82\xacz", b"\xf0\x9f\x98\x80x", b"a\xf0\x9f\x98\x80", b"a\xc3",
+           b"a\xe2\x82", b"a\xf0\x9f\x98", b"\xff", b"a\xffb", b"\x80", b"\xc0\x80", b"\xed\xa0\x80",
+           b"\xf4\x90\x80\x80", b"a\x00b", b"\x00", b"\xc3\x00\xa9", b"\xe2\x82\xac\xe2\x82\xac",
+           b"\xe2\xff", b"x\xf0\x9f"]
+FX_WIDE = [[], [97], [97, 98, 99], [233], [0x20ac, 97], [97, 0x1f600], [97, 0, 98], [0], [0x110000],
+           [97, 0x110000], [0x110000, 0x110001], [0x110001, 0x110000], [97, 0xffffffff], [0xd800, 97],
+           [0x10ffff], [97, 0x80000000], [98, 0, 0x110000]]
+FX_STRS = ["", "a", "ab", "abc", "abcdefghij", "\xe9", "a\xe9", "\u20ac", "a\u20ac", "\u20aca", "\U0001f600",
+           "a\U0001f600b", "\ud800", "a\x00b", "\xff\u0100"]
+FX_TNAMES = [{"k": "static", "s": cps_of("int")}, {"k": "static", "s": cps_of("types.GenericAlias")},
+             {"k": "heap", "m": cps_of("mod"), "q": cps_of("Q")}, {"k": "heap", "m": cps_of("a.b"), "q": cps_of("A.B")},
+             {"k": "heap", "m": cps_of("builtins"), "q": cps_of("Q")}, {"k": "heap", "m": cps_of("__main__"),
+                                                                       "q": cps_of("Q")},
+             {"k": "heap", "m": None, "q": cps_of("Q")}, {"k": "nomod", "q": cps_of("C")},
+             {"k": "nomod", "q": cps_of("N.Q")}]
+FX_BIGNUM = ["9223372036854775807", "9223372036854775808", "9223372036854775810", "18446744073709551616",
+             "99999999999999999999", "0009223372036854775808", "922337203685477580"]
+SSIZE_MAX = 2 ** 63 - 1
+
+
+def fx_int(rng, c):
+    lo, hi = FF_RANGE[c]
+    r = rng.random()
+    if r < 0.5:
+        return ff_in_range(c, rng.choice(FX_INT_EDGES))
+    if r < 0.7:
+        return rng.choice([lo, hi, lo + 1, hi - 1, 0])
+    return rng.randint(max(lo, -10 ** 6), min(hi, 10 ** 6))
+
+
+def fx_star(rng, neg_ok):
+    v = rng.choice([0, 1, 2, 3, 5, 12, 40] + ([-1, -2, -5, -12, -2 ** 31] if neg_ok else []))
+    return {"t": "int", "c": "int", "v": v}
+
+
+def fx_directive(rng):
+    """One conversion specification and its arguments, in the order va_arg takes them."""
+    args = []
+    flags = "".join(rng.choice("-0#") for _ in range(rng.choice([0, 0, 0, 1, 1, 2, 4])))
+    conv = rng.choice(list("ddiiouxXccppsssUVVSRATN") + ["%", "y", "h", "q", "L", "n", "", "l", "z"])
+    if conv in ("l", "z"):
+        conv = ""  # a length modifier at the end of the format
+    big = False
+    r = rng.random()
+    width, wstar = "", None
+    if r < 0.3:
+        width = rng.choice(["0", "1", "2", "5", "12", "40", "007", "00"])
+    elif r < 0.36:
+        width, big = rng.choice(FX_BIGNUM), True
+    elif r < 0.52:
+        width = "*"
+        wstar = fx_star(rng, True)
+        if wstar["v"] == -2 ** 31:
+            big = True
+        args.append(wstar)
+    r = rng.random()
+    prec, pneg = "", False
+    if r < 0.25:
+        prec = "." + rng.choice(["0", "1", "2", "3", "4", "5", "7", "00", "12"])
+    elif r < 0.31:
+        prec = "." + rng.choice(FX_BIGNUM)
+        big = big or int(prec[1:]) <= SSIZE_MAX
+    elif r < 0.38:
+        prec = "."
+    elif r < 0.55:
+        prec = ".*"
+        a = fx_star(rng, True)
+        pneg = a["v"] < 0
+        args.append(a)
+    mod = rng.choice(["", "", "", "l", "ll", "z", "t", "j"])
+    if conv in ("s", "V") and rng.random() < 0.5:
+        mod = rng.choice(["", "l"])
+    if conv in "cp" and rng.random() < 0.7 and conv:
+        mod, width, prec = "", "", rng.choice(["", ".*"]) if pneg else ""
+        args = [a for a in args if a is not wstar] if wstar is not None else args
+        if prec == "":
+            args = []
+        big = False
+    # what the first switch (unicodeobject.c:2806-2819) refuses: no argument is read after it
+    p_given = prec.startswith(".") and prec != "." and not (prec == ".*" and pneg)
+    w_given = width == "*" or width.strip("0") != ""  # leading zeros are the 0 flag (:2725)
+    if conv in "diouxX" and conv:
+        bad = False
+    elif conv in "cp" and conv:
+        bad = bool(mod) or w_given or p_given
+    elif conv in ("s", "V"):
+        bad = mod not in ("", "l")
+    else:
+        bad = bool(mod) or conv not in list("UVSRATN")
+    text = "%" + flags + width + prec + mod + conv
+    if any(p in text for p in FX_BIGNUM) and not bad:
+        n = [int(x) for x in re.findall(r"\d+", text[1:])]
+        if any(v > SSIZE_MAX for v in n):
+            # 'too big' comes before anything is read or written; only the * arguments before it are read
+            return text, args, True
+    if bad:
+        return text, args, True
+    if big or (pneg and conv in "USRATN") or (pneg and conv == "V"):
+        return None
+    if conv in "diouxX":
+        ct = ff_ctype(conv, mod)
+        args.append({"t": "int", "c": ct, "v": fx_int(rng, ct)})
+    elif conv == "c":
+        args.append({"t": "int", "c": "int", "v": rng.choice([0, 65, 97, 233, 255, 256, 0x20ac, 0xd800, 0x1f600,
+                                                               0x10ffff, 0x110000, -1, -2 ** 31, 2 ** 31 - 1])})
+    elif conv == "p":
+        args.append({"t": "ptr", "v": rng.choice([0, 1, 15, 255, 0x7fff0000, 2 ** 32, 2 ** 64 - 1, 0xdeadbeef])})
+    elif conv == "s":
+        if mod == "l":
+            args.append({"t": "wstr", "s": rng.choice(FX_WIDE)})
+        else:
+            args.append({"t": "cstr", "s": list(rng.choice(FX_CSTR))})
+    elif conv == "V":
+        if rng.random() < 0.5:
+            args.append({"t": "null"})
+        else:
+            args.append({"t": "obj", "o": {"t": "str", "s": cps_of(rng.choice(FX_STRS))}})
+        if mod == "l":
+            args.append({"t": "wstr", "s": rng.choice(FX_WIDE)})
+        else:
+            args.append({"t": "cstr", "s": list(rng.choice(FX_CSTR))})
+    elif conv == "U":
+        args.append({"t": "obj", "o": {"t": "str", "s": cps_of(rng.choice(FX_STRS))}})
+    elif conv in "SRA":
+        args.append({"t": "obj", "o": sf_obj(rng, 1) if rng.random() < 0.7 else
+                     {"t": "str", "s": cps_of(rng.choice(FX_STRS))}})
+    elif conv == "T":
+        r = rng.random()
+        args.append({"t": "inst", "n": rng.choice(FX_TNAMES)} if r < 0.5 else
+                    {"t": "type", "n": rng.choice(FX_TNAMES)} if r < 0.65 else {"t": "obj", "o": ff_builtin_obj(rng)})
+    elif conv == "N":
+        r = rng.random()
+        args.append({"t": "type", "n": rng.choice(FX_TNAMES)} if r < 0.7 else
+                    {"t": "inst", "n": rng.choice(FX_TNAMES)} if r < 0.85 else {"t": "obj", "o": ff_builtin_obj(rng)})
+    return text, args, False
+
+
+def fx_format(rng):
+    fmt, args = b"", []
+    for _ in range(rng.randint(0, 5)):
+        r = rng.random()
+        if r < 0.25:
+            fmt += rng.choice([b"a", b"abc", b" ", b"x y", b"0", b"-", b"*", b".", b"l"])
+        elif r < 0.33:
+            fmt += b"%%"
+        else:
+            d = None
+            while d is None:
+                d = fx_directive(rng)
+            text, a, stops = d
+            fmt += text.encode()
+            args += a
+            if stops:
+                break  # the directive fails: nothing after it is read
+    r = rng.random()
+    if r < 0.04:
+        fmt += bytes([rng.choice([0x80, 0xe9, 0xff, 0xc3])]) + rng.choice([b"", b"abc", b"%d"])
+    elif r < 0.07:
+        k = rng.randint(0, len(fmt))
+        fmt = fmt[:k] + bytes([rng.choice([0x80, 0xe9, 0xff])]) + fmt[k:]
+    elif r < 0.1:
+        fmt += b"\x00" + rng.choice([b"%d", b"\xe9", b"%y", b"abc"])
+    elif r < 0.13:
+        fmt += b"%"
+    elif r < 0.15:
+        tail = rng.choice([b"%l", b"%.", b"%5", b"%-", b"%.*", b"%*", b"%ll", b"%z"])
+        fmt += tail
+        if b"*" in tail:
+            args.append(fx_i(rng.choice([3, -3])))
+    return {"mod": "unicodeobj", "fn": "fmt_fromformat", "fmt": list(fmt), "args": args}
+
+
+@gen("ffmt", 1)
+def gen_fx_fromformat(rng):
+    return fx_format(rng)
+
+
+def fx_once(fmt, *args):
+    ONCE.append(("ffmt", {"mod": "unicodeobj", "fn": "fmt_fromformat", "fmt": list(fmt), "args": list(args)}))
+
+
+def fx_i(v, c="int"):
+    return {"t": "int", "c": c, "v": v}
+
+
+def fx_c(b):
+    return {"t": "cstr", "s": list(b)}
+
+
+def fx_u(s):
+    return {"t": "obj", "o": {"t": "str", "s": cps_of(s)}}
+
+
+def fx_w(cps):
+    return {"t": "wstr", "s": cps}
+
+
+# The witnesses that reject the wrong functions of lean/PyLean/UnicodeObj/FromFormatSpec.lean, run on 3.15.2.
+# write_str
+fx_once(b"%.1U", fx_u("abc"))
+fx_once(b"%-5U|", fx_u("ab"))
+fx_once(b"%5.1U|", fx_u("abc"))
+fx_once(b"%1U", fx_u("abc"))
+# write_utf8
+fx_once(b"%.2s", fx_c("\xe9\u20ac".encode()))
+fx_once(b"%.3s", fx_c(b"a\xe2\x82\xac"))
+fx_once(b"%s", fx_c(b"a\x00b"))
+fx_once(b"%s", fx_c(b"\xff"))
+fx_once(b"%.2s", fx_c(b"a\xc3"))
+fx_once(b"%3s|", fx_c("\xe9".encode()))
+# write_wcstr
+fx_once(b"%ls", fx_w([97, 0, 98]))
+fx_once(b"%ls", fx_w([97, 0x110000]))
+fx_once(b"%ls", fx_w([0x110000, 0x110001]))
+fx_once(b"%.1ls", fx_w([97, 0x110000]))
+fx_once(b"%4.1ls|", fx_w([97, 98]))
+# fromformat_arg
+fx_once(b"%05.3d", fx_i(7))
+fx_once(b"%y")
+fx_once(b"%+d", fx_i(1))
+fx_once(b"%000000000000000000000000001d", fx_i(5))
+fx_once(b"%9223372036854775808d", fx_i(5))
+fx_once(b"%.9223372036854775808d", fx_i(5))
+fx_once(b"%.*s", fx_i(-1), fx_c(b"abc"))
+fx_once(b"%.*c", fx_i(-1), fx_i(97))
+fx_once(b"%*.*d", fx_i(5), fx_i(3), fx_i(7))
+fx_once(b"%*d|", fx_i(-4), fx_i(7))
+fx_once(b"%lc", fx_i(97))
+fx_once(b"%5c", fx_i(97))
+fx_once(b"%tx", fx_i(-1, "ptrdiff"))
+fx_once(b"%u", fx_i(2 ** 32 - 1, "uint"))
+fx_once(b"%lld", fx_i(-2 ** 63, "longlong"))
+fx_once(b"%zu", fx_i(2 ** 64 - 1, "size"))
+fx_once(b"%jX", fx_i(2 ** 64 - 1, "uintmax"))
+fx_once(b"%p", {"t": "ptr", "v": 0})
+fx_once(b"%p", {"t": "ptr", "v": 255})
+fx_once(b"%5%")
+fx_once(b"%-0#5d|", fx_i(-3))
+fx_once(b"%#T", {"t": "inst", "n": {"k": "heap", "m": cps_of("a.b"), "q": cps_of("Q")}})
+fx_once(b"%N", {"t": "type", "n": {"k": "nomod", "q": cps_of("C")}})
+fx_once(b"%T", {"t": "type", "n": {"k": "heap", "m": cps_of("mod"), "q": cps_of("Q")}})
+fx_once(b"%N", {"t": "inst", "n": {"k": "static", "s": cps_of("int")}})
+# unicode_from_format, PyUnicode_FromFormatV, PyUnicode_FromFormat
+fx_once(b"a\x00\xe9")
+fx_once(b"\xe9\xff")
+fx_once(b"%y\xe9")
+fx_once(b"abc%")
+fx_once(b"ab%yc")
+fx_once(b"x%.1U", fx_u("a\u20ac"))
+fx_once(b"x%.0U", fx_u("\u20ac"))
+fx_once(b"%c", fx_i(0xe9))
+fx_once(b"")
+fx_once(b"a%%b%")
+
+# ==== end ffmt slice ====
 
 active = [(w, f) for s, w, f in GENS if SLICE in (None, s)]
 pending = [c for s, c in ONCE if SLICE in (None, s)]

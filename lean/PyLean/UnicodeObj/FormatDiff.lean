@@ -215,11 +215,26 @@ def getTName (j : Json) : Except String TName := do
     let q ← getSeq j "q"
     if m == Json.null then return .heap none q
     else return .heap (some (← getSeq j "m")) q
+  | "nomod" => return .heapNoModule (← getSeq j "q")
   | o => throw s!"bad type {o}"
+
+def getCTy : String → Except String CTy
+  | "int" => .ok .int
+  | "uint" => .ok .uint
+  | "long" => .ok .long
+  | "ulong" => .ok .ulong
+  | "longlong" => .ok .llong
+  | "ulonglong" => .ok .ullong
+  | "ssize" => .ok .ssize
+  | "size" => .ok .size
+  | "ptrdiff" => .ok .ptrdiff
+  | "intmax" => .ok .intmax
+  | "uintmax" => .ok .uintmax
+  | o => .error s!"bad C type {o}"
 
 def getVArg (j : Json) : Except String VArg := do
   match ← getStr j "t" with
-  | "int" => return .int (← getInt j "v")
+  | "int" => return .int (← getCTy (← getStr j "c")) (← getInt j "v")
   | "obj" => return .obj (← getG (← field j "o"))
   | "null" => return .nullObj
   | "cstr" => return .cstr (← getSeq j "s")

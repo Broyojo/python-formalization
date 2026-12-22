@@ -1,17 +1,21 @@
 import PyLean.UnicodeObj.ObjectWriter
 
 /-!
-`PyUnicode_FromFormat` and `PyUnicodeWriter_Format`: Objects/unicodeobject.c:2576-3217.
+`PyUnicode_FromFormat` and `PyUnicodeWriter_Format`: Objects/unicodeobject.c:2576-3216 (3.15.2).
 
-`va_arg` is a list of `VArg`. Asking for an argument of the wrong type is undefined behaviour by
-the C standard, so the model gives `.modelFuel` for it, and the difftest never does it. Sizes are
-those of LP64: `int` has 32 bits, everything else here 64.
+The `...` is a list of `VArg`, each with its C type: an integer carries its `CTy`, and the pointer
+arguments are `const char*` (`cstr`), `const wchar_t*` (`wstr`), `void*` (`ptr`) and `PyObject*`
+(`obj`, `nullObj`, `type`, `inst`). The documentation says the arguments "must correspond exactly
+to the format characters"; `va_arg` of another type is undefined behaviour by C11 7.16.1.1, which
+the model does not model: it stops with `.modelFuel` (`vaError`), never a Python outcome, and the
+difftest never passes such a list. Sizes are those of the pod (x86_64 Linux, glibc, LP64): `int` and
+`wchar_t` have 32 bits, every other integer type and pointers 64.
 
 Three things are not modelled. Allocation failure, which is what `MemoryError` from a huge width
 comes to. The signed overflow of `precision + sign` at unicodeobject.c:2882, which needs a precision
 of exactly `PY_SSIZE_T_MAX` and a negative number, and which ended in the same `MemoryError` as its
-neighbours when probed. And `writer->overallocate`, which decides how much memory is held; it does
-send a first write of the last chunk through the `readonly` branches of
+neighbours when probed. And `writer->overallocate` (:2803-2804, :3120, :3152), which decides how much
+memory is held; it does send a first write of the last chunk through the `readonly` branches of
 `_PyUnicodeWriter_WriteStr` and `_WriteASCIIString`, which keep a reference to the string instead
 of copying it, with the same text and the same capacity.
 -/
@@ -20,24 +24,35 @@ namespace PyLean.UnicodeObj
 
 open PyLean PyLean.Binary64
 
-/-- The name of a type, as `_PyType_GetFullyQualifiedName` sees it. -/
+/-- The name of a type, as `_PyType_GetFullyQualifiedName` sees it. Its metaclass is `type`. -/
 inductive TName where
   /-- A static type: its `tp_name`, as it is. -/
   | static (tpName : Str)
-  /-- A heap type: `__module__`, `none` if it is not a `str`, and `__qualname__`. -/
+  /-- A heap type: `__module__` in its dict (`none` if it is not a `str`), and `__qualname__`. -/
   | heap (module : Option Str) (qualname : Str)
+  /-- A heap type with no `__module__` in its dict, as `type()` makes one when the caller's globals
+  have no `__name__`. -/
+  | heapNoModule (qualname : Str)
 
-/-- `_PyType_GetFullyQualifiedName(type, sep)`, Objects/typeobject.c. -/
-def typeFullName (sep : Nat) : TName → Str
-  | .static n => n
+/-- `_PyType_GetFullyQualifiedName(type, sep)`, Objects/typeobject.c:1693-1724, with `type_module`,
+:1642-1667: `AttributeError('__module__')` when a heap type's dict has no `__module__` (:1648-1649). -/
+def typeFullName (sep : Nat) : TName → Py Str
+  | .static n => .ok n
   | .heap (some m) q =>
-    if m = lit "builtins" ∨ m = lit "__main__" then q else m ++ [sep] ++ q
-  | .heap none q => q
+    .ok (if m = lit "builtins" ∨ m = lit "__main__" then q else m ++ [sep] ++ q)
+  | .heap none q => .ok q
+  | .heapNoModule _ => .error (.named "AttributeError" "__module__")
+
+/-- The C integer types `va_arg` is asked for (unicodeobject.c:2735, :2759, :2824, :2865-2871). -/
+inductive CTy where
+  | int | uint | long | ulong | llong | ullong | ssize | size | ptrdiff | intmax | uintmax
+  deriving Repr, DecidableEq
 
 /-- An argument of the `...`. -/
 inductive VArg where
-  /-- Any C integer type; `va_arg` takes as many bits as the conversion asks for. -/
-  | int (v : Int)
+  /-- A C integer of type `t`. Its value is in the range of `t` (the type invariant); the model reads
+  it as `sprintf` reads the bits, so it would wrap any other value as C does. -/
+  | int (t : CTy) (v : Int)
   | obj (o : GObj)
   /-- `NULL` for the object of `%V`. -/
   | nullObj
@@ -52,9 +67,13 @@ inductive VArg where
 /-- `va_arg` of the wrong type. -/
 def vaError {α : Type} : Py α := .error .modelFuel
 
-def popInt : List VArg → Py (Int × List VArg)
-  | .int v :: t => .ok (v, t)
+/-- `va_arg(*vargs, t)` for an integer type `t`. -/
+def popC (t : CTy) : List VArg → Py (Int × List VArg)
+  | .int t' v :: rest => if t' = t then .ok (v, rest) else vaError
   | _ => vaError
+
+/-- `va_arg(*vargs, int)`, unicodeobject.c:2735 and :2759. -/
+def popInt : List VArg → Py (Int × List VArg) := popC .int
 
 /-- A marker, not a Python exception: `_PyUnicode_FastCopyCharacters` was reached with a negative
 count, which is `memcpy` with a huge `size_t`, followed by `writer->pos += length`. -/
@@ -216,6 +235,17 @@ def wrapS (bits : Nat) (v : Int) : Int :=
 
 def sizeBits (sizemod : Nat) : Nat := if sizemod = 0 then 32 else 64
 
+/-- The type `va_arg` asks for, unicodeobject.c:2855-2871: the signed type for `%d` and `%i`, the
+unsigned one for `%o %u %x %X`, and `ptrdiff_t` for both with `t`. -/
+def intTy (conv sizemod : Nat) : CTy :=
+  let u := conv = 111 ∨ conv = 117 ∨ conv = 120 ∨ conv = 88
+  if sizemod = F_LONG then (if u then .ulong else .long)
+  else if sizemod = F_LONGLONG then (if u then .ullong else .llong)
+  else if sizemod = F_SIZE then (if u then .size else .ssize)
+  else if sizemod = F_PTRDIFF then .ptrdiff
+  else if sizemod = F_INTMAX then (if u then .uintmax else .intmax)
+  else if u then .uint else .int
+
 /-- What `sprintf` leaves in `buffer`, unicodeobject.c:2855-2871. `%X` is `%x` in capitals. -/
 def sprintInt (conv sizemod : Nat) (v : Int) : Str :=
   let bits := sizeBits sizemod
@@ -267,18 +297,18 @@ arguments. `p` is the text of the specification, for the message. -/
 def fromFormatSwitch (w : UWriter) (p : List Nat) (s : FSpec) (c : Nat) (args : List VArg) :
     Py (UWriter × List VArg) :=
   if c = 99 then
-    match args with
-    | .int v :: t =>
+    match popInt args with
+    | .ok (v, t) =>
       let ordinal := wrapS 32 v
       if ordinal < 0 ∨ ordinal > maxUnicode then
         .error (.overflowError "character argument not in range(0x110000)")
       else .ok ({ text := w.text ++ [ordinal.toNat], cap := prepareCap w.cap ordinal.toNat }, t)
-    | _ => vaError
+    | .error e => .error e
   else if c = 100 ∨ c = 105 ∨ c = 111 ∨ c = 117 ∨ c = 120 ∨ c = 88 then
-    match args with
-    | .int v :: t =>
+    match popC (intTy c s.sizemod) args with
+    | .ok (v, t) =>
       .ok (writeAsciiText w (intLayout (sprintInt c s.sizemod v) s.width s.precision s.zero s.ljust), t)
-    | _ => vaError
+    | .error e => .error e
   else if c = 112 then
     match args with
     | .ptr v :: t => .ok (writeAsciiText w (pointerText v), t)
@@ -321,13 +351,18 @@ def fromFormatSwitch (w : UWriter) (p : List Nat) (s : FSpec) (c : Nat) (args : 
     | .obj o :: t => do
       return (← fmtWriteStr w (lit o.tpName) s.width s.precision s.ljust, t)
     | .inst n :: t => do
-      return (← fmtWriteStr w (typeFullName (typeSep s.alt) n) s.width s.precision s.ljust, t)
+      let name ← typeFullName (typeSep s.alt) n
+      return (← fmtWriteStr w name s.width s.precision s.ljust, t)
+    | .type _ :: t => do
+      return (← fmtWriteStr w (lit "type") s.width s.precision s.ljust, t)
     | _ => vaError
   else if c = 78 then
     match args with
     | .type n :: t => do
-      return (← fmtWriteStr w (typeFullName (typeSep s.alt) n) s.width s.precision s.ljust, t)
+      let name ← typeFullName (typeSep s.alt) n
+      return (← fmtWriteStr w name s.width s.precision s.ljust, t)
     | .obj _ :: _ => .error (.typeError "%N argument must be a type")
+    | .inst _ :: _ => .error (.typeError "%N argument must be a type")
     | _ => vaError
   else .error (invalidFormat p)
 

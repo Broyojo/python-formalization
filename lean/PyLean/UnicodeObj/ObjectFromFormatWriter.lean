@@ -128,23 +128,20 @@ theorem same_switch (w1 w2 : UWriter) (p : List Nat) (s : FSpec) (c : Nat) (args
   unfold fromFormatSwitch
   by_cases h1 : c = 99
   · simp only [if_pos h1]
-    rcases args with _ | ⟨a, t⟩
-    · exact same_err _ _ _
-    · cases a
-      case int v =>
-        dsimp only
-        split
-        · exact same_err _ _ _
-        · exact same_text _ _ _ _ _ _
-      all_goals exact same_err _ _ _
+    cases popInt args with
+    | error e => exact same_err _ _ _
+    | ok r =>
+      obtain ⟨v, t⟩ := r
+      dsimp only
+      split
+      · exact same_err _ _ _
+      · exact same_text _ _ _ _ _ _
   simp only [if_neg h1]
   by_cases h2 : c = 100 ∨ c = 105 ∨ c = 111 ∨ c = 117 ∨ c = 120 ∨ c = 88
   · simp only [if_pos h2]
-    rcases args with _ | ⟨a, t⟩
-    · exact same_err _ _ _
-    · cases a
-      case int v => exact same_ascii _ _ _ _
-      all_goals exact same_err _ _ _
+    cases popC (intTy c s.sizemod) args with
+    | error e => exact same_err _ _ _
+    | ok r => exact same_ascii _ _ _ _
   simp only [if_neg h2]
   by_cases h3 : c = 112
   · simp only [if_pos h3]
@@ -224,7 +221,8 @@ theorem same_switch (w1 w2 : UWriter) (p : List Nat) (s : FSpec) (c : Nat) (args
     · exact same_err _ _ _
     · cases a
       case obj o => exact same_lift (same_writeStr w1 w2 _ _ _ _) _
-      case inst n => exact same_lift (same_writeStr w1 w2 _ _ _ _) _
+      case inst n => exact same_bindPair w1 w2 _ _ _ _ _
+      case type n => exact same_lift (same_writeStr w1 w2 _ _ _ _) _
       all_goals exact same_err _ _ _
   simp only [if_neg h8]
   by_cases h9 : c = 78
@@ -232,7 +230,7 @@ theorem same_switch (w1 w2 : UWriter) (p : List Nat) (s : FSpec) (c : Nat) (args
     rcases args with _ | ⟨a, t⟩
     · exact same_err _ _ _
     · cases a
-      case type n => exact same_lift (same_writeStr w1 w2 _ _ _ _) _
+      case type n => exact same_bindPair w1 w2 _ _ _ _ _
       all_goals exact same_err _ _ _
   simp only [if_neg h9]
   exact same_err _ _ _
