@@ -7,7 +7,7 @@ import PyLean.UnicodeObj.ObjectWriterProps
 `str.replace` and the `split` family of Objects/unicodeobject.c (CPython 3.15.2):
 `replace` (:10576-10853) with `unicode_adjust_maxchar` (:2391-2432), `PyUnicode_Replace`
 (:12614-12624), `unicode_replace_impl` (:12642-12648) and its clinic wrapper
-(Objects/clinic/unicodeobject.c.h:934-1001); `split` (:10334-10424), `rsplit` (:10426-10516),
+(Objects/clinic/unicodeobject.c.h:934-1006); `split` (:10334-10424), `rsplit` (:10426-10516),
 `PyUnicode_Split` (:12867-12874), `unicode_split_impl` (:12900-12913), `PyUnicode_RSplit`
 (:13062-13069), `unicode_rsplit_impl` (:13080-13093) and their clinic wrapper
 (clinic/unicodeobject.c.h:1264-1323, :1390-1449); `PyUnicode_Splitlines` (:10299-10332),
@@ -18,7 +18,7 @@ with the loops of Objects/stringlib/split.h (:53-389), whose `STRINGLIB_NEW` is
 
 A `str` argument is its identity, its type name (`"str"` for an exact `str`) and its code points;
 the type invariant `_PyUnicode_CheckConsistency` makes its kind the canonical kind of its code
-points. Code points are values: `unicode_askind` widening (:2483-2542) keeps them. The search and
+points. Code points are values: `unicode_askind` widening (:2461-2503) keeps them. The search and
 copy loops are those of `StrSearch` (`findL`, `splitChar`, `splitLoop`, `rsplitCharLoop`,
 `rsplitLoop`, `replaceInplace`, `replaceLoop`, `interleave`, `stringlibCount`, `stringlibFind`,
 `findChar`) and `replace1charInplace` of `ConcatFill`. `PyObject_Malloc` for a `str` succeeds or
@@ -132,17 +132,17 @@ def pyUnicodeReplace (str substr replstr : CObj) (maxcount : Int) (mallocOk : Bo
   | _, _, _ => .error (.typeError "unreachable")
 
 /-- `str.replace(old, new, count=-1)`: the clinic wrapper `unicode_replace`
-(clinic/unicodeobject.c.h:934-1001) and `unicode_replace_impl(self, old, new, count)`,
+(clinic/unicodeobject.c.h:934-1006) and `unicode_replace_impl(self, old, new, count)`,
 :12642-12648. The argument-count and keyword errors of `_PyArg_UnpackKeywords` are not modelled. -/
 def unicodeReplace (sid : Nat) (stp : String) (s : Str) (old new : MArg) (count : Option Arg)
     (mallocOk : Bool) : Py TRes := do
-  let (id1, s1) ← match old with                                        -- clinic :978-982
+  let (id1, s1) ← match old with                                        -- clinic :976-980
     | .str i _ t => pure (i, t)
     | a => throw (badArgument "replace" "argument 1" a)
-  let (id2, s2) ← match new with                                        -- clinic :983-987
+  let (id2, s2) ← match new with                                        -- clinic :981-985
     | .str i _ t => pure (i, t)
     | a => throw (badArgument "replace" "argument 2" a)
-  let c ← match count with                                              -- clinic :988-1000
+  let c ← match count with                                              -- clinic :986-1000
     | Option.none => pure (-1)
     | some a => argSsizeObj a
   replaceU sid stp s id1 s1 id2 s2 c mallocOk                           -- :12647

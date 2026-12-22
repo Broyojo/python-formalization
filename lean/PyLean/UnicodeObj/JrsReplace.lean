@@ -100,7 +100,7 @@ theorem pyUnicodeNew_mono {n a b : Nat} (hab : a ≤ b) (hb : b ≤ 0x10ffff)
 
 /-! ## `unicode_adjust_maxchar` and the kind of the result -/
 
-/-- What the final step of `replace` (:10808-10813) gives, for a result `t` whose characters come
+/-- What the final step of `replace` (:10810-10814) gives, for a result `t` whose characters come
 from `self` and `new`, contains `new` when it is not empty, and keeps every character of `self`
 that is not in `old`: the canonical kind of `t`. -/
 theorem finish_kind (s s1 s2 t : Str) (mallocOk : Bool) (k : Kind) (ht : t ≠ [])
@@ -667,7 +667,7 @@ def unicodeReplaceDoc (sid : Nat) (stp : String) (s : Str) (old new : MArg) (cou
   | a, _ => .error (badArgument "replace" "argument 1" a)
 
 /-- `str.replace(old, new, count=-1)` (`unicode_replace_impl`, :12642-12648, with its clinic
-wrapper, clinic/unicodeobject.c.h:934-1001), for every `self`, every pair of arguments and every
+wrapper, clinic/unicodeobject.c.h:934-1006), for every `self`, every pair of arguments and every
 `count`: a non-`str` `old`, then `new`, is `TypeError('replace() argument N must be str, not T')`;
 `count` goes through `__index__` (whose exception, or a non-int, is raised) and must fit
 `Py_ssize_t` (else `OverflowError`); then `replaceDoc`: the first `count` non-overlapping

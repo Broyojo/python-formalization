@@ -367,38 +367,82 @@ theorem iterList_ok (items : List JItem) : iterList (items.map .ok) = .ok items 
     simp only [List.map_cons, iterList, ih]
     rfl
 
-theorem iterList_err (e : PyExc) (post : List (Py JItem)) (pre : List JItem) :
+theorem iterList_err (e : PyExc) (post : List (Py JItem)) (pre : List JItem)
+    (h : excIsA e "StopIteration" = false) :
     iterList (pre.map .ok ++ .error e :: post) = .error e := by
   induction pre with
-  | nil => rfl
+  | nil => simp only [List.map_nil, List.nil_append, iterList, h]; rfl
   | cons x t ih =>
     simp only [List.map_cons, List.cons_append, iterList, ih]
     rfl
 
-/-- `PySequence_Fast` in `join`. An iterator gives what a list of its items gives. The first
-exception from `next` is what is raised, a `TypeError` included. A `TypeError` from `__iter__` is
-replaced by "can only join an iterable", and any other exception from it is kept. -/
+theorem iterList_stop (e : PyExc) (post : List (Py JItem)) (pre : List JItem)
+    (h : excIsA e "StopIteration" = true) :
+    iterList (pre.map .ok ++ .error e :: post) = .ok pre := by
+  induction pre with
+  | nil => simp only [List.map_nil, List.nil_append, iterList, h]; rfl
+  | cons x t ih =>
+    simp only [List.map_cons, List.cons_append, iterList, ih]
+    rfl
+
+/-- `PySequence_Fast` in `join` (Objects/abstract.c:2103-2129, Objects/listobject.c:1337-1348),
+for every separator and every iterator. An iterator gives what a list of its items gives. When
+`next` raises, an exception that is `StopIteration` or a subclass ends the iteration (`join` of
+the items before it, whatever follows), and any other is raised as it is, a `TypeError` included.
+When `__iter__` raises, a `TypeError` or a subclass of it is replaced by
+`TypeError("can only join an iterable")`, and any other exception is kept. The two-way splits on
+`excIsA` cover every exception; they are not assumptions.
+
+Wrong functions this rejects (each run on 3.15.2): propagating a `StopIteration` from `__next__`
+(`'-'.join(It(['a','b',StopIteration()]))` is `'a-b'`), ending only on the exact class
+(`SSub` ends it too), replacing only an exact `TypeError` from `__iter__` (`TSub` becomes "can only
+join an iterable"), replacing a `TypeError` from `next` (it is raised as is). -/
 def JoinSequence : Prop :=
   (∀ (sep : JSep) (items : List JItem),
     pyUnicodeJoin sep (.iter (items.map .ok)) = pyUnicodeJoin sep (.array items)) ∧
   (∀ (sep : JSep) (pre : List JItem) (e : PyExc) (post : List (Py JItem)),
+    excIsA e "StopIteration" = true →
+    pyUnicodeJoin sep (.iter (pre.map .ok ++ .error e :: post)) = pyUnicodeJoin sep (.array pre)) ∧
+  (∀ (sep : JSep) (pre : List JItem) (e : PyExc) (post : List (Py JItem)),
+    excIsA e "StopIteration" = false →
     pyUnicodeJoin sep (.iter (pre.map .ok ++ .error e :: post)) = .error e) ∧
-  (∀ (sep : JSep) (m : String), pyUnicodeJoin sep (.getIterFails (.typeError m)) =
-    .error (.typeError "can only join an iterable")) ∧
-  (∀ (sep : JSep) (e : PyExc), (∀ m, e ≠ .typeError m) →
+  (∀ (sep : JSep) (e : PyExc), excIsA e "TypeError" = true →
+    pyUnicodeJoin sep (.getIterFails e) = .error (.typeError "can only join an iterable")) ∧
+  (∀ (sep : JSep) (e : PyExc), excIsA e "TypeError" = false →
     pyUnicodeJoin sep (.getIterFails e) = .error e)
 
 theorem joinSequence_proven : JoinSequence := by
-  refine ⟨?_, ?_, fun _ _ => rfl, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro sep items
     simp only [pyUnicodeJoin, sequenceFast, iterList_ok]
-  · intro sep pre e post
-    simp only [pyUnicodeJoin, sequenceFast, iterList_err]
+  · intro sep pre e post h
+    simp only [pyUnicodeJoin, sequenceFast, iterList_stop e post pre h]
+  · intro sep pre e post h
+    simp only [pyUnicodeJoin, sequenceFast, iterList_err e post pre h]
     rfl
   · intro sep e h
-    cases e with
-    | typeError m => exact absurd rfl (h m)
-    | _ => rfl
+    simp only [pyUnicodeJoin, sequenceFast, h]
+    rfl
+  · intro sep e h
+    simp only [pyUnicodeJoin, sequenceFast, h]
+    rfl
+
+/-- What `unicodeobj-join-sequence` said before the model was corrected (2026-12-22): the first
+exception from `next` raised as it is, and only an exact `TypeError` from `__iter__` replaced.
+Both readings are false on 3.15.2 (`'-'.join(It(['a', StopIteration()]))` is `'a'`;
+`'-'.join(NoIter(TSub('boom')))` raises "can only join an iterable"), and the model says so. -/
+theorem joinSequence_firstReading_false :
+    ¬ (∀ (sep : JSep) (pre : List JItem) (e : PyExc) (post : List (Py JItem)),
+        pyUnicodeJoin sep (.iter (pre.map .ok ++ .error e :: post)) = .error e) ∧
+    ¬ (∀ (sep : JSep) (e : PyExc), (∀ m, e ≠ .typeError m) →
+        pyUnicodeJoin sep (.getIterFails e) = .error e) := by
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · have := h .null [] .stopIteration []
+    simp [pyUnicodeJoin, sequenceFast, iterList, excIsA, PyExc.className] at this
+    cases this
+  · have := h .null (.named "TSub" "boom") (fun _ => by simp)
+    simp [pyUnicodeJoin, sequenceFast, excIsA, excBasesJ, PyExc.className] at this
+    cases this
 
 theorem pass_mono (seplen : Nat) : ∀ (items : List JItem) (i : Nat) (p q : JPass),
     joinPrepass seplen i items p = .ok q → q.useMemcpy = true → p.useMemcpy = true := by

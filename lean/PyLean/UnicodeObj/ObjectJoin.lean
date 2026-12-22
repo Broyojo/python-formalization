@@ -32,30 +32,52 @@ inductive JSep where
 inductive JSeq where
   /-- An exact `list` or `tuple`: `PySequence_Fast` returns it, and nothing is iterated. -/
   | array (items : List JItem)
-  /-- What `next` does, in order, ending in `StopIteration`. -/
+  /-- What `tp_iternext` gives, in order: an item, or `NULL` with an exception set. Running past
+  the last step is `NULL` with `StopIteration` (or nothing) set, the end. A generator's own
+  `StopIteration` is already a `RuntimeError` here (PEP 479); a class's `__next__` raising
+  `StopIteration` or a subclass of it is a step `.error e` with `excIsA e "StopIteration"`. -/
   | iter (steps : List (Py JItem))
   /-- `PyObject_GetIter` raises this. -/
   | getIterFails (e : PyExc)
-  /-- `PyObject_GetIter` gave an iterator, and `PySequence_List` (Objects/abstract.c:2081-2101)
+  /-- `PyObject_GetIter` gave an iterator, and `PySequence_List` (Objects/abstract.c:2080-2101)
   raised `e` before calling `next`: in `list_extend_iter_lock_held` (Objects/listobject.c:1301-1314)
   the second `PyObject_GetIter` of the iterator, or `PyObject_LengthHint(it, 8)`
-  (Objects/abstract.c:95-145, which swallows a `TypeError` from `__len__` or `__length_hint__`
-  and raises for any other exception or a bad hint). -/
+  (Objects/abstract.c:94-152, which swallows a `TypeError` or a subclass from `__len__` or
+  `__length_hint__` and raises for any other exception or a bad hint). -/
   | extendFails (e : PyExc)
 
-/-- `PySequence_List` of an iterator: the first exception ends it, whatever came before. -/
+/-- The built-in bases, nearest first, of the exception classes a step or `__iter__` can raise
+that `PyErr_ExceptionMatches` is asked about here. An exception of the model is a class name, so a
+subclass of `TypeError` or `StopIteration` is listed with its base: `TSub` and `SSub` are the
+difftest's (`class TSub(TypeError)`, `class SSub(StopIteration)`). Any other name is a class
+deriving from neither. -/
+def excBasesJ : String → List String
+  | "TSub" => ["TypeError"]
+  | "SSub" => ["StopIteration"]
+  | _ => []
+
+/-- `PyErr_ExceptionMatches(cls)`, Python/errors.c: the class itself or a subclass. -/
+def excIsA (e : PyExc) (cls : String) : Bool :=
+  e.className == cls || (excBasesJ e.className).contains cls
+
+/-- The loop of `list_extend_iter_lock_held`, Objects/listobject.c:1337-1348, which is what
+`PySequence_List` of an iterator runs: each item is appended; `NULL` with `StopIteration` (or a
+subclass) set is cleared and ends the list (:1341-1343, :1347), any other exception is raised
+(:1344-1345, `goto error`), whatever came before. -/
 def iterList : List (Py JItem) → Py (List JItem)
   | [] => .ok []
-  | .error e :: _ => .error e
+  | .error e :: _ => if excIsA e "StopIteration" then .ok [] else .error e
   | .ok x :: t => do return x :: (← iterList t)
 
-/-- `PySequence_Fast`, Objects/abstract.c:2104-2129. Only a `TypeError` from the first
-`PyObject_GetIter` is replaced (:2116-2122), not one raised by `PySequence_List` (:2125). -/
+/-- `PySequence_Fast`, Objects/abstract.c:2103-2129. An exact list or tuple is returned as it is
+(:2112-2114). When `PyObject_GetIter` fails, an exception matching `TypeError` (the class or a
+subclass, `_PyErr_ExceptionMatches`) is replaced by the caller's message `m` (:2116-2122), any
+other is kept; a `TypeError` raised later by `PySequence_List` (:2125) is not replaced. -/
 def sequenceFast : JSeq → Py (List JItem)
   | .array items => .ok items
   | .iter steps => iterList steps
-  | .getIterFails (.typeError _) => .error (.typeError "can only join an iterable")
-  | .getIterFails e => .error e
+  | .getIterFails e =>
+    if excIsA e "TypeError" then .error (.typeError "can only join an iterable") else .error e
   | .extendFails e => .error e
 
 /-- `PyUnicode_MAX_CHAR_VALUE` of a canonical string. -/

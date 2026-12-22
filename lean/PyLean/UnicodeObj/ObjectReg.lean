@@ -179,8 +179,8 @@ def objectEntries : List Entry := [
     status := .proven, prop := ``JoinErrors, thm := some ``joinErrors_proven },
   { id := "unicodeobj-join-sequence", pyFile := "Objects/unicodeobject.c"
     pyFns := ["PyUnicode_Join"]
-    statement := "An iterator gives what a list of its items gives, the first exception from next is raised as it is, a TypeError from __iter__ becomes 'can only join an iterable', and any other exception from __iter__ is kept."
-    source := "implementation against itself: list against iterator; Objects/abstract.c:2104-2129"
+    statement := "An iterator gives what a list of its items gives; when next raises, a StopIteration or subclass ends the iteration (join of the items before it) and any other exception is raised as it is, a TypeError included; a TypeError or subclass from __iter__ becomes 'can only join an iterable', and any other exception from __iter__ is kept."
+    source := "implementation against itself: list against iterator; Objects/abstract.c:2103-2129; Objects/listobject.c:1337-1348"
     status := .proven, prop := ``JoinSequence, thm := some ``joinSequence_proven },
   { id := "unicodeobj-join-memcpy-safe", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_PyUnicode_JoinArray"]

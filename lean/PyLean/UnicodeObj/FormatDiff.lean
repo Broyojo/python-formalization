@@ -268,7 +268,10 @@ def getJItem (j : Json) : Except String JItem := do
   | o => throw s!"bad item {o}"
 
 def getJExc (s : String) : PyExc :=
-  if s == "TypeError" then .typeError "boom" else .valueError "boom"
+  if s == "TypeError" then .typeError "boom"
+  else if s == "StopIteration" then .stopIteration
+  else if s == "TSub" || s == "SSub" then .named s "boom"
+  else .valueError "boom"
 
 def getJStep (j : Json) : Except String (Py JItem) := do
   match j.getObjVal? "exc" with

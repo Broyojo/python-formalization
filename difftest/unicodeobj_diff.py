@@ -1200,11 +1200,13 @@ def gen_fmt_join(rng):
         seq = {"t": "array", "kind": rng.choice(["list", "tuple"]), "items": [jn_item(rng, bad) for _ in range(n)]}
     elif r < 0.9:
         steps = [jn_item(rng, bad) for _ in range(n)]
-        if rng.random() < 0.4:
-            steps.insert(rng.randint(0, n), {"exc": rng.choice(["ValueError", "TypeError"])})
+        cls = rng.random() < 0.4
+        jn_add_excs(rng, steps, cls)
         seq = {"t": "iter", "steps": steps}
+        if cls:
+            seq["cls"] = True
     else:
-        seq = {"t": "getiter", "exc": rng.choice(["ValueError", "TypeError"])}
+        seq = {"t": "getiter", "exc": rng.choice(JN_ITER_EXC)}
     return {"mod": "unicodeobj", "fn": "fmt_join", "sep": sep, "seq": seq}
 
 
@@ -1220,14 +1222,62 @@ def jn_obj(x):
     return 1 if x["n"] == "int" else type(x["n"], (), {})()
 
 
+class TSub(TypeError):
+    pass
+
+
+class SSub(StopIteration):
+    pass
+
+
+# What a class's __next__ can raise: StopIteration and a subclass end the iteration
+# (listobject.c:1341-1343); a generator's StopIteration would be a RuntimeError (PEP 479).
+JN_NEXT_EXC = ["ValueError", "TypeError", "TSub", "StopIteration", "SSub"]
+# What __iter__ can raise: a TypeError or subclass becomes "can only join an iterable" (abstract.c:2119).
+JN_ITER_EXC = ["ValueError", "TypeError", "TSub", "StopIteration", "SSub"]
+
+
+def jn_add_excs(rng, steps, cls):
+    """Insert 0-2 exceptions among the steps (a class iterator may raise StopIteration)."""
+    if rng.random() < 0.4:
+        for _ in range(rng.choice([1, 1, 2])):
+            steps.insert(rng.randint(0, len(steps)),
+                         {"exc": rng.choice(JN_NEXT_EXC if cls else ["ValueError", "TypeError"])})
+
+
 def jn_exc(name):
-    return (TypeError if name == "TypeError" else ValueError)("boom")
+    if name == "StopIteration":
+        return StopIteration()
+    return {"TypeError": TypeError, "ValueError": ValueError, "TSub": TSub, "SSub": SSub}[name]("boom")
+
+
+class JnClsIter:
+    """A class iterator: __next__ gives the steps, raising an exception step, then StopIteration."""
+
+    def __init__(self, steps, got):
+        self.steps, self.i, self.got = steps, 0, got
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.i >= len(self.steps):
+            raise StopIteration
+        s = self.steps[self.i]
+        self.i += 1
+        if "exc" in s:
+            raise jn_exc(s["exc"])
+        self.got.append(jn_obj(s))
+        return self.got[-1]
 
 
 def jn_seq(q):
     if q["t"] == "array":
         items = [jn_obj(x) for x in q["items"]]
         return (items if q["kind"] == "list" else tuple(items)), items
+    if q["t"] == "iter" and q.get("cls"):
+        got = []
+        return JnClsIter(q["steps"], got), got
     if q["t"] == "iter":
         got = []
 
@@ -7349,20 +7399,22 @@ def gen_jrs_join(rng):
         seq = {"t": "array", "kind": rng.choice(["list", "tuple"]), "items": [jrs_join_item(rng, bad) for _ in range(n)]}
     elif r < 0.85:
         steps = [jrs_join_item(rng, bad) for _ in range(n)]
-        if rng.random() < 0.4:
-            steps.insert(rng.randint(0, n), {"exc": rng.choice(["ValueError", "TypeError"])})
+        cls = rng.random() < 0.4
+        jn_add_excs(rng, steps, cls)
         seq = {"t": "iter", "steps": steps}
+        if cls:
+            seq["cls"] = True
         if rng.random() < 0.2:
-            seq["hint"] = rng.choice(["ValueError", "TypeError"])
+            seq["hint"] = rng.choice(["ValueError", "TypeError", "TSub"])
     else:
-        seq = {"t": "getiter", "exc": rng.choice(["ValueError", "TypeError"])}
+        seq = {"t": "getiter", "exc": rng.choice(JN_ITER_EXC)}
     return {"mod": "unicodeobj", "fn": "jrs_join", "s": jrs_str(rng, 3), "sub": rng.random() < 0.2,
             "seq": seq, "lean_seq": jrs_lean_seq(seq)}
 
 
 def jrs_lean_seq(q):
     # What the model is given: an iterator whose __length_hint__ raises anything but a TypeError fails
-    # before next (PyObject_LengthHint swallows a TypeError).
+    # before next (PyObject_LengthHint swallows a TypeError or a subclass).
     if q["t"] == "iter" and q.get("hint") == "ValueError":
         return {"t": "extend", "exc": "ValueError"}
     if q["t"] == "iter":

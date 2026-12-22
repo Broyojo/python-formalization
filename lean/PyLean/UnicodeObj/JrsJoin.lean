@@ -1,9 +1,9 @@
 import PyLean.UnicodeObj.ObjectJoinProps
 
 /-!
-`str.join`: `unicode_join(self, iterable)`, Objects/unicodeobject.c:12266-12272, which is
+`str.join`: `unicode_join(self, iterable)`, Objects/unicodeobject.c:12267-12272, which is
 `PyUnicode_Join(self, iterable)` (:10019-10042) with `self` as the separator, so through
-`PySequence_Fast` (Objects/abstract.c:2104-2129) and `_PyUnicode_JoinArray` (:10045-10209).
+`PySequence_Fast` (Objects/abstract.c:2103-2129) and `_PyUnicode_JoinArray` (:10045-10209).
 
 `self` is a `str` (exact or a subclass instance; `_PyUnicode_JoinArray` only asks
 `PyUnicode_Check(separator)`, :10095-10100), so the separator is never `NULL` nor a non-`str`.
@@ -14,7 +14,7 @@ namespace PyLean.UnicodeObj.Jrs
 
 open PyLean PyLean.UnicodeObj
 
-/-- `unicode_join(self, iterable)`, :12266-12272. -/
+/-- `unicode_join(self, iterable)`, :12267-12272. -/
 def unicodeJoin (self : Str) (seq : JSeq) : Py JOut :=
   pyUnicodeJoin (.str self) seq                                         -- :12271
 
@@ -27,26 +27,28 @@ def joinView : JOut → Option (Str × Kind)
 
 /-! ## The documented reading -/
 
-/-- The first exception among the steps of an iterator, if any. -/
-def firstErr : List (Py JItem) → Option PyExc
-  | [] => none
-  | .error e :: _ => some e
-  | .ok _ :: t => firstErr t
+/-- The items of an iterator's steps before its first exception, and that exception (`none`: the
+steps end without one). -/
+def stepsSplit : List (Py JItem) → List JItem × Option PyExc
+  | [] => ([], none)
+  | .error e :: _ => ([], some e)
+  | .ok x :: t => (x :: (stepsSplit t).1, (stepsSplit t).2)
 
-/-- What iterating `iterable` gives, read from the docs of `iter`/`next` and `PySequence_Fast`: a
-list or tuple gives its items; an iterator its items until the first exception, which is raised;
-`__iter__` raising a `TypeError` is "can only join an iterable", any other exception is kept, and
-so is an exception raised by the list building before the first `next`. -/
+/-- What iterating `iterable` gives, read from the iterator protocol (`next` signals the end by
+raising `StopIteration`, Doc/library/stdtypes.rst "Iterator Types", and an `except` clause
+matches subclasses) and `PySequence_Fast`'s documented message: a list or tuple gives its items;
+an iterator its items until the first exception, where a `StopIteration` (or subclass) is the end
+and any other is raised; `__iter__` raising a `TypeError` (or subclass) is "can only join an
+iterable", any other exception is kept, and so is an exception raised by the list building before
+the first `next`. -/
 def seqDoc : JSeq → Py (List JItem)
   | .array items => .ok items
   | .iter steps =>
-    match firstErr steps with
-    | some e => .error e
-    | none => .ok (steps.filterMap fun r => match r with | .ok x => some x | .error _ => none)
+    match stepsSplit steps with
+    | (items, none) => .ok items
+    | (items, some e) => if excIsA e "StopIteration" then .ok items else .error e
   | .getIterFails e =>
-    match e with
-    | .typeError _ => .error (.typeError "can only join an iterable")
-    | _ => .error e
+    if excIsA e "TypeError" then .error (.typeError "can only join an iterable") else .error e
   | .extendFails e => .error e
 
 /-- The longest prefix of strings, and the type name of the first item that is not a `str`. -/
@@ -143,7 +145,7 @@ theorem seqDoc_eq : ∀ seq : JSeq, sequenceFast seq = seqDoc seq := by
   intro seq
   cases seq with
   | array items => rfl
-  | getIterFails e => cases e <;> rfl
+  | getIterFails e => rfl
   | extendFails e => rfl
   | iter steps =>
     simp only [sequenceFast, seqDoc]
@@ -151,17 +153,23 @@ theorem seqDoc_eq : ∀ seq : JSeq, sequenceFast seq = seqDoc seq := by
     | nil => rfl
     | cons r t ih =>
       cases r with
-      | error e => rfl
+      | error e =>
+        simp only [iterList, stepsSplit]
       | ok x =>
-        simp only [iterList, firstErr, List.filterMap_cons]
-        cases h : firstErr t with
-        | some e =>
-          rw [h] at ih
-          simp only [bind, Except.bind, ih]
-        | none =>
-          rw [h] at ih
+        simp only [iterList, stepsSplit]
+        revert ih
+        rcases stepsSplit t with ⟨items, _ | e⟩
+        · intro ih
           simp only [bind, Except.bind, ih]
           rfl
+        · intro ih
+          by_cases h : excIsA e "StopIteration" = true
+          · simp only [h, if_true] at ih ⊢
+            simp only [bind, Except.bind, ih]
+            rfl
+          · simp only [h] at ih ⊢
+            simp only [bind, Except.bind, ih]
+            rfl
 
 /-- The array part, for every separator `str` and every list. -/
 theorem joinArray_doc (sep : Str) (items : List JItem) :
@@ -245,10 +253,11 @@ theorem joinArray_doc (sep : Str) (items : List JItem) :
 
 /-! ## The theorem -/
 
-/-- `str.join` (`unicode_join`, :12266-12272, through `PyUnicode_Join` and `_PyUnicode_JoinArray`),
-for every `str` `self` and every iterable: the outcome of iterating it (`seqDoc`: the items, the
-first exception from `next`, "can only join an iterable" for a `TypeError` from `__iter__`, an
-exception of the list building), then `joinDoc`: one exact `str` is returned itself (identity);
+/-- `str.join` (`unicode_join`, :12267-12272, through `PyUnicode_Join` and `_PyUnicode_JoinArray`),
+for every `str` `self` and every iterable: the outcome of iterating it (`seqDoc`: the items up to
+a `StopIteration` (or subclass) from `next`, else the first other exception `next` raises,
+"can only join an iterable" for a `TypeError` (or subclass) from `__iter__`, any other exception
+from `__iter__`, an exception of the list building), then `joinDoc`: one exact `str` is returned itself (identity);
 otherwise an `OverflowError` when the strings before the first non-string with their separators
 are longer than `PY_SSIZE_T_MAX`, else a `TypeError` naming the first non-string's index and
 `%.80s` of its type name, else the items with `self` between them, stored in their canonical kind
@@ -258,7 +267,10 @@ No hypothesis. Wrong functions this rejects (each checked on 3.15.2 by the `jrs_
 always building a new string (`''.join(['abc'])` is the item), returning a one-item subclass
 instance itself (`type(''.join([S('a')])) is str`), counting the separator in the kind of a one-item
 result (`'€'.join([S('a')])` is ASCII), numbering the bad item from 1 (`'-'.join(['a', 1])` says
-`item 1`), and replacing a `TypeError` raised by `next` (it propagates as raised). -/
+`item 1`), replacing a `TypeError` raised by `next` (it propagates as raised), propagating a
+`StopIteration` raised by a class's `__next__` (`'-'.join(It(['a', StopIteration(), 'b']))` is
+`'a'`), and keeping a `TypeError` subclass raised by `__iter__` (it becomes "can only join an
+iterable"). -/
 def UnicodeJoinExact : Prop :=
   ∀ (self : Str) (seq : JSeq),
     (unicodeJoin self seq).map joinView = (seqDoc seq).bind (joinDoc self)
