@@ -16,6 +16,7 @@ Objects/unicodeobject.c	323	init_global_interned_strings	FAITHFUL	-	-	-	Builds I
 Objects/unicodeobject.c	366	clear_global_interned_strings	FAITHFUL	-	-	-	Destroys INTERNED_STRINGS at runtime finalization.
 Objects/unicodeobject.c	588	_PyUnicode_CheckConsistency	FAITHFUL	-	-	-	A consistency checker used by assertions and debug builds; it changes nothing a Python program sees.
 Objects/unicodeobject.c	718	_PyUnicode_Result	FAITHFUL	yes	yes	yes	UWriter.finish mirrors the empty and one-character LATIN1 branches; WriterFinishOneByte pins the singleton branch and WriterFinishCanonical the canonical kind for every script.
+Objects/unicodeobject.c	750	unicode_result_unchanged	FAITHFUL	yes	yes	yes	resultUnchanged (:750-758) is unfolded by StrExact: exact str returns the argument by id (.same id), a subclass a fresh canonical-kind copy, empty singleton or MemoryError; always-copy, return-subclass and Result-based copies fail.
 Objects/unicodeobject.c	922	make_bloom_mask	FAITHFUL	-	-	-	A speed filter: BloomSuperset (proven on makeBloomMask, which mirrors :922-957) shows it never rejects a member, so results cannot depend on it.
 Objects/unicodeobject.c	1010	findchar	FAITHFUL	yes	yes	yes	findchar mirrors the unit casts and both directions; FindCharDoc pins PyUnicode_FindChar against the documented slice search for every Py_UCS4, including chars that do not survive the cast.
 Objects/unicodeobject.c	1047	unicode_fill_invalid	FAITHFUL	-	-	-	Compiled only under Py_DEBUG (#ifdef at :1040), where it fills fresh buffers with invalid characters.
@@ -172,11 +173,17 @@ Objects/unicodeobject.c	11359	PyUnicode_Concat	FAITHFUL	yes	yes	yes	ConcatExact 
 Objects/unicodeobject.c	11408	PyUnicode_Append	FAITHFUL	yes	yes	yes	AppendExact unfolds append with inPlace (isModifiable exact/refcnt 1/hash -1/uninterned, CheckExact(right), KIND(right)<=KIND(left), not ASCII+=non-ASCII), unicode_resize/resize_copy/ResizeCompact limit and copyTail; AppendGuard iff grown keeping left's kind, else fresh canonical kind; :11408-11482 correct; rejects guard with < on kinds, without the hash clause, PyUnicode_Check(right), and left's kind in the new-object branch.
 Objects/unicodeobject.c	11485	PyUnicode_AppendAndDel	FAITHFUL	yes	yes	yes	appendAndDel is append plus right.isSome as Py_XDECREF, pinned by AppendExact's last conjunct over the now-pinned Append behaviour; :11485-11489 correct.
 Objects/unicodeobject.c	11509	unicode_count_impl	FAITHFUL	yes	yes	yes	CountImplExact unfolds the whole body (kind exit, ADJUST_INDICES, askind onError, ucs1/2/4 count with PY_SSIZE_T_MAX) and equals the non-overlapping window count (empty needle b-a+1) for every input; :11509-11574 correct; rejects overlapping count and empty-needle b-a.
+Objects/unicodeobject.c	11609	unicode_expandtabs_impl	FAITHFUL	yes	yes	yes	3.15.2 body (only unicode_fill renamed _PyUnicode_Fill) mirrored in both passes; ExpandtabsExact pins the documented expansion, \n/\r reset, tab deletion for tabsize<=0, the overflow message exactly when the output exceeds PY_SSIZE_T_MAX, unchanged-identity and _PyUnicode_Result singletons.
 Objects/unicodeobject.c	11695	unicode_find_impl	FAITHFUL	yes	yes	yes	FindImplExact with d=1 unfolds findImpl: any_find_slice result, negative to -1, MemoryError propagated; :11695-11704 correct; rejects raising like index.
 Objects/unicodeobject.c	11707	unicode_getitem	FAITHFUL	yes	yes	yes	IndexDoc pins the in-range character and the IndexError for every index object.
 Objects/unicodeobject.c	11759	unicode_index_impl	FAITHFUL	yes	yes	yes	FindImplExact with d=1 unfolds indexImpl: -1 raises ValueError('substring not found'), -2 keeps MemoryError; :11759-11771 correct; rejects bytes message and raising on 0.
+Objects/unicodeobject.c	11784	unicode_isascii_impl	FAITHFUL	-	-	-	Body is PyBool_FromLong(PyUnicode_IS_ASCII(self)): one state bit, no branch; trivial: applies.
 Objects/unicodeobject.c	11800	unicode_islower_impl	FAITHFUL	yes	yes	yes	IsCaseDoc pins islower against its docstring for every valid string, shortcut and loop alike.
 Objects/unicodeobject.c	11843	unicode_isupper_impl	FAITHFUL	yes	yes	yes	IsCaseDoc pins isupper against its docstring for every valid string.
+Objects/unicodeobject.c	11886	unicode_istitle_impl	FAITHFUL	yes	yes	yes	Shortcut (ISTITLE||ISUPPER), empty case and the cased/previous_is_cased loop mirrored; IsTitleDoc gives the docstring characterization with at least one cased character under Str.Valid, rejecting uppercase-only shortcut, no-cased-required and state carried across uncased characters.
+Objects/unicodeobject.c	11942	unicode_isspace_impl	FAITHFUL	yes	yes	yes	allShape Py_UNICODE_ISSPACE (ascii table + _PyUnicode_IsWhitespace) mirrors shortcut/empty/loop; IsSpaceDoc pins non-empty-and-all plus the exact Latin-1 whitespace set, rejecting loop-only, any-instead-of-all and C isspace.
+Objects/unicodeobject.c	11980	unicode_isalpha_impl	FAITHFUL	yes	yes	yes	allShape over _PyUnicode_IsAlpha mirrors shortcut/empty/loop; IsAlphaDoc pins non-empty-and-all plus the exact Latin-1 letter set (ª µ º in, × ÷ out).
+Objects/unicodeobject.c	12018	unicode_isalnum_impl	FAITHFUL	yes	yes	yes	allShape over Py_UNICODE_ISALNUM (the four-way disjunction of unicodeobject.h:769-774) mirrors the body; IsAlnumDoc pins the documented disjunction and the Latin-1 set including ² ³ ¹ ¼ ½ ¾.
 Objects/unicodeobject.c	12057	unicode_isdecimal_impl	FAITHFUL	yes	yes	yes	allShape mirrors the shortcut, empty case and loop; IsPredicates pins 'non-empty and every character decimal'.
 Objects/unicodeobject.c	12094	unicode_isdigit_impl	FAITHFUL	yes	yes	yes	IsPredicates pins 'non-empty and every character a digit' and decimal implies digit.
 Objects/unicodeobject.c	12132	unicode_isnumeric_impl	FAITHFUL	yes	yes	yes	IsPredicates pins 'non-empty and every character numeric' and digit implies numeric.
@@ -184,6 +191,7 @@ Objects/unicodeobject.c	12160	_PyUnicode_ScanIdentifier	FAITHFUL	yes	yes	yes	sca
 Objects/unicodeobject.c	12194	PyUnicode_IsIdentifier	FAITHFUL	yes	yes	yes	Pinned by IsIdentifierSpec (non-empty and scan reaches the end).
 Objects/unicodeobject.c	12213	unicode_isidentifier_impl	FAITHFUL	yes	yes	yes	Pinned by IsIdentifierSpec.
 Objects/unicodeobject.c	12229	unicode_isprintable_impl	FAITHFUL	yes	yes	yes	IsPrintableRepr pins isprintable to 'repr copies each character' for strings without quote or backslash, which repr escapes for other reasons.
+Objects/unicodeobject.c	12275	unicode_length	FAITHFUL	-	-	-	Body returns PyUnicode_GET_LENGTH(self), one field with no branch; trivial: applies.
 Objects/unicodeobject.c	12294	unicode_ljust_impl	FAITHFUL	yes	yes	yes	Pinned by PadDoc and PadArgs.
 Objects/unicodeobject.c	12310	unicode_lower_impl	FAITHFUL	yes	yes	yes	Pinned by CaseDocSpec, including the ASCII shortcut.
 Objects/unicodeobject.c	12329	_PyUnicode_XStrip	FAITHFUL	yes	yes	yes	xstrip mirrors the bloom test then FindChar on both scans; StripDoc pins removal of exactly the leading/trailing characters in chars.
@@ -194,6 +202,7 @@ Objects/unicodeobject.c	12485	do_argstrip	FAITHFUL	yes	yes	yes	StripDoc pins the
 Objects/unicodeobject.c	12515	unicode_strip_impl	FAITHFUL	yes	yes	yes	Pinned by StripDoc.
 Objects/unicodeobject.c	12534	unicode_lstrip_impl	FAITHFUL	yes	yes	yes	Pinned by StripDoc.
 Objects/unicodeobject.c	12553	unicode_rstrip_impl	FAITHFUL	yes	yes	yes	Pinned by StripDoc.
+Objects/unicodeobject.c	12561	unicode_repeat	FAITHFUL	yes	yes	yes	Mirrors len<1, len==1 via unicode_result_unchanged, the PY_SSIZE_T_MAX/len overflow check before PyUnicode_New, the per-kind fill and _PyBytes_Repeat doubling over LE bytes; RepeatExact pins len copies in the canonical kind and the exact overflow boundary, rejecting copy-for-1, >= overflow, short doubling and wider kinds.
 Objects/unicodeobject.c	12664	unicode_removeprefix_impl	FAITHFUL	yes	yes	yes	RemoveAffixDoc pins the documented result and the TypeError.
 Objects/unicodeobject.c	12692	unicode_removesuffix_impl	FAITHFUL	yes	yes	yes	RemoveAffixDoc pins the documented result, the empty-suffix case and the TypeError.
 Objects/unicodeobject.c	12808	unicode_rfind_impl	FAITHFUL	yes	yes	yes	FindImplExact with d=-1 unfolds findImpl: last occurrence in the window (empty needle at b), negative to -1; :12808-12817 correct; rejects forward search.
@@ -203,6 +212,7 @@ Objects/unicodeobject.c	12916	PyUnicode_Partition	FAITHFUL	yes	yes	yes	Partition
 Objects/unicodeobject.c	12968	PyUnicode_RPartition	FAITHFUL	yes	yes	yes	PartitionDoc pins rpartition likewise.
 Objects/unicodeobject.c	13035	unicode_partition	FAITHFUL	yes	yes	yes	A wrapper pinned by PartitionDoc.
 Objects/unicodeobject.c	13056	unicode_rpartition	FAITHFUL	yes	yes	yes	A wrapper pinned by PartitionDoc.
+Objects/unicodeobject.c	13115	unicode_str	FAITHFUL	yes	yes	yes	Delegates to unicode_result_unchanged, modelled and unfolded by StrExact; identity is the argument id constructor, not value equality.
 Objects/unicodeobject.c	13128	unicode_swapcase_impl	FAITHFUL	yes	yes	yes	Pinned by CaseDocSpec.
 Objects/unicodeobject.c	13199	unicode_maketrans_impl	HOLLOW	yes	no	yes	MaketransTranslate covers only the two-string form, so the one-argument dict form (:13258-13272) and the three TypeError/ValueError refusals are never exercised by this row's entry.
 Objects/unicodeobject.c	13297	unicode_translate	FAITHFUL	yes	yes	yes	TranslateDocReading pins str.translate against its docstring for every pure table, fast and general path alike.
@@ -210,6 +220,8 @@ Objects/unicodeobject.c	13310	unicode_upper_impl	FAITHFUL	yes	yes	yes	Pinned by 
 Objects/unicodeobject.c	13331	unicode_zfill_impl	FAITHFUL	yes	yes	yes	PadDoc pins the zeros after a leading sign (zfillSpec) and the MemoryError bound.
 Objects/unicodeobject.c	13381	unicode_startswith_impl	FAITHFUL	yes	yes	yes	StartsEndsDoc pins str, tuple (with the late TypeError) and the other-argument TypeError.
 Objects/unicodeobject.c	13438	unicode_endswith_impl	FAITHFUL	yes	yes	yes	StartsEndsDoc pins endswith likewise.
+Objects/unicodeobject.c	13528	unicode_sizeof_impl	FAITHFUL	yes	yes	yes	Three layout branches and _PyUnicode_HAS_UTF8_MEMORY mirrored with struct sizes 40/56/64; SizeofExact gives the exact per-kind formula for exact and subclass objects with and without a cached UTF-8 (shared for ASCII subclasses, absent on lone surrogates).
+Objects/unicodeobject.c	13557	unicode_getnewargs	FAITHFUL	yes	yes	yes	_PyUnicode_Copy then Py_BuildValue((N)) with both allocation failures in order; GetnewargsExact pins a fresh canonical copy never the argument nor a LATIN1 singleton, rejecting (self,), singleton and tuple-first orders.
 Objects/unicodeobject.c	13572	search_longest_common_leading_whitespace	HOLLOW	yes	no	yes	One of its two entries, dedent-textwrap, states an 'exact match of textwrap.dedent' quoted from the 3.14.7 comment; 3.15.2 replaced it with 'Unlike textwrap.dedent, this only supports spaces and tabs' (:13645-13649), so the refuted property is documented behaviour.
 Objects/unicodeobject.c	13651	_PyUnicode_Dedent	HOLLOW	yes	no	yes	Same as above: DedentMatchesTextwrap is refuted by a form-feed line that the 3.15.2 comment says is unsupported, so that entry and its bug record do not stand (DedentDefined does).
 Objects/unicodeobject.c	13804	unicode_subscript	HOLLOW	yes	no	yes	IndexDoc and SliceTwin never use a step, so the extended-slice copy loop (:13837-13866) and 'slice step cannot be zero' are never exercised by this row's entries.
