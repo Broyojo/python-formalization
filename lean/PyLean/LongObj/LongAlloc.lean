@@ -33,18 +33,18 @@ structure AllocEnv where
 bytes) and `lv_tag` (8). -/
 def longDigitOffset : Nat := 24
 
-/-- `sizeof(digit)`, `uint32_t` (longintrepr.h:46). -/
-def digitBytes : Nat := 4
+/-- `sizeof(digit)`, `uint32_t` (longintrepr.h:43). -/
+def sizeofDigit : Nat := 4
 
 /-- `PyErr_NoMemory()`. -/
-def memoryError : PyExc := .named "MemoryError" ""
+def longNoMemory : PyExc := .named "MemoryError" ""
 
 /-- `long_alloc`'s OverflowError (:163-166). -/
-def tooManyDigits : PyExc := .overflowError "too many digits in integer"
+def tooManyDigitsExc : PyExc := .overflowError "too many digits in integer"
 
 /-- `TAG_FROM_SIGN_AND_SIZE(sign, size)`, Include/internal/pycore_long.h:297-298:
 `(1 - sign) | (size << NON_SIZE_BITS)`, `NON_SIZE_BITS = 3`, for `sign` in -1, 0, 1. -/
-def tagOf (sign : Int) (size : Nat) : Nat := (1 - sign).toNat ||| (size <<< 3)
+def lvTagOf (sign : Int) (size : Nat) : Nat := (1 - sign).toNat ||| (size <<< 3)
 
 /-- What `long_alloc` returns: a new exact int with `slots` digit slots allocated, the
 `lv_tag` set by `_PyLong_SetSignAndDigitCount(result, size != 0, size)`, and whether the
@@ -62,13 +62,13 @@ empty, `PyObject_Malloc(offsetof(...) + ndigits*sizeof(digit))` (:181-182) and
 MemoryError when it fails (:183-186); then the sign and digit count (:190). The
 `Py_DEBUG` fill (:191-195) is not in a release build. -/
 def longAllocR (env : AllocEnv) (size : Nat) : Py NewLong :=
-  if size > maxLongDigits then .error tooManyDigits
+  if size > maxLongDigits then .error tooManyDigitsExc
   else
     let ndigits := if size ≠ 0 then size else 1
-    let tag := tagOf (if size ≠ 0 then 1 else 0) size
+    let tag := lvTagOf (if size ≠ 0 then 1 else 0) size
     if ndigits = 1 ∧ env.freelist = true then .ok ⟨ndigits, tag, true⟩
-    else if env.malloc (longDigitOffset + ndigits * digitBytes) then .ok ⟨ndigits, tag, false⟩
-    else .error memoryError
+    else if env.malloc (longDigitOffset + ndigits * sizeofDigit) then .ok ⟨ndigits, tag, false⟩
+    else .error longNoMemory
 
 /-- `_PyLong_New(size)`, longobject.c:200-203: `return long_alloc(size);` (deprecated in
 3.14, still exported). -/
@@ -91,12 +91,12 @@ digit kernels' `longAlloc` does. `_PyLong_New` is the same call. -/
 def LongAllocExact : Prop :=
   (∀ (env : AllocEnv) (size : Nat),
     longAllocR env size =
-      if size > maxLongDigits then .error tooManyDigits
+      if size > maxLongDigits then .error tooManyDigitsExc
       else if (max size 1 = 1 ∧ env.freelist = true) then
-        .ok ⟨1, tagOf (if size = 0 then 0 else 1) size, true⟩
+        .ok ⟨1, lvTagOf (if size = 0 then 0 else 1) size, true⟩
       else if env.malloc (24 + 4 * max size 1) then
-        .ok ⟨max size 1, tagOf (if size = 0 then 0 else 1) size, false⟩
-      else .error memoryError) ∧
+        .ok ⟨max size 1, lvTagOf (if size = 0 then 0 else 1) size, false⟩
+      else .error longNoMemory) ∧
   (∀ (env : AllocEnv) (size : Nat) (r : NewLong), longAllocR env size = .ok r →
     1 ≤ r.slots ∧ size ≤ r.slots ∧ r.tag >>> 3 = size ∧ r.tag &&& 3 = (if size = 0 then 1 else 0) ∧
     (r.tag < 2 <<< 3 ↔ size ≤ 1)) ∧
@@ -104,20 +104,20 @@ def LongAllocExact : Prop :=
     (allocM env size = .ok () ↔ longAlloc size = .ok ())) ∧
   ∀ (env : AllocEnv) (size : Nat), pyLongNewR env size = longAllocR env size
 
-theorem tagOf_eq (s : Int) (size : Nat) (h : (1 - s).toNat < 8) :
-    tagOf s size = size * 8 + (1 - s).toNat := by
-  unfold tagOf
+theorem lvTagOf_eq (s : Int) (size : Nat) (h : (1 - s).toNat < 8) :
+    lvTagOf s size = size * 8 + (1 - s).toNat := by
+  unfold lvTagOf
   rw [Nat.or_comm, Nat.shiftLeft_eq, Nat.mul_comm, ← Nat.two_pow_add_eq_or_of_lt h]
 
 theorem tag_facts (size : Nat) :
-    let t := tagOf (if size = 0 then 0 else 1) size
+    let t := lvTagOf (if size = 0 then 0 else 1) size
     t >>> 3 = size ∧ t &&& 3 = (if size = 0 then 1 else 0) ∧ (t < 2 <<< 3 ↔ size ≤ 1) := by
   intro t
   have ht : t = size * 8 + (if size = 0 then 1 else 0) := by
-    show tagOf _ size = _
+    show lvTagOf _ size = _
     by_cases h : size = 0
     · subst h; decide
-    · rw [tagOf_eq _ _ (by simp [h])]; simp [h]
+    · rw [lvTagOf_eq _ _ (by simp [h])]; simp [h]
   have h3 : (3 : Nat) = 2 ^ 2 - 1 := rfl
   rw [ht, Nat.shiftRight_eq_div_pow, h3, Nat.and_two_pow_sub_one_eq_mod]
   refine ⟨?_, ?_, ?_⟩
@@ -127,12 +127,12 @@ theorem tag_facts (size : Nat) :
 
 theorem longAllocR_eq (env : AllocEnv) (size : Nat) :
     longAllocR env size =
-      if size > maxLongDigits then .error tooManyDigits
+      if size > maxLongDigits then .error tooManyDigitsExc
       else if (max size 1 = 1 ∧ env.freelist = true) then
-        .ok ⟨1, tagOf (if size = 0 then 0 else 1) size, true⟩
+        .ok ⟨1, lvTagOf (if size = 0 then 0 else 1) size, true⟩
       else if env.malloc (24 + 4 * max size 1) then
-        .ok ⟨max size 1, tagOf (if size = 0 then 0 else 1) size, false⟩
-      else .error memoryError := by
+        .ok ⟨max size 1, lvTagOf (if size = 0 then 0 else 1) size, false⟩
+      else .error longNoMemory := by
   unfold longAllocR
   by_cases h : size > maxLongDigits
   · simp [h]
@@ -145,7 +145,7 @@ theorem longAllocR_eq (env : AllocEnv) (size : Nat) :
     by_cases hf : max size 1 = 1 ∧ env.freelist = true
     · rw [if_pos hf, if_pos hf, hf.1]
     · rw [if_neg hf, if_neg hf]
-      simp only [longDigitOffset, digitBytes, Nat.mul_comm (max size 1) 4]
+      simp only [longDigitOffset, sizeofDigit, Nat.mul_comm (max size 1) 4]
 
 theorem longAllocExact_proven : LongAllocExact := by
   refine ⟨longAllocR_eq, fun env size r hr => ?_, fun env size hamp => ?_, fun _ _ => rfl⟩

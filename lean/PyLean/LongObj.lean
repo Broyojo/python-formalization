@@ -20,6 +20,7 @@ import PyLean.LongObj.NativeBytesProof
 import PyLean.LongObj.IntIdentity
 import PyLean.LongObj.RoundNear
 import PyLean.LongObj.PowObj
+import PyLean.LongObj.EntriesKernels
 
 /-!
 All of `Objects/longobject.c`, `Objects/boolobject.c`, `Objects/complexobject.c`, CPython 3.15.2.
@@ -122,6 +123,6 @@ def entriesIdentity : List Entry := [
     notes := "Rejected wrong functions, each checked on 3.15.2: treat keywords positionally (int(**{'base': 10}) raises 'int() missing string argument' through tp_call, int('11', base=2) is 3); tp_new's wording for 3 arguments (int(1, 2, 3) says 'int expected at most 2 arguments, got 3', int.__new__(int, 1, 2, 3) says 'int() takes at most 2 arguments (3 given)'); a second argument ignored (int('11', 2) is 3). The wording difference is cosmetic and not filed." }
 ]
 
-def entries : List Entry := entriesArith ++ entriesConv ++ entriesMethods ++ entriesConv2 ++ entriesIntNew ++ entriesComplex ++ entriesFloat ++ entriesTrueDiv ++ entriesGcd ++ entriesVoidPtr ++ entriesStr ++ entriesBinop ++ entriesSign ++ entriesCompare ++ entriesNative ++ entriesIdentity
+def entries : List Entry := entriesArith ++ entriesConv ++ entriesMethods ++ entriesConv2 ++ entriesIntNew ++ entriesComplex ++ entriesFloat ++ entriesTrueDiv ++ entriesGcd ++ entriesVoidPtr ++ entriesStr ++ entriesBinop ++ entriesSign ++ entriesCompare ++ entriesNative ++ entriesIdentity ++ entriesKernels
 
 end PyLean.LongObj

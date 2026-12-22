@@ -14,16 +14,16 @@ They then compute the characters (the existing mirrors `longToDecimalWith` /
 `decCore` and `longFormatBinary`, every check in C order) and prepare the target for
 exactly that many characters: `PyUnicode_New` for `_PyLong_Format`,
 `_PyUnicodeWriter_Prepare` for a writer, `PyBytesWriter_GrowAndUpdatePointer` for a bytes
-writer (:2218-2239, :2397-2412). That preparation is the oracle `prep`, whose failure
+writer (:2218-2239, :2393-2409). That preparation is the oracle `prep`, whose failure
 (MemoryError, or OverflowError for a writer past `PY_SSIZE_T_MAX`) is returned as is. The
 digit loops write into the prepared buffer and are pure, so computing the characters
 before calling `prep` changes no outcome; `decCore`'s own final length check is the
 `assert(p == ...)` and is proven never to fire.
 
 On the `_pylong` path (`size_a > 1000`, :2137-2145) `pylong_int_to_decimal_string`
-(:2026-2088) returns the `str` itself when there is no writer (no preparation, :2077-2079),
-and otherwise prepares the writer or bytes writer for its length (:2047-2050, :2058-2063).
-A bytes writer receives each character cast to `char` (:2066-2069).
+(:2026-2088) returns the `str` itself when there is no writer (no preparation, :2073-2077),
+and otherwise prepares the writer or bytes writer for its length (:2047-2051, :2057-2065).
+A bytes writer receives each character cast to `char` (:2066-2070).
 -/
 
 namespace PyLean.LongObj
@@ -56,7 +56,7 @@ def fmtArgLong (line : Nat) : FmtArg → Py Long
 longobject.c:2096-2318, writing to target `t`. `pyl` is the `_pylong` call of
 `pylong_int_to_decimal_string` (:2033-2046), `prep n` the target's preparation for `n`
 characters. Order: argument check (:2113-2116), the pre-check (:2125-2135), the switch to
-`_pylong` (:2137-2146) which prepares only a writer or bytes writer (:2047-2079), or
+`_pylong` (:2137-2146) which prepares only a writer or bytes writer (:2047-2072), or
 `decCore` (scratch `long_alloc`, digit loop, exact `strlen`, the exact limit check
 :2207-2217) followed by the preparation of :2218-2239. -/
 def decInternalT (pyl : Long → Py (List Char)) (prep : Nat → Py Unit) (lim : Nat)
@@ -74,8 +74,8 @@ def decInternalT (pyl : Long → Py (List Char)) (prep : Nat → Py Unit) (lim :
 
 /-- `long_format_binary(aa, base, alternate, p_output, writer, bytes_writer, bytes_str)`,
 longobject.c:2335-2500: the argument check (:2349-2352), then `longFormatBinary` (the
-size check :2376-2380, `sz` :2381-2388, the prefix :2389-2392 and the digit loop), with
-the target prepared for `sz` characters (:2394-2412) whatever the target. -/
+size check :2378-2382, `sz` :2383-2387, the prefix :2388-2391 and the digit loop), with
+the target prepared for `sz` characters (:2393-2409) whatever the target. -/
 def binInternalT (prep : Nat → Py Unit) (a : FmtArg) (base : Nat) (alternate : Bool) :
     Py (List Char) :=
   fmtArgLong 2350 a >>= fun x =>
@@ -98,7 +98,7 @@ def pyLongFormatR (pyl : Long → Py (List Char)) (prep : Nat → Py Unit) (lim 
 
 /-- `_PyLong_FormatWriter(writer, obj, base, alternate)`, longobject.c:2517-2527: base 10
 ignores `alternate`. `buf` is the writer's text before the call; on success `writer->pos`
-has advanced past the new characters (:2307-2308, :2491-2492), on failure it is unchanged. -/
+has advanced past the new characters (:2307-2309, :2489-2491), on failure it is unchanged. -/
 def pyLongFormatWriterR (pyl : Long → Py (List Char)) (prep : Nat → Py Unit) (lim : Nat)
     (buf : List Char) (a : FmtArg) (base : Nat) (alternate : Bool) : Py (List Char) :=
   fmtWorker pyl prep lim .writer a base alternate >>= fun s => pure (buf ++ s)
@@ -108,7 +108,7 @@ def fmtBytes (s : List Char) : List Nat := s.map (fun c => c.toNat % 256)
 
 /-- `_PyLong_FormatBytesWriter(writer, str, obj, base, alternate)`, longobject.c:2530-2547:
 `str2 = str` (:2536), the dispatch, `NULL` on failure (:2543-2544), else `str2` (:2546),
-advanced past the new bytes (:2309-2310, :2493-2494). `buf` is the bytes before `str`; the
+advanced past the new bytes (:2310-2312, :2492-2494). `buf` is the bytes before `str`; the
 result is the bytes up to the returned pointer and that pointer as an offset. -/
 def pyLongFormatBytesWriterR (pyl : Long → Py (List Char)) (prep : Nat → Py Unit) (lim : Nat)
     (buf : List Nat) (a : FmtArg) (base : Nat) (alternate : Bool) : Py (List Nat × Nat) :=

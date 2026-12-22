@@ -56,6 +56,10 @@ API.PyLong_FromUnsignedNativeBytes.restype = ctypes.py_object
 API.PyLong_FromUnsignedNativeBytes.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int]
 API.PyLong_GetSign.restype = ctypes.c_int
 API.PyLong_GetSign.argtypes = [ctypes.py_object, ctypes.POINTER(ctypes.c_int)]
+FMT_OBJ = ctypes.PYFUNCTYPE(ctypes.py_object, ctypes.py_object, ctypes.c_int)(("_PyLong_Format", API))
+FMT_PTR = ctypes.PYFUNCTYPE(ctypes.py_object, ctypes.c_void_p, ctypes.c_int)(("_PyLong_Format", API))
+PYLONG_NEW = ctypes.PYFUNCTYPE(ctypes.py_object, ctypes.c_ssize_t)(("_PyLong_New", API))
+MAX_LONG_DIGITS = ((1 << 63) - 2) // 30
 
 B = 1 << 30
 P63, P64 = 1 << 63, 1 << 64
@@ -140,6 +144,99 @@ def warmed(op):
     raise AssertionError(f"{name} was not reached")
 
 
+
+def fmt_value(rng):
+    """Ints for the formatting entry points: digit and power boundaries, 4300/4301 decimal
+    digits, both signs."""
+    k = rng.randrange(12)
+    if k == 0:
+        v = rng.choice([0, 1, 2, 7, 8, 9, 10, 15, 16, 255, 256, B - 1, B, B + 1])
+    elif k == 1:
+        e = rng.choice([1, 2, 3, 4, 29, 30, 31, 59, 60, 61, 63, 64, 65, 127, 128, 1000, 14283, 14284])
+        v = (1 << e) + rng.choice([-1, 0, 1])
+    elif k == 2:
+        e = rng.choice([1, 9, 10, 18, 19, 639, 640, 641, 4299, 4300, 4301])
+        v = 10 ** e + rng.choice([-1, 0, 1])
+    elif k == 3:
+        v = 10 ** rng.choice([4299, 4300]) - 1 + rng.choice([0, 1])
+    elif k == 4:
+        v = digits(rng, rng.choice([1, 2, 3, 5, 72, 73, 100, 300, 476, 477, 478]))
+    elif k == 5 and rng.random() < 0.05:
+        v = digits(rng, rng.choice([1001, 1002, 1100]))
+    else:
+        v = rng.getrandbits(rng.choice([8, 30, 64, 200, 1000, 2000]))
+    return -v if rng.random() < 0.5 else v
+
+
+def fmt_lim(rng):
+    return rng.choice([0, 0, 640, 641, 4300, 4300, 4300, 5000, 10000, rng.randrange(640, 20000)])
+
+
+def gen_kernel(rng, fn, c):
+    if fn == "fmt_c":
+        c["base"] = rng.choice([2, 8, 10, 16])
+        c["lim"] = fmt_lim(rng)
+        kind = rng.choice(["int"] * 8 + ["null", "other"])
+        c["kind"] = kind
+        if kind == "int":
+            c["v"] = fmt_value(rng)
+            c["bool"] = rng.random() < 0.05
+            if c["bool"]:
+                c["v"] = rng.choice([0, 1])
+        elif kind == "other":
+            c["tp"] = rng.choice(["str", "float"])
+    elif fn in ("fmt_w", "fmt_b"):
+        c["v"] = fmt_value(rng)
+        c["base"] = rng.choice([2, 8, 10, 16]) if fn == "fmt_w" else rng.choice([8, 10, 16])
+        c["alt"] = rng.random() < 0.5
+        c["lim"] = fmt_lim(rng)
+        c["pre"] = rng.choice(["", "a", "ab=", "%%", "x" * rng.randrange(5)]).replace("%%", "%")
+        if fn == "fmt_w" and c["base"] == 2:
+            c["pre"] = ""
+    elif fn == "int_format":
+        c["bool"] = rng.random() < 0.1
+        c["v"] = rng.choice([0, 1]) if c["bool"] else fmt_value(rng)
+        c["spec"] = rng.choice(["", "", "d", "x", "#x", "X", "#X", "o", "#o", "b", "#b", "c", "n",
+                                ",", "_", "_x", ",d", "+d", " d", "-d", "10", "<10", ">12x", "^9",
+                                "=+12", "08", "#010x", "q", "z", ".2", "s", "+c"])
+    elif fn == "xmul":
+        c["same"] = rng.random() < 0.3
+        c["a"] = digits(rng, rng.randrange(0, 70))
+        if not c["same"]:
+            c["b"] = digits(rng, rng.randrange(0, 70))
+    elif fn == "xdivrem":
+        nb = rng.randrange(2, 60)
+        na = nb + rng.randrange(0, 40)
+        b = 0
+        while b.bit_length() <= 30 * (nb - 1):
+            b = digits(rng, nb)
+        c["b"] = b
+        c["a"] = digits(rng, na)
+    elif fn == "pylong_new":
+        c["n"] = rng.choice([0, MAX_LONG_DIGITS + 1, MAX_LONG_DIGITS + rng.randrange(1, 1 << 40),
+                             (1 << 62), (1 << 63) - 1, MAX_LONG_DIGITS, MAX_LONG_DIGITS - 1, 1 << 45,
+                             1 << 50, rng.randrange(1 << 45, MAX_LONG_DIGITS)])
+    elif fn == "small":
+        c["k"] = rng.choice([rng.randrange(-10, 1100), -6, -5, -1, 0, 256, 257, 1024, 1025,
+                             rng.randrange(-B, B)])
+    elif fn == "bitlen_d":
+        c["d"] = rng.choice([0, 1, 2, 3, B - 1, B >> 1, (B >> 1) - 1, 1 << rng.randrange(30),
+                             (1 << rng.randrange(30)) - 1, rng.randrange(B)])
+    elif fn == "compact_api":
+        c["v"] = rng.choice([0, 1, -1, -5, -6, 1024, 1025, B - 1, -(B - 1), B, -B, B + 1,
+                             rng.randrange(-B, B), rng.getrandbits(64) - (1 << 63)])
+    elif fn == "export":
+        if rng.random() < 0.05:
+            c["kind"] = "other"
+            c["tp"] = rng.choice(["str", "float"])
+        else:
+            c["kind"] = "int"
+            e = rng.choice([0, 1, 30, 62, 63, 64, 65, 100, 1000])
+            v = rng.choice([(1 << e) + rng.choice([-1, 0, 1]), rng.getrandbits(max(e, 1)),
+                            digits(rng, rng.randrange(1, 8))])
+            c["v"] = -v if rng.random() < 0.5 else v
+    return c
+
 def gen_case(rng):
     fn = rng.choice(["add", "sub", "mul", "mul", "square", "compact", "compact", "divmod", "divmod", "floordiv", "mod",
                      "rshift", "lshift", "and", "or", "xor", "invert", "neg", "abs", "bool",
@@ -151,8 +248,14 @@ def gen_case(rng):
                      "true_div_round", "as_double_round",
                      "as_int", "as_ssize", "as_ulong", "as_size_t", "as_mask", "from_c", "get_sign",
                      "bit_length", "bit_count", "gcd", "gcd", "gcd", "hash", "bool_repr", "bool_invert", "bool_op", "bool_fromlong",
-                     "as_longlong_overflow", "richcmp", "richcmp", "byte_array_w"])
+                     "as_longlong_overflow", "richcmp", "richcmp", "byte_array_w",
+                     "fmt_c", "fmt_c", "fmt_c", "fmt_w", "fmt_w", "fmt_w", "fmt_b", "fmt_b", "fmt_b",
+                     "int_format", "int_format", "xmul", "xmul", "xdivrem", "xdivrem", "pylong_new",
+                     "small", "small", "bitlen_d", "get_info", "compact_api", "compact_api",
+                     "export", "export"])
     c = {"mod": "longobj", "fn": fn}
+    if fn in KERNEL_FNS:
+        return gen_kernel(rng, fn, c)
     if fn == "compact":
         # Compact operands, and results on both sides of the medium range.
         pick = lambda: rng.choice([0, 1, 2, 3, 256, 257, 1024, 1025, 1 << 15, (1 << 15) + 1, B >> 1,
@@ -403,6 +506,78 @@ def gen_case(rng):
     return c
 
 
+KERNEL_FNS = {"fmt_c", "fmt_w", "fmt_b", "int_format", "xmul", "xdivrem", "pylong_new", "small",
+              "bitlen_d", "get_info", "compact_api", "export"}
+
+
+def with_limit(lim, f):
+    old = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(lim)
+    try:
+        return f()
+    finally:
+        sys.set_int_max_str_digits(old)
+
+
+def run_kernel(c):
+    fn = c["fn"]
+    if fn == "fmt_c":
+        kind = c["kind"]
+        if kind == "null":
+            return with_limit(c["lim"], lambda: FMT_PTR(None, c["base"]))
+        if kind == "other":
+            arg = {"str": "x", "float": 1.5}[c["tp"]]
+        else:
+            arg = bool(c["v"]) if c["bool"] else c["v"]
+        return with_limit(c["lim"], lambda: FMT_OBJ(arg, c["base"]))
+    if fn == "fmt_w":
+        v, base, alt, pre = c["v"], c["base"], c["alt"], c["pre"]
+        if base == 2:
+            return with_limit(c["lim"], lambda: format(v, "#b" if alt else "b"))
+        ch = {8: "o", 10: "d", 16: "x"}[base]
+        pat = pre.replace("%", "%%") + "%" + ("#" if alt else "") + ch
+        return with_limit(c["lim"], lambda: pat % v)
+    if fn == "fmt_b":
+        v, base, alt, pre = c["v"], c["base"], c["alt"], c["pre"]
+        ch = {8: "o", 10: "d", 16: "x"}[base]
+        pat = (pre.replace("%", "%%") + "%" + ("#" if alt else "") + ch).encode()
+        return with_limit(c["lim"], lambda: list(pat % v))
+    if fn == "int_format":
+        v = bool(c["v"]) if c["bool"] else c["v"]
+        return with_limit(4300, lambda: format(v, c["spec"]))
+    if fn == "xmul":
+        a = c["a"]
+        return a * a if c["same"] else a * c["b"]
+    if fn == "xdivrem":
+        return list(divmod(c["a"], c["b"]))
+    if fn == "pylong_new":
+        r = PYLONG_NEW(c["n"])
+        assert c["n"] == 0
+        return r
+    if fn == "small":
+        k = c["k"]
+        x = 1 << 40
+        y = x + k
+        r = y - x
+        return [r, r is int(str(k))]
+    if fn == "bitlen_d":
+        return c["d"].bit_length()
+    if fn == "get_info":
+        return [[n, getattr(sys.int_info, n)] for n in
+                ("bits_per_digit", "sizeof_digit", "default_max_str_digits", "str_digits_check_threshold")]
+    if fn == "compact_api":
+        import _testcapi
+        return list(_testcapi.call_long_compact_api(c["v"]))
+    if fn == "export":
+        import _testcapi
+        arg = c["v"] if c["kind"] == "int" else {"str": "x", "float": 1.5}[c["tp"]]
+        r = _testcapi.pylong_export(arg)
+        if isinstance(r, tuple):
+            return ["d", r[0], list(r[1]), len(r[1])]
+        return ["v", r]
+    raise ValueError(fn)
+
+
 def inf_bits(negative):
     return (0x7ff << 52) + ((1 << 63) if negative else 0)
 
@@ -411,6 +586,9 @@ def run_python(c):
     fn = c["fn"]
     a = c.get("a")
     b = c.get("b")
+
+    if fn in KERNEL_FNS:
+        return common.py_result(lambda: run_kernel(c))
 
     def thunk():
         if fn == "compact":

@@ -243,8 +243,8 @@ theorem xMulS_quiet (env : AllocEnv) (henv : env.ample) (same : Bool) (a b : Lis
 `bl` the bit-length function. -/
 def xdD (bl : Nat → Nat) (w1 : List Nat) : Nat := 30 - bl (w1.getD (w1.length - 1) 0)
 
-/-- The shifted dividend after :3360-3364: `v_lshift(v, v1, size_v, d)`, extended by the
-carry when it is non-zero or the top digit is not below `w`'s (:3361-3364). -/
+/-- The shifted dividend after :3361-3365: `v_lshift(v, v1, size_v, d)`, extended by the
+carry when it is non-zero or the top digit is not below `w`'s (:3362-3365). -/
 def xdV (d : Nat) (v1 w : List Nat) (sw : Nat) : List Nat :=
   if (vLshiftGo d v1 0).2 ≠ 0 ∨ (vLshiftGo d v1 0).1.getD (v1.length - 1) 0 ≥ w.getD (sw - 1) 0
   then (vLshiftGo d v1 0).1 ++ [(vLshiftGo d v1 0).2] else (vLshiftGo d v1 0).1
@@ -262,7 +262,7 @@ def divLoopS (sig : Nat → Option PyExc) (w : List Nat) (wm1 wm2 : Nat) :
 /-- `x_divrem(v1, w1, &prem)`, longobject.c:3324-3453: `long_alloc(size_v+1)` (:3344-3348),
 `long_alloc(size_w)` (:3349-3354), the normalizing shift by `d` (:3358-3365),
 `k = size_v - size_w` (:3369), `long_alloc(k)` (:3371-3376; 3.15 stores `ob_digit[0] = 0`
-at :3377, which only matters for `k = 0` and leaves the normalized quotient 0), the loop with
+at :3378, which only matters for `k = 0` and leaves the normalized quotient 0), the loop with
 `SIGCHECK`, Algorithm D's digit step, the unshift of the remainder (:3447) and both
 `long_normalize` calls (:3451-3452). -/
 def xDivremS (env : AllocEnv) (sig : Nat → Option PyExc) (v1 w1 : List Nat) :
