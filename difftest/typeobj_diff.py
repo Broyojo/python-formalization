@@ -1602,7 +1602,8 @@ def fam_dict_lookup(g):
         g.main.append(["assign", v, call(name("K"))])
         g.main.append(["setattr", name(v), "h", lit(h)])
 
-    # 3 shares 51's home slot; 33, 97 and 105 visit a slot twice in 8 slots.
+    # 3 shares 51's home slot; 97 and 105 revisit their home slot on the first step in 8 slots
+    # (33 revisits only after all 8, which a table with free slots never reaches).
     h = r.choice([1, 2, 7, 3, 33, 97, 105])
     key("k1", h)
     key("k2", h)

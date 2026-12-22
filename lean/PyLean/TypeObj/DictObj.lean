@@ -8,8 +8,9 @@ runs `__eq__` is `dictProbe` in `Protocol.lean`.
 
 namespace PyLean.TypeObj
 
-/-- The hash of a str. CPython randomises it per process, so only equality of hashes can be
-observed. This is FNV-1a over the code points, kept away from the small ints of ordinary code. -/
+/-- The hash of a str. CPython randomises it per process, so a str key's slot, and hence how
+often a colliding key's `__eq__` runs, is not reproducible; theorems claim nothing about it and
+the difftests use no str key among colliding hashes. This is FNV-1a over the code points, kept away from the small ints of ordinary code. -/
 def strHash (t : String) : Int :=
   let h := t.toList.foldl (fun (acc : Nat) c => ((acc ^^^ c.toNat) * 1099511628211) % 2 ^ 64)
     14695981039346656037
