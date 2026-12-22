@@ -2361,9 +2361,10 @@ complex-from-number-whole	proven	Objects/complexobject.c	complex_from_number_imp
 complex-cabs-branches	proven	Objects/complexobject.c	_Py_c_abs
 complex-parse-whole	proven	Objects/complexobject.c	complex_from_string_inner
 complex-float-strings-are-complex-strings	proven	Objects/complexobject.c	complex_from_string_inner,complex_subtype_from_string
-longobj-as-double-rounds	open	Objects/longobject.c	PyLong_AsDouble,_PyLong_Frexp,long_float
+longobj-frexp	proven	Objects/longobject.c	_PyLong_Frexp
+longobj-as-double-rounds	proven	Objects/longobject.c	PyLong_AsDouble,long_float
+longobj-from-double	proven	Objects/longobject.c	PyLong_FromDouble
 longobj-true-divide-rounds	open	Objects/longobject.c	long_true_divide
-longobj-from-double	open	Objects/longobject.c	PyLong_FromDouble
 longobj-int-bytes-grammar	proven	Objects/longobject.c	_PyLong_FromBytes,PyLong_FromString,long_from_string_base,long_from_binary_base,long_from_non_binary_base,pylong_int_from_string
 longobj-int-str-grammar	proven	Objects/longobject.c	PyLong_FromUnicodeObject
 longobj-str-round-trip	proven	Objects/longobject.c	long_to_decimal_string_internal,long_to_decimal_string,pylong_int_to_decimal_string
