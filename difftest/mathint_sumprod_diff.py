@@ -205,7 +205,45 @@ def gen_int_then_float(rng):
     return {"p": sp_iter(rng, p), "q": sp_iter(rng, q)}
 
 
+def gen_mismatch(rng):
+    """Inputs of unequal length, or iterators raising part-way, while on a given path: the int
+    path, the float path, the int path then the float path, or either then the generic loop
+    (after an int overflow or a non-finite hi, or at a non-number).  One side is cut short or
+    extended; either iterator may raise after its items; either may fail PyObject_GetIter."""
+    path = rng.choice(["int", "flt", "int-flt", "int-gen", "flt-gen", "gen"])
+    n = rng.randrange(0, 6)
+    p, q = [], []
+    for i in range(n):
+        if path == "int" or (path in ("int-flt", "int-gen") and i < n // 2 + 1):
+            p.append({"i": int_item(rng)}); q.append({"i": rng.choice([1, -1, 3, P63 - 1])})
+        elif path in ("flt", "int-flt") or (path == "flt-gen" and i < n // 2 + 1):
+            p.append({"f": f2b(rng.choice([1.5, -0.5, 0.1, 1e308, MAXF, 2.0 ** -60]))})
+            q.append(rng.choice([{"f": f2b(rng.choice([1.0, 2.0, -1.0]))}, {"i": 3},
+                                 {"b": True}]))
+        else:
+            p.append(rng.choice([{"i": P63 - 1}, {"i": 2 ** 1024}, {"f": f2b(1e308)},
+                                 {"o": "Thing", "fq": "Thing"}, {"fs": f2b(2.5), "fq": "FSub"},
+                                 {"i": 10 ** 30}]))
+            q.append(rng.choice([{"i": 3}, {"f": f2b(10.0)}, {"b": False}, {"i": 1}]))
+    side = p if rng.random() < 0.5 else q
+    if side and rng.random() < 0.6:
+        del side[len(side) - rng.randrange(1, len(side) + 1):]
+    else:
+        for _ in range(rng.randrange(1, 4)):
+            side.append(sp_item(rng, rng.choice(["int", "flt", "any"])))
+    c = {"p": {"items": p}, "q": {"items": q}}
+    for k in ("p", "q"):
+        if rng.random() < 0.35:
+            c[k]["err"] = {"exc": rng.choice(["ValueError", "RuntimeError"]),
+                           "msg": "iter boom " + k}
+        if rng.random() < 0.06:
+            c[k] = {"noiter": rng.choice(["int", "float", "NoneType"])}
+    return c
+
+
 def gen_sumprod(rng):
+    if rng.random() < 0.15:
+        return gen_mismatch(rng)
     if rng.random() < 0.06:
         n = rng.randrange(1, 5)
         p = [{"f": f2b(rng.choice(BIG_SP))} for _ in range(n)]
