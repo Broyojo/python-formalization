@@ -247,4 +247,251 @@ theorem x0_round (n b : Nat) :
       exact round_match _ _ _ _ hg h3 h2
 
 
+/-! ## `digitsToDouble` is exact -/
+
+/-- A natural that binary64 holds: below `2 ^ 53`, or up to `2 ^ 55` and a multiple of 4. -/
+def OkV (V : Nat) : Prop := V < 2 ^ 53 ∨ (V ≤ 2 ^ 55 ∧ V % 4 = 0)
+
+theorem okV_grid {V : Nat} (h : OkV V) : ∃ (N : Nat) (e : Int), N < 2 ^ 53 ∧ 0 ≤ e ∧ e ≤ 3 ∧
+    (V : Rat) = (N : Rat) * pw e := by
+  rcases h with h | ⟨h1, h2⟩
+  · exact ⟨V, 0, h, by omega, by omega, by rw [pw_zero, Rat.mul_one]⟩
+  · by_cases h3 : V < 2 ^ 55
+    · refine ⟨V / 4, 2, by omega, by omega, by omega, ?_⟩
+      rw [show (2 : Int) = ((2 : Nat) : Int) from rfl, pw_natCast, ← Rat.natCast_mul]
+      congr 1; omega
+    · refine ⟨2 ^ 52, 3, by omega, by omega, by omega, ?_⟩
+      rw [show (3 : Int) = ((3 : Nat) : Int) from rfl, pw_natCast, ← Rat.natCast_mul]
+      congr 1; omega
+
+theorem cdbl_hasVal {V : Nat} (h : OkV V) : HasVal (cdbl (V : Int)) (V : Rat) := by
+  obtain ⟨N, e, hN, he0, he3, hv⟩ := okV_grid h
+  unfold cdbl F64.ofInt
+  rw [Rat.intCast_natCast, hv]
+  exact ofRat_grid_pos hN (by omega) (by omega)
+
+theorem baseD_hasVal : HasVal baseD ((2 ^ 30 : Nat) : Rat) := by
+  have := cdbl_hasVal (V := 2 ^ 30) (Or.inl (by decide))
+  exact this
+
+/-- The `dx` loop over the digits below the top one, high first. -/
+theorem fold_hasVal : ∀ (lower : List Nat) (P : Nat) (dx : F64), HasVal dx (P : Rat) →
+    OkV (P * 2 ^ (30 * lower.length) + val lower.reverse) →
+    HasVal (lower.foldl (fun (dx : F64) (d : Nat) => F64.add (F64.mul dx baseD) (cdbl d)) dx)
+      ((P * 2 ^ (30 * lower.length) + val lower.reverse : Nat) : Rat)
+  | [], P, dx, h, _ => by simpa using h
+  | d :: rest, P, dx, h, hok => by
+    simp only [List.foldl_cons]
+    have hlen : (d :: rest).length = rest.length + 1 := rfl
+    have hval : val (d :: rest).reverse = val rest.reverse + 2 ^ (30 * rest.length) * d := by
+      rw [List.reverse_cons, val_append, List.length_reverse]; simp
+    have hF : P * 2 ^ (30 * (d :: rest).length) + val (d :: rest).reverse =
+        (P * 2 ^ 30 + d) * 2 ^ (30 * rest.length) + val rest.reverse := by
+      rw [hlen, hval, Nat.mul_add 30, Nat.pow_add]; grind
+    rw [hF] at hok ⊢
+    have hF2 : OkV ((P * 2 ^ 30 + d) * 2 ^ (30 * rest.length) + val rest.reverse) := hok
+    have hbig : (P * 2 ^ 30 + d) * 2 ^ (30 * rest.length) ≤ 2 ^ 55 := by
+      rcases hok with h | h <;> omega
+    have hpos := Nat.two_pow_pos (30 * rest.length)
+    have hP' : P * 2 ^ 30 + d ≤ 2 ^ 55 := by
+      have : (P * 2 ^ 30 + d) * 1 ≤ (P * 2 ^ 30 + d) * 2 ^ (30 * rest.length) :=
+        Nat.mul_le_mul_left _ hpos
+      omega
+    have hPs : P ≤ 2 ^ 25 := by omega
+    -- the multiplication `dx * PyLong_BASE`
+    have hm := mul_hasVal h baseD_hasVal (N := P) (e := 30) (by omega) (by omega) (by omega)
+      (by rw [show (30 : Int) = ((30 : Nat) : Int) from rfl, pw_natCast])
+    -- the addition of the digit
+    have hokP : OkV (P * 2 ^ 30 + d) := by
+      cases rest with
+      | nil => simpa using hF2
+      | cons e r =>
+        left
+        have : 2 ^ 30 ≤ 2 ^ (30 * (e :: r).length) :=
+          Nat.pow_le_pow_right (by decide) (by simp; omega)
+        have : (P * 2 ^ 30 + d) * 2 ^ 30 ≤ (P * 2 ^ 30 + d) * 2 ^ (30 * (e :: r).length) :=
+          Nat.mul_le_mul_left _ this
+        omega
+    obtain ⟨N, e, hN, he0, he3, hv⟩ := okV_grid hokP
+    have hd : HasVal (cdbl (d : Int)) (d : Rat) :=
+      cdbl_hasVal (by unfold OkV at hokP ⊢; omega)
+    have ha := add_hasVal hm hd (N := N) (e := e) hN (by omega) (by omega)
+      (by rw [← hv]; push_cast; rfl)
+    have ha' : HasVal (F64.add (F64.mul dx baseD) (cdbl (d : Int))) ((P * 2 ^ 30 + d : Nat) : Rat) := by
+      have e : (P : Rat) * ((2 ^ 30 : Nat) : Rat) + (d : Rat) = ((P * 2 ^ 30 + d : Nat) : Rat) := by
+        push_cast; rfl
+      rw [e] at ha; exact ha
+    exact fold_hasVal rest (P * 2 ^ 30 + d) _ ha' hF2
+
+theorem digitsToDouble_hasVal {xs : List Nat} (hne : xs ≠ []) (hok : OkV (val xs)) :
+    HasVal (digitsToDouble xs) (val xs : Rat) := by
+  unfold digitsToDouble
+  have hr : xs.reverse ≠ [] := by simpa using hne
+  match hx : xs.reverse, hr with
+  | top :: lower, _ =>
+    have hxs : xs = lower.reverse ++ [top] := by
+      rw [← List.reverse_reverse xs, hx]; simp
+    have hv : val xs = top * 2 ^ (30 * lower.length) + val lower.reverse := by
+      rw [hxs, val_append, List.length_reverse]; simp; grind
+    rw [hv] at hok ⊢
+    have htop : OkV top := by
+      cases lower with
+      | nil => simpa using hok
+      | cons e r =>
+        left
+        have : 2 ^ 30 ≤ 2 ^ (30 * (e :: r).length) :=
+          Nat.pow_le_pow_right (by decide) (by simp; omega)
+        have : top * 2 ^ 30 ≤ top * 2 ^ (30 * (e :: r).length) := Nat.mul_le_mul_left _ this
+        rcases hok with h | h <;> omega
+    exact fold_hasVal lower top _ (cdbl_hasVal htop) hok
+
+/-! ## Constants -/
+
+theorem scale_hasVal : HasVal (F64.mul lit4 exp2MantDig) ((2 ^ 55 : Nat) : Rat) := by
+  unfold HasVal; decide +kernel
+
+theorem one_hasVal : HasVal F64.one 1 := by unfold HasVal; decide +kernel
+
+theorem half_hasVal : HasVal litHalf ((1 : Nat) * pw (-1)) := dHalf_hasVal
+
+
+/-! ## `_PyLong_Frexp` -/
+
+/-- The integer `n` rounds to at the scale `2 ^ (b - 53)` of its bit length `b`. -/
+def rnd (n : Nat) : Nat :=
+  Binary64.roundInt (divPow2 n 1 (((Nat.log2 n + 1 : Nat) : Int) - 53)).1
+    (divPow2 n 1 (((Nat.log2 n + 1 : Nat) : Int) - 53)).2.1
+    (divPow2 n 1 (((Nat.log2 n + 1 : Nat) : Int) - 53)).2.2
+
+theorem roundExp_int {n : Nat} (hn : 0 < n) :
+    roundExp binary64 n 1 = ((Nat.log2 n + 1 : Nat) : Int) - 53 := by
+  have hle := Nat.log2_self_le (n := n) (by omega)
+  unfold roundExp floorLog2Q
+  have h1 : Nat.log2 1 = 0 := by decide
+  have e1 : (((Nat.log2 n : Nat) : Int) - ((0 : Nat) : Int)).toNat = Nat.log2 n := by omega
+  have e2 : (-(((Nat.log2 n : Nat) : Int) - ((0 : Nat) : Int))).toNat = 0 := by omega
+  simp only [h1, e1, e2, Nat.pow_zero, Nat.mul_one, Nat.one_mul, hle, ↓reduceIte]
+  simp [binary64, Fmt.etiny]
+  omega
+
+theorem roundedInt_int {n : Nat} (hn : 0 < n) : roundedInt binary64 n 1 = rnd n := by
+  unfold roundedInt rnd; rw [roundExp_int hn]
+
+theorem rnd_bounds {n : Nat} (hn : 0 < n) : 2 ^ 52 ≤ rnd n ∧ rnd n ≤ 2 ^ 53 := by
+  obtain ⟨hq1, hq2⟩ := quotient_bounds binary64 (by decide) hn (by decide : 0 < 1)
+  rw [roundExp_int hn] at hq1 hq2
+  have hq2' : 2 ^ 52 ≤ (divPow2 n 1 (((Nat.log2 n + 1 : Nat) : Int) - 53)).1 := by
+    rcases hq2 with h | h
+    · simp [binary64, Fmt.etiny] at h; omega
+    · exact h
+  have hq1' : (divPow2 n 1 (((Nat.log2 n + 1 : Nat) : Int) - 53)).1 < 2 ^ 53 := hq1
+  unfold rnd
+  rcases roundInt_cases (divPow2 n 1 (((Nat.log2 n + 1 : Nat) : Int) - 53)).1
+    (divPow2 n 1 (((Nat.log2 n + 1 : Nat) : Int) - 53)).2.1
+    (divPow2 n 1 (((Nat.log2 n + 1 : Nat) : Int) - 53)).2.2 with
+    ⟨_, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ | ⟨_, _, e⟩ <;> rw [e] <;> omega
+
+/-- `frexpDigits` holds `x0`. -/
+theorem frexpDigits_x0 {n : Nat} (hn : 0 < n) :
+    frexpDigits (digitsOf n) (Nat.log2 n + 1) ≠ [] ∧
+      val (frexpDigits (digitsOf n) (Nat.log2 n + 1)) = x0 n (Nat.log2 n + 1) := by
+  have hd := digitsOf_digits n
+  have hv := val_digitsOf n
+  by_cases hb : Nat.log2 n + 1 ≤ 55
+  · obtain ⟨h1, h2⟩ := frexpDigits_left hd hb
+    refine ⟨h1, ?_⟩
+    rw [h2, hv]; unfold x0; simp [hb]
+  · have hlt : n < 2 ^ (30 * (digitsOf n).length) := by
+      have := val_lt hd; rwa [hv] at this
+    have hbl : Nat.log2 n + 1 ≤ 30 * (digitsOf n).length := by
+      have := (Nat.log2_lt (n := n) (k := 30 * (digitsOf n).length) (by omega)).2 hlt
+      omega
+    have hs : 30 * ((Nat.log2 n + 1 - 55) / 30) + (Nat.log2 n + 1 - 55) % 30 = Nat.log2 n + 1 - 55 :=
+      Nat.div_add_mod _ _
+    simp only [frexpDigits, frexpBits, hb, ↓reduceIte]
+    obtain ⟨h1, h2⟩ := frexpRight_val hd (sd := (Nat.log2 n + 1 - 55) / 30)
+      (Nat.mod_lt (Nat.log2 n + 1 - 55) (by decide : 30 > 0)) (by omega)
+    refine ⟨h1, ?_⟩
+    rw [h2, hs, hv]; unfold x0; simp [hb]
+
+theorem rat_scale (R : Nat) :
+    ((4 * R : Nat) : Rat) / ((2 ^ 55 : Nat) : Rat) = (R : Rat) * pw (-53) := by
+  have h4 : ((4 * R : Nat) : Rat) = (R : Rat) * pw 2 := by
+    rw [show (2 : Int) = ((2 : Nat) : Int) from rfl, pw_natCast, ← Rat.natCast_mul, Nat.mul_comm]
+  have h55 : ((2 ^ 55 : Nat) : Rat) = pw 55 := by
+    rw [show (55 : Int) = ((55 : Nat) : Int) from rfl, pw_natCast]
+  rw [h4, h55, Rat.div_def, Rat.mul_assoc, ← pw_sub]; rfl
+
+theorem rat_one_iff (R : Nat) : (R : Rat) * pw (-53) = 1 ↔ R = 2 ^ 53 := by
+  have h53 : ((2 ^ 53 : Nat) : Rat) = pw 53 := by
+    rw [show (53 : Int) = ((53 : Nat) : Int) from rfl, pw_natCast]
+  have hinv : pw 53 * pw (-53) = 1 := by rw [← pw_add]; rfl
+  constructor
+  · intro h
+    have : (R : Rat) = ((2 ^ 53 : Nat) : Rat) := by
+      rw [h53]
+      calc (R : Rat) = (R : Rat) * pw (-53) * pw 53 := by
+            rw [Rat.mul_assoc, Rat.mul_comm (pw (-53)), hinv, Rat.mul_one]
+        _ = pw 53 := by rw [h, Rat.one_mul]
+    exact Rat.natCast_inj.1 this
+  · intro h; rw [h, h53, hinv]
+
+/-- `_PyLong_Frexp` of a non-zero int: the significand is `rnd n / 2 ^ 53` with the exponent the
+bit length `b`, or `0.5` with `b + 1` when the rounding carried to `2 ^ 53`. -/
+theorem frexp_spec (a : Int) (ha : a ≠ 0) :
+    (frexp (Long.ofInt a)).2 = (if rnd a.natAbs = 2 ^ 53 then Nat.log2 a.natAbs + 2
+        else Nat.log2 a.natAbs + 1) ∧
+    HasVal (frexp (Long.ofInt a)).1
+      (if a < 0 then -(if rnd a.natAbs = 2 ^ 53 then (1 : Nat) * pw (-1) else (rnd a.natAbs : Rat) * pw (-53))
+       else (if rnd a.natAbs = 2 ^ 53 then (1 : Nat) * pw (-1) else (rnd a.natAbs : Rat) * pw (-53))) := by
+  have hn : 0 < a.natAbs := by omega
+  generalize hN : a.natAbs = n at *
+  have hb : numBits (Long.ofInt a) = Nat.log2 n + 1 := by
+    rw [numBits_spec, hN]; unfold bitLength; simp; omega
+  have hlen : (Long.ofInt a).ds.length ≠ 0 := by
+    simp only [Long.ofInt, hN, length_digitsOf]
+    intro h; have := (digitsOf_eq_nil (V := n)).1 (by rw [← length_digitsOf] at h; exact List.eq_nil_of_length_eq_zero h); omega
+  have hds : (Long.ofInt a).ds = digitsOf n := by simp [Long.ofInt, hN]
+  have hneg : (Long.ofInt a).neg = decide (a < 0) := rfl
+  obtain ⟨hne, hx⟩ := frexpDigits_x0 hn
+  generalize hxs : frexpDigits (digitsOf n) (Nat.log2 n + 1) = xs at hne hx
+  obtain ⟨d, t, rfl⟩ : ∃ d t, xs = d :: t := by
+    cases xs with
+    | nil => exact absurd rfl hne
+    | cons d t => exact ⟨d, t, rfl⟩
+  have hX : val (frexpRound (d :: t)) = 4 * rnd n := by
+    rw [frexpRound_val, hx, x0_round]; rfl
+  obtain ⟨hR1, hR2⟩ := rnd_bounds hn
+  have hok : OkV (val (frexpRound (d :: t))) := by right; rw [hX]; omega
+  have hdx := digitsToDouble_hasVal (by simp [frexpRound]) hok
+  rw [hX] at hdx
+  have hdiv : HasVal (F64.div (digitsToDouble (frexpRound (d :: t))) (F64.mul lit4 exp2MantDig))
+      ((rnd n : Rat) * pw (-53)) := by
+    rw [← rat_scale]
+    by_cases hc : rnd n = 2 ^ 53
+    · exact div_hasVal hdx scale_hasVal (by simp) (N := 2 ^ 52) (e := -52) (by decide) (by decide)
+        (by decide) (by rw [rat_scale, hc, show (-52 : Int) = 1 + -53 from rfl, pw_add]; simp; grind)
+    · exact div_hasVal hdx scale_hasVal (by simp) (N := rnd n) (e := -53) (by omega) (by decide)
+        (by decide) (rat_scale _)
+  have heq := eq_hasVal hdiv one_hasVal
+  unfold frexp
+  have hlen' : ¬ (digitsOf n).length = 0 := by rw [← hds]; exact hlen
+  simp only [hb, hds, hlen', ↓reduceIte, hxs, heq, hneg]
+  by_cases hc : rnd n = 2 ^ 53
+  · have h1 : decide ((rnd n : Rat) * pw (-53) = 1) = true := by simp [(rat_one_iff _).2 hc]
+    rw [h1]
+    simp only [↓reduceIte, hc]
+    refine ⟨by first | trivial | omega, ?_⟩
+    by_cases hs : a < 0
+    · simp only [hs, decide_true, ↓reduceIte]; exact neg_hasVal half_hasVal
+    · simp only [hs, decide_false, ↓reduceIte, Bool.false_eq_true]; exact half_hasVal
+  · have h1 : decide ((rnd n : Rat) * pw (-53) = 1) = false := by
+      simp only [decide_eq_false_iff_not]; exact fun h => hc ((rat_one_iff _).1 h)
+    rw [h1]
+    simp only [Bool.false_eq_true, ↓reduceIte, hc]
+    refine ⟨by first | trivial | rfl, ?_⟩
+    by_cases hs : a < 0
+    · simp only [hs, decide_true, ↓reduceIte]; exact neg_hasVal hdiv
+    · simp only [hs, decide_false, ↓reduceIte, Bool.false_eq_true]; exact hdiv
+
 end PyLean.LongObj.FloatConv
