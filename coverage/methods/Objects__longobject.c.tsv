@@ -129,7 +129,7 @@ Objects/longobject.c	5699	5708	long_and	long_and(PyObject *a, PyObject *b)	model
 Objects/longobject.c	5711	5720	long_xor	long_xor(PyObject *a, PyObject *b)	modelled	longobj-binary-methods	
 Objects/longobject.c	5723	5732	long_or	long_or(PyObject *a, PyObject *b)	modelled	longobj-binary-methods	
 Objects/longobject.c	5735	5743	long_long	long_long(PyObject *v)	modelled	longobj-int-identity	
-Objects/longobject.c	5746	5951	_PyLong_GCD	_PyLong_GCD(PyObject *aarg, PyObject *barg)	todo		awaiting re-review: longobj-gcd-digits (citation fix after review 99bcff8f: :5810-5821, :5838-5841, :5880-5897, :5932-5936)
+Objects/longobject.c	5746	5951	_PyLong_GCD	_PyLong_GCD(PyObject *aarg, PyObject *barg)	modelled	longobj-gcd-digits	
 Objects/longobject.c	5954	5961	long_float	long_float(PyObject *v)	modelled	longobj-as-double-rounds	
 Objects/longobject.c	5975	6018	long_new_impl	long_new_impl(PyTypeObject *type, PyObject *x, PyObject *obase) /*[clinic end generated code: output=e47cfe777ab0f24c input=81c98f418af9eb6f]*/	modelled	longobj-int-new	
 Objects/longobject.c	6026	6059	long_subtype_new	long_subtype_new(PyTypeObject *type, PyObject *x, PyObject *obase)	modelled	longobj-subtype-new	
