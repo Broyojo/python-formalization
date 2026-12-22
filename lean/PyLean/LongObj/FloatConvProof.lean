@@ -1026,7 +1026,7 @@ def entriesFloat : List Entry := [
     statement := "a / b is the correctly rounded quotient, and raises OverflowError exactly when that rounds to infinity."
     source := "comment at longobject.c:4601", status := .open
     prop := ``TrueDivideRounds
-    notes := "LongFloat.trueDivide mirrors the body on Cplx.Dbl and is difftested; open: the correct-rounding proof (the subnormal shift, the inexact flag and the extra_bits rounding) is not done, and the model still ends on Dbl.roundQ rather than F64 ldexp." }
+    notes := "FloatConv.trueDivideF mirrors longobject.c:4607-4861 on Binary64.F64 (fast path :4728-4739, the diff and shift checks :4741-4758, tdShift :4760-4801, the x_divrem / inplace_divrem1 step, extra_bits rounding :4825-4838, the overflow test :4845-4847 and ldexp :4848); difftest true_div agrees 3 seeds x 17000. Open: the theorem that it equals ofRat (a/b) with OverflowError exactly when that rounds past DBL_MAX is not proven (needs the subnormal shift, the inexact sticky bit and the extra_bits half-even rounding reduced to Binary64.roundInt, as frexp_spec does for _PyLong_Frexp); TrueDivideRounds still states it over the older Cplx.Dbl mirror." }
 ]
 
 end PyLean.LongObj

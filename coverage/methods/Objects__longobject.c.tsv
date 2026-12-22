@@ -105,7 +105,7 @@ Objects/longobject.c	4423	4457	pylong_int_divmod	pylong_int_divmod(PyLongObject 
 Objects/longobject.c	4482	4553	l_divmod	l_divmod(PyLongObject *v, PyLongObject *w, PyLongObject **pdiv, PyLongObject **pmod)	modelled	mathint-divmod-floor	
 Objects/longobject.c	4560	4583	l_mod	l_mod(PyLongObject *v, PyLongObject *w, PyLongObject **pmod)	modelled	longobj-division-floor,longobj-binary-methods	
 Objects/longobject.c	4586	4599	long_div	long_div(PyObject *a, PyObject *b)	modelled	longobj-binary-methods	
-Objects/longobject.c	4607	4861	long_true_divide	long_true_divide(PyObject *v, PyObject *w)	todo		todo: LongFloat.trueDivide mirrors the body on Cplx.Dbl but its entry longobj-true-divide-rounds is open; the correct-rounding proof (2**-1074 subnormals, the DBL_MANT_DIG+2 extraction and half-even fix-up) is not done.
+Objects/longobject.c	4607	4861	long_true_divide	long_true_divide(PyObject *v, PyObject *w)	todo		todo: FloatConv.trueDivideF mirrors the 3.15.2 body on Binary64.F64 and is difftested (true_div 3 seeds), but its entry longobj-true-divide-rounds is open: the correct-rounding proof (2**-1074 subnormals, the inexact flag and the extra_bits half-even fix-up) is not done.
 Objects/longobject.c	4864	4873	long_mod	long_mod(PyObject *a, PyObject *b)	modelled	longobj-binary-methods	
 Objects/longobject.c	4876	4885	long_divmod	long_divmod(PyObject *a, PyObject *b)	modelled	longobj-binary-methods	
 Objects/longobject.c	4909	4965	long_invmod	long_invmod(PyLongObject *a, PyLongObject *n)	modelled	mathint-pow-neg-exp-inverse	
