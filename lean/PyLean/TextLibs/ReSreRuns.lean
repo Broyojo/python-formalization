@@ -305,9 +305,9 @@ theorem split_eq {eng : Eng} {p : PatO} {o : SObj} {maxsplit : IArg} {m : Int} {
 matches `ms` the engine finds while `!maxsplit || n < maxsplit` (`:1101`), each search from the
 reset state (`:1103-1107`) and the next from the end of the last, with `must_advance` after an
 empty one (`:1141-1143`): when the loop then ends (`maxsplit` reached, or a search that finds
-nothing, `:1109-1114`), the list is, for each match in order, the segment from the end of the
+nothing, `:1111-1113`), the list is, for each match in order, the segment from the end of the
 previous match (from 0 for the first) to its start, then its groups (`None` for an unset one), and
-finally the rest of the subject from the end of the last match to `endpos` (`:1147-1155`, even when
+finally the rest of the subject from the end of the last match to `endpos` (`:1147-1156`, even when
 empty); an engine exception or negative status at the next search comes after those slices'
 errors. The engine is assumed `Forward`. Previous statement (`SplitSpec`): the argument order, the
 errors of the first search, the negative-`maxsplit` and no-match results (the subject itself for an
@@ -426,7 +426,7 @@ theorem subn_eq {eng : Eng} {ct : SObj → Py CTOut} {p : PatO} {repl : Repl} {o
 (`:1228-1420`) over the matches `ms` the engine finds while `!count || n < count` (`:1304`), each
 search from the reset state (`:1306-1310`) and the next from the end of the last, with
 `must_advance` after an empty one (`:1367-1369`): when the loop then ends (`count` reached, or a
-search that finds nothing, `:1312-1317`), the result is the concatenation (`PyUnicode_Join` /
+search that finds nothing, `:1314-1316`), the result is the concatenation (`PyUnicode_Join` /
 `PyBytes_Join` with the empty slice as joiner, the joiner itself when there is nothing) of, per
 match in order, the segment of the subject from the end of the previous match (from 0) to its start
 when not empty, and the replacement: the literal `repl` itself, the template expanded on the match
