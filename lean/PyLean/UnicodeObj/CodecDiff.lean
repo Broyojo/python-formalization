@@ -6,6 +6,7 @@ import PyLean.UnicodeObj.CodecCallback
 import PyLean.UnicodeObj.CodecWideEnc
 import PyLean.UnicodeObj.ObjectAscii
 import PyLean.UnicodeObj.ObjectEscape
+import PyLean.UnicodeObj.EscFail
 
 /-! Difftest handler for the codecs slice (`fn` names start with `codec_`). -/
 
@@ -209,6 +210,18 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "codec_esc_warn" =>
     return encPy encPair (unicodeEscapeStateful (← getSeq j "b") (← getDHX j) (fun _ => none)
       (← getBool j "final") (← getBool j "warn") cbFuel)
+  | "codec_esc_fail" =>
+    let b ← getSeq j "b"
+    let H ← getDHX j
+    let final ← getBool j "final"
+    match ← getStr j "codec" with
+    | "unicode_escape" =>
+      let names ← getNames j
+      let db : Option (List Nat → Option Nat) :=
+        if (← getBool j "capi") then some (fun n => names.lookup n) else none
+      return encPy encPair (EscFail.unicodeEscapeDecodeDb b H db final cbFuel)
+    | "raw_unicode_escape" => return encPy encPair (rawEscapeDecodeX b H final cbFuel)
+    | c => throw s!"bad codec {c}"
   | "codec_esc_internal" =>
     let final ← getBool j "final"
     let enc (r : Str × Nat × EscInfo) : Json :=

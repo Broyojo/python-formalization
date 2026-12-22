@@ -62,8 +62,9 @@ theorem unicodeEscapeFailsAt_proven : UnicodeEscapeFailsAt := by
   simp only [decodeDriverX, hs, handlerStep, decodeHandlerCall, Nat.zero_add, unicodeEscapeEncode]
 
 /-- What each escape does when it cannot be read: the spans and reasons of
-unicodeobject.c:6696-6831. The span of a failed hex escape stops at the first byte that is not a hex
-digit, so a handler that resumes there reads that byte again. `hexValue d = none` is what makes it
+unicodeobject.c:6591-6594, 6640-6679, 6686-6724 and 6739-6754 (CPython 3.15.2). The span of a
+failed hex escape stops at the first byte that is not a hex digit, so a handler that resumes there
+reads that byte again. `hexValue d = none` is what makes it
 fail. In the `consumed` form an incomplete escape stops instead, which `Chunked` covers. -/
 def UnicodeEscapeFailures : Prop :=
   ∀ (names : List Nat → Option Nat) (c : Bool) (r : List Nat) (d : Nat),

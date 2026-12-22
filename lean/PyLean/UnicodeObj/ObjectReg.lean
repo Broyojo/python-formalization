@@ -13,6 +13,7 @@ import PyLean.UnicodeObj.EscDoc
 import PyLean.UnicodeObj.RawDecDoc
 import PyLean.UnicodeObj.RawEncDoc
 import PyLean.UnicodeObj.NameCapi
+import PyLean.UnicodeObj.EscFail
 
 /-! Registry entries of the object slice. -/
 
@@ -53,6 +54,36 @@ def objectEntries : List Entry := [
     statement := "Each form of unicode_escape that cannot be read fails with its own reason and span: truncated \\x, \\u and \\U, a backslash at the end, a malformed or unknown \\N, and a value above U+10FFFF."
     source := "unicodeobject.c:6589-6594, 6640-6680, 6686-6724 and 6739-6753"
     status := .proven, prop := ``UnicodeEscapeFailures, thm := some ``unicodeEscapeFailures_proven },
+  { id := "unicodeobj-escape-bad-at", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["_PyUnicode_DecodeUnicodeEscapeInternal2"]
+    statement := "For every byte string that is documented unicode_escape text p followed by an escape that cannot be read, every name database and final or not, the decode with errors='strict' raises UnicodeDecodeError with that escape's reason and span measured from len(p), and any handler is called with that reason and span after the text of p and the decode goes on where it says. Malformed escapes, as a relation over the bytes: \\x, \\u, \\U with a non-hex byte after any number of hex digits short of 2/4/8 (span ends at that byte); the same cut short by the end of the input when final (span to the end); \\U with eight digits of any value above U+10FFFF ('illegal Unicode character', 10 bytes); a final lone backslash ('\\ at end of string'); \\N at the end when final, \\N before anything but '{', \\N{ with no '}' when final (span to the end), \\N{} ('malformed \\N character escape'); \\N{name} with a nonempty name of any length the database does not know ('unknown Unicode character name', 4 + len(name))."
+    source := "unicodeobject.c:6589-6594, 6640-6679, 6686-6724 and 6739-6754"
+    status := .proven, prop := ``EscFail.UnicodeEscapeBadAt, thm := some ``EscFail.unicodeEscapeBadAt_proven
+    notes := "Answers the review (failures pinned only by examples). UEBad is stated over the bytes, independent of stepUnicodeEscape: hex digits by HexDigit, values by HexVal, names up to the first '}'. The prefix p is any DocDec text (unicodeobj-escape-decode-doc), so the position is in the whole input. Wrong functions rejected: a hex escape whose span always ends at 2 (b'\\x4g' must end at 3); failing only at the first digit position; accepting \\U00110000 or \\U7fffffff or \\UFFFFFFFF; treating an unknown name of length > 1 as malformed or with the wrong span; reporting \\N{abc at end with span 3; passing a non-final bad digit as kept back. Difftest unicodeobj_diff.py (UO_SLICE=escape) checks every digit position, every hex digit class, octal 6, \\x4g, \\U7fffffff, final and not, all standard handlers. Scope: names longer than INT_MAX bytes (the namelen <= INT_MAX test) are not modelled." },
+  { id := "unicodeobj-escape-keep-back", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["_PyUnicode_DecodeUnicodeEscapeInternal2"]
+    statement := "For every byte string that is documented unicode_escape text p followed by an escape cut short by the end of the input (a lone backslash, \\x/\\u/\\U with fewer hex digits than it needs, \\N, \\N{ with no '}'), every handler and every name database, a non-final decode returns the text of p and consumed = len(p): the whole partial escape, and nothing before it, is left for the next call; the stateful decoder returns the same when warnings are not errors. With final the same inputs fail (unicodeobj-escape-bad-at)."
+    source := "unicodeobject.c:6591-6594, 6657-6658, 6697-6698, 6706-6707 and 6739-6743"
+    status := .proven, prop := ``EscFail.UnicodeEscapeKeepBack, thm := some ``EscFail.unicodeEscapeKeepBack_proven
+    notes := "Answers the review (the non-final keep-back was in no theorem). Wrong functions rejected: consuming the partial escape (consumed = len(b)); raising at a partial escape when not final; keeping back only the last byte; dropping the text before the escape. Difftest: codecs.unicode_escape_decode(b, errors, False) at every truncation point of escapes." },
+  { id := "unicodeobj-escape-no-name-db", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["_PyUnicode_DecodeUnicodeEscapeInternal2"]
+    statement := "When _PyUnicode_GetNameCAPI returns NULL, for every byte string that is documented text with no \\N escape followed by \\N and anything (also \\N as the last two bytes), every handler and final or not, unicode_escape decoding raises UnicodeError('\\N escapes not supported (can't load unicodedata module)') without calling the handler; with the database loaded the decoder is unicodeEscapeDecodeX."
+    source := "unicodeobject.c:6686-6694"
+    status := .proven, prop := ``EscFail.UnicodeEscapeNoNameDb, thm := some ``EscFail.unicodeEscapeNoNameDb_proven
+    notes := "Wrong functions rejected: passing the failure to the error handler (errors='ignore' would then succeed); keeping \\N back at the end of a non-final input before looking up the database; failing only for \\N{. Difftest: a subprocess with sys.modules['unicodedata'] = None set before the first \\N decode." },
+  { id := "unicodeobj-raw-escape-bad-at", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["_PyUnicode_DecodeRawUnicodeEscapeStateful"]
+    statement := "For every byte string that is documented raw_unicode_escape text p followed by an escape that cannot be read, final or not, errors='strict' raises UnicodeDecodeError with that escape's reason and span from len(p), and any handler is called with them after the text of p: \\u or \\U with a non-hex byte after any number of hex digits short of 4/8 (span to that byte), the same cut short by the end when final (span to the end), and \\U with eight digits of any value above U+10FFFF ('\\Uxxxxxxxx out of range', 10 bytes)."
+    source := "unicodeobject.c:6987-6993, 7000-7024 and 7034-7043"
+    status := .proven, prop := ``EscFail.RawEscapeBadAt, thm := some ``EscFail.rawEscapeBadAt_proven
+    notes := "Answers the review. RawBad is stated over the bytes with HexDigit/HexVal; the prefix is any RawDoc text. Wrong functions rejected: a span always ending at 2 (b'\\u12g' must end at 4); accepting \\U00110000 or \\UFFFFFFFF; reading \\U with 4 digits; failing on a truncated \\u when not final at a bad digit only. Difftest unicodeobj_diff.py (UO_SLICE=escape)." },
+  { id := "unicodeobj-raw-escape-keep-back", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["_PyUnicode_DecodeRawUnicodeEscapeStateful"]
+    statement := "For every byte string that is documented raw_unicode_escape text p followed by a lone backslash or \\u/\\U with fewer hex digits than it needs at the end of the input, and every handler, a non-final decode returns the text of p and consumed = len(p), the partial escape left for the next call. With final a lone backslash is itself (unicodeobj-raw-escape-decode-doc) and a short hex form fails (unicodeobj-raw-escape-bad-at)."
+    source := "unicodeobject.c:6971-6983, 7004-7005 and 7029-7033"
+    status := .proven, prop := ``EscFail.RawEscapeKeepBack, thm := some ``EscFail.rawEscapeKeepBack_proven
+    notes := "Answers the review (b'a\\\\' -> ('a\\\\', 2) with final=False passed). Wrong functions rejected: writing the trailing backslash when not final; consuming a partial \\u12; raising at it. Difftest: codecs.raw_unicode_escape_decode(b, errors, False) at every truncation point." },
   { id := "unicodeobj-raw-escape-fails-at", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_PyUnicode_DecodeRawUnicodeEscapeStateful", "PyUnicode_DecodeRawUnicodeEscape"]
     statement := "A strict raw_unicode_escape decode raises at the first escape that fails, with that escape's span and reason measured in the whole input."

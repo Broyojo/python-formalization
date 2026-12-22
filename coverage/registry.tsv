@@ -2856,6 +2856,11 @@ unicodeobj-name-capi	proven	Objects/unicodeobject.c	_PyUnicode_GetNameCAPI
 unicodeobj-escape-clean	proven	Objects/unicodeobject.c	_PyUnicode_DecodeUnicodeEscapeStateful,PyUnicode_AsUnicodeEscapeString
 unicodeobj-escape-fails-at	proven	Objects/unicodeobject.c	_PyUnicode_DecodeUnicodeEscapeInternal2
 unicodeobj-escape-failures	proven	Objects/unicodeobject.c	_PyUnicode_DecodeUnicodeEscapeInternal2
+unicodeobj-escape-bad-at	proven	Objects/unicodeobject.c	_PyUnicode_DecodeUnicodeEscapeInternal2
+unicodeobj-escape-keep-back	proven	Objects/unicodeobject.c	_PyUnicode_DecodeUnicodeEscapeInternal2
+unicodeobj-escape-no-name-db	proven	Objects/unicodeobject.c	_PyUnicode_DecodeUnicodeEscapeInternal2
+unicodeobj-raw-escape-bad-at	proven	Objects/unicodeobject.c	_PyUnicode_DecodeRawUnicodeEscapeStateful
+unicodeobj-raw-escape-keep-back	proven	Objects/unicodeobject.c	_PyUnicode_DecodeRawUnicodeEscapeStateful
 unicodeobj-raw-escape-fails-at	proven	Objects/unicodeobject.c	_PyUnicode_DecodeRawUnicodeEscapeStateful,PyUnicode_DecodeRawUnicodeEscape
 unicodeobj-raw-escape-failures	proven	Objects/unicodeobject.c	_PyUnicode_DecodeRawUnicodeEscapeStateful
 unicodeobj-raw-escape-decode-doc	proven	Objects/unicodeobject.c	_PyUnicode_DecodeRawUnicodeEscapeStateful,PyUnicode_DecodeRawUnicodeEscape

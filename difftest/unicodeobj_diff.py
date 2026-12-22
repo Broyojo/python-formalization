@@ -1672,6 +1672,107 @@ def run_codec_raw_decode(c):
     return [cps_of(s), n]
 
 
+# ---- escape failures and keep-back (fn codec_esc_fail, slice "escape") ----
+# Every hex form with a bad byte at each digit position, every digit class (3, 9, b, d, B-E
+# especially), \U values above U+10FFFF up to 0xffffffff, octal 6, unknown names of many lengths,
+# the input cut at every point, final and not, and \N with unicodedata unimportable.
+
+ESC_HEX = b"0123456789abcdefABCDEF"
+ESC_HEX_HOT = b"39bdBCDE"
+ESC_BAD = list(b"gGzZ/:@`\\ xuU{}N") + [0xff, 0x00, 0x80]
+ESC_UNKNOWN = [b"X", b"NOPE", b"SNOWMAN2", b"LATIN SMALL LETTER QQ", b"A" * 41, b"latin small letter a b",
+               b"\xff", b"{", b"\\N", b"CJK UNIFIED IDEOGRAPH-110000", b"HANGUL SYLLABLE GAGA"]
+ESC_KNOWN = [b"SNOWMAN", b"LATIN SMALL LETTER A", b"latin small letter a", b"BULLET", b"LF",
+             b"CJK UNIFIED IDEOGRAPH-4E00", b"HANGUL SYLLABLE GA", b"GRINNING FACE"]
+
+
+def esc_hex_digit(rng):
+    return rng.choice(ESC_HEX_HOT if rng.random() < 0.5 else ESC_HEX)
+
+
+def esc_piece(rng, codec):
+    forms = [(b"x", 2), (b"u", 4), (b"U", 8)] if codec == "unicode_escape" else [(b"u", 4), (b"U", 8)]
+    r = rng.random()
+    if r < 0.5:
+        e, n = rng.choice(forms)
+        digits = [esc_hex_digit(rng) for _ in range(n)]
+        if e == b"U" and rng.random() < 0.5:
+            v = rng.choice([0x10ffff, 0x110000, 0x7fffffff, 0xffffffff, 0x10fffe, 0x1f600, 0x80000000,
+                            rng.randrange(0x110000, 1 << 32), rng.randrange(0, 0x110000)])
+            digits = list((("%08x" if rng.random() < 0.5 else "%08X") % v).encode())
+        if rng.random() < 0.45:
+            digits[rng.randrange(n)] = rng.choice(ESC_BAD)
+        return b"\\" + e + bytes(digits)
+    if codec == "raw_unicode_escape":
+        return rng.choice([b"a", b"\\", b"\\\\", b"\\x", b"\xff", b"\\q", b"\\u0041", b"\\u12g", b"\\U7fffffff"])
+    if r < 0.62:
+        return rng.choice([b"\\6", b"\\66", b"\\666", b"\\8", b"\\7", b"\\0", b"\\377", b"\\400", b"\\1234"])
+    if r < 0.88:
+        k = rng.random()
+        if k < 0.3:
+            return rng.choice([b"\\N", b"\\N{", b"\\Nx", b"\\N{}", b"\\N}", b"\\N{abc"])
+        name = rng.choice(ESC_UNKNOWN if k < 0.7 else ESC_KNOWN)
+        return b"\\N{" + name + b"}"
+    return rng.choice([b"\\x4g", b"\\U7fffffff", b"a", b"\\", b"\\\n", b"\\q", b"\xff", b"\\\\", b"\\x41"])
+
+
+@gen("escape", 6)
+def gen_esc_fail(rng):
+    codec = rng.choice(["unicode_escape", "raw_unicode_escape"])
+    b = b"".join(esc_piece(rng, codec) for _ in range(rng.randint(1, 3)))
+    if rng.random() < 0.5:
+        b = b[:rng.randint(0, len(b))]  # every truncation point
+    c = {"mod": "unicodeobj", "fn": "codec_esc_fail", "codec": codec, "b": list(b),
+         "handler": rng.choice(DEC_HANDLERS), "final": rng.random() < 0.5, "capi": True}
+    if codec == "unicode_escape":
+        c["names"] = name_table(b)
+        if rng.random() < 0.1:
+            c["capi"] = False
+    return c
+
+
+NOCAPI_SCRIPT = r"""
+import codecs, json, sys, warnings
+sys.modules["unicodedata"] = None
+b, errors, final = json.loads(sys.stdin.read())
+warnings.simplefilter("ignore")
+try:
+    s, n = codecs.unicode_escape_decode(bytes(b), errors, final)
+    print(json.dumps({"ok": [[ord(ch) for ch in s], n]}))
+except Exception as e:
+    print(json.dumps({"exc": type(e).__name__, "msg": str(e)}))
+"""
+
+
+def esc_nocapi(b, errors, final):
+    """unicode_escape in a fresh interpreter where `import unicodedata` fails."""
+    import json
+    import subprocess
+    out = subprocess.run([sys.executable, "-I", "-c", NOCAPI_SCRIPT],
+                         input=json.dumps([list(b), errors, final]), capture_output=True, text=True,
+                         check=True).stdout
+    r = json.loads(out)
+    if "exc" in r:
+        raise type(r["exc"], (Exception,), {})(r["msg"])
+    return r["ok"]
+
+
+@run("codec_esc_fail")
+def run_codec_esc_fail(c):
+    import codecs
+    import warnings
+    b, errors, final = bytes(c["b"]), c["handler"], c["final"]
+    if c["codec"] == "raw_unicode_escape":
+        s, n = codecs.raw_unicode_escape_decode(b, errors, final)
+        return [cps_of(s), n]
+    if not c["capi"]:
+        return esc_nocapi(b, errors, final)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        s, n = codecs.unicode_escape_decode(b, errors, final)
+    return [cps_of(s), n]
+
+
 @run("codec_ue_encode")
 def run_codec_ue_encode(c):
     return list(s_of(c["s"]).encode("unicode_escape"))
