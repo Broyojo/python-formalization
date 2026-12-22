@@ -2,6 +2,7 @@ import PyLean.Registry
 import PyLean.UnicodeObj.Utf8Ex
 import PyLean.UnicodeObj.Utf8Count
 import PyLean.UnicodeObj.WideWrap
+import PyLean.UnicodeObj.CharmapNone
 
 /-! Registry entries for `_Py_DecodeUTF8Ex`, `_Py_DecodeUTF8_surrogateescape`,
 `utf8_count_codepoints`, `ctz` (Utf8Ex.lean, Utf8Count.lean) and the `PyUnicode_DecodeUTF16`/`32`
@@ -50,7 +51,13 @@ def utf8ExEntries : List Entry := [
     statement := "PyUnicode_DecodeUTF32(s, size, errors, &byteorder), for every input, byte order and handler: *byteorder becomes -1 after FF FE 00 00 and 1 after 00 00 FE FF when it was 0 and keeps its value otherwise; the result is the longest prefix after the BOM that is UTF-32 of scalar values when nothing is left, and otherwise the handler is called once as the final decoder does ('code point in surrogate code point range(0xd800, 0xe000)', 'code point not in range(0x110000)', 'truncated data' for 1 to 3 bytes at the end) and decoding resumes where it says; with strict that is UnicodeDecodeError('utf-32-le' or 'utf-32-be', s, start, end, reason)."
     source := "C API docs: PyUnicode_DecodeUTF32; The Unicode Standard §3.9 D90; unicodeobject.c:5851-5857, :5880-5899"
     status := .proven, prop := ``DecodeUtf32Wrapper, thm := some ``decodeUtf32Wrapper_proven
-    notes := "Wrong functions rejected as for the UTF-16 wrapper: non-final decoding (b'A\\x00\\x00\\x00B' would return 'A' instead of raising 'truncated data'), *byteorder not written back after a BOM, written when it was nonzero, the BOM kept in the text. Difftest fn wide_dec through _testlimitedcapi.unicode_decodeutf32, 100% on 3 seeds." }
+    notes := "Wrong functions rejected as for the UTF-16 wrapper: non-final decoding (b'A\\x00\\x00\\x00B' would return 'A' instead of raising 'truncated data'), *byteorder not written back after a BOM, written when it was nonzero, the BOM kept in the text. Difftest fn wide_dec through _testlimitedcapi.unicode_decodeutf32, 100% on 3 seeds." },
+  { id := "unicodeobj-codec-charmap-none-latin1", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["PyUnicode_DecodeCharmap", "_PyUnicode_EncodeCharmap"]
+    statement := "With mapping None (NULL): codecs.charmap_decode(b, errors, None) returns the str whose code points are the bytes, for every handler (MemoryError only when PyUnicode_New refuses the size); codecs.charmap_encode(s, errors, None) is exactly s.encode('latin-1', errors) for every str and every handler (standard, missing, or a callback that raises, returns junk or any position), though it calls unicode_encode_ucs1(s, errors, 256) directly and skips _PyUnicode_AsLatin1String's fast path."
+    source := "codecs docs: charmap_decode/charmap_encode with mapping None means Latin-1; unicodeobject.c:8486-8488, :8982-8984; twin: _PyUnicode_AsLatin1String"
+    status := .proven, prop := ``CharmapNoneLatin1, thm := some ``charmapNoneLatin1_proven
+    notes := "Answers the review of both rows (the NULL branch was mirrored but stated by no theorem). Wrong functions rejected on 3.15.2 (difftest) and by the theorem: refusing None with TypeError; decoding or encoding as ASCII (b'\\xe9' must give '\\xe9'); encoding with the strict handler whatever errors says ('\\u0100' with 'replace' gives b'?'); naming the encoding 'charmap' in the UnicodeEncodeError (it is 'latin-1'). Difftest fns cnone_dec/cnone_enc in difftest/unicodeobj_cdecode_diff.py, standard, missing and scripted handlers, 100% on 3 seeds x 17000 (mixed)." }
 ]
 
 end PyLean.UnicodeObj

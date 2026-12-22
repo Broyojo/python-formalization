@@ -125,15 +125,49 @@ def gen_wide(rng):
     return c
 
 
+def gen_cm_none(rng):
+    """codecs.charmap_decode/encode with mapping None: the NULL branches (Latin-1)."""
+    if rng.random() < 0.5:
+        b = [rng.choice([0, 0x41, 0x7f, 0x80, 0xa0, 0xff, rng.randint(0, 255)]) for _ in range(rng.randint(0, 6))]
+        return {"mod": "unicodeobj", "fn": "cnone_dec", "b": b,
+                "errors": rng.choice(["strict", "ignore", "replace", "surrogateescape"])}
+    s = [rng.choice([0x41, 0x7f, 0x80, 0xe9, 0xff, 0x100, 0x20ac, 0xd800, 0xdc80, 0xdcff, 0x1f600])
+         for _ in range(rng.randint(0, 6))]
+    c = {"mod": "unicodeobj", "fn": "cnone_enc", "s": s}
+    r = rng.random()
+    if r < 0.6:
+        c["errors"] = rng.choice(["strict", "ignore", "replace", "surrogateescape", "surrogatepass",
+                                  "backslashreplace", "xmlcharrefreplace"])
+    elif r < 0.97:
+        c["script"] = [U.gen_enc_step(rng) for _ in range(rng.randint(1, 5))]
+    else:
+        c["missing"] = True
+    return c
+
+
 def gen_case(rng):
     r = rng.random()
-    return gen_ex(rng) if r < 0.6 else gen_count(rng) if r < 0.7 else gen_wide(rng)
+    return (gen_ex(rng) if r < 0.5 else gen_count(rng) if r < 0.6 else gen_wide(rng) if r < 0.8
+            else gen_cm_none(rng))
 
 
 def run_python(case):
-    b = bytes(case["b"])
+    b = bytes(case.get("b", []))
     if case["fn"] == "u8x_ex":
         return common.py_result(lambda: [ord(c) for c in DEC(b, 0, case["errors"])])
+    if case["fn"] == "cnone_dec":
+        return common.py_result(lambda: (lambda r: [[ord(c) for c in r[0]], r[1]])(
+            codecs.charmap_decode(b, case["errors"], None)))
+    if case["fn"] == "cnone_enc":
+        if "errors" in case:
+            errors = case["errors"]
+        elif case.get("missing"):
+            errors = "uo_nonesuch"
+        else:
+            codecs.register_error("uo_cb", U.enc_handler(case["script"]))
+            errors = "uo_cb"
+        return common.py_result(lambda: (lambda r: [list(r[0]), r[1]])(
+            codecs.charmap_encode(U.s_of(case["s"]), errors, None)))
     if case["fn"] == "wide_dec":
         if "handler" in case:
             errors = case["handler"]
