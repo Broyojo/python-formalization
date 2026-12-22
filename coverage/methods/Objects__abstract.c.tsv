@@ -7,7 +7,7 @@ Objects/abstract.c	76	79	PyObject_Length	PyObject_Length(PyObject *o)	excluded		
 Objects/abstract.c	83	86	_PyObject_HasLen	_PyObject_HasLen(PyObject *o) {	modelled	abstract-length-hint-exact	
 Objects/abstract.c	95	152	PyObject_LengthHint	PyObject_LengthHint(PyObject *o, Py_ssize_t defaultvalue)	modelled	abstract-length-hint-exact	
 Objects/abstract.c	155	206	PyObject_GetItem	PyObject_GetItem(PyObject *o, PyObject *key)	modelled	abstract-getitem-exact	
-Objects/abstract.c	209	225	PyMapping_GetOptionalItem	PyMapping_GetOptionalItem(PyObject *obj, PyObject *key, PyObject **result)	todo		awaiting re-review: abstract-mapping-getoptionalitem-exact
+Objects/abstract.c	209	225	PyMapping_GetOptionalItem	PyMapping_GetOptionalItem(PyObject *obj, PyObject *key, PyObject **result)	modelled	abstract-mapping-getoptionalitem-exact	
 Objects/abstract.c	228	233	_PyMapping_GetOptionalItem2	_PyMapping_GetOptionalItem2(PyObject *obj, PyObject *key, int *err)	excluded		no-behaviour: ABI repackaging wrapper (:228-233); stores PyMapping_GetOptionalItem's code in *err and returns its result, nothing else (modelled in abstract-mapping-getoptionalitem-exact)
 Objects/abstract.c	236	267	PyObject_SetItem	PyObject_SetItem(PyObject *o, PyObject *key, PyObject *value)	modelled	abstract-setitem-exact	
 Objects/abstract.c	270	301	PyObject_DelItem	PyObject_DelItem(PyObject *o, PyObject *key)	modelled	abstract-setitem-exact	
