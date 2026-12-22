@@ -25,7 +25,7 @@ def cdbl (n : Int) : F64 := F64.ofInt n
 def baseD : F64 := cdbl (2 ^ 30)
 
 /-- `dx = x_digits[--x_size]; while (x_size > 0) dx = dx * PyLong_BASE + x_digits[--x_size];`
-(longobject.c:3546-3548). `xs` is least significant digit first, as in memory. -/
+(longobject.c:3547-3549). `xs` is least significant digit first, as in memory. -/
 def digitsToDouble (xs : List Nat) : F64 :=
   match xs.reverse with
   | [] => F64.zero false
@@ -38,13 +38,13 @@ def exp2MantDig : F64 := F64.ofBits 0x4340000000000000
 /-- The literal `0.5`. -/
 def litHalf : F64 := F64.ofBits 0x3fe0000000000000
 
-/-- The left shift of `_PyLong_Frexp`, longobject.c:3500-3507: `shift_digits` zero digits,
+/-- The left shift of `_PyLong_Frexp`, longobject.c:3515-3523: `shift_digits` zero digits,
 `v_lshift` of `a` by `shift_bits`, then the carry `rem` on top. -/
 def frexpLeft (ds : List Nat) (sd sb : Nat) : List Nat :=
   let (r, rem) := vLshiftGo sb ds 0
   List.replicate sd 0 ++ r ++ [rem]
 
-/-- The right shift of `_PyLong_Frexp`, longobject.c:3509-3525: `v_rshift` of the digits from
+/-- The right shift of `_PyLong_Frexp`, longobject.c:3524-3542: `v_rshift` of the digits from
 `shift_digits` on by `shift_bits`, and the sticky bit: `x_digits[0] |= 1` when `rem` is
 non-zero or, failing that, when a digit below `shift_digits` is. -/
 def frexpRight (ds : List Nat) (sd sb : Nat) : List Nat :=
@@ -54,14 +54,14 @@ def frexpRight (ds : List Nat) (sd sb : Nat) : List Nat :=
   | d :: t => (if sticky then d ||| 1 else d) :: t
   | [] => []
 
-/-- Lines 3500-3525 of `_PyLong_Frexp`: the first `DBL_MANT_DIG + 2` bits of `a` in
-`x_digits[0:x_size]`, `shift_digits` and `shift_bits` computed as at :3501-3502 and
-:3510-3511. -/
+/-- Lines 3515-3542 of `_PyLong_Frexp`: the first `DBL_MANT_DIG + 2` bits of `a` in
+`x_digits[0:x_size]`, `shift_digits` and `shift_bits` computed as at :3516-3517 and
+:3525-3526. -/
 def frexpDigits (ds : List Nat) (aBits : Nat) : List Nat :=
   if aBits ≤ frexpBits then frexpLeft ds ((frexpBits - aBits) / 30) ((frexpBits - aBits) % 30)
   else frexpRight ds ((aBits - frexpBits) / 30) ((aBits - frexpBits) % 30)
 
-/-- `x_digits[0] += half_even_correction[x_digits[0] & 7];` (longobject.c:3545). -/
+/-- `x_digits[0] += half_even_correction[x_digits[0] & 7];` (longobject.c:3546). -/
 def frexpRound : List Nat → List Nat
   | d :: t => (((d : Int) + halfEvenCorrection (d &&& 7)).toNat) :: t
   | [] => []
@@ -83,7 +83,7 @@ inductive Arg where
   | notInt
   | int (v : Long)
 
-/-- `PyErr_BadInternalCall()` at longobject.c:3573. -/
+/-- `PyErr_BadInternalCall()` at longobject.c:3573 (`v == NULL`, :3572). -/
 def badCall : PyExc := .named "SystemError" "Objects/longobject.c:3573: bad argument to internal function"
 
 /-- `PyLong_AsDouble(v)`, longobject.c:3567-3596. -/
@@ -107,8 +107,8 @@ def longFloat (v : Long) : Py F64 :=
 /-- `(unsigned long)LONG_MAX + 1` converted to `double` (longobject.c:481). -/
 def intMax : F64 := cdbl (2 ^ 63)
 
-/-- The digit loop of `PyLong_FromDouble`, longobject.c:510-515, for `k` digits left: `bits =
-(digit)frac; ob_digit[i] = bits; frac -= (double)bits; frac = ldexp(frac, PyLong_SHIFT)`.
+/-- The digit loop of `PyLong_FromDouble`, longobject.c:511-516, for `k` digits left: `bits =
+(digit)frac; ob_digit[i] = bits; frac = frac - (double)bits; frac = ldexp(frac, PyLong_SHIFT)`.
 Returns the digits stored at indices `0 .. k-1`, least significant first. -/
 def fdLoop : Nat → F64 → List Nat
   | 0, _ => []
@@ -117,8 +117,9 @@ def fdLoop : Nat → F64 → List Nat
     let frac' := F64.ldexp (F64.sub frac (cdbl bits)) 30
     fdLoop k frac' ++ [bits]
 
-/-- Lines 506-516 of `PyLong_FromDouble`, for the non-negative `dval` left after :502-505:
-`frexp`, `ndig`, `long_alloc(ndig)`, the first `ldexp` and the digit loop. -/
+/-- Lines 504-516 of `PyLong_FromDouble`, for the non-negative `dval` left after :500-503:
+`frexp` (:504), `ndig` (:506), `long_alloc(ndig)` (:507-509), the first `ldexp` (:510) and the
+digit loop (:511-516). -/
 def fromDoubleMag (dval : F64) : Py Long :=
   let (frac, expo) := F64.frexp dval
   let ndig := ((expo - 1) / 30 + 1).toNat
