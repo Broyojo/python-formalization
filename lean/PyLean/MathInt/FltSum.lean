@@ -33,15 +33,16 @@ structure DoubleLength where
 
 /-- `dl_fast_sum`, mathmodule.c:95-103 (for `fabs(a) >= fabs(b)`). -/
 def dl_fast_sum (a b : F64) : DoubleLength :=
-  let x := F64.add a b
-  let y := F64.add (F64.sub a x) b
+  let x := x86Add a b
+  let y := x86Add (x86Sub a x) b
   ⟨x, y⟩
 
-/-- `dl_sum`, mathmodule.c:105-113. -/
+/-- `dl_sum`, mathmodule.c:105-113, with the platform's NaN rules (`x86Add`, `x86Sub`): an
+`inf - inf` inside is the default NaN with the sign bit set. -/
 def dl_sum (a b : F64) : DoubleLength :=
-  let x := F64.add a b
-  let z := F64.sub x a
-  let y := F64.add (F64.sub a (F64.sub x z)) (F64.sub b z)
+  let x := x86Add a b
+  let z := x86Sub x a
+  let y := x86Add (x86Sub a (x86Sub x z)) (x86Sub b z)
   ⟨x, y⟩
 
 /-- `dl_mul`, mathmodule.c:117-124, the version compiled without `UNRELIABLE_FMA`. -/

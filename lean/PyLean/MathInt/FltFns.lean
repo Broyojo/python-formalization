@@ -362,6 +362,13 @@ def x86Add (a b : F64) : F64 :=
   else if b.isNaN then quietNaN b
   else let r := F64.add a b; if r.isNaN then defaultNaN else r
 
+/-- C `a - b` on the platform: `F64.sub`, with the NaN rules above (a NaN `b` is returned
+quieted with its own sign, not negated). -/
+def x86Sub (a b : F64) : F64 :=
+  if a.isNaN then quietNaN a
+  else if b.isNaN then quietNaN b
+  else let r := F64.sub a b; if r.isNaN then defaultNaN else r
+
 /-- `math_degrees_impl`, mathmodule.c:2447-2452: `PyFloat_FromDouble(x * radToDeg)`. The
 clinic wrapper (clinic/mathmodule.c.h:610-630) converts `x`. -/
 def math_degrees (o : Arg) : Py F64 := do return x86Mul (← convDouble o) radToDeg

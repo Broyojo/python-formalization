@@ -39,7 +39,7 @@ product's error is a double (the exponents of the lowest set bits of `x` and `y`
 `-1074`) and `|hi| + 2|lo| + 4|x*y|` is below the overflow limit: the new `hi` is
 `fl(hi + fl(x*y))`, the new `hi` and `lo` are finite, and for two finite doubles `e1`, `e2`
 (the errors `r1.lo`, `r2.lo`) `new.hi + new.lo + e1 + e2 == hi + lo + x*y` exactly and
-`new.tiny == fl(fl(tiny + e1) + e2)`. -/
+`new.tiny == (tiny + e1) + e2` in C arithmetic. -/
 def TlFmaExact : Prop :=
   ∀ (x y : F64) (T : TripleLength), x.isFinite = true → y.isFinite = true →
     T.hi.isFinite = true → T.lo.isFinite = true →
@@ -50,7 +50,7 @@ def TlFmaExact : Prop :=
     ∃ e1 e2 : F64, e1.isFinite = true ∧ e2.isFinite = true ∧
       (tl_fma x y T).hi.toRat + (tl_fma x y T).lo.toRat + e1.toRat + e2.toRat =
         T.hi.toRat + T.lo.toRat + x.toRat * y.toRat ∧
-      (tl_fma x y T).tiny = F64.add (F64.add T.tiny e1) e2
+      (tl_fma x y T).tiny = x86Add (x86Add T.tiny e1) e2
 
 theorem tlFmaExact_proven : TlFmaExact := by
   intro x y T fx fy fh fl hk hb
@@ -75,13 +75,13 @@ theorem tlFmaExact_proven : TlFmaExact := by
   have hhi : (dl_mul x y).hi = F64.mul x y := rfl
   have fz' : (dl_mul x y).hi.isFinite = true := by rw [hhi]; exact fz
   -- `sm = dl_sum(total.hi, pr.hi)`
-  obtain ⟨_, fsm, fsml, vsm⟩ := dlSumExact_proven T.hi (dl_mul x y).hi fh fz'
+  obtain ⟨esm, fsm, fsml, vsm⟩ := dlSumExact_proven T.hi (dl_mul x y).hi fh fz'
     (by rw [hhi]; grind)
   -- `r1 = dl_sum(total.lo, pr.lo)`
-  obtain ⟨_, fr1, fr1l, vr1⟩ := dlSumExact_proven T.lo (dl_mul x y).lo fl fzz (by grind)
+  obtain ⟨er1, fr1, fr1l, vr1⟩ := dlSumExact_proven T.lo (dl_mul x y).lo fl fzz (by grind)
   -- bounds for `r2`
   have bsml : Rat.abs (dl_sum T.hi (dl_mul x y).hi).lo.toRat ≤ Rat.abs (F64.mul x y).toRat := by
-    have hs : (dl_sum T.hi (dl_mul x y).hi).hi = F64.add T.hi (dl_mul x y).hi := rfl
+    have hs : (dl_sum T.hi (dl_mul x y).hi).hi = F64.add T.hi (dl_mul x y).hi := esm
     obtain ⟨s1, s2⟩ := add_facts fh fz'
     have fS : (ofRat (T.hi.toRat + (dl_mul x y).hi.toRat)).isFinite = true := by
       rw [← s2, ← hs]; exact fsm
@@ -92,7 +92,7 @@ theorem tlFmaExact_proven : TlFmaExact := by
     rw [this, ← hhi]; exact eB
   have br1 : Rat.abs (dl_sum T.lo (dl_mul x y).lo).hi.toRat ≤
       2 * (Rat.abs T.lo.toRat + Rat.abs (x.toRat * y.toRat)) := by
-    have hs : (dl_sum T.lo (dl_mul x y).lo).hi = F64.add T.lo (dl_mul x y).lo := rfl
+    have hs : (dl_sum T.lo (dl_mul x y).lo).hi = F64.add T.lo (dl_mul x y).lo := er1
     obtain ⟨s1, s2⟩ := add_facts fl fzz
     have fS : (ofRat (T.lo.toRat + (dl_mul x y).lo.toRat)).isFinite = true := by
       rw [← s2, ← hs]; exact fr1
@@ -101,7 +101,7 @@ theorem tlFmaExact_proven : TlFmaExact := by
     rw [hs, s1]; grind
   obtain ⟨_, fr2, fr2l, vr2⟩ := dlSumExact_proven (dl_sum T.lo (dl_mul x y).lo).hi
     (dl_sum T.hi (dl_mul x y).hi).lo fr1 fsml (by grind)
-  refine ⟨rfl, fsm, fr2, (dl_sum T.lo (dl_mul x y).lo).lo, (dl_sum (dl_sum T.lo (dl_mul x y).lo).hi
+  refine ⟨esm, fsm, fr2, (dl_sum T.lo (dl_mul x y).lo).lo, (dl_sum (dl_sum T.lo (dl_mul x y).lo).hi
     (dl_sum T.hi (dl_mul x y).hi).lo).lo, fr1l, fr2l, ?_, rfl⟩
   simp only [tl_fma]
   rw [hhi] at hpr vsm
@@ -115,7 +115,7 @@ def TlToDExact : Prop :=
     Rat.abs T.lo.toRat + Rat.abs T.hi.toRat < overflowLimit →
     ∃ h l : F64, h = F64.add T.lo T.hi ∧ h.isFinite = true ∧ l.isFinite = true ∧
       h.toRat + l.toRat = T.hi.toRat + T.lo.toRat ∧
-      tl_to_d T = F64.add (F64.add T.tiny l) h
+      tl_to_d T = x86Add (x86Add T.tiny l) h
 
 theorem tlToDExact_proven : TlToDExact := by
   intro T fh fl hb
@@ -164,7 +164,7 @@ def SumprodFloatPath : Prop :=
       ∃ es : List F64, (∀ e ∈ es, e.isFinite = true) ∧
         (tlFold tl_zero xs ys).hi.toRat + (tlFold tl_zero xs ys).lo.toRat +
           (es.map (·.toRat)).sum = dotQ xs ys ∧
-        (tlFold tl_zero xs ys).tiny = es.foldl F64.add c0)
+        (tlFold tl_zero xs ys).tiny = es.foldl x86Add c0)
 
 theorem spFinish_flt (st : SpState) (hu : st.intUse = false) (hf : st.fltOn = true) :
     spFinish st = if st.fltUse then pyAddX st.total (.float (tl_to_d st.fltTotal)) else .ok st.total := by
@@ -200,12 +200,12 @@ theorem spLoop_flt : ∀ (xs ys : List F64) (st : SpState), xs.length = ys.lengt
 
 theorem tlCond_fold : ∀ (xs ys : List F64) (T : TripleLength) (es0 : List F64),
     T.hi.isFinite = true → T.lo.isFinite = true → (∀ e ∈ es0, e.isFinite = true) →
-    T.tiny = es0.foldl F64.add c0 → tlCond T xs ys →
+    T.tiny = es0.foldl x86Add c0 → tlCond T xs ys →
     (tlFold T xs ys).hi.isFinite = true ∧ (tlFold T xs ys).lo.isFinite = true ∧
       ∃ es : List F64, (∀ e ∈ es, e.isFinite = true) ∧
         (tlFold T xs ys).hi.toRat + (tlFold T xs ys).lo.toRat + (es.map (·.toRat)).sum =
           T.hi.toRat + T.lo.toRat + (es0.map (·.toRat)).sum + dotQ xs ys ∧
-        (tlFold T xs ys).tiny = es.foldl F64.add c0
+        (tlFold T xs ys).tiny = es.foldl x86Add c0
   | x :: xs, y :: ys, T, es0, fh, fl, fe, ht, ⟨⟨fx, fy, hk, hb⟩, hrest⟩ => by
     obtain ⟨_, fh', fl', e1, e2, f1, f2, v, vt⟩ := tlFmaExact_proven x y T fx fy fh fl hk hb
     have fe' : ∀ e ∈ es0 ++ [e1, e2], e.isFinite = true := by
@@ -215,7 +215,7 @@ theorem tlCond_fold : ∀ (xs ys : List F64) (T : TripleLength) (es0 : List F64)
       · rw [h]; exact f1
       · rw [h]; exact f2
       · exact absurd h (by simp)
-    have ht' : (tl_fma x y T).tiny = (es0 ++ [e1, e2]).foldl F64.add c0 := by
+    have ht' : (tl_fma x y T).tiny = (es0 ++ [e1, e2]).foldl x86Add c0 := by
       rw [vt, List.foldl_append, ← ht]; rfl
     obtain ⟨a, b, es, c, d, e⟩ := tlCond_fold xs ys (tl_fma x y T) (es0 ++ [e1, e2]) fh' fl' fe' ht' hrest
     refine ⟨a, b, es, c, ?_, e⟩

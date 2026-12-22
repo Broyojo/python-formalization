@@ -226,7 +226,11 @@ def gen_case(rng):
         fn = rng.choice(["remainder", "copysign", "atan2"])
         n = 2 if rng.random() < 0.95 else rng.choice([0, 1, 3])
         c["args"] = [gen_arg(rng) for _ in range(n)]
-        if fn == "remainder" and n == 2 and rng.random() < 0.5:
+        if fn == "remainder" and n == 2 and rng.random() < 0.15:
+            # the special values: y == 0, infinite x or y, NaNs
+            sp = [0.0, -0.0, math.inf, -math.inf, math.nan, 1.0, -2.5, MAXF, TINY]
+            c["args"] = [{"f": f2b(rng.choice(sp))}, {"f": f2b(rng.choice(sp))}]
+        elif fn == "remainder" and n == 2 and rng.random() < 0.5:
             # ties and near-ties: x = (k + 1/2) * y
             y = edge_float(rng)
             k = rng.choice([0, 1, 2, 3, 4, 5, 10, 11, rng.randrange(1 << 20)])
@@ -262,6 +266,11 @@ def gen_case(rng):
     elif r < 0.7:
         fn = "fsum"
         c["it"] = gen_it(rng, float_item, 10)
+        if rng.random() < 0.25:
+            # near the overflow threshold: intermediate overflow and the partials' growth
+            big = [MAXF, -MAXF, 3 * 2.0 ** 970, -3 * 2.0 ** 970, 2.0 ** 1023, -2.0 ** 1023,
+                   2.0 ** 970, 1.0, -1.0, 2.0 ** -1074, 1e16, 1e-16]
+            c["it"]["items"] = [{"f": f2b(rng.choice(big))} for _ in range(rng.randrange(1, 9))]
     elif r < 0.75:
         fn = "hypot"
         c["args"] = [float_item(rng) for _ in range(rng.randrange(0, 6))]

@@ -34,12 +34,12 @@ def tl_fma (x y : F64) (total : TripleLength) : TripleLength :=
   let sm := dl_sum total.hi pr.hi
   let r1 := dl_sum total.lo pr.lo
   let r2 := dl_sum r1.hi sm.lo
-  ⟨sm.hi, r2.hi, F64.add (F64.add total.tiny r1.lo) r2.lo⟩
+  ⟨sm.hi, r2.hi, x86Add (x86Add total.tiny r1.lo) r2.lo⟩
 
 /-- `tl_to_d`, mathmodule.c:182-187. -/
 def tl_to_d (total : TripleLength) : F64 :=
   let last := dl_sum total.lo total.hi
-  F64.add (F64.add total.tiny last.lo) last.hi
+  x86Add (x86Add total.tiny last.lo) last.hi
 
 /-! ## Object arithmetic -/
 

@@ -1,6 +1,7 @@
 import PyLean.MathInt.FltRemainder
 import PyLean.MathInt.FltSumprod
 import PyLean.Binary64.ComplexAnnexG
+import PyLean.MathInt.FltMinMax
 
 /-!
 # Error-free transformations over binary64
@@ -598,32 +599,47 @@ theorem op_exact {r : F64} {q : Rat} (hv : r.toRat = rnd q) (hfin : r.isFinite =
 
 /-! ## `dl_fast_sum`, `dl_sum`, `dl_mul` -/
 
-/-- `dl_fast_sum(a, b)` (mathmodule.c:95-103) under its `assert(fabs(a) >= fabs(b))`: `hi` is
+/-- `dl_fast_sum` with the `F64` operations, whose NaNs are all the canonical quiet NaN; the
+model `dl_fast_sum` (x86 NaN rules) differs from it only in which NaN (`NE` below). -/
+def dl_fast_sumI (a b : F64) : DoubleLength :=
+  let x := F64.add a b
+  let y := F64.add (F64.sub a x) b
+  ⟨x, y⟩
+
+/-- `dl_sum` with the `F64` operations; see `dl_fast_sumI`. -/
+def dl_sumI (a b : F64) : DoubleLength :=
+  let x := F64.add a b
+  let z := F64.sub x a
+  let y := F64.add (F64.sub a (F64.sub x z)) (F64.sub b z)
+  ⟨x, y⟩
+
+
+/-- `dl_fast_sumI(a, b)` (mathmodule.c:95-103) under its `assert(fabs(a) >= fabs(b))`: `hi` is
 `a + b` rounded; when `a` is finite, `b` is too, and either `hi` is finite and `lo` is the exact
 rounding error (`hi + lo == a + b` in exact arithmetic), or `hi` overflowed and `lo` is `-hi`;
 when `a` is infinite, `lo` is a NaN. -/
-def DlFastSumExact : Prop :=
+def DlFastSumExactI : Prop :=
   ∀ a b : F64, a.isNaN = false → b.isNaN = false → F64.le (F64.abs b) (F64.abs a) = true →
-    (dl_fast_sum a b).hi = F64.add a b ∧
+    (dl_fast_sumI a b).hi = F64.add a b ∧
     (a.isFinite = true →
       b.isFinite = true ∧
-      ((dl_fast_sum a b).hi.isFinite = true → (dl_fast_sum a b).lo.isFinite = true ∧
-        (dl_fast_sum a b).hi.toRat + (dl_fast_sum a b).lo.toRat = a.toRat + b.toRat) ∧
-      ((dl_fast_sum a b).hi.isFinite = false → (dl_fast_sum a b).lo = F64.neg (dl_fast_sum a b).hi)) ∧
-    (a.isInf = true → (dl_fast_sum a b).lo.isNaN = true)
+      ((dl_fast_sumI a b).hi.isFinite = true → (dl_fast_sumI a b).lo.isFinite = true ∧
+        (dl_fast_sumI a b).hi.toRat + (dl_fast_sumI a b).lo.toRat = a.toRat + b.toRat) ∧
+      ((dl_fast_sumI a b).hi.isFinite = false → (dl_fast_sumI a b).lo = F64.neg (dl_fast_sumI a b).hi)) ∧
+    (a.isInf = true → (dl_fast_sumI a b).lo.isNaN = true)
 
-/-- `dl_sum(a, b)` (mathmodule.c:105-113, Knuth's TwoSum) on finite doubles with
+/-- `dl_sumI(a, b)` (mathmodule.c:105-113, Knuth's TwoSum) on finite doubles with
 `|a| + |b|` below the overflow limit: `hi` is `a + b` rounded, `lo` is finite and
 `hi + lo == a + b` exactly. -/
-def DlSumExact : Prop :=
+def DlSumExactI : Prop :=
   ∀ a b : F64, a.isFinite = true → b.isFinite = true →
     Rat.abs a.toRat + Rat.abs b.toRat < overflowLimit →
-    (dl_sum a b).hi = F64.add a b ∧ (dl_sum a b).hi.isFinite = true ∧
-      (dl_sum a b).lo.isFinite = true ∧
-      (dl_sum a b).hi.toRat + (dl_sum a b).lo.toRat = a.toRat + b.toRat
+    (dl_sumI a b).hi = F64.add a b ∧ (dl_sumI a b).hi.isFinite = true ∧
+      (dl_sumI a b).lo.isFinite = true ∧
+      (dl_sumI a b).hi.toRat + (dl_sumI a b).lo.toRat = a.toRat + b.toRat
 
-/-- The broad reading: whenever `a + b` does not overflow, `dl_sum`'s `lo` is finite. Refuted:
-`dl_sum(-3 * 2**970, DBL_MAX)` rounds `a + b` to the even neighbour `(2**53 - 2) * 2**971`, and
+/-- The broad reading: whenever `a + b` does not overflow, `dl_sumI`'s `lo` is finite. Refuted:
+`dl_sumI(-3 * 2**970, DBL_MAX)` rounds `a + b` to the even neighbour `(2**53 - 2) * 2**971`, and
 `z = x - a` lands exactly on the overflow threshold `DBL_MAX + 2**970`, which rounds to `inf`, so
 `lo` is `inf - inf`, a NaN. -/
 def DlSumFiniteLo : Prop :=
@@ -659,7 +675,7 @@ theorem nonfinite_inf {r : F64} (hn : r.isNaN = false) (hf : r.isFinite = false)
   · exact h
   · rw [h] at hn; cases hn
 
-theorem dlFastSumExact_proven : DlFastSumExact := by
+theorem dlFastSumExactI_proven : DlFastSumExactI := by
   intro a b na nb hle
   refine ⟨rfl, fun fa => ?_, fun ia => ?_⟩
   · have fb : b.isFinite = true := by
@@ -679,7 +695,7 @@ theorem dlFastSumExact_proven : DlFastSumExact := by
       · rfl
     have hab := abs_le_of_le fa fb hle
     refine ⟨fb, fun fx => ?_, fun fx => ?_⟩
-    · simp only [dl_fast_sum] at fx ⊢
+    · simp only [dl_fast_sumI] at fx ⊢
       obtain ⟨x1, x2⟩ := add_facts fa fb
       have fS : (ofRat (a.toRat + b.toRat)).isFinite = true := by rw [← x2]; exact fx
       obtain ⟨r1, b1⟩ := fts (toRat_rep fa) (toRat_rep fb) hab fS
@@ -700,7 +716,7 @@ theorem dlFastSumExact_proven : DlFastSumExact := by
       obtain ⟨fy, vy⟩ := op_exact y1 y2 eR (by grind)
       refine ⟨fy, ?_⟩
       rw [vy, x1]; grind
-    · simp only [dl_fast_sum]
+    · simp only [dl_fast_sumI]
       have nx : (F64.add a b).isNaN = false := by
         rw [add_of_finite fa fb]; split
         · exact isNaN_false_of_finite (zero_isFinite _)
@@ -710,7 +726,7 @@ theorem dlFastSumExact_proven : DlFastSumExact := by
         unfold F64.sub; exact add_fin_inf fa (by rw [neg_isInf]; exact ix)
       rw [hs]
       exact add_inf_fin (by rw [neg_isInf]; exact ix) fb
-  · simp only [dl_fast_sum]
+  · simp only [dl_fast_sumI]
     apply add_nan_l
     unfold F64.sub
     by_cases hx : (F64.add a b).isNaN = true
@@ -723,10 +739,10 @@ theorem dlFastSumExact_proven : DlFastSumExact := by
       rw [e]
       simp [F64.add, na, ia, neg_isNaN, neg_isInf, (neg_fields a).1, qnan_isNaN]
 
-theorem dlSumExact_proven : DlSumExact := by
+theorem dlSumExactI_proven : DlSumExactI := by
   intro a b fa fb hl
   obtain ⟨f1, f2, f3, f4, f5, f6, hy⟩ := twoSumQ (toRat_rep fa) (toRat_rep fb) hl
-  simp only [dl_sum]
+  simp only [dl_sumI]
   obtain ⟨x1, x2⟩ := add_facts fa fb
   have fx : (F64.add a b).isFinite = true := by rw [x2]; exact f1
   generalize F64.add a b = x at x1 x2 fx
@@ -789,7 +805,7 @@ theorem dlMulExact_proven : DlMulExact := by
     simp [F64.fma, isNaN_false_of_finite fx, isNaN_false_of_finite fy, isInf_false_of_finite fx,
       isInf_false_of_finite fy, neg_isNaN, nz, neg_isInf, iz]
 
-/-! ## Every input of `dl_sum` and `dl_mul` -/
+/-! ## Every input of `dl_sumI` and `dl_mul` -/
 
 theorem inf_notNaN {x : F64} (h : x.isInf = true) : x.isNaN = false := by
   simp only [F64.isInf, F64.isNaN, Bool.and_eq_true, beq_iff_eq] at h ⊢
@@ -829,27 +845,27 @@ theorem add_inf_l_res {a b : F64} (ha : a.isInf = true) (hn : (F64.add a b).isNa
       rw [qnan_isNaN] at hn; cases hn
     simp [F64.add, na, nb', ha, this]
 
-/-- `dl_sum(a, b)` (mathmodule.c:105-113) on every pair of doubles. `hi` is `a + b` rounded.
+/-- `dl_sumI(a, b)` (mathmodule.c:105-113) on every pair of doubles. `hi` is `a + b` rounded.
 When `a`, `b`, `hi = a + b` and `z = hi - a` are all finite, `lo` is finite and
 `hi + lo == a + b` exactly (Knuth's TwoSum); `z` is finite in particular when `|b| <= |a|`, and
 both `hi` and `z` are finite when `|a| + |b|` is below the overflow limit. In every other case
 (a NaN or infinite input, an overflowing `hi`, or an overflowing `z` such as
-`dl_sum(-3 * 2**970, DBL_MAX)`) `lo` is a NaN. -/
-def DlSumWhole : Prop :=
+`dl_sumI(-3 * 2**970, DBL_MAX)`) `lo` is a NaN. -/
+def DlSumWholeI : Prop :=
   ∀ a b : F64,
-    (dl_sum a b).hi = F64.add a b ∧
+    (dl_sumI a b).hi = F64.add a b ∧
     (a.isFinite = true → b.isFinite = true → (F64.add a b).isFinite = true →
       (F64.sub (F64.add a b) a).isFinite = true →
-      (dl_sum a b).lo.isFinite = true ∧
-        (dl_sum a b).hi.toRat + (dl_sum a b).lo.toRat = a.toRat + b.toRat) ∧
+      (dl_sumI a b).lo.isFinite = true ∧
+        (dl_sumI a b).hi.toRat + (dl_sumI a b).lo.toRat = a.toRat + b.toRat) ∧
     (¬ (a.isFinite = true ∧ b.isFinite = true ∧ (F64.add a b).isFinite = true ∧
-        (F64.sub (F64.add a b) a).isFinite = true) → (dl_sum a b).lo.isNaN = true) ∧
+        (F64.sub (F64.add a b) a).isFinite = true) → (dl_sumI a b).lo.isNaN = true) ∧
     (a.isFinite = true → b.isFinite = true → Rat.abs b.toRat ≤ Rat.abs a.toRat →
       (F64.add a b).isFinite = true → (F64.sub (F64.add a b) a).isFinite = true) ∧
     (a.isFinite = true → b.isFinite = true → Rat.abs a.toRat + Rat.abs b.toRat < overflowLimit →
       (F64.add a b).isFinite = true ∧ (F64.sub (F64.add a b) a).isFinite = true)
 
-theorem dlSumWhole_proven : DlSumWhole := by
+theorem dlSumWholeI_proven : DlSumWholeI := by
   intro a b
   refine ⟨rfl, fun fa fb fx fz => ?_, fun hnot => ?_, fun fa fb hab fx => ?_, fun fa fb hl => ?_⟩
   · obtain ⟨x1, x2⟩ := add_facts fa fb
@@ -859,7 +875,7 @@ theorem dlSumWhole_proven : DlSumWhole := by
     have fZ : (ofRat (rnd (a.toRat + b.toRat) - a.toRat)).isFinite = true := by rw [← z2]; exact fz
     obtain ⟨f3, f4, f5, f6, hy⟩ := twoSumG (toRat_rep fa) (toRat_rep fb) (abs_toRat_lt fa)
       (abs_toRat_lt fb) fS fZ
-    simp only [dl_sum]
+    simp only [dl_sumI]
     generalize F64.add a b = x at x1 x2 fx z1 z2 fz
     generalize F64.sub x a = z at z1 z2 fz
     obtain ⟨w1, w2, _⟩ := sub_facts fx fz
@@ -876,7 +892,7 @@ theorem dlSumWhole_proven : DlSumWhole := by
     rw [v1, u1] at y1 y2
     refine ⟨by rw [y2]; exact f6, ?_⟩
     rw [y1, hy, x1]; grind
-  · simp only [dl_sum]
+  · simp only [dl_sumI]
     -- `w = x - z` is a NaN, or `z` overflowed with `x` finite
     by_cases fin4 : a.isFinite = true ∧ b.isFinite = true ∧ (F64.add a b).isFinite = true
     · obtain ⟨fa, fb, fx⟩ := fin4
@@ -990,5 +1006,148 @@ theorem dlMulNonFinite_proven : DlMulNonFinite := by
     rcases hinf with hi | hi <;>
     · cases sx : x.sign <;> cases sy : y.sign <;>
         simp [F64.fma, nx, ny, hi, hxz, hyz, sx, sy, inf_isNaN, inf_isInf, (inf_bits _).2, qnan_isNaN]
+
+/-! ## The model, with the platform's NaN rules
+
+`dl_sum` and `dl_fast_sum` use `x86Add`/`x86Sub`: equal to `F64.add`/`F64.sub` except that a
+NaN result is the quieted NaN operand or the default NaN `0xfff8000000000000` instead of the
+canonical one. `NE r s`: equal, or both NaNs. -/
+
+def NE (r s : F64) : Prop := r = s ∨ (r.isNaN = true ∧ s.isNaN = true)
+
+theorem NE.refl (r : F64) : NE r r := Or.inl rfl
+
+theorem NE.nan {r s : F64} (h : NE r s) : r.isNaN = s.isNaN := by
+  rcases h with rfl | ⟨a, b⟩
+  · rfl
+  · rw [a, b]
+
+theorem NE.eq {r s : F64} (h : NE r s) (hs : s.isNaN = false) : r = s := by
+  rcases h with h | ⟨_, b⟩
+  · exact h
+  · rw [b] at hs; cases hs
+
+theorem defaultNaN_isNaN : defaultNaN.isNaN = true := by decide +kernel
+
+theorem ne_add {a a' b b' : F64} (ha : NE a a') (hb : NE b b') :
+    NE (x86Add a b) (F64.add a' b') := by
+  unfold x86Add
+  cases na : a.isNaN
+  · have e := ha.eq (by rw [← ha.nan]; exact na); subst e
+    cases nb : b.isNaN
+    · have e := hb.eq (by rw [← hb.nan]; exact nb); subst e
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      split
+      · exact Or.inr ⟨defaultNaN_isNaN, by assumption⟩
+      · exact Or.inl rfl
+    · simp only [Bool.false_eq_true, ↓reduceIte, nb]
+      exact Or.inr ⟨quietNaN_isNaN nb, add_nan_r (by rw [← hb.nan]; exact nb)⟩
+  · simp only [↓reduceIte, na]
+    exact Or.inr ⟨quietNaN_isNaN na, add_nan_l (by rw [← ha.nan]; exact na)⟩
+
+theorem ne_sub {a a' b b' : F64} (ha : NE a a') (hb : NE b b') :
+    NE (x86Sub a b) (F64.sub a' b') := by
+  unfold x86Sub
+  cases na : a.isNaN
+  · have e := ha.eq (by rw [← ha.nan]; exact na); subst e
+    cases nb : b.isNaN
+    · have e := hb.eq (by rw [← hb.nan]; exact nb); subst e
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      split
+      · exact Or.inr ⟨defaultNaN_isNaN, by assumption⟩
+      · exact Or.inl rfl
+    · simp only [Bool.false_eq_true, ↓reduceIte, nb]
+      exact Or.inr ⟨quietNaN_isNaN nb, sub_nan_r (by rw [← hb.nan]; exact nb)⟩
+  · simp only [↓reduceIte, na]
+    exact Or.inr ⟨quietNaN_isNaN na, sub_nan_l (by rw [← ha.nan]; exact na)⟩
+
+theorem dl_sum_ne (a b : F64) :
+    NE (dl_sum a b).hi (dl_sumI a b).hi ∧ NE (dl_sum a b).lo (dl_sumI a b).lo := by
+  have hx := ne_add (NE.refl a) (NE.refl b)
+  have hz := ne_sub hx (NE.refl a)
+  exact ⟨hx, ne_add (ne_sub (NE.refl a) (ne_sub hx hz)) (ne_sub (NE.refl b) hz)⟩
+
+theorem dl_fast_sum_ne (a b : F64) :
+    NE (dl_fast_sum a b).hi (dl_fast_sumI a b).hi ∧ NE (dl_fast_sum a b).lo (dl_fast_sumI a b).lo := by
+  have hx := ne_add (NE.refl a) (NE.refl b)
+  exact ⟨hx, ne_add (ne_sub (NE.refl a) hx) (NE.refl b)⟩
+
+/-- `dl_fast_sum(a, b)` (mathmodule.c:95-103) under its `assert(fabs(a) >= fabs(b))`: `hi` is
+`a + b` (C addition); when `a` is finite, `b` is too, and either `hi` is finite and `lo` is the
+exact rounding error (`hi + lo == a + b` in exact arithmetic), or `hi` overflowed and `lo` is
+`-hi`; when `a` is infinite, `lo` is a NaN. -/
+def DlFastSumExact : Prop :=
+  ∀ a b : F64, a.isNaN = false → b.isNaN = false → F64.le (F64.abs b) (F64.abs a) = true →
+    (dl_fast_sum a b).hi = x86Add a b ∧
+    (a.isFinite = true →
+      b.isFinite = true ∧
+      ((dl_fast_sum a b).hi.isFinite = true → (dl_fast_sum a b).lo.isFinite = true ∧
+        (dl_fast_sum a b).hi.toRat + (dl_fast_sum a b).lo.toRat = a.toRat + b.toRat) ∧
+      ((dl_fast_sum a b).hi.isFinite = false → (dl_fast_sum a b).lo = F64.neg (dl_fast_sum a b).hi)) ∧
+    (a.isInf = true → (dl_fast_sum a b).lo.isNaN = true)
+
+theorem dlFastSumExact_proven : DlFastSumExact := by
+  intro a b na nb hle
+  obtain ⟨h1, h2, h3⟩ := dlFastSumExactI_proven a b na nb hle
+  obtain ⟨eh, el⟩ := dl_fast_sum_ne a b
+  refine ⟨rfl, fun fa => ?_, fun ia => by rw [el.nan]; exact h3 ia⟩
+  obtain ⟨fb, c1, c2⟩ := h2 fa
+  have hiI : (dl_fast_sumI a b).hi.isNaN = false := by rw [h1]; exact add_finite_notNaN fa fb
+  have hh := eh.eq hiI
+  refine ⟨fb, fun hf => ?_, fun hf => ?_⟩
+  · rw [hh] at hf ⊢
+    obtain ⟨lf, lv⟩ := c1 hf
+    rw [el.eq (isNaN_false_of_finite lf)]; exact ⟨lf, lv⟩
+  · rw [hh] at hf ⊢
+    have lv := c2 hf
+    have : (dl_fast_sumI a b).lo.isNaN = false := by rw [lv, neg_isNaN]; exact hiI
+    rw [el.eq this]; exact lv
+
+/-- `dl_sum(a, b)` (mathmodule.c:105-113, Knuth's TwoSum) on finite doubles with
+`|a| + |b|` below the overflow limit: `hi` is `a + b` rounded, `lo` is finite and
+`hi + lo == a + b` exactly. -/
+def DlSumExact : Prop :=
+  ∀ a b : F64, a.isFinite = true → b.isFinite = true →
+    Rat.abs a.toRat + Rat.abs b.toRat < overflowLimit →
+    (dl_sum a b).hi = F64.add a b ∧ (dl_sum a b).hi.isFinite = true ∧
+      (dl_sum a b).lo.isFinite = true ∧
+      (dl_sum a b).hi.toRat + (dl_sum a b).lo.toRat = a.toRat + b.toRat
+
+theorem dlSumExact_proven : DlSumExact := by
+  intro a b fa fb hb
+  obtain ⟨h1, h2, h3, h4⟩ := dlSumExactI_proven a b fa fb hb
+  obtain ⟨eh, el⟩ := dl_sum_ne a b
+  rw [eh.eq (isNaN_false_of_finite h2), el.eq (isNaN_false_of_finite h3)]
+  exact ⟨h1, h2, h3, h4⟩
+
+/-- `dl_sum(a, b)` (mathmodule.c:105-113) on every pair of doubles. `hi` is `a + b` (C
+addition). When `a`, `b`, `fl(a + b)` and `z = fl(a + b) - a` are all finite, `lo` is finite
+and `hi + lo == a + b` exactly (Knuth's TwoSum); `z` is finite in particular when
+`|b| <= |a|`, and both are finite when `|a| + |b|` is below the overflow limit. In every other
+case (a NaN or infinite input, an overflowing `hi`, or an overflowing `z` such as
+`dl_sum(-3 * 2**970, DBL_MAX)`) `lo` is a NaN. -/
+def DlSumWhole : Prop :=
+  ∀ a b : F64,
+    (dl_sum a b).hi = x86Add a b ∧
+    (a.isFinite = true → b.isFinite = true → (F64.add a b).isFinite = true →
+      (F64.sub (F64.add a b) a).isFinite = true →
+      (dl_sum a b).lo.isFinite = true ∧
+        (dl_sum a b).hi.toRat + (dl_sum a b).lo.toRat = a.toRat + b.toRat) ∧
+    (¬ (a.isFinite = true ∧ b.isFinite = true ∧ (F64.add a b).isFinite = true ∧
+        (F64.sub (F64.add a b) a).isFinite = true) → (dl_sum a b).lo.isNaN = true) ∧
+    (a.isFinite = true → b.isFinite = true → Rat.abs b.toRat ≤ Rat.abs a.toRat →
+      (F64.add a b).isFinite = true → (F64.sub (F64.add a b) a).isFinite = true) ∧
+    (a.isFinite = true → b.isFinite = true → Rat.abs a.toRat + Rat.abs b.toRat < overflowLimit →
+      (F64.add a b).isFinite = true ∧ (F64.sub (F64.add a b) a).isFinite = true)
+
+theorem dlSumWhole_proven : DlSumWhole := by
+  intro a b
+  obtain ⟨h1, h2, h3, h4, h5⟩ := dlSumWholeI_proven a b
+  obtain ⟨eh, el⟩ := dl_sum_ne a b
+  refine ⟨rfl, fun fa fb fs fz => ?_, fun hn => by rw [el.nan]; exact h3 hn, h4, h5⟩
+  obtain ⟨lf, lv⟩ := h2 fa fb fs fz
+  have hf : (dl_sumI a b).hi.isFinite = true := by rw [h1]; exact fs
+  rw [eh.eq (isNaN_false_of_finite hf), el.eq (isNaN_false_of_finite lf)]
+  exact ⟨lf, lv⟩
 
 end PyLean.MathInt

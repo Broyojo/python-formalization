@@ -88,7 +88,7 @@ def entries : List Entry := [
     notes := "MathInt/FltEft.lean, from Sterbenz's lemma and the representability of a rounding error (add_err). Rejected wrong functions: lo = 0 (fails exactness at 1 + 2**-60), lo = b - (hi - a) computed as (a - hi) + b with a different rounding on overflow (lo would not be -hi), and lo = a + b - hi in one rounding (not -hi on overflow). Awaiting re-review." },
   { id := "mathint-dl-sum-whole", pyFile := "Modules/mathmodule.c"
     pyFns := ["dl_sum"]
-    statement := "For every pair of doubles: hi is a + b rounded; when a, b, hi and z = hi - a are finite, lo is finite and hi + lo == a + b exactly (Knuth's TwoSum); z is finite whenever |b| <= |a|, and hi and z are both finite whenever |a| + |b| is below the overflow limit; in every other case (NaN or infinite input, hi overflowing, or z overflowing as in dl_sum(-3*2**970, DBL_MAX)) lo is a NaN."
+    statement := "For every pair of doubles: hi is the C sum a + b; when a, b, hi and z = hi - a are finite, lo is finite and hi + lo == a + b exactly (Knuth's TwoSum); z is finite whenever |b| <= |a|, and hi and z are both finite whenever |a| + |b| is below the overflow limit; in every other case (NaN or infinite input, hi overflowing, or z overflowing as in dl_sum(-3*2**970, DBL_MAX)) lo is a NaN."
     source := "mathmodule.c:105-113 (\"Algorithm 3.2 Error-free transformation of a sum\")", status := .proven
     prop := ``DlSumWhole, thm := some ``dlSumWhole_proven
     notes := "MathInt/FltEft.lean (twoSumG, dlSumExact_proven). Rejected wrong functions: Fast2Sum without the swap (inexact for |b| > |a|, e.g. 2**-60 + 1), lo always finite (refuted by dlSumFiniteLo_refuted), and lo = 0. Awaiting re-review." },
@@ -112,19 +112,19 @@ def entries : List Entry := [
     prop := ``DlMulNonFinite, thm := some ``dlMulNonFinite_proven },
   { id := "mathint-tl-fma", pyFile := "Modules/mathmodule.c"
     pyFns := ["tl_fma"]
-    statement := "tl_fma(x, y, total) for finite x, y, total.hi, total.lo, when the product error is a double (lowest-set-bit exponents of x and y sum to at least -1074) and |hi| + 2|lo| + 4|x*y| is below the overflow limit: the new hi is fl(hi + fl(x*y)), the new hi and lo are finite, and for finite doubles e1, e2 new.hi + new.lo + e1 + e2 == hi + lo + x*y exactly with new.tiny == fl(fl(tiny + e1) + e2)."
+    statement := "tl_fma(x, y, total) for finite x, y, total.hi, total.lo, when the product error is a double (lowest-set-bit exponents of x and y sum to at least -1074) and |hi| + 2|lo| + 4|x*y| is below the overflow limit: the new hi is fl(hi + fl(x*y)), the new hi and lo are finite, and for finite doubles e1, e2 new.hi + new.lo + e1 + e2 == hi + lo + x*y exactly with new.tiny == (tiny + e1) + e2 in C arithmetic."
     source := "mathmodule.c:163-180 (\"Algorithm 5.10 with SumKVert for K=3\")", status := .proven
     prop := ``TlFmaExact, thm := some ``tlFmaExact_proven
     notes := "MathInt/FltTriple.lean. The hypothesis on the sizes is where TwoSum is exact (DlSumWhole); outside it the refutations mathint-dl-sum-finite-lo and mathint-sumprod-float-no-nan show lo can become a NaN. Rejected wrong functions: dropping r1.lo into tiny only (breaks the exact identity), lo = sm.lo without pr.lo, tiny = tiny + r1.lo + r2.lo in one rounding." },
   { id := "mathint-tl-to-d", pyFile := "Modules/mathmodule.c"
     pyFns := ["tl_to_d"]
-    statement := "tl_to_d(total) for finite hi and lo with |lo| + |hi| below the overflow limit is fl(fl(tiny + l) + h) where h = fl(lo + hi) and l is finite with h + l == hi + lo exactly."
+    statement := "tl_to_d(total) for finite hi and lo with |lo| + |hi| below the overflow limit is (tiny + l) + h in C arithmetic where h = fl(lo + hi) and l is finite with h + l == hi + lo exactly."
     source := "mathmodule.c:182-187", status := .proven
     prop := ``TlToDExact, thm := some ``tlToDExact_proven
     notes := "MathInt/FltTriple.lean. Rejected wrong functions: hi + lo + tiny left to right (differs at sumprod([1.0, 2.0**-53, 2.0**-200], [1.0]*3)), returning last.hi only, and adding tiny after hi." },
   { id := "mathint-sumprod-float-path", pyFile := "Modules/mathmodule.c"
     pyFns := ["math_sumprod_impl", "tl_fma", "tl_to_d"]
-    statement := "math.sumprod(p, q) on two lists of exact floats of equal nonzero length: while every new hi is finite the result is 0 + tl_to_d(total) for the tl_fma fold; and when TlFmaExact's hypotheses hold at every step, the fold's hi and lo are finite and hi + lo + sum(es) == sum(p_i*q_i) exactly for finite doubles es whose left-to-right float sum from 0.0 is tiny."
+    statement := "math.sumprod(p, q) on two lists of exact floats of equal nonzero length: while every new hi is finite the result is 0 + tl_to_d(total) for the tl_fma fold; and when TlFmaExact's hypotheses hold at every step, the fold's hi and lo are finite and hi + lo + sum(es) == sum(p_i*q_i) exactly for finite doubles es whose left-to-right C sum from 0.0 is tiny. Platform: C + and - follow the x86-64 SSE2 NaN rules (x86Add, x86Sub), so an inf - inf inside dl_sum is the default NaN with the sign bit set, as math.copysign(1.0, sumprod([-3*2.0**970, DBL_MAX], [1.0, 1.0])) == -1.0 shows on the x86-64 build the difftest runs on (an aarch64 build gives 1.0)."
     source := "mathmodule.c:2270-2310 (the float path) and Doc/library/math.rst sumprod (\"computed with extended precision\")", status := .proven
     prop := ``SumprodFloatPath, thm := some ``sumprodFloatPath_proven
     notes := "MathInt/FltTriple.lean. Rejected wrong functions: the plain float loop fl(fl(total + p*q)) (no error terms), a result without the int-start PyNumber_Add (returns -0.0 for an all -0.0 product list where CPython returns 0.0), and a fold that resets tiny per step." },

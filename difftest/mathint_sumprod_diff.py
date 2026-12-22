@@ -125,10 +125,25 @@ SPECIAL_SP = [
     ([1e308, 1e308, -1e308], [1.0, 1.0, 1.0]),
     ([3037000499, 3037000500], [3037000499, 3037000500]),
     ([10 ** 7] * 50, [10 ** 7] * 50),
+    # TwoSum's z = x - a overflowing although a + b does not (bug mathint-sumprod-float-path-nan)
+    ([-3 * 2.0 ** 970, MAXF], [1.0, 1.0]),
+    ([MAXF, -3 * 2.0 ** 970], [1.0, 1.0]),
+    ([-MAXF, 3 * 2.0 ** 970], [1.0, 1.0]),
+    ([2.0 ** 1023, 2.0 ** 1023, -MAXF], [1.0, 1.0, 1.0]),
+    ([MAXF, -MAXF, MAXF], [1.0, 1.0, 1.0]),
 ]
+
+# near the overflow threshold: totals within a factor of two of DBL_MAX
+BIG_SP = [MAXF, -MAXF, 3 * 2.0 ** 970, -3 * 2.0 ** 970, 2.0 ** 1023, -2.0 ** 1023, 2.0 ** 970,
+          -2.0 ** 970, 1.5 * 2.0 ** 1023, -1.5 * 2.0 ** 1023, 1e308, -1e308, 1.0, 0.5, 2.0]
 
 
 def gen_sumprod(rng):
+    if rng.random() < 0.06:
+        n = rng.randrange(1, 5)
+        p = [{"f": f2b(rng.choice(BIG_SP))} for _ in range(n)]
+        q = [{"f": f2b(rng.choice([1.0, 1.0, -1.0, 0.5, 2.0]))} for _ in range(n)]
+        return {"p": sp_iter(rng, p), "q": sp_iter(rng, q)}
     if rng.random() < 0.05:
         p, q = rng.choice(SPECIAL_SP)
         enc = lambda v: {"f": f2b(v)} if type(v) is float else (
