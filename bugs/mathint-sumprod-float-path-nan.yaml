@@ -1,0 +1,63 @@
+id: mathint-sumprod-float-path-nan
+title: "math.sumprod returns nan for finite floats whose sum is finite, when TwoSum's x - a overflows near DBL_MAX"
+priority: P4
+kind: wrong-result
+module: mathint
+files: [Modules/mathmodule.c]
+functions: ["dl_sum", "tl_fma", "tl_to_d", "math_sumprod_impl"]
+summary: |
+  math.sumprod([-3 * 2.0**970, sys.float_info.max], [1.0, 1.0]) returns nan on 3.15.2, while
+  sum(map(operator.mul, p, q)) and math.fsum(p) both return the finite 1.7976931348623155e+308
+  (the exact sum, (2**53 - 2.5) * 2**971, rounds to the even neighbour (2**53 - 2) * 2**971).
+  The float path keeps a triple-length total and only checks that the new hi is finite
+  (mathmodule.c:2283). The second tl_fma calls dl_sum(total.hi, pr.hi) = dl_sum(a, b) with
+  a = -3 * 2**970 and b = DBL_MAX: x = a + b is finite, but z = x - a is exactly DBL_MAX + 2**970,
+  the overflow threshold, which rounds to inf; then x - z = -inf, a - (x - z) = inf, b - z = -inf
+  and lo = inf + -inf = nan. The nan sits in lo and tiny, passes the isfinite(hi) check, and
+  tl_to_d returns it. The Lean proof (FltEft.lean, dlSumExact_proven) shows Knuth's TwoSum is
+  exact whenever |a| + |b| is below the overflow limit, so only totals within a factor of two of
+  DBL_MAX are affected; dlSumFiniteLo_refuted and sumprodFloatNoNaN_refuted check this case.
+likelihood: |
+  Low. Needs a running total and a product within a factor of two of DBL_MAX, of opposite signs,
+  with the smaller one first and a rounding tie at the top binade.
+maybe_intended: |
+  No. The docs say sumprod is roughly sum(map(operator.mul, p, q, strict=True)) computed with
+  extended precision; a nan from finite inputs with a finite result is not an extended-precision
+  answer, and the code's own isfinite(new_flt_total.hi) check is meant to hand over to the
+  generic path whenever the float path cannot represent the total.
+reproducer: |
+  import math, sys
+  p = [-3 * 2.0**970, sys.float_info.max]
+  q = [1.0, 1.0]
+  r = math.sumprod(p, q)
+  s = sum(map(lambda a, b: a * b, p, q))
+  print(sys.version.split()[0], 'sumprod:', r, ' sum(map(mul)):', s, ' fsum:', math.fsum(p))
+  if math.isnan(r) and math.isfinite(s):
+      print('REPRODUCED mathint-sumprod-float-path-nan')
+expected: |
+  1.7976931348623155e+308 (what sum(map(mul)) and fsum return), or at worst the generic path's
+  result.
+observed: |
+  python3 3.15.2 (pod): sumprod: nan  sum(map(mul)): 1.7976931348623155e+308. REPRODUCED.
+  main (~/pf/vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Doc/library/math.rst, sumprod ("Roughly equivalent to: sum(map(operator.mul, p, q,
+  strict=True)). For float and mixed int/float inputs, the intermediate products and sums are
+  computed with extended precision."), and the general rule of the math module docs that a NaN
+  is not returned unless an input was a NaN.
+cause: |
+  Modules/mathmodule.c:105-113 (dl_sum): z = x - a can overflow when |a| < |b| and |a + b| is
+  near DBL_MAX, though x = a + b is finite. :171-180 (tl_fma) passes that NaN into lo and tiny,
+  and :2283 only tests isfinite(new_flt_total.hi) before accepting the new total.
+possible_fix: |
+  Test the whole new total at :2283 (isfinite(hi) && isfinite(lo) && isfinite(tiny)), so the
+  float path hands over to the generic path as it already does when hi overflows.
+duplicates:
+  issues: []
+  queries: ["sumprod nan", "sumprod overflow", "sumprod inf", "sumprod extended precision",
+            "sumprod NaN finite", "math.sumprod large", "sumprod dl_sum", "sumprod tl_fma",
+            "sumprod"]
+  notes: "gh search issues --repo python/cpython sumprod lists 24 issues; none is about a nan or overflow in the float path (#139074 is about int/float pairs, #130896 an assertion in a stress test). Not in vendor/bugforge-results/README.md (no sumprod entry)."
+lean:
+  property: PyLean.MathInt.SumprodFloatNoNaN
+  theorem: PyLean.MathInt.sumprodFloatNoNaN_refuted
