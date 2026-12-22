@@ -270,7 +270,7 @@ def comb (n k : Int) : Py Nat :=
 
 /-! ## `_PyLong_GCD`, longobject.c:5746-5950 -/
 
-/-- Euclid's algorithm on C `long`s, longobject.c:5930-5935. -/
+/-- Euclid's algorithm on C `long`s, longobject.c:5932-5936. -/
 def euclid : Nat → Nat → Nat → Nat
   | 0, x, _ => x
   | fuel + 1, x, y => if y ≠ 0 then euclid fuel y (x % y) else x
@@ -289,7 +289,7 @@ structure LehmerState where
   k : Nat
   deriving Repr, Inhabited
 
-/-- The inner loop of Lehmer's algorithm on `stwodigits`, longobject.c:5816-5827.
+/-- The inner loop of Lehmer's algorithm on `stwodigits`, longobject.c:5810-5821.
 Every intermediate is checked to fit `int64_t`. -/
 def lehmerInner : Nat → LehmerState → Py LehmerState
   | 0, _ => .error .modelFuel
@@ -321,7 +321,7 @@ def lehmerShift (a : Nat) : Nat :=
   30 * (digitCount a - 3) + bitLength (a >>> (30 * (digitCount a - 1)))
 
 /-- The new pair after `k >= 1` accepted steps: the sign swap for odd `k`
-(longobject.c:5842-5845) and the digit loop (:5876-5898), which stores the
+(longobject.c:5838-5841) and the digit loop (:5880-5897), which stores the
 low `size_a` digits of `A*a - B*b` and `D*b - C*a`. -/
 def lehmerNew (st : LehmerState) (a b : Nat) : Nat × Nat :=
   if st.k % 2 = 1 then
@@ -336,7 +336,7 @@ def lehmerNew (st : LehmerState) (a b : Nat) : Nat × Nat :=
 `simple:` tail or `size_b == 0`), `inr (a', b')` for the next pair.
 The top `2*PyLong_SHIFT` bits that :5800-5806 assemble from three digits are
 `a >> sh` and `b >> sh` with `sh = 30*(size_a-3) + nbits`. The digit loop at
-:5876-5898 stores the low `size_a` digits of `A*a - B*b` and `D*b - C*a`,
+:5880-5897 stores the low `size_a` digits of `A*a - B*b` and `D*b - C*a`,
 i.e. their values modulo `2^(30*size_a)`. -/
 def lehmerOuterStep (a b : Nat) : Py (Nat ⊕ (Nat × Nat)) :=
   if digitCount a ≤ 2 then .ok (.inl (gcdSimple a b))

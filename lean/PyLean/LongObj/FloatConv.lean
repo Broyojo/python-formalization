@@ -146,9 +146,9 @@ def fromDouble (dval : F64) : Py Long :=
 
 /-! ## `long_true_divide` -/
 
-/-- Step 2 of `long_true_divide`, longobject.c:4760-4801: `x = a << -shift` (:4763-4786, with the
+/-- Step 2 of `long_true_divide`, longobject.c:4760-4801: `x = a << -shift` (:4763-4783, with the
 intermediate-overflow check and `long_alloc`) or `x = a >> shift` with `inexact` set when a bit
-shifted out is non-zero (:4787-4800); then `long_normalize(x)`. -/
+shifted out is non-zero (:4784-4800); then `long_normalize(x)`. -/
 def tdShift (as : List Nat) (shift : Int) : Py (List Nat × Bool) :=
   if shift ≤ 0 then
     let n := (-shift).toNat
