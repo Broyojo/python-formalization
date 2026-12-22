@@ -7683,6 +7683,38 @@ for _cp in JRS_WS + [0x61, 0xe9]:
         for _m in (None, {"t": "int", "v": 0}, {"t": "int", "v": 1}):
             ONCE.append(("jrs", {"mod": "unicodeobj", "fn": "jrs_split", "s": [0x61, _cp, 0x62, _cp], "sub": False,
                                  "rev": _rev, "sep": {"t": "none"}, "maxsplit": _m}))
+# every path of split/rsplit/splitlines with self exact and a subclass instance, of every kind: no cut,
+# a separator longer than self, of a wider kind (and Latin-1 against ASCII, the same 1-byte kind), empty,
+# one cut, None with and without whitespace, maxsplit 0; splitlines with no boundary, a final boundary,
+# a boundary inside, empty
+JRS_KIND_STRS = [[0x61, 0x62], [0xe9, 0x61], [0x20ac, 0x61], [0x1f600, 0x61], [0x61], [0xe9], [0x100], []]
+for _s in JRS_KIND_STRS:
+    _seps = [{"t": "str", "s": [0x78], "sub": False}, {"t": "str", "s": _s + [0x78], "sub": False},
+             {"t": "str", "s": [0x100], "sub": False}, {"t": "str", "s": [0x1f600], "sub": True},
+             {"t": "str", "s": [0xe9], "sub": False}, {"t": "str", "s": [], "sub": False},
+             {"t": "str", "s": _s[:1], "sub": False}, {"t": "str", "s": list(_s), "sub": True},
+             {"t": "none"}]
+    for _sub in (False, True):
+        for _rev in (False, True):
+            for _sep in _seps:
+                for _m in (None, {"t": "int", "v": 0}, {"t": "int", "v": 1}):
+                    ONCE.append(("jrs", {"mod": "unicodeobj", "fn": "jrs_split", "s": _s, "sub": _sub,
+                                         "rev": _rev, "sep": _sep, "maxsplit": _m}))
+            ONCE.append(("jrs", {"mod": "unicodeobj", "fn": "jrs_split", "s": _s[:1] + [0x20] + _s[1:], "sub": _sub,
+                                 "rev": _rev, "sep": {"t": "none"}, "maxsplit": None}))
+            for _sep in _seps[:3]:
+                if _sep["t"] == "str":
+                    ONCE.append(("jrs", {"mod": "unicodeobj", "fn": "jrs_capi_split",
+                                         "a": {"t": "str", "s": _s, "sub": _sub},
+                                         "sep": {"t": "str", "s": _sep["s"], "sub": False}, "rev": _rev, "n": -1}))
+            ONCE.append(("jrs", {"mod": "unicodeobj", "fn": "jrs_capi_split", "a": {"t": "str", "s": _s, "sub": _sub},
+                                 "sep": None, "rev": _rev, "n": -1}))
+        for _t in (_s, _s + [10], _s[:1] + [10] + _s[1:], _s + [13, 10]):
+            for _k in (None, {"t": "val", "v": True}):
+                ONCE.append(("jrs", {"mod": "unicodeobj", "fn": "jrs_splitlines", "s": _t, "sub": _sub,
+                                     "k": _k, "truth": None if _k is None else {"ok": True}}))
+            ONCE.append(("jrs", {"mod": "unicodeobj", "fn": "jrs_capi_splitlines",
+                                 "a": {"t": "str", "s": _t, "sub": _sub}, "k": 1}))
 
 # ==== end jrs slice ====
 
