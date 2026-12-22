@@ -7,7 +7,7 @@ cmtr: codecs.charmap_build / EncodingMap lookups and str.translate / PyUnicode_T
 scc: search (str.find/rfind/index/rindex/count, PyUnicode_Find/Count), comparison (unicode_compare,
 PyUnicode_Equal/Compare/CompareWithASCIIString/EqualToUTF8[AndSize]/RichCompare/Contains,
 _PyUnicode_Equal/_PyUnicode_EqualToASCIIString) over all kind pairs, through the methods, ctypes and
-_testlimitedcapi).
+_testlimitedcapi; PyUnicode_Concat/Append/AppendAndDel/Fill and str.replace of one character).
 
 Strings and bytes travel as lists of ints, because JSON and Lean's `String` have
 no lone surrogates. A slice registers generators with `@gen(slice, weight)` and
@@ -6676,8 +6676,9 @@ class SccObj:
 
 
 SCC_LONG = type("L" * 120, (), {})
+SCC_LONGER = type("M" * 250, (), {})
 SCC_OTHER = {"int": (lambda: 7), "bytes": (lambda: b"a"), "float": (lambda: 2.5), "SccObj": SccObj,
-             "L" * 120: SCC_LONG}
+             "L" * 120: SCC_LONG, "M" * 250: SCC_LONGER}
 
 
 def scc_obj(rng, s, other_p=0.15):
@@ -6835,6 +6836,189 @@ def run_scc_eqascii(c):
     f = ctypes.pythonapi._PyUnicode_EqualToASCIIString
     f.argtypes, f.restype = [ctypes.py_object, ctypes.c_char_p], ctypes.c_int
     return f(s_of(c["s"]), bytes(c["cs"]))
+
+
+# ---- concatenation, append, fill, replace_1char_inplace (fn scc_concat, scc_append, scc_fill,
+# scc_repl1) ----
+
+def scc_cat_obj(rng, other_p=0.1):
+    if rng.random() < 0.15:
+        return {"k": "str", "s": [], "tp": "str"}  # the empty singleton
+    return scc_obj(rng, scc_str(rng, 5), other_p)
+
+
+def scc_cat_desc(r, a, b):
+    if not isinstance(r, str):
+        return {"other": True}
+    return {"v": cps_of(r), "exact": type(r) is str, "isLeft": r is a, "isRight": r is b}
+
+
+@gen("scc", 3)
+def gen_scc_concat(rng):
+    a = scc_cat_obj(rng)
+    b = scc_cat_obj(rng)
+    api = rng.choice(["capi", "capi", "op"])
+    if api == "op" and a["k"] != "str":
+        a = {"k": "str", "s": scc_str(rng, 4), "tp": "str"}
+    return {"mod": "unicodeobj", "fn": "scc_concat", "api": api, "a": a, "b": b,
+            "same": rng.random() < 0.1}
+
+
+@run("scc_concat")
+def run_scc_concat(c):
+    import _testlimitedcapi as tl
+    a = scc_build(c["a"])
+    b = a if c["same"] else scc_build(c["b"])
+    r = tl.unicode_concat(a, b) if c["api"] == "capi" else a + b
+    return scc_cat_desc(r, a, b)
+
+
+def scc_raw_str(rng, sub=False):
+    """A str of length >= 2 (never a cached 1-character singleton)."""
+    s = scc_str(rng, 5)
+    while len(s) < 2:
+        s.append(rng.choice(SCC_ALPH))
+    return {"k": "str", "s": s, "tp": "SccStr" if sub else "str"}
+
+
+def scc_raw_ptr(o, mode):
+    """A new strong reference to a fresh object, owned by the returned address only."""
+    import ctypes
+    x = scc_build(o)
+    x = type(x)(x[:1] + x[1:]) if type(x) is not str else x[:1] + x[1:]
+    addr = id(x)
+    ctypes.pythonapi.Py_IncRef(ctypes.py_object(x))
+    del x
+    if mode == "hashed":
+        f = ctypes.pythonapi.PyObject_Hash
+        f.argtypes, f.restype = [ctypes.c_void_p], ctypes.c_ssize_t
+        f(addr)
+    elif mode == "incref":
+        ctypes.pythonapi.Py_IncRef(ctypes.c_void_p(addr))
+    return addr
+
+
+@gen("scc", 3)
+def gen_scc_append(rng):
+    mode = rng.choice(["capi", "capi", "capi", "fresh", "hashed", "incref", "subclass", "nullp"])
+    api = rng.choice(["append", "appendanddel"]) if mode == "capi" else "append"
+    if mode == "capi":
+        r = rng.random()
+        left = None if r < 0.05 else scc_cat_obj(rng)
+        if left is not None and left["k"] == "str":  # the wrapper copies through UTF-8
+            left["s"] = [0x41 if 0xd800 <= x <= 0xdfff else x for x in left["s"]]
+    else:
+        left = scc_raw_str(rng, mode == "subclass")
+        if mode == "subclass":
+            mode = "fresh"
+    right = None if rng.random() < 0.05 else scc_cat_obj(rng)
+    if right is not None and rng.random() < 0.3 and left is not None and left["k"] == "str":
+        right = {"k": "str", "s": [x for x in left["s"] if x < 128][:3], "tp": "str"}
+    return {"mod": "unicodeobj", "fn": "scc_append", "api": api, "mode": mode, "left": left,
+            "right": right}
+
+
+@run("scc_append")
+def run_scc_append(c):
+    import ctypes
+    import _testlimitedcapi as tl
+    right = None if c["right"] is None else scc_build(c["right"])
+    if c["mode"] == "capi":
+        left = None if c["left"] is None else scc_build(c["left"])
+        f = tl.unicode_append if c["api"] == "append" else tl.unicode_appendanddel
+        before = sys.getrefcount(right)
+        res = common.py_result(lambda: scc_cat_desc(f(left, right), left, right))
+        delta = sys.getrefcount(right) - before
+        return {"res": res, "delta": delta} if c["api"] == "appendanddel" else {"res": res}
+    f = ctypes.pythonapi.PyUnicode_Append
+    f.argtypes, f.restype = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p], None
+    rp = None if right is None else id(right)
+    if c["mode"] == "nullp":
+        return {"res": common.py_result(lambda: f(None, rp))}
+    addr = scc_raw_ptr(c["left"], c["mode"])
+    pp = ctypes.c_void_p(addr)
+    try:
+        f(ctypes.byref(pp), rp)
+        res = None
+    except Exception as e:
+        res = {"exc": type(e).__name__, "msg": str(e)}
+    out = None
+    if pp.value:
+        r = ctypes.cast(pp.value, ctypes.py_object).value
+        out = scc_cat_desc(r, None, right)
+        out["isLeft"] = pp.value == addr and len(r) == len(c["left"]["s"])
+        ctypes.pythonapi.Py_DecRef(ctypes.c_void_p(pp.value))
+        del r
+    if c["mode"] == "incref":
+        ctypes.pythonapi.Py_DecRef(ctypes.c_void_p(addr))
+    return {"res": res if res is not None else {"ok": out}}
+
+
+def scc_kind(r):
+    if r.isascii():
+        return 0
+    return (sys.getsizeof(r) - 56) // (len(r) + 1)  # sizeof(PyCompactUnicodeObject) is 56
+
+
+SCC_FILL = [0, 0x20, 0x41, 0x7f, 0x80, 0xe9, 0xff, 0x100, 0x141, 0xd800, 0xffff, 0x10000, 0x1f600,
+            0x10ffff, 0x110000, 2 ** 31, 2 ** 32 - 1]
+
+
+@gen("scc", 3)
+def gen_scc_fill(rng):
+    mode = rng.choice(["capi", "capi", "capi", "fresh", "hashed", "incref", "subclass"])
+    if mode == "capi":
+        r = rng.random()
+        to = scc_obj(rng, scc_str(rng, 6), 0.08) if r < 0.9 else {"k": "str", "s": [], "tp": "str"}
+    else:
+        to = scc_raw_str(rng, mode == "subclass")
+        if mode == "subclass":
+            mode = "fresh"
+    n = len(to.get("s", []))
+    pick = lambda: rng.choice([-M - 1, -n - 1, -1, 0, 1, 2, n - 1, n, n + 1, M, rng.randint(-n - 2, n + 2)])
+    fill = rng.choice(SCC_FILL) if rng.random() < 0.7 else rng.choice(to.get("s", [0]) or [0])
+    return {"mod": "unicodeobj", "fn": "scc_fill", "mode": mode, "to": to, "start": pick(),
+            "length": pick(), "fill": fill}
+
+
+@run("scc_fill")
+def run_scc_fill(c):
+    import ctypes
+    if c["mode"] == "capi":
+        import _testcapi
+        r, n = _testcapi.unicode_fill(scc_build(c["to"]), c["start"], c["length"], c["fill"])
+        return [cps_of(r), scc_kind(r), n]
+    f = ctypes.pythonapi.PyUnicode_Fill
+    f.argtypes = [ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_ssize_t, ctypes.c_uint32]
+    f.restype = ctypes.c_ssize_t
+    addr = scc_raw_ptr(c["to"], c["mode"])
+    try:
+        n = f(addr, c["start"], c["length"], c["fill"])
+        r = ctypes.cast(addr, ctypes.py_object).value
+        return [cps_of(r), scc_kind(r), n]
+    finally:
+        if c["mode"] == "incref":
+            ctypes.pythonapi.Py_DecRef(ctypes.c_void_p(addr))
+        ctypes.pythonapi.Py_DecRef(ctypes.c_void_p(addr))
+
+
+@gen("scc", 3)
+def gen_scc_repl1(rng):
+    kind = rng.choice([0, 1, 2, 4])
+    pool = rng.sample(SCC_KPOOL[kind], min(len(SCC_KPOOL[kind]), rng.choice([1, 2, 3])))
+    c1 = rng.choice(pool) if rng.random() < 0.8 else rng.choice(SCC_ALPH)
+    n = rng.choice([0, 1, 3, 8, 15, 30, 45])
+    sparse = rng.random() < 0.5
+    filler = [x for x in pool if x != c1] or [0x41]
+    s = [c1 if (rng.random() < (0.05 if sparse else 0.4)) else rng.choice(filler) for _ in range(n)]
+    c2 = rng.choice(SCC_ALPH + [c1])
+    count = rng.choice([-1, -1, 0, 1, 2, 3, 5, 11, M, rng.randint(-3, n + 2)])
+    return {"mod": "unicodeobj", "fn": "scc_repl1", "s": s, "c1": c1, "c2": c2, "count": count}
+
+
+@run("scc_repl1")
+def run_scc_repl1(c):
+    return cps_of(s_of(c["s"]).replace(chr(c["c1"]), chr(c["c2"]), c["count"]))
 
 
 # ==== end scc slice ====
