@@ -69,7 +69,7 @@ def replaceOverflow : PyExc := .overflowError "replace string is too long"
 `id1`/`s1`, `str2` is `id2`/`s2`. -/
 def replaceU (sid : Nat) (stp : String) (s : Str) (id1 : Nat) (s1 : Str) (id2 : Nat) (s2 : Str)
     (maxcount : Int) (mallocOk : Bool) : Py TRes := do
-  let nothing := resultUnchanged sid stp s mallocOk                     -- :10841-10852
+  let nothing := resultUnchanged sid stp s mallocOk                     -- :10829-10840
   let slen := s.length
   let len1 := s1.length
   let len2 := s2.length
@@ -83,7 +83,7 @@ def replaceU (sid : Nat) (stp : String) (s : Str) (id1 : Nat) (s1 : Str) (id2 : 
   let maxchar2 := maxCharValue s2                                       -- :10610
   let mayshrink := decide (maxchar2 < maxchar1 ∧ maxchar = maxchar1)    -- :10613
   let maxchar := max maxchar maxchar2                                   -- :10614
-  -- :10808-10813: `unicode_adjust_maxchar` when the result may be narrower
+  -- :10810-10814: `unicode_adjust_maxchar` when the result may be narrower
   let finish (k : Kind) (u : Str) : Py TRes := do
     if mayshrink then
       let k' ← adjustMaxchar k u mallocOk
@@ -100,27 +100,27 @@ def replaceU (sid : Nat) (stp : String) (s : Str) (id1 : Nat) (s1 : Str) (id2 : 
       let d := copyUnits k s                                            -- :10634
       finish k (replace1charInplace k d pos.toNat u1 u2 maxcount)       -- :10635
     else
-      let i := StrSearch.stringlibFind s s1 0                           -- :10647 (widened, :10641-10646)
-      if i < 0 then return ← nothing                                    -- :10648-10649
-      let k ← newObj slen maxchar mallocOk                              -- :10669-10671 (widening :10650-10668)
-      -- :10674-10679 the copy and the first match, :10681-10691 the others
+      let i := StrSearch.stringlibFind s s1 0                           -- :10648 (widened, :10642-10647)
+      if i < 0 then return ← nothing                                    -- :10649-10650
+      let k ← newObj slen maxchar mallocOk                              -- :10673-10675 (widening :10651-10672)
+      -- :10679-10684 the copy and the first match, :10686-10696 the others
       finish k (s.take i.toNat ++ s2 ++
         StrSearch.replaceInplace s1 s2 (maxcount - 1) (s.drop (i.toNat + len1)))
   else
-    -- `rkind`: the kind of `self`, widened to that of `str2` (:10703, :10719-10737)
+    -- `rkind`: the kind of `self`, widened to that of `str2` (:10702, :10714-10735)
     let rkind : Int := max (canonicalKind s).width (canonicalKind s2).width
-    let n := StrSearch.stringlibCount s slen s1 maxcount                -- :10714 (widened, :10707-10713)
-    if n = 0 then return ← nothing                                      -- :10715-10716
-    if len1 < len2 ∧ ((len2 : Int) - len1) > (ssizeMax - slen) / n then -- :10740-10744
+    let n := StrSearch.stringlibCount s slen s1 maxcount                -- :10711 (widened, :10705-10710)
+    if n = 0 then return ← nothing                                      -- :10712-10713
+    if len1 < len2 ∧ ((len2 : Int) - len1) > (ssizeMax - slen) / n then -- :10738-10742
       throw replaceOverflow
-    let newSize : Int := slen + n * ((len2 : Int) - len1)               -- :10745
-    if newSize = 0 then return .empty                                   -- :10746-10749
-    if newSize > ssizeMax / rkind then throw replaceOverflow            -- :10750-10754
-    let k ← newObj newSize.toNat maxchar mallocOk                       -- :10755-10757
-    if len1 > 0 then                                                    -- :10761
-      finish k (StrSearch.replaceLoop s1 s2 n.toNat s)                  -- :10762-10788
+    let newSize : Int := slen + n * ((len2 : Int) - len1)               -- :10743
+    if newSize = 0 then return .empty                                   -- :10744-10747
+    if newSize > ssizeMax / rkind then throw replaceOverflow            -- :10748-10752
+    let k ← newObj newSize.toNat maxchar mallocOk                       -- :10753-10755
+    if len1 > 0 then                                                    -- :10759
+      finish k (StrSearch.replaceLoop s1 s2 n.toNat s)                  -- :10760-10787
     else
-      finish k (StrSearch.interleave s2 n.toNat s)                      -- :10789-10806
+      finish k (StrSearch.interleave s2 n.toNat s)                      -- :10789-10807
 
 /-- `PyUnicode_Replace(str, substr, replstr, maxcount)`, :12614-12624. -/
 def pyUnicodeReplace (str substr replstr : CObj) (maxcount : Int) (mallocOk : Bool) : Py TRes := do
