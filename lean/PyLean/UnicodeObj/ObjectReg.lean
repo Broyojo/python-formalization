@@ -12,6 +12,7 @@ import PyLean.UnicodeObj.ObjectEscapeErrors
 import PyLean.UnicodeObj.EscDoc
 import PyLean.UnicodeObj.RawDecDoc
 import PyLean.UnicodeObj.RawEncDoc
+import PyLean.UnicodeObj.NameCapi
 
 /-! Registry entries of the object slice. -/
 
@@ -31,6 +32,12 @@ def objectEntries : List Entry := [
     source := "Doc/reference/lexical_analysis.rst, Escape sequences (the table Doc/library/codecs.rst gives for unicode_escape); unicodeobject.c:6583-6736"
     status := .proven, prop := ``EscDoc.UnicodeEscapeDecodeDoc, thm := some ``EscDoc.unicodeEscapeDecodeDoc_proven
     notes := "Answers the review (no entry checked successful escapes). DocDec states the table as an inductive relation over the bytes, independent of the model's step function (hex digits from their value, octal maximal munch as a condition on the next byte). Wrong functions rejected by the theorem: '\\n' or '\\v' read as another character; octal read in decimal or stopping after two digits; \\x read as one digit; dropping the backslash of an unknown escape; keeping back a complete escape at the end when final is false. Smoke test on 3.15.2: 60000 random DocDec inputs (real names), final and non-final, 100% equal to codecs.unicode_escape_decode. Scope: the name database is the parameter (_PyUnicode_GetNameCAPI's failure to import unicodedata is not modelled)." },
+  { id := "unicodeobj-name-capi", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["_PyUnicode_GetNameCAPI"]
+    statement := "_PyUnicode_GetNameCAPI, for any capsule and any sequence of import outcomes: a cached capsule is returned without importing; from an empty cache each call returns its own import's error until an import succeeds, and from then on every call returns that capsule (a failure is not cached, a success is); at a \\N escape of unicode_escape a failure becomes UnicodeError('\\N escapes not supported (can't load unicodedata module)'), raised directly whatever the import raised."
+    source := "unicodeobject.c:6502-6517 (the cache load, PyCapsule_Import, the store of the result), :6686-6694 (the caller)"
+    status := .proven, prop := ``NameCapi.NameCapiSpec, thm := some ``NameCapi.nameCapiSpec_proven
+    notes := "Stated assumption: the capsule is abstract (any type, compared by identity) and PyCapsule_Import is an abstract fallible action; one thread. Wrong functions rejected by the theorem: importing on every call (a failing import after a success would show); caching the failure (a later successful import must be returned); never caching (later calls must return the first capsule); passing the ImportError through at \\N. Smoke test on 3.15.2 in a fresh interpreter: with sys.modules['unicodedata'] = None, b'\\\\N{SNOWMAN}'.decode('unicode_escape') raises that UnicodeError with errors 'strict' and 'replace' (not through the handler); after del sys.modules['unicodedata'] it decodes (failure not cached); setting None again still decodes (success cached). The unicode_escape model takes the name database as a parameter, so the UnicodeError arm is stated here and not wired into the decoder model." },
   { id := "unicodeobj-escape-clean", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_PyUnicode_DecodeUnicodeEscapeStateful", "PyUnicode_AsUnicodeEscapeString"]
     statement := "Text from s.encode('unicode_escape') decodes back with no warning, even when warnings are errors, for any handler."
