@@ -146,11 +146,63 @@ SPECIAL_SP = [
     ([1.0, 1.0, 1.0], [1.5, 2 ** 1024, 2.0]),
     ([1.5, 2, 3], [2.5, 4, 5]),
     ([2.0, 2 ** 1030], [0.5, 2 ** 1030]),
+    # the int path, then the float path: int_total carried into the float result
+    ([1, 1.5], [1, 1.0]),
+    ([2 ** 53 + 1, 1.0], [1, 1.0]),
+    ([1, 1e16, 1.0, -1e16], [1, 1.0, 1.0, 1.0]),
+    ([P63 - 1, 0.5], [1, 3]),
+    ([-P63, 2.0 ** -60], [1, 1.0]),
+    ([3, -3, -0.0], [5, 5, 1.0]),
+    ([7, MAXF, MAXF], [1, 1.0, 1.0]),
+    ([1, 1e308, 1e308, 2], [1, 1.0, 10.0, 3]),
+    # the int path, then the generic loop (overflow, huge ints, bools, non-numbers)
+    ([2 ** 62, 2 ** 62, 1.5], [1, 1, 1.0]),
+    ([3, 2 ** 64, 1.5], [1, 1, 1.0]),
+    ([3, 10 ** 400, 1.0], [1, 1, 1.0]),
+    ([3, 10 ** 400], [1, 1.0]),
+    ([3, True, 1.5], [1, True, 1.0]),
+    ([5, 2 ** 1024, 0.5], [1, -1, 2.0]),
 ]
 
 # near the overflow threshold: totals within a factor of two of DBL_MAX
 BIG_SP = [MAXF, -MAXF, 3 * 2.0 ** 970, -3 * 2.0 ** 970, 2.0 ** 1023, -2.0 ** 1023, 2.0 ** 970,
           -2.0 ** 970, 1.5 * 2.0 ** 1023, -1.5 * 2.0 ** 1023, 1e308, -1e308, 1.0, 0.5, 2.0]
+
+
+def int_item(rng):
+    """An int the long path takes, or (rarely) a huge one."""
+    r = rng.random()
+    if r < 0.1:
+        return rng.choice([P63, -P63 - 1, P64, 2 ** 100, 10 ** 30, 2 ** 1024, 10 ** 400])
+    if r < 0.4:
+        return rng.choice(LONGS[:-4] + [2 ** 53 + 1, 2 ** 53 - 1, 2 ** 54 + 3, 3 * 2 ** 60])
+    return rng.choice([rng.randrange(-1000, 1000), rng.randrange(-P63, P63),
+                       rng.randrange(-P31, P31), rng.randrange(-2 ** 27, 2 ** 27)])
+
+
+def gen_int_then_float(rng):
+    """Pairs of ints (int_total near 2**53, 2**63, overflowing, or a huge int), then float or
+    mixed pairs, then maybe a tail of anything: the int path handing over to the float path or
+    to the generic loop."""
+    k = rng.randrange(0, 5)
+    p = [{"i": int_item(rng)} for _ in range(k)]
+    q = [{"i": int_item(rng) if rng.random() < 0.3 else rng.choice([1, -1, 2, 1, 1])}
+         for _ in range(k)]
+    for _ in range(rng.randrange(0, 5)):
+        r = rng.random()
+        x = f2b(rng.choice([1.0, -1.0, 0.5, 1.5, 0.1, 1e16, -1e16, 2.0 ** -60, 1e308, -1e308,
+                            MAXF, -0.0, 0.0, 2.0 ** 53, rng.uniform(-1e20, 1e20)]))
+        y = f2b(rng.choice([1.0, -1.0, 2.0, 0.5, 10.0]))
+        if r < 0.5:
+            p.append({"f": x}); q.append({"f": y})
+        elif r < 0.75:
+            p.append({"f": x}); q.append({"i": int_item(rng)} if rng.random() < 0.8 else
+                                         {"b": rng.random() < 0.5})
+        else:
+            p.append({"i": int_item(rng)}); q.append({"f": x})
+    for _ in range(rng.choice([0, 0, 1, 2])):
+        p.append(sp_item(rng, "any")); q.append(sp_item(rng, "any"))
+    return {"p": sp_iter(rng, p), "q": sp_iter(rng, q)}
 
 
 def gen_sumprod(rng):
@@ -164,6 +216,8 @@ def gen_sumprod(rng):
         enc = lambda v: {"f": f2b(v)} if type(v) is float else (
             {"b": v} if type(v) is bool else {"i": v})
         return {"p": sp_iter(rng, [enc(v) for v in p]), "q": sp_iter(rng, [enc(v) for v in q])}
+    if rng.random() < 0.15:
+        return gen_int_then_float(rng)
     n = rng.randrange(0, 9)
     modes = []
     for _ in range(n):
