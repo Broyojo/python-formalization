@@ -123,9 +123,8 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "from_double" =>
     encResult encCanon (FloatConv.fromDouble (Binary64.F64.ofBits (← getNat j "bits")))
   | "true_div_round" =>
-    let a ← getInt j "a"
-    let b ← getInt j "b"
-    return encPy toJson (.ok (Cplx.Dbl.roundQ (decide (a < 0) != decide (b < 0)) a.natAbs b.natAbs).bits)
+    -- the specification `FloatConv.trueDivSpec`, on the integers themselves
+    encResult (fun d : Binary64.F64 => toJson d.bits) (FloatConv.trueDivSpec (← getInt j "a") (← getInt j "b"))
   | "as_double_round" =>
     let a ← getInt j "a"
     return encPy toJson (.ok (Cplx.Dbl.roundQ (decide (a < 0)) a.natAbs 1).bits)

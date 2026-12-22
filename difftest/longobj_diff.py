@@ -182,9 +182,28 @@ def gen_case(rng):
                 "sizeof", "ratio"):
         c["a"] = edge_int(rng)
     elif fn in ("true_div", "true_div_round"):
-        style = rng.randrange(5)
+        style = rng.randrange(8)
         if style == 0:
             c["a"], c["b"] = edge_int(rng), edge_int(rng)
+        elif style == 5:
+            # exact halfway quotients and one off, with an odd divisor (the remainder sets inexact)
+            # at every exponent from the subnormals to the overflow edge
+            b = rng.choice([1, 3, 5, 7, (1 << 30) + 1, (1 << 61) - 1, digits(rng, rng.randrange(1, 4)) | 1])
+            m = (1 << rng.choice([52, 52, 53, 1, 20, 51])) + rng.randrange(1 << 20)
+            e = rng.choice([rng.randrange(-1140, 1030), -1075, -1074, -1076, -1022, -1023, 970, 971, 1023])
+            num = (2 * m + 1) * abs(b) + rng.choice([0, 0, 1, -1])
+            if e >= 0:
+                c["a"], c["b"] = num << e, b * 2
+            else:
+                c["a"], c["b"] = num, (b * 2) << -e
+        elif style == 6:
+            # zero operands and tiny/huge magnitudes on either side
+            c["a"] = rng.choice([0, 1, -1, digits(rng, rng.randrange(1, 40))])
+            c["b"] = rng.choice([0, 0, 1, -1, digits(rng, rng.randrange(1, 40)), 1 << rng.randrange(1070, 1200)])
+        elif style == 7:
+            # the fast path edge: both operands below or at 2**53, one digit past it
+            c["a"] = rng.choice([(1 << 53) - 1, 1 << 53, (1 << 53) + 1, (1 << 60) - 1, rng.randrange(1, 1 << 53)])
+            c["b"] = rng.choice([1, 3, (1 << 53) - 1, 1 << 53, (1 << 53) + 1, rng.randrange(1, 1 << 53)])
         elif style == 1:
             # ties and near-ties at the 53-bit boundary
             k = rng.randrange(54, 70)
@@ -202,6 +221,9 @@ def gen_case(rng):
         else:
             c["a"] = digits(rng, rng.randrange(1, 60)) * rng.choice([1, -1])
             c["b"] = (digits(rng, rng.randrange(1, 60)) + 1) * rng.choice([1, -1])
+        if style != 0:
+            c["a"] *= rng.choice([1, -1])
+            c["b"] *= rng.choice([1, -1])
     elif fn in ("as_double", "as_double_round", "as_double_capi"):
         k = rng.choice([30, 31, 52, 53, 54, 55, 56, 57, 60, 61, 64, 85, 86, 100, 1000, 1022, 1023, 1024, 1025,
                         rng.randrange(31, 1100)])
@@ -342,8 +364,6 @@ def gen_case(rng):
         c["b"] = rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, B - 1, B, B + 1, B * B - 1, B * B, B * B + 1,
                              digits(rng, 3), digits(rng, 4), rng.randrange(-5, 0),
                              digits(rng, rng.randrange(1, 4))])
-    if c["fn"] == "true_div_round" and c["b"] == 0:
-        c["b"] = 1
     return c
 
 
@@ -431,11 +451,8 @@ def run_python(c):
             assert x == y
             return x
         if fn == "true_div_round":
-            # the open statement: the rounded quotient, infinity where / raises
-            try:
-                return struct.unpack("<Q", struct.pack("<d", a / b))[0]
-            except OverflowError:
-                return inf_bits((a < 0) != (b < 0))
+            # the statement FloatConv.trueDivSpec, against / itself
+            return struct.unpack("<Q", struct.pack("<d", a / b))[0]
         if fn == "as_double_round":
             try:
                 return struct.unpack("<Q", struct.pack("<d", float(a)))[0]

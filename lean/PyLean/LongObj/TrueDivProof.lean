@@ -652,4 +652,285 @@ theorem slow_spec {A B : Nat} (hA : 0 < A) (hB : 0 < B) (negate : Bool)
             (by rcases hreg2 with ⟨_, h5, _⟩ | ⟨h5, _⟩ <;> omega) (by omega)
     rw [hfin]
 
+/-! ## The whole function -/
+
+theorem neg_div'' (a b : Rat) : (-a) / b = -(a / b) := by
+  rw [Rat.div_def, Rat.div_def, Rat.neg_mul]
+
+theorem div_neg'' (a : Rat) {b : Rat} (hb : b ≠ 0) : a / (-b) = -(a / b) := by
+  have : (-b)⁻¹ = -b⁻¹ := by
+    apply Rat.inv_eq_of_mul_eq_one
+    rw [Rat.neg_mul, Rat.mul_neg, Rat.neg_neg, Rat.mul_inv_cancel _ hb]
+  rw [Rat.div_def, Rat.div_def, this, Rat.mul_neg]
+
+theorem int_rat (a : Int) : (a : Rat) = if a < 0 then -((a.natAbs : Nat) : Rat) else ((a.natAbs : Nat) : Rat) := by
+  split
+  · have : a = -((a.natAbs : Nat) : Int) := by omega
+    conv => lhs; rw [this]
+    rw [Rat.intCast_neg, Rat.intCast_natCast]
+  · have : a = ((a.natAbs : Nat) : Int) := by omega
+    conv => lhs; rw [this]
+    rw [Rat.intCast_natCast]
+
+/-- `a / b` is `±|a| / |b|`, negative exactly when the signs differ. -/
+theorem ratio_sign (a b : Int) (hb : b ≠ 0) :
+    (a : Rat) / (b : Rat) = if (decide (a < 0) != decide (b < 0)) = true
+      then -(((a.natAbs : Nat) : Rat) / ((b.natAbs : Nat) : Rat))
+      else ((a.natAbs : Nat) : Rat) / ((b.natAbs : Nat) : Rat) := by
+  have hB : ((b.natAbs : Nat) : Rat) ≠ 0 := by
+    have : 0 < b.natAbs := by omega
+    have := natCast_pos' this; exact Rat.ne_of_gt this
+  rw [int_rat a, int_rat b]
+  by_cases ha : a < 0 <;> by_cases hb' : b < 0 <;>
+    simp only [ha, hb', ↓reduceIte, decide_true, decide_false, bne_self_eq_false, Bool.bne_true,
+      Bool.bne_false, Bool.not_true, Bool.not_false, Bool.false_eq_true, neg_div'', div_neg'' _ hB,
+      Rat.neg_neg]
+
+/-- `a_is_small`: an int whose digits pass the test at :4722-4724 is below `2 ** 53`. -/
+theorem small_lt {A : Nat} (h : isSmallForDouble (digitsOf A) = true) : A < 2 ^ 53 := by
+  have hv := val_digitsOf A
+  have hd := digitsOf_digits A
+  unfold isSmallForDouble mantDigDigits mantDigBits at h
+  simp only [Nat.reduceDiv, Nat.reduceMod, Nat.reduceAdd, Bool.or_eq_true, decide_eq_true_eq,
+    Bool.and_eq_true] at h
+  rcases h with h | ⟨h1, h2⟩
+  · have := val_lt hd
+    rw [hv] at this
+    have : 2 ^ (30 * (digitsOf A).length) ≤ 2 ^ 30 := pow_mono (by omega)
+    omega
+  · match hm : digitsOf A, h1 with
+    | [d0, d1], _ =>
+      rw [hm] at hv hd h2
+      simp only [val_cons, val_nil, Nat.mul_zero, Nat.add_zero] at hv
+      have h0 := (isDigits_cons.1 hd).1
+      simp only [List.getD_cons_succ, List.getD_cons_zero, Nat.shiftRight_eq_div_pow] at h2
+      have : d1 < 2 ^ 23 := by
+        rcases Nat.lt_or_ge d1 (2 ^ 23) with h | h
+        · exact h
+        · have := (Nat.le_div_iff_mul_le (Nat.two_pow_pos 23)).2 (by omega : 1 * 2 ^ 23 ≤ d1); omega
+      omega
+
+theorem overflowLimit_le : overflowLimit ≤ ((2 ^ 1024 : Nat) : Rat) := by
+  unfold overflowLimit
+  rw [show (970 : Int) = ((970 : Nat) : Int) from rfl, pw_nat', ← Rat.natCast_mul]
+  apply Rat.natCast_le_natCast.2
+  have : (2 ^ 54 - 1) * 2 ^ 970 ≤ 2 ^ 54 * 2 ^ 970 := Nat.mul_le_mul_right _ (Nat.sub_le _ _)
+  rwa [← Nat.pow_add] at this
+
+theorem lt_overflowLimit {A : Nat} (h : A < 2 ^ 53) : (A : Rat) < overflowLimit := by
+  unfold overflowLimit
+  rw [show (970 : Int) = ((970 : Nat) : Int) from rfl, pw_nat', ← Rat.natCast_mul]
+  apply Rat.natCast_lt_natCast.2
+  have h1 : (2 ^ 54 - 1) * 1 ≤ (2 ^ 54 - 1) * 2 ^ 970 := Nat.mul_le_mul_left _ (Nat.one_le_two_pow)
+  have h2 : 2 ^ 53 < 2 ^ 54 - 1 := by decide
+  omega
+
+theorem le_div_of {c a b : Rat} (hb : 0 < b) (h : c * b ≤ a) : c ≤ a / b := by
+  apply Rat.not_lt.1
+  intro hc
+  rw [Rat.div_lt_iff hb] at hc
+  exact (Rat.not_le.2 hc) h
+
+/-- Past `DBL_MAX_EXP` bits apart, the quotient is at least `2 ** 1024`. -/
+theorem big_of_bits {A B : Nat} (hA : 0 < A) (hB : 0 < B)
+    (h : (bitLength A : Int) - bitLength B > 1024) : overflowLimit ≤ (A : Rat) / (B : Rat) := by
+  obtain ⟨haL, _⟩ := bitLength_bounds A hA
+  obtain ⟨_, hbU⟩ := bitLength_bounds B hB
+  have h1 : 2 ^ 1024 * B < 2 ^ (1024 + bitLength B) := by
+    rw [Nat.pow_add]; exact Nat.mul_lt_mul_of_pos_left hbU (Nat.two_pow_pos _)
+  have h2 := pow_mono (show 1024 + bitLength B ≤ bitLength A - 1 by omega)
+  have h3 : ((2 ^ 1024 : Nat) : Rat) ≤ (A : Rat) / (B : Rat) := by
+    apply le_div_of (natCast_pos' hB)
+    rw [← Rat.natCast_mul]
+    exact Rat.natCast_le_natCast.2 (by omega)
+  exact Rat.le_trans overflowLimit_le h3
+
+/-- Below `DBL_MIN_EXP - DBL_MANT_DIG - 1` bits apart, the quotient is below `2 ** -1075`. -/
+theorem tiny_of_bits {A B : Nat} (hA : 0 < A) (hB : 0 < B)
+    (h : (bitLength A : Int) - bitLength B < -1075) : (A : Rat) / (B : Rat) < pw (-1075) := by
+  obtain ⟨_, haU⟩ := bitLength_bounds A hA
+  obtain ⟨hbL, _⟩ := bitLength_bounds B hB
+  have h1 : A * 2 ^ 1075 < 2 ^ (bitLength A + 1075) := pow_lt_mul haU
+  have h2 := pow_mono (show bitLength A + 1075 ≤ bitLength B - 1 by omega)
+  have h3 : ((A * 2 ^ 1075 : Nat) : Rat) < (B : Rat) := Rat.natCast_lt_natCast.2 (by omega)
+  rw [Rat.natCast_mul, ← pw_nat'] at h3
+  rw [Rat.div_lt_iff (natCast_pos' hB)]
+  have e : pw (-1075) * (B : Rat) = (B : Rat) * pw (-((1075 : Nat) : Int)) := Rat.mul_comm _ _
+  rw [e]
+  have hinv : pw ((1075 : Nat) : Int) * pw (-((1075 : Nat) : Int)) = 1 := by rw [← pw_add]; simp
+  have := Rat.mul_lt_mul_of_pos_right h3 (pw_pos (-((1075 : Nat) : Int)))
+  rw [Rat.mul_assoc, hinv, Rat.mul_one] at this
+  exact this
+
+/-- The specification's sign and overflow test, read on `|a| / |b|`. -/
+theorem spec_sign {A B : Nat} (hA : 0 < A) (hB : 0 < B) (negate : Bool) :
+    (if (F64.ofRat (if negate = true then -((A : Rat) / (B : Rat)) else (A : Rat) / (B : Rat))).isInf
+        then (Except.error (.overflowError "integer division result too large for a float") : Py F64)
+        else .ok (F64.ofRat (if negate = true then -((A : Rat) / (B : Rat)) else (A : Rat) / (B : Rat)))) =
+      if overflowLimit ≤ (A : Rat) / (B : Rat) then .error divOverflow
+      else .ok (if negate then F64.neg (F64.ofRat ((A : Rat) / (B : Rat))) else F64.ofRat ((A : Rat) / (B : Rat))) := by
+  have hvpos : (0 : Rat) < (A : Rat) / (B : Rat) :=
+    (Rat.lt_div_iff (natCast_pos' hB)).2 (by rw [Rat.zero_mul]; exact natCast_pos' hA)
+  have hv0 : (A : Rat) / (B : Rat) ≠ 0 := Rat.ne_of_gt hvpos
+  have habs : Rat.abs (if negate = true then -((A : Rat) / (B : Rat)) else (A : Rat) / (B : Rat)) =
+      (A : Rat) / (B : Rat) := by
+    split
+    · rw [F64.abs_neg, abs_of_nonneg (Rat.le_of_lt hvpos)]
+    · rw [abs_of_nonneg (Rat.le_of_lt hvpos)]
+  have hinf : (F64.ofRat (if negate = true then -((A : Rat) / (B : Rat)) else (A : Rat) / (B : Rat))).isInf
+      = decide (overflowLimit ≤ (A : Rat) / (B : Rat)) := by
+    generalize (if negate = true then -((A : Rat) / (B : Rat)) else (A : Rat) / (B : Rat)) = q at habs
+    rw [← habs]
+    cases h : (F64.ofRat q).isInf
+    · exact (decide_eq_false (fun h' => by rw [(F64.ofRat_isInf _).2 h'] at h; cases h)).symm
+    · exact (decide_eq_true ((F64.ofRat_isInf _).1 h)).symm
+  rw [hinf]
+  by_cases hov : overflowLimit ≤ (A : Rat) / (B : Rat)
+  · simp only [hov, decide_true, ↓reduceIte]; rfl
+  · simp only [hov, decide_false, Bool.false_eq_true, ↓reduceIte]
+    cases negate
+    · rfl
+    · simp only [↓reduceIte]; rw [MathInt.ofRat_neg hv0]
+
+/-- `long_true_divide` for nonzero `a`, `b` with magnitudes `A`, `B`: from :4705 to the end. -/
+theorem nonzero_spec {A B : Nat} (hA : 0 < A) (hB : 0 < B) (na nb : Bool)
+    (hsz : digitCount A + 40 ≤ maxLongDigits) :
+    trueDivideF ⟨na, digitsOf A⟩ ⟨nb, digitsOf B⟩ =
+      if overflowLimit ≤ (A : Rat) / (B : Rat) then .error divOverflow
+      else .ok (if na != nb then F64.neg (F64.ofRat ((A : Rat) / (B : Rat)))
+        else F64.ofRat ((A : Rat) / (B : Rat))) := by
+  have hbl : ¬ (digitsOf B).length = 0 := by
+    rw [length_digitsOf]; have := (digitCount_spec B).2 hB; omega
+  have hal : ¬ (digitsOf A).length = 0 := by
+    rw [length_digitsOf]; have := (digitCount_spec A).2 hA; omega
+  unfold trueDivideF
+  simp only [hbl, hal, ↓reduceIte]
+  generalize hng : (na != nb) = negate
+  have hvpos : (0 : Rat) < (A : Rat) / (B : Rat) :=
+    (Rat.lt_div_iff (natCast_pos' hB)).2 (by rw [Rat.zero_mul]; exact natCast_pos' hA)
+  have hv0 : (A : Rat) / (B : Rat) ≠ 0 := Rat.ne_of_gt hvpos
+  have hnl : ¬ (A : Rat) / (B : Rat) < 0 := Rat.not_lt.2 (Rat.le_of_lt hvpos)
+  by_cases hsmall : isSmallForDouble (digitsOf A) = true ∧ isSmallForDouble (digitsOf B) = true
+  · -- the fast path, :4725-4735
+    rw [if_pos hsmall]
+    have hA53 := small_lt hsmall.1
+    have hB53 := small_lt hsmall.2
+    have hda := digitsToDouble_hasVal (xs := digitsOf A) (by rw [Ne, digitsOf_eq_nil]; omega)
+      (by left; rw [val_digitsOf]; exact hA53)
+    have hdb := digitsToDouble_hasVal (xs := digitsOf B) (by rw [Ne, digitsOf_eq_nil]; omega)
+      (by left; rw [val_digitsOf]; exact hB53)
+    rw [val_digitsOf] at hda hdb
+    have hbz : (digitsToDouble (digitsOf B)).isZero = false := by
+      rw [isZero_of_hasVal hdb]; simp; omega
+    obtain ⟨hfa, hva⟩ := hda
+    obtain ⟨hfb, hvb⟩ := hdb
+    rw [div_of_finite hfa hfb hbz, hva, hvb, if_neg hv0]
+    have hnov : ¬ overflowLimit ≤ (A : Rat) / (B : Rat) := by
+      intro h
+      have h1 : (A : Rat) / (B : Rat) ≤ (A : Rat) := by
+        apply Rat.not_lt.1
+        intro hc
+        rw [Rat.lt_div_iff (natCast_pos' hB)] at hc
+        have : (A : Rat) * 1 ≤ (A : Rat) * (B : Rat) :=
+          Rat.mul_le_mul_of_nonneg_left (Rat.natCast_le_natCast.2 hB) (Rat.natCast_le_natCast.2 (Nat.zero_le A))
+        rw [Rat.mul_one] at this
+        exact (Rat.not_le.2 hc) this
+      exact (Rat.not_le.2 (lt_overflowLimit hA53)) (Rat.le_trans h h1)
+    rw [if_neg hnov]
+  · rw [if_neg hsmall]
+    have hlenA := length_digitsOf A
+    have hlenB := length_digitsOf B
+    -- `_PyLong_NumBits` on the top digits
+    have hnbA := numBits_spec (A : Int)
+    have hnbB := numBits_spec (B : Int)
+    simp only [numBits, Long.ofInt_natCast, Int.natAbs_natCast] at hnbA hnbB
+    rw [if_pos (by omega)] at hnbA hnbB
+    have hdcA : bitLength A ≤ 30 * digitCount A := by unfold digitCount; omega
+    have hdcB : 30 * digitCount B ≤ bitLength B + 29 := by unfold digitCount; omega
+    have hmax : (maxLongDigits : Int) ≤ ssizeMax / 30 := by decide
+    have h1 : ¬ ((digitsOf A).length : Int) - (digitsOf B).length > ssizeMax / 30 - 1 := by
+      rw [hlenA, hlenB]; omega
+    rw [if_neg h1]
+    generalize hdiff : (((digitsOf A).length : Int) - (digitsOf B).length) * 30 +
+      bitLength ((digitsOf A).getD ((digitsOf A).length - 1) 0) -
+      bitLength ((digitsOf B).getD ((digitsOf B).length - 1) 0) = diff
+    have hdiffv : diff = (bitLength A : Int) - bitLength B := by omega
+    have htiny : (bitLength A : Int) - bitLength B < -1075 →
+        (Except.ok (F64.zero negate) : Py F64) = if overflowLimit ≤ (A : Rat) / (B : Rat) then .error divOverflow
+          else .ok (if negate then F64.neg (F64.ofRat ((A : Rat) / (B : Rat)))
+            else F64.ofRat ((A : Rat) / (B : Rat))) := by
+      intro hbits
+      have ht := tiny_of_bits hA hB hbits
+      have hz := MathInt.ofRat_tiny hv0 (by rw [abs_of_nonneg (Rat.le_of_lt hvpos)]; exact ht)
+      rw [decide_eq_false hnl] at hz
+      have hnov : ¬ overflowLimit ≤ (A : Rat) / (B : Rat) := by
+        intro h
+        have h1 : pw (-1075) ≤ ((1 : Nat) : Rat) := pw_le (show (-1075 : Int) ≤ 0 by omega)
+        exact (Rat.not_le.2 (lt_overflowLimit (A := 1) (by decide)))
+          (Rat.le_trans h (Rat.le_trans (Rat.le_of_lt ht) h1))
+      rw [if_neg hnov, hz]
+      cases negate <;> decide
+    by_cases h2 : ((digitsOf A).length : Int) - (digitsOf B).length < 1 - ssizeMax / 30
+    · rw [if_pos h2]
+      exact htiny (by rw [hlenA, hlenB] at h2; unfold ssizeMax at h2; omega)
+    · rw [if_neg h2, hdiffv]
+      by_cases h3 : (bitLength A : Int) - bitLength B > 1024
+      · rw [if_pos h3, if_pos (big_of_bits hA hB h3)]
+      · rw [if_neg h3]
+        by_cases h4 : (bitLength A : Int) - bitLength B < -1021 - 53 - 1
+        · rw [if_pos h4]; exact htiny (by omega)
+        · rw [if_neg h4]; exact slow_spec hA hB negate hsz (by omega) (by omega)
+
+/-- `long_true_divide` on two ints, longobject.c:4607-4861, over every pair: the specification
+`trueDivSpec`. The one hypothesis is that `a` is an int CPython can hold with room for the
+shifted copy at :4775 (`long_alloc(a_size + shift_digits + 1)`, `shift_digits <= 38`); no int
+that close to `MAX_LONG_DIGITS` fits in memory. -/
+theorem trueDivideF_spec (a b : Int) (hsz : digitCount a.natAbs + 40 ≤ maxLongDigits) :
+    trueDivideF (Long.ofInt a) (Long.ofInt b) = trueDivSpec a b := by
+  unfold trueDivSpec
+  by_cases hb : b = 0
+  · subst hb; simp [trueDivideF, Long.ofInt]
+  by_cases ha : a = 0
+  · subst ha
+    have hbl : ¬ (digitsOf b.natAbs).length = 0 := by
+      rw [length_digitsOf]; have := (digitCount_spec b.natAbs).2 (by omega); omega
+    simp [trueDivideF, Long.ofInt, hb, hbl]
+  rw [if_neg hb, if_neg ha, ratio_sign a b hb, spec_sign (A := a.natAbs) (B := b.natAbs) (by omega) (by omega)]
+  exact nonzero_spec (by omega) (by omega) _ _ hsz
+
+/-- `long_true_divide`, longobject.c:4607-4861, at the slot: `NotImplemented` when either operand
+is not an int (`CHECK_BINOP`, :4615), and for two ints `a`, `b` exactly `trueDivSpec a b`:
+`ZeroDivisionError('division by zero')` for `b == 0`, the zero of the quotient's sign for
+`a == 0`, `OverflowError('integer division result too large for a float')` exactly when `a / b`
+rounds to an infinity, and otherwise `F64.ofRat (a / b)`, the nearest double with ties to even
+and gradual underflow. Hypothesis (type invariant): `a` has at most `MAX_LONG_DIGITS - 40`
+digits, the room `long_alloc` needs at :4775 for the shifted copy; no such int fits in memory. -/
+def TrueDivideRoundsF : Prop :=
+  (∀ (a b : Int), digitCount a.natAbs + 40 ≤ maxLongDigits →
+    ∀ {α : Type}, trueDivideObj (α := α) (.int (Long.ofInt a)) (.int (Long.ofInt b)) =
+      match trueDivSpec a b with
+      | .ok r => .ok (some r)
+      | .error e => .error e) ∧
+  (∀ {α : Type}, NotImplementedOn (trueDivideObj (α := α)))
+
+theorem trueDivideRoundsF_proven : TrueDivideRoundsF := by
+  refine ⟨fun a b h α => ?_, fun o x => checkBinop_other _ o x⟩
+  show checkBinop trueDivideF (.int (Long.ofInt a)) (.int (Long.ofInt b)) = _
+  simp only [checkBinop, trueDivideF_spec a b h]
+  cases trueDivSpec a b <;> rfl
+
 end PyLean.LongObj.FloatConv
+
+namespace PyLean.LongObj
+
+open PyLean.Registry
+
+def entriesTrueDiv : List Entry := [
+  { id := "longobj-true-divide-rounds", pyFile := "Objects/longobject.c", pyFns := ["long_true_divide"]
+    statement := "For every pair of ints, a / b raises ZeroDivisionError('division by zero') when b == 0, is the zero of the quotient's sign when a == 0, raises OverflowError('integer division result too large for a float') exactly when a / b rounds to an infinity, and is otherwise a / b rounded to the nearest double, ties to even, subnormals included; a non-int operand gives NotImplemented."
+    source := "comment at longobject.c:4601 (\"PyLong/PyLong -> float, with correctly rounded result\")", status := .proven
+    prop := ``FloatConv.TrueDivideRoundsF, thm := some ``FloatConv.trueDivideRoundsF_proven
+    notes := "FloatConv.trueDivideF mirrors :4607-4861 on Binary64.F64: CHECK_BINOP :4615, the zero checks :4707-4716, a_is_small/b_is_small and the da/db loops with F64.div :4722-4738, the extreme diff checks :4741-4747, diff from bit_length_digit :4749-4750, the DBL_MAX_EXP and underflow checks :4752-4755, shift :4758, then trueDivSlowF (:4760-4851): tdShift (v_lshift with the intermediate-overflow check and long_alloc, or v_rshift with the sticky loop), xDivB (inplace_divrem1 or x_divrem, inexact), x_bits, extra_bits, roundLow (mask, low | inexact, the half-even test, the clear), digitsToDouble, the overflow test with ldexp(1.0, x_bits), ldexp and the sign. The proof (TrueDivProof.lean) shows x = floor(|a| * 2**-shift / |b|) with inexact exactly when the rest is non-zero (tdShift_spec, xDivB_spec), extra_bits in {2, 3}, roundLow the half-even rounding at the scale roundPos picks (roundLow_spec, round_core), every double step exact, and the overflow test equal to roundPos returning none; the fast path is F64.div of exact operands. The one hypothesis bounds the digits of a by MAX_LONG_DIGITS - 40 (the shifted copy at :4775). Rejected wrong functions on 3.15.2: truncation ((2**54+3)/1 is 1.8014398509481988e+16, not ...984), ties away from zero ((2**53+1)/1 is 9007199254740992.0), flushing subnormals (1/2**1074 is 5e-324), overflow only at 2**1024 ((2**1024-2**970)/1 raises, (2**1024-2**970-1)/1 is 1.7976931348623157e+308), +0.0 for a zero dividend (0/-3 is -0.0), any other message for 1/0. The statement was checked against / on 250000 pairs with an independent integer rounder. Difftest fns true_div (model) and true_div_round (trueDivSpec itself)." }
+]
+
+end PyLean.LongObj

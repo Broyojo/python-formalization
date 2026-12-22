@@ -164,13 +164,6 @@ def AsDoubleRounds : Prop :=
     | .ok d => d = Dbl.roundQ (decide (a < 0)) a.natAbs 1
     | .error _ => Dbl.isInf (Dbl.roundQ (decide (a < 0)) a.natAbs 1) = true
 
-/-- "PyLong/PyLong -> float, with correctly rounded result", longobject.c:4601. -/
-def TrueDivideRounds : Prop :=
-  ∀ a b : Int, b ≠ 0 → match trueDivide (.ofInt a) (.ofInt b) with
-    | .ok d => d = Dbl.roundQ (decide (a < 0) != decide (b < 0)) a.natAbs b.natAbs
-    | .error _ => Dbl.isInf
-        (Dbl.roundQ (decide (a < 0) != decide (b < 0)) a.natAbs b.natAbs) = true
-
 /-- `int(x)` truncates toward zero, and `float(int(x)) == x` for integral `x`. -/
 def FromDoubleRoundTrip : Prop :=
   ∀ d : Dbl, d.bits < 2 ^ 64 → d.isNaN = false → d.isInf = false →

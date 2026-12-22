@@ -214,6 +214,17 @@ def trueDivideF (a b : Long) : Py F64 :=
       else
         trueDivSlowF a.ds b.ds negate (max diff (-1021) - 53 - 2)
 
+/-- What `long_true_divide` promises ("PyLong/PyLong -> float, with correctly rounded result",
+longobject.c:4601), as a specification independent of the digit code: `ZeroDivisionError` for `b == 0`, the zero of the quotient's sign for
+`a == 0`, `OverflowError` exactly when `a / b` rounds to an infinity, otherwise `a / b`
+correctly rounded to binary64 (nearest, ties to even, subnormals included). -/
+def trueDivSpec (a b : Int) : Py F64 :=
+  if b = 0 then .error (.zeroDivisionError "division by zero")
+  else if a = 0 then .ok (F64.zero (decide (b < 0)))
+  else if (F64.ofRat ((a : Rat) / (b : Rat))).isInf then
+    .error (.overflowError "integer division result too large for a float")
+  else .ok (F64.ofRat ((a : Rat) / (b : Rat)))
+
 /-- The slot: `CHECK_BINOP` (:4615), `none` being `NotImplemented`. -/
 def trueDivideObj {α : Type} : Obj α → Obj α → Py (Option F64) := checkBinop trueDivideF
 
