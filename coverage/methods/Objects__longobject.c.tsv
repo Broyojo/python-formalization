@@ -44,7 +44,7 @@ Objects/longobject.c	1282	1463	PyLong_AsNativeBytes	PyLong_AsNativeBytes(PyObjec
 Objects/longobject.c	1467	1485	PyLong_FromNativeBytes	PyLong_FromNativeBytes(const void* buffer, size_t n, int flags)	modelled	longobj-from-native-bytes-exact	
 Objects/longobject.c	1489	1502	PyLong_FromUnsignedNativeBytes	PyLong_FromUnsignedNativeBytes(const void* buffer, size_t n, int flags)	modelled	longobj-from-native-bytes-exact	
 Objects/longobject.c	1508	1520	PyLong_FromVoidPtr	PyLong_FromVoidPtr(void *p)	modelled	longobj-from-c	
-Objects/longobject.c	1525	1555	PyLong_AsVoidPtr	PyLong_AsVoidPtr(PyObject *vv)	todo		awaiting re-review: longobj-void-ptr
+Objects/longobject.c	1525	1555	PyLong_AsVoidPtr	PyLong_AsVoidPtr(PyObject *vv)	modelled	longobj-void-ptr	
 Objects/longobject.c	1566	1569	PyLong_FromLongLong	PyLong_FromLongLong(long long ival)	modelled	longobj-from-c	
 Objects/longobject.c	1574	1577	PyLong_FromSsize_t	PyLong_FromSsize_t(Py_ssize_t ival)	modelled	longobj-from-c	
 Objects/longobject.c	1583	1622	PyLong_AsLongLong	PyLong_AsLongLong(PyObject *vv)	modelled	longobj-index-conversions	
@@ -105,7 +105,7 @@ Objects/longobject.c	4423	4457	pylong_int_divmod	pylong_int_divmod(PyLongObject 
 Objects/longobject.c	4482	4553	l_divmod	l_divmod(PyLongObject *v, PyLongObject *w, PyLongObject **pdiv, PyLongObject **pmod)	modelled	mathint-divmod-floor	
 Objects/longobject.c	4560	4583	l_mod	l_mod(PyLongObject *v, PyLongObject *w, PyLongObject **pmod)	modelled	longobj-division-floor,longobj-binary-methods	
 Objects/longobject.c	4586	4599	long_div	long_div(PyObject *a, PyObject *b)	modelled	longobj-binary-methods	
-Objects/longobject.c	4607	4861	long_true_divide	long_true_divide(PyObject *v, PyObject *w)	todo		awaiting re-review: longobj-true-divide-rounds
+Objects/longobject.c	4607	4861	long_true_divide	long_true_divide(PyObject *v, PyObject *w)	modelled	longobj-true-divide-rounds	
 Objects/longobject.c	4864	4873	long_mod	long_mod(PyObject *a, PyObject *b)	modelled	longobj-binary-methods	
 Objects/longobject.c	4876	4885	long_divmod	long_divmod(PyObject *a, PyObject *b)	modelled	longobj-binary-methods	
 Objects/longobject.c	4909	4965	long_invmod	long_invmod(PyLongObject *a, PyLongObject *n)	modelled	mathint-pow-neg-exp-inverse	
@@ -129,7 +129,7 @@ Objects/longobject.c	5699	5708	long_and	long_and(PyObject *a, PyObject *b)	model
 Objects/longobject.c	5711	5720	long_xor	long_xor(PyObject *a, PyObject *b)	modelled	longobj-binary-methods	
 Objects/longobject.c	5723	5732	long_or	long_or(PyObject *a, PyObject *b)	modelled	longobj-binary-methods	
 Objects/longobject.c	5735	5743	long_long	long_long(PyObject *v)	modelled	longobj-int-identity	
-Objects/longobject.c	5746	5951	_PyLong_GCD	_PyLong_GCD(PyObject *aarg, PyObject *barg)	todo		awaiting re-review: longobj-gcd-digits
+Objects/longobject.c	5746	5951	_PyLong_GCD	_PyLong_GCD(PyObject *aarg, PyObject *barg)	todo		withdrawn: lehmerInner (MathInt/Model.lean:292), which Gcd.outerStepD runs as the Lehmer inner loop, cites longobject.c:5816-5827, but in 3.15.2 that loop is :5810-5821 (the cited range starts mid-loop at t = x-q*y and ends inside the k == 0 Euclidean step); lehmerNew (MathInt/Model.lean:323-326, used by the proof through lehmerNewD_eq) cites the sign swap as :5842-5845, which is the c reuse branch (the swap is :5838-5841), and the digit loop as :5876-5898 (:5880-5897); minor: euclid cites :5930-5935 (the loop is :5932-5936). Everything else held: Gcd.carryLoop/carryTail mirror :5882-5897 with both signed carries checked to fit int64_t, masked stores and arithmetic shifts, GcdDigitsExact proves .ok (gcd) for every int pair so no overflow is assumed, and the simple: Euclid tail is gcdSimple.
 Objects/longobject.c	5954	5961	long_float	long_float(PyObject *v)	modelled	longobj-as-double-rounds	
 Objects/longobject.c	5975	6018	long_new_impl	long_new_impl(PyTypeObject *type, PyObject *x, PyObject *obase) /*[clinic end generated code: output=e47cfe777ab0f24c input=81c98f418af9eb6f]*/	modelled	longobj-int-new	
 Objects/longobject.c	6026	6059	long_subtype_new	long_subtype_new(PyTypeObject *type, PyObject *x, PyObject *obase)	modelled	longobj-subtype-new	
