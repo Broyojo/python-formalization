@@ -14,7 +14,7 @@ picks the kind from `maxch`, and the writes `PyUnicode_WRITE` / `STRINGLIB_CHAR`
 code point cast to that kind's unit (`copyUnits`).
 
 Scope: `PyObject_Malloc` failing is not modelled (`newObj … true`). The two additions after the
-loop, `osize += squote` (:12757) and `osize += 2` (:12762), are signed `Py_ssize_t` additions
+loop, `osize += squote` (:12758) and `osize += 2` (:12762), are signed `Py_ssize_t` additions
 with no check; when they pass `PY_SSIZE_T_MAX` the behaviour is undefined, which the model marks
 with `modelFuel` (never a Python outcome). That needs a string of more than 2^62 code points.
 -/

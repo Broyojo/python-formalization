@@ -3,7 +3,7 @@ import PyLean.UnicodeObj.SrMaketrans
 /-!
 Whole-body theorems for `unicode_maketrans_from_dict` and `unicode_maketrans_impl`
 (`SrMaketrans.lean`) against the documented reading of `str.maketrans` (its docstring,
-Objects/unicodeobject.c:13183-13194): the Python dict built by assigning, in the order of the
+Objects/unicodeobject.c:13186-13195): the Python dict built by assigning, in the order of the
 items, `ord(k)` (a one-character string key) or `k` (an `int` key) to the value; and the dict
 built from `zip(x, y)` then `z`. Python's dict assignment is `insertEntry` after `hash(key)`.
 After each theorem, wrong functions it rejects (each witness run on CPython 3.15.2 by the

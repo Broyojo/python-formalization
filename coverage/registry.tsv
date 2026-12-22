@@ -3225,7 +3225,7 @@ unicodeobj-fromformat-loop-exact	proven	Objects/unicodeobject.c	unicode_from_for
 unicodeobj-fromformat-v-exact	proven	Objects/unicodeobject.c	PyUnicode_FromFormatV,unicode_from_format
 unicodeobj-fromformat-exact	proven	Objects/unicodeobject.c	PyUnicode_FromFormat,PyUnicode_FromFormatV
 unicodeobj-sr-repr-exact	proven	Objects/unicodeobject.c	unicode_repr
-unicodeobj-sr-subscript-exact	proven	Objects/unicodeobject.c	unicode_subscript
+unicodeobj-sr-subscript-exact	proven	Objects/unicodeobject.c	unicode_subscript,unicode_getitem
 unicodeobj-sr-maketrans-from-dict-exact	proven	Objects/unicodeobject.c	unicode_maketrans_from_dict
 unicodeobj-sr-maketrans-exact	proven	Objects/unicodeobject.c	unicode_maketrans_impl,unicode_maketrans_from_dict
 unicodeobj-sr-hash-exact	proven	Objects/unicodeobject.c	unicode_hash
