@@ -168,7 +168,7 @@ def parseSpec (f : List Nat) (args : List VArg) : Py (FSpec × List Nat × List 
   .ok ({ s with sizemod }, f4, args)
 
 /-- `unicode_fromformat_write_str`, unicodeobject.c:2577-2620. `length` goes negative for a
-precision of -2, and the copy at line 2701 does not look. -/
+precision of -2, and the copy at :2609-2610 does not look. -/
 def fmtWriteStr (w : UWriter) (str : Str) (width precision : Int) (ljust : Bool) : Py UWriter :=
   let total : Int := str.length
   if (precision = -1 ∨ precision ≥ total) ∧ width ≤ total then .ok (writeText w str)
