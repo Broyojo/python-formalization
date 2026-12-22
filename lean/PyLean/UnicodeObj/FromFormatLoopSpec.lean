@@ -93,7 +93,7 @@ theorem fmtSpec_chunk (args : List VArg) : ∀ (chunk rest : List Nat), (∀ c �
     rw [List.cons_append, fmtSpec_lit (h c List.mem_cons_self), ih rest (fun x hx => h x (List.mem_cons_of_mem _ hx))]
     simp
 
-theorem drop_takeWhile (p : Nat → Bool) : ∀ (l : List Nat), l.drop (l.takeWhile p).length = l.dropWhile p := by
+theorem ffDrop_takeWhile (p : Nat → Bool) : ∀ (l : List Nat), l.drop (l.takeWhile p).length = l.dropWhile p := by
   intro l
   induction l with
   | nil => rfl
@@ -144,10 +144,10 @@ theorem loop_writes : ∀ (fuel : Nat) (f : List Nat) (args : List VArg) (w : UW
         have hne : (c :: t).takeWhile (· != 37) ≠ [] := by simp [List.takeWhile_cons, hc]
         have hlen : 0 < ((c :: t).takeWhile (· != 37)).length := List.length_pos_iff.2 hne
         have hsplit : c :: t = (c :: t).takeWhile (· != 37) ++ (c :: t).drop ((c :: t).takeWhile (· != 37)).length := by
-          rw [drop_takeWhile, List.takeWhile_append_dropWhile]
+          rw [ffDrop_takeWhile, List.takeWhile_append_dropWhile]
         have hnp : ∀ x ∈ (c :: t).takeWhile (· != 37), x ≠ 37 := by
           intro x hx
-          have := takeWhile_all (p := (· != 37)) (c :: t) x hx
+          have := ffTakeWhile_all (p := (· != 37)) (c :: t) x hx
           simpa using this
         have has : ∀ x ∈ (c :: t).takeWhile (· != 37), x < 128 :=
           fun x hx => hf x ((List.takeWhile_sublist _).subset hx)

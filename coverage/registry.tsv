@@ -3217,6 +3217,13 @@ unicodeobj-jrs-capi-rsplit-exact	proven	Objects/unicodeobject.c	PyUnicode_RSplit
 unicodeobj-jrs-capi-splitlines-exact	proven	Objects/unicodeobject.c	PyUnicode_Splitlines
 unicodeobj-jrs-splitlines-exact	proven	Objects/unicodeobject.c	unicode_splitlines_impl,PyUnicode_Splitlines
 unicodeobj-jrs-split-subclass-noself	refuted	Objects/unicodeobject.c	unicode_split_impl,split
+unicodeobj-fromformat-write-str-exact	proven	Objects/unicodeobject.c	unicode_fromformat_write_str
+unicodeobj-fromformat-write-utf8-exact	proven	Objects/unicodeobject.c	unicode_fromformat_write_utf8
+unicodeobj-fromformat-write-wcstr-exact	proven	Objects/unicodeobject.c	unicode_fromformat_write_wcstr
+unicodeobj-fromformat-arg-exact	proven	Objects/unicodeobject.c	unicode_fromformat_arg,unicode_fromformat_write_str,unicode_fromformat_write_utf8,unicode_fromformat_write_wcstr
+unicodeobj-fromformat-loop-exact	proven	Objects/unicodeobject.c	unicode_from_format,unicode_fromformat_arg
+unicodeobj-fromformat-v-exact	proven	Objects/unicodeobject.c	PyUnicode_FromFormatV,unicode_from_format
+unicodeobj-fromformat-exact	proven	Objects/unicodeobject.c	PyUnicode_FromFormat,PyUnicode_FromFormatV
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked

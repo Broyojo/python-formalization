@@ -223,12 +223,12 @@ theorem ffParseFlags_eq (s : FSpec) (f : List Nat) :
           have hf : isFlagC c = false := by simp [isFlagC, h1, h2, h3]
           simp [List.takeWhile_cons, List.dropWhile_cons, hf]
 
-theorem ssizeMax_val : ssizeMax = 9223372036854775807 := by decide
+theorem ffSsizeMax_val : ssizeMax = 9223372036854775807 := by decide
 
 theorem isDigit_range {c : Nat} (h : isDigitC c = true) : 48 ≤ c ∧ c ≤ 57 := by
   simpa [isDigitC] using h
 
-theorem takeWhile_all {p : Nat → Bool} : ∀ (l : List Nat), ∀ x ∈ l.takeWhile p, p x = true := by
+theorem ffTakeWhile_all {p : Nat → Bool} : ∀ (l : List Nat), ∀ x ∈ l.takeWhile p, p x = true := by
   intro l
   induction l with
   | nil => simp
@@ -254,7 +254,7 @@ theorem foldl_stepD_ge : ∀ (ds : List Nat) (a : Int), 0 ≤ a → (∀ c ∈ d
     simp only [List.foldl_cons]
     omega
 
-theorem digitLoop_eq (msg : String) : ∀ (t : List Nat) (v : Int), 0 ≤ v → v ≤ ssizeMax →
+theorem ffDigitLoop_eq (msg : String) : ∀ (t : List Nat) (v : Int), 0 ≤ v → v ≤ ssizeMax →
     digitLoop msg v t =
       if (t.takeWhile isDigitC).foldl stepD v > ssizeMax then .error (.valueError msg)
       else .ok ((t.takeWhile isDigitC).foldl stepD v, t.dropWhile isDigitC) := by
@@ -269,15 +269,15 @@ theorem digitLoop_eq (msg : String) : ∀ (t : List Nat) (v : Int), 0 ≤ v → 
       rw [if_pos hd]
       simp only [List.takeWhile_cons, hd, List.dropWhile_cons, if_true, List.foldl_cons]
       have hge := foldl_stepD_ge (t.takeWhile isDigitC) (stepD v c) (by unfold stepD; omega)
-        (fun x hx => takeWhile_all _ x hx)
-      rw [ssizeMax_val] at hv ⊢
+        (fun x hx => ffTakeWhile_all _ x hx)
+      rw [ffSsizeMax_val] at hv ⊢
       (try unfold stepD at hge)
       (try unfold stepD)
       by_cases ho : v > (9223372036854775807 - ((c : Int) - 48)) / 10
       · rw [if_pos ho, if_pos (by omega)]
       · rw [if_neg ho]
-        have := ih (v * 10 + ((c : Int) - 48)) (by omega) (by rw [ssizeMax_val]; omega)
-        rw [ssizeMax_val] at this
+        have := ih (v * 10 + ((c : Int) - 48)) (by omega) (by rw [ffSsizeMax_val]; omega)
+        rw [ffSsizeMax_val] at this
         exact this
     · have hd' : isDigitC c = false := by simpa using hd
       rw [if_neg hd]
@@ -295,7 +295,7 @@ theorem digits_case (msg : String) {c : Nat} (hd : isDigitC c = true) (t : List 
         let v ← digitsSpec msg ((c :: t).takeWhile isDigitC)
         pure (g v, (c :: t).dropWhile isDigitC, args)) := by
   have hc := isDigit_range hd
-  rw [digitLoop_eq _ _ _ (by omega) (by rw [ssizeMax_val]; omega)]
+  rw [ffDigitLoop_eq _ _ _ (by omega) (by rw [ffSsizeMax_val]; omega)]
   have e : stepD 0 c = (c : Int) - 48 := by unfold stepD; omega
   simp only [List.takeWhile_cons, hd, if_true, List.isEmpty_cons, Bool.false_eq_true, if_false,
     List.dropWhile_cons, digitsSpec, List.foldl_cons, e]

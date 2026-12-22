@@ -328,7 +328,7 @@ theorem writeUtf8_rejects : ¬WriteUtf8By w8PrecisionChars ∧ ¬WriteUtf8By w8C
 /-- What `%ls` (and `%lV` with NULL) append for a `const wchar_t*` (four bytes on the pod, read as
 `Py_UCS4`): the units before the first NUL, at most `precision` of them (all for -1, none for a
 negative `*`); `ValueError` naming the first unit above U+10FFFF among them (`find_maxchar_surrogates`,
-unicodeobject.c:1559-1593, on both branches); else those characters padded to `width`. -/
+unicodeobject.c:1601-1637, on both branches); else those characters padded to `width`. -/
 def wcSpec (str : Str) (width precision : Int) (lj : Bool) : Py Str :=
   let s := str.takeWhile (· != 0)
   let part := if precision = -1 then s else s.take precision.toNat
