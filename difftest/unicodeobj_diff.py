@@ -14,7 +14,11 @@ jrs: str.join, str.replace/PyUnicode_Replace, str.split/rsplit/PyUnicode_Split/R
 str.splitlines/PyUnicode_Splitlines, see the jrs section;
 ffmt: PyUnicode_FromFormat edge cases with every argument of its C type, see the ffmt section;
 srs: repr, s[i] and s[i:j:k] with the returned object, str.maketrans, hash and PyUnicode_FromOrdinal/
-GetLength/ReadChar/WriteChar through ctypes, see the srs section).
+GetLength/ReadChar/WriteChar through ctypes, see the srs section;
+ctor: lives in difftest/unicodeobj_ctor_diff.py (run that script, UO_SLICE is not read there): the
+error-handler fast paths _Py_GetErrorHandler/get_error_handler_wide, backslashreplace and
+xmlcharrefreplace against codecs.*_errors, _PyUnicode_TransformDecimalAndSpaceToASCII, str iteration
+(unicode_iteritem), str.__format__, and str() through unicode_vectorcall, str.__new__ and a subclass).
 
 Strings and bytes travel as lists of ints, because JSON and Lean's `String` have
 no lone surrogates. A slice registers generators with `@gen(slice, weight)` and

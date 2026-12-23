@@ -1,0 +1,78 @@
+id: unicodeobj-ctor-vectorcall-typeerror-text
+title: "str() gives different TypeError texts through its vectorcall and through str.__new__ / keyword calls (NoneType vs None, %T vs tp_name, arity wording)"
+priority: P5
+kind: wrong-message
+module: unicodeobject
+files: [Objects/unicodeobject.c, Objects/clinic/unicodeobject.c.h, Python/getargs.c]
+functions: ["unicode_vectorcall", "arg_as_utf8", "unicode_new"]
+summary: |
+  str(...) with positional arguments only takes unicode_vectorcall (:13928-13972), which checks
+  the arity with _PyArg_CheckPositional and converts encoding/errors with arg_as_utf8
+  (:13916-13925, "str() argument '%s' must be str, not %T"). Every other way to construct a str,
+  str.__new__(str, ...), a str subclass, and any call with a keyword (which unicode_vectorcall
+  itself hands to unicode_new, :13933-13948), goes through the Argument Clinic wrapper, whose
+  messages come from _PyArg_UnpackKeywords and _PyArg_BadArgument (Python/getargs.c:662-670,
+  "%.200s() %.200s must be %.50s, not %.50s" with tp_name, and "None" for None). So the same bad
+  argument is reported three different ways: str(b'x', None) says "not NoneType" while
+  str(b'x', encoding=None) says "not None"; a class from module m is "m.Foo" in one and "Foo" in
+  the other; four arguments are "str expected at most 3 arguments, got 4" against
+  "str() takes at most 3 arguments (4 given)". Results and exception types always agree (proven
+  for every positional argument list); only the TypeError text differs.
+likelihood: |
+  Low impact: only the text of a TypeError for a wrong call. It shows up in doctests or tests that
+  match messages and pass the argument positionally in one place and by keyword in another.
+maybe_intended: |
+  Partly: newer code prefers %T and the vectorcall was written separately for speed (gh-90350 era);
+  the clinic messages come from shared getargs.c code. The inconsistency within one builtin
+  (positional vs keyword spelling of the same call) is unlikely to be intended. Report only
+  together with other findings, if at all.
+reproducer: |
+  class Foo:
+      pass
+  Foo.__module__ = 'm'
+  def msg(f):
+      try:
+          f()
+          return None
+      except TypeError as e:
+          return str(e)
+  pairs = [
+      (msg(lambda: str(b'x', None)), msg(lambda: str(b'x', encoding=None))),
+      (msg(lambda: str(b'x', None)), msg(lambda: str.__new__(str, b'x', None))),
+      (msg(lambda: str(b'x', Foo())), msg(lambda: str.__new__(str, b'x', Foo()))),
+      (msg(lambda: str(1, 2, 3, 4)), msg(lambda: str.__new__(str, 1, 2, 3, 4))),
+  ]
+  for a, b in pairs:
+      print(repr(a), '|', repr(b))
+  if all(a is not None and b is not None and a != b for a, b in pairs):
+      print('REPRODUCED unicodeobj-ctor-vectorcall-typeerror-text')
+expected: |
+  One text per error, whichever entry point is used (e.g. "str() argument 'encoding' must be str,
+  not None" both ways).
+observed: |
+  "str() argument 'encoding' must be str, not NoneType" | "str() argument 'encoding' must be str, not None"
+  "str() argument 'encoding' must be str, not NoneType" | "str() argument 'encoding' must be str, not None"
+  "str() argument 'encoding' must be str, not m.Foo" | "str() argument 'encoding' must be str, not Foo"
+  'str expected at most 3 arguments, got 4' | 'str() takes at most 3 arguments (4 given)'
+tested: "REPRODUCED on python3 3.15.2 and on main (3.16.0a2+dev c76d734, ~/pf/vendor/cpython-main/python.exe on the pod)"
+promised_by: |
+  The implementation disagreeing with itself: unicode_vectorcall is a fast path of unicode_new
+  (its keyword branch calls unicode_new, :13933-13948) and should behave like it.
+cause: |
+  Objects/unicodeobject.c:13919-13922 (arg_as_utf8 formats %T, which prints NoneType and the
+  module-qualified name) and :13950-13952 (_PyArg_CheckPositional's "expected at most" wording),
+  against Objects/clinic/unicodeobject.c.h:1883-1886 and :1900-1903 (_PyArg_BadArgument,
+  Python/getargs.c:662-670) and getargs.c:2572-2584.
+possible_fix: |
+  In arg_as_utf8, call _PyArg_BadArgument("str", name == "encoding" ? "argument 'encoding'" :
+  "argument 'errors'", "str", obj); for the arity, use the clinic's wording or route nargs > 3 to
+  unicode_new.
+lean: |
+  Refuted by vectorcallMatchesNew_refuted (lean/PyLean/UnicodeObj/CtorNew.lean) with
+  str(b'x', None); vectorcallTwin_proven states the narrowed twin: same result object or same
+  exception for every positional argument list, except TypeError text.
+duplicates:
+  issues: []
+  queries: ["unicode_vectorcall", "arg_as_utf8", "str expected at most 3 arguments",
+            "str argument encoding must be str NoneType", "str vectorcall error message"]
+  bugforge: "no match in vendor/bugforge-results/README.md"
