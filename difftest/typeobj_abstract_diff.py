@@ -9,7 +9,11 @@ issubclass (unions, tuples, __instancecheck__, __class__, __bases__), with hooks
 return odd values, raise, and re-enter; int(), float(), PyNumber_Long, PyNumber_Float and
 PyNumber_Check of bytes, bytearray, memoryview, classes with __buffer__/__release_buffer__, and
 complex (fam_bufconv). A second kind of case compares PyBuffer_IsContiguous on
-_testbuffer.ndarray views of random shape, strides and suboffsets.
+_testbuffer.ndarray views of random shape, strides and suboffsets. The bufc_* cases call the
+Py_buffer C API (PyBuffer_FillInfo, PyObject_GetBuffer, PyObject_AsWriteBuffer, PyBuffer_Release,
+_PyBuffer_ReleaseInInterpreter*, PyBuffer_GetPointer, PyBuffer_FromContiguous,
+PyBuffer_SizeFromFormat) and PySequence_GetSlice/SetSlice/DelSlice through ctypes
+(ABSTRACT_FAM=bufc runs only those).
 """
 
 import os
@@ -953,9 +957,607 @@ def run_buffer(case):
     return {"ok": tb.is_contiguous(nd, case["order"])}
 
 
+# ---------------------------------------------------------------------------------------------
+# The Py_buffer C API and the sequence slice functions (TypeObj/AbstractBufC.lean), called through
+# ctypes: PyBuffer_FillInfo, PyObject_GetBuffer, PyObject_AsWriteBuffer, PyBuffer_Release and the
+# _PyBuffer_ReleaseInInterpreter pair, PyBuffer_GetPointer, PyBuffer_FromContiguous,
+# PyBuffer_SizeFromFormat, PySequence_GetSlice/SetSlice/DelSlice. Every result is
+# {"ok": {...}} with the exception as "err": [class, message], so logs and export counts are
+# compared on failure too.
+
+BUFC_FNS = ["bufc_fill", "bufc_get", "bufc_write", "bufc_release", "bufc_ptr", "bufc_fromc",
+            "bufc_size", "bufc_slice"]
+_BC = {}
+
+FLAGS = [0, 1, 4, 8, 0x18, 0x1c, 0x1d, 0x38, 0x58, 0x98, 0x118, 0x11d, 0x11c, 0x100, 0x200,
+         0x101, 0x300, 0x110, 0x10, 0x2, 0x5, 0x9, -1, -2, -256, 2**31 - 1, -2**31, 0x10100,
+         0x1ff]
+NAMES = ["C", "Klass", "é" * 49 + "x", "é" * 50, "é" * 51, "a" * 99 + "é", "a" * 100,
+         "a" * 101, "€" * 34, "😀" * 26, "a" * 199 + "é", "b" * 200 + "c", "é" * 100 + "z"]
+EXCS = ["ValueError", "TypeError", "IndexError", "RuntimeError"]
+
+
+def bufc_api():
+    """ctypes bindings, each from its own PyDLL handle so no two share argtypes."""
+    if _BC:
+        return _BC
+    import ctypes as C
+
+    class Py_buffer(C.Structure):
+        _fields_ = [("buf", C.c_void_p), ("obj", C.c_void_p), ("len", C.c_ssize_t),
+                    ("itemsize", C.c_ssize_t), ("readonly", C.c_int), ("ndim", C.c_int),
+                    ("format", C.c_void_p), ("shape", C.c_void_p), ("strides", C.c_void_p),
+                    ("suboffsets", C.c_void_p), ("internal", C.c_void_p)]
+    V, O, S, I = C.c_void_p, C.py_object, C.c_ssize_t, C.c_int
+    sig = {"PyBuffer_FillInfo": (I, [V, O, V, S, I, I]), "PyObject_GetBuffer": (I, [O, V, I]),
+           "PyObject_AsWriteBuffer": (I, [O, V, V]), "PyBuffer_Release": (None, [V]),
+           "_PyBuffer_ReleaseInInterpreter": (I, [V, V]),
+           "_PyBuffer_ReleaseInInterpreterAndRawFree": (I, [V, V]),
+           "PyInterpreterState_Get": (V, []), "PyMem_RawMalloc": (V, [C.c_size_t]),
+           "PyBuffer_GetPointer": (V, [V, V]), "PyBuffer_FromContiguous": (I, [V, V, S, C.c_char]),
+           "PyBuffer_SizeFromFormat": (S, [C.c_char_p]),
+           "PySequence_GetSlice": (O, [O, S, S]), "PySequence_SetSlice": (I, [O, S, S, O]),
+           "PySequence_DelSlice": (I, [O, S, S]), "PyByteArray_AsString": (V, [O]),
+           "PyBytes_AsString": (V, [O])}
+    for n, (res, args) in sig.items():
+        fn = getattr(C.PyDLL(None), n)
+        fn.restype, fn.argtypes = res, args
+        _BC[n] = fn
+    _BC["C"], _BC["Py_buffer"] = C, Py_buffer
+    return _BC
+
+
+def err_of(e):
+    return [type(e).__name__, str(e)]
+
+
+def gen_bufobj(r, write=False):
+    k = r.choice(["bytes", "bytes", "bytearray", "bytearray", "str", "int", "none", "cls",
+                  "raise", "raise"] + (["null"] if write else []))
+    o = {"kind": k}
+    if k in ("bytes", "bytearray"):
+        o["data"] = [r.randrange(256) for _ in range(r.choice([0, 1, 3, 8]))]
+    if k in ("cls", "raise"):
+        o["name"] = r.choice(NAMES)
+    if k == "raise":
+        o["exc"] = r.choice(EXCS)
+    return o
+
+
+def make_bufobj(o, log):
+    k = o["kind"]
+    if k == "bytes":
+        return bytes(o["data"])
+    if k == "bytearray":
+        return bytearray(o["data"])
+    if k == "str":
+        return "ab"
+    if k == "int":
+        return 7
+    if k == "none":
+        return None
+    if k == "cls":
+        return type(o["name"], (), {})()
+    if k == "raise":
+        exc = getattr(__builtins__, o["exc"]) if not isinstance(__builtins__, dict) \
+            else __builtins__[o["exc"]]
+
+        def __buffer__(self, flags):
+            log.append(f"buffer {flags}")
+            raise exc("boom")
+        return type(o["name"], (), {"__buffer__": __buffer__})()
+    raise ValueError(k)
+
+
+def view_json(v, obj, data):
+    """A Py_buffer as the model renders it: pointers at its own fields by name."""
+    C = _BC["C"]
+    base = C.addressof(v)
+
+    def ptr(p):
+        if not p:
+            return None
+        return {base + 16: "len", base + 24: "itemsize"}.get(p, "other")
+    return {"buf": "data" if data is not None and v.buf == data else (v.buf or 0),
+            "obj": None if not v.obj else ("self" if v.obj == id(obj) else "other"),
+            "len": v.len, "itemsize": v.itemsize, "readonly": v.readonly, "ndim": v.ndim,
+            "format": list(C.string_at(v.format)) if v.format else None,
+            "shape": ptr(v.shape), "strides": ptr(v.strides), "suboffsets": ptr(v.suboffsets),
+            "internal": None if not v.internal else "other"}
+
+
+def garbage_view():
+    v = _BC["Py_buffer"]()
+    v.buf, v.len, v.itemsize, v.readonly, v.ndim = 0x5151, 77, 77, 77, 77
+    v.format = v.shape = v.strides = v.suboffsets = v.internal = 0x5353
+    return v
+
+
+def gen_bufc_fill(r):
+    return {"view_null": r.random() < 0.1, "obj": r.choice(["x", "x", "null"]),
+            "buf": r.choice([0, 1, 4096, 2**63 + 5, 2**64 - 1]),
+            "len": r.choice([0, 1, 5, -1, 2**63 - 1, -2**63]),
+            "ro": r.choice([0, 1, 1, 2, -1, 2**31 - 1, -2**31]),
+            "flags": r.choice(FLAGS) if r.random() < 0.9 else r.randrange(-2**31, 2**31)}
+
+
+def run_bufc_fill(c):
+    A = _BC
+    C = A["C"]
+    obj = object()
+    v = garbage_view()
+    try:
+        A["PyBuffer_FillInfo"](None if c["view_null"] else C.byref(v),
+                               obj if c["obj"] == "x" else C.py_object(), c["buf"], c["len"],
+                               c["ro"], c["flags"])
+    except Exception as e:
+        return {"err": err_of(e), "view": None}
+    out = view_json(v, obj, None)
+    if v.obj:
+        C.pythonapi.Py_IncRef(C.py_object(obj))  # the view's reference, kept alive
+    return {"err": None, "view": out}
+
+
+def exports_of(o):
+    C = _BC["C"]
+    return C.c_ssize_t.from_address(id(o) + 48).value if isinstance(o, bytearray) else None
+
+
+def data_of(o):
+    if isinstance(o, bytes):
+        return _BC["PyBytes_AsString"](o)
+    if isinstance(o, bytearray):
+        return _BC["PyByteArray_AsString"](o)
+    return None
+
+
+def gen_bufc_get(r):
+    return {"obj": gen_bufobj(r), "flags": r.choice(FLAGS)}
+
+
+def run_bufc_get(c):
+    A = _BC
+    C = A["C"]
+    log = []
+    o = make_bufobj(c["obj"], log)
+    v = garbage_view()
+    try:
+        A["PyObject_GetBuffer"](o, C.byref(v), c["flags"])
+    except Exception as e:
+        return {"err": err_of(e), "view": None, "exports": exports_of(o), "log": log}
+    out = {"err": None, "view": view_json(v, o, data_of(o)), "exports": exports_of(o),
+           "log": log}
+    A["PyBuffer_Release"](C.byref(v))
+    return out
+
+
+def gen_bufc_write(r):
+    return {"obj": gen_bufobj(r, write=True), "outs": r.random() < 0.85}
+
+
+def run_bufc_write(c):
+    A = _BC
+    C = A["C"]
+    log = []
+    o = None if c["obj"]["kind"] == "null" else make_bufobj(c["obj"], log)
+    p, n = C.c_void_p(), C.c_ssize_t(-9)
+    try:
+        A["PyObject_AsWriteBuffer"](C.py_object() if c["obj"]["kind"] == "null" else o,
+                                    C.byref(p) if c["outs"] else None,
+                                    C.byref(n) if c["outs"] else None)
+    except Exception as e:
+        return {"err": err_of(e), "res": None, "exports": exports_of(o), "log": log}
+    d = data_of(o)
+    return {"err": None, "res": ["data" if p.value == d else p.value, n.value],
+            "exports": exports_of(o), "log": log}
+
+
+def gen_bufc_release(r):
+    setup = r.choice(["ba", "ba", "bytes", "rlog", "rraise", "plain", "null"])
+    via = r.choice(["direct", "direct", "interp", "interp_free"])
+    flags = r.choice([0, 0x1d, 0x11d, 8, 1])
+    if setup == "bytes":
+        flags &= ~1  # bytes refuses PyBUF_WRITABLE (a bufc_get case)
+    # The setup must succeed: no PyBUF_WRITABLE request on a read-only FillInfo.
+    ro = 0 if flags & 1 else r.choice([0, 1])
+    return {"setup": setup, "via": via, "times": 1 if via == "interp_free" else r.choice([1, 2]),
+            "flags": flags, "len": r.choice([0, 1, 5]), "ro": ro}
+
+
+def run_bufc_release(c):
+    A = _BC
+    C = A["C"]
+    log = []
+
+    class R:
+        def __release_buffer__(self, mv):
+            log.append(f"rel {len(mv)}")
+
+    class R2:
+        def __release_buffer__(self, mv):
+            log.append("rel2")
+            raise IndexError("x")
+    arena = C.create_string_buffer(8)
+    if c["via"] == "interp_free":
+        mem = A["PyMem_RawMalloc"](C.sizeof(A["Py_buffer"]))
+        v = A["Py_buffer"].from_address(mem)
+        pv = mem
+    else:
+        v = A["Py_buffer"]()
+        pv = C.addressof(v)
+    o = None
+    flags = c["flags"]
+    s = c["setup"]
+    if s in ("ba", "bytes"):
+        o = bytearray(b"abc") if s == "ba" else b"abc"
+        A["PyObject_GetBuffer"](o, pv, flags)
+    else:
+        o = {"rlog": R, "rraise": R2, "plain": object, "null": None}[s]
+        o = o() if o else None
+        A["PyBuffer_FillInfo"](pv, o if o is not None else C.py_object(),
+                               C.addressof(arena), c["len"], c["ro"], flags)
+    old = sys.unraisablehook
+    sys.unraisablehook = lambda u: log.append(
+        f"unraisable {type(u.exc_value).__name__}: {u.err_msg}")
+    steps = []
+    try:
+        for _ in range(c["times"]):
+            rc = None
+            if c["via"] == "direct":
+                A["PyBuffer_Release"](pv)
+            elif c["via"] == "interp":
+                rc = A["_PyBuffer_ReleaseInInterpreter"](A["PyInterpreterState_Get"](), pv)
+            else:
+                rc = A["_PyBuffer_ReleaseInInterpreterAndRawFree"](
+                    A["PyInterpreterState_Get"](), pv)
+            # After RawFree the view is freed memory: nothing of it is read.
+            objf = None if c["via"] == "interp_free" else (
+                None if not v.obj else ("self" if v.obj == id(o) else "other"))
+            steps.append({"rc": rc, "obj": objf, "exports": exports_of(o), "log": list(log)})
+    finally:
+        sys.unraisablehook = old
+    return {"steps": steps}
+
+
+def gen_bufc_ptr(r):
+    """A PIL-style view in a 512-byte arena: per dimension a stride and an index, and, with
+    suboffsets, a pointer cell (written at the address the walk reaches) when the suboffset is
+    not negative. Offsets are from the arena's start."""
+    while True:
+        ndim = r.choice([0, 1, 1, 2, 2, 3, 4])
+        p = r.randrange(64, 448)
+        start = p
+        strides, idx, subs, cells = [], [], [], {}
+        use_subs = r.random() < 0.6
+        ok = True
+        for _ in range(ndim):
+            s = r.choice([-16, -8, -3, -1, 0, 1, 2, 4, 8, 24])
+            i = r.choice([0, 0, 1, 2, 3])
+            strides.append(s)
+            idx.append(i)
+            p += s * i
+            if use_subs:
+                so = r.choice([-1, -1, -5, 0, 0, 1, 3, 8])
+                subs.append(so)
+                if so >= 0:
+                    if not (0 <= p <= 504) or any(abs(p - q) < 8 for q in cells):
+                        ok = False
+                        break
+                    t = r.randrange(32, 480)
+                    cells[p] = t
+                    p = t + so
+        if ok:
+            return {"ndim": ndim, "buf": start, "strides": strides, "indices": idx,
+                    "subs": subs if use_subs else None, "cells": sorted(cells.items())}
+
+
+def run_bufc_ptr(c):
+    A = _BC
+    C = A["C"]
+    arena = (C.c_char * 512)()
+    base = C.addressof(arena)
+    for off, t in c["cells"]:
+        C.c_void_p.from_address(base + off).value = base + t
+    n = max(1, c["ndim"])
+    st = (C.c_ssize_t * n)(*c["strides"])
+    ix = (C.c_ssize_t * n)(*c["indices"])
+    v = A["Py_buffer"]()
+    v.buf, v.ndim, v.strides = base + c["buf"], c["ndim"], C.addressof(st)
+    if c["subs"] is not None:
+        so = (C.c_ssize_t * n)(*c["subs"])
+        v.suboffsets = C.addressof(so)
+    return {"off": A["PyBuffer_GetPointer"](C.byref(v), C.addressof(ix)) - base}
+
+
+ARENA = 256
+
+
+def sim_fromc(c):
+    """Whether every element copy of PyBuffer_FromContiguous lands inside the arena (a filter
+    for the generator; the expected result comes from CPython)."""
+    shape, strides, isz = c["shape"], c["strides"], c["itemsize"]
+    ln = min(c["len"], c["vlen"])
+    if c["subs"] is not None:
+        return False
+    elems = ln // isz
+    nd = len(shape)
+    idx = [0] * nd
+    dims = range(nd) if c["order"] == "F" else range(nd - 1, -1, -1)
+    for _ in range(elems):
+        p = c["buf"] + sum(s * i for s, i in zip(strides, idx))
+        if not (0 <= p and p + isz <= ARENA):
+            return False
+        for k in dims:
+            if idx[k] < shape[k] - 1:
+                idx[k] += 1
+                break
+            idx[k] = 0
+    return True
+
+
+def gen_fromc_pil(r):
+    """A view with suboffsets (never contiguous, so always the element loop): pointer cells are
+    placed where the walk dereferences, pointing anywhere in the arena; no element copy may touch
+    a cell (overwriting one would make CPython write through a garbage pointer)."""
+    while True:
+        isz = r.choice([1, 2, 4])
+        nd = r.choice([1, 2, 2, 3])
+        shape = [r.choice([1, 2, 3]) for _ in range(nd)]
+        strides = [r.choice([8, 16, -8, isz, 2 * isz, -isz]) for _ in range(nd)]
+        subs = [r.choice([-1, -1, 0, 0, 3, 8]) for _ in range(nd)]
+        n = 1
+        for d in shape:
+            n *= d
+        vlen = n * isz
+        ln = r.choice([vlen, vlen, vlen + 5, max(0, vlen - 1), 0])
+        order = r.choice("CFAX")
+        buf = r.randrange(16, ARENA - 16)
+        cells, ranges, ok = {}, [], True
+        idx = [0] * nd
+        dims = range(nd) if order == "F" else range(nd - 1, -1, -1)
+        for _ in range(min(ln, vlen) // isz):
+            p = buf
+            for k in range(nd):
+                p += strides[k] * idx[k]
+                if subs[k] >= 0:
+                    if p not in cells:
+                        if not (0 <= p <= ARENA - 8) or any(abs(p - q) < 8 for q in cells):
+                            ok = False
+                            break
+                        cells[p] = r.randrange(0, ARENA - 16)
+                    p = cells[p] + subs[k]
+            if not ok:
+                break
+            ranges.append((p, p + isz))
+            for k in dims:
+                if idx[k] < shape[k] - 1:
+                    idx[k] += 1
+                    break
+                idx[k] = 0
+        if not ok or any(a < 0 or b > ARENA or any(a < q + 8 and q < b for q in cells)
+                         for a, b in ranges):
+            continue
+        init = [r.randrange(256) for _ in range(ARENA)]
+        for q, t in cells.items():
+            init[q:q + 8] = list(t.to_bytes(8, "little"))
+        return {"itemsize": isz, "shape": shape, "strides": strides, "vlen": vlen, "buf": buf,
+                "subs": subs, "len": ln, "order": order, "init": init,
+                "cells": sorted(cells.items()), "src": [r.randrange(256) for _ in range(max(ln, 1))]}
+
+
+def gen_bufc_fromc(r):
+    if r.random() < 0.3:
+        return gen_fromc_pil(r)
+    while True:
+        isz = r.choice([1, 1, 2, 4, 8])
+        nd = r.choice([0, 1, 1, 2, 2, 3])
+        shape = [r.choice([0, 1, 2, 3, 4]) for _ in range(nd)]
+        if r.random() < 0.4 and nd > 0:
+            o = r.choice("CF")
+            strides = [0] * nd
+            sd = isz
+            for i in (range(nd - 1, -1, -1) if o == "C" else range(nd)):
+                strides[i] = sd
+                sd *= shape[i]
+        else:
+            strides = [r.choice([-3, -2, -1, 1, 2, 3]) * isz for _ in range(nd)]
+        n = 1
+        for d in shape:
+            n *= d
+        vlen = n * isz
+        # No strides (a C-contiguous view) only where CPython takes the memcpy path: the element
+        # loop would read strides[i] through NULL.
+        nostrides = r.random() < 0.15
+        order = r.choice("CA") if nostrides else r.choice("CFAX")
+        c = {"itemsize": isz, "shape": shape, "strides": None if nostrides else strides,
+             "vlen": vlen, "buf": r.randrange(0, ARENA // 2), "subs": None,
+             "len": r.choice([vlen, vlen, vlen + 3, max(0, vlen - 1), max(0, vlen - isz), 0,
+                              vlen + 100]),
+             "order": order}
+        # Either path must stay inside the arena: the memcpy of min(len, view.len) bytes from
+        # buf, and every element copy of the loop.
+        if c["buf"] + min(c["len"], vlen) > ARENA:
+            continue
+        if not nostrides and not sim_fromc(dict(c, strides=strides)):
+            continue
+        c["init"] = [r.randrange(256) for _ in range(ARENA)]
+        c["src"] = [r.randrange(256) for _ in range(max(c["len"], 1))]
+        c["cells"] = []
+        return c
+
+
+def run_bufc_fromc(c):
+    A = _BC
+    C = A["C"]
+    arena = (C.c_char * ARENA)(*[bytes([b]) for b in c["init"]])
+    base = C.addressof(arena)
+    # A pointer cell holds base + target in CPython and the target in the model's memory.
+    for q, t in c["cells"]:
+        C.c_void_p.from_address(base + q).value = base + t
+    nd = len(c["shape"])
+    n = max(1, nd)
+    sh = (C.c_ssize_t * n)(*c["shape"])
+    v = A["Py_buffer"]()
+    v.buf, v.len, v.itemsize, v.ndim, v.shape = base + c["buf"], c["vlen"], c["itemsize"], nd, \
+        C.addressof(sh)
+    if c["strides"] is not None:
+        st = (C.c_ssize_t * n)(*c["strides"])
+        v.strides = C.addressof(st)
+    if c["subs"] is not None:
+        so = (C.c_ssize_t * n)(*c["subs"])
+        v.suboffsets = C.addressof(so)
+    sb = bytes(c["src"])
+    try:
+        A["PyBuffer_FromContiguous"](C.byref(v), sb, c["len"], c["order"].encode())
+    except Exception as e:
+        return {"err": err_of(e), "arena": None}
+    out = list(bytes(arena))
+    for q, t in c["cells"]:
+        if bytes(out[q:q + 8]) == (base + t).to_bytes(8, "little"):
+            out[q:q + 8] = list(t.to_bytes(8, "little"))
+    return {"err": None, "arena": out}
+
+
+SIZE_FMTS = [b"i", b"3d", b"<hh", b"@P", b"!q", b"", b"0s", b"xxx", b"2147483647s",
+             b"999999999999999999999s", b"z", b"3", b"i i", b"\xff", b"\xc3\xa9", b"\xe2\x82",
+             b"i\x80", b"e", b"n", b"?", b"5p", b"=l", b"i\x00d", b"\xed\xa0\x80", b"\xf0\x9f\x98",
+             b"ii!", b"P3", b">Q2H"]
+
+
+def gen_bufc_size(r):
+    imp = r.choice(["real", "real", "real", "none", "noattr", "custom", "custom"])
+    c = {"imp": imp}
+    if r.random() < 0.8:
+        c["fmt"] = list(r.choice(SIZE_FMTS))
+    else:
+        c["fmt"] = [r.choice(b"0123456789xcbB?hHiIlLqQnNefdspP@=<>! \xc3\x80")
+                    for _ in range(r.randrange(5))]
+    if imp == "custom":
+        k = r.choice(["ret", "ret", "float", "len", "ord0", "raise"])
+        c["cust"] = {"kind": k}
+        if k == "ret":
+            c["cust"]["v"] = r.choice([0, 7, -1, -5, 2**63 - 1, 2**63, -2**63, -2**63 - 1, 10**30])
+        if k == "raise":
+            c["cust"]["exc"] = r.choice(EXCS)
+    return c
+
+
+def run_bufc_size(c):
+    import struct as _st
+    A = _BC
+    saved_mod = sys.modules["struct"]
+    saved_cs = _st.calcsize
+    try:
+        if c["imp"] == "none":
+            sys.modules["struct"] = None
+        elif c["imp"] == "noattr":
+            del _st.calcsize
+        elif c["imp"] == "custom":
+            k = c["cust"]
+            if k["kind"] == "ret":
+                _st.calcsize = lambda s: k["v"]
+            elif k["kind"] == "float":
+                _st.calcsize = lambda s: 1.5
+            elif k["kind"] == "len":
+                _st.calcsize = lambda s: len(s)
+            elif k["kind"] == "ord0":
+                _st.calcsize = lambda s: ord(s[0]) if s else -7
+            else:
+                exc = getattr(__import__("builtins"), k["exc"])
+
+                def boom(s):
+                    raise exc("boom")
+                _st.calcsize = boom
+        try:
+            return {"err": None, "res": A["PyBuffer_SizeFromFormat"](bytes(c["fmt"]))}
+        except Exception as e:
+            return {"err": err_of(e), "res": None}
+    finally:
+        sys.modules["struct"] = saved_mod
+        _st.calcsize = saved_cs
+
+
+SLICE_IDX = [0, 1, 2, -1, -3, 5, 2**63 - 1, -2**63, 2**62, -100]
+
+
+def gen_act(r):
+    if r.random() < 0.15:
+        return None
+    if r.random() < 0.3:
+        return {"raise": r.choice(EXCS)}
+    return {"ret": r.choice([0, 7, "r", None])}
+
+
+def gen_bufc_slice(r):
+    op = r.choice(["get", "set", "del"])
+    k = r.choice(["cls", "cls", "cls", "cls", "int", "none", "tuple", "str", "null"])
+    o = {"kind": k}
+    if k == "cls":
+        o["name"] = r.choice(NAMES)
+        for m in ("get", "set", "del"):
+            o[m] = gen_act(r)
+    if k in ("tuple", "str") and op == "get":
+        o = {"kind": "int"}
+    return {"op": op, "obj": o, "i1": r.choice(SLICE_IDX), "i2": r.choice(SLICE_IDX),
+            "val": r.choice([None, 3, "v"]) if op == "set" else None,
+            "valnull": op == "set" and r.random() < 0.2}
+
+
+def run_bufc_slice(c):
+    A = _BC
+    C = A["C"]
+    log = []
+    o = c["obj"]
+    k = o["kind"]
+    builtins = __import__("builtins")
+
+    def act(m, a):
+        def run(*args):
+            key = args[1]
+            extra = f" {args[2]!r}" if m == "set" else ""
+            log.append(f"{m} {key.start} {key.stop} {key.step}{extra}")
+            if "raise" in a:
+                raise getattr(builtins, a["raise"])("boom")
+            return a["ret"]
+        return run
+    if k == "cls":
+        ns = {}
+        for m, dn in (("get", "__getitem__"), ("set", "__setitem__"), ("del", "__delitem__")):
+            if o[m] is not None:
+                ns[dn] = act(m, o[m])
+        s = type(o["name"], (), ns)()
+    else:
+        s = {"int": 7, "none": None, "tuple": (1,), "str": "ab", "null": C.py_object()}[k]
+    try:
+        if c["op"] == "get":
+            res = repr(A["PySequence_GetSlice"](s, c["i1"], c["i2"]))
+        elif c["op"] == "set":
+            res = A["PySequence_SetSlice"](s, c["i1"], c["i2"],
+                                           C.py_object() if c["valnull"] else c["val"])
+        else:
+            res = A["PySequence_DelSlice"](s, c["i1"], c["i2"])
+    except Exception as e:
+        return {"err": err_of(e), "res": None, "log": log}
+    return {"err": None, "res": res, "log": log}
+
+
+def gen_bufc(rng):
+    fn = rng.choice(BUFC_FNS)
+    c = globals()["gen_" + fn](rng)
+    c["mod"], c["fn"] = "typeobj", fn
+    return c
+
+
+def run_bufc(case):
+    bufc_api()
+    return {"ok": globals()["run_" + case["fn"]](case)}
+
+
 def gen_case(rng):
     only = os.environ.get("ABSTRACT_FAM")  # restrict to one family while debugging
     if only:
+        if only == "bufc":
+            return gen_bufc(rng)
         if only == "buffer":
             while True:
                 c = gen_buffer(rng)
@@ -969,6 +1571,8 @@ def gen_case(rng):
         if only in WARN_FAMS and rng.random() < 0.4:
             case["warn"] = "error"
         return case
+    if rng.random() < 0.15:
+        return gen_bufc(rng)
     if rng.random() < 0.25:
         while True:
             c = gen_buffer(rng)
@@ -989,6 +1593,8 @@ def run_python(case):
     global _O
     if case["fn"] == "buffer_contig":
         return case["expected"]
+    if case["fn"] in BUFC_FNS:
+        return run_bufc(case)
     if _O is None:
         _O = capi_env()
     return td.run_python(case, _O)

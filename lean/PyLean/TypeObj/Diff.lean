@@ -3,6 +3,7 @@ import PyLean.TypeObj.Harness
 import PyLean.TypeObj.StructSeqDiff
 import PyLean.TypeObj.FromSpec
 import PyLean.TypeObj.Buffer
+import PyLean.TypeObj.AbstractBufCDiff
 
 /-! Differential-testing handler for `typeobj` cases (`"mod": "typeobj"`).
 
@@ -177,6 +178,10 @@ def run (fn : String) (j : Json) : Except String Json := do
     let v : BufView := BufView.mk len itemsize ndim shape strides sub
     let o ← getStr j "order"
     pure (Json.mkObj [("ok", toJson (isContiguous v (o.toList.headD ' ')))])
+  | "bufc_fill" | "bufc_get" | "bufc_write" | "bufc_release" | "bufc_ptr" | "bufc_fromc"
+  | "bufc_size" | "bufc_slice" =>
+    -- The Py_buffer C API and the sequence slice functions, `AbstractBufCDiff.lean`.
+    return Json.mkObj [("ok", ← BufC.Diff.run fn j)]
   | "ss_newtype" | "ss_inittype" | "ss_repr" | "ss_capi" | "ss_new" | "ss_reduce" | "ss_replace" =>
     StructSeq.Diff.run fn j
   | _ => throw s!"unknown fn {fn}"

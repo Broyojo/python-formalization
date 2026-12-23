@@ -20,6 +20,7 @@ import PyLean.TypeObj.PropsAbstractBuf
 import PyLean.TypeObj.PropsAbstractSeq2
 import PyLean.TypeObj.PropsAbstractMisc2
 import PyLean.TypeObj.PropsAbstractCApi
+import PyLean.TypeObj.PropsAbstractBufC
 
 /-!
 The data model: `Objects/typeobject.c`, `Objects/object.c`, `Objects/abstract.c`,
@@ -377,7 +378,72 @@ def abstractEntries : List Entry := [
     "as_read_buffer: a NULL object or out-pointer is null_error before anything runs; else PyObject_GetBuffer(PyBUF_SIMPLE), whose error propagates ('a bytes-like object is required, not '%.100s''); a filled view gives buffer_len = view.len after it is released, and 0."
     "abstract.c:358-373"
     ``AsReadBufferExact ``asReadBufferExact_proven
-    "Wrong functions rejected on 3.15.2 (ctypes, through PyObject_AsReadBuffer as (rc, buffer_len)): NULL out-pointers written (SystemError 'null argument to internal routine'); __buffer__'s error replaced (ValueError propagates); no release (__release_buffer__ logs 'rel'); the length of the object rather than the view (a class whose __buffer__ returns memoryview(b'abc') gives 3). PyObject_AsCharBuffer and PyObject_AsReadBuffer only return this function's result (excluded)." ]
+    "Wrong functions rejected on 3.15.2 (ctypes, through PyObject_AsReadBuffer as (rc, buffer_len)): NULL out-pointers written (SystemError 'null argument to internal routine'); __buffer__'s error replaced (ValueError propagates); no release (__release_buffer__ logs 'rel'); the length of the object rather than the view (a class whose __buffer__ returns memoryview(b'abc') gives 3). PyObject_AsCharBuffer and PyObject_AsReadBuffer only return this function's result (excluded).",
+  p "abstract-fillinfo-exact" ab ["PyBuffer_FillInfo"]
+    "PyBuffer_FillInfo, every outcome: a NULL view is the BufferError 'view==NULL argument is obsolete' whatever the flags; flags exactly PyBUF_READ or PyBUF_WRITE are the SystemError of PyErr_BadInternalCall (Objects/abstract.c:785); the PyBUF_WRITABLE bit with readonly exactly 1 is the BufferError 'Object is not writable.'; otherwise obj, buf, len, readonly, itemsize 1, ndim 1, format \"B\" iff PyBUF_FORMAT, shape = &view->len iff PyBUF_ND, strides = &view->itemsize iff PyBUF_STRIDES, no suboffsets, internal NULL; the view is contiguous in 'C', 'F' and 'A'."
+    "abstract.c:774-814"
+    ``BufC.FillInfoExact ``BufC.fillInfoExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes, view prefilled with garbage): readonly != 0 refused (readonly=2 with PyBUF_WRITABLE gives 0 and readonly 2); a bit test for PyBUF_READ (PyBUF_INDIRECT = 0x118 gives 0 with shape and strides set); the NULL-view test after the flags (NULL with 0x100 is the BufferError, not the SystemError); shape set only with PyBUF_STRIDES (PyBUF_ND gives shape = &len, strides NULL); format always \"B\" (flags 0 give NULL). Py_XNewRef is the id of obj in view.obj; the reference count is not modelled.",
+  p "abstract-getbuffer-flags-exact" ab ["PyObject_GetBuffer"]
+    "PyObject_GetBuffer, every outcome for any type's bf_getbuffer (a fallible stateful function of the flags): PyBUF_READ and PyBUF_WRITE are the SystemError (Objects/abstract.c:443) before the type is looked at; a type without tp_as_buffer or bf_getbuffer is the TypeError 'a bytes-like object is required, not '%.100s'' (tp_name cut at 100 bytes of UTF-8) with no call; otherwise bf_getbuffer(obj, view, flags) with the flags unchanged, its result and state."
+    "abstract.c:439-458"
+    ``BufC.GetBufferExact ``BufC.getBufferExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): the type test before the flags ('ab' with PyBUF_READ is the SystemError 'Objects/abstract.c:443: bad argument to internal function'); the name uncut (a class named 'é'*51 gives 50 'é'); the flags changed on the way (__buffer__ logs 285 for PyBUF_FULL); SIMPLE-only (bytes with PyBUF_WRITABLE is the BufferError of its exporter). Supersedes the PyBUF_SIMPLE-only helper abstract-get-buffer-exact for this row. Scope: the exporter is a parameter; the difftest instantiates it with bytes, bytearray, types without the slot and a class whose __buffer__ logs the flags and raises (memoryview's memory_getbuf and the _buffer_wrapper of a successful __buffer__ are other files).",
+  p "abstract-bytes-buffer-protocol" ab ["PyObject_GetBuffer", "PyBuffer_FillInfo", "PyBuffer_Release"]
+    "PyObject_GetBuffer of bytes (bytes_buffer_getbuffer: PyBuffer_FillInfo with readonly 1) refuses every request with the PyBUF_WRITABLE bit with the BufferError and no state change, and otherwise gives the read-only filled view of its data; of a bytearray (readonly 0) grants every request but PyBUF_READ/PyBUF_WRITE with one more export, and PyBuffer_Release of that view (bytearray_releasebuffer) restores the export count."
+    "abstract.c:439-458, :774-814, :817-829; bytesobject.c:1793-1798; bytearrayobject.c:70-86, :99-106"
+    ``BufC.BytesBufferProtocol ``BufC.bytesBufferProtocol_proven
+    "Wrong functions rejected on 3.15.2 (ctypes, ob_exports read at id(ba)+48): bytes writable (PyBUF_WRITABLE gives 'Object is not writable.'); no export counted (exports 1 after PyObject_GetBuffer of a bytearray); release not reaching bf_releasebuffer (exports 0 after PyBuffer_Release, and bytearray.append works).",
+  p "abstract-buffer-release-c-exact" ab ["PyBuffer_Release"]
+    "PyBuffer_Release, every outcome for any bf_releasebuffer (a stateful function of the view): obj NULL leaves the view and the state as they are; otherwise the type's bf_releasebuffer, if any, runs once on the view with obj still set, and the view comes back with obj cleared and every other field unchanged; so a second PyBuffer_Release of the same view does nothing."
+    "abstract.c:817-829"
+    ``BufC.BufferReleaseCExact ``BufC.bufferReleaseCExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): obj left set (view.obj is NULL after); the slot not called (a FillInfo view of a class with __release_buffer__ logs 'rel 5' with len(mv) == view.len; a bytearray's exports drop to 0); the slot run again by a second release (the log keeps one 'rel'). Scope: the Py_DECREF(obj) after the slot can finalize obj (no finalization model, as for tp_dealloc); a __release_buffer__ that raises is reported unraisable by slot_bf_releasebuffer (typeobject.c), a fixture of the difftest.",
+  p "abstract-release-in-interp-exact" ab ["_PyBuffer_ReleaseInInterpreter", "_PyBuffer_ReleaseInInterpreterAndRawFree", "_buffer_release_call"]
+    "_PyBuffer_ReleaseInInterpreter and _PyBuffer_ReleaseInInterpreterAndRawFree through _Py_CallInInterpreter(AndRawFree): for the calling interpreter, _buffer_release_call runs at once (PyBuffer_Release, then 0) and the AndRawFree variant frees the view after; for another interpreter the release is a pending call of that interpreter (with _Py_PENDING_RAWFREE for the second), nothing runs now, and the result is 0 even when _PyEval_AddPendingCall failed and the call was dropped."
+    "abstract.c:832-850; crossinterp.c:261-284"
+    ``BufC.ReleaseInInterpreterExact ``BufC.releaseInInterpreterExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes, interp = PyInterpreterState_Get(), the RawFree view from PyMem_RawMalloc): deferred for the current interpreter (a bytearray's exports are 0 right after the call); not a PyBuffer_Release (view.obj is NULL after, __release_buffer__ logs once); a non-zero result (0). Scope: the other-interpreter branch is modelled but not difftested (it needs a second interpreter's PyInterpreterState and its eval loop); the pending call it queues is bufferReleaseCall.",
+  p "abstract-as-write-buffer-exact" ab ["PyObject_AsWriteBuffer"]
+    "PyObject_AsWriteBuffer, every outcome for any type: a NULL object or out-pointer is null_error before anything runs; no bf_getbuffer is the TypeError 'expected a writable bytes-like object'; bf_getbuffer is asked for PyBUF_WRITABLE and any exception from it is replaced by that TypeError (its state kept); a filled view gives (view.buf, view.len), read before PyBuffer_Release of the view."
+    "abstract.c:410-434"
+    ``BufC.AsWriteBufferExact ``BufC.asWriteBufferExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): the exception propagated (a __buffer__ raising ValueError gives the TypeError, after logging 'buffer 1'); PyBUF_SIMPLE asked (bytes is refused); no release (a bytearray's exports are 0 after); NULL out-pointers written (the SystemError 'null argument to internal routine').",
+  p "abstract-as-write-buffer-bytes" ab ["PyObject_AsWriteBuffer", "PyBuffer_FillInfo", "PyBuffer_Release"]
+    "PyObject_AsWriteBuffer of bytes is the TypeError (the BufferError of PyBuffer_FillInfo with readonly 1 replaced) with no state change; of a bytearray it gives its data pointer and size, and the export count is the same afterwards."
+    "abstract.c:410-434, :774-814, :817-829; bytesobject.c:1793-1798; bytearrayobject.c:70-86, :99-106"
+    ``BufC.AsWriteBufferBytes ``BufC.asWriteBufferBytes_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): bytes accepted (TypeError); the bytearray's length or pointer wrong (data pointer == PyByteArray_AsString, length 2 for bytearray(b'\\x01\\x02')); the export leaked (ob_exports 0 after).",
+  p "abstract-get-pointer-exact" ab ["PyBuffer_GetPointer"]
+    "PyBuffer_GetPointer, for every memory and every view whose strides, suboffsets (when not NULL) and indices have ndim entries, is the documented PIL-style get_item_pointer of Doc/c-api/buffer.rst: per dimension add strides[i]*indices[i], then dereference and add suboffsets[i] exactly when suboffsets[i] >= 0; with no suboffsets or only negative ones nothing is read and the pointer is buf + sum strides[i]*indices[i] (buf plus Buffer.lean's getPointer)."
+    "abstract.c:544-556"
+    ``BufC.GetPointerExact ``BufC.getPointerExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes, a 512-byte arena with pointer cells): suboffsets[i] > 0 as the test (suboffset 0 dereferences: offset 300, the cell's target, not 116); the dereference before the stride (2-D strides (8, 4), indices (1, 3), suboffsets (5, -1) gives 217 = cell(108)+5+12); suboffsets ignored (the same case without dereference gives 120).",
+  p "abstract-from-contiguous-exact" ab ["PyBuffer_FromContiguous"]
+    "PyBuffer_FromContiguous, every branch over a byte memory: len cut to view->len; a view contiguous in order (PyBuffer_IsContiguous) is one memcpy of len bytes at buf; otherwise PyMem_Malloc failing is the MemoryError, and the element loop runs len / itemsize times from the zero index, the Fortran odometer exactly for 'F' and the C odometer for any other order, each copy of itemsize bytes from source offset k*itemsize to PyBuffer_GetPointer of the index on the memory the earlier copies left (so an overwritten suboffset table is read)."
+    "abstract.c:627-677"
+    ``BufC.FromContiguousExact ``BufC.fromContiguousExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes, 256-byte arena): order ignored (a 2x2 view with strides (2, 1) gets 1 3 2 4 for 'F', 1 2 3 4 for 'C'); no cut (len 10 on a 4-byte contiguous view writes 4 bytes); 'A' on a non-contiguous view in Fortran order (strides (4, 1) gives 1 2 . . 3 4 for 'A', 1 3 . . 2 4 for 'F'); a partial item copied by the loop (len 5, itemsize 4, stride 8 writes 4 bytes). Preconditions (undefined behaviour in C): len >= 0, itemsize > 0 on the loop path, strides non-NULL on the loop path, src holds len bytes.",
+  p "abstract-from-contiguous-order" ab ["PyBuffer_FromContiguous", "_Py_add_one_to_index_F", "_Py_add_one_to_index_C"]
+    "The element loop of PyBuffer_FromContiguous visits the view in the requested order: for positive dimensions, the index of the k-th copy is the element of Fortran-order rank k (mod the element count) with the Fortran odometer and of C-order rank k with the C odometer, and stays in bounds, so the k-th source item lands in the k-th element in that order."
+    "abstract.c:560-589, :657-673"
+    ``BufC.FromContiguousOrder ``BufC.fromContiguousOrder_proven
+    "Wrong functions rejected on 3.15.2: the C odometer for 'F' (strides (4, 1): 'F' writes 1 3 . . 2 4); the Fortran odometer for 'A' or an invalid order (1 2 . . 3 4); a copy before the first increment, as PyObject_CopyData does (the first item goes to index 0).",
+  p "abstract-size-from-format-exact" ab ["PyBuffer_SizeFromFormat"]
+    "PyBuffer_SizeFromFormat, every outcome for any outcome of importing struct.calcsize and any callable: the import or attribute error; PyUnicode_FromString's strict-UTF-8 UnicodeDecodeError; the call's exception; PyLong_AsSsize_t of its result ('an integer is required', the ssize_t OverflowError), whose value is returned as it is, a negative one included (the goto done is a jump to the next line). With the real struct.calcsize the result is calcsize of the decoded str (TextLibs struct model) and never negative."
+    "abstract.c:592-624"
+    ``BufC.SizeFromFormatExact ``BufC.sizeFromFormatExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes, struct.calcsize replaced or removed per case): Latin-1 decoding (b'\\xff' is the UnicodeDecodeError, and b'\\xc3\\xa9' reaches calcsize as 'é': ord 233, real calcsize 'non-ASCII character in struct format'); a negative result turned into -1 (a calcsize returning -5 gives -5 with no exception); the callable's exception replaced (ValueError('boom') propagates); a float accepted ('an integer is required'). sys.modules['struct'] = None is the ModuleNotFoundError 'import of struct halted; None in sys.modules'. The -5 case returns a negative value with no exception set, which the documentation's 'on error, raise an exception and return -1' does not foresee; it needs a replaced struct.calcsize, so it is not filed.",
+  p "abstract-get-slice-exact" ab ["PySequence_GetSlice"]
+    "PySequence_GetSlice(s, i1, i2), every outcome for any type: NULL s is null_error; a type with mp_subscript gets slice(i1, i2, None) of the raw indices (no length adjustment; MemoryError if building it fails) and its result and state; a type without is the TypeError ''%.200s' object is unsliceable' with no call."
+    "abstract.c:1871-1890; sliceobject.c:168-184"
+    ``BufC.GetSliceExact ``BufC.getSliceExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): negative indices adjusted by sq_length (PySequence_GetSlice([1, 2, 3], -1, 3) == [3]; a class sees start -1); step 1 (the class logs step None); PyObject_GetItem's message ('int' object is unsliceable, not 'not subscriptable'); __class_getitem__ consulted (PySequence_GetSlice(list, 1, 2) is the TypeError ''type' object is unsliceable' while list[1:2] is a GenericAlias, so the documented equivalence with o[i1:i2] holds for types with mp_subscript only). Scope: mp_subscript is a parameter (list, tuple and other C sequences are other files); the difftest uses classes whose __getitem__ logs the slice and returns or raises, and types without the slot.",
+  p "abstract-ass-slice-exact" ab ["PySequence_SetSlice", "PySequence_DelSlice"]
+    "PySequence_SetSlice and PySequence_DelSlice, every outcome for any type: NULL s is null_error; a type with mp_ass_subscript gets slice(i1, i2, None) of the raw indices and o as it is (SetSlice with NULL o deletes; DelSlice passes NULL); a type without is the TypeError ''%.200s' object doesn't support slice assignment' (resp. 'slice deletion') with no call."
+    "abstract.c:1959-1979, :1982-2002; sliceobject.c:168-184"
+    ``BufC.AssSliceExact ``BufC.assSliceExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): NULL o refused or stored (SetSlice with NULL o calls __delitem__ with slice(-1, 5, None)); the indices adjusted (-1 stays -1, -100 and 2**63-1 reach __delitem__ as they are); a fallback to __setitem__ for deletion (a class with only __setitem__ gives AttributeError '__delitem__' from slot_mp_ass_subscript); the wrong message ('tuple' object doesn't support slice assignment, 'str' object doesn't support slice deletion)." ]
 
 def entries : List Entry := [
   -- C3

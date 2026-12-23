@@ -17,23 +17,23 @@ Objects/abstract.c	341	355	PyObject_CheckReadBuffer	PyObject_CheckReadBuffer(PyO
 Objects/abstract.c	358	373	as_read_buffer	as_read_buffer(PyObject *obj, const void **buffer, Py_ssize_t *buffer_len)	modelled	abstract-as-read-buffer-exact	
 Objects/abstract.c	382	387	PyObject_AsCharBuffer	PyObject_AsCharBuffer(PyObject *obj, const char **buffer, Py_ssize_t *buffer_len)	excluded		no-behaviour: ABI wrapper (:382-387) that only returns as_read_buffer(obj, buffer, buffer_len) (modelled in abstract-as-read-buffer-exact)
 Objects/abstract.c	396	401	PyObject_AsReadBuffer	PyObject_AsReadBuffer(PyObject *obj, const void **buffer, Py_ssize_t *buffer_len)	excluded		no-behaviour: ABI wrapper (:396-401) that only returns as_read_buffer(obj, buffer, buffer_len) (modelled in abstract-as-read-buffer-exact)
-Objects/abstract.c	410	434	PyObject_AsWriteBuffer	PyObject_AsWriteBuffer(PyObject *obj, void **buffer, Py_ssize_t *buffer_len)	todo		todo: needs PyBUF_WRITABLE through the exporters (bytes_buffer_getbuffer -> PyBuffer_FillInfo BufferError, memory_getbuf on a readonly view); the harness memoryview payload has no readonly flag
-Objects/abstract.c	439	458	PyObject_GetBuffer	PyObject_GetBuffer(PyObject *obj, Py_buffer *view, int flags)	todo		todo: the model has PyBUF_SIMPLE only (pyObjectGetBuffer); the PyBUF_READ/PyBUF_WRITE PyErr_BadInternalCall branch and other flags through the exporters need PyBuffer_FillInfo and memory_getbuf flag handling
+Objects/abstract.c	410	434	PyObject_AsWriteBuffer	PyObject_AsWriteBuffer(PyObject *obj, void **buffer, Py_ssize_t *buffer_len)	modelled	abstract-as-write-buffer-exact,abstract-as-write-buffer-bytes	
+Objects/abstract.c	439	458	PyObject_GetBuffer	PyObject_GetBuffer(PyObject *obj, Py_buffer *view, int flags)	modelled	abstract-getbuffer-flags-exact,abstract-bytes-buffer-protocol	
 Objects/abstract.c	461	498	_IsFortranContiguous	_IsFortranContiguous(const Py_buffer *view)	modelled	abstract-f-contiguous-exact,abstract-contiguous-examples	
 Objects/abstract.c	501	525	_IsCContiguous	_IsCContiguous(const Py_buffer *view)	modelled	abstract-c-contiguous-exact,abstract-contiguous-examples	
 Objects/abstract.c	528	540	PyBuffer_IsContiguous	PyBuffer_IsContiguous(const Py_buffer *view, char order)	modelled	abstract-is-contiguous-exact,abstract-contiguous-examples	
-Objects/abstract.c	544	556	PyBuffer_GetPointer	PyBuffer_GetPointer(const Py_buffer *view, const Py_ssize_t *indices)	todo		todo: needs a Py_buffer model with suboffsets (Buffer.lean getPointer has none)
-Objects/abstract.c	560	573	_Py_add_one_to_index_F	_Py_add_one_to_index_F(int nd, Py_ssize_t *index, const Py_ssize_t *shape)	modelled	abstract-add-one-f-exact,abstract-add-one-examples	
-Objects/abstract.c	576	589	_Py_add_one_to_index_C	_Py_add_one_to_index_C(int nd, Py_ssize_t *index, const Py_ssize_t *shape)	modelled	abstract-add-one-c-exact,abstract-add-one-examples	
-Objects/abstract.c	592	624	PyBuffer_SizeFromFormat	PyBuffer_SizeFromFormat(const char *format)	todo		todo: calls struct.calcsize through the struct module; needs a model of the struct format parser
-Objects/abstract.c	627	677	PyBuffer_FromContiguous	PyBuffer_FromContiguous(const Py_buffer *view, const void *buf, Py_ssize_t len, char order)	todo		changed-in-3.15: todo: needs a Py_buffer record and the write half of the copy plan (Buffer.lean copyDataPlan reads only)
+Objects/abstract.c	544	556	PyBuffer_GetPointer	PyBuffer_GetPointer(const Py_buffer *view, const Py_ssize_t *indices)	modelled	abstract-get-pointer-exact	
+Objects/abstract.c	560	573	_Py_add_one_to_index_F	_Py_add_one_to_index_F(int nd, Py_ssize_t *index, const Py_ssize_t *shape)	modelled	abstract-add-one-f-exact,abstract-add-one-examples,abstract-from-contiguous-order	
+Objects/abstract.c	576	589	_Py_add_one_to_index_C	_Py_add_one_to_index_C(int nd, Py_ssize_t *index, const Py_ssize_t *shape)	modelled	abstract-add-one-c-exact,abstract-add-one-examples,abstract-from-contiguous-order	
+Objects/abstract.c	592	624	PyBuffer_SizeFromFormat	PyBuffer_SizeFromFormat(const char *format)	modelled	abstract-size-from-format-exact	
+Objects/abstract.c	627	677	PyBuffer_FromContiguous	PyBuffer_FromContiguous(const Py_buffer *view, const void *buf, Py_ssize_t len, char order)	modelled	abstract-from-contiguous-exact,abstract-from-contiguous-order	
 Objects/abstract.c	679	747	PyObject_CopyData	int PyObject_CopyData(PyObject *dest, PyObject *src)	modelled	typeobj-copydata-bounds	
 Objects/abstract.c	750	771	PyBuffer_FillContiguousStrides	PyBuffer_FillContiguousStrides(int nd, Py_ssize_t *shape, Py_ssize_t *strides, int itemsize, char order)	modelled	typeobj-buffer-fill-strides	
-Objects/abstract.c	774	814	PyBuffer_FillInfo	PyBuffer_FillInfo(Py_buffer *view, PyObject *obj, void *buf, Py_ssize_t len, int readonly, int flags)	todo		todo: needs a Py_buffer record (readonly, flags -> format/shape/strides) and a C-API difftest kind filling a ctypes Py_buffer
-Objects/abstract.c	817	829	PyBuffer_Release	PyBuffer_Release(Py_buffer *view)	todo		todo: needs a Py_buffer record with view->obj; the SIMPLE-view release is pyBufferRelease (used by CheckReadBuffer and as_read_buffer)
-Objects/abstract.c	832	836	_buffer_release_call	_buffer_release_call(void *arg)	excluded		no-behaviour: thin interpreter-state wrapper around PyBuffer_Release
-Objects/abstract.c	839	843	_PyBuffer_ReleaseInInterpreter	_PyBuffer_ReleaseInInterpreter(PyInterpreterState *interp, Py_buffer *view)	todo		todo: not no-behaviour. It runs PyBuffer_Release (bf_releasebuffer, which can run __release_buffer__, then drops view->obj) through _Py_CallInInterpreter, which calls it at once when interp is the current interpreter and otherwise queues it as a pending call in that interpreter (Python/crossinterp.c:261-269). The TypeObj model has no interpreter states, pending calls or buffer release, so this is not modelled yet.
-Objects/abstract.c	846	850	_PyBuffer_ReleaseInInterpreterAndRawFree	_PyBuffer_ReleaseInInterpreterAndRawFree(PyInterpreterState *interp, Py_buffer *view)	todo		todo: not no-behaviour. As _PyBuffer_ReleaseInInterpreter, through _Py_CallInInterpreterAndRawFree (Python/crossinterp.c:273-284), which also PyMem_RawFree's the view after the call, or queues the call with _Py_PENDING_RAWFREE. Needs an interpreter-state and pending-call model the TypeObj model does not have.
+Objects/abstract.c	774	814	PyBuffer_FillInfo	PyBuffer_FillInfo(Py_buffer *view, PyObject *obj, void *buf, Py_ssize_t len, int readonly, int flags)	modelled	abstract-fillinfo-exact,abstract-bytes-buffer-protocol,abstract-as-write-buffer-bytes	
+Objects/abstract.c	817	829	PyBuffer_Release	PyBuffer_Release(Py_buffer *view)	modelled	abstract-buffer-release-c-exact,abstract-bytes-buffer-protocol,abstract-as-write-buffer-bytes	
+Objects/abstract.c	832	836	_buffer_release_call	_buffer_release_call(void *arg)	modelled	abstract-release-in-interp-exact	
+Objects/abstract.c	839	843	_PyBuffer_ReleaseInInterpreter	_PyBuffer_ReleaseInInterpreter(PyInterpreterState *interp, Py_buffer *view)	modelled	abstract-release-in-interp-exact	
+Objects/abstract.c	846	850	_PyBuffer_ReleaseInInterpreterAndRawFree	_PyBuffer_ReleaseInInterpreterAndRawFree(PyInterpreterState *interp, Py_buffer *view)	modelled	abstract-release-in-interp-exact	
 Objects/abstract.c	853	909	PyObject_Format	PyObject_Format(PyObject *obj, PyObject *format_spec)	modelled	abstract-format-exact	
 Objects/abstract.c	913	919	PyNumber_Check	PyNumber_Check(PyObject *o)	modelled	abstract-number-check-exact	
 Objects/abstract.c	999	1008	binop_type_error	binop_type_error(PyObject *v, PyObject *w, const char *op_name)	modelled	abstract-binary-op-exact,abstract-add-exact	
@@ -65,11 +65,11 @@ Objects/abstract.c	1747	1775	PySequence_Repeat	PySequence_Repeat(PyObject *o, Py
 Objects/abstract.c	1778	1804	PySequence_InPlaceConcat	PySequence_InPlaceConcat(PyObject *s, PyObject *o)	modelled	abstract-seq-inplace-concat-exact	
 Objects/abstract.c	1807	1838	PySequence_InPlaceRepeat	PySequence_InPlaceRepeat(PyObject *o, Py_ssize_t count)	modelled	abstract-seq-inplace-repeat-exact	
 Objects/abstract.c	1841	1868	PySequence_GetItem	PySequence_GetItem(PyObject *s, Py_ssize_t i)	modelled	abstract-seq-getitem-exact	
-Objects/abstract.c	1871	1890	PySequence_GetSlice	PySequence_GetSlice(PyObject *s, Py_ssize_t i1, Py_ssize_t i2)	todo		todo: needs _PySlice_FromIndices and slice objects as mp_subscript / mp_ass_subscript keys; the TypeObj model has no slice value (slices live in RangeSlice/Sequences)
+Objects/abstract.c	1871	1890	PySequence_GetSlice	PySequence_GetSlice(PyObject *s, Py_ssize_t i1, Py_ssize_t i2)	modelled	abstract-get-slice-exact	
 Objects/abstract.c	1893	1923	PySequence_SetItem	PySequence_SetItem(PyObject *s, Py_ssize_t i, PyObject *o)	modelled	abstract-seq-setitem-exact	
 Objects/abstract.c	1926	1956	PySequence_DelItem	PySequence_DelItem(PyObject *s, Py_ssize_t i)	modelled	abstract-seq-setitem-exact	
-Objects/abstract.c	1959	1979	PySequence_SetSlice	PySequence_SetSlice(PyObject *s, Py_ssize_t i1, Py_ssize_t i2, PyObject *o)	todo		todo: needs _PySlice_FromIndices and slice objects as mp_subscript / mp_ass_subscript keys; the TypeObj model has no slice value (slices live in RangeSlice/Sequences)
-Objects/abstract.c	1982	2002	PySequence_DelSlice	PySequence_DelSlice(PyObject *s, Py_ssize_t i1, Py_ssize_t i2)	todo		todo: needs _PySlice_FromIndices and slice objects as mp_subscript / mp_ass_subscript keys; the TypeObj model has no slice value (slices live in RangeSlice/Sequences)
+Objects/abstract.c	1959	1979	PySequence_SetSlice	PySequence_SetSlice(PyObject *s, Py_ssize_t i1, Py_ssize_t i2, PyObject *o)	modelled	abstract-ass-slice-exact	
+Objects/abstract.c	1982	2002	PySequence_DelSlice	PySequence_DelSlice(PyObject *s, Py_ssize_t i1, Py_ssize_t i2)	modelled	abstract-ass-slice-exact	
 Objects/abstract.c	2005	2078	PySequence_Tuple	PySequence_Tuple(PyObject *v)	modelled	typeobj-sequence-tuple	
 Objects/abstract.c	2081	2101	PySequence_List	PySequence_List(PyObject *v)	modelled	abstract-sequence-list-exact	
 Objects/abstract.c	2104	2129	PySequence_Fast	PySequence_Fast(PyObject *v, const char *m)	modelled	abstract-sequence-fast-exact	

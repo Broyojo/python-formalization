@@ -3674,6 +3674,19 @@ abstract-iter-send-exact	proven	Objects/abstract.c	PyIter_Send
 abstract-check-buffer-exact	proven	Objects/abstract.c	PyObject_CheckBuffer
 abstract-check-read-buffer-exact	proven	Objects/abstract.c	PyObject_CheckReadBuffer
 abstract-as-read-buffer-exact	proven	Objects/abstract.c	as_read_buffer
+abstract-fillinfo-exact	proven	Objects/abstract.c	PyBuffer_FillInfo
+abstract-getbuffer-flags-exact	proven	Objects/abstract.c	PyObject_GetBuffer
+abstract-bytes-buffer-protocol	proven	Objects/abstract.c	PyObject_GetBuffer,PyBuffer_FillInfo,PyBuffer_Release
+abstract-buffer-release-c-exact	proven	Objects/abstract.c	PyBuffer_Release
+abstract-release-in-interp-exact	proven	Objects/abstract.c	_PyBuffer_ReleaseInInterpreter,_PyBuffer_ReleaseInInterpreterAndRawFree,_buffer_release_call
+abstract-as-write-buffer-exact	proven	Objects/abstract.c	PyObject_AsWriteBuffer
+abstract-as-write-buffer-bytes	proven	Objects/abstract.c	PyObject_AsWriteBuffer,PyBuffer_FillInfo,PyBuffer_Release
+abstract-get-pointer-exact	proven	Objects/abstract.c	PyBuffer_GetPointer
+abstract-from-contiguous-exact	proven	Objects/abstract.c	PyBuffer_FromContiguous
+abstract-from-contiguous-order	proven	Objects/abstract.c	PyBuffer_FromContiguous,_Py_add_one_to_index_F,_Py_add_one_to_index_C
+abstract-size-from-format-exact	proven	Objects/abstract.c	PyBuffer_SizeFromFormat
+abstract-get-slice-exact	proven	Objects/abstract.c	PySequence_GetSlice
+abstract-ass-slice-exact	proven	Objects/abstract.c	PySequence_SetSlice,PySequence_DelSlice
 typeobj-exc-str-args	proven	Objects/exceptions.c	
 typeobj-exc-repr-args	proven	Objects/exceptions.c	
 typeobj-exc-keyerror-str	proven	Objects/exceptions.c	
