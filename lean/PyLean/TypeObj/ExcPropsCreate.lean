@@ -119,21 +119,36 @@ theorem mkValueYHash_eq (obj : Option (List Nat)) (n : Int) (w : World)
 
 /-! ## `PyUnicodeDecodeError_Create` and `_PyUnicodeTranslateError_Create` -/
 
+/-- What `do_ignore` leaves when the first failure was `er` and the last remaining code ended in
+`r`: `er`, in the world that code left, whether it built a value (dropped) or raised a Python
+exception (discarded). A model-limit outcome (`fuel`, `gap`) passes on. -/
+def keepFirst (er : PyErr) : R Val → R Val
+  | .ok _ w' => .err er w'
+  | .err (.exc _ _ _) w' => .err er w'
+  | .err l w' => .err l w'
+
 /-- **`PyUnicodeDecodeError_Create`, every outcome.** `Objects/exceptions.c:3930-3937`. For every
-`rt` and all arguments (C strings within `PY_SSIZE_T_MAX`): an `encoding` whose string is not
-UTF-8 is the strict decoder's `UnicodeDecodeError`, raised before anything else is built; with
-`encoding` built (`None` for `NULL`, its text up to the NUL otherwise), `object` becomes `None`
-or a new bytes object of exactly `length` bytes (NULs kept), or of the bytes before the NUL when
-`length < 0`; then a `reason` that is not UTF-8 raises, and otherwise the class
-`UnicodeDecodeError` is called with exactly `(encoding, object, start, end, reason)`, `start` and
-`end` as ints. -/
+`rt` and all arguments (C strings within `PY_SSIZE_T_MAX`):
+* an `encoding` whose string is not UTF-8 makes the strict decoder raise its `UnicodeDecodeError`
+  `er`; `do_ignore` still builds `object`, `start`, `end` and `reason`, so the result is `er` in
+  the world after the `y#` bytes object was made and `reason` decoded; a malformed `reason`'s own
+  error is discarded (`keepFirst`: the first error wins) and the class is not called;
+* with `encoding` built (`None` for `NULL`, its text up to the NUL otherwise), `object` becomes
+  `None` or a new bytes object of exactly `length` bytes (NULs kept), or of the bytes before the
+  NUL when `length < 0`; then a `reason` that is not UTF-8 raises, and otherwise the class
+  `UnicodeDecodeError` is called with exactly `(encoding, object, start, end, reason)`, `start`
+  and `end` as ints. -/
 def DecodeCreateExact : Prop :=
   ∀ (rt : Rt) (enc obj reason : Option (List Nat)) (n s e : Int) (w : World),
     (∀ b, enc = some b → CLenOk b) → (∀ b, obj = some b → CLenOk b) →
     (∀ b, reason = some b → CLenOk b) →
     (∀ buf s' e' r', enc = some buf → cStrDecode buf = some (.error (s', e', r')) →
-      pyUnicodeDecodeErrorCreateC rt enc obj n s e reason w =
-        decodeRaise rt (cStrBytes buf) s' e' r' w) ∧
+      ∃ er w1, decodeRaise rt (cStrBytes buf) s' e' r' w = .err er w1 ∧
+        (∀ v4, CStrVal reason v4 →
+          pyUnicodeDecodeErrorCreateC rt enc obj n s e reason w = .err er (yArgW obj n w1).2) ∧
+        (∀ rb s2 e2 r2, reason = some rb → cStrDecode rb = some (.error (s2, e2, r2)) →
+          pyUnicodeDecodeErrorCreateC rt enc obj n s e reason w =
+            keepFirst er (decodeRaise rt (cStrBytes rb) s2 e2 r2 (yArgW obj n w1).2))) ∧
     (∀ v0, CStrVal enc v0 →
       (∀ buf s' e' r', reason = some buf → cStrDecode buf = some (.error (s', e', r')) →
         pyUnicodeDecodeErrorCreateC rt enc obj n s e reason w =
@@ -143,31 +158,104 @@ def DecodeCreateExact : Prop :=
           rt.call (.obj B.UnicodeDecodeError)
             [v0, (yArgW obj n w).1, .int s, .int e, v4] [] (yArgW obj n w).2))
 
+theorem doMkstack_nil_app (w : World) : doMkstack [] w = .ok [] w := rfl
+
+theorem doMkstack_cons_app (x : M Val) (xs : List (M Val)) (w : World) :
+    doMkstack (x :: xs) w =
+      match x w with
+      | .ok v w' =>
+        (match doMkstack xs w' with
+         | .ok vs w'' => .ok (v :: vs) w''
+         | .err e w'' => .err e w'')
+      | .err e w' => doIgnore e xs w' := by
+  show (match x w with
+      | .ok v w' => (doMkstack xs >>= fun vs => pure (v :: vs)) w'
+      | .err e w' => doIgnore e xs w') = _
+  cases x w with
+  | ok v w' =>
+    simp only [M.bind_app, M.pure_app]
+    cases doMkstack xs w' <;> rfl
+  | err e w' => rfl
+
+theorem doIgnore_nil_app (e : PyErr) (w : World) : doIgnore e [] w = .err e w := rfl
+
+theorem doIgnore_cons_app (e : PyErr) (x : M Val) (xs : List (M Val)) (w : World) :
+    doIgnore e (x :: xs) w =
+      match x w with
+      | .ok _ w' => doIgnore e xs w'
+      | .err (.exc _ _ _) w' => doIgnore e xs w'
+      | .err l w' => .err l w' := rfl
+
+theorem decodeRaise_err (rt : Rt) (u : List Nat) (s e : Nat) (r : String) (w : World) :
+    ∃ er w1, decodeRaise rt u s e r w = .err er w1 := by
+  cases h : decodeRaise rt u s e r w with
+  | ok a w' => exact absurd h (decodeRaise_noOk rt u s e r w a w')
+  | err er w1 => exact ⟨er, w1, rfl⟩
+
+theorem keepFirst_err {er e : PyErr} {w : World} : keepFirst er (.err e w) =
+    match e with
+    | .exc _ _ _ => .err er w
+    | l => .err l w := by
+  cases e <;> rfl
+
 theorem decodeCreateExact_proven : DecodeCreateExact := by
   intro rt enc obj reason n s e w he ho hr
   refine ⟨?_, ?_⟩
   · intro buf s' e' r' hb hd
     subst hb
-    simp only [pyUnicodeDecodeErrorCreateC]
-    rw [bind_of_noOk]
-    · exact mkValueS_bad w (he buf rfl) hd
-    · intro a w'
-      rw [mkValueS_bad w (he buf rfl) hd]
-      exact decodeRaise_noOk rt _ s' e' r' w a w'
+    obtain ⟨er, w1, hx⟩ := decodeRaise_err rt (cStrBytes buf) s' e' r' w
+    have h0 : mkValueS rt (some buf) w = .err er w1 := by rw [mkValueS_bad w (he buf rfl) hd, hx]
+    have h1 := mkValueYHash_eq obj n w1 ho
+    refine ⟨er, w1, hx, ?_, ?_⟩
+    · intro v4 hv4
+      simp only [pyUnicodeDecodeErrorCreateC, M.bind_app, doMkstack_cons_app, doMkstack_nil_app, doIgnore_cons_app, doIgnore_nil_app, h0, h1,
+        M.pure_app, mkValueS_val (yArgW obj n w1).2 hr hv4, raise_app]
+    · intro rb s2 e2 r2 hrb hd2
+      subst hrb
+      simp only [pyUnicodeDecodeErrorCreateC, M.bind_app, doMkstack_cons_app, doMkstack_nil_app, doIgnore_cons_app, doIgnore_nil_app, h0, h1,
+        M.pure_app, mkValueS_bad (yArgW obj n w1).2 (hr rb rfl) hd2]
+      obtain ⟨e3, w3, h3⟩ := decodeRaise_err rt (cStrBytes rb) s2 e2 r2 (yArgW obj n w1).2
+      rw [h3]
+      cases e3 <;> rfl
   · intro v0 hv0
     have h0 : mkValueS rt enc w = .ok v0 w := mkValueS_val w he hv0
     have h1 := mkValueYHash_eq obj n w ho
     refine ⟨?_, ?_⟩
     · intro buf s' e' r' hb hd
       subst hb
-      simp only [pyUnicodeDecodeErrorCreateC, M.bind_app, h0, h1,
-        mkValueS_bad (yArgW obj n w).2 (hr buf rfl) hd]
-      cases hx : decodeRaise rt (cStrBytes buf) s' e' r' (yArgW obj n w).2 with
-      | ok a w' => exact absurd hx (decodeRaise_noOk rt _ s' e' r' _ a w')
-      | err ee w' => rfl
+      simp only [pyUnicodeDecodeErrorCreateC, M.bind_app, doMkstack_cons_app, doMkstack_nil_app,
+        doIgnore_nil_app, h0, h1, M.pure_app, mkValueS_bad (yArgW obj n w).2 (hr buf rfl) hd]
+      obtain ⟨e3, w3, h3⟩ := decodeRaise_err rt (cStrBytes buf) s' e' r' (yArgW obj n w).2
+      rw [h3]
     · intro v4 hv4
-      simp only [pyUnicodeDecodeErrorCreateC, M.bind_app, h0, h1,
+      simp only [pyUnicodeDecodeErrorCreateC, M.bind_app, doMkstack_cons_app, doMkstack_nil_app, h0, h1, M.pure_app,
         mkValueS_val (yArgW obj n w).2 hr hv4]
+
+/-- A runtime whose call returns its second argument: for the strict decoder's call of
+`UnicodeDecodeError`, the bytes object of the input, so the raised error names that cell. -/
+def rtEchoArg : Rt := { (default : Rt) with call := fun _ args _ => pure (args.getD 1 .none) }
+
+/-- The class, message, address of the value, and heap size of a raised Python exception. -/
+def excOut : R Val → Option (Addr × String × Option Addr × Nat)
+  | .err (.exc c m (some (.obj a))) w' => some (c, m, some a, w'.heap.size)
+  | .err (.exc c m _) w' => some (c, m, none, w'.heap.size)
+  | _ => none
+
+/-- **The codes after the first failure still run, and the first error wins.** Encoding
+`b'\xff'` and reason `b'\xfe'` are both malformed, object `b'a'`: in `rtEchoArg` from an empty
+heap, the encoding's error is made first (its bytes are cell 0); `do_ignore` then still makes the
+`y#` bytes object (cell 1) and decodes the reason, whose own error is made too (cell 2); the result
+is the encoding's error (cell 0), not the reason's, and the heap holds all three. A `do_mkstack`
+that stopped at the first `NULL` would leave one cell; one where the later error won would name
+cell 2. On 3.15.2 the same order is visible with a replaced `strict` handler, which is called for
+`b'\xff'` and then for `b'\xfe'`, while the error raised names `b'\xff'`. -/
+def DecodeCreateIgnoreWitness : Prop :=
+  excOut (pyUnicodeDecodeErrorCreateC rtEchoArg (some [0xff]) (some [0x61]) 1 0 0 (some [0xfe])
+    default) = some (B.bytes, "", some 0, 3)
+
+theorem decodeCreateIgnoreWitness_proven : DecodeCreateIgnoreWitness := by
+  unfold DecodeCreateIgnoreWitness
+  decide +kernel
 
 /-- The bytes of an ASCII string. -/
 def asciiBytes (s : String) : List Nat := s.toList.map Char.toNat
@@ -199,19 +287,28 @@ theorem decodeCreateStrictCall_proven : DecodeCreateStrictCall := by
     mkValueS_val w (fun b hb => by cases hb; exact hl0) hv0
   have hn : ¬ ((u.length : Int) < 0) := by omega
   have ht : u.take (u.length : Int).toNat = u := by simp
-  simp only [pyUnicodeDecodeErrorCreateC, pyUnicodeDecodeErrorCreate, M.bind_app, h0,
-    mkValueYHash, if_neg hn, ht, alloc_app,
+  simp only [pyUnicodeDecodeErrorCreateC, pyUnicodeDecodeErrorCreate, M.bind_app, doMkstack_cons_app, doMkstack_nil_app, h0,
+    M.pure_app, mkValueYHash, if_neg hn, ht, alloc_app,
     mkValueS_val _ (fun b hb => by cases hb; exact hl4) hv4]
 
 /-- **`_PyUnicodeTranslateError_Create`, every outcome.** `Objects/exceptions.c:4036-4043`. A
-`NULL` object is the `SystemError` of `Py_BuildValue` with nothing else run; otherwise a `reason`
-that is not UTF-8 raises, and else the class `UnicodeTranslateError` is called with
-`(object, start, end, reason)`, `object` being the caller's object itself (identity, not a copy). -/
+`NULL` object is the `SystemError` of `Py_BuildValue`, but `do_ignore` still builds `start`, `end`
+and `reason` first: with a decodable `reason` the `SystemError` comes in the unchanged world; with
+a malformed one, `reason`'s strict `UnicodeDecodeError` is made and discarded, and the
+`SystemError` is the result in the world that left (`keepFirst`). Otherwise a `reason` that is not
+UTF-8 raises, and else the class `UnicodeTranslateError` is called with
+`(object, start, end, reason)`, `object` being the caller's object itself (identity, not a copy).
+The callers have no exception pending (`Python/modsupport.c:464-474`). -/
 def TranslateCreateExact : Prop :=
   ∀ (rt : Rt) (obj : Option Val) (s e : Int) (reason : Option (List Nat)) (w : World),
     (∀ b, reason = some b → CLenOk b) →
-    (obj = none → pyUnicodeTranslateErrorCreateC rt obj s e reason w =
-      .err (.exc B.SystemError "NULL object passed to Py_BuildValue" none) w) ∧
+    (obj = none →
+      (∀ v3, CStrVal reason v3 → pyUnicodeTranslateErrorCreateC rt obj s e reason w =
+        .err (.exc B.SystemError "NULL object passed to Py_BuildValue" none) w) ∧
+      (∀ buf s' e' r', reason = some buf → cStrDecode buf = some (.error (s', e', r')) →
+        pyUnicodeTranslateErrorCreateC rt obj s e reason w =
+          keepFirst (.exc B.SystemError "NULL object passed to Py_BuildValue" none)
+            (decodeRaise rt (cStrBytes buf) s' e' r' w))) ∧
     (∀ o, obj = some o →
       (∀ buf s' e' r', reason = some buf → cStrDecode buf = some (.error (s', e', r')) →
         pyUnicodeTranslateErrorCreateC rt obj s e reason w =
@@ -225,20 +322,43 @@ theorem translateCreateExact_proven : TranslateCreateExact := by
   refine ⟨?_, ?_⟩
   · intro h
     subst h
-    rfl
+    refine ⟨?_, ?_⟩
+    · intro v3 hv3
+      simp only [pyUnicodeTranslateErrorCreateC, doMkstack_cons_app, doMkstack_nil_app, doIgnore_cons_app, doIgnore_nil_app, mkValueO, systemErr, raiseC,
+        M.bind_app, M.pure_app, raise_app, mkValueS_val w hr hv3]
+    · intro buf s' e' r' hb hd
+      subst hb
+      simp only [pyUnicodeTranslateErrorCreateC, doMkstack_cons_app, doMkstack_nil_app, doIgnore_cons_app, doIgnore_nil_app, mkValueO, M.bind_app,
+        systemErr, raiseC, raise_app, M.pure_app, mkValueS_bad w (hr buf rfl) hd]
+      obtain ⟨e3, w3, h3⟩ := decodeRaise_err rt (cStrBytes buf) s' e' r' w
+      rw [h3]
+      cases e3 <;> rfl
   · intro o ho
     subst ho
     refine ⟨?_, ?_⟩
     · intro buf s' e' r' hb hd
       subst hb
-      simp only [pyUnicodeTranslateErrorCreateC, mkValueO, M.bind_app, M.pure_app,
+      simp only [pyUnicodeTranslateErrorCreateC, doMkstack_cons_app, doMkstack_nil_app, mkValueO, M.bind_app, M.pure_app,
         mkValueS_bad w (hr buf rfl) hd]
-      cases hx : decodeRaise rt (cStrBytes buf) s' e' r' w with
-      | ok a w' => exact absurd hx (decodeRaise_noOk rt _ s' e' r' _ a w')
-      | err ee w' => rfl
+      obtain ⟨e3, w3, h3⟩ := decodeRaise_err rt (cStrBytes buf) s' e' r' w
+      rw [h3]
+      rfl
     · intro v3 hv3
-      simp only [pyUnicodeTranslateErrorCreateC, mkValueO, M.bind_app, M.pure_app,
+      simp only [pyUnicodeTranslateErrorCreateC, doMkstack_cons_app, doMkstack_nil_app, mkValueO, M.bind_app, M.pure_app,
         mkValueS_val w hr hv3]
+
+/-- **A `NULL` object still has `reason` decoded.** In `rtEchoArg` from an empty heap, a `NULL`
+object with the malformed reason `b'\xfe'`: the result is the `SystemError` of `Py_BuildValue`,
+not the reason's `UnicodeDecodeError`, and the heap holds the bytes cell the reason's error was
+made with. A `do_mkstack` that stopped at the `NULL` would leave the heap empty; one where the
+later error won would raise the bytes-named error. -/
+def TranslateCreateIgnoreWitness : Prop :=
+  excOut (pyUnicodeTranslateErrorCreateC rtEchoArg none 0 0 (some [0xfe]) default) =
+    some (B.SystemError, "NULL object passed to Py_BuildValue", none, 1)
+
+theorem translateCreateIgnoreWitness_proven : TranslateCreateIgnoreWitness := by
+  unfold TranslateCreateIgnoreWitness
+  decide +kernel
 
 /-! ## Calling `BaseExceptionGroup` -/
 
@@ -249,7 +369,7 @@ structure BegStatic (w : World) : Prop where
   begNew : slotOf w B.BaseExceptionGroup .tp_new = some (.c .exceptionGroup)
 
 /-- What `BaseExceptionGroup(m, x)` does in the runtime `rtOf exec (n + 1)`: `type_call`
-(`Objects/typeobject.c:2470-2534`) runs `BaseExceptionGroup_new` (`Objects/exceptions.c:882-1002`:
+(`Objects/typeobject.c:2470-2534`) runs `BaseExceptionGroup_new` (`Objects/exceptions.c:881-1006`:
 the checks of `egNewParse`, then a new object of the class it chose, `BaseExceptionGroup` or
 `ExceptionGroup`, holding `args`, the message, the items and the saved repr), and then, when that
 class is still a subclass of `BaseExceptionGroup`, the `tp_init` of the new object's class with the
@@ -426,11 +546,16 @@ theorem initStateErrnomap_proven : InitStateErrnomap :=
 
 /-- **`ExceptionGroup` is `type('ExceptionGroup', (BaseExceptionGroup, Exception),
 {'__module__': 'builtins'})`.** `Objects/exceptions.c:1767-1783` and `PyErr_NewException`,
-`Python/errors.c:1297-1347`: the name splits at its last dot into the class name and
+`Python/errors.c:1296-1347`: the name splits at its last dot into the class name and
 `__module__`, and the bases are the pair in that order. The class the model installs
-(`BuiltinTable.lean` row 50 through `rowData`) has that name, those bases, `__module__`
-first in its dict, is a heap type and mutable (not `Py_TPFLAGS_IMMUTABLETYPE`), and its MRO is
-the C3 merge (`pmerge`) of the bases' MROs and the bases. -/
+(`BuiltinTable.lean` row 50 through `rowData`) has that name, those bases, is a heap type and
+mutable (not `Py_TPFLAGS_IMMUTABLETYPE`), and its MRO is the C3 merge (`pmerge`,
+`Objects/typeobject.c:3400-3468`) of the bases' MROs and the bases. Its dict is exactly
+`__module__ = 'builtins'` (the one entry `PyErr_NewException` passes), then what `type()` adds for
+that dict: the `__weakref__` getset (`type_new_descriptors`, `Objects/typeobject.c:4709-4787`,
+as `BaseException` has no weakref slot) and `__doc__ = None` (`type_dict_set_doc`, `:9202-9234`:
+the dict has no `__doc__`, so `tp_doc` is `NULL`); no doc is copied from a base and nothing else is
+added. -/
 def CreateExceptionGroupClassSpec : Prop :=
   createExceptionGroupClassArgs =
     .ok ("ExceptionGroup", [B.BaseExceptionGroup, B.Exception], [("__module__", .str "builtins")]) ∧
@@ -443,9 +568,8 @@ def CreateExceptionGroupClassSpec : Prop :=
   (builtinTable.find? (·.addr == B.ExceptionGroup)).map (fun r => (rowData r).heap) = some true ∧
   (builtinTable.find? (·.addr == B.ExceptionGroup)).map (fun r => (rowData r).immutable) =
     some false ∧
-  (builtinTable.find? (·.addr == B.ExceptionGroup)).bind (fun r => r.entries.head?.bind
-      (fun e => match e.2 with | .docStr s => some (e.1, s) | _ => none)) =
-    some ("__module__", "builtins")
+  (builtinTable.find? (·.addr == B.ExceptionGroup)).map (·.entries) =
+    some [("__module__", .docStr "builtins"), ("__weakref__", .g false), ("__doc__", .noneV)]
 
 theorem createExceptionGroupClassSpec_proven : CreateExceptionGroupClassSpec := by
   refine ⟨rfl, rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel

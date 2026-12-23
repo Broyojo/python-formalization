@@ -12,8 +12,10 @@ values before calling a class, and the start-up code that fills the interpreter 
   `BaseExceptionGroup(msg, excs)`;
 * `PyUnicodeDecodeError_Create`, `:3930-3937`, and `_PyUnicodeTranslateError_Create`,
   `:4036-4043`: `PyObject_CallFunction(cls, "sy#nns", ...)` and `(cls, "Onns", ...)`, whose
-  arguments `Py_BuildValue` builds one by one (`_Py_VaBuildStack`, `Python/modsupport.c:553-600`,
-  the first failure ending the call before the class is reached);
+  arguments `Py_BuildValue` builds one by one (`_Py_VaBuildStack`, `Python/modsupport.c:553-598`,
+  and `do_mkstack`, `:224-254`); after the first failure `do_ignore` (`:124-146`) still builds
+  every remaining value and discards it, the first exception is the result, and the class is not
+  reached;
 * `_PyExc_InitState`, `:4531-4587`: the `errnomap` dict that `OSError_new` consults;
 * `create_exception_group_class`, `:1767-1783`, and `_PyBuiltins_AddExceptions`, `:4591-4626`.
 
@@ -47,10 +49,13 @@ def excUtf8Loop (len : Nat) : Nat → Nat → List Nat → List Char →
     | .err 1 => some (.error (pos, pos + 1, "invalid start byte"))
     | .err code => some (.error (pos, pos + code - 1, "invalid continuation byte"))
 
-/-- `PyUnicode_DecodeUTF8Stateful(u, size, NULL, NULL)`, `Objects/unicodeobject.c:5401`: strict
-UTF-8. A malformed sequence makes `make_decode_exception` call
-`PyUnicodeDecodeError_Create("utf-8", u, size, start, end, reason)` and the strict handler raise
-that object. -/
+/-- `PyUnicode_DecodeUTF8Stateful(u, size, NULL, NULL)`, `Objects/unicodeobject.c:5444-5453`,
+which is `unicode_decode_utf8` (`:5310-5399`) with `_Py_ERROR_STRICT`: strict UTF-8. A malformed
+sequence reaches `unicode_decode_call_errorhandler_writer` (`:4432`, called at `:5280`), whose
+`make_decode_exception` (`:4279-4302`) calls
+`PyUnicodeDecodeError_Create("utf-8", u, size, start, end, reason)`, and the `strict` handler
+raises that object. Scope: the built-in `strict` handler; a program that replaces it with
+`codecs.register_error('strict', h)` is out of scope. -/
 def excDecodeUtf8 (rt : Rt) (u : List Nat) : M Val :=
   match excUtf8Loop u.length (u.length + 1) 0 u [] with
   | none => raise .fuel
@@ -84,11 +89,39 @@ def mkValueYHash : Option (List Nat) → Int → M Val
       else alloc B.bytes (.bytes u)
     else alloc B.bytes (.bytes (buf.take n.toNat))
 
-/-- `do_mkvalue` for `O`, `Python/modsupport.c:448-476`: the object itself (a new reference);
-`NULL` with no exception pending is the `SystemError`. -/
+/-- `do_mkvalue` for `O`, `Python/modsupport.c:448-477`: the object itself (a new reference);
+`NULL` with no exception pending is the `SystemError`. (`NULL` with an exception already pending
+passes that exception on, `:464-474`; the callers of these creators have none pending.) -/
 def mkValueO : Option Val → M Val
   | some v => pure v
   | none => systemErr "NULL object passed to Py_BuildValue"
+
+/-! ## `do_mkstack` and `do_ignore` -/
+
+/-- `do_ignore(p_format, p_va, endchar, n)`, `Python/modsupport.c:124-146`, over the remaining
+format codes after the first failure `e`: for each code, the raised exception is taken out
+(`PyErr_GetRaisedException`), the code's value is built (`do_mkvalue`), and `e` is put back
+(`PyErr_SetRaisedException`), so a built value is dropped and a later Python exception is
+discarded: `e` stays the result. `check_end` succeeds on the fixed formats of the callers. A
+model-limit outcome of a later code (`fuel`, `gap`) is not a Python exception and passes on. -/
+def doIgnore (e : PyErr) : List (M Val) → M (List Val)
+  | [] => raise e
+  | x :: xs => fun w =>
+    match x w with
+    | .ok _ w' => doIgnore e xs w'
+    | .err (.exc _ _ _) w' => doIgnore e xs w'
+    | .err l w' => .err l w'
+
+/-- `do_mkstack(stack, p_format, p_va, '\0', n)`, `Python/modsupport.c:224-254`, as
+`_Py_VaBuildStack` (`:553-598`) calls it: the values in order; at the first `NULL`, `do_ignore`
+on the `n - i - 1` codes left, and the call fails with the first exception. Each code's value is an
+action here because the C arguments are all passed up front (`va_list`). -/
+def doMkstack : List (M Val) → M (List Val)
+  | [] => pure []
+  | x :: xs => fun w =>
+    match x w with
+    | .ok v w' => (do let vs ← doMkstack xs; pure (v :: vs)) w'
+    | .err e w' => doIgnore e xs w'
 
 /-! ## The creators -/
 
@@ -96,7 +129,7 @@ def mkValueO : Option Val → M Val
 `PyUnicode_FromString(msg_str)` (`Objects/unicodeobject.c:2042-2051`: `strlen`, the
 `OverflowError` past `PY_SSIZE_T_MAX`, strict UTF-8), the pair `(msg, excs)`
 (`_PyTuple_FromPairSteal`), and `PyObject_CallObject(PyExc_BaseExceptionGroup, args)`, which is
-`PyObject_Call` with no keywords (`Objects/call.c:460-473`). -/
+`PyObject_Call` with no keywords (`Objects/call.c:459-473`). -/
 def createExceptionGroupC (rt : Rt) (msgStr : List Nat) (excs : Val) : M Val := do
   let u := cStrBytes msgStr
   if (u.length : Int) > PyLean.ssizeMax then overflowErr "input too long"
@@ -105,25 +138,27 @@ def createExceptionGroupC (rt : Rt) (msgStr : List Nat) (excs : Val) : M Val := 
 
 /-- `PyUnicodeDecodeError_Create(encoding, object, length, start, end, reason)`,
 `Objects/exceptions.c:3930-3937`: `PyObject_CallFunction(PyExc_UnicodeDecodeError, "sy#nns", ...)`
-(`Objects/call.c:517-578`). The five values are built in order (`_Py_VaBuildStack`,
-`Python/modsupport.c:553-600`, `do_mkstack` stopping at the first `NULL`); the two `n` values are
+(`Objects/call.c:566-578`, `_PyObject_CallFunctionVa` `:516-563`). The five values are built in
+order by `do_mkstack` (`_Py_VaBuildStack`, `Python/modsupport.c:553-598`); after a failure
+`do_ignore` still builds the rest (`y#`, `n`, `n`, `s`), so a malformed `reason` is still decoded
+after a malformed `encoding`, and its error discarded. The two `n` values are
 `PyLong_FromSsize_t`, which only fails for lack of memory. Five arguments are not one tuple, so the
 class is called with them as they are. -/
 def pyUnicodeDecodeErrorCreateC (rt : Rt) (encoding object : Option (List Nat))
     (length start e : Int) (reason : Option (List Nat)) : M Val := do
-  let a0 ← mkValueS rt encoding
-  let a1 ← mkValueYHash object length
-  let a4 ← mkValueS rt reason
-  rt.call (.obj B.UnicodeDecodeError) [a0, a1, .int start, .int e, a4] []
+  let args ← doMkstack [mkValueS rt encoding, mkValueYHash object length, pure (.int start),
+    pure (.int e), mkValueS rt reason]
+  rt.call (.obj B.UnicodeDecodeError) args []
 
 /-- `_PyUnicodeTranslateError_Create(object, start, end, reason)`,
 `Objects/exceptions.c:4036-4043`: `PyObject_CallFunction(PyExc_UnicodeTranslateError, "Onns",
-...)`. `O` passes the object itself, so the exception's `object` is the caller's object. -/
+...)`. `O` passes the object itself, so the exception's `object` is the caller's object. A `NULL`
+object fails, and `do_ignore` still builds `n`, `n` and `s` (decoding `reason`) before the
+`SystemError` is the result. -/
 def pyUnicodeTranslateErrorCreateC (rt : Rt) (object : Option Val) (start e : Int)
     (reason : Option (List Nat)) : M Val := do
-  let a0 ← mkValueO object
-  let a3 ← mkValueS rt reason
-  rt.call (.obj B.UnicodeTranslateError) [a0, .int start, .int e, a3] []
+  let args ← doMkstack [mkValueO object, pure (.int start), pure (.int e), mkValueS rt reason]
+  rt.call (.obj B.UnicodeTranslateError) args []
 
 /-! ## `_PyExc_InitState` -/
 
@@ -157,7 +192,7 @@ def excInitStateErrnomap : List (Int × Addr) :=
 
 /-! ## `create_exception_group_class` and `_PyBuiltins_AddExceptions` -/
 
-/-- `PyErr_NewException(name, base, dict)`, `Python/errors.c:1297-1347`, with `dict == NULL`, up
+/-- `PyErr_NewException(name, base, dict)`, `Python/errors.c:1296-1347`, with `dict == NULL`, up
 to the call of `type`: `strrchr(name, '.')` (none is the `SystemError`), `__module__` set to the
 text before the dot in a new dict, a tuple `base` used as the bases, and `type(dot + 1, bases,
 dict)` called. The result is the three arguments of that call. -/

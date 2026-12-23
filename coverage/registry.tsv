@@ -3791,8 +3791,10 @@ typeobj-exc-unicode-init-encode	proven	Objects/exceptions.c	UnicodeEncodeError_i
 typeobj-exc-unicode-init-others	proven	Objects/exceptions.c	UnicodeDecodeError_init,UnicodeTranslateError_init
 typeobj-exc-unicode-create	proven	Objects/exceptions.c	
 typeobj-exc-decode-create-exact	proven	Objects/exceptions.c	PyUnicodeDecodeError_Create
+typeobj-exc-decode-create-ignore	proven	Objects/exceptions.c	PyUnicodeDecodeError_Create
 typeobj-exc-decode-create-strict	proven	Objects/exceptions.c	PyUnicodeDecodeError_Create
 typeobj-exc-translate-create-exact	proven	Objects/exceptions.c	_PyUnicodeTranslateError_Create
+typeobj-exc-translate-create-ignore	proven	Objects/exceptions.c	_PyUnicodeTranslateError_Create
 typeobj-exc-memoryerror-freelist-bound	proven	Objects/exceptions.c	MemoryError_dealloc,preallocate_memerrors,_PyErr_NoMemory,get_memory_error
 typeobj-exc-memoryerror-freelist-fresh	refuted	Objects/exceptions.c	MemoryError_dealloc,get_memory_error,BaseException_clear,MemoryError_new
 typeobj-exc-memoryerror-new-args	refuted	Objects/exceptions.c	MemoryError_new,get_memory_error
