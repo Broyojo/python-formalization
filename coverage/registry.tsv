@@ -3268,6 +3268,16 @@ unicodeobj-capi-get-latin1-char	proven	Objects/unicodeobject.c	get_latin1_char
 unicodeobj-capi-find-max-char	proven	Objects/unicodeobject.c	_PyUnicode_FindMaxChar
 unicodeobj-capi-adjust-maxchar	proven	Objects/unicodeobject.c	unicode_adjust_maxchar
 unicodeobj-capi-askind	proven	Objects/unicodeobject.c	unicode_askind
+unicodeobj-capiw-fromwidechar-exact	proven	Objects/unicodeobject.c	PyUnicode_FromWideChar,unicode_write_widechar
+unicodeobj-capiw-aswidechar-exact	proven	Objects/unicodeobject.c	PyUnicode_AsWideChar,unicode_get_widechar_size,unicode_copy_as_widechar
+unicodeobj-capiw-aswidechar-defined	refuted	Objects/unicodeobject.c	PyUnicode_AsWideChar,unicode_copy_as_widechar
+unicodeobj-capiw-aswidecharstring-exact	proven	Objects/unicodeobject.c	PyUnicode_AsWideCharString
+unicodeobj-capiw-wc-converter-exact	proven	Objects/unicodeobject.c	_PyUnicode_WideCharString_Converter
+unicodeobj-capiw-wc-opt-converter-exact	proven	Objects/unicodeobject.c	_PyUnicode_WideCharString_Opt_Converter
+unicodeobj-capiw-asutf8andsize-exact	proven	Objects/unicodeobject.c	PyUnicode_AsUTF8AndSize,unicode_ensure_utf8
+unicodeobj-capiw-asutf8-exact	proven	Objects/unicodeobject.c	PyUnicode_AsUTF8
+unicodeobj-capiw-asutf8nonul-exact	proven	Objects/unicodeobject.c	_PyUnicode_AsUTF8NoNUL
+unicodeobj-capiw-writeucs4-exact	proven	Objects/unicodeobject.c	PyUnicodeWriter_WriteUCS4
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked

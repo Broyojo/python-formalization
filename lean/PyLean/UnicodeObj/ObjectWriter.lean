@@ -182,7 +182,7 @@ def consumedOut : Py Nat → Nat
   | .ok n => n
   | .error _ => 0
 
-/-- `PyUnicodeWriter_WriteUCS4`, unicodeobject.c:2271-2330. `ucs4lib_find_max_char` rounds to
+/-- `PyUnicodeWriter_WriteUCS4`, unicodeobject.c:2270-2330. `ucs4lib_find_max_char` rounds to
 the limit of a kind, which `prepareCap` does too. Unlike `WriteWideChar` nothing checks the range in a
 release build, on purpose, gh-158445: only a `Py_DEBUG` build scans for it and raises `SystemError`.
 This is the release build. -/

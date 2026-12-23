@@ -1,0 +1,58 @@
+id: unicodeobj-aswidechar-negative-size
+title: "PyUnicode_AsWideChar with a buffer and a negative size runs off the buffer (SIGSEGV) instead of failing"
+priority: P5
+kind: crash
+module: unicodeobject
+files: [Objects/unicodeobject.c]
+functions: ["PyUnicode_AsWideChar", "unicode_copy_as_widechar"]
+summary: |
+  PyUnicode_AsWideChar(unicode, w, size) with a non-NULL w and size < 0 takes the else branch of
+  `if (size > res)` (res >= 0), sets res = size, and calls unicode_copy_as_widechar(unicode, w, size)
+  with the negative size: `for (; size--; )` (one- and two-byte strings) loops until it faults, and
+  memcpy(w, data, size * sizeof(wchar_t)) (four-byte strings) gets a huge size_t. Nothing checks the
+  sign, where PyUnicode_AsUCS4 refuses a negative targetsize with PyErr_BadInternalCall.
+likelihood: |
+  Very low. A negative buffer size is a caller error, and every in-tree caller passes a buffer
+  length. Only C extensions computing a size by subtraction could reach it.
+maybe_intended: |
+  Possibly: C API functions generally do not validate sizes. But the sibling PyUnicode_AsUCS4 does
+  (:2557-2560), and the documentation promises "-1 in case of an error".
+reproducer: |
+  import ctypes, subprocess, sys
+  code = r'''
+  import ctypes
+  api = ctypes.pythonapi
+  api.PyUnicode_AsWideChar.argtypes = [ctypes.py_object, ctypes.c_void_p, ctypes.c_ssize_t]
+  api.PyUnicode_AsWideChar.restype = ctypes.c_ssize_t
+  buf = (ctypes.c_int32 * 8)()
+  print(api.PyUnicode_AsWideChar("abc", ctypes.addressof(buf), -1), flush=True)
+  '''
+  p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+  print("returncode", p.returncode, p.stdout.strip())
+  if p.returncode < 0:
+      print("REPRODUCED unicodeobj-aswidechar-negative-size")
+expected: |
+  -1 with SystemError (bad argument to internal function), as PyUnicode_AsUCS4 does for a negative
+  targetsize, or at least no write.
+observed: |
+  The child process dies with SIGSEGV (returncode -11).
+tested: "REPRODUCED on python3 3.15.2 and on main (3.16.0a2+dev, ~/pf/vendor/cpython-main/python.exe on the pod)"
+promised_by: |
+  Doc/c-api/unicode.rst (PyUnicode_AsWideChar): "Return the number of wchar_t characters copied or
+  -1 in case of an error."; consistency with PyUnicode_AsUCS4 (Objects/unicodeobject.c:2557-2560).
+cause: |
+  Objects/unicodeobject.c:3318-3324: for size <= res the else branch keeps the negative size, and
+  unicode_copy_as_widechar (:3242-3285) uses it as a count (:3249, :3255, :3263).
+possible_fix: |
+  In PyUnicode_AsWideChar, after the NULL-buffer return, `if (size < 0) { PyErr_BadInternalCall();
+  return -1; }`.
+lean: |
+  Refuted by asWideCharDefined_refuted (lean/PyLean/UnicodeObj/CapiWideProps.lean); the function's
+  whole behaviour, the undefined case included, is asWideCharExact_proven.
+duplicates:
+  issues:
+    - {number: 113437, state: closed, relation: related, reason: "documentation of size 0 with a NULL buffer; not a negative size"}
+    - {number: 41021, state: closed, relation: related, reason: "2004 buffer overwrite in the old implementation; not this path"}
+  queries: ["PyUnicode_AsWideChar negative size", "PyUnicode_AsWideChar crash", "AsWideChar size negative segfault",
+            "PyUnicode_AsWideChar size", "AsWideChar", "wchar_t negative size unicode", "PyUnicode_AsWideChar"]
+  bugforge: "no match in vendor/bugforge-results/README.md"

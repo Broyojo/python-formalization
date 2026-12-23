@@ -1,9 +1,12 @@
-"""Differential test, slice "capi" of unicodeobj (UO_SLICE=capi; this file has no other slice):
-the str constructors, copies and resizes of the C API in Objects/unicodeobject.c
-(lean/PyLean/UnicodeObj/CapiNew.lean) vs. CPython, called through ctypes.pythonapi with typed
-arguments (c_ssize_t, c_uint32, c_int, c_void_p buffers and objects).
+"""Differential test, slices "capi" and "capiw" of unicodeobj:
+UO_SLICE=capi (the default): the str constructors, copies and resizes of the C API in
+Objects/unicodeobject.c (lean/PyLean/UnicodeObj/CapiNew.lean);
+UO_SLICE=capiw: the wchar_t and UTF-8 export functions and PyUnicodeWriter_WriteUCS4
+(lean/PyLean/UnicodeObj/CapiWide.lean; fn names start with capiw_, listed at the end);
+vs. CPython, called through ctypes.pythonapi with typed arguments (c_ssize_t, c_uint32, c_int,
+POINTER(c_ssize_t), c_int32 wchar_t arrays, c_void_p buffers and objects).
 
-Usage: python3 difftest/unicodeobj_capi_diff.py [--cases N] [--seed S]
+Usage: [UO_SLICE=capiw] python3 difftest/unicodeobj_capi_diff.py [--cases N] [--seed S]
 
 Objects are passed as c_void_p addresses and results read as c_void_p, so that a string can be
 built with any stored kind (PyUnicode_New, then its units written in memory) and with exactly one
@@ -50,9 +53,30 @@ fn:
                   the string's (widest) kind and a narrower new (replace(), :10811)
   capi_askind     unicode_askind through str.find(sub) with a narrower sub of 2 or more characters
                   (any_find_slice, :9615-9619)
+
+fn of slice capiw (wchar_t is a signed 32-bit int on the test platform; a unit is passed as the
+c_int32 with the same 32 bits as its Py_UCS4 value, so 0xFFFFFFFF is the wchar_t -1):
+  capiw_fwc       PyUnicode_FromWideChar(buffer or NULL, size): sizes -1 (wcslen; every buffer
+                  ends with a 0, and may hold others), -2, -2**63, 0, 1 and 0..len; NULL with 0, -1,
+                  1, 5; units at every kind boundary, surrogates, 0x110000, 0x7FFFFFFF and the
+                  negative wchar_t 0x80000000, 0xFFFFFFFF, alone and among others
+  capiw_awc       PyUnicode_AsWideChar(obj or NULL, buffer or NULL, size): strings of every stored
+                  kind, other objects; the buffer (len 0..len(s)+3, pre-filled with 0x12345) and
+                  0 <= size <= len(buffer) (a negative size or one past the buffer is undefined
+                  behaviour and not run); NULL buffer with any size, -2**63 included
+  capiw_awcs      PyUnicode_AsWideCharString(obj or NULL, &size or NULL): U+0000 inside, NULL size
+  capiw_u8        PyUnicode_AsUTF8AndSize(obj, &psize or NULL), the str fresh or with its UTF-8
+                  cache asked for first (PyUnicode_AsUTF8, whose failure leaves no cache): the bytes
+                  at the pointer up to and including the NUL, *psize (-1 after a failure, also
+                  read when the call raises), surrogates, U+0000, other objects
+  capiw_u8a       PyUnicode_AsUTF8(obj)
+  capiw_nonul     _PyUnicode_AsUTF8NoNUL(obj)
+  capiw_ucs4      PyUnicodeWriter_WriteUCS4(writer, units, size) after WriteStr of a prefix, then
+                  Finish: sizes -1, -2**63, 0 and 0..len, units in range at every kind boundary
 """
 
 import ctypes
+import os
 import sys
 
 import common
@@ -96,6 +120,7 @@ api.PyUnicodeWriter_Finish.restype = P
 MAXCHAR = {0: 0x7F, 1: 0xFF, 2: 0xFFFF, 4: 0x10FFFF}
 CT = {1: ctypes.c_uint8, 2: ctypes.c_uint16, 4: ctypes.c_uint32}
 SMAX = sys.maxsize
+SLICE = os.environ.get("UO_SLICE", "capi")
 EMPTY = id("")
 
 
@@ -456,6 +481,8 @@ def gen_askind(rng):
 
 
 def gen_case(rng):
+    if SLICE == "capiw":
+        return gen_capiw(rng)
     r = rng.random()
     if r < 0.05:
         return gen_l1(rng)
@@ -637,6 +664,8 @@ def run_askind(c):
 
 def run_python(c):
     fn = c["fn"]
+    if fn.startswith("capiw_"):
+        return run_capiw(c)
     if fn == "capi_l1":
         return run_l1(c)
     if fn == "capi_wsub":
@@ -682,6 +711,217 @@ def run_python(c):
         return run_asucs4copy(c)
     if fn == "capi_resize":
         return run_resize(c)
+    raise ValueError(fn)
+
+
+# ---- slice capiw: wchar_t and UTF-8 export, PyUnicodeWriter_WriteUCS4 ----
+
+SS_P = ctypes.POINTER(SS)
+api.PyUnicode_FromWideChar.argtypes = [P, SS]
+api.PyUnicode_FromWideChar.restype = P
+api.PyUnicode_AsWideChar.argtypes = [P, P, SS]
+api.PyUnicode_AsWideChar.restype = SS
+api.PyUnicode_AsWideCharString.argtypes = [P, SS_P]
+api.PyUnicode_AsWideCharString.restype = P
+api.PyUnicode_AsUTF8AndSize.argtypes = [P, SS_P]
+api.PyUnicode_AsUTF8AndSize.restype = P
+api.PyUnicode_AsUTF8.argtypes = [P]
+api.PyUnicode_AsUTF8.restype = P
+api._PyUnicode_AsUTF8NoNUL.argtypes = [P]
+api._PyUnicode_AsUTF8NoNUL.restype = P
+api.PyUnicodeWriter_WriteStr.argtypes = [P, P]
+api.PyUnicodeWriter_WriteStr.restype = ctypes.c_int
+api.PyUnicodeWriter_WriteUCS4.argtypes = [P, P, SS]
+api.PyUnicodeWriter_WriteUCS4.restype = ctypes.c_int
+
+W_EDGE = [0, 1, 0x41, 0x7F, 0x80, 0xFF, 0x100, 0xFFFF, 0x10000, 0x10FFFF, 0xD800, 0xDC80, 0xDFFF,
+          0x110000, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF]
+FILL = 0x12345
+
+
+def s32(v):
+    return ((v + 2 ** 31) % 2 ** 32) - 2 ** 31
+
+
+def warr(units):
+    return (ctypes.c_int32 * max(len(units), 1))(*[s32(v) for v in units])
+
+
+def read_w(addr, n):
+    if n <= 0:
+        return []
+    return [v % 2 ** 32 for v in (ctypes.c_int32 * n).from_address(addr)]
+
+
+def gen_wunits(rng, n, valid=False):
+    out = []
+    for _ in range(n):
+        r = rng.random()
+        if r < 0.5:
+            v = rng.choice(W_EDGE)
+        elif r < 0.7:
+            v = rng.randint(0, 0x7F)
+        elif r < 0.85:
+            v = rng.randint(0, 0x10FFFF)
+        else:
+            v = rng.randint(0, 2 ** 32 - 1)
+        if valid and v > 0x10FFFF:
+            v = rng.choice([0x41, 0xE9, 0x20AC, 0x1F600])
+        out.append(v)
+    return out
+
+
+def gen_canon_str(rng):
+    _, u = gen_units(rng)
+    if rng.random() < 0.15:
+        u = u + [0] + u[:2]
+    return u
+
+
+def gen_capiw(rng):
+    r = rng.random()
+    if r < 0.22:
+        if rng.random() < 0.08:
+            return {"mod": "unicodeobj", "fn": "capiw_fwc", "b": None,
+                    "size": rng.choice([0, -1, 1, 5])}
+        n = rng.choice([0, 1, 1, 2, 3, 4, 5, 8, 17])
+        units = gen_wunits(rng, n)
+        if rng.random() < 0.6:
+            units = [v if v != 0 else 0x41 for v in units]
+        b = units + [0] + gen_wunits(rng, rng.choice([0, 1, 2]))
+        size = rng.choice([-1, -1, -1, rng.randint(0, len(b)), rng.randint(0, len(b)), 0, 1,
+                           -2, -(2 ** 63)])
+        if size > len(b):
+            size = len(b)
+        return {"mod": "unicodeobj", "fn": "capiw_fwc", "b": b, "size": size}
+    if r < 0.42:
+        obj = None if rng.random() < 0.05 else gen_arg(rng)
+        if rng.random() < 0.15:
+            return {"mod": "unicodeobj", "fn": "capiw_awc", "obj": obj, "w": None,
+                    "size": rng.choice([0, -1, 5, -(2 ** 63), SMAX])}
+        n = len(obj["u"]) if obj and obj["t"] == "str" else 3
+        blen = rng.randint(0, n + 3)
+        size = rng.choice([0, blen, rng.randint(0, blen), min(n, blen), min(n + 1, blen)])
+        return {"mod": "unicodeobj", "fn": "capiw_awc", "obj": obj, "w": blen, "size": size}
+    if r < 0.55:
+        obj = None if rng.random() < 0.05 else gen_arg(rng)
+        if obj and obj["t"] == "str" and rng.random() < 0.3:
+            obj = dict(obj, u=obj["u"] + [0] + obj["u"][:1], k=max(obj["k"], kind_of(obj["u"])))
+            obj["py"] = False
+            if not obj["exact"]:
+                obj["k"] = kind_of(obj["u"])
+        return {"mod": "unicodeobj", "fn": "capiw_awcs", "obj": obj, "psize": rng.random() < 0.5}
+    if r < 0.85:
+        fn = rng.choice(["capiw_u8", "capiw_u8", "capiw_u8a", "capiw_nonul"])
+        if rng.random() < 0.1:
+            return {"mod": "unicodeobj", "fn": fn, "s": None,
+                    "_name": rng.choice(LONG_NAMES + ["int", "NoneType", "bytes"]),
+                    "filled": False, "psize": rng.random() < 0.5}
+        return {"mod": "unicodeobj", "fn": fn, "s": gen_canon_str(rng),
+                "filled": rng.random() < 0.4, "psize": rng.random() < 0.5}
+    _, pre = gen_units(rng)
+    pre = [c for c in pre if not 0xD800 <= c <= 0xDFFF]
+    n = rng.choice([0, 1, 2, 3, 5, 8])
+    units = gen_wunits(rng, n, valid=True)
+    size = rng.choice([n, n, rng.randint(0, n), 0, -1, -(2 ** 63)])
+    return {"mod": "unicodeobj", "fn": "capiw_ucs4", "pre": pre, "u": units, "size": size}
+
+
+def u8_obj(c):
+    if c["s"] is None:
+        return other_obj(c["_name"])
+    s = "".join(map(chr, c["s"]))
+    if c["filled"]:
+        try:
+            api.PyUnicode_AsUTF8(id(s))
+        except UnicodeEncodeError:
+            pass
+    return s
+
+
+def run_u8(c):
+    obj = u8_obj(c)
+    addr = id(obj)
+    fn = c["fn"]
+    psize = SS(7777)
+    try:
+        if fn == "capiw_u8":
+            r = api.PyUnicode_AsUTF8AndSize(addr, ctypes.byref(psize) if c["psize"] else None)
+        elif fn == "capiw_u8a":
+            r = api.PyUnicode_AsUTF8(addr)
+        else:
+            r = api._PyUnicode_AsUTF8NoNUL(addr)
+        n = SS(0)
+        r2 = api.PyUnicode_AsUTF8AndSize(addr, ctypes.byref(n))
+        res = {"ok": list(ctypes.string_at(r, n.value + 1)), "same": r == r2}
+    except Exception as e:
+        res = {"exc": type(e).__name__, "msg": str(e)}
+    out = {"r": res}
+    if fn == "capiw_u8":
+        out["psize"] = psize.value if c["psize"] else None
+    return {"ok": out}
+
+
+def run_capiw(c):
+    fn = c["fn"]
+    if fn == "capiw_fwc":
+        if c["b"] is None:
+            return sk_result(lambda: api.PyUnicode_FromWideChar(None, c["size"]))
+        buf = warr(c["b"])
+        return sk_result(lambda: api.PyUnicode_FromWideChar(ctypes.addressof(buf), c["size"]))
+    if fn == "capiw_awc":
+        a = mkarg(c["obj"]) if c["obj"] else None
+        try:
+            addr = a.addr if a else None
+            if c["w"] is None:
+                return common.py_result(lambda: {"r": api.PyUnicode_AsWideChar(addr, None, c["size"]),
+                                                 "buf": []})
+            buf = warr([FILL] * c["w"])
+
+            def go():
+                r = api.PyUnicode_AsWideChar(addr, ctypes.addressof(buf), c["size"])
+                return {"r": r, "buf": read_w(ctypes.addressof(buf), c["w"])}
+            return common.py_result(go)
+        finally:
+            if a:
+                a.release()
+    if fn == "capiw_awcs":
+        a = mkarg(c["obj"]) if c["obj"] else None
+        try:
+            addr = a.addr if a else None
+            n = len(c["obj"]["u"]) if c["obj"] and c["obj"]["t"] == "str" else 0
+            sz = SS(7777)
+
+            def go():
+                r = api.PyUnicode_AsWideCharString(addr, ctypes.byref(sz) if c["psize"] else None)
+                try:
+                    return {"buf": read_w(r, n + 1), "size": sz.value if c["psize"] else None}
+                finally:
+                    api.PyMem_Free(r)
+            return common.py_result(go)
+        finally:
+            if a:
+                a.release()
+    if fn in ("capiw_u8", "capiw_u8a", "capiw_nonul"):
+        return run_u8(c)
+    if fn == "capiw_ucs4":
+        pre = "".join(map(chr, c["pre"]))
+        buf = (ctypes.c_uint32 * max(len(c["u"]), 1))(*c["u"])
+
+        def go():
+            w = api.PyUnicodeWriter_Create(0)
+            api.PyUnicodeWriter_WriteStr(w, id(pre))
+            try:
+                rv = api.PyUnicodeWriter_WriteUCS4(w, ctypes.addressof(buf), c["size"])
+            except Exception as e:
+                rv = {"exc": type(e).__name__, "msg": str(e)}
+            r = api.PyUnicodeWriter_Finish(w)
+            try:
+                k, u, _ = read(r)
+                return {"rv": rv, "k": k, "u": u}
+            finally:
+                api.Py_DecRef(r)
+        return common.py_result(go)
     raise ValueError(fn)
 
 

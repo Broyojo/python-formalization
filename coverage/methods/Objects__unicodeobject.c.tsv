@@ -51,8 +51,8 @@ Objects/unicodeobject.c	1769	1807	unicode_resize	unicode_resize(PyObject **p_uni
 Objects/unicodeobject.c	1810	1824	PyUnicode_Resize	PyUnicode_Resize(PyObject **p_unicode, Py_ssize_t length)	modelled	unicodeobj-capi-resize-exact	
 Objects/unicodeobject.c	1827	1831	get_latin1_char	get_latin1_char(Py_UCS1 ch)	modelled	unicodeobj-capi-get-latin1-char	
 Objects/unicodeobject.c	1834	1855	unicode_char	unicode_char(Py_UCS4 ch)	modelled	unicodeobj-iter-drains,unicodeobj-unicode-char-spec	
-Objects/unicodeobject.c	1859	1910	unicode_write_widechar	unicode_write_widechar(int kind, void *data, const wchar_t *u, Py_ssize_t size, Py_ssize_t num_surrogates)	todo		
-Objects/unicodeobject.c	1914	1969	PyUnicode_FromWideChar	PyUnicode_FromWideChar(const wchar_t *u, Py_ssize_t size)	todo		
+Objects/unicodeobject.c	1859	1910	unicode_write_widechar	unicode_write_widechar(int kind, void *data, const wchar_t *u, Py_ssize_t size, Py_ssize_t num_surrogates)	todo		awaiting re-review: unicodeobj-capiw-fromwidechar-exact
+Objects/unicodeobject.c	1914	1969	PyUnicode_FromWideChar	PyUnicode_FromWideChar(const wchar_t *u, Py_ssize_t size)	todo		awaiting re-review: unicodeobj-capiw-fromwidechar-exact
 Objects/unicodeobject.c	1973	2020	PyUnicodeWriter_WriteWideChar	PyUnicodeWriter_WriteWideChar(PyUnicodeWriter *pub_writer, const wchar_t *str, Py_ssize_t size)	modelled	unicodeobj-writer-text	
 Objects/unicodeobject.c	2024	2040	PyUnicode_FromStringAndSize	PyUnicode_FromStringAndSize(const char *u, Py_ssize_t size)	modelled	unicodeobj-capi-fromstringandsize-exact	
 Objects/unicodeobject.c	2043	2051	PyUnicode_FromString	PyUnicode_FromString(const char *u)	modelled	unicodeobj-capi-fromstring-exact	
@@ -63,7 +63,7 @@ Objects/unicodeobject.c	2157	2169	kind_maxchar_limit	kind_maxchar_limit(int kind
 Objects/unicodeobject.c	2172	2192	_PyUnicode_FromUCS1	_PyUnicode_FromUCS1(const Py_UCS1* u, Py_ssize_t size)	modelled	unicodeobj-codec-latin1-decode	
 Objects/unicodeobject.c	2195	2218	_PyUnicode_FromUCS2	_PyUnicode_FromUCS2(const Py_UCS2 *u, Py_ssize_t size)	modelled	unicodeobj-capi-fromucs2-exact	
 Objects/unicodeobject.c	2221	2267	_PyUnicode_FromUCS4	_PyUnicode_FromUCS4(const Py_UCS4 *u, Py_ssize_t size)	modelled	unicodeobj-capi-fromucs4-exact	
-Objects/unicodeobject.c	2271	2330	PyUnicodeWriter_WriteUCS4	PyUnicodeWriter_WriteUCS4(PyUnicodeWriter *pub_writer, const Py_UCS4 *str, Py_ssize_t size)	todo		review: Its only entry, WriterPathsAgree, uses size = len(s), so the 'size must be positive' ValueError and a size shorter than the buffer never run (WriterText covers them but does not name this function).
+Objects/unicodeobject.c	2271	2330	PyUnicodeWriter_WriteUCS4	PyUnicodeWriter_WriteUCS4(PyUnicodeWriter *pub_writer, const Py_UCS4 *str, Py_ssize_t size)	todo		awaiting re-review: unicodeobj-capiw-writeucs4-exact unicodeobj-writer-paths-agree
 Objects/unicodeobject.c	2334	2351	PyUnicode_FromKindAndData	PyUnicode_FromKindAndData(int kind, const void *buffer, Py_ssize_t size)	modelled	unicodeobj-capi-fromkindanddata-exact	
 Objects/unicodeobject.c	2354	2386	_PyUnicode_FindMaxChar	_PyUnicode_FindMaxChar(PyObject *unicode, Py_ssize_t start, Py_ssize_t end)	modelled	unicodeobj-capi-find-max-char	
 Objects/unicodeobject.c	2392	2432	unicode_adjust_maxchar	unicode_adjust_maxchar(PyObject **p_unicode)	modelled	unicodeobj-capi-adjust-maxchar	
@@ -81,12 +81,12 @@ Objects/unicodeobject.c	3170	3180	PyUnicode_FromFormatV	PyUnicode_FromFormatV(co
 Objects/unicodeobject.c	3183	3192	PyUnicode_FromFormat	PyUnicode_FromFormat(const char *format, ...)	modelled	unicodeobj-fromformat-exact	
 Objects/unicodeobject.c	3195	3202	PyUnicodeWriter_Format	PyUnicodeWriter_Format(PyUnicodeWriter *writer, const char *format, ...)	modelled	unicodeobj-writer-format-appends	
 Objects/unicodeobject.c	3205	3217	_PyUnicodeWriter_FormatV	_PyUnicodeWriter_FormatV(PyUnicodeWriter *writer, const char *format, va_list vargs)	modelled	unicodeobj-writer-format-appends	
-Objects/unicodeobject.c	3220	3240	unicode_get_widechar_size	unicode_get_widechar_size(PyObject *unicode)	todo		
-Objects/unicodeobject.c	3243	3285	unicode_copy_as_widechar	unicode_copy_as_widechar(PyObject *unicode, wchar_t *w, Py_ssize_t size)	todo		
-Objects/unicodeobject.c	3298	3337	PyUnicode_AsWideChar	PyUnicode_AsWideChar(PyObject *unicode, wchar_t *w, Py_ssize_t size)	todo		
-Objects/unicodeobject.c	3340	3383	PyUnicode_AsWideCharString	PyUnicode_AsWideCharString(PyObject *unicode, Py_ssize_t *size)	todo		
-Objects/unicodeobject.c	3388	3407	_PyUnicode_WideCharString_Converter	_PyUnicode_WideCharString_Converter(PyObject *obj, void *ptr)	todo		
-Objects/unicodeobject.c	3410	3433	_PyUnicode_WideCharString_Opt_Converter	_PyUnicode_WideCharString_Opt_Converter(PyObject *obj, void *ptr)	todo		
+Objects/unicodeobject.c	3220	3240	unicode_get_widechar_size	unicode_get_widechar_size(PyObject *unicode)	todo		awaiting re-review: unicodeobj-capiw-aswidechar-exact
+Objects/unicodeobject.c	3243	3285	unicode_copy_as_widechar	unicode_copy_as_widechar(PyObject *unicode, wchar_t *w, Py_ssize_t size)	todo		awaiting re-review: unicodeobj-capiw-aswidechar-exact unicodeobj-capiw-aswidechar-defined
+Objects/unicodeobject.c	3298	3337	PyUnicode_AsWideChar	PyUnicode_AsWideChar(PyObject *unicode, wchar_t *w, Py_ssize_t size)	todo		awaiting re-review: unicodeobj-capiw-aswidechar-exact unicodeobj-capiw-aswidechar-defined
+Objects/unicodeobject.c	3340	3383	PyUnicode_AsWideCharString	PyUnicode_AsWideCharString(PyObject *unicode, Py_ssize_t *size)	todo		awaiting re-review: unicodeobj-capiw-aswidecharstring-exact
+Objects/unicodeobject.c	3388	3407	_PyUnicode_WideCharString_Converter	_PyUnicode_WideCharString_Converter(PyObject *obj, void *ptr)	todo		awaiting re-review: unicodeobj-capiw-wc-converter-exact
+Objects/unicodeobject.c	3410	3433	_PyUnicode_WideCharString_Opt_Converter	_PyUnicode_WideCharString_Opt_Converter(PyObject *obj, void *ptr)	todo		awaiting re-review: unicodeobj-capiw-wc-opt-converter-exact
 Objects/unicodeobject.c	3436	3445	PyUnicode_FromOrdinal	PyUnicode_FromOrdinal(int ordinal)	modelled	unicodeobj-sr-fromordinal-exact	
 Objects/unicodeobject.c	3448	3464	PyUnicode_FromObject	PyUnicode_FromObject(PyObject *obj)	modelled	unicodeobj-capi-fromobject-exact	
 Objects/unicodeobject.c	3467	3517	PyUnicode_FromEncodedObject	PyUnicode_FromEncodedObject(PyObject *obj, const char *encoding, const char *errors)	modelled	unicodeobj-enc-from-encoded	
@@ -95,27 +95,27 @@ Objects/unicodeobject.c	3570	3657	PyUnicode_Decode	PyUnicode_Decode(const char *
 Objects/unicodeobject.c	3659	3674	PyUnicode_AsDecodedObject	PyAPI_FUNC(PyObject *) PyUnicode_AsDecodedObject(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-coded-object	
 Objects/unicodeobject.c	3676	3708	PyUnicode_AsDecodedUnicode	PyAPI_FUNC(PyObject *) PyUnicode_AsDecodedUnicode(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-decoded-unicode, unicodeobj-enc-as-decoded-unicode-message	
 Objects/unicodeobject.c	3710	3733	PyUnicode_AsEncodedObject	PyAPI_FUNC(PyObject *) PyUnicode_AsEncodedObject(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-coded-object	
-Objects/unicodeobject.c	3737	3784	unicode_encode_locale	unicode_encode_locale(PyObject *unicode, _Py_error_handler error_handler, int current_locale)	todo		
-Objects/unicodeobject.c	3787	3791	PyUnicode_EncodeLocale	PyUnicode_EncodeLocale(PyObject *unicode, const char *errors)	todo		
+Objects/unicodeobject.c	3737	3784	unicode_encode_locale	unicode_encode_locale(PyObject *unicode, _Py_error_handler error_handler, int current_locale)	todo		locale: current_locale=1 reaches _Py_EncodeLocaleEx/_Py_DecodeLocaleEx (Python/fileutils.c:903, :623), which on Linux call glibc wcstombs/mbstowcs (encode_current_locale :703, decode_current_locale :484) even in UTF-8 mode; the libc converters are not modelled
+Objects/unicodeobject.c	3787	3791	PyUnicode_EncodeLocale	PyUnicode_EncodeLocale(PyObject *unicode, const char *errors)	todo		locale: current_locale=1 reaches _Py_EncodeLocaleEx/_Py_DecodeLocaleEx (Python/fileutils.c:903, :623), which on Linux call glibc wcstombs/mbstowcs (encode_current_locale :703, decode_current_locale :484) even in UTF-8 mode; the libc converters are not modelled
 Objects/unicodeobject.c	3794	3825	PyUnicode_EncodeFSDefault	PyUnicode_EncodeFSDefault(PyObject *unicode)	todo		
 Objects/unicodeobject.c	3828	3925	PyUnicode_AsEncodedString	PyUnicode_AsEncodedString(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-encoded-string,unicodeobj-enc-fast-is-registry	
 Objects/unicodeobject.c	3927	3959	PyUnicode_AsEncodedUnicode	PyAPI_FUNC(PyObject *) PyUnicode_AsEncodedUnicode(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-encoded-unicode	
-Objects/unicodeobject.c	3962	4000	unicode_decode_locale	unicode_decode_locale(const char *str, Py_ssize_t len, _Py_error_handler errors, int current_locale)	todo		
-Objects/unicodeobject.c	4003	4008	PyUnicode_DecodeLocaleAndSize	PyUnicode_DecodeLocaleAndSize(const char *str, Py_ssize_t len, const char *errors)	todo		
-Objects/unicodeobject.c	4011	4016	PyUnicode_DecodeLocale	PyUnicode_DecodeLocale(const char *str, const char *errors)	todo		
+Objects/unicodeobject.c	3962	4000	unicode_decode_locale	unicode_decode_locale(const char *str, Py_ssize_t len, _Py_error_handler errors, int current_locale)	todo		locale: current_locale=1 reaches _Py_EncodeLocaleEx/_Py_DecodeLocaleEx (Python/fileutils.c:903, :623), which on Linux call glibc wcstombs/mbstowcs (encode_current_locale :703, decode_current_locale :484) even in UTF-8 mode; the libc converters are not modelled
+Objects/unicodeobject.c	4003	4008	PyUnicode_DecodeLocaleAndSize	PyUnicode_DecodeLocaleAndSize(const char *str, Py_ssize_t len, const char *errors)	todo		locale: current_locale=1 reaches _Py_EncodeLocaleEx/_Py_DecodeLocaleEx (Python/fileutils.c:903, :623), which on Linux call glibc wcstombs/mbstowcs (encode_current_locale :703, decode_current_locale :484) even in UTF-8 mode; the libc converters are not modelled
+Objects/unicodeobject.c	4011	4016	PyUnicode_DecodeLocale	PyUnicode_DecodeLocale(const char *str, const char *errors)	todo		locale: current_locale=1 reaches _Py_EncodeLocaleEx/_Py_DecodeLocaleEx (Python/fileutils.c:903, :623), which on Linux call glibc wcstombs/mbstowcs (encode_current_locale :703, decode_current_locale :484) even in UTF-8 mode; the libc converters are not modelled
 Objects/unicodeobject.c	4020	4023	PyUnicode_DecodeFSDefault	PyUnicode_DecodeFSDefault(const char *s) {	todo		
 Objects/unicodeobject.c	4026	4058	PyUnicode_DecodeFSDefaultAndSize	PyUnicode_DecodeFSDefaultAndSize(const char *s, Py_ssize_t size)	todo		
 Objects/unicodeobject.c	4062	4098	PyUnicode_FSConverter	PyUnicode_FSConverter(PyObject* arg, void* addr)	todo		
 Objects/unicodeobject.c	4102	4143	PyUnicode_FSDecoder	PyUnicode_FSDecoder(PyObject* arg, void* addr)	todo		
-Objects/unicodeobject.c	4150	4161	unicode_ensure_utf8	unicode_ensure_utf8(PyObject *unicode)	todo		
-Objects/unicodeobject.c	4164	4185	PyUnicode_AsUTF8AndSize	PyUnicode_AsUTF8AndSize(PyObject *unicode, Py_ssize_t *psize)	todo		
-Objects/unicodeobject.c	4188	4191	PyUnicode_AsUTF8	PyUnicode_AsUTF8(PyObject *unicode)	todo		
-Objects/unicodeobject.c	4194	4203	_PyUnicode_AsUTF8NoNUL	_PyUnicode_AsUTF8NoNUL(PyObject *unicode)	todo		
-Objects/unicodeobject.c	4213	4219	PyUnicode_GetSize	PyAPI_FUNC(Py_ssize_t) PyUnicode_GetSize(PyObject *unicode)	todo		changed-in-3.15: new function
+Objects/unicodeobject.c	4150	4161	unicode_ensure_utf8	unicode_ensure_utf8(PyObject *unicode)	todo		awaiting re-review: unicodeobj-capiw-asutf8andsize-exact
+Objects/unicodeobject.c	4164	4185	PyUnicode_AsUTF8AndSize	PyUnicode_AsUTF8AndSize(PyObject *unicode, Py_ssize_t *psize)	todo		awaiting re-review: unicodeobj-capiw-asutf8andsize-exact
+Objects/unicodeobject.c	4188	4191	PyUnicode_AsUTF8	PyUnicode_AsUTF8(PyObject *unicode)	todo		awaiting re-review: unicodeobj-capiw-asutf8-exact
+Objects/unicodeobject.c	4194	4203	_PyUnicode_AsUTF8NoNUL	_PyUnicode_AsUTF8NoNUL(PyObject *unicode)	todo		awaiting re-review: unicodeobj-capiw-asutf8nonul-exact
+Objects/unicodeobject.c	4213	4219	PyUnicode_GetSize	PyAPI_FUNC(Py_ssize_t) PyUnicode_GetSize(PyObject *unicode)	excluded		deprecated: PyUnicode_GetSize was removed in 3.12 (it measured Py_UNICODE); this stable-ABI stub (unicodeobject.c:4213-4219) only raises RuntimeError('PyUnicode_GetSize has been removed.') and returns -1
 Objects/unicodeobject.c	4222	4229	PyUnicode_GetLength	PyUnicode_GetLength(PyObject *unicode)	modelled	unicodeobj-sr-getlength-exact	
 Objects/unicodeobject.c	4232	4248	PyUnicode_ReadChar	PyUnicode_ReadChar(PyObject *unicode, Py_ssize_t index)	modelled	unicodeobj-sr-readchar-exact	
 Objects/unicodeobject.c	4251	4270	PyUnicode_WriteChar	PyUnicode_WriteChar(PyObject *unicode, Py_ssize_t index, Py_UCS4 ch)	modelled	unicodeobj-sr-writechar-exact	
-Objects/unicodeobject.c	4273	4276	PyUnicode_GetDefaultEncoding	PyUnicode_GetDefaultEncoding(void)	todo		
+Objects/unicodeobject.c	4273	4276	PyUnicode_GetDefaultEncoding	PyUnicode_GetDefaultEncoding(void)	excluded		trivial: returns the constant "utf-8" with no branch (unicodeobject.c:4272-4276)
 Objects/unicodeobject.c	4280	4302	make_decode_exception	make_decode_exception(PyObject **exceptionObject, const char *encoding, const char *input, Py_ssize_t length, Py_ssize_t startpos, Py_ssize_t endpos, const char *reason)	modelled	unicodeobj-codec-callback-decode-position	
 Objects/unicodeobject.c	4306	4318	widechar_resize	widechar_resize(wchar_t **buf, Py_ssize_t *size, Py_ssize_t newsize)	excluded		platform: inside #ifdef MS_WINDOWS, not compiled on Linux or macOS
 Objects/unicodeobject.c	4328	4428	unicode_decode_call_errorhandler_wchar	unicode_decode_call_errorhandler_wchar( const char *errors, PyObject **errorHandler, const char *encoding, const char *reason, const char **input, const char **inend, Py_ssize_t *startinpos, Py_ssize_t *endinpos, PyObject **exceptionObject, const char **inptr, wchar_t **buf, Py_ssize_t *bufsize, Py_ssize_t *outpos)	excluded		platform: inside #ifdef MS_WINDOWS, not compiled on Linux or macOS
