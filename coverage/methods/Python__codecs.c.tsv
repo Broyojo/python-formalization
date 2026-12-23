@@ -6,11 +6,11 @@ Python/codecs.c	133	218	_PyCodec_Lookup	PyObject *_PyCodec_Lookup(const char *en
 Python/codecs.c	222	235	PyCodec_KnownEncoding	int PyCodec_KnownEncoding(const char *encoding)	modelled	unicodeobj-codecs-capi-matches-lib	
 Python/codecs.c	238	258	args_tuple	PyObject *args_tuple(PyObject *object, const char *errors)	modelled	unicodeobj-codecs-encode-decode-paths	
 Python/codecs.c	263	274	codec_getitem	PyObject *codec_getitem(const char *encoding, int index)	modelled	unicodeobj-codecs-encode-decode-paths	
-Python/codecs.c	278	293	codec_makeincrementalcodec	PyObject *codec_makeincrementalcodec(PyObject *codec_info, const char *errors, const char *attrname)	modelled	unicodeobj-codecs-capi-matches-lib	
+Python/codecs.c	278	293	codec_makeincrementalcodec	PyObject *codec_makeincrementalcodec(PyObject *codec_info, const char *errors, const char *attrname)	modelled	unicodeobj-codecs-capi-matches-lib,unicodeobj-codecs-info-incremental	
 Python/codecs.c	296	308	codec_getincrementalcodec	PyObject *codec_getincrementalcodec(const char *encoding, const char *errors, const char *attrname)	modelled	unicodeobj-codecs-capi-matches-lib	
 Python/codecs.c	313	331	codec_getstreamcodec	PyObject *codec_getstreamcodec(const char *encoding, PyObject *stream, const char *errors, const int index)	modelled	unicodeobj-codecs-capi-matches-lib	
-Python/codecs.c	336	341	_PyCodecInfo_GetIncrementalDecoder	PyObject *_PyCodecInfo_GetIncrementalDecoder(PyObject *codec_info, const char *errors)	todo		
-Python/codecs.c	343	348	_PyCodecInfo_GetIncrementalEncoder	PyObject *_PyCodecInfo_GetIncrementalEncoder(PyObject *codec_info, const char *errors)	todo		
+Python/codecs.c	336	341	_PyCodecInfo_GetIncrementalDecoder	PyObject *_PyCodecInfo_GetIncrementalDecoder(PyObject *codec_info, const char *errors)	modelled	unicodeobj-codecs-info-incremental	
+Python/codecs.c	343	348	_PyCodecInfo_GetIncrementalEncoder	PyObject *_PyCodecInfo_GetIncrementalEncoder(PyObject *codec_info, const char *errors)	modelled	unicodeobj-codecs-info-incremental	
 Python/codecs.c	357	360	PyCodec_Encoder	PyObject *PyCodec_Encoder(const char *encoding)	modelled	unicodeobj-codecs-encode-decode-paths	
 Python/codecs.c	362	365	PyCodec_Decoder	PyObject *PyCodec_Decoder(const char *encoding)	modelled	unicodeobj-codecs-encode-decode-paths	
 Python/codecs.c	367	371	PyCodec_IncrementalEncoder	PyObject *PyCodec_IncrementalEncoder(const char *encoding, const char *errors)	modelled	unicodeobj-codecs-capi-matches-lib	
@@ -48,8 +48,8 @@ Python/codecs.c	1010	1039	_PyCodec_BackslashReplaceUnicodeDecodeError	_PyCodec_B
 Python/codecs.c	1043	1047	_PyCodec_BackslashReplaceUnicodeTranslateError	_PyCodec_BackslashReplaceUnicodeTranslateError(PyObject *exc)	modelled	unicodeobj-codecs-backslashreplace-unicode-escape,unicodeobj-codecs-buffers-exact,unicodeobj-codecs-handlers-agree,unicodeobj-codecs-handlers-safe,unicodeobj-codecs-handlers-total	
 Python/codecs.c	1050	1065	PyCodec_BackslashReplaceErrors	PyObject *PyCodec_BackslashReplaceErrors(PyObject *exc)	modelled	unicodeobj-codecs-backslashreplace-unicode-escape,unicodeobj-codecs-buffers-exact,unicodeobj-codecs-handlers-agree,unicodeobj-codecs-handlers-safe,unicodeobj-codecs-handlers-total	
 Python/codecs.c	1070	1137	PyCodec_NameReplaceErrors	PyObject *PyCodec_NameReplaceErrors(PyObject *exc)	modelled	unicodeobj-codecs-buffers-exact,unicodeobj-codecs-handlers-agree,unicodeobj-codecs-handlers-safe,unicodeobj-codecs-handlers-total,unicodeobj-codecs-namereplace-names	
-Python/codecs.c	1148	1206	get_standard_encoding_impl	get_standard_encoding_impl(const char *encoding, int *bytelength)	todo		changed-in-3.15:
-Python/codecs.c	1210	1218	get_standard_encoding	get_standard_encoding(PyObject *encoding, int *code, int *bytelength)	todo		
+Python/codecs.c	1148	1206	get_standard_encoding_impl	get_standard_encoding_impl(const char *encoding, int *bytelength)	modelled	unicodeobj-codecs-std-encoding-impl	
+Python/codecs.c	1210	1218	get_standard_encoding	get_standard_encoding(PyObject *encoding, int *code, int *bytelength)	modelled	unicodeobj-codecs-std-encoding	
 Python/codecs.c	1224	1311	_PyCodec_SurrogatePassUnicodeEncodeError	_PyCodec_SurrogatePassUnicodeEncodeError(PyObject *exc)	modelled	unicodeobj-codecs-buffers-exact,unicodeobj-codecs-handlers-agree,unicodeobj-codecs-handlers-safe,unicodeobj-codecs-odd-classes,unicodeobj-codecs-surrogatepass-handlers-round-trip	
 Python/codecs.c	1315	1392	_PyCodec_SurrogatePassUnicodeDecodeError	_PyCodec_SurrogatePassUnicodeDecodeError(PyObject *exc)	modelled	unicodeobj-codecs-buffers-exact,unicodeobj-codecs-handlers-agree,unicodeobj-codecs-handlers-safe,unicodeobj-codecs-odd-classes,unicodeobj-codecs-surrogatepass-handlers-round-trip	
 Python/codecs.c	1398	1410	PyCodec_SurrogatePassErrors	PyCodec_SurrogatePassErrors(PyObject *exc)	modelled	unicodeobj-codecs-buffers-exact,unicodeobj-codecs-handlers-agree,unicodeobj-codecs-handlers-safe,unicodeobj-codecs-handlers-total,unicodeobj-codecs-odd-classes,unicodeobj-codecs-surrogatepass-handlers-round-trip	
@@ -64,5 +64,5 @@ Python/codecs.c	1537	1540	backslashreplace_errors	backslashreplace_errors(PyObje
 Python/codecs.c	1544	1547	namereplace_errors	namereplace_errors(PyObject *Py_UNUSED(self), PyObject *exc)	modelled	unicodeobj-codecs-handlers-agree,unicodeobj-codecs-handlers-safe,unicodeobj-codecs-handlers-total,unicodeobj-codecs-namereplace-names	
 Python/codecs.c	1551	1554	surrogatepass_errors	surrogatepass_errors(PyObject *Py_UNUSED(self), PyObject *exc)	modelled	unicodeobj-codecs-handlers-agree,unicodeobj-codecs-handlers-safe,unicodeobj-codecs-handlers-total,unicodeobj-codecs-odd-classes,unicodeobj-codecs-surrogatepass-handlers-round-trip	
 Python/codecs.c	1558	1561	surrogateescape_errors	surrogateescape_errors(PyObject *Py_UNUSED(self), PyObject *exc)	modelled	unicodeobj-codecs-handlers-agree,unicodeobj-codecs-handlers-safe,unicodeobj-codecs-handlers-safe-all,unicodeobj-codecs-handlers-total,unicodeobj-codecs-surrogateescape-handlers-round-trip	
-Python/codecs.c	1565	1695	_PyCodec_InitRegistry	_PyCodec_InitRegistry(PyInterpreterState *interp)	todo		
+Python/codecs.c	1565	1695	_PyCodec_InitRegistry	_PyCodec_InitRegistry(PyInterpreterState *interp)	modelled	unicodeobj-codecs-init-registry	
 Python/codecs.c	1698	1704	_PyCodec_Fini	_PyCodec_Fini(PyInterpreterState *interp)	excluded		no-behaviour: interpreter finalization: drops the three registry objects and marks the registry uninitialized; no Python code runs against the registry afterwards (PyCodec_Unregister then returns 0, codecs.c:58-62)

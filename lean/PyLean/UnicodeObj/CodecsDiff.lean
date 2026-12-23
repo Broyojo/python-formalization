@@ -4,6 +4,7 @@ import PyLean.UnicodeObj.CodecsErr
 import PyLean.UnicodeObj.CodecsModule
 import PyLean.UnicodeObj.CodecAscii
 import PyLean.UnicodeObj.CodecEscapeProps
+import PyLean.UnicodeObj.CodecsInit
 
 /-! Difftest handler for `Python/codecs.c` and `Modules/_codecsmodule.c` (`fn` names start
 with `codecs_`). -/
@@ -89,6 +90,8 @@ def getVal (j : Json) : Except String Val := do
 inductive RRet where
   | none | info (i : Nat) | bad (form : Nat) | raise
   | nargs | pair (v : Val)
+  /-- A coder or factory that raises `ValueError("args:" + its str arguments, ? for others)`. -/
+  | echo
 
 def getRet (j : Json) : Except String RRet := do
   match ← getStr j "t" with
@@ -98,6 +101,7 @@ def getRet (j : Json) : Except String RRet := do
   | "raise" => return .raise
   | "nargs" => return .nargs
   | "pair" => return .pair (← getVal (← field j "v"))
+  | "echo" => return .echo
   | t => throw s!"bad ret {t}"
 
 def funcVal (i : Nat) : Val := .obj (1 + i) "function"
@@ -139,9 +143,14 @@ def retVal (infos : List InfoSpec) : RRet → Py Val
   | .bad _ => .ok (.str (lit "x"))
   | _ => .error (.valueError "search failed")
 
+def echoArg : Val → String
+  | .str s => toLeanString s
+  | _ => "?"
+
 def coderRet (r : RRet) (args : List Val) : Py Val :=
   match r with
   | .nargs => .ok (.int args.length)
+  | .echo => .error (.valueError ("args:" ++ String.intercalate "," (args.map echoArg)))
   | .pair v => .ok (.tuple 9993 [v, .int 0] true)
   | .bad 0 => .ok (.str (lit "x"))
   | .bad 1 => .ok (.tuple 9994 [.int 1] true)
@@ -174,7 +183,11 @@ def mkWorld (funcs : List (List (Str × RRet × List Op) × RRet × List Op)) (c
       if 100 ≤ i ∧ i < 200 then
         match infos[i - 100]? with
         | some spec =>
-          if spec.kind != "ci" then .ok none
+          if !(spec.kind == "ci" || spec.kind == "cird" || spec.kind == "cire") then .ok none
+          else if spec.kind == "cird" && name == "incrementaldecoder" then
+            .error (.keyError "'gotcha'")
+          else if spec.kind == "cire" && name == "incrementalencoder" then
+            .error (.keyError "'gotcha'")
           else if name == "encode" then .ok (some (coderVal (spec.items.getD 0 0)))
           else if name == "decode" then .ok (some (coderVal (spec.items.getD 1 0)))
           else if name == "streamreader" then .ok (some (coderVal (spec.items.getD 2 0)))
@@ -220,9 +233,32 @@ def encStep (r : NPy Val) : Json :=
   | .ok v => Json.mkObj [("ok", encVal v)]
   | .error ⟨e, notes⟩ => encErr e notes
 
-def builtinReg : Reg :=
-  { path := [.obj 0 "function"], cache := [],
-    errors := builtinNames.zipIdx.map fun (n, k) => (n, .obj (500 + k) "builtin_function_or_method") }
+/-- The registry after start-up: `_PyCodec_InitRegistry` with the import of `encodings`
+registering its search function (`.obj 0`). -/
+def builtinReg (W : World) : Reg :=
+  match initRegistry W ([.register (.obj 0 "function")], .ok ()) with
+  | .ok st => st
+  | .error _ => initState
+
+/-- `io.TextIOWrapper(io.BytesIO(), encoding=name, errors=errors)`, Modules/_io/textio.c:1170-1335
+as far as the codec goes: `_PyCodec_LookupTextEncoding(encoding, NULL)` (:1261), then, the
+buffer being readable and writable, `_textiowrapper_set_decoder` (:961-996, the incremental
+decoder wrapped in an `IncrementalNewlineDecoder`, which calls nothing) and
+`_textiowrapper_set_encoder` (:1017-1059, which reads the optional attribute `name`). The fresh
+`BytesIO` is at position 0, so `_textiowrapper_fix_encoder_state` calls nothing on the encoder. -/
+def textioInit (W : World) (st : Reg) (enc : List Nat) (errors : Str) : Reg × Py Val :=
+  match lookupTextEncoding W st enc none with
+  | (st, .error e) => (st, .error e)
+  | (st, .ok info) =>
+    match infoIncDecoder W st info (some errors) with
+    | (st, .error e) => (st, .error e)
+    | (st, .ok _) =>
+      match infoIncEncoder W st info (some errors) with
+      | (st, .error e) => (st, .error e)
+      | (st, .ok _) =>
+        match W.getattr info "name" with
+        | .error e => (st, .error e)
+        | .ok _ => (st, .ok .none)
 
 def optSeq (j : Json) (k : String) : Except String (Option Str) :=
   match j.getObjVal? k with
@@ -286,6 +322,15 @@ def runStep (W : World) (st : Reg) (j : Json) : Except String (Reg × Json) := d
   | "lookuperr" =>
     let name ← getStr j "name"
     return (st, encStep (plain (codecsLookupError st name)))
+  | "textio" =>
+    let (st', r) := textioInit W st (cName (← getSeq j "name")) (← getSeq j "errors")
+    let out := match r with
+      | .ok v => Json.mkObj [("ok", encVal v)]
+      | .error e =>
+        -- `~` marks a message with formatted objects; this step compares it in full
+        let m := if e.message.startsWith "~" then (e.message.drop 1).toString else e.message
+        Json.mkObj [("exc", toJson e.className), ("msg", toJson m), ("notes", toJson ([] : List String))]
+    return (st', out)
   | _ =>
     let (st', r) := codecsUnregisterError st (← getStr j "name")
     return (st', encStep (plain (r.map fun b => Val.int (if b then 1 else 0))))
@@ -300,13 +345,42 @@ def runRegistry (j : Json) : Except String Json := do
     return (rules, ← getRet (← field f "default"), ← getOps (← field f "dops"))
   let W := mkWorld funcs coders infos
   let steps ← (← field j "steps").getArr?
-  let mut st := builtinReg
+  let mut st := builtinReg W
   let mut out : Array Json := #[]
   for s in steps do
     let (st', r) ← runStep W st s
     st := st'
     out := out.push r
   return Json.mkObj [("ok", Json.arr out)]
+
+/-- A placeholder argument: the calls of `codecs_init` never reach the handler. -/
+def dummyExc : ExcObj :=
+  { cls := "int", tpName := "int", clsRepr := "<class 'int'>", encoding := .other, object := .other,
+    start := 0, stop := 0 }
+
+/-- `codecs.lookup_error(name)` after start-up, its `__name__`, `__doc__`, type, and what calling
+it with `nargs` positional arguments (and keywords when `kw`) raises, when that is refused
+before the handler runs. -/
+def runInit (j : Json) : Except String Json := do
+  let st := builtinReg (mkWorld [] [] [])
+  let name ← getStr j "name"
+  let nargs ← getNat j "nargs"
+  let kw ← getBool j "kw"
+  match lookupError st (some name) with
+  | .error e => return Json.mkObj [("ok", Json.mkObj [("exc", toJson e.className), ("msg", toJson e.message)])]
+  | .ok (.obj id tp) =>
+    match initMethods[id - 500]? with
+    | none => throw "bad id"
+    | some m =>
+      let H : Hier := ⟨fun _ _ => true, fun _ => true, fun _ => .ok true⟩
+      let capi : Except PyExc (Nat → Option Str) := .ok fun _ => none
+      let call := match callRow H capi m kw
+          (List.replicate nargs dummyExc) with
+        | .error (.exc e) => Json.mkObj [("exc", toJson e.className), ("msg", toJson e.message)]
+        | _ => Json.mkObj [("ran", toJson true)]
+      return Json.mkObj [("ok", Json.mkObj [("tp", toJson tp), ("name", toJson m.mlName),
+        ("doc", match m.doc with | some d => toJson d | none => Json.null), ("call", call)])]
+  | .ok _ => throw "bad value"
 
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
@@ -322,13 +396,21 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "codecs_handler" =>
     let H ← getHier j
     let e ← getExcObj j
-    let h ← getErrH (← getStr j "h")
+    let hname ← getStr j "h"
     let names ← getNameTable j
-    return Json.mkObj [("ok", encHandler (callBuiltin H (.ok names) h e))]
+    -- `codecs.lookup_error(h)(e)`: the function the start-up registry holds under that name.
+    let st := builtinReg (mkWorld [] [] [])
+    match lookupError st (some hname) with
+    | .ok (.obj id _) =>
+      match initMethods[id - 500]? with
+      | some m => return Json.mkObj [("ok", encHandler (callRow H (.ok names) m false [e]))]
+      | none => throw s!"bad handler {hname}"
+    | _ => throw s!"bad handler {hname}"
   | "codecs_ucs1_encode" =>
     let names ← getNameTable j
     return encPy toJson (ucs1Encode (← getSeq j "s") (← getNat j "limit")
       (← getErrH (← getStr j "h")) names)
+  | "codecs_init" => runInit j
   | _ => throw s!"unknown fn {fn}"
 
 def handler : PyLean.Diff.Handler := fun fn j =>

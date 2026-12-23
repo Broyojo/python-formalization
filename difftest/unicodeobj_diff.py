@@ -3848,9 +3848,37 @@ CH_ENCODINGS = ["utf-8", "UTF8", "utf_8", "utf8", "Utf-8", "cp65001", "CP65001",
                 "utf-32le", "utf-32_BE"]
 
 
+def ch_spelling(rng):
+    """A name from the grammar get_standard_encoding_impl accepts (codecs.c:1148-1206), or one edit
+    away from it: the case of each letter, the separators, the suffix, cp65001."""
+    if rng.random() < 0.1:
+        s = rng.choice(["cp65001", "CP65001", "Cp65001", "cp6500", "cp650011", "cp65001-", "cp_65001"])
+    else:
+        s = "".join(rng.choice([ch, ch.upper()]) for ch in "utf") + rng.choice(["", "-", "_"])
+        s += rng.choice(["8", "16", "32"])
+        if not s.endswith("8") and rng.random() < 0.7:
+            s += rng.choice(["", "-", "_"]) + rng.choice("bBlL") + rng.choice("eE")
+    if rng.random() < 0.35:
+        pool = "-_ 8136xbleBLE\x00\xe9\u0130"
+        i = rng.randint(0, len(s))
+        op = rng.randrange(3)
+        if op == 0:
+            s = s[:i] + rng.choice(pool) + s[i:]
+        elif op == 1 and s:
+            i = min(i, len(s) - 1)
+            s = s[:i] + s[i + 1:]
+        elif s:
+            i = min(i, len(s) - 1)
+            s = s[:i] + rng.choice(pool) + s[i + 1:]
+    return cps_of(s)
+
+
 def ch_rand_enc(rng):
-    if rng.random() < 0.8:
+    r = rng.random()
+    if r < 0.45:
         return cps_of(rng.choice(CH_ENCODINGS))
+    if r < 0.8:
+        return ch_spelling(rng)
     return cps_of("".join(rng.choice("utfUTF-_81632lebLEB\x00\xe9") for _ in range(rng.randint(0, 9))))
 
 
@@ -3935,7 +3963,7 @@ def gen_codecs_handler(rng):
         obj = {"k": "str", "v": [rng.randint(0xdc78, 0xdd02) for _ in range(rng.randint(0, 5))]}
     if c["h"] == "surrogatepass" and obj_type == "str" and rng.random() < 0.4:
         obj = {"k": "str", "v": [rng.choice(CH_SURR + [0xe000]) for _ in range(rng.randint(0, 5))]}
-        enc = {"k": "str", "v": cps_of(rng.choice(CH_ENCODINGS[:22]))}
+        enc = {"k": "str", "v": cps_of(rng.choice(CH_ENCODINGS[:22])) if rng.random() < 0.5 else ch_spelling(rng)}
     n = len(obj.get("v", []))
     c.update({"encoding": enc, "object": obj, "start": ch_pos(rng, n) if start is None else start,
               "end": ch_pos(rng, n)})
@@ -4055,8 +4083,10 @@ def reg_coder(rng):
         v = rng.choice([{"k": "bytes", "v": [120, 255]}, {"k": "str", "v": [233]}, {"k": "bytearray", "v": [1]},
                         {"k": "int", "v": 7}, {"k": "obj", "n": rng.choice(REG_OBJ_NAMES)}])
         return {"t": "pair", "v": v}
-    if r < 0.88:
+    if r < 0.85:
         return {"t": "bad", "form": rng.randrange(3)}
+    if r < 0.93:
+        return {"t": "echo"}
     return {"t": "raise"}
 
 
@@ -4069,9 +4099,9 @@ def gen_codecs_registry(rng):
     ninfo = rng.randint(0, 3)
     infos = []
     for _ in range(ninfo):
-        kind = rng.choice(["ci", "ci", "ci", "tuple", "sub"])
+        kind = rng.choice(["ci", "ci", "ci", "tuple", "sub", "cird", "cire"])
         info = {"kind": kind, "items": [rng.randrange(ncoders) for _ in range(4)]}
-        if kind == "ci":
+        if kind in ("ci", "cird", "cire"):
             info["ie"] = rng.choice([None, rng.randrange(ncoders)])
             info["id"] = rng.choice([None, rng.randrange(ncoders)])
             info["text"] = rng.choice([None, None, True, False, False, "raise"])
@@ -4090,6 +4120,11 @@ def gen_codecs_registry(rng):
     for _ in range(rng.randint(1, 7)):
         r = rng.random()
         name = cps_of(rng.choice(names))
+        if rng.random() < 0.2:
+            # io.TextIOWrapper: _PyCodec_LookupTextEncoding, then _PyCodecInfo_GetIncrementalDecoder
+            # and _PyCodecInfo_GetIncrementalEncoder with errors (codecs.c:336-348)
+            steps.append({"t": "textio", "name": name, "errors": cps_of(rng.choice(["strict", "uoc\xe9", tag]))})
+            continue
         if r < 0.25:
             steps.append({"t": "lookup", "name": name})
         elif r < 0.35:
@@ -4129,6 +4164,26 @@ class RegTupleSub(tuple):
     pass
 
 
+# The model's tp_name of a tuple subclass is "CodecInfo" (Val.tpName); TextIOWrapper's
+# AttributeError on a missing incremental attribute prints it.
+RegTupleSub.__name__ = RegTupleSub.__qualname__ = "CodecInfo"
+
+
+def _reg_ci_raising(attr):
+    import codecs
+
+    class C(codecs.CodecInfo):
+        def __getattribute__(self, n):
+            if n == attr:
+                raise KeyError("gotcha")
+            return object.__getattribute__(self, n)
+    C.__name__ = C.__qualname__ = "CodecInfo"
+    return C
+
+
+REG_CI_RAISE = {"cird": _reg_ci_raising("incrementaldecoder"), "cire": _reg_ci_raising("incrementalencoder")}
+
+
 # Classes of a coder's result: tp_name past the %.400s cut of "encoder returned '%.400s'", ASCII or
 # with a 2- or 4-byte character straddling byte 400 (dropped), or a 3-byte one ending there (kept).
 REG_OBJ_NAMES = ["Rx", "R" * 450, "R" * 399 + "\u00e9" + "S", "R" * 398 + "\U0001f600" + "S" * 10,
@@ -4159,6 +4214,8 @@ def run_codecs_registry(c):
                 return (reg_val(spec["v"]), 0)
             if t == "bad":
                 return ["x", (1,), (1, 2, 3)][spec["form"]]
+            if t == "echo":
+                raise ValueError("args:" + ",".join(a if type(a) is str else "?" for a in args))
             raise ValueError("boom")
         return coder
     coders = [make_coder(s) for s in c["coders"]]
@@ -4167,10 +4224,10 @@ def run_codecs_registry(c):
     infos = []
     for i, info in enumerate(c["infos"]):
         items = [coders[j] for j in info["items"]]
-        if info["kind"] == "ci":
+        if info["kind"] in ("ci", "cird", "cire"):
             text = info["text"]
             kw = {} if text is None else {"_is_text_encoding": RegBadBool() if text == "raise" else text}
-            obj = codecs.CodecInfo(*items, incrementalencoder=None if info["ie"] is None else coders[info["ie"]],
+            obj = REG_CI_RAISE.get(info["kind"], codecs.CodecInfo)(*items, incrementalencoder=None if info["ie"] is None else coders[info["ie"]],
                                    incrementaldecoder=None if info["id"] is None else coders[info["id"]],
                                    name=c["tag"], **kw)
         elif info["kind"] == "tuple":
@@ -4306,11 +4363,16 @@ def run_codecs_registry(c):
                     r = codecs.register_error(st["name"], 5 if st["h"] == "bad" else handlers[st["h"]])
                 elif t == "lookuperr":
                     r = codecs.lookup_error(st["name"])
+                elif t == "textio":
+                    import io
+                    io.TextIOWrapper(io.BytesIO(), encoding=s_of(st["name"]), errors=s_of(st["errors"]))
+                    r = None
                 else:
                     r = _codecs._unregister_error(st["name"])
                 out.append({"ok": enc(r)})
             except Exception as x:
-                out.append({"exc": type(x).__name__, "msg": str(x) if not isinstance(x, AttributeError) else "~",
+                out.append({"exc": type(x).__name__,
+                            "msg": str(x) if t == "textio" or not isinstance(x, AttributeError) else "~",
                             "notes": getattr(x, "__notes__", [])})
     finally:
         live[0] = False
@@ -4322,6 +4384,31 @@ def run_codecs_registry(c):
         for n, h in saved.items():
             codecs.register_error(n, h)
     return out
+
+@gen("codecs", 1)
+def gen_codecs_init(rng):
+    """The error registry _PyCodec_InitRegistry fills (codecs.c:1564-1695): each function's
+    __name__, __doc__ and the METH_O refusals that name it."""
+    name = rng.choice(CH_HANDLERS + ["strict_errors", "Strict", "", "surrogatepass ", "uocinitnope"])
+    kw = rng.random() < 0.3
+    nargs = rng.choice([0, 1, 2] if kw else [0, 2, 3])
+    return {"mod": "unicodeobj", "fn": "codecs_init", "name": name, "nargs": nargs, "kw": kw}
+
+
+@run("codecs_init")
+def run_codecs_init(c):
+    import codecs
+    try:
+        h = codecs.lookup_error(c["name"])
+    except LookupError as x:
+        return {"exc": type(x).__name__, "msg": str(x)}
+    try:
+        h(*[5] * c["nargs"], **({"x": 1} if c["kw"] else {}))
+        call = {"ran": True}
+    except TypeError as x:
+        call = {"exc": type(x).__name__, "msg": str(x)}
+    return {"tp": type(h).__name__, "name": h.__name__, "doc": h.__doc__, "call": call}
+
 
 @gen("codecs", 2)
 def gen_codecs_normalize(rng):

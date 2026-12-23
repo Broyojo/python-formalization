@@ -3321,6 +3321,10 @@ unicodeobj-misc-dedent-spec	proven	Objects/unicodeobject.c	search_longest_common
 unicodeobj-misc-dedent-obj	proven	Objects/unicodeobject.c	_PyUnicode_Dedent
 unicodeobj-misc-encode-locale	proven	Objects/unicodeobject.c	unicode_encode_locale,PyUnicode_EncodeLocale
 unicodeobj-misc-decode-locale	proven	Objects/unicodeobject.c	unicode_decode_locale,PyUnicode_DecodeLocaleAndSize,PyUnicode_DecodeLocale
+unicodeobj-codecs-info-incremental	proven	Python/codecs.c	_PyCodecInfo_GetIncrementalDecoder,_PyCodecInfo_GetIncrementalEncoder,codec_makeincrementalcodec
+unicodeobj-codecs-std-encoding-impl	proven	Python/codecs.c	get_standard_encoding_impl
+unicodeobj-codecs-std-encoding	proven	Python/codecs.c	get_standard_encoding
+unicodeobj-codecs-init-registry	proven	Python/codecs.c	_PyCodec_InitRegistry
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
