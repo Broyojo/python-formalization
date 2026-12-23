@@ -9,9 +9,9 @@ five arguments of `sin` or `cos` in `[-pi/4, pi/4]` by `n = round(2y)`, and puts
 back. For a non-integer `x` the result is nonzero with the sign of `sin(pi*x)`, for every C `sin`
 and `cos` that have the sign of the mathematical functions on `[-1, 1]`; the reductions `y - 0.5`,
 `1.0 - y`, `y - 1.5` and `y - 2.0` stay in `[-1/4, 1/4]` (the second and last are exact by
-Sterbenz's lemma, as the comment at :241-242 needs for `y == 1.0`).
+Sterbenz's lemma, as the comment at :240-241 needs for `y == 1.0`).
 
-`m_tgamma` (:445-449) returns `0.0/m_sinpi(x)` for `x < -200`: a zero carrying the sign of
+`m_tgamma` (:424-426) returns `0.0/m_sinpi(x)` for `x < -200`: a zero carrying the sign of
 `Gamma(x)`, which is negative exactly when `floor(-x)` is even.
 -/
 
@@ -32,7 +32,7 @@ def TrigSign (L : GammaLibm) : Prop :=
 
 /-- `math.gamma(x)` for every non-integer `x < -200` is a zero with the sign of `Gamma(x)`: `-0.0`
 when `floor(-x)` is even, `0.0` when it is odd (C99 Annex F leaves the underflow to the
-implementation; CPython's comment at :438-440 says it "underflows to +-0.0"). -/
+implementation; CPython's comment at :420-422 says it "underflows to +-0.0"). -/
 def GammaUnderflowSign : Prop :=
   ∀ L : GammaLibm, TrigSign L → ∀ x : F64, x.isFinite = true → x.toRat < -200 →
     (∀ n : Int, x.toRat ≠ n) →

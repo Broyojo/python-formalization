@@ -3,7 +3,7 @@ import PyLean.MathInt.FltSinpi
 /-!
 # `lgamma` of a negative number is reflected from `lgamma` of its magnitude
 
-`m_lgamma` (Modules/mathmodule.c:515-521) computes the Lanczos value `r` for `|x|` and, for
+`m_lgamma` (Modules/mathmodule.c:518-520) computes the Lanczos value `r` for `|x|` and, for
 `x < 0`, returns `logpi - log(fabs(m_sinpi(absx))) - log(absx) - r`: the reflection formula
 `lgamma(x) = log(pi) - log|sin(pi x)| - log|x| - lgamma(-x)`. Since `lgamma(|x|)` is that same
 `r`, the two results are related exactly, in float arithmetic, for every C library.

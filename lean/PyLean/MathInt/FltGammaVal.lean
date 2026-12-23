@@ -5,7 +5,7 @@ import PyLean.MathInt.FltNext
 /-!
 # Properties: the values of `gamma` and `lgamma` near zero
 
-`m_tgamma` (Modules/mathmodule.c:428-434) returns `1.0/x` for `0 < |x| < 1e-20` ("tgamma(x) ~
+`m_tgamma` (Modules/mathmodule.c:412-418) returns `1.0/x` for `0 < |x| < 1e-20` ("tgamma(x) ~
 1/x for x near 0"), setting `ERANGE` when that overflows; `m_lgamma` (:508-510) returns
 `-log(fabs(x))` there ("lgamma(x) ~ -log(fabs(x)) for small x"). Neither needs the C library for
 `gamma`, and `lgamma` only its `log`.
