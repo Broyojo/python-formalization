@@ -16,7 +16,7 @@ the same wrapper; `tpNewWrapperStr` mirrors it for the twin. `kwnames` is an `Op
 `unicode_vectorcall` tests its size (:13934) and takes the positional path, `tp_new_wrapper` tests
 only `kwnames != NULL` (typeobject.c:10578) and builds an empty dict, an allocation that can be
 refused (`dict_new_presized(0)` -> `PyDict_New` -> `new_dict`, dictobject.c:2357-2360, :2315-2317,
-:1053-1057, :936-945). Python code never passes an empty non-NULL `kwnames` (`f(**{})` goes
+:1053-1057, :936-946). Python code never passes an empty non-NULL `kwnames` (`f(**{})` goes
 through `CALL_FUNCTION_EX` -> `PyObject_Call` -> `_PyVectorcall_Call`, which passes `NULL` for an
 empty dict, Objects/call.c:271-274); a C caller can (`_testcapi.pyobject_vectorcall(f, args, ())`,
 Modules/_testcapi/vectorcall.c:75-101, which passes a tuple `kwnames` on as it is).
