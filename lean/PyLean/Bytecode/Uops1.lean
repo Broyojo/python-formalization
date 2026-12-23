@@ -436,8 +436,8 @@ def BINARY_OP_EXTEND (d : ExtendDescr) : M Unit := do _GUARD_BINARY_OP_EXTEND d;
 def buildSlice2 (start stop : Val) : RM Val := alloc (.slice start stop .none)
 
 /-- `_PyEval_SliceIndexNotNone(v, &i)`, `Python/ceval.c:2957-2979`: an exact compact int is its
-value (`:2961-2964`); a value whose type has `nb_index` is `PyNumber_AsSsize_t(v, NULL)`, clamped,
-whose `__index__` may run any code or raise (`:2965-2968`); anything else is `TypeError` (`:2970-2974`). -/
+value (`:2962-2965`); a value whose type has `nb_index` is `PyNumber_AsSsize_t(v, NULL)`, clamped,
+whose `__index__` may run any code or raise (`:2966-2970`); anything else is `TypeError` (`:2971-2976`). -/
 def sliceIndexNotNone (e : Env) (v : Val) : RM Int := do
   if let .int i := v then
     if isCompact i then return i
@@ -448,7 +448,7 @@ def sliceIndexNotNone (e : Env) (v : Val) : RM Int := do
 def evalSliceIndex (e : Env) (v : Val) (dflt : Int) : RM Int :=
   if v == .none then pure dflt else sliceIndexNotNone e v
 
-/-- `PySlice_AdjustIndices(length, &start, &stop, 1)`, `Objects/sliceobject.c:265-291`, with step 1:
+/-- `PySlice_AdjustIndices(length, &start, &stop, 1)`, `Objects/sliceobject.c:264-304`, with step 1:
 the adjusted `(start, stop)`. -/
 def adjust1 (length start stop : Int) : Int × Int :=
   let start := if start < 0 then (if start + length < 0 then 0 else start + length)
@@ -478,7 +478,7 @@ def listBinarySlice (e : Env) (c s t : Val) : RM Val := do
   | _ => fault "not a list"
 
 /-- `_PyEval_UnpackIndices(start, stop, len, &istart, &istop)`, `Python/ceval.c:2981-2999`; the
-`len < 0` refusal (`:2985-2987`) cannot happen for a sequence. -/
+`len < 0` refusal (`:2986-2988`) cannot happen for a sequence. -/
 def unpackIndices (e : Env) (s t : Val) (len : Int) : RM (Int × Int) := do
   let istart ← evalSliceIndex e s 0
   let istop ← evalSliceIndex e t PyLean.ssizeMax
@@ -493,7 +493,7 @@ def tupleBinarySlice (e : Env) (c : Val) (items : Array Val) (s t : Val) : RM Va
   mkTuple (sliceItems items lo hi)
 
 /-- `_PyUnicode_BinarySlice`, `Objects/unicodeobject.c:12375-12385`, then `PyUnicode_Substring`
-(`:12387-12414`): the whole string is itself; after the step-1 adjustment neither index is negative,
+(`:12387-12419`): the whole string is itself; after the step-1 adjustment neither index is negative,
 so the `IndexError` of `:12400-12403` cannot happen; `start ≥ length` or `end < start` is `''`. -/
 def unicodeBinarySlice (e : Env) (str : String) (s t : Val) : RM Val := do
   let cs := str.toList
@@ -1254,9 +1254,13 @@ def LOAD_COMMON_CONSTANT (e : Env) : M Unit := stk 0 1 fun _ =>
   | 11 => pure [.int (-1)]
   | _ => fault "common constant"
 
-/-- `PyMapping_GetOptionalItem` with a str key. -/
+/-- `PyMapping_GetOptionalItem` (`Objects/abstract.c:208-225`) with a str key: an exact dict or an
+exact frozendict (`PyAnyDict_CheckExact`, `:211-213`) is looked up by `PyDict_GetItemRef`, nothing
+called; anything else is `PyObject_GetItem` with `KeyError` meaning absent (`:215-224`). -/
 def optItem (e : Env) (o : Val) (n : String) : RM (Option Val) := do
-  if ← isExactDict o then dictGetStr o n else getOptionalItem e.om e.ctx o (.str n)
+  if ← isExactDict o then dictGetStr o n
+  else if ← isExactFrozenDict o then frozenGetStr o n
+  else getOptionalItem e.om e.ctx o (.str n)
 
 /-- `:1986`. -/
 def LOAD_BUILD_CLASS (e : Env) : M Unit := stk 0 1 fun _ => do
@@ -1359,37 +1363,57 @@ def DELETE_ATTR (e : Env) : M Unit := stk 1 0 fun
     e.om.delAttr e.ctx owner name
     pure []
   | _ => fault "arity"
-/-- `PyDict_Check(op)` storage: an exact dict is itself, an instance of a dict subclass reads the
-dict it carries (`InstObj.base`), with no `__getitem__`, `__missing__` or `__delitem__` called. -/
+/-- The storage of a `PyAnyDict_Check` object (the globals, which `exec` requires to be a dict or a
+frozendict, `Python/bltinmodule.c:1211-1216`): an exact dict or frozendict is itself, an instance of
+a dict or frozendict subclass reads the dict or frozendict it carries (`InstObj.base`), with no
+`__getitem__`, `__missing__`, `__setitem__` or `__delitem__` called. -/
 def dictStorage (dv : Val) : RM Val := do
   match dv with
   | .ref a =>
     match ← getObj a with
     | .dict _ => pure dv
+    | .frozenDict _ => pure dv
     | .inst i => pure i.base
     | _ => fault "expected a dict"
   | _ => fault "expected a dict"
 
-/-- `:2191-2196`: `PyDict_SetItem(GLOBALS(), name, v)`, on the dict storage of a dict subclass
-too, with no `__setitem__` called. -/
+/-- `PyDict_SetItem(op, name, v)` (`Objects/dictobject.c:2788-2806`) for a str key: a frozendict or
+an instance of a frozendict subclass (`!PyDict_Check(op)` and `PyFrozenDict_Check(op)`, `:2794-2797`)
+raises `TypeError('frozendict object does not support item assignment')` (the macro
+`frozendict_does_not_support`, `:2728-2730`) before anything else; a dict or dict subclass instance
+stores into its dict storage, with no `__setitem__` called (`:2804-2805`). -/
+def dictCheckSetStr (dv : Val) (name : String) (v : Val) : RM Unit := do
+  let st ← dictStorage dv
+  if ← isExactFrozenDict st then typeError "frozendict object does not support item assignment"
+  dictSetStr st name v
+
+/-- `:2191-2196`: `PyDict_SetItem(GLOBALS(), name, v)` (`dictCheckSetStr`); the value is popped
+whether it succeeds or raises (`PyStackRef_CLOSE(v)` before `ERROR_IF(err)`, `:2194-2195`). -/
 def STORE_GLOBAL (e : Env) : M Unit := stk 1 0 fun
   | [v] => do
     let name ← getName e e.oparg
-    (dictSetStr (← dictStorage (← getFrame).globals) name v : RM Unit)
+    (dictCheckSetStr (← getFrame).globals name v : RM Unit)
     pure []
   | _ => fault "arity"
-/-- `PyDict_GetItemRef(op, name, &v)` (`Objects/dictobject.c:2565-2590`) for a str key on a dict or
-dict subclass instance. The hash of an exact str cannot fail. -/
+/-- `PyDict_GetItemRef(op, name, &v)` (`Objects/dictobject.c:2564-2581`, `PyAnyDict_Check`) for a str
+key on a dict, a frozendict, or an instance of a subclass of either: the storage is read, nothing
+called. The hash of an exact str cannot fail. -/
 def dictCheckGetStr (dv : Val) (name : String) : RM (Option Val) := do
-  dictGetStr (← dictStorage dv) name
+  let st ← dictStorage dv
+  if ← isExactFrozenDict st then frozenGetStr st name else dictGetStr st name
 
-/-- `PyDict_Pop(op, name, NULL)` (`Objects/dictobject.c:3278-3322`) for a str key on a dict or dict
-subclass instance: `false` when absent. -/
+/-- `PyDict_Pop(op, name, NULL)` (`pop_lock_held`, `Objects/dictobject.c:3277-3311`, under
+`PyDict_Pop`, `:3313-3322`) for a str key: a frozendict or an instance of a frozendict subclass
+raises `TypeError('frozendict object does not support item deletion')` (`:3280-3291`) whether or
+not the key is there; a dict or dict subclass instance pops from its dict storage, `false` when
+absent (the `ma_used == 0` shortcut, `:3295-3300`, gives the same). -/
 def dictCheckPopStr (dv : Val) (name : String) : RM Bool := do
-  dictPopStr (← dictStorage dv) name
+  let st ← dictStorage dv
+  if ← isExactFrozenDict st then typeError "frozendict object does not support item deletion"
+  dictPopStr st name
 
-/-- `:2198-2210`. Scope: a `frozendict` globals (`exec` accepts one since 3.15), whose
-`PyDict_Pop` raises `TypeError` (the `err < 0` exit, `:2202-2204`), is not in the model. -/
+/-- `:2198-2210`: `PyDict_Pop(GLOBALS(), name, NULL)` (`dictCheckPopStr`); its exception exits with
+the stack unchanged (`err < 0`, `:2202-2204`), an absent name raises `NameError` (`:2205-2209`). -/
 def DELETE_GLOBAL (e : Env) : M Unit := stk 0 0 fun _ => do
   let name ← getName e e.oparg
   let found ← (dictCheckPopStr (← getFrame).globals name : RM Bool)

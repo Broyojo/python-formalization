@@ -126,6 +126,27 @@ def isExactDict : Val → RM Bool
     | _ => pure false
   | _ => pure false
 
+/-- `PyFrozenDict_CheckExact` (`Include/cpython/dictobject.h:38`). -/
+def isExactFrozenDict : Val → RM Bool
+  | .ref a => do
+    match ← getObj a with
+    | .frozenDict _ => pure true
+    | _ => pure false
+  | _ => pure false
+
+/-- `PyDict_GetItemRef` (`Objects/dictobject.c:2564-2581`, which accepts any `PyAnyDict_Check`
+object) for a str key on an exact frozendict: the same lookup as on a dict, nothing called. -/
+def frozenGetStr (dv : Val) (name : String) : RM (Option Val) := do
+  match dv with
+  | .ref a =>
+    match ← getObj a with
+    | .frozenDict d =>
+      match ← dictFind (strKeyEq name) d (hashStr name) with
+      | some i => pure (d.entries[i]?.map (·.value))
+      | none => pure none
+    | _ => fault "expected a frozendict"
+  | _ => fault "expected a frozendict"
+
 /-- `PyList_CheckExact`. -/
 def isExactList : Val → RM Bool
   | .ref a => do

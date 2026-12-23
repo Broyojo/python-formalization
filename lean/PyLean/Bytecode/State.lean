@@ -270,6 +270,10 @@ inductive Obj where
   code of `tb_frame`, and `tb_lasti` as a code unit index (the attribute is twice it). The frame object
   itself is not modelled. -/
   | traceback (next : Val) (code : Nat) (lasti : Nat)
+  /-- `frozendict` (`PyFrozenDict_Type`, new in 3.15, `Include/cpython/dictobject.h:35-43`): a dict
+  object that no mutating API accepts (`PyDict_Check` is false for it). An instance of a frozendict
+  subclass is an `inst` whose `base` is one of these, as for the other builtin value types. -/
+  | frozenDict (d : DictObj)
   deriving Inhabited
 
 /-- The label a macro leaves through. -/

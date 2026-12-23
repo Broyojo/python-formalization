@@ -1086,31 +1086,38 @@ NAMES_STMTS = ["print(a)", "print(v)", "print(gx)", "print(zz)", "print(len('ab'
                "def f():\n    global gx\n    del gx\nf()\nprint('deleted')",
                "def f():\n    global gy\n    gy = 1\n    del gy\n    del gy\nf()",
                "def f():\n    global gx\n    gx = 9\nf()",
-               "print([a for q in (1,)])", "print(a, v, gx)"]
+               "print([a for q in (1,)])", "print(a, v, gx)",
+               "gk = 4\nprint(gk)", "del gk", "del gq", "print(gk)",
+               "def f():\n    global zz\n    del zz\nf()"]
 
 
 def p_names(r):
     """A `names` case: `exec(inner, NS_G, NS_L)` after `setup`, then `post`. Locals that are a
     mapping class which prints, raises or mutates; globals that are a dict, a dict subclass whose
     `__getitem__`/`__setitem__`/`__delitem__` print (LOAD_GLOBAL calls `__getitem__`, LOAD_NAME and
-    DELETE_GLOBAL use the dict storage) or one with `__missing__`; builtins that are the dict or a
-    mapping class that answers, raises or prints. `LOAD_NAME`, `STORE_NAME`, `DELETE_NAME`,
-    `LOAD_GLOBAL`, `STORE_GLOBAL` and `DELETE_GLOBAL` through `_PyEval_LoadName`,
-    `_PyEval_LoadGlobalStackRef` and `PyDict_Pop`."""
+    DELETE_GLOBAL use the dict storage) or one with `__missing__`, or a frozendict copy of the dict
+    (`frozen`: STORE_GLOBAL and DELETE_GLOBAL raise TypeError, LOAD_GLOBAL and LOAD_NAME read it, a
+    frozendict as locals refuses STORE_NAME); builtins that are the dict or a mapping class that
+    answers, raises or prints. `LOAD_NAME`, `STORE_NAME`, `DELETE_NAME`, `LOAD_GLOBAL`, `STORE_GLOBAL`
+    and `DELETE_GLOBAL` through `_PyEval_LoadName`, `_PyEval_LoadGlobalStackRef`, `PyDict_SetItem`
+    and `PyDict_Pop`. Returns the three sources and `frozen`."""
     g = r.choice(["{", "GD(", "MD("])
+    frozen = g == "{" and r.random() < 0.5
     b = r.choice(["BUILTINS", "BUILTINS", "B('plain')", "B('print')"])
-    d = f"{{'gx': 'G', '__builtins__': {b}}}"
+    d = f"{{'gx': 'G', 'gk': 'K', '__builtins__': {b}}}"
     setup = NAMES_PRE + "NS_G = " + (d if g == "{" else g + d + ")") + "\n"
     lk = r.random()
     if lk < 0.6:
         setup += f"NS_L = L({r.choice(['plain', 'print', 'raise', 'mutate'])!r})\n"
     elif lk < 0.8:
         setup += "NS_L = {'a': 1, 'v': 2}\n"
-    inner = "\n".join(guarded(r.choice(NAMES_STMTS)) for _ in range(r.randint(1, 4)))
+    # `gk` and `gq` are declared global for the whole module: STORE_GLOBAL, DELETE_GLOBAL and
+    # LOAD_GLOBAL at module level
+    inner = "global gk, gq\n" + "\n".join(guarded(r.choice(NAMES_STMTS)) for _ in range(r.randint(1, 4)))
     post = ("def items(m):\n    d = m.d if type(m) is L else m\n"
             "    return sorted((k, w) for k, w in d.items() if type(w) in (int, str))\n"
             "print(items(NS_G))\n" + ("print(items(NS_L))\n" if lk < 0.8 else ""))
-    return setup, inner, post
+    return setup, inner, post, frozen
 
 
 def enc_const(c, table):
@@ -1192,14 +1199,14 @@ def mark_iterable_coroutines(co):
 
 
 def gen_names_case(rng):
-    srcs = p_names(rng)
+    *srcs, frozen = p_names(rng)
     table = []
     idx = []
     for src in srcs:
         co = mark_iterable_coroutines(compile(src, "<prog>", "exec"))
         idx.append(dump(co, table))
     return dict(mod="bytecode", fn="names", codes=table, setup=idx[0], inner=idx[1], post=idx[2], srcs=list(srcs),
-                family="p_names")
+                frozen=frozen, family="p_names")
 
 
 def gen_case(rng):
@@ -1236,6 +1243,8 @@ def run_names(case):
             try:
                 exec(setup, g)
                 ng = g.get("NS_G", g)
+                if case.get("frozen"):
+                    ng = frozendict(ng)
                 nl = g.get("NS_L", ng)
                 try:
                     exec(inner, ng, nl)

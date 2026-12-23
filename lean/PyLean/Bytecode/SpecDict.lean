@@ -202,6 +202,12 @@ theorem dictGetStr_ref (a : Addr) (d : DictObj) (name : String) (rt : Rt)
   simp only [dictGetStr, getDict, getObj, h, bind, EStateM.bind, dictFind_str, lookupStr, pure, EStateM.pure]
   cases hf : findStr d.entries name (hashStr name) d.entries.size 0 <;> simp [hf, pure, EStateM.pure]
 
+/-- `PyDict_GetItemRef` on an exact frozendict is the same lookup as on a dict. -/
+theorem frozenGetStr_ref (a : Addr) (d : DictObj) (name : String) (rt : Rt)
+    (h : rt.heap[a]? = some (.frozenDict d)) : frozenGetStr (.ref a) name rt = .ok (lookupStr d name) rt := by
+  simp only [frozenGetStr, getObj, h, bind, EStateM.bind, dictFind_str, lookupStr, pure, EStateM.pure]
+  cases hf : findStr d.entries name (hashStr name) d.entries.size 0 <;> simp [hf, pure, EStateM.pure]
+
 /-- The runtime after `dictSetStr` on the dict at `a`. -/
 def storedRt (rt : Rt) (a : Addr) (d : DictObj) (name : String) (v : Val) : Rt :=
   match findStr d.entries name (hashStr name) d.entries.size 0 with
@@ -251,19 +257,23 @@ theorem globalRoundTrip_proven : GlobalRoundTrip := by
   simp [SeqRight.seqRight, EStateM.seqRight, execOp, STORE_GLOBAL, LOAD_GLOBAL, _SPECIALIZE_LOAD_GLOBAL,
     _LOAD_GLOBAL, _PUSH_NULL_CONDITIONAL, loadGlobal, optItem, stk, popN, pushAll, bind, EStateM.bind,
     BM.lift, RM.lift, liftM, monadLift, MonadLift.monadLift, pure, EStateM.pure, getName, getCode, hc, hn,
-    getFrame, hg, hset, hsh, hlo, isExactDict, getObj, hheap, hget, reifyIfLazy, hlz, dictStorage, hd]
+    getFrame, hg, hset, hsh, hlo, isExactDict, getObj, hheap, hget, reifyIfLazy, hlz, dictStorage, hd,
+    dictCheckSetStr, isExactFrozenDict]
 
 /-- `LOAD_GLOBAL` (`Python/bytecodes.c:2270-2289`, `_PyEval_LoadGlobalStackRef`,
 `Python/ceval.c:3597-3643`) looks the name up in the frame's globals, then its builtins, as
-`PyMapping_GetOptionalItem` does (a dict lookup for an exact dict, `__getitem__` with `KeyError`
-swallowed for anything else, such as a dict subclass passed to `exec`); a value found is resolved
+`PyMapping_GetOptionalItem` does (`optItem`, pinned by `OptItemRules`: a lookup for an exact dict or
+an exact frozendict, `__getitem__` with `KeyError` swallowed for anything else, such as a dict or
+frozendict subclass passed to `exec`); a value found is resolved
 with `_PyLazyImport_Reify` against the namespace that had it when it is a lazy import placeholder
 (`:3636-3642`, `reifyIfLazy`), and the result is pushed, followed by a NULL when the low bit of the
 oparg asks for the call form; when neither has the name it raises `NameError` through
 `_PyEval_FormatExcCheckArg`, and when a lookup or the resolution raises it propagates that
 exception; in every failure the stack is unchanged. For every pair of namespaces and every object
-model. The exact-dict fast path `_PyDict_LoadGlobalStackRef` gives the same answers (and the same
-namespace) as `PyMapping_GetOptionalItem` on exact dicts, so the model takes one route. -/
+model. The fast path taken when both namespaces are exact dicts or frozendicts
+(`PyAnyDict_CheckExact`, `Python/ceval.c:3600-3609`, `_PyDict_LoadGlobalStackRef`) gives the same
+answers (and the same namespace) as `PyMapping_GetOptionalItem` on them, so the model takes one
+route. -/
 def LoadGlobalRules : Prop := ∀ (e : Env) (s : St) (c : Code) (name : String),
   e.P[s.regs.frame.code]? = some c → c.names[e.oparg >>> 1]? = some name →
     (∀ v rt w rt', optItem e s.regs.frame.globals name s.regs.rt = .ok (some v) rt →
@@ -335,8 +345,29 @@ theorem nameErrorName_proven : NameErrorName := by
     refine ⟨rt.heap.size + 1, .ref rt.heap.size, rfl, ?_⟩
     simp [Array.getElem_push]
 
-def LoadGlobalFull : Prop := LoadGlobalRules ∧ NameErrorName
-theorem loadGlobalFull_proven : LoadGlobalFull := ⟨loadGlobalRules_proven, nameErrorName_proven⟩
+/-- `PyMapping_GetOptionalItem` with a str key (`optItem`, `Objects/abstract.c:208-225`), the lookup
+`LOAD_GLOBAL`, `LOAD_NAME` (locals and builtins) and `LOAD_FROM_DICT_OR_GLOBALS` make: an exact dict
+and an exact frozendict (`PyAnyDict_CheckExact`, `:211-213`) are looked up with nothing called and
+the runtime unchanged; anything else (a dict or frozendict subclass instance, any mapping) is the
+object model's `PyObject_GetItem` with `KeyError` meaning absent. -/
+def OptItemRules : Prop := ∀ (e : Env) (name : String) (rt : Rt),
+  (∀ a d, rt.heap[a]? = some (.dict d) → optItem e (.ref a) name rt = .ok (lookupStr d name) rt) ∧
+  (∀ a d, rt.heap[a]? = some (.frozenDict d) → optItem e (.ref a) name rt = .ok (lookupStr d name) rt) ∧
+  (∀ o, isExactDict o rt = .ok false rt → isExactFrozenDict o rt = .ok false rt →
+    optItem e o name rt = getOptionalItem e.om e.ctx o (.str name) rt)
+
+theorem optItemRules_proven : OptItemRules := by
+  intro e name rt
+  refine ⟨fun a d h => ?_, fun a d h => ?_, fun o h1 h2 => ?_⟩
+  · have := dictGetStr_ref a d name rt h
+    simp [optItem, isExactDict, getObj, h, bind, EStateM.bind, pure, EStateM.pure, this]
+  · have := frozenGetStr_ref a d name rt h
+    simp [optItem, isExactDict, isExactFrozenDict, getObj, h, bind, EStateM.bind, pure, EStateM.pure, this]
+  · simp [optItem, bind, EStateM.bind, h1, h2]
+
+def LoadGlobalFull : Prop := LoadGlobalRules ∧ OptItemRules ∧ NameErrorName
+theorem loadGlobalFull_proven : LoadGlobalFull :=
+  ⟨loadGlobalRules_proven, optItemRules_proven, nameErrorName_proven⟩
 
 /-- `STORE_NAME name` then `LOAD_NAME name` pushes the stored value, on a frame whose locals are an
 exact dict (a class body or module level), for a value that is not a lazy import placeholder

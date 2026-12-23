@@ -269,8 +269,10 @@ does (`Python/ceval.c:674-704`), with `NS_G` and `NS_L` from the setup's globals
 those globals, `NS_L` to `NS_G`) and the builtins `NS_G['__builtins__']` (`_PyEval_BuiltinsFromGlobals`,
 any mapping, as `exec` allows), an exception from it written as a `!exc` line; then the module code
 `post` in the setup's globals. Exercises namespaces that are not exact dicts: a locals mapping that
-raises or mutates, a dict subclass as globals, a custom builtins mapping. -/
-def runNamesIn (fuel : Nat) (P : Program) (setup inner post : Nat) : RM Unit := do
+raises or mutates, a dict subclass as globals, a custom builtins mapping. With `frozen`, `NS_G`
+(an exact dict) is replaced by `frozendict(NS_G)`, a copy with the same entries in the same order,
+before `NS_L` defaults to it. -/
+def runNamesIn (fuel : Nat) (P : Program) (setup inner post : Nat) (frozen : Bool := false) : RM Unit := do
   let om := builtinOM P
   let ctx : Ctx := { evalFrame := evalFrame P om fuel }
   let builtins ← initBuiltins
@@ -283,6 +285,7 @@ def runNamesIn (fuel : Nat) (P : Program) (setup inner post : Nat) : RM Unit := 
     evalVector P om ctx f l [] []
   let _ ← runCode setup globals builtins globals
   let ng := (← dictGetStr globals "NS_G").getD globals
+  let ng ← if frozen then do alloc (.frozenDict (← getDict ng)) else pure ng
   let nl := (← dictGetStr globals "NS_L").getD ng
   let nb := (← (Uop.dictCheckGetStr ng "__builtins__" : RM _)).getD builtins
   tryExc (do let _ ← runCode inner ng nb nl) fun v => do
@@ -296,6 +299,7 @@ def runNames (j : Json) : Except String Json := do
   let inner ← getNat j "inner"
   let post ← getNat j "post"
   let fuel := (getNat j "fuel" |>.toOption).getD 3000000
+  let frozen := ((j.getObjValAs? Bool "frozen").toOption).getD false
   let parsed ← codes.mapM loadCode
   let loadAll : RM (Array Code) := parsed.mapM fun (c, cs) => do
     let vals ← cs.mapM (loadConst 16)
@@ -307,7 +311,7 @@ def runNames (j : Json) : Except String Json := do
     let P : Program := #[trampolineCode, initCleanupCode] ++ cs
     let out (rt : Rt) (e : Json) : Json :=
       Json.mkObj [("ok", Json.mkObj [("out", toJson (String.join rt.out.toList)), ("exc", e)])]
-    match runNamesIn fuel P (setup + 2) (inner + 2) (post + 2) rt with
+    match runNamesIn fuel P (setup + 2) (inner + 2) (post + 2) frozen rt with
     | .ok _ rt => pure (out rt .null)
     | .error (.exc v) rt =>
       match describe fuel P v rt with

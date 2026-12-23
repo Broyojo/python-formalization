@@ -54,10 +54,10 @@ def op (n : String) : String := "opcode:" ++ n
 def entries : List Entry := GenObj.entries ++ [
   { id := "bytecode-load-name", pyFile := "Python/bytecodes.c"
     pyFns := [op "LOAD_NAME"]
-    statement := "LOAD_NAME: with no locals SystemError('no locals found'); otherwise the locals by PyMapping_GetOptionalItem (any mapping; a raising __getitem__ propagates, KeyError means absent), then the globals by PyDict_GetItemRef on their dict storage (a dict subclass's __getitem__ and __missing__ are not called), then the builtins by PyMapping_GetOptionalItem, each in the runtime the previous left; the first value found is resolved as a lazy import against the namespace that had it and pushed; a miss everywhere raises NameError carrying the name; the stack is unchanged on every failure; for any object model."
-    source := "Python/bytecodes.c:2244-2249; _PyEval_LoadName, Python/ceval.c:3669-3707; _PyEval_FormatExcCheckArg, Python/ceval.c:3449-3475"
+    statement := "LOAD_NAME: with no locals SystemError('no locals found'); otherwise the locals by PyMapping_GetOptionalItem (any mapping; a raising __getitem__ propagates, KeyError means absent), then the globals by PyDict_GetItemRef on their storage (a dict, a frozendict, or the storage of a dict or frozendict subclass instance; __getitem__ and __missing__ are not called), then the builtins by PyMapping_GetOptionalItem, each in the runtime the previous left; PyMapping_GetOptionalItem is a plain lookup on an exact dict or exact frozendict and PyObject_GetItem otherwise; the first value found is resolved as a lazy import against the namespace that had it and pushed; a miss everywhere raises NameError carrying the name; the stack is unchanged on every failure; for any object model."
+    source := "Python/bytecodes.c:2244-2249; _PyEval_LoadName, Python/ceval.c:3669-3707; PyDict_GetItemRef, Objects/dictobject.c:2564-2581; PyMapping_GetOptionalItem, Objects/abstract.c:208-225; _PyEval_FormatExcCheckArg, Python/ceval.c:3449-3475"
     status := .proven, prop := ``LoadNameFull, thm := some ``loadNameFull_proven
-    notes := "Wrong functions rejected: asking the globals with __getitem__ (a dict subclass with __missing__ would answer), swallowing a non-KeyError from the locals mapping, asking the builtins before the globals, pushing a lazy placeholder unresolved." },
+    notes := "Wrong functions rejected: asking the globals with __getitem__ (a dict subclass with __missing__ would answer), refusing frozendict globals in PyDict_GetItemRef (it takes PyAnyDict_Check), treating an exact frozendict locals as a generic mapping (PyAnyDict_CheckExact takes the lookup), swallowing a non-KeyError from the locals mapping, asking the builtins before the globals, pushing a lazy placeholder unresolved." },
   { id := "bytecode-name-roundtrip", pyFile := "Python/bytecodes.c"
     pyFns := []
     statement := "STORE_NAME name then LOAD_NAME name pushes the stored value, on exact-dict locals, when the value is not a lazy import placeholder."
@@ -90,16 +90,16 @@ def entries : List Entry := GenObj.entries ++ [
     notes := "Wrong functions rejected: pushing a copy (identity is the frame's own locals value), pushing the globals, pushing None when there are no locals." },
   { id := "bytecode-delete-global", pyFile := "Python/bytecodes.c"
     pyFns := [op "DELETE_GLOBAL"]
-    statement := "DELETE_GLOBAL is PyDict_Pop on the globals' dict storage (a dict subclass's __delitem__ is not called): a stored name's entry is removed and the keys version changes; an absent name raises NameError carrying the name; the stack is unchanged."
-    source := "Python/bytecodes.c:2198-2210; PyDict_Pop"
+    statement := "DELETE_GLOBAL is PyDict_Pop on the globals: on a dict or a dict subclass instance it pops from the dict storage (__delitem__ is not called), a stored name's entry is removed and the keys version changes, an absent name raises NameError carrying the name; on a frozendict or frozendict subclass instance (exec accepts both since 3.15) it raises TypeError('frozendict object does not support item deletion') whether or not the name is there; the stack is unchanged on every exit."
+    source := "Python/bytecodes.c:2198-2210; pop_lock_held and PyDict_Pop, Objects/dictobject.c:3277-3322; Python/bltinmodule.c:1211-1216"
     status := .proven, prop := ``DeleteGlobalFull, thm := some ``deleteGlobalFull_proven
-    notes := "Scope: frozendict globals (PyDict_Pop raises TypeError) are not in the model. Wrong functions rejected: calling a dict subclass's __delitem__, leaving the version unchanged, silently succeeding on an absent name." },
+    notes := "Wrong functions rejected: frozendict globals popped like a dict (DeleteGlobalFrozen gives TypeError), NameError for an absent name in a frozendict (the type check comes first), calling a dict subclass's __delitem__, leaving the version unchanged, silently succeeding on an absent name." },
   { id := "bytecode-load-from-dict-or-globals", pyFile := "Python/bytecodes.c"
     pyFns := [op "LOAD_FROM_DICT_OR_GLOBALS"]
     statement := "LOAD_FROM_DICT_OR_GLOBALS asks the mapping below with PyMapping_GetOptionalItem (a raising __getitem__ propagates), resolves a lazy import found against that mapping and pushes it in its place; on a miss it is LOAD_GLOBAL of the same name without the NULL, on the stack without the mapping; the mapping is popped on every exit."
-    source := "Python/bytecodes.c:2222-2242"
-    status := .proven, prop := ``LoadFromDictOrGlobalsRules, thm := some ``loadFromDictOrGlobalsRules_proven
-    notes := "Wrong functions rejected: falling back to the globals when __getitem__ raises a non-KeyError, keeping the mapping on the stack, pushing the call-form NULL." },
+    source := "Python/bytecodes.c:2222-2242; PyMapping_GetOptionalItem, Objects/abstract.c:208-225"
+    status := .proven, prop := ``LoadFromDictOrGlobalsFull, thm := some ``loadFromDictOrGlobalsFull_proven
+    notes := "OptItemRules pins the lookup: a plain lookup on an exact dict or exact frozendict, PyObject_GetItem otherwise. Wrong functions rejected: falling back to the globals when __getitem__ raises a non-KeyError, keeping the mapping on the stack, pushing the call-form NULL, sending an exact frozendict to __getitem__." },
   { id := "bytecode-load-global-module", pyFile := "Python/bytecodes.c"
     pyFns := [op "LOAD_GLOBAL_MODULE", op "_LOAD_GLOBAL_MODULE"]
     statement := "LOAD_GLOBAL_MODULE equals the generic LOAD_GLOBAL when the globals are not an exact dict, their keys version differs from the cache, or the cached index holds NULL or nothing; otherwise it pushes the value at the index unresolved, with a NULL above it for the call form."
@@ -127,7 +127,7 @@ def entries : List Entry := GenObj.entries ++ [
   { id := "bytecode-binary-slice", pyFile := "Python/bytecodes.c"
     pyFns := [op "BINARY_SLICE", op "_BINARY_SLICE"]
     statement := "BINARY_SLICE c[s:t]: for an exact list, tuple or str both indices go through _PyEval_SliceIndex (None the default, an exact int its value, any __index__ called, start before stop, an exception propagates), then the list is read after the conversions and a new list of the clamped range pushed, a tuple whose whole range is taken is pushed itself and otherwise a new tuple, a str gives the code points of the range; anything else is PyObject_GetItem(c, slice(s, t, None)) on a new slice; all three inputs are popped on every exit; for any object model."
-    source := "Python/bytecodes.c:1079-1108; _PyEval_SliceIndex, Python/ceval.c:2948-2979; Objects/listobject.c:740-762; Objects/tupleobject.c:534-551; Objects/unicodeobject.c:12375-12385"
+    source := "Python/bytecodes.c:1079-1108; _PyEval_SliceIndex, Python/ceval.c:2948-2979; Objects/listobject.c:740-762; Objects/tupleobject.c:534-551; Objects/unicodeobject.c:12375-12419"
     status := .proven, prop := ``BinarySliceRules, thm := some ``binarySliceRules_proven
     notes := "SliceIndexRules (sliceIndexRules_proven) states _PyEval_SliceIndex alone. Wrong functions rejected: reading the list before calling __index__ (a mutating __index__ is then missed), converting stop before start, returning a copy for a whole-tuple slice, calling __getitem__ on an exact list." },
   { id := "bytecode-slice-index", pyFile := "Python/ceval.c"
@@ -165,11 +165,18 @@ def entries : List Entry := GenObj.entries ++ [
     statement := "STORE_GLOBAL name then LOAD_GLOBAL name pushes the stored value and nothing else, on exact-dict globals; every other name keeps its value."
     source := "invariant: Python/bytecodes.c STORE_GLOBAL, _LOAD_GLOBAL; PyDict_SetItem then PyDict_GetItemRef on a str key"
     status := .proven, prop := ``GlobalRoundTrip, thm := some ``globalRoundTrip_proven },
+  { id := "bytecode-store-global", pyFile := "Python/bytecodes.c"
+    pyFns := [op "STORE_GLOBAL"]
+    statement := "STORE_GLOBAL is PyDict_SetItem on the globals and pops the value on every exit: on a dict or a dict subclass instance it stores into the dict storage (__setitem__ is not called; an existing entry's value replaced, else an entry appended and the keys version changed); on a frozendict or frozendict subclass instance (exec accepts both since 3.15) it raises TypeError('frozendict object does not support item assignment') and changes nothing else."
+    source := "Python/bytecodes.c:2191-2196; PyDict_SetItem, Objects/dictobject.c:2788-2806; Python/bltinmodule.c:1211-1216"
+    status := .proven, prop := ``StoreGlobalRules, thm := some ``storeGlobalRules_proven
+    notes := "Wrong functions rejected: frozendict globals stored into like a dict, keeping the value on the stack when PyDict_SetItem raises, calling a dict subclass's __setitem__, raising for every globals." },
   { id := "bytecode-load-global", pyFile := "Python/bytecodes.c"
     pyFns := [op "LOAD_GLOBAL", op "_LOAD_GLOBAL", op "_PUSH_NULL_CONDITIONAL"]
-    statement := "LOAD_GLOBAL looks the name up in the globals then the builtins with PyMapping_GetOptionalItem (any mapping, a dict subclass from exec included) and pushes the value, resolved as a lazy import against the namespace that had it, with a NULL after it for the call form; when neither has the name it raises NameError with the stack unchanged, and, when no exception is being handled (the case NameErrorName states), that NameError carries the name in .name (UnboundLocalError does not); a raising lookup propagates with the stack unchanged."
-    source := "Python/bytecodes.c:2270-2289; _PyEval_LoadGlobalStackRef, Python/ceval.c:3597-3643; _PyEval_FormatExcCheckArg, Python/ceval.c:3449-3475"
-    status := .proven, prop := ``LoadGlobalFull, thm := some ``loadGlobalFull_proven },
+    statement := "LOAD_GLOBAL looks the name up in the globals then the builtins with PyMapping_GetOptionalItem (any mapping, a dict or frozendict subclass from exec included) and pushes the value, resolved as a lazy import against the namespace that had it, with a NULL after it for the call form; when neither has the name it raises NameError with the stack unchanged, and, when no exception is being handled (the case NameErrorName states), that NameError carries the name in .name (UnboundLocalError does not); a raising lookup propagates with the stack unchanged."
+    source := "Python/bytecodes.c:2270-2289; _PyEval_LoadGlobalStackRef, Python/ceval.c:3597-3643; PyMapping_GetOptionalItem, Objects/abstract.c:208-225; _PyEval_FormatExcCheckArg, Python/ceval.c:3449-3475"
+    status := .proven, prop := ``LoadGlobalFull, thm := some ``loadGlobalFull_proven
+    notes := "OptItemRules pins each lookup: a plain lookup on an exact dict or exact frozendict (the 3.15 PyAnyDict_CheckExact fast path), PyObject_GetItem otherwise. Wrong functions rejected: asking the builtins before the globals, resolving a lazy import against the globals when the builtins had it, pushing the NULL below the value, sending an exact frozendict to __getitem__." },
   { id := "bytecode-attr-dispatch", pyFile := "Python/bytecodes.c"
     pyFns := [op "STORE_ATTR", op "_STORE_ATTR", op "DELETE_ATTR", op "LOAD_ATTR", op "_LOAD_ATTR"]
     statement := "STORE_ATTR, DELETE_ATTR and LOAD_ATTR take the name from co_names, call PyObject_SetAttr, PyObject_DelAttr and getattr (or the method form with self_or_null on top), and pop their operands on success and failure, for any object model."

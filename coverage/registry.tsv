@@ -3974,6 +3974,7 @@ bytecode-build-interpolation	proven	Python/bytecodes.c	opcode:BUILD_INTERPOLATIO
 bytecode-build-template	proven	Python/bytecodes.c	opcode:BUILD_TEMPLATE
 bytecode-inplace-add-unicode	proven	Python/bytecodes.c	opcode:BINARY_OP_INPLACE_ADD_UNICODE,opcode:_BINARY_OP_INPLACE_ADD_UNICODE
 bytecode-global-roundtrip	proven	Python/bytecodes.c	opcode:STORE_GLOBAL
+bytecode-store-global	proven	Python/bytecodes.c	opcode:STORE_GLOBAL
 bytecode-load-global	proven	Python/bytecodes.c	opcode:LOAD_GLOBAL,opcode:_LOAD_GLOBAL,opcode:_PUSH_NULL_CONDITIONAL
 bytecode-attr-dispatch	proven	Python/bytecodes.c	opcode:STORE_ATTR,opcode:_STORE_ATTR,opcode:DELETE_ATTR,opcode:LOAD_ATTR,opcode:_LOAD_ATTR
 bytecode-dispatch	proven	Python/bytecodes.c	opcode:CONTAINS_OP,opcode:_CONTAINS_OP,opcode:STORE_SUBSCR,opcode:_STORE_SUBSCR,opcode:DELETE_SUBSCR

@@ -894,7 +894,7 @@ def asIndex (i : Val) : RM (Option Int) := do
       | .int n => pure (some n)
       | _ => pure none
 
-/-- `_PyIndex_Check(v)` (`Include/internal/pycore_abstract.h:12-16`) in this model: `int` and `bool`,
+/-- `_PyIndex_Check(v)` (`Include/internal/pycore_abstract.h:12-17`) in this model: `int` and `bool`,
 a class with `__index__`, and a subclass instance of `int`. -/
 def hasIndexImpl (v : Val) : RM Bool := do
   match v with
@@ -906,7 +906,7 @@ def hasIndexImpl (v : Val) : RM Bool := do
     | .int _ | .bool _ => pure true
     | _ => pure false
 
-/-- `PyNumber_AsSsize_t(v, NULL)` (`Objects/abstract.c:1468-1510`): `__index__` through `asIndex`, then
+/-- `PyNumber_AsSsize_t(v, NULL)` (`Objects/abstract.c:1467-1515`): `__index__` through `asIndex`, then
 the value clamped to `Py_ssize_t`. -/
 def asSsizeImpl (v : Val) : RM Int := do
   match ← asIndex om ctx v with

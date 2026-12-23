@@ -61,21 +61,33 @@ theorem formatExcCheckArg_err {α : Type} (cls msg obj : String) (rt : Rt) :
 
 /-! ## `LOAD_NAME` -/
 
-/-- `PyDict_GetItemRef` on the globals (`dictCheckGetStr`) reads the dict storage: of an exact dict,
-and of an instance of a dict subclass, whose `__getitem__` and `__missing__` are not called and
-which no object-model slot is asked about. -/
+/-- `PyDict_GetItemRef` on the globals (`dictCheckGetStr`, `Objects/dictobject.c:2564-2581`, which
+accepts any `PyAnyDict_Check` object) reads the storage: of an exact dict, of an exact frozendict
+(`exec` takes one as globals since 3.15), and of an instance of a dict or frozendict subclass, whose
+`__getitem__` and `__missing__` are not called and which no object-model slot is asked about. -/
 def DictCheckGetStorage : Prop := ∀ (name : String) (rt : Rt),
   (∀ a d, rt.heap[a]? = some (.dict d) → dictCheckGetStr (.ref a) name rt = .ok (lookupStr d name) rt) ∧
+  (∀ a d, rt.heap[a]? = some (.frozenDict d) → dictCheckGetStr (.ref a) name rt = .ok (lookupStr d name) rt) ∧
   (∀ a i b d, rt.heap[a]? = some (.inst i) → i.base = .ref b → rt.heap[b]? = some (.dict d) →
+    dictCheckGetStr (.ref a) name rt = .ok (lookupStr d name) rt) ∧
+  (∀ a i b d, rt.heap[a]? = some (.inst i) → i.base = .ref b → rt.heap[b]? = some (.frozenDict d) →
     dictCheckGetStr (.ref a) name rt = .ok (lookupStr d name) rt)
 
 theorem dictCheckGetStorage_proven : DictCheckGetStorage := by
   intro name rt
-  refine ⟨fun a d h => ?_, fun a i b d h hb hd => ?_⟩
+  refine ⟨fun a d h => ?_, fun a d h => ?_, fun a i b d h hb hd => ?_, fun a i b d h hb hd => ?_⟩
   · have := dictGetStr_ref a d name rt h
-    simp [dictCheckGetStr, dictStorage, getObj, h, bind, EStateM.bind, pure, EStateM.pure, this]
+    simp [dictCheckGetStr, dictStorage, isExactFrozenDict, getObj, h, bind, EStateM.bind, pure,
+      EStateM.pure, this]
+  · have := frozenGetStr_ref a d name rt h
+    simp [dictCheckGetStr, dictStorage, isExactFrozenDict, getObj, h, bind, EStateM.bind, pure,
+      EStateM.pure, this]
   · have := dictGetStr_ref b d name rt hd
-    simp [dictCheckGetStr, dictStorage, getObj, h, hb, bind, EStateM.bind, pure, EStateM.pure, this]
+    simp [dictCheckGetStr, dictStorage, isExactFrozenDict, getObj, h, hb, hd, bind, EStateM.bind, pure,
+      EStateM.pure, this]
+  · have := frozenGetStr_ref b d name rt hd
+    simp [dictCheckGetStr, dictStorage, isExactFrozenDict, getObj, h, hb, hd, bind, EStateM.bind, pure,
+      EStateM.pure, this]
 
 /-- `LOAD_NAME` (`Python/bytecodes.c:2244-2249`, `_PyEval_LoadName`, `Python/ceval.c:3669-3707`):
 with no locals it raises `SystemError('no locals found')`; otherwise it asks the locals with
@@ -131,9 +143,9 @@ theorem loadNameRules_proven : LoadNameRules := by
   · cases hr : (formatExcCheckArg "NameError" (nameErrorMsg name) name : RM Val) rt'' <;>
     bc_simp [execOp, LOAD_NAME, loadName, getName, hco, hn, getFrame, hb, h, h2, h3, hr, pushRes]
 
-def LoadNameFull : Prop := LoadNameRules ∧ DictCheckGetStorage ∧ NameErrorName
+def LoadNameFull : Prop := LoadNameRules ∧ DictCheckGetStorage ∧ OptItemRules ∧ NameErrorName
 theorem loadNameFull_proven : LoadNameFull :=
-  ⟨loadNameRules_proven, dictCheckGetStorage_proven, nameErrorName_proven⟩
+  ⟨loadNameRules_proven, dictCheckGetStorage_proven, optItemRules_proven, nameErrorName_proven⟩
 
 /-! ## `STORE_NAME`, `DELETE_NAME`, `LOAD_LOCALS` -/
 
@@ -221,8 +233,7 @@ def poppedRt (rt : Rt) (a : Addr) (d : DictObj) (i : Nat) : Rt :=
 that are a dict, or an instance of a dict subclass whose dict storage is `d` (no `__delitem__` is
 called): when the name is stored at entry `i` that entry is removed and the keys version changes;
 when it is absent it raises `NameError` through `_PyEval_FormatExcCheckArg`. The stack is unchanged.
-Scope: a `frozendict` globals (accepted by `exec` since 3.15; `PyDict_Pop` then raises `TypeError`) is
-not in the model. -/
+`DeleteGlobalFrozen` states the frozendict globals. -/
 def DeleteGlobalRules : Prop := ∀ (e : Env) (regs : Regs) (stack : List Val) (c : Code) (name : String)
     (a : Addr) (d : DictObj),
   e.P[regs.frame.code]? = some c → c.names[e.oparg]? = some name →
@@ -245,13 +256,84 @@ theorem deleteGlobalRules_proven : DeleteGlobalRules := by
   have hd : regs.rt.heap[a]? = some (.dict d) := by
     rcases hg with ⟨_, hd⟩ | ⟨_, _, _, _, _, hd⟩ <;> exact hd
   refine ⟨fun i hf => ?_, fun hf x rt hr => ?_⟩
-  · bc_simp [execOp, DELETE_GLOBAL, getName, hco, hn, getFrame, dictCheckPopStr, hst, dictPopStr, getDict,
-      hd, dictFind_str, hf, dictRemoveAt, freshVersion, putDict, setObj, poppedRt]
-  · bc_simp [execOp, DELETE_GLOBAL, getName, hco, hn, getFrame, dictCheckPopStr, hst, dictPopStr, getDict,
-      hd, dictFind_str, hf, hr]
+  · bc_simp [execOp, DELETE_GLOBAL, getName, hco, hn, getFrame, dictCheckPopStr, hst, isExactFrozenDict,
+      dictPopStr, getDict, hd, dictFind_str, hf, dictRemoveAt, freshVersion, putDict, setObj, poppedRt]
+  · bc_simp [execOp, DELETE_GLOBAL, getName, hco, hn, getFrame, dictCheckPopStr, hst, isExactFrozenDict,
+      dictPopStr, getDict, hd, dictFind_str, hf, hr]
 
-def DeleteGlobalFull : Prop := DeleteGlobalRules ∧ NameErrorName
-theorem deleteGlobalFull_proven : DeleteGlobalFull := ⟨deleteGlobalRules_proven, nameErrorName_proven⟩
+/-- `DELETE_GLOBAL` on globals that are a frozendict, or an instance of a frozendict subclass (both
+accepted by `exec` since 3.15, `Python/bltinmodule.c:1211-1216`): `PyDict_Pop` raises
+`TypeError('frozendict object does not support item deletion')` (`pop_lock_held`,
+`Objects/dictobject.c:3280-3291`) before any lookup, so whether the name is there or not, and the
+instruction exits with the stack unchanged (`err < 0`, `Python/bytecodes.c:2202-2204`); no
+`NameError`, and the frozendict is untouched. -/
+def DeleteGlobalFrozen : Prop := ∀ (e : Env) (regs : Regs) (stack : List Val) (c : Code) (name : String)
+    (a : Addr) (d : DictObj),
+  e.P[regs.frame.code]? = some c → c.names[e.oparg]? = some name →
+  ((regs.frame.globals = .ref a ∧ regs.rt.heap[a]? = some (.frozenDict d)) ∨
+    (∃ g i, regs.frame.globals = .ref g ∧ regs.rt.heap[g]? = some (.inst i) ∧ i.base = .ref a ∧
+      regs.rt.heap[a]? = some (.frozenDict d))) →
+  ∀ x rt, (typeError "frozendict object does not support item deletion" : RM Unit) regs.rt = .error x rt →
+    execOp e .DELETE_GLOBAL ⟨regs, stack⟩ = .error x ⟨{ regs with rt := rt }, stack⟩
+
+theorem deleteGlobalFrozen_proven : DeleteGlobalFrozen := by
+  intro e regs stack c name a d hc hn hg x rt hr
+  have hco := getCode_ok (P := e.P) (r := regs) hc
+  have hst : dictStorage regs.frame.globals regs.rt = .ok (.ref a) regs.rt := by
+    rcases hg with ⟨hg, hd⟩ | ⟨g, i, hg, hi, hb, _⟩
+    · simp [dictStorage, hg, getObj, hd, bind, EStateM.bind, pure, EStateM.pure]
+    · simp [dictStorage, hg, getObj, hi, hb, bind, EStateM.bind, pure, EStateM.pure]
+  have hd : regs.rt.heap[a]? = some (.frozenDict d) := by
+    rcases hg with ⟨_, hd⟩ | ⟨_, _, _, _, _, hd⟩ <;> exact hd
+  bc_simp [execOp, DELETE_GLOBAL, getName, hco, hn, getFrame, dictCheckPopStr, hst, isExactFrozenDict, hd, hr]
+
+def DeleteGlobalFull : Prop := DeleteGlobalRules ∧ DeleteGlobalFrozen ∧ NameErrorName
+theorem deleteGlobalFull_proven : DeleteGlobalFull :=
+  ⟨deleteGlobalRules_proven, deleteGlobalFrozen_proven, nameErrorName_proven⟩
+
+/-! ## `STORE_GLOBAL` -/
+
+/-- `STORE_GLOBAL` (`Python/bytecodes.c:2191-2196`, `PyDict_SetItem(GLOBALS(), name, v)`,
+`Objects/dictobject.c:2788-2806`) pops `v` on every exit and:
+* on globals that are a dict, or an instance of a dict subclass whose dict storage is `d` at `a` (no
+  `__setitem__` is called), stores `v` under the name in `d` (`storedRt`: the value replaced in
+  place, or a new entry appended and the keys version changed);
+* on globals that are a frozendict, or an instance of a frozendict subclass (`exec` accepts both
+  since 3.15), raises `TypeError('frozendict object does not support item assignment')`
+  (`:2794-2797`) and changes nothing else. -/
+def StoreGlobalRules : Prop := ∀ (e : Env) (regs : Regs) (v : Val) (rest : List Val) (c : Code)
+    (name : String) (a : Addr) (d : DictObj),
+  e.P[regs.frame.code]? = some c → c.names[e.oparg]? = some name →
+  (((regs.frame.globals = .ref a ∧ regs.rt.heap[a]? = some (.dict d)) ∨
+    (∃ g i, regs.frame.globals = .ref g ∧ regs.rt.heap[g]? = some (.inst i) ∧ i.base = .ref a ∧
+      regs.rt.heap[a]? = some (.dict d))) →
+    execOp e .STORE_GLOBAL ⟨regs, v :: rest⟩ = .ok () ⟨{ regs with rt := storedRt regs.rt a d name v }, rest⟩) ∧
+  (((regs.frame.globals = .ref a ∧ regs.rt.heap[a]? = some (.frozenDict d)) ∨
+    (∃ g i, regs.frame.globals = .ref g ∧ regs.rt.heap[g]? = some (.inst i) ∧ i.base = .ref a ∧
+      regs.rt.heap[a]? = some (.frozenDict d))) →
+    ∀ x rt, (typeError "frozendict object does not support item assignment" : RM Unit) regs.rt = .error x rt →
+    execOp e .STORE_GLOBAL ⟨regs, v :: rest⟩ = .error x ⟨{ regs with rt := rt }, rest⟩)
+
+theorem storeGlobalRules_proven : StoreGlobalRules := by
+  intro e regs v rest c name a d hc hn
+  have hco := getCode_ok (P := e.P) (r := regs) hc
+  refine ⟨fun hg => ?_, fun hg x rt hr => ?_⟩
+  · have hst : dictStorage regs.frame.globals regs.rt = .ok (.ref a) regs.rt := by
+      rcases hg with ⟨hg, hd⟩ | ⟨g, i, hg, hi, hb, _⟩
+      · simp [dictStorage, hg, getObj, hd, bind, EStateM.bind, pure, EStateM.pure]
+      · simp [dictStorage, hg, getObj, hi, hb, bind, EStateM.bind, pure, EStateM.pure]
+    have hd : regs.rt.heap[a]? = some (.dict d) := by
+      rcases hg with ⟨_, hd⟩ | ⟨_, _, _, _, _, hd⟩ <;> exact hd
+    have hset := dictSetStr_ref a d name v regs.rt hd
+    bc_simp [execOp, STORE_GLOBAL, getName, hco, hn, getFrame, dictCheckSetStr, hst, isExactFrozenDict, hd,
+      hset]
+  · have hst : dictStorage regs.frame.globals regs.rt = .ok (.ref a) regs.rt := by
+      rcases hg with ⟨hg, hd⟩ | ⟨g, i, hg, hi, hb, _⟩
+      · simp [dictStorage, hg, getObj, hd, bind, EStateM.bind, pure, EStateM.pure]
+      · simp [dictStorage, hg, getObj, hi, hb, bind, EStateM.bind, pure, EStateM.pure]
+    have hd : regs.rt.heap[a]? = some (.frozenDict d) := by
+      rcases hg with ⟨_, hd⟩ | ⟨_, _, _, _, _, hd⟩ <;> exact hd
+    bc_simp [execOp, STORE_GLOBAL, getName, hco, hn, getFrame, dictCheckSetStr, hst, isExactFrozenDict, hd, hr]
 
 /-! ## `LOAD_FROM_DICT_OR_GLOBALS` -/
 
@@ -310,6 +392,13 @@ theorem loadFromDictOrGlobalsRules_proven : LoadFromDictOrGlobalsRules := by
             cases hr : (formatExcCheckArg "NameError" (nameErrorMsg name) name : RM Val) rt2 <;>
             bc_simp [execOp, LOAD_FROM_DICT_OR_GLOBALS, LOAD_GLOBAL, _SPECIALIZE_LOAD_GLOBAL, _LOAD_GLOBAL,
               _PUSH_NULL_CONDITIONAL, getName, hco, hco', hn, h, hsh, hlo, loadGlobal, getFrame, hopt, hrei, h1, h2, hr]
+
+/-- `LOAD_FROM_DICT_OR_GLOBALS` with the lookup it makes pinned: `optItem` is a plain lookup on an
+exact dict or frozendict and the object model's `PyObject_GetItem` otherwise, and the miss path is
+`LOAD_GLOBAL` as `LoadGlobalFull` states it. -/
+def LoadFromDictOrGlobalsFull : Prop := LoadFromDictOrGlobalsRules ∧ OptItemRules ∧ LoadGlobalFull
+theorem loadFromDictOrGlobalsFull_proven : LoadFromDictOrGlobalsFull :=
+  ⟨loadFromDictOrGlobalsRules_proven, optItemRules_proven, loadGlobalFull_proven⟩
 
 /-! ## `LOAD_GLOBAL_MODULE`, `LOAD_GLOBAL_BUILTIN` -/
 
