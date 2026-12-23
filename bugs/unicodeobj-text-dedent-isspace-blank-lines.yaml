@@ -42,8 +42,11 @@ possible_fix: |
   Treat a line as blank when it holds only the ASCII whitespace of Py_ISSPACE, or correct the
   comment. Non-ASCII spaces would need decoding, so matching textwrap exactly is more work.
 lean: |
-  Refuted by dedentMatchesTextwrap_refuted (lean/PyLean/UnicodeObj/TextProps2.lean) on
+  Refuted by dedentMatchesTextwrap_firstReading_false (lean/PyLean/UnicodeObj/TextProps2.lean) on
   "  a\n\x0c\n". textwrap.dedent is modelled in TextDedent.lean and difftested against Lib/textwrap.py.
+  3.15.2 rewrote the comment ("Unlike textwrap.dedent, this only supports spaces and tabs and doesn't
+  normalize empty lines"); no registry entry cites this record now, and the entry
+  unicodeobj-text-dedent-textwrap states the documented difference (DedentTextwrap.lean).
 duplicates:
   issues: []
   queries: ["_PyUnicode_Dedent", "dedent form feed", "dedent run_command"]

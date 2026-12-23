@@ -3,6 +3,7 @@ import PyLean.UnicodeObj.TextProps2
 import PyLean.UnicodeObj.TextCtypeAnchors
 import PyLean.UnicodeObj.TextCtypeFlags
 import PyLean.UnicodeObj.TextTranslateX
+import PyLean.UnicodeObj.DedentTextwrap
 
 /-! Registry entries of the text slice. -/
 
@@ -155,10 +156,10 @@ def textEntries : List Entry := [
     bug := some "unicodeobj-text-dedent-negative-memcpy" },
   { id := "unicodeobj-text-dedent-textwrap", pyFile := "Objects/unicodeobject.c"
     pyFns := ["_PyUnicode_Dedent", "search_longest_common_leading_whitespace"]
-    statement := "For input ending in a newline, _PyUnicode_Dedent equals textwrap.dedent."
-    source := "comment at unicodeobject.c:13645-13649"
-    status := .refuted, prop := ``DedentMatchesTextwrap, thm := some ``dedentMatchesTextwrap_refuted
-    bug := some "unicodeobj-text-dedent-isspace-blank-lines" },
+    statement := "_PyUnicode_Dedent against textwrap.dedent on input ending in a newline, as the 3.15.2 comment states their difference: where the input has no str.isspace character but space, tab and newline, they agree whenever the C margin is positive, and at margin 0 the C function returns the input untouched while textwrap.dedent empties every line of only spaces and tabs (the only difference); a form-feed line is blank to textwrap.dedent but not to the C code (w1: no dedent at all; w2: the form feed kept); a blank line at margin 0 is not normalised (w3)."
+    source := "comment at unicodeobject.c:13645-13649 (3.15.2: 'Unlike textwrap.dedent, this only supports spaces and tabs and doesn't normalize empty lines'); Lib/textwrap.py:416-444"
+    status := .proven, prop := ``DedentTextwrap.DedentVsTextwrap, thm := some ``DedentTextwrap.dedentVsTextwrap_proven
+    notes := "Restated for 3.15.2 (the 3.14.7 entry read the old comment 'exact match of textwrap.dedent'; that reading is dedentMatchesTextwrap_firstReading_false in TextProps2.lean, unregistered, and its bug record is gone in 3.15). Units are code points: pyUnicodeDedent runs the C loops on them, while the C code walks UTF-8 bytes; it compares only with newline, space and tab, which no byte of a multi-byte character equals (byte-level model: DedentObj.pyDedent). Checked on 3.15.2 with python -c: w1 fails with IndentationError (not dedented) where textwrap.dedent's text prints [10, 10]; w2 prints [10, 12, 10] (textwrap: [10, 10]); w3 prints [10, 32, 32, 10] (textwrap: [10, 10]); 1500 random commands of spaces, tabs, letters and non-ASCII characters: margin > 0 behaves as textwrap.dedent's text, margin 0 as the command unchanged with textwrap.dedent equal to blank-line normalisation, 0 mismatches. Wrong bodies rejected: the C function equal to textwrap.dedent (w1, w3), the identity (agreement at a positive margin), blank lines normalised at margin 0 (second clause, w3), a form feed counted as indentation or blank (w1, w2). Difftest text_dedent_c and misc_dedent." },
   { id := "unicodeobj-text-case-tables", pyFile := "Objects/unicodectype.c"
     pyFns := ["gettyperecord", "_PyUnicode_ToTitlecase", "_PyUnicode_ToUppercase", "_PyUnicode_ToLowercase", "_PyUnicode_ToLowerFull", "_PyUnicode_ToTitleFull", "_PyUnicode_ToUpperFull", "_PyUnicode_ToFoldedFull", "_PyUnicode_IsCased", "_PyUnicode_IsXidStart", "_PyUnicode_IsXidContinue"]
     statement := "For all 0x110000 code points, the full mappings have 1 to 3 valid code points, the simple mappings are their first element, and the flags relate as documented."

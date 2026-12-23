@@ -819,15 +819,18 @@ theorem dedentDefined_refuted : ¬ DedentDefined := by
   revert this
   decide
 
-/-- The comment on `_PyUnicode_Dedent`: "Behaviour is expected to be an exact match
+/-- The 3.14.7 comment on `_PyUnicode_Dedent`: "Behaviour is expected to be an exact match
 of `textwrap.dedent`." Stated for input ending in `'\n'`, which is the only input
-`python -c` passes. -/
+`python -c` passes. Not registered: 3.15.2 replaced the comment with "Unlike `textwrap.dedent`,
+this only supports spaces and tabs and doesn't normalize empty lines", stated in
+`DedentTextwrap.DedentVsTextwrap`. -/
 def DedentMatchesTextwrap : Prop :=
   ∀ src : Str, src.getLast? = some 10 → pyUnicodeDedent src = some (textwrapDedent src)
 
-/-- A line holding only a form feed is blank to `str.isspace` and so to
-`textwrap.dedent`, but the C code sees a line with no indent and gives up. -/
-theorem dedentMatchesTextwrap_refuted : ¬ DedentMatchesTextwrap := by
+/-- The old reading is false on 3.15.2 too: a line holding only a form feed is blank to
+`str.isspace` and so to `textwrap.dedent`, but the C code sees a line with no indent and gives
+up. -/
+theorem dedentMatchesTextwrap_firstReading_false : ¬ DedentMatchesTextwrap := by
   intro h
   have := h (lit "  a\n\x0c\n") (by decide)
   revert this

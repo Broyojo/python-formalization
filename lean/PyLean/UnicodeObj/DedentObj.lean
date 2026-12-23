@@ -35,16 +35,16 @@ inductive DRes where
 
 /-- `_PyUnicode_Dedent(unicode)`, :13651-13721; `none` is the negative `memcpy`. -/
 def pyDedent (a : U8Arg) (mallocOk : Bool) : Option (Py DRes) :=
-  match (asUtf8AndSize a true).r with                                   -- :13654-13658
+  match (asUtf8AndSize a true).r with                                   -- :13654-13657
   | .error e => some (.error e)
   | .ok src =>
-    if src.length = 0 then some (.ok .same)                             -- :13660-13662
+    if src.length = 0 then some (.ok .same)                             -- :13659-13661
     else
-      let wl := searchLeading (src.length + 1) src none                 -- :13669-13670
-      if wl = 0 then some (.ok .same)                                   -- :13672-13674
-      else if !mallocOk then some (.error memoryError)                  -- :13677-13681
+      let wl := searchLeading (src.length + 1) src none                 -- :13668-13669
+      if wl = 0 then some (.ok .same)                                   -- :13671-13673
+      else if !mallocOk then some (.error memoryError)                  -- :13676-13680
       else
-        match dedentLoop wl (src.length + 1) src [] with                -- :13684-13716
+        match dedentLoop wl (src.length + 1) src [] with                -- :13683-13716
         | none => none
         | some dest =>
           some (match fromStringAndSize (some dest) dest.length (dest.length + 2) with  -- :13718

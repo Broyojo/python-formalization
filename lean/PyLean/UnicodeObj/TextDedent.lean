@@ -2,8 +2,8 @@ import PyLean.UnicodeObj.TextCase
 
 /-!
 `_PyUnicode_Dedent` (Objects/unicodeobject.c:13572-13721), used by `python -c`
-(Modules/main.c:260), and its documented twin `textwrap.dedent`
-(Lib/textwrap.py:416-444).
+(Modules/main.c:260), and `textwrap.dedent` (Lib/textwrap.py:416-444), which the 3.15.2
+comment (:13645-13649) contrasts it with (`DedentTextwrap.lean`).
 
 The C code walks the UTF-8 bytes. It only compares them with `'\n'`, `' '` and
 `'\t'`, and copies the rest verbatim, so the model works on any list of units;

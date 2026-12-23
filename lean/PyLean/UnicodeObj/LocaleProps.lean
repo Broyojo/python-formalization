@@ -2,7 +2,7 @@ import PyLean.UnicodeObj.LocaleCodec
 import PyLean.UnicodeObj.CapiWideProps
 
 /-!
-Properties of the current-locale codec (`LocaleCodec`), Objects/unicodeobject.c:3735-3791 and
+Properties of the current-locale codec (`LocaleCodec`), Objects/unicodeobject.c:3736-3791 and
 :3961-4016 with Python/fileutils.c, CPython 3.15.2. The locale is arbitrary (`Locale`); the
 concrete glibc locales only serve as witnesses that the statements pin the behaviour seen on
 the interpreter.
@@ -275,11 +275,11 @@ theorem mbr_pos {σ : Type} (L : Locale σ) (hs : MbrSane L) (se : Bool) (arg : 
           rw [hrest] at h
           exact mbr_pos L hs true arg h0 fuel L.init (k + 1) _ p (by omega) h
 
-/-- The NUL checks of `unicode_decode_locale` (:3964-3967) pass. -/
+/-- The NUL checks of `unicode_decode_locale` (:3965-3968) pass. -/
 def NulOk (buf : Bytes) (len : Nat) : Prop :=
   buf.getD len 0 = 0 ∧ (buf.takeWhile (· ≠ 0)).length = len
 
-/-- What `unicode_decode_locale` does once its NUL checks pass, on `arg` (:3969-3999). -/
+/-- What `unicode_decode_locale` does once its NUL checks pass, on `arg` (:3970-3999). -/
 def decodeTail {σ : Type} (L : Locale σ) (arg : Bytes) (h : ErrH) (O : Oracles) : Py Str :=
   match decodeCurrentLocale L arg h O.m1 O.m2 with
   | .bad pos =>

@@ -4,7 +4,7 @@ import PyLean.UnicodeObj.CodecUtf8Spec
 
 /-!
 The current-locale codec of Objects/unicodeobject.c (CPython 3.15.2): `unicode_encode_locale`
-(:3735-3784), `PyUnicode_EncodeLocale` (:3786-3791), `unicode_decode_locale` (:3961-4000),
+(:3736-3784), `PyUnicode_EncodeLocale` (:3786-3791), `unicode_decode_locale` (:3961-4000),
 `PyUnicode_DecodeLocaleAndSize` (:4002-4008) and `PyUnicode_DecodeLocale` (:4010-4016).
 
 With `current_locale = 1` they reach `_Py_EncodeLocaleEx` / `_Py_DecodeLocaleEx`
@@ -106,7 +106,7 @@ def mbrLoop {σ : Type} (L : Locale σ) (se : Bool) (arg : Bytes) :
 two `PyMem_RawMalloc` calls (:514, :540). -/
 def decodeCurrentLocale {σ : Type} (L : Locale σ) (arg : Bytes) (errors : ErrH) (m1 m2 : Bool) :
     CRes (List Nat) :=
-  match getSurrogateescape errors with                                  -- :497-500
+  match getSurrogateescape errors with                                  -- :497-499
   | none => .unsup
   | some se =>
     let fallback : CRes (List Nat) :=
@@ -177,27 +177,27 @@ structure Oracles where
   /-- `PyBytes_FromString`'s object. -/
   bytes : Bool := true
 
-/-- `unicode_encode_locale(unicode, error_handler, 1)`, :3735-3784. -/
+/-- `unicode_encode_locale(unicode, error_handler, 1)`, :3736-3784. -/
 def unicodeEncodeLocale {σ : Type} (L : Locale σ) (a : Option CArg) (errors : ErrH) (O : Oracles) :
     Py Bytes :=
-  match asWideCharString a true O.wide with                             -- :3740-3743
+  match asWideCharString a true O.wide with                             -- :3740-3744
   | .error e => .error e
   | .ok (buffer, wlen) =>
     let wstr := buffer.takeWhile (· ≠ 0)
-    if wlen.getD 0 ≠ wstr.length then                                   -- :3745-3749
+    if wlen.getD 0 ≠ wstr.length then                                   -- :3746-3750
       .error (.valueError "embedded null character")
     else
-      match encodeCurrentLocale L wstr errors O.m1 with                 -- :3754-3755
-      | .bad pos =>                                                     -- :3759-3768
+      match encodeCurrentLocale L wstr errors O.m1 with                 -- :3755-3756
+      | .bad pos =>                                                     -- :3760-3771
         if !O.exc then .error memoryError
         else
           let units := match a with
             | some (.str o) => o.units
             | _ => []
           .error (encodeError "locale" units pos (pos + 1) "encoding error")
-      | .unsup => .error (.valueError "unsupported error handler")      -- :3770-3772
-      | .mem => .error memoryError                                      -- :3773-3775
-      | .ok str => bytesFromString str O.bytes                          -- :3780-3782
+      | .unsup => .error (.valueError "unsupported error handler")      -- :3772-3774
+      | .mem => .error memoryError                                      -- :3775-3777
+      | .ok str => bytesFromString str O.bytes                          -- :3781-3783
 
 /-- `PyUnicode_EncodeLocale(unicode, errors)`, :3786-3791. -/
 def pyEncodeLocale {σ : Type} (L : Locale σ) (a : Option CArg) (errors : Option (List Nat))
@@ -208,18 +208,18 @@ def pyEncodeLocale {σ : Type} (L : Locale σ) (a : Option CArg) (errors : Optio
 `len + 1` bytes. -/
 def unicodeDecodeLocale {σ : Type} (L : Locale σ) (buf : Bytes) (len : Nat) (errors : ErrH)
     (O : Oracles) : Py Str :=
-  if buf.getD len 0 ≠ 0 ∨ (buf.takeWhile (· ≠ 0)).length ≠ len then    -- :3964-3967
+  if buf.getD len 0 ≠ 0 ∨ (buf.takeWhile (· ≠ 0)).length ≠ len then    -- :3965-3968
     .error (.valueError "embedded null byte")
   else
     let arg := buf.take len
-    match decodeCurrentLocale L arg errors O.m1 O.m2 with               -- :3972-3973
-    | .bad pos =>                                                       -- :3975-3984
+    match decodeCurrentLocale L arg errors O.m1 O.m2 with               -- :3973-3974
+    | .bad pos =>                                                       -- :3976-3987
       if !O.exc then .error memoryError
       else .error (decodeError "locale" arg pos (pos + 1) "decoding error")
-    | .unsup => .error (.valueError "unsupported error handler")        -- :3986-3988
-    | .mem => .error memoryError                                        -- :3989-3991
+    | .unsup => .error (.valueError "unsupported error handler")        -- :3988-3990
+    | .mem => .error memoryError                                        -- :3991-3993
     | .ok ws =>
-      match fromWideChar (some ws) ws.length O.wide with                -- :3996
+      match fromWideChar (some ws) ws.length O.wide with                -- :3997
       | .error e => .error e
       | .ok (t, _) => .ok t
 

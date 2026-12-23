@@ -3044,7 +3044,7 @@ unicodeobj-text-bytes-str-twin	proven	Objects/stringlib/ctype.h
 unicodeobj-text-transform-decimal	proven	Objects/unicodeobject.c	
 unicodeobj-text-bloom-superset	proven	Objects/unicodeobject.c	
 unicodeobj-text-dedent-defined	refuted	Objects/unicodeobject.c	_PyUnicode_Dedent,search_longest_common_leading_whitespace
-unicodeobj-text-dedent-textwrap	refuted	Objects/unicodeobject.c	_PyUnicode_Dedent,search_longest_common_leading_whitespace
+unicodeobj-text-dedent-textwrap	proven	Objects/unicodeobject.c	_PyUnicode_Dedent,search_longest_common_leading_whitespace
 unicodeobj-text-case-tables	proven	Objects/unicodectype.c	gettyperecord,_PyUnicode_ToTitlecase,_PyUnicode_ToUppercase,_PyUnicode_ToLowercase,_PyUnicode_ToLowerFull,_PyUnicode_ToTitleFull,_PyUnicode_ToUpperFull,_PyUnicode_ToFoldedFull,_PyUnicode_IsCased,_PyUnicode_IsXidStart,_PyUnicode_IsXidContinue
 unicodeobj-meth-case-doc	proven	Objects/unicodeobject.c	do_capitalize,do_swapcase,do_title,case_operation,unicode_title_impl,unicode_capitalize_impl,unicode_casefold_impl,unicode_lower_impl,unicode_upper_impl,unicode_swapcase_impl,do_upper,do_lower,do_upper_or_lower,do_casefold,lower_ucs4,handle_capital_sigma,ascii_upper_or_lower
 unicodeobj-meth-findchar-doc	proven	Objects/unicodeobject.c	PyUnicode_FindChar,findchar

@@ -24,7 +24,7 @@ cast to `Py_uhash_t` is the bijection `% 2^64`. The hash function `hb` (`Py_Hash
 `PYTHONHASHSEED`) is any function that never answers -1.
 
 `_PyUnicode_FromId`'s mutexes only order threads; the model is one call at a time.
-`new_size * item_size` (:2096-2098) is undefined behaviour past `PY_SSIZE_T_MAX`; the model folds it
+`new_size * item_size` (:2097-2099) is undefined behaviour past `PY_SSIZE_T_MAX`; the model folds it
 into the realloc oracle, which may refuse any size.
 -/
 
@@ -59,7 +59,7 @@ def hashtableUnicodeCompare (objs : Nat → HObj) (k1 k2 : Option Nat) : Bool :=
 def uhash (h : Int) : Nat := (h % (2 ^ 64 : Int)).toNat
 
 /-- An entry of `INTERNED_STRINGS`: the stored `key_hash` and the key, which is also the value
-(`intern_static`, :14236). -/
+(`intern_static`, :14240). -/
 abbrev HEntry := Int × Nat
 
 /-- The walk of one chain, Python/hashtable.c:144-154. -/
@@ -241,10 +241,10 @@ def keyImmortal (W : IWorld) (k : Str) : Bool :=
   | some i => (W.objs i).state == .immortal
   | none => false
 
-/-- The `PyDict_Next` loop, :241-246. -/
+/-- The `PyDict_Next` loop, :242-247. -/
 def immortalLoop (W : IWorld) : List Str → Nat → Nat
   | [], count => count
-  | k :: ks, count => immortalLoop W ks (if keyImmortal W k then count + 1 else count)  -- :243-245
+  | k :: ks, count => immortalLoop W ks (if keyImmortal W k then count + 1 else count)  -- :244-246
 
 /-- `_PyUnicode_InternedSize_Immortal()`, :230-249. -/
 def internedSizeImmortal (nstatic : Nat) (W : IWorld) (keys : List Str) : Nat :=
@@ -282,9 +282,13 @@ one interning call (`intern_common`, so `sys.intern`, `PyUnicode_InternInPlace`,
 `PyUnicode_InternImmortal`), for every world that fits and every object: the dict's keys afterwards
 are the keys before, plus the text at the end when the call adds a key; the total grows by one
 exactly then, and the immortal count grows by one exactly when the call makes a key immortal (a new
-key interned immortal, or a mortal key promoted), else both stay. Also, for every world, the
-immortal count is the static strings plus the immortal keys, never more than the total. Rejected:
-counting every key as immortal (a `sys.intern` of a new string raises both counts on such a
+key interned immortal, or a mortal key promoted), else both stay. Also, for every world, the total
+is exactly the static strings (`nstatic`, `_Py_hashtable_len(INTERNED_STRINGS)`, :226) plus the
+number of keys of the dict (`PyDict_GET_SIZE`, the length of a duplicate-free list of exactly its
+keys), the immortal count is the static strings plus the immortal keys, so the total exceeds it by
+exactly the number of mortal keys. Rejected: a total of `2 * nstatic + keys`, of
+`nstatic + keys + 1` or of the keys alone (each fails the first conjunct at `nstatic = 1` and an
+empty dict), counting every key as immortal (a `sys.intern` of a new string raises both counts on such a
 function; on 3.15.2 only the total), counting the immortal keys with a stored counter that
 `PyUnicode_InternImmortal`'s promotion does not update, leaving out the static table (the
 difference between the counts is then not the number of mortal keys), counting a promotion as a new
@@ -292,8 +296,11 @@ key. -/
 def InternedSizeSpec : Prop :=
   ∀ (W : IWorld) (keys : List Str) (nstatic : Nat) (s : ObjId) (imm : Bool),
     WOK W → DictDom W keys → s < W.next →
-    (internedSizeImmortal nstatic W keys =
+    (internedSize nstatic keys = nstatic + keys.length ∧
+      internedSizeImmortal nstatic W keys =
         nstatic + (keys.filter (keyImmortal W)).length ∧
+      internedSize nstatic keys =
+        internedSizeImmortal nstatic W keys + (keys.filter (fun k => !keyImmortal W k)).length ∧
       internedSizeImmortal nstatic W keys ≤ internedSize nstatic keys) ∧
     let V := (internCommon W s imm).1
     let keys' := if AddsKey W s then keys ++ [(W.objs s).text] else keys
@@ -349,12 +356,22 @@ theorem count_eq_of (keys : List Str) (P Q : Str → Bool) (t : Str) (hn : keys.
   have := count_change keys P Q t hn ho
   simpa [ht] using this
 
+theorem length_split (p : Str → Bool) : ∀ l : List Str,
+    l.length = (l.filter p).length + (l.filter (fun k => !p k)).length
+  | [] => rfl
+  | k :: ks => by
+    have := length_split p ks
+    cases h : p k <;> simp [List.filter_cons, h] <;> omega
+
 theorem internedSizeSpec_proven : InternedSizeSpec := by
   intro W keys nstatic s imm h hd hlt
-  refine ⟨⟨?_, ?_⟩, ?_⟩
+  refine ⟨⟨rfl, ?_, ?_, ?_⟩, ?_⟩
   · unfold internedSizeImmortal
     rw [immortalLoop_eq]
     simp
+  · unfold internedSizeImmortal internedSize
+    rw [immortalLoop_eq, length_split (keyImmortal W) keys]
+    omega
   · unfold internedSizeImmortal internedSize
     rw [immortalLoop_eq]
     have := List.length_filter_le (keyImmortal W) keys
@@ -608,44 +625,44 @@ structure PyIdent where
   index : Int
   deriving Repr, DecidableEq
 
-/-- `ids->array[index]` when `index < ids->size`, :2075-2076. -/
+/-- `ids->array[index]` when `index < ids->size`, :2080-2081. -/
 def slotOf (T : IdTable) (i : Nat) : Option ObjId := if i < T.size then T.arr i else none
 
-/-- :2061-2074: a negative index takes `next_index`, which is incremented (the second load under
+/-- :2061-2076: a negative index takes `next_index`, which is incremented (the second load under
 the runtime mutex sees the same value with one thread). -/
 def assignIndex (T : IdTable) (id : PyIdent) : IdTable × PyIdent × Nat :=
   if id.index < 0 then                                                  -- :2062, :2068
-    ({ T with next := T.next + 1 }, { id with index := T.next }, T.next)  -- :2070-2072
+    ({ T with next := T.next + 1 }, { id with index := T.next }, T.next)  -- :2071-2073
   else (T, id, id.index.toNat)
 
-/-- :2093-2113: grow the array when `index >= ids->size` (to `max(index * 2, 16)` slots, the new
+/-- :2095-2111: grow the array when `index >= ids->size` (to `max(index * 2, 16)` slots, the new
 ones zeroed, `PyMem_Realloc` as `reallocOk`), then store. `none` is the realloc failure. -/
 def storeId (T : IdTable) (index : Nat) (obj : ObjId) (reallocOk : Bool) : Option IdTable :=
-  if index ≥ T.size then                                                -- :2093
-    if !reallocOk then none                                             -- :2098-2102
+  if index ≥ T.size then                                                -- :2095
+    if !reallocOk then none                                             -- :2100-2104
     else
-      let newSize := max (index * 2) 16                                 -- :2095
-      some { T with size := newSize,                                    -- :2103-2105
-                    arr := fun j => if j = index then some obj          -- :2109
+      let newSize := max (index * 2) 16                                 -- :2097
+      some { T with size := newSize,                                    -- :2105-2107
+                    arr := fun j => if j = index then some obj          -- :2111
                       else if j < T.size then T.arr j else none }
-  else some { T with arr := fun j => if j = index then some obj else T.arr j }  -- :2109
+  else some { T with arr := fun j => if j = index then some obj else T.arr j }  -- :2111
 
 /-- `_PyUnicode_FromId(id)`, :2054-2117: the world, the tables and the identifier afterwards, and
 the result (a borrowed reference) or the exception. -/
 def fromId (W : IWorld) (T : IdTable) (id : PyIdent) (reallocOk : Bool) :
     IWorld × IdTable × PyIdent × Py ObjId :=
-  let (T1, id1, index) := assignIndex T id                              -- :2061-2075
-  match slotOf T1 index with                                            -- :2078-2085
+  let (T1, id1, index) := assignIndex T id                              -- :2061-2076
+  match slotOf T1 index with                                            -- :2079-2086
   | some obj => (W, T1, id1, .ok obj)
   | none =>
-    match utf8Decode id.string .strict with                             -- :2087-2088
-    | .error e => (W, T1, id1, .error e)                                -- :2089-2091
+    match utf8Decode id.string .strict with                             -- :2088-2089
+    | .error e => (W, T1, id1, .error e)                                -- :2090-2092
     | .ok text =>
       let (W2, s) := newStr W text
-      let (W3, obj) := internImmortal W2 s                              -- :2092
+      let (W3, obj) := internImmortal W2 s                              -- :2093
       match storeId T1 index obj reallocOk with
-      | none => (W3, T1, id1, .error memoryError)                       -- :2099-2101
-      | some T2 => (W3, T2, id1, .ok obj)                               -- :2109-2116
+      | none => (W3, T1, id1, .error memoryError)                       -- :2100-2104
+      | some T2 => (W3, T2, id1, .ok obj)                               -- :2111-2116
 
 /-- `_PyUnicode_FromId(id)`, for every world that fits, every table, every identifier (fresh or
 not, any bytes) and both outcomes of `PyMem_Realloc`: a fresh identifier (index -1) takes
