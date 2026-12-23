@@ -1060,7 +1060,7 @@ theorem dictStoreBody_proven : DictStoreBody := by
       simp [dictInsertAt, putDict, setObj, dictReplaced]
 
 /-- `PyDict_Contains` (`dict_contains`, `Objects/dictobject.c:5235-5256`, with
-`_PyDict_Contains_KnownHash`, `:5271-5291`) on a dict, frozendict or instance of a subclass of either,
+`_PyDict_Contains_KnownHash`, `:5271-5292`) on a dict, frozendict or instance of a subclass of either,
 for every object model: `hash(key)` first, its exact `TypeError` reformatted naming a dict or
 frozendict key and any other exception re-raised; then the lookup in the storage as `hash()` left
 it: false with no entry of that hash, true when the first entry with the hash holds the key itself.

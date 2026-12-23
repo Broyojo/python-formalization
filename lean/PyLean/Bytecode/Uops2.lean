@@ -677,7 +677,7 @@ def CONTAINS_OP_SET (e : Env) : M Unit := do _GUARD_TOS_ANY_SET; _CONTAINS_OP_SE
 /-- `PyDict_Contains(op, key)` (`Objects/dictobject.c:5247-5256`) on what passed `PyAnyDict_Check`,
 i.e. `dict_contains` (`:5235-5244`): `_PyObject_HashFast(key)`, a failure through
 `dict_unhashable_type(op, key)` (`:5239-5240`, whose message names a frozendict for one), then
-`_PyDict_Contains_KnownHash` (`:5271-5291`): the lookup, whose error is the result (`:5283-5284`),
+`_PyDict_Contains_KnownHash` (`:5271-5292`): the lookup, whose error is the result (`:5283-5284`),
 found exactly when it gives a value (`:5285-5290`). -/
 def anyDictContains (om : ObjModel) (ctx : Ctx) (op key : Val) : RM Bool := do
   let (st, frozen) ← anyDictStorage op
