@@ -3233,6 +3233,17 @@ unicodeobj-sr-fromordinal-exact	proven	Objects/unicodeobject.c	PyUnicode_FromOrd
 unicodeobj-sr-getlength-exact	proven	Objects/unicodeobject.c	PyUnicode_GetLength
 unicodeobj-sr-readchar-exact	proven	Objects/unicodeobject.c	PyUnicode_ReadChar
 unicodeobj-sr-writechar-exact	proven	Objects/unicodeobject.c	PyUnicode_WriteChar,unicode_check_modifiable,_PyUnicode_IsModifiable
+unicodeobj-enc-normalize	proven	Objects/unicodeobject.c	_Py_normalize_encoding
+unicodeobj-enc-check	proven	Objects/unicodeobject.c	unicode_check_encoding_errors
+unicodeobj-enc-decode	proven	Objects/unicodeobject.c	PyUnicode_Decode,_Py_normalize_encoding
+unicodeobj-enc-from-encoded	proven	Objects/unicodeobject.c	PyUnicode_FromEncodedObject
+unicodeobj-enc-as-encoded-string	proven	Objects/unicodeobject.c	PyUnicode_AsEncodedString,_Py_normalize_encoding
+unicodeobj-enc-str-encode	proven	Objects/unicodeobject.c	unicode_encode_impl
+unicodeobj-enc-as-coded-object	proven	Objects/unicodeobject.c	PyUnicode_AsEncodedObject,PyUnicode_AsDecodedObject
+unicodeobj-enc-as-encoded-unicode	proven	Objects/unicodeobject.c	PyUnicode_AsEncodedUnicode
+unicodeobj-enc-as-decoded-unicode	proven	Objects/unicodeobject.c	PyUnicode_AsDecodedUnicode
+unicodeobj-enc-as-decoded-unicode-message	refuted	Objects/unicodeobject.c	PyUnicode_AsDecodedUnicode
+unicodeobj-enc-fast-is-registry	proven	Objects/unicodeobject.c	PyUnicode_Decode,PyUnicode_AsEncodedString,_Py_normalize_encoding
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked

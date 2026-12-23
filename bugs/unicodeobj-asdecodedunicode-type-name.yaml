@@ -1,0 +1,60 @@
+id: unicodeobj-asdecodedunicode-type-name
+title: "PyUnicode_AsDecodedUnicode's TypeError names the argument's type, so it reads \"decoder returned 'str' instead of 'str'\""
+priority: P5
+kind: wrong-message
+module: unicodeobject
+files: [Objects/unicodeobject.c]
+functions: ["PyUnicode_AsDecodedUnicode"]
+summary: |
+  PyUnicode_AsDecodedUnicode refuses a decoder result that is not a str with
+  TypeError("'%.400s' decoder returned '%.400s' instead of 'str'; ..."), but the second %.400s is
+  Py_TYPE(unicode)->tp_name, the type of its own argument, which it has just checked is a str. The
+  same message in PyUnicode_Decode and in PyUnicode_AsEncodedUnicode formats Py_TYPE(v), the result.
+  A decoder returning bytes therefore gives "decoder returned 'str' instead of 'str'".
+likelihood: |
+  Very low. The function was deprecated in 3.6 and removed from the headers in 3.15 (gh-133612); it
+  stays exported for the stable ABI (Misc/stable_abi.toml, PC/python3dll.c), so only old binary
+  extensions reach it, and only with a codec whose decoder takes a str and returns a non-str.
+maybe_intended: |
+  No: a copy-paste slip (the encoder twin below it names v). It only matters if the ABI-only
+  functions are kept; worth mentioning only alongside other findings.
+reproducer: |
+  import codecs, ctypes
+  def search(name):
+      if name == 'uo-asdec':
+          return codecs.CodecInfo(lambda s, e='strict': (b'x', 0), lambda s, e='strict': (b'b', 0), name=name)
+  codecs.register(search)
+  f = ctypes.pythonapi.PyUnicode_AsDecodedUnicode
+  f.restype, f.argtypes = ctypes.py_object, [ctypes.py_object, ctypes.c_char_p, ctypes.c_char_p]
+  try:
+      f('abc', b'uo-asdec', None)
+      msg = None
+  except TypeError as e:
+      msg = str(e)
+  print(msg)
+  if msg is not None and msg.startswith("'uo-asdec' decoder returned 'str' instead of 'str'"):
+      print('REPRODUCED unicodeobj-asdecodedunicode-type-name')
+expected: |
+  TypeError: 'uo-asdec' decoder returned 'bytes' instead of 'str'; use codecs.decode() to decode to arbitrary types
+observed: |
+  TypeError: 'uo-asdec' decoder returned 'str' instead of 'str'; use codecs.decode() to decode to arbitrary types
+tested: "REPRODUCED on python3 3.15.2 and on main (3.16.0a2+dev, ~/pf/vendor/cpython-main/python.exe on the pod)"
+promised_by: |
+  Internal consistency: the same message in PyUnicode_Decode (unicodeobject.c:3643-3647) and
+  PyUnicode_AsEncodedUnicode (:3947-3951) names the result's type.
+cause: |
+  Objects/unicodeobject.c:3696-3700 passes Py_TYPE(unicode)->tp_name (:3700) instead of
+  Py_TYPE(v)->tp_name.
+possible_fix: |
+  Format Py_TYPE(v)->tp_name at :3700, as :3951 does.
+lean: |
+  Refuted by asDecodedUnicodeNamesResult_refuted (lean/PyLean/UnicodeObj/EncApiProps.lean); the
+  function's behaviour, message included, is asDecodedUnicodeSpec_proven.
+duplicates:
+  issues:
+    - {number: 132798, state: closed, relation: related, reason: "scheduled the removal of the four functions; not this message"}
+    - {number: 72612, state: closed, relation: related, reason: "PyUnicode_AsDecodedObject return type (2016); not this message"}
+  queries: ["PyUnicode_AsDecodedUnicode", "AsDecodedUnicode tp_name", "decoder returned instead of str unicode type",
+            "PyUnicode_AsDecodedUnicode error message type", "decoder returned instead of str",
+            "Py_TYPE unicode tp_name decoder returned", "AsDecodedUnicode wrong type", "prs: AsDecodedUnicode"]
+  bugforge: "no match in vendor/bugforge-results/README.md"

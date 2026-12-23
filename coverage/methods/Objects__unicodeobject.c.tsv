@@ -20,7 +20,7 @@ Objects/unicodeobject.c	323	364	init_global_interned_strings	init_global_interne
 Objects/unicodeobject.c	366	372	clear_global_interned_strings	static void clear_global_interned_strings(void)	excluded		internal-bootstrap: interpreter start-up or shutdown of the unicode state
 Objects/unicodeobject.c	469	493	_Py_GetErrorHandler	_Py_GetErrorHandler(const char *errors)	todo		
 Objects/unicodeobject.c	497	521	get_error_handler_wide	get_error_handler_wide(const wchar_t *errors)	todo		
-Objects/unicodeobject.c	525	584	unicode_check_encoding_errors	unicode_check_encoding_errors(const char *encoding, const char *errors)	todo		
+Objects/unicodeobject.c	525	584	unicode_check_encoding_errors	unicode_check_encoding_errors(const char *encoding, const char *errors)	todo		awaiting re-review: unicodeobj-enc-check
 Objects/unicodeobject.c	588	715	_PyUnicode_CheckConsistency	_PyUnicode_CheckConsistency(PyObject *op, int check_content)	excluded		test-support: debug-build consistency or dump helper
 Objects/unicodeobject.c	718	746	_PyUnicode_Result	_PyUnicode_Result(PyObject *unicode)	modelled	unicodeobj-writer-finish-canonical,unicodeobj-writer-finish-one-byte	
 Objects/unicodeobject.c	750	758	unicode_result_unchanged	unicode_result_unchanged(PyObject *unicode)	modelled	unicodeobj-rtx-str-exact	
@@ -89,17 +89,17 @@ Objects/unicodeobject.c	3388	3407	_PyUnicode_WideCharString_Converter	_PyUnicode
 Objects/unicodeobject.c	3410	3433	_PyUnicode_WideCharString_Opt_Converter	_PyUnicode_WideCharString_Opt_Converter(PyObject *obj, void *ptr)	todo		
 Objects/unicodeobject.c	3436	3445	PyUnicode_FromOrdinal	PyUnicode_FromOrdinal(int ordinal)	modelled	unicodeobj-sr-fromordinal-exact	
 Objects/unicodeobject.c	3448	3464	PyUnicode_FromObject	PyUnicode_FromObject(PyObject *obj)	todo		
-Objects/unicodeobject.c	3467	3517	PyUnicode_FromEncodedObject	PyUnicode_FromEncodedObject(PyObject *obj, const char *encoding, const char *errors)	todo		
-Objects/unicodeobject.c	3523	3567	_Py_normalize_encoding	_Py_normalize_encoding(const char *encoding, char *lower, size_t lower_len, int to_lower)	todo		changed-in-3.15:
-Objects/unicodeobject.c	3570	3657	PyUnicode_Decode	PyUnicode_Decode(const char *s, Py_ssize_t size, const char *encoding, const char *errors)	todo		changed-in-3.15:
-Objects/unicodeobject.c	3659	3674	PyUnicode_AsDecodedObject	PyAPI_FUNC(PyObject *) PyUnicode_AsDecodedObject(PyObject *unicode, const char *encoding, const char *errors)	todo		changed-in-3.15:
-Objects/unicodeobject.c	3676	3708	PyUnicode_AsDecodedUnicode	PyAPI_FUNC(PyObject *) PyUnicode_AsDecodedUnicode(PyObject *unicode, const char *encoding, const char *errors)	todo		changed-in-3.15:
-Objects/unicodeobject.c	3710	3733	PyUnicode_AsEncodedObject	PyAPI_FUNC(PyObject *) PyUnicode_AsEncodedObject(PyObject *unicode, const char *encoding, const char *errors)	todo		changed-in-3.15:
+Objects/unicodeobject.c	3467	3517	PyUnicode_FromEncodedObject	PyUnicode_FromEncodedObject(PyObject *obj, const char *encoding, const char *errors)	todo		awaiting re-review: unicodeobj-enc-from-encoded
+Objects/unicodeobject.c	3523	3567	_Py_normalize_encoding	_Py_normalize_encoding(const char *encoding, char *lower, size_t lower_len, int to_lower)	todo		awaiting re-review: unicodeobj-enc-normalize, unicodeobj-enc-decode, unicodeobj-enc-as-encoded-string, unicodeobj-enc-fast-is-registry
+Objects/unicodeobject.c	3570	3657	PyUnicode_Decode	PyUnicode_Decode(const char *s, Py_ssize_t size, const char *encoding, const char *errors)	todo		awaiting re-review: unicodeobj-enc-decode, unicodeobj-enc-fast-is-registry
+Objects/unicodeobject.c	3659	3674	PyUnicode_AsDecodedObject	PyAPI_FUNC(PyObject *) PyUnicode_AsDecodedObject(PyObject *unicode, const char *encoding, const char *errors)	todo		awaiting re-review: unicodeobj-enc-as-coded-object
+Objects/unicodeobject.c	3676	3708	PyUnicode_AsDecodedUnicode	PyAPI_FUNC(PyObject *) PyUnicode_AsDecodedUnicode(PyObject *unicode, const char *encoding, const char *errors)	todo		awaiting re-review: unicodeobj-enc-as-decoded-unicode, unicodeobj-enc-as-decoded-unicode-message (refuted)
+Objects/unicodeobject.c	3710	3733	PyUnicode_AsEncodedObject	PyAPI_FUNC(PyObject *) PyUnicode_AsEncodedObject(PyObject *unicode, const char *encoding, const char *errors)	todo		awaiting re-review: unicodeobj-enc-as-coded-object
 Objects/unicodeobject.c	3737	3784	unicode_encode_locale	unicode_encode_locale(PyObject *unicode, _Py_error_handler error_handler, int current_locale)	todo		
 Objects/unicodeobject.c	3787	3791	PyUnicode_EncodeLocale	PyUnicode_EncodeLocale(PyObject *unicode, const char *errors)	todo		
 Objects/unicodeobject.c	3794	3825	PyUnicode_EncodeFSDefault	PyUnicode_EncodeFSDefault(PyObject *unicode)	todo		
-Objects/unicodeobject.c	3828	3925	PyUnicode_AsEncodedString	PyUnicode_AsEncodedString(PyObject *unicode, const char *encoding, const char *errors)	todo		changed-in-3.15:
-Objects/unicodeobject.c	3927	3959	PyUnicode_AsEncodedUnicode	PyAPI_FUNC(PyObject *) PyUnicode_AsEncodedUnicode(PyObject *unicode, const char *encoding, const char *errors)	todo		changed-in-3.15:
+Objects/unicodeobject.c	3828	3925	PyUnicode_AsEncodedString	PyUnicode_AsEncodedString(PyObject *unicode, const char *encoding, const char *errors)	todo		awaiting re-review: unicodeobj-enc-as-encoded-string, unicodeobj-enc-fast-is-registry
+Objects/unicodeobject.c	3927	3959	PyUnicode_AsEncodedUnicode	PyAPI_FUNC(PyObject *) PyUnicode_AsEncodedUnicode(PyObject *unicode, const char *encoding, const char *errors)	todo		awaiting re-review: unicodeobj-enc-as-encoded-unicode
 Objects/unicodeobject.c	3962	4000	unicode_decode_locale	unicode_decode_locale(const char *str, Py_ssize_t len, _Py_error_handler errors, int current_locale)	todo		
 Objects/unicodeobject.c	4003	4008	PyUnicode_DecodeLocaleAndSize	PyUnicode_DecodeLocaleAndSize(const char *str, Py_ssize_t len, const char *errors)	todo		
 Objects/unicodeobject.c	4011	4016	PyUnicode_DecodeLocale	PyUnicode_DecodeLocale(const char *str, const char *errors)	todo		
@@ -251,7 +251,7 @@ Objects/unicodeobject.c	11359	11405	PyUnicode_Concat	PyUnicode_Concat(PyObject *
 Objects/unicodeobject.c	11408	11482	PyUnicode_Append	PyUnicode_Append(PyObject **p_left, PyObject *right)	modelled	unicodeobj-cat-append-exact	
 Objects/unicodeobject.c	11485	11489	PyUnicode_AppendAndDel	PyUnicode_AppendAndDel(PyObject **pleft, PyObject *right)	modelled	unicodeobj-cat-append-exact	
 Objects/unicodeobject.c	11509	11574	unicode_count_impl	unicode_count_impl(PyObject *str, PyObject *substr, Py_ssize_t start, Py_ssize_t end) /*[clinic end generated code: output=8fcc3aef0b18edbf input=c9209e05438cc352]*/	modelled	unicodeobj-srch-count-impl-exact	
-Objects/unicodeobject.c	11592	11596	unicode_encode_impl	unicode_encode_impl(PyObject *self, const char *encoding, const char *errors) /*[clinic end generated code: output=bf78b6e2a9470e3c input=b85a9645cb33b729]*/	todo		
+Objects/unicodeobject.c	11592	11596	unicode_encode_impl	unicode_encode_impl(PyObject *self, const char *encoding, const char *errors) /*[clinic end generated code: output=bf78b6e2a9470e3c input=b85a9645cb33b729]*/	todo		awaiting re-review: unicodeobj-enc-str-encode
 Objects/unicodeobject.c	11609	11682	unicode_expandtabs_impl	unicode_expandtabs_impl(PyObject *self, int tabsize) /*[clinic end generated code: output=3457c5dcee26928f input=8a01914034af4c85]*/	modelled	unicodeobj-rtx-expandtabs-doc	
 Objects/unicodeobject.c	11695	11704	unicode_find_impl	unicode_find_impl(PyObject *str, PyObject *substr, Py_ssize_t start, Py_ssize_t end) /*[clinic end generated code: output=51dbe6255712e278 input=f57e93c59d1ee927]*/	modelled	unicodeobj-srch-find-impl-exact	
 Objects/unicodeobject.c	11707	11725	unicode_getitem	unicode_getitem(PyObject *self, Py_ssize_t index)	modelled	unicodeobj-sr-subscript-exact,unicodeobj-meth-index-doc	
