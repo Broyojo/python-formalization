@@ -400,6 +400,24 @@ theorem getPointerExact_proven : GetPointerExact := by
 
 /-! ## `PyBuffer_FromContiguous` -/
 
+/-- The `Py_buffer` invariants of `Doc/c-api/buffer.rst` that `PyBuffer_FromContiguous` reads,
+all type invariants of a view an exporter filled in:
+* `0 ≤ ndim`: "the number of dimensions" (buffer.rst:159-161);
+* `0 ≤ len`: "`product(shape) * itemsize`", the length of the memory block or of its contiguous
+  copy (buffer.rst:117-122);
+* `0 < itemsize`: "Item size in bytes of a single element" (buffer.rst:133-136), by which
+  `verify_structure`, the doc's validity check, divides (`offset % itemsize`, buffer.rst:388-399);
+* `shape`, `strides` and `suboffsets`, when not `NULL`, are arrays "of length `ndim`"
+  (buffer.rst:167-170, :180-184, :192-194);
+* `strides` not `NULL` implies `shape` not `NULL`: no request type of the table gives strides
+  without shape (buffer.rst:289-299). -/
+def FromContViewInv (v : View) : Prop :=
+  0 ≤ v.ndim ∧ 0 ≤ v.len ∧ 0 < v.itemsize ∧
+  (∀ xs, v.read v.shape = some xs → xs.length = v.ndim.toNat) ∧
+  (∀ xs, v.read v.strides = some xs → xs.length = v.ndim.toNat) ∧
+  (∀ xs, v.read v.suboffsets = some xs → xs.length = v.ndim.toNat) ∧
+  (v.strides ≠ .null → v.shape ≠ .null)
+
 /-- **`PyBuffer_FromContiguous`, every branch.** `len` is first cut to `view->len`. A view
 contiguous in `order` (`PyBuffer_IsContiguous`; never one with suboffsets) gets one `memcpy` of
 `len` bytes at `buf`. Otherwise, the index array failing to allocate is the `MemoryError`, and
@@ -408,15 +426,32 @@ odometer exactly for `'F'` and the C odometer for every other `order` (`'A'` and
 included); each step copies `itemsize` bytes from the current source offset to
 `PyBuffer_GetPointer` of the current index, on the memory as the earlier copies left it, and only
 then steps the index and the source, so the `k`-th copy takes source offset `k * itemsize`.
-`Objects/abstract.c:627-677`. -/
+`Objects/abstract.c:627-677`.
+
+Hypotheses, and nothing else:
+* `FromContViewInv v`: the documented `Py_buffer` type invariants (see there);
+* `0 ≤ len` and `len ≤ src.length`: documented precondition, "Copy contiguous *len* bytes from
+  *buf*" (buffer.rst:507), so `buf` holds `len` bytes.
+
+`order` is not restricted (buffer.rst:508-509 lists `'C'`, `'F'`, `'A'`), since every `order`
+is defined in C.
+
+The loop conjunct also requires `strides` not `NULL` (or `ndim = 0`). This is **not** a
+precondition: it is the one case of documented inputs where C has no outcome to state. A view
+with `strides` `NULL` is C-contiguous by buffer.rst:372-373, so it reaches the loop only for
+`'F'` (or an invalid order) with two dimensions above 1, and there `PyBuffer_GetPointer` reads
+`view->strides[i]` through `NULL` (`Objects/abstract.c:550`; SIGSEGV on 3.15.2 for a
+`PyBUF_ND`-shaped 2x2 view and `'F'`). The last conjunct puts that case on record: such a view
+satisfies every invariant, `strides` is `NULL`, `ndim ≠ 0`, and it is not Fortran-contiguous. -/
 def FromContiguousExact : Prop :=
-  ∀ (oom : Bool) (v : View) (src : List Nat) (len : Int) (order : Char) (m : Mem),
+  (∀ (oom : Bool) (v : View) (src : List Nat) (len : Int) (order : Char) (m : Mem),
+    FromContViewInv v → 0 ≤ len → len ≤ src.length →
     let len' := if len > v.len then v.len else len
     (isContiguous v.toBufView order = true →
       fromContiguous oom v src len order m = .ok (memcpy m v.buf (src.take len'.toNat))) ∧
     (isContiguous v.toBufView order = false → oom = true →
       fromContiguous oom v src len order m = .error (.named "MemoryError" "")) ∧
-    (isContiguous v.toBufView order = false → oom = false →
+    (isContiguous v.toBufView order = false → oom = false → (v.strides ≠ .null ∨ v.ndim = 0) →
       fromContiguous oom v src len order m =
         .ok (fromContLoop v src (if order = 'F' then addOneF else addOneC)
           (len'.tdiv v.itemsize).toNat (List.replicate v.ndim.toNat 0) 0 m)) ∧
@@ -427,15 +462,23 @@ def FromContiguousExact : Prop :=
       fromContLoop v src addone (n + 1) idx off m =
         fromContLoop v src addone n
           (addone idx (((v.read v.shape).getD []).take v.ndim.toNat)) (off + v.itemsize.toNat)
-          (memcpy m (getPointerC (readPtr m) v idx) ((src.drop off).take v.itemsize.toNat)))
+          (memcpy m (getPointerC (readPtr m) v idx) ((src.drop off).take v.itemsize.toNat)))) ∧
+  (∃ v : View, FromContViewInv v ∧ v.strides = .null ∧ v.ndim ≠ 0 ∧
+    isContiguous v.toBufView 'F' = false)
 
 theorem fromContiguousExact_proven : FromContiguousExact := by
-  intro oom v src len order m
-  refine ⟨fun h => by simp [fromContiguous, h], fun h ho => by simp [fromContiguous, h, ho],
-    fun h ho => ?_, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
-  by_cases hF : order = 'F'
-  · subst hF; simp [fromContiguous, h, ho]
-  · simp [fromContiguous, h, ho, hF]
+  refine ⟨fun oom v src len order m _ _ _ => ?_, ?_⟩
+  · refine ⟨fun h => by simp [fromContiguous, h], fun h ho => by simp [fromContiguous, h, ho],
+      fun h ho _ => ?_, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
+    by_cases hF : order = 'F'
+    · subst hF; simp [fromContiguous, h, ho]
+    · simp [fromContiguous, h, ho, hF]
+  · refine ⟨{ len := 4, itemsize := 1, ndim := 2, shape := .arr [2, 2] }, ?_, rfl, by decide,
+      by decide⟩
+    refine ⟨by decide, by decide, by decide, ?_, ?_, ?_, fun h => absurd rfl h⟩
+    · intro xs h; simp [View.read] at h; subst h; rfl
+    · intro xs h; simp [View.read] at h
+    · intro xs h; simp [View.read] at h
 
 /-- The loop's indices: the zero index, stepped by the odometer `k` times. -/
 def odoIter (addone : List Int → List Int → List Int) (shape : List Int) : Nat → List Int → List Int

@@ -27,7 +27,10 @@ every flag, `PyObject_AsWriteBuffer`, `PyBuffer_Release`, `_PyBuffer_ReleaseInIn
   the `oom` argument, which raises `MemoryError`.
 * Undefined behaviour is a precondition, never an outcome: reading `strides`, `shape`,
   `suboffsets` or `indices` past `ndim`, a negative `len`, an `itemsize` of 0 in the element
-  loop, and a `NULL` view in `PyBuffer_Release`. The theorems state these as hypotheses.
+  loop, and a `NULL` view in `PyBuffer_Release`. The theorems state these as hypotheses, as the
+  documented invariants that exclude them. `PyBuffer_FromContiguous` reads a `NULL` `strides` on
+  documented inputs (`'F'` on a `PyBUF_ND` view); that case is excluded from its loop conjunct and
+  shown reachable, not assumed away.
 -/
 
 namespace PyLean.TypeObj.BufC
