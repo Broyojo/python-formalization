@@ -299,6 +299,16 @@ def typeVersionOf (v : Val) : BM Nat := do
     | _ => pure 0
   | _ => pure 0
 
+/-- `((PyTypeObject *)t)->tp_version_tag` of a type object `t`: a class's version; a builtin type
+object, an immediate (`Val.cls`), reads as `0`, the convention of `typeVersionOf`. -/
+def tpVersionTag (t : Val) : BM Nat := do
+  match t with
+  | .ref a =>
+    match ← (getObj a : RM Obj) with
+    | .cls c => pure c.version
+    | _ => pure 0
+  | _ => pure 0
+
 /-- The version stored in the inline cache at position `i`. -/
 def cacheNat (e : Env) (i : Nat) : Nat :=
   match e.cache[i]? with
@@ -1725,6 +1735,41 @@ def _UNPACK_SEQUENCE_TUPLE (e : Env) : M Unit := stk 1 e.oparg fun
   | _ => fault "not a tuple"
 /-- `:2099-2100`. -/
 def UNPACK_SEQUENCE_TUPLE (e : Env) : M Unit := do _GUARD_TOS_TUPLE; _UNPACK_SEQUENCE_TUPLE e
+/-- `:2080-2087`, a tier-2 uop the optimizer puts in place of `_UNPACK_SEQUENCE_TWO_TUPLE` when the
+operand is a uniquely referenced tuple it knows to have two items (`Python/optimizer_bytecodes.c:
+2133-2139`): no check; item 0 on top, item 1 below (`(seq -- val1, val0)`); the tuple's references
+are stolen and the tuple itself freed (`_PyStolenTuple_Free`). Anything but a 2-tuple is undefined
+behaviour, which the optimizer never produces. -/
+def _UNPACK_SEQUENCE_UNIQUE_TWO_TUPLE : M Unit := stk 1 2 fun
+  | [.ref a] => do
+    match ← (getObj a : RM Obj) with
+    | .tuple items =>
+      if items.size = 2 then pure [items.getD 1 .null, items.getD 0 .null]
+      else fault "not a 2-tuple"
+    | _ => fault "not a tuple"
+  | _ => fault "not a tuple"
+/-- `:2089-2097`, as `_UNPACK_SEQUENCE_UNIQUE_TWO_TUPLE` for a tuple of three items, which the
+optimizer emits for `_UNPACK_SEQUENCE_TUPLE` (`Python/optimizer_bytecodes.c:2141-2143`):
+`(seq -- val2, val1, val0)`, item 0 on top. -/
+def _UNPACK_SEQUENCE_UNIQUE_THREE_TUPLE : M Unit := stk 1 3 fun
+  | [.ref a] => do
+    match ← (getObj a : RM Obj) with
+    | .tuple items =>
+      if items.size = 3 then pure [items.getD 2 .null, items.getD 1 .null, items.getD 0 .null]
+      else fault "not a 3-tuple"
+    | _ => fault "not a tuple"
+  | _ => fault "not a tuple"
+/-- `:2114-2126`, as `_UNPACK_SEQUENCE_UNIQUE_TWO_TUPLE` for a tuple of `oparg` items
+(`Python/optimizer_bytecodes.c:2144-2146`; exactness, size and uniqueness are `assert`ed, `:2116-2118`): the
+loop of `:2121-2123` writes item `oparg - 1` first (lowest), item 0 last (on top). -/
+def _UNPACK_SEQUENCE_UNIQUE_TUPLE (e : Env) : M Unit := stk 1 e.oparg fun
+  | [.ref a] => do
+    match ← (getObj a : RM Obj) with
+    | .tuple items =>
+      if items.size = e.oparg then pure items.toList.reverse
+      else fault "tuple size is not oparg"
+    | _ => fault "not a tuple"
+  | _ => fault "not a tuple"
 /-- `:2131-2146`. -/
 def _UNPACK_SEQUENCE_LIST (e : Env) : M Unit := stk 1 e.oparg fun
   | [.ref a] => do

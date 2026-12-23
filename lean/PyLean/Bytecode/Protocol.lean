@@ -403,7 +403,14 @@ def getAttrImpl (o : Val) (name : String) : RM Val := do
       match name with
       | "__name__" => return .str f.name
       | "__qualname__" => return .str f.qualname
-      | "__module__" => return .str "__main__"
+      -- `func_get_module`, `func_get_doc`, `function___annotate___get_impl`
+      -- (`Objects/funcobject.c:789-797`, :764-772, :917-924) and the `T_OBJECT` members
+      -- `__closure__`, `__builtins__` (:630-632): `NULL` reads as `None`
+      | "__module__" => return (if f.module == .null then .none else f.module)
+      | "__doc__" => return (if f.doc == .null then .none else f.doc)
+      | "__annotate__" => return (if f.annotate == .null then .none else f.annotate)
+      | "__closure__" => return (if f.closure == .null then .none else f.closure)
+      | "__builtins__" => return (if f.builtins == .null then .none else f.builtins)
       -- `func_get_defaults` / `func_get_kwdefaults` (`Objects/funcobject.c:814-825`, :861-872):
       -- `NULL` reads as `None`, else the stored object itself
       | "__defaults__" => return (if f.defaults == .null then .none else f.defaults)
@@ -473,7 +480,7 @@ def getAttrImpl (o : Val) (name : String) : RM Val := do
       | "step" => return st
       | _ => pure ()
     | .super tp obj objType =>
-      if name != "__class__" then
+      if name != "__class__" && obj != .null then
         let (v, _) ← om.superLookup ctx tp obj name false
         return v
       let _ := objType

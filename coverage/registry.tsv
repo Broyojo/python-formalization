@@ -4153,6 +4153,19 @@ bytecode-contains-set-body	proven	Python/bytecodes.c	opcode:_CONTAINS_OP_SET,opc
 bytecode-subscr-list-slice	proven	Python/bytecodes.c	opcode:BINARY_OP_SUBSCR_LIST_SLICE,opcode:_BINARY_OP_SUBSCR_LIST_SLICE
 bytecode-subscr-list-slice-ops	proven	Python/bytecodes.c	opcode:BINARY_OP_SUBSCR_LIST_SLICE,opcode:_BINARY_OP_SUBSCR_LIST_SLICE
 bytecode-dictset-generic-slots	proven	Python/bytecodes.c	
+bytecode-load-build-class	proven	Python/bytecodes.c	opcode:LOAD_BUILD_CLASS
+bytecode-setup-annotations	proven	Python/bytecodes.c	opcode:SETUP_ANNOTATIONS
+bytecode-load-from-dict-or-deref	proven	Python/bytecodes.c	opcode:LOAD_FROM_DICT_OR_DEREF
+bytecode-make-function	proven	Python/bytecodes.c	opcode:_MAKE_FUNCTION,opcode:MAKE_FUNCTION
+bytecode-set-function-attribute	proven	Python/bytecodes.c	opcode:SET_FUNCTION_ATTRIBUTE
+bytecode-exit-init-check	proven	Python/bytecodes.c	opcode:EXIT_INIT_CHECK
+bytecode-unpack-unique	proven	Python/bytecodes.c	opcode:_UNPACK_SEQUENCE_UNIQUE_TWO_TUPLE,opcode:_UNPACK_SEQUENCE_UNIQUE_THREE_TUPLE,opcode:_UNPACK_SEQUENCE_UNIQUE_TUPLE
+bytecode-load-super-attr	proven	Python/bytecodes.c	opcode:_LOAD_SUPER_ATTR,opcode:LOAD_SUPER_ATTR
+bytecode-load-super-attr-attr	proven	Python/bytecodes.c	opcode:LOAD_SUPER_ATTR_ATTR
+bytecode-load-super-attr-method	proven	Python/bytecodes.c	opcode:LOAD_SUPER_ATTR_METHOD,opcode:_GUARD_LOAD_SUPER_ATTR_METHOD,opcode:_LOAD_SUPER_ATTR_METHOD
+bytecode-call-non-py	proven	Python/bytecodes.c	opcode:_CHECK_IS_NOT_PY_CALLABLE,opcode:_CALL_NON_PY_GENERAL,opcode:CALL_NON_PY_GENERAL
+bytecode-call-kw-non-py	proven	Python/bytecodes.c	opcode:_CHECK_IS_NOT_PY_CALLABLE_KW,opcode:_CALL_KW_NON_PY,opcode:CALL_KW_NON_PY
+bytecode-call-ex-non-py	proven	Python/bytecodes.c	opcode:_CHECK_IS_NOT_PY_CALLABLE_EX,opcode:_CALL_FUNCTION_EX_NON_PY_GENERAL,opcode:CALL_EX_NON_PY_GENERAL
 pygrammar-lex-stacks	proven	Parser/lexer/lexer.c	
 pygrammar-lex-accepts-valid	open	Parser/lexer/lexer.c	
 pygrammar-lex-debug-text	open	Parser/lexer/lexer.c	

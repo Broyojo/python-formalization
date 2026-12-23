@@ -23,6 +23,8 @@ import PyLean.Bytecode.SpecBuild
 import PyLean.Bytecode.SpecMisc
 import PyLean.Bytecode.SpecCall
 import PyLean.Bytecode.SpecCallGeneric
+import PyLean.Bytecode.SpecClassFunc
+import PyLean.Bytecode.SpecSuperCall
 import PyLean.Bytecode.SpecLoadAttr
 import PyLean.Bytecode.AttrRecursion
 import PyLean.Bytecode.SpecImport
@@ -1209,7 +1211,85 @@ def entries : List Entry := GenObj.entries ++ [
     statement := "The builtin object model's generic slots call the bodies the fast paths call, for every inner model: [] on an exact dict or frozendict is _PyDict_Subscript and in is dict_contains, container[k] = v on an exact dict is _PyDict_SetItem_Take2, in on a set or frozenset is _PySet_Contains, and [] on an exact list with a slice is _PyList_SliceSubscript."
     source := "Objects/dictobject.c:3805-3809, :8318-8321; Objects/setobject.c; Objects/listobject.c:3724-3726"
     status := .proven, prop := ``GenericSlotsShareBodies, thm := some ``genericSlotsShareBodies_proven
-    notes := "With the slot hypotheses of bytecode-subscr-dict, bytecode-store-subscr-dict, bytecode-contains-dictset and bytecode-subscr-list-slice-ops, this makes each fast path equal to its generic instruction up to the object model's fuel layer." }
+    notes := "With the slot hypotheses of bytecode-subscr-dict, bytecode-store-subscr-dict, bytecode-contains-dictset and bytecode-subscr-list-slice-ops, this makes each fast path equal to its generic instruction up to the object model's fuel layer." },
+  { id := "bytecode-load-build-class", pyFile := "Python/bytecodes.c"
+    pyFns := [op "LOAD_BUILD_CLASS"]
+    statement := "For every object model and every builtins mapping: LOAD_BUILD_CLASS asks the frame's builtins for '__build_class__' with _PyMapping_GetOptionalItem2 (a storage lookup on an exact dict or frozendict; __getitem__ on anything else, a KeyError meaning absent, so a dict subclass's __missing__ runs), propagates that error with the stack unchanged, raises NameError('__build_class__ not found') when absent, and pushes the value found."
+    source := "Python/bytecodes.c:1986-1996; PyMapping_GetOptionalItem, Objects/abstract.c"
+    status := .proven, prop := ``LoadBuildClassFull, thm := some ``loadBuildClassFull_proven
+    notes := "SMOKE on python3 3.15.2 (exec with a builtins mapping): {} gives NameError '__build_class__ not found'; a mapping whose __getitem__ raises ValueError propagates it; KeyError gives the NameError; a dict subclass's __missing__ is called; a custom __build_class__ is used. Wrong functions rejected: reading the module's builtins instead of the frame's (difftest names family, B mapping printing 'B get __build_class__'), turning every lookup error into NameError, a storage-only lookup on a non-dict mapping. Difftest: p_names (inner class statement under each builtins/globals/locals kind)." },
+  { id := "bytecode-setup-annotations", pyFile := "Python/bytecodes.c"
+    pyFns := [op "SETUP_ANNOTATIONS"]
+    statement := "For every object model: SETUP_ANNOTATIONS with no locals raises SystemError('no locals found when setting up annotations'); otherwise it asks the locals for '__annotations__' with _PyMapping_GetOptionalItem2, propagating that error; when present (any value) it does nothing more; when absent it stores a new empty dict with PyObject_SetItem, whose error propagates; the stack is unchanged on every exit."
+    source := "Python/bytecodes.c:2583-2603"
+    status := .proven, prop := ``SetupAnnotationsFull, thm := some ``setupAnnotationsFull_proven
+    notes := "SMOKE: emitted only for code compiled with from __future__ import annotations (module and class bodies); a locals mapping whose get raises propagates; one whose setitem raises propagates; an existing __annotations__ = 5 is left alone. Wrong functions rejected: always storing a fresh dict (overwrites 5), PyDict_SetItem on a non-dict mapping (bypasses L.__setitem__), treating a non-dict value as absent. Difftest: p_names with the inner code compiled with the annotations future flag (30% of names cases), so SETUP_ANNOTATIONS runs on dict, L-mapping and frozendict locals." },
+  { id := "bytecode-load-from-dict-or-deref", pyFile := "Python/bytecodes.c"
+    pyFns := [op "LOAD_FROM_DICT_OR_DEREF"]
+    statement := "For every object model: LOAD_FROM_DICT_OR_DEREF oparg asks the mapping on top for co_localsplusnames[oparg] first (PyMapping_GetOptionalItem), keeping the mapping on its error; a value found replaces the mapping, after _PyLazyImport_Reify when it is a lazy import placeholder (whose error keeps the mapping); when absent the contents of the cell in local oparg replace it, and an empty cell raises the unbound free-variable NameError with the mapping kept."
+    source := "Python/bytecodes.c:2393-2422"
+    status := .proven, prop := ``LoadFromDictOrDerefFull, thm := some ``loadFromDictOrDerefFull_proven
+    notes := "SMOKE: a class body reading a deleted enclosing variable gives NameError \"cannot access free variable 'x' where it is not associated with a value in enclosing scope\"; a __prepare__ mapping is consulted first (its get runs before the cell); a raising mapping propagates. Wrong functions rejected: reading the cell first, popping the mapping on error, ignoring the lazy-import reification (3.15 change). Difftest: p_classfunc (outer() with x bound, rebound or deleted before a second class body)." },
+  { id := "bytecode-make-function", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_MAKE_FUNCTION", op "MAKE_FUNCTION"]
+    statement := "For every object model: MAKE_FUNCTION on a code object calls PyFunction_New(code, frame globals): the docstring is the str first constant under CO_HAS_DOCSTRING and None otherwise; __module__ is the globals' '__name__' looked up in their storage (its lookup error is the result, absent gives NULL, shown as None); the builtins come from _PyDict_LoadBuiltinsFromGlobals (the globals' '__builtins__' entry, a module replaced by its dict, absent giving the current frame's builtins, a lookup error the result); the new function has no defaults, kwdefaults, closure or annotate. On error the code object stays (ERROR_NO_POP); otherwise func_version is set to co_version and _MAKE_FUNCTION leaves (func, code), MAKE_FUNCTION the function."
+    source := "Python/bytecodes.c:5807-5824; Objects/funcobject.c:157-249, :376-379; Objects/dictobject.c:2695-2726; Python/ceval.c:2633-2640"
+    status := .proven, prop := ``MakeFunctionFull, thm := some ``makeFunctionFull_proven
+    notes := "SMOKE: exec with globals {} gives f.__module__ None and f.__builtins__ is the frame's builtins; __name__ 'mm' or 5 in the globals becomes __module__; with __builtins__ = {'len': lambda x: 99} in the globals, a function defined there sees len as 99 (its builtins come from the globals, not the frame); a string that is not the first statement gives __doc__ None; a dict-subclass globals' __getitem__ is not called for __name__. Wrong functions rejected: hard-coded '__main__' module (the earlier model), the frame's builtins, PyObject_GetItem for __name__, the first constant as docstring without the flag. Difftest: p_names ('def f' with __doc__, __module__, type(__builtins__)) and p_classfunc." },
+  { id := "bytecode-set-function-attribute", pyFile := "Python/bytecodes.c"
+    pyFns := [op "SET_FUNCTION_ATTRIBUTE"]
+    statement := "SET_FUNCTION_ATTRIBUTE oparg on (attr, func) sets in place exactly the field _Py_FunctionAttributeOffsets[oparg] names (0x01 __defaults__, 0x02 __kwdefaults__, 0x04 func_annotations, 0x08 __closure__, 0x10 __annotate__), no other field, and pushes the same function back."
+    source := "Python/bytecodes.c:5826-5837; Python/ceval.c:426-432; Include/internal/pycore_opcode_utils.h:64-68"
+    status := .proven, prop := ``SetFunctionAttributeRules, thm := some ``setFunctionAttributeRules_proven
+    notes := "SMOKE: the 3.15 compiler emits 0x02, 0x01, 0x08 and 0x10 (0x04 is never emitted); def f(x=a, *, y=a+1) -> int in a closure gives __defaults__ (2,), __kwdefaults__ {'y': 3}, one closure cell and a non-None __annotate__. Wrong functions rejected: a swapped defaults/kwdefaults map, a new function object (identity), clearing other fields. Difftest: p_classfunc (mk/p/lambda attributes)." },
+  { id := "bytecode-exit-init-check", pyFile := "Python/bytecodes.c"
+    pyFns := [op "EXIT_INIT_CHECK"]
+    statement := "EXIT_INIT_CHECK pops None; on anything else it raises TypeError(\"__init__() should return None, not '%.200s'\") with the type's tp_name and keeps the value on the stack (ERROR_NO_POP)."
+    source := "Python/bytecodes.c:4825-4833"
+    status := .proven, prop := ``ExitInitCheckRules, thm := some ``exitInitCheckRules_proven
+    notes := "SMOKE: a warm I(v) site (CALL_ALLOC_AND_ENTER_INIT) gives the message with 'int', 'str', 'list', 'float' for 1, 'x', [], 2.5, and None passes. Wrong functions rejected: accepting any falsy value, the value's repr instead of its type name, popping on error. Difftest: p_classfunc (warm I(v) with each return kind)." },
+  { id := "bytecode-unpack-unique", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_UNPACK_SEQUENCE_UNIQUE_TWO_TUPLE", op "_UNPACK_SEQUENCE_UNIQUE_THREE_TUPLE", op "_UNPACK_SEQUENCE_UNIQUE_TUPLE"]
+    statement := "On a tuple of 2, 3 or oparg items, the tier-2 uops _UNPACK_SEQUENCE_UNIQUE_TWO_TUPLE, _UNPACK_SEQUENCE_UNIQUE_THREE_TUPLE and _UNPACK_SEQUENCE_UNIQUE_TUPLE replace it by its items with item 0 on top, and the two- and oparg-item forms equal the tier-1 _UNPACK_SEQUENCE_TWO_TUPLE and _UNPACK_SEQUENCE_TUPLE they replace on the same state."
+    source := "Python/bytecodes.c:2080-2087, :2089-2097, :2114-2126; Python/optimizer_bytecodes.c:2133-2146"
+    status := .proven, prop := ``UnpackUniqueRules, thm := some ``unpackUniqueRules_proven
+    notes := "Tier 2 only (the pod interpreter has no JIT, so they cannot run there); the only C difference from the tier-1 uops is _PyStolenTuple_Free of a tuple with no other reference, unobservable, and the model's heap does not free. Wrong functions rejected by the equalities with the tier-1 uops whose behaviour the difftest covers (p_unpack, p_classfunc): reversed order (item 0 at the bottom), dropping the last item, leaving the tuple." },
+  { id := "bytecode-load-super-attr", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_LOAD_SUPER_ATTR", op "LOAD_SUPER_ATTR"]
+    statement := "For every object model, LOAD_SUPER_ATTR (not instrumented) on (global_super, class, self): with oparg & 2 it calls global_super(class, self); without it and global_super not the super type, global_super(); without it and the super type, super_init_without_args on the current frame (RuntimeError 'super(): no arguments' for co_argcount 0, 'super(): arg[0] deleted' for a NULL first local or an empty first-local cell under CO_FAST_CELL, the first free variable named __class__ found by a scan from PyUnstable_Code_GetFirstFree, 'super(): bad __class__ cell' for a NULL slot, 'super(): empty __class__ cell', 'super(): __class__ is not a type (%s)', 'super(): __class__ cell not found') then super(type, first argument). The call's error pops the three operands; then PyObject_GetAttr(super, co_names[oparg >> 2]), whose error pops them and whose result replaces them, with NULL above it when oparg & 1."
+    source := "Python/bytecodes.c:2692-2743; Objects/typeobject.c:12919-12998, :13019-13059, :13090-13128"
+    status := .proven, prop := ``LoadSuperAttrFull, thm := some ``loadSuperAttrFull_proven
+    notes := "SMOKE: nonlocal __class__ rebound to 5 gives RuntimeError 'super(): __class__ is not a type (int)' (the earlier model passed the stack's class instead of reading the frame, and got this wrong); a shadowing global super (an exec globals entry the compiler cannot see) is called with no arguments for super() and two for super(B, self); del self gives UnboundLocalError first (LOAD_FAST_CHECK). Wrong functions rejected: substituting (class, self) from the stack for the zero-argument call, calling a shadowing super with (class, self), popping nothing on error, no NULL for the method form. The instrumented opcode is out of scope (monitoring events). Note: a module that binds or merely uses the name super at top level compiles super() in methods as an ordinary CALL, whose zero-argument form the concrete object model does not have, so the difftest avoids it. Difftest: p_classfunc, p_class, p_names (SHADOW)." },
+  { id := "bytecode-load-super-attr-attr", pyFile := "Python/bytecodes.c"
+    pyFns := [op "LOAD_SUPER_ATTR_ATTR"]
+    statement := "For every object model, LOAD_SUPER_ATTR_ATTR on (global_super, class, self) exits when global_super is not the super type or class is not a type, and dispatch then runs LOAD_SUPER_ATTR on the same state; otherwise _PySuper_Lookup(class, self, co_names[oparg >> 2], NULL) replaces the operands, its error popping them."
+    source := "Python/bytecodes.c:2745-2759"
+    status := .proven, prop := ``LoadSuperAttrAttrRules, thm := some ``loadSuperAttrAttrRules_proven
+    notes := "SMOKE: a warm super().x site is LOAD_SUPER_ATTR_ATTR and gives the class attribute; a warm super(B, self).f() site, after B is rebound to 5, exits and the generic call raises 'super() argument 1 must be a type, not int'. Wrong functions rejected: no exit for a non-type class (would call _PySuper_Lookup on 5), keeping operands on error, always exiting (fails the success clause)." },
+  { id := "bytecode-load-super-attr-method", pyFile := "Python/bytecodes.c"
+    pyFns := [op "LOAD_SUPER_ATTR_METHOD", op "_GUARD_LOAD_SUPER_ATTR_METHOD", op "_LOAD_SUPER_ATTR_METHOD"]
+    statement := "For every object model, LOAD_SUPER_ATTR_METHOD on (global_super, class, self) exits like LOAD_SUPER_ATTR_ATTR (to LOAD_SUPER_ATTR on the same state); otherwise _PySuper_Lookup(class, self, name, p) with the method-found flag p exactly when Py_TYPE(self)->tp_getattro is PyObject_GenericGetAttr; its error keeps all three operands (ERROR_NO_POP); its result attr replaces them with self above it when a method was found and NULL otherwise."
+    source := "Python/bytecodes.c:2761-2765, :2774-2806"
+    status := .proven, prop := ``LoadSuperAttrMethodRules, thm := some ``loadSuperAttrMethodRules_proven
+    notes := "SMOKE: a warm super().f() site is LOAD_SUPER_ATTR_METHOD; a class with __getattribute__ gives the same result through the NULL-flag path; super().nope raises \"'super' object has no attribute 'nope'\". Wrong functions rejected: popping on error (the 3.15 body keeps operands), pushing self when no method was found, ignoring the tp_getattro test." },
+  { id := "bytecode-call-non-py", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_CHECK_IS_NOT_PY_CALLABLE", op "_CALL_NON_PY_GENERAL", op "CALL_NON_PY_GENERAL"]
+    statement := "For every object model and live callable, with len(args) = oparg: CALL_NON_PY_GENERAL exits when the callable is exactly a function or a bound method; otherwise _Py_VectorCall_StackRefSteal(callable, [self] + args, NULL) replaces the operands before _CHECK_PERIODIC_AT_END and its error pops them; and dispatch always gives what CALL gives on the same state."
+    source := "Python/bytecodes.c:4541-4575, :4457; Python/ceval.c:729-765"
+    status := .proven, prop := ``CallNonPyRules, thm := some ``callNonPyRules_proven
+    notes := "SMOKE: a warm c(x) site with a callable instance is CALL_NON_PY_GENERAL and returns its result; its ValueError propagates; then a function and a bound method give their results through the exit. Wrong functions rejected: always exiting (fails the result clause), dropping self_or_null, keeping operands on error. Scope: _Py_VectorCall_StackRefSteal's stack conversion fails only on memory exhaustion, not modelled. Difftest: p_classfunc (site/sitek/sitex warm, then fn), p_call_generic." },
+  { id := "bytecode-call-kw-non-py", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_CHECK_IS_NOT_PY_CALLABLE_KW", op "_CALL_KW_NON_PY", op "CALL_KW_NON_PY"]
+    statement := "For every object model and live callable, with len(args) = oparg and a kwnames tuple: CALL_KW_NON_PY exits to CALL_KW when the callable is exactly a function or a bound method; otherwise _Py_VectorCall_StackRefSteal(callable, [self] + args, kwnames) replaces the operands before _CHECK_PERIODIC_AT_END (CALL_KW's result followed by a periodic check CALL_KW lacks) and its error pops them, as CALL_KW's does."
+    source := "Python/bytecodes.c:5565-5569, :5578-5613"
+    status := .proven, prop := ``CallKwNonPyRules, thm := some ``callKwNonPyRules_proven
+    notes := "SMOKE: a warm c(x, q=1) site is CALL_KW_NON_PY and passes q; errors propagate; functions and methods go through the exit. Wrong functions rejected: dropping kwnames, treating the keyword values as positional, popping nothing on error. The extra _CHECK_PERIODIC_AT_END only moves when a pending signal or async exception is raised." },
+  { id := "bytecode-call-ex-non-py", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_CHECK_IS_NOT_PY_CALLABLE_EX", op "_CALL_FUNCTION_EX_NON_PY_GENERAL", op "CALL_EX_NON_PY_GENERAL"]
+    statement := "For every object model, CALL_EX_NON_PY_GENERAL on (func, NULL, callargs, kwargs) exits to CALL_FUNCTION_EX when func is exactly a function, before callargs is converted; otherwise it raises 'Value after * must be an iterable, not T' for a non-iterable and propagates a failing tuple(), keeping every operand, continues on the converted tuple, and with a tuple calls PyObject_Call(func, callargs, kwargs), whose result replaces the operands before _CHECK_PERIODIC_AT_END and whose error pops them, exactly as CALL_FUNCTION_EX does for a non-function."
+    source := "Python/bytecodes.c:5620-5635, :5773-5799; Python/ceval.c:3402-3412"
+    status := .proven, prop := ``CallExNonPyRules, thm := some ``callExNonPyRules_proven
+    notes := "SMOKE: a warm c(*x) site is CALL_EX_NON_PY_GENERAL; c(*5) gives 'Value after * must be an iterable, not int'; a function and a bound method give their results. after warming with a callable instance, a function given It() (an iterable that prints when iterated) iterates it once through the exit. Wrong functions rejected: passing the iterable unconverted, popping on the conversion error, always exiting (fails the result clause). Scope: the model's functions all have vectorcall == _PyFunction_Vectorcall (PyFunction_SetVectorcall is C API only)." }
 ]
 
 end PyLean.Bytecode

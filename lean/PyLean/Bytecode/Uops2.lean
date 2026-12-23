@@ -54,14 +54,19 @@ def DELETE_DEREF (e : Env) : M Unit := stk 0 0 fun _ => do
   (cellSet c .null : RM Unit)
   pure []
 
-/-- `:2393-2422`. The `PyLazyImport_CheckExact` branch (`:2413-2419`) is not modelled: the machine has
-no lazy import objects. -/
+/-- `:2393-2422`: `name` is `co_localsplusnames[oparg]` (`:2399`); `_PyMapping_GetOptionalItem2`
+(`Objects/abstract.c:227-233`, which is `PyMapping_GetOptionalItem`, `optItem`) on the class dict,
+its error `ERROR_NO_POP` (`:2401-2404`); absent, the cell in local `oparg` (`PyCell_GetRef`,
+`:2405-2407`), empty raising through `_PyEval_FormatExcUnbound` (`:2408-2411`); found and a lazy
+import placeholder (`PyLazyImport_CheckExact`), resolved by `_PyLazyImport_Reify` against the class
+dict (`:2413-2419`, `reifyIfLazy`), its error `ERROR_NO_POP`; the class dict is popped only on
+success (`:2420`). -/
 def LOAD_FROM_DICT_OR_DEREF (e : Env) : M Unit := stkK 1 1 fun
   | [cd] => do
     let co ← getCode e.P
     let name := co.localsplusnames.getD e.oparg ""
     match ← (optItem e cd name : RM _) with
-    | some v => pure [v]
+    | some v => pure [← (reifyIfLazy e v name cd : RM Val)]
     | none =>
       let c ← getLocal e.oparg
       let v ← (cellGet c : RM Val)
@@ -310,49 +315,141 @@ def MAP_ADD (e : Env) : M Unit := stkE (e.oparg + 2) e.oparg 2 fun ins => do
 
 /-! ### Lines 2149-2264: `super` -/
 
-/-- `:2679`. -/
+/-- `:2679`. Quickening is not modelled (the row is open). -/
 def _SPECIALIZE_LOAD_SUPER_ATTR : M Unit := pure ()
-/-- `:2692`. -/
+
+/-- `PyCell_Check(o)`. -/
+def isCell : Val → RM Bool
+  | .ref a => do
+    match ← getObj a with
+    | .cell _ => pure true
+    | _ => pure false
+  | _ => pure false
+
+/-- `CO_FAST_CELL`, `Include/internal/pycore_code.h`. -/
+def coFastCell : Nat := 0x40
+
+/-- `super_init_without_args(frame, &type, &obj)` (`Objects/typeobject.c:12919-12998`) on the current
+frame: `co_argcount == 0` raises `RuntimeError('super(): no arguments')` (`:12923-12927`); the first
+local `NULL` raises `'super(): arg[0] deleted'` (`:12930-12934`); when local 0 is a cell variable
+(`CO_FAST_CELL`) its contents, an empty cell raising the same (`:12938-12953`; the other condition,
+`_PyInterpreterFrame_LASTI(cframe) >= 0`, holds in a frame that is executing an instruction); then
+the free variables from `PyUnstable_Code_GetFirstFree(co)` are searched for `__class__`
+(`:12955-12987`): a `NULL` or non-cell slot raises `'super(): bad __class__ cell'`, an empty cell
+`'super(): empty __class__ cell'`, contents that are not a type `'super(): __class__ is not a type
+(%s)'` with the `tp_name`, unshortened; no such variable raises `'super(): __class__ cell not found'`
+(`:12988-12993`). `superFirstArg` is the first argument (`:12929-12953`). -/
+def superFirstArg (co : Code) (first : Val) : RM Val :=
+  if co.localspluskinds.getD 0 0 &&& coFastCell != 0 then do
+    let v ← cellGet first
+    if v == .null then raiseS "RuntimeError" "super(): arg[0] deleted"
+    pure v
+  else pure first
+
+/-- The `__class__` search of `super_init_without_args` (`Objects/typeobject.c:12955-12993`) over the
+free variables `fast[firstFree co ..]` of the current frame. -/
+def superClassCell (co : Code) (fast : Array Val) : RM Val := do
+  let ff := firstFree co
+  match (List.range' ff (co.nlocalsplus - ff)).find? (fun i => co.localsplusnames.getD i "" == "__class__") with
+  | none => raiseS "RuntimeError" "super(): __class__ cell not found"
+  | some i =>
+    let cell := fast.getD i .null
+    if cell == .null then raiseS "RuntimeError" "super(): bad __class__ cell"
+    if !(← isCell cell) then raiseS "RuntimeError" "super(): bad __class__ cell"
+    let t ← cellGet cell
+    if t == .null then raiseS "RuntimeError" "super(): empty __class__ cell"
+    if !(← isType t) then
+      let n ← tpName t
+      raiseS "RuntimeError" s!"super(): __class__ is not a type ({n})"
+    pure t
+
+/-- `super_init_without_args` itself, on the code `co` and locals `fast` of the current frame: the
+two checks of `:12923-12934`, the first argument (`superFirstArg`), then `__class__`
+(`superClassCell`). -/
+def superInitWithoutArgs (co : Code) (fast : Array Val) : RM (Val × Val) := do
+  if co.argcount == 0 then raiseS "RuntimeError" "super(): no arguments"
+  let first := fast.getD 0 .null
+  if first == .null then raiseS "RuntimeError" "super(): arg[0] deleted"
+  let obj ← superFirstArg co first
+  let t ← superClassCell co fast
+  pure (t, obj)
+
+/-- `PyObject_Vectorcall(global_super, {class, self}, oparg & 2, NULL)` (`:2709-2714`). With two
+arguments it is the object model's call. With none and `global_super` the `super` type itself, the
+call is `super_vectorcall` (`Objects/typeobject.c:13090-13128`) with `nargs == 0`, which calls
+`super_init_impl(su, NULL, NULL)` (`:13019-13059`, its `type == NULL` branch `:13022-13037`) and so `super_init_without_args` on the current
+frame (`superInitWithoutArgs` on the frame's code and locals, which the object model cannot see); once that has
+given `(type, obj)`, with `type` a type, the rest of `super_init_impl` is what
+`super_vectorcall(super, {type, obj}, 2)` runs (`:13109-13123`: its `PyType_Check(arg0)` passes),
+so the call is the object model's call with those two arguments. With none and any other callable
+(a shadowing global, a `super` subclass) it is the object model's call with no arguments. -/
+def callGlobalSuper (e : Env) (co : Code) (fast : Array Val) (gs c slf : Val) : RM Val := do
+  if e.oparg &&& 2 != 0 then e.om.call e.ctx gs [c, slf] []
+  else if gs == .cls "super" then do
+    let (t, o) ← superInitWithoutArgs co fast
+    e.om.call e.ctx gs [t, o] []
+  else e.om.call e.ctx gs [] []
+
+/-- `:2692-2738`, for `opcode != INSTRUMENTED_LOAD_SUPER_ATTR`: the monitoring calls of
+`:2697-2706` and `:2715-2730` run only for the instrumented opcode, whose events the machine does
+not model (it faults there). The call (`callGlobalSuper`), `DECREF_INPUTS` and `ERROR_IF` (the three
+operands popped on failure, `:2731-2732`), then `PyObject_GetAttr(super, co_names[oparg >> 2])`,
+`ERROR_IF` (`:2733-2736`). -/
 def _LOAD_SUPER_ATTR (e : Env) : M Unit := stk 3 1 fun
   | [gs, c, slf] => do
-    -- With `oparg & 2 == 0` C calls `super()` with no arguments, and
-    -- `super_init_without_args` reads `__class__` and the first local from the
-    -- frame: the same two values the compiler has put on the stack.
-    let args := if e.oparg &&& 2 != 0 || gs == .cls "super" then [c, slf] else []
-    let sup ← e.om.call e.ctx gs args []
+    if e.opcode == .INSTRUMENTED_LOAD_SUPER_ATTR then fault "monitoring events are not modelled"
+    let co ← getCode e.P
+    let f ← getFrame
+    let sup ← (callGlobalSuper e co f.fast gs c slf : RM Val)
     let name ← getName e (e.oparg >>> 2)
-    pure [← e.om.getAttr e.ctx sup name]
+    pure [← (e.om.getAttr e.ctx sup name : RM Val)]
   | _ => fault "arity"
-/-- `:2740`. -/
+/-- `:2740-2743`. -/
 def LOAD_SUPER_ATTR (e : Env) : M Unit := do
   _SPECIALIZE_LOAD_SUPER_ATTR; _LOAD_SUPER_ATTR e; _PUSH_NULL_CONDITIONAL e
-/-- `:2669`. -/
+/-- `:2669-2672`. Not modelled: its body is `_LOAD_SUPER_ATTR` with the monitoring events, which
+fault. -/
 def INSTRUMENTED_LOAD_SUPER_ATTR (e : Env) : M Unit := do _LOAD_SUPER_ATTR e; _PUSH_NULL_CONDITIONAL e
-/-- `:2745`. -/
+/-- `EXIT_IF(global_super != (PyObject *)&PySuper_Type)`, `EXIT_IF(!PyType_Check(class))`. -/
+def superGuardBad (gs c : Val) : BM Bool := do
+  if gs != .cls "super" then pure true else pure !(← (isType c : RM Bool))
+/-- `:2745-2759`: the two exits (`:2751-2752`), then `_PySuper_Lookup(class, self, name, NULL)`
+(`:2755`), `DECREF_INPUTS` and `ERROR_IF` (`:2756-2757`). -/
 def LOAD_SUPER_ATTR_ATTR (e : Env) : M Unit := do
   guardTop 3 fun
-    | [gs, c, _] => do
-      if gs != .cls "super" then pure true else pure !(← (isType c : RM Bool))
+    | [gs, c, _] => superGuardBad gs c
     | _ => fault "arity"
   stk 3 1 fun
     | [_, c, slf] => do
       let name ← getName e (e.oparg >>> 2)
-      let (a, _) ← e.om.superLookup e.ctx c slf name false
+      let (a, _) ← (e.om.superLookup e.ctx c slf name false : RM _)
       pure [a]
     | _ => fault "arity"
-/-- `:2761`. -/
+/-- `:2767-2772`, a tier-2 guard (`Python/optimizer_bytecodes.c:1075`): exits when the second item
+is not a type or its `tp_version_tag` is not the cached one. -/
+def _GUARD_NOS_TYPE_VERSION (e : Env) : M Unit := guardTop 2 fun
+  | [nos, _] => do
+    if !(← (isType nos : RM Bool)) then pure true
+    else return (← tpVersionTag nos) != cacheNat e 0
+  | _ => fault "arity"
+/-- `:2774-2780`. -/
+def _GUARD_LOAD_SUPER_ATTR_METHOD : M Unit := guardTop 3 fun
+  | [gs, c, _] => superGuardBad gs c
+  | _ => fault "arity"
+/-- `:2782-2809`: `_PySuper_Lookup(cls, self, name, &method_found)` when
+`Py_TYPE(self)->tp_getattro == PyObject_GenericGetAttr`, else with `NULL` (`:2794-2795`);
+`ERROR_NO_POP` on failure (`:2797-2799`, the operands stay); then `(attr, self)` when a method was
+found, `(attr, NULL)` otherwise (`:2800-2806`). -/
+def _LOAD_SUPER_ATTR_METHOD (e : Env) : M Unit := stkK 3 2 fun
+  | [_, c, slf] => do
+    let name ← getName e (e.oparg >>> 2)
+    let wantMethod ← (e.om.genericGetattr slf : RM Bool)
+    let (a, found) ← (e.om.superLookup e.ctx c slf name wantMethod : RM _)
+    pure [a, if found then slf else .null]
+  | _ => fault "arity"
+/-- `:2761-2765`: `_RECORD_NOS` (tier 2 only, `:6393`) + `unused/1` + the guard + the body. -/
 def LOAD_SUPER_ATTR_METHOD (e : Env) : M Unit := do
-  guardTop 3 fun
-    | [gs, c, _] => do
-      if gs != .cls "super" then pure true else pure !(← (isType c : RM Bool))
-    | _ => fault "arity"
-  stkK 3 2 fun
-    | [_, c, slf] => do
-      let name ← getName e (e.oparg >>> 2)
-      let wantMethod ← e.om.genericGetattr slf
-      let (a, found) ← e.om.superLookup e.ctx c slf name wantMethod
-      pure [a, if found then slf else .null]
-    | _ => fault "arity"
+  _GUARD_LOAD_SUPER_ATTR_METHOD; _LOAD_SUPER_ATTR_METHOD e
 
 /-! ### Lines 2266-2644: attributes -/
 

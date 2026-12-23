@@ -1496,6 +1496,24 @@ def rangeNew (args : List Val) : RM Val := do
     else (if start > stop then (start - stop - 1) / (-step) + 1 else 0)
   alloc (.range start stop step len)
 
+/-- `supercheck(type, obj)` (`Objects/typeobject.c:12808-12871`): a type `obj` that is a subtype of
+`type` is itself; an instance whose type is a subtype gives its type; otherwise `obj.__class__`
+(`PyObject_GetOptionalAttr`, an `AttributeError` meaning absent, any other error propagating) when it
+is a type other than `type(obj)` and a subtype of `type`; otherwise the `TypeError`. -/
+def superCheck (tp obj : Val) : RM Val := do
+  if ← isType obj then
+    if ← isSubtype obj tp then return obj
+  let ot ← typeOf obj
+  if ← isSubtype ot tp then return ot
+  let ca ← tryExc (some <$> om.getAttr ctx obj "__class__") fun x => do
+    if ← givenMatches x 8 (.cls "AttributeError") then pure none else throw (.exc x)
+  if let some c := ca then
+    if ← isType c then
+      if c != ot then
+        if ← isSubtype c tp then return c
+  let (kind, nm) ← if ← isType obj then pure ("type", ← typeNameOf obj) else pure ("instance of", ← tpName obj)
+  typeError s!"super(type, obj): obj ({kind} {trunc200 nm}) is not an instance or subtype of type ({trunc200 (← typeNameOf tp)})."
+
 /-- Calling a builtin type. -/
 def callType (n : String) (args : List Val) (kw : List String) : RM Val := do
   match n with
@@ -1592,15 +1610,19 @@ def callType (n : String) (args : List Val) (kw : List String) : RM Val := do
     | [v] => typeOf v
     | _ => typeError "type() takes 1 or 3 arguments"
   | "super" =>
+    -- `super_vectorcall`, `Objects/typeobject.c:13090-13128`; the zero-argument form reads the
+    -- caller's frame and is run by `_LOAD_SUPER_ATTR` itself (`callGlobalSuper`)
+    if !kw.isEmpty then typeError "super() takes no keyword arguments"
     match args with
-    | [c, o] =>
-      let ot ← if ← isType o then
-          (if ← isSubtype o c then pure o else typeOf o)
-        else typeOf o
-      if !(← isSubtype ot c) then
-        typeError "super(type, obj): obj must be an instance or subtype of type"
-      alloc (.super c o ot)
-    | _ => typeError "super() without arguments is not modelled here"
+    | [] => typeError "super() without arguments is not modelled here"
+    | c :: rest =>
+      if rest.length > 1 then typeError s!"super() expected at most 2 arguments, got {args.length}"
+      if !(← isType c) then typeError s!"super() argument 1 must be a type, not {trunc200 (← tpName c)}"
+      match rest with
+      | [o] =>
+        if o == .none then alloc (.super c .null .null)
+        else alloc (.super c o (← superCheck om ctx c o))
+      | _ => alloc (.super c .null .null)
   | "property" =>
     let g := (args.getD 0 .none)
     alloc (.property (if g == .none then .null else g) .null .null)
@@ -1903,11 +1925,7 @@ def lookupSpecialImpl (o : Val) (name : String) : RM (Option (Val × Val)) := do
 /-- `_PySuper_Lookup`, `Objects/typeobject.c`: walk the MRO of `type(obj)` after
 `su_type`. -/
 def superLookupImpl (suType suObj : Val) (name : String) (wantMethod : Bool) : RM (Val × Bool) := do
-  let objType ← if ← isType suObj then
-      (if ← isSubtype suObj suType then pure suObj else typeOf suObj)
-    else typeOf suObj
-  if !(← isSubtype objType suType) then
-    typeError "super(type, obj): obj must be an instance or subtype of type"
+  let objType ← superCheck om ctx suType suObj
   let mro ← mroOf objType
   let rest := (mro.dropWhile (· != suType)).drop 1
   let rec go : List Val → RM (Option Val)

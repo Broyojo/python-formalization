@@ -187,19 +187,19 @@ Python/bytecodes.c	1954	1954	opcode:INSTRUMENTED_END_ASYNC_FOR	macro(INSTRUMENTE
 Python/bytecodes.c	1958	1958	opcode:END_ASYNC_FOR	macro(END_ASYNC_FOR) = _END_ASYNC_FOR;	modelled	bytecode-end-async-for	
 Python/bytecodes.c	1960	1960	opcode:CLEANUP_THROW	tier1 inst(CLEANUP_THROW, (sub_iter, null_in, last_sent_val, exc_value_st -- none, null_out, value)) {	modelled	bytecode-cleanup-throw	
 Python/bytecodes.c	1980	1980	opcode:LOAD_COMMON_CONSTANT	inst(LOAD_COMMON_CONSTANT, ( -- value)) {	modelled	bytecode-load-common-constant	
-Python/bytecodes.c	1986	1986	opcode:LOAD_BUILD_CLASS	inst(LOAD_BUILD_CLASS, ( -- bc)) {	todo		changed-in-3.15:
+Python/bytecodes.c	1986	1986	opcode:LOAD_BUILD_CLASS	inst(LOAD_BUILD_CLASS, ( -- bc)) {	modelled	bytecode-load-build-class	
 Python/bytecodes.c	1998	1998	opcode:STORE_NAME	inst(STORE_NAME, (v -- )) {	modelled	bytecode-store-name	
 Python/bytecodes.c	2018	2018	opcode:DELETE_NAME	inst(DELETE_NAME, (--)) {	modelled	bytecode-delete-name	
-Python/bytecodes.c	2043	2043	opcode:_SPECIALIZE_UNPACK_SEQUENCE	specializing op(_SPECIALIZE_UNPACK_SEQUENCE, (counter/1, seq -- seq)) {	todo		changed-in-3.15:
+Python/bytecodes.c	2043	2043	opcode:_SPECIALIZE_UNPACK_SEQUENCE	specializing op(_SPECIALIZE_UNPACK_SEQUENCE, (counter/1, seq -- seq)) {	todo		todo: needs a mutable code model: quickening is observable through dis(adaptive=True) (review rejected no-behaviour for _SPECIALIZE_BINARY_OP). The body is the adaptive counter and _Py_Specialize_UnpackSequence's in-place rewrite; the model keeps Program immutable.
 Python/bytecodes.c	2057	2057	opcode:_UNPACK_SEQUENCE	op(_UNPACK_SEQUENCE, (seq -- unused[oparg], top[0])) {	modelled	bytecode-unpack-sequence	
 Python/bytecodes.c	2064	2064	opcode:UNPACK_SEQUENCE	macro(UNPACK_SEQUENCE) = _SPECIALIZE_UNPACK_SEQUENCE + _UNPACK_SEQUENCE;	modelled	bytecode-unpack-sequence	
 Python/bytecodes.c	2066	2066	opcode:UNPACK_SEQUENCE_TWO_TUPLE	macro(UNPACK_SEQUENCE_TWO_TUPLE) =	modelled	bytecode-unpack-sequence	
 Python/bytecodes.c	2069	2069	opcode:_UNPACK_SEQUENCE_TWO_TUPLE	op(_UNPACK_SEQUENCE_TWO_TUPLE, (seq -- val1, val0)) {	modelled	bytecode-unpack-sequence	
-Python/bytecodes.c	2080	2080	opcode:_UNPACK_SEQUENCE_UNIQUE_TWO_TUPLE	op(_UNPACK_SEQUENCE_UNIQUE_TWO_TUPLE, (seq -- val1, val0)) {	todo		changed-in-3.15: new function
-Python/bytecodes.c	2089	2089	opcode:_UNPACK_SEQUENCE_UNIQUE_THREE_TUPLE	op(_UNPACK_SEQUENCE_UNIQUE_THREE_TUPLE, (seq -- val2, val1, val0)) {	todo		changed-in-3.15: new function
+Python/bytecodes.c	2080	2080	opcode:_UNPACK_SEQUENCE_UNIQUE_TWO_TUPLE	op(_UNPACK_SEQUENCE_UNIQUE_TWO_TUPLE, (seq -- val1, val0)) {	modelled	bytecode-unpack-unique	
+Python/bytecodes.c	2089	2089	opcode:_UNPACK_SEQUENCE_UNIQUE_THREE_TUPLE	op(_UNPACK_SEQUENCE_UNIQUE_THREE_TUPLE, (seq -- val2, val1, val0)) {	modelled	bytecode-unpack-unique	
 Python/bytecodes.c	2099	2099	opcode:UNPACK_SEQUENCE_TUPLE	macro(UNPACK_SEQUENCE_TUPLE) =	modelled	bytecode-unpack-sequence	
 Python/bytecodes.c	2102	2102	opcode:_UNPACK_SEQUENCE_TUPLE	op(_UNPACK_SEQUENCE_TUPLE, (seq -- values[oparg])) {	modelled	bytecode-unpack-sequence	
-Python/bytecodes.c	2114	2114	opcode:_UNPACK_SEQUENCE_UNIQUE_TUPLE	op(_UNPACK_SEQUENCE_UNIQUE_TUPLE, (seq -- values[oparg])) {	todo		changed-in-3.15: new function
+Python/bytecodes.c	2114	2114	opcode:_UNPACK_SEQUENCE_UNIQUE_TUPLE	op(_UNPACK_SEQUENCE_UNIQUE_TUPLE, (seq -- values[oparg])) {	modelled	bytecode-unpack-unique	
 Python/bytecodes.c	2128	2128	opcode:UNPACK_SEQUENCE_LIST	macro(UNPACK_SEQUENCE_LIST) =	modelled	bytecode-unpack-sequence	
 Python/bytecodes.c	2131	2131	opcode:_UNPACK_SEQUENCE_LIST	op(_UNPACK_SEQUENCE_LIST, (seq -- values[oparg])) {	modelled	bytecode-unpack-sequence	
 Python/bytecodes.c	2148	2148	opcode:UNPACK_EX	inst(UNPACK_EX, (seq -- unused[oparg & 0xFF], unused, unused[oparg >> 8], top[0])) {	modelled	bytecode-unpack-ex	
@@ -225,7 +225,7 @@ Python/bytecodes.c	2348	2348	opcode:LOAD_GLOBAL_BUILTIN	macro(LOAD_GLOBAL_BUILTI
 Python/bytecodes.c	2354	2354	opcode:DELETE_FAST	inst(DELETE_FAST, (--)) {	modelled	bytecode-delete-fast	
 Python/bytecodes.c	2368	2368	opcode:MAKE_CELL	inst(MAKE_CELL, (--)) {	modelled	bytecode-make-cell	
 Python/bytecodes.c	2381	2381	opcode:DELETE_DEREF	inst(DELETE_DEREF, (--)) {	modelled	bytecode-cells	
-Python/bytecodes.c	2393	2393	opcode:LOAD_FROM_DICT_OR_DEREF	inst(LOAD_FROM_DICT_OR_DEREF, (class_dict_st -- value)) {	todo		changed-in-3.15:
+Python/bytecodes.c	2393	2393	opcode:LOAD_FROM_DICT_OR_DEREF	inst(LOAD_FROM_DICT_OR_DEREF, (class_dict_st -- value)) {	modelled	bytecode-load-from-dict-or-deref	
 Python/bytecodes.c	2424	2424	opcode:LOAD_DEREF	inst(LOAD_DEREF, ( -- value)) {	modelled	bytecode-cells	
 Python/bytecodes.c	2433	2433	opcode:STORE_DEREF	inst(STORE_DEREF, (v --)) {	modelled	bytecode-cells	
 Python/bytecodes.c	2438	2438	opcode:COPY_FREE_VARS	inst(COPY_FREE_VARS, (--)) {	modelled	bytecode-copy-free-vars	
@@ -240,21 +240,21 @@ Python/bytecodes.c	2535	2535	opcode:_SET_UPDATE	op(_SET_UPDATE, (set, unused[opa
 Python/bytecodes.c	2545	2545	opcode:SET_UPDATE	macro(SET_UPDATE) = _SET_UPDATE + POP_TOP;	modelled	bytecode-builders	
 Python/bytecodes.c	2547	2547	opcode:BUILD_SET	inst(BUILD_SET, (values[oparg] -- set)) {	modelled	bytecode-builders	
 Python/bytecodes.c	2575	2575	opcode:BUILD_MAP	inst(BUILD_MAP, (values[oparg*2] -- map)) {	modelled	bytecode-builders	
-Python/bytecodes.c	2583	2583	opcode:SETUP_ANNOTATIONS	inst(SETUP_ANNOTATIONS, (--)) {	todo		changed-in-3.15:
+Python/bytecodes.c	2583	2583	opcode:SETUP_ANNOTATIONS	inst(SETUP_ANNOTATIONS, (--)) {	modelled	bytecode-setup-annotations	
 Python/bytecodes.c	2610	2610	opcode:_DICT_UPDATE	op(_DICT_UPDATE, (dict, unused[oparg - 1], update -- dict, unused[oparg - 1], upd)) {	modelled	bytecode-builders	
 Python/bytecodes.c	2636	2636	opcode:DICT_UPDATE	macro(DICT_UPDATE) = _DICT_UPDATE + POP_TOP;	modelled	bytecode-builders	
 Python/bytecodes.c	2638	2638	opcode:_DICT_MERGE	op(_DICT_MERGE, (callable, unused, unused, dict, unused[oparg - 1], update -- callable, unused, unused, dict, unused[oparg - 1], u)) {	modelled	bytecode-builders	
 Python/bytecodes.c	2654	2654	opcode:DICT_MERGE	macro(DICT_MERGE) = _DICT_MERGE + POP_TOP;	modelled	bytecode-builders	
 Python/bytecodes.c	2656	2656	opcode:MAP_ADD	inst(MAP_ADD, (dict_st, unused[oparg - 1], key, value -- dict_st, unused[oparg - 1])) {	modelled	bytecode-builders	
-Python/bytecodes.c	2669	2669	opcode:INSTRUMENTED_LOAD_SUPER_ATTR	macro(INSTRUMENTED_LOAD_SUPER_ATTR) =	todo		
-Python/bytecodes.c	2679	2679	opcode:_SPECIALIZE_LOAD_SUPER_ATTR	specializing op(_SPECIALIZE_LOAD_SUPER_ATTR, (counter/1, global_super_st, class_st, unused -- global_super_st, class_st, unused)) {	todo		changed-in-3.15:
-Python/bytecodes.c	2692	2692	opcode:_LOAD_SUPER_ATTR	tier1 op(_LOAD_SUPER_ATTR, (global_super_st, class_st, self_st -- attr)) {	todo		changed-in-3.15:
-Python/bytecodes.c	2740	2740	opcode:LOAD_SUPER_ATTR	macro(LOAD_SUPER_ATTR) =	todo		
-Python/bytecodes.c	2745	2745	opcode:LOAD_SUPER_ATTR_ATTR	inst(LOAD_SUPER_ATTR_ATTR, (unused/1, global_super_st, class_st, self_st -- attr_st)) {	todo		changed-in-3.15:
-Python/bytecodes.c	2761	2761	opcode:LOAD_SUPER_ATTR_METHOD	macro(LOAD_SUPER_ATTR_METHOD) =	todo		changed-in-3.15:
-Python/bytecodes.c	2767	2767	opcode:_GUARD_NOS_TYPE_VERSION	op(_GUARD_NOS_TYPE_VERSION, (type_version/2, nos, unused -- nos, unused)) {	todo		changed-in-3.15: new function
-Python/bytecodes.c	2774	2774	opcode:_GUARD_LOAD_SUPER_ATTR_METHOD	op(_GUARD_LOAD_SUPER_ATTR_METHOD, (global_super_st, class_st, unused -- global_super_st, class_st, unused)) {	todo		changed-in-3.15: new function
-Python/bytecodes.c	2782	2782	opcode:_LOAD_SUPER_ATTR_METHOD	op(_LOAD_SUPER_ATTR_METHOD, (global_super_st, class_st, self_st -- attr, self_or_null)) {	todo		changed-in-3.15: new function
+Python/bytecodes.c	2669	2669	opcode:INSTRUMENTED_LOAD_SUPER_ATTR	macro(INSTRUMENTED_LOAD_SUPER_ATTR) =	todo		todo: needs a monitoring model: the body is _LOAD_SUPER_ATTR with the PY_MONITORING_EVENT_CALL/C_RETURN/C_RAISE events of :2697-2706 and :2715-2730 (sys.monitoring callbacks that can raise); the model faults on the instrumented opcode. Without monitoring it is LOAD_SUPER_ATTR (bytecode-load-super-attr).
+Python/bytecodes.c	2679	2679	opcode:_SPECIALIZE_LOAD_SUPER_ATTR	specializing op(_SPECIALIZE_LOAD_SUPER_ATTR, (counter/1, global_super_st, class_st, unused -- global_super_st, class_st, unused)) {	todo		todo: needs a mutable code model: quickening is observable through dis(adaptive=True) (review rejected no-behaviour for _SPECIALIZE_BINARY_OP). The body is the adaptive counter and _Py_Specialize_LoadSuperAttr's in-place rewrite to LOAD_SUPER_ATTR_ATTR/METHOD; the model keeps Program immutable and runs it as a no-op inside LOAD_SUPER_ATTR.
+Python/bytecodes.c	2692	2692	opcode:_LOAD_SUPER_ATTR	tier1 op(_LOAD_SUPER_ATTR, (global_super_st, class_st, self_st -- attr)) {	modelled	bytecode-load-super-attr	
+Python/bytecodes.c	2740	2740	opcode:LOAD_SUPER_ATTR	macro(LOAD_SUPER_ATTR) =	modelled	bytecode-load-super-attr	
+Python/bytecodes.c	2745	2745	opcode:LOAD_SUPER_ATTR_ATTR	inst(LOAD_SUPER_ATTR_ATTR, (unused/1, global_super_st, class_st, self_st -- attr_st)) {	modelled	bytecode-load-super-attr-attr	
+Python/bytecodes.c	2761	2761	opcode:LOAD_SUPER_ATTR_METHOD	macro(LOAD_SUPER_ATTR_METHOD) =	modelled	bytecode-load-super-attr-method	
+Python/bytecodes.c	2767	2767	opcode:_GUARD_NOS_TYPE_VERSION	op(_GUARD_NOS_TYPE_VERSION, (type_version/2, nos, unused -- nos, unused)) {	todo		todo: needs tp_version_tag for builtin types: the guard exits unless the second item is a type whose tp_version_tag equals the cached type_version (non-zero by assert); the model gives classes their version but builtin type objects no tag (tpVersionTag reads 0), so on a builtin type it would always exit where C passes. Tier 2 only (optimizer_bytecodes.c:1075).
+Python/bytecodes.c	2774	2774	opcode:_GUARD_LOAD_SUPER_ATTR_METHOD	op(_GUARD_LOAD_SUPER_ATTR_METHOD, (global_super_st, class_st, unused -- global_super_st, class_st, unused)) {	modelled	bytecode-load-super-attr-method	
+Python/bytecodes.c	2782	2782	opcode:_LOAD_SUPER_ATTR_METHOD	op(_LOAD_SUPER_ATTR_METHOD, (global_super_st, class_st, self_st -- attr, self_or_null)) {	modelled	bytecode-load-super-attr-method	
 Python/bytecodes.c	2828	2828	opcode:_SPECIALIZE_LOAD_ATTR	specializing op(_SPECIALIZE_LOAD_ATTR, (counter/1, owner -- owner)) {	todo		changed-in-3.15:
 Python/bytecodes.c	2841	2841	opcode:_LOAD_ATTR	op(_LOAD_ATTR, (owner -- attr, self_or_null[oparg&1])) {	modelled	bytecode-attr-dispatch	
 Python/bytecodes.c	2857	2857	opcode:LOAD_ATTR	macro(LOAD_ATTR) =	modelled	bytecode-attr-dispatch	
@@ -402,9 +402,9 @@ Python/bytecodes.c	4498	4498	opcode:CALL_PY_GENERAL	macro(CALL_PY_GENERAL) =	mod
 Python/bytecodes.c	4508	4508	opcode:_CHECK_METHOD_VERSION	op(_CHECK_METHOD_VERSION, (func_version/2, callable, null, unused[oparg] -- callable, null, unused[oparg])) {	modelled	bytecode-call-bound-method-general	
 Python/bytecodes.c	4518	4518	opcode:_EXPAND_METHOD	op(_EXPAND_METHOD, (callable, self_or_null, unused[oparg] -- callable, self_or_null, unused[oparg])) {	modelled	bytecode-call-bound-method-general	
 Python/bytecodes.c	4529	4529	opcode:CALL_BOUND_METHOD_GENERAL	macro(CALL_BOUND_METHOD_GENERAL) =	modelled	bytecode-call-bound-method-general	
-Python/bytecodes.c	4541	4541	opcode:_CHECK_IS_NOT_PY_CALLABLE	op(_CHECK_IS_NOT_PY_CALLABLE, (callable, unused, unused[oparg] -- callable, unused, unused[oparg])) {	todo		
-Python/bytecodes.c	4547	4547	opcode:_CALL_NON_PY_GENERAL	op(_CALL_NON_PY_GENERAL, (callable, self_or_null, args[oparg] -- res)) {	todo		changed-in-3.15:
-Python/bytecodes.c	4569	4569	opcode:CALL_NON_PY_GENERAL	macro(CALL_NON_PY_GENERAL) =	todo		changed-in-3.15:
+Python/bytecodes.c	4541	4541	opcode:_CHECK_IS_NOT_PY_CALLABLE	op(_CHECK_IS_NOT_PY_CALLABLE, (callable, unused, unused[oparg] -- callable, unused, unused[oparg])) {	modelled	bytecode-call-non-py	
+Python/bytecodes.c	4547	4547	opcode:_CALL_NON_PY_GENERAL	op(_CALL_NON_PY_GENERAL, (callable, self_or_null, args[oparg] -- res)) {	modelled	bytecode-call-non-py	
+Python/bytecodes.c	4569	4569	opcode:CALL_NON_PY_GENERAL	macro(CALL_NON_PY_GENERAL) =	modelled	bytecode-call-non-py	
 Python/bytecodes.c	4577	4577	opcode:_CHECK_CALL_BOUND_METHOD_EXACT_ARGS	op(_CHECK_CALL_BOUND_METHOD_EXACT_ARGS, (callable, null, unused[oparg] -- callable, null, unused[oparg])) {	modelled	bytecode-call-bound-method-exact-args	
 Python/bytecodes.c	4582	4582	opcode:_INIT_CALL_BOUND_METHOD_EXACT_ARGS	op(_INIT_CALL_BOUND_METHOD_EXACT_ARGS, (callable, self_or_null, unused[oparg] -- callable, self_or_null, unused[oparg])) {	modelled	bytecode-call-bound-method-exact-args	
 Python/bytecodes.c	4592	4592	opcode:_CHECK_PEP_523	op(_CHECK_PEP_523, (--)) {	todo		changed-in-3.15:
@@ -430,7 +430,7 @@ Python/bytecodes.c	4758	4758	opcode:_CHECK_OBJECT	op(_CHECK_OBJECT, (type_versio
 Python/bytecodes.c	4766	4766	opcode:_ALLOCATE_OBJECT	op(_ALLOCATE_OBJECT, (callable, self_or_null, unused[oparg] -- callable, self_or_null, unused[oparg])) {	modelled	bytecode-call-alloc-abstract	
 Python/bytecodes.c	4790	4790	opcode:_CREATE_INIT_FRAME	op(_CREATE_INIT_FRAME, (init, self, args[oparg] -- init_frame)) {	modelled	bytecode-create-init-frame,bytecode-call-alloc-abstract	
 Python/bytecodes.c	4815	4815	opcode:CALL_ALLOC_AND_ENTER_INIT	macro(CALL_ALLOC_AND_ENTER_INIT) =	modelled	bytecode-call-alloc-abstract	
-Python/bytecodes.c	4825	4825	opcode:EXIT_INIT_CHECK	inst(EXIT_INIT_CHECK, (should_be_none -- )) {	todo		
+Python/bytecodes.c	4825	4825	opcode:EXIT_INIT_CHECK	inst(EXIT_INIT_CHECK, (should_be_none -- )) {	modelled	bytecode-exit-init-check	
 Python/bytecodes.c	4835	4835	opcode:_GUARD_CALLABLE_BUILTIN_CLASS	op(_GUARD_CALLABLE_BUILTIN_CLASS, (callable, unused, unused[oparg] -- callable, unused, unused[oparg])) {	modelled	bytecode-call-builtin-fn	
 Python/bytecodes.c	4842	4842	opcode:_CALL_BUILTIN_CLASS	op(_CALL_BUILTIN_CLASS, (callable, self_or_null, args[oparg] -- callable, self_or_null, args[oparg])) {	modelled	bytecode-call-builtin-fn	
 Python/bytecodes.c	4862	4862	opcode:CALL_BUILTIN_CLASS	macro(CALL_BUILTIN_CLASS) =	modelled	bytecode-call-builtin-fn	
@@ -481,9 +481,9 @@ Python/bytecodes.c	5542	5542	opcode:CALL_KW_BOUND_METHOD	macro(CALL_KW_BOUND_MET
 Python/bytecodes.c	5553	5553	opcode:_SPECIALIZE_CALL_KW	specializing op(_SPECIALIZE_CALL_KW, (counter/1, callable, self_or_null, unused[oparg], unused -- callable, self_or_null, unused[oparg], unused)) {	todo		changed-in-3.15:
 Python/bytecodes.c	5565	5565	opcode:CALL_KW	macro(CALL_KW) =	modelled	bytecode-call-generic	
 Python/bytecodes.c	5571	5571	opcode:INSTRUMENTED_CALL_KW	macro(INSTRUMENTED_CALL_KW) =	todo		
-Python/bytecodes.c	5578	5578	opcode:_CHECK_IS_NOT_PY_CALLABLE_KW	op(_CHECK_IS_NOT_PY_CALLABLE_KW, (callable, unused, unused[oparg], unused -- callable, unused, unused[oparg], unused)) {	todo		
-Python/bytecodes.c	5585	5585	opcode:_CALL_KW_NON_PY	op(_CALL_KW_NON_PY, (callable, self_or_null, args[oparg], kwnames -- res)) {	todo		changed-in-3.15:
-Python/bytecodes.c	5608	5608	opcode:CALL_KW_NON_PY	macro(CALL_KW_NON_PY) =	todo		changed-in-3.15:
+Python/bytecodes.c	5578	5578	opcode:_CHECK_IS_NOT_PY_CALLABLE_KW	op(_CHECK_IS_NOT_PY_CALLABLE_KW, (callable, unused, unused[oparg], unused -- callable, unused, unused[oparg], unused)) {	modelled	bytecode-call-kw-non-py	
+Python/bytecodes.c	5585	5585	opcode:_CALL_KW_NON_PY	op(_CALL_KW_NON_PY, (callable, self_or_null, args[oparg], kwnames -- res)) {	modelled	bytecode-call-kw-non-py	
+Python/bytecodes.c	5608	5608	opcode:CALL_KW_NON_PY	macro(CALL_KW_NON_PY) =	modelled	bytecode-call-kw-non-py	
 Python/bytecodes.c	5620	5620	opcode:_MAKE_CALLARGS_A_TUPLE	op(_MAKE_CALLARGS_A_TUPLE, (func, unused, callargs, kwargs -- func, unused, callargs, kwargs)) {	modelled	bytecode-call-generic	
 Python/bytecodes.c	5637	5637	opcode:_DO_CALL_FUNCTION_EX	op(_DO_CALL_FUNCTION_EX, (func_st, null, callargs_st, kwargs_st -- result)) {	modelled	bytecode-call-generic	
 Python/bytecodes.c	5716	5716	opcode:_SPECIALIZE_CALL_FUNCTION_EX	specializing op(_SPECIALIZE_CALL_FUNCTION_EX, (counter/1, func, unused, unused, unused -- func, unused, unused, unused)) {	todo		changed-in-3.15: new function
@@ -491,13 +491,13 @@ Python/bytecodes.c	5728	5728	opcode:CALL_FUNCTION_EX	macro(CALL_FUNCTION_EX) =	m
 Python/bytecodes.c	5734	5734	opcode:_CHECK_IS_PY_CALLABLE_EX	op(_CHECK_IS_PY_CALLABLE_EX, (func_st, unused, unused, unused -- func_st, unused, unused, unused)) {	modelled	bytecode-call-ex-py-budget,bytecode-call-ex-py-recursion	
 Python/bytecodes.c	5740	5740	opcode:_PY_FRAME_EX	op(_PY_FRAME_EX, (func_st, null, callargs_st, kwargs_st -- ex_frame)) {	modelled	bytecode-call-ex-py-budget,bytecode-call-ex-py-recursion	
 Python/bytecodes.c	5763	5763	opcode:CALL_EX_PY	macro(CALL_EX_PY) =	modelled	bytecode-call-ex-py-budget,bytecode-call-ex-py-recursion	
-Python/bytecodes.c	5773	5773	opcode:_CHECK_IS_NOT_PY_CALLABLE_EX	op(_CHECK_IS_NOT_PY_CALLABLE_EX, (func_st, unused, unused, unused -- func_st, unused, unused, unused)) {	todo		changed-in-3.15: new function
-Python/bytecodes.c	5778	5778	opcode:_CALL_FUNCTION_EX_NON_PY_GENERAL	op(_CALL_FUNCTION_EX_NON_PY_GENERAL, (func_st, null, callargs_st, kwargs_st -- result)) {	todo		changed-in-3.15: new function
-Python/bytecodes.c	5794	5794	opcode:CALL_EX_NON_PY_GENERAL	macro(CALL_EX_NON_PY_GENERAL) =	todo		changed-in-3.15: new function
+Python/bytecodes.c	5773	5773	opcode:_CHECK_IS_NOT_PY_CALLABLE_EX	op(_CHECK_IS_NOT_PY_CALLABLE_EX, (func_st, unused, unused, unused -- func_st, unused, unused, unused)) {	modelled	bytecode-call-ex-non-py	
+Python/bytecodes.c	5778	5778	opcode:_CALL_FUNCTION_EX_NON_PY_GENERAL	op(_CALL_FUNCTION_EX_NON_PY_GENERAL, (func_st, null, callargs_st, kwargs_st -- result)) {	modelled	bytecode-call-ex-non-py	
+Python/bytecodes.c	5794	5794	opcode:CALL_EX_NON_PY_GENERAL	macro(CALL_EX_NON_PY_GENERAL) =	modelled	bytecode-call-ex-non-py	
 Python/bytecodes.c	5801	5801	opcode:INSTRUMENTED_CALL_FUNCTION_EX	macro(INSTRUMENTED_CALL_FUNCTION_EX) =	todo		changed-in-3.15:
-Python/bytecodes.c	5807	5807	opcode:_MAKE_FUNCTION	op(_MAKE_FUNCTION, (codeobj_st -- func, co)) {	todo		changed-in-3.15: new function
-Python/bytecodes.c	5824	5824	opcode:MAKE_FUNCTION	macro(MAKE_FUNCTION) = _MAKE_FUNCTION + POP_TOP;	todo		changed-in-3.15:
-Python/bytecodes.c	5826	5826	opcode:SET_FUNCTION_ATTRIBUTE	inst(SET_FUNCTION_ATTRIBUTE, (attr_st, func_in -- func_out)) {	todo		changed-in-3.15:
+Python/bytecodes.c	5807	5807	opcode:_MAKE_FUNCTION	op(_MAKE_FUNCTION, (codeobj_st -- func, co)) {	modelled	bytecode-make-function	
+Python/bytecodes.c	5824	5824	opcode:MAKE_FUNCTION	macro(MAKE_FUNCTION) = _MAKE_FUNCTION + POP_TOP;	modelled	bytecode-make-function	
+Python/bytecodes.c	5826	5826	opcode:SET_FUNCTION_ATTRIBUTE	inst(SET_FUNCTION_ATTRIBUTE, (attr_st, func_in -- func_out)) {	modelled	bytecode-set-function-attribute	
 Python/bytecodes.c	5839	5839	opcode:RETURN_GENERATOR	inst(RETURN_GENERATOR, (-- res)) {	modelled	bytecode-return-generator	
 Python/bytecodes.c	5863	5863	opcode:BUILD_SLICE	inst(BUILD_SLICE, (args[oparg] -- slice)) {	modelled	bytecode-build-slice	
 Python/bytecodes.c	5873	5873	opcode:CONVERT_VALUE	inst(CONVERT_VALUE, (value -- result)) {	modelled	bytecode-format	

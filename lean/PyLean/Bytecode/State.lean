@@ -132,6 +132,10 @@ structure FuncObj where
   typeparams : Val := .null
   dict : Val := .null
   version : Nat := 0
+  /-- `func_module`: `globals['__name__']` when the function was made, `.null` when absent. -/
+  module : Val := .null
+  /-- `func_doc`: the docstring constant, or `None`. -/
+  doc : Val := .none
   deriving Inhabited
 
 /-- The kind of a `PyGenObject`. -/

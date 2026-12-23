@@ -151,6 +151,9 @@ def initBuiltins : RM Val := do
   dictSetStr d "False" (.bool false)
   dictSetStr d "NotImplemented" .notImpl
   dictSetStr d "Ellipsis" .ellipsis
+  -- the builtins module's `__name__`: a class body run by `exec` with globals lacking `__name__`
+  -- finds it here (`__module__ = __name__` through LOAD_NAME)
+  dictSetStr d "__name__" (.str "builtins")
   pure d
 
 /-- `PyEval_EvalCode`, `Python/ceval.c:674-704`, on a fresh interpreter. -/

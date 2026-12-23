@@ -444,7 +444,8 @@ def CALL_BOUND_METHOD_GENERAL (e : Env) : M Unit := do
   BM.lift (_SAVE_RETURN_OFFSET e)
   _PUSH_FRAME nf
 
-/-- `:4541`. -/
+/-- `:4541-4545`: exits when `PyFunction_Check(callable)` (exact type) or `Py_TYPE(callable) ==
+&PyMethod_Type`. -/
 def _CHECK_IS_NOT_PY_CALLABLE (e : Env) : M Unit := guardTop (e.oparg + 2) fun
   | c :: _ => do
     if ← (isFunction c : RM Bool) then pure true
@@ -458,9 +459,10 @@ def callNonPy (e : Env) : M Unit := stk (e.oparg + 2) 1 fun
     pure [← e.om.call e.ctx callable (withSelf self args) []]
   | _ => fault "arity"
 
-/-- `:4547`. -/
+/-- `:4547-4567`: `_Py_VectorCall_StackRefSteal(callable, [self] + args, NULL)` (`Python/ceval.c:729-765`,
+whose stack conversion fails only on memory exhaustion), `ERROR_IF` popping the operands. -/
 def _CALL_NON_PY_GENERAL (e : Env) : M Unit := callNonPy e
-/-- `:4569`. -/
+/-- `:4569-4575`; `_RECORD_CALLABLE` is tier 2 only. -/
 def CALL_NON_PY_GENERAL (e : Env) : M Unit := do
   _CHECK_IS_NOT_PY_CALLABLE e; _CALL_NON_PY_GENERAL e; _CHECK_PERIODIC_AT_END e
 
@@ -614,7 +616,8 @@ def CALL_ALLOC_AND_ENTER_INIT (e : Env) : M Unit := do
   let nf ← _CREATE_INIT_FRAME e
   _PUSH_FRAME nf
 
-/-- `:4825`. -/
+/-- `:4825-4833`: anything but `None` raises `TypeError("__init__() should return None, not
+'%.200s'")` with its type's `tp_name`, `ERROR_NO_POP`. -/
 def EXIT_INIT_CHECK : M Unit := stkK 1 0 fun
   | [v] => do
     if v != .none then
@@ -924,19 +927,19 @@ def _SPECIALIZE_CALL_KW : M Unit := pure ()
 def CALL_KW (e : Env) : M Unit := do _SPECIALIZE_CALL_KW; _MAYBE_EXPAND_METHOD_KW e; _DO_CALL_KW e
 /-- `:5571`. -/
 def INSTRUMENTED_CALL_KW (e : Env) : M Unit := do _MAYBE_EXPAND_METHOD_KW e; _MONITOR_CALL_KW; _DO_CALL_KW e
-/-- `:5578`. -/
+/-- `:5578-5582`, as `_CHECK_IS_NOT_PY_CALLABLE`. -/
 def _CHECK_IS_NOT_PY_CALLABLE_KW (e : Env) : M Unit := guardTop (e.oparg + 3) fun
   | c :: _ => do
     if ← (isFunction c : RM Bool) then pure true
     else return (← (methodParts c : RM _)).isSome
   | _ => fault "arity"
-/-- `:5585`. -/
+/-- `:5585-5606`: `_Py_VectorCall_StackRefSteal(callable, [self] + args, kwnames)`, `ERROR_IF`. -/
 def _CALL_KW_NON_PY (e : Env) : M Unit := stk (e.oparg + 3) 1 fun
   | callable :: self :: rest => do
     let kw ← (kwNames (rest.getLastD .null) : RM _)
     pure [← e.om.call e.ctx callable (withSelf self rest.dropLast) kw]
   | _ => fault "arity"
-/-- `:5608`. -/
+/-- `:5608-5613`. -/
 def CALL_KW_NON_PY (e : Env) : M Unit := do
   _CHECK_IS_NOT_PY_CALLABLE_KW e; _CALL_KW_NON_PY e; _CHECK_PERIODIC_AT_END e
 
@@ -1032,40 +1035,119 @@ def CALL_EX_PY (e : Env) : M Unit := do
   _CHECK_PEP_523
   _MAKE_CALLARGS_A_TUPLE e
   CALL_EX_PY_TAIL e
-/-- `:5773`. -/
+/-- `:5773-5776`: exits when `Py_TYPE(func) == &PyFunction_Type` and its `vectorcall ==
+_PyFunction_Vectorcall`, which every function of the model has (`PyFunction_SetVectorcall` is C API
+only). -/
 def _CHECK_IS_NOT_PY_CALLABLE_EX : M Unit := guardTop 4 fun
   | [f, _, _, _] => (isFunction f : RM Bool)
   | _ => fault "arity"
-/-- `:5778`. -/
+/-- `:5778-5792`: `PyObject_Call(func, callargs, kwargs)`, `ERROR_IF`. -/
 def _CALL_FUNCTION_EX_NON_PY_GENERAL (e : Env) : M Unit := stk 4 1 fun
   | [func, _, callargs, kwargs] => do pure [← e.om.callDict e.ctx func callargs kwargs]
   | _ => fault "arity"
-/-- `:5794`. -/
+/-- `:5794-5799`. -/
 def CALL_EX_NON_PY_GENERAL (e : Env) : M Unit := do
   _CHECK_IS_NOT_PY_CALLABLE_EX; _MAKE_CALLARGS_A_TUPLE e; _CALL_FUNCTION_EX_NON_PY_GENERAL e
   _CHECK_PERIODIC_AT_END e
 
-/-- `:5824`. -/
-def MAKE_FUNCTION (e : Env) : M Unit := stk 1 1 fun
+/-- `_PyDict_LoadBuiltinsFromGlobals(globals)` (`Objects/dictobject.c:2695-2726`): `globals` is a
+dict, a frozendict or an instance of a subclass of either (`PyAnyDict_Check`, `:2697`), and
+`__builtins__` is looked up in its storage (`_Py_dict_lookup_threadsafe_stackref`, `:2711`, the
+lookup of `dictCheckGetStr`, which may call a colliding key's `__eq__` and so raise, `DKIX_ERROR`,
+`:2712-2714`); absent, the builtins are `PyEval_GetBuiltins()` (`:2715-2717`), the `f_builtins` of
+the current frame (`_PyEval_GetBuiltins`, `Python/ceval.c:2633-2640`), passed as `cur`; a module is
+replaced by its dict (`PyModule_Check`, `:2719-2722`); any other object is the builtins itself. -/
+def loadBuiltinsFromGlobals (globals cur : Val) : RM Val := do
+  match ← dictCheckGetStr globals "__builtins__" with
+  | none => pure cur
+  | some b =>
+    match b with
+    | .ref a =>
+      match ← getObj a with
+      | .module _ d => pure (.ref d)
+      | _ => pure b
+    | _ => pure b
+
+/-- `CO_HAS_DOCSTRING`, `Include/cpython/code.h:150`. -/
+def coHasDocstring : Nat := 0x4000000
+
+/-- The docstring `PyFunction_NewWithQualName` takes (`Objects/funcobject.c:175-188`): with
+`CO_HAS_DOCSTRING`, `co_consts[0]` when it is a str (`PyUnicode_Check`; the constants of a code
+object are exact) and `None` otherwise; without it `None`. With the flag and no constant
+`PyTuple_GetItem` returns `NULL` (only `assert`ed against), which no compiler produces. -/
+def codeDoc (co : Code) : RM Val :=
+  if co.flags &&& coHasDocstring != 0 then
+    match co.consts[0]? with
+    | some (Val.str s) => pure (Val.str s)
+    | some _ => pure .none
+    | none => fault "CO_HAS_DOCSTRING without a constant"
+  else pure .none
+
+/-- `PyFunction_New(code, globals)` (`Objects/funcobject.c:376-379`), which is
+`PyFunction_NewWithQualName(code, globals, NULL)` (`:157-247`): name and qualname from the code
+object (`:167-174`), the docstring (`codeDoc`, `:175-188`), then `PyDict_GetItemRef(globals,
+"__name__")` for `__module__` (`:190-195`, `.null` when absent, its error the `NULL` return), then
+`_PyDict_LoadBuiltinsFromGlobals(globals)` (`:197-200`, `loadBuiltinsFromGlobals`, `cur` the current
+frame's builtins), then the object with no defaults, kwdefaults, closure, annotations, annotate or
+type params and `func_version = FUNC_VERSION_UNSET` (0, `Include/internal/pycore_function.h:18`)
+(`:209-225`). The function-watcher event (`handle_func_event`, `:237`) reaches only C-API watchers. The allocation failure
+(`:202-205`) is not modelled. -/
+def funcNew (P : Program) (i : Nat) (globals cur : Val) : RM Val := do
+  let co ← getCodeR P i
+  let doc ← codeDoc co
+  let module := (← dictCheckGetStr globals "__name__").getD .null
+  let builtins ← loadBuiltinsFromGlobals globals cur
+  alloc (.func { code := i, globals := globals, builtins := builtins, name := co.name,
+                 qualname := co.qualname, doc := doc, module := module, version := 0 })
+
+/-- `_PyFunction_SetVersion(func, version)` (`Objects/funcobject.c:319-332`): sets `func_version`
+(the version cache slot it also fills, `:326-331`, is a lookup cache with no other effect). -/
+def setFuncVersion (fv : Val) (v : Nat) : RM Unit := do
+  match fv with
+  | .ref a =>
+    match ← getObj a with
+    | .func f => setObj a (.func { f with version := v })
+    | _ => fault "not a function"
+  | _ => fault "not a function"
+
+/-- `:5807-5822`: `(codeobj_st -- func, co)`. `PyFunction_New(codeobj, GLOBALS())` (`funcNew`, with
+the current frame's builtins for `PyEval_GetBuiltins()`), `ERROR_NO_POP` when it fails (the code
+object stays), then `_PyFunction_SetVersion` with `co_version` (`:5819-5820`); the function is
+pushed below the code object. -/
+def _MAKE_FUNCTION (e : Env) : M Unit := stkK 1 2 fun
   | [.code i] => do
     let f ← getFrame
+    let fv ← (funcNew e.P i f.globals f.builtins : RM Val)
     let co ← (getCodeR e.P i : RM _)
-    pure [← (alloc (.func { code := i, globals := f.globals, builtins := f.builtins,
-                            name := co.name, qualname := co.qualname,
-                            version := co.version }) : RM Val)]
+    (setFuncVersion fv co.version : RM Unit)
+    pure [fv, .code i]
   | _ => fault "MAKE_FUNCTION without a code object"
 
-/-- `:5826`. -/
+/-- `:5824`: `_MAKE_FUNCTION + POP_TOP`. -/
+def MAKE_FUNCTION (e : Env) : M Unit := do _MAKE_FUNCTION e; POP_TOP
+
+/-- `MAKE_FUNCTION_DEFAULTS` 0x01, `_KWDEFAULTS` 0x02, `_ANNOTATIONS` 0x04, `_CLOSURE` 0x08,
+`_ANNOTATE` 0x10 (`Include/internal/pycore_opcode_utils.h:64-68`) select the field
+`_Py_FunctionAttributeOffsets[oparg]` names (`Python/ceval.c:426-432`); every other index of that
+table is `0` (only `assert`ed against, then `*ptr = attr` writes into the object header), or past
+its end, and no compiler emits it. -/
+def setFuncAttr (oparg : Nat) (attr : Val) (f : FuncObj) : RM FuncObj :=
+  match oparg with
+  | 0x01 => pure { f with defaults := attr }
+  | 0x02 => pure { f with kwdefaults := attr }
+  | 0x04 => pure { f with annotations := attr }
+  | 0x08 => pure { f with closure := attr }
+  | 0x10 => pure { f with annotate := attr }
+  | _ => fault "_Py_FunctionAttributeOffsets has no entry for this oparg"
+
+/-- `:5826-5837`: `(attr_st, func_in -- func_out)`, the field selected by `oparg` set to `attr` in
+place (`*ptr = attr`, `:5836`; the field is `NULL` before, `assert`ed at `:5835`), the same function
+pushed back. `func` is a function (`assert(PyFunction_Check(func))`, `:5831`). -/
 def SET_FUNCTION_ATTRIBUTE (e : Env) : M Unit := stk 2 1 fun
   | [attr, .ref a] => do
     match ← (getObj a : RM Obj) with
     | .func f =>
-      let f' := match e.oparg with
-        | 0x01 => { f with defaults := attr }
-        | 0x02 => { f with kwdefaults := attr }
-        | 0x04 => { f with annotations := attr }
-        | 0x08 => { f with closure := attr }
-        | _ => { f with annotate := attr }
+      let f' ← (setFuncAttr e.oparg attr f : RM FuncObj)
       (setObj a (.func f') : RM Unit)
       pure [.ref a]
     | _ => fault "not a function"

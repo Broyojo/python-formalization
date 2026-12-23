@@ -866,6 +866,83 @@ def p_call_generic(r):
     return "\n".join(out)
 
 
+def p_classfunc(r):
+    """Class bodies, function objects and `super`: `MAKE_FUNCTION` + `SET_FUNCTION_ATTRIBUTE`
+    (defaults, keyword defaults, closures, `__annotate__`, docstrings, `__module__`),
+    `LOAD_FROM_DICT_OR_DEREF` (a class body reading a free variable, bound or deleted),
+    `LOAD_SUPER_ATTR` and its specializations (zero-argument and two-argument `super`, a class that stops being a type, a non-instance second argument, `super()` with
+    no arguments or no `__class__` cell, `__class__` rebound to a non-type, a `__getattribute__`
+    override; a shadowing global `super` is in the `names` family), sequence unpacking, the calls of builtins, classes and callable instances with
+    keywords and `*`/`**` (`CALL_NON_PY_GENERAL`, `CALL_KW_NON_PY`, `CALL_EX_NON_PY_GENERAL`, warm
+    then given a function), and `__init__` returning something other than `None` (`EXIT_INIT_CHECK`)."""
+    # (no `super` at module level: any use of the name there makes the compiler emit `super()` in
+    # every method as an ordinary CALL, whose zero-argument form the object model does not have)
+    head = ("class A:\n    x = 5\n    def f(self):\n        return 'A'\n    def __repr__(self):\n        return 'a'\n"
+            "class B(A):\n    def f(self):\n        return 'B' + super().f() + super(B, self).f()\n"
+            "    def g(self):\n        return super().x\n"
+            "    @classmethod\n    def c(cls):\n        return super().f.__name__\n"
+            "    def h(self, o):\n        return super(B, o).f()\n"
+            "    def h2(self, t):\n        return super(t, self).f()\n"
+            "    def one(self):\n        return super(B).f\n"
+            "    def nx(self):\n        return super().nope\n")
+    pool = [
+        "def mk(a):\n    def f(x=a, *, y=a + 1) -> int:\n        'mkdoc'\n        return x + y + a\n    return f\n"
+        "g = mk(" + r.choice(["2", "'s'", "None"]) + ")\n"
+        + guarded("print(g(), g(1), g(1, y=5))") + "\n"
+        "print(g.__defaults__, g.__kwdefaults__, len(g.__closure__), g.__annotate__ is None, g.__name__,"
+        " g.__qualname__, g.__doc__, g.__module__)\n"
+        "def p(a, b=[1], *c, d, e=2, **k):\n    return a\n"
+        "print(p.__defaults__, p.__kwdefaults__, p.__closure__, p.__annotate__, p.__doc__)\n"
+        "h = lambda q=3: q\nprint(h(), h.__defaults__, h.__name__, h.__doc__)\n",
+        "def outer():\n    x = 1\n    class C:\n        y = x\n        print(x)\n    "
+        + r.choice(["x = 2", "del x", "pass"]) + "\n    class D:\n        print(x)\n    return C.y\n"
+        + guarded("print(outer())"),
+        head + "b = B()\n"
+        "for _ in range(" + r.choice(["1", "4"]) + "):\n    print(b.f(), b.g(), B.c())\n"
+        + guarded("print(b.h(" + r.choice(["5", "A()", "B()", "'s'", "int"]) + "))") + "\n"
+        + guarded("print(b.nx())") + "\n"
+        + guarded("print(b.h2(" + r.choice(["5", "B", "A", "int"]) + "))") + "\n"
+        + guarded("print(b.one())"),
+        head + "b = B()\n"
+        "for _ in range(4):\n    print(b.f())\n"
+        "B2 = B\nB = " + r.choice(["5", "A", "'s'"]) + "\n"
+        + guarded("print(B2.f(b))") + "\n" + guarded("print(B2.g(b))"),
+        "class A:\n    def f(self):\n        return 'A'\n"
+        "class G(A):\n    def __getattribute__(self, n):\n        print('ga', n)\n        return object.__getattribute__(self, n)\n"
+        "    def f(self):\n        return 'G' + super().f()\n"
+        "for _ in range(3):\n    print(G().f())\n",
+        # (a module that binds `super`, or a function without a `__class__` cell, compiles
+        # `super()` as an ordinary CALL, whose frame-reading zero-argument form the object model
+        # does not have)
+        "class A:\n    def f(self):\n        return 'A'\n"
+        "class R(A):\n    def f(self):\n        nonlocal_cls()\n        return super().f()\n"
+        "def nonlocal_cls():\n    pass\n"
+        "class W(A):\n    def f(self):\n        def inner():\n            nonlocal __class__\n            __class__ = "
+        + r.choice(["5", "A", "'s'"]) + "\n        inner()\n        return super().f()\n"
+        + guarded("print(W().f())") + "\n"
+        "class Z(A):\n    def f(self):\n        del self\n        return super().f()\n" + guarded("print(Z().f())"),
+        "t = (1, 2)\nfor _ in range(4):\n    a, b = (b, a) if 0 else (1, 2)\n    c, d, e = t + (3,)\n"
+        "    f, g = t\n    h, i, j, k = [1, 2, 3, 4]\n    print(a, b, c, d, e, f, g, h, i, j, k)\n"
+        + guarded("x, y = (1, 2, 3)") + "\n" + guarded("x, y, z = t"),
+        "class E:\n    def __call__(self, *a, **k):\n        return ('E', a, sorted(k.items()))\n"
+        "class K:\n    def __init__(self, *a, **k):\n        self.v = (a, sorted(k.items()))\n"
+        "    def __repr__(self):\n        return 'K' + repr(self.v)\n"
+        "def fn(*a, **k):\n    return ('fn', a, sorted(k.items()))\n"
+        "def site(c):\n    return (c(1), c(1, 2), c(*[3]), c(*(4,), **{'q': 5}))\n"
+        "def sitek(c):\n    return c(1, q=2)\n"
+        "for _ in range(4):\n    print(site(E()), sitek(E()), len('ab'), max(1, 2, key=abs), max(*[1, 5]),"
+        " sorted(dict(**{'a': 1}).items()), K(1, k=2).v, str(5), isinstance(1, int))\n"
+        "print(site(fn), sitek(fn), site(" + r.choice(["E().__call__", "max", "fn", "K"]) + ") if 0 else 0)\n"
+        + guarded("print(sitek(" + r.choice(["K", "E()", "fn", "E().__call__"]) + "))") + "\n"
+        + guarded("print(site(" + r.choice(["len", "K", "E()", "fn"]) + "))"),
+    ]
+    # one program per case: the quick run's caches hold addresses from the profiled run, and code
+    # run after some warm loops allocates differently there (a harness limit, on main too)
+    init = ("class I:\n    def __init__(self, v):\n        self.v = v\n        return " + r.choice(["None", "1", "'x'", "[]", "v"])
+            + "\nfor v in [None, None, None, None, 1]:\n" + "\n".join("    " + ln for ln in guarded("print(I(v).v)").split("\n")))
+    return r.choice(pool + [init])
+
+
 def p_float_repr(r):
     """`repr` around powers of two, where the rounding interval is uneven."""
     lines = []
@@ -1362,7 +1439,7 @@ def p_nolocals(r):
 
 FAMILIES = [p_arith, p_seq, p_unpack, p_loops, p_calls, p_scope, p_exc, p_with, p_gen, p_class, p_comp, p_match, p_strs, p_async,
             p_agen, p_tb,
-            p_virtual, p_fastpath, p_messages, p_float_repr, p_long_names, p_builders, p_call_generic, p_genflags, p_binding, p_ceval,
+            p_virtual, p_fastpath, p_messages, p_float_repr, p_long_names, p_builders, p_call_generic, p_classfunc, p_genflags, p_binding, p_ceval,
             p_slices, p_tstrings, p_nolocals, p_warm, p_dictset, p_dictprobe]
 
 
@@ -1388,6 +1465,8 @@ NAMES_PRE = (
     "        w = dict.get(self, k, NO)\n        if w is NO:\n            raise KeyError(k)\n        return w\n"
     "    def __setitem__(self, k, v):\n        if len(k) < 3:\n            print('GD set', k)\n        dict.update(self, {k: v})\n"
     "    def __delitem__(self, k):\n        print('GD del', k)\n        dict.pop(self, k)\n"
+    "class FS:\n    f = staticmethod(lambda: 'fake')\n    x = 'fx'\n"
+    "SHADOW = lambda *a: (print('shadow', len(a)), FS)[1]\n"
     "class MD(dict):\n"
     "    def __missing__(self, k):\n        if len(k) < 3:\n            print('MD missing', k)\n        raise KeyError(k)\n"
     "class B:\n"
@@ -1395,7 +1474,7 @@ NAMES_PRE = (
     "    def __getitem__(self, k):\n"
     "        if k == 'magic':\n            return 42\n"
     "        if k == 'boom':\n            raise " + "ValueError('B boom')\n"
-    "        if self.mode == 'print' and k in ('len', 'gx', 'zz'):\n            print('B get', k)\n"
+    "        if self.mode == 'print' and k in ('len', 'gx', 'zz', '__build_class__'):\n            print('B get', k)\n"
     "        return BUILTINS[k]\n"
 )
 NAMES_STMTS = ["print(a)", "print(v)", "print(gx)", "print(zz)", "print(len('ab'))", "print(magic)", "print(boom)",
@@ -1407,7 +1486,18 @@ NAMES_STMTS = ["print(a)", "print(v)", "print(gx)", "print(zz)", "print(len('ab'
                "def f():\n    global gx\n    gx = 9\nf()",
                "print([a for q in (1,)])", "print(a, v, gx)",
                "gk = 4\nprint(gk)", "del gk", "del gq", "print(gk)",
-               "def f():\n    global zz\n    del zz\nf()"]
+               "def f():\n    global zz\n    del zz\nf()",
+               # LOAD_BUILD_CLASS reads the builtins mapping; MAKE_FUNCTION takes __module__ from the
+               # globals' storage and __builtins__ from the globals' '__builtins__' entry
+               "class Q:\n    z = 1\nprint(Q.z, Q.__name__)",
+               "def f():\n    'doc'\n    return 1\nprint(f.__doc__, f.__module__, type(f.__builtins__).__name__)",
+               "__name__ = 'mm'\ndef f():\n    pass\nprint(f.__module__)",
+               "def f():\n    x = 1\n    'not doc'\nprint(f.__doc__, f.__defaults__)",
+               "class SA:\n    x = 5\n    def f(self):\n        return 'A'\nclass SB(SA):\n    def f(self):\n"
+               "        return 'B' + super().f() + super(SB, self).f()\n    def g(self):\n        return super().x\n"
+               "for _ in range(3):\n    print(SB().f(), SB().g())"]
+NAMES_ANN = ["x: int = 3\nprint(x)", "y: str", "print(__annotations__['x'])", "a: int\nprint(a)",
+             "v: 'q' = 4\nprint(v)"]
 
 
 def p_names(r):
@@ -1423,7 +1513,9 @@ def p_names(r):
     g = r.choice(["{", "GD(", "MD("])
     frozen = g == "{" and r.random() < 0.5
     b = r.choice(["BUILTINS", "BUILTINS", "B('plain')", "B('print')"])
-    d = f"{{'gx': 'G', 'gk': 'K', '__builtins__': {b}}}"
+    # a `super` in the globals that the compiler cannot see: LOAD_SUPER_ATTR calls it
+    shadow = ", 'super': SHADOW" if r.random() < 0.25 else ""
+    d = f"{{'gx': 'G', 'gk': 'K', '__builtins__': {b}{shadow}}}"
     setup = NAMES_PRE + "NS_G = " + (d if g == "{" else g + d + ")") + "\n"
     lk = r.random()
     if lk < 0.6:
@@ -1432,11 +1524,18 @@ def p_names(r):
         setup += "NS_L = {'a': 1, 'v': 2}\n"
     # `gk` and `gq` are declared global for the whole module: STORE_GLOBAL, DELETE_GLOBAL and
     # LOAD_GLOBAL at module level
-    inner = "global gk, gq\n" + "\n".join(guarded(r.choice(NAMES_STMTS)) for _ in range(r.randint(1, 4)))
+    # `future`: the inner code is compiled with `from __future__ import annotations`, so annotations
+    # at its top level run SETUP_ANNOTATIONS on the locals mapping and store into `__annotations__`
+    future = r.random() < 0.3
+    pool = NAMES_STMTS + (NAMES_ANN * 3 if future else [])
+    inner = "global gk, gq\n" + "\n".join(guarded(r.choice(pool)) for _ in range(r.randint(1, 4)))
     post = ("def items(m):\n    d = m.d if type(m) is L else m\n"
             "    return sorted((k, w) for k, w in d.items() if type(w) in (int, str))\n"
             "print(items(NS_G))\n" + ("print(items(NS_L))\n" if lk < 0.8 else ""))
-    return setup, inner, post, frozen
+    return setup, inner, post, frozen, future
+
+
+ANN_FLAG = __import__("__future__").annotations.compiler_flag
 
 
 def enc_const(c, table):
@@ -1518,14 +1617,14 @@ def mark_iterable_coroutines(co):
 
 
 def gen_names_case(rng):
-    *srcs, frozen = p_names(rng)
+    *srcs, frozen, future = p_names(rng)
     table = []
     idx = []
-    for src in srcs:
-        co = mark_iterable_coroutines(compile(src, "<prog>", "exec"))
+    for i, src in enumerate(srcs):
+        co = mark_iterable_coroutines(compile(src, "<prog>", "exec", ANN_FLAG if future and i == 1 else 0, True))
         idx.append(dump(co, table))
     return dict(mod="bytecode", fn="names", codes=table, setup=idx[0], inner=idx[1], post=idx[2], srcs=list(srcs),
-                frozen=frozen, family="p_names")
+                frozen=frozen, future=future, family="p_names")
 
 
 def gen_case(rng):
@@ -1560,7 +1659,9 @@ def run_names(case):
     g = {"__name__": "__main__"}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        setup, inner, post = (mark_iterable_coroutines(compile(s, "<prog>", "exec")) for s in case["srcs"])
+        setup, inner, post = (mark_iterable_coroutines(compile(
+            s, "<prog>", "exec", ANN_FLAG if case.get("future") and i == 1 else 0, True))
+            for i, s in enumerate(case["srcs"]))
         with contextlib.redirect_stdout(buf):
             try:
                 exec(setup, g)
