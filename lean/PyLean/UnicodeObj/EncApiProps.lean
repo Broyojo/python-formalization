@@ -1,4 +1,4 @@
-import PyLean.UnicodeObj.EncApiNorm
+import PyLean.UnicodeObj.EncApiWords
 
 /-!
 Whole-body properties of the encode/decode entry points of `EncApi`, one per function, over every
@@ -12,20 +12,20 @@ open PyLean PyLean.UnicodeObj
 
 /-! ## `_Py_normalize_encoding` -/
 
-/-- **`_Py_normalize_encoding` fails only when the normalized name does not fit.** For every C
-string, buffer size and `to_lower`: it returns 1 with the buffer holding what the loop writes on a
-buffer that cannot fill (lower-cased when `to_lower`, each run of separators one `_` between two
-words, none at the ends, stopping at the NUL) exactly when that has at most `lower_len - 1` bytes,
-and 0 otherwise, however long the name itself is. (`lower_len ≥ 1` is the caller's buffer; the C
-code has no meaning for 0.) -/
+/-- **`_Py_normalize_encoding` writes the documented normal form, and fails only when that does
+not fit.** For every C string, buffer size and `to_lower`: it returns 1 with the buffer holding
+the words of the name before its first NUL (maximal runs of ASCII letters, digits and `.`),
+lower-cased when `to_lower`, joined by single `_` (none at the ends), exactly when that has at most
+`lower_len - 1` bytes, and 0 otherwise, however long the name itself is. (`lower_len ≥ 1` is the
+caller's buffer; the C code has no meaning for 0.) -/
 def NormalizeEncodingSpec : Prop :=
   ∀ (enc : List Nat) (lowerLen : Nat) (toLower : Bool),
     pyNormalizeEncoding enc lowerLen toLower =
-      if (normKeep toLower enc false []).length ≤ lowerLen - 1 then some (normKeep toLower enc false [])
-      else none
+      if (docNorm toLower enc).length ≤ lowerLen - 1 then some (docNorm toLower enc) else none
 
-theorem normalizeEncodingSpec_proven : NormalizeEncodingSpec :=
-  fun enc n t => pyNormalizeEncoding_eq enc n t
+theorem normalizeEncodingSpec_proven : NormalizeEncodingSpec := by
+  intro enc n t
+  rw [pyNormalizeEncoding_eq, normKeep_doc]
 
 /-! ## `unicode_check_encoding_errors` -/
 
@@ -166,8 +166,8 @@ theorem checkEncodingErrorsSpec_proven : CheckEncodingErrorsSpec := by
 spelling that normalizes to one of them within ten bytes, and the registry otherwise.** For every
 interpreter state, codec world, registry, built-in decoders, bytes, encoding and errors: the
 encoding/errors check comes first and its error is the result; empty input is `''` without any
-codec; `NULL` is UTF-8; a name whose normalized form (`specShortcut`: lower case, separator runs
-one `_`, at most ten bytes) is `utf8`/`utf_8`, `utf16`/`utf_16`, `utf32`/`utf_32`,
+codec; `NULL` is UTF-8; a name whose documented normal form (`docShortcut`: lower case, words joined
+by one `_`, at most ten bytes) is `utf8`/`utf_8`, `utf16`/`utf_16`, `utf32`/`utf_32`,
 `ascii`/`us_ascii` or `latin1`/`latin_1`/`iso_8859_1`/`iso8859_1` calls that decoder, whose result
 or exception (with no note) is the result; any other name decodes a `memoryview` of the bytes with
 the registry's text decoder and refuses a result that is not a `str` with
@@ -184,7 +184,7 @@ def DecodeSpec : Prop :=
           match encoding with
           | none => (st', plain ((F.utf8 s).map .str))
           | some enc =>
-            match specShortcut enc with
+            match docShortcut enc with
             | .utf8 => (st', plain ((F.utf8 s).map .str))
             | .utf16 => (st', plain ((F.utf16 s).map .str))
             | .utf32 => (st', plain ((F.utf32 s).map .str))
@@ -213,8 +213,8 @@ theorem decodeSpec_proven : DecodeSpec := by
       | none => rfl
       | some enc =>
         simp only
-        rw [fastPick_eq F.pick rfl enc]
-        cases specShortcut enc <;> rfl
+        rw [fastPick_eq F.pick rfl enc, specShortcut_doc]
+        cases docShortcut enc <;> rfl
 
 /-! ## `PyUnicode_FromEncodedObject` -/
 
@@ -258,7 +258,7 @@ theorem fromEncodedObjectSpec_proven : FromEncodedObjectSpec := by
 /-- **`PyUnicode_AsEncodedString` takes the built-in encoder for exactly the twelve names, and
 otherwise accepts from the registry only `bytes`, or a `bytearray` after its warning.** For every
 input: a non-`str` is `TypeError("bad argument type for built-in operation")`, before the names
-are checked; then the encoding/errors check; `NULL` is UTF-8; a name with `specShortcut` other
+are checked; then the encoding/errors check; `NULL` is UTF-8; a name with `docShortcut` other
 than the registry calls that encoder (UTF-16 and UTF-32 with a BOM, byte order 0); any other name
 calls the registry's text encoder, keeps a `bytes` result, copies a `bytearray` into `bytes`
 after `RuntimeWarning("encoder <name> returned bytearray instead of bytes; ...")` unless the
@@ -276,7 +276,7 @@ def AsEncodedStringSpec : Prop :=
           match encoding with
           | none => (st', plain (F.utf8.map .bytes))
           | some enc =>
-            match specShortcut enc with
+            match docShortcut enc with
             | .utf8 => (st', plain (F.utf8.map .bytes))
             | .utf16 => (st', plain (F.utf16.map .bytes))
             | .utf32 => (st', plain (F.utf32.map .bytes))
@@ -308,8 +308,8 @@ theorem asEncodedStringSpec_proven : AsEncodedStringSpec := by
       | none => rfl
       | some enc =>
         simp only
-        rw [fastPick_eq F.pick rfl enc]
-        cases specShortcut enc <;> rfl
+        rw [fastPick_eq F.pick rfl enc, specShortcut_doc]
+        cases docShortcut enc <;> rfl
   | _ => rfl
 
 /-! ## `str.encode` -/
