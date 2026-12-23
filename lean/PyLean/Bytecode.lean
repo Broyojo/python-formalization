@@ -37,6 +37,7 @@ import PyLean.Bytecode.SpecBinding
 import PyLean.Bytecode.SpecResume
 import PyLean.Bytecode.SpecCevalMsgs
 import PyLean.Bytecode.SpecSliceTemplate
+import PyLean.Bytecode.SpecTier2
 
 /-!
 The bytecode virtual machine: `Python/bytecodes.c`, `Python/ceval.c`, `Python/intrinsics.c`,
@@ -405,6 +406,63 @@ def entries : List Entry := GenObj.entries ++ [
     statement := "BINARY_OP_SUBSCR_LIST_INT steps as BINARY_OP (NB_SUBSCR) for every stack of live values and every lawful model, any index; and on an exact list and a compact int it answers the item, a negative index counting from the end, exiting on any other stack or an index outside the list."
     source := "invariant: specialized opcode refines its generic form; Python/bytecodes.c:1134-1162"
     status := .proven, prop := ``SubscrListIntRules, thm := some ``subscrListIntRules_proven },
+  -- The unary uops and the tier-2 arithmetic uops (SpecTier2.lean).
+  { id := "bytecode-unary-uops", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_UNARY_NEGATIVE", op "_UNARY_INVERT"]
+    statement := "_UNARY_NEGATIVE and _UNARY_INVERT push the result of PyNumber_Negative/PyNumber_Invert with the operand above it, or propagate the call's exception with the operand kept (ERROR_NO_POP), for every object model and operand; UNARY_NEGATIVE and UNARY_INVERT are each that uop followed by POP_TOP on every stack."
+    source := "Python/bytecodes.c:451-461, :604-614"
+    status := .proven, prop := ``UnaryUopRules, thm := some ``unaryUopRules_proven
+    notes := "Wrong functions rejected by the statement: popping the operand when __neg__ raises (the 3.14 ERROR_IF form), pushing the result without the operand above it (the macro's POP_TOP would then drop the result), calling __invert__ for _UNARY_NEGATIVE. Which of the first two runs is not visible from Python (the handler unwinds the stack either way); the values are smoke-tested on 3.15.2: -x and ~x of ints, bools, floats and a class whose __neg__ raises match bytecode_diff.py's cases." },
+  { id := "bytecode-unary-negative-float-inplace", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_UNARY_NEGATIVE_FLOAT_INPLACE"]
+    statement := "The tier-2 _UNARY_NEGATIVE_FLOAT_INPLACE on an exact float x pushes -x (sign bit flipped: 0.0 gives -0.0, a NaN keeps its payload) with NULL above it and cannot fail; with the POP_TOP after it, it is _UNARY_NEGATIVE + POP_TOP for every object model whose float negation is float_neg, as the builtin model's is. The operand object is reused, which the optimizer allows only for a uniquely referenced operand, so only the value is observable."
+    source := "Python/bytecodes.c:465-475; float_neg, Objects/floatobject.c:807-812"
+    status := .proven, prop := ``NegFloatInplaceRules, thm := some ``negFloatInplaceRules_proven
+    notes := "Smoke-tested on 3.15.2 built with --enable-experimental-jit=interpreter (the default build has no tier 2): -(x * 1.0) in a warm loop ran this uop (seen in _opcode.get_executor) and gave the bits of the default build for 0.0, -0.0, ±inf, ±nan, subnormals and ±1e308. Wrong functions rejected: 0.0 - x (gives +0.0 for 0.0), returning x unchanged, pushing the result without the NULL slot." },
+  { id := "bytecode-overflowed-guards", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_GUARD_NOS_OVERFLOWED", op "_GUARD_TOS_OVERFLOWED"]
+    statement := "_GUARD_NOS_OVERFLOWED and _GUARD_TOS_OVERFLOWED, on the exact int their assert requires, pass with nothing changed exactly when the int is compact (one 30-bit digit) and exit with the state unchanged otherwise, so on an exact int each is the _GUARD_NOS_INT/_GUARD_TOS_INT it replaces in a trace."
+    source := "Python/bytecodes.c:645-655; Python/optimizer_bytecodes.c:207-229"
+    status := .proven, prop := ``OverflowedGuardRules, thm := some ``overflowedGuardRules_proven
+    notes := "Smoke-tested on the tier-2 build with ints at 2**30 - 1, 2**30, -(2**30 - 1), -2**30 flowing through a warm (x + 0) + y loop (the trace held _GUARD_NOS_OVERFLOWED): results equal the default build. Wrong functions rejected: passing a two-digit int (would run the compact-int uop on it), exiting on a compact int, testing 'non-negative compact' (exits on -1)." },
+  { id := "bytecode-int-inplace", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_BINARY_OP_ADD_INT_INPLACE", op "_BINARY_OP_SUBTRACT_INT_INPLACE", op "_BINARY_OP_MULTIPLY_INT_INPLACE",
+              op "_BINARY_OP_ADD_INT_INPLACE_RIGHT", op "_BINARY_OP_SUBTRACT_INT_INPLACE_RIGHT", op "_BINARY_OP_MULTIPLY_INT_INPLACE_RIGHT"]
+    statement := "Each tier-2 compact-int _INPLACE uop, on compact operands a (left) and b (right) and for both answers of _Py_IsImmortal(target): a non-immortal target with a result that is not a small int (-5..1024) and fits one digit is overwritten, its slot reading the result; an immortal target or a small-int result takes FUNC and leaves both operands; a result beyond one digit exits; and with the two pops after it the uop is _BINARY_OP_ADD_INT/_SUBTRACT_INT/_MULTIPLY_INT whenever the result is compact. The 64-bit unsigned one-digit test of INT_INPLACE_OP is proved equal to _PyLong_IsCompact on every value the operations can produce."
+    source := "Python/bytecodes.c:711-766; INT_INPLACE_OP, Python/ceval_macros.h:650-679; _PY_IS_SMALL_INT, Include/internal/pycore_long.h:67-68"
+    status := .proven, prop := ``IntInplaceRules, thm := some ``intInplaceRules_proven
+    notes := "Identity: the target object is reused only when the optimizer proved it uniquely referenced, and a small-int result always comes from FUNC (the cached singleton, as in the generic path), so only values are observable; the model's ints are values. Smoke-tested on the tier-2 build (all six uops seen in executors) with operands 0, ±1, ±5, -6, 1023-1025, 2**29, 2**15, ±46341, ±(2**30 - 1), ±2**30 against the default build, and a keep-list check that ints held elsewhere never change (0 corrupted of 20000). Wrong functions rejected: writing the digit without the one-digit test (2**30 - 1 + 1 would read 0), writing a small-int result in place (would corrupt the cached singleton), treating the left operand as the target in the _RIGHT forms (the l slot pins it)." },
+  { id := "bytecode-float-inplace", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_BINARY_OP_ADD_FLOAT_INPLACE", op "_BINARY_OP_SUBTRACT_FLOAT_INPLACE", op "_BINARY_OP_MULTIPLY_FLOAT_INPLACE",
+              op "_BINARY_OP_ADD_FLOAT_INPLACE_RIGHT", op "_BINARY_OP_SUBTRACT_FLOAT_INPLACE_RIGHT", op "_BINARY_OP_MULTIPLY_FLOAT_INPLACE_RIGHT"]
+    statement := "Each tier-2 float _INPLACE uop on exact floats a (left) and b (right) leaves the binary64 a + b, a - b or a * b as res, NULL in the target's slot and the other operand as it was; with the two pops after it, it is _BINARY_OP_ADD_FLOAT/_SUBTRACT_FLOAT/_MULTIPLY_FLOAT. NaN sign and payload are outside the model."
+    source := "Python/bytecodes.c:845-896; FLOAT_INPLACE_OP, Python/ceval_macros.h:599-613"
+    status := .proven, prop := ``FloatInplaceRules, thm := some ``floatInplaceRules_proven
+    notes := "Smoke-tested on the tier-2 build ((x * 1.0) op y and y op (x * 1.0) in warm loops; all six seen in executors) over 0.0, -0.0, ±1, ±1e308, ±5e-324, ±inf, ±nan, 0.1: bits equal the default build except nan + (-nan) and nan * (-nan) in the _RIGHT forms, where GCC's operand order gives the other NaN (scope note in FloatInplace). Wrong functions rejected: right - left in the _RIGHT subtraction, NULL in the wrong slot, a result rounded through float32." },
+  { id := "bytecode-truediv-float-tier2", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_BINARY_OP_TRUEDIV_FLOAT", op "_BINARY_OP_TRUEDIV_FLOAT_INPLACE", op "_BINARY_OP_TRUEDIV_FLOAT_INPLACE_RIGHT"]
+    statement := "The three tier-2 float division uops on exact floats a and b: a divisor that is not zero (NaN and infinities included) leaves the binary64 quotient a / b with the uop's l and r slots, and with the two pops after it each is the generic BINARY_OP for / of the builtin object model; a zero divisor (0.0 or -0.0) raises ZeroDivisionError('float division by zero') with both operands kept on the stack (ERROR_NO_POP)."
+    source := "Python/bytecodes.c:900-943; FLOAT_INPLACE_DIVOP, Python/ceval_macros.h:617-637; float_div, Objects/floatobject.c:572-584"
+    status := .proven, prop := ``TruedivTier2Rules, thm := some ``truedivTier2Rules_proven
+    notes := "The narrowed form of the refuted bytecode-truediv-float-zero-msg*: agreement with the generic / holds exactly off a zero divisor. Wrong functions rejected on the tier-2 build (the reproducer of bytecode-truediv-float-zero-msg drives all three in warm loops): testing divisor == 0 by bits (-0.0 also raises), returning an inf for a zero divisor, raising float_div's message (the observed message is 'float division by zero'); non-zero quotients matched the default build in the smoke test. Popping the operands on the error is rejected by the statement but not visible from Python." },
+  { id := "bytecode-truediv-float-zero-msg", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_BINARY_OP_TRUEDIV_FLOAT"]
+    statement := "_BINARY_OP_TRUEDIV_FLOAT followed by the two pops behaves as the generic BINARY_OP for / on every pair of floats. It does not: on a zero divisor it raises ZeroDivisionError('float division by zero'), the message float_div had before 3.14, where the generic path (float_div) now raises ZeroDivisionError('division by zero')."
+    source := "invariant: a tier-2 uop refines the instruction it replaces; Python/bytecodes.c:907-911; Objects/floatobject.c:577-581"
+    status := .refuted, prop := ``TruedivFloatAgrees, thm := some ``truedivFloatAgrees_refuted
+    bug := some "bytecode-truediv-float-zero-msg" },
+  { id := "bytecode-truediv-float-zero-msg-inplace", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_BINARY_OP_TRUEDIV_FLOAT_INPLACE"]
+    statement := "_BINARY_OP_TRUEDIV_FLOAT_INPLACE followed by the two pops behaves as the generic BINARY_OP for / on every pair of floats. It does not: FLOAT_INPLACE_DIVOP raises ZeroDivisionError('float division by zero') on a zero divisor, the generic path 'division by zero'."
+    source := "invariant: a tier-2 uop refines the instruction it replaces; Python/ceval_macros.h:628-633; Objects/floatobject.c:577-581"
+    status := .refuted, prop := ``TruedivFloatInplaceAgrees, thm := some ``truedivFloatInplaceAgrees_refuted
+    bug := some "bytecode-truediv-float-zero-msg" },
+  { id := "bytecode-truediv-float-zero-msg-inplace-right", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_BINARY_OP_TRUEDIV_FLOAT_INPLACE_RIGHT"]
+    statement := "_BINARY_OP_TRUEDIV_FLOAT_INPLACE_RIGHT followed by the two pops behaves as the generic BINARY_OP for / on every pair of floats. It does not, for the same message."
+    source := "invariant: a tier-2 uop refines the instruction it replaces; Python/ceval_macros.h:628-633; Objects/floatobject.c:577-581"
+    status := .refuted, prop := ``TruedivFloatInplaceRightAgrees, thm := some ``truedivFloatInplaceRightAgrees_refuted
+    bug := some "bytecode-truediv-float-zero-msg" },
   -- Stack effects against the generated metadata.
   { id := "bytecode-stack-effects", pyFile := "Python/bytecodes.c"
     pyFns := []

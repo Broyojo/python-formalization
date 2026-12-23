@@ -4020,6 +4020,15 @@ bytecode-binary-op-sub-float	proven	Python/bytecodes.c	opcode:BINARY_OP_SUBTRACT
 bytecode-binary-op-mul-float	proven	Python/bytecodes.c	opcode:BINARY_OP_MULTIPLY_FLOAT,opcode:_BINARY_OP_MULTIPLY_FLOAT
 bytecode-binary-op-add-unicode	proven	Python/bytecodes.c	opcode:BINARY_OP_ADD_UNICODE,opcode:_BINARY_OP_ADD_UNICODE
 bytecode-binary-op-subscr-list-int	proven	Python/bytecodes.c	opcode:BINARY_OP_SUBSCR_LIST_INT,opcode:_BINARY_OP_SUBSCR_LIST_INT
+bytecode-unary-uops	proven	Python/bytecodes.c	opcode:_UNARY_NEGATIVE,opcode:_UNARY_INVERT
+bytecode-unary-negative-float-inplace	proven	Python/bytecodes.c	opcode:_UNARY_NEGATIVE_FLOAT_INPLACE
+bytecode-overflowed-guards	proven	Python/bytecodes.c	opcode:_GUARD_NOS_OVERFLOWED,opcode:_GUARD_TOS_OVERFLOWED
+bytecode-int-inplace	proven	Python/bytecodes.c	opcode:_BINARY_OP_ADD_INT_INPLACE,opcode:_BINARY_OP_SUBTRACT_INT_INPLACE,opcode:_BINARY_OP_MULTIPLY_INT_INPLACE,opcode:_BINARY_OP_ADD_INT_INPLACE_RIGHT,opcode:_BINARY_OP_SUBTRACT_INT_INPLACE_RIGHT,opcode:_BINARY_OP_MULTIPLY_INT_INPLACE_RIGHT
+bytecode-float-inplace	proven	Python/bytecodes.c	opcode:_BINARY_OP_ADD_FLOAT_INPLACE,opcode:_BINARY_OP_SUBTRACT_FLOAT_INPLACE,opcode:_BINARY_OP_MULTIPLY_FLOAT_INPLACE,opcode:_BINARY_OP_ADD_FLOAT_INPLACE_RIGHT,opcode:_BINARY_OP_SUBTRACT_FLOAT_INPLACE_RIGHT,opcode:_BINARY_OP_MULTIPLY_FLOAT_INPLACE_RIGHT
+bytecode-truediv-float-tier2	proven	Python/bytecodes.c	opcode:_BINARY_OP_TRUEDIV_FLOAT,opcode:_BINARY_OP_TRUEDIV_FLOAT_INPLACE,opcode:_BINARY_OP_TRUEDIV_FLOAT_INPLACE_RIGHT
+bytecode-truediv-float-zero-msg	refuted	Python/bytecodes.c	opcode:_BINARY_OP_TRUEDIV_FLOAT
+bytecode-truediv-float-zero-msg-inplace	refuted	Python/bytecodes.c	opcode:_BINARY_OP_TRUEDIV_FLOAT_INPLACE
+bytecode-truediv-float-zero-msg-inplace-right	refuted	Python/bytecodes.c	opcode:_BINARY_OP_TRUEDIV_FLOAT_INPLACE_RIGHT
 bytecode-stack-effects	open	Python/bytecodes.c	
 bytecode-send-gen-recursion	refuted	Python/bytecodes.c	opcode:SEND_GEN,opcode:_SEND_GEN_FRAME,opcode:_PUSH_FRAME
 bytecode-call-alloc-abstract	refuted	Python/bytecodes.c	opcode:CALL_ALLOC_AND_ENTER_INIT,opcode:_CHECK_OBJECT,opcode:_ALLOCATE_OBJECT,opcode:_CREATE_INIT_FRAME

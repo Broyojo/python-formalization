@@ -1,0 +1,99 @@
+id: bytecode-truediv-float-zero-msg
+title: "JIT/tier 2: float / 0.0 raises ZeroDivisionError('float division by zero') in a hot loop, 'division by zero' elsewhere (3.15 and main)"
+priority: P4
+kind: behaviour-mismatch
+module: bytecode
+files: [Python/bytecodes.c, Python/ceval_macros.h]
+functions: ["_BINARY_OP_TRUEDIV_FLOAT", "_BINARY_OP_TRUEDIV_FLOAT_INPLACE", "_BINARY_OP_TRUEDIV_FLOAT_INPLACE_RIGHT"]
+summary: |
+  3.14 changed float_div's message from "float division by zero" to "division by zero"
+  (gh-119057, PR #119066; Objects/floatobject.c:577-581 on 3.15.2). The tier-2 float division
+  uops added in 3.15 still use the old text: _BINARY_OP_TRUEDIV_FLOAT
+  (Python/bytecodes.c:907-911) and FLOAT_INPLACE_DIVOP (Python/ceval_macros.h:628-633), which
+  _BINARY_OP_TRUEDIV_FLOAT_INPLACE and _INPLACE_RIGHT use. The optimizer emits them for `/` on two
+  values it knows to be floats (Python/optimizer_bytecodes.c:280-333, the `_BINARY_OP` case). So in an interpreter built
+  with the JIT (--enable-experimental-jit, also the python.org installers' yes-off build with
+  PYTHON_JIT=1), the same `a / 0.0` raises a different message depending on whether it runs in a
+  hot trace or not. Only the message differs: the exception type, the operands kept on the stack
+  and the -0.0 handling agree.
+likelihood: |
+  Low impact. Visible to code or tests that compare str(e) of a float division by zero, and only
+  in JIT-enabled builds, after the loop has warmed up, so it shows up as a flaky message.
+maybe_intended: |
+  Unlikely. It looks like the tier-2 uops were written from the pre-3.14 float_div and missed the
+  message change; nothing in the source comments says the difference is wanted.
+reproducer: |
+  import os, subprocess, sys
+  BUG = "bytecode-truediv-float-zero-msg"
+  CODE = r"""
+  def plain(ds):
+      a = 3.0
+      t = 0.0
+      for d in ds:
+          t = a / d                 # neither operand unique: _BINARY_OP_TRUEDIV_FLOAT
+      return t
+  def inplace(ds):
+      t = 1.5
+      for d in ds:
+          t = (t + 1.0) / d         # left is a fresh temporary: _BINARY_OP_TRUEDIV_FLOAT_INPLACE
+      return t
+  def inplace_right(ds):
+      t = 1.5
+      for d in ds:
+          t = 1.0 / (d * 1.0)       # right is a fresh temporary: _BINARY_OP_TRUEDIV_FLOAT_INPLACE_RIGHT
+      return t
+  for f in (plain, inplace, inplace_right):
+      for z in (0.0, -0.0):
+          try:
+              f([2.0] * 100000 + [z])
+          except ZeroDivisionError as e:
+              print(f.__name__ + "|" + repr(z) + "|" + str(e))
+  try:
+      3.0 / 0.0
+  except ZeroDivisionError as e:
+      print("generic||" + str(e))
+  """
+  if not (hasattr(sys, "_jit") and sys._jit.is_available()):
+      print("this interpreter has no tier 2 (needs a build with --enable-experimental-jit); not testable here")
+      sys.exit(0)
+  # The python.org installers build the JIT disabled by default (yes-off): PYTHON_JIT=1 turns it on.
+  env = dict(os.environ, PYTHON_JIT="1")
+  out = subprocess.run([sys.executable, "-c", CODE], env=env, capture_output=True, text=True).stdout
+  print(out, end="")
+  rows = [line.split("|", 2) for line in out.splitlines()]
+  generic = [m for name, _, m in rows if name == "generic"]
+  hot = [m for name, _, m in rows if name != "generic"]
+  if generic == ["division by zero"] and "float division by zero" in hot:
+      print("REPRODUCED " + BUG)
+expected: |
+  Every float division by zero raises ZeroDivisionError('division by zero'), hot or not, as
+  float_div does since 3.14.
+observed: |
+  3.15.2 (tag v3.15.2, 5e58eaa) built on the pod with --enable-experimental-jit=interpreter:
+  plain, inplace and inplace_right each raise 'float division by zero' for 0.0 and for -0.0;
+  the cold `3.0 / 0.0` raises 'division by zero'. REPRODUCED.
+  main (3.16.0a2+dev c76d734) built the same way: identical output. REPRODUCED.
+  ~/pf/py315/bin/python3 and vendor/cpython-main/python.exe are built without the JIT, so tier 2
+  is not compiled in: the reproducer prints that it cannot test and does not print REPRODUCED
+  there (scripts/check_bugs.py will list this record as NOT REPRODUCED on those two).
+promised_by: |
+  The 3.14 message change (gh-119057) and the invariant that a tier-2 uop behaves as the
+  instruction it replaces (Python/optimizer_bytecodes.c replaces _BINARY_OP for NB_TRUE_DIVIDE).
+cause: |
+  Python/bytecodes.c:907-911 (`PyErr_SetString(PyExc_ZeroDivisionError, "float division by
+  zero")`) and Python/ceval_macros.h:628-633 (the same literal in FLOAT_INPLACE_DIVOP); main has
+  them at Python/bytecodes.c:916 and Python/ceval_macros.h:631.
+possible_fix: |
+  Use "division by zero" in both places, matching float_div (Objects/floatobject.c:577-581).
+duplicates:
+  issues:
+    - {number: 119057, state: closed, relation: related, reason: "the 3.14 change of float_div's message; the tier-2 uops came later"}
+    - {number: 149049, state: closed, relation: related, reason: "JIT stack underflow assertion that mentions _BINARY_OP_TRUEDIV_FLOAT; not this message"}
+  queries: ["float division by zero JIT", "TRUEDIV_FLOAT division by zero", "float division by zero message tier 2",
+            "_BINARY_OP_TRUEDIV_FLOAT", "float division by zero optimizer", "division by zero message float JIT inplace",
+            "\"float division by zero\" (issues)", "division by zero message float 3.14", "ZeroDivisionError message unify consistent",
+            "ZeroDivisionError messages (issues and prs)", "TRUEDIV_FLOAT (prs)", "division by zero message float (prs)"]
+  note: "No duplicate found; bugforge README has no entry for division by zero or TRUEDIV."
+lean:
+  property: PyLean.Bytecode.TruedivFloatAgrees
+  theorem: PyLean.Bytecode.truedivFloatAgrees_refuted

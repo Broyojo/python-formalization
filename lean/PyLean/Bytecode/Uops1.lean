@@ -189,6 +189,22 @@ stack for the handler; `stkK` keeps it. The `POP_TOP` of `v` is folded in. -/
 def UNARY_NEGATIVE (e : Env) : M Unit := stkK 1 1 fun
   | [v] => do pure [← e.om.negative e.ctx v]
   | _ => fault "arity"
+/-- `:453-461`: `(value -- res, v)`. `PyNumber_Negative` of the borrowed operand; when it fails,
+`ERROR_NO_POP()` leaves through `error` with `value` still on the stack (`stkK`); on success `res`
+is pushed with the operand `v` above it, which the macro's `POP_TOP` then drops. -/
+def _UNARY_NEGATIVE (e : Env) : M Unit := stkK 1 2 fun
+  | [v] => do pure [← e.om.negative e.ctx v, v]
+  | _ => fault "arity"
+/-- `-x` on a C `double`: the sign bit flipped, NaN payload kept. -/
+def fneg (x : UInt64) : UInt64 := x ^^^ 0x8000000000000000
+/-- `:465-475`, tier 2 only: `assert(PyFloat_CheckExact(val_o))` (`:467`, the asserts are compiled
+out; the model faults), `dres = -ob_fval` stored back into the operand (`:470-471`), `res = value`
+and `v = PyStackRef_NULL` (`:472-473`). Nothing can fail. The operand object itself is reused, which
+the optimizer only emits when it is uniquely referenced (`assert(_PyObject_IsUniquelyReferenced)`,
+`:468`); floats are values in the model, so `res` is the negated value. -/
+def _UNARY_NEGATIVE_FLOAT_INPLACE : M Unit := stk 1 2 fun
+  | [.float x] => pure [.float (fneg x), .null]
+  | _ => fault "_UNARY_NEGATIVE_FLOAT_INPLACE on a non-float"
 /-- `:477`. -/
 def UNARY_NOT : M Unit := stk 1 1 fun
   | [.bool b] => pure [.bool !b]
@@ -300,6 +316,11 @@ def TO_BOOL_ALWAYS_TRUE (e : Env) : M Unit := do _GUARD_TYPE_VERSION e; _REPLACE
 def UNARY_INVERT (e : Env) : M Unit := stkK 1 1 fun
   | [v] => do pure [← e.om.invert e.ctx v]
   | _ => fault "arity"
+/-- `:606-614`: `(value -- res, v)`, `PyNumber_Invert` with `ERROR_NO_POP()` on failure, as
+`_UNARY_NEGATIVE`. -/
+def _UNARY_INVERT (e : Env) : M Unit := stkK 1 2 fun
+  | [v] => do pure [← e.om.invert e.ctx v, v]
+  | _ => fault "arity"
 
 /-! ### Lines 615-890: `BINARY_OP` specializations
 
@@ -321,6 +342,18 @@ def _GUARD_NOS_INT : M Unit := guardTop 2 fun
 /-- `:640`. -/
 def _GUARD_TOS_INT : M Unit := guardTop 1 fun
   | [v] => pure (notCompactInt v)
+  | _ => fault "arity"
+/-- `:645-649`: `assert(Py_TYPE(left_o) == &PyLong_Type)` (the optimizer emits it only for a value
+it knows to be an exact int; the model faults on anything else), then
+`EXIT_IF(!_PyLong_IsCompact(left_o))`. -/
+def _GUARD_NOS_OVERFLOWED : M Unit := guardTop 2 fun
+  | [.int l, _] => pure !(isCompact l)
+  | [_, _] => fault "_GUARD_NOS_OVERFLOWED on a non-int"
+  | _ => fault "arity"
+/-- `:651-655`: as `_GUARD_NOS_OVERFLOWED`, on the top of the stack. -/
+def _GUARD_TOS_OVERFLOWED : M Unit := guardTop 1 fun
+  | [.int v] => pure !(isCompact v)
+  | [_] => fault "_GUARD_TOS_OVERFLOWED on a non-int"
   | _ => fault "arity"
 /-- `:369`: `assert(PyLong_CheckExact(value))` and a close, which has no effect the model
 can see. -/
@@ -362,6 +395,49 @@ def BINARY_OP_MULTIPLY_INT : M Unit := do _GUARD_TOS_INT; _GUARD_NOS_INT; _BINAR
 def BINARY_OP_ADD_INT : M Unit := do _GUARD_TOS_INT; _GUARD_NOS_INT; _BINARY_OP_ADD_INT
 /-- `:708`. -/
 def BINARY_OP_SUBTRACT_INT : M Unit := do _GUARD_TOS_INT; _GUARD_NOS_INT; _BINARY_OP_SUBTRACT_INT
+/-- `_PY_IS_SMALL_INT(val)`, `Include/internal/pycore_long.h:67-68`, with `_PY_NSMALLNEGINTS` 5 and
+`_PY_NSMALLPOSINTS` 1025 (`Include/internal/pycore_runtime_structs.h:97-98`). -/
+def isSmallInt (x : Int) : Bool := -5 ≤ x && x < 1025
+/-- The one-digit test of `INT_INPLACE_OP`, `Python/ceval_macros.h:663-665`:
+`(twodigits)((stwodigits)result) + PyLong_MASK < (twodigits)PyLong_MASK + PyLong_BASE`, in 64-bit
+unsigned arithmetic, `PyLong_SHIFT` being 30. -/
+def oneDigit (x : Int) : Bool :=
+  (x % 18446744073709551616 + 1073741823) % 18446744073709551616 < 1073741823 + 1073741824
+/-- `INT_INPLACE_OP(left, right, TARGET, OP, FUNC)`, `Python/ceval_macros.h:650-680`, then the uop's
+`EXIT_IF(PyStackRef_IsNull(_int_inplace_res))`, `l = left`, `r = right` (`:714-721` and the five
+like it). `right` says whether `TARGET` is `right`. `imm` is `_Py_IsImmortal(target_o)` (`:654`),
+a fact about the reference count that the model does not track (small ints are immortal; whether
+any other int is depends on its history), so it is a parameter: the uops are stated for both
+answers. When the target is not immortal, the result `left_val OP right_val` (a `Py_ssize_t`; the
+operands are compact, so it cannot overflow) is not a small int and fits one digit, the target
+object is overwritten with the result (`:667-671`) and `_int_inplace_res` is a new reference to it:
+the slot that held the target now reads the result. Otherwise `FUNC` (`_PyCompactLong_Add` etc.)
+runs (`:675-679`), whose `NULL` for a result that is not medium exits (`compactResult`). The
+operands are compact exact ints by the guards the optimizer put before it; anything else is the
+asserts (`:658-661` read `_PyLong_CompactValue`), and the model faults. -/
+def intInplaceBody (op : Int → Int → Int) (right imm : Bool) : List Val → BM (List Val)
+  | [.int l, .int r] => do
+    let result := op l r
+    if !imm && !isSmallInt result && oneDigit result then
+      pure [.int result, .int (if right then l else result), .int (if right then result else r)]
+    else
+      let res ← compactResult result
+      pure (res ++ [.int l, .int r])
+  | _ => fault "INT_INPLACE_OP on non-ints"
+/-- `:714-721`, tier 2. -/
+def _BINARY_OP_ADD_INT_INPLACE (imm : Bool) : M Unit := stk 2 3 (intInplaceBody (· + ·) false imm)
+/-- `:723-730`, tier 2. -/
+def _BINARY_OP_SUBTRACT_INT_INPLACE (imm : Bool) : M Unit := stk 2 3 (intInplaceBody (· - ·) false imm)
+/-- `:732-739`, tier 2. -/
+def _BINARY_OP_MULTIPLY_INT_INPLACE (imm : Bool) : M Unit := stk 2 3 (intInplaceBody (· * ·) false imm)
+/-- `:741-748`, tier 2. -/
+def _BINARY_OP_ADD_INT_INPLACE_RIGHT (imm : Bool) : M Unit := stk 2 3 (intInplaceBody (· + ·) true imm)
+/-- `:750-757`, tier 2. -/
+def _BINARY_OP_SUBTRACT_INT_INPLACE_RIGHT (imm : Bool) : M Unit :=
+  stk 2 3 (intInplaceBody (· - ·) true imm)
+/-- `:759-766`, tier 2. -/
+def _BINARY_OP_MULTIPLY_INT_INPLACE_RIGHT (imm : Bool) : M Unit :=
+  stk 2 3 (intInplaceBody (· * ·) true imm)
 /-- `:768`. -/
 def _GUARD_NOS_FLOAT : M Unit := guardTop 2 fun
   | [l, _] => pure (notFloat l)
@@ -388,6 +464,61 @@ def BINARY_OP_MULTIPLY_FLOAT : M Unit := do _GUARD_TOS_FLOAT; _GUARD_NOS_FLOAT; 
 def BINARY_OP_ADD_FLOAT : M Unit := do _GUARD_TOS_FLOAT; _GUARD_NOS_FLOAT; _BINARY_OP_ADD_FLOAT
 /-- `:842`. -/
 def BINARY_OP_SUBTRACT_FLOAT : M Unit := do _GUARD_TOS_FLOAT; _GUARD_NOS_FLOAT; _BINARY_OP_SUBTRACT_FLOAT
+/-- `FLOAT_INPLACE_OP(left, right, TARGET, OP)`, `Python/ceval_macros.h:599-614`, and the uop's
+outputs: `_dres = left OP right` in `double` arithmetic is stored into `TARGET` (`:608-612`). For
+`TARGET` = `left` (`right = false`, `:849-872`) the outputs are `res = left`, `l = NULL`,
+`r = right`; for `TARGET` = `right` (`:874-897`) `res = right`, `l = left`, `r = NULL`. The
+optimizer emits these only for a uniquely referenced target (`assert` at `:605-606`), and floats
+are values in the model, so `res` carries the result. Non-floats are the asserts (`:603-604`). -/
+def floatInplaceBody (f : UInt64 → UInt64 → UInt64) (right : Bool) : List Val → BM (List Val)
+  | [.float l, .float r] =>
+    pure (if right then [.float (f l r), .float l, .null] else [.float (f l r), .null, .float r])
+  | _ => fault "FLOAT_INPLACE_OP on non-floats"
+/-- `:849-855`, tier 2. -/
+def _BINARY_OP_ADD_FLOAT_INPLACE : M Unit := stk 2 3 (floatInplaceBody fadd false)
+/-- `:857-863`, tier 2. -/
+def _BINARY_OP_SUBTRACT_FLOAT_INPLACE : M Unit := stk 2 3 (floatInplaceBody fsub false)
+/-- `:865-871`, tier 2. -/
+def _BINARY_OP_MULTIPLY_FLOAT_INPLACE : M Unit := stk 2 3 (floatInplaceBody fmul false)
+/-- `:874-880`, tier 2. -/
+def _BINARY_OP_ADD_FLOAT_INPLACE_RIGHT : M Unit := stk 2 3 (floatInplaceBody fadd true)
+/-- `:882-888`, tier 2. -/
+def _BINARY_OP_MULTIPLY_FLOAT_INPLACE_RIGHT : M Unit := stk 2 3 (floatInplaceBody fmul true)
+/-- `:890-896`, tier 2. -/
+def _BINARY_OP_SUBTRACT_FLOAT_INPLACE_RIGHT : M Unit := stk 2 3 (floatInplaceBody fsub true)
+
+/-- `left / right` on two `double`s. -/
+def fdiv (a b : UInt64) : UInt64 := ofF (Binary64.F64.div (toF a) (toF b))
+/-- The division of the tier-2 float uops: `divisor == 0.0` (true for both signed zeros, false for
+a NaN) sets `ZeroDivisionError("float division by zero")` (`Python/bytecodes.c:907-911`, and the
+same literal in `FLOAT_INPLACE_DIVOP`, `Python/ceval_macros.h:628-633`); otherwise the quotient.
+`float_div` (`Objects/floatobject.c:572-584`), which the generic `BINARY_OP` runs, says
+`"division by zero"`. -/
+def truedivCore (a b : UInt64) : Except String UInt64 :=
+  if Binary64.F64.eq (toF b) Binary64.d0 then .error "float division by zero" else .ok (fdiv a b)
+/-- `:900-921`, tier 2: on a zero divisor the exception and `ERROR_NO_POP()` (`:910`), both operands
+kept (`stkK`); otherwise `PyFloat_FromDouble` of the quotient (its allocation failure is not
+modelled) with `l = left`, `r = right`. -/
+def _BINARY_OP_TRUEDIV_FLOAT : M Unit := stkK 2 3 fun
+  | [.float l, .float r] =>
+    match truedivCore l r with
+    | .error m => raiseS "ZeroDivisionError" m
+    | .ok d => pure [.float d, .float l, .float r]
+  | _ => fault "_BINARY_OP_TRUEDIV_FLOAT on non-floats"
+/-- `FLOAT_INPLACE_DIVOP(left, right, TARGET)`, `Python/ceval_macros.h:617-638`, and the uop's
+`if (_divop_err) ERROR_NO_POP()`: on a zero divisor the macro breaks out before writing the target
+and the operands stay; otherwise the quotient is written into the target and the outputs are as in
+`floatInplaceBody`. -/
+def floatInplaceDivBody (right : Bool) : List Val → BM (List Val)
+  | [.float l, .float r] =>
+    match truedivCore l r with
+    | .error m => raiseS "ZeroDivisionError" m
+    | .ok d => pure (if right then [.float d, .float l, .null] else [.float d, .null, .float r])
+  | _ => fault "FLOAT_INPLACE_DIVOP on non-floats"
+/-- `:923-932`, tier 2. -/
+def _BINARY_OP_TRUEDIV_FLOAT_INPLACE : M Unit := stkK 2 3 (floatInplaceDivBody false)
+/-- `:934-943`, tier 2. -/
+def _BINARY_OP_TRUEDIV_FLOAT_INPLACE_RIGHT : M Unit := stkK 2 3 (floatInplaceDivBody true)
 /-- `:945`. -/
 def _BINARY_OP_ADD_UNICODE : M Unit := stk 2 1 fun
   | [.str l, .str r] => pure [.str (l ++ r)]

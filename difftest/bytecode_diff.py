@@ -846,6 +846,38 @@ def p_float_repr(r):
     return "\n".join(lines)
 
 
+WARM_FLOATS = ["0.0", "-0.0", "1.0", "-1.0", "1.5", "0.1", "5e-324", "-5e-324", "2.2250738585072014e-308", "1e308",
+               "-1e308", "1e309", "-1e309", "(1e309 - 1e309)", "3.0", "7.0"]
+WARM_INTS = ["0", "1", "-1", "5", "-5", "-6", "1023", "1024", "1025", "2**30-1", "2**30", "-(2**30)+1", "-(2**30)",
+             "46341", "-46341", "2**62", "2**64", "-(2**63)"]
+
+
+def p_warm(r):
+    """Warm loops that let a `BINARY_OP`/`UNARY_*` site specialize on floats or compact ints,
+    then feed it IEEE edges (signed zeros, subnormals, infinities, NaN), ints past one digit, a
+    zero divisor (message and both signs) and finally a type change that deopts the site. The
+    temporaries (`x * 1.0`, `x + 0`) are the operands the 3.15 tier-2 `_INPLACE` uops reuse."""
+    op = r.choice(["+", "-", "*", "/"])
+    kind = r.choice(["float", "int"])
+    pool = WARM_FLOATS if kind == "float" else WARM_INTS
+    if kind == "int" and op == "/":
+        op = r.choice(["+", "-", "*"])
+    tmp = "(x * 1.0)" if kind == "float" else "(x + 0)"
+    y = r.choice(pool)
+    left = r.random() < 0.5
+    expr = f"{tmp} {op} y" if left else f"y {op} {tmp}"
+    warm = "2.5" if kind == "float" else "7"
+    edges = ", ".join(r.sample(pool, 6))
+    # no sequence for an int site: `'s' * (2**30 - 1)` would build a gigabyte
+    other = r.choice(["'s'", "[1]", "True", "2", "None"] if kind == "float" else ["True", "2.0", "None", "-0.0"])
+    return (f"def f(xs, y):\n    out = []\n    for x in xs:\n        try:\n            out.append({expr})\n"
+            f"        except Exception as e:\n            out.append(type(e).__name__ + ': ' + str(e))\n    return out\n"
+            f"f([{warm}] * 40, {y})\nprint(f([{edges}], {y}))\nprint(f([{edges}], {other}))\n"
+            f"def g(xs):\n    out = []\n    for x in xs:\n        out.append(-{tmp})\n"
+            + ("" if kind == "float" else f"        out.append(~{tmp})\n")
+            + f"    return out\ng([{warm}] * 40)\nprint(g([{edges}]))\n" + guarded("print(g(['s']))"))
+
+
 # Identifiers around the 200 bytes of `%.200s`, which cuts UTF-8 bytes, not characters:
 # 2-, 3- and 4-byte characters, a cut that falls inside one, and ASCII on both sides of it.
 LONG_NAMES = ["é" * 101, "a" + "é" * 100, "é" * 100, "中" * 67, "ab" + "中" * 66,
@@ -1044,7 +1076,7 @@ def p_nolocals(r):
 FAMILIES = [p_arith, p_seq, p_unpack, p_loops, p_calls, p_scope, p_exc, p_with, p_gen, p_class, p_comp, p_match, p_strs, p_async,
             p_agen, p_tb,
             p_virtual, p_fastpath, p_messages, p_float_repr, p_long_names, p_builders, p_call_generic, p_genflags, p_binding, p_ceval,
-            p_slices, p_tstrings, p_nolocals]
+            p_slices, p_tstrings, p_nolocals, p_warm]
 
 
 NAMES_PRE = (
