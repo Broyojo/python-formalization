@@ -58,28 +58,65 @@ theorem zero_mem_seEnc : ∀ (s : Str), firstBad s = none →
 theorem contains_iff (l : List Nat) : l.contains 0 = true ↔ 0 ∈ l := by
   simp [List.contains_iff_mem]
 
-theorem encSpec_ok {s : Str} {filled : Bool} {b : Bytes} (h : encSpec s filled = .ok b) :
-    seEncode s = .ok b := by
-  unfold encSpec at h
-  split at h
-  · cases h
-  · split at h
-    · split at h
-      · cases h
-      · exact h
-    · split at h
-      · cases h
-      · exact h
+theorem encAllocSpec_ok {A : FsAlloc} {s : Str} {filled : Bool} {b : Bytes}
+    (h : encAllocSpec A s filled = .ok b) : seEncode s = .ok b := by
+  unfold encAllocSpec at h
+  by_cases h0 : canonicalKind s ≠ .ascii ∧ u8TooBig s = true
+  · rw [if_pos h0] at h; cases h
+  rw [if_neg h0] at h
+  cases hc : utf8CacheOf s filled with
+  | some b' =>
+    rw [hc] at h; dsimp only at h
+    have hse := (cache_se hc).2
+    split at h
+    · cases h; exact hse
+    split at h; · cases h
+    split at h; · cases h
+    cases h; exact hse
+  | none =>
+    rw [hc] at h; dsimp only at h
+    cases hp : firstBad s with
+    | some p =>
+      simp only [hp] at h
+      split at h; · cases h
+      split at h; · cases h
+      split at h; · cases h
+      split at h; · cases h
+      split at h; · cases h
+      split at h; · cases h
+      cases h
+    | none =>
+      have hse : seEncode s = .ok (s.flatMap (encG escByte)) := by simp [seEncode, hp]
+      simp only [hp] at h
+      rw [hse]
+      split at h; · cases h
+      split at h; · cases h
+      split at h; · cases h
+      split at h
+      · split at h
+        · cases h; rfl
+        split at h; · cases h
+        cases h; rfl
+      · split at h
+        · cases h; rfl
+        split at h; · cases h
+        cases h; rfl
+
+/-- What `PyUnicode_FSConverter` does with a `str` path once `PyUnicode_EncodeFSDefault` has given
+`r`: its exception, else `ValueError('embedded null byte')` exactly when the string holds U+0000,
+else a new exact `bytes` stored, returning `Py_CLEANUP_SUPPORTED`. -/
+def cvOf (slot : Option (SB × Src)) (s : Str) (r : Py Bytes) : CvR :=
+  match r with
+  | .error e => .ret 0 slot (some e)
+  | .ok b =>
+    if 0 ∈ s then .ret 0 slot (some (.valueError "embedded null byte"))
+    else .ret cleanupSupported (some (.bytes b true, .new)) none
 
 /-- What `PyUnicode_FSConverter` does with a `str` path when no allocation is refused: the
 exception of `encSpec`, else `ValueError('embedded null byte')` exactly when the string holds
 U+0000, else a new exact `bytes` of the encoding, returning `Py_CLEANUP_SUPPORTED`. -/
 def cvSpec (slot : Option (SB × Src)) (s : Str) (filled : Bool) : CvR :=
-  match encSpec s filled with
-  | .error e => .ret 0 slot (some e)
-  | .ok b =>
-    if 0 ∈ s then .ret 0 slot (some (.valueError "embedded null byte"))
-    else .ret cleanupSupported (some (.bytes b true, .new)) none
+  cvOf slot s (encSpec s filled)
 
 /-- **`PyUnicode_FSConverter`, UTF-8 filesystem codec with `surrogateescape`.** For every allocator,
 every argument (NULL, `str` or `bytes` of any subclass, any other object with any `__fspath__`
@@ -90,11 +127,13 @@ outcome) and every variable `*addr`:
 * a `bytes` path (the argument itself or what `__fspath__()` returned, same object) is refused with
   `ValueError('embedded null byte')` if it holds a 0, else stored, returning
   `Py_CLEANUP_SUPPORTED`; no allocation is made;
-* a `str` path is `PyUnicode_EncodeFSDefault`'s: returns 0 with `MemoryError` and the variable
-  untouched, or does what `cvSpec` says (the size limits and the `UnicodeEncodeError` of
-  `encSpec`, then `ValueError('embedded null byte')` exactly when the string holds U+0000, else a
-  new exact `bytes` stored); with an allocator that never refuses it is `cvSpec`; with one that
-  refuses every object allocation, a success stores at most one byte.
+* a `str` path is `cvOf` of `PyUnicode_EncodeFSDefault`'s result `encAllocSpec A`, every refusal
+  placed (the writer, its bytes object, the handler lookup, the exception object and the handler's
+  bytes of a refused surrogate, the final copy or resize): its exception (`MemoryError`,
+  `OverflowError`, `UnicodeEncodeError`) returning 0, else `ValueError('embedded null byte')`
+  exactly when the string holds U+0000, else the new exact `bytes` stored; with an allocator that
+  never refuses that is `cvSpec`, and with one that refuses every object allocation it is `cvOf` of
+  `encObjFailSpec`.
 On every failure the variable is unchanged. -/
 def FsConverterExact : Prop :=
   ∀ (A : FsAlloc) (arg : Option FsObj) (slot : Option (SB × Src)),
@@ -107,11 +146,9 @@ def FsConverterExact : Prop :=
           if 0 ∈ b then .ret 0 slot (some (.valueError "embedded null byte"))
           else .ret cleanupSupported (some (.bytes b ex, src)) none) ∧
       (∀ s ex f src, pyosFSPath a = .ok (.str s ex f, src) →
-        (fsConverter A arg slot = .ret 0 slot (some memoryError) ∨
-          fsConverter A arg slot = cvSpec slot s f) ∧
+        fsConverter A arg slot = cvOf slot s (encAllocSpec A s f) ∧
         (A = fsNoFail → fsConverter A arg slot = cvSpec slot s f) ∧
-        ((∀ n, A (.obj n) = true) → ∀ code sl, fsConverter A arg slot = .ret code sl none →
-          ∃ b, sl = some (.bytes b true, .new) ∧ b.length ≤ 1))
+        (A = fsObjFail → fsConverter A arg slot = cvOf slot s (encObjFailSpec s f)))
 
 theorem fsConverterExact_proven : FsConverterExact := by
   intro A arg slot
@@ -122,46 +159,29 @@ theorem fsConverterExact_proven : FsConverterExact := by
     by_cases h0 : 0 ∈ b
     · rw [if_pos ((contains_iff b).2 h0), if_pos h0]
     · rw [if_neg (fun h => h0 ((contains_iff b).1 h)), if_neg h0]
-  · have hcv : ∀ r, encodeFSDefault A (.str s f) = r → fsConverter A (some a) slot =
-        match r with
-        | .error e => .ret 0 slot (some e)
-        | .ok b => if b.contains 0 then .ret 0 slot (some (.valueError "embedded null byte"))
-          else .ret cleanupSupported (some (.bytes b true, .new)) none := by
-      intro r hr
+  · -- the converter after the encoder, for any result whose successes are `seEncode`'s
+    have hcv : ∀ r, (∀ b, r = .ok b → seEncode s = .ok b) → encodeFSDefault A (.str s f) = r →
+        fsConverter A (some a) slot = cvOf slot s r := by
+      intro r hok hr
       simp only [fsConverter, hp, hr]
-      cases r <;> rfl
-    have hspec : (match encSpec s f with
-        | .error e => .ret 0 slot (some e)
-        | .ok b => if b.contains 0 then .ret 0 slot (some (.valueError "embedded null byte"))
-          else .ret cleanupSupported (some (.bytes b true, .new)) none) = cvSpec slot s f := by
-      unfold cvSpec
-      cases he : encSpec s f with
+      cases r with
       | error e => rfl
       | ok b =>
-        have hse := encSpec_ok he
+        have hse := hok b rfl
         unfold seEncode at hse
         split at hse
         · cases hse
         · rename_i hb
           cases hse
           have hz := zero_mem_seEnc s hb
-          simp only [contains_iff, hz]
-    have key := fsEncodeExact_proven.2 A s f
-    dsimp only at key
-    obtain ⟨hgen, hnf, haf⟩ := key
-    refine ⟨?_, fun hA => ?_, fun hA code sl h => ?_⟩
-    · rcases hgen with e | e
-      · left; rw [hcv _ e]
-      · right; rw [hcv _ e, hspec]
-    · rw [hcv _ (hnf hA), hspec]
-    · cases he : encodeFSDefault A (.str s f) with
-      | error e => rw [hcv _ he] at h; cases h
-      | ok b =>
-        rw [hcv _ he] at h
-        dsimp only at h
-        split at h
-        · cases h
-        · cases h; exact ⟨b, rfl, haf hA b he⟩
+          simp only [cvOf, contains_iff, hz]
+    have hmain := hcv _ (fun b h => encAllocSpec_ok h) (enc_alloc A s f)
+    refine ⟨hmain, fun hA => ?_, fun hA => ?_⟩
+    · subst hA
+      rw [hmain, enc_alloc fsNoFail s f |>.symm, fsEncodeExact_proven.2.2.1]
+      rfl
+    · subst hA
+      rw [hmain, enc_alloc fsObjFail s f |>.symm, fsEncodeExact_proven.2.2.2]
 
 /-- What `PyUnicode_FSDecoder` does with a `bytes` path decoded to `s` when no allocation is
 refused: `ValueError('embedded null character')` exactly when the bytes hold a 0, else a new exact

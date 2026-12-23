@@ -32,9 +32,14 @@ written out: `PyUnicode_New` (:1277-1335), `_PyUnicode_ResizeCompact` (:1073-113
 `_PyBytes_FromSize` (Objects/bytesobject.c:91-121), `PyBytes_FromStringAndSize` (:123-149),
 `byteswriter_create` / `byteswriter_resize` (:3731-3835) and `PyBytesWriter_FinishWithSize`
 (:3865-3923) with `_PyBytes_ResizeKeepOnError` (:3418-3471) and `bytes_resize_inplace`
-(:3359-3401). Not modelled: the allocations made while raising an exception (the
-`UnicodeEncodeError` of a refused surrogate, the `TypeError`s of `PyOS_FSPath`), where a refusal
-replaces one exception by `MemoryError`; and `__fspath__`, whose outcome is an input.
+(:3359-3401). The encoder's error path is modelled too: before the `UnicodeEncodeError` of a
+refused surrogate can be raised, `unicode_encode_call_errorhandler` looks the handler up by name
+(`PyCodec_LookupError`, Python/codecs.c:646-662, whose `PyDict_GetItemStringRef` makes a `str` of
+the name, Objects/dictobject.c:5524-5534), creates the exception object (`make_encode_exception`,
+unicodeobject.c:7146-7155) and calls the handler, whose `PyBytes_FromStringAndSize(NULL, slen)`
+(Python/codecs.c:1427-1431) comes before it re-raises; a refusal at any of the three is
+`MemoryError`. Not modelled: the allocations of the `TypeError`s of `PyOS_FSPath`, where a refusal
+would replace that exception by `MemoryError`; and `__fspath__`, whose outcome is an input.
 
 `encodeFSCore`, `decodeUtf8H`, `decodeFSCore` and `decodeFSCoreZ` are the same functions with every
 allocation succeeding and no size check but those of the codec (`CapiFsAlloc.lean` proves what the
@@ -96,14 +101,19 @@ def decodeFSCoreZ (h : ErrHandler) (buf : Bytes) : Py (Str × Kind) :=
 /-! ## Allocation -/
 
 /-- An allocation the oracle may refuse: `bytes` asked of `PyMem_Malloc`, `PyObject_Malloc` or
-`PyObject_Realloc`, or (`exc`) the objects the encoder's error path creates before it can raise
-`UnicodeEncodeError`: the handler looked up by name and the exception object
-(`unicode_encode_call_errorhandler` :7201-7212, `make_encode_exception` :7146-7155). -/
+`PyObject_Realloc`; or one of the two object creations of the encoder's error path that are not a
+single sized request: `lookup`, the `str` `PyCodec_LookupError(errors)` makes of the handler's
+name to look it up (`unicode_encode_call_errorhandler` :7201-7205; Python/codecs.c:654,
+Objects/dictobject.c:5526-5530), and `excObj`, the `UnicodeEncodeError` that
+`make_encode_exception` creates with `PyObject_CallFunction(PyExc_UnicodeEncodeError, "sOnns", ...)`
+(:7209-7212, :7152-7155; its argument tuple, the `str` of the encoding and the reason, and the
+object). The handler's own bytes object is an `obj` request (`_PyBytes_FromSize`). -/
 inductive FsReq where
   | mem (bytes : Nat)
   | obj (bytes : Nat)
   | realloc (bytes : Nat)
-  | exc
+  | lookup
+  | excObj
   deriving Repr, DecidableEq
 
 /-- The allocator: `true` refuses the request. -/
@@ -113,7 +123,7 @@ abbrev FsAlloc := FsReq → Bool
 def fsNoFail : FsAlloc := fun _ => false
 
 /-- An allocator that refuses every object allocation (`PyObject_Malloc`, `PyObject_Realloc`, the
-exception path) but not the `PyMem_Malloc` of a `PyBytesWriter`: `_testcapi.call_with_nomemory(0, 0, ...)` as the
+handler lookup and the exception object) but not the `PyMem_Malloc` of a `PyBytesWriter`: `_testcapi.call_with_nomemory(0, 0, ...)` as the
 difftest runs it, where every hooked allocation fails but the writer comes from the free list
 (`_Py_FREELIST_POP_MEM(bytes_writers)`, bytesobject.c:3809, filled by every earlier writer). -/
 def fsObjFail : FsAlloc
@@ -279,16 +289,55 @@ def bwFinish (A : FsAlloc) (hasObj : Bool) (objSize : Nat) (out : Bytes) : Py By
     else .ok out
   else bytesFromStr A out
 
+/-- The `(startpos, endpos)` of the one `unicode_encode_call_errorhandler` call the `surrogateescape`
+encoder makes, if it makes one: the loop of `STRINGLIB(utf8_encoder)` (Objects/stringlib/codecs.h:
+298-466) from index `i`, which passes over a character that is not a surrogate, and at a surrogate
+takes the run of surrogates from it (`endpos`, :323-327), writes its escapable prefix
+(:372-378) and goes on after the run if all of it was escaped (:379-382), else calls the handler
+from the first character it could not escape (:383-390). The handler re-raises (below), so there is
+no later call. -/
+def seCallFrom (input : Str) : Nat → Nat → Option (Nat × Nat)
+  | 0, _ => none
+  | fuel + 1, i =>
+    match input.drop i with
+    | [] => none
+    | ch :: rest =>
+      if !isSurrogate ch then seCallFrom input fuel (i + 1)
+      else
+        let endpos := i + 1 + surRunLen rest
+        let run := (input.drop i).take (endpos - i)
+        let k := (run.takeWhile escapable).length
+        if i + k ≥ endpos then seCallFrom input fuel endpos
+        else some (i + k, endpos)
+
+/-- `unicode_encode_call_errorhandler(errors, &error_handler_obj, "utf-8", "surrogates not allowed",
+unicode, &exc, startpos, endpos, &newpos)` (codecs.h:386-390, unicodeobject.c:7188-7242) for the
+`surrogateescape` handler, on the first call (`*errorHandler` and `*exceptionObject` both NULL),
+where `bad` is the `UnicodeEncodeError` it raises when nothing is refused: `PyCodec_LookupError`
+(:7201-7205; a `str` of the name, `lookup`), `make_encode_exception` (:7209-7212, `excObj`), then
+`PyObject_CallOneArg(handler, exc)` (:7214), a `METH_O` builtin (no allocation), which is
+`_PyCodec_SurrogateEscapeUnicodeEncodeError` (Python/codecs.c:1415-1447): `slen = endpos - startpos`
+(`_PyUnicodeError_GetParams`, Objects/exceptions.c:3383-3431), `PyBytes_FromStringAndSize(NULL,
+slen)` (:1427-1431; `slen >= 1`, so `_PyBytes_FromSize`, bytesobject.c:141), and at the character at
+`startpos`, which is outside U+DC80..U+DCFF, `PyErr_SetObject` of the exception itself (:1434-1441).
+A refusal is `MemoryError`. -/
+def seHandlerCall (A : FsAlloc) (startpos endpos : Nat) (bad : PyExc) : Py Bytes :=
+  if A .lookup then .error memoryError
+  else if A .excObj then .error memoryError
+  else match bytesFromSize A (endpos - startpos) with
+    | .error e => .error e
+    | .ok () => .error bad
+
 /-- `PyUnicode_EncodeFSDefault(unicode)`, :3793-3825, with `fs_codec->utf8` set: `unicode_encode_utf8
 (unicode, _Py_ERROR_SURROGATEESCAPE, errors)` (:3798-3802), unicodeobject.c:5739-5782. Not a `str`
 is `PyErr_BadArgument` (:5742-5745); a UTF-8 cache (an ASCII string's characters, or the cache
 `unicode_fill_utf8` filled) is copied by `PyBytes_FromStringAndSize` (:5747-5749); otherwise
 `STRINGLIB(utf8_encoder)` (Objects/stringlib/codecs.h:260-482): the size check (:282-287), the
-writer of `size * max_char_size` bytes (:289-293), the loop (`u8EncLoop`, the codec model; with this
-handler it never grows the writer: a refused surrogate goes to `unicode_encode_call_errorhandler`
-(codecs.h:386-390), which is `MemoryError` if the handler lookup or the exception object cannot be
-allocated (`.exc`) and otherwise raises the `UnicodeEncodeError` the handler re-raises), then
-`PyBytesWriter_FinishWithPointer` (:5781; bytesobject.c:3932-3937). -/
+writer of `size * max_char_size` bytes (:289-293), the loop (`u8EncLoop`, the codec model, for the
+bytes written and the exception; with this handler it never grows the writer), whose one handler
+call, if any (`seCallFrom`), makes the allocations of `seHandlerCall` before the
+`UnicodeEncodeError` the handler re-raises, then `PyBytesWriter_FinishWithPointer` (:5781;
+bytesobject.c:3932-3937). -/
 def encodeFSDefault (A : FsAlloc) (a : U8Arg) : Py Bytes :=
   match a with
   | .nonStr => .error badArgument
@@ -305,7 +354,10 @@ def encodeFSDefault (A : FsAlloc) (a : U8Arg) : Py Bytes :=
           let r := u8EncLoop (.std .surrogateescape) (fun _ => none) s mcs (s.length + 1) [] 0
             { out := [], size := ((mcs * s.length : Nat) : Int) }
           match u8Finish r.1 r.2 with
-          | .error e => if A .exc then .error memoryError else .error e
+          | .error e =>
+            match seCallFrom s (s.length + 1) 0 with
+            | some (p, q) => seHandlerCall A p q e
+            | none => .error e
           | .ok out => bwFinish A hasObj (mcs * s.length) out
 
 /-! ## `PyOS_FSPath` -/

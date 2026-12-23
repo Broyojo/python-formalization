@@ -686,6 +686,100 @@ theorem cache_se {s : Str} {filled : Bool} {b : Bytes} (hc : utf8CacheOf s fille
   · cases hold
   · rename_i h; exact ⟨h, hold.symm⟩
 
+/-- The handler call `seCallFrom` finds, in closed form: at the first character `surrogateescape`
+refuses, up to the end of its run of surrogates. -/
+theorem seCall_eq (input : Str) : ∀ (fuel i : Nat), (input.drop i).length < fuel →
+    seCallFrom input fuel i = (firstBad (input.drop i)).map
+      (fun k => (i + k, i + k + 1 + surRunLen (input.drop (i + k + 1)))) := by
+  intro fuel
+  induction fuel with
+  | zero => intro _ h; omega
+  | succ fuel ih =>
+    intro i hf
+    cases hd : input.drop i with
+    | nil => simp [seCallFrom, hd, firstBad]
+    | cons ch rest =>
+      rw [hd] at hf
+      simp only [List.length_cons] at hf
+      by_cases hs : isSurrogate ch = true
+      · have hrun := run_eq hd
+        rw [hd] at hrun
+        have hrs := run_sur (rest := rest) hs
+        have hsplit : ch :: rest = (ch :: rest.takeWhile isSurrogate) ++ rest.drop (surRunLen rest) := by
+          unfold surRunLen
+          conv => lhs; rw [← List.take_append_drop (rest.takeWhile isSurrogate).length rest]
+          rw [take_takeWhile]; rfl
+        have hdrop : input.drop (i + 1 + surRunLen rest) = rest.drop (surRunLen rest) := by
+          rw [show i + 1 + surRunLen rest = (i + 1) + surRunLen rest by omega, ← List.drop_drop,
+            drop_succ_of hd]
+        simp only [seCallFrom, hd, hs, Bool.not_true, Bool.false_eq_true, if_false]
+        rw [hrun]
+        generalize hR : ch :: rest.takeWhile isSurrogate = run at hrs hsplit
+        have hlen : run.length = surRunLen rest + 1 := by rw [← hR]; simp [surRunLen]
+        have hkl : (run.takeWhile escapable).length ≤ run.length := takeWhile_len_le _ _
+        have hfb := firstBad_run run hrs
+        rw [hsplit]
+        by_cases hk : (run.takeWhile escapable).length < run.length
+        · rw [if_neg (by omega)]
+          rw [if_pos hk] at hfb
+          rw [firstBad_append_some _ hfb]
+          simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq, true_and]
+          generalize hk' : (run.takeWhile escapable).length = k at hk hkl
+          have hd2 : input.drop (i + k + 1) = rest.drop k := by
+            rw [show i + k + 1 = (i + 1) + k by omega, ← List.drop_drop, drop_succ_of hd]
+          rw [hd2]
+          unfold surRunLen
+          rw [takeWhile_drop isSurrogate rest k (by unfold surRunLen at hlen; omega), List.length_drop]
+          unfold surRunLen at hlen
+          omega
+        · rw [if_pos (by omega)]
+          have hfb0 : firstBad run = none := by rw [hfb, if_neg hk]
+          have hfl : (input.drop (i + 1 + surRunLen rest)).length < fuel := by
+            rw [hdrop, List.length_drop]; omega
+          rw [ih (i + 1 + surRunLen rest) hfl, hdrop, firstBad_append_none _ hfb0, Option.map_map]
+          cases firstBad (rest.drop (surRunLen rest)) with
+          | none => rfl
+          | some k =>
+            simp only [Option.map_some, Function.comp, Option.some.injEq, Prod.mk.injEq]
+            rw [hlen]
+            have e1 : i + (k + (surRunLen rest + 1)) = i + 1 + surRunLen rest + k := by omega
+            rw [e1]
+            exact ⟨rfl, rfl⟩
+      · have hs' : isSurrogate ch = false := by simpa using hs
+        have hb : seBad ch = false := by simp [seBad, hs']
+        simp only [seCallFrom, hd, hs', Bool.not_false, if_true]
+        rw [ih (i + 1) (by rw [drop_succ_of hd]; omega), drop_succ_of hd]
+        simp only [firstBad, hb, Bool.false_eq_true, if_false, Option.map_map]
+        cases firstBad rest with
+        | none => rfl
+        | some k =>
+          simp only [Option.map_some, Function.comp, Option.some.injEq, Prod.mk.injEq]
+          have e1 : i + (k + 1) = i + 1 + k := by omega
+          rw [e1]
+          exact ⟨rfl, rfl⟩
+
+theorem firstBad_lt : ∀ {s : Str} {p : Nat}, firstBad s = some p → p < s.length
+  | [], _, h => by simp [firstBad] at h
+  | c :: t, p, h => by
+    simp only [firstBad] at h
+    split at h
+    · cases h; simp
+    · cases ht : firstBad t with
+      | none => rw [ht] at h; cases h
+      | some j =>
+        rw [ht] at h; simp only [Option.map_some, Option.some.injEq] at h
+        have := firstBad_lt ht
+        simp only [List.length_cons]; omega
+
+/-- The end of the run of surrogates from the refused character `p` is within the string. -/
+theorem runEnd_le {s : Str} {p : Nat} (h : firstBad s = some p) :
+    p + 1 + surRunLen (s.drop (p + 1)) ≤ s.length := by
+  have hl := firstBad_lt h
+  have := takeWhile_len_le isSurrogate (s.drop (p + 1))
+  unfold surRunLen
+  rw [List.length_drop] at this
+  omega
+
 theorem enc_none (A : FsAlloc) {s : Str} {filled : Bool} (hc : utf8CacheOf s filled = none)
     (htb : ¬ (s.length : Int) > ssizeMax / (u8Mcs s : Int)) :
     encodeFSDefault A (.str s filled) =
@@ -693,7 +787,10 @@ theorem enc_none (A : FsAlloc) {s : Str} {filled : Bool} (hc : utf8CacheOf s fil
       | .error e => .error e
       | .ok h =>
         match seEncode s with
-        | .error e => if A .exc then .error memoryError else .error e
+        | .error e =>
+          match firstBad s with
+          | some p => seHandlerCall A p (p + 1 + surRunLen (s.drop (p + 1))) e
+          | none => .error e
         | .ok out => bwFinish A h (u8Mcs s * s.length) out := by
   have hold := fsEncodeCore_proven.2 s filled
   have hntb : ¬ (canonicalKind s ≠ .ascii ∧ u8TooBig s = true) := by
@@ -707,81 +804,286 @@ theorem enc_none (A : FsAlloc) {s : Str} {filled : Bool} (hc : utf8CacheOf s fil
           (s.length + 1) [] 0 { out := [], size := ((mcsOf (canonicalKind s) * s.length : Nat) : Int) }).2 := by
     simp only [encodeFSCore, unicodeEncodeUtf8, hc, utf8Encoder, if_neg htb]
   rw [hcore] at hold
+  have hcall := seCall_eq s (s.length + 1) 0 (by simp)
+  simp only [List.drop_zero, Nat.zero_add] at hcall
   unfold encodeFSDefault
   simp only [hc, if_neg htb]
-  rw [hold]
-  rfl
+  rw [hold, hcall]
+  cases bwCreate A (mcsOf (canonicalKind s) * s.length) with
+  | error e => rfl
+  | ok h =>
+    cases seEncode s with
+    | ok out => rfl
+    | error e => cases firstBad s <;> rfl
+
+/-- **What `PyUnicode_EncodeFSDefault` gives with the allocator `A`, every refusal placed.** After the
+size check of codecs.h:282-287 (`MemoryError`):
+* with a UTF-8 cache `b`, its copy (`PyBytes_FromStringAndSize`): no allocation for at most one
+  byte, `OverflowError('byte string is too large')` above `PY_SSIZE_T_MAX - PyBytesObject_SIZE`, else
+  `MemoryError` if `A` refuses `PyObject_Malloc(33 + len(b))`;
+* otherwise, with `n = len(s) * max_char_size`: `MemoryError` if `A` refuses the writer's
+  `PyMem_Malloc(sizeof(PyBytesWriter))`; for `n > 256` the writer's bytes object (the
+  `OverflowError` check, then `PyObject_Malloc(33 + n)`); then, if `s` holds a surrogate outside
+  U+DC80..U+DCFF, at the first one `p`, with `q` the end of its run of surrogates: `MemoryError` if
+  `A` refuses the handler lookup, else the exception object, else the handler's
+  `PyObject_Malloc(33 + (q - p))`, and otherwise `UnicodeEncodeError('utf-8', s, p, q, 'surrogates
+  not allowed')`; with no such surrogate, the encoding `out` (Table 3-6, U+DC80..U+DCFF as their low
+  byte), which for `n > 256` is the writer's object, cut by `PyObject_Realloc(33 + len(out))` unless it
+  is `n` bytes long, and for `n <= 256` a copy of the inline buffer, `PyObject_Malloc(33 + len(out))`
+  for more than one byte. -/
+def encAllocSpec (A : FsAlloc) (s : Str) (filled : Bool) : Py Bytes :=
+  if canonicalKind s ≠ .ascii ∧ u8TooBig s then .error wideMemoryError
+  else match utf8CacheOf s filled with
+  | some b =>
+    if b.length ≤ 1 then .ok b
+    else if (b.length : Int) > ssizeMax - bytesObjSize then .error bytesTooLarge
+    else if A (.obj (bytesObjSize + b.length).toNat) then .error memoryError
+    else .ok b
+  | none =>
+    let n := u8Mcs s * s.length
+    if A (.mem bytesWriterSize) then .error memoryError
+    else if 256 < n ∧ (n : Int) > ssizeMax - bytesObjSize then .error bytesTooLarge
+    else if 256 < n ∧ A (.obj (bytesObjSize + n).toNat) then .error memoryError
+    else match firstBad s with
+    | some p =>
+      let q := p + 1 + surRunLen (s.drop (p + 1))
+      if A .lookup then .error memoryError
+      else if A .excObj then .error memoryError
+      else if A (.obj (bytesObjSize + ((q - p : Nat) : Int)).toNat) then .error memoryError
+      else .error (encodeError "utf-8" s p q "surrogates not allowed")
+    | none =>
+      let out := s.flatMap (encG escByte)
+      if 256 < n then
+        if out.length = n then .ok out
+        else if A (.realloc (bytesObjSize + out.length).toNat) then .error memoryError
+        else .ok out
+      else if out.length ≤ 1 then .ok out
+      else if A (.obj (bytesObjSize + out.length).toNat) then .error memoryError
+      else .ok out
+
+/-- What `PyUnicode_EncodeFSDefault` gives when every object allocation is refused and the writer
+comes from the free list (`fsObjFail`, `_testcapi.call_with_nomemory(0, 0, ...)`): only a result
+of at most one byte with no object to allocate survives; a refused surrogate is `MemoryError` (the
+handler lookup is refused). -/
+def encObjFailSpec (s : Str) (filled : Bool) : Py Bytes :=
+  if canonicalKind s ≠ .ascii ∧ u8TooBig s then .error wideMemoryError
+  else match utf8CacheOf s filled with
+  | some b =>
+    if b.length ≤ 1 then .ok b
+    else if (b.length : Int) > ssizeMax - bytesObjSize then .error bytesTooLarge
+    else .error memoryError
+  | none =>
+    let n := u8Mcs s * s.length
+    if (n : Int) > ssizeMax - bytesObjSize then .error bytesTooLarge
+    else if 256 < n then .error memoryError
+    else match seEncode s with
+      | .error _ => .error memoryError
+      | .ok out => if out.length ≤ 1 then .ok out else .error memoryError
 
 /-- **`PyUnicode_EncodeFSDefault`, UTF-8 filesystem codec with `surrogateescape`, with its
-allocations.** For every allocator, every object and every UTF-8 cache state: an object that is not
-a `str` is `TypeError('bad argument type for built-in operation')`; for a `str`, the result is
-`MemoryError` or `encSpec` (the size limits, then the closed form `seEncode`); with an allocator that
-never refuses it is `encSpec`; with one that refuses every object allocation, the only results left are
-the singletons (`b''` and one byte), which need no allocation. No hypothesis. -/
+allocations.** An object that is not a `str` is `TypeError('bad argument type for built-in
+operation')` with every allocator; for every allocator `A`, every `str` and every UTF-8 cache state
+the result is `encAllocSpec A`, which places every refusal, those of the error path (handler lookup,
+exception object, the handler's bytes) included; with an allocator that never refuses it is
+`encSpec` (the size limits, then the closed form `seEncode`); with one that refuses every object
+allocation it is `encObjFailSpec`. No hypothesis. -/
 def FsEncodeExact : Prop :=
   (∀ A, encodeFSDefault A .nonStr = .error badArgument) ∧
-  ∀ (A : FsAlloc) (s : Str) (filled : Bool),
-    let r := encodeFSDefault A (.str s filled)
-    (r = .error memoryError ∨ r = encSpec s filled) ∧
-    (A = fsNoFail → r = encSpec s filled) ∧
-    ((∀ n, A (.obj n) = true) → ∀ out, r = .ok out → out.length ≤ 1)
+  (∀ (A : FsAlloc) (s : Str) (filled : Bool),
+    encodeFSDefault A (.str s filled) = encAllocSpec A s filled) ∧
+  (∀ (s : Str) (filled : Bool), encodeFSDefault fsNoFail (.str s filled) = encSpec s filled) ∧
+  (∀ (s : Str) (filled : Bool), encodeFSDefault fsObjFail (.str s filled) = encObjFailSpec s filled)
 
-theorem fsEncodeExact_proven : FsEncodeExact := by
-  refine ⟨fun _ => rfl, fun A s filled => ?_⟩
-  dsimp only
+theorem canonicalKind_ne_nil {s : Str} (h : canonicalKind s ≠ .ascii) : s ≠ [] := by
+  rintro rfl; exact h canonicalKind_nil
+
+theorem mcs_pos (s : Str) : 1 ≤ u8Mcs s := by
+  unfold u8Mcs; cases canonicalKind s <;> simp [mcsOf]
+
+theorem enc_alloc (A : FsAlloc) (s : Str) (filled : Bool) :
+    encodeFSDefault A (.str s filled) = encAllocSpec A s filled := by
   cases hc : utf8CacheOf s filled with
   | some b =>
-    obtain ⟨hntb, hse⟩ := cache_se hc
-    have hr : ∀ A, encodeFSDefault A (.str s filled) = bytesFromStr A b := by
-      intro A; simp [encodeFSDefault, hc]
-    have hspec : encSpec s filled =
-        if (b.length : Int) > ssizeMax - bytesObjSize then .error bytesTooLarge else .ok b := by
-      simp only [encSpec, if_neg hntb, hc, hse]
-    simp only [hr, hspec]
-    refine ⟨bfs_cases A b, fun hA => by subst hA; exact bfs_noFail b, fun hA out h => ?_⟩
-    exact bfs_objFail hA h
+    obtain ⟨hntb, _⟩ := cache_se hc
+    simp only [encodeFSDefault, encAllocSpec, hc, if_neg hntb]
+    unfold bytesFromStr bytesFromSize
+    by_cases h1 : b.length = 1
+    · rw [if_pos h1, if_pos (by omega)]
+    · by_cases h0 : b.length = 0
+      · rw [if_neg h1, if_pos h0, if_pos (by omega), List.length_eq_zero_iff.1 h0]
+      · rw [if_neg h1, if_neg h0, if_neg h0, if_neg (show ¬ b.length ≤ 1 by omega)]
+        by_cases ho : (b.length : Int) > ssizeMax - bytesObjSize
+        · rw [if_pos ho, if_pos ho]
+        · rw [if_neg ho, if_neg ho]
+          by_cases ha : A (.obj (bytesObjSize + b.length).toNat) = true
+          · rw [if_pos ha, if_pos ha]
+          · rw [if_neg ha, if_neg ha]
   | none =>
+    have hna : canonicalKind s ≠ .ascii := fun h => by simp [utf8CacheOf, h] at hc
+    have hne := canonicalKind_ne_nil hna
+    have hlen : 1 ≤ s.length := by cases s with | nil => exact absurd rfl hne | cons _ _ => simp
     by_cases htb : (s.length : Int) > ssizeMax / (u8Mcs s : Int)
-    · have hna : canonicalKind s ≠ .ascii := fun h => by simp [utf8CacheOf, h] at hc
-      have hr : ∀ A, encodeFSDefault A (.str s filled) = .error wideMemoryError := by
-        intro A; unfold encodeFSDefault u8Mcs at *; simp only [hc, if_pos htb]
-      have hspec : encSpec s filled = .error wideMemoryError := by
-        unfold encSpec; rw [if_pos ⟨hna, by simp [u8TooBig, htb]⟩]
-      simp [hr, hspec]
+    · have hr : encodeFSDefault A (.str s filled) = .error wideMemoryError := by
+        unfold encodeFSDefault u8Mcs at *; simp only [hc, if_pos htb]
+      rw [hr]; unfold encAllocSpec; rw [if_pos ⟨hna, by simp [u8TooBig, htb]⟩]
     · have hntb : ¬ (canonicalKind s ≠ .ascii ∧ u8TooBig s = true) := by
         simp only [u8TooBig, decide_eq_true_eq]; exact fun h => htb h.2
-      have hspec : encSpec s filled =
-          if ((u8Mcs s * s.length : Nat) : Int) > ssizeMax - bytesObjSize then .error bytesTooLarge
-          else seEncode s := by
-        simp only [encSpec, if_neg hntb, hc]
-      rw [enc_none A hc htb, hspec]
-      refine ⟨?_, fun hA => ?_, fun hA out h => ?_⟩
-      · rcases bwc_cases A (u8Mcs s * s.length) with e | ⟨ho, e⟩ | ⟨ho, hb, e, hh⟩
-        · rw [e]; exact Or.inl rfl
-        · rw [e, if_pos ho]; exact Or.inr rfl
-        · rw [e, if_neg (by omega)]
-          dsimp only
-          cases hs : seEncode s with
-          | error e => by_cases hx : A .exc = true <;> simp [hx]
-          | ok out => exact bwf_cases A hb _ out (seEncode_len hs) hh ho
-      · subst hA
-        rw [bwc_noFail]
+      rw [enc_none A hc htb]
+      unfold encAllocSpec
+      rw [if_neg hntb]
+      simp only [hc]
+      have hmp := mcs_pos s
+      generalize hn : u8Mcs s * s.length = n
+      have hsn : s.length ≤ n := by rw [← hn]; exact Nat.le_mul_of_pos_left _ hmp
+      unfold bwCreate
+      by_cases hm : A (.mem bytesWriterSize) = true
+      · simp only [hm, if_true]
+      · simp only [hm, Bool.false_eq_true, if_false]
+        -- the bytes the loop writes fit the writer
+        have hfit : ∀ out, seEncode s = .ok out → out.length ≤ n := fun out h => by
+          rw [← hn]; exact seEncode_len h
+        have hpos : ∀ out, seEncode s = .ok out → 1 ≤ out.length := fun out h => by
+          unfold seEncode at h; split at h
+          · cases h
+          · cases h; have := len_le_enc s; omega
+        -- the error path
+        have herr : ∀ p, firstBad s = some p → (n ≤ 256 ∨ (n : Int) ≤ ssizeMax - bytesObjSize) →
+            seHandlerCall A p (p + 1 + surRunLen (s.drop (p + 1)))
+              (encodeError "utf-8" s p (p + 1 + surRunLen (s.drop (p + 1))) "surrogates not allowed") =
+            (if A .lookup then .error memoryError
+             else if A .excObj then .error memoryError
+             else if A (.obj (bytesObjSize + ((p + 1 + surRunLen (s.drop (p + 1)) - p : Nat) : Int)).toNat) then
+               .error memoryError
+             else .error (encodeError "utf-8" s p (p + 1 + surRunLen (s.drop (p + 1)))
+               "surrogates not allowed")) := by
+          intro p hp hb
+          have hq := runEnd_le hp
+          have hq1 : p + 1 ≤ p + 1 + surRunLen (s.drop (p + 1)) := by omega
+          generalize p + 1 + surRunLen (s.drop (p + 1)) = q at hq hq1 ⊢
+          have hz : ¬ (q - p = 0) := by omega
+          have ho : ¬ (((q - p : Nat) : Int) > ssizeMax - bytesObjSize) := by
+            unfold ssizeMax bytesObjSize at *; omega
+          unfold seHandlerCall bytesFromSize
+          simp only [hz, ho, ↓reduceIte]
+          by_cases h1 : A .lookup = true <;> by_cases h2 : A .excObj = true <;>
+            by_cases h3 : A (.obj (bytesObjSize + ((q - p : Nat) : Int)).toNat) = true <;>
+            simp [h1, h2, h3]
+        by_cases hbig : 256 < n
+        · have hn0 : ¬ n = 0 := by omega
+          have hc1 : 1 ≤ n ∧ 256 < n := ⟨by omega, hbig⟩
+          unfold bytesFromSize
+          simp only [hc1, hbig, hn0, true_and, and_self, ↓reduceIte]
+          by_cases ho : (n : Int) > ssizeMax - bytesObjSize
+          · simp only [ho, ↓reduceIte]
+          · simp only [ho, ↓reduceIte]
+            by_cases ha : A (.obj (bytesObjSize + n).toNat) = true
+            · simp only [ha, ↓reduceIte]
+            · simp only [ha, Bool.false_eq_true, ↓reduceIte]
+              unfold seEncode
+              cases hp : firstBad s with
+              | some p =>
+                exact herr p hp (Or.inr (by omega))
+              | none =>
+                have hs : seEncode s = .ok (s.flatMap (encG escByte)) := by simp [seEncode, hp]
+                have h1 := hfit _ hs
+                have h2 := hpos _ hs
+                have f0 : ¬ (s.flatMap (encG escByte)).length = 0 := by omega
+                have f2 : ¬ (((s.flatMap (encG escByte)).length : Nat) : Int) > ssizeMax - bytesObjSize := by
+                  omega
+                unfold bwFinish
+                simp only [f0, f2, ↓reduceIte]
+        · have hc1 : ¬ (1 ≤ n ∧ 256 < n) := fun h => hbig h.2
+          simp only [hc1, hbig, and_false, false_and, ↓reduceIte]
+          unfold seEncode
+          cases hp : firstBad s with
+          | some p =>
+            exact herr p hp (Or.inl (by omega))
+          | none =>
+            have hs : seEncode s = .ok (s.flatMap (encG escByte)) := by simp [seEncode, hp]
+            have h1 := hfit _ hs
+            have h2 := hpos _ hs
+            have f0 : ¬ (s.flatMap (encG escByte)).length = 0 := by omega
+            have f2 : ¬ (((s.flatMap (encG escByte)).length : Nat) : Int) > ssizeMax - bytesObjSize := by
+              unfold ssizeMax bytesObjSize; omega
+            unfold bwFinish bytesFromStr bytesFromSize
+            simp only [f0, f2, Bool.false_eq_true, ↓reduceIte]
+            by_cases e1 : (s.flatMap (encG escByte)).length = 1
+            · simp only [e1, ↓reduceIte, Nat.le_refl]
+            · have f1 : ¬ (s.flatMap (encG escByte)).length ≤ 1 := by omega
+              simp only [e1, f1, ↓reduceIte]
+              by_cases ha : A (.obj (bytesObjSize + ((s.flatMap (encG escByte)).length : Int)).toNat) = true
+              · simp only [ha, ↓reduceIte]
+              · simp only [ha, Bool.false_eq_true, ↓reduceIte]
+
+theorem fsEncodeExact_proven : FsEncodeExact := by
+  refine ⟨fun _ => rfl, enc_alloc, fun s filled => ?_, fun s filled => ?_⟩
+  · rw [enc_alloc]
+    unfold encAllocSpec encSpec
+    by_cases htb : canonicalKind s ≠ .ascii ∧ u8TooBig s = true
+    · rw [if_pos htb, if_pos htb]
+    · rw [if_neg htb, if_neg htb]
+      cases hc : utf8CacheOf s filled with
+      | some b =>
+        obtain ⟨_, hse⟩ := cache_se hc
+        simp only [hse, fsNoFail, Bool.false_eq_true, if_false]
+        by_cases h1 : b.length ≤ 1
+        · rw [if_pos h1, if_neg (by unfold ssizeMax bytesObjSize; omega)]
+        · rw [if_neg h1]
+      | none =>
+        simp only [fsNoFail, Bool.false_eq_true, if_false, and_false]
         by_cases ho : ((u8Mcs s * s.length : Nat) : Int) > ssizeMax - bytesObjSize
-        · simp only [if_pos ho]
-        · simp only [if_neg ho]
-          cases hs : seEncode s with
-          | error e => simp [fsNoFail]
-          | ok out =>
-            exact bwf_noFail _ _ out (seEncode_len hs) (fun h => by simp at h; omega) (by omega)
-      · cases hb : bwCreate A (u8Mcs s * s.length) with
-        | error e => rw [hb] at h; cases h
-        | ok hb' =>
-          have := bwc_objFail hA hb
-          subst this
-          rw [hb] at h
-          dsimp only at h
-          cases hs : seEncode s with
-          | error e => rw [hs] at h; by_cases hx : A .exc = true <;> simp [hx] at h
-          | ok out' => rw [hs] at h; exact bwf_objFail hA h
+        · rw [if_pos ⟨by unfold ssizeMax bytesObjSize at ho; omega, ho⟩, if_pos ho]
+        · rw [if_neg (fun h => ho h.2), if_neg ho]
+          unfold seEncode
+          cases firstBad s with
+          | some p => rfl
+          | none =>
+            dsimp only
+            split
+            · split <;> rfl
+            · split <;> rfl
+  · rw [enc_alloc]
+    unfold encAllocSpec encObjFailSpec
+    by_cases htb : canonicalKind s ≠ .ascii ∧ u8TooBig s = true
+    · rw [if_pos htb, if_pos htb]
+    · rw [if_neg htb, if_neg htb]
+      cases hc : utf8CacheOf s filled with
+      | some b => simp only [fsObjFail, if_true]
+      | none =>
+        simp only [fsObjFail, Bool.false_eq_true, if_false, and_true, if_true]
+        by_cases ho : ((u8Mcs s * s.length : Nat) : Int) > ssizeMax - bytesObjSize
+        · rw [if_pos ⟨by unfold ssizeMax bytesObjSize at ho; omega, ho⟩, if_pos ho]
+        · rw [if_neg (fun h => ho h.2), if_neg ho]
+          by_cases hbig : 256 < u8Mcs s * s.length
+          · simp only [hbig, ↓reduceIte]
+          · simp only [hbig, ↓reduceIte]
+            unfold seEncode
+            cases firstBad s with
+            | some p => rfl
+            | none => rfl
+
+/-- An allocator that refuses exactly the request `q`. -/
+def fsOnly (q : FsReq) : FsAlloc := fun r => decide (r = q)
+
+/-- Witnesses that `FsEncodeExact` rejects wrong encoders, each with an allocator refusing one
+request: the handler lookup and the exception object of a refused surrogate are `MemoryError`
+(an encoder without the error-path refusal gives `UnicodeEncodeError`); so is the handler's own
+`PyObject_Malloc(33 + 1)` for '\udc00' (an encoder that skips the handler's bytes gives
+`UnicodeEncodeError`), and for '\udc80\ud800\udc80' the handler's request is `33 + 2`, from the
+refused character to the end of the run (not `33 + 3`, from the start of the run); the writer's
+`PyMem_Malloc` is asked for 'é' (an encoder that never asks gives `b'\xc3\xa9'`); and refusing
+`PyObject_Malloc(34)` leaves 'ab' alone (an encoder refusing a fixed request for every result of
+more than one byte gives `MemoryError`). -/
+theorem enc_wrong_witnesses :
+    encodeFSDefault (fsOnly .lookup) (.str [0xdc00] false) = .error memoryError ∧
+    encodeFSDefault (fsOnly .excObj) (.str [0xdc00] false) = .error memoryError ∧
+    encodeFSDefault (fsOnly (.obj 34)) (.str [0xdc00] false) = .error memoryError ∧
+    encodeFSDefault (fsOnly (.obj 35)) (.str [0xdc80, 0xd800, 0xdc80] false) = .error memoryError ∧
+    encodeFSDefault (fsOnly (.obj 36)) (.str [0xdc80, 0xd800, 0xdc80] false) =
+      encodeFSDefault fsNoFail (.str [0xdc80, 0xd800, 0xdc80] false) ∧
+    encodeFSDefault (fsOnly (.mem bytesWriterSize)) (.str [0xe9] false) = .error memoryError ∧
+    encodeFSDefault fsNoFail (.str [0xe9] false) = .ok [0xc3, 0xa9] ∧
+    encodeFSDefault (fsOnly (.obj 34)) (.str [97, 98] false) = .ok [97, 98] := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end PyLean.UnicodeObj.CapiFs
