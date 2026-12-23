@@ -642,34 +642,56 @@ def _SPECIALIZE_CONTAINS_OP : M Unit := pure ()
 /-- `:3361`. -/
 def CONTAINS_OP (e : Env) : M Unit := do _SPECIALIZE_CONTAINS_OP; _CONTAINS_OP e
 
-/-- `PyAnySet_CheckExact`. -/
-def notAnySet (v : Val) : BM Bool := do
+/-- `PyAnySet_CheckExact`, `PySet_CheckExact` (`frozen = some false`) and `PyFrozenSet_CheckExact`
+(`some true`) (`Include/setobject.h`), negated: an instance of a subclass is an `inst`, not a `.set`. -/
+def notSetKind (frozen : Option Bool) (v : Val) : BM Bool := do
   match v with
   | .ref a =>
     match ← (getObj a : RM Obj) with
-    | .set .. => pure false
+    | .set fr _ => pure (match frozen with | some f => fr != f | none => false)
     | _ => pure true
   | _ => pure true
-/-- `:3363`. -/
+/-- `:3363-3366`: `EXIT_IF(!PyAnySet_CheckExact(o))`. -/
 def _GUARD_TOS_ANY_SET : M Unit := guardTop 1 fun
-  | [o] => notAnySet o
+  | [o] => notSetKind none o
   | _ => fault "arity"
-/-- `:3380`. -/
-def _CONTAINS_OP_SET (e : Env) : M Unit := stkK 2 1 fun
+/-- `:3368-3371`: `EXIT_IF(!PySet_CheckExact(o))`. -/
+def _GUARD_TOS_SET : M Unit := guardTop 1 fun
+  | [o] => notSetKind (some false) o
+  | _ => fault "arity"
+/-- `:3373-3376`: `EXIT_IF(!PyFrozenSet_CheckExact(o))`. -/
+def _GUARD_TOS_FROZENSET : M Unit := guardTop 1 fun
+  | [o] => notSetKind (some true) o
+  | _ => fault "arity"
+/-- `:3380-3395`: `(left, right -- b, l, r)`. `_PySet_Contains(right, left)` (`:3387`, the model's
+`setContains`); a failure is `ERROR_NO_POP` (`:3388-3390`), both operands kept (`stkK`); otherwise
+`b` is `True` exactly when `res ^ oparg` is nonzero (`:3391`), with both operands above it. -/
+def _CONTAINS_OP_SET (e : Env) : M Unit := stkK 2 3 fun
   | [l, r] => do
     let res ← (setContains e.om e.ctx r l : RM Bool)
-    pure [.bool (((if res then 1 else 0) ^^^ e.oparg) != 0)]
+    pure [.bool (((if res then 1 else 0) ^^^ e.oparg) != 0), l, r]
   | _ => fault "arity"
-/-- `:3378`. -/
-def CONTAINS_OP_SET (e : Env) : M Unit := do _GUARD_TOS_ANY_SET; _CONTAINS_OP_SET e
-/-- `:3399`. -/
-def _CONTAINS_OP_DICT (e : Env) : M Unit := stkK 2 1 fun
+/-- `:3378`: `_GUARD_TOS_ANY_SET + unused/1 + _CONTAINS_OP_SET + POP_TOP + POP_TOP`. -/
+def CONTAINS_OP_SET (e : Env) : M Unit := do _GUARD_TOS_ANY_SET; _CONTAINS_OP_SET e; POP_TOP; POP_TOP
+
+/-- `PyDict_Contains(op, key)` (`Objects/dictobject.c:5247-5256`) on what passed `PyAnyDict_Check`,
+i.e. `dict_contains` (`:5235-5244`): `_PyObject_HashFast(key)`, a failure through
+`dict_unhashable_type(op, key)` (`:5239-5240`, whose message names a frozendict for one), then
+`_PyDict_Contains_KnownHash` (`:5271-5291`): the lookup, whose error is the result (`:5283-5284`),
+found exactly when it gives a value (`:5285-5290`). -/
+def anyDictContains (om : ObjModel) (ctx : Ctx) (op key : Val) : RM Bool := do
+  let (st, frozen) ← anyDictStorage op
+  let h ← hashFor om ctx (if frozen then "frozendict key" else "dict key") key
+  return (← anyDictLookup om ctx st frozen key h).isSome
+/-- `:3399-3413`: `PyDict_Contains(right, left)` (`:3406`); `ERROR_NO_POP` on failure (`:3407-3409`);
+otherwise `b = res ^ oparg` with both operands above it. -/
+def _CONTAINS_OP_DICT (e : Env) : M Unit := stkK 2 3 fun
   | [l, r] => do
-    let res ← (dictContains e.om e.ctx r l : RM Bool)
-    pure [.bool (((if res then 1 else 0) ^^^ e.oparg) != 0)]
+    let res ← (anyDictContains e.om e.ctx r l : RM Bool)
+    pure [.bool (((if res then 1 else 0) ^^^ e.oparg) != 0), l, r]
   | _ => fault "arity"
-/-- `:3397`. -/
-def CONTAINS_OP_DICT (e : Env) : M Unit := do _GUARD_TOS_ANY_DICT; _CONTAINS_OP_DICT e
+/-- `:3397`: `_GUARD_TOS_ANY_DICT + unused/1 + _CONTAINS_OP_DICT + POP_TOP + POP_TOP`. -/
+def CONTAINS_OP_DICT (e : Env) : M Unit := do _GUARD_TOS_ANY_DICT; _CONTAINS_OP_DICT e; POP_TOP; POP_TOP
 
 /-- `:3415`. -/
 def CHECK_EG_MATCH (e : Env) : M Unit := stk 2 2 fun

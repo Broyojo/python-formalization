@@ -345,8 +345,8 @@ def containsImpl (c item : Val) : RM Bool := do
     | _ => typeError s!"a bytes-like object is required, not '{← tpName item}'"
   | .ref a =>
     match ← getObj a with
-    | .dict _ => do
-      dictContains om ctx c item
+    | .dict _ | .frozenDict _ => do
+      anyDictContains om ctx c item
     | .set .. => do
       setContains om ctx c item
     | .range start stop step len =>
@@ -365,6 +365,12 @@ def containsImpl (c item : Val) : RM Bool := do
       match ← callDunder om ctx c "__contains__" [item] with
       | some r => om.isTrue ctx r
       | none =>
+        -- a subclass of dict, frozendict or set without `__contains__` inherits `sq_contains`
+        -- (`dict_contains`, `set_contains`), which hashes the key
+        if let .inst i ← getObj a then
+          if let some _ ← anyDictBase i then return ← anyDictContains om ctx c item
+          if let .ref b := i.base then
+            if let .set .. ← getObj b then return ← setContains om ctx c item
         let it ← tryExc (om.getIter ctx c) fun e => do
           if ← givenMatches e 8 (.cls "TypeError") then
             typeError s!"argument of type '{← tpName c}' is not a container or iterable"
@@ -981,7 +987,7 @@ def instantiate (c : Val) (args : List Val) (kw : List String) : RM Val := do
         let baseV ← match baseCls with
           | some n =>
             if n == "int" || n == "str" || n == "float" || n == "tuple" || n == "list"
-               || n == "dict" || n == "set" then
+               || n == "dict" || n == "set" || n == "frozendict" then
               om.call ctx (.cls n) args kw
             else pure .null
           | none => pure .null
@@ -1168,7 +1174,8 @@ def callMethod (tp name : String) (self0 : Val) (args : List Val) (kw : List Str
       match ← getObj a with
       | .dict d =>
         let h ← hashFor om ctx "dict key" k
-        match ← dictFind (eqBool om ctx k) d h with
+        -- `compare_generic`: the stored key is compared first
+        match ← dictFind (fun sk => eqBool om ctx sk k) d h with
         | some i =>
           let v := d.entries[i]?.map (·.value)
           dictRemoveAt self d i
@@ -1266,14 +1273,19 @@ def callMethod (tp name : String) (self0 : Val) (args : List Val) (kw : List Str
     match self, args with
     | .ref a, [k] =>
       match ← getObj a with
-      | .set f items =>
+      | .set _ items =>
         let h ← hashFor om ctx "set element" k
-        let rest ← items.toList.filterM fun kv => do
-          if kv.1 == h then return !(← eqBool om ctx k kv.2) else pure true
-        if rest.length == items.size && name == "remove" then
-          raiseVal (← newExc (.cls "KeyError") [k])
-        setObj a (.set f rest.toArray)
-        pure .none
+        -- `set_discard_entry`: `set_lookkey` (the stored key compared first, the first match wins),
+        -- then that entry is removed from the set as the lookup left it
+        match ← setFindFirst om ctx items.toList k h with
+        | some sk =>
+          match ← getObj a with
+          | .set f' cur => setObj a (.set f' (cur.filter fun kv => kv.2 != sk))
+          | _ => pure ()
+          pure .none
+        | none =>
+          if name == "remove" then raiseVal (← newExc (.cls "KeyError") [k])
+          pure .none
       | _ => fault "self"
     | _, _ => typeError "set.remove() takes exactly one argument"
   | "set", "pop" =>
@@ -1543,6 +1555,14 @@ def callType (n : String) (args : List Val) (kw : List String) : RM Val := do
     if let [m] := args.take npos then dictUpdateArgFwd om ctx d m
     for (k, v) in kw.zip (args.drop npos) do dictSetStr d k v
     pure d
+  | "frozendict" =>
+    -- `frozendict(mapping, **kw)` (`frozendict_new`, `Objects/dictobject.c:8468-8519`), for what the
+    -- difftest builds: the entries a dict built from the same arguments has, frozen
+    let d ← mkDict
+    let npos := args.length - kw.length
+    if let [m] := args.take npos then dictUpdateArgFwd om ctx d m
+    for (k, v) in kw.zip (args.drop npos) do dictSetStr d k v
+    alloc (.frozenDict (← getDict d))
   | "range" => rangeNew om ctx args
   | "slice" =>
     match args with

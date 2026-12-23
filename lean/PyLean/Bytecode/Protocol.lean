@@ -919,6 +919,10 @@ def indexSsize (n : Int) : RM Int :=
     raiseS "IndexError" "cannot fit 'int' into an index-sized integer"
   else pure n
 
+/-- An `Env` carrying only the object model and context, for the object-level helpers of `Uops1`
+that take one (`evalSliceIndex` reads nothing else). -/
+def sliceEnv : Env := { P := #[], om := om, ctx := ctx, opcode := .NOP, oparg := 0, this := 0 }
+
 /-- `PyObject_GetItem`. -/
 def getItemImpl (c k : Val) : RM Val := do
   let c0 := c
@@ -957,6 +961,9 @@ def getItemImpl (c k : Val) : RM Val := do
       let name := if isList then "list" else "tuple"
       if let .ref b := k then
         if let .slice x y z ← getObj b then
+          -- `list_subscript` (`Objects/listobject.c:3724-3726`): `list_slice_subscript`, the
+          -- conversions (which may run `__index__`) before the list is read
+          if isList then return ← listSliceSubscript (sliceEnv om ctx) c k
           let idx ← sliceRange items.size x y z
           let vals := idx.map fun i => items.getD i .null
           -- `tuple_subscript` (`Objects/tupleobject.c:927-931`): an exact tuple sliced whole, step 1, is
@@ -972,15 +979,10 @@ def getItemImpl (c k : Val) : RM Val := do
           raiseS "IndexError" s!"{name} index out of range"
         pure (items.getD i.toNat .null)
       | none => badIdx name
-    | .dict _ =>
-      match ← dictGet om ctx c k with
-      | some v => pure v
-      | none =>
-        -- `dict_subscript` (`Objects/dictobject.c:3766-3778`): a dict subclass's `__missing__`, looked up
-        -- on the type, answers a missing key
-        if c0 != c then
-          if let some v ← callDunder om ctx c0 "__missing__" [k] then return v
-        raiseVal (← newExc (.cls "KeyError") [k])
+    | .dict _ | .frozenDict _ =>
+      -- `mp_subscript` of a dict, a frozendict, or a subclass of either that does not override
+      -- `__getitem__`: `_PyDict_Subscript` on the object itself (`__missing__` for a subclass)
+      dictSubscript om ctx c0 k
     | .range start _ step len =>
       if let .ref b := k then
         if let .slice x y z ← getObj b then

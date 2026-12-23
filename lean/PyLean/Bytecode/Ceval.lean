@@ -47,12 +47,24 @@ def putDict (v : Val) (d : DictObj) : RM Unit :=
 
 /-- One pass of `do_lookup` with `compare_generic` (`Objects/dictobject.c:1182-1207`), over the
 entries in order from `i`, reading the dict afresh at each step. After a stored key with the
-same hash is compared (which may run Python code), the dict is read again: if the entry no longer
-holds that key the pass gives `none`, a restart (`DKIX_KEY_CHANGED`, :1198-1203); otherwise a
-true comparison is the index and a false one goes on. Scope: the model has no `ma_keys` identity,
-so a resize that keeps the entry does not restart as C does. -/
+same hash is compared by `PyObject_RichCompareBool(startkey, key, Py_EQ)` (which may run Python
+code), C checks `dk == mp->ma_keys && ep->me_key == startkey` (:1198): the entry the comparison
+started from must still hold that key, else the pass gives `none`, a restart (`DKIX_KEY_CHANGED`,
+:1201-1203). Entries never move in C (a deleted one is cleared in place, a new one is appended),
+while the model's entry array closes up on a deletion, so the entry is found again by its key:
+absent means it was deleted (restart); present at `j`, a true comparison is `j` and a false one goes
+on after `j`, as C goes on to the next slot. Scope: entries with one hash are met in insertion
+order, which is C's probe order until a key is deleted and another inserted (on the GIL build
+`find_empty_slot`, :1832-1859, reuses the deleted key's index slot, which is earlier in the probe
+sequence) or while the perturbed probe sequence meets one index slot twice (a large hash, before
+`perturb` has shifted to zero, can bring the same entry back and compare it again); the model has
+no `ma_keys` identity, so a resize during the comparison (which rebuilds the keys and restarts in C)
+does not restart here; and a key's identity match under a hash that changed since it was stored
+(`ep->me_key == key`, :1187) is not modelled.
+`n` is fuel for the entries still to visit, which an insertion during a comparison can add to; it
+running out is a model fault, never a Python outcome. -/
 def dictProbeLive (eq : Val → RM Bool) (dv : Val) (h : Int) : Nat → Nat → RM (Option (Option Nat))
-  | 0, _ => pure (some none)
+  | 0, _ => fault "dict probe out of fuel"
   | n + 1, i => do
     let d ← getDict dv
     match d.entries[i]? with
@@ -61,17 +73,21 @@ def dictProbeLive (eq : Val → RM Bool) (dv : Val) (h : Int) : Nat → Nat → 
       if e.hash == h then
         let c ← eq e.key
         let d' ← getDict dv
-        if (d'.entries[i]?.map (·.key)) == some e.key then
-          if c then pure (some (some i)) else dictProbeLive eq dv h n (i + 1)
-        else pure none
+        match d'.entries.findIdx? (fun e' => e'.key == e.key) with
+        | some j => if c then pure (some (some j)) else dictProbeLive eq dv h n (j + 1)
+        | none => pure none
       else dictProbeLive eq dv h n (i + 1)
+
+/-- Fuel of one probe pass beyond the entries present when it starts: room for insertions made by
+comparisons during the pass. -/
+def dictProbeFuel : Nat := 100000
 
 /-- `_Py_dict_lookup` (`Objects/dictobject.c:1328-1384`): passes until one ends without a
 restart (`goto start`, :1380). The restarts are bounded by fuel, which is never a Python outcome. -/
 def dictFindLive (eq : Val → RM Bool) (dv : Val) (h : Int) : Nat → RM (Option Nat)
   | 0 => fault "dict lookup restarted too often"
   | fuel + 1 => do
-    match ← dictProbeLive eq dv h ((← getDict dv).entries.size) 0 with
+    match ← dictProbeLive eq dv h ((← getDict dv).entries.size + dictProbeFuel) 0 with
     | some r => pure r
     | none => dictFindLive eq dv h fuel
 
@@ -789,16 +805,32 @@ def eqBool (a b : Val) : RM Bool := do
   if a == b then pure true
   else om.isTrue ctx (← om.richCompare ctx a b 2)
 
-/-- `dict_unhashable_type`, `Objects/dictobject.c:2441`, and its twin
-`set_unhashable_type`, `Objects/setobject.c:346`: an exact `TypeError` from
-`hash()` is re-raised with the container in the message. -/
+/-- `%T` of `PyErr_Format` (`_PyType_GetFullyQualifiedName`, `Objects/typeobject.c`): the qualified
+name, without the module for `builtins` and `__main__`. The model's classes all live in `__main__`,
+so this is the class's `__qualname__`, and the name of a builtin type. -/
+def typeQualName (v : Val) : RM String := do
+  match ← typeOf v with
+  | .ref a =>
+    match ← getObj a with
+    | .cls c => pure c.qualname
+    | _ => fault "not a type"
+  | t => typeNameOf t
+
+/-- The body of `dict_unhashable_type` (`Objects/dictobject.c:2441-2460`) and of its twin
+`set_unhashable_type` (`Objects/setobject.c:345-359`), on the raised exception `e`: unless `e` is
+exactly a `TypeError` (`Py_IS_TYPE`, a subclass is not) it is re-raised as it is; otherwise
+`TypeError("cannot use '%T' as a WHAT (%S)")` with the key's qualified type name and `str(e)`. -/
+def unhashableType {α : Type} (what : String) (key e : Val) : RM α := do
+  if (← typeOf e) == .cls "TypeError" then
+    match ← om.str ctx e with
+    | .str m => typeError s!"cannot use '{← typeQualName key}' as a {what} ({m})"
+    | _ => throw (.exc e)
+  else throw (.exc e)
+
+/-- `_PyObject_HashFast(key)` (`Include/internal/pycore_object.h:840-850`, `PyObject_Hash` with the
+cached hash of an exact str, which runs no code either way), and on failure `unhashableType`. -/
 def hashFor (what : String) (key : Val) : RM Int :=
-  tryExc (om.hash ctx key) fun e => do
-    if (← typeOf e) == .cls "TypeError" then
-      match ← om.str ctx e with
-      | .str m => typeError s!"cannot use '{← tpName key}' as a {what} ({m})"
-      | _ => throw (.exc e)
-    else throw (.exc e)
+  tryExc (om.hash ctx key) fun e => unhashableType om ctx what key e
 
 /-- `PyDict_GetItemRef`: `none` is "absent". The lookup is `dictFindLive` with
 `compare_generic`'s `PyObject_RichCompareBool(startkey, key, Py_EQ)` (the stored key first), and
@@ -806,6 +838,13 @@ the value is read from the dict as the lookup left it (`_Py_dict_lookup`,
 `Objects/dictobject.c:1374-1384`). -/
 def dictGet (dv key : Val) : RM (Option Val) := do
   let h ← hashFor om ctx "dict key" key
+  match ← dictFindLive (fun k => eqBool om ctx k key) dv h dictRestartFuel with
+  | some i => pure ((← getDict dv).entries[i]?.map (·.value))
+  | none => pure none
+
+/-- `dictGet` from a known hash: `_Py_dict_lookup` with `compare_generic` on a dict, then the
+value read from the dict as the lookup left it. -/
+def dictLookupKnown (dv key : Val) (h : Int) : RM (Option Val) := do
   match ← dictFindLive (fun k => eqBool om ctx k key) dv h dictRestartFuel with
   | some i => pure ((← getDict dv).entries[i]?.map (·.value))
   | none => pure none
@@ -843,7 +882,7 @@ def setAdd (sv key : Val) : RM Unit := do
     match ← getObj a with
     | .set fr items =>
       let found ← items.toList.anyM fun kv =>
-        if kv.1 == h then eqBool om ctx key kv.2 else pure false
+        if kv.1 == h then eqBool om ctx kv.2 key else pure false
       if !found then
         match ← getObj a with
         | .set fr' items' => setObj a (.set fr' (items'.push (h, key)))
@@ -855,25 +894,127 @@ def setAdd (sv key : Val) : RM Unit := do
 def frozensetHash (items : Array (Int × Val)) : Int :=
   items.toList.foldl (fun h kv => (h + kv.1) % 2305843009213693951) 7
 
-/-- `_PySet_Contains`, `Objects/setobject.c:2544-2564`: an unhashable `set` key is looked up
-as if it were a `frozenset`. -/
-def setContains (sv key : Val) : RM Bool := do
-  let h ← tryExc (hashFor om ctx "set element" key) fun e => do
-    match key with
-    | .ref a =>
-      match ← getObj a with
-      | .set _ items =>
-        if ← givenMatches e 8 (.cls "TypeError") then pure (frozensetHash items)
-        else throw (.exc e)
-      | _ => throw (.exc e)
-    | _ => throw (.exc e)
-  match sv with
+/-- The entries of a set object (`.set`), or of the set storage of an instance of a set subclass. -/
+def setEntries (v : Val) : RM (Array (Int × Val)) := do
+  match v with
   | .ref a =>
     match ← getObj a with
-    | .set _ items =>
-      items.toList.anyM fun kv => if kv.1 == h then eqBool om ctx key kv.2 else pure false
+    | .set _ items => pure items
+    | .inst i =>
+      match i.base with
+      | .ref b =>
+        match ← getObj b with
+        | .set _ items => pure items
+        | _ => fault "expected a set"
+      | _ => fault "expected a set"
     | _ => fault "expected a set"
   | _ => fault "expected a set"
+
+/-- `PySet_Check(key)` (`Include/setobject.h`): an exact `set` or an instance of a subclass of `set`;
+not a `frozenset`. -/
+def isSetOrSub (v : Val) : RM Bool := do
+  match v with
+  | .ref a =>
+    match ← getObj a with
+    | .set false _ => pure true
+    | .inst i =>
+      match i.base with
+      | .ref b =>
+        match ← getObj b with
+        | .set false _ => pure true
+        | _ => pure false
+      | _ => pure false
+    | _ => pure false
+  | _ => pure false
+
+/-- One pass of `set_do_lookup` (`Objects/setobject.c:221-251`) with `set_compare_entry_lock_held`
+(`:136-165`), for a `set`: the entries are read afresh at each step; only an entry with the same
+hash is looked at (`:144`), found when it holds the key itself (`:147-148`; the exact-str shortcut
+of `:149-152` is equality of two `.str` immediates, which this also covers, or a comparison that
+runs no code); otherwise `PyObject_RichCompareBool(startkey, key, Py_EQ)` with the stored key first
+(`:155`), whose error propagates (`:157-158`), and then, before its answer counts, the check that
+the entry still holds `startkey` (`:159-160`, `SET_LOOKKEY_CHANGED`, a restart: `none`). As in
+`dictProbeLive` the entry is found again by its key, since the model's array closes up on a
+deletion where C leaves a dummy in place. Scope: no table identity, so a resize during the
+comparison does not restart; among equal hashes the order is insertion order, which is C's until a
+deleted slot is reused by a later insertion (`set_add_entry`'s `freeslot`) or the perturbed probe
+sequence meets a slot twice (a large hash can bring an entry back and compare it again). -/
+def setProbeLive (sv key : Val) (h : Int) : Nat → Nat → RM (Option Bool)
+  | 0, _ => fault "set probe out of fuel"
+  | n + 1, i => do
+    let items ← setEntries sv
+    match items[i]? with
+    | none => pure (some false)
+    | some (eh, ek) =>
+      if eh == h then
+        if ek == key then return some true
+        let c ← eqBool om ctx ek key
+        let items' ← setEntries sv
+        match items'.findIdx? (fun kv => kv.2 == ek) with
+        | some j => if c then pure (some true) else setProbeLive sv key h n (j + 1)
+        | none => pure none
+      else setProbeLive sv key h n (i + 1)
+
+/-- `set_do_lookup` with `set_compare_frozenset` (`Objects/setobject.c:171-192`), for a frozenset,
+which nothing can change: an entry holding the key itself is found (`:180-182`); one with the same
+hash is compared, stored key first (`:184-189`), an error propagating; no restart check. Scope: C
+tests identity before the hash, so it also finds the key itself stored under a hash that has changed
+since, when that entry lies on the probe sequence of the new hash; the model has no table layout and
+looks only at entries with the same hash, so it does not find that entry (as for dicts, `dictProbeLive`). -/
+def frozenProbe (items : List (Int × Val)) (key : Val) (h : Int) : RM Bool :=
+  match items with
+  | [] => pure false
+  | (eh, ek) :: rest => do
+    if eh == h then
+      if ek == key then return true
+      if ← eqBool om ctx ek key then return true
+    frozenProbe rest key h
+
+/-- The first stored key of a set's entries that `set_compare_entry_lock_held` matches (same hash,
+then the key itself or `PyObject_RichCompareBool(startkey, key, Py_EQ)`), over a snapshot of the
+entries, for the set methods that remove one. -/
+def setFindFirst (items : List (Int × Val)) (key : Val) (h : Int) : RM (Option Val) :=
+  match items with
+  | [] => pure none
+  | (eh, ek) :: rest => do
+    if eh == h then
+      if ek == key then return some ek
+      if ← eqBool om ctx ek key then return some ek
+    setFindFirst rest key h
+
+/-- `set_lookkey` (`Objects/setobject.c:413-434`): an exact frozenset (`PyFrozenSet_CheckExact`)
+is one `set_do_lookup` with `set_compare_frozenset`; anything else repeats `set_do_lookup` with
+`set_compare_entry_lock_held` while it answers `SET_LOOKKEY_CHANGED` (bounded by fuel, never a
+Python outcome). -/
+def setLookkey (sv key : Val) (h : Int) : RM Bool := do
+  let frozen ← match sv with
+    | .ref a => do
+      match ← getObj a with
+      | .set true _ => pure true
+      | _ => pure false
+    | _ => pure false
+  if frozen then frozenProbe om ctx (← setEntries sv).toList key h
+  else
+    let rec go : Nat → RM Bool
+      | 0 => fault "set lookup restarted too often"
+      | fuel + 1 => do
+        match ← setProbeLive om ctx sv key h ((← setEntries sv).size + dictProbeFuel) 0 with
+        | some r => pure r
+        | none => go fuel
+    go dictRestartFuel
+
+/-- `_PySet_Contains` (`Objects/setobject.c:2544-2564`): `_PyObject_HashFast(key)`; when it fails,
+a key that is a `set` or an instance of a `set` subclass (`PySet_Check`) with a `TypeError` (or a
+subclass, `PyErr_ExceptionMatches`) pending is looked up with `frozenset_hash_impl(key)` (the error
+cleared, `:2550-2559`); any other failure goes through `set_unhashable_type(key)` (`:2551-2552`).
+Then `set_contains_entry` (`:565-574`), which is `set_lookkey`. -/
+def setContains (sv key : Val) : RM Bool := do
+  let h ← tryExc (om.hash ctx key) fun e => do
+    if ← isSetOrSub key then
+      if ← givenMatches e 8 (.cls "TypeError") then
+        return frozensetHash (← setEntries key)
+    unhashableType om ctx "set element" key e
+  setLookkey om ctx sv key h
 
 /-- `PyMapping_GetOptionalItem(o, key)`: `KeyError` means absent. -/
 def getOptionalItem (o k : Val) : RM (Option Val) :=

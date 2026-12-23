@@ -1,5 +1,6 @@
 import PyLean.Bytecode.Stack
 import PyLean.Binary64.Float
+import PyLean.RangeSlice.Model
 
 /-!
 Step rules of `Python/bytecodes.c`, part 1: lines 146-1712 (constants, locals,
@@ -682,13 +683,68 @@ def _BINARY_OP_SUBSCR_LIST_INT : M Unit := stk 2 1 fun
   | _ => fault "not list[int]"
 /-- `:1134`. -/
 def BINARY_OP_SUBSCR_LIST_INT : M Unit := do _GUARD_TOS_INT; _GUARD_NOS_LIST; _BINARY_OP_SUBSCR_LIST_INT
-/-- `:1167`: `_PyList_SliceSubscript` is the slice branch of `list_subscript`. -/
-def _BINARY_OP_SUBSCR_LIST_SLICE (e : Env) : M Unit := stkK 2 1 fun
-  | [l, s] => do pure [← e.om.getItem e.ctx l s]
+/-- `PySlice_Unpack` (`Objects/sliceobject.c:219-262`) of a slice object: the step first (`None` is
+1, `:228-229`; otherwise `_PyEval_SliceIndex`, `:232`, whose `__index__` may run code or raise; zero is
+`ValueError('slice step cannot be zero')`, `:233-237`; below `-PY_SSIZE_T_MAX` it becomes
+`-PY_SSIZE_T_MAX`, `:243-244`), then the start (`None` is `PY_SSIZE_T_MAX` for a negative step and 0
+otherwise, `:247-252`), then the stop (`None` is `PY_SSIZE_T_MIN` or `PY_SSIZE_T_MAX`, `:254-259`). -/
+def sliceUnpack (e : Env) (sl : Val) : RM (Int × Int × Int) := do
+  match sl with
+  | .ref a =>
+    match ← getObj a with
+    | .slice rstart rstop rstep =>
+      let step ← if rstep == .none then pure 1 else do
+        let st ← evalSliceIndex e rstep 1
+        if st == 0 then valueError "slice step cannot be zero"
+        pure (if st < -PyLean.ssizeMax then -PyLean.ssizeMax else st)
+      let start ← if rstart == .none then pure (if step < 0 then PyLean.ssizeMax else 0)
+        else evalSliceIndex e rstart 0
+      let stop ← if rstop == .none then pure (if step < 0 then PyLean.ssizeMin else PyLean.ssizeMax)
+        else evalSliceIndex e rstop 0
+      pure (start, stop, step)
+    | _ => fault "PySlice_Unpack of a non-slice"
+  | _ => fault "PySlice_Unpack of a non-slice"
+
+/-- `list_slice_step_lock_held` (`Objects/listobject.c:3654-3672`): `len` items from `start`, the
+cursor a `size_t` advanced by `(size_t)step` (`RangeSlice.toU`). -/
+def sliceStepItems (items : Array Val) (start step len : Int) : List Val :=
+  (List.range len.toNat).map fun (i : Nat) =>
+    items.getD (PyLean.RangeSlice.toU (PyLean.RangeSlice.toU start + (i : Int) * PyLean.RangeSlice.toU step)).toNat .null
+
+/-- `list_slice_wrap` (`Objects/listobject.c:3674-3692`): `Py_SIZE(aa)` is read now, after the
+conversions of `PySlice_Unpack`, and `PySlice_AdjustIndices` (`RangeSlice.adjustIndices`,
+`Objects/sliceobject.c:264-304`) adjusts; no item is a new empty list (`:3680-3682`), step 1 is
+`list_slice_lock_held(aa, start, stop)` (`:3683-3685`, `:716-738`: the items `[start, stop)`), any
+other step `list_slice_step_lock_held` (`:3686-3688`). -/
+def listSliceWrap (l : Val) (start stop step : Int) : RM Val := do
+  match l with
+  | .ref a =>
+    match ← getObj a with
+    | .list items =>
+      let (start, stop, len) := PyLean.RangeSlice.adjustIndices items.size start stop step
+      if len ≤ 0 then mkList []
+      else if step == 1 then mkList (sliceItems items start stop)
+      else mkList (sliceStepItems items start step len)
+    | _ => fault "list_slice_wrap of a non-list"
+  | _ => fault "list_slice_wrap of a non-list"
+
+/-- `_PyList_SliceSubscript` (`Objects/listobject.c:3705-3709`), which is `list_slice_subscript`
+(`:3694-3703`): `PySlice_Unpack`, whose failure is the result (`:3699-3701`), then `list_slice_wrap`. -/
+def listSliceSubscript (e : Env) (l sl : Val) : RM Val := do
+  let (start, stop, step) ← sliceUnpack e sl
+  listSliceWrap l start stop step
+
+/-- `:1167-1183`: `(list_st, sub_st -- res, ls, ss)`. `_PyList_SliceSubscript(list, sub)` (`:1174`);
+when it fails, `ERROR_NO_POP()` (`:1176-1178`) leaves with both operands on the stack (`stkK`);
+otherwise the new list is pushed with the two operands above it, which the macro's two `POP_TOP`s
+drop. -/
+def _BINARY_OP_SUBSCR_LIST_SLICE (e : Env) : M Unit := stkK 2 3 fun
+  | [l, s] => do pure [← (listSliceSubscript e l s : RM Val), l, s]
   | _ => fault "arity"
-/-- `:1164`. -/
+/-- `:1164-1165`: `_GUARD_TOS_SLICE + _GUARD_NOS_LIST + unused/5 + _BINARY_OP_SUBSCR_LIST_SLICE +
+POP_TOP + POP_TOP`. -/
 def BINARY_OP_SUBSCR_LIST_SLICE (e : Env) : M Unit := do
-  _GUARD_TOS_SLICE; _GUARD_NOS_LIST; _BINARY_OP_SUBSCR_LIST_SLICE e
+  _GUARD_TOS_SLICE; _GUARD_NOS_LIST; _BINARY_OP_SUBSCR_LIST_SLICE e; POP_TOP; POP_TOP
 /-- `:564`: `PyUnicode_CheckExact` and `PyUnicode_IS_COMPACT_ASCII`. -/
 def _GUARD_NOS_COMPACT_ASCII : M Unit := guardTop 2 fun
   | [.str s, _] => pure (s.toList.any fun c => asciiLimit ≤ c.toNat)
@@ -747,31 +803,206 @@ def _BINARY_OP_SUBSCR_TUPLE_INT : M Unit := stk 2 1 fun
 /-- `:1240`. -/
 def BINARY_OP_SUBSCR_TUPLE_INT : M Unit := do
   _GUARD_TOS_INT; _GUARD_NOS_TUPLE; _GUARD_BINARY_OP_SUBSCR_TUPLE_INT_BOUNDS; _BINARY_OP_SUBSCR_TUPLE_INT
-/-- `:1280`: `mp_subscript == _PyDict_Subscript`. That also admits a subclass with no
-`__getitem__` and a `frozendict`. The model has no `frozendict`, and `suggest` only picks this
-form for an exact dict, so a subclass here takes the generic path to the same result. -/
+/-! ### Lines 1280-1339: the dict guards and subscripts
+
+3.15 selects the dict forms by slot (`Python/specialize.c:1614-1618`, `:2458-2462`): any type whose
+`mp_subscript` is `_PyDict_Subscript` (dict, frozendict, and a subclass of either that does not
+override `__getitem__`) or whose `mp_ass_subscript` is `_PyDict_StoreSubscript` (dict, and a dict
+subclass that overrides neither `__setitem__` nor `__delitem__`). A subclass instance is an `inst`
+whose `base` is its dict storage. -/
+
+/-- The builtin types the model has whose own `tp_dict` holds `name` among the subscript dunders
+(`list_methods`, `dict_methods`, the slot wrappers of `tp_as_mapping`, `Objects/*.c`). -/
+def builtinSubscriptDunder (tp name : String) : Bool :=
+  match name with
+  | "__getitem__" => ["dict", "frozendict", "list", "tuple", "str", "bytes", "range"].contains tp
+  | "__setitem__" | "__delitem__" => ["dict", "list"].contains tp
+  | _ => false
+
+/-- `find_name_in_mro(type, name)` as `update_one_slot` (`Objects/typeobject.c`) uses it to fill a
+slot: the first class in the MRO whose dict holds `name`, a builtin one answering with its own
+descriptor (`.methDescr`), a class defined in Python with what its dict stores. Reads only. -/
+def mroDefinition (tp : Val) (name : String) : RM (Option Val) := do
+  let rec go : List Val → RM (Option Val)
+    | [] => pure none
+    | .cls n :: rest => if builtinSubscriptDunder n name then pure (some (.methDescr n name)) else go rest
+    | .ref a :: rest => do
+      match ← getObj a with
+      | .cls c =>
+        match ← dictGetStr (.ref c.dict) name with
+        | some v => pure (some v)
+        | none => go rest
+      | _ => go rest
+    | _ :: rest => go rest
+  go (← mroOf tp)
+
+/-- The slot a dunder fills is the builtin's own function exactly when the definition the MRO
+finds is that builtin's descriptor for the same name (`update_one_slot`: a slot wrapper or a
+`METH_COEXIST` method of the base whose function is the slot's); anything a Python class stores
+makes it the generic `slot_*` function. -/
+def slotFromDict (tp name : String) (d : Option Val) : Bool :=
+  match d with
+  | some (.methDescr t n) => t == tp && n == name
+  | _ => false
+
+/-- The dict storage of a subclass instance, and whether it is a frozendict: `some (base, frozen)`. -/
+def anyDictBase (i : InstObj) : RM (Option (Val × Bool)) := do
+  match i.base with
+  | .ref b =>
+    match ← getObj b with
+    | .dict _ => pure (some (i.base, false))
+    | .frozenDict _ => pure (some (i.base, true))
+    | _ => pure none
+  | _ => pure none
+
+/-- `Py_TYPE(o)->tp_as_mapping && Py_TYPE(o)->tp_as_mapping->mp_subscript == _PyDict_Subscript`:
+an exact dict or frozendict (`dict_as_mapping`, `Objects/dictobject.c:3805-3809`;
+`frozendict_as_mapping`, `:8318-8321`), or an instance of a subclass of either whose `__getitem__`
+still resolves to the base's. -/
+def mpSubscriptIsDict (v : Val) : RM Bool := do
+  match v with
+  | .ref a =>
+    match ← getObj a with
+    | .dict _ | .frozenDict _ => pure true
+    | .inst i =>
+      match ← anyDictBase i with
+      | some (_, frozen) =>
+        let d ← mroDefinition i.cls "__getitem__"
+        pure (slotFromDict (if frozen then "frozendict" else "dict") "__getitem__" d)
+      | none => pure false
+    | _ => pure false
+  | _ => pure false
+
+/-- `Py_TYPE(o)->tp_as_mapping && Py_TYPE(o)->tp_as_mapping->mp_ass_subscript ==
+_PyDict_StoreSubscript`: an exact dict, or an instance of a dict subclass whose `__setitem__` and
+`__delitem__` (the two dunders of the one `mp_ass_subscript` slot) both still resolve to dict's. A
+frozendict has no `mp_ass_subscript` (`:8318-8321`), nor has a subclass of it unless it defines one
+of the two, which makes it `slot_mp_ass_subscript`. -/
+def mpAssSubscriptIsDict (v : Val) : RM Bool := do
+  match v with
+  | .ref a =>
+    match ← getObj a with
+    | .dict _ => pure true
+    | .inst i =>
+      match ← anyDictBase i with
+      | some (_, false) =>
+        let ds ← mroDefinition i.cls "__setitem__"
+        let dd ← mroDefinition i.cls "__delitem__"
+        pure (slotFromDict "dict" "__setitem__" ds && slotFromDict "dict" "__delitem__" dd)
+      | _ => pure false
+    | _ => pure false
+  | _ => pure false
+
+/-- `PyAnyDict_CheckExact` (`Include/cpython/dictobject.h:39-41`): an exact dict or frozendict. -/
+def isExactAnyDict (v : Val) : RM Bool := do
+  match v with
+  | .ref a =>
+    match ← getObj a with
+    | .dict _ | .frozenDict _ => pure true
+    | _ => pure false
+  | _ => pure false
+
+/-- `:1280-1284`: `DEOPT_IF(!Py_TYPE(o)->tp_as_mapping)`, then `DEOPT_IF(mp_subscript !=
+_PyDict_Subscript)`, on the second value. -/
 def _GUARD_NOS_DICT_SUBSCRIPT : M Unit := guardTop 2 fun
-  | [nos, _] => notDict nos
+  | [nos, _] => do return !(← (mpSubscriptIsDict nos : RM Bool))
   | _ => fault "arity"
-/-- `:1286`: `mp_ass_subscript == _PyDict_StoreSubscript`, as `_GUARD_NOS_DICT_SUBSCRIPT`. The
-signature names three values, and `nos` is the second from the top. -/
+/-- `:1286-1290`: the same for `mp_ass_subscript != _PyDict_StoreSubscript`. The signature names
+three values, and `nos` is the second from the top. -/
 def _GUARD_NOS_DICT_STORE_SUBSCRIPT : M Unit := guardTop 2 fun
-  | [nos, _] => notDict nos
+  | [nos, _] => do return !(← (mpAssSubscriptIsDict nos : RM Bool))
   | _ => fault "arity"
-/-- `:1292`: `PyAnyDict_CheckExact`, which is `dict` here, the model having no `frozendict`. -/
+/-- `:1292-1295`: `EXIT_IF(!PyAnyDict_CheckExact(o))`. -/
 def _GUARD_TOS_ANY_DICT : M Unit := guardTop 1 fun
+  | [tos] => do return !(← (isExactAnyDict tos : RM Bool))
+  | _ => fault "arity"
+/-- `:1297-1300`: `EXIT_IF(!PyDict_CheckExact(o))`. -/
+def _GUARD_TOS_DICT : M Unit := guardTop 1 fun
   | [tos] => notDict tos
   | _ => fault "arity"
-/-- `:1326`: `ERROR_NO_POP` when `_PyDict_Subscript` raises, so the operands stay. -/
-def _BINARY_OP_SUBSCR_DICT (e : Env) : M Unit := stkK 2 1 fun
-  | [d, sub] => do
-    let r ← (dictGet e.om e.ctx d sub : RM _)
-    match r with
-    | some v => pure [v]
-    | none => (do raiseVal (← newExc (.cls "KeyError") [sub]) : RM _)
+/-- `:1302-1305`: `EXIT_IF(!PyFrozenDict_CheckExact(o))`. -/
+def _GUARD_TOS_FROZENDICT : M Unit := guardTop 1 fun
+  | [tos] => do return !(← (isExactFrozenDict tos : RM Bool))
   | _ => fault "arity"
-/-- `:1307`. -/
-def BINARY_OP_SUBSCR_DICT (e : Env) : M Unit := do _GUARD_NOS_DICT_SUBSCRIPT; _BINARY_OP_SUBSCR_DICT e
+
+/-- The dict object `_PyDict_*` reads for `self`: `self` for a dict or frozendict, the storage of a
+subclass instance; and whether it is a frozendict (`PyFrozenDict_Check(self)`, a subclass included).
+Only what the guards admit reaches it, so anything else is the `assert` that the guard implies. -/
+def anyDictStorage (v : Val) : RM (Val × Bool) := do
+  match v with
+  | .ref a =>
+    match ← getObj a with
+    | .dict _ => pure (v, false)
+    | .frozenDict _ => pure (v, true)
+    | .inst i =>
+      match ← anyDictBase i with
+      | some r => pure r
+      | none => fault "not a dict"
+    | _ => fault "not a dict"
+  | _ => fault "not a dict"
+
+/-- `_Py_dict_lookup(mp, key, hash, &value)` with `compare_generic` (`Objects/dictobject.c:1182-1207`,
+`:1328-1384`), the value or `none` (`DKIX_EMPTY`): on a dict the live lookup (`dictLookupKnown`,
+which re-reads the dict after each comparison and restarts when the entry it compared went away); on
+a frozendict, which no code can change, one pass over its entries with the same comparison, stored
+key first. -/
+def anyDictLookup (om : ObjModel) (ctx : Ctx) (st : Val) (frozen : Bool) (key : Val) (h : Int) : RM (Option Val) := do
+  if frozen then
+    match st with
+    | .ref a =>
+      match ← getObj a with
+      | .frozenDict d =>
+        match ← dictFind (fun k => eqBool om ctx k key) d h with
+        | some i => pure (d.entries[i]?.map (·.value))
+        | none => pure none
+      | _ => fault "expected a frozendict"
+    | _ => fault "expected a frozendict"
+  else dictLookupKnown om ctx st key h
+
+/-- `_PyDict_SubscriptKnownHash` (`Objects/dictobject.c:3755-3783`): the lookup, whose error is the
+result (`:3763-3764`); a found value is the result (`:3782`); a missing key on anything but an exact
+dict or frozendict (`!PyAnyDict_CheckExact`, `:3766`) looks up `__missing__` on the type
+(`_PyObject_LookupSpecial`, `:3768-3769`, the object model's `lookupSpecial`, which binds a
+descriptor and whose error propagates, `:3775-3776`) and returns its call with the key
+(`:3770-3773`; a method found unbound gets `self` first, the same call as the bound method C makes);
+otherwise `KeyError(key)` (`_PyErr_SetKeyError`, `:3779`, the key as the single argument whatever it
+is, a tuple included). -/
+def dictSubscriptKnownHash (om : ObjModel) (ctx : Ctx) (self key : Val) (h : Int) : RM Val := do
+  let (st, frozen) ← anyDictStorage self
+  match ← anyDictLookup om ctx st frozen key h with
+  | some v => pure v
+  | none =>
+    if !(← isExactAnyDict self) then
+      match ← om.lookupSpecial ctx self "__missing__" with
+      | some (m, s) => return ← om.call ctx m (if s == .null then [key] else [s, key]) []
+      | none => pure ()
+    raiseVal (← newExc (.cls "KeyError") [key])
+
+/-- `_PyDict_Subscript` (`Objects/dictobject.c:3785-3794`): `_PyObject_HashFast(key)`; a failure goes
+through `dict_unhashable_type(self, key)` (`:3789-3791`), whose message names a frozendict for a
+frozendict or an instance of a subclass of one (`PyFrozenDict_Check`, `:2451-2456`); then
+`_PyDict_SubscriptKnownHash`. -/
+def dictSubscript (om : ObjModel) (ctx : Ctx) (self key : Val) : RM Val := do
+  let (_, frozen) ← anyDictStorage self
+  let h ← hashFor om ctx (if frozen then "frozendict key" else "dict key") key
+  dictSubscriptKnownHash om ctx self key h
+
+/-- `:1311-1324`, tier 2 (`_BINARY_OP_SUBSCR_DICT` with a constant key whose hash the optimizer
+computed, `Python/optimizer_bytecodes.c:631-644`, `optimize_dict_known_hash`,
+`Python/optimizer_analysis.c:370-394`): `_PyDict_SubscriptKnownHash(dict, sub, hash)` (`:1316`), no
+hash call; `ERROR_NO_POP` on failure (`:1317-1319`), else the value with both operands above it. -/
+def _BINARY_OP_SUBSCR_DICT_KNOWN_HASH (e : Env) (hash : Int) : M Unit := stkK 2 3 fun
+  | [d, sub] => do pure [← (dictSubscriptKnownHash e.om e.ctx d sub hash : RM Val), d, sub]
+  | _ => fault "arity"
+/-- `:1326-1339`: `_PyDict_Subscript(dict, sub)` (`:1331`); `ERROR_NO_POP` when it fails
+(`:1332-1334`), so the operands stay (`stkK`); else the value with both operands above it. -/
+def _BINARY_OP_SUBSCR_DICT (e : Env) : M Unit := stkK 2 3 fun
+  | [d, sub] => do pure [← (dictSubscript e.om e.ctx d sub : RM Val), d, sub]
+  | _ => fault "arity"
+/-- `:1307-1309`: `_RECORD_NOS_TYPE + _GUARD_NOS_DICT_SUBSCRIPT + unused/5 + _BINARY_OP_SUBSCR_DICT +
+POP_TOP + POP_TOP`; `_RECORD_NOS_TYPE` only records for tier 2. -/
+def BINARY_OP_SUBSCR_DICT (e : Env) : M Unit := do
+  _GUARD_NOS_DICT_SUBSCRIPT; _BINARY_OP_SUBSCR_DICT e; POP_TOP; POP_TOP
 
 /-! ### Frame switching -/
 
@@ -982,12 +1213,46 @@ def _STORE_SUBSCR_LIST_INT : M Unit := stk 3 0 fun
   | _ => fault "not list[int]"
 /-- `:1420`. -/
 def STORE_SUBSCR_LIST_INT : M Unit := do _GUARD_TOS_INT; _GUARD_NOS_LIST; _STORE_SUBSCR_LIST_INT
-/-- `:1458`. -/
-def _STORE_SUBSCR_DICT (e : Env) : M Unit := stk 3 0 fun
-  | [v, d, sub] => do (dictSet e.om e.ctx d sub v : RM Unit); pure []
+/-- `setitem_take2_lock_held_known_hash` (`Objects/dictobject.c:2733-2746`), the body of
+`_PyDict_SetItem_Take2_KnownHash` (`:2772-2780`, the critical section is the GIL build's no-op):
+`insert_to_emptydict` (`:2742-2744`) or `insertdict` (`:2745-2746`), which is the live lookup and
+then the value replaced, or a new entry appended, in the dict the lookup left (`dictInsertAt`). The
+lookup of an empty dict compares nothing, so the two are one path. `st` is the dict storage. -/
+def dictInsertKnown (om : ObjModel) (ctx : Ctx) (st key v : Val) (h : Int) : RM Unit := do
+  let idx ← dictFindLive (fun k => eqBool om ctx k key) st h dictRestartFuel
+  dictInsertAt st (← getDict st) idx h key v
+
+/-- `_PyDict_SetItem_Take2_KnownHash` on `self`, a dict or an instance of a dict subclass (the
+guard), whose storage is written (in C the storage is the object itself, so finding it is no step). -/
+def dictSetItemKnownHash (om : ObjModel) (ctx : Ctx) (self key v : Val) (h : Int) : RM Unit := do
+  let (st, _) ← anyDictStorage self
+  dictInsertKnown om ctx st key v h
+
+/-- `_PyDict_SetItem_Take2` (`Objects/dictobject.c:2762-2770`), i.e. `setitem_take2_lock_held`
+(`:2748-2760`): `_PyObject_HashFast(key)`, a failure going through `dict_unhashable_type(mp, key)`
+(`:2752-2753`; a dict, so the message says `dict key`), then the known-hash insertion. -/
+def dictSetItemTake2 (om : ObjModel) (ctx : Ctx) (self key v : Val) : RM Unit := do
+  let (st, _) ← anyDictStorage self
+  let h ← hashFor om ctx "dict key" key
+  dictInsertKnown om ctx st key v h
+
+/-- `:1458-1471`: `(value, dict_st, sub -- st)`. `_PyDict_SetItem_Take2(dict, sub, value)`
+(`:1462-1464`) consumes `sub` and `value`; on failure `dict_st` is closed and `ERROR_IF(1)`
+(`:1465-1468`), so all three are popped (`stk`); on success the dict is pushed back as `st`, which
+the macro's `POP_TOP` drops. -/
+def _STORE_SUBSCR_DICT (e : Env) : M Unit := stk 3 1 fun
+  | [v, d, sub] => do (dictSetItemTake2 e.om e.ctx d sub v : RM Unit); pure [d]
   | _ => fault "arity"
-/-- `:1454`. -/
-def STORE_SUBSCR_DICT (e : Env) : M Unit := do _GUARD_NOS_DICT_STORE_SUBSCRIPT; _STORE_SUBSCR_DICT e
+/-- `:1473-1488`, tier 2 (`_STORE_SUBSCR_DICT` with a constant key, `Python/optimizer_bytecodes.c:193-201`):
+`_PyDict_SetItem_Take2_KnownHash(dict, sub, value, hash)` (`:1477-1480`), no hash call; the same
+exits. -/
+def _STORE_SUBSCR_DICT_KNOWN_HASH (e : Env) (hash : Int) : M Unit := stk 3 1 fun
+  | [v, d, sub] => do (dictSetItemKnownHash e.om e.ctx d sub v hash : RM Unit); pure [d]
+  | _ => fault "arity"
+/-- `:1454-1456`: `_RECORD_NOS_TYPE + _GUARD_NOS_DICT_STORE_SUBSCRIPT + unused/1 + _STORE_SUBSCR_DICT
++ POP_TOP`. -/
+def STORE_SUBSCR_DICT (e : Env) : M Unit := do
+  _GUARD_NOS_DICT_STORE_SUBSCRIPT; _STORE_SUBSCR_DICT e; POP_TOP
 /-- `:1490`. -/
 def DELETE_SUBSCR (e : Env) : M Unit := stk 2 0 fun
   | [c, sub] => do e.om.delItem e.ctx c sub; pure []

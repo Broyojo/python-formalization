@@ -38,6 +38,7 @@ import PyLean.Bytecode.SpecResume
 import PyLean.Bytecode.SpecCevalMsgs
 import PyLean.Bytecode.SpecSliceTemplate
 import PyLean.Bytecode.SpecTier2
+import PyLean.Bytecode.SpecDictSet
 
 /-!
 The bytecode virtual machine: `Python/bytecodes.c`, `Python/ceval.c`, `Python/intrinsics.c`,
@@ -1113,7 +1114,7 @@ def entries : List Entry := GenObj.entries ++ [
     statement := "For every object model, mapping and keys tuple: no keys is the empty tuple and nothing is looked up; the error of looking up map.get is the result; then per key, PySet_Contains hashes it (an exact TypeError becomes 'cannot use 'T' as a set element (S)') and a key already seen is ValueError 'mapping pattern checks duplicate key (R)' with R its repr; otherwise PySet_Add hashes and looks it up again, adding it only if absent; then get(key, dummy) is called (with the bound self first) and a dummy result is None at once, other results are kept; after the last key the values in key order."
     source := "Python/ceval.c:440-523; set_unhashable_type, Objects/setobject.c:346-359"
     status := .proven, prop := ``CevalMsgs.MatchKeysRules, thm := some ``CevalMsgs.matchKeysRules_proven
-    notes := "The hash-error translation is CevalMsgs.setKeyHashRules_proven (SetKeyHashRules). The double hash is observable: a key's __hash__ runs twice per key, which the difftest prints. The seen set compares the stored key first (set_compare_entry); the shared Ceval.setContains used elsewhere compares the probe first, a known gap not used here. Difftest family p_ceval." },
+    notes := "The hash-error translation is CevalMsgs.setKeyHashRules_proven (SetKeyHashRules). The double hash is observable: a key's __hash__ runs twice per key, which the difftest prints. The seen set compares the stored key first (set_compare_entry), as the shared Ceval.setContains (_PySet_Contains) now does too. Difftest family p_ceval." },
   { id := "bytecode-resume", pyFile := "Python/bytecodes.c"
     pyFns := [op "RESUME", op "_CHECK_PERIODIC_IF_NOT_YIELD_FROM", op "RESUME_CHECK",
               op "_RESUME_CHECK", op "RESUME_CHECK_JIT"]
@@ -1127,7 +1128,88 @@ def entries : List Entry := GenObj.entries ++ [
     source := "invariant: no crash from pure-Python code; Python/ceval.c:1942-1966, Objects/dictobject.c:1182-1207, Objects/funcobject.c:875-906"
     status := .refuted, prop := ``KwDefC.KwonlyDefaultsNoCrash, thm := some ``KwDefC.kwonlyDefaultsNoCrash_refuted
     bug := some "bytecode-kwonly-defaults-borrowed-dict"
-    notes := "Modelled in KwDefaultsC.lean over a reference-counted C heap (the machine's initializeLocals looks __kwdefaults__ up through KwHooks.dictGet, PyDict_GetItemRef with the generic comparison, so the key's __eq__ runs and the value is read after it, but its heap never frees). KwonlyDefaultsFixedOnUaf: holding a strong reference across the lookup turns the same state into the missing-argument TypeError." }
+    notes := "Modelled in KwDefaultsC.lean over a reference-counted C heap (the machine's initializeLocals looks __kwdefaults__ up through KwHooks.dictGet, PyDict_GetItemRef with the generic comparison, so the key's __eq__ runs and the value is read after it, but its heap never frees). KwonlyDefaultsFixedOnUaf: holding a strong reference across the lookup turns the same state into the missing-argument TypeError." },
+  -- The dict, frozendict and set specializations and BINARY_OP_SUBSCR_LIST_SLICE (SpecDictSet.lean).
+  { id := "bytecode-dictset-guards", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_GUARD_NOS_DICT_SUBSCRIPT", op "_GUARD_NOS_DICT_STORE_SUBSCRIPT", op "_GUARD_TOS_ANY_DICT",
+              op "_GUARD_TOS_DICT", op "_GUARD_TOS_FROZENDICT", op "_GUARD_TOS_ANY_SET", op "_GUARD_TOS_SET",
+              op "_GUARD_TOS_FROZENSET"]
+    statement := "On every stack, _GUARD_NOS_DICT_SUBSCRIPT admits an exact dict and an exact frozendict and _GUARD_NOS_DICT_STORE_SUBSCRIPT an exact dict only; _GUARD_TOS_ANY_DICT admits dict and frozendict, _GUARD_TOS_DICT dict, _GUARD_TOS_FROZENDICT frozendict, _GUARD_TOS_ANY_SET set and frozenset, _GUARD_TOS_SET set, _GUARD_TOS_FROZENSET frozenset; the TOS guards exit on any subclass instance, the NOS guards admit a subclass instance exactly when its mp_subscript / mp_ass_subscript is still dict's (never one without dict storage), and all exit on any other object or immediate, leaving the stack unchanged."
+    source := "Python/bytecodes.c:1280-1305, :3363-3376; Python/specialize.c:1614-1618, :2458-2462; Objects/dictobject.c:3805-3809, :8318-8321"
+    status := .proven, prop := ``DictSetGuards, thm := some ``dictSetGuards_proven
+    notes := "SMOKE: a frozendict-warm d[k] site specialises to BINARY_OP_SUBSCR_DICT (3.14 required an exact dict); a dict subclass with its own __getitem__ never runs the dict path (its __getitem__ answers, the site becomes BINARY_OP_SUBSCR_GETITEM); d[k] = v on a frozendict after a dict-warm site gives \"'frozendict' object does not support item assignment\"; a subclass overriding __setitem__ gets its own method called; k in frozendict and k in frozenset specialise to CONTAINS_OP_DICT / CONTAINS_OP_SET. Wrong functions rejected: NOS_DICT_SUBSCRIPT admitting only an exact dict, admitting every dict subclass, STORE guard admitting frozendict, TOS_ANY_DICT using PyAnyDict_Check (admits a subclass), TOS_DICT admitting frozendict, TOS_SET admitting frozenset. _GUARD_TOS_DICT/_FROZENDICT/_SET/_FROZENSET are tier 2 only (Python/optimizer_bytecodes.c) and the pod has no tier-2 build, so those four were checked against the C source and the type tests (type(x) is dict etc.), not run. Subclass slot inspection (mpSubscriptIsDict) is covered by the difftest family p_dictset (MD, GD, MDB, SD, DD, FD classes)." },
+  { id := "bytecode-dictset-guards-imm", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_GUARD_NOS_DICT_SUBSCRIPT", op "_GUARD_NOS_DICT_STORE_SUBSCRIPT", op "_GUARD_TOS_ANY_DICT",
+              op "_GUARD_TOS_DICT", op "_GUARD_TOS_FROZENDICT", op "_GUARD_TOS_ANY_SET", op "_GUARD_TOS_SET",
+              op "_GUARD_TOS_FROZENSET"]
+    statement := "Each of the eight dict and set guards exits with the stack unchanged when the value it tests is an immediate (int, str, None, float, ...)."
+    source := "Python/bytecodes.c:1280-1305, :3363-3376"
+    status := .proven, prop := ``DictSetGuardsImm, thm := some ``dictSetGuardsImm_proven },
+  { id := "bytecode-subscr-dict", pyFile := "Python/bytecodes.c"
+    pyFns := [op "BINARY_OP_SUBSCR_DICT", op "_BINARY_OP_SUBSCR_DICT", op "_BINARY_OP_SUBSCR_DICT_KNOWN_HASH"]
+    statement := "_BINARY_OP_SUBSCR_DICT leaves _PyDict_Subscript(dict, sub) below both operands and keeps both on failure (ERROR_NO_POP); the KNOWN_HASH form does the same with _PyDict_SubscriptKnownHash and no hash() call, and equals it given the key's hash; BINARY_OP_SUBSCR_DICT runs it after the guard and pops both operands, is BINARY_OP when the guard refuses, and is BINARY_OP whenever the object model's [] on the container is _PyDict_Subscript."
+    source := "Python/bytecodes.c:1307-1339; Python/optimizer_bytecodes.c:631-644; Python/optimizer_analysis.c:370-394"
+    status := .proven, prop := ``SubscrDictOps, thm := some ``subscrDictOps_proven
+    notes := "SMOKE (see bytecode-dictset-guards for the method); the site stays BINARY_OP_SUBSCR_DICT across a KeyError and a TypeError. Wrong functions rejected: popping the operands on failure (ERROR_IF), pushing the result above the operands, the KNOWN_HASH form calling hash(). _BINARY_OP_SUBSCR_DICT_KNOWN_HASH is tier 2 only and was not run (no tier-2 build on the pod); its theorem ties it to the tier-1 uop, which was. GenericSlotsShareBodies proves the builtin model's slot is _PyDict_Subscript." },
+  { id := "bytecode-subscr-dict-body", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_BINARY_OP_SUBSCR_DICT", op "_BINARY_OP_SUBSCR_DICT_KNOWN_HASH", op "BINARY_OP_SUBSCR_DICT"]
+    statement := "For every object model, _PyDict_Subscript on an exact dict or frozendict hashes the key first; an exact TypeError from hash() becomes TypeError(\"cannot use '<qualname>' as a dict key (<str(e)>)\") (\"frozendict key\" for a frozendict) and any other exception is re-raised; with no entry of that hash it raises KeyError(key) with the key as the only argument; the first entry with the hash answers its value when it holds the key itself; when it holds another key stored == key is asked with the stored key on the left and its error is the result."
+    source := "Objects/dictobject.c:2442-2460, :3755-3794, :1182-1207, :1328-1384"
+    status := .proven, prop := ``DictSubscriptBody, thm := some ``dictSubscriptBody_proven
+    notes := "SMOKE: frozendict(a=1)[[]] gives \"cannot use 'list' as a frozendict key (unhashable type: 'list')\", {'a': 1}[[]] the dict form, a key whose __hash__ raises a TypeError subclass propagates it unchanged, {'a':1}[(1, 2)] has args ((1, 2),), and the stored key's __eq__ runs (log 'A==X'). Wrong functions rejected: the 3.14 message, \"dict key\" for a frozendict, reformatting a TypeError subclass, KeyError(*key) for a tuple, comparing key == stored. The probe compares same-hash entries in insertion order (scope note in Ceval.dictProbeLive: deleted-slot reuse, repeated perturbed probes and a resize during a comparison are not modelled); the difftest re-entrant cases use small hashes, where C's order is the model's." },
+  { id := "bytecode-subscr-dict-subclass", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_BINARY_OP_SUBSCR_DICT", op "_BINARY_OP_SUBSCR_DICT_KNOWN_HASH"]
+    statement := "For every object model, _PyDict_Subscript on an instance of a dict or frozendict subclass names a frozendict key for a frozendict subclass when hash() raises a TypeError; a found key answers its value; a missing key looks up __missing__ on the type and returns its call with the key (self first for an unbound method), propagates the lookup's error, and without __missing__ raises KeyError(key)."
+    source := "Objects/dictobject.c:3755-3783, :2442-2460"
+    status := .proven, prop := ``DictSubscriptSubclass, thm := some ``dictSubscriptSubclass_proven
+    notes := "SMOKE: MD(dict) and FD(frozendict) with __missing__ both specialise and call __missing__ ('missing', 'zz'); __missing__ = 5 gives \"'int' object is not callable\". Wrong functions rejected: KeyError without trying __missing__ on a subclass, looking __missing__ up on the instance dict, calling __missing__ for an exact dict or frozendict (the exact-dict clause of bytecode-subscr-dict-body)." },
+  { id := "bytecode-store-subscr-dict", pyFile := "Python/bytecodes.c"
+    pyFns := [op "STORE_SUBSCR_DICT", op "_STORE_SUBSCR_DICT", op "_STORE_SUBSCR_DICT_KNOWN_HASH"]
+    statement := "_STORE_SUBSCR_DICT pushes the dict back after _PyDict_SetItem_Take2(dict, sub, value) and pops all three inputs when it fails; the KNOWN_HASH form does the same with the known-hash insertion and equals it given the key's hash; STORE_SUBSCR_DICT runs it after _GUARD_NOS_DICT_STORE_SUBSCRIPT and pops the dict, and is STORE_SUBSCR when the guard refuses or whenever the object model's container[sub] = value is _PyDict_SetItem_Take2."
+    source := "Python/bytecodes.c:1454-1488; Python/optimizer_bytecodes.c:193-201"
+    status := .proven, prop := ``StoreDictOps, thm := some ``storeDictOps_proven
+    notes := "SMOKE: a dict-warm d[k] = v site is STORE_SUBSCR_DICT and stays so after an unhashable key and a frozendict. Wrong functions rejected: keeping the operands on failure (ERROR_NO_POP), leaving the dict on the stack after the macro, the KNOWN_HASH form calling hash(). _STORE_SUBSCR_DICT_KNOWN_HASH is tier 2 only and was not run (no tier-2 build)." },
+  { id := "bytecode-store-subscr-dict-body", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_STORE_SUBSCR_DICT", op "_STORE_SUBSCR_DICT_KNOWN_HASH", op "STORE_SUBSCR_DICT"]
+    statement := "For every object model, _PyDict_SetItem_Take2 on a dict or a dict-subclass instance hashes the key first (an exact TypeError reformatted as \"cannot use '<qualname>' as a dict key (...)\", any other exception re-raised), then in the storage as hash() left it appends a new entry with a new keys version when no entry has the hash, replaces the value in place when the first entry with the hash holds the key itself, and when it holds another key returns the error of stored == key with nothing stored."
+    source := "Objects/dictobject.c:2733-2780, :2442-2460, :1182-1207"
+    status := .proven, prop := ``DictStoreBody, thm := some ``dictStoreBody_proven
+    notes := "SMOKE: d[[]] = 1 gives the dict-key message, a TypeError-subclass hash and a ValueError hash propagate unchanged, replacing a value keeps the key order. Wrong functions rejected: appending a duplicate entry for an existing key, a new keys version on a replacement, storing before the comparison error, the frozendict wording for a dict." },
+  { id := "bytecode-contains-dictset", pyFile := "Python/bytecodes.c"
+    pyFns := [op "CONTAINS_OP_DICT", op "_CONTAINS_OP_DICT", op "CONTAINS_OP_SET", op "_CONTAINS_OP_SET"]
+    statement := "_CONTAINS_OP_DICT and _CONTAINS_OP_SET leave b = (res ^ oparg) != 0 below both operands and keep both operands on failure (ERROR_NO_POP); the macros run them after _GUARD_TOS_ANY_DICT / _GUARD_TOS_ANY_SET and pop both operands, and are CONTAINS_OP when the guard refuses or whenever the object model's in on the container is dict_contains / _PySet_Contains."
+    source := "Python/bytecodes.c:3378-3413"
+    status := .proven, prop := ``ContainsOps, thm := some ``containsOps_proven
+    notes := "SMOKE: frozendict- and frozenset-warm sites specialise; not in gives the negation (oparg 1). Wrong functions rejected: ignoring oparg, popping the operands on failure, pushing b above the operands." },
+  { id := "bytecode-contains-dict-body", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_CONTAINS_OP_DICT", op "CONTAINS_OP_DICT"]
+    statement := "For every object model, PyDict_Contains on a dict, frozendict or instance of a subclass of either hashes the key first (an exact TypeError reformatted naming a dict or frozendict key, any other exception re-raised), then answers false with no entry of that hash, true when the first entry with the hash holds the key itself, and the error of stored == key (stored key on the left) when it holds another."
+    source := "Objects/dictobject.c:5235-5291, :2442-2460, :1182-1207"
+    status := .proven, prop := ``DictContainsBody, thm := some ``dictContainsBody_proven
+    notes := "SMOKE: [] in frozendict(a=1) gives the frozendict-key message. Wrong functions rejected: the dict wording for a frozendict, a found answer when only the hash matches, swallowing the comparison error (answering false)." },
+  { id := "bytecode-contains-set-body", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_CONTAINS_OP_SET", op "CONTAINS_OP_SET"]
+    statement := "For every object model, _PySet_Contains on a set or frozenset hashes the key first; when hash() raises, a key passing PySet_Check (a set or set subclass, not a frozenset) with a TypeError pending (subclasses included) is looked up with frozenset_hash_impl(key), a TypeError for any other key becomes TypeError(\"cannot use '<qualname>' as a set element (...)\"), and any other exception is re-raised; then the lookup answers false with no entry of that hash, true when the first entry with the hash holds the key itself, and the error of stored == key (stored key on the left) when it holds another."
+    source := "Objects/setobject.c:2544-2564, :345-359, :413-434, :136-192, :221-251"
+    status := .proven, prop := ``SetContainsBody, thm := some ``setContains_proven
+    notes := "SMOKE: S({1}) in {frozenset({1})} and S4 (hash raises a TypeError subclass) give True; S2 (ValueError) propagates; a frozenset subclass with __hash__ = None gives \"cannot use 'FS' as a set element (unhashable type: 'FS')\"; the stored key's __eq__ runs. Wrong functions rejected: PySet_CheckExact (no retry for a subclass), an exact-TypeError test for the retry, PyAnySet_Check (would retry the frozenset subclass), comparing key == stored. Scope (Ceval.frozenProbe): C tests identity before the hash on a frozenset, so a key stored under a hash that has changed is found when its slot lies on the new probe sequence; the model, with no table layout, looks only at entries with the same hash. A smoke test with a hash changed from 1 to 2 gives False on both set and frozenset, as the model does." },
+  { id := "bytecode-subscr-list-slice", pyFile := "Python/bytecodes.c"
+    pyFns := [op "BINARY_OP_SUBSCR_LIST_SLICE", op "_BINARY_OP_SUBSCR_LIST_SLICE"]
+    statement := "For every object model, _PyList_SliceSubscript on an exact list and a slice converts the step first: a zero step raises ValueError('slice step cannot be zero') and a failing step conversion is the result, before the start's __index__ runs; with None or compact-int parts it answers a new list of the items at RangeSlice.listSlicePositions for the list's length. The uop leaves that list below both operands and keeps them on failure; the macro, after its two guards, pops both and is BINARY_OP whenever the object model's [] on these operands is _PyList_SliceSubscript."
+    source := "Python/bytecodes.c:1164-1183; Objects/listobject.c:3654-3709; Objects/sliceobject.c:219-304"
+    status := .proven, prop := ``ListSliceBody, thm := some ``listSliceBody_proven
+    notes := "SMOKE: a warm l[s] site is BINARY_OP_SUBSCR_LIST_SLICE; slice(I(raising), None, 0) raises the ValueError with no __index__ call, slice(I(raising), None, I(raising)) raises the step's error after one __index__ call, an __index__ that clears the list gives [] (Py_SIZE read after the conversions), and [::-2], [-3:100:2], [2**62:-2**62:-3] agree. Wrong functions rejected: converting start before step, reading the length before the conversions (difftest family p_dictset), step 1 for a negative step. Uop and macro shapes are ListSliceOps (bytecode-subscr-list-slice-ops)." },
+  { id := "bytecode-subscr-list-slice-ops", pyFile := "Python/bytecodes.c"
+    pyFns := [op "BINARY_OP_SUBSCR_LIST_SLICE", op "_BINARY_OP_SUBSCR_LIST_SLICE"]
+    statement := "On an exact list and a slice, _BINARY_OP_SUBSCR_LIST_SLICE leaves _PyList_SliceSubscript(list, sub) below both operands and keeps both on failure (ERROR_NO_POP); BINARY_OP_SUBSCR_LIST_SLICE passes both guards, pops both operands after a success, and is BINARY_OP whenever the object model's [] on these operands is _PyList_SliceSubscript."
+    source := "Python/bytecodes.c:1164-1183"
+    status := .proven, prop := ``ListSliceOps, thm := some ``listSliceOps_proven },
+  { id := "bytecode-dictset-generic-slots", pyFile := "Python/bytecodes.c"
+    pyFns := []
+    statement := "The builtin object model's generic slots call the bodies the fast paths call, for every inner model: [] on an exact dict or frozendict is _PyDict_Subscript and in is dict_contains, container[k] = v on an exact dict is _PyDict_SetItem_Take2, in on a set or frozenset is _PySet_Contains, and [] on an exact list with a slice is _PyList_SliceSubscript."
+    source := "Objects/dictobject.c:3805-3809, :8318-8321; Objects/setobject.c; Objects/listobject.c:3724-3726"
+    status := .proven, prop := ``GenericSlotsShareBodies, thm := some ``genericSlotsShareBodies_proven
+    notes := "With the slot hypotheses of bytecode-subscr-dict, bytecode-store-subscr-dict, bytecode-contains-dictset and bytecode-subscr-list-slice-ops, this makes each fast path equal to its generic instruction up to the object model's fuel layer." }
 ]
 
 end PyLean.Bytecode

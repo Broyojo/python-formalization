@@ -127,7 +127,7 @@ def builtinFunctions : List String :=
    "ord", "chr", "divmod", "pow", "__build_class__", "format", "id"]
 
 def builtinTypes : List String :=
-  ["int", "float", "str", "bool", "list", "tuple", "set", "frozenset", "dict", "range", "slice",
+  ["int", "float", "str", "bool", "list", "tuple", "set", "frozenset", "dict", "frozendict", "range", "slice",
    "object", "type", "super", "property", "staticmethod", "classmethod", "enumerate", "zip", "map",
    "filter", "reversed", "bytes"]
 

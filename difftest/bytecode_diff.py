@@ -1039,6 +1039,124 @@ def p_slices(r):
     return "\n".join(out)
 
 
+DICTSET_PRE = (
+    "LOG = []\n"
+    "class K:\n"
+    "    def __init__(self, n, h=15, act=None, eq=False):\n"
+    "        self.n, self.h, self.act, self.eq = n, h, act, eq\n"
+    "    def __hash__(self):\n"
+    "        if self.h == 'T':\n            raise TypeError('kt')\n"
+    "        if self.h == 'TE':\n            raise TE('kte')\n"
+    "        if self.h == 'V':\n            raise ValueError('kv')\n"
+    "        return self.h\n"
+    "    def __eq__(self, o):\n"
+    "        LOG.append(str(self.n) + '==' + str(getattr(o, 'n', o)))\n"
+    "        if self.act is not None:\n            a, self.act = self.act, None\n            a()\n"
+    "        if self.eq == 'R':\n            raise KeyError('eq-' + str(self.n))\n"
+    "        return self.eq\n"
+    "    def __repr__(self):\n        return 'K' + str(self.n)\n"
+    "class TE(TypeError):\n    pass\n"
+    "class MD(dict):\n    def __missing__(self, k):\n        LOG.append('miss ' + repr(k))\n        return 'md'\n"
+    "class MR(dict):\n    def __missing__(self, k):\n        raise LookupError('mr')\n"
+    "class MP(dict):\n    @property\n    def __missing__(self):\n        raise ValueError('mp')\n"
+    "class MN(dict):\n    __missing__ = 5\n"
+    "class GD(dict):\n    def __getitem__(self, k):\n        return 'gd'\n"
+    "class SD(dict):\n    def __setitem__(self, k, v):\n        LOG.append('sd')\n"
+    "class DD(dict):\n    def __delitem__(self, k):\n        pass\n"
+    "class FD(frozendict):\n    def __missing__(self, k):\n        return 'fd'\n"
+    "class PD(dict):\n    pass\n"
+    "class S(set):\n    pass\n"
+    "class S2(set):\n    def __hash__(self):\n        raise ValueError('s2')\n"
+    "class S4(set):\n    def __hash__(self):\n        raise TE('s4')\n"
+    "class I:\n    def __init__(self, n, mut=None):\n        self.n, self.mut = n, mut\n"
+    "    def __index__(self):\n        LOG.append('idx ' + str(self.n))\n"
+    "        if self.mut is not None:\n            self.mut.append(9)\n"
+    "        if self.n == 'R':\n            raise KeyError('idx')\n"
+    "        return self.n\n"
+    "def put(d, k, v):\n    d[k] = v\n"
+    "def show(f, *a):\n"
+    "    LOG.clear()\n"
+    "    try:\n        r = f(*a)\n    except Exception as e:\n        r = type(e).__name__ + ': ' + str(e)\n"
+    "    print(r, LOG)\n"
+)
+
+DS_KEYS = ["'a'", "'zz'", "1", "(1, 2)", "()", "[1]", "{1}", "frozenset({1})", "K(1)", "K(2, 5)", "K(3, 'T')",
+           "K(4, 'TE')", "K(5, 'V')", "K(6, 15, None, True)", "K(7, 15, None, 'R')", "A", "B", "None", "1.0", "True"]
+DS_MAPS = ["{'a': 1, 1: 2}", "MD(a=1)", "MR(a=1)", "MP(a=1)", "MN(a=1)", "GD(a=1)", "frozendict(a=1)",
+           "frozendict({1: 2, 'a': 3})", "FD(a=1)", "PD(a=1)", "SD(a=1)", "DD(a=1)", "frozendict()", "{}", "[1, 2]"]
+DS_SETS = ["{1, 2}", "frozenset({1, frozenset({1})})", "set()", "{frozenset({1}), 'a'}", "S({1})", "{A, B}",
+           "frozenset({A, B})", "{1.0, 'a'}"]
+DS_SKEYS = ["1", "'a'", "[1]", "{1}", "set()", "frozenset({1})", "S({1})", "S2({1})", "S4({1})", "K(1)",
+            "K(3, 'T')", "K(4, 'TE')", "K(5, 'V')", "A", "B", "K(6, 15, None, True)", "K(7, 15, None, 'R')", "{K(1)}"]
+DS_SLICE = ["None", "0", "1", "-1", "2", "-2", "3", "-3", "7", "-7", "2**63", "-(2**63)", "10**30", "True", "I(1)",
+            "I(-2)", "I('R')", "I(1, L)", "'a'", "1.5"]
+DS_STEP = ["None", "1", "-1", "2", "-2", "3", "-3", "0", "2**63", "-(2**63)", "-(2**63)+1", "I(2)", "I(-1, L)", "I('R')", "'a'"]
+
+
+def p_dictset(r):
+    """The 3.15 dict, set and list-slice fast paths, each site warmed on one operand kind, then fed
+    others (so `quick` deopts or takes the fast path on another kind): `d[k]` on dicts, dict
+    subclasses with `__missing__` (returning, raising, a raising property, not callable), an overriding
+    `__getitem__`, frozendicts and a frozendict subclass; `d[k] = v` on dicts and subclasses that
+    override `__setitem__`/`__delitem__` and on frozendicts; `k in d` on dicts, frozendicts, sets,
+    frozensets and subclasses; keys whose `__hash__` raises (`TypeError`, a subclass of it, another
+    error), whose `__eq__` prints, raises or deletes/adds entries while it runs, set keys of a set
+    (the frozenset retry); and `l[i:j:k]` with odd steps, huge and negative indices and `__index__`
+    objects that print, raise or append to the list."""
+    out = [DICTSET_PRE, "A = K('A')\nB = K('B')\nL = [0, 1, 2, 3, 4, 5]\n"]
+    k = r.random()
+    if k < 0.3:
+        warm = r.choice(DS_MAPS[:12])
+        out.append(f"def f(d, k):\n    return d[k]\nw = {warm}\nfor _ in range(3):\n    show(f, w, 'a')")
+        for _ in range(r.randint(2, 5)):
+            out.append(f"show(f, {r.choice(DS_MAPS)}, {r.choice(DS_KEYS)})")
+        if r.random() < 0.5:
+            act = r.choice(["d.pop(A)", "d.pop(B)", "d.clear()", "put(d, K('D'), 4)"])
+            out.append(f"A = K('A')\nB = K('B')\nd = {{A: 1, B: 2, K('C'): 3}}\nB.act = lambda: {act}\n"
+                       f"show(f, d, K('X'))\nshow(f, d, A)")
+    elif k < 0.5:
+        warm = r.choice(["{}", "MD()", "PD()", "SD()", "DD()"])
+        out.append(f"def s(d, k, v):\n    d[k] = v\n    return 'ok'\nw = {warm}\nfor _ in range(3):\n    show(s, w, 'a', 1)")
+        for _ in range(r.randint(2, 5)):
+            m = r.choice(["{}", "{'a': 1}", "MD(a=1)", "PD()", "SD()", "DD()", "frozendict(a=1)", "FD()", "GD()", "[1]"])
+            kk = r.choice(DS_KEYS)
+            out.append(f"x = {m}\nshow(s, x, {kk}, 5)\nshow(lambda: x[{kk}])" if not m.startswith(("frozendict", "FD", "[1]"))
+                       else f"x = {m}\nshow(s, x, {kk}, 5)")
+        if r.random() < 0.5:
+            act = r.choice(["d.pop(A)", "d.pop(B)", "d.clear()", "put(d, K('D'), 4)"])
+            out.append(f"A = K('A')\nB = K('B')\nd = {{A: 1, B: 2, K('C'): 3}}\nB.act = lambda: {act}\n"
+                       f"show(s, d, K('X'), 9)\nshow(lambda: len(d))")
+    elif k < 0.8:
+        warm = r.choice(["{1: 2}", "frozendict({1: 2})", "{1, 2}", "frozenset({1})"])
+        out.append(f"def c(k, d):\n    return k in d, k not in d\nw = {warm}\nfor _ in range(3):\n    show(c, 1, w)")
+        for _ in range(r.randint(2, 5)):
+            if r.random() < 0.5:
+                out.append(f"show(c, {r.choice(DS_KEYS)}, {r.choice(DS_MAPS[:9] + ['PD(a=1)'])})")
+            else:
+                out.append(f"show(c, {r.choice(DS_SKEYS)}, {r.choice(DS_SETS)})")
+        if r.random() < 0.6:
+            st = r.choice(["set", "frozenset", "lambda xs: {x: 0 for x in xs}", "lambda xs: frozendict({x: 0 for x in xs})"])
+            if st == "set":
+                act = r.choice(["s.discard(A)", "s.discard(B)", "s.add(K('D'))", "s.clear()"])
+            elif st.startswith("lambda xs: {"):
+                act = r.choice(["s.pop(A)", "s.pop(B)", "s.clear()", "put(s, K('D'), 0)"])
+            else:
+                act = "LOG.append('act')"
+            out.append(f"A = K('A')\nB = K('B')\nmk = {st}\ns = mk([A, B, K('C')])\nB.act = lambda: {act}\n"
+                       f"show(c, K('X'), s)\nshow(c, A, s)")
+    else:
+        out.append("def g(l, s):\n    return l[s]\nfor _ in range(3):\n    show(g, [1, 2, 3], slice(0, 2))")
+        for _ in range(r.randint(2, 6)):
+            a, b, st = r.choice(DS_SLICE), r.choice(DS_SLICE), r.choice(DS_STEP)
+            tgt = r.choice(["L", "[1, 2, 3]", "[]", "list(range(9))", "(1, 2, 3)", "'abc'"])
+            if tgt in ("(1, 2, 3)", "'abc'"):
+                # tuple and str slicing with `__index__` parts are the generic model's business
+                a, b, st = (r.choice(DS_SLICE[:14]) for _ in range(3))
+            out.append(f"show(g, {tgt}, slice({a}, {b}, {st}))")
+        out.append("print(L)")
+    return "\n".join(out)
+
+
 TSTR_EXPRS = ["x", "y", "x + 1", "s", "[1]", "None"]
 
 
@@ -1076,7 +1194,7 @@ def p_nolocals(r):
 FAMILIES = [p_arith, p_seq, p_unpack, p_loops, p_calls, p_scope, p_exc, p_with, p_gen, p_class, p_comp, p_match, p_strs, p_async,
             p_agen, p_tb,
             p_virtual, p_fastpath, p_messages, p_float_repr, p_long_names, p_builders, p_call_generic, p_genflags, p_binding, p_ceval,
-            p_slices, p_tstrings, p_nolocals, p_warm]
+            p_slices, p_tstrings, p_nolocals, p_warm, p_dictset]
 
 
 NAMES_PRE = (

@@ -100,7 +100,7 @@ def suggestBinaryOp (P : Program) (i : Instr) (next? : Option Instr) (f : Frame)
           else pure (specInstr i .BINARY_OP_SUBSCR_STR_INT)
         else pure none
       | _, _ =>
-        if ← isDict l then pure (specInstr i .BINARY_OP_SUBSCR_DICT)
+        if ← mpSubscriptIsDict l then pure (specInstr i .BINARY_OP_SUBSCR_DICT)
         else if ← isList l then
           match r with
           | .int k =>
@@ -172,7 +172,7 @@ def suggestCompare (i : Instr) : Tops → RM (Option Instr)
 /-- `_Py_Specialize_ContainsOp`. -/
 def suggestContains (i : Instr) : Tops → RM (Option Instr)
   | r :: _ => do
-    if ← isDict r then pure (specInstr i .CONTAINS_OP_DICT)
+    if ← isExactAnyDict r then pure (specInstr i .CONTAINS_OP_DICT)
     else if ← isAnySet r then pure (specInstr i .CONTAINS_OP_SET)
     else pure none
   | _ => pure none
@@ -235,7 +235,7 @@ def suggestUnpack (i : Instr) : Tops → RM (Option Instr)
 /-- `_Py_Specialize_StoreSubscr`. -/
 def suggestStoreSubscr (i : Instr) : Tops → RM (Option Instr)
   | k :: c :: _ => do
-    if ← isDict c then pure (specInstr i .STORE_SUBSCR_DICT)
+    if ← mpAssSubscriptIsDict c then pure (specInstr i .STORE_SUBSCR_DICT)
     else if ← isList c then
       match k with
       | .int _ => pure (specInstr i .STORE_SUBSCR_LIST_INT)

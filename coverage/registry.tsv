@@ -4140,6 +4140,19 @@ bytecode-match-class	proven	Python/ceval.c	_PyEval_MatchClass,match_class_attr
 bytecode-match-keys	proven	Python/ceval.c	_PyEval_MatchKeys
 bytecode-resume	proven	Python/bytecodes.c	opcode:RESUME,opcode:_CHECK_PERIODIC_IF_NOT_YIELD_FROM,opcode:RESUME_CHECK,opcode:_RESUME_CHECK,opcode:RESUME_CHECK_JIT
 bytecode-kwonly-defaults-borrowed	refuted	Python/ceval.c	initialize_locals
+bytecode-dictset-guards	proven	Python/bytecodes.c	opcode:_GUARD_NOS_DICT_SUBSCRIPT,opcode:_GUARD_NOS_DICT_STORE_SUBSCRIPT,opcode:_GUARD_TOS_ANY_DICT,opcode:_GUARD_TOS_DICT,opcode:_GUARD_TOS_FROZENDICT,opcode:_GUARD_TOS_ANY_SET,opcode:_GUARD_TOS_SET,opcode:_GUARD_TOS_FROZENSET
+bytecode-dictset-guards-imm	proven	Python/bytecodes.c	opcode:_GUARD_NOS_DICT_SUBSCRIPT,opcode:_GUARD_NOS_DICT_STORE_SUBSCRIPT,opcode:_GUARD_TOS_ANY_DICT,opcode:_GUARD_TOS_DICT,opcode:_GUARD_TOS_FROZENDICT,opcode:_GUARD_TOS_ANY_SET,opcode:_GUARD_TOS_SET,opcode:_GUARD_TOS_FROZENSET
+bytecode-subscr-dict	proven	Python/bytecodes.c	opcode:BINARY_OP_SUBSCR_DICT,opcode:_BINARY_OP_SUBSCR_DICT,opcode:_BINARY_OP_SUBSCR_DICT_KNOWN_HASH
+bytecode-subscr-dict-body	proven	Python/bytecodes.c	opcode:_BINARY_OP_SUBSCR_DICT,opcode:_BINARY_OP_SUBSCR_DICT_KNOWN_HASH,opcode:BINARY_OP_SUBSCR_DICT
+bytecode-subscr-dict-subclass	proven	Python/bytecodes.c	opcode:_BINARY_OP_SUBSCR_DICT,opcode:_BINARY_OP_SUBSCR_DICT_KNOWN_HASH
+bytecode-store-subscr-dict	proven	Python/bytecodes.c	opcode:STORE_SUBSCR_DICT,opcode:_STORE_SUBSCR_DICT,opcode:_STORE_SUBSCR_DICT_KNOWN_HASH
+bytecode-store-subscr-dict-body	proven	Python/bytecodes.c	opcode:_STORE_SUBSCR_DICT,opcode:_STORE_SUBSCR_DICT_KNOWN_HASH,opcode:STORE_SUBSCR_DICT
+bytecode-contains-dictset	proven	Python/bytecodes.c	opcode:CONTAINS_OP_DICT,opcode:_CONTAINS_OP_DICT,opcode:CONTAINS_OP_SET,opcode:_CONTAINS_OP_SET
+bytecode-contains-dict-body	proven	Python/bytecodes.c	opcode:_CONTAINS_OP_DICT,opcode:CONTAINS_OP_DICT
+bytecode-contains-set-body	proven	Python/bytecodes.c	opcode:_CONTAINS_OP_SET,opcode:CONTAINS_OP_SET
+bytecode-subscr-list-slice	proven	Python/bytecodes.c	opcode:BINARY_OP_SUBSCR_LIST_SLICE,opcode:_BINARY_OP_SUBSCR_LIST_SLICE
+bytecode-subscr-list-slice-ops	proven	Python/bytecodes.c	opcode:BINARY_OP_SUBSCR_LIST_SLICE,opcode:_BINARY_OP_SUBSCR_LIST_SLICE
+bytecode-dictset-generic-slots	proven	Python/bytecodes.c	
 pygrammar-lex-stacks	proven	Parser/lexer/lexer.c	
 pygrammar-lex-accepts-valid	open	Parser/lexer/lexer.c	
 pygrammar-lex-debug-text	open	Parser/lexer/lexer.c	
