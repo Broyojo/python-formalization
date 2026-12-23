@@ -271,9 +271,25 @@ def gen_case(rng):
             big = [MAXF, -MAXF, 3 * 2.0 ** 970, -3 * 2.0 ** 970, 2.0 ** 1023, -2.0 ** 1023,
                    2.0 ** 970, 1.0, -1.0, 2.0 ** -1074, 1e16, 1e-16]
             c["it"]["items"] = [{"f": f2b(rng.choice(big))} for _ in range(rng.randrange(1, 9))]
+        elif rng.random() < 0.3:
+            # cancellation and the half-even correction (mathmodule.c:1371-1383): many partials
+            pool = [1e16, -1e16, 1.0, -1.0, 1e-16, 2.0 ** 53, 1.0 + 2.0 ** -52, 2.0 ** -60, 3.0, 0.1,
+                    1e100, -1e100, 2.0 ** -1074, 1e-300, 7e22]
+            items = [rng.choice(pool) if rng.random() < 0.6 else
+                     math.ldexp(rng.uniform(-1, 1), rng.randrange(-80, 80))
+                     for _ in range(rng.randrange(1, 16))]
+            c["it"] = {"items": [{"f": f2b(x)} for x in items]}
     elif r < 0.75:
         fn = "hypot"
         c["args"] = [float_item(rng) for _ in range(rng.randrange(0, 6))]
+        if rng.random() < 0.4:
+            # the scaled loop of vector_norm (mathmodule.c:1913-1944): one binade or a wide spread,
+            # subnormal maxima (max_e < -1023), up to 12 coordinates
+            e0 = rng.choice([0, 0, rng.randrange(-1074, 1024), -1060, -1030, -1023, 1000, 1023])
+            n = rng.randrange(2, 13)
+            c["args"] = [{"f": f2b(rng.choice([1, -1]) * math.ldexp(rng.uniform(0, 1),
+                                                                    max(-1074, min(1023, e0 - rng.randrange(0, 60)))))}
+                         for _ in range(n)]
     elif r < 0.79:
         fn = "dist"
         n = rng.randrange(0, 5)
@@ -296,6 +312,16 @@ def gen_case(rng):
         if rng.random() < 0.5:
             x = rng.choice([float(rng.randrange(-30, 30)), rng.uniform(-205, 205),
                             float(rng.randrange(-300, 300)) + 0.5, rng.uniform(-1e-19, 1e-19)])
+        elif rng.random() < 0.4:
+            # the branch points of m_sinpi, lanczos_sum, m_tgamma, m_lgamma and both error formulas
+            x = rng.choice([5.524680040776729583740234375, 5.0, 140.0, 200.0, 1e-20, 23.0, 2.0, 1.0,
+                            0.25, 0.75, 1.25, 1.75, 0.5, 1.5]) * rng.choice([1, -1])
+            for _ in range(rng.randrange(0, 4)):
+                x = math.nextafter(x, rng.choice([math.inf, -math.inf]))
+            if rng.random() < 0.3:
+                x += rng.choice([1.0, 2.0, 3.0, 10.0, 100.0, 1e6, 1e15]) * rng.choice([1, -1])
+            if rng.random() < 0.15:
+                x = rng.choice([1, -1]) * 10 ** rng.uniform(2.3, 308)
         c["x"] = {"f": f2b(x)} if rng.random() < 0.9 else gen_arg(rng, x)
     else:
         fn = rng.choice(["log", "log2", "log10"])
