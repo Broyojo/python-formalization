@@ -233,16 +233,25 @@ theorem findLive_miss (hd : getDict dv rt = .ok d rt) (hno : ∀ (j : Nat) (e : 
     (by unfold dictProbeFuel; omega)
   simp [dictFindLive, bind, EStateM.bind, hd, this, pure, EStateM.pure]
 
-/-- The live lookup on a dict that no comparison changes: the first entry with the hash whose key
-compares equal, the comparison made with the stored key, in order. -/
+/-- The live lookup at the first entry `e0` (position `i0`) with the hash, the comparison made with
+the stored key: when it answers true and leaves the dict as it was, the lookup finds `i0`; when it
+answers false and leaves the dict as it was, it goes on past `i0` and, with no later entry of the
+hash, finds nothing; its error is the result; and whatever it answers, when the dict it leaves no
+longer has `e0`'s slot (`dictSlotOf`, the key deleted, or deleted and inserted again) the pass is
+abandoned and the lookup starts again from the first entry of the dict as the comparison left it,
+with one restart fewer (`compare_generic`'s `DKIX_KEY_CHANGED`, `goto start`). `dictSlotOf d e0 = some
+i0` holds in every dict the model builds, whose stamps are fresh. -/
 theorem findLive_at (hd : getDict dv rt = .ok d rt) (i0 : Nat) (e0 : DictEntry)
     (h0 : d.entries[i0]? = some e0) (hh : e0.hash = h)
-    (hpre : ∀ (j : Nat) (e : DictEntry), j < i0 → d.entries[j]? = some e → e.hash ≠ h) (fuel : Nat) (hf : 0 < fuel) :
-    (∀ rt', eq e0.key rt = .ok true rt' → getDict dv rt' = .ok d rt' →
-      d.entries.findIdx? (fun (e' : DictEntry) => e'.key == e0.key) = some i0 →
-      dictFindLive eq dv h fuel rt = .ok (some i0) rt') ∧
-    (∀ err rt', eq e0.key rt = .error err rt' → dictFindLive eq dv h fuel rt = .error err rt') := by
-  obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
+    (hpre : ∀ (j : Nat) (e : DictEntry), j < i0 → d.entries[j]? = some e → e.hash ≠ h) (f : Nat) :
+    (∀ rt', eq e0.key rt = .ok true rt' → getDict dv rt' = .ok d rt' → dictSlotOf d e0 = some i0 →
+      dictFindLive eq dv h (f + 1) rt = .ok (some i0) rt') ∧
+    (∀ rt', eq e0.key rt = .ok false rt' → getDict dv rt' = .ok d rt' → dictSlotOf d e0 = some i0 →
+      (∀ (j : Nat) (e : DictEntry), i0 < j → d.entries[j]? = some e → e.hash ≠ h) →
+      dictFindLive eq dv h (f + 1) rt = .ok none rt') ∧
+    (∀ err rt', eq e0.key rt = .error err rt' → dictFindLive eq dv h (f + 1) rt = .error err rt') ∧
+    (∀ c rt' d', eq e0.key rt = .ok c rt' → getDict dv rt' = .ok d' rt' → dictSlotOf d' e0 = none →
+      dictFindLive eq dv h (f + 1) rt = dictFindLive eq dv h f rt') := by
   have hsz := (Array.getElem?_eq_some_iff.1 h0).1
   have hp := probe_skip eq dv h d rt hd i0 e0 h0 (d.entries.size + dictProbeFuel) 0 (Nat.zero_le _)
     (fun j e _ hj he => hpre j e hj he) (by unfold dictProbeFuel; omega)
@@ -250,11 +259,23 @@ theorem findLive_at (hd : getDict dv rt = .ok d rt) (i0 : Nat) (e0 : DictEntry)
     ⟨d.entries.size + dictProbeFuel - i0 - 1, by unfold dictProbeFuel; omega⟩
   rw [hm] at hp
   have hb : (e0.hash == h) = true := by simp [hh]
-  constructor
-  · intro rt' he hd' hidx
-    simp [dictFindLive, bind, EStateM.bind, hd, hp, dictProbeLive, h0, hb, he, hd', hidx, pure, EStateM.pure]
-  · intro err rt' he
-    simp [dictFindLive, bind, EStateM.bind, hd, hp, dictProbeLive, h0, hb, he]
+  refine ⟨fun rt' he hd' hidx => ?_, fun rt' he hd' hidx hpost => ?_, fun err rt' he => ?_,
+    fun c rt' d' he hd' hidx => ?_⟩
+  · simp [dictFindLive, bind, EStateM.bind, hd, hp, dictProbeLive, h0, hb, he, hd', hidx, pure, EStateM.pure]
+  · have hmiss := probe_miss eq dv h d rt' hd' m (i0 + 1) (fun j e hj he' => hpost j e (by omega) he')
+      (by unfold dictProbeFuel at hm; omega)
+    simp [dictFindLive, bind, EStateM.bind, hd, hp, dictProbeLive, h0, hb, he, hd', hidx, hmiss, pure,
+      EStateM.pure]
+  · simp [dictFindLive, bind, EStateM.bind, hd, hp, dictProbeLive, h0, hb, he]
+  · simp [dictFindLive, bind, EStateM.bind, hd, hp, dictProbeLive, h0, hb, he, hd', hidx, pure, EStateM.pure]
+
+/-- No entry of `d'` has `e0`'s stamp: its slot is gone. -/
+theorem slot_none {d' : DictObj} {e0 : DictEntry} (h : ∀ e ∈ d'.entries, e.stamp ≠ e0.stamp) :
+    dictSlotOf d' e0 = none := by
+  unfold dictSlotOf
+  rw [Array.findIdx?_eq_none_iff]
+  intro x hx
+  simp [h x hx]
 
 theorem find_go_miss : ∀ n i, (∀ (j : Nat) (e : DictEntry), i ≤ j → d.entries[j]? = some e → e.hash ≠ h) →
     dictFind.go eq d h n i rt = .ok none rt := by
@@ -293,6 +314,9 @@ theorem find_miss (hno : ∀ (j : Nat) (e : DictEntry), d.entries[j]? = some e �
 theorem find_at (i0 : Nat) (e0 : DictEntry) (h0 : d.entries[i0]? = some e0) (hh : e0.hash = h)
     (hpre : ∀ (j : Nat) (e : DictEntry), j < i0 → d.entries[j]? = some e → e.hash ≠ h) :
     (∀ rt', eq e0.key rt = .ok true rt' → dictFind eq d h rt = .ok (some i0) rt') ∧
+    (∀ rt', eq e0.key rt = .ok false rt' →
+      (∀ (j : Nat) (e : DictEntry), i0 < j → d.entries[j]? = some e → e.hash ≠ h) →
+      dictFind eq d h rt = .ok none rt') ∧
     (∀ err rt', eq e0.key rt = .error err rt' → dictFind eq d h rt = .error err rt') := by
   have hsz := (Array.getElem?_eq_some_iff.1 h0).1
   have hp := find_go_skip eq h d rt i0 e0 h0 d.entries.size 0 (Nat.zero_le _)
@@ -300,11 +324,11 @@ theorem find_at (i0 : Nat) (e0 : DictEntry) (h0 : d.entries[i0]? = some e0) (hh 
   obtain ⟨m, hm⟩ : ∃ m, d.entries.size - (i0 - 0) = m + 1 := ⟨d.entries.size - i0 - 1, by omega⟩
   rw [hm] at hp
   have hb : (e0.hash == h) = true := by simp [hh]
-  constructor
-  · intro rt' he
-    simp [dictFind, hp, dictFind.go, h0, hb, bind, EStateM.bind, he, pure, EStateM.pure]
-  · intro err rt' he
-    simp [dictFind, hp, dictFind.go, h0, hb, bind, EStateM.bind, he]
+  refine ⟨fun rt' he => ?_, fun rt' he hpost => ?_, fun err rt' he => ?_⟩
+  · simp [dictFind, hp, dictFind.go, h0, hb, bind, EStateM.bind, he, pure, EStateM.pure]
+  · have hmiss := find_go_miss eq h d rt' m (i0 + 1) (fun j e hj he' => hpost j e (by omega) he')
+    simp [dictFind, hp, dictFind.go, h0, hb, bind, EStateM.bind, he, hmiss]
+  · simp [dictFind, hp, dictFind.go, h0, hb, bind, EStateM.bind, he]
 
 end Probe
 
@@ -316,6 +340,66 @@ theorem eqBool_self (om : ObjModel) (ctx : Ctx) (k : Val) (rt : Rt) : eqBool om 
 theorem eqBool_ne (om : ObjModel) (ctx : Ctx) (a b : Val) (rt : Rt) (hne : a ≠ b) :
     eqBool om ctx a b rt = (do om.isTrue ctx (← om.richCompare ctx a b 2)) rt := by
   simp [eqBool, hne]
+
+/-- The live lookup of `key` in the dict at `b` (`dictFindLive` with the generic comparison and the
+lookup's restart fuel), at the first entry `e0` with the hash when it holds another key, the
+comparison being `stored == key` then its truth (`eqBool_ne`): (1) when it answers `c` and leaves the
+dict as it was, the answer is `i0` for true, and for false nothing, given no later entry of the
+hash; (2) its error is the result; (3) when it deletes the stored key and inserts an equal-hash entry
+`e1` holding the same key again (`del d[k0]; d[k0] = v1`: no entry has `e0`'s stamp any more, and
+`e1` is the only entry of the hash), the lookup starts again and compares `e1`'s key with `key`,
+whose answer `c2` alone decides: `i1` for true, nothing for false. -/
+theorem live_cases (om : ObjModel) (ctx : Ctx) (b : Addr) (d : DictObj) (k : Val) (hv : Int) (rt : Rt)
+    (hd : rt.heap[b]? = some (.dict d)) (i0 : Nat) (e0 : DictEntry) (h0 : d.entries[i0]? = some e0)
+    (hh : e0.hash = hv) (hk : e0.key ≠ k)
+    (hpre : ∀ (j : Nat) (e : DictEntry), j < i0 → d.entries[j]? = some e → e.hash ≠ hv) :
+    (∀ c rt', dictSlotOf d e0 = some i0 →
+      (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt = .ok c rt' →
+      rt'.heap[b]? = some (.dict d) →
+      (c = false → ∀ (j : Nat) (e : DictEntry), i0 < j → d.entries[j]? = some e → e.hash ≠ hv) →
+      dictFindLive (fun k' => eqBool om ctx k' k) (.ref b) hv dictRestartFuel rt =
+        .ok (if c then some i0 else none) rt') ∧
+    (∀ err rt', (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt = .error err rt' →
+      dictFindLive (fun k' => eqBool om ctx k' k) (.ref b) hv dictRestartFuel rt = .error err rt') ∧
+    (∀ c1 rt1 d1 i1 e1 c2 rt2,
+      (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt = .ok c1 rt1 →
+      rt1.heap[b]? = some (.dict d1) → (∀ e ∈ d1.entries, e.stamp ≠ e0.stamp) →
+      d1.entries[i1]? = some e1 → e1.hash = hv → e1.key = e0.key → dictSlotOf d1 e1 = some i1 →
+      (∀ (j : Nat) (e : DictEntry), d1.entries[j]? = some e → e.hash = hv → j = i1) →
+      (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt1 = .ok c2 rt2 →
+      rt2.heap[b]? = some (.dict d1) →
+      dictFindLive (fun k' => eqBool om ctx k' k) (.ref b) hv dictRestartFuel rt =
+        .ok (if c2 then some i1 else none) rt2) := by
+  have hg := getDict_ref d rt hd
+  have hf1 : dictRestartFuel = (dictRestartFuel - 1) + 1 := rfl
+  have hf2 : dictRestartFuel - 1 = (dictRestartFuel - 2) + 1 := rfl
+  have L := findLive_at (fun k' => eqBool om ctx k' k) (.ref b) hv d rt hg i0 e0 h0 hh hpre (dictRestartFuel - 1)
+  rw [← hf1] at L
+  refine ⟨fun c rt' hidx hc hd' hpost => ?_, fun err rt' hc => ?_,
+    fun c1 rt1 d1 i1 e1 c2 rt2 hc1 hd1 hgone h1 hh1 hk1 hidx1 huniq hc2 hd2 => ?_⟩
+  · have he : eqBool om ctx e0.key k rt = .ok c rt' := by rw [eqBool_ne om ctx _ _ rt hk]; exact hc
+    have hg' := getDict_ref d rt' hd'
+    cases c
+    · simpa using L.2.1 rt' he hg' hidx (hpost rfl)
+    · simpa using L.1 rt' he hg' hidx
+  · have he : eqBool om ctx e0.key k rt = .error err rt' := by rw [eqBool_ne om ctx _ _ rt hk]; exact hc
+    exact L.2.2.1 err rt' he
+  · have he1 : eqBool om ctx e0.key k rt = .ok c1 rt1 := by rw [eqBool_ne om ctx _ _ rt hk]; exact hc1
+    have hg1 := getDict_ref d1 rt1 hd1
+    rw [L.2.2.2 c1 rt1 d1 he1 hg1 (slot_none hgone)]
+    have hpre1 : ∀ (j : Nat) (e : DictEntry), j < i1 → d1.entries[j]? = some e → e.hash ≠ hv := by
+      intro j e hj he hhe; have := huniq j e he hhe; omega
+    have hpost1 : ∀ (j : Nat) (e : DictEntry), i1 < j → d1.entries[j]? = some e → e.hash ≠ hv := by
+      intro j e hj he hhe; have := huniq j e he hhe; omega
+    have L1 := findLive_at (fun k' => eqBool om ctx k' k) (.ref b) hv d1 rt1 hg1 i1 e1 h1 hh1 hpre1
+      (dictRestartFuel - 2)
+    rw [← hf2] at L1
+    have he2 : eqBool om ctx e1.key k rt1 = .ok c2 rt2 := by
+      rw [hk1, eqBool_ne om ctx _ _ rt1 hk]; exact hc2
+    have hg2 := getDict_ref d1 rt2 hd2
+    cases c2
+    · simpa using L1.2.1 rt2 he2 hg2 hidx1 hpost1
+    · simpa using L1.1 rt2 he2 hg2 hidx1
 
 /-! ## Failure of `hash()` -/
 
@@ -374,7 +458,7 @@ theorem hashFor_ok {β : Type} (om : ObjModel) (ctx : Ctx) (w : String) (k : Val
 /-- An exact dict (`fr = false`) or frozendict (`fr = true`). -/
 def anyDictObj (fr : Bool) (d : DictObj) : Obj := if fr then .frozenDict d else .dict d
 
-/-- What `dict_unhashable_type` names the container (`Objects/dictobject.c:2451-2456`). -/
+/-- What `dict_unhashable_type` names the container (`Objects/dictobject.c:2452-2457`). -/
 def keyWord (fr : Bool) : String := if fr then "frozendict key" else "dict key"
 
 theorem storage_any (fr : Bool) (d : DictObj) (a : Addr) (rt : Rt) (h : rt.heap[a]? = some (anyDictObj fr d)) :
@@ -388,45 +472,83 @@ theorem storage_inst (fr : Bool) (d : DictObj) (a b : Addr) (i : InstObj) (rt : 
 
 /-- The lookup `_PyDict_SubscriptKnownHash` makes, on the storage `.ref b` of kind `fr` holding `d`
 in `rt`: nothing found when no entry has the hash; the value of the first entry with the hash when
-it holds the key itself; the error of `stored == key` when it holds another key. -/
+it holds the key itself; when it holds another key, `stored == key` then its truth decides: its
+error is the result, true answers the entry's value and false goes on (nothing found when no later
+entry has the hash), the dict left as it was; on a dict, a comparison that deletes the stored key and
+inserts it again makes the lookup start again, and the second comparison alone decides. -/
 theorem lookup_cases (om : ObjModel) (ctx : Ctx) (b : Addr) (fr : Bool) (d : DictObj) (k : Val) (hv : Int)
     (rt : Rt) (hd : rt.heap[b]? = some (anyDictObj fr d)) :
     ((∀ (j : Nat) (e : DictEntry), d.entries[j]? = some e → e.hash ≠ hv) →
       anyDictLookup om ctx (.ref b) fr k hv rt = .ok none rt) ∧
-    (∀ i0 e0, d.entries[i0]? = some e0 → e0.hash = hv → e0.key = k →
-      d.entries.findIdx? (fun (e' : DictEntry) => e'.key == k) = some i0 →
+    (∀ i0 e0, d.entries[i0]? = some e0 → e0.hash = hv → e0.key = k → dictSlotOf d e0 = some i0 →
       (∀ (j : Nat) (e : DictEntry), j < i0 → d.entries[j]? = some e → e.hash ≠ hv) →
       anyDictLookup om ctx (.ref b) fr k hv rt = .ok (some e0.value) rt) ∧
     (∀ i0 e0 err rt', d.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k →
       (∀ (j : Nat) (e : DictEntry), j < i0 → d.entries[j]? = some e → e.hash ≠ hv) →
-      om.richCompare ctx e0.key k 2 rt = .error err rt' →
-      anyDictLookup om ctx (.ref b) fr k hv rt = .error err rt') := by
+      (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt = .error err rt' →
+      anyDictLookup om ctx (.ref b) fr k hv rt = .error err rt') ∧
+    (∀ i0 e0 c rt', d.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k → dictSlotOf d e0 = some i0 →
+      (∀ (j : Nat) (e : DictEntry), j < i0 → d.entries[j]? = some e → e.hash ≠ hv) →
+      (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt = .ok c rt' →
+      rt'.heap[b]? = some (anyDictObj fr d) →
+      (c = false → ∀ (j : Nat) (e : DictEntry), i0 < j → d.entries[j]? = some e → e.hash ≠ hv) →
+      anyDictLookup om ctx (.ref b) fr k hv rt = .ok (if c then some e0.value else none) rt') ∧
+    (∀ i0 e0 c1 rt1 d1 i1 e1 c2 rt2, fr = false →
+      d.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k →
+      (∀ (j : Nat) (e : DictEntry), j < i0 → d.entries[j]? = some e → e.hash ≠ hv) →
+      (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt = .ok c1 rt1 →
+      rt1.heap[b]? = some (.dict d1) → (∀ e ∈ d1.entries, e.stamp ≠ e0.stamp) →
+      d1.entries[i1]? = some e1 → e1.hash = hv → e1.key = e0.key → dictSlotOf d1 e1 = some i1 →
+      (∀ (j : Nat) (e : DictEntry), d1.entries[j]? = some e → e.hash = hv → j = i1) →
+      (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt1 = .ok c2 rt2 →
+      rt2.heap[b]? = some (.dict d1) →
+      anyDictLookup om ctx (.ref b) fr k hv rt = .ok (if c2 then some e1.value else none) rt2) := by
   have hrf : 0 < dictRestartFuel := by unfold dictRestartFuel; omega
-  refine ⟨fun hno => ?_, fun i0 e0 h0 hh hk hidx hpre => ?_, fun i0 e0 err rt' h0 hh hk hpre hc => ?_⟩
+  have hf1 : dictRestartFuel = (dictRestartFuel - 1) + 1 := rfl
+  refine ⟨fun hno => ?_, fun i0 e0 h0 hh hk hidx hpre => ?_, fun i0 e0 err rt' h0 hh hk hpre hc => ?_,
+    fun i0 e0 c rt' h0 hh hk hidx hpre hc hd' hpost => ?_,
+    fun i0 e0 c1 rt1 d1 i1 e1 c2 rt2 hfr h0 hh hk hpre hc1 hd1 hgone h1 hh1 hk1 hidx1 huniq hc2 hd2 => ?_⟩
   · cases fr
     · have hg := getDict_ref d rt (by simpa [anyDictObj] using hd)
       have := findLive_miss (fun k' => eqBool om ctx k' k) (.ref b) hv d rt hg hno _ hrf
       simp [anyDictLookup, dictLookupKnown, bind, EStateM.bind, this, pure, EStateM.pure]
     · have := find_miss (fun k' => eqBool om ctx k' k) hv d rt hno
-      simp_all [anyDictObj, anyDictLookup, bind, EStateM.bind, getObj, pure, EStateM.pure]
+      clear hf1; simp_all [anyDictObj, anyDictLookup, bind, EStateM.bind, getObj, pure, EStateM.pure]
   · subst hk
     have he := eqBool_self om ctx e0.key rt
     cases fr
     · have hg := getDict_ref d rt (by simpa [anyDictObj] using hd)
-      have := (findLive_at (fun k' => eqBool om ctx k' e0.key) (.ref b) hv d rt hg i0 e0 h0 hh hpre _ hrf).1
-        rt he hg hidx
+      have L := findLive_at (fun k' => eqBool om ctx k' e0.key) (.ref b) hv d rt hg i0 e0 h0 hh hpre
+        (dictRestartFuel - 1)
+      rw [← hf1] at L
+      have := L.1 rt he hg hidx
       simp [anyDictLookup, dictLookupKnown, bind, EStateM.bind, this, hg, h0, pure, EStateM.pure]
     · have := (find_at (fun k' => eqBool om ctx k' e0.key) hv d rt i0 e0 h0 hh hpre).1 rt he
-      simp_all [anyDictObj, anyDictLookup, bind, EStateM.bind, getObj, pure, EStateM.pure]
-  · have he : eqBool om ctx e0.key k rt = .error err rt' := by
-      rw [eqBool_ne om ctx _ _ rt hk]; simp [bind, EStateM.bind, hc]
-    cases fr
-    · have hg := getDict_ref d rt (by simpa [anyDictObj] using hd)
-      have := (findLive_at (fun k' => eqBool om ctx k' k) (.ref b) hv d rt hg i0 e0 h0 hh hpre _ hrf).2
-        err rt' he
+      clear hf1; simp_all [anyDictObj, anyDictLookup, bind, EStateM.bind, getObj, pure, EStateM.pure]
+  · cases fr
+    · have := (live_cases om ctx b d k hv rt (by simpa [anyDictObj] using hd) i0 e0 h0 hh hk hpre).2.1 err rt' hc
       simp [anyDictLookup, dictLookupKnown, bind, EStateM.bind, this]
-    · have := (find_at (fun k' => eqBool om ctx k' k) hv d rt i0 e0 h0 hh hpre).2 err rt' he
-      simp_all [anyDictObj, anyDictLookup, bind, EStateM.bind, getObj]
+    · have he : eqBool om ctx e0.key k rt = .error err rt' := by rw [eqBool_ne om ctx _ _ rt hk]; exact hc
+      have := (find_at (fun k' => eqBool om ctx k' k) hv d rt i0 e0 h0 hh hpre).2.2 err rt' he
+      clear hf1; simp_all [anyDictObj, anyDictLookup, bind, EStateM.bind, getObj]
+  · cases fr
+    · have hd'' : rt'.heap[b]? = some (.dict d) := by simpa [anyDictObj] using hd'
+      have := (live_cases om ctx b d k hv rt (by simpa [anyDictObj] using hd) i0 e0 h0 hh hk hpre).1
+        c rt' hidx hc hd'' hpost
+      have hg' := getDict_ref d rt' hd''
+      cases c <;> simp [anyDictLookup, dictLookupKnown, bind, EStateM.bind, this, hg', h0, pure, EStateM.pure]
+    · have he : eqBool om ctx e0.key k rt = .ok c rt' := by rw [eqBool_ne om ctx _ _ rt hk]; exact hc
+      have F := find_at (fun k' => eqBool om ctx k' k) hv d rt i0 e0 h0 hh hpre
+      cases c
+      · have := F.2.1 rt' he (hpost rfl)
+        clear hf1; simp_all [anyDictObj, anyDictLookup, bind, EStateM.bind, getObj, pure, EStateM.pure]
+      · have := F.1 rt' he
+        clear hf1; simp_all [anyDictObj, anyDictLookup, bind, EStateM.bind, getObj, pure, EStateM.pure]
+  · subst hfr
+    have := (live_cases om ctx b d k hv rt (by simpa [anyDictObj] using hd) i0 e0 h0 hh hk hpre).2.2
+      c1 rt1 d1 i1 e1 c2 rt2 hc1 hd1 hgone h1 hh1 hk1 hidx1 huniq hc2 hd2
+    have hg2 := getDict_ref d1 rt2 hd2
+    cases c2 <;> simp [anyDictLookup, dictLookupKnown, bind, EStateM.bind, this, hg2, h1, pure, EStateM.pure]
 
 theorem exact_any (fr : Bool) (d : DictObj) (a : Addr) (rt : Rt) (h : rt.heap[a]? = some (anyDictObj fr d)) :
     isExactAnyDict (.ref a) rt = .ok true rt := by
@@ -442,8 +564,17 @@ model and key: `hash(key)` first (it may run code: the dict is read again afterw
 `TypeError` from it becomes `TypeError("cannot use '<qualname>' as a dict key (<str(e)>)")`, with
 `frozendict key` for a frozendict, and any other exception is re-raised; with no entry of that hash,
 `KeyError(key)` with the key as the only argument (an exact dict or frozendict has no `__missing__`
-lookup); the first entry with the hash answers its value when it holds the key itself; when it holds
-another key, `stored == key` is asked with the stored key on the left and its error is the result. -/
+lookup); the first entry with the hash answers its value when it holds the key itself, with no
+comparison. When it holds another key, `compare_generic` asks `stored == key` (stored key on the
+left, `PyObject_RichCompare(stored, key, Py_EQ)` then its truth, `:1193`): an error of either is the
+result; with the dict left as it was, true answers the stored entry's value (an equal key that is not
+the same object, e.g. `d[True]` over `{1: x}`) and false goes on, so with no later entry of the hash
+it is `KeyError(key)`. On a dict, when the comparison (whatever it answers) deletes the stored key and
+inserts it again, `ep->me_key == startkey` fails (`:1198`) and the lookup restarts (`:1201-1203`,
+`goto start`, `:1380`): the key is compared again at its new entry `e1`, and that second answer alone
+decides between `e1`'s value and `KeyError(key)`. Hypotheses: `dictSlotOf d' e0 = some i0` and
+`dictSlotOf d1 e1 = some i1` hold in every dict the model builds (fresh stamps); "no entry of `d1`
+has `e0`'s stamp" is what deleting `e0`'s key does. -/
 def DictSubscriptBody : Prop := ∀ (om : ObjModel) (ctx : Ctx) (a : Addr) (k : Val) (fr : Bool)
     (d : DictObj) (rt : Rt), rt.heap[a]? = some (anyDictObj fr d) →
   (∀ ev rt' m q rt'', om.hash ctx k rt = .error (.exc ev) rt' → typeOf ev rt' = .ok (.cls "TypeError") rt' →
@@ -455,26 +586,73 @@ def DictSubscriptBody : Prop := ∀ (om : ObjModel) (ctx : Ctx) (a : Addr) (k : 
     (∀ (j : Nat) (e : DictEntry), d'.entries[j]? = some e → e.hash ≠ hv) →
     dictSubscript om ctx (.ref a) k rt = (do raiseVal (← newExc (.cls "KeyError") [k]) : RM Val) rt') ∧
   (∀ hv rt' d' i0 e0, om.hash ctx k rt = .ok hv rt' → rt'.heap[a]? = some (anyDictObj fr d') →
-    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key = k →
-    d'.entries.findIdx? (fun (e' : DictEntry) => e'.key == k) = some i0 →
+    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key = k → dictSlotOf d' e0 = some i0 →
     (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
     dictSubscript om ctx (.ref a) k rt = .ok e0.value rt') ∧
   (∀ hv rt' d' i0 e0 err rt'', om.hash ctx k rt = .ok hv rt' → rt'.heap[a]? = some (anyDictObj fr d') →
     d'.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k →
     (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
-    om.richCompare ctx e0.key k 2 rt' = .error err rt'' →
-    dictSubscript om ctx (.ref a) k rt = .error err rt'')
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt' = .error err rt'' →
+    dictSubscript om ctx (.ref a) k rt = .error err rt'') ∧
+  (∀ hv rt' d' i0 e0 rt'', om.hash ctx k rt = .ok hv rt' → rt'.heap[a]? = some (anyDictObj fr d') →
+    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k → dictSlotOf d' e0 = some i0 →
+    (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt' = .ok true rt'' →
+    rt''.heap[a]? = some (anyDictObj fr d') →
+    dictSubscript om ctx (.ref a) k rt = .ok e0.value rt'') ∧
+  (∀ hv rt' d' i0 e0 rt'', om.hash ctx k rt = .ok hv rt' → rt'.heap[a]? = some (anyDictObj fr d') →
+    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k → dictSlotOf d' e0 = some i0 →
+    (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
+    (∀ (j : Nat) (e : DictEntry), i0 < j → d'.entries[j]? = some e → e.hash ≠ hv) →
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt' = .ok false rt'' →
+    rt''.heap[a]? = some (anyDictObj fr d') →
+    dictSubscript om ctx (.ref a) k rt = (do raiseVal (← newExc (.cls "KeyError") [k]) : RM Val) rt'') ∧
+  (∀ hv rt' d' i0 e0 c1 rt1 d1 i1 e1 c2 rt2, fr = false →
+    om.hash ctx k rt = .ok hv rt' → rt'.heap[a]? = some (.dict d') →
+    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k →
+    (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt' = .ok c1 rt1 →
+    rt1.heap[a]? = some (.dict d1) → (∀ e ∈ d1.entries, e.stamp ≠ e0.stamp) →
+    d1.entries[i1]? = some e1 → e1.hash = hv → e1.key = e0.key → dictSlotOf d1 e1 = some i1 →
+    (∀ (j : Nat) (e : DictEntry), d1.entries[j]? = some e → e.hash = hv → j = i1) →
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt1 = .ok c2 rt2 →
+    rt2.heap[a]? = some (.dict d1) →
+    dictSubscript om ctx (.ref a) k rt =
+      if c2 then .ok e1.value rt2 else (do raiseVal (← newExc (.cls "KeyError") [k]) : RM Val) rt2)
 
 theorem dictSubscriptBody_proven : DictSubscriptBody := by
   intro om ctx a k fr d rt ha
   have hs := storage_any fr d a rt ha
   refine ⟨fun ev rt' m q rt'' hh ht hstr hq => ?_, fun ev rt' t hh ht hne => ?_,
     fun hv rt' d' hh ha' hno => ?_, fun hv rt' d' i0 e0 hh ha' h0 he hk hidx hpre => ?_,
-    fun hv rt' d' i0 e0 err rt'' hh ha' h0 he hk hpre hc => ?_⟩
+    fun hv rt' d' i0 e0 err rt'' hh ha' h0 he hk hpre hc => ?_,
+    fun hv rt' d' i0 e0 rt'' hh ha' h0 he hk hidx hpre hc ha'' => ?_,
+    fun hv rt' d' i0 e0 rt'' hh ha' h0 he hk hidx hpre hpost hc ha'' => ?_,
+    fun hv rt' d' i0 e0 c1 rt1 d1 i1 e1 c2 rt2 hfr hh ha' h0 he hk hpre hc1 ha1 hgone h1 he1 hk1 hidx1 huniq
+      hc2 ha2 => ?_⟩
   · unfold dictSubscript; rw [bind_ok' hs]
     exact hashFor_typeError om ctx _ k _ rt rt' rt'' ev m q hh ht hstr hq
   · unfold dictSubscript; rw [bind_ok' hs]
     exact hashFor_other om ctx _ k _ rt rt' ev t hh ht hne
+  rotate_left 5
+  · -- the delete-and-re-add restart, on a dict
+    subst hfr
+    have ha'f : rt'.heap[a]? = some (anyDictObj false d') := by simpa [anyDictObj] using ha'
+    unfold dictSubscript; rw [bind_ok' hs]; simp only []
+    rw [hashFor_ok om ctx _ k _ rt rt' hv hh]
+    unfold dictSubscriptKnownHash
+    rw [bind_ok' (storage_any false d' a rt' ha'f)]
+    simp only []
+    have L5 := (lookup_cases om ctx a false d' k hv rt' ha'f).2.2.2.2 i0 e0 c1 rt1 d1 i1 e1 c2 rt2 rfl
+      h0 he hk hpre hc1 ha1 hgone h1 he1 hk1 hidx1 huniq hc2 ha2
+    cases c2
+    · simp only [Bool.false_eq_true, ↓reduceIte] at L5 ⊢
+      rw [bind_ok' L5]; dsimp only
+      rw [bind_ok' (exact_any false d1 a rt2 (by simpa [anyDictObj] using ha2))]
+      simp
+    · simp only [↓reduceIte] at L5 ⊢
+      rw [bind_ok' L5]
+      simp [pure, EStateM.pure]
   all_goals
     unfold dictSubscript; rw [bind_ok' hs]; simp only []
     rw [hashFor_ok om ctx _ k _ rt rt' hv hh]
@@ -487,12 +665,18 @@ theorem dictSubscriptBody_proven : DictSubscriptBody := by
     simp
   · rw [bind_ok' (L.2.1 i0 e0 h0 he hk hidx hpre)]
     simp [pure, EStateM.pure]
-  · rw [bind_err' (L.2.2 i0 e0 err rt'' h0 he hk hpre hc)]
+  · rw [bind_err' (L.2.2.1 i0 e0 err rt'' h0 he hk hpre hc)]
+  · rw [bind_ok' (L.2.2.2.1 i0 e0 true rt'' h0 he hk hidx hpre hc ha'' (fun h => nomatch h))]
+    simp [pure, EStateM.pure]
+  · rw [bind_ok' (L.2.2.2.1 i0 e0 false rt'' h0 he hk hidx hpre hc ha'' (fun _ => hpost))]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [bind_ok' (exact_any fr d' a rt'' ha'')]
+    simp
 
 /-- `_PyDict_SubscriptKnownHash` on an instance of a subclass of dict (`fr = false`) or frozendict
 (`fr = true`) whose storage is at `b`: the message of a failed `hash()` names a frozendict for a
 frozendict subclass (`PyFrozenDict_Check`); a found key answers its value; a missing key looks up
-`__missing__` on the type (`_PyObject_LookupSpecial`, `:3768-3769`) and returns its call with the key
+`__missing__` on the type (`_PyObject_LookupSpecial`, `:3769-3770`) and returns its call with the key
 (a method found unbound gets `self` first), propagates the lookup's error, and without one raises
 `KeyError(key)`. -/
 def DictSubscriptSubclass : Prop := ∀ (om : ObjModel) (ctx : Ctx) (a b : Addr) (k : Val) (i : InstObj)
@@ -503,8 +687,7 @@ def DictSubscriptSubclass : Prop := ∀ (om : ObjModel) (ctx : Ctx) (a b : Addr)
     dictSubscript om ctx (.ref a) k rt = (typeError s!"cannot use '{q}' as a {keyWord fr} ({m})" : RM Val) rt'') ∧
   (∀ hv rt' d', om.hash ctx k rt = .ok hv rt' → rt'.heap[a]? = some (.inst i) →
     rt'.heap[b]? = some (anyDictObj fr d') →
-    ((∀ i0 e0, d'.entries[i0]? = some e0 → e0.hash = hv → e0.key = k →
-      d'.entries.findIdx? (fun (e' : DictEntry) => e'.key == k) = some i0 →
+    ((∀ i0 e0, d'.entries[i0]? = some e0 → e0.hash = hv → e0.key = k → dictSlotOf d' e0 = some i0 →
       (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
       dictSubscript om ctx (.ref a) k rt = .ok e0.value rt') ∧
     ((∀ (j : Nat) (e : DictEntry), d'.entries[j]? = some e → e.hash ≠ hv) →
@@ -766,7 +949,7 @@ theorem storage_at {rt : Rt} {a b : Addr} {fr : Bool} {d : DictObj} (h : DictAt 
 /-- The runtime after `insertdict` appended `key: value` with hash `hv` to the dict `d` at `b`: a new
 keys version. -/
 def dictAppended (rt : Rt) (b : Addr) (d : DictObj) (hv : Int) (k v : Val) : Rt :=
-  { rt with nextVersion := rt.nextVersion + 1, heap := rt.heap.setIfInBounds b (.dict { entries := d.entries.push { hash := hv, key := k, value := v }, version := rt.nextVersion }) }
+  { rt with nextVersion := rt.nextVersion + 1, heap := rt.heap.setIfInBounds b (.dict { entries := d.entries.push { hash := hv, key := k, value := v, stamp := rt.nextVersion }, version := rt.nextVersion }) }
 
 /-- The runtime after `insertdict` replaced the value of entry `i0` of the dict `d` at `b` by `v`. -/
 def dictReplaced (rt : Rt) (b : Addr) (d : DictObj) (i0 : Nat) (v : Val) : Rt :=
@@ -775,10 +958,16 @@ def dictReplaced (rt : Rt) (b : Addr) (d : DictObj) (i0 : Nat) (v : Val) : Rt :=
 /-- `_PyDict_SetItem_Take2(self, key, value)` (`Objects/dictobject.c:2748-2770`) on a dict or an
 instance of a dict subclass, for every object model: `hash(key)` first; an exact `TypeError` from it
 becomes `TypeError("cannot use '<qualname>' as a dict key (<str(e)>)")` and any other exception is
-re-raised; then `insertdict` on the storage as `hash()` left it: with no entry of that hash a new entry
-is appended and the keys version changes; when the first entry with the hash holds the key itself its
-value is replaced in place and nothing else changes; when it holds another key, `stored == key` is
-asked, stored key on the left, and its error is the result with nothing stored. -/
+re-raised; then `insertdict` (`:2000-2049`) on the storage as `hash()` left it: with no entry of that
+hash a new entry is appended and the keys version changes; when the first entry with the hash holds
+the key itself its value is replaced in place and nothing else changes. When it holds another key,
+`stored == key` (stored key on the left, then its truth) decides: an error of either is the result
+with nothing stored; with the dict left as it was, true replaces that entry's value and keeps the
+stored key (`replace_value`: `d[True] = v` over `{1: x}` keeps the key `1`), and false, with no later
+entry of the hash, appends `key: value`. When the comparison deletes the stored key and inserts it
+again, the lookup restarts (`compare_generic`, `:1198-1203`) and the second comparison alone decides
+between replacing the value of the re-inserted entry and appending. Hypotheses on stamps as in
+`DictSubscriptBody`. -/
 def DictStoreBody : Prop := ∀ (om : ObjModel) (ctx : Ctx) (a b : Addr) (k v : Val) (d : DictObj) (rt : Rt),
   DictAt rt a b false d →
   (∀ ev rt' m q rt'', om.hash ctx k rt = .error (.exc ev) rt' → typeOf ev rt' = .ok (.cls "TypeError") rt' →
@@ -790,23 +979,47 @@ def DictStoreBody : Prop := ∀ (om : ObjModel) (ctx : Ctx) (a b : Addr) (k v : 
     (∀ (j : Nat) (e : DictEntry), d'.entries[j]? = some e → e.hash ≠ hv) →
     dictSetItemTake2 om ctx (.ref a) k v rt = .ok () (dictAppended rt' b d' hv k v)) ∧
   (∀ hv rt' d' i0 e0, om.hash ctx k rt = .ok hv rt' → rt'.heap[b]? = some (.dict d') →
-    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key = k →
-    d'.entries.findIdx? (fun (e' : DictEntry) => e'.key == k) = some i0 →
+    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key = k → dictSlotOf d' e0 = some i0 →
     (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
     dictSetItemTake2 om ctx (.ref a) k v rt = .ok () (dictReplaced rt' b d' i0 v)) ∧
   (∀ hv rt' d' i0 e0 err rt'', om.hash ctx k rt = .ok hv rt' → rt'.heap[b]? = some (.dict d') →
     d'.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k →
     (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
-    om.richCompare ctx e0.key k 2 rt' = .error err rt'' →
-    dictSetItemTake2 om ctx (.ref a) k v rt = .error err rt'')
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt' = .error err rt'' →
+    dictSetItemTake2 om ctx (.ref a) k v rt = .error err rt'') ∧
+  (∀ hv rt' d' i0 e0 rt'', om.hash ctx k rt = .ok hv rt' → rt'.heap[b]? = some (.dict d') →
+    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k → dictSlotOf d' e0 = some i0 →
+    (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt' = .ok true rt'' → rt''.heap[b]? = some (.dict d') →
+    dictSetItemTake2 om ctx (.ref a) k v rt = .ok () (dictReplaced rt'' b d' i0 v)) ∧
+  (∀ hv rt' d' i0 e0 rt'', om.hash ctx k rt = .ok hv rt' → rt'.heap[b]? = some (.dict d') →
+    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k → dictSlotOf d' e0 = some i0 →
+    (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
+    (∀ (j : Nat) (e : DictEntry), i0 < j → d'.entries[j]? = some e → e.hash ≠ hv) →
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt' = .ok false rt'' → rt''.heap[b]? = some (.dict d') →
+    dictSetItemTake2 om ctx (.ref a) k v rt = .ok () (dictAppended rt'' b d' hv k v)) ∧
+  (∀ hv rt' d' i0 e0 c1 rt1 d1 i1 e1 c2 rt2, om.hash ctx k rt = .ok hv rt' → rt'.heap[b]? = some (.dict d') →
+    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k →
+    (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt' = .ok c1 rt1 → rt1.heap[b]? = some (.dict d1) → (∀ e ∈ d1.entries, e.stamp ≠ e0.stamp) →
+    d1.entries[i1]? = some e1 → e1.hash = hv → e1.key = e0.key → dictSlotOf d1 e1 = some i1 →
+    (∀ (j : Nat) (e : DictEntry), d1.entries[j]? = some e → e.hash = hv → j = i1) →
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt1 = .ok c2 rt2 → rt2.heap[b]? = some (.dict d1) →
+    dictSetItemTake2 om ctx (.ref a) k v rt =
+      .ok () (if c2 then dictReplaced rt2 b d1 i1 v else dictAppended rt2 b d1 hv k v))
 
 theorem dictStoreBody_proven : DictStoreBody := by
   intro om ctx a b k v d rt hat
   have hs := storage_at hat
   have hrf : 0 < dictRestartFuel := by unfold dictRestartFuel; omega
+  have hf1 : dictRestartFuel = (dictRestartFuel - 1) + 1 := rfl
   refine ⟨fun ev rt' m q rt'' hh ht hstr hq => ?_, fun ev rt' t hh ht hne => ?_,
     fun hv rt' d' hh hd' hno => ?_, fun hv rt' d' i0 e0 hh hd' h0 he hk hidx hpre => ?_,
-    fun hv rt' d' i0 e0 err rt'' hh hd' h0 he hk hpre hc => ?_⟩
+    fun hv rt' d' i0 e0 err rt'' hh hd' h0 he hk hpre hc => ?_,
+    fun hv rt' d' i0 e0 rt'' hh hd' h0 he hk hidx hpre hc hd'' => ?_,
+    fun hv rt' d' i0 e0 rt'' hh hd' h0 he hk hidx hpre hpost hc hd'' => ?_,
+    fun hv rt' d' i0 e0 c1 rt1 d1 i1 e1 c2 rt2 hh hd' h0 he hk hpre hc1 hd1 hgone h1 he1 hk1 hidx1 huniq hc2
+      hd2 => ?_⟩
   · unfold dictSetItemTake2; rw [bind_ok' hs]; dsimp only
     exact hashFor_typeError om ctx _ k _ rt rt' rt'' ev m q hh ht hstr hq
   · unfold dictSetItemTake2; rw [bind_ok' hs]; dsimp only
@@ -819,20 +1032,43 @@ theorem dictStoreBody_proven : DictStoreBody := by
   · rw [bind_ok' (findLive_miss (fun k' => eqBool om ctx k' k) (.ref b) hv d' rt' hg hno _ hrf), bind_ok' hg]
     simp [dictInsertAt, freshVersion, putDict, setObj, bind, EStateM.bind, pure, EStateM.pure, dictAppended]
   · subst hk
-    rw [bind_ok' ((findLive_at (fun k' => eqBool om ctx k' e0.key) (.ref b) hv d' rt' hg i0 e0 h0 he hpre _ hrf).1
-      rt' (eqBool_self om ctx e0.key rt') hg hidx), bind_ok' hg]
+    have L := findLive_at (fun k' => eqBool om ctx k' e0.key) (.ref b) hv d' rt' hg i0 e0 h0 he hpre
+      (dictRestartFuel - 1)
+    rw [← hf1] at L
+    rw [bind_ok' (L.1 rt' (eqBool_self om ctx e0.key rt') hg hidx), bind_ok' hg]
     simp [dictInsertAt, putDict, setObj, dictReplaced]
-  · have hq : eqBool om ctx e0.key k rt' = .error err rt'' := by
-      rw [eqBool_ne om ctx _ _ rt' hk]; simp [bind, EStateM.bind, hc]
-    rw [bind_err' ((findLive_at (fun k' => eqBool om ctx k' k) (.ref b) hv d' rt' hg i0 e0 h0 he hpre _ hrf).2
-      err rt'' hq)]
+  · rw [bind_err' ((live_cases om ctx b d' k hv rt' hd' i0 e0 h0 he hk hpre).2.1 err rt'' hc)]
+  · have hg'' := getDict_ref d' rt'' hd''
+    have := (live_cases om ctx b d' k hv rt' hd' i0 e0 h0 he hk hpre).1 true rt'' hidx hc hd'' (fun h => nomatch h)
+    simp only [↓reduceIte] at this
+    rw [bind_ok' this, bind_ok' hg'']
+    simp [dictInsertAt, putDict, setObj, dictReplaced]
+  · have hg'' := getDict_ref d' rt'' hd''
+    have := (live_cases om ctx b d' k hv rt' hd' i0 e0 h0 he hk hpre).1 false rt'' hidx hc hd'' (fun _ => hpost)
+    simp only [Bool.false_eq_true, ↓reduceIte] at this
+    rw [bind_ok' this, bind_ok' hg'']
+    simp [dictInsertAt, freshVersion, putDict, setObj, bind, EStateM.bind, pure, EStateM.pure, dictAppended]
+  · have hg2 := getDict_ref d1 rt2 hd2
+    have := (live_cases om ctx b d' k hv rt' hd' i0 e0 h0 he hk hpre).2.2 c1 rt1 d1 i1 e1 c2 rt2 hc1 hd1 hgone
+      h1 he1 hk1 hidx1 huniq hc2 hd2
+    cases c2
+    · simp only [Bool.false_eq_true, ↓reduceIte] at this ⊢
+      rw [bind_ok' this, bind_ok' hg2]
+      simp [dictInsertAt, freshVersion, putDict, setObj, bind, EStateM.bind, pure, EStateM.pure, dictAppended]
+    · simp only [↓reduceIte] at this ⊢
+      rw [bind_ok' this, bind_ok' hg2]
+      simp [dictInsertAt, putDict, setObj, dictReplaced]
 
 /-- `PyDict_Contains` (`dict_contains`, `Objects/dictobject.c:5235-5256`, with
 `_PyDict_Contains_KnownHash`, `:5271-5291`) on a dict, frozendict or instance of a subclass of either,
 for every object model: `hash(key)` first, its exact `TypeError` reformatted naming a dict or
 frozendict key and any other exception re-raised; then the lookup in the storage as `hash()` left
-it: false with no entry of that hash, true when the first entry with the hash holds the key itself,
-and the error of `stored == key` (stored key on the left) when it holds another. -/
+it: false with no entry of that hash, true when the first entry with the hash holds the key itself.
+When it holds another key, `stored == key` (stored key on the left, then its truth) decides: an
+error of either is the result; with the dict left as it was, true answers true (`True in {1: x}`)
+and false, with no later entry of the hash, answers false. On a dict, when the comparison deletes
+the stored key and inserts it again, the lookup restarts (`compare_generic`, `:1198-1203`) and the
+answer is the second comparison's. Hypotheses on stamps as in `DictSubscriptBody`. -/
 def DictContainsBody : Prop := ∀ (om : ObjModel) (ctx : Ctx) (a b : Addr) (k : Val) (fr : Bool) (d : DictObj)
     (rt : Rt), DictAt rt a b fr d →
   (∀ ev rt' m q rt'', om.hash ctx k rt = .error (.exc ev) rt' → typeOf ev rt' = .ok (.cls "TypeError") rt' →
@@ -844,33 +1080,68 @@ def DictContainsBody : Prop := ∀ (om : ObjModel) (ctx : Ctx) (a b : Addr) (k :
     (∀ (j : Nat) (e : DictEntry), d'.entries[j]? = some e → e.hash ≠ hv) →
     anyDictContains om ctx (.ref a) k rt = .ok false rt') ∧
   (∀ hv rt' d' i0 e0, om.hash ctx k rt = .ok hv rt' → rt'.heap[b]? = some (anyDictObj fr d') →
-    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key = k →
-    d'.entries.findIdx? (fun (e' : DictEntry) => e'.key == k) = some i0 →
+    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key = k → dictSlotOf d' e0 = some i0 →
     (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
     anyDictContains om ctx (.ref a) k rt = .ok true rt') ∧
   (∀ hv rt' d' i0 e0 err rt'', om.hash ctx k rt = .ok hv rt' → rt'.heap[b]? = some (anyDictObj fr d') →
     d'.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k →
     (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
-    om.richCompare ctx e0.key k 2 rt' = .error err rt'' →
-    anyDictContains om ctx (.ref a) k rt = .error err rt'')
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt' = .error err rt'' →
+    anyDictContains om ctx (.ref a) k rt = .error err rt'') ∧
+  (∀ hv rt' d' i0 e0 rt'', om.hash ctx k rt = .ok hv rt' → rt'.heap[b]? = some (anyDictObj fr d') →
+    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k → dictSlotOf d' e0 = some i0 →
+    (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt' = .ok true rt'' → rt''.heap[b]? = some (anyDictObj fr d') →
+    anyDictContains om ctx (.ref a) k rt = .ok true rt'') ∧
+  (∀ hv rt' d' i0 e0 rt'', om.hash ctx k rt = .ok hv rt' → rt'.heap[b]? = some (anyDictObj fr d') →
+    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k → dictSlotOf d' e0 = some i0 →
+    (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
+    (∀ (j : Nat) (e : DictEntry), i0 < j → d'.entries[j]? = some e → e.hash ≠ hv) →
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt' = .ok false rt'' → rt''.heap[b]? = some (anyDictObj fr d') →
+    anyDictContains om ctx (.ref a) k rt = .ok false rt'') ∧
+  (∀ hv rt' d' i0 e0 c1 rt1 d1 i1 e1 c2 rt2, fr = false →
+    om.hash ctx k rt = .ok hv rt' → rt'.heap[b]? = some (.dict d') →
+    d'.entries[i0]? = some e0 → e0.hash = hv → e0.key ≠ k →
+    (∀ (j : Nat) (e : DictEntry), j < i0 → d'.entries[j]? = some e → e.hash ≠ hv) →
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt' = .ok c1 rt1 → rt1.heap[b]? = some (.dict d1) → (∀ e ∈ d1.entries, e.stamp ≠ e0.stamp) →
+    d1.entries[i1]? = some e1 → e1.hash = hv → e1.key = e0.key → dictSlotOf d1 e1 = some i1 →
+    (∀ (j : Nat) (e : DictEntry), d1.entries[j]? = some e → e.hash = hv → j = i1) →
+    (do om.isTrue ctx (← om.richCompare ctx e0.key k 2) : RM Bool) rt1 = .ok c2 rt2 → rt2.heap[b]? = some (.dict d1) →
+    anyDictContains om ctx (.ref a) k rt = .ok c2 rt2)
 
 theorem dictContainsBody_proven : DictContainsBody := by
   intro om ctx a b k fr d rt hat
   have hs := storage_at hat
   refine ⟨fun ev rt' m q rt'' hh ht hstr hq => ?_, fun ev rt' t hh ht hne => ?_,
     fun hv rt' d' hh hd' hno => ?_, fun hv rt' d' i0 e0 hh hd' h0 he hk hidx hpre => ?_,
-    fun hv rt' d' i0 e0 err rt'' hh hd' h0 he hk hpre hc => ?_⟩
+    fun hv rt' d' i0 e0 err rt'' hh hd' h0 he hk hpre hc => ?_,
+    fun hv rt' d' i0 e0 rt'' hh hd' h0 he hk hidx hpre hc hd'' => ?_,
+    fun hv rt' d' i0 e0 rt'' hh hd' h0 he hk hidx hpre hpost hc hd'' => ?_,
+    fun hv rt' d' i0 e0 c1 rt1 d1 i1 e1 c2 rt2 hfr hh hd' h0 he hk hpre hc1 hd1 hgone h1 he1 hk1 hidx1 huniq
+      hc2 hd2 => ?_⟩
   · unfold anyDictContains; rw [bind_ok' hs]; dsimp only
     exact hashFor_typeError om ctx _ k _ rt rt' rt'' ev m q hh ht hstr hq
   · unfold anyDictContains; rw [bind_ok' hs]; dsimp only
     exact hashFor_other om ctx _ k _ rt rt' ev t hh ht hne
+  rotate_left 5
+  · subst hfr
+    unfold anyDictContains; rw [bind_ok' hs]; simp only []
+    rw [hashFor_ok om ctx _ k _ rt rt' hv hh]
+    have L := lookup_cases om ctx b false d' k hv rt' (by simpa [anyDictObj] using hd')
+    rw [bind_ok' (L.2.2.2.2 i0 e0 c1 rt1 d1 i1 e1 c2 rt2 rfl h0 he hk hpre hc1 hd1 hgone h1 he1 hk1 hidx1
+      huniq hc2 hd2)]
+    cases c2 <;> simp [pure, EStateM.pure]
   all_goals
     unfold anyDictContains; rw [bind_ok' hs]; simp only []
     rw [hashFor_ok om ctx _ k _ rt rt' hv hh]
     have L := lookup_cases om ctx b fr d' k hv rt' hd'
   · rw [bind_ok' (L.1 hno)]; simp [pure, EStateM.pure]
   · rw [bind_ok' (L.2.1 i0 e0 h0 he hk hidx hpre)]; simp [pure, EStateM.pure]
-  · rw [bind_err' (L.2.2 i0 e0 err rt'' h0 he hk hpre hc)]
+  · rw [bind_err' (L.2.2.1 i0 e0 err rt'' h0 he hk hpre hc)]
+  · rw [bind_ok' (L.2.2.2.1 i0 e0 true rt'' h0 he hk hidx hpre hc hd'' (fun h => nomatch h))]
+    simp [pure, EStateM.pure]
+  · rw [bind_ok' (L.2.2.2.1 i0 e0 false rt'' h0 he hk hidx hpre hc hd'' (fun _ => hpost))]
+    simp [pure, EStateM.pure]
 
 /-! ## `_PySet_Contains` -/
 

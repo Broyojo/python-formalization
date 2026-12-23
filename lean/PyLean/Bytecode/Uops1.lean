@@ -942,8 +942,9 @@ def anyDictStorage (v : Val) : RM (Val × Bool) := do
   | _ => fault "not a dict"
 
 /-- `_Py_dict_lookup(mp, key, hash, &value)` with `compare_generic` (`Objects/dictobject.c:1182-1207`,
-`:1328-1384`), the value or `none` (`DKIX_EMPTY`): on a dict the live lookup (`dictLookupKnown`,
-which re-reads the dict after each comparison and restarts when the entry it compared went away); on
+`:1328-1391`, reached through `_Py_dict_lookup_threadsafe`, `:1725-1731` on the GIL build), the value or `none` (`DKIX_EMPTY`): on a dict the live lookup (`dictLookupKnown`,
+which re-reads the dict after each comparison and restarts when the slot it compared no longer holds
+that key, deleted or deleted and inserted again); on
 a frozendict, which no code can change, one pass over its entries with the same comparison, stored
 key first. -/
 def anyDictLookup (om : ObjModel) (ctx : Ctx) (st : Val) (frozen : Bool) (key : Val) (h : Int) : RM (Option Val) := do
@@ -962,9 +963,9 @@ def anyDictLookup (om : ObjModel) (ctx : Ctx) (st : Val) (frozen : Bool) (key : 
 /-- `_PyDict_SubscriptKnownHash` (`Objects/dictobject.c:3755-3783`): the lookup, whose error is the
 result (`:3763-3764`); a found value is the result (`:3782`); a missing key on anything but an exact
 dict or frozendict (`!PyAnyDict_CheckExact`, `:3766`) looks up `__missing__` on the type
-(`_PyObject_LookupSpecial`, `:3768-3769`, the object model's `lookupSpecial`, which binds a
-descriptor and whose error propagates, `:3775-3776`) and returns its call with the key
-(`:3770-3773`; a method found unbound gets `self` first, the same call as the bound method C makes);
+(`_PyObject_LookupSpecial`, `:3769-3770`, the object model's `lookupSpecial`, which binds a
+descriptor and whose error propagates, `:3776-3777`) and returns its call with the key
+(`:3771-3774`; a method found unbound gets `self` first, the same call as the bound method C makes);
 otherwise `KeyError(key)` (`_PyErr_SetKeyError`, `:3779`, the key as the single argument whatever it
 is, a tuple included). -/
 def dictSubscriptKnownHash (om : ObjModel) (ctx : Ctx) (self key : Val) (h : Int) : RM Val := do
@@ -980,7 +981,7 @@ def dictSubscriptKnownHash (om : ObjModel) (ctx : Ctx) (self key : Val) (h : Int
 
 /-- `_PyDict_Subscript` (`Objects/dictobject.c:3785-3794`): `_PyObject_HashFast(key)`; a failure goes
 through `dict_unhashable_type(self, key)` (`:3789-3791`), whose message names a frozendict for a
-frozendict or an instance of a subclass of one (`PyFrozenDict_Check`, `:2451-2456`); then
+frozendict or an instance of a subclass of one (`PyFrozenDict_Check`, `:2452-2457`); then
 `_PyDict_SubscriptKnownHash`. -/
 def dictSubscript (om : ObjModel) (ctx : Ctx) (self key : Val) : RM Val := do
   let (_, frozen) ← anyDictStorage self
@@ -1215,7 +1216,7 @@ def _STORE_SUBSCR_LIST_INT : M Unit := stk 3 0 fun
 def STORE_SUBSCR_LIST_INT : M Unit := do _GUARD_TOS_INT; _GUARD_NOS_LIST; _STORE_SUBSCR_LIST_INT
 /-- `setitem_take2_lock_held_known_hash` (`Objects/dictobject.c:2733-2746`), the body of
 `_PyDict_SetItem_Take2_KnownHash` (`:2772-2780`, the critical section is the GIL build's no-op):
-`insert_to_emptydict` (`:2742-2744`) or `insertdict` (`:2745-2746`), which is the live lookup and
+`insert_to_emptydict` (`:2741-2743`) or `insertdict` (`:2745-2746`), which is the live lookup and
 then the value replaced, or a new entry appended, in the dict the lookup left (`dictInsertAt`). The
 lookup of an empty dict compares nothing, so the two are one path. `st` is the dict storage. -/
 def dictInsertKnown (om : ObjModel) (ctx : Ctx) (st key v : Val) (h : Int) : RM Unit := do

@@ -683,8 +683,8 @@ def anyDictContains (om : ObjModel) (ctx : Ctx) (op key : Val) : RM Bool := do
   let (st, frozen) ← anyDictStorage op
   let h ← hashFor om ctx (if frozen then "frozendict key" else "dict key") key
   return (← anyDictLookup om ctx st frozen key h).isSome
-/-- `:3399-3413`: `PyDict_Contains(right, left)` (`:3406`); `ERROR_NO_POP` on failure (`:3407-3409`);
-otherwise `b = res ^ oparg` with both operands above it. -/
+/-- `:3399-3413`: `PyDict_Contains(right, left)` (`:3405`); `ERROR_NO_POP` on failure (`:3406-3408`);
+otherwise `b = res ^ oparg` (`:3409`) with both operands above it. -/
 def _CONTAINS_OP_DICT (e : Env) : M Unit := stkK 2 3 fun
   | [l, r] => do
     let res ← (anyDictContains e.om e.ctx r l : RM Bool)

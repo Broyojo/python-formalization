@@ -157,7 +157,7 @@ def lookupStr (d : DictObj) (name : String) : Option Val :=
 def storeStr (d : DictObj) (name : String) (v : Val) (ver : Nat) : DictObj :=
   match findStr d.entries name (hashStr name) d.entries.size 0 with
   | some i => { d with entries := d.entries.modify i fun e => { e with value := v } }
-  | none => { entries := d.entries.push { hash := hashStr name, key := .str name, value := v }, version := ver }
+  | none => { entries := d.entries.push { hash := hashStr name, key := .str name, value := v, stamp := ver }, version := ver }
 
 /-- What is stored under a name is what a lookup returns, and every other name keeps its value. -/
 theorem lookup_store (d : DictObj) (name name' : String) (v : Val) (ver : Nat) :

@@ -171,6 +171,14 @@ structure DictEntry where
   hash : Int
   key : Val
   value : Val
+  /-- Which `PyDictKeyEntry` slot this is. C never moves an entry: a deletion clears its slot in place
+  (`delitem_common`, `STORE_KEY(ep, NULL)`, `Objects/dictobject.c:2908`, `:2914`) and an insertion
+  takes a new slot at the end, so deleting a key and inserting it again gives it a different slot. The
+  model's array closes up on a deletion, so a slot is named by this stamp instead: every append
+  (`dictInsertAt`) takes a fresh one from `freshVersion` (never 0, `Rt.nextVersion` starts at 1), and
+  replacing a value keeps it. `compare_generic`'s `ep->me_key == startkey` (`:1198`) is "the entry
+  with this stamp still holds this key" (`dictProbeLive`). -/
+  stamp : Nat := 0
   deriving Inhabited
 
 structure DictObj where

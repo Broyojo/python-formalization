@@ -45,26 +45,37 @@ def putDict (v : Val) (d : DictObj) : RM Unit :=
   | .ref a => setObj a (.dict d)
   | _ => fault "expected a dict"
 
-/-- One pass of `do_lookup` with `compare_generic` (`Objects/dictobject.c:1182-1207`), over the
-entries in order from `i`, reading the dict afresh at each step. After a stored key with the
-same hash is compared by `PyObject_RichCompareBool(startkey, key, Py_EQ)` (which may run Python
-code), C checks `dk == mp->ma_keys && ep->me_key == startkey` (:1198): the entry the comparison
-started from must still hold that key, else the pass gives `none`, a restart (`DKIX_KEY_CHANGED`,
-:1201-1203). Entries never move in C (a deleted one is cleared in place, a new one is appended),
-while the model's entry array closes up on a deletion, so the entry is found again by its key:
-absent means it was deleted (restart); present at `j`, a true comparison is `j` and a false one goes
-on after `j`, as C goes on to the next slot. Scope: entries with one hash are met in insertion
-order, which is C's probe order until a key is deleted and another inserted (on the GIL build
-`find_empty_slot`, :1832-1859, reuses the deleted key's index slot, which is earlier in the probe
-sequence) or while the perturbed probe sequence meets one index slot twice (a large hash, before
-`perturb` has shifted to zero, can bring the same entry back and compare it again); the model has
-no `ma_keys` identity, so a resize during the comparison (which rebuilds the keys and restarts in C)
-does not restart here; and a key's identity match under a hash that changed since it was stored
-(`ep->me_key == key`, :1187) is not modelled.
+/-- The re-check `compare_generic` makes after a comparison (`Objects/dictobject.c:1198`):
+`ep->me_key == startkey`, i.e. the slot `e` named still holds the key compared. In the model a slot
+is its stamp (`DictEntry.stamp`), so this is the position of the entry with `e`'s stamp and key in
+the dict as the comparison left it, `none` when that entry was deleted (`delitem_common` clears the
+slot, `:2914`; deleting the key and inserting it again gives a new slot, so a new stamp). -/
+def dictSlotOf (d : DictObj) (e : DictEntry) : Option Nat :=
+  d.entries.findIdx? (fun e' => e'.stamp == e.stamp && e'.key == e.key)
+
+/-- One pass of `do_lookup` (`Objects/dictobject.c:1081-1123`) with `compare_generic`
+(`:1182-1207`), over the entries in order from `i`, reading the dict afresh at each step. A stored
+key with the same hash is compared by `PyObject_RichCompareBool(startkey, key, Py_EQ)` (`:1193`,
+stored key on the left; the caller's `eq`, which may run Python code); its error is the result
+(`:1195-1197`). Then C checks `dk == mp->ma_keys && ep->me_key == startkey` (`:1198`): when the slot
+the comparison started from no longer holds that key (`dictSlotOf` is `none`) the pass gives `none`
+whatever the comparison answered, which is `DKIX_KEY_CHANGED` (`:1201-1203`), and the caller restarts
+from the top (`goto start`, `:1361`, `:1380`). Otherwise a true comparison answers the slot's
+position `j` and a false one goes on after it, as C goes on to the next probe slot (entries never
+move in C; the model's array closes up on a deletion of another key, so the position is found again
+from the stamp).
+Scope: entries with one hash are met in insertion order, which is C's probe order until a key is
+deleted and another inserted (on the GIL build `find_empty_slot`, :1832-1859, reuses the deleted
+key's index slot, which is earlier in the probe sequence) or while the perturbed probe sequence meets
+one index slot twice (a large hash, before `perturb` has shifted to zero, can bring the same entry
+back and compare it again); the model has no `ma_keys` identity, so a resize during the comparison
+(which rebuilds the keys and restarts in C) does not restart here unless it also deleted the entry
+(`dict.clear()` empties the dict, so it does); and a key's identity match under a hash that changed
+since it was stored (`ep->me_key == key`, :1187) is not modelled.
 `n` is fuel for the entries still to visit, which an insertion during a comparison can add to; it
-running out is a model fault, never a Python outcome. -/
+running out is model fuel, never a Python outcome. -/
 def dictProbeLive (eq : Val → RM Bool) (dv : Val) (h : Int) : Nat → Nat → RM (Option (Option Nat))
-  | 0, _ => fault "dict probe out of fuel"
+  | 0, _ => throw .fuel
   | n + 1, i => do
     let d ← getDict dv
     match d.entries[i]? with
@@ -73,7 +84,7 @@ def dictProbeLive (eq : Val → RM Bool) (dv : Val) (h : Int) : Nat → Nat → 
       if e.hash == h then
         let c ← eq e.key
         let d' ← getDict dv
-        match d'.entries.findIdx? (fun e' => e'.key == e.key) with
+        match dictSlotOf d' e with
         | some j => if c then pure (some (some j)) else dictProbeLive eq dv h n (j + 1)
         | none => pure none
       else dictProbeLive eq dv h n (i + 1)
@@ -82,10 +93,13 @@ def dictProbeLive (eq : Val → RM Bool) (dv : Val) (h : Int) : Nat → Nat → 
 comparisons during the pass. -/
 def dictProbeFuel : Nat := 100000
 
-/-- `_Py_dict_lookup` (`Objects/dictobject.c:1328-1384`): passes until one ends without a
-restart (`goto start`, :1380). The restarts are bounded by fuel, which is never a Python outcome. -/
+/-- `_Py_dict_lookup` (`Objects/dictobject.c:1328-1391`), the generic branch (`:1377-1388`, and
+`unicodekeys_lookup_generic` at `:1352-1362` the same way): passes until one ends without a
+restart; a restart (`DKIX_KEY_CHANGED`, `goto start`, `:1379-1381`) begins again from the first slot
+with the dict as it now is. C has no bound on restarts (a comparison that deletes and re-inserts the
+key every time loops forever); the model bounds them by fuel, which is never a Python outcome. -/
 def dictFindLive (eq : Val → RM Bool) (dv : Val) (h : Int) : Nat → RM (Option Nat)
-  | 0 => fault "dict lookup restarted too often"
+  | 0 => throw .fuel
   | fuel + 1 => do
     match ← dictProbeLive eq dv h ((← getDict dv).entries.size + dictProbeFuel) 0 with
     | some r => pure r
@@ -109,7 +123,7 @@ def dictInsertAt (dv : Val) (d : DictObj) (idx : Option Nat) (h : Int) (k v : Va
     putDict dv { d with entries := d.entries.modify i fun e => { e with value := v } }
   | none =>
     let ver ← freshVersion
-    putDict dv { entries := d.entries.push { hash := h, key := k, value := v }, version := ver }
+    putDict dv { entries := d.entries.push { hash := h, key := k, value := v, stamp := ver }, version := ver }
 
 /-- `delitem_common`. -/
 def dictRemoveAt (dv : Val) (d : DictObj) (i : Nat) : RM Unit := do
@@ -835,7 +849,7 @@ def hashFor (what : String) (key : Val) : RM Int :=
 /-- `PyDict_GetItemRef`: `none` is "absent". The lookup is `dictFindLive` with
 `compare_generic`'s `PyObject_RichCompareBool(startkey, key, Py_EQ)` (the stored key first), and
 the value is read from the dict as the lookup left it (`_Py_dict_lookup`,
-`Objects/dictobject.c:1374-1384`). -/
+`Objects/dictobject.c:1382-1387`). -/
 def dictGet (dv key : Val) : RM (Option Val) := do
   let h ← hashFor om ctx "dict key" key
   match ← dictFindLive (fun k => eqBool om ctx k key) dv h dictRestartFuel with

@@ -1093,6 +1093,29 @@ DS_SLICE = ["None", "0", "1", "-1", "2", "-2", "3", "-3", "7", "-7", "2**63", "-
 DS_STEP = ["None", "1", "-1", "2", "-2", "3", "-3", "0", "2**63", "-(2**63)", "-(2**63)+1", "I(2)", "I(-1, L)", "I('R')", "'a'"]
 
 
+DS_EQ = ["True", "False", "'R'", "0", "1", "''", "'x'", "None"]
+
+
+def readd_case(r, call):
+    """A stored key `A` whose `__eq__` deletes it and inserts it again (`del d[A]; d[A] = v`, a new
+    slot) one or two times before answering, each answer drawn separately: CPython's lookup restarts
+    after each (`compare_generic`'s `ep->me_key == startkey` fails) and compares `A` again, so only
+    the last answer decides."""
+    n = r.randint(1, 2)
+    eqs = [r.choice(DS_EQ) for _ in range(n + 1)]
+    # the innermost act sets the last answer; each act before it re-adds the key and arms the next
+    act = f"lambda: setattr(A, 'eq', {eqs[n]})"
+    for i in range(n, 0, -1):
+        act = f"lambda: (readd(d, A, {10 + i}), setattr(A, 'act', {act}), setattr(A, 'eq', {eqs[i - 1]}))"
+    # no other key with A's hash: CPython puts the re-added key back in its old index slot, ahead of
+    # an equal-hash key inserted after it, which the model's insertion order does not (Ceval.dictProbeLive)
+    other = r.choice(["'z': 0", "K('C', 7): 3", ""])
+    pre = r.choice(["", "d['y'] = 5\n", "del d['z']\n" if other == "'z': 0" else ""])
+    return (f"def readd(d, k, v):\n    del d[k]\n    d[k] = v\n"
+            f"A = K('A', 15, None, False)\nd = {{A: 1{', ' + other if other else ''}}}\n{pre}A.act = {act}\n"
+            f"{call}\nprint(list(d.items()), A.eq)")
+
+
 def p_dictset(r):
     """The 3.15 dict, set and list-slice fast paths, each site warmed on one operand kind, then fed
     others (so `quick` deopts or takes the fast path on another kind): `d[k]` on dicts, dict
@@ -1114,6 +1137,8 @@ def p_dictset(r):
             act = r.choice(["d.pop(A)", "d.pop(B)", "d.clear()", "put(d, K('D'), 4)"])
             out.append(f"A = K('A')\nB = K('B')\nd = {{A: 1, B: 2, K('C'): 3}}\nB.act = lambda: {act}\n"
                        f"show(f, d, K('X'))\nshow(f, d, A)")
+        if r.random() < 0.5:
+            out.append(readd_case(r, "show(f, d, K('X'))"))
     elif k < 0.5:
         warm = r.choice(["{}", "MD()", "PD()", "SD()", "DD()"])
         out.append(f"def s(d, k, v):\n    d[k] = v\n    return 'ok'\nw = {warm}\nfor _ in range(3):\n    show(s, w, 'a', 1)")
@@ -1126,6 +1151,8 @@ def p_dictset(r):
             act = r.choice(["d.pop(A)", "d.pop(B)", "d.clear()", "put(d, K('D'), 4)"])
             out.append(f"A = K('A')\nB = K('B')\nd = {{A: 1, B: 2, K('C'): 3}}\nB.act = lambda: {act}\n"
                        f"show(s, d, K('X'), 9)\nshow(lambda: len(d))")
+        if r.random() < 0.5:
+            out.append(readd_case(r, "show(s, d, K('X'), 9)"))
     elif k < 0.8:
         warm = r.choice(["{1: 2}", "frozendict({1: 2})", "{1, 2}", "frozenset({1})"])
         out.append(f"def c(k, d):\n    return k in d, k not in d\nw = {warm}\nfor _ in range(3):\n    show(c, 1, w)")
@@ -1144,6 +1171,8 @@ def p_dictset(r):
                 act = "LOG.append('act')"
             out.append(f"A = K('A')\nB = K('B')\nmk = {st}\ns = mk([A, B, K('C')])\nB.act = lambda: {act}\n"
                        f"show(c, K('X'), s)\nshow(c, A, s)")
+        if r.random() < 0.5:
+            out.append(readd_case(r, "show(c, K('X'), d)"))
     else:
         out.append("def g(l, s):\n    return l[s]\nfor _ in range(3):\n    show(g, [1, 2, 3], slice(0, 2))")
         for _ in range(r.randint(2, 6)):
