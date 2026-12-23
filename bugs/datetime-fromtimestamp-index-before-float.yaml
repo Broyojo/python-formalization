@@ -21,7 +21,14 @@ likelihood: |
   Very low: needs a timestamp object that defines both __index__ and __float__ with different
   values (numpy integer scalars define both, with equal values).
 maybe_intended: |
-  Probably not deliberate; both orders are defensible, and int-like objects normally agree.
+  C's order is deliberate: gh-79888 (bpo-35707) settled on trying __index__ before __float__ in
+  pytime so that integers convert exactly (time.time-style APIs take ints exactly by design, PEP
+  564). The datetime docs only say a POSIX timestamp "such as is returned by time.time()" and do
+  not document the order, and _pydatetime never adopted it. gh-67795's PR 139273 (merged to main
+  2026-11-30, for 3.16) changes _fromtimestamp to convert non-floats exactly through
+  as_integer_ratio()/numerator, but an object without those still falls back to math.modf
+  (__float__), while C keeps PyIndex_Check first, so the mismatch survives that PR (read from the
+  PR diff). The natural place to raise it is gh-67795 itself.
 reproducer: |
   import datetime as C
   import importlib, sys
@@ -48,13 +55,17 @@ possible_fix: |
   and keep `modf` for the rest.
 reproduces:
   python3 (3.15.2): REPRODUCED
-  main (vendor/cpython-main/python.exe): REPRODUCED
+  main (vendor/cpython-main/python.exe): REPRODUCED (that build may predate PR 139273; by its diff the result is unchanged after it)
 duplicates:
   issues:
-    - {number: 67795, state: open, relation: related, reason: int timestamps converted to float in _pydatetime; does not cover objects with both __index__ and __float__}
+    - {number: 67795, state: open, relation: related, reason: "non-float timestamps converted to float in _pydatetime; PR 139273 (main) converts them exactly via as_integer_ratio/numerator but still uses __float__ for an object with only __index__ and __float__"}
+    - {number: 79888, state: closed, relation: related, reason: "bpo-35707: chose __index__ then __float__ for pytime conversions (the C side of this order); _pydatetime not discussed"}
   queries: ["gh search issues --repo python/cpython: fromtimestamp index float", "fromtimestamp __index__ __float__",
             "utcfromtimestamp __index__", "fromtimestamp __index__", "fromtimestamp overflow",
-            "bugforge-results/README.md: no fromtimestamp or __index__ entry"]
+            "bugforge-results/README.md: no fromtimestamp or __index__ entry",
+            "review: PyIndex_Check pytime", "review: ObjectToTimeval index", "review: timestamp __index__ __float__",
+            "review: time_t __index__ (found 79888)", "review: fromtimestamp _pydatetime differ",
+            "review: gh pr view/diff 139273"]
 lean:
   property: PyLean.Datetime.T12.FromtimestampObjTwins
   theorem: PyLean.Datetime.T12.fromtimestampObjTwins_refuted

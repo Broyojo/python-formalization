@@ -12,21 +12,42 @@ summary: |
   int, which is undefined behaviour. On the 3.15.2 build it wraps:
   `datetime.utcfromtimestamp(67767976233532800)` raises
   ValueError('year must be in 1..9999, not -2147483648'), naming a year the C library never
-  returned. The result is build-dependent: the main build reports 2147483648. Both are a
-  ValueError, so the observable damage is the message, but the arithmetic is UB in C (a
-  -fsanitize=signed-integer-overflow build traps here).
+  returned. The result is build-dependent (the recorded main run printed 2147483648, see
+  reproduces). Both are a ValueError, so the observable damage is the message, but the
+  arithmetic is UB in C (C11 6.5p5; a -fsanitize=signed-integer-overflow build reports it here).
+  The same int expression appears at :5601 (local(), the fold probe of fromtimestamp in local
+  time), :3302 and :3336 (date.fromtimestamp, date.today), :6788 and :6801, and in
+  Modules/timemodule.c:480 (time.gmtime/localtime's struct_time year, where a wrapped value
+  would be returned without any error); those sites are not reproduced here and need checking
+  before they are reported.
 likelihood: |
   Very low: timestamps near 6.8e16 only.
 maybe_intended: |
   No: signed overflow is never intended.
 reproducer: |
-  import datetime, warnings
+  import sys, re, warnings, datetime
   warnings.simplefilter("ignore")
+  TS = 67767976233532800
+  def true_year(days):  # proleptic Gregorian year of a day count from 1970-01-01, exact ints
+      z = days + 719468
+      era = z // 146097
+      doe = z - era * 146097
+      yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
+      doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
+      mp = (5 * doy + 2) // 153
+      return yoe + era * 400 + (1 if mp >= 10 else 0)
+  want = true_year(TS // 86400)
+  impl = "C" if "_datetime" in sys.modules else "Python"
   try:
-      datetime.datetime.utcfromtimestamp(67767976233532800)
+      r = datetime.datetime.utcfromtimestamp(TS)
+      print(impl, "returned", r, "true year", want)
+  except (OverflowError, OSError) as e:
+      print(impl, "platform refused:", type(e).__name__, e, "true year", want)
   except ValueError as e:
-      print(e)
-      if "-2147483648" in str(e):
+      m = re.search(r"not (-?[0-9]+)$", str(e))
+      got = int(m.group(1)) if m else None
+      print(impl, "ValueError:", e, "true year", want)
+      if impl == "C" and got != want:
           print("REPRODUCED datetime-tm-year-int-overflow")
 expected: |
   The year computed without overflow (`(long long)tm.tm_year + 1900`) and checked as such, or an
@@ -39,8 +60,8 @@ possible_fix: |
   Compute the year in long long (or check tm_year > INT_MAX - 1900 first) before calling
   new_datetime_ex2.
 reproduces:
-  python3 (3.15.2): REPRODUCED
-  main (vendor/cpython-main/python.exe): NOT REPRODUCED (message names 2147483648 on that build; the source line is unchanged, so the UB remains)
+  python3 (3.15.2): REPRODUCED (recorded with the earlier reproducer, which fired on "-2147483648"; the true year is 2147483648, so the corrected one fires too; re-run to confirm)
+  main (vendor/cpython-main/python.exe): NOT REPRODUCED on the recorded run (the message named 2147483648, the true year). The corrected reproducer fires on any year other than the true one and prints which implementation ran; re-run it. check_date_args prints an int with %d, which cannot show +2147483648, so that run probably did not take the C path (for example _datetime not built, falling back to _pydatetime, whose year comes from time.gmtime at timemodule.c:480). The expression is unchanged on main (Modules/_datetimemodule.c:5671), so the UB remains either way.
 duplicates:
   issues:
     - {number: 67795, state: open, relation: unrelated, reason: int-to-float conversion, not tm_year}
@@ -49,7 +70,10 @@ duplicates:
             "utcfromtimestamp huge timestamp year negative", "gmtime overflow year",
             "gmtime large timestamp negative year", "time gmtime 2147483648", "undefined behavior tm_year",
             "localtime year overflow int", "gmtime overflow", "gmtime year", "tm_year",
-            "bugforge-results/README.md: no tm_year entry"]
+            "bugforge-results/README.md: no tm_year entry",
+            "review: gmtime negative year large timestamp", "review: struct_time tm_year overflow",
+            "review: year 2147483648", "review: tm_year INT_MAX", "review: signed integer overflow datetime",
+            "review: UBSan datetime signed overflow (45962, 53739: older UB sweeps, not this line)"]
 lean:
   property: PyLean.Datetime.T12.FromtimestampYearMessage
   theorem: PyLean.Datetime.T12.fromtimestampYearMessage_refuted
