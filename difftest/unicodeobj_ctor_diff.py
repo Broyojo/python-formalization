@@ -50,6 +50,23 @@ fn:
              a.b (so %T and tp_name differ); encoding/errors values that are str, str subclass,
              None, int, with a NUL or a surrogate; tp_str of int and bytes is supplied as its
              str() (the model takes tp_str as an oracle)
+  ctor_kw    str(*args, **kw) with keyword names that are exact str (non-interned copies) or
+             instances of up to two str subclasses (C1 possibly derived from C0) whose __hash__,
+             __eq__ and __str__ are Python methods or inherited, through
+             _testcapi.pyobject_vectorcall(str, ...) (unicode_vectorcall's keyword branch),
+             pyobject_vectorcall(str.__new__, (str, ...)) (tp_new_wrapper) and str(*args, **d)
+             for a dict d of at most five distinct names (CALL_FUNCTION_EX): every Python-level
+             callback logs (method, self, other) and does what its mode says (__hash__: the str
+             hash, a constant (-1 included), RuntimeError, TypeError; __eq__: str's answer,
+             NotImplemented, True, False, RuntimeError, a result whose __bool__ raises, an answer
+             that alternates with the call count; __str__: a str, a non-str, RuntimeError), and
+             any callback raises RuntimeError('at') when it is call number failAt; names include
+             the keywords, near misses (suggestions), unknown words, surrogates, the same object
+             twice, and texts with equal hashes; the result (or exception) and the whole call log
+             are compared
+  ctor_fmt also sends widths of 9223372036854775767 .. 2**63-1 (PyUnicode_New refuses them for
+             every kind before allocating: MemoryError) and above (ValueError 'Too many decimal
+             digits'), with refusals (sign) and fast paths (huge precision) around them
 """
 
 import codecs
@@ -106,6 +123,12 @@ def gen_name(rng):
     return {"name": list(n.encode())}
 
 
+def unknown_handler(name):
+    def f(e):
+        raise LookupError(f"unknown error handler name '{name}'")
+    return f
+
+
 def classify(name):
     def mk(n):
         return lambda e: ("<" + n + ">", e.end)
@@ -126,6 +149,10 @@ def classify(name):
     finally:
         for n, h in BUILTIN.items():
             codecs.register_error(n, h)
+        if name is not None and name not in BUILTIN:
+            # there is no unregister: a handler that raises what an unknown name raises keeps
+            # later decodes (ctor_call, ctor_kw) as they are with the name unregistered
+            codecs.register_error(name, unknown_handler(name))
     a, u = outs
     table = {b"?": "replace", b"": "ignore", b"\\udc80": "backslashreplace",
              b"&#56448;": "xmlcharrefreplace", b"\x80": "surrogateescape"}
@@ -488,7 +515,27 @@ def describe(r, arg, ret, latin1=False):
 FILLS = ["", "*", "0", "\u20ac", "<", "{"]
 
 
+HUGE = [9223372036854775767, 9223372036854775768, 2 ** 63 - 2, 2 ** 63 - 1, 2 ** 63, 2 ** 64, 10 ** 20]
+
+
+def gen_huge_spec(rng):
+    s = ""
+    if rng.random() < 0.5:
+        s += rng.choice(FILLS) + rng.choice("<>^=")
+    if rng.random() < 0.1:
+        s += rng.choice("+- ")
+    if rng.random() < 0.8:
+        s += str(rng.choice(HUGE))
+    if rng.random() < 0.4:
+        s += "." + str(rng.choice([0, 1, 3] + HUGE))
+    if rng.random() < 0.3:
+        s += rng.choice(["s", "d"])
+    return [ord(c) for c in s]
+
+
 def gen_spec(rng):
+    if rng.random() < 0.08:
+        return gen_huge_spec(rng)
     if rng.random() < 0.15:
         # no surrogates: the model renders a lone surrogate in a message as U+FFFD
         return [c for c in (rand_cp(rng) for _ in range(rng.randint(0, 4))) if not 0xD800 <= c <= 0xDFFF]
@@ -540,6 +587,238 @@ def gen_call(rng):
     return c
 
 
+# ---- ctor_kw ----
+
+KWNAMES = ["object", "encoding", "errors", "objec", "encodin", "errros", "obj", "x", "",
+           "object\udc80", "\xe9ncoding", "objects"]
+HMODES = [["text"], ["text"], ["text"], ["const", 7], ["const", -1], ["raise"], ["type"]]
+EMODES = [["text"], ["text"], ["text"], ["ni"], ["true"], ["false"], ["raise"], ["badbool"], ["alt"]]
+LOG = []
+STATE = {"fail": -1, "armed": True}
+KW_CLASSES = {}
+
+
+def kw_class(spec, base_cls):
+    """A str subclass; spec = (name, hash, cmp, str) of the methods the class itself defines."""
+    key = (spec, base_cls)
+    if key in KW_CLASSES:
+        return KW_CLASSES[key]
+    name, h, c, st = spec
+    ns = {"__module__": "__main__"}
+
+    def note(ev):
+        if not STATE["armed"]:
+            return False
+        i = len(LOG)
+        LOG.append(ev)
+        if i == STATE["fail"]:
+            raise RuntimeError("at")
+        return True
+
+    if h:
+        def __hash__(self):
+            b = BEH.get(id(self))
+            if not note(["h", OBJIDX[id(self)]]) or b is None:
+                return str.__hash__(self)
+            m = b["hash"]
+            if m[0] == "text":
+                return str.__hash__(self)
+            if m[0] == "const":
+                return m[1]
+            if m[0] == "type":
+                raise TypeError("t")
+            raise RuntimeError("h")
+        ns["__hash__"] = __hash__
+    if c:
+        def __eq__(self, other):
+            b = BEH.get(id(self))
+            oth = ["n", OBJIDX[id(other)]] if id(other) in OBJIDX else ["l", [ord(ch) for ch in other]]
+            if not note(["c", OBJIDX[id(self)], oth]) or b is None:
+                return str.__eq__(self, other)
+            m = b["eq"]
+            if m[0] == "text":
+                return str.__eq__(self, other)
+            if m[0] == "ni":
+                return NotImplemented
+            if m[0] == "true":
+                return True
+            if m[0] == "false":
+                return False
+            if m[0] == "badbool":
+                return BadBool()
+            if m[0] == "alt":
+                return (len(LOG) - 1) % 2 == 0
+            raise RuntimeError("e")
+        ns["__eq__"] = __eq__
+        if not h:
+            ns["__hash__"] = str.__hash__
+    if st:
+        def __str__(self):
+            b = BEH.get(id(self))
+            note(["s", OBJIDX[id(self)]])
+            m = b["str"]
+            if m[0] == "ret":
+                return "".join(map(chr, m[1]))
+            if m[0] == "nonstr":
+                return 5
+            raise RuntimeError("s")
+        ns["__str__"] = __str__
+    cls = type(name, (base_cls,), ns)
+    KW_CLASSES[key] = cls
+    return cls
+
+
+class BadBool:
+    def __bool__(self):
+        raise ValueError("bool")
+
+
+BEH = {}
+OBJIDX = {}
+
+
+def kw_cls_json(cls):
+    return {"n": cls.__name__, "fq": cls.__qualname__,
+            "mro": [k.__qualname__ for k in cls.__mro__ if issubclass(k, str) and k is not str],
+            "hash": cls.__hash__ is not str.__hash__, "cmp": cls.__eq__ is not str.__eq__,
+            "str": cls.__str__ is not str.__str__}
+
+
+def gen_kw(rng):
+    path = rng.choice(["vec", "vec", "new", "dict"])
+    c0 = ("C0", rng.random() < 0.7, rng.random() < 0.7, rng.random() < 0.3)
+    c1 = ("C1", rng.random() < 0.4, rng.random() < 0.4, rng.random() < 0.3)
+    c1_base = rng.choice(["str", "C0"])
+    n = rng.choice([1, 1, 1, 2, 2, 3, 4, 6])
+    if path == "dict":
+        n = min(n, 5)
+    names = []
+    for i in range(n):
+        if i > 0 and path != "dict" and rng.random() < 0.08:
+            names.append({"dup": rng.randrange(i)})
+            continue
+        if rng.random() < 0.7:
+            t = rng.choice(KWNAMES[:3]) if rng.random() < 0.6 else rng.choice(KWNAMES)
+        else:
+            t = "".join(chr(rng.choice([97, 98, 0xE9, 0x20AC])) for _ in range(rng.randint(0, 3)))
+        k = rng.choice(["exact", "C0", "C0", "C1"])
+        beh = {"hash": rng.choice(HMODES), "eq": rng.choice(EMODES),
+               "str": rng.choice([["ret", [111, 98, 106]], ["ret", [0xE9]], ["nonstr"], ["raise"]])}
+        names.append({"k": k, "t": [ord(ch) for ch in t], "beh": beh})
+    if path == "dict":
+        texts = [tuple(x["t"]) for x in names]
+        if len(set(texts)) != len(texts):
+            return None
+        for x in names:
+            if x["beh"]["hash"][0] != "text":
+                x["beh"]["hash"] = ["text"]
+    nargs = rng.choice([0, 0, 0, 1, 1, 2, 3])
+    args = [gen_obj(rng, "x" if i == 0 else "enc") for i in range(nargs)]
+    vals = []
+    for x in names:
+        vals.append(gen_obj(rng, "enc" if rng.random() < 0.6 else "x"))
+    fail = rng.choice([-1, -1, -1, 0, 1, 2, 3])
+    return {"path": path, "c0": c0, "c1": c1, "c1_base": c1_base, "names": names,
+            "py_args": args, "py_vals": vals, "fail": fail}
+
+
+def kw_build(c):
+    """The name objects, their classes and indices."""
+    C0 = kw_class(tuple(c["c0"]), str)
+    C1 = kw_class(tuple(c["c1"]), C0 if c["c1_base"] == "C0" else str)
+    objs = []
+    for x in c["names"]:
+        if "dup" in x:
+            objs.append(objs[x["dup"]])
+            continue
+        t = "".join(map(chr, x["t"]))
+        if x["k"] == "exact":
+            o = "".join(["#", t])[1:]  # a new, non-interned str
+        else:
+            o = (C0 if x["k"] == "C0" else C1)(t)
+        objs.append(o)
+    return objs, C0, C1
+
+
+def kw_lean(c):
+    objs, C0, C1 = kw_build(c)
+    first = {}
+    for i, o in enumerate(objs):
+        first.setdefault(id(o), i)
+    names, behs = [], []
+    for i, (x, o) in enumerate(zip(c["names"], objs)):
+        src = c["names"][x["dup"]] if "dup" in x else x
+        while "dup" in src:
+            src = c["names"][src["dup"]]
+        if type(o) is str:
+            names.append({"k": "exact", "s": [ord(ch) for ch in o]})
+        else:
+            names.append({"k": "sub", "s": [ord(ch) for ch in o], "cls": kw_cls_json(type(o)),
+                          "oid": first[id(o)]})
+        behs.append(src["beh"])
+    texts = {tuple(n["s"]) for n in names} | {tuple(map(ord, k)) for k in ("object", "encoding", "errors")}
+    hashes = [[list(t), hash("".join(map(chr, t)))] for t in texts]
+    kw = [{"name": nm, "val": lean_obj(v)} for nm, v in zip(names, c["py_vals"])]
+    return {"args": [lean_obj(o) for o in c["py_args"]], "kw": kw, "beh": behs, "hashes": hashes,
+            "failAt": c["fail"]}
+
+
+def kw_desc(r, cands):
+    tp = None if type(r) is str else ty_of(type(r))["n"]
+    if r is EMPTY:
+        src = "empty"
+    elif any(r is a for a in cands):
+        src = "arg"
+    elif RET and r is RET[-1]:
+        src = "ret"
+    else:
+        src = "new"
+    return {"v": [ord(ch) for ch in r], "tp": tp, "src": src}
+
+
+def clean(msg):
+    return "".join("\ufffd" if 0xD800 <= ord(ch) <= 0xDFFF else ch for ch in msg)
+
+
+def run_kw(c):
+    import _testcapi
+    objs, C0, C1 = kw_build(c)
+    BEH.clear()
+    OBJIDX.clear()
+    for i, (x, o) in enumerate(zip(c["names"], objs)):
+        src = x
+        while "dup" in src:
+            src = c["names"][src["dup"]]
+        if type(o) is not str:
+            BEH[id(o)] = src["beh"]
+        OBJIDX.setdefault(id(o), i)
+    args = [build(o) for o in c["py_args"]]
+    vals = [build(o) for o in c["py_vals"]]
+    LOG.clear()
+    RET.clear()
+    STATE["fail"] = c["fail"]
+    d = None
+    if c["path"] == "dict":
+        STATE["armed"] = False
+        d = {}
+        for o, v in zip(objs, vals):
+            d[o] = v
+        STATE["armed"] = True
+    try:
+        if c["path"] == "vec":
+            r = _testcapi.pyobject_vectorcall(str, tuple(args) + tuple(vals), tuple(objs))
+        elif c["path"] == "new":
+            r = _testcapi.pyobject_vectorcall(str.__new__, (str,) + tuple(args) + tuple(vals), tuple(objs))
+        else:
+            r = str(*args, **d)
+        res = {"ok": kw_desc(r, args + vals)}
+    except Exception as e:
+        res = {"exc": type(e).__name__, "msg": clean(str(e))}
+    finally:
+        STATE["fail"] = -1
+    return {"ok": {"r": res, "log": list(LOG)}}
+
+
 # ---- driver ----
 
 def gen_case(rng):
@@ -560,8 +839,12 @@ def gen_case(rng):
         c, fn = gen_bw(rng), "ctor_bw"
     elif r < 0.73:
         c, fn = gen_mod(rng), "ctor_mod"
-    else:
+    elif r < 0.86:
         c, fn = gen_call(rng), "ctor_call"
+    else:
+        c, fn = gen_kw(rng), "ctor_kw"
+        if c is None:
+            return None
     c["mod"] = "unicodeobj"
     c["fn"] = fn
     # the Lean view of the objects
@@ -575,6 +858,8 @@ def gen_case(rng):
             c["self"] = dict(so, tp=ty_of(cls), slot=lean_slot(so["slot"]))
     if fn == "ctor_mod":
         c["v"], c["w"] = mod_lean(c)
+    if fn == "ctor_kw":
+        c.update(kw_lean(c))
     if fn == "ctor_call":
         c["py_args"] = c["args"]
         c["args"] = [lean_obj(o) for o in c["py_args"]]
@@ -637,6 +922,8 @@ def run_python(c):
             r = self.__format__(spec)
             return describe(r, self, RET[-1] if RET else None, latin1=True)
         return common.py_result(go)
+    if fn == "ctor_kw":
+        return run_kw(c)
     if fn == "ctor_call":
         args = [build(o) for o in c["py_args"]]
         RET.clear()

@@ -5,7 +5,8 @@ import PyLean.UnicodeObj.CapiWide
 (:13893-13913) behind its Argument Clinic wrapper `unicode_new`
 (Objects/clinic/unicodeobject.c.h:1829-1918), `arg_as_utf8` (:13915-13925), the vectorcall
 `unicode_vectorcall` (:13927-13972) that `str(...)` takes for the exact type, and
-`unicode_subtype_new` (:13974-14049), which copies the result into a subclass instance.
+`unicode_subtype_new` (:13974-14049), which copies the result into a subclass instance. The
+vectorcall itself, with its keyword branch, is in `CtorKw.lean`.
 
 Objects are modelled by what these functions read of them:
 * an exact `str` by its code points;
@@ -24,10 +25,8 @@ singleton, or a new object (`Src`).
 
 Scope: `PyErr_CheckSignals` and the recursion guard of `PyObject_Str` (object.c:804-805, :824-826)
 are not modelled (a signal handler or a C stack limit); allocator refusals are the oracle `Alloc`
-(`MemoryError`); the keyword path of the clinic parser (`_PyArg_UnpackKeywords` with keywords,
-Python/getargs.c:2518-2695) is the parameter `kwPath`, so a call with keywords is stated as its two
-allocations (`PyTuple_FromArray`, with its size check and its empty singleton, and `_PyStack_AsDict`)
-and then "`unicode_vectorcall` hands it to `unicode_new`"; keyword names are exact `str`.
+(`MemoryError`). Calls with keywords, whose names can be `str` subclass instances with their own
+`__hash__` and `__eq__`, are modelled in `CtorKw.lean`.
 -/
 
 namespace PyLean.UnicodeObj.CtorNew
@@ -85,8 +84,10 @@ def CObj.ty : CObj → Ty
 /-- The allocations of these functions that an allocator can refuse (`MemoryError`), as explicit
 inputs: `tuple n` refuses the `n`-item tuple of `PyTuple_FromArray` (:13936, `tuple_alloc`,
 tupleobject.c:36-62: an empty free list for that size and a refused `PyObject_GC_NewVar`), `dict n`
-refuses the dictionary `_PyStack_AsDict` builds for `n` keyword names (:13940, `_PyDict_FromItems`,
-dictobject.c:2341-2377: the presized dict and its keys), `tpAlloc` refuses `type->tp_alloc`
+refuses `dict_new_presized(n)` of the dictionary `_PyStack_AsDict` builds for `n` keyword names
+(:13940, `_PyDict_FromItems`, dictobject.c:2357-2360, :2307-2333: `PyDict_New()` up to 5 names, else
+the presized keys table and the dict), before any name is hashed (the keys tables allocated later
+are `CtorKw.KAlloc.dictKeys`), `tpAlloc` refuses `type->tp_alloc`
 (:13986) and `malloc n` the `PyMem_Malloc(n)` of the copy (:14027). -/
 structure Alloc where
   tuple : Nat → Bool
@@ -204,7 +205,7 @@ def unicodeNewPos (A : Alloc) (fromEnc : CObj → Option Bytes → Option Bytes 
       let err ← clinicStr "argument 'errors'" r
       unicodeNewImpl A fromEnc type (some x) (some enc) (some err)
 
-/-! ## `unicode_vectorcall`, :13927-13972 -/
+/-! ## `PyTuple_FromArray`, for the keyword branch of `unicode_vectorcall` (`CtorKw.lean`) -/
 
 /-- `sizeof(PyTupleObject) - sizeof(PyObject *)`, the header of a tuple before its items
 (Include/cpython/tupleobject.h:5-13: `PyObject_VAR_HEAD`, `ob_hash`; `tuple.__basicsize__` is 32 on
@@ -223,45 +224,6 @@ def tupleFromArray (A : Alloc) (n : Nat) : Py Unit :=
   else if (n : Int) > (ssizeMax - tupleHeader) / 8 then .error memoryErr
   else if A.tuple n then .error memoryErr
   else .ok ()
-
-/-- `_PyStack_AsDict(args + nargs, kwnames)`, Objects/call.c:986-995: `_PyDict_FromItems` over the
-`nkwargs` names and values (dictobject.c:2341-2377): `dict_new_presized(nkwargs)` (:2357-2360,
-capped at 2**17 slots, :2322-2324, so no size check can fire), then `setitem_lock_held` per name
-(:2365-2374). The names are exact `str` (scope: a `str`-subclass keyword name, possible through
-`**{S('object'): x}`, has its own `__hash__`/`__eq__`, which `setitem` would call; such names are
-not modelled), whose hash and comparison cannot fail, so every failure is an allocation, the oracle
-`A.dict nkwargs`. -/
-def stackAsDict (A : Alloc) (nkw : Nat) : Py Unit :=
-  if A.dict nkw then .error memoryErr else .ok ()
-
-/-- `unicode_vectorcall(type, args, nargsf, kwnames)` for `type == &PyUnicode_Type` (the assert of
-:13931): with keywords (:13934), the positional tuple (:13936-13939) and the keyword dict
-(:13940-13944), each failure returned as it is, then `unicode_new` (:13945, `kwPath`); otherwise
-`_PyArg_CheckPositional("str", nargs, 0, 3)` (:13950-13952, getargs.c:2835-2877), then 0, 1, 2 or
-3 arguments (:13953-13971). -/
-def unicodeVectorcall (A : Alloc) (fromEnc : CObj → Option Bytes → Option Bytes → Py RObj)
-    (kwPath : List CObj → List (Str × CObj) → Py RObj) (args : List CObj) (kw : List (Str × CObj)) :
-    Py RObj :=
-  if kw.length ≠ 0 then
-    match tupleFromArray A args.length with
-    | .error e => .error e
-    | .ok () =>
-      match stackAsDict A kw.length with
-      | .error e => .error e
-      | .ok () => kwPath args kw
-  else if args.length > 3 then
-    .error (.typeError s!"str expected at most 3 arguments, got {args.length}")
-  else
-    match args with
-    | [] => .ok emptyObj
-    | [x] => pyObjectStr x
-    | [x, e] => do
-      let enc ← argAsUtf8 e "encoding"
-      fromEnc x (some enc) Option.none
-    | x :: e :: r :: _ => do
-      let enc ← argAsUtf8 e "encoding"
-      let err ← argAsUtf8 r "errors"
-      fromEnc x (some enc) (some err)
 
 /-! ## Properties -/
 
@@ -315,133 +277,5 @@ theorem newImplExact_proven : NewImplExact := by
   rw [newFinish_eq]
   unfold newSpec subtypeNew
   cases x <;> cases encoding <;> cases errors <;> cases type <;> simp
-
-/-- The twin, as one might expect it: `str(*args)` through `unicode_vectorcall` gives what
-`str.__new__(str, *args)` (the clinic wrapper and `unicode_new_impl`) gives, exception text
-included, for every positional argument list. -/
-def VectorcallMatchesNew : Prop :=
-  ∀ (A : Alloc) (fromEnc : CObj → Option Bytes → Option Bytes → Py RObj)
-    (kwPath : List CObj → List (Str × CObj) → Py RObj) (args : List CObj),
-    unicodeVectorcall A fromEnc kwPath args [] = unicodeNewPos A fromEnc Option.none args
-
-/-- `str(b'x', None)` raises `"str() argument 'encoding' must be str, not NoneType"` through the
-vectorcall and `"... not None"` through `str.__new__`; and four arguments give
-`"str expected at most 3 arguments, got 4"` against `"str() takes at most 3 arguments (4 given)"`. -/
-theorem vectorcallMatchesNew_refuted : ¬ VectorcallMatchesNew := by
-  intro h
-  have := h ⟨fun _ => false, fun _ => false, false, fun _ => false⟩ (fun _ _ _ => .ok emptyObj) (fun _ _ => .ok emptyObj)
-    [.other ⟨"bytes", "bytes"⟩ (.ok (.str (lit "b'x'") Option.none .new)) (some (lit "x")), .none]
-  simp [unicodeVectorcall, unicodeNewPos, argAsUtf8, clinicStr, badArgument, CObj.asStr, CObj.ty,
-    noneTy, bind, Except.bind] at this
-  exact absurd this (by decide)
-
-/-- Same outcome class. -/
-def sameUpToTypeErrorText : Py RObj → Py RObj → Prop
-  | .ok a, .ok b => a = b
-  | .error (.typeError _), .error (.typeError _) => True
-  | .error e, .error f => e = f
-  | _, _ => False
-
-/-- The twin, narrowed to what holds: for every allocator, decoder (`PyUnicode_FromEncodedObject`)
-and positional argument list (any objects, any `tp_str` outcome), `unicode_vectorcall` and
-`str.__new__(str, *args)` return the same object (same text, class and identity) or raise the same
-exception, except that where one raises `TypeError` the other raises `TypeError` too, with
-possibly different text (the arity message, and `%T` against `tp_name`/`None` for a non-`str`
-encoding or errors). With keywords (exact `str` names), for every allocator: `MemoryError` when
-there are positional arguments and their tuple is refused (by the allocator, or past `(PY_SSIZE_T_MAX
-- 32) / 8` items), else `MemoryError` when the keyword dict is refused, else the call is handed to
-`unicode_new` (`kwPath`) with the same arguments; with no positional argument the tuple is the
-empty singleton and is never refused, whatever the allocator says. -/
-def VectorcallTwin : Prop :=
-  ∀ (A : Alloc) (fromEnc : CObj → Option Bytes → Option Bytes → Py RObj)
-    (kwPath : List CObj → List (Str × CObj) → Py RObj) (args : List CObj),
-    sameUpToTypeErrorText (unicodeVectorcall A fromEnc kwPath args [])
-      (unicodeNewPos A fromEnc Option.none args) ∧
-    ∀ kw : List (Str × CObj), kw ≠ [] →
-      unicodeVectorcall A fromEnc kwPath args kw =
-        (if args ≠ [] ∧ ((args.length : Int) > (ssizeMax - 32) / 8 ∨ A.tuple args.length = true)
-         then .error memoryErr
-         else if A.dict kw.length = true then .error memoryErr
-         else kwPath args kw) ∧
-      unicodeVectorcall A fromEnc kwPath [] kw =
-        (if A.dict kw.length = true then .error memoryErr else kwPath [] kw)
-
-theorem same_refl (r : Py RObj) : sameUpToTypeErrorText r r := by
-  rcases r with e | a
-  · cases e <;> simp [sameUpToTypeErrorText]
-  · rfl
-
-theorem conv_same (o : CObj) (n d : String) (k : Bytes → Py RObj) :
-    sameUpToTypeErrorText (argAsUtf8 o n >>= k) (clinicStr d o >>= k) := by
-  unfold argAsUtf8 clinicStr
-  cases o.asStr with
-  | none => simp [bind, Except.bind, sameUpToTypeErrorText, badArgument]
-  | some s => exact same_refl _
-
-theorem conv2_same (o p : CObj) (k : Bytes → Bytes → Py RObj) :
-    sameUpToTypeErrorText (argAsUtf8 o "encoding" >>= fun a => argAsUtf8 p "errors" >>= fun b => k a b)
-      (clinicStr "argument 'encoding'" o >>= fun a => clinicStr "argument 'errors'" p >>= fun b => k a b) := by
-  unfold argAsUtf8 clinicStr
-  cases ho : o.asStr with
-  | none => simp [bind, Except.bind, sameUpToTypeErrorText, badArgument]
-  | some s =>
-    simp only [bind, Except.bind]
-    cases hn : noNul s with
-    | error e => exact same_refl _
-    | ok a =>
-      simp only
-      cases hp : p.asStr with
-      | none => simp [sameUpToTypeErrorText, badArgument]
-      | some t => exact same_refl _
-
-theorem vectorcallTwin_proven : VectorcallTwin := by
-  intro A fromEnc kwPath args
-  refine ⟨?_, ?_⟩
-  · unfold unicodeVectorcall unicodeNewPos
-    simp only [List.length_nil, ne_eq, not_true_eq_false, ite_false]
-    by_cases h3 : args.length > 3
-    · simp [h3, sameUpToTypeErrorText]
-    · simp only [h3, ite_false]
-      match args with
-      | [] => exact same_refl _
-      | [x] =>
-        simp only [unicodeNewImpl, Option.isNone_none, Bool.and_self, ite_true, newFinish_none]
-        exact same_refl _
-      | [x, e] =>
-        have := conv_same e "encoding" "argument 'encoding'" (fun enc => fromEnc x (some enc) Option.none)
-        simpa [unicodeNewImpl] using this
-      | x :: e :: r :: rest =>
-        have := conv2_same e r (fun enc err => fromEnc x (some enc) (some err))
-        simpa [unicodeNewImpl] using this
-  · intro kw hkw
-    have hk : kw.length ≠ 0 := by simpa [List.length_eq_zero_iff] using hkw
-    refine ⟨?_, ?_⟩
-    · unfold unicodeVectorcall tupleFromArray stackAsDict tupleHeader
-      simp only [hk, ne_eq, not_false_eq_true, ite_true]
-      by_cases h0 : args = []
-      · subst h0
-        cases hd : A.dict kw.length <;> simp [hd]
-      · have hl : args.length ≠ 0 := by simpa [List.length_eq_zero_iff] using h0
-        simp only [hl, ite_false, h0, not_false_eq_true, true_and]
-        by_cases h1 : (args.length : Int) > (ssizeMax - 32) / 8
-        · simp [h1]
-        · cases ht : A.tuple args.length <;> cases hd : A.dict kw.length <;> simp [h1, ht, hd]
-    · unfold unicodeVectorcall tupleFromArray stackAsDict
-      cases hd : A.dict kw.length <;> simp [hk, hd]
-
-/-- Wrong functions the twin rejects, as instances: a vectorcall that ignores the refusals (with
-keywords and an allocator refusing everything, `str(b'x', encoding='ascii')` raises `MemoryError`,
-not the decoded text); one that lets the empty positional tuple be refused (`str(object=b'x')` with
-that allocator still depends only on the dict); one that reports a refused tuple as anything but
-`MemoryError`. -/
-theorem vectorcallTwin_wrong (kwPath : List CObj → List (Str × CObj) → Py RObj)
-    (fromEnc : CObj → Option Bytes → Option Bytes → Py RObj) (x e : CObj) (v : CObj) :
-    unicodeVectorcall ⟨fun _ => true, fun _ => true, true, fun _ => true⟩ fromEnc kwPath [x]
-      [(lit "encoding", e)] = .error memoryErr ∧
-    unicodeVectorcall ⟨fun _ => true, fun _ => false, true, fun _ => true⟩ fromEnc kwPath []
-      [(lit "object", v)] = kwPath [] [(lit "object", v)] ∧
-    unicodeVectorcall ⟨fun _ => true, fun _ => false, false, fun _ => false⟩ fromEnc kwPath [x]
-      [(lit "encoding", e)] = .error memoryErr := by
-  refine ⟨?_, ?_, ?_⟩ <;> simp [unicodeVectorcall, tupleFromArray, stackAsDict]
 
 end PyLean.UnicodeObj.CtorNew

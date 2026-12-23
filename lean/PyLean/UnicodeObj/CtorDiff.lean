@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.StrSearch.Diff
 import PyLean.UnicodeObj.FastErr
 import PyLean.UnicodeObj.CtorMisc
+import PyLean.UnicodeObj.CtorKw
 import PyLean.UnicodeObj.EncApiDiff
 import PyLean.UnicodeObj.FormatDiff
 
@@ -121,6 +122,82 @@ def fromEncTest (x : CObj) (enc : Option Bytes) (err : Option Bytes) : Py RObj :
 
 def noAlloc : Alloc := ⟨fun _ => false, fun _ => false, false, fun _ => false⟩
 
+/-! ### `ctor_kw`: keyword names with scripted callbacks -/
+
+def decCls (j : Json) : Except String CtorKw.KCls := do
+  let mro ← (← (← field j "mro").getArr?).toList.mapM (fun x => x.getStr?)
+  return { ty := ⟨← getStr j "n", ← getStr j "fq"⟩, mro := mro, hash := ← getBool j "hash",
+           cmp := ← getBool j "cmp", str := ← getBool j "str" }
+
+def decName (j : Json) : Except String CtorKw.KName := do
+  match ← getStr j "k" with
+  | "exact" => return .exact (← getSeq j "s")
+  | _ => return .sub (← getSeq j "s") (← decCls (← field j "cls")) (← getNat j "oid")
+
+/-- One name's scripted callbacks (test glue: the script's methods do exactly this). -/
+structure Beh where
+  hash : List Json
+  eq : List Json
+  str : List Json
+
+def decBeh (j : Json) : Except String Beh := do
+  return { hash := (← (← field j "hash").getArr?).toList, eq := (← (← field j "eq").getArr?).toList,
+           str := (← (← field j "str").getArr?).toList }
+
+def jStr (j : List Json) (i : Nat) : String := ((j[i]?).bind fun x => x.getStr?.toOption).getD ""
+
+/-- The script's callbacks as an oracle: every callback first logs itself and raises
+`RuntimeError('at')` when it is call number `failAt` (0-based, so the history length); otherwise
+the mode of that name. `slot_tp_hash` turns a `__hash__` of -1 into -2 (typeobject.c). -/
+def scriptOracle (bs : List Beh) (ks : List CtorKw.KName) (sh : Str → Int) (failAt : Int) :
+    CtorKw.Oracle :=
+  let at_ (h : List CtorKw.Ev) : Bool := decide ((h.length : Int) = failAt)
+  let text (i : Nat) : Str := (ks[i]?.map CtorKw.KName.text).getD []
+  { hash := fun h i =>
+      if at_ h then .error (.named "RuntimeError" "at") else
+      let b := (bs[i]?.map (·.hash)).getD []
+      match jStr b 0 with
+      | "text" => .ok (sh (text i))
+      | "const" =>
+        let c := ((b[1]?).bind fun x => x.getInt?.toOption).getD 0
+        .ok (if c = -1 then -2 else c)
+      | "type" => .error (.typeError "t")
+      | _ => .error (.named "RuntimeError" "h")
+    cmp := fun h i o =>
+      if at_ h then .error (.named "RuntimeError" "at") else
+      let b := (bs[i]?.map (·.eq)).getD []
+      match jStr b 0 with
+      | "text" => .ok (some (text i == CtorKw.opText ks o))
+      | "ni" => .ok none
+      | "true" => .ok (some true)
+      | "false" => .ok (some false)
+      | "badbool" => .error (.valueError "bool")
+      | "alt" => .ok (some (h.length % 2 == 0))
+      | _ => .error (.named "RuntimeError" "e")
+    str := fun h i =>
+      if at_ h then .error (.named "RuntimeError" "at") else
+      let b := (bs[i]?.map (·.str)).getD []
+      match jStr b 0 with
+      | "ret" =>
+        let s := ((b[1]?).bind fun x => (fromJson? x : Except String (List Nat)).toOption).getD []
+        .ok (.str s none .new)
+      | "nonstr" => .ok (.nonStr ⟨"int", "int"⟩)
+      | _ => .error (.named "RuntimeError" "s") }
+
+/-- The first index holding the same object (the script cannot tell two entries of one object
+apart). -/
+def canon (ks : List CtorKw.KName) (i : Nat) : Nat :=
+  match ks[i]? with
+  | some (.sub _ _ o) =>
+    (ks.findIdx? fun k => match k with | .sub _ _ o' => o' == o | _ => false).getD i
+  | _ => i
+
+def encEv (ks : List CtorKw.KName) : CtorKw.Ev → Json
+  | .hash i => Json.arr #[toJson "h", toJson (canon ks i)]
+  | .str i => Json.arr #[toJson "s", toJson (canon ks i)]
+  | .cmp i (.name j) => Json.arr #[toJson "c", toJson (canon ks i), Json.arr #[toJson "n", toJson (canon ks j)]]
+  | .cmp i (.lit t) => Json.arr #[toJson "c", toJson (canon ks i), Json.arr #[toJson "l", toJson t]]
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "ctor_name" =>
@@ -174,7 +251,7 @@ def run (fn : String) (j : Json) : Except String Json := do
       | .error e => .error e
       | .ok (.str s tp src) => .ok ⟨s, tp, src⟩
       | .ok (.nonStr t) => .error (.typeError s!"{(selfTy.getD ⟨"str", "str"⟩).fq}.__str__() must return a str, not {t.fq}")
-    return encPy encRF (unicodeFormatImpl selfTy strObj value (← getSeq j "spec"))
+    return encPy encRF (unicodeFormatImpl false selfTy strObj value (← getSeq j "spec"))
   | "ctor_mod" =>
     let v ← FormatDiff.getObj (← field j "v")
     let w ← FormatDiff.getArgs (← field j "w")
@@ -186,9 +263,27 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "ctor_call" =>
     let args ← (← (← field j "args").getArr?).toList.mapM decObj
     match ← getStr j "path" with
-    | "vec" => return encPy encR (unicodeVectorcall noAlloc fromEncTest (fun _ _ => .error .modelFuel) args [])
+    | "vec" => return encPy encR (CtorKw.unicodeVectorcall CtorKw.noKAlloc fromEncTest CtorKw.noOracle
+        (fun _ => 0) args [] []).1
     | "new" => return encPy encR (unicodeNewPos noAlloc fromEncTest none args)
     | _ => return encPy encR (unicodeNewPos noAlloc fromEncTest (← decTy (← field j "sub")) args)
+  | "ctor_kw" =>
+    let args ← (← (← field j "args").getArr?).toList.mapM decObj
+    let kwj ← (← (← field j "kw").getArr?).toList.mapM fun x => do
+      return ((← decName (← field x "name")), (← decObj (← field x "val")))
+    let ks := kwj.map (·.1)
+    let bs ← (← (← field j "beh").getArr?).toList.mapM decBeh
+    let hs ← (← (← field j "hashes").getArr?).toList.mapM fun x => do
+      let a ← x.getArr?
+      let t ← (fromJson? (a[0]?.getD Json.null) : Except String (List Nat))
+      let v ← (a[1]?.getD Json.null).getInt?
+      return (t, v)
+    let sh : Str → Int := fun t => ((hs.find? (·.1 == t)).map (·.2)).getD 0
+    let H := scriptOracle bs ks sh (← getInt j "failAt")
+    let (r, log) := match ← getStr j "path" with
+      | "new" => CtorKw.tpNewWrapperStr CtorKw.noKAlloc fromEncTest H sh args kwj []
+      | _ => CtorKw.unicodeVectorcall CtorKw.noKAlloc fromEncTest H sh args kwj []
+    return Json.mkObj [("ok", Json.mkObj [("r", encPy encR r), ("log", Json.arr (log.map (encEv ks)).toArray)])]
   | _ => throw s!"unknown fn {fn}"
 
 def handler : Handler := fun fn j =>
