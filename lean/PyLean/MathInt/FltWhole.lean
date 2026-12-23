@@ -174,10 +174,10 @@ itself (an item's `__float__` or the iterator may still raise any exception). -/
 def FsumReallocWhole : Prop :=
   (∀ n m : Nat, _fsum_realloc n m =
     if n < 2 * m ∧ 2 * m < 2 ^ 60 - 1 then some (2 * m) else none) ∧
-  ∀ it : It, it.items.length < 2 ^ 59 →
+  ∀ (na : NaNPick) (it : It), it.items.length < 2 ^ 59 →
     (∀ a ∈ it.items, assignDouble a ≠ .error (.named "MemoryError" "math.fsum partials")) →
     it.err ≠ some (.named "MemoryError" "math.fsum partials") →
-    fsumIter it ≠ .error (.named "MemoryError" "math.fsum partials")
+    fsumIter na it ≠ .error (.named "MemoryError" "math.fsum partials")
 
 /-- The invariant between items: at most one partial per item seen, and they fit the
 capacity, which is at least the initial 32. -/
@@ -197,8 +197,8 @@ theorem fsumInner_len : ∀ (ys : List F64) (x : F64) (acc : List F64),
     by_cases hlo : (!F64.eq lo c0) = true <;>
       simp only [hlo, ↓reduceIte, Bool.false_eq_true, List.length_cons] at this ⊢ <;> omega
 
-theorem fsumStep_inv {st st' : FsumSt} {k : Nat} (h : CapInv st k) (x : F64)
-    (hs : fsumStep st x = .ok st') : CapInv st' (k + 1) := by
+theorem fsumStep_inv {na : NaNPick} {st st' : FsumSt} {k : Nat} (h : CapInv st k) (x : F64)
+    (hs : fsumStep na st x = .ok st') : CapInv st' (k + 1) := by
   obtain ⟨h1, h2, h3⟩ := h
   have hl := fsumInner_len st.p x []
   simp only [List.length_nil, Nat.add_zero] at hl
@@ -227,8 +227,8 @@ theorem fsumStep_inv {st st' : FsumSt} {k : Nat} (h : CapInv st k) (x : F64)
       · cases hs; simp only [CapInv, List.length_append, List.length_cons, List.length_nil]; omega
   · cases hs; simp only [CapInv]; omega
 
-theorem fsumStep_noMem {st : FsumSt} {k : Nat} (h : CapInv st k) (hk : k < 2 ^ 59) (x : F64) :
-    fsumStep st x ≠ .error (.named "MemoryError" "math.fsum partials") := by
+theorem fsumStep_noMem {na : NaNPick} {st : FsumSt} {k : Nat} (h : CapInv st k) (hk : k < 2 ^ 59) (x : F64) :
+    fsumStep na st x ≠ .error (.named "MemoryError" "math.fsum partials") := by
   obtain ⟨h1, h2, h3⟩ := h
   have hl := fsumInner_len st.p x []
   simp only [List.length_nil, Nat.add_zero] at hl
@@ -249,10 +249,10 @@ theorem fsumStep_noMem {st : FsumSt} {k : Nat} (h : CapInv st k) (hk : k < 2 ^ 5
       · simp
   · simp
 
-theorem fsum_fold_noMem : ∀ (items : List Arg) (st : FsumSt) (k : Nat), CapInv st k →
+theorem fsum_fold_noMem {na : NaNPick} : ∀ (items : List Arg) (st : FsumSt) (k : Nat), CapInv st k →
     k + items.length < 2 ^ 59 →
     (∀ a ∈ items, assignDouble a ≠ .error (.named "MemoryError" "math.fsum partials")) →
-    items.foldlM (fun st item => do fsumStep st (← assignDouble item)) st ≠
+    items.foldlM (fun st item => do fsumStep na st (← assignDouble item)) st ≠
       .error (.named "MemoryError" "math.fsum partials")
   | [], st, k, _, _, _ => by simp [List.foldlM, pure, Except.pure]
   | a :: rest, st, k, h, hk, ha => by
@@ -262,7 +262,7 @@ theorem fsum_fold_noMem : ∀ (items : List Arg) (st : FsumSt) (k : Nat), CapInv
     | error e => simp only; intro hc; cases hc; exact ha0 hA
     | ok x =>
       simp only
-      cases hS : fsumStep st x with
+      cases hS : fsumStep na st x with
       | error e => simp only; intro hc; cases hc; exact fsumStep_noMem h (by simp at hk; omega) x hS
       | ok st' =>
         simp only
@@ -287,7 +287,7 @@ theorem fsumEnd_noMem (st : FsumSt) :
     split at h <;> cases h
 
 theorem fsumReallocWhole_proven : FsumReallocWhole := by
-  refine ⟨fun n m => ?_, fun it hlen hitems herr => ?_⟩
+  refine ⟨fun n m => ?_, fun na it hlen hitems herr => ?_⟩
   · unfold _fsum_realloc
     have e : (2 ^ 63 - 1) / 8 = 2 ^ 60 - 1 := by decide
     rw [e, show m + m = 2 * m by omega]
@@ -296,10 +296,10 @@ theorem fsumReallocWhole_proven : FsumReallocWhole := by
       simp [this, h]
     · have : (n < 2 * m && 2 * m < 2 ^ 60 - 1) = false := by simpa using h
       simp [this, h]
-  · have hf := fsum_fold_noMem it.items {} 0 ⟨by simp, by simp [NUM_PARTIALS], by simp [NUM_PARTIALS]⟩
+  · have hf := fsum_fold_noMem (na := na) it.items {} 0 ⟨by simp, by simp [NUM_PARTIALS], by simp [NUM_PARTIALS]⟩
       (by omega) hitems
     unfold fsumIter; intro h
-    cases hF : it.items.foldlM (fun st item => do fsumStep st (← assignDouble item)) {} with
+    cases hF : it.items.foldlM (fun st item => do fsumStep na st (← assignDouble item)) {} with
     | error e =>
       rw [hF] at h; simp only [bind, Except.bind] at h; cases h; exact hf hF
     | ok st =>

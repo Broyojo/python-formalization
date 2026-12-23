@@ -21,8 +21,8 @@ def roundHalfEven (q : Rat) : Int :=
 sum"; the msum algorithm's claim that the result is correctly rounded), a zero for an exact zero
 sum, or `OverflowError("intermediate overflow in fsum")` when a partial sum overflows. -/
 def FsumCorrectlyRounded : Prop :=
-  ∀ xs : List F64, xs.all (·.isFinite) = true →
-    match fsumIter ⟨xs.map .float, none⟩ with
+  ∀ (na : NaNPick) (xs : List F64), xs.all (·.isFinite) = true →
+    match fsumIter na ⟨xs.map .float, none⟩ with
     | .ok r =>
       (((xs.map (·.toRat)).sum ≠ 0) → r = F64.ofRat (xs.map (·.toRat)).sum) ∧
       (((xs.map (·.toRat)).sum = 0) → r.isZero = true)

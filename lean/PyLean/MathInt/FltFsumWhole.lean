@@ -63,51 +63,55 @@ abbrev fb (b : Nat) : Arg := .float (F64.ofBits b)
   (`fsum([1.0, -1.5*2**-55, -2**-200])` is `1.0`), the top-down sum with cancellation
   (`fsum([1.0, 1e100, 1.0, -1e100])` is `2.0`), `fsum([-0.0])` and `fsum([])` are `+0.0`,
   `ValueError('-inf + inf in fsum')`, `OverflowError('intermediate overflow in fsum')`, `inf`,
-  and the iterator's exception after the items. -/
-def FsumWhole : Prop :=
+  and the iterator's exception after the items.
+
+All of it holds for every NaN choice `na` of the platform's `+` that satisfies `NanRule` (the
+IEEE-754 guarantee that the result is a NaN); the special-value results, NaN sign and payload
+included, are stated in `FsumPaths`. -/
+def FsumWhole : Prop := ∀ na : NaNPick, NanRule na →
   -- PyObject_GetIter, :1290-1292
-  (∀ tp : String, math_fsum (.noIter tp) =
+  (∀ tp : String, math_fsum na (.noIter tp) =
       .error (.typeError s!"'{tpNameCut 200 tp}' object is not iterable")) ∧
-  (∀ e : PyExc, math_fsum (.iterRaises e) = .error e) ∧
-  (∀ fq r : String, math_fsum (.iterBad fq r) =
+  (∀ e : PyExc, math_fsum na (.iterRaises e) = .error e) ∧
+  (∀ fq r : String, math_fsum na (.iterBad fq r) =
       .error (.typeError s!"{fq}.__iter__() must return an iterator, not {r}")) ∧
-  math_fsum (.noIter "int") = .error (.typeError "'int' object is not iterable") ∧
+  math_fsum na (.noIter "int") = .error (.typeError "'int' object is not iterable") ∧
   -- ASSIGN_DOUBLE failing, :1305
-  (∀ (xs : List F64) (st : FsumSt), xs.foldlM fsumStep ({} : FsumSt) = .ok st →
+  (∀ (xs : List F64) (st : FsumSt), xs.foldlM (fsumStep na) ({} : FsumSt) = .ok st →
     ∀ (o : Arg) (rest : List Arg) (err : Option PyExc) (ex : PyExc), assignDouble o = .error ex →
-      math_fsum (.iter ⟨xs.map .float ++ o :: rest, err⟩) = .error ex) ∧
+      math_fsum na (.iter ⟨xs.map .float ++ o :: rest, err⟩) = .error ex) ∧
   (∀ ty fq e di fl ce tr, assignDouble (.other ty fq (some (.error e)) di fl ce tr) = .error e) ∧
   (∀ ty fq e fl ce tr, assignDouble (.other ty fq none (some (.error e)) fl ce tr) = .error e) ∧
   (∀ ty fq fl ce tr, assignDouble (.other ty fq none none fl ce tr) =
       .error (.typeError s!"must be real number, not {tpNameCut 50 ty}")) ∧
   -- finite floats: the partials loop, then the transcribed end
   (∀ (xs : List F64), (∀ x ∈ xs, x.isFinite = true) → ∀ err : Option PyExc,
-    (∀ e, xs.foldlM fsumStep ({} : FsumSt) = .error e →
-      isStepErr e = true ∧ math_fsum (.iter ⟨xs.map .float, err⟩) = .error e) ∧
-    (∀ st, xs.foldlM fsumStep ({} : FsumSt) = .ok st →
+    (∀ e, xs.foldlM (fsumStep na) ({} : FsumSt) = .error e →
+      isStepErr e = true ∧ math_fsum na (.iter ⟨xs.map .float, err⟩) = .error e) ∧
+    (∀ st, xs.foldlM (fsumStep na) ({} : FsumSt) = .ok st →
       PartOk st.p ∧ qsum st.p = qsum xs ∧ st.special_sum = c0 ∧ st.inf_sum = c0 ∧
-      ∀ lo : F64, math_fsum (.iter ⟨xs.map .float, err⟩) =
+      ∀ lo : F64, math_fsum na (.iter ⟨xs.map .float, err⟩) =
         (match err with
          | some e => .error e
          | none => fsum_tail_c st.special_sum st.inf_sum st.p lo))) ∧
   -- witnesses (CPython 3.15.2, float.hex)
-  math_fsum (.iter ⟨[fb 0x3c9cd2b297d889bc, fb 0x3ff0000000000000, fb 0x4341c37937e08000], none⟩) =
+  math_fsum na (.iter ⟨[fb 0x3c9cd2b297d889bc, fb 0x3ff0000000000000, fb 0x4341c37937e08000], none⟩) =
     .ok (F64.ofBits 0x4341c37937e08001) ∧
-  math_fsum (.iter ⟨[fb 0x3ff0000000000000, fb 0x3ca0000000000000, fb 0xb370000000000000], none⟩) =
+  math_fsum na (.iter ⟨[fb 0x3ff0000000000000, fb 0x3ca0000000000000, fb 0xb370000000000000], none⟩) =
     .ok (F64.ofBits 0x3ff0000000000000) ∧
-  math_fsum (.iter ⟨[fb 0x3ff0000000000000, fb 0xbc88000000000000, fb 0xb370000000000000], none⟩) =
+  math_fsum na (.iter ⟨[fb 0x3ff0000000000000, fb 0xbc88000000000000, fb 0xb370000000000000], none⟩) =
     .ok (F64.ofBits 0x3ff0000000000000) ∧
-  math_fsum (.iter ⟨[fb 0x3ff0000000000000, fb 0x54b249ad2594c37d, fb 0x3ff0000000000000,
+  math_fsum na (.iter ⟨[fb 0x3ff0000000000000, fb 0x54b249ad2594c37d, fb 0x3ff0000000000000,
       fb 0xd4b249ad2594c37d], none⟩) = .ok (F64.ofBits 0x4000000000000000) ∧
-  math_fsum (.iter ⟨[fb 0x8000000000000000], none⟩) = .ok (F64.ofBits 0) ∧
-  math_fsum (.iter ⟨[], none⟩) = .ok (F64.ofBits 0) ∧
-  math_fsum (.iter ⟨[fb 0x7ff0000000000000, fb 0xfff0000000000000], none⟩) =
+  math_fsum na (.iter ⟨[fb 0x8000000000000000], none⟩) = .ok (F64.ofBits 0) ∧
+  math_fsum na (.iter ⟨[], none⟩) = .ok (F64.ofBits 0) ∧
+  math_fsum na (.iter ⟨[fb 0x7ff0000000000000, fb 0xfff0000000000000], none⟩) =
     .error (.valueError "-inf + inf in fsum") ∧
-  math_fsum (.iter ⟨[fb 0x7fe1ccf385ebc8a0, fb 0x7fe1ccf385ebc8a0], none⟩) =
+  math_fsum na (.iter ⟨[fb 0x7fe1ccf385ebc8a0, fb 0x7fe1ccf385ebc8a0], none⟩) =
     .error (.overflowError "intermediate overflow in fsum") ∧
-  math_fsum (.iter ⟨[fb 0x7ff0000000000000, fb 0x3ff0000000000000], none⟩) =
+  math_fsum na (.iter ⟨[fb 0x7ff0000000000000, fb 0x3ff0000000000000], none⟩) =
     .ok (F64.ofBits 0x7ff0000000000000) ∧
-  math_fsum (.iter ⟨[fb 0x3ff0000000000000], some (.valueError "iter boom")⟩) =
+  math_fsum na (.iter ⟨[fb 0x3ff0000000000000], some (.valueError "iter boom")⟩) =
     .error (.valueError "iter boom")
 
 /-! ## The end does not read the stale `lo` -/
@@ -128,7 +132,27 @@ theorem fsum_tail_c_lo (ss is : F64) (p : List F64) (lo : F64) :
       | succ k => rfl
     · rfl
 
-theorem math_fsum_iter (it : It) : math_fsum (.iter it) = fsumIter it := rfl
+theorem math_fsum_iter (na : NaNPick) (it : It) : math_fsum na (.iter it) = fsumIter na it := rfl
+
+/-- A result computed with the pod's NaN choice that is not a NaN is the result for every NaN
+choice satisfying `NanRule` (`fsum_indep`). -/
+theorem fsum_wit {na : NaNPick} (hna : NanRule na) {seq : Seq} {v : Py F64}
+    (h : math_fsum podNa seq = v) (hv : ∀ x, v = .ok x → x.isNaN = false) : math_fsum na seq = v := by
+  have r := fsum_indep hna podNa_rule seq
+  rw [h] at r
+  cases v with
+  | error e =>
+    cases hm : math_fsum na seq with
+    | error e' => rw [hm] at r; exact congrArg Except.error r
+    | ok _ => rw [hm] at r; cases r
+  | ok x =>
+    cases hm : math_fsum na seq with
+    | error _ => rw [hm] at r; cases r
+    | ok y =>
+      rw [hm] at r
+      rcases r with rfl | ⟨_, b⟩
+      · rfl
+      · rw [hv x rfl] at b; cases b
 
 /-! ## One addition into the partials -/
 
@@ -214,8 +238,8 @@ theorem fsumInner_exact : ∀ (ps acc : List F64) (x : F64), x.isFinite = true �
       refine ⟨p1, ?_⟩
       rw [p2, qsum_cons, qsum_cons]; grind
 
-theorem fsumStep_exact {st st' : FsumSt} {x : F64} (hx : x.isFinite = true) (hp : PartOk st.p)
-    (h : fsumStep st x = .ok st') :
+theorem fsumStep_exact {na : NaNPick} {st st' : FsumSt} {x : F64} (hx : x.isFinite = true) (hp : PartOk st.p)
+    (h : fsumStep na st x = .ok st') :
     PartOk st'.p ∧ qsum st'.p = x.toRat + qsum st.p ∧ st'.special_sum = st.special_sum ∧
       st'.inf_sum = st.inf_sum := by
   have hps : ∀ p ∈ st.p, p.isFinite = true := fun p h => (hp p h).1
@@ -255,8 +279,8 @@ theorem fsumStep_exact {st st' : FsumSt} {x : F64} (hx : x.isFinite = true) (hp 
     · simp only [Bool.not_eq_true] at hf
       simp [hf, hx] at h
 
-theorem fold_exact : ∀ (xs : List F64) (st st' : FsumSt), (∀ x ∈ xs, x.isFinite = true) →
-    PartOk st.p → xs.foldlM fsumStep st = .ok st' →
+theorem fold_exact {na : NaNPick} : ∀ (xs : List F64) (st st' : FsumSt), (∀ x ∈ xs, x.isFinite = true) →
+    PartOk st.p → xs.foldlM (fsumStep na) st = .ok st' →
     PartOk st'.p ∧ qsum st'.p = qsum xs + qsum st.p ∧ st'.special_sum = st.special_sum ∧
       st'.inf_sum = st.inf_sum
   | [], st, st', _, hp, h => by
@@ -264,7 +288,7 @@ theorem fold_exact : ∀ (xs : List F64) (st st' : FsumSt), (∀ x ∈ xs, x.isF
     cases h; exact ⟨hp, by rw [qsum_nil]; grind, rfl, rfl⟩
   | x :: xs, st, st', hf, hp, h => by
     simp only [List.foldlM, bind, Except.bind] at h
-    cases h1 : fsumStep st x with
+    cases h1 : fsumStep na st x with
     | error e => rw [h1] at h; cases h
     | ok s1 =>
       rw [h1] at h
@@ -273,21 +297,33 @@ theorem fold_exact : ∀ (xs : List F64) (st st' : FsumSt), (∀ x ∈ xs, x.isF
       refine ⟨p2, ?_, by rw [s2a, s1a], by rw [s2b, s1b]⟩
       rw [q2, q1, qsum_cons]; grind
 
-theorem fold_floats : ∀ (xs : List F64) (st : FsumSt),
-    (xs.map Arg.float).foldlM fsumF st = xs.foldlM fsumStep st
+theorem fold_floats {na : NaNPick} : ∀ (xs : List F64) (st : FsumSt),
+    (xs.map Arg.float).foldlM (fsumF na) st = xs.foldlM (fsumStep na) st
   | [], _ => rfl
   | x :: xs, st => by
     simp only [List.map_cons, List.foldlM, fsumF, assignDouble_eq', asDouble, bind, Except.bind]
-    cases fsumStep st x with
+    cases fsumStep na st x with
     | error e => rfl
     | ok s => exact fold_floats xs s
 
 theorem fsumWhole_proven : FsumWhole := by
-  refine ⟨fun tp => rfl, fun e => rfl, fun fq r => rfl, by decide +kernel,
+  intro na hna
+  have W := fun {seq : Seq} {v : Py F64} (h : math_fsum podNa seq = v)
+      (hv : ∀ x, v = .ok x → x.isNaN = false) => fsum_wit hna h hv
+  refine ⟨fun tp => rfl, fun e => rfl, fun fq r => rfl,
+    W (by decide +kernel) (fun _ h => by cases h),
     fun xs st hst o rest err ex ho => ?_, fun _ _ _ _ _ _ _ => rfl, fun _ _ _ _ _ _ => rfl,
     fun _ _ _ _ _ => rfl, fun xs hf err => ?_,
-    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+    W (by decide +kernel) (fun _ h => by cases h; decide +kernel),
+    W (by decide +kernel) (fun _ h => by cases h; decide +kernel),
+    W (by decide +kernel) (fun _ h => by cases h; decide +kernel),
+    W (by decide +kernel) (fun _ h => by cases h; decide +kernel),
+    W (by decide +kernel) (fun _ h => by cases h; decide +kernel),
+    W (by decide +kernel) (fun _ h => by cases h; decide +kernel),
+    W (by decide +kernel) (fun _ h => by cases h),
+    W (by decide +kernel) (fun _ h => by cases h),
+    W (by decide +kernel) (fun _ h => by cases h; decide +kernel),
+    W (by decide +kernel) (fun _ h => by cases h)⟩
   · rw [math_fsum_iter, fsumIter_eq, List.foldlM_append, fold_floats, hst]
     simp only [bind, Except.bind, List.foldlM_cons, fsumF, ho]
   · refine ⟨fun e he => ⟨?_, ?_⟩, fun st hst => ?_⟩

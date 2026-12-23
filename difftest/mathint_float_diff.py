@@ -271,6 +271,16 @@ def gen_case(rng):
             big = [MAXF, -MAXF, 3 * 2.0 ** 970, -3 * 2.0 ** 970, 2.0 ** 1023, -2.0 ** 1023,
                    2.0 ** 970, 1.0, -1.0, 2.0 ** -1074, 1e16, 1e-16]
             c["it"]["items"] = [{"f": f2b(rng.choice(big))} for _ in range(rng.randrange(1, 9))]
+        elif rng.random() < 0.2:
+            # special values (mathmodule.c:1324-1352): signed NaNs, NaNs with payloads (quiet
+            # and signaling), infinities, and finite values among them
+            pool = [math.nan, -math.nan, math.inf, -math.inf, 1.0, -2.5, MAXF, 0.0, -0.0,
+                    b2f(0x7ff8000000000123), b2f(0xfff8000000000456), b2f(0x7ff0000000000789),
+                    b2f(0xfff0000000000abc), b2f(0x7fffffffffffffff), b2f(0xfff0000000000001)]
+            items = [rng.choice(pool) if rng.random() < 0.8 else
+                     b2f((0x7ff << 52) | rng.getrandbits(52) | (rng.getrandbits(1) << 63))
+                     for _ in range(rng.randrange(1, 7))]
+            c["it"] = {"items": [{"f": f2b(x)} for x in items]}
         elif rng.random() < 0.3:
             # cancellation and the half-even correction (mathmodule.c:1371-1383): many partials
             pool = [1e16, -1e16, 1.0, -1.0, 1e-16, 2.0 ** 53, 1.0 + 2.0 ** -52, 2.0 ** -60, 3.0, 0.1,
@@ -483,7 +493,9 @@ def call(c):
             return enc_f(math.nextafter(build(c["x"]), build(c["y"]), steps=build(c["steps"])))
         return enc_f(math.nextafter(build(c["x"]), build(c["y"])))
     if fn == "fsum":
-        return enc_f(math.fsum(build_seq(c["it"])))
+        # bit for bit: a NaN result is special_sum, whose sign and payload come from the
+        # platform's `+` (the Lean side uses podNa, the pod's measured choice)
+        return f2b(math.fsum(build_seq(c["it"])))
     if fn == "hypot":
         return enc_f(math.hypot(*[build(a) for a in c["args"]]))
     if fn == "dist":

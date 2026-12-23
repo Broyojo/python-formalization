@@ -208,7 +208,8 @@ def runFlt (fn : String) (j : Json) : Except String Json := do
   | "log10" => return encPy encFl (math_log10 (platform1 Float.log10) (← getArgF j "x"))
   | "gamma" => return encPy encFl (math_gamma platformGamma (← getArgF j "x"))
   | "lgamma" => return encPy encFl (math_lgamma platformGamma (← getArgF j "x"))
-  | "fsum" => return encPy encFl (math_fsum (← getSeq j "it"))
+  -- bit for bit, NaN sign and payload included, with the pod's NaN choice `podNa`
+  | "fsum" => return encPy encBits (math_fsum podNa (← getSeq j "it"))
   | "hypot" => return encPy encFl (math_hypot (← getArgs j "args"))
   | "dist" => return encPy encFl (math_dist (← getIt j "p") (← getIt j "q"))
   | "prod" =>

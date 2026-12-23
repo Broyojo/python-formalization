@@ -74,6 +74,30 @@ def fsumInner : F64 → List F64 → List F64 → F64 × List F64
     let lo := F64.sub y yr
     fsumInner hi ys (if !F64.eq lo c0 then lo :: acc else acc)
 
+/-- The NaN a C `a + b` produces when its IEEE-754 result is a NaN (a NaN operand, or
+`inf + -inf`). IEEE 754 leaves the sign and payload of that NaN unspecified (§6.2.3 says only
+"should" for payload propagation, §6.3 does not interpret a NaN's sign), and which operand wins
+when both are NaN depends on the hardware and on the operand order the compiler emits; so the
+model of `math_fsum` takes it as a parameter. -/
+abbrev NaNPick := F64 → F64 → F64
+
+/-- What IEEE 754 guarantees about that NaN: it is a NaN. -/
+def NanRule (na : NaNPick) : Prop := ∀ a b : F64, (F64.add a b).isNaN = true → (na a b).isNaN = true
+
+/-- C `a + b` on an IEEE-754 platform: the IEEE result `F64.add a b` when it is a number, else
+the platform's NaN `na a b`. -/
+def cAdd (na : NaNPick) (a b : F64) : F64 :=
+  let r := F64.add a b
+  if r.isNaN then na a b else r
+
+/-- The NaN choice of `special_sum += xsave` (mathmodule.c:1336) in the python3 3.15.2 build on the
+x86-64 pod, measured with `float.hex`-equivalent bit dumps: a NaN `xsave` wins, quieted with its
+sign and payload (`fsum([nan, -nan])` is `-nan`, `fsum([-nan, nan])` is `+nan`), else the NaN
+`special_sum`, else (`inf + -inf`) the SSE2 default NaN. Used only by the difftest and the
+witnesses; the theorems hold for every `na` satisfying `NanRule`. -/
+def podNa : NaNPick := fun a b =>
+  if b.isNaN then quietNaN b else if a.isNaN then quietNaN a else defaultNaN
+
 /-- The state of `math_fsum` between items. -/
 structure FsumSt where
   p : List F64 := []
@@ -81,21 +105,29 @@ structure FsumSt where
   special_sum : F64 := c0
   inf_sum : F64 := c0
 
-/-- One item, mathmodule.c:1308-1344. -/
-def fsumStep (st : FsumSt) (xsave : F64) : Py FsumSt :=
-  let (x, ps) := fsumInner xsave st.p []
-  if !isZeroC x then
-    if !x.isFinite then
-      if xsave.isFinite then .error (.overflowError "intermediate overflow in fsum")
+/-- One item, mathmodule.c:1308-1344 (`xsave = x;` at :1308). The partials loop `fsumInner` uses
+`F64.add`/`F64.sub`, whose NaN is canonical: a NaN there arises only from a non-finite `xsave`
+(the partials are finite), and then only `isfinite(x)` is read (:1324) and the partials are reset
+(:1338), so no NaN bit of the loop is observable. `inf_sum += xsave` and `special_sum += xsave`
+(:1334-1336) use the platform's `+` (`cAdd na`): `special_sum` is returned as is (:1352). -/
+def fsumStep (na : NaNPick) (st : FsumSt) (xsave : F64) : Py FsumSt :=
+  let (x, ps) := fsumInner xsave st.p []          -- :1309-1320
+  if !isZeroC x then                              -- :1323  if (x != 0.0) {
+    if !x.isFinite then                           -- :1324  if (! isfinite(x)) {
+      if xsave.isFinite then                      -- :1329-1332
+        .error (.overflowError "intermediate overflow in fsum")
       else
-        let inf_sum := if xsave.isInf then F64.add st.inf_sum xsave else st.inf_sum
-        .ok { st with p := [], special_sum := F64.add st.special_sum xsave, inf_sum }
-    else if st.m ≤ ps.length then
+        let inf_sum :=                            -- :1334-1335  if (isinf(xsave)) inf_sum += xsave;
+          if xsave.isInf then cAdd na st.inf_sum xsave else st.inf_sum
+        .ok { st with p := [],                    -- :1338  n = 0;
+                      special_sum := cAdd na st.special_sum xsave,   -- :1336
+                      inf_sum }
+    else if st.m ≤ ps.length then                 -- :1340
       match _fsum_realloc ps.length st.m with
-      | some m => .ok { st with p := ps ++ [x], m }
-      | none => .error (.named "MemoryError" "math.fsum partials")
-    else .ok { st with p := ps ++ [x] }
-  else .ok { st with p := ps }
+      | some m => .ok { st with p := ps ++ [x], m }                -- :1343
+      | none => .error (.named "MemoryError" "math.fsum partials") -- :1340-1341
+    else .ok { st with p := ps ++ [x] }           -- :1342-1343  p[n++] = x;
+  else .ok { st with p := ps }                    -- :1322  n = i;
 
 /-- The `while (n > 0)` loop of mathmodule.c:1361-1370, over the partials array `p` (the C
 `p[0..n)`, bottom first) and the C variables `n`, `hi`, `lo`; returns their values when the
@@ -142,8 +174,8 @@ def fsumEnd (st : FsumSt) : Py F64 := fsum_tail_c st.special_sum st.inf_sum st.p
 converted by `ASSIGN_DOUBLE` (:1305, error exit :1393-1395) and added in (:1308-1344), then how
 the iterator ended (`PyIter_Next` returning NULL with an exception set, :1299-1303), then the
 end (:1347-1385). -/
-def fsumIter (it : It) : Py F64 := do
-  let st ← it.items.foldlM (fun st item => do fsumStep st (← assignDouble item)) {}
+def fsumIter (na : NaNPick) (it : It) : Py F64 := do
+  let st ← it.items.foldlM (fun st item => do fsumStep na st (← assignDouble item)) {}
   let st ← it.finish st
   fsumEnd st
 
@@ -168,10 +200,10 @@ def PyObject_GetIter : Seq → Py It
   | .iter it => .ok it
 
 /-- `math_fsum`, mathmodule.c:1280-1396: `PyObject_GetIter(seq)` and its NULL return
-(:1290-1292), then `fsumIter`. -/
-def math_fsum (seq : Seq) : Py F64 := do
+(:1290-1292), then `fsumIter`. `na` is the platform's NaN choice for `+` (`NaNPick`). -/
+def math_fsum (na : NaNPick) (seq : Seq) : Py F64 := do
   let it ← PyObject_GetIter seq
-  fsumIter it
+  fsumIter na it
 
 /-! ## `vector_norm`, `hypot`, `dist` -/
 
