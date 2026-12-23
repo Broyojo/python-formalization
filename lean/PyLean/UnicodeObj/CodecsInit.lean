@@ -80,7 +80,7 @@ theorem infoIncremental_proven : InfoIncremental :=
 
 /-! ## get_standard_encoding, codecs.c:1148-1218 -/
 
-/-- One optional `-` or `_`, as codecs.c:1150-1151 and :1166-1167 skip it. -/
+/-- One optional `-` or `_`, as codecs.c:1154-1155, :1170-1171 and :1190-1191 skip it. -/
 def dropSep : List Nat → List Nat
   | [] => []
   | s :: r => if s = 45 ∨ s = 95 then r else s :: r
