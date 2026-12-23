@@ -3279,6 +3279,11 @@ unicodeobj-capiw-asutf8-exact	proven	Objects/unicodeobject.c	PyUnicode_AsUTF8
 unicodeobj-capiw-asutf8nonul-exact	proven	Objects/unicodeobject.c	_PyUnicode_AsUTF8NoNUL
 unicodeobj-capiw-encode-wstr-utf8-exact	proven	Objects/unicodeobject.c	encode_wstr_utf8
 unicodeobj-capiw-writeucs4-exact	proven	Objects/unicodeobject.c	PyUnicodeWriter_WriteUCS4
+unicodeobj-capifs-encode-exact	proven	Objects/unicodeobject.c	PyUnicode_EncodeFSDefault
+unicodeobj-capifs-decodesize-exact	proven	Objects/unicodeobject.c	PyUnicode_DecodeFSDefaultAndSize
+unicodeobj-capifs-decode-exact	proven	Objects/unicodeobject.c	PyUnicode_DecodeFSDefault
+unicodeobj-capifs-converter-exact	proven	Objects/unicodeobject.c	PyUnicode_FSConverter
+unicodeobj-capifs-decoder-exact	proven	Objects/unicodeobject.c	PyUnicode_FSDecoder
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked

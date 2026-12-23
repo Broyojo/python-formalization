@@ -17,6 +17,7 @@ import PyLean.UnicodeObj.SrDiff
 import PyLean.UnicodeObj.EncApiDiff
 import PyLean.UnicodeObj.CapiNewDiff
 import PyLean.UnicodeObj.CapiWideDiff
+import PyLean.UnicodeObj.CapiFsDiff
 
 /-! Differential-testing handler for `unicodeobj` cases (`"mod": "unicodeobj"`). -/
 
@@ -27,6 +28,6 @@ open Lean PyLean PyLean.Diff
 def handler : Handler := fun fn j =>
   (ObjectDiff.handler fn j) <|> (CodecDiff.handler fn j) <|> (FormatDiff.handler fn j)
     <|> (TextDiff.handler fn j) <|> (MethDiff.handler fn j) <|> (CodecsDiff.handler fn j)
-    <|> (Utf8EncDiff.handler fn j) <|> (L1CmDiff.handler fn j) <|> (CmTrDiff.handler fn j) <|> (CodecsPyDiff.handler fn j) <|> (WriterCoreDiff.handler fn j) <|> (Utf8ExDiff.handler fn j) <|> (SccDiff.handler fn j) <|> (RepTabDiff.handler fn j) <|> (JrsDiff.handler fn j) <|> (SrDiff.handler fn j) <|> (EncApiDiff.handler fn j) <|> (CapiNewDiff.handler fn j) <|> (CapiWideDiff.handler fn j) <|> some (throw s!"unknown fn {fn}")
+    <|> (Utf8EncDiff.handler fn j) <|> (L1CmDiff.handler fn j) <|> (CmTrDiff.handler fn j) <|> (CodecsPyDiff.handler fn j) <|> (WriterCoreDiff.handler fn j) <|> (Utf8ExDiff.handler fn j) <|> (SccDiff.handler fn j) <|> (RepTabDiff.handler fn j) <|> (JrsDiff.handler fn j) <|> (SrDiff.handler fn j) <|> (EncApiDiff.handler fn j) <|> (CapiNewDiff.handler fn j) <|> (CapiWideDiff.handler fn j) <|> (CapiFsDiff.handler fn j) <|> some (throw s!"unknown fn {fn}")
 
 end PyLean.UnicodeObj

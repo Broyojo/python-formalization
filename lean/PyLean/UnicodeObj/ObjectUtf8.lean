@@ -27,16 +27,17 @@ def utf8WriterLoopX (H : DH) (consumed : Bool) :
       let n := stopAt - pos
       let bad := rest.take n
       let go (w : Str) := utf8WriterLoopX H consumed fuel input hist stopAt (rest.drop n) (out ++ w)
-      let viaCallback : Str × Py Nat :=
-        match handlerStep H "utf-8" .utf8 reason input hist pos stopAt with
-        | .error e => (out, .error e)
-        | .ok (hist', input', rep, newpos) =>
-          utf8WriterLoopX H consumed fuel input' hist' newpos (input'.drop newpos) (out ++ rep)
+      -- the callback branch is written inline: as a `let` before the `match`, compiled code
+      -- evaluates it eagerly, so every error doubled the work of the difftest
       match H with
       | .std .ignore => go []
       | .std .replace => go [0xfffd]
       | .std .surrogateescape => go (bad.map (· + 0xdc00))
-      | _ => viaCallback
+      | _ =>
+        match handlerStep H "utf-8" .utf8 reason input hist pos stopAt with
+        | .error e => (out, .error e)
+        | .ok (hist', input', rep, newpos) =>
+          utf8WriterLoopX H consumed fuel input' hist' newpos (input'.drop newpos) (out ++ rep)
     match utf8Step rest with
     | .char c n =>
       utf8WriterLoopX H consumed fuel input hist (pos + n) (rest.drop n) (out ++ [c])

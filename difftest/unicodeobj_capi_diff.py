@@ -1,12 +1,14 @@
-"""Differential test, slices "capi" and "capiw" of unicodeobj:
+"""Differential test, slices "capi", "capiw" and "capifs" of unicodeobj:
 UO_SLICE=capi (the default): the str constructors, copies and resizes of the C API in
 Objects/unicodeobject.c (lean/PyLean/UnicodeObj/CapiNew.lean);
 UO_SLICE=capiw: the wchar_t and UTF-8 export functions and PyUnicodeWriter_WriteUCS4
-(lean/PyLean/UnicodeObj/CapiWide.lean; fn names start with capiw_, listed at the end);
+(lean/PyLean/UnicodeObj/CapiWide.lean; fn names start with capiw_, listed below);
+UO_SLICE=capifs: the filesystem-encoding functions with the UTF-8 codec and surrogateescape (the
+test platform's configuration; lean/PyLean/UnicodeObj/CapiFs.lean; fn names start with capifs_);
 vs. CPython, called through ctypes.pythonapi with typed arguments (c_ssize_t, c_uint32, c_int,
 POINTER(c_ssize_t), c_int32 wchar_t arrays, c_void_p buffers and objects).
 
-Usage: [UO_SLICE=capiw] python3 difftest/unicodeobj_capi_diff.py [--cases N] [--seed S]
+Usage: [UO_SLICE=capiw|capifs] python3 difftest/unicodeobj_capi_diff.py [--cases N] [--seed S]
 
 Objects are passed as c_void_p addresses and results read as c_void_p, so that a string can be
 built with any stored kind (PyUnicode_New, then its units written in memory) and with exactly one
@@ -72,7 +74,32 @@ c_int32 with the same 32 bits as its Py_UCS4 value, so 0xFFFFFFFF is the wchar_t
   capiw_u8a       PyUnicode_AsUTF8(obj)
   capiw_nonul     _PyUnicode_AsUTF8NoNUL(obj)
   capiw_ucs4      PyUnicodeWriter_WriteUCS4(writer, units, size) after WriteStr of a prefix, then
-                  Finish: sizes -1, -2**63, 0 and 0..len, units in range at every kind boundary
+                  Finish: sizes -1, -2**63, 0 and 0..len (never more than the array holds), units
+                  at every kind boundary and, in 30% of the cases, above U+10FFFF (0x110000,
+                  0x7FFFFFFF, 0xFFFFFFFF, random 32-bit), which a release build copies as they are
+
+fn of slice capifs (results through py_object; the converters' variable *addr starts as a sentinel
+bytes object, printed "old" when a call leaves it, and the converter's int result is read only on
+success, since ctypes.pythonapi raises the set exception instead of returning 0):
+  capifs_enc      PyUnicode_EncodeFSDefault(obj): strings with surrogates (U+DC80..U+DCFF, which
+                  surrogateescape turns into bytes, and the others, which it refuses, alone, in runs
+                  and mixed), U+0000, every UTF-8 length, the UTF-8 cache filled first; non-str
+                  objects (TypeError of PyErr_BadArgument)
+  capifs_osenc    os.fsencode(str)
+  capifs_dec      PyUnicode_DecodeFSDefaultAndSize(buffer, size): valid and invalid UTF-8 (lone
+                  continuation bytes, truncated sequences, overlongs, encoded surrogates, bytes
+                  above 0xF4), NULs, sizes 0, 1, 0..len, negative, -2**63, and above
+                  PY_SSIZE_T_MAX - 56 (MemoryError before reading)
+  capifs_decz     PyUnicode_DecodeFSDefault(buffer): bytes after the first NUL are not read
+  capifs_osdec    os.fsdecode(bytes)
+  capifs_conv     PyUnicode_FSConverter(arg, &var) and
+  capifs_fsdec    PyUnicode_FSDecoder(arg, &var): arg NULL (cleanup: var holds a strong reference
+                  to a bytes object, released and set to NULL, result 1), str and bytes (exact and
+                  subclass, NULs, surrogates), objects whose class has no __fspath__, __fspath__ =
+                  None, a property __fspath__ that raises, or a __fspath__ that raises ValueError or
+                  returns a str, bytes (exact or subclass) or another object; class names with
+                  dots and longer than 200 bytes; the stored object's type, value and identity
+                  (the argument, what __fspath__ returned, or new)
 """
 
 import ctypes
@@ -483,6 +510,8 @@ def gen_askind(rng):
 def gen_case(rng):
     if SLICE == "capiw":
         return gen_capiw(rng)
+    if SLICE == "capifs":
+        return gen_capifs(rng)
     r = rng.random()
     if r < 0.05:
         return gen_l1(rng)
@@ -663,6 +692,8 @@ def run_askind(c):
 
 
 def run_python(c):
+    if c["fn"].startswith("capifs_"):
+        return run_capifs(c)
     fn = c["fn"]
     if fn.startswith("capiw_"):
         return run_capiw(c)
@@ -822,7 +853,7 @@ def gen_capiw(rng):
     _, pre = gen_units(rng)
     pre = [c for c in pre if not 0xD800 <= c <= 0xDFFF]
     n = rng.choice([0, 1, 2, 3, 5, 8])
-    units = gen_wunits(rng, n, valid=True)
+    units = gen_wunits(rng, n, valid=rng.random() < 0.7)
     size = rng.choice([n, n, rng.randint(0, n), 0, -1, -(2 ** 63)])
     return {"mod": "unicodeobj", "fn": "capiw_ucs4", "pre": pre, "u": units, "size": size}
 
@@ -923,6 +954,219 @@ def run_capiw(c):
                 api.Py_DecRef(r)
         return common.py_result(go)
     raise ValueError(fn)
+
+
+
+# ---- slice capifs: filesystem encoding ----
+
+PO = ctypes.py_object
+api.PyUnicode_EncodeFSDefault.argtypes = [P]
+api.PyUnicode_EncodeFSDefault.restype = PO
+api.PyUnicode_DecodeFSDefaultAndSize.argtypes = [P, SS]
+api.PyUnicode_DecodeFSDefaultAndSize.restype = PO
+api.PyUnicode_DecodeFSDefault.argtypes = [P]
+api.PyUnicode_DecodeFSDefault.restype = PO
+api.PyUnicode_FSConverter.argtypes = [P, ctypes.POINTER(P)]
+api.PyUnicode_FSConverter.restype = ctypes.c_int
+api.PyUnicode_FSDecoder.argtypes = [P, ctypes.POINTER(P)]
+api.PyUnicode_FSDecoder.restype = ctypes.c_int
+
+FS_CH = [0, 0x41, 0x7F, 0x80, 0xE9, 0x7FF, 0x800, 0xFFFF, 0x10000, 0x10FFFF, 0xD800, 0xDBFF,
+         0xDC00, 0xDC7F, 0xDC80, 0xDCFF, 0xDD00, 0xDFFF, 0x20AC, 0x1F600]
+FS_BYTES = [0x00, 0x41, 0x7F, 0x80, 0xBF, 0xC0, 0xC1, 0xC2, 0xDF, 0xE0, 0xED, 0xEF, 0xF0, 0xF4,
+            0xF5, 0xFF, 0xA0, 0x9F, 0x90, 0x8F]
+FS_NAMES = ["Path", "a.b.Path", "x.", ".", "pkg.mod.\u00e9" + "P" * 3] + LONG_NAMES[:6] + \
+    ["q." + "D" * 250]
+
+
+class FsStr(str):
+    pass
+
+
+class FsBytes(bytes):
+    pass
+
+
+SENTINEL = b"\x00sentinel"
+
+
+def gen_fs_units(rng):
+    n = rng.choice([0, 1, 1, 2, 3, 4, 6, 10])
+    out = []
+    for _ in range(n):
+        r = rng.random()
+        if r < 0.5:
+            out.append(rng.choice(FS_CH))
+        elif r < 0.7:
+            out.append(rng.randint(0xDC80, 0xDCFF))
+        elif r < 0.85:
+            out.append(rng.randint(0x20, 0x7E))
+        else:
+            out.append(rng.randint(0, 0x10FFFF))
+    if rng.random() < 0.6:
+        out = [c for c in out if c != 0]
+    return out
+
+
+def gen_fs_bytes(rng, nul=None):
+    n = rng.choice([0, 1, 1, 2, 3, 4, 5, 8, 12])
+    out = []
+    for _ in range(n):
+        r = rng.random()
+        if r < 0.3:
+            out.append(rng.choice(FS_BYTES))
+        elif r < 0.5:
+            out += list("".join(map(chr, gen_fs_units(rng))).encode("utf-8", "surrogatepass"))
+        elif r < 0.75:
+            out.append(rng.randint(0x20, 0x7E))
+        else:
+            out.append(rng.randint(0, 255))
+    if nul is False or (nul is None and rng.random() < 0.6):
+        out = [b for b in out if b != 0]
+    return out
+
+
+def gen_sb(rng):
+    if rng.random() < 0.5:
+        return {"t": "str", "u": gen_fs_units(rng), "exact": rng.random() < 0.7,
+                "filled": rng.random() < 0.3}
+    return {"t": "bytes", "b": gen_fs_bytes(rng), "exact": rng.random() < 0.7}
+
+
+def gen_fs_arg(rng):
+    r = rng.random()
+    if r < 0.5:
+        return gen_sb(rng)
+    look = rng.choice(["missing", "none", "raise", "call", "call", "call", "call"])
+    d = {"t": "obj", "name": rng.choice(FS_NAMES), "look": look}
+    if look == "call":
+        r2 = rng.random()
+        if r2 < 0.15:
+            d["call"] = {"t": "raise"}
+        elif r2 < 0.35:
+            d["call"] = {"t": "other",
+                         "name": rng.choice(FS_NAMES + ["int", "NoneType", "list"])}
+        else:
+            d["call"] = gen_sb(rng)
+    return d
+
+
+def gen_capifs(rng):
+    r = rng.random()
+    if r < 0.18:
+        if rng.random() < 0.06:
+            return {"mod": "unicodeobj", "fn": "capifs_enc", "s": None, "filled": False,
+                    "_name": rng.choice(["int", "bytes", "NoneType"])}
+        return {"mod": "unicodeobj", "fn": "capifs_enc", "s": gen_fs_units(rng),
+                "filled": rng.random() < 0.3}
+    if r < 0.24:
+        return {"mod": "unicodeobj", "fn": "capifs_osenc", "s": gen_fs_units(rng), "filled": False}
+    if r < 0.44:
+        b = gen_fs_bytes(rng)
+        size = rng.choice([len(b), len(b), rng.randint(0, len(b)), 0, 1 if b else 0, -1,
+                           -(2 ** 63), SMAX, SMAX - 55, SMAX - 56 + 1])
+        if 0 <= size <= SMAX - 56 and size > len(b):
+            size = len(b)
+        return {"mod": "unicodeobj", "fn": "capifs_dec", "b": b, "size": size}
+    if r < 0.52:
+        return {"mod": "unicodeobj", "fn": "capifs_decz",
+                "b": gen_fs_bytes(rng) + [0] + gen_fs_bytes(rng)}
+    if r < 0.58:
+        return {"mod": "unicodeobj", "fn": "capifs_osdec", "b": gen_fs_bytes(rng)}
+    fn = rng.choice(["capifs_conv", "capifs_fsdec"])
+    arg = None if rng.random() < 0.05 else gen_fs_arg(rng)
+    return {"mod": "unicodeobj", "fn": fn, "arg": arg}
+
+
+def fs_sb(d):
+    if d["t"] == "str":
+        s = "".join(map(chr, d["u"]))
+        s = s if d["exact"] else FsStr(s)
+        if d["filled"]:
+            try:
+                api.PyUnicode_AsUTF8(id(s))
+            except UnicodeEncodeError:
+                pass
+        return s
+    b = bytes(d["b"])
+    return b if d["exact"] else FsBytes(b)
+
+
+def fs_err(self):
+    raise ValueError("boom")
+
+
+def fs_obj(d):
+    """The argument object and the object its __fspath__ returns (or None)."""
+    if d["t"] != "obj":
+        return fs_sb(d), None
+    look, ret, ns = d["look"], None, {}
+    if look == "none":
+        ns["__fspath__"] = None
+    elif look == "raise":
+        ns["__fspath__"] = property(lambda self: fs_err(self))
+    elif look == "call":
+        c = d["call"]
+        if c["t"] == "raise":
+            ns["__fspath__"] = fs_err
+        else:
+            ret = other_obj(c["name"]) if c["t"] == "other" else fs_sb(c)
+            ns["__fspath__"] = lambda self: ret
+    return type(d["name"], (), ns)(), ret
+
+
+def fs_slot(v, arg, ret):
+    if v is None:
+        return None
+    if v == id(SENTINEL):
+        return "old"
+    o = ctypes.cast(v, PO).value
+    src = "arg" if v == id(arg) else "ret" if ret is not None and v == id(ret) else "new"
+    try:
+        if isinstance(o, str):
+            return {"t": "str", "u": [ord(ch) for ch in o], "exact": type(o) is str, "src": src}
+        return {"t": "bytes", "b": list(o), "exact": type(o) is bytes, "src": src}
+    finally:
+        api.Py_DecRef(v)
+
+
+def run_capifs(c):
+    fn = c["fn"]
+    if fn in ("capifs_enc", "capifs_osenc"):
+        obj = other_obj(c["_name"]) if c["s"] is None else fs_sb(
+            {"t": "str", "u": c["s"], "exact": True, "filled": c["filled"]})
+        if fn == "capifs_osenc":
+            return common.py_result(lambda: list(os.fsencode(obj)))
+        return common.py_result(lambda: list(api.PyUnicode_EncodeFSDefault(id(obj))))
+    if fn == "capifs_osdec":
+        return common.py_result(lambda: [ord(ch) for ch in os.fsdecode(bytes(c["b"]))])
+    if fn in ("capifs_dec", "capifs_decz"):
+        buf = ctypes.create_string_buffer(bytes(c["b"]), max(len(c["b"]), 1))
+
+        def go():
+            if fn == "capifs_dec":
+                r = api.PyUnicode_DecodeFSDefaultAndSize(ctypes.addressof(buf), c["size"])
+            else:
+                r = api.PyUnicode_DecodeFSDefault(ctypes.addressof(buf))
+            k, u, _ = read(id(r))
+            return {"k": k, "u": u}
+        return common.py_result(go)
+    conv = api.PyUnicode_FSConverter if fn == "capifs_conv" else api.PyUnicode_FSDecoder
+    if c["arg"] is None:
+        held = bytes([7, len(KEEP) % 256]) * 3
+        api.Py_IncRef(id(held))
+        var = P(id(held))
+        code = conv(None, ctypes.byref(var))
+        return {"ok": {"code": code, "slot": fs_slot(var.value, None, None)}}
+    arg, ret = fs_obj(c["arg"])
+    var = P(id(SENTINEL))
+    try:
+        code = conv(id(arg), ctypes.byref(var))
+        out = {"code": code}
+    except Exception as e:
+        out = {"exc": [type(e).__name__, str(e)]}
+    out["slot"] = fs_slot(var.value, arg, ret)
+    return {"ok": out}
 
 
 if __name__ == "__main__":

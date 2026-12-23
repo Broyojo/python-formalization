@@ -1,7 +1,7 @@
 id: unicodeobj-aswidechar-negative-size
 title: "PyUnicode_AsWideChar with a buffer and a negative size runs off the buffer (SIGSEGV) instead of failing"
 priority: P5
-kind: crash
+kind: hardening
 module: unicodeobject
 files: [Objects/unicodeobject.c]
 functions: ["PyUnicode_AsWideChar", "unicode_copy_as_widechar"]
@@ -12,11 +12,18 @@ summary: |
   memcpy(w, data, size * sizeof(wchar_t)) (four-byte strings) gets a huge size_t. Nothing checks the
   sign, where PyUnicode_AsUCS4 refuses a negative targetsize with PyErr_BadInternalCall.
 likelihood: |
-  Very low. A negative buffer size is a caller error, and every in-tree caller passes a buffer
-  length. Only C extensions computing a size by subtraction could reach it.
+  Negligible. The size is the capacity of the caller's buffer (Doc/c-api/unicode.rst:1054-1069), so
+  a negative size with a non-NULL buffer is a caller-precondition violation, not an input CPython
+  promises to handle. Every in-tree caller passes a buffer length; only a C extension computing a
+  capacity by subtraction could get here, and its code is already wrong.
 maybe_intended: |
-  Possibly: C API functions generally do not validate sizes. But the sibling PyUnicode_AsUCS4 does
-  (:2557-2560), and the documentation promises "-1 in case of an error".
+  Yes, most likely. The C API does not validate sizes that describe the caller's own memory, and the
+  documentation gives size as the buffer's capacity, which cannot be negative; "-1 in case of an
+  error" covers errors CPython detects, not undefined caller input. Only the sibling PyUnicode_AsUCS4
+  checks a negative targetsize (:2557-2560), so a check here would be hardening for consistency.
+notes: |
+  Review 3c229075 (2026-12-22) judged this a caller-precondition violation: a P5 hardening item,
+  not a real bug. Kept as a record with its reproducer; not for filing as a defect.
 reproducer: |
   import ctypes, subprocess, sys
   code = r'''

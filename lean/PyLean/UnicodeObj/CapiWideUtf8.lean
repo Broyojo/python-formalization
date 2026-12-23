@@ -3,8 +3,8 @@ import PyLean.UnicodeObj.CapiWideProps
 /-!
 Whole-body properties of the UTF-8 export of `CapiWide` (`unicode_ensure_utf8`,
 `PyUnicode_AsUTF8AndSize`, `PyUnicode_AsUTF8`, `_PyUnicode_AsUTF8NoNUL`, Objects/unicodeobject.c
-:4149-4203) of `PyUnicodeWriter_WriteUCS4` (:2270-2330) and of `encode_wstr_utf8` (:14806-14820), CPython
-3.15.2.
+:4149-4203) and of `encode_wstr_utf8` (:14806-14820), CPython 3.15.2. `PyUnicodeWriter_WriteUCS4`
+is in `CapiWideUCS4.lean`, over the field-by-field writer.
 -/
 
 namespace PyLean.UnicodeObj.CapiWide
@@ -251,36 +251,6 @@ theorem asUtf8NoNULExact_proven : AsUtf8NoNULExact := by
   · intro s filled hs hm
     rw [noNUL_eq, (asU8_clean s filled true hs).1, if_neg hm]
     simp only [zero_flat]
-
-/-! ## `PyUnicodeWriter_WriteUCS4` -/
-
-/-- `PyUnicodeWriter_WriteUCS4(writer, str, size)` in a release build, for every writer (with the
-capacity invariant `CapValue`, kept by every operation, `WriterCapValue`), every array and every
-`Py_ssize_t` size: a negative size raises `ValueError('size must be positive')` and leaves the
-writer as it was; otherwise it returns 0 and appends exactly the first `size` units, widening the
-buffer to the kind of their largest (nothing for size 0), which for units in range is what writing
-them one by one with `PyUnicodeWriter_WriteChar` does; units above U+10FFFF are appended too, not
-refused (gh-158445: only a `Py_DEBUG` build checks). No hypothesis beyond the invariant. -/
-def WriteUCS4Exact : Prop :=
-  ∀ (w : UWriter) (s : Str) (size : Int), CapValue w.cap →
-    (size < 0 → applyOp w (.ucs4 s size) = (w, .error (.valueError "size must be positive"))) ∧
-    (0 ≤ size → (applyOp w (.ucs4 s size)).2 = .ok 0 ∧
-      (applyOp w (.ucs4 s size)).1 = wExpect w (s.take size.toNat) ∧
-      ((∀ c ∈ s.take size.toNat, c ≤ maxUnicode) →
-        (applyOp w (.ucs4 s size)).1 = (runOps w ((s.take size.toNat).map .char)).1))
-
-theorem writeUCS4Exact_proven : WriteUCS4Exact := by
-  intro w s size hc
-  have hpart : 0 ≤ size → (applyOp w (.ucs4 s size)).2 = .ok 0 ∧
-      (applyOp w (.ucs4 s size)).1 = wExpect w (s.take size.toNat) := by
-    intro h0
-    simp only [applyOp, writeUCS4, if_neg (by omega : ¬ size < 0)]
-    split
-    · next he => exact ⟨rfl, by simp [wExpect, he]⟩
-    · next he => exact ⟨rfl, write_part_eq hc he⟩
-  refine ⟨fun hn => by simp [applyOp, writeUCS4, hn], fun h0 => ⟨(hpart h0).1, (hpart h0).2, ?_⟩⟩
-  intro hv
-  rw [(hpart h0).2, chars_run hc hv]
 
 /-! ## `encode_wstr_utf8` -/
 
