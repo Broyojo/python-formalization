@@ -2,6 +2,7 @@ import PyLean.TypeObj.ExcCore
 import PyLean.TypeObj.ExcGroup
 import PyLean.TypeObj.ExcOs
 import PyLean.TypeObj.ExcUnicode
+import PyLean.TypeObj.ExcCreate
 
 /-!
 The exception hierarchy: `Objects/exceptions.c`.
@@ -173,6 +174,20 @@ def excMethod (rt : Rt) (name : Name) (self : Val) (args : List Val) (_kw : Kw) 
   | "capi.prep_reraise_star" =>
     match args with
     | [orig, excs] => pyUnstableExcPrepReraiseStar rt orig excs
+    | _ => gap%
+  | "capi.unicode_decode_create" =>
+    -- `PyUnicodeDecodeError_Create` through `ctypes`: `bytes` (the buffer a `c_char_p` points
+    -- into) or `None` (`NULL`) for the three strings, ints for the `Py_ssize_t` arguments.
+    let w ← getW
+    let cbuf : Val → Option (List Nat) := fun v =>
+      match payloadOf w v with
+      | some (.bytes bs) => some bs
+      | _ => none
+    match args with
+    | [enc, obj, n, s, e, r] =>
+      match intOf w n, intOf w s, intOf w e with
+      | some n, some s, some e => pyUnicodeDecodeErrorCreateC rt (cbuf enc) (cbuf obj) n s e (cbuf r)
+      | _, _, _ => gap%
     | _ => gap%
   | "harness.bytes" | "harness.bytearray" =>
     let w ← getW

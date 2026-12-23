@@ -10,6 +10,7 @@ import PyLean.TypeObj.ExcPropsUnicode3
 import PyLean.TypeObj.ExcPropsSplitTotal
 import PyLean.TypeObj.ExcPropsCapi2
 import PyLean.TypeObj.ExcBaseStrC
+import PyLean.TypeObj.ExcPropsCreate
 
 /-!
 The registry of `Objects/exceptions.c` (CPython 3.15.2; line numbers are that file's). The
@@ -320,9 +321,21 @@ def excEntries : List Entry := [
   p "typeobj-exc-unicode-init-others" ["UnicodeDecodeError_init", "UnicodeTranslateError_init"]
     "The same for UnicodeDecodeError and UnicodeTranslateError."
     "exceptions.c:3822-3861, 3944-3964" ``UnicodeInitArgsFirstOthers ``unicodeInitArgsFirstOthers_proven,
-  p "typeobj-exc-unicode-create" ["PyUnicodeDecodeError_Create", "_PyUnicodeTranslateError_Create"]
-    "The two creators call the class with the formatted arguments, so the constructor's checks apply."
-    "exceptions.c:3930-3937, 4036-4043" ``UnicodeCreateCallsClass ``unicodeCreateCallsClass_proven,
+  p "typeobj-exc-unicode-create" []
+    "The valid-string forms of the two creators call the class with the formatted arguments."
+    "exceptions.c:3930-3937, 4036-4043" ``UnicodeCreateCallsClass ``unicodeCreateCallsClass_proven
+    "No pyFns: rfl on the one-line valid-string forms the strict decoders use; the rows are typeobj-exc-decode-create-exact and typeobj-exc-translate-create-exact, and typeobj-exc-decode-create-strict ties the decoders' form to the row's body.",
+  p "typeobj-exc-decode-create-exact" ["PyUnicodeDecodeError_Create"]
+    "PyUnicodeDecodeError_Create, every outcome for every rt: Py_BuildValue('sy#nns') builds encoding (None for NULL, the text before the NUL, or the strict UTF-8 UnicodeDecodeError raised before anything else), object (None, or a new bytes of exactly length bytes with NULs kept, or the bytes before the NUL when length < 0), then reason the same way, and the class UnicodeDecodeError is called with exactly (encoding, object, start, end, reason)."
+    "exceptions.c:3930-3937; Objects/call.c:517-578; Python/modsupport.c:388-446, 553-600; Objects/unicodeobject.c:2024-2040" ``DecodeCreateExact ``decodeCreateExact_proven
+    "Hypothesis (type invariant): each C string is at most PY_SSIZE_T_MAX bytes; the buffer behind y# holds length bytes (documented precondition of the format). Wrong functions rejected on 3.15.2 (ctypes): s reading past the NUL (encoding b'utf-8\\x00zz' gives 'utf-8', reason b'r\\x00q' gives 'r'); y# by strlen (b'ab\\x00cd' with length 5 gives b'ab\\x00cd'); a negative length refused or read as 0 (-1 gives b'ab' from b'ab'); NULL encoding refused by Py_BuildValue (it is None, and UnicodeDecodeError.__init__ says 'argument 1 must be str, not None'); reason decoded before encoding (both malformed: the error names b'\\xff', the encoding).",
+  p "typeobj-exc-decode-create-strict" ["PyUnicodeDecodeError_Create"]
+    "On the strict UTF-8 decoder's call (encoding 'utf-8', the whole input with its length, one of its three reasons), PyUnicodeDecodeError_Create is the pyUnicodeDecodeErrorCreate that the model's decoders raise."
+    "Objects/unicodeobject.c:5310-5399 (make_decode_exception); exceptions.c:3930-3937" ``DecodeCreateStrictCall ``decodeCreateStrictCall_proven,
+  p "typeobj-exc-translate-create-exact" ["_PyUnicodeTranslateError_Create"]
+    "_PyUnicodeTranslateError_Create, every outcome for every rt: Py_BuildValue('Onns'): a NULL object is the SystemError 'NULL object passed to Py_BuildValue' with nothing else run; a reason that is not UTF-8 raises; otherwise UnicodeTranslateError is called with (object, start, end, reason), the object being the caller's object itself."
+    "exceptions.c:4036-4043; Python/modsupport.c:388-417, 448-476" ``TranslateCreateExact ``translateCreateExact_proven
+    "Not exported, so no difftest reaches it; checked on 3.15.2 through PyUnicode_Translate(s, {ord('c'): None}, 'strict'), whose UnicodeTranslateError has e.object is s and e.args[0] is s (a copy is rejected), start 2 and end 3 in that order, the class UnicodeTranslateError, and reason 'character maps to <undefined>'. The callers in unicodeobject.c pass a non-NULL str.",
   -- MemoryError
   p "typeobj-exc-memoryerror-freelist-bound" ["MemoryError_dealloc", "preallocate_memerrors", "_PyErr_NoMemory", "get_memory_error"]
     "MemoryError_dealloc keeps the freelist within MEMERRORS_SAVE and ignores subclasses, preallocate_memerrors fills it, teardown empties it, and an empty list with allocation forbidden gives the last-resort error."
@@ -424,10 +437,34 @@ def excEntries : List Entry := [
   p "typeobj-exc-eg-repr-saved" ["BaseExceptionGroup_repr"]
     "A saved exceptions_str is used as is."
     "comment at exceptions.c:1087; :1088-1090 and :906-916" ``EgReprSavedString ``egReprSavedString_proven,
+  p "typeobj-exc-derive-exact" ["BaseExceptionGroup_derive_impl"]
+    "For every runtime and every world where BaseExceptionGroup is the static type (BegStatic), self.derive(excs) is BaseExceptionGroup(self->msg, excs): type_call on BaseExceptionGroup itself (never type(self)) with self's stored message (not args[0]) and excs, so BaseExceptionGroup_new's checks and class choice, a new object of that class, and the tp_init of that class with the same two arguments (its failure the result), as egClassCallSpec states."
+    "exceptions.c:1135-1148; Objects/typeobject.c:2470-2534; exceptions.c:882-1002" ``DeriveExact ``deriveExact_proven
+    "BegStatic is a type invariant: BaseExceptionGroup and type are static immutable types. Wrong functions rejected on 3.15.2: type(self) as the class (class MyEG(ExceptionGroup): MyEG('m', [ValueError(1)]).derive([KeyError(2)]) is an ExceptionGroup); args[0] as the message (after e.args = ('zz', [1]) the derived message is 'm'); no __init__ (with ExceptionGroup.__init__ replaced, derive calls it with ('q', [TypeError()])); always ExceptionGroup (derive([KeyboardInterrupt()]) is a BaseExceptionGroup).",
+  p "typeobj-exc-create-eg-exact" ["_PyExc_CreateExceptionGroup"]
+    "_PyExc_CreateExceptionGroup, every outcome for every rt: a message whose C string is not UTF-8 is the strict UnicodeDecodeError and the class is not called; otherwise BaseExceptionGroup is called with (msg, excs), which in every runtime and BegStatic world is egClassCallSpec with that message; on '' it is the createExceptionGroup the model of _PyExc_PrepReraiseStar calls."
+    "exceptions.c:1009-1023; Objects/unicodeobject.c:2042-2051; Objects/call.c:460-473" ``CreateExceptionGroupExact ``createExceptionGroupExact_proven
+    "Wrong functions rejected on 3.15.2 (ctypes): the whole buffer as the message (b'ab\\x00cd' gives ExceptionGroup('ab', ...)); Latin-1 decoding (b'\\xff' is the UnicodeDecodeError 'invalid start byte'); the list converted (a tuple stays a tuple in args: ExceptionGroup('hi', (ValueError(),))); always ExceptionGroup ([KeyboardInterrupt()] gives BaseExceptionGroup).",
   p "typeobj-exc-eg-created-through-class" []
     "derive and _PyExc_CreateExceptionGroup both call BaseExceptionGroup."
     "exceptions.c:1009-1023, 1135-1148" ``EgCreatedThroughClass ``egCreatedThroughClass_proven
     "No pyFns: this is rfl on two one-line definitions; derive and _PyExc_CreateExceptionGroup stay todo until a property ties them to what BaseExceptionGroup's construction stores.",
+  p "typeobj-exc-eg-class-create" ["create_exception_group_class"]
+    "create_exception_group_class is PyErr_NewException('builtins.ExceptionGroup', (BaseExceptionGroup, Exception), NULL): type('ExceptionGroup', bases, {'__module__': 'builtins'}); the class the model installs has that name, those bases in that order, __module__ first in its dict, is a mutable heap type, and its MRO is the C3 merge of the bases."
+    "exceptions.c:1767-1783; Python/errors.c:1297-1347; Objects/typeobject.c:3401-3460 (pmerge)" ``CreateExceptionGroupClassSpec ``createExceptionGroupClassSpec_proven
+    "Wrong functions rejected on 3.15.2: bases reversed (the MRO would be ExceptionGroup, Exception, BaseExceptionGroup; it is ExceptionGroup, BaseExceptionGroup, Exception, BaseException, object); a static type (ExceptionGroup.zz = 1 succeeds); __module__ from a base or the full dotted name (ExceptionGroup.__module__ == 'builtins', __qualname__ == 'ExceptionGroup'); a copied doc (ExceptionGroup.__doc__ is None, its __dict__ keys are __module__, __weakref__, __doc__).",
+  p "typeobj-exc-init-state-errnomap" ["_PyExc_InitState"]
+    "_PyExc_InitState's ADD_ERRNO calls through PyDict_SetItem build exactly the errnomap OSError_new consults (errnoMap): 18 codes from 19 calls, EWOULDBLOCK merged into EAGAIN's entry, ESHUTDOWN present; a later store of a present code replaces its class in place."
+    "exceptions.c:4531-4587" ``InitStateErrnomap ``initStateErrnomap_proven
+    "The codes are <errno.h> on Linux x86-64 (the difftest platform; ENOTCAPABLE and WSAETIMEDOUT are undefined there). Out-of-memory failures are not modelled. Wrong functions rejected on 3.15.2: no ESHUTDOWN (OSError(108, 'x') is BrokenPipeError); EPERM missing (OSError(1, 'x') is PermissionError); EALREADY/EINPROGRESS missing (114 and 115 are BlockingIOError); an extra code (5, 0, -1, 999 stay OSError). The difftest's ERRNOS cover every code.",
+  p "typeobj-exc-builtins-add" ["_PyBuiltins_AddExceptions"]
+    "_PyBuiltins_AddExceptions on any module dict (no MS_WINDOWS): every static_exceptions name is bound to its class, ExceptionGroup to the class create_exception_group_class made, EnvironmentError and IOError to OSError itself, every other name kept; on a dict binding none of them the keys follow in table order, then ExceptionGroup, EnvironmentError, IOError. The 69 names are distinct and match the model's classes."
+    "exceptions.c:4399-4491 (static_exceptions), 4591-4626" ``AddExceptionsBinds ``addExceptionsBinds_proven
+    "Wrong functions rejected on 3.15.2: the 3.14 table (builtins.ImportCycleError exists); WindowsError bound (absent on Linux); IOError a subclass (builtins.IOError is OSError); another order (the exception keys of vars(builtins) are exactly the table order, then ExceptionGroup, EnvironmentError, IOError). Out-of-memory failures of PyDict_SetItemString are not modelled.",
+  p "typeobj-exc-split-impl-paths" ["BaseExceptionGroup_split_impl"]
+    "BaseExceptionGroup.split: get_matcher_type's TypeError is the result before any matcher, derive or __notes__ code runs; the recursion's exception is the result; otherwise (match, rest) with None for a NULL part. With typeobj-exc-split-computes-spec and typeobj-exc-split-identity this pins the result."
+    "exceptions.c:1439-1463" ``SplitImplPaths ``splitImplPaths_proven
+    "Wrong functions rejected on 3.15.2: matcher checked lazily (G.split(1) raises the TypeError with derive never called); predicate errors swallowed (a raising predicate's RuntimeError propagates); parts swapped or not None-filled (eg.split(KeyError) is (None, ExceptionGroup('a', [ValueError(1), TypeError(2)])), the rest a new group from derive); a copy for a full match (eg.split(lambda e: True)[0] is eg).",
   p "typeobj-exc-eg-bases" []
     "ExceptionGroup has the bases (BaseExceptionGroup, Exception), both in its MRO."
     "exceptions.c:1767-1783" ``ExceptionGroupBases ``exceptionGroupBases_proven,

@@ -11,8 +11,12 @@ _testcapi (Lean binds the same names to its model of those functions).
 Probes stay away from one thing the model leaves out on purpose:
  * __suppress_context__ = True on an exact MemoryError: the freelist would leak it into the
    next scenario (bug typeobj-exc-memoryerror-freelist-state).
+
+PyUnicodeDecodeError_Create is called through ctypes (_unicode_decode_create) with bytes or None
+for its C strings; the length passed for y# never exceeds the buffer.
 """
 
+import ctypes
 import re
 import warnings
 
@@ -25,6 +29,11 @@ from typeobj_diff import NONE, attr, call, canon, lit, name
 warnings.simplefilter("ignore")
 
 ADDR = re.compile(r"0x[0-9a-f]{6,}")
+
+_DECODE_CREATE = ctypes.pythonapi.PyUnicodeDecodeError_Create
+_DECODE_CREATE.restype = ctypes.py_object
+_DECODE_CREATE.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_ssize_t, ctypes.c_ssize_t,
+                           ctypes.c_ssize_t, ctypes.c_char_p]
 
 SIMPLE = ["BaseException", "Exception", "TypeError", "ValueError", "KeyError", "LookupError",
           "IndexError", "ArithmeticError", "ZeroDivisionError", "OverflowError", "RuntimeError",
@@ -457,6 +466,32 @@ class X(T.G):
         self.probes(["setattr", name(v), "reason", call(name(k))])
         self.probe(call(name("str"), name(v)))
 
+    def cbytes(self, pool):
+        r = self.rng
+        b = r.choice(pool)
+        if b is None:
+            return NONE, None
+        return call(name("_bytes"), *[lit(x) for x in b]), b
+
+    def block_decode_create(self):
+        """PyUnicodeDecodeError_Create(encoding, object, length, start, end, reason) via ctypes."""
+        r = self.rng
+        strs = [None, b"utf-8", b"e", b"", b"utf-8\x00zz", b"\xff", b"\xc3", b"\xc3\xa9",
+                b"\xe2\x82", b"a\x00\xff", b"\xed\xa0\x80", b"r"]
+        enc, _ = self.cbytes(strs)
+        obj, ob = self.cbytes([None, b"", b"ab", b"ab\x00cd", b"\x00", b"\xff\xfe\x00x", b"abc"])
+        if ob is None:
+            n = r.choice([0, -1, 3])
+        else:
+            n = r.choice([-1, -5, -(2 ** 63)] + list(range(len(ob) + 1)))
+        ints = [0, 1, -1, 2, 3, 7, -5, 2 ** 31, 2 ** 63 - 1, -2 ** 63]
+        reason, _ = self.cbytes(strs)
+        v = self.fresh("u")
+        self.assign(v, call(name("_unicode_decode_create"), enc, obj, big(n), big(r.choice(ints)),
+                            big(r.choice(ints)), reason))
+        self.probe(call(name("type"), name(v)))
+        self.probe_exc(v, ["encoding", "object", "start", "end", "reason"])
+
     def leaf(self):
         r = self.rng
         pool = ["ValueError", "ValueError", "TypeError", "KeyError", "OSError", "RuntimeError",
@@ -507,7 +542,7 @@ class X(T.G):
         if k < 0.45:
             b = "BaseExceptionGroup" if self.allow_base else r.choice(["ExceptionGroup", "BaseExceptionGroup"])
             body = []
-            d = r.randrange(7)
+            d = r.randrange(9)
             q = "MyGroup.derive"
             ret = [lambda: ["ret", call(name("MyGroup"), attr(name("self"), "message"), name("excs"))],
                    lambda: ["ret", call(name("BaseExceptionGroup"), lit("derived"), name("excs"))],
@@ -515,7 +550,9 @@ class X(T.G):
                    lambda: ["raise", call(name("ValueError"), lit("no derive"))],
                    lambda: ["ret", name("self")],
                    lambda: ["ret", ["call", ["attr", ["super"], "derive"], [name("excs")], []]],
-                   lambda: ["assign", "derive", NONE]][d]()
+                   lambda: ["assign", "derive", NONE],
+                   lambda: ["ret", call(name("ExceptionGroup"), lit("other"), LIST(call(name("KeyError"), lit(9))))],
+                   lambda: ["ret", call(name("BaseExceptionGroup"), attr(name("self"), "message"), TUPLE(call(name("KeyboardInterrupt"))))]][d]()
             if d == 6:
                 body.append(ret)
             else:
@@ -524,6 +561,12 @@ class X(T.G):
                 body.append(self.method("__init__", "MyGroup.__init__", ["self", "m", "e"],
                                         [["log", "MyGroup.__init__"],
                                          ["expr", ["call", ["attr", ["super"], "__init__"], [name("m"), name("e")], []]]]))
+            if r.random() < 0.1:
+                body.append(self.method("nget", "MyGroup.nget", ["self"],
+                                        [["log", "MyGroup.nget"],
+                                         r.choice([["raise", call(name("KeyError"), lit("notes"))],
+                                                   ["ret", r.choice([lit(5), LIST(lit("n")), lit("xy")])]])]))
+                body.append(["assign", "__notes__", call(name("property"), name("nget"))])
             self.cls("MyGroup", [b], body)
             self.groups.append("MyGroup")
 
@@ -551,6 +594,13 @@ class X(T.G):
             body.append(["ret", call(name("isinstance"), name("e"), name("BaseExceptionGroup"))])
         elif mode == 4:
             body.append(["raise", call(name("RuntimeError"), lit("pred"))])
+        elif mode == 5 and r.random() < 0.5:
+            # Re-entrant: the predicate rewrites the exception's notes and chaining while the
+            # split runs, so the copies made afterwards read the new values.
+            body.append(["setattr", name("e"), "__notes__",
+                         r.choice([LIST(lit("pn")), lit(7), TUPLE(lit("t")), ["dict", []]])])
+            body.append(["setattr", name("e"), "__cause__", r.choice([NONE, call(name("KeyError"), lit("pc"))])])
+            body.append(["ret", call(name("isinstance"), name("e"), name("ValueError"))])
         else:
             body.append(["ret", r.choice([NONE, lit(0), lit("yes"), TUPLE()])])
         self.st(self.fn(p, ["e"], body))
@@ -605,6 +655,18 @@ class X(T.G):
                     self.probe(["is", ["sub", name(s), lit(i)], name(v)])
                     self.probe_group(["sub", name(s), lit(i)])
                     self.probe(["is", attr(["sub", name(s), lit(i)], "__traceback__"), attr(name(v), "__traceback__")])
+        if r.random() < 0.25:
+            # derive passes self->msg, not args[0], and calls BaseExceptionGroup itself.
+            if r.random() < 0.5:
+                self.probes(["setattr", name(v), "args", r.choice([TUPLE(lit("zz"), LIST(lit(1))), TUPLE()])])
+            dv = self.fresh("d")
+            self.assign(dv, call(attr(name(v), "derive"),
+                                 r.choice([LIST(call(name("ValueError"), lit(2))), TUPLE(call(name("TypeError"), lit(3))),
+                                           LIST(call(name("KeyboardInterrupt"))), lit("ab"), ["dict", []], NONE,
+                                           LIST(call(name("ValueError"), lit(4)), lit(5))])))
+            self.probe(call(name("type"), name(dv)))
+            self.probe_group(name(dv))
+            self.probe(attr(name(dv), "args"))
         if r.random() < 0.3:
             self.probe(call(attr(name(v), "derive"), LIST(call(name("ValueError"), lit(1)))))
             self.probe(call(attr(name(v), "derive"), r.choice([lit(1), LIST()])))
@@ -967,7 +1029,8 @@ BLOCKS = ["block_strrepr", "block_strrepr", "block_strrepr", "block_longname", "
           "block_oserror", "block_kwargs", "block_syntax", "block_syntax", "block_unicode",
           "block_unicode", "block_unicode_reentrant", "block_group", "block_group", "block_group",
           "block_group_ctor", "block_prep", "block_memory", "block_iter", "block_userobj",
-          "block_userobj", "block_oserror_new_edges", "block_oserror_new_edges"]
+          "block_userobj", "block_oserror_new_edges", "block_oserror_new_edges", "block_decode_create",
+          "block_decode_create"]
 
 
 def gen_case(rng):
@@ -1001,7 +1064,8 @@ def run_python(case):
 
     env = {"__name__": "__main__", "_log": trace.append, "_probe": probe, "_note": note,
            "_text": text, "_bytes": lambda *a: bytes(a), "_bytearray": lambda *a: bytearray(a),
-           "_prep_reraise_star": _testcapi.unstable_exc_prep_reraise_star}
+           "_prep_reraise_star": _testcapi.unstable_exc_prep_reraise_star,
+           "_unicode_decode_create": _DECODE_CREATE}
     for k in ["encode", "decode", "translate"]:
         for op in ["get_start", "set_start", "get_end", "set_end"]:
             env[f"_unicode_{k}_{op}"] = getattr(_testcapi, f"unicode_{k}_{op}")

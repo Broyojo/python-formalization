@@ -3789,7 +3789,10 @@ typeobj-exc-unicode-capi	proven	Objects/exceptions.c	check_unicode_error_type,un
 typeobj-exc-unicode-capi-attrs	proven	Objects/exceptions.c	unicode_error_get_encoding_impl,unicode_error_get_object_impl,unicode_error_get_reason_impl,unicode_error_set_reason_impl
 typeobj-exc-unicode-init-encode	proven	Objects/exceptions.c	UnicodeEncodeError_init
 typeobj-exc-unicode-init-others	proven	Objects/exceptions.c	UnicodeDecodeError_init,UnicodeTranslateError_init
-typeobj-exc-unicode-create	proven	Objects/exceptions.c	PyUnicodeDecodeError_Create,_PyUnicodeTranslateError_Create
+typeobj-exc-unicode-create	proven	Objects/exceptions.c	
+typeobj-exc-decode-create-exact	proven	Objects/exceptions.c	PyUnicodeDecodeError_Create
+typeobj-exc-decode-create-strict	proven	Objects/exceptions.c	PyUnicodeDecodeError_Create
+typeobj-exc-translate-create-exact	proven	Objects/exceptions.c	_PyUnicodeTranslateError_Create
 typeobj-exc-memoryerror-freelist-bound	proven	Objects/exceptions.c	MemoryError_dealloc,preallocate_memerrors,_PyErr_NoMemory,get_memory_error
 typeobj-exc-memoryerror-freelist-fresh	refuted	Objects/exceptions.c	MemoryError_dealloc,get_memory_error,BaseException_clear,MemoryError_new
 typeobj-exc-memoryerror-new-args	refuted	Objects/exceptions.c	MemoryError_new,get_memory_error
@@ -3821,7 +3824,13 @@ typeobj-exc-eg-init	proven	Objects/exceptions.c	BaseExceptionGroup_init
 typeobj-exc-eg-repr-in-bounds	proven	Objects/exceptions.c	BaseExceptionGroup_repr
 typeobj-exc-eg-repr-after-new	proven	Objects/exceptions.c	BaseExceptionGroup_repr,BaseExceptionGroup_new
 typeobj-exc-eg-repr-saved	proven	Objects/exceptions.c	BaseExceptionGroup_repr
+typeobj-exc-derive-exact	proven	Objects/exceptions.c	BaseExceptionGroup_derive_impl
+typeobj-exc-create-eg-exact	proven	Objects/exceptions.c	_PyExc_CreateExceptionGroup
 typeobj-exc-eg-created-through-class	proven	Objects/exceptions.c	
+typeobj-exc-eg-class-create	proven	Objects/exceptions.c	create_exception_group_class
+typeobj-exc-init-state-errnomap	proven	Objects/exceptions.c	_PyExc_InitState
+typeobj-exc-builtins-add	proven	Objects/exceptions.c	_PyBuiltins_AddExceptions
+typeobj-exc-split-impl-paths	proven	Objects/exceptions.c	BaseExceptionGroup_split_impl
 typeobj-exc-eg-bases	proven	Objects/exceptions.c	
 typeobj-exc-subset-metadata	proven	Objects/exceptions.c	exceptiongroup_subset
 typeobj-exc-subset-suppress-context	refuted	Objects/exceptions.c	exceptiongroup_subset,PyException_SetCause
