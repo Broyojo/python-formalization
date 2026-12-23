@@ -250,7 +250,7 @@ theorem forceCollapseC_bridge (lt : PLt α) :
 /-! ## The sort with the C-order collapse -/
 
 /-- `list_sort_impl`'s core (`sortCoreF`) with `merge_force_collapse` as `forceCollapseC`
-(:3174-3177): the array, the merge state and the exception. -/
+(:3174-3180): the array, the merge state and the exception. -/
 def sortCoreFC (lt : PLt α) (xs : List α) : List α × MS × Option PyExc :=
   let N := xs.length
   let st : Sorter α := { arr := xs, ms := {}, stk := [], pushOk := true, mr := mergeInitMr N }

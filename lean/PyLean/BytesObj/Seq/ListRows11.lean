@@ -46,7 +46,7 @@ object with `__index__` (user code that may raise and may change the list) or an
 * `start` is converted first: its exception is the result, with the list as its `__index__` left it,
   and `stop` is never converted (:749-751); then `stop`'s (:752-754), on the list `start` left;
 * otherwise the result is what `l[slice(a, b)]` (`list_subscript`, the generic `BINARY_SLICE` path,
-  Python/bytecodes.c:1093-1101) gives on the list as both conversions left it, for the converted
+  Python/bytecodes.c:1093-1102) gives on the list as both conversions left it, for the converted
   values `a` and `b`: the size is read after them (:757);
 * with int/None bounds, no code runs and the result is `listBinarySlice` (`bytesobj-list-binary-slice`);
 * the witness of 3.15.2: on `[0, 1, 2, 3]`, a start whose `__index__` extends the list by

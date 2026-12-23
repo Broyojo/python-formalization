@@ -32,7 +32,7 @@ def evalSliceIndexL (a : Option (IdxArg α)) (dflt : Int) (o : LObj α) : Py Int
 `_PyList_BinarySlice(container, start, stop)`, listobject.c:740-762: `istart = 0`,
 `istop = PY_SSIZE_T_MAX` (:744-745); `start` is converted first (:749-751), then `stop`
 (:752-754), each returning `NULL` on failure; only then is `Py_SIZE(container)` read (:757),
-`PySlice_AdjustIndices(len, &istart, &istop, 1)` applied (:758, Objects/sliceobject.c:264-305)
+`PySlice_AdjustIndices(len, &istart, &istop, 1)` applied (:758, Objects/sliceobject.c:264-304)
 and `list_slice_lock_held` called (:759). The result, and the list afterwards. -/
 def listBinarySliceObj (o : LObj α) (start stop : Option (IdxArg α)) : Py (LObj α) × LObj α :=
   match evalSliceIndexL start 0 o with
