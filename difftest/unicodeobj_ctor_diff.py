@@ -21,6 +21,12 @@ fn:
   ctor_twin  the registered twin: codecs.backslashreplace_errors /
              codecs.xmlcharrefreplace_errors(UnicodeEncodeError('ascii', s, a, b, 'r')) against
              the fast-path helper on s[a:b]
+  ctor_bw    _testcapi.PyBytesWriter(k).grow(g): PyBytesWriter_Grow, the writer step of
+             backslashreplace / xmlcharrefreplace: the PY_SSIZE_T_MAX - size check (MemoryError),
+             the buffer that already fits, the 25% overallocation and the bytes object's
+             PY_SSIZE_T_MAX - 33 check (OverflowError 'byte string is too large'), at their
+             boundaries; only cases whose allocation, if any, is at most 2**20 bytes or at least
+             2**62 (refused: past the address space), so nothing large is allocated
   ctor_tr    _testinternalcapi._PyUnicode_TransformDecimalAndSpaceToASCII(arg): ASCII strings
              (U+007F included), every Unicode decimal digit (Nd), every whitespace character,
              U+007F, non-decimal digits (superscripts, U+2460), letters, surrogates, and a non-str
@@ -30,8 +36,12 @@ fn:
              inherited, returns a str, a subclass instance, self, a non-str or raises; specs from
              the grammar (fill, align, sign, z, #, 0, width, separators, precision, type) and
              random (without surrogates, which the model prints as U+FFFD in the 'Invalid format
-             specifier' message); the result's text, class and identity (the empty singleton, self, the object
+             specifier' message); the result's text, class and identity (the empty singleton, the
+             LATIN1 singleton chr(c) for a one-character result below U+0100, self, the object
              __str__ returned, or new)
+  ctor_mod   unicode_mod: str.__mod__(v, w) for a str or str subclass v (printf formats from a
+             small pool, tuple or single arguments), and w.__rmod__(v) for a non-str v (int,
+             None, list) and a str w, which calls unicode_mod(v, w): NotImplemented
   ctor_call  str(*args) (unicode_vectorcall), str.__new__(str, *args) (clinic unicode_new and
              unicode_new_impl) and S(*args) for a str subclass S (unicode_new_impl with
              unicode_subtype_new), 0 to 4 positional arguments: exact str, str subclass instances
@@ -142,6 +152,122 @@ def gen_twin(rng):
     a = rng.randint(0, n - 1)
     b = rng.randint(a + 1, n)
     return {"s": s, "a": a, "b": b, "h": rng.choice(["bs", "xml"])}
+
+
+# ---- ctor_bw ----
+
+MAXS = sys.maxsize
+
+
+def bw_request(k, g):
+    """The size byteswriter_resize would allocate for PyBytesWriter(k).grow(g), or None."""
+    if g == 0 or g > MAXS - k:
+        return None
+    tot = k + g
+    if tot <= max(k, 256):
+        return None
+    req = tot + tot // 4 if tot <= MAXS - tot // 4 else tot
+    if req > MAXS - 33:
+        return None
+    return req
+
+
+def gen_bw(rng):
+    x = MAXS * 4 // 5
+    while True:
+        k = rng.choice([0, 1, 100, 255, 256, 257, 300, 1000, 4096])
+        g = rng.choice([0, 1, 5, rng.randint(0, 300), rng.randint(0, 3000), MAXS - k, MAXS - k + 1,
+                        MAXS - k - 32, MAXS - k - 33, MAXS - k - rng.randint(0, 40), MAXS - 33, MAXS - 32,
+                        MAXS, x - k + rng.randint(-30, 3), rng.randint(2 ** 62, MAXS)])
+        if g < 0 or g > MAXS:
+            continue
+        r = bw_request(k, g)
+        if r is None or r <= 2 ** 20 or r >= 2 ** 62:
+            return {"k": k, "g": g}
+
+
+def run_bw(c):
+    import _testcapi
+    w = _testcapi.PyBytesWriter(c["k"])
+
+    def go():
+        w.grow(c["g"])
+        return w.get_size()
+    return common.py_result(go)
+
+
+# ---- ctor_mod ----
+
+MOD_FMTS = ["", "a", "%s", "%d", "%%", "%s-%s", "%5s", "%.1s", "%x", "%c", "%r", "%-3d|", "%s%%"]
+
+
+def mod_item(rng):
+    if rng.random() < 0.5:
+        return ("int", rng.choice([0, 1, -7, 65, 255, 10 ** 20]))
+    return ("str", "".join(chr(rng.choice([97, 98, 0xE9, 0x20AC])) for _ in range(rng.randint(0, 3))))
+
+
+def mod_json(it):
+    k, v = it
+    if k == "int":
+        return {"t": "int", "v": ("-" if v < 0 else "") + format(abs(v), "x")}
+    return {"t": "str", "s": [ord(ch) for ch in v]}
+
+
+def gen_mod(rng):
+    r = rng.random()
+    if r < 0.25:
+        v = {"k": rng.choice(["int", "none", "list"])}
+        w = ("single", [("str", rng.choice(MOD_FMTS))])
+    else:
+        v = {"k": rng.choice(["str", "str", "sub"]), "s": rng.choice(MOD_FMTS)}
+        if rng.random() < 0.5:
+            w = ("tuple", [mod_item(rng) for _ in range(rng.randint(0, 3))])
+        else:
+            w = ("single", [mod_item(rng)])
+    return {"pv": v, "pw": [w[0], [list(i) for i in w[1]]]}
+
+
+def mod_lean(c):
+    v = c["pv"]
+    if v["k"] == "int":
+        lv = {"t": "int", "v": "5"}
+    elif v["k"] == "none":
+        lv = {"t": "none"}
+    elif v["k"] == "list":
+        lv = {"t": "obj", "name": "list", "base": {"k": "object"}}
+    elif v["k"] == "str":
+        lv = {"t": "str", "s": [ord(ch) for ch in v["s"]]}
+    else:
+        lv = {"t": "obj", "name": "SM", "base": {"k": "str", "s": [ord(ch) for ch in v["s"]]}}
+    kind, items = c["pw"]
+    its = [mod_json(tuple(i)) for i in items]
+    lw = {"k": "tuple", "items": its} if kind == "tuple" else {"k": "single", "item": its[0]}
+    return lv, lw
+
+
+class SM(str):
+    pass
+
+
+def run_mod(c):
+    v = c["pv"]
+    kind, items = c["pw"]
+    objs = [i[1] for i in items]
+    w = tuple(objs) if kind == "tuple" else objs[0]
+    if v["k"] in ("int", "none", "list"):
+        left = {"int": 5, "none": None, "list": [1]}[v["k"]]
+        f = lambda: w.__rmod__(left)
+    else:
+        left = v["s"] if v["k"] == "str" else SM(v["s"])
+        f = lambda: str.__mod__(left, w)
+
+    def go():
+        r = f()
+        if r is NotImplemented:
+            return "NotImplemented"
+        return [ord(ch) for ch in r]
+    return common.py_result(go)
 
 
 # ---- ctor_tr ----
@@ -342,10 +468,12 @@ def lean_obj(o):
     return {"k": "other", "tp": ty_of(cls), "buf": None, "slot": lean_slot(o["slot"])}
 
 
-def describe(r, arg, ret):
+def describe(r, arg, ret, latin1=False):
     tp = None if type(r) is str else ty_of(type(r))["n"]
     if r is EMPTY:
         src = "empty"
+    elif latin1 and type(r) is str and len(r) == 1 and ord(r) < 256 and r is chr(ord(r)):
+        src = "latin1"
     elif r is arg:
         src = "arg"
     elif ret is not None and r is ret:
@@ -426,8 +554,12 @@ def gen_case(rng):
         c, fn = gen_tr(rng), "ctor_tr"
     elif r < 0.46:
         c, fn = {"s": rand_text(rng, 12)}, "ctor_iter"
-    elif r < 0.66:
+    elif r < 0.62:
         c, fn = gen_fmt(rng), "ctor_fmt"
+    elif r < 0.67:
+        c, fn = gen_bw(rng), "ctor_bw"
+    elif r < 0.73:
+        c, fn = gen_mod(rng), "ctor_mod"
     else:
         c, fn = gen_call(rng), "ctor_call"
     c["mod"] = "unicodeobj"
@@ -441,6 +573,8 @@ def gen_case(rng):
         else:
             cls = str_sub(so["cls"][0], so["cls"][1], so["slot"])
             c["self"] = dict(so, tp=ty_of(cls), slot=lean_slot(so["slot"]))
+    if fn == "ctor_mod":
+        c["v"], c["w"] = mod_lean(c)
     if fn == "ctor_call":
         c["py_args"] = c["args"]
         c["args"] = [lean_obj(o) for o in c["py_args"]]
@@ -471,6 +605,10 @@ def run_python(c):
         f = codecs.backslashreplace_errors if c["h"] == "bs" else codecs.xmlcharrefreplace_errors
         r, pos = f(UnicodeEncodeError("ascii", s, c["a"], c["b"], "r"))
         return {"ok": [[ord(ch) for ch in r], pos]}
+    if fn == "ctor_bw":
+        return run_bw(c)
+    if fn == "ctor_mod":
+        return run_mod(c)
     if fn == "ctor_tr":
         import _testinternalcapi
         f = _testinternalcapi._PyUnicode_TransformDecimalAndSpaceToASCII
@@ -497,7 +635,7 @@ def run_python(c):
 
         def go():
             r = self.__format__(spec)
-            return describe(r, self, RET[-1] if RET else None)
+            return describe(r, self, RET[-1] if RET else None, latin1=True)
         return common.py_result(go)
     if fn == "ctor_call":
         args = [build(o) for o in c["py_args"]]

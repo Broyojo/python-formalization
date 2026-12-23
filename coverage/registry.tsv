@@ -3290,6 +3290,7 @@ unicodeobj-ctor-xmlcharrefreplace-exact	proven	Objects/unicodeobject.c	xmlcharre
 unicodeobj-ctor-transform-exact	proven	Objects/unicodeobject.c	_PyUnicode_TransformDecimalAndSpaceToASCII
 unicodeobj-ctor-iteritem-exact	proven	Objects/unicodeobject.c	unicode_iteritem
 unicodeobj-ctor-format-impl-exact	proven	Objects/unicodeobject.c	unicode___format___impl
+unicodeobj-ctor-mod-exact	proven	Objects/unicodeobject.c	unicode_mod
 unicodeobj-ctor-new-impl-exact	proven	Objects/unicodeobject.c	unicode_new_impl,unicode_subtype_new
 unicodeobj-ctor-vectorcall-matches-new	refuted	Objects/unicodeobject.c	unicode_vectorcall,arg_as_utf8
 unicodeobj-ctor-vectorcall-twin	proven	Objects/unicodeobject.c	unicode_vectorcall,arg_as_utf8,unicode_new_impl

@@ -2,6 +2,7 @@ import PyLean.UnicodeObj.CtorNew
 import PyLean.UnicodeObj.StrFormatDoc
 import PyLean.UnicodeObj.TextCase
 import PyLean.UnicodeObj.FormatPercent
+import PyLean.UnicodeObj.FormatPercentLoop
 import PyLean.UnicodeObj.CapiNew
 
 /-!
@@ -234,9 +235,56 @@ writer keeps the object itself, read-only (:291-299), and `Finish` returns it (:
 def writeFirst (v : Str) (tp : Option Ty) (src : Src) : RObj :=
   if v = [] then emptyObj else ⟨v, tp, src⟩
 
-/-- `_PyUnicodeWriter_Finish` of text built in the buffer (unicode_writer.c:586-616): the empty
-singleton for no text, otherwise a new exact `str` (`_PyUnicode_Result`). -/
-def finishNew (out : Str) : RObj := if out = [] then emptyObj else ⟨out, none, .new⟩
+/-- `PyUnicode_MAX_CHAR_VALUE` of a canonical string (Include/cpython/unicodeobject.h), which is
+also what `find_max_char` returns for a range (Objects/stringlib/find_max_char.h:21-44 for one-byte
+data, :60-128 for two- and four-byte data, which stop at the first character past their mask
+limit): 127, 255, 65535 or 1114111 by the widest character. -/
+def charBound (s : Str) : Nat :=
+  if s.all (· < 128) then 127 else if s.all (· < 256) then 255
+  else if s.all (· < 65536) then 65535 else 1114111
+
+/-- `_PyUnicode_FindMaxChar(value, 0, len)`, unicodeobject.c:2354-2385: `PyUnicode_MAX_CHAR_VALUE`
+for the whole string (:2363-2364), 127 for an empty range (:2366-2367) or an ASCII string
+(:2369-2370), else `find_max_char` of the range (:2371-2384). -/
+def findMaxChar (value : Str) (len : Nat) : Nat :=
+  if len = value.length then charBound value
+  else if len = 0 then 127
+  else if value.all (· < 128) then 127
+  else charBound (value.take len)
+
+/-- The length `format_string_internal` copies: the precision when it cuts (:1154-1156). -/
+def fmtLen (value : Str) (f : FormatSpec) : Nat :=
+  if f.precision ≥ 0 ∧ value.length ≥ f.precision then f.precision.toNat else value.length
+
+/-- The `maxchar` `format_string_internal` asks the writer for, unicode_formatter.c:1158-1166:
+`writer->maxchar`, which is 0 for the fresh writer of :13510 (`_PyUnicodeWriter_Init` zeroes it,
+unicode_writer.c:90-101), the fill character when there is padding, and `_PyUnicode_FindMaxChar`
+of the copied range when `PyUnicode_MAX_CHAR_VALUE(value)` exceeds what it has. -/
+def fmtMaxChar (value : Str) (f : FormatSpec) : Nat :=
+  let len := fmtLen value f
+  let pad := calcPadding len f.width f.align
+  let m := if pad.1 ≠ 0 ∨ pad.2.1 ≠ 0 then max 0 f.fillChar else 0
+  if charBound value > m then max m (findMaxChar value len) else m
+
+/-- `_PyUnicode_Result(unicode)`, unicodeobject.c:717-746, on the writer's buffer: the empty
+singleton for length 0 (:723-729), the static LATIN1 singleton of the character for length 1 in
+the one-byte kind (:731-742), else the buffer itself, a new exact `str` (:744-745). -/
+def unicodeResult (out : Str) (kind1 : Bool) : RObj :=
+  if out.length = 0 then emptyObj
+  else if out.length = 1 ∧ kind1 = true then ⟨out, none, .latin1⟩
+  else ⟨out, none, .new⟩
+
+/-- `_PyUnicodeWriter_Finish` (unicode_writer.c:586-616) after the slow path of
+`format_string_internal` wrote `out`: the empty singleton when nothing was written (`pos == 0`,
+:591-594; `_PyUnicodeWriter_Prepare` of 0 characters makes no buffer, Include/cpython/
+unicodeobject.h:561-567); otherwise the buffer is not read-only and is exactly `pos` long
+(`_PyUnicodeWriter_PrepareInternal`, unicode_writer.c:159-235, with no overallocation and no
+`min_length` on this writer, so the resize of :604-612 is skipped), and `_PyUnicode_Result` (:615)
+decides; the buffer's kind is one byte when `max(maxchar, min_char)` (min_char 127, :179) is below
+256 (`PyUnicode_New`). -/
+def finishFmt (value : Str) (f : FormatSpec) (out : Str) : RObj :=
+  if out.length = 0 then emptyObj
+  else unicodeResult out (decide (max (fmtMaxChar value f) 127 < 256))
 
 /-- The fast path of `format_string_internal` (unicode_formatter.c:1146-1150). -/
 def fastPath (f : FormatSpec) (value : Str) : Bool :=
@@ -245,11 +293,12 @@ def fastPath (f : FormatSpec) (value : Str) : Bool :=
 
 /-- `format_string_internal` writing into the fresh writer, unicode_formatter.c:1096-1187: the
 refusals of :1109-1144 and the padded text are `formatStringInternal`'s (FormatSpec.lean), the fast
-path writes `value` itself (:1146-1150). -/
+path writes `value` itself (:1146-1150), the slow path fills a fresh buffer (:1168-1183) that
+`_PyUnicodeWriter_Finish` turns into the result (`finishFmt`). -/
 def formatStringW (selfTy : Option Ty) (value : Str) (f : FormatSpec) : Py RObj :=
   match formatStringInternal value f with
   | .error e => .error e
-  | .ok out => if fastPath f value then .ok (writeFirst value selfTy .arg) else .ok (finishNew out)
+  | .ok out => if fastPath f value then .ok (writeFirst value selfTy .arg) else .ok (finishFmt value f out)
 
 /-- `unicode___format___impl(self, format_spec)`, unicodeobject.c:13503-13519, with
 `_PyUnicode_FormatAdvancedWriter` (unicode_formatter.c:1791-1825) inlined: `selfTy` is the class
@@ -269,12 +318,23 @@ def unicodeFormatImpl (selfTy : Option Ty) (strObj : Py RObj) (value spec : Str)
     if f.type == 115 then formatStringW selfTy value f          -- :1814-1817
     else .error (unknownPresentationType f.type tpName)         -- :1818-1822
 
+/-- The identity of a formatted result, as `str` promises it: the empty singleton for no text, the
+shared one-character string `chr(c)` for a single character below U+0100, otherwise a new exact
+`str`. -/
+def fmtResult (out : Str) : RObj :=
+  match out with
+  | [] => emptyObj
+  | [c] => if c < 256 then ⟨[c], none, .latin1⟩ else ⟨[c], none, .new⟩
+  | _ => ⟨out, none, .new⟩
+
 /-- `str.__format__` as documented, with the identity of the result: an empty spec gives `self`
 for an exact `str` and the object `str(self)` returned for a subclass instance (its `__str__` can
 raise); any other spec the grammar describes (`SpecFields.WF`) is read as `docParse` says, a sign,
 `z`, `#` or `=` refused, the `s` type laid out as `docStr` says and any other type refused with the
 type's name; the result is the empty singleton when empty, `self` itself (of `self`'s class, so a
-subclass instance) when neither width nor precision changes it, and a new exact `str` otherwise. -/
+subclass instance) when neither width nor precision changes it, the shared LATIN1 singleton
+`chr(c)` when the result is one character `c` below U+0100 (`'ab'.__format__('.1') is 'a'`,
+`''.__format__('1') is ' '`), and a new exact `str` otherwise. -/
 def formatImplSpec (selfTy : Option Ty) (strObj : Py RObj) (value : Str) (d : SpecFields) : Py RObj :=
   let tpName := (selfTy.map (·.tpName)).getD "str"
   if renderSpec d = [] then
@@ -282,12 +342,152 @@ def formatImplSpec (selfTy : Option Ty) (strObj : Py RObj) (value : Str) (d : Sp
      else strObj.map fun r => writeFirst r.val r.tp r.src)
   else docParse tpName d 115 60 >>= fun f =>
     if f.type = 115 then
-      (docStr value f).map fun out => if fastPath f value then writeFirst value selfTy .arg else finishNew out
+      (docStr value f).map fun out => if fastPath f value then writeFirst value selfTy .arg else fmtResult out
     else .error (unknownTypeMessage f.type tpName)
 
 def FormatImplExact : Prop :=
   ∀ (selfTy : Option Ty) (strObj : Py RObj) (value : Str) (d : SpecFields), d.WF →
     unicodeFormatImpl selfTy strObj value (renderSpec d) = formatImplSpec selfTy strObj value d
+
+theorem charBound_lt (s : Str) : charBound s < 256 ↔ ∀ c ∈ s, c < 256 := by
+  unfold charBound
+  by_cases h1 : (s.all fun x => decide (x < 128)) = true
+  · simp only [h1, ite_true]
+    simp only [List.all_eq_true, decide_eq_true_eq] at h1
+    exact ⟨fun _ c hc => by have := h1 c hc; omega, fun _ => by decide⟩
+  · by_cases h2 : (s.all fun x => decide (x < 256)) = true
+    · simp only [h1, h2, ite_true, Bool.false_eq_true, ite_false]
+      simp only [List.all_eq_true, decide_eq_true_eq] at h2
+      exact ⟨fun _ => h2, fun _ => by decide⟩
+    · have hn : ¬ ∀ c ∈ s, c < 256 := by simpa [List.all_eq_true] using h2
+      simp only [h1, h2, Bool.false_eq_true, ite_false]
+      constructor
+      · intro h; split at h <;> omega
+      · intro h; exact absurd h hn
+
+theorem findMaxChar_lt (value : Str) (len : Nat) :
+    findMaxChar value len < 256 ↔ ∀ c ∈ value.take len, c < 256 := by
+  unfold findMaxChar
+  by_cases h1 : len = value.length
+  · subst h1; simp only [ite_true, List.take_length]; exact charBound_lt value
+  · simp only [h1, ite_false]
+    by_cases h2 : len = 0
+    · subst h2; simp
+    · simp only [h2, ite_false]
+      by_cases h3 : (value.all fun x => decide (x < 128)) = true
+      · simp only [h3, ite_true]
+        simp only [List.all_eq_true, decide_eq_true_eq] at h3
+        exact ⟨fun _ c hc => by have := h3 c (List.mem_of_mem_take hc); omega, fun _ => by decide⟩
+      · simp only [h3, Bool.false_eq_true, ite_false]; exact charBound_lt _
+
+theorem fmtKind1 (value : Str) (f : FormatSpec) :
+    max (fmtMaxChar value f) 127 < 256 ↔
+      (((calcPadding (fmtLen value f) f.width f.align).1 ≠ 0 ∨
+        (calcPadding (fmtLen value f) f.width f.align).2.1 ≠ 0) → f.fillChar < 256) ∧
+      ∀ c ∈ value.take (fmtLen value f), c < 256 := by
+  unfold fmtMaxChar
+  have hfm := findMaxChar_lt value (fmtLen value f)
+  have hcb := charBound_lt value
+  simp only []
+  generalize (calcPadding (fmtLen value f) f.width f.align).1 = l
+  generalize (calcPadding (fmtLen value f) f.width f.align).2.1 = r
+  generalize findMaxChar value (fmtLen value f) = fm at hfm ⊢
+  generalize charBound value = cb at hcb ⊢
+  by_cases hp : l ≠ 0 ∨ r ≠ 0
+  · rw [if_pos hp]
+    by_cases hb : cb > max 0 f.fillChar
+    · rw [if_pos hb]
+      constructor
+      · intro h; exact ⟨fun _ => by omega, hfm.mp (by omega)⟩
+      · intro h; have := h.1 hp; have := hfm.mpr h.2; omega
+    · rw [if_neg hb]
+      constructor
+      · intro h
+        refine ⟨fun _ => by omega, fun c hc => ?_⟩
+        exact hcb.mp (by omega) c (List.mem_of_mem_take hc)
+      · intro h; have := h.1 hp; omega
+  · rw [if_neg hp]
+    by_cases hb : cb > 0
+    · rw [if_pos hb]
+      constructor
+      · intro h; exact ⟨fun h' => absurd h' hp, hfm.mp (by omega)⟩
+      · intro h; have := hfm.mpr h.2; omega
+    · rw [if_neg hb]
+      constructor
+      · intro _
+        exact ⟨fun h' => absurd h' hp, fun c hc => hcb.mp (by omega) c (List.mem_of_mem_take hc)⟩
+      · intro _; omega
+
+theorem finishFmt_eq (value : Str) (f : FormatSpec) (out : Str)
+    (hk : max (fmtMaxChar value f) 127 < 256 ↔ ∀ c ∈ out, c < 256) :
+    finishFmt value f out = fmtResult out := by
+  unfold finishFmt unicodeResult fmtResult
+  match out, hk with
+  | [], _ => rfl
+  | [c], hk =>
+    by_cases h : c < 256
+    · have hm : max (fmtMaxChar value f) 127 < 256 := hk.mpr (by simpa using h)
+      simp [hm, h]
+    · have hm : ¬ max (fmtMaxChar value f) 127 < 256 := fun hm => h (by simpa using hk.mp hm)
+      simp [hm, h]
+  | _ :: _ :: _, _ => simp
+
+theorem fmtLen_take (value : Str) (f : FormatSpec) :
+    (if f.precision ≥ 0 ∧ value.length ≥ f.precision then value.take f.precision.toNat else value) =
+      value.take (fmtLen value f) ∧
+    (value.take (fmtLen value f)).length = fmtLen value f := by
+  unfold fmtLen
+  by_cases h : f.precision ≥ 0 ∧ value.length ≥ f.precision
+  · simp only [h, and_self, ite_true, List.length_take]
+    exact ⟨trivial, Nat.min_eq_left (Int.toNat_le.mpr h.2)⟩
+  · simp [h]
+
+theorem slow_kind (value : Str) (f : FormatSpec) (out : Str)
+    (hs : formatStringInternal value f = .ok out) (hf : fastPath f value = false) :
+    (max (fmtMaxChar value f) 127 < 256 ↔ ∀ c ∈ out, c < 256) := by
+  rw [fmtKind1]
+  unfold formatStringInternal at hs
+  unfold fastPath at hf
+  obtain ⟨hc, hl⟩ := fmtLen_take value f
+  split at hs
+  · split at hs <;> cases hs
+  split at hs
+  · cases hs
+  split at hs
+  · cases hs
+  split at hs
+  · cases hs
+  split at hs
+  · rename_i hfast
+    exfalso
+    simp only [Bool.and_eq_false_iff, Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq,
+      decide_eq_false_iff_not] at hf
+    rcases hfast with ⟨h1, h2⟩
+    rcases hf with ⟨ha, hb⟩ | ⟨ha, hb⟩
+    · rcases h1 with h1 | h1
+      · exact ha (by simpa using h1)
+      · exact hb h1
+    · rcases h2 with h2 | h2
+      · exact ha (by simpa using h2)
+      · exact hb h2
+  · rw [hc] at hs
+    simp only [hl] at hs
+    generalize calcPadding (fmtLen value f) f.width f.align = p at hs ⊢
+    obtain ⟨l, r, t⟩ := p
+    simp only [Except.ok.injEq] at hs
+    subst hs
+    simp only [fillPadding, List.mem_append, List.mem_replicate]
+    constructor
+    · rintro ⟨hfill, hcont⟩ c hc
+      rcases hc with (⟨hl0, rfl⟩ | hc) | ⟨hr0, rfl⟩
+      · exact hfill (Or.inl hl0)
+      · exact hcont c hc
+      · exact hfill (Or.inr hr0)
+    · intro h
+      refine ⟨fun hp => ?_, fun c hc => h c (Or.inl (Or.inr hc))⟩
+      rcases hp with hp | hp
+      · exact h _ (Or.inl (Or.inl ⟨hp, rfl⟩))
+      · exact h _ (Or.inr ⟨hp, rfl⟩)
 
 theorem formatImplExact_proven : FormatImplExact := by
   intro selfTy strObj value d hd
@@ -311,10 +511,15 @@ theorem formatImplExact_proven : FormatImplExact := by
         (dt := 115) (da := 60) (by rfl) (by rw [hp, hq])
       simp only [bind, Except.bind]
       by_cases ht : f.type = 115
-      · simp only [ht, beq_self_eq_true, ite_true, formatStringW, strInternalDoc_proven value f hi]
-        cases docStr value f with
+      · simp only [ht, beq_self_eq_true, ite_true, formatStringW]
+        rw [← strInternalDoc_proven value f hi]
+        cases hs : formatStringInternal value f with
         | error e => rfl
-        | ok out => by_cases hf : fastPath f value = true <;> simp [hf, Except.map]
+        | ok out =>
+          by_cases hf : fastPath f value = true
+          · simp [hf, Except.map]
+          · have hf' : fastPath f value = false := by simpa using hf
+            simp [hf', Except.map, finishFmt_eq value f out (slow_kind value f out hs hf')]
       · have ht' : (f.type == 115) = false := by simpa using ht
         simp [ht, ht', unknownTypeMessage_eq]
 
@@ -322,9 +527,72 @@ theorem formatImplExact_proven : FormatImplExact := by
 result always an exact `str` (`S('ab').__format__('s')` is an `S` instance, `self` itself); a new
 object for an exact `str` (`'ab'.__format__('') is 'ab'`, and so is `'ab'.__format__('2')`); `self`
 for a subclass with the empty spec (`S('ab').__format__('')` is an exact `str`); a non-empty result
-for precision 0 (`'ab'.__format__('.0')` is the empty singleton). -/
+for precision 0 (`'ab'.__format__('.0')` is the empty singleton); a new object for a one-character
+Latin-1 result (`'ab'.__format__('.1') is 'a'`, `''.__format__('1') is ' '`,
+`''.__format__('\xe9>1') is '\xe9'`); the singleton for any one-character result
+(`'\u20ac\u20ac'.__format__('.1')` is a new object, and so is `''.__format__('\u0100>1')`). -/
 theorem formatImpl_wrong :
     writeFirst (lit "ab") (some ⟨"S", "S"⟩) .arg = ⟨lit "ab", some ⟨"S", "S"⟩, .arg⟩ ∧
-    finishNew [] = emptyObj ∧ writeFirst [] (some ⟨"S", "S"⟩) .arg = emptyObj := by decide
+    fmtResult [] = emptyObj ∧ writeFirst [] (some ⟨"S", "S"⟩) .arg = emptyObj ∧
+    fmtResult [97] = ⟨[97], none, .latin1⟩ ∧ fmtResult [0xe9] = ⟨[0xe9], none, .latin1⟩ ∧
+    fmtResult [0x20ac] = ⟨[0x20ac], none, .new⟩ ∧ fmtResult [0x100] = ⟨[0x100], none, .new⟩ ∧
+    finishFmt (lit "ab") { align := 60, precision := 1, type := 115 } [97] = ⟨[97], none, .latin1⟩ ∧
+    finishFmt [] { align := 60, width := 1, type := 115 } [32] = ⟨[32], none, .latin1⟩ ∧
+    finishFmt [0x20ac, 0x20ac] { align := 60, precision := 1, type := 115 } [0x20ac] =
+      ⟨[0x20ac], none, .new⟩ ∧
+    finishFmt [] { fillChar := 0x100, align := 62, width := 1, type := 115 } [0x100] =
+      ⟨[0x100], none, .new⟩ := by decide
+
+/-! ## `unicode_mod` -/
+
+/-- What `unicode_mod` returns: `NotImplemented` (so the interpreter tries the other operand and
+then raises `TypeError: unsupported operand type(s) for %`), or the formatted `str`. -/
+inductive ModOut where
+  | notImplemented
+  | str (s : Str)
+  deriving Repr, DecidableEq
+
+/-- `unicode_mod(v, w)`, unicodeobject.c:13777-13783, the `nb_remainder` slot of `str`, which the
+interpreter calls with `str` on either side: `Py_RETURN_NOTIMPLEMENTED` when the left operand is not
+a `str` (`PyUnicode_Check`, so a subclass instance counts, :13780-13781; `5 % 'a'` reaches it
+through the right operand), else `PyUnicode_Format(v, w)` (:13782, unicode_format.c:1031-1114,
+`pyUnicodeFormat`) on the characters of `v`: its `NULL` checks and `ensure_unicode` (:1035-1041)
+pass for a `str`. The right operand is any object, encoded as `FArgs` with its invariant
+`noLoneDict`. The identity of the formatted result is `PyUnicode_Format`'s (not modelled there);
+`unicode_mod` hands it on unchanged. -/
+def unicodeMod (v : FObj) (w : FArgs) (hw : w.noLoneDict = true) : Py ModOut :=
+  match v.asUnicode with
+  | none => .ok .notImplemented
+  | some s => (pyUnicodeFormat s w hw).map .str
+
+/-- `unicode_mod`, for every left operand (any object) and right operand: `NotImplemented` when the
+left operand is not a `str` (the one place `str` declines `%`), and for a `str` or an instance of a
+`str` subclass, `v % w` formatted from `v`'s characters exactly as the printf-style documentation
+says (`docPercentFormat`, through `percentFormatSpec_proven`), exceptions included. -/
+def ModExact : Prop :=
+  ∀ (v : FObj) (w : FArgs) (hw : w.noLoneDict = true),
+    unicodeMod v w hw =
+      match v.asUnicode with
+      | none => .ok .notImplemented
+      | some s => (docPercentFormat s w).map .str
+
+theorem modExact_proven : ModExact := by
+  intro v w hw
+  unfold unicodeMod
+  cases v.asUnicode with
+  | none => rfl
+  | some s => simp only []; rw [percentFormatSpec_proven s w hw]
+
+/-- Wrong functions the statement rejects, each checked on 3.15.2 (`ctor_mod` difftest): an exact
+type check (`S('%d') % 5` is `'5'` for a `str` subclass `S`, through `str.__mod__`); formatting a
+non-`str` left operand, or raising instead of declining (`'a'.__rmod__(5)` is `NotImplemented`, so
+`5 % 'a'` raises `unsupported operand type(s) for %: 'int' and 'str'` from the interpreter);
+`NotImplemented` for a `str` (`'%s'.__mod__('a')` is `'a'`). -/
+theorem mod_wrong :
+    unicodeMod (.int 5) (.single (.str [97])) rfl = .ok .notImplemented ∧
+    unicodeMod (.obj { name := "list" }) (.single (.str [97])) rfl = .ok .notImplemented ∧
+    unicodeMod (.obj { name := "S", base := .str [37, 37] }) (.tuple []) rfl = .ok (.str [37]) ∧
+    unicodeMod (.str [37, 115]) (.single (.str [97])) rfl = .ok (.str [97]) := by
+  refine ⟨rfl, rfl, ?_, ?_⟩ <;> decide
 
 end PyLean.UnicodeObj.CtorMisc

@@ -3,6 +3,7 @@ import PyLean.StrSearch.Diff
 import PyLean.UnicodeObj.FastErr
 import PyLean.UnicodeObj.CtorMisc
 import PyLean.UnicodeObj.EncApiDiff
+import PyLean.UnicodeObj.FormatDiff
 
 /-! Difftest handler for slice `ctor` of `difftest/unicodeobj_ctor_diff.py` (`fn` names start with
 `ctor_`): the error-handler fast paths of `FastErr`, and `str()` construction, the decimal
@@ -34,30 +35,43 @@ def encodeWith (h : String) (enc : String) (s : Str) : Py (List Nat) :=
       | c :: rest =>
         if bad c then
           let n := 1 + (rest.takeWhile bad).length
-          let r := if h == "bs" then backslashreplaceC (fun _ => false) s i (i + n) w
-            else xmlcharrefreplaceC (fun _ => false) s i (i + n) w
+          let r := if h == "bs" then backslashreplaceC (fun _ _ => false) s i (i + n) w
+            else xmlcharrefreplaceC (fun _ _ => false) s i (i + n) w
           match r with
           | .error e => .error e
           | .ok w => go fuel (i + n) w
-        else go fuel (i + 1) { size := w.size + (good c).length, out := w.out ++ good c }
-  (go (s.length + 1) 0 ⟨0, []⟩).map (·.out)
+        else go fuel (i + 1) { w with size := w.size + (good c).length, out := w.out ++ good c }
+  (go (s.length + 1) 0 { size := 0, out := [] }).map (·.out)
 
 def decTy (j : Json) : Except String (Option Ty) := do
   if j.isNull then return none
   return some { tpName := ← getStr j "n", fq := ← getStr j "fq" }
 
 def decSrc : String → Except String Src
-  | "arg" => .ok .arg | "ret" => .ok .ret | "empty" => .ok .empty | "new" => .ok .new
+  | "arg" => .ok .arg | "ret" => .ok .ret | "empty" => .ok .empty | "latin1" => .ok .latin1
+  | "new" => .ok .new
   | s => .error s!"bad src {s}"
 
 def srcName : Src → String
-  | .arg => "arg" | .ret => "ret" | .empty => "empty" | .new => "new"
+  | .arg => "arg" | .ret => "ret" | .empty => "empty" | .latin1 => "latin1" | .new => "new"
 
 /-- A result; an empty exact `str` is always the empty singleton in CPython, so its identity is
 printed as `empty` whatever path produced it (the argument `''` is that singleton too). -/
 def encR (r : RObj) : Json :=
   Json.mkObj [("v", toJson r.val), ("tp", match r.tp with | none => Json.null | some t => toJson t.tpName),
     ("src", toJson (if r.val = [] ∧ r.tp = none then "empty" else srcName r.src))]
+
+/-- A `str.__format__` result. As `encR`, and a one-character exact `str` below U+0100 that is the
+argument, the object `__str__` returned or the LATIN1 singleton is printed `latin1`: in this test
+every such argument or returned object is that singleton (the script builds them with `chr` and
+`''.join`), so they are one object; the script prints `latin1` for the singleton first. A new
+object (`src = new`) stays `new`, so a model that misses the singleton is caught. -/
+def encRF (r : RObj) : Json :=
+  match r.val, r.tp, r.src with
+  | [c], none, s =>
+    if c < 256 ∧ s ≠ .new then Json.mkObj [("v", toJson r.val), ("tp", Json.null), ("src", toJson "latin1")]
+    else encR r
+  | _, _, _ => encR r
 
 /-- A `tp_str` outcome: `self` is the object's own text and class. -/
 def decSlot (j : Json) (selfS : Str) (selfTy : Option Ty) : Except String (Py StrRet) := do
@@ -105,7 +119,7 @@ def fromEncTest (x : CObj) (enc : Option Bytes) (err : Option Bytes) : Py RObj :
   | .ok _ => .error (.typeError "~non-str")
   | .error ⟨e, _⟩ => .error e
 
-def noAlloc : Alloc := ⟨false, false, false, fun _ => false⟩
+def noAlloc : Alloc := ⟨fun _ => false, fun _ => false, false, fun _ => false⟩
 
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
@@ -121,9 +135,19 @@ def run (fn : String) (j : Json) : Except String Json := do
     let s ← getSeq j "s"
     let a ← getNat j "a"
     let b ← getNat j "b"
-    let r := if (← getStr j "h") == "bs" then backslashreplaceC (fun _ => false) s a b ⟨0, []⟩
-      else xmlcharrefreplaceC (fun _ => false) s a b ⟨0, []⟩
+    let r := if (← getStr j "h") == "bs" then backslashreplaceC (fun _ _ => false) s a b { size := 0, out := [] }
+      else xmlcharrefreplaceC (fun _ _ => false) s a b { size := 0, out := [] }
     return encPy (fun (w : BW) => Json.arr #[toJson w.out, toJson b]) r
+  | "ctor_bw" =>
+    -- `_testcapi.PyBytesWriter(k)` is `PyBytesWriter_Create(k)` (bytesobject.c:3837-3841,
+    -- `byteswriter_create` :3801-3835: overallocate set, the object made for k > 256 without
+    -- overallocation), then `grow(g)`. Test glue: the script sends only cases whose allocation
+    -- request, if any, is at most 2**20 bytes (granted) or at least 2**62 (refused: past the
+    -- address space), so the oracle is `n >= 2**62`.
+    let k ← getNat j "k"
+    let g ← getNat j "g"
+    let w : BW := { size := k, out := [], obj := if k > 256 then some k else none, overallocate := true }
+    return encPy (fun (w : BW) => toJson w.size) (bwGrow (fun _ n => decide (n ≥ 2 ^ 62)) w g)
   | "ctor_tr" =>
     let a ← field j "arg"
     let arg : TArg ← match ← getStr a "k" with
@@ -150,7 +174,15 @@ def run (fn : String) (j : Json) : Except String Json := do
       | .error e => .error e
       | .ok (.str s tp src) => .ok ⟨s, tp, src⟩
       | .ok (.nonStr t) => .error (.typeError s!"{(selfTy.getD ⟨"str", "str"⟩).fq}.__str__() must return a str, not {t.fq}")
-    return encPy encR (unicodeFormatImpl selfTy strObj value (← getSeq j "spec"))
+    return encPy encRF (unicodeFormatImpl selfTy strObj value (← getSeq j "spec"))
+  | "ctor_mod" =>
+    let v ← FormatDiff.getObj (← field j "v")
+    let w ← FormatDiff.getArgs (← field j "w")
+    if h : w.noLoneDict = true then
+      return encPy (fun (r : ModOut) => match r with
+        | .notImplemented => toJson "NotImplemented"
+        | .str s => toJson s) (unicodeMod v w h)
+    else throw "a dict as args must be encoded as dict"
   | "ctor_call" =>
     let args ← (← (← field j "args").getArr?).toList.mapM decObj
     match ← getStr j "path" with
