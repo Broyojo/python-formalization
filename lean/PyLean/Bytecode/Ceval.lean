@@ -110,14 +110,17 @@ def buildIndices (mask fuel : Nat) (ixs : Array DictIx) : List DictEntry → Arr
 /-- `dictresize(mp, log2_newsize, unicode)` (`:2156-2305`) of a combined table: a new keys object
 (`new_keys_object`, `:2184`, identity `ident`) of `2 ^ log2New` empty slots, general unless both
 `unicode` and the old table are unicode (`:2173-2175`), the live entries copied in order and indexed
-again (`build_indices_*`), `dk_usable = USABLE_FRACTION(size) - ma_used`. The `log2_newsize >= 64`
+again (`build_indices_*`) at `dk_entries` positions `0, 1, ...` (`slots`), `dk_usable =
+USABLE_FRACTION(size) - ma_used`; the old table, allocated before and freed after (`:2297`), is
+`prevKeys`. The `log2_newsize >= 64`
 `MemoryError` (`:2164-2167`) needs `ma_used * 3 > 2^63`, more entries than a 64-bit address space
 holds, and is not modelled. -/
 def DictObj.resize (d : DictObj) (log2New : Nat) (unicode : Bool) (ident : Nat) : DictObj :=
   let size := 2 ^ log2New
   { d with keys := ident, log2Size := log2New, unicode := unicode && d.unicode,
            indices := buildIndices (size - 1) (size + 64) (Array.replicate size .empty) d.entries.toList,
-           usable := usableFraction size - d.entries.size }
+           usable := usableFraction size - d.entries.size, prevKeys := d.keys,
+           slots := d.entries.map (·.stamp) }
 
 /-- `insertion_resize(mp, unicode)` (`:1862-1865`):
 `dictresize(mp, calculate_log2_keysize(GROWTH_RATE(mp)), unicode)`, `GROWTH_RATE(d) = d->ma_used*3`
@@ -140,7 +143,8 @@ def DictObj.append (d : DictObj) (h : Int) (k v : Val) (ver : Nat) : DictObj :=
   let i := probeFind (fun x => x == .empty || x == .dummy) d2.indices d2.mask (d2.indices.size + 64)
     (u &&& d2.mask) u
   { d2 with entries := d2.entries.push { hash := h, key := k, value := v, stamp := ver }, version := ver,
-            indices := d2.indices.setIfInBounds i (.entry ver), usable := d2.usable - 1 }
+            indices := d2.indices.setIfInBounds i (.entry ver), usable := d2.usable - 1,
+            slots := d2.slots.push ver }
 
 theorem DictObj.resize_entries (d : DictObj) (l : Nat) (u : Bool) (ident : Nat) :
     (d.resize l u ident).entries = d.entries := rfl
@@ -155,12 +159,13 @@ theorem DictObj.append_entries (d : DictObj) (h : Int) (k v : Val) (ver : Nat) :
 /-- `insert_to_emptydict(mp, key, hash, value)` (`:2054-2095`), for `mp->ma_keys == Py_EMPTY_KEYS`:
 a new `PyDict_LOG_MINSIZE` table (`:2061`), unicode exactly when the key is an exact str (`:2060`),
 the entry in slot `hash & (PyDict_MINSIZE-1)` (`:2072-2073`), `dk_usable` one less than
-`USABLE_FRACTION(8)` (`:2086`). -/
+`USABLE_FRACTION(8)` (`:2086`), the entry at `dk_entries[0]`; nothing is freed (`Py_EMPTY_KEYS` is
+static). -/
 def DictObj.insertToEmpty (d : DictObj) (h : Int) (k v : Val) (ver : Nat) : DictObj :=
   { d with entries := d.entries.push { hash := h, key := k, value := v, stamp := ver }, version := ver,
            keys := ver, log2Size := 3, unicode := isExactStr k,
            indices := (Array.replicate 8 .empty).setIfInBounds (sizeT h &&& 7) (.entry ver),
-           usable := usableFraction 8 - 1 }
+           usable := usableFraction 8 - 1, prevKeys := 0, slots := #[ver] }
 
 /-- `delitem_common(mp, hash, ix, old_value)` (`:2883-2923`) on a combined table, for the entry at
 position `i`: `lookdict_index(mp->ma_keys, hash, ix)` finds its index slot (`:2890`), which becomes
@@ -185,6 +190,80 @@ entry, so a new stamp). -/
 def dictSlotOf (d : DictObj) (e : DictEntry) : Option Nat :=
   d.entries.findIdx? (fun e' => e'.stamp == e.stamp && e'.key == e.key)
 
+/-- `Py_Is(a, b)` (`Include/object.h:185`), pointer equality, the same test as `Uop.pyIs`: heap
+objects are one object exactly when they have the same address, differing values never are, equal
+singletons always are, and for two equal ints, floats, strs or bytes the runtime's `sameImmediate`
+oracle answers. -/
+def keyIs (rt : Rt) : Val → Val → Bool
+  | .ref a, .ref b => a == b
+  | l, r =>
+    if l != r then false
+    else match l with
+      | .none | .notImpl | .ellipsis | .bool _ | .cls _ | .builtin _ | .methDescr .. | .code _ => true
+      | _ => rt.sameImmediate l r
+
+/-- Whether `mp->ma_keys`, now the keys object `d'.keys`, which is not `dk`, sits at `dk`'s address,
+so that `compare_generic`'s pointer test `dk == mp->ma_keys` (`Objects/dictobject.c:1198`) passes
+against another table. C guarantees two objects live at the same time distinct addresses, so it can
+happen only when `dk` was freed before `d'.keys` was allocated. `dk` was the table at the start of
+the pass, so if the dict no longer has it, it was freed, by `dict.clear()` (`clear_lock_held`,
+`:3104-3106`) or a resize (`:2297`). It cannot be the address when:
+* `dk` is `Py_EMPTY_KEYS` (`0`) or `ma_keys` now is: that one is static and never freed or reused;
+* `d'.keys` is the table a resize of `dk` made (`d'.prevKeys = dk`): allocated while `dk` was live.
+Every other keys object the dict can have now was allocated after `dk` was freed, and whether it
+got `dk`'s block is the allocator's choice `rt.keysReuse` (with an 8-slot unicode table freed onto the
+`dictkeys` freelist, the next such table pops that very block, `:819-821`, `:858-859`). -/
+def keysAddrReused (rt : Rt) (dk : Nat) (d' : DictObj) : Bool :=
+  dk != 0 && d'.keys != 0 && d'.prevKeys != dk && rt.keysReuse dk d'.keys
+
+/-- The outcome of `compare_generic`'s re-check after the comparison: the check passes and `ep` is
+now the entry at position `j` of the dict as the comparison left it (`holds j`), it fails
+(`changed`, `DKIX_KEY_CHANGED`), or the model stops (`fault`). -/
+inductive Recheck where
+  | holds (j : Nat)
+  | changed
+  | fault (msg : String)
+  deriving DecidableEq, Inhabited
+
+/-- The re-check `if (dk == mp->ma_keys && ep->me_key == startkey)` of `compare_generic`
+(`Objects/dictobject.c:1198`, and `compare_unicode_generic`'s `:1142`), for the entry `e` that the
+pass read from the table `d` (keys identity `dk`) before the comparison, and the dict `d'` as the
+comparison left it. `ep` is the address `&dk_entries[ix]` computed from `dk` before the comparison
+(`:1185`, `:1129`, `ep0` from `do_lookup`'s `:1085`), and `ep->me_key` is read only after the pointer test
+passes (`&&`).
+* `ma_keys` is still `dk`: `ep` is `e`'s own slot, which holds `startkey` until it is deleted
+  (`dictSlotOf`: found again at its position now, or `changed`).
+* another keys object at `dk`'s address (`keysAddrReused`): the test passes, and `ep` reads the new
+  table at `dk`'s offsets. With the same `dk_log2_size` (so the same `dk_log2_index_bytes`,
+  `:803-816`) and kind (so the same entry size), that is the entry slot with the same C index `ix`
+  (`slots`) in the new table: a slot past `dk_nentries` is zeroed by `new_keys_object` (`:845`) and
+  a deleted one cleared, so their `me_key` is `NULL`, not `startkey`, and the test fails; a live entry
+  passes when its key is `startkey` itself (`keyIs`), and `ep` then is that entry. With another
+  size or kind the offset is not that entry's (it can fall in the index array or in another field),
+  which the model does not follow: it stops.
+* any other keys object: the pointers differ, `changed`. -/
+def dictRecheck (rt : Rt) (d : DictObj) (dk : Nat) (e : DictEntry) (d' : DictObj) : Recheck :=
+  if d'.keys == dk then
+    match dictSlotOf d' e with
+    | some j' => .holds j'
+    | none => .changed
+  else if keysAddrReused rt dk d' then
+    if d'.log2Size == d.log2Size && d'.unicode == d.unicode then
+      match d.slots.findIdx? (· == e.stamp) with
+      | none => .fault "an entry has no dk_entries slot"
+      | some ix =>
+        match d'.slots[ix]? with
+        | none => .changed
+        | some s' =>
+          match d'.entries.findIdx? (·.stamp == s') with
+          | none => .changed
+          | some j' =>
+            match d'.entries[j']? with
+            | some e' => if keyIs rt e'.key e.key then .holds j' else .changed
+            | none => .changed
+    else .fault "a keys object of another size or kind at the freed table's address"
+  else .changed
+
 /-- One pass of `do_lookup` (`Objects/dictobject.c:1081-1123`) over the keys object `dk` with mask
 `mask`, from slot `i` with `perturb`, reading the dict through `rd` at each slot (C reads `dk`'s
 indices and entries as they are; after any comparison `dk` is still `ma_keys` or the pass ends). The
@@ -200,10 +279,15 @@ slot (`dictkeys_get_index`, `:1091`):
     unicode table, which has no identity test) only an entry with the same hash is compared
     (`:1190`, `:1134`), by `PyObject_RichCompareBool(startkey, key, Py_EQ)` with the stored key on
     the left (`eq`, which may run any code; `:1193`, `:1137`); its error is the result (`:1195-1197`,
-    `:1094-1095`); then `dk == mp->ma_keys && ep->me_key == startkey` (`:1198`, `:1142`): when the keys object was replaced (a
-    resize, `dict.clear()`) or the entry no longer holds the key, the pass answers `none`, which is
-    `DKIX_KEY_CHANGED` (`:1201-1203`, returned by `do_lookup` at `:1094-1095`), whatever the comparison said; else true is found (at the
-    entry's position in the dict as it now is) and false goes on to the next probe slot;
+    `:1094-1095`); then `dk == mp->ma_keys && ep->me_key == startkey` (`:1198`, `:1142`,
+    `dictRecheck`, which reads the allocator's choice from the runtime): when it fails (the keys
+    object was replaced by a resize or `dict.clear()` and the new one is not at `dk`'s address, or
+    the entry no longer holds the key) the pass answers `none`, which is `DKIX_KEY_CHANGED`
+    (`:1201-1203`, returned by `do_lookup` at `:1094-1095`), whatever the comparison said; when it
+    passes, true is found (at the position of the entry `ep` now is, in the dict as it now is) and
+    false goes on to the next probe slot, with `dk` now naming whatever keys object is at that
+    address (C keeps the pointer; the mask and `ep0` stay, which is the new table's when its size and
+    kind are the old one's, the only case `dictRecheck` lets pass);
   - an entry with another hash: the next probe slot.
 The next slot follows the index walk (`probeNext`), not the entries, so it can be the slot just
 compared again (hash 224 in an 8-slot table: slot 0, then `7 & (0 + 7 + 1) = 0`). `n` is fuel, which
@@ -230,13 +314,12 @@ def dictProbe (rd : RM DictObj) (eq : Val → RM Bool) (key : Val) (h : Int) (dk
           else if e.hash == h then
             let c ← eq e.key
             let d' ← rd
-            if d'.keys == dk then
-              match dictSlotOf d' e with
-              | some j' =>
-                if c then pure (some (some j'))
-                else dictProbe rd eq key h dk mask n (probeNext mask i perturb).1 (probeNext mask i perturb).2
-              | none => pure none
-            else pure none
+            match dictRecheck (← get) d dk e d' with
+            | .holds j' =>
+              if c then pure (some (some j'))
+              else dictProbe rd eq key h d'.keys mask n (probeNext mask i perturb).1 (probeNext mask i perturb).2
+            | .changed => pure none
+            | .fault m => fault m
           else dictProbe rd eq key h dk mask n (probeNext mask i perturb).1 (probeNext mask i perturb).2
 
 /-- Fuel of one probe pass: more than the steps a pass can take (see `probeFind`); comparisons may

@@ -202,8 +202,20 @@ structure DictObj where
   /-- Which `PyDictKeysObject` `ma_keys` is, for `compare_generic`'s `dk == mp->ma_keys`
   (`Objects/dictobject.c:1198`): `0` is `Py_EMPTY_KEYS` (`:636-651`, shared and immortal), and every
   new keys object (`new_keys_object`, by `insert_to_emptydict` or `dictresize`) gets the fresh
-  `dk_version` number of the insertion that made it, which no other keys object has. -/
+  `dk_version` number of the insertion that made it, which no other keys object has. The identity is
+  not the address: a freed keys object's address can be given to a later one (`keysReuse`). -/
   keys : Nat := 0
+  /-- The keys object that was still live when this one was allocated and was freed just after: a
+  `dictresize` allocates the new table (`new_keys_object`, `Objects/dictobject.c:2184`) before it
+  frees the old one (`free_keys_object(oldkeys)`, `:2297`), so the two never share an address; `0`
+  when nothing was freed (`insert_to_emptydict` from `Py_EMPTY_KEYS`, `:2061`, a resize of
+  `Py_EMPTY_KEYS`, which is never freed, or a new dict). -/
+  prevKeys : Nat := 0
+  /-- `dk_entries` of the keys object in order, as stamps (`DictEntry.stamp`): every slot ever filled,
+  deleted ones included (a deletion leaves `me_key == NULL` in place, `:2908`), so `slots.size` is
+  `dk_nentries` and an entry's C index `ix` is the position of its stamp. `dictresize` copies the
+  live entries to positions `0, 1, ...` of the new table (`:2241-2283`). -/
+  slots : Array Nat := #[]
   /-- `dk_log2_size`; `0` only for `Py_EMPTY_KEYS`, whose one index slot is `DKIX_EMPTY`. -/
   log2Size : Nat := 0
   /-- `dk_kind != DICT_KEYS_GENERAL` (`DK_IS_UNICODE`); `Py_EMPTY_KEYS` is `DICT_KEYS_UNICODE`.
@@ -359,6 +371,14 @@ structure Rt where
   interning, constant merging, a variable copied), which the machine does not track, so it is an
   oracle, as `stackSpace` is. -/
   sameImmediate : Val → Val → Bool := fun _ _ => false
+  /-- The allocator's choice `keysReuse old new`: whether the keys object `new` (an identity,
+  `DictObj.keys`) was placed at the address of the freed keys object `old`. C guarantees only that
+  two objects live at the same time have different addresses; a block freed by `PyMem_Free` or put
+  on the `dictkeys` freelist (`free_keys_object`, `Objects/dictobject.c:850-863`) may be handed to
+  the next `new_keys_object` (`:819-829`, which pops that freelist first for an 8-slot unicode
+  table). The machine consults it only where C's answer depends on it (`keysAddrReused`), so it is
+  an oracle, as `sameImmediate` is, and theorems quantify over it. -/
+  keysReuse : Nat → Nat → Bool := fun _ _ => false
   /-- The `tuple_empty` singleton once made, `.null` before. -/
   emptyTuple : Val := .null
   /-- `tstate->async_gen_firstiter`, `.null` when unset (`sys.set_asyncgen_hooks`). -/

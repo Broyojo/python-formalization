@@ -209,6 +209,63 @@ theorem slotOf_of_findIdx {d : DictObj} {s j : Nat} {e : DictEntry}
   · have := hpre i hi
     simp_all
 
+/-! ### `compare_generic`'s re-check -/
+
+/-- The keys object is still `dk`: the entry is found again by its slot, or the key changed. -/
+theorem recheck_same {rt : Rt} {d d' : DictObj} {dk : Nat} {e : DictEntry} (hk : d'.keys = dk) :
+    dictRecheck rt d dk e d' = match dictSlotOf d' e with
+      | some j' => .holds j'
+      | none => .changed := by
+  unfold dictRecheck
+  rw [if_pos (by simp [hk])]
+  cases dictSlotOf d' e <;> rfl
+
+/-- `compare_generic`'s re-check `dk == mp->ma_keys && ep->me_key == startkey`
+(`Objects/dictobject.c:1198`) as `dictRecheck`, for every runtime `rt`, so for every allocator choice
+`rt.keysReuse`, every table `d` the entry `e` was read from (keys identity `dk`) and every dict `d'`
+the comparison left:
+* `ma_keys` is still `dk`: `e`'s own slot decides, found again at its position (`dictSlotOf`) or,
+  deleted (also when deleted and inserted again, a new slot), `changed`;
+* another keys object that cannot be at `dk`'s address, whatever the allocator did: `dk` or the new
+  one is `Py_EMPTY_KEYS` (static), or the new one is the table a resize of `dk` allocated while `dk`
+  was still live (`d'.prevKeys = dk`): `changed`, a restart; also when the allocator did not place
+  the new table at `dk`'s freed address (`keysReuse dk d'.keys = false`);
+* the allocator did place it there (`keysAddrReused`) and the new table has the size and kind of
+  `dk`, so `ep` is the slot with `e`'s C index `ix` in the new table: a live entry `e'` there passes
+  exactly when its key is `e`'s key object (`keyIs`), at `e'`'s position; a slot past
+  `dk_nentries` or deleted (`me_key == NULL`) fails;
+* placed there with another size or kind: the model stops (`fault`). -/
+def DictRecheckRules : Prop := ∀ (rt : Rt) (d : DictObj) (dk : Nat) (e : DictEntry) (d' : DictObj),
+  (d'.keys = dk → dictRecheck rt d dk e d' = match dictSlotOf d' e with
+      | some j' => .holds j'
+      | none => .changed) ∧
+  (d'.keys ≠ dk → (dk = 0 ∨ d'.keys = 0 ∨ d'.prevKeys = dk ∨ rt.keysReuse dk d'.keys = false) →
+    dictRecheck rt d dk e d' = .changed) ∧
+  (d'.keys ≠ dk → keysAddrReused rt dk d' = true → d'.log2Size = d.log2Size → d'.unicode = d.unicode →
+    ∀ ix, d.slots.findIdx? (· == e.stamp) = some ix →
+    (∀ s' j' e', d'.slots[ix]? = some s' → d'.entries.findIdx? (·.stamp == s') = some j' →
+      d'.entries[j']? = some e' → dictRecheck rt d dk e d' = if keyIs rt e'.key e.key then .holds j' else .changed) ∧
+    (d'.slots[ix]? = none → dictRecheck rt d dk e d' = .changed) ∧
+    (∀ s', d'.slots[ix]? = some s' → d'.entries.findIdx? (·.stamp == s') = none →
+      dictRecheck rt d dk e d' = .changed)) ∧
+  (d'.keys ≠ dk → keysAddrReused rt dk d' = true → ¬(d'.log2Size = d.log2Size ∧ d'.unicode = d.unicode) →
+    ∃ m, dictRecheck rt d dk e d' = .fault m)
+
+theorem dictRecheckRules_proven : DictRecheckRules := by
+  intro rt d dk e d'
+  refine ⟨recheck_same, fun hk hno => ?_, fun hk hr hl hu ix hix => ⟨fun s' j' e' hs hj he => ?_, fun hs => ?_,
+    fun s' hs hj => ?_⟩, fun hk hr hne => ?_⟩
+  · have hr : keysAddrReused rt dk d' = false := by
+      unfold keysAddrReused
+      rcases hno with h | h | h | h <;> simp [h]
+    simp [dictRecheck, hk, hr]
+  · simp [dictRecheck, hk, hr, hl, hu, hix, hs, hj, he]
+  · simp [dictRecheck, hk, hr, hl, hu, hix, hs]
+  · simp [dictRecheck, hk, hr, hl, hu, hix, hs, hj]
+  · have hb : (d'.log2Size == d.log2Size && d'.unicode == d.unicode) = false := by
+      cases h1 : (d'.log2Size == d.log2Size) <;> cases h2 : (d'.unicode == d.unicode) <;> simp_all
+    exact ⟨"a keys object of another size or kind at the freed table's address", by simp [dictRecheck, hk, hr, hb]⟩
+
 section Steps
 variable (rd : RM DictObj) (eq : Val → RM Bool) (key : Val) (h : Int) (dk mask : Nat)
 
@@ -266,27 +323,30 @@ theorem probe_cmpErr (hns : NotShortcut d e key) (hh : e.hash = h) {err : Err} {
     cases hu : d.unicode <;> by_cases hk : e.key = key <;> simp_all
   simp [dictProbe, bind, EStateM.bind, hrd, hix, hj, he, hb1, hb2, hh, hc]
 
-/-- After the comparison: when the keys object is still `dk` and the entry still holds its key, true
-is found (at the entry's position now) and false goes on to the next probe slot in the table as the
-comparison left it; otherwise the pass ends in a restart (`none`) whatever the answer. -/
+/-- After the comparison, `compare_generic`'s re-check (`dictRecheck`, in the runtime the comparison
+left, whose `keysReuse` is the allocator's choice): when it holds at `j'`, true is found at `j'` and
+false goes on to the next probe slot in the table as the comparison left it, with `dk` now naming the
+keys object at that address; when it fails the pass ends in a restart (`none`) whatever the answer. -/
 theorem probe_cmp (hns : NotShortcut d e key) (hh : e.hash = h) {c : Bool} {rt' : Rt} {d' : DictObj}
     (hc : eq e.key rt = .ok c rt') (hrd' : rd rt' = .ok d' rt') :
     dictProbe rd eq key h dk mask (n + 1) i p rt =
-      if d'.keys = dk then
-        match dictSlotOf d' e with
-        | some j' => if c then .ok (some (some j')) rt' else probeRest rd eq key h dk mask n i p rt'
-        | none => .ok none rt'
-      else .ok none rt' := by
+      match dictRecheck rt' d dk e d' with
+      | .holds j' => if c then .ok (some (some j')) rt' else probeRest rd eq key h d'.keys mask n i p rt'
+      | .changed => .ok none rt'
+      | .fault m => .error (.fault m) rt' := by
   obtain ⟨h1, h2⟩ := hns
   have hb1 : (d.unicode && isExactStr key) = false := by
     cases hu : d.unicode <;> cases hs : isExactStr key <;> simp_all
   have hb2 : (!d.unicode && e.key == key) = false := by
     cases hu : d.unicode <;> by_cases hk : e.key = key <;> simp_all
-  by_cases hk : d'.keys = dk
-  · cases hs : dictSlotOf d' e with
-    | none => simp [dictProbe, bind, EStateM.bind, hrd, hix, hj, he, hb1, hb2, hh, hc, hrd', hk, hs, pure, EStateM.pure]
-    | some j' => cases c <;> simp [dictProbe, bind, EStateM.bind, hrd, hix, hj, he, hb1, hb2, hh, hc, hrd', hk, hs, pure, EStateM.pure]
-  · simp [dictProbe, bind, EStateM.bind, hrd, hix, hj, he, hb1, hb2, hh, hc, hrd', hk, pure, EStateM.pure]
+  cases hr : dictRecheck rt' d dk e d' with
+  | holds j' =>
+    cases c <;> simp [dictProbe, bind, EStateM.bind, hrd, hix, hj, he, hb1, hb2, hh, hc, hrd', hr, get, getThe,
+      MonadStateOf.get, EStateM.get, pure, EStateM.pure]
+  | changed => simp [dictProbe, bind, EStateM.bind, hrd, hix, hj, he, hb1, hb2, hh, hc, hrd', hr, get, getThe,
+      MonadStateOf.get, EStateM.get, pure, EStateM.pure]
+  | fault m => simp [dictProbe, bind, EStateM.bind, hrd, hix, hj, he, hb1, hb2, hh, hc, hrd', hr, get, getThe,
+      MonadStateOf.get, EStateM.get, fault, throw, throwThe, MonadExceptOf.throw, EStateM.throw]
 
 end Entry
 
@@ -313,12 +373,14 @@ table an exact str key is found exactly when `e.key = key`, else goes on, no cod
 (`compare_unicode_unicode`); in a general table `e.key = key` is found at once (`compare_generic`'s
 identity test); otherwise (`NotShortcut`) an entry with another hash goes on, nothing called, and one
 with the hash is compared, `eq e.key` (the stored key on the left): its error is the result; after
-it, when the table read now has keys identity `dk` and still holds `e` (`dictSlotOf`, at `j'`), true
-is found at `j'` and false goes on at `nx` in the table as the comparison left it; otherwise the pass
-ends in `DKIX_KEY_CHANGED` (`none`) whatever it answered. The lookup runs one pass from
+it, `compare_generic`'s re-check (`DictRecheckRules`, in the runtime the comparison left, for every
+allocator choice): when it holds at `j'`, true is found at `j'` and false goes on at `nx` in the
+table as the comparison left it, with `dk` now the identity of the keys object at that address;
+when it fails the pass ends in `DKIX_KEY_CHANGED` (`none`) whatever it answered; a keys object of
+another shape at the old address stops the model. The lookup runs one pass from
 `sizeT hash & mask` with `perturb = sizeT hash` over the table as it is (its keys identity and
 mask); a restart begins again. -/
-def DictLookupSteps : Prop := ∀ (rd : RM DictObj) (eq : Val → RM Bool) (key : Val) (h : Int) (dk mask n i p : Nat)
+def DictLookupSteps : Prop := DictRecheckRules ∧ ∀ (rd : RM DictObj) (eq : Val → RM Bool) (key : Val) (h : Int) (dk mask n i p : Nat)
     (rt : Rt) (d : DictObj), rd rt = .ok d rt →
   let pass := dictProbe rd eq key h dk mask (n + 1) i p
   let nx := probeNext mask i p
@@ -333,17 +395,18 @@ def DictLookupSteps : Prop := ∀ (rd : RM DictObj) (eq : Val → RM Bool) (key 
     (NotShortcut d e key → e.hash = h →
       (∀ err rt', eq e.key rt = .error err rt' → pass rt = .error err rt') ∧
       (∀ c rt' d', eq e.key rt = .ok c rt' → rd rt' = .ok d' rt' →
-        pass rt = if d'.keys = dk then
-            match dictSlotOf d' e with
-            | some j' => if c then .ok (some (some j')) rt' else rest rt'
-            | none => .ok none rt'
-          else .ok none rt'))) ∧
+        pass rt = match dictRecheck rt' d dk e d' with
+          | .holds j' => if c then .ok (some (some j')) rt'
+            else dictProbe rd eq key h d'.keys mask n nx.1 nx.2 rt'
+          | .changed => .ok none rt'
+          | .fault m => .error (.fault m) rt'))) ∧
   (∀ f, dictFindLive rd eq key h (f + 1) rt =
       (do match ← dictProbe rd eq key h d.keys d.mask d.probeFuel (sizeT h &&& d.mask) (sizeT h) with
           | some r => pure r
           | none => dictFindLive rd eq key h f) rt)
 
 theorem dictLookupSteps_proven : DictLookupSteps := by
+  refine ⟨dictRecheckRules_proven, ?_⟩
   intro rd eq key h dk mask n i p rt d hrd
   refine ⟨fun hix => probe_empty rd eq key h dk mask hrd hix, fun hix => probe_dummy rd eq key h dk mask hrd hix,
     fun s j e hix hj he => ⟨fun hu hs => probe_uni rd eq key h dk mask hrd hix hj he hu hs,
@@ -365,7 +428,8 @@ theorem step_false {h : Int} {dk mask n i p s j : Nat} {rt rt' : Rt} {d : DictOb
     (hns : NotShortcut d e key) (hh : e.hash = h) (hdk : d.keys = dk)
     (hc : eq e.key rt = .ok false rt') (hrd' : rd rt' = .ok d rt') :
     dictProbe rd eq key h dk mask (n + 1) i p rt = probeRest rd eq key h dk mask n i p rt' := by
-  rw [probe_cmp rd eq key h dk mask hrd hix hj he hns hh hc hrd', if_pos hdk, slotOf_of_findIdx hj he]
+  subst hdk
+  rw [probe_cmp rd eq key h d.keys mask hrd hix hj he hns hh hc hrd', recheck_same rfl, slotOf_of_findIdx hj he]
   rfl
 
 /-- A true comparison that leaves the table as it was is found at the entry. -/
@@ -375,7 +439,8 @@ theorem step_true {h : Int} {dk mask n i p s j : Nat} {rt rt' : Rt} {d : DictObj
     (hns : NotShortcut d e key) (hh : e.hash = h) (hdk : d.keys = dk)
     (hc : eq e.key rt = .ok true rt') (hrd' : rd rt' = .ok d rt') :
     dictProbe rd eq key h dk mask (n + 1) i p rt = .ok (some (some j)) rt' := by
-  rw [probe_cmp rd eq key h dk mask hrd hix hj he hns hh hc hrd', if_pos hdk, slotOf_of_findIdx hj he]
+  subst hdk
+  rw [probe_cmp rd eq key h d.keys mask hrd hix hj he hns hh hc hrd', recheck_same rfl, slotOf_of_findIdx hj he]
   rfl
 
 theorem notShortcut_general {d : DictObj} {e : DictEntry} (hu : d.unicode = false) (hk : e.key ≠ key) :
@@ -477,9 +542,10 @@ theorem findNeg2 {f s j : Nat} {d : DictObj} {e : DictEntry} (rts : Nat → Rt)
   rw [this]
   simp [pure, EStateM.pure]
 
-/-- A restart: a comparison that replaced the keys object (a resize: `d1.keys ≠ d.keys`) or left
-the entry it compared no longer there (`dictSlotOf d1 e = none`: deleted, or deleted and inserted
-again, which is a new entry) ends the pass, whatever it answered, and the lookup begins again on the
+/-- A restart: a comparison after which `compare_generic`'s re-check fails (`DictRecheckRules`: the
+keys object was replaced by one not at its address, such as the table a resize made, or the entry it
+compared is no longer there, deleted or deleted and inserted again, which is a new entry) ends the
+pass, whatever it answered, and the lookup begins again on the
 table as it now is: when that table's first probe slot holds an entry `e1` of the hash whose
 comparison leaves it as it is, and the next probe slot is empty, that second comparison alone
 decides. -/
@@ -490,7 +556,7 @@ theorem findRestart {h : Int} {f s j s1 j1 : Nat} {rt rt1 rt2 : Rt} {d d1 : Dict
     (hj : d.entries.findIdx? (·.stamp == s) = some j) (he : d.entries[j]? = some e)
     (hns : NotShortcut d e key) (hh : e.hash = h)
     (hc1 : eq e.key rt = .ok c1 rt1) (hrd1 : rd rt1 = .ok d1 rt1)
-    (hgone : d1.keys ≠ d.keys ∨ dictSlotOf d1 e = none)
+    (hgone : dictRecheck rt1 d d.keys e d1 = .changed)
     (h10 : d1.ixAt (sizeT h &&& d1.mask) = .entry s1)
     (h11 : d1.ixAt (probeNext d1.mask (sizeT h &&& d1.mask) (sizeT h)).1 = .empty)
     (hj1 : d1.entries.findIdx? (·.stamp == s1) = some j1) (he1 : d1.entries[j1]? = some e1)
@@ -512,12 +578,28 @@ theorem findRestart {h : Int} {f s j s1 j1 : Nat} {rt rt1 rt2 : Rt} {d d1 : Dict
       simp [pure, EStateM.pure]
   rw [findLive_succ rd eq key h hrd]
   simp only [bind, EStateM.bind]
-  rw [hn, show n + 3 = (n + 2) + 1 from rfl, probe_cmp rd eq key h d.keys d.mask hrd h0 hj he hns hh hc1 hrd1]
-  rcases hgone with hk | hs
-  · simp [hk, tail]
-  · by_cases hk : d1.keys = d.keys
-    · simp [hk, hs, tail]
-    · simp [hk, tail]
+  rw [hn, show n + 3 = (n + 2) + 1 from rfl, probe_cmp rd eq key h d.keys d.mask hrd h0 hj he hns hh hc1 hrd1,
+    hgone]
+  simp [tail]
+
+/-- A comparison answering true after which `compare_generic`'s re-check holds at `j'` is found at
+`j'`, in the dict as the comparison left it: the entry itself when the keys object is still the same,
+or, when the allocator put a new table at the freed one's address (`DictRecheckRules`), the entry of
+that table in the slot with the same C index, when its key is the key object compared. -/
+theorem findHolds {h : Int} {f s j j' : Nat} {rt rt1 : Rt} {d d1 : DictObj} {e : DictEntry}
+    (hrd : rd rt = .ok d rt)
+    (h0 : d.ixAt (sizeT h &&& d.mask) = .entry s)
+    (hj : d.entries.findIdx? (·.stamp == s) = some j) (he : d.entries[j]? = some e)
+    (hns : NotShortcut d e key) (hh : e.hash = h)
+    (hc1 : eq e.key rt = .ok true rt1) (hrd1 : rd rt1 = .ok d1 rt1)
+    (hholds : dictRecheck rt1 d d.keys e d1 = .holds j') :
+    dictFindLive rd eq key h (f + 1) rt = .ok (some j') rt1 := by
+  obtain ⟨n, hn⟩ := fuel3 d
+  rw [findLive_succ rd eq key h hrd]
+  simp only [bind, EStateM.bind]
+  rw [hn, show n + 3 = (n + 2) + 1 from rfl, probe_cmp rd eq key h d.keys d.mask hrd h0 hj he hns hh hc1 hrd1,
+    hholds]
+  simp [pure, EStateM.pure]
 
 end Revisit
 
@@ -680,7 +762,7 @@ theorem lookupRestart {hv : Int} {rt rt1 rt2 : Rt} {d d1 : DictObj} {s j s1 j1 :
     (hj : d.entries.findIdx? (·.stamp == s) = some j) (he : d.entries[j]? = some e)
     (hu : ¬(d.unicode = true ∧ isExactStr k = true)) (hk : e.key ≠ k) (hh : e.hash = hv)
     (hc1 : cmpEq om ctx e.key k rt = .ok c1 rt1) (hd1 : rt1.heap[b]? = some (anyDictObj fr d1))
-    (hgone : d1.keys ≠ d.keys ∨ dictSlotOf d1 e = none)
+    (hgone : dictRecheck rt1 d d.keys e d1 = .changed)
     (h10 : d1.ixAt (sizeT hv &&& d1.mask) = .entry s1)
     (h11 : d1.ixAt (probeNext d1.mask (sizeT hv &&& d1.mask) (sizeT hv)).1 = .empty)
     (hj1 : d1.entries.findIdx? (·.stamp == s1) = some j1) (he1 : d1.entries[j1]? = some e1)
@@ -696,6 +778,21 @@ theorem lookupRestart {hv : Int} {rt rt1 rt2 : Rt} {d d1 : DictObj} {s j s1 j1 :
     simpa using lookup_of_find om ctx b fr k F hd2
   · simp only [↓reduceIte] at F ⊢
     simpa [he1] using lookup_of_find om ctx b fr k F hd2
+
+/-- `findHolds` through `anyDictLookup`: the value of the entry the re-check found, read from the dict
+as the comparison left it. -/
+theorem lookupHolds {hv : Int} {rt rt1 : Rt} {d d1 : DictObj} {s j j' : Nat} {e : DictEntry}
+    (hd : rt.heap[b]? = some (anyDictObj fr d))
+    (h0 : d.ixAt (sizeT hv &&& d.mask) = .entry s)
+    (hj : d.entries.findIdx? (·.stamp == s) = some j) (he : d.entries[j]? = some e)
+    (hu : ¬(d.unicode = true ∧ isExactStr k = true)) (hk : e.key ≠ k) (hh : e.hash = hv)
+    (hc1 : cmpEq om ctx e.key k rt = .ok true rt1) (hd1 : rt1.heap[b]? = some (anyDictObj fr d1))
+    (hholds : dictRecheck rt1 d d.keys e d1 = .holds j') :
+    anyDictLookup om ctx (.ref b) fr k hv rt = .ok (d1.entries[j']?.map (·.value)) rt1 := by
+  have F := findHolds (anyReader (.ref b) fr) (keyEq om ctx k) k (f := dictRestartFuel - 1) (anyReader_ref hd)
+    h0 hj he (notShortcut_of k hu hk) hh (by rw [keyEq_cmp om ctx k hk]; exact hc1) (anyReader_ref hd1) hholds
+  rw [show dictRestartFuel - 1 + 1 = dictRestartFuel from rfl] at F
+  simpa using lookup_of_find om ctx b fr k F hd1
 
 end AnyLookup
 
@@ -718,10 +815,18 @@ or frozendict has no `__missing__` lookup). Consequences of the walk, each for e
 * hash -2 over an 8-slot general table whose slot 6 holds `e` and slot 7 is empty (`{x: v}` with
   `hash(x) == -2`, which is also `hash(-1)`): thirteen comparisons that answer false, each from the
   state the last left, before `KeyError(key)`;
-* a comparison that replaces the keys object (a resize, `dict.clear()`: `d1.keys ≠ d'.keys`) or
-  removes the entry it compared (deleted, or deleted and inserted again) restarts the lookup on the
+* a comparison after which `compare_generic`'s re-check fails (`dictRecheck ... = .changed`, for
+  every allocator choice: by `DictRecheckRules`, a resize, which allocates the new table while the
+  old is live, a `dict.clear()` leaving `Py_EMPTY_KEYS`, a new table the allocator put elsewhere, or
+  the entry it compared removed, deleted or deleted and inserted again) restarts the lookup on the
   table as it now is, whatever it answered: when that table's first probe slot holds `e1` and the
-  next is empty, the second comparison alone decides between `e1`'s value and `KeyError(key)`.
+  next is empty, the second comparison alone decides between `e1`'s value and `KeyError(key)`;
+* a comparison answering true after which the re-check holds at `j'` gives the value of entry `j'`
+  of the dict as it now is: the entry compared when the table is the same, and, when the allocator
+  put a new table of the same size and kind at the freed table's address and its slot with the same
+  C index holds the key object compared (`DictRecheckRules`), that entry of the new table (an
+  `__eq__` that clears the dict and inserts its key again with a new value can make `d[k]` return
+  the new value).
 `NotShortcut`-style hypotheses (`¬(unicode table ∧ exact str key)`, the stored key not the key
 itself) say a comparison is made at all; the table shapes are the ones the named dicts have. -/
 def DictSubscriptBody : Prop := DictLookupSteps ∧ ∀ (om : ObjModel) (ctx : Ctx) (a : Addr) (k : Val) (fr : Bool)
@@ -756,13 +861,19 @@ def DictSubscriptBody : Prop := DictLookupSteps ∧ ∀ (om : ObjModel) (ctx : C
     d'.ixAt (sizeT hv &&& d'.mask) = .entry s → d'.entries.findIdx? (·.stamp == s) = some j →
     d'.entries[j]? = some e → ¬(d'.unicode = true ∧ isExactStr k = true) → e.key ≠ k → e.hash = hv →
     cmpEq om ctx e.key k rt' = .ok c1 rt1 → rt1.heap[a]? = some (anyDictObj fr d1) →
-    (d1.keys ≠ d'.keys ∨ dictSlotOf d1 e = none) →
+    dictRecheck rt1 d' d'.keys e d1 = .changed →
     d1.ixAt (sizeT hv &&& d1.mask) = .entry s1 →
     d1.ixAt (probeNext d1.mask (sizeT hv &&& d1.mask) (sizeT hv)).1 = .empty →
     d1.entries.findIdx? (·.stamp == s1) = some j1 → d1.entries[j1]? = some e1 →
     ¬(d1.unicode = true ∧ isExactStr k = true) → e1.key ≠ k → e1.hash = hv →
     cmpEq om ctx e1.key k rt1 = .ok c2 rt2 → rt2.heap[a]? = some (anyDictObj fr d1) →
-    dictSubscript om ctx (.ref a) k rt = if c2 then .ok e1.value rt2 else keyErr k rt2)
+    dictSubscript om ctx (.ref a) k rt = if c2 then .ok e1.value rt2 else keyErr k rt2) ∧
+  (∀ hv rt' d' s j e rt1 d1 j' e', om.hash ctx k rt = .ok hv rt' → rt'.heap[a]? = some (anyDictObj fr d') →
+    d'.ixAt (sizeT hv &&& d'.mask) = .entry s → d'.entries.findIdx? (·.stamp == s) = some j →
+    d'.entries[j]? = some e → ¬(d'.unicode = true ∧ isExactStr k = true) → e.key ≠ k → e.hash = hv →
+    cmpEq om ctx e.key k rt' = .ok true rt1 → rt1.heap[a]? = some (anyDictObj fr d1) →
+    dictRecheck rt1 d' d'.keys e d1 = .holds j' → d1.entries[j']? = some e' →
+    dictSubscript om ctx (.ref a) k rt = .ok e'.value rt1)
 
 theorem subscript_known (om : ObjModel) (ctx : Ctx) (a : Addr) (k : Val) (fr : Bool) (d : DictObj) (rt : Rt)
     (hv : Int) (rt' : Rt) (d' : DictObj) (ha : rt.heap[a]? = some (anyDictObj fr d))
@@ -803,7 +914,8 @@ theorem dictSubscriptBody_proven : DictSubscriptBody := by
     fun rt' d' s j e c1 rt1 c2 rt2 hh ha' hl hu h0 h1 hj he hhe hk hc1 ha1 hc2 ha2 => ?_,
     fun d' s j e rts hh hrts hl hu h6 h7 hj he hhe hk hc => ?_,
     fun hv rt' d' s j e c1 rt1 d1 s1 j1 e1 c2 rt2 hh ha' h0 hj he hu hk hhe hc1 ha1 hgone h10 h11 hj1 he1 hu1
-      hk1 hhe1 hc2 ha2 => ?_⟩
+      hk1 hhe1 hc2 ha2 => ?_,
+    fun hv rt' d' s j e rt1 d1 j' e' hh ha' h0 hj he hu hk hhe hc1 ha1 hholds he' => ?_⟩
   · unfold dictSubscript; rw [bind_ok' hs]
     exact hashFor_typeError om ctx _ k _ rt rt' rt'' ev m q hh ht hstr hq
   · unfold dictSubscript; rw [bind_ok' hs]
@@ -834,6 +946,10 @@ theorem dictSubscriptBody_proven : DictSubscriptBody := by
       exact known_none om ctx a k fr hv rt' rt2 d' d1 ha' L ha2
     · simp only [↓reduceIte] at L ⊢
       exact known_some om ctx a k fr hv rt' rt2 d' e1.value ha' L
+  · rw [subscript_known om ctx a k fr d rt hv rt' d' ha hh ha']
+    have L := lookupHolds om ctx a fr k ha' h0 hj he hu hk hhe hc1 ha1 hholds
+    rw [he'] at L
+    exact known_some om ctx a k fr hv rt' rt1 d' e'.value ha' L
 
 /-- `_PyDict_SubscriptKnownHash` on an instance of a subclass of dict (`fr = false`) or frozendict
 (`fr = true`) whose storage is at `b`: the message of a failed `hash()` names a frozendict for a
@@ -1175,7 +1291,7 @@ theorem dictAppendRules_proven : DictAppendRules := by
   · have hb : (d.unicode && !isExactStr k) = true := by simp [hu, hs]
     have hb2 : ((d.insertionResize false ver).usable == 0) = false := by
       simpa [DictObj.insertionResize, DictObj.resize] using hU
-    simp [DictObj.append, hb, hb2, DictObj.insertionResize, DictObj.resize] <;> omega
+    simp [DictObj.append, hb, hb2, DictObj.insertionResize, DictObj.resize, hU] <;> omega
   · have hb : (d.unicode && !isExactStr k) = false := by
       cases h1 : d.unicode <;> cases h2 : isExactStr k <;> simp_all
     have hb2 : (d.usable == 0) = true := by simpa using hu
@@ -1245,8 +1361,11 @@ keeps `1`, no new keys version), and nothing found appends `key: value` (`insert
 both in the dict as the lookup left it. Consequences of the walk, as in `DictSubscriptBody`: hash 224
 over the one-entry 8-slot table compares the stored key twice when the first answer is false, and
 the second answer decides between replacing and appending; hash -2 over the one-entry table compares
-it thirteen times before appending; a comparison that resizes the table or removes the entry restarts
-the lookup, and the next comparison alone decides. Hypothesis `d'.keys ≠ 0`: a table holding an entry
+it thirteen times before appending; a comparison after which the re-check fails (a resize, a removed
+entry, a new table not at the old address: `DictRecheckRules`) restarts the lookup, and the next
+comparison alone decides; a true answer after which the re-check holds at `j'` (the same entry, or
+the entry of a new table at the old address, as in `DictSubscriptBody`) replaces the value of `j'`
+in the dict as it now is. Hypothesis `d'.keys ≠ 0`: a table holding an entry
 is never `Py_EMPTY_KEYS`. -/
 def DictStoreBody : Prop := DictLookupSteps ∧ DictAppendRules ∧
   ∀ (om : ObjModel) (ctx : Ctx) (a b : Addr) (k v : Val) (d : DictObj) (rt : Rt),
@@ -1284,14 +1403,20 @@ def DictStoreBody : Prop := DictLookupSteps ∧ DictAppendRules ∧
     d'.ixAt (sizeT hv &&& d'.mask) = .entry s → d'.entries.findIdx? (·.stamp == s) = some j →
     d'.entries[j]? = some e → ¬(d'.unicode = true ∧ isExactStr k = true) → e.key ≠ k → e.hash = hv →
     cmpEq om ctx e.key k rt' = .ok c1 rt1 → rt1.heap[b]? = some (.dict d1) →
-    (d1.keys ≠ d'.keys ∨ dictSlotOf d1 e = none) →
+    dictRecheck rt1 d' d'.keys e d1 = .changed →
     d1.ixAt (sizeT hv &&& d1.mask) = .entry s1 →
     d1.ixAt (probeNext d1.mask (sizeT hv &&& d1.mask) (sizeT hv)).1 = .empty →
     d1.entries.findIdx? (·.stamp == s1) = some j1 → d1.entries[j1]? = some e1 →
     ¬(d1.unicode = true ∧ isExactStr k = true) → e1.key ≠ k → e1.hash = hv →
     cmpEq om ctx e1.key k rt1 = .ok c2 rt2 → rt2.heap[b]? = some (.dict d1) →
     dictSetItemTake2 om ctx (.ref a) k v rt =
-      if c2 then .ok () (dictReplaced rt2 b d1 j1 v) else .ok () (dictAppended rt2 b d1 hv k v))
+      if c2 then .ok () (dictReplaced rt2 b d1 j1 v) else .ok () (dictAppended rt2 b d1 hv k v)) ∧
+  (∀ hv rt' d' s j e rt1 d1 j', om.hash ctx k rt = .ok hv rt' → rt'.heap[b]? = some (.dict d') → d'.keys ≠ 0 →
+    d'.ixAt (sizeT hv &&& d'.mask) = .entry s → d'.entries.findIdx? (·.stamp == s) = some j →
+    d'.entries[j]? = some e → ¬(d'.unicode = true ∧ isExactStr k = true) → e.key ≠ k → e.hash = hv →
+    cmpEq om ctx e.key k rt' = .ok true rt1 → rt1.heap[b]? = some (.dict d1) →
+    dictRecheck rt1 d' d'.keys e d1 = .holds j' →
+    dictSetItemTake2 om ctx (.ref a) k v rt = .ok () (dictReplaced rt1 b d1 j' v))
 
 theorem store_known (om : ObjModel) (ctx : Ctx) (a b : Addr) (k v : Val) (d : DictObj) (rt : Rt) (hv : Int)
     (rt' : Rt) (hat : DictAt rt a b false d) (hh : om.hash ctx k rt = .ok hv rt') :
@@ -1311,7 +1436,8 @@ theorem dictStoreBody_proven : DictStoreBody := by
     fun rt' d' s j e c1 rt1 c2 rt2 hh hd' hk0 hl hu h0 h1 hj he hhe hk hc1 hd1 hc2 hd2 => ?_,
     fun d' s j e rts hh hrts hk0 hl hu h6 h7 hj he hhe hk hc => ?_,
     fun hv rt' d' s j e c1 rt1 d1 s1 j1 e1 c2 rt2 hh hd' hk0 h0 hj he hu hk hhe hc1 hd1 hgone h10 h11 hj1 he1 hu1
-      hk1 hhe1 hc2 hd2 => ?_⟩
+      hk1 hhe1 hc2 hd2 => ?_,
+    fun hv rt' d' s j e rt1 d1 j' hh hd' hk0 h0 hj he hu hk hhe hc1 hd1 hholds => ?_⟩
   · unfold dictSetItemTake2; rw [bind_ok' hs]; dsimp only
     exact hashFor_typeError om ctx _ k _ rt rt' rt'' ev m q hh ht hstr hq
   · unfold dictSetItemTake2; rw [bind_ok' hs]; dsimp only
@@ -1352,6 +1478,11 @@ theorem dictStoreBody_proven : DictStoreBody := by
       rw [bind_ok' F]; exact insertAt_none b k v hd2
     · simp only [↓reduceIte] at F ⊢
       rw [bind_ok' F]; exact insertAt_found b k v hd2
+  · rw [store_known om ctx a b k v d rt hv rt' hat hh, insertKnown_find om ctx b k v hd' hk0]
+    have F := findHolds (getDict (.ref b)) (keyEq om ctx k) k (f := dictRestartFuel - 1) (hrd _ _ hd')
+      h0 hj he (notShortcut_of k hu hk) hhe (by rw [keyEq_cmp om ctx k hk]; exact hc1) (hrd _ _ hd1) hholds
+    rw [show dictRestartFuel - 1 + 1 = dictRestartFuel from rfl] at F
+    rw [bind_ok' F]; exact insertAt_found b k v hd1
 
 /-- `PyDict_Contains` (`dict_contains`, `Objects/dictobject.c:5235-5256`, with
 `_PyDict_Contains_KnownHash`, `:5271-5292`) on a dict, frozendict or instance of a subclass of either,
@@ -1360,8 +1491,11 @@ exact `TypeError` reformatted naming a dict or frozendict key and any other exce
 then the lookup in the storage as `hash()` left it: true when it finds a value, false when not, its
 error the result. Consequences of the walk, as in `DictSubscriptBody`: hash 224 over the one-entry
 8-slot table compares the stored key twice when the first answer is false (`c1 || c2`); hash -2
-compares it thirteen times before answering false; a comparison that resizes the table or removes
-the entry restarts the lookup, and the next comparison alone decides. -/
+compares it thirteen times before answering false; a comparison after which the re-check fails (a
+resize, a removed entry, a new table not at the old address: `DictRecheckRules`) restarts the
+lookup, and the next comparison alone decides; a true answer after which the re-check holds at an
+entry (the same one, or one of a new table at the old address, as in `DictSubscriptBody`) answers
+true. -/
 def DictContainsBody : Prop := DictLookupSteps ∧ ∀ (om : ObjModel) (ctx : Ctx) (a b : Addr) (k : Val) (fr : Bool)
     (d : DictObj) (rt : Rt), DictAt rt a b fr d →
   (∀ ev rt' m q rt'', om.hash ctx k rt = .error (.exc ev) rt' → typeOf ev rt' = .ok (.cls "TypeError") rt' →
@@ -1391,13 +1525,19 @@ def DictContainsBody : Prop := DictLookupSteps ∧ ∀ (om : ObjModel) (ctx : Ct
     d'.ixAt (sizeT hv &&& d'.mask) = .entry s → d'.entries.findIdx? (·.stamp == s) = some j →
     d'.entries[j]? = some e → ¬(d'.unicode = true ∧ isExactStr k = true) → e.key ≠ k → e.hash = hv →
     cmpEq om ctx e.key k rt' = .ok c1 rt1 → rt1.heap[b]? = some (anyDictObj fr d1) →
-    (d1.keys ≠ d'.keys ∨ dictSlotOf d1 e = none) →
+    dictRecheck rt1 d' d'.keys e d1 = .changed →
     d1.ixAt (sizeT hv &&& d1.mask) = .entry s1 →
     d1.ixAt (probeNext d1.mask (sizeT hv &&& d1.mask) (sizeT hv)).1 = .empty →
     d1.entries.findIdx? (·.stamp == s1) = some j1 → d1.entries[j1]? = some e1 →
     ¬(d1.unicode = true ∧ isExactStr k = true) → e1.key ≠ k → e1.hash = hv →
     cmpEq om ctx e1.key k rt1 = .ok c2 rt2 → rt2.heap[b]? = some (anyDictObj fr d1) →
-    anyDictContains om ctx (.ref a) k rt = .ok c2 rt2)
+    anyDictContains om ctx (.ref a) k rt = .ok c2 rt2) ∧
+  (∀ hv rt' d' s j e rt1 d1 j' e', om.hash ctx k rt = .ok hv rt' → rt'.heap[b]? = some (anyDictObj fr d') →
+    d'.ixAt (sizeT hv &&& d'.mask) = .entry s → d'.entries.findIdx? (·.stamp == s) = some j →
+    d'.entries[j]? = some e → ¬(d'.unicode = true ∧ isExactStr k = true) → e.key ≠ k → e.hash = hv →
+    cmpEq om ctx e.key k rt' = .ok true rt1 → rt1.heap[b]? = some (anyDictObj fr d1) →
+    dictRecheck rt1 d' d'.keys e d1 = .holds j' → d1.entries[j']? = some e' →
+    anyDictContains om ctx (.ref a) k rt = .ok true rt1)
 
 theorem contains_known (om : ObjModel) (ctx : Ctx) (a b : Addr) (k : Val) (fr : Bool) (d : DictObj) (rt : Rt)
     (hv : Int) (rt' : Rt) (hat : DictAt rt a b fr d) (hh : om.hash ctx k rt = .ok hv rt') :
@@ -1415,7 +1555,8 @@ theorem dictContainsBody_proven : DictContainsBody := by
     fun rt' d' s j e c1 rt1 c2 rt2 hh hd' hl hu h0 h1 hj he hhe hk hc1 hd1 hc2 hd2 => ?_,
     fun d' s j e rts hh hrts hl hu h6 h7 hj he hhe hk hc => ?_,
     fun hv rt' d' s j e c1 rt1 d1 s1 j1 e1 c2 rt2 hh hd' h0 hj he hu hk hhe hc1 hd1 hgone h10 h11 hj1 he1 hu1
-      hk1 hhe1 hc2 hd2 => ?_⟩
+      hk1 hhe1 hc2 hd2 => ?_,
+    fun hv rt' d' s j e rt1 d1 j' e' hh hd' h0 hj he hu hk hhe hc1 hd1 hholds he' => ?_⟩
   · unfold anyDictContains; rw [bind_ok' hs]; dsimp only
     exact hashFor_typeError om ctx _ k _ rt rt' rt'' ev m q hh ht hstr hq
   · unfold anyDictContains; rw [bind_ok' hs]; dsimp only
@@ -1433,6 +1574,10 @@ theorem dictContainsBody_proven : DictContainsBody := by
     have L := lookupRestart om ctx b fr k hd' h0 hj he hu hk hhe hc1 hd1 hgone h10 h11 hj1 he1 hu1 hk1 hhe1 hc2 hd2
     cases c2 <;> simp only [Bool.false_eq_true, ↓reduceIte] at L ⊢ <;>
       rw [bind_ok' L] <;> simp [pure, EStateM.pure]
+  · rw [contains_known om ctx a b k fr d rt hv rt' hat hh]
+    have L := lookupHolds om ctx b fr k hd' h0 hj he hu hk hhe hc1 hd1 hholds
+    rw [he'] at L
+    rw [bind_ok' L]; simp [pure, EStateM.pure]
 
 /-! ## `_PySet_Contains` -/
 

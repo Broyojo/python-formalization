@@ -25,6 +25,13 @@ name but `syntax-error` is a `.open` entry (`bytecode-gap-*`) in `lean/PyLean/By
   set-iteration-order       printing a set: order depends on the table layout
   refcount-finalizer-order  when a finalizer prints depends on reference counts
   syntax-error              the generated source does not compile
+
+Allocator choice, not an exclusion: `compare_generic`'s re-check `dk == mp->ma_keys` compares the
+address of the keys object, and after an `__eq__` that frees the table (`d.clear()`, a resize) and
+makes a new one, the allocator may give the new table the old address (the model's `Rt.keysReuse`
+oracle). For the dict families (`ALT_FAMILIES`) the model also runs each program with the oracle
+true, and when that run ends normally with another outcome it is reported as `alt`; CPython's
+result must equal one of the two.
 """
 
 import atexit
@@ -41,6 +48,7 @@ import types
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+import common
 from common import main
 
 sys.unraisablehook = lambda u: None
@@ -50,6 +58,27 @@ EXCLUDED = collections.Counter()
 
 def exclude(name):
     EXCLUDED[name] += 1
+
+
+ALT_FAMILIES = ("p_dictprobe", "p_dictset")
+ALT_USED = collections.Counter()
+_agree = common.agree
+
+
+def agree_alt(py, lean):
+    """`common.agree`, or agreement with the model's run under the other allocator choice."""
+    if "alt" not in lean:
+        return _agree(py, lean)
+    ALT_USED["alt-offered"] += 1
+    if _agree(py, {"ok": lean["ok"]}):
+        return True
+    if _agree(py, {"ok": lean["alt"]}):
+        ALT_USED["matched-alt"] += 1
+        return True
+    return False
+
+
+common.agree = agree_alt
 
 
 INTS = ["0", "1", "-1", "2", "3", "7", "10", "-3", "255", "256", "1000", "2**30-1", "2**30", "-(2**30)",
@@ -1518,7 +1547,10 @@ def gen_case(rng):
     table = []
     main_idx = dump(co, table)
     fn = "quick" if rng.random() < 0.5 else "run"
-    return dict(mod="bytecode", fn=fn, codes=table, main=main_idx, src=src, family=fam.__name__)
+    case = dict(mod="bytecode", fn=fn, codes=table, main=main_idx, src=src, family=fam.__name__)
+    if fam.__name__ in ALT_FAMILIES:
+        case["keys_reuse_alt"] = True
+    return case
 
 
 def run_names(case):
@@ -1576,5 +1608,5 @@ def run_python(case):
 
 
 if __name__ == "__main__":
-    atexit.register(lambda: print("excluded", dict(sorted(EXCLUDED.items()))))
+    atexit.register(lambda: print("excluded", dict(sorted(EXCLUDED.items())), "allocator", dict(ALT_USED)))
     main(gen_case, run_python)

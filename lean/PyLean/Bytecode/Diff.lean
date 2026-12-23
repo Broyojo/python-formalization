@@ -224,7 +224,10 @@ def describe (fuel : Nat) (P : Program) (v : Val) : RM (String × String) := do
   | _ => pure (t, "")
 
 /-- Run a dumped module; with `quick`, profile a first run and report the run of
-the specialized program. -/
+the specialized program. The runtime's allocator oracle `keysReuse` is `false` (no freed keys object's
+address is given to a later one); with `keys_reuse_alt` the program is also run with it `true`, and
+when that run ends normally with another outcome, that outcome is reported as `alt`: CPython's
+answer may be either, as its allocator decides (`keysAddrReused`). -/
 def runProgram (j : Json) (quick : Bool) : Except String Json := do
   let codes ← (← field j "codes").getArr?
   let main ← getNat j "main"
@@ -242,27 +245,39 @@ def runProgram (j : Json) (quick : Bool) : Except String Json := do
     let rt := match (getNat j "reclimit" |>.toOption) with
       | some n => { rt with pyRecursionRemaining := n, recursionLimit := n }
       | none => rt
-    -- The caches hold heap objects (a method's function, a getter) at the addresses the
-    -- profiled run gave them. A specialized run can allocate differently from a generic one, so
-    -- the program is profiled a second time, running the once-specialized program, and the
-    -- caches of that run are the ones used: their addresses are those of a specialized run.
-    let profileOf (Pk : Program) : Program :=
-      let rt1 := { rt with profile := P.map fun c => Array.replicate c.instrs.size none }
-      match runMainWith (evalWith Pk (runLoopP P Pk (builtinOM Pk) fuel)) Pk (main + 2) rt1 with
-      | .ok _ r | .error (.exc _) r => applyProfile P r.profile
-      | .error _ _ => Pk
-    let P := if quick then profileOf (profileOf P) else P
-    let out (rt : Rt) (e : Json) : Json :=
-      Json.mkObj [("ok", Json.mkObj [("out", toJson (String.join rt.out.toList)), ("exc", e)])]
-    match runMain fuel P (main + 2) rt with
-    | .ok _ rt => pure (out rt .null)
-    | .error (.exc v) rt =>
-      match describe fuel P v rt with
-      | .ok (t, m) rt' => pure (out rt' (Json.arr #[toJson t, toJson m]))
-      | .error _ _ => throw "cannot describe the exception"
-    | .error (.fault m) _ => throw s!"fault: {m}"
-    | .error .fuel _ => throw "fuel"
-    | .error _ _ => throw "stray control flow"
+    let runWith (rt : Rt) : Except String Json := do
+      -- The caches hold heap objects (a method's function, a getter) at the addresses the
+      -- profiled run gave them. A specialized run can allocate differently from a generic one, so
+      -- the program is profiled a second time, running the once-specialized program, and the
+      -- caches of that run are the ones used: their addresses are those of a specialized run.
+      let profileOf (Pk : Program) : Program :=
+        let rt1 := { rt with profile := P.map fun c => Array.replicate c.instrs.size none }
+        match runMainWith (evalWith Pk (runLoopP P Pk (builtinOM Pk) fuel)) Pk (main + 2) rt1 with
+        | .ok _ r | .error (.exc _) r => applyProfile P r.profile
+        | .error _ _ => Pk
+      let P' := if quick then profileOf (profileOf P) else P
+      let out (rt : Rt) (e : Json) : Json :=
+        Json.mkObj [("out", toJson (String.join rt.out.toList)), ("exc", e)]
+      match runMain fuel P' (main + 2) rt with
+      | .ok _ rt => pure (out rt .null)
+      | .error (.exc v) rt =>
+        match describe fuel P' v rt with
+        | .ok (t, m) rt' => pure (out rt' (Json.arr #[toJson t, toJson m]))
+        | .error _ _ => throw "cannot describe the exception"
+      | .error (.fault m) _ => throw s!"fault: {m}"
+      | .error .fuel _ => throw "fuel"
+      | .error _ _ => throw "stray control flow"
+    let base ← runWith rt
+    let alt := ((j.getObjValAs? Bool "keys_reuse_alt").toOption.getD false)
+    let other : Option Json :=
+      if alt then
+        match runWith { rt with keysReuse := fun _ _ => true } with
+        | .ok r => if r == base then none else some r
+        | .error _ => none
+      else none
+    match other with
+    | some r => pure (Json.mkObj [("ok", base), ("alt", r)])
+    | none => pure (Json.mkObj [("ok", base)])
 
 /-- `fn = "names"`: run the module `setup`; then `exec(inner, NS_G, NS_L)` as `PyEval_EvalCode`
 does (`Python/ceval.c:674-704`), with `NS_G` and `NS_L` from the setup's globals (`NS_G` defaults to
