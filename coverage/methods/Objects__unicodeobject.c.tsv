@@ -30,9 +30,9 @@ Objects/unicodeobject.c	922	957	make_bloom_mask	make_bloom_mask(int kind, const 
 Objects/unicodeobject.c	1010	1037	findchar	findchar(const void *s, int kind, Py_ssize_t size, Py_UCS4 ch, int direction)	modelled	unicodeobj-meth-findchar-doc,unicodeobj-meth-strip-doc	
 Objects/unicodeobject.c	1047	1055	unicode_fill_invalid	unicode_fill_invalid(PyObject *unicode, Py_ssize_t old_length)	excluded		no-behaviour: memory management with no Python-visible effect
 Objects/unicodeobject.c	1059	1071	resize_copy	resize_copy(PyObject *unicode, Py_ssize_t length)	modelled	unicodeobj-capi-unicode-resize-exact	
-Objects/unicodeobject.c	1074	1133	_PyUnicode_ResizeCompact	_PyUnicode_ResizeCompact(PyObject *unicode, Py_ssize_t length)	todo		awaiting re-review: unicodeobj-capi-resize-compact
+Objects/unicodeobject.c	1074	1133	_PyUnicode_ResizeCompact	_PyUnicode_ResizeCompact(PyObject *unicode, Py_ssize_t length)	modelled	unicodeobj-capi-resize-compact	
 Objects/unicodeobject.c	1136	1189	resize_inplace	resize_inplace(PyObject *unicode, Py_ssize_t length)	excluded		no-behaviour: memory management with no Python-visible effect
-Objects/unicodeobject.c	1192	1226	unicode_kind_name	unicode_kind_name(PyObject *unicode)	todo		awaiting re-review: unicodeobj-capi-kind-name
+Objects/unicodeobject.c	1192	1226	unicode_kind_name	unicode_kind_name(PyObject *unicode)	modelled	unicodeobj-capi-kind-name	
 Objects/unicodeobject.c	1230	1233	_PyUnicode_utf8	const char *_PyUnicode_utf8(void *unicode_raw){	excluded		no-behaviour: field accessor for a cached UTF-8 or hash slot, read through the functions that are modelled
 Objects/unicodeobject.c	1235	1238	_PyUnicode_compact_data	const void *_PyUnicode_compact_data(void *unicode_raw) {	excluded		no-behaviour: field accessor for a cached UTF-8 or hash slot, read through the functions that are modelled
 Objects/unicodeobject.c	1239	1248	_PyUnicode_data	const void *_PyUnicode_data(void *unicode_raw) {	todo		review: Not a plain field accessor: it printf's six lines to stdout before returning the data pointer (:1241-1246), so the no-behaviour reason does not describe it (it is a debugger helper).
@@ -49,13 +49,13 @@ Objects/unicodeobject.c	1729	1743	unicode_is_singleton	unicode_is_singleton(PyOb
 Objects/unicodeobject.c	1748	1766	_PyUnicode_IsModifiable	_PyUnicode_IsModifiable(PyObject *unicode)	modelled	unicodeobj-fill-exact	
 Objects/unicodeobject.c	1769	1807	unicode_resize	unicode_resize(PyObject **p_unicode, Py_ssize_t length)	modelled	unicodeobj-capi-unicode-resize-exact	
 Objects/unicodeobject.c	1810	1824	PyUnicode_Resize	PyUnicode_Resize(PyObject **p_unicode, Py_ssize_t length)	modelled	unicodeobj-capi-resize-exact	
-Objects/unicodeobject.c	1827	1831	get_latin1_char	get_latin1_char(Py_UCS1 ch)	todo		awaiting re-review: unicodeobj-capi-get-latin1-char
+Objects/unicodeobject.c	1827	1831	get_latin1_char	get_latin1_char(Py_UCS1 ch)	modelled	unicodeobj-capi-get-latin1-char	
 Objects/unicodeobject.c	1834	1855	unicode_char	unicode_char(Py_UCS4 ch)	modelled	unicodeobj-iter-drains,unicodeobj-unicode-char-spec	
 Objects/unicodeobject.c	1859	1910	unicode_write_widechar	unicode_write_widechar(int kind, void *data, const wchar_t *u, Py_ssize_t size, Py_ssize_t num_surrogates)	todo		
 Objects/unicodeobject.c	1914	1969	PyUnicode_FromWideChar	PyUnicode_FromWideChar(const wchar_t *u, Py_ssize_t size)	todo		
 Objects/unicodeobject.c	1973	2020	PyUnicodeWriter_WriteWideChar	PyUnicodeWriter_WriteWideChar(PyUnicodeWriter *pub_writer, const wchar_t *str, Py_ssize_t size)	modelled	unicodeobj-writer-text	
-Objects/unicodeobject.c	2024	2040	PyUnicode_FromStringAndSize	PyUnicode_FromStringAndSize(const char *u, Py_ssize_t size)	todo		awaiting re-review: unicodeobj-capi-fromstringandsize-exact
-Objects/unicodeobject.c	2043	2051	PyUnicode_FromString	PyUnicode_FromString(const char *u)	todo		awaiting re-review: unicodeobj-capi-fromstring-exact
+Objects/unicodeobject.c	2024	2040	PyUnicode_FromStringAndSize	PyUnicode_FromStringAndSize(const char *u, Py_ssize_t size)	modelled	unicodeobj-capi-fromstringandsize-exact	
+Objects/unicodeobject.c	2043	2051	PyUnicode_FromString	PyUnicode_FromString(const char *u)	modelled	unicodeobj-capi-fromstring-exact	
 Objects/unicodeobject.c	2055	2117	_PyUnicode_FromId	_PyUnicode_FromId(_Py_Identifier *id)	todo		
 Objects/unicodeobject.c	2121	2132	unicode_clear_identifiers	unicode_clear_identifiers(struct _Py_unicode_state *state)	excluded		internal-bootstrap: interpreter start-up or shutdown of the unicode state
 Objects/unicodeobject.c	2138	2154	_PyUnicode_FromASCII	_PyUnicode_FromASCII(const char *buffer, Py_ssize_t size)	modelled	unicodeobj-capi-fromascii-exact	
@@ -65,10 +65,10 @@ Objects/unicodeobject.c	2195	2218	_PyUnicode_FromUCS2	_PyUnicode_FromUCS2(const 
 Objects/unicodeobject.c	2221	2267	_PyUnicode_FromUCS4	_PyUnicode_FromUCS4(const Py_UCS4 *u, Py_ssize_t size)	modelled	unicodeobj-capi-fromucs4-exact	
 Objects/unicodeobject.c	2271	2330	PyUnicodeWriter_WriteUCS4	PyUnicodeWriter_WriteUCS4(PyUnicodeWriter *pub_writer, const Py_UCS4 *str, Py_ssize_t size)	todo		review: Its only entry, WriterPathsAgree, uses size = len(s), so the 'size must be positive' ValueError and a size shorter than the buffer never run (WriterText covers them but does not name this function).
 Objects/unicodeobject.c	2334	2351	PyUnicode_FromKindAndData	PyUnicode_FromKindAndData(int kind, const void *buffer, Py_ssize_t size)	modelled	unicodeobj-capi-fromkindanddata-exact	
-Objects/unicodeobject.c	2354	2386	_PyUnicode_FindMaxChar	_PyUnicode_FindMaxChar(PyObject *unicode, Py_ssize_t start, Py_ssize_t end)	todo		awaiting re-review: unicodeobj-capi-find-max-char
-Objects/unicodeobject.c	2392	2432	unicode_adjust_maxchar	unicode_adjust_maxchar(PyObject **p_unicode)	todo		awaiting re-review: unicodeobj-capi-adjust-maxchar
+Objects/unicodeobject.c	2354	2386	_PyUnicode_FindMaxChar	_PyUnicode_FindMaxChar(PyObject *unicode, Py_ssize_t start, Py_ssize_t end)	modelled	unicodeobj-capi-find-max-char	
+Objects/unicodeobject.c	2392	2432	unicode_adjust_maxchar	unicode_adjust_maxchar(PyObject **p_unicode)	modelled	unicodeobj-capi-adjust-maxchar	
 Objects/unicodeobject.c	2435	2455	_PyUnicode_Copy	_PyUnicode_Copy(PyObject *unicode)	modelled	unicodeobj-capi-copy-exact	
-Objects/unicodeobject.c	2462	2503	unicode_askind	unicode_askind(int skind, void const *data, Py_ssize_t len, int kind)	todo		awaiting re-review: unicodeobj-capi-askind
+Objects/unicodeobject.c	2462	2503	unicode_askind	unicode_askind(int skind, void const *data, Py_ssize_t len, int kind)	todo		withdrawn: unicodeobj-capi-askind cites _PyUnicode_CONVERT_BYTES as Include/internal/pycore_unicodeobject.h:43-63, but the macro ends at :60 (:63 is the return type of _PyUnicode_Fill); otherwise AskindExact mirrors :2461-2503 with PyMem_New (pymem.h:63-65) and pins the kind pairs, the size_t limit, malloc failure and unchanged widened values
 Objects/unicodeobject.c	2506	2551	as_ucs4	as_ucs4(PyObject *string, Py_UCS4 *target, Py_ssize_t targetsize, int copy_null)	modelled	unicodeobj-capi-as-ucs4-exact	
 Objects/unicodeobject.c	2554	2562	PyUnicode_AsUCS4	PyUnicode_AsUCS4(PyObject *string, Py_UCS4 *target, Py_ssize_t targetsize, int copy_null)	modelled	unicodeobj-capi-asucs4-exact	
 Objects/unicodeobject.c	2565	2568	PyUnicode_AsUCS4Copy	PyUnicode_AsUCS4Copy(PyObject *string)	modelled	unicodeobj-capi-asucs4copy-exact	
