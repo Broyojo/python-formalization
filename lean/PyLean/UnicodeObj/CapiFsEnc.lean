@@ -1,8 +1,8 @@
 import PyLean.UnicodeObj.CapiFs
 
 /-!
-`PyUnicode_EncodeFSDefault` with the UTF-8 filesystem codec and `surrogateescape`, in closed form
-over every string (CapiFs.lean): Table 3-6 of every character that is not a surrogate, the byte
+`PyUnicode_EncodeFSDefault` with the UTF-8 filesystem codec and `surrogateescape` and every
+allocation succeeding (`encodeFSCore`, CapiFs.lean), in closed form over every string: Table 3-6 of every character that is not a surrogate, the byte
 `c - 0xDC00` of every surrogate U+DC80..U+DCFF (PEP 383), and at the first other surrogate
 `UnicodeEncodeError` from it to the end of its run of surrogates.
 -/
@@ -192,17 +192,18 @@ theorem se_out (nameOf : Nat → Option Str) (input : Str) (mcs : Nat) :
         | none =>
           simp [Except.map, encG, hs', specUtf8_eq]
 
-/-- **`PyUnicode_EncodeFSDefault`, UTF-8 filesystem codec with `surrogateescape`.** For every
+/-- **`encodeFSCore`: `PyUnicode_EncodeFSDefault` with every allocation succeeding** (the lemma
+`fsEncodeExact_proven` builds on; not registered). UTF-8 filesystem codec, `surrogateescape`. For every
 object and every UTF-8 cache state: an object that is not a `str` is `TypeError('bad argument type
 for built-in operation')`; a non-ASCII string above `PY_SSIZE_T_MAX / max_char_size` characters is
 `MemoryError`; otherwise Table 3-6 of every character that is not a surrogate and the byte
 `c - 0xDC00` of every surrogate U+DC80..U+DCFF, unless some surrogate is outside that range, and
 then `UnicodeEncodeError('utf-8', s, p, e, 'surrogates not allowed')` with `p` the first such
 surrogate and `e` the end of its run of surrogates. No hypothesis. -/
-def FsEncodeExact : Prop :=
-  (encodeFSDefault .surrogateescape .nonStr = .error badArgument) ∧
+def FsEncodeCore : Prop :=
+  (encodeFSCore .surrogateescape .nonStr = .error badArgument) ∧
   ∀ (s : Str) (filled : Bool),
-    encodeFSDefault .surrogateescape (.str s filled) =
+    encodeFSCore .surrogateescape (.str s filled) =
       if canonicalKind s ≠ .ascii ∧ u8TooBig s then .error wideMemoryError else seEncode s
 
 theorem firstBad_clean : ∀ (s : Str), (∀ c ∈ s, isSurrogate c = false) → firstBad s = none
@@ -211,9 +212,9 @@ theorem firstBad_clean : ∀ (s : Str), (∀ c ∈ s, isSurrogate c = false) →
     have ha := h a List.mem_cons_self
     simp [firstBad, seBad, ha, firstBad_clean t (fun x hx => h x (List.mem_cons_of_mem _ hx))]
 
-theorem fsEncodeExact_proven : FsEncodeExact := by
+theorem fsEncodeCore_proven : FsEncodeCore := by
   refine ⟨rfl, fun s filled => ?_⟩
-  unfold encodeFSDefault
+  unfold encodeFSCore
   dsimp only
   by_cases hsur : ∃ c ∈ s, isSurrogate c = true
   · obtain ⟨pre, c, r, hs, hpre, hc⟩ := first_sur s hsur

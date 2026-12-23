@@ -236,17 +236,18 @@ theorem se_dec : ∀ (L : Nat) (r : Bytes), r.length = L → Bytes.Valid r →
 
 /-! ## The C functions -/
 
-/-- What the decoding of `b` must be: `PyUnicode_EncodeFSDefault` gives the bytes back (PEP 383),
-and the text is the longest UTF-8 prefix of scalar values `t` of `b`, then, at an error, the bytes of
-its maximal subpart as U+DC00 + byte and the decoding of what follows (`next`). -/
+/-- What the decoding of `b` must be: `PyUnicode_EncodeFSDefault` with every allocation succeeding
+(`encodeFSCore`) gives the bytes back (PEP 383), and the text is the longest UTF-8 prefix of scalar
+values `t` of `b`, then, at an error, the bytes of its maximal subpart as U+DC00 + byte and the
+decoding of what follows (`next`; `decodeFSCore`, the decoder with every allocation succeeding). -/
 def DecOK (next : Bytes → Prop) (b : Bytes) (s : Str) : Prop :=
-  encodeFSDefault .surrogateescape (.str s false) =
+  encodeFSCore .surrogateescape (.str s false) =
       (if canonicalKind s ≠ .ascii ∧ u8TooBig s then .error wideMemoryError else .ok b) ∧
     ∀ t rest, Scalar t → b = t.flatMap specUtf8 ++ rest → (∀ k, wfSeq (rest.take k) = false) →
       match bad8 true rest with
       | none => s = t
       | some (_, len) => next (rest.drop len) ∧ ∃ s',
-          decodeFSDefaultAndSize .surrogateescape (rest.drop len) (rest.drop len).length =
+          decodeFSCore .surrogateescape (rest.drop len) (rest.drop len).length =
             .ok (s', canonicalKind s') ∧ s = t ++ (rest.take len).map (· + 0xdc00) ++ s'
 
 /-- The decoder of `decodeUtf8H` over the first `size` bytes is the loop. -/
@@ -254,7 +255,7 @@ theorem dec_eq (buf : Bytes) (size : Int) (h0 : 0 < size) (hs : size ≤ buf.len
     (hmax : size ≤ ssizeMax - compactStructSize) (s : Str)
     (hl : utf8DecodeLoop (buf.take size.toNat) .surrogateescape false (size.toNat + 1) 0
       (buf.take size.toNat) [] = .ok (s, (buf.take size.toNat).length)) :
-    decodeFSDefaultAndSize .surrogateescape buf size = .ok (s, canonicalKind s) := by
+    decodeFSCore .surrogateescape buf size = .ok (s, canonicalKind s) := by
   have hbl : (buf.take size.toNat).length = size.toNat := by simp; omega
   have hspec := decodeUtf8Spec_proven (buf.take size.toNat) (.std .surrogateescape) false false
     (size.toNat + 1) (by omega) (by intro h; cases h)
@@ -263,7 +264,7 @@ theorem dec_eq (buf : Bytes) (size : Int) (h0 : 0 < size) (hs : size ≤ buf.len
     unfold utf8DecodeX; rw [utf8DecodeLoopX_std]; exact hl
   rw [hX] at hspec
   simp only at hspec
-  unfold decodeFSDefaultAndSize decodeUtf8H
+  unfold decodeFSCore decodeUtf8H
   rw [if_neg (by omega)]
   have hst : sizeT size = size := by unfold sizeT; rw [if_neg (by omega)]
   by_cases h1 : size = 1 ∧ buf.getD 0 0 < 128
@@ -288,7 +289,8 @@ theorem dec_eq (buf : Bytes) (size : Int) (h0 : 0 < size) (hs : size ≤ buf.len
     simp only [isStrict]
     rw [hspec]
 
-/-- **`PyUnicode_DecodeFSDefaultAndSize`, UTF-8 filesystem codec with `surrogateescape`.** For every
+/-- **`decodeFSCore`: `PyUnicode_DecodeFSDefaultAndSize` with every allocation succeeding** (the lemma
+`fsDecodeExact_proven` builds on; not registered). UTF-8 filesystem codec, `surrogateescape`. For every
 buffer (of bytes) holding at least `size` bytes when `size >= 0` (the documented precondition: `str`
 points at `size` bytes) and every `Py_ssize_t` size (at least `-2**63`, its type invariant): size 0 is the empty string; a negative size,
 or one above `PY_SSIZE_T_MAX - sizeof(PyCompactUnicodeObject)`, is `MemoryError` (`(size_t)size`,
@@ -297,9 +299,9 @@ text `s` is the decoding `DecOK` describes of the first `size` bytes: `PyUnicode
 gives those bytes back (MemoryError only above the encoder's size limit), and `s` is the longest
 UTF-8 prefix of scalar values, then the maximal subpart at the first error as U+DC00 + byte, then
 what this function returns for the bytes after it. -/
-def FsDecodeExact : Prop :=
+def FsDecodeCore : Prop :=
   ∀ (buf : Bytes) (size : Int), Bytes.Valid buf → -2 ^ 63 ≤ size → size ≤ buf.length →
-    let r := decodeFSDefaultAndSize .surrogateescape buf size
+    let r := decodeFSCore .surrogateescape buf size
     (size = 0 → r = .ok ([], .ascii)) ∧
     (size < 0 → r = .error memoryError) ∧
     (ssizeMax - compactStructSize < size → r = .error memoryError) ∧
@@ -308,11 +310,12 @@ def FsDecodeExact : Prop :=
 
 /-- The decoding of any byte string short enough, as `DecOK` says. -/
 theorem fs_dec_any (b : Bytes) (hv : Bytes.Valid b) (hmax : (b.length : Int) ≤ ssizeMax - compactStructSize) :
-    ∃ s, decodeFSDefaultAndSize .surrogateescape b b.length = .ok (s, canonicalKind s) ∧
+    ∃ s, decodeFSCore .surrogateescape b b.length = .ok (s, canonicalKind s) ∧
       DecOK (fun _ => True) b s ∧ s.flatMap (encG escByte) = b ∧ firstBad s = none ∧
-      (∀ fuel, b.length < fuel → utf8DecodeLoop b .surrogateescape false fuel 0 b [] = .ok (s, b.length)) := by
-  obtain ⟨s, hloop, hbad, henc, _, hrec⟩ := se_dec b.length b rfl hv
-  have hdec : decodeFSDefaultAndSize .surrogateescape b b.length = .ok (s, canonicalKind s) := by
+      (∀ fuel, b.length < fuel → utf8DecodeLoop b .surrogateescape false fuel 0 b [] = .ok (s, b.length)) ∧
+      (∀ c ∈ s, c ≤ maxUnicode) := by
+  obtain ⟨s, hloop, hbad, henc, hmaxu, hrec⟩ := se_dec b.length b rfl hv
+  have hdec : decodeFSCore .surrogateescape b b.length = .ok (s, canonicalKind s) := by
     by_cases h0 : b.length = 0
     · have hb : b = [] := List.length_eq_zero_iff.1 h0
       subst hb
@@ -323,8 +326,8 @@ theorem fs_dec_any (b : Bytes) (hv : Bytes.Valid b) (hmax : (b.length : Int) ≤
     · have := dec_eq b b.length (by omega) (by omega) hmax s
         (by rw [List.take_of_length_le (by omega)]; exact hloop _ (by omega))
       simpa [List.take_of_length_le] using this
-  refine ⟨s, hdec, ⟨?_, ?_⟩, henc, hbad, hloop⟩
-  · rw [fsEncodeExact_proven.2 s false]
+  refine ⟨s, hdec, ⟨?_, ?_⟩, henc, hbad, hloop, hmaxu⟩
+  · rw [fsEncodeCore_proven.2 s false]
     split
     · rfl
     · simp only [seEncode, hbad, henc]
@@ -359,25 +362,25 @@ theorem fs_dec_any (b : Bytes) (hv : Bytes.Valid b) (hmax : (b.length : Int) ≤
           (by rw [List.take_of_length_le (by omega)]; exact hl'' _ (by omega))
         simpa [List.take_of_length_le] using this
 
-theorem fsDecodeExact_proven : FsDecodeExact := by
+theorem fsDecodeCore_proven : FsDecodeCore := by
   intro buf size hv hmin hsz
   dsimp only
-  refine ⟨fun h => by simp [decodeFSDefaultAndSize, decodeUtf8H, h], fun h => ?_, fun h => ?_, ?_⟩
+  refine ⟨fun h => by simp [decodeFSCore, decodeUtf8H, h], fun h => ?_, fun h => ?_, ?_⟩
   · have hst : sizeT size = size + 2 ^ 64 := by unfold sizeT; rw [if_pos h]
-    unfold decodeFSDefaultAndSize decodeUtf8H
+    unfold decodeFSCore decodeUtf8H
     rw [if_neg (by omega), if_neg (by omega),
       if_pos (show ssizeMax - compactStructSize < sizeT size by
         rw [hst]; unfold compactStructSize ssizeMax; omega)]
   · have hst : sizeT size = size := by
       unfold sizeT; rw [if_neg (by unfold compactStructSize ssizeMax at h; omega)]
-    unfold decodeFSDefaultAndSize decodeUtf8H
+    unfold decodeFSCore decodeUtf8H
     rw [if_neg (by unfold compactStructSize ssizeMax at h; omega),
       if_neg (by unfold compactStructSize ssizeMax at h; omega),
       if_pos (show ssizeMax - compactStructSize < sizeT size by rw [hst]; exact h)]
   · intro h0 hmax
     have hbl : (buf.take size.toNat).length = size.toNat := by simp; omega
     have hvb : Bytes.Valid (buf.take size.toNat) := fun x hx => hv x (List.mem_of_mem_take hx)
-    obtain ⟨s2, _, hok, _, _, hloop⟩ := fs_dec_any (buf.take size.toNat) hvb (by rw [hbl]; omega)
+    obtain ⟨s2, _, hok, _, _, hloop, _⟩ := fs_dec_any (buf.take size.toNat) hvb (by rw [hbl]; omega)
     exact ⟨s2, dec_eq buf size h0 hsz hmax s2 (hloop _ (by omega)), hok⟩
 
 theorem dec_take (h : ErrHandler) (buf : Bytes) (size : Int) (h0 : 0 ≤ size) :
@@ -399,19 +402,20 @@ theorem mem_takeWhile_p {p : Nat → Bool} : ∀ {l : List Nat} {x : Nat}, x ∈
       · exact mem_takeWhile_p h
     · simp [List.takeWhile_cons, ha] at h
 
-/-- **`PyUnicode_DecodeFSDefault`, UTF-8 filesystem codec with `surrogateescape`.** For every
+/-- **`decodeFSCoreZ`: `PyUnicode_DecodeFSDefault` with every allocation succeeding** (not
+registered; `fsDecodeZExact_proven` is the theorem). UTF-8 filesystem codec, `surrogateescape`. For every
 buffer holding a NUL-terminated C string (the documented precondition; a `bytes` buffer whose
 bytes after the first NUL are anything): the decoding reads only the bytes before the first NUL
 (`strlen`); `MemoryError` if there are more than `PY_SSIZE_T_MAX - sizeof(PyCompactUnicodeObject)`;
 otherwise a string of canonical kind with no U+0000 that is the decoding `DecOK` describes of
 those bytes. -/
-def FsDecodeZExact : Prop :=
+def FsDecodeZCore : Prop :=
   ∀ (buf : Bytes), Bytes.Valid buf → 0 ∈ buf →
     let b := buf.takeWhile (· ≠ 0)
     ((b.length : Int) > ssizeMax - compactStructSize →
-      decodeFSDefault .surrogateescape buf = .error memoryError) ∧
+      decodeFSCoreZ .surrogateescape buf = .error memoryError) ∧
     ((b.length : Int) ≤ ssizeMax - compactStructSize →
-      ∃ s, decodeFSDefault .surrogateescape buf = .ok (s, canonicalKind s) ∧ 0 ∉ s ∧
+      ∃ s, decodeFSCoreZ .surrogateescape buf = .ok (s, canonicalKind s) ∧ 0 ∉ s ∧
         DecOK (fun _ => True) b s)
 
 theorem zero_mem_enc {s : Str} (h : 0 ∈ s) : 0 ∈ s.flatMap (encG escByte) := by
@@ -419,23 +423,23 @@ theorem zero_mem_enc {s : Str} (h : 0 ∈ s) : 0 ∈ s.flatMap (encG escByte) :=
   refine ⟨0, h, ?_⟩
   simp [encG, isSurrogate, specUtf8]
 
-theorem fsDecodeZExact_proven : FsDecodeZExact := by
+theorem fsDecodeZCore_proven : FsDecodeZCore := by
   intro buf hv _
   dsimp only
   have hpre : buf.takeWhile (· ≠ 0) = buf.take (buf.takeWhile (· ≠ 0)).length := by
     rw [take_takeWhile]
   refine ⟨fun h => ?_, fun h => ?_⟩
-  · unfold decodeFSDefault
-    have := (fsDecodeExact_proven buf (buf.takeWhile (· ≠ 0)).length hv (by omega)
+  · unfold decodeFSCoreZ
+    have := (fsDecodeCore_proven buf (buf.takeWhile (· ≠ 0)).length hv (by omega)
       (by have := takeWhile_len_le (· ≠ 0) buf; omega)).2.2.1 h
     exact this
   · have hvb : Bytes.Valid (buf.takeWhile (· ≠ 0)) :=
       fun x hx => hv x ((List.takeWhile_sublist _).subset hx)
     obtain ⟨s, hdec, hok, henc, _⟩ := fs_dec_any (buf.takeWhile (· ≠ 0)) hvb h
     refine ⟨s, ?_, ?_, hok⟩
-    · unfold decodeFSDefault
+    · unfold decodeFSCoreZ
       rw [← hdec]
-      unfold decodeFSDefaultAndSize
+      unfold decodeFSCore
       rw [← dec_take _ buf _ (by omega)]
       congr 1
       rw [Int.toNat_natCast]; exact hpre.symm

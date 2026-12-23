@@ -92,6 +92,12 @@ success, since ctypes.pythonapi raises the set exception instead of returning 0)
                   PY_SSIZE_T_MAX - 56 (MemoryError before reading)
   capifs_decz     PyUnicode_DecodeFSDefault(buffer): bytes after the first NUL are not read
   capifs_osdec    os.fsdecode(bytes)
+  capifs_enc_nomem, capifs_dec_nomem, capifs_decz_nomem
+                  the _testlimitedcapi wrappers of PyUnicode_EncodeFSDefault,
+                  PyUnicode_DecodeFSDefaultAndSize and PyUnicode_DecodeFSDefault called by
+                  _testcapi.call_with_nomemory(0, 0, ...): every allocation fails, so only the
+                  singletons (b'', one byte, '', one ASCII character) come back and every other
+                  input is MemoryError (the model's allocator fsAllFail)
   capifs_conv     PyUnicode_FSConverter(arg, &var) and
   capifs_fsdec    PyUnicode_FSDecoder(arg, &var): arg NULL (cleanup: var holds a strong reference
                   to a bytes object, released and set to NULL, result 1), str and bytes (exact and
@@ -1051,7 +1057,29 @@ def gen_fs_arg(rng):
     return d
 
 
+def gen_capifs_nomem(rng):
+    k = rng.choice(["enc", "dec", "decz"])
+    if k == "enc":
+        u = gen_fs_units(rng)
+        if rng.random() < 0.4:
+            u = u[:1]
+        return {"mod": "unicodeobj", "fn": "capifs_enc_nomem", "s": u,
+                "filled": rng.random() < 0.3}
+    if k == "dec":
+        b = gen_fs_bytes(rng)
+        if rng.random() < 0.3:
+            b = b[:1]
+        size = rng.choice([len(b), len(b), rng.randint(0, len(b)), 0, 1 if b else 0, -1])
+        return {"mod": "unicodeobj", "fn": "capifs_dec_nomem", "b": b, "size": size}
+    pre = gen_fs_bytes(rng, nul=False)
+    if rng.random() < 0.4:
+        pre = pre[:1]
+    return {"mod": "unicodeobj", "fn": "capifs_decz_nomem", "b": pre + [0] + gen_fs_bytes(rng)}
+
+
 def gen_capifs(rng):
+    if rng.random() < 0.12:
+        return gen_capifs_nomem(rng)
     r = rng.random()
     if r < 0.18:
         if rng.random() < 0.06:
@@ -1130,8 +1158,31 @@ def fs_slot(v, arg, ret):
         api.Py_DecRef(v)
 
 
+def run_capifs_nomem(c):
+    import _testcapi
+    import _testlimitedcapi
+    nomem = _testcapi.call_with_nomemory
+    fn = c["fn"]
+    if fn == "capifs_enc_nomem":
+        obj = fs_sb({"t": "str", "u": c["s"], "exact": True, "filled": c["filled"]})
+        return common.py_result(
+            lambda: list(nomem(0, 0, _testlimitedcapi.unicode_encodefsdefault, obj)))
+    data = bytes(c["b"])
+
+    def go():
+        if fn == "capifs_dec_nomem":
+            r = nomem(0, 0, _testlimitedcapi.unicode_decodefsdefaultandsize, data, c["size"])
+        else:
+            r = nomem(0, 0, _testlimitedcapi.unicode_decodefsdefault, data)
+        k, u, _ = read(id(r))
+        return {"k": k, "u": u}
+    return common.py_result(go)
+
+
 def run_capifs(c):
     fn = c["fn"]
+    if fn.endswith("_nomem"):
+        return run_capifs_nomem(c)
     if fn in ("capifs_enc", "capifs_osenc"):
         obj = other_obj(c["_name"]) if c["s"] is None else fs_sb(
             {"t": "str", "u": c["s"], "exact": True, "filled": c["filled"]})
