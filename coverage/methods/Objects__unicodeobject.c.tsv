@@ -7,12 +7,12 @@ Objects/unicodeobject.c	145	148	PyUnicode_SET_UTF8_LENGTH	static inline void PyU
 Objects/unicodeobject.c	159	162	PyUnicode_SET_HASH	static inline void PyUnicode_SET_HASH(PyObject *op, Py_hash_t hash)	excluded		no-behaviour: field accessor for a cached UTF-8 or hash slot, read through the functions that are modelled
 Objects/unicodeobject.c	167	172	_PyUnicode_SHARE_UTF8	static inline int _PyUnicode_SHARE_UTF8(PyObject *op)	excluded		no-behaviour: field accessor for a cached UTF-8 or hash slot, read through the functions that are modelled
 Objects/unicodeobject.c	176	181	_PyUnicode_HAS_UTF8_MEMORY	static inline int _PyUnicode_HAS_UTF8_MEMORY(PyObject *op)	excluded		no-behaviour: field accessor for a cached UTF-8 or hash slot, read through the functions that are modelled
-Objects/unicodeobject.c	202	206	_PyUnicode_GetEmpty	_PyUnicode_GetEmpty(void)	todo		changed-in-3.15: new function
-Objects/unicodeobject.c	211	214	get_interned_dict	static inline PyObject *get_interned_dict(PyInterpreterState *interp)	todo		
-Objects/unicodeobject.c	223	227	_PyUnicode_InternedSize	_PyUnicode_InternedSize(void)	todo		
-Objects/unicodeobject.c	231	249	_PyUnicode_InternedSize_Immortal	_PyUnicode_InternedSize_Immortal(void)	todo		
-Objects/unicodeobject.c	254	257	hashtable_unicode_hash	hashtable_unicode_hash(const void *key)	todo		review: Not start-up only: it is the hash callback of INTERNED_STRINGS, which intern_common queries on every intern (:14360), so it decides which static string sys.intern returns.
-Objects/unicodeobject.c	260	270	hashtable_unicode_compare	hashtable_unicode_compare(const void *key1, const void *key2)	todo		review: Not start-up only: it is the equality callback of the INTERNED_STRINGS lookup run by intern_common at :14360 on every intern.
+Objects/unicodeobject.c	202	206	_PyUnicode_GetEmpty	_PyUnicode_GetEmpty(void)	excluded		trivial: returns &_Py_STR(empty), the address of the static empty-string singleton (:202-206), no branch
+Objects/unicodeobject.c	211	214	get_interned_dict	static inline PyObject *get_interned_dict(PyInterpreterState *interp)	excluded		trivial: returns the interpreter's cached interned_strings field (:211-214), no branch
+Objects/unicodeobject.c	223	227	_PyUnicode_InternedSize	_PyUnicode_InternedSize(void)	modelled	unicodeobj-misc-interned-size	
+Objects/unicodeobject.c	231	249	_PyUnicode_InternedSize_Immortal	_PyUnicode_InternedSize_Immortal(void)	modelled	unicodeobj-misc-interned-size	
+Objects/unicodeobject.c	254	257	hashtable_unicode_hash	hashtable_unicode_hash(const void *key)	modelled	unicodeobj-misc-hashtable-lookup	
+Objects/unicodeobject.c	260	270	hashtable_unicode_compare	hashtable_unicode_compare(const void *key1, const void *key2)	modelled	unicodeobj-misc-hashtable-lookup	
 Objects/unicodeobject.c	283	287	has_shared_intern_dict	has_shared_intern_dict(PyInterpreterState *interp)	excluded		internal-bootstrap: interpreter start-up or shutdown of the unicode state
 Objects/unicodeobject.c	290	306	init_interned_dict	init_interned_dict(PyInterpreterState *interp)	excluded		internal-bootstrap: interpreter start-up or shutdown of the unicode state
 Objects/unicodeobject.c	309	320	clear_interned_dict	clear_interned_dict(PyInterpreterState *interp)	excluded		internal-bootstrap: interpreter start-up or shutdown of the unicode state
@@ -35,17 +35,17 @@ Objects/unicodeobject.c	1136	1189	resize_inplace	resize_inplace(PyObject *unicod
 Objects/unicodeobject.c	1192	1226	unicode_kind_name	unicode_kind_name(PyObject *unicode)	modelled	unicodeobj-capi-kind-name	
 Objects/unicodeobject.c	1230	1233	_PyUnicode_utf8	const char *_PyUnicode_utf8(void *unicode_raw){	excluded		no-behaviour: field accessor for a cached UTF-8 or hash slot, read through the functions that are modelled
 Objects/unicodeobject.c	1235	1238	_PyUnicode_compact_data	const void *_PyUnicode_compact_data(void *unicode_raw) {	excluded		no-behaviour: field accessor for a cached UTF-8 or hash slot, read through the functions that are modelled
-Objects/unicodeobject.c	1239	1248	_PyUnicode_data	const void *_PyUnicode_data(void *unicode_raw) {	todo		review: Not a plain field accessor: it printf's six lines to stdout before returning the data pointer (:1241-1246), so the no-behaviour reason does not describe it (it is a debugger helper).
+Objects/unicodeobject.c	1239	1248	_PyUnicode_data	const void *_PyUnicode_data(void *unicode_raw) {	excluded		platform: compiled only under Py_DEBUG (the #ifdef Py_DEBUG block at unicodeobject.c:1228-1274, "Functions wrapping macros for use in debugger"); absent from the release build this project models, so its printf output is never reachable
 Objects/unicodeobject.c	1251	1273	_PyUnicode_Dump	_PyUnicode_Dump(PyObject *op)	excluded		test-support: debug-build consistency or dump helper
 Objects/unicodeobject.c	1278	1371	PyUnicode_New	PyUnicode_New(Py_ssize_t size, Py_UCS4 maxchar)	modelled	unicodeobj-capi-new-exact	
 Objects/unicodeobject.c	1374	1382	unicode_check_modifiable	unicode_check_modifiable(PyObject *unicode)	modelled	unicodeobj-fill-exact	
 Objects/unicodeobject.c	1385	1525	_copy_characters	_copy_characters(PyObject *to, Py_ssize_t to_start, PyObject *from, Py_ssize_t from_start, Py_ssize_t how_many, int check_maxchar)	modelled	unicodeobj-capi-copychars-exact, unicodeobj-capi-copycharacters-keeps-kind	
 Objects/unicodeobject.c	1528	1533	_PyUnicode_FastCopyCharacters	_PyUnicode_FastCopyCharacters( PyObject *to, Py_ssize_t to_start, PyObject *from, Py_ssize_t from_start, Py_ssize_t how_many)	modelled	unicodeobj-capi-fastcopy-exact	
 Objects/unicodeobject.c	1536	1584	PyUnicode_CopyCharacters	PyUnicode_CopyCharacters(PyObject *to, Py_ssize_t to_start, PyObject *from, Py_ssize_t from_start, Py_ssize_t how_many)	modelled	unicodeobj-capi-copycharacters-exact, unicodeobj-capi-copycharacters-keeps-kind	
-Objects/unicodeobject.c	1588	1593	unicode_invalid_character	unicode_invalid_character(PyObject *exc, Py_UCS4 ch)	todo		changed-in-3.15: new function
+Objects/unicodeobject.c	1588	1593	unicode_invalid_character	unicode_invalid_character(PyObject *exc, Py_UCS4 ch)	modelled	unicodeobj-misc-invalid-character	
 Objects/unicodeobject.c	1602	1637	find_maxchar_surrogates	find_maxchar_surrogates(const wchar_t *begin, const wchar_t *end, Py_UCS4 *maxchar, Py_ssize_t *num_surrogates)	modelled	unicodeobj-writer-text	
 Objects/unicodeobject.c	1640	1725	unicode_dealloc	unicode_dealloc(PyObject *unicode)	excluded		no-behaviour: memory management with no Python-visible effect
-Objects/unicodeobject.c	1729	1743	unicode_is_singleton	unicode_is_singleton(PyObject *unicode)	todo		
+Objects/unicodeobject.c	1729	1743	unicode_is_singleton	unicode_is_singleton(PyObject *unicode)	excluded		platform: compiled only under Py_DEBUG (#ifdef Py_DEBUG at unicodeobject.c:1727-1744), used only by assertions; absent from the release build this project models
 Objects/unicodeobject.c	1748	1766	_PyUnicode_IsModifiable	_PyUnicode_IsModifiable(PyObject *unicode)	modelled	unicodeobj-fill-exact	
 Objects/unicodeobject.c	1769	1807	unicode_resize	unicode_resize(PyObject **p_unicode, Py_ssize_t length)	modelled	unicodeobj-capi-unicode-resize-exact	
 Objects/unicodeobject.c	1810	1824	PyUnicode_Resize	PyUnicode_Resize(PyObject **p_unicode, Py_ssize_t length)	modelled	unicodeobj-capi-resize-exact	
@@ -56,7 +56,7 @@ Objects/unicodeobject.c	1914	1969	PyUnicode_FromWideChar	PyUnicode_FromWideChar(
 Objects/unicodeobject.c	1973	2020	PyUnicodeWriter_WriteWideChar	PyUnicodeWriter_WriteWideChar(PyUnicodeWriter *pub_writer, const wchar_t *str, Py_ssize_t size)	modelled	unicodeobj-writer-text	
 Objects/unicodeobject.c	2024	2040	PyUnicode_FromStringAndSize	PyUnicode_FromStringAndSize(const char *u, Py_ssize_t size)	modelled	unicodeobj-capi-fromstringandsize-exact	
 Objects/unicodeobject.c	2043	2051	PyUnicode_FromString	PyUnicode_FromString(const char *u)	modelled	unicodeobj-capi-fromstring-exact	
-Objects/unicodeobject.c	2055	2117	_PyUnicode_FromId	_PyUnicode_FromId(_Py_Identifier *id)	todo		
+Objects/unicodeobject.c	2055	2117	_PyUnicode_FromId	_PyUnicode_FromId(_Py_Identifier *id)	modelled	unicodeobj-misc-from-id	
 Objects/unicodeobject.c	2121	2132	unicode_clear_identifiers	unicode_clear_identifiers(struct _Py_unicode_state *state)	excluded		internal-bootstrap: interpreter start-up or shutdown of the unicode state
 Objects/unicodeobject.c	2138	2154	_PyUnicode_FromASCII	_PyUnicode_FromASCII(const char *buffer, Py_ssize_t size)	modelled	unicodeobj-capi-fromascii-exact	
 Objects/unicodeobject.c	2157	2169	kind_maxchar_limit	kind_maxchar_limit(int kind)	modelled	unicodeobj-object-slice-kind	
@@ -95,14 +95,14 @@ Objects/unicodeobject.c	3570	3657	PyUnicode_Decode	PyUnicode_Decode(const char *
 Objects/unicodeobject.c	3659	3674	PyUnicode_AsDecodedObject	PyAPI_FUNC(PyObject *) PyUnicode_AsDecodedObject(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-coded-object	
 Objects/unicodeobject.c	3676	3708	PyUnicode_AsDecodedUnicode	PyAPI_FUNC(PyObject *) PyUnicode_AsDecodedUnicode(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-decoded-unicode, unicodeobj-enc-as-decoded-unicode-message	
 Objects/unicodeobject.c	3710	3733	PyUnicode_AsEncodedObject	PyAPI_FUNC(PyObject *) PyUnicode_AsEncodedObject(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-coded-object	
-Objects/unicodeobject.c	3737	3784	unicode_encode_locale	unicode_encode_locale(PyObject *unicode, _Py_error_handler error_handler, int current_locale)	todo		locale: current_locale=1 reaches _Py_EncodeLocaleEx/_Py_DecodeLocaleEx (Python/fileutils.c:903, :623), which on Linux call glibc wcstombs/mbstowcs (encode_current_locale :703, decode_current_locale :484) even in UTF-8 mode; the libc converters are not modelled
-Objects/unicodeobject.c	3787	3791	PyUnicode_EncodeLocale	PyUnicode_EncodeLocale(PyObject *unicode, const char *errors)	todo		locale: current_locale=1 reaches _Py_EncodeLocaleEx/_Py_DecodeLocaleEx (Python/fileutils.c:903, :623), which on Linux call glibc wcstombs/mbstowcs (encode_current_locale :703, decode_current_locale :484) even in UTF-8 mode; the libc converters are not modelled
+Objects/unicodeobject.c	3737	3784	unicode_encode_locale	unicode_encode_locale(PyObject *unicode, _Py_error_handler error_handler, int current_locale)	modelled	unicodeobj-misc-encode-locale	
+Objects/unicodeobject.c	3787	3791	PyUnicode_EncodeLocale	PyUnicode_EncodeLocale(PyObject *unicode, const char *errors)	modelled	unicodeobj-misc-encode-locale	
 Objects/unicodeobject.c	3794	3825	PyUnicode_EncodeFSDefault	PyUnicode_EncodeFSDefault(PyObject *unicode)	modelled	unicodeobj-capifs-encode-exact	
 Objects/unicodeobject.c	3828	3925	PyUnicode_AsEncodedString	PyUnicode_AsEncodedString(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-encoded-string,unicodeobj-enc-fast-is-registry	
 Objects/unicodeobject.c	3927	3959	PyUnicode_AsEncodedUnicode	PyAPI_FUNC(PyObject *) PyUnicode_AsEncodedUnicode(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-encoded-unicode	
-Objects/unicodeobject.c	3962	4000	unicode_decode_locale	unicode_decode_locale(const char *str, Py_ssize_t len, _Py_error_handler errors, int current_locale)	todo		locale: current_locale=1 reaches _Py_EncodeLocaleEx/_Py_DecodeLocaleEx (Python/fileutils.c:903, :623), which on Linux call glibc wcstombs/mbstowcs (encode_current_locale :703, decode_current_locale :484) even in UTF-8 mode; the libc converters are not modelled
-Objects/unicodeobject.c	4003	4008	PyUnicode_DecodeLocaleAndSize	PyUnicode_DecodeLocaleAndSize(const char *str, Py_ssize_t len, const char *errors)	todo		locale: current_locale=1 reaches _Py_EncodeLocaleEx/_Py_DecodeLocaleEx (Python/fileutils.c:903, :623), which on Linux call glibc wcstombs/mbstowcs (encode_current_locale :703, decode_current_locale :484) even in UTF-8 mode; the libc converters are not modelled
-Objects/unicodeobject.c	4011	4016	PyUnicode_DecodeLocale	PyUnicode_DecodeLocale(const char *str, const char *errors)	todo		locale: current_locale=1 reaches _Py_EncodeLocaleEx/_Py_DecodeLocaleEx (Python/fileutils.c:903, :623), which on Linux call glibc wcstombs/mbstowcs (encode_current_locale :703, decode_current_locale :484) even in UTF-8 mode; the libc converters are not modelled
+Objects/unicodeobject.c	3962	4000	unicode_decode_locale	unicode_decode_locale(const char *str, Py_ssize_t len, _Py_error_handler errors, int current_locale)	modelled	unicodeobj-misc-decode-locale	
+Objects/unicodeobject.c	4003	4008	PyUnicode_DecodeLocaleAndSize	PyUnicode_DecodeLocaleAndSize(const char *str, Py_ssize_t len, const char *errors)	modelled	unicodeobj-misc-decode-locale	
+Objects/unicodeobject.c	4011	4016	PyUnicode_DecodeLocale	PyUnicode_DecodeLocale(const char *str, const char *errors)	modelled	unicodeobj-misc-decode-locale	
 Objects/unicodeobject.c	4020	4023	PyUnicode_DecodeFSDefault	PyUnicode_DecodeFSDefault(const char *s) {	modelled	unicodeobj-capifs-decode-exact	
 Objects/unicodeobject.c	4026	4058	PyUnicode_DecodeFSDefaultAndSize	PyUnicode_DecodeFSDefaultAndSize(const char *s, Py_ssize_t size)	modelled	unicodeobj-capifs-decodesize-exact	
 Objects/unicodeobject.c	4062	4098	PyUnicode_FSConverter	PyUnicode_FSConverter(PyObject* arg, void* addr)	modelled	unicodeobj-capifs-converter-exact	
@@ -313,8 +313,8 @@ Objects/unicodeobject.c	13438	13474	unicode_endswith_impl	unicode_endswith_impl(
 Objects/unicodeobject.c	13504	13519	unicode___format___impl	unicode___format___impl(PyObject *self, PyObject *format_spec) /*[clinic end generated code: output=45fceaca6d2ba4c8 input=77a2a19f3f7969f2]*/	modelled	unicodeobj-ctor-format-impl-exact	
 Objects/unicodeobject.c	13528	13554	unicode_sizeof_impl	unicode_sizeof_impl(PyObject *self) /*[clinic end generated code: output=6dbc2f5a408b6d4f input=6dd011c108e33fb0]*/	modelled	unicodeobj-rtx-sizeof-exact	
 Objects/unicodeobject.c	13557	13563	unicode_getnewargs	unicode_getnewargs(PyObject *v, PyObject *Py_UNUSED(ignored))	modelled	unicodeobj-rtx-getnewargs-exact	
-Objects/unicodeobject.c	13572	13643	search_longest_common_leading_whitespace	search_longest_common_leading_whitespace( const char *const src, const char *const end, const char **output)	todo		review: One of its two entries, dedent-textwrap, states an 'exact match of textwrap.dedent' quoted from the 3.14.7 comment; 3.15.2 replaced it with 'Unlike textwrap.dedent, this only supports spaces and tabs' (:13645-13649), so the refuted property is documented behaviour.
-Objects/unicodeobject.c	13651	13721	_PyUnicode_Dedent	_PyUnicode_Dedent(PyObject *unicode)	todo		review: Same as above: DedentMatchesTextwrap is refuted by a form-feed line that the 3.15.2 comment says is unsupported, so that entry and its bug record do not stand (DedentDefined does).
+Objects/unicodeobject.c	13572	13643	search_longest_common_leading_whitespace	search_longest_common_leading_whitespace( const char *const src, const char *const end, const char **output)	modelled	unicodeobj-misc-dedent-spec,unicodeobj-text-dedent-defined	
+Objects/unicodeobject.c	13651	13721	_PyUnicode_Dedent	_PyUnicode_Dedent(PyObject *unicode)	modelled	unicodeobj-misc-dedent-spec,unicodeobj-misc-dedent-obj,unicodeobj-text-dedent-defined	
 Objects/unicodeobject.c	13778	13783	unicode_mod	unicode_mod(PyObject *v, PyObject *w)	modelled	unicodeobj-ctor-mod-exact	
 Objects/unicodeobject.c	13804	13871	unicode_subscript	unicode_subscript(PyObject* self, PyObject* item)	modelled	unicodeobj-sr-subscript-exact	
 Objects/unicodeobject.c	13894	13913	unicode_new_impl	unicode_new_impl(PyTypeObject *type, PyObject *x, const char *encoding, const char *errors) /*[clinic end generated code: output=fc72d4878b0b57e9 input=e81255e5676d174e]*/	modelled	unicodeobj-ctor-new-impl-exact, unicodeobj-ctor-vectorcall-twin	
@@ -330,11 +330,11 @@ Objects/unicodeobject.c	14192	14207	_PyUnicode_InitTypes	_PyUnicode_InitTypes(Py
 Objects/unicodeobject.c	14210	14246	intern_static	intern_static(PyInterpreterState *interp, PyObject *s /* stolen */)	excluded		internal-bootstrap: runs only during runtime initialization
 Objects/unicodeobject.c	14249	14256	_PyUnicode_InternStatic	_PyUnicode_InternStatic(PyInterpreterState *interp, PyObject **p)	excluded		internal-bootstrap: asserts the runtime is not initialized
 Objects/unicodeobject.c	14259	14276	immortalize_interned	immortalize_interned(PyObject *s)	modelled	unicodeobj-intern-spec	immortalizeInterned
-Objects/unicodeobject.c	14280	14287	can_immortalize_safely	can_immortalize_safely(PyObject *s)	todo		
+Objects/unicodeobject.c	14280	14287	can_immortalize_safely	can_immortalize_safely(PyObject *s)	excluded		platform: compiled only under Py_GIL_DISABLED (#ifdef Py_GIL_DISABLED at unicodeobject.c:14279-14288), the free-threaded build; this project models the default build
 Objects/unicodeobject.c	14291	14460	intern_common	intern_common(PyInterpreterState *interp, PyObject *s /* stolen */, bool immortalize)	modelled	unicodeobj-intern-canonical,unicodeobj-intern-spec	
 Objects/unicodeobject.c	14463	14467	_PyUnicode_InternImmortal	_PyUnicode_InternImmortal(PyInterpreterState *interp, PyObject **p)	modelled	unicodeobj-intern-mortality	internImmortal
 Objects/unicodeobject.c	14470	14474	_PyUnicode_InternMortal	_PyUnicode_InternMortal(PyInterpreterState *interp, PyObject **p)	modelled	unicodeobj-intern-mortality	internMortal
-Objects/unicodeobject.c	14478	14482	_PyUnicode_InternInPlace	_PyUnicode_InternInPlace(PyInterpreterState *interp, PyObject **p)	todo		
+Objects/unicodeobject.c	14478	14482	_PyUnicode_InternInPlace	_PyUnicode_InternInPlace(PyInterpreterState *interp, PyObject **p)	modelled	unicodeobj-misc-intern-in-place-priv	
 Objects/unicodeobject.c	14485	14489	PyUnicode_InternInPlace	PyUnicode_InternInPlace(PyObject **p)	modelled	unicodeobj-intern-mortality	internMortal
 Objects/unicodeobject.c	14494	14498	PyUnicode_InternImmortal	PyUnicode_InternImmortal(PyObject **p)	modelled	unicodeobj-intern-mortality	internImmortal
 Objects/unicodeobject.c	14501	14510	PyUnicode_InternFromString	PyUnicode_InternFromString(const char *cp)	modelled	unicodeobj-intern-from-string	internFromString
@@ -359,5 +359,5 @@ Objects/unicodeobject.c	15019	15022	unicode_is_finalizing	unicode_is_finalizing(
 Objects/unicodeobject.c	15027	15032	_PyUnicode_FiniTypes	_PyUnicode_FiniTypes(PyInterpreterState *interp)	excluded		internal-bootstrap: interpreter start-up or shutdown of the unicode state
 Objects/unicodeobject.c	15036	15052	_PyUnicode_Fini	_PyUnicode_Fini(PyInterpreterState *interp)	excluded		internal-bootstrap: interpreter start-up or shutdown of the unicode state
 Objects/unicodeobject.c	15082	15085	PyInit__string	PyInit__string(void)	excluded		internal-bootstrap: interpreter start-up or shutdown of the unicode state
-Objects/unicodeobject.c	15089	15096	PyUnicode_KIND	int PyUnicode_KIND(PyObject *op)	todo		review: Not a plain accessor: this exported function raises TypeError('expect str, got %T') for a non-str (:15091-15094), a refusal the note does not state.
-Objects/unicodeobject.c	15099	15106	PyUnicode_DATA	void* PyUnicode_DATA(PyObject *op)	todo		review: Not a plain accessor: it raises TypeError('expect str, got %T') for a non-str (:15101-15104).
+Objects/unicodeobject.c	15089	15096	PyUnicode_KIND	int PyUnicode_KIND(PyObject *op)	modelled	unicodeobj-misc-kind-data	
+Objects/unicodeobject.c	15099	15106	PyUnicode_DATA	void* PyUnicode_DATA(PyObject *op)	modelled	unicodeobj-misc-kind-data	

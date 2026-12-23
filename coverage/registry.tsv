@@ -3295,6 +3295,16 @@ unicodeobj-ctor-new-impl-exact	proven	Objects/unicodeobject.c	unicode_new_impl,u
 unicodeobj-ctor-vectorcall-matches-new	refuted	Objects/unicodeobject.c	unicode_vectorcall,arg_as_utf8
 unicodeobj-ctor-vectorcall-twin	proven	Objects/unicodeobject.c	unicode_vectorcall,arg_as_utf8,unicode_new_impl
 unicodeobj-ctor-vectorcall-empty-kwnames-dict	proven	Objects/unicodeobject.c	
+unicodeobj-misc-kind-data	proven	Objects/unicodeobject.c	PyUnicode_KIND,PyUnicode_DATA
+unicodeobj-misc-invalid-character	proven	Objects/unicodeobject.c	unicode_invalid_character
+unicodeobj-misc-hashtable-lookup	proven	Objects/unicodeobject.c	hashtable_unicode_hash,hashtable_unicode_compare
+unicodeobj-misc-interned-size	proven	Objects/unicodeobject.c	_PyUnicode_InternedSize,_PyUnicode_InternedSize_Immortal
+unicodeobj-misc-intern-in-place-priv	proven	Objects/unicodeobject.c	_PyUnicode_InternInPlace
+unicodeobj-misc-from-id	proven	Objects/unicodeobject.c	_PyUnicode_FromId
+unicodeobj-misc-dedent-spec	proven	Objects/unicodeobject.c	search_longest_common_leading_whitespace,_PyUnicode_Dedent
+unicodeobj-misc-dedent-obj	proven	Objects/unicodeobject.c	_PyUnicode_Dedent
+unicodeobj-misc-encode-locale	proven	Objects/unicodeobject.c	unicode_encode_locale,PyUnicode_EncodeLocale
+unicodeobj-misc-decode-locale	proven	Objects/unicodeobject.c	unicode_decode_locale,PyUnicode_DecodeLocaleAndSize,PyUnicode_DecodeLocale
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
