@@ -99,7 +99,7 @@ def replWrite (incr : Nat → Nat) (gen : Nat → Bytes) (w : U8W) (run : List N
   | .error e => .error e
   | .ok n => .ok ((w.grow n).put (run.flatMap gen))
 
-/-- The `for (i = 0; i < size;)` loop of `STRINGLIB(utf8_encoder)`, codecs.h:298-466, with any
+/-- The `for (i = 0; i < size;)` loop of `STRINGLIB(utf8_encoder)`, codecs.h:298-464, with any
 handler. `i` is the index of the next character, `mcs` is `max_char_size`. -/
 def u8EncLoop (H : EH) (nameOf : Nat → Option Str) (input : Str) (mcs : Nat) :
     Nat → List EncView → Nat → U8W → U8W × Py Unit

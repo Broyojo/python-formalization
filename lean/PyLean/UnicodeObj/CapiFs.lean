@@ -316,7 +316,7 @@ unicode, &exc, startpos, endpos, &newpos)` (codecs.h:386-390, unicodeobject.c:71
 where `bad` is the `UnicodeEncodeError` it raises when nothing is refused: `PyCodec_LookupError`
 (:7201-7205; a `str` of the name, `lookup`), `make_encode_exception` (:7209-7212, `excObj`), then
 `PyObject_CallOneArg(handler, exc)` (:7214), a `METH_O` builtin (no allocation), which is
-`_PyCodec_SurrogateEscapeUnicodeEncodeError` (Python/codecs.c:1415-1447): `slen = endpos - startpos`
+`_PyCodec_SurrogateEscapeUnicodeEncodeError` (Python/codecs.c:1415-1448): `slen = endpos - startpos`
 (`_PyUnicodeError_GetParams`, Objects/exceptions.c:3383-3431), `PyBytes_FromStringAndSize(NULL,
 slen)` (:1427-1431; `slen >= 1`, so `_PyBytes_FromSize`, bytesobject.c:141), and at the character at
 `startpos`, which is outside U+DC80..U+DCFF, `PyErr_SetObject` of the exception itself (:1434-1441).
