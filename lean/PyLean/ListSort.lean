@@ -7,6 +7,8 @@ import PyLean.ListSort.CountRunInput
 import PyLean.ListSort.FallibleSteps
 import PyLean.ListSort.CountRunFail
 import PyLean.ListSort.PreSort
+import PyLean.ListSort.ForceCollapse
+import PyLean.ListSort.FloatCompare
 
 /-!
 `list.sort` (powersort/timsort in `Objects/listobject.c`, `Objects/listsort.txt`), CPython 3.15.2.
@@ -165,7 +167,17 @@ def entries : List Entry := [
   { id := "listsort-count-run-fail", pyFile := "Objects/listobject.c", pyFns := ["count_run"]
     statement := "count_run returns the error of its IFLT(lo[0], lo[n-1]) test with the slice untouched, of its descending loop with the slice as that loop leaves it, and of its ascending extension with the run already reversed and the rest in place, for every slice and comparison."
     source := "listobject.c:2020, :2031-2046, :2052-2059", status := .proven
-    prop := ``CountRunFailSteps, thm := some ``countRunFailSteps_proven }
+    prop := ``CountRunFailSteps, thm := some ``countRunFailSteps_proven },
+  { id := "listsort-force-collapse", pyFile := "Objects/listobject.c", pyFns := ["merge_force_collapse", "merge_at"]
+    statement := "merge_force_collapse over the C run stack, with merge_at as a step that may fail, for every state type: on runs ... v, u, t (t on top) one iteration merges v and u (t sliding down) exactly when v is strictly shorter than t, else u and t; two runs are merged; fewer than two return with nothing done; a failing merge ends the loop at once, with the stack merge_at already updated (merged length recorded before the merge) and no later merge called; when no merge fails one run is left, with the bottom run's start and power and the total length; the C-order mirror computes the array, merge state and exception of Model.forceCollapse (and its stack when nothing fails), so the sort with it is the sort model, call count included."
+    source := "listobject.c:2750-2764, :2618-2671 (stack update :2641-2644), :3174-3180", status := .proven
+    prop := ``ForceCollapseSpec, thm := some ``forceCollapseSpec_proven
+    notes := "ForceCollapse.lean forceCollapseC over the bottom-first pending array with the C indices; `i == ms->n - 3` is the signed test (false for two runs). Witnesses pin the choice: lengths [1, 5, 2] merge (0, 1, 5) then (0, 6, 2); [2, 5, 2] merge (2, 5, 2) then (0, 2, 7) (rejects <= for <, and always-merge-the-top-two); a second merge failing on [1, 1, 1, 1] stops with [0:2, 2:2] after two calls (rejects continuing after a failure, and returning the stack untouched). Rejected on 3.15.2 by __lt__ call counts (scratch evaluation of the variants against the interpreter, runs k*3+5i of the given lengths): always merging the top two gives 2889 calls on runs [384, 224, 64, 264, 104] (3.15.2: 2892); <= for < gives 877 on [150, 64, 150] (869) and 1185 on [128, 256, 128] (1183); going on after a failed merge gives 1102 on [384, 224, 64, 264] with __lt__ raising between run 3's first item and run 1 (1089, raising). Difftested (fn pairraise: a __lt__ raising on one pair, which first meet in a merge; fn sort: exact call counts) on 3.15.2." },
+  { id := "listsort-float-compare", pyFile := "Objects/listobject.c", pyFns := ["unsafe_float_compare", "safe_object_compare"]
+    statement := "unsafe_float_compare on exact binary64 values is the IEEE 754 < in the extended reals: false when either operand is any NaN, -0.0 < 0.0 and 0.0 < -0.0 both false, 1.0 < 2.0; on every pair of exact floats it answers as safe_object_compare (PyObject_RichCompareBool(v, w, Py_LT) through float_richcompare) and never raises, so list.sort with it is list.sort with the generic compare for every list and reverse; and when the pre-sort check selects it, every key is an exact float, so the agreement covers every pair the sort compares."
+    source := "listobject.c:2883-2896 (the assert at :2894), :2787-2792, :3029-3123; Objects/object.c:1048-1148; floatobject.c:372-532", status := .proven
+    prop := ``FloatCompareSpec, thm := some ``floatCompareSpec_proven
+    notes := "The generic side is float_richcompare's model (float-compare-floats, against ieeeRel), not F64.lt, so the agreement compares two separately modelled bodies. Keys are KeyInfo with their double; invariants: an exact float key has a double, only a tuple has a first item. Scope: PyObject_RichCompare's recursion check is not modelled. Difftested (fn floatsort: bare floats with NaNs of both signs and payloads, signed zeros, infinities, subnormals, with reverse) on 3.15.2; rejected there: a bit-pattern order (sorted([1.0, -1.0]) is [-1.0, 1.0]), a sign-aware total order and <= for < (sorted([0.0, -0.0]) keeps [0.0, -0.0]), and NaN as the largest value (sorted([nan, 1.0, 0.5]) is [0.5, nan, 1.0])." }
 ]
 
 end PyLean.ListSort

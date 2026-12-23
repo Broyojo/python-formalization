@@ -16,10 +16,16 @@ fn "runs":  the length of every run the main loop pushes, for shuffled distinct 
             directly, not only through a count.
 fn "objcmp": two objects whose __lt__ and __gt__ answer as the case says, which is
             exactly one call of unsafe_object_compare.
+fn "pairraise": `__lt__` raises on one pair of values, which first meet in a merge (often in
+            merge_force_collapse): the list, the call count and whether it raised.
+fn "floatsort": the bit patterns of a sorted list of bare floats (NaNs, signed zeros, infinities,
+            subnormals), sorted with unsafe_float_compare.
 fn "minrun", "powerloop": the C helpers, checked against line-by-line Python
             transcriptions.
 Exits non-zero on any mismatch. See difftest/common.py.
 """
+
+import struct
 
 import common
 
@@ -213,6 +219,60 @@ def gen_list(rng):
     return a
 
 
+def multi_runs(rng):
+    """Several long ascending runs, so that more than one run is left for merge_force_collapse."""
+    k = rng.choice([2, 3, 4, 5, 6, 8])
+    out = []
+    for _ in range(k):
+        m = rng.choice([1, 2, 5, 31, 64, 65, 100, rng.randrange(1, 300), rng.randrange(64, 600)])
+        lo = rng.randrange(0, 2000)
+        out.extend(sorted(rng.randrange(lo, lo + rng.choice([m + 1, 3 * m + 1, 2000])) for _ in range(m)))
+    return out
+
+
+def gen_pairraise(rng):
+    a = multi_runs(rng) if rng.random() < 0.7 else gen_list(rng)
+    if a:
+        i = rng.randrange(len(a))
+        j = rng.randrange(len(a)) if rng.random() < 0.5 else len(a) - 1 - rng.randrange(min(len(a), 40))
+        p, q = a[i], a[j]
+    else:
+        p, q = 0, 1
+    return {"mod": "listsort", "fn": "pairraise", "a": a, "p": p, "q": q, "reverse": rng.random() < 0.3}
+
+
+FLOAT_POOL = [0x7ff8000000000000, 0xfff8000000000000, 0x7ff0000000000001, 0x7ff4000000000000,
+              0xfff0000000000001, 0x0, 0x8000000000000000, 0x7ff0000000000000, 0xfff0000000000000,
+              0x3ff0000000000000, 0xbff0000000000000, 0x3fe0000000000000, 0x4000000000000000,
+              0xc008000000000000, 0x1, 0x8000000000000001, 0x7fefffffffffffff, 0xffefffffffffffff,
+              0x0010000000000000, 0x000fffffffffffff]
+
+
+def fbits(x):
+    return struct.unpack("<Q", struct.pack("<d", x))[0]
+
+
+def fval(b):
+    return struct.unpack("<d", struct.pack("<Q", b))[0]
+
+
+def gen_floatsort(rng):
+    n = rng.choice([0, 1, 2, 3, 5, 8, 31, 32, 33, 64, 65, 100, rng.randrange(0, 70), rng.randrange(64, 400)])
+    a = []
+    for _ in range(n):
+        r = rng.random()
+        if r < 0.3:
+            a.append(rng.choice(FLOAT_POOL))
+        elif r < 0.7:
+            a.append(fbits(float(rng.randint(-5, 5)) * rng.choice([1.0, 0.5, 0.25])))
+        else:
+            a.append(fbits(rng.uniform(-10, 10)))
+    if rng.random() < 0.3:
+        # long sorted stretches, the NaNs (sorted as 0.0 here) left among them
+        a.sort(key=lambda b: 0.0 if fval(b) != fval(b) else fval(b))
+    return {"mod": "listsort", "fn": "floatsort", "a": a, "reverse": rng.random() < 0.3}
+
+
 def gen_runs(rng):
     n = rng.choice([edge_size(rng), edge_size(rng), rng.randrange(2, 64), rng.randrange(64, 3000)]
                    + ([2**15 + 1] if rng.random() < 0.01 else []))
@@ -222,6 +282,11 @@ def gen_runs(rng):
 
 
 def gen_case(rng):
+    extra = rng.random()
+    if extra < 0.08:
+        return gen_pairraise(rng)
+    if extra < 0.16:
+        return gen_floatsort(rng)
     extra = rng.random()
     if extra < 0.1:
         return gen_runs(rng)
@@ -350,6 +415,25 @@ def run_python(c):
         except ValueError:
             exc = True
         return {"ok": [[e.v for e in es], COUNT[0], exc]}
+    if fn == "pairraise":
+        p, q = c["p"], c["q"]
+        COUNT[0] = 0
+
+        def lt(a, b):
+            if (a == p and b == q) or (a == q and b == p):
+                raise ValueError("lt")
+            return a < b
+        es = [E(x, lt) for x in c["a"]]
+        try:
+            es.sort(reverse=c["reverse"])
+            exc = False
+        except ValueError:
+            exc = True
+        return {"ok": [[e.v for e in es], COUNT[0], exc]}
+    if fn == "floatsort":
+        xs = [fval(b) for b in c["a"]]
+        xs.sort(reverse=c["reverse"])
+        return {"ok": [fbits(x) for x in xs]}
     if fn == "keyraise":
         # the key raises on `bad` and, with `mut`, appends to the list it sorts
         bad = c["bad"]

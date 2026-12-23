@@ -4,6 +4,7 @@ import PyLean.BytesObj.Seq.Repr
 import PyLean.BytesObj.Seq.SortAux
 import PyLean.BytesObj.Seq.Release
 import PyLean.BytesObj.Seq.TupleCall
+import PyLean.BytesObj.Seq.ListAssX
 
 /-! Differential-testing handler for tuple and list: `fn` names start with `tuple.` or `list.`.
 
@@ -320,6 +321,39 @@ def jGenView (j : Json) : Except String (SeqView DEl) := do
     | k => throw s!"gen view {k}"
   return .iter (fun o => collectFx src (items.length + 2) 0 [] o)
 
+/-- A slice bound or step for `binslicex` / `assx`: `null` or an index argument as in `jIdxArg`. -/
+def jSliceX (j : Json) : Except String (SliceX DEl) := do
+  let arr ← j.getArr?
+  let some a := arr[0]? | throw "slicex"
+  let some b := arr[1]? | throw "slicex"
+  let some c := arr[2]? | throw "slicex"
+  return ⟨← jOptIdxArg (some a), ← jOptIdxArg (some b), ← jOptIdxArg (some c)⟩
+
+/-- The key of `assx`: `{"s": [a, b, c]}` for a slice with object parts, or an index as in
+`jSubItem`. -/
+def jSubItemX (j : Json) : Except String (SubItemX DEl) := do
+  match j.getObjVal? "s" with
+  | .ok s => return .slice (← jSliceX s)
+  | .error _ =>
+    match ← getStr j "ix" with
+    | "int" => return .int (← (← field j "v").getInt?)
+    | "obj" => return .index "Ix" (ixFn (← (← field j "v").getInt?) (← getStr j "eff"))
+    | "uniobj" => return .index uName (ixFn (← (← field j "v").getInt?) (← getStr j "eff"))
+    | "uni" => return .other uName
+    | k => return .other k
+
+/-- The value of `assx`: `{"k": "del"}`, `{"k": "self"}`, `{"k": "seq", "items": [...]}` (a tuple),
+`{"k": "noniter"}`, `{"k": "elem", "v": x}` (the element an index store stores), or one of
+`jGenView`'s generators. -/
+def jAssValue (j : Json) : Except String (Option (DEl × SeqView DEl)) := do
+  match ← getStr j "k" with
+  | "del" => return none
+  | "self" => return some (.int 0, .selfCopy)
+  | "seq" => return some (.int 0, .seq (← jEls (← field j "items")))
+  | "noniter" => return some (.int 0, .notIterable)
+  | "elem" => return some (← jEl (← field j "v"), .notIterable)
+  | _ => return some (.int 0, ← jGenView j)
+
 def lresJ : LRes DEl → Json × St
   | (o', none) => (okJ unitJ, o')
   | (o', some e) => (errJ e, o')
@@ -385,6 +419,12 @@ def stepList (o : St) (op : Array Json) : Except String (Json × St) := do
     let some a := arr[0]? | throw "binslice"
     let some b := arr[1]? | throw "binslice"
     return (okJ (stateJ (listBinarySlice o.items ⟨← jOptI a, ← jOptI b, none⟩)), o)
+  | "binslicex" =>
+    let (r, o') := listBinarySliceObj o (← jOptIdxArg op[1]?) (← jOptIdxArg op[2]?)
+    return (encPy stateJ r, o')
+  | "assx" =>
+    let item ← jSubItemX (← argAt op 1)
+    return lresJ (listAssSubscriptW o item (← jAssValue (← argAt op 2)))
   | "forloop" =>
     return (okJ (enEls o.items), o)
   | "setitem" => return keep (listSetItem o (← (← argAt op 1).getInt?) (some (← jEl (← argAt op 2))))

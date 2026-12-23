@@ -317,6 +317,31 @@ def list_op(l, op, reg):
     if name == "binslice":
         a, b = op[1]
         return enc_state(l[a:b])
+    if name == "binslicex":
+        a = None if op[1] is None else mk_ix(op[1])
+        b = None if op[2] is None else mk_ix(op[2])
+        return enc_state(l[a:b])
+    if name == "assx":
+        key = op[1]
+        if "s" in key:
+            k = slice(*[None if x is None else mk_ix(x) for x in key["s"]])
+        else:
+            k = mk_ix(key)
+        v = op[2]
+        if v["k"] == "del":
+            return operator.delitem(l, k)
+        if v["k"] == "self":
+            val = l
+        elif v["k"] == "seq":
+            val = tuple(reg.mks(v["items"]))
+        elif v["k"] == "noniter":
+            val = 5
+        elif v["k"] == "elem":
+            val = reg.mk(v["v"])
+        else:
+            val = build_ext({"k": v["k"], "items": v["items"], "hint": None, "err": v.get("err", False)},
+                            reg, l)
+        return operator.setitem(l, k, val)
     if name == "forloop":
         return [enc_res(x) for x in l]
     if name == "setitem":
@@ -971,12 +996,47 @@ def gen_ix(rng, n):
     return {"ix": rng.choice(["str", "float", "uni"])}
 
 
+def gen_opt_ix(rng, n):
+    """A slice bound for `binslicex` / `assx`: None, or an index argument (often with __index__)."""
+    return None if rng.random() < 0.25 else gen_ix(rng, n)
+
+
+def gen_step_ix(rng, n):
+    r = rng.random()
+    if r < 0.3:
+        return None
+    v = rng.choice([1, 1, 2, -1, -2, 3, -3, 0, n + 1, -n - 1, M, -M, -M - 1, M + 1, 2 ** 64, -2 ** 64])
+    if r < 0.55:
+        return {"ix": "int", "v": v}
+    if r < 0.95:
+        return {"ix": "obj", "v": v, "eff": rng.choice(["none", "none", "pop", "clear", "add", "bad"])}
+    return {"ix": rng.choice(["str", "float"])}
+
+
+def gen_assval(rng, n):
+    k = rng.choice(["del", "del", "self", "seq", "seq", "seq", "noniter", "iter", "mutiter", "cleariter"])
+    if k in ("del", "self", "noniter"):
+        return {"k": k}
+    if k == "seq":
+        # often exactly the size of an extended slice, so the store loop runs
+        m = rng.choice([0, 1, 2, 3, (n + 1) // 2, n // 2, n // 3, rng.randint(0, 8)])
+        return {"k": k, "items": [rng.randint(0, 4) for _ in range(max(m, 0))]}
+    return {"k": k, "items": seq_items(rng, 8), "err": k == "iter" and rng.random() < 0.2}
+
+
 def gen_list_op(rng, n):
     kinds = ("nan", "bad", "weird", "pop", "clear", "add")
     e = lambda: seq_elem(rng, kinds)
     k = rng.randrange(26)
-    if rng.random() < 0.12:
-        k = rng.randrange(5)
+    if rng.random() < 0.2:
+        k = rng.randrange(8)
+        if k == 5:
+            return ["binslicex", gen_opt_ix(rng, n), gen_opt_ix(rng, n)]
+        if k >= 6:
+            if rng.random() < 0.85:
+                return ["assx", {"s": [gen_opt_ix(rng, n), gen_opt_ix(rng, n), gen_step_ix(rng, n)]},
+                        gen_assval(rng, n)]
+            return ["assx", gen_ix(rng, n), {"k": "del"} if rng.random() < 0.4 else {"k": "elem", "v": e()}]
         if k == 4:
             return ["setslice_gen", seq_slice(rng, n),
                     {"k": rng.choice(["iter", "mutiter", "cleariter"]), "items": seq_items(rng, 10),

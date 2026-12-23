@@ -1918,6 +1918,8 @@ listsort-count-run-input	proven	Objects/listobject.c	count_run
 listsort-fail-steps	proven	Objects/listobject.c	binarysort,gallop_left,gallop_right,merge_lo,merge_hi,merge_at,count_run,list_sort_impl,PyList_Sort
 listsort-fail-steps-2	proven	Objects/listobject.c	merge_hi,merge_at,count_run
 listsort-count-run-fail	proven	Objects/listobject.c	count_run
+listsort-force-collapse	proven	Objects/listobject.c	merge_force_collapse,merge_at
+listsort-float-compare	proven	Objects/listobject.c	unsafe_float_compare,safe_object_compare
 binary64-round-nearest-even	proven	Objects/floatobject.c	
 binary64-bits-value-roundtrip	proven	Objects/floatobject.c	
 binary64-fma-correct	proven	Objects/floatobject.c	
@@ -2501,6 +2503,8 @@ bytesobj-capi-tuple-obj	proven	Objects/tupleobject.c	PyTuple_New,PyTuple_SetItem
 bytesobj-tuple-binary-slice-obj	proven	Objects/tupleobject.c	_PyTuple_BinarySlice
 bytesobj-tuple-setitem-hash-fresh	refuted	Objects/tupleobject.c	PyTuple_SetItem,tuple_hash
 bytesobj-list-binary-slice	proven	Objects/listobject.c	
+bytesobj-list-binary-slice-obj	proven	Objects/listobject.c	_PyList_BinarySlice
+bytesobj-list-ass-subscript-obj	proven	Objects/listobject.c	list_ass_subscript,list_ass_subscript_lock_held
 bytesobj-tuple-binary-slice	proven	Objects/tupleobject.c	
 bytesobj-iteritem-agrees	proven	Objects/tupleobject.c	tuple_iteritem,list_iteritem
 bytesobj-list-del-like-pop	proven	Objects/listobject.c	list_ass_item_lock_held,list_pop_impl

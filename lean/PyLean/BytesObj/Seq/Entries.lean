@@ -22,6 +22,7 @@ import PyLean.BytesObj.Seq.ListRows7
 import PyLean.BytesObj.Seq.ListRows8
 import PyLean.BytesObj.Seq.ListRows9
 import PyLean.BytesObj.Seq.ListRows10
+import PyLean.BytesObj.Seq.ListRows11
 import PyLean.BytesObj.Seq.TupleRows2
 
 /-! Registry entries for tuple (Objects/tupleobject.c) and list (Objects/listobject.c). -/
@@ -259,6 +260,17 @@ def entries : List Entry := [
     statement := "l[a:b] under BINARY_SLICE gives what l[slice(a, b)] gives, for every pair of indices of any size."
     source := "twin: list_subscript", status := .proven
     prop := ``ListBinarySlice, thm := some ``listBinarySlice_proven },
+  { id := "bytesobj-list-binary-slice-obj", pyFile := "Objects/listobject.c", pyFns := ["_PyList_BinarySlice"]
+    statement := "l[a:b] on an exact list under BINARY_SLICE, for bounds that are None, ints or objects whose __index__ may raise and may change the list: None keeps 0 / PY_SSIZE_T_MAX, an int saturates, a bound without __index__ is TypeError('slice indices must be integers or have an __index__ method'); start is converted before stop and the first exception is the result with the list as its __index__ left it; otherwise the result is l[slice(a, b)] on the list as both conversions left it (the size read after them), for the converted a and b; with int/None bounds it is listBinarySlice. Witness: [0, 1, 2, 3] with a start whose __index__ extends the list by [7, 8, 9] and returns 1, stop -1, gives [1, 2, 3, 7, 8]."
+    source := "listobject.c:740-762; Python/ceval.c:2948-2979; Python/bytecodes.c:1084-1101 (the generic path PySlice_New + PyObject_GetItem)", status := .proven
+    prop := ``ListBinarySliceObj, thm := some ``listBinarySliceObj_proven
+    notes := "ListAssX.lean listBinarySliceObj; IdxArg's __index__ is a function of the list that returns the changed list. Rejected on 3.15.2 (smoke test): reading the size before the conversions ([1, 2] for the witness), converting stop first (a raising start's exception wins and stop's __index__ never runs), OverflowError for l[2**100:] (it is []), and a message with 'or None'. Difftested (op binslicex: mutating, raising and non-index bounds) on 3.15.2." },
+  { id := "bytesobj-list-ass-subscript-obj", pyFile := "Objects/listobject.c"
+    pyFns := ["list_ass_subscript", "list_ass_subscript_lock_held"]
+    statement := "l[item] = v and del l[item] through list_ass_subscript, for every key including slices whose start, stop and step are objects whose __index__ may raise and may change the list: a non-index non-slice is TypeError('list indices must be integers or slices, not <type>'); an index is list_ass_subscript_lock_held's index arm; a slice converts step, then start, then stop, each on the list the previous left, and the first exception, or ValueError('slice step cannot be zero') right after the step, is the result with the list as the conversions left it; otherwise the result is the int-slice store or deletion with the converted bounds on that list (size read after every __index__; l[s] = l copies the list as they left it); with int/None parts it is the int-slice model itself. Witnesses on [0..5]: del l[i::j] with i appending 7, j appending 8 leaves [0, 2, 4, 8]; l[i::2] = [10, 11, 12] with i appending 9 raises the size-3-vs-4 ValueError."
+    source := "listobject.c:3918-3934, :3752-3916; Objects/sliceobject.c:218-262", status := .proven
+    prop := ``ListAssSubscriptObj, thm := some ``listAssSubscriptObj_proven
+    notes := "ListAssX.lean listAssSubscriptW (the default build; the Py_GIL_DISABLED branch at :3922-3929 only changes which locks are held, platform scope) and listAssSubscriptLHX, whose slice arm assSliceArmX mirrors :3773-3908 directly and is proven equal to listAssSubscriptAny on int slices (any_slice_ok). The garbage PyMem_Malloc failing is allocator failure, out of scope. Rejected on 3.15.2 (smoke test): converting start before step ([0, 2, 4, 7]), reading the size before the conversions (the store would succeed), and a start's exception winning over a zero step. Difftested (op assx: object slice parts with pop/clear/append/raising __index__, deletion, self, tuples of matching and wrong length, non-iterables, raising and list-changing generators) on 3.15.2." },
   { id := "bytesobj-tuple-binary-slice", pyFile := "Objects/tupleobject.c", pyFns := []
     statement := "t[a:b] under BINARY_SLICE has the items of t[slice(a, b)], for an exact tuple and every pair of indices of any size."
     source := "twin: tuple_subscript", status := .proven

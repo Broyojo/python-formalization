@@ -4,6 +4,8 @@ import PyLean.ListSort.Compare
 import PyLean.ListSort.Minrun
 import PyLean.ListSort.FallibleBridge
 import PyLean.ListSort.Modified
+import PyLean.ListSort.ForceCollapse
+import PyLean.ListSort.FloatCompare
 
 /-!
 Differential-testing handler for `listsort` cases (`"mod": "listsort"`).
@@ -24,6 +26,11 @@ Differential-testing handler for `listsort` cases (`"mod": "listsort"`).
   `minrun_next` directly in the real interpreter.
 * `fn = "objcmp"`: a two-item list of objects whose `__lt__` and `__gt__` answer as
   `"lt"` and `"gt"` say, which is one call of `unsafe_object_compare`.
+* `fn = "pairraise"`: `[result list, number of < calls, raised]` for a `__lt__` that raises on one
+  pair of values (`"p"`, `"q"`), which first meet in a merge, often in `merge_force_collapse`; the
+  model is `listSortCntFC`, the sort with the C-order collapse `forceCollapseC`.
+* `fn = "floatsort"`: the bit patterns of `sorted(floats, reverse=...)` for bare floats (NaNs of
+  every sign and payload, signed zeros, infinities, subnormals), which uses `unsafe_float_compare`.
 * `fn = "minrun"`, `"powerloop"`: the helpers on their own (Python reimplements
   them line by line; they are not reachable from Python otherwise).
 -/
@@ -128,6 +135,20 @@ def run (fn : String) (j : Json) : Except String Json := do
     let lt : PLt Int := fun x y => if x = bad ∨ y = bad then .error (.valueError "lt") else .ok (decide (x < y))
     let (r, c, e) := listSortCntF lt a rev
     return Json.mkObj [("ok", Json.arr #[encList r, toJson c, toJson e.isSome])]
+  | "pairraise" =>
+    let a ← getIntList j "a"
+    let p ← getInt j "p"
+    let q ← getInt j "q"
+    let rev ← getBool j "reverse"
+    let lt : PLt Int := fun x y =>
+      if (x = p ∧ y = q) ∨ (x = q ∧ y = p) then .error (.valueError "lt") else .ok (decide (x < y))
+    let (r, c, e) := listSortCntFC lt a rev
+    return Json.mkObj [("ok", Json.arr #[encList r, toJson c, toJson e.isSome])]
+  | "floatsort" =>
+    let bits ← (← (← field j "a").getArr?).toList.mapM (fun v => v.getNat?)
+    let rev ← getBool j "reverse"
+    let (r, _, _) := listSortCntF (fun x y => .ok (unsafeFloatCompare x y)) (bits.map PyLean.Binary64.F64.ofBits) rev
+    return Json.mkObj [("ok", Json.arr ((r.map (fun x => toJson x.bits)).toArray))]
   | "keyraise" =>
     let a ← getIntList j "a"
     let bad ← getInt j "bad"
