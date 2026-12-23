@@ -14,7 +14,9 @@ summary: |
   even though `x` is defined. The neighbouring LOAD_NAME (`_PyEval_LoadName`) treats only KeyError
   as missing and lets every other exception through, and `del ns['x']` (DELETE_SUBSCR) propagates
   the ValueError too. With frozendict globals (accepted by exec in 3.15), `del x` at module level
-  reports a defined name as not defined instead of the TypeError.
+  reports a defined name as not defined instead of the TypeError (read from the source, not run by
+  the reproducer: frozendict has no mp_ass_subscript, Objects/dictobject.c:8318-8321, so
+  PyObject_DelItem raises TypeError, which line 2030 then replaces).
 likelihood: |
   Low. It needs a namespace that is not an exact dict whose deletion raises something other than
   KeyError. Masking KeyboardInterrupt or MemoryError is the most plausible real-world effect.
@@ -75,7 +77,12 @@ duplicates:
   queries: ["DELETE_NAME NameError delitem", "del name NameError exception masked locals mapping",
             "DELETE_NAME exception replaced", "del locals __delitem__ NameError KeyError", "DELETE_NAME",
             "del statement custom locals mapping", "__delitem__ exception NameError exec",
-            "frozendict globals del"]
+            "frozendict globals del",
+            "DELETE_NAME exception (review, unquoted)", "del name __delitem__ NameError (review)",
+            "delete name mapping exception swallowed (review)", "DELETE_NAME KeyError (review)",
+            "NameError masks exception locals (review)", "del NameError __delitem__ ValueError (review)",
+            "exec locals mapping delitem NameError (review)", "del statement custom locals __delitem__ (review)",
+            "metaclass __prepare__ __delitem__ del (review)", "format_exc_check_arg DELETE_NAME (review)"]
   note: "No duplicate found; bugforge README has no DELETE_NAME entry."
 lean:
   property: PyLean.Bytecode.DeleteNamePropagates
