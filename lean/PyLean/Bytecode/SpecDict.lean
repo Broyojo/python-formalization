@@ -224,16 +224,18 @@ theorem storedRt_heap (rt : Rt) (a : Addr) (d : DictObj) (name : String) (v : Va
 
 /-- `STORE_GLOBAL name` then `LOAD_GLOBAL name` pushes the stored value and nothing else, on a
 frame whose globals are an exact dict (as for every function defined in a module). Every other
-name keeps its value (`lookup_store`). -/
+name keeps its value (`lookup_store`). A lazy import placeholder is resolved by the load instead
+(`_PyEval_LoadGlobalStackRef`, `Python/ceval.c:3636-3642`), so `v` is not one. -/
 def GlobalRoundTrip : Prop := ∀ (e : Env) (s : St) (g : Addr) (d : DictObj) (c : Code) (i : Nat)
     (name : String) (v : Val) (rest : List Val),
+  (∀ rt, e.om.isLazyImport v rt = .ok false rt) →
   s.regs.frame.globals = .ref g → s.regs.rt.heap[g]? = some (.dict d) →
   e.P[s.regs.frame.code]? = some c → c.names[i]? = some name → s.stack = v :: rest →
     (execOp { e with oparg := i } .STORE_GLOBAL *> execOp { e with oparg := 2 * i } .LOAD_GLOBAL) s =
       .ok () ⟨{ s.regs with rt := storedRt s.regs.rt g d name v }, v :: rest⟩
 
 theorem globalRoundTrip_proven : GlobalRoundTrip := by
-  intro e s g d c i name v rest hg hd hc hn hs
+  intro e s g d c i name v rest hlz hg hd hc hn hs
   obtain ⟨regs, stack⟩ := s
   simp only at hg hd hc hs
   subst hs
@@ -249,27 +251,37 @@ theorem globalRoundTrip_proven : GlobalRoundTrip := by
   simp [SeqRight.seqRight, EStateM.seqRight, execOp, STORE_GLOBAL, LOAD_GLOBAL, _SPECIALIZE_LOAD_GLOBAL,
     _LOAD_GLOBAL, _PUSH_NULL_CONDITIONAL, loadGlobal, optItem, stk, popN, pushAll, bind, EStateM.bind,
     BM.lift, RM.lift, liftM, monadLift, MonadLift.monadLift, pure, EStateM.pure, getName, getCode, hc, hn,
-    getFrame, hg, hset, hsh, hlo, isExactDict, getObj, hheap, hget]
+    getFrame, hg, hset, hsh, hlo, isExactDict, getObj, hheap, hget, reifyIfLazy, hlz, dictStorage, hd]
 
 /-- `LOAD_GLOBAL` (`Python/bytecodes.c:2270-2289`, `_PyEval_LoadGlobalStackRef`,
-`Python/ceval.c:3597-3630`) looks the name up in the frame's globals, then its builtins, as
+`Python/ceval.c:3597-3643`) looks the name up in the frame's globals, then its builtins, as
 `PyMapping_GetOptionalItem` does (a dict lookup for an exact dict, `__getitem__` with `KeyError`
-swallowed for anything else, such as a dict subclass passed to `exec`), and pushes the value,
-followed by a NULL when the low bit of the oparg asks for the call form; when neither has the name
-it raises `NameError` through `_PyEval_FormatExcCheckArg`, and when a lookup raises it propagates
-that exception; in both failures the stack is unchanged. For every pair of namespaces and every
-object model. The exact-dict fast path `_PyDict_LoadGlobalStackRef` gives the same answers as
-`PyMapping_GetOptionalItem` on exact dicts, so the model takes one route. A lazy-import object
-(`PyLazyImport_CheckExact`, `:3622-3630`) does not exist in the model. -/
+swallowed for anything else, such as a dict subclass passed to `exec`); a value found is resolved
+with `_PyLazyImport_Reify` against the namespace that had it when it is a lazy import placeholder
+(`:3636-3642`, `reifyIfLazy`), and the result is pushed, followed by a NULL when the low bit of the
+oparg asks for the call form; when neither has the name it raises `NameError` through
+`_PyEval_FormatExcCheckArg`, and when a lookup or the resolution raises it propagates that
+exception; in every failure the stack is unchanged. For every pair of namespaces and every object
+model. The exact-dict fast path `_PyDict_LoadGlobalStackRef` gives the same answers (and the same
+namespace) as `PyMapping_GetOptionalItem` on exact dicts, so the model takes one route. -/
 def LoadGlobalRules : Prop := ∀ (e : Env) (s : St) (c : Code) (name : String),
   e.P[s.regs.frame.code]? = some c → c.names[e.oparg >>> 1]? = some name →
-    (∀ v rt, optItem e s.regs.frame.globals name s.regs.rt = .ok (some v) rt →
+    (∀ v rt w rt', optItem e s.regs.frame.globals name s.regs.rt = .ok (some v) rt →
+      reifyIfLazy e v name s.regs.frame.globals rt = .ok w rt' →
       execOp e .LOAD_GLOBAL s = .ok ()
-        ⟨{ s.regs with rt := rt }, List.replicate (e.oparg &&& 1) .null ++ v :: s.stack⟩) ∧
-    (∀ rt v rt', optItem e s.regs.frame.globals name s.regs.rt = .ok none rt →
+        ⟨{ s.regs with rt := rt' }, List.replicate (e.oparg &&& 1) .null ++ w :: s.stack⟩) ∧
+    (∀ v rt x rt', optItem e s.regs.frame.globals name s.regs.rt = .ok (some v) rt →
+      reifyIfLazy e v name s.regs.frame.globals rt = .error x rt' →
+      execOp e .LOAD_GLOBAL s = .error x ⟨{ s.regs with rt := rt' }, s.stack⟩) ∧
+    (∀ rt v rt' w rt'', optItem e s.regs.frame.globals name s.regs.rt = .ok none rt →
       optItem e s.regs.frame.builtins name rt = .ok (some v) rt' →
+      reifyIfLazy e v name s.regs.frame.builtins rt' = .ok w rt'' →
       execOp e .LOAD_GLOBAL s = .ok ()
-        ⟨{ s.regs with rt := rt' }, List.replicate (e.oparg &&& 1) .null ++ v :: s.stack⟩) ∧
+        ⟨{ s.regs with rt := rt'' }, List.replicate (e.oparg &&& 1) .null ++ w :: s.stack⟩) ∧
+    (∀ rt v rt' x rt'', optItem e s.regs.frame.globals name s.regs.rt = .ok none rt →
+      optItem e s.regs.frame.builtins name rt = .ok (some v) rt' →
+      reifyIfLazy e v name s.regs.frame.builtins rt' = .error x rt'' →
+      execOp e .LOAD_GLOBAL s = .error x ⟨{ s.regs with rt := rt'' }, s.stack⟩) ∧
     (∀ rt rt' x rt'', optItem e s.regs.frame.globals name s.regs.rt = .ok none rt →
       optItem e s.regs.frame.builtins name rt = .ok none rt' →
       (formatExcCheckArg "NameError" (nameErrorMsg name) name : RM Val) rt' = .error x rt'' →
@@ -284,30 +296,14 @@ theorem loadGlobalRules_proven : LoadGlobalRules := by
   intro e s c name hc hn
   obtain ⟨regs, stack⟩ := s
   simp only at hc ⊢
-  have hrep : (List.replicate (e.oparg &&& 1) Val.null).length = e.oparg &&& 1 := by simp
   have hco := getCode_ok (P := e.P) (r := regs) hc
-  refine ⟨fun v rt h => ?_, fun rt v rt' h1 h2 => ?_, fun rt rt' x rt'' h1 h2 h3 => ?_,
-    fun x rt h => ?_, fun rt x rt' h1 h2 => ?_⟩
-  · simp [bind, EStateM.bind, BM.lift, RM.lift, liftM, monadLift, MonadLift.monadLift, pure,
+  refine ⟨fun v rt w rt' h1 h2 => ?_, fun v rt x rt' h1 h2 => ?_, fun rt v rt' w rt'' h1 h2 h3 => ?_,
+    fun rt v rt' x rt'' h1 h2 h3 => ?_, fun rt rt' x rt'' h1 h2 h3 => ?_, fun x rt h => ?_,
+    fun rt x rt' h1 h2 => ?_⟩ <;>
+  simp [bind, EStateM.bind, BM.lift, RM.lift, liftM, monadLift, MonadLift.monadLift, pure,
       EStateM.pure, throw, throwThe, MonadExcept.throw, EStateM.throw, MonadExceptOf.throw, peekN, popN,
-      pushAll, stk, getObj, execOp, LOAD_GLOBAL, _SPECIALIZE_LOAD_GLOBAL, _LOAD_GLOBAL, _PUSH_NULL_CONDITIONAL, loadGlobal,
-      getName, hco, hn, getFrame, h]
-  · simp [bind, EStateM.bind, BM.lift, RM.lift, liftM, monadLift, MonadLift.monadLift, pure,
-      EStateM.pure, throw, throwThe, MonadExcept.throw, EStateM.throw, MonadExceptOf.throw, peekN, popN,
-      pushAll, stk, getObj, execOp, LOAD_GLOBAL, _SPECIALIZE_LOAD_GLOBAL, _LOAD_GLOBAL, _PUSH_NULL_CONDITIONAL, loadGlobal,
-      getName, hco, hn, getFrame, h1, h2]
-  · simp [bind, EStateM.bind, BM.lift, RM.lift, liftM, monadLift, MonadLift.monadLift, pure,
-      EStateM.pure, throw, throwThe, MonadExcept.throw, EStateM.throw, MonadExceptOf.throw, peekN, popN,
-      pushAll, stk, getObj, execOp, LOAD_GLOBAL, _SPECIALIZE_LOAD_GLOBAL, _LOAD_GLOBAL, loadGlobal, getName, hco, hn,
-      getFrame, h1, h2, h3]
-  · simp [bind, EStateM.bind, BM.lift, RM.lift, liftM, monadLift, MonadLift.monadLift, pure,
-      EStateM.pure, throw, throwThe, MonadExcept.throw, EStateM.throw, MonadExceptOf.throw, peekN, popN,
-      pushAll, stk, getObj, execOp, LOAD_GLOBAL, _SPECIALIZE_LOAD_GLOBAL, _LOAD_GLOBAL, loadGlobal, getName, hco, hn,
-      getFrame, h]
-  · simp [bind, EStateM.bind, BM.lift, RM.lift, liftM, monadLift, MonadLift.monadLift, pure,
-      EStateM.pure, throw, throwThe, MonadExcept.throw, EStateM.throw, MonadExceptOf.throw, peekN, popN,
-      pushAll, stk, getObj, execOp, LOAD_GLOBAL, _SPECIALIZE_LOAD_GLOBAL, _LOAD_GLOBAL, loadGlobal, getName, hco, hn,
-      getFrame, h1, h2]
+      pushAll, stk, getObj, execOp, LOAD_GLOBAL, _SPECIALIZE_LOAD_GLOBAL, _LOAD_GLOBAL, _PUSH_NULL_CONDITIONAL,
+      loadGlobal, getName, hco, hn, getFrame, *]
 
 /-- With no exception being handled, the `NameError` that `_PyEval_FormatExcCheckArg` raises
 (`Python/ceval.c:3463-3472`) carries the name in its `name` member, and the `UnboundLocalError` it
@@ -342,52 +338,19 @@ theorem nameErrorName_proven : NameErrorName := by
 def LoadGlobalFull : Prop := LoadGlobalRules ∧ NameErrorName
 theorem loadGlobalFull_proven : LoadGlobalFull := ⟨loadGlobalRules_proven, nameErrorName_proven⟩
 
-/-- `LOAD_NAME` looks the name up in the frame's locals, then its globals, then its builtins, and
-pushes it; when none has it, it raises `NameError` naming it and leaves the stack alone. For a
-frame whose namespaces are exact dicts, as in a class body or at module level. -/
-def LoadNameRules : Prop := ∀ (e : Env) (s : St) (l g b : Addr) (dl dg db : DictObj) (c : Code)
-    (name : String),
-  s.regs.frame.locals = .ref l → s.regs.frame.globals = .ref g → s.regs.frame.builtins = .ref b →
-  s.regs.rt.heap[l]? = some (.dict dl) → s.regs.rt.heap[g]? = some (.dict dg) →
-  s.regs.rt.heap[b]? = some (.dict db) →
-  e.P[s.regs.frame.code]? = some c → c.names[e.oparg]? = some name →
-    (∀ v, (lookupStr dl name = some v ∨ (lookupStr dl name = none ∧ lookupStr dg name = some v) ∨
-        (lookupStr dl name = none ∧ lookupStr dg name = none ∧ lookupStr db name = some v)) →
-      execOp e .LOAD_NAME s = .ok () { s with stack := v :: s.stack }) ∧
-    (lookupStr dl name = none → lookupStr dg name = none → lookupStr db name = none → ∀ x rt,
-      (formatExcCheckArg "NameError" (nameErrorMsg name) name : RM Val) s.regs.rt = .error x rt →
-      execOp e .LOAD_NAME s = .error x { s with regs := { s.regs with rt := rt } })
-
-theorem loadNameRules_proven : LoadNameRules := by
-  intro e s l g b dl dg db c name hl hg hb hdl hdg hdb hc hn
-  obtain ⟨regs, stack⟩ := s
-  simp only at hl hg hb hdl hdg hdb hc ⊢
-  have hgl := dictGetStr_ref l dl name regs.rt hdl
-  have hgg := dictGetStr_ref g dg name regs.rt hdg
-  have hgb := dictGetStr_ref b db name regs.rt hdb
-  have hnn : (Val.ref l == Val.null) = false := rfl
-  constructor
-  · intro v hv
-    rcases hv with hv | ⟨h0, hv⟩ | ⟨h0, h1, hv⟩ <;>
-    simp [execOp, LOAD_NAME, loadName, optItem, stk, popN, pushAll, bind, EStateM.bind, BM.lift, RM.lift, liftM,
-      monadLift, MonadLift.monadLift, pure, EStateM.pure, getName, getCode, hc, hn, getFrame, hl, hg, hb,
-      isExactDict, getObj, hdl, hdg, hdb, hgl, hgg, hgb, hv, hnn, *]
-  · intro h0 h1 h2 x rt hx
-    simp [execOp, LOAD_NAME, loadName, optItem, stk, popN, bind, EStateM.bind, BM.lift, RM.lift, liftM, monadLift,
-      MonadLift.monadLift, pure, EStateM.pure, getName, getCode, hc, hn, getFrame, hl, hg, hb, isExactDict,
-      getObj, hdl, hdg, hdb, hgl, hgg, hgb, h0, h1, h2, hnn, hx]
-
 /-- `STORE_NAME name` then `LOAD_NAME name` pushes the stored value, on a frame whose locals are an
-exact dict (a class body or module level). -/
+exact dict (a class body or module level), for a value that is not a lazy import placeholder
+(which `_PyEval_LoadName` resolves, `Python/ceval.c:3702-3705`). -/
 def NameRoundTrip : Prop := ∀ (e : Env) (s : St) (l : Addr) (dl : DictObj) (c : Code) (i : Nat)
     (name : String) (v : Val) (rest : List Val),
+  (∀ rt, e.om.isLazyImport v rt = .ok false rt) →
   s.regs.frame.locals = .ref l → s.regs.rt.heap[l]? = some (.dict dl) →
   e.P[s.regs.frame.code]? = some c → c.names[i]? = some name → s.stack = v :: rest →
     (execOp { e with oparg := i } .STORE_NAME *> execOp { e with oparg := i } .LOAD_NAME) s =
       .ok () ⟨{ s.regs with rt := storedRt s.regs.rt l dl name v }, v :: rest⟩
 
 theorem nameRoundTrip_proven : NameRoundTrip := by
-  intro e s l dl c i name v rest hl hd hc hn hs
+  intro e s l dl c i name v rest hlz hl hd hc hn hs
   obtain ⟨regs, stack⟩ := s
   simp only at hl hd hc hs
   subst hs
@@ -399,6 +362,6 @@ theorem nameRoundTrip_proven : NameRoundTrip := by
   have hnn : (Val.ref l == Val.null) = false := rfl
   simp [SeqRight.seqRight, EStateM.seqRight, execOp, STORE_NAME, LOAD_NAME, loadName, optItem, stk, popN,
     pushAll, bind, EStateM.bind, BM.lift, RM.lift, liftM, monadLift, MonadLift.monadLift, pure, EStateM.pure,
-    getName, getCode, hc, hn, getFrame, hl, hset, isExactDict, getObj, hd, hheap, hget, hnn]
+    getName, getCode, hc, hn, getFrame, hl, hset, isExactDict, getObj, hd, hheap, hget, hnn, reifyIfLazy, hlz]
 
 end PyLean.Bytecode

@@ -86,7 +86,9 @@ def STORE_DEREF (e : Env) : M Unit := stk 1 0 fun
     pure []
   | _ => fault "arity"
 
-/-- `:2438-2450`. -/
+/-- `:2438-2450`: `localsplus[co_nlocalsplus - oparg + i] = closure[i]` for `i < oparg`; the
+compiler emits it with `oparg == co_nfreevars` (asserted, `:2444`), and a function's closure has
+exactly `co_nfreevars` cells (`PyFunction_SetClosure`, `_PyFunction_FromConstructor`). -/
 def COPY_FREE_VARS (e : Env) : M Unit := stk 0 0 fun _ => do
   let f ← getFrame
   let co ← getCode e.P
@@ -105,15 +107,35 @@ def BUILD_STRING (e : Env) : M Unit := stk e.oparg 1 fun pieces => do
     | .str s => s
     | _ => ""
   pure [.str (String.join strs)]
-/-- `:2459-2481`. -/
+/-- `_PyInterpolation_Build(value, str, conversion, format_spec)`,
+`Objects/interpolationobject.c:188-225`: a new `Interpolation` whose members are `value`,
+`expression`, `conversion` and `format_spec` (its four slots, in that order). `conversion` 0 is
+`None`; `FVC_STR`, `FVC_REPR`, `FVC_ASCII` (1, 2, 3, `Include/ceval.h:129-132`) are `'s'`, `'r'`,
+`'a'`; anything else (only bytecode built by hand) is `SystemError`. -/
+def interpolationBuild (value str : Val) (conversion : Nat) (fmt : Val) : RM Val := do
+  let conv ← if conversion == 0 then pure Val.none else
+    match conversion with
+    | 3 => pure (.str "a")
+    | 2 => pure (.str "r")
+    | 1 => pure (.str "s")
+    | _ => raiseS "SystemError" "Interpolation() argument 'conversion' must be one of 's', 'a' or 'r'"
+  alloc (.inst { cls := .cls "Interpolation", slots := #[value, str, conv, fmt] })
+
+/-- `_PyTemplate_Build(strings, interpolations)`, `Objects/templateobject.c:406-418`: a new `Template`
+holding both, unchecked. -/
+def templateBuild (strings interpolations : Val) : RM Val :=
+  alloc (.inst { cls := .cls "Template", slots := #[strings, interpolations] })
+
+/-- `:2459-2481`: `conversion = oparg >> 2`; the format spec is the top input when `oparg & 1`, else
+`''`. Every input is popped on success and on failure. -/
 def BUILD_INTERPOLATION (e : Env) : M Unit := stk (2 + (e.oparg &&& 1)) 1 fun
   | v :: s :: rest => do
     let fmt := if e.oparg &&& 1 != 0 then rest.headD .null else .str ""
-    pure [← e.om.buildInterpolation e.ctx v s (e.oparg >>> 2) fmt]
+    pure [← (interpolationBuild v s (e.oparg >>> 2) fmt : RM Val)]
   | _ => fault "arity"
 /-- `:2483-2491`. -/
 def BUILD_TEMPLATE (e : Env) : M Unit := stk 2 1 fun
-  | [a, b] => do pure [← e.om.buildTemplate e.ctx a b]
+  | [a, b] => do pure [← (templateBuild a b : RM Val)]
   | _ => fault "arity"
 /-- `:2493`. -/
 def BUILD_TUPLE (e : Env) : M Unit := stk e.oparg 1 fun vs => do pure [← (mkTuple vs : RM Val)]

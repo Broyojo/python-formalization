@@ -434,13 +434,93 @@ def BINARY_OP_EXTEND (d : ExtendDescr) : M Unit := do _GUARD_BINARY_OP_EXTEND d;
 
 /-- `_PyBuildSlice_ConsumeRefs(start, stop)`. -/
 def buildSlice2 (start stop : Val) : RM Val := alloc (.slice start stop .none)
+
+/-- `_PyEval_SliceIndexNotNone(v, &i)`, `Python/ceval.c:2957-2979`: an exact compact int is its
+value (`:2961-2964`); a value whose type has `nb_index` is `PyNumber_AsSsize_t(v, NULL)`, clamped,
+whose `__index__` may run any code or raise (`:2965-2968`); anything else is `TypeError` (`:2970-2974`). -/
+def sliceIndexNotNone (e : Env) (v : Val) : RM Int := do
+  if let .int i := v then
+    if isCompact i then return i
+  if ← e.om.hasIndex v then e.om.asSsize e.ctx v
+  else typeError "slice indices must be integers or have an __index__ method"
+
+/-- `_PyEval_SliceIndex(v, &i)`, `Python/ceval.c:2948-2955`: `None` leaves `*pi`, here `dflt`. -/
+def evalSliceIndex (e : Env) (v : Val) (dflt : Int) : RM Int :=
+  if v == .none then pure dflt else sliceIndexNotNone e v
+
+/-- `PySlice_AdjustIndices(length, &start, &stop, 1)`, `Objects/sliceobject.c:265-291`, with step 1:
+the adjusted `(start, stop)`. -/
+def adjust1 (length start stop : Int) : Int × Int :=
+  let start := if start < 0 then (if start + length < 0 then 0 else start + length)
+    else if start ≥ length then length else start
+  let stop := if stop < 0 then (if stop + length < 0 then 0 else stop + length)
+    else if stop ≥ length then length else stop
+  (start, stop)
+
+/-- The items `[lo, hi)` of an array (`list_slice_lock_held`'s copy loop, `PyTuple_FromArray`):
+nothing when `hi ≤ lo`. -/
+def sliceItems (items : Array Val) (lo hi : Int) : List Val :=
+  (List.range (hi - lo).toNat).map fun i => items.getD (lo.toNat + i) .null
+
+/-- `_PyList_BinarySlice`, `Objects/listobject.c:740-762`: both indices are converted first (their
+`__index__` may change the list), then the list's size is read and the indices adjusted, then
+`list_slice_lock_held` (`:716-738`) copies `[istart, istop)` into a new list. -/
+def listBinarySlice (e : Env) (c s t : Val) : RM Val := do
+  let istart ← evalSliceIndex e s 0
+  let istop ← evalSliceIndex e t PyLean.ssizeMax
+  match c with
+  | .ref a =>
+    match ← getObj a with
+    | .list items =>
+      let (lo, hi) := adjust1 items.size istart istop
+      mkList (sliceItems items lo hi)
+    | _ => fault "not a list"
+  | _ => fault "not a list"
+
+/-- `_PyEval_UnpackIndices(start, stop, len, &istart, &istop)`, `Python/ceval.c:2981-2999`; the
+`len < 0` refusal (`:2985-2987`) cannot happen for a sequence. -/
+def unpackIndices (e : Env) (s t : Val) (len : Int) : RM (Int × Int) := do
+  let istart ← evalSliceIndex e s 0
+  let istop ← evalSliceIndex e t PyLean.ssizeMax
+  pure (adjust1 len istart istop)
+
+/-- `_PyTuple_BinarySlice`, `Objects/tupleobject.c:534-551`: the whole tuple is the tuple itself;
+otherwise a new tuple of `[istart, max istart istop)`. -/
+def tupleBinarySlice (e : Env) (c : Val) (items : Array Val) (s t : Val) : RM Val := do
+  let (lo, hi) ← unpackIndices e s t items.size
+  if lo == 0 && hi == items.size then return c
+  let hi := if hi < lo then lo else hi
+  mkTuple (sliceItems items lo hi)
+
+/-- `_PyUnicode_BinarySlice`, `Objects/unicodeobject.c:12375-12385`, then `PyUnicode_Substring`
+(`:12387-12414`): the whole string is itself; after the step-1 adjustment neither index is negative,
+so the `IndexError` of `:12400-12403` cannot happen; `start ≥ length` or `end < start` is `''`. -/
+def unicodeBinarySlice (e : Env) (str : String) (s t : Val) : RM Val := do
+  let cs := str.toList
+  let (lo, hi) ← unpackIndices e s t cs.length
+  let hi := min hi cs.length
+  if lo == 0 && hi == cs.length then return .str str
+  if lo < 0 || hi < 0 then raiseS "IndexError" "string index out of range"
+  if lo ≥ cs.length || hi < lo then return .str ""
+  pure (.str (String.ofList ((cs.drop lo.toNat).take (hi - lo).toNat)))
+
 /-- `:1072`: placeholder upstream as well. -/
 def _SPECIALIZE_BINARY_SLICE : M Unit := pure ()
-/-- `:1079`. -/
+/-- `:1079-1106`: an exact list, tuple or str takes its own fast path; anything else gets
+`PyObject_GetItem(container, slice(start, stop, None))`. All three inputs are popped on success
+and on failure. -/
 def _BINARY_SLICE (e : Env) : M Unit := stk 3 1 fun
   | [c, s, t] => do
-    let sl ← (buildSlice2 s t : RM Val)
-    pure [← e.om.getItem e.ctx c sl]
+    if ← (isExactList c : RM Bool) then
+      return [← (listBinarySlice e c s t : RM Val)]
+    match ← (exactTupleItems? c : RM _) with
+    | some items => return [← (tupleBinarySlice e c items s t : RM Val)]
+    | none =>
+      match c with
+      | .str str => return [← (unicodeBinarySlice e str s t : RM Val)]
+      | _ =>
+        let sl ← (buildSlice2 s t : RM Val)
+        pure [← e.om.getItem e.ctx c sl]
   | _ => fault "arity"
 /-- `:1108`. -/
 def BINARY_SLICE (e : Env) : M Unit := do _SPECIALIZE_BINARY_SLICE; _BINARY_SLICE e
@@ -1185,24 +1265,25 @@ def LOAD_BUILD_CLASS (e : Env) : M Unit := stk 0 1 fun _ => do
   | some b => pure [b]
   | none => (raiseS "NameError" "__build_class__ not found" : RM _)
 
-/-- `:1998`. -/
+/-- `:1998-2016`. `%R` of the name is `repr` of an exact str (`reprName`). -/
 def STORE_NAME (e : Env) : M Unit := stk 1 0 fun
   | [v] => do
     let name ← getName e e.oparg
     let ns := (← getFrame).locals
     if ns == .null then
-      (raiseS "SystemError" s!"no locals found when storing '{name}'" : RM _)
+      (raiseS "SystemError" s!"no locals found when storing {reprName name}" : RM _)
     if ← (isExactDict ns : RM Bool) then (dictSetStr ns name v : RM Unit)
     else e.om.setItem e.ctx ns (.str name) v
     pure []
   | _ => fault "arity"
 
-/-- `:2018`. -/
+/-- `:2018-2035`: any exception from `PyObject_DelItem`, not only `KeyError`, is replaced by the
+`NameError` (`_PyEval_FormatExcCheckArg` clears it first, `Python/errors.c` `_PyErr_FormatV`). -/
 def DELETE_NAME (e : Env) : M Unit := stk 0 0 fun _ => do
   let name ← getName e e.oparg
   let ns := (← getFrame).locals
   if ns == .null then
-    (raiseS "SystemError" s!"no locals when deleting '{name}'" : RM _)
+    (raiseS "SystemError" s!"no locals when deleting {reprName name}" : RM _)
   let del : RM Unit := tryExc (e.om.delItem e.ctx ns (.str name))
     fun _ => formatExcCheckArg "NameError" (nameErrorMsg name) name
   del
@@ -1278,59 +1359,97 @@ def DELETE_ATTR (e : Env) : M Unit := stk 1 0 fun
     e.om.delAttr e.ctx owner name
     pure []
   | _ => fault "arity"
-/-- `:2191`. -/
+/-- `PyDict_Check(op)` storage: an exact dict is itself, an instance of a dict subclass reads the
+dict it carries (`InstObj.base`), with no `__getitem__`, `__missing__` or `__delitem__` called. -/
+def dictStorage (dv : Val) : RM Val := do
+  match dv with
+  | .ref a =>
+    match ← getObj a with
+    | .dict _ => pure dv
+    | .inst i => pure i.base
+    | _ => fault "expected a dict"
+  | _ => fault "expected a dict"
+
+/-- `:2191-2196`: `PyDict_SetItem(GLOBALS(), name, v)`, on the dict storage of a dict subclass
+too, with no `__setitem__` called. -/
 def STORE_GLOBAL (e : Env) : M Unit := stk 1 0 fun
   | [v] => do
     let name ← getName e e.oparg
-    (dictSetStr (← getFrame).globals name v : RM Unit)
+    (dictSetStr (← dictStorage (← getFrame).globals) name v : RM Unit)
     pure []
   | _ => fault "arity"
-/-- `:2198`. -/
+/-- `PyDict_GetItemRef(op, name, &v)` (`Objects/dictobject.c:2565-2590`) for a str key on a dict or
+dict subclass instance. The hash of an exact str cannot fail. -/
+def dictCheckGetStr (dv : Val) (name : String) : RM (Option Val) := do
+  dictGetStr (← dictStorage dv) name
+
+/-- `PyDict_Pop(op, name, NULL)` (`Objects/dictobject.c:3278-3322`) for a str key on a dict or dict
+subclass instance: `false` when absent. -/
+def dictCheckPopStr (dv : Val) (name : String) : RM Bool := do
+  dictPopStr (← dictStorage dv) name
+
+/-- `:2198-2210`. Scope: a `frozendict` globals (`exec` accepts one since 3.15), whose
+`PyDict_Pop` raises `TypeError` (the `err < 0` exit, `:2202-2204`), is not in the model. -/
 def DELETE_GLOBAL (e : Env) : M Unit := stk 0 0 fun _ => do
   let name ← getName e e.oparg
-  let found ← (dictPopStr (← getFrame).globals name : RM Bool)
+  let found ← (dictCheckPopStr (← getFrame).globals name : RM Bool)
   if !found then (formatExcCheckArg "NameError" (nameErrorMsg name) name : RM _)
   pure []
-/-- `:2212`. -/
+/-- `:2212-2220`. -/
 def LOAD_LOCALS : M Unit := stk 0 1 fun _ => do
   let l := (← getFrame).locals
   if l == .null then (raiseS "SystemError" "no locals found" : RM _)
   pure [l]
 
-/-- `_PyDict_LoadGlobal`: globals, then builtins, then `NameError`. -/
+/-- `if (PyLazyImport_CheckExact(v)) v = _PyLazyImport_Reify(tstate, v, name, namespace)`: a lazy
+import placeholder found in `namespace` is resolved (`Python/ceval.c:3636-3642`, `:3702-3705`,
+`Python/bytecodes.c:2227-2232`); any other value is itself. -/
+def reifyIfLazy (e : Env) (v : Val) (name : String) (ns : Val) : RM Val := do
+  if ← e.om.isLazyImport v then e.om.lazyReify e.ctx v name ns else pure v
+
+/-- `_PyEval_LoadGlobalStackRef`, `Python/ceval.c:3597-3643`: globals, then builtins, then
+`NameError`; a lazy import placeholder found is resolved against the namespace it was found in.
+The exact-dict path `_PyDict_LoadGlobalStackRef` (`Objects/dictobject.c:2668-2692`, returning the
+namespace that had the name) gives the same answers as `PyMapping_GetOptionalItem` on exact dicts,
+so one route is modelled. -/
 def loadGlobal (e : Env) (name : String) : BM Val := do
   let f ← getFrame
   match ← (optItem e f.globals name : RM _) with
-  | some v => pure v
+  | some v => (reifyIfLazy e v name f.globals : RM _)
   | none =>
     match ← (optItem e f.builtins name : RM _) with
-    | some v => pure v
+    | some v => (reifyIfLazy e v name f.builtins : RM _)
     | none => (formatExcCheckArg "NameError" (nameErrorMsg name) name : RM _)
 
-/-- `:2222`. -/
+/-- `:2222-2242`: `_PyMapping_GetOptionalItem2` on the namespace below (a dict lookup for an exact
+dict, `__getitem__` with `KeyError` meaning absent otherwise); a lazy import placeholder found is
+resolved (`:2227-2232`); the input is popped on every exit; a miss is `_PyEval_LoadGlobalStackRef`. -/
 def LOAD_FROM_DICT_OR_GLOBALS (e : Env) : M Unit := stk 1 1 fun
   | [m] => do
     let name ← getName e e.oparg
     match ← (optItem e m name : RM _) with
-    | some v => pure [v]
+    | some v => pure [← (reifyIfLazy e v name m : RM _)]
     | none => pure [← loadGlobal e name]
   | _ => fault "arity"
 
-/-- `_PyEval_LoadName`, `Python/ceval.c:3669-3707`. -/
+/-- `_PyEval_LoadName`, `Python/ceval.c:3669-3707`: the locals with `PyMapping_GetOptionalItem`
+(`:3679`), the globals with `PyDict_GetItemRef` (`:3686`, so a dict subclass's `__missing__` and
+`__getitem__` are not called), the builtins with `PyMapping_GetOptionalItem` (`:3693`), then
+`NameError`; the value found is resolved if it is a lazy import placeholder (`:3702-3705`). -/
 def loadName (e : Env) (name : String) : BM Val := do
   let f ← getFrame
   if f.locals == .null then (raiseS "SystemError" "no locals found" : RM _)
   match ← (optItem e f.locals name : RM _) with
-  | some v => pure v
+  | some v => (reifyIfLazy e v name f.locals : RM _)
   | none =>
-    match ← (dictGetStr f.globals name : RM _) with
-    | some v => pure v
+    match ← (dictCheckGetStr f.globals name : RM _) with
+    | some v => (reifyIfLazy e v name f.globals : RM _)
     | none =>
       match ← (optItem e f.builtins name : RM _) with
-      | some v => pure v
+      | some v => (reifyIfLazy e v name f.builtins : RM _)
       | none => (formatExcCheckArg "NameError" (nameErrorMsg name) name : RM _)
 
-/-- `:2244`. -/
+/-- `:2244-2249`. -/
 def LOAD_NAME (e : Env) : M Unit := stk 0 1 fun _ => do
   let name ← getName e e.oparg
   pure [← loadName e name]
@@ -1346,9 +1465,11 @@ def _PUSH_NULL_CONDITIONAL (e : Env) : M Unit :=
 /-- `:2283`. -/
 def LOAD_GLOBAL (e : Env) : M Unit := do _SPECIALIZE_LOAD_GLOBAL; _LOAD_GLOBAL e; _PUSH_NULL_CONDITIONAL e
 
-/-- `:2291`. -/
+/-- `:2291-2297`: exits unless the globals are an exact dict whose keys have the cached version. -/
 def _GUARD_GLOBALS_VERSION (e : Env) : M Unit := guardTop 0 fun _ => do
-  let d ← (getDict (← getFrame).globals : RM _)
+  let g := (← getFrame).globals
+  if !(← (isExactDict g : RM Bool)) then return true
+  let d ← (getDict g : RM _)
   return d.version != cacheNat e 0
 
 /-- `entries[index].me_value` under `dk_version == version`; a `NULL` value exits
@@ -1361,15 +1482,18 @@ def dictSlot (dv : Val) (version index : Nat) : BM Val := do
   | some en => if en.value == .null then throw .deopt else pure en.value
   | none => throw .deopt
 
-/-- `:2299`. -/
+/-- `:2299-2317`, cache `[globals keys version, index]` (the `unused/1` word is not decoded): exits
+unless the globals are an exact dict with that keys version and a non-`NULL` value at the index;
+no lazy-import check (the specializer refuses a lazy value, `Python/specialize.c:1371-1373`). -/
 def _LOAD_GLOBAL_MODULE (e : Env) : M Unit := stk 0 1 fun _ => do
   pure [← dictSlot (← getFrame).globals (cacheNat e 0) (cacheNat e 1)]
-/-- `:2319`. -/
+/-- `:2319-2336`, cache `[globals version, builtins keys version, index]`: the same exits on the
+builtins. -/
 def _LOAD_GLOBAL_BUILTINS (e : Env) : M Unit := stk 0 1 fun _ => do
   pure [← dictSlot (← getFrame).builtins (cacheNat e 1) (cacheNat e 2)]
-/-- `:2342`. -/
+/-- `:2342-2346`: the counter word, a `NOP`, `_LOAD_GLOBAL_MODULE`, `_PUSH_NULL_CONDITIONAL`. -/
 def LOAD_GLOBAL_MODULE (e : Env) : M Unit := do _LOAD_GLOBAL_MODULE e; _PUSH_NULL_CONDITIONAL e
-/-- `:2348`. -/
+/-- `:2348-2352`. -/
 def LOAD_GLOBAL_BUILTIN (e : Env) : M Unit := do
   _GUARD_GLOBALS_VERSION e; _LOAD_GLOBAL_BUILTINS e; _PUSH_NULL_CONDITIONAL e
 

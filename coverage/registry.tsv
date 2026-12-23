@@ -3955,8 +3955,24 @@ gen-clear-frame-outcomes	proven	Objects/genobject.c	_PyGen_ClearFrame
 gen-stop-iteration-value	proven	Objects/genobject.c	_PyGen_SetStopIterationValue,_PyGen_FetchStopIterationValue
 gen-fetch-stopiteration-null	refuted	Objects/genobject.c	_PyGen_FetchStopIterationValue
 gen-coro-wrapper-outcomes	proven	Objects/genobject.c	coro_await,coro_wrapper_iternext,coro_wrapper_send,coro_wrapper_throw,coro_wrapper_close
-bytecode-load-name	proven	Python/bytecodes.c	
+bytecode-load-name	proven	Python/bytecodes.c	opcode:LOAD_NAME
 bytecode-name-roundtrip	proven	Python/bytecodes.c	
+bytecode-store-name	proven	Python/bytecodes.c	opcode:STORE_NAME
+bytecode-delete-name	proven	Python/bytecodes.c	opcode:DELETE_NAME
+bytecode-delete-name-masks-errors	refuted	Python/bytecodes.c	opcode:DELETE_NAME
+bytecode-load-locals	proven	Python/bytecodes.c	opcode:LOAD_LOCALS
+bytecode-delete-global	proven	Python/bytecodes.c	opcode:DELETE_GLOBAL
+bytecode-load-from-dict-or-globals	proven	Python/bytecodes.c	opcode:LOAD_FROM_DICT_OR_GLOBALS
+bytecode-load-global-module	proven	Python/bytecodes.c	opcode:LOAD_GLOBAL_MODULE,opcode:_LOAD_GLOBAL_MODULE
+bytecode-load-global-builtin	proven	Python/bytecodes.c	opcode:LOAD_GLOBAL_BUILTIN,opcode:_LOAD_GLOBAL_BUILTINS,opcode:_GUARD_GLOBALS_VERSION
+bytecode-load-common-constant	proven	Python/bytecodes.c	opcode:LOAD_COMMON_CONSTANT
+bytecode-copy-free-vars	proven	Python/bytecodes.c	opcode:COPY_FREE_VARS
+bytecode-binary-slice	proven	Python/bytecodes.c	opcode:BINARY_SLICE,opcode:_BINARY_SLICE
+bytecode-slice-index	proven	Python/ceval.c	
+bytecode-store-slice	proven	Python/bytecodes.c	opcode:STORE_SLICE,opcode:_STORE_SLICE
+bytecode-build-interpolation	proven	Python/bytecodes.c	opcode:BUILD_INTERPOLATION
+bytecode-build-template	proven	Python/bytecodes.c	opcode:BUILD_TEMPLATE
+bytecode-inplace-add-unicode	proven	Python/bytecodes.c	opcode:BINARY_OP_INPLACE_ADD_UNICODE,opcode:_BINARY_OP_INPLACE_ADD_UNICODE
 bytecode-global-roundtrip	proven	Python/bytecodes.c	opcode:STORE_GLOBAL
 bytecode-load-global	proven	Python/bytecodes.c	opcode:LOAD_GLOBAL,opcode:_LOAD_GLOBAL,opcode:_PUSH_NULL_CONDITIONAL
 bytecode-attr-dispatch	proven	Python/bytecodes.c	opcode:STORE_ATTR,opcode:_STORE_ATTR,opcode:DELETE_ATTR,opcode:LOAD_ATTR,opcode:_LOAD_ATTR

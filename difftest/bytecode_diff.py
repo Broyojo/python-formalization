@@ -6,7 +6,10 @@ runs the same code object. They must agree on everything `print` wrote and on
 the uncaught exception (class and message). `quicken` cases run the same program
 twice in the model, the second time on a program rewritten to specialized forms
 from a profile of the first run, so the specialized step rules and their deopts
-are exercised too.
+are exercised too. `names` cases (`p_names`) run a setup module, then
+`exec(inner, NS_G, NS_L)` with namespaces the setup built (a locals mapping class that
+prints, raises or mutates, a dict subclass as globals, a builtins mapping class), then
+a module that prints the namespaces.
 
 Whatever the model cannot run yet is not silently steered around: the generator
 draws the case, `exclude` counts it under a name, and the run prints the counts. Each
@@ -954,9 +957,160 @@ def p_ceval(r):
             + guarded(f"try:\n    raise ValueError(1)\nexcept* {h}:\n    print('caught')"))
 
 
+IDX_PRE = ("class I:\n    def __init__(self, n):\n        self.n = n\n    def __index__(self):\n"
+           "        print('index', self.n)\n        return self.n\n"
+           "class Bad:\n    def __index__(self):\n        raise ZeroDivisionError('idx')\n"
+           "class NotInt:\n    def __index__(self):\n        return 'x'\n"
+           "def tn(v):\n    return v if v is None or type(v) in (int, bool, str, float) else type(v).__name__\n"
+           "class G:\n    def __getitem__(self, k):\n        print('getitem', type(k).__name__, tn(k.start), tn(k.stop), tn(k.step))\n        return 'g'\n"
+           "    def __setitem__(self, k, v):\n        print('setitem', type(k).__name__, tn(k.start), tn(k.stop), tn(k.step), v)\n")
+SLICE_PLAIN = ["None", "0", "1", "2", "-1", "-2", "5", "100", "-100", "2**62", "-(2**62)", "2**64", "-(2**64)",
+               "2**30", "True", "False", "1.5", "'a'"]
+# `__index__` objects go only where BINARY_SLICE converts them itself (exact list, tuple, str) or
+# hands them over unconverted (a class with __getitem__/__setitem__): the model's PySlice_Unpack for
+# other containers (range, bytes, list assignment) takes ints only, a gap of those rows, not of these
+SLICE_IDX = SLICE_PLAIN + ["I(1)", "I(-1)", "I(2**64)", "I(-(2**64))", "Bad()", "NotInt()", "Mut(1)"]
+
+
+def p_slices(r):
+    """`BINARY_SLICE` and `STORE_SLICE`: `_PyEval_SliceIndex` (None, compact ints, `__index__`
+    objects that print, raise, return a non-int or mutate the list, huge ints that clamp, other
+    types), the exact list, tuple and str fast paths (a whole-tuple slice is the tuple itself) and
+    `PyObject_GetItem`/`PyObject_SetItem` with a new slice for anything else."""
+    out = [IDX_PRE, "L = [0, 1, 2, 3, 4]\nT = (0, 1, 2, 3)\nS = 'h\u00e9llo'\n"
+           "class Mut:\n    def __init__(self, n):\n        self.n = n\n    def __index__(self):\n"
+           "        L.append(9)\n        return self.n\n"
+           "class LS(list):\n    def __getitem__(self, k):\n        return 'ls'\n"]
+    for _ in range(r.randint(2, 5)):
+        c = r.choice(["L", "T", "S", "G()", "LS([1, 2])", "[1, 2, 3]", "''", "()", "b'abc'", "range(5)", "5"])
+        pool = SLICE_IDX if c in ("L", "T", "S", "G()", "[1, 2, 3]", "''", "()") else SLICE_PLAIN
+        a, b = r.choice(pool), r.choice(pool)
+        k = r.random()
+        if k < 0.6:
+            out.append(guarded(f"print({c}[{a}:{b}])"))
+        elif k < 0.75:
+            # `is` on strs is the excluded is-on-immediates: the model's strs are values
+            if c in ("S", "''", "b'abc'"):
+                exclude("is-on-immediates")
+                c = r.choice(["L", "T", "()", "[1, 2, 3]"])
+            out.append(guarded(f"x = {c}\nprint(x[{a}:{b}] is x)"))
+        else:
+            tgt = r.choice(["L", "G()", "T", "S", "[1, 2, 3]"])
+            pool = SLICE_IDX if tgt in ("G()", "T", "S") else SLICE_PLAIN
+            a, b = r.choice(pool), r.choice(pool)
+            # a list target gets an iterable: list_ass_slice's order and messages for a non-iterable
+            # are the listobject rows' business
+            vals = ['[7]', '[]', '(8, 9)'] + (['5'] if tgt in ("G()", "T", "S") else [])
+            show = "" if tgt == "G()" else f"\nprint({tgt})"
+            out.append(guarded(f"{tgt}[{a}:{b}] = {r.choice(vals)}{show}"))
+    out.append("print(L)")
+    return "\n".join(out)
+
+
+TSTR_EXPRS = ["x", "y", "x + 1", "s", "[1]", "None"]
+
+
+def p_tstrings(r):
+    """`BUILD_INTERPOLATION` (conversion `oparg >> 2`, format spec when `oparg & 1`) and
+    `BUILD_TEMPLATE`; `badconv_<n>_*` functions get conversion `n` written into each
+    `BUILD_INTERPOLATION` (4 and 5 raise SystemError), as `code.replace` can."""
+    parts = []
+    for _ in range(r.randint(0, 3)):
+        lit = r.choice(["", "a", "b c", "{{", "}}", "\u00e9"])
+        e = r.choice(TSTR_EXPRS)
+        conv = r.choice(["", "", "!r", "!s", "!a"])
+        spec = r.choice(["", "", ":>4", ":04", ":{y}", ":"])
+        parts.append(lit + "{" + e + conv + spec + "}")
+    parts.append(r.choice(["", "z"]))
+    body = "".join(parts)
+    pre = "x = 3\ny = 5\ns = '\u00e9'\n"
+    show = ("def show(t):\n    print(type(t).__name__, t.strings)\n    for i in t.interpolations:\n"
+            "        print(type(i).__name__, i.value, i.expression, i.conversion, repr(i.format_spec))\n")
+    if r.random() < 0.3:
+        n = r.choice([0, 1, 2, 3, 4, 5])
+        return pre + show + f"def badconv_{n}_f():\n    return t'{body}{{x!r}}'\n" + guarded("show(badconv_%d_f())" % n)
+    return pre + show + guarded(f"show(t'{body}')") + "\n" + guarded(f"show(t'{body}' t'{{x}}')")
+
+
+def p_nolocals(r):
+    """`STORE_NAME` and `DELETE_NAME` with no locals: in a `nolocals_*` function every
+    `STORE_GLOBAL`/`DELETE_GLOBAL` becomes `STORE_NAME`/`DELETE_NAME` (same oparg, no cache), as
+    `code.replace` can, so the SystemError with the name's repr is reached."""
+    name = r.choice(["g", "a\u00e9", "q'", "zz"])
+    stmt = r.choice([f"{name} = 1", f"del {name}", f"{name} = 1\n    del {name}"])
+    return f"def nolocals_f():\n    global {name}\n    {stmt}\n" + guarded("nolocals_f()") + "\nprint('done')"
+
+
 FAMILIES = [p_arith, p_seq, p_unpack, p_loops, p_calls, p_scope, p_exc, p_with, p_gen, p_class, p_comp, p_match, p_strs, p_async,
             p_agen, p_tb,
-            p_virtual, p_fastpath, p_messages, p_float_repr, p_long_names, p_builders, p_call_generic, p_genflags, p_binding, p_ceval]
+            p_virtual, p_fastpath, p_messages, p_float_repr, p_long_names, p_builders, p_call_generic, p_genflags, p_binding, p_ceval,
+            p_slices, p_tstrings, p_nolocals]
+
+
+NAMES_PRE = (
+    "BUILTINS = __builtins__\n"
+    "class L:\n"
+    "    def __init__(self, mode):\n        self.d = {'a': 1, 'v': 2}\n        self.mode = mode\n"
+    "    def __getitem__(self, k):\n"
+    "        if self.mode == 'print' and len(k) < 3:\n            print('L get', k)\n"
+    "        if k == 'v' and self.mode == 'raise':\n            raise ValueError('L ' + k)\n"
+    "        if self.mode == 'mutate' and k == 'a':\n            self.d.pop('v', None)\n"
+    "        return self.d[k]\n"
+    "    def __setitem__(self, k, v):\n"
+    "        if self.mode == 'raise' and k == 'v':\n            raise TypeError('L set ' + k)\n"
+    "        self.d[k] = v * 2 if self.mode == 'mutate' and type(v) is int else v\n"
+    "    def __delitem__(self, k):\n"
+    "        if self.mode == 'raise':\n            raise ValueError('L del ' + k)\n"
+    "        del self.d[k]\n"
+    "    def keys(self):\n        return self.d.keys()\n"
+    "NO = object()\n"
+    "class GD(dict):\n"
+    "    def __getitem__(self, k):\n        if len(k) < 3:\n            print('GD get', k)\n"
+    "        w = dict.get(self, k, NO)\n        if w is NO:\n            raise KeyError(k)\n        return w\n"
+    "    def __setitem__(self, k, v):\n        if len(k) < 3:\n            print('GD set', k)\n        dict.update(self, {k: v})\n"
+    "    def __delitem__(self, k):\n        print('GD del', k)\n        dict.pop(self, k)\n"
+    "class MD(dict):\n"
+    "    def __missing__(self, k):\n        if len(k) < 3:\n            print('MD missing', k)\n        raise KeyError(k)\n"
+    "class B:\n"
+    "    def __init__(self, mode):\n        self.mode = mode\n"
+    "    def __getitem__(self, k):\n"
+    "        if k == 'magic':\n            return 42\n"
+    "        if k == 'boom':\n            raise " + "ValueError('B boom')\n"
+    "        if self.mode == 'print' and k in ('len', 'gx', 'zz'):\n            print('B get', k)\n"
+    "        return BUILTINS[k]\n"
+)
+NAMES_STMTS = ["print(a)", "print(v)", "print(gx)", "print(zz)", "print(len('ab'))", "print(magic)", "print(boom)",
+               "a = 5\nprint(a)", "v = 6", "zz = 7\nprint(zz)", "del a", "del v", "del zz", "del gx", "gx = 8",
+               "def f():\n    return gx\nprint(f())", "def f():\n    return magic\nprint(f())",
+               "def f():\n    return len('abc')\nprint(f())", "def f():\n    return boom\nprint(f())",
+               "def f():\n    global gx\n    del gx\nf()\nprint('deleted')",
+               "def f():\n    global gy\n    gy = 1\n    del gy\n    del gy\nf()",
+               "def f():\n    global gx\n    gx = 9\nf()",
+               "print([a for q in (1,)])", "print(a, v, gx)"]
+
+
+def p_names(r):
+    """A `names` case: `exec(inner, NS_G, NS_L)` after `setup`, then `post`. Locals that are a
+    mapping class which prints, raises or mutates; globals that are a dict, a dict subclass whose
+    `__getitem__`/`__setitem__`/`__delitem__` print (LOAD_GLOBAL calls `__getitem__`, LOAD_NAME and
+    DELETE_GLOBAL use the dict storage) or one with `__missing__`; builtins that are the dict or a
+    mapping class that answers, raises or prints. `LOAD_NAME`, `STORE_NAME`, `DELETE_NAME`,
+    `LOAD_GLOBAL`, `STORE_GLOBAL` and `DELETE_GLOBAL` through `_PyEval_LoadName`,
+    `_PyEval_LoadGlobalStackRef` and `PyDict_Pop`."""
+    g = r.choice(["{", "GD(", "MD("])
+    b = r.choice(["BUILTINS", "BUILTINS", "B('plain')", "B('print')"])
+    d = f"{{'gx': 'G', '__builtins__': {b}}}"
+    setup = NAMES_PRE + "NS_G = " + (d if g == "{" else g + d + ")") + "\n"
+    lk = r.random()
+    if lk < 0.6:
+        setup += f"NS_L = L({r.choice(['plain', 'print', 'raise', 'mutate'])!r})\n"
+    elif lk < 0.8:
+        setup += "NS_L = {'a': 1, 'v': 2}\n"
+    inner = "\n".join(guarded(r.choice(NAMES_STMTS)) for _ in range(r.randint(1, 4)))
+    post = ("def items(m):\n    d = m.d if type(m) is L else m\n"
+            "    return sorted((k, w) for k, w in d.items() if type(w) in (int, str))\n"
+            "print(items(NS_G))\n" + ("print(items(NS_L))\n" if lk < 0.8 else ""))
+    return setup, inner, post
 
 
 def enc_const(c, table):
@@ -1018,11 +1172,40 @@ def mark_iterable_coroutines(co):
     # `NUL_` in a variable or global name becomes a NUL character, as `code.replace` can: the
     # `'%s'` of `_PyEval_FormatExcCheckArg` stops there, `.name` keeps the whole name
     nul = lambda ns: tuple(n.replace("NUL_", "\x00") for n in ns)
-    return co.replace(co_consts=consts, co_flags=flags, co_varnames=nul(co.co_varnames),
+    code = co.co_code
+    # `badconv_<n>_*`: conversion n in every BUILD_INTERPOLATION; `nolocals_*`: STORE_GLOBAL and
+    # DELETE_GLOBAL become STORE_NAME and DELETE_NAME (same oparg, neither has a cache)
+    if co.co_name.startswith("badconv_") or co.co_name.startswith("nolocals_"):
+        b = bytearray(code)
+        op = dis.opmap
+        for i in range(0, len(b), 2):
+            if co.co_name.startswith("badconv_") and b[i] == op["BUILD_INTERPOLATION"]:
+                b[i + 1] = (int(co.co_name.split("_")[1]) << 2) | (b[i + 1] & 3)
+            if co.co_name.startswith("nolocals_"):
+                if b[i] == op["STORE_GLOBAL"]:
+                    b[i] = op["STORE_NAME"]
+                elif b[i] == op["DELETE_GLOBAL"]:
+                    b[i] = op["DELETE_NAME"]
+        code = bytes(b)
+    return co.replace(co_code=code, co_consts=consts, co_flags=flags, co_varnames=nul(co.co_varnames),
                       co_cellvars=nul(co.co_cellvars), co_freevars=nul(co.co_freevars), co_names=nul(co.co_names))
 
 
+def gen_names_case(rng):
+    srcs = p_names(rng)
+    table = []
+    idx = []
+    for src in srcs:
+        co = mark_iterable_coroutines(compile(src, "<prog>", "exec"))
+        idx.append(dump(co, table))
+    return dict(mod="bytecode", fn="names", codes=table, setup=idx[0], inner=idx[1], post=idx[2], srcs=list(srcs),
+                family="p_names")
+
+
 def gen_case(rng):
+    if os.environ.get("BYTECODE_FAMILIES", "") in ("", "p_names") and rng.random() < (
+            1.0 if os.environ.get("BYTECODE_FAMILIES") == "p_names" else 0.08):
+        return gen_names_case(rng)
     # `BYTECODE_FAMILIES=p_agen,p_calls` draws from those families only (for debugging a family)
     only = [f for f in FAMILIES if f.__name__ in os.environ.get("BYTECODE_FAMILIES", "").split(",")]
     fam = rng.choice(only or FAMILIES)
@@ -1041,7 +1224,36 @@ def gen_case(rng):
     return dict(mod="bytecode", fn=fn, codes=table, main=main_idx, src=src, family=fam.__name__)
 
 
+def run_names(case):
+    import warnings
+    buf = io.StringIO()
+    exc = None
+    g = {"__name__": "__main__"}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        setup, inner, post = (mark_iterable_coroutines(compile(s, "<prog>", "exec")) for s in case["srcs"])
+        with contextlib.redirect_stdout(buf):
+            try:
+                exec(setup, g)
+                ng = g.get("NS_G", g)
+                nl = g.get("NS_L", ng)
+                try:
+                    exec(inner, ng, nl)
+                except BaseException as e:
+                    print("!exc", type(e).__name__, e)
+                exec(post, g)
+            except BaseException as e:
+                exc = [type(e).__name__, str(e)]
+    with contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        g.clear()
+        gc.collect(1)
+    return {"ok": {"out": buf.getvalue(), "exc": exc}}
+
+
 def run_python(case):
+    if case["fn"] == "names":
+        return run_names(case)
     import warnings
     buf = io.StringIO()
     exc = None

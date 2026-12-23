@@ -36,6 +36,7 @@ import PyLean.Bytecode.KwDefaultsC
 import PyLean.Bytecode.SpecBinding
 import PyLean.Bytecode.SpecResume
 import PyLean.Bytecode.SpecCevalMsgs
+import PyLean.Bytecode.SpecSliceTemplate
 
 /-!
 The bytecode virtual machine: `Python/bytecodes.c`, `Python/ceval.c`, `Python/intrinsics.c`,
@@ -52,17 +53,113 @@ def op (n : String) : String := "opcode:" ++ n
 
 def entries : List Entry := GenObj.entries ++ [
   { id := "bytecode-load-name", pyFile := "Python/bytecodes.c"
-    pyFns := []
-    statement := "LOAD_NAME looks in the locals, then the globals, then the builtins, and pushes the value, or raises NameError naming it with the stack unchanged; for exact-dict namespaces."
-    source := "Python/bytecodes.c LOAD_NAME; _PyEval_LoadName, Python/ceval.c"
-    status := .proven, prop := ``LoadNameRules, thm := some ``loadNameRules_proven
-    notes := "Credits no row: the non-dict namespace path (a metaclass __prepare__ mapping) and the no-locals SystemError are part of the body and not stated yet." },
+    pyFns := [op "LOAD_NAME"]
+    statement := "LOAD_NAME: with no locals SystemError('no locals found'); otherwise the locals by PyMapping_GetOptionalItem (any mapping; a raising __getitem__ propagates, KeyError means absent), then the globals by PyDict_GetItemRef on their dict storage (a dict subclass's __getitem__ and __missing__ are not called), then the builtins by PyMapping_GetOptionalItem, each in the runtime the previous left; the first value found is resolved as a lazy import against the namespace that had it and pushed; a miss everywhere raises NameError carrying the name; the stack is unchanged on every failure; for any object model."
+    source := "Python/bytecodes.c:2244-2249; _PyEval_LoadName, Python/ceval.c:3669-3707; _PyEval_FormatExcCheckArg, Python/ceval.c:3449-3475"
+    status := .proven, prop := ``LoadNameFull, thm := some ``loadNameFull_proven
+    notes := "Wrong functions rejected: asking the globals with __getitem__ (a dict subclass with __missing__ would answer), swallowing a non-KeyError from the locals mapping, asking the builtins before the globals, pushing a lazy placeholder unresolved." },
   { id := "bytecode-name-roundtrip", pyFile := "Python/bytecodes.c"
     pyFns := []
-    statement := "STORE_NAME name then LOAD_NAME name pushes the stored value, on exact-dict locals."
+    statement := "STORE_NAME name then LOAD_NAME name pushes the stored value, on exact-dict locals, when the value is not a lazy import placeholder."
     source := "invariant: Python/bytecodes.c STORE_NAME, LOAD_NAME"
     status := .proven, prop := ``NameRoundTrip, thm := some ``nameRoundTrip_proven
-    notes := "Credits no row, for the same reason as bytecode-load-name." },
+    notes := "Credits no row: a round trip; bytecode-load-name and bytecode-store-name state the bodies." },
+  { id := "bytecode-store-name", pyFile := "Python/bytecodes.c"
+    pyFns := [op "STORE_NAME"]
+    statement := "STORE_NAME: with no locals SystemError('no locals found when storing %R'); exact-dict locals get PyDict_SetItem (the entry stored, no __setitem__); any other mapping gets PyObject_SetItem, whose exception propagates; the value is popped on every exit; for any object model."
+    source := "Python/bytecodes.c:1998-2016"
+    status := .proven, prop := ``StoreNameRules, thm := some ``storeNameRules_proven
+    notes := "Wrong functions rejected: calling __setitem__ of a dict subclass through the dict fast path (exact check is PyDict_CheckExact), keeping the value on the stack when __setitem__ raises, the name in the message without repr." },
+  { id := "bytecode-delete-name", pyFile := "Python/bytecodes.c"
+    pyFns := [op "DELETE_NAME"]
+    statement := "DELETE_NAME: with no locals SystemError('no locals when deleting %R'); otherwise PyObject_DelItem(locals, name), and any exception it raises is replaced by NameError(\"name '...' is not defined\") carrying the name; the stack is unchanged; for any object model."
+    source := "Python/bytecodes.c:2018-2035; _PyEval_FormatExcCheckArg, Python/ceval.c:3449-3475"
+    status := .proven, prop := ``DeleteNameFull, thm := some ``deleteNameFull_proven
+    notes := "Wrong functions rejected: propagating the mapping's own exception (what LOAD_NAME does; see bytecode-delete-name-masks-errors), replacing only KeyError, raising NameError on success." },
+  { id := "bytecode-delete-name-masks-errors", pyFile := "Python/bytecodes.c"
+    pyFns := [op "DELETE_NAME"]
+    statement := "A ValueError raised by the locals mapping's __delitem__ reaches the caller of del name, as from LOAD_NAME and del m[k]. False: DELETE_NAME turns it into NameError."
+    source := "consistency: Python/bytecodes.c:2027-2033 against _PyEval_LoadName, Python/ceval.c:3669-3707"
+    status := .refuted, prop := ``DeleteNamePropagates, thm := some ``deleteNamePropagates_refuted
+    bug := some "bytecode-delete-name-masks-errors" },
+  { id := "bytecode-load-locals", pyFile := "Python/bytecodes.c"
+    pyFns := [op "LOAD_LOCALS"]
+    statement := "LOAD_LOCALS pushes the frame's locals mapping itself (any mapping, nothing called), or raises SystemError('no locals found') and pushes nothing."
+    source := "Python/bytecodes.c:2212-2220"
+    status := .proven, prop := ``LoadLocalsRules, thm := some ``loadLocalsRules_proven
+    notes := "Wrong functions rejected: pushing a copy (identity is the frame's own locals value), pushing the globals, pushing None when there are no locals." },
+  { id := "bytecode-delete-global", pyFile := "Python/bytecodes.c"
+    pyFns := [op "DELETE_GLOBAL"]
+    statement := "DELETE_GLOBAL is PyDict_Pop on the globals' dict storage (a dict subclass's __delitem__ is not called): a stored name's entry is removed and the keys version changes; an absent name raises NameError carrying the name; the stack is unchanged."
+    source := "Python/bytecodes.c:2198-2210; PyDict_Pop"
+    status := .proven, prop := ``DeleteGlobalFull, thm := some ``deleteGlobalFull_proven
+    notes := "Scope: frozendict globals (PyDict_Pop raises TypeError) are not in the model. Wrong functions rejected: calling a dict subclass's __delitem__, leaving the version unchanged, silently succeeding on an absent name." },
+  { id := "bytecode-load-from-dict-or-globals", pyFile := "Python/bytecodes.c"
+    pyFns := [op "LOAD_FROM_DICT_OR_GLOBALS"]
+    statement := "LOAD_FROM_DICT_OR_GLOBALS asks the mapping below with PyMapping_GetOptionalItem (a raising __getitem__ propagates), resolves a lazy import found against that mapping and pushes it in its place; on a miss it is LOAD_GLOBAL of the same name without the NULL, on the stack without the mapping; the mapping is popped on every exit."
+    source := "Python/bytecodes.c:2222-2242"
+    status := .proven, prop := ``LoadFromDictOrGlobalsRules, thm := some ``loadFromDictOrGlobalsRules_proven
+    notes := "Wrong functions rejected: falling back to the globals when __getitem__ raises a non-KeyError, keeping the mapping on the stack, pushing the call-form NULL." },
+  { id := "bytecode-load-global-module", pyFile := "Python/bytecodes.c"
+    pyFns := [op "LOAD_GLOBAL_MODULE", op "_LOAD_GLOBAL_MODULE"]
+    statement := "LOAD_GLOBAL_MODULE equals the generic LOAD_GLOBAL when the globals are not an exact dict, their keys version differs from the cache, or the cached index holds NULL or nothing; otherwise it pushes the value at the index unresolved, with a NULL above it for the call form."
+    source := "Python/bytecodes.c:2299-2317, :2342-2346"
+    status := .proven, prop := ``LoadGlobalModuleRules, thm := some ``loadGlobalModuleRules_proven
+    notes := "Wrong functions rejected: no exact-dict check (a dict subclass would be read by index), no version check, pushing NULL for an emptied slot instead of deopting." },
+  { id := "bytecode-load-global-builtin", pyFile := "Python/bytecodes.c"
+    pyFns := [op "LOAD_GLOBAL_BUILTIN", op "_LOAD_GLOBAL_BUILTINS", op "_GUARD_GLOBALS_VERSION"]
+    statement := "LOAD_GLOBAL_BUILTIN equals the generic LOAD_GLOBAL when the globals are not an exact dict or have another keys version, the builtins are not an exact dict or have another keys version, or the cached builtins index holds NULL or nothing; otherwise it pushes the builtins value at the index, with a NULL above it for the call form."
+    source := "Python/bytecodes.c:2291-2297, :2319-2336, :2348-2352"
+    status := .proven, prop := ``LoadGlobalBuiltinRules, thm := some ``loadGlobalBuiltinRules_proven
+    notes := "Wrong functions rejected: skipping the globals version guard (a global shadowing the builtin would be missed), skipping the builtins exact check, reading the globals at the builtins index." },
+  { id := "bytecode-load-common-constant", pyFile := "Python/bytecodes.c"
+    pyFns := [op "LOAD_COMMON_CONSTANT"]
+    statement := "LOAD_COMMON_CONSTANT i pushes entry i of opcode._common_constants (AssertionError, NotImplementedError, tuple, all, any, list, set, None, '', True, False, -1) for every i the list has, changing nothing else: the C table and the Python list the compiler and dis use agree."
+    source := "Python/bytecodes.c:1980-1984; Python/pylifecycle.c:882-896; Include/internal/pycore_opcode_utils.h:71-82; Lib/opcode.py:42-47"
+    status := .proven, prop := ``LoadCommonConstantRules, thm := some ``loadCommonConstantRules_proven
+    notes := "Wrong functions rejected: a table off by one, builtins looked up by name in the frame's builtins (shadowable), pushing the constant twice." },
+  { id := "bytecode-copy-free-vars", pyFile := "Python/bytecodes.c"
+    pyFns := [op "COPY_FREE_VARS"]
+    statement := "COPY_FREE_VARS n writes closure cell i into localsplus slot co_nlocalsplus - n + i for every i < n (within the frame), leaves every other slot, the size and the stack alone, and calls nothing; for a function whose closure is a tuple."
+    source := "Python/bytecodes.c:2438-2450"
+    status := .proven, prop := ``CopyFreeVarsRules, thm := some ``copyFreeVarsRules_proven
+    notes := "Wrong functions rejected: writing from slot 0, writing the cells in reverse, copying only n - 1 cells." },
+  { id := "bytecode-binary-slice", pyFile := "Python/bytecodes.c"
+    pyFns := [op "BINARY_SLICE", op "_BINARY_SLICE"]
+    statement := "BINARY_SLICE c[s:t]: for an exact list, tuple or str both indices go through _PyEval_SliceIndex (None the default, an exact int its value, any __index__ called, start before stop, an exception propagates), then the list is read after the conversions and a new list of the clamped range pushed, a tuple whose whole range is taken is pushed itself and otherwise a new tuple, a str gives the code points of the range; anything else is PyObject_GetItem(c, slice(s, t, None)) on a new slice; all three inputs are popped on every exit; for any object model."
+    source := "Python/bytecodes.c:1079-1108; _PyEval_SliceIndex, Python/ceval.c:2948-2979; Objects/listobject.c:740-762; Objects/tupleobject.c:534-551; Objects/unicodeobject.c:12375-12385"
+    status := .proven, prop := ``BinarySliceRules, thm := some ``binarySliceRules_proven
+    notes := "SliceIndexRules (sliceIndexRules_proven) states _PyEval_SliceIndex alone. Wrong functions rejected: reading the list before calling __index__ (a mutating __index__ is then missed), converting stop before start, returning a copy for a whole-tuple slice, calling __getitem__ on an exact list." },
+  { id := "bytecode-slice-index", pyFile := "Python/ceval.c"
+    pyFns := []
+    statement := "_PyEval_SliceIndex: None keeps the default and calls nothing; an exact compact int is its value; any other value with nb_index is PyNumber_AsSsize_t (clamped); anything else raises TypeError('slice indices must be integers or have an __index__ method')."
+    source := "Python/ceval.c:2948-2979"
+    status := .proven, prop := ``SliceIndexRules, thm := some ``sliceIndexRules_proven
+    notes := "Credits no row here; part of bytecode-binary-slice." },
+  { id := "bytecode-store-slice", pyFile := "Python/bytecodes.c"
+    pyFns := [op "STORE_SLICE", op "_STORE_SLICE"]
+    statement := "STORE_SLICE c[s:t] = v is PyObject_SetItem(c, slice(s, t, None), v) on a new slice; all four inputs are popped whether it succeeds or raises; for any object model."
+    source := "Python/bytecodes.c:1110-1132"
+    status := .proven, prop := ``StoreSliceRules, thm := some ``storeSliceRules_proven
+    notes := "Wrong functions rejected: converting the indices with __index__ before the call (C passes the objects unconverted), keeping the inputs on failure, a slice with step 1 instead of None." },
+  { id := "bytecode-build-interpolation", pyFile := "Python/bytecodes.c"
+    pyFns := [op "BUILD_INTERPOLATION"]
+    statement := "BUILD_INTERPOLATION pushes a new Interpolation(value, expression, conversion, format_spec) with format_spec the popped spec when oparg & 1 and '' otherwise, and conversion None, 's', 'r', 'a' for oparg >> 2 = 0..3; any larger conversion raises SystemError(\"Interpolation() argument 'conversion' must be one of 's', 'a' or 'r'\"); all inputs are popped either way."
+    source := "Python/bytecodes.c:2459-2481; _PyInterpolation_Build, Objects/interpolationobject.c:188-225"
+    status := .proven, prop := ``BuildInterpolationRules, thm := some ``buildInterpolationRules_proven
+    notes := "Wrong functions rejected: format_spec None when absent, conversion codes 2 and 3 swapped, conversion read from oparg & 3 (bit 1 is always set and ignored)." },
+  { id := "bytecode-build-template", pyFile := "Python/bytecodes.c"
+    pyFns := [op "BUILD_TEMPLATE"]
+    statement := "BUILD_TEMPLATE pushes a new Template holding the strings tuple and the interpolations tuple, in that order, unchecked; both inputs are popped."
+    source := "Python/bytecodes.c:2483-2491; _PyTemplate_Build, Objects/templateobject.c:406-418"
+    status := .proven, prop := ``BuildTemplateRules, thm := some ``buildTemplateRules_proven
+    notes := "Wrong functions rejected: the two tuples swapped, interleaving them into one args tuple, keeping the inputs." },
+  { id := "bytecode-inplace-add-unicode", pyFile := "Python/bytecodes.c"
+    pyFns := [op "BINARY_OP_INPLACE_ADD_UNICODE", op "_BINARY_OP_INPLACE_ADD_UNICODE"]
+    statement := "BINARY_OP_INPLACE_ADD_UNICODE (+ and +=), for any lawful object model: unless both operands are exact strs it is BINARY_OP on the same state; with strs and the next STORE_FAST's target not holding the left operand it is BINARY_OP too; otherwise it pushes the same left + right that BINARY_OP pushes and nulls the target local, which that STORE_FAST then overwrites."
+    source := "Python/bytecodes.c:968-1009, :1069-1070"
+    status := .proven, prop := ``InplaceAddUnicodeRules, thm := some ``inplaceAddUnicodeRules_proven
+    notes := "Scope: strs are values, so 'the target holds left' is str equality, not identity; an equal but distinct str takes the fast path here where C exits, with the same result. Conditional on Lawful (LawfulBuiltin is not proven). Wrong functions rejected: no target check (a different local would be nulled), right + left, leaving the target untouched." },
   { id := "bytecode-global-roundtrip", pyFile := "Python/bytecodes.c"
     pyFns := [op "STORE_GLOBAL"]
     statement := "STORE_GLOBAL name then LOAD_GLOBAL name pushes the stored value and nothing else, on exact-dict globals; every other name keeps its value."
@@ -70,8 +167,8 @@ def entries : List Entry := GenObj.entries ++ [
     status := .proven, prop := ``GlobalRoundTrip, thm := some ``globalRoundTrip_proven },
   { id := "bytecode-load-global", pyFile := "Python/bytecodes.c"
     pyFns := [op "LOAD_GLOBAL", op "_LOAD_GLOBAL", op "_PUSH_NULL_CONDITIONAL"]
-    statement := "LOAD_GLOBAL looks the name up in the globals then the builtins with PyMapping_GetOptionalItem (any mapping, a dict subclass from exec included) and pushes the value, with a NULL after it for the call form; when neither has the name it raises NameError with the stack unchanged, and, when no exception is being handled (the case NameErrorName states), that NameError carries the name in .name (UnboundLocalError does not); a raising lookup propagates with the stack unchanged."
-    source := "Python/bytecodes.c:2270-2289; _PyEval_LoadGlobalStackRef, Python/ceval.c:3597-3630; _PyEval_FormatExcCheckArg, Python/ceval.c:3449-3475"
+    statement := "LOAD_GLOBAL looks the name up in the globals then the builtins with PyMapping_GetOptionalItem (any mapping, a dict subclass from exec included) and pushes the value, resolved as a lazy import against the namespace that had it, with a NULL after it for the call form; when neither has the name it raises NameError with the stack unchanged, and, when no exception is being handled (the case NameErrorName states), that NameError carries the name in .name (UnboundLocalError does not); a raising lookup propagates with the stack unchanged."
+    source := "Python/bytecodes.c:2270-2289; _PyEval_LoadGlobalStackRef, Python/ceval.c:3597-3643; _PyEval_FormatExcCheckArg, Python/ceval.c:3449-3475"
     status := .proven, prop := ``LoadGlobalFull, thm := some ``loadGlobalFull_proven },
   { id := "bytecode-attr-dispatch", pyFile := "Python/bytecodes.c"
     pyFns := [op "STORE_ATTR", op "_STORE_ATTR", op "DELETE_ATTR", op "LOAD_ATTR", op "_LOAD_ATTR"]

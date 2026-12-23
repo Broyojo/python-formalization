@@ -1,0 +1,82 @@
+id: bytecode-delete-name-masks-errors
+title: "del name in a namespace that is not a plain dict: any exception from __delitem__ becomes NameError (3.15 and main)"
+priority: P4
+kind: behaviour-mismatch
+module: bytecode
+files: [Python/bytecodes.c]
+functions: ["DELETE_NAME"]
+summary: |
+  DELETE_NAME (Python/bytecodes.c:2018-2035 on 3.15.2) calls `PyObject_DelItem(LOCALS(), name)`
+  and, when that fails for any reason, calls `_PyEval_FormatExcCheckArg(NameError, ...)`, which
+  replaces the pending exception (lines 2027-2033). So a ValueError, TypeError, MemoryError or
+  KeyboardInterrupt raised by a custom locals mapping's `__delitem__` (exec with a mapping, or a
+  class body under a metaclass `__prepare__`) is lost and reported as "name 'x' is not defined",
+  even though `x` is defined. The neighbouring LOAD_NAME (`_PyEval_LoadName`) treats only KeyError
+  as missing and lets every other exception through, and `del ns['x']` (DELETE_SUBSCR) propagates
+  the ValueError too. With frozendict globals (accepted by exec in 3.15), `del x` at module level
+  reports a defined name as not defined instead of the TypeError.
+likelihood: |
+  Low. It needs a namespace that is not an exact dict whose deletion raises something other than
+  KeyError. Masking KeyboardInterrupt or MemoryError is the most plausible real-world effect.
+maybe_intended: |
+  Possibly. The code has looked like this for a long time and the comment "Can't use ERROR_IF
+  here" suggests the replacement is deliberate, for the KeyError case. Replacing every exception
+  rather than only KeyError looks unintended, given LOAD_NAME's KeyError-only rule.
+reproducer: |
+  class NS(dict):
+      def __delitem__(self, k):
+          raise ValueError('boom')
+  ns = NS(x=1)
+  try:
+      exec('del x', {}, ns)
+      r1 = 'no error'
+  except Exception as e:
+      r1 = f'{type(e).__name__}: {e}'
+  class G:
+      def __getitem__(self, k):
+          raise ValueError('boom')
+  try:
+      exec('x', {}, G())
+      r2 = 'no error'
+  except Exception as e:
+      r2 = f'{type(e).__name__}: {e}'
+  try:
+      exec('del ns["x"]', {'ns': ns})
+      r3 = 'no error'
+  except Exception as e:
+      r3 = f'{type(e).__name__}: {e}'
+  print('del x      ->', r1)
+  print('load x     ->', r2)
+  print('del ns[k]  ->', r3)
+  if r1 == "NameError: name 'x' is not defined" and r2 == 'ValueError: boom' and r3 == 'ValueError: boom' and 'x' in ns:
+      print('REPRODUCED bytecode-delete-name-masks-errors')
+expected: |
+  `del x` raises the ValueError from `__delitem__`, as `x` (LOAD_NAME) and `del ns['x']` do;
+  only a KeyError would become NameError.
+observed: |
+  python3 3.15.2 (~/pf/py315/bin/python3): del x -> NameError: name 'x' is not defined;
+  load x -> ValueError: boom; del ns[k] -> ValueError: boom. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): same output. REPRODUCED.
+promised_by: |
+  Consistency with LOAD_NAME (Python/ceval.c:3669-3707, KeyError-only via
+  PyMapping_GetOptionalItem) and with DELETE_SUBSCR; no doc sentence promises it directly.
+cause: |
+  Python/bytecodes.c:2027-2033: `if (err != 0) { _PyEval_FormatExcCheckArg(tstate,
+  PyExc_NameError, NAME_ERROR_MSG, name); ERROR_NO_POP(); }` runs for every failure of
+  PyObject_DelItem.
+possible_fix: |
+  Only replace a KeyError: `if (err != 0) { if (_PyErr_ExceptionMatches(tstate, PyExc_KeyError))
+  { _PyErr_Clear(tstate); _PyEval_FormatExcCheckArg(...); } ERROR_NO_POP(); }`, matching
+  LOAD_NAME.
+duplicates:
+  issues:
+    - {number: 138890, state: closed, relation: related, reason: "error message when deleting a builtin; not about masking"}
+    - {number: 145854, state: closed, relation: related, reason: "proposal to remove DELETE_NAME; not this behaviour"}
+  queries: ["DELETE_NAME NameError delitem", "del name NameError exception masked locals mapping",
+            "DELETE_NAME exception replaced", "del locals __delitem__ NameError KeyError", "DELETE_NAME",
+            "del statement custom locals mapping", "__delitem__ exception NameError exec",
+            "frozendict globals del"]
+  note: "No duplicate found; bugforge README has no DELETE_NAME entry."
+lean:
+  property: PyLean.Bytecode.DeleteNamePropagates
+  theorem: PyLean.Bytecode.deleteNamePropagates_refuted

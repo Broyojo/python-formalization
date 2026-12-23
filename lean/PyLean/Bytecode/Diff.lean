@@ -10,6 +10,8 @@ Differential-testing handler for `bytecode` cases (`"mod": "bytecode"`).
 * `fn = "run"`: `codes` is every code object of a compiled module (flat, nested
   code constants by index), `main` the module code. The model runs it from a fresh
   heap and reports what `print` wrote and the uncaught exception, if any.
+* `fn = "names"`: `setup`, then `exec(inner, NS_G, NS_L)` with the setup's namespaces, then
+  `post` (`runNames`).
 * `fn = "table"`: decode a raw `co_exceptiontable` and look up an offset.
 * `fn = "effect"`: `numPopped`/`numPushed` for an opcode number and an oparg.
 -/
@@ -262,6 +264,59 @@ def runProgram (j : Json) (quick : Bool) : Except String Json := do
     | .error .fuel _ => throw "fuel"
     | .error _ _ => throw "stray control flow"
 
+/-- `fn = "names"`: run the module `setup`; then `exec(inner, NS_G, NS_L)` as `PyEval_EvalCode`
+does (`Python/ceval.c:674-704`), with `NS_G` and `NS_L` from the setup's globals (`NS_G` defaults to
+those globals, `NS_L` to `NS_G`) and the builtins `NS_G['__builtins__']` (`_PyEval_BuiltinsFromGlobals`,
+any mapping, as `exec` allows), an exception from it written as a `!exc` line; then the module code
+`post` in the setup's globals. Exercises namespaces that are not exact dicts: a locals mapping that
+raises or mutates, a dict subclass as globals, a custom builtins mapping. -/
+def runNamesIn (fuel : Nat) (P : Program) (setup inner post : Nat) : RM Unit := do
+  let om := builtinOM P
+  let ctx : Ctx := { evalFrame := evalFrame P om fuel }
+  let builtins ← initBuiltins
+  let globals ← mkDict
+  dictSetStr globals "__name__" (.str "__main__")
+  dictSetStr globals "__builtins__" builtins
+  let runCode (c : Nat) (g b l : Val) : RM Val := do
+    let co ← getCodeR P c
+    let f ← alloc (.func { code := c, globals := g, builtins := b, name := co.name, qualname := co.name })
+    evalVector P om ctx f l [] []
+  let _ ← runCode setup globals builtins globals
+  let ng := (← dictGetStr globals "NS_G").getD globals
+  let nl := (← dictGetStr globals "NS_L").getD ng
+  let nb := (← (Uop.dictCheckGetStr ng "__builtins__" : RM _)).getD builtins
+  tryExc (do let _ ← runCode inner ng nb nl) fun v => do
+    let (t, m) ← describe fuel P v
+    write s!"!exc {t} {m}\n"
+  let _ ← runCode post globals builtins globals
+
+def runNames (j : Json) : Except String Json := do
+  let codes ← (← field j "codes").getArr?
+  let setup ← getNat j "setup"
+  let inner ← getNat j "inner"
+  let post ← getNat j "post"
+  let fuel := (getNat j "fuel" |>.toOption).getD 3000000
+  let parsed ← codes.mapM loadCode
+  let loadAll : RM (Array Code) := parsed.mapM fun (c, cs) => do
+    let vals ← cs.mapM (loadConst 16)
+    pure { c with consts := vals }
+  match loadAll {} with
+  | .error (.fault m) _ => throw s!"load: {m}"
+  | .error _ _ => throw "load failed"
+  | .ok cs rt =>
+    let P : Program := #[trampolineCode, initCleanupCode] ++ cs
+    let out (rt : Rt) (e : Json) : Json :=
+      Json.mkObj [("ok", Json.mkObj [("out", toJson (String.join rt.out.toList)), ("exc", e)])]
+    match runNamesIn fuel P (setup + 2) (inner + 2) (post + 2) rt with
+    | .ok _ rt => pure (out rt .null)
+    | .error (.exc v) rt =>
+      match describe fuel P v rt with
+      | .ok (t, m) rt' => pure (out rt' (Json.arr #[toJson t, toJson m]))
+      | .error _ _ => throw "cannot describe the exception"
+    | .error (.fault m) _ => throw s!"fault: {m}"
+    | .error .fuel _ => throw "fuel"
+    | .error _ _ => throw "stray control flow"
+
 /-- `fn = "frame_jump"`: `frame_lineno_set_impl` on a dumped function. -/
 def runFrameJump (j : Json) : Except String Json := do
   let code ← (← field j "code").getArr?
@@ -381,6 +436,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   | "cell_cmp" => runCell j
   | "run" => runProgram j false
   | "quick" => runProgram j true
+  | "names" => runNames j
   | "table" => do
     let t ← natArr j "table"
     let i ← getNat j "index"

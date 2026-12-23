@@ -205,7 +205,7 @@ def sliceIndex (v : Val) (dflt : Int) : RM Int :=
   | .none => pure dflt
   | .int i => pure (clamp i)
   | .bool b => pure (if b then 1 else 0)
-  | _ => typeError "slice indices must be integers or None or have an __index__ method"
+  | _ => typeError "slice indices must be integers or have an __index__ method"
 
 /-- `PySlice_Unpack` + `PySlice_AdjustIndices`: the picked positions. -/
 def sliceRange (len : Int) (s t st : Val) : RM (List Nat) := do
@@ -430,6 +430,20 @@ def getAttrImpl (o : Val) (name : String) : RM Val := do
     | .inst i =>
       if name == "__dict__" && i.dict != .null then return i.dict
       if let some v ← excAttr o name then return v
+      -- `interpolation_members` (`Objects/interpolationobject.c:120-126`) and `template_members`
+      -- (`Objects/templateobject.c:335-339`): read-only members
+      if i.cls == .cls "Interpolation" then
+        match name with
+        | "value" => return i.slots.getD 0 .null
+        | "expression" => return i.slots.getD 1 .null
+        | "conversion" => return i.slots.getD 2 .null
+        | "format_spec" => return i.slots.getD 3 .null
+        | _ => pure ()
+      if i.cls == .cls "Template" then
+        match name with
+        | "strings" => return i.slots.getD 0 .null
+        | "interpolations" => return i.slots.getD 1 .null
+        | _ => pure ()
     | .gen g =>
       let pre := match g.kind with | .coro => "cr_" | _ => "gi_"
       if name == "__name__" then return .str g.name
@@ -880,6 +894,25 @@ def asIndex (i : Val) : RM (Option Int) := do
       | .int n => pure (some n)
       | _ => pure none
 
+/-- `_PyIndex_Check(v)` (`Include/internal/pycore_abstract.h:12-16`) in this model: `int` and `bool`,
+a class with `__index__`, and a subclass instance of `int`. -/
+def hasIndexImpl (v : Val) : RM Bool := do
+  match v with
+  | .int _ | .bool _ => pure true
+  | .null | .tagged _ => pure false
+  | _ =>
+    if (← userLookup (← typeOf v) "__index__").isSome then return true
+    match ← payload v with
+    | .int _ | .bool _ => pure true
+    | _ => pure false
+
+/-- `PyNumber_AsSsize_t(v, NULL)` (`Objects/abstract.c:1468-1510`): `__index__` through `asIndex`, then
+the value clamped to `Py_ssize_t`. -/
+def asSsizeImpl (v : Val) : RM Int := do
+  match ← asIndex om ctx v with
+  | some n => pure (max PyLean.ssizeMin (min PyLean.ssizeMax n))
+  | none => typeError s!"'{← tpName v}' object cannot be interpreted as an integer"
+
 /-- A subscript that must fit `Py_ssize_t`. -/
 def indexSsize (n : Int) : RM Int :=
   if n > PyLean.ssizeMax || n < PyLean.ssizeMin then
@@ -888,6 +921,7 @@ def indexSsize (n : Int) : RM Int :=
 
 /-- `PyObject_GetItem`. -/
 def getItemImpl (c k : Val) : RM Val := do
+  let c0 := c
   let c ← if (← userLookup (← typeOf c) "__getitem__").isSome then pure c else payload c
   let badIdx (tp : String) : RM Val := do
     typeError s!"{tp} indices must be integers or slices, not {← tpName k}"
@@ -925,6 +959,10 @@ def getItemImpl (c k : Val) : RM Val := do
         if let .slice x y z ← getObj b then
           let idx ← sliceRange items.size x y z
           let vals := idx.map fun i => items.getD i .null
+          -- `tuple_subscript` (`Objects/tupleobject.c:927-931`): an exact tuple sliced whole, step 1, is
+          -- itself
+          if !isList && c0 == c && idx == List.range items.size && (← sliceIndex z 1) == 1 then
+            return c
           return ← if isList then mkList vals else mkTuple vals
       match ← asIndex om ctx k with
       | some n =>
@@ -937,14 +975,26 @@ def getItemImpl (c k : Val) : RM Val := do
     | .dict _ =>
       match ← dictGet om ctx c k with
       | some v => pure v
-      | none => raiseVal (← newExc (.cls "KeyError") [k])
+      | none =>
+        -- `dict_subscript` (`Objects/dictobject.c:3766-3778`): a dict subclass's `__missing__`, looked up
+        -- on the type, answers a missing key
+        if c0 != c then
+          if let some v ← callDunder om ctx c0 "__missing__" [k] then return v
+        raiseVal (← newExc (.cls "KeyError") [k])
     | .range start _ step len =>
       if let .ref b := k then
         if let .slice x y z ← getObj b then
-          let st ← sliceIndex z 1
+          -- `_PySlice_GetLongIndices` (`Objects/sliceobject.c:399-490`): `evaluate_slice_index`
+          -- (`:378-390`) has its own message
+          let msg := "slice indices must be integers or None or have an __index__ method"
+          let idx (v : Val) (d : Int) : RM Int := do
+            match v with
+            | .none | .int _ | .bool _ => sliceIndex v d
+            | _ => typeError msg
+          let st ← idx z 1
           if st == 0 then valueError "slice step cannot be zero"
-          let lo ← sliceIndex x (if st < 0 then PyLean.ssizeMax else 0)
-          let hi ← sliceIndex y (if st < 0 then PyLean.ssizeMin else PyLean.ssizeMax)
+          let lo ← idx x (if st < 0 then PyLean.ssizeMax else 0)
+          let hi ← idx y (if st < 0 then PyLean.ssizeMin else PyLean.ssizeMax)
           let (b0, b1, n) := adjustIndices len lo hi st
           return ← alloc (.range (start + b0 * step) (start + b1 * step) (step * st) n)
       match ← asIndex om ctx k with
@@ -1000,7 +1050,13 @@ def setItemImpl (c k v : Val) : RM Unit := do
     | _ =>
       match ← callDunder om ctx c "__setitem__" [k, v] with
       | some _ => pure ()
-      | none => typeError s!"'{← tpName c}' object does not support item assignment"
+      | none =>
+        -- a dict subclass without `__setitem__` inherits `dict_ass_sub` on its storage
+        let p ← payload c
+        if p != c then
+          if let .ref pa := p then
+            if let .dict _ ← getObj pa then return ← dictSet om ctx p k v
+        typeError s!"'{← tpName c}' object does not support item assignment"
   | _ => typeError s!"'{← tpName c}' object does not support item assignment"
 
 /-- `PyObject_DelItem`. -/
@@ -1031,7 +1087,17 @@ def delItemImpl (c k : Val) : RM Unit := do
     | _ =>
       match ← callDunder om ctx c "__delitem__" [k] with
       | some _ => pure ()
-      | none => typeError s!"'{← tpName c}' object doesn't support item deletion"
+      | none =>
+        -- a dict subclass without `__delitem__` inherits `dict_ass_sub` on its storage
+        let p ← payload c
+        if p != c then
+          if let .ref pa := p then
+            if let .dict d ← getObj pa then
+              let h ← hashFor om ctx "dict key" k
+              match ← dictFind (eqBool om ctx k) d h with
+              | some i => return ← dictRemoveAt p d i
+              | none => return ← raiseVal (← newExc (.cls "KeyError") [k])
+        typeError s!"'{← tpName c}' object doesn't support item deletion"
   | _ => typeError s!"'{← tpName c}' object doesn't support item deletion"
 
 /-- `PyObject_GetIter`. -/

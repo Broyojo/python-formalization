@@ -2367,7 +2367,7 @@ def mkOM (P : Program) : Nat → ObjModel
       getANext := fun _ _ => bad, getAwaitable := fun _ _ _ => bad, dictUpdate := fun _ _ _ => bad
       dictMerge := fun _ _ _ => bad, listExtend := fun _ _ _ => bad, setUpdate := fun _ _ _ => bad
       intrinsic1 := fun _ _ _ _ => bad, intrinsic2 := fun _ _ _ _ _ => bad
-      buildInterpolation := fun _ _ _ _ _ => bad, buildTemplate := fun _ _ _ => bad }
+      hasIndex := fun _ => bad, asSsize := fun _ _ => bad, lazyReify := fun _ _ _ _ => bad }
   | n + 1 =>
     let om := mkOM P n
     { isTrue := fun ctx v => isTrueImpl om ctx v
@@ -2443,8 +2443,9 @@ def mkOM (P : Program) : Nat → ObjModel
           setAdd om ctx s v
       intrinsic1 := fun ctx f n v => intrinsic1Impl P om ctx f n v
       intrinsic2 := fun _ f n a b => intrinsic2Impl f n a b
-      buildInterpolation := fun _ _ _ _ _ => fault "template strings not modelled"
-      buildTemplate := fun _ _ _ => fault "template strings not modelled" }
+      hasIndex := fun v => hasIndexImpl v
+      asSsize := fun ctx v => asSsizeImpl om ctx v
+      lazyReify := fun _ _ _ _ => fault "lazy imports are not modelled" }
 
 /-- The model used by the difftest. -/
 def builtinOM (P : Program) : ObjModel := mkOM P 24

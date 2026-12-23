@@ -150,9 +150,17 @@ structure ObjModel where
   entry for `CALL_INTRINSIC_1`. -/
   intrinsic1 : Ctx → Frame → Nat → Val → RM Val
   intrinsic2 : Ctx → Frame → Nat → Val → Val → RM Val
-  /-- `_PyInterpolation_Build`, `_PyTemplate_Build`. -/
-  buildInterpolation : Ctx → Val → Val → Nat → Val → RM Val
-  buildTemplate : Ctx → Val → Val → RM Val
+  /-- `_PyIndex_Check(v)` (`Include/internal/pycore_abstract.h:12-16`): the type of `v` has an
+  `nb_index` slot (an `int`, a `bool`, a class with `__index__`). Reads the type only. -/
+  hasIndex : Val → RM Bool
+  /-- `PyNumber_AsSsize_t(v, NULL)` (`Objects/abstract.c:1468-1510`): `_PyNumber_Index(v)` (which
+  calls `__index__`, an arbitrary fallible callback, and checks its result), then that value
+  clamped to `Py_ssize_t`. -/
+  asSsize : Ctx → Val → RM Int
+  /-- `_PyLazyImport_Reify(tstate, placeholder, name, namespace)` (`Objects/lazyimportobject.c:669-714`):
+  imports the module a lazy-import placeholder stands for and, where it can, replaces the binding
+  of `name` in `namespace`; arbitrary Python code, fallible. -/
+  lazyReify : Ctx → Val → String → Val → RM Val
 
 /-- `METH_NOARGS`, `METH_O`, `METH_FASTCALL`, `METH_KEYWORDS`, `Include/methodobject.h:96-117`. -/
 def methNoArgs : Nat := 0x0004
