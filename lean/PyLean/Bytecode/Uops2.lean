@@ -171,20 +171,20 @@ def BUILD_SET (e : Env) : M Unit := stk e.oparg 1 fun vs => do
   let s ← (alloc (.set false #[]) : RM Val)
   (setAddAll e s vs : RM Unit)
   pure [s]
-/-- `_PyDict_FromItems` (`Objects/dictobject.c`) over `keys = values`, `values = values + 1`, both
-with stride 2: `setitem_lock_held(dict, key, value)` pair by pair from the bottom up, stopping at
-the first failure. -/
+/-- The insert loop of `_PyDict_FromItems` (`Objects/dictobject.c:2362-2374`) over `keys = values`,
+`values = values + 1`, both with stride 2: `setitem_lock_held(dict, key, value)` (`:2819-2825`) pair
+by pair from the bottom up, stopping at the first failure (`:2368-2371`). -/
 def dictFromItems (e : Env) : List Val → Val → RM Unit
   | k :: v :: rest, d => do dictSet e.om e.ctx d k v; dictFromItems e rest d
   | _, _ => pure ()
 /-- The keys of `_PyDict_FromItems`'s pairs (`keys` with stride 2) are all exact str: the unicode
-flag of `Objects/dictobject.c:2346-2354`. -/
+flag of `Objects/dictobject.c:2346-2355`. -/
 def pairKeysStr : List Val → Bool
   | k :: _ :: rest => isExactStr k && pairKeysStr rest
   | _ => true
-/-- `:2575-2581`: `_Py_BuildMap_StackRefSteal` (`Python/ceval.c:955-981`), `_PyDict_FromItems` of
-the `oparg` pairs (`Objects/dictobject.c:2341-2374`): `dict_new_presized(length, unicode)`
-(`:2356`, `presizedDict`), then the pairs inserted. -/
+/-- `:2575-2581`: `_Py_BuildMap_StackRefSteal` (`Python/ceval.c:954-981`), `_PyDict_FromItems` of
+the `oparg` pairs (`Objects/dictobject.c:2341-2377`): `dict_new_presized(length, unicode)`
+(`:2357`, `presizedDict`), then the pairs inserted. -/
 def BUILD_MAP (e : Env) : M Unit := stk (e.oparg * 2) 1 fun vs => do
   let ver ← (freshVersion : RM Nat)
   let d ← (alloc (.dict (presizedDict e.oparg (pairKeysStr vs) ver)) : RM Val)
@@ -298,7 +298,7 @@ def DICT_MERGE (e : Env) : M Unit := stkK (e.oparg + 4) (e.oparg + 3) fun ins =>
   match ← r with
   | none => pure rest
   | some k => (formatKwargsError e callable upd (some k) .null : RM _)
-/-- `:2656-2666`. A failed `_PyDict_SetItem_Take2` pops `key` and `value` only (`pop_2_error`,
+/-- `:2656-2667`. A failed `_PyDict_SetItem_Take2` pops `key` and `value` only (`pop_2_error`,
 `generated_cases.c.h:10292-10293`): the dict and the items below it stay for the comprehension's
 cleanup handler (`Python/codegen.c:4946-4950`). -/
 def MAP_ADD (e : Env) : M Unit := stkE (e.oparg + 2) e.oparg 2 fun ins => do

@@ -3,7 +3,7 @@ import PyLean.Bytecode.SpecUnpack
 /-!
 The container builders and updaters of `Python/bytecodes.c`: `SET_ADD` (`:1380-1392`),
 `LIST_EXTEND` (`:2511-2533`), `SET_UPDATE` (`:2535-2545`), `DICT_UPDATE` (`:2610-2636`),
-`DICT_MERGE` (`:2638-2654`) and `MAP_ADD` (`:2656-2666`), for every object model.
+`DICT_MERGE` (`:2638-2654`) and `MAP_ADD` (`:2656-2667`), for every object model.
 
 The container is `oparg` values below the top (`unused[oparg-1]` between them), so each statement
 takes the stack as `top :: mid ++ [container] ++ below` with `mid.length + 1 = oparg`. What is pinned:
@@ -196,7 +196,7 @@ stays (`ERROR_NO_POP`) and `_PyEval_FormatKwargsError` (`Python/ceval.c:3414-344
 error: a duplicate key `k` gives `TypeError("F got multiple values for keyword argument 'K'")` with
 `F` the `_PyObject_FunctionStr` of the callable, or `"function"` when that fails, and `K` the
 `str()` of the key; when that `str()` raises, `PyUnicode_FromFormatV` returns `NULL` and
-`_PyErr_FormatV` (`Python/errors.c:1219-1233`, which cleared any `functionStr` error first) sets
+`_PyErr_FormatV` (`Python/errors.c:1219-1234`, which cleared any `functionStr` error first) sets
 nothing, so its exception is the one raised; with no
 duplicate, an `AttributeError` becomes `TypeError("Value after ** must
 be a mapping, not T")` only when `update` has no `keys`, is restored as it was when it has, and is
@@ -337,7 +337,7 @@ theorem functionStrRules_proven : FunctionStrRules := by
 
 /-! ## `SET_ADD`, `MAP_ADD` -/
 
-/-- `SET_ADD oparg` (`:1380-1392`) and `MAP_ADD oparg` (`:2656-2666`). `SET_ADD` first checks the
+/-- `SET_ADD oparg` (`:1380-1392`) and `MAP_ADD oparg` (`:2656-2667`). `SET_ADD` first checks the
 target, since 3.15 (gh-154902, user code can rebind `__conditional_annotations__`): anything but an
 exact set raises `TypeError("'T' object is not a set")` (`%T`) without touching the value; on an
 exact set it adds the value (`_PySet_AddTakeRef`) and pops it. `MAP_ADD` stores `dict[key] = value`

@@ -1206,6 +1206,12 @@ PROBE_PRE = (
     "def put(d, k, v):\n    d[k] = v\n    return 'ok'\n"
     "def readd(d, k, v):\n    del d[k]\n    d[k] = v\n"
     "def grow(d, n):\n    for i in range(100, 100 + n):\n        d[i] = i\n"
+    "def popk(d, k, *a):\n    return d.pop(k, *a)\n"
+    "class ZC:\n"
+    "    def __init__(self, d, h):\n        self.d, self.h = d, h\n"
+    "    def __hash__(self):\n        LOG.append('hash-clear')\n        self.d.clear()\n        return self.h\n"
+    "    def __eq__(self, o):\n        LOG.append('ZC==')\n        return True\n"
+    "    def __repr__(self):\n        return 'ZC'\n"
     "def show(f, *a):\n"
     "    LOG.clear()\n"
     "    try:\n        r = f(*a)\n    except Exception as e:\n        r = type(e).__name__ + ': ' + str(e)\n"
@@ -1271,13 +1277,22 @@ def p_dictprobe(r):
                 out.append(f"K[{j}].act = lambda: {act}")
         x = r.choice([f"Q('X', {r.choice(pool)}, {r.choice(PROBE_EQS)})", f"K[{r.randrange(n)}]",
                       str(r.choice(pool)), f"Q('X', {r.choice(PROBE_HASHES)})"])
-        q = r.choice(["has", "look", "put"] if not frozen else ["has", "look"])
-        if q == "has":
+        q = r.choice(["has", "look", "put", "pop"] if not frozen else ["has", "look"])
+        if q == "pop":
+            # dict.pop: pop_lock_held answers for an empty dict before hashing, so an unhashable key
+            # with or without a default; a key whose __hash__ empties the dict (the second check)
+            x = r.choice([x, x, "[]", "{}", f"ZC(d, {r.choice(pool)})"])
+            dflt = r.choice(["", ", 'dflt'"])
+            out.append(f"show(popk, d, {x}{dflt})")
+        elif q == "has":
             out.append(f"show(has, {x}, d)")
         elif q == "look":
             out.append(f"show(look, d, {x})")
         else:
             out.append(f"show(put, d, {x}, 'v')")
+    if not frozen and r.random() < 0.3:
+        out.append(r.choice(["d.clear()", "d = {}", "d = dict()"]))
+        out.append(f"show(popk, d, {r.choice(['[]', '{}', 'set()', 'Q(9, 0)'])}{r.choice(['', ', 1'])})")
     out.append("print('end')" if frozen else "print(list(d.items()), len(d))")
     return "\n".join(out)
 

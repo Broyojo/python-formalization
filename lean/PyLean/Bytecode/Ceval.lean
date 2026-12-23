@@ -51,7 +51,7 @@ def putDict (v : Val) (d : DictObj) : RM Unit :=
 of `2 ^ dk_log2_size` slots walked by the perturbed probe sequence, `DKIX_DUMMY` left by a deletion,
 `dk_usable`, `insertion_resize` with `GROWTH_RATE`, and the unicode/general kind. -/
 
-/-- `(size_t)hash`: the hash as an unsigned 64-bit word (`size_t perturb = hash`, `:1086`). -/
+/-- `(size_t)hash`: the hash as an unsigned 64-bit word (`size_t perturb = hash`, `:1087`). -/
 def sizeT (h : Int) : Nat := (h % 18446744073709551616).toNat
 
 /-- `PERTURB_SHIFT` (`:329`). -/
@@ -108,7 +108,7 @@ def buildIndices (mask fuel : Nat) (ixs : Array DictIx) : List DictEntry → Arr
       (ixs.setIfInBounds (probeFind (· == .empty) ixs mask fuel (u &&& mask) u) (.entry e.stamp)) es
 
 /-- `dictresize(mp, log2_newsize, unicode)` (`:2156-2305`) of a combined table: a new keys object
-(`new_keys_object`, `:2181`, identity `ident`) of `2 ^ log2New` empty slots, general unless both
+(`new_keys_object`, `:2184`, identity `ident`) of `2 ^ log2New` empty slots, general unless both
 `unicode` and the old table are unicode (`:2173-2175`), the live entries copied in order and indexed
 again (`build_indices_*`), `dk_usable = USABLE_FRACTION(size) - ma_used`. The `log2_newsize >= 64`
 `MemoryError` (`:2164-2167`) needs `ma_used * 3 > 2^63`, more entries than a 64-bit address space
@@ -119,14 +119,14 @@ def DictObj.resize (d : DictObj) (log2New : Nat) (unicode : Bool) (ident : Nat) 
            indices := buildIndices (size - 1) (size + 64) (Array.replicate size .empty) d.entries.toList,
            usable := usableFraction size - d.entries.size }
 
-/-- `insertion_resize(mp, unicode)` (`:1862-1866`):
+/-- `insertion_resize(mp, unicode)` (`:1862-1865`):
 `dictresize(mp, calculate_log2_keysize(GROWTH_RATE(mp)), unicode)`, `GROWTH_RATE(d) = d->ma_used*3`
 (`:628`). -/
 def DictObj.insertionResize (d : DictObj) (unicode : Bool) (ident : Nat) : DictObj :=
   d.resize (calculateLog2Keysize (d.entries.size * 3)) unicode ident
 
 /-- `insert_combined_dict(mp, hash, key, value)` (`:1868-1909`) after a lookup that found nothing,
-then `ma_used + 1` (`insertdict`, `:2031-2034`): a non-str key in a unicode table first converts it
+then `ma_used + 1` (`insertdict`, `STORE_USED`, `:2036`): a non-str key in a unicode table first converts it
 to a general one by `insertion_resize(mp, 0)` (`:1873-1877`, also the `Py_EMPTY_KEYS` left by a
 comparison that cleared the dict, gh-140551); with `dk_usable <= 0`, `insertion_resize(mp, 1)`
 (`:1879-1884`); then `find_empty_slot` (`:1889`; on the GIL build `is_unusable_slot` is `ix >= 0`,
@@ -163,7 +163,7 @@ def DictObj.insertToEmpty (d : DictObj) (h : Int) (k v : Val) (ver : Nat) : Dict
            usable := usableFraction 8 - 1 }
 
 /-- `delitem_common(mp, hash, ix, old_value)` (`:2883-2923`) on a combined table, for the entry at
-position `i`: `lookdict_index(mp->ma_keys, hash, ix)` finds its index slot (`:2891`), which becomes
+position `i`: `lookdict_index(mp->ma_keys, hash, ix)` finds its index slot (`:2890`), which becomes
 `DKIX_DUMMY` (`:2904`); the entry's key and value are cleared (`:2905-2916`, in the model it leaves
 the array); `dk_usable` is not given back. -/
 def DictObj.removeAt (d : DictObj) (i : Nat) (ver : Nat) : DictObj :=
@@ -308,9 +308,9 @@ def mkDict : RM Val := do
   alloc (.dict { version := ver })
 
 /-- The dict `dict_new_presized(minused, unicode)` (`Objects/dictobject.c:2307-2333`) makes: for
-`minused <= USABLE_FRACTION(PyDict_MINSIZE)` `PyDict_New()` (`:2314-2316`, `Py_EMPTY_KEYS`), else a
-new empty table of `2 ^ estimate_log2_keysize(minused)` slots, at most `2 ^ 17` (`:2321-2326`),
-unicode as asked (`new_keys_object(log2_newsize, unicode)`, `:2328`). -/
+`minused <= USABLE_FRACTION(PyDict_MINSIZE)` `PyDict_New()` (`:2315-2317`, `Py_EMPTY_KEYS`), else a
+new empty table of `2 ^ estimate_log2_keysize(minused)` slots, at most `2 ^ 17` (`:2322-2327`),
+unicode as asked (`new_keys_object(log2_newsize, unicode)`, `:2329`). -/
 def presizedDict (minused : Nat) (unicode : Bool) (ver : Nat) : DictObj :=
   if minused ≤ usableFraction 8 then { version := ver }
   else

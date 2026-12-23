@@ -1169,23 +1169,35 @@ def callMethod (tp name : String) (self0 : Val) (args : List Val) (kw : List Str
     | .ref a => alloc (.dictView a (match name with | "keys" => 0 | "values" => 1 | _ => 2))
     | _ => fault "self"
   | "dict", "pop" =>
+    -- `dict_pop_impl` -> `dict_pop_default` (`Objects/dictobject.c:4945-4950`, `:3342-3354`):
+    -- `PyDict_Pop(dict, key, &result) == 0` gives the default when there is one, else
+    -- `KeyError(key)` (`_PyErr_SetKeyError`, `:3346-3351`); an error or a found value is the result.
     match self, args with
     | .ref a, k :: rest =>
+      let absent : RM Val :=
+        match rest with
+        | r :: _ => pure r
+        | [] => do raiseVal (← newExc (.cls "KeyError") [k])
       match ← getObj a with
-      | .dict _ =>
-        let h ← hashFor om ctx "dict key" k
-        -- `_PyDict_Pop_KnownHash`: `_Py_dict_lookup` (`compare_generic`, the stored key compared
-        -- first), then `delitem_common` on the dict as the lookup left it
-        match ← dictFindLive (getDict self) (fun sk => eqBool om ctx sk k) k h dictRestartFuel with
-        | some i =>
-          let d ← getDict self
-          let v := d.entries[i]?.map (·.value)
-          dictRemoveAt self d i
-          pure (v.getD .null)
-        | none =>
-          match rest with
-          | r :: _ => pure r
-          | [] => raiseVal (← newExc (.cls "KeyError") [k])
+      | .dict d0 =>
+        -- `pop_lock_held` (`:3277-3311`): an empty dict (`ma_used == 0`) answers 0 before the key
+        -- is hashed (`:3295-3300`), so an unhashable key is not an error there
+        if d0.entries.size == 0 then absent
+        else
+          let h ← hashFor om ctx "dict key" k
+          -- `_PyDict_Pop_KnownHash` (`:3234-3275`): `ma_used == 0` again, after `hash()` ran
+          -- (`:3240-3245`); then `_Py_dict_lookup` (`:3248`, `compare_generic`, the stored key
+          -- compared first), whose error is the result (`:3249-3254`), and `delitem_common` on the
+          -- dict as the lookup left it (`:3265`)
+          if (← getDict self).entries.size == 0 then absent
+          else
+            match ← dictFindLive (getDict self) (fun sk => eqBool om ctx sk k) k h dictRestartFuel with
+            | some i =>
+              let d ← getDict self
+              let v := d.entries[i]?.map (·.value)
+              dictRemoveAt self d i
+              pure (v.getD .null)
+            | none => absent
       | _ => fault "self"
     | _, _ => typeError "pop expected at least 1 argument, got 0"
   | "dict", "setdefault" =>
