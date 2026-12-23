@@ -237,15 +237,15 @@ def writeFirst (v : Str) (tp : Option Ty) (src : Src) : RObj :=
 
 /-- `PyUnicode_MAX_CHAR_VALUE` of a canonical string (Include/cpython/unicodeobject.h), which is
 also what `find_max_char` returns for a range (Objects/stringlib/find_max_char.h:21-44 for one-byte
-data, :60-128 for two- and four-byte data, which stop at the first character past their mask
+data, :60-123 for two- and four-byte data, which stop at the first character past their mask
 limit): 127, 255, 65535 or 1114111 by the widest character. -/
 def charBound (s : Str) : Nat :=
   if s.all (· < 128) then 127 else if s.all (· < 256) then 255
   else if s.all (· < 65536) then 65535 else 1114111
 
-/-- `_PyUnicode_FindMaxChar(value, 0, len)`, unicodeobject.c:2354-2385: `PyUnicode_MAX_CHAR_VALUE`
+/-- `_PyUnicode_FindMaxChar(value, 0, len)`, unicodeobject.c:2354-2386: `PyUnicode_MAX_CHAR_VALUE`
 for the whole string (:2363-2364), 127 for an empty range (:2366-2367) or an ASCII string
-(:2369-2370), else `find_max_char` of the range (:2371-2384). -/
+(:2369-2370), else `find_max_char` of the range (:2372-2385). -/
 def findMaxChar (value : Str) (len : Nat) : Nat :=
   if len = value.length then charBound value
   else if len = 0 then 127
@@ -347,16 +347,16 @@ answer to the writer's buffer (`prepareFresh`). -/
 def unicodeFormatImpl (refuse : Bool) (selfTy : Option Ty) (strObj : Py RObj) (value spec : Str) :
     Py RObj :=
   let tpName := (selfTy.map (·.tpName)).getD "str"
-  if spec.isEmpty then                                          -- :1801-1806
+  if spec.isEmpty then                                          -- :1803-1808
     if selfTy.isNone then .ok (writeFirst value Option.none .arg)
     else
       match strObj with
       | .error e => .error e
       | .ok r => .ok (writeFirst r.val r.tp r.src)
   else do
-    let f ← parseFormatSpec tpName spec 115 60                 -- :1809-1811
-    if f.type == 115 then formatStringW refuse selfTy value f   -- :1814-1817
-    else .error (unknownPresentationType f.type tpName)         -- :1818-1822
+    let f ← parseFormatSpec tpName spec 115 60                 -- :1811-1813
+    if f.type == 115 then formatStringW refuse selfTy value f   -- :1816-1819
+    else .error (unknownPresentationType f.type tpName)         -- :1820-1823
 
 /-- The identity of a formatted result, as `str` promises it: the empty singleton for no text, the
 shared one-character string `chr(c)` for a single character below U+0100, otherwise a new exact

@@ -57,12 +57,16 @@ fn:
              pyobject_vectorcall(str.__new__, (str, ...)) (tp_new_wrapper) and str(*args, **d)
              for a dict d of at most five distinct names (CALL_FUNCTION_EX): every Python-level
              callback logs (method, self, other) and does what its mode says (__hash__: the str
-             hash, a constant (-1 included), RuntimeError, TypeError; __eq__: str's answer,
+             hash, a constant (-1 included), RuntimeError, TypeError, or stateful: its k-th call
+             on the object returns the k-th of 2-3 values, str hashes of the text or a keyword
+             plus 0, 8, 16, 64 (same slot) or 1 (another slot); __eq__: str's answer,
              NotImplemented, True, False, RuntimeError, a result whose __bool__ raises, an answer
              that alternates with the call count; __str__: a str, a non-str, RuntimeError), and
              any callback raises RuntimeError('at') when it is call number failAt; names include
              the keywords, near misses (suggestions), unknown words, surrogates, the same object
-             twice, and texts with equal hashes; the result (or exception) and the whole call log
+             twice (also in d, kept apart by build-time hashes, and in 15% of the cases one
+             object several times whose stateful __hash__ lands again in its first slot:
+             compare_generic finds it by identity), and texts with equal hashes; the result (or exception) and the whole call log
              are compared
   ctor_fmt also sends widths of 9223372036854775767 .. 2**63-1 (PyUnicode_New refuses them for
              every kind before allocating: MemoryError) and above (ValueError 'Too many decimal
@@ -618,6 +622,8 @@ def kw_class(spec, base_cls):
     if h:
         def __hash__(self):
             b = BEH.get(id(self))
+            if not STATE["armed"]:
+                return BUILDH[id(self)].pop(0) if BUILDH.get(id(self)) else str.__hash__(self)
             if not note(["h", OBJIDX[id(self)]]) or b is None:
                 return str.__hash__(self)
             m = b["hash"]
@@ -625,12 +631,18 @@ def kw_class(spec, base_cls):
                 return str.__hash__(self)
             if m[0] == "const":
                 return m[1]
+            if m[0] == "seq":
+                # stateful: the k-th call on this object (counted in the log) returns m[1][k]
+                k = LOG[:-1].count(["h", OBJIDX[id(self)]])
+                return m[1][min(k, len(m[1]) - 1)]
             if m[0] == "type":
                 raise TypeError("t")
             raise RuntimeError("h")
         ns["__hash__"] = __hash__
     if c:
         def __eq__(self, other):
+            if not STATE["armed"]:
+                return str.__eq__(self, other)
             b = BEH.get(id(self))
             oth = ["n", OBJIDX[id(other)]] if id(other) in OBJIDX else ["l", [ord(ch) for ch in other]]
             if not note(["c", OBJIDX[id(self)], oth]) or b is None:
@@ -675,6 +687,7 @@ class BadBool:
 
 BEH = {}
 OBJIDX = {}
+BUILDH = {}  # dict path: the hashes the object gives while d is built (unarmed)
 
 
 def kw_cls_json(cls):
@@ -684,33 +697,65 @@ def kw_cls_json(cls):
             "str": cls.__str__ is not str.__str__}
 
 
+def seq_hash(rng, t):
+    """A stateful __hash__: 2 or 3 answers, each the str hash of the name's text, of a keyword or
+    of the empty string plus an offset (8, 16, 64: the same slot of an 8-, 16- or 64-slot table; 1:
+    another slot), or a constant."""
+    out = []
+    for _ in range(rng.choice([2, 2, 3])):
+        r = rng.random()
+        if r < 0.15:
+            out.append(rng.choice([7, -1, 0]))
+            continue
+        base = t if r < 0.7 else rng.choice(["object", "encoding", "errors", ""])
+        v = hash(base) + rng.choice([0, 0, 8, 8, 16, 64, 1, -8])
+        if not -2**63 <= v < 2**63:
+            v = hash(base)
+        out.append(v)
+    return ["seq", out]
+
+
 def gen_kw(rng):
     path = rng.choice(["vec", "vec", "new", "dict"])
     c0 = ("C0", rng.random() < 0.7, rng.random() < 0.7, rng.random() < 0.3)
     c1 = ("C1", rng.random() < 0.4, rng.random() < 0.4, rng.random() < 0.3)
     c1_base = rng.choice(["str", "C0"])
     n = rng.choice([1, 1, 1, 2, 2, 3, 4, 6])
+    ident = rng.random() < 0.15
+    if ident:
+        # the same object twice (or more) with a stateful __hash__ whose later answers collide
+        # in slot with the first (compare_generic: identity before the stored hash)
+        c0 = ("C0", True, c0[2], c0[3])
+        n = max(n, 2)
     if path == "dict":
         n = min(n, 5)
     names = []
     for i in range(n):
-        if i > 0 and path != "dict" and rng.random() < 0.08:
-            names.append({"dup": rng.randrange(i)})
-            continue
+        if i > 0 and (ident or rng.random() < 0.15):
+            if ident and rng.random() < 0.8:
+                names.append({"dup": 0})
+                continue
+            if not ident:
+                names.append({"dup": rng.randrange(i)})
+                continue
         if rng.random() < 0.7:
             t = rng.choice(KWNAMES[:3]) if rng.random() < 0.6 else rng.choice(KWNAMES)
         else:
             t = "".join(chr(rng.choice([97, 98, 0xE9, 0x20AC])) for _ in range(rng.randint(0, 3)))
         k = rng.choice(["exact", "C0", "C0", "C1"])
-        beh = {"hash": rng.choice(HMODES), "eq": rng.choice(EMODES),
+        hm = rng.choice(HMODES) if rng.random() < 0.75 else seq_hash(rng, t)
+        if ident and i == 0:
+            k = "C0"
+            hm = ["seq", [hash(t), hash(t) + rng.choice([8, 8, 16, 64, 1, 0])]]
+        beh = {"hash": hm, "eq": rng.choice(EMODES),
                "str": rng.choice([["ret", [111, 98, 106]], ["ret", [0xE9]], ["nonstr"], ["raise"]])}
         names.append({"k": k, "t": [ord(ch) for ch in t], "beh": beh})
     if path == "dict":
-        texts = [tuple(x["t"]) for x in names]
+        texts = [tuple(x["t"]) for x in names if "dup" not in x]
         if len(set(texts)) != len(texts):
             return None
         for x in names:
-            if x["beh"]["hash"][0] != "text":
+            if "dup" not in x and x["beh"]["hash"][0] not in ("text", "seq"):
                 x["beh"]["hash"] = ["text"]
     nargs = rng.choice([0, 0, 0, 1, 1, 2, 3])
     args = [gen_obj(rng, "x" if i == 0 else "enc") for i in range(nargs)]
@@ -718,8 +763,38 @@ def gen_kw(rng):
     for x in names:
         vals.append(gen_obj(rng, "enc" if rng.random() < 0.6 else "x"))
     fail = rng.choice([-1, -1, -1, 0, 1, 2, 3])
-    return {"path": path, "c0": c0, "c1": c1, "c1_base": c1_base, "names": names,
-            "py_args": args, "py_vals": vals, "fail": fail}
+    c = {"path": path, "c0": c0, "c1": c1, "c1_base": c1_base, "names": names,
+         "py_args": args, "py_vals": vals, "fail": fail}
+    if path == "dict" and any("dup" in x for x in names):
+        # d must hold every entry, the same object several times: only an object whose class
+        # defines __hash__ can, given build-time hashes that keep its copies apart
+        objs, _, _ = kw_build(c)
+        if any(type(objs[x["dup"]]).__hash__ is str.__hash__ for x in names if "dup" in x):
+            return None
+        if len(kw_dict(c, objs, [None] * len(objs))) != len(objs):
+            return None
+    return c
+
+
+def kw_dict(c, objs, vals):
+    """The dict d of the dict path, built unarmed; an object given several times hashes to its str
+    hash plus 1, 2, ... for its later copies, so each copy goes into a new entry (checked)."""
+    STATE["armed"] = False
+    BUILDH.clear()
+    seen = {}
+    for o in objs:
+        seen[id(o)] = seen.get(id(o), 0) + 1
+    for o in objs:
+        if seen[id(o)] > 1 and type(o).__hash__ is not str.__hash__:
+            BUILDH[id(o)] = [str.__hash__(o) + j for j in range(seen[id(o)])]
+    d = {}
+    try:
+        for o, v in zip(objs, vals):
+            d[o] = v
+    finally:
+        BUILDH.clear()
+        STATE["armed"] = True
+    return d
 
 
 def kw_build(c):
@@ -758,7 +833,8 @@ def kw_lean(c):
         behs.append(src["beh"])
     texts = {tuple(n["s"]) for n in names} | {tuple(map(ord, k)) for k in ("object", "encoding", "errors")}
     hashes = [[list(t), hash("".join(map(chr, t)))] for t in texts]
-    kw = [{"name": nm, "val": lean_obj(v)} for nm, v in zip(names, c["py_vals"])]
+    kw = [{"name": nm, "val": lean_obj(v), "canon": first[id(o)]}
+          for nm, v, o in zip(names, c["py_vals"], objs)]
     return {"args": [lean_obj(o) for o in c["py_args"]], "kw": kw, "beh": behs, "hashes": hashes,
             "failAt": c["fail"]}
 
@@ -799,11 +875,7 @@ def run_kw(c):
     STATE["fail"] = c["fail"]
     d = None
     if c["path"] == "dict":
-        STATE["armed"] = False
-        d = {}
-        for o, v in zip(objs, vals):
-            d[o] = v
-        STATE["armed"] = True
+        d = kw_dict(c, objs, vals)
     try:
         if c["path"] == "vec":
             r = _testcapi.pyobject_vectorcall(str, tuple(args) + tuple(vals), tuple(objs))

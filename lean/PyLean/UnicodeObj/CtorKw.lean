@@ -14,7 +14,7 @@ keywords `object`, `encoding`, `errors` (`_PyArg_UnpackKeywords`, Python/getargs
 the same wrapper; `tpNewWrapperStr` mirrors it for the twin.
 
 Keyword names. A name is an exact `str` or an instance of a `str` subclass (`_PyStack_UnpackDict`
-only requires `Py_TPFLAGS_UNICODE_SUBCLASS`, call.c:1059-1076, so `str(**{S('object'): b'x'})`
+only requires `Py_TPFLAGS_UNICODE_SUBCLASS`, call.c:1059-1077, so `str(**{S('object'): b'x'})`
 gets here with an `S` name). A subclass instance carries its class (`KCls`: names, the `str`
 subclasses of its MRO, and which of `tp_hash`, `tp_richcompare`, `tp_str` are Python-level slots)
 and an object id. Every Python-level slot call is an event of the history (`Ev`), and its outcome is
@@ -23,10 +23,10 @@ test of what it returns) or `__str__` that raises, returns anything, keeps state
 `str()` is covered. The dicts these functions build are not reachable from Python code (only
 through `gc.get_referrers`, outside the project's heap scope), so a callback cannot mutate them and
 the "dict was mutated, restart" branches of the lookup (dictobject.c:1142-1148, :1198-1204) are not
-taken. The values are only stored until the conversions at the end, so each value is described as
+taken (`recheck` mirrors them; they always pass). The values are only stored until the conversions at the end, so each value is described as
 it is when `unicode_new` reads it.
 
-Scope: the recursion guard of `PyObject_RichCompare` (object.c:1110-1112), `PyErr_CheckSignals`,
+Scope: the recursion guard of `PyObject_RichCompare` (object.c:1111-1113), `PyErr_CheckSignals`,
 and allocation failures while an exception message is formatted are not modelled; classes are
 modelled by identity (`KCls`), as a stated scope limit.
 -/
@@ -69,7 +69,7 @@ def KName.isExact : KName → Bool
   | .sub _ _ _ => false
 
 /-- An operand of a comparison: the `i`-th keyword name, or one of the interned exact `str`
-keywords of the parser (`&_Py_ID(object)` and so on, clinic :1840-1847). -/
+keywords of the parser (`&_Py_ID(object)` and so on, clinic :1836-1847). -/
 inductive Opnd where
   | name (i : Nat)
   | lit (s : Str)
@@ -120,7 +120,7 @@ def call {α : Type} (out : List Ev → Py α) (ev : Ev) : KM α := fun h => (ou
 allocator of `CtorNew` (the positional tuple and the dict object); `dictKeys i` refuses the keys
 table allocated while name `i` is inserted, if one is (`insert_to_emptydict`'s `new_keys_object`,
 dictobject.c:2061-2066, or `insertion_resize` in `insert_combined_dict`, :1873-1884); `list`
-refuses `PySequence_List(kwtuple)` (getargs.c:1606-1609); `sug` refuses an allocation of
+refuses `PySequence_List(kwtuple)` (getargs.c:1601-1604); `sug` refuses an allocation of
 `_Py_CalculateSuggestions` (the name's UTF-8 cache, Python/suggestions.c:142-145, or its row buffer,
 :146-149), after which no suggestion is made (the error is cleared by `PyErr_Format`,
 Python/errors.c:1224-1226). -/
@@ -211,14 +211,78 @@ structure KDict where
   t : TypeObj.DictKeys
   ents : List (Nat × Int × CObj)
 
-/-- `do_lookup` (dictobject.c:1081-1123) with `compare_generic` (:1181-1207),
-`compare_unicode_generic` (:1125-1151) or `compare_unicode_unicode` (:1160-1173), whichever
-`_Py_dict_lookup` (:1327-1391) picks: along the probe sequence of `hash`, an empty slot ends the
-search; an entry whose stored hash is `hash` is compared with `PyObject_RichCompareBool(stored key,
-key, Py_EQ)` (for two exact `str`, `unicode_eq` with the same answer and no call; an identical key is
-found at once, which `richEq` also does). Returns the entry index. -/
+/-- What one `check_lookup` call answers in `do_lookup`: 1 (found), 0 (probe on), or
+`DKIX_KEY_CHANGED` (the dict was mutated during the comparison: restart). An error is the `KM`
+exception (`DKIX_ERROR`). -/
+inductive Chk where
+  | found
+  | miss
+  | changed
+  deriving Repr, DecidableEq
+
+/-- `ep->me_key == key` for a stored name and the probe. Only subclass instances carry an object
+id; two exact `str` that are one object have equal text and equal hash, so each comparison
+function below gives the same answer, with no call, whether or not they are one object. -/
+def identical (ks : List KName) (a b : Opnd) : Bool :=
+  match opOid ks a, opOid ks b with
+  | some x, some y => x == y
+  | _, _ => false
+
+/-- `PyUnicode_CheckExact(key)` of the probe. -/
+def opExact (ks : List KName) : Opnd → Bool
+  | .name i => (ks[i]?.map KName.isExact).getD true
+  | .lit _ => true
+
+/-- The re-check after `PyObject_RichCompareBool` in `compare_unicode_generic` (dictobject.c:
+1142-1148) and `compare_generic` (:1198-1204): `dk == mp->ma_keys && ep->me_key == startkey`, read
+after the call: its answer `cmp` if so, else `DKIX_KEY_CHANGED`. The table and entry read are the
+dict's after the callback; no callback can reach these dicts (module docstring), so they are the
+ones read before it and the re-check passes. -/
+def recheck (d : KDict) (ix k : Nat) (cmp : Bool) : Chk :=
+  if (d.ents[ix]?).map (·.1) = some k then (if cmp then .found else .miss) else .changed
+
+/-- The `check_lookup` that `_Py_dict_lookup` (dictobject.c:1327-1391) hands to `do_lookup`, for
+the stored entry `ix` (name `k`, stored hash `kh`) and the probe:
+
+* a unicode (non-general) table and an exact `str` probe (:1340-1351): `compare_unicode_unicode`
+  (:1160-1173): found when `ep_key == key` or the cached hash is `hash` and `unicode_eq` holds,
+  with no call;
+* a unicode table and any other probe (:1352-1363): `compare_unicode_generic` (:1125-1151): the
+  cached hash first (:1134), then `PyObject_RichCompareBool(startkey, key, Py_EQ)` (:1137), its
+  error passed on (:1139-1141), then the re-check (:1142-1148);
+* a general table (:1377-1381): `compare_generic` (:1181-1207): identity first (:1187-1189:
+  found, with no hash comparison and no call), then the stored hash (:1190), then
+  `PyObject_RichCompareBool` (:1193), its error passed on (:1195-1197), then the re-check
+  (:1198-1204). -/
+def checkLookup (H : Oracle) (ks : List KName) (d : KDict) (ix k : Nat) (kh : Int) (probe : Opnd)
+    (hash : Int) : KM Chk :=
+  if d.t.unicode then
+    if opExact ks probe then
+      pure (if identical ks (.name k) probe ||
+          (decide (kh = hash) && opText ks (.name k) == opText ks probe) then .found else .miss)
+    else if kh = hash then do
+      let c ← richEq H ks (.name k) probe
+      pure (recheck d ix k c)
+    else pure .miss
+  else
+    if identical ks (.name k) probe then pure .found
+    else if kh = hash then do
+      let c ← richEq H ks (.name k) probe
+      pure (recheck d ix k c)
+    else pure .miss
+
+/-- What `do_lookup` returns: an entry index, `DKIX_EMPTY`, or `DKIX_KEY_CHANGED`. -/
+inductive LRes where
+  | ix (n : Nat)
+  | empty
+  | changed
+  deriving Repr, DecidableEq
+
+/-- `do_lookup` (dictobject.c:1081-1123) along the probe sequence of `hash`: an index `ix >= 0`
+goes to `checkLookup` (an error returned, 1 gives `ix`, `DKIX_KEY_CHANGED` returned, 0 probes on,
+:1092-1099), `DKIX_EMPTY` ends the search (:1100-1102), a dummy probes on (:1103-1104). -/
 def lookup (H : Oracle) (ks : List KName) (d : KDict) (probe : Opnd) (hash : Int) :
-    Nat → Nat → Nat → KM (Option Nat)
+    Nat → Nat → Nat → KM LRes
   | 0, _, _ => KM.throw .modelFuel
   | fuel + 1, i, perturb => do
     let ix := d.t.slot i
@@ -226,18 +290,30 @@ def lookup (H : Oracle) (ks : List KName) (d : KDict) (probe : Opnd) (hash : Int
     if ix ≥ 0 then
       match d.ents[ix.toNat]? with
       | some (k, kh, _) =>
-        if kh = hash then
-          let c ← richEq H ks (.name k) probe
-          if c then pure (some ix.toNat) else lookup H ks d probe hash fuel next.1 next.2
-        else lookup H ks d probe hash fuel next.1 next.2
+        match ← checkLookup H ks d ix.toNat k kh probe hash with
+        | .found => pure (.ix ix.toNat)
+        | .changed => pure .changed
+        | .miss => lookup H ks d probe hash fuel next.1 next.2
       | none => lookup H ks d probe hash fuel next.1 next.2
-    else if ix = -1 then pure none
+    else if ix = -1 then pure .empty
     else lookup H ks d probe hash fuel next.1 next.2
+
+/-- `_Py_dict_lookup(mp, key, hash, &value)` (dictobject.c:1327-1391): `do_lookup` from slot
+`hash & mask` with `perturb = hash`, and `goto start` on `DKIX_KEY_CHANGED` (:1360-1362,
+:1379-1381; `restarts` bounds these, which no callback can cause here). The entry index found. -/
+def dictLookupR (H : Oracle) (ks : List KName) (d : KDict) (probe : Opnd) (hash : Int) :
+    Nat → KM (Option Nat)
+  | 0 => KM.throw .modelFuel
+  | restarts + 1 => do
+    match ← lookup H ks d probe hash (TypeObj.slotFuel d.t) (TypeObj.hashBits hash % d.t.size)
+        (TypeObj.hashBits hash) with
+    | .ix n => pure (some n)
+    | .empty => pure none
+    | .changed => dictLookupR H ks d probe hash restarts
 
 def dictLookup (H : Oracle) (ks : List KName) (d : KDict) (probe : Opnd) (hash : Int) :
     KM (Option Nat) :=
-  lookup H ks d probe hash (TypeObj.slotFuel d.t) (TypeObj.hashBits hash % d.t.size)
-    (TypeObj.hashBits hash)
+  dictLookupR H ks d probe hash 2
 
 /-- `dict_unhashable_type(op, key)`, dictobject.c:2441-2460: an exact `TypeError` from the hash is
 replaced by `TypeError("cannot use '%T' as a dict key (%S)")`; any other exception stays. -/
@@ -252,7 +328,7 @@ def withUnhashable {α : Type} (k : Option KName) (x : KM α) : KM α := fun h =
   | (.error e, h') => (.error (unhashable k e), h')
   | r => r
 
-/-- One `setitem_lock_held(dict, key, value)` (dictobject.c:2818-2824, through
+/-- One `setitem_lock_held(dict, key, value)` (dictobject.c:2818-2825, through
 `setitem_take2_lock_held` :2748-2760 and `setitem_take2_lock_held_known_hash` :2733-2746): the hash
 (its failure through `dict_unhashable_type`); for `Py_EMPTY_KEYS`, `insert_to_emptydict` (:2053-2095:
 its keys table, no lookup); else `insertdict` (:2000-2049): the lookup, then `replace_value` for a
@@ -282,7 +358,7 @@ def setItems (A : KAlloc) (H : Oracle) (sh : Str → Int) (ks : List KName) :
     setItems A H sh ks d (i + 1) vs
 
 /-- `_PyStack_AsDict(values, kwnames)` (call.c:986-995) = `_PyDict_FromItems` (dictobject.c:
-2341-2377): the scan for `PyUnicode_CheckExact` (:2347-2355), `dict_new_presized` (:2357-2360,
+2341-2377): the scan for `PyUnicode_CheckExact` (:2346-2355), `dict_new_presized` (:2357-2360,
 :2307-2333; refused as `A.base.dict n`), then `setitem_lock_held` per name in order
 (:2365-2374), stopping at the first failure. -/
 def stackAsDict (A : KAlloc) (H : Oracle) (sh : Str → Int) (ks : List KName) (vs : List CObj) :
@@ -297,7 +373,7 @@ def kwObject : Str := lit "object"
 def kwEncoding : Str := lit "encoding"
 def kwErrors : Str := lit "errors"
 
-/-- `kwtuple`, clinic :1840-1847. -/
+/-- `kwtuple`, clinic :1836-1847. -/
 def kwtuple : List Str := [kwObject, kwEncoding, kwErrors]
 
 /-- `PyDict_GetItemRef(kwargs, keyword)`, dictobject.c:2564-2581, for an interned keyword: its
@@ -324,7 +400,7 @@ def suggestion (A : KAlloc) (name : Str) : Option String :=
   if hasSurrogate name || A.sug then none
   else TypeObj.calcSuggestion (kwtuple.map toLeanString) (toLeanString name)
 
-/-- `%S` of name `k` in `PyUnicode_FromFormat` (unicodeobject.c:3001-3013): `PyObject_Str`
+/-- `%S` of name `k` in `PyUnicode_FromFormat` (unicodeobject.c:3001-3015): `PyObject_Str`
 (object.c:801-841): an exact `str` itself, `unicode_str`'s copy for a class that inherits it,
 else the slot, whose non-`str` result is refused (:833-838). -/
 def nameStr (H : Oracle) (ks : List KName) (k : Nat) : KM Str :=
@@ -343,7 +419,7 @@ key in dict order, `PyUnicode_Check` (always true for a name), then `PySequence_
 key)`: its exception passed on; 0 gives `PySequence_List(kwtuple)`, the suggestion and
 `"%.200s%s got an unexpected keyword argument '%S'"` (with `". Did you mean '%S'?"`), the failure
 of `%S` passed on (`_PyErr_FormatV` sets nothing then, errors.c:1219-1233); if every key is a
-keyword, `"invalid keyword argument for %.200s%s"` (:1631-1635). Always an exception. -/
+keyword, `"invalid keyword argument for %.200s%s"` (:1632-1635). Always an exception. -/
 def unexpected (A : KAlloc) (H : Oracle) (ks : List KName) : List (Nat × Int × CObj) → KM Unit
   | [] => KM.throw (.typeError "invalid keyword argument for str()")
   | (k, _, _) :: rest => do
@@ -402,8 +478,8 @@ def unpackKw (A : KAlloc) (H : Oracle) (sh : Str → Int) (ks : List KName) (arg
     else pure buf
 
 /-- `unicode_new(&PyUnicode_Type, args, kwargs)` with a keyword dict, clinic :1829-1918: `noptargs`
-(:1862), `_PyArg_UnpackKeywords`, then `object` (:1871-1876), `encoding` (:1877-1894) and `errors`
-(:1895-1910) in order, each counted down from `noptargs` (`errors` is read only when it is the last
+(:1863), `_PyArg_UnpackKeywords`, then `object` (:1876-1881), `encoding` (:1882-1899) and `errors`
+(:1900-1912) in order, each counted down from `noptargs` (`errors` is read only when it is the last
 argument given, so it is present there; the `none` case is unreachable), then
 `unicode_new_impl`. -/
 def unicodeNewKw (A : KAlloc) (fromEnc : CObj → Option Bytes → Option Bytes → Py RObj)
@@ -686,6 +762,37 @@ theorem vectorcallKw_wrong :
       (.error (.typeError "str() got an unexpected keyword argument 'object'"),
         [.hash 0, .cmp 0 (.lit kwObject), .cmp 0 (.lit kwObject), .cmp 0 (.lit kwEncoding),
          .cmp 0 (.lit kwErrors)]) := by
+  decide
+
+def bytesY : CObj := .other ⟨"bytes", "bytes"⟩ (.ok (.str (lit "b'y'") Option.none .new)) (some (lit "y"))
+
+/-- Identity before the stored hash in `compare_generic` (dictobject.c:1187-1190), checked on
+3.15.2 by the `ctor_kw` difftest: one `S` instance `o` with text `'object'` passed twice as a
+keyword name, its `__hash__` returning `h` and then `h + 8` (`h` the hash of `'object'`, here 1, so
+both land in slot 1 of the 8-slot table): the second insertion finds the first entry by identity,
+with no hash comparison and no `__eq__`, and replaces its value, so `str()` sees one keyword and
+returns `str(v2)` after the two hashes and the one comparison of `PyDict_GetItemRef('object')`. A
+lookup that compared the stored hash first (the model before this one) would insert a second entry
+and raise `TypeError('invalid keyword argument for str()')`; one that kept the first value would
+return `str(v1)`. With the second hash in another slot, `o` is stored twice and that `TypeError`
+is CPython's answer, after `tuple_contains` compared each of the two entries with `'object'`
+(`S.__eq__` on the reflected side, `S` being a subclass of `str`). `S.__eq__` is `str`'s answer
+(every name has the text `'object'`); the string hash is 1 for `'object'` and 5 otherwise. -/
+theorem vectorcallKw_identity :
+    let sh : Str → Int := fun s => if s = kwObject then 1 else 5
+    let o : KName := .sub kwObject (clsS) 1
+    let cmpT : Nat → Opnd → Py (Option Bool) := fun _ op =>
+      .ok (some (op != .lit kwEncoding && op != .lit kwErrors))
+    let decode : CObj → Option Bytes → Option Bytes → Py RObj := fun _ _ _ => .error .modelFuel
+    unicodeVectorcall noKAlloc decode
+        ⟨fun h _ => .ok (if h = [] then 1 else 9), fun _ => cmpT, fun _ _ => .ok (.nonStr noneTy)⟩
+        sh [] [(o, bytesX), (o, bytesY)] [] =
+      (.ok ⟨lit "b'y'", none, .new⟩, [.hash 0, .hash 1, .cmp 0 (.lit kwObject)]) ∧
+    unicodeVectorcall noKAlloc decode
+        ⟨fun h _ => .ok (if h = [] then 1 else 2), fun _ => cmpT, fun _ _ => .ok (.nonStr noneTy)⟩
+        sh [] [(o, bytesX), (o, bytesY)] [] =
+      (.error (.typeError "invalid keyword argument for str()"),
+        [.hash 0, .hash 1, .cmp 0 (.lit kwObject), .cmp 0 (.lit kwObject), .cmp 1 (.lit kwObject)]) := by
   decide
 
 end PyLean.UnicodeObj.CtorKw

@@ -146,10 +146,18 @@ def decBeh (j : Json) : Except String Beh := do
 
 def jStr (j : List Json) (i : Nat) : String := ((j[i]?).bind fun x => x.getStr?.toOption).getD ""
 
+/-- The first index holding the same object, as the script reports it (test glue: the script's log
+names each object by its first index; exact names carry no object id in the model, yet two entries
+can be one exact `str` object). -/
+def canon (cs : List Nat) (i : Nat) : Nat := cs.getD i i
+
 /-- The script's callbacks as an oracle: every callback first logs itself and raises
 `RuntimeError('at')` when it is call number `failAt` (0-based, so the history length); otherwise
-the mode of that name. `slot_tp_hash` turns a `__hash__` of -1 into -2 (typeobject.c). -/
-def scriptOracle (bs : List Beh) (ks : List CtorKw.KName) (sh : Str → Int) (failAt : Int) :
+the mode of that name. `slot_tp_hash` turns a `__hash__` of -1 into -2 (typeobject.c). The
+stateful `seq` mode answers its k-th call on one object (earlier `__hash__` calls of the same
+object counted in the history) with the k-th value, the last one after that. -/
+def scriptOracle (bs : List Beh) (ks : List CtorKw.KName) (cs : List Nat) (sh : Str → Int)
+    (failAt : Int) :
     CtorKw.Oracle :=
   let at_ (h : List CtorKw.Ev) : Bool := decide ((h.length : Int) = failAt)
   let text (i : Nat) : Str := (ks[i]?.map CtorKw.KName.text).getD []
@@ -160,6 +168,13 @@ def scriptOracle (bs : List Beh) (ks : List CtorKw.KName) (sh : Str → Int) (fa
       | "text" => .ok (sh (text i))
       | "const" =>
         let c := ((b[1]?).bind fun x => x.getInt?.toOption).getD 0
+        .ok (if c = -1 then -2 else c)
+      | "seq" =>
+        let vs := ((b[1]?).bind fun x => (fromJson? x : Except String (List Int)).toOption).getD []
+        let k := (h.filter fun e => match e with
+          | .hash j => canon cs j == canon cs i
+          | _ => false).length
+        let c := (vs[min k (vs.length - 1)]?).getD 0
         .ok (if c = -1 then -2 else c)
       | "type" => .error (.typeError "t")
       | _ => .error (.named "RuntimeError" "h")
@@ -184,19 +199,11 @@ def scriptOracle (bs : List Beh) (ks : List CtorKw.KName) (sh : Str → Int) (fa
       | "nonstr" => .ok (.nonStr ⟨"int", "int"⟩)
       | _ => .error (.named "RuntimeError" "s") }
 
-/-- The first index holding the same object (the script cannot tell two entries of one object
-apart). -/
-def canon (ks : List CtorKw.KName) (i : Nat) : Nat :=
-  match ks[i]? with
-  | some (.sub _ _ o) =>
-    (ks.findIdx? fun k => match k with | .sub _ _ o' => o' == o | _ => false).getD i
-  | _ => i
-
-def encEv (ks : List CtorKw.KName) : CtorKw.Ev → Json
-  | .hash i => Json.arr #[toJson "h", toJson (canon ks i)]
-  | .str i => Json.arr #[toJson "s", toJson (canon ks i)]
-  | .cmp i (.name j) => Json.arr #[toJson "c", toJson (canon ks i), Json.arr #[toJson "n", toJson (canon ks j)]]
-  | .cmp i (.lit t) => Json.arr #[toJson "c", toJson (canon ks i), Json.arr #[toJson "l", toJson t]]
+def encEv (cs : List Nat) : CtorKw.Ev → Json
+  | .hash i => Json.arr #[toJson "h", toJson (canon cs i)]
+  | .str i => Json.arr #[toJson "s", toJson (canon cs i)]
+  | .cmp i (.name j) => Json.arr #[toJson "c", toJson (canon cs i), Json.arr #[toJson "n", toJson (canon cs j)]]
+  | .cmp i (.lit t) => Json.arr #[toJson "c", toJson (canon cs i), Json.arr #[toJson "l", toJson t]]
 
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
@@ -279,11 +286,12 @@ def run (fn : String) (j : Json) : Except String Json := do
       let v ← (a[1]?.getD Json.null).getInt?
       return (t, v)
     let sh : Str → Int := fun t => ((hs.find? (·.1 == t)).map (·.2)).getD 0
-    let H := scriptOracle bs ks sh (← getInt j "failAt")
+    let cs ← (← (← field j "kw").getArr?).toList.mapM fun x => getNat x "canon"
+    let H := scriptOracle bs ks cs sh (← getInt j "failAt")
     let (r, log) := match ← getStr j "path" with
       | "new" => CtorKw.tpNewWrapperStr CtorKw.noKAlloc fromEncTest H sh args kwj []
       | _ => CtorKw.unicodeVectorcall CtorKw.noKAlloc fromEncTest H sh args kwj []
-    return Json.mkObj [("ok", Json.mkObj [("r", encPy encR r), ("log", Json.arr (log.map (encEv ks)).toArray)])]
+    return Json.mkObj [("ok", Json.mkObj [("r", encPy encR r), ("log", Json.arr (log.map (encEv cs)).toArray)])]
   | _ => throw s!"unknown fn {fn}"
 
 def handler : Handler := fun fn j =>
