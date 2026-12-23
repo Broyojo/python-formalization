@@ -13,7 +13,7 @@ summary: |
   _BINARY_OP_TRUEDIV_FLOAT_INPLACE and _INPLACE_RIGHT use. The optimizer emits them for `/` on two
   values it knows to be floats (Python/optimizer_bytecodes.c:280-333, the `_BINARY_OP` case). So in an interpreter built
   with the JIT (--enable-experimental-jit, also the python.org installers' yes-off build with
-  PYTHON_JIT=1), the same `a / 0.0` raises a different message depending on whether it runs in a
+  PYTHON_JIT=1, Doc/whatsnew/3.14.rst:3251-3259 and Doc/using/configure.rst:440-451), the same `a / 0.0` raises a different message depending on whether it runs in a
   hot trace or not. Only the message differs: the exception type, the operands kept on the stack
   and the -0.0 handling agree.
 likelihood: |
@@ -71,7 +71,9 @@ expected: |
 observed: |
   3.15.2 (tag v3.15.2, 5e58eaa) built on the pod with --enable-experimental-jit=interpreter:
   plain, inplace and inplace_right each raise 'float division by zero' for 0.0 and for -0.0;
-  the cold `3.0 / 0.0` raises 'division by zero'. REPRODUCED.
+  the cold `3.0 / 0.0` raises 'division by zero'. REPRODUCED. (This is the tier-2 interpreter;
+  the JIT proper (yes / yes-off) was not run, but its stencils are generated from
+  Python/executor_cases.c.h, which has the same literal at :6029, so the same message is expected.)
   main (3.16.0a2+dev c76d734) built the same way: identical output. REPRODUCED.
   ~/pf/py315/bin/python3 and vendor/cpython-main/python.exe are built without the JIT, so tier 2
   is not compiled in: the reproducer prints that it cannot test and does not print REPRODUCED
@@ -92,7 +94,10 @@ duplicates:
   queries: ["float division by zero JIT", "TRUEDIV_FLOAT division by zero", "float division by zero message tier 2",
             "_BINARY_OP_TRUEDIV_FLOAT", "float division by zero optimizer", "division by zero message float JIT inplace",
             "\"float division by zero\" (issues)", "division by zero message float 3.14", "ZeroDivisionError message unify consistent",
-            "ZeroDivisionError messages (issues and prs)", "TRUEDIV_FLOAT (prs)", "division by zero message float (prs)"]
+            "ZeroDivisionError messages (issues and prs)", "TRUEDIV_FLOAT (prs)", "division by zero message float (prs)",
+            "reviewer 2026-12-23: float division by zero JIT", "TRUEDIV_FLOAT zero", "division by zero message tier2",
+            "FLOAT_INPLACE_DIVOP (issues and prs)", "ZeroDivisionError message JIT float", "BINARY_OP_TRUEDIV_FLOAT_INPLACE",
+            "TRUEDIV_FLOAT division zero (prs)", "true division float tier 2", "inplace float JIT", "float true divide optimizer"]
   note: "No duplicate found; bugforge README has no entry for division by zero or TRUEDIV."
 lean:
   property: PyLean.Bytecode.TruedivFloatAgrees
