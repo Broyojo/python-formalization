@@ -190,7 +190,7 @@ entry, so a new stamp). -/
 def dictSlotOf (d : DictObj) (e : DictEntry) : Option Nat :=
   d.entries.findIdx? (fun e' => e'.stamp == e.stamp && e'.key == e.key)
 
-/-- `Py_Is(a, b)` (`Include/object.h:185`), pointer equality, the same test as `Uop.pyIs`: heap
+/-- `Py_Is(a, b)` (`Include/object.h:187`), pointer equality, the same test as `Uop.pyIs`: heap
 objects are one object exactly when they have the same address, differing values never are, equal
 singletons always are, and for two equal ints, floats, strs or bytes the runtime's `sameImmediate`
 oracle answers. -/
