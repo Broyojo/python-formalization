@@ -202,13 +202,87 @@ theorem strictDecode_spec (b : Bytes) (fuel : Nat) (h : b.length < fuel) :
   · simp only [hd] at h2; rw [h2]
   · simp only [hd] at h2; rw [h2]
 
+/-- `decodeUtf8Sized` when it reads: for `0 <= size <= PY_SSIZE_T_MAX - 56` and a buffer holding
+`size` bytes, the strict decoder over exactly those bytes (the size-0 and one-ASCII-byte exits give
+what the decoder gives). -/
+theorem decodeUtf8Sized_read (s : Bytes) (size : Int) (fuel : Nat) (h0 : 0 ≤ size)
+    (hm : ¬ ssizeMax - compactStructSize < size) (hb : size ≤ s.length) :
+    decodeUtf8Sized s size fuel = strictDecode (s.take size.toNat) fuel := by
+  unfold decodeUtf8Sized
+  by_cases e0 : size = 0
+  · subst e0; simp [strictDecode, unicodeDecodeUtf8]
+  rw [if_neg e0]
+  by_cases e1 : size = 1 ∧ s.getD 0 0 < 128
+  · rw [if_pos e1]
+    obtain ⟨e1, hc⟩ := e1
+    subst e1
+    match s, hb with
+    | c :: _, _ =>
+      simp only [List.getD_cons_zero] at hc
+      simp [strictDecode, unicodeDecodeUtf8, hc]
+  · rw [if_neg e1, if_neg hm]
+
 /-- `PyUnicode_FromStringAndSize(u, size)`, for every buffer (or `NULL`) and every `Py_ssize_t`
-size: a negative size is refused first (`SystemError`, even with `NULL`); a buffer gives the strict
-UTF-8 decoding of its first `size` bytes (and nothing after them), in the canonical kind, or that
-decoder's `UnicodeDecodeError`; `NULL` gives `''` for size 0 and `SystemError` for a positive size.
-`size < fuel` is the model's loop budget. The documented precondition that the buffer holds `size`
-bytes is not needed: the model reads only those. -/
+size: a negative size is refused first (`SystemError`, even with `NULL`); with a buffer, a size
+above `PY_SSIZE_T_MAX - sizeof(PyCompactUnicodeObject)` (56) is `MemoryError` before any byte is
+read (:5331-5334; Lib/test/test_capi/test_unicode.py:306 checks `(b'abc', PY_SSIZE_T_MAX)`), and
+any other size gives the strict UTF-8 decoding of the first `size` bytes, in the canonical kind, or
+that decoder's `UnicodeDecodeError`; `NULL` gives `''` for size 0 and `SystemError` for a positive
+size.
+
+Hypotheses: `size < fuel` is the model's loop budget. For a size the decoder reads (at most
+`PY_SSIZE_T_MAX - 56`): the buffer holds `size` bytes (documented precondition: C reads them, and a
+shorter buffer is read past its end), and `size` is within `PyUnicode_New`'s UCS-4 limit (`fits
+.ucs4 size`, about 2^61; no readable buffer is larger in a 64-bit address space, and past it the
+decoder's `PyUnicode_New` would refuse). No hypothesis for the `MemoryError` sizes: C reads nothing
+there. -/
 def FromStringAndSizeExact : Prop :=
+  ∀ (u : Option Bytes) (size : Int) (fuel : Nat), size < fuel →
+    (∀ b, u = some b → size ≤ ssizeMax - compactStructSize → size ≤ b.length ∧ fits .ucs4 size) →
+    fromStringAndSize u size fuel =
+      if size < 0 then
+        .error (.named "SystemError" "Negative size passed to PyUnicode_FromStringAndSize")
+      else match u with
+        | some b =>
+          if ssizeMax - compactStructSize < size then .error memoryError
+          else decSpec (b.take size.toNat) fuel
+        | none =>
+          if size = 0 then .ok ([], .ascii)
+          else .error (.named "SystemError"
+            "NULL string with positive size with NULL passed to PyUnicode_FromStringAndSize")
+
+theorem fromStringAndSizeExact_proven : FromStringAndSizeExact := by
+  intro u size fuel hf hb
+  unfold fromStringAndSize
+  by_cases hn : size < 0
+  · simp only [hn, if_true]
+  simp only [hn, if_false]
+  cases u with
+  | some b =>
+    simp only
+    by_cases hm : ssizeMax - compactStructSize < size
+    · rw [if_pos hm]
+      unfold decodeUtf8Sized
+      have e0 : ¬ size = 0 := by unfold ssizeMax compactStructSize at hm; omega
+      have e1 : ¬ (size = 1 ∧ b.getD 0 0 < 128) := by
+        unfold ssizeMax compactStructSize at hm; omega
+      rw [if_neg e0, if_neg e1, if_pos hm]
+    · rw [if_neg hm]
+      have hb' := (hb b rfl (by omega)).1
+      rw [decodeUtf8Sized_read b size fuel (by omega) hm hb']
+      apply strictDecode_spec
+      have := List.length_take_le size.toNat b
+      omega
+  | none =>
+    simp only
+    by_cases h0 : size = 0
+    · simp only [h0, if_true]; rfl
+    · rw [if_pos (by omega), if_neg h0]
+
+/-- What `FromStringAndSizeExact` said before review 94ed265c: every buffer decodes its first `size`
+bytes, with no `MemoryError` branch. False on 3.15.2: `PyUnicode_FromStringAndSize(b'abc',
+PY_SSIZE_T_MAX)` raises `MemoryError` (:5331-5334). Not registered. -/
+def FromStringAndSizeFirstReading : Prop :=
   ∀ (u : Option Bytes) (size : Int) (fuel : Nat), size < fuel →
     fromStringAndSize u size fuel =
       if size < 0 then
@@ -220,31 +294,39 @@ def FromStringAndSizeExact : Prop :=
           else .error (.named "SystemError"
             "NULL string with positive size with NULL passed to PyUnicode_FromStringAndSize")
 
-theorem fromStringAndSizeExact_proven : FromStringAndSizeExact := by
-  intro u size fuel hf
-  unfold fromStringAndSize
-  by_cases hn : size < 0
-  · simp only [hn, if_true]
-  simp only [hn, if_false]
-  cases u with
-  | some b =>
-    simp only
-    apply strictDecode_spec
-    have := List.length_take_le size.toNat b
-    omega
-  | none =>
-    simp only
-    by_cases h0 : size = 0
-    · simp only [h0, if_true]; rfl
-    · rw [if_pos (by omega), if_neg h0]
+theorem fromStringAndSize_firstReading_false : ¬ FromStringAndSizeFirstReading := by
+  intro h
+  have e := h (some [97, 98, 99]) ssizeMax (ssizeMax.toNat + 1) (by unfold ssizeMax; omega)
+  have hn : ¬ ssizeMax < 0 := by unfold ssizeMax; omega
+  rw [if_neg hn] at e
+  simp only at e
+  have hm : ssizeMax - compactStructSize < ssizeMax := by unfold compactStructSize; omega
+  have lhs : fromStringAndSize (some [97, 98, 99]) ssizeMax (ssizeMax.toNat + 1) = .error memoryError := by
+    unfold fromStringAndSize decodeUtf8Sized
+    have e0 : ¬ ssizeMax = 0 := by unfold ssizeMax; omega
+    have e1 : ¬ (ssizeMax = 1 ∧ [97, 98, 99].getD 0 0 < 128) := by unfold ssizeMax; omega
+    simp only [hn, e0, e1, hm, ↓reduceIte]
+  rw [lhs] at e
+  have ht : ([97, 98, 99] : Bytes).take ssizeMax.toNat = [97, 98, 99] := by
+    apply List.take_of_length_le; unfold ssizeMax; simp
+  rw [ht] at e
+  have hs := strictDecode_spec [97, 98, 99] (ssizeMax.toNat + 1) (by unfold ssizeMax; simp)
+  rw [← hs] at e
+  unfold strictDecode unicodeDecodeUtf8 at e
+  simp [asciiPrefix] at e
 
 /-- `PyUnicode_FromString(u)`, for every buffer of at most `PY_SSIZE_T_MAX` bytes (no object is
-larger, so the `OverflowError` of :2046-2049 is unreachable): the strict UTF-8 decoding of the bytes
-before the first NUL, in the canonical kind, or that decoder's `UnicodeDecodeError`. Bytes after the
-NUL are not read. `buf.length < fuel` is the model's loop budget. -/
+larger, so the `OverflowError` of :2046-2049 is unreachable): `MemoryError` when the bytes before
+the first NUL number more than `PY_SSIZE_T_MAX - 56` (the decoder's check, :5331-5334); otherwise
+the strict UTF-8 decoding of the bytes before the first NUL, in the canonical kind, or that
+decoder's `UnicodeDecodeError`. Bytes after the NUL are not read. `buf.length < fuel` is the model's
+loop budget. -/
 def FromStringExact : Prop :=
   ∀ (buf : Bytes) (fuel : Nat), (buf.length : Int) ≤ ssizeMax → buf.length < fuel →
-    fromString buf fuel = decSpec (buf.takeWhile (· ≠ 0)) fuel
+    fromString buf fuel =
+      if ssizeMax - compactStructSize < ((buf.takeWhile (· ≠ 0)).length : Int) then
+        .error memoryError
+      else decSpec (buf.takeWhile (· ≠ 0)) fuel
 
 theorem fromStringExact_proven : FromStringExact := by
   intro buf fuel hb hf
@@ -254,8 +336,18 @@ theorem fromStringExact_proven : FromStringExact := by
   rw [if_neg (by omega)]
   have ht : buf.take (buf.takeWhile (· ≠ 0)).length = buf.takeWhile (· ≠ 0) :=
     (List.prefix_iff_eq_take.mp (List.takeWhile_prefix _)).symm
-  rw [ht]
-  exact strictDecode_spec _ _ (by omega)
+  by_cases hm : ssizeMax - compactStructSize < ((buf.takeWhile (· ≠ 0)).length : Int)
+  · rw [if_pos hm]
+    unfold decodeUtf8Sized
+    have e0 : ¬ ((buf.takeWhile (· ≠ 0)).length : Int) = 0 := by
+      unfold ssizeMax compactStructSize at hm; omega
+    have e1 : ¬ (((buf.takeWhile (· ≠ 0)).length : Int) = 1 ∧ buf.getD 0 0 < 128) := by
+      unfold ssizeMax compactStructSize at hm; omega
+    rw [if_neg e0, if_neg e1, if_pos hm]
+  · rw [if_neg hm, decodeUtf8Sized_read _ _ _ (by omega) hm (by omega)]
+    simp only [Int.toNat_natCast]
+    rw [ht]
+    exact strictDecode_spec _ _ (by omega)
 
 /-! ## From an array of units -/
 

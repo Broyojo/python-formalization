@@ -4,7 +4,8 @@ import PyLean.UnicodeObj.ObjectIter
 
 /-!
 The constructors, copies and resizes of the `str` C API in Objects/unicodeobject.c (CPython
-3.15.2): `PyUnicode_New` (:1278-1371), `PyUnicode_FromStringAndSize` (:2024-2040),
+3.15.2): `PyUnicode_New` (:1278-1371), `PyUnicode_FromStringAndSize` (:2024-2040, with the head of
+`unicode_decode_utf8`, :5310-5334, as `decodeUtf8Sized`),
 `PyUnicode_FromString` (:2043-2051), `_PyUnicode_FromASCII` (:2138-2154), `_PyUnicode_FromUCS2`
 (:2195-2218), `_PyUnicode_FromUCS4` (:2221-2267), `PyUnicode_FromKindAndData` (:2334-2351),
 `_PyUnicode_Copy` (:2435-2455), `PyUnicode_FromObject` (:3448-3464), `_copy_characters`
@@ -118,13 +119,31 @@ def strictDecode (b : Bytes) (fuel : Nat) : Py (Str × Kind) :=
   | .ok (r, _) => .ok r
   | .error e => .error e
 
-/-- `PyUnicode_FromStringAndSize(u, size)`, :2024-2040. `u` is `NULL` or the bytes it points at
-(at least `size` of them). -/
+/-- `unicode_decode_utf8(s, size, _Py_ERROR_STRICT, NULL, NULL)` (:5310-5399), reached through
+`PyUnicode_DecodeUTF8Stateful(s, size, NULL, NULL)` (:5445-5453), with `size` (`>= 0`) kept apart
+from the bytes `s` points at: the empty singleton for size 0 (:5314-5319), the `get_latin1_char`
+singleton for one ASCII byte (:5322-5327), then `MemoryError` when
+`PY_SSIZE_T_MAX - sizeof(PyCompactUnicodeObject) < (size_t)size` (:5331-5334), before any byte is
+read; otherwise the decoder runs over exactly the first `size` bytes (`strictDecode`, the model of
+:5336-5398).
+
+Scope limit: past :5334 the decoder calls `PyUnicode_New(size, 127)` (:5341) or
+`PyUnicode_New(maxsize, maxchr)` (:5378), whose own
+size limit (`(PY_SSIZE_T_MAX - 56) / 4 - 1` code points for UCS-4) and allocation failures are not
+modelled here; a readable buffer that large exceeds every 64-bit address space. -/
+def decodeUtf8Sized (s : Bytes) (size : Int) (fuel : Nat) : Py (Str × Kind) :=
+  if size = 0 then .ok ([], .ascii)                                     -- :5314-5319
+  else if size = 1 ∧ s.getD 0 0 < 128 then .ok ([s.getD 0 0], .ascii)   -- :5322-5327
+  else if ssizeMax - compactStructSize < size then .error memoryError   -- :5331-5334
+  else strictDecode (s.take size.toNat) fuel                            -- :5336-5398
+
+/-- `PyUnicode_FromStringAndSize(u, size)`, :2024-2040. `u` is `NULL` or the bytes it points at;
+the decoder reads `size` of them unless it refuses `size` first (`decodeUtf8Sized`). -/
 def fromStringAndSize (u : Option Bytes) (size : Int) (fuel : Nat) : Py (Str × Kind) :=
   if size < 0 then                                                      -- :2026-2030
     .error (.named "SystemError" "Negative size passed to PyUnicode_FromStringAndSize")
   else match u with
-    | some b => strictDecode (b.take size.toNat) fuel                   -- :2031-2033
+    | some b => decodeUtf8Sized b size fuel                             -- :2031-2033
     | none =>
       if size > 0 then                                                  -- :2034-2038
         .error (.named "SystemError"
@@ -135,7 +154,7 @@ def fromStringAndSize (u : Option Bytes) (size : Int) (fuel : Nat) : Py (Str × 
 def fromString (buf : Bytes) (fuel : Nat) : Py (Str × Kind) :=
   let size := (buf.takeWhile (· ≠ 0)).length                            -- :2045 strlen
   if (size : Int) > ssizeMax then .error (.overflowError "input too long")  -- :2046-2049
-  else strictDecode (buf.take size) fuel                                -- :2050
+  else decodeUtf8Sized buf size fuel                                    -- :2050
 
 /-! ## From an array of units -/
 

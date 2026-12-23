@@ -34,6 +34,22 @@ fn:
   capi_asucs4copy PyUnicode_AsUCS4Copy(str)
   capi_resize     PyUnicode_Resize(p or NULL, length), *p NULL, a non-str, a str of every
                   flavour; huge lengths
+  capi_fsas also passes sizes above PY_SSIZE_T_MAX - 56 with a short buffer: the decoder raises
+                  MemoryError before reading (:5331-5334), as test_unicode.py:306 does; no size
+                  between len(buffer) and PY_SSIZE_T_MAX - 56 is passed (it would read past it)
+  capi_l1         get_latin1_char through bytes([c]).decode('latin-1') (_PyUnicode_FromUCS1 with
+                  one byte): which static slot (ascii[i] / latin1[i], located from the addresses
+                  of chr(0), chr(1), chr(128), chr(129)), its kind and character
+  capi_wsub       _PyUnicode_FindMaxChar through PyUnicodeWriter_Create(0) +
+                  PyUnicodeWriter_WriteSubstring(str, a, b) + PyUnicodeWriter_Finish, for a proper
+                  non-empty range of a str of any stored kind (also wider than needed): the kind
+                  of the result is the one FindMaxChar picks; it also runs
+                  _PyUnicode_ResizeCompact's realloc branch (Finish after overallocation, 4 or
+                  more characters) and get_latin1_char (_PyUnicode_Result of one character)
+  capi_adj        unicode_adjust_maxchar through str.replace(old, new) with one-character old of
+                  the string's (widest) kind and a narrower new (replace(), :10811)
+  capi_askind     unicode_askind through str.find(sub) with a narrower sub of 2 or more characters
+                  (any_find_slice, :9615-9619)
 """
 
 import ctypes
@@ -70,6 +86,12 @@ api.PyObject_Hash.restype = SS
 api.Py_IncRef.argtypes = [P]
 api.Py_DecRef.argtypes = [P]
 api.PyMem_Free.argtypes = [P]
+api.PyUnicodeWriter_Create.argtypes = [SS]
+api.PyUnicodeWriter_Create.restype = P
+api.PyUnicodeWriter_WriteSubstring.argtypes = [P, P, SS, SS]
+api.PyUnicodeWriter_WriteSubstring.restype = ctypes.c_int
+api.PyUnicodeWriter_Finish.argtypes = [P]
+api.PyUnicodeWriter_Finish.restype = P
 
 MAXCHAR = {0: 0x7F, 1: 0xFF, 2: 0xFFFF, 4: 0x10FFFF}
 CT = {1: ctypes.c_uint8, 2: ctypes.c_uint16, 4: ctypes.c_uint32}
@@ -286,6 +308,8 @@ def gen_fsas(rng):
                 "size": rng.choice([0, 0, 1, 5, -1, -2 ** 63, SMAX])}
     if r < 0.3:
         size = rng.choice([-1, -7, -2 ** 63])
+    elif r < 0.42:  # refused before any byte is read
+        size = rng.choice([SMAX, SMAX - 1, SMAX - 55, SMAX - rng.randint(0, 55)])
     else:
         size = rng.randint(0, len(b))
     return {"mod": "unicodeobj", "fn": "capi_fsas", "b": list(b), "size": size}
@@ -380,7 +404,67 @@ def gen_resize(rng):
     return {"mod": "unicodeobj", "fn": "capi_resize", "p": p, "len": length}
 
 
+def gen_l1(rng):
+    c = rng.choice([0, 1, 0x41, 0x7F, 0x80, 0x81, 0xE9, 0xFE, 0xFF, rng.randint(0, 255)])
+    return {"mod": "unicodeobj", "fn": "capi_l1", "c": c}
+
+
+def gen_wsub(rng):
+    s = gen_str(rng, n=rng.choice([2, 3, 4, 5, 6, 8, 9, 16, 17]))
+    n = len(s["u"])
+    while True:
+        a = rng.randint(0, n - 1)
+        b = rng.randint(a + 1, n)
+        if (a, b) != (0, n):
+            break
+    return {"mod": "unicodeobj", "fn": "capi_wsub", "s": s, "a": a, "b": b}
+
+
+def gen_adj(rng):
+    k = rng.choice([1, 2, 4])
+    lo = {1: 0x80, 2: 0x100, 4: 0x10000}[k]
+    hi = MAXCHAR[k]
+    old = rng.choice([c for c in EDGE_CH if lo <= c <= hi] + [rng.randint(lo, hi)])
+    nk = rng.choice([x for x in (0, 1, 2) if x < k])
+    new = rng.choice([c for c in EDGE_CH if c <= MAXCHAR[nk]] + [rng.randint(0, MAXCHAR[nk])])
+    n = rng.choice([0, 1, 2, 3, 5, 8])
+    units = []
+    for _ in range(n):
+        r = rng.random()
+        if r < 0.3:
+            units.append(old)
+        else:
+            mk = rng.choice([x for x in (0, 1, 2, 4) if x <= k])
+            units.append(rng.choice([c for c in EDGE_CH if c <= MAXCHAR[mk]]))
+    units.insert(rng.randint(0, len(units)), old)
+    return {"mod": "unicodeobj", "fn": "capi_adj", "u": units, "old": old, "new": new}
+
+
+def gen_askind(rng):
+    k1 = rng.choice([2, 4])
+    k2 = rng.choice([x for x in (0, 1, 2) if width(x) < k1])
+    lo1 = {2: 0x100, 4: 0x10000}[k1]
+    _, sub = gen_units(rng, k2, rng.choice([2, 3, 4, 5]))
+    _, pre = gen_units(rng, rng.choice([0, 1, 2, 4]), rng.choice([0, 1, 2, 3, 5]))
+    _, post = gen_units(rng, rng.choice([0, 1, 2, 4]), rng.choice([0, 1, 2, 3]))
+    pre = [c for c in pre if c <= MAXCHAR[k1]]
+    post = [c for c in post if c <= MAXCHAR[k1]]
+    wide = rng.choice([c for c in EDGE_CH if lo1 <= c <= MAXCHAR[k1]])
+    mid = sub if rng.random() < 0.6 else sub[:-1] + [sub[-1] ^ 1]
+    s = pre + [wide] + mid + post if rng.random() < 0.5 else pre + mid + [wide] + post
+    return {"mod": "unicodeobj", "fn": "capi_askind", "s": s, "sub": sub}
+
+
 def gen_case(rng):
+    r = rng.random()
+    if r < 0.05:
+        return gen_l1(rng)
+    if r < 0.15:
+        return gen_wsub(rng)
+    if r < 0.21:
+        return gen_adj(rng)
+    if r < 0.27:
+        return gen_askind(rng)
     r = rng.random()
     if r < 0.12:
         return gen_new(rng)
@@ -502,8 +586,65 @@ def run_resize(c):
     return res
 
 
+def slot_of(addr):
+    for name, base, nxt, lo in (("ascii", id(chr(0)), id(chr(1)), 0), ("latin1", id(chr(128)), id(chr(129)), 128)):
+        stride = nxt - base
+        off = addr - base
+        if stride > 0 and off >= 0 and off % stride == 0 and off // stride < 128:
+            return name, off // stride
+    return "other", 0
+
+
+def run_l1(c):
+    def go():
+        r = bytes([c["c"]]).decode("latin-1")
+        name, i = slot_of(id(r))
+        k, u, _ = read(id(r))
+        return {"slot": name, "i": i, "k": k, "u": u}
+    return common.py_result(go)
+
+
+def run_wsub(c):
+    s = mkarg(c["s"])
+    try:
+        def go():
+            w = api.PyUnicodeWriter_Create(0)
+            api.PyUnicodeWriter_WriteSubstring(w, s.addr, c["a"], c["b"])
+            r = api.PyUnicodeWriter_Finish(w)
+            try:
+                return describe(r)
+            finally:
+                api.Py_DecRef(r)
+        return common.py_result(go)
+    finally:
+        s.release()
+
+
+def run_adj(c):
+    def go():
+        s = "".join(map(chr, c["u"]))
+        r = s.replace(chr(c["old"]), chr(c["new"]))
+        k, u, _ = read(id(r))
+        return {"k": k, "u": u}
+    return common.py_result(go)
+
+
+def run_askind(c):
+    s = "".join(map(chr, c["s"]))
+    sub = "".join(map(chr, c["sub"]))
+    return common.py_result(lambda: s.find(sub))
+
+
 def run_python(c):
     fn = c["fn"]
+    if fn == "capi_l1":
+        return run_l1(c)
+    if fn == "capi_wsub":
+        return run_wsub(c)
+    if fn == "capi_adj":
+        return run_adj(c)
+    if fn == "capi_askind":
+        return run_askind(c)
     if fn == "capi_new":
         return run_new(c)
     if fn == "capi_fsas":

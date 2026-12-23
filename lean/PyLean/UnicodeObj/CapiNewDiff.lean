@@ -1,6 +1,6 @@
 import PyLean.DiffCore
 import PyLean.StrSearch.Diff
-import PyLean.UnicodeObj.CapiNew
+import PyLean.UnicodeObj.CapiHelpers
 
 /-! Difftest handler for `difftest/unicodeobj_capi_diff.py` (`fn` names start with `capi_`): the
 constructors, copies and resizes of `CapiNew`, called through `ctypes.pythonapi`. -/
@@ -64,8 +64,53 @@ def optBytes (j : Json) (key : String) : Except String (Option Bytes) := do
   let v ← field j key
   if v.isNull then return none else return some (← getSeq j key)
 
+/-- The first index at which `sub` occurs in `s`, or -1 (`str.find` with default bounds). -/
+def naiveFind (s sub : List Nat) : Int :=
+  match (List.range (s.length + 1)).find? (fun i => (s.drop i).take sub.length == sub) with
+  | some i => if i + sub.length ≤ s.length then i else -1
+  | none => -1
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
+  | "capi_l1" =>
+    let c ← getNat j "c"
+    let sl := getLatin1Char c
+    let (name, i) := match sl with
+      | .ascii i => ("ascii", i)
+      | .latin1 i => ("latin1", i)
+    return Json.mkObj [("ok", Json.mkObj [("slot", toJson name), ("i", toJson i),
+      ("k", toJson (kindCode sl.obj.1)), ("u", toJson sl.obj.2)])]
+  | "capi_wsub" =>
+    -- PyUnicodeWriter_Create(0) leaves maxchar 0, so WriteSubstring always asks FindMaxChar
+    -- (unicode_writer.c:374-379); Prepare allocates PyUnicode_New(_, max(maxchar, 127)); Finish
+    -- trims with _PyUnicode_ResizeCompact and applies _PyUnicode_Result.
+    let u ← decObj (← field j "s")
+    let a ← getNat j "a"
+    let b ← getNat j "b"
+    let m := findMaxCharC u a b
+    let k := kindOfMax (max m 127)
+    let units := ((u.units.drop a).take (b - a)).map (· % 2 ^ (8 * k.width))
+    let r : ORes := if units.length = 1 ∧ k.width = 1 then .latin1 (units.headD 0) else .fresh k units
+    return encPy (encORes none) (.ok r)
+  | "capi_adj" =>
+    let us ← getSeq j "u"
+    let old ← getNat j "old"
+    let new ← getNat j "new"
+    let rep := us.map (fun c => if c = old then new else c)
+    let o : UObj := { kind := canonicalKind us, units := rep }
+    let r : Py (Str × Kind) := match adjustMaxchar o true with
+      | .ok (.same o') => .ok (o'.units, o'.kind)
+      | .ok (.fresh k u) => .ok (u, k)
+      | .ok .empty => .ok ([], .ascii)
+      | .ok (.latin1 c) => .ok ([c], kindOfMax c)
+      | .error e => .error e
+    return encPy encSK r
+  | "capi_askind" =>
+    let s ← getSeq j "s"
+    let sub ← getSeq j "sub"
+    match askindC (canonicalKind sub).width sub sub.length (canonicalKind s).width true with
+    | .ok buf => return encPy toJson (.ok (naiveFind s buf) : Py Int)
+    | .error e => return encPy toJson (.error e : Py Int)
   | "capi_new" =>
     let size ← getInt j "size"
     return encPy encNew (pyNew size (← getNat j "maxchar") (mallocFor size))
