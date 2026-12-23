@@ -24,7 +24,9 @@ maybe_intended: |
   Unlikely. The docs allow any order 'C', 'F' or 'A' for any view (buffer.rst:505-510) and
   document strides NULL as a valid C-contiguous layout. `_IsFortranContiguous` itself handles
   strides NULL (abstract.c:469-483), so the function knows the case exists; only the copy loop
-  forgets it.
+  forgets it. PyBuffer_GetPointer's docs (buffer.rst:499-502) ask only for ndim indices, not
+  for non-NULL strides. Related closed issues gh-143737 (PyObject_CopyData copy order, not a
+  bug) and gh-67559 (off-by-one) touch the same loop without the NULL-strides case.
 reproducer: |
   import ctypes, subprocess, sys
   child = r'''
@@ -78,7 +80,7 @@ duplicates:
   issues:
     - {number: 67559, state: closed, relation: "same function, off-by-one in the element loop (fixed long ago), a different defect"}
     - {number: 161081, state: open, relation: "PyObject_CopyData shape mismatch, a different function and defect"}
-  queries: ["PyBuffer_FromContiguous crash", "PyBuffer_FromContiguous strides NULL", "PyBuffer_FromContiguous segfault", "PyBuffer_GetPointer NULL strides", "FromContiguous Fortran order", "PyBuffer_IsContiguous strides NULL Fortran", "PyBuffer_FromContiguous", "PyBuffer_GetPointer", "FromContiguous strides"]
+  queries: ["PyBuffer_FromContiguous crash", "PyBuffer_FromContiguous strides NULL", "PyBuffer_FromContiguous segfault", "PyBuffer_GetPointer NULL strides", "FromContiguous Fortran order", "PyBuffer_IsContiguous strides NULL Fortran", "PyBuffer_FromContiguous", "PyBuffer_GetPointer", "FromContiguous strides", "FromContiguous NULL strides", "PyBuffer_FromContiguous Fortran", "PyBuffer_GetPointer strides NULL segfault", "buffer FromContiguous order F crash", "PyBUF_ND strides NULL Fortran contiguous", "strides NULL GetPointer", "buffer strides NULL crash", "FromContiguous"]
   bugforge: "no match for FromContiguous, GetPointer or contiguous in vendor/bugforge-results/README.md"
 lean:
   property: PyLean.TypeObj.BufC.FromContiguousNoCrash
