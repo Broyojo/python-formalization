@@ -1,0 +1,55 @@
+id: datetime-tm-year-int-overflow
+title: "datetime.utcfromtimestamp/fromtimestamp: tm.tm_year + 1900 overflows int for the year 2**31; the ValueError names year -2147483648 (undefined behaviour)"
+priority: P5
+kind: undefined-behaviour
+module: datetime
+files: [Modules/_datetimemodule.c]
+functions: ["C datetime_from_timet_and_us", "C datetime_datetime_utcfromtimestamp_impl", "C datetime_datetime_fromtimestamp_impl"]
+summary: |
+  datetime_from_timet_and_us computes `year = tm.tm_year + 1900;` in `int`
+  (Modules/_datetimemodule.c:5618, :5623). With glibc, gmtime/localtime of a time_t in the year
+  2**31 succeed with tm_year = 2**31 - 1900 = INT_MAX - 1899, so the addition overflows a signed
+  int, which is undefined behaviour. On the 3.15.2 build it wraps:
+  `datetime.utcfromtimestamp(67767976233532800)` raises
+  ValueError('year must be in 1..9999, not -2147483648'), naming a year the C library never
+  returned. The result is build-dependent: the main build reports 2147483648. Both are a
+  ValueError, so the observable damage is the message, but the arithmetic is UB in C (a
+  -fsanitize=signed-integer-overflow build traps here).
+likelihood: |
+  Very low: timestamps near 6.8e16 only.
+maybe_intended: |
+  No: signed overflow is never intended.
+reproducer: |
+  import datetime, warnings
+  warnings.simplefilter("ignore")
+  try:
+      datetime.datetime.utcfromtimestamp(67767976233532800)
+  except ValueError as e:
+      print(e)
+      if "-2147483648" in str(e):
+          print("REPRODUCED datetime-tm-year-int-overflow")
+expected: |
+  The year computed without overflow (`(long long)tm.tm_year + 1900`) and checked as such, or an
+  OverflowError/ValueError naming the real year 2147483648.
+promised_by: |
+  Undisputed invariant: no signed integer overflow in C (C11 6.5p5).
+cause: |
+  Modules/_datetimemodule.c:5623 `year = tm.tm_year + 1900;` with `int year` (:5618).
+possible_fix: |
+  Compute the year in long long (or check tm_year > INT_MAX - 1900 first) before calling
+  new_datetime_ex2.
+reproduces:
+  python3 (3.15.2): REPRODUCED
+  main (vendor/cpython-main/python.exe): NOT REPRODUCED (message names 2147483648 on that build; the source line is unchanged, so the UB remains)
+duplicates:
+  issues:
+    - {number: 67795, state: open, relation: unrelated, reason: int-to-float conversion, not tm_year}
+  queries: ["gh search issues --repo python/cpython: tm_year overflow", "tm_year 1900 undefined behavior",
+            "gmtime year overflow int", "fromtimestamp year 2147483648", "signed integer overflow tm_year",
+            "utcfromtimestamp huge timestamp year negative", "gmtime overflow year",
+            "gmtime large timestamp negative year", "time gmtime 2147483648", "undefined behavior tm_year",
+            "localtime year overflow int", "gmtime overflow", "gmtime year", "tm_year",
+            "bugforge-results/README.md: no tm_year entry"]
+lean:
+  property: PyLean.Datetime.T12.FromtimestampYearMessage
+  theorem: PyLean.Datetime.T12.fromtimestampYearMessage_refuted

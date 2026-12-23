@@ -863,6 +863,15 @@ datetime-c-freplacement-override-twins	refuted	Modules/_datetimemodule.c	C make_
 datetime-c-zreplacement-whole	proven	Modules/_datetimemodule.c	C make_Zreplacement,C call_tzname
 datetime-c-zreplacement-twins	proven	Modules/_datetimemodule.c	C make_Zreplacement,_wrap_strftime
 datetime-c-tzinfo-getters-whole	proven	Modules/_datetimemodule.c	C time_tzinfo,C datetime_tzinfo
+datetime-c-from-timet-and-us-whole	proven	Modules/_datetimemodule.c	C datetime_from_timet_and_us,C local,C utc_to_seconds
+datetime-c-from-timestamp-whole	proven	Modules/_datetimemodule.c	C datetime_from_timestamp,C datetime_from_timet_and_us
+datetime-c-fromtimestamp-impl-whole	proven	Modules/_datetimemodule.c	C datetime_datetime_fromtimestamp_impl,C check_tzinfo_subclass,C datetime_from_timestamp
+datetime-c-utcfromtimestamp-impl-whole	proven	Modules/_datetimemodule.c	C datetime_datetime_utcfromtimestamp_impl,C datetime_from_timestamp
+datetime-c-date-strftime-whole	proven	Modules/_datetimemodule.c	C datetime_date_strftime_impl,C wrap_strftime
+datetime-c-time-strftime-whole	proven	Modules/_datetimemodule.c	C datetime_time_strftime_impl,C wrap_strftime
+datetime-fromtimestamp-utc-float-twins	proven	Modules/_datetimemodule.c	C datetime_datetime_fromtimestamp_impl,C datetime_datetime_utcfromtimestamp_impl,C datetime_from_timestamp,C datetime_from_timet_and_us,datetime.fromtimestamp,datetime.utcfromtimestamp,datetime._fromtimestamp
+datetime-fromtimestamp-obj-twins	refuted	Modules/_datetimemodule.c	C datetime_from_timestamp,datetime._fromtimestamp
+datetime-c-fromtimestamp-year-message	refuted	Modules/_datetimemodule.c	C datetime_from_timet_and_us,C datetime_datetime_utcfromtimestamp_impl
 fractions-ctor-normalizes	proven	Lib/fractions.py	Fraction.__new__
 fractions-ctor-one-arg	proven	Lib/fractions.py	Fraction.__new__
 fractions-ctor-zero-denominator	refuted	Lib/fractions.py	Fraction.__new__

@@ -1,0 +1,60 @@
+id: datetime-fromtimestamp-index-before-float
+title: "datetime.fromtimestamp: C reads __index__ before __float__, _pydatetime reads __float__ (math.modf), so an object with both gives different datetimes"
+priority: P5
+kind: twin-mismatch
+module: datetime
+files: [Python/pytime.c, Lib/_pydatetime.py]
+functions: ["C datetime_from_timestamp", "datetime._fromtimestamp"]
+summary: |
+  C's datetime_from_timestamp (Modules/_datetimemodule.c:5671-5682) converts the timestamp with
+  _PyTime_ObjectToTimeval, whose pytime_object_to_denominator (Python/pytime.c:453-480) tests
+  PyIndex_Check(obj) first (:458) and takes `__index__()` as whole seconds; only an object without
+  __index__ goes through PyFloat_AsDouble (:467). _pydatetime's datetime._fromtimestamp starts with
+  `frac, t = _math.modf(t)` (Lib/_pydatetime.py:1871), which calls `__float__`. For an object whose
+  `__float__` returns 1.25 and whose `__index__` returns 7, under TZ=UTC
+  `datetime.utcfromtimestamp(obj)` (and `fromtimestamp(obj, timezone.utc)`) is 1970-01-01 00:00:07
+  in C and 1970-01-01 00:00:01.250000 in _pydatetime. The same order difference makes an
+  OverflowError raised by `__index__` itself come out as
+  OverflowError('timestamp out of range for platform time_t') in C (pytime.c:214-219) while
+  _pydatetime never calls `__index__`.
+likelihood: |
+  Very low: needs a timestamp object that defines both __index__ and __float__ with different
+  values (numpy integer scalars define both, with equal values).
+maybe_intended: |
+  Probably not deliberate; both orders are defensible, and int-like objects normally agree.
+reproducer: |
+  import datetime as C
+  import importlib, sys
+  sys.modules.pop("_pydatetime", None)
+  P = importlib.import_module("_pydatetime")
+  class FI:
+      def __float__(self): return 1.25
+      def __index__(self): return 7
+  c = C.datetime.fromtimestamp(FI(), C.timezone.utc).replace(tzinfo=None)
+  p = P.datetime.fromtimestamp(FI(), P.timezone.utc).replace(tzinfo=None)
+  print("C:", c.isoformat(), "Python:", p.isoformat())
+  if (c.second, c.microsecond) == (7, 0) and (p.second, p.microsecond) == (1, 250000):
+      print("REPRODUCED datetime-fromtimestamp-index-before-float")
+expected: |
+  Both twins read the timestamp the same way (e.g. _pydatetime takes operator.index(t) first when
+  type(t) has __index__, as _PyTime_ObjectToTimeval does).
+promised_by: |
+  _pydatetime is the pure-Python twin of _datetime (PEP 399).
+cause: |
+  Python/pytime.c:458 (PyIndex_Check before PyFloat_AsDouble at :467) vs Lib/_pydatetime.py:1871
+  (math.modf, i.e. __float__).
+possible_fix: |
+  In _pydatetime._fromtimestamp, convert with `_index(t)` when `hasattr(type(t), '__index__')`
+  and keep `modf` for the rest.
+reproduces:
+  python3 (3.15.2): REPRODUCED
+  main (vendor/cpython-main/python.exe): REPRODUCED
+duplicates:
+  issues:
+    - {number: 67795, state: open, relation: related, reason: int timestamps converted to float in _pydatetime; does not cover objects with both __index__ and __float__}
+  queries: ["gh search issues --repo python/cpython: fromtimestamp index float", "fromtimestamp __index__ __float__",
+            "utcfromtimestamp __index__", "fromtimestamp __index__", "fromtimestamp overflow",
+            "bugforge-results/README.md: no fromtimestamp or __index__ entry"]
+lean:
+  property: PyLean.Datetime.T12.FromtimestampObjTwins
+  theorem: PyLean.Datetime.T12.fromtimestampObjTwins_refuted

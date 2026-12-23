@@ -216,28 +216,55 @@ def doubleToTimeval (d : F64) : Py (Int × Int) :=
 `pytime_object_to_denominator`, :453-480: an object with `__index__` (`PyIndex_Check`, :458:
 an int, or an object whose type defines it, checked before `__float__`) through
 `_PyLong_AsTime_t` (:205-221: `PyLong_AsLongLong`, i.e. `_PyNumber_Index`, then
-`OverflowError` outside `time_t`), microseconds 0; otherwise `PyFloat_AsDouble` (:467, its
+`OverflowError` outside `time_t`, and an `OverflowError` the `__index__` call raised itself
+replaced by that one: `PyErr_ExceptionMatches(PyExc_OverflowError)` at pytime.c:215; a user subclass of
+`OverflowError` is out of scope, `PyExc.named` exceptions being taken as unrelated classes),
+microseconds 0; otherwise `PyFloat_AsDouble` (:467, its
 warnings attributed to the calling Python frame, `0`), then `doubleToTimeval`. -/
 def objToTimeval (env : TsEnv) : TsArg → Py (Int × Int)
   | .int n => if -2 ^ 63 ≤ n ∧ n < 2 ^ 63 then .ok (n, 0) else .error timeTOverflow
-  | .obj _ fq _ (some r) => do
-    let n ← numberIndex env 0 fq r
-    if -2 ^ 63 ≤ n ∧ n < 2 ^ 63 then .ok (n, 0) else .error timeTOverflow
+  | .obj _ fq _ (some r) =>
+    -- pytime.c:214-219: an `OverflowError` out of `PyLong_AsLongLong`, the one `__index__` itself
+    -- raised included, becomes `pytime_time_t_overflow()` (:99-103)
+    match numberIndex env 0 fq r with
+    | .error (.overflowError _) => .error timeTOverflow
+    | .error e => .error e
+    | .ok n => if -2 ^ 63 ≤ n ∧ n < 2 ^ 63 then .ok (n, 0) else .error timeTOverflow
   | t => do doubleToTimeval (← floatAsDouble env 0 t)
 
-/-- `local(u)` over the nine-field `localtime`, :5588-5607. -/
+/-- An `int` expression of C evaluated in two's complement: `tm.tm_year + 1900` is computed in
+`int`, and for a `tm_year` above `INT_MAX - 1900` (which glibc's `gmtime`/`localtime` return for
+years 2**31 .. 2**31 + 1899) the sum overflows. ISO C leaves that undefined; the 3.15.2 build
+wraps (`utcfromtimestamp(67767976233532800)`, the year 2**31, reports the year `-2147483648`). -/
+def cIntWrap (x : Int) : Int :=
+  let r := x % 2 ^ 32
+  if r ≥ 2 ^ 31 then r - 2 ^ 32 else r
+
+/-- `local(u)` over the nine-field `localtime`, :5588-5607: `u -= epoch` (:5592), the `time_t`
+check (:5593-5598; it cannot fail with a 64-bit `time_t`, and the model's unbounded `u - epoch`
+stands for a `long long` subtraction that can only overflow when `localtime` already accepted a
+`time_t` within a day of `-2**63`), `_PyTime_localtime` (:5599-5600), then `utc_to_seconds` of
+the unclamped fields (:5601-5606, `tm_year + 1900` in `int`). -/
 def localC9 (env : TsEnv) (u : Int) : Py Int := do
   let t := u - epochC
   if ¬ fitsTimeT t then throw (.overflowError "timestamp out of range for platform time_t")
   let f ← env.lt t
-  utcToSecondsC (fld f 0) (fld f 1) (fld f 2) (fld f 3) (fld f 4) (fld f 5)
+  utcToSecondsC (cIntWrap (fld f 0)) (fld f 1) (fld f 2) (fld f 3) (fld f 4) (fld f 5)
 
-/-- `datetime_from_timet_and_us`, :5614-5662. -/
+/-- `datetime_from_timet_and_us(cls, f, timet, us, tzinfo)`, :5614-5661, for `cls` the
+`datetime` class: `f(timet, &tm)` (:5620-5621; `utc` selects `_PyTime_gmtime`, else
+`_PyTime_localtime`); the fields, `year = tm.tm_year + 1900` in `int` (:5623) and
+`second = Py_MIN(59, tm.tm_sec)` (:5634); the fold probe only for `tzinfo == Py_None` with
+`localtime` (:5637): `utc_to_seconds` of the result (:5640-5644), `local(epoch + timet -
+max_fold_seconds)` (:5647-5649), `transition` (:5650) and, when negative, `local(epoch + timet +
+transition)` equal to the result giving `fold = 1` (:5651-5657); then
+`new_datetime_subclass_fold_ex(...)` (:5659-5660). -/
 def fromTimetUsC (env : TsEnv) (utc : Bool) (timet us : Int) (tz : Option Nat) : Py DT := do
   let f ← if utc then env.gm timet else env.lt timet
+  let year := cIntWrap (fld f 0)
   let second := min 59 (fld f 5)
   let fold ← if tz.isNone && !utc then do
-      let rs ← utcToSecondsC (fld f 0) (fld f 1) (fld f 2) (fld f 3) (fld f 4) second
+      let rs ← utcToSecondsC year (fld f 1) (fld f 2) (fld f 3) (fld f 4) second
       let ps ← localC9 env (epochC + timet - maxFoldSeconds)
       let tr := rs - ps - maxFoldSeconds
       if tr < 0 then do
@@ -245,26 +272,32 @@ def fromTimetUsC (env : TsEnv) (utc : Bool) (timet us : Int) (tz : Option Nat) :
         pure (if ps = rs then (1 : Int) else 0)
       else pure 0
     else pure 0
-  newDT ⟨fld f 0, fld f 1, fld f 2, fld f 3, fld f 4, second, us, fold, tz.map fun o => ⟨o, .custom 0⟩⟩
+  newDT ⟨year, fld f 1, fld f 2, fld f 3, fld f 4, second, us, fold, tz.map fun o => ⟨o, .custom 0⟩⟩
 
-/-- `datetime_datetime_fromtimestamp_impl`, :5783-5800 (`datetime_from_timestamp`, :5671-5683):
-`check_tzinfo_subclass`, localtime for `None` and gmtime otherwise, then `tz.fromutc`. -/
+/-- `datetime_from_timestamp(cls, f, timestamp, tzinfo)`, :5671-5682:
+`_PyTime_ObjectToTimeval(timestamp, &timet, &us, _PyTime_ROUND_HALF_EVEN)` (:5677-5679), then
+`datetime_from_timet_and_us(cls, f, timet, (int)us, tzinfo)` (:5681; `us` is in `[0, 10**6)`). -/
+def fromTimestampC (env : TsEnv) (utc : Bool) (t : TsArg) (tz : Option Nat) : Py DT := do
+  let (timet, us) ← objToTimeval env t
+  fromTimetUsC env utc timet us tz
+
+/-- `datetime_datetime_fromtimestamp_impl(type, timestamp, tzinfo)`, :5783-5803:
+`check_tzinfo_subclass(tzinfo)` (:5788-5789, :1489-1498, before the timestamp is read);
+`datetime_from_timestamp` with `_PyTime_localtime` for `None` and `_PyTime_gmtime` otherwise
+(:5791-5795); with a `tzinfo`, `tzinfo.fromutc(self)` (:5796-5801), whose exception or result is
+the result. -/
 def fromtimestampC (env : TsEnv) (fromutc : DT → Py DT) (t : TsArg) (tz : TzArg) : Py DT :=
   match tz with
   | .other ty => .error (.typeError s!"~tzinfo argument must be None or of a tzinfo subclass, not type '{ty}'")
-  | .none_ => do
-    let (timet, us) ← objToTimeval env t
-    fromTimetUsC env false timet us none
-  | .tz o => do
-    let (timet, us) ← objToTimeval env t
-    fromutc (← fromTimetUsC env true timet us (some o))
+  | .none_ => fromTimestampC env false t none
+  | .tz o => do fromutc (← fromTimestampC env true t (some o))
 
-/-- `datetime_datetime_utcfromtimestamp_impl`, :5831-5844: `PyErr_WarnEx(..., 1)` from C, i.e.
-at the calling Python frame (`0`). -/
+/-- `datetime_datetime_utcfromtimestamp_impl`, :5831-5844: `PyErr_WarnEx(PyExc_DeprecationWarning,
+..., 1)` (:5835-5841) from C, i.e. at the calling Python frame (`0`), whose exception (a filter)
+ends the call; then `datetime_from_timestamp(type, _PyTime_gmtime, timestamp, Py_None)` (:5843). -/
 def utcfromtimestampC (env : TsEnv) (t : TsArg) : Py DT := do
   env.warn utcMsgC (1 - 1)
-  let (timet, us) ← objToTimeval env t
-  fromTimetUsC env true timet us none
+  fromTimestampC env true t none
 
 /-! ### `timestamp()` -/
 

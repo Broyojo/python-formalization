@@ -69,6 +69,8 @@ import PyLean.Datetime.T12CProps
 import PyLean.Datetime.T12DProps
 import PyLean.Datetime.T12EProps
 import PyLean.Datetime.T12Whole
+import PyLean.Datetime.FromtsCProps
+import PyLean.Datetime.StrftimeCProps
 import PyLean.Datetime.T13A
 import PyLean.Datetime.T13B
 import PyLean.Datetime.T13C
@@ -2307,7 +2309,62 @@ def entries : List Entry := [
     statement := "The C tzinfo getters give None for a naive struct (hastzinfo 0) whatever lies where an aware struct keeps the member, the member for an aware one, and so, for every tzinfo argument of the constructors and of unpickling (hastzinfo = tzinfo is not None), that argument, as the Python property does."
     source := ":4649-4654, :5426-5431; :1210-1240 (:1234-1236), :1318-1345 (:1339-1341), :4678-4707 (:4695-4697), :5455-5484 (:5472-5474); Py:1507-1510, :1856-1859", status := .proven
     prop := ``TzinfoGetCWhole, thm := some ``tzinfoGetCWhole_holds
-    notes := "awaiting re-review (answers the HOLLOW review: new_time_ex2's member assignment is cited :1339-1341 in tzSlotOf and here, and every constructor citation was rechecked against 3.15.2: new_datetime_ex2 :1210-1240 with the member at :1234-1236, the pickle paths :4695-4697 and :5472-5474, tp_alloc(type, aware) :1331, :1226, :4688, :5465; the Python properties are Py:1507-1510 and :1856-1859). Wrong functions rejected in Lean and on 3.15.2: the member read without HASTZINFO (Member: a naive struct's trailing bytes), always None (None: time(tzinfo=timezone.utc).tzinfo is timezone.utc), the test inverted (Neg). difftest datetime_diff.py t13_tzget (constructor and pickle paths)." }
+    notes := "awaiting re-review (answers the HOLLOW review: new_time_ex2's member assignment is cited :1339-1341 in tzSlotOf and here, and every constructor citation was rechecked against 3.15.2: new_datetime_ex2 :1210-1240 with the member at :1234-1236, the pickle paths :4695-4697 and :5472-5474, tp_alloc(type, aware) :1331, :1226, :4688, :5465; the Python properties are Py:1507-1510 and :1856-1859). Wrong functions rejected in Lean and on 3.15.2: the member read without HASTZINFO (Member: a naive struct's trailing bytes), always None (None: time(tzinfo=timezone.utc).tzinfo is timezone.utc), the test inverted (Neg). difftest datetime_diff.py t13_tzget (constructor and pickle paths)." },
+  { id := "datetime-c-from-timet-and-us-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C datetime_from_timet_and_us", "C local", "C utc_to_seconds"]
+    statement := "datetime_from_timet_and_us(datetime, f, timet, us, tzinfo) for every C library (fallible gmtime/localtime giving struct tm fields), time_t, microsecond and tzinfo: the converter's failure; with gmtime or a tzinfo, datetime(tm_year + 1900 evaluated in int, ..., min(59, tm_sec), us) with fold=0; with localtime and no tzinfo, the fold probe in local seconds (utc_to_seconds of the result, local() at timet - 86400 and, when transition = rs - probe - 86400 < 0, at timet + transition, probes unclamped, equality giving fold=1); with 3.15.2 witnesses (America/New_York fold, leap-second zone 78796800/78796801/78883200 local and UTC, the year 2**31 reported as -2147483648)."
+    source := ":5614-5661, :5588-5607, :5571-5585", status := .proven
+    prop := ``T12.FromTimetUsC, thm := some ``T12.fromTimetUsC_proven
+    notes := "Environment: TsEnv (gmtime/localtime as struct tm fields with the exact tm_year + 1900, or an exception); cls is datetime (scope limit, as for the Python twin). Wrong functions rejected in Lean on 3.15.2 witnesses: no leap-second clamp (NoClamp: 78796800 UTC), no fold probe (NoFold: New York 1604212200), year without the int overflow (NoWrap: 67767976233532800), probes built with the constructor's checks as in Python (Checked: leap zone 78796801 is a datetime in C), first probe a day ahead (Ahead). difftest datetime_t12_diff.py t12_fromts impl c (generated TZif zones, leap zone, years near 2**31)." },
+  { id := "datetime-c-from-timestamp-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C datetime_from_timestamp", "C datetime_from_timet_and_us"]
+    statement := "datetime_from_timestamp(datetime, f, timestamp, tzinfo) for every C library, flag, tzinfo and timestamp: an int is the time_t with 0 microseconds (OverflowError outside 64 bits); an object with __index__ goes that way first whatever its __float__, an OverflowError out of __index__ or its deprecation warning replaced by the time_t message, other exceptions passed, an int subclass warned about, another type TypeError; otherwise PyFloat_AsDouble's __float__ outcomes or the TypeError naming tp_name cut to 50 bytes; NaN ValueError('Invalid value NaN (not a number)'); every other double through exactly Python's modf/round-half-even/carry/time_t conversion (pyTimeval, proven equal to pytime_double_to_denominator for every double); with 3.15.2 witnesses (half-even and carry at 0.9999995, -0.9999995, 1.5e-06, 2.5e-06, -1.5e-06, 5e-07, -0.0, 2.0**63, inf, -2.0**63, __float__ 1.25 with __index__ 7 giving 7 s, __index__ raising OverflowError)."
+    source := ":5671-5682; _PyTime_ObjectToTimeval Python/pytime.c:530-534, :453-480, :405-450, :369-377, :204-221", status := .proven
+    prop := ``T12.FromTimestampC, thm := some ``T12.fromTimestampC_proven
+    notes := "objToTimeval now replaces an OverflowError raised by __index__ itself (pytime.c:214-219; a user subclass of OverflowError is out of scope). Wrong functions rejected in Lean on 3.15.2 witnesses: __float__ before __index__ (FloatFirst: the FI object), __index__'s OverflowError kept (KeepOverflow), round half away (HalfAway: 2.5e-06), truncation (Trunc: 0.9999995). difftest datetime_t12_diff.py t12_fromts impl c (__index__ raising OverflowError added)." },
+  { id := "datetime-c-fromtimestamp-impl-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C datetime_datetime_fromtimestamp_impl", "C check_tzinfo_subclass", "C datetime_from_timestamp"]
+    statement := "datetime.fromtimestamp(timestamp, tz) in C for every C library, fallible fromutc callback, timestamp and tz: TypeError naming the type for a tz that is neither None nor a tzinfo, before the timestamp is read; None: datetime_from_timestamp with localtime; a tzinfo: datetime_from_timestamp with gmtime then tz.fromutc, whose exception or result is the result, localtime never read; with 3.15.2 witnesses (New York fold, leap zone 78796801, fromutc raising, tz=5 with a NaN timestamp)."
+    source := ":5783-5803, :1489-1498", status := .proven
+    prop := ``T12.FromtimestampImplC, thm := some ``T12.fromtimestampImplC_proven
+    notes := "Wrong functions rejected in Lean and on 3.15.2: the tz path in local time (Local), the timestamp read before the tz check (LateCheck: NaN with tz=5 is TypeError), no fromutc (NoFromutc: a raising fromutc), Python's message (PyMsg). difftest datetime_t12_diff.py t12_fromts impl c." },
+  { id := "datetime-c-utcfromtimestamp-impl-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C datetime_datetime_utcfromtimestamp_impl", "C datetime_from_timestamp"]
+    statement := "datetime.utcfromtimestamp(timestamp) in C: the DeprecationWarning with C's text at the caller's frame first, its exception ending the call before the timestamp is read, then datetime_from_timestamp with gmtime and no tzinfo (localtime never read); with 3.15.2 witnesses (an error filter with a NaN timestamp, a leap second, the year 2**31, __index__ before __float__)."
+    source := ":5831-5844", status := .proven
+    prop := ``T12.UtcfromtimestampImplC, thm := some ``T12.utcfromtimestampImplC_proven
+    notes := "Warnings are the fallible effect TsEnv.warn. Wrong functions rejected in Lean and on 3.15.2: the warning after the conversion (Late: NaN under an error filter), one frame higher (Stack), local time (Local), Python's text (PyText). difftest datetime_t12_diff.py t12_fromts kind utc impl c (warn error/record)." },
+  { id := "datetime-c-date-strftime-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C datetime_date_strftime_impl", "C wrap_strftime"]
+    statement := "date.strftime(format) in C for every receiver, outcome of self.timetuple(), format and C library: timetuple()'s exception first, then wrap_strftime(self, format, tuple, self) (self as the tzinfo methods' argument), then the library's strftime of the rewritten format and that same tuple; a format without % reaches the library unchanged; with 3.15.2 witnesses ('abc%:' kept, date(99, 1, 2) '%Y|%F|%C|%G' as '0099|0099-%m-%d|00|0099', an aware datetime's %z/%Z, a subclass's timetuple())."
+    source := ":3664-3679, :1884-2066", status := .proven
+    prop := ``T12.DateStrftimeC, thm := some ``T12.dateStrftimeC_proven
+    notes := "The library's strftime is StrfLib (any function, may raise); the format is a str (clinic). Wrong functions rejected in Lean and on 3.15.2: the fields' tuple (Fields: a timetuple() override), no wrap_strftime (Raw), Python's scan (PyScan: 'abc%:'), the UTC tuple (Utc). difftest datetime_t12_diff.py t12_dstrf impl c." },
+  { id := "datetime-c-time-strftime-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C datetime_time_strftime_impl", "C wrap_strftime"]
+    statement := "time.strftime(format) in C for every time, tzinfo environment, format and C library: the tuple (1900, 1, 1, hour, minute, second, 0, 1, -1), wrap_strftime(self, format, tuple, None), then the library's strftime of the rewritten format and that tuple; the century answers never matter; with 3.15.2 witnesses ('abc%:' kept, %f/%z/%Z of a naive and an aware time)."
+    source := ":4976-4999, :1884-2066", status := .proven
+    prop := ``T12.TimeStrftimeC, thm := some ``T12.timeStrftimeC_proven
+    notes := "Wrong functions rejected in Lean and on 3.15.2: a 1970 date (1970), weekday 3 (Wday), year 0 (Year0: '%Y' rewritten as '0000' under the normalization), Python's scan (PyScan), no wrap_strftime (Raw). difftest datetime_t12_diff.py t12_tstrf impl c." },
+  { id := "datetime-fromtimestamp-utc-float-twins", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C datetime_datetime_fromtimestamp_impl", "C datetime_datetime_utcfromtimestamp_impl", "C datetime_from_timestamp", "C datetime_from_timet_and_us", "datetime.fromtimestamp", "datetime.utcfromtimestamp", "datetime._fromtimestamp"]
+    statement := "For every double x, fromutc callback and C library whose tm_year is an int: fromtimestamp(x, tz) with a tzinfo agrees between the twins (value or exception class), and so does utcfromtimestamp(x) when the deprecation warning does not raise; both take the same time_t and microseconds for every double (C's pytime_double_to_denominator with ROUND_HALF_EVEN equals Python's modf/round/carry/time_t value for value)."
+    source := "C/Python twins (narrows datetime-pydatetime-fromtimestamp-twins to floats on the UTC path)", status := .proven
+    prop := ``T12.FromtimestampUtcTwins, thm := some ``T12.fromtimestampUtcTwins_proven },
+  { id := "datetime-fromtimestamp-obj-twins", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C datetime_from_timestamp", "datetime._fromtimestamp"]
+    statement := "fromtimestamp of an object with __float__ and __index__ agrees between the twins."
+    source := "C/Python twins", status := .refuted
+    prop := ``T12.FromtimestampObjTwins, thm := some ``T12.fromtimestampObjTwins_refuted
+    bug := some "datetime-fromtimestamp-index-before-float"
+    notes := "__float__ returning 1.25 and __index__ returning 7: Python 00:00:01.25 (math.modf calls __float__), C 00:00:07 (PyIndex_Check first). Still on main." },
+  { id := "datetime-c-fromtimestamp-year-message", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C datetime_from_timet_and_us", "C datetime_datetime_utcfromtimestamp_impl"]
+    statement := "utcfromtimestamp's out-of-range year ValueError names the year the C library returned (tm_year an int)."
+    source := "undisputed invariant (no signed overflow); check_date_args message", status := .refuted
+    prop := ``T12.FromtimestampYearMessage, thm := some ``T12.fromtimestampYearMessage_refuted
+    bug := some "datetime-tm-year-int-overflow"
+    notes := "utcfromtimestamp(67767976233532800): glibc's tm_year is 2**31 - 1900; tm.tm_year + 1900 overflows int (:5623), and the 3.15.2 build reports year -2147483648." }
 ]
 
 end PyLean.Datetime

@@ -469,7 +469,10 @@ def rand_flt_out(rng, x):
 
 def rand_idx_out(rng, n):
     k = rng.random()
-    if k < 0.1:
+    if k < 0.12:
+        # C replaces an OverflowError out of __index__ with its time_t message (pytime.c:214-219)
+        return ["raise", "OverflowError", rng.choice(["boom", ""])]
+    if k < 0.18:
         return rand_exc(rng)
     kind = rng.choice(FLT_RES)
     if kind == "wrong":
@@ -537,9 +540,23 @@ def rand_ts(rng, zone):
     return ["f", bits(x)]
 
 
+YEAR31 = 67767976233532800  # glibc gmtime: the year 2**31, tm_year = 2**31 - 1900 (an int)
+
+
+def year31_ts(rng):
+    """Timestamps whose year is near 2**31: C evaluates tm.tm_year + 1900 in int
+    (Modules/_datetimemodule.c:5623), and the 3.15.2 build wraps it. Generated for the C twin only:
+    time.gmtime wraps the same way (Modules/timemodule.c:480), which the Python model does not."""
+    t = YEAR31 + rng.choice([-1, 0, 1, -86400, 86400, -31556952, 31556952 * 1899, 31556952 * 1900,
+                             31556952 * 1898]) + rng.randint(-100000, 100000)
+    return ["i", t] if rng.random() < 0.6 else ["f", bits(float(t))]
+
+
 def gen_fromts(rng, c):
     c["zone"] = rand_zone(rng)
     c["ts"] = rand_ts(rng, c["zone"])
+    if c["impl"] == "c" and rng.random() < 0.06:
+        c["ts"] = year31_ts(rng)
     c["kind"] = "utc" if rng.random() < 0.3 else "from"
     r = rng.random()
     c["tz"] = None if r < 0.6 else "tz" if r < 0.93 else rng.choice(["int", "str"])

@@ -21,7 +21,11 @@ open Lean PyLean PyLean.Diff PyLean.Binary64 PyLean.Datetime
 def getOutcome {α : Type} (j : Json) (dec : Json → Except String α) : Except String (Py α) := do
   let tag ← (← j.getArrVal? 0).getStr?
   if tag = "ok" then return .ok (← dec (← j.getArrVal? 1))
-  else return .error (.named (← (← j.getArrVal? 1).getStr?) (← (← j.getArrVal? 2).getStr?))
+  else
+    let cls ← (← j.getArrVal? 1).getStr?
+    let msg ← (← j.getArrVal? 2).getStr?
+    -- `OverflowError` is a constructor of its own: C's `_PyLong_AsTime_t` matches it
+    return .error (if cls = "OverflowError" then .overflowError msg else .named cls msg)
 
 def getIntJ (j : Json) : Except String Int := j.getInt?
 def getStrJ (j : Json) : Except String String := j.getStr?
