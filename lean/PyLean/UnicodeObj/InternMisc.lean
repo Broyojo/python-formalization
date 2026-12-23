@@ -9,10 +9,10 @@ The rest of interning in Objects/unicodeobject.c (CPython 3.15.2), on the model 
 
 * `hashtable_unicode_hash` (:253-257) and `hashtable_unicode_compare` (:259-270), the callbacks of
   `INTERNED_STRINGS`, with the lookup `_Py_hashtable_get` runs through them
-  (Python/hashtable.c:139-155 and :254-263), as `intern_common` does at :14360;
+  (Python/hashtable.c:139-155 and :254-264), as `intern_common` does at :14360;
 * `_PyUnicode_InternedSize` (:222-227) and `_PyUnicode_InternedSize_Immortal` (:230-249), which are
   `sys.getunicodeinternedsize()` and `sys.getunicodeinternedsize(_only_immortal=True)`
-  (Python/sysmodule.c:2078-2084);
+  (Python/sysmodule.c:2075-2085);
 * `_PyUnicode_InternInPlace` (:14477-14482), the private entry point, which despite its name calls
   `_PyUnicode_InternImmortal`;
 * `_PyUnicode_FromId` (:2054-2117), the `_Py_Identifier` cache.
@@ -64,19 +64,19 @@ abbrev HEntry := Int × Nat
 
 /-- The walk of one chain, Python/hashtable.c:144-154. -/
 def chainFind (objs : Nat → HObj) (keyHash : Int) (key : Nat) : List HEntry → Option Nat
-  | [] => none                                                          -- hashtable.c:145-147
+  | [] => none                                                          -- hashtable.c:146-148
   | (h, k) :: rest =>
-    if h == keyHash && hashtableUnicodeCompare objs (some key) (some k) then some k  -- :148-150
-    else chainFind objs keyHash key rest                                -- :151
+    if h == keyHash && hashtableUnicodeCompare objs (some key) (some k) then some k  -- :149-151
+    else chainFind objs keyHash key rest                                -- :152
 
-/-- `_Py_hashtable_get(INTERNED_STRINGS, key)`, Python/hashtable.c:254-263 with
+/-- `_Py_hashtable_get(INTERNED_STRINGS, key)`, Python/hashtable.c:254-264 with
 `_Py_hashtable_get_entry_generic` (:139-155): hash the key through the callback, take the bucket
 `key_hash & (nbuckets - 1)`, walk it. Also the key after `unicode_hash` cached its hash. -/
 def hashtableGet (hb : List Nat → Int) (objs : Nat → HObj) (buckets : List (List HEntry))
     (key : Nat) : Option Nat × HObj :=
   let (keyHash, o') := hashtableUnicodeHash hb (objs key)              -- hashtable.c:142
   let index := uhash keyHash &&& (buckets.length - 1)                   -- hashtable.c:143
-  (chainFind objs keyHash key (buckets.getD index []), o')              -- hashtable.c:144-154, :257-262
+  (chainFind objs keyHash key (buckets.getD index []), o')              -- hashtable.c:144-154, :258-263
 
 /-- `PyUnicode_KIND` is the canonical kind, as for every `str` the runtime creates. -/
 def Canon (o : HObj) : Prop := o.kind.width = (canonicalKind o.units).width
