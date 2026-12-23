@@ -85,3 +85,14 @@ duplicates:
 lean:
   property: PyLean.TypeObj.BufC.FromContiguousNoCrash
   theorem: PyLean.TypeObj.BufC.fromContiguousNoCrash_refuted
+notes: |
+  Related case, not a separate record (the doc contract is ambiguous there): a view with shape
+  AND strides NULL and ndim >= 2 (buffer.rst gives shape NULL to PyBUF_SIMPLE, :289-299 and
+  :147-149, without saying what ndim is then; _IsFortranContiguous only asserts "ndim > 1
+  implies shape != NULL", abstract.c:474-475, compiled out in release builds). With order 'F'
+  and len != 0, PyBuffer_IsContiguous -> _IsFortranContiguous reads view->shape[0] through NULL
+  (abstract.c:479-481) before any copy. Smoke-tested on 3.15.2 (~/pf/py315/bin/python3, ctypes,
+  one child process per case; len 2, itemsize 1, shape/strides/suboffsets NULL): ndim 2 'F' and
+  ndim 3 'F' exit with SIGSEGV (-11); 'C', 'A', ndim 1 'F' and len 0 'F' return 0 and memcpy.
+  The Lean model states it as the .ub conjunct of FromContiguousExact (FShapeNull) and as the
+  second witness fromContiguousNoCrash_refuted_shape of the same refuted property.

@@ -418,15 +418,79 @@ def FromContViewInv (v : View) : Prop :=
   (∀ xs, v.read v.suboffsets = some xs → xs.length = v.ndim.toNat) ∧
   (v.strides ≠ .null → v.shape ≠ .null)
 
-/-- **`PyBuffer_FromContiguous`, every branch.** `len` is first cut to `view->len`. A view
-contiguous in `order` (`PyBuffer_IsContiguous`; never one with suboffsets) gets one `memcpy` of
-`len` bytes at `buf`. Otherwise, the index array failing to allocate is the `MemoryError`, and
-the element loop runs `len / itemsize` times (C division) from the zero index, with the Fortran
-odometer exactly for `'F'` and the C odometer for every other `order` (`'A'` and invalid orders
-included); each step copies `itemsize` bytes from the current source offset to
-`PyBuffer_GetPointer` of the current index, on the memory as the earlier copies left it, and only
-then steps the index and the source, so the `k`-th copy takes source offset `k * itemsize`.
-`Objects/abstract.c:627-677`.
+/-- The inputs on which `PyBuffer_IsContiguous` reads `view->shape` through `NULL` under the
+documented invariants: no suboffsets, order `'F'`, `len != 0`, `strides` and `shape` `NULL`,
+`ndim >= 2` (`_IsFortranContiguous`, `Objects/abstract.c:469-481`). `FromContViewInv` admits
+it: buffer.rst gives `shape` `NULL` to the `PyBUF_SIMPLE` request (:289-299, :147-149) without
+saying what `ndim` is then. -/
+def FShapeNull (v : View) (order : Char) : Prop :=
+  v.suboffsets = .null ∧ order = 'F' ∧ v.len ≠ 0 ∧ v.strides = .null ∧ 2 ≤ v.ndim ∧
+    v.shape = .null
+
+instance (v : View) (order : Char) : Decidable (FShapeNull v order) := by
+  unfold FShapeNull; infer_instance
+
+/-- Under the documented invariants, `PyBuffer_IsContiguous` reads through `NULL` exactly on
+`FShapeNull`: the `_IsCContiguous` read needs `strides` set and `shape` `NULL`, which
+`FromContViewInv` excludes, and for `'A'` a `NULL` `strides` makes `_IsCContiguous` return `1`
+first. -/
+theorem isContiguousUB_inv (v : View) (order : Char) (hv : FromContViewInv v) :
+    isContiguousUB v order =
+      if FShapeNull v order then some "view->shape[0] through NULL" else none := by
+  obtain ⟨_, _, _, _, _, _, hss⟩ := hv
+  have hc : cContigUB v = none := by
+    unfold cContigUB
+    by_cases h0 : v.len = 0
+    · simp [h0]
+    · by_cases hs : v.strides = .null
+      · simp [h0, hs]
+      · have := hss hs
+        simp [h0, hs, this]
+  unfold isContiguousUB FShapeNull
+  by_cases hsub : v.suboffsets = .null
+  · by_cases hC : order = 'C'
+    · subst hC; simp [hsub, hc]
+    · by_cases hF : order = 'F'
+      · subst hF
+        unfold fContigUB
+        by_cases h0 : v.len = 0
+        · simp [hsub, h0]
+        · by_cases hs : v.strides = .null
+          · by_cases hn : v.ndim ≤ 1
+            · have : ¬ (2 ≤ v.ndim) := by omega
+              simp [hsub, h0, hs, hn, this]
+            · have : 2 ≤ v.ndim := by omega
+              by_cases hsh : v.shape = .null
+              · simp [hsub, h0, hs, hn, this, hsh]
+              · simp [hsub, h0, hs, hn, this, hsh]
+          · have := hss hs
+            simp [hsub, h0, hs, this]
+      · by_cases hA : order = 'A'
+        · subst hA
+          have hF' : ¬ ('A' = 'F') := by decide
+          simp only [hsub, hc, ne_eq, not_true_eq_false, if_false, hF', false_and, and_false,
+            if_true]
+          unfold fContigUB
+          by_cases h0 : v.len = 0
+          · simp [h0]
+          · by_cases hs : v.strides = .null
+            · simp [isCContiguous, View.toBufView, View.read, hs, h0]
+            · have := hss hs
+              simp [h0, hs, this]
+        · simp [hsub, hC, hF, hA]
+  · simp [hsub]
+
+/-- **`PyBuffer_FromContiguous`, every branch.** `len` is first cut to `view->len`. Then
+`PyBuffer_IsContiguous(view, order)`: on `FShapeNull` (order `'F'`, `shape` and `strides` `NULL`,
+`ndim >= 2`, `len != 0`) `_IsFortranContiguous` reads `view->shape[0]` through `NULL`
+(`Objects/abstract.c:479-481`), the undefined-behaviour outcome. Otherwise a view contiguous in
+`order` (never one with suboffsets) gets one `memcpy` of `len` bytes at `buf`. Otherwise, the
+index array failing to allocate is the `MemoryError`, and the element loop runs `len / itemsize`
+times (C division) from the zero index, with the Fortran odometer exactly for `'F'` and the C
+odometer for every other `order` (`'A'` and invalid orders included); each step copies
+`itemsize` bytes from the current source offset to `PyBuffer_GetPointer` of the current index, on
+the memory as the earlier copies left it, and only then steps the index and the source, so the
+`k`-th copy takes source offset `k * itemsize`. `Objects/abstract.c:627-677`.
 
 Hypotheses, and nothing else:
 * `FromContViewInv v`: the documented `Py_buffer` type invariants (see there);
@@ -437,16 +501,20 @@ Hypotheses, and nothing else:
 is defined in C.
 
 The outcome is `fromContiguousC`, which stops at the undefined behaviour C reaches. Under
-these hypotheses the only one left is the `NULL` `strides` read: a view with `strides` `NULL` is
-C-contiguous by buffer.rst:372-373, so it reaches the element loop only for `'F'` (or an invalid
-order) with two dimensions above 1, and there the first `PyBuffer_GetPointer` reads
-`view->strides[0]` through `NULL` (`Objects/abstract.c:669`, `:550`). That case is a conjunct
-here (`.ub`), and `FromContiguousNoCrash` is refuted by it. -/
+these hypotheses two are left, both conjuncts here (`.ub`): the `NULL` `shape` read of
+`PyBuffer_IsContiguous` on `FShapeNull` (the `_IsCContiguous` read needs `strides` without
+`shape`, which the invariants exclude), and the `NULL` `strides` read: a view with `strides`
+`NULL` is C-contiguous by buffer.rst:372-373, so it reaches the element loop only for `'F'` (or
+an invalid order, or with suboffsets) with two dimensions above 1, and there the first
+`PyBuffer_GetPointer` reads `view->strides[0]` through `NULL` (`Objects/abstract.c:669`,
+`:550`). `FromContiguousNoCrash` is refuted by the second. -/
 def FromContiguousExact : Prop :=
   ∀ (oom : Bool) (v : View) (src : List Nat) (len : Int) (order : Char) (m : Mem),
     FromContViewInv v → 0 ≤ len → len ≤ src.length →
     let len' := if len > v.len then v.len else len
-    (isContiguous v.toBufView order = true →
+    (FShapeNull v order →
+      fromContiguousC oom v src len order m = .ub "view->shape[0] through NULL") ∧
+    (isContiguous v.toBufView order = true → ¬ FShapeNull v order →
       fromContiguousC oom v src len order m = .ret (.ok (memcpy m v.buf (src.take len'.toNat)))) ∧
     (isContiguous v.toBufView order = false → oom = true →
       fromContiguousC oom v src len order m = .ret (.error (.named "MemoryError" ""))) ∧
@@ -467,14 +535,31 @@ def FromContiguousExact : Prop :=
           (addone idx (((v.read v.shape).getD []).take v.ndim.toNat)) (off + v.itemsize.toNat)
           (memcpy m (getPointerC (readPtr m) v idx) ((src.drop off).take v.itemsize.toNat)))
 
+/-- On `FShapeNull` the model's `isContiguous` (which reads a `NULL` `shape` as no entries) is
+`true`, so a non-contiguous answer excludes it. -/
+theorem not_fShapeNull_of_noncontig (v : View) (order : Char)
+    (h : isContiguous v.toBufView order = false) : ¬ FShapeNull v order := by
+  rintro ⟨hsub, hF, h0, hs, hn, hsh⟩
+  subst hF
+  have : ¬ (v.ndim.toNat ≤ 1) := by omega
+  simp [isContiguous, isFortranContiguous, View.toBufView, View.read, hsub, hs, hsh, h0,
+    this] at h
+
 theorem fromContiguousExact_proven : FromContiguousExact := by
   intro oom v src len order m hv _ _
+  have hub := isContiguousUB_inv v order hv
   obtain ⟨hnd, _, hit, _, _, _, hss⟩ := hv
   have hit0 : v.itemsize ≠ 0 := by omega
-  refine ⟨fun h => by simp [fromContiguousC, fromContiguous, h],
-    fun h ho => by simp [fromContiguousC, fromContiguous, h, ho], fun h ho hc => ?_,
-    fun h ho hs hn he => ?_, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
-  · have hsh : v.strides ≠ .null → v.shape ≠ .null := hss
+  have hnone : ¬ FShapeNull v order → isContiguousUB v order = none := fun hn => by
+    rw [hub, if_neg hn]
+  refine ⟨fun hn => by simp [fromContiguousC, hub, hn],
+    fun h hn => by simp [fromContiguousC, fromContiguous, hnone hn, h],
+    fun h ho => by
+      simp [fromContiguousC, fromContiguous, hnone (not_fShapeNull_of_noncontig v order h), h,
+        ho],
+    fun h ho hc => ?_, fun h ho hs hn he => ?_, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
+  · have hu := hnone (not_fShapeNull_of_noncontig v order h)
+    have hsh : v.strides ≠ .null → v.shape ≠ .null := hss
     have hpos : ¬ (0 < (if len > v.len then v.len else len).tdiv v.itemsize ∧ 0 < v.ndim ∧
         v.strides = .null) := by
       rintro ⟨h1, h2, h3⟩
@@ -491,15 +576,16 @@ theorem fromContiguousExact_proven : FromContiguousExact := by
       · omega
     by_cases hF : order = 'F'
     · subst hF
-      simp only [fromContiguousC, h, ho, hit0, if_false, Bool.false_eq_true]
+      simp only [fromContiguousC, hu, h, ho, hit0, if_false, Bool.false_eq_true]
       rw [if_neg hpos, if_neg hpos2]
       simp [fromContiguous, h]
-    · simp only [fromContiguousC, h, ho, hit0, if_false, Bool.false_eq_true]
+    · simp only [fromContiguousC, hu, h, ho, hit0, if_false, Bool.false_eq_true]
       rw [if_neg hpos, if_neg hpos2]
       simp [fromContiguous, h, hF]
-  · have hp : 0 < (if len > v.len then v.len else len).tdiv v.itemsize ∧ 0 < v.ndim ∧
+  · have hu := hnone (not_fShapeNull_of_noncontig v order h)
+    have hp : 0 < (if len > v.len then v.len else len).tdiv v.itemsize ∧ 0 < v.ndim ∧
         v.strides = .null := ⟨he, by omega, hs⟩
-    simp only [fromContiguousC, h, ho, hit0, if_false, Bool.false_eq_true]
+    simp only [fromContiguousC, hu, h, ho, hit0, if_false, Bool.false_eq_true]
     rw [if_pos hp]
 
 /-- **`PyBuffer_FromContiguous` returns for every documented input** (refuted). For every view
@@ -509,7 +595,11 @@ with the documented invariants (`FromContViewInv`), every `len` the caller contr
 an exception) rather than reaching undefined behaviour. Refuted by a 2x2 `PyBUF_ND`-shaped view
 (`strides` `NULL`, buffer.rst:289-299 and :372-373) with `order = 'F'`: not Fortran-contiguous,
 so the element loop's first `PyBuffer_GetPointer` reads `view->strides[0]` through `NULL`
-(`Objects/abstract.c:669`, `:550`); SIGSEGV on 3.15.2. -/
+(`Objects/abstract.c:669`, `:550`); SIGSEGV on 3.15.2. A second witness is a view with `shape`
+and `strides` both `NULL` and `ndim = 2` (`FShapeNull`, which the invariants admit; the docs give
+`shape` `NULL` to `PyBUF_SIMPLE`, buffer.rst:289-299, without fixing `ndim`) with `order = 'F'`:
+`PyBuffer_IsContiguous` already reads `view->shape[0]` through `NULL` in `_IsFortranContiguous`
+(`Objects/abstract.c:479-481`), before the copy (`fromContiguousNoCrash_refuted_shape`). -/
 def FromContiguousNoCrash : Prop :=
   ∀ (oom : Bool) (v : View) (src : List Nat) (len : Int) (order : Char) (m : Mem),
     FromContViewInv v → 0 ≤ len → len ≤ src.length → order ∈ ['C', 'F', 'A'] →
@@ -526,7 +616,26 @@ theorem fromContiguousNoCrash_refuted : ¬ FromContiguousNoCrash := by
     [1, 2, 3, 4] 4 'F' (fun _ => 0) hv (by decide) (by decide) (by decide)
   have : fromContiguousC false { len := 4, itemsize := 1, ndim := 2, shape := .arr [2, 2] }
       [1, 2, 3, 4] 4 'F' (fun _ => 0) = .ub "view->strides[0] through NULL" := by
-    simp [fromContiguousC, isContiguous, isFortranContiguous, View.toBufView, View.read]
+    simp [fromContiguousC, isContiguousUB, fContigUB, isContiguous, isFortranContiguous,
+      View.toBufView, View.read]
+  rw [this] at hr
+  cases hr
+
+/-- The `NULL` `shape` witness of `¬ FromContiguousNoCrash`: `len = 2`, `itemsize = 1`, `ndim =
+2`, `shape`, `strides` and `suboffsets` `NULL`, order `'F'`; the outcome is the read of
+`view->shape[0]` in `_IsFortranContiguous` (`Objects/abstract.c:479-481`). -/
+theorem fromContiguousNoCrash_refuted_shape : ¬ FromContiguousNoCrash := by
+  intro h
+  have hv : FromContViewInv { len := 2, itemsize := 1, ndim := 2 } := by
+    refine ⟨by decide, by decide, by decide, ?_, ?_, ?_, fun h => absurd rfl h⟩
+    · intro xs h; simp [View.read] at h
+    · intro xs h; simp [View.read] at h
+    · intro xs h; simp [View.read] at h
+  obtain ⟨r, hr⟩ := h false { len := 2, itemsize := 1, ndim := 2 }
+    [1, 2] 2 'F' (fun _ => 0) hv (by decide) (by decide) (by decide)
+  have : fromContiguousC false { len := 2, itemsize := 1, ndim := 2 }
+      [1, 2] 2 'F' (fun _ => 0) = .ub "view->shape[0] through NULL" := by
+    simp [fromContiguousC, isContiguousUB, fContigUB]
   rw [this] at hr
   cases hr
 

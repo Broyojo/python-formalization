@@ -29,8 +29,10 @@ every flag, `PyObject_AsWriteBuffer`, `PyBuffer_Release`, `_PyBuffer_ReleaseInIn
   `suboffsets` or `indices` past `ndim`, a negative `len`, an `itemsize` of 0 in the element
   loop, and a `NULL` view in `PyBuffer_Release`. The theorems state these as hypotheses, as the
   documented invariants that exclude them. `PyBuffer_FromContiguous` reads a `NULL` `strides` on
-  documented inputs (`'F'` on a `PyBUF_ND` view), so `fromContiguousC` makes its undefined
-  behaviour an outcome (`CRes.ub`), and the theorems state that outcome.
+  documented inputs (`'F'` on a `PyBUF_ND` view), and its `PyBuffer_IsContiguous` reads a `NULL`
+  `shape` on inputs the documented invariants admit (`'F'`, `shape` and `strides` `NULL`, `ndim
+  >= 2`), so `fromContiguousC` makes every read through `NULL` an outcome (`CRes.ub`) at the
+  point C makes it, and the theorems state that outcome.
 -/
 
 namespace PyLean.TypeObj.BufC
@@ -328,16 +330,62 @@ inductive CRes (α : Type) where
   | ub (what : String)
   deriving DecidableEq, Repr
 
-/-- `PyBuffer_FromContiguous` with its undefined behaviour as an outcome, in program order, on
-the path `fromContiguous` takes: `len / view->itemsize` with `itemsize` 0
-(`Objects/abstract.c:667`); then, when the loop runs at least once, the first
+/-- The reads through `NULL` of `_IsCContiguous(view)`, `Objects/abstract.c:501-525`, at the
+point C makes them: `len == 0` returns at `:509` and `strides == NULL` at `:510` before any
+read; otherwise the loop from `i = ndim - 1` reads `view->shape[i]` first (`:517-518`; the
+asserts of `:513-514` are compiled out), through `NULL` when `shape` is `NULL` and `ndim > 0`.
+`strides[i]` is read only after it and is not `NULL` here. -/
+def cContigUB (v : View) : Option String :=
+  if v.len = 0 then none
+  else if v.strides = .null then none
+  else if 0 < v.ndim ∧ v.shape = .null then some "view->shape[ndim-1] through NULL"
+  else none
+
+/-- The reads through `NULL` of `_IsFortranContiguous(view)`, `Objects/abstract.c:461-498`:
+`len == 0` returns at `:469`; with `strides == NULL` (`:470`), `ndim <= 1` returns at `:472`,
+and otherwise the loop of `:479-481` reads `view->shape[0]` (the assert at `:475` is compiled
+out), through `NULL` when `shape` is `NULL`; with `strides` set, the loop of `:490-491` reads
+`view->shape[0]` first when `ndim > 0`. -/
+def fContigUB (v : View) : Option String :=
+  if v.len = 0 then none
+  else if v.strides = .null then
+    if v.ndim ≤ 1 then none
+    else if v.shape = .null then some "view->shape[0] through NULL"
+    else none
+  else if 0 < v.ndim ∧ v.shape = .null then some "view->shape[0] through NULL"
+  else none
+
+/-- The reads through `NULL` of `PyBuffer_IsContiguous(view, order)`,
+`Objects/abstract.c:528-540`: `suboffsets != NULL` returns `0` at `:531` (a pointer test, no
+read); `'C'` and `'F'` call one helper; `'A'` is `_IsCContiguous(view) ||
+_IsFortranContiguous(view)` (`:537-538`), so `_IsFortranContiguous` runs only when the C test
+returned `0`; any other order returns `0` without a read. -/
+def isContiguousUB (v : View) (order : Char) : Option String :=
+  if v.suboffsets ≠ .null then none
+  else if order = 'C' then cContigUB v
+  else if order = 'F' then fContigUB v
+  else if order = 'A' then
+    match cContigUB v with
+    | some w => some w
+    | none => if isCContiguous v.toBufView then none else fContigUB v
+  else none
+
+/-- `PyBuffer_FromContiguous` with its undefined behaviour as an outcome, in program order:
+first `PyBuffer_IsContiguous(view, order)` (`Objects/abstract.c:639`) with its reads of `shape`
+through `NULL` (`isContiguousUB`); then, on the path `fromContiguous` takes, `len /
+view->itemsize` with `itemsize` 0 (`:667`); then, when the loop runs at least once, the first
 `PyBuffer_GetPointer` reads `view->strides[0]` (`:669`, `:549-550`), through `NULL` if `strides`
-is `NULL` and `ndim > 0`; then the first `addone(view->ndim, indices, view->shape)` (`:672`,
-`:564-565` and `:580-581`) reads `shape` through `NULL` likewise. Otherwise the result of
-`fromContiguous`. -/
+is `NULL` and `ndim > 0` (the `suboffsets[i]` read of `:551` is guarded by `suboffsets !=
+NULL`); then the first `addone(view->ndim, indices, view->shape)` (`:672`, `:564-565` and
+`:580-581`) reads `shape` through `NULL` likewise. `indices` is the `ndim`-entry array of
+`:648-655`. Otherwise the result of `fromContiguous`, whose `View.toBufView` reads a `NULL` `shape`
+as no entries only where C does not read it. -/
 def fromContiguousC (oom : Bool) (v : View) (src : List Nat) (len : Int) (order : Char)
     (m : Mem) : CRes (Py Mem) :=
   let len' := if len > v.len then v.len else len
+  match isContiguousUB v order with
+  | some w => .ub w
+  | none =>
   if isContiguous v.toBufView order then .ret (fromContiguous oom v src len order m)
   else if oom then .ret (fromContiguous oom v src len order m)
   else if v.itemsize = 0 then .ub "len / view->itemsize with itemsize 0"
