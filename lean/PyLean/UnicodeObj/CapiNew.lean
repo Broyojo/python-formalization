@@ -139,7 +139,7 @@ def fromString (buf : Bytes) (fuel : Nat) : Py (Str × Kind) :=
 
 /-! ## From an array of units -/
 
-/-- `ucs1lib/ucs2lib/ucs4lib_find_max_char`, Objects/stringlib/find_max_char.h:20-43, 61-133: the
+/-- `ucs1lib/ucs2lib/ucs4lib_find_max_char`, Objects/stringlib/find_max_char.h:20-44, 59-123: the
 largest value of the narrowest kind that holds every unit (127, 255, 0xffff or 0x10ffff; the
 UCS-4 scan returns 0x10ffff at the first unit of 0x10000 or more, valid or not). -/
 def findMaxLimit (u : Str) : Nat := capOf (kindOfMax (maxCharOf u))
@@ -214,7 +214,7 @@ def fromObject (a : CArg) (mallocOk : Bool) : Py ORes :=
 /-! ## Copying characters -/
 
 /-- `unicode_kind_name(unicode)`, :1192-1226. A `str` subclass instance is not compact
-(`unicode_subtype_new`, :13975-14075, clears `compact`), an exact `str` is. -/
+(`unicode_subtype_new`, :13975-14049, clears `compact`), an exact `str` is. -/
 def kindName (o : UObj) : String :=
   if o.exact = false then                                               -- :1196-1212
     match o.kind with

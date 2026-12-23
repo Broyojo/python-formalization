@@ -1,0 +1,69 @@
+id: unicodeobj-copycharacters-ascii-check-range
+title: "PyUnicode_CopyCharacters checks the wrong range before copying Latin-1 into an ASCII string, so it stores non-ASCII in an ASCII-flagged str (and refuses valid copies)"
+priority: P4
+kind: wrong-result
+module: unicodeobject
+files: [Objects/unicodeobject.c]
+functions: ["_copy_characters", "PyUnicode_CopyCharacters"]
+summary: |
+  When PyUnicode_CopyCharacters copies from a Latin-1 (1-byte, not ASCII) string into an ASCII
+  string, _copy_characters must check that the copied characters are ASCII. It scans
+  ucs1lib_find_max_char(from_data, from_data + how_many), the first how_many characters of `from`,
+  instead of from_data + from_start .. from_data + from_start + how_many. With from_start > 0 the
+  check looks at the wrong characters: copying U+00E9 from 'a\xe9' (from_start=1) passes the check
+  (it sees 'a') and memcpy stores 0xE9 in a str whose state says ASCII; copying 'a' from '\xe9a'
+  (from_start=1) is refused with SystemError although 'a' fits. An ASCII-flagged str holding 0xE9
+  breaks the invariant the rest of the object relies on: str.isascii() is True and str.encode()
+  returns its data as UTF-8 unchanged, giving the invalid UTF-8 b'\xe9'.
+likelihood: |
+  Low. Only C extensions that build strings with PyUnicode_New and PyUnicode_CopyCharacters reach
+  it (CPython itself calls PyUnicode_CopyCharacters only from _testcapi), and only when copying a
+  slice that does not start at 0 of a Latin-1 string into an ASCII target. The API was soft
+  deprecated in favour of PyUnicodeWriter (gh-157710), but it is still documented and in use.
+maybe_intended: |
+  No: the comment above the check says it verifies "that all written characters are pure ASCII",
+  and every other branch of _copy_characters reads from from_data + from_start.
+reproducer: |
+  import _testcapi
+  # copy '\xe9' (index 1 of 'a\xe9') into a one-character ASCII string
+  s, n = _testcapi.unicode_copycharacters('x', 0, 'a\xe9', 1, 1)
+  print(n, ascii(s), s.isascii(), s.encode('utf-8'))
+  try:
+      print(_testcapi.unicode_copycharacters('x', 0, '\xe9a', 1, 1))
+  except SystemError as e:
+      print('SystemError:', e)
+  if n == 1 and s.isascii() and s.encode('utf-8') == b'\xe9':
+      print('REPRODUCED unicodeobj-copycharacters-ascii-check-range')
+expected: |
+  SystemError: Cannot copy latin1 characters into a string of ascii characters
+  ('a', 1)
+observed: |
+  1 '\xe9' True b'\xe9'
+  SystemError: Cannot copy latin1 characters into a string of ascii characters
+tested: "REPRODUCED on python3 3.15.2 and on main (3.16.0a2+dev, ~/pf/vendor/cpython-main/python.exe on the pod)"
+promised_by: |
+  The comment at Objects/unicodeobject.c:1431-1432 ("Writing Latin-1 characters into an ASCII
+  string requires to check that all written characters are pure ASCII"), the str invariant checked
+  by _PyUnicode_CheckConsistency (an ASCII str holds only code points below 128), and the
+  documentation of PyUnicode_CopyCharacters ("performs character conversion when necessary").
+cause: |
+  Objects/unicodeobject.c:1434-1435 passes from_data and (const Py_UCS1*)from_data + how_many to
+  ucs1lib_find_max_char; the memcpy below (:1439-1441) copies from
+  (const char*)from_data + from_kind * from_start.
+possible_fix: |
+  Scan (const Py_UCS1*)from_data + from_start to (const Py_UCS1*)from_data + from_start + how_many
+  at :1434-1435.
+lean: |
+  Refuted by copyCharactersKeepsKind_refuted (lean/PyLean/UnicodeObj/CapiNewProps2.lean); the exact
+  behaviour, the misplaced range included, is copyCharsExact_proven and
+  copyCharactersExact_proven. Difftest: difftest/unicodeobj_capi_diff.py (capi_cc).
+duplicates:
+  issues:
+    - {number: 72565, state: closed, relation: related, reason: "bpo-28379 (2016): PyUnicode_CopyCharacters could write past the end; added the bounds checks, not this range"}
+    - {number: 127903, state: closed, relation: related, reason: "debug-build crash in _copy_characters with how_many == 0; not this check"}
+    - {number: 157710, state: closed, relation: related, reason: "soft deprecation of the str-modifying C API; not this bug"}
+  queries: ["PyUnicode_CopyCharacters", "CopyCharacters ascii", "_copy_characters from_start",
+            "copy_characters check_maxchar", "ucs1lib_find_max_char from_data",
+            "CopyCharacters latin1 ascii string",
+            "Cannot copy latin1 characters into a string of ascii characters", "prs: _copy_characters"]
+  bugforge: "no match in vendor/bugforge-results/README.md (no entry mentions CopyCharacters or _copy_characters)"
