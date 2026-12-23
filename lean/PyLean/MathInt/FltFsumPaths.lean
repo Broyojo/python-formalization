@@ -32,19 +32,19 @@ def isStepErr (e : PyExc) : Bool :=
   partials cannot grow): `ValueError('-inf + inf in fsum')` when both infinities occur, else a
   NaN when a NaN occurs, else the infinity that occurs. -/
 def FsumPaths : Prop :=
-  (∀ (xs : List F64) (e : PyExc), math_fsum ⟨xs.map .float, some e⟩ =
-    match math_fsum ⟨xs.map .float, none⟩ with
+  (∀ (xs : List F64) (e : PyExc), fsumIter ⟨xs.map .float, some e⟩ =
+    match fsumIter ⟨xs.map .float, none⟩ with
     | .error e' => if isStepErr e' then .error e' else .error e
     | .ok _ => .error e) ∧
   (∀ (xs : List F64) (o : Arg) (rest : List Arg) (err : Option PyExc) (ex : PyExc),
     asDouble o = .error ex →
-    math_fsum ⟨xs.map .float ++ o :: rest, err⟩ =
-      match math_fsum ⟨xs.map .float, none⟩ with
+    fsumIter ⟨xs.map .float ++ o :: rest, err⟩ =
+      match fsumIter ⟨xs.map .float, none⟩ with
       | .error e' => if isStepErr e' then .error e' else .error ex
       | .ok _ => .error ex) ∧
   (∀ xs : List F64, xs.any (fun x => !x.isFinite) = true →
-    (∃ e, math_fsum ⟨xs.map .float, none⟩ = .error e ∧ isStepErr e = true) ∨
-    math_fsum ⟨xs.map .float, none⟩ =
+    (∃ e, fsumIter ⟨xs.map .float, none⟩ = .error e ∧ isStepErr e = true) ∨
+    fsumIter ⟨xs.map .float, none⟩ =
       (if F64.inf false ∈ xs ∧ F64.inf true ∈ xs then .error (.valueError "-inf + inf in fsum")
        else if xs.any (·.isNaN) then .ok F64.qnan
        else if F64.inf false ∈ xs then .ok (F64.inf false) else .ok (F64.inf true)))
@@ -85,30 +85,25 @@ theorem fold_err : ∀ (xs : List F64) (st : FsumSt) (e : PyExc),
 
 theorem fsumEnd_err {st : FsumSt} {e : PyExc} (h : fsumEnd st = .error e) :
     isStepErr e = false := by
-  unfold fsumEnd at h
+  unfold fsumEnd fsum_tail_c at h
   by_cases h1 : isZeroC st.special_sum = true
   · simp only [h1, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
-    rcases hr : st.p.reverse with _ | ⟨top, rest⟩
-    · rw [hr] at h; cases h
-    · rw [hr] at h
+    split at h
+    · generalize fsumWhile _ _ _ _ = t at h
+      obtain ⟨n, hi, lo⟩ := t
       simp only at h
-      generalize fsumTop rest top c0 = t at h
-      obtain ⟨hi, lo, below⟩ := t
-      simp only at h
-      rcases below with _ | ⟨pn1, tl⟩
+      split at h
+      · split at h <;> cases h
       · cases h
-      · simp only at h
-        split at h
-        · split at h <;> cases h
-        · cases h
+    · cases h
   · simp only [Bool.not_eq_true] at h1
     simp only [h1, Bool.not_false, ↓reduceIte] at h
     split at h
     · cases h; decide
     · cases h
 
-theorem math_fsum_eq (items : List Arg) (err : Option PyExc) :
-    math_fsum ⟨items, err⟩ = (do
+theorem fsumIter_eq (items : List Arg) (err : Option PyExc) :
+    fsumIter ⟨items, err⟩ = (do
       let st ← items.foldlM fsumF {}
       let st ← (It.finish ⟨items, err⟩ st : Py FsumSt)
       fsumEnd st) := rfl
@@ -116,11 +111,11 @@ theorem math_fsum_eq (items : List Arg) (err : Option PyExc) :
 theorem fsum_tail (xs : List F64) (err : Option PyExc) (e : PyExc)
     (htail : ∀ st, (do let st ← (It.finish ⟨xs.map .float, err⟩ st : Py FsumSt); fsumEnd st) =
       .error e) :
-    math_fsum ⟨xs.map .float, err⟩ =
-      match math_fsum ⟨xs.map .float, none⟩ with
+    fsumIter ⟨xs.map .float, err⟩ =
+      match fsumIter ⟨xs.map .float, none⟩ with
       | .error e' => if isStepErr e' then .error e' else .error e
       | .ok _ => .error e := by
-  rw [math_fsum_eq, math_fsum_eq]
+  rw [fsumIter_eq, fsumIter_eq]
   cases hf : (xs.map Arg.float).foldlM fsumF {} with
   | error e' =>
     simp only [bind, Except.bind]
@@ -289,7 +284,7 @@ theorem fsumPaths_proven : FsumPaths := by
   refine ⟨fun xs e => ?_, fun xs o rest err ex ho => ?_, fun xs hnf => ?_⟩
   · apply fsum_tail
     intro st; rfl
-  · rw [math_fsum_eq, math_fsum_eq, List.foldlM_append]
+  · rw [fsumIter_eq, fsumIter_eq, List.foldlM_append]
     cases hf : (xs.map Arg.float).foldlM fsumF {} with
     | error e' =>
       simp only [bind, Except.bind]
@@ -300,7 +295,7 @@ theorem fsumPaths_proven : FsumPaths := by
       cases hend : fsumEnd st with
       | ok v => rfl
       | error e' => simp only [fsumEnd_err hend, Bool.false_eq_true, ↓reduceIte]
-  · rw [math_fsum_eq]
+  · rw [fsumIter_eq]
     cases hf : (xs.map Arg.float).foldlM fsumF {} with
     | error e' => left; exact ⟨e', by simp [bind, Except.bind, hf], fold_err xs {} e' hf⟩
     | ok st =>
@@ -325,7 +320,7 @@ theorem fsumPaths_proven : FsumPaths := by
         rw [List.contains_iff_mem]
       have hz := specOf_nz (xs.contains (F64.inf false)) (xs.contains (F64.inf true))
         (xs.any (·.isNaN)) (by rcases hany with h | h | h <;> simp only [h, Bool.true_or, Bool.or_true])
-      unfold fsumEnd
+      unfold fsumEnd fsum_tail_c
       rw [s1, s2, hz, infOf_nan]; simp only [c1, c2]
       simp only [Bool.not_false, ↓reduceIte]
       revert hany

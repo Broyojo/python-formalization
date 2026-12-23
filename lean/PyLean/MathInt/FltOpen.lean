@@ -22,7 +22,7 @@ sum"; the msum algorithm's claim that the result is correctly rounded), a zero f
 sum, or `OverflowError("intermediate overflow in fsum")` when a partial sum overflows. -/
 def FsumCorrectlyRounded : Prop :=
   ∀ xs : List F64, xs.all (·.isFinite) = true →
-    match math_fsum ⟨xs.map .float, none⟩ with
+    match fsumIter ⟨xs.map .float, none⟩ with
     | .ok r =>
       (((xs.map (·.toRat)).sum ≠ 0) → r = F64.ofRat (xs.map (·.toRat)).sum) ∧
       (((xs.map (·.toRat)).sum = 0) → r.isZero = true)

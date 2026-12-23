@@ -177,7 +177,7 @@ def FsumReallocWhole : Prop :=
   ∀ it : It, it.items.length < 2 ^ 59 →
     (∀ a ∈ it.items, assignDouble a ≠ .error (.named "MemoryError" "math.fsum partials")) →
     it.err ≠ some (.named "MemoryError" "math.fsum partials") →
-    math_fsum it ≠ .error (.named "MemoryError" "math.fsum partials")
+    fsumIter it ≠ .error (.named "MemoryError" "math.fsum partials")
 
 /-- The invariant between items: at most one partial per item seen, and they fit the
 capacity, which is at least the initial 32. -/
@@ -271,9 +271,20 @@ theorem fsum_fold_noMem : ∀ (items : List Arg) (st : FsumSt) (k : Nat), CapInv
 
 theorem fsumEnd_noMem (st : FsumSt) :
     fsumEnd st ≠ .error (.named "MemoryError" "math.fsum partials") := by
-  unfold fsumEnd; intro h
-  repeat' split at h
-  all_goals (first | cases h | (split at h <;> cases h) | (revert h; simp only [ite_eq_left_iff, ite_eq_right_iff]; grind))
+  unfold fsumEnd fsum_tail_c; intro h
+  by_cases h1 : isZeroC st.special_sum = true
+  · simp only [h1, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
+    split at h
+    · generalize fsumWhile _ _ _ _ = t at h
+      obtain ⟨n, hi, lo⟩ := t
+      simp only at h
+      split at h
+      · split at h <;> cases h
+      · cases h
+    · cases h
+  · simp only [Bool.not_eq_true] at h1
+    simp only [h1, Bool.not_false, ↓reduceIte] at h
+    split at h <;> cases h
 
 theorem fsumReallocWhole_proven : FsumReallocWhole := by
   refine ⟨fun n m => ?_, fun it hlen hitems herr => ?_⟩
@@ -287,7 +298,7 @@ theorem fsumReallocWhole_proven : FsumReallocWhole := by
       simp [this, h]
   · have hf := fsum_fold_noMem it.items {} 0 ⟨by simp, by simp [NUM_PARTIALS], by simp [NUM_PARTIALS]⟩
       (by omega) hitems
-    unfold math_fsum; intro h
+    unfold fsumIter; intro h
     cases hF : it.items.foldlM (fun st item => do fsumStep st (← assignDouble item)) {} with
     | error e =>
       rw [hF] at h; simp only [bind, Except.bind] at h; cases h; exact hf hF

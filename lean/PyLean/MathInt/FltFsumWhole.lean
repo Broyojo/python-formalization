@@ -2,15 +2,20 @@ import PyLean.MathInt.FltFsumPaths
 import PyLean.MathInt.FltGammaWhole
 
 /-!
-# `math.fsum` over finite floats: the partials are exact
+# `math.fsum`, the whole body
 
-`math_fsum` (Modules/mathmodule.c:1280-1396) keeps a list of partials `p[0..n)`. For each item
-`x`, the loop at :1309-1320 adds `x` into every partial with the swap `if (fabs(x) < fabs(y))`
-and the three operations `hi = x + y; yr = hi - x; lo = y - yr`, keeping each nonzero `lo` and
-appending the final `x` when nonzero (:1322-1343). With the swap that is Dekker's Fast2Sum, so
-each step is error-free: whenever no `OverflowError('intermediate overflow in fsum')` is raised,
-the partials are finite nonzero doubles whose exact sum is the exact sum of the items so far.
-The end of `math_fsum` (`fsumEnd`, :1347-1385) then reads the result off the partials.
+`math_fsum` (Modules/mathmodule.c:1280-1396) first calls `PyObject_GetIter(seq)` and returns
+NULL if it fails (:1290-1292). It then keeps a list of partials `p[0..n)`. For each item it runs
+`ASSIGN_DOUBLE` (:1305: exact float as is, exact int by `PyLong_AsDouble`, else
+`PyFloat_AsDouble`, i.e. `__float__`, then `__index__`), and the loop at :1309-1320 adds `x`
+into every partial with the swap `if (fabs(x) < fabs(y))` and the three operations
+`hi = x + y; yr = hi - x; lo = y - yr`, keeping each nonzero `lo` and appending the final `x`
+when nonzero (:1322-1343). With the swap that is Dekker's Fast2Sum, so each step is error-free:
+whenever no `OverflowError('intermediate overflow in fsum')` is raised, the partials are finite
+nonzero doubles whose exact sum is the exact sum of the items so far. The end (:1347-1385) is
+`fsum_tail_c`, a line-by-line transcription (special values, the top-down `sum_exact` that stops
+at the first inexact addition, the half-even correction); concrete witnesses pin each of its
+branches against CPython 3.15.2.
 -/
 
 namespace PyLean.MathInt
@@ -33,21 +38,97 @@ theorem qsum_reverse (l : List F64) : qsum l.reverse = qsum l := by
 /-- A partial as `math_fsum` keeps it: finite and nonzero. -/
 def PartOk (l : List F64) : Prop := ∀ p ∈ l, p.isFinite = true ∧ p.toRat ≠ 0
 
-/-- `math.fsum` over a list of finite floats (the iterator's own exception `err` after them).
+/-- A double from its bits, as an exact `float` item. -/
+abbrev fb (b : Nat) : Arg := .float (F64.ofBits b)
 
-* If processing the items raises, it is `OverflowError('intermediate overflow in fsum')` or
-  `MemoryError('math.fsum partials')`, and `math.fsum` raises it.
-* Otherwise the partials left are finite nonzero doubles whose exact sum equals the exact sum of
-  the items (the inner loop at :1309-1320 with its swap loses nothing), the special sums are
-  untouched, and `math.fsum` raises `err` if there is one and otherwise returns `fsumEnd` of
-  that state: the top-down `sum_exact` and the half-even correction of :1355-1385. -/
+/-- `math.fsum`, the whole body (mathmodule.c:1280-1396).
+
+* `PyObject_GetIter(seq)` failing (:1290-1292): a non-iterable raises
+  `TypeError("'<tp_name cut to 200 bytes>' object is not iterable")`, an `__iter__` that raises
+  propagates its exception, an `__iter__` returning a non-iterator raises
+  `TypeError('<T>.__iter__() must return an iterator, not <R>')`.
+* An item that fails `ASSIGN_DOUBLE` (:1305, :1393-1395) after finite floats whose processing did
+  not raise: its exception is raised, whatever follows. `ASSIGN_DOUBLE` tries `__float__` first
+  (its exception wins even when `__index__` exists), then `__index__`, else
+  `TypeError('must be real number, not <tp_name>')`.
+* Finite floats: if processing them raises, it is `OverflowError('intermediate overflow in
+  fsum')` or `MemoryError('math.fsum partials')` and `math.fsum` raises it; otherwise the partials
+  left are finite nonzero doubles whose exact sum equals the exact sum of the items, the special
+  sums are untouched, and `math.fsum` raises the iterator's exception if there is one and
+  otherwise returns `fsum_tail_c` (the C transcription of :1347-1385) of those partials, for
+  every value `lo` holds on entry.
+* Witnesses, each checked with `float.hex` on python3 3.15.2: the half-even correction applied
+  (`fsum([1e-16, 1.0, 1e16])` is `0x1.1c37937e08001p+53`, one ulp above the uncorrected sum),
+  refused by the sign test (`fsum([1.0, 2**-53, -2**-200])` is `1.0`), refused by `y == yr`
+  (`fsum([1.0, -1.5*2**-55, -2**-200])` is `1.0`), the top-down sum with cancellation
+  (`fsum([1.0, 1e100, 1.0, -1e100])` is `2.0`), `fsum([-0.0])` and `fsum([])` are `+0.0`,
+  `ValueError('-inf + inf in fsum')`, `OverflowError('intermediate overflow in fsum')`, `inf`,
+  and the iterator's exception after the items. -/
 def FsumWhole : Prop :=
-  ∀ (xs : List F64), (∀ x ∈ xs, x.isFinite = true) → ∀ err : Option PyExc,
+  -- PyObject_GetIter, :1290-1292
+  (∀ tp : String, math_fsum (.noIter tp) =
+      .error (.typeError s!"'{tpNameCut 200 tp}' object is not iterable")) ∧
+  (∀ e : PyExc, math_fsum (.iterRaises e) = .error e) ∧
+  (∀ fq r : String, math_fsum (.iterBad fq r) =
+      .error (.typeError s!"{fq}.__iter__() must return an iterator, not {r}")) ∧
+  math_fsum (.noIter "int") = .error (.typeError "'int' object is not iterable") ∧
+  -- ASSIGN_DOUBLE failing, :1305
+  (∀ (xs : List F64) (st : FsumSt), xs.foldlM fsumStep ({} : FsumSt) = .ok st →
+    ∀ (o : Arg) (rest : List Arg) (err : Option PyExc) (ex : PyExc), assignDouble o = .error ex →
+      math_fsum (.iter ⟨xs.map .float ++ o :: rest, err⟩) = .error ex) ∧
+  (∀ ty fq e di fl ce tr, assignDouble (.other ty fq (some (.error e)) di fl ce tr) = .error e) ∧
+  (∀ ty fq e fl ce tr, assignDouble (.other ty fq none (some (.error e)) fl ce tr) = .error e) ∧
+  (∀ ty fq fl ce tr, assignDouble (.other ty fq none none fl ce tr) =
+      .error (.typeError s!"must be real number, not {tpNameCut 50 ty}")) ∧
+  -- finite floats: the partials loop, then the transcribed end
+  (∀ (xs : List F64), (∀ x ∈ xs, x.isFinite = true) → ∀ err : Option PyExc,
     (∀ e, xs.foldlM fsumStep ({} : FsumSt) = .error e →
-      isStepErr e = true ∧ math_fsum ⟨xs.map .float, err⟩ = .error e) ∧
+      isStepErr e = true ∧ math_fsum (.iter ⟨xs.map .float, err⟩) = .error e) ∧
     (∀ st, xs.foldlM fsumStep ({} : FsumSt) = .ok st →
       PartOk st.p ∧ qsum st.p = qsum xs ∧ st.special_sum = c0 ∧ st.inf_sum = c0 ∧
-      math_fsum ⟨xs.map .float, err⟩ = (match err with | some e => .error e | none => fsumEnd st))
+      ∀ lo : F64, math_fsum (.iter ⟨xs.map .float, err⟩) =
+        (match err with
+         | some e => .error e
+         | none => fsum_tail_c st.special_sum st.inf_sum st.p lo))) ∧
+  -- witnesses (CPython 3.15.2, float.hex)
+  math_fsum (.iter ⟨[fb 0x3c9cd2b297d889bc, fb 0x3ff0000000000000, fb 0x4341c37937e08000], none⟩) =
+    .ok (F64.ofBits 0x4341c37937e08001) ∧
+  math_fsum (.iter ⟨[fb 0x3ff0000000000000, fb 0x3ca0000000000000, fb 0xb370000000000000], none⟩) =
+    .ok (F64.ofBits 0x3ff0000000000000) ∧
+  math_fsum (.iter ⟨[fb 0x3ff0000000000000, fb 0xbc88000000000000, fb 0xb370000000000000], none⟩) =
+    .ok (F64.ofBits 0x3ff0000000000000) ∧
+  math_fsum (.iter ⟨[fb 0x3ff0000000000000, fb 0x54b249ad2594c37d, fb 0x3ff0000000000000,
+      fb 0xd4b249ad2594c37d], none⟩) = .ok (F64.ofBits 0x4000000000000000) ∧
+  math_fsum (.iter ⟨[fb 0x8000000000000000], none⟩) = .ok (F64.ofBits 0) ∧
+  math_fsum (.iter ⟨[], none⟩) = .ok (F64.ofBits 0) ∧
+  math_fsum (.iter ⟨[fb 0x7ff0000000000000, fb 0xfff0000000000000], none⟩) =
+    .error (.valueError "-inf + inf in fsum") ∧
+  math_fsum (.iter ⟨[fb 0x7fe1ccf385ebc8a0, fb 0x7fe1ccf385ebc8a0], none⟩) =
+    .error (.overflowError "intermediate overflow in fsum") ∧
+  math_fsum (.iter ⟨[fb 0x7ff0000000000000, fb 0x3ff0000000000000], none⟩) =
+    .ok (F64.ofBits 0x7ff0000000000000) ∧
+  math_fsum (.iter ⟨[fb 0x3ff0000000000000], some (.valueError "iter boom")⟩) =
+    .error (.valueError "iter boom")
+
+/-! ## The end does not read the stale `lo` -/
+
+/-- `lo` on entry to the end is left over from the partials loop; it is overwritten by the first
+pass of the `while` loop, and when that loop does not run `n == 0` and the half-even test
+`n > 0 && ...` (:1376) short-circuits, so the value never matters. -/
+theorem fsum_tail_c_lo (ss is : F64) (p : List F64) (lo : F64) :
+    fsum_tail_c ss is p lo = fsum_tail_c ss is p c0 := by
+  unfold fsum_tail_c
+  split
+  · rfl
+  · split
+    · generalize p.length - 1 = n
+      generalize p.getD n c0 = hi
+      cases n with
+      | zero => simp [fsumWhile]
+      | succ k => rfl
+    · rfl
+
+theorem math_fsum_iter (it : It) : math_fsum (.iter it) = fsumIter it := rfl
 
 /-! ## One addition into the partials -/
 
@@ -202,13 +283,19 @@ theorem fold_floats : ∀ (xs : List F64) (st : FsumSt),
     | ok s => exact fold_floats xs s
 
 theorem fsumWhole_proven : FsumWhole := by
-  intro xs hf err
-  refine ⟨fun e he => ⟨?_, ?_⟩, fun st hst => ?_⟩
-  · exact fold_err xs {} e (by rw [fold_floats]; exact he)
-  · rw [math_fsum_eq, fold_floats, he]; rfl
-  · obtain ⟨p1, q1, s1, s2⟩ := fold_exact xs {} st hf (fun _ h => by cases h) hst
-    refine ⟨p1, by rw [q1, qsum_nil]; grind, s1, s2, ?_⟩
-    rw [math_fsum_eq, fold_floats, hst]
-    cases err <;> rfl
+  refine ⟨fun tp => rfl, fun e => rfl, fun fq r => rfl, by decide +kernel,
+    fun xs st hst o rest err ex ho => ?_, fun _ _ _ _ _ _ _ => rfl, fun _ _ _ _ _ _ => rfl,
+    fun _ _ _ _ _ => rfl, fun xs hf err => ?_,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+  · rw [math_fsum_iter, fsumIter_eq, List.foldlM_append, fold_floats, hst]
+    simp only [bind, Except.bind, List.foldlM_cons, fsumF, ho]
+  · refine ⟨fun e he => ⟨?_, ?_⟩, fun st hst => ?_⟩
+    · exact fold_err xs {} e (by rw [fold_floats]; exact he)
+    · rw [math_fsum_iter, fsumIter_eq, fold_floats, he]; rfl
+    · obtain ⟨p1, q1, s1, s2⟩ := fold_exact xs {} st hf (fun _ h => by cases h) hst
+      refine ⟨p1, by rw [q1, qsum_nil]; grind, s1, s2, fun lo => ?_⟩
+      rw [fsum_tail_c_lo, math_fsum_iter, fsumIter_eq, fold_floats, hst]
+      cases err <;> rfl
 
 end PyLean.MathInt

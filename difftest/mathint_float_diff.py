@@ -279,6 +279,35 @@ def gen_case(rng):
                      math.ldexp(rng.uniform(-1, 1), rng.randrange(-80, 80))
                      for _ in range(rng.randrange(1, 16))]
             c["it"] = {"items": [{"f": f2b(x)} for x in items]}
+        elif rng.random() < 0.12:
+            # PyObject_GetIter failures (mathmodule.c:1290-1292, Objects/abstract.c:2812-2834)
+            k = rng.randrange(4)
+            if k == 0:
+                c["it"] = {"noiter": rng.choice(["int", "float", "NoneType", "Foo",
+                                                 "N" * 205, "\u00e9" * 120])}
+            elif k == 1:
+                c["it"] = {"iterraises": {"exc": rng.choice(["ValueError", "RuntimeError",
+                                                             "TypeError"]), "msg": "iter fail"}}
+            elif k == 2:
+                c["it"] = {"iterbad": [rng.choice(["Foo", "Bar"]),
+                                       rng.choice(["int", "float", "NoneType", "list"])]}
+            else:
+                # half-even witnesses (mathmodule.c:1376-1382) and an item raising in __float__
+                # or __index__ after them
+                w = rng.choice([[1e-16, 1.0, 1e16], [1e16, 1.0, 1e-16], [1.0, 2.0 ** -53, 2.0 ** -80],
+                                [-(2.0 ** -80), 2.0 ** -53, 1.0], [2.0 ** -100, 2.0 ** -60, 1.0],
+                                [1.0, 1e100, 1.0, -1e100], [-1e-16, -1.0, -1e16],
+                                [1.0, 2.0 ** -53, -(2.0 ** -200)], [1.0, -1.5 * 2.0 ** -55, -(2.0 ** -200)],
+                                [-0.0], []])
+                items = [{"f": f2b(x)} for x in w]
+                if rng.random() < 0.5:
+                    d = rng.choice(["float", "index"])
+                    items.append({"o": "Foo", "fq": "Foo",
+                                  d: {"raise": {"exc": "RuntimeError", "msg": "boom"}}})
+                    items.append({"f": f2b(1.0)})
+                c["it"] = {"items": items}
+                if rng.random() < 0.3:
+                    c["it"]["err"] = {"exc": "ValueError", "msg": "iter boom"}
     elif r < 0.75:
         fn = "hypot"
         c["args"] = [float_item(rng) for _ in range(rng.randrange(0, 6))]
@@ -454,7 +483,7 @@ def call(c):
             return enc_f(math.nextafter(build(c["x"]), build(c["y"]), steps=build(c["steps"])))
         return enc_f(math.nextafter(build(c["x"]), build(c["y"])))
     if fn == "fsum":
-        return enc_f(math.fsum(build_gen(c["it"])))
+        return enc_f(math.fsum(build_seq(c["it"])))
     if fn == "hypot":
         return enc_f(math.hypot(*[build(a) for a in c["args"]]))
     if fn == "dist":
@@ -467,6 +496,28 @@ def call(c):
             return enc_ret(math.prod(build_gen(c["it"]), start=build(c["start"])))
         return enc_ret(math.prod(build_gen(c["it"])))
     raise ValueError(fn)
+
+
+NOITER = {"int": 5, "float": 2.5, "NoneType": None}
+RESULT = {"int": 5, "float": 2.5, "NoneType": None, "list": [1.0]}
+
+
+def build_seq(it):
+    """The argument of math.fsum: a non-iterable, an __iter__ that raises or returns a
+    non-iterator, or a generator."""
+    if "noiter" in it:
+        tp = it["noiter"]
+        return NOITER[tp] if tp in NOITER else type(tp, (), {})()
+    if "iterraises" in it:
+        e = it["iterraises"]
+
+        def it_raise(self):
+            raise EXC[e["exc"]](e["msg"])
+        return type("Foo", (), {"__iter__": it_raise})()
+    if "iterbad" in it:
+        name, res = it["iterbad"]
+        return type(name, (), {"__iter__": lambda self: RESULT[res]})()
+    return build_gen(it)
 
 
 def build_gen(it):

@@ -157,6 +157,18 @@ def getPyIt (j : Json) (key : String) : Except String (Py It) := do
   | .ok t => return .error (.typeError s!"'{← t.getStr?}' object is not iterable")
   | .error _ => return .ok (← getIt j key)
 
+/-- The argument of `math.fsum`: `{"noiter": tp}`, `{"iterraises": exc}`,
+`{"iterbad": [fq, resFq]}`, else an iterator as `getIt`. -/
+def getSeq (j : Json) (key : String) : Except String Seq := do
+  let o ← field j key
+  match o.getObjVal? "noiter", o.getObjVal? "iterraises", o.getObjVal? "iterbad" with
+  | .ok t, _, _ => return .noIter (← t.getStr?)
+  | _, .ok e, _ => return .iterRaises (← getExcF e)
+  | _, _, .ok b =>
+    let a ← b.getArr?
+    return .iterBad (← (a.getD 0 Json.null).getStr?) (← (a.getD 1 Json.null).getStr?)
+  | _, _, _ => return .iter (← getIt j key)
+
 def encFlPair (p : F64 × F64) : Json := Json.arr #[encFl p.1, encFl p.2]
 def encFrexp (p : F64 × Int) : Json := Json.arr #[encFl p.1, toJson p.2]
 
@@ -196,7 +208,7 @@ def runFlt (fn : String) (j : Json) : Except String Json := do
   | "log10" => return encPy encFl (math_log10 (platform1 Float.log10) (← getArgF j "x"))
   | "gamma" => return encPy encFl (math_gamma platformGamma (← getArgF j "x"))
   | "lgamma" => return encPy encFl (math_lgamma platformGamma (← getArgF j "x"))
-  | "fsum" => return encPy encFl (math_fsum (← getIt j "it"))
+  | "fsum" => return encPy encFl (math_fsum (← getSeq j "it"))
   | "hypot" => return encPy encFl (math_hypot (← getArgs j "args"))
   | "dist" => return encPy encFl (math_dist (← getIt j "p") (← getIt j "q"))
   | "prod" =>

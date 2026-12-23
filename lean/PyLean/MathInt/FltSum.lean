@@ -97,41 +97,81 @@ def fsumStep (st : FsumSt) (xsave : F64) : Py FsumSt :=
     else .ok { st with p := ps ++ [x] }
   else .ok { st with p := ps }
 
-/-- `sum_exact` from the top, mathmodule.c:1361-1370: the partials below `hi` (top first),
-the running `hi`, the last `lo`; returns `hi`, `lo` and what is left below. -/
-def fsumTop : List F64 → F64 → F64 → F64 × F64 × List F64
-  | [], hi, lo => (hi, lo, [])
-  | y :: ys, x, _ =>
-    let hi := F64.add x y
-    let yr := F64.sub hi x
-    let lo := F64.sub y yr
-    if !F64.eq lo c0 then (hi, lo, ys) else fsumTop ys hi lo
+/-- The `while (n > 0)` loop of mathmodule.c:1361-1370, over the partials array `p` (the C
+`p[0..n)`, bottom first) and the C variables `n`, `hi`, `lo`; returns their values when the
+loop ends. Each pass does `--n`, so `n` itself is the fuel. -/
+def fsumWhile (p : List F64) : Nat → F64 → F64 → Nat × F64 × F64
+  | 0, hi, lo => (0, hi, lo)                      -- :1361  while (n > 0) {
+  | n + 1, hi, _ =>
+    let x := hi                                   -- :1362  x = hi;
+    let y := p.getD n c0                          -- :1363  y = p[--n];
+    let hi := F64.add x y                         -- :1365  hi = x + y;
+    let yr := F64.sub hi x                        -- :1366  yr = hi - x;
+    let lo := F64.sub y yr                        -- :1367  lo = y - yr;
+    if !F64.eq lo c0 then (n, hi, lo)             -- :1368-1369  if (lo != 0.0) break;
+    else fsumWhile p n hi lo
 
-/-- The end of `math_fsum`, mathmodule.c:1347-1385. -/
-def fsumEnd (st : FsumSt) : Py F64 :=
-  if !isZeroC st.special_sum then
-    if st.inf_sum.isNaN then .error (.valueError "-inf + inf in fsum")
-    else .ok st.special_sum
+/-- The end of `math_fsum`, mathmodule.c:1347-1385, line by line. `p` is the partials array
+`p[0..n)` (bottom first, `n = p.length`), and `lo` is whatever the C variable `lo` holds on
+entry (it is left over from the partials loop; `fsum_tail_c_lo` shows it is never read). -/
+def fsum_tail_c (special_sum inf_sum : F64) (p : List F64) (lo : F64) : Py F64 :=
+  if !isZeroC special_sum then                    -- :1347  if (special_sum != 0.0) {
+    if inf_sum.isNaN then                         -- :1348  if (isnan(inf_sum))
+      .error (.valueError "-inf + inf in fsum")   -- :1349-1350
+    else .ok special_sum                          -- :1351-1352  sum = PyFloat_FromDouble(special_sum);
   else
-    match st.p.reverse with
-    | [] => .ok c0
-    | top :: rest =>
-      let (hi, lo, below) := fsumTop rest top c0
-      match below with
-      | [] => .ok hi
-      | pn1 :: _ =>
-        if (F64.lt lo c0 && F64.lt pn1 c0) || (F64.lt c0 lo && F64.lt c0 pn1) then
-          let y := F64.mul lo c2
-          let x := F64.add hi y
-          let yr := F64.sub x hi
-          if F64.eq y yr then .ok x else .ok hi
+    let hi := c0                                  -- :1356  hi = 0.0;
+    if p.length > 0 then                          -- :1357  if (n > 0) {
+      let n := p.length - 1                       -- :1358  hi = p[--n];
+      let hi := p.getD n c0
+      let (n, hi, lo) := fsumWhile p n hi lo      -- :1361-1370
+      if n > 0 && ((F64.lt lo c0 && F64.lt (p.getD (n - 1) c0) c0) ||
+          (F64.lt c0 lo && F64.lt c0 (p.getD (n - 1) c0))) then   -- :1376-1377
+        let y := F64.mul lo c2                    -- :1378  y = lo * 2.0;
+        let x := F64.add hi y                     -- :1379  x = hi + y;
+        let yr := F64.sub x hi                    -- :1380  yr = x - hi;
+        if F64.eq y yr then .ok x                 -- :1381-1382  if (y == yr) hi = x;
         else .ok hi
+      else .ok hi                                 -- :1385  sum = PyFloat_FromDouble(hi);
+    else .ok hi                                   -- :1385
 
-/-- `math_fsum`, mathmodule.c:1280-1396. -/
-def math_fsum (it : It) : Py F64 := do
+/-- The end of `math_fsum` on the loop state (the model passes `0.0` for the stale `lo`). -/
+def fsumEnd (st : FsumSt) : Py F64 := fsum_tail_c st.special_sum st.inf_sum st.p c0
+
+/-- `math_fsum` from the iterator on, mathmodule.c:1294-1385: the items in order, each
+converted by `ASSIGN_DOUBLE` (:1305, error exit :1393-1395) and added in (:1308-1344), then how
+the iterator ended (`PyIter_Next` returning NULL with an exception set, :1299-1303), then the
+end (:1347-1385). -/
+def fsumIter (it : It) : Py F64 := do
   let st ← it.items.foldlM (fun st item => do fsumStep st (← assignDouble item)) {}
   let st ← it.finish st
   fsumEnd st
+
+/-- The argument of `math.fsum` as `PyObject_GetIter` (Objects/abstract.c:2812-2834) sees it. -/
+inductive Seq where
+  /-- no `tp_iter` and not a sequence; `tp_name` -/
+  | noIter (tp : String)
+  /-- `tp_iter` (`__iter__`) raises -/
+  | iterRaises (e : PyExc)
+  /-- `__iter__` returns a non-iterator: the qualified names (`%T`) of the object and result -/
+  | iterBad (fq resFq : String)
+  /-- an iterator (from `tp_iter`, or `PySeqIter_New` for a sequence) -/
+  | iter (it : It)
+  deriving Inhabited
+
+/-- `PyObject_GetIter`, Objects/abstract.c:2812-2834 (`type_error` at :23-28). -/
+def PyObject_GetIter : Seq → Py It
+  | .noIter tp => .error (.typeError s!"'{tpNameCut 200 tp}' object is not iterable")  -- :2819-2823
+  | .iterRaises e => .error e                                                         -- :2825, :2832
+  | .iterBad fq resFq =>                                                              -- :2826-2830
+    .error (.typeError s!"{fq}.__iter__() must return an iterator, not {resFq}")
+  | .iter it => .ok it
+
+/-- `math_fsum`, mathmodule.c:1280-1396: `PyObject_GetIter(seq)` and its NULL return
+(:1290-1292), then `fsumIter`. -/
+def math_fsum (seq : Seq) : Py F64 := do
+  let it ← PyObject_GetIter seq
+  fsumIter it
 
 /-! ## `vector_norm`, `hypot`, `dist` -/
 
