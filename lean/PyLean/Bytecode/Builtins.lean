@@ -1172,11 +1172,13 @@ def callMethod (tp name : String) (self0 : Val) (args : List Val) (kw : List Str
     match self, args with
     | .ref a, k :: rest =>
       match ← getObj a with
-      | .dict d =>
+      | .dict _ =>
         let h ← hashFor om ctx "dict key" k
-        -- `compare_generic`: the stored key is compared first
-        match ← dictFind (fun sk => eqBool om ctx sk k) d h with
+        -- `_PyDict_Pop_KnownHash`: `_Py_dict_lookup` (`compare_generic`, the stored key compared
+        -- first), then `delitem_common` on the dict as the lookup left it
+        match ← dictFindLive (getDict self) (fun sk => eqBool om ctx sk k) k h dictRestartFuel with
         | some i =>
+          let d ← getDict self
           let v := d.entries[i]?.map (·.value)
           dictRemoveAt self d i
           pure (v.getD .null)

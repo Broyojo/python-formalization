@@ -224,9 +224,10 @@ theorem loadLocalsRules_proven : LoadLocalsRules := by
 /-! ## `DELETE_GLOBAL` -/
 
 /-- The runtime after `PyDict_Pop` removed entry `i` of the dict `d` stored at `a`
-(`delitem_common`: the entry goes, the keys get a new version). -/
+(`delitem_common`, `DictObj.removeAt`: the entry goes, its index slot becomes `DKIX_DUMMY`, the keys
+get a new version). -/
 def poppedRt (rt : Rt) (a : Addr) (d : DictObj) (i : Nat) : Rt :=
-  let d' : DictObj := { entries := d.entries.eraseIdxIfInBounds i, version := rt.nextVersion }
+  let d' : DictObj := d.removeAt i rt.nextVersion
   { rt with heap := rt.heap.setIfInBounds a (.dict d'), nextVersion := rt.nextVersion + 1 }
 
 /-- `DELETE_GLOBAL` (`Python/bytecodes.c:2198-2210`, `PyDict_Pop(GLOBALS(), name, NULL)`) on globals

@@ -177,14 +177,42 @@ structure DictEntry where
   model's array closes up on a deletion, so a slot is named by this stamp instead: every append
   (`dictInsertAt`) takes a fresh one from `freshVersion` (never 0, `Rt.nextVersion` starts at 1), and
   replacing a value keeps it. `compare_generic`'s `ep->me_key == startkey` (`:1198`) is "the entry
-  with this stamp still holds this key" (`dictProbeLive`). -/
+  with this stamp still holds this key" (`dictSlotOf`), and a `dk_indices` slot names an entry by it
+  (`DictIx.entry`). -/
   stamp : Nat := 0
   deriving Inhabited
 
+/-- One `dk_indices` slot (`dictkeys_get_index`, `Objects/dictobject.c:517-539`): `DKIX_EMPTY` (-1),
+`DKIX_DUMMY` (-2, a deleted key's slot, `delitem_common`, `:2904`), or an index `ix ≥ 0` into
+`dk_entries`. The model names the entry by its stamp (`DictEntry.stamp`) instead of its position:
+within one keys object C never reuses an entry position (insertion appends at `dk_nentries`,
+`:1890-1906`), so stamp and position determine each other, and a stamp survives `dictresize`, which
+renumbers positions but keeps the order (`:2241-2283`). -/
+inductive DictIx where
+  | empty
+  | dummy
+  | entry (stamp : Nat)
+  deriving DecidableEq, Inhabited, Repr
+
 structure DictObj where
+  /-- The live `dk_entries` (key not `NULL`), in insertion order. -/
   entries : Array DictEntry := #[]
   /-- `dk_version`: changes whenever the key set changes. -/
   version : Nat := 0
+  /-- Which `PyDictKeysObject` `ma_keys` is, for `compare_generic`'s `dk == mp->ma_keys`
+  (`Objects/dictobject.c:1198`): `0` is `Py_EMPTY_KEYS` (`:636-651`, shared and immortal), and every
+  new keys object (`new_keys_object`, by `insert_to_emptydict` or `dictresize`) gets the fresh
+  `dk_version` number of the insertion that made it, which no other keys object has. -/
+  keys : Nat := 0
+  /-- `dk_log2_size`; `0` only for `Py_EMPTY_KEYS`, whose one index slot is `DKIX_EMPTY`. -/
+  log2Size : Nat := 0
+  /-- `dk_kind != DICT_KEYS_GENERAL` (`DK_IS_UNICODE`); `Py_EMPTY_KEYS` is `DICT_KEYS_UNICODE`.
+  Split tables (instance dictionaries sharing keys) are not modelled. -/
+  unicode : Bool := true
+  /-- `dk_indices`, `2 ^ log2Size` slots. -/
+  indices : Array DictIx := #[.empty]
+  /-- `dk_usable`: insertions left before `insertion_resize`; a deletion does not give one back. -/
+  usable : Nat := 0
   deriving Inhabited
 
 /-- Per-exception fields of `PyBaseExceptionObject`. -/

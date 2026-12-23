@@ -1081,10 +1081,12 @@ def delItemImpl (c k : Val) : RM Unit := do
           raiseS "IndexError" "list assignment index out of range"
         setObj a (.list (items.eraseIdxIfInBounds i.toNat))
       | none => typeError s!"list indices must be integers or slices, not {← tpName k}"
-    | .dict d =>
+    | .dict _ =>
+      -- `PyDict_DelItem`: the hash, `_Py_dict_lookup` (stored key compared first), then
+      -- `delitem_common` on the dict as the lookup left it, or `KeyError(key)`
       let h ← hashFor om ctx "dict key" k
-      match ← dictFind (eqBool om ctx k) d h with
-      | some i => dictRemoveAt c d i
+      match ← dictFindLive (getDict c) (fun sk => eqBool om ctx sk k) k h dictRestartFuel with
+      | some i => dictRemoveAt c (← getDict c) i
       | none => raiseVal (← newExc (.cls "KeyError") [k])
     | _ =>
       match ← callDunder om ctx c "__delitem__" [k] with
@@ -1094,10 +1096,10 @@ def delItemImpl (c k : Val) : RM Unit := do
         let p ← payload c
         if p != c then
           if let .ref pa := p then
-            if let .dict d ← getObj pa then
+            if let .dict _ ← getObj pa then
               let h ← hashFor om ctx "dict key" k
-              match ← dictFind (eqBool om ctx k) d h with
-              | some i => return ← dictRemoveAt p d i
+              match ← dictFindLive (getDict p) (fun sk => eqBool om ctx sk k) k h dictRestartFuel with
+              | some i => return ← dictRemoveAt p (← getDict p) i
               | none => return ← raiseVal (← newExc (.cls "KeyError") [k])
         typeError s!"'{← tpName c}' object doesn't support item deletion"
   | _ => typeError s!"'{← tpName c}' object doesn't support item deletion"

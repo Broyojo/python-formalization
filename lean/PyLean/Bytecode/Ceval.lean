@@ -45,67 +45,223 @@ def putDict (v : Val) (d : DictObj) : RM Unit :=
   | .ref a => setObj a (.dict d)
   | _ => fault "expected a dict"
 
-/-- The re-check `compare_generic` makes after a comparison (`Objects/dictobject.c:1198`):
-`ep->me_key == startkey`, i.e. the slot `e` named still holds the key compared. In the model a slot
-is its stamp (`DictEntry.stamp`), so this is the position of the entry with `e`'s stamp and key in
-the dict as the comparison left it, `none` when that entry was deleted (`delitem_common` clears the
-slot, `:2914`; deleting the key and inserting it again gives a new slot, so a new stamp). -/
+/-! ## The index table
+
+`PyDictKeysObject` as the GIL build of CPython 3.15.2 keeps it (`Objects/dictobject.c`): `dk_indices`
+of `2 ^ dk_log2_size` slots walked by the perturbed probe sequence, `DKIX_DUMMY` left by a deletion,
+`dk_usable`, `insertion_resize` with `GROWTH_RATE`, and the unicode/general kind. -/
+
+/-- `(size_t)hash`: the hash as an unsigned 64-bit word (`size_t perturb = hash`, `:1086`). -/
+def sizeT (h : Int) : Nat := (h % 18446744073709551616).toNat
+
+/-- `PERTURB_SHIFT` (`:329`). -/
+def PERTURB_SHIFT : Nat := 5
+
+/-- One probe step, `perturb >>= PERTURB_SHIFT; i = mask & (i*5 + perturb + 1)` (`:1103-1104`, and
+the same two lines in `lookdict_index`, `find_empty_slot` and `build_indices_*`): the next slot and
+the next `perturb`. C computes `i*5 + perturb + 1` in `size_t`, i.e. modulo `2^64`, and masks it with
+`2^k - 1`, `k < 64`, which is the same as masking the exact sum. -/
+def probeNext (mask i perturb : Nat) : Nat × Nat :=
+  ((i * 5 + (perturb >>> PERTURB_SHIFT) + 1) &&& mask, perturb >>> PERTURB_SHIFT)
+
+/-- `DK_MASK(dk)`. -/
+def DictObj.mask (d : DictObj) : Nat := 2 ^ d.log2Size - 1
+
+/-- `dictkeys_get_index(dk, i)` (`:517-539`). -/
+def DictObj.ixAt (d : DictObj) (i : Nat) : DictIx := d.indices.getD i .empty
+
+/-- `PyUnicode_CheckExact`: the model's exact `str` is the `.str` immediate (a `str` subclass instance
+is an `.inst`). -/
+def isExactStr : Val → Bool
+  | .str _ => true
+  | _ => false
+
+/-- `USABLE_FRACTION(n)` (`:581`). -/
+def usableFraction (n : Nat) : Nat := (n <<< 1) / 3
+
+/-- `calculate_log2_keysize(minsize)` (`:585-604`, the `SIZEOF_LONG == SIZEOF_SIZE_T` branch):
+`_Py_bit_length(max(minsize, PyDict_MINSIZE) - 1)`. -/
+def calculateLog2Keysize (minsize : Nat) : Nat := Nat.log2 (max minsize 8 - 1) + 1
+
+/-- `estimate_log2_keysize(n)` (`:611-615`). -/
+def estimateLog2Keysize (n : Nat) : Nat := calculateLog2Keysize ((n * 3 + 1) / 2)
+
+/-- The probe loop that ends at the first slot `stop` accepts, from slot `i` with `perturb`: the
+loops of `find_empty_slot` (`:1846-1859`), `build_indices_generic`/`_unicode` (`:2101-2129`) and
+`lookdict_index` (`:1061-1079`). `n` is fuel: a table always has a `DKIX_EMPTY` slot (`dk_usable`
+starts at `USABLE_FRACTION(size) < size` and every slot that is not empty took one), which the
+sequence reaches within 13 steps (until `perturb` is 0) plus one full period of `i*5 + 1`, so fuel
+`size + 64` does not run out on any table the model builds. -/
+def probeFind (stop : DictIx → Bool) (ixs : Array DictIx) (mask : Nat) : Nat → Nat → Nat → Nat
+  | 0, i, _ => i
+  | n + 1, i, p =>
+    if stop (ixs.getD i .empty) then i
+    else probeFind stop ixs mask n (probeNext mask i p).1 (probeNext mask i p).2
+
+/-- `build_indices_generic` / `build_indices_unicode` (`:2101-2129`): each entry in order goes into
+the first `DKIX_EMPTY` slot of its probe sequence. -/
+def buildIndices (mask fuel : Nat) (ixs : Array DictIx) : List DictEntry → Array DictIx
+  | [] => ixs
+  | e :: es =>
+    let u := sizeT e.hash
+    buildIndices mask fuel
+      (ixs.setIfInBounds (probeFind (· == .empty) ixs mask fuel (u &&& mask) u) (.entry e.stamp)) es
+
+/-- `dictresize(mp, log2_newsize, unicode)` (`:2156-2305`) of a combined table: a new keys object
+(`new_keys_object`, `:2181`, identity `ident`) of `2 ^ log2New` empty slots, general unless both
+`unicode` and the old table are unicode (`:2173-2175`), the live entries copied in order and indexed
+again (`build_indices_*`), `dk_usable = USABLE_FRACTION(size) - ma_used`. The `log2_newsize >= 64`
+`MemoryError` (`:2164-2167`) needs `ma_used * 3 > 2^63`, more entries than a 64-bit address space
+holds, and is not modelled. -/
+def DictObj.resize (d : DictObj) (log2New : Nat) (unicode : Bool) (ident : Nat) : DictObj :=
+  let size := 2 ^ log2New
+  { d with keys := ident, log2Size := log2New, unicode := unicode && d.unicode,
+           indices := buildIndices (size - 1) (size + 64) (Array.replicate size .empty) d.entries.toList,
+           usable := usableFraction size - d.entries.size }
+
+/-- `insertion_resize(mp, unicode)` (`:1862-1866`):
+`dictresize(mp, calculate_log2_keysize(GROWTH_RATE(mp)), unicode)`, `GROWTH_RATE(d) = d->ma_used*3`
+(`:628`). -/
+def DictObj.insertionResize (d : DictObj) (unicode : Bool) (ident : Nat) : DictObj :=
+  d.resize (calculateLog2Keysize (d.entries.size * 3)) unicode ident
+
+/-- `insert_combined_dict(mp, hash, key, value)` (`:1868-1909`) after a lookup that found nothing,
+then `ma_used + 1` (`insertdict`, `:2031-2034`): a non-str key in a unicode table first converts it
+to a general one by `insertion_resize(mp, 0)` (`:1873-1877`, also the `Py_EMPTY_KEYS` left by a
+comparison that cleared the dict, gh-140551); with `dk_usable <= 0`, `insertion_resize(mp, 1)`
+(`:1879-1884`); then `find_empty_slot` (`:1889`; on the GIL build `is_unusable_slot` is `ix >= 0`,
+`:1833-1840`, so a `DKIX_DUMMY` slot is reused) gets the entry, which is appended, and `dk_usable`
+drops by one (`:1890-1906`). `ver` is the fresh `dk_version`, the new entry's stamp and the identity
+of a keys object made here. -/
+def DictObj.append (d : DictObj) (h : Int) (k v : Val) (ver : Nat) : DictObj :=
+  let d1 := if d.unicode && !isExactStr k then d.insertionResize false ver else d
+  let d2 := if d1.usable == 0 then d1.insertionResize true ver else d1
+  let u := sizeT h
+  let i := probeFind (fun x => x == .empty || x == .dummy) d2.indices d2.mask (d2.indices.size + 64)
+    (u &&& d2.mask) u
+  { d2 with entries := d2.entries.push { hash := h, key := k, value := v, stamp := ver }, version := ver,
+            indices := d2.indices.setIfInBounds i (.entry ver), usable := d2.usable - 1 }
+
+theorem DictObj.resize_entries (d : DictObj) (l : Nat) (u : Bool) (ident : Nat) :
+    (d.resize l u ident).entries = d.entries := rfl
+
+/-- `insert_combined_dict` appends the new entry after the live ones, whatever it resized. -/
+theorem DictObj.append_entries (d : DictObj) (h : Int) (k v : Val) (ver : Nat) :
+    (d.append h k v ver).entries = d.entries.push { hash := h, key := k, value := v, stamp := ver } := by
+  unfold DictObj.append DictObj.insertionResize
+  dsimp only
+  split <;> split <;> rfl
+
+/-- `insert_to_emptydict(mp, key, hash, value)` (`:2054-2095`), for `mp->ma_keys == Py_EMPTY_KEYS`:
+a new `PyDict_LOG_MINSIZE` table (`:2061`), unicode exactly when the key is an exact str (`:2060`),
+the entry in slot `hash & (PyDict_MINSIZE-1)` (`:2072-2073`), `dk_usable` one less than
+`USABLE_FRACTION(8)` (`:2086`). -/
+def DictObj.insertToEmpty (d : DictObj) (h : Int) (k v : Val) (ver : Nat) : DictObj :=
+  { d with entries := d.entries.push { hash := h, key := k, value := v, stamp := ver }, version := ver,
+           keys := ver, log2Size := 3, unicode := isExactStr k,
+           indices := (Array.replicate 8 .empty).setIfInBounds (sizeT h &&& 7) (.entry ver),
+           usable := usableFraction 8 - 1 }
+
+/-- `delitem_common(mp, hash, ix, old_value)` (`:2883-2923`) on a combined table, for the entry at
+position `i`: `lookdict_index(mp->ma_keys, hash, ix)` finds its index slot (`:2891`), which becomes
+`DKIX_DUMMY` (`:2904`); the entry's key and value are cleared (`:2905-2916`, in the model it leaves
+the array); `dk_usable` is not given back. -/
+def DictObj.removeAt (d : DictObj) (i : Nat) (ver : Nat) : DictObj :=
+  match d.entries[i]? with
+  | none => { d with entries := d.entries.eraseIdxIfInBounds i, version := ver }
+  | some e =>
+    let u := sizeT e.hash
+    let p := probeFind (fun x => x == .entry e.stamp || x == .empty) d.indices d.mask
+      (d.indices.size + 64) (u &&& d.mask) u
+    { d with entries := d.entries.eraseIdxIfInBounds i, version := ver,
+             indices := if d.ixAt p == .entry e.stamp then d.indices.setIfInBounds p .dummy else d.indices }
+
+/-- The re-check `compare_generic` makes after a comparison (`Objects/dictobject.c:1198`), second half:
+`ep->me_key == startkey`, i.e. the entry the comparison started from still holds the key compared.
+An entry is named by its stamp (`DictEntry.stamp`), so this is the position of the entry with `e`'s
+stamp and key in the dict as the comparison left it, `none` when that entry was deleted
+(`delitem_common` clears it, `:2908`, `:2914`; deleting the key and inserting it again gives a new
+entry, so a new stamp). -/
 def dictSlotOf (d : DictObj) (e : DictEntry) : Option Nat :=
   d.entries.findIdx? (fun e' => e'.stamp == e.stamp && e'.key == e.key)
 
-/-- One pass of `do_lookup` (`Objects/dictobject.c:1081-1123`) with `compare_generic`
-(`:1182-1207`), over the entries in order from `i`, reading the dict afresh at each step. A stored
-key with the same hash is compared by `PyObject_RichCompareBool(startkey, key, Py_EQ)` (`:1193`,
-stored key on the left; the caller's `eq`, which may run Python code); its error is the result
-(`:1195-1197`). Then C checks `dk == mp->ma_keys && ep->me_key == startkey` (`:1198`): when the slot
-the comparison started from no longer holds that key (`dictSlotOf` is `none`) the pass gives `none`
-whatever the comparison answered, which is `DKIX_KEY_CHANGED` (`:1201-1203`), and the caller restarts
-from the top (`goto start`, `:1361`, `:1380`). Otherwise a true comparison answers the slot's
-position `j` and a false one goes on after it, as C goes on to the next probe slot (entries never
-move in C; the model's array closes up on a deletion of another key, so the position is found again
-from the stamp).
-Scope: entries with one hash are met in insertion order, which is C's probe order until a key is
-deleted and another inserted (on the GIL build `find_empty_slot`, :1832-1859, reuses the deleted
-key's index slot, which is earlier in the probe sequence) or while the perturbed probe sequence meets
-one index slot twice (a large hash, before `perturb` has shifted to zero, can bring the same entry
-back and compare it again); the model has no `ma_keys` identity, so a resize during the comparison
-(which rebuilds the keys and restarts in C) does not restart here unless it also deleted the entry
-(`dict.clear()` empties the dict, so it does); and a key's identity match under a hash that changed
-since it was stored (`ep->me_key == key`, :1187) is not modelled.
-`n` is fuel for the entries still to visit, which an insertion during a comparison can add to; it
+/-- One pass of `do_lookup` (`Objects/dictobject.c:1081-1123`) over the keys object `dk` with mask
+`mask`, from slot `i` with `perturb`, reading the dict through `rd` at each slot (C reads `dk`'s
+indices and entries as they are; after any comparison `dk` is still `ma_keys` or the pass ends). The
+slot (`dictkeys_get_index`, `:1091`):
+* `DKIX_EMPTY`: not found (`:1100-1101`, `some none`);
+* `DKIX_DUMMY`: the next probe slot (`:1103-1104`);
+* an entry `ep` (`ix >= 0`), checked by `check_lookup` (`:1092-1098`):
+  - a unicode table and an exact str key, `compare_unicode_unicode` (`:1161-1173`, `:1168-1169`): found when the
+    stored key is the key or an equal str with the same hash; no code runs;
+  - a general table, `compare_generic` (`:1182-1207`): found at once when the stored key is the key
+    itself (`:1187-1189`);
+  - otherwise (`compare_generic`, or `compare_unicode_generic`, `:1126-1151`, for a non-str key in a
+    unicode table, which has no identity test) only an entry with the same hash is compared
+    (`:1190`, `:1134`), by `PyObject_RichCompareBool(startkey, key, Py_EQ)` with the stored key on
+    the left (`eq`, which may run any code; `:1193`, `:1137`); its error is the result (`:1195-1197`,
+    `:1094-1095`); then `dk == mp->ma_keys && ep->me_key == startkey` (`:1198`, `:1142`): when the keys object was replaced (a
+    resize, `dict.clear()`) or the entry no longer holds the key, the pass answers `none`, which is
+    `DKIX_KEY_CHANGED` (`:1201-1203`, returned by `do_lookup` at `:1094-1095`), whatever the comparison said; else true is found (at the
+    entry's position in the dict as it now is) and false goes on to the next probe slot;
+  - an entry with another hash: the next probe slot.
+The next slot follows the index walk (`probeNext`), not the entries, so it can be the slot just
+compared again (hash 224 in an 8-slot table: slot 0, then `7 & (0 + 7 + 1) = 0`). `n` is fuel, which
 running out is model fuel, never a Python outcome. -/
-def dictProbeLive (eq : Val → RM Bool) (dv : Val) (h : Int) : Nat → Nat → RM (Option (Option Nat))
-  | 0, _ => throw .fuel
-  | n + 1, i => do
-    let d ← getDict dv
-    match d.entries[i]? with
-    | none => pure (some none)
-    | some e =>
-      if e.hash == h then
-        let c ← eq e.key
-        let d' ← getDict dv
-        match dictSlotOf d' e with
-        | some j => if c then pure (some (some j)) else dictProbeLive eq dv h n (j + 1)
-        | none => pure none
-      else dictProbeLive eq dv h n (i + 1)
+def dictProbe (rd : RM DictObj) (eq : Val → RM Bool) (key : Val) (h : Int) (dk mask : Nat) :
+    Nat → Nat → Nat → RM (Option (Option Nat))
+  | 0, _, _ => throw .fuel
+  | n + 1, i, perturb => do
+    let d ← rd
+    match d.ixAt i with
+    | .empty => pure (some none)
+    | .dummy => dictProbe rd eq key h dk mask n (probeNext mask i perturb).1 (probeNext mask i perturb).2
+    | .entry s =>
+      match d.entries.findIdx? (·.stamp == s) with
+      | none => fault "an index slot names no entry"
+      | some j =>
+        match d.entries[j]? with
+        | none => fault "an index slot names no entry"
+        | some e =>
+          if d.unicode && isExactStr key then
+            if e.key == key || (e.hash == h && e.key == key) then pure (some (some j))
+            else dictProbe rd eq key h dk mask n (probeNext mask i perturb).1 (probeNext mask i perturb).2
+          else if !d.unicode && e.key == key then pure (some (some j))
+          else if e.hash == h then
+            let c ← eq e.key
+            let d' ← rd
+            if d'.keys == dk then
+              match dictSlotOf d' e with
+              | some j' =>
+                if c then pure (some (some j'))
+                else dictProbe rd eq key h dk mask n (probeNext mask i perturb).1 (probeNext mask i perturb).2
+              | none => pure none
+            else pure none
+          else dictProbe rd eq key h dk mask n (probeNext mask i perturb).1 (probeNext mask i perturb).2
 
-/-- Fuel of one probe pass beyond the entries present when it starts: room for insertions made by
-comparisons during the pass. -/
-def dictProbeFuel : Nat := 100000
+/-- Fuel of one probe pass: more than the steps a pass can take (see `probeFind`); comparisons may
+insert entries during the pass, but only into empty slots of the same table, and a resize ends it. -/
+def DictObj.probeFuel (d : DictObj) : Nat := d.indices.size + 64
 
-/-- `_Py_dict_lookup` (`Objects/dictobject.c:1328-1391`), the generic branch (`:1377-1388`, and
-`unicodekeys_lookup_generic` at `:1352-1362` the same way): passes until one ends without a
-restart; a restart (`DKIX_KEY_CHANGED`, `goto start`, `:1379-1381`) begins again from the first slot
-with the dict as it now is. C has no bound on restarts (a comparison that deletes and re-inserts the
-key every time loops forever); the model bounds them by fuel, which is never a Python outcome. -/
-def dictFindLive (eq : Val → RM Bool) (dv : Val) (h : Int) : Nat → RM (Option Nat)
+/-- `_Py_dict_lookup` (`Objects/dictobject.c:1328-1391`) on a combined table: `dk = mp->ma_keys`
+(`:1336`), then one `do_lookup` pass from slot `hash & mask` with `perturb = hash`
+(`:1086-1088`); a pass that ends in `DKIX_KEY_CHANGED` goes back to `start` (`:1360-1362`,
+`:1379-1381`) with the dict as it now is. The answer is the found entry's position in the dict as the
+lookup left it, or `none` for `DKIX_EMPTY`. C has no bound on restarts (a comparison that deletes and
+re-inserts the key every time loops forever); the model bounds them by fuel, never a Python outcome. -/
+def dictFindLive (rd : RM DictObj) (eq : Val → RM Bool) (key : Val) (h : Int) : Nat → RM (Option Nat)
   | 0 => throw .fuel
   | fuel + 1 => do
-    match ← dictProbeLive eq dv h ((← getDict dv).entries.size + dictProbeFuel) 0 with
+    let d ← rd
+    match ← dictProbe rd eq key h d.keys d.mask d.probeFuel (sizeT h &&& d.mask) (sizeT h) with
     | some r => pure r
-    | none => dictFindLive eq dv h fuel
+    | none => dictFindLive rd eq key h fuel
 
 def dictRestartFuel : Nat := 64
+
+/-- Fuel of one set probe pass (`setProbeLive`) beyond the entries present when it starts: room for
+insertions made by comparisons during the pass. -/
+def dictProbeFuel : Nat := 100000
 
 def strKeyEq (name : String) (k : Val) : RM Bool := pure (k == .str name)
 
@@ -116,19 +272,21 @@ def dictGetStr (dv : Val) (name : String) : RM (Option Val) := do
   | some i => pure (d.entries[i]?.map (·.value))
   | none => pure none
 
-/-- `insertdict`: replace the value of `idx`, or append and change `dk_version`. -/
+/-- `insertdict` after its lookup (`Objects/dictobject.c:2025-2048`): a found entry gets the new value
+(`replace_value`, `:1967-1992`, the table unchanged), otherwise `insert_combined_dict` appends one
+(`DictObj.append`) and `dk_version` changes. -/
 def dictInsertAt (dv : Val) (d : DictObj) (idx : Option Nat) (h : Int) (k v : Val) : RM Unit := do
   match idx with
   | some i =>
     putDict dv { d with entries := d.entries.modify i fun e => { e with value := v } }
   | none =>
     let ver ← freshVersion
-    putDict dv { entries := d.entries.push { hash := h, key := k, value := v, stamp := ver }, version := ver }
+    putDict dv (d.append h k v ver)
 
-/-- `delitem_common`. -/
+/-- `delitem_common` (`DictObj.removeAt`). -/
 def dictRemoveAt (dv : Val) (d : DictObj) (i : Nat) : RM Unit := do
   let ver ← freshVersion
-  putDict dv { entries := d.entries.eraseIdxIfInBounds i, version := ver }
+  putDict dv (d.removeAt i ver)
 
 /-- `PyDict_SetItem` for a str key. -/
 def dictSetStr (dv : Val) (name : String) (v : Val) : RM Unit := do
@@ -144,9 +302,21 @@ def dictPopStr (dv : Val) (name : String) : RM Bool := do
   | some i => dictRemoveAt dv d i; pure true
   | none => pure false
 
+/-- `PyDict_New`: `Py_EMPTY_KEYS`. -/
 def mkDict : RM Val := do
   let ver ← freshVersion
   alloc (.dict { version := ver })
+
+/-- The dict `dict_new_presized(minused, unicode)` (`Objects/dictobject.c:2307-2333`) makes: for
+`minused <= USABLE_FRACTION(PyDict_MINSIZE)` `PyDict_New()` (`:2314-2316`, `Py_EMPTY_KEYS`), else a
+new empty table of `2 ^ estimate_log2_keysize(minused)` slots, at most `2 ^ 17` (`:2321-2326`),
+unicode as asked (`new_keys_object(log2_newsize, unicode)`, `:2328`). -/
+def presizedDict (minused : Nat) (unicode : Bool) (ver : Nat) : DictObj :=
+  if minused ≤ usableFraction 8 then { version := ver }
+  else
+    let log2 := if minused > usableFraction (2 ^ 17) then 17 else estimateLog2Keysize minused
+    { version := ver, keys := ver, log2Size := log2, unicode := unicode,
+      indices := Array.replicate (2 ^ log2) .empty, usable := usableFraction (2 ^ log2) }
 
 /-- `PyDict_CheckExact`. -/
 def isExactDict : Val → RM Bool
@@ -852,23 +1022,28 @@ the value is read from the dict as the lookup left it (`_Py_dict_lookup`,
 `Objects/dictobject.c:1382-1387`). -/
 def dictGet (dv key : Val) : RM (Option Val) := do
   let h ← hashFor om ctx "dict key" key
-  match ← dictFindLive (fun k => eqBool om ctx k key) dv h dictRestartFuel with
+  match ← dictFindLive (getDict dv) (fun k => eqBool om ctx k key) key h dictRestartFuel with
   | some i => pure ((← getDict dv).entries[i]?.map (·.value))
   | none => pure none
 
-/-- `dictGet` from a known hash: `_Py_dict_lookup` with `compare_generic` on a dict, then the
-value read from the dict as the lookup left it. -/
-def dictLookupKnown (dv key : Val) (h : Int) : RM (Option Val) := do
-  match ← dictFindLive (fun k => eqBool om ctx k key) dv h dictRestartFuel with
-  | some i => pure ((← getDict dv).entries[i]?.map (·.value))
-  | none => pure none
+/-- `setitem_take2_lock_held_known_hash` (`Objects/dictobject.c:2733-2746`) on the dict `dv`: into
+`Py_EMPTY_KEYS`, `insert_to_emptydict` (`:2741-2743`), with no lookup; otherwise `insertdict`
+(`:2745`, `:2001-2049`): the live lookup (`:2020`, whose error is the result, `:2021-2022`, `:2045-2048`),
+then the value replaced or an entry appended in the dict as the lookup left it (`dictInsertAt`). -/
+def dictInsertKnownHash (dv key v : Val) (h : Int) : RM Unit := do
+  let d ← getDict dv
+  if d.keys == 0 then
+    let ver ← freshVersion
+    putDict dv (d.insertToEmpty h key v ver)
+  else
+    let idx ← dictFindLive (getDict dv) (fun k => eqBool om ctx k key) key h dictRestartFuel
+    dictInsertAt dv (← getDict dv) idx h key v
 
-/-- `PyDict_SetItem` (`insertdict`): the live lookup, then the value replaced or the entry
-appended in the dict as the lookup left it. -/
+/-- `PyDict_SetItem` (`setitem_take2_lock_held`, `:2748-2760`): the hash, then the known-hash
+insertion. -/
 def dictSet (dv key v : Val) : RM Unit := do
   let h ← hashFor om ctx "dict key" key
-  let idx ← dictFindLive (fun k => eqBool om ctx k key) dv h dictRestartFuel
-  dictInsertAt dv (← getDict dv) idx h key v
+  dictInsertKnownHash om ctx dv key v h
 
 /-- `PyDict_Contains`. -/
 def dictContains (dv key : Val) : RM Bool := do
@@ -947,8 +1122,7 @@ hash is looked at (`:144`), found when it holds the key itself (`:147-148`; the 
 of `:149-152` is equality of two `.str` immediates, which this also covers, or a comparison that
 runs no code); otherwise `PyObject_RichCompareBool(startkey, key, Py_EQ)` with the stored key first
 (`:155`), whose error propagates (`:157-158`), and then, before its answer counts, the check that
-the entry still holds `startkey` (`:159-160`, `SET_LOOKKEY_CHANGED`, a restart: `none`). As in
-`dictProbeLive` the entry is found again by its key, since the model's array closes up on a
+the entry still holds `startkey` (`:159-160`, `SET_LOOKKEY_CHANGED`, a restart: `none`). The entry is found again by its key, since the model's array closes up on a
 deletion where C leaves a dummy in place. Scope: no table identity, so a resize during the
 comparison does not restart; among equal hashes the order is insertion order, which is C's until a
 deleted slot is reused by a later insertion (`set_add_entry`'s `freeslot`) or the perturbed probe
@@ -974,7 +1148,7 @@ which nothing can change: an entry holding the key itself is found (`:180-182`);
 hash is compared, stored key first (`:184-189`), an error propagating; no restart check. Scope: C
 tests identity before the hash, so it also finds the key itself stored under a hash that has changed
 since, when that entry lies on the probe sequence of the new hash; the model has no table layout and
-looks only at entries with the same hash, so it does not find that entry (as for dicts, `dictProbeLive`). -/
+looks only at entries with the same hash, so it does not find that entry (unlike dicts, whose index table `dictProbe` walks). -/
 def frozenProbe (items : List (Int × Val)) (key : Val) (h : Int) : RM Bool :=
   match items with
   | [] => pure false

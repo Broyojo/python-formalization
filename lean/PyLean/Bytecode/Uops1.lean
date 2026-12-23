@@ -941,24 +941,28 @@ def anyDictStorage (v : Val) : RM (Val × Bool) := do
     | _ => fault "not a dict"
   | _ => fault "not a dict"
 
-/-- `_Py_dict_lookup(mp, key, hash, &value)` with `compare_generic` (`Objects/dictobject.c:1182-1207`,
-`:1328-1391`, reached through `_Py_dict_lookup_threadsafe`, `:1725-1731` on the GIL build), the value or `none` (`DKIX_EMPTY`): on a dict the live lookup (`dictLookupKnown`,
-which re-reads the dict after each comparison and restarts when the slot it compared no longer holds
-that key, deleted or deleted and inserted again); on
-a frozendict, which no code can change, one pass over its entries with the same comparison, stored
-key first. -/
-def anyDictLookup (om : ObjModel) (ctx : Ctx) (st : Val) (frozen : Bool) (key : Val) (h : Int) : RM (Option Val) := do
-  if frozen then
-    match st with
-    | .ref a =>
-      match ← getObj a with
-      | .frozenDict d =>
-        match ← dictFind (fun k => eqBool om ctx k key) d h with
-        | some i => pure (d.entries[i]?.map (·.value))
-        | none => pure none
-      | _ => fault "expected a frozendict"
+/-- The table of the frozendict at `st`. -/
+def getFrozen (st : Val) : RM DictObj := do
+  match st with
+  | .ref a =>
+    match ← getObj a with
+    | .frozenDict d => pure d
     | _ => fault "expected a frozendict"
-  else dictLookupKnown om ctx st key h
+  | _ => fault "expected a frozendict"
+
+/-- The table of the dict (`frozen = false`) or frozendict storage `st`. -/
+def anyReader (st : Val) (frozen : Bool) : RM DictObj := if frozen then getFrozen st else getDict st
+
+/-- `_Py_dict_lookup(mp, key, hash, &value)` (`Objects/dictobject.c:1328-1391`, reached through
+`_Py_dict_lookup_threadsafe`, `:1725-1731` on the GIL build), the value or `none` (`DKIX_EMPTY`):
+the live lookup `dictFindLive` over the index table of the dict or frozendict at `st` with
+`PyObject_RichCompareBool(startkey, key, Py_EQ)` (`eqBool`, stored key first; a frozendict goes
+through the same code, and as no comparison can change it, its restart check always passes), then
+the value of the found entry in the table as the lookup left it (`:1382-1387`). -/
+def anyDictLookup (om : ObjModel) (ctx : Ctx) (st : Val) (frozen : Bool) (key : Val) (h : Int) : RM (Option Val) := do
+  match ← dictFindLive (anyReader st frozen) (fun k => eqBool om ctx k key) key h dictRestartFuel with
+  | some i => pure ((← anyReader st frozen).entries[i]?.map (·.value))
+  | none => pure none
 
 /-- `_PyDict_SubscriptKnownHash` (`Objects/dictobject.c:3755-3783`): the lookup, whose error is the
 result (`:3763-3764`); a found value is the result (`:3782`); a missing key on anything but an exact
@@ -1216,12 +1220,10 @@ def _STORE_SUBSCR_LIST_INT : M Unit := stk 3 0 fun
 def STORE_SUBSCR_LIST_INT : M Unit := do _GUARD_TOS_INT; _GUARD_NOS_LIST; _STORE_SUBSCR_LIST_INT
 /-- `setitem_take2_lock_held_known_hash` (`Objects/dictobject.c:2733-2746`), the body of
 `_PyDict_SetItem_Take2_KnownHash` (`:2772-2780`, the critical section is the GIL build's no-op):
-`insert_to_emptydict` (`:2741-2743`) or `insertdict` (`:2745-2746`), which is the live lookup and
-then the value replaced, or a new entry appended, in the dict the lookup left (`dictInsertAt`). The
-lookup of an empty dict compares nothing, so the two are one path. `st` is the dict storage. -/
-def dictInsertKnown (om : ObjModel) (ctx : Ctx) (st key v : Val) (h : Int) : RM Unit := do
-  let idx ← dictFindLive (fun k => eqBool om ctx k key) st h dictRestartFuel
-  dictInsertAt st (← getDict st) idx h key v
+`insert_to_emptydict` (`:2741-2743`) or `insertdict` (`:2745`), i.e. `dictInsertKnownHash`. `st` is
+the dict storage. -/
+def dictInsertKnown (om : ObjModel) (ctx : Ctx) (st key v : Val) (h : Int) : RM Unit :=
+  dictInsertKnownHash om ctx st key v h
 
 /-- `_PyDict_SetItem_Take2_KnownHash` on `self`, a dict or an instance of a dict subclass (the
 guard), whose storage is written (in C the storage is the object itself, so finding it is no step). -/

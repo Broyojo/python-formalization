@@ -476,7 +476,8 @@ theorem dictFromItems_err (e : Env) (d k v : Val) (post : List (Val × Val)) (er
 `s`, then `_PySet_AddTakeRef(s, values[i])` for `i = 0, 1, ...` in order, each in the runtime the
 previous left, then `s` replaces the values. When an add fails the remaining values are not added
 and the error propagates with every value popped. `BUILD_MAP oparg` (`:2575-2581`) does the same
-with a new dict and `setitem(dict, key_i, value_i)` on the `oparg` pairs, keys and values
+with a new dict, presized for `oparg` keys, unicode when they are all exact str (`presizedDict`,
+`dict_new_presized`), and `setitem(dict, key_i, value_i)` on the `oparg` pairs, keys and values
 interleaved on the stack. For every object model, so for keys with Python `__hash__`/`__eq__`. -/
 def BuildSetMapRules : Prop := ∀ (e : Env) (regs : Regs) (below : List Val),
   (∀ vs : List Val, vs.length = e.oparg →
@@ -489,7 +490,7 @@ def BuildSetMapRules : Prop := ∀ (e : Env) (regs : Regs) (below : List Val),
       execOp e .BUILD_SET ⟨regs, vs.reverse ++ below⟩ = .error err ⟨{ regs with rt := rt3 }, below⟩)) ∧
   (∀ ps : List (Val × Val), ps.length = e.oparg →
     let d := Val.ref regs.rt.heap.size
-    let dv : DictObj := { version := regs.rt.nextVersion }
+    let dv : DictObj := presizedDict e.oparg (pairKeysStr (flatPairs ps)) regs.rt.nextVersion
     let rt1 : Rt := { regs.rt with heap := regs.rt.heap.push (Obj.dict dv), nextVersion := regs.rt.nextVersion + 1 }
     (∀ rt2, RunChain (fun p => dictSet e.om e.ctx d p.1 p.2) rt1 ps rt2 →
       execOp e .BUILD_MAP ⟨regs, (flatPairs ps).reverse ++ below⟩ = .ok () ⟨{ regs with rt := rt2 }, d :: below⟩) ∧
@@ -521,13 +522,13 @@ theorem buildSetMapRules_proven : BuildSetMapRules := by
       simp only [execOp, BUILD_MAP]
       refine (stk_split_ok (outs := [Val.ref regs.rt.heap.size]) (r := { regs with rt := rt2 }) hL ?_ rfl).trans (by simp)
       have := dictFromItems_chain e _ ps _ rt2 hc
-      body_simp [mkDict, freshVersion, alloc, this]
+      body_simp [freshVersion, alloc, this]
     · intro pre k v post rt2 err rt3 hv hc hx
       simp only [execOp, BUILD_MAP]
       refine stk_split_err hL ?_
       have := dictFromItems_err e _ k v post err rt3 pre _ rt2 hc hx
       rw [← hv] at this
-      body_simp [mkDict, freshVersion, alloc, this]
+      body_simp [freshVersion, alloc, this]
 
 def BuildersRules : Prop :=
   ListExtendRules ∧ DictUpdateRules ∧ DictMergeRules ∧ FunctionStrRules ∧ SetMapAddRules ∧ BuildSetMapRules

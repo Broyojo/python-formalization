@@ -177,10 +177,17 @@ the first failure. -/
 def dictFromItems (e : Env) : List Val → Val → RM Unit
   | k :: v :: rest, d => do dictSet e.om e.ctx d k v; dictFromItems e rest d
   | _, _ => pure ()
+/-- The keys of `_PyDict_FromItems`'s pairs (`keys` with stride 2) are all exact str: the unicode
+flag of `Objects/dictobject.c:2346-2354`. -/
+def pairKeysStr : List Val → Bool
+  | k :: _ :: rest => isExactStr k && pairKeysStr rest
+  | _ => true
 /-- `:2575-2581`: `_Py_BuildMap_StackRefSteal` (`Python/ceval.c:955-981`), `_PyDict_FromItems` of
-the `oparg` pairs into a new dict. -/
+the `oparg` pairs (`Objects/dictobject.c:2341-2374`): `dict_new_presized(length, unicode)`
+(`:2356`, `presizedDict`), then the pairs inserted. -/
 def BUILD_MAP (e : Env) : M Unit := stk (e.oparg * 2) 1 fun vs => do
-  let d ← (mkDict : RM Val)
+  let ver ← (freshVersion : RM Nat)
+  let d ← (alloc (.dict (presizedDict e.oparg (pairKeysStr vs) ver)) : RM Val)
   (dictFromItems e vs d : RM Unit)
   pure [d]
 /-- `:2583-2603`. -/

@@ -1186,6 +1186,102 @@ def p_dictset(r):
     return "\n".join(out)
 
 
+PROBE_PRE = (
+    "LOG = []\n"
+    "class Q:\n"
+    "    def __init__(self, n, h, eqs=(), act=None):\n"
+    "        self.n, self.h, self.eqs, self.act = n, h, list(eqs), act\n"
+    "    def __hash__(self):\n        return self.h\n"
+    "    def __eq__(self, o):\n"
+    "        LOG.append(str(self.n) + '==' + str(getattr(o, 'n', o)))\n"
+    "        if self.act is not None:\n            a, self.act = self.act, None\n            a()\n"
+    "        if self.eqs:\n"
+    "            r = self.eqs.pop(0)\n"
+    "            if r == 'R':\n                raise KeyError('eq-' + str(self.n))\n"
+    "            return r\n"
+    "        return False\n"
+    "    def __repr__(self):\n        return 'Q' + str(self.n)\n"
+    "def look(d, k):\n    return d[k]\n"
+    "def has(k, d):\n    return k in d, k not in d\n"
+    "def put(d, k, v):\n    d[k] = v\n    return 'ok'\n"
+    "def readd(d, k, v):\n    del d[k]\n    d[k] = v\n"
+    "def grow(d, n):\n    for i in range(100, 100 + n):\n        d[i] = i\n"
+    "def show(f, *a):\n"
+    "    LOG.clear()\n"
+    "    try:\n        r = f(*a)\n    except Exception as e:\n        r = type(e).__name__ + ': ' + str(e)\n"
+    "    print(r, LOG)\n"
+    "for _ in range(3):\n"
+    "    show(look, {1: 2}, 1)\n    show(has, 1, {1: 2})\n    show(put, {}, 1, 2)\n"
+)
+
+# 224 and -2 bring the probe back to the same slot (perturb), -1 hashes as -2, the rest share
+# slots of small tables; no str keys (str hashes are randomized in CPython and stand-ins in the model)
+PROBE_HASHES = [224, -2, -1, 0, 8, 16, 1, 9, 7, 15, 32, 2 ** 61 - 2, 2 ** 40, -8, 1000, 5]
+PROBE_EQS = ["()", "(False,)", "(True,)", "(False, True)", "(False, False, True)", "('R',)", "(False, 'R')", "(0, 1)"]
+
+
+def p_dictprobe(r):
+    """Colliding hashes in the dict fast paths, every `__eq__` call logged: dicts of `Q` keys (and ints)
+    with hashes 224 and -2 (whose probe sequences come back to the same slot), -1 (hashed as -2) and
+    hashes sharing slots of small tables, built by a literal (presized past five keys), a
+    comprehension or item assignments, with deletions and re-insertions (a deleted key's slot is
+    reused); then `k in d`, `d[k]` and `d[k] = v` at specialized sites with keys of the same hashes,
+    stored keys whose `__eq__` answers False then True or raises, and `__eq__` that resizes the
+    table, deletes and re-adds its key, clears the dict or pops another key while it runs."""
+    pool = r.sample(PROBE_HASHES, r.randint(1, 3))
+    n = r.randint(1, 7)
+    out = [PROBE_PRE]
+    ks = []
+    for i in range(n):
+        if r.random() < 0.15:
+            ks.append(str(r.choice(pool) if r.random() < 0.5 else r.choice([0, 8, 16, 224, -2, -1, 1000])))
+        else:
+            ks.append(f"Q({i}, {r.choice(pool)})")
+    out.append("K = [" + ", ".join(ks) + "]")
+    how = r.choice(["lit", "assign", "comp", "frozen"]) if n <= 5 else r.choice(["lit", "assign", "comp"])
+    if how == "lit":
+        out.append("d = {" + ", ".join(f"K[{i}]: {i}" for i in range(n)) + "}")
+    elif how == "assign":
+        out.append("d = {}\nfor i, k in enumerate(K):\n    d[k] = i")
+    elif how == "comp":
+        out.append("d = {k: i for i, k in enumerate(K)}")
+    else:
+        out.append("d = frozendict({k: i for i, k in enumerate(K)})")
+    frozen = how == "frozen"
+    if not frozen:
+        for _ in range(r.randint(0, 2)):
+            j = r.randrange(n)
+            op = r.choice(["del", "readd", "pop", "grow"])
+            if op == "del":
+                out.append(f"d.pop(K[{j}], None)")
+            elif op == "readd":
+                out.append(f"d.pop(K[{j}], None)\nd[K[{j}]] = 'r{j}'")
+            elif op == "pop":
+                out.append(f"if K[{j}] in d:\n    del d[K[{j}]]")
+            else:
+                out.append(f"grow(d, {r.choice([1, 3, 6, 12])})")
+    for _ in range(r.randint(1, 4)):
+        # arm a stored key
+        j = r.randrange(n)
+        if ks[j].startswith("Q"):
+            out.append(f"K[{j}].eqs = list({r.choice(PROBE_EQS)})")
+            if not frozen and r.random() < 0.5:
+                act = r.choice([f"grow(d, {r.choice([3, 6, 12, 30])})", f"readd(d, K[{j}], 'z')", "d.clear()",
+                                f"d.pop(K[{r.randrange(n)}], None)", f"put(d, Q('n', {r.choice(pool)}), 1)"])
+                out.append(f"K[{j}].act = lambda: {act}")
+        x = r.choice([f"Q('X', {r.choice(pool)}, {r.choice(PROBE_EQS)})", f"K[{r.randrange(n)}]",
+                      str(r.choice(pool)), f"Q('X', {r.choice(PROBE_HASHES)})"])
+        q = r.choice(["has", "look", "put"] if not frozen else ["has", "look"])
+        if q == "has":
+            out.append(f"show(has, {x}, d)")
+        elif q == "look":
+            out.append(f"show(look, d, {x})")
+        else:
+            out.append(f"show(put, d, {x}, 'v')")
+    out.append("print('end')" if frozen else "print(list(d.items()), len(d))")
+    return "\n".join(out)
+
+
 TSTR_EXPRS = ["x", "y", "x + 1", "s", "[1]", "None"]
 
 
@@ -1223,7 +1319,7 @@ def p_nolocals(r):
 FAMILIES = [p_arith, p_seq, p_unpack, p_loops, p_calls, p_scope, p_exc, p_with, p_gen, p_class, p_comp, p_match, p_strs, p_async,
             p_agen, p_tb,
             p_virtual, p_fastpath, p_messages, p_float_repr, p_long_names, p_builders, p_call_generic, p_genflags, p_binding, p_ceval,
-            p_slices, p_tstrings, p_nolocals, p_warm, p_dictset]
+            p_slices, p_tstrings, p_nolocals, p_warm, p_dictset, p_dictprobe]
 
 
 NAMES_PRE = (
