@@ -29,8 +29,8 @@ every flag, `PyObject_AsWriteBuffer`, `PyBuffer_Release`, `_PyBuffer_ReleaseInIn
   `suboffsets` or `indices` past `ndim`, a negative `len`, an `itemsize` of 0 in the element
   loop, and a `NULL` view in `PyBuffer_Release`. The theorems state these as hypotheses, as the
   documented invariants that exclude them. `PyBuffer_FromContiguous` reads a `NULL` `strides` on
-  documented inputs (`'F'` on a `PyBUF_ND` view); that case is excluded from its loop conjunct and
-  shown reachable, not assumed away.
+  documented inputs (`'F'` on a `PyBUF_ND` view), so `fromContiguousC` makes its undefined
+  behaviour an outcome (`CRes.ub`), and the theorems state that outcome.
 -/
 
 namespace PyLean.TypeObj.BufC
@@ -320,6 +320,32 @@ def fromContiguous (oom : Bool) (v : View) (src : List Nat) (len : Int) (order :
     let addone := if order == 'F' then addOneF else addOneC
     let elements := len.tdiv v.itemsize
     .ok (fromContLoop v src addone elements.toNat (List.replicate v.ndim.toNat 0) 0 m)
+
+/-- What a call of a C function does: return a result, or stop at undefined behaviour (named by
+what it reads: a division by zero, a field read through `NULL`). -/
+inductive CRes (α : Type) where
+  | ret (r : α)
+  | ub (what : String)
+  deriving DecidableEq, Repr
+
+/-- `PyBuffer_FromContiguous` with its undefined behaviour as an outcome, in program order, on
+the path `fromContiguous` takes: `len / view->itemsize` with `itemsize` 0
+(`Objects/abstract.c:667`); then, when the loop runs at least once, the first
+`PyBuffer_GetPointer` reads `view->strides[0]` (`:669`, `:549-550`), through `NULL` if `strides`
+is `NULL` and `ndim > 0`; then the first `addone(view->ndim, indices, view->shape)` (`:672`,
+`:564-565` and `:580-581`) reads `shape` through `NULL` likewise. Otherwise the result of
+`fromContiguous`. -/
+def fromContiguousC (oom : Bool) (v : View) (src : List Nat) (len : Int) (order : Char)
+    (m : Mem) : CRes (Py Mem) :=
+  let len' := if len > v.len then v.len else len
+  if isContiguous v.toBufView order then .ret (fromContiguous oom v src len order m)
+  else if oom then .ret (fromContiguous oom v src len order m)
+  else if v.itemsize = 0 then .ub "len / view->itemsize with itemsize 0"
+  else if 0 < len'.tdiv v.itemsize ∧ 0 < v.ndim ∧ v.strides = .null then
+    .ub "view->strides[0] through NULL"
+  else if 0 < len'.tdiv v.itemsize ∧ 0 < v.ndim ∧ v.shape = .null then
+    .ub "view->shape[k] through NULL"
+  else .ret (fromContiguous oom v src len order m)
 
 /-! ## `PyBuffer_SizeFromFormat`, `Objects/abstract.c:592-624` -/
 

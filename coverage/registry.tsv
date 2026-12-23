@@ -3683,6 +3683,7 @@ abstract-as-write-buffer-exact	proven	Objects/abstract.c	PyObject_AsWriteBuffer
 abstract-as-write-buffer-bytes	proven	Objects/abstract.c	PyObject_AsWriteBuffer,PyBuffer_FillInfo,PyBuffer_Release
 abstract-get-pointer-exact	proven	Objects/abstract.c	PyBuffer_GetPointer
 abstract-from-contiguous-exact	proven	Objects/abstract.c	PyBuffer_FromContiguous
+abstract-from-contiguous-no-crash	refuted	Objects/abstract.c	PyBuffer_FromContiguous,PyBuffer_GetPointer,_IsFortranContiguous,PyBuffer_IsContiguous
 abstract-from-contiguous-order	proven	Objects/abstract.c	PyBuffer_FromContiguous,_Py_add_one_to_index_F,_Py_add_one_to_index_C
 abstract-size-from-format-exact	proven	Objects/abstract.c	PyBuffer_SizeFromFormat
 abstract-get-slice-exact	proven	Objects/abstract.c	PySequence_GetSlice

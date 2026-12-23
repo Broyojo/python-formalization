@@ -1,0 +1,85 @@
+id: typeobj-abstract-fromcontiguous-null-strides
+title: "PyBuffer_FromContiguous(view, buf, len, 'F') dereferences NULL strides on a PyBUF_ND view with two dimensions above 1"
+priority: P4
+kind: crash
+module: typeobj
+files: [Objects/abstract.c]
+functions: ["PyBuffer_FromContiguous", "PyBuffer_GetPointer", "_IsFortranContiguous", "PyBuffer_IsContiguous"]
+summary: |
+  A view obtained with PyBUF_ND has `shape` and `strides == NULL` (buffer.rst:289-299); the docs
+  say such an array is "a standard n-dimensional C-array" (buffer.rst:372-373). For order 'F' and
+  two or more dimensions above 1 it is not Fortran-contiguous, so `PyBuffer_FromContiguous` skips
+  the memcpy and enters its element loop, whose `PyBuffer_GetPointer` reads `view->strides[i]`
+  (abstract.c:550) through NULL. The process dies with SIGSEGV. Order 'C' and 'A' on the same
+  view take the memcpy path and work.
+
+  The Lean model refutes `FromContiguousNoCrash` with this view: it satisfies every documented
+  Py_buffer invariant, and `fromContiguousC` reaches the NULL strides read.
+likelihood: |
+  Low. The function is C-API only (no Python-level caller in CPython; only _testcapimodule.c
+  uses it, with 'C'). A C extension has to fill a Fortran-ordered copy into a buffer it
+  requested without PyBUF_STRIDES. When it happens the process crashes; nothing is silently
+  wrong.
+maybe_intended: |
+  Unlikely. The docs allow any order 'C', 'F' or 'A' for any view (buffer.rst:505-510) and
+  document strides NULL as a valid C-contiguous layout. `_IsFortranContiguous` itself handles
+  strides NULL (abstract.c:469-483), so the function knows the case exists; only the copy loop
+  forgets it.
+reproducer: |
+  import ctypes, subprocess, sys
+  child = r'''
+  import ctypes
+  class Py_buffer(ctypes.Structure):
+      _fields_ = [("buf", ctypes.c_void_p), ("obj", ctypes.c_void_p),
+                  ("len", ctypes.c_ssize_t), ("itemsize", ctypes.c_ssize_t),
+                  ("readonly", ctypes.c_int), ("ndim", ctypes.c_int),
+                  ("format", ctypes.c_char_p), ("shape", ctypes.c_void_p),
+                  ("strides", ctypes.c_void_p), ("suboffsets", ctypes.c_void_p),
+                  ("internal", ctypes.c_void_p)]
+  f = ctypes.pythonapi.PyBuffer_FromContiguous
+  f.argtypes = [ctypes.POINTER(Py_buffer), ctypes.c_char_p, ctypes.c_ssize_t, ctypes.c_char]
+  f.restype = ctypes.c_int
+  dest = (ctypes.c_char * 4)()
+  shape = (ctypes.c_ssize_t * 2)(2, 2)
+  # What PyBUF_ND gives for a 2x2 array of bytes: shape set, strides and suboffsets NULL.
+  v = Py_buffer(buf=ctypes.addressof(dest), len=4, itemsize=1, ndim=2,
+                shape=ctypes.addressof(shape))
+  print("C:", f(ctypes.byref(v), b"\x01\x02\x03\x04", 4, b"C"), list(dest.raw), flush=True)
+  print("F:", f(ctypes.byref(v), b"\x01\x02\x03\x04", 4, b"F"), list(dest.raw), flush=True)
+  '''
+  p = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True)
+  print(p.stdout, end="")
+  print("child exit status", p.returncode)
+  if p.returncode < 0 and "C: 0" in p.stdout and "F:" not in p.stdout:
+      print("REPRODUCED typeobj-abstract-fromcontiguous-null-strides")
+expected: |
+  Order 'F' returns 0 and writes the items in Fortran order (1, 3, 2, 4), as it does for the
+  same view with explicit C strides (2, 1), or at least an error.
+observed: |
+  python3 3.15.2 (~/pf/py315/bin/python3): "C: 0 [1, 2, 3, 4]", child exit status -11 (SIGSEGV
+  in the 'F' call); REPRODUCED by scripts/check_bugs.py.
+  main (3.16.0a2+dev, ~/pf/vendor/cpython-main/python.exe): REPRODUCED by scripts/check_bugs.py.
+  /usr/bin/python3.14 (3.14.4): REPRODUCED by scripts/check_bugs.py.
+promised_by: |
+  Undisputed invariant (no crash on documented inputs), with the documented inputs:
+  Doc/c-api/buffer.rst:505-510 (any view, order 'C', 'F' or 'A'), :289-299 (PyBUF_ND: shape,
+  strides NULL), :372-373 (strides NULL is a standard C-array).
+cause: |
+  Objects/abstract.c:639 takes the memcpy path only when PyBuffer_IsContiguous(view, order);
+  _IsFortranContiguous returns 0 for strides NULL with two dimensions above 1
+  (abstract.c:469-483). The loop at abstract.c:667-673 then calls PyBuffer_GetPointer, which
+  reads view->strides[i] unconditionally (abstract.c:549-550).
+possible_fix: |
+  In PyBuffer_FromContiguous, when view->strides is NULL compute C strides for the loop
+  (PyBuffer_FillContiguousStrides(view->ndim, view->shape, strides, view->itemsize, 'C')) or,
+  equivalently, walk the view with a strides array local to the function; PyBuffer_GetPointer
+  could also treat NULL strides as C-contiguous.
+duplicates:
+  issues:
+    - {number: 67559, state: closed, relation: "same function, off-by-one in the element loop (fixed long ago), a different defect"}
+    - {number: 161081, state: open, relation: "PyObject_CopyData shape mismatch, a different function and defect"}
+  queries: ["PyBuffer_FromContiguous crash", "PyBuffer_FromContiguous strides NULL", "PyBuffer_FromContiguous segfault", "PyBuffer_GetPointer NULL strides", "FromContiguous Fortran order", "PyBuffer_IsContiguous strides NULL Fortran", "PyBuffer_FromContiguous", "PyBuffer_GetPointer", "FromContiguous strides"]
+  bugforge: "no match for FromContiguous, GetPointer or contiguous in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.TypeObj.BufC.FromContiguousNoCrash
+  theorem: PyLean.TypeObj.BufC.fromContiguousNoCrash_refuted

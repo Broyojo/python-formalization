@@ -436,25 +436,28 @@ Hypotheses, and nothing else:
 `order` is not restricted (buffer.rst:508-509 lists `'C'`, `'F'`, `'A'`), since every `order`
 is defined in C.
 
-The loop conjunct also requires `strides` not `NULL` (or `ndim = 0`). This is **not** a
-precondition: it is the one case of documented inputs where C has no outcome to state. A view
-with `strides` `NULL` is C-contiguous by buffer.rst:372-373, so it reaches the loop only for
-`'F'` (or an invalid order) with two dimensions above 1, and there `PyBuffer_GetPointer` reads
-`view->strides[i]` through `NULL` (`Objects/abstract.c:550`; SIGSEGV on 3.15.2 for a
-`PyBUF_ND`-shaped 2x2 view and `'F'`). The last conjunct puts that case on record: such a view
-satisfies every invariant, `strides` is `NULL`, `ndim ≠ 0`, and it is not Fortran-contiguous. -/
+The outcome is `fromContiguousC`, which stops at the undefined behaviour C reaches. Under
+these hypotheses the only one left is the `NULL` `strides` read: a view with `strides` `NULL` is
+C-contiguous by buffer.rst:372-373, so it reaches the element loop only for `'F'` (or an invalid
+order) with two dimensions above 1, and there the first `PyBuffer_GetPointer` reads
+`view->strides[0]` through `NULL` (`Objects/abstract.c:669`, `:550`). That case is a conjunct
+here (`.ub`), and `FromContiguousNoCrash` is refuted by it. -/
 def FromContiguousExact : Prop :=
-  (∀ (oom : Bool) (v : View) (src : List Nat) (len : Int) (order : Char) (m : Mem),
+  ∀ (oom : Bool) (v : View) (src : List Nat) (len : Int) (order : Char) (m : Mem),
     FromContViewInv v → 0 ≤ len → len ≤ src.length →
     let len' := if len > v.len then v.len else len
     (isContiguous v.toBufView order = true →
-      fromContiguous oom v src len order m = .ok (memcpy m v.buf (src.take len'.toNat))) ∧
+      fromContiguousC oom v src len order m = .ret (.ok (memcpy m v.buf (src.take len'.toNat)))) ∧
     (isContiguous v.toBufView order = false → oom = true →
-      fromContiguous oom v src len order m = .error (.named "MemoryError" "")) ∧
-    (isContiguous v.toBufView order = false → oom = false → (v.strides ≠ .null ∨ v.ndim = 0) →
-      fromContiguous oom v src len order m =
-        .ok (fromContLoop v src (if order = 'F' then addOneF else addOneC)
-          (len'.tdiv v.itemsize).toNat (List.replicate v.ndim.toNat 0) 0 m)) ∧
+      fromContiguousC oom v src len order m = .ret (.error (.named "MemoryError" ""))) ∧
+    (isContiguous v.toBufView order = false → oom = false →
+      (v.strides ≠ .null ∨ v.ndim = 0 ∨ len'.tdiv v.itemsize = 0) →
+      fromContiguousC oom v src len order m =
+        .ret (.ok (fromContLoop v src (if order = 'F' then addOneF else addOneC)
+          (len'.tdiv v.itemsize).toNat (List.replicate v.ndim.toNat 0) 0 m))) ∧
+    (isContiguous v.toBufView order = false → oom = false →
+      v.strides = .null → v.ndim ≠ 0 → 0 < len'.tdiv v.itemsize →
+      fromContiguousC oom v src len order m = .ub "view->strides[0] through NULL") ∧
     -- The loop: no copy after the last item; otherwise copy at the current index first, then
     -- step the index with the odometer over `shape` and the source by `itemsize`.
     (∀ addone idx off, fromContLoop v src addone 0 idx off m = m) ∧
@@ -462,23 +465,70 @@ def FromContiguousExact : Prop :=
       fromContLoop v src addone (n + 1) idx off m =
         fromContLoop v src addone n
           (addone idx (((v.read v.shape).getD []).take v.ndim.toNat)) (off + v.itemsize.toNat)
-          (memcpy m (getPointerC (readPtr m) v idx) ((src.drop off).take v.itemsize.toNat)))) ∧
-  (∃ v : View, FromContViewInv v ∧ v.strides = .null ∧ v.ndim ≠ 0 ∧
-    isContiguous v.toBufView 'F' = false)
+          (memcpy m (getPointerC (readPtr m) v idx) ((src.drop off).take v.itemsize.toNat)))
 
 theorem fromContiguousExact_proven : FromContiguousExact := by
-  refine ⟨fun oom v src len order m _ _ _ => ?_, ?_⟩
-  · refine ⟨fun h => by simp [fromContiguous, h], fun h ho => by simp [fromContiguous, h, ho],
-      fun h ho _ => ?_, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
+  intro oom v src len order m hv _ _
+  obtain ⟨hnd, _, hit, _, _, _, hss⟩ := hv
+  have hit0 : v.itemsize ≠ 0 := by omega
+  refine ⟨fun h => by simp [fromContiguousC, fromContiguous, h],
+    fun h ho => by simp [fromContiguousC, fromContiguous, h, ho], fun h ho hc => ?_,
+    fun h ho hs hn he => ?_, fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
+  · have hsh : v.strides ≠ .null → v.shape ≠ .null := hss
+    have hpos : ¬ (0 < (if len > v.len then v.len else len).tdiv v.itemsize ∧ 0 < v.ndim ∧
+        v.strides = .null) := by
+      rintro ⟨h1, h2, h3⟩
+      rcases hc with hc | hc | hc
+      · exact hc h3
+      · omega
+      · omega
+    have hpos2 : ¬ (0 < (if len > v.len then v.len else len).tdiv v.itemsize ∧ 0 < v.ndim ∧
+        v.shape = .null) := by
+      rintro ⟨h1, h2, h3⟩
+      rcases hc with hc | hc | hc
+      · exact hsh hc h3
+      · omega
+      · omega
     by_cases hF : order = 'F'
-    · subst hF; simp [fromContiguous, h, ho]
-    · simp [fromContiguous, h, ho, hF]
-  · refine ⟨{ len := 4, itemsize := 1, ndim := 2, shape := .arr [2, 2] }, ?_, rfl, by decide,
-      by decide⟩
+    · subst hF
+      simp only [fromContiguousC, h, ho, hit0, if_false, Bool.false_eq_true]
+      rw [if_neg hpos, if_neg hpos2]
+      simp [fromContiguous, h]
+    · simp only [fromContiguousC, h, ho, hit0, if_false, Bool.false_eq_true]
+      rw [if_neg hpos, if_neg hpos2]
+      simp [fromContiguous, h, hF]
+  · have hp : 0 < (if len > v.len then v.len else len).tdiv v.itemsize ∧ 0 < v.ndim ∧
+        v.strides = .null := ⟨he, by omega, hs⟩
+    simp only [fromContiguousC, h, ho, hit0, if_false, Bool.false_eq_true]
+    rw [if_pos hp]
+
+/-- **`PyBuffer_FromContiguous` returns for every documented input** (refuted). For every view
+with the documented invariants (`FromContViewInv`), every `len` the caller contract allows
+(`0 ≤ len ≤` the bytes of `buf`, buffer.rst:507), every documented `order` (`'C'`, `'F'`,
+`'A'`, buffer.rst:508-509) and either allocation outcome, the call returns (`0`, or `-1` with
+an exception) rather than reaching undefined behaviour. Refuted by a 2x2 `PyBUF_ND`-shaped view
+(`strides` `NULL`, buffer.rst:289-299 and :372-373) with `order = 'F'`: not Fortran-contiguous,
+so the element loop's first `PyBuffer_GetPointer` reads `view->strides[0]` through `NULL`
+(`Objects/abstract.c:669`, `:550`); SIGSEGV on 3.15.2. -/
+def FromContiguousNoCrash : Prop :=
+  ∀ (oom : Bool) (v : View) (src : List Nat) (len : Int) (order : Char) (m : Mem),
+    FromContViewInv v → 0 ≤ len → len ≤ src.length → order ∈ ['C', 'F', 'A'] →
+    ∃ r, fromContiguousC oom v src len order m = .ret r
+
+theorem fromContiguousNoCrash_refuted : ¬ FromContiguousNoCrash := by
+  intro h
+  have hv : FromContViewInv { len := 4, itemsize := 1, ndim := 2, shape := .arr [2, 2] } := by
     refine ⟨by decide, by decide, by decide, ?_, ?_, ?_, fun h => absurd rfl h⟩
     · intro xs h; simp [View.read] at h; subst h; rfl
     · intro xs h; simp [View.read] at h
     · intro xs h; simp [View.read] at h
+  obtain ⟨r, hr⟩ := h false { len := 4, itemsize := 1, ndim := 2, shape := .arr [2, 2] }
+    [1, 2, 3, 4] 4 'F' (fun _ => 0) hv (by decide) (by decide) (by decide)
+  have : fromContiguousC false { len := 4, itemsize := 1, ndim := 2, shape := .arr [2, 2] }
+      [1, 2, 3, 4] 4 'F' (fun _ => 0) = .ub "view->strides[0] through NULL" := by
+    simp [fromContiguousC, isContiguous, isFortranContiguous, View.toBufView, View.read]
+  rw [this] at hr
+  cases hr
 
 /-- The loop's indices: the zero index, stepped by the odometer `k` times. -/
 def odoIter (addone : List Int → List Int → List Int) (shape : List Int) : Nat → List Int → List Int
