@@ -457,7 +457,7 @@ def unreachableErr : PyExc := .named "Py_UNREACHABLE" ""
 
 /-- `unicode_askind(skind, data, len, kind)`, :2461-2503: a new `PyMem` buffer of `len` units of
 `kind` holding the units of `data` read as `skind` units (`_PyUnicode_CONVERT_BYTES` widens each
-one, pycore_unicodeobject.h:43-63), with no NUL; `PyErr_NoMemory()` when `PyMem_New` refuses
+one, pycore_unicodeobject.h:43-60), with no NUL; `PyErr_NoMemory()` when `PyMem_New` refuses
 (`(size_t)len > PY_SSIZE_T_MAX / sizeof(type)`, Include/pymem.h:63-65) or the allocation fails. -/
 def askindC (skind : Nat) (data : List Nat) (len : Int) (kind : Nat) (mallocOk : Bool) :
     Py (List Nat) :=

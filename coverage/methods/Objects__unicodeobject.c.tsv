@@ -68,7 +68,7 @@ Objects/unicodeobject.c	2334	2351	PyUnicode_FromKindAndData	PyUnicode_FromKindAn
 Objects/unicodeobject.c	2354	2386	_PyUnicode_FindMaxChar	_PyUnicode_FindMaxChar(PyObject *unicode, Py_ssize_t start, Py_ssize_t end)	modelled	unicodeobj-capi-find-max-char	
 Objects/unicodeobject.c	2392	2432	unicode_adjust_maxchar	unicode_adjust_maxchar(PyObject **p_unicode)	modelled	unicodeobj-capi-adjust-maxchar	
 Objects/unicodeobject.c	2435	2455	_PyUnicode_Copy	_PyUnicode_Copy(PyObject *unicode)	modelled	unicodeobj-capi-copy-exact	
-Objects/unicodeobject.c	2462	2503	unicode_askind	unicode_askind(int skind, void const *data, Py_ssize_t len, int kind)	todo		withdrawn: unicodeobj-capi-askind cites _PyUnicode_CONVERT_BYTES as Include/internal/pycore_unicodeobject.h:43-63, but the macro ends at :60 (:63 is the return type of _PyUnicode_Fill); otherwise AskindExact mirrors :2461-2503 with PyMem_New (pymem.h:63-65) and pins the kind pairs, the size_t limit, malloc failure and unchanged widened values
+Objects/unicodeobject.c	2462	2503	unicode_askind	unicode_askind(int skind, void const *data, Py_ssize_t len, int kind)	todo		awaiting re-review: _PyUnicode_CONVERT_BYTES citation fixed to pycore_unicodeobject.h:43-60 after review 9ecd740c
 Objects/unicodeobject.c	2506	2551	as_ucs4	as_ucs4(PyObject *string, Py_UCS4 *target, Py_ssize_t targetsize, int copy_null)	modelled	unicodeobj-capi-as-ucs4-exact	
 Objects/unicodeobject.c	2554	2562	PyUnicode_AsUCS4	PyUnicode_AsUCS4(PyObject *string, Py_UCS4 *target, Py_ssize_t targetsize, int copy_null)	modelled	unicodeobj-capi-asucs4-exact	
 Objects/unicodeobject.c	2565	2568	PyUnicode_AsUCS4Copy	PyUnicode_AsUCS4Copy(PyObject *string)	modelled	unicodeobj-capi-asucs4copy-exact	
