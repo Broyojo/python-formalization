@@ -161,7 +161,7 @@ inductive CvArg where
 /-- `Py_CLEANUP_SUPPORTED`, Include/modsupport.h:57. -/
 def cleanupSupported : Int := 0x20000
 
-/-- The `PyUnicode_Check` branch shared by both converters (:3394-3400, :3420-3426). -/
+/-- The `PyUnicode_Check` branch shared by both converters (:3396-3402, :3422-3428). -/
 def cvStr (o : UObj) (mallocOk : Bool) : CvOut :=
   match asWideCharString (some (.str o)) false mallocOk with
   | .error e => ⟨0, some e, .null⟩
