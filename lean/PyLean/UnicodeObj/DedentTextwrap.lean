@@ -11,11 +11,12 @@ above the C function (Objects/unicodeobject.c:13645-13649) describes them:
 (3.14.7 said "Behaviour is expected to be an exact match of `textwrap.dedent`"; that reading is
 `dedentMatchesTextwrap_firstReading_false` in `TextProps2.lean`, false on 3.15.2 as well.)
 
-Both sides work on code points here: `pyUnicodeDedent` (`TextDedent.lean`) runs the C loops on the
-units it is given, and `textwrapDedent` is the Python function. The C code walks the UTF-8 bytes;
-it only compares units with `'\n'`, `' '` and `'\t'`, which no byte of a multi-byte character
-equals, so the result is the same up to encoding (the byte-level model is `DedentObj.pyDedent`,
-whose loops are these).
+This file works on code points: `pyUnicodeDedent` (`TextDedent.lean`) runs the C loops on the
+units it is given, and `textwrapDedent` is the Python function. The C code first UTF-8-encodes its
+argument (`PyUnicode_AsUTF8AndSize`, :13654-13657, which raises `UnicodeEncodeError` on a lone
+surrogate) and walks the bytes; `DedentTwin.lean` proves that for a string without surrogates the
+byte-level model `DedentObj.pyDedent` is `pyUnicodeDedent` up to that encoding, and states the
+property `DedentVsTextwrap` over `pyDedent`, with the encoder's failure as its own clause.
 -/
 
 namespace PyLean.UnicodeObj.DedentTextwrap
@@ -627,71 +628,5 @@ theorem dedent_textwrap_witnesses :
     (pyUnicodeDedent w2 = some r2 ∧ textwrapDedent w2 = tw) ∧
     (pyUnicodeDedent w3 = some w3 ∧ textwrapDedent w3 = tw ∧ tw ≠ w3) := by
   decide
-
-/-- `_PyUnicode_Dedent` against `textwrap.dedent`, as the 3.15.2 comment states their difference
-("Unlike `textwrap.dedent`, this only supports spaces and tabs and doesn't normalize empty lines",
-unicodeobject.c:13646-13647), on input ending in `'\n'` (what `pymain_run_command` passes,
-Modules/main.c:260):
-
-* where the input holds no `str.isspace` character but `' '`, `'\t'` and `'\n'` (so "only spaces
-  and tabs" changes nothing), the two agree whenever the C margin is positive, and when it is 0 the
-  C function returns its input untouched while `textwrap.dedent` returns it with every line of only
-  spaces and tabs made empty (`normBlank`): blank-line normalisation is the only difference;
-* "only supports spaces and tabs": a line holding a form feed is blank to `textwrap.dedent`
-  (`str.isspace`) but not to the C code, which with `w1` finds a line with no indent and returns
-  the command unchanged (on 3.15.2 the command fails with `IndentationError`; `textwrap.dedent`
-  would give a runnable program printing `[10, 10]`), and with `w2` keeps the form feed
-  (`[10, 12, 10]`, `textwrap.dedent`: `[10, 10]`);
-* "doesn't normalize empty lines": `w3`, margin 0 with a line of two spaces, runs unchanged
-  (`[10, 32, 32, 10]`), where `textwrap.dedent` empties the line (`[10, 10]`).
-
-Rejected: the C function equal to `textwrap.dedent` (the 3.14.7 comment; fails `w1`, `w3`), the
-identity (fails the agreement at a positive margin), blank lines normalised at margin 0 (fails
-the second clause and `w3`), a form feed counted as indentation or as blank (fails `w1`, `w2`). -/
-def DedentVsTextwrap : Prop :=
-  (∀ src : Str, src.getLast? = some 10 → OnlySpTab src →
-    (0 < marginSpec src → pyUnicodeDedent src = some (textwrapDedent src)) ∧
-    (marginSpec src = 0 → pyUnicodeDedent src = some src ∧ textwrapDedent src = normBlank src)) ∧
-  (pyUnicodeDedent w1 = some w1 ∧ textwrapDedent w1 = tw) ∧
-  (pyUnicodeDedent w2 = some r2 ∧ textwrapDedent w2 = tw) ∧
-  (pyUnicodeDedent w3 = some w3 ∧ textwrapDedent w3 = tw ∧ tw ≠ w3)
-
-theorem dedentVsTextwrap_proven : DedentVsTextwrap := by
-  refine ⟨fun src he hs => ?_, dedent_textwrap_witnesses⟩
-  have hne : src.length ≠ 0 := by
-    intro h; rw [List.length_eq_zero_iff.1 h] at he; simp at he
-  obtain ⟨hsearch, hloop⟩ := dedentSpec_proven src
-  obtain ⟨_, hfacts⟩ := split_facts (src.length + 1) src (Nat.lt_succ_self _) (.inr he)
-  refine ⟨fun hpos => ?_, fun h0 => ⟨?_, ?_⟩⟩
-  · have hm0 : marginSpec src ≠ 0 := by omega
-    simp only [pyUnicodeDedent, hne, if_false, hsearch, hm0, hloop]
-    rw [tw_eq src hs he]
-    unfold outSpec
-    rw [mapM_some (outLine (marginSpec src))
-      (fun p => (if blankC p.1 then [] else p.1.drop (marginSpec src)) ++ [10]) _ ?_]
-    · rfl
-    · intro p hp
-      obtain ⟨hnl, _, _⟩ := hfacts p hp
-      obtain ⟨l, nl⟩ := p
-      simp only at hnl
-      subst hnl
-      unfold outLine
-      cases hb : blankC l
-      · have hlt := wsOf_lt l hb
-        have hle : marginSpec src ≤ (wsOf l).length := by
-          unfold marginSpec
-          apply margin_le
-          exact List.mem_map.2 ⟨(l, true), List.mem_filter.2 ⟨hp, by simp [hb]⟩, rfl⟩
-        have : ¬ l.length < marginSpec src := by omega
-        simp [this]
-      · simp
-  · simp [pyUnicodeDedent, hne, hsearch, h0]
-  · rw [tw_eq src hs he, h0]
-    unfold normBlank
-    congr 1
-    apply List.map_congr_left
-    intro p hp
-    obtain ⟨hnl, _, _⟩ := hfacts p hp
-    simp [hnl]
 
 end PyLean.UnicodeObj.DedentTextwrap

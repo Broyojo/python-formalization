@@ -27,9 +27,9 @@ fn:
                last, with every non-blank line indented by a common margin W (spaces and tabs,
                possibly empty) plus extra whitespace, blank lines of spaces and tabs of any length,
                and form feeds, non-ASCII and astral characters; the program prints the literal's
-               characters after dedent. Some commands carry a byte that is invalid UTF-8 (a lone
-               surrogate after the command-line decoding): the UnicodeEncodeError on the last
-               stderr line
+               characters after dedent. Some commands carry bytes that are invalid UTF-8 (lone
+               surrogates after the command-line decoding, alone or in runs, anywhere including
+               the margin and the first line): the UnicodeEncodeError on the last stderr line
   misc_locale  PyUnicode_DecodeLocaleAndSize(str, len, errors), PyUnicode_DecodeLocale(str, errors)
                and PyUnicode_EncodeLocale(unicode, errors) under LC_CTYPE C (ASCII), C.utf8 and an
                ISO-8859-1 locale built with localedef; errors NULL, "strict", "surrogateescape",
@@ -330,10 +330,19 @@ def gen_dedent(rng):
             lines.append(margin + extra + body)
     lines.append(margin + rng.choice(["", " ", "  ab"]) + "''';print(list(map(ord, x)))")
     cmd = "\n".join(lines)
-    bad = rng.random() < 0.05
-    if bad:
+    bad = rng.random()
+    if bad < 0.05:
         i = rng.randrange(len(lines[0]) + 1, len(cmd) + 1)
         cmd = cmd[:i] + "\udcff" + cmd[i:]
+    elif bad < 0.15:
+        # Lone surrogates anywhere (margin, first line, blank lines, end), alone or in runs,
+        # possibly several runs: U+DC80..U+DCBF are continuation bytes after surrogateescape,
+        # so a run stays a run of surrogates whatever precedes it. textwrap.dedent would
+        # succeed on all of these; _PyUnicode_Dedent raises at the first run.
+        for _ in range(rng.choice([1, 1, 2])):
+            i = rng.randrange(0, len(cmd) + 1)
+            run = "".join(chr(rng.randrange(0xDC80, 0xDCC0)) for _ in range(rng.choice([1, 1, 2, 3])))
+            cmd = cmd[:i] + run + cmd[i:]
     return {"mod": "unicodeobj", "fn": "misc_dedent", "cmd": cps(cmd)}
 
 

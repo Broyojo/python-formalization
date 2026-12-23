@@ -1,0 +1,79 @@
+id: unicodeobj-docstring-surrogate-compile
+title: "compile() raises UnicodeEncodeError for a docstring holding a lone surrogate escape (regression in 3.13)"
+priority: P3
+kind: regression
+module: unicodeobject
+files: [Python/compile.c, Python/codegen.c]
+functions: ["_PyCompile_CleanDoc", "codegen_emit_function_body", "codegen_body"]
+summary: |
+  Since 3.13 the compiler cleans the indentation of docstrings itself (gh-81283), with
+  `_PyCompile_CleanDoc`, which walks the UTF-8 bytes of the docstring and gets them with
+  `PyUnicode_AsUTF8AndSize`. A `str` holding a lone surrogate has no UTF-8 form, so that call
+  fails, and the compiler passes the `UnicodeEncodeError` on: a valid module, class or function
+  whose docstring contains an escape such as "\udc80" no longer compiles. The same literal
+  anywhere else (`x = "\udc80"`) compiles, `-OO` (which drops docstrings) compiles it, 3.12
+  compiled and ran it, and `inspect.cleandoc`, which `_PyCompile_CleanDoc` reimplements, accepts
+  it. The error is not even a SyntaxError and carries no line number.
+likelihood: |
+  Low. Lone surrogates in docstrings are rare, but they do occur in code that documents or tests
+  surrogate handling (surrogateescape, os.fsdecode, codecs), e.g. a docstring quoting
+  '\udcff' as an example value. Such a file that worked on 3.12 cannot be imported on 3.13+.
+maybe_intended: |
+  Unlikely. gh-81283 was meant to save memory with no visible change except the stripped
+  indentation; the comment calls the function a "C implementation of inspect.cleandoc()", and
+  inspect.cleandoc('\udc80') returns '\udc80'. Nothing documents that docstrings must be
+  encodable.
+reproducer: |
+  import sys
+  src = 'def f():\n    "a\\udc80"\n'   # the literal "a\udc80": a valid str literal
+  control = 'x = "a\\udc80"\n'
+  compile(control, "<control>", "exec")
+  try:
+      ns = {}
+      exec(compile(src, "<doc>", "exec"), ns)
+      print("compiled, docstring", ascii(ns["f"].__doc__))
+  except UnicodeEncodeError as e:
+      print(type(e).__name__ + ":", e)
+      print("REPRODUCED unicodeobj-docstring-surrogate-compile")
+expected: |
+  The function compiles, as on 3.12, and f.__doc__ == 'a\udc80' (the docstring is cleaned as
+  inspect.cleandoc would, or left as is).
+observed: |
+  3.15.2 (~/pf/py315/bin/python3): UnicodeEncodeError: 'utf-8' codec can't encode character
+  '\udc80' in position 1: surrogates not allowed. Same on main (3.16.0a2+dev), 3.14.4 and
+  3.13.13; 3.12.13 compiles it. Also for a module docstring ('"\udc80"') and a class docstring.
+tested: "REPRODUCED on python3 3.15.2, main 3.16.0a2+dev and 3.14.4; 3.13.13 raises the same; 3.12.13 compiles (not reproduced)"
+promised_by: |
+  The language reference, Lexical analysis, escape sequences: "\uxxxx" denotes the character with
+  any 16-bit hex value in a str literal, and a docstring is any string literal standing first in
+  a body; Python/compile.c:1564 ("C implementation of inspect.cleandoc()"), and inspect.cleandoc
+  accepts the string.
+cause: |
+  Python/compile.c:1576-1581: `PyUnicode_AsUTF8AndSize(doc, &doc_size)` returns NULL with
+  UnicodeEncodeError for a lone surrogate, and `_PyCompile_CleanDoc` returns NULL; the callers,
+  Python/codegen.c:948-951 (codegen_body: module and class bodies) and :1389-1392
+  (codegen_emit_function_body), return ERROR, so compile() fails.
+possible_fix: |
+  Walk the code points instead of UTF-8 bytes, or, smallest change, return the expanded docstring
+  unchanged when PyUnicode_AsUTF8AndSize fails with UnicodeEncodeError (clear the error), or
+  encode and decode with "surrogatepass" around the byte loop.
+lean: |
+  Refuted by CleanDoc.docstringCompiles_refuted (lean/PyLean/UnicodeObj/CleanDoc.lean) on the
+  docstring "\udc80": the head of _PyCompile_CleanDoc (expandtabs, then PyUnicode_AsUTF8AndSize)
+  fails instead of handing the text to the cleaning passes. Found while fixing the twin row of
+  _PyUnicode_Dedent (DedentTwin.lean), whose only caller (python -c) re-encodes the command right
+  after it, so there the error is unchanged from 3.14.
+duplicates:
+  issues: []
+  queries: ["docstring surrogate UnicodeEncodeError", "docstring surrogates not allowed compile",
+    "cleandoc surrogate", "_PyCompile_CleanDoc", "docstring lone surrogate",
+    "compile docstring UnicodeEncodeError", "surrogate docstring SyntaxError",
+    "docstring surrogate", "surrogates docstring compile",
+    "strip docstring indentation surrogate", "lone surrogate string literal compile",
+    "gh-81283 surrogate", "surrogate compile", "docstring UnicodeEncodeError", "cleandoc",
+    "docstring dedent compiler", "surrogate", "surrogates not allowed docstring",
+    "UnicodeEncodeError compile"]
+  notes: |
+    No match. Related but different: gh-81283 (closed, the change that added the cleaning),
+    gh-106916 (closed, missing NULL check after PyMem_Malloc in _PyCompile_CleanDoc).
+  bugforge: "no match in vendor/bugforge-results/README.md (grep surrogate, cleandoc, docstring, dedent)"

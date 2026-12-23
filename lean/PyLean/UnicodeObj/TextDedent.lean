@@ -8,8 +8,9 @@ comment (:13645-13649) contrasts it with (`DedentTextwrap.lean`).
 The C code walks the UTF-8 bytes. It only compares them with `'\n'`, `' '` and
 `'\t'`, and copies the rest verbatim, so the model works on any list of units;
 `Text = code points` and `Text = UTF-8 bytes` give the same result up to encoding.
-`PyUnicode_AsUTF8AndSize` failing on a lone surrogate is not modelled here (see
-`CodecUtf8`).
+`PyUnicode_AsUTF8AndSize` (:13654-13657), which fails on a lone surrogate, is not part of
+`pyUnicodeDedent`: the whole function is `DedentObj.pyDedent`, and `DedentTwin.lean` proves the two
+agree up to encoding on strings without surrogates.
 -/
 
 namespace PyLean.UnicodeObj
