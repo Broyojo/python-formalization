@@ -9,8 +9,8 @@ Objects/unicodeobject.c	167	172	_PyUnicode_SHARE_UTF8	static inline int _PyUnico
 Objects/unicodeobject.c	176	181	_PyUnicode_HAS_UTF8_MEMORY	static inline int _PyUnicode_HAS_UTF8_MEMORY(PyObject *op)	excluded		no-behaviour: field accessor for a cached UTF-8 or hash slot, read through the functions that are modelled
 Objects/unicodeobject.c	202	206	_PyUnicode_GetEmpty	_PyUnicode_GetEmpty(void)	excluded		trivial: returns &_Py_STR(empty), the address of the static empty-string singleton (:202-206), no branch
 Objects/unicodeobject.c	211	214	get_interned_dict	static inline PyObject *get_interned_dict(PyInterpreterState *interp)	excluded		trivial: returns the interpreter's cached interned_strings field (:211-214), no branch
-Objects/unicodeobject.c	223	227	_PyUnicode_InternedSize	_PyUnicode_InternedSize(void)	todo	unicodeobj-misc-interned-size	awaiting re-review: unicodeobj-misc-interned-size
-Objects/unicodeobject.c	231	249	_PyUnicode_InternedSize_Immortal	_PyUnicode_InternedSize_Immortal(void)	todo	unicodeobj-misc-interned-size	awaiting re-review: unicodeobj-misc-interned-size
+Objects/unicodeobject.c	223	227	_PyUnicode_InternedSize	_PyUnicode_InternedSize(void)	modelled	unicodeobj-misc-interned-size	
+Objects/unicodeobject.c	231	249	_PyUnicode_InternedSize_Immortal	_PyUnicode_InternedSize_Immortal(void)	modelled	unicodeobj-misc-interned-size	
 Objects/unicodeobject.c	254	257	hashtable_unicode_hash	hashtable_unicode_hash(const void *key)	modelled	unicodeobj-misc-hashtable-lookup	
 Objects/unicodeobject.c	260	270	hashtable_unicode_compare	hashtable_unicode_compare(const void *key1, const void *key2)	modelled	unicodeobj-misc-hashtable-lookup	
 Objects/unicodeobject.c	283	287	has_shared_intern_dict	has_shared_intern_dict(PyInterpreterState *interp)	excluded		internal-bootstrap: interpreter start-up or shutdown of the unicode state
@@ -314,7 +314,7 @@ Objects/unicodeobject.c	13504	13519	unicode___format___impl	unicode___format___i
 Objects/unicodeobject.c	13528	13554	unicode_sizeof_impl	unicode_sizeof_impl(PyObject *self) /*[clinic end generated code: output=6dbc2f5a408b6d4f input=6dd011c108e33fb0]*/	modelled	unicodeobj-rtx-sizeof-exact	
 Objects/unicodeobject.c	13557	13563	unicode_getnewargs	unicode_getnewargs(PyObject *v, PyObject *Py_UNUSED(ignored))	modelled	unicodeobj-rtx-getnewargs-exact	
 Objects/unicodeobject.c	13572	13643	search_longest_common_leading_whitespace	search_longest_common_leading_whitespace( const char *const src, const char *const end, const char **output)	modelled	unicodeobj-misc-dedent-spec,unicodeobj-text-dedent-defined	
-Objects/unicodeobject.c	13651	13721	_PyUnicode_Dedent	_PyUnicode_Dedent(PyObject *unicode)	todo	unicodeobj-misc-dedent-spec,unicodeobj-misc-dedent-obj,unicodeobj-text-dedent-defined,unicodeobj-text-dedent-textwrap	awaiting re-review: unicodeobj-misc-dedent-spec,unicodeobj-misc-dedent-obj,unicodeobj-text-dedent-defined,unicodeobj-text-dedent-textwrap
+Objects/unicodeobject.c	13651	13721	_PyUnicode_Dedent	_PyUnicode_Dedent(PyObject *unicode)	modelled	unicodeobj-misc-dedent-spec,unicodeobj-misc-dedent-obj,unicodeobj-text-dedent-defined,unicodeobj-text-dedent-textwrap	
 Objects/unicodeobject.c	13778	13783	unicode_mod	unicode_mod(PyObject *v, PyObject *w)	modelled	unicodeobj-ctor-mod-exact	
 Objects/unicodeobject.c	13804	13871	unicode_subscript	unicode_subscript(PyObject* self, PyObject* item)	modelled	unicodeobj-sr-subscript-exact	
 Objects/unicodeobject.c	13894	13913	unicode_new_impl	unicode_new_impl(PyTypeObject *type, PyObject *x, const char *encoding, const char *errors) /*[clinic end generated code: output=fc72d4878b0b57e9 input=e81255e5676d174e]*/	modelled	unicodeobj-ctor-new-impl-exact, unicodeobj-ctor-vectorcall-twin	

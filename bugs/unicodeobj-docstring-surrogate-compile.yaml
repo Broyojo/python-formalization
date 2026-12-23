@@ -22,7 +22,9 @@ maybe_intended: |
   Unlikely. gh-81283 was meant to save memory with no visible change except the stripped
   indentation; the comment calls the function a "C implementation of inspect.cleandoc()", and
   inspect.cleandoc('\udc80') returns '\udc80'. Nothing documents that docstrings must be
-  encodable.
+  encodable. Neither gh-81283 nor its PR gh-106411 mentions surrogates or encoding (reviewer
+  check, 2026-12-23). Still, a maintainer may answer that lone surrogates in source literals are
+  unsupported in practice and close it as won't-fix; the inputs are contrived.
 reproducer: |
   import sys
   src = 'def f():\n    "a\\udc80"\n'   # the literal "a\udc80": a valid str literal
@@ -72,7 +74,11 @@ duplicates:
     "strip docstring indentation surrogate", "lone surrogate string literal compile",
     "gh-81283 surrogate", "surrogate compile", "docstring UnicodeEncodeError", "cleandoc",
     "docstring dedent compiler", "surrogate", "surrogates not allowed docstring",
-    "UnicodeEncodeError compile"]
+    "UnicodeEncodeError compile",
+    "surrogate docstring compile UnicodeEncodeError", "cleandoc UnicodeEncodeError",
+    "docstring encode error compile 3.13", "lone surrogate docstring",
+    "docstring utf-8 surrogates not allowed", "surrogates not allowed compile",
+    "docstring indentation compiler strip", "surrogate escape docstring"]
   notes: |
     No match. Related but different: gh-81283 (closed, the change that added the cleaning),
     gh-106916 (closed, missing NULL check after PyMem_Malloc in _PyCompile_CleanDoc).
