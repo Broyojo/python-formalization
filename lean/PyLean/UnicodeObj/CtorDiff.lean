@@ -271,8 +271,13 @@ def run (fn : String) (j : Json) : Except String Json := do
     let args ← (← (← field j "args").getArr?).toList.mapM decObj
     match ← getStr j "path" with
     | "vec" => return encPy encR (CtorKw.unicodeVectorcall CtorKw.noKAlloc fromEncTest CtorKw.noOracle
-        (fun _ => 0) args [] []).1
-    | "new" => return encPy encR (unicodeNewPos noAlloc fromEncTest none args)
+        (fun _ => 0) args none []).1
+    | "vec0" => return encPy encR (CtorKw.unicodeVectorcall CtorKw.noKAlloc fromEncTest CtorKw.noOracle
+        (fun _ => 0) args (some []) []).1
+    | "new" => return encPy encR (CtorKw.tpNewWrapperStr CtorKw.noKAlloc fromEncTest CtorKw.noOracle
+        (fun _ => 0) args none []).1
+    | "new0" => return encPy encR (CtorKw.tpNewWrapperStr CtorKw.noKAlloc fromEncTest CtorKw.noOracle
+        (fun _ => 0) args (some []) []).1
     | _ => return encPy encR (unicodeNewPos noAlloc fromEncTest (← decTy (← field j "sub")) args)
   | "ctor_kw" =>
     let args ← (← (← field j "args").getArr?).toList.mapM decObj
@@ -289,8 +294,8 @@ def run (fn : String) (j : Json) : Except String Json := do
     let cs ← (← (← field j "kw").getArr?).toList.mapM fun x => getNat x "canon"
     let H := scriptOracle bs ks cs sh (← getInt j "failAt")
     let (r, log) := match ← getStr j "path" with
-      | "new" => CtorKw.tpNewWrapperStr CtorKw.noKAlloc fromEncTest H sh args kwj []
-      | _ => CtorKw.unicodeVectorcall CtorKw.noKAlloc fromEncTest H sh args kwj []
+      | "new" => CtorKw.tpNewWrapperStr CtorKw.noKAlloc fromEncTest H sh args (some kwj) []
+      | _ => CtorKw.unicodeVectorcall CtorKw.noKAlloc fromEncTest H sh args (some kwj) []
     return Json.mkObj [("ok", Json.mkObj [("r", encPy encR r), ("log", Json.arr (log.map (encEv cs)).toArray)])]
   | _ => throw s!"unknown fn {fn}"
 

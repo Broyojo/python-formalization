@@ -42,8 +42,11 @@ fn:
   ctor_mod   unicode_mod: str.__mod__(v, w) for a str or str subclass v (printf formats from a
              small pool, tuple or single arguments), and w.__rmod__(v) for a non-str v (int,
              None, list) and a str w, which calls unicode_mod(v, w): NotImplemented
-  ctor_call  str(*args) (unicode_vectorcall), str.__new__(str, *args) (clinic unicode_new and
-             unicode_new_impl) and S(*args) for a str subclass S (unicode_new_impl with
+  ctor_call  str(*args) (unicode_vectorcall), str.__new__(str, *args) (tp_new_wrapper, clinic
+             unicode_new and unicode_new_impl), both also with an empty non-NULL kwnames tuple
+             through _testcapi.pyobject_vectorcall(f, args, ()) (paths vec0, new0: the
+             vectorcall takes its positional path, tp_new_wrapper builds an empty dict), and
+             S(*args) for a str subclass S (unicode_new_impl with
              unicode_subtype_new), 0 to 4 positional arguments: exact str, str subclass instances
              (any __str__), None, ints, bytes, bytearrays, user objects whose __str__ returns a
              str / subclass instance / non-str or raises, with classes in modules __main__, m and
@@ -580,7 +583,7 @@ def gen_fmt(rng):
 
 
 def gen_call(rng):
-    path = rng.choice(["vec", "vec", "new", "sub"])
+    path = rng.choice(["vec", "vec", "new", "sub", "vec0", "new0"])
     n = rng.choice([0, 1, 1, 2, 2, 3, 3, 4])
     args = []
     for i in range(n):
@@ -997,6 +1000,7 @@ def run_python(c):
     if fn == "ctor_kw":
         return run_kw(c)
     if fn == "ctor_call":
+        import _testcapi
         args = [build(o) for o in c["py_args"]]
         RET.clear()
 
@@ -1005,6 +1009,11 @@ def run_python(c):
                 r = str(*args)
             elif c["path"] == "new":
                 r = str.__new__(str, *args)
+            elif c["path"] == "vec0":
+                # an empty, non-NULL kwnames tuple (only a C caller passes one)
+                r = _testcapi.pyobject_vectorcall(str, tuple(args), ())
+            elif c["path"] == "new0":
+                r = _testcapi.pyobject_vectorcall(str.__new__, (str,) + tuple(args), ())
             else:
                 r = mk_class(str, c["subcls"][0], c["subcls"][1])(*args)
             return describe(r, args[0] if args else None, RET[-1] if RET else None)

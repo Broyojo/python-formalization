@@ -11,7 +11,15 @@ import PyLean.TypeObj.ExcCore
 keywords `object`, `encoding`, `errors` (`_PyArg_UnpackKeywords`, Python/getargs.c:2518-2695, and
 `error_unexpected_keyword_arg`, :1575-1636). `str.__new__(str, ...)` goes through
 `tp_new_wrapper` (Objects/typeobject.c:10512-10589), which does the same two allocations and calls
-the same wrapper; `tpNewWrapperStr` mirrors it for the twin.
+the same wrapper; `tpNewWrapperStr` mirrors it for the twin. `kwnames` is an `Option`: `none` for
+`NULL`, `some kw` for a tuple, possibly empty. The two functions treat an empty tuple differently:
+`unicode_vectorcall` tests its size (:13934) and takes the positional path, `tp_new_wrapper` tests
+only `kwnames != NULL` (typeobject.c:10578) and builds an empty dict, an allocation that can be
+refused (`dict_new_presized(0)` -> `PyDict_New` -> `new_dict`, dictobject.c:2357-2360, :2315-2317,
+:1053-1057, :936-945). Python code never passes an empty non-NULL `kwnames` (`f(**{})` goes
+through `CALL_FUNCTION_EX` -> `PyObject_Call` -> `_PyVectorcall_Call`, which passes `NULL` for an
+empty dict, Objects/call.c:271-274); a C caller can (`_testcapi.pyobject_vectorcall(f, args, ())`,
+Modules/_testcapi/vectorcall.c:75-101, which passes a tuple `kwnames` on as it is).
 
 Keyword names. A name is an exact `str` or an instance of a `str` subclass (`_PyStack_UnpackDict`
 only requires `Py_TPFLAGS_UNICODE_SUBCLASS`, call.c:1059-1077, so `str(**{S('object'): b'x'})`
@@ -543,24 +551,34 @@ def vecPos (fromEnc : CObj → Option Bytes → Option Bytes → Py RObj) (args 
       fromEnc x (some enc) (some err)
 
 /-- `unicode_vectorcall(type, args, nargsf, kwnames)` for `type == &PyUnicode_Type` (the assert of
-:13931): with keyword names (`kwnames != NULL && PyTuple_GET_SIZE(kwnames) != 0`, :13934) the
-keyword branch, otherwise the positional path. -/
+:13931); `kw` is `kwnames` with the values after the positional arguments: `none` for `NULL`,
+`some kw` for a tuple (possibly empty). With `kwnames != NULL && PyTuple_GET_SIZE(kwnames) != 0`
+(:13934) the keyword branch, otherwise (`NULL` or the empty tuple) the positional path. -/
 def unicodeVectorcall (A : KAlloc) (fromEnc : CObj → Option Bytes → Option Bytes → Py RObj)
-    (H : Oracle) (sh : Str → Int) (args : List CObj) (kw : List (KName × CObj)) : KM RObj :=
-  if kw.length ≠ 0 then kwBranch A fromEnc H sh args kw
-  else KM.lift (vecPos fromEnc args)
+    (H : Oracle) (sh : Str → Int) (args : List CObj) (kw : Option (List (KName × CObj))) :
+    KM RObj :=
+  match kw with
+  | some kw => if kw.length ≠ 0 then kwBranch A fromEnc H sh args kw else KM.lift (vecPos fromEnc args)
+  | none => KM.lift (vecPos fromEnc args)
 
 /-- `tp_new_wrapper(str, (str,) + args, kwnames)` (typeobject.c:10512-10589), the `str.__new__`
 method, after its checks of `self` and `args[0]` pass (`str.__new__(str, ...)`, :10518-10571): the
-tuple of the other arguments (:10573-10576), the keyword dict when `kwnames` is given (:10577-10584),
-then `unicode_new` (:10585), which with no dict takes the clinic fast path (`unicodeNewPos`). -/
+tuple of the other arguments (:10573-10576); the keyword dict whenever `kwnames != NULL`
+(:10577-10584), an empty tuple included (`_PyStack_AsDict` of no name: `dict_new_presized(0)`,
+refusable as `A.base.dict 0`); then `type->tp_new` (:10585), `unicode_new`: with no dict the clinic
+fast path (`unicodeNewPos`), with a dict `unicodeNewKw`. -/
 def tpNewWrapperStr (A : KAlloc) (fromEnc : CObj → Option Bytes → Option Bytes → Py RObj)
-    (H : Oracle) (sh : Str → Int) (args : List CObj) (kw : List (KName × CObj)) : KM RObj :=
-  if kw.length ≠ 0 then kwBranch A fromEnc H sh args kw
-  else
-    match tupleFromArray A.base args.length with
-    | .error e => KM.throw e
-    | .ok () => KM.lift (unicodeNewPos A.base fromEnc Option.none args)
+    (H : Oracle) (sh : Str → Int) (args : List CObj) (kw : Option (List (KName × CObj))) :
+    KM RObj :=
+  match tupleFromArray A.base args.length with
+  | .error e => KM.throw e
+  | .ok () =>
+    match kw with
+    | some kw => do
+      let ks := kw.map (·.1)
+      let d ← stackAsDict A H sh ks (kw.map (·.2))
+      unicodeNewKw A fromEnc H sh ks args d
+    | none => KM.lift (unicodeNewPos A.base fromEnc Option.none args)
 
 /-! ## Properties -/
 
@@ -570,7 +588,7 @@ list. -/
 def VectorcallMatchesNew : Prop :=
   ∀ (A : KAlloc) (fromEnc : CObj → Option Bytes → Option Bytes → Py RObj) (H : Oracle)
     (sh : Str → Int) (args : List CObj) (h : List Ev),
-    unicodeVectorcall A fromEnc H sh args [] h = (unicodeNewPos A.base fromEnc Option.none args, h)
+    unicodeVectorcall A fromEnc H sh args none h = (unicodeNewPos A.base fromEnc Option.none args, h)
 
 def noAlloc : Alloc := ⟨fun _ => false, fun _ => false, false, fun _ => false⟩
 def noKAlloc : KAlloc := ⟨noAlloc, fun _ => false, false, false⟩
@@ -597,12 +615,16 @@ def sameUpToTypeErrorText : Py RObj → Py RObj → Prop
 /-- The twin, narrowed to what holds. For every allocator, decoder, callbacks, string hash,
 history and positional argument list (any objects, any `tp_str` outcome):
 
-* positional: `unicode_vectorcall` calls nothing back, and when the args tuple of `str.__new__`
-  (`tp_new_wrapper`) is not refused, both return the same object (text, class and identity) or
-  raise the same exception, except that where one raises `TypeError` so does the other, with
-  possibly different text (the arity message, and `%T` against `tp_name`/`None` for a non-`str`
-  encoding or errors); when that tuple is refused, `str.__new__` raises `MemoryError`, which the
-  vectorcall, allocating no tuple, does not;
+* `kwnames == NULL`: `unicode_vectorcall` calls nothing back, and when the args tuple of
+  `str.__new__` (`tp_new_wrapper`) is not refused, both return the same object (text, class and
+  identity) or raise the same exception, except that where one raises `TypeError` so does the
+  other, with possibly different text (the arity message, and `%T` against `tp_name`/`None` for a
+  non-`str` encoding or errors); when that tuple is refused, `str.__new__` raises `MemoryError`,
+  which the vectorcall, allocating no tuple, does not;
+* `kwnames` an empty tuple (only a C caller passes one): `unicode_vectorcall` does exactly what it
+  does for `NULL`; `tp_new_wrapper` does what it does for `NULL` unless the empty keyword dict it
+  builds is refused (`A.base.dict 0`), and then raises `MemoryError` (the stated exception to the
+  twin: the vectorcall builds no dict; the unnarrowed version is `VectorcallTwinEmptyKw`, false);
 * with keyword names (exact `str` or subclass instances, any callbacks): `str(*args, **kw)` and
   `str.__new__(str, *args, **kw)` make the same callbacks in the same order and give the same result,
   and that is: `MemoryError` when there are positional arguments and `PyTuple_FromArray` refuses
@@ -613,19 +635,38 @@ history and positional argument list (any objects, any `tp_str` outcome):
 def VectorcallTwin : Prop :=
   ∀ (A : KAlloc) (fromEnc : CObj → Option Bytes → Option Bytes → Py RObj) (H : Oracle)
     (sh : Str → Int) (h : List Ev) (args : List CObj),
-    ((unicodeVectorcall A fromEnc H sh args [] h).2 = h ∧
+    ((unicodeVectorcall A fromEnc H sh args none h).2 = h ∧
      (tupleFromArray A.base args.length = .ok () →
-       sameUpToTypeErrorText (unicodeVectorcall A fromEnc H sh args [] h).1
-         (tpNewWrapperStr A fromEnc H sh args [] h).1) ∧
+       sameUpToTypeErrorText (unicodeVectorcall A fromEnc H sh args none h).1
+         (tpNewWrapperStr A fromEnc H sh args none h).1) ∧
      (tupleFromArray A.base args.length ≠ .ok () →
-       tpNewWrapperStr A fromEnc H sh args [] h = (.error memoryErr, h))) ∧
+       tpNewWrapperStr A fromEnc H sh args none h = (.error memoryErr, h))) ∧
+    (unicodeVectorcall A fromEnc H sh args (some []) h = unicodeVectorcall A fromEnc H sh args none h ∧
+     tpNewWrapperStr A fromEnc H sh args (some []) h =
+       (if A.base.dict 0 = true then (.error memoryErr, h)
+        else tpNewWrapperStr A fromEnc H sh args none h)) ∧
     ∀ kw : List (KName × CObj), kw ≠ [] →
-      unicodeVectorcall A fromEnc H sh args kw h = tpNewWrapperStr A fromEnc H sh args kw h ∧
-      unicodeVectorcall A fromEnc H sh args kw h =
+      unicodeVectorcall A fromEnc H sh args (some kw) h = tpNewWrapperStr A fromEnc H sh args (some kw) h ∧
+      unicodeVectorcall A fromEnc H sh args (some kw) h =
         (if args ≠ [] ∧ ((args.length : Int) > (ssizeMax - 32) / 8 ∨ A.base.tuple args.length = true)
          then (.error memoryErr, h)
          else (stackAsDict A H sh (kw.map (·.1)) (kw.map (·.2)) >>=
                 unicodeNewKw A fromEnc H sh (kw.map (·.1)) args) h)
+
+/-- The twin with an empty `kwnames` tuple and no exception for the dict: whenever the args tuple
+is not refused, `unicode_vectorcall` and `tp_new_wrapper` give the same outcome class. False: with
+the empty dict refused, `str()` is `''` and `str.__new__(str)` raises `MemoryError`
+(`emptyKwDictRefusalDiffers_proven`). -/
+def VectorcallTwinEmptyKw : Prop :=
+  ∀ (A : KAlloc) (fromEnc : CObj → Option Bytes → Option Bytes → Py RObj) (H : Oracle)
+    (sh : Str → Int) (h : List Ev) (args : List CObj),
+    tupleFromArray A.base args.length = .ok () →
+      sameUpToTypeErrorText (unicodeVectorcall A fromEnc H sh args (some []) h).1
+        (tpNewWrapperStr A fromEnc H sh args (some []) h).1
+
+/-- On record (not a bug report: reachable only from C with an empty `kwnames` tuple, and
+observable only when the allocator refuses a dict): `VectorcallTwinEmptyKw` is false. -/
+def EmptyKwDictRefusalDiffers : Prop := ¬ VectorcallTwinEmptyKw
 
 theorem same_refl (r : Py RObj) : sameUpToTypeErrorText r r := by
   rcases r with e | a
@@ -685,22 +726,56 @@ theorem tupleFromArray_err {A : Alloc} {n : Nat} {e : PyExc} (h : tupleFromArray
       · cases h; rfl
       · cases h
 
+/-- `unicode_new` on an empty keyword dict is the clinic fast path (getargs.c:2568-2571 with
+`nkwargs == 0`; the refusal above 3 arguments, :2572-2584, has the same text). -/
+theorem unicodeNewKw_empty (A : KAlloc) (fromEnc : CObj → Option Bytes → Option Bytes → Py RObj)
+    (H : Oracle) (sh : Str → Int) (ks : List KName) (args : List CObj) (t : TypeObj.DictKeys)
+    (h : List Ev) :
+    unicodeNewKw A fromEnc H sh ks args ⟨t, []⟩ h = (unicodeNewPos A.base fromEnc Option.none args, h) := by
+  unfold unicodeNewKw unpackKw unicodeNewPos
+  by_cases h3 : args.length > 3
+  · have h0 : args.length ≠ 0 := by omega
+    have hn : ¬ args.length ≤ 3 := by omega
+    simp [h3, hn, h0, KM.bind_def, KM.throw]
+    first | rfl | decide
+  · match args, h3 with
+    | [], _ => simp [KM.bind_def, KM.pure_def, KM.lift]
+    | [x], _ => simp [KM.bind_def, KM.pure_def, KM.lift]
+    | [x, e], _ =>
+      cases hc : clinicStr "argument 'encoding'" e <;>
+        simp [KM.pure_def, KM.lift, hc, bind, Except.bind]
+    | [x, e, r], _ =>
+      cases hc : clinicStr "argument 'encoding'" e <;>
+      cases hr : clinicStr "argument 'errors'" r <;>
+        simp [KM.pure_def, KM.lift, hc, hr, bind, Except.bind]
+    | _ :: _ :: _ :: _ :: _, h3 => simp at h3
+
 theorem vectorcallTwin_proven : VectorcallTwin := by
   intro A fromEnc H sh h args
-  refine ⟨⟨rfl, ?_, ?_⟩, ?_⟩
+  refine ⟨⟨rfl, ?_, ?_⟩, ⟨rfl, ?_⟩, ?_⟩
   · intro ht
-    simp only [unicodeVectorcall, tpNewWrapperStr, List.length_nil, ne_eq, not_true_eq_false,
-      ite_false, ht, KM.lift]
+    simp only [unicodeVectorcall, tpNewWrapperStr, ht, KM.lift]
     exact pos_same A.base fromEnc args
   · intro ht
-    simp only [tpNewWrapperStr, List.length_nil, ne_eq, not_true_eq_false, ite_false]
+    simp only [tpNewWrapperStr]
     cases hT : tupleFromArray A.base args.length with
     | ok u => cases u; exact absurd hT ht
     | error e => rw [tupleFromArray_err hT]; rfl
+  · simp only [tpNewWrapperStr]
+    cases hT : tupleFromArray A.base args.length with
+    | error e =>
+      rw [tupleFromArray_err hT]
+      by_cases hd : A.base.dict 0 = true <;> simp [hd, KM.throw]
+    | ok u =>
+      cases u
+      by_cases hd : A.base.dict 0 = true
+      · simp [hd, stackAsDict, KM.bind_def, KM.throw]
+      · simp [hd, stackAsDict, setItems, KM.bind_def, KM.pure_def, KM.lift, unicodeNewKw_empty]
   · intro kw hkw
     have hk : kw.length ≠ 0 := by simpa [List.length_eq_zero_iff] using hkw
     refine ⟨?_, ?_⟩
-    · simp [unicodeVectorcall, tpNewWrapperStr, hk]
+    · simp only [unicodeVectorcall, hk, ne_eq, not_false_eq_true, ite_true]
+      rfl
     · simp only [unicodeVectorcall, hk, ne_eq, not_false_eq_true, ite_true, kwBranch,
         tupleFromArray, tupleHeader]
       by_cases h0 : args = []
@@ -711,6 +786,20 @@ theorem vectorcallTwin_proven : VectorcallTwin := by
         by_cases h1 : (args.length : Int) > (ssizeMax - 32) / 8
         · simp [h1, KM.throw]
         · cases ht : A.base.tuple args.length <;> simp [h1, KM.throw]
+
+/-- With an empty `kwnames` tuple and the empty dict refused, `str()` (`unicode_vectorcall`) is
+`''` and `str.__new__(str)` (`tp_new_wrapper`) raises `MemoryError`. -/
+theorem emptyKwDictRefusalDiffers_proven : EmptyKwDictRefusalDiffers := by
+  intro hb
+  have := hb ⟨⟨fun _ => false, fun _ => true, false, fun _ => false⟩, fun _ => false, false, false⟩
+    (fun _ _ _ => .ok emptyObj) noOracle (fun _ => 0) [] [] rfl
+  have e1 : (unicodeVectorcall ⟨⟨fun _ => false, fun _ => true, false, fun _ => false⟩, fun _ => false,
+      false, false⟩ (fun _ _ _ => .ok emptyObj) noOracle (fun _ => 0) [] (some []) []).1 = .ok emptyObj := rfl
+  have e2 : (tpNewWrapperStr ⟨⟨fun _ => false, fun _ => true, false, fun _ => false⟩, fun _ => false,
+      false, false⟩ (fun _ _ _ => .ok emptyObj) noOracle (fun _ => 0) [] (some []) []).1 =
+      .error memoryErr := rfl
+  rw [e1, e2] at this
+  exact this
 
 /-! ## Wrong functions the statement and the model reject -/
 
@@ -746,19 +835,19 @@ theorem vectorcallKw_wrong :
     let decode : CObj → Option Bytes → Option Bytes → Py RObj := fun _ _ _ => .error .modelFuel
     unicodeVectorcall noKAlloc decode
         (fixedOracle (fun _ => .error (.keyError "boom")) (fun _ _ => .ok (some true)) (fun _ => .ok (.nonStr noneTy)))
-        sh [] k [] = (.error (.keyError "boom"), [.hash 0]) ∧
+        sh [] (some k) [] = (.error (.keyError "boom"), [.hash 0]) ∧
     unicodeVectorcall noKAlloc decode
         (fixedOracle (fun _ => .error (.typeError "t")) (fun _ _ => .ok (some true)) (fun _ => .ok (.nonStr noneTy)))
-        sh [] k [] = (.error (.typeError "cannot use 'S' as a dict key (t)"), [.hash 0]) ∧
+        sh [] (some k) [] = (.error (.typeError "cannot use 'S' as a dict key (t)"), [.hash 0]) ∧
     unicodeVectorcall noKAlloc decode
         (fixedOracle (fun _ => .ok (sh kwObject)) (fun _ _ => .error (.keyError "eq")) (fun _ => .ok (.nonStr noneTy)))
-        sh [] k [] = (.error (.keyError "eq"), [.hash 0, .cmp 0 (.lit kwObject)]) ∧
+        sh [] (some k) [] = (.error (.keyError "eq"), [.hash 0, .cmp 0 (.lit kwObject)]) ∧
     unicodeVectorcall noKAlloc decode
         (fixedOracle (fun _ => .ok (sh kwObject)) (fun _ _ => .ok none) (fun _ => .ok (.nonStr noneTy)))
-        sh [] k [] = (.ok ⟨lit "b'x'", none, .new⟩, [.hash 0, .cmp 0 (.lit kwObject)]) ∧
+        sh [] (some k) [] = (.ok ⟨lit "b'x'", none, .new⟩, [.hash 0, .cmp 0 (.lit kwObject)]) ∧
     unicodeVectorcall noKAlloc decode
         (fixedOracle (fun _ => .ok (sh kwObject)) (fun _ _ => .ok (some false)) (fun _ => .ok (.nonStr noneTy)))
-        sh [] k [] =
+        sh [] (some k) [] =
       (.error (.typeError "str() got an unexpected keyword argument 'object'"),
         [.hash 0, .cmp 0 (.lit kwObject), .cmp 0 (.lit kwObject), .cmp 0 (.lit kwEncoding),
          .cmp 0 (.lit kwErrors)]) := by
@@ -786,13 +875,38 @@ theorem vectorcallKw_identity :
     let decode : CObj → Option Bytes → Option Bytes → Py RObj := fun _ _ _ => .error .modelFuel
     unicodeVectorcall noKAlloc decode
         ⟨fun h _ => .ok (if h = [] then 1 else 9), fun _ => cmpT, fun _ _ => .ok (.nonStr noneTy)⟩
-        sh [] [(o, bytesX), (o, bytesY)] [] =
+        sh [] (some [(o, bytesX), (o, bytesY)]) [] =
       (.ok ⟨lit "b'y'", none, .new⟩, [.hash 0, .hash 1, .cmp 0 (.lit kwObject)]) ∧
     unicodeVectorcall noKAlloc decode
         ⟨fun h _ => .ok (if h = [] then 1 else 2), fun _ => cmpT, fun _ _ => .ok (.nonStr noneTy)⟩
-        sh [] [(o, bytesX), (o, bytesY)] [] =
+        sh [] (some [(o, bytesX), (o, bytesY)]) [] =
       (.error (.typeError "invalid keyword argument for str()"),
         [.hash 0, .hash 1, .cmp 0 (.lit kwObject), .cmp 0 (.lit kwObject), .cmp 1 (.lit kwObject)]) := by
+  decide
+
+/-- The allocator that refuses every dict object and nothing else. -/
+def dictRefused : KAlloc := ⟨⟨fun _ => false, fun _ => true, false, fun _ => false⟩, fun _ => false, false, false⟩
+
+/-- `NULL` against an empty `kwnames` tuple. Wrong functions these instances (and the twin) reject:
+a `tp_new_wrapper` that treats `()` like `NULL` and builds no dict (it would return `''` with the
+dict refused); a `unicode_vectorcall` that treats `()` like a keyword call (`kwnames != NULL` alone:
+`MemoryError` with the dict refused, and with no refusal four arguments would give the clinic's
+`"str() takes at most 3 arguments (4 given)"`, not `"str expected at most 3 arguments, got 4"`,
+which the `ctor_call` difftest's `vec0` path checks on 3.15.2 through
+`_testcapi.pyobject_vectorcall(str, args, ())`); a `tp_new_wrapper` that raises for every empty
+tuple (with no refusal `str.__new__(str, b'x')` with `kwnames=()` is `"b'x'"`, the `new0` path). -/
+theorem vectorcallEmptyKw_wrong :
+    let decode : CObj → Option Bytes → Option Bytes → Py RObj := fun _ _ _ => .error .modelFuel
+    let four : List CObj := [bytesX, bytesX, bytesX, bytesX]
+    unicodeVectorcall dictRefused decode noOracle (fun _ => 0) [] (some []) [] = (.ok emptyObj, []) ∧
+    tpNewWrapperStr dictRefused decode noOracle (fun _ => 0) [] (some []) [] = (.error memoryErr, []) ∧
+    tpNewWrapperStr dictRefused decode noOracle (fun _ => 0) [] none [] = (.ok emptyObj, []) ∧
+    unicodeVectorcall noKAlloc decode noOracle (fun _ => 0) four (some []) [] =
+      (.error (.typeError "str expected at most 3 arguments, got 4"), []) ∧
+    tpNewWrapperStr noKAlloc decode noOracle (fun _ => 0) four (some []) [] =
+      (.error (.typeError "str() takes at most 3 arguments (4 given)"), []) ∧
+    tpNewWrapperStr noKAlloc decode noOracle (fun _ => 0) [bytesX] (some []) [] =
+      (.ok ⟨lit "b'x'", none, .new⟩, []) := by
   decide
 
 end PyLean.UnicodeObj.CtorKw
