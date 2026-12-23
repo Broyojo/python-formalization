@@ -3,7 +3,8 @@ import PyLean.UnicodeObj.CapiWideProps
 /-!
 Whole-body properties of the UTF-8 export of `CapiWide` (`unicode_ensure_utf8`,
 `PyUnicode_AsUTF8AndSize`, `PyUnicode_AsUTF8`, `_PyUnicode_AsUTF8NoNUL`, Objects/unicodeobject.c
-:4149-4203) and of `PyUnicodeWriter_WriteUCS4` (:2270-2330), CPython 3.15.2.
+:4149-4203) of `PyUnicodeWriter_WriteUCS4` (:2270-2330) and of `encode_wstr_utf8` (:14806-14820), CPython
+3.15.2.
 -/
 
 namespace PyLean.UnicodeObj.CapiWide
@@ -280,5 +281,52 @@ theorem writeUCS4Exact_proven : WriteUCS4Exact := by
   refine ⟨fun hn => by simp [applyOp, writeUCS4, hn], fun h0 => ⟨(hpart h0).1, (hpart h0).2, ?_⟩⟩
   intro hv
   rw [(hpart h0).2, chars_run hc hv]
+
+/-! ## `encode_wstr_utf8` -/
+
+/-- `encode_wstr_utf8(wstr, str, name)`, for every `wchar_t` string of code points (the
+`assert(ch <= MAX_UNICODE)` of `_Py_EncodeUTF8Ex`, :5696; its callers pass configuration strings
+decoded from bytes), every name and both outcomes of the allocator: `MemoryError` above
+`PY_SSIZE_T_MAX / 4 - 1` characters or when the allocation fails; otherwise, of the characters before
+the first NUL, `RuntimeError('cannot encode <name>')` if one is a surrogate, else Table 3-6 of each
+and a NUL. -/
+def EncodeWstrUtf8Exact : Prop :=
+  ∀ (wstr : List Nat) (name : String) (mallocOk : Bool), (∀ c ∈ wstr, c ≤ maxUnicode) →
+    let t := wstr.takeWhile (· != 0)
+    encodeWstrUtf8 wstr name mallocOk =
+      if ssizeMax / 4 - 1 < (t.length : Int) ∨ mallocOk = false then .error memoryError
+      else if t.any isSurrogate then .error (.named "RuntimeError" s!"cannot encode {name}")
+      else .ok (t.flatMap specUtf8 ++ [0])
+
+theorem encodeWstrUtf8Exact_proven : EncodeWstrUtf8Exact := by
+  intro wstr name ok hv
+  dsimp only
+  have E := utf8ExEncode_proven wstr .strict hv
+  have hse : (ErrHandler.strict == ErrHandler.surrogateescape) = false := by decide
+  have hsp : (ErrHandler.strict == ErrHandler.surrogatepass) = false := by decide
+  simp only [hse, hsp] at E
+  have E1 := (E.1 (Or.inl trivial))
+  unfold encodeWstrUtf8
+  by_cases hb : ssizeMax / 4 - 1 < ((wstr.takeWhile (· != 0)).length : Int)
+  · rw [E1.1 hb]; simp [hb]
+  have E2 := E1.2 (by omega)
+  rcases sur_split (wstr.takeWhile (· != 0)) with hs | ⟨pre, c, r, ht, hpre, hc⟩
+  · have hn : ∀ c ∈ wstr.takeWhile (· != 0), exChar false false c ≠ none := by
+      intro c hc'; simp [exChar, hs c hc']
+    rw [E2.1 hn]
+    have hany : (wstr.takeWhile (· != 0)).any isSurrogate = false := by
+      rw [List.any_eq_false]; intro c hc'; simp [hs c hc']
+    have hflat : (wstr.takeWhile (· != 0)).flatMap (fun c => (exChar false false c).getD []) =
+        (wstr.takeWhile (· != 0)).flatMap specUtf8 := by
+      exact flatMap_congr' (fun c hc' => by simp [exChar, hs c hc'])
+    rw [hflat]
+    cases ok <;> simp [hb, hany]
+  · have hp : ∀ x ∈ pre, exChar false false x ≠ none := by
+      intro x hx; simp [exChar, hpre x hx]
+    have hcn : exChar false false c = none := by simp [exChar, hc]
+    rw [E2.2 pre c r ht hp hcn]
+    have hany : (wstr.takeWhile (· != 0)).any isSurrogate = true := by
+      rw [ht, List.any_eq_true]; exact ⟨c, by simp, hc⟩
+    cases ok <;> simp [hb, hany]
 
 end PyLean.UnicodeObj.CapiWide

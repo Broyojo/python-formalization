@@ -8,7 +8,8 @@ The `wchar_t` and UTF-8 export functions of the `str` C API in Objects/unicodeob
 `PyUnicode_AsWideChar` (:3297-3337), `PyUnicode_AsWideCharString` (:3339-3383),
 `_PyUnicode_WideCharString_Converter` (:3387-3407), `_PyUnicode_WideCharString_Opt_Converter`
 (:3409-3433), `unicode_ensure_utf8` (:4149-4161), `PyUnicode_AsUTF8AndSize` (:4163-4185),
-`PyUnicode_AsUTF8` (:4187-4191) and `_PyUnicode_AsUTF8NoNUL` (:4193-4203).
+`PyUnicode_AsUTF8` (:4187-4191), `_PyUnicode_AsUTF8NoNUL` (:4193-4203) and `encode_wstr_utf8`
+(:14806-14820).
 
 Scope limits. `wchar_t` is a signed 32-bit integer (`SIZEOF_WCHAR_T == 4`, Linux and macOS): the
 `SIZEOF_WCHAR_T == 2` branches (surrogate pairs, Windows) and `HAVE_NON_UNICODE_WCHAR_T_REPRESENTATION`
@@ -228,5 +229,20 @@ def asUtf8NoNUL (a : U8Arg) : Py Bytes × Bool :=
     if ((b.takeWhile (· ≠ 0)).length : Int) ≠ o.psize.getD 0 then
       (.error (.valueError "embedded null character"), o.filled)         -- :4198-4201
     else (.ok b, o.filled)
+
+/-! ## `encode_wstr_utf8` -/
+
+/-- `encode_wstr_utf8(wstr, str, name)`, :14806-14820: `_Py_EncodeUTF8Ex(wstr, str, NULL, NULL, 1,
+_Py_ERROR_STRICT)` (:5607-5728, `pyEncodeUtf8Ex`); -2 becomes `RuntimeError('cannot encode
+<name>')`, any other negative result `MemoryError`. `mallocOk` is whether `PyMem_RawMalloc`
+(:5637) and `PyMem_RawRealloc` (:5709) succeed; either failing returns -1 (:5642-5644,
+:5714-5725), and the first comes before the loop, so before any encoding error. -/
+def encodeWstrUtf8 (wstr : List Nat) (name : String) (mallocOk : Bool) : Py Bytes :=
+  match pyEncodeUtf8Ex wstr .strict with                                -- :14810
+  | .ok b => if mallocOk then .ok b else .error memoryError
+  | .encodingError _ =>
+    if mallocOk then .error (.named "RuntimeError" s!"cannot encode {name}")  -- :14811-14814
+    else .error memoryError
+  | .noMemory | .badHandler => .error memoryError                       -- :14815-14818
 
 end PyLean.UnicodeObj.CapiWide

@@ -64,6 +64,12 @@ def capiWideEntries : List Entry := [
     source := "invariant: strlen against the size (the function's purpose, a C string with no embedded NUL); unicodeobject.c:4193-4203"
     status := .proven, prop := ``AsUtf8NoNULExact, thm := some ``asUtf8NoNULExact_proven
     notes := "No hypothesis. Difftest capiw_nonul. Wrong functions rejected on 3.15.2: the NUL check before the encoding ('\\ud800\\0' is UnicodeEncodeError, not ValueError); no NUL check ('a\\0' is ValueError); a NUL found in a multi-byte sequence ('\\xe9' passes)." },
+  { id := "unicodeobj-capiw-encode-wstr-utf8-exact", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["encode_wstr_utf8"]
+    statement := "encode_wstr_utf8(wstr, str, name), for every wchar_t string of code points, every name and both outcomes of PyMem_RawMalloc/PyMem_RawRealloc: MemoryError above PY_SSIZE_T_MAX / 4 - 1 characters or when an allocation fails; otherwise, of the characters before the first NUL, RuntimeError('cannot encode <name>') if one is a surrogate, else Table 3-6 of each and a NUL."
+    source := "invariant: strict UTF-8 (The Unicode Standard §3.9 Table 3-6); unicodeobject.c:14806-14820 with _Py_EncodeUTF8Ex :5607-5728"
+    status := .proven, prop := ``EncodeWstrUtf8Exact, thm := some ``encodeWstrUtf8Exact_proven
+    notes := "Hypothesis: the characters are at most U+10FFFF (assert at :5696; the three callers, :14827, :14896, :14902, pass configuration strings decoded from bytes). Goes through the pyEncodeUtf8Ex model and its theorem (unicodeobj-codec-utf8-encode-ex). Not difftested: static, and run only by _PyUnicode_InitEncodings/init_stdio_encoding at startup with configuration strings. Wrong functions excluded by the statement: the surrogate escaped instead of refused (strict, so RuntimeError); MemoryError for an encoding error (-2 is RuntimeError); the bytes after an embedded NUL encoded (wcslen stops there); the encoding error reported when the allocation failed first (MemoryError)." },
   { id := "unicodeobj-capiw-writeucs4-exact", pyFile := "Objects/unicodeobject.c"
     pyFns := ["PyUnicodeWriter_WriteUCS4"]
     statement := "PyUnicodeWriter_WriteUCS4(writer, str, size) in a release build, for every writer, array and Py_ssize_t size: a negative size is ValueError('size must be positive') with the writer unchanged; otherwise 0, and exactly the first size units appended, the buffer widened to the kind of their largest (nothing for size 0), which for units in range is what PyUnicodeWriter_WriteChar of each does; units above U+10FFFF are appended, not refused (gh-158445)."

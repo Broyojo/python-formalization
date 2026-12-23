@@ -3277,6 +3277,7 @@ unicodeobj-capiw-wc-opt-converter-exact	proven	Objects/unicodeobject.c	_PyUnicod
 unicodeobj-capiw-asutf8andsize-exact	proven	Objects/unicodeobject.c	PyUnicode_AsUTF8AndSize,unicode_ensure_utf8
 unicodeobj-capiw-asutf8-exact	proven	Objects/unicodeobject.c	PyUnicode_AsUTF8
 unicodeobj-capiw-asutf8nonul-exact	proven	Objects/unicodeobject.c	_PyUnicode_AsUTF8NoNUL
+unicodeobj-capiw-encode-wstr-utf8-exact	proven	Objects/unicodeobject.c	encode_wstr_utf8
 unicodeobj-capiw-writeucs4-exact	proven	Objects/unicodeobject.c	PyUnicodeWriter_WriteUCS4
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
