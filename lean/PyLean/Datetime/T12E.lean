@@ -8,7 +8,7 @@ import PyLean.MathInt.FltBase
 (Lib/_pydatetime.py:1866-1907, :1910-1917, :1920-1929) and `datetime.timestamp` (:2064-2070),
 with their C twins
 `datetime_from_timestamp`, `datetime_from_timet_and_us`, `local`, `utc_to_seconds`
-(Modules/_datetimemodule.c:5571-5683), `datetime_datetime_fromtimestamp_impl` (:5783-5800),
+(Modules/_datetimemodule.c:5571-5683), `datetime_datetime_fromtimestamp_impl` (:5783-5803),
 `datetime_datetime_utcfromtimestamp_impl` (:5831-5844), `datetime_timestamp` (:7083-7118) and
 `_PyTime_ObjectToTimeval` (Python/pytime.c:369-480, :530-534), CPython 3.15.2.
 

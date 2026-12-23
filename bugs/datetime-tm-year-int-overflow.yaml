@@ -61,7 +61,7 @@ possible_fix: |
   new_datetime_ex2.
 reproduces:
   python3 (3.15.2): REPRODUCED (recorded with the earlier reproducer, which fired on "-2147483648"; the true year is 2147483648, so the corrected one fires too; re-run to confirm)
-  main (vendor/cpython-main/python.exe): NOT REPRODUCED on the recorded run (the message named 2147483648, the true year). The corrected reproducer fires on any year other than the true one and prints which implementation ran; re-run it. check_date_args prints an int with %d, which cannot show +2147483648, so that run probably did not take the C path (for example _datetime not built, falling back to _pydatetime, whose year comes from time.gmtime at timemodule.c:480). The expression is unchanged on main (Modules/_datetimemodule.c:5671), so the UB remains either way.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev, built with -fno-strict-overflow): NOT REPRODUCED. Re-run 2026-12-23 with the corrected reproducer: the C path ran (reproducer reports 'C ValueError') and the message named the true year 2147483648. The expression is unchanged on main (Modules/_datetimemodule.c:5671, `int year` at :5666), so the signed overflow is still undefined behaviour in the source; this build's -fno-strict-overflow plus the message path hide it. Not a fix.
 duplicates:
   issues:
     - {number: 67795, state: open, relation: unrelated, reason: int-to-float conversion, not tm_year}
