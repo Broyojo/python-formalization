@@ -135,7 +135,8 @@ theorem normKeep_ne_zero (t : Bool) (cs : List Nat) :
 
 /-! ## The shortcut table -/
 
-/-- The twelve names of the shortcuts, :3591-3624: `utf8`/`utf_8`, `utf16`/`utf_16`,
+/-- The twelve names of the shortcuts, :3596-3626 (`PyUnicode_Decode`; the same tests are
+:3853-3883 in `PyUnicode_AsEncodedString`): `utf8`/`utf_8`, `utf16`/`utf_16`,
 `utf32`/`utf_32`, `ascii`/`us_ascii`, `latin1`/`latin_1`/`iso_8859_1`/`iso8859_1`. -/
 def keyShortcut (o : List Nat) : Shortcut :=
   if o = lit "utf8" ∨ o = lit "utf_8" then .utf8
@@ -173,7 +174,8 @@ theorem getD_ne_zero_some {o : List Nat} {i v : Nat} (hv : v ≠ 0) (h : o.getD 
     simp [List.getElem?_eq_some_iff] at hx
     rw [hx.2]
 
-/-- On a buffer with no NUL before its end, the tests of :3591-3624 are the table. -/
+/-- On a buffer with no NUL before its end, the tests of :3596-3626 (and :3853-3883) are the
+table. -/
 theorem bufShortcut_eq (o : List Nat) (h : ∀ x ∈ o, x ≠ 0) : bufShortcut o = keyShortcut o := by
   have hc : ∀ s, cstrIs o s = (o == lit s) := by
     intro s; unfold cstrIs; rw [takeWhile_self o h]

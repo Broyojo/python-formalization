@@ -20,6 +20,13 @@ fn "uenc", field "api":
                              "decoding with '<name>' codec failed" on an exception
 "dev": the case runs in a child `python3 -X dev` (unicode_check_encoding_errors looks names up).
 "werr": RuntimeWarning is an error (the bytearray warning of PyUnicode_AsEncodedString raises).
+"hook" (when not "werr"): RuntimeWarning is shown through a warnings.showwarning that re-enters
+  Python while PyUnicode_AsEncodedString holds the encoder's bytearray: "raise" raises ValueError,
+  "append" extends the bytearray by "hx", "set" replaces its contents by "hx", "clear" empties it
+  (the uoenc-ba encoder keeps a reference to the bytearray it returns); CPython copies the
+  bytearray after the warning (:3912-3913).
+encode arguments: str, int, None ("not None") and instances of classes with long names of ASCII,
+  two- and four-byte characters (the %.50s cut of _PyArg_BadArgument).
 
 Names: every spelling of the twelve shortcut names (case, punctuation runs of any length,
 non-ASCII separators, up to 100 bytes), one character past the 10-byte buffer, unknown names,
@@ -44,6 +51,9 @@ TAGS = [("uoenc-good", 0), ("uoenc-swap", 1), ("uoenc-ba", 2), ("uoenc-int", 3),
         ("uoenc-bad", 5), ("uoenc-nontext", 6), ("uoenc-tuple", 7)]
 
 
+LAST_BA = [None]
+
+
 def make_coder(k, enc):
     def coder(*args):
         n = len(args)
@@ -52,7 +62,8 @@ def make_coder(k, enc):
         if k == 1:
             return ("s", 0) if enc else (b"b", 0)
         if k == 2:
-            return (bytearray(b"ba"), 0)
+            LAST_BA[0] = bytearray(b"ba")
+            return (LAST_BA[0], 0)
         if k == 3:
             return (7, 0)
         if k == 4:
@@ -162,7 +173,14 @@ def call(c):
         for k, key in (("encarg", "encoding"), ("errarg", "errors")):
             a = c.get(k)
             if a is not None:
-                args[key] = s_of(a["s"]) if a["k"] == "str" else 5
+                if a["k"] == "str":
+                    args[key] = s_of(a["s"])
+                elif a["k"] == "none":
+                    args[key] = None
+                elif a["k"] == "cls":
+                    args[key] = type(s_of(a["s"]), (), {})()
+                else:
+                    args[key] = 5
         return s.encode(**args)
     if api in ("asenc", "asencobj", "asdecobj", "asencuni", "asdecuni"):
         name = {"asenc": "PyUnicode_AsEncodedString", "asencobj": "PyUnicode_AsEncodedObject",
@@ -186,6 +204,21 @@ def run_local(c):
         warnings.simplefilter("ignore")
         if c["werr"]:
             warnings.simplefilter("error", RuntimeWarning)
+        elif c.get("hook"):
+            warnings.simplefilter("always", RuntimeWarning)
+            hook, hx = c["hook"], bytes(c.get("hx") or [])
+
+            def showwarning(*a, **k):
+                ba = LAST_BA[0]
+                if hook == "raise":
+                    raise ValueError("hook")
+                if hook == "append":
+                    ba.extend(hx)
+                elif hook == "set":
+                    ba[:] = hx
+                elif hook == "clear":
+                    ba.clear()
+            warnings.showwarning = showwarning
         try:
             return {"v": enc_v(call(c))}
         except Exception as x:
@@ -303,6 +336,25 @@ def rerr(rng, enc=False):
     return None if e is None else [ord(ch) for ch in e]
 
 
+def cls_arg(rng):
+    """An instance of a class whose name is around the 50-byte cut of %.50s."""
+    ch = rng.choice(["x", "\u00e9", "\u20ac", "\U0001f600"])
+    n = 50 // len(ch.encode()) + rng.randint(-2, 2)
+    return {"k": "cls", "s": [ord(x) for x in ch * max(n, 1)]}
+
+
+def add_hook(rng, c):
+    if not c["werr"] and rng.random() < 0.6:
+        c["hook"] = rng.choice(["raise", "append", "set", "clear"])
+        c["hx"] = rbytes(rng)
+        if rng.random() < 0.5:
+            name = rand_case(rng, rng.choice(["uoenc-ba", "uoenc-ba-x", "uoenc ba", "uoenc-ba-" + "x" * 400]))
+            if c["api"] == "asenc":
+                c["enc"] = list(name.encode())
+            elif c.get("encarg") is not None and c["encarg"]["k"] == "str":
+                c["encarg"] = {"k": "str", "s": [ord(x) for x in name]}
+
+
 def gen_case(rng):
     api = rng.choice(["bytes", "bytes", "bytearray", "strnew", "fromenc", "decode", "decode", "encode", "encode",
                       "asenc", "asencobj", "asdecobj", "asencuni", "asdecuni", "twin_dec", "twin_enc"])
@@ -333,8 +385,10 @@ def gen_case(rng):
         r = rng.random()
         if r < 0.1:
             c["encarg"] = None
-        elif r < 0.15:
+        elif r < 0.13:
             c["encarg"] = {"k": "int"}
+        elif r < 0.15:
+            c["encarg"] = rng.choice([{"k": "none"}, cls_arg(rng)])
         elif r < 0.2:
             c["encarg"] = {"k": "str", "s": rng.choice([[0x75, 0, 0x38], [0xd800], [0x61, 0xdfff]])}
         else:
@@ -342,17 +396,21 @@ def gen_case(rng):
         r = rng.random()
         if c["encarg"] is None or r < 0.3:
             c["errarg"] = None
-        elif r < 0.35:
+        elif r < 0.33:
             c["errarg"] = {"k": "int"}
+        elif r < 0.35:
+            c["errarg"] = rng.choice([{"k": "none"}, cls_arg(rng)])
         elif r < 0.4:
             c["errarg"] = {"k": "str", "s": rng.choice([[0x73, 0], [0xd800]])}
         else:
             e = rerr(rng, enc=True)
             c["errarg"] = None if e is None else {"k": "str", "s": e}
+        add_hook(rng, c)
     elif api == "asenc":
         c["obj"] = {"k": "str", "v": rstr(rng)} if rng.random() < 0.9 else {"k": rng.choice(["bytes", "int"]), "v": []}
         c["enc"] = c_name(rng)
         c["errors"] = rerr(rng, enc=True)
+        add_hook(rng, c)
     elif api in ("asencobj", "asdecobj", "asencuni", "asdecuni"):
         if rng.random() < 0.9:
             c["obj"] = {"k": "str", "v": rstr(rng, ascii_only=True)}

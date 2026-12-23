@@ -137,6 +137,8 @@ def getArg (j : Json) (k : String) : Except String (Option StrArg) := do
   | .ok a =>
     match ← getStr a "k" with
     | "str" => return some (.str (← getSeq a "s"))
+    | "none" => return some .pyNone
+    | "cls" => return some (.other (toLeanString (← getSeq a "s")))
     | _ => return some (.other "int")
 
 def run (j : Json) : Except String Json := do
@@ -145,7 +147,17 @@ def run (j : Json) : Except String Json := do
   let errors ← getOptSeq j "errors"
   let E : CheckEnv := { debug := false, devMode := ← getBool j "dev", fsReady := true, finalizing := false }
   let werr ← getBool j "werr"
-  let warn : String → Py Unit := fun m => if werr then .error (.named "RuntimeWarning" m) else .ok ()
+  let hook : String := match j.getObjValAs? String "hook" with | .ok h => h | .error _ => ""
+  let hx : Bytes := (← getOptSeq j "hx").getD []
+  -- The warnings machinery of the script: an error filter, or a `showwarning` hook that raises,
+  -- appends to, rewrites or clears the encoder's bytearray, or nothing (the warning ignored).
+  let warn : WarnHook := fun m st b =>
+    if werr then (st, .error (.named "RuntimeWarning" m))
+    else if hook == "raise" then (st, .error (.valueError "hook"))
+    else if hook == "append" then (st, .ok (b ++ hx))
+    else if hook == "set" then (st, .ok hx)
+    else if hook == "clear" then (st, .ok [])
+    else (st, .ok b)
   let view : Val := .obj 9999 "memoryview"
   let fuel (n : Nat) := 4 * n + 400
   let F (n : Nat) := realDec (dhOf errors) errors.isNone (fuel n)

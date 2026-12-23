@@ -260,12 +260,15 @@ otherwise accepts from the registry only `bytes`, or a `bytearray` after its war
 input: a non-`str` is `TypeError("bad argument type for built-in operation")`, before the names
 are checked; then the encoding/errors check; `NULL` is UTF-8; a name with `docShortcut` other
 than the registry calls that encoder (UTF-16 and UTF-32 with a BOM, byte order 0); any other name
-calls the registry's text encoder, keeps a `bytes` result, copies a `bytearray` into `bytes`
-after `RuntimeWarning("encoder <name> returned bytearray instead of bytes; ...")` unless the
-warning raises (then its exception), and refuses anything else with
-`TypeError("'<name>' encoder returned '<type>' instead of 'bytes'; ...")`. -/
+calls the registry's text encoder, keeps a `bytes` result, and for a `bytearray` issues
+`RuntimeWarning("encoder <name> returned bytearray instead of bytes; ...")`: when the warning
+raises, its exception is the result; otherwise the result is a `bytes` of the bytearray's contents
+as the warnings machinery left them (a `showwarning` or filter that resized or rewrote it changes
+the result), and the registry is the one it left; anything else is
+`TypeError("'<name>' encoder returned '<type>' instead of 'bytes'; ...")`. The warnings machinery
+is any `WarnHook`: it may raise, change the registry, and change the bytearray. -/
 def AsEncodedStringSpec : Prop :=
-  ∀ (E : CheckEnv) (F : FastEnc) (W : World) (st : Reg) (warn : String → Py Unit) (unicode : Val)
+  ∀ (E : CheckEnv) (F : FastEnc) (W : World) (st : Reg) (warn : WarnHook) (unicode : Val)
     (encoding : Option (List Nat)) (errors : Option Str),
     pyUnicodeAsEncodedString E F W st warn unicode encoding errors =
       match unicode with
@@ -289,9 +292,9 @@ def AsEncodedStringSpec : Prop :=
                 match v with
                 | .bytes _ => (st'', .ok v)
                 | .bytearray b =>
-                  match warn s!"encoder {cFmtS none enc} returned bytearray instead of bytes; use codecs.encode() to encode to arbitrary types" with
-                  | .error e => (st'', .error ⟨e, []⟩)
-                  | .ok () => (st'', .ok (.bytes b))
+                  match warn s!"encoder {cFmtS none enc} returned bytearray instead of bytes; use codecs.encode() to encode to arbitrary types" st'' b with
+                  | (st3, .error e) => (st3, .error ⟨e, []⟩)
+                  | (st3, .ok b') => (st3, .ok (.bytes b'))
                 | _ => (st'', .error ⟨.typeError s!"'{cFmtS (some 400) enc}' encoder returned '{v.tpCut 400}' instead of 'bytes'; use codecs.encode() to encode to arbitrary types", []⟩)
       | _ => (st, .error ⟨.typeError "bad argument type for built-in operation", []⟩)
 
@@ -315,29 +318,35 @@ theorem asEncodedStringSpec_proven : AsEncodedStringSpec := by
 /-! ## `str.encode` -/
 
 /-- **`str.encode` converts its arguments in order, then is `PyUnicode_AsEncodedString`.** For
-every `str`, codec world and arguments: an `encoding` that is not a `str` is
-`TypeError("encode() argument 'encoding' must be str, not <type>")`, one with a surrogate the
-`UnicodeEncodeError` of its UTF-8, one with a NUL `ValueError("embedded null character")`, and
-the same for `errors` after it; an omitted argument is `NULL`, so `"".encode()` and
-`"".encode("utf-8")` both reach the UTF-8 encoder but only the second is a name the dev-mode
-check sees; otherwise the result is `PyUnicode_AsEncodedString(self, encoding, errors)`. -/
+every `str`, codec world, warnings machinery and arguments: an `encoding` that is `None` is
+`TypeError("encode() argument 'encoding' must be str, not None")`, one of another non-`str` type
+the same message ending in its type name cut to 50 bytes of UTF-8 (`%.50s`, whole characters), one
+with a surrogate the `UnicodeEncodeError` of its UTF-8, one with a NUL
+`ValueError("embedded null character")`, and the same for `errors` after it; an omitted argument is
+`NULL`, so `"".encode()` and `"".encode("utf-8")` both reach the UTF-8 encoder but only the second
+is a name the dev-mode check sees; otherwise the result is
+`PyUnicode_AsEncodedString(self, encoding, errors)`. -/
 def StrEncodeSpec : Prop :=
-  ∀ (E : CheckEnv) (F : FastEnc) (W : World) (st : Reg) (warn : String → Py Unit) (self : Str)
+  ∀ (E : CheckEnv) (F : FastEnc) (W : World) (st : Reg) (warn : WarnHook) (self : Str)
     (encoding errors : Option StrArg),
     strEncodeMethod E F W st warn self encoding errors =
-      match encoding.map (encodeArg "encoding") with
-      | some (.error e) => (st, .error ⟨e, []⟩)
-      | encR =>
-        let enc : Option (List Nat) := match encR with
-          | some (.ok u) => some u
-          | _ => none
+      let rest (enc : Option (List Nat)) : Reg × NPy Val :=
         match errors with
-        | some (.other tp) => (st, .error ⟨.typeError s!"encode() argument 'errors' must be str, not {tp}", []⟩)
+        | some .pyNone => (st, .error ⟨.typeError "encode() argument 'errors' must be str, not None", []⟩)
+        | some (.other tp) => (st, .error ⟨.typeError s!"encode() argument 'errors' must be str, not {tpCutS 50 tp}", []⟩)
         | some (.str t) =>
           match strArg t with
           | .error e => (st, .error ⟨e, []⟩)
           | .ok _ => pyUnicodeAsEncodedString E F W st warn (.str self) enc (some t)
         | none => pyUnicodeAsEncodedString E F W st warn (.str self) enc none
+      match encoding with
+      | some .pyNone => (st, .error ⟨.typeError "encode() argument 'encoding' must be str, not None", []⟩)
+      | some (.other tp) => (st, .error ⟨.typeError s!"encode() argument 'encoding' must be str, not {tpCutS 50 tp}", []⟩)
+      | some (.str u) =>
+        match strArg u with
+        | .error e => (st, .error ⟨e, []⟩)
+        | .ok c => rest (some c)
+      | none => rest none
 
 theorem strEncodeSpec_proven : StrEncodeSpec := by
   intro E F W st warn self encoding errors
@@ -349,18 +358,24 @@ theorem strEncodeSpec_proven : StrEncodeSpec := by
     | some a =>
       cases a with
       | str t => simp only; cases strArg t <;> rfl
+      | pyNone => rfl
       | other tp => rfl
   | some a =>
-    simp only [Option.map_some]
-    rcases h : encodeArg "encoding" a with e | u
-    · rfl
-    · simp only [Except.map]
-      cases errors with
-      | none => rfl
-      | some b =>
-        cases b with
-        | str t => simp only; cases strArg t <;> rfl
-        | other tp => rfl
+    cases a with
+    | pyNone => rfl
+    | other tp => rfl
+    | str u =>
+      simp only [encodeArg]
+      cases strArg u with
+      | error e => rfl
+      | ok c =>
+        cases errors with
+        | none => rfl
+        | some b =>
+          cases b with
+          | str t => simp only; cases strArg t <;> rfl
+          | pyNone => rfl
+          | other tp => rfl
 
 /-! ## The ABI-only functions -/
 

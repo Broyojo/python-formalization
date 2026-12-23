@@ -270,10 +270,20 @@ def bytearrayWarning (enc : List Nat) : String :=
 def encoderTypeErr (enc : List Nat) (v : Val) : PyExc :=
   .typeError s!"'{cFmtS (some 400) enc}' encoder returned '{v.tpCut 400}' instead of 'bytes'; use codecs.encode() to encode to arbitrary types"
 
-/-- :3889-3924: `_PyCodec_EncodeText`, then bytes as they are, a `bytearray` copied to `bytes`
-after `PyErr_WarnFormat(PyExc_RuntimeWarning, 1, ...)` (`warn`: the warnings machinery, which
-raises when the filter says error), anything else a `TypeError`. -/
-def encodeViaRegistry (W : World) (st : Reg) (warn : String → Py Unit) (s : Str) (enc : List Nat)
+/-- `PyErr_WarnFormat(PyExc_RuntimeWarning, 1, ...)` of :3903-3906, which runs the warnings
+machinery: its filters, `warnings.showwarning` and whatever they call are arbitrary Python. Given
+the message, the registry and the contents of the encoder's `bytearray` `v` at the call, it gives
+the registry afterwards (Python code may register or unregister search functions, or fill the
+cache through a lookup) and either its exception (`error` non-zero, :3907-3910) or the contents of
+`v` afterwards: the encoder may keep a reference to `v`, and Python code holding one may resize,
+rewrite or clear it before :3912-3913 read `PyByteArray_AS_STRING(v)` and `PyByteArray_GET_SIZE(v)`
+again. A filter that ignores the warning is `fun _ st b => (st, .ok b)`; an error filter raises. -/
+abbrev WarnHook := String → Reg → Bytes → Reg × Py Bytes
+
+/-- :3889-3924: `_PyCodec_EncodeText` (:3890-3892), then bytes as they are (:3895-3896), a
+`bytearray` (:3899-3916) copied to `bytes` after the warning (`warn`), from its contents as the
+warning left them, anything else the `TypeError` of :3918-3922. -/
+def encodeViaRegistry (W : World) (st : Reg) (warn : WarnHook) (s : Str) (enc : List Nat)
     (errors : Option Str) : Reg × NPy Val :=
   match encodeText W st (.str s) enc errors with
   | (st', .error e) => (st', .error e)
@@ -281,14 +291,14 @@ def encodeViaRegistry (W : World) (st : Reg) (warn : String → Py Unit) (s : St
     match v with
     | .bytes _ => (st', .ok v)
     | .bytearray b =>
-      match warn (bytearrayWarning enc) with
-      | .error e => (st', .error ⟨e, []⟩)
-      | .ok () => (st', .ok (.bytes b))
+      match warn (bytearrayWarning enc) st' b with
+      | (st'', .error e) => (st'', .error ⟨e, []⟩)
+      | (st'', .ok b') => (st'', .ok (.bytes b'))
     | _ => (st', .error ⟨encoderTypeErr enc v, []⟩)
 
 /-- `PyUnicode_AsEncodedString(unicode, encoding, errors)`, :3828-3925. -/
 def pyUnicodeAsEncodedString (E : CheckEnv) (F : FastEnc) (W : World) (st : Reg)
-    (warn : String → Py Unit) (unicode : Val) (encoding : Option (List Nat)) (errors : Option Str) :
+    (warn : WarnHook) (unicode : Val) (encoding : Option (List Nat)) (errors : Option Str) :
     Reg × NPy Val :=
   match unicode with
   | .str s =>
@@ -306,22 +316,31 @@ def pyUnicodeAsEncodedString (E : CheckEnv) (F : FastEnc) (W : World) (st : Reg)
 /-! ## `str.encode`, `unicode_encode_impl` (:11592-11596) behind `unicode_encode`
 (Objects/clinic/unicodeobject.c.h:217-297) -/
 
-/-- An argument of `str.encode`: a `str` (`PyUnicode_Check`) or an object of another type. -/
+/-- An argument of `str.encode`: a `str` (`PyUnicode_Check`), `None`, or an object of another
+type with its `tp_name`. -/
 inductive StrArg where
   | str (t : Str)
+  | pyNone
   | other (tp : String)
 
+/-- `_PyArg_BadArgument("encode", "argument '<which>'", "str", arg)`, Python/getargs.c:663-670:
+`"%.200s() %.200s must be %.50s, not %.50s"` with `"None"` for `None` and otherwise `%.50s` of
+`Py_TYPE(arg)->tp_name` (`tpCutS 50`; "encode", the display name and "str" are under their cuts). -/
+def encodeBadArg (which : String) (a : StrArg) : PyExc :=
+  .typeError s!"encode() argument '{which}' must be str, not {match a with | .pyNone => "None" | .other tp => tpCutS 50 tp | .str _ => "str"}"
+
 /-- The clinic `str` converter of `unicode_encode`, clinic/unicodeobject.c.h:261-278 and
-:279-291: `_PyArg_BadArgument` for a non-`str`, `PyUnicode_AsUTF8AndSize` (which refuses a
-surrogate), "embedded null character" when `strlen` stops short. The C string is the UTF-8. -/
+:279-291: `_PyArg_BadArgument` for a non-`str` (:262-265, :279-282), `PyUnicode_AsUTF8AndSize`
+(which refuses a surrogate), "embedded null character" when `strlen` stops short. The C string
+is the UTF-8. -/
 def encodeArg (which : String) : StrArg → Py (List Nat)
-  | .other tp => .error (.typeError s!"encode() argument '{which}' must be str, not {tp}")
   | .str t => strArg t
+  | a => .error (encodeBadArg which a)
 
 /-- `str.encode(encoding, errors)` on `self`: the arguments converted in order (an omitted one is
 `NULL`), then `unicode_encode_impl`, which is `PyUnicode_AsEncodedString(self, encoding, errors)`.
 The `errors` C string is the UTF-8 of its `str`, so the `str` is passed on. -/
-def strEncodeMethod (E : CheckEnv) (F : FastEnc) (W : World) (st : Reg) (warn : String → Py Unit)
+def strEncodeMethod (E : CheckEnv) (F : FastEnc) (W : World) (st : Reg) (warn : WarnHook)
     (self : Str) (encoding errors : Option StrArg) : Reg × NPy Val :=
   let encR : Py (Option (List Nat)) :=
     match encoding with
