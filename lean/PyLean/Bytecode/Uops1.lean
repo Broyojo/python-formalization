@@ -403,7 +403,7 @@ def isSmallInt (x : Int) : Bool := -5 ≤ x && x < 1025
 unsigned arithmetic, `PyLong_SHIFT` being 30. -/
 def oneDigit (x : Int) : Bool :=
   (x % 18446744073709551616 + 1073741823) % 18446744073709551616 < 1073741823 + 1073741824
-/-- `INT_INPLACE_OP(left, right, TARGET, OP, FUNC)`, `Python/ceval_macros.h:650-680`, then the uop's
+/-- `INT_INPLACE_OP(left, right, TARGET, OP, FUNC)`, `Python/ceval_macros.h:650-679`, then the uop's
 `EXIT_IF(PyStackRef_IsNull(_int_inplace_res))`, `l = left`, `r = right` (`:714-721` and the five
 like it). `right` says whether `TARGET` is `right`. `imm` is `_Py_IsImmortal(target_o)` (`:654`),
 a fact about the reference count that the model does not track (small ints are immortal; whether
@@ -464,7 +464,7 @@ def BINARY_OP_MULTIPLY_FLOAT : M Unit := do _GUARD_TOS_FLOAT; _GUARD_NOS_FLOAT; 
 def BINARY_OP_ADD_FLOAT : M Unit := do _GUARD_TOS_FLOAT; _GUARD_NOS_FLOAT; _BINARY_OP_ADD_FLOAT
 /-- `:842`. -/
 def BINARY_OP_SUBTRACT_FLOAT : M Unit := do _GUARD_TOS_FLOAT; _GUARD_NOS_FLOAT; _BINARY_OP_SUBTRACT_FLOAT
-/-- `FLOAT_INPLACE_OP(left, right, TARGET, OP)`, `Python/ceval_macros.h:599-614`, and the uop's
+/-- `FLOAT_INPLACE_OP(left, right, TARGET, OP)`, `Python/ceval_macros.h:599-613`, and the uop's
 outputs: `_dres = left OP right` in `double` arithmetic is stored into `TARGET` (`:608-612`). For
 `TARGET` = `left` (`right = false`, `:849-872`) the outputs are `res = left`, `l = NULL`,
 `r = right`; for `TARGET` = `right` (`:874-897`) `res = right`, `l = left`, `r = NULL`. The
@@ -505,7 +505,7 @@ def _BINARY_OP_TRUEDIV_FLOAT : M Unit := stkK 2 3 fun
     | .error m => raiseS "ZeroDivisionError" m
     | .ok d => pure [.float d, .float l, .float r]
   | _ => fault "_BINARY_OP_TRUEDIV_FLOAT on non-floats"
-/-- `FLOAT_INPLACE_DIVOP(left, right, TARGET)`, `Python/ceval_macros.h:617-638`, and the uop's
+/-- `FLOAT_INPLACE_DIVOP(left, right, TARGET)`, `Python/ceval_macros.h:617-637`, and the uop's
 `if (_divop_err) ERROR_NO_POP()`: on a zero divisor the macro breaks out before writing the target
 and the operands stay; otherwise the quotient is written into the target and the outputs are as in
 `floatInplaceBody`. -/
