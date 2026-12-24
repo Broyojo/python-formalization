@@ -17,8 +17,8 @@ set_option linter.unusedSectionVars false
 /-- `a[s]` for every array (`len(a)` fits) and every slice: a zero step raises `ValueError`
 (from `PySlice_Unpack`); otherwise the result is a new `array.array` of the same typecode
 holding the items at `start + k*step` for the `start`, `step` and length `slice.indices` gives,
-both through the step-1 `memcpy` (arraymodule.c:2753-2758) and through the `size_t` cursor
-loop (:2760-2781). The other keys: an `__index__` key is `a[i]`, anything else but a slice is
+both through the step-1 `memcpy` (arraymodule.c:2760-2769) and through the `size_t` cursor
+loop (:2770-2785). The other keys: an `__index__` key is `a[i]`, anything else but a slice is
 `TypeError("array indices must be integers")` (:2787-2790). -/
 def ArrayGetSlice : Prop :=
   ∀ (a : Arr), a.Fits a.items.length →
@@ -132,9 +132,9 @@ theorem arrayToList_proven : ArrayToList := by
 /-- What `a[s] = value` checks, in order, for every array and slice: the slice is unpacked
 first (a zero step is `ValueError` whatever the value); then a value that is not an array is
 `TypeError("can only assign array (not \"T\") to array slice")`; `a[s] = a` is the assignment of a
-copy of `a` (arraymodule.c:2843-2851); an array of another typecode is `TypeError` from
-`PyErr_BadArgument` (:2853-2856); and while a buffer is exported, an assignment that would
-change the size (or delete) raises `BufferError` before the array is touched (:2872-2878). -/
+copy of `a` (arraymodule.c:2844-2853); an array of another typecode is `TypeError` from
+`PyErr_BadArgument` (:2854-2857); and while a buffer is exported, an assignment that would
+change the size (or delete) raises `BufferError` before the array is touched (:2874-2878). -/
 def ArrayAssSliceChecks : Prop :=
   ∀ (a : Arr) (s : Slice), a.Fits a.items.length →
     (s.step = some 0 → ∀ v, (arrAssSlice a s v).raises "ValueError") ∧

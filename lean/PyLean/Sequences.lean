@@ -29,6 +29,7 @@ import PyLean.Sequences.ArrayAssItem
 import PyLean.Sequences.ArrayPickle
 import PyLean.Sequences.ArrayDelSlice
 import PyLean.Sequences.ArrayCtor
+import PyLean.Sequences.ArrayCtorPaths
 
 /-!
 `collections.deque`, `collections.defaultdict`, `_count_elements`, `_tuplegetter`
@@ -353,7 +354,7 @@ def entries : List Entry := [
   { id := "sequences-array-del-slice-agree", pyFile := "Modules/arraymodule.c"
     pyFns := ["array_ass_subscr"]
     statement := "For every array without exported buffers and every slice with int/None parts (zero, huge and negative steps, bounds outside Py_ssize_t), del a[s] leaves the same items as del l[s] on the list of its items, or raises the same exception: the step-1 memmove/array_resize, and for any other step the compaction loop over i < slicelength (the list's runs while cur < stop), the tail memmove and the resize."
-    source := "twin: array_ass_subscr vs list_ass_subscript_lock_held (Modules/arraymodule.c:2795-2951, deletion :2865-2929; Objects/listobject.c:3773-3836)", status := .proven
+    source := "twin: array_ass_subscr vs list_ass_subscript_lock_held (Modules/arraymodule.c:2795-2951, deletion :2865-2931; Objects/listobject.c:3773-3836)", status := .proven
     prop := ``ArrayDelSliceAgree, thm := some ``arrayDelSliceAgree_proven
     notes := "The two loop conditions select the same iterations (loops_agree); a negative step is turned into its ascending equivalent with start = start + step*(slicelength-1), which wrap leaves alone. Difftested with delslice on steps around +-n, +-sys.maxsize, +-2**64." },
   { id := "sequences-array-bytes-round-trip", pyFile := "Modules/arraymodule.c"
@@ -499,7 +500,7 @@ def entries : List Entry := [
   { id := "sequences-array-new-fill", pyFile := "Modules/arraymodule.c"
     pyFns := ["setarrayitem", "array_ass_item"]
     statement := "array(typecode, list) and array(typecode, tuple), for every typecode and every list or tuple newarrayobject accepts, fill the new array item by item with setarrayitem from index 0: the first item the setitem refuses raises its exception (array('b', [1000]) raises OverflowError('signed char is greater than maximum')), otherwise the items are the converted values."
-    source := "Modules/arraymodule.c:3069-3098, 1222-1229", status := .proven
+    source := "Modules/arraymodule.c:3087-3104, 1222-1229", status := .proven
     prop := ``ArrayNewFill, thm := some ``arrayNewFill_proven },
   { id := "sequences-array-mformat-table", pyFile := "Modules/arraymodule.c"
     pyFns := ["typecode_to_mformat_code"]
@@ -602,6 +603,24 @@ def entries : List Entry := [
     source := "Modules/arraymodule.c:3032-3178", status := .proven
     prop := ``ArrayNewInit, thm := some ``arrayNewInit_proven
     notes := "Smoke-tested on 3.15.2: array('x', 'abc') and array('x', array('w', 'a')) raise the str/unicode-array TypeErrors, array('x', 5) 'int' object is not iterable, array('x', iter([1])) the bad-typecode ValueError; a bytes subclass whose __buffer__ gives the bytes 07 00 00 00 builds array('i', [7]), one that raises KeyError raises it; a list subclass with __getitem__ returning 40 + i builds [40, 41]. Difftested (fn array_new: every initialiser kind incl. bytes/bytearray/list/tuple/str subclasses, argument counts, keywords, the audit hook, the 'u' warning as an error)." },
+  { id := "sequences-array-new-paths", pyFile := "Modules/arraymodule.c"
+    pyFns := ["array_new"]
+    statement := "array_new's remaining initialisers, for every type name: a str for w gives the array of its code points (buffer the UCS4 copy, the empty str included); for u the same for a non-empty str and the empty bufferless array for the empty str; a tuple, like a list, for every typecode and length newarrayobject accepts, is stored with setitem item by item, the first refusal raised; any other iterable is fed to array_iter_extend on the new empty array: ins1's first refusal raised, then the iterator's exception (not StopIteration), else the stored items."
+    source := "Modules/arraymodule.c:3050-3066, 3072-3104, 3117-3155, 3161-3168", status := .proven
+    prop := ``ArrayNewPaths, thm := some ``arrayNewPaths_proven
+    notes := "Smoke-tested on 3.15.2: array('w', 'ab') and array('u', 'ab') hold a b; array('w', '').buffer_info()[0] != 0, array('u', '') gives 0; array('b', (1, 1000)) and array('b', iter([1, 1000])) raise OverflowError('signed char is greater than maximum'); a generator yielding 1 then raising KeyError raises it. Difftested (fn array_new: str, str subclass, tuple, iter, iter_raise kinds)." },
+  { id := "sequences-array-reconstruct-utf-decode", pyFile := "Modules/arraymodule.c"
+    pyFns := ["array__array_reconstructor_impl"]
+    statement := "_array_reconstructor's UTF rows, for every environment, array subtype, typecode and scalar-value str s: UTF16_LE/BE turn s.encode('utf-16-le'/'-be') (surrogate pairs, a BOM kept) into make_array(type, typecode, s) when the length passes the row-size check; after the units of such an s a lone low surrogate, a high surrogate at the end or one not followed by a low surrogate raise UnicodeDecodeError; UTF32_BE (and UTF32_LE when it is not the typecode's own code) turn the code points of s into s and raise UnicodeDecodeError for a unit above 0x10FFFF or a surrogate anywhere; make_array then gives w the code points and raises the str TypeError for a typecode other than u/w."
+    source := "Modules/arraymodule.c:2350-2354, 2465-2484, 2555; Objects/unicodeobject.c PyUnicode_DecodeUTF16Stateful/DecodeUTF32Stateful (explicit byteorder: no BOM detection)", status := .proven
+    prop := ``ArrayReconstructUTFDecode, thm := some ``arrayReconstructUTFDecode_proven
+    notes := "Smoke-tested on 3.15.2: (array, 'w', 18/19, 'ab' in UTF-16-LE/BE) -> array('w', 'ab'); an astral character through 18 rebuilds; '\\ufeffx' keeps the mark (tolist); (array, 'b', 18, ...) raises the str TypeError; b'\\x00\\xdca\\x00', b'a\\x00\\x00\\xd8', b'\\x00\\xd8a\\x00' raise UnicodeDecodeError; (array, 'w', 21, 'ab' in UTF-32-BE) -> array('w', 'ab'), units 0x110000 and 0xD800 raise UnicodeDecodeError. Difftested (fn reconstruct with valid encodings and injected bad units)." },
+  { id := "sequences-array-ass-subscr-keys", pyFile := "Modules/arraymodule.c"
+    pyFns := ["array_ass_subscr"]
+    statement := "array_ass_subscr, for every array, key and value (store or deletion): a key that is neither an index nor a slice raises TypeError('array indices must be integers') whatever the value; an index whose __index__ raises raises that; an int outside Py_ssize_t raises IndexError('cannot fit ...'); after adding len(a) to a negative index, one outside the array raises IndexError('array assignment index out of range') for store and deletion alike; a valid index deletes as the one-item slice (removing item i without exports) or stores the typecode's setitem of the value; a slice goes to the slice branch with the value as it sees it."
+    source := "Modules/arraymodule.c:2795-2836", status := .proven
+    prop := ``ArrayAssSubscr, thm := some ``arrayAssSubscr_proven
+    notes := "Smoke-tested on 3.15.2: a['x'] = 1, a[1.5] = array('b'), del a['x'], del a[None], a['x'] = 'notarray' raise the TypeError; an __index__ raising KeyError raises it; a[2**70] = 5 and del a[-2**70] the 'cannot fit' IndexError; a[10] = 'x' the out-of-range IndexError. Difftested (setitem, delitem, setslice*, delslice through arrAssSubscr; setitem_bad, delitem_bad)." },
   { id := "sequences-array-reconstruct-utf", pyFile := "Modules/arraymodule.c"
     pyFns := ["array__array_reconstructor_impl"]
     statement := "_array_reconstructor(array, 'w', UTF32_BE, s.encode('utf-32-be')) rebuilds every surrogate-free s."

@@ -4,7 +4,7 @@ import PyLean.Sequences.ArrayText
 `del a[s]` (`array_ass_subscr` with `value == NULL`, `Modules/arraymodule.c:2795-2951`, CPython
 3.15.2) against `del l[s]` (`list_ass_subscript_lock_held`, Objects/listobject.c:3766-3909).
 
-The array runs the step-1 `memmove`/`array_resize` (:2881-2900) and, for any other step, the
+The array runs the step-1 `memmove`/`array_resize` (:2880-2901) and, for any other step, the
 compaction loop `for (cur = start, i = 0; i < slicelength; cur += step, i++)` (:2912-2921) with
 the tail `memmove` (:2922-2927) and `array_resize` (:2928). The list's loop is
 `for (cur = start, i = 0; cur < stop; cur += step, i++)`, with `stop` and `start` recomputed for a
@@ -141,7 +141,7 @@ theorem resize_take (a : Arr) (mem : List Int) (n : Int) (hx : a.exports = 0) (h
   rw [hr]
   simp only [Except.map, hi, resized_le mem n h0 hn]
 
-/-- The deletion core of `array_ass_subscr` (:2869-2929, with `needed == 0`) for a step other
+/-- The deletion core of `array_ass_subscr` (:2865-2931, with `needed == 0`) for a step other
 than 1, against the list's (`slicelength <= 0` keeps the list; else `delExtended`). -/
 theorem core_ext (a : Arr) (st sp c : Int) (hx : a.exports = 0) (hf : a.Fits a.items.length)
     (hc0 : c ≠ 0) (hc1 : c ≠ 1) (hclo : -ssizeMax ≤ c) (hchi : c ≤ ssizeMax) :

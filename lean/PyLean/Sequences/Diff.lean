@@ -698,8 +698,21 @@ def stepArr (s : AState) (op : Array Json) : Except String (Json × AState) := d
   | "sqitem" =>
     let i ← jInt (← arg op 1)
     return same (pyJ (·.toJ) (arrItem a (if i < 0 then i + a.items.length else i)))
-  | "setitem" => return keep (arrAssIndex a (← jInt (← arg op 1)) (some (← jVal (← arg op 2)))) (fun _ => unitJ) id
-  | "delitem" => return keep (arrAssIndex a (← jInt (← arg op 1)) none) (fun _ => unitJ) id
+  | "setitem" =>
+    return keep (arrAssSubscr a (.index (.ok (← jInt (← arg op 1)))) (.obj (← jVal (← arg op 2)) none))
+      (fun _ => unitJ) id
+  | "delitem" => return keep (arrAssSubscr a (.index (.ok (← jInt (← arg op 1)))) .delete) (fun _ => unitJ) id
+  | "setitem_bad" | "delitem_bad" =>
+    -- the key: "IR" an object whose `__index__` raises `KeyError('ir')`, anything else a non-index
+    let key : AssKey := match (← arg op 1).getStr? with
+      | .ok "IR" => .index (.error (.named "KeyError" "'ir'"))
+      | _ => .other
+    let value : AssValue ← if name == "delitem_bad" then pure .delete else
+      match (← (← arg op 2).getStr?) with
+      | "arr" => pure (.obj (.obj "array.array" none) (some (← arrOf a.tc [], false)))
+      | "list" => pure (.obj (.obj "list" none) none)
+      | _ => pure (.obj (← jVal (← arg op 3)) none)
+    return keep (arrAssSubscr a key value) (fun _ => unitJ) id
   | "sqsetitem" =>
     let i ← jInt (← arg op 1)
     return keep (arrAssItem a (if i < 0 then i + a.items.length else i) (some (← jVal (← arg op 2)))) (fun _ => unitJ) id
@@ -710,10 +723,14 @@ def stepArr (s : AState) (op : Array Json) : Except String (Json × AState) := d
   | "setslice" =>
     let tc ← jTC (← arg op 2)
     let o ← arrOf tc (← jVals (← arg op 3))
-    return keep (arrAssSlice a (← jSlice (← arg op 1)) (.arr o false)) (fun _ => unitJ) id
-  | "setslice_self" => return keep (arrAssSlice a (← jSlice (← arg op 1)) (.arr a true)) (fun _ => unitJ) id
-  | "setslice_bad" => return keep (arrAssSlice a (← jSlice (← arg op 1)) (.other "list")) (fun _ => unitJ) id
-  | "delslice" => return keep (arrAssSlice a (← jSlice (← arg op 1)) .delete) (fun _ => unitJ) id
+    return keep (arrAssSubscr a (.slice (← jSlice (← arg op 1))) (.obj (.obj "array.array" none) (some (o, false))))
+      (fun _ => unitJ) id
+  | "setslice_self" =>
+    return keep (arrAssSubscr a (.slice (← jSlice (← arg op 1))) (.obj (.obj "array.array" none) (some (a, true))))
+      (fun _ => unitJ) id
+  | "setslice_bad" =>
+    return keep (arrAssSubscr a (.slice (← jSlice (← arg op 1))) (.obj (.obj "list" none) none)) (fun _ => unitJ) id
+  | "delslice" => return keep (arrAssSubscr a (.slice (← jSlice (← arg op 1))) .delete) (fun _ => unitJ) id
   | "imul" => return keep (arrIRepeat a (← jInt (← arg op 1))) (fun _ => unitJ) id
   | "mul" => return same (pyJ arrJ (arrRepeat a (← jInt (← arg op 1))))
   | "add" => return same (pyJ arrJ (arrConcat a (.inl (← arrOf (← jTC (← arg op 1)) (← jVals (← arg op 2))))))

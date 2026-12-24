@@ -321,6 +321,13 @@ def from_el(x):
 
 # ---------------------------------------------------------------- array values
 
+class IdxRaise:
+    """A key whose `__index__` raises `KeyError('ir')`."""
+
+    def __index__(self):
+        raise KeyError("ir")
+
+
 class Idx:
     __module__ = "builtins"     # so that %T and tp_name print the same name
 
@@ -844,7 +851,7 @@ def gen_array_op(rng, a):
                      "mv_close", "cmp", "cmp_other", "cmp_bad", "it_new", "it_new", "it_next", "it_next", "it_reduce", "it_roundtrip",
                      "it_setstate", "append_m", "append_m", "insert_m", "setitem_m", "extend_m",
                      "fromlist_m", "fromlist_m", "getitem_bad", "count_eq", "index_eq", "contains_eq",
-                     "remove_eq"])
+                     "remove_eq", "setitem_bad", "delitem_bad"])
     def good(k):
         return [good_val(rng, tc) for _ in range(k)]
     if op.endswith("_m"):
@@ -910,6 +917,11 @@ def gen_array_op(rng, a):
         return [op[:-6], tc2, [good_val(rng, tc2) for _ in range(rng.choice([0, 1, 2]))]]
     if op == "getitem_bad":
         return [op, rng.choice(["k", None, 1.5])]
+    if op == "delitem_bad":
+        return [op, rng.choice(["k", None, 1.5, "IR"])]
+    if op == "setitem_bad":
+        # array_ass_subscr's key test comes before the value is looked at (:2803-2836)
+        return [op, rng.choice(["k", None, 1.5, "IR"]), rng.choice(["val", "arr", "list"]), store_val(rng, tc)]
     if op in ("add_bad", "iadd_bad", "extend_bad") and rng.random() < 0.3:
         return [op, rng.choice(LONG_NAMES)]
     if op in ("add_bad", "iadd_bad", "iadd_self", "extend_bad", "extend_self", "fromlist_bad", "tolist",
@@ -1052,6 +1064,18 @@ def gen_reconstruct(rng):
         s = "".join(rng.choice("abé€\U00010000\U0010ffff") for _ in range(n))
         enc = {18: "utf-16-le", 19: "utf-16-be", 20: "utf-32-le", 21: "utf-32-be"}[mformat]
         items = list(s.encode(enc))
+        if rng.random() < 0.4:
+            # after the valid units, a lone low or high surrogate (UTF-16), a unit above 0x10FFFF or a
+            # surrogate (UTF-32), then more units
+            big = mformat % 2 == 1
+            if mformat in (18, 19):
+                bad = [rng.choice([0xdc00, 0xdfff, 0xd800, 0xdbff]), rng.choice([0x61, 0xdc00, 0xd800])]
+                width = 2
+            else:
+                bad = [rng.choice([0x110000, 0xd800, 0xdfff, 0xffffffff]), 0x61]
+                width = 4
+            for u in bad[:rng.choice([1, 2])]:
+                items += list(u.to_bytes(width, "big" if big else "little"))
         tc = rng.choice("uw" * 3 + "b")
     typecode = {"s": [ord(c) for c in tc]} if isinstance(tc, str) else ({"o": "NoneType"} if tc is None else tc)
     c = {"mod": "sequences", "fn": "reconstruct", "typecode": typecode, "mformat": mformat, "items": items,
@@ -1620,6 +1644,13 @@ def run_array_op(a, op, c, extra):
         return from_val(a[args[0]])
     if name == "getitem_bad":
         return from_val(a[args[0]])
+    if name in ("setitem_bad", "delitem_bad"):
+        key = IdxRaise() if args[0] == "IR" else args[0]
+        if name == "delitem_bad":
+            del a[key]
+        else:
+            a[key] = {"arr": lambda: array(a.typecode), "list": lambda: [1]}.get(args[1], lambda: to_val(args[2]))()
+        return None
     if name == "sqitem":
         return from_val(sq_get(a, args[0]))
     if name == "setitem":

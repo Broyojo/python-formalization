@@ -510,10 +510,10 @@ def arrCountLoop (a : Arr) (eqv : PyVal → Py Bool) : Nat → Int → Int → P
 
 def arrCount (a : Arr) (eqv : PyVal → Py Bool) : Py Int := arrCountLoop a eqv a.items.length 0 0
 
-/-- The scan of `array_array_index_impl` (arraymodule.c:1399-1413):
+/-- The scan of `array_array_index_impl` (arraymodule.c:1399-1415):
 `for (i = start; i < stop && i < Py_SIZE(self); i++)`; of
-`array_array_remove_impl` (:1450-1467) with `stop == size`; of `array_contains`
-(:1425-1431). `.ok (some i)` is the first match. -/
+`array_array_remove_impl` (:1451-1467) with `stop == size`; of `array_contains`
+(:1426-1432). `.ok (some i)` is the first match. -/
 def arrScan (a : Arr) (eqv : PyVal → Py Bool) (stop : Int) : Nat → Int → Py (Option Int)
   | 0, _ => .ok none
   | fuel + 1, i =>
@@ -576,7 +576,7 @@ def arrGetItem (a : Arr) (i : Int) : Py PyVal := do
   let i := if i < 0 then i + a.items.length else i
   arrItem a i
 
-/-- `a[s]` for a slice (`array_subscr`, arraymodule.c:2744-2784): a new `array.array`. -/
+/-- `a[s]` for a slice (`array_subscr`, arraymodule.c:2744-2786): a new `array.array`. -/
 def arrGetSlice (a : Arr) (s : Slice) : Py Arr := do
   let (start, stop, step) ← sliceUnpack s
   let (start, _, len) := adjustIndices a.items.length start stop step
@@ -609,8 +609,9 @@ def arrDelLoop (size step len : Int) : Nat → List Int → Int → Int → Py (
       | .error e => .error e
     else .ok mem
 
-/-- The part of `array_ass_subscr` after the key is decoded
-(arraymodule.c:2833-2949); `other` is `none` for `value == NULL`. -/
+/-- The part of `array_ass_subscr` after the key is decoded (arraymodule.c:2837-2950): `needed`
+(:2837-2843), then from :2865 on; `other` is `none` for `value == NULL`. The value checks of
+:2841-2864 are in `arrAssSlice`. -/
 def arrAssCore (a : Arr) (start stop step len : Int) (other : Option (List Int)) : Py Arr := do
   let size : Int := a.items.length
   let needed : Int := match other with | none => 0 | some o => o.length
@@ -630,7 +631,7 @@ def arrAssCore (a : Arr) (start stop step len : Int) (other : Option (List Int))
     if needed > 0 then return { a with items := memcpy a.items start src }
     return a
   else if needed = 0 then
-    -- "Delete slice", :2902-2929 (also taken for `a[::k] = array()`)
+    -- "Delete slice", :2902-2931 (also taken for `a[::k] = array()`)
     let (start, step) :=
       if step < 0 then
         let stop' := start + 1
@@ -645,7 +646,9 @@ def arrAssCore (a : Arr) (start stop step len : Int) (other : Option (List Int))
       throw (.valueError s!"attempt to assign array of size {needed} to extended slice of size {len}")
     return { a with items := storeLoop a.items start step src }
 
-/-- `a[i] = v` / `del a[i]` for an int `i` (`array_ass_subscr`, arraymodule.c:2804-2822). -/
+/-- `a[i] = v` / `del a[i]` for an int `i` (`array_ass_subscr`, arraymodule.c:2803-2823): the
+`Py_ssize_t` conversion (:2804-2807), the normalisation and bounds check (:2808-2814), then a
+deletion as the one-item slice (:2815-2821) or the store (:2823). -/
 def arrAssIndex (a : Arr) (i : Int) (v : Option PyVal) : Py Arr := do
   let size : Int := a.items.length
   let i ← subIndex i
@@ -657,7 +660,9 @@ def arrAssIndex (a : Arr) (i : Int) (v : Option PyVal) : Py Arr := do
     let x ← tcSetitem a.tc true v
     return { a with items := a.items.set i.toNat x }
 
-/-- `a[s] = value` / `del a[s]` for a slice (`array_ass_subscr`, arraymodule.c:2823-2869). -/
+/-- `a[s] = value` / `del a[s]` for a slice (`array_ass_subscr`): the slice decoding
+(arraymodule.c:2825-2831), the value checks (:2837-2864; `a[s] = a` assigns a copy of `a`,
+:2844-2853, so its items, and skips the typecode test), then `arrAssCore`. -/
 def arrAssSlice (a : Arr) (s : Slice) (value : SliceVal) : Py Arr := do
   let size : Int := a.items.length
   let (start, stop, step) ← sliceUnpack s
@@ -668,6 +673,38 @@ def arrAssSlice (a : Arr) (s : Slice) (value : SliceVal) : Py Arr := do
     if !same ∧ o.tc ≠ a.tc then throw (.typeError "bad argument type for built-in operation")
     arrAssCore a start stop step len (some o.items)
   | .other t => throw (.typeError s!"can only assign array (not \"{t}\") to array slice")
+
+/-- The key of `a[key] = value` / `del a[key]` as `array_ass_subscr` tests it: an object that
+passes `PyIndex_Check` (:2803), with the outcome of its `__index__` (`PyNumber_Index`, before the
+`Py_ssize_t` conversion: an int, or the exception it raises); a slice (`PySlice_Check`, :2825);
+or anything else. -/
+inductive AssKey where
+  | index (r : Py Int)
+  | slice (s : Slice)
+  | other
+
+/-- The value of `a[key] = value`: `delete` for `del a[key]` (`value == NULL`), or an object, seen
+two ways because the two branches look at it differently: `v` is what the item's `setitem`
+converts (an index key, :2823), and `asArr` says whether `array_Check` passes (:2841), with the
+array and whether it is `a` itself (:2844). A non-array is named by `v.typeName` (:2860-2862). -/
+inductive AssValue where
+  | delete
+  | obj (v : PyVal) (asArr : Option (Arr × Bool))
+
+/-- `array_ass_subscr` (arraymodule.c:2795-2951), whole body: the key dispatch `PyIndex_Check`
+(:2803-2824), `PySlice_Check` (:2825-2831), else `TypeError("array indices must be integers")`
+(:2832-2836) before the value is looked at, for a store and a deletion alike. -/
+def arrAssSubscr (a : Arr) (key : AssKey) (value : AssValue) : Py Arr :=
+  match key with
+  | .index (.error e) => .error e
+  | .index (.ok i) =>
+    arrAssIndex a i (match value with | .delete => none | .obj v _ => some v)
+  | .slice s =>
+    arrAssSlice a s (match value with
+      | .delete => .delete
+      | .obj _ (some (o, same)) => .arr o same
+      | .obj v none => .other v.typeName)
+  | .other => .error (.typeError "array indices must be integers")
 
 /-- `<descr>_compareitems` (arraymodule.c:741-751, the `DEFINE_COMPAREITEMS` macro): the
 sign of the first difference in the first `length` items, 0 if none. -/
@@ -1084,11 +1121,11 @@ array subclass instance (`array_Check` is `PyObject_TypeCheck`). `iter`: any oth
 
 Two kinds pass the exact-type tests of `array_new` as subclass instances whose Python methods
 then run: `buf view` is an instance of a `bytes` or `bytearray` subclass (`PyBytes_Check` /
-`PyByteArray_Check` pass, :3053-3054) whose buffer, as `frombytes` takes it
+`PyByteArray_Check` pass, :3051-3052) whose buffer, as `frombytes` takes it
 (`PyObject_GetBuffer`, which runs a `__buffer__` the class defines), gives the bytes and item
 size `view`, or raises; `seq n get` is a list or tuple (or subclass instance) of
 `PyList_GET_SIZE`/`Py_SIZE` `n` at the start, where `get i` is the outcome of
-`PySequence_GetItem(initial, i)` at the `i`-th step of the fill loop (:3070-3071): a
+`PySequence_GetItem(initial, i)` at the `i`-th step of the fill loop (:3090-3091): a
 `__getitem__` the subclass defines, or `IndexError` once item conversions have shrunk the list. -/
 inductive Init where
   | none
@@ -1120,7 +1157,7 @@ def arrNew (tname : String) (s : String) (initial : Init) : Py Arr :=
   match arrNewBad s initial with
   | .error e => .error e
   | .ok () =>
-    -- which initialisers go through `PyObject_GetIter`
+    -- which initialisers go through `PyObject_GetIter` (:3050-3066)
     let viaIter : Option (PyIterable PyVal) := match initial with
       | .iter src => some src
       | .arr o => if s == o.tc.code then none else some (arrItems o)
@@ -1128,10 +1165,12 @@ def arrNew (tname : String) (s : String) (initial : Init) : Py Arr :=
     match viaIter with
     | some (.notIterable t) => .error (notIterableErr t)
     | it =>
+      -- the descriptor search (:3067-3068); none found: :3174-3177
       match TC.all.find? (fun t => t.code == s) with
       | none => .error (.valueError "bad typecode (must be b, B, u, w, h, H, i, I, l, L, q, Q, e, f, d, Zf or Zd)")
       | some tc =>
         let init' := if it.isSome then Init.none else initial
+        -- :3072-3079, then `newarrayobject_untracked` (:3081-3085)
         let len : Int := match init' with
           | .list vs | .tuple vs => vs.length
           | .seq n _ => n
@@ -1146,24 +1185,27 @@ def arrNew (tname : String) (s : String) (initial : Init) : Py Arr :=
               | .ok xs => .ok { a with items := xs }
               | .error e => .error e
             | .seq n get =>
-              -- `PySequence_GetItem`, then `setarrayitem`, item by item (:3068-3084)
+              -- `PySequence_GetItem`, then `setarrayitem`, item by item (:3087-3104)
               match (List.range n).mapM (fun i => get i >>= tcSetitem tc true) with
               | .ok xs => .ok { a with items := xs }
               | .error e => .error e
             | .bytes bs => arrFromBytes a bs 1
             | .buf view =>
-              -- `array_array_frombytes` (:3088), which takes the buffer first
+              -- `array_array_frombytes` (:3106-3116), which takes the buffer first
               match view with
               | .error e => .error e
               | .ok (bs, isz) => arrFromBytes a bs isz
             | .str cps =>
+              -- :3117-3155: `PyUnicode_AsWideCharString` for `u` (`wchar_t` is 4 bytes, so one
+              -- item per code point; kept only when `n > 0`), `PyUnicode_AsUCS4Copy` for `w`
               if s == "u" then
                 if cps.length > 0 then
                   .ok { a with items := cps.map (fun (c : Nat) => (c : Int)), hasBuf := true, allocated := cps.length }
                 else .ok a
               else .ok { a with items := cps.map (fun (c : Nat) => (c : Int)), hasBuf := true, allocated := cps.length }
-            | .arr o => if len > 0 then .ok { a with items := o.items } else .ok a
+            | .arr o => if len > 0 then .ok { a with items := o.items } else .ok a  -- :3156-3160
             | _ => .ok a
+          -- `array_iter_extend` on the iterator (:3161-3168)
           match r, it with
           | .error e, _ => .error e
           | .ok a, some src =>
@@ -1312,7 +1354,7 @@ def mformatConvert (tc : TC) (typecode : String) (mformat : Int) (items : List N
     .ok (tc'.code, .list vals)
 
 /-- The first argument of `array._array_reconstructor`, which the clinic wrapper passes through
-uncast (Modules/clinic/arraymodule.c.h:670): an object that is not a type (its type's
+uncast (Modules/clinic/arraymodule.c.h:671): an object that is not a type (its type's
 `tp_name`), or a type (its `tp_name`) that is or is not a subtype of `array.array`
 (`PyType_IsSubtype`). -/
 inductive TypeArg where

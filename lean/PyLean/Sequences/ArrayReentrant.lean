@@ -125,10 +125,10 @@ theorem arrAssIndexRe_pure (a : Arr) (i : Int) (v : PyVal) (ha : a.Alloc) :
 `PyLong_AsLong` (Objects/longobject.c:673-688) for `b B h H i l`, then `PyArg_Parse`'s own
 range checks (Python/getargs.c:723-800: `h` for `b` and `h`, `b` for `B`, `i` for `H` and
 `i`); `PyLong_AsUnsignedLong` (Objects/longobject.c:757-806) for `I` and `L`, with the
-`unsigned int` check of `II_setitem` (arraymodule.c:470-476); `PyLong_AsLongLong` and
+`unsigned int` check of `II_setitem` (arraymodule.c:474-481); `PyLong_AsLongLong` and
 `PyLong_AsUnsignedLongLong` (`_PyLong_AsByteArray`, Objects/longobject.c:1109-1250) for `q`
-and `Q`. After the re-check come only `b_setitem`'s `signed char` checks (arraymodule.c:258-267)
-and `HH_setitem`'s `unsigned short` checks come before it (:404-415). -/
+and `Q`. After the re-check come only `b_setitem`'s `signed char` checks (arraymodule.c:259-268)
+and `HH_setitem`'s `unsigned short` checks come before it (:405-414). -/
 def intPreCheck (tc : TC) (x : Int) : Option PyExc :=
   let inLong : Prop := longMin ≤ x ∧ x ≤ longMax
   let longErr : PyExc := .overflowError "Python int too large to convert to C long"

@@ -284,8 +284,8 @@ theorem arrCountLoop_ref (a : Arr) (eqv : PyVal → Py Bool) :
 /-- `count`, `in`, `index` (no bounds) and `remove`, for every array (its items need not
 decode) and every comparison `PyObject_RichCompareBool(item, v, Py_EQ)` that may raise: the
 items are read with the typecode's getitem and compared in order, and the first exception, of a
-read (an out-of-range `u`/`w` item, arraymodule.c:1356-1357, 1403-1404, 1428-1429, 1453-1454) or
-of a comparison (:1360-1361, 1406-1407, 1431-1432, 1456-1457), is raised; no later item is
+read (an out-of-range `u`/`w` item, arraymodule.c:1358-1360, 1405-1407, 1427-1429, 1455-1457) or
+of a comparison (:1361-1366, 1408-1414, 1430, 1458-1466), is raised; no later item is
 compared. `count` counts the true comparisons; `in`, `index` and `remove` stop at the first,
 `remove` deleting it with `array_del_slice` (BufferError while exported). -/
 def ArraySearchErrors : Prop :=

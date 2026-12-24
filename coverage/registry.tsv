@@ -1934,6 +1934,9 @@ sequences-array-buffer-info	proven	Modules/arraymodule.c	array_array_buffer_info
 sequences-array-dealloc	proven	Modules/arraymodule.c	array_dealloc
 sequences-array-new-call	proven	Modules/arraymodule.c	array_new
 sequences-array-new-init	proven	Modules/arraymodule.c	array_new
+sequences-array-new-paths	proven	Modules/arraymodule.c	array_new
+sequences-array-reconstruct-utf-decode	proven	Modules/arraymodule.c	array__array_reconstructor_impl
+sequences-array-ass-subscr-keys	proven	Modules/arraymodule.c	array_ass_subscr
 sequences-array-reconstruct-utf	refuted	Modules/arraymodule.c	array__array_reconstructor_impl
 sequences-array-w-tounicode	refuted	Modules/arraymodule.c	array_array_tounicode_impl
 sequences-array-tounicode-checked	proven	Modules/arraymodule.c	array_array_tounicode_impl

@@ -4,7 +4,7 @@ import PyLean.Sequences.ArraySubscr
 /-!
 Pickling support of `array.array`: the iterator's `__reduce__`/`__setstate__`
 (arraymodule.c:3386-3426) and the machine format codes of `typecode_to_mformat_code`
-(:2138-2233) read back through the slow path of `_array_reconstructor` (:2339-2544).
+(:2138-2233) read back through the slow path of `_array_reconstructor` (:2350-2545).
 -/
 
 namespace PyLean.Sequences
@@ -86,7 +86,7 @@ theorem leValue_split (u m k : Nat) :
   exact ⟨rfl, rfl⟩
 
 /-- The integer typecode the reconstructor's slow path picks for an integer machine format:
-the last descriptor with that size and signedness (arraymodule.c:2504-2511), `q`/`Q` for the
+the last descriptor with that size and signedness (arraymodule.c:2518-2525), `q`/`Q` for the
 8-byte rows. -/
 def intCanon : TC → TC
   | .l => .q
@@ -95,8 +95,8 @@ def intCanon : TC → TC
 
 /-- What the slow path of `_array_reconstructor` makes of the bytes of one item stored under
 typecode `tc`, read with the machine format `mformatOf tc`: the integer
-(`_PyLong_FromByteArray`, :2527-2531), or the float or complex of the IEEE pattern
-(`PyFloat_Unpack2/4/8`, :2350-2463). -/
+(`_PyLong_FromByteArray`, :2533-2537), or the float or complex of the IEEE pattern
+(`PyFloat_Unpack2/4/8`, :2356-2464). -/
 def slowItem (tc : TC) (x : Int) : PyVal :=
   match tc with
   | .e => .float (halfToDouble x.toNat)

@@ -107,7 +107,7 @@ def arrIterExtendRe (a : Arr) (src : PyIterable ReVal) : Arr × Option PyExc :=
       | some .stopIteration => (a, none)
       | e => (a, e)
 
-/-- `a[i] = v` for an int `i` (`array_ass_subscr`, arraymodule.c:2802-2822): the index is
+/-- `a[i] = v` for an int `i` (`array_ass_subscr`, arraymodule.c:2803-2823): the index is
 normalised and checked against the size before `v` is converted, then
 `(*self->ob_descr->setitem)(self, i, value)`. -/
 def arrAssIndexRe (a : Arr) (i : Int) (v : ReVal) : Arr × Py Unit :=

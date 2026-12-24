@@ -3,7 +3,7 @@ import PyLean.Sequences.ArraySubscr
 
 /-!
 `array_ass_item` (the `sq_ass_item` slot, arraymodule.c:1208-1219) and `setarrayitem`
-(:1222-1229), through which `array_new` fills an array from a list or tuple (:3083-3098).
+(:1222-1229), through which `array_new` fills an array from a list or tuple (:3087-3104).
 -/
 
 namespace PyLean.Sequences
@@ -12,9 +12,9 @@ open PyLean
 
 set_option linter.unusedSectionVars false
 
-/-- The loop of `array_new` for a list or tuple initializer (arraymodule.c:3083-3098):
+/-- The loop of `array_new` for a list or tuple initializer (arraymodule.c:3087-3104):
 `setarrayitem(a, i, v)` for `i` from 0, the first failure ending it (the array is discarded,
-:3091-3095). -/
+:3092-3102). -/
 def newFill (a : Arr) (i : Int) : List PyVal → Py Arr
   | [] => .ok a
   | v :: vs =>
@@ -82,7 +82,7 @@ theorem newFill_spec (tc : TC) (vs : List PyVal) :
       | ok ys => simp [Except.map]
 
 /-- `array(typecode, list)` and `array(typecode, tuple)` fill the new array with
-`setarrayitem` item by item (arraymodule.c:3083-3098): for every typecode, every list or tuple
+`setarrayitem` item by item (arraymodule.c:3087-3104): for every typecode, every list or tuple
 whose length `newarrayobject` accepts, the result is `newFill` from index 0 over the new
 zeroed array, so the first item `array_ass_item`'s setitem refuses raises its exception
 (`array('b', [1000])` raises `OverflowError("signed char is greater than maximum")`), and
