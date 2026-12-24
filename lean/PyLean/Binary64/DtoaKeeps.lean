@@ -405,9 +405,10 @@ theorem fixedKeeps_core (x : F64) (nd : Int) (hx : x.isFinite = true) (h1 : 1 â‰
            have := this (by omega); omega))
     | trace_state
 
-/-- In mode 3, for `|x| >= 1` and every `int` `ndigits >= 0`, the decimal point is to the
-right of the first digit. -/
-theorem dtoaFixedKeepsIntegerPart_proven : DtoaFixedKeepsIntegerPart := by
+/-- In mode 3, for `|x| >= 1` and every `int` `ndigits >= 0`, every result the model returns
+has its decimal point to the right of the first digit. Partial: it says nothing when the
+model runs out of fuel, so the registry entry stays open. -/
+theorem dtoaFixedKeepsIntegerPart_partial : DtoaFixedKeepsIntegerPart := by
   intro x nd hx h1 hn0 hn1
   cases h : _Py_dg_dtoa x 3 nd with
   | none => rfl
