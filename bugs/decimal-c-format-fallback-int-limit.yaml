@@ -77,7 +77,13 @@ duplicates:
     - {number: 96589, state: closed, relation: the int/str limit in _pydecimal itself, declined as _pydecimal-only}
     - {number: 89871, state: closed, relation: PEP 515 '_' grouping for Decimal, which the fallback provides}
   queries: ["decimal format int max str digits", "decimal format fallback pydecimal limit",
-            "Decimal Exceeds the limit format", "decimal underscore separator format large", "pydec_format"]
+            "Decimal Exceeds the limit format", "decimal underscore separator format large", "pydec_format",
+            "decimal format int_max_str_digits", "Decimal __format__ Exceeds the limit integer string conversion",
+            "pydec_format ValueError", "decimal format underscore 4300 digits", "_decimal format fallback _pydecimal",
+            "decimal max_str_digits", "decimal pydecimal fallback format", "Decimal format huge invalid format string",
+            "Decimal underscore grouping format large", "decimal format z option ValueError",
+            "_pydecimal Decimal limit str conversion", "decimal format", "int max str digits decimal"]
+  review_2026_12_24: "Independent review re-ran the unquoted searches above (read-only, 2026-12-24): no duplicate; only #162375 (related, already listed). Cause lines verified against 3.15.2 (_decimal.c:3723, 3728, 3731, 3734, 3737-3741, 3802-3808; _pydecimal.py:596; libmpdec io.c:866-871). A NaN payload past 4300 digits reaches the same int() in _pydecimal (Lib/_pydecimal.py:603)."
   bugforge: "no decimal format entries in vendor/bugforge-results/README.md"
 lean:
   property: PyLean.Decimal.PydecFormatOnlyInvalidSpec
