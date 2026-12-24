@@ -43,6 +43,7 @@ import PyLean.Binary64.DtoaK
 import PyLean.Binary64.DtoaTerm
 import PyLean.Binary64.DtoaMode2
 import PyLean.Binary64.DtoaQuick
+import PyLean.Binary64.DtoaFixed
 import PyLean.Binary64.EFormat
 import PyLean.Binary64.EFormatProof
 
@@ -419,10 +420,10 @@ def entries : List Entry := [
     status := .open, prop := ``StrtodCorrectlyRounded
     notes := "Needs termination and an error bound for the correction loop strtodLoop. The fast path is proven separately. Difftested with halfway decimal strings." },
   { id := "dtoa-fixed-correct", pyFile := dtoaFile, pyFns := ["_Py_dg_dtoa"]
-    statement := "In mode 3, for the ndigits double_round passes, the digits are within half a unit of 10**-ndigits of x."
-    source := "Comment at dtoa.c:2216"
+    statement := "In mode 3, for the ndigits double_round passes, the call returns ASCII digits that read M * 10**-ndigits, with M the integer nearest x * 10**ndigits, ties to even."
+    source := "Comment at dtoa.c:2216; round(x, n) docs (round half to even)"
     status := .open, prop := ``DtoaFixedCorrect
-    notes := "Open. QuoremSpec, D2bSpec, CmpSpec, DshiftSpec and the Bigint value lemmas are proven; the k estimate is never too small (dtoa_k_never_small, DtoaK.lean), so b < 10 * S holds before the first quorem; and for |x| >= 1 the call returns (dtoa_mode3_some, DtoaTerm.lean). Missing, in order: returning for |x| < 1 (k < 0: b = pow5mult(b, -k)); an error bound for the quick path, taken for 0 <= ilim <= 14 (dtoa.c:2401-2497), showing its accept tests at :2481-2489 only pass when the digits are the correctly rounded ones; exactness of the small-integer loop (dtoa.c:2510-2539); the invariant b / S = frac(x * 10 ** (i - 1 - k)) of the bignum loop with Normal kept, and termination within 1300 steps; the round-half-even step at dtoa.c:2768-2787. Difftested." },
+    notes := "Open: only the floating-point quick path is missing. Proven in DtoaFixed.lean: dtoaFixedCorrect_of_quick : DtoaQuickRounds → DtoaFixedCorrect, so the zero result, the small-integer loop (dtoa.c:2501-2541, smallIntDigits_val: every dval operation exact, the rest compared as 2 * u vs ds with the parity of L), the bignum path (dtoa.c:2543-2787, dtoaBig3_val: b / S = x / 10 ** k (scales_val), the k_check fix-up, the no-digit and single '1' cases at :2635-2645 (fcvt_neg, fcvt_zero: a tie rounds to the even 0), and the digit loop fixedDigits_val: quorem gives each digit exactly, cmp(2b, S) with the last digit's parity is half to even, roundoff carries through nines (bumpUp_val)) and termination (k never too small, k <= 308, ilim <= 632 < 1300) are all proven. Remaining lemma DtoaQuickRounds: when dtoaQuick (dtoa.c:2401-2497, taken for 0 <= ilim <= 14) returns digits rather than bailing out, they are digits and the half-even rounding of x * 10**ndigits; it needs a relative error bound for quickScale (tens/bigtens products, the ieps count) and the error of each u *= 10 in the digit loop against eps = (ieps * u + 7) * 2**-52 * 10**(ilim-1). Wrong functions that fail the statement: round half up (2.5, ndigits 0 gives 3, odd at a tie), truncation (0.96, ndigits 1 gives 0.9), a missing carry in roundoff (0.96 gives '9' with the same decpt, or ':'), exact digits without rounding (not a multiple of 10**-ndigits), and running out of fuel (none). Smoke test on 3.15.2: '%.*f' % (n, x) and round(x, n) against exact Fraction half-even rounding, 179973 cases over 3 seeds with exact ties (0.125, 2.5, 1e22, k/2**j), no mismatch." },
   { id := "dtoa-shortest-roundtrip", pyFile := dtoaFile, pyFns := ["_Py_dg_dtoa"]
     statement := "In mode 0 the digits read back as x."
     source := "Comment at dtoa.c:2208"
