@@ -106,10 +106,10 @@ Modules/_struct.c	1965	1988	Struct___init___impl	Struct___init___impl(PyStructOb
 Modules/_struct.c	1991	2004	s_init	s_init(PyObject *self, PyObject *args, PyObject *kwargs)	modelled	textlibs-struct-life,textlibs-struct-life-branches,textlibs-struct-life-branches2	
 Modules/_struct.c	2007	2012	s_clear	s_clear(PyObject *op)	excluded		no-behaviour: GC tp_clear slot; drops a reference
 Modules/_struct.c	2015	2021	s_traverse	s_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC tp_traverse slot
-Modules/_struct.c	2024	2036	s_dealloc	s_dealloc(PyObject *op)	todo		awaiting re-review: textlibs-struct-s-dealloc
+Modules/_struct.c	2024	2036	s_dealloc	s_dealloc(PyObject *op)	modelled	textlibs-struct-s-dealloc	
 Modules/_struct.c	2106	2118	Struct_unpack_impl	Struct_unpack_impl(PyStructObject *self, Py_buffer *buffer) /*[clinic end generated code: output=873a24faf02e848a input=488843a57c47065a]*/	modelled	textlibs-struct-buffers,textlibs-struct-unpack-buffer,textlibs-struct-unpack-count,textlibs-struct-unpack-length,textlibs-struct-unpack-values	
 Modules/_struct.c	2135	2173	Struct_unpack_from_impl	Struct_unpack_from_impl(PyStructObject *self, Py_buffer *buffer, Py_ssize_t offset) /*[clinic end generated code: output=57fac875e0977316 input=49b7c90dd8faeb97]*/	modelled	textlibs-struct-offset-laws,textlibs-struct-unpack-buffer,textlibs-struct-unpack-from-laws,textlibs-struct-unpack-from-offsets	
-Modules/_struct.c	2189	2199	unpackiter_dealloc	unpackiter_dealloc(PyObject *op)	todo		awaiting re-review: textlibs-struct-unpackiter-dealloc
+Modules/_struct.c	2189	2199	unpackiter_dealloc	unpackiter_dealloc(PyObject *op)	modelled	textlibs-struct-unpackiter-dealloc	
 Modules/_struct.c	2202	2209	unpackiter_traverse	unpackiter_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC tp_traverse slot
 Modules/_struct.c	2212	2223	unpackiter_len	unpackiter_len(PyObject *op, PyObject *Py_UNUSED(dummy))	modelled	textlibs-struct-iter-len,textlibs-struct-iter-len-laws,textlibs-struct-iter-length,textlibs-struct-reinit-iter-len	
 Modules/_struct.c	2231	2251	unpackiter_iternext	unpackiter_iternext(PyObject *op)	modelled	textlibs-struct-iter-drive,textlibs-struct-iter-length,textlibs-struct-reinit-iter	
