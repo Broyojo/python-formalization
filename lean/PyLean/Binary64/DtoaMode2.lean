@@ -220,6 +220,388 @@ theorem dtoaBig2_ok (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc 
   exact fixedDigits_ok hS1n h27 h28 ilim (max s5 (s23 + (D : Int)).toNat) 1300 1 b3 [] k
     (by omega) ql qt qv hdvd (by simp) rfl (by simpa using hil)
 
+def tripOf (u : F64) (be : Int) (bbits : Nat) : F64 × Int × Bool :=
+  let i0 : Nat := (word0 u / 2 ^ 20) &&& (Exp_mask / 2 ^ 20)
+  if i0 != 0 then
+    (mkWords ((word0 u &&& Frac_mask) ||| Exp_1) (word1 u), (i0 : Int) - Bias, false)
+  else
+    let i : Int := bbits + be + ((Bias : Int) + (P - 1) - 1)
+    let x : Nat :=
+      if 32 < i then shl32 (word0 u) (64 - i).toNat ||| (word1 u / 2 ^ (i - 32).toNat)
+      else shl32 (word1 u) (32 - i).toNat
+    let d := F64.ofInt x
+    (setWord0 d (word0 d + 2 ^ 32 - 31 * Exp_msk1), i - ((Bias : Int) + (P - 1) - 1 + 1), true)
+
+def kOf (u : F64) (d2' : F64) (i1 : Int) : Int × Bool :=
+  let ds := Dk.dsF d2' i1
+  let k0 := ds.truncInt
+  let k1 := if F64.lt ds d0 && F64.ne ds (F64.ofInt k0) then k0 - 1 else k0
+  if 0 ≤ k1 && k1 ≤ Ten_pmax then
+    (if F64.lt u (tens k1.toNat) then k1 - 1 else k1, false)
+  else (k1, true)
+
+def limitsOf (mode : Nat) (ndigits0 k : Int) : Int × Int × Int :=
+  if mode == 2 then
+    let n := if ndigits0 ≤ 0 then 1 else ndigits0
+    (n, n, n)
+  else if mode == 3 then mode3Limits ndigits0 k
+  else (-1, -1, 0)
+
+/-- `b2, s2, b5, s5` of dtoa.c:2332-2353. -/
+def scalesOf (bbits : Nat) (i1 k : Int) : Int × Int × Nat × Nat :=
+  let j : Int := (bbits : Int) - i1 - 1
+  let (b2a, s2a) : Int × Int := if 0 ≤ j then (0, j) else (-j, 0)
+  if 0 ≤ k then (b2a, s2a + k, 0, k.toNat) else (b2a - k, s2a, (-k).toNat, 0)
+
+/-- The tail of `_Py_dg_dtoa` from dtoa.c:2501 on: the small-integer loop or the bignum path. -/
+def bigPathV (u' : F64) (mode : Nat) (b : Bigint) (be : Int) (bbits : Nat) (denorm k_check : Bool)
+    (b2 s2 : Int) (b5 s5 : Nat) (k ilim ilim1 ndigits : Int) (sign : Bool) : Option DtoaOut :=
+  let finish (r : List Nat × Int) : Option DtoaOut :=
+    some { digits := r.1.reverse, decpt := r.2 + 1, sign }
+  if 0 ≤ be && k ≤ Int_max then
+    let ds' := tens k.toNat
+    if ndigits < 0 && ilim ≤ 0 then
+      if ilim < 0 || F64.le u' (F64.mul (F64.ofInt 5) ds') then
+        finish ([], -1 - ndigits)
+      else finish ([49], k + 1)
+    else finish (smallIntDigits ds' ilim 40 1 u' [] k)
+  else
+    match dtoaBig u' mode b be bbits denorm k_check b2 s2 b5 s5 k ilim ilim1 ndigits with
+    | none => none
+    | some r => finish r
+
+def dtoaV (dd : F64) (mode : Nat) (ndigits0 : Int) : Option DtoaOut :=
+  let sign := word0 dd &&& Sign_bit != 0
+  let u := if sign then setWord0 dd (word0 dd - Sign_bit) else dd
+  if (word0 u &&& Exp_mask) == Exp_mask then
+    let isInfBits := word1 u == 0 && (word0 u &&& 0xfffff) == 0
+    some { digits := if isInfBits then [73, 110, 102, 105, 110, 105, 116, 121] else [78, 97, 78]
+           decpt := 9999, sign }
+  else if u.isZero then some { digits := [48], decpt := 1, sign }
+  else
+    let (b, be, bbits) := d2b u
+    let (d2', i1, denorm) := tripOf u be bbits
+    let (k, k_check) := kOf u d2' i1
+    let (b2, s2, b5, s5) := scalesOf bbits i1 k
+    let (ilim, ilim1, ndigits) := limitsOf mode ndigits0 k
+    let finish (r : List Nat × Int) : Option DtoaOut :=
+      some { digits := r.1.reverse, decpt := r.2 + 1, sign }
+    let bigPath (u' : F64) : Option DtoaOut :=
+      bigPathV u' mode b be bbits denorm k_check b2 s2 b5 s5 k ilim ilim1 ndigits sign
+    if 0 ≤ ilim && ilim ≤ Quick_max then
+      match dtoaQuick u k ilim ilim1 ndigits k_check with
+      | some r => finish r
+      | none => bigPath u
+    else bigPath u
+
+theorem dtoa_eqV : _Py_dg_dtoa = dtoaV := by
+  funext dd mode nd
+  rfl
+
+open Dk in
+/-- The leading part `d2` and exponent `i1` of dtoa.c:2276-2316, for a nonzero finite
+positive double: `d2` in `[1, 2)` and `i1 = be + bbits - 1`, with `d2b`'s `be` and `bbits`. -/
+theorem trip_facts {u : F64} (us : u.sign = false) (uf : u.isFinite = true) (hz : u.isZero = false) :
+    (tripOf u (d2b u).2.1 (d2b u).2.2).1.isFinite = true ∧
+    1 ≤ (tripOf u (d2b u).2.1 (d2b u).2.2).1.toRat ∧
+    (tripOf u (d2b u).2.1 (d2b u).2.2).1.toRat < 2 ∧
+    (tripOf u (d2b u).2.1 (d2b u).2.2).2.1 = (d2b u).2.1 + (d2b u).2.2 - 1 ∧
+    -1100 ≤ (tripOf u (d2b u).2.1 (d2b u).2.2).2.1 ∧ (tripOf u (d2b u).2.1 (d2b u).2.2).2.1 ≤ 1100 := by
+  unfold tripOf
+  rw [i0_eq us]
+  by_cases hb : u.bexp = 0
+  · simp only [hb, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨a1, a2, a3, a4, a5, -⟩ := k_sub us uf hb hz rfl rfl
+    refine ⟨a1, a2, a3, ?_, a4, a5⟩
+    simp only [Bias, P]; omega
+  · have hb' : (u.bexp != 0) = true := by simp [hb]
+    simp only [hb', ↓reduceIte]
+    obtain ⟨d2f, d2a, d2b'⟩ := d2_facts (u := u) us
+    have hxv := d2_val us uf hb
+    obtain ⟨-, hDv, -⟩ := d2bSpec_proven u uf
+    obtain ⟨hD1, -, hD3, hD4⟩ := hDv hz
+    generalize d2b u = D at hD1 hD3 hD4 ⊢
+    obtain ⟨b, be, bbits⟩ := D
+    simp only at hD1 hD3 hD4 ⊢
+    have hx0 : 0 ≤ u.toRat := by rw [toRat_of_finite uf, us]; exact mantVal_nonneg u
+    rw [abs_of_nonneg hx0] at hD1
+    have hbb : 1 ≤ bbits := by
+      rcases Nat.eq_zero_or_pos bbits with h | h
+      · subst h; simp at hD4; omega
+      · exact h
+    have hpb := pw_pos be
+    have e1 : pw (((bbits - 1 : Nat) : Int) + be) ≤ u.toRat := by
+      rw [pw_add, pw_natCast, ← hD1]
+      exact Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.2 hD3) (Rat.le_of_lt hpb)
+    have e2 : u.toRat < pw (((bbits - 1 : Nat) : Int) + be + 1) := by
+      rw [show ((bbits - 1 : Nat) : Int) + be + 1 = ((bbits : Nat) : Int) + be by omega, pw_add, pw_natCast, ← hD1]
+      exact Rat.mul_lt_mul_of_pos_right (Rat.natCast_lt_natCast.2 hD4) hpb
+    have e3 : pw ((u.bexp : Int) - Bias) ≤ u.toRat := by
+      rw [hxv]; have := pw_pos ((u.bexp : Int) - Bias)
+      have := Rat.mul_le_mul_of_nonneg_right d2a (Rat.le_of_lt this); simpa using this
+    have e4 : u.toRat < pw ((u.bexp : Int) - Bias + 1) := by
+      rw [hxv, pw_succ]; have := pw_pos ((u.bexp : Int) - Bias)
+      have := Rat.mul_lt_mul_of_pos_right d2b' this; grind
+    have hbe2 := pw_unique e3 e4 e1 e2
+    have hbl := bexp_lt u
+    have hfin := (isFinite_eq _).1 uf
+    refine ⟨d2f, d2a, d2b', by omega, by unfold Bias; omega, by unfold Bias; omega⟩
+
+theorem k_from_ds' {u : F64} (hf : u.isFinite = true) {d : F64} (hd : d.isFinite = true)
+    (hd1 : 1 ≤ d.toRat) (hd2 : d.toRat < 2) {i : Int} (hi0 : -1100 ≤ i) (hi1 : i ≤ 1100)
+    (h : u.toRat < (10 : Rat) ^ ((Dk.dsF d i).toRat.floor + 1)) :
+    u.toRat < (10 : Rat) ^ ((kOf u d i).1 + 1) := Dk.k_from_ds hf hd hd1 hd2 hi0 hi1 h
+
+/-- `dtoa_k_never_small` for `kOf`. -/
+theorem k_ns {u : F64} (uf : u.isFinite = true) (us : u.sign = false) (hz : u.isZero = false) :
+    u.toRat < (10 : Rat) ^ ((kOf u (tripOf u (d2b u).2.1 (d2b u).2.2).1
+      (tripOf u (d2b u).2.1 (d2b u).2.2).2.1).1 + 1) := by
+  unfold tripOf
+  rw [Dk.i0_eq us]
+  by_cases hb : u.bexp = 0
+  · simp only [hb, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨a1, a2, a3, a4, a5, a6⟩ := Dk.k_sub us uf hb hz rfl rfl
+    exact k_from_ds' uf a1 a2 a3 a4 a5 a6
+  · have hb' : (u.bexp != 0) = true := by simp [hb]
+    simp only [hb', ↓reduceIte]
+    obtain ⟨d2f, d2a, d2b'⟩ := Dk.d2_facts (u := u) us
+    have hbl := bexp_lt u
+    have hfin := (isFinite_eq u).1 uf
+    exact k_from_ds' uf d2f d2a d2b' (by unfold Bias; omega) (by unfold Bias; omega) (Dk.k_normal us uf hb)
+
+open Dk in
+/-- The `k` of dtoa.c:2322-2330 is at most `floor(ds)`, so at most 1000, and at most 0 when
+the binary exponent `i1` is negative. -/
+theorem k_up (u : F64) {d : F64} (hd : d.isFinite = true) (hd1 : 1 ≤ d.toRat) (hd2 : d.toRat < 2)
+    {i : Int} (hi0 : -1100 ≤ i) (hi1 : i ≤ 1100) :
+    (kOf u d i).1 ≤ 1000 ∧ (i ≤ -1 → (kOf u d i).1 ≤ 0) := by
+  obtain ⟨f, l, u'⟩ := ds_range hd hd1 hd2 hi0 hi1
+  obtain ⟨-, -, hn⟩ := ds_near hd hd1 hd2 hi0 hi1
+  have hk1 := k1_floor f l u'
+  have hfl := Rat.floor_le (dsF d i).toRat
+  have hf1 : (dsF d i).toRat.floor ≤ 1000 := by
+    have : (((dsF d i).toRat.floor : Int) : Rat) ≤ ((1000 : Int) : Rat) := by
+      push_cast; exact Rat.le_trans hfl u'
+    exact Rat.intCast_le_intCast.1 this
+  have hf2 : i ≤ -1 → (dsF d i).toRat.floor ≤ 0 := by
+    intro hi
+    have hiR : (i : Rat) ≤ -1 := by
+      have := Rat.intCast_le_intCast.2 hi; push_cast at this; exact this
+    have : (dsF d i).toRat < 1 := by unfold dsE q1 q2 q3 at hn; grind
+    have : (dsF d i).toRat.floor < 1 := Rat.floor_lt_iff.2 (by push_cast; exact this)
+    omega
+  unfold kOf
+  simp only
+  rw [hk1]
+  generalize (dsF d i).toRat.floor = K at hf1 hf2
+  split
+  · split <;> simp only <;> omega
+  · simp only; omega
+
+theorem pw_le_toRat {u : F64} (uf : u.isFinite = true) (us : u.sign = false) (hz : u.isZero = false) :
+    pw (-1074) ≤ u.toRat := by
+  rw [toRat_of_finite uf, us]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  have hm := mant_pos_of_not_zero hz
+  have hl : -1074 ≤ u.lsbExp := by unfold F64.lsbExp; omega
+  have a := pw_le hl
+  have b : (1 : Rat) ≤ (u.mant : Rat) := by exact_mod_cast hm
+  have c := Rat.mul_le_mul_of_nonneg_right b (Rat.le_of_lt (pw_pos u.lsbExp))
+  grind
+
+/-- `bigPathV` in mode 2 with `ilim = n >= 1`: the small-integer loop, or the bignum path
+under the hypotheses of `dtoaBig2_ok`. -/
+theorem bigPathV_ok (u : F64) (b : Bigint) (be : Int) (bbits : Nat) (denorm kc : Bool)
+    (b2 s2 : Int) (b5 s5 : Nat) (k n : Int) (sign : Bool) (P : Int → List Nat × Int → Prop)
+    (hn : 1 ≤ n)
+    (hS : 0 ≤ be → k ≤ 14 → P n (smallIntDigits (tens k.toNat) n 40 1 u [] k))
+    (hB : ∀ r : List Nat × Int, DigOK n r.1 → P n r)
+    (hb0 : Normal b) (hb20 : 0 ≤ b2) (hs20 : 0 ≤ s2) (hs20' : s2 ≤ 1200) (hs5 : s5 ≤ 1000) (hb5 : b5 < 1024)
+    (hlt : ((b.val * 5 ^ b5 : Nat) : Rat) * pw (b2 - s2) < 10 * ((5 ^ s5 : Nat) : Rat)) :
+    ∃ r : List Nat × Int, bigPathV u 2 b be bbits denorm kc b2 s2 b5 s5 k n n n sign =
+      some { digits := r.1.reverse, decpt := r.2 + 1, sign } ∧ P n r := by
+  unfold bigPathV
+  by_cases hc : (0 ≤ be && k ≤ Int_max) = true
+  · rw [if_pos hc]
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    have hn' : ¬ (decide (n < 0) && decide (n ≤ 0)) = true := by simp; omega
+    simp only [hn', Bool.false_eq_true, ↓reduceIte]
+    exact ⟨_, rfl, hS hc.1 (by unfold Int_max at hc; omega)⟩
+  · rw [if_neg hc]
+    obtain ⟨r, hr, hd⟩ := dtoaBig2_ok u b be bbits denorm kc b2 s2 b5 s5 k n n hb0 hb20 hs20 hs20'
+      hs5 hb5 hlt hn
+    rw [hr]
+    exact ⟨r, rfl, hB r hd⟩
+
+/-- `scalesOf` gives `bigPathV` what `dtoaBig2_ok` asks: nonnegative shifts, `s2 <= 1200`,
+and `b / S < 10` when `b * 2 ** be < 10 ** (k + 1)`. -/
+theorem scales_ok (bbits : Nat) (be i1 k : Int) (b : Nat) (hi : i1 = be + bbits - 1)
+    (hbe : -1074 ≤ be) (hk0 : -324 ≤ k) (hk1 : k ≤ 1000) (hk2 : 1 ≤ k → -52 ≤ be)
+    (hx : (b : Rat) * pw be < (10 : Rat) ^ (k + 1)) :
+    0 ≤ (scalesOf bbits i1 k).1 ∧ 0 ≤ (scalesOf bbits i1 k).2.1 ∧ (scalesOf bbits i1 k).2.1 ≤ 1200 ∧
+    (scalesOf bbits i1 k).2.2.2 ≤ 1000 ∧ (scalesOf bbits i1 k).2.2.1 < 1024 ∧
+    ((b * 5 ^ (scalesOf bbits i1 k).2.2.1 : Nat) : Rat) * pw ((scalesOf bbits i1 k).1 - (scalesOf bbits i1 k).2.1) <
+      10 * ((5 ^ (scalesOf bbits i1 k).2.2.2 : Nat) : Rat) := by
+  have hj : (bbits : Int) - i1 - 1 = -be := by omega
+  unfold scalesOf
+  simp only [hj]
+  have hA : ∀ AB : Int × Int, (if 0 ≤ -be then (0, -be) else (- -be, 0)) = AB →
+      0 ≤ AB.1 ∧ 0 ≤ AB.2 ∧ AB.1 - AB.2 = be ∧ AB.2 ≤ 1074 ∧ (-52 ≤ be → AB.2 ≤ 52) := by
+    intro AB h; subst h; split <;> simp <;> omega
+  obtain ⟨a1, a2, a3, a4, a5⟩ := hA _ rfl
+  generalize (if 0 ≤ -be then (0, -be) else (- -be, 0)) = AB at a1 a2 a3 a4 a5
+  obtain ⟨b2a, s2a⟩ := AB
+  simp only at a1 a2 a3 a4 a5 ⊢
+  have h10 : (10 : Rat) ≠ 0 := by decide
+  by_cases hk : 0 ≤ k
+  · simp only [hk, ↓reduceIte, Nat.pow_zero, Nat.mul_one]
+    obtain ⟨m, rfl⟩ := Int.eq_ofNat_of_zero_le hk
+    simp only [Int.toNat_natCast]
+    refine ⟨a1, by omega, ?_, by omega, by omega, ?_⟩
+    · by_cases h1 : 1 ≤ (m : Int)
+      · have := a5 (hk2 h1); omega
+      · omega
+    · rw [show b2a - (s2a + (m : Int)) = be + -(m : Int) by omega, pw_add, ← Rat.mul_assoc]
+      rw [show (m : Int) + 1 = ((m + 1 : Nat) : Int) by omega, Dk.z10_nat] at hx
+      have e10 : ((10 ^ (m + 1) : Nat) : Rat) = 10 * ((5 ^ m : Nat) : Rat) * ((2 ^ m : Nat) : Rat) := by
+        rw [Nat.pow_succ, show (10 : Nat) = 5 * 2 from rfl, Nat.mul_pow]; push_cast; grind
+      rw [e10] at hx
+      have := Rat.mul_lt_mul_of_pos_right hx (pw_pos (-(m : Int)))
+      rw [Rat.mul_assoc (10 * _), ← pw_natCast, ← pw_add, show (m : Int) + -(m : Int) = 0 by omega,
+        pw_zero, Rat.mul_one] at this
+      exact this
+  · simp only [hk, ↓reduceIte, Nat.pow_zero]
+    obtain ⟨m, hm⟩ : ∃ m : Nat, k = -(m : Int) := ⟨(-k).toNat, by omega⟩
+    subst hm
+    simp only [Int.neg_neg, Int.toNat_natCast]
+    refine ⟨by omega, a2, by omega, by omega, by omega, ?_⟩
+    rw [show b2a - -(m : Int) - s2a = be + (m : Int) by omega, pw_add]
+    have e : (10 : Rat) ^ (-(m : Int) + 1) * (10 : Rat) ^ ((m : Nat) : Int) = 10 := by
+      rw [← Rat.zpow_add h10, show -(m : Int) + 1 + (m : Int) = 1 by omega]; simp
+    rw [Dk.z10_nat] at e
+    have e10 : ((10 ^ m : Nat) : Rat) = ((5 ^ m : Nat) : Rat) * ((2 ^ m : Nat) : Rat) := by
+      rw [show (10 : Nat) = 5 * 2 from rfl, Nat.mul_pow]; push_cast; rfl
+    have := Rat.mul_lt_mul_of_pos_right hx (show (0 : Rat) < ((10 ^ m : Nat) : Rat) by
+      have : 0 < 10 ^ m := Nat.pow_pos (by decide); exact_mod_cast this)
+    rw [e, e10, ← pw_natCast] at this
+    have e2 : ((b * 5 ^ m : Nat) : Rat) * (pw be * pw (m : Int)) =
+        (b : Rat) * pw be * (((5 ^ m : Nat) : Rat) * pw (m : Int)) := by push_cast; grind
+    rw [e2]; simpa using this
+
+/-- `d2b`'s `b` has at most 53 bits. -/
+theorem bbits_le {u : F64} (uf : u.isFinite = true) (us : u.sign = false) (hz : u.isZero = false) :
+    (d2b u).2.2 ≤ 53 := by
+  obtain ⟨-, hDv, -⟩ := d2bSpec_proven u uf
+  obtain ⟨hD1, -, hD3, -⟩ := hDv hz
+  have hbe := Dt.be_ge uf us hz
+  have hx0 : 0 ≤ u.toRat := by rw [toRat_of_finite uf, us]; exact mantVal_nonneg u
+  rw [abs_of_nonneg hx0, toRat_of_finite uf, us] at hD1
+  simp only [Bool.false_eq_true, ↓reduceIte] at hD1
+  generalize d2b u = D at hD1 hD3 hbe ⊢
+  obtain ⟨b, be, bb⟩ := D
+  simp only at hD1 hD3 hbe ⊢
+  have h5 := Dk.pw_move hD1.symm
+  obtain ⟨t, ht⟩ := Int.eq_ofNat_of_zero_le (show 0 ≤ be - u.lsbExp by omega)
+  rw [ht, pw_natCast] at h5
+  have h6 : u.mant = b.val * 2 ^ t := by exact_mod_cast h5
+  have hm : u.mant < 2 ^ 53 := by
+    have := frac_lt u; unfold F64.mant; split <;> omega
+  have hb : b.val ≤ u.mant := by rw [h6]; exact Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)
+  have : 2 ^ (bb - 1) < 2 ^ 53 := by omega
+  have := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).1 this
+  omega
+
+open Dk Dt in
+/-- `_Py_dg_dtoa` in mode 2 for every finite `x`, with the three ways the digits come back
+kept apart: the floating-point quick path (dtoa.c:2401-2497), the small-integer loop
+(:2501-2541) and the bignum path (:2543-2787). Whatever property `P` of the reversed digits
+and `k` each path gives, the call returns and has it; the bignum path always gives `DigOK`. -/
+theorem dtoa2_top (x : F64) (nd : Int) (hx : x.isFinite = true) (P : Int → List Nat × Int → Prop)
+    (h0 : ∀ m, 1 ≤ m → P m ([48], 0))
+    (hQ : ∀ (k : Int) (kc : Bool) (ilim : Int) (r : List Nat × Int), x.abs.isZero = false →
+      kOf x.abs (tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2).1
+        (tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2).2.1 = (k, kc) →
+      1 ≤ ilim → ilim ≤ 14 → dtoaQuick x.abs k ilim ilim ilim kc = some r → P ilim r)
+    (hS : ∀ (k : Int) (kc : Bool) (ilim : Int), x.abs.isZero = false →
+      kOf x.abs (tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2).1
+        (tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2).2.1 = (k, kc) →
+      0 ≤ (d2b x.abs).2.1 → k ≤ 14 → 1 ≤ ilim →
+      P ilim (smallIntDigits (tens k.toNat) ilim 40 1 x.abs [] k))
+    (hB : ∀ ilim (r : List Nat × Int), 1 ≤ ilim → DigOK ilim r.1 → P ilim r) :
+    ∃ (out : DtoaOut) (r : List Nat × Int), _Py_dg_dtoa x 2 nd = some out ∧
+      out.digits = r.1.reverse ∧ out.decpt = r.2 + 1 ∧ P (if nd ≤ 0 then 1 else nd) r := by
+  obtain ⟨us, uf, uv⟩ := abs_facts hx
+  have hexp : (word0 x.abs &&& Exp_mask == Exp_mask) = false := by
+    rw [exp_word us]; have := (isFinite_eq _).1 uf; simp [Exp_mask]; omega
+  have hn : 1 ≤ (if nd ≤ 0 then 1 else nd) := by split <;> omega
+
+  rw [dtoa_eqV]
+  unfold dtoaV
+  simp only [sign_word, clear_sign, hexp, Bool.false_eq_true, ↓reduceIte]
+  by_cases hz : x.abs.isZero = true
+  · rw [if_pos hz]; exact ⟨_, ([48], 0), rfl, rfl, rfl, h0 _ hn⟩
+  rw [if_neg hz]
+  have hz' : x.abs.isZero = false := by simpa using hz
+  obtain ⟨tf, t1, t2, ti, ti0, ti1⟩ := trip_facts us uf hz'
+  have hK := k_ns uf us hz'
+  have hlow := pw_le_toRat uf us hz'
+  obtain ⟨hDn, hDv, -⟩ := d2bSpec_proven x.abs uf
+  obtain ⟨hD1, -, hD3, hD4⟩ := hDv hz'
+  have hbe := be_ge uf us hz'
+  have hQ' := fun k kc ilim r => hQ k kc ilim r hz'
+  have hS' := fun k kc ilim => hS k kc ilim hz'
+  clear hQ hS
+  generalize hT : tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2 = T at tf t1 t2 ti ti0 ti1 hK hQ' hS' ⊢
+  obtain ⟨d2', i1, denorm⟩ := T
+  simp only at tf t1 t2 ti ti0 ti1 hK hQ' hS' ⊢
+  obtain ⟨ku1, ku2⟩ := k_up x.abs tf t1 t2 ti0 ti1
+  generalize hKK : kOf x.abs d2' i1 = KK at hK hQ' hS' ku1 ku2 ⊢
+  obtain ⟨k, kc⟩ := KK
+  simp only at hK hQ' hS' ku1 ku2 ⊢
+  have hL : limitsOf 2 nd k = (if nd ≤ 0 then 1 else nd, if nd ≤ 0 then 1 else nd, if nd ≤ 0 then 1 else nd) := by
+    simp [limitsOf]
+  rw [hL]
+  simp only
+  generalize (if nd ≤ 0 then 1 else nd) = n at hn ⊢
+  generalize hDD : d2b x.abs = D at hDn hD1 hD3 hD4 hbe ti hS' ⊢
+  obtain ⟨b, be, bbits⟩ := D
+  simp only at hDn hD1 hD3 hD4 hbe ti hS' ⊢
+  have hbb : bbits ≤ 53 := by have := bbits_le uf us hz'; rw [hDD] at this; exact this
+  have hk0 : -324 ≤ k := by
+    apply Int.not_lt.1; intro hc
+    have a1 := Dk.ten_le (show k + 1 ≤ -324 by omega)
+    have a2 : (10 : Rat) ^ (-324 : Int) < pw (-1074) := by decide +kernel
+    grind
+  have hk2 : 1 ≤ k → -52 ≤ be := by
+    intro h; have := mt ku2 (by omega); omega
+  have hx0 : 0 ≤ x.abs.toRat := by rw [toRat_of_finite uf, us]; exact mantVal_nonneg x.abs
+  rw [abs_of_nonneg hx0] at hD1
+  have hx : (b.val : Rat) * pw be < (10 : Rat) ^ (k + 1) := by rw [hD1]; exact hK
+  have hbe' : -1074 ≤ be := by have : -1074 ≤ x.abs.lsbExp := by unfold F64.lsbExp; omega
+                               omega
+  obtain ⟨s1, s2, s3, s4, s5, s6⟩ := scales_ok bbits be i1 k b.val ti hbe' hk0 ku1 hk2 hx
+  obtain ⟨r0, hr0, hp0⟩ := bigPathV_ok x.abs b be bbits denorm kc (scalesOf bbits i1 k).1
+    (scalesOf bbits i1 k).2.1 (scalesOf bbits i1 k).2.2.1 (scalesOf bbits i1 k).2.2.2 k n x.sign P hn
+    (fun h1 h2 => hS' k kc n rfl h1 h2 hn) (fun r hr => hB n r hn hr) hDn s1 s2 s3 s4 s5 s6
+  split
+  · rename_i hq
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hq
+    split
+    · rename_i r hr
+      exact ⟨_, r, rfl, rfl, rfl, hQ' k kc n r rfl hn (by unfold Quick_max at hq; omega) hr⟩
+    · exact ⟨_, r0, hr0, rfl, rfl, hp0⟩
+  · exact ⟨_, r0, hr0, rfl, rfl, hp0⟩
+
+/-- `_Py_dg_dtoa` in mode 2 returns for every finite `x` and every `ndigits` (the model never
+runs out of fuel): the quick path falls back to the bignum path when it fails, the
+small-integer loop has no failure exit, and the bignum loop returns because the `k` estimate is
+never too small (`dtoa_k_never_small`), for negative `k` and subnormals too. -/
+theorem dtoa_mode2_some (x : F64) (nd : Int) (hx : x.isFinite = true) :
+    (_Py_dg_dtoa x 2 nd).isSome = true := by
+  obtain ⟨out, r, h, -⟩ := dtoa2_top x nd hx (fun _ _ => True) (fun _ _ => trivial)
+    (fun _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ => trivial)
+  rw [h]; rfl
+
 end D2
 
 end PyLean.Binary64
