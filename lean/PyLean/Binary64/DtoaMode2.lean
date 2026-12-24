@@ -602,6 +602,211 @@ theorem dtoa_mode2_some (x : F64) (nd : Int) (hx : x.isFinite = true) :
     (fun _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ => trivial)
   rw [h]; rfl
 
+theorem le_div' {a b c : Rat} (hc : 0 < c) : a ≤ b / c ↔ a * c ≤ b := by
+  constructor
+  · intro h; exact Rat.not_lt.1 fun h2 => Rat.not_le.2 ((Rat.div_lt_iff hc).2 h2) h
+  · intro h; exact Rat.not_lt.1 fun h2 => Rat.not_le.2 ((Rat.div_lt_iff hc).1 h2) h
+
+theorem div_le' {a b c : Rat} (hc : 0 < c) : b / c ≤ a ↔ b ≤ a * c := by
+  constructor
+  · intro h; exact Rat.not_lt.1 fun h2 => Rat.not_le.2 ((Rat.lt_div_iff hc).2 h2) h
+  · intro h; exact Rat.not_lt.1 fun h2 => Rat.not_le.2 ((Rat.lt_div_iff hc).1 h2) h
+
+theorem smallInt_step {u ds : F64} {U D : Nat} (hu : HasVal u (U : Rat)) (hd : HasVal ds (D : Rat))
+    (hD1 : 1 ≤ D) (hD48 : D < 2 ^ 48) (hU : U < 10 * D) :
+    (F64.div u ds).truncInt = ((U / D : Nat) : Int) := by
+  obtain ⟨hfu, hu'⟩ := hu
+  obtain ⟨hfd, hd'⟩ := hd
+  have hz : ds.isZero = false := by rw [isZero_of_hasVal ⟨hfd, hd'⟩]; simp; omega
+  rw [div_of_finite hfu hfd hz, hu', hd']
+  have hL : U / D < 10 := (Nat.div_lt_iff_lt_mul (by omega)).2 (by omega)
+  have hm1 : U / D * D ≤ U := Nat.div_mul_le_self U D
+  have hm2 : U < (U / D + 1) * D := by
+    have := Nat.lt_div_mul_add (a := U) (b := D) (by omega); rw [Nat.add_mul, Nat.one_mul]; omega
+  generalize U / D = L at hL hm1 hm2 ⊢
+  have hDp : (0 : Rat) < (D : Rat) := by exact_mod_cast (show 0 < D by omega)
+  have hlo : (L : Rat) ≤ (U : Rat) / (D : Rat) := by
+    rw [le_div' hDp]; exact_mod_cast hm1
+  have hhi : (U : Rat) / (D : Rat) ≤ (((2 ^ 48 * (L + 1) - 1 : Nat) : Rat)) * pw (-48) := by
+    rw [div_le' hDp]
+    have p48 : pw (-48) = 1 / 281474976710656 := by decide +kernel
+    rw [p48]
+    have h1 : U + 1 ≤ (L + 1) * D := hm2
+    have h2 : ((2 ^ 48 * (L + 1) - 1 : Nat) : Rat) = 281474976710656 * ((L : Rat) + 1) - 1 := by
+      have e : 2 ^ 48 * (L + 1) - 1 + 1 = 281474976710656 * (L + 1) := by omega
+      have e' : (((2 ^ 48 * (L + 1) - 1 : Nat) : Rat)) + 1 = 281474976710656 * ((L : Rat) + 1) := by
+        exact_mod_cast e
+      grind
+    have h3 : ((U : Rat) + 1) ≤ ((L : Rat) + 1) * (D : Rat) := by exact_mod_cast h1
+    have h4 : (281474976710656 : Rat) ≥ (D : Rat) := by
+      have : D ≤ 281474976710656 := by omega
+      exact_mod_cast this
+    rw [h2]
+    grind
+  have r1 : Rep binary64 ((L : Rat)) := by
+    have := Dk.rep_dy L 0 (by omega) (by decide); rwa [pw_zero, Rat.mul_one] at this
+  have r2 := Dk.rep_dy (2 ^ 48 * (L + 1) - 1) (-48) (by omega) (by decide)
+  obtain ⟨f, a, b⟩ := Dk.rnd_bound (u.sign != ds.sign) r1 r2 hlo hhi
+    (Dk.lim_of_le (B := 10) (by grind) (by
+      rw [div_le' hDp]; have : U ≤ 10 * D := by omega
+      have : (U : Rat) ≤ 10 * (D : Rat) := by exact_mod_cast this
+      grind) (by decide))
+  rw [truncInt_of_nonneg (hasVal_self f) (Rat.le_trans (by exact_mod_cast Nat.zero_le L) a)]
+  apply Dk.flr_eq_of
+  · push_cast; exact a
+  · have p48 : pw (-48) = 1 / 281474976710656 := by decide +kernel
+    have h2 : ((2 ^ 48 * (L + 1) - 1 : Nat) : Rat) = 281474976710656 * ((L : Rat) + 1) - 1 := by
+      have e : 2 ^ 48 * (L + 1) - 1 + 1 = 281474976710656 * (L + 1) := by omega
+      have e' : (((2 ^ 48 * (L + 1) - 1 : Nat) : Rat)) + 1 = 281474976710656 * ((L : Rat) + 1) := by
+        exact_mod_cast e
+      grind
+    rw [p48, h2] at b
+    push_cast
+    grind
+
+theorem nat_hasVal_ofInt (n : Nat) (h : n < 2 ^ 53) : HasVal (F64.ofInt (n : Int)) (n : Rat) := by
+  obtain ⟨a, b⟩ := ofInt_hasVal (n := (n : Int)) (by simpa using h)
+  exact ⟨a, by rw [b]; exact Rat.intCast_natCast n⟩
+
+theorem smallInt_ok {ds : F64} {D : Nat} (hd : HasVal ds (D : Rat)) (hD1 : 1 ≤ D) (hD48 : D < 2 ^ 48)
+    (ilim : Int) : ∀ (fuel i : Nat) (u : F64) (s : List Nat) (k : Int) (U : Nat),
+    HasVal u (U : Rat) → U < 10 * D → (∀ c ∈ s, isDigit c = true) → s.length + 1 = i →
+    (i : Int) ≤ ilim → DigOK ilim (smallIntDigits ds ilim fuel i u s k).1 := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro i u s k U _ _ hs hi hil
+    simp only [smallIntDigits]
+    exact ⟨hs, by omega⟩
+  | succ f ih =>
+    intro i u s k U hu hU hs hi hil
+    simp only [smallIntDigits]
+    rw [smallInt_step hu hd hD1 hD48 hU]
+    have hL : U / D < 10 := (Nat.div_lt_iff_lt_mul (by omega)).2 (by omega)
+    have hm1 : U / D * D ≤ U := Nat.div_mul_le_self U D
+    have hm2 : U - U / D * D < D := by
+      have := Nat.lt_div_mul_add (a := U) (b := D) (by omega); omega
+    generalize U / D = L at hL hm1 hm2 ⊢
+    have hLD : HasVal (F64.mul (F64.ofInt (L : Int)) ds) ((L : Rat) * (D : Rat)) :=
+      mul_hasVal (nat_hasVal_ofInt L (by omega)) hd (N := L * D) (e := 0) (by omega) (by decide)
+        (by decide) (by rw [pw_zero, Rat.mul_one]; push_cast; rfl)
+    have h1 : HasVal (F64.sub u (F64.mul (F64.ofInt (L : Int)) ds)) ((U : Rat) - (L : Rat) * (D : Rat)) :=
+      sub_hasVal hu hLD (N := U - L * D) (e := 0) (by omega) (by decide) (by decide) (by
+        rw [pw_zero, Rat.mul_one]
+        have : U - L * D + L * D = U := by omega
+        have : ((U - L * D : Nat) : Rat) + (L : Rat) * (D : Rat) = (U : Rat) := by exact_mod_cast this
+        grind)
+    have e1 : (U : Rat) - (L : Rat) * (D : Rat) = ((U - L * D : Nat) : Rat) := by
+      have : U - L * D + L * D = U := by omega
+      have : ((U - L * D : Nat) : Rat) + (L : Rat) * (D : Rat) = (U : Rat) := by exact_mod_cast this
+      grind
+    rw [e1] at h1
+    have hs' : ∀ c ∈ (48 + (L : Int).toNat) :: s, isDigit c = true := by
+      intro c hc
+      simp only [List.mem_cons] at hc
+      rcases hc with hc | hc
+      · subst hc; simp [isDigit]; omega
+      · exact hs c hc
+    rw [isZero_of_hasVal h1]
+    split
+    · exact ⟨hs', by simp; omega⟩
+    split
+    · split
+      · obtain ⟨a, b⟩ := bumpUp_ok ((48 + (L : Int).toNat) :: s) k (by simp) hs'
+        exact ⟨a, by simp at b ⊢; omega⟩
+      · obtain ⟨a, b⟩ := strip_ok ((48 + (L : Int).toNat) :: s) hs'
+        exact ⟨a, by simp [stripTrailingZeros] at a b ⊢; omega⟩
+    · rename_i hne
+      apply ih (i + 1) _ _ k (10 * (U - L * D)) _ (by omega) hs' (by simp; omega)
+        (by simp at hne; omega)
+      have := mul_hasVal h1 (nat_hasVal_ofInt 10 (by decide)) (N := 10 * (U - L * D)) (e := 0)
+        (by omega) (by decide) (by decide) (by rw [pw_zero, Rat.mul_one]; push_cast; grind)
+      obtain ⟨t1, t2⟩ := this
+      exact ⟨t1, by
+        have t2' : ((u.sub ((ofInt (L : Int)).mul ds)).mul (ofInt 10)).toRat = ((U - L * D : Nat) : Rat) * ((10 : Nat) : Rat) := t2
+        rw [t2']; push_cast; grind⟩
+
+open Dk in
+/-- For `u >= 1` the `k` of dtoa.c:2322-2330 is nonnegative. -/
+theorem k_nonneg {u : F64} (uf : u.isFinite = true) (h1 : 1 ≤ u.toRat) {d : F64} (hd : d.isFinite = true)
+    (hd1 : 1 ≤ d.toRat) (hd2 : d.toRat < 2) {i : Int} (hi0 : 0 ≤ i) (hi1 : i ≤ 1100) :
+    0 ≤ (kOf u d i).1 := by
+  obtain ⟨f, l, u'⟩ := ds_range hd hd1 hd2 (by omega) hi1
+  obtain ⟨-, hn, -⟩ := ds_near hd hd1 hd2 (i := i) (by omega) hi1
+  have hk1 := k1_floor f l u'
+  have hiR : (0 : Rat) ≤ (i : Rat) := by
+    have := Rat.intCast_le_intCast.2 hi0; push_cast at this; exact this
+  have hpos : 0 ≤ (dsF d i).toRat := by unfold dsE q1 q2 q3 at hn; grind
+  have hf0 : 0 ≤ (dsF d i).toRat.floor := Rat.le_floor_iff.2 (by push_cast; exact hpos)
+  unfold kOf
+  simp only
+  rw [hk1]
+  generalize (dsF d i).toRat.floor = K at hf0
+  split
+  · split
+    · rename_i hc hl
+      by_cases e : K = 0
+      · subst e
+        exfalso
+        have h10 : (tens (0 : Int).toNat).isFinite = true ∧ (tens (0 : Int).toNat).toRat = 1 := by
+          unfold tens; decide +kernel
+        rw [lt_of_finite uf h10.1, h10.2] at hl
+        simp at hl
+        exact absurd h1 (Rat.not_le.2 hl)
+      · simp only; omega
+    · simp only; omega
+  · simp only; omega
+
+/-- The small-integer loop of dtoa.c:2501-2541 in mode 2 (`ilim >= 1`, `x` an integer below
+`10 ** 15`): every quotient `u / ds` is truncated to the exact digit, because `u` and `ds` are
+integers below `2 ** 53` and `u / ds` is at least `10 ** -14` away from the next integer, so
+every character is a digit and there are at most `ilim` of them. -/
+theorem small_ok (x : F64) (hx : x.isFinite = true) : ∀ (k : Int) (kc : Bool) (ilim : Int),
+    x.abs.isZero = false →
+    kOf x.abs (tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2).1
+      (tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2).2.1 = (k, kc) →
+    0 ≤ (d2b x.abs).2.1 → k ≤ 14 → 1 ≤ ilim →
+    DigOK ilim (smallIntDigits (tens k.toNat) ilim 40 1 x.abs [] k).1 := by
+  intro k kc ilim hz hKK hbe hk14 hil
+  obtain ⟨us, uf, uv⟩ := Dk.abs_facts hx
+  have hK := k_ns uf us hz
+  obtain ⟨tf, t1, t2, ti, ti0, ti1⟩ := trip_facts us uf hz
+  obtain ⟨hDn, hDv, -⟩ := d2bSpec_proven x.abs uf
+  obtain ⟨hD1, -, hD3, hD4⟩ := hDv hz
+  have hx0 : 0 ≤ x.abs.toRat := by rw [toRat_of_finite uf, us]; exact mantVal_nonneg x.abs
+  rw [abs_of_nonneg hx0] at hD1
+  generalize hT : tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2 = T at tf t1 t2 ti ti0 ti1 hK hKK
+  obtain ⟨d2', i1, dn⟩ := T
+  simp only at tf t1 t2 ti ti0 ti1 hK hKK
+  generalize hDD : d2b x.abs = D at hD1 hD3 hD4 ti hbe hT
+  obtain ⟨b, be, bbits⟩ := D
+  simp only at hD1 hD3 hD4 ti hbe
+  have hbb : 1 ≤ bbits := by
+    rcases Nat.eq_zero_or_pos bbits with h | h
+    · subst h; simp at hD4; omega
+    · exact h
+  have hb1 : 1 ≤ b.val := Nat.le_trans (Nat.one_le_two_pow) hD3
+  obtain ⟨E, rfl⟩ := Int.eq_ofNat_of_zero_le hbe
+  have hU : x.abs.toRat = ((b.val * 2 ^ E : Nat) : Rat) := by
+    rw [← hD1, pw_natCast]; push_cast; rfl
+  have h1 : 1 ≤ x.abs.toRat := by
+    rw [hU]; have : 1 ≤ b.val * 2 ^ E := Nat.le_trans hb1 (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
+    exact_mod_cast this
+  have hk0 := k_nonneg uf h1 tf t1 t2 (by omega) ti1
+  rw [hKK] at hk0 hK
+  simp only at hk0 hK
+  obtain ⟨m, rfl⟩ := Int.eq_ofNat_of_zero_le hk0
+  simp only [Int.toNat_natCast]
+  obtain ⟨tf', tv'⟩ := tens_exact m (by omega)
+  have hD48 : 10 ^ m < 2 ^ 48 := by
+    have : 10 ^ m ≤ 10 ^ 14 := Nat.pow_le_pow_right (by decide) (by omega)
+    omega
+  apply smallInt_ok (D := 10 ^ m) ⟨tf', tv'⟩ (Nat.one_le_pow _ _ (by decide)) hD48 ilim 40 1 x.abs [] m
+    (b.val * 2 ^ E) ⟨uf, hU⟩ _ (by simp) rfl (by simpa using hil)
+  rw [hU, show (m : Int) + 1 = ((m + 1 : Nat) : Int) by omega, Dk.z10_nat] at hK
+  have := Rat.natCast_lt_natCast.1 hK
+  rw [Nat.pow_succ] at this; omega
+
 end D2
 
 end PyLean.Binary64
