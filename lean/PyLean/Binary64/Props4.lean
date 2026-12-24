@@ -10,15 +10,13 @@ open F64
 
 /-! ## Precision near `INT_MAX` -/
 
-/-- Rounding a float of magnitude at least one to `ndigits ≥ 0` places keeps its integer
-part, so the decimal point of the result is to the right of the first digit. Refuted on
-3.14.7 by `format(123.456, '.2147483647f')`, where `ndigits + k + 1` wrapped; open: it speaks
-only of results the model returns (`DtoaKeeps.lean` proves that much), and termination is
-missing. -/
+/-- Rounding a float of magnitude at least one to `ndigits ≥ 0` places returns, and keeps
+its integer part, so the decimal point of the result is to the right of the first digit.
+Refuted on 3.14.7 by `format(123.456, '.2147483647f')`, where `ndigits + k + 1` wrapped. -/
 def DtoaFixedKeepsIntegerPart : Prop :=
   ∀ (x : F64) (ndigits : Int), x.isFinite = true → 1 ≤ Rat.abs x.toRat →
     0 ≤ ndigits → ndigits ≤ 2147483647 →
-    ((_Py_dg_dtoa x 3 ndigits).map (·.decpt)).all (1 ≤ ·) = true
+    ∃ out, _Py_dg_dtoa x 3 ndigits = some out ∧ 1 ≤ out.decpt
 
 /-- What 3.15's clamp gives: in mode 3, for every `ndigits` that fits an `int` and every
 `k` a finite double can have (`-330 < k < 330`, the comment at dtoa.c:2380), `ndigits`

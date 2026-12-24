@@ -2027,7 +2027,7 @@ float-pack8-roundtrip	proven	Objects/floatobject.c	PyFloat_Pack8,PyFloat_Unpack8
 float-pack2-roundtrip	proven	Objects/floatobject.c	PyFloat_Pack2,PyFloat_Unpack2
 float-pack2-exact	proven	Objects/floatobject.c	PyFloat_Pack2
 float-unpack2-exact	proven	Objects/floatobject.c	PyFloat_Unpack2
-dtoa-fixed-keeps-integer-part	open	Python/dtoa.c	_Py_dg_dtoa
+dtoa-fixed-keeps-integer-part	proven	Python/dtoa.c	_Py_dg_dtoa
 dtoa-mode3-no-wrap	proven	Python/dtoa.c	_Py_dg_dtoa
 pystrtod-e-format-digit-count	open	Python/pystrtod.c	PyOS_double_to_string,format_float_short
 pystrtod-precision-guard	proven	Python/pystrtod.c	PyOS_double_to_string

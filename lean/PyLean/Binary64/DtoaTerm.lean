@@ -779,4 +779,13 @@ theorem dtoa_mode3_some (x : F64) (nd : Int) (hx : x.isFinite = true) (h1 : 1 �
     repeat' split
     all_goals simp
 
+/-- In mode 3, for `|x| >= 1` and every `int` `ndigits >= 0`, `_Py_dg_dtoa` returns, and its
+decimal point is to the right of the first digit. -/
+theorem dtoaFixedKeepsIntegerPart_proven : DtoaFixedKeepsIntegerPart := by
+  intro x nd hx h1 hn0 hn1
+  have hs := dtoa_mode3_some x nd hx h1
+  cases h : _Py_dg_dtoa x 3 nd with
+  | none => rw [h] at hs; simp at hs
+  | some out => exact ⟨out, rfl, fixedKeeps_core x nd hx h1 hn0 hn1 out h⟩
+
 end PyLean.Binary64
