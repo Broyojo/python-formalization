@@ -260,6 +260,7 @@ def typeOf : Val → RM Val
     | .listIter .. => pure (.cls "list_iterator")
     | .tupleIter .. => pure (.cls "tuple_iterator")
     | .rangeIter .. => pure (.cls "range_iterator")
+    | .longRangeIter .. => pure (.cls "longrange_iterator")
     | .strIter _ => pure (.cls "str_ascii_iterator")
     | .seqIter .. => pure (.cls "iterator")
     | .callIter .. => pure (.cls "callable_iterator")

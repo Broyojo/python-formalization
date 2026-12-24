@@ -752,6 +752,12 @@ def iterNextImpl (it : Val) : RM (Option Val) := do
         setObj a (.rangeIter (start + step) step (len - 1))
         pure (some (.int start))
       else pure none
+    -- `longrangeiter_next_lock_held`, `Objects/rangeobject.c:1162-1181`
+    | .longRangeIter start step len =>
+      if len > 0 then
+        setObj a (.longRangeIter (start + step) step (len - 1))
+        pure (some (.int start))
+      else pure none
     | .strIter rest =>
       match rest with
       | c :: r =>
@@ -847,7 +853,7 @@ def isIteratorImpl (v : Val) : RM Bool := do
   match v with
   | .ref a =>
     match ← getObj a with
-    | .listIter .. | .tupleIter .. | .rangeIter .. | .strIter .. | .seqIter .. | .callIter ..
+    | .listIter .. | .tupleIter .. | .rangeIter .. | .longRangeIter .. | .strIter .. | .seqIter .. | .callIter ..
     | .dictIter .. | .setIter .. | .enumerate .. | .zip .. | .map .. | .filter .. | .reversed .. =>
       pure true
     | .gen g => pure (g.kind == .gen)

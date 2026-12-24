@@ -289,6 +289,9 @@ inductive Obj where
   | listIter (seq : Option Addr) (index : Int)
   | tupleIter (seq : Option Addr) (index : Int)
   | rangeIter (start step len : Int)
+  /-- `longrangeiterobject` (`Objects/rangeobject.c`): the iterator `range_iter` makes when a field,
+  the length or the last value plus the step does not fit in a C `long`. -/
+  | longRangeIter (start step len : Int)
   /-- `strIter`: remaining characters. -/
   | strIter (rest : List Char)
   /-- The generic `iter(seq)` of `Objects/iterobject.c`. -/

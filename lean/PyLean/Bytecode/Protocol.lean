@@ -1111,6 +1111,18 @@ def delItemImpl (c k : Val) : RM Unit := do
         typeError s!"'{← tpName c}' object doesn't support item deletion"
   | _ => typeError s!"'{← tpName c}' object doesn't support item deletion"
 
+
+/-- `range_iter`, `Objects/rangeobject.c:1227-1279`: the `long` iterator (`fast_range_iter`) when
+start, stop and step convert with `PyLong_AsLong` (`:1238-1252`), the length is at most `LONG_MAX`
+(`:1253-1256`) and, for a non-empty range, `stop` leaves room for one more step (`:1257-1267`);
+otherwise `longrangeiterobject` (`:1270-1278`). `long` is 64 bits on the build. -/
+def rangeIterIsLong (start stop step len : Int) : Bool :=
+  let lmin : Int := -(2 ^ 63)
+  let lmax : Int := 2 ^ 63 - 1
+  !(lmin ≤ start && start ≤ lmax) || !(lmin ≤ stop && stop ≤ lmax) || !(lmin ≤ step && step ≤ lmax) ||
+    len > lmax ||
+    (len != 0 && (if step > 0 then stop > lmax - (step - 1) else stop < lmin + (-1 - step)))
+
 /-- `PyObject_GetIter`. -/
 def getIterImpl (v : Val) : RM Val := do
   let notIter : RM Val := do typeError s!"'{← tpName v}' object is not iterable"
@@ -1131,11 +1143,13 @@ def getIterImpl (v : Val) : RM Val := do
       | .dict dd => alloc (.dictIter d k 0 dd.entries.size)
       | _ => fault "dict view"
     | .set _ items => alloc (.setIter items 0)
-    | .range start _ step len => alloc (.rangeIter start step len)
+    | .range start stop step len =>
+      if rangeIterIsLong start stop step len then alloc (.longRangeIter start step len)
+      else alloc (.rangeIter start step len)
     | .gen g =>
       -- `PyCoro_Type` and `PyAsyncGen_Type` have no `tp_iter` (`Objects/genobject.c`)
       if g.kind == .gen then pure v else notIter
-    | .listIter .. | .tupleIter .. | .rangeIter .. | .strIter .. | .seqIter .. | .callIter ..
+    | .listIter .. | .tupleIter .. | .rangeIter .. | .longRangeIter .. | .strIter .. | .seqIter .. | .callIter ..
     | .dictIter .. | .setIter .. | .enumerate .. | .zip .. | .map .. | .filter .. | .reversed .. =>
       pure v
     | .inst i =>

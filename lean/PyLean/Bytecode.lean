@@ -41,6 +41,8 @@ import PyLean.Bytecode.SpecCevalMsgs
 import PyLean.Bytecode.SpecSliceTemplate
 import PyLean.Bytecode.SpecTier2
 import PyLean.Bytecode.SpecDictSet
+import PyLean.Bytecode.SpecIterTier2
+import PyLean.Bytecode.SpecTraceUops
 
 /-!
 The bytecode virtual machine: `Python/bytecodes.c`, `Python/ceval.c`, `Python/intrinsics.c`,
@@ -1290,6 +1292,112 @@ def entries : List Entry := GenObj.entries ++ [
     source := "Python/bytecodes.c:5620-5635, :5773-5799; Python/ceval.c:3402-3412"
     status := .proven, prop := ``CallExNonPyRules, thm := some ``callExNonPyRules_proven
     notes := "SMOKE: a warm c(*x) site is CALL_EX_NON_PY_GENERAL; c(*5) gives 'Value after * must be an iterable, not int'; a function and a bound method give their results. after warming with a callable instance, a function given It() (an iterable that prints when iterated) iterates it once through the exit. Wrong functions rejected: passing the iterable unconverted, popping on the conversion error, always exiting (fails the result clause). Scope: the model's functions all have vectorcall == _PyFunction_Vectorcall (PyFunction_SetVectorcall is C API only)." }
+  ,
+  -- Iteration uops and their tier-2 forms (SpecIterTier2.lean).
+  { id := "bytecode-get-iter-trad", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_GET_ITER_TRAD"]
+    statement := "For every object model, _GET_ITER_TRAD replaces the iterable by PyObject_GetIter's iterator with NULL above it, and when PyObject_GetIter raises propagates the exception with the iterable popped (ERROR_IF); on every live value the optimizer gives it (no _tp_iteritem, tp_iter not PyObject_SelfIter, so not a coroutine) it equals _GET_ITER for every oparg."
+    source := "Python/bytecodes.c:3776-3782; _PyEval_GetIter, Python/ceval.c:1131-1163; Python/optimizer_bytecodes.c:1427-1440"
+    status := .proven, prop := ``GetIterTradRules, thm := some ``getIterTradRules_proven
+    notes := "Tier 2 only: the pod's python3 3.15.2 is built without --enable-experimental-jit, so no trace is built and this uop cannot run there; the theorem ties it to the tier-1 behaviour the trace stands for, which the difftest covers. Wrong functions rejected: pushing a tagged 0 instead of NULL (the success clause), keeping the iterable on error (ERROR_NO_POP, the error clause), calling PyObject_GetIter on a coroutine in a plain generator's yield from without the TypeError (cannot arise: the optimizer requires tp_iter, and the equality with _GET_ITER is stated only off coroutines)." },
+  { id := "bytecode-for-iter-tier-two", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_FOR_ITER_TIER_TWO"]
+    statement := "For every object model and state, _FOR_ITER_TIER_TWO with the exit target the translator gives it (jump_target + 1, the code unit after END_FOR, for an instruction with at most one EXTENDED_ARG) equals _FOR_ITER: the same _PyForIter_VirtualIteratorNext call, the item pushed with the new index, an error kept on the stack (ERROR_NO_POP), and at the end tier 1 resumes exactly where JUMPBY(oparg + 1) goes with both slots kept."
+    source := "Python/bytecodes.c:3825-3836, :3810-3821; Python/optimizer.c:494-514, :994-1022"
+    status := .proven, prop := ``ForIterTierTwo, thm := some ``forIterTierTwo_proven
+    notes := "Tier 2 only: the pod's python3 3.15.2 is built without --enable-experimental-jit, so no trace is built and this uop cannot run there; the theorem ties it to the tier-1 behaviour the trace stands for, which the difftest covers. Wrong functions rejected: exiting to the FOR_ITER instruction (target = this, which would call tp_iternext a second time: next_instr differs), ERROR_IF instead of ERROR_NO_POP (pops the slots), exiting before pushing an item." },
+  { id := "bytecode-iter-next-inline", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_GUARD_TYPE_ITER", op "_ITER_NEXT_INLINE"]
+    statement := "For every object model, on a stack with NULL in the index slot: _ITER_NEXT_INLINE fn, with fn the iterator's tp_iternext and the exit target past END_FOR, equals FOR_ITER (item pushed, slot unchanged; StopIteration or a bare NULL ends the loop past END_FOR with both slots kept; any other exception propagates with them kept); _GUARD_TYPE_ITER T passes unchanged exactly when the iterator's type is T and otherwise exits with the state unchanged; and the pair is FOR_ITER either way."
+    source := "Python/bytecodes.c:3838-3861; _PyForIter_VirtualIteratorNext, Python/ceval.c:3709-3739; Python/optimizer_bytecodes.c:1456-1477"
+    status := .proven, prop := ``IterNextInlineRules, thm := some ``iterNextInlineRules_proven
+    notes := "Tier 2 only: the pod's python3 3.15.2 is built without --enable-experimental-jit, so no trace is built and this uop cannot run there; the theorem ties it to the tier-1 behaviour the trace stands for, which the difftest covers. Wrong functions rejected: propagating StopIteration instead of ending the loop, treating a bare NULL as an error, replacing the index slot by the item (the slot is untouched), a guard that also passes on another type (the T' != T clause)." },
+  { id := "bytecode-guard-nos-iter-virtual", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_GUARD_NOS_ITER_VIRTUAL"]
+    statement := "For every live value under the top, _GUARD_NOS_ITER_VIRTUAL exits with the stack unchanged exactly when that value's type has no _tp_iteritem (not an exact list, tuple, str or bytes; subclasses have none), and passes changing nothing otherwise."
+    source := "Python/bytecodes.c:3863-3866"
+    status := .proven, prop := ``GuardNosIterVirtual, thm := some ``guardNosIterVirtual_proven
+    notes := "No optimizer pass of 3.15.2 emits it (it appears only in the generated tables). Wrong functions rejected: the inverted test, testing tp_iter == PyObject_SelfIter (a list would exit), testing PyList_CheckExact (a str would exit)." },
+  { id := "bytecode-for-iter-virtual", pyFile := "Python/bytecodes.c"
+    pyFns := [op "FOR_ITER_VIRTUAL", op "_FOR_ITER_VIRTUAL", op "_FOR_ITER_VIRTUAL_TIER_TWO", op "_GUARD_TOS_NOT_NULL"]
+    statement := "For every object model: with a tagged index, FOR_ITER_VIRTUAL does not exit and gives what FOR_ITER gives (_tp_iteritem read afresh, item pushed with i + 1 tagged, or the jump past END_FOR at the end); with NULL in the slot _GUARD_TOS_NOT_NULL exits with the state unchanged and dispatch runs FOR_ITER; _FOR_ITER_VIRTUAL_TIER_TWO pushes the same item and index as FOR_ITER and at the end exits with the state unchanged to the instruction (its target, since it is not in is_for_iter_test), where FOR_ITER gives the same jump."
+    source := "Python/bytecodes.c:3868-3893, :3895-3911; _PyForIter_VirtualIteratorNext, Python/ceval.c:3709-3739; Python/optimizer.c:494-514, :994-1022"
+    status := .proven, prop := ``ForIterVirtualRules, thm := some ``forIterVirtualRules_proven
+    notes := "SMOKE (python3 3.15.2 and main): a warm for over 'xé' is GET_ITER_VIRTUAL + FOR_ITER_VIRTUAL and stays FOR_ITER_VIRTUAL after iter([1, 2]) and a generator went through the exit; results 'abc', b'ab', [] and '' as expected. Wrong functions rejected: always exiting (fails the tagged clause, which is not under withDeopt), keeping the old index, jumping by oparg instead of oparg + 1. The tier-2 exit target is the instruction although the comment at :3906 says past END_FOR; rereading the exhausted slot gives the same jump. The negative index of _tp_iteritem (ERROR_NO_POP) is unicode_iteritem's MemoryError, not modelled. _GUARD_TOS_NOT_NULL is also credited by bytecode-null-guards." },
+  { id := "bytecode-send-virtual", pyFile := "Python/bytecodes.c"
+    pyFns := [op "SEND_VIRTUAL", op "_SEND_VIRTUAL", op "_SEND_VIRTUAL_TIER_TWO", op "_GUARD_TOS_IS_NONE"]
+    statement := "For every object model, in a yield from over an exact list, tuple, str or bytes (tagged index): sending None, SEND_VIRTUAL does not exit and gives what SEND gives (the item read afresh replaces None with i + 1 tagged, or at the end the jump by oparg with None left as the value); sending anything else _GUARD_TOS_IS_NONE exits with the state unchanged and dispatch runs SEND; NULL in the slot exits the same way; _SEND_VIRTUAL_TIER_TWO pushes the same item and index as SEND and at the end exits to the SEND instruction with the state unchanged."
+    source := "Python/bytecodes.c:1747-1749, :1753-1799; _SEND, Python/bytecodes.c:1676-1720; Python/optimizer.c:494-505"
+    status := .proven, prop := ``SendVirtualRules, thm := some ``sendVirtualRules_proven
+    notes := "SMOKE (python3 3.15.2 and main): a warm r = yield from s site is SEND_VIRTUAL; yield from 'xy', b'z', [1, 2] end with r None; x.send(5) into a str gives AttributeError \"'str' object has no attribute 'send'\" through the exit, and the site stays SEND_VIRTUAL. Wrong functions rejected: ignoring a non-None value (would yield the next item instead of the AttributeError), pushing the item without the None popped, jumping by oparg + 1 (skips END_SEND)." },
+  { id := "bytecode-not-exhausted", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_GUARD_NOT_EXHAUSTED_LIST", op "_GUARD_NOT_EXHAUSTED_TUPLE", op "_GUARD_NOT_EXHAUSTED_RANGE", op "_ITER_NEXT_LIST_TIER_TWO"]
+    statement := "With the exit target the translator gives them (past END_FOR), _GUARD_NOT_EXHAUSTED_LIST, _TUPLE and _RANGE equal the _ITER_JUMP_LIST, _TUPLE and _RANGE they replace on every state (pass unchanged inside the sequence, resume past END_FOR at the end with both slots kept); _ITER_NEXT_LIST_TIER_TWO on a list with a tagged index inside it pushes the item and tags the next index; and the trace's guard + next is FOR_ITER_LIST's jump + next on every state."
+    source := "Python/bytecodes.c:3955-3962, :3987-4004, :4031-4036, :4075-4080; Python/optimizer.c:494-514, :994-1022"
+    status := .proven, prop := ``NotExhaustedRules, thm := some ``notExhaustedRules_proven
+    notes := "Tier 2 only: the pod's python3 3.15.2 is built without --enable-experimental-jit, so no trace is built and this uop cannot run there; the theorem ties it to the tier-1 behaviour the trace stands for, which the difftest covers. Wrong functions rejected: exiting to the instruction (next_instr differs), testing index > size (would read past the end at index = size), a range guard on len < 0 (would yield at len = 0). Tier 1 also writes TagInt(-1) into the slot before jumping; POP_ITER discards it unread." },
+  { id := "bytecode-for-iter-gen-recursion", pyFile := "Python/bytecodes.c"
+    pyFns := [op "FOR_ITER_GEN", op "_FOR_ITER_GEN_FRAME"]
+    statement := "FOR_ITER_GEN steps as the generic FOR_ITER wherever the generic path's tp_iternext on a generator enforces the recursion limit (gen_iternext enters the frame through start_frame's _Py_EnterRecursivePy). It does not: _FOR_ITER_GEN_FRAME pushes None onto the generator's frame and marks it executing, and _PUSH_FRAME enters it with no _CHECK_RECURSION_REMAINING, so a resume the generic form stops with RecursionError proceeds."
+    source := "invariant: specialized opcode refines its generic form; Python/bytecodes.c:4103-4123, :4628-4642, :6579-6583"
+    status := .refuted, prop := ``ForIterGenAgrees, thm := some ``forIterGenAgrees_refuted
+    bug := some "bytecode-push-frame-gen-recursion"
+    notes := "The reproducer's FOR_ITER half (a chain of for-loop generators deeper than the limit: generic RecursionError, specialized 1) runs these two rows on python3 3.15.2 and main." },
+  -- Tier-2 guard and stack uops (SpecTraceUops.lean).
+  { id := "bytecode-tier2-branch-guards", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_GUARD_IS_TRUE_POP", op "_GUARD_IS_FALSE_POP", op "_GUARD_IS_NONE_POP", op "_GUARD_IS_NOT_NONE_POP"]
+    statement := "For each of POP_JUMP_IF_FALSE, _TRUE, _NONE, _NOT_NONE and each recorded outcome, the guard BRANCH_TO_GUARD[op][outcome] with the other successor as exit target, on a bool (the TRUE/FALSE forms) or any value (the None forms): when tier 1 goes the recorded way it pops the value and the trace goes on; otherwise it pops the value and exits, and tier 1 resumes at exactly the state POP_JUMP_IF_* leaves (value popped, next_instr at the jump target or past the NOT_TAKEN)."
+    source := "Python/bytecodes.c:6074-6084, :6108-6121, :3621-3654; Python/optimizer.c:516-526, :912-932; AT_END_EXIT_IF, Tools/cases_generator/tier2_generator.py:168-190"
+    status := .proven, prop := ``BranchGuardRules, thm := some ``branchGuardRules_proven
+    notes := "Tier 2 only: the pod's python3 3.15.2 is built without --enable-experimental-jit, so no trace is built and this uop cannot run there; the theorem ties it to the tier-1 behaviour the trace stands for, which the difftest covers. Wrong functions rejected: exiting before the pop (EXIT_IF: the flag would stay on the stack), the inverted test, swapping the table's columns (a guard that exits on the recorded outcome), exit target without the NOT_TAKEN skip (computed_next_instr_without_modifiers)." },
+  { id := "bytecode-tier2-bit-guards", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_GUARD_BIT_IS_SET_POP", op "_GUARD_BIT_IS_UNSET_POP"]
+    statement := "For every word layout of the build and every bit b in 4..7 in which the stack references of True and False differ, the guard the optimizer chooses (_SET_ when the bit is set in True, for _GUARD_IS_TRUE_POP; the other for _GUARD_IS_FALSE_POP) behaves as the guard it replaces on every bool flag, with the same exit target."
+    source := "Python/bytecodes.c:6086-6106; Python/optimizer_bytecodes.c:1961-1999; get_test_bit_for_bools, test_bit_set_in_true, Python/optimizer_analysis.c:515-541"
+    status := .proven, prop := ``BitGuardRules, thm := some ``bitGuardRules_proven
+    notes := "Tier 2 only: the pod's python3 3.15.2 is built without --enable-experimental-jit, so no trace is built and this uop cannot run there; the theorem ties it to the tier-1 behaviour the trace stands for, which the difftest covers. Wrong functions rejected: testing bits & oparg instead of bits & (1 << oparg), the SET/UNSET choice swapped, not popping the flag. Scope: only bool flags (POP_JUMP_IF_TRUE/FALSE assert PyStackRef_BoolCheck); the bits of another object are a fact of the allocator." },
+  { id := "bytecode-swap-fast", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_SWAP_FAST"]
+    statement := "On a frame whose localsplus has slot oparg, _SWAP_FAST stores the top into the local and leaves the local's old value (NULL when unbound) in its place; STORE_FAST is _SWAP_FAST + POP_TOP on every such stack."
+    source := "Python/bytecodes.c:323-330"
+    status := .proven, prop := ``SwapFastRules, thm := some ``swapFastRules_proven
+    notes := "Tier 1 through STORE_FAST, which the difftest runs everywhere. Wrong functions rejected: pushing the new value instead of the old one, not storing, reading the local after the store (would give the new value)." },
+  { id := "bytecode-rrot-3", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_RROT_3"]
+    statement := "_RROT_3 moves the top of three values to the bottom and the other two up one, changing nothing else; three rotations are the identity."
+    source := "Python/bytecodes.c:6196-6201"
+    status := .proven, prop := ``Rrot3Rules, thm := some ``rrot3Rules_proven
+    notes := "Tier 2 only, and no optimizer pass of 3.15.2 emits it. Wrong functions rejected: the left rotation (top = bottom), swapping only top and bottom (fails the exact result), the identity (fails the exact result)." },
+  { id := "bytecode-set-ip", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_SET_IP"]
+    statement := "_SET_IP sets frame->instr_ptr and changes nothing else; with the instruction's own address, which the translator gives it, it leaves instr_ptr where tier-1 dispatch puts it before the body (for every opcode but END_FOR, which does not save its position)."
+    source := "Python/bytecodes.c:6127-6129; Python/optimizer.c:907-909"
+    status := .proven, prop := ``SetIpRules, thm := some ``setIpRules_proven
+    notes := "Tier 2 only: the pod's python3 3.15.2 is built without --enable-experimental-jit, so no trace is built and this uop cannot run there; the theorem ties it to the tier-1 behaviour the trace stands for, which the difftest covers. Wrong functions rejected: setting instr_ptr to the next instruction (this + 1 + caches), leaving it unchanged, also moving next_instr." },
+  { id := "bytecode-check-stack-space-operand", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_CHECK_STACK_SPACE_OPERAND"]
+    statement := "_CHECK_STACK_SPACE_OPERAND never raises; it passes changing nothing when the data stack has room for the callee's frame and exits with the state unchanged otherwise; it is _CHECK_STACK_SPACE, which the optimizer replaces by it, on every state."
+    source := "Python/bytecodes.c:6131-6134, :4604-4609; Python/optimizer_bytecodes.c:1537-1544"
+    status := .proven, prop := ``CheckStackSpaceOperandRules, thm := some ``checkStackSpaceOperandRules_proven
+    notes := "Tier 2 only: the pod's python3 3.15.2 is built without --enable-experimental-jit, so no trace is built and this uop cannot run there; the theorem ties it to the tier-1 behaviour the trace stands for, which the difftest covers. Wrong functions rejected: raising RecursionError or MemoryError when there is no room, the inverted test, passing always. Whether the chunk has room is the stackSpace oracle, as for _CHECK_STACK_SPACE." },
+  { id := "bytecode-check-validity", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_CHECK_VALIDITY"]
+    statement := "_CHECK_VALIDITY passes changing nothing while the executor is valid; when it is not it exits with the state unchanged to the instruction, so dispatch runs the instruction in tier 1 and the rest of the trace never runs."
+    source := "Python/bytecodes.c:6184-6186; Python/optimizer.c:905"
+    status := .proven, prop := ``CheckValidityRules, thm := some ``checkValidityRules_proven
+    notes := "Tier 2 only: the pod's python3 3.15.2 is built without --enable-experimental-jit, so no trace is built and this uop cannot run there; the theorem ties it to the tier-1 behaviour the trace stands for, which the difftest covers. Wrong functions rejected: running the rest of an invalid trace, the inverted test, raising instead of exiting." },
+  { id := "bytecode-tier2-resume-check", pyFile := "Python/bytecodes.c"
+    pyFns := [op "_TIER2_RESUME_CHECK", op "_HANDLE_PENDING_AND_DEOPT"]
+    statement := "_TIER2_RESUME_CHECK is _CHECK_PERIODIC on every state (nothing pending: pass unchanged; a pending handler that raises: its exception with the event consumed and the stack unchanged) and _CHECK_PERIODIC_AT_END wherever the instruction before is not LOAD_SPECIAL (where the translator emits _NOP instead); _HANDLE_PENDING_AND_DEOPT raises what the handler raises and with nothing to raise exits to the instruction with the state unchanged."
+    source := "Python/bytecodes.c:6233-6238, :6253-6261, :158-166; check_periodics, check_periodics_at_end, Python/ceval_macros.h:540-564; Python/optimizer.c:942-948, :994-1006"
+    status := .proven, prop := ``Tier2ResumeCheckRules, thm := some ``tier2ResumeCheckRules_proven
+    notes := "Tier 2 only: the pod's python3 3.15.2 is built without --enable-experimental-jit, so no trace is built and this uop cannot run there; the theorem ties it to the tier-1 behaviour the trace stands for, which the difftest covers. Wrong functions rejected: passing with a pending exception (swallows a KeyboardInterrupt), exiting without running the handler when it raises (the model's error clause), checking after LOAD_SPECIAL (the hypothesis excludes it as the translator does)." },
+  { id := "bytecode-jump-backward-no-jit", pyFile := "Python/bytecodes.c"
+    pyFns := [op "JUMP_BACKWARD_NO_JIT"]
+    statement := "JUMP_BACKWARD_NO_JIT (_CHECK_PERIODIC + JUMP_BACKWARD_NO_INTERRUPT) gives what JUMP_BACKWARD gives on every state and oparg: the pending-event check first, raising with the stack unchanged and without jumping, then the jump back by oparg."
+    source := "Python/bytecodes.c:3544-3553, :158-161, :3656-3664"
+    status := .proven, prop := ``JumpBackwardNoJit, thm := some ``jumpBackwardNoJit_proven
+    notes := "SMOKE (python3 3.15.2 and main): a warm while loop is JUMP_BACKWARD_NO_JIT (the interpreter's JIT is off); a SIGUSR1 handler that raises, signalled inside a warm while True loop, raises at the backward jump instead of the loop running on. Wrong functions rejected: no periodic check (the loop would return 'no check'), jumping by oparg + 1, checking after the jump." }
 ]
 
 end PyLean.Bytecode

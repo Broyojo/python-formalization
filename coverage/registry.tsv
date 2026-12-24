@@ -4166,6 +4166,23 @@ bytecode-load-super-attr-method	proven	Python/bytecodes.c	opcode:LOAD_SUPER_ATTR
 bytecode-call-non-py	proven	Python/bytecodes.c	opcode:_CHECK_IS_NOT_PY_CALLABLE,opcode:_CALL_NON_PY_GENERAL,opcode:CALL_NON_PY_GENERAL
 bytecode-call-kw-non-py	proven	Python/bytecodes.c	opcode:_CHECK_IS_NOT_PY_CALLABLE_KW,opcode:_CALL_KW_NON_PY,opcode:CALL_KW_NON_PY
 bytecode-call-ex-non-py	proven	Python/bytecodes.c	opcode:_CHECK_IS_NOT_PY_CALLABLE_EX,opcode:_CALL_FUNCTION_EX_NON_PY_GENERAL,opcode:CALL_EX_NON_PY_GENERAL
+bytecode-get-iter-trad	proven	Python/bytecodes.c	opcode:_GET_ITER_TRAD
+bytecode-for-iter-tier-two	proven	Python/bytecodes.c	opcode:_FOR_ITER_TIER_TWO
+bytecode-iter-next-inline	proven	Python/bytecodes.c	opcode:_GUARD_TYPE_ITER,opcode:_ITER_NEXT_INLINE
+bytecode-guard-nos-iter-virtual	proven	Python/bytecodes.c	opcode:_GUARD_NOS_ITER_VIRTUAL
+bytecode-for-iter-virtual	proven	Python/bytecodes.c	opcode:FOR_ITER_VIRTUAL,opcode:_FOR_ITER_VIRTUAL,opcode:_FOR_ITER_VIRTUAL_TIER_TWO,opcode:_GUARD_TOS_NOT_NULL
+bytecode-send-virtual	proven	Python/bytecodes.c	opcode:SEND_VIRTUAL,opcode:_SEND_VIRTUAL,opcode:_SEND_VIRTUAL_TIER_TWO,opcode:_GUARD_TOS_IS_NONE
+bytecode-not-exhausted	proven	Python/bytecodes.c	opcode:_GUARD_NOT_EXHAUSTED_LIST,opcode:_GUARD_NOT_EXHAUSTED_TUPLE,opcode:_GUARD_NOT_EXHAUSTED_RANGE,opcode:_ITER_NEXT_LIST_TIER_TWO
+bytecode-for-iter-gen-recursion	refuted	Python/bytecodes.c	opcode:FOR_ITER_GEN,opcode:_FOR_ITER_GEN_FRAME
+bytecode-tier2-branch-guards	proven	Python/bytecodes.c	opcode:_GUARD_IS_TRUE_POP,opcode:_GUARD_IS_FALSE_POP,opcode:_GUARD_IS_NONE_POP,opcode:_GUARD_IS_NOT_NONE_POP
+bytecode-tier2-bit-guards	proven	Python/bytecodes.c	opcode:_GUARD_BIT_IS_SET_POP,opcode:_GUARD_BIT_IS_UNSET_POP
+bytecode-swap-fast	proven	Python/bytecodes.c	opcode:_SWAP_FAST
+bytecode-rrot-3	proven	Python/bytecodes.c	opcode:_RROT_3
+bytecode-set-ip	proven	Python/bytecodes.c	opcode:_SET_IP
+bytecode-check-stack-space-operand	proven	Python/bytecodes.c	opcode:_CHECK_STACK_SPACE_OPERAND
+bytecode-check-validity	proven	Python/bytecodes.c	opcode:_CHECK_VALIDITY
+bytecode-tier2-resume-check	proven	Python/bytecodes.c	opcode:_TIER2_RESUME_CHECK,opcode:_HANDLE_PENDING_AND_DEOPT
+bytecode-jump-backward-no-jit	proven	Python/bytecodes.c	opcode:JUMP_BACKWARD_NO_JIT
 pygrammar-lex-stacks	proven	Parser/lexer/lexer.c	
 pygrammar-lex-accepts-valid	open	Parser/lexer/lexer.c	
 pygrammar-lex-debug-text	open	Parser/lexer/lexer.c	

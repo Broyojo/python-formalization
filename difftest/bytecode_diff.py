@@ -655,6 +655,56 @@ def p_virtual(r):
             + "def g():\n    yield from J()\n" + guarded("print(list(g()))"))
 
 
+def p_iter_loops(r):
+    """`FOR_ITER` and its forms (`_LIST`, `_TUPLE`, `_RANGE`, `_GEN`, `_VIRTUAL`) and `SEND_VIRTUAL`
+    on warm loops: each loop is in a function called several times with iterables of one kind,
+    then another kind, so a specialized form meets the exit to the generic one. Custom
+    iterators whose `__next__` raises (StopIteration and a subclass end the loop, ValueError
+    propagates with the loop's slots kept), mutation during iteration, huge and
+    sys.maxsize-bounded ranges, and generators that stop or raise."""
+    seqs = ["[1, 2, 3]", "(4, 5)", "'xé'", "b'ab'", "[]", "()", "''", "range(3)", "range(5, 0, -2)",
+            "range(0)", "range(2**62, 2**62 + 3)", "range(M - 2, M)",
+            "range(-M - 1, -M + 1)", "range(2**63 - 1, 2**63 + 1)", "range(2**64, 2**64 + 2)",
+            "range(10, -10, -7)", "iter([1, 2])", "(i for i in [1, 2])", "Its(2)", "Its(0)", "Stop1()", "Raise2()",
+            "L([7, 8])", "{'k': 1}", "{1}", "reversed((1, 2))", "gen(2)", "genraise()"]
+    head = ("M = 9223372036854775807\nclass L(list):\n    pass\n"
+            "class Its:\n    def __init__(self, n):\n        self.n = n\n    def __iter__(self):\n        return self\n"
+            "    def __next__(self):\n        if self.n <= 0:\n            raise StopIteration\n        self.n -= 1\n        return self.n\n"
+            "class MyStop(StopIteration):\n    pass\n"
+            "class Stop1:\n    def __iter__(self):\n        self.i = 0\n        return self\n"
+            "    def __next__(self):\n        self.i += 1\n        if self.i > 1:\n            raise MyStop('done')\n        return 'one'\n"
+            "class Raise2:\n    def __iter__(self):\n        self.i = 0\n        return self\n"
+            "    def __next__(self):\n        self.i += 1\n        if self.i > 2:\n            raise ValueError('boom')\n        return self.i\n"
+            "def gen(n):\n    for i in range(n):\n        yield i * 10\n    return 'r'\n"
+            "def genraise():\n    yield 1\n    raise KeyError('g')\n")
+    a, b, c = r.choice(seqs), r.choice(seqs), r.choice(seqs)
+    k = r.random()
+    if k < 0.45:
+        body = ("def f(s):\n    t = []\n    for x in s:\n        t.append(x)\n"
+                "        " + r.choice(["", "if len(t) > 3:\n            break", "if x == 1:\n            continue"]) + "\n"
+                "    else:\n        t.append('else')\n    return t\n")
+        calls = "\n".join(guarded(f"print(f({x}))") for x in [a, a, a, b, b, c, a])
+        return head + body + calls + "\n"
+    if k < 0.65:
+        return (head + "def g(s):\n    r = yield from s\n    yield ('end', r)\n"
+                + "\n".join(guarded(f"print(list(g({x})))") for x in [a, a, b, a]) + "\n"
+                + guarded(f"x = g({a})\nprint(next(x))\nprint(x.send(" + r.choice(["None", "5", "'s'"]) + "))") + "\n")
+    if k < 0.85:
+        m = r.choice(["l.append(x * 2) if len(l) < 6 else None", "l.pop() if l else None", "l.clear()",
+                      "l.insert(0, 0) if len(l) < 6 else None", "l[:] = l[1:]", "del l[0]"])
+        return (head + "def f(l):\n    t = []\n    for x in l:\n        t.append(x)\n"
+                f"        {m}\n    return t, l\n"
+                + "\n".join(guarded(f"print(f([1, 2, 3]))") for _ in range(3)) + "\n"
+                + guarded("print(f([]))") + "\n"
+                + "def h(n):\n    t = 0\n    for i in range(n, n + 3):\n        t += i\n    return t\n"
+                + "\n".join(guarded(f"print(h({v}))") for v in
+                             [0, 2**62, "M - 1", "M", "-M - 2", "2**64", 5]) + "\n")
+    return (head + "def f(s):\n    out = []\n    for x in s:\n        for y in s:\n            out.append((x, y))\n    return out\n"
+            + "\n".join(guarded(f"print(f({x}))") for x in [a, a, b]) + "\n"
+            + "def gg(s):\n    for x in s:\n        yield x\n"
+            + guarded(f"z = gg({a})\nprint(next(z, 'empty'))\nprint(list(z))\nprint(list(z))") + "\n")
+
+
 def p_fastpath(r):
     """The specialized forms whose bodies changed on 3.15, on both sides of their guards. Each
     runs twice with different operands, so `quick` deopts on the second."""
@@ -1439,7 +1489,7 @@ def p_nolocals(r):
 
 FAMILIES = [p_arith, p_seq, p_unpack, p_loops, p_calls, p_scope, p_exc, p_with, p_gen, p_class, p_comp, p_match, p_strs, p_async,
             p_agen, p_tb,
-            p_virtual, p_fastpath, p_messages, p_float_repr, p_long_names, p_builders, p_call_generic, p_classfunc, p_genflags, p_binding, p_ceval,
+            p_virtual, p_iter_loops, p_fastpath, p_messages, p_float_repr, p_long_names, p_builders, p_call_generic, p_classfunc, p_genflags, p_binding, p_ceval,
             p_slices, p_tstrings, p_nolocals, p_warm, p_dictset, p_dictprobe]
 
 

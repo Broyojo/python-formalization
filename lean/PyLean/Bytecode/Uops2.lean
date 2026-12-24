@@ -493,6 +493,8 @@ reading of `attr_o == NULL`, since it has no shared-keys table. -/
 def instanceSlot (o : Val) (index : Nat) (name : String) : BM Val := do
   match ← (instOf o : RM _) with
   | some (_, i) =>
+    -- dict not materialized: the exit runs the generic path
+    if i.dict == .null then throw .deopt
     let d ← (getDict i.dict : RM _)
     match d.entries[index]? with
     | some en => if en.key == .str name then pure en.value else throw .deopt
@@ -630,6 +632,8 @@ def _GUARD_DORV_NO_DICT : M Unit := pure ()
 def instanceStore (o : Val) (index : Nat) (name : String) (v : Val) : BM Unit := do
   match ← (instOf o : RM _) with
   | some (_, i) =>
+    -- dict not materialized: the exit runs the generic path
+    if i.dict == .null then throw .deopt
     let d ← (getDict i.dict : RM _)
     match d.entries[index]? with
     | some en =>
@@ -945,7 +949,7 @@ An instance of a Python class has `slot_tp_iter` there, whatever its `__iter__` 
 def isSelfIter : Val → RM Bool
   | .ref a => do
     match ← getObj a with
-    | .listIter .. | .tupleIter .. | .rangeIter .. | .strIter .. | .seqIter .. | .callIter ..
+    | .listIter .. | .tupleIter .. | .rangeIter .. | .longRangeIter .. | .strIter .. | .seqIter .. | .callIter ..
     | .dictIter .. | .setIter .. | .enumerate .. | .zip .. | .map .. | .filter .. | .reversed .. =>
       pure true
     | .gen g => pure (g.kind == .gen)
