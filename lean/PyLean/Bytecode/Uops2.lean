@@ -195,7 +195,7 @@ def BUILD_MAP (e : Env) : M Unit := stk (e.oparg * 2) 1 fun vs => do
   let d ← (alloc (.dict (presizedDict e.oparg (pairKeysStr vs) ver)) : RM Val)
   (dictFromItems e vs d : RM Unit)
   pure [d]
-/-- `:2583-2603`. -/
+/-- `:2583-2604`. -/
 def SETUP_ANNOTATIONS (e : Env) : M Unit := stk 0 0 fun _ => do
   let l := (← getFrame).locals
   if l == .null then (raiseS "SystemError" "no locals found when setting up annotations" : RM _)
@@ -436,7 +436,7 @@ def _GUARD_NOS_TYPE_VERSION (e : Env) : M Unit := guardTop 2 fun
 def _GUARD_LOAD_SUPER_ATTR_METHOD : M Unit := guardTop 3 fun
   | [gs, c, _] => superGuardBad gs c
   | _ => fault "arity"
-/-- `:2782-2809`: `_PySuper_Lookup(cls, self, name, &method_found)` when
+/-- `:2782-2810`: `_PySuper_Lookup(cls, self, name, &method_found)` when
 `Py_TYPE(self)->tp_getattro == PyObject_GenericGetAttr`, else with `NULL` (`:2794-2795`);
 `ERROR_NO_POP` on failure (`:2797-2799`, the operands stay); then `(attr, self)` when a method was
 found, `(attr, NULL)` otherwise (`:2800-2806`). -/

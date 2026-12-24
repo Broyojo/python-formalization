@@ -1084,7 +1084,7 @@ def codeDoc (co : Code) : RM Val :=
   else pure .none
 
 /-- `PyFunction_New(code, globals)` (`Objects/funcobject.c:376-379`), which is
-`PyFunction_NewWithQualName(code, globals, NULL)` (`:157-247`): name and qualname from the code
+`PyFunction_NewWithQualName(code, globals, NULL)` (`:157-249`): name and qualname from the code
 object (`:167-174`), the docstring (`codeDoc`, `:175-188`), then `PyDict_GetItemRef(globals,
 "__name__")` for `__module__` (`:190-195`, `.null` when absent, its error the `NULL` return), then
 `_PyDict_LoadBuiltinsFromGlobals(globals)` (`:197-200`, `loadBuiltinsFromGlobals`, `cur` the current

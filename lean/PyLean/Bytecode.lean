@@ -1221,7 +1221,7 @@ def entries : List Entry := GenObj.entries ++ [
   { id := "bytecode-setup-annotations", pyFile := "Python/bytecodes.c"
     pyFns := [op "SETUP_ANNOTATIONS"]
     statement := "For every object model: SETUP_ANNOTATIONS with no locals raises SystemError('no locals found when setting up annotations'); otherwise it asks the locals for '__annotations__' with _PyMapping_GetOptionalItem2, propagating that error; when present (any value) it does nothing more; when absent it stores a new empty dict with PyObject_SetItem, whose error propagates; the stack is unchanged on every exit."
-    source := "Python/bytecodes.c:2583-2603"
+    source := "Python/bytecodes.c:2583-2604"
     status := .proven, prop := ``SetupAnnotationsFull, thm := some ``setupAnnotationsFull_proven
     notes := "SMOKE: emitted only for code compiled with from __future__ import annotations (module and class bodies); a locals mapping whose get raises propagates; one whose setitem raises propagates; an existing __annotations__ = 5 is left alone. Wrong functions rejected: always storing a fresh dict (overwrites 5), PyDict_SetItem on a non-dict mapping (bypasses L.__setitem__), treating a non-dict value as absent. Difftest: p_names with the inner code compiled with the annotations future flag (30% of names cases), so SETUP_ANNOTATIONS runs on dict, L-mapping and frozendict locals." },
   { id := "bytecode-load-from-dict-or-deref", pyFile := "Python/bytecodes.c"
@@ -1269,7 +1269,7 @@ def entries : List Entry := GenObj.entries ++ [
   { id := "bytecode-load-super-attr-method", pyFile := "Python/bytecodes.c"
     pyFns := [op "LOAD_SUPER_ATTR_METHOD", op "_GUARD_LOAD_SUPER_ATTR_METHOD", op "_LOAD_SUPER_ATTR_METHOD"]
     statement := "For every object model, LOAD_SUPER_ATTR_METHOD on (global_super, class, self) exits like LOAD_SUPER_ATTR_ATTR (to LOAD_SUPER_ATTR on the same state); otherwise _PySuper_Lookup(class, self, name, p) with the method-found flag p exactly when Py_TYPE(self)->tp_getattro is PyObject_GenericGetAttr; its error keeps all three operands (ERROR_NO_POP); its result attr replaces them with self above it when a method was found and NULL otherwise."
-    source := "Python/bytecodes.c:2761-2765, :2774-2806"
+    source := "Python/bytecodes.c:2761-2765, :2774-2810"
     status := .proven, prop := ``LoadSuperAttrMethodRules, thm := some ``loadSuperAttrMethodRules_proven
     notes := "SMOKE: a warm super().f() site is LOAD_SUPER_ATTR_METHOD; a class with __getattribute__ gives the same result through the NULL-flag path; super().nope raises \"'super' object has no attribute 'nope'\". Wrong functions rejected: popping on error (the 3.15 body keeps operands), pushing self when no method was found, ignoring the tp_getattro test." },
   { id := "bytecode-call-non-py", pyFile := "Python/bytecodes.c"
