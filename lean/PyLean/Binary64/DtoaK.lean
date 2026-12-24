@@ -1,4 +1,5 @@
 import PyLean.Binary64.DtoaKeeps
+import PyLean.Binary64.DtoaKernel
 
 namespace PyLean.Binary64
 open F64
@@ -414,5 +415,332 @@ theorem k_step {u : F64} (hf : u.isFinite = true) {k1 : Int} (h : u.toRat < (10 
     · exact h
   · exact h
 
+
+/-! ## Subnormals: the 32-bit leading part of dtoa.c:2308-2315 -/
+
+theorem toRat_nonpos_of_sign {y : F64} (hf : y.isFinite = true) (hs : y.sign = true) : y.toRat ≤ 0 := by
+  have hv := toRat_of_finite hf
+  have := mantVal_nonneg y
+  simp only [hs, ↓reduceIte] at hv
+  grind
+
+/-- A positive double in `[2^e, 2^(e+1))`, `e >= -1022`, has biased exponent `e + 1023`. -/
+theorem bexp_of_range {y : F64} (hf : y.isFinite = true) (hs : y.sign = false) {e : Int}
+    (he : -1022 ≤ e) (h1 : pw e ≤ y.toRat) (h2 : y.toRat < pw (e + 1)) : (y.bexp : Int) = e + 1023 := by
+  have hv := toRat_of_finite hf
+  simp only [hs, Bool.false_eq_true, ↓reduceIte] at hv
+  have hfl := frac_lt y
+  have p52 : ((2 ^ 52 : Nat) : Rat) = pw 52 := (pw_natCast 52).symm
+  by_cases hb : y.bexp = 0
+  · exfalso
+    have hm : y.mant = y.frac := by unfold F64.mant; simp [hb]
+    have hl : y.lsbExp = -1074 := by unfold F64.lsbExp; rw [hb]; rfl
+    rw [hm, hl] at hv
+    have a1 : (y.frac : Rat) < ((2 ^ 52 : Nat) : Rat) := Rat.natCast_lt_natCast.2 hfl
+    have a2 := Rat.mul_lt_mul_of_pos_right a1 (pw_pos (-1074))
+    rw [p52, ← pw_add] at a2
+    have a3 := pw_le (show (52 : Int) + -1074 ≤ e by omega)
+    grind
+  · have hm : y.mant = 2 ^ 52 + y.frac := by unfold F64.mant; simp [hb]
+    have hl : y.lsbExp = (y.bexp : Int) - 1075 := by unfold F64.lsbExp; omega
+    rw [hm, hl] at hv
+    have a1 : ((2 ^ 52 : Nat) : Rat) ≤ ((2 ^ 52 + y.frac : Nat) : Rat) := Rat.natCast_le_natCast.2 (by omega)
+    have a2 : ((2 ^ 52 + y.frac : Nat) : Rat) < ((2 ^ 53 : Nat) : Rat) := Rat.natCast_lt_natCast.2 (by omega)
+    have b1 := Rat.mul_le_mul_of_nonneg_right a1 (Rat.le_of_lt (pw_pos ((y.bexp : Int) - 1075)))
+    have b2 := Rat.mul_lt_mul_of_pos_right a2 (pw_pos ((y.bexp : Int) - 1075))
+    rw [p52, ← pw_add] at b1
+    rw [← pw_natCast, ← pw_add] at b2
+    have := pw_unique h1 h2 (j := (y.bexp : Int) - 1023) (by rw [hv]; grind)
+      (by rw [hv, show (y.bexp : Int) - 1023 + 1 = ((53 : Nat) : Int) + ((y.bexp : Int) - 1075) by omega]; exact b2)
+    omega
+
+/-- `dval(&d2) = x; word0(&d2) -= 31*Exp_msk1;` (dtoa.c:2313-2314) for a 32-bit `x` with its
+top bit set gives `x / 2 ** 31`. -/
+theorem sub_d2 {X : Nat} (h1 : 2 ^ 31 ≤ X) (h2 : X < 2 ^ 32) :
+    (setWord0 (F64.ofInt X) (word0 (F64.ofInt X) + 2 ^ 32 - 31 * Exp_msk1)).isFinite = true ∧
+    (setWord0 (F64.ofInt X) (word0 (F64.ofInt X) + 2 ^ 32 - 31 * Exp_msk1)).toRat = (X : Rat) * pw (-31) := by
+  have hd := ofInt_small (n := (X : Int)) (by omega)
+  generalize F64.ofInt X = d at hd ⊢
+  obtain ⟨df, dv⟩ := hd
+  push_cast at dv
+  have hX1 : pw 31 ≤ (X : Rat) := by
+    rw [show (31 : Int) = ((31 : Nat) : Int) from rfl, pw_natCast]; exact Rat.natCast_le_natCast.2 h1
+  have hX2 : (X : Rat) < pw (31 + 1) := by
+    rw [show (31 + 1 : Int) = ((32 : Nat) : Int) from rfl, pw_natCast]; exact Rat.natCast_lt_natCast.2 h2
+  have ds : d.sign = false := by
+    cases h : d.sign
+    · rfl
+    · have := toRat_nonpos_of_sign df h; have := pw_pos 31; grind
+  have db : d.bexp = 1054 := by
+    have := bexp_of_range df ds (e := 31) (by omega) (by rw [dv]; exact hX1) (by rw [dv]; exact hX2)
+    omega
+  obtain ⟨w1, w2, w3⟩ := word_parts d
+  simp only [ds, Bool.false_eq_true, ↓reduceIte, Nat.zero_add, db] at w1
+  have hfl := frac_lt d
+  have hw : (word0 d + 2 ^ 32 - 31 * Exp_msk1) % 2 ^ 32 = 1023 * 2 ^ 20 + d.frac / 2 ^ 32 := by
+    rw [w1]; unfold Exp_msk1; omega
+  have hbits : (setWord0 d (word0 d + 2 ^ 32 - 31 * Exp_msk1)).bits = 1023 * 2 ^ 52 + d.frac := by
+    unfold setWord0 mkWords
+    rw [hw, w2, bits_ofBits]; omega
+  generalize setWord0 d (word0 d + 2 ^ 32 - 31 * Exp_msk1) = y at hbits ⊢
+  have hbe : y.bexp = 1023 := by show (y.bits / 2 ^ 52) % 2048 = _; rw [hbits]; omega
+  have hfr : y.frac = d.frac := by show y.bits % 2 ^ 52 = _; rw [hbits]; omega
+  have hsg : y.sign = false := by unfold F64.sign; rw [hbits]; simp; omega
+  have hfin : y.isFinite = true := by unfold F64.isFinite; rw [hbe]; simp
+  refine ⟨hfin, ?_⟩
+  rw [← dv, toRat_of_finite hfin, toRat_of_finite df, hsg, ds]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  have hm : y.mant = d.mant := by unfold F64.mant; rw [hbe, db, hfr]; simp
+  have hl : y.lsbExp = d.lsbExp + -31 := by unfold F64.lsbExp; rw [hbe, db]; omega
+  rw [hm, hl, pw_add, Rat.mul_assoc]
+
+/-- The 32 leading bits of a fraction of bit length `L`, dtoa.c:2311-2312:
+`x * 2 ** (L - 32) <= f < (x + 1) * 2 ** (L - 32)` (exact when `L <= 32`). -/
+theorem sub_x {f L : Nat} (hL1 : 1 ≤ L) (hL2 : L ≤ 52) (h1 : 2 ^ (L - 1) ≤ f) (h2 : f < 2 ^ L) :
+    let X := if 32 < (L : Int) then shl32 (f / 2 ^ 32) (64 - (L : Int)).toNat ||| (f % 2 ^ 32 / 2 ^ ((L : Int) - 32).toNat)
+      else shl32 (f % 2 ^ 32) (32 - (L : Int)).toNat
+    2 ^ 31 ≤ X ∧ X < 2 ^ 32 ∧ X * 2 ^ (L - 32) ≤ f * 2 ^ (32 - L) ∧ f * 2 ^ (32 - L) < (X + 1) * 2 ^ (L - 32) := by
+  intro X
+  by_cases hL : 32 < L
+  · obtain ⟨a, rfl⟩ : ∃ a, L = a + 32 := ⟨L - 32, by omega⟩
+    have e1 : (64 - ((a + 32 : Nat) : Int)).toNat = 32 - a := by omega
+    have e2 : (((a + 32 : Nat) : Int) - 32).toNat = a := by omega
+    have pa : 0 < 2 ^ a := Nat.two_pow_pos a
+    have p32 : 2 ^ 32 = 2 ^ (32 - a) * 2 ^ a := by rw [← Nat.pow_add]; congr 1; omega
+    have pL : 2 ^ (a + 32) = 2 ^ 32 * 2 ^ a := by rw [Nat.pow_add, Nat.mul_comm]
+    have hw0 : f / 2 ^ 32 < 2 ^ a := by
+      rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), Nat.mul_comm, ← pL]; exact h2
+    have hw1 : f % 2 ^ 32 / 2 ^ a < 2 ^ (32 - a) := by
+      rw [Nat.div_lt_iff_lt_mul pa, ← p32]; exact Nat.mod_lt _ (Nat.two_pow_pos _)
+    have hX : X = f / 2 ^ a := by
+      show (if 32 < ((a + 32 : Nat) : Int) then _ else _) = _
+      rw [if_pos (by omega), e1, e2, shl32_eq (by omega), show 32 - (32 - a) = a by omega,
+        Nat.mod_eq_of_lt hw0, or_add hw1]
+      have hf : f = f % 2 ^ 32 + 2 ^ (32 - a) * (f / 2 ^ 32) * 2 ^ a := by
+        have := Nat.mod_add_div f (2 ^ 32)
+        rw [Nat.mul_assoc, Nat.mul_comm (f / 2 ^ 32), ← Nat.mul_assoc, ← p32]; omega
+      conv => rhs; rw [hf]
+      rw [Nat.add_mul_div_right _ _ pa]; omega
+    have hs : 32 - (a + 32) = 0 := by omega
+    have ht : a + 32 - 32 = a := by omega
+    rw [hs, ht, Nat.pow_zero, Nat.mul_one, hX]
+    refine ⟨?_, ?_, Nat.div_mul_le_self _ _, ?_⟩
+    · rw [Nat.le_div_iff_mul_le pa, ← Nat.pow_add]
+      exact Nat.le_trans (Nat.pow_le_pow_right (by decide) (by omega)) h1
+    · rw [Nat.div_lt_iff_lt_mul pa, ← Nat.pow_add, Nat.add_comm]; exact h2
+    · have := Nat.lt_mul_div_succ f pa
+      rw [Nat.mul_comm]; exact this
+  · have e3 : (32 - (L : Int)).toNat = 32 - L := by omega
+    have hf32 : f < 2 ^ 32 := Nat.lt_of_lt_of_le h2 (Nat.pow_le_pow_right (by decide) (by omega))
+    have hX : X = 2 ^ (32 - L) * f := by
+      show (if 32 < (L : Int) then _ else _) = _
+      rw [if_neg (by omega), e3, shl32_eq (by omega), show 32 - (32 - L) = L by omega,
+        Nat.mod_eq_of_lt hf32, Nat.mod_eq_of_lt h2]
+    have ht : L - 32 = 0 := by omega
+    rw [ht, Nat.pow_zero, Nat.mul_one, Nat.mul_one, hX, Nat.mul_comm f]
+    refine ⟨?_, ?_, Nat.le_refl _, Nat.lt_succ_self _⟩
+    · have := Nat.mul_le_mul_left (2 ^ (32 - L)) h1
+      rw [← Nat.pow_add, show 32 - L + (L - 1) = 31 by omega] at this; exact this
+    · have := Nat.mul_lt_mul_of_pos_left h2 (Nat.two_pow_pos (32 - L))
+      rw [← Nat.pow_add, show 32 - L + L = 32 by omega] at this; exact this
+
+
+theorem pw_move {x y : Rat} {a b : Int} (h : x * pw a = y * pw b) : x = y * pw (b - a) := by
+  have := congrArg (· * pw (-a)) h
+  try simp only at this
+  rw [Rat.mul_assoc, Rat.mul_assoc, ← pw_add, ← pw_add, show a + -a = 0 by omega, pw_zero,
+    Rat.mul_one, show b + -a = b - a by omega] at this
+  exact this
+
+/-- For a nonzero subnormal, `bbits + be + 1074` from `d2b` (dtoa.c:2311) is the bit length
+`L` of the fraction. -/
+theorem sub_len {u : F64} (hs : u.sign = false) (hf : u.isFinite = true) (hb : u.bexp = 0)
+    (hz : u.isZero = false) :
+    ∃ L : Nat, ((d2b u).2.2 : Int) + (d2b u).2.1 + ((Bias : Int) + (P - 1) - 1) = L ∧ 1 ≤ L ∧ L ≤ 52 ∧
+      2 ^ (L - 1) ≤ u.frac ∧ u.frac < 2 ^ L := by
+  obtain ⟨-, hv, -⟩ := d2bSpec_proven u hf
+  have hv := hv hz
+  have hfr : u.frac ≠ 0 := fun h => by
+    have := (isZero_eq u).2 ⟨hb, h⟩; rw [hz] at this; cases this
+  have hu : u.toRat = (u.frac : Rat) * pw (-1074) := by
+    rw [toRat_of_finite hf, hs]
+    have hm : u.mant = u.frac := by unfold F64.mant; simp [hb]
+    have hl : u.lsbExp = -1074 := by unfold F64.lsbExp; rw [hb]; rfl
+    simp [hm, hl]
+  have hfl := frac_lt u
+  have hc : ((Bias : Int) + (P - 1) - 1) = 1074 := by decide
+  rw [hc]
+  generalize d2b u = D at hv ⊢
+  obtain ⟨B, be, bb⟩ := D
+  simp only at hv ⊢
+  obtain ⟨h1, h2, h3, h4⟩ := hv
+  have h0 : (0 : Rat) ≤ (u.frac : Rat) * pw (-1074) :=
+    Rat.mul_nonneg Rat.natCast_nonneg (Rat.le_of_lt (pw_pos _))
+  rw [hu, abs_of_nonneg h0] at h1
+  by_cases he : 0 ≤ be + 1074
+  · obtain ⟨t, ht⟩ := Int.eq_ofNat_of_zero_le he
+    have h5 := pw_move h1.symm
+    rw [show be - -1074 = (t : Int) by omega, pw_natCast] at h5
+    have h6 : u.frac = B.val * 2 ^ t := by exact_mod_cast h5
+    have hbb : 1 ≤ bb := by
+      rcases Nat.eq_zero_or_pos bb with h | h
+      · subst h; simp at h4; omega
+      · exact h
+    have hlo : 2 ^ (bb + t - 1) ≤ u.frac := by
+      rw [h6, show bb + t - 1 = (bb - 1) + t by omega, Nat.pow_add]
+      exact Nat.mul_le_mul_right _ h3
+    have hhi : u.frac < 2 ^ (bb + t) := by
+      rw [h6, Nat.pow_add]; exact Nat.mul_lt_mul_of_pos_right h4 (Nat.two_pow_pos _)
+    have h52 : bb + t - 1 < 52 :=
+      (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).1 (Nat.lt_of_le_of_lt hlo hfl)
+    exact ⟨bb + t, by omega, by omega, by omega, hlo, hhi⟩
+  · exfalso
+    have h5 := pw_move h1
+    obtain ⟨t, ht⟩ := Int.eq_ofNat_of_zero_le (show 0 ≤ -1074 - be by omega)
+    rw [ht, pw_natCast] at h5
+    have h6 : B.val = u.frac * 2 ^ t := by exact_mod_cast h5
+    obtain ⟨r, rfl⟩ : ∃ r, t = r + 1 := ⟨t - 1, by omega⟩
+    rw [Nat.pow_succ, ← Nat.mul_assoc] at h6
+    omega
+
+
+/-- The estimate is never too small for a nonzero subnormal: with `d2` the 32-bit leading
+part of dtoa.c:2311-2314 and `i` its exponent (:2315), `u < 10 ** (floor(ds) + 1)`. -/
+theorem k_sub {u : F64} (hs : u.sign = false) (hf : u.isFinite = true) (hb : u.bexp = 0)
+    (hz : u.isZero = false) {i : Int}
+    (hi : i = ((d2b u).2.2 : Int) + (d2b u).2.1 + ((Bias : Int) + (P - 1) - 1)) {x : Nat}
+    (hx : x = if 32 < i then shl32 (word0 u) (64 - i).toNat ||| (word1 u / 2 ^ (i - 32).toNat)
+      else shl32 (word1 u) (32 - i).toNat) :
+    (setWord0 (F64.ofInt x) (word0 (F64.ofInt x) + 2 ^ 32 - 31 * Exp_msk1)).isFinite = true ∧
+    1 ≤ (setWord0 (F64.ofInt x) (word0 (F64.ofInt x) + 2 ^ 32 - 31 * Exp_msk1)).toRat ∧
+    (setWord0 (F64.ofInt x) (word0 (F64.ofInt x) + 2 ^ 32 - 31 * Exp_msk1)).toRat < 2 ∧
+    -1100 ≤ i - ((Bias : Int) + (P - 1) - 1 + 1) ∧ i - ((Bias : Int) + (P - 1) - 1 + 1) ≤ 1100 ∧
+    u.toRat < (10 : Rat) ^ ((dsF (setWord0 (F64.ofInt x) (word0 (F64.ofInt x) + 2 ^ 32 - 31 * Exp_msk1))
+      (i - ((Bias : Int) + (P - 1) - 1 + 1))).toRat.floor + 1) := by
+  obtain ⟨L, hL, l1, l2, f1, f2⟩ := sub_len hs hf hb hz
+  rw [← hi] at hL
+  subst hL
+  obtain ⟨w1, w2, -⟩ := word_parts u
+  simp only [hs, hb, Bool.false_eq_true, ↓reduceIte, Nat.zero_mul, Nat.zero_add] at w1
+  rw [w1, w2] at hx
+  have hX := sub_x (f := u.frac) l1 l2 f1 f2
+  simp only [← hx] at hX
+  obtain ⟨x1, x2, x3, x4⟩ := hX
+  obtain ⟨df, dv⟩ := sub_d2 x1 x2
+  generalize setWord0 (F64.ofInt x) (word0 (F64.ofInt x) + 2 ^ 32 - 31 * Exp_msk1) = d2 at df dv ⊢
+  have hc : ((Bias : Int) + (P - 1) - 1 + 1) = 1075 := by decide
+  rw [hc]
+  have p31 : pw (-31) = 1 / 2147483648 := by decide +kernel
+  have xr1 : ((2 ^ 31 : Nat) : Rat) ≤ (x : Rat) := Rat.natCast_le_natCast.2 x1
+  have xr2 : (x : Rat) < ((2 ^ 32 : Nat) : Rat) := Rat.natCast_lt_natCast.2 x2
+  have d1 : 1 ≤ d2.toRat := by rw [dv, p31]; push_cast at xr1; grind
+  have d2' : d2.toRat < 2 := by rw [dv, p31]; push_cast at xr2; grind
+  refine ⟨df, d1, d2', by omega, by omega, ?_⟩
+  have hu : u.toRat = (u.frac : Rat) * pw (-1074) := by
+    rw [toRat_of_finite hf, hs]
+    have hm : u.mant = u.frac := by unfold F64.mant; simp [hb]
+    have hl : u.lsbExp = -1074 := by unfold F64.lsbExp; rw [hb]; rfl
+    simp [hm, hl]
+  apply k_core df d1 d2' (by omega) (by omega)
+  · rw [hu, show (L : Int) - 1075 + 1 = (L : Int) + -1074 by omega, pw_add, pw_natCast]
+    exact Rat.mul_lt_mul_of_pos_right (Rat.natCast_lt_natCast.2 f2) (pw_pos _)
+  · rw [hu, dv]
+    have e : ((x : Rat) * pw (-31) + 1 / 2147483648) * pw ((L : Int) - 1075) =
+        ((x + 1 : Nat) : Rat) * pw (((L - 32 : Nat) : Int) + (-1074 - ((32 - L : Nat) : Int))) := by
+      rw [show ((L - 32 : Nat) : Int) + (-1074 - ((32 - L : Nat) : Int)) = -31 + ((L : Int) - 1075) by omega,
+        pw_add, p31]
+      push_cast; grind
+    rw [e]
+    have h5 : ((u.frac * 2 ^ (32 - L) : Nat) : Rat) < (((x + 1) * 2 ^ (L - 32) : Nat) : Rat) :=
+      Rat.natCast_lt_natCast.2 x4
+    rw [Rat.natCast_mul, Rat.natCast_mul, ← pw_natCast, ← pw_natCast] at h5
+    have h6 := Rat.mul_lt_mul_of_pos_right h5 (pw_pos (-1074 - ((32 - L : Nat) : Int)))
+    rw [Rat.mul_assoc, Rat.mul_assoc, ← pw_add, ← pw_add,
+      show ((32 - L : Nat) : Int) + (-1074 - ((32 - L : Nat) : Int)) = -1074 by omega] at h6
+    exact Rat.le_of_lt h6
+
+
+theorem ds_range {d : F64} (hd : d.isFinite = true) (hd1 : 1 ≤ d.toRat) (hd2 : d.toRat < 2)
+    {i : Int} (hi0 : -1100 ≤ i) (hi1 : i ≤ 1100) :
+    (dsF d i).isFinite = true ∧ -1000 ≤ (dsF d i).toRat ∧ (dsF d i).toRat ≤ 1000 := by
+  obtain ⟨f, l, u⟩ := ds_near hd hd1 hd2 hi0 hi1
+  have r0 := intR_le hi0
+  have r1 := intR_le hi1
+  push_cast at r0 r1
+  unfold dsE q1 q2 q3 at *
+  exact ⟨f, by grind, by grind⟩
+
+/-- From `u < 10 ** (floor(ds) + 1)` to the `k` of dtoa.c:2322-2330. -/
+theorem k_from_ds {u : F64} (hf : u.isFinite = true) {d : F64} (hd : d.isFinite = true)
+    (hd1 : 1 ≤ d.toRat) (hd2 : d.toRat < 2) {i : Int} (hi0 : -1100 ≤ i) (hi1 : i ≤ 1100)
+    (h : u.toRat < (10 : Rat) ^ ((dsF d i).toRat.floor + 1)) :
+    u.toRat < (10 : Rat) ^ ((let k0 := (dsF d i).truncInt
+      let k1 := if F64.lt (dsF d i) d0 && F64.ne (dsF d i) (F64.ofInt k0) then k0 - 1 else k0
+      if 0 ≤ k1 && k1 ≤ Ten_pmax then (if F64.lt u (tens k1.toNat) then k1 - 1 else k1, false)
+      else (k1, true) : Int × Bool).1 + 1) := by
+  obtain ⟨f, l, u'⟩ := ds_range hd hd1 hd2 hi0 hi1
+  simp only
+  rw [k1_floor f l u']
+  exact k_step hf h
+
 end Dk
+
+open Dk in
+/-- The comment at dtoa.c:2274-2275: the estimate `k` of `floor(log10(u))` "should never
+leave k too small". For every finite positive double `u`, the `k` that `_Py_dg_dtoa`
+computes at dtoa.c:2276-2330 (normal and subnormal leading part, the `log10` estimate `ds`
+in binary64, `floor`, then the `tens[k]` check) satisfies `u < 10 ** (k + 1)`. This is
+what makes `b < 10 * S` hold before the first `quorem` (QuoremSpec). The statement copies
+the model's text of those lines. -/
+theorem dtoa_k_never_small (u : F64) (hf : u.isFinite = true) (hs : u.sign = false)
+    (hz : u.isZero = false) :
+    let (_, be, bbits) := d2b u
+    let i0 : Nat := (word0 u / 2 ^ 20) &&& (Exp_mask / 2 ^ 20)
+    let (d2', i1, _) : F64 × Int × Bool :=
+      if i0 != 0 then
+        (mkWords ((word0 u &&& Frac_mask) ||| Exp_1) (word1 u), (i0 : Int) - Bias, false)
+      else
+        let i : Int := bbits + be + ((Bias : Int) + (P - 1) - 1)
+        let x : Nat :=
+          if 32 < i then shl32 (word0 u) (64 - i).toNat ||| (word1 u / 2 ^ (i - 32).toNat)
+          else shl32 (word1 u) (32 - i).toNat
+        let d := F64.ofInt x
+        (setWord0 d (word0 d + 2 ^ 32 - 31 * Exp_msk1), i - ((Bias : Int) + (P - 1) - 1 + 1), true)
+    let ds := F64.add
+      (F64.add (F64.mul (F64.sub d2' (F64.ofBits 0x3ff8000000000000))
+          (F64.ofRat (mkRat 289529654602168 (10 ^ 15))))
+        (F64.ofRat (mkRat 1760912590558 (10 ^ 13))))
+      (F64.mul (F64.ofInt i1) (F64.ofRat (mkRat 301029995663981 (10 ^ 15))))
+    let k0 := ds.truncInt
+    let k1 := if F64.lt ds d0 && F64.ne ds (F64.ofInt k0) then k0 - 1 else k0
+    let (k, _) : Int × Bool :=
+      if 0 ≤ k1 && k1 ≤ Ten_pmax then
+        (if F64.lt u (tens k1.toNat) then k1 - 1 else k1, false)
+      else (k1, true)
+    u.toRat < (10 : Rat) ^ (k + 1) := by
+  have hsub := fun (hb : u.bexp = 0) => k_sub hs hf hb hz rfl rfl
+  have hnorm := fun (hb : u.bexp ≠ 0) => k_normal hs hf hb
+  have e : ∀ d i, F64.add (F64.add (F64.mul (F64.sub d (F64.ofBits 0x3ff8000000000000))
+      (F64.ofRat (mkRat 289529654602168 (10 ^ 15)))) (F64.ofRat (mkRat 1760912590558 (10 ^ 13))))
+      (F64.mul (F64.ofInt i) (F64.ofRat (mkRat 301029995663981 (10 ^ 15)))) = dsF d i := fun _ _ => rfl
+  simp only [e]
+  rw [i0_eq hs]
+  generalize d2b u = D at hsub ⊢
+  obtain ⟨B, be, bb⟩ := D
+  simp only at hsub ⊢
+  by_cases hb : u.bexp = 0
+  · simp only [hb, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hsub hb
+    have h := k_from_ds hf a1 a2 a3 a4 a5 a6
+    generalize dsF _ _ = ds at h ⊢
+    simpa using h
+  · have hb' : (u.bexp != 0) = true := by simp [hb]
+    simp only [hb', ↓reduceIte]
+    obtain ⟨d2f, d2a, d2b'⟩ := d2_facts (u := u) hs
+    have hbl := bexp_lt u
+    have hfin := (isFinite_eq u).1 hf
+    have h := k_from_ds hf d2f d2a d2b' (by unfold Bias; omega) (by unfold Bias; omega) (hnorm hb)
+    generalize dsF _ _ = ds at h ⊢
+    simpa using h
+
 end PyLean.Binary64
