@@ -41,11 +41,11 @@ Modules/_collectionsmodule.c	1434	1447	deque_del_item	deque_del_item(dequeobject
 Modules/_collectionsmodule.c	1461	1500	deque_remove_impl	deque_remove_impl(dequeobject *deque, PyObject *value) /*[clinic end generated code: output=54cff28b8ef78c5b input=60eb3f8aa4de532a]*/	modelled	sequences-deque-search-reentrant,sequences-pop-remove-count-agree	
 Modules/_collectionsmodule.c	1503	1532	deque_ass_item_lock_held	deque_ass_item_lock_held(dequeobject *deque, Py_ssize_t i, PyObject *v)	modelled	sequences-subscript-agree	
 Modules/_collectionsmodule.c	1535	1543	deque_ass_item	deque_ass_item(PyObject *self, Py_ssize_t i, PyObject *v)	modelled	sequences-subscript-agree	
-Modules/_collectionsmodule.c	1546	1566	deque_dealloc	deque_dealloc(PyObject *self)	todo		awaiting re-review: sequences-deque-dealloc
+Modules/_collectionsmodule.c	1546	1566	deque_dealloc	deque_dealloc(PyObject *self)	modelled	sequences-deque-dealloc	
 Modules/_collectionsmodule.c	1569	1593	deque_traverse	deque_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal
 Modules/_collectionsmodule.c	1604	1628	deque___reduce___impl	deque___reduce___impl(dequeobject *deque) /*[clinic end generated code: output=cb85d9e0b7d2c5ad input=991a933a5bc7a526]*/	modelled	sequences-deque-reduce	
 Modules/_collectionsmodule.c	1633	1661	deque_repr	deque_repr(PyObject *deque)	modelled	sequences-deque-repr	
-Modules/_collectionsmodule.c	1664	1740	deque_richcompare	deque_richcompare(PyObject *v, PyObject *w, int op)	todo		awaiting re-review: sequences-deque-compare-reentrant,sequences-deque-compare-seq
+Modules/_collectionsmodule.c	1664	1740	deque_richcompare	deque_richcompare(PyObject *v, PyObject *w, int op)	modelled	sequences-deque-compare-reentrant,sequences-deque-compare-seq	
 Modules/_collectionsmodule.c	1755	1778	deque_init_impl	deque_init_impl(dequeobject *deque, PyObject *iterable, PyObject *maxlenobj) /*[clinic end generated code: output=7084a39d71218dcd input=2b9e37af1fd73143]*/	modelled	sequences-deque-init,sequences-deque-construct	
 Modules/_collectionsmodule.c	1790	1800	deque___sizeof___impl	deque___sizeof___impl(dequeobject *deque) /*[clinic end generated code: output=4d36e9fb4f30bbaf input=762312f2d4813535]*/	modelled	sequences-deque-sizeof	
 Modules/_collectionsmodule.c	1803	1809	deque_get_maxlen	deque_get_maxlen(PyObject *self, void *Py_UNUSED(closure))	modelled	sequences-deque-construct	
