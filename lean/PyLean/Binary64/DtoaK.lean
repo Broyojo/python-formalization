@@ -1,6 +1,23 @@
 import PyLean.Binary64.DtoaKeeps
 import PyLean.Binary64.DtoaKernel
 
+/-!
+The `k` estimate of `_Py_dg_dtoa` (dtoa.c:2274-2330) is never too small: for every finite
+positive double `u`, `u < 10 ** (k + 1)` (`dtoa_k_never_small`).
+
+With `u = d2 * 2 ** i`, `d2` in `[1, 2)`, the estimate is
+`ds = (d2 - 1.5) * C1 + C2 + i * C3` in binary64. Each of its four roundings is off by at
+most `2^-40` (`rnd_grid`, `ds_near`). If `10 ** n <= u` with `n = floor(ds) + 1`, either
+`10 ** n < 2 ** i`, and two rational bounds on `log10 2` (`2 ** 485 < 10 ** 146`,
+`10 ** 59 < 2 ** 196`) leave `n` below the estimate at `d2 = 1` (`bottom`), or `10 ** n`
+lies in the binade of `u`; there `tbl_all` checks, once for each of the 632 powers of ten
+`10 ** -323 .. 10 ** 308`, that the exact linear estimate at `10 ** n / 2 ** i` clears `n`
+by `2^-30`, which covers the rounding and the 32-bit cut of a subnormal's `d2`
+(dtoa.c:2308-2315). That check is a fact about how close powers of ten come to
+`1.5 * 2 ** i`, and no bound on the linear estimate alone gives it: at `d2 = 1.5` the slack
+of the adjusted constant (`1.19e-13`) is smaller than `i * (log10 2 - C3)` (`C3` is `2.2e-16` low) for `i > 541`.
+-/
+
 namespace PyLean.Binary64
 open F64
 
