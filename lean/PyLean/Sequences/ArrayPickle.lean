@@ -116,24 +116,26 @@ widest typecode of that size and signedness), the binary16, binary32 or binary64
 (an integer row for `f`, `d` or `Zf`, a float16 row for `H`, ...) decodes to other values or
 fails the length check. (`u` and `w`: bugs/sequences-array-mformat-utf-sizes.yaml.) -/
 def ArrayMformatSlow : Prop :=
-  ∀ (a : Arr) (t : TC), a.tc ≠ .u → a.tc ≠ .w → a.WF → mformatOf t ≠ mformatOf a.tc →
-    reconstruct a.tname t.code (mformatOf a.tc) (arrToBytes a) =
-      makeArray a.tname (if a.tc.isInteger then (intCanon a.tc).code else t.code)
+  ∀ (env : NewEnv) (a : Arr) (t : TC), a.tc ≠ .u → a.tc ≠ .w → a.WF → mformatOf t ≠ mformatOf a.tc →
+    reconstructImpl env (.type a.tname true) t.code (mformatOf a.tc) (.bytes (arrToBytes a)) =
+      makeArray env a.tname (if a.tc.isInteger then (intCanon a.tc).code else t.code)
         (.list (a.items.map (slowItem a.tc)))
 
 set_option maxHeartbeats 2000000 in
 theorem arrayMformatSlow_proven : ArrayMformatSlow := by
-  intro a t hu hw hwf hne
+  intro env a t hu hw hwf hne
   have hc := chunks_flatMap a.tc a.items (arrToBytes a).length (by
     rw [length_arrToBytes]
     have : 1 ≤ a.tc.itemsize.toNat := by rcases itemsize_cases a.tc with h | h | h | h | h <;> rw [h] <;> decide
     exact Nat.le_mul_of_pos_right _ this)
   have hlen := length_arrToBytes a
-  unfold reconstruct
+  unfold reconstructImpl reconstructBytes mformatConvert
   simp only [find_code]
-  rw [iteF (mformat_range a.tc), iteF (Ne.symm hne)]
+  rw [iteF (mformat_range a.tc), iteF (show ¬ (mformatOf a.tc = mformatOf t ∨ mformatOf a.tc = -1) by
+    have := mformat_range a.tc; omega)]
   rcases a with ⟨tc, items, al, hb, ex, tn⟩
-  have hcg : ∀ {s1 s2 : String} {i1 i2 : Init}, s1 = s2 → i1 = i2 → makeArray tn s1 i1 = makeArray tn s2 i2 := by
+  have hcg : ∀ {s1 s2 : String} {i1 i2 : Init}, s1 = s2 → i1 = i2 →
+      makeArray env tn s1 i1 = makeArray env tn s2 i2 := by
     intro _ _ _ _ h1 h2; rw [h1, h2]
   simp only [Arr.WF] at hwf
   simp only at hc hlen hu hw ⊢

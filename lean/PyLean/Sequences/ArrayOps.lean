@@ -727,7 +727,7 @@ def ArrayAttrs : Prop :=
     a.Alloc ∧ a.tc = tc ∧ a.items = List.replicate n.toNat 0 ∧ a.exports = 0) ∧
   (∀ (a : Arr) (b : Int), a.Alloc →
     b + arrLength a * a.tc.itemsize ≤ arrSizeof a b ∧
-    (arrBufferInfo a).2 = arrLength a ∧ ((arrBufferInfo a).1 = false → arrLength a = 0) ∧
+    (arrBufferInfo a 1).2 = arrLength a ∧ ((arrBufferInfo a 1).1 = 0 → arrLength a = 0) ∧
     ((arrToBytes a).length : Int) = arrLength a * a.tc.itemsize ∧
     TC.all.find? (fun t => t.code == a.tc.code) = some a.tc)
 
@@ -743,7 +743,11 @@ theorem arrayAttrs_proven : ArrayAttrs := by
     have hp := itemsize_pos a.tc
     have := Int.mul_le_mul_of_nonneg_right h.1 (show 0 ≤ a.tc.itemsize by omega)
     omega
-  · have : a.items = [] := h.2 hb
+  · have hb' : a.hasBuf = false := by
+      cases hh : a.hasBuf
+      · rfl
+      · simp [arrBufferInfo, hh] at hb
+    have : a.items = [] := h.2 hb'
     simp [arrLength, this]
   · have hl := length_arrToBytes a
     unfold arrLength

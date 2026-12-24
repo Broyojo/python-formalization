@@ -27,6 +27,8 @@ import PyLean.Sequences.ArraySearchRe
 import PyLean.Sequences.ArrayFromListRe
 import PyLean.Sequences.ArrayAssItem
 import PyLean.Sequences.ArrayPickle
+import PyLean.Sequences.ArrayDelSlice
+import PyLean.Sequences.ArrayCtor
 
 /-!
 `collections.deque`, `collections.defaultdict`, `_count_elements`, `_tuplegetter`
@@ -350,10 +352,10 @@ def entries : List Entry := [
     notes := "array('w', '\\ufeffa') and array('w', 'a') both print array('w', 'a')." },
   { id := "sequences-array-del-slice-agree", pyFile := "Modules/arraymodule.c"
     pyFns := ["array_ass_subscr"]
-    statement := "del a[s] agrees with del l[s] for every slice."
-    source := "invariant: same statement as list", status := .open
-    prop := ``ArrayDelSliceAgree
-    notes := "Needs the invariant of the compaction loop: the first cur_i - i cells hold the kept items, the cells from cur_i on the original ones. Plan: define the kept prefix recursively, show it equals the filter over positions of range(a, b, c)." },
+    statement := "For every array without exported buffers and every slice with int/None parts (zero, huge and negative steps, bounds outside Py_ssize_t), del a[s] leaves the same items as del l[s] on the list of its items, or raises the same exception: the step-1 memmove/array_resize, and for any other step the compaction loop over i < slicelength (the list's runs while cur < stop), the tail memmove and the resize."
+    source := "twin: array_ass_subscr vs list_ass_subscript_lock_held (Modules/arraymodule.c:2795-2951, deletion :2865-2929; Objects/listobject.c:3773-3836)", status := .proven
+    prop := ``ArrayDelSliceAgree, thm := some ``arrayDelSliceAgree_proven
+    notes := "The two loop conditions select the same iterations (loops_agree); a negative step is turned into its ascending equivalent with start = start + step*(slicelength-1), which wrap leaves alone. Difftested with delslice on steps around +-n, +-sys.maxsize, +-2**64." },
   { id := "sequences-array-bytes-round-trip", pyFile := "Modules/arraymodule.c"
     pyFns := ["frombytes", "array_array_frombytes_impl", "array_array_tobytes_impl"]
     statement := "For every array b and a of the same typecode without exports: a.frombytes(b.tobytes()) gives a + b; len(b.tobytes()) == len(b) * itemsize; a length not a multiple of itemsize raises ValueError."
@@ -477,11 +479,17 @@ def entries : List Entry := [
     source := "Modules/arraymodule.c:2825-2878; invariant: an exported buffer is never moved", status := .proven
     prop := ``ArrayAssSliceChecks, thm := some ``arrayAssSliceChecks_proven },
   { id := "sequences-array-mformat-slow", pyFile := "Modules/arraymodule.c"
-    pyFns := ["typecode_to_mformat_code"]
+    pyFns := ["typecode_to_mformat_code", "array__array_reconstructor_impl"]
     statement := "For every typecode but u and w, every array a of it (items in range) and every typecode t with another machine format code: _array_reconstructor(type(a), t, typecode_to_mformat_code(a.typecode), a.tobytes()) takes the slow path and decodes each item's bytes as the value a stores: the integer (rebuilt with the widest typecode of that size and signedness) for an integer typecode, the binary16/32/64 value for e/f/d, and the two binary32/64 parts for Zf/Zd."
     source := "twin: typecode_to_mformat_code vs the reconstructor's decoding of mformat_descriptors rows (arraymodule.c:2138-2233, 2339-2544); invariant: pickles load across machine layouts", status := .proven
     prop := ``ArrayMformatSlow, thm := some ``arrayMformatSlow_proven
-    notes := "Unfolds reconstruct's slow path too, but array__array_reconstructor_impl is not listed: its type checks and the UTF rows (sequences-array-reconstruct-utf) are not all pinned. u and w are bugs/sequences-array-mformat-utf-sizes.yaml." },
+    notes := "For every audit/warning environment (make_array runs array_new from the audit hook on). u and w: sequences-array-mformat-uw and bugs/sequences-array-mformat-utf-sizes.yaml." },
+  { id := "sequences-array-mformat-uw", pyFile := "Modules/arraymodule.c"
+    pyFns := ["typecode_to_mformat_code", "array__array_reconstructor_impl"]
+    statement := "typecode_to_mformat_code gives u and w the same little-endian code, and for every u or w array holding Unicode scalar values (no surrogate) the reconstructor's slow-path conversion for that code turns a.tobytes() back into the same str, with the same typecode."
+    source := "twin: typecode_to_mformat_code vs the reconstructor's decoding of its row (Modules/arraymodule.c:2151-2161, 2465-2484)", status := .proven
+    prop := ``ArrayMformatUW, thm := some ``arrayMformatUW_proven
+    notes := "Smoke-tested on 3.15.2: array('u'/'w', a str with an astral character).__reduce_ex__(3) carries code 20 (UTF32_LE) and tobytes() decodes as UTF-32-LE. UTF16_LE (18) decodes 'a' to 'a\x00', an integer row to a list, UTF32_BE fails." },
   { id := "sequences-array-ass-item", pyFile := "Modules/arraymodule.c"
     pyFns := ["array_ass_item"]
     statement := "array_ass_item for every array, index and value: outside 0 <= i < len(a) IndexError('array assignment index out of range') for a store and a deletion alike, before the value is looked at; inside, a deletion is array_del_slice(a, i, i+1) and a store raises the setitem's conversion error or sets item i to the converted value."
@@ -554,10 +562,46 @@ def entries : List Entry := [
   { id := "sequences-array-reduce", pyFile := "Modules/arraymodule.c"
     pyFns := ["array_array___reduce_ex___impl", "array__array_reconstructor_impl", "make_array",
       "typecode_to_mformat_code"]
-    statement := "pickle of an array: from protocol 3 on, every typecode rebuilds the same type, typecode and items from the native format; below protocol 3 the integer typecodes do so from the list."
+    statement := "pickle of an array, for every __dict__ object and every audit hook that lets array.__new__ through (the 'u' warning not an error for a u array): from protocol 3 on, every typecode rebuilds the same type, typecode and items from the native format; below protocol 3 the integer typecodes do so from the list."
     source := "invariant: pickle round trip", status := .proven
     prop := ``ArrayReduce, thm := some ``arrayReduce_proven
-    notes := "The other machine formats are mirrored and difftested; the property only reaches the native one." },
+    notes := "The other machine formats: sequences-array-mformat-slow, -mformat-uw, -reconstruct-utf; the other paths of __reduce_ex__: sequences-array-reduce-ex; the reconstructor's checks: sequences-array-reconstruct-checks." },
+  { id := "sequences-array-reduce-ex", pyFile := "Modules/arraymodule.c"
+    pyFns := ["array_array___reduce_ex___impl"]
+    statement := "a.__reduce_ex__(v), for every array, import outcome, __dict__ lookup outcome and argument: a failed import of _array_reconstructor first; then TypeError('__reduce_ex__ argument should be an integer') for anything but an int or an int-subclass instance (bool included; its value counts, its __index__ is not called), even one with __index__; OverflowError outside a C long; both before __dict__ is looked up; then the __dict__ lookup's exception; else (type(a), (typecode, a.tolist()), dict) below protocol 3, raising tolist's error, and (_array_reconstructor, (type(a), typecode, typecode_to_mformat_code(typecode), a.tobytes()), dict) from 3 on, dict the __dict__ object or None."
+    source := "Modules/arraymodule.c:2571-2647; Objects/longobject.c PyLong_AsLongAndOverflow (PyLong_Check takes the object as it is)", status := .proven
+    prop := ``ArrayReduceEx, thm := some ``arrayReduceEx_proven
+    notes := "Smoke-tested and difftested on 3.15.2 (fn reduce): True, int subclasses with and without a conflicting __index__, 2**63, -2**63-1, floats, str, an __index__ object; subclasses with a __dict__ ({} and {'x': 1}), a __dict__ property raising KeyError (raised) or AttributeError (None); w arrays with an item outside range(0x110000) (tolist's ValueError below protocol 3, bytes from 3 on). The failed import is not difftested (it is cached on first use)." },
+  { id := "sequences-array-reconstruct-checks", pyFile := "Modules/arraymodule.c"
+    pyFns := ["array__array_reconstructor_impl"]
+    statement := "_array_reconstructor for every environment, typecode, code and items: TypeError for a non-type first argument whatever the rest, then TypeError for a type that is not a subtype of array.array, then ValueError for an unknown typecode, then ValueError for a code outside 0..27, then TypeError for non-bytes items; on the fast path a bytes subclass is read through its buffer (__buffer__) by array_new's frombytes, on the slow path through its contents, like exact bytes, where a length that is not a multiple of the row's size raises ValueError."
+    source := "Modules/arraymodule.c:2304-2354", status := .proven
+    prop := ``ArrayReconstructChecks, thm := some ``arrayReconstructChecks_proven
+    notes := "Smoke-tested on 3.15.2: (5, 'x', 99, 'str') raises the first-argument TypeError, (int, 'x', 99, 'str') the subtype TypeError, (array, 'x', 99, 'str') the typecode ValueError, (array, 'i', 99, 'str') the code ValueError, (array, 'i', 8, 'str') the bytes TypeError; a bytes subclass whose __buffer__ gives the bytes 07 00 00 00 rebuilds array('i', [7]) on the fast path and its contents on the slow path. Difftested (fn reconstruct: arraytype int/5/'x', items bytearray/str/None/bytes subclasses with __buffer__, the clinic's str and PyLong_AsInt errors, the audit hook and the 'u' DeprecationWarning as an error)." },
+  { id := "sequences-array-buffer-info", pyFile := "Modules/arraymodule.c"
+    pyFns := ["array_array_buffer_info_impl"]
+    statement := "For every array (len <= allocated, a NULL buffer only when empty) and buffer address: buffer_info()[1] * itemsize == len(a.tobytes()); buffer_info()[0] is 0 exactly when ob_item is NULL, which happens only for an empty array, and is the buffer's address otherwise; a new array of n items reports (address, n), an empty one (0, 0)."
+    source := "Doc/library/array.rst buffer_info; Modules/arraymodule.c:1559-1573", status := .proven
+    prop := ``ArrayBufferInfo, thm := some ``arrayBufferInfo_proven
+    notes := "A constant non-NULL address fails the 0-iff-NULL clause (array('b') reports 0 on 3.15.2), a constant 0 the address clause, allocated or a byte count as the length the doc clause. The PyLong_From* failures are allocator plumbing. Difftested (buffer_info op and every state's NULL test)." },
+  { id := "sequences-array-dealloc", pyFile := "Modules/arraymodule.c"
+    pyFns := ["array_dealloc"]
+    statement := "array_dealloc, for every world, type-release hook and weak reference list: the callbacks of the weak references to the array all run first, each on a reference already dead, in list order (newest first), in the world the previous one left, their exceptions reported to sys.unraisablehook in order without stopping the rest; only then is the type released."
+    source := "Modules/arraymodule.c:893-905; Objects/weakrefobject.c:1016-1117 (PyObject_ClearWeakRefs); Include/internal/pycore_weakref.h:46-52", status := .proven
+    prop := ``ArrayDealloc, thm := some ``arrayDealloc_proven
+    notes := "Scope: PyMem_Free of the items and tp_free release memory no object refers to; Py_DECREF(tp) is a hook (finalization scope limit); a dying weak reference skipped by _Py_TryIncref and the MemoryError path of PyTuple_New are out. Smoke-tested on 3.15.2: callbacks a (raises), b, c (raises) run c, b, a, all on dead references, with TypeError then ValueError reported. Difftested (fn dealloc: basic references and callbacks that log or raise)." },
+  { id := "sequences-array-new-call", pyFile := "Modules/arraymodule.c"
+    pyFns := ["array_new"]
+    statement := "array_new for every environment, type and arguments: keyword arguments are refused first for array.array and subclasses that keep its __init__; then no argument raises 'at least 1', three or more 'at most 2 ... (N given)' before the typecode is converted; the typecode's TypeError/UnicodeEncodeError/ValueError comes before the audit hook; a refusing audit hook comes before the 'u' warning and the initialiser; the 'u' DeprecationWarning, when an error, is raised for 'u' only; otherwise the initialiser decides."
+    source := "Modules/arraymodule.c:3003-3030; Python/getargs.c (_PyArg_NoKeywords, vgetargs1)", status := .proven
+    prop := ``ArrayNewCall, thm := some ``arrayNewCall_proven
+    notes := "Smoke-tested on 3.15.2: array('i', [1], x=1) and array('u', x=1) under -W error raise the keyword TypeError, a subclass with __init__ accepts x=1; array(5, 1, 2) raises 'at most 2 arguments (3 given)'; with a refusing audit hook array('u') and array('x', 5) raise the hook's error, array(5) the typecode TypeError; array('u', 'a') raises the DeprecationWarning under -W error, array('w', 5) does not." },
+  { id := "sequences-array-new-init", pyFile := "Modules/arraymodule.c"
+    pyFns := ["array_new"]
+    statement := "array_new from the initialiser checks on, for every type, typecode string and initialiser: a str for a typecode other than u/w, and a u/w array, raise their TypeError for every string, bad typecodes included; a non-iterable raises GetIter's TypeError before a bad typecode, which otherwise raises ValueError; bytes go through frombytes, bytes/bytearray subclass instances through their buffer (__buffer__ errors and item sizes included); lists and tuples (subclasses with __getitem__ included) are read with PySequence_GetItem and stored with setarrayitem index by index; an array of the same typecode is copied, one of another typecode iterated."
+    source := "Modules/arraymodule.c:3032-3178", status := .proven
+    prop := ``ArrayNewInit, thm := some ``arrayNewInit_proven
+    notes := "Smoke-tested on 3.15.2: array('x', 'abc') and array('x', array('w', 'a')) raise the str/unicode-array TypeErrors, array('x', 5) 'int' object is not iterable, array('x', iter([1])) the bad-typecode ValueError; a bytes subclass whose __buffer__ gives the bytes 07 00 00 00 builds array('i', [7]), one that raises KeyError raises it; a list subclass with __getitem__ returning 40 + i builds [40, 41]. Difftested (fn array_new: every initialiser kind incl. bytes/bytearray/list/tuple/str subclasses, argument counts, keywords, the audit hook, the 'u' warning as an error)." },
   { id := "sequences-array-reconstruct-utf", pyFile := "Modules/arraymodule.c"
     pyFns := ["array__array_reconstructor_impl"]
     statement := "_array_reconstructor(array, 'w', UTF32_BE, s.encode('utf-32-be')) rebuilds every surrogate-free s."

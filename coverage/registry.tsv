@@ -1891,7 +1891,7 @@ sequences-array-tofile	proven	Modules/arraymodule.c	array_array_tofile_impl
 sequences-array-tofile-safe	refuted	Modules/arraymodule.c	array_array_tofile_impl
 sequences-array-repr-names	refuted	Modules/arraymodule.c	array_repr
 sequences-array-repr-w-injective	refuted	Modules/arraymodule.c	array_repr
-sequences-array-del-slice-agree	open	Modules/arraymodule.c	array_ass_subscr
+sequences-array-del-slice-agree	proven	Modules/arraymodule.c	array_ass_subscr
 sequences-array-bytes-round-trip	proven	Modules/arraymodule.c	frombytes,array_array_frombytes_impl,array_array_tobytes_impl
 sequences-array-byteswap	proven	Modules/arraymodule.c	array_array_byteswap_impl
 sequences-array-concat	proven	Modules/arraymodule.c	array_concat,array_inplace_concat,array_do_extend,array_array_extend_impl
@@ -1913,7 +1913,8 @@ sequences-array-search-reentrant	proven	Modules/arraymodule.c	array_array_count_
 sequences-array-get-slice	proven	Modules/arraymodule.c	array_subscr
 sequences-array-tolist	proven	Modules/arraymodule.c	array_array_tolist_impl,getarrayitem
 sequences-array-ass-slice-checks	proven	Modules/arraymodule.c	array_ass_subscr
-sequences-array-mformat-slow	proven	Modules/arraymodule.c	typecode_to_mformat_code
+sequences-array-mformat-slow	proven	Modules/arraymodule.c	typecode_to_mformat_code,array__array_reconstructor_impl
+sequences-array-mformat-uw	proven	Modules/arraymodule.c	typecode_to_mformat_code,array__array_reconstructor_impl
 sequences-array-ass-item	proven	Modules/arraymodule.c	array_ass_item
 sequences-array-new-fill	proven	Modules/arraymodule.c	setarrayitem,array_ass_item
 sequences-array-mformat-table	proven	Modules/arraymodule.c	typecode_to_mformat_code
@@ -1927,6 +1928,12 @@ sequences-array-buffer	proven	Modules/arraymodule.c	array_buffer_getbuf,array_bu
 sequences-array-iterator	proven	Modules/arraymodule.c	array_iter,arrayiter_next,array_arrayiterator___setstate___impl
 sequences-array-iter-pickle	proven	Modules/arraymodule.c	array_arrayiterator___reduce___impl,array_arrayiterator___setstate___impl,array_iter,arrayiter_next
 sequences-array-reduce	proven	Modules/arraymodule.c	array_array___reduce_ex___impl,array__array_reconstructor_impl,make_array,typecode_to_mformat_code
+sequences-array-reduce-ex	proven	Modules/arraymodule.c	array_array___reduce_ex___impl
+sequences-array-reconstruct-checks	proven	Modules/arraymodule.c	array__array_reconstructor_impl
+sequences-array-buffer-info	proven	Modules/arraymodule.c	array_array_buffer_info_impl
+sequences-array-dealloc	proven	Modules/arraymodule.c	array_dealloc
+sequences-array-new-call	proven	Modules/arraymodule.c	array_new
+sequences-array-new-init	proven	Modules/arraymodule.c	array_new
 sequences-array-reconstruct-utf	refuted	Modules/arraymodule.c	array__array_reconstructor_impl
 sequences-array-w-tounicode	refuted	Modules/arraymodule.c	array_array_tounicode_impl
 sequences-array-tounicode-checked	proven	Modules/arraymodule.c	array_array_tounicode_impl

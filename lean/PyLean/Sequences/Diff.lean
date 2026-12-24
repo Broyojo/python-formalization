@@ -562,9 +562,14 @@ def arrOf (tc : TC) (vs : List PyVal) : Except String Arr :=
   | .ok a => .ok a
   | .error _ => .error "bad array operand"
 
-def reducedJ : Reduced → Json
-  | .asList t c vs => Json.arr #[toJson t, toJson c, toJson (vs.map PyVal.toJ)]
-  | .asBytes t c m b => Json.arr #[toJson t, toJson c, toJson m, natsJ b]
+def reducedJ {D : Type} : Reduced D → Json
+  | .asList t c vs _ => Json.arr #[toJson t, toJson c, toJson (vs.map PyVal.toJ)]
+  | .asBytes t c m b _ => Json.arr #[toJson t, toJson c, toJson m, natsJ b]
+
+/-- With the `__dict__` object, `null` for `None`. -/
+def reducedDJ : Reduced Json → Json
+  | .asList t c vs d => Json.arr #[toJson t, toJson c, toJson (vs.map PyVal.toJ), d.getD Json.null]
+  | .asBytes t c m b d => Json.arr #[toJson t, toJson c, toJson m, natsJ b, d.getD Json.null]
 
 /-- A value whose conversion raised `e`: every conversion method raises it. -/
 def raisingVal (e : PyExc) : PyVal := .user "M" .plain (some (.raises e)) (some (.raises e)) (some (.raises e))
@@ -774,12 +779,14 @@ def stepArr (s : AState) (op : Array Json) : Except String (Json × AState) := d
   | "clear" => return keep (arrClear a) (fun _ => unitJ) id
   | "copy" => return same (pyJ arrJ (arrCopy a))
   | "buffer_info" =>
-    let (nz, n) := arrBufferInfo a
-    return same (okJ (Json.arr #[toJson nz, toJson n]))
+    let (p, n) := arrBufferInfo a 1
+    return same (okJ (Json.arr #[toJson (decide (p ≠ 0)), toJson n]))
   | "typecode" => return same (okJ (toJson a.tc.code))
   | "itemsize" => return same (okJ (toJson a.tc.itemsize))
   | "len" => return same (okJ (toJson (arrLength a)))
-  | "reduce_ex" => return same (pyJ reducedJ (arrReduceEx a (← jVal (← arg op 1))))
+  | "reduce_ex" =>
+    let d : Py (Option Unit) := .ok (if a.tname == "array" then none else some ())
+    return same (pyJ reducedJ (arrReduceEx a (.ok ()) d (← jVal (← arg op 1))))
   | "repr" => return same (pyJ toJson (arrRepr a))
   | "mv_open" =>
     let ((f, i, n, b), a') := arrGetBuf a
@@ -820,6 +827,23 @@ def stepArr (s : AState) (op : Array Json) : Except String (Json × AState) := d
     | .error e => return (errJ e, s)
   | other => throw s!"unknown array op {other}"
 
+/-- The buffer a `__buffer__` gives: `{"r": msg}` raises `KeyError(msg)`; `{"v": bytes}` (item
+size 1) or `{"v": bytes, "h": true}` (cast to item size 2). -/
+def jView (j : Json) : Except String (Py (List Nat × Int)) := do
+  match j.getObjVal? "r" with
+  | .ok m => return .error (.named "KeyError" s!"'{← m.getStr?}'")
+  | .error _ =>
+    let bs ← jNats (← field j "v")
+    let h := ((j.getObjVal? "h").toOption.bind (fun b => b.getBool?.toOption)).getD false
+    return .ok (bs, if h then 2 else 1)
+
+/-- The audit hook and warning filter of a case. -/
+def jEnv (j : Json) : NewEnv :=
+  let flag (k : String) := ((j.getObjVal? k).toOption.bind (fun b => b.getBool?.toOption)).getD false
+  ⟨if flag "audit" then .error (.named "RuntimeError" "audit") else .ok (),
+   if flag "werr" then some (.named "DeprecationWarning"
+     "The 'u' type code is deprecated and will be removed in Python 3.16") else none⟩
+
 def jInit (j : Json) : Except String Init := do
   let k ← (← field j "kind").getStr?
   match k with
@@ -831,6 +855,17 @@ def jInit (j : Json) : Except String Init := do
   | "iter" => return .iter (.iter (← jVals (← field j "v")) none)
   | "iter_raise" => return .iter (.iter (← jVals (← field j "v")) (some (.valueError "iter")))
   | "bad" => return .iter (.notIterable "int")
+  | "bytes_sub" | "bytearray_sub" =>
+    let bs ← jNats (← field j "v")
+    match j.getObjVal? "view" with
+    | .ok v => return .buf (← jView v)
+    | .error _ => return .buf (.ok (bs, 1))
+  | "list_sub" | "tuple_sub" =>
+    let vs ← jVals (← field j "v")
+    let k ← getInt j "raise_at"
+    return .seq vs.length (fun i => if (i : Int) = k then .error (.named "KeyError" (toString i))
+      else .ok (vs.getD i (.int 0)))
+  | "str_sub" => return .str (← jNats (← field j "v"))
   | "array" =>
     match arrNew "array" (← getStr j "tc") (.list (← jVals (← field j "v"))) with
     | .ok a => return .arr a
@@ -1047,15 +1082,77 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "array_new" =>
     let c ← jVal (← field j "typecode")
     let tn ← getStr j "tname"
-    let i ← jInit (← field j "init")
-    return pyJ arrJ (arrCtorCheck c >>= (fun ch => arrNew tn ch i))
+    let ij ← field j "init"
+    let none_ := (← (← field ij "kind").getStr?) == "none"
+    let i ← if none_ then pure (Init.iter (.notIterable "NoneType")) else jInit ij
+    let nargs := ((j.getObjVal? "nargs").toOption.bind (fun n => n.getNat?.toOption)).getD
+      (if none_ then 1 else 2)
+    let kw := ((j.getObjVal? "kw").toOption.bind (fun b => b.getBool?.toOption)).getD false
+    let args : NewArgs := if nargs = 1 then .one c else if nargs = 2 then .two c i else .count nargs
+    return pyJ arrJ (arrNewCall (jEnv j) (kw && tn != "AI") tn args)
   | "reconstruct" =>
     let tc ← jVal (← field j "typecode")
     let tn ← getStr j "tname"
-    let m ← getInt j "mformat"
-    let items ← jNats (← field j "items")
-    let r := reconstructArg tc >>= (fun s => reconstruct tn s m items)
+    let m ← jVal (← field j "mformat")
+    let raw ← jNats (← field j "items")
+    let atype : TypeArg := match tn with
+      | "int" => .type "int" false
+      | "obj5" => .notType "int"
+      | "objstr" => .notType "str"
+      | t => .type t true
+    let ik := ((j.getObjVal? "ikind").toOption.bind (fun k => k.getStr?.toOption)).getD "bytes"
+    let items : ItemsArg ← match ik with
+      | "bytes" => pure (.bytes raw)
+      | "bytes_sub" =>
+        match j.getObjVal? "view" with
+        | .ok v => (ItemsArg.bytesSub raw) <$> jView v
+        | .error _ => pure (ItemsArg.bytesSub raw (.ok (raw, 1)))
+      | "bytearray" => pure (.other "bytearray")
+      | "str" => pure (.other "str")
+      | _ => pure (.other "NoneType")
+    let r := reconstructArg tc >>= (fun s => mformatArg m >>= (fun mf =>
+      reconstructImpl (jEnv j) atype s mf items))
     return pyJ (fun a => Json.arr #[toJson a.tc.code, natsJ (arrToBytes a)]) r
+  | "reduce" =>
+    let tc ← jTC (← field j "tc")
+    let tn ← getStr j "tname"
+    let pj ← field j "p"
+    let p ← match pj.getObjVal? "o" with
+      | .ok (.str "True") => pure (PyVal.user "bool" (.int 1) none none none)
+      | .ok (.str "False") => pure (PyVal.user "bool" (.int 0) none none none)
+      | _ => jVal pj
+    let d : Py (Option Json) := match tn with
+      | "A" => .ok (some (Json.arr #[]))
+      | "AD" => .ok (some (Json.arr #[Json.arr #[toJson "x", toJson (1 : Int)]]))
+      | "AP" => .error (.named "KeyError" "'nod'")
+      | _ => .ok none
+    match arrNew tn tc.code (.list (← jVals (← field j "init"))) with
+    | .error e => return errJ e
+    | .ok a0 =>
+      let a ← match j.getObjVal? "raw" with
+        | .ok r => do
+          match arrFromBytes a0 (← jNats r) 1 with
+          | .ok a => pure a
+          | .error _ => throw "raw"
+        | .error _ => pure a0
+      return pyJ reducedDJ (arrReduceEx a (.ok ()) d p)
+  | "dealloc" =>
+    -- the weak reference list: the basic reference at the head, then the references with a
+    -- callback, newest first (Objects/weakrefobject.c, `insert_head` / `insert_after`)
+    let refs ← (← field j "refs").getArr?
+    let refs := refs.toList.zipIdx.filterMap (fun (r, k) =>
+      match r.getStr? with
+      | .ok "cb" => some (AWRef.cb (fun alive (w : List Json) =>
+          (w ++ [Json.arr #[toJson k, toJson (!alive)]], none)))
+      | .ok "cbr" => some (AWRef.cb (fun alive (w : List Json) =>
+          (w ++ [Json.arr #[toJson k, toJson (!alive)]], some (.valueError (toString k)))))
+      | _ => none)
+    let hasBasic := (← (← field j "refs").getArr?).toList.any (fun r =>
+      match r.getStr? with | .ok "basic" => true | _ => false)
+    let wl : List (AWRef (List Json)) := (if hasBasic then [.basic] else []) ++ refs.reverse
+    let (log, errs) := arrDealloc ⟨id⟩ wl []
+    return okJ (Json.arr #[Json.arr log.toArray,
+      Json.arr (errs.map (fun e => Json.arr #[toJson e.className, toJson e.message])).toArray])
   | "array_tofile" =>
     -- an array of `n` items holding the bytes `(7k + 3) % 256`, written with `scriptWrite`
     let tc ← jTC (← field j "tc")

@@ -45,6 +45,7 @@ import operator
 import struct
 import sys
 import warnings
+import weakref
 from array import array
 from collections import defaultdict, deque
 
@@ -89,6 +90,66 @@ class D(deque):
 
 class A(array):
     pass
+
+
+class AI(array):
+    """Overrides `__init__`, so `array_new` lets keyword arguments through (:3010-3013)."""
+    def __init__(self, *args, **kwds):
+        pass
+
+
+class AD(array):
+    """Instances get the attribute `x = 1` (a non-empty `__dict__`)."""
+
+
+class AP(array):
+    @property
+    def __dict__(self):
+        raise KeyError("nod")
+
+
+class AN(array):
+    @property
+    def __dict__(self):
+        raise AttributeError("nod")
+
+
+ARR_CLS = {"array": array, "A": A, "AI": AI, "AD": AD, "AP": AP, "AN": AN}
+
+AUDIT = [False]     # an audit hook that refuses `array.__new__` while set
+
+
+def _audit(event, args):
+    if AUDIT[0] and event == "array.__new__":
+        raise RuntimeError("audit")
+
+
+sys.addaudithook(_audit)
+
+
+def buf_cls(base, view):
+    """A subclass of bytes/bytearray; with `view`, its `__buffer__` gives `view["v"]` (cast to
+    item size 2 when `view["h"]`) or raises `KeyError(view["r"])`."""
+    ns = {}
+    if view is not None:
+        if "r" in view:
+            def getbuf(self, flags):
+                raise KeyError(view["r"])
+        else:
+            def getbuf(self, flags):
+                m = memoryview(bytes(view["v"]))
+                return m.cast("H") if view.get("h") else m
+        ns["__buffer__"] = getbuf
+    return type("BS", (base,), ns)
+
+
+def seq_cls(base, vals, raise_at):
+    """A list/tuple subclass whose `__getitem__(i)` gives `vals[i]` or raises `KeyError(i)`."""
+    def getitem(self, i):
+        if i == raise_at:
+            raise KeyError(i)
+        return vals[i]
+    return type("LS", (base,), {"__getitem__": getitem})
 
 
 class DD(defaultdict):
@@ -396,7 +457,7 @@ def to_val(j):
             return Idx(j["i"])
         if o == "Bomb":
             return ABomb()
-        return {"NoneType": None, "list": [], "tuple": ()}[o]
+        return {"NoneType": None, "list": [], "tuple": (), "True": True, "False": False}[o]
     return j
 
 
@@ -444,7 +505,8 @@ def rand_len(rng, kind):
 
 def rand_slice(rng, n):
     part = lambda: rng.choice([None, None, edge_index(rng, n), rng.randint(-n - 2, n + 2)])
-    step = rng.choice([None, None, 1, -1, 2, -2, 3, -3, 5, edge_index(rng, n) or 1])
+    step = rng.choice([None, None, 1, -1, 2, -2, 3, -3, 5, edge_index(rng, n) or 1, edge_index(rng, n) or -1,
+                       n or 1, -n or -1, n + 1, -n - 1, rng.randint(-n - 2, n + 2) or 7])
     if rng.random() < 0.02:
         step = 0
     return [part(), part(), step]
@@ -924,26 +986,42 @@ def make(c):
     return cls([to_el(e) for e in c["init"]], c["maxlen"])
 
 
+def gen_view(rng, good):
+    if rng.random() < 0.2:
+        return {"r": "buf"}
+    v = [rng.randrange(256) for _ in range(rng.choice([0, 1, 2]) * rng.choice([1, ITEMSIZE[good]]))]
+    if rng.random() < 0.2:
+        return {"v": v + [0] * (len(v) % 2), "h": True}
+    return {"v": v}
+
+
 def gen_array_new(rng):
-    tc = rng.choice(list(TYPECODES) * 3 + ["x", "", "ab", 5, None, "Z", "ZZ", "Zdd", "dZ", "Zf ", "a\0", "\0",
-                                           "Zf\0", "\udc80", "\udc80\0", "\u00e9", "\U00010000"])
+    tc = rng.choice(list(TYPECODES) * 3 + ["u"] * 3 + ["x", "", "ab", 5, None, "Z", "ZZ", "Zdd", "dZ", "Zf ", "a\0",
+                                                       "\0", "Zf\0", "\udc80", "\udc80\0", "\u00e9", "\U00010000"])
     good = tc if tc in TYPECODES else "i"
     typecode = {"s": [ord(c) for c in tc]} if isinstance(tc, str) else ({"o": "NoneType"} if tc is None else tc)
-    k = rng.choice(["none", "list", "list", "tuple", "bytes", "bytearray", "str", "iter", "iter_raise", "bad", "array"])
+    k = rng.choice(["none", "list", "list", "tuple", "bytes", "bytearray", "str", "iter", "iter_raise", "bad", "array",
+                    "bytes_sub", "bytearray_sub", "list_sub", "tuple_sub", "str_sub"])
     n = rng.choice([0, 1, 2, 3, 8])
     init = {"kind": k}
-    if k in ("list", "tuple", "iter", "iter_raise"):
+    if k in ("list", "tuple", "iter", "iter_raise", "list_sub", "tuple_sub"):
         init["v"] = [rng.choice([good_val(rng, good), good_val(rng, good), any_val(rng, good)]) for _ in range(n)]
-    elif k in ("bytes", "bytearray"):
+        if k.endswith("_sub"):
+            init["raise_at"] = rng.choice([-1, -1, 0, 1, 2])
+    elif k in ("bytes", "bytearray", "bytes_sub", "bytearray_sub"):
         init["v"] = [rng.randrange(256) for _ in range(n * rng.choice([1, ITEMSIZE[good]]))]
-    elif k == "str":
+        if k.endswith("_sub") and rng.random() < 0.8:
+            init["view"] = gen_view(rng, good)
+    elif k in ("str", "str_sub"):
         init["v"] = [rng.choice([97, 0xe9, 0xfeff, 0xd800, 0x10ffff]) for _ in range(n)]
     elif k == "array":
         tc2 = rng.choice([good, good, rng.choice(TYPECODES)])
         init["tc"] = tc2
         init["v"] = [good_val(rng, tc2) for _ in range(n)]
+    nargs = rng.choice([2] * 12 + [1] * 3 + [0, 3, 4])
     return {"mod": "sequences", "fn": "array_new", "typecode": typecode, "init": init,
-            "tname": rng.choice(["array", "array", "A"])}
+            "tname": rng.choice(["array", "array", "A", "AI"]), "nargs": nargs,
+            "kw": rng.random() < 0.1, "werr": rng.random() < 0.3, "audit": rng.random() < 0.05}
 
 
 def gen_reconstruct(rng):
@@ -976,8 +1054,37 @@ def gen_reconstruct(rng):
         items = list(s.encode(enc))
         tc = rng.choice("uw" * 3 + "b")
     typecode = {"s": [ord(c) for c in tc]} if isinstance(tc, str) else ({"o": "NoneType"} if tc is None else tc)
-    return {"mod": "sequences", "fn": "reconstruct", "typecode": typecode, "mformat": mformat, "items": items,
-            "tname": rng.choice(["array", "A"])}
+    c = {"mod": "sequences", "fn": "reconstruct", "typecode": typecode, "mformat": mformat, "items": items,
+         "tname": rng.choice(["array", "A"] * 6 + ["int", "obj5", "objstr"]), "werr": rng.random() < 0.3,
+         "audit": rng.random() < 0.05, "ikind": rng.choice(["bytes"] * 8 + ["bytes_sub", "bytes_sub", "bytearray",
+                                                                          "str", "none"])}
+    if c["ikind"] == "bytes_sub" and rng.random() < 0.8:
+        c["view"] = gen_view(rng, tc if tc in TYPECODES else "b")
+    if rng.random() < 0.05:
+        c["mformat"] = rng.choice([2 ** 31, -2 ** 31 - 1, 2 ** 40, {"o": "NoneType"}, {"s": [97]}, {"o": "Idx", "i": 8},
+                                   {"o": "Idx", "i": 2 ** 40}, {"u": "I", "b": {"i": 8}, "ix": {"i": 1}}])
+    return c
+
+
+def gen_reduce(rng):
+    tc = rng.choice(TYPECODES)
+    n = rng.choice([0, 1, 2, 3])
+    c = {"mod": "sequences", "fn": "reduce", "tc": tc, "init": [good_val(rng, tc) for _ in range(n)],
+         "tname": rng.choice(["array", "A", "AD", "AP", "AN"]),
+         "p": rng.choice([0, 1, 2, 3, 4, 5, -1, 2 ** 63 - 1, 2 ** 63, -2 ** 63, -2 ** 63 - 1, 2 ** 64, 10 ** 30,
+                          {"o": "True"}, {"o": "False"}, {"u": "I", "b": {"i": rng.choice([0, 1, 2, 3, 4, 2 ** 63])}},
+                          {"u": "J", "b": {"i": rng.choice([1, 3])}, "ix": {"i": rng.choice([1, 3])}},
+                          {"f": float_bits(3.0)}, {"s": [51]}, {"o": "Idx", "i": 3}, {"o": "NoneType"},
+                          {"u": "K", "ix": {"i": 3}}])}
+    if tc in "uw" and rng.random() < 0.3:
+        c["raw"] = rng.choice([[0, 0, 17, 0], [255, 255, 255, 255], [0, 216, 0, 0]])
+    return c
+
+
+def gen_dealloc(rng):
+    refs = [rng.choice(["basic", "cb", "cb", "cbr"]) for _ in range(rng.choice([0, 1, 2, 3, 4]))]
+    return {"mod": "sequences", "fn": "dealloc", "tc": rng.choice(TYPECODES), "n": rng.choice([0, 1, 3]),
+            "tname": rng.choice(["array", "A"]), "refs": refs}
 
 
 def gen_defdict(rng):
@@ -1049,9 +1156,14 @@ def run_tofile(c):
 
 def gen_case(rng):
     kind = rng.choice(["list", "array", "array", "array", "deque", "deque", "deque", "array_new", "reconstruct",
-                       "defdict", "count", "tuplegetter"] + (["array_tofile"] if rng.random() < 0.03 else []))
+                       "defdict", "count", "tuplegetter", "reduce", "dealloc", "array_new", "reconstruct"]
+                      + (["array_tofile"] if rng.random() < 0.03 else []))
     if kind == "array_tofile":
         return gen_tofile(rng)
+    if kind == "reduce":
+        return gen_reduce(rng)
+    if kind == "dealloc":
+        return gen_dealloc(rng)
     if kind == "array_new":
         return gen_array_new(rng)
     if kind == "reconstruct":
@@ -1963,32 +2075,102 @@ def run_tuplegetter(c):
                    py_res(lambda: repr(g))]}
 
 
+def guarded(c, thunk):
+    """Run `thunk` with the case's `'u'` warning filter and audit refusal."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error" if c.get("werr") else "ignore", DeprecationWarning)
+        AUDIT[0] = bool(c.get("audit"))
+        try:
+            return py_res(thunk)
+        finally:
+            AUDIT[0] = False
+
+
 def run_array_new(c):
-    cls = A if c["tname"] == "A" else array
+    cls = ARR_CLS[c["tname"]]
     i = c["init"]
     k = i["kind"]
     tc = to_val(c["typecode"])
-    if k == "none":
-        return py_res(lambda: arr_j(cls(tc)))
     if k == "array":
         initial = array(i["tc"], [to_val(v) for v in i["v"]])
     elif k == "bad":
         initial = 5
+    elif k == "none":
+        initial = None
+    elif k in ("bytes_sub", "bytearray_sub"):
+        initial = buf_cls(bytes if k == "bytes_sub" else bytearray, i.get("view"))(i["v"])
+    elif k in ("list_sub", "tuple_sub"):
+        vals = [to_val(x) for x in i["v"]]
+        initial = seq_cls(list if k == "list_sub" else tuple, vals, i["raise_at"])([0] * len(vals))
+    elif k == "str_sub":
+        initial = type("SS", (str,), {})("".join(map(chr, i["v"])))
     else:
         v = [to_val(x) for x in i["v"]] if k in ("list", "tuple", "iter", "iter_raise") else i["v"]
         initial = {"list": lambda: v, "tuple": lambda: tuple(v), "bytes": lambda: bytes(v),
                    "bytearray": lambda: bytearray(v), "str": lambda: "".join(map(chr, v)),
                    "iter": lambda: iter(v), "iter_raise": lambda: RaisingIter(v, ValueError("iter"))}[k]()
-    return py_res(lambda: arr_j(cls(tc, initial)))
+    nargs = c.get("nargs", 1 if k == "none" else 2)
+    args = {0: (), 1: (tc,), 2: (tc, initial), 3: (tc, initial, 1), 4: (tc, initial, 1, 2)}[nargs]
+    kw = {"foo": 1} if c.get("kw") else {}
+    return guarded(c, lambda: arr_j(cls(*args, **kw)))
 
 
 def run_reconstruct(c):
-    cls = A if c["tname"] == "A" else array
+    t = c["tname"]
+    atype = {"int": int, "obj5": 5, "objstr": "x"}.get(t) or ARR_CLS[t]
+    ik = c.get("ikind", "bytes")
+    raw = bytes(c["items"])
+    items = {"bytes": lambda: raw, "bytearray": lambda: bytearray(raw), "str": lambda: "abc",
+             "none": lambda: None, "bytes_sub": lambda: buf_cls(bytes, c.get("view"))(raw)}[ik]()
 
     def go():
-        a = array_mod._array_reconstructor(cls, to_val(c["typecode"]), c["mformat"], bytes(c["items"]))
+        a = array_mod._array_reconstructor(atype, to_val(c["typecode"]), to_val(c["mformat"]), items)
         return [a.typecode, list(a.tobytes())]
+    return guarded(c, go)
+
+
+def run_reduce(c):
+    cls = ARR_CLS[c["tname"]]
+    a = cls(c["tc"], [to_val(v) for v in c["init"]])
+    if "raw" in c:
+        a.frombytes(bytes(c["raw"]))
+    if c["tname"] == "AD":
+        a.x = 1
+
+    def go():
+        r = a.__reduce_ex__(to_val(c["p"]))
+        d = r[2]
+        dj = None if d is None else sorted([k, v] for k, v in d.items())
+        if r[0] is type(a):
+            return [r[0].__name__, r[1][0], [from_val(v) for v in r[1][1]], dj]
+        return [r[1][0].__name__, r[1][1], r[1][2], list(r[1][3]), dj]
     return py_res(go)
+
+
+def run_dealloc(c):
+    """Weak references in creation order: `basic` (no callback), `cb` (logs its index and whether
+    the reference is already dead), `cbr` (logs, then raises `ValueError(index)`). Result: the log
+    and the exceptions reported to `sys.unraisablehook`, in order, when the array is freed."""
+    a = ARR_CLS[c["tname"]](c["tc"])
+    a.frombytes(bytes(a.itemsize * c["n"]))
+    log, errs = [], []
+    keep = []
+    for k, r in enumerate(c["refs"]):
+        if r == "basic":
+            keep.append(weakref.ref(a))
+        else:
+            def cb(w, k=k, r=r):
+                log.append([k, w() is None])
+                if r == "cbr":
+                    raise ValueError(str(k))
+            keep.append(weakref.ref(a, cb))
+    old = sys.unraisablehook
+    sys.unraisablehook = lambda u: errs.append([type(u.exc_value).__name__, str(u.exc_value)])
+    try:
+        del a
+    finally:
+        sys.unraisablehook = old
+    return {"ok": [log, errs]}
 
 
 def run_python(c):
@@ -2003,6 +2185,10 @@ def run_python(c):
         return run_array_new(c)
     if kind == "reconstruct":
         return run_reconstruct(c)
+    if kind == "reduce":
+        return run_reduce(c)
+    if kind == "dealloc":
+        return run_dealloc(c)
     if kind == "array_tofile":
         return run_tofile(c)
     try:

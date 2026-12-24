@@ -400,6 +400,13 @@ def reconstructArg (typecode : PyVal) : Py String :=
     let t := if v == .obj "NoneType" none then "None" else v.typeName
     .error (.typeError s!"_array_reconstructor() argument 2 must be str, not {t}")
 
+/-- The third argument of `array._array_reconstructor` (Modules/clinic/arraymodule.c.h:685-688):
+`PyLong_AsInt` (Objects/longobject.c:690-702), through `__index__` for a non-int. -/
+def mformatArg (v : PyVal) : Py Int := do
+  let n ← toIndex v
+  if -2147483648 ≤ n ∧ n ≤ 2147483647 then return n
+  throw (.overflowError "Python int too large to convert to C int")
+
 /-- `array_iter_extend` (arraymodule.c:1232-1252): `ins1` per item, so a failing
 item leaves the earlier ones appended. The array reached, and the error. -/
 def arrIterItems (a : Arr) : List PyVal → Arr × Option PyExc
@@ -1068,7 +1075,21 @@ def arrItems (a : Arr) : PyIterable PyVal :=
       | .error e => some e
   .iter (go a.items) (firstErr a.items)
 
-/-- The `initial` argument of `array_new`. -/
+/-- The `initial` argument of `array_new`. `none` is the absent argument. `list`/`tuple`: a list
+or tuple (or an instance of a subclass that does not override `__getitem__`) whose items do not
+change while it is read. `bytes`: an exact `bytes` or `bytearray` (or a subclass instance without
+`__buffer__`). `str`: a `str` or `str` subclass instance (`PyUnicode_Check`). `arr`: an array or
+array subclass instance (`array_Check` is `PyObject_TypeCheck`). `iter`: any other object, as
+`PyObject_GetIter` sees it.
+
+Two kinds pass the exact-type tests of `array_new` as subclass instances whose Python methods
+then run: `buf view` is an instance of a `bytes` or `bytearray` subclass (`PyBytes_Check` /
+`PyByteArray_Check` pass, :3053-3054) whose buffer, as `frombytes` takes it
+(`PyObject_GetBuffer`, which runs a `__buffer__` the class defines), gives the bytes and item
+size `view`, or raises; `seq n get` is a list or tuple (or subclass instance) of
+`PyList_GET_SIZE`/`Py_SIZE` `n` at the start, where `get i` is the outcome of
+`PySequence_GetItem(initial, i)` at the `i`-th step of the fill loop (:3070-3071): a
+`__getitem__` the subclass defines, or `IndexError` once item conversions have shrunk the list. -/
 inductive Init where
   | none
   | list (vs : List PyVal)
@@ -1077,6 +1098,8 @@ inductive Init where
   | str (cps : List Nat)
   | arr (a : Arr)
   | iter (src : PyIterable PyVal)
+  | buf (view : Py (List Nat × Int))
+  | seq (n : Nat) (get : Nat → Py PyVal)
 
 /-- The check of the initialiser in `array_new` (arraymodule.c:3032-3048), which runs
 before the typecode is looked up: `s` is any string, not only a valid typecode. -/
@@ -1090,8 +1113,9 @@ def arrNewBad (s : String) (initial : Init) : Py Unit :=
       else .ok ()
     | _ => .ok ()
 
-/-- `array_new` (arraymodule.c:3003-3178) once `PyArg_ParseTuple("s|O:array")` has given
-the typecode string `s`. `tname` is the type being instantiated. -/
+/-- `array_new` (arraymodule.c:3032-3178) once `PyArg_ParseTuple("s|O:array")` has given
+the typecode string `s` and the audit hook and the `'u'` warning have passed (`arrNewParsed`,
+`arrNewCall`). `tname` is the type being instantiated. -/
 def arrNew (tname : String) (s : String) (initial : Init) : Py Arr :=
   match arrNewBad s initial with
   | .error e => .error e
@@ -1110,6 +1134,7 @@ def arrNew (tname : String) (s : String) (initial : Init) : Py Arr :=
         let init' := if it.isSome then Init.none else initial
         let len : Int := match init' with
           | .list vs | .tuple vs => vs.length
+          | .seq n _ => n
           | .arr o => o.items.length
           | _ => 0
         match newArr tname tc len with
@@ -1120,7 +1145,17 @@ def arrNew (tname : String) (s : String) (initial : Init) : Py Arr :=
               match vs.mapM (tcSetitem tc true) with
               | .ok xs => .ok { a with items := xs }
               | .error e => .error e
+            | .seq n get =>
+              -- `PySequence_GetItem`, then `setarrayitem`, item by item (:3068-3084)
+              match (List.range n).mapM (fun i => get i >>= tcSetitem tc true) with
+              | .ok xs => .ok { a with items := xs }
+              | .error e => .error e
             | .bytes bs => arrFromBytes a bs 1
+            | .buf view =>
+              -- `array_array_frombytes` (:3088), which takes the buffer first
+              match view with
+              | .error e => .error e
+              | .ok (bs, isz) => arrFromBytes a bs isz
             | .str cps =>
               if s == "u" then
                 if cps.length > 0 then
@@ -1137,8 +1172,59 @@ def arrNew (tname : String) (s : String) (initial : Init) : Py Arr :=
             | (_, some e) => .error e
           | .ok a, none => .ok a
 
-/-- `make_array` (arraymodule.c:2250-2274): `array_new(arraytype, (typecode, items))`. -/
-def makeArray (tname : String) (s : String) (items : Init) : Py Arr := arrNew tname s items
+/-- What runs Python code in `array_new` between the argument parsing and the initialiser:
+`audit` is the outcome of `PySys_Audit("array.__new__", "sO", s, initial)` (:3018-3021) with the
+audit hooks installed (`.ok ()` without hooks); `warnU` is what the warnings machinery does with
+the `'u'` `DeprecationWarning` (:3023-3030): `none` when it is shown or ignored, `some e` when a
+filter turns it into the exception `e`. -/
+structure NewEnv where
+  audit : Py Unit
+  warnU : Option PyExc
+
+/-- No audit hook, the `DeprecationWarning` not an error. -/
+def NewEnv.quiet : NewEnv := ⟨.ok (), none⟩
+
+/-- `array_new` from `PySys_Audit` on (arraymodule.c:3018-3178), with the typecode string `s`. -/
+def arrNewParsed (env : NewEnv) (tname : String) (s : String) (initial : Init) : Py Arr :=
+  match env.audit with
+  | .error e => .error e
+  | .ok () =>
+    match (if s == "u" then env.warnU else none) with
+    | some e => .error e
+    | none => arrNew tname s initial
+
+/-- The positional arguments of `array(...)`: the typecode alone, the typecode and the initialiser,
+or `count n` for any other number `n` of arguments (`n = 0` or `n >= 3`). -/
+inductive NewArgs where
+  | one (typecode : PyVal)
+  | two (typecode : PyVal) (initial : Init)
+  | count (n : Nat)
+
+/-- `array_new` (arraymodule.c:3003-3178), whole body. `kwRefused` says that the keyword test of
+:3010-3013 refuses: the type is `array.array` or a subclass that does not override `__init__`
+(`type->tp_init == state->ArrayType->tp_init`), and `kwds` is a non-empty dict
+(`_PyArg_NoKeywords`, Python/getargs.c). `PyArg_ParseTuple(args, "s|O:array")` (:3015) counts the
+arguments before it converts the typecode. -/
+def arrNewCall (env : NewEnv) (kwRefused : Bool) (tname : String) (args : NewArgs) : Py Arr :=
+  if kwRefused then .error (.typeError "array.array() takes no keyword arguments")
+  else match args with
+    | .count n =>
+      if n = 0 then .error (.typeError "array() takes at least 1 argument (0 given)")
+      else .error (.typeError s!"array() takes at most 2 arguments ({n} given)")
+    | .one typecode =>
+      match arrCtorCheck typecode with
+      | .error e => .error e
+      | .ok s => arrNewParsed env tname s .none
+    | .two typecode initial =>
+      match arrCtorCheck typecode with
+      | .error e => .error e
+      | .ok s => arrNewParsed env tname s initial
+
+/-- `make_array` (arraymodule.c:2250-2274): `array_new(arraytype, (typecode, items), NULL)`. No
+keywords, two arguments, and the typecode is a C string that `PyUnicode_FromString` makes into a
+`str` that `"s"` gives back, so `array_new` runs from the audit hook on. -/
+def makeArray (env : NewEnv) (tname : String) (s : String) (items : Init) : Py Arr :=
+  arrNewParsed env tname s items
 
 /-- `big` endian bytes to code points for the slow path of the reconstructor. -/
 def utf32Units (bs : List Nat) (big : Bool) : List Nat :=
@@ -1178,80 +1264,157 @@ def decodeUTF16 (bs : List Nat) (big : Bool) : Py (List Nat) :=
           | [] => .error (.named "UnicodeDecodeError" "~unexpected end of data")
     go units (units.length + 1)
 
-/-- `array._array_reconstructor(arraytype, typecode, mformat_code, items)`
-(`array__array_reconstructor_impl`, arraymodule.c:2293-2558), with `items` bytes and
-`arraytype` a subclass of `array.array` named `tname`. The checks of `arraytype` and
-of `items` being bytes are the arguments' types here. -/
-def reconstruct (tname : String) (typecode : String) (mformat : Int) (items : List Nat) : Py Arr :=
-  match TC.all.find? (fun t => t.code == typecode) with
-  | none => .error (.valueError "second argument must be a valid type code")
-  | some tc =>
-    if mformat < 0 ∨ mformat > 27 then
-      .error (.valueError "third argument must be a valid machine format code.")
-    else if mformat = mformatOf tc then makeArray tname typecode (.bytes items)
+/-- The `switch (mformat_code)` of the reconstructor's slow path (arraymodule.c:2355-2553), for a
+code in `0..27` and `items` whose length is a multiple of the row's size: the typecode `make_array`
+then gets (the integer rows pick the last integer descriptor of that size and signedness,
+:2518-2525, else `typecode` is kept) and `converted_items`, a list or a str. The `default:`
+`PyErr_BadArgument()` (:2546-2552) is unreachable for a code in `0..27`. -/
+def mformatConvert (tc : TC) (typecode : String) (mformat : Int) (items : List Nat) :
+    Py (String × Init) :=
+  let (msize, msigned, mbig) := mformatDescr mformat
+  if mformat = 26 ∨ mformat = 27 then
+    let vals := (chunks 2 items items.length).map (fun c =>
+      PyVal.float (halfToDouble (leValue (if mformat = 27 then c.reverse else c))))
+    .ok (typecode, .list vals)
+  else if mformat = 14 ∨ mformat = 15 then
+    let vals := (chunks 4 items items.length).map (fun c =>
+      PyVal.float (unpack4 (leValue (if mformat = 15 then c.reverse else c))))
+    .ok (typecode, .list vals)
+  else if mformat = 16 ∨ mformat = 17 then
+    let vals := (chunks 8 items items.length).map (fun c =>
+      PyVal.float (leValue (if mformat = 17 then c.reverse else c)))
+    .ok (typecode, .list vals)
+  else if mformat = 22 ∨ mformat = 23 then
+    let part (c : List Nat) := unpack4 (leValue (if mformat = 23 then c.reverse else c))
+    let vals := (chunks 8 items items.length).map (fun c =>
+      PyVal.complex (part (c.take 4)) (part (c.drop 4)))
+    .ok (typecode, .list vals)
+  else if mformat = 24 ∨ mformat = 25 then
+    let part (c : List Nat) := leValue (if mformat = 25 then c.reverse else c)
+    let vals := (chunks 16 items items.length).map (fun c =>
+      PyVal.complex (part (c.take 8)) (part (c.drop 8)))
+    .ok (typecode, .list vals)
+  else if mformat = 18 ∨ mformat = 19 then
+    match decodeUTF16 items (mformat = 19) with
+    | .error e => .error e
+    | .ok s => .ok (typecode, .str s)
+  else if mformat = 20 ∨ mformat = 21 then
+    match decodeUTF32 items (mformat = 21) with
+    | .error e => .error e
+    | .ok s => .ok (typecode, .str s)
+  else
+    -- the last descriptor with this integer size and signedness
+    let tc' := (TC.all.filter (fun t => t.isInteger && t.itemsize == (msize : Int) &&
+      t.isSigned == msigned)).getLast?.getD tc
+    let vals := (chunks msize items items.length).map (fun c =>
+      let u : Int := leValue (if mbig then c.reverse else c)
+      PyVal.int (if msigned ∧ u ≥ 2 ^ (8 * msize - 1) then u - 2 ^ (8 * msize) else u))
+    .ok (tc'.code, .list vals)
+
+/-- The first argument of `array._array_reconstructor`, which the clinic wrapper passes through
+uncast (Modules/clinic/arraymodule.c.h:670): an object that is not a type (its type's
+`tp_name`), or a type (its `tp_name`) that is or is not a subtype of `array.array`
+(`PyType_IsSubtype`). -/
+inductive TypeArg where
+  | notType (tname : String)
+  | type (name : String) (isArray : Bool)
+
+/-- The fourth argument: an exact `bytes` object; an instance of a `bytes` subclass
+(`PyBytes_Check` passes) with contents `bs`, which the slow path reads directly
+(`PyBytes_AS_STRING`, `Py_SIZE`) and whose buffer, which the fast path's `frombytes` takes,
+gives `view` (a `__buffer__` the class defines); or an object of another type. -/
+inductive ItemsArg where
+  | bytes (bs : List Nat)
+  | bytesSub (bs : List Nat) (view : Py (List Nat × Int))
+  | other (tname : String)
+
+/-- The reconstructor after its checks (arraymodule.c:2339-2557): the fast path
+`make_array(arraytype, typecode, items)` (:2340-2343), where `array_new` reads `items` as an
+initialiser (`fast`: `.bytes bs`, or `.buf view` for a `bytes` subclass instance), or the slow path,
+which reads the contents `bs` directly: the length check (:2350-2354), the conversion, then
+`make_array` on the converted items (:2555). -/
+def reconstructBytes (env : NewEnv) (tname typecode : String) (tc : TC) (mformat : Int)
+    (bs : List Nat) (fast : Init) : Py Arr :=
+  if mformat = mformatOf tc ∨ mformat = -1 then makeArray env tname typecode fast
+  else
+    let (msize, _, _) := mformatDescr mformat
+    if bs.length % msize ≠ 0 then
+      .error (.valueError "string length not a multiple of item size")
     else
-      let (msize, msigned, mbig) := mformatDescr mformat
-      if items.length % msize ≠ 0 then
-        .error (.valueError "string length not a multiple of item size")
-      else if mformat = 26 ∨ mformat = 27 then
-        let vals := (chunks 2 items items.length).map (fun c =>
-          PyVal.float (halfToDouble (leValue (if mformat = 27 then c.reverse else c))))
-        makeArray tname typecode (.list vals)
-      else if mformat = 14 ∨ mformat = 15 then
-        let vals := (chunks 4 items items.length).map (fun c =>
-          PyVal.float (unpack4 (leValue (if mformat = 15 then c.reverse else c))))
-        makeArray tname typecode (.list vals)
-      else if mformat = 16 ∨ mformat = 17 then
-        let vals := (chunks 8 items items.length).map (fun c =>
-          PyVal.float (leValue (if mformat = 17 then c.reverse else c)))
-        makeArray tname typecode (.list vals)
-      else if mformat = 22 ∨ mformat = 23 then
-        let part (c : List Nat) := unpack4 (leValue (if mformat = 23 then c.reverse else c))
-        let vals := (chunks 8 items items.length).map (fun c =>
-          PyVal.complex (part (c.take 4)) (part (c.drop 4)))
-        makeArray tname typecode (.list vals)
-      else if mformat = 24 ∨ mformat = 25 then
-        let part (c : List Nat) := leValue (if mformat = 25 then c.reverse else c)
-        let vals := (chunks 16 items items.length).map (fun c =>
-          PyVal.complex (part (c.take 8)) (part (c.drop 8)))
-        makeArray tname typecode (.list vals)
-      else if mformat = 18 ∨ mformat = 19 then
-        match decodeUTF16 items (mformat = 19) with
-        | .error e => .error e
-        | .ok s => makeArray tname typecode (.str s)
-      else if mformat = 20 ∨ mformat = 21 then
-        match decodeUTF32 items (mformat = 21) with
-        | .error e => .error e
-        | .ok s => makeArray tname typecode (.str s)
+      match mformatConvert tc typecode mformat bs with
+      | .error e => .error e
+      | .ok (s, conv) => makeArray env tname s conv
+
+/-- `array._array_reconstructor(arraytype, typecode, mformat_code, items)`
+(`array__array_reconstructor_impl`, arraymodule.c:2293-2558), whole body, once the clinic wrapper
+has converted `typecode` (`strArgOk`) and `mformat_code` (`PyLong_AsInt`). The checks run in the C
+order: `PyType_Check` (:2304-2309), `PyType_IsSubtype` (:2310-2315), the typecode lookup
+(:2316-2325), the code range (:2326-2331), `PyBytes_Check` (:2332-2337). `UNKNOWN_FORMAT` (-1) is
+refused by the range check before the fast-path test (:2340-2343) can see it. -/
+def reconstructImpl (env : NewEnv) (atype : TypeArg) (typecode : String) (mformat : Int)
+    (items : ItemsArg) : Py Arr :=
+  match atype with
+  | .notType t => .error (.typeError s!"first argument must be a type object, not {tname200 t}")
+  | .type name false => .error (.typeError s!"{tname200 name} is not a subtype of array.array")
+  | .type tname true =>
+    match TC.all.find? (fun t => t.code == typecode) with
+    | none => .error (.valueError "second argument must be a valid type code")
+    | some tc =>
+      if mformat < 0 ∨ mformat > 27 then
+        .error (.valueError "third argument must be a valid machine format code.")
       else
-        -- the last descriptor with this integer size and signedness
-        let tc' := (TC.all.filter (fun t => t.isInteger && t.itemsize == (msize : Int) &&
-          t.isSigned == msigned)).getLast?.getD tc
-        let vals := (chunks msize items items.length).map (fun c =>
-          let u : Int := leValue (if mbig then c.reverse else c)
-          PyVal.int (if msigned ∧ u ≥ 2 ^ (8 * msize - 1) then u - 2 ^ (8 * msize) else u))
-        makeArray tname tc'.code (.list vals)
+        match items with
+        | .other t => .error (.typeError s!"fourth argument should be bytes, not {tname200 t}")
+        | .bytes bs => reconstructBytes env tname typecode tc mformat bs (.bytes bs)
+        | .bytesSub bs view => reconstructBytes env tname typecode tc mformat bs (.buf view)
+
+/-- The reconstructor for a subclass `tname` of `array.array`, exact `bytes`, no audit hook and the
+`'u'` warning not an error. -/
+def reconstruct (tname : String) (typecode : String) (mformat : Int) (items : List Nat) : Py Arr :=
+  reconstructImpl NewEnv.quiet (.type tname true) typecode mformat (.bytes items)
 
 /-- The result of `a.__reduce_ex__(protocol)` (`array_array___reduce_ex___impl`,
-arraymodule.c:2571-2647), without the `__dict__`. -/
-inductive Reduced where
+arraymodule.c:2571-2647); `dict` is the `__dict__` object, `none` for `None`. -/
+inductive Reduced (D : Type) where
   /-- `(type(a), (typecode, list), dict)`. -/
-  | asList (tname : String) (s : String) (items : List PyVal)
+  | asList (tname : String) (s : String) (items : List PyVal) (dict : Option D)
   /-- `(_array_reconstructor, (type(a), typecode, mformat_code, bytes), dict)`. -/
-  | asBytes (tname : String) (s : String) (mformat : Int) (bytes : List Nat)
+  | asBytes (tname : String) (s : String) (mformat : Int) (bytes : List Nat) (dict : Option D)
 
-def arrReduceEx (a : Arr) (protocol : PyVal) : Py Reduced :=
-  match protocol with
-  | .int p =>
-    match asLongV (.int p) with
-    | .error e => .error e
-    | .ok p =>
-      if p < 3 then
-        match arrToList a with
-        | .ok vs => .ok (.asList a.tname a.tc.code vs)
+/-- `PyLong_Check(value)` (:2593): an exact int or an instance of an int subclass (`bool`
+included), with its value, which `PyLong_AsLong` then reads without calling `__index__`
+(Objects/longobject.c, `PyLong_AsLongAndOverflow`: `PyLong_Check(vv)` takes the object as it is). -/
+def longCheck : PyVal → Option Int
+  | .int n => some n
+  | .user _ (.int n) _ _ _ => some n
+  | _ => none
+
+/-- `a.__reduce_ex__(value)` (`array_array___reduce_ex___impl`, arraymodule.c:2571-2647), whole
+body. `recon` is the outcome of importing `array._array_reconstructor` the first time
+(:2585-2591; `.ok ()` once cached). `getDict` is the outcome of
+`PyObject_GetOptionalAttr(self, "__dict__")` (:2602-2604): the object, `none` when the attribute
+is missing (an `AttributeError` is swallowed; `None` is used, :2605-2607), or the exception
+(a `__dict__` property that raises something else). -/
+def arrReduceEx {D : Type} (a : Arr) (recon : Py Unit) (getDict : Py (Option D)) (value : PyVal) :
+    Py (Reduced D) :=
+  match recon with
+  | .error e => .error e
+  | .ok () =>
+    match longCheck value with
+    | none => .error (.typeError "__reduce_ex__ argument should be an integer")
+    | some p =>
+      if p < longMin ∨ p > longMax then
+        .error (.overflowError "Python int too large to convert to C long")
+      else
+        match getDict with
         | .error e => .error e
-      else .ok (.asBytes a.tname a.tc.code (mformatOf a.tc) (arrToBytes a))
-  | _ => .error (.typeError "__reduce_ex__ argument should be an integer")
+        | .ok dict =>
+          let m := mformatOf a.tc
+          if m = -1 ∨ p < 3 then
+            match arrToList a with
+            | .ok vs => .ok (.asList a.tname a.tc.code vs dict)
+            | .error e => .error e
+          else .ok (.asBytes a.tname a.tc.code m (arrToBytes a) dict)
 
 /-- Code points to a Lean string. -/
 def cpsStr (cs : List Nat) : String := String.ofList (cs.map Char.ofNat)
@@ -1301,9 +1464,53 @@ def arrGetBuf (a : Arr) : (String × Int × Int × Int) × Arr :=
 /-- `array_buffer_relbuf` (arraymodule.c:2996-3000). -/
 def arrRelBuf (a : Arr) : Arr := { a with exports := a.exports - 1 }
 
-/-- `a.buffer_info()[1]` (`array_array_buffer_info_impl`, arraymodule.c:1559-1573).
-The address is the only other field; it is 0 exactly when `ob_item` is NULL. -/
-def arrBufferInfo (a : Arr) : Bool × Int := (a.hasBuf, a.items.length)
+/-- `a.buffer_info()` (`array_array_buffer_info_impl`, arraymodule.c:1559-1573):
+`(PyLong_FromVoidPtr(self->ob_item), PyLong_FromSsize_t(Py_SIZE(self)))`. `addr` is the address
+of the buffer when there is one (a non-zero `uintptr_t`); a NULL `ob_item` gives 0. The two
+`PyLong_From*` calls and `_PyTuple_FromPairSteal` fail only when the allocator does
+(`MemoryError`, allocator plumbing). -/
+def arrBufferInfo (a : Arr) (addr : Nat) : Int × Int :=
+  (if a.hasBuf then (addr : Int) else 0, a.items.length)
+
+/-! ### Deallocation -/
+
+/-- A weak reference to the array: without a callback, or with one, which acts on the world `W`
+and may raise. The callback is called with the reference; its `Bool` argument is whether calling
+that reference still gives the array. -/
+inductive AWRef (W : Type) where
+  | basic
+  | cb (f : Bool → W → W × Option PyExc)
+
+/-- `PyObject_ClearWeakRefs(object)` (Objects/weakrefobject.c:1036-1117): every reference is
+cleared first (:1057-1066, :1085-1103), then the callbacks run in list order (the newest
+reference first, :1105-1111), each through `handle_callback` (:1016-1027), which reports an
+exception to `sys.unraisablehook` and goes on. Every reference is cleared before any callback
+runs, so each callback sees a dead reference (`false`). Result: the world and the unraisable
+exceptions, in order. Scope: a reference that is itself dying (`_Py_TryIncref` fails, :1091) is skipped; the
+`MemoryError` of `PyTuple_New` (:1076-1082) is out. -/
+def clearWeakRefsA {W : Type} : List (AWRef W) → W → W × List PyExc
+  | [], w => (w, [])
+  | .basic :: rest, w => clearWeakRefsA rest w
+  | .cb f :: rest, w =>
+    let (w1, e) := f false w
+    let (w2, es) := clearWeakRefsA rest w1
+    (w2, e.toList ++ es)
+
+/-- What `array_dealloc` does after the weak references that Python can see: `Py_DECREF(tp)`
+(:904), which can drop the last reference to a heap subclass and run its finalizers
+(finalization scope limit, as a hook). -/
+structure ArrDeallocHooks (W : Type) where
+  dropType : W → W
+
+/-- `array_dealloc` (arraymodule.c:893-905): `PyObject_GC_UnTrack` (no visible effect), then
+`FT_CLEAR_WEAKREFS(op, self->weakreflist)` (:899), which in the default build calls
+`PyObject_ClearWeakRefs` when the list is non-NULL (Include/internal/pycore_weakref.h:46-52);
+then `PyMem_Free(self->ob_item)` when it is non-NULL (:900-902) and `tp->tp_free(op)` (:903), which
+release memory no Python object refers to (the items are C values), and `Py_DECREF(tp)` (:904). -/
+def arrDealloc {W : Type} (h : ArrDeallocHooks W) (weakreflist : List (AWRef W)) (w : W) :
+    W × List PyExc :=
+  let (w1, es) := if weakreflist.isEmpty then (w, []) else clearWeakRefsA weakreflist w
+  (h.dropType w1, es)
 
 /-! ### Iterators -/
 

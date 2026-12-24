@@ -285,35 +285,51 @@ theorem mapM_set_int (tc : TC) (hi : tc.isInteger = true) (l : List Int) (h : �
     rw [List.mapM_cons, tcSetitem_range tc hi x (h x (by simp))]
     simp only [bind, Except.bind, ih (fun y hy => h y (by simp [hy])), pure, Except.pure]
 
-/-- `pickle` of an array, for every array (type invariant `WF`, `len` fits). From protocol 3
-on, `__reduce_ex__` gives the array's bytes and its machine format, and
-`_array_reconstructor` on them rebuilds the same type, typecode and items, for every
-typecode. Below protocol 3 it gives a list, and `array(typecode, list)` rebuilds the items,
-for the integer typecodes (float items wait for `Binary64`; the character typecodes need
-items that decode). A `protocol` outside a C `long` raises `OverflowError`, a non-int
-`TypeError`. The other machine formats of the reconstructor are mirrored and
-difftested; `ArrayReconstructUTF` covers the unicode ones. -/
+/-- The `'u'` warning test of `array_new` (:3023-3030) passes for every typecode when the
+warning is not an error, and for every typecode but `u` whatever the filters say. -/
+theorem warnU_none (env : NewEnv) (tc : TC) (hw : tc = .u → env.warnU = none) :
+    (if tc.code == "u" then env.warnU else none) = none := by
+  cases tc <;> simp_all [TC.code]
+
+theorem makeArray_quiet (env : NewEnv) (t : String) (tc : TC) (i : Init) (ha : env.audit = .ok ())
+    (hw : tc = .u → env.warnU = none) : makeArray env t tc.code i = arrNew t tc.code i := by
+  unfold makeArray arrNewParsed
+  rw [ha]
+  simp only
+  rw [warnU_none env tc hw]
+
+/-- `pickle` of an array, for every array (type invariant `WF`, `len` fits), every `__dict__`
+object, and every audit hook that lets `array.__new__` through, with the `'u'` warning not an
+error for a `u` array (otherwise the reconstructor raises it). From protocol 3 on,
+`__reduce_ex__` gives the array's bytes and its machine format, and `_array_reconstructor` on
+them rebuilds the same type, typecode and items, for every typecode. Below protocol 3 it gives a
+list, and `array(typecode, list)` rebuilds the items, for the integer typecodes (float items wait
+for `Binary64`; the character typecodes need items that decode). A `protocol` outside a C `long`
+raises `OverflowError`, a non-int `TypeError`. The other machine formats of the reconstructor
+are `ArrayMformatSlow` and `ArrayReconstructUTF`; the other paths of `__reduce_ex__` are
+`ArrayReduceEx`. -/
 def ArrayReduce : Prop :=
-  ∀ (a : Arr) (p : Int), a.WF → a.Fits a.items.length →
+  ∀ (D : Type) (a : Arr) (p : Int) (dict : Option D) (env : NewEnv), a.WF → a.Fits a.items.length →
+    env.audit = .ok () → (a.tc = .u → env.warnU = none) →
     (3 ≤ p → p ≤ longMax →
-      arrReduceEx a (.int p) = .ok (.asBytes a.tname a.tc.code (mformatOf a.tc) (arrToBytes a)) ∧
-      ∃ b, reconstruct a.tname a.tc.code (mformatOf a.tc) (arrToBytes a) = .ok b ∧
+      arrReduceEx a (.ok ()) (.ok dict) (.int p) =
+        .ok (.asBytes a.tname a.tc.code (mformatOf a.tc) (arrToBytes a) dict) ∧
+      ∃ b, reconstructImpl env (.type a.tname true) a.tc.code (mformatOf a.tc)
+          (.bytes (arrToBytes a)) = .ok b ∧
         b.items = a.items ∧ b.tc = a.tc ∧ b.tname = a.tname) ∧
     (longMin ≤ p → p < 3 → a.tc.isInteger = true →
-      arrReduceEx a (.int p) = .ok (.asList a.tname a.tc.code (a.items.map .int)) ∧
-      ∃ b, arrNew a.tname a.tc.code (.list (a.items.map .int)) = .ok b ∧
+      arrReduceEx a (.ok ()) (.ok dict) (.int p) = .ok (.asList a.tname a.tc.code (a.items.map .int) dict) ∧
+      ∃ b, makeArray env a.tname a.tc.code (.list (a.items.map .int)) = .ok b ∧
         b.items = a.items ∧ b.tc = a.tc ∧ b.tname = a.tname) ∧
-    ((p < longMin ∨ p > longMax) → (arrReduceEx a (.int p)).raises "OverflowError") ∧
-    (arrReduceEx a (.str [])).raises "TypeError"
+    ((p < longMin ∨ p > longMax) → (arrReduceEx a (.ok ()) (.ok dict) (.int p)).raises "OverflowError") ∧
+    (arrReduceEx a (.ok ()) (.ok dict) (.str [])).raises "TypeError"
 
 theorem arrayReduce_proven : ArrayReduce := by
-  intro a p hw hf
-  have hl : longMin ≤ p ∧ p ≤ longMax → asLongV (.int p) = .ok p := fun h => asLongV_ok p h.1 h.2
-  have hm3 : longMin ≤ 3 := by decide
-  have h3m : (3 : Int) ≤ longMax := by decide
+  intro D a p dict env hw hf ha hu
+  have hm := mformat_range a.tc
   refine ⟨fun h0 h1 => ⟨?_, ?_⟩, fun h0 h1 hi => ⟨?_, ?_⟩, fun h => ?_, ⟨_, rfl, rfl⟩⟩
-  · simp only [arrReduceEx, hl ⟨Int.le_trans hm3 h0, h1⟩]
-    rw [iteF (by omega)]
+  · simp only [arrReduceEx, longCheck]
+    rw [iteF (by unfold longMin longMax at *; omega), iteF (by omega)]
   · let e : Arr := ⟨a.tc, [], 0, false, 0, a.tname⟩
     have hr := arrayBytesRoundTrip_proven e a rfl hw rfl (by
       unfold Arr.Fits at *
@@ -321,24 +337,21 @@ theorem arrayReduce_proven : ArrayReduce := by
     obtain ⟨⟨a', h1', h2⟩, _⟩ := hr
     obtain ⟨h3, h4⟩ := arrFromBytes_keeps e a' _ _ h1'
     refine ⟨a', ?_, by rw [h2]; simp [e], h3, h4⟩
-    unfold reconstruct
+    unfold reconstructImpl
     rw [find_code]
     simp only
-    rw [iteF (mformat_range a.tc), iteT trivial]
-    unfold makeArray
-    rw [arrNew_bytes]
+    rw [iteF hm]
+    unfold reconstructBytes
+    rw [iteT (Or.inl rfl), makeArray_quiet env a.tname a.tc _ ha hu, arrNew_bytes]
     exact h1'
-  · simp only [arrReduceEx, hl ⟨h0, Int.le_trans (Int.le_of_lt h1) h3m⟩]
-    rw [iteT h1]
+  · simp only [arrReduceEx, longCheck]
+    rw [iteF (by unfold longMin longMax at *; omega), iteT (Or.inr h1)]
     simp only [arrToList, mapM_get_int a.tc hi]
   · obtain ⟨b, h2, h3, h4, _, h5⟩ := arrNew_list a.tname a.tc (a.items.map .int) a.items
       (mapM_set_int a.tc hi _ hw) (by simpa [Arr.Fits] using hf)
-    exact ⟨b, h2, h3, h4, h5⟩
-  · have : asLongV (.int p) = .error (.overflowError "Python int too large to convert to C long") := by
-      simp only [asLongV, toIndex, bind, Except.bind, pure, Except.pure]
-      rw [iteF (by omega)]
-      rfl
-    simp only [arrReduceEx, this]
+    exact ⟨b, by rw [makeArray_quiet env a.tname a.tc _ ha hu]; exact h2, h3, h4, h5⟩
+  · simp only [arrReduceEx, longCheck]
+    rw [iteT h]
     exact ⟨_, rfl, rfl⟩
 
 /-- `f` and `d` items. Every stored bit pattern reads as a Python float and stores back
