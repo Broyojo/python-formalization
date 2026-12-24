@@ -755,6 +755,166 @@ theorem k_low {u : F64} (uf : u.isFinite = true) (us : u.sign = false) (hz : u.i
       have a5 := Rat.mul_le_mul_of_nonneg_left a1 (Rat.le_of_lt (pw_pos 991))
       grind
 
+/-! ## `eps`, dtoa.c:2441-2442 and :2473 -/
+
+/-- `word0(&eps) -= (P-1)*Exp_msk1` divides a double `>= 7` by `2 ** 52` exactly. -/
+theorem sw52 {e : F64} (ef : e.isFinite = true) (es : e.sign = false) (e7 : 7 ≤ e.toRat) :
+    (setWord0 e (word0 e + 2 ^ 32 - (P - 1) * Exp_msk1)).isFinite = true ∧
+    (setWord0 e (word0 e + 2 ^ 32 - (P - 1) * Exp_msk1)).toRat = e.toRat * pw (-52) := by
+  have hb53 : 53 ≤ e.bexp := by
+    apply Nat.not_lt.1; intro hc
+    have hv := toRat_of_finite ef
+    simp only [es, Bool.false_eq_true, ↓reduceIte] at hv
+    have hm : (e.mant : Rat) < 9007199254740992 := by
+      have := mant_lt e; have : e.mant < 9007199254740992 := by omega
+      exact_mod_cast this
+    have hl : e.lsbExp ≤ -1023 := by unfold F64.lsbExp; omega
+    have a := Rat.mul_le_mul_of_nonneg_left (pw_le hl) (show (0 : Rat) ≤ (e.mant : Rat) from Rat.natCast_nonneg)
+    have b := Rat.mul_le_mul_of_nonneg_right (Rat.le_of_lt hm) (Rat.le_of_lt (pw_pos (-1023)))
+    have c : (9007199254740992 : Rat) * pw (-1023) < 7 := by decide +kernel
+    grind
+  have hfin := (isFinite_eq e).1 ef
+  have hbl := bexp_lt e
+  obtain ⟨w1, w2, w3⟩ := word_parts e
+  simp only [es, Bool.false_eq_true, ↓reduceIte, Nat.zero_add] at w1
+  have hfl := frac_lt e
+  have hw : (word0 e + 2 ^ 32 - (P - 1) * Exp_msk1) % 2 ^ 32 = (e.bexp - 52) * 2 ^ 20 + e.frac / 2 ^ 32 := by
+    rw [w1]; unfold Exp_msk1 P; omega
+  have hbits : (setWord0 e (word0 e + 2 ^ 32 - (P - 1) * Exp_msk1)).bits = (e.bexp - 52) * 2 ^ 52 + e.frac := by
+    unfold setWord0 mkWords
+    rw [hw, w2, bits_ofBits]; omega
+  generalize setWord0 e (word0 e + 2 ^ 32 - (P - 1) * Exp_msk1) = y at hbits ⊢
+  have hbe : y.bexp = e.bexp - 52 := by show (y.bits / 2 ^ 52) % 2048 = _; rw [hbits]; omega
+  have hfr : y.frac = e.frac := by show y.bits % 2 ^ 52 = _; rw [hbits]; omega
+  have hsg : y.sign = false := by unfold F64.sign; rw [hbits]; simp; omega
+  have hyf : y.isFinite = true := by rw [isFinite_eq, hbe]; omega
+  refine ⟨hyf, ?_⟩
+  rw [toRat_of_finite hyf, toRat_of_finite ef, hsg, es]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  have hm : y.mant = e.mant := by
+    unfold F64.mant; rw [hbe, hfr, if_neg (show e.bexp - 52 ≠ 0 by omega), if_neg (show e.bexp ≠ 0 by omega)]
+  have hl : y.lsbExp = e.lsbExp + -52 := by
+    unfold F64.lsbExp; rw [hbe]; omega
+  rw [hm, hl, pw_add, Rat.mul_assoc]
+
+theorem ofNat_hasVal (n : Nat) (h : n < 2 ^ 53) : HasVal (F64.ofInt (n : Int)) (n : Rat) := by
+  have := ofInt_hasVal (n := (n : Int)) (by omega)
+  obtain ⟨a, b⟩ := this
+  exact ⟨a, by rw [b]; rfl⟩
+
+/-- `eps = ieps * u + 7`, then `word0(&eps) -= (P-1)*Exp_msk1`: at least
+`(ieps * u + 7) * (1 - 2^-53)^2 * 2^-52`, positive and small. -/
+theorem eps1_facts {u : F64} (uf : u.isFinite = true) (u0 : 0 < u.toRat) (u10 : u.toRat < 10) {ie : Nat}
+    (hie1 : 1 ≤ ie) (hie : ie ≤ 9) :
+    (setWord0 (F64.add (F64.mul (F64.ofInt ie) u) (F64.ofInt 7))
+      (word0 (F64.add (F64.mul (F64.ofInt ie) u) (F64.ofInt 7)) + 2 ^ 32 - (P - 1) * Exp_msk1)).isFinite = true ∧
+    ((ie : Rat) * u.toRat + 7) * (1 - eu) ^ 2 * pw (-52) ≤
+      (setWord0 (F64.add (F64.mul (F64.ofInt ie) u) (F64.ofInt 7))
+        (word0 (F64.add (F64.mul (F64.ofInt ie) u) (F64.ofInt 7)) + 2 ^ 32 - (P - 1) * Exp_msk1)).toRat ∧
+    (setWord0 (F64.add (F64.mul (F64.ofInt ie) u) (F64.ofInt 7))
+        (word0 (F64.add (F64.mul (F64.ofInt ie) u) (F64.ofInt 7)) + 2 ^ 32 - (P - 1) * Exp_msk1)).toRat ≤
+      200 * pw (-52) := by
+  obtain ⟨if', iv'⟩ := ofNat_hasVal ie (by omega)
+  obtain ⟨sf, sv⟩ := ofInt_hasVal (n := 7) (by decide)
+  have sv' : (F64.ofInt 7).toRat = 7 := by rw [sv]; rfl
+  have hie0 : (1 : Rat) ≤ (ie : Rat) := by exact_mod_cast hie1
+  have hie9 : (ie : Rat) ≤ 9 := by exact_mod_cast hie
+  have hq : 0 < (ie : Rat) * u.toRat := Rat.mul_pos (by grind) u0
+  have hq90 : (ie : Rat) * u.toRat ≤ 90 := by
+    have := Rat.mul_le_mul_of_nonneg_right hie9 (Rat.le_of_lt u0)
+    grind
+  have hlim : (ie : Rat) * u.toRat < overflowLimit := by
+    have : (90 : Rat) < overflowLimit := by decide +kernel
+    grind
+  have hg : ∃ Z : Int, (ie : Rat) * u.toRat = (Z : Rat) * pw (-1074) := by
+    obtain ⟨Z, hZ⟩ := grid_mul uf (ie : Int)
+    exact ⟨Z, by rw [← hZ]; push_cast; grind⟩
+  rw [mul_of_finite if' uf, iv', if_neg (Rat.ne_of_gt hq)]
+  have pf : (ofRat ((ie : Rat) * u.toRat)).isFinite = true :=
+    (ofRat_isFinite _).2 (by rw [abs_of_nonneg (Rat.le_of_lt hq)]; exact hlim)
+  obtain ⟨p1, p2⟩ := rnd_rel hq (Or.inr hg) pf
+  generalize ofRat ((ie : Rat) * u.toRat) = pp at pf p1 p2
+  have heu : (0 : Rat) < 1 - eu := by unfold eu; decide +kernel
+  have heu' : (1 : Rat) + eu ≤ 101 / 100 := by unfold eu; decide +kernel
+  have pp0 : 0 < pp.toRat := Rat.not_le.1 fun h => absurd (Rat.le_trans p1 h) (Rat.not_le.2 (Rat.mul_pos hq heu))
+  have pp180 : pp.toRat ≤ 91 := by
+    have := Rat.mul_le_mul_of_nonneg_left heu' (Rat.le_of_lt hq)
+    grind
+  have hs : 0 < pp.toRat + 7 := by grind
+  rw [add_of_finite pf sf, sv', if_neg (Rat.ne_of_gt hs)]
+  have sf' : (ofRat (pp.toRat + 7)).isFinite = true :=
+    (ofRat_isFinite _).2 (by
+      rw [abs_of_nonneg (Rat.le_of_lt hs)]
+      have : (187 : Rat) < overflowLimit := by decide +kernel
+      grind)
+  have hn7 : pw (-1022) ≤ pp.toRat + 7 := by
+    have : pw (-1022) ≤ 7 := by decide +kernel
+    grind
+  obtain ⟨s1, s2⟩ := rnd_rel hs (Or.inl hn7) sf'
+  have rep7 : Rep binary64 7 := by
+    have := Dk.rep_dy 7 0 (by decide) (by decide); rw [pw_zero, Rat.mul_one] at this; exact this
+  have e07 := Dk.rnd_ge rep7 (show (7 : Rat) ≤ pp.toRat + 7 by grind) sf'
+  generalize ofRat (pp.toRat + 7) = e0 at sf' s1 s2 e07
+  have es : e0.sign = false := by
+    cases h : e0.sign
+    · rfl
+    · have := Dk.toRat_nonpos_of_sign sf' h; grind
+  obtain ⟨w1, w2⟩ := sw52 sf' es e07
+  refine ⟨w1, ?_, ?_⟩
+  · rw [w2]
+    apply Rat.mul_le_mul_of_nonneg_right _ (Rat.le_of_lt (pw_pos (-52)))
+    have a := Rat.mul_le_mul_of_nonneg_right p1 (Rat.le_of_lt heu)
+    have b := Rat.mul_le_mul_of_nonneg_right (show (ie : Rat) * u.toRat * (1 - eu) + 7 ≤ pp.toRat + 7 by grind)
+      (Rat.le_of_lt heu)
+    have c : (ie : Rat) * u.toRat * (1 - eu) * (1 - eu) + 7 * (1 - eu) * (1 - eu) ≤
+        (ie : Rat) * u.toRat * (1 - eu) * (1 - eu) + 7 * (1 - eu) := by
+      have : (1 - eu) * (1 - eu) ≤ 1 - eu := by unfold eu; decide +kernel
+      have := Rat.mul_le_mul_of_nonneg_left this (show (0 : Rat) ≤ 7 by decide)
+      grind
+    rw [Rat.pow_succ, Rat.pow_succ, Rat.pow_zero, Rat.one_mul]
+    grind
+  · rw [w2]
+    apply Rat.mul_le_mul_of_nonneg_right _ (Rat.le_of_lt (pw_pos (-52)))
+    have := Rat.mul_le_mul_of_nonneg_left heu' (Rat.le_of_lt hs)
+    grind
+
+/-- The comparison `budget`: `r1 ^ (2 * ieps - 3) - 1 <= 2 * ieps * 2^-53 * (1 - 2^-53)^3`. -/
+def budOK (ie : Nat) : Bool := ie < 2 || decide (r1 ^ (2 * ie - 3) - 1 ≤ 2 * (ie : Rat) * eu * (1 - eu) ^ 3)
+
+theorem bud_all : (List.range 10).all budOK = true := by unfold budOK r1 eu; decide +kernel
+
+theorem bud_at {ie : Nat} (h2 : 2 ≤ ie) (h9 : ie ≤ 9) : r1 ^ (2 * ie - 3) - 1 ≤ 2 * (ie : Rat) * eu * (1 - eu) ^ 3 := by
+  have := List.all_eq_true.1 bud_all ie (List.mem_range.2 (by omega))
+  unfold budOK at this
+  simp only [Bool.or_eq_true, decide_eq_true_eq, show ¬ ie < 2 by omega, false_or] at this
+  exact this
+
+/-- `eps` covers the error: the scaling error `E1` plus `10/9 * 2^-53` for the digit loop,
+scaled by `10 ** (ilim - 1)`, plus `2^-53` for rounding `0.5 ± eps`. -/
+theorem key_bound {u E1 e2 : Rat} {ie : Nat} {n : Int} (hn : 0 ≤ n) (hie2 : 2 ≤ ie) (hie9 : ie ≤ 9)
+    (hu : 0 ≤ u) (hE : E1 ≤ u * (r1 ^ (2 * ie - 3) - 1))
+    (he : ((ie : Rat) * u + 7) * (1 - eu) ^ 3 * (2 * eu) * (10 : Rat) ^ n ≤ e2) :
+    (10 : Rat) ^ n * (E1 + 10 * eu / 9) + eu ≤ e2 := by
+  have b := bud_at hie2 hie9
+  have c : 10 * eu / 9 + eu ≤ 7 * (1 - eu) ^ 3 * (2 * eu) := by unfold eu; decide +kernel
+  have h1 : (1 : Rat) ≤ (10 : Rat) ^ n := by
+    have := Dk.ten_le (a := 0) (b := n) hn; simpa using this
+  have hp : (0 : Rat) < (10 : Rat) ^ n := Rat.zpow_pos (by decide)
+  have d := Rat.mul_le_mul_of_nonneg_left b hu
+  have hE' : E1 + 10 * eu / 9 + eu ≤ ((ie : Rat) * u + 7) * (1 - eu) ^ 3 * (2 * eu) := by
+    have : u * (2 * (ie : Rat) * eu * (1 - eu) ^ 3) = (ie : Rat) * u * (1 - eu) ^ 3 * (2 * eu) := by grind
+    have e : ((ie : Rat) * u + 7) * (1 - eu) ^ 3 * (2 * eu) =
+        (ie : Rat) * u * (1 - eu) ^ 3 * (2 * eu) + 7 * (1 - eu) ^ 3 * (2 * eu) := by grind
+    grind
+  have f := Rat.mul_le_mul_of_nonneg_left hE' (Rat.le_of_lt hp)
+  have g : eu ≤ (10 : Rat) ^ n * eu := by
+    have := Rat.mul_le_mul_of_nonneg_right h1 (Rat.le_of_lt eu_pos); grind
+  have e3 : (10 : Rat) ^ n * (E1 + 10 * eu / 9 + eu) = (10 : Rat) ^ n * (E1 + 10 * eu / 9) + (10 : Rat) ^ n * eu := by
+    grind
+  have e4 : (10 : Rat) ^ n * (((ie : Rat) * u + 7) * (1 - eu) ^ 3 * (2 * eu)) =
+      ((ie : Rat) * u + 7) * (1 - eu) ^ 3 * (2 * eu) * (10 : Rat) ^ n := by grind
+  grind
+
 end DQR
 
 end PyLean.Binary64
