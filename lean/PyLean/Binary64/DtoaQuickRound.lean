@@ -434,6 +434,240 @@ theorem fold_iv (j : Nat) : ∀ (l : List Nat), (∀ i ∈ l, i < 5) → ∀ (a 
       obtain ⟨r1', r2, r3, r4, r5⟩ := ih hl' a ie V c ha ha0 hV hv (by omega) hb
       exact ⟨r1', r2, r3, r4, by omega⟩
 
+/-! ## `10 ** k` the way the loops split it -/
+
+def negOK (n : Nat) : Bool := decide (10 ^ n = 10 ^ (n % 16) * prodB (n / 16) (List.range 5))
+
+set_option maxRecDepth 100000 in
+theorem neg_all : (List.range 325).all negOK = true := by decide +kernel
+
+theorem neg_at {n : Nat} (h : n < 325) : 10 ^ n = 10 ^ (n % 16) * prodB (n / 16) (List.range 5) := by
+  have := List.all_eq_true.1 neg_all n (List.mem_range.2 h)
+  unfold negOK at this
+  exact of_decide_eq_true this
+
+def posC (n : Nat) : Bool := (n / 16) &&& Bletch != 0
+
+def posJ (n : Nat) : Nat := if posC n then (n / 16) &&& (Bletch - 1) else n / 16
+
+def posOK (n : Nat) : Bool :=
+  decide (10 ^ n = 10 ^ (n % 16) * prodB (posJ n) (List.range 5) * (if posC n then 10 ^ 256 else 1)) &&
+    (!posC n || decide (256 ≤ n))
+
+set_option maxRecDepth 100000 in
+theorem pos_all : (List.range 309).all posOK = true := by decide +kernel
+
+theorem pos_at {n : Nat} (h : n < 309) :
+    10 ^ n = 10 ^ (n % 16) * prodB (posJ n) (List.range 5) * (if posC n then 10 ^ 256 else 1) ∧
+      (posC n = true → 256 ≤ n) := by
+  have := List.all_eq_true.1 pos_all n (List.mem_range.2 h)
+  unfold posOK at this
+  simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq] at this
+  obtain ⟨a, b⟩ := this
+  refine ⟨a, fun hc => ?_⟩
+  rcases b with b | b
+  · rw [hc] at b; cases b
+  · exact b
+
+theorem lo_r20 : pw (-1022) * r1 ^ 20 ≤ 1 / 10 ^ 300 := by unfold r1 eu; decide +kernel
+
+/-- A value within `r1 ^ 20` of something at least `10 ** -300` is a normal double's size. -/
+theorem low_of_iv {a A : Rat} {m : Nat} (h : Iv a A m) (hm : m ≤ 20) (hA : 1 / 10 ^ 300 ≤ A) (ha : 0 ≤ a) :
+    pw (-1022) ≤ a := by
+  have c1 := h.1
+  have c2 := Rat.mul_le_mul_of_nonneg_left (rp_mono hm) ha
+  have c3 := lo_r20
+  apply Rat.not_lt.1; intro hc
+  have := Rat.mul_lt_mul_of_pos_right hc (rp_pos 20)
+  grind
+
+theorem p10_pos (n : Nat) : (0 : Rat) < ((10 ^ n : Nat) : Rat) := by
+  have : 0 < 10 ^ n := Nat.one_le_pow _ _ (by decide)
+  exact_mod_cast this
+
+theorem p10_le {a b : Nat} (h : a ≤ b) : ((10 ^ a : Nat) : Rat) ≤ ((10 ^ b : Nat) : Rat) := by
+  exact_mod_cast Nat.pow_le_pow_right (by decide) h
+
+theorem tens_pos' {m : Nat} (hm : m < 23) : (tens m).isFinite = true ∧ 0 < (tens m).toRat ∧
+    Iv (tens m).toRat ((10 ^ m : Nat) : Rat) 0 := by
+  obtain ⟨tf, tv⟩ := tens_exact m hm
+  exact ⟨tf, by rw [tv]; exact p10_pos m, iv_eq tv⟩
+
+theorem and15 (n : Nat) : n &&& 0xf = n % 16 := Nat.and_two_pow_sub_one_eq_mod n 4
+
+/-- dtoa.c:2423-2432 (`k < 0`): `u` is within `r1 ^ (2 * ieps - 3)` of `x * 10 ** -k`. -/
+theorem qs_neg_iv {x : F64} (xf : x.isFinite = true) (x0 : 0 < x.toRat) {k : Int} (hk : k < 0)
+    (hk0 : -324 ≤ k) (hT : x.toRat * (10 : Rat) ^ (-k) ≤ 10) :
+    (quickScale x k).1.isFinite = true ∧ 0 < (quickScale x k).1.toRat ∧
+    Iv (quickScale x k).1.toRat (x.toRat * (10 : Rat) ^ (-k)) (2 * (quickScale x k).2 - 3) ∧
+    2 ≤ (quickScale x k).2 ∧ (quickScale x k).2 ≤ 8 := by
+  obtain ⟨n, hn⟩ : ∃ n : Nat, -k = n := ⟨(-k).toNat, by omega⟩
+  have hn325 : n < 325 := by omega
+  have e : quickScale x k = (List.range 5).foldl (stepB (n / 16)) (F64.mul x (tens (n % 16)), 2) := by
+    unfold quickScale
+    simp only [show ¬ (0 < k) by omega, ↓reduceIte, show (k != 0) = true by simp; omega,
+      show (-k).toNat = n by omega, and15]
+    rfl
+  rw [e]
+  rw [hn, Dk.z10_nat] at hT ⊢
+  obtain ⟨tf, tp, tv⟩ := tens_pos' (m := n % 16) (by omega)
+  have hsplit := neg_at hn325
+  have hx0 := Rat.le_of_lt x0
+  have hP := p10_pos (n % 16)
+  have hVle : x.toRat * ((10 ^ (n % 16) : Nat) : Rat) ≤ 10 := by
+    have := Rat.mul_le_mul_of_nonneg_left (p10_le (Nat.mod_le n 16)) hx0
+    grind
+  have h10 : (10 : Rat) ≤ 10 ^ 308 := by decide +kernel
+  have iv0 := iv_mul (iv_refl (a := x.toRat)) tv hx0 hx0 (Rat.le_of_lt tp) (Rat.le_of_lt hP)
+  have hlim := lim_of_iv iv0 (by grind) (by omega) (Rat.mul_nonneg hx0 (Rat.le_of_lt hP))
+  obtain ⟨m1, m2, m3⟩ := mul_iv xf tf x0 tp
+    (by
+      obtain ⟨Z, hZ⟩ := grid_mul xf ((10 ^ (n % 16) : Nat) : Int)
+      obtain ⟨-, tv'⟩ := tens_exact (n % 16) (by omega)
+      exact Or.inr ⟨Z, by rw [tv', ← hZ]; push_cast; rfl⟩)
+    hlim (iv_refl (a := x.toRat)) tv hx0 (Rat.le_of_lt hP)
+  have hprod : x.toRat * ((10 ^ (n % 16) : Nat) : Rat) * ((prodB (n / 16) (List.range 5) : Nat) : Rat) =
+      x.toRat * ((10 ^ n : Nat) : Rat) := by
+    rw [hsplit]; push_cast; grind
+  obtain ⟨f1, f2, f3, f4, f5⟩ := fold_iv (n / 16) (List.range 5) (fun i hi => List.mem_range.1 hi) _ 2 _ _
+    m1 m2 (Rat.mul_pos x0 hP) m3 (by simp) (by rw [hprod]; grind)
+  rw [hprod] at f3
+  simp only [List.length_range] at f5
+  refine ⟨f1, f2, ?_, f4, by omega⟩
+  have e2 : 2 * ((List.range 5).foldl (stepB (n / 16)) (F64.mul x (tens (n % 16)), 2)).2 - 3 =
+      1 + (0 + 0) + 2 * (((List.range 5).foldl (stepB (n / 16)) (F64.mul x (tens (n % 16)), 2)).2 - 2) := by
+    omega
+  rw [e2]; exact f3
+
+theorem mul_inv_le {a B C : Rat} (hB : 0 < B) (h : a * B⁻¹ ≤ C) : a ≤ C * B := by
+  have := Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt hB)
+  have e : a * B⁻¹ * B = a := by have := Rat.mul_inv_cancel B (Rat.ne_of_gt hB); grind
+  grind
+
+/-- dtoa.c:2410-2422 (`k > 0`): `u` is within `r1 ^ (2 * ieps - 3)` of `x / 10 ** k`, given
+`x / 10 ** k >= 10 ** -300` (so no quotient is subnormal). -/
+theorem qs_pos_iv {x : F64} (xf : x.isFinite = true) (x0 : 0 < x.toRat) {k : Int} (hk : 0 < k)
+    (hk1 : k ≤ 308) (hT : x.toRat * (10 : Rat) ^ (-k) ≤ 10)
+    (hlow : 1 / 10 ^ 300 ≤ x.toRat * (10 : Rat) ^ (-k)) :
+    (quickScale x k).1.isFinite = true ∧ 0 < (quickScale x k).1.toRat ∧
+    Iv (quickScale x k).1.toRat (x.toRat * (10 : Rat) ^ (-k)) (2 * (quickScale x k).2 - 3) ∧
+    2 ≤ (quickScale x k).2 ∧ (quickScale x k).2 ≤ 8 := by
+  obtain ⟨n, hn⟩ : ∃ n : Nat, k = n := ⟨k.toNat, by omega⟩
+  have hn309 : n < 309 := by omega
+  have e : quickScale x k =
+      (F64.div (if posC n then F64.div x (bigtens 4) else x)
+        ((List.range 5).foldl (stepB (posJ n)) (tens (n % 16), if posC n then 3 else 2)).1,
+       ((List.range 5).foldl (stepB (posJ n)) (tens (n % 16), if posC n then 3 else 2)).2) := by
+    unfold quickScale posJ posC
+    simp only [hk, ↓reduceIte, show k.toNat = n by omega, and15]
+    split <;> rfl
+  rw [e]
+  rw [hn, Dk.z10_neg] at hT hlow ⊢
+  obtain ⟨hsplit, h256⟩ := pos_at hn309
+  obtain ⟨tf, tp, tv⟩ := tens_pos' (m := n % 16) (by omega)
+  have hx0 := Rat.le_of_lt x0
+  have hPn := p10_pos n
+  have hP := p10_pos (n % 16)
+  have h10 : (10 : Rat) ≤ 10 ^ 308 := by decide +kernel
+  -- the divisor
+  generalize hD : 10 ^ (n % 16) * prodB (posJ n) (List.range 5) = D at hsplit
+  have hDle : ((D : Nat) : Rat) ≤ ((10 ^ n : Nat) : Rat) := by
+    have : D ≤ 10 ^ n := by
+      rw [hsplit]; split
+      · exact Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (by decide))
+      · omega
+    exact_mod_cast this
+  have h308 : ((10 ^ n : Nat) : Rat) ≤ 10 ^ 308 := by
+    have := p10_le (show n ≤ 308 by omega); push_cast at this ⊢; exact this
+  have hDpos : (0 : Rat) < ((D : Nat) : Rat) := by
+    rw [← hD]; push_cast
+    exact Rat.mul_pos (by have := p10_pos (n % 16); push_cast at this; exact this)
+      (by have := prodB_pos (posJ n) (List.range 5); exact_mod_cast this)
+  obtain ⟨d1, d2, d3, d4, d5⟩ := fold_iv (posJ n) (List.range 5) (fun i hi => List.mem_range.1 hi) _
+    (if posC n then 3 else 2) _ 0 tf tp hP tv (by simp)
+    (by rw [← Rat.natCast_mul, hD]; exact Rat.le_trans hDle h308)
+  rw [← Rat.natCast_mul, hD] at d3
+  simp only [List.length_range] at d5
+  generalize hF : (List.range 5).foldl (stepB (posJ n)) (tens (n % 16), if posC n then 3 else 2) = F
+    at d1 d2 d3 d4 d5 ⊢
+  obtain ⟨ds, ie⟩ := F
+  simp only at d1 d2 d3 d4 d5 ⊢
+  have hxle : x.toRat ≤ 10 * ((10 ^ n : Nat) : Rat) := mul_inv_le hPn hT
+  by_cases hc : posC n = true
+  · simp only [hc, ↓reduceIte] at hsplit d3 d4 d5 ⊢
+    have hn256 := h256 hc
+    obtain ⟨bf, -, -, -⟩ := bigtens_facts 4 (by decide)
+    have bi := bigtens_iv (i := 4) (by decide)
+    have hB := p10_pos (16 * 2 ^ 4)
+    have bp : 0 < (bigtens 4).toRat := by
+      apply Rat.not_le.1; intro hc'
+      have := Rat.mul_le_mul_of_nonneg_right hc' (Rat.le_of_lt (rp_pos 1))
+      have := bi.1; grind
+    have e256 : ((10 ^ (16 * 2 ^ 4) : Nat) : Rat) = ((10 ^ 256 : Nat) : Rat) := rfl
+    rw [e256] at bi hB
+    have ivq := iv_div (iv_refl (a := x.toRat)) bi hx0 hx0 bp hB
+    -- x / 10^256 is at least 10^-300 and at most 10^308
+    have hlo1 : 1 / 10 ^ 300 ≤ x.toRat / ((10 ^ 256 : Nat) : Rat) := by
+      have : x.toRat * ((10 ^ n : Nat) : Rat)⁻¹ ≤ x.toRat / ((10 ^ 256 : Nat) : Rat) := by
+        rw [Rat.div_def]
+        apply Rat.mul_le_mul_of_nonneg_left _ hx0
+        have := p10_le hn256
+        have i1 : ((10 ^ 256 : Nat) : Rat)⁻¹ * ((10 ^ n : Nat) : Rat)⁻¹ * ((10 ^ 256 : Nat) : Rat) ≤
+            ((10 ^ 256 : Nat) : Rat)⁻¹ * ((10 ^ n : Nat) : Rat)⁻¹ * ((10 ^ n : Nat) : Rat) :=
+          Rat.mul_le_mul_of_nonneg_left this
+            (Rat.le_of_lt (Rat.mul_pos (Rat.inv_pos.2 (p10_pos 256)) (Rat.inv_pos.2 hPn)))
+        have a1 := Rat.mul_inv_cancel _ (Rat.ne_of_gt (p10_pos 256))
+        have a2 := Rat.mul_inv_cancel _ (Rat.ne_of_gt hPn)
+        grind
+      exact Rat.le_trans hlow this
+    have hhi1 : x.toRat / ((10 ^ 256 : Nat) : Rat) ≤ 10 ^ 308 := by
+      rw [Rat.div_def]
+      have c : (10 : Rat) * ((10 ^ n : Nat) : Rat) * ((10 ^ 256 : Nat) : Rat)⁻¹ ≤ 10 ^ 308 := by
+        have := Rat.mul_le_mul_of_nonneg_left h308 (show (0 : Rat) ≤ 10 by decide)
+        have q : (10 : Rat) * 10 ^ 308 * ((10 ^ 256 : Nat) : Rat)⁻¹ ≤ 10 ^ 308 := by decide +kernel
+        have := Rat.mul_le_mul_of_nonneg_right this (Rat.le_of_lt (Rat.inv_pos.2 (p10_pos 256)))
+        grind
+      have := Rat.mul_le_mul_of_nonneg_right hxle (Rat.le_of_lt (Rat.inv_pos.2 (p10_pos 256)))
+      grind
+    have hq0 : 0 ≤ x.toRat / ((10 ^ 256 : Nat) : Rat) := by
+      rw [Rat.div_def]; exact Rat.mul_nonneg hx0 (Rat.le_of_lt (Rat.inv_pos.2 (p10_pos 256)))
+    have hdq0 : 0 ≤ x.toRat / (bigtens 4).toRat := by
+      rw [Rat.div_def]; exact Rat.mul_nonneg hx0 (Rat.le_of_lt (Rat.inv_pos.2 bp))
+    obtain ⟨u1f, u1p, u1v⟩ := div_iv xf bf x0 bp
+      (low_of_iv ivq (by omega) (Rat.le_trans (by decide +kernel) hlo1) hdq0)
+      (lim_of_iv ivq hhi1 (by omega) hq0) (iv_refl (a := x.toRat)) bi hx0 hB
+    generalize F64.div x (bigtens 4) = u1 at u1f u1p u1v ⊢
+    -- the quotient
+    have ivf := iv_div u1v d3 (Rat.le_of_lt u1p) hq0 d2 hDpos
+    have hT' : x.toRat / ((10 ^ 256 : Nat) : Rat) / ((D : Nat) : Rat) = x.toRat * ((10 ^ n : Nat) : Rat)⁻¹ := by
+      rw [hsplit]; push_cast
+      have := Rat.ne_of_gt hDpos; have := Rat.ne_of_gt (p10_pos 256); push_cast at this; grind
+    rw [hT'] at ivf
+    have hq1 : 0 ≤ u1.toRat / ds.toRat := by
+      rw [Rat.div_def]; exact Rat.mul_nonneg (Rat.le_of_lt u1p) (Rat.le_of_lt (Rat.inv_pos.2 d2))
+    obtain ⟨g1, g2, g3⟩ := div_iv u1f d1 u1p d2
+      (low_of_iv ivf (by omega) hlow hq1) (lim_of_iv ivf (Rat.le_trans hT h10) (by omega) (by grind))
+      u1v d3 hq0 hDpos
+    rw [hT'] at g3
+    refine ⟨g1, g2, ?_, by omega, by omega⟩
+    have e2 : 2 * ie - 3 = 1 + (1 + (0 + 1) + (0 + 2 * (ie - 3))) := by omega
+    rw [e2]; exact g3
+  · have hc' : posC n = false := by simpa using hc
+    simp only [hc', Bool.false_eq_true, ↓reduceIte, Nat.mul_one] at hsplit d3 d4 d5 ⊢
+    have ivf := iv_div (iv_refl (a := x.toRat)) d3 hx0 hx0 d2 hDpos
+    have hT' : x.toRat / ((D : Nat) : Rat) = x.toRat * ((10 ^ n : Nat) : Rat)⁻¹ := by
+      rw [hsplit, Rat.div_def]
+    rw [hT'] at ivf
+    have hq1 : 0 ≤ x.toRat / ds.toRat := by
+      rw [Rat.div_def]; exact Rat.mul_nonneg hx0 (Rat.le_of_lt (Rat.inv_pos.2 d2))
+    obtain ⟨g1, g2, g3⟩ := div_iv xf d1 x0 d2
+      (low_of_iv ivf (by omega) hlow hq1) (lim_of_iv ivf (Rat.le_trans hT h10) (by omega) (by grind))
+      (iv_refl (a := x.toRat)) d3 hx0 hDpos
+    rw [hT'] at g3
+    refine ⟨g1, g2, ?_, by omega, by omega⟩
+    have e2 : 2 * ie - 3 = 1 + (0 + (0 + 2 * (ie - 2))) := by omega
+    rw [e2]; exact g3
+
 end DQR
 
 end PyLean.Binary64
