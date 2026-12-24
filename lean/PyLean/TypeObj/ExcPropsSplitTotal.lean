@@ -39,8 +39,24 @@ structure SplitTotalHyp (rt : Rt) (mt : MatcherType) (mv : Val) (I : World → P
   /-- Writing `__notes__` on the new group does not raise. -/
   notesSet : ∀ eg c w, I w → ∃ w', rt.setAttr eg "__notes__" c w = .ok () w' ∧ I w'
 
-theorem subset_total {rt : Rt} {mt : MatcherType} {mv : Val} {p : Val → Bool} {I : World → Prop}
-    (H : SplitHyp rt mt mv p) (T : SplitTotalHyp rt mt mv I) (orig : Val) (xs : List Val)
+/-- The part of `SplitTotalHyp` about `exceptiongroup_subset`; it does not involve the matcher. -/
+structure SubsetTotalHyp (rt : Rt) (I : World → Prop) : Prop where
+  alloc : ∀ w xs, I w → I { w with heap := w.heap.push (.val { cls := B.list, body := .list xs }) }
+  derive : ∀ orig xs lst w, I w → listOf w lst = some xs →
+    ∃ g w', callMethodO rt orig "derive" lst w = .ok g w' ∧ egCheck w' g = true ∧ I w'
+  copyMeta : ∀ orig a w, I w → a < w.heap.size →
+    ∃ w', subsetCopyMeta orig (.obj a) w = .ok () w' ∧ I w'
+  notesGet : ∀ orig w, I w → ∃ r w', rt.getOptionalAttr orig "__notes__" w = .ok r w' ∧ I w'
+  notesList : ∀ orig n w0 w, I w → rt.getOptionalAttr orig "__notes__" w0 = .ok (some n) w →
+    excSeqCheck w n = true → ∃ c w', excSeqList rt n w = .ok c w' ∧ I w'
+  notesSet : ∀ eg c w, I w → ∃ w', rt.setAttr eg "__notes__" c w = .ok () w' ∧ I w'
+
+theorem SplitTotalHyp.toSubset {rt : Rt} {mt : MatcherType} {mv : Val} {I : World → Prop}
+    (T : SplitTotalHyp rt mt mv I) : SubsetTotalHyp rt I :=
+  ⟨T.alloc, T.derive, T.copyMeta, T.notesGet, T.notesList, T.notesSet⟩
+
+theorem subset_total {rt : Rt} {I : World → Prop}
+    (H : SubsetHyp rt) (T : SubsetTotalHyp rt I) (orig : Val) (xs : List Val)
     (w : World) (hI : I w) :
     ∃ res w', exceptiongroupSubset rt orig xs w = .ok res w' ∧ I w' := by
   cases xs with
@@ -123,13 +139,13 @@ theorem split_total {rt : Rt} {mt : MatcherType} {mv : Val} {p : Val → Bool} {
           exact ⟨m, r, u', hr, hu', (split_spec H cr f e u m r u' hve hr).1⟩
         obtain ⟨ml, rl, w2, hk, hI2⟩ :=
           kids_total f _ IH' (excDataOf w1 exc).egExceptions [] [] w1 hI1 hkv
-        obtain ⟨mres, w3, hs, hI3⟩ := subset_total H T exc ml w2 hI2
+        obtain ⟨mres, w3, hs, hI3⟩ := subset_total H.toSubset T.toSubset exc ml w2 hI2
         cases cr with
         | false =>
           refine ⟨mres, none, w3, ?_, hI3⟩
           simp [splitRecursive, hc, hg, hk, hs]
         | true =>
-          obtain ⟨rres, w4, hr, hI4⟩ := subset_total H T exc rl w3 hI3
+          obtain ⟨rres, w4, hr, hI4⟩ := subset_total H.toSubset T.toSubset exc rl w3 hI3
           refine ⟨mres, rres, w4, ?_, hI4⟩
           simp [splitRecursive, hc, hg, hk, hs, hr]
       · have hg' : egCheck w1 exc = false := by simpa using hg

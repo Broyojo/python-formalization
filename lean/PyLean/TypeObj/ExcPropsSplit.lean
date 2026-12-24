@@ -274,6 +274,16 @@ theorem ext_excUpdW (w : World) (a : Addr) (f : ExcData → ExcData) (ha : a < w
 
 /-! ## The hypotheses -/
 
+/-- The part of `SplitHyp` about `exceptiongroup_subset`: `derive` honours its contract and the
+`__notes__` reads and writes keep groups intact. It does not involve the matcher. -/
+structure SubsetHyp (rt : Rt) : Prop where
+  derive : ∀ orig xs lst w g w', listOf w lst = some xs →
+    callMethodO rt orig "derive" lst w = .ok g w' →
+    Ext w w' ∧ NodeOK w' g ∧ (egCheck w' g = true → egKids w' g = xs)
+  notesGet : ∀ orig w r w', rt.getOptionalAttr orig "__notes__" w = .ok r w' → Ext w w'
+  notesList : ∀ n w c w', excSeqList rt n w = .ok c w' → Ext w w'
+  notesSet : ∀ eg c w w', rt.setAttr eg "__notes__" c w = .ok () w' → Ext w w'
+
 /-- See the head of this file. -/
 structure SplitHyp (rt : Rt) (mt : MatcherType) (mv : Val) (p : Val → Bool) : Prop where
   /-- The matcher is the function `p` and keeps groups intact. -/
@@ -286,6 +296,10 @@ structure SplitHyp (rt : Rt) (mt : MatcherType) (mv : Val) (p : Val → Bool) : 
   notesGet : ∀ orig w r w', rt.getOptionalAttr orig "__notes__" w = .ok r w' → Ext w w'
   notesList : ∀ n w c w', excSeqList rt n w = .ok c w' → Ext w w'
   notesSet : ∀ eg c w w', rt.setAttr eg "__notes__" c w = .ok () w' → Ext w w'
+
+theorem SplitHyp.toSubset {rt : Rt} {mt : MatcherType} {mv : Val} {p : Val → Bool}
+    (H : SplitHyp rt mt mv p) : SubsetHyp rt :=
+  ⟨H.derive, H.notesGet, H.notesList, H.notesSet⟩
 
 theorem tracebackSet_ext (a : Addr) (v : Option Val) (w w' : World) (ha : a < w.heap.size)
     (h : baseExceptionTracebackSet (.obj a) v w = .ok () w') : Ext w w' := by
@@ -335,8 +349,8 @@ theorem listOf_alloc (w : World) (xs : List Val) :
       (.obj w.heap.size) = some xs := by
   simp [listOf, payloadOf, get_push_size]
 
-theorem subset_spec {rt : Rt} {mt : MatcherType} {mv : Val} {p : Val → Bool}
-    (H : SplitHyp rt mt mv p) (orig : Val) (xs : List Val) (res : Option Val) (w w' : World)
+theorem subset_spec {rt : Rt}
+    (H : SubsetHyp rt) (orig : Val) (xs : List Val) (res : Option Val) (w w' : World)
     (hs : exceptiongroupSubset rt orig xs w = .ok res w') :
     Ext w w' ∧ (xs = [] → res = none) ∧
       (xs ≠ [] → ∃ g, res = some g ∧ NodeOK w' g ∧ egCheck w' g = true ∧ egKids w' g = xs) := by
@@ -530,8 +544,8 @@ theorem kids_spec {p : Val → Bool} (cr : Bool) (f : Nat)
         simp [List.flatMap_cons, List.append_assoc]
 
 /-- `exceptiongroup_subset` builds the group `mkNode` describes. -/
-theorem subset_RO {rt : Rt} {mt : MatcherType} {mv : Val} {p : Val → Bool}
-    (H : SplitHyp rt mt mv p) (orig : Val) (xs : List Val) (L : List Shape) (res : Option Val)
+theorem subset_RO {rt : Rt}
+    (H : SubsetHyp rt) (orig : Val) (xs : List Val) (L : List Shape) (res : Option Val)
     (f : Nat) (w w' : World) (hv : ∀ x ∈ xs, Valid w f x) (hL : xs.map (shapeW w f) = L)
     (hs : exceptiongroupSubset rt orig xs w = .ok res w') :
     Ext w w' ∧ RO w' (f + 1) res (mkNode L) := by
@@ -623,7 +637,7 @@ theorem split_spec {rt : Rt} {mt : MatcherType} {mv : Val} {p : Val → Bool}
             cases hs : exceptiongroupSubset rt exc ml w2 with
             | err e w3 => simp [hs] at h
             | ok mres w3 =>
-              obtain ⟨hext3, hro⟩ := subset_RO H exc ml _ mres f w2 w3 hvm hs1' hs
+              obtain ⟨hext3, hro⟩ := subset_RO H.toSubset exc ml _ mres f w2 w3 hvm hs1' hs
               simp only [hs] at h
               cases cr with
               | false =>
@@ -647,7 +661,7 @@ theorem split_spec {rt : Rt} {mt : MatcherType} {mv : Val} {p : Val → Bool}
                 cases hr : exceptiongroupSubset rt exc rl w3 with
                 | err e w4 => simp [hr] at h
                 | ok rres w4 =>
-                  obtain ⟨hext4, hro2⟩ := subset_RO H exc rl _ rres f w3 w4 hvr3 hs2'' hr
+                  obtain ⟨hext4, hro2⟩ := subset_RO H.toSubset exc rl _ rres f w3 w4 hvr3 hs2'' hr
                   simp [hr] at h
                   obtain ⟨⟨h1, h2⟩, h3⟩ := h
                   subst h1 h2 h3

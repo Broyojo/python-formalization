@@ -8,6 +8,7 @@ import PyLean.TypeObj.ExcPropsSetstateC
 import PyLean.TypeObj.ExcPropsUnicode2
 import PyLean.TypeObj.ExcPropsUnicode3
 import PyLean.TypeObj.ExcPropsSplitTotal
+import PyLean.TypeObj.ExcPropsProjection
 import PyLean.TypeObj.ExcPropsCapi2
 import PyLean.TypeObj.ExcBaseStrC
 import PyLean.TypeObj.ExcPropsCreate
@@ -15,7 +16,7 @@ import PyLean.TypeObj.ExcPropsCreate
 /-!
 The registry of `Objects/exceptions.c` (CPython 3.15.2; line numbers are that file's). The
 properties live in `ExcPropsBase`, `ExcPropsBase2`, `ExcPropsRest`, `ExcPropsRest2`, `ExcPropsSplit`,
-`ExcPropsGroup`, `ExcPropsGroup2` and `ExcPropsOsStr`, with the hypotheses of each explained in its
+`ExcPropsGroup`, `ExcPropsGroup2`, `ExcPropsProjection` and `ExcPropsOsStr`, with the hypotheses of each explained in its
 docstring. The model is `ExcCore`, `ExcGroup`, `ExcOs`, `ExcOsStrC`, `ExcUnicode`, `ExcFreelist`, and
 `Exceptions` for the dispatch.
 -/
@@ -221,6 +222,16 @@ def excEntries : List Entry := [
   p "typeobj-exc-projection-leaf-group" ["exception_group_projection"]
     "On a group of leaves, exception_group_projection is exceptiongroup_subset of the leaves whose ids were collected from keep, in order (None when none are)."
     "exceptions.c:1542-1578" ``ProjectionLeafGroup ``projectionLeafGroup_proven,
+  p "typeobj-exc-projection-computes-spec" ["exception_group_projection", "collect_exception_group_leaf_ids", "exceptiongroup_split_recursive", "exceptiongroup_split_check_match", "exceptiongroup_subset"]
+    "On nested groups within the fuel: exception_group_projection collects the leaves of keep without running code and is split_recursive(eg, INSTANCE_IDS, leaves, construct_rest=false)'s match or None, its failure being the result; under derive's contract a result has the shape of specSplit with the leaf-id matcher (kept leaves stay, every group at every depth rebuilt by derive around its projected items, empty ones dropped); when derive and __notes__ also do not raise it returns that."
+    "exceptions.c:1536-1578, 1299-1311, 1322-1430, 1499-1534" ``ProjectionComputesSpec ``projectionComputesSpec_proven
+    "SubsetHyp (derive returns a group of the given exceptions, .exceptions read-only) and, for the third conjunct, SubsetTotalHyp; Valid is the stand-in for the recursion limit.",
+  p "typeobj-exc-projection-keeps-leaves" ["exception_group_projection", "collect_exception_group_leaf_ids", "exceptiongroup_split_recursive"]
+    "Under derive's contract, the leaves of the projection are exactly the leaves of eg, in order and at every depth, that are by identity among the leaves of keep, and the result is None exactly when there are none."
+    "exceptions.c:1536-1541 (comment: the sub-exception group of eg containing all leaf exceptions in keep)" ``ProjectionKeepsRaisedLeaves ``projectionKeepsRaisedLeaves_proven,
+  p "typeobj-exc-projection-hyps-inhabited" []
+    "SubsetHyp and SubsetTotalHyp are met together by a concrete rt and world invariant: typeobj-exc-projection-computes-spec is not vacuous."
+    "non-vacuity of typeobj-exc-projection-computes-spec" ``ProjectionHypsInhabited ``projectionHypsInhabited_proven,
   p "typeobj-exc-same-metadata-iff" ["is_same_exception_metadata"]
     "is_same_exception_metadata is true exactly when notes, traceback, cause and context are the same objects or both NULL."
     "exceptions.c:1580-1593" ``SameMetadataIff ``sameMetadataIff_proven,

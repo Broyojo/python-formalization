@@ -762,6 +762,84 @@ class X(T.G):
         self.probe(["is", name(res), name(v)])
         self.probe(call(name("repr"), name(res)))
 
+    def block_projection(self):
+        """except* lowered as the interpreter lowers it: each handler splits the unhandled rest,
+        the handler re-raises its part, raises a subgroup of it, raises a new exception, raises one
+        of its leaves, or passes, and _PyExc_PrepReraiseStar(orig, outcomes + [rest]) runs, whose
+        exception_group_projection rebuilds the re-raised leaves in the original nesting (depth up
+        to 4). PG.derive can be switched to fail only during the projection (PG.boom)."""
+        r = self.rng
+        self.group_classes()
+        if r.random() < 0.5:
+            b = "BaseExceptionGroup" if self.allow_base else r.choice(["ExceptionGroup", "BaseExceptionGroup"])
+            fail = r.choice([["raise", call(name("RuntimeError"), lit("boom"))], ["ret", lit(1)],
+                             ["ret", name("self")], ["ret", call(name("ExceptionGroup"), lit("x"),
+                                                                LIST(call(name("KeyError"), lit(8))))]])
+            body = [["assign", "boom", lit(False)],
+                    self.method("derive", "PG.derive", ["self", "excs"],
+                                [["log", "PG.derive"],
+                                 ["if", attr(name("PG"), "boom"), [fail],
+                                  [["ret", call(name("PG"), attr(name("self"), "message"), name("excs"))]]]])]
+            self.cls("PG", [b], body)
+            self.groups += ["PG", "PG"]
+        v = self.fresh("g")
+        self.assign(v, self.tree(r.choice([1, 2, 3, 3]), True))
+        if r.random() < 0.3:
+            self.probes(["setattr", name(v), "__cause__", call(name("KeyError"), lit("c"))])
+        if r.random() < 0.3:
+            self.probe(call(attr(name(v), "add_note"), lit("n1")))
+        if r.random() < 0.1:
+            self.probes(["setattr", name(v), "__notes__", r.choice([lit(5), TUPLE(lit("t")), lit("ab")])])
+        if r.random() < 0.95:
+            k = self.fresh("c")
+            self.st(["try", [["raise", name(v)]], name("BaseException"), k, [["assign", v, name(k)]]])
+        outs = self.fresh("o")
+        rest = self.fresh("rest")
+        self.assign(outs, LIST())
+        self.assign(rest, name(v))
+        for _ in range(r.randrange(1, 4)):
+            if r.random() < 0.75:
+                m = name(r.choice(["ValueError", "TypeError", "KeyError", "OSError", "Exception",
+                                   "LookupError", "RuntimeError"] + self.klasses))
+            else:
+                m = TUPLE(name("ValueError"), name("KeyError"))
+            s, mt = self.fresh("s"), self.fresh("m")
+            k = r.randrange(6)
+            if k == 0:
+                act = [["expr", call(attr(name(outs), "append"), name(mt))]]
+            elif k == 1:
+                act = [["expr", call(attr(name(outs), "append"),
+                                     call(attr(name(mt), "subgroup"), name(r.choice(["ValueError", "KeyError", "Exception"]))))]]
+            elif k == 2:
+                nv = self.fresh("n")
+                act = [["assign", nv, call(name(r.choice(["ValueError", "OSError"])), lit("new"))],
+                       ["setattr", name(nv), "__context__", name(mt)],
+                       ["expr", call(attr(name(outs), "append"), name(nv))]]
+            elif k == 3:
+                act = [["expr", call(attr(name(outs), "append"), ["sub", attr(name(mt), "exceptions"), lit(0)])]]
+            elif k == 4:
+                act = [["expr", call(attr(name(outs), "append"), name(mt))],
+                       ["expr", call(attr(name(outs), "append"), NONE)]]
+            else:
+                act = []
+            self.st(["if", ["is", name(rest), NONE], [],
+                     [["assign", s, call(attr(name(rest), "split"), m)],
+                      ["assign", mt, ["sub", name(s), lit(0)]],
+                      ["assign", rest, ["sub", name(s), lit(1)]],
+                      ["if", ["is", name(mt), NONE], [], act]]])
+        self.st(["if", ["is", name(rest), NONE], [], [["expr", call(attr(name(outs), "append"), name(rest))]]])
+        if "PG" in self.groups and r.random() < 0.5:
+            self.st(["setattr", name("PG"), "boom", lit(True)])
+        res = self.fresh("r")
+        self.assign(res, call(name("_prep_reraise_star"), name(v), name(outs)))
+        self.probe(name(res))
+        self.probe(call(name("repr"), name(res)))
+        self.probe(["is", name(res), name(v)])
+        self.probe(attr(name(res), "__notes__"))
+        self.probe(["is", attr(name(res), "__traceback__"), attr(name(v), "__traceback__")])
+        self.probe(["is", attr(name(res), "__cause__"), attr(name(v), "__cause__")])
+        self.probe(call(name("repr"), attr(name(res), "exceptions")))
+
     def block_memory(self):
         r = self.rng
         k = r.randrange(3)
@@ -1030,7 +1108,7 @@ BLOCKS = ["block_strrepr", "block_strrepr", "block_strrepr", "block_longname", "
           "block_unicode", "block_unicode_reentrant", "block_group", "block_group", "block_group",
           "block_group_ctor", "block_prep", "block_memory", "block_iter", "block_userobj",
           "block_userobj", "block_oserror_new_edges", "block_oserror_new_edges", "block_decode_create",
-          "block_decode_create"]
+          "block_decode_create", "block_projection", "block_projection", "block_projection"]
 
 
 def gen_case(rng):

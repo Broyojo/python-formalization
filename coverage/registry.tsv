@@ -3839,6 +3839,9 @@ typeobj-exc-matcher-refuses	proven	Objects/exceptions.c	get_matcher_type
 typeobj-exc-check-match-branches	proven	Objects/exceptions.c	exceptiongroup_split_check_match
 typeobj-exc-subset-notes	proven	Objects/exceptions.c	exceptiongroup_subset
 typeobj-exc-projection-leaf-group	proven	Objects/exceptions.c	exception_group_projection
+typeobj-exc-projection-computes-spec	proven	Objects/exceptions.c	exception_group_projection,collect_exception_group_leaf_ids,exceptiongroup_split_recursive,exceptiongroup_split_check_match,exceptiongroup_subset
+typeobj-exc-projection-keeps-leaves	proven	Objects/exceptions.c	exception_group_projection,collect_exception_group_leaf_ids,exceptiongroup_split_recursive
+typeobj-exc-projection-hyps-inhabited	proven	Objects/exceptions.c	
 typeobj-exc-same-metadata-iff	proven	Objects/exceptions.c	is_same_exception_metadata
 typeobj-exc-prep-reraise-group	proven	Objects/exceptions.c	_PyExc_PrepReraiseStar
 typeobj-exc-prep-reraise-handoff	proven	Objects/exceptions.c	PyUnstable_Exc_PrepReraiseStar
