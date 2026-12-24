@@ -5561,6 +5561,8 @@ textlibs-binascii-ascii85-exact	proven	Modules/binascii.c	binascii_a2b_ascii85_i
 textlibs-binascii-base85-exact	proven	Modules/binascii.c	binascii_a2b_base85_impl
 textlibs-binascii-b2a-ascii85-exact	proven	Modules/binascii.c	binascii_b2a_ascii85_impl,wraplines
 textlibs-binascii-base85-filter	proven	Modules/binascii.c	binascii_a2b_base85_impl
+textlibs-struct-s-dealloc	proven	Modules/_struct.c	s_dealloc
+textlibs-struct-unpackiter-dealloc	proven	Modules/_struct.c	unpackiter_dealloc
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-narrow	proven	Lib/collections/__init__.py	_count_elements

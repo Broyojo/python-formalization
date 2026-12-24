@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.StructModel
+import PyLean.TextLibs.StructDealloc
 
 /-! `struct.*` difftest cases. Values travel as `{"t": tag, "v": value}`; see
 `difftest/textlibs_diff.py`. -/
@@ -96,6 +97,31 @@ def decFmtObj (f : Json) : Except String FmtArg := do
 
 def getArgs (j : Json) : Except String (List SV) := do
   (← (← field j "args").getArr?).toList.mapM decSV
+
+/-- The world of the `struct.dealloc` cases: the event log and the unraisable reports
+(`[class, message, err_msg]`, with `"weakref"` for a weak reference callback's). -/
+abbrev DWorld := List Json × List Json
+
+/-- Weak references in creation order (`basic`, `cb` logs `[k, dead]`, `cbr` logs then raises
+`ValueError(k)`), as the list `PyObject_ClearWeakRefs` walks: the basic reference at the head,
+then the callbacks newest first. -/
+def deallocRefs (refs : List Json) : List (SWRef (List Json)) :=
+  let cbs := refs.zipIdx.filterMap (fun (r, k) =>
+    match r.getStr? with
+    | .ok "cb" => some (SWRef.cb (fun alive (w : List Json) =>
+        (w ++ [Json.arr #[toJson k, toJson (!alive)]], none)))
+    | .ok "cbr" => some (SWRef.cb (fun alive (w : List Json) =>
+        (w ++ [Json.arr #[toJson k, toJson (!alive)]], some (.valueError (toString k)))))
+    | _ => none)
+  let hasBasic := refs.any (fun r => match r.getStr? with | .ok "basic" => true | _ => false)
+  (if hasBasic then [.basic] else []) ++ cbs.reverse
+
+def weakErr (e : PyExc) : Json := Json.arr #[toJson e.className, toJson e.message, toJson "weakref"]
+
+/-- `s_dealloc` on the event log, its reports appended to the world's. -/
+def sDeallocD (refs : List Json) (w : DWorld) : DWorld :=
+  let (log, es) := sDealloc ⟨id⟩ (deallocRefs refs) w.1
+  (log, w.2 ++ es.map weakErr)
 
 def run (fn : String) (j : Json) : Except String Json := do
   let encL (r : Py (List SV)) := encPy (fun l => Json.arr (l.map encSV).toArray) r
@@ -214,6 +240,40 @@ def run (fn : String) (j : Json) : Except String Json := do
         | .error e =>
           out := out.push (Json.arr #[encPy (fun (_ : Unit) => Json.null) (.error e), wj w])
       return Json.mkObj [("ok", Json.mkObj [("new", show1 l0), ("w", wj w0), ("ops", Json.arr out)])]
+  | "struct.dealloc" =>
+    let refs ← (← field j "refs").getArr?
+    if (← getStr j "kind") == "s" then
+      let (log, errs) := sDeallocD refs.toList ([], [])
+      return Json.mkObj [("ok", Json.arr #[Json.arr log.toArray, Json.arr errs.toArray, Json.null])]
+    let keep ← getBool j "keep"
+    let data ← natList (← field j "data")
+    let bk ← getStr j "buf"
+    let st ← getStr j "state"
+    let delLog : DWorld → DWorld := fun w => (w.1 ++ [Json.arr #[toJson "del"]], w.2)
+    let wrap (pySlot raises : Bool) : Wrapper DWorld :=
+      ⟨true, false, pySlot, "B", id,
+       fun w => ((w.1 ++ [Json.arr #[toJson "rel", toJson data]], w.2),
+         if raises then some (.valueError "rel") else none),
+       id, delLog⟩
+    let buf : HeldBuf DWorld := match bk with
+      | "bytes" => .cobj id id
+      | "bsub" => .cobj id delLog
+      | "py" => .wrapper (wrap true false)
+      | "pyr" => .wrapper (wrap true true)
+      | "nb" => .wrapper (wrap false false)
+      | _ => .none
+    -- `braise`: `__buffer__` raises, so `PyObject_GetBuffer` fails and the iterator holds nothing;
+    -- `mismatch`: the length check fails after the buffer was taken, `so` still NULL;
+    -- `exhaust`: `unpackiter_iternext` already dropped `so` and released the buffer
+    let (so, buf, exc) : Bool × HeldBuf DWorld × Json :=
+      if bk == "braise" then (false, .none, toJson "ValueError")
+      else if st == "mismatch" then (false, buf, toJson "error")
+      else if st == "exhaust" then (false, .none, Json.null)
+      else (true, buf, Json.null)
+    let h : UDeallocHooks DWorld := ⟨if keep then id else sDeallocD refs.toList, id⟩
+    let ((log, errs), es) := unpackiterDealloc h so buf ([], [])
+    let errs := errs ++ es.map (fun (m, e) => Json.arr #[toJson e.className, toJson e.message, toJson m])
+    return Json.mkObj [("ok", Json.arr #[Json.arr log.toArray, Json.arr errs.toArray, exc])]
   | _ => throw s!"unknown fn {fn}"
 
 end PyLean.TextLibs.Struct

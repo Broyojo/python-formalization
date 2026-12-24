@@ -11,6 +11,7 @@ import os
 import struct
 import sys
 import warnings
+import weakref
 
 import common
 
@@ -304,9 +305,11 @@ class StructArea:
     def gen(cls, r):
         fn = r.choice(["calcsize", "info", "pack", "pack", "pack", "Struct.pack", "unpack", "unpack",
                        "unpack_from", "iter_unpack", "iter_hint", "pack_into", "uninit", "pack_into2", "unpack2",
-                       "unpack_from2", "iter2", "iter2", "mod2", "life", "life"])
+                       "unpack_from2", "iter2", "iter2", "mod2", "life", "life", "dealloc", "dealloc"])
         if fn == "life":
             return cls.life(r)
+        if fn == "dealloc":
+            return cls.dealloc_gen(r)
         fmt = cls.fmt(r)
         if r.random() < 0.01:
             fmt = r.choice([{"o": "int", "h": True}, {"o": "list", "h": False}, {"o": "float", "h": True},
@@ -387,6 +390,120 @@ class StructArea:
             c["off"] = r.choice([0, 0, 1, 2, -1, -2, n, -n, n + 1, -n - 1, n // 2, M, -M, -M - 1, M + 1,
                                  -M - 2, 2**70])
         return c
+
+    @classmethod
+    def dealloc_gen(cls, r):
+        """s_dealloc (kind s) and unpackiter_dealloc (kind it): weak references to the Struct in
+        creation order, and for an iterator the buffer it holds and the state it is freed in."""
+        refs = [r.choice(["basic", "cb", "cb", "cbr"]) for _ in range(r.choice([0, 1, 2, 3, 4]))]
+        if r.random() < 0.3:
+            return {"mod": "textlibs", "fn": "struct.dealloc", "kind": "s", "refs": refs}
+        st = r.choice(["live", "live", "next", "exhaust", "mismatch"])
+        n = r.choice([1, 2, 3]) if st == "next" else r.choice([0, 1, 2, 3])
+        data = [r.randrange(256) for _ in range(2 * n + (1 if st == "mismatch" else 0))]
+        return {"mod": "textlibs", "fn": "struct.dealloc", "kind": "it", "refs": refs,
+                "keep": r.random() < 0.3, "data": data, "state": st,
+                "buf": r.choice(["bytes", "bsub", "py", "py", "pyr", "pyr", "nb", "braise"])}
+
+    @classmethod
+    def run_dealloc(cls, c):
+        log, errs = [], []
+
+        def hook(u):
+            m = "weakref" if u.err_msg.startswith("Exception ignored while calling weakref callback") else u.err_msg
+            errs.append([type(u.exc_value).__name__, str(u.exc_value), m])
+
+        def refs_to(o):
+            keep = []
+            for k, rk in enumerate(c["refs"]):
+                if rk == "basic":
+                    keep.append(weakref.ref(o))
+                else:
+                    def cb(w, k=k, rk=rk):
+                        log.append([k, w() is None])
+                        if rk == "cbr":
+                            raise ValueError(str(k))
+                    keep.append(weakref.ref(o, cb))
+            return keep
+
+        old = sys.unraisablehook
+        sys.unraisablehook = hook
+        try:
+            s = struct.Struct("h")
+            keep = refs_to(s)
+            if c["kind"] == "s":
+                del s
+                return {"ok": [log, errs, None]}
+            data = bytes(c["data"])
+            bk = c["buf"]
+
+            class BS(bytes):
+                def __del__(self):
+                    log.append(["del"])
+
+            class B:
+                def __init__(self, d):
+                    self.d = d
+
+                def __buffer__(self, flags):
+                    return memoryview(self.d)
+
+                def __release_buffer__(self, mv):
+                    log.append(["rel", list(mv.tobytes())])
+                    if bk == "pyr":
+                        raise ValueError("rel")
+
+                def __del__(self):
+                    log.append(["del"])
+
+            class NB:
+                def __init__(self, d):
+                    self.d = d
+
+                def __buffer__(self, flags):
+                    return memoryview(self.d)
+
+                def __del__(self):
+                    log.append(["del"])
+
+            class BR:
+                def __buffer__(self, flags):
+                    raise ValueError("buf")
+
+            def mk():
+                if bk == "bytes":
+                    return bytes(data)
+                if bk == "bsub":
+                    return BS(data)
+                if bk in ("py", "pyr"):
+                    return B(data)
+                if bk == "nb":
+                    return NB(data)
+                return BR()
+            exc = None
+            if bk == "braise" or c["state"] == "mismatch":
+                try:
+                    s.iter_unpack(mk())
+                except Exception as e:
+                    exc = type(e).__name__
+                res = [list(log), list(errs), exc]
+                s = None
+                return {"ok": res}
+            it = s.iter_unpack(mk())
+            if c["state"] == "next":
+                next(it)
+            elif c["state"] == "exhaust":
+                list(it)
+            if not c["keep"]:
+                del s
+            log.clear()
+            errs.clear()
+            del it
+            res = [list(log), list(errs), exc]
+            s = None
+            return {"ok": res}
+        finally:
+            sys.unraisablehook = old
 
     @classmethod
     def run_life(cls, c):
@@ -507,6 +624,8 @@ class StructArea:
             return common.py_result(body)
         if fn == "life":
             return cls.run_life(c)
+        if fn == "dealloc":
+            return cls.run_dealloc(c)
         if fn == "uninit":
             s = struct.Struct.__new__(struct.Struct)
             return {"ok": {"size": s.size, "pack": common.py_result(lambda: list(s.pack())),
