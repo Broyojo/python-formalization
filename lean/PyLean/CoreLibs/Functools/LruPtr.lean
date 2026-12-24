@@ -206,7 +206,7 @@ def LS.prepend (s : LS K V) (l : Nat) : LS K V :=
   let s := s.setPrev l s.root
   s.setNext l first
 
-/-- `cache_clear`, Lib/functools.py:723-730, and `lru_cache_cache_clear`, Modules/_functoolsmodule.c:1796-1807. The
+/-- `cache_clear`, Lib/functools.py:723-731, and `lru_cache_cache_clear`, Modules/_functoolsmodule.c:1796-1812. The
 `root` stays where it is, which is not cell `0` after an eviction in Python. `PyDict_Clear` installs new keys. -/
 def LS.clear (s : LS K V) : LS K V :=
   let r := s.root

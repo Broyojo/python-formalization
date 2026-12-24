@@ -206,7 +206,7 @@ theorem partialCallCRaw_eq {α : Type} (phv : α) (func : Fn α) (pargs : List (
   · simp only [ne_eq, h0, not_false_eq_true, ite_true]
     rfl
 
-/-- A call of a C `partial`: `_PyObject_VectorcallTstate` (Include/internal/pycore_call.h:127-144) and `_PyObject_Call`
+/-- A call of a C `partial`: `_PyObject_VectorcallTstate` (Include/internal/pycore_call.h:128-146) and `_PyObject_Call`
 (Objects/call.c:332-367) read `pto->vectorcall` through `PyVectorcall_Function`; set, it is called (`offset` is
 `PY_VECTORCALL_ARGUMENTS_OFFSET`, which the interpreter passes); `NULL`, the call goes to `tp_call`, which is
 `partial_call` (:877). -/
