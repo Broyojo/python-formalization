@@ -550,5 +550,83 @@ theorem S_norm (s5 : Nat) (hs5 : s5 < 1024) (s23 : Int) (hs23 : 0 ≤ s23) :
   rw [hh] at l1 l2
   exact ⟨hS1, by omega, by omega, hv1⟩
 
+theorem dtoaBig_some (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc : Bool)
+    (b20 s20 : Int) (s5 : Nat) (k0 ilim0 ilim1 nd : Int) (hb0 : Normal b0)
+    (hb20 : 0 ≤ b20) (hs20 : 0 ≤ s20) (hs20' : s20 ≤ 900) (hs5 : s5 ≤ 400)
+    (hlt : (b0.val : Rat) * pw (b20 - s20) < 10 * ((5 ^ s5 : Nat) : Rat)) :
+    (dtoaBig u 3 b0 be bbits denorm kc b20 s20 0 s5 k0 ilim0 ilim1 nd).isSome = true := by
+  unfold dtoaBig
+  simp only [show ((3 : Nat) == 0) = false from rfl, Bool.false_eq_true, ↓reduceIte, Bool.false_and,
+    Nat.lt_irrefl]
+  have hT : ∀ T : Int × Int × Int,
+      (if (decide (0 < b20) && decide (0 < s20)) = true then
+        (b20 - min b20 s20, b20 - min b20 s20, s20 - min b20 s20) else (b20, b20, s20)) = T →
+      0 ≤ T.1 ∧ 0 ≤ T.2.2 ∧ T.1 - T.2.2 = b20 - s20 ∧ T.2.2 ≤ s20 := by
+    intro T hT; subst hT; split <;> simp <;> omega
+  generalize hTT : (if (decide (0 < b20) && decide (0 < s20)) = true then
+        (b20 - min b20 s20, b20 - min b20 s20, s20 - min b20 s20) else (b20, b20, s20)) = T
+  obtain ⟨hb23, hs23, hd23, hs23le⟩ := hT T hTT
+  obtain ⟨b23, m21, s23⟩ := T
+  simp only at hb23 hs23 hd23 hs23le ⊢
+  obtain ⟨hS1n, h27, h28, hS1v⟩ := S_norm s5 (by omega) s23 hs23
+  generalize (if 0 < s23 + (dshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23 : Int)
+      then lshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1)
+        (s23 + (dshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23 : Int)).toNat
+      else (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1)) = S1 at hS1n h27 h28 hS1v ⊢
+  have hD32 := (dshiftSpec_proven (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23).1
+  generalize dshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23 = D at hS1v hD32 ⊢
+  have hb2n : Normal (if 0 < b23 + (D : Int) then lshift b0 (b23 + (D : Int)).toNat else b0) := by
+    split
+    · exact lshift_normal hb0 _
+    · exact hb0
+  have hb2v : (if 0 < b23 + (D : Int) then lshift b0 (b23 + (D : Int)).toNat else b0).val =
+      b0.val * 2 ^ (b23 + (D : Int)).toNat := by
+    split
+    · exact lshiftValue_proven _ _ hb0.limbs
+    · rename_i h; rw [show (b23 + (D : Int)).toNat = 0 by omega]; simp
+  generalize (if 0 < b23 + (D : Int) then lshift b0 (b23 + (D : Int)).toNat else b0) = b2 at hb2n hb2v ⊢
+  -- b < 10 * S before the first digit
+  have hlt2 : b2.val < 10 * S1.val := by
+    rw [hb2v, hS1v]
+    have e1 : ((b0.val * 2 ^ (b23 + (D : Int)).toNat : Nat) : Rat) =
+        (b0.val : Rat) * pw (b20 - s20) * pw ((s23 + (D : Int)).toNat : Int) := by
+      rw [Rat.natCast_mul, ← pw_natCast, Rat.mul_assoc, ← pw_add]
+      congr 2; omega
+    have e2 : ((10 * (5 ^ s5 * 2 ^ (s23 + (D : Int)).toNat) : Nat) : Rat) =
+        10 * ((5 ^ s5 : Nat) : Rat) * pw ((s23 + (D : Int)).toNat : Int) := by
+      rw [pw_natCast]; push_cast; rw [Rat.mul_assoc]
+    have := Rat.mul_lt_mul_of_pos_right hlt (pw_pos ((s23 + (D : Int)).toNat : Int))
+    rw [← e1, ← e2] at this
+    exact Rat.natCast_lt_natCast.1 this
+  have hQ : ∀ Q : Bigint × Bigint × Int × Int,
+      (if (kc && decide (cmp b2 S1 < 0)) = true then (multadd b2 10 0, i2b 1, k0 - 1, ilim1)
+        else (b2, i2b 1, k0, ilim0)) = Q →
+      Limbs32 Q.1.x ∧ (Q.1.wds ≤ 1 ∨ Q.1.top ≠ 0) ∧ Q.1.val < 10 * S1.val := by
+    intro Q hQ; subst hQ
+    split
+    · rename_i h
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      have := ((cmpSpec_proven b2 S1 hb2n hS1n).1).1 h.2
+      obtain ⟨l, t⟩ := multadd_shape hb2n.limbs (by rcases hb2n.top with h | h <;> omega)
+      exact ⟨l, t, by rw [multadd_val]; omega⟩
+    · simp only
+      exact ⟨hb2n.limbs, by rcases hb2n.top with h | h <;> omega, hlt2⟩
+  generalize hQQ : (if (kc && decide (cmp b2 S1 < 0)) = true then (multadd b2 10 0, i2b 1, k0 - 1, ilim1)
+        else (b2, i2b 1, k0, ilim0)) = Q
+  obtain ⟨ql, qt, qv⟩ := hQ Q hQQ
+  obtain ⟨b3, mh, k, ilim⟩ := Q
+  simp only at ql qt qv ⊢
+  split
+  · rename_i r hr
+    repeat' split at hr
+    all_goals (first | (simp only [Option.some.injEq] at hr; subst hr; rfl) | (simp at hr))
+  · have hdvd : S1.val ∣ b3.val * 10 ^ (max s5 (s23 + (D : Int)).toNat) := by
+      rw [hS1v]
+      apply Nat.dvd_trans _ (Nat.dvd_mul_left _ _)
+      rw [show (10 : Nat) = 5 * 2 from rfl, Nat.mul_pow]
+      exact Nat.mul_dvd_mul (Nat.pow_dvd_pow _ (Nat.le_max_left _ _))
+        (Nat.pow_dvd_pow _ (Nat.le_max_right _ _))
+    exact fixedDigits_some hS1n h27 h28 _ _ _ _ _ _ _ (by omega) ql qt qv hdvd
+
 end Dt
 end PyLean.Binary64
