@@ -646,6 +646,131 @@ theorem qs_lt10 {u : F64} (uf : u.isFinite = true) (us : u.sign = false) (hz : u
   obtain ⟨a, b, c⟩ := hle hf
   exact ⟨a, b, by grind⟩
 
+/-! ## The digit loop -/
+
+def y10 : F64 := F64.ofRat (10 - pw (-49))
+
+theorem y10_facts : y10.isFinite = true ∧ y10.toRat = 10 - pw (-49) := by decide +kernel
+
+theorem ten_hasVal : HasVal (F64.ofInt 10) 10 := ofInt_hasVal (n := 10) (by decide)
+
+/-- `10 * w`, rounded, for a double `w` in `[0, 1)`, is a double in `[0, 10)`: dtoa.c:2479 and
+the `dval(&u) *= 10.` of dtoa.c:2399. -/
+theorem mul10 {w : F64} (wf : w.isFinite = true) (w0 : 0 ≤ w.toRat) (w1 : w.toRat < 1) :
+    (F64.mul w (F64.ofInt 10)).isFinite = true ∧ 0 ≤ (F64.mul w (F64.ofInt 10)).toRat ∧
+      (F64.mul w (F64.ofInt 10)).toRat < 10 := by
+  obtain ⟨tf, tv⟩ := ten_hasVal
+  have g := lt_gap wf d1_hasVal.1 w0 (by rw [d1_hasVal.2]; exact w1)
+  rw [d1_hasVal.2] at g
+  rw [mul_of_finite wf tf, tv]
+  have q0 : 0 ≤ w.toRat * 10 := Rat.mul_nonneg w0 (by decide)
+  have q1 : w.toRat * 10 ≤ 10 - 10 / 9007199254740992 := by
+    have := Rat.mul_le_mul_of_nonneg_right g (show (0 : Rat) ≤ 10 by decide)
+    grind
+  by_cases hq : w.toRat * 10 = 0
+  · simp only [hq, ↓reduceIte]
+    exact ⟨zero_isFinite _, by rw [zero_toRat]; decide, by rw [zero_toRat]; decide⟩
+  simp only [hq, ↓reduceIte]
+  have hf : (ofRat (w.toRat * 10)).isFinite = true := by
+    apply (ofRat_isFinite _).2
+    rw [abs_of_nonneg q0]
+    have : (10 : Rat) < overflowLimit := by decide +kernel
+    grind
+  refine ⟨hf, ofRat_nonneg q0 hf, ?_⟩
+  obtain ⟨yf, yv⟩ := y10_facts
+  have hp : pw (-49) = 16 / 9007199254740992 := by decide +kernel
+  by_cases hy : w.toRat * 10 ≤ y10.toRat
+  · have := Dk.rnd_le (toRat_rep yf) hy hf
+    rw [yv, hp] at this; grind
+  · apply Rat.not_le.1; intro hc
+    have n := ofRat_nearest_rep (w.toRat * 10) hf (toRat_rep yf)
+    have hy' := Rat.not_le.1 hy
+    rw [yv, hp] at hy'
+    rw [abs_of_nonpos (by grind : w.toRat * 10 - (ofRat (w.toRat * 10)).toRat ≤ 0),
+      abs_of_nonneg (by grind : 0 ≤ w.toRat * 10 - y10.toRat), yv, hp] at n
+    grind
+
+/-- One step of dtoa.c:2475-2478: for a double `u` in `[0, 10)`, `L = (Long)u` is a digit and
+`u - L` is exact, in `[0, 1)`. -/
+theorem step {u : F64} (uf : u.isFinite = true) (u0 : 0 ≤ u.toRat) (u1 : u.toRat < 10) :
+    isDigit (48 + u.truncInt.toNat) = true ∧ (F64.sub u (F64.ofInt u.truncInt)).isFinite = true ∧
+      0 ≤ (F64.sub u (F64.ofInt u.truncInt)).toRat ∧ (F64.sub u (F64.ofInt u.truncInt)).toRat < 1 := by
+  have hv : ∃ (N : Nat) (e : Int), N < 2 ^ 53 ∧ -1074 ≤ e ∧ u.toRat = (N : Rat) * pw e := by
+    cases hs : u.sign
+    · refine ⟨u.mant, u.lsbExp, mant_lt u, lsbExp_ge u, ?_⟩
+      rw [toRat_of_finite uf, hs]; rfl
+    · refine ⟨0, 0, by decide, by decide, ?_⟩
+      have := Dk.toRat_nonpos_of_sign uf hs
+      have : u.toRat = 0 := by grind
+      rw [this]; simp
+  obtain ⟨N, e, hN, he, hu⟩ := hv
+  obtain ⟨B, hB, b1, b2, hsub⟩ := trunc_frac (y := u) ⟨uf, hu⟩ hN he (by
+    rw [← hu]; have : (10 : Rat) < ((2 ^ 53 : Nat) : Rat) := by decide
+    grind)
+  rw [hB]
+  rw [← hu] at b1 b2 hsub
+  have hB9 : B ≤ 9 := by
+    have : (B : Rat) < 10 := by grind
+    have : (B : Rat) < ((10 : Nat) : Rat) := this
+    have := Rat.natCast_lt_natCast.1 this
+    omega
+  refine ⟨?_, hsub.1, ?_, ?_⟩
+  · simp [isDigit]; omega
+  · rw [hsub.2]; grind
+  · rw [hsub.2]; grind
+
+/-- The digit loop of dtoa.c:2474-2490 writes digits only, at most `ilim` of them, when it
+starts from a double in `[0, 10)`. -/
+theorem quickDigits_ok (eps : F64) : ∀ (fuel : Nat) (ilim : Int) (i : Nat) (u : F64) (s : List Nat)
+    (k : Int) (r : List Nat × Int), u.isFinite = true → 0 ≤ u.toRat → u.toRat < 10 →
+    (∀ c ∈ s, isDigit c = true) → s.length + 1 = i → (i : Int) ≤ ilim →
+    quickDigits eps fuel ilim i u s k = some r → D2.DigOK ilim r.1 := by
+  intro fuel
+  induction fuel with
+  | zero => intro _ _ _ _ _ _ _ _ _ _ _ _ h; simp [quickDigits] at h
+  | succ fuel ih =>
+    intro ilim i u s k r uf u0 u1 hs hl hi h
+    obtain ⟨hd, wf, w0, w1⟩ := step uf u0 u1
+    have hs' : ∀ c ∈ (48 + u.truncInt.toNat) :: s, isDigit c = true := by
+      intro c hc
+      simp only [List.mem_cons] at hc
+      rcases hc with rfl | hc
+      · exact hd
+      · exact hs c hc
+    have hlen : (((48 + u.truncInt.toNat) :: s).length : Int) = i := by simp; omega
+    unfold quickDigits at h
+    simp only at h
+    generalize (48 + u.truncInt.toNat) :: s = s' at hs' hlen h
+    generalize F64.sub u (F64.ofInt u.truncInt) = w at wf w0 w1 h
+    by_cases hz : w.isZero = true
+    · simp only [hz, ↓reduceIte, beq_self_eq_true] at h
+      split at h
+      · cases h
+        obtain ⟨a, b⟩ := D2.bumpUp_ok s' k (by intro h; rw [h] at hlen; simp at hlen; omega) hs'
+        exact ⟨a, by omega⟩
+      · split at h
+        · cases h
+          obtain ⟨a, b⟩ := D2.strip_ok s' hs'
+          exact ⟨a, by simp only; omega⟩
+        · cases h
+    · simp only [hz, Bool.false_eq_true, ↓reduceIte] at h
+      split at h
+      · rename_i he
+        have hie : (i : Int) = ilim := by simpa using he
+        split at h
+        · cases h
+          obtain ⟨a, b⟩ := D2.bumpUp_ok s' k (by intro h; rw [h] at hlen; simp at hlen; omega) hs'
+          exact ⟨a, by omega⟩
+        · split at h
+          · cases h
+            obtain ⟨a, b⟩ := D2.strip_ok s' hs'
+            exact ⟨a, by simp only; omega⟩
+          · cases h
+      · rename_i he
+        have hie : (i : Int) ≠ ilim := by simpa using he
+        obtain ⟨m1, m2, m3⟩ := mul10 wf w0 w1
+        exact ih ilim (i + 1) _ s' k r m1 m2 m3 hs' (by omega) (by omega) h
+
 end DQ
 
 end PyLean.Binary64
