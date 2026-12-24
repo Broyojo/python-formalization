@@ -19,6 +19,13 @@ likelihood: |
   negative index below -len. The stdlib callers pass non-negative indices (discussion in
   gh-96436), so this is reachable only from C extensions and ctypes. Silent wrong value rather
   than a crash.
+  Review 2026-12-24: not reachable from pure Python. range has mp_subscript, so
+  PyObject_GetItem (abstract.c:175 fallback) and r[i] never use sq_item; every in-tree
+  PySequence_GetItem/PySequence_ITEM caller in Objects/, Python/ and Modules/ passes an index
+  >= 0 (reversed_next checks index >= 0 at enumobject.c:449; range has its own iterators).
+  Reachable only via ctypes.pythonapi, _testlimitedcapi.sequence_getitem, or third-party C
+  code. P3 is honest. Nit: the typeobj.rst:2902-2905 citation starts on a blank line (text
+  is :2903-2906).
 maybe_intended: |
   Unlikely: no other built-in sequence does it, the bytearray instance was fixed as a bug, and
   the result is an element for an out-of-range index. compute_range_item's adjustment is there
@@ -73,7 +80,8 @@ duplicates:
             "range sq_item negative", "range_item double", "PySequence_GetItem negative index adjusted twice",
             "sq_item negative index range object", "PySequence_GetItem negative", "sq_item negative",
             "range PySequence_GetItem", "rangeobject sq_item", "PySequence_GetItem",
-            "gh search prs: range_item", "bugforge README: no range entries"]
+            "gh search prs: range_item", "bugforge README: no range entries",
+            "review 2026-12-24 (gh api search/issues, repo:python/cpython): 'range sq_item negative index PySequence_GetItem' (96436, 34788), 'range_item negative' (46862, 46942), 'range PySequence_GetItem', 'sq_item negative index', 'range negative index twice', 'rangeobject negative index', 'compute_range_item' (0), 'range_item' (46941, 46862, 46942: 46942 introduced compute_range_item in 2010, no report of this), 'PySequence_GetItem negative' (82021, 96436, 74024, 86617); gh search prs 'PySequence_GetItem negative' (15250, 11140); bugforge README: 0 hits for range/PySequence_GetItem/sq_item. No duplicate."]
 lean:
   property: PyLean.RangeSlice.SeqGetItemSubscript
   theorem: PyLean.RangeSlice.seqGetItemSubscript_refuted

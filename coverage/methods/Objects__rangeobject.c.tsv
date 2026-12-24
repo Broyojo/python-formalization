@@ -9,7 +9,7 @@ Objects/rangeobject.c	243	323	compute_range_length	compute_range_length(PyObject
 Objects/rangeobject.c	326	330	range_length	range_length(PyObject *op)	modelled	rangeslice-len-overflow	
 Objects/rangeobject.c	333	351	compute_item	compute_item(rangeobject *r, PyObject *i)	modelled	rangeslice-getitem	
 Objects/rangeobject.c	354	403	compute_range_item	compute_range_item(rangeobject *r, PyObject *arg)	modelled	rangeslice-getitem	
-Objects/rangeobject.c	406	416	range_item	range_item(PyObject *op, Py_ssize_t i)	todo		awaiting re-review: rangeslice-range-item, rangeslice-seq-getitem-subscript
+Objects/rangeobject.c	406	416	range_item	range_item(PyObject *op, Py_ssize_t i)	modelled	rangeslice-range-item,rangeslice-seq-getitem-subscript	
 Objects/rangeobject.c	419	455	compute_slice	compute_slice(rangeobject *r, PyObject *_slice)	modelled	rangeslice-range-slice,rangeslice-slice-errors	
 Objects/rangeobject.c	459	501	range_contains_long	range_contains_long(rangeobject *r, PyObject *ob)	modelled	rangeslice-contains	
 Objects/rangeobject.c	504	512	range_contains	range_contains(PyObject *self, PyObject *ob)	modelled	rangeslice-search-dispatch,rangeslice-search-exact,rangeslice-search-twin	
@@ -18,7 +18,7 @@ Objects/rangeobject.c	556	583	range_richcompare	range_richcompare(PyObject *self
 Objects/rangeobject.c	594	628	range_hash	range_hash(PyObject *op)	modelled	rangeslice-hash-key	
 Objects/rangeobject.c	631	646	range_count	range_count(PyObject *self, PyObject *ob)	modelled	rangeslice-search-dispatch,rangeslice-search-exact,rangeslice-search-twin,rangeslice-index-count	
 Objects/rangeobject.c	649	685	range_index	range_index(PyObject *self, PyObject *ob)	modelled	rangeslice-search-dispatch,rangeslice-search-exact,rangeslice-search-twin,rangeslice-index-count	
-Objects/rangeobject.c	699	717	range_repr	range_repr(PyObject *op)	todo		awaiting re-review: rangeslice-range-repr
+Objects/rangeobject.c	699	717	range_repr	range_repr(PyObject *op)	modelled	rangeslice-range-repr	
 Objects/rangeobject.c	721	726	range_reduce	range_reduce(PyObject *op, PyObject *args)	modelled	rangeslice-range-reduce-round-trip	
 Objects/rangeobject.c	729	748	range_subscript	range_subscript(PyObject *op, PyObject *item)	modelled	rangeslice-subscript-objects	
 Objects/rangeobject.c	758	762	range_bool	range_bool(PyObject *op)	modelled	rangeslice-range-bool	
