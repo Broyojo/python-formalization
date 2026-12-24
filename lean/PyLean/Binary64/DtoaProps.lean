@@ -287,4 +287,43 @@ theorem sd2bSpec_proven : Sd2bSpec := by
     · unfold F64.mant; simp only [hb0, ↓reduceIte]; omega
     · unfold F64.lsbExp Etiny; omega
 
+/-! ## Modes 0, 2 and 3 of the whole body
+
+`_Py_dg_dtoa` models every mode. In modes 0, 2 and 3 its normalization (dtoa.c:2350-2357)
+leaves the mode alone with `try_quick = 1`, `leftright` is `mode == 0`, and the `leftright`
+loop never meets `i == ilim` in mode 0 (`ilim = -1`), so it is `dtoa023` by definition. -/
+
+/-- The `i == ilim` exit of the shortest-digits loop never fires when `ilim < 0`. -/
+theorem shortestDigitsG_neg (S : Bigint) (ev : Bool) (ilim : Int) (hil : ilim < 0) :
+    ∀ (fuel i : Nat) (b mlo mhi : Bigint) (s : List Nat) (k : Int),
+    shortestDigitsG S ev ilim fuel i b mlo mhi s k = shortestDigits S ev fuel b mlo mhi s k := by
+  intro fuel
+  induction fuel with
+  | zero => intro i b mlo mhi s k; rfl
+  | succ f ih =>
+    intro i b mlo mhi s k
+    have hne : ((i : Int) == ilim) = false := by simp; omega
+    simp only [shortestDigitsG, shortestDigits, hne, ih, Bool.false_eq_true, ↓reduceIte]
+
+theorem dtoaQuickG_false : dtoaQuickG false = dtoaQuick := rfl
+
+theorem dtoaBigG_0 (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc : Bool)
+    (b20 s20 : Int) (b5 s5 : Nat) (k0 ilim0 ilim1 nd : Int) :
+    dtoaBigG u 0 true b0 be bbits denorm kc b20 s20 b5 s5 k0 ilim0 ilim1 nd =
+      dtoaBig u 0 b0 be bbits denorm kc b20 s20 b5 s5 k0 ilim0 ilim1 nd := rfl
+
+theorem dtoaBigG_2 (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc : Bool)
+    (b20 s20 : Int) (b5 s5 : Nat) (k0 ilim0 ilim1 nd : Int) :
+    dtoaBigG u 2 false b0 be bbits denorm kc b20 s20 b5 s5 k0 ilim0 ilim1 nd =
+      dtoaBig u 2 b0 be bbits denorm kc b20 s20 b5 s5 k0 ilim0 ilim1 nd := rfl
+
+theorem dtoaBigG_3 (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc : Bool)
+    (b20 s20 : Int) (b5 s5 : Nat) (k0 ilim0 ilim1 nd : Int) :
+    dtoaBigG u 3 false b0 be bbits denorm kc b20 s20 b5 s5 k0 ilim0 ilim1 nd =
+      dtoaBig u 3 b0 be bbits denorm kc b20 s20 b5 s5 k0 ilim0 ilim1 nd := rfl
+
+theorem dtoa_eq0 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 0 nd = dtoa023 dd 0 nd := rfl
+theorem dtoa_eq2 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 2 nd = dtoa023 dd 2 nd := rfl
+theorem dtoa_eq3 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 3 nd = dtoa023 dd 3 nd := rfl
+
 end PyLean.Binary64

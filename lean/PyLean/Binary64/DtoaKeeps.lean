@@ -323,7 +323,7 @@ theorem fixedKeeps_core (x : F64) (nd : Int) (hx : x.isFinite = true) (h1 : 1 �
   obtain ⟨us, uf, uv⟩ := abs_facts hx
   rw [← uv] at h1
   have hb := bexp_ge_of_one_le us uf h1
-  unfold _Py_dg_dtoa at h
+  rw [dtoa_eq3] at h; unfold dtoa023 at h
   have hne : (x.abs.bexp != 0) = true := by simp; omega
   have hexp : (word0 x.abs &&& Exp_mask == Exp_mask) = false := by
     rw [exp_word us]; have := (isFinite_eq _).1 uf; simp [Exp_mask]; omega

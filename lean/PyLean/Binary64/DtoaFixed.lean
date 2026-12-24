@@ -973,7 +973,7 @@ theorem dtoaFixedCorrect_of_quick (hq : DtoaQuickRounds) : DtoaFixedCorrect := b
   obtain ⟨us, uf, uv⟩ := abs_facts hx
   have hexp : (word0 x.abs &&& Exp_mask == Exp_mask) = false := by
     rw [exp_word us]; have := (isFinite_eq _).1 uf; simp [Exp_mask]; omega
-  rw [dtoa_eqV]
+  rw [dtoa_eqV3]
   unfold dtoaV
   simp only [sign_word, clear_sign, hexp, Bool.false_eq_true, ↓reduceIte]
   by_cases hz : x.abs.isZero = true

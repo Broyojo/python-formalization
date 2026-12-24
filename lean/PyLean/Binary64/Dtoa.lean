@@ -7,9 +7,12 @@ import PyLean.Binary64.Strtod
 `float(str)` path.
 
 CPython only ever calls `_Py_dg_dtoa` with mode 0, 2 or 3 (`format_float_short` and
-`double_round`), so `leftright` is true exactly in mode 0, where `ilim == -1` keeps
-the floating-point quick path out. Its `leftright` branch at dtoa.c:2453-2471 and
-the bookkeeping for modes 1, 4, 5 and above are therefore not modelled.
+`double_round`), but the model is the whole body: the mode normalization of
+dtoa.c:2350-2357 (modes above 9 become 0, modes 6-9 become 2-5 without the quick path),
+the `leftright` modes 1, 4 and 5 (the Steele & White quick loop of dtoa.c:2453-2471,
+`spec_case`, the shortest-digits loop with its `mode != 1` tests and its `i == ilim`
+exit into the round-off of :2768-2787). `dtoa023` is the same body specialised to
+modes 0, 2 and 3, and `dtoa_eq023` (DtoaProps.lean) proves the two equal there.
 
 Precisions stay `int`-sized `Int`s, and C `int` overflow is modelled with `wrap32`,
 which is what the x86-64 build does at the two places below that overflow.
@@ -165,6 +168,84 @@ def shortestDigits (S : Bigint) (even : Bool) :
       shortestDigits S even fuel (multadd b 10 0) (multadd mlo 10 0) (multadd mhi 10 0)
         (dig :: s) k
 
+/-- The shortest-digits loop of dtoa.c:2686-2753 for every `leftright` mode: `ev` is
+`mode != 1 && !(word1(&u) & 1)` (the two tests at :2694 and :2702), and when no test
+accepts at `i == ilim` (:2742-2743, only in modes 4 and 5, since modes 0 and 1 have
+`ilim = -1`), the loop breaks into the round-off of the last digit, :2768-2787. -/
+def shortestDigitsG (S : Bigint) (ev : Bool) (ilim : Int) :
+    Nat → Nat → Bigint → Bigint → Bigint → List Nat → Int → Option (List Nat × Int)
+  | 0, _, _, _, _, _, _ => none
+  | fuel + 1, i, b0, mlo, mhi, s, k =>
+    let (q, b) := quorem b0 S
+    let dig := q + 48
+    let j := cmp b mlo
+    let delta := diff S mhi
+    let j1 := if delta.sign then 1 else cmp b delta
+    let round9 (s : List Nat) : Option (List Nat × Int) := some (bumpUp (57 :: s) k)
+    if j1 == 0 && ev then
+      if dig == 57 then round9 s
+      else some ((if 0 < j then dig + 1 else dig) :: s, k)
+    else if j < 0 || (j == 0 && ev) then
+      if b.isZero then some (dig :: s, k)
+      else if 0 < j1 then
+        let b' := lshift b 1
+        let j2 := cmp b' S
+        if 0 < j2 || (j2 == 0 && dig % 2 == 1) then
+          if dig == 57 then round9 s else some ((dig + 1) :: s, k)
+        else some (dig :: s, k)
+      else some (dig :: s, k)
+    else if 0 < j1 then
+      if dig == 57 then round9 s else some ((dig + 1) :: s, k)
+    else if (i : Int) == ilim then
+      let b' := lshift b 1
+      let j' := cmp b' S
+      if 0 < j' || (j' == 0 && dig % 2 == 1) then some (bumpUp (dig :: s) k)
+      else some (stripTrailingZeros (dig :: s), k)
+    else
+      shortestDigitsG S ev ilim fuel (i + 1) (multadd b 10 0) (multadd mlo 10 0) (multadd mhi 10 0)
+        (dig :: s) k
+
+/-- The Steele & White loop of the quick path, dtoa.c:2453-2471 (`leftright`, so modes 4
+and 5 here). `eps` already holds `0.5/tens[ilim-1] - eps` and `i` counts the digits
+written. `none` is the `break` into `fast_failed`. -/
+def quickDigitsLR (ilim : Int) : Nat → Nat → F64 → F64 → List Nat → Int → Option (List Nat × Int)
+  | 0, _, _, _, _, _ => none
+  | fuel + 1, i, eps, u, s, k =>
+    let L := u.truncInt
+    let u1 := F64.sub u (F64.ofInt L)
+    let s' := (48 + L.toNat) :: s
+    if F64.lt u1 eps then some (s', k)
+    else if F64.lt (F64.sub d1 u1) eps then some (bumpUp s' k)
+    else if ilim ≤ ((i + 1 : Nat) : Int) then none
+    else quickDigitsLR ilim fuel (i + 1) (F64.mul eps (F64.ofInt 10)) (F64.mul u1 (F64.ofInt 10)) s' k
+
+/-- The floating-point quick path, dtoa.c:2401-2497, for every mode: `dtoaQuick` with the
+`leftright` loop of :2453-2471 next to the "generate `ilim` digits" loop of :2472-2491. -/
+def dtoaQuickG (leftright : Bool) (u0 : F64) (k0 ilim0 ilim1 ndigits : Int) (k_check : Bool) :
+    Option (List Nat × Int) :=
+  let (u1, ieps1) := quickScale u0 k0
+  let adj : Option (F64 × Nat × Int × Int) :=
+    if k_check && F64.lt u1 d1 && decide (0 < ilim0) then
+      if ilim1 ≤ 0 then none
+      else some (F64.mul u1 (F64.ofInt 10), ieps1 + 1, ilim1, k0 - 1)
+    else some (u1, ieps1, ilim0, k0)
+  match adj with
+  | none => none
+  | some (u2, ieps, ilim, k) =>
+    let eps0 := F64.add (F64.mul (F64.ofInt ieps) u2) (F64.ofInt 7)
+    let eps1 := setWord0 eps0 (word0 eps0 + 2 ^ 32 - (P - 1) * Exp_msk1)
+    if ilim == 0 then
+      let u3 := F64.sub u2 (F64.ofInt 5)
+      if F64.gt u3 eps1 then some ([49], k + 1)
+      else if F64.lt u3 eps1.neg then some ([], -1 - ndigits)
+      else none
+    else if leftright then
+      quickDigitsLR ilim (ilim.toNat + 1) 0
+        (F64.sub (F64.div dHalf (tens (ilim - 1).toNat)) eps1) u2 [] k
+    else
+      let eps2 := F64.mul eps1 (tens (ilim - 1).toNat)
+      quickDigits eps2 (ilim.toNat + 1) ilim 1 u2 [] k
+
 /-- The multiple-precision path, dtoa.c:2543-2787. -/
 def dtoaBig (u : F64) (mode : Nat) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm k_check : Bool)
     (b20 s20 : Int) (b5 s5 : Nat) (k0 ilim0 ilim1 ndigits : Int) : Option (List Nat × Int) :=
@@ -221,7 +302,68 @@ def dtoaBig (u : F64) (mode : Nat) (b0 : Bigint) (be : Int) (bbits : Nat) (denor
       let mhi3 := if 0 < m22 then lshift mhi2 m22.toNat else mhi2
       let mlo := mhi3
       let mhi4 := if spec_case then lshift mhi3 1 else mhi3
-      shortestDigits S1 (word1 u % 2 == 0) 40 b3 mlo mhi4 [] k
+      shortestDigitsG S1 (word1 u % 2 == 0) ilim 40 1 b3 mlo mhi4 [] k
+    else fixedDigits S1 ilim 1300 1 b3 [] k
+
+/-- The multiple-precision path, dtoa.c:2543-2787, for every mode 0-5 (after the
+normalization of :2350-2357). `leftright` is what the `switch` of :2361-2394 set:
+true in modes 0, 1, 4 and 5. -/
+def dtoaBigG (u : F64) (mode : Nat) (leftright : Bool) (b0 : Bigint) (be : Int) (bbits : Nat)
+    (denorm k_check : Bool) (b20 s20 : Int) (b5 s5 : Nat) (k0 ilim0 ilim1 ndigits : Int) :
+    Option (List Nat × Int) :=
+  let m20 := b20
+  let m5 := b5
+  let i0 : Int := if denorm then be + ((Bias : Int) + (P - 1) - 1 + 1) else 1 + (P : Int) - bbits
+  let (b21, s21, mhi0) : Int × Int × Bigint :=
+    if leftright then (b20 + i0, s20 + i0, i2b 1) else (b20, s20, i2b 1)
+  let (b22, m21, s22) : Int × Int × Int :=
+    if 0 < m20 && 0 < s21 then
+      let i := min m20 s21
+      (b21 - i, m20 - i, s21 - i)
+    else (b21, m20, s21)
+  let (b1, mhi1) : Bigint × Bigint :=
+    if 0 < b5 then
+      if leftright then
+        let (b', mhi') : Bigint × Bigint :=
+          if 0 < m5 then
+            let mhi' := pow5mult mhi0 m5
+            (mult mhi' b0, mhi')
+          else (b0, mhi0)
+        let j := b5 - m5
+        (if j != 0 then pow5mult b' j else b', mhi')
+      else (pow5mult b0 b5, mhi0)
+    else (b0, mhi0)
+  let S0 := if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1
+  let spec_case : Bool :=
+    (decide (mode < 2) || leftright) && word1 u == 0 && (word0 u &&& Bndry_mask) == 0
+      && (word0 u &&& (Exp_mask &&& 0xffefffff)) != 0
+  let (b23, s23) : Int × Int := if spec_case then (b22 + 1, s22 + 1) else (b22, s22)
+  let i := dshift S0 s23
+  let b24 := b23 + i
+  let m22 := m21 + i
+  let s24 := s23 + i
+  let b2 := if 0 < b24 then lshift b1 b24.toNat else b1
+  let S1 := if 0 < s24 then lshift S0 s24.toNat else S0
+  let (b3, mhi2, k, ilim) : Bigint × Bigint × Int × Int :=
+    if k_check && decide (cmp b2 S1 < 0) then
+      (multadd b2 10 0, (if leftright then multadd mhi1 10 0 else mhi1), k0 - 1, ilim1)
+    else (b2, mhi1, k0, ilim0)
+  let fcvtZero : Option (Option (List Nat × Int)) :=
+    if ilim ≤ 0 && (mode == 3 || mode == 5) then
+      if ilim < 0 then some (some ([], -1 - ndigits))
+      else
+        let S2 := multadd S1 5 0
+        if cmp b3 S2 ≤ 0 then some (some ([], -1 - ndigits))
+        else some (some ([49], k + 1))
+    else none
+  match fcvtZero with
+  | some r => r
+  | none =>
+    if leftright then
+      let mhi3 := if 0 < m22 then lshift mhi2 m22.toNat else mhi2
+      let mlo := mhi3
+      let mhi4 := if spec_case then lshift mhi3 1 else mhi3
+      shortestDigitsG S1 (mode != 1 && word1 u % 2 == 0) ilim 40 1 b3 mlo mhi4 [] k
     else fixedDigits S1 ilim 1300 1 b3 [] k
 
 /-- `DOUBLE_TO_STRING_PRECISION_MAX`, pystrtod.c:411, and the bound of the clamp at
@@ -241,9 +383,10 @@ def mode3Limits (ndigits0 k : Int) : Int × Int × Int :=
   let i := wrap32 (n + wrap32 (k + 1))
   (i, wrap32 (i - 1), n)
 
-/-- `_Py_dg_dtoa`, dtoa.c:2197-2814, for modes 0, 2 and 3. `none` means the model's
-fuel ran out. -/
-def _Py_dg_dtoa (dd : F64) (mode : Nat) (ndigits0 : Int) : Option DtoaOut :=
+/-- `_Py_dg_dtoa` specialised to modes 0, 2 and 3 (where `try_quick` is 1 and
+`leftright` is `mode == 0`). The proofs of those modes unfold this; `dtoa_eq023`
+(DtoaProps.lean) proves `_Py_dg_dtoa` equal to it there. -/
+def dtoa023 (dd : F64) (mode : Nat) (ndigits0 : Int) : Option DtoaOut :=
   let sign := word0 dd &&& Sign_bit != 0
   let u := if sign then setWord0 dd (word0 dd - Sign_bit) else dd
   if (word0 u &&& Exp_mask) == Exp_mask then
@@ -302,6 +445,79 @@ def _Py_dg_dtoa (dd : F64) (mode : Nat) (ndigits0 : Int) : Option DtoaOut :=
         | some r => finish r
     if 0 ≤ ilim && ilim ≤ Quick_max then
       match dtoaQuick u k ilim ilim1 ndigits k_check with
+      | some r => finish r
+      | none => bigPath u
+    else bigPath u
+
+/-- `_Py_dg_dtoa`, dtoa.c:2197-2814, every mode. C's `int mode` is a `Nat` here: a
+negative mode becomes 0 at dtoa.c:2350, exactly as a mode above 9 does. `none` means
+the model's fuel ran out. -/
+def _Py_dg_dtoa (dd : F64) (mode0 : Nat) (ndigits0 : Int) : Option DtoaOut :=
+  let sign := word0 dd &&& Sign_bit != 0
+  let u := if sign then setWord0 dd (word0 dd - Sign_bit) else dd
+  if (word0 u &&& Exp_mask) == Exp_mask then
+    let isInfBits := word1 u == 0 && (word0 u &&& 0xfffff) == 0
+    some { digits := if isInfBits then [73, 110, 102, 105, 110, 105, 116, 121] else [78, 97, 78]
+           decpt := 9999, sign }
+  else if u.isZero then some { digits := [48], decpt := 1, sign }
+  else
+    let (b, be, bbits) := d2b u
+    let i0 : Nat := (word0 u / 2 ^ 20) &&& (Exp_mask / 2 ^ 20)
+    let (d2', i1, denorm) : F64 × Int × Bool :=
+      if i0 != 0 then
+        (mkWords ((word0 u &&& Frac_mask) ||| Exp_1) (word1 u), (i0 : Int) - Bias, false)
+      else
+        let i : Int := bbits + be + ((Bias : Int) + (P - 1) - 1)
+        let x : Nat :=
+          if 32 < i then shl32 (word0 u) (64 - i).toNat ||| (word1 u / 2 ^ (i - 32).toNat)
+          else shl32 (word1 u) (32 - i).toNat
+        let d := F64.ofInt x
+        (setWord0 d (word0 d + 2 ^ 32 - 31 * Exp_msk1), i - ((Bias : Int) + (P - 1) - 1 + 1), true)
+    let ds := F64.add
+      (F64.add (F64.mul (F64.sub d2' (F64.ofBits 0x3ff8000000000000))
+          (F64.ofRat (mkRat 289529654602168 (10 ^ 15))))
+        (F64.ofRat (mkRat 1760912590558 (10 ^ 13))))
+      (F64.mul (F64.ofInt i1) (F64.ofRat (mkRat 301029995663981 (10 ^ 15))))
+    let k0 := ds.truncInt
+    let k1 := if F64.lt ds d0 && F64.ne ds (F64.ofInt k0) then k0 - 1 else k0
+    let (k, k_check) : Int × Bool :=
+      if 0 ≤ k1 && k1 ≤ Ten_pmax then
+        (if F64.lt u (tens k1.toNat) then k1 - 1 else k1, false)
+      else (k1, true)
+    let j : Int := (bbits : Int) - i1 - 1
+    let (b2a, s2a) : Int × Int := if 0 ≤ j then (0, j) else (-j, 0)
+    let (b2, s2, b5, s5) : Int × Int × Nat × Nat :=
+      if 0 ≤ k then (b2a, s2a + k, 0, k.toNat) else (b2a - k, s2a, (-k).toNat, 0)
+    -- dtoa.c:2350-2357
+    let mode1 : Nat := if 9 < mode0 then 0 else mode0
+    let (mode, try_quick) : Nat × Bool := if 5 < mode1 then (mode1 - 4, false) else (mode1, true)
+    -- the `switch` of dtoa.c:2358-2394
+    let leftright : Bool := !(mode == 2 || mode == 3)
+    let (ilim, ilim1, ndigits) : Int × Int × Int :=
+      if mode == 2 || mode == 4 then
+        let n := if ndigits0 ≤ 0 then 1 else ndigits0
+        (n, n, n)
+      else if mode == 3 || mode == 5 then mode3Limits ndigits0 k
+      else (-1, -1, 0)
+    let finish (r : List Nat × Int) : Option DtoaOut :=
+      some { digits := r.1.reverse, decpt := r.2 + 1, sign }
+    let bigPath (u' : F64) : Option DtoaOut :=
+      -- "Do we have a small integer?", dtoa.c:2501-2541
+      if 0 ≤ be && k ≤ Int_max then
+        let ds' := tens k.toNat
+        if ndigits < 0 && ilim ≤ 0 then
+          if ilim < 0 || F64.le u' (F64.mul (F64.ofInt 5) ds') then
+            finish ([], -1 - ndigits)
+          else finish ([49], k + 1)
+        else finish (smallIntDigits ds' ilim 40 1 u' [] k)
+      else
+        match dtoaBigG u' mode leftright b be bbits denorm k_check b2 s2 b5 s5 k ilim ilim1 ndigits with
+        | none => none
+        | some r => finish r
+    -- `ilim >= 0 && ilim <= Quick_max && try_quick` (dtoa.c:2401); the tests have no side
+    -- effects, and `try_quick` goes first so that modes 0, 2 and 3 reduce to `dtoa023`.
+    if try_quick && (0 ≤ ilim && ilim ≤ Quick_max) then
+      match dtoaQuickG leftright u k ilim ilim1 ndigits k_check with
       | some r => finish r
       | none => bigPath u
     else bigPath u

@@ -1114,7 +1114,7 @@ theorem dtoaBig0_val (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc
       Normal Q.1 ∧ Q.1.val < 10 * S1.val ∧ Normal Q.2.1 ∧
       (Q.1.val : Rat) / (S1.val : Rat) * (10 : Rat) ^ Q.2.2.1 = X ∧
       (Q.2.1.val : Rat) * (10 : Rat) ^ Q.2.2.1 = (mhi1.val : Rat) * (10 : Rat) ^ k0 ∧
-      (10 : Rat) ^ Q.2.2.1 ≤ X := by
+      (10 : Rat) ^ Q.2.2.1 ≤ X ∧ Q.2.2.2 = -1 := by
     intro Q hQ; subst hQ
     obtain ⟨c1, c2, c3⟩ := cmpSpec_proven b2 S1 hb2n hS1n
     split
@@ -1122,11 +1122,11 @@ theorem dtoaBig0_val (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc
       simp only [Bool.and_eq_true, decide_eq_true_eq] at h
       have hlt := c1.1 h.2
       refine ⟨multadd_normal hb2n (by decide) (by decide), by rw [multadd_val]; omega,
-        multadd_normal hm1n (by decide) (by decide), ?_, ?_, hK0⟩
+        multadd_normal hm1n (by decide) (by decide), ?_, ?_, hK0, rfl⟩
       · rw [multadd_val, ← hX2, DF.t10_succ k0]; push_cast; rw [Rat.div_def, Rat.div_def]; grind
       · rw [multadd_val, DF.t10_succ k0]; push_cast; grind
     · rename_i h
-      refine ⟨hb2n, hb2lt, hm1n, hX2, rfl, ?_⟩
+      refine ⟨hb2n, hb2lt, hm1n, hX2, rfl, ?_, rfl⟩
       cases hkc : kc
       · exact hKc hkc
       · rw [hkc] at h
@@ -1142,9 +1142,10 @@ theorem dtoaBig0_val (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc
         exact this
   generalize hQQ : (if (kc && decide (cmp b2 S1 < 0)) = true then (multadd b2 10 0, multadd mhi1 10 0, k0 - 1, -1)
         else (b2, mhi1, k0, -1)) = Q
-  obtain ⟨q1, q2, q3, q4, q5, q6⟩ := hQ Q hQQ
+  obtain ⟨q1, q2, q3, q4, q5, q6, q7⟩ := hQ Q hQQ
   obtain ⟨b3, mhi2, k, ilim⟩ := Q
-  simp only at q1 q2 q3 q4 q5 q6 ⊢
+  simp only at q1 q2 q3 q4 q5 q6 q7 ⊢
+  rw [shortestDigitsG_neg _ _ ilim (by omega)]
   clear hQQ hQ
   have hm3n : Normal (if 0 < m21 + (D : Int) then lshift mhi2 (m21 + (D : Int)).toNat else mhi2) := by
     split
@@ -1589,7 +1590,7 @@ theorem dtoaShortestRoundTrip_proven : DtoaShortestRoundTrip := by
     rw [show (d2b x).2.1 + ((d2b x).2.2 : Int) - 1 = (((d2b x).2.2 - 1 : Nat) : Int) + (d2b x).2.1 by omega,
       pw_add, pw_natCast]
     exact Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.2 hD3) (Rat.le_of_lt (pw_pos _))
-  rw [dtoa_eqV]
+  rw [dtoa_eqV0]
   unfold dtoaV
   simp only [sign_word, clear_sign, hxa, hexp, Bool.false_eq_true, ↓reduceIte]
   rw [if_neg (by simp [hz'])]

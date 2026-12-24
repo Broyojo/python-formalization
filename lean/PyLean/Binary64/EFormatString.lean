@@ -248,7 +248,7 @@ theorem eFormatString_proven : EFormatString := by
     have hexp : (word0 x.abs &&& Exp_mask == Exp_mask) = false := by
       rw [exp_word us]; have := (isFinite_eq _).1 uf; simp [Exp_mask]; omega
     have h0 : _Py_dg_dtoa x 2 ((p : Int) + 1) = some { digits := [48], decpt := 1, sign := x.sign } := by
-      rw [dtoa_eqV]
+      rw [dtoa_eqV2]
       unfold dtoaV
       simp only [sign_word, clear_sign, hexp, Bool.false_eq_true, ↓reduceIte]
       rw [if_pos (by rw [abs_isZero]; exact hz)]

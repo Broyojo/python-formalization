@@ -294,9 +294,16 @@ def dtoaV (dd : F64) (mode : Nat) (ndigits0 : Int) : Option DtoaOut :=
       | none => bigPath u
     else bigPath u
 
-theorem dtoa_eqV : _Py_dg_dtoa = dtoaV := by
+theorem dtoa_eqV : dtoa023 = dtoaV := by
   funext dd mode nd
   rfl
+
+theorem dtoa_eqV0 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 0 nd = dtoaV dd 0 nd := by
+  rw [dtoa_eq0, dtoa_eqV]
+theorem dtoa_eqV2 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 2 nd = dtoaV dd 2 nd := by
+  rw [dtoa_eq2, dtoa_eqV]
+theorem dtoa_eqV3 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 3 nd = dtoaV dd 3 nd := by
+  rw [dtoa_eq3, dtoa_eqV]
 
 open Dk in
 /-- The leading part `d2` and exponent `i1` of dtoa.c:2276-2319, for a nonzero finite
@@ -535,7 +542,7 @@ theorem dtoa2_top (x : F64) (nd : Int) (hx : x.isFinite = true) (P : Int → Lis
     rw [exp_word us]; have := (isFinite_eq _).1 uf; simp [Exp_mask]; omega
   have hn : 1 ≤ (if nd ≤ 0 then 1 else nd) := by split <;> omega
 
-  rw [dtoa_eqV]
+  rw [dtoa_eqV2]
   unfold dtoaV
   simp only [sign_word, clear_sign, hexp, Bool.false_eq_true, ↓reduceIte]
   by_cases hz : x.abs.isZero = true

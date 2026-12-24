@@ -668,7 +668,7 @@ theorem dtoa_mode3_some (x : F64) (nd : Int) (hx : x.isFinite = true) (h1 : 1 �
   obtain ⟨hD1, hD2, hD3, hD4⟩ := hDv hz
   have hxv := d2_val us uf (by omega)
   obtain ⟨d2f, d2a, d2b'⟩ := d2_facts (u := x.abs) us
-  unfold _Py_dg_dtoa
+  rw [dtoa_eq3]; unfold dtoa023
   have hne : (x.abs.bexp != 0) = true := by simp; omega
   have hexp : (word0 x.abs &&& Exp_mask == Exp_mask) = false := by
     rw [exp_word us]; have := (isFinite_eq _).1 uf; simp [Exp_mask]; omega

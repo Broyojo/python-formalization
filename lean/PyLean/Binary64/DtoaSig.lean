@@ -923,7 +923,7 @@ theorem dtoaMode2Correct_proven : DtoaMode2Correct := by
     rw [exp_word us]; have := (isFinite_eq _).1 uf; simp [Exp_mask]; omega
   have hn : 1 ≤ max nd 1 := by omega
   have hmax : (if nd ≤ 0 then 1 else nd) = max nd 1 := by split <;> omega
-  rw [dtoa_eqV]
+  rw [dtoa_eqV2]
   unfold dtoaV
   simp only [sign_word, clear_sign, hexp, Bool.false_eq_true, ↓reduceIte]
   rw [if_neg (by simp [hz'])]
@@ -1076,7 +1076,7 @@ theorem dtoaFixedKeepsIntegerPart_proven : DtoaFixedKeepsIntegerPart := by
     · rw [toRat_of_isZero hz] at h1; exact absurd h1 (by decide)
   have hexp : (word0 x.abs &&& Exp_mask == Exp_mask) = false := by
     rw [exp_word us]; have := (isFinite_eq _).1 uf; simp [Exp_mask]; omega
-  rw [dtoa_eqV]
+  rw [dtoa_eqV3]
   unfold dtoaV
   simp only [sign_word, clear_sign, hexp, Bool.false_eq_true, ↓reduceIte]
   rw [if_neg (by simp [hz'])]
