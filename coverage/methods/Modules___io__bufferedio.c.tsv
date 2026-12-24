@@ -9,7 +9,7 @@ Modules/_io/bufferedio.c	189	195	_io__BufferedIOBase_read1_impl	_io__BufferedIOB
 Modules/_io/bufferedio.c	214	220	_io__BufferedIOBase_write_impl	_io__BufferedIOBase_write_impl(PyObject *self, PyTypeObject *cls, PyObject *Py_UNUSED(b)) /*[clinic end generated code: output=712c635246bf2306 input=9793f5c8f71029ad]*/	modelled	pyio-bufferediobase-c-stubs	
 Modules/_io/bufferedio.c	295	327	_enter_buffered_busy	_enter_buffered_busy(buffered *self)	modelled	pyio-buffered-lock-discipline,pyio-buffered-c-enter-busy	
 Modules/_io/bufferedio.c	415	422	buffered_clear	buffered_clear(PyObject *op)	excluded		no-behaviour: GC tp_clear of the raw and dict references (policy: no finalization model); it also sets self->ok = 0, which only turns calls made after tp_clear into ValueError instead of a NULL dereference
-Modules/_io/bufferedio.c	425	446	buffered_dealloc	buffered_dealloc(PyObject *op)	todo		awaiting re-review: pyio-buffered-c-dealloc
+Modules/_io/bufferedio.c	425	446	buffered_dealloc	buffered_dealloc(PyObject *op)	modelled	pyio-buffered-c-dealloc	
 Modules/_io/bufferedio.c	454	462	_io__Buffered___sizeof___impl	_io__Buffered___sizeof___impl(buffered *self) /*[clinic end generated code: output=0231ef7f5053134e input=07a32d578073ea64]*/	modelled	pyio-buffered-c-sizeof	
 Modules/_io/bufferedio.c	465	472	buffered_traverse	buffered_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal/clear of object references, no Python-visible result
 Modules/_io/bufferedio.c	486	498	_io__Buffered__dealloc_warn_impl	_io__Buffered__dealloc_warn_impl(buffered *self, PyObject *source) /*[clinic end generated code: output=d8db21c6dec0e614 input=8f845f2a4786391c]*/	modelled	pyio-buffered-c-dealloc-warn	
@@ -62,7 +62,7 @@ Modules/_io/bufferedio.c	2087	2234	_io_BufferedWriter_write_impl	_io_BufferedWri
 Modules/_io/bufferedio.c	2274	2301	_io_BufferedRWPair___init___impl	_io_BufferedRWPair___init___impl(rwpair *self, PyObject *reader, PyObject *writer, Py_ssize_t buffer_size) /*[clinic end generated code: output=327e73d1aee8f984 input=620d42d71f33a031]*/	modelled	pyio-bufferedrwpair-c-init,pyio-bufferedrwpair-init-twins	
 Modules/_io/bufferedio.c	2304	2312	bufferedrwpair_traverse	bufferedrwpair_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of the reader, writer and dict references, no Python-visible result (policy: no heap model)
 Modules/_io/bufferedio.c	2315	2322	bufferedrwpair_clear	bufferedrwpair_clear(PyObject *op)	excluded		no-behaviour: tp_clear that only drops the reader, writer and dict references (policy: no finalization model)
-Modules/_io/bufferedio.c	2325	2334	bufferedrwpair_dealloc	bufferedrwpair_dealloc(PyObject *op)	todo		awaiting re-review: pyio-bufferedrwpair-c-dealloc
+Modules/_io/bufferedio.c	2325	2334	bufferedrwpair_dealloc	bufferedrwpair_dealloc(PyObject *op)	modelled	pyio-bufferedrwpair-c-dealloc	
 Modules/_io/bufferedio.c	2337	2355	_forward_call	_forward_call(buffered *self, PyObject *name, PyObject *args)	modelled	pyio-bufferedrwpair-c-forward,pyio-bufferedrwpair-twins-narrow	
 Modules/_io/bufferedio.c	2358	2362	bufferedrwpair_read	bufferedrwpair_read(PyObject *op, PyObject *args)	modelled	pyio-bufferedrwpair-c-forward,pyio-bufferedrwpair-twins-narrow	
 Modules/_io/bufferedio.c	2365	2369	bufferedrwpair_peek	bufferedrwpair_peek(PyObject *op, PyObject *args)	modelled	pyio-bufferedrwpair-c-forward,pyio-bufferedrwpair-twins-narrow	
