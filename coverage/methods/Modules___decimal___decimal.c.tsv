@@ -136,7 +136,7 @@ Modules/_decimal/_decimal.c	4174	4209	_decimal_Decimal_to_integral_exact_impl	_d
 Modules/_decimal/_decimal.c	4212	4241	PyDec_AsFloat	PyDec_AsFloat(PyObject *dec)	modelled	decimal-c-complex-exact	
 Modules/_decimal/_decimal.c	4254	4295	_decimal_Decimal___round___impl	_decimal_Decimal___round___impl(PyObject *self, PyTypeObject *cls, PyObject *ndigits) /*[clinic end generated code: output=790c2c6bd57890e6 input=d69e7178a58a66b1]*/	modelled	decimal-int-conversions-c	
 Modules/_decimal/_decimal.c	4306	4398	_decimal_Decimal_as_tuple_impl	_decimal_Decimal_as_tuple_impl(PyObject *self, PyTypeObject *cls) /*[clinic end generated code: output=d68b967becee8ab9 input=bfa86d640224d9f5]*/	modelled	decimal-c-as-tuple-exact	
-Modules/_decimal/_decimal.c	4612	4618	nm_dec_as_long	nm_dec_as_long(PyObject *dec)	todo		withdrawn: decimal-c-int-exact uses cToInt -> roundToIntExact (Decimal/Arith.lean), whose docstring cites dec_as_long as _decimal.c:3894-3970, but dec_as_long ends at :3976 (3970 is inside the PyLongWriter_Create failure branch; the memcpy and PyLongWriter_Finish of :3973-3975 are left out); the entry's own citations 4612-4618 and 3894-3976 are now right, and mirror and property otherwise hold
+Modules/_decimal/_decimal.c	4612	4618	nm_dec_as_long	nm_dec_as_long(PyObject *dec)	todo		awaiting re-review: decimal-c-int-exact (roundToIntExact citation fixed to _decimal.c:3894-3976)
 Modules/_decimal/_decimal.c	4621	4624	nm_nonzero	nm_nonzero(PyObject *v)	modelled	decimal-c-bool-exact	
 Modules/_decimal/_decimal.c	4627	4662	nm_mpd_qdivmod	nm_mpd_qdivmod(PyObject *v, PyObject *w)	modelled	decimal-c-divmod-exact	
 Modules/_decimal/_decimal.c	4665	4709	nm_mpd_qpow	nm_mpd_qpow(PyObject *base, PyObject *exp, PyObject *mod)	modelled	decimal-c-pow-exact	

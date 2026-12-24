@@ -585,7 +585,7 @@ def cRatio : Dec → Py (Int × Int)
 
 /-- Integer value of a finite decimal rounded with mode `m` (exact math):
 `mpd_qround_to_int` then the digit export of `dec_as_long`
-(_decimal.c:3894-3970). -/
+(_decimal.c:3894-3976). -/
 def roundToIntExact (m : Rounding) (neg : Bool) (co : Nat) (e : Int) : Int :=
   if e ≥ 0 then truncDiv neg (co * 10 ^ e.toNat)
   else
