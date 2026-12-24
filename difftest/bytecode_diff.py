@@ -1487,10 +1487,71 @@ def p_nolocals(r):
     return f"def nolocals_f():\n    global {name}\n    {stmt}\n" + guarded("nolocals_f()") + "\nprint('done')"
 
 
+def p_inline_attrs(r):
+    """The instance attribute specializations and their guards: inline values indexed by the class's
+    shared keys (`LOAD_ATTR_INSTANCE_VALUE`, `STORE_ATTR_INSTANCE_VALUE`), the materialized dict
+    (`LOAD_ATTR_WITH_HINT`, `STORE_ATTR_WITH_HINT`), class attributes behind the keys version
+    (`LOAD_ATTR_METHOD_WITH_VALUES`, `LOAD_ATTR_NONDESCRIPTOR_WITH_VALUES`) and `TO_BOOL_ALWAYS_TRUE`.
+    Each accessor is one site warmed on one object, then the object, its `__dict__` or its class
+    (or a base class) is changed and the site runs again: attribute deletion and re-insertion,
+    `__dict__` materialized and written, more keys than the shared keys hold, instance attributes
+    shadowing methods and class attributes, descriptors (data and non-data) and `__bool__`/`__len__`
+    added to the class later, `__slots__` and exception instances on the dict path."""
+    head = ("class A:\n    k = 5\n    def __init__(self, x):\n        self.x = x\n        self.y = 'y'\n"
+            "    def m(self):\n        return ('A.m', self.x)\n"
+            "class B(A):\n    def __init__(self, x):\n        self.z = 0\n        A.__init__(self, x)\n"
+            "class C:\n    k = 'C.k'\n    def m(self):\n        return 'C.m'\n"
+            "class S:\n    __slots__ = ('x', 'y')\n    k = 5\n    def __init__(self, x):\n        self.x = x\n"
+            "    def m(self):\n        return ('S.m', self.x)\n"
+            "class E(Exception):\n    k = 5\n    def m(self):\n        return 'E.m'\n"
+            "class D:\n    def __get__(self, o, t=None):\n        return 'D.get'\n"
+            "class DD:\n    def __get__(self, o, t=None):\n        return 'DD.get'\n    def __set__(self, o, v):\n        print('DD.set', v)\n"
+            "def mkprop():\n    def x(self):\n        return 'prop'\n    return property(x)\n"
+            "def mkE(x):\n    e = E('e')\n    e.x = x\n    e.y = 'y'\n    return e\n"
+            "def mkC(x):\n    c = C()\n    " + r.choice(["c.x = x\n    c.y = 'y'", "c.y = 'y'\n    c.x = x", "c.x = x"]) + "\n    return c\n"
+            "def ga(o):\n    return o.x\ndef gy(o):\n    return o.y\ndef gm(o):\n    return o.m()\ndef gk(o):\n    return o.k\n"
+            "def sx(o, v):\n    o.x = v\ndef tb(o):\n    return 'T' if o else 'F'\n"
+            "def run(o):\n    out = []\n    for f in (ga, gy, gm, gk):\n        try:\n            out.append(f(o))\n"
+            "        except AttributeError as e:\n            out.append(str(e))\n    return out\n"
+            "def store(o, v):\n    try:\n        sx(o, v)\n    except AttributeError as e:\n        print(e)\n")
+    kind = r.choice(["A", "A", "B", "C", "S", "E"])
+    make = {"A": "A({})", "B": "B({})", "C": "mkC({})", "S": "S({})", "E": "mkE({})"}[kind]
+    cls = "A" if kind in ("A", "B") else kind
+    muts = [
+        "del o.x", "o.x = 'reset'", "print(list(o.__dict__))", "o.__dict__['x'] = 'via dict'", "o.__dict__['w'] = 1",
+        "for i in range(33):\n    setattr(o, 'a' + str(i), i)\nprint(o.a32, o.a0)",
+        "o.m = lambda: 'inst m'", "o.k = 'inst k'", "del o.m", "del o.k", "del o.y", "o.y = 'y2'",
+        "del o.x\no.x = 're'\nprint(list(o.__dict__))",
+        f"{cls}.m = lambda self: 'patched'", f"{cls}.k = 6", f"del {cls}.k",
+        f"{cls}.m = D()", f"{cls}.k = DD()",
+        f"{cls}.__bool__ = lambda self: False", f"{cls}.__len__ = lambda self: 0",
+    ]
+    if kind != "S":
+        # a class attribute named like a slot replaces its member descriptor, which the machine's
+        # slots (by name, not descriptors) do not model
+        muts += [f"{cls}.x = D()", f"{cls}.x = DD()", f"{cls}.x = mkprop()", f"{cls}.y = 'class y'"]
+    muts += [
+        "o2 = " + make.format("2") + "\no2.q = 1\nprint(run(o2), tb(o2))",
+        "o = " + make.format("'fresh'"),
+        "print(list(o.__dict__))\no.__dict__.clear()",
+    ]
+    if kind == "B":
+        muts += ["A.m = lambda self: 'base patched'", "A.k = 'base k'", "A.x = DD()", "A.__len__ = lambda self: 0",
+                 "B.k = 'B.k'"]
+    body = "o = " + make.format("1") + "\n"
+    for rnd in range(r.choice([2, 3])):
+        body += ("for i in range(3):\n    print(run(o), tb(o))\n    store(o, i)\n")
+        for _ in range(r.choice([1, 1, 2])):
+            body += guarded(r.choice(muts)) + "\n"
+    body += "print(run(o), tb(o))\n" + "print(run(" + make.format("7") + "))\n"
+    return head + body
+
+
+
 FAMILIES = [p_arith, p_seq, p_unpack, p_loops, p_calls, p_scope, p_exc, p_with, p_gen, p_class, p_comp, p_match, p_strs, p_async,
             p_agen, p_tb,
             p_virtual, p_iter_loops, p_fastpath, p_messages, p_float_repr, p_long_names, p_builders, p_call_generic, p_classfunc, p_genflags, p_binding, p_ceval,
-            p_slices, p_tstrings, p_nolocals, p_warm, p_dictset, p_dictprobe]
+            p_slices, p_tstrings, p_nolocals, p_warm, p_dictset, p_dictprobe, p_inline_attrs]
 
 
 NAMES_PRE = (

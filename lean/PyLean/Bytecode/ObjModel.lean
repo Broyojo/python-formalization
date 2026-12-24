@@ -323,6 +323,41 @@ def isType : Val → RM Bool
     | _ => pure false
   | _ => pure false
 
+/-- The class record behind a type value, when it is a class defined in Python. -/
+def classRec : Val → RM (Option (Addr × ClassObj))
+  | .ref a => do
+    match ← getObj a with
+    | .cls c => pure (some (a, c))
+    | _ => pure none
+  | _ => pure none
+
+/-- `_PyObject_TryGetInstanceAttribute(obj, name, &attr)` (`Objects/dictobject.c:7590-7667`) on the
+GIL build: `none` is its `false` (the inline values are not valid, `:7595-7597`, so the caller looks
+in the dict); `some v` is `true` with `*attr = v`: `.null` when `name` is not a key of the class's
+shared keys (`DKIX_EMPTY`, `:7601-7605`), else `values[ix]` (`:7663-7665`), itself `.null` for an
+empty slot. -/
+def tryGetInstanceAttr (c : ClassObj) (i : InstObj) (name : String) : Option Val :=
+  if !i.valid then none
+  else
+    match sharedIndex c.sharedKeys name with
+    | none => some .null
+    | some ix => some (valueAt i.values ix)
+
+/-- An instance of the class `c` as `PyType_GenericAlloc`/`_PyType_NewManagedObject` leave it
+(`Objects/typeobject.c:2582-2593`): every `__slots__` member `NULL`; for a
+`Py_TPFLAGS_INLINE_VALUES` class, `_PyObject_InitInlineValues` (`Objects/dictobject.c:7261-7295`)
+first takes one from the shared keys' `dk_usable` while it is above 1 (`:7280-7282`), then marks
+every slot empty and the values valid with no dict (`:7284-7294`). -/
+def allocInstance (c : Val) (base : Val := .null) : RM Val := do
+  match ← classRec c with
+  | some (ca, k) =>
+    let slots := Array.replicate k.slots.length Val.null
+    if k.inlineValues then
+      if k.keysUsable > 1 then setObj ca (.cls { k with keysUsable := k.keysUsable - 1 })
+      alloc (.inst { cls := c, base := base, slots := slots, valid := true })
+    else alloc (.inst { cls := c, base := base, slots := slots })
+  | none => alloc (.inst { cls := c, base := base })
+
 /-- `PyType_IsSubtype(a, b)`. -/
 def isSubtype (a b : Val) : RM Bool := do
   return (← mroOf a).any (· == b)

@@ -468,8 +468,18 @@ def _LOAD_ATTR (e : Env) : M Unit :=
     | _ => fault "arity"
 /-- `:2857`. -/
 def LOAD_ATTR (e : Env) : M Unit := do _SPECIALIZE_LOAD_ATTR; _LOAD_ATTR e
-/-- `:2868`, after `_LOCK_OBJECT`, which does nothing on the GIL build. -/
-def _GUARD_TYPE_VERSION_LOCKED (e : Env) : M Unit := _GUARD_TYPE_VERSION e
+/-- `_GUARD_TYPE_VERSION_LOCKED`, `:2868-2876`: as `_GUARD_TYPE_VERSION`, with `UNLOCK_OBJECT(owner_o)`
+before the exit (`:2873`), which is `((void)0)` on the GIL build (`Python/ceval_macros.h:322`). -/
+def _GUARD_TYPE_VERSION_LOCKED (e : Env) : M Unit := guardTop 1 fun
+  | [o] => do return (← typeVersionOf o) != cacheNat e 0
+  | _ => fault "arity"
+
+/-- `_GUARD_TYPE`, `:2878-2881`, a tier-2 guard (`Python/optimizer_bytecodes.c:1420`): exits unless
+`Py_TYPE(owner)` is the type object in its `type/4` operand, read at cache position 0. Type objects
+are compared by identity: a class by its address, a builtin type by its name. -/
+def _GUARD_TYPE (e : Env) : M Unit := guardTop 1 fun
+  | [o] => do return (← (typeOf o : RM Val)) != (e.cache[0]?).getD .null
+  | _ => fault "arity"
 
 /-- The instance record behind a value. -/
 def instOf : Val → RM (Option (Addr × InstObj))
@@ -479,37 +489,31 @@ def instOf : Val → RM (Option (Addr × InstObj))
     | _ => pure none
   | _ => pure none
 
-/-- `_CHECK_MANAGED_OBJECT_HAS_VALUES`, `:2883`. The model stores every instance
-attribute in a dict; "inline values valid" is "the dict has been materialized". -/
+/-- `_CHECK_MANAGED_OBJECT_HAS_VALUES`, `:2883-2888`: `EXIT_IF(!_PyObject_InlineValues(owner_o)->valid)`.
+The asserts before it (`tp_dictoffset < 0`, `Py_TPFLAGS_INLINE_VALUES`, `:2885-2886`) hold under the
+type-version guard it follows; on a value that is no instance the machine exits. -/
 def _CHECK_MANAGED_OBJECT_HAS_VALUES : M Unit := guardTop 1 fun
   | [o] => do
     match ← (instOf o : RM _) with
-    | some (_, i) => pure (i.dict == .null)
+    | some (_, i) => pure !i.valid
     | none => pure true
   | _ => fault "arity"
 
-/-- `values[index]`, deopting when the slot does not hold `name`: the model's
-reading of `attr_o == NULL`, since it has no shared-keys table. -/
-def instanceSlot (o : Val) (index : Nat) (name : String) : BM Val := do
-  match ← (instOf o : RM _) with
-  | some (_, i) =>
-    -- dict not materialized: the exit runs the generic path
-    if i.dict == .null then throw .deopt
-    let d ← (getDict i.dict : RM _)
-    match d.entries[index]? with
-    | some en => if en.key == .str name then pure en.value else throw .deopt
-    | none => throw .deopt
-  | none => throw .deopt
-
-/-- `:2890`. -/
-def _LOAD_ATTR_INSTANCE_VALUE (e : Env) : M Unit := stk 1 1 fun
+/-- `_LOAD_ATTR_INSTANCE_VALUE`, `:2890-2906`, `(offset/1, owner -- attr, o)`: the inline value at the
+cached slot (C caches the byte offset of `values[index]`, the machine the index), `DEOPT_IF(attr_o
+== NULL)` (`:2894`), then the value with the owner above it. -/
+def _LOAD_ATTR_INSTANCE_VALUE (e : Env) : M Unit := stk 1 2 fun
   | [o] => do
-    let name ← getName e (e.oparg >>> 1)
-    pure [← instanceSlot o (cacheNat e 1) name]
+    let some (_, i) ← (instOf o : RM _) | throw .deopt
+    let v := valueAt i.values (cacheNat e 1)
+    deoptIf (v == .null)
+    pure [v, o]
   | _ => fault "arity"
-/-- `:2908`. -/
+/-- `LOAD_ATTR_INSTANCE_VALUE`, `:2908-2916`: `unused/1 + _RECORD_TOS_TYPE + _GUARD_TYPE_VERSION +
+_CHECK_MANAGED_OBJECT_HAS_VALUES + _LOAD_ATTR_INSTANCE_VALUE + POP_TOP + unused/5 +
+_PUSH_NULL_CONDITIONAL`; `_RECORD_TOS_TYPE` records for tier 2 only. Cache `[type_version, index]`. -/
 def LOAD_ATTR_INSTANCE_VALUE (e : Env) : M Unit := do
-  _GUARD_TYPE_VERSION e; _CHECK_MANAGED_OBJECT_HAS_VALUES; _LOAD_ATTR_INSTANCE_VALUE e
+  _GUARD_TYPE_VERSION e; _CHECK_MANAGED_OBJECT_HAS_VALUES; _LOAD_ATTR_INSTANCE_VALUE e; POP_TOP
   _PUSH_NULL_CONDITIONAL e
 /-- `:2918`. -/
 def _LOAD_ATTR_MODULE (e : Env) : M Unit := stk 1 1 fun
@@ -520,15 +524,44 @@ def _LOAD_ATTR_MODULE (e : Env) : M Unit := stk 1 1 fun
   | _ => throw .deopt
 /-- `:2943`. -/
 def LOAD_ATTR_MODULE (e : Env) : M Unit := do _LOAD_ATTR_MODULE e; _PUSH_NULL_CONDITIONAL e
-/-- `:2950`. -/
-def _LOAD_ATTR_WITH_HINT (e : Env) : M Unit := stk 1 1 fun
+/-- `ep->me_key == name` for a dict key and an attribute name: pointer identity of two strs, which the
+runtime's `sameImmediate` oracle answers (as `pyIs` does for equal strs, `Rt.sameImmediate`). -/
+def keyIsName (rt : Rt) (k : Val) (name : String) : Bool := k == .str name && rt.sameImmediate k (.str name)
+
+/-- The entry at `DK_UNICODE_ENTRIES(dk) + hint` when it is live: its position among the live entries
+and the entry. `none` for a deleted entry, whose `me_key` is `NULL` (`delitem_common`,
+`Objects/dictobject.c:2908`), so no name is that key. The caller has checked `hint < dk_nentries`. -/
+def hintEntry (d : DictObj) (hint : Nat) : Option (Nat × DictEntry) := do
+  let st ← d.slots[hint]?
+  let p ← d.entries.findIdx? (·.stamp == st)
+  let en ← d.entries[p]?
+  pure (p, en)
+
+/-- `_LOAD_ATTR_WITH_HINT`, `:2950-2988`, `(hint/1, owner -- attr, o)`, GIL build: exit when the
+managed dict is `NULL` (`:2954`), when `hint >= dk_nentries` (`:2961-2963`), when the keys are not
+`DICT_KEYS_UNICODE` (`:2966-2968`), when the entry's key is not the name `co_names[oparg >> 1]`
+(`:2970-2972`) or its value is `NULL` (`:2974-2976`); else the value with the owner above it. The
+assert `Py_TPFLAGS_MANAGED_DICT` (`:2952`) holds under the type-version guard; on a value that is no
+instance the machine exits. -/
+def _LOAD_ATTR_WITH_HINT (e : Env) : M Unit := stk 1 2 fun
   | [o] => do
+    let some (_, i) ← (instOf o : RM _) | throw .deopt
+    deoptIf (i.dict == .null)
+    let d ← (getDict i.dict : RM _)
+    let hint := cacheNat e 1
+    deoptIf (hint ≥ d.slots.size)
     let name ← getName e (e.oparg >>> 1)
-    pure [← instanceSlot o (cacheNat e 1) name]
+    deoptIf !d.unicode
+    let some (_, en) := hintEntry d hint | throw .deopt
+    let rt ← (readRt : RM Rt)
+    deoptIf !(keyIsName rt en.key name)
+    deoptIf (en.value == .null)
+    pure [en.value, o]
   | _ => fault "arity"
-/-- `:2990`. -/
+/-- `LOAD_ATTR_WITH_HINT`, `:2990-2997`: `unused/1 + _RECORD_TOS_TYPE + _GUARD_TYPE_VERSION +
+_LOAD_ATTR_WITH_HINT + POP_TOP + unused/5 + _PUSH_NULL_CONDITIONAL`. Cache `[type_version, hint]`. -/
 def LOAD_ATTR_WITH_HINT (e : Env) : M Unit := do
-  _GUARD_TYPE_VERSION e; _LOAD_ATTR_WITH_HINT e; _PUSH_NULL_CONDITIONAL e
+  _GUARD_TYPE_VERSION e; _LOAD_ATTR_WITH_HINT e; POP_TOP; _PUSH_NULL_CONDITIONAL e
 /-- `:2999`. -/
 def _LOAD_ATTR_SLOT (e : Env) : M Unit := stk 1 1 fun
   | [o] => do
@@ -625,41 +658,64 @@ def LOAD_ATTR_GETATTRIBUTE_OVERRIDDEN (e : Env) : M Unit := do
   BM.lift (_SAVE_RETURN_OFFSET e)
   _PUSH_FRAME nf
 
-/-- `:3107`. -/
-def _GUARD_DORV_NO_DICT : M Unit := pure ()
-
-/-- Replace the `index` slot of an instance's dict under the key `name`. -/
-def instanceStore (o : Val) (index : Nat) (name : String) (v : Val) : BM Unit := do
-  match ← (instOf o : RM _) with
-  | some (_, i) =>
-    -- dict not materialized: the exit runs the generic path
-    if i.dict == .null then throw .deopt
-    let d ← (getDict i.dict : RM _)
-    match d.entries[index]? with
-    | some en =>
-      if en.key == .str name then
-        (putDict i.dict { d with entries := d.entries.setIfInBounds index { en with value := v } } : RM Unit)
-      else throw .deopt
-    | none => throw .deopt
-  | none => throw .deopt
-
-/-- `:3119`. -/
-def _STORE_ATTR_INSTANCE_VALUE (e : Env) : M Unit := stk 2 0 fun
-  | [v, o] => do
-    instanceStore o (cacheNat e 1) (← getName e e.oparg) v
-    pure []
+/-- `_GUARD_DORV_NO_DICT`, `:3107-3117`: exit when the owner has a managed dict or its inline values are
+not valid (`:3112-3113`), after `UNLOCK_OBJECT`, a no-op on the GIL build. The asserts of
+`:3110-3111` hold under the type-version guard; on a value that is no instance the machine exits. -/
+def _GUARD_DORV_NO_DICT : M Unit := guardTop 1 fun
+  | [o] => do
+    match ← (instOf o : RM _) with
+    | some (_, i) => pure (i.dict != .null || !i.valid)
+    | none => pure true
   | _ => fault "arity"
-/-- `:3142`. -/
+
+/-- The instance at `a` with `v` in inline slot `ix`, and `ix` added to the insertion order when the
+slot was empty (`_PyDictValues_AddToInsertionOrder`, `:3128-3132`). -/
+def storeValue (i : InstObj) (ix : Nat) (v : Val) : InstObj :=
+  { i with values := setValueAt i.values ix v,
+           order := if valueAt i.values ix == .null then i.order.push ix else i.order }
+
+/-- `_STORE_ATTR_INSTANCE_VALUE`, `:3119-3136`, `(offset/1, value, owner -- o)`: the value goes into
+the cached inline slot (C's byte offset, the machine's index), a slot that was empty joins the
+insertion order, and the owner stays. The old value's `Py_XDECREF` is finalization scope. -/
+def _STORE_ATTR_INSTANCE_VALUE (e : Env) : M Unit := stk 2 1 fun
+  | [v, o] => do
+    let some (a, i) ← (instOf o : RM _) | throw .deopt
+    (setObj a (.inst (storeValue i (cacheNat e 1) v)) : RM Unit)
+    pure [o]
+  | _ => fault "arity"
+/-- `_LOCK_OBJECT`, `:3138-3140`: `DEOPT_IF(!LOCK_OBJECT(value))`, where `LOCK_OBJECT(op)` is the
+constant `1` on the GIL build (`Python/ceval_macros.h:321`). -/
+def _LOCK_OBJECT : M Unit := pure ()
+/-- `STORE_ATTR_INSTANCE_VALUE`, `:3142-3149`: `unused/1 + _RECORD_TOS_TYPE + _LOCK_OBJECT +
+_GUARD_TYPE_VERSION_LOCKED + _GUARD_DORV_NO_DICT + _STORE_ATTR_INSTANCE_VALUE + POP_TOP`. Cache
+`[type_version, index]`. -/
 def STORE_ATTR_INSTANCE_VALUE (e : Env) : M Unit := do
-  _GUARD_TYPE_VERSION_LOCKED e; _GUARD_DORV_NO_DICT; _STORE_ATTR_INSTANCE_VALUE e
-/-- `:3151`. -/
-def _STORE_ATTR_WITH_HINT (e : Env) : M Unit := stk 2 0 fun
+  _LOCK_OBJECT; _GUARD_TYPE_VERSION_LOCKED e; _GUARD_DORV_NO_DICT; _STORE_ATTR_INSTANCE_VALUE e; POP_TOP
+
+/-- `_STORE_ATTR_WITH_HINT`, `:3151-3184`, `(hint/1, value, owner -- o)`, GIL build: deopt when the
+managed dict is `NULL` (`:3155`), when `hint >= dk_nentries` or the keys are not `DICT_KEYS_UNICODE`
+(`:3159-3163`), when the entry's key is not the name `co_names[oparg]` (`:3165-3168`), or when its
+value is `NULL` (`:3170-3173`); else the entry takes the value, the keys and so `dk_version`
+unchanged, and the owner stays. `LOCK_OBJECT(dict)` (`:3156`) is `1` on the GIL build;
+`_PyDict_NotifyEvent` (`:3174`) reaches only dict watchers, which the C API alone installs. -/
+def _STORE_ATTR_WITH_HINT (e : Env) : M Unit := stk 2 1 fun
   | [v, o] => do
-    instanceStore o (cacheNat e 1) (← getName e e.oparg) v
-    pure []
+    let some (_, i) ← (instOf o : RM _) | throw .deopt
+    deoptIf (i.dict == .null)
+    let d ← (getDict i.dict : RM _)
+    let name ← getName e e.oparg
+    let hint := cacheNat e 1
+    deoptIf (hint ≥ d.slots.size || !d.unicode)
+    let some (p, en) := hintEntry d hint | throw .deopt
+    let rt ← (readRt : RM Rt)
+    deoptIf !(keyIsName rt en.key name)
+    deoptIf (en.value == .null)
+    (putDict i.dict { d with entries := d.entries.set! p { en with value := v } } : RM Unit)
+    pure [o]
   | _ => fault "arity"
-/-- `:3186`. -/
-def STORE_ATTR_WITH_HINT (e : Env) : M Unit := do _GUARD_TYPE_VERSION e; _STORE_ATTR_WITH_HINT e
+/-- `STORE_ATTR_WITH_HINT`, `:3186-3191`: `unused/1 + _RECORD_TOS_TYPE + _GUARD_TYPE_VERSION +
+_STORE_ATTR_WITH_HINT + POP_TOP`. Cache `[type_version, hint]`. -/
+def STORE_ATTR_WITH_HINT (e : Env) : M Unit := do _GUARD_TYPE_VERSION e; _STORE_ATTR_WITH_HINT e; POP_TOP
 /-- `:3193`. -/
 def _STORE_ATTR_SLOT (e : Env) : M Unit := stk 2 0 fun
   | [v, .ref a] => do

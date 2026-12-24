@@ -287,8 +287,10 @@ def _TO_BOOL_STR : M Unit := stk 1 1 fun
   | _ => fault "not a str"
 /-- `:588`. -/
 def TO_BOOL_STR : M Unit := do _GUARD_TOS_UNICODE; _TO_BOOL_STR
-/-- `:591`. -/
-def _REPLACE_WITH_TRUE : M Unit := stk 1 1 fun _ => pure [.bool true]
+/-- `_REPLACE_WITH_TRUE`, `:591-595`, `(value -- res, v)`: `True` with the value above it. -/
+def _REPLACE_WITH_TRUE : M Unit := stk 1 2 fun
+  | [v] => pure [.bool true, v]
+  | _ => fault "arity"
 
 /-- `Py_TYPE(v)->tp_version_tag` for types that have one. -/
 def typeVersionOf (v : Val) : BM Nat := do
@@ -320,8 +322,9 @@ def _GUARD_TYPE_VERSION (e : Env) : M Unit := guardTop 1 fun
   | [o] => do return (← typeVersionOf o) != cacheNat e 0
   | _ => fault "arity"
 
-/-- `:597`: `_RECORD_TOS_TYPE` only records for tier 2, and the `POP_TOP` is folded in. -/
-def TO_BOOL_ALWAYS_TRUE (e : Env) : M Unit := do _GUARD_TYPE_VERSION e; _REPLACE_WITH_TRUE
+/-- `TO_BOOL_ALWAYS_TRUE`, `:597-602`: `unused/1 + _RECORD_TOS_TYPE + _GUARD_TYPE_VERSION +
+_REPLACE_WITH_TRUE + POP_TOP`; `_RECORD_TOS_TYPE` records for tier 2 only. Cache `[type_version]`. -/
+def TO_BOOL_ALWAYS_TRUE (e : Env) : M Unit := do _GUARD_TYPE_VERSION e; _REPLACE_WITH_TRUE; POP_TOP
 /-- `:604`: `_UNARY_INVERT + POP_TOP`. `_UNARY_INVERT` (`:606-614`) leaves through
 `ERROR_NO_POP()` when `PyNumber_Invert` fails, keeping the operand, as `UNARY_NEGATIVE`. -/
 def UNARY_INVERT (e : Env) : M Unit := stkK 1 1 fun
@@ -1962,6 +1965,13 @@ def _LOAD_GLOBAL_MODULE (e : Env) : M Unit := stk 0 1 fun _ => do
 builtins. -/
 def _LOAD_GLOBAL_BUILTINS (e : Env) : M Unit := stk 0 1 fun _ => do
   pure [← dictSlot (← getFrame).builtins (cacheNat e 1) (cacheNat e 2)]
+/-- `_GUARD_BUILTINS_IS_CANONICAL`, `:2338-2340`, a tier-2 guard (`Python/optimizer_bytecodes.c:2527`):
+`DEOPT_IF(BUILTINS() != tstate->interp->builtins)`, the frame's `f_builtins` (`BUILTINS()`,
+`Python/ceval_macros.h:326`) against the interpreter's builtins dict, by identity. -/
+def _GUARD_BUILTINS_IS_CANONICAL : M Unit := guardTop 0 fun _ => do
+  let f ← getFrame
+  let rt ← (readRt : RM Rt)
+  return f.builtins != rt.builtinsDict
 /-- `:2342-2346`: the counter word, a `NOP`, `_LOAD_GLOBAL_MODULE`, `_PUSH_NULL_CONDITIONAL`. -/
 def LOAD_GLOBAL_MODULE (e : Env) : M Unit := do _LOAD_GLOBAL_MODULE e; _PUSH_NULL_CONDITIONAL e
 /-- `:2348-2352`. -/

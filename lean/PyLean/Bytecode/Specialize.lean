@@ -44,6 +44,29 @@ def dictIndex (dv : Val) (name : String) : RM (Option Nat) := do
   let d ← getDict dv
   dictFind (strKeyEq name) d (hashStr name)
 
+/-- `_PyDict_LookupIndex(dict, name)` (`Objects/dictobject.c`): the `dk_entries` index of a str key,
+the position of its entry's stamp among `slots`; only for a unicode table, as the hint forms need. -/
+def dictHint (dv : Val) (name : String) : RM (Option Nat) := do
+  let d ← getDict dv
+  if !d.unicode then return none
+  match ← dictIndex dv name with
+  | some p =>
+    match d.entries[p]? with
+    | some en => pure (d.slots.idxOf? en.stamp)
+    | none => pure none
+  | none => pure none
+
+/-- A class attribute with no `tp_descr_get` (`NON_DESCRIPTOR`), among the values the machine has:
+ints, floats, strs, bytes, `None`, bools, builtin types, and tuples, lists, dicts and sets. -/
+def plainClassValue (d : Val) : RM Bool := do
+  match d with
+  | .int _ | .float _ | .str _ | .bytes _ | .none | .bool _ | .cls _ => pure true
+  | .ref a =>
+    match ← getObj a with
+    | .tuple _ | .list _ | .dict _ | .set .. => pure true
+    | _ => pure false
+  | _ => pure false
+
 /-- `function_kind(code) == SIMPLE_FUNCTION`, `Python/specialize.c`. -/
 def simpleFunction (c : Code) : Bool :=
   c.flags &&& (coVarkeywords ||| coVarargs) == 0 && c.kwonlyargcount == 0 &&
@@ -149,7 +172,8 @@ def suggestToBool (i : Instr) : Tops → RM (Option Instr)
           if (← userLookup t "__bool__").isNone && (← userLookup t "__len__").isNone then
             match ← getObj a with
             | .cls c =>
-              if c.mro.length == 2 then
+              -- `_PyType_Validate(check_type_always_true)`: no builtin base with `nb_bool` or a length
+              if c.version != 0 && c.mro.all (fun m => match m with | .cls n => n == "object" | _ => true) then
                 pure (specInstr i .TO_BOOL_ALWAYS_TRUE [.tagged c.version])
               else pure none
             | _ => pure none
@@ -306,20 +330,35 @@ def suggestLoadAttr (P : Program) (i : Instr) (co : Code) : Tops → RM (Option 
               return none
         if dataDescr then return none
         if c.slots.contains name then return none
-        if ins.dict != .null then
-          if let some ix ← dictIndex ins.dict name then
-            if d?.isNone || !wantMethod then
+        if c.version == 0 then return none
+        -- `instance_has_key` (`Python/specialize.c:758-785`)
+        let shadow ← if c.inlineValues then pure (sharedIndex c.sharedKeys name).isSome
+          else if ins.dict != .null then pure (← dictIndex ins.dict name).isSome else pure false
+        if !shadow then
+          if let some d := d? then
+            let isFn ← isFunction d
+            if wantMethod && isFn then
+              if c.inlineValues then
+                if c.keysVersion == 0 then return none
+                return specInstr i .LOAD_ATTR_METHOD_WITH_VALUES [.tagged c.version, .tagged c.keysVersion, d]
+              if ins.dict == .null then
+                return specInstr i .LOAD_ATTR_METHOD_LAZY_DICT [.tagged c.version, d]
+              return none
+            if !wantMethod && c.inlineValues && c.keysVersion != 0 && (← plainClassValue d) then
+              return specInstr i .LOAD_ATTR_NONDESCRIPTOR_WITH_VALUES [.tagged c.version, .tagged c.keysVersion, d]
+            return none
+        -- `specialize_dict_access` (`Python/specialize.c:695-743`)
+        if c.inlineValues && ins.valid && ins.dict == .null then
+          match sharedIndex c.sharedKeys name with
+          | some ix =>
+            if ix < c.staticKeys then
               return specInstr i .LOAD_ATTR_INSTANCE_VALUE [.tagged c.version, .tagged ix]
             return none
-        match d? with
-        | some d =>
-          let isFn ← isFunction d
-          if wantMethod && isFn then
-            if ins.dict != .null then
-              return specInstr i .LOAD_ATTR_METHOD_WITH_VALUES [.tagged c.version, d]
-            return specInstr i .LOAD_ATTR_METHOD_LAZY_DICT [.tagged c.version, d]
-          pure none
-        | none => pure none
+          | none => return none
+        if ins.dict != .null then
+          if let some h ← dictHint ins.dict name then
+            return specInstr i .LOAD_ATTR_WITH_HINT [.tagged c.version, .tagged h]
+        pure none
       | .cls c =>
         if c.metaclass != .cls "type" then return none
         match ← typeLookup owner name with
@@ -351,11 +390,19 @@ def suggestStoreAttr (i : Instr) (co : Code) : Tops → RM (Option Instr)
         if (← userLookup ins.cls "__setattr__").isSome then return none
         if let some d ← typeLookup ins.cls name then
           if ← isDataDescr d then return none
+        if c.version == 0 then return none
         if let some ix := c.slots.findIdx? (· == name) then
           return specInstr i .STORE_ATTR_SLOT [.tagged c.version, .tagged ix]
+        if c.inlineValues && ins.valid && ins.dict == .null then
+          match sharedIndex c.sharedKeys name with
+          | some ix =>
+            if ix < c.staticKeys then
+              return specInstr i .STORE_ATTR_INSTANCE_VALUE [.tagged c.version, .tagged ix]
+            return none
+          | none => return none
         if ins.dict != .null then
-          if let some ix ← dictIndex ins.dict name then
-            return specInstr i .STORE_ATTR_INSTANCE_VALUE [.tagged c.version, .tagged ix]
+          if let some h ← dictHint ins.dict name then
+            return specInstr i .STORE_ATTR_WITH_HINT [.tagged c.version, .tagged h]
         pure none
       | _ => pure none
     | _ => pure none

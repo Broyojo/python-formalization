@@ -260,6 +260,30 @@ structure ClassObj where
   hasDict : Bool := true
   /-- `__abstractmethods__`; non-empty is `Py_TPFLAGS_IS_ABSTRACT`. -/
   abstractMethods : List String := []
+  /-- `Py_TPFLAGS_INLINE_VALUES` (`type_ready_managed_dict`, `Objects/typeobject.c:9521-9546`): the
+  instances keep their attributes in inline values indexed by `sharedKeys` until a dict is needed. -/
+  inlineValues : Bool := false
+  /-- The keys of `ht_cached_keys` (`CACHED_KEYS(tp)`), a split keys table shared by every instance,
+  in entry order: entry `ix` names `values[ix]` of each instance. Keys are only ever appended
+  (`insert_split_key`, `Objects/dictobject.c:1911-1940`), at most `SHARED_KEYS_MAX_SIZE`. -/
+  sharedKeys : Array String := #[]
+  /-- `ht_cached_keys->dk_version`: `insert_split_key` resets it (`:1929`) whenever a key is added. The
+  machine assigns the fresh number eagerly where C assigns one lazily
+  (`_PyDictKeys_GetVersionForCurrentState`, `:8126-8137`); either way a number once given is never
+  given again, and `0` is "no version". -/
+  keysVersion : Nat := 0
+  /-- `ht_cached_keys->dk_usable`: keys that can still be added. `_PyDict_NewKeysForClass` starts it
+  at `SHARED_KEYS_MAX_SIZE` (`Objects/dictobject.c:7241`), each key added takes one, and each new
+  instance takes one while it is above 1 (`:7280-7282`). -/
+  keysUsable : Nat := 0
+  /-- `tp_versions_used`: how many version tags this class has had; at `MAX_VERSIONS_PER_CLASS` it gets
+  no more (`assign_version_tag`, `Objects/typeobject.c:1458-1461`) and `version` stays `0`. -/
+  versionsUsed : Nat := 0
+  /-- How many of `sharedKeys` were seeded from `__static_attributes__` when the class was made. Not
+  CPython state: the machine's specializer (`Specialize.lean`) caches only those indices, because
+  the `quick` difftest replays a specialized program from a fresh heap, where a key that the
+  profiling run added at run time may not have been added yet when the site first runs. -/
+  staticKeys : Nat := 0
   deriving Inhabited
 
 structure InstObj where
@@ -270,6 +294,15 @@ structure InstObj where
   /-- The builtin payload for a subclass of a builtin value type. -/
   base : Val := .null
   exc : Option ExcData := .none
+  /-- `_PyObject_InlineValues(obj)->values` of an instance of a `Py_TPFLAGS_INLINE_VALUES` class:
+  entry `ix` belongs to key `ix` of the class's `sharedKeys`; `.null` is an empty slot. A slot past
+  the end reads as `.null` (`valueAt`). -/
+  values : Array Val := #[]
+  /-- `_PyObject_InlineValues(obj)->valid`. -/
+  valid : Bool := false
+  /-- The insertion order of the filled slots, `values->order` (`_PyDictValues_AddToInsertionOrder`,
+  `delete_index_from_values`). -/
+  order : Array Nat := #[]
   deriving Inhabited
 
 /-- Heap objects. -/
@@ -460,6 +493,22 @@ def setObj (a : Addr) (o : Obj) : RM Unit := fun rt =>
 
 def alloc (o : Obj) : RM Val := fun rt =>
   .ok (.ref rt.heap.size) { rt with heap := rt.heap.push o }
+
+/-- `SHARED_KEYS_MAX_SIZE`, `Objects/dictobject.c`: the most keys a class's shared keys hold. -/
+def sharedKeysMaxSize : Nat := 30
+
+/-- `MAX_VERSIONS_PER_CLASS`, `Objects/typeobject.c:1425`. -/
+def maxVersionsPerClass : Nat := 1000
+
+/-- `values[ix]` of inline values, `NULL` past the end. -/
+def valueAt (vs : Array Val) (ix : Nat) : Val := vs.getD ix .null
+
+/-- `values[ix] = v`, growing the array with empty slots as needed. -/
+def setValueAt (vs : Array Val) (ix : Nat) (v : Val) : Array Val :=
+  if ix < vs.size then vs.set! ix v else (vs ++ Array.replicate (ix - vs.size) Val.null).push v
+
+/-- `_PyDictKeys_StringLookupSplit(keys, name)`: the entry index of `name` in a split keys table. -/
+def sharedIndex (keys : Array String) (name : String) : Option Nat := keys.idxOf? name
 
 def freshVersion : RM Nat := fun rt =>
   .ok rt.nextVersion { rt with nextVersion := rt.nextVersion + 1 }

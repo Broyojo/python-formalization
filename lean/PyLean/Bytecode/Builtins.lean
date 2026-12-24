@@ -932,11 +932,41 @@ def buildClass (name : String) (bases : List Val) (ns : Val) : RM Val := do
         if let .cls k ← getObj a then
           acc := acc ++ k.slots
     pure acc)
+  -- `type_ready_managed_dict` (`Objects/typeobject.c:9521-9546`): a class whose instances get a
+  -- managed dict gets `ht_cached_keys` from `_PyDict_NewKeysForClass` (`Objects/dictobject.c:7231-7259`),
+  -- seeded from `__static_attributes__` until a key does not fit, and `Py_TPFLAGS_INLINE_VALUES`.
+  -- Scope: the machine gives inline values to a class without `__slots__` whose bases are all
+  -- `object` or such classes; C also gives them to subclasses of `list`, `dict`, `float` and other
+  -- builtins of item size 0, which the machine keeps on the dict path.
+  let inline ← (do
+    if slots.isSome then return false
+    for b in bases' do
+      match b with
+      | .cls "object" => pure ()
+      | .ref ba =>
+        match ← getObj ba with
+        | .cls k => if !k.inlineValues then return false
+        | _ => return false
+      | _ => return false
+    pure true)
+  let staticAttrs : List String ← if !inline then pure [] else do
+    match ← dictGetStr ns "__static_attributes__" with
+    | some (.ref ta) =>
+      match ← getObj ta with
+      | .tuple items => pure (items.toList.filterMap fun | .str k => some k | _ => none)
+      | _ => pure []
+    | _ => pure []
+  let keys := (staticAttrs.foldl (fun (acc : Array String) k =>
+    if acc.contains k || acc.size ≥ sharedKeysMaxSize then acc else acc.push k) #[])
+  let kv ← if inline then freshVersion else pure 0
   let ver ← freshVersion
   let cv ← alloc (.cls { name := name, qualname := (match qual with | some (.str q) => q | _ => name),
                          bases := bases', mro := [], dict := dictAddr, version := ver,
                          slots := inherited ++ slotNames,
-                         hasDict := slots.isNone })
+                         hasDict := slots.isNone, inlineValues := inline,
+                         sharedKeys := keys, keysVersion := kv,
+                         keysUsable := if inline then sharedKeysMaxSize - keys.size else 0,
+                         versionsUsed := 1, staticKeys := keys.size })
   match c3Merge 32 (mros ++ [bases']) [] with
   | none => typeError "Cannot create a consistent method resolution order (MRO) for bases"
   | some merged =>
@@ -972,12 +1002,6 @@ def instantiate (c : Val) (args : List Val) (kw : List String) : RM Val := do
         | _ => pure f
       om.call ctx fv (c :: args) kw
     | none =>
-      let slotCount := (← (match c with
-        | .ref a => do
-          match ← getObj a with
-          | .cls k => pure k.slots.length
-          | _ => pure 0
-        | _ => pure 0))
       -- `object_new`, `Objects/typeobject.c:7477`
       if let .ref ca := c then
         if let .cls k ← getObj ca then
@@ -1000,7 +1024,7 @@ def instantiate (c : Val) (args : List Val) (kw : List String) : RM Val := do
         let needsNoArgs := baseV == .null && (← userLookup c "__init__").isNone &&
           (!args.isEmpty)
         if needsNoArgs then typeError s!"{← typeNameOf c}() takes no arguments"
-        alloc (.inst { cls := c, base := baseV, slots := Array.replicate slotCount .null })
+        allocInstance c baseV
   -- `__init__`, only for instances of `c`
   if !(← isSubtype (← typeOf self) c) then return self
   match ← userLookup (← typeOf self) "__init__" with
@@ -1388,6 +1412,10 @@ def callMethod (tp name : String) (self0 : Val) (args : List Val) (kw : List Str
       | .ref a =>
         match ← getObj a with
         | .inst i =>
+          if let some (ca, c) ← classRec i.cls then
+            if c.inlineValues then
+              storeInstanceAttr self a ca c i n v
+              return .none
           let d ← instDict a i
           dictSetStr d n v
           pure .none

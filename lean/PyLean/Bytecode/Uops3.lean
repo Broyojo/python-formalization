@@ -263,27 +263,34 @@ def PUSH_EXC_INFO : M Unit := stk 1 2 fun
 
 /-! ### Lines 3594-3695: method loads -/
 
-/-- `:4228`. -/
-def _GUARD_DORV_VALUES_INST_ATTR_FROM_DICT : M Unit := pure ()
-
-/-- `:4235`. The version check says "no instance can shadow `name`"; the model
-states that directly on the instance dict it has. -/
-def _GUARD_KEYS_VERSION (e : Env) : M Unit := guardTop 1 fun
+/-- `_GUARD_DORV_VALUES_INST_ATTR_FROM_DICT`, `:4228-4233`: exit unless the owner's inline values are
+valid. The assert `Py_TPFLAGS_INLINE_VALUES` (`:4230`) holds under the type-version guard; on a
+value that is no instance the machine exits. -/
+def _GUARD_DORV_VALUES_INST_ATTR_FROM_DICT : M Unit := guardTop 1 fun
   | [o] => do
     match ← (instOf o : RM _) with
-    | some (_, i) =>
-      if i.dict == .null then pure false
-      else
-        let name ← getName e (e.oparg >>> 1)
-        return (← (dictGetStr i.dict name : RM _)).isSome
-    | none => pure false
+    | some (_, i) => pure !i.valid
+    | none => pure true
   | _ => fault "arity"
 
-/-- `:4242`. -/
-def _LOAD_ATTR_METHOD_WITH_VALUES (e : Env) : M Unit := stk 1 2 fun
-  | [o] => pure [(e.cache[1]?).getD .null, o]
+/-- `_GUARD_KEYS_VERSION`, `:4235-4240`: exit unless `ht_cached_keys->dk_version` of the owner's type is
+the cached `keys_version` (cache position 1). The type is a heap type under the type-version guard;
+on any other type the machine exits. -/
+def _GUARD_KEYS_VERSION (e : Env) : M Unit := guardTop 1 fun
+  | [o] => do
+    match ← (classRec (← typeOf o) : RM _) with
+    | some (_, c) => pure (c.keysVersion != cacheNat e 1)
+    | none => pure true
   | _ => fault "arity"
-/-- `:4253`. -/
+
+/-- `_LOAD_ATTR_METHOD_WITH_VALUES`, `:4242-4251`, `(descr/4, owner -- attr, self)`: the cached method
+(cache position 2) with the owner above it as `self`. -/
+def _LOAD_ATTR_METHOD_WITH_VALUES (e : Env) : M Unit := stk 1 2 fun
+  | [o] => pure [(e.cache[2]?).getD .null, o]
+  | _ => fault "arity"
+/-- `LOAD_ATTR_METHOD_WITH_VALUES`, `:4253-4259`: `unused/1 + _RECORD_TOS_TYPE + _GUARD_TYPE_VERSION +
+_GUARD_DORV_VALUES_INST_ATTR_FROM_DICT + _GUARD_KEYS_VERSION + _LOAD_ATTR_METHOD_WITH_VALUES`. Cache
+`[type_version, keys_version, descr]`. -/
 def LOAD_ATTR_METHOD_WITH_VALUES (e : Env) : M Unit := do
   _GUARD_TYPE_VERSION e; _GUARD_DORV_VALUES_INST_ATTR_FROM_DICT; _GUARD_KEYS_VERSION e
   _LOAD_ATTR_METHOD_WITH_VALUES e
@@ -293,9 +300,13 @@ def _LOAD_ATTR_METHOD_NO_DICT (e : Env) : M Unit := stk 1 2 fun
   | _ => fault "arity"
 /-- `:4272`. -/
 def LOAD_ATTR_METHOD_NO_DICT (e : Env) : M Unit := do _GUARD_TYPE_VERSION e; _LOAD_ATTR_METHOD_NO_DICT e
-/-- `:4279`. -/
-def _LOAD_ATTR_NONDESCRIPTOR_WITH_VALUES (e : Env) : M Unit := stk 1 1 fun _ => pure [(e.cache[1]?).getD .null]
-/-- `:4287`. -/
+/-- `_LOAD_ATTR_NONDESCRIPTOR_WITH_VALUES`, `:4279-4285`, `(descr/4, owner -- attr)`: the owner is
+replaced by the cached class attribute (cache position 2). -/
+def _LOAD_ATTR_NONDESCRIPTOR_WITH_VALUES (e : Env) : M Unit := stk 1 1 fun
+  | [_] => pure [(e.cache[2]?).getD .null]
+  | _ => fault "arity"
+/-- `LOAD_ATTR_NONDESCRIPTOR_WITH_VALUES`, `:4287-4293`: the guards of `LOAD_ATTR_METHOD_WITH_VALUES`,
+then `_LOAD_ATTR_NONDESCRIPTOR_WITH_VALUES`. Cache `[type_version, keys_version, descr]`. -/
 def LOAD_ATTR_NONDESCRIPTOR_WITH_VALUES (e : Env) : M Unit := do
   _GUARD_TYPE_VERSION e; _GUARD_DORV_VALUES_INST_ATTR_FROM_DICT; _GUARD_KEYS_VERSION e
   _LOAD_ATTR_NONDESCRIPTOR_WITH_VALUES e
@@ -579,7 +590,7 @@ def _ALLOCATE_OBJECT (e : Env) : M Unit := stk (e.oparg + 2) (e.oparg + 2) fun
   | c :: _ :: args => do
     let some init ← (e.om.typeLookup c "__init__" : RM _) | fault "_spec_cache.init is NULL"
     deoptIf !(← hasStackSpace)
-    let self ← (alloc (.inst { cls := c }) : RM Val)
+    let self ← (allocInstance c : RM Val)
     pure (init :: self :: args)
   | _ => fault "arity"
 

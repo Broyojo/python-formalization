@@ -280,6 +280,34 @@ def cmpNats : List Nat → List Nat → Ordering
   | _ :: _, [] => .gt
   | x :: xs, y :: ys => if x < y then .lt else if y < x then .gt else cmpNats xs ys
 
+/-- A new `tp_version_tag` for the class at `a`, as `assign_version_tag` gives one
+(`Objects/typeobject.c:1443-1491`): none (`0`) once the class has used `MAX_VERSIONS_PER_CLASS`
+(`:1458-1461`), else the next number, counted in `tp_versions_used` (`set_version_unlocked`,
+`:1169-1199`). C assigns lazily, at the next lookup or specialization; the machine at once. -/
+def assignVersion (a : Addr) : RM Unit := do
+  match ← getObj a with
+  | .cls c =>
+    if c.versionsUsed ≥ maxVersionsPerClass then setObj a (.cls { c with version := 0 })
+    else
+      let ver ← freshVersion
+      setObj a (.cls { c with version := ver, versionsUsed := c.versionsUsed + 1 })
+  | _ => pure ()
+
+/-- `type_modified_unlocked(type)` (`Objects/typeobject.c:1201-1276`) followed by the version the
+next lookup assigns: the class and every subclass lose their version (the recursion over
+`tp_subclasses`, `:1231-1245`; a subclass is a class with this one in its MRO), and each is given a
+new one by `assignVersion`. Classes are visited in heap order. Two simplifications, neither visible
+outside the guards: C stops at a class that already has no version (`:1225-1227`), and C gives a
+class no version while a base has none (`:1463-1470`), where the machine gives the subclass a fresh
+one; either way every cached version of the modified classes stops matching. -/
+def typeModified (a : Addr) : RM Unit := do
+  assignVersion a
+  let n := (← readRt).heap.size
+  for b in List.range n do
+    if b != a then
+      if let .cls k ← getObj b then
+        if k.mro.contains (.ref a) then assignVersion b
+
 section
 variable (P : Program) (om : ObjModel) (ctx : Ctx)
 
@@ -342,6 +370,101 @@ def optAttr (o : Val) (n : String) : RM (Option Val) :=
 def noAttr {α : Type} (o : Val) (n : String) : RM α := do
   raiseS "AttributeError" s!"'{← tpName o}' object has no attribute '{n}'"
 
+/-- A dict holding an instance's inline values: the slots in `values->order`, each under its shared
+key. C's `make_dict_from_instance_attributes` (`Objects/dictobject.c:7297-7311`) makes a split dict
+over the same values; the machine has no split tables (`DictObj.unicode`), so it builds the combined
+dict, with the same keys, values and order, that C converts that split dict to on its first resize. -/
+def dictFromValues (keys : Array String) (i : InstObj) : RM Val := do
+  let d ← mkDict
+  for ix in i.order do
+    dictSetStr d (keys.getD ix "") (valueAt i.values ix)
+  pure d
+
+/-- `_PyObject_MaterializeManagedDict(obj)` (`Objects/dictobject.c:7334-7358`, with
+`_PyObject_MaterializeManagedDict_LockHeld`, `:7313-7332`): the dict when there is one; else, with
+valid inline values, a dict of them, otherwise an empty `PyDict_New()`, stored as the managed dict.
+Scope: C's dict of valid values is split and leaves them valid, the fast paths still reading them;
+the machine's dict is combined and owns the attributes from then on, so it marks the values invalid,
+the state C reaches once that dict is resized. No Python-visible result depends on which. -/
+def materializeDict (a : Addr) (c : ClassObj) (i : InstObj) : RM Val := do
+  if i.dict != .null then return i.dict
+  if i.valid then
+    let d ← dictFromValues c.sharedKeys i
+    setObj a (.inst { i with dict := d, valid := false, values := #[], order := #[] })
+    pure d
+  else
+    let d ← mkDict
+    setObj a (.inst { i with dict := d })
+    pure d
+
+/-- `insert_split_key(keys, name, hash)` (`Objects/dictobject.c:1911-1940`) on the class at `ca`: the
+index of `name` among the shared keys; when absent and `dk_usable > 0`, `name` is appended, which
+resets `dk_version` (`:1929`; the machine gives the fresh number at once, `ClassObj.keysVersion`) and
+takes one from `dk_usable`; otherwise `none` (`DKIX_EMPTY`). -/
+def insertSplitKey (ca : Addr) (c : ClassObj) (name : String) : RM (Option Nat) := do
+  match sharedIndex c.sharedKeys name with
+  | some ix => pure (some ix)
+  | none =>
+    if c.keysUsable > 0 then
+      let kv ← freshVersion
+      setObj ca (.cls { c with sharedKeys := c.sharedKeys.push name, keysVersion := kv,
+                               keysUsable := c.keysUsable - 1 })
+      pure (some c.sharedKeys.size)
+    else pure none
+
+/-- `_PyObject_StoreInstanceAttribute(obj, name, value)` (`Objects/dictobject.c:7507-7555`, GIL build)
+and `store_instance_attr_lock_held` (`:7393-7489`) for an instance at `a` of the inline-values class
+at `ca`, `v = .null` deleting. With invalid values the store goes to the dict
+(`PyObject_GenericGetDict` making one if needed, `:7511-7522`). Otherwise `insert_split_key`; a key
+it cannot place makes a dict of the values with the new item in it, published as the managed dict
+(`:7430-7451`); for a deletion that `_PyDict_SetItem_LockHeld` raises `KeyError`, the dict is
+dropped, and `_PyObject_GenericSetAttrWithDict` turns it into `AttributeError`
+(`Objects/object.c:2104-2110`). A placed key: deleting an empty slot is `AttributeError`
+(`:7453-7460`); else the slot is written and the insertion order updated (`:7469-7487`). -/
+def storeInstanceAttr (o : Val) (a ca : Addr) (c : ClassObj) (i : InstObj) (name : String)
+    (v : Val) : RM Unit := do
+  if !i.valid then
+    let d ← materializeDict a c i
+    if v == .null then
+      if !(← dictPopStr d name) then noAttr o name
+    else dictSetStr d name v
+    return
+  match ← insertSplitKey ca c name with
+  | none =>
+    if v == .null then noAttr o name
+    let d ← dictFromValues c.sharedKeys i
+    dictSetStr d name v
+    setObj a (.inst { i with dict := d, valid := false, values := #[], order := #[] })
+  | some ix =>
+    let old := valueAt i.values ix
+    if old == .null && v == .null then noAttr o name
+    let order := if old == .null then i.order.push ix
+      else if v == .null then i.order.erase ix else i.order
+    setObj a (.inst { i with values := setValueAt i.values ix v, order := order })
+
+/-- The instance step of `_PyObject_GenericGetAttrWithDict` (`Objects/object.c:1935-1979`) for an
+instance at `a`: an inline-values class asks `_PyObject_TryGetInstanceAttribute`, and a `NULL` there
+falls through to the class attribute without a dict lookup; when the values are not valid the
+managed dict is materialized and searched; any other class searches its dict, if any. -/
+def instAttr (a : Addr) (i : InstObj) (name : String) : RM (Option Val) := do
+  if let some (_, c) ← classRec i.cls then
+    if c.inlineValues then
+      match tryGetInstanceAttr c i name with
+      | some v => return (if v == .null then none else some v)
+      | none =>
+        let d ← materializeDict a c i
+        return ← dictGetStr d name
+  if i.dict != .null then dictGetStr i.dict name else pure none
+
+/-- The same step in `_PyObject_GetMethodStackRef` (`Objects/object.c:1805-1838`): valid inline values
+answer alone; otherwise the managed dict, if any, is searched, and none is made. -/
+def instAttrNoDict (i : InstObj) (name : String) : RM (Option Val) := do
+  if let some (_, c) ← classRec i.cls then
+    if c.inlineValues then
+      if let some v := tryGetInstanceAttr c i name then
+        return (if v == .null then none else some v)
+  if i.dict != .null then dictGetStr i.dict name else pure none
+
 /-- `PyObject_GenericGetAttr`. -/
 def genericGetAttr (o : Val) (name : String) : RM Val := do
   let tp ← typeOf o
@@ -358,8 +481,7 @@ def genericGetAttr (o : Val) (name : String) : RM Val := do
             let v := i.slots.getD idx .null
             if v == .null then noAttr o name
             return v
-      if i.dict != .null then
-        if let some v ← dictGetStr i.dict name then return v
+      if let some v ← instAttr a i name then return v
   | _ => pure ()
   match descr with
   | some d => descrBind om ctx d o tp
@@ -435,7 +557,11 @@ def getAttrImpl (o : Val) (name : String) : RM Val := do
       | some v => return v
       | none => raiseS "AttributeError" s!"module has no attribute '{name}'"
     | .inst i =>
-      if name == "__dict__" && i.dict != .null then return i.dict
+      if name == "__dict__" then
+        if i.dict != .null then return i.dict
+        -- `PyObject_GenericGetDict` (`Objects/dictobject.c:8057-8074`) on an inline-values class
+        if let some (_, c) ← classRec i.cls then
+          if c.inlineValues then return ← materializeDict a c i
       if let some v ← excAttr o name then return v
       -- `interpolation_members` (`Objects/interpolationobject.c:120-126`) and `template_members`
       -- (`Objects/templateobject.c:335-339`): read-only members
@@ -567,8 +693,7 @@ def getMethodImpl (o : Val) (name : String) : RM (Val × Val) := do
     if methLike then
       if let .ref a := o then
         if let .inst i ← getObj a then
-          if i.dict != .null then
-            if let some v ← dictGetStr i.dict name then return (v, .null)
+          if let some v ← instAttrNoDict i name then return (v, .null)
       return (d, o)
     else return (← om.getAttr ctx o name, .null)
   | none => return (← om.getAttr ctx o name, .null)
@@ -596,8 +721,7 @@ def setAttrImpl (o : Val) (name : String) (v : Val) : RM Unit := do
         if !(← dictPopStr (.ref c.dict) name) then
           raiseS "AttributeError" s!"type object '{c.name}' has no attribute '{name}'"
       else dictSetStr (.ref c.dict) name v
-      let ver ← freshVersion
-      setObj a (.cls { c with version := ver })
+      typeModified a
       return ()
   if let some d ← typeLookup tp name then
     if let .ref a := d then
@@ -610,7 +734,10 @@ def setAttrImpl (o : Val) (name : String) (v : Val) : RM Unit := do
         return ()
       if ← isDataDescr d then
         let m := if isDel then "__delete__" else "__set__"
-        let _ ← callDunder om ctx d m (if isDel then [o] else [o, v])
+        -- `slot_tp_descr_set` (`Objects/typeobject.c`): a missing `__delete__`/`__set__` is the
+        -- `AttributeError` of the method lookup, its message the method name
+        if (← callDunder om ctx d m (if isDel then [o] else [o, v])).isNone then
+          raiseVal (← newExc (.cls "AttributeError") [.str m])
         return ()
   match o with
   | .ref a =>
@@ -625,9 +752,14 @@ def setAttrImpl (o : Val) (name : String) (v : Val) : RM Unit := do
           setObj a (.inst { i with slots := i.slots.setIfInBounds idx v })
           return ()
         if !c.hasDict then
-          if isDel then noAttr o name
+          -- `_PyObject_GenericSetAttrWithDict` with no dict pointer (`Objects/object.c:2070-2091`): a
+          -- class attribute without `__set__` makes the name read-only
+          if (← typeLookup tp name).isSome then
+            raiseS "AttributeError" s!"'{c.name}' object attribute '{name}' is read-only"
           raiseS "AttributeError"
             s!"'{c.name}' object has no attribute '{name}' and no __dict__ for setting new attributes"
+      if let some (ca, c) ← classRec i.cls then
+        if c.inlineValues then return ← storeInstanceAttr o a ca c i name v
       let d ← instDict a i
       if isDel then
         if !(← dictPopStr d name) then noAttr o name
