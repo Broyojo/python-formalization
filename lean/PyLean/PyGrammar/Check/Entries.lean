@@ -5,6 +5,8 @@ import PyLean.PyGrammar.Check.NullSites
 import PyLean.PyGrammar.Check.TableCovers
 import PyLean.PyGrammar.Check.Targets
 import PyLean.PyGrammar.Check.Constant
+import PyLean.PyGrammar.Check.CfWarn
+import PyLean.PyGrammar.Check.FormatTwin
 
 /-! Registry entries for the `Check` part of `PyGrammar`. -/
 
@@ -231,6 +233,68 @@ def entries : List Entry := [
     status := .proven
     prop := ``FoldKeepsDocstring
     thm := some ``foldKeepsDocstring_proven },
+  { id := "pygrammar-check-cf-warnings"
+    pyFile := "Python/ast_preprocess.c"
+    pyFns := Rows.check_cf_warnings
+    statement := "For every tree, optimize level, future flag, syntax-check mode, warning switch and " ++
+      "warnings machinery, _PyAST_Preprocess emits exactly the PEP 765 warnings of the walk spec " ++
+      "wMod retImpl, in walk order, with message \"'<kw>' in a 'finally' block\" and the statement's " ++
+      "lineno, col_offset+1, end_lineno, end_col_offset+1; the first warning the machinery raises " ++
+      "stops it (a SyntaxWarning as a SyntaxError at the same place, anything else as itself)."
+    source := "PEP 765; Python/ast_preprocess.c:36-107, 974-996 against the walk"
+    status := .proven
+    prop := ``CfWarningsImpl
+    thm := some ``cfWarningsImpl_proven
+    notes := "Unfolds get_cf_finally_top, push/pop_cf_context (the array, slot 0 unused), " ++
+      "control_flow_in_finally_warning, before_return, before_loop_exit and _PyAST_Preprocess. " ++
+      "Wrong functions that fail it: before_return testing in_loop instead of in_funcdef; " ++
+      "before_loop_exit testing in_funcdef; top read at slot used-1; a warning that does not stop at a " ++
+      "raising filter; col_offset without +1. Difftest check.cfwarn compares warnings and the " ++
+      "SyntaxError of filter 'error' with compile() on 3.15.2." },
+  { id := "pygrammar-check-cf-warnings-pep"
+    pyFile := "Python/ast_preprocess.c"
+    pyFns := Rows.check_cf_warnings_pep
+    statement := "_PyAST_Preprocess warns for a return exactly when the nearest enclosing context " ++
+      "that is not a loop is a finally block (PEP 765's reading)."
+    source := "PEP 765: return, break or continue that would exit a finally block"
+    status := .refuted
+    prop := ``CfWarningsPep
+    thm := some ``cfWarningsPep_refuted'
+    bug := some "pygrammar-check-pep765-return-in-loop"
+    notes := "A return in a for loop inside a finally block gets no warning: the loop's context " ++
+      "hides the finally one from before_return. Duplicate of python/cpython#162575." },
+  { id := "pygrammar-check-format-fold-twin"
+    pyFile := "Python/ast_preprocess.c"
+    pyFns := Rows.check_format_fold_twin
+    statement := "When fold_binop turns 'fmt' % (items) into a JoinedStr, that f-string, with each " ++
+      "item an int, bool, float, str or None evaluated without side effects, gives what " ++
+      "PyUnicode_Format gives (same text or same exception), unless % runs out of writer memory; " ++
+      "every format of %-free literals and %s/%r/%a with as many unstarred items is folded; a starred " ++
+      "item anywhere keeps the BinOp."
+    source := "twin: the fold (Python/ast_preprocess.c:157-393) against Objects/unicode_format.c " ++
+      "and the f-string opcodes (Python/bytecodes.c:5873-5904)"
+    status := .proven
+    prop := ``FormatFoldTwin
+    thm := some ``formatFoldTwin_proven
+    notes := "Parts: parse_agree (simple_format_arg_parse reads as unicode_format_arg_parse), " ++
+      "lit_run (parse_literal's text is what the run-time loop writes up to a lone %), parse_spec " ++
+      "and output_pad/internal_pad (the spec parse_format writes pads and cuts as %). Wrong functions " ++
+      "that fail it: a fold that never folds or always folds (Folds, Starred); has_starred testing " ++
+      "only the first item; parse_literal without the %% replacement or stopping at %%; width " ++
+      "spec without '>' (left-aligns); '>' kept with '-'; precision dropped; three digits accepted. " ++
+      "Set aside, with records: evaluation order (pygrammar-check-format-fold-eval-order) and str " ++
+      "subclasses with __format__ (pygrammar-check-format-fold-str-subclass)." },
+  { id := "pygrammar-check-stmt-seq-remove"
+    pyFile := "Python/ast_preprocess.c"
+    pyFns := Rows.check_stmt_seq_remove
+    statement := "stmt_seq_remove_item removes exactly the statement at idx, keeping the rest in " ++
+      "order, and fails for an index past the end."
+    source := "invariant of the shifting loop, Python/ast_preprocess.c:427-439"
+    status := .proven
+    prop := ``StmtSeqRemove
+    thm := some ``stmtSeqRemove_proven
+    notes := "Wrong functions that fail it: dropping the last statement; shifting from idx+1 " ++
+      "(removes the next one); succeeding with the list unchanged past the end." },
   { id := "pygrammar-check-validate-name"
     pyFile := "Python/ast.c"
     pyFns := Rows.check_validate_name

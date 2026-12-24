@@ -499,6 +499,16 @@ AWAITING = {
     "pygrammar-peg-def-decorators": {"Parser__action_helpers.c": ["_PyPegen_function_def_decorators", "_PyPegen_class_def_decorators"]},
     "pygrammar-peg-starred-partition": {"Parser__action_helpers.c": ["_PyPegen_keyword_or_starred", "_seq_number_of_starred_exprs", "_PyPegen_seq_extract_starred_exprs", "_PyPegen_seq_delete_starred_exprs"]},
     "pygrammar-peg-make-module": {"Parser__action_helpers.c": ["_PyPegen_make_module"]},
+    "pygrammar-check-cf-warnings": {"Python__ast_preprocess.c": [
+        "get_cf_finally_top", "push_cf_context", "pop_cf_context",
+        "control_flow_in_finally_warning", "before_return", "before_loop_exit", "_PyAST_Preprocess"]},
+    "pygrammar-check-cf-warnings-pep": {"Python__ast_preprocess.c": [
+        "get_cf_finally_top", "push_cf_context", "control_flow_in_finally_warning", "before_return",
+        "_PyAST_Preprocess"]},
+    "pygrammar-check-format-fold-twin": {"Python__ast_preprocess.c": [
+        "fold_binop", "has_starred", "parse_literal", "simple_format_arg_parse", "parse_format",
+        "optimize_format"]},
+    "pygrammar-check-stmt-seq-remove": {"Python__ast_preprocess.c": ["stmt_seq_remove_item"]},
 }
 
 AWAITED = {}

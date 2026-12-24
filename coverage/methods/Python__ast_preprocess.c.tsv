@@ -1,18 +1,18 @@
 file	line	endline	name	signature	status	entry	note
-Python/ast_preprocess.c	37	41	get_cf_finally_top	get_cf_finally_top(_PyASTPreprocessState *state)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
-Python/ast_preprocess.c	44	57	push_cf_context	push_cf_context(_PyASTPreprocessState *state, stmt_ty node, bool finally, bool funcdef, bool loop)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
-Python/ast_preprocess.c	60	64	pop_cf_context	pop_cf_context(_PyASTPreprocessState *state)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
-Python/ast_preprocess.c	67	79	control_flow_in_finally_warning	control_flow_in_finally_warning(const char *kw, stmt_ty n, _PyASTPreprocessState *state)	todo		changed-in-3.15: withdrawn: the model and difftest exist, but no theorem yet depends on this body
-Python/ast_preprocess.c	82	93	before_return	before_return(_PyASTPreprocessState *state, stmt_ty node_)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
-Python/ast_preprocess.c	96	107	before_loop_exit	before_loop_exit(_PyASTPreprocessState *state, stmt_ty node_, const char *kw)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
+Python/ast_preprocess.c	37	41	get_cf_finally_top	get_cf_finally_top(_PyASTPreprocessState *state)	todo		awaiting re-review: pygrammar-check-cf-warnings,pygrammar-check-cf-warnings-pep
+Python/ast_preprocess.c	44	57	push_cf_context	push_cf_context(_PyASTPreprocessState *state, stmt_ty node, bool finally, bool funcdef, bool loop)	todo		awaiting re-review: pygrammar-check-cf-warnings,pygrammar-check-cf-warnings-pep
+Python/ast_preprocess.c	60	64	pop_cf_context	pop_cf_context(_PyASTPreprocessState *state)	todo		awaiting re-review: pygrammar-check-cf-warnings
+Python/ast_preprocess.c	67	79	control_flow_in_finally_warning	control_flow_in_finally_warning(const char *kw, stmt_ty n, _PyASTPreprocessState *state)	todo		awaiting re-review: pygrammar-check-cf-warnings,pygrammar-check-cf-warnings-pep
+Python/ast_preprocess.c	82	93	before_return	before_return(_PyASTPreprocessState *state, stmt_ty node_)	todo		awaiting re-review: pygrammar-check-cf-warnings,pygrammar-check-cf-warnings-pep
+Python/ast_preprocess.c	96	107	before_loop_exit	before_loop_exit(_PyASTPreprocessState *state, stmt_ty node_, const char *kw)	todo		awaiting re-review: pygrammar-check-cf-warnings
 Python/ast_preprocess.c	134	153	make_const	make_const(expr_ty node, PyObject *val, PyArena *arena)	modelled	pygrammar-check-fold-value	
-Python/ast_preprocess.c	158	168	has_starred	has_starred(asdl_expr_seq *elts)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
-Python/ast_preprocess.c	171	211	parse_literal	parse_literal(PyObject *fmt, Py_ssize_t *ppos, PyArena *arena)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
-Python/ast_preprocess.c	216	228	simple_format_arg_parse	simple_format_arg_parse(PyObject *fmt, Py_ssize_t *ppos, int *spec, int *flags, int *width, int *prec)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
+Python/ast_preprocess.c	158	168	has_starred	has_starred(asdl_expr_seq *elts)	todo		awaiting re-review: pygrammar-check-format-fold-twin
+Python/ast_preprocess.c	171	211	parse_literal	parse_literal(PyObject *fmt, Py_ssize_t *ppos, PyArena *arena)	todo		awaiting re-review: pygrammar-check-format-fold-twin
+Python/ast_preprocess.c	216	228	simple_format_arg_parse	simple_format_arg_parse(PyObject *fmt, Py_ssize_t *ppos, int *spec, int *flags, int *width, int *prec)	todo		awaiting re-review: pygrammar-check-format-fold-twin
 Python/ast_preprocess.c	276	316	parse_format	parse_format(PyObject *fmt, Py_ssize_t *ppos, expr_ty arg, PyArena *arena)	modelled	pygrammar-check-format-args	
 Python/ast_preprocess.c	319	368	optimize_format	optimize_format(expr_ty node, PyObject *fmt, asdl_expr_seq *elts, PyArena *arena)	modelled	pygrammar-check-format-args	
-Python/ast_preprocess.c	371	393	fold_binop	fold_binop(expr_ty node, PyArena *arena, _PyASTPreprocessState *state)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
-Python/ast_preprocess.c	428	439	stmt_seq_remove_item	stmt_seq_remove_item(asdl_stmt_seq *stmts, Py_ssize_t idx)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
+Python/ast_preprocess.c	371	393	fold_binop	fold_binop(expr_ty node, PyArena *arena, _PyASTPreprocessState *state)	todo		awaiting re-review: pygrammar-check-format-fold-twin
+Python/ast_preprocess.c	428	439	stmt_seq_remove_item	stmt_seq_remove_item(asdl_stmt_seq *stmts, Py_ssize_t idx)	todo		awaiting re-review: pygrammar-check-stmt-seq-remove
 Python/ast_preprocess.c	442	464	remove_docstring	remove_docstring(asdl_stmt_seq *stmts, Py_ssize_t idx, PyArena *ctx_)	modelled	pygrammar-check-docstring-body	
 Python/ast_preprocess.c	467	494	astfold_body	astfold_body(asdl_stmt_seq *stmts, PyArena *ctx_, _PyASTPreprocessState *state)	modelled	pygrammar-check-fold-docstring	
 Python/ast_preprocess.c	497	516	astfold_mod	astfold_mod(mod_ty node_, PyArena *ctx_, _PyASTPreprocessState *state)	modelled	pygrammar-check-fold-reaches-walked	
@@ -28,4 +28,4 @@ Python/ast_preprocess.c	861	899	fold_const_match_patterns	fold_const_match_patte
 Python/ast_preprocess.c	902	941	astfold_pattern	astfold_pattern(pattern_ty node_, PyArena *ctx_, _PyASTPreprocessState *state)	modelled	pygrammar-check-fold-reaches	
 Python/ast_preprocess.c	944	950	astfold_match_case	astfold_match_case(match_case_ty node_, PyArena *ctx_, _PyASTPreprocessState *state)	modelled	pygrammar-check-fold-reaches-walked	
 Python/ast_preprocess.c	953	968	astfold_type_param	astfold_type_param(type_param_ty node_, PyArena *ctx_, _PyASTPreprocessState *state)	modelled	pygrammar-check-fold-reaches-walked	
-Python/ast_preprocess.c	975	996	_PyAST_Preprocess	_PyAST_Preprocess(mod_ty mod, PyArena *arena, PyObject *filename, int optimize, int ff_features, int syntax_check_only, int enable_warnings, PyObject *module)	todo		changed-in-3.15: withdrawn: the model and difftest exist, but no theorem yet depends on this body
+Python/ast_preprocess.c	975	996	_PyAST_Preprocess	_PyAST_Preprocess(mod_ty mod, PyArena *arena, PyObject *filename, int optimize, int ff_features, int syntax_check_only, int enable_warnings, PyObject *module)	todo		awaiting re-review: pygrammar-check-cf-warnings,pygrammar-check-cf-warnings-pep

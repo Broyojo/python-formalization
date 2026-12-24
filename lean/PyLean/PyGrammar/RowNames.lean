@@ -8,6 +8,13 @@ def ast_docstring_twins : List String := [
 def ast_pad_whitespace : List String := [
   "_pad_whitespace"]
 
+def check_cf_warnings : List String := [
+  "get_cf_finally_top", "push_cf_context", "pop_cf_context", "control_flow_in_finally_warning", "before_return", "before_loop_exit",
+  "_PyAST_Preprocess"]
+
+def check_cf_warnings_pep : List String := [
+  "get_cf_finally_top", "push_cf_context", "control_flow_in_finally_warning", "before_return", "_PyAST_Preprocess"]
+
 def check_docstring_body : List String := [
   "remove_docstring"]
 
@@ -29,6 +36,9 @@ def check_fold_value : List String := [
 
 def check_format_args : List String := [
   "parse_format", "optimize_format"]
+
+def check_format_fold_twin : List String := [
+  "has_starred", "parse_literal", "simple_format_arg_parse", "fold_binop"]
 
 def check_invalid_target_first : List String := [
   "_PyPegen_get_invalid_target"]
@@ -60,6 +70,9 @@ def check_set_context_last : List String := [
 
 def check_set_context_restores : List String := [
   ]
+
+def check_stmt_seq_remove : List String := [
+  "stmt_seq_remove_item"]
 
 def check_syntax_only_identity : List String := [
   ]

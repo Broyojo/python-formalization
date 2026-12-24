@@ -1,0 +1,65 @@
+id: pygrammar-check-format-fold-eval-order
+title: "The '%'-format fold changes evaluation order: '%s%s' % (x, f()) converts x before f() runs"
+priority: P4
+kind: wrong-result
+module: pygrammar
+files: [Python/ast_preprocess.c, Python/codegen.c]
+functions: ["fold_binop", "optimize_format", "parse_format"]
+summary: |
+  fold_binop rewrites `'<literal>' % (a, b, ...)` with only %s, %r and %a conversions into an
+  f-string (optimize_format, Python/ast_preprocess.c:319-368). `fmt % (a, b)` evaluates every tuple
+  item, then formats them (PyUnicode_Format). The f-string the fold writes evaluates and converts
+  each item in turn (codegen_formatted_value, Python/codegen.c:4297-4327: the value, then
+  CONVERT_VALUE, then FORMAT_SIMPLE / FORMAT_WITH_SPEC, before the next value). So `str()` of an
+  earlier item runs before a later item is evaluated. When evaluating a later item changes an
+  earlier one, the result differs: with x = [], `'%s%s' % (x, x.append(1))` gives '[]None', while
+  the same format in a variable gives '[1]None'. The order of side effects of __str__/__repr__
+  against later item expressions changes the same way, and so does which exception wins when an
+  item expression raises after an earlier conversion would have raised.
+likelihood: |
+  Low: it needs a %-format with a literal format string whose later tuple item mutates an earlier
+  item (or whose earlier item's __str__ has a side effect a later item observes). Such code is
+  rare, but the result is silently different from what the language reference says `%` does, and
+  it depends on whether the format is a literal.
+maybe_intended: |
+  Possibly accepted: bpo-28307 (python/cpython#72494), which proposed the optimization, discussed
+  evaluating the items into temporaries first; the merged code does not. Maintainers may judge the
+  difference too small to keep the optimization from applying.
+reproducer: |
+  x = []
+  folded = '%s%s' % (x, x.append(1))
+  fmt = '%s%s'
+  y = []
+  runtime = fmt % (y, y.append(1))
+  print(repr(folded), repr(runtime))
+  if folded != runtime:
+      print('REPRODUCED pygrammar-check-format-fold-eval-order')
+expected: |
+  '[1]None' for both: the tuple is built before formatting.
+observed: |
+  '[]None' '[1]None': the literal format is folded into f'{x!s}{x.append(1)!s}'.
+tested: "REPRODUCED on python3 3.15.2, on main (3.16.0a2+dev) and on python3.14 (3.14.4), checked 2026-12-24"
+promised_by: |
+  The language reference, Expressions, evaluation order: "Python evaluates expressions from left
+  to right"; the operands of `%` (the tuple display) are evaluated before the operator is applied.
+  printf-style formatting (Doc/library/stdtypes.rst) formats the values of the tuple.
+cause: |
+  Python/ast_preprocess.c:371-393 (fold_binop) calls optimize_format for a str constant % a tuple
+  without starred items; optimize_format (:319-368) and parse_format (:276-316) build
+  FormattedValue(arg, conversion, spec) nodes over the item expressions themselves, so the tuple
+  is never built and each item is evaluated next to its conversion.
+possible_fix: |
+  Apply the fold only when every item is a name, constant or other expression without side
+  effects that a conversion could observe (or when the items are constants), or evaluate the items
+  into temporaries first as bpo-28307 suggested.
+lean: |
+  FormatFoldAgrees (lean/PyLean/PyGrammar/Check/FormatTwin.lean, entry
+  pygrammar-check-format-fold-twin) states the fold agrees with str.__mod__ when each item stands
+  for its value (evaluation without side effects); this record is the case it sets aside.
+duplicates:
+  issues: ["python/cpython#72494 (bpo-28307, the optimization; open, mentions temporaries)"]
+  queries: ["28307", "percent format f-string optimization evaluation order",
+            "% formatting optimized f-string __str__ order", "printf-style formatting constant folding side effects",
+            "C-style formatting f-string order", "optimize_format", "JoinedStr formatting tuple order",
+            "ast_preprocess format"]
+  bugforge: "no match in vendor/bugforge-results/README.md (grep percent, JoinedStr, optimize_format)"

@@ -1,0 +1,65 @@
+id: pygrammar-check-format-fold-str-subclass
+title: "The '%'-format fold calls __format__ of a str subclass returned by __str__/__repr__; '%s' % x does not"
+priority: P4
+kind: wrong-result
+module: pygrammar
+files: [Python/ast_preprocess.c, Python/bytecodes.c, Objects/unicode_format.c]
+functions: ["fold_binop", "optimize_format", "parse_format"]
+summary: |
+  `'%s' % (x,)` with a literal format is folded into f'{x!s}' (optimize_format,
+  Python/ast_preprocess.c:319-368). `%s` writes the characters of str(x)
+  (Objects/unicode_format.c, unicode_format_arg_format and unicode_format_arg_output), and str(x)
+  may be an instance of a str subclass when __str__ returns one (PyObject_Str accepts any str
+  instance). The f-string then runs FORMAT_SIMPLE, which leaves only an exact str alone and calls
+  PyObject_Format, so the subclass's __format__, on anything else (Python/bytecodes.c:5883-5897);
+  with a width or precision it runs FORMAT_WITH_SPEC, PyObject_Format again (:5899-5904). The same
+  holds for %r (__repr__) and %a (PyObject_ASCII returns the repr itself when it is ASCII). So a
+  str subclass with __format__ gives a different result depending on whether the format string is
+  a literal: '%s' % (A(),) is 'FMT' and fmt % (A(),) is 'a' in the reproducer; '%5s' and '%r' and
+  '%a' differ the same way.
+likelihood: |
+  Low: needs a __str__ or __repr__ that returns a str subclass overriding __format__. Such
+  subclasses exist (rich-text and markup string types), and the difference is silent.
+maybe_intended: |
+  Unlikely to be intended; the fold is meant to be invisible. Maintainers may accept it as a
+  corner case.
+reproducer: |
+  class S(str):
+      def __format__(self, spec):
+          return 'FMT'
+  class A:
+      def __str__(self):
+          return S('a')
+  folded = '%s' % (A(),)
+  fmt = '%s'
+  runtime = fmt % (A(),)
+  print(repr(folded), repr(runtime))
+  if folded != runtime:
+      print('REPRODUCED pygrammar-check-format-fold-str-subclass')
+expected: |
+  'a' 'a': %s writes str(x).
+observed: |
+  'FMT' 'a'.
+tested: "REPRODUCED on python3 3.15.2, on main (3.16.0a2+dev) and on python3.14 (3.14.4), checked 2026-12-24"
+promised_by: |
+  printf-style formatting (Doc/library/stdtypes.rst): 's' converts "any Python object using str()";
+  the fold is an optimization and should not change the result.
+cause: |
+  Python/ast_preprocess.c:276-316 (parse_format) makes FormattedValue(arg, 's'|'r'|'a', spec)
+  whose evaluation formats the converted value with PyObject_Format unless it is an exact str
+  (Python/bytecodes.c:5883-5904), while %-formatting copies the characters of the converted value.
+possible_fix: |
+  Not easily fixable in the fold itself; a FORMAT_SIMPLE that treats any str instance coming out
+  of CONVERT_VALUE as already formatted would match %s, but changes f'{x!s}' for the same objects.
+  Alternatively restrict the fold to items whose conversion is known to give an exact str.
+lean: |
+  FormatFoldAgrees (lean/PyLean/PyGrammar/Check/FormatTwin.lean, entry
+  pygrammar-check-format-fold-twin) is stated for items that are int, bool, float, str or None,
+  whose str/repr/ascii are exact str; the model's FRet.str does not tell a str subclass from str,
+  so this case is the scope limit recorded here.
+duplicates:
+  issues: []
+  queries: ["ast optimizer format JoinedStr str subclass __format__", "str subclass __format__ f-string %s",
+            "optimize_format", "% formatting optimized f-string __str__ order", "FORMAT_SIMPLE str subclass",
+            "printf-style formatting constant folding"]
+  bugforge: "no match in vendor/bugforge-results/README.md (grep percent, JoinedStr, __format__)"

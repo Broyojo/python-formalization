@@ -2110,7 +2110,94 @@ def survives(tree, mode):
     return True
 
 
+CF_SIMPLE = ["pass", "return", "return 1", "break", "continue", "x = 1", "lambda: 0"]
+
+
+def cf_block(rng, depth, ind):
+    """Random statements nesting try/finally, loops, defs and classes, with exits in them."""
+    out = []
+    for _ in range(rng.choice([1, 1, 2, 3])):
+        k = rng.random()
+        pad = " " * ind
+        if depth <= 0 or k < 0.35:
+            out.append(pad + rng.choice(CF_SIMPLE))
+            continue
+        kind = rng.choice(["tryf", "tryf", "tryef", "trye", "for", "forelse", "while", "def", "adef",
+                           "class", "if", "with", "match", "asyncfor"])
+        body = lambda: cf_block(rng, depth - 1, ind + 2)
+        if kind == "tryf":
+            out += [pad + "try:"] + body() + [pad + "finally:"] + body()
+        elif kind == "tryef":
+            out += [pad + "try:"] + body() + [pad + "except E:"] + body() + [pad + "else:"] + body() \
+                + [pad + "finally:"] + body()
+        elif kind == "trye":
+            out += [pad + rng.choice(["try:", "try:"])] + body() + [pad + rng.choice(["except E:", "except* E:"])] \
+                + body()
+        elif kind == "for":
+            out += [pad + "for i in y:"] + body()
+        elif kind == "asyncfor":
+            out += [pad + "async def g():"] + [pad + "  async for i in y:"] + cf_block(rng, depth - 1, ind + 4)
+        elif kind == "forelse":
+            out += [pad + "for i in y:"] + body() + [pad + "else:"] + body()
+        elif kind == "while":
+            out += [pad + "while x:"] + body() + ([pad + "else:"] + body() if rng.random() < 0.3 else [])
+        elif kind == "def":
+            out += [pad + "def f():"] + body()
+        elif kind == "adef":
+            out += [pad + "async def f():"] + body()
+        elif kind == "class":
+            out += [pad + "class C:"] + body()
+        elif kind == "if":
+            out += [pad + "if x:"] + body() + ([pad + "else:"] + body() if rng.random() < 0.5 else [])
+        elif kind == "with":
+            out += [pad + "with a as b:"] + body()
+        else:
+            out += [pad + "match x:", pad + "  case 1:"] + cf_block(rng, depth - 1, ind + 4)
+    return out
+
+
+PCT_LIT = ["", "a", "%%", "a%%b", "\u00e9", " ", "%%%%"]
+PCT_CONV = ["s", "r", "a", "d", "i", "x", "f", "c", "%", "", "(k)s", "*s", "ls", "hs", "z"]
+PCT_FLAGS = ["", "", "-", "+", " ", "#", "0", "-0", "--", "+-#0 "]
+PCT_NUM = ["", "", "1", "5", "9", "10", "12", "99", "100", "123", "0", "05", ".", ".0", ".3", ".12", ".99",
+           ".100", "*"]
+PCT_ITEM = ["x", "1", "-5", "'s'", "None", "1.5", "True", "*y", "(1, 2)", "f()", "[x]"]
+
+
+def pct_case(rng):
+    """A random literal `%`-format applied to a tuple, for the fold of fold_binop."""
+    n = rng.choice([0, 1, 1, 2, 3])
+    fmt = ""
+    for _ in range(n):
+        fmt += rng.choice(PCT_LIT) + "%" + rng.choice(PCT_FLAGS) + rng.choice(PCT_NUM) \
+            + rng.choice(PCT_NUM[:9] if rng.random() < 0.5 else [""]) + rng.choice(PCT_CONV)
+    fmt += rng.choice(PCT_LIT + ["%"] if rng.random() < 0.1 else PCT_LIT)
+    k = n + rng.choice([0, 0, 0, 0, 1, -1])
+    items = [rng.choice(PCT_ITEM) for _ in range(max(k, 0))]
+    tup = "(" + ", ".join(items) + ("," if len(items) == 1 else "") + ")"
+    return repr(fmt) + " % " + tup
+
+
 def gen_case_check(rng):
+    r0 = rng.random()
+    if r0 < 0.2:
+        src = "\n".join(cf_block(rng, rng.choice([1, 2, 3, 4]), 0)) + "\n"
+        try:
+            t = ast.parse(src)
+        except SyntaxError:
+            return None
+        return {"mod": "pygrammar", "fn": "check.cfwarn", "tree": enc(t), "optimize": rng.choice([-1, 0, 1, 2]),
+                "wmode": rng.choice(["always", "error"]), "src": src}
+    if r0 < 0.35:
+        src = pct_case(rng)
+        if rng.random() < 0.3:
+            src = "def f():\n  return " + src + "\n"
+        try:
+            t = ast.parse(src)
+        except SyntaxError:
+            return None
+        return {"mod": "pygrammar", "fn": "check.preprocess", "tree": enc(t), "optimize": rng.choice([-1, 0, 1, 2]),
+                "syntax_only": False, "src": src}
     got = src_case(rng)
     if got is None:
         return None
@@ -2147,7 +2234,23 @@ def gen_case_check(rng):
             "syntax_only": False, "src": s}
 
 
+FINALLY_MSG = "in a 'finally' block"
+
+
 def run_python_check(c):
+    if c["fn"] == "check.cfwarn":
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter(c["wmode"])
+            try:
+                compile(c["src"], "<unknown>", "exec", optimize=c["optimize"])
+            except SyntaxError as e:
+                if c["wmode"] == "error" and FINALLY_MSG in str(e.msg):
+                    return {"exc": "SyntaxError",
+                            "msg": f"{e.msg}|{e.lineno}|{e.offset}|{e.end_lineno}|{e.end_offset}"}
+        if c["wmode"] == "error":
+            return {"ok": "ok"}
+        return {"ok": {"warns": [[str(x.message), x.lineno] for x in w
+                                 if issubclass(x.category, SyntaxWarning) and FINALLY_MSG in str(x.message)]}}
     if c["fn"] == "check.validate":
         try:
             compile(c["_t"], "x", c["_mode"], flags=ast.PyCF_OPTIMIZED_AST)

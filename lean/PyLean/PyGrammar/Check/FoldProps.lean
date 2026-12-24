@@ -242,27 +242,9 @@ theorem Keep.false_of {a b : PState} (x : Keep a b) (h : b.fuelOut = false) : a.
   | true => rw [x.fu ha] at h; exact h
 
 theorem keep_preVisit (c : Ctor) (l : Option Loc) (st : PState) : Keep st (preVisit c l st).2 := by
-  unfold preVisit
-  split
-  · unfold beforeReturn
-    split
-    · split
-      · exact ⟨rfl, rfl, id⟩
-      · exact Keep.refl st
-    · exact Keep.refl st
-  · unfold beforeLoopExit
-    split
-    · split
-      · exact ⟨rfl, rfl, id⟩
-      · exact Keep.refl st
-    · exact Keep.refl st
-  · unfold beforeLoopExit
-    split
-    · split
-      · exact ⟨rfl, rfl, id⟩
-      · exact Keep.refl st
-    · exact Keep.refl st
-  · exact Keep.refl st
+  obtain ⟨w, e, h⟩ := preVisit_shape c l st
+  rw [h]
+  exact ⟨rfl, rfl, id⟩
 
 theorem getD_set_ne (fs : List Ast) (i j : Nat) (v : Ast) (h : j ≠ i) :
     (fs.set i v).getD j .null = fs.getD j .null := by
@@ -342,11 +324,13 @@ theorem formatLoop_clean {sk : Ctor → Nat → Bool} (f : Nat) (fmt : List Nat)
     generalize hp : parseLiteral fmt = pr at h
     obtain ⟨lit, rest⟩ := pr
     simp only at h
-    have hacc : ∀ x, x ∈ (if lit.isEmpty then acc else constAtM1 lit :: acc) → Clean sk x := by
+    have hacc : ∀ x, x ∈ pushLit lit acc → Clean sk x := by
       intro x hx
-      split at hx
-      · exact ha x hx
-      · rcases List.mem_cons.mp hx with h1 | h1
+      unfold pushLit at hx
+      cases lit with
+      | none => exact ha x hx
+      | some lit =>
+        rcases List.mem_cons.mp hx with h1 | h1
         · rw [h1]
           exact clean_constAtM1 sk _
         · exact ha x h1
@@ -632,10 +616,10 @@ theorem walk_succ {fut : Bool} {f : Nat} (hF : SFold fut f) (hL : SList fut f) (
           obtain ⟨a, b⟩ := p2 hf
           exact steps_cons (p1 (k2.false_of hf)) a b
       | push a b c =>
-        obtain ⟨k, p⟩ := hS rest fs { st with cf := (a, b, c) :: st.cf } h1 h2
+        obtain ⟨k, p⟩ := hS rest fs (pushCfContext st a b c) h1 h2
         exact ⟨⟨k.sc, k.fa, fun h => k.fu h⟩, p⟩
       | pop =>
-        obtain ⟨k, p⟩ := hS rest fs { st with cf := st.cf.drop 1 } h1 h2
+        obtain ⟨k, p⟩ := hS rest fs (popCfContext st) h1 h2
         exact ⟨⟨k.sc, k.fa, fun h => k.fu h⟩, p⟩
 
 theorem walk_all (fut : Bool) (f : Nat) : SFold fut f ∧ SList fut f ∧ SBody fut f ∧ SSteps fut f := by

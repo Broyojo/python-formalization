@@ -131,7 +131,9 @@ theorem docstringRemovalKeepsBody_proven : DocstringRemovalKeepsBody := by
   cases rest with
   | nil => simp [removeDocstring]
   | cons x xs =>
-    simp [removeDocstring]
+    unfold removeDocstring
+    rw [stmtSeqRemoveItem_spec]
+    simp
 
 /-- Constant folding of `match` values preserves value: `-c` folds to the constant
 `PyNumber_Negative(c)`, `+c` to `PyNumber_Positive(c)`, and `a + bj`/`a - bj` to
@@ -201,11 +203,11 @@ theorem formatUsesEveryArg_proven : FormatUsesEveryArg := by
     generalize hp : parseLiteral fmt = pr at h
     obtain ⟨lit, rest⟩ := pr
     simp only at h
-    have hacc : ∀ acc' : List Ast, acc' = (if lit.isEmpty then acc else constAtM1 lit :: acc) →
+    have hacc : ∀ acc' : List Ast, acc' = pushLit lit acc →
         (acc'.filter isFormatted).length = (acc.filter isFormatted).length := by
       intro acc' e
       subst e
-      split <;> simp [List.filter, isFormatted, constAtM1]
+      cases lit <;> simp [pushLit, List.filter, isFormatted, constAtM1]
     cases rest with
     | nil =>
       simp only at h
@@ -236,6 +238,15 @@ theorem formatUsesEveryArg_proven : FormatUsesEveryArg := by
           omega
         · simp at h
 
+/-! ### `stmt_seq_remove_item` -/
+
+/-- `stmt_seq_remove_item` (`Python/ast_preprocess.c:427-439`) removes exactly the statement at
+`idx`, keeping the others in order, and refuses an index past the end. -/
+def StmtSeqRemove : Prop :=
+  ∀ (s : List Ast) (i : Nat), stmtSeqRemoveItem s i = if i < s.length then some (s.eraseIdx i) else none
+
+theorem stmtSeqRemove_proven : StmtSeqRemove := stmtSeqRemoveItem_spec
+
 /-! ### The syntax-check pass changes nothing -/
 
 /-- What an identity proof needs of the state: it never leaves syntax-check mode, and the
@@ -262,10 +273,10 @@ theorem set_getD_self (fs : List Ast) (i : Nat) : fs.set i (fs.getD i .null) = f
     | succ i => simpa using ih i
 
 /-- `Quiet` survives the state changes of the walk. -/
-theorem quiet_push (st : PState) (h : Quiet st) (x : Bool × Bool × Bool) :
-    Quiet { st with cf := x :: st.cf } := h
+theorem quiet_push (st : PState) (h : Quiet st) (a b c : Bool) :
+    Quiet (pushCfContext st a b c) := h
 
-theorem quiet_pop (st : PState) (h : Quiet st) : Quiet { st with cf := st.cf.drop 1 } := h
+theorem quiet_pop (st : PState) (h : Quiet st) : Quiet (popCfContext st) := h
 
 /-- The statement proved together for the four mutually recursive functions. -/
 def FoldId (f : Nat) : Prop :=
@@ -282,32 +293,11 @@ def FoldId (f : Nat) : Prop :=
 `PyCF_ONLY_AST`, `astfold_*` leaves every tree as it found it. -/
 def SyntaxOnlyIdentity : Prop := ∀ f, FoldId f
 
-theorem cfWarn_quiet (k : String) (l : Loc) (st : PState) (h : Quiet st) :
-    Quiet (cfWarn k l st).2 := h
-
 theorem preVisit_quiet (c : Ctor) (l : Option Loc) (st : PState) (h : Quiet st) :
     Quiet (preVisit c l st).2 := by
-  unfold preVisit
-  split
-  · unfold beforeReturn
-    split
-    · split
-      · exact cfWarn_quiet _ _ _ h
-      · exact h
-    · exact h
-  · unfold beforeLoopExit
-    split
-    · split
-      · exact cfWarn_quiet _ _ _ h
-      · exact h
-    · exact h
-  · unfold beforeLoopExit
-    split
-    · split
-      · exact cfWarn_quiet _ _ _ h
-      · exact h
-    · exact h
-  · exact h
+  obtain ⟨w, e, he⟩ := preVisit_shape c l st
+  rw [he]
+  exact h
 
 theorem mappingKeys_quiet (st : PState) (h : Quiet st) (f : Nat) (c : Ctor) (fs : List Ast) :
     mappingKeys st f c fs = fs := by
@@ -384,7 +374,7 @@ theorem syntaxOnlyIdentity_proven : SyntaxOnlyIdentity := by
         rw [foldBody]
         dsimp only
         have hs : ((getDocString xs).isSome && decide (st.optimize ≥ 2)) = false := by simp [hn]
-        simp only [hs, Bool.false_eq_true, if_false]
+        simp only [hs, Bool.false_eq_true, ite_false]
         obtain ⟨h1, _⟩ := hL xs st h
         rw [h1]
         cases hd : (getDocString xs).isSome <;> simp
@@ -422,7 +412,7 @@ theorem syntaxOnlyIdentity_proven : SyntaxOnlyIdentity := by
           · obtain ⟨h1, h2⟩ := hF (fs.getD i .null) st h
             rw [h1, set_getD_self]
             exact hS rest fs _ h2
-        | push a b c => exact hS rest fs _ (quiet_push st h _)
+        | push a b c => exact hS rest fs _ (quiet_push st h a b c)
         | pop => exact hS rest fs _ (quiet_pop st h)
 
 end PyLean.PyGrammar.Check

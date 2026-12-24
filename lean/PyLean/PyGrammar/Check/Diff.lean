@@ -42,6 +42,27 @@ def handler : Handler := fun fn j =>
       match astPreprocess t opt only with
       | .ok r => return Json.mkObj [("ok", r.toJ)]
       | .error e => return encFuture e
+  else if fn == "check.cfwarn" then
+    -- `compile(src)`: `compiler_setup` with warnings on; `wmode` is the warnings filter
+    some do
+      let t ← Ast.ofJ (← field j "tree")
+      let opt ← getInt j "optimize"
+      let mode ← getStr j "wmode"
+      let hook : List Warn → Warn → WarnRes :=
+        if mode == "error" then fun _ _ => .syntaxWarning else fun _ _ => .ok
+      match compilerPreprocess t (if opt == -1 then 0 else opt) hook with
+      | .error e => return encFuture e
+      | .ok (r, ws) =>
+        if mode == "error" then
+          match r with
+          | .error (.syntaxError (m, l, o, el, eo)) =>
+            return Json.mkObj [("exc", toJson "SyntaxError"), ("msg", toJson s!"{m}|{l}|{o}|{el}|{eo}")]
+          | .error .modelFuel => throw "model fuel"
+          | .error (.other _) => throw "unexpected exception"
+          | .ok _ => return Json.mkObj [("ok", toJson "ok")]
+        else
+          return Json.mkObj [("ok", Json.mkObj [("warns",
+            Json.arr (ws.map fun w => Json.arr #[toJson w.1, toJson w.2.1]).toArray)])]
   else none
 
 end PyLean.PyGrammar.Check

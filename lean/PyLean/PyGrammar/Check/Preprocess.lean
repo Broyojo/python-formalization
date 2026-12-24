@@ -14,19 +14,67 @@ namespace PyLean.PyGrammar.Check
 
 open PyLean Peg
 
-/-- `_PyASTPreprocessState`. `cf` is the `cf_finally` stack, innermost first, as
-`(in_finally, in_funcdef, in_loop)`. -/
+/-- `ControlFlowInFinallyContext`, `Python/ast_preprocess.c:11-15`. -/
+structure CfCtx where
+  inFinally : Bool := false
+  inFuncdef : Bool := false
+  inLoop : Bool := false
+  deriving Repr, Inhabited, DecidableEq
+
+/-- What `_PyErr_EmitSyntaxWarning` (`Python/errors.c:1980-1997`) is given: the message, `lineno`,
+`col_offset + 1`, `end_lineno`, `end_col_offset + 1`. -/
+abbrev Warn := String × Int × Int × Int × Int
+
+/-- What `PyErr_WarnExplicitObject(PyExc_SyntaxWarning, msg, filename, lineno, module, NULL)`
+does with a warning (`Python/errors.c:1984`): this is the warnings machinery (filters, registry,
+`showwarning`), which the model takes as given. -/
+inductive WarnRes where
+  /-- Returns 0: shown, ignored or recorded. -/
+  | ok
+  /-- Raises `SyntaxWarning` (the `error` action of a filter). -/
+  | syntaxWarning
+  /-- Raises anything else, for instance from a `showwarning` replacement. -/
+  | raises (e : PyExc)
+  deriving Repr, Inhabited, DecidableEq
+
+/-- The exception the preprocessor leaves set when it returns 0 because of a warning. -/
+inductive PreErr where
+  /-- `_PyErr_RaiseSyntaxError(msg, filename, lineno, col_offset, end_lineno, end_col_offset)`,
+  `Python/errors.c:1987-1992`: the `SyntaxWarning` is replaced by a `SyntaxError` at the
+  warning's location. -/
+  | syntaxError (w : Warn)
+  /-- Any other exception propagates as it is (`Python/errors.c:1994`). -/
+  | other (e : PyExc)
+  /-- The model ran out of fuel; never a Python outcome. -/
+  | modelFuel
+  deriving Repr, Inhabited, DecidableEq
+
+/-- `_PyASTPreprocessState`, `Python/ast_preprocess.c:17-27`. `filename` and `module` are passed
+to the warnings machinery only, so they live inside `warnHook`.
+
+`cfArr` is `cf_finally.array`, as a function from the slot number (`_Py_CArray_EnsureCapacity`
+only fails on memory, which is out of scope), and `cfUsed` is `cf_finally_used`.
+
+`warnings` lists every warning handed to `PyErr_WarnExplicitObject`, newest first; `warnHook`
+says what that call does with a warning, given those before it. `err` is the exception left set
+when a `before_*` check returned 0. C then returns 0 at once all the way up
+(`BEFORE_RETURN`, `BEFORE_LOOP_EXIT`, `CALL`, `:120-128`, `:415-426`) and `compiler_setup` throws
+the tree away (`Python/compile.c:143-147`); the model keeps walking the tree but makes no further
+warning call once `err` is set (`preVisit`), so what can be observed, the exception and the warnings
+before it, is the same. -/
 structure PState where
   optimize : Int := 0
   futureAnnotations : Bool := false
   syntaxCheckOnly : Bool := false
   enableWarnings : Bool := false
-  cf : List (Bool × Bool × Bool) := []
-  /-- `(message, lineno, col_offset + 1, end_lineno, end_col_offset + 1)`, newest first. -/
-  warnings : List (String × Int × Int × Int × Int) := []
+  cfArr : Nat → CfCtx := fun _ => default
+  cfUsed : Nat := 0
+  warnings : List Warn := []
+  warnHook : List Warn → Warn → WarnRes := fun _ _ => .ok
+  err : Option PreErr := none
   /-- Set when fuel ran out; never a Python outcome. -/
   fuelOut : Bool := false
-  deriving Repr, Inhabited
+  deriving Inhabited
 
 /-- The folder's monad. -/
 abbrev FM (α : Type) := StateM PState α
@@ -111,35 +159,102 @@ def getDocString : List Ast → Option (List Nat)
   | .node .Expr [.node .Constant (.const (.str s) :: _) _] _ :: _ => some s
   | _ => none
 
-/-- `control_flow_in_finally_warning` -/
-def cfWarn (kw : String) (l : Loc) : FM Unit :=
-  modify fun s => { s with warnings :=
-    (s!"'{kw}' in a 'finally' block", l.lineno, l.colOffset + 1, l.endLineno, l.endColOffset + 1)
-      :: s.warnings }
+/-- `get_cf_finally_top`, `Python/ast_preprocess.c:36-41`: slot `cf_finally_used` of the array. -/
+def getCfFinallyTop (st : PState) : CfCtx := st.cfArr st.cfUsed
 
-/-- `before_return` -/
-def beforeReturn (l : Loc) : FM Unit := fun s =>
-  match s.enableWarnings, s.cf with
-  | true, (fin, func, _) :: _ => if fin && !func then cfWarn "return" l s else ((), s)
-  | _, _ => ((), s)
+/-- `push_cf_context`, `Python/ast_preprocess.c:43-57`: `cf_finally_used` is incremented first,
+then the slot `get_cf_finally_top` now names is written (slot 0 is never written).
+`_Py_CArray_EnsureCapacity` (`:46-48`) fails only on memory, out of scope. -/
+def pushCfContext (st : PState) (finally_ funcdef loop : Bool) : PState :=
+  let used := st.cfUsed + 1
+  let ctx : CfCtx := ⟨finally_, funcdef, loop⟩
+  { st with cfUsed := used, cfArr := fun i => if i = used then ctx else st.cfArr i }
 
-/-- `before_loop_exit` -/
-def beforeLoopExit (l : Loc) (kw : String) : FM Unit := fun s =>
-  match s.enableWarnings, s.cf with
-  | true, (fin, _, loop) :: _ => if fin && !loop then cfWarn kw l s else ((), s)
-  | _, _ => ((), s)
+/-- `pop_cf_context`, `Python/ast_preprocess.c:59-64` (`assert(state->cf_finally_used > 0)`). -/
+def popCfContext (st : PState) : PState := { st with cfUsed := st.cfUsed - 1 }
 
-/-- `parse_literal`, `Python/ast_preprocess.c:171-211`, on the rest of the format: the
-literal text with `%%` collapsed, and what follows. -/
-def parseLiteral : List Nat → List Nat × List Nat
-  | [] => ([], [])
-  | 37 :: 37 :: r =>
-    let (l, rest) := parseLiteral r
-    (37 :: l, rest)
-  | 37 :: r => ([], 37 :: r)
+/-- The message of `control_flow_in_finally_warning`, `"'%s' in a 'finally' block"` (`:69`). -/
+def cfMsg (kw : String) : String := s!"'{kw}' in a 'finally' block"
+
+/-- The warning of `control_flow_in_finally_warning` for a statement at `l` (`:73-75`). -/
+def cfWarnOf (kw : String) (l : Loc) : Warn :=
+  (cfMsg kw, l.lineno, l.colOffset + 1, l.endLineno, l.endColOffset + 1)
+
+/-- `control_flow_in_finally_warning`, `Python/ast_preprocess.c:66-79`, with
+`_PyErr_EmitSyntaxWarning`, `Python/errors.c:1980-1997`: the warning is handed to the warnings
+machinery; if that raises `SyntaxWarning` it becomes a `SyntaxError` at the same location, any
+other exception is kept; either way the result is 0 (`false`). `PyUnicode_FromFormat` (`:69-72`)
+fails only on memory, out of scope. -/
+def controlFlowInFinallyWarning (kw : String) (l : Loc) (st : PState) : PState × Bool :=
+  let w := cfWarnOf kw l
+  let st' := { st with warnings := w :: st.warnings }
+  match st.warnHook st.warnings w with
+  | .ok => (st', true)
+  | .syntaxWarning => ({ st' with err := some (.syntaxError w) }, false)
+  | .raises e => ({ st' with err := some (.other e) }, false)
+
+/-- `before_return`, `Python/ast_preprocess.c:81-93`. -/
+def beforeReturn (l : Loc) (st : PState) : PState × Bool :=
+  if st.enableWarnings && decide (st.cfUsed > 0) then
+    let ctx := getCfFinallyTop st
+    if ctx.inFinally && !ctx.inFuncdef then
+      let r := controlFlowInFinallyWarning "return" l st
+      if !r.2 then (r.1, false) else (r.1, true)
+    else (st, true)
+  else (st, true)
+
+/-- `before_loop_exit`, `Python/ast_preprocess.c:95-107`. -/
+def beforeLoopExit (l : Loc) (kw : String) (st : PState) : PState × Bool :=
+  if st.enableWarnings && decide (st.cfUsed > 0) then
+    let ctx := getCfFinallyTop st
+    if ctx.inFinally && !ctx.inLoop then
+      let r := controlFlowInFinallyWarning kw l st
+      if !r.2 then (r.1, false) else (r.1, true)
+    else (st, true)
+  else (st, true)
+
+/-- `has_starred`, `Python/ast_preprocess.c:157-168`: the loop over the items, returning at the
+first `Starred`. A tuple item is never `NULL` (`validate_exprs`). -/
+def hasStarred : List Ast → Bool
+  | [] => false
+  | e :: es =>
+    match e with
+    | .node .Starred _ _ => true
+    | _ => hasStarred es
+
+/-- The scan loop of `parse_literal`, `Python/ast_preprocess.c:179-191`, from `*ppos`: how many
+characters the literal takes (`pos - start`) and `has_percents`. It stops at a `%` not followed by
+another `%`, a lone `%` at the end included (`pos+1 < size` fails), or at the end. -/
+def literalScan : List Nat → Nat × Bool
+  | [] => (0, false)
   | c :: r =>
-    let (l, rest) := parseLiteral r
-    (c :: l, rest)
+    if c != 37 then
+      let (n, h) := literalScan r
+      (n + 1, h)
+    else
+      match r with
+      | 37 :: r' =>
+        let (n, _) := literalScan r'
+        (n + 2, true)
+      | _ => (0, false)
+
+/-- `PyUnicode_Replace(str, "%%", "%", -1)` (`:199-200`): every `%%`, left to right and
+non-overlapping, becomes `%`. -/
+def replaceDblPercent : List Nat → List Nat
+  | 37 :: 37 :: r => 37 :: replaceDblPercent r
+  | c :: r => c :: replaceDblPercent r
+  | [] => []
+
+/-- `parse_literal`, `Python/ast_preprocess.c:170-211`, on the rest of the format: `none` is the
+`NULL` of `pos == start` (`:193-195`, no exception set), else the substring `start..pos`
+(`:196`) with `%%` replaced when one was seen (`:197-201`); and the format from the new `*ppos`.
+Allocation failures are out of scope. -/
+def parseLiteral (fmt : List Nat) : Option (List Nat) × List Nat :=
+  let (n, hasPercents) := literalScan fmt
+  if n = 0 then (none, fmt)
+  else
+    let str := fmt.take n
+    (some (if hasPercents then replaceDblPercent str else str), fmt.drop n)
 
 /-- Is the next character a digit? -/
 @[inline] def isD (c : Nat) : Bool := 48 ≤ c && c ≤ 57
@@ -166,26 +281,43 @@ def flagsLoop : List Nat → Bool → Option (Bool × Nat × List Nat)
     else if c == 43 || c == 32 || c == 35 || c == 48 then flagsLoop r lj
     else some (lj, c, r)
 
-/-- `simple_format_arg_parse`, `Python/ast_preprocess.c:216-228`. Returns
-`(spec, ljust, width, prec, rest)`, width and prec `-1` when absent. -/
-def simpleFormatArgParse (s : List Nat) : Option (Nat × Bool × Int × Int × List Nat) := do
-  let (lj, ch, rest) ← flagsLoop s false
-  let (width, ch, rest) ←
-    if isD ch then do
-      let (v, c, r) ← digitsLoop ch rest 0 0 5
-      pure ((v : Int), c, r)
-    else pure ((-1 : Int), ch, rest)
-  let (prec, ch, rest) ←
-    if ch == 46 then do
-      match rest with
-      | [] => none
-      | c :: r =>
-        if isD c then do
-          let (v, c', r') ← digitsLoop c r 0 0 5
-          pure ((v : Int), c', r')
-        else pure ((0 : Int), c, r)
-    else pure ((-1 : Int), ch, rest)
-  some (ch, lj, width, prec, rest)
+/-- The width block of `simple_format_arg_parse`, `Python/ast_preprocess.c:242-252`: digits read
+into `*width` (left at the caller's `-1` otherwise), then the character after them. -/
+def widthPart (ch : Nat) (rest : List Nat) : Option (Int × Nat × List Nat) :=
+  if isD ch then
+    match digitsLoop ch rest 0 0 5 with
+    | some (v, c, r) => some ((v : Int), c, r)
+    | none => none
+  else some (-1, ch, rest)
+
+/-- The precision block, `Python/ast_preprocess.c:254-267`: after a `.` the next character
+(`NEXTC`, which fails at the end), `*prec = 0`, then digits; without `.` the caller's `-1`. -/
+def precPart (ch : Nat) (rest : List Nat) : Option (Int × Nat × List Nat) :=
+  if ch == 46 then
+    match rest with
+    | [] => none
+    | c :: r =>
+      if isD c then
+        match digitsLoop c r 0 0 5 with
+        | some (v, c', r') => some ((v : Int), c', r')
+        | none => none
+      else some (0, c, r)
+  else some (-1, ch, rest)
+
+/-- `simple_format_arg_parse`, `Python/ast_preprocess.c:215-273`: the flags (`:230-241`), the
+width, the precision, and `*spec` (`:268-270`). Returns `(spec, ljust, width, prec, rest)`, width
+and prec `-1` when absent; `none` is the 0 of a `NEXTC` past the end or of a third digit. Of the
+flags only `F_LJUST` is read later. -/
+def simpleFormatArgParse (s : List Nat) : Option (Nat × Bool × Int × Int × List Nat) :=
+  match flagsLoop s false with
+  | none => none
+  | some (lj, ch, rest) =>
+    match widthPart ch rest with
+    | none => none
+    | some (width, ch, rest) =>
+      match precPart ch rest with
+      | none => none
+      | some (prec, ch, rest) => some (ch, lj, width, prec, rest)
 
 /-- A `Constant` the preprocessor synthesizes, at location `-1`. -/
 def constAtM1 (s : List Nat) : Ast :=
@@ -205,13 +337,19 @@ def parseFormat (s : List Nat) (arg : Ast) : Option (Ast × List Nat) := do
     some (.node .FormattedValue [arg, .int spec, fs] (some l), rest)
   else none
 
+/-- `if (lit) asdl_seq_SET(seq, seq->size++, lit);` (`Python/ast_preprocess.c:331-333`). -/
+def pushLit (lit : Option (List Nat)) (acc : List Ast) : List Ast :=
+  match lit with
+  | some l => constAtM1 l :: acc
+  | none => acc
+
 /-- The loop of `optimize_format`, `Python/ast_preprocess.c:319-368`: `none` leaves the
 node as it is. -/
 def formatLoop : Nat → List Nat → List Ast → List Ast → Option (List Ast)
   | 0, _, _, _ => none
   | f + 1, fmt, elts, acc =>
     let (lit, rest) := parseLiteral fmt
-    let acc := if lit.isEmpty then acc else constAtM1 lit :: acc
+    let acc := pushLit lit acc
     match rest with
     | [] => if elts.isEmpty then some acc.reverse else none
     | _ :: after =>
@@ -222,16 +360,18 @@ def formatLoop : Nat → List Nat → List Ast → List Ast → Option (List Ast
         | some (x, r) => formatLoop f r es (x :: acc)
         | none => none
 
-/-- `fold_binop`, `Python/ast_preprocess.c:371-393`. -/
+/-- `fold_binop`, `Python/ast_preprocess.c:370-393`: in syntax-check mode nothing (`:373-375`);
+otherwise, for a `Constant` left operand (`:379-381`), `Mod`, a `Tuple` right operand, a `str`
+constant (the validator admits exact `str` only, so `PyUnicode_Check` is a match on `.str`) and
+no starred item (`:384-390`), `optimize_format`; when that leaves the node, or anything else, the
+node stays. The checks of `:379` and `:384-387` read fields only, so their order is not
+observable; they are one pattern here. -/
 def foldBinop (st : PState) (node : Ast) : Ast :=
   if st.syntaxCheckOnly then node else
   match node with
   | .node .BinOp [.node .Constant (.const (.str fmt) :: _) _, .node .Mod _ _,
       .node .Tuple (.seq elts :: _) _] l =>
-    let starred := elts.any fun e => match e with
-      | .node .Starred _ _ => true
-      | _ => false
-    if starred then node else
+    if hasStarred elts then node else
     match formatLoop (fmt.length + 2) fmt elts [] with
     | some seq => .node .JoinedStr [.seq seq] l
     | none => node
@@ -322,12 +462,73 @@ def foldMatchValue (st : PState) : Nat → Ast → Ast
       | _, _ => e
     | _ => e
 
-/-- `remove_docstring`, `Python/ast_preprocess.c:442-464`, at index 0. -/
-def removeDocstring : List Ast → List Ast
+/-- The shifting loop of `stmt_seq_remove_item`, `Python/ast_preprocess.c:433-436`: for `i` from
+`idx` while `i < len - 1`, item `i` takes item `i + 1`. The fuel is the length. -/
+def shiftDown : Nat → Nat → List Ast → List Ast
+  | 0, _, s => s
+  | f + 1, i, s => if i + 1 < s.length then shiftDown f (i + 1) (s.set i (s.getD (i + 1) .null)) else s
+
+/-- `stmt_seq_remove_item`, `Python/ast_preprocess.c:427-439`: `none` is the 0 returned for an index
+past the end (`:430-432`, no exception set); otherwise the loop, then `size--` (`:437`). -/
+def stmtSeqRemoveItem (stmts : List Ast) (idx : Nat) : Option (List Ast) :=
+  if idx ≥ stmts.length then none
+  else some (shiftDown stmts.length idx stmts).dropLast
+
+theorem eraseIdx_set_succ : ∀ (s : List Ast) (i : Nat), i + 1 < s.length →
+    (s.set i (s.getD (i + 1) .null)).eraseIdx (i + 1) = s.eraseIdx i
+  | [], _, h => by simp at h
+  | [_], _, h => by simp at h
+  | a :: b :: t, 0, _ => by simp
+  | a :: b :: t, i + 1, h => by
+    have h' : i + 1 < (b :: t).length := by simp at h ⊢; omega
+    have ih := eraseIdx_set_succ (b :: t) i h'
+    simp only [List.getD_cons_succ, List.set_cons_succ, List.eraseIdx_cons_succ] at ih ⊢
+    rw [ih]
+
+theorem dropLast_eq_eraseIdx : ∀ (s : List Ast), s ≠ [] → s.dropLast = s.eraseIdx (s.length - 1)
+  | [], h => absurd rfl h
+  | [_], _ => by simp
+  | a :: b :: t, _ => by
+    have ih := dropLast_eq_eraseIdx (b :: t) (by simp)
+    simp only [List.dropLast_cons_cons, List.length_cons] at ih ⊢
+    have e : t.length + 1 + 1 - 1 = (t.length + 1 - 1) + 1 := by omega
+    rw [e, List.eraseIdx_cons_succ, ih]
+
+theorem shiftDown_spec : ∀ (f i : Nat) (s : List Ast), i < s.length → s.length ≤ i + 1 + f →
+    (shiftDown f i s).dropLast = s.eraseIdx i
+  | 0, i, s, h1, h2 => by
+    have e : i = s.length - 1 := by omega
+    rw [shiftDown, e]
+    exact dropLast_eq_eraseIdx s (by intro h; rw [h] at h1; simp at h1)
+  | f + 1, i, s, h1, h2 => by
+    rw [shiftDown]
+    split
+    · rename_i h3
+      rw [shiftDown_spec f (i + 1) _ (by simp; omega) (by simp; omega)]
+      exact eraseIdx_set_succ s i h3
+    · have e : i = s.length - 1 := by omega
+      rw [e]
+      exact dropLast_eq_eraseIdx s (by intro h; rw [h] at h1; simp at h1)
+
+/-- `stmt_seq_remove_item` removes item `idx` and keeps the others in order, or refuses an index
+past the end. -/
+theorem stmtSeqRemoveItem_spec (s : List Ast) (i : Nat) :
+    stmtSeqRemoveItem s i = if i < s.length then some (s.eraseIdx i) else none := by
+  unfold stmtSeqRemoveItem
+  by_cases h : i < s.length
+  · simp only [show ¬ (i ≥ s.length) by omega, ↓reduceIte,
+      shiftDown_spec s.length i s h (by omega), h]
+  · simp only [show i ≥ s.length by omega, h, ↓reduceIte]
+
+/-- `remove_docstring`, `Python/ast_preprocess.c:441-464`, at index 0: a lone statement becomes
+`pass` at its start, 4 columns wide (`:446-458`); otherwise `stmt_seq_remove_item(stmts, idx)`
+(`:463`), which cannot fail there since the body has two statements or more. A statement without
+location (never one out of the parser) has no `lineno` to give `pass`; it is removed. -/
+def removeDocstring (stmts : List Ast) : List Ast :=
+  match stmts with
   | [.node _ _ (some l)] =>
     [.node .Pass [] (some ⟨l.lineno, l.colOffset, l.lineno, l.colOffset + 4⟩)]
-  | _ :: rest => rest
-  | [] => []
+  | _ => (stmtSeqRemoveItem stmts 0).getD []
 
 /-- "Turn a constant folded string expression statement into a JoinedStr so that it is not
 mistaken for a docstring", the end of `astfold_body`. -/
@@ -335,13 +536,16 @@ def hideDocstring : List Ast → List Ast
   | .node .Expr [v] l :: rest => .node .Expr [.node .JoinedStr [.seq [v]] l] l :: rest
   | xs => xs
 
-/-- `BEFORE_RETURN` and `BEFORE_LOOP_EXIT`, the checks made ahead of a node's children. -/
-def preVisit (c : Ctor) (l : Option Loc) : FM Unit :=
+/-- `BEFORE_RETURN` and `BEFORE_LOOP_EXIT` (`Python/ast_preprocess.c:123-131`), the checks the
+`Return_kind`, `Break_kind` and `Continue_kind` cases of `astfold_stmt` make before anything else
+(`:722-724`, `:821-826`). Once `err` is set C has already returned, so nothing more is called. -/
+def preVisit (c : Ctor) (l : Option Loc) : FM Unit := fun s =>
+  if s.err.isSome then ((), s) else
   match c, l with
-  | .Return, some loc => beforeReturn loc
-  | .Break, some loc => beforeLoopExit loc "break"
-  | .Continue, some loc => beforeLoopExit loc "continue"
-  | _, _ => pure ()
+  | .Return, some loc => ((), (beforeReturn loc s).1)
+  | .Break, some loc => ((), (beforeLoopExit loc "break" s).1)
+  | .Continue, some loc => ((), (beforeLoopExit loc "continue" s).1)
+  | _, _ => ((), s)
 
 /-- The patterns' values: `CALL(fold_const_match_patterns, ...)` for `MatchValue` and
 `CALL_SEQ(fold_const_match_patterns, ...)` for the keys of `MatchMapping`. -/
@@ -421,8 +625,8 @@ mutual
         else
           let r := fold f (fs.getD i .null) st
           runSteps f rest (fs.set i r.1) r.2
-      | .push a b c => runSteps f rest fs { st with cf := (a, b, c) :: st.cf }
-      | .pop => runSteps f rest fs { st with cf := st.cf.drop 1 }
+      | .push a b c => runSteps f rest fs (pushCfContext st a b c)
+      | .pop => runSteps f rest fs (popCfContext st)
 end
 
 /-- `astfold_mod`, `Python/ast_preprocess.c:497-516`. -/
@@ -496,13 +700,94 @@ def futureParse (m : Ast) : Except FutureError Bool :=
     futureLoop (if (getDocString body).isSome then body.drop 1 else body) false
   | _ => .ok false
 
+/-! ### The warning calls change only `warnings` and `err` -/
+
+theorem cfw_shape (kw : String) (l : Loc) (st : PState) :
+    ∃ w e, (controlFlowInFinallyWarning kw l st).1 = { st with warnings := w, err := e } := by
+  unfold controlFlowInFinallyWarning
+  dsimp only
+  split
+  · exact ⟨_, _, rfl⟩
+  · exact ⟨_, _, rfl⟩
+  · exact ⟨_, _, rfl⟩
+
+theorem beforeReturn_shape (l : Loc) (st : PState) :
+    ∃ w e, (beforeReturn l st).1 = { st with warnings := w, err := e } := by
+  unfold beforeReturn
+  split
+  · dsimp only
+    split
+    · split
+      · exact cfw_shape _ _ _
+      · exact cfw_shape _ _ _
+    · exact ⟨_, _, rfl⟩
+  · exact ⟨_, _, rfl⟩
+
+theorem beforeLoopExit_shape (l : Loc) (kw : String) (st : PState) :
+    ∃ w e, (beforeLoopExit l kw st).1 = { st with warnings := w, err := e } := by
+  unfold beforeLoopExit
+  split
+  · dsimp only
+    split
+    · split
+      · exact cfw_shape _ _ _
+      · exact cfw_shape _ _ _
+    · exact ⟨_, _, rfl⟩
+  · exact ⟨_, _, rfl⟩
+
+theorem preVisit_shape (c : Ctor) (l : Option Loc) (st : PState) :
+    ∃ w e, (preVisit c l st).2 = { st with warnings := w, err := e } := by
+  unfold preVisit
+  split
+  · exact ⟨_, _, rfl⟩
+  · split
+    · exact beforeReturn_shape _ _
+    · exact beforeLoopExit_shape _ _ _
+    · exact beforeLoopExit_shape _ _ _
+    · exact ⟨_, _, rfl⟩
+
+/-- The state `_PyAST_Preprocess`, `Python/ast_preprocess.c:974-996`, starts from: zeroed (`memset`, `:979`),
+then `filename`, `module`, `optimize`, `ff_features`, `syntax_check_only` and `enable_warnings`
+set (`:980-985`; `filename` and `module` reach only the warnings machinery, `hook`, and of
+`ff_features` only `CO_FUTURE_ANNOTATIONS` is read, `futureAnnotations`), the context array
+initialised (`:986-988`, `cf_finally_used` 0; `_Py_CArray_Init` fails only on memory), then
+`astfold_mod` (`:990`), whose 0 leaves an exception set (`:991`). -/
+def preprocessInit (optimize : Int) (futureAnnotations syntaxCheckOnly enableWarnings : Bool)
+    (hook : List Warn → Warn → WarnRes) : PState :=
+  { optimize := optimize, futureAnnotations := futureAnnotations,
+    syntaxCheckOnly := syntaxCheckOnly, enableWarnings := enableWarnings, warnHook := hook }
+
+/-- `_PyAST_Preprocess`, `Python/ast_preprocess.c:974-996`: the state of `preprocessInit`
+(`:978-988`), `astfold_mod` (`:990`), whose 0 leaves an exception set (`:991`), the array freed
+(`:993`). The result: the folded tree or that exception, and every warning handed to the warnings
+machinery, oldest first. Fuel is `8 * size + 64`; running out of it is `PreErr.modelFuel`, never a
+Python outcome. -/
+def pyASTPreprocess (m : Ast) (optimize : Int) (futureAnnotations syntaxCheckOnly enableWarnings : Bool)
+    (hook : List Warn → Warn → WarnRes) : Except PreErr Ast × List Warn :=
+  let st := preprocessInit optimize futureAnnotations syntaxCheckOnly enableWarnings hook
+  let r := foldMod (8 * astSize m + 64) m st
+  ((if r.2.fuelOut then .error .modelFuel else
+    match r.2.err with
+    | some e => .error e
+    | none => .ok r.1), r.2.warnings.reverse)
+
 /-- `_PyCompile_AstPreprocess`, `Python/compile.c:1544-1562`, when the tree is kept:
-`optimize` as given (`-1` means `0` here), `no_const_folding` as stated. -/
+`optimize` as given (`-1` means `0` here), `no_const_folding` as stated, `enable_warnings` 0, so
+no warning is made and the fold cannot fail. -/
 def astPreprocess (m : Ast) (optimize : Int) (syntaxOnly : Bool) :
     Except FutureError Ast := do
   let ann ← futureParse m
-  let st : PState := { optimize := if optimize == -1 then 0 else optimize,
-                       syntaxCheckOnly := syntaxOnly, futureAnnotations := ann }
-  return ((foldMod (8 * astSize m + 64) m).run st).1
+  match (pyASTPreprocess m (if optimize == -1 then 0 else optimize) ann syntaxOnly false
+      (fun _ _ => .ok)).1 with
+  | .ok r => return r
+  | .error _ => return m
+
+/-- The preprocessing of `compiler_setup`, `Python/compile.c:128-147`: `_PyFuture_FromAST`
+(`:129`), then `_PyAST_Preprocess` with `syntax_check_only` 0 and `enable_warnings` 1 (`:143-144`).
+`optimize` is `c_optimize`, `-1` already resolved (`:140`). -/
+def compilerPreprocess (m : Ast) (optimize : Int) (hook : List Warn → Warn → WarnRes) :
+    Except FutureError (Except PreErr Ast × List Warn) := do
+  let ann ← futureParse m
+  return pyASTPreprocess m optimize ann false true hook
 
 end PyLean.PyGrammar.Check

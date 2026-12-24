@@ -1,0 +1,54 @@
+id: pygrammar-check-pep765-return-in-loop
+title: "No SyntaxWarning for return in a for/while loop inside a finally block (PEP 765), duplicate of gh-162575"
+priority: P4
+kind: diagnostic
+module: pygrammar
+files: [Python/ast_preprocess.c]
+functions: ["before_return", "push_cf_context", "control_flow_in_finally_warning"]
+summary: |
+  PEP 765 (3.14) makes `return`, `break` and `continue` that would leave a finally block emit a
+  SyntaxWarning. before_return (Python/ast_preprocess.c:81-93) warns only if the innermost
+  control-flow context is a finally block that is not inside a function, and a for/while loop
+  pushes its own context (in_loop true, in_finally false; BEFORE_LOOP_BODY, :120, in the loop cases of
+  astfold_stmt). So `return` inside a loop inside a finally block is not warned about, although it
+  leaves the finally block exactly like a `return` directly in it. break/continue in such a loop
+  correctly do not warn, since they stay inside the finally block.
+likelihood: |
+  Medium-low: the warning is a lint; code is unaffected. But the PEP's purpose is to flag exactly
+  this kind of return that swallows an in-flight exception.
+maybe_intended: |
+  No; the reporter of gh-162575 found the same thing and a fix PR (gh-162591) is open.
+reproducer: |
+  import warnings
+  def warns(src):
+      with warnings.catch_warnings(record=True) as w:
+          warnings.simplefilter('always')
+          compile(src, 'x', 'exec')
+      return [str(x.message) for x in w if issubclass(x.category, SyntaxWarning)]
+  direct = warns("def f():\n    try:\n        pass\n    finally:\n        return 1\n")
+  in_loop = warns("def f():\n    try:\n        pass\n    finally:\n        for i in range(3):\n            return i\n")
+  print(direct, in_loop)
+  if direct and not in_loop:
+      print('REPRODUCED pygrammar-check-pep765-return-in-loop')
+expected: |
+  A SyntaxWarning "'return' in a 'finally' block" for both.
+observed: |
+  ["'return' in a 'finally' block"] []
+tested: "REPRODUCED on python3 3.15.2, on main (3.16.0a2+dev) and on python3.14 (3.14.4), checked 2026-12-24"
+promised_by: |
+  PEP 765: "emit a SyntaxWarning ... when return, break or continue would exit a finally block".
+cause: |
+  Python/ast_preprocess.c:81-93 tests only the top context (get_cf_finally_top, :36-41), and the
+  loop cases push a context with in_finally = false (push_cf_context, :43-57), hiding the finally
+  below it.
+possible_fix: |
+  For return, look past loop contexts to the nearest finally-or-function context (as gh-162591
+  does).
+lean: |
+  cfWarningsPep_refuted (lean/PyLean/PyGrammar/Check/CfWarn.lean) refutes CfWarnings retPep (the
+  PEP's rule: the nearest context that is not a loop is a finally block) on returnInLoopInFinally;
+  cfWarnings_proven proves CfWarnings retImpl, the rule as implemented.
+duplicates:
+  issues: ["python/cpython#162575 (open; fix PR python/cpython#162591 open)"]
+  queries: ["return finally loop SyntaxWarning", "PEP 765 return loop finally", "control_flow_in_finally_warning loop"]
+  bugforge: "no match in vendor/bugforge-results/README.md (grep finally)"
