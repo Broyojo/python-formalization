@@ -6,6 +6,7 @@ import PyLean.PyIO.StringC
 import PyLean.PyIO.StringPy
 import PyLean.PyIO.DiffText
 import PyLean.PyIO.DiffBuffered
+import PyLean.PyIO.DiffDealloc
 import PyLean.PyIO.RWPairC
 import PyLean.PyIO.DiffFile
 import PyLean.PyIO.BytesShare
@@ -373,6 +374,9 @@ def run (fn : String) (j : Json) : Except String Json := do
   | other => throw s!"unknown fn {other}"
 
 def handler : Handler := fun fn j =>
+  match runDealloc fn j with
+  | some r => some r
+  | none =>
   match runIOBase fn j with
   | some r => some r
   | none =>

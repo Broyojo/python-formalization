@@ -1524,6 +1524,8 @@ pyio-iobase-rawstubs-c	proven	Modules/_io/iobase.c	rawiobase_readinto,rawiobase_
 pyio-iobase-rawstubs-twins	refuted	Modules/_io/iobase.c	rawiobase_readinto,rawiobase_write
 pyio-iobase-readall-c	proven	Modules/_io/iobase.c	_io__RawIOBase_readall_impl
 pyio-iobase-readall-twins	refuted	Modules/_io/iobase.c	_io__RawIOBase_readall_impl
+pyio-buffered-c-dealloc	proven	Modules/_io/bufferedio.c	buffered_dealloc
+pyio-bufferedrwpair-c-dealloc	proven	Modules/_io/bufferedio.c	bufferedrwpair_dealloc
 pyio-bufferedrwpair-c-forward	proven	Modules/_io/bufferedio.c	_forward_call,bufferedrwpair_read,bufferedrwpair_peek,bufferedrwpair_read1,bufferedrwpair_readinto,bufferedrwpair_readinto1,bufferedrwpair_write,bufferedrwpair_flush,bufferedrwpair_readable,bufferedrwpair_writable
 pyio-bufferedrwpair-c-close-isatty-closed	proven	Modules/_io/bufferedio.c	bufferedrwpair_close,bufferedrwpair_isatty,bufferedrwpair_closed_get
 pyio-bufferedrwpair-c-init	proven	Modules/_io/bufferedio.c	_io_BufferedRWPair___init___impl
