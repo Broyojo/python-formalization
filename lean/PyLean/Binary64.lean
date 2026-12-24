@@ -39,6 +39,7 @@ import PyLean.Binary64.HexProps
 import PyLean.Binary64.Pack2Props
 import PyLean.Binary64.DtoaKernel
 import PyLean.Binary64.DtoaKeeps
+import PyLean.Binary64.DtoaK
 
 /-!
 Shared exact IEEE-754 binary64 model, and `Objects/floatobject.c`, `Python/dtoa.c`,
