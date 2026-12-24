@@ -3,6 +3,7 @@ import PyLean.RangeSlice.Model
 import PyLean.RangeSlice.SliceHash
 import PyLean.RangeSlice.Search
 import PyLean.RangeSlice.SliceIdx
+import PyLean.RangeSlice.ItemRepr
 
 /-! Differential-testing handler for `rangeslice` cases (`"mod": "rangeslice"`).
 A range is `"r": [start, stop, step|null]` with `"nargs"` 1, 2 or 3; a slice is
@@ -12,16 +13,27 @@ namespace PyLean.RangeSlice
 
 open Lean PyLean PyLean.Diff
 
+/-- An int, or `{"p10": e, "d": d, "neg": b}` for `±(10**e + d)` (Python cannot put ints of more
+than 4300 digits in JSON). -/
+def getBig (v : Json) : Except String Int :=
+  match v.getInt? with
+  | .ok i => .ok i
+  | .error _ => do
+    let e ← getNat v "p10"
+    let d ← getInt v "d"
+    let x := 10 ^ e + d
+    return if (← getBool v "neg") then -x else x
+
 def getRangeAt (j : Json) (key nargsKey : String) : Except String (Py Range) := do
   let arr ← (← j.getObjVal? key).getArr?
   let nargs ← getNat j nargsKey
   let some a := arr[0]? | throw "range: missing start"
   let some b := arr[1]? | throw "range: missing stop"
   let some c := arr[2]? | throw "range: missing step"
-  let b ← b.getInt?
+  let b ← getBig b
   if nargs = 1 then return .ok (range1 b)
-  let a ← a.getInt?
-  let c ← if nargs = 2 then pure none else some <$> c.getInt?
+  let a ← getBig a
+  let c ← if nargs = 2 then pure none else some <$> getBig c
   return rangeNew a b c
 
 def getRange (j : Json) : Except String (Py Range) := getRangeAt j "r" "nargs"
@@ -289,6 +301,10 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "getitem" =>
     let i ← getInt j "i"
     return encPy toJson (r >>= (computeRangeItem · i))
+  | "seqgetitem" =>
+    let i ← getInt j "i"
+    return encPy toJson (r >>= (sequenceGetItem · i))
+  | "repr" => return encPy toJson (r >>= rangeRepr)
   | "slice" =>
     let s ← getSlice j
     return encPy encRange (r >>= (computeSlice · s))

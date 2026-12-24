@@ -1,0 +1,79 @@
+id: rangeslice-range-item-double-negative-adjust
+title: "PySequence_GetItem(range(10), -15) returns 5: range's sq_item adds the length to a negative index a second time"
+priority: P3
+kind: wrong-result
+module: rangeslice
+files: [Objects/rangeobject.c, Objects/abstract.c]
+functions: ["range_item", "compute_range_item", "PySequence_GetItem"]
+summary: |
+  PySequence_GetItem() adds sq_length to a negative index before calling sq_item
+  (Objects/abstract.c:1849-1857, documented in Doc/c-api/typeobj.rst:2902-2905). range's
+  sq_item, range_item(), passes the index to compute_range_item(), which adds the length to a
+  negative index again (Objects/rangeobject.c:367-378). So an index in [-2*len, -len) wraps
+  twice: PySequence_GetItem(range(10), -15) returns 5 and PySequence_GetItem(range(10), -11)
+  returns 9, where range(10)[-15] raises IndexError and list and tuple raise IndexError
+  through the same API. This is the bug class fixed for bytearray in bpo-37840 / gh-82021
+  (PR 15250, "Fix handling of negative indices in bytearray_getitem()").
+likelihood: |
+  Needs a C caller of PySequence_GetItem (or PySequence_ITEM / a direct sq_item call) passing a
+  negative index below -len. The stdlib callers pass non-negative indices (discussion in
+  gh-96436), so this is reachable only from C extensions and ctypes. Silent wrong value rather
+  than a crash.
+maybe_intended: |
+  Unlikely: no other built-in sequence does it, the bytearray instance was fixed as a bug, and
+  the result is an element for an out-of-range index. compute_range_item's adjustment is there
+  for range_subscript (mp_subscript), which receives unadjusted indices.
+reproducer: |
+  import ctypes
+  GetItem = ctypes.pythonapi.PySequence_GetItem
+  GetItem.restype = ctypes.py_object
+  GetItem.argtypes = [ctypes.py_object, ctypes.c_ssize_t]
+
+  def call(f, *a):
+      try:
+          return repr(f(*a))
+      except Exception as e:
+          return f"{type(e).__name__}: {e}"
+
+  r = range(10)
+  for seq in (r, list(r), tuple(r)):
+      print(f"PySequence_GetItem({seq!r}, -15) -> {call(GetItem, seq, -15)}")
+  print(f"range(10)[-15] -> {call(lambda: r[-15])}")
+  # Documented: PySequence_GetItem(o, i) is the equivalent of o[i]; list/tuple raise IndexError.
+  if call(GetItem, r, -15) == "5" and call(GetItem, list(r), -15).startswith("IndexError"):
+      print("REPRODUCED rangeslice-range-item-double-negative-adjust")
+expected: |
+  IndexError('range object index out of range'), as range(10)[-15] and PySequence_GetItem on a
+  list or tuple give.
+observed: |
+  python3 3.15.2: PySequence_GetItem(range(0, 10), -15) -> 5; list and tuple -> IndexError. REPRODUCED.
+  main (~/pf/vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): same. REPRODUCED.
+  /usr/bin/python3.14 (3.14.4): same. REPRODUCED.
+  Related, by design of PySequence_GetItem: PySequence_GetItem(range(-2**64, 2**64), -1) raises
+  OverflowError (sq_length overflows) while r[-1] is 2**64 - 1.
+promised_by: |
+  Doc/c-api/sequence.rst:55-56: PySequence_GetItem "Return the ith element of o, or NULL on
+  failure. This is the equivalent of the Python expression o[i]."
+  Doc/c-api/typeobj.rst:2902-2905: the length is added to a negative index, "which is passed to
+  sq_item" (so sq_item must not adjust again).
+cause: |
+  Objects/rangeobject.c:406-416 range_item() calls compute_range_item() (:354-403), whose
+  :367-378 adds r->length to a negative argument. Through PySequence_GetItem the index was
+  already adjusted at Objects/abstract.c:1856. Same code on main (rangeobject.c:406-416).
+possible_fix: |
+  In range_item(), reject a negative index before converting (as list_item/tupleitem do with
+  valid_index), e.g. `if (i < 0) { PyErr_SetString(PyExc_IndexError, "range object index out
+  of range"); return NULL; }`, or split compute_range_item so the sq_item path skips the
+  negative adjustment. Add a test_capi case PySequence_GetItem(range(10), -15) -> IndexError.
+duplicates:
+  issues:
+    - {number: 82021, state: closed, relation: "same defect in bytearray_getitem (bpo-37840), fixed by PR 15250", reason: "fixed"}
+    - {number: 96436, state: open, relation: "PySequence_GetItem adjusting negative indexes is hard for Python __getitem__ implementors; does not mention range", reason: "related, not a duplicate"}
+  queries: ["range_item negative index PySequence_GetItem", "PySequence_GetItem range negative",
+            "range sq_item negative", "range_item double", "PySequence_GetItem negative index adjusted twice",
+            "sq_item negative index range object", "PySequence_GetItem negative", "sq_item negative",
+            "range PySequence_GetItem", "rangeobject sq_item", "PySequence_GetItem",
+            "gh search prs: range_item", "bugforge README: no range entries"]
+lean:
+  property: PyLean.RangeSlice.SeqGetItemSubscript
+  theorem: PyLean.RangeSlice.seqGetItemSubscript_refuted

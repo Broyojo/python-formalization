@@ -14,6 +14,7 @@ import PyLean.RangeSlice.Search
 import PyLean.RangeSlice.IterChoice
 import PyLean.RangeSlice.SliceObjProps
 import PyLean.RangeSlice.SliceIdxTwin
+import PyLean.RangeSlice.ItemRepr
 
 /-!
 `range` and `slice`: `Objects/rangeobject.c`, `Objects/sliceobject.c`, CPython 3.15.2
@@ -258,7 +259,26 @@ def entries : List Entry := [
     statement := "For all Py_ssize_t i, j, _PySlice_FromIndices(i, j) (the key PySequence_GetSlice/SetSlice/DelSlice pass) is slice(i, j, None) with exact ints, and for every length 0 <= n <= sys.maxsize PySlice_GetIndicesEx of it gives o[i:j]'s positions: start and stop counted from the end when negative and clipped to [0, n], step 1, and max(0, stop - start) items."
     source := "Doc/c-api/sequence.rst:59-62 (PySequence_GetSlice: the equivalent of o[i1:i2])", status := .proven
     prop := ``FromIndicesSpec, thm := some ``fromIndicesSpec_proven
-    notes := "seqIdx is stated independently of adjustOne. Wrong functions rejected on 3.15.2 (_testlimitedcapi.sequence_delslice on a class recording its __delitem__ key): step 1 instead of None, start None for 0, swapped indices; (-sys.maxsize-1, sys.maxsize) with n = 7 gives (0, 7, 1, 7). Difftest fn fromindices (keys and their slice_getindicesex_func results)." }
+    notes := "seqIdx is stated independently of adjustOne. Wrong functions rejected on 3.15.2 (_testlimitedcapi.sequence_delslice on a class recording its __delitem__ key): step 1 instead of None, start None for 0, swapped indices; (-sys.maxsize-1, sys.maxsize) with n = 7 gives (0, 7, 1, 7). Difftest fn fromindices (keys and their slice_getindicesex_func results)." },
+  { id := "rangeslice-range-item", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range_item"]
+    statement := "For every range and every Py_ssize_t i, range_item(r, i) (the sq_item slot) is element i for 0 <= i < L, element i + L for -L <= i < 0, and IndexError('range object index out of range') otherwise, and PySequence_GetItem passes a non-negative i to it unchanged."
+    source := "invariant: sequence indexing (Doc/c-api/typeobj.rst:2896-2905, sq_item)", status := .proven
+    prop := ``RangeItemSq, thm := some ``rangeItemSq_proven
+    notes := "Wrong functions rejected: no negative adjustment inside range_item (PySequence_GetItem(range(10), -11) passes -1 to it and returns 9 on 3.15.2), always IndexError, start + i ignoring the step, a second IndexError text. Difftest fn seqgetitem (_testlimitedcapi.sequence_getitem) at +-sys.maxsize, -sys.maxsize-1 and on ranges with len > sys.maxsize." },
+  { id := "rangeslice-seq-getitem-subscript", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range_item"]
+    statement := "For every range and every Py_ssize_t i, PySequence_GetItem(r, i) equals r[i]."
+    source := "Doc/c-api/sequence.rst:55-56 ('This is the equivalent of the Python expression o[i]')", status := .refuted
+    prop := ``SeqGetItemSubscript, thm := some ``seqGetItemSubscript_refuted
+    bug := some "rangeslice-range-item-double-negative-adjust"
+    notes := "PySequence_GetItem(range(10), -15) is 5 (the length is added in abstract.c:1856 and again in compute_range_item, rangeobject.c:367-378), range(10)[-15] raises IndexError; tuple and list raise IndexError. Same defect class as gh-82021 (bytearray, fixed). Also PySequence_GetItem(range(-2**64, 2**64), -1) raises OverflowError (len overflows), while r[-1] is 2**64 - 1." },
+  { id := "rangeslice-range-repr", pyFile := "Objects/rangeobject.c"
+    pyFns := ["range_repr"]
+    statement := "For every range, repr(r) is 'range(start, stop)' when step == 1 and 'range(start, stop, step)' otherwise (the step tested exactly, not wrapped), raises the int/str-limit ValueError when a shown part has more than 4300 digits, and range(*shown parts) rebuilds r field for field."
+    source := "Doc/builtins/functions.rst:1783-1785 (repr yields an object with the same value when passed to eval)", status := .proven
+    prop := ``RangeReprCall, thm := some ``rangeReprCall_proven
+    notes := "Wrong functions rejected: always the three-part form (range(5) is 'range(0, 5)'), a wrapping step conversion (range(0, 5, 2**64 + 1) shows its step), no digit limit (repr(range(10**4300)) raises ValueError), dropping the step for -1. The default limit 4300 is a stated scope limit. Difftest fn repr over every step form and parts at 10**4300 - 1 / 10**4300." }
 ]
 
 end PyLean.RangeSlice

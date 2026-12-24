@@ -64,8 +64,21 @@ def rand_range(rng):
     return [a, b, s], nargs
 
 
+def dec(x):
+    """An int, or {"p10": e, "d": d, "neg": b} for +-(10**e + d) (ints past the 4300-digit
+    int/str limit cannot go through JSON)."""
+    if isinstance(x, dict):
+        v = 10 ** x["p10"] + x["d"]
+        return -v if x["neg"] else v
+    return x
+
+
+def big(rng):
+    return {"p10": 4300, "d": rng.choice([-1, -1, 0, 1]), "neg": rng.random() < 0.5}
+
+
 def make_range(r, nargs):
-    a, b, s = r
+    a, b, s = (dec(x) for x in r)
     if nargs == 1:
         return range(b)
     if nargs == 2:
@@ -93,7 +106,7 @@ def gen_case(rng):
     fn = rng.choice(["new", "len", "getitem", "slice", "contains", "index", "count", "eq",
                      "iter", "iterfor", "reversed", "setstate", "setstate_obj", "indices", "listslice", "slicehash",
                      "newobj", "newobj", "newobj", "subscript", "subscript", "richcmp", "hashkey",
-                     "search", "search", "search", "search"])
+                     "search", "search", "search", "search", "seqgetitem", "seqgetitem", "repr", "repr"])
     c = {"mod": "rangeslice", "fn": fn}
     if rng.random() < 0.4:
         return gen_sliceobj(rng, {"mod": "rangeslice", "fn": rng.choice(SLICE_FNS)})
@@ -114,6 +127,20 @@ def gen_case(rng):
         return c
     r, nargs = rand_range(rng)
     c.update(r=r, nargs=nargs)
+    if fn == "repr":
+        if nargs == 3 and rng.random() < 0.5:
+            r[2] = rng.choice([1, 1, -1, 2 ** 64 + 1, -(2 ** 64) + 1, 2 ** 63 + 1, M + 2, -M - 2, 2 ** 64, big(rng)])
+        for j in (0, 1):
+            if rng.random() < 0.12 and (j == 1 or nargs > 1):
+                r[j] = big(rng)
+        return c
+    if fn == "seqgetitem" and rng.random() < 0.15:
+        # len > sys.maxsize: range(-2**64, 2**64) and friends
+        nargs = rng.choice([2, 3])
+        r = [near(rng, -2 ** 64), near(rng, 2 ** 64), rng.choice([1, 1, 2, -1]) if nargs == 3 else None]
+        if r[2] == -1:
+            r[0], r[1] = r[1], r[0]
+        c.update(r=r, nargs=nargs)
     if r[2] == 0 or nargs != 3:
         L = math_len(r[0] if nargs > 1 else 0, r[1], r[2] if nargs == 3 and r[2] else 1)
     else:
@@ -121,6 +148,10 @@ def gen_case(rng):
     elem = lambda k: (r[0] if nargs > 1 else 0) + k * (r[2] if nargs == 3 and r[2] else 1)
     if fn == "getitem":
         c["i"] = rng.choice([0, 1, -1, L, -L, L - 1, -L - 1, edge_int(rng), rng.randint(-L - 2, L + 2)])
+    elif fn == "seqgetitem":
+        i = rng.choice([0, 1, -1, L, -L, L - 1, -L - 1, -2 * L, -2 * L + 1, -L - 5, M, M - 1, -M, -M - 1,
+                        edge_int(rng), rng.randint(-2 * L - 2, L + 2)])
+        c["i"] = max(-M - 1, min(M, i))
     elif fn == "slice":
         c["s"] = rand_slice(rng, L)
     elif fn in ("contains", "index", "count"):
@@ -678,6 +709,11 @@ def run_python(c):
             v = len(r)
         elif fn == "getitem":
             v = r[c["i"]]
+        elif fn == "seqgetitem":
+            import _testlimitedcapi as tlc
+            v = tlc.sequence_getitem(r, c["i"])
+        elif fn == "repr":
+            v = repr(r)
         elif fn == "slice":
             v = enc_range(r[slice(*c["s"])])
         elif fn == "contains":
@@ -739,7 +775,7 @@ def oracle(c, res):
         return res["ok"] == list(range(*slice(*c["s"]).indices(c["n"])))
     if fn == "newobj":
         return True
-    a, b, s = c["r"]
+    a, b, s = (dec(x) for x in c["r"])
     if c["nargs"] == 1:
         a = 0
     if c["nargs"] < 3:
@@ -754,6 +790,30 @@ def oracle(c, res):
         if -L <= i < L:
             return res == {"ok": e(i % L)}
         return res.get("exc") == "IndexError"
+    if fn == "seqgetitem":
+        i = c["i"]
+        if i < 0 and L > M:
+            return res.get("exc") == "OverflowError"
+        j = i + L if i < 0 else i
+        if 0 <= j < L:
+            return res == {"ok": e(j)}
+        if -L <= j < 0:  # the length is added a second time by range_item
+            return res == {"ok": e(j + L)}
+        return res.get("exc") == "IndexError"
+    if fn == "repr":
+        shown = [a, b] if s == 1 else [a, b, s]
+        if any(abs(x) >= 10 ** 4300 for x in shown):
+            return res.get("exc") == "ValueError"
+        if "ok" not in res:
+            return False
+        old = sys.get_int_max_str_digits()
+        sys.set_int_max_str_digits(0)
+        try:
+            r2 = eval(res["ok"], {"range": range})
+        finally:
+            sys.set_int_max_str_digits(old)
+        return ((r2.start, r2.stop, r2.step) == (a, b, s)
+                and res["ok"].count(",") == len(shown) - 1)
     if fn in ("contains", "index", "count"):
         q, rem = divmod(c["x"] - a, s)
         mem = rem == 0 and 0 <= q < L

@@ -948,6 +948,9 @@ rangeslice-evaluate-slice-index	proven	Objects/sliceobject.c	evaluate_slice_inde
 rangeslice-getindicesex-vs-indices	proven	Objects/sliceobject.c	PySlice_GetIndicesEx,PySlice_Unpack,PySlice_AdjustIndices,evaluate_slice_index,_PySlice_GetLongIndices,slice_indices
 rangeslice-getindicesex-same-error	refuted	Objects/sliceobject.c	PySlice_GetIndicesEx,PySlice_Unpack,slice_indices,_PySlice_GetLongIndices,evaluate_slice_index
 rangeslice-from-indices	proven	Objects/sliceobject.c	_PySlice_FromIndices,PySlice_New,PySlice_GetIndicesEx,PySlice_Unpack,PySlice_AdjustIndices
+rangeslice-range-item	proven	Objects/rangeobject.c	range_item
+rangeslice-seq-getitem-subscript	refuted	Objects/rangeobject.c	range_item
+rangeslice-range-repr	proven	Objects/rangeobject.c	range_repr
 mathint-fsum-correctly-rounded	open	Modules/mathmodule.c	math.fsum
 mathint-fsum-realloc	proven	Modules/mathmodule.c	_fsum_realloc
 mathint-dl-fast-sum	proven	Modules/mathmodule.c	dl_fast_sum
