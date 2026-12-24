@@ -440,6 +440,13 @@ def runCNew (j : Json) : Except String Json := do
   | "repr" => match v with
     | .dec d _ => return Json.mkObj [("ok", Json.arr #[encPyN encStr (.ok (cDecRepr (cur.capitals != 0) d)), flags cur])]
     | _ => throw "repr needs a dec"
+  | "radix" => match v with
+    | .dec _ _ => return Json.mkObj [("ok", Json.arr #[encPyN encDec (.ok cDecMpdRadix), flags cur])]
+    | _ => throw "radix needs a dec"
+  | "tmpl" =>
+    let enc : String × String → Json := fun p => Json.arr #[encStr p.1.toList, encStr p.2.toList]
+    return Json.mkObj [("ok", Json.arr #[encPyN enc (.ok (contextReprC basicContextC, contextReprC extendedContextC)),
+      flags cur])]
   | m => throw s!"unknown cnew method {m}"
 
 def run (fn : String) (j : Json) : Except String Json := do

@@ -111,7 +111,7 @@ def invalidSignalsErr : String :=
 def invalidSignalsKeyStr : String :=
   "'valid values for signals are:\\n  [InvalidOperation, FloatOperation, DivisionByZero,\\n   Overflow, Underflow, Subnormal, Inexact, Rounded,\\n   Clamped]'"
 
-/-- `exception_as_flag`, _decimal.c:432-446 (inventory: `Py_LOCAL_INLINE`): the flag of the
+/-- `exception_as_flag`, _decimal.c:432-445 (inventory: `Py_LOCAL_INLINE`): the flag of the
 `signal_map` row whose class is the key, compared by identity (`cm->ex == ex`, no `__eq__`, no
 hash); else `PyErr_SetString(PyExc_KeyError, invalid_signals_err)`. -/
 def exceptionAsFlag : SigKey → Py Status
@@ -275,7 +275,7 @@ def cSetattr (c : CContext) (name : String) (v : CtxArg) : Py CContext :=
   else if name == "clamp" then contextSetclamp c v
   else .error (.named "AttributeError" s!"'decimal.Context' object has no attribute '{name}'")
 
-/-- `context_setattrs`, _decimal.c:1337-1396. `None` skips a field. -/
+/-- `context_setattrs`, _decimal.c:1337-1395. `None` skips a field. -/
 def contextSetattrs (c : CContext) (a : CtxInit) : Py CContext := do
   let step (f : CContext → CtxArg → Py CContext) (c : CContext) (v : CtxArg) : Py CContext :=
     match v with
@@ -347,13 +347,32 @@ def contextReprC (c : CContext) : String :=
     s!"capitals={c.capitals}, clamp={c.clamp}, flags={lsnprintSignals c.status}, " ++
     s!"traps={lsnprintSignals c.traps})"
 
-/-- `init_basic_context`, _decimal.c:1602-1612. -/
-def basicContextC : CContext :=
-  { dfltCtx with prec := 9, traps := orBits dfltCtx.traps [.underflow, .clamped], round := .halfUp, capitals := 1 }
+/-- `init_basic_context(v)`, _decimal.c:1601-1612, as its effect on the context object `v`:
+`ctx = dflt_ctx` (the static initialiser, :1428-1432), `ctx.prec = 9`,
+`ctx.traps |= (MPD_Underflow|MPD_Clamped)`, `ctx.round = MPD_ROUND_HALF_UP`, then `*CTX(v) = ctx`
+overwrites every `mpd_context_t` field of `v` (`status` included) and `CtxCaps(v) = 1`. Nothing of
+`v`'s previous state survives. -/
+def initBasicContext (_v : CContext) : CContext :=
+  let ctx := dfltCtx
+  let ctx := { ctx with prec := 9 }
+  let ctx := { ctx with traps := orBits ctx.traps [.underflow, .clamped] }
+  let ctx := { ctx with round := .halfUp }
+  { ctx with capitals := 1 }
 
-/-- `init_extended_context`, _decimal.c:1615-1624. -/
-def extendedContextC : CContext :=
-  { dfltCtx with prec := 9, traps := [], capitals := 1 }
+/-- `init_extended_context(v)`, _decimal.c:1614-1624: `ctx = dflt_ctx`, `ctx.prec = 9`,
+`ctx.traps = 0`, `*CTX(v) = ctx`, `CtxCaps(v) = 1`. -/
+def initExtendedContext (_v : CContext) : CContext :=
+  let ctx := dfltCtx
+  let ctx := { ctx with prec := 9 }
+  let ctx := { ctx with traps := [] }
+  { ctx with capitals := 1 }
+
+/-- `BasicContext`: the module init (_decimal.c:7910-7915) makes a `Context()` from the template
+(`dflt_ctx`-valued at import) and runs `init_basic_context` on it. -/
+def basicContextC : CContext := initBasicContext (contextNew dfltCtx)
+
+/-- `ExtendedContext`, _decimal.c:7917-7922: `Context()`, then `init_extended_context`. -/
+def extendedContextC : CContext := initExtendedContext (contextNew dfltCtx)
 
 /-- `MPD_IEEE_CONTEXT_MAX_BITS` on a 64-bit build. -/
 def mpdIeeeMaxBits : Int := 512

@@ -155,7 +155,7 @@ def contextSetstatusDictH (h : SdHeap) (c : CContext) (v : SdArg) : CRes CContex
 
 /-- `context_getround`, _decimal.c:898-905: `state->round_map[mpd_getround(CTX(self))]`, the
 module's interned string for the mode (`round_map` is filled from `mpd_round_string`,
-:7880-7885, in `mpd_rnd_t` order, which `Rounding.name` names). -/
+:7938-7941, in `mpd_rnd_t` order, which `Rounding.name` names). -/
 def contextGetround (c : CContext) : String := c.round.name
 
 /-! ## Properties -/
@@ -457,8 +457,8 @@ traps print `[InvalidOperation, DivisionByZero, Overflow]`, where `_pydecimal` p
 `ROUND_HALF_UP`, traps `InvalidOperation`, `DivisionByZero`, `Overflow`, `Underflow`, `Clamped`
 (the docs: "All traps are enabled ... except Inexact, Rounded, and Subnormal"; `FloatOperation`,
 added later, is not trapped in either twin), no flags, capitals 1; `ExtendedContext` has prec 9,
-`ROUND_HALF_EVEN`, no traps, no flags. These are `_pydecimal`'s templates
-(_pydecimal.py:6184-6206) as signal sets. Wrong functions that fail: listing `InvalidOperation` for
+`ROUND_HALF_EVEN`, no traps, no flags. `CTemplatesExact` (CPins.lean) relates them to
+`_pydecimal`'s templates (_pydecimal.py:6172-6176, :6178-6182). Wrong functions that fail: listing `InvalidOperation` for
 each of its bits, `signal_map` order, `ROUND_HALF_EVEN` in `BasicContext`, trapping `Inexact`. -/
 def CContextReprExact : Prop :=
   (∀ c : CContext, contextReprC c =

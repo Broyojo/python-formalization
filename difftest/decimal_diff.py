@@ -1640,7 +1640,8 @@ def gen_cnew_val(rng, kinds):
 
 
 def gen_cnew(rng):
-    m = rng.choice(["new", "new", "new", "create", "create", "create", "cdf", "ff", "fn", "imag", "repr"])
+    m = rng.choice(["new", "new", "new", "create", "create", "create", "cdf", "ff", "fn", "imag", "repr",
+                    "radix", "tmpl"])
     cur = gen_tmpl(rng)
     if rng.random() < 0.3:
         cur["prec"] = str(rng.choice([1, 2, 3, 9]))
@@ -1654,7 +1655,7 @@ def gen_cnew(rng):
              "cdf": ["float", "float", "float", "int", "str", "dec", "other"],
              "ff": ["float", "float", "float", "int", "str", "dec", "other"],
              "fn": ["dec", "int", "float", "float", "str", "seq", "other"],
-             "imag": ["dec"], "repr": ["dec"]}[m]
+             "imag": ["dec"], "repr": ["dec"], "radix": ["dec"], "tmpl": ["absent"]}[m]
     c = {"mod": "decimal", "fn": "cnew", "impl": "c", "m": m, "cur": cur, "v": gen_cnew_val(rng, kinds),
          "cls": rng.choice([0, 0, 1])}
     if m == "new":
@@ -1727,6 +1728,10 @@ def run_cnew(case):
                 res = {"ok": enc_new(cls.from_number(v))}
             elif m == "imag":
                 res = {"ok": enc_new(v.imag)}
+            elif m == "radix":
+                res = {"ok": enc_dec(v.radix())}
+            elif m == "tmpl":
+                res = {"ok": [cps(repr(M.BasicContext)), cps(repr(M.ExtendedContext))]}
             else:
                 res = {"ok": cps(repr(v))}
         except Exception as e:

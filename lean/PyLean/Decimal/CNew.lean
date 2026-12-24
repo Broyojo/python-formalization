@@ -158,8 +158,9 @@ def mpdSetStringL (lim : Int) (s0 : List Char) : MpdParse :=
 
 /-- `mpd_qset_string(dec, s, ctx, &status)`, libmpdec/io.c:199-328, under a user context: a
 conversion error is the positive NaN with `MPD_Conversion_syntax` (:325-327); a NaN without payload
-(or an all-zero one) and an infinity return at once (:229-235, :244-249, :256-258); a NaN payload
-of at most `prec - clamp` digits and a finite value go through `mpd_qfinalize` (:324). -/
+(or an all-zero one) and an infinity return at once (:226-227, :232-233, :242-243, :248-249,
+:256-259); a NaN payload of at most `prec - clamp` digits and a finite value go through
+`mpd_qfinalize` (:322). -/
 def mpdQsetString (fin : MpdOp1) (c : CContext) (s : List Char) : Dec × Status :=
   match mpdSetStringL (c.prec - c.clamp) s with
   | .syntax => (nanPos, [.conversionSyntax])
@@ -457,13 +458,60 @@ def cDecFromNumber {β : Type} (call : NewDec → Py β) (type : ClsId) (cur : C
 
 /-! ## `imag`, `repr` -/
 
-/-- `_dec_settriple(dec, sign, v, exp)`, _decimal.c:2420-2438 (`CONFIG_64`): one coefficient word
-`v` (a `uint32_t`, below `MPD_RADIX`), the sign flag, the exponent, `mpd_setdigits`. -/
-def decSettriple (sign : Bool) (v : Nat) (exp : Int) : Dec := .fin sign v exp
+/-- The fields of an `mpd_t` (libmpdec/mpdecimal.h:353-360) that `_dec_settriple` touches. The
+`uint8_t flags` is split in two: `mem`, the memory bits `MPD_STATIC|MPD_DATAFLAGS` (:346-350, not
+visible from Python), and `sgn`, the low bits `MPD_NEG|MPD_INF|MPD_NAN|MPD_SNAN` (:340-345). `data`
+holds the coefficient words, least significant first, base `MPD_RADIX` = 10**19 (`CONFIG_64`,
+:141-142); only the first `len` count. -/
+structure MpdWords where
+  mem : Nat
+  sgn : Nat
+  exp : Int
+  digits : Nat
+  len : Nat
+  data : List Nat
+  deriving Repr, DecidableEq
 
-/-- `dec_imag`, _decimal.c:6011-6024: a new exact `Decimal` set by `_dec_settriple(result, MPD_POS,
-0, 0)`, whatever `self` is. -/
-def cDecImag (_self : Dec) : NewDec := pyDecTypeNew decimalCls (decSettriple false 0 0)
+/-- The coefficient of the words `ws`, least significant first, base `MPD_RADIX`. -/
+def wordsValue : List Nat → Nat
+  | [] => 0
+  | w :: ws => w + 10 ^ 19 * wordsValue ws
+
+/-- The value of an `mpd_t` whose low flag bits are `MPD_POS` (0) or `MPD_NEG` (1), the only ones
+`_dec_settriple` is called with (:5167, :6022): the sign, the first `len` words, the exponent. -/
+def MpdWords.toDec (m : MpdWords) : Dec := .fin (m.sgn == 1) (wordsValue (m.data.take m.len)) m.exp
+
+/-- `mpd_set_flags(result, flags)`, libmpdec/mpdecimal.c:738-743: the memory bits are kept and the
+low bits replaced by `flags`. -/
+def mpdSetFlags (m : MpdWords) (f : Nat) : MpdWords := { m with sgn := f }
+
+/-- `mpd_setdigits(result)`, libmpdec/mpdecimal.c:622-627: `mpd_word_digits` of the most significant
+word (`data[len-1]`; 1 for a zero word) plus `(len-1) * MPD_RDIGITS`. -/
+def mpdSetdigits (m : MpdWords) : MpdWords :=
+  { m with digits := numDigits (m.data.getD (m.len - 1) 0) + (m.len - 1) * 19 }
+
+/-- `_dec_settriple(dec, sign, v, exp)`, _decimal.c:2419-2438 (`CONFIG_64` branch, :2424-2426):
+`data[0] = v`, `len = 1`, `mpd_set_flags(MPD(dec), sign)`, `exp = exp`, `mpd_setdigits`. `v` is a
+`uint32_t`, so one word holds it. -/
+def decSettriple (m : MpdWords) (sign v : Nat) (exp : Int) : MpdWords :=
+  let m := { m with data := v :: m.data.drop 1 }
+  let m := { m with len := 1 }
+  let m := mpdSetFlags m sign
+  let m := { m with exp := exp }
+  mpdSetdigits m
+
+/-- The `mpd_t` of a new object, `PyDecType_New`, _decimal.c:2225-2230: flags
+`MPD_STATIC|MPD_STATIC_DATA` (16|32), exponent, digits and length 0, the static data (its contents
+unset; `_Py_DEC_MINALLOC` = 4 words, :201, here zeros). -/
+def freshMpd : MpdWords := { mem := 48, sgn := 0, exp := 0, digits := 0, len := 0, data := [0, 0, 0, 0] }
+
+/-- `dec_imag`, _decimal.c:6011-6024: a new exact `Decimal` (`dec_alloc`) set by
+`_dec_settriple(result, MPD_POS, 0, 0)`, whatever `self` is. -/
+def cDecImag (_self : Dec) : NewDec := pyDecTypeNew decimalCls (decSettriple freshMpd 0 0 0).toDec
+
+/-- `_dec_mpd_radix`, _decimal.c:5157-5169 (an excluded row, used here as the second caller of
+`_dec_settriple`): a new exact `Decimal` set by `_dec_settriple(result, MPD_POS, 10, 0)`. -/
+def cDecMpdRadix : Dec := (decSettriple freshMpd 0 10 0).toDec
 
 /-- `unicode_fromascii(s, size)`, _decimal.c:3574-3586: `PyUnicode_New(size, 127)` and a copy of
 the first `size` bytes, so the str has exactly those code points (embedded NULs included). -/

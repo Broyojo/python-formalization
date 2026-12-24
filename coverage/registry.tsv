@@ -1306,6 +1306,14 @@ decimal-c-create-decimal-exact	proven	Modules/_decimal/_decimal.c	_decimal_Conte
 decimal-c-from-float-number-exact	proven	Modules/_decimal/_decimal.c	_decimal_Decimal_from_float_impl,_decimal_Decimal_from_number_impl,PyDecType_FromNumberExact,_decimal_Context_create_decimal_from_float_impl,PyDecType_FromFloatExact,PyDecType_FromFloat
 decimal-c-dectuple-exact	proven	Modules/_decimal/_decimal.c	dectuple_as_str,sequence_as_tuple
 decimal-c-imag-repr-exact	proven	Modules/_decimal/_decimal.c	dec_imag,_dec_settriple,dec_repr,unicode_fromascii
+decimal-c-flags-as-exception-first	proven	Modules/_decimal/_decimal.c	flags_as_exception,runtime_error_ptr
+decimal-c-flags-as-list-exact	proven	Modules/_decimal/_decimal.c	flags_as_list
+decimal-c-list-as-flags-bits	proven	Modules/_decimal/_decimal.c	list_as_flags,exception_as_flag,context_settraps_list,context_setstatus_list
+decimal-c-templates-exact	proven	Modules/_decimal/_decimal.c	init_basic_context,init_extended_context
+decimal-c-settriple-exact	proven	Modules/_decimal/_decimal.c	_dec_settriple
+decimal-c-create-decimal-str	proven	Modules/_decimal/_decimal.c	_decimal_Context_create_decimal_impl,PyDec_FromObject,PyDecType_FromUnicode,PyDecType_FromCString
+decimal-c-from-float-int-paths	proven	Modules/_decimal/_decimal.c	PyDecType_FromFloat,_decimal_Context_create_decimal_from_float_impl,PyDecType_FromNumberExact,_decimal_Decimal_from_number_impl
+decimal-c-dectuple-nan-digits	proven	Modules/_decimal/_decimal.c	dectuple_as_str
 pyio-bytesio-twins-agree	refuted	Modules/_io/bytesio.c	check_closed,_io_BytesIO_close_impl,_io_BytesIO_read_impl,BytesIO.close,BytesIO.read
 pyio-bytesio-twins-same-class	refuted	Modules/_io/bytesio.c	_io_BytesIO_seek_impl,BytesIO.seek
 pyio-bytesio-twins-same-class-in-range	refuted	Modules/_io/bytesio.c	check_exports,_io_BytesIO_getbuffer_impl,bytesiobuf_getbuffer_lock_held,bytesiobuf_getbuffer,BytesIO.getbuffer,_io_BytesIO_write_impl,write_bytes_lock_held,BytesIO.write

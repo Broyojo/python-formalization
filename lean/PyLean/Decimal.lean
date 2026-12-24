@@ -42,6 +42,7 @@ import PyLean.Decimal.CCtxObjProps
 import PyLean.Decimal.CSignals
 import PyLean.Decimal.CNew
 import PyLean.Decimal.CNewProps
+import PyLean.Decimal.CPins
 import PyLean.Decimal.CMethodsProps
 import PyLean.Decimal.PowerProps
 import PyLean.Decimal.SqrtProps
@@ -1498,7 +1499,55 @@ def entries : List Entry := [
     statement := "Decimal.imag is a new Decimal('0') for every value; repr(d) is \"Decimal('\" + str + \"')\" and equals _pydecimal's repr whenever that returns; str through unicode_fromascii is _pydecimal's str; unicode_fromascii keeps exactly the first size characters."
     source := "Modules/_decimal/_decimal.c:2420-2438, 3574-3586, 3611-3627, 6011-6024"
     status := .proven, prop := ``CImagReprExact, thm := some ``cImagReprExact_proven
-    notes := "Wrong functions rejected: imag returning self or -0, repr with the engineering string or the subclass name, dropping the last character. Difftested (cnew, m=imag/repr) on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315)." }
+    notes := "Wrong functions rejected: imag returning self or -0, repr with the engineering string or the subclass name, dropping the last character. Difftested (cnew, m=imag/repr) on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315)." },
+  { id := "decimal-c-flags-as-exception-first", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["flags_as_exception", "runtime_error_ptr"]
+    statement := "For every status word, flags_as_exception returns signal s exactly when s meets the word and no earlier signal_map row does; a word meeting no row is RuntimeError('internal error in flags_as_exception')."
+    source := "Modules/_decimal/_decimal.c:290-300, 403-410, 418-430"
+    status := .proven, prop := ``CFlagsAsExceptionFirst, thm := some ``cFlagsAsExceptionFirst_proven
+    notes := "Wrong functions rejected: the last matching row (Rounded for Overflow|Inexact|Rounded), the lowest bit's signal (Clamped first), always InvalidOperation, None for a non-empty word. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): traps [Overflow, Inexact, Rounded], create_decimal('1E+10') under Emax=5 raises Overflow; traps [Inexact, Rounded] raises Inexact. Difftested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315), DECIMAL_DIFF_ONLY=cnew and ctxobj and the default mix, seeds 241, 242 x 17000 at 100%." },
+  { id := "decimal-c-flags-as-list-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["flags_as_list"]
+    statement := "For every status word, flags_as_list is a sublist of the fixed order (the five cond_map conditions, then signal_map after InvalidOperation) whose members are exactly the conditions whose own bit is set and the signals after InvalidOperation that meet the word; so the full list is fixed for each of the 2^15 words."
+    source := "Modules/_decimal/_decimal.c:290-313, 448-478"
+    status := .proven, prop := ``CFlagsAsListExact, thm := some ``cFlagsAsListExact_proven
+    notes := "Wrong functions rejected: reordering or dropping entries when several signals are set, InvalidOperation once per bit, a FpuError entry, _pydecimal's Clamped-first order. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): the Overflow exception's args are ([Overflow, Inexact, Rounded],). Difftested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315), DECIMAL_DIFF_ONLY=cnew and ctxobj and the default mix, seeds 241, 242 x 17000 at 100%." },
+  { id := "decimal-c-list-as-flags-bits", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["list_as_flags", "exception_as_flag", "context_settraps_list", "context_setstatus_list"]
+    statement := "For every context and list of signal classes, list_as_flags and the traps/flags list setters store a word holding condition bit b exactly when some listed signal's signal_map flag holds b (InvalidOperation sets all seven IEEE_Invalid_operation bits); only the named word changes; after Context(traps=[InvalidOperation]) a ConversionSyntax status raises InvalidOperation."
+    source := "Modules/_decimal/_decimal.c:290-300, 432-445, 503-524, 1144-1161, 1209-1227"
+    status := .proven, prop := ``CListAsFlagsBits, thm := some ``cListAsFlagsBits_proven
+    notes := "exception_as_flag is the per-element step (its KeyError branch is in decimal-c-signal-lists-exact). Wrong functions rejected: one bit for InvalidOperation, OR-ing into the old word, setting status for traps, dropping the last element. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): Context(traps=[InvalidOperation]).create_decimal('x') raises InvalidOperation([ConversionSyntax]); c2.traps = c1.flags after c1 flagged ConversionSyntax makes c2.create_decimal('y') raise. Difftested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315), DECIMAL_DIFF_ONLY=cnew and ctxobj and the default mix, seeds 241, 242 x 17000 at 100%." },
+  { id := "decimal-c-templates-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["init_basic_context", "init_extended_context"]
+    statement := "init_basic_context and init_extended_context overwrite the whole context whatever it held, and the result equals what C's Context() builds from the arguments _pydecimal defines BasicContext/ExtendedContext with; BasicContext reads rounding ROUND_HALF_UP and prints prec 9 with traps [Clamped, InvalidOperation, DivisionByZero, Overflow, Underflow], ExtendedContext ROUND_HALF_EVEN, prec 9, no traps."
+    source := "Modules/_decimal/_decimal.c:1428-1432, 1601-1624, 7910-7922; Lib/_pydecimal.py:6172-6182"
+    status := .proven, prop := ``CTemplatesExact, thm := some ``cTemplatesExact_proven
+    notes := "Wrong functions rejected: traps = Underflow|Clamped without the default traps, ROUND_HALF_EVEN in BasicContext, keeping the object's old status or capitals, prec 28, trapping Inexact. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): repr(BasicContext) equals repr(Context(prec=9, rounding=ROUND_HALF_UP, traps=[DivisionByZero, Overflow, InvalidOperation, Clamped, Underflow], flags=[])), and likewise ExtendedContext. Difftested (cnew, m=tmpl). Difftested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315), DECIMAL_DIFF_ONLY=cnew and ctxobj and the default mix, seeds 241, 242 x 17000 at 100%." },
+  { id := "decimal-c-settriple-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_dec_settriple"]
+    statement := "For every prior mpd_t, sign MPD_POS/MPD_NEG, word v and exponent, _dec_settriple leaves the value (-1)**sign * v * 10**exp in one word, digits = the digit count of v, the low flags = sign, the memory flags unchanged; through its callers Decimal.imag is 0 and _dec_mpd_radix is Decimal(10)."
+    source := "Modules/_decimal/_decimal.c:2419-2438, 5157-5169, 6011-6024"
+    status := .proven, prop := ``CSettripleExact, thm := some ``cSettripleExact_proven
+    notes := "Model MpdWords (CNew.lean): flags split into memory bits and sign/special bits; mpd_set_flags is libmpdec/mpdecimal.c:738-743, mpd_setdigits :622-627. Wrong functions rejected: ignoring v or exp, keeping the old length, digits 0, the sign bit for MPD_POS, clearing the memory flags. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): Decimal(5).radix() is Decimal('10'), Decimal('-1.5').imag is Decimal('0'). Difftested (cnew, m=imag/radix). Difftested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315), DECIMAL_DIFF_ONLY=cnew and ctxobj and the default mix, seeds 241, 242 x 17000 at 100%." },
+  { id := "decimal-c-create-decimal-str", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Context_create_decimal_impl", "PyDec_FromObject", "PyDecType_FromUnicode", "PyDecType_FromCString"]
+    statement := "For every rounding function, context and ASCII str, create_decimal parses with mpd_qset_string (payload limit prec - clamp): a finite parse is fin of it under the context (status merged, raised when trapped), a syntax error the positive NaN with ConversionSyntax, an infinity unrounded, a NaN payload through fin; for an ordinary numeric string create_decimal(s) is Decimal(s) rounded; under prec 3 create_decimal('1.23456') is 1.23 with Inexact and Rounded."
+    source := "Modules/_decimal/_decimal.c:2327-2346, 2382-2397, 3216-3262, 3302-3307"
+    status := .proven, prop := ``CCreateDecimalStr, thm := some ``cCreateDecimalStr_proven
+    notes := "fin is mpd_qfinalize (the concrete conjunct uses finFix, _pydecimal's _fix, the difftest instance). Wrong functions rejected: never rounding (Decimal()'s exact parse), rounding an infinity, mpd_maxcontext's payload limit, stripping whitespace. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): Context(prec=3).create_decimal('1.23456') is Decimal('1.23') with Inexact and Rounded; create_decimal('12345') is Decimal('1.23E+4'). Difftested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315), DECIMAL_DIFF_ONLY=cnew and ctxobj and the default mix, seeds 241, 242 x 17000 at 100%." },
+  { id := "decimal-c-from-float-int-paths", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["PyDecType_FromFloat", "_decimal_Context_create_decimal_from_float_impl", "PyDecType_FromNumberExact", "_decimal_Decimal_from_number_impl"]
+    statement := "create_decimal_from_float(n) for an int is the exact int rounded under the context with no FloatOperation, a non-int non-float is TypeError('argument must be int or float') with nothing written; from_number(n) and PyDecType_FromNumberExact give an int exactly; from_number of a float with FloatOperation untrapped merges FloatOperation and is _pydecimal's from_float value exactly."
+    source := "Modules/_decimal/_decimal.c:2595-2619, 2717-2736, 3059-3083, 3105-3122, 3140-3148"
+    status := .proven, prop := ``CFromFloatIntPaths, thm := some ``cFromFloatIntPaths_proven
+    notes := "Twin difference on record: _pydecimal.from_number's TypeError is 'Cannot convert %r to Decimal' (_pydecimal.py:715), C's 'conversion from %s to Decimal is not supported'. Wrong functions rejected: refusing or not rounding ints in create_decimal_from_float, FloatOperation for an int, Decimal('0') for ints/floats in from_number, rounding a float in from_number. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): Context(prec=3).create_decimal_from_float(12345) is Decimal('1.23E+4'), no FloatOperation; create_decimal_from_float('1') is the TypeError; Decimal.from_number(-7) is Decimal('-7') without FloatOperation, from_number(1.5) sets it. Difftested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315), DECIMAL_DIFF_ONLY=cnew and ctxobj and the default mix, seeds 241, 242 x 17000 at 100%." },
+  { id := "decimal-c-dectuple-nan-digits", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["dectuple_as_str"]
+    statement := "dectuple_as_str of (s, digits, 'n') is +NaN/-NaN and the digits (no '0' for none), of 'N' sNaN likewise; an exponent int outside ssize_t is OverflowError('Python int too large to convert to C ssize_t'); at any position after valid digits a non-int digit or an int outside 0..9 is ValueError('coefficient must be a tuple of digits'), an int outside a C long OverflowError('Python int too large to convert to C long')."
+    source := "Modules/_decimal/_decimal.c:2779-2925"
+    status := .proven, prop := ``CDectupleNanDigits, thm := some ``cDectupleNanDigits_proven
+    notes := "With decimal-c-dectuple-exact (length, sign, exponent text, valid numbers and infinities) every branch of the body is stated. Wrong functions rejected: 'n' as sNaN, '0' for an empty NaN payload, digit -1 or 10 accepted anywhere, a float digit accepted, an out-of-long digit as ValueError. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): (0,(1,2),'n') -> NaN12, (1,(1,2),'N') -> -sNaN12, (0,(),'n') -> NaN; (0,(-1,),0), (0,(1.0,),0), (0,('1',),0) ValueError; (0,(2**63,),0) C long OverflowError; (0,(1,),2**63) ssize_t OverflowError. Difftested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315), DECIMAL_DIFF_ONLY=cnew and ctxobj and the default mix, seeds 241, 242 x 17000 at 100%." }
 ]
 
 end PyLean.Decimal
