@@ -1226,6 +1226,158 @@ theorem qd_val (eps : F64) (ef : eps.isFinite = true) (e0 : 0 < eps.toRat) (e1 :
         rw [wv] at q1 q2
         constructor <;> grind
 
+theorem pw52 : pw (-52) = 2 * eu := by rw [eu_pw, show (-52 : Int) = -53 + 1 by omega, pw_succ]
+
+open DF in
+/-- dtoa.c:2441-2490 after the scaling and the `k_check` step: `eps`, the `ilim == 0` case
+(`one_digit` / `no_digits`), and the digit loop. -/
+theorem tail_val (x : F64) (nd : Int) (u2 : F64) (ieps : Nat) (ilim k : Int) (r : List Nat × Int)
+    (u2f : u2.isFinite = true) (u20 : 0 < u2.toRat) (u210 : u2.toRat < 10) (hx0 : 0 ≤ x.toRat)
+    (hiv : Iv u2.toRat (x.toRat * (10 : Rat) ^ (-k)) (2 * ieps - 3)) (hie2 : 2 ≤ ieps) (hie9 : ieps ≤ 9)
+    (hil : ilim = nd + k + 1) (hil0 : 0 ≤ ilim) (hil14 : ilim ≤ 14)
+    (hz : ilim = 0 → x.toRat * (10 : Rat) ^ (-k) < 10)
+    (h : (let eps0 := F64.add (F64.mul (F64.ofInt ieps) u2) (F64.ofInt 7)
+      let eps1 := setWord0 eps0 (word0 eps0 + 2 ^ 32 - (P - 1) * Exp_msk1)
+      if ilim == 0 then
+        let u3 := F64.sub u2 (F64.ofInt 5)
+        if F64.gt u3 eps1 then some ([49], k + 1)
+        else if F64.lt u3 eps1.neg then some ([], -1 - nd)
+        else none
+      else
+        let eps2 := F64.mul eps1 (tens (ilim - 1).toNat)
+        quickDigits eps2 (ilim.toNat + 1) ilim 1 u2 [] k) = some r) :
+    AllDig r.1 ∧ ∃ M : Int, outVal r = (M : Rat) * (10 : Rat) ^ (-nd) ∧
+      IsRoundHalfEven (x.toRat * (10 : Rat) ^ nd) M := by
+  simp only at h
+  obtain ⟨ef, el, eh⟩ := eps1_facts u2f u20 u210 (ie := ieps) (by omega) hie9
+  generalize setWord0 (F64.add (F64.mul (F64.ofInt ieps) u2) (F64.ofInt 7))
+    (word0 (F64.add (F64.mul (F64.ofInt ieps) u2) (F64.ofInt 7)) + 2 ^ 32 - (P - 1) * Exp_msk1) = e1 at ef el eh h
+  have heu := eu_pos
+  have hu0 := Rat.le_of_lt u20
+  have hie0 : (0 : Rat) ≤ (ieps : Rat) := Rat.natCast_nonneg
+  have om : (0 : Rat) < 1 - eu := by unfold eu; decide +kernel
+  have om3 : (1 - eu) ^ 3 ≤ (1 - eu) ^ 2 := by unfold eu; decide +kernel
+  have om2 : (0 : Rat) ≤ (1 - eu) ^ 2 := by unfold eu; decide +kernel
+  have hiu : (0 : Rat) ≤ (ieps : Rat) * u2.toRat := Rat.mul_nonneg hie0 hu0
+  have hX0 : (0 : Rat) ≤ (ieps : Rat) * u2.toRat + 7 := by grind
+  -- the scaling error
+  generalize hT : x.toRat * (10 : Rat) ^ (-k) = T at hiv hz
+  have hT0 : 0 ≤ T := by rw [← hT]; exact Rat.mul_nonneg hx0 (Rat.le_of_lt (t10_pos _))
+  obtain ⟨a1, a2⟩ := abs_le_iff.1 (iv_abs hiv hu0)
+  have hb := bud_at hie2 hie9
+  have hE1 : u2.toRat * (r1 ^ (2 * ieps - 3) - 1) ≤ ((ieps : Rat) * u2.toRat + 7) * (1 - eu) ^ 3 * (2 * eu) := by
+    have c := Rat.mul_le_mul_of_nonneg_left hb hu0
+    have d : (0 : Rat) ≤ 7 * (1 - eu) ^ 3 * (2 * eu) := by unfold eu; decide +kernel
+    have e : ((ieps : Rat) * u2.toRat + 7) * (1 - eu) ^ 3 * (2 * eu) =
+      u2.toRat * (2 * (ieps : Rat) * eu * (1 - eu) ^ 3) + 7 * (1 - eu) ^ 3 * (2 * eu) := by grind
+    grind
+  have hE1' : ((ieps : Rat) * u2.toRat + 7) * (1 - eu) ^ 3 * (2 * eu) ≤ e1.toRat := by
+    rw [pw52] at el
+    have := Rat.mul_le_mul_of_nonneg_left om3 hX0
+    have := Rat.mul_le_mul_of_nonneg_right this (show (0 : Rat) ≤ 2 * eu by grind)
+    grind
+  have e1p : 0 < e1.toRat := by
+    have : (0 : Rat) < 7 * (1 - eu) ^ 3 * (2 * eu) := by unfold eu; decide +kernel
+    have := Rat.mul_le_mul_of_nonneg_right
+      (Rat.mul_le_mul_of_nonneg_right (show (7 : Rat) ≤ (ieps : Rat) * u2.toRat + 7 by grind)
+        (show (0 : Rat) ≤ (1 - eu) ^ 3 by unfold eu; decide +kernel)) (show (0 : Rat) ≤ 2 * eu by grind)
+    grind
+  by_cases h0 : ilim = 0
+  · rw [if_pos (by simp [h0])] at h
+    have hT10 := hz h0
+    have hnd : nd = -k - 1 := by omega
+    have eY : x.toRat * (10 : Rat) ^ nd = T / 10 := by
+      rw [← hT, hnd, show -k - 1 = -k + -1 by omega, t10_add]
+      have : (10 : Rat) ^ (-1 : Int) = 1 / 10 := by decide +kernel
+      rw [this]; grind
+    rw [eY]
+    split at h
+    · rename_i hup
+      cases h
+      have := cmp5_up u2f hu0 u210 ef e1p hup
+      refine ⟨fun c hc => by simp at hc; subst hc; decide, 1, ?_, ?_⟩
+      · simp only [outVal, revVal, List.length_cons, List.length_nil]
+        rw [hnd]; push_cast
+        congr 2; omega
+      · apply rhe_of_lt <;> push_cast <;> grind
+    · split at h
+      · rename_i _ hdn
+        cases h
+        have := cmp5_down u2f hu0 u210 ef e1p hdn
+        refine ⟨fun c hc => by simp at hc, 0, ?_, ?_⟩
+        · simp [outVal, revVal]
+        · apply rhe_of_lt <;> push_cast <;> grind
+      · cases h
+  · rw [if_neg (by simp [h0])] at h
+    obtain ⟨n, hn⟩ : ∃ n : Nat, ilim = n := ⟨ilim.toNat, by omega⟩
+    have hn1 : 1 ≤ n := by omega
+    subst hn
+    simp only [Int.toNat_natCast, show ((n : Int) - 1).toNat = n - 1 by omega] at h
+    obtain ⟨tf, tv⟩ := tens_exact (n - 1) (by omega)
+    have tvz : (tens (n - 1)).toRat = (10 : Rat) ^ ((n : Int) - 1) := by
+      rw [tv, ← Dk.z10_nat]; congr 1; omega
+    have hp := t10_pos ((n : Int) - 1)
+    have h1p : (1 : Rat) ≤ (10 : Rat) ^ ((n : Int) - 1) := by
+      have := Dk.ten_le (a := 0) (b := (n : Int) - 1) (by omega); simpa using this
+    have hq : 0 < e1.toRat * (tens (n - 1)).toRat := by rw [tvz]; exact Rat.mul_pos e1p hp
+    have hp13 : (10 : Rat) ^ ((n : Int) - 1) ≤ (10 : Rat) ^ (13 : Int) := Dk.ten_le (by omega)
+    have hqs : e1.toRat * (tens (n - 1)).toRat ≤ 200 * pw (-52) * (10 : Rat) ^ (13 : Int) := by
+      rw [tvz]
+      have := Rat.mul_le_mul_of_nonneg_right eh (Rat.le_of_lt hp)
+      have := Rat.mul_le_mul_of_nonneg_left hp13 (show (0 : Rat) ≤ 200 * pw (-52) by decide +kernel)
+      grind
+    have hbig : (200 : Rat) * pw (-52) * (10 : Rat) ^ (13 : Int) * (1 + eu) ≤ 1 := by unfold eu; decide +kernel
+    have qf : (ofRat (e1.toRat * (tens (n - 1)).toRat)).isFinite = true :=
+      (ofRat_isFinite _).2 (by
+        rw [abs_of_nonneg (Rat.le_of_lt hq)]
+        have : (1 : Rat) < overflowLimit := by decide +kernel
+        have := Rat.mul_le_mul_of_nonneg_left (show (1 : Rat) ≤ 1 + eu by grind)
+          (show (0 : Rat) ≤ 200 * pw (-52) * (10 : Rat) ^ (13 : Int) by decide +kernel)
+        grind)
+    have hnorm : pw (-1022) ≤ e1.toRat * (tens (n - 1)).toRat := by
+      rw [tvz]
+      have l7 : pw (-1022) ≤ 7 * (1 - eu) ^ 3 * (2 * eu) := by unfold eu; decide +kernel
+      have := Rat.mul_le_mul_of_nonneg_left h1p (Rat.le_of_lt e1p)
+      have := Rat.mul_le_mul_of_nonneg_right
+        (Rat.mul_le_mul_of_nonneg_right (show (7 : Rat) ≤ (ieps : Rat) * u2.toRat + 7 by grind)
+          (show (0 : Rat) ≤ (1 - eu) ^ 3 by unfold eu; decide +kernel)) (show (0 : Rat) ≤ 2 * eu by grind)
+      grind
+    obtain ⟨q1, q2⟩ := rnd_rel hq (Or.inl hnorm) qf
+    rw [mul_of_finite ef tf, if_neg (Rat.ne_of_gt hq)] at h
+    generalize ofRat (e1.toRat * (tens (n - 1)).toRat) = e2 at qf q1 q2 h
+    rw [tvz] at q1 q2 hqs
+    have e2p : 0 < e2.toRat := Rat.not_le.1 fun hc => absurd (Rat.le_trans q1 hc)
+      (Rat.not_le.2 (Rat.mul_pos (Rat.mul_pos e1p hp) om))
+    have e21 : e2.toRat ≤ 1 := by
+      have := Rat.mul_le_mul_of_nonneg_right hqs (show (0 : Rat) ≤ 1 + eu by grind)
+      grind
+    have hkey : (10 : Rat) ^ ((n : Int) - 1) * (u2.toRat * (r1 ^ (2 * ieps - 3) - 1) + 10 * eu / 9) + eu ≤
+        e2.toRat := by
+      apply key_bound (u := u2.toRat) (ie := ieps) (by omega) hie2 hie9 hu0 Rat.le_refl
+      have el' : ((ieps : Rat) * u2.toRat + 7) * (1 - eu) ^ 2 * (2 * eu) ≤ e1.toRat := by
+        rw [pw52] at el; exact el
+      have m1 := Rat.mul_le_mul_of_nonneg_right el' (Rat.le_of_lt hp)
+      have m2 := Rat.mul_le_mul_of_nonneg_right m1 (Rat.le_of_lt om)
+      have e : ((ieps : Rat) * u2.toRat + 7) * (1 - eu) ^ 3 * (2 * eu) * (10 : Rat) ^ ((n : Int) - 1) =
+          ((ieps : Rat) * u2.toRat + 7) * (1 - eu) ^ 2 * (2 * eu) * (10 : Rat) ^ ((n : Int) - 1) * (1 - eu) := by
+        rw [Rat.pow_succ (1 - eu) 2]; grind
+      rw [e]; exact Rat.le_trans m2 q1
+    have hG : 0 ≤ u2.toRat * (r1 ^ (2 * ieps - 3) - 1) + 10 * eu / 9 := by
+      have := Rat.mul_nonneg hu0 (show 0 ≤ r1 ^ (2 * ieps - 3) - 1 by have := one_le_rp (2 * ieps - 3); grind)
+      grind
+    obtain ⟨d1, M, d2, d3⟩ := qd_val e2 qf e2p e21 n (x.toRat * (10 : Rat) ^ nd) _ k hG hkey (n + 1) 1 u2 [] r
+      u2f hu0 u210 (fun c hc => by simp at hc) rfl (by omega) (by omega) (by
+        have eY : x.toRat * (10 : Rat) ^ nd * (10 : Rat) ^ (((1 : Nat) : Int) - n) = T := by
+          rw [← hT, Rat.mul_assoc, ← t10_add]; congr 2; omega
+        rw [eY]
+        apply abs_le_iff.2
+        have e0 : (10 : Rat) * ((revVal [] : Nat) : Rat) = 0 := by simp [revVal]
+        rw [e0]
+        rw [show ((1 : Nat) : Int) - 1 = 0 by omega]
+        constructor <;> grind) h
+    refine ⟨d1, M, ?_, d3⟩
+    rw [d2]; congr 2; omega
+
 end DQR
 
 end PyLean.Binary64
