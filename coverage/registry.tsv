@@ -2070,8 +2070,14 @@ float-hex-roundtrip	open	Objects/floatobject.c	float_hex_impl,float_fromhex_impl
 float-repr-roundtrip	open	Objects/floatobject.c	float_repr
 strtod-correctly-rounded	open	Python/dtoa.c	_Py_dg_strtod
 dtoa-fixed-correct	proven	Python/dtoa.c	_Py_dg_dtoa
+dtoa-mode3-all-ndigits	proven	Python/dtoa.c	_Py_dg_dtoa
+dtoa-mode-normalization	proven	Python/dtoa.c	_Py_dg_dtoa
+dtoa-mode6-correct	proven	Python/dtoa.c	_Py_dg_dtoa
+dtoa-mode7-all-ndigits	proven	Python/dtoa.c	_Py_dg_dtoa
 dtoa-mode2-correct	proven	Python/dtoa.c	_Py_dg_dtoa
 dtoa-shortest-roundtrip	proven	Python/dtoa.c	_Py_dg_dtoa
+dtoa-mode1-shortest	proven	Python/dtoa.c	_Py_dg_dtoa
+dtoa-modes-4-5	open	Python/dtoa.c	_Py_dg_dtoa
 float-round-half-even	open	Objects/floatobject.c	float___round___impl
 float-as-integer-ratio	proven	Objects/floatobject.c	float_as_integer_ratio_impl
 float-struct-f-orders-agree	refuted	Objects/floatobject.c	PyFloat_Unpack4
