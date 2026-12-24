@@ -570,9 +570,12 @@ def arrPop (a : Arr) (i : Option Int) : Py (PyVal × Arr) := popArg i >>= arrPop
 
 /-! ### Subscripts -/
 
-/-- `a[i]` for an int `i` (`array_subscr`, arraymodule.c:2735-2742). -/
-def arrGetItem (a : Arr) (i : Int) : Py PyVal := do
-  let i ← subIndex i
+/-- `a[i]` (`array_subscr`, arraymodule.c:2735-2742) for a key of type `tname` (`"int"` for an
+exact int) whose index value is `i`: `PyNumber_AsSsize_t(item, PyExc_IndexError)` (:2736-2739,
+whose "cannot fit" message names the key's type), `i += Py_SIZE(self)` for a negative `i`
+(:2740-2741), then `array_item` (:2742). -/
+def arrGetItem (a : Arr) (i : Int) (tname : String := "int") : Py PyVal := do
+  let i ← subIndexOf tname i
   let i := if i < 0 then i + a.items.length else i
   arrItem a i
 
@@ -646,12 +649,13 @@ def arrAssCore (a : Arr) (start stop step len : Int) (other : Option (List Int))
       throw (.valueError s!"attempt to assign array of size {needed} to extended slice of size {len}")
     return { a with items := storeLoop a.items start step src }
 
-/-- `a[i] = v` / `del a[i]` for an int `i` (`array_ass_subscr`, arraymodule.c:2803-2823): the
-`Py_ssize_t` conversion (:2804-2807), the normalisation and bounds check (:2808-2814), then a
-deletion as the one-item slice (:2815-2821) or the store (:2823). -/
-def arrAssIndex (a : Arr) (i : Int) (v : Option PyVal) : Py Arr := do
+/-- `a[i] = v` / `del a[i]` (`array_ass_subscr`, arraymodule.c:2803-2823) for a key of type
+`tname` (`"int"` for an exact int) whose index value is `i`: the `Py_ssize_t` conversion
+(:2804-2807, whose "cannot fit" message names the key's type), the normalisation and bounds check
+(:2808-2814), then a deletion as the one-item slice (:2815-2821) or the store (:2823). -/
+def arrAssIndex (a : Arr) (i : Int) (v : Option PyVal) (tname : String := "int") : Py Arr := do
   let size : Int := a.items.length
-  let i ← subIndex i
+  let i ← subIndexOf tname i
   let i := if i < 0 then i + size else i
   if i < 0 ∨ i ≥ size then throw (.indexError "array assignment index out of range")
   match v with
@@ -675,11 +679,12 @@ def arrAssSlice (a : Arr) (s : Slice) (value : SliceVal) : Py Arr := do
   | .other t => throw (.typeError s!"can only assign array (not \"{t}\") to array slice")
 
 /-- The key of `a[key] = value` / `del a[key]` as `array_ass_subscr` tests it: an object that
-passes `PyIndex_Check` (:2803), with the outcome of its `__index__` (`PyNumber_Index`, before the
-`Py_ssize_t` conversion: an int, or the exception it raises); a slice (`PySlice_Check`, :2825);
-or anything else. -/
+passes `PyIndex_Check` (:2803), with the name of its type (`"int"` for an exact int; the
+"cannot fit" `IndexError` names it) and the outcome of `_PyNumber_Index` on it (before the
+`Py_ssize_t` conversion: the key's own value for an int or int subclass, else its `__index__`
+result, or the exception that raises); a slice (`PySlice_Check`, :2825); or anything else. -/
 inductive AssKey where
-  | index (r : Py Int)
+  | index (tname : String) (r : Py Int)
   | slice (s : Slice)
   | other
 
@@ -696,9 +701,9 @@ inductive AssValue where
 (:2832-2836) before the value is looked at, for a store and a deletion alike. -/
 def arrAssSubscr (a : Arr) (key : AssKey) (value : AssValue) : Py Arr :=
   match key with
-  | .index (.error e) => .error e
-  | .index (.ok i) =>
-    arrAssIndex a i (match value with | .delete => none | .obj v _ => some v)
+  | .index _ (.error e) => .error e
+  | .index t (.ok i) =>
+    arrAssIndex a i (match value with | .delete => none | .obj v _ => some v) t
   | .slice s =>
     arrAssSlice a s (match value with
       | .delete => .delete

@@ -275,16 +275,21 @@ def arrRemoveRe (cmp : ReCmp) (a : Arr) : Arr × Py Unit :=
 
 /-! ### Subscript keys -/
 
-/-- The key of `a[key]`: an object with `__index__` (its value), a slice, or anything else. -/
+/-- The key of `a[key]`: an object that passes `PyIndex_Check`, with the name of its type
+(`"int"` for an exact int; the "cannot fit" `IndexError` names it) and the outcome of
+`_PyNumber_Index` on it (the key's own value for an int or int subclass, else its `__index__`
+result, or the exception that raises); a slice; or anything else. -/
 inductive SubKey where
-  | int (i : Int)
+  | index (tname : String) (r : Py Int)
   | slice (s : PyLean.RangeSlice.Slice)
   | other
 
-/-- `a[key]` (`array_subscr`, arraymodule.c:2730-2792): `PyIndex_Check` first, then
-`PySlice_Check`, else `TypeError`. -/
+/-- `a[key]` (`array_subscr`, arraymodule.c:2730-2792): `PyIndex_Check` first (:2735-2743, an
+exception from `__index__` propagating at :2737-2739), then `PySlice_Check` (:2744-2786), else
+`TypeError` (:2787-2791). -/
 def arrSubscr (a : Arr) : SubKey → Py (PyVal ⊕ Arr)
-  | .int i => Sum.inl <$> arrGetItem a i
+  | .index _ (.error e) => .error e
+  | .index t (.ok i) => Sum.inl <$> arrGetItem a i t
   | .slice s => Sum.inr <$> arrGetSlice a s
   | .other => .error (.typeError "array indices must be integers")
 

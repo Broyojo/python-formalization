@@ -92,7 +92,7 @@ theorem arrayRangeCheck_proven : ArrayRangeCheck := by
       obtain ⟨a', h2, h3, _⟩ := arrIns1_ok a i v n hx hs hf
       refine ⟨a', by simp only [arrInsert, hi, bind, Except.bind, h2], ?_⟩
       rw [h3]; unfold insAt; simp
-    · simp only [arrAssIndex, subIndex_ok i (by unfold ssizeMin; omega) (by omega), bind, Except.bind,
+    · simp only [arrAssIndex, subIndexOf_int, subIndex_ok i (by unfold ssizeMin; omega) (by omega), bind, Except.bind,
         pure, Except.pure]
       rw [iteF (show ¬ i < 0 by omega), iteF (show ¬ (i < 0 ∨ i ≥ (a.items.length : Int)) by omega)]
       simp only [hs]
@@ -104,7 +104,7 @@ theorem arrayRangeCheck_proven : ArrayRangeCheck := by
     · have hi : asSsize i = .ok i := by unfold asSsize; rw [iteT ⟨h0, h1⟩]
       simp only [arrInsert, hi, bind, Except.bind]
       exact arrIns1_err _ _ _ _ hne he
-    · simp only [arrAssIndex, subIndex_ok i (by unfold ssizeMin; omega) (by omega), bind, Except.bind,
+    · simp only [arrAssIndex, subIndexOf_int, subIndex_ok i (by unfold ssizeMin; omega) (by omega), bind, Except.bind,
         pure, Except.pure]
       rw [iteF (show ¬ i < 0 by omega), iteF (show ¬ (i < 0 ∨ i ≥ (a.items.length : Int)) by omega)]
       simp only [he]
@@ -217,7 +217,7 @@ theorem arraySubscript_proven : ArraySubscript := by
   intro a i hx hf hlen
   refine ⟨?_, ?_, fun v x hs => ?_, arrItem_eq a i, fun h0 h1 => ⟨arrAssItem_del a i hx h0 h1 hf, fun v x hs => ?_⟩⟩
   · by_cases hs : ssizeMin ≤ i ∧ i ≤ ssizeMax
-    · simp only [arrGetItem, seqGet, subIndex_ok i hs.1 hs.2, bind, Except.bind, pure, Except.pure]
+    · simp only [arrGetItem, subIndexOf_int, seqGet, subIndex_ok i hs.1 hs.2, bind, Except.bind, pure, Except.pure]
       rw [arrItem_eq]
       generalize (if i < 0 then i + (a.items.length : Int) else i) = j
       by_cases hv : 0 ≤ j ∧ j < a.items.length
@@ -225,9 +225,9 @@ theorem arraySubscript_proven : ArraySubscript := by
       · rw [iteF hv, iteF hv]; rfl
     · have : subIndex i = .error (.indexError "cannot fit 'int' into an index-sized integer") := by
         unfold subIndex asSsizeExc; rw [iteF hs]
-      simp only [arrGetItem, seqGet, this, bind, Except.bind]
+      simp only [arrGetItem, subIndexOf_int, seqGet, this, bind, Except.bind]
   · by_cases hs : ssizeMin ≤ i ∧ i ≤ ssizeMax
-    · simp only [arrAssIndex, seqAss, subIndex_ok i hs.1 hs.2, bind, Except.bind, pure, Except.pure, throwE]
+    · simp only [arrAssIndex, subIndexOf_int, seqAss, subIndex_ok i hs.1 hs.2, bind, Except.bind, pure, Except.pure, throwE]
       generalize hj : (if i < 0 then i + (a.items.length : Int) else i) = j
       by_cases hv : 0 ≤ j ∧ j < a.items.length
       · rw [iteF (show ¬ (j < 0 ∨ j ≥ (a.items.length : Int)) by omega), iteT hv]
@@ -235,9 +235,9 @@ theorem arraySubscript_proven : ArraySubscript := by
       · rw [iteT (show (j < 0 ∨ j ≥ (a.items.length : Int)) by omega), iteF hv]; rfl
     · have : subIndex i = .error (.indexError "cannot fit 'int' into an index-sized integer") := by
         unfold subIndex asSsizeExc; rw [iteF hs]
-      simp only [arrAssIndex, seqAss, this, bind, Except.bind, Except.map]
+      simp only [arrAssIndex, subIndexOf_int, seqAss, this, bind, Except.bind, Except.map]
   · by_cases hss : ssizeMin ≤ i ∧ i ≤ ssizeMax
-    · simp only [arrAssIndex, seqAss, subIndex_ok i hss.1 hss.2, bind, Except.bind, pure, Except.pure, throwE]
+    · simp only [arrAssIndex, subIndexOf_int, seqAss, subIndex_ok i hss.1 hss.2, bind, Except.bind, pure, Except.pure, throwE]
       generalize hj : (if i < 0 then i + (a.items.length : Int) else i) = j
       by_cases hv : 0 ≤ j ∧ j < a.items.length
       · rw [iteF (show ¬ (j < 0 ∨ j ≥ (a.items.length : Int)) by omega), iteT hv]
@@ -245,7 +245,7 @@ theorem arraySubscript_proven : ArraySubscript := by
       · rw [iteT (show (j < 0 ∨ j ≥ (a.items.length : Int)) by omega), iteF hv]; rfl
     · have : subIndex i = .error (.indexError "cannot fit 'int' into an index-sized integer") := by
         unfold subIndex asSsizeExc; rw [iteF hss]
-      simp only [arrAssIndex, seqAss, this, bind, Except.bind, Except.map]
+      simp only [arrAssIndex, subIndexOf_int, seqAss, this, bind, Except.bind, Except.map]
   · simp only [arrAssItem, bind, Except.bind, pure, Except.pure, throwE]
     rw [iteF (show ¬ (i < 0 ∨ i ≥ (a.items.length : Int)) by omega)]
     simp only [hs, Except.map]

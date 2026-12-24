@@ -699,13 +699,24 @@ def stepArr (s : AState) (op : Array Json) : Except String (Json × AState) := d
     let i ← jInt (← arg op 1)
     return same (pyJ (·.toJ) (arrItem a (if i < 0 then i + a.items.length else i)))
   | "setitem" =>
-    return keep (arrAssSubscr a (.index (.ok (← jInt (← arg op 1)))) (.obj (← jVal (← arg op 2)) none))
+    return keep (arrAssSubscr a (.index "int" (.ok (← jInt (← arg op 1)))) (.obj (← jVal (← arg op 2)) none))
       (fun _ => unitJ) id
-  | "delitem" => return keep (arrAssSubscr a (.index (.ok (← jInt (← arg op 1)))) .delete) (fun _ => unitJ) id
+  | "delitem" => return keep (arrAssSubscr a (.index "int" (.ok (← jInt (← arg op 1)))) .delete) (fun _ => unitJ) id
+  -- a key of a fresh class named `op[1]` (an `__index__` class or an int subclass, `op[3]`) with value
+  -- `op[2]`; `setitem_k` stores `op[4]`
+  | "getitem_k" =>
+    return same (pyJ (fun r => match r with | .inl v => v.toJ | .inr b => arrJ b)
+      (arrSubscr a (.index (← (← arg op 1).getStr?) (.ok (← jInt (← arg op 2))))))
+  | "setitem_k" =>
+    return keep (arrAssSubscr a (.index (← (← arg op 1).getStr?) (.ok (← jInt (← arg op 2))))
+      (.obj (← jVal (← arg op 4)) none)) (fun _ => unitJ) id
+  | "delitem_k" =>
+    return keep (arrAssSubscr a (.index (← (← arg op 1).getStr?) (.ok (← jInt (← arg op 2)))) .delete)
+      (fun _ => unitJ) id
   | "setitem_bad" | "delitem_bad" =>
     -- the key: "IR" an object whose `__index__` raises `KeyError('ir')`, anything else a non-index
     let key : AssKey := match (← arg op 1).getStr? with
-      | .ok "IR" => .index (.error (.named "KeyError" "'ir'"))
+      | .ok "IR" => .index "IdxRaise" (.error (.named "KeyError" "'ir'"))
       | _ => .other
     let value : AssValue ← if name == "delitem_bad" then pure .delete else
       match (← (← arg op 2).getStr?) with
@@ -747,7 +758,10 @@ def stepArr (s : AState) (op : Array Json) : Except String (Json × AState) := d
     let (r, a') := arrFromList a (.inl (← jVals (← arg op 1)))
     return (pyJ (fun _ => unitJ) r, { s with a := a' })
   | "getitem_bad" =>
-    return same (pyJ (fun r => match r with | .inl v => v.toJ | .inr b => arrJ b) (arrSubscr a .other))
+    let key : SubKey := match (← arg op 1).getStr? with
+      | .ok "IR" => .index "IdxRaise" (.error (.named "KeyError" "'ir'"))
+      | _ => .other
+    return same (pyJ (fun r => match r with | .inl v => v.toJ | .inr b => arrJ b) (arrSubscr a key))
   | "append_m" => return optE (arrAppendRe a (← jReVal (← arg op 1)))
   | "insert_m" => return optE (arrInsertRe a (← jInt (← arg op 1)) (← jReVal (← arg op 2)))
   | "setitem_m" =>

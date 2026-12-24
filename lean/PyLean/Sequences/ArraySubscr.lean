@@ -18,8 +18,15 @@ set_option linter.unusedSectionVars false
 (from `PySlice_Unpack`); otherwise the result is a new `array.array` of the same typecode
 holding the items at `start + k*step` for the `start`, `step` and length `slice.indices` gives,
 both through the step-1 `memcpy` (arraymodule.c:2760-2769) and through the `size_t` cursor
-loop (:2770-2785). The other keys: an `__index__` key is `a[i]`, anything else but a slice is
-`TypeError("array indices must be integers")` (:2787-2790). -/
+loop (:2770-2785). The other keys (:2735-2743, :2787-2790): an index key (an int, an int
+subclass or an `__index__` class `t`) whose `__index__` raises raises that; one whose value is
+outside `Py_ssize_t` raises `IndexError("cannot fit 't' into an index-sized integer")` naming the
+key's own type cut by `%.200s` (Objects/abstract.c:1507-1509), not `int` nor the type of an
+`__index__` result, and not `OverflowError`; one inside is `array_item` at `i + len(a)` for a
+negative `i`, else at `i`; anything else but a slice is `TypeError("array indices must be
+integers")`. Smoke-tested on 3.15.2: `a[I(2**100)]`, `a[I(J(2**100))]` raise "cannot fit 'I'",
+`a[J(2**63)]` "cannot fit 'J'", a 201-character class name is cut to 200, `a[I(1)]`, `a[J(-1)]`
+read items 1 and 2 of 3. -/
 def ArrayGetSlice : Prop :=
   ∀ (a : Arr), a.Fits a.items.length →
     (∀ s : Slice, s.step ≠ some 0 →
@@ -28,7 +35,13 @@ def ArrayGetSlice : Prop :=
           r.items = (List.range L.toNat).map (fun (k : Nat) => ix a.items (start + (k : Int) * step)) ∧
           r.tc = a.tc ∧ r.tname = "array" ∧ r.exports = 0) ∧
     (∀ s : Slice, s.step = some 0 → (arrGetSlice a s).raises "ValueError") ∧
-    (∀ i, arrSubscr a (.int i) = Sum.inl <$> arrGetItem a i) ∧
+    (∀ t e, arrSubscr a (.index t (.error e)) = .error e) ∧
+    (∀ (t : String) (i : Int), (i < ssizeMin ∨ i > ssizeMax) →
+      arrSubscr a (.index t (.ok i)) =
+        .error (.indexError s!"cannot fit '{tname200 t}' into an index-sized integer")) ∧
+    (∀ (t : String) (i : Int), ssizeMin ≤ i → i ≤ ssizeMax →
+      arrSubscr a (.index t (.ok i)) =
+        Sum.inl <$> arrItem a (if i < 0 then i + a.items.length else i)) ∧
     arrSubscr a .other = .error (.typeError "array indices must be integers")
 
 theorem len_le_n (a b c n L : Int) (hL : IsLen a b c L) (hb : Bnds a b c n) (hc : c ≠ 0) : L ≤ n := by
@@ -51,7 +64,14 @@ theorem len_le_n (a b c n L : Int) (hL : IsLen a b c L) (hb : Bnds a b c n) (hc 
 theorem arrayGetSlice_proven : ArrayGetSlice := by
   intro a hf
   have hn' : (a.items.length : Int) ≤ ssizeMax := fits_ssize a _ hf
-  refine ⟨fun s hs => ?_, fun s hs => ?_, fun i => rfl, rfl⟩
+  refine ⟨fun s hs => ?_, fun s hs => ?_, fun t e => rfl, fun t i hi => ?_, fun t i h0 h1 => ?_, rfl⟩
+  rotate_left 2
+  · simp only [arrSubscr, arrGetItem, subIndexOf, iteF (show ¬(ssizeMin ≤ i ∧ i ≤ ssizeMax) by omega),
+      bind, Except.bind]
+    try rfl
+  · simp only [arrSubscr, arrGetItem, subIndexOf, iteT (show ssizeMin ≤ i ∧ i ≤ ssizeMax from ⟨h0, h1⟩),
+      bind, Except.bind]
+    try rfl
   · obtain ⟨st0, sp0, c, L, st, sp, c', hsi, hlen, hb, _, hun, hadj, h1, _, hc0, _, hpos⟩ :=
       adjust_spec s a.items.length (by omega) hn' hs
     refine ⟨st0, sp0, c, L, hsi, hlen, ?_⟩

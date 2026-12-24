@@ -19,9 +19,11 @@ set_option linter.unusedSectionVars false
 * a key that is neither an index (`PyIndex_Check`) nor a slice raises
   `TypeError("array indices must be integers")` (:2832-2836) whatever the value, before the value
   is looked at (so `a['x'] = 'str'` does not raise the "can only assign array" error);
-* an index key whose `__index__` raises raises that exception; an int outside `Py_ssize_t` raises
-  `IndexError("cannot fit 'int' into an index-sized integer")` (`PyNumber_AsSsize_t(item,
-  PyExc_IndexError)`, :2804-2807); after `i += len(a)` for a negative `i` (:2808-2809), an index
+* an index key whose `__index__` raises raises that exception; a key of any type `t` (an int, an
+  int subclass or an `__index__` class) whose value is outside `Py_ssize_t` raises
+  `IndexError("cannot fit 't' into an index-sized integer")`, naming the key's own type cut by
+  `%.200s` (`PyNumber_AsSsize_t(item, PyExc_IndexError)`, :2804-2807, Objects/abstract.c:1507-1509),
+  not `int` nor the type of an `__index__` result, and not `OverflowError`; after `i += len(a)` for a negative `i` (:2808-2809), an index
   outside the array raises `IndexError("array assignment index out of range")` (:2810-2814) for a
   store and a deletion alike, before the value is converted;
 * a valid index: a deletion is the one-item slice deletion `start = i, stop = i + 1, step = 1,
@@ -32,24 +34,26 @@ set_option linter.unusedSectionVars false
 Smoke-tested on 3.15.2: `a['x'] = 1`, `a[1.5] = array('b')`, `del a['x']`, `del a[None]`,
 `a['x'] = 'notarray'` raise `TypeError('array indices must be integers')`; an `__index__` raising
 `KeyError` raises it for a store and a deletion; `a[2**70] = 5` and `del a[-2**70]` raise the
-"cannot fit" `IndexError`; `a[10] = 'x'` on 3 items the out-of-range `IndexError`. -/
+"cannot fit 'int'" `IndexError`, `a[I(2**100)] = 1` and `del a[J(-2**63-1)]` (`I` an `__index__`
+class, `J` an int subclass) "cannot fit 'I'" and "cannot fit 'J'", `I(J(2**100))` "cannot fit 'I'",
+a 201-character class name is cut to 200; `a[10] = 'x'` on 3 items the out-of-range `IndexError`. -/
 def ArrayAssSubscr : Prop :=
   ∀ (a : Arr) (value : AssValue),
     arrAssSubscr a .other value = .error (.typeError "array indices must be integers") ∧
-    (∀ e, arrAssSubscr a (.index (.error e)) value = .error e) ∧
-    (∀ i : Int, (i < ssizeMin ∨ i > ssizeMax) →
-      arrAssSubscr a (.index (.ok i)) value =
-        .error (.indexError "cannot fit 'int' into an index-sized integer")) ∧
-    (∀ i : Int, ssizeMin ≤ i → i ≤ ssizeMax → (i < -(a.items.length : Int) ∨ i ≥ a.items.length) →
-      arrAssSubscr a (.index (.ok i)) value = .error (.indexError "array assignment index out of range")) ∧
-    (∀ i : Int, ssizeMin ≤ i → i ≤ ssizeMax → -(a.items.length : Int) ≤ i → i < a.items.length →
-      arrAssSubscr a (.index (.ok i)) .delete =
+    (∀ t e, arrAssSubscr a (.index t (.error e)) value = .error e) ∧
+    (∀ (t : String) (i : Int), (i < ssizeMin ∨ i > ssizeMax) →
+      arrAssSubscr a (.index t (.ok i)) value =
+        .error (.indexError s!"cannot fit '{tname200 t}' into an index-sized integer")) ∧
+    (∀ (t : String) (i : Int), ssizeMin ≤ i → i ≤ ssizeMax → (i < -(a.items.length : Int) ∨ i ≥ a.items.length) →
+      arrAssSubscr a (.index t (.ok i)) value = .error (.indexError "array assignment index out of range")) ∧
+    (∀ (t : String) (i : Int), ssizeMin ≤ i → i ≤ ssizeMax → -(a.items.length : Int) ≤ i → i < a.items.length →
+      arrAssSubscr a (.index t (.ok i)) .delete =
         arrAssCore a (if i < 0 then i + a.items.length else i)
           ((if i < 0 then i + a.items.length else i) + 1) 1 1 none ∧
       (a.exports = 0 → a.Fits a.items.length →
-        (arrAssSubscr a (.index (.ok i)) .delete).map (·.items) =
+        (arrAssSubscr a (.index t (.ok i)) .delete).map (·.items) =
           .ok (a.items.eraseIdx (if i < 0 then i + a.items.length else i).toNat)) ∧
-      ∀ v o, arrAssSubscr a (.index (.ok i)) (.obj v o) =
+      ∀ v o, arrAssSubscr a (.index t (.ok i)) (.obj v o) =
         (tcSetitem a.tc true v).map
           (fun x => { a with items := a.items.set (if i < 0 then i + a.items.length else i).toNat x })) ∧
     (∀ s, arrAssSubscr a (.slice s) .delete = arrAssSlice a s .delete) ∧
@@ -58,27 +62,28 @@ def ArrayAssSubscr : Prop :=
 
 theorem arrayAssSubscr_proven : ArrayAssSubscr := by
   intro a value
-  refine ⟨rfl, fun e => rfl, fun i hi => ?_, fun i h0 h1 hi => ?_, fun i h0 h1 hl hh => ⟨?_, ?_, ?_⟩,
+  refine ⟨rfl, fun t e => rfl, fun t i hi => ?_, fun t i h0 h1 hi => ?_, fun t i h0 h1 hl hh => ⟨?_, ?_, ?_⟩,
     fun s => rfl, fun s v o same => rfl, fun s v => rfl⟩
-  · have hs : subIndex i = .error (.indexError "cannot fit 'int' into an index-sized integer") := by
-      unfold subIndex asSsizeExc; rw [iteF (by omega)]
+  · have hs : subIndexOf t i =
+        .error (.indexError s!"cannot fit '{tname200 t}' into an index-sized integer") := by
+      unfold subIndexOf; rw [iteF (by omega)]
     cases value <;> simp [arrAssSubscr, arrAssIndex, hs, bind, Except.bind]
-  · have hs : subIndex i = .ok i := by unfold subIndex asSsizeExc; rw [iteT ⟨h0, h1⟩]
+  · have hs : subIndexOf t i = .ok i := by unfold subIndexOf; rw [iteT ⟨h0, h1⟩]
     have hb : (if i < 0 then i + a.items.length else i) < 0 ∨
         (if i < 0 then i + a.items.length else i) ≥ a.items.length := by split <;> omega
     cases value <;> simp only [arrAssSubscr, arrAssIndex, hs, bind, Except.bind, iteT hb] <;> rfl
-  · have hs : subIndex i = .ok i := by unfold subIndex asSsizeExc; rw [iteT ⟨h0, h1⟩]
+  · have hs : subIndexOf t i = .ok i := by unfold subIndexOf; rw [iteT ⟨h0, h1⟩]
     have hb : ¬ ((if i < 0 then i + a.items.length else i) < 0 ∨
         (if i < 0 then i + a.items.length else i) ≥ a.items.length) := by split <;> omega
     simp only [arrAssSubscr, arrAssIndex, hs, bind, Except.bind, iteF hb]
   · intro hx hf
-    have hs : subIndex i = .ok i := by unfold subIndex asSsizeExc; rw [iteT ⟨h0, h1⟩]
+    have hs : subIndexOf t i = .ok i := by unfold subIndexOf; rw [iteT ⟨h0, h1⟩]
     have hb : ¬ ((if i < 0 then i + a.items.length else i) < 0 ∨
         (if i < 0 then i + a.items.length else i) ≥ a.items.length) := by split <;> omega
     simp only [arrAssSubscr, arrAssIndex, hs, bind, Except.bind, iteF hb]
     exact arrAssCore_del1 a _ hx (by split <;> omega) (by split <;> omega) hf
   · intro v o
-    have hs : subIndex i = .ok i := by unfold subIndex asSsizeExc; rw [iteT ⟨h0, h1⟩]
+    have hs : subIndexOf t i = .ok i := by unfold subIndexOf; rw [iteT ⟨h0, h1⟩]
     have hb : ¬ ((if i < 0 then i + a.items.length else i) < 0 ∨
         (if i < 0 then i + a.items.length else i) ≥ a.items.length) := by split <;> omega
     simp only [arrAssSubscr, arrAssIndex, hs, bind, Except.bind, iteF hb]

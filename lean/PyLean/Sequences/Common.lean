@@ -77,6 +77,22 @@ def truncUtf8 : Nat → List Char → List Char
 /-- A type name as `%.200s` writes it. -/
 def tname200 (t : String) : String := String.ofList (truncUtf8 200 t.toList)
 
+/-- `PyNumber_AsSsize_t(item, PyExc_IndexError)` (Objects/abstract.c:1468-1515) for a key `item`
+of type `tname` that passed `PyIndex_Check`, once `_PyNumber_Index` (:1472-1474) has given the
+int `x` (the key itself for an int or int subclass, :1416-1418; else its `__index__` result):
+`x` if it fits `Py_ssize_t`, else `IndexError` naming the type of the key, not of `x`
+(`Py_TYPE(item)->tp_name` cut by `%.200s`, :1507-1509). -/
+def subIndexOf (tname : String) (x : Int) : Py Int :=
+  if ssizeMin ≤ x ∧ x ≤ ssizeMax then .ok x
+  else .error (.indexError s!"cannot fit '{tname200 tname}' into an index-sized integer")
+
+/-- For an exact int key `subIndexOf` is `subIndex`. -/
+theorem subIndexOf_int (x : Int) : subIndexOf "int" x = subIndex x := by
+  unfold subIndexOf subIndex asSsizeExc
+  have : s!"cannot fit '{tname200 "int"}' into an index-sized integer" =
+      "cannot fit 'int' into an index-sized integer" := by decide
+  rw [this]
+
 /-- `PyObject_GetIter` on a non-iterable (Objects/abstract.c:2822): `"'%.200s' object is not
 iterable"` of the type name, so a name longer than 200 bytes is cut. -/
 def notIterableErr (tname : String) : PyExc := .typeError s!"'{tname200 tname}' object is not iterable"

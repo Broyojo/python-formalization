@@ -338,6 +338,19 @@ class Idx:
         return self.n
 
 
+IntSub = type("IntSub", (int,), {})
+
+
+def huge_key(name, k, kind):
+    """A key of a fresh class named `name` with index value `k`: an int subclass ("sub") or an
+    `__index__` class returning `k` as an int ("ix") or as an `IntSub` ("ixsub"; the "cannot fit"
+    message still names the key's class)."""
+    if kind == "sub":
+        return type(name, (int,), {})(k)
+    v = IntSub(k) if kind == "ixsub" else k     # its DeprecationWarning is ignored (line 54)
+    return type(name, (), {"__index__": lambda self: v})()
+
+
 class ABomb:
     def __eq__(self, other):
         raise ValueError("boom")
@@ -851,7 +864,7 @@ def gen_array_op(rng, a):
                      "mv_close", "cmp", "cmp_other", "cmp_bad", "it_new", "it_new", "it_next", "it_next", "it_reduce", "it_roundtrip",
                      "it_setstate", "append_m", "append_m", "insert_m", "setitem_m", "extend_m",
                      "fromlist_m", "fromlist_m", "getitem_bad", "count_eq", "index_eq", "contains_eq",
-                     "remove_eq", "setitem_bad", "delitem_bad"])
+                     "remove_eq", "setitem_bad", "delitem_bad", "getitem_k", "setitem_k", "delitem_k"])
     def good(k):
         return [good_val(rng, tc) for _ in range(k)]
     if op.endswith("_m"):
@@ -916,7 +929,18 @@ def gen_array_op(rng, a):
         tc2 = rng.choice([t for t in "bBhHiIlLqQ" if t != tc])
         return [op[:-6], tc2, [good_val(rng, tc2) for _ in range(rng.choice([0, 1, 2]))]]
     if op == "getitem_bad":
-        return [op, rng.choice(["k", None, 1.5])]
+        return [op, rng.choice(["k", None, 1.5, "IR"])]
+    if op in ("getitem_k", "setitem_k", "delitem_k"):
+        # PyNumber_AsSsize_t names the key's own type in "cannot fit" (Objects/abstract.c:1507-1509):
+        # an __index__ class ("ix", sometimes returning an int subclass "ixsub") or an int subclass ("sub")
+        kind = rng.choice(["ix", "ix", "ixsub", "sub", "sub"])
+        name = rng.choice(["I", "J", "Key"] + LONG_NAMES)
+        k = rng.choice([edge_index(rng, n), edge_index(rng, n), 2 ** 100, -2 ** 100, 2 ** 63, -2 ** 63 - 1])
+        if op != "setitem_k":
+            return [op, name, k, kind]
+        v = store_val(rng, tc)
+        # a werr value turns the ixsub key's own DeprecationWarning into an error: keep them apart
+        return [op, name, k, "ix" if kind == "ixsub" and werr_in(v) else kind, v]
     if op == "delitem_bad":
         return [op, rng.choice(["k", None, 1.5, "IR"])]
     if op == "setitem_bad":
@@ -1643,7 +1667,16 @@ def run_array_op(a, op, c, extra):
     if name == "getitem":
         return from_val(a[args[0]])
     if name == "getitem_bad":
-        return from_val(a[args[0]])
+        return from_val(a[IdxRaise() if args[0] == "IR" else args[0]])
+    if name in ("getitem_k", "setitem_k", "delitem_k"):
+        key = huge_key(args[0], args[1], args[2])
+        if name == "getitem_k":
+            return from_val(a[key])
+        if name == "delitem_k":
+            del a[key]
+        else:
+            a[key] = to_val(args[3])
+        return None
     if name in ("setitem_bad", "delitem_bad"):
         key = IdxRaise() if args[0] == "IR" else args[0]
         if name == "delitem_bad":

@@ -101,6 +101,7 @@ theorem arrAssIndexRe_pure (a : Arr) (i : Int) (v : PyVal) (ha : a.Alloc) :
       | .ok a' => (a', .ok ())
       | .error e => (a, .error e) := by
   unfold arrAssIndexRe arrAssIndex
+  rw [subIndexOf_int]
   cases subIndex i with
   | error e => rfl
   | ok j =>
