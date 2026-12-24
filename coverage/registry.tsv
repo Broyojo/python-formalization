@@ -1295,6 +1295,17 @@ decimal-c-canonical-exact	proven	Modules/_decimal/_decimal.c	_decimal_Context_is
 decimal-c-as-tuple-exact	proven	Modules/_decimal/_decimal.c	_decimal_Decimal_as_tuple_impl
 decimal-c-complex-exact	proven	Modules/_decimal/_decimal.c	_decimal_Decimal___complex___impl,PyDec_AsFloat
 decimal-c-dec-reduce-exact	proven	Modules/_decimal/_decimal.c	_decimal_Decimal___reduce___impl
+decimal-c-signal-lists-exact	proven	Modules/_decimal/_decimal.c	flags_as_exception,runtime_error_ptr,exception_as_flag,flags_as_list,signals_as_list,list_as_flags
+decimal-c-signaldict-exact	proven	Modules/_decimal/_decimal.c	signaldict_init,signaldict_len,signaldict_iter,signaldict_repr,signaldict_copy,value_error_int,value_error_ptr,context_getattr,context_clear
+decimal-c-set-word-exact	proven	Modules/_decimal/_decimal.c	context_settraps_list,context_setstatus_list,context_settraps_dict,context_setstatus_dict
+decimal-c-signaldict-null-settraps	refuted	Modules/_decimal/_decimal.c	context_settraps_dict,signaldict_init
+decimal-c-rounding-attr-exact	proven	Modules/_decimal/_decimal.c	context_getround,context_setround,type_error_int
+decimal-c-context-repr-exact	proven	Modules/_decimal/_decimal.c	context_repr,init_basic_context,init_extended_context
+decimal-c-dec-new-exact	proven	Modules/_decimal/_decimal.c	dec_new_impl,PyDecType_FromObjectExact,PyDecType_New,PyDecType_FromSsizeExact,PyDecType_FromDecimalExact,PyDecType_FromUnicodeExactWS,PyDecType_FromCStringExact,PyDecType_FromLongExact,PyDecType_FromFloatExact,PyDecType_FromSequenceExact,numeric_as_ascii
+decimal-c-create-decimal-exact	proven	Modules/_decimal/_decimal.c	_decimal_Context_create_decimal_impl,PyDec_FromObject,PyDecType_FromSsize,PyDecType_FromUnicode,PyDecType_FromCString,PyDecType_FromLong,PyDecType_FromFloat,PyDecType_FromSequence,dec_apply
+decimal-c-from-float-number-exact	proven	Modules/_decimal/_decimal.c	_decimal_Decimal_from_float_impl,_decimal_Decimal_from_number_impl,PyDecType_FromNumberExact,_decimal_Context_create_decimal_from_float_impl,PyDecType_FromFloatExact,PyDecType_FromFloat
+decimal-c-dectuple-exact	proven	Modules/_decimal/_decimal.c	dectuple_as_str,sequence_as_tuple
+decimal-c-imag-repr-exact	proven	Modules/_decimal/_decimal.c	dec_imag,_dec_settriple,dec_repr,unicode_fromascii
 pyio-bytesio-twins-agree	refuted	Modules/_io/bytesio.c	check_closed,_io_BytesIO_close_impl,_io_BytesIO_read_impl,BytesIO.close,BytesIO.read
 pyio-bytesio-twins-same-class	refuted	Modules/_io/bytesio.c	_io_BytesIO_seek_impl,BytesIO.seek
 pyio-bytesio-twins-same-class-in-range	refuted	Modules/_io/bytesio.c	check_exports,_io_BytesIO_getbuffer_impl,bytesiobuf_getbuffer_lock_held,bytesiobuf_getbuffer,BytesIO.getbuffer,_io_BytesIO_write_impl,write_bytes_lock_held,BytesIO.write

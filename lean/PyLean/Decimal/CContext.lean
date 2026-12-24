@@ -75,13 +75,48 @@ def condMap : List (Bit × String) :=
    (.divisionImpossible, "DivisionImpossible"), (.divisionUndefined, "DivisionUndefined"),
    (.invalidContext, "InvalidContext")]
 
-/-- `flags_as_exception`, _decimal.c:419-430. -/
+/-! ## The error helpers, _decimal.c:373-410 -/
+
+/-- `value_error_int`, _decimal.c:373-378, and `value_error_ptr`, :380-385:
+`PyErr_SetString(PyExc_ValueError, mesg)`, the `-1` or `NULL` return being the error. -/
+abbrev valueErrorInt {α : Type} (mesg : String) : Py α := .error (.valueError mesg)
+abbrev valueErrorPtr {α : Type} (mesg : String) : Py α := .error (.valueError mesg)
+
+/-- `type_error_int`, _decimal.c:387-392: `PyErr_SetString(PyExc_TypeError, mesg)`. -/
+abbrev typeErrorInt {α : Type} (mesg : String) : Py α := .error (.typeError mesg)
+
+/-- `runtime_error_ptr`, _decimal.c:403-408, which `INTERNAL_ERROR_PTR(funcname)` (:409-410) calls
+with `"internal error in " funcname` (string-literal concatenation: a constant). -/
+abbrev runtimeErrorPtr {α : Type} (mesg : String) : Py α := .error (.named "RuntimeError" mesg)
+
+/-- `flags_as_exception`, _decimal.c:419-430: the first `signal_map` row whose flag meets the
+word; `none` is the fall-through. -/
 def flagsAsException (st : Status) : Option Signal := signalMap.find? (hasSignal st)
 
-/-- `exception_as_flag`, _decimal.c:432-446 (inventory: `Py_LOCAL_INLINE`). -/
+/-- `flags_as_exception` with its fall-through, `INTERNAL_ERROR_PTR("flags_as_exception")`
+(:429, through `runtime_error_ptr`). -/
+def flagsAsExceptionC (st : Status) : Py Signal :=
+  match flagsAsException st with
+  | some s => .ok s
+  | none => runtimeErrorPtr "internal error in flags_as_exception"
+
+/-- `invalid_signals_err`, _decimal.c:355-359: a constant; the backslash-newlines splice the lines
+inside the literal, so the text holds three `\n`. -/
+def invalidSignalsErr : String :=
+  "valid values for signals are:\n  [InvalidOperation, FloatOperation, DivisionByZero,\n   Overflow, Underflow, Subnormal, Inexact, Rounded,\n   Clamped]"
+
+/-- `str()` of `KeyError(invalid_signals_err)`: a `KeyError` with one argument prints its `repr`
+(Objects/exceptions.c `KeyError_str`), so the quotes and the `\n` escapes are part of the text.
+`PyExc.keyError` carries that text, as `dict_as_flags`' `'invalid signal dict'` does. -/
+def invalidSignalsKeyStr : String :=
+  "'valid values for signals are:\\n  [InvalidOperation, FloatOperation, DivisionByZero,\\n   Overflow, Underflow, Subnormal, Inexact, Rounded,\\n   Clamped]'"
+
+/-- `exception_as_flag`, _decimal.c:432-446 (inventory: `Py_LOCAL_INLINE`): the flag of the
+`signal_map` row whose class is the key, compared by identity (`cm->ex == ex`, no `__eq__`, no
+hash); else `PyErr_SetString(PyExc_KeyError, invalid_signals_err)`. -/
 def exceptionAsFlag : SigKey → Py Status
   | .sig s => .ok s.flagBits
-  | .other .. => .error (.keyError "~valid values for signals are")
+  | .other .. => .error (.keyError invalidSignalsKeyStr)
 
 /-- `flags_as_list`, _decimal.c:448-478: conditions first, then `signal_map+1`. -/
 def flagsAsList (st : Status) : List String :=
@@ -164,8 +199,8 @@ def getRound : CtxArg → Py Rounding
   | .str s =>
     match roundingOfName s with
     | some r => .ok r
-    | none => .error (.typeError invalidRoundingErr)
-  | _ => .error (.typeError invalidRoundingErr)
+    | none => typeErrorInt invalidRoundingErr
+  | _ => typeErrorInt invalidRoundingErr
 
 /-- `PyLong_AsSsize_t`. -/
 def longAsSsize : CtxArg → Py Int
@@ -392,16 +427,19 @@ def ieeeContextC (warn : Py Unit) (template : CContext) (v : IndexArg) : Py CCon
 (`signaldict_init`, _decimal.c:675-680). -/
 abbrev SigObj := Option Status
 
-def invalidSd : PyExc := .valueError "invalid signal dict"
+/-- `INVALID_SIGNALDICT_ERROR_MSG`, _decimal.c:672. -/
+def invalidSdMsg : String := "invalid signal dict"
+
+def invalidSd : PyExc := .valueError invalidSdMsg
 
 /-- `signaldict_len`, _decimal.c:683-689. -/
 def signaldictLen : SigObj → Py Nat
-  | none => .error invalidSd
+  | none => valueErrorInt invalidSdMsg
   | some _ => .ok 9
 
 /-- `signaldict_iter`, _decimal.c:692-699: the signals in `signal_map` order. -/
 def signaldictIter : SigObj → Py (List Signal)
-  | none => .error invalidSd
+  | none => valueErrorPtr invalidSdMsg
   | some _ => .ok signalMap
 
 /-- `signaldict_getitem`, _decimal.c:702-716. -/
@@ -428,7 +466,7 @@ def Signal.fqname (s : Signal) : String := "decimal." ++ s.name
 
 /-- `signaldict_repr`, _decimal.c:763-788. -/
 def signaldictRepr : SigObj → Py String
-  | none => .error invalidSd
+  | none => valueErrorPtr invalidSdMsg
   | some st =>
     .ok ("{" ++ ", ".intercalate (signalMap.map (fun s =>
       s!"<class '{s.fqname}'>:" ++ (if hasSignal st s then "True" else "False"))) ++ "}")
@@ -454,7 +492,7 @@ def signaldictRichcompare (v : SigObj) (w : SdOperand) (ne : Bool) : Py (Option 
 
 /-- `signaldict_copy`, _decimal.c:827-834: a plain dict. -/
 def signaldictCopy : SigObj → Py SigDict
-  | none => .error invalidSd
+  | none => valueErrorPtr invalidSdMsg
   | some st => .ok (flagsAsDict st)
 
 /-! ## The current context and the context manager -/

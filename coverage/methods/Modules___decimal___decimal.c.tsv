@@ -7,32 +7,32 @@ Modules/_decimal/_decimal.c	252	258	get_module_state_from_ctx	get_module_state_f
 Modules/_decimal/_decimal.c	261	265	incr_true	Py_LOCAL_INLINE(PyObject *) incr_true(void)	excluded		no-behaviour: incr_true returns a new reference to True; the callers are mirrored returning a bool
 Modules/_decimal/_decimal.c	267	271	incr_false	Py_LOCAL_INLINE(PyObject *) incr_false(void)	excluded		no-behaviour: incr_false returns a new reference to False; the callers are mirrored returning a bool
 Modules/_decimal/_decimal.c	318	329	dec_cond_map_init	dec_cond_map_init(DecCondMap *template, Py_ssize_t size)	excluded		internal-bootstrap: module state or type setup, no behaviour of its own
-Modules/_decimal/_decimal.c	374	378	value_error_int	value_error_int(const char *mesg)	todo		
-Modules/_decimal/_decimal.c	381	385	value_error_ptr	value_error_ptr(const char *mesg)	todo		
-Modules/_decimal/_decimal.c	388	392	type_error_int	type_error_int(const char *mesg)	todo		
-Modules/_decimal/_decimal.c	395	399	runtime_error_int	runtime_error_int(const char *mesg)	todo		
-Modules/_decimal/_decimal.c	404	408	runtime_error_ptr	runtime_error_ptr(const char *mesg)	todo		
-Modules/_decimal/_decimal.c	419	430	flags_as_exception	flags_as_exception(decimal_state *state, uint32_t flags)	todo		
-Modules/_decimal/_decimal.c	432	445	exception_as_flag	Py_LOCAL_INLINE(uint32_t) exception_as_flag(decimal_state *state, PyObject *ex)	todo		exception_as_flag; the inventory names it Py_LOCAL_INLINE
-Modules/_decimal/_decimal.c	448	478	flags_as_list	flags_as_list(decimal_state *state, uint32_t flags)	todo		
-Modules/_decimal/_decimal.c	481	501	signals_as_list	signals_as_list(decimal_state *state, uint32_t flags)	todo		
-Modules/_decimal/_decimal.c	504	524	list_as_flags	list_as_flags(decimal_state *state, PyObject *list)	todo		
+Modules/_decimal/_decimal.c	374	378	value_error_int	value_error_int(const char *mesg)	modelled	decimal-c-signaldict-exact	
+Modules/_decimal/_decimal.c	381	385	value_error_ptr	value_error_ptr(const char *mesg)	modelled	decimal-c-signaldict-exact	
+Modules/_decimal/_decimal.c	388	392	type_error_int	type_error_int(const char *mesg)	modelled	decimal-c-rounding-attr-exact	
+Modules/_decimal/_decimal.c	395	399	runtime_error_int	runtime_error_int(const char *mesg)	excluded		no-behaviour: only reached through INTERNAL_ERROR_INT after an mpd_qset* call whose argument the caller validated first (getround, list_as_flags, dict_as_flags, BOUNDS_CHECK), so the RuntimeError it would set is unreachable from Python
+Modules/_decimal/_decimal.c	404	408	runtime_error_ptr	runtime_error_ptr(const char *mesg)	modelled	decimal-c-signal-lists-exact	
+Modules/_decimal/_decimal.c	419	430	flags_as_exception	flags_as_exception(decimal_state *state, uint32_t flags)	modelled	decimal-c-signal-lists-exact	
+Modules/_decimal/_decimal.c	432	445	exception_as_flag	Py_LOCAL_INLINE(uint32_t) exception_as_flag(decimal_state *state, PyObject *ex)	modelled	decimal-c-signal-lists-exact	exception_as_flag; the inventory names it Py_LOCAL_INLINE
+Modules/_decimal/_decimal.c	448	478	flags_as_list	flags_as_list(decimal_state *state, uint32_t flags)	modelled	decimal-c-signal-lists-exact	
+Modules/_decimal/_decimal.c	481	501	signals_as_list	signals_as_list(decimal_state *state, uint32_t flags)	modelled	decimal-c-signal-lists-exact	
+Modules/_decimal/_decimal.c	504	524	list_as_flags	list_as_flags(decimal_state *state, PyObject *list)	modelled	decimal-c-signal-lists-exact	
 Modules/_decimal/_decimal.c	527	546	flags_as_dict	flags_as_dict(decimal_state *state, uint32_t flags)	modelled	decimal-c-signaldict-eq-copy	
 Modules/_decimal/_decimal.c	549	589	dict_as_flags	dict_as_flags(decimal_state *state, PyObject *val)	modelled	decimal-c-signaldict-eq-copy	
 Modules/_decimal/_decimal.c	593	607	long_as_flags	long_as_flags(PyObject *v)	excluded		platform: compiled only with EXTRA_FUNCTIONALITY, which CPython builds leave undefined (_decimal.c:591)
 Modules/_decimal/_decimal.c	611	639	dec_addstatus	dec_addstatus(PyObject *context, uint32_t status)	modelled	decimal-c-addstatus-exact	
 Modules/_decimal/_decimal.c	642	659	getround	getround(decimal_state *state, PyObject *v)	modelled	decimal-c-getround-exact	
-Modules/_decimal/_decimal.c	675	680	signaldict_init	signaldict_init(PyObject *self, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(kwds))	todo		
-Modules/_decimal/_decimal.c	683	689	signaldict_len	signaldict_len(PyObject *self)	todo		
-Modules/_decimal/_decimal.c	692	699	signaldict_iter	signaldict_iter(PyObject *self)	todo		
+Modules/_decimal/_decimal.c	675	680	signaldict_init	signaldict_init(PyObject *self, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(kwds))	modelled	decimal-c-signaldict-exact,decimal-c-signaldict-null-settraps	
+Modules/_decimal/_decimal.c	683	689	signaldict_len	signaldict_len(PyObject *self)	modelled	decimal-c-signaldict-exact	
+Modules/_decimal/_decimal.c	692	699	signaldict_iter	signaldict_iter(PyObject *self)	modelled	decimal-c-signaldict-exact	
 Modules/_decimal/_decimal.c	702	716	signaldict_getitem	signaldict_getitem(PyObject *self, PyObject *key)	modelled	decimal-c-signaldict-set-get	
 Modules/_decimal/_decimal.c	719	751	signaldict_setitem	signaldict_setitem(PyObject *self, PyObject *key, PyObject *value)	modelled	decimal-c-signaldict-set-get	
 Modules/_decimal/_decimal.c	754	760	signaldict_dealloc	signaldict_dealloc(PyObject *self)	excluded		no-behaviour: GC traversal or deallocation, no Python-visible effect
-Modules/_decimal/_decimal.c	763	788	signaldict_repr	signaldict_repr(PyObject *self)	todo		
+Modules/_decimal/_decimal.c	763	788	signaldict_repr	signaldict_repr(PyObject *self)	modelled	decimal-c-signaldict-exact	
 Modules/_decimal/_decimal.c	791	824	signaldict_richcompare	signaldict_richcompare(PyObject *v, PyObject *w, int op)	modelled	decimal-c-signaldict-eq-canonical,decimal-c-signaldict-eq-copy,decimal-c-signaldict-eq-items	
-Modules/_decimal/_decimal.c	827	834	signaldict_copy	signaldict_copy(PyObject *self, PyObject *Py_UNUSED(dummy))	todo		
-Modules/_decimal/_decimal.c	899	905	context_getround	context_getround(PyObject *self, void *Py_UNUSED(closure))	todo		
-Modules/_decimal/_decimal.c	908	911	context_getcapitals	context_getcapitals(PyObject *self, void *Py_UNUSED(closure))	todo		
+Modules/_decimal/_decimal.c	827	834	signaldict_copy	signaldict_copy(PyObject *self, PyObject *Py_UNUSED(dummy))	modelled	decimal-c-signaldict-exact	
+Modules/_decimal/_decimal.c	899	905	context_getround	context_getround(PyObject *self, void *Py_UNUSED(closure))	modelled	decimal-c-rounding-attr-exact	
+Modules/_decimal/_decimal.c	908	911	context_getcapitals	context_getcapitals(PyObject *self, void *Py_UNUSED(closure))	excluded		trivial: returns PyLong_FromLong(CtxCaps(self)), one field, no branch
 Modules/_decimal/_decimal.c	915	918	context_getallcr	context_getallcr(PyObject *self, void *Py_UNUSED(closure))	excluded		platform: compiled only with EXTRA_FUNCTIONALITY, which CPython builds leave undefined (_decimal.c:913)
 Modules/_decimal/_decimal.c	931	935	_decimal_Context_Etiny_impl	_decimal_Context_Etiny_impl(PyObject *self) /*[clinic end generated code: output=c9a4a1a3e3575289 input=1274040f303f2244]*/	modelled	decimal-c-etiny-etop-exact	
 Modules/_decimal/_decimal.c	947	951	_decimal_Context_Etop_impl	_decimal_Context_Etop_impl(PyObject *self) /*[clinic end generated code: output=f0a3f6e1b829074e input=35b9defc69d5e5d1]*/	modelled	decimal-c-etiny-etop-exact	
@@ -42,28 +42,28 @@ Modules/_decimal/_decimal.c	994	1011	context_setemax	context_setemax(PyObject *s
 Modules/_decimal/_decimal.c	1023	1035	_decimal_Context__unsafe_setprec_impl	_decimal_Context__unsafe_setprec_impl(PyObject *self, Py_ssize_t x) /*[clinic end generated code: output=dd838edf08e12dd9 input=23a1b19ceb1569be]*/	excluded		platform: compiled only under #ifdef CONFIG_32 (_decimal.c:1013-1082); the 3.15.2 build is CONFIG_64, where Context has no _unsafe_setprec
 Modules/_decimal/_decimal.c	1046	1058	_decimal_Context__unsafe_setemin_impl	_decimal_Context__unsafe_setemin_impl(PyObject *self, Py_ssize_t x) /*[clinic end generated code: output=0c49cafee8a65846 input=652f1ecacca7e0ce]*/	excluded		platform: compiled only under #ifdef CONFIG_32 (_decimal.c:1013-1082); the 3.15.2 build is CONFIG_64, where Context has no _unsafe_setemin
 Modules/_decimal/_decimal.c	1069	1081	_decimal_Context__unsafe_setemax_impl	_decimal_Context__unsafe_setemax_impl(PyObject *self, Py_ssize_t x) /*[clinic end generated code: output=776563e0377a00e8 input=b2a32a9a2750e7a8]*/	excluded		platform: compiled only under #ifdef CONFIG_32 (_decimal.c:1013-1082); the 3.15.2 build is CONFIG_64, where Context has no _unsafe_setemax
-Modules/_decimal/_decimal.c	1085	1102	context_setround	context_setround(PyObject *self, PyObject *value, void *Py_UNUSED(closure))	todo		
+Modules/_decimal/_decimal.c	1085	1102	context_setround	context_setround(PyObject *self, PyObject *value, void *Py_UNUSED(closure))	modelled	decimal-c-rounding-attr-exact	
 Modules/_decimal/_decimal.c	1105	1121	context_setcapitals	context_setcapitals(PyObject *self, PyObject *value, void *Py_UNUSED(closure))	modelled	decimal-context-attr-twins	
 Modules/_decimal/_decimal.c	1125	1141	context_settraps	context_settraps(PyObject *self, PyObject *value, void *Py_UNUSED(closure))	excluded		platform: compiled only with EXTRA_FUNCTIONALITY, which CPython builds leave undefined (_decimal.c:1123)
-Modules/_decimal/_decimal.c	1145	1161	context_settraps_list	context_settraps_list(PyObject *self, PyObject *value)	todo		
-Modules/_decimal/_decimal.c	1164	1186	context_settraps_dict	context_settraps_dict(PyObject *self, PyObject *value)	todo		
+Modules/_decimal/_decimal.c	1145	1161	context_settraps_list	context_settraps_list(PyObject *self, PyObject *value)	modelled	decimal-c-set-word-exact	
+Modules/_decimal/_decimal.c	1164	1186	context_settraps_dict	context_settraps_dict(PyObject *self, PyObject *value)	modelled	decimal-c-set-word-exact,decimal-c-signaldict-null-settraps	
 Modules/_decimal/_decimal.c	1190	1206	context_setstatus	context_setstatus(PyObject *self, PyObject *value, void *Py_UNUSED(closure))	excluded		platform: compiled only with EXTRA_FUNCTIONALITY, which CPython builds leave undefined (_decimal.c:1188)
-Modules/_decimal/_decimal.c	1210	1227	context_setstatus_list	context_setstatus_list(PyObject *self, PyObject *value)	todo		
-Modules/_decimal/_decimal.c	1230	1252	context_setstatus_dict	context_setstatus_dict(PyObject *self, PyObject *value)	todo		
+Modules/_decimal/_decimal.c	1210	1227	context_setstatus_list	context_setstatus_list(PyObject *self, PyObject *value)	modelled	decimal-c-set-word-exact	
+Modules/_decimal/_decimal.c	1230	1252	context_setstatus_dict	context_setstatus_dict(PyObject *self, PyObject *value)	modelled	decimal-c-set-word-exact	
 Modules/_decimal/_decimal.c	1255	1272	context_setclamp	context_setclamp(PyObject *self, PyObject *value, void *Py_UNUSED(closure))	modelled	decimal-context-attr-twins	
 Modules/_decimal/_decimal.c	1276	1293	context_setallcr	context_setallcr(PyObject *self, PyObject *value, void *Py_UNUSED(closure))	excluded		platform: compiled only with EXTRA_FUNCTIONALITY, which CPython builds leave undefined (_decimal.c:1274)
-Modules/_decimal/_decimal.c	1297	1313	context_getattr	context_getattr(PyObject *self, PyObject *name)	todo		
+Modules/_decimal/_decimal.c	1297	1313	context_getattr	context_getattr(PyObject *self, PyObject *name)	modelled	decimal-c-signaldict-exact	
 Modules/_decimal/_decimal.c	1316	1334	context_setattr	context_setattr(PyObject *self, PyObject *name, PyObject *value)	modelled	decimal-context-attr-twins	
 Modules/_decimal/_decimal.c	1404	1409	_decimal_Context_clear_traps_impl	_decimal_Context_clear_traps_impl(PyObject *self) /*[clinic end generated code: output=b47cfa6e32407d40 input=3872e80637148035]*/	modelled	decimal-c-clear-exact	
 Modules/_decimal/_decimal.c	1418	1423	_decimal_Context_clear_flags_impl	_decimal_Context_clear_flags_impl(PyObject *self) /*[clinic end generated code: output=c86719a70177d0b6 input=a06055e2f3e7edb1]*/	modelled	decimal-c-clear-exact	
 Modules/_decimal/_decimal.c	1435	1486	context_new	context_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(kwds))	modelled	decimal-c-context-clean-template,decimal-c-context-clears-flags,decimal-c-context-copies-capitals	
 Modules/_decimal/_decimal.c	1489	1496	context_traverse	context_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or deallocation, no Python-visible effect
-Modules/_decimal/_decimal.c	1499	1519	context_clear	context_clear(PyObject *op)	todo		
+Modules/_decimal/_decimal.c	1499	1519	context_clear	context_clear(PyObject *op)	modelled	decimal-c-signaldict-exact	
 Modules/_decimal/_decimal.c	1522	1529	context_dealloc	context_dealloc(PyObject *self)	excluded		no-behaviour: GC traversal or deallocation, no Python-visible effect
 Modules/_decimal/_decimal.c	1557	1567	context_init_impl	context_init_impl(PyObject *self, PyObject *prec, PyObject *rounding, PyObject *emin, PyObject *emax, PyObject *capitals, PyObject *clamp, PyObject *status, PyObject *traps) /*[clinic end generated code: output=8bfdc59fbe862f44 input=45c704b93cd02959]*/	modelled	decimal-c-context-clean-template,decimal-c-context-clears-flags,decimal-c-context-copies-capitals	
-Modules/_decimal/_decimal.c	1570	1599	context_repr	context_repr(PyObject *self)	todo		
-Modules/_decimal/_decimal.c	1602	1612	init_basic_context	init_basic_context(PyObject *v)	todo		
-Modules/_decimal/_decimal.c	1615	1624	init_extended_context	init_extended_context(PyObject *v)	todo		
+Modules/_decimal/_decimal.c	1570	1599	context_repr	context_repr(PyObject *self)	modelled	decimal-c-context-repr-exact	
+Modules/_decimal/_decimal.c	1602	1612	init_basic_context	init_basic_context(PyObject *v)	modelled	decimal-c-context-repr-exact	
+Modules/_decimal/_decimal.c	1615	1624	init_extended_context	init_extended_context(PyObject *v)	modelled	decimal-c-context-repr-exact	
 Modules/_decimal/_decimal.c	1641	1669	_decimal_IEEEContext_impl	_decimal_IEEEContext_impl(PyObject *module, Py_ssize_t bits) /*[clinic end generated code: output=19a35f320fe19789 input=5cff864d899eb2d7]*/	modelled	decimal-c-ieee-context-heap-exact	
 Modules/_decimal/_decimal.c	1672	1686	context_copy	context_copy(decimal_state *state, PyObject *v)	modelled	decimal-c-ctx-copy-heap-exact	
 Modules/_decimal/_decimal.c	1697	1703	_decimal_Context_copy_impl	_decimal_Context_copy_impl(PyObject *self, PyTypeObject *cls) /*[clinic end generated code: output=31c9c8eeb0c0cf77 input=87f8b92b1c7462a5]*/	modelled	decimal-c-ctx-copy-heap-exact	
@@ -85,43 +85,43 @@ Modules/_decimal/_decimal.c	2133	2139	ctxmanager_clear	ctxmanager_clear(PyObject
 Modules/_decimal/_decimal.c	2142	2149	ctxmanager_dealloc	ctxmanager_dealloc(PyObject *self)	excluded		no-behaviour: GC traversal or deallocation, no Python-visible effect
 Modules/_decimal/_decimal.c	2152	2163	ctxmanager_set_local	ctxmanager_set_local(PyObject *op, PyObject *Py_UNUSED(dummy))	modelled	decimal-c-localcontext-exact	
 Modules/_decimal/_decimal.c	2166	2177	ctxmanager_restore_global	ctxmanager_restore_global(PyObject *op, PyObject *Py_UNUSED(args))	modelled	decimal-c-localcontext-exact	
-Modules/_decimal/_decimal.c	2209	2237	PyDecType_New	PyDecType_New(decimal_state *state, PyTypeObject *type)	todo		
+Modules/_decimal/_decimal.c	2209	2237	PyDecType_New	PyDecType_New(decimal_state *state, PyTypeObject *type)	modelled	decimal-c-dec-new-exact	
 Modules/_decimal/_decimal.c	2241	2248	dec_dealloc	dec_dealloc(PyObject *dec)	excluded		no-behaviour: GC traversal or deallocation, no Python-visible effect
 Modules/_decimal/_decimal.c	2255	2260	is_space	Py_LOCAL_INLINE(int) is_space(int kind, const void *data, Py_ssize_t pos)	excluded		no-behaviour: is_space is Py_UNICODE_ISSPACE on one character, mirrored by isSpace inside numeric_as_ascii
-Modules/_decimal/_decimal.c	2271	2323	numeric_as_ascii	numeric_as_ascii(PyObject *u, int strip_ws, int ignore_underscores)	modelled	decimal-parse-c-accepts-py,decimal-parse-c-accepts-py-casefree,decimal-str-roundtrip-c	
-Modules/_decimal/_decimal.c	2328	2346	PyDecType_FromCString	PyDecType_FromCString(PyTypeObject *type, const char *s, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	2352	2379	PyDecType_FromCStringExact	PyDecType_FromCStringExact(PyTypeObject *type, const char *s, PyObject *context)	modelled	decimal-parse-c-accepts-py,decimal-parse-c-accepts-py-casefree,decimal-parse-py-accepts-c,decimal-str-roundtrip-c,decimal-tuple-twins-agree,decimal-tuple-twins-agree-int-digits	
-Modules/_decimal/_decimal.c	2383	2397	PyDecType_FromUnicode	PyDecType_FromUnicode(PyTypeObject *type, PyObject *u, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	2403	2417	PyDecType_FromUnicodeExactWS	PyDecType_FromUnicodeExactWS(PyTypeObject *type, PyObject *u, PyObject *context)	modelled	decimal-str-roundtrip-c	
-Modules/_decimal/_decimal.c	2420	2438	_dec_settriple	Py_LOCAL_INLINE(void) _dec_settriple(PyObject *dec, uint8_t sign, uint32_t v, mpd_ssize_t exp)	todo		
-Modules/_decimal/_decimal.c	2442	2459	PyDecType_FromSsize	PyDecType_FromSsize(PyTypeObject *type, mpd_ssize_t v, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	2463	2483	PyDecType_FromSsizeExact	PyDecType_FromSsizeExact(PyTypeObject *type, mpd_ssize_t v, PyObject *context)	todo		
+Modules/_decimal/_decimal.c	2271	2323	numeric_as_ascii	numeric_as_ascii(PyObject *u, int strip_ws, int ignore_underscores)	modelled	decimal-parse-c-accepts-py,decimal-parse-c-accepts-py-casefree,decimal-str-roundtrip-c,decimal-c-dec-new-exact	
+Modules/_decimal/_decimal.c	2328	2346	PyDecType_FromCString	PyDecType_FromCString(PyTypeObject *type, const char *s, PyObject *context)	modelled	decimal-c-create-decimal-exact	
+Modules/_decimal/_decimal.c	2352	2379	PyDecType_FromCStringExact	PyDecType_FromCStringExact(PyTypeObject *type, const char *s, PyObject *context)	modelled	decimal-parse-c-accepts-py,decimal-parse-c-accepts-py-casefree,decimal-parse-py-accepts-c,decimal-str-roundtrip-c,decimal-tuple-twins-agree,decimal-tuple-twins-agree-int-digits,decimal-c-dec-new-exact	
+Modules/_decimal/_decimal.c	2383	2397	PyDecType_FromUnicode	PyDecType_FromUnicode(PyTypeObject *type, PyObject *u, PyObject *context)	modelled	decimal-c-create-decimal-exact	
+Modules/_decimal/_decimal.c	2403	2417	PyDecType_FromUnicodeExactWS	PyDecType_FromUnicodeExactWS(PyTypeObject *type, PyObject *u, PyObject *context)	modelled	decimal-str-roundtrip-c,decimal-c-dec-new-exact	
+Modules/_decimal/_decimal.c	2420	2438	_dec_settriple	Py_LOCAL_INLINE(void) _dec_settriple(PyObject *dec, uint8_t sign, uint32_t v, mpd_ssize_t exp)	modelled	decimal-c-imag-repr-exact	
+Modules/_decimal/_decimal.c	2442	2459	PyDecType_FromSsize	PyDecType_FromSsize(PyTypeObject *type, mpd_ssize_t v, PyObject *context)	modelled	decimal-c-create-decimal-exact	
+Modules/_decimal/_decimal.c	2463	2483	PyDecType_FromSsizeExact	PyDecType_FromSsizeExact(PyTypeObject *type, mpd_ssize_t v, PyObject *context)	modelled	decimal-c-dec-new-exact	
 Modules/_decimal/_decimal.c	2488	2529	dec_from_long	dec_from_long(decimal_state *state, PyTypeObject *type, PyObject *v, const mpd_context_t *ctx, uint32_t *status)	modelled	decimal-hash-consistent-c	
-Modules/_decimal/_decimal.c	2534	2556	PyDecType_FromLong	PyDecType_FromLong(PyTypeObject *type, PyObject *v, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	2561	2591	PyDecType_FromLongExact	PyDecType_FromLongExact(PyTypeObject *type, PyObject *v, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	2596	2715	PyDecType_FromFloatExact	PyDecType_FromFloatExact(PyTypeObject *type, PyObject *v, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	2718	2736	PyDecType_FromFloat	PyDecType_FromFloat(PyTypeObject *type, PyObject *v, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	2740	2762	PyDecType_FromDecimalExact	PyDecType_FromDecimalExact(PyTypeObject *type, PyObject *v, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	2765	2776	sequence_as_tuple	sequence_as_tuple(PyObject *v, PyObject *ex, const char *mesg)	todo		
-Modules/_decimal/_decimal.c	2780	2925	dectuple_as_str	dectuple_as_str(PyObject *dectuple)	modelled	decimal-tuple-twins-agree,decimal-tuple-twins-agree-int-digits	
-Modules/_decimal/_decimal.c	2929	2952	PyDecType_FromSequence	PyDecType_FromSequence(PyTypeObject *type, PyObject *v, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	2956	2979	PyDecType_FromSequenceExact	PyDecType_FromSequenceExact(PyTypeObject *type, PyObject *v, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	3038	3054	_decimal_Decimal_from_float_impl	_decimal_Decimal_from_float_impl(PyTypeObject *type, PyTypeObject *cls, PyObject *pyfloat) /*[clinic end generated code: output=fcb7d55d2f9dc790 input=29abf05dd8fe79e4]*/	todo		changed-in-3.15: clinic conversion (defining_class); still todo: needs PyDecType_FromFloatExact (float_as_integer_ratio, 5**k via mpd_qpow under maxcontext) and the subclass call; not yet mirrored
-Modules/_decimal/_decimal.c	3060	3083	PyDecType_FromNumberExact	PyDecType_FromNumberExact(PyTypeObject *type, PyTypeObject *cls, PyObject *v, PyObject *context)	todo		changed-in-3.15: the module state now comes from the new defining-class parameter (PyType_GetModuleState(cls), was get_module_state_by_def(type)); the Decimal/int/float dispatch is unchanged. Still todo: the dispatch over PyDecType_FromDecimalExact/FromLongExact/FromFloatExact, the MPD_Float_operation dec_addstatus before the float conversion, and the TypeError 'conversion from %s to Decimal is not supported' are not yet mirrored
-Modules/_decimal/_decimal.c	3106	3122	_decimal_Decimal_from_number_impl	_decimal_Decimal_from_number_impl(PyTypeObject *type, PyTypeObject *cls, PyObject *number) /*[clinic end generated code: output=4d3ec722b7acfd8b input=34ff3696955d3def]*/	todo		changed-in-3.15: clinic conversion; still todo: over PyDecType_FromNumberExact (not yet mirrored) and the subclass call
-Modules/_decimal/_decimal.c	3141	3148	_decimal_Context_create_decimal_from_float_impl	_decimal_Context_create_decimal_from_float_impl(PyObject *context, PyTypeObject *cls, PyObject *f) /*[clinic end generated code: output=a5548f5140fa0870 input=8c66eeb22b01ddd4]*/	todo		changed-in-3.15: clinic conversion; still todo: over PyDec_FromFloat (FromFloatExact then mpd_qfinalize), not yet mirrored
-Modules/_decimal/_decimal.c	3152	3176	dec_apply	dec_apply(PyObject *v, PyObject *context)	modelled	decimal-c-apply-exact	
-Modules/_decimal/_decimal.c	3182	3212	PyDecType_FromObjectExact	PyDecType_FromObjectExact(PyTypeObject *type, PyObject *v, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	3217	3262	PyDec_FromObject	PyDec_FromObject(PyObject *v, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	3280	3287	dec_new_impl	dec_new_impl(PyTypeObject *type, PyObject *value, PyObject *context) /*[clinic end generated code: output=35f48a40c65625ba input=5f8a0892d3fcef80]*/	todo		changed-in-3.15: clinic conversion; still todo: over PyDecType_FromObjectExact (str/int/tuple/float/Decimal dispatch), not yet mirrored
-Modules/_decimal/_decimal.c	3303	3307	_decimal_Context_create_decimal_impl	_decimal_Context_create_decimal_impl(PyObject *context, PyObject *num) /*[clinic end generated code: output=85e08ae02f3b34da input=d2c4946cf7804fbe]*/	todo		changed-in-3.15: clinic conversion; still todo: over PyDec_FromObject (context-rounded construction), not yet mirrored
+Modules/_decimal/_decimal.c	2534	2556	PyDecType_FromLong	PyDecType_FromLong(PyTypeObject *type, PyObject *v, PyObject *context)	modelled	decimal-c-create-decimal-exact	
+Modules/_decimal/_decimal.c	2561	2591	PyDecType_FromLongExact	PyDecType_FromLongExact(PyTypeObject *type, PyObject *v, PyObject *context)	modelled	decimal-c-dec-new-exact	
+Modules/_decimal/_decimal.c	2596	2715	PyDecType_FromFloatExact	PyDecType_FromFloatExact(PyTypeObject *type, PyObject *v, PyObject *context)	modelled	decimal-c-dec-new-exact,decimal-c-from-float-number-exact	
+Modules/_decimal/_decimal.c	2718	2736	PyDecType_FromFloat	PyDecType_FromFloat(PyTypeObject *type, PyObject *v, PyObject *context)	modelled	decimal-c-create-decimal-exact,decimal-c-from-float-number-exact	
+Modules/_decimal/_decimal.c	2740	2762	PyDecType_FromDecimalExact	PyDecType_FromDecimalExact(PyTypeObject *type, PyObject *v, PyObject *context)	modelled	decimal-c-dec-new-exact	
+Modules/_decimal/_decimal.c	2765	2776	sequence_as_tuple	sequence_as_tuple(PyObject *v, PyObject *ex, const char *mesg)	modelled	decimal-c-dectuple-exact	
+Modules/_decimal/_decimal.c	2780	2925	dectuple_as_str	dectuple_as_str(PyObject *dectuple)	modelled	decimal-tuple-twins-agree,decimal-tuple-twins-agree-int-digits,decimal-c-dectuple-exact	
+Modules/_decimal/_decimal.c	2929	2952	PyDecType_FromSequence	PyDecType_FromSequence(PyTypeObject *type, PyObject *v, PyObject *context)	modelled	decimal-c-create-decimal-exact	
+Modules/_decimal/_decimal.c	2956	2979	PyDecType_FromSequenceExact	PyDecType_FromSequenceExact(PyTypeObject *type, PyObject *v, PyObject *context)	modelled	decimal-c-dec-new-exact	
+Modules/_decimal/_decimal.c	3038	3054	_decimal_Decimal_from_float_impl	_decimal_Decimal_from_float_impl(PyTypeObject *type, PyTypeObject *cls, PyObject *pyfloat) /*[clinic end generated code: output=fcb7d55d2f9dc790 input=29abf05dd8fe79e4]*/	modelled	decimal-c-from-float-number-exact	
+Modules/_decimal/_decimal.c	3060	3083	PyDecType_FromNumberExact	PyDecType_FromNumberExact(PyTypeObject *type, PyTypeObject *cls, PyObject *v, PyObject *context)	modelled	decimal-c-from-float-number-exact	
+Modules/_decimal/_decimal.c	3106	3122	_decimal_Decimal_from_number_impl	_decimal_Decimal_from_number_impl(PyTypeObject *type, PyTypeObject *cls, PyObject *number) /*[clinic end generated code: output=4d3ec722b7acfd8b input=34ff3696955d3def]*/	modelled	decimal-c-from-float-number-exact	
+Modules/_decimal/_decimal.c	3141	3148	_decimal_Context_create_decimal_from_float_impl	_decimal_Context_create_decimal_from_float_impl(PyObject *context, PyTypeObject *cls, PyObject *f) /*[clinic end generated code: output=a5548f5140fa0870 input=8c66eeb22b01ddd4]*/	modelled	decimal-c-from-float-number-exact	
+Modules/_decimal/_decimal.c	3152	3176	dec_apply	dec_apply(PyObject *v, PyObject *context)	modelled	decimal-c-apply-exact,decimal-c-create-decimal-exact	
+Modules/_decimal/_decimal.c	3182	3212	PyDecType_FromObjectExact	PyDecType_FromObjectExact(PyTypeObject *type, PyObject *v, PyObject *context)	modelled	decimal-c-dec-new-exact	
+Modules/_decimal/_decimal.c	3217	3262	PyDec_FromObject	PyDec_FromObject(PyObject *v, PyObject *context)	modelled	decimal-c-create-decimal-exact	
+Modules/_decimal/_decimal.c	3280	3287	dec_new_impl	dec_new_impl(PyTypeObject *type, PyObject *value, PyObject *context) /*[clinic end generated code: output=35f48a40c65625ba input=5f8a0892d3fcef80]*/	modelled	decimal-c-dec-new-exact	
+Modules/_decimal/_decimal.c	3303	3307	_decimal_Context_create_decimal_impl	_decimal_Context_create_decimal_impl(PyObject *context, PyObject *num) /*[clinic end generated code: output=85e08ae02f3b34da input=d2c4946cf7804fbe]*/	modelled	decimal-c-create-decimal-exact	
 Modules/_decimal/_decimal.c	3319	3344	convert_op	Py_LOCAL_INLINE(int) convert_op(int type_err, PyObject **conv, PyObject *v, PyObject *context)	modelled	decimal-c-convert-op-exact	
 Modules/_decimal/_decimal.c	3410	3468	multiply_by_denominator	multiply_by_denominator(PyObject *v, PyObject *r, PyObject *context)	todo		
 Modules/_decimal/_decimal.c	3471	3484	numerator_as_decimal	numerator_as_decimal(PyObject *r, PyObject *context)	todo		
 Modules/_decimal/_decimal.c	3492	3562	convert_op_cmp	convert_op_cmp(PyObject **vcmp, PyObject **wcmp, PyObject *v, PyObject *w, int op, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	3575	3586	unicode_fromascii	unicode_fromascii(const char *s, Py_ssize_t size)	todo		
+Modules/_decimal/_decimal.c	3575	3586	unicode_fromascii	unicode_fromascii(const char *s, Py_ssize_t size)	modelled	decimal-c-imag-repr-exact	
 Modules/_decimal/_decimal.c	3591	3608	dec_str	dec_str(PyObject *dec)	modelled	decimal-str-roundtrip-c	
-Modules/_decimal/_decimal.c	3612	3627	dec_repr	dec_repr(PyObject *dec)	todo		
+Modules/_decimal/_decimal.c	3612	3627	dec_repr	dec_repr(PyObject *dec)	modelled	decimal-c-imag-repr-exact	
 Modules/_decimal/_decimal.c	3631	3642	dec_strdup	dec_strdup(const char *src, Py_ssize_t size)	todo		
 Modules/_decimal/_decimal.c	3645	3651	dec_replace_fillchar	dec_replace_fillchar(char *dest)	todo		
 Modules/_decimal/_decimal.c	3656	3677	dotsep_as_utf8	dotsep_as_utf8(const char *s)	todo		
@@ -163,8 +163,8 @@ Modules/_decimal/_decimal.c	5935	5943	dec_hash	dec_hash(PyObject *op)	todo
 Modules/_decimal/_decimal.c	5952	5966	_decimal_Decimal___reduce___impl	_decimal_Decimal___reduce___impl(PyObject *self) /*[clinic end generated code: output=84fa6648a496a8d2 input=0345ea951d9b986f]*/	modelled	decimal-c-dec-reduce-exact	
 Modules/_decimal/_decimal.c	5977	5985	_decimal_Decimal___sizeof___impl	_decimal_Decimal___sizeof___impl(PyObject *v) /*[clinic end generated code: output=f16de05097c62b79 input=a557db538cfddbb7]*/	todo		changed-in-3.15: clinic conversion; still todo: result is _PyObject_SIZE(type) plus alloc*sizeof(mpd_uint_t) when the data is dynamic; needs the platform sizes as parameters and libmpdec allocation (alloc words after resize) modelled
 Modules/_decimal/_decimal.c	5994	6002	_decimal_Decimal___trunc___impl	_decimal_Decimal___trunc___impl(PyObject *self, PyTypeObject *cls) /*[clinic end generated code: output=7b3decc4b636ce32 input=9b3a3a85f63b0515]*/	modelled	decimal-int-conversions-c	
-Modules/_decimal/_decimal.c	6006	6009	dec_real	dec_real(PyObject *self, void *Py_UNUSED(closure))	todo		
-Modules/_decimal/_decimal.c	6012	6024	dec_imag	dec_imag(PyObject *self, void *Py_UNUSED(closure))	todo		
+Modules/_decimal/_decimal.c	6006	6009	dec_real	dec_real(PyObject *self, void *Py_UNUSED(closure))	excluded		trivial: returns Py_NewRef(self), no branch
+Modules/_decimal/_decimal.c	6012	6024	dec_imag	dec_imag(PyObject *self, void *Py_UNUSED(closure))	modelled	decimal-c-imag-repr-exact	
 Modules/_decimal/_decimal.c	6690	6723	_decimal_Context_divmod_impl	_decimal_Context_divmod_impl(PyObject *context, PyObject *x, PyObject *y) /*[clinic end generated code: output=5dbf5410e3f302af input=4d8eee07823c752a]*/	modelled	decimal-c-divmod-exact	
 Modules/_decimal/_decimal.c	6755	6799	_decimal_Context_power_impl	_decimal_Context_power_impl(PyObject *context, PyTypeObject *cls, PyObject *base, PyObject *exp, PyObject *mod) /*[clinic end generated code: output=d06d40c37cdd69dc input=178a254468ec189b]*/	modelled	decimal-c-ctx-power-exact	
 Modules/_decimal/_decimal.c	6834	6839	_decimal_Context_radix_impl	_decimal_Context_radix_impl(PyObject *context, PyTypeObject *cls) /*[clinic end generated code: output=674b88b7cd0c264d input=e1e4f8c0abf86825]*/	excluded		trivial: returns _dec_mpd_radix(state), the constant Decimal(10) (_decimal.c:6832-6839), no branch

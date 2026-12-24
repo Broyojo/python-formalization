@@ -1575,6 +1575,168 @@ def run_c315(case):
     raise SystemExit("unknown c315 " + m)
 
 
+# ---------------------------------------------------------------- 3.15.2 _decimal constructors (CNew.lean)
+
+CNEW_STRS = [" 1", "1 ", "1_0", "_1", "1\x00", "\x001", "1\x002", "\u0661\u0662\u0663", "\u0661.5e\u0662",
+             "1\u2003", "\u30001", "1\x85", "1e999999999999999999", "1e-999999999999999999",
+             "0E+999999999999999999", "9e999999999999999998", "1e-1999999999999999997", "",
+             "Infinity", "-inf", "sNaN", "-NaN", "NaN0", "NaN000123", "1" * 30, "xyz", "1.5e+", "\uff11\uff10",
+             "\U0001d7ce\U0001d7cf", "+\u0e51", "1e1_0", "NaN1_2"]
+CNEW_INTS = [0, 1, -1, 2 ** 63 - 1, 2 ** 63, -2 ** 63, -2 ** 63 - 1, 2 ** 64 - 1, 2 ** 64, -2 ** 64,
+             10 ** 30, -10 ** 30, 10 ** 4300, -10 ** 5000, 999999999999999999, 10 ** 18]
+CNEW_OTHER = ["none", "complex", "bytes", "object", "frac"]
+
+
+class CSub(C.Decimal if C is not None else object):
+    pass
+
+
+def gen_cnew_dec(rng):
+    while True:
+        j = gen_dec(rng, wide=True, special=0.3)
+        if rng.random() < 0.1:
+            j = ["N", rng.random() < 0.5, rng.random() < 0.5, rng.choice(["1", "12", "123", "1" * 9, "9" * 28, "9" * 40])]
+        if in_c_limits(j):
+            return j
+
+
+def gen_cnew_seq(rng):
+    sign, digits, exp = gen_tuple(rng)
+    if rng.random() < 0.15:
+        digits = [rng.choice([{"i": rng.randrange(10)}, {"i": 10}, {"i": -1}, {"i": 2 ** 63}, {"b": True}, None])
+                  for _ in range(rng.randint(0, 4))]
+    items = [["v", sign], ["v", None] if digits is None else ["s", digits, rng.random() < 0.3], ["v", exp]]
+    if rng.random() < 0.08:
+        items[0] = ["s", [{"i": 0}], False]
+    if rng.random() < 0.05:
+        items[2] = ["s", [{"i": 1}], rng.random() < 0.5]
+    if rng.random() < 0.05:
+        items[1] = ["v", rng.choice([{"i": 1}, {"s": "12"}, None])]
+    if rng.random() < 0.08:
+        n = rng.choice([0, 1, 2, 4])
+        items = (items + [["v", {"i": 0}]])[:n]
+    return ["seq", items, rng.random() < 0.3]
+
+
+def gen_cnew_val(rng, kinds):
+    k = rng.choice(kinds)
+    if k == "absent":
+        return ["absent"]
+    if k == "dec":
+        return ["dec", gen_cnew_dec(rng), rng.random() < 0.7]
+    if k == "str":
+        s = gen_numeric_string(rng) if rng.random() < 0.6 else rng.choice(CNEW_STRS)
+        if rng.random() < 0.05:
+            s = "NaN" + "".join(rng.choice("0123456789") for _ in range(rng.randint(0, 40)))
+        return ["str", cps(s)]
+    if k == "int":
+        n = rng.choice(CNEW_INTS) if rng.random() < 0.6 else rng.randint(-10 ** rng.randint(1, 40), 10 ** rng.randint(1, 40))
+        return ["int", hexint(n)]
+    if k == "seq":
+        return gen_cnew_seq(rng)
+    if k == "float":
+        return ["float", gen_float(rng)]
+    return ["other", rng.choice(CNEW_OTHER)]
+
+
+def gen_cnew(rng):
+    m = rng.choice(["new", "new", "new", "create", "create", "create", "cdf", "ff", "fn", "imag", "repr"])
+    cur = gen_tmpl(rng)
+    if rng.random() < 0.3:
+        cur["prec"] = str(rng.choice([1, 2, 3, 9]))
+        cur["clamp"] = rng.choice(["0", "1"])
+    if rng.random() < 0.3:
+        cur["traps"] = [x for x in cur["traps"] if x != "InvalidOperation"]
+    if rng.random() < 0.25 and "FloatOperation" not in cur["traps"]:
+        cur["traps"] = cur["traps"] + ["FloatOperation"]
+    kinds = {"new": ["absent", "dec", "str", "str", "int", "seq", "seq", "float", "other"],
+             "create": ["absent", "dec", "dec", "str", "str", "int", "seq", "seq", "float", "other"],
+             "cdf": ["float", "float", "float", "int", "str", "dec", "other"],
+             "ff": ["float", "float", "float", "int", "str", "dec", "other"],
+             "fn": ["dec", "int", "float", "float", "str", "seq", "other"],
+             "imag": ["dec"], "repr": ["dec"]}[m]
+    c = {"mod": "decimal", "fn": "cnew", "impl": "c", "m": m, "cur": cur, "v": gen_cnew_val(rng, kinds),
+         "cls": rng.choice([0, 0, 1])}
+    if m == "new":
+        r = rng.random()
+        c["sel"] = None if r < 0.5 else "other" if r < 0.6 else gen_tmpl(rng)
+    return c
+
+
+ABSENT = object()
+
+
+def cnew_val(j):
+    k = j[0]
+    if k == "absent":
+        return ABSENT
+    if k == "dec":
+        d = build(C, j[1])
+        return d if j[2] else CSub(d)
+    if k == "str":
+        return "".join(map(chr, j[1]))
+    if k == "int":
+        return int(j[1], 16)
+    if k == "seq":
+        items = []
+        for it in j[1]:
+            if it[0] == "s":
+                inner = [unpyval(x) for x in it[1]]
+                items.append(inner if it[2] else tuple(inner))
+            else:
+                items.append(unpyval(it[1]))
+        return items if j[2] else tuple(items)
+    if k == "float":
+        return ffrom(j[1])
+    return {"none": None, "complex": 1j, "bytes": b"1", "object": object(),
+            "frac": fractions.Fraction(1, 3)}[j[1]]
+
+
+def run_cnew(case):
+    M = C
+    cur = tmpl_ctx(M, case["cur"])
+    v = cnew_val(case["v"])
+    cls = M.Decimal if case["cls"] == 0 else CSub
+    m = case["m"]
+    used = cur
+
+    def enc_new(r):
+        if r is v:
+            return ["same"]
+        return ["new", 0 if type(r) is M.Decimal else 1, enc_dec(r)]
+
+    old = M.getcontext()
+    M.setcontext(cur)
+    try:
+        try:
+            if m == "new":
+                sel = case["sel"]
+                selo = None if sel is None else 5 if sel == "other" else tmpl_ctx(M, sel)
+                if isinstance(selo, M.Context):
+                    used = selo
+                r = cls(context=selo) if v is ABSENT else cls(v, selo)
+                res = {"ok": enc_new(r)}
+            elif m == "create":
+                r = cur.create_decimal() if v is ABSENT else cur.create_decimal(v)
+                res = {"ok": enc_dec(r)}
+            elif m == "cdf":
+                res = {"ok": enc_dec(cur.create_decimal_from_float(v))}
+            elif m == "ff":
+                res = {"ok": enc_new(cls.from_float(v))}
+            elif m == "fn":
+                res = {"ok": enc_new(cls.from_number(v))}
+            elif m == "imag":
+                res = {"ok": enc_new(v.imag)}
+            else:
+                res = {"ok": cps(repr(v))}
+        except Exception as e:
+            fmt = isinstance(e, M.DecimalException) or str(e).startswith("conversion from ")
+            res = {"exc": type(e).__name__, "msg": None if fmt else str(e)}
+    finally:
+        M.setcontext(old)
+    return [res, sorted(x for x in ALL_SIGNALS if used.flags[getattr(M, x)])]
+
+
 def gen_case1(rng):
     if ONLY == "fmtout":
         r = rng.random()
@@ -1595,9 +1757,11 @@ def gen_case1(rng):
         return gen_create(rng)
     if ONLY == "c315":
         return gen_c315(rng)
+    if ONLY == "cnew":
+        return gen_cnew(rng)
     r1 = rng.random()
     if C is not None and r1 > 0.95:
-        return gen_c315(rng)
+        return gen_c315(rng) if rng.random() < 0.5 else gen_cnew(rng)
     if r1 < 0.01:
         return gen_ih(rng) if rng.random() < 0.5 else gen_el(rng)
     if r1 < 0.03:
@@ -2191,6 +2355,8 @@ def run_python(case):
             return run_plumb(case)
         if fn == "c315":
             return run_c315(case)
+        if fn == "cnew":
+            return run_cnew(case)
         if fn == "misc":
             return run_misc(case)
         if fn == "fmtout":

@@ -17,6 +17,7 @@ import PyLean.Decimal.CreateExact
 import PyLean.Decimal.ExpLog
 import PyLean.Decimal.Power
 import PyLean.Decimal.CMethods
+import PyLean.Decimal.CNew
 
 /-! Differential-testing handler for `decimal` cases (`"mod": "decimal"`).
 
@@ -367,6 +368,80 @@ def runC315 (j : Json) : Except String Json := do
   | "c_canonical" => return encPy encDec (cCtxCanonical a)
   | m => throw s!"unknown c315 method {m}"
 
+/-- `_pydecimal`'s `_fix` (traps off) as the `mpd_qfinalize` parameter of CNew.lean: the signals it
+flags become their condition bits. -/
+def finFix : MpdOp1 := fun c d =>
+  let pc : Ctx := { prec := c.prec.toNat, rounding := c.round, emin := c.emin, emax := c.emax,
+                    capitals := c.capitals != 0, clamp := c.clamp != 0, traps := [] }
+  match (fix pc d).run [] with
+  | .ok (r, fl) => (r, fl.foldl (fun st s => orBits st s.flagBits) [])
+  | .error _ => (d, [])
+
+def titemOf (j : Json) : Except String TItem := do
+  let a ← j.getArr?
+  match ← (a[0]!).getStr? with
+  | "s" => return .seq (← (← (a[1]!).getArr?).toList.mapM getPyVal)
+  | _ => return .val (← getPyVal a[1]!)
+
+def cvalOf (j : Json) : Except String CVal := do
+  let a ← j.getArr?
+  match ← (a[0]!).getStr? with
+  | "absent" => return .absent
+  | "dec" => return .dec (← decDec a[1]!) (← (a[2]!).getBool?)
+  | "str" => return .str ((← (a[1]!).getArr?).toList.map (fun x => Char.ofNat (x.getNat?.toOption.getD 0)))
+  | "int" => return .int (intOfHex (← (a[1]!).getStr?))
+  | "seq" => return .seq (← (← (a[1]!).getArr?).toList.mapM titemOf)
+  | "float" => return .float (.ofBits (natOfStr (← (a[1]!).getStr?)))
+  | _ => return .other
+
+/-- A result with its exception message, `null` for a formatted (`~`) one. -/
+def encPyN {α : Type} (enc : α → Json) : Py α → Json
+  | .ok v => Json.mkObj [("ok", enc v)]
+  | .error e => Json.mkObj [("exc", toJson e.className),
+      ("msg", if e.message.startsWith "~" then Json.null else toJson e.message)]
+
+def encNewDec : NewDec → Json
+  | .same => Json.arr #[toJson "same"]
+  | .new cls d => Json.arr #[toJson "new", toJson cls, encDec d]
+
+def encClsOut : ClsOut NewDec → Json
+  | .dec r => encNewDec r
+  | .sub r => encNewDec r
+
+/-- `"cnew"` cases: the constructors of CNew.lean over `CContext`s, `mpd_qfinalize` as `finFix`;
+the result, then the flags of the context written. -/
+def runCNew (j : Json) : Except String Json := do
+  let (_, cur) ← templateOf (← field j "cur")
+  let v ← cvalOf (← field j "v")
+  let cls : ClsId := (← getNat j "cls")
+  let flags (c : CContext) : Json := sortStrs ((signalsAsList c.status).map Signal.name)
+  let out {α : Type} (enc : α → Json) (r : CR α) : Json :=
+    Json.mkObj [("ok", Json.arr #[encPyN enc r.2, flags r.1])]
+  -- `type(result)` for the subclass: `Decimal.__new__` of the subclass on an exact `Decimal`, a new
+  -- subclass object with the same value (`PyDecType_FromDecimalExact`, no status).
+  let call : NewDec → Py NewDec := fun r => match r, v with
+    | .new _ d, _ => .ok (.new cls d)
+    | .same, .dec d _ => .ok (.new cls d)
+    | .same, _ => .ok .same
+  match ← getStr j "m" with
+  | "new" =>
+    let sel : CtxSel ← match ← field j "sel" with
+      | .null => pure .none
+      | .str _ => pure .other
+      | s => do let (_, c) ← templateOf s; pure (.ctx c)
+    return out encNewDec (cDecNew cls cur v sel)
+  | "create" => return out encDec (cCreateDecimal finFix cur v)
+  | "cdf" => return out encDec (cCreateDecimalFromFloat finFix cur v)
+  | "ff" => return out encClsOut (cDecFromFloat call cls cur v)
+  | "fn" => return out encClsOut (cDecFromNumber call cls cur v)
+  | "imag" => match v with
+    | .dec d _ => return Json.mkObj [("ok", Json.arr #[encPyN encNewDec (.ok (cDecImag d)), flags cur])]
+    | _ => throw "imag needs a dec"
+  | "repr" => match v with
+    | .dec d _ => return Json.mkObj [("ok", Json.arr #[encPyN encStr (.ok (cDecRepr (cur.capitals != 0) d)), flags cur])]
+    | _ => throw "repr needs a dec"
+  | m => throw s!"unknown cnew method {m}"
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "create" =>
@@ -696,6 +771,7 @@ def run (fn : String) (j : Json) : Except String Json := do
         return (nc, t3 == t))
   | "plumb" => runPlumb j
   | "c315" => runC315 j
+  | "cnew" => runCNew j
   | "misc" => runMisc (← getStr j "m") j ((getDec j "a").toOption.getD (.inf false))
   | "compare_total" => return Json.mkObj [("ok", toJson (compareTotal (← getDec j "a") (← getDec j "b")))]
   | "copy_sign" => return Json.mkObj [("ok", encDec (copySign (← getDec j "a") (← getDec j "b")))]

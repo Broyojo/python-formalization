@@ -1,0 +1,70 @@
+id: decimal-c-signaldict-null-settraps
+title: "_decimal: assigning a SignalDict with a NULL flags pointer to Context.traps/flags crashes the interpreter"
+priority: P2
+kind: crash
+module: decimal
+files: [Modules/_decimal/_decimal.c]
+functions: ["context_settraps_dict", "context_setstatus_dict", "signaldict_init", "context_clear"]
+summary: |
+  Recorded as a plain refutation only (memory-unsafe lead; not developed further, per the brief).
+  The C decimal module segfaults on three one-line programs (3.15.2, C _decimal):
+    c = decimal.Context(); c.traps = type(c.traps)()                   -> SIGSEGV
+    decimal.Context(flags=type(decimal.getcontext().flags)())          -> SIGSEGV
+    t = decimal.Context().traps; decimal.Context(traps=t)              -> SIGSEGV
+  A SignalDict whose flags pointer is NULL (a fresh one: signaldict_init sets it to NULL; or one that
+  outlived its context: context_clear sets it to NULL since gh-146011) is accepted by the traps/flags
+  setters, which read through the pointer. Every SignalDict slot checks the pointer and raises
+  ValueError('invalid signal dict'); these two setters do not.
+likelihood: |
+  Low. It needs a SignalDict created directly or kept after its context died, then assigned to a
+  context. Not reachable from ordinary arithmetic.
+maybe_intended: |
+  No: the interpreter must not crash on Python code, and the SignalDict slots themselves check the
+  pointer (value_error_int/value_error_ptr("invalid signal dict")).
+reproducer: |
+  # Run with a CPython 3.15.2 that has the C _decimal (on the build pod: PYTHONPATH=~/pf/tmp/dec315).
+  import signal, subprocess, sys
+  import _decimal  # the C implementation must be present
+  snippets = [
+      "import decimal\nc = decimal.Context()\nc.traps = type(c.traps)()\n",
+      "import decimal\ndecimal.Context(flags=type(decimal.getcontext().flags)())\n",
+      "import decimal\nt = decimal.Context().traps\ndecimal.Context(traps=t)\n",
+  ]
+  rcs = [subprocess.run([sys.executable, "-c", s]).returncode for s in snippets]
+  print("return codes:", rcs)
+  if all(rc == -signal.SIGSEGV for rc in rcs):
+      print("REPRODUCED decimal-c-signaldict-null-settraps")
+expected: |
+  Each assignment returns or raises (for example ValueError('invalid signal dict')); none crashes.
+promised_by: |
+  Undisputed invariant: Python code cannot crash the interpreter.
+cause: |
+  Modules/_decimal/_decimal.c context_settraps_dict, :1164-1186, and context_setstatus_dict,
+  :1230-1252: after PyDecSignalDict_Check(state, value) they do `flags = SdFlags(value)` (:1171,
+  :1237; SdFlags is `*...->flags`, :247) with no NULL check. signaldict_init (:674-680) sets the
+  pointer to NULL; context_clear (:1498-1519) sets both of a context's SignalDict pointers to NULL.
+  context_setattr (:1315-1334) and context_setattrs (:1336-1395, the Context(traps=..., flags=...)
+  path) reach these setters. The main branch source has the same code (vendor/cpython-main
+  _decimal.c:1164-1165, :1230-1231).
+possible_fix: |
+  In both setters, refuse a SignalDict whose SdFlagAddr(value) is NULL with
+  ValueError('invalid signal dict'), as the slots do.
+tested:
+  python3 3.15.2 (PYTHONPATH=~/pf/tmp/dec315, C _decimal): "return codes: [-11, -11, -11]", REPRODUCED
+  main (vendor/cpython-main/python.exe): not run; that build has no _decimal
+    (ModuleNotFoundError: Standard library module '_decimal' was not found). The main source is unchanged
+    at these lines.
+duplicates:
+  issues: []
+  related: [146011]
+  queries: ["gh search issues --repo python/cpython decimal SignalDict segfault",
+            "gh search issues --repo python/cpython decimal signal dict NULL",
+            "gh search issues --repo python/cpython _decimal traps segfault",
+            "gh search issues --repo python/cpython SignalDictMixin crash",
+            "gh search issues --repo python/cpython decimal context traps type crash",
+            "gh issue view 146011 (use-after-free of a SignalDict after its context died; fixed by
+             nulling the pointers in context_clear, which this record's third program now reaches)"]
+  bugforge: "no decimal entries in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.Decimal.CSetWordNoCrash
+  theorem: PyLean.Decimal.cSetWordNoCrash_refuted
