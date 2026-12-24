@@ -57,10 +57,14 @@ def DtoaFixedCorrect : Prop :=
       (∀ c ∈ out.digits, isDigit c = true) ∧ digitsValue out = (M : Rat) * (10 : Rat) ^ (-ndigits) ∧
       IsRoundHalfEven (x.toRat * (10 : Rat) ^ ndigits) M
 
-/-- Mode 0 of `_Py_dg_dtoa` gives digits that read back as `x`. -/
+/-- Mode 0 of `_Py_dg_dtoa` (what `repr(float)` uses) returns, for every finite positive `x`,
+ASCII digits that read back as `x` under correct rounding (nearest, ties to even), and no
+string of fewer digits does: no `M * 10 ^ e` with `M < 10 ^ (len - 1)` rounds to `x`. -/
 def DtoaShortestRoundTrip : Prop :=
   ∀ x : F64, x.isFinite = true → x.sign = false → x.isZero = false →
-    ∃ out, _Py_dg_dtoa x 0 0 = some out ∧ ofRat (digitsValue out) = x
+    ∃ out, _Py_dg_dtoa x 0 0 = some out ∧ (∀ c ∈ out.digits, isDigit c = true) ∧
+      ofRat (digitsValue out) = x ∧
+      ∀ (M : Nat) (e : Int), M < 10 ^ (out.digits.length - 1) → ofRat ((M : Rat) * (10 : Rat) ^ e) ≠ x
 
 /-- `round(x)` is the nearest int, with ties to even. -/
 def FloatRoundHalfEven : Prop :=
