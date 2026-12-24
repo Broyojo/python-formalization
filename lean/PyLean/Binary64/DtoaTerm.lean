@@ -628,5 +628,155 @@ theorem dtoaBig_some (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc
         (Nat.pow_dvd_pow _ (Nat.le_max_right _ _))
     exact fixedDigits_some hS1n h27 h28 _ _ _ _ _ _ _ (by omega) ql qt qv hdvd
 
+
+/-- `d2b`'s exponent is at least the double's grid exponent: the odd `b` cannot be the
+mantissa times a positive power of two. -/
+theorem be_ge {u : F64} (hf : u.isFinite = true) (hs : u.sign = false) (hz : u.isZero = false) :
+    u.lsbExp ≤ (d2b u).2.1 := by
+  obtain ⟨-, hv, -⟩ := d2bSpec_proven u hf
+  obtain ⟨h1, h2, -, -⟩ := hv hz
+  have hu := toRat_of_finite hf
+  simp only [hs, Bool.false_eq_true, ↓reduceIte] at hu
+  rw [abs_of_nonneg (by rw [hu]; exact mantVal_nonneg u), hu] at h1
+  apply Int.not_lt.1; intro hc
+  have h5 := Dk.pw_move h1
+  obtain ⟨t, ht⟩ := Int.eq_ofNat_of_zero_le (show 0 ≤ u.lsbExp - (d2b u).2.1 by omega)
+  rw [ht, pw_natCast] at h5
+  have h6 : (d2b u).1.val = u.mant * 2 ^ t := by exact_mod_cast h5
+  obtain ⟨r, rfl⟩ : ∃ r, t = r + 1 := ⟨t - 1, by omega⟩
+  rw [Nat.pow_succ, ← Nat.mul_assoc] at h6
+  omega
+
 end Dt
+
+open Dk Dt in
+/-- `_Py_dg_dtoa` in mode 3 returns (the model never runs out of fuel) for every finite `x`
+with `|x| >= 1` and every `ndigits`. The quick path and the small-integer loop always
+return; the bignum loop needs `b < 10 * S` at its start, which is `dtoa_k_never_small`. -/
+theorem dtoa_mode3_some (x : F64) (nd : Int) (hx : x.isFinite = true) (h1 : 1 ≤ Rat.abs x.toRat) :
+    (_Py_dg_dtoa x 3 nd).isSome = true := by
+  obtain ⟨us, uf, uv⟩ := abs_facts hx
+  rw [← uv] at h1
+  have hb := bexp_ge_of_one_le us uf h1
+  have hz : x.abs.isZero = false := by
+    cases hz : x.abs.isZero
+    · rfl
+    · rw [isZero_eq] at hz; omega
+  have hK := dtoa_k_never_small x.abs uf us hz
+  have hbe := be_ge uf us hz
+  obtain ⟨hDn, hDv, -⟩ := d2bSpec_proven x.abs uf
+  obtain ⟨hD1, hD2, hD3, hD4⟩ := hDv hz
+  have hxv := d2_val us uf (by omega)
+  obtain ⟨d2f, d2a, d2b'⟩ := d2_facts (u := x.abs) us
+  unfold _Py_dg_dtoa
+  have hne : (x.abs.bexp != 0) = true := by simp; omega
+  have hexp : (word0 x.abs &&& Exp_mask == Exp_mask) = false := by
+    rw [exp_word us]; have := (isFinite_eq _).1 uf; simp [Exp_mask]; omega
+  simp only [sign_word, clear_sign, i0_eq us, hne, hexp, hz, ↓reduceIte, Bool.false_eq_true,
+    show ((3 : Nat) == 2) = false from rfl, show ((3 : Nat) == 3) = true from rfl]
+  simp only [i0_eq us, hne, ↓reduceIte] at hK
+  generalize hds : F64.add (F64.add (F64.mul (F64.sub (mkWords _ _) _) _) _) (F64.mul _ _) = ds at hK ⊢
+  have hdb := ds_bound d2f d2a d2b' (i := (x.abs.bexp : Int) - Bias) (by unfold Bias; omega)
+    (by have := (isFinite_eq _).1 uf; have := bexp_lt x.abs; unfold Bias; omega)
+  simp only [cC1, cC2, cC3, c15] at hdb
+  rw [hds] at hdb
+  obtain ⟨dsf, dsl, dsu⟩ := hdb
+  have hlt : F64.lt ds d0 = false := by
+    rw [lt_of_finite dsf d0_isFinite, d0_toRat]; simp; exact Rat.not_lt.2 dsl
+  have htr := truncInt_of_nonneg (hasVal_self dsf) dsl
+  simp only [hlt, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hK ⊢
+  generalize ds.truncInt = k0 at hK htr ⊢
+  have hk0 : 0 ≤ k0 ∧ k0 ≤ 309 := by
+    rw [htr]; constructor
+    · exact Rat.le_floor_iff.2 (by simpa using dsl)
+    · have := Rat.floor_le ds.toRat
+      have : ((ds.toRat.floor : Int) : Rat) ≤ ((309 : Int) : Rat) := by simp; grind
+      exact Rat.intCast_le_intCast.1 this
+  obtain ⟨k, kc, hKe, hk1, hk2, hk3⟩ : ∃ k kc,
+      (if 0 ≤ k0 && k0 ≤ Ten_pmax then (if F64.lt x.abs (tens k0.toNat) then k0 - 1 else k0, false)
+        else (k0, true) : Int × Bool) = (k, kc) ∧ 0 ≤ k ∧ k ≤ 309 ∧ (kc = true → 23 ≤ k) := by
+    by_cases hc : (0 ≤ k0 && k0 ≤ Ten_pmax) = true
+    · rw [if_pos hc]
+      by_cases hl : F64.lt x.abs (tens k0.toNat) = true
+      · rw [if_pos hl]
+        refine ⟨_, _, rfl, ?_, by omega, by simp⟩
+        by_cases e : k0 = 0
+        · subst e
+          exfalso
+          have h10 : (tens (0 : Int).toNat).isFinite = true ∧ (tens (0 : Int).toNat).toRat = 1 := by
+            unfold tens; decide +kernel
+          rw [lt_of_finite uf h10.1, h10.2] at hl
+          simp at hl
+          exact absurd h1 (Rat.not_le.2 hl)
+        · omega
+      · rw [if_neg hl]
+        exact ⟨_, _, rfl, by omega, by omega, by simp⟩
+    · rw [if_neg hc]
+      have hc' : 22 < k0 := by
+        unfold Ten_pmax at hc; simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; omega
+      exact ⟨k0, true, rfl, by omega, by omega, fun _ => by omega⟩
+  rw [hKe] at hK ⊢
+  simp only at hK ⊢
+  generalize mode3Limits nd k = L
+  obtain ⟨ilim, ilim1, n⟩ := L
+  simp only
+  generalize hDD : d2b x.abs = D at hD1 hD2 hD3 hD4 hDn hbe ⊢
+  obtain ⟨b, be, bbits⟩ := D
+  simp only at hD1 hD2 hD3 hD4 hDn hbe ⊢
+  simp only [hk1, ↓reduceIte]
+  -- the exponent of `d2b`: `be + bbits - 1 = i1`
+  have hx0 : 0 ≤ x.abs.toRat := Rat.le_trans (by decide) h1
+  rw [abs_of_nonneg hx0] at hD1
+  have hbb : 1 ≤ bbits := by
+    rcases Nat.eq_zero_or_pos bbits with h | h
+    · subst h; simp at hD4; omega
+    · exact h
+  have hpb := pw_pos be
+  have e1 : pw (((bbits - 1 : Nat) : Int) + be) ≤ x.abs.toRat := by
+    rw [pw_add, pw_natCast, ← hD1]
+    exact Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.2 hD3) (Rat.le_of_lt hpb)
+  have e2 : x.abs.toRat < pw (((bbits - 1 : Nat) : Int) + be + 1) := by
+    rw [show ((bbits - 1 : Nat) : Int) + be + 1 = ((bbits : Nat) : Int) + be by omega, pw_add, pw_natCast, ← hD1]
+    exact Rat.mul_lt_mul_of_pos_right (Rat.natCast_lt_natCast.2 hD4) hpb
+  have e3 : pw ((x.abs.bexp : Int) - Bias) ≤ x.abs.toRat := by
+    rw [hxv]; have := pw_pos ((x.abs.bexp : Int) - Bias)
+    have := Rat.mul_le_mul_of_nonneg_right d2a (Rat.le_of_lt this); simpa using this
+  have e4 : x.abs.toRat < pw ((x.abs.bexp : Int) - Bias + 1) := by
+    rw [hxv, pw_succ]; have := pw_pos ((x.abs.bexp : Int) - Bias)
+    have := Rat.mul_lt_mul_of_pos_right d2b' this; grind
+  have hbe2 := pw_unique e3 e4 e1 e2
+  have hlsb : x.abs.lsbExp = (x.abs.bexp : Int) - 1075 := by unfold F64.lsbExp; omega
+  have hfin := (isFinite_eq _).1 uf
+  have hbl := bexp_lt x.abs
+  -- the ratio `b / S` is `x / 10 ** k`, below 10
+  have hBig : ∀ P : Int × Int,
+      (if 0 ≤ (bbits : Int) - ((x.abs.bexp : Int) - Bias) - 1 then (0, (bbits : Int) - ((x.abs.bexp : Int) - Bias) - 1)
+        else (-((bbits : Int) - ((x.abs.bexp : Int) - Bias) - 1), 0)) = P →
+      (dtoaBig x.abs 3 b be bbits false kc P.1 (P.2 + k) 0 k.toNat k ilim ilim1 n).isSome = true := by
+    intro P hP
+    have hP1 : 0 ≤ P.1 ∧ 0 ≤ P.2 ∧ P.1 - P.2 = be ∧ P.2 ≤ 52 := by
+      subst hP; unfold Bias at *; split <;> simp <;> omega
+    apply dtoaBig_some _ _ _ _ _ _ _ _ _ _ _ _ _ hDn hP1.1 (by omega) (by omega) (by omega)
+    obtain ⟨m, hm⟩ := Int.eq_ofNat_of_zero_le hk1
+    have hkm : k.toNat = m := by omega
+    rw [hkm, show P.1 - (P.2 + k) = be + -(m : Int) by omega, pw_add, ← Rat.mul_assoc, hD1]
+    rw [hm, show (m : Int) + 1 = ((m + 1 : Nat) : Int) by omega, z10_nat] at hK
+    have h10 : ((10 ^ (m + 1) : Nat) : Rat) = 10 * ((5 ^ m : Nat) : Rat) * ((2 ^ m : Nat) : Rat) := by
+      rw [Nat.pow_succ, show (10 : Nat) = 5 * 2 from rfl, Nat.mul_pow]; push_cast; grind
+    rw [h10] at hK
+    have := Rat.mul_lt_mul_of_pos_right hK (pw_pos (-(m : Int)))
+    rw [Rat.mul_assoc (10 * _), ← pw_natCast, ← pw_add, show (m : Int) + -(m : Int) = 0 by omega,
+      pw_zero, Rat.mul_one] at this
+    exact this
+  have hB := hBig _ rfl
+  generalize (if 0 ≤ (bbits : Int) - ((x.abs.bexp : Int) - Bias) - 1 then (0, (bbits : Int) - ((x.abs.bexp : Int) - Bias) - 1)
+        else (-((bbits : Int) - ((x.abs.bexp : Int) - Bias) - 1), 0)) = P at hB ⊢
+  generalize dtoaBig x.abs 3 b be bbits false kc P.1 (P.2 + k) 0 k.toNat k ilim ilim1 n = R at hB ⊢
+  cases R with
+  | none => simp at hB
+  | some r =>
+    simp only
+    repeat' split
+    all_goals simp
+
 end PyLean.Binary64
