@@ -295,5 +295,124 @@ theorem k_core {d : F64} (hd : d.isFinite = true) (hd1 : 1 ≤ d.toRat) (hd2 : d
     generalize (10 : Rat) ^ n / pw i = r at t1 t2 t3 hr
     unfold q1 q2 q3 at *; grind
 
+
+/-! ## The model's `k`: floor, then the `tens[k]` check -/
+
+theorem flr_eq_of {q : Rat} {n : Int} (h1 : (n : Rat) ≤ q) (h2 : q < (n : Rat) + 1) :
+    q.floor = n := by
+  apply Int.le_antisymm
+  · have : q.floor < n + 1 := by
+      rw [Rat.floor_lt_iff]; push_cast; exact h2
+    omega
+  · exact Rat.le_floor_iff.2 h1
+
+/-- `k = (int)ds; if (ds < 0. && ds != k) k--;` (dtoa.c:2322-2324) is `floor(ds)`. -/
+theorem k1_floor {ds : F64} (hf : ds.isFinite = true) (h1 : -1000 ≤ ds.toRat) (h2 : ds.toRat ≤ 1000) :
+    (if F64.lt ds d0 && F64.ne ds (F64.ofInt ds.truncInt) then ds.truncInt - 1 else ds.truncInt) =
+      ds.toRat.floor := by
+  have hv := toRat_of_finite hf
+  have hm := mantVal_nonneg ds
+  rw [lt_of_finite hf d0_isFinite, d0_toRat]
+  cases hs : ds.sign
+  · simp only [hs, Bool.false_eq_true, ↓reduceIte] at hv
+    have h0 : 0 ≤ ds.toRat := by rw [hv]; exact hm
+    rw [truncInt_of_nonneg (hasVal_self hf) h0]
+    simp [Rat.not_lt.2 h0]
+  · have ht : ds.truncInt = ds.toRat.ceil := by unfold truncInt ceilInt; simp [hs]
+    rw [ht]
+    have c1 : ds.toRat.ceil ≤ 1000 := Rat.ceil_le_iff.2 (by push_cast; exact h2)
+    have c2 : -1001 < ds.toRat.ceil := Rat.lt_ceil_iff.2 (by push_cast; grind)
+    have hi := ofInt_small (n := ds.toRat.ceil) (by omega)
+    rw [F64.ne, eq_of_finite hf hi.1, hi.2]
+    have hlc := Rat.ceil_lt (x := ds.toRat)
+    have hle := Rat.le_ceil (x := ds.toRat)
+    generalize ds.toRat.ceil = c at hlc hle ⊢
+    by_cases hn : ds.toRat < 0
+    · by_cases he : ds.toRat = (c : Rat)
+      · have hd : decide (ds.toRat = (c : Rat)) = true := decide_eq_true he
+        simp only [hn, hd, decide_true, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+        rw [he, Rat.floor_intCast]
+      · have hd : decide (ds.toRat = (c : Rat)) = false := decide_eq_false he
+        simp only [hn, hd, decide_true, Bool.not_false, Bool.and_self, ↓reduceIte]
+        symm; apply flr_eq_of
+        · push_cast; grind
+        · push_cast
+          have : ds.toRat < (c : Rat) := Rat.lt_of_le_of_ne hle he
+          grind
+    · simp only [hs, ↓reduceIte] at hv
+      have h0 : ds.toRat = 0 := by grind
+      simp only [hn, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+      rw [h0] at hlc hle ⊢
+      rw [show (0 : Rat) = ((0 : Int) : Rat) from rfl, Rat.floor_intCast]
+      have : (c : Rat) < ((1 : Int) : Rat) := by push_cast; grind
+      have : ((0 : Int) : Rat) ≤ (c : Rat) := by push_cast; grind
+      have := Rat.intCast_lt_intCast.1 ‹(c : Rat) < ((1 : Int) : Rat)›
+      have := Rat.intCast_le_intCast.1 ‹((0 : Int) : Rat) ≤ (c : Rat)›
+      omega
+
+theorem d2_toRat {u : F64} :
+    (mkWords ((word0 u &&& Frac_mask) ||| Exp_1) (word1 u)).toRat = ((2 ^ 52 + u.frac : Nat) : Rat) * pw (-52) := by
+  obtain ⟨_, h2, h3⟩ := word_parts u
+  have hF := frac_word u
+  have hor : u.frac / 2 ^ 32 ||| Exp_1 = 2 ^ 20 * 1023 + u.frac / 2 ^ 32 := by
+    rw [show Exp_1 = 2 ^ 20 * 1023 from rfl, Nat.or_comm, ← Nat.two_pow_add_eq_or_of_lt h3 1023]
+  have hfl := frac_lt u
+  have hbits : (mkWords ((word0 u &&& Frac_mask) ||| Exp_1) (word1 u)).bits = 1023 * 2 ^ 52 + u.frac := by
+    unfold mkWords; rw [hF, hor, h2, bits_ofBits]; omega
+  generalize mkWords ((word0 u &&& Frac_mask) ||| Exp_1) (word1 u) = d at hbits ⊢
+  have e1 : d.sign = false := by unfold F64.sign; rw [hbits]; simp; omega
+  have e2 : d.bexp = 1023 := by unfold F64.bexp; rw [hbits]; omega
+  have e3 : d.frac = u.frac := by show d.bits % 2 ^ 52 = u.frac; rw [hbits]; omega
+  have hf : d.isFinite = true := by rw [isFinite_eq, e2]; omega
+  have hm : d.mant = 2 ^ 52 + u.frac := by unfold F64.mant; rw [e2, e3]; simp
+  have hl : d.lsbExp = -52 := by unfold F64.lsbExp; rw [e2]; rfl
+  rw [toRat_of_finite hf, e1, hm, hl]
+  simp
+
+/-- A normal double is `d2 * 2 ** (bexp - Bias)`, with `d2` the double of dtoa.c:2280-2282. -/
+theorem d2_val {u : F64} (hs : u.sign = false) (hf : u.isFinite = true) (hb : u.bexp ≠ 0) :
+    u.toRat = (mkWords ((word0 u &&& Frac_mask) ||| Exp_1) (word1 u)).toRat * pw ((u.bexp : Int) - Bias) := by
+  rw [d2_toRat, toRat_of_finite hf, hs]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  have hm : u.mant = 2 ^ 52 + u.frac := by unfold F64.mant; simp [hb]
+  have hl : u.lsbExp = -52 + ((u.bexp : Int) - Bias) := by unfold F64.lsbExp Bias; omega
+  rw [hm, hl, pw_add, Rat.mul_assoc]
+
+/-- The estimate is never too small for a normal double: `u < 10 ** (floor(ds) + 1)`. -/
+theorem k_normal {u : F64} (hs : u.sign = false) (hf : u.isFinite = true) (hb : u.bexp ≠ 0) :
+    u.toRat < (10 : Rat) ^ ((dsF (mkWords ((word0 u &&& Frac_mask) ||| Exp_1) (word1 u))
+      ((u.bexp : Int) - Bias)).toRat.floor + 1) := by
+  obtain ⟨d2f, d2a, d2b⟩ := d2_facts hs
+  have hv := d2_val hs hf hb
+  have hbl := bexp_lt u
+  have hfin := (isFinite_eq u).1 hf
+  apply k_core d2f d2a d2b (by unfold Bias; omega) (by unfold Bias; omega)
+  · rw [hv, pw_succ]
+    have := pw_pos ((u.bexp : Int) - Bias)
+    have := Rat.mul_lt_mul_of_pos_right d2b this
+    grind
+  · rw [hv]
+    have := pw_pos ((u.bexp : Int) - Bias)
+    exact Rat.mul_le_mul_of_nonneg_right (by grind) (Rat.le_of_lt this)
+
+/-- The `tens[k]` check of dtoa.c:2326-2330 keeps `u < 10 ** (k + 1)`, and when it runs
+(`k_check` false) it also gives `10 ** k <= u` unless it lowered `k`. -/
+theorem k_step {u : F64} (hf : u.isFinite = true) {k1 : Int} (h : u.toRat < (10 : Rat) ^ (k1 + 1)) :
+    u.toRat < (10 : Rat) ^ ((if 0 ≤ k1 && k1 ≤ Ten_pmax then
+      (if F64.lt u (tens k1.toNat) then k1 - 1 else k1, false) else (k1, true) : Int × Bool).1 + 1) := by
+  split
+  · rename_i hc
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    have hk : k1 ≤ 22 := by have := hc.2; unfold Ten_pmax at this; omega
+    obtain ⟨t1, t2⟩ := tens_exact k1.toNat (by omega)
+    rw [lt_of_finite hf t1, t2]
+    split
+    · rename_i hl
+      simp only [decide_eq_true_eq] at hl
+      have e : k1 - 1 + 1 = ((k1.toNat : Nat) : Int) := by omega
+      rw [e, z10_nat]; exact hl
+    · exact h
+  · exact h
+
 end Dk
 end PyLean.Binary64
