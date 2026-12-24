@@ -9,6 +9,7 @@ import PyLean.PyIO.DiffBuffered
 import PyLean.PyIO.RWPairC
 import PyLean.PyIO.DiffFile
 import PyLean.PyIO.BytesShare
+import PyLean.PyIO.BytesTeardown
 import PyLean.PyIO.BytesCallbacks
 import PyLean.PyIO.BytesState
 import PyLean.PyIO.Cookie
@@ -64,7 +65,7 @@ def getBOp (j : Json) : Except String BOp := do
 def encResults (rs : List (Py Val)) : Json :=
   Json.mkObj [("ok", Json.arr (rs.map (encPy encVal)).toArray)]
 
-def getShareOp (j : Json) : Except String Share.SOp := do
+def getShareOp (basic : Nat) (j : Json) : Except String Share.SOp := do
   match ← getStr j "op" with
   | "write" => return .write (← getNats j "b")
   | "getvalue" => return .getvalue
@@ -82,15 +83,44 @@ def getShareOp (j : Json) : Except String Share.SOp := do
   | "drop" => return .drop (← getNat j "h")
   | "hash" => return .hash (← getNat j "h")
   | "same" => return .same (← getNat j "h") (← getNat j "k")
-  | "sizeof" => return .sizeof
+  | "sizeof" => return .sizeof basic
   | o => throw s!"unknown op {o}"
 
 def runShare (fn : String) (j : Json) : Option (Except String Json) :=
   match fn with
   | "share_c" => some do
     let init ← getNats j "init"
-    let ops ← (← (← field j "ops").getArr?).toList.mapM getShareOp
+    -- `"slots": k`: the stream is an instance of a subclass of io.BytesIO with `__slots__` of
+    -- k names, whose `tp_basicsize` is 8 bytes per slot more (Objects/typeobject.c, type_new)
+    let slots ← match j.getObjVal? "slots" with
+      | .ok v => v.getNat?
+      | .error _ => pure 0
+    let ops ← (← (← field j "ops").getArr?).toList.mapM (getShareOp (Share.bytesioBasicsize + 8 * slots))
     return encResults (Share.runS init (← getBool j "keep") ops).2
+  | "bytesio_dealloc" => some do
+    -- `del f` for an exact io.BytesIO with no export: `"dict"` sets `f.x` to an object whose
+    -- `__del__` logs "del" (the dict hook); `"refs"` are the weak references in creation order:
+    -- `basic`, `cb` (logs its index and whether the reference is dead) or `cbr` (logs, then
+    -- raises ValueError(index)). The list: the basic reference at the head, then the
+    -- references with a callback, newest first (Objects/weakrefobject.c, `insert_head` /
+    -- `insert_after`).
+    let refs ← (← field j "refs").getArr?
+    let cbs := refs.toList.zipIdx.filterMap (fun (r, k) =>
+      match r.getStr? with
+      | .ok "cb" => some (Share.BWRef.cb (fun alive (w : List Json) =>
+          (w ++ [Json.arr #[toJson k, toJson (!alive)]], none)))
+      | .ok "cbr" => some (Share.BWRef.cb (fun alive (w : List Json) =>
+          (w ++ [Json.arr #[toJson k, toJson (!alive)]], some (.valueError (toString k)))))
+      | _ => none)
+    let hasBasic := refs.toList.any (fun r => match r.getStr? with | .ok "basic" => true | _ => false)
+    let wl : List (Share.BWRef (List Json)) := (if hasBasic then [.basic] else []) ++ cbs.reverse
+    let dict ← getBool j "dict"
+    let hooks : Share.BDeallocHooks (List Json) :=
+      ⟨fun e w => w ++ [Json.str ("print " ++ e.className)],
+       fun w => if dict then w ++ [Json.str "del"] else w, id⟩
+    let (log, errs) := Share.bytesioDealloc hooks 0 wl []
+    return Json.mkObj [("ok", Json.arr #[Json.arr log.toArray,
+      Json.arr (errs.map (fun e => Json.arr #[toJson e.className, toJson e.message])).toArray])]
   | _ => none
 
 /-- `{"kind": "data", "b": [...]}`, `{"kind": "hooked", "hook": [...], "r": [...] or null}`,

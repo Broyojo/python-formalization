@@ -369,16 +369,62 @@ def hashOp (st : St) (h : Nat) : St × Py Val :=
      .ok (.bool (decide (hv = o.data))))
   | _ => (st, .ok (.bool true))
 
-/-- `bytesio_sizeof_lock_held`, bytesio.c:1117-1131: `_PyObject_SIZE(Py_TYPE(self))`, which is
-64 on LP64 (the object header and six 8-byte fields, `bytesio`, :18-29), plus
-`_PySys_GetSizeOf(self->buf)` when the buffer is not shared (:1123-1129): a `bytes` object's
-`__sizeof__` is `PyBytesObject_SIZE + len` (33 plus the allocation; Objects/typeobject.c
-`object___sizeof___impl`), with no GC header or pre-header (Python/sysmodule.c:1932-1980).
-The getsizeof call cannot fail for a `bytes`. -/
-def sizeof (st : St) : St × Py Val :=
-  (st, .ok (.int (64 + match st.buf with
-    | some r => if st.shared r then 0 else 33 + ((st.data r).length : Int)
-    | none => 0)))
+/-- `_PyObject_SIZE(Py_TYPE(self))` (Include/cpython/objimpl.h:5-7) for the exact `io.BytesIO`:
+its `tp_basicsize`, `sizeof(bytesio)`, 64 on LP64 (the 16-byte object header and six 8-byte
+fields, bytesio.c:18-29). A subclass has its own `tp_basicsize` (8 more per `__slots__` name:
+72, 80, 88 for one to three names, probed on 3.15.2), so the `__sizeof__` model takes it as a
+parameter. -/
+def bytesioBasicsize : Nat := 64
+
+/-- `_PySys_GetSizeOf(self->buf)`, Python/sysmodule.c:1930-1980, for `self->buf`, which is
+always an exact `bytes`: `bytes` defines no `__sizeof__`, so `object___sizeof___impl`
+(Objects/typeobject.c:8522-8537) gives `tp_basicsize + ob_size * tp_itemsize`, that is
+`PyBytesObject_SIZE` (33 on LP64) plus the allocation (`PyBytes_Type`, Objects/bytesobject.c:3228-3232),
+and the pre-header (:1971-1977) is 0, since `bytes` is not a GC type and has no managed dict.
+Its failure paths (`PyType_Ready`, the lookup, `PyLong_AsSsize_t`, a negative size,
+:1940-1968) are not taken for a `bytes`, so the result is `.ok`; it stays `Py` so the caller
+mirrors its `(size_t)-1` check. -/
+def getSizeOfBytes (d : List Nat) : Py Nat := .ok (33 + d.length)
+
+/-- `bytesio_sizeof_lock_held`, bytesio.c:1117-1131, over any `_PySys_GetSizeOf` (`gs`) and any
+`tp_basicsize` (`basic`): `res = _PyObject_SIZE(Py_TYPE(self))` (:1122), then, when `self->buf` is
+set and not `SHARED_BUF` (:1123), `s = _PySys_GetSizeOf(self->buf)` (:1124), `NULL` when it
+failed (:1125-1127), else `res += s` (:1128), and `PyLong_FromSize_t(res)` (:1130). The lock
+assertion (:1119) is empty in the default build. -/
+def sizeofLockHeldG (gs : List Nat → Py Nat) (basic : Nat) (st : St) : St × Py Val :=
+  let res : Nat := basic
+  match st.buf with
+  | some r =>
+    if !st.shared r then
+      match gs (st.data r) with
+      | .error e => (st, .error e)
+      | .ok s => (st, .ok (.int ((res + s : Nat) : Int)))
+    else (st, .ok (.int (res : Int)))
+  | none => (st, .ok (.int (res : Int)))
+
+/-- `bytesio_sizeof_lock_held` with the real `_PySys_GetSizeOf` of a `bytes`. -/
+def sizeofLockHeld (basic : Nat) (st : St) : St × Py Val :=
+  sizeofLockHeldG getSizeOfBytes basic st
+
+/-- `bytesio_sizeof`, bytesio.c:1134-1141: `bytesio_sizeof_lock_held` inside
+`Py_BEGIN_CRITICAL_SECTION(op)` ... `Py_END_CRITICAL_SECTION()` (:1137-1139), which are a plain
+block in the default build (Include/cpython/critical_section.h:50-55). -/
+def bytesioSizeof (basic : Nat) (st : St) : St × Py Val :=
+  let ret := sizeofLockHeld basic st
+  ret
+
+/-- `__sizeof__` leaves the state as it was. -/
+theorem sizeofLockHeldG_fst (gs : List Nat → Py Nat) (basic : Nat) (st : St) :
+    (sizeofLockHeldG gs basic st).1 = st := by
+  unfold sizeofLockHeldG
+  split
+  · split
+    · split <;> rfl
+    · rfl
+  · rfl
+
+theorem bytesioSizeof_fst (basic : Nat) (st : St) : (bytesioSizeof basic st).1 = st :=
+  sizeofLockHeldG_fst _ _ _
 
 inductive SOp where
   | write (b : List Nat)
@@ -399,8 +445,9 @@ inductive SOp where
   | hash (h : Nat)
   /-- `held[h] is held[k]`. -/
   | same (h k : Nat)
-  /-- `f.__sizeof__()`. -/
-  | sizeof
+  /-- `f.__sizeof__()`, for `f` of a type whose `tp_basicsize` is `basic` (`bytesioBasicsize`
+  for `io.BytesIO` itself). -/
+  | sizeof (basic : Nat)
   deriving Repr, DecidableEq
 
 def step (st : St) : SOp → St × Py Val
@@ -422,7 +469,7 @@ def step (st : St) : SOp → St × Py Val
   | .drop h => ({ st with held := st.held.eraseIdx h }, .ok .none)
   | .hash h => hashOp st h
   | .same h k => (st, .ok (.bool (decide (st.held[h]? = st.held[k]?))))
-  | .sizeof => sizeof st
+  | .sizeof basic => bytesioSizeof basic st
 
 /-- `io.BytesIO(x)` for `x = bytes(init)`: `bytesio_new` then `__init__`, which stores `x`
 itself (bytesio.c:1097-1101); the program keeps `x` or deletes it. -/

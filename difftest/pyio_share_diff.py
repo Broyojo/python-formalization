@@ -9,10 +9,19 @@ compares hash(held[h]) with the hash of a fresh copy of its contents, "same h k"
 held[h] is held[k]. getbuffer() views are kept in `views`; "viewset" stores a byte
 through one, "viewbytes" reads it, "release" releases it. Positions are kept small or
 at least 2**60, so no case asks the allocator for a size between 2**24 and 2**60 bytes.
+"sizeof" is f.__sizeof__(); with "slots": k the stream is an instance of a subclass of
+io.BytesIO with __slots__ of k names. Extra sizeof cases put the stream in a shared,
+unshared, exported or closed state first.
+
+fn "bytesio_dealloc": `del f` for an exact io.BytesIO, with an attribute whose __del__ logs
+("dict") and weak references in creation order (`basic`, `cb` logs its index and whether the
+reference is dead, `cbr` logs then raises ValueError(index)); the result is the log and the
+exceptions reported to sys.unraisablehook, in order.
 """
 
 import io
 import sys
+import weakref
 
 import common
 
@@ -33,7 +42,48 @@ def opt_int(rng, n):
     return rng.choice([-1, 0, 1, 2, 3, rng.randint(0, n + 3), n])
 
 
+SLOT_CLS = {k: type("S%d" % k, (io.BytesIO,), {"__slots__": tuple("abc"[:k])}) for k in range(4)}
+
+
+def gen_dealloc(rng):
+    refs = [rng.choice(["basic", "cb", "cb", "cbr"]) for _ in range(rng.choice([0, 1, 2, 3, 4]))]
+    return {"mod": "pyio", "fn": "bytesio_dealloc", "init": gen_bytes(rng, rng.choice([0, 2, 8])),
+            "dict": rng.random() < 0.5, "refs": refs}
+
+
+def gen_sizeof(rng):
+    """A short run that puts the stream in one state, with __sizeof__ around it."""
+    init = gen_bytes(rng, rng.choice([0, 1, 2, 3, 6, 9, 20]))
+    keep = rng.random() < 0.5
+    st = rng.choice(["fresh", "shared", "unshared", "exported", "closed", "grown", "shrunk"])
+    S = [{"op": "sizeof"}]
+    if st == "fresh":
+        ops = S
+    elif st == "shared":
+        ops = S + [{"op": "getvalue"}] + S + [{"op": "read", "n": None}] + S
+    elif st == "unshared":
+        ops = [{"op": "getvalue"}] + S + [{"op": "drop", "h": 1 if keep else 0}] + S
+    elif st == "exported":
+        ops = S + [{"op": "getbuffer"}] + S + [{"op": "getbuffer"}] + S + [{"op": "release", "v": 0}] + S
+    elif st == "closed":
+        ops = S + [{"op": "close"}] + S
+    elif st == "grown":
+        ops = [{"op": "write", "b": gen_bytes(rng, rng.choice([1, 3, 9, 20]))}, *S,
+               {"op": "write", "b": gen_bytes(rng, rng.choice([1, 3, 9, 20]))}, *S]
+    else:
+        ops = S + [{"op": "truncate", "n": rng.randint(0, len(init) + 1)}] + S + [{"op": "write", "b": gen_bytes(rng)}] + S
+    c = {"mod": "pyio", "fn": "share_c", "init": init, "keep": keep, "ops": ops}
+    if rng.random() < 0.4:
+        c["slots"] = rng.randrange(4)
+    return c
+
+
 def gen_case(rng):
+    r = rng.random()
+    if r < 0.12:
+        return gen_dealloc(rng)
+    if r < 0.3:
+        return gen_sizeof(rng)
     init = gen_bytes(rng, rng.choice([0, 1, 2, 4, 8, 12]))
     n = len(init)
     keep = rng.random() < 0.4
@@ -87,7 +137,10 @@ def gen_case(rng):
             views += 1
     ops += [{"op": "release", "v": v} for v in range(views)]
     ops += [{"op": "sizeof"}, {"op": "getvalue"}, {"op": "hash", "h": held}, {"op": "tell"}, {"op": "closed"}]
-    return {"mod": "pyio", "fn": "share_c", "init": init, "keep": keep, "ops": ops}
+    c = {"mod": "pyio", "fn": "share_c", "init": init, "keep": keep, "ops": ops}
+    if rng.random() < 0.1:
+        c["slots"] = rng.randrange(4)
+    return c
 
 
 def enc(v):
@@ -155,9 +208,40 @@ def apply(f, op, held, views):
     raise ValueError(k)
 
 
+def run_dealloc(c):
+    log, errs = [], []
+
+    class D:
+        def __del__(self):
+            log.append("del")
+
+    f = io.BytesIO(bytes(c["init"]))
+    if c["dict"]:
+        f.x = D()
+    keep = []
+    for k, r in enumerate(c["refs"]):
+        if r == "basic":
+            keep.append(weakref.ref(f))
+        else:
+            def cb(w, k=k, r=r):
+                log.append([k, w() is None])
+                if r == "cbr":
+                    raise ValueError(str(k))
+            keep.append(weakref.ref(f, cb))
+    old = sys.unraisablehook
+    sys.unraisablehook = lambda u: errs.append([type(u.exc_value).__name__, str(u.exc_value)])
+    try:
+        del f
+    finally:
+        sys.unraisablehook = old
+    return {"ok": [log, errs]}
+
+
 def run_python(c):
+    if c["fn"] == "bytesio_dealloc":
+        return run_dealloc(c)
     x = bytes(c["init"])
-    f = io.BytesIO(x)
+    f = SLOT_CLS[c["slots"]](x) if "slots" in c else io.BytesIO(x)
     held = [x] if c["keep"] else []
     del x
     views, out = [], []
