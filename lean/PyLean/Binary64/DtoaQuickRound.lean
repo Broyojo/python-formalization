@@ -915,6 +915,179 @@ theorem key_bound {u E1 e2 : Rat} {ie : Nat} {n : Int} (hn : 0 ≤ n) (hie2 : 2 
       ((ie : Rat) * u + 7) * (1 - eu) ^ 3 * (2 * eu) * (10 : Rat) ^ n := by grind
   grind
 
+/-! ## The comparisons -/
+
+theorem half_facts : dHalf.isFinite = true ∧ dHalf.toRat = 1 / 2 := by
+  obtain ⟨a, b⟩ := dHalf_hasVal
+  exact ⟨a, by rw [b]; decide +kernel⟩
+
+theorem rep_of {x : F64} (hx : x.isFinite = true) : Rep binary64 x.toRat := toRat_rep hx
+
+theorem eu_lt : eu < 1 / 4 := by unfold eu; decide +kernel
+
+/-- `u > 0.5 + eps` (dtoa.c:2481) for `u` in `[0, 1)` and `0 < eps <= 1`: then `eps < 1/2` and
+`u > 1/2 + eps - 2^-53`. -/
+theorem cmp_up {w eps : F64} (wf : w.isFinite = true) (w0 : 0 ≤ w.toRat) (w1 : w.toRat < 1)
+    (ef : eps.isFinite = true) (e0 : 0 < eps.toRat) (e1 : eps.toRat ≤ 1)
+    (h : F64.gt w (F64.add dHalf eps) = true) : eps.toRat < 1 / 2 ∧ 1 / 2 + eps.toRat - eu < w.toRat := by
+  obtain ⟨hf, hv⟩ := half_facts
+  have hq : 0 < 1 / 2 + eps.toRat := by grind
+  rw [add_of_finite hf ef, hv, if_neg (Rat.ne_of_gt hq)] at h
+  have qf : (ofRat (1 / 2 + eps.toRat)).isFinite = true :=
+    (ofRat_isFinite _).2 (by
+      rw [abs_of_nonneg (Rat.le_of_lt hq)]
+      have : (3 / 2 : Rat) < overflowLimit := by decide +kernel
+      grind)
+  unfold F64.gt at h
+  rw [lt_of_finite qf wf] at h
+  simp only [decide_eq_true_eq] at h
+  have hn : pw (-1022) ≤ 1 / 2 + eps.toRat := by
+    have : pw (-1022) ≤ 1 / 2 := by decide +kernel
+    grind
+  obtain ⟨a, -⟩ := rnd_rel hq (Or.inl hn) qf
+  have he : eps.toRat < 1 / 2 := by
+    apply Rat.not_le.1; intro hc
+    have r1' : Rep binary64 1 := by
+      have := Dk.rep_dy 1 0 (by decide) (by decide); rw [pw_zero, Rat.mul_one] at this; exact this
+    have := Dk.rnd_ge r1' (show (1 : Rat) ≤ 1 / 2 + eps.toRat by grind) qf
+    grind
+  refine ⟨he, ?_⟩
+  have : (1 / 2 + eps.toRat) * eu ≤ eu := by
+    have := Rat.mul_le_mul_of_nonneg_right (show 1 / 2 + eps.toRat ≤ 1 by grind) (Rat.le_of_lt eu_pos)
+    grind
+  grind
+
+/-- `u < 0.5 - eps` (dtoa.c:2483): then `eps < 1/2` and `u < 1/2 - eps + 2^-53`. -/
+theorem cmp_down {w eps : F64} (wf : w.isFinite = true) (w0 : 0 ≤ w.toRat)
+    (ef : eps.isFinite = true) (e0 : 0 < eps.toRat) (e1 : eps.toRat ≤ 1)
+    (h : F64.lt w (F64.sub dHalf eps) = true) : eps.toRat < 1 / 2 ∧ w.toRat < 1 / 2 - eps.toRat + eu := by
+  obtain ⟨hf, hv⟩ := half_facts
+  unfold F64.sub at h
+  have nf : eps.neg.isFinite = true := by rw [neg_isFinite]; exact ef
+  rw [add_of_finite hf nf, hv, toRat_neg] at h
+  by_cases hq0 : 1 / 2 + -eps.toRat = 0
+  · rw [if_pos hq0] at h
+    rw [lt_of_finite wf (zero_isFinite _), zero_toRat] at h
+    simp only [decide_eq_true_eq] at h
+    grind
+  rw [if_neg hq0] at h
+  have qf : (ofRat (1 / 2 + -eps.toRat)).isFinite = true :=
+    (ofRat_isFinite _).2 (by
+      apply Dk.lim_of_le (B := 1) (by grind) (by grind) (by decide))
+  rw [lt_of_finite wf qf] at h
+  simp only [decide_eq_true_eq] at h
+  by_cases hq : 0 < 1 / 2 + -eps.toRat
+  · have hg : ∃ Z : Int, 1 / 2 + -eps.toRat = (Z : Rat) * pw (-1074) := by
+      obtain ⟨Z, hZ⟩ := grid_of ef
+      refine ⟨2 ^ 1073 - Z, ?_⟩
+      rw [hZ]
+      have : (1 / 2 : Rat) = ((2 ^ 1073 : Int) : Rat) * pw (-1074) := by decide +kernel
+      rw [this]; push_cast; grind
+    obtain ⟨-, b⟩ := rnd_rel hq (Or.inr hg) qf
+    refine ⟨by grind, ?_⟩
+    have : (1 / 2 + -eps.toRat) * eu ≤ eu := by
+      have := Rat.mul_le_mul_of_nonneg_right (show 1 / 2 + -eps.toRat ≤ 1 by grind) (Rat.le_of_lt eu_pos)
+      grind
+    grind
+  · exfalso
+    have := Dk.rnd_le rep_zero (show 1 / 2 + -eps.toRat ≤ 0 by grind) qf
+    grind
+
+/-- `u -= 5.; if (u > eps)` (dtoa.c:2445-2447): then `u - 5 > eps`. -/
+theorem cmp5_up {u eps : F64} (uf : u.isFinite = true) (u0 : 0 ≤ u.toRat) (u1 : u.toRat < 10)
+    (ef : eps.isFinite = true) (e0 : 0 < eps.toRat)
+    (h : F64.gt (F64.sub u (F64.ofInt 5)) eps = true) : eps.toRat < u.toRat - 5 := by
+  obtain ⟨ff, fv⟩ := ofInt_hasVal (n := 5) (by decide)
+  have fv' : (F64.ofInt 5).toRat = 5 := by rw [fv]; rfl
+  unfold F64.sub at h
+  have nf : (F64.ofInt 5).neg.isFinite = true := by rw [neg_isFinite]; exact ff
+  rw [add_of_finite uf nf, toRat_neg, fv'] at h
+  unfold F64.gt at h
+  by_cases hq0 : u.toRat + -5 = 0
+  · rw [if_pos hq0, lt_of_finite ef (zero_isFinite _), zero_toRat] at h
+    simp only [decide_eq_true_eq] at h; grind
+  rw [if_neg hq0] at h
+  have qf : (ofRat (u.toRat + -5)).isFinite = true :=
+    (ofRat_isFinite _).2 (Dk.lim_of_le (B := 10) (by grind) (by grind) (by decide))
+  rw [lt_of_finite ef qf] at h
+  simp only [decide_eq_true_eq] at h
+  apply Rat.not_le.1; intro hc
+  have := Dk.rnd_le (rep_of ef) (show u.toRat + -5 ≤ eps.toRat by grind) qf
+  grind
+
+/-- `if (u < -eps)` (dtoa.c:2448): then `u - 5 < -eps`. -/
+theorem cmp5_down {u eps : F64} (uf : u.isFinite = true) (u0 : 0 ≤ u.toRat) (u1 : u.toRat < 10)
+    (ef : eps.isFinite = true) (e0 : 0 < eps.toRat)
+    (h : F64.lt (F64.sub u (F64.ofInt 5)) eps.neg = true) : u.toRat - 5 < -eps.toRat := by
+  obtain ⟨ff, fv⟩ := ofInt_hasVal (n := 5) (by decide)
+  have fv' : (F64.ofInt 5).toRat = 5 := by rw [fv]; rfl
+  unfold F64.sub at h
+  have nf : (F64.ofInt 5).neg.isFinite = true := by rw [neg_isFinite]; exact ff
+  have nef : eps.neg.isFinite = true := by rw [neg_isFinite]; exact ef
+  rw [add_of_finite uf nf, toRat_neg, fv'] at h
+  by_cases hq0 : u.toRat + -5 = 0
+  · rw [if_pos hq0, lt_of_finite (zero_isFinite _) nef, zero_toRat, toRat_neg] at h
+    simp only [decide_eq_true_eq] at h; grind
+  rw [if_neg hq0] at h
+  have qf : (ofRat (u.toRat + -5)).isFinite = true :=
+    (ofRat_isFinite _).2 (Dk.lim_of_le (B := 10) (by grind) (by grind) (by decide))
+  rw [lt_of_finite qf nef, toRat_neg] at h
+  simp only [decide_eq_true_eq] at h
+  apply Rat.not_le.1; intro hc
+  have := Dk.rnd_ge (rep_neg (rep_of ef)) (show -eps.toRat ≤ u.toRat + -5 by grind) qf
+  grind
+
+/-! ## The digit loop, dtoa.c:2474-2490 -/
+
+/-- `L = (Long)u; u -= L` for `u` in `[0, 10)`: a digit, and an exact subtraction. -/
+theorem step_val {u : F64} (uf : u.isFinite = true) (u0 : 0 ≤ u.toRat) (u1 : u.toRat < 10) :
+    ∃ B : Nat, B ≤ 9 ∧ u.truncInt = (B : Int) ∧
+      HasVal (F64.sub u (F64.ofInt u.truncInt)) (u.toRat - B) ∧ 0 ≤ u.toRat - B ∧ u.toRat - B < 1 := by
+  have hv : ∃ (N : Nat) (e : Int), N < 2 ^ 53 ∧ -1074 ≤ e ∧ u.toRat = (N : Rat) * pw e := by
+    cases hs : u.sign
+    · refine ⟨u.mant, u.lsbExp, mant_lt u, lsbExp_ge u, ?_⟩
+      rw [toRat_of_finite uf, hs]; rfl
+    · refine ⟨0, 0, by decide, by decide, ?_⟩
+      have := Dk.toRat_nonpos_of_sign uf hs
+      have : u.toRat = 0 := by grind
+      rw [this]; simp
+  obtain ⟨N, e, hN, he, hu⟩ := hv
+  obtain ⟨B, hB, b1, b2, hsub⟩ := trunc_frac (y := u) ⟨uf, hu⟩ hN he (by
+    rw [← hu]; have : (10 : Rat) < ((2 ^ 53 : Nat) : Rat) := by decide
+    grind)
+  rw [← hu] at b1 b2 hsub
+  have hB9 : B ≤ 9 := by
+    have : (B : Rat) < 10 := by grind
+    have : (B : Rat) < ((10 : Nat) : Rat) := this
+    have := Rat.natCast_lt_natCast.1 this
+    omega
+  refine ⟨B, hB9, hB, by rw [hB]; exact hsub, by grind, by grind⟩
+
+/-- `u *= 10.` for `u` in `[0, 1)` is off by at most `10 * 2^-53`. -/
+theorem mul10_err {w : F64} (wf : w.isFinite = true) (w0 : 0 ≤ w.toRat) (w1 : w.toRat < 1) :
+    Rat.abs ((F64.mul w (F64.ofInt 10)).toRat - 10 * w.toRat) ≤ 10 * eu := by
+  obtain ⟨tf, tv⟩ := DQ.ten_hasVal
+  rw [mul_of_finite wf tf, tv]
+  by_cases hq : w.toRat * 10 = 0
+  · rw [if_pos hq, zero_toRat]
+    rw [show 10 * w.toRat = w.toRat * 10 by grind, hq]
+    simp only [Rat.sub_self]
+    rw [abs_of_nonneg Rat.le_refl]; exact Rat.le_of_lt (Rat.mul_pos (by decide) eu_pos)
+  rw [if_neg hq]
+  have hq' : 0 < w.toRat * 10 := by grind
+  have qf : (ofRat (w.toRat * 10)).isFinite = true :=
+    (ofRat_isFinite _).2 (Dk.lim_of_le (B := 10) (by grind) (by grind) (by decide))
+  obtain ⟨Z, hZ⟩ := grid_mul wf 10
+  obtain ⟨a, b⟩ := rnd_rel hq' (Or.inr ⟨Z, by rw [← hZ]; rfl⟩) qf
+  apply abs_le_iff.2
+  have c := Rat.mul_le_mul_of_nonneg_right (show w.toRat * 10 ≤ 10 by grind) (Rat.le_of_lt eu_pos)
+  constructor <;> grind
+
+theorem rhe_of_lt {q : Rat} {M : Int} (h1 : -(1 / 2) < q - M) (h2 : q - M < 1 / 2) : IsRoundHalfEven q M := by
+  unfold IsRoundHalfEven
+  have : Rat.abs (q - M) < 1 / 2 := by rw [abs_eq_ite]; split <;> grind
+  exact ⟨Rat.le_of_lt this, fun h => absurd h (Rat.ne_of_lt this)⟩
+
 end DQR
 
 end PyLean.Binary64
