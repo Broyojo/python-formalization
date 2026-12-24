@@ -622,7 +622,7 @@ normalized so that bit 27 is the top bit of its top limb. `b` and `S` are Bigint
 have the zero limbs `quorem` itself leaves). The remainder keeps 32-bit limbs and a nonzero
 top limb unless it has at most one limb. When `S` has one limb and the remainder is zero,
 the trim at dtoa.c:1177-1179 or :1199-1201 sets `b->wds` to `0`, below the `wds >= 1`
-of dtoa.c:293; every later reader of `b` (`multadd`, `lshift`, `cmp`, and the tests
+of dtoa.c:294; every later reader of `b` (`multadd`, `lshift`, `cmp`, and the tests
 `!b->x[0] && b->wds <= 1`) treats that as zero, so this states only what is kept. -/
 def QuoremSpec : Prop :=
   ∀ b S : Bigint, Limbs32 b.x → (b.wds ≤ 1 ∨ b.top ≠ 0) → Normal S →
