@@ -506,11 +506,31 @@ theorem kOf_margin {u d : F64} (uf : u.isFinite = true) (hx0 : 0 ≤ u.toRat) (h
       rw [this]
       exact g
 
+open Dk in
+/-- Below the overflow threshold the estimate gives `k <= 308`. -/
+theorem kOf_le308 (u : F64) {d : F64} (hd : d.isFinite = true) (hd1 : 1 ≤ d.toRat) (hd2 : d.toRat < 2)
+    {i : Int} (hi0 : -1100 ≤ i) (hi1 : i ≤ 1023) : (D2.kOf u d i).1 ≤ 308 := by
+  obtain ⟨f, l, u'⟩ := ds_range hd hd1 hd2 hi0 (by omega)
+  obtain ⟨-, -, hn⟩ := ds_near hd hd1 hd2 hi0 (by omega)
+  have hk1 := k1_floor f l u'
+  have riu : (i : Rat) ≤ 1023 := by have := intR_le hi1; push_cast at this; exact this
+  have : (dsF d i).toRat < 309 := by unfold dsE q1 q2 q3 at hn; grind
+  have hf : (dsF d i).toRat.floor < 309 := Rat.floor_lt_iff.2 (by push_cast; exact this)
+  unfold D2.kOf
+  simp only
+  rw [hk1]
+  generalize (dsF d i).toRat.floor = K at hf
+  split
+  · split <;> simp only <;> omega
+  · simp only; omega
+
 /-- For every nonzero finite positive double, `u <= qBnd k` with the `k` that `_Py_dg_dtoa`
 computes. -/
 theorem k_margin {u : F64} (uf : u.isFinite = true) (us : u.sign = false) (hz : u.isZero = false) :
     u.toRat ≤ qBnd (D2.kOf u (D2.tripOf u (d2b u).2.1 (d2b u).2.2).1
-      (D2.tripOf u (d2b u).2.1 (d2b u).2.2).2.1).1 := by
+      (D2.tripOf u (d2b u).2.1 (d2b u).2.2).2.1).1 ∧
+    (D2.kOf u (D2.tripOf u (d2b u).2.1 (d2b u).2.2).1
+      (D2.tripOf u (d2b u).2.1 (d2b u).2.2).2.1).1 ≤ 308 := by
   have hx0 : 0 ≤ u.toRat := by rw [toRat_of_finite uf, us]; exact mantVal_nonneg u
   unfold D2.tripOf
   rw [Dk.i0_eq us]
@@ -518,13 +538,113 @@ theorem k_margin {u : F64} (uf : u.isFinite = true) (us : u.sign = false) (hz : 
   · simp only [hb, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     obtain ⟨a1, a2, a3, a4, a5, -⟩ := Dk.k_sub us uf hb hz rfl rfl
     have hm := k_sub_m us uf hb hz rfl rfl
-    exact kOf_margin uf hx0 a1 a2 a3 a4 a5 hm.2.2.2.2.2
+    refine ⟨kOf_margin uf hx0 a1 a2 a3 a4 a5 hm.2.2.2.2.2, ?_⟩
+    obtain ⟨L, hL, -, l2, -⟩ := Dk.sub_len us uf hb hz
+    have := (D2.k_up u a1 a2 a3 a4 a5).2 (by rw [hL]; unfold Bias P; omega)
+    omega
   · have hb' : (u.bexp != 0) = true := by simp [hb]
     simp only [hb', ↓reduceIte]
     obtain ⟨d2f, d2a, d2b'⟩ := Dk.d2_facts (u := u) us
     have hbl := bexp_lt u
     have hfin := (isFinite_eq u).1 uf
-    exact kOf_margin uf hx0 d2f d2a d2b' (by unfold Bias; omega) (by unfold Bias; omega) (k_normal_m us uf hb)
+    exact ⟨kOf_margin uf hx0 d2f d2a d2b' (by unfold Bias; omega) (by unfold Bias; omega) (k_normal_m us uf hb),
+      kOf_le308 u d2f d2a d2b' (by unfold Bias; omega) (by unfold Bias; omega)⟩
+
+/-! ## The per-`k` table -/
+
+def maxD : F64 := F64.ofBits 0x7fefffffffffffff
+
+theorem maxD_facts : maxD.isFinite = true ∧ maxD.toRat = 9007199254740991 * pw 971 := by decide +kernel
+
+theorem toRat_le_maxD {x : F64} (hx : x.isFinite = true) (hs : x.sign = false) : x.toRat ≤ maxD.toRat := by
+  rw [maxD_facts.2, toRat_of_finite hx, hs]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  have h1 : (x.mant : Rat) ≤ 9007199254740991 := by
+    have := mant_lt x
+    have : x.mant ≤ 9007199254740991 := by omega
+    exact_mod_cast this
+  have hb := (isFinite_eq x).1 hx
+  have hbl := bexp_lt x
+  have h2 : pw x.lsbExp ≤ pw 971 := pw_le (by unfold F64.lsbExp; omega)
+  have a := Rat.mul_le_mul_of_nonneg_right h1 (Rat.le_of_lt (pw_pos x.lsbExp))
+  have b := Rat.mul_le_mul_of_nonneg_left h2 (show (0 : Rat) ≤ 9007199254740991 by decide)
+  exact Rat.le_trans a b
+
+/-- `qBnd k` rounded down to the `2^-1074` grid, capped at the largest double. -/
+def qX (k : Int) : Rat := ((qBnd k * pw 1074).floor : Rat) / pw 1074
+
+def qB (k : Int) : F64 := if maxD.toRat ≤ qX k then maxD else F64.ofRat (qX k)
+
+def qOK (k : Int) : Bool :=
+  (qB k).isFinite && (quickScale (qB k) k).1.isFinite && decide ((quickScale (qB k) k).1.toRat < 10) &&
+    (decide (k ≤ 0) || ((qsDS k).isFinite && decide (0 < (qsDS k).toRat)))
+
+set_option maxRecDepth 100000 in
+/-- For each `k` the quick path can see, the scaled bound is below `10`. -/
+theorem q_all : (List.range 633).all (fun j => qOK ((j : Int) - 324)) = true := by decide +kernel
+
+theorem q_at {k : Int} (h0 : -324 ≤ k) (h1 : k ≤ 308) : qOK k = true := by
+  have := List.all_eq_true.1 q_all (k + 324).toNat (List.mem_range.2 (by omega))
+  have e : (((k + 324).toNat : Nat) : Int) - 324 = k := by omega
+  rw [e] at this; exact this
+
+/-- A double is on the `2^-1074` grid. -/
+theorem grid_le {x : F64} (hx : x.isFinite = true) (hs : x.sign = false) {Q : Rat} (h : x.toRat ≤ Q) :
+    x.toRat ≤ ((Q * pw 1074).floor : Rat) / pw 1074 := by
+  have hv := toRat_of_finite hx
+  simp only [hs, Bool.false_eq_true, ↓reduceIte] at hv
+  have hl := lsbExp_ge x
+  obtain ⟨t, ht⟩ := Int.eq_ofNat_of_zero_le (show 0 ≤ x.lsbExp + 1074 by omega)
+  have hp := pw_pos 1074
+  have e : x.toRat * pw 1074 = (((x.mant * 2 ^ t : Nat) : Int) : Rat) := by
+    rw [hv, Rat.mul_assoc, ← pw_add, show x.lsbExp + 1074 = (t : Int) by omega, pw_natCast]
+    push_cast; rfl
+  have h2 : (((x.mant * 2 ^ t : Nat) : Int) : Rat) ≤ Q * pw 1074 := by
+    rw [← e]; exact Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt hp)
+  have h3 := Rat.le_floor_iff.2 h2
+  have h4 := Rat.intCast_le_intCast.2 h3
+  rw [← e] at h4
+  rw [D2.le_div' hp]; exact h4
+
+theorem le_qB {x : F64} (hx : x.isFinite = true) (hs : x.sign = false) {k : Int} (h : x.toRat ≤ qBnd k) :
+    Le x (qB k) := by
+  intro hf
+  have hx0 : 0 ≤ x.toRat := by rw [toRat_of_finite hx, hs]; exact mantVal_nonneg x
+  refine ⟨hx, hx0, ?_⟩
+  unfold qB at hf ⊢
+  split
+  · exact toRat_le_maxD hx hs
+  · rename_i hc
+    rw [if_neg hc] at hf
+    exact Dk.rnd_ge (toRat_rep hx) (grid_le hx hs h) hf
+
+/-- The first value the digit loop sees is below `10`: `u / 10 ** k` for the computed `k`. -/
+theorem qs_lt10 {u : F64} (uf : u.isFinite = true) (us : u.sign = false) (hz : u.isZero = false) :
+    (quickScale u (D2.kOf u (D2.tripOf u (d2b u).2.1 (d2b u).2.2).1
+      (D2.tripOf u (d2b u).2.1 (d2b u).2.2).2.1).1).1.isFinite = true ∧
+    0 ≤ (quickScale u (D2.kOf u (D2.tripOf u (d2b u).2.1 (d2b u).2.2).1
+      (D2.tripOf u (d2b u).2.1 (d2b u).2.2).2.1).1).1.toRat ∧
+    (quickScale u (D2.kOf u (D2.tripOf u (d2b u).2.1 (d2b u).2.2).1
+      (D2.tripOf u (d2b u).2.1 (d2b u).2.2).2.1).1).1.toRat < 10 := by
+  obtain ⟨hm, h308⟩ := k_margin uf us hz
+  have hK := D2.k_ns uf us hz
+  generalize (D2.kOf u (D2.tripOf u (d2b u).2.1 (d2b u).2.2).1
+      (D2.tripOf u (d2b u).2.1 (d2b u).2.2).2.1).1 = k at hm h308 hK ⊢
+  have hlow := D2.pw_le_toRat uf us hz
+  have hk0 : -324 ≤ k := by
+    apply Int.not_lt.1; intro hc
+    have a1 := Dk.ten_le (show k + 1 ≤ -324 by omega)
+    have a2 : (10 : Rat) ^ (-324 : Int) < pw (-1074) := by decide +kernel
+    grind
+  have hq := q_at hk0 h308
+  simp only [qOK, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hq
+  obtain ⟨⟨⟨hB, hf⟩, hlt⟩, hds⟩ := hq
+  have hle := quickScale_le k (fun hk => by
+    rcases hds with h | h
+    · omega
+    · exact h) (le_qB uf us hm)
+  obtain ⟨a, b, c⟩ := hle hf
+  exact ⟨a, b, by grind⟩
 
 end DQ
 
