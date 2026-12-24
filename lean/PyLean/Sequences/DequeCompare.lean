@@ -271,20 +271,10 @@ theorem richLoop_mutW (gv gw : S → Deque α) (eq rich : RCmp S α) (op : CmpOp
 
 end Deque
 
-/-- `deque_richcompare(v, w, op)` (_collectionsmodule.c:1664-1740) for every element type,
-every world `S` holding the two deques `v = gv s`, `w = gw s` (type invariant `WF`; `same`
-says `v is w`), every `op` and every element comparison `eq` (`Py_EQ`) and `rich` (`op`):
-callbacks that may raise and may run any code on either deque. Scope: the deques' own
-iterators (a subclass overriding `__iter__` is out of scope). The shortcuts: `v is w` gives
-`True` for `==` and `False` for `!=`, different lengths give `False` / `True`, before any
-element is compared. Otherwise, for every position `k` up to both lengths such that the
-`==` comparisons before `k` returned true and left both deques alone: when both have an
-item `k`, a raising `==` on that pair makes the compare raise it; one returning false makes
-the result `rich(v[k], w[k])`'s, whatever it did to the deques; one returning true after
-moving `v`'s mutation counter, or after moving `w`'s with `v` untouched, raises
-`RuntimeError('deque mutated during iteration')` (the iterators' state check, :1973-1978);
-when one deque ends at `k`, the result is the `switch` at :1724-1731 on which one goes on. -/
-def DequeCompareRe : Prop :=
+/-- The shortcuts and the loop of `deque_richcompare` (`richcompareRe`, the body after its type
+check) for every element type, world and callbacks; `DequeCompareRe` below states the whole
+body. -/
+def DequeCompareCore : Prop :=
   ∀ (α : Type) [Inhabited α] (S : Type) (gv gw : S → Deque α) (eq rich : Deque.RCmp S α) (op : CmpOp)
     (same : Bool) (s : S), (gv s).WF → (gw s).WF →
     (op = .eq → same = true → Deque.richcompareRe gv gw eq rich op same s = (.ok true, s)) ∧
@@ -319,7 +309,7 @@ theorem richcompareRe_loop {S : Type} (gv gw : S → Deque α) (eq rich : Deque.
   · simp only [h1, h2, false_and, ite_false]
   · simp only [h1, h2, Bool.false_eq_true, and_false, ne_eq, not_true_eq_false, ite_false]
 
-theorem dequeCompareRe_proven : DequeCompareRe := by
+theorem dequeCompareCore_proven : DequeCompareCore := by
   intro α _ S gv gw eq rich op same s hv hw
   refine ⟨fun h1 h2 => ?_, fun h1 h2 h3 => ?_, fun h1 h2 => ?_, fun h1 h2 h3 => ?_, fun hloop k k1 k2 hq => ?_⟩
   · subst h1 h2; unfold Deque.richcompareRe; simp
@@ -348,54 +338,48 @@ theorem dequeCompareRe_proven : DequeCompareRe := by
       rw [hvs]; exact Deque.fwd_next_ok _ hv.1 a1 (k + 1) c1
   · exact Deque.richLoop_end gv gw eq rich op s hv.1 hw.1 k _ it1 it2 f1 f2 hk
 
-/-- Lexicographic comparison of two sequences by first difference (Doc/library/stdtypes.rst,
-"Comparisons": sequences of the same type compare lexicographically): the first pair whose
-`==` is false decides through `op`, a raising `==` raises, and when one sequence runs out the
-lengths decide. -/
-def seqCmp (eq rich : α → α → Py Bool) (op : CmpOp) : List α → List α → Py Bool
+/-- `seqCmp` with the end decided by the model's `switch` (`endCmp`), as the loop computes it. -/
+def seqCmpE (eq rich : α → α → Py Bool) (op : CmpOp) : List α → List α → Py Bool
   | [], ys => .ok (Deque.endCmp op false (!ys.isEmpty))
   | _ :: _, [] => .ok (Deque.endCmp op true false)
   | x :: xs, y :: ys =>
     match eq x y with
     | .error e => .error e
     | .ok false => rich x y
-    | .ok true => seqCmp eq rich op xs ys
+    | .ok true => seqCmpE eq rich op xs ys
 
-/-- `deque_richcompare` with element comparisons that do not touch the deques, for every
-element type, every pair of deques (type invariant `WF`; `v is w` allowed through `same`)
-and every `op` the shortcuts do not decide: the result is the lexicographic comparison of
-`list(v)` and `list(w)`, so the block walks of both iterators read the items in order. -/
-def DequeCompareSeq : Prop :=
+/-- The loop of `deque_richcompare` with element comparisons that do not touch the deques. -/
+def DequeCompareSeqCore : Prop :=
   ∀ (α : Type) [Inhabited α] (S : Type) (gv gw : S → Deque α) (eq rich : α → α → Py Bool) (op : CmpOp)
     (same : Bool) (s : S), (gv s).WF → (gw s).WF →
     ((op ≠ .eq ∧ op ≠ .ne) ∨ (same = false ∧ (gv s).size = (gw s).size)) →
     Deque.richcompareRe gv gw (fun s x y => (eq x y, s)) (fun s x y => (rich x y, s)) op same s =
-      (seqCmp eq rich op (gv s).items (gw s).items, s)
+      (seqCmpE eq rich op (gv s).items (gw s).items, s)
 
 theorem richLoop_pure {S : Type} (gv gw : S → Deque α) (eq rich : α → α → Py Bool) (op : CmpOp) (s : S)
     (hv : (gv s).Layout) (hw : (gw s).Layout) :
     ∀ (k p n : Nat) (it1 it2 : Deque.Iter), Deque.FwdAt (gv s) it1 p → Deque.FwdAt (gw s) it2 p →
     p + k = min (gv s).items.length (gw s).items.length →
     Deque.richLoopRe gv gw (fun s x y => (eq x y, s)) (fun s x y => (rich x y, s)) op (n + k + 1) it1 it2 s =
-      (seqCmp eq rich op ((gv s).items.drop p) ((gw s).items.drop p), s)
+      (seqCmpE eq rich op ((gv s).items.drop p) ((gw s).items.drop p), s)
   | 0, p, n, it1, it2, h1, h2, hk => by
     rw [Nat.add_zero, Deque.richLoop_end gv gw _ _ op s hv hw p n it1 it2 h1 h2 (by omega)]
     by_cases c1 : p < (gv s).items.length
     · have c2 : ¬ p < (gw s).items.length := by omega
       rw [List.drop_eq_nil_of_le (as := (gw s).items) (by omega), ← ix_drop _ _ c1]
-      simp only [seqCmp, c1, c2, decide_true, decide_false]
+      simp only [seqCmpE, c1, c2, decide_true, decide_false]
     · rw [List.drop_eq_nil_of_le (as := (gv s).items) (by omega)]
       by_cases c2 : p < (gw s).items.length
       · rw [← ix_drop _ _ c2]
-        simp only [seqCmp, c1, c2, decide_true, decide_false, List.isEmpty_cons, Bool.not_false]
+        simp only [seqCmpE, c1, c2, decide_true, decide_false, List.isEmpty_cons, Bool.not_false]
       · rw [List.drop_eq_nil_of_le (as := (gw s).items) (by omega)]
-        simp only [seqCmp, c1, c2, decide_false, List.isEmpty_nil, Bool.not_true]
+        simp only [seqCmpE, c1, c2, decide_false, List.isEmpty_nil, Bool.not_true]
   | k + 1, p, n, it1, it2, h1, h2, hk => by
     obtain ⟨a1, a2, c1, c2, e⟩ := Deque.richLoop_at gv gw (fun s x y => (eq x y, s)) (fun s x y => (rich x y, s))
       op s hv hw p (n + k + 1) it1 it2 h1 h2 (by omega) (by omega)
     rw [show n + (k + 1) + 1 = (n + k + 1) + 1 by omega, e, ← ix_drop _ _ (show p < (gv s).items.length by omega),
       ← ix_drop _ _ (show p < (gw s).items.length by omega)]
-    simp only [seqCmp]
+    simp only [seqCmpE]
     cases hq : eq (ix (gv s).items p) (ix (gw s).items p) with
     | error e => rfl
     | ok b =>
@@ -403,7 +387,7 @@ theorem richLoop_pure {S : Type} (gv gw : S → Deque α) (eq rich : α → α �
       | false => rfl
       | true => exact richLoop_pure gv gw eq rich op s hv hw k (p + 1) n a1 a2 c1 c2 (by omega)
 
-theorem dequeCompareSeq_proven : DequeCompareSeq := by
+theorem dequeCompareSeqCore_proven : DequeCompareSeqCore := by
   intro α _ S gv gw eq rich op same s hv hw hloop
   rw [richcompareRe_loop gv gw _ _ op same s hloop]
   have := richLoop_pure gv gw eq rich op s hv.1 hw.1 (min (gv s).items.length (gw s).items.length) 0
@@ -413,5 +397,131 @@ theorem dequeCompareSeq_proven : DequeCompareSeq := by
     min (gv s).items.length (gw s).items.length + 1 = (gv s).items.length + 1 by omega] at this
   rw [this]
   simp
+
+/-! ### `deque_richcompare`, whole body -/
+
+/-- Comparing two lengths with `op`. -/
+def lenCmp (op : CmpOp) (a b : Nat) : Bool :=
+  match op with
+  | .lt => decide (a < b)
+  | .le => decide (a ≤ b)
+  | .eq => decide (a = b)
+  | .ne => decide (a ≠ b)
+  | .gt => decide (a > b)
+  | .ge => decide (a ≥ b)
+
+/-- Lexicographic comparison of two sequences by first difference (Doc/library/stdtypes.rst,
+"Comparisons": sequences of the same type compare lexicographically): the first pair whose
+`==` is false decides through `op`, a raising `==` raises, and when one sequence runs out the
+lengths decide. -/
+def seqCmp (eq rich : α → α → Py Bool) (op : CmpOp) : List α → List α → Py Bool
+  | [], ys => .ok (lenCmp op 0 ys.length)
+  | x :: xs, [] => .ok (lenCmp op (x :: xs).length 0)
+  | x :: xs, y :: ys =>
+    match eq x y with
+    | .error e => .error e
+    | .ok false => rich x y
+    | .ok true => seqCmp eq rich op xs ys
+
+theorem endCmp_len (op : CmpOp) (k a b : Nat) (ha : k ≤ a) (hb : k ≤ b) (h : k = a ∨ k = b) :
+    Deque.endCmp op (decide (k < a)) (decide (k < b)) = lenCmp op a b := by
+  cases op <;> by_cases c1 : k < a <;> by_cases c2 : k < b <;>
+    simp [Deque.endCmp, lenCmp, c1, c2] <;> omega
+
+theorem seqCmpE_eq (eq rich : α → α → Py Bool) (op : CmpOp) :
+    ∀ xs ys : List α, seqCmpE eq rich op xs ys = seqCmp eq rich op xs ys
+  | [], ys => by
+    cases ys <;> cases op <;> simp [seqCmpE, seqCmp, Deque.endCmp, lenCmp]
+  | x :: xs, [] => by cases op <;> simp [seqCmpE, seqCmp, Deque.endCmp, lenCmp]
+  | x :: xs, y :: ys => by
+    simp only [seqCmpE, seqCmp, seqCmpE_eq eq rich op xs ys]
+
+/-- `deque_richcompare(v, w, op)` (_collectionsmodule.c:1664-1740), whole body, for every element
+type, every world `S` and every `op`. When `v` or `w` is not a deque (`vDeque`/`wDeque` false)
+the result is `NotImplemented`, with nothing read or called (:1670-1674). For two deques
+`v = gv s`, `w = gw s` (type invariant `WF`; `same` says `v is w`) and element comparisons `eq`
+(`Py_EQ`) and `rich` (`op`), callbacks that may raise and may run any code on either deque.
+Scope: the deques' own iterators (a subclass overriding `__iter__` is out of scope). The
+shortcuts: `v is w` gives `True` for `==` and `False` for `!=`, different lengths give `False` /
+`True`, before any element is compared. Otherwise, for every position `k` up to both lengths such
+that the `==` comparisons before `k` returned true and left both deques alone: when both have an
+item `k`, a raising `==` on that pair makes the compare raise it; one returning false makes the
+result `rich(v[k], w[k])`'s (`True`/`False`, or its exception), whatever it did to the deques;
+one returning true after moving `v`'s mutation counter, or after moving `w`'s with `v` untouched,
+raises `RuntimeError('deque mutated during iteration')` (the iterators' state check,
+:1973-1978); when one deque ends at `k`, the result is `op` applied to the two lengths. -/
+def DequeCompareRe : Prop :=
+  (∀ (α : Type) [Inhabited α] (S : Type) (vDeque wDeque : Bool) (gv gw : S → Deque α)
+      (eq rich : Deque.RCmp S α) (op : CmpOp) (same : Bool) (s : S),
+    (vDeque = false ∨ wDeque = false) →
+    Deque.richcompare vDeque wDeque gv gw eq rich op same s = (.ok .notImplemented, s)) ∧
+  ∀ (α : Type) [Inhabited α] (S : Type) (gv gw : S → Deque α) (eq rich : Deque.RCmp S α) (op : CmpOp)
+    (same : Bool) (s : S), (gv s).WF → (gw s).WF →
+    (op = .eq → same = true → Deque.richcompare true true gv gw eq rich op same s = (.ok (.bool true), s)) ∧
+    (op = .eq → same = false → (gv s).size ≠ (gw s).size →
+      Deque.richcompare true true gv gw eq rich op same s = (.ok (.bool false), s)) ∧
+    (op = .ne → same = true → Deque.richcompare true true gv gw eq rich op same s = (.ok (.bool false), s)) ∧
+    (op = .ne → same = false → (gv s).size ≠ (gw s).size →
+      Deque.richcompare true true gv gw eq rich op same s = (.ok (.bool true), s)) ∧
+    (((op ≠ .eq ∧ op ≠ .ne) ∨ (same = false ∧ (gv s).size = (gw s).size)) →
+      ∀ k : Nat, k ≤ (gv s).items.length → k ≤ (gw s).items.length →
+      (∀ q : Nat, q < k → eq s (ix (gv s).items q) (ix (gw s).items q) = (.ok true, s)) →
+      (k < (gv s).items.length → k < (gw s).items.length →
+        (∀ e s', eq s (ix (gv s).items k) (ix (gw s).items k) = (.error e, s') →
+          Deque.richcompare true true gv gw eq rich op same s = (.error e, s')) ∧
+        (∀ s', eq s (ix (gv s).items k) (ix (gw s).items k) = (.ok false, s') →
+          (∀ b s'', rich s' (ix (gv s).items k) (ix (gw s).items k) = (.ok b, s'') →
+            Deque.richcompare true true gv gw eq rich op same s = (.ok (.bool b), s'')) ∧
+          (∀ e s'', rich s' (ix (gv s).items k) (ix (gw s).items k) = (.error e, s'') →
+            Deque.richcompare true true gv gw eq rich op same s = (.error e, s''))) ∧
+        (∀ s', eq s (ix (gv s).items k) (ix (gw s).items k) = (.ok true, s') → (gv s').state ≠ (gv s).state →
+          Deque.richcompare true true gv gw eq rich op same s = (.error Deque.mutatedErr, s')) ∧
+        (∀ s', eq s (ix (gv s).items k) (ix (gw s).items k) = (.ok true, s') → gv s' = gv s →
+          (gw s').state ≠ (gw s).state →
+          Deque.richcompare true true gv gw eq rich op same s = (.error Deque.mutatedErr, s'))) ∧
+      ((k = (gv s).items.length ∨ k = (gw s).items.length) →
+        Deque.richcompare true true gv gw eq rich op same s =
+          (.ok (.bool (lenCmp op (gv s).items.length (gw s).items.length)), s)))
+
+theorem richcompare_tt {S : Type} (gv gw : S → Deque α) (eq rich : Deque.RCmp S α) (op : CmpOp)
+    (same : Bool) (s : S) :
+    Deque.richcompare true true gv gw eq rich op same s = Deque.richDone (Deque.richcompareRe gv gw eq rich op same s) := by
+  unfold Deque.richcompare; rfl
+
+theorem dequeCompareRe_proven : DequeCompareRe := by
+  refine ⟨fun α _ S vd wd gv gw eq rich op same s h => ?_, fun α _ S gv gw eq rich op same s hv hw => ?_⟩
+  · unfold Deque.richcompare
+    rcases h with h | h <;> subst h <;> simp
+  obtain ⟨c1, c2, c3, c4, c5⟩ := dequeCompareCore_proven α S gv gw eq rich op same s hv hw
+  simp only [richcompare_tt]
+  refine ⟨fun a b => by rw [c1 a b]; rfl, fun a b c => by rw [c2 a b c]; rfl,
+    fun a b => by rw [c3 a b]; rfl, fun a b c => by rw [c4 a b c]; rfl, fun hl k k1 k2 hq => ?_⟩
+  obtain ⟨d1, d2⟩ := c5 hl k k1 k2 hq
+  refine ⟨fun l1 l2 => ?_, fun hk => ?_⟩
+  · obtain ⟨e1, e2, e3, e4⟩ := d1 l1 l2
+    refine ⟨fun e s' he => by rw [e1 e s' he]; rfl, fun s' he => ⟨fun b s'' hr => ?_, fun e s'' hr => ?_⟩,
+      fun s' he hst => by rw [e3 s' he hst]; rfl, fun s' he hvs hst => by rw [e4 s' he hvs hst]; rfl⟩
+    · rw [e2 s' he, hr]; rfl
+    · rw [e2 s' he, hr]; rfl
+  · rw [d2 hk, endCmp_len op k _ _ k1 k2 hk]; rfl
+
+/-- `deque_richcompare` with element comparisons that do not touch the deques, for every
+element type, every pair of deques (type invariant `WF`; `v is w` allowed through `same`)
+and every `op` the shortcuts do not decide: the result is `True`/`False` as the lexicographic
+comparison of `list(v)` and `list(w)` gives, or its exception, so the block walks of both
+iterators read the items in order. -/
+def DequeCompareSeq : Prop :=
+  ∀ (α : Type) [Inhabited α] (S : Type) (gv gw : S → Deque α) (eq rich : α → α → Py Bool) (op : CmpOp)
+    (same : Bool) (s : S), (gv s).WF → (gw s).WF →
+    ((op ≠ .eq ∧ op ≠ .ne) ∨ (same = false ∧ (gv s).size = (gw s).size)) →
+    Deque.richcompare true true gv gw (fun s x y => (eq x y, s)) (fun s x y => (rich x y, s)) op same s =
+      (match seqCmp eq rich op (gv s).items (gw s).items with
+        | .ok b => .ok (.bool b)
+        | .error e => .error e, s)
+
+theorem dequeCompareSeq_proven : DequeCompareSeq := by
+  intro α _ S gv gw eq rich op same s hv hw hloop
+  rw [richcompare_tt, dequeCompareSeqCore_proven α S gv gw eq rich op same s hv hw hloop, seqCmpE_eq]
+  cases seqCmp eq rich op (gv s).items (gw s).items <;> rfl
 
 end PyLean.Sequences

@@ -608,7 +608,7 @@ def gen_deque_op(rng, d):
                      "extend_raise", "extendleft_raise", "extend_stop", "extend_bad", "extendleft_bad",
                      "iadd_bad", "len", "maxlen", "repr", "repr_nested", "reduce", "cmp", "cmp_self",
                      "it_new", "it_new", "it_make", "it_next", "it_next", "it_next", "it_len", "it_reduce",
-                     "cmp", "cmp_rev", "cmp_rev", "reduce_raise", "it_kw"])
+                     "cmp", "cmp_rev", "cmp_rev", "reduce_raise", "it_kw", "cmp_bad"])
     if op in ("append", "appendleft", "count", "remove", "contains"):
         return [op, x]
     if op in ("add_bad", "extend_bad", "extendleft_bad", "iadd_bad") and rng.random() < 0.3:
@@ -647,6 +647,8 @@ def gen_deque_op(rng, d):
     if op == "add":
         k = rng.choice([0, 1, 2, 3, 70])
         return [op, de_items(rng, k), rng.choice([None, None, k, k + 2])]
+    if op == "cmp_bad":
+        return [op, rng.choice(list(OPS)), rng.choice(["list", "tuple", "int", "none"])]
     if op in ("cmp", "cmp_rev", "cmp_self"):
         o = rng.choice(list(OPS))
         if op == "cmp_self":
@@ -1135,6 +1137,12 @@ def gen_dealloc(rng):
             "tname": rng.choice(["array", "A"]), "refs": refs}
 
 
+def gen_deque_dealloc(rng):
+    refs = [rng.choice(["basic", "cb", "cb", "cbr"]) for _ in range(rng.choice([0, 1, 2, 3, 4]))]
+    return {"mod": "sequences", "fn": "deque_dealloc", "n": rng.choice([0, 1, 2, 3, 63, 64, 65, 70, 130]),
+            "refs": refs}
+
+
 def gen_defdict(rng):
     def items():
         return [[rng.randint(0, 5), rng.randint(0, 9)] for _ in range(rng.choice([0, 1, 2, 3]))]
@@ -1211,7 +1219,7 @@ def gen_case(rng):
     if kind == "reduce":
         return gen_reduce(rng)
     if kind == "dealloc":
-        return gen_dealloc(rng)
+        return gen_deque_dealloc(rng) if rng.random() < 0.5 else gen_dealloc(rng)
     if kind == "array_new":
         return gen_array_new(rng)
     if kind == "reconstruct":
@@ -1540,6 +1548,10 @@ def run_deque_op(d, op, extra):
             del d.__getstate__
     if name == "cmp_self":
         return OPS[args[0]](d, d)
+    if name == "cmp_bad":
+        x = {"list": list(d), "tuple": tuple(d), "int": 0, "none": None}[args[1]]
+        r = getattr(deque, "__%s__" % args[0])(d, x)
+        return "NotImplemented" if r is NotImplemented else r
     if name == "it_new":
         its.append(reversed(d) if args[0] else iter(d))
         return None
@@ -2237,8 +2249,45 @@ def run_dealloc(c):
     return {"ok": [log, errs]}
 
 
+class DelLog:
+    """A deque item whose `__del__` logs `["del", i]`."""
+
+    def __init__(self, log, i):
+        self.log, self.i = log, i
+
+    def __del__(self):
+        self.log.append(["del", self.i])
+
+
+def run_deque_dealloc(c):
+    """An exact deque of `n` items whose `__del__` logs, with weak references as for
+    `run_dealloc`: the log of callbacks and item finalizers, and the exceptions reported to
+    `sys.unraisablehook`, in order, when the deque is freed."""
+    log, errs = [], []
+    d = deque(DelLog(log, i) for i in range(c["n"]))
+    keep = []
+    for k, r in enumerate(c["refs"]):
+        if r == "basic":
+            keep.append(weakref.ref(d))
+        else:
+            def cb(w, k=k, r=r):
+                log.append([k, w() is None])
+                if r == "cbr":
+                    raise ValueError(str(k))
+            keep.append(weakref.ref(d, cb))
+    old = sys.unraisablehook
+    sys.unraisablehook = lambda u: errs.append([type(u.exc_value).__name__, str(u.exc_value)])
+    try:
+        del d
+    finally:
+        sys.unraisablehook = old
+    return {"ok": [log, errs]}
+
+
 def run_python(c):
     kind = c["fn"]
+    if kind == "deque_dealloc":
+        return run_deque_dealloc(c)
     if kind == "defdict":
         return run_defdict(c)
     if kind == "count":

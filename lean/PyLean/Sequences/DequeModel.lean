@@ -851,7 +851,7 @@ def reduceRe {σ : Type} (d : Deque α) (state : Py σ) : Py (String × Option I
 `S` that holds both deques, may run any code on them, and may raise. -/
 abbrev RCmp (S α : Type) := S → α → α → Py Bool × S
 
-/-- The `switch` of `deque_richcompare` (_collectionsmodule.c:1724-1731) once one iterator
+/-- The `switch` of `deque_richcompare` (_collectionsmodule.c:1723-1730) once one iterator
 or both ran out: `more1`/`more2` say whether `x`/`y` is an item (not `NULL`). -/
 def endCmp (op : CmpOp) (more1 more2 : Bool) : Bool :=
   match op with
@@ -862,14 +862,15 @@ def endCmp (op : CmpOp) (more1 more2 : Bool) : Bool :=
   | .gt => more1
   | .ge => !more2
 
-/-- The search loop of `deque_richcompare` (_collectionsmodule.c:1696-1721) over the
+/-- The search loop of `deque_richcompare` (_collectionsmodule.c:1699-1730) over the
 deques' own iterators `it1` (of `gv s`) and `it2` (of `gw s`): `PyIter_Next(it1)`, an error
-ends the compare (:1697-1699); `PyIter_Next(it2)` (:1700), whose error (`y == NULL`, then
-`PyErr_Occurred()` at :1721-1722) also ends it; exhaustion of either gives `endCmp`;
-otherwise `b = PyObject_RichCompareBool(x, y, Py_EQ)` (:1703): `0` returns
-`PyObject_RichCompareBool(x, y, op)` (:1704-1708), `-1` returns NULL (:1711-1712), `1`
-goes on. Every callback sees the deques as the previous one left them, and the next
-`PyIter_Next` calls read the deques as they then are (`dequeiter_next`'s state check). -/
+ends the compare (:1700-1702); `PyIter_Next(it2)` (:1703), whose error (`y == NULL`, then
+`PyErr_Occurred()` at :1721-1722) also ends it, also when `it1` had run out; exhaustion of
+either gives `endCmp` (:1704-1705, :1723-1730); otherwise `b = PyObject_RichCompareBool(x, y,
+Py_EQ)` (:1706): `0` returns `PyObject_RichCompareBool(x, y, op)` (:1707-1712), `-1` returns
+NULL (:1715-1716), `1` goes on. Every callback sees the deques as the previous one left them,
+and the next `PyIter_Next` calls read the deques as they then are (`dequeiter_next`'s state
+check). -/
 def richLoopRe {S : Type} (gv gw : S → Deque α) (eq rich : RCmp S α) (op : CmpOp) :
     Nat → Iter → Iter → S → Py Bool × S
   | 0, _, _, s => (.error .modelFuel, s)
@@ -888,12 +889,12 @@ def richLoopRe {S : Type} (gv gw : S → Deque α) (eq rich : RCmp S α) (op : C
           | (.ok true, s) => richLoopRe gv gw eq rich op fuel it1 it2 s
         | _, _ => (.ok (endCmp op x.isSome y.isSome), s)
 
-/-- `deque_richcompare(v, w, op)` (_collectionsmodule.c:1664-1740) for two deques
-`v = gv s`, `w = gw s` (`same`: `v is w`). A non-deque operand gives `NotImplemented`
-(:1670-1675; the difftest checks it separately). The shortcuts on `Py_SIZE` (:1678-1691),
-then both iterators are made (:1694-1699) before any callback runs, then the loop. Its
-fuel `len(v) + 1` is enough: each `PyIter_Next(it1)` that yields lowers `it1`'s counter,
-which starts at `len(v)`. -/
+/-- `deque_richcompare(v, w, op)` (_collectionsmodule.c:1664-1740) after its type check, for
+two deques `v = gv s`, `w = gw s` (`same`: `v is w`), as the value of `cmp` it reaches `done:`
+with (`.ok b` for `cmp == b`, `.error` for `cmp == -1` with the exception set). The shortcuts on
+`Py_SIZE` (:1677-1690), then both iterators are made (:1693-1698) before any callback runs,
+then the loop. Its fuel `len(v) + 1` is enough: each `PyIter_Next(it1)` that yields lowers
+`it1`'s counter, which starts at `len(v)`. -/
 def richcompareRe {S : Type} (gv gw : S → Deque α) (eq rich : RCmp S α) (op : CmpOp)
     (same : Bool) (s : S) : Py Bool × S :=
   let v := gv s
@@ -905,6 +906,28 @@ def richcompareRe {S : Type} (gv gw : S → Deque α) (eq rich : RCmp S α) (op 
   else if op = .ne ∧ same then (.ok false, s)
   else if op = .ne ∧ vs ≠ ws then (.ok true, s)
   else richLoopRe gv gw eq rich op (v.items.length + 1) v.iter w.iter s
+
+/-- What `deque_richcompare` returns: `NotImplemented`, or `True`/`False` (the singletons). -/
+inductive RichOut where
+  | notImplemented
+  | bool (b : Bool)
+  deriving DecidableEq, Repr
+
+/-- The `done:` label of `deque_richcompare` (_collectionsmodule.c:1732-1739): `cmp == 1` returns
+`Py_True`, `cmp == 0` `Py_False`, otherwise NULL with the exception set. -/
+def richDone {S : Type} : Py Bool × S → Py RichOut × S
+  | (.ok b, s) => (.ok (.bool b), s)
+  | (.error e, s) => (.error e, s)
+
+/-- `deque_richcompare(v, w, op)` (_collectionsmodule.c:1664-1740), whole body. `vDeque` /
+`wDeque` say whether `v` / `w` passes `PyObject_TypeCheck(_, deque_type)` (a deque or a
+subclass instance); when either does not, `NotImplemented` (:1670-1674) before anything is
+read. Otherwise `gv s` / `gw s` are the two deques and `richcompareRe` runs the shortcuts and
+the loop, whose `cmp` the `done:` label turns into the result. -/
+def richcompare {S : Type} (vDeque wDeque : Bool) (gv gw : S → Deque α) (eq rich : RCmp S α)
+    (op : CmpOp) (same : Bool) (s : S) : Py RichOut × S :=
+  if !vDeque || !wDeque then (.ok .notImplemented, s)
+  else richDone (richcompareRe gv gw eq rich op same s)
 
 end Deque
 

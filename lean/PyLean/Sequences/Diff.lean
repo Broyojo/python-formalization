@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.Sequences.ArrayReModel
 import PyLean.Sequences.DequeModel
+import PyLean.Sequences.DequeDeallocModel
 import PyLean.Sequences.DefaultDict
 
 /-! Differential-testing handler for `sequences` cases (`"mod": "sequences"`).
@@ -135,6 +136,11 @@ def dRichRe (op : CmpOp) : Cmp DElem := fun d a b =>
     match a, b with
     | .int x, .int y => (.ok (opHolds op (compare x y)), d)
     | _, _ => (.error (.typeError "~not supported"), d)
+
+/-- What `deque_richcompare` returns. -/
+def richOutJ : Deque.RichOut → Json
+  | .notImplemented => toJson "NotImplemented"
+  | .bool b => toJson b
 
 /-- The object `d += ...` returns: the deque itself or `None`. -/
 def slotJ : SlotRef → Json
@@ -346,19 +352,25 @@ def stepDeque (s : DState) (op : Array Json) : Except String (Json × DState) :=
       let lift : Cmp DElem → Deque.RCmp (Deque DElem × Deque DElem) DElem := fun c s a b =>
         let (r, d') := c s.1 a b
         (r, (d', s.2))
-      let (r, s') := Deque.richcompareRe Prod.fst Prod.snd (lift dCmp) (lift (dRichRe o)) o false (d, other)
-      return (pyJ toJson r, { s with d := s'.1 })
+      let (r, s') := Deque.richcompare true true Prod.fst Prod.snd (lift dCmp) (lift (dRichRe o)) o false (d, other)
+      return (pyJ richOutJ r, { s with d := s'.1 })
     else
       -- `other OP d`: `d` is the right operand
       let lift : Cmp DElem → Deque.RCmp (Deque DElem × Deque DElem) DElem := fun c s a b =>
         let (r, d') := c s.2 a b
         (r, (s.1, d'))
-      let (r, s') := Deque.richcompareRe Prod.fst Prod.snd (lift dCmp) (lift (dRichRe o)) o false (other, d)
-      return (pyJ toJson r, { s with d := s'.2 })
+      let (r, s') := Deque.richcompare true true Prod.fst Prod.snd (lift dCmp) (lift (dRichRe o)) o false (other, d)
+      return (pyJ richOutJ r, { s with d := s'.2 })
   | "cmp_self" =>
     let o ← jOp (← arg op 1)
-    let (r, d') := Deque.richcompareRe id id dCmp (dRichRe o) o true d
-    return (pyJ toJson r, { s with d := d' })
+    let (r, d') := Deque.richcompare true true id id dCmp (dRichRe o) o true d
+    return (pyJ richOutJ r, { s with d := d' })
+  | "cmp_bad" =>
+    -- `deque.__OP__(d, x)` for `x` a list, tuple, int or None (`v` is always a deque: the slot
+    -- is reached through `type(v)`)
+    let o ← jOp (← arg op 1)
+    let (r, d') := Deque.richcompare true false id id dCmp (dRichRe o) o false d
+    return (pyJ richOutJ r, { s with d := d' })
   | "it_new" =>
     let rev ← (← arg op 1).getBool?
     return ((okJ unitJ), { s with its := s.its.push ((if rev then d.reviter else d.iter), rev) })
@@ -1182,6 +1194,27 @@ def run (fn : String) (j : Json) : Except String Json := do
       match r.getStr? with | .ok "basic" => true | _ => false)
     let wl : List (AWRef (List Json)) := (if hasBasic then [.basic] else []) ++ refs.reverse
     let (log, errs) := arrDealloc ⟨id⟩ wl []
+    return okJ (Json.arr #[Json.arr log.toArray,
+      Json.arr (errs.map (fun e => Json.arr #[toJson e.className, toJson e.message])).toArray])
+  | "deque_dealloc" =>
+    -- an exact deque of `n` items whose `__del__` logs `["del", i]`, weak references as for
+    -- `dealloc` (callbacks log `[k, dead]`)
+    let refs ← (← field j "refs").getArr?
+    let cbs := refs.toList.zipIdx.filterMap (fun (r, k) =>
+      match r.getStr? with
+      | .ok "cb" => some (AWRef.cb (fun alive (w : List Json) =>
+          (w ++ [Json.arr #[toJson k, toJson (!alive)]], none)))
+      | .ok "cbr" => some (AWRef.cb (fun alive (w : List Json) =>
+          (w ++ [Json.arr #[toJson k, toJson (!alive)]], some (.valueError (toString k)))))
+      | _ => none)
+    let hasBasic := refs.toList.any (fun r =>
+      match r.getStr? with | .ok "basic" => true | _ => false)
+    let wl : List (AWRef (List Json)) := (if hasBasic then [.basic] else []) ++ cbs.reverse
+    let n ← getInt j "n"
+    let d : Deque Nat := (Deque.new "deque").extend (List.range n.toNat)
+    let h : Deque.DeallocHooks (List Json) Nat :=
+      ⟨fun x w => w ++ [Json.arr #[toJson "del", toJson x]], id⟩
+    let (log, errs) := Deque.dealloc h true true d wl []
     return okJ (Json.arr #[Json.arr log.toArray,
       Json.arr (errs.map (fun e => Json.arr #[toJson e.className, toJson e.message])).toArray])
   | "array_tofile" =>
