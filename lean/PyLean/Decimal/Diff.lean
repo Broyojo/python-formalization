@@ -16,6 +16,7 @@ import PyLean.Decimal.FromExact
 import PyLean.Decimal.CreateExact
 import PyLean.Decimal.ExpLog
 import PyLean.Decimal.Power
+import PyLean.Decimal.CMethods
 
 /-! Differential-testing handler for `decimal` cases (`"mod": "decimal"`).
 
@@ -313,6 +314,58 @@ def encObjStr (o : PyObj) : Json :=
 def encRaw (o : PyObj) : Json :=
   Json.arr #[toJson o.sign, toJson (String.ofList o.int), match o.exp with
     | .num e => toJson (toString e) | .inf => toJson "F" | .qnan => toJson "n" | .snan => toJson "N"]
+
+/-- `"c315"` cases: the 3.15.2 `_decimal` wrapper models of CMethods.lean and CCtxObj.lean, run
+directly over `CContext`s (`cur` the current context, `sel` the `context` argument). -/
+def runC315 (j : Json) : Except String Json := do
+  let (_, cur) ← templateOf (← field j "cur")
+  let sel : CtxSel ← match ← field j "sel" with
+    | .null => pure .none
+    | .str _ => pure .other
+    | s => do let (_, c) ← templateOf s; pure (.ctx c)
+  let a ← argOf (← field j "a")
+  let b ← argOf (← field j "b")
+  let dA : Dec := match a with | .dec d => d | _ => .inf false
+  let pv : PyVal → Json := encPyVal
+  let ok (v : Json) : Json := Json.mkObj [("ok", v)]
+  match ← getStr j "m" with
+  | "as_tuple" =>
+    let (sg, ds, e) := cAsTuple dA
+    return ok (Json.arr #[pv sg, Json.arr (ds.map pv).toArray, pv e])
+  | "adjusted" => return ok (toJson (cAdjusted dA))
+  | "copy_abs" => return ok (encDec (cDecCopyAbs dA))
+  | "copy_negate" => return ok (encDec (cDecCopyNegate dA))
+  | "number_class" => return encPy toJson (cDecNumberClass cur dA sel)
+  | "to_eng_string" => return encPy encStr (cDecToEngString cur dA sel)
+  | "copy_sign" => return encPy encDec (cDecCopySign cur dA b sel)
+  | "same_quantum" => return encPy toJson (cDecSameQuantum cur dA b sel)
+  | "complex" =>
+    return encPy (fun (p : PyLean.Binary64.F64 × PyLean.Binary64.F64) => Json.arr #[f64J p.1, f64J p.2])
+      (cDecComplex (cur.capitals != 0) dA)
+  | "dec_reduce" => return ok (encStr (cDecReduce 0 (cur.capitals != 0) dA).2)
+  | "etiny" => return ok (toJson (cEtiny cur))
+  | "etop" => return ok (toJson (cEtop cur))
+  | "ctx_reduce" =>
+    let h : CHeap := { ctxs := fun i => if i = 0 then some cur else none, cls := fun _ => 0,
+                       mgrs := fun _ => none, next := 1, var := none, dc := 1, bc := 2, ec := 3 }
+    let arg : CtxArg → Json := fun v => match v with
+      | .int n => toJson n
+      | .str s => toJson s
+      | .list l => toJson (l.map (fun k => match k with | .sig s => s.name | _ => "?"))
+      | _ => Json.null
+    return encPy (fun (r : Nat × CtxInit) => Json.arr #[arg r.2.prec, arg r.2.rounding, arg r.2.emin,
+      arg r.2.emax, arg r.2.capitals, arg r.2.clamp, arg r.2.flags, arg r.2.traps]) (cCtxReduce h 0)
+  | "c_copy_abs" => return encPy encDec (cCtxCopyAbs a)
+  | "c_copy_negate" => return encPy encDec (cCtxCopyNegate a)
+  | "c_copy_decimal" => return encPy encDec (cCtxCopyDecimal a)
+  | "c_copy_sign" => return encPy encDec (cCtxCopySign a b)
+  | "c_number_class" => return encPy toJson (cCtxNumberClass cur a)
+  | "c_to_sci_string" => return encPy encStr (cCtxToSciString cur a)
+  | "c_to_eng_string" => return encPy encStr (cCtxToEngString cur a)
+  | "c_same_quantum" => return encPy toJson (cCtxSameQuantum a b)
+  | "c_is_canonical" => return encPy toJson (cCtxIsCanonical a)
+  | "c_canonical" => return encPy encDec (cCtxCanonical a)
+  | m => throw s!"unknown c315 method {m}"
 
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
@@ -638,6 +691,7 @@ def run (fn : String) (j : Json) : Except String Json := do
         let _ := t1
         return (nc, t3 == t))
   | "plumb" => runPlumb j
+  | "c315" => runC315 j
   | "misc" => runMisc (← getStr j "m") j ((getDec j "a").toOption.getD (.inf false))
   | "compare_total" => return Json.mkObj [("ok", toJson (compareTotal (← getDec j "a") (← getDec j "b")))]
   | "copy_sign" => return Json.mkObj [("ok", encDec (copySign (← getDec j "a") (← getDec j "b")))]

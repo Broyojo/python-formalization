@@ -1430,6 +1430,90 @@ def gen_rsig(rng):
             "rounding": rng.choice(ROUNDINGS)}
 
 
+# ---------------------------------------------------------------- 3.15.2 _decimal wrappers (CMethods.lean)
+
+C315_DEC = ["as_tuple", "adjusted", "copy_abs", "copy_negate", "number_class", "to_eng_string",
+            "copy_sign", "same_quantum", "complex", "dec_reduce"]
+C315_CTX = ["etiny", "etop", "ctx_reduce"]
+C315_CM = ["c_copy_abs", "c_copy_negate", "c_copy_decimal", "c_copy_sign", "c_number_class",
+           "c_to_sci_string", "c_to_eng_string", "c_same_quantum", "c_is_canonical", "c_canonical"]
+C_BIG = 999999999999999999
+
+
+def gen_c315(rng):
+    m = rng.choice(C315_DEC + C315_CTX + C315_CM)
+    cur = gen_tmpl(rng)
+    if m in ("etiny", "etop") and rng.random() < 0.7:
+        cur["prec"] = str(rng.choice([1, 2, 28, 10 ** 9, C_BIG, rng.randint(1, C_BIG)]))
+        cur["Emin"] = str(rng.choice([0, -1, -999999, -C_BIG, -rng.randint(0, C_BIG)]))
+        cur["Emax"] = str(rng.choice([0, 1, 999999, C_BIG, rng.randint(0, C_BIG)]))
+    if m == "number_class" and rng.random() < 0.5:
+        cur["Emin"] = str(rng.choice([-5, -3, -1, 0]))
+    r = rng.random()
+    sel = None if r < 0.4 else "other" if r < 0.5 else gen_tmpl(rng)
+    if isinstance(sel, dict) and rng.random() < 0.5:
+        sel["Emin"] = str(rng.choice([-5, -3, -1, 0]))
+    a = ["dec", gen_dec(rng, wide=True, special=0.25)] if m in C315_DEC else gen_arg(rng)
+    if m in ("c_is_canonical", "c_canonical") and rng.random() < 0.3:
+        a = ["int", str(rng.choice([0, 5, -7]))]
+    b = gen_arg(rng)
+    return {"mod": "decimal", "fn": "c315", "impl": "c", "m": m, "cur": cur, "sel": sel, "a": a, "b": b}
+
+
+def tmpl_ctx(M, t):
+    return M.Context(prec=int(t["prec"]), rounding=t["rounding"], Emin=int(t["Emin"]),
+                     Emax=int(t["Emax"]), capitals=int(t["capitals"]), clamp=int(t["clamp"]),
+                     flags=[getattr(M, x) for x in t["flags"]],
+                     traps=[getattr(M, x) for x in t["traps"]])
+
+
+def run_c315(case):
+    M = C
+    cur = tmpl_ctx(M, case["cur"])
+    sel = case["sel"]
+    selo = None if sel is None else 5 if sel == "other" else tmpl_ctx(M, sel)
+    a, b = build_arg(M, case["a"]), build_arg(M, case["b"])
+    m = case["m"]
+    if m == "etiny":
+        return cur.Etiny()
+    if m == "etop":
+        return cur.Etop()
+    if m == "ctx_reduce":
+        r = cur.__reduce__()[1]
+        return list(r[:6]) + [[x.__name__ for x in r[6]], [x.__name__ for x in r[7]]]
+    if m.startswith("c_"):
+        args = [a, b] if m in ("c_copy_sign", "c_same_quantum") else [a]
+        r = getattr(cur, m[2:])(*args)
+        if m in ("c_to_sci_string", "c_to_eng_string"):
+            return cps(r)
+        return enc_val(M, r)
+    with M.localcontext(cur):
+        if m == "as_tuple":
+            t = a.as_tuple()
+            pv = lambda x: {"s": x} if isinstance(x, str) else {"i": x}
+            return [pv(t.sign), [pv(x) for x in t.digits], pv(t.exponent)]
+        if m == "adjusted":
+            return a.adjusted()
+        if m == "copy_abs":
+            return enc_dec(a.copy_abs())
+        if m == "copy_negate":
+            return enc_dec(a.copy_negate())
+        if m == "number_class":
+            return a.number_class(context=selo)
+        if m == "to_eng_string":
+            return cps(a.to_eng_string(context=selo))
+        if m == "copy_sign":
+            return enc_dec(a.copy_sign(b, context=selo))
+        if m == "same_quantum":
+            return a.same_quantum(b, context=selo)
+        if m == "complex":
+            z = complex(a)
+            return [fbits(z.real), fbits(z.imag)]
+        if m == "dec_reduce":
+            return cps(a.__reduce__()[1][0])
+    raise SystemExit("unknown c315 " + m)
+
+
 def gen_case1(rng):
     if ONLY == "fmtout":
         r = rng.random()
@@ -1444,7 +1528,11 @@ def gen_case1(rng):
         return gen_from2(rng)
     if ONLY == "create":
         return gen_create(rng)
+    if ONLY == "c315":
+        return gen_c315(rng)
     r1 = rng.random()
+    if C is not None and r1 > 0.95:
+        return gen_c315(rng)
     if r1 < 0.01:
         return gen_ih(rng) if rng.random() < 0.5 else gen_el(rng)
     if r1 < 0.03:
@@ -2019,6 +2107,8 @@ def run_python(case):
             return run_local(MODS[case["impl"]], case)
         if fn == "plumb":
             return run_plumb(case)
+        if fn == "c315":
+            return run_c315(case)
         if fn == "misc":
             return run_misc(case)
         if fn == "fmtout":

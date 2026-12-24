@@ -38,6 +38,8 @@ import PyLean.Decimal.CreateExact
 import PyLean.Decimal.ExpLogProps
 import PyLean.Decimal.ExpLogPins
 import PyLean.Decimal.ExpLogBody
+import PyLean.Decimal.CCtxObjProps
+import PyLean.Decimal.CMethodsProps
 import PyLean.Decimal.PowerProps
 import PyLean.Decimal.SqrtProps
 import PyLean.Decimal.PowProps
@@ -907,7 +909,7 @@ def entries : List Entry := [
     status := .proven, prop := ``WorkRepReprExact, thm := some ``workRepReprExact_proven
     notes := "Checked on 3.15.2: repr(_WorkRep((1, 25, -2))) == '(1, 25, -2)', repr(_WorkRep(Decimal('Infinity'))) == \"(0, 0, 'F')\", repr(_WorkRep()) == '(None, 0, None)', repr(_WorkRep(Decimal((0, (1,), 10**5000)))) raises the limit ValueError." },
   { id := "decimal-module-getattr-exact", pyFile := "Lib/_pydecimal.py"
-    pyFns := ["__getattr__"]
+    pyFns := ["__getattr__", "decimal_getattr"]
     statement := "For every warnings machinery, decimal.__version__ makes one warnings call, category DeprecationWarning, message \"'__version__' is deprecated and slated for removal in Python 3.20\", attributed to the frame reading the attribute (stacklevel=3 from _deprecated), and is '1.70' or what that call raises; any other missing name raises AttributeError(\"module 'decimal' has no attribute <repr(name)>\") without warning; _decimal's call is seen the same and the twins agree."
     source := "Lib/_pydecimal.py:6508-6514; Lib/_py_warnings.py:873-892; twin agreement (Modules/_decimal/_decimal.c:7592-7611)"
     status := .proven, prop := ``ModGetattrExact, thm := some ``modGetattrExact_proven
@@ -1270,7 +1272,157 @@ def entries : List Entry := [
     statement := "For every context and operand: NaNs, zeros and +Infinity as for ln; a negative value, -Infinity included, is InvalidOperation (trap message 'log10 of a negative value'); a coefficient 10**k (the source's string test, which accepts 10**k and rejects its neighbours, tenPowDetect) gives Decimal(exp + k) through _fix with ROUND_HALF_EVEN (int/str limit on the int); another coefficient over the int/str limit raises _WorkRep's ValueError; every other positive value computes _log10_exp_bound() and runs the explicit loop LogRun with _dlog10 from places = prec - bound + 2 in steps of 3 and the 5*10**(len(str(abs(coeff)))-p-1) exit test, then logEnd (a run exists for every operand, of any length; the pass with places+2 >= 4300 raises the int/str-limit ValueError); Context.log10(a) is a.log10(context=self) for a Decimal, converts an int and refuses a tuple or any other object."
     source := "log10 comments (Lib/_pydecimal.py:3337-3386, 'log10(10**n) = n', 'answer may need rounding'); Context.log10 (:4767-4793)"
     status := .proven, prop := ``Log10Exact, thm := some ``log10Exact_proven
-    notes := "log10D (Power.lean) mirrors :3337-3386. Correct rounding of the irrational case is NOT proven; _log10_exp_bound is only composed here. Wrong functions run against a copy of the source and rejected: Decimal(exp + len) (log10(1) = 1), returning the power-of-ten result without _fix (log10(1E+2000) at prec 3), -Infinity giving -Infinity, places + 3 (composition). Review (HOLLOW: logMain over logLoopP) fixed as for ln (LogRun, logEnd, the _WorkRep conjunct, the trap message). Mutants run in subprocesses on 3.15.2, all distinguished: places += 2 (named; cache 92 vs 91 at prec 50), exit test without the 5 (named; log10(6.6924222047058496692) at prec 45, cache 54 vs 51), -(places+3), places = prec - bound + 3, _dlog for _dlog10, len(str(coeff)) without abs (log10(0.5) prec 5 loses Inexact); Context.log10: Decimal('0') for a Decimal, no context, raiseit=False, a.ln, accepting str. Review (HOLLOW: runs of <= precFuel = 100 passes only) fixed as for ln (loopFuel, logRun_fuel with dlog10_big, logRun_exists, logRun_limit). Smoke on 3.15.2: Context(prec=10).log10(sqrt(10) rounded up to 1000 digits) runs 330 passes and returns 0.5000000000. Loop citation fixed to :3373-3379. Difftested (decimal_pow_diff.py, 3 seeds x 20,000, _pydecimal and the 3.15.2 _decimal build, every special path, the crude ranges and the main loop)." }
+    notes := "log10D (Power.lean) mirrors :3337-3386. Correct rounding of the irrational case is NOT proven; _log10_exp_bound is only composed here. Wrong functions run against a copy of the source and rejected: Decimal(exp + len) (log10(1) = 1), returning the power-of-ten result without _fix (log10(1E+2000) at prec 3), -Infinity giving -Infinity, places + 3 (composition). Review (HOLLOW: logMain over logLoopP) fixed as for ln (LogRun, logEnd, the _WorkRep conjunct, the trap message). Mutants run in subprocesses on 3.15.2, all distinguished: places += 2 (named; cache 92 vs 91 at prec 50), exit test without the 5 (named; log10(6.6924222047058496692) at prec 45, cache 54 vs 51), -(places+3), places = prec - bound + 3, _dlog for _dlog10, len(str(coeff)) without abs (log10(0.5) prec 5 loses Inexact); Context.log10: Decimal('0') for a Decimal, no context, raiseit=False, a.ln, accepting str. Review (HOLLOW: runs of <= precFuel = 100 passes only) fixed as for ln (loopFuel, logRun_fuel with dlog10_big, logRun_exists, logRun_limit). Smoke on 3.15.2: Context(prec=10).log10(sqrt(10) rounded up to 1000 digits) runs 330 passes and returns 0.5000000000. Loop citation fixed to :3373-3379. Difftested (decimal_pow_diff.py, 3 seeds x 20,000, _pydecimal and the 3.15.2 _decimal build, every special path, the crude ranges and the main loop)." },
+  { id := "decimal-c-ctx-copy-heap-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["context_copy", "_decimal_Context_copy_impl", "_decimal_Context___copy___impl"]
+    statement := "For every heap of C contexts and every context object, Context.copy() and copy.copy(ctx) allocate one new object of exact class Context (whatever the class of self) holding the same prec, Emin, Emax, rounding, capitals, clamp, traps and flags; the old object and every other object are unchanged; a missing self raises TypeError."
+    source := "Modules/_decimal/_decimal.c:1671-1717 (3.15.2)"
+    status := .proven, prop := ``CCtxCopyExact, thm := some ``cCtxCopyExact_proven
+    notes := "CHeap (CCtxObj.lean) models object identity by id. Wrong functions rejected: returning self (fails 'new id'), copying with flags cleared, type(self)(...) for a subclass. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): c.copy() is not c, all fields equal, SC().copy() and SC().__copy__() are exact Context, mutating the copy's flags leaves c unchanged." },
+  { id := "decimal-c-ctx-reduce-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Context___reduce___impl"]
+    statement := "ctx.__reduce__() is (type(ctx), (prec, rounding name, Emin, Emax, capitals, clamp, flags as a list, traps as a list)), the lists in signal_map order (InvalidOperation, FloatOperation, DivisionByZero, Overflow, Underflow, Subnormal, Inexact, Rounded, Clamped), holding exactly the set signals; calling the class on those arguments rebuilds a context with the same fields, flags and traps."
+    source := "Modules/_decimal/_decimal.c:1723-1756"
+    status := .proven, prop := ``CCtxReduceExact, thm := some ``cCtxReduceExact_proven
+    notes := "Wrong functions rejected: flags and traps swapped, _pydecimal's dict order (Clamped first: Context(traps=[Clamped, InvalidOperation, Inexact, Overflow]).__reduce__ gives [InvalidOperation, Overflow, Inexact, Clamped] in C), Context for a subclass. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315)." },
+  { id := "decimal-c-etiny-etop-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Context_Etiny_impl", "_decimal_Context_Etop_impl"]
+    statement := "Context.Etiny() is Emin - prec + 1 and Etop() is Emax - prec + 1, for every context; they agree with _pydecimal's Etiny/Etop under corresponding contexts."
+    source := "Modules/_decimal/_decimal.c:930-951; libmpdec mpd_etiny/mpd_etop"
+    status := .proven, prop := ``CEtinyEtopExact, thm := some ``cEtinyEtopExact_proven
+    notes := "Wrong functions rejected: Emin - prec, Emax - prec, Emin + prec - 1. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): Context(prec=7, Emin=-50, Emax=60) gives -56 and 54." },
+  { id := "decimal-c-clear-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Context_clear_traps_impl", "_decimal_Context_clear_flags_impl"]
+    statement := "clear_traps() empties the traps and clear_flags() the flags of that context object, touching no other field and no other object, and return None."
+    source := "Modules/_decimal/_decimal.c:1402-1423"
+    status := .proven, prop := ``CClearExact, thm := some ``cClearExact_proven
+    notes := "Wrong functions rejected: clearing both, clearing the current context instead of self, no-op. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315)." },
+  { id := "decimal-c-ieee-context-heap-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_IEEEContext_impl"]
+    statement := "IEEEContext(bits): a non-int raises TypeError and an int outside Py_ssize_t OverflowError (from the clinic converter); bits <= 0, > 512 or not a multiple of 32 raise ValueError('argument must be a multiple of 32, with a maximum of 512'); otherwise a new Context object with prec = 9*bits/32 - 2, Emax = 3*2**(bits/16+3), Emin = 1 - Emax, ROUND_HALF_EVEN, clamp 1, capitals 1, no traps, no flags; it agrees with the value-level ieeeContextC used by the difftest."
+    source := "Modules/_decimal/_decimal.c:1640-1669; libmpdec mpd_ieee_context"
+    status := .proven, prop := ``CIEEEContextExact, thm := some ``cIEEEContextExact_proven
+    notes := "Wrong functions rejected: accepting 544, accepting bits = 0, capitals 0. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): 32/64/128/512 bit contexts, ValueError for 0, -32, 33, 544, 2**31, OverflowError for 2**63, TypeError for 1.5." },
+  { id := "decimal-c-getcontext-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["init_current_context", "current_context", "PyDec_GetCurrentContext", "_decimal_getcontext_impl"]
+    statement := "getcontext() with the context variable set returns that object; unset, it creates one new Context copied from DefaultContext with flags cleared, stores it in the variable and returns it, so a second call returns the same object."
+    source := "Modules/_decimal/_decimal.c:1931-1981, 2022-2027 (WITH_DECIMAL_CONTEXTVAR, the configured build)"
+    status := .proven, prop := ``CGetcontextExact, thm := some ``cGetcontextExact_proven
+    notes := "Wrong functions rejected: returning DefaultContext itself, keeping DefaultContext's flags, a new object per call. The thread-dict variants (#ifndef WITH_DECIMAL_CONTEXTVAR, :1805) are excluded as platform. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): in a new thread getcontext() is not DefaultContext, has no flags though DefaultContext had Inexact set, prec 28, and repeated calls return the same object." },
+  { id := "decimal-c-setcontext-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["PyDec_SetCurrentContext", "_decimal_setcontext"]
+    statement := "setcontext(v): a non-context raises TypeError('argument must be a context'); DefaultContext, BasicContext or ExtendedContext is copied (flags cleared) and the copy installed; any other context object is installed itself."
+    source := "Modules/_decimal/_decimal.c:1983-2013, 2037-2043, CONTEXT_CHECK :1776-1781"
+    status := .proven, prop := ``CSetcontextExact, thm := some ``cSetcontextExact_proven
+    notes := "Wrong functions rejected: installing the template itself, copying every context, copying with the template's flags. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315)." },
+  { id := "decimal-c-localcontext-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_localcontext_impl", "ctxmanager_set_local", "ctxmanager_restore_global"]
+    statement := "localcontext(ctx=None, **kw): reads the current context first; a ctx that is neither None nor a context raises TypeError('optional argument must be a context'); copies ctx (or the current context), applies the keyword settings to the copy (their error propagates, no manager made); returns a new manager whose __enter__ installs the copy and returns it and whose __exit__ reinstalls the context that was current when localcontext() was called."
+    source := "Modules/_decimal/_decimal.c:2071-2177"
+    status := .proven, prop := ``CLocalcontextExact, thm := some ``cLocalcontextExact_proven
+    notes := "Wrong functions rejected: entering ctx itself instead of a copy, restoring the context current at __enter__ time, settings applied to ctx. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): localcontext(prec=3) created, setcontext(Context(prec=11)), then with-block sees prec 3 and exit restores the context captured at creation; localcontext(prec=0) raises ValueError and leaves the context." },
+  { id := "decimal-c-addstatus-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["dec_addstatus"]
+    statement := "dec_addstatus merges the status into the context's flags whatever follows; nothing is raised when no status bit is trapped (MPD_Malloc_error counts as trapped); MPD_Malloc_error gives MemoryError; otherwise the exception of the first signal in signal_map order that is both trapped and in the status."
+    source := "Modules/_decimal/_decimal.c:610-639"
+    status := .proven, prop := ``DecAddStatusExact, thm := some ``decAddStatusExact_proven
+    notes := "Wrong functions rejected: raising before merging the flags, _pydecimal's order (Clamped first), raising for an untrapped condition. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): with traps [Inexact, Rounded] 1/3 raises Inexact and both flags are set." },
+  { id := "decimal-c-getround-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["getround"]
+    statement := "getround(v): a str equal to a rounding constant's value (str subclasses included) is that mode; any other str or non-str raises TypeError."
+    source := "Modules/_decimal/_decimal.c:641-659"
+    status := .proven, prop := ``GetRoundExact, thm := some ``getRoundExact_proven
+    notes := "Wrong functions rejected: identity comparison only, accepting ints, default rounding on an unknown name. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): Context(rounding=S('ROUND_UP')) for a str subclass S works." },
+  { id := "decimal-c-convert-op-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["convert_op"]
+    statement := "convert_op: a Decimal is used as is, an int converted exactly (no 4300-digit limit), anything else is TypeError('conversion from <type> to Decimal is not supported') in the raising form and NotImplemented in the other; every operand _pydecimal's _convert_other(raiseit=True) converts, _decimal converts to the same value."
+    source := "Modules/_decimal/_decimal.c:3319-3345"
+    status := .proven, prop := ``ConvertOpExact, thm := some ``convertOpExact_proven
+    notes := "Wrong functions rejected: converting str, applying the int/str limit, NotImplemented in the raising form. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): copy_sign('x') and Context().divmod(1, 'x') messages." },
+  { id := "decimal-c-adjusted-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal_adjusted_impl"]
+    statement := "adjusted() is exp + digits - 1 for a finite value (a zero has one digit) and 0 for an infinity or NaN; it is _pydecimal's adjusted for every value."
+    source := "Modules/_decimal/_decimal.c:5112-5126"
+    status := .proven, prop := ``CAdjustedExact, thm := some ``cAdjustedExact_proven
+    notes := "Wrong functions rejected: the exponent, the digit count, 0 for zero. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): 123E5 -> 7, 0E5 -> 5, Inf -> 0." },
+  { id := "decimal-c-copy-methods-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal_copy_abs_impl", "_decimal_Decimal_copy_negate_impl", "_decimal_Decimal_copy_sign_impl", "_decimal_Context_copy_abs_impl", "_decimal_Context_copy_negate_impl", "_decimal_Context_copy_decimal_impl", "_decimal_Context_copy_sign_impl"]
+    statement := "copy_abs, copy_negate and copy_sign of Decimal and Context, and Context.copy_decimal, give _pydecimal's copyAbs/copyNegate/copySign values (sign cleared, flipped, or taken from the second operand; coefficient, exponent, NaN kind and payload kept); operands are converted by convert_op in order; Decimal.copy_sign checks its context argument first; no flag is written."
+    source := "Modules/_decimal/_decimal.c:5201-5252, 5432-5461, 7041-7114, 7274-7301"
+    status := .proven, prop := ``CCopyMethodsExact, thm := some ``cCopyMethodsExact_proven
+    notes := "Wrong functions rejected: sign from the first operand, converting the second operand first, dropping a NaN payload. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): D('-NaN3').copy_abs() is NaN3, D('NaN5').copy_sign(D(-1)) is -NaN5, copy_sign('x', context=5) raises the context TypeError, Context().copy_decimal(d) is d." },
+  { id := "decimal-c-number-class-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal_number_class_impl", "_decimal_Context_number_class_impl"]
+    statement := "number_class(context=None) and Context.number_class(x) give _pydecimal's class string under a context with the same Emin (subnormal exactly when adjusted < Emin); a context argument that is not None or a context raises TypeError; Context.number_class converts x first."
+    source := "Modules/_decimal/_decimal.c:5310-5322, 7158-7172; libmpdec mpd_class"
+    status := .proven, prop := ``CNumberClassExact, thm := some ``cNumberClassExact_proven
+    notes := "Wrong functions rejected: testing against Etiny, reading the current context when one is passed, +Normal for zero. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): 0.0001 under Emin=-3 is +Subnormal, -0.001 is -Normal." },
+  { id := "decimal-c-same-quantum-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal_same_quantum_impl", "_decimal_Context_same_quantum_impl"]
+    statement := "same_quantum gives _pydecimal's answer as a bool (equal exponents for two finite values, true for two NaNs or two infinities, false otherwise); operands converted by convert_op; the context argument checked first."
+    source := "Modules/_decimal/_decimal.c:5474-5491, 7446-7461, 7396-7404"
+    status := .proven, prop := ``CSameQuantumExact, thm := some ``cSameQuantumExact_proven
+    notes := "Wrong functions rejected: comparing values, an infinity matching a NaN, a NaN not matching an sNaN. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315)." },
+  { id := "decimal-c-string-methods-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal_to_eng_string_impl", "_decimal_Context_to_sci_string_impl", "_decimal_Context_to_eng_string_impl"]
+    statement := "to_eng_string(context=None), Context.to_eng_string and Context.to_sci_string give _pydecimal's spelling with the same capitals whenever _pydecimal returns one; the context argument is checked first and only its capitals read."
+    source := "Modules/_decimal/_decimal.c:5338-5360, 7180-7234"
+    status := .proven, prop := ``CStringMethodsExact, thm := some ``cStringMethodsExact_proven
+    notes := "Wrong functions rejected: the current context's capitals when another is passed, sci spelling for eng (to_eng_string of 123E+10), always capital E. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): D('123E+10').to_eng_string(Context(capitals=0)) is '1.23e+12'." },
+  { id := "decimal-c-quantize-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal_quantize_impl"]
+    statement := "quantize(exp, rounding=None, context=None), for every libmpdec mpd_qquantize: context check first, then rounding (TypeError for a non-constant, before exp is converted), then exp converted, then mpd_qquantize under the context with that rounding; the status merged into and raised from the context passed (or current) whose rounding is not changed."
+    source := "Modules/_decimal/_decimal.c:5623-5666"
+    status := .proven, prop := ``CQuantizeExact, thm := some ``cQuantizeExact_proven
+    notes := "mpd_qquantize is a parameter (libmpdec is outside the inventory). Wrong functions rejected: status to the current context when one is passed, ignoring rounding, converting exp before checking rounding. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): quantize('x', rounding='bad') raises the rounding TypeError, quantize(D('0.1'), rounding=ROUND_UP, context=Context(rounding=ROUND_DOWN, traps=[])) is 1.3 with Inexact set and rounding unchanged." },
+  { id := "decimal-c-to-integral-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal_to_integral_value_impl", "_decimal_Decimal_to_integral_impl", "_decimal_Decimal_to_integral_exact_impl"]
+    statement := "to_integral_value, to_integral and to_integral_exact, for every libmpdec rounding function: context check, then rounding (TypeError for a non-constant), then the libmpdec call under the context with that rounding, the status merged and raised from the context passed (or current); to_integral is to_integral_value."
+    source := "Modules/_decimal/_decimal.c:4106-4209"
+    status := .proven, prop := ``CToIntegralExact, thm := some ``cToIntegralExact_proven
+    notes := "Wrong functions rejected: current context when one is passed, ignoring rounding, to_integral as to_integral_exact. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): D('2.5').to_integral_exact(rounding=ROUND_HALF_UP, context=Context(traps=[])) is 3 with Inexact and Rounded, to_integral gives 2." },
+  { id := "decimal-c-divmod-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["nm_mpd_qdivmod", "_decimal_Context_divmod_impl"]
+    statement := "divmod on Decimal operands returns NotImplemented when either operand is not a Decimal or int (first operand checked first), else one mpd_qdivmod under the current context with its status merged and raised once; Context.divmod raises the convert_op TypeError instead and uses the context."
+    source := "Modules/_decimal/_decimal.c:4626-4662, 6689-6723"
+    status := .proven, prop := ``CDivmodExact, thm := some ``cDivmodExact_proven
+    notes := "mpd_qdivmod is a parameter. 3.15 builds the result with _PyTuple_FromPairSteal (no visible change). Wrong functions rejected: TypeError from the number protocol, converting y first, two separate status merges. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): divmod(D(1), 'x') gives 'unsupported operand', Context().divmod(1.5, 'x') reports float." },
+  { id := "decimal-c-ctx-power-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Context_power_impl"]
+    statement := "Context.power(a, b, modulo=None), for every mpd_qpow and mpd_qpowmod: a, b converted in order, then modulo unless None; mpd_qpow without a modulus, mpd_qpowmod with one, under the context, status merged and raised."
+    source := "Modules/_decimal/_decimal.c:6754-6799"
+    status := .proven, prop := ``CPowerExact, thm := some ``cPowerExact_proven
+    notes := "Wrong functions rejected: converting modulo before b, mpd_qpow then reduce, ignoring modulo. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): power(2, 'y', 'x') reports str for b, power(2, 10, 1000) is 24." },
+  { id := "decimal-c-apply-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Context__apply_impl", "dec_apply"]
+    statement := "Context._apply(x): x converted (TypeError otherwise), then rounded into the context by mpd_qfinalize with the status merged and raised; the result is a Decimal."
+    source := "Modules/_decimal/_decimal.c:6984-6996, 3152-3179"
+    status := .proven, prop := ``CApplyExact, thm := some ``cApplyExact_proven
+    notes := "mpd_qfinalize is a parameter; dec_apply's mpd_qcopy can only report MPD_Malloc_error (no allocator model). Wrong functions rejected: returning x unrounded, returning str. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): Context(prec=2)._apply(D('1.234')) is Decimal 1.2, _apply(1234) is a Decimal." },
+  { id := "decimal-c-canonical-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Context_is_canonical_impl", "_decimal_Context_canonical_impl"]
+    statement := "Context.is_canonical(x) is True and Context.canonical(x) is x for a Decimal; anything else, an int included, raises TypeError('argument must be a Decimal')."
+    source := "Modules/_decimal/_decimal.c:6962-6975, 7020-7033"
+    status := .proven, prop := ``CCanonicalExact, thm := some ``cCanonicalExact_proven
+    notes := "Wrong functions rejected: converting an int, returning False, _pydecimal's message. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315)." },
+  { id := "decimal-c-as-tuple-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal_as_tuple_impl"]
+    statement := "as_tuple() equals _pydecimal's as_tuple for every value: sign, coefficient digits, exponent; (0,) and 'F' for an infinity, () for a NaN without payload, 'n'/'N' for NaN kinds."
+    source := "Modules/_decimal/_decimal.c:4305-4398"
+    status := .proven, prop := ``CAsTupleExact, thm := some ``cAsTupleExact_proven
+    notes := "Wrong functions rejected: () for an infinity, (0,) for an empty NaN payload, 'n' for sNaN. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): NaN, -Inf, 0E-3, sNaN12." },
+  { id := "decimal-c-complex-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal___complex___impl", "PyDec_AsFloat"]
+    statement := "complex(d) for a C Decimal: an sNaN raises ValueError('cannot convert signaling NaN to float') (lower case, unlike _pydecimal), a quiet NaN gives the NaN with its sign, an infinity the signed infinity, a finite value float() of its libmpdec string; the imaginary part is +0.0; read from the slots, not through subclass methods."
+    source := "Modules/_decimal/_decimal.c:5753-5772, 4210-4241"
+    status := .proven, prop := ``CComplexExact, thm := some ``cComplexExact_proven
+    notes := "Wrong functions rejected: dropping the NaN sign, -0.0 imaginary part, _pydecimal's capitalised message. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315)." },
+  { id := "decimal-c-dec-reduce-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal___reduce___impl"]
+    statement := "d.__reduce__() is (type(d), (str(d),)) with libmpdec's spelling under the current capitals; it equals _pydecimal's str whenever that returns; with capitals 1 the string parses back to d within the C limits."
+    source := "Modules/_decimal/_decimal.c:5951-5966"
+    status := .proven, prop := ``CDecReduceExact, thm := some ``cDecReduceExact_proven
+    notes := "Wrong functions rejected: Decimal for a subclass, always capitals 1, the subclass's __str__ (class S overriding __str__ to '9': S('2').__reduce__() is (S, ('2',))). Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): D('1.5E+3') -> (Decimal, ('1.5E+3',)), under capitals=0 '1e+10'." }
 ]
 
 end PyLean.Decimal
