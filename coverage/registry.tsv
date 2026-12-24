@@ -1314,6 +1314,17 @@ decimal-c-settriple-exact	proven	Modules/_decimal/_decimal.c	_dec_settriple
 decimal-c-create-decimal-str	proven	Modules/_decimal/_decimal.c	_decimal_Context_create_decimal_impl,PyDec_FromObject,PyDecType_FromUnicode,PyDecType_FromCString
 decimal-c-from-float-int-paths	proven	Modules/_decimal/_decimal.c	PyDecType_FromFloat,_decimal_Context_create_decimal_from_float_impl,PyDecType_FromNumberExact,_decimal_Decimal_from_number_impl
 decimal-c-dectuple-nan-digits	proven	Modules/_decimal/_decimal.c	dectuple_as_str
+decimal-c-richcompare-exact	proven	Modules/_decimal/_decimal.c	dec_richcompare,convert_op_cmp,numerator_as_decimal,multiply_by_denominator
+decimal-c-hash-exact	proven	Modules/_decimal/_decimal.c	dec_hash,_dec_hash
+decimal-c-hash-float	open	Modules/_decimal/_decimal.c	dec_hash,_dec_hash
+decimal-c-int-exact	proven	Modules/_decimal/_decimal.c	nm_dec_as_long
+decimal-c-bool-exact	proven	Modules/_decimal/_decimal.c	nm_nonzero
+decimal-c-pow-exact	proven	Modules/_decimal/_decimal.c	nm_mpd_qpow
+decimal-c-strdup-exact	proven	Modules/_decimal/_decimal.c	dec_strdup
+decimal-c-replace-fillchar-exact	proven	Modules/_decimal/_decimal.c	dec_replace_fillchar
+decimal-c-dict-get-item-string-exact	proven	Modules/_decimal/_decimal.c	dict_get_item_string
+decimal-c-pydec-format-exact	proven	Modules/_decimal/_decimal.c	pydec_format
+decimal-c-pydec-format-int-limit	refuted	Modules/_decimal/_decimal.c	pydec_format,_decimal_Decimal___format___impl
 pyio-bytesio-twins-agree	refuted	Modules/_io/bytesio.c	check_closed,_io_BytesIO_close_impl,_io_BytesIO_read_impl,BytesIO.close,BytesIO.read
 pyio-bytesio-twins-same-class	refuted	Modules/_io/bytesio.c	_io_BytesIO_seek_impl,BytesIO.seek
 pyio-bytesio-twins-same-class-in-range	refuted	Modules/_io/bytesio.c	check_exports,_io_BytesIO_getbuffer_impl,bytesiobuf_getbuffer_lock_held,bytesiobuf_getbuffer,BytesIO.getbuffer,_io_BytesIO_write_impl,write_bytes_lock_held,BytesIO.write

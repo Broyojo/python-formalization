@@ -116,17 +116,17 @@ Modules/_decimal/_decimal.c	3217	3262	PyDec_FromObject	PyDec_FromObject(PyObject
 Modules/_decimal/_decimal.c	3280	3287	dec_new_impl	dec_new_impl(PyTypeObject *type, PyObject *value, PyObject *context) /*[clinic end generated code: output=35f48a40c65625ba input=5f8a0892d3fcef80]*/	modelled	decimal-c-dec-new-exact	
 Modules/_decimal/_decimal.c	3303	3307	_decimal_Context_create_decimal_impl	_decimal_Context_create_decimal_impl(PyObject *context, PyObject *num) /*[clinic end generated code: output=85e08ae02f3b34da input=d2c4946cf7804fbe]*/	modelled	decimal-c-create-decimal-str,decimal-c-create-decimal-exact	
 Modules/_decimal/_decimal.c	3319	3344	convert_op	Py_LOCAL_INLINE(int) convert_op(int type_err, PyObject **conv, PyObject *v, PyObject *context)	modelled	decimal-c-convert-op-exact	
-Modules/_decimal/_decimal.c	3410	3468	multiply_by_denominator	multiply_by_denominator(PyObject *v, PyObject *r, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	3471	3484	numerator_as_decimal	numerator_as_decimal(PyObject *r, PyObject *context)	todo		
-Modules/_decimal/_decimal.c	3492	3562	convert_op_cmp	convert_op_cmp(PyObject **vcmp, PyObject **wcmp, PyObject *v, PyObject *w, int op, PyObject *context)	todo		
+Modules/_decimal/_decimal.c	3410	3468	multiply_by_denominator	multiply_by_denominator(PyObject *v, PyObject *r, PyObject *context)	modelled	decimal-c-richcompare-exact	
+Modules/_decimal/_decimal.c	3471	3484	numerator_as_decimal	numerator_as_decimal(PyObject *r, PyObject *context)	modelled	decimal-c-richcompare-exact	
+Modules/_decimal/_decimal.c	3492	3562	convert_op_cmp	convert_op_cmp(PyObject **vcmp, PyObject **wcmp, PyObject *v, PyObject *w, int op, PyObject *context)	modelled	decimal-c-richcompare-exact	
 Modules/_decimal/_decimal.c	3575	3586	unicode_fromascii	unicode_fromascii(const char *s, Py_ssize_t size)	modelled	decimal-c-imag-repr-exact	
 Modules/_decimal/_decimal.c	3591	3608	dec_str	dec_str(PyObject *dec)	modelled	decimal-str-roundtrip-c	
 Modules/_decimal/_decimal.c	3612	3627	dec_repr	dec_repr(PyObject *dec)	modelled	decimal-c-imag-repr-exact	
-Modules/_decimal/_decimal.c	3631	3642	dec_strdup	dec_strdup(const char *src, Py_ssize_t size)	todo		
-Modules/_decimal/_decimal.c	3645	3651	dec_replace_fillchar	dec_replace_fillchar(char *dest)	todo		
-Modules/_decimal/_decimal.c	3656	3677	dotsep_as_utf8	dotsep_as_utf8(const char *s)	todo		
-Modules/_decimal/_decimal.c	3680	3702	dict_get_item_string	dict_get_item_string(PyObject *dict, const char *key, PyObject **valueobj, const char **valuestr)	todo		
-Modules/_decimal/_decimal.c	3710	3744	pydec_format	pydec_format(PyObject *dec, PyObject *context, PyObject *fmt, decimal_state *state)	todo		
+Modules/_decimal/_decimal.c	3631	3642	dec_strdup	dec_strdup(const char *src, Py_ssize_t size)	modelled	decimal-c-strdup-exact	
+Modules/_decimal/_decimal.c	3645	3651	dec_replace_fillchar	dec_replace_fillchar(char *dest)	modelled	decimal-c-replace-fillchar-exact	
+Modules/_decimal/_decimal.c	3656	3677	dotsep_as_utf8	dotsep_as_utf8(const char *s)	todo		locale-dependent: mbstowcs of the locale decimal_point/thousands_sep (with the LC_NUMERIC/LC_CTYPE switch in __format__) and the multibyte error path; the build pod has only ASCII locales (C, C.utf8, en_US.utf8, POSIX), so no non-ASCII separator reaches it and the model cannot be difftested against C
+Modules/_decimal/_decimal.c	3680	3702	dict_get_item_string	dict_get_item_string(PyObject *dict, const char *key, PyObject **valueobj, const char **valuestr)	modelled	decimal-c-dict-get-item-string-exact	
+Modules/_decimal/_decimal.c	3710	3744	pydec_format	pydec_format(PyObject *dec, PyObject *context, PyObject *fmt, decimal_state *state)	modelled	decimal-c-pydec-format-exact	
 Modules/_decimal/_decimal.c	3761	3889	_decimal_Decimal___format___impl	_decimal_Decimal___format___impl(PyObject *dec, PyTypeObject *cls, PyObject *fmtarg, PyObject *override) /*[clinic end generated code: output=6d95f91bbb28b3ed input=2dbfaa0cbe243e9e]*/	modelled	decimal-format-c-accepts-only-py,decimal-format-no-encode-error	
 Modules/_decimal/_decimal.c	3894	3976	dec_as_long	dec_as_long(PyObject *dec, PyObject *context, int round)	modelled	decimal-int-conversions-c	
 Modules/_decimal/_decimal.c	3991	4090	_decimal_Decimal_as_integer_ratio_impl	_decimal_Decimal_as_integer_ratio_impl(PyObject *self, PyTypeObject *cls) /*[clinic end generated code: output=eb49c512701f844b input=136f1dc585ca8d80]*/	modelled	decimal-ratio-correct-c	
@@ -136,10 +136,10 @@ Modules/_decimal/_decimal.c	4174	4209	_decimal_Decimal_to_integral_exact_impl	_d
 Modules/_decimal/_decimal.c	4212	4241	PyDec_AsFloat	PyDec_AsFloat(PyObject *dec)	modelled	decimal-c-complex-exact	
 Modules/_decimal/_decimal.c	4254	4295	_decimal_Decimal___round___impl	_decimal_Decimal___round___impl(PyObject *self, PyTypeObject *cls, PyObject *ndigits) /*[clinic end generated code: output=790c2c6bd57890e6 input=d69e7178a58a66b1]*/	modelled	decimal-int-conversions-c	
 Modules/_decimal/_decimal.c	4306	4398	_decimal_Decimal_as_tuple_impl	_decimal_Decimal_as_tuple_impl(PyObject *self, PyTypeObject *cls) /*[clinic end generated code: output=d68b967becee8ab9 input=bfa86d640224d9f5]*/	modelled	decimal-c-as-tuple-exact	
-Modules/_decimal/_decimal.c	4612	4618	nm_dec_as_long	nm_dec_as_long(PyObject *dec)	todo		
-Modules/_decimal/_decimal.c	4621	4624	nm_nonzero	nm_nonzero(PyObject *v)	todo		
+Modules/_decimal/_decimal.c	4612	4618	nm_dec_as_long	nm_dec_as_long(PyObject *dec)	modelled	decimal-c-int-exact	
+Modules/_decimal/_decimal.c	4621	4624	nm_nonzero	nm_nonzero(PyObject *v)	modelled	decimal-c-bool-exact	
 Modules/_decimal/_decimal.c	4627	4662	nm_mpd_qdivmod	nm_mpd_qdivmod(PyObject *v, PyObject *w)	modelled	decimal-c-divmod-exact	
-Modules/_decimal/_decimal.c	4665	4709	nm_mpd_qpow	nm_mpd_qpow(PyObject *base, PyObject *exp, PyObject *mod)	todo		
+Modules/_decimal/_decimal.c	4665	4709	nm_mpd_qpow	nm_mpd_qpow(PyObject *base, PyObject *exp, PyObject *mod)	modelled	decimal-c-pow-exact	
 Modules/_decimal/_decimal.c	5113	5126	_decimal_Decimal_adjusted_impl	_decimal_Decimal_adjusted_impl(PyObject *self) /*[clinic end generated code: output=21ea2c9f23994c52 input=8ba2029d8d906b18]*/	modelled	decimal-c-adjusted-exact	
 Modules/_decimal/_decimal.c	5138	5142	_decimal_Decimal_canonical_impl	_decimal_Decimal_canonical_impl(PyObject *self) /*[clinic end generated code: output=3cbeb47d91e6da2d input=8a4719d14c52d521]*/	excluded		trivial: return Py_NewRef(self) (_decimal.c:5136-5141), no branch
 Modules/_decimal/_decimal.c	5151	5155	_decimal_Decimal_conjugate_impl	_decimal_Decimal_conjugate_impl(PyObject *self) /*[clinic end generated code: output=9a37bf633f25a291 input=c7179975ef74fd84]*/	excluded		trivial: return Py_NewRef(self) (_decimal.c:5149-5155), no branch
@@ -152,16 +152,16 @@ Modules/_decimal/_decimal.c	5339	5360	_decimal_Decimal_to_eng_string_impl	_decim
 Modules/_decimal/_decimal.c	5433	5461	_decimal_Decimal_copy_sign_impl	_decimal_Decimal_copy_sign_impl(PyObject *self, PyTypeObject *cls, PyObject *other, PyObject *context) /*[clinic end generated code: output=e4c8f884f4d75801 input=51ed9e4691e2249e]*/	modelled	decimal-c-copy-methods-exact	
 Modules/_decimal/_decimal.c	5475	5491	_decimal_Decimal_same_quantum_impl	_decimal_Decimal_same_quantum_impl(PyObject *self, PyTypeObject *cls, PyObject *other, PyObject *context) /*[clinic end generated code: output=7c757edb0c263721 input=8339415fa359e7df]*/	modelled	decimal-c-same-quantum-exact	
 Modules/_decimal/_decimal.c	5624	5666	_decimal_Decimal_quantize_impl	_decimal_Decimal_quantize_impl(PyObject *self, PyTypeObject *cls, PyObject *w, PyObject *rounding, PyObject *context) /*[clinic end generated code: output=fc51edf458559913 input=7838b0a5f684adb8]*/	modelled	decimal-c-quantize-exact	
-Modules/_decimal/_decimal.c	5670	5726	dec_richcompare	dec_richcompare(PyObject *v, PyObject *w, int op)	todo		
+Modules/_decimal/_decimal.c	5670	5726	dec_richcompare	dec_richcompare(PyObject *v, PyObject *w, int op)	modelled	decimal-c-richcompare-exact	
 Modules/_decimal/_decimal.c	5737	5745	_decimal_Decimal___ceil___impl	_decimal_Decimal___ceil___impl(PyObject *self, PyTypeObject *cls) /*[clinic end generated code: output=d986ebf9aadbf9fe input=a8e0b87897706816]*/	modelled	decimal-int-conversions-c	
 Modules/_decimal/_decimal.c	5754	5772	_decimal_Decimal___complex___impl	_decimal_Decimal___complex___impl(PyObject *self) /*[clinic end generated code: output=c9b5b4a9fdebc912 input=6b11c6f20af7061a]*/	modelled	decimal-c-complex-exact	
 Modules/_decimal/_decimal.c	5780	5784	_decimal_Decimal___copy___impl	_decimal_Decimal___copy___impl(PyObject *self) /*[clinic end generated code: output=8eb3656c0250762b input=3dfd30a3e1493c01]*/	excluded		trivial: return Py_NewRef(self) (_decimal.c:5778-5784), no branch
 Modules/_decimal/_decimal.c	5795	5799	_decimal_Decimal___deepcopy__	_decimal_Decimal___deepcopy__(PyObject *self, PyObject *memo) /*[clinic end generated code: output=988fb34e0136b376 input=f95598c6f43233aa]*/	excluded		trivial: return Py_NewRef(self) (_decimal.c:5793-5799), memo ignored, no branch
 Modules/_decimal/_decimal.c	5808	5816	_decimal_Decimal___floor___impl	_decimal_Decimal___floor___impl(PyObject *self, PyTypeObject *cls) /*[clinic end generated code: output=e239a2f7f6514c12 input=dcc37aeceb0efb8d]*/	modelled	decimal-int-conversions-c	
 Modules/_decimal/_decimal.c	5820	5932	_dec_hash	_dec_hash(PyDecObject *v)	modelled	decimal-hash-consistent-c	
-Modules/_decimal/_decimal.c	5935	5943	dec_hash	dec_hash(PyObject *op)	todo		
+Modules/_decimal/_decimal.c	5935	5943	dec_hash	dec_hash(PyObject *op)	modelled	decimal-c-hash-exact	
 Modules/_decimal/_decimal.c	5952	5966	_decimal_Decimal___reduce___impl	_decimal_Decimal___reduce___impl(PyObject *self) /*[clinic end generated code: output=84fa6648a496a8d2 input=0345ea951d9b986f]*/	modelled	decimal-c-dec-reduce-exact	
-Modules/_decimal/_decimal.c	5977	5985	_decimal_Decimal___sizeof___impl	_decimal_Decimal___sizeof___impl(PyObject *v) /*[clinic end generated code: output=f16de05097c62b79 input=a557db538cfddbb7]*/	todo		changed-in-3.15: clinic conversion; still todo: result is _PyObject_SIZE(type) plus alloc*sizeof(mpd_uint_t) when the data is dynamic; needs the platform sizes as parameters and libmpdec allocation (alloc words after resize) modelled
+Modules/_decimal/_decimal.c	5977	5985	_decimal_Decimal___sizeof___impl	_decimal_Decimal___sizeof___impl(PyObject *v) /*[clinic end generated code: output=f16de05097c62b79 input=a557db538cfddbb7]*/	todo		still todo: result is _PyObject_SIZE(type) plus alloc*sizeof(mpd_uint_t) when the data is dynamic (D(5) is 104, a 100-digit value 152 on the pod); needs platform sizes as parameters and libmpdec allocation policy (MPD_MINALLOC, words after resize) modelled per constructor
 Modules/_decimal/_decimal.c	5994	6002	_decimal_Decimal___trunc___impl	_decimal_Decimal___trunc___impl(PyObject *self, PyTypeObject *cls) /*[clinic end generated code: output=7b3decc4b636ce32 input=9b3a3a85f63b0515]*/	modelled	decimal-int-conversions-c	
 Modules/_decimal/_decimal.c	6006	6009	dec_real	dec_real(PyObject *self, void *Py_UNUSED(closure))	excluded		trivial: returns Py_NewRef(self), no branch
 Modules/_decimal/_decimal.c	6012	6024	dec_imag	dec_imag(PyObject *self, void *Py_UNUSED(closure))	modelled	decimal-c-imag-repr-exact	

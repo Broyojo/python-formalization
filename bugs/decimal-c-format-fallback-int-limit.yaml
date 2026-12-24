@@ -1,0 +1,84 @@
+id: decimal-c-format-fallback-int-limit
+title: "_decimal's Decimal.__format__ raises the int/str-conversion-limit ValueError for '_' and 'z' specs on Decimals with more than 4300 digits"
+priority: P4
+kind: wrong-exception
+module: decimal
+files: [Modules/_decimal/_decimal.c]
+functions: ["pydec_format", "_decimal_Decimal___format___impl"]
+summary: |
+  When the bundled libmpdec (2.5.1) cannot parse a format spec, _decimal's __format__ falls back
+  to pydec_format, which rebuilds the value as _pydecimal.Decimal(str(dec)). _pydecimal's string
+  constructor runs int() on the digit string, so for a coefficient longer than 4300 digits the
+  int/str conversion limit raises before any formatting happens. pydec_format replaces only the
+  ValueError of the __format__ call with "invalid format string"; this one escapes unchanged.
+  The C Decimal itself has no such limit, and specs libmpdec parses format the same value fine:
+    format(Decimal(10**4300), 'f')   -> '1000...0'            (4301 digits)
+    format(Decimal(10**4300), ',')   -> '10,000,...,000'
+    format(Decimal(10**4300), '_')   -> ValueError: Exceeds the limit (4300 digits) for integer
+                                        string conversion: value has 4301 digits; use
+                                        sys.set_int_max_str_digits() to increase the limit
+    format(Decimal(10**4300), 'z')   -> the same ValueError
+  The '_' separator, the 'z' option and the fraction-part separators of 3.14 all go through
+  the fallback with the bundled libmpdec, so they raise on such values while ',' does not.
+  The message talks about integer string conversion and sys.set_int_max_str_digits(), neither of
+  which the caller used. Raising the limit makes it work, so it is the limit and not the size.
+likelihood: |
+  Low. It needs a Decimal coefficient past 4300 digits (a high-precision context or an exact
+  conversion of a big int) formatted with '_', 'z' or a fraction separator.
+maybe_intended: |
+  Probably not intended, but low priority. The _pydecimal half of the int/str limit was declined
+  (python/cpython#96589: "_pydecimal is not used by CPython users"); here the C implementation,
+  which CPython users do use, reaches it through its own fallback. The comment in pydec_format
+  ("Do not confuse users with the _pydecimal exception", _decimal.c:3737-3738) shows the intent to
+  keep _pydecimal's errors out of _decimal's interface, and this error leaks past it.
+reproducer: |
+  # Run with PYTHONPATH=~/pf/tmp/dec315 (the C _decimal of 3.15.2).
+  import _decimal as decimal, sys
+  sys.set_int_max_str_digits(4300)
+  d = decimal.Decimal(10 ** 4300)
+  ok_f = format(d, 'f') == '1' + '0' * 4300
+  ok_comma = format(d, ',').replace(',', '') == '1' + '0' * 4300
+  out = {}
+  for spec in ['_', 'z']:
+      try:
+          out[spec] = format(d, spec)[:10]
+      except ValueError as e:
+          out[spec] = str(e)
+  print('f:', ok_f, ' ,:', ok_comma, ' _:', out['_'][:60], ' z:', out['z'][:60])
+  if ok_f and ok_comma and all(v.startswith('Exceeds the limit (4300 digits)') for v in out.values()):
+      print('REPRODUCED decimal-c-format-fallback-int-limit')
+expected: |
+  '_' grouping and 'z' work for every value _decimal holds, as 'f' and ',' do (for example
+  format(Decimal(10**4300), '_') == '10_000_..._000'); failing that, the documented
+  "invalid format string" or a message that does not mention int conversion.
+promised_by: |
+  The comment at Modules/_decimal/_decimal.c:3737-3738; the int/str limit documentation
+  (Doc/library/stdtypes.rst, "Integer string conversion length limitation"), which lists int and
+  str conversions only; the format mini-language, which documents '_' and 'z' for Decimal.
+cause: |
+  Modules/_decimal/_decimal.c:3802-3808: mpd_parse_fmt_str (bundled libmpdec 2.5.1, io.c:866-871
+  knows only ',') rejects '_' and 'z', so pydec_format runs. pydec_format (:3710-3744) calls
+  dec_str (:3723) and then PyObject_CallOneArg(state->PyDecimal, u) (:3728), which is
+  _pydecimal.Decimal.__new__: `self._int = str(int(intpart+fracpart))` (Lib/_pydecimal.py:596)
+  raises at 4301 digits. pydec_format returns at :3731 with that error; only the error of
+  __format__ (:3734) is replaced (:3737-3741). The same code is on main (_decimal.c:3762).
+possible_fix: |
+  Build the _pydecimal value from the tuple instead of the string (state->PyDecimal called with
+  dec.as_tuple() does not go through int()), or replace any ValueError of the constructor call as
+  well; better, the libmpdec 4.x parser handles these specs natively.
+tested:
+  python3 3.15.2 (PYTHONPATH=~/pf/tmp/dec315, C _decimal, bundled libmpdec 2.5.1): REPRODUCED
+  main (vendor/cpython-main/python.exe): not run, that build has no _decimal (ModuleNotFoundError);
+    pydec_format's body is identical on main (diffed against vendor/cpython-main).
+duplicates:
+  issues: []
+  related:
+    - {number: 162375, state: open, relation: another effect of the same _pydecimal fallback (no width limit); different symptom}
+    - {number: 96589, state: closed, relation: the int/str limit in _pydecimal itself, declined as _pydecimal-only}
+    - {number: 89871, state: closed, relation: PEP 515 '_' grouping for Decimal, which the fallback provides}
+  queries: ["decimal format int max str digits", "decimal format fallback pydecimal limit",
+            "Decimal Exceeds the limit format", "decimal underscore separator format large", "pydec_format"]
+  bugforge: "no decimal format entries in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.Decimal.PydecFormatOnlyInvalidSpec
+  theorem: PyLean.Decimal.pydecFormatOnlyInvalidSpec_refuted

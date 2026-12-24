@@ -50,6 +50,8 @@ import PyLean.Decimal.PowProps
 import PyLean.Decimal.PowModProps
 import PyLean.Decimal.PowerExactBody
 import PyLean.Decimal.PowExact
+import PyLean.Decimal.CRichProps
+import PyLean.Decimal.CFmtHelpers
 
 /-!
 `Lib/_pydecimal.py` vs `Modules/_decimal/` (libmpdec), CPython 3.15.2.
@@ -1547,7 +1549,74 @@ def entries : List Entry := [
     statement := "dectuple_as_str of (s, digits, 'n') is +NaN/-NaN and the digits (no '0' for none), of 'N' sNaN likewise; an exponent int outside ssize_t is OverflowError('Python int too large to convert to C ssize_t'); at any position after valid digits a non-int digit or an int outside 0..9 is ValueError('coefficient must be a tuple of digits'), an int outside a C long OverflowError('Python int too large to convert to C long')."
     source := "Modules/_decimal/_decimal.c:2779-2925"
     status := .proven, prop := ``CDectupleNanDigits, thm := some ``cDectupleNanDigits_proven
-    notes := "With decimal-c-dectuple-exact (length, sign, exponent text, valid numbers and infinities) every branch of the body is stated. Wrong functions rejected: 'n' as sNaN, '0' for an empty NaN payload, digit -1 or 10 accepted anywhere, a float digit accepted, an out-of-long digit as ValueError. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): (0,(1,2),'n') -> NaN12, (1,(1,2),'N') -> -sNaN12, (0,(),'n') -> NaN; (0,(-1,),0), (0,(1.0,),0), (0,('1',),0) ValueError; (0,(2**63,),0) C long OverflowError; (0,(1,),2**63) ssize_t OverflowError. Difftested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315), DECIMAL_DIFF_ONLY=cnew and ctxobj and the default mix, seeds 241, 242 x 17000 at 100%." }
+    notes := "With decimal-c-dectuple-exact (length, sign, exponent text, valid numbers and infinities) every branch of the body is stated. Wrong functions rejected: 'n' as sNaN, '0' for an empty NaN payload, digit -1 or 10 accepted anywhere, a float digit accepted, an out-of-long digit as ValueError. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): (0,(1,2),'n') -> NaN12, (1,(1,2),'N') -> -sNaN12, (0,(),'n') -> NaN; (0,(-1,),0), (0,(1.0,),0), (0,('1',),0) ValueError; (0,(2**63,),0) C long OverflowError; (0,(1,),2**63) ssize_t OverflowError. Difftested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315), DECIMAL_DIFF_ONLY=cnew and ctxobj and the default mix, seeds 241, 242 x 17000 at 100%." },
+  { id := "decimal-c-richcompare-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["dec_richcompare", "convert_op_cmp", "numerator_as_decimal", "multiply_by_denominator"]
+    statement := "For every context, Decimal v and operator: two non-NaN Decimals compare by exact numeric order with nothing written (the _pydecimal answer for == and <); a quiet NaN under ==/!= gives op == != with nothing written; a NaN under an ordering or any sNaN merges InvalidOperation (raised if trapped, else op == !=); an int n compares as Decimal(n); a float compares exactly as Decimal.from_float(f), setting FloatOperation, which raises only under an ordering when trapped; a complex under ==/!= is its real part when imag == 0.0 and NotImplemented otherwise, under an ordering it is any other object; isinstance(w, Rational) raising propagates, False gives NotImplemented; a Rational n/d with finite v compares v*d (sign of d folded in) with n, a product past MPD_MAX_PREC digits raises ValueError('exact conversion for comparison failed'), errors reading numerator or denominator propagate, and for a special v the denominator is never read."
+    source := "Modules/_decimal/_decimal.c:3410-3484, 3492-3562, 5670-5726; Modules/_decimal/libmpdec/mpdecimal.c:2230-2276, 2331-2341"
+    status := .proven, prop := ``CRichCompareExact, thm := some ``cRichCompareExact_proven
+    notes := "Model CRich.lean (cConvertOpCmp, cmpRatTail, cMultiplyByDenominator, cNumeratorAsDecimal, richFinish; mpd_qcmp as mpdQcmp over _mpd_cmp's tests = cmpVal). Wrong functions rejected on 3.15.2 C _decimal: raising InvalidOperation for a quiet NaN under == (D('nan')==D(1) is False, no flag); raising FloatOperation under == when trapped (D(1)==1.0 is True and sets the flag; < raises); treating complex(1,-0.0) as NotImplemented (it is True) or complex(1,nan) as equal (NotImplemented); comparing a Rational through float (D(0.1)==Fraction(1,10) is False, D('0.1')==Fraction(1,10) True); reading the denominator for an infinity (a raising denominator gives False for inf/nan, propagates for finite). C vs Py: _pydecimal raises the int/str-limit ValueError for a Fraction comparison past 4300 digits, C does not; _pydecimal duck-types Complex (numbers.Complex with .imag), C uses PyComplex_Check. Difftest: decimal_diff.py cr/rich, 100% on seeds 244-246." },
+  { id := "decimal-c-hash-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["dec_hash", "_dec_hash"]
+    statement := "For every cached hash state reachable from -1, dec_hash returns _dec_hash's answer and caches it (a signaling NaN raises TypeError('Cannot hash a signaling NaN value') on every call, leaving -1); a finite Decimal hashes as the Fraction of the same value, Decimal(n) as int n, an infinity as the float infinity of its sign, a quiet NaN by identity, and no successful answer is -1."
+    source := "Modules/_decimal/_decimal.c:5820-5943; Python/pyhash.c:143-146"
+    status := .proven, prop := ``CDecHashExact, thm := some ``cDecHashExact_proven
+    notes := "Model cDecHash/cDecHashVal (CRich.lean) over cHash (HashConsistentC). Wrong functions rejected on 3.15.2 C _decimal: returning -1 for Decimal(-1) (it is -2); caching the sNaN error (both calls raise TypeError with no period); one hash for all NaNs (two live NaNs hash by identity, hash(a) == object.__hash__(a)); hashing 0.5 differently from Fraction(1,2) and 0.5 (all 1152921504606846976). Difftest cr/hash calls dec_hash twice and compares with hash(Fraction)." },
+  { id := "decimal-c-hash-float", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["dec_hash", "_dec_hash"]
+    statement := "For every finite float f, hash(Decimal.from_float(f)) == hash(f)."
+    source := "Built-in Types, Hashing of numeric types; Modules/_decimal/_decimal.c:5820-5932; Python/pyhash.c:84-141"
+    status := .open, prop := ``CDecHashFloat
+    notes := "Missing: _dec_hash's modular arithmetic joined to _Py_HashDouble's mantissa loop for every binary64 value. The infinity case is proven in decimal-c-hash-exact. Difftest cr/hashf agrees 100% on seeds 244-246." },
+  { id := "decimal-c-int-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["nm_dec_as_long"]
+    statement := "For every context and Decimal, int(d) truncates a finite value toward zero with no digit limit (equal to _pydecimal's int() whenever that converts at most 4300 digits), a NaN raises ValueError('cannot convert NaN to integer') and an infinity OverflowError('cannot convert Infinity to integer')."
+    source := "Modules/_decimal/_decimal.c:4612-4618, 4532-4609"
+    status := .proven, prop := ``CNmDecAsLongExact, thm := some ``cNmDecAsLongExact_proven
+    notes := "nm_dec_as_long is dec_as_long(dec, context, MPD_ROUND_DOWN), cToInt .down (CMethods). Wrong functions rejected on 3.15.2 C _decimal: rounding half-even (int(D('3.5')) is 3) or floor (int(D('-1.9')) is -1); _pydecimal's capitalised messages (C: 'cannot convert NaN to integer', 'cannot convert Infinity to integer'); applying the 4300-digit limit (C has none)." },
+  { id := "decimal-c-bool-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["nm_nonzero"]
+    statement := "For every Decimal, bool(d) is False exactly for a finite value with a zero coefficient (any sign and exponent) and equals _pydecimal's __bool__; NaNs and infinities are true."
+    source := "Modules/_decimal/_decimal.c:4621-4624; Modules/_decimal/libmpdec/mpdecimal.c:342-346"
+    status := .proven, prop := ``CNmNonzeroExact, thm := some ``cNmNonzeroExact_proven
+    notes := "mpd_iszero is !special && coefficient zero. Wrong functions rejected on 3.15.2 C _decimal: NaN false (bool(D('nan')) is True); negative zero true (bool(D('-0')) False); zero with a positive exponent true (bool(D('0E+5')) False); -inf false (True)." },
+  { id := "decimal-c-pow-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["nm_mpd_qpow"]
+    statement := "For every mpd_qpow and mpd_qpowmod, context and operands: NotImplemented with nothing written when the base, then the exponent, then a modulus other than None is not a Decimal or int; otherwise one mpd_qpow (no modulus) or mpd_qpowmod (converted modulus) under the current context, its status merged and the first trapped signal raised."
+    source := "Modules/_decimal/_decimal.c:4665-4709"
+    status := .proven, prop := ``CNmPowExact, thm := some ``cNmPowExact_proven
+    notes := "libmpdec operations are parameters; the difftest instance is _pydecimal's power and _power_modulo (traps off). Wrong functions rejected on 3.15.2 C _decimal: TypeError instead of NotImplemented for a str modulus (D(2).__pow__(10,'x') is NotImplemented); ignoring the modulus (pow(D(2),10,1000) is 24); converting a non-integral exponent with a modulus (pow(D(2),D('0.5'),7) raises InvalidOperation from qpowmod)." },
+  { id := "decimal-c-strdup-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["dec_strdup"]
+    statement := "For every byte string src, dec_strdup returns all its bytes, embedded NULs included, followed by a NUL; after the NUL-fill branch sets byte 0 to '_', the C string libmpdec reads is '_' plus the spec up to its next NUL, as cFormat models it."
+    source := "Modules/_decimal/_decimal.c:3631-3642, 3791-3800"
+    status := .proven, prop := ``DecStrdupExact, thm := some ``decStrdupExact_proven
+    notes := "Wrong functions rejected on 3.15.2 C _decimal: stopping the copy at the first NUL (then the '_' substitution reads nothing past byte 0, but format(D('1.5'), '\\0<5') is '1.5\\x00\\x00'); keeping the text after a second NUL (format(D('1234.5'), '\\0<10\\0xyz') formats with '<10'); no terminator (libmpdec would read past the buffer). Difftest cr/nulfill." },
+  { id := "decimal-c-replace-fillchar-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["dec_replace_fillchar"]
+    statement := "For every formatted output whose characters are non-NUL code points written as UTF-8 with the 0xff placeholder fill, dec_replace_fillchar turns exactly the fill bytes into NUL, giving the output written with a NUL fill, and keeps the terminator."
+    source := "Modules/_decimal/_decimal.c:3645-3651, 3871-3873"
+    status := .proven, prop := ``DecReplaceFillcharExact, thm := some ``decReplaceFillcharExact_proven
+    notes := "Wrong functions rejected on 3.15.2 C _decimal: stopping at the first fill byte (format(D('-1.5'), '\\0^9') has fills on both sides); replacing only leading fills; touching UTF-8 bytes of a multibyte separator (the override decimal_point 'é' and thousands_sep U+00A0 survive). Difftest cr/nulfill compares the UTF-8 output bytewise." },
+  { id := "decimal-c-dict-get-item-string-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["dict_get_item_string"]
+    statement := "For every override dict lookup and key: an absent key leaves the field, a lookup error propagates, a non-str value raises TypeError('bad argument type for built-in operation'), a str with a lone surrogate raises UnicodeEncodeError, and any other str gives the UTF-8 of its code points before the first NUL."
+    source := "Modules/_decimal/_decimal.c:3680-3702"
+    status := .proven, prop := ``DictGetItemStringExact, thm := some ``dictGetItemStringExact_proven
+    notes := "Wrong functions rejected on 3.15.2 C _decimal: keeping text after a NUL (thousands_sep 'a\\0b' formats 1234.5 as '1a234.5'); str() of a non-str (int value raises TypeError 'bad argument type for built-in operation'); an empty dict as an error (D('1234.5').__format__('n', {}) is '1234.5'); encoding a surrogate with surrogatepass (raises UnicodeEncodeError). Difftest cr/nulfill passes override dicts." },
+  { id := "decimal-c-pydec-format-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["pydec_format"]
+    statement := "For every import outcome, locale, context, value and spec: an import error propagates and nothing is cached; otherwise the class is cached, and for every value whose str() _pydecimal reads back the result is _pydecimal's formatting of that value with the context's capitals and rounding, each ValueError replaced by ValueError('invalid format string'); an error constructing the _pydecimal value propagates unchanged."
+    source := "Modules/_decimal/_decimal.c:3710-3744, 3802-3808"
+    status := .proven, prop := ``CPydecFormatExact, thm := some ``cPydecFormatExact_proven
+    notes := "Wrong functions rejected on 3.15.2 C _decimal: passing _pydecimal's own message (format(D(1),'x') says 'invalid format string'); ignoring the context's capitals (Context(capitals=0): format(D('1E+10'),'z') is '1e+10'); replacing the constructor's ValueError too (format(D(10**4300),'_') leaks the int-limit message, see decimal-c-pydec-format-int-limit). Difftest cr/pyfmt runs only specs the bundled libmpdec 2.5.1 rejects." },
+  { id := "decimal-c-pydec-format-int-limit", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["pydec_format", "_decimal_Decimal___format___impl"]
+    statement := "Every ValueError pydec_format raises is ValueError('invalid format string'), for every value within the C limits (the comment at _decimal.c:3737-3738)."
+    source := "Modules/_decimal/_decimal.c:3723-3741; Lib/_pydecimal.py:596"
+    status := .refuted, prop := ``PydecFormatOnlyInvalidSpec, thm := some ``pydecFormatOnlyInvalidSpec_refuted
+    bug := some "decimal-c-format-fallback-int-limit"
+    notes := "Counterexample format(Decimal(10**4300), '_'): the fallback's _pydecimal.Decimal(str(d)) raises the int/str-limit ValueError. Bug decimal-c-format-fallback-int-limit." }
 ]
 
 end PyLean.Decimal

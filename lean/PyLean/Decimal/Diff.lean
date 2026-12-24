@@ -18,6 +18,8 @@ import PyLean.Decimal.ExpLog
 import PyLean.Decimal.Power
 import PyLean.Decimal.CMethods
 import PyLean.Decimal.CNew
+import PyLean.Decimal.CRich
+import PyLean.Decimal.CFmtHelpers
 
 /-! Differential-testing handler for `decimal` cases (`"mod": "decimal"`).
 
@@ -449,6 +451,175 @@ def runCNew (j : Json) : Except String Json := do
       flags cur])]
   | m => throw s!"unknown cnew method {m}"
 
+/-! ## `"cr"` cases: CRich.lean and CFmtHelpers.lean -/
+
+def boomExc : PyExc := .named "RuntimeError" "boom"
+
+def crAttrOf (j : Json) : Except String (Py CVal) := do
+  let b ← j.getArr?
+  match ← (b[0]!).getStr? with
+  | "int" => return .ok (.int (intOfHex (← (b[1]!).getStr?)))
+  | "float" => return .ok (.float (.ofBits (natOfStr (← (b[1]!).getStr?))))
+  | _ => return .error boomExc
+
+/-- The view of an object that is not a Rational (`isinstance` answers False; the attributes are
+never read). -/
+def notRational : RatView := { isRational := .ok false, numerator := .error boomExc, denominator := .error boomExc }
+
+def ccmpArgOf (j : Json) : Except String CCmpArg := do
+  let a ← j.getArr?
+  match ← (a[0]!).getStr? with
+  | "dec" => return .dec (← decDec a[1]!)
+  | "int" => return .int (intOfHex (← (a[1]!).getStr?))
+  | "float" => return .float (.ofBits (natOfStr (← (a[1]!).getStr?)))
+  | "complex" =>
+    return .complex (.ofBits (natOfStr (← (a[1]!).getStr?))) (.ofBits (natOfStr (← (a[2]!).getStr?))) notRational
+  | "frac" =>
+    return .other { isRational := .ok true, numerator := .ok (.int (intOfHex (← (a[1]!).getStr?)))
+                    denominator := .ok (.int (intOfHex (← (a[2]!).getStr?))) }
+  | "rv" =>
+    let isr : Py Bool := match ← (a[1]!).getStr? with
+      | "t" => .ok true
+      | "f" => .ok false
+      | _ => .error boomExc
+    return .other { isRational := isr, numerator := ← crAttrOf a[2]!, denominator := ← crAttrOf a[3]! }
+  | _ => return .other notRational
+
+def ctxOfC (c : CContext) : Ctx :=
+  { prec := c.prec.toNat, rounding := c.round, emin := c.emin, emax := c.emax,
+    capitals := c.capitals != 0, clamp := c.clamp != 0, traps := [] }
+
+/-- The status word of a libmpdec operation that raised these conditions: `InvalidOperation` is the
+single bit `MPD_Invalid_operation` (not the whole `MPD_IEEE_Invalid_operation` group, which holds
+`MPD_Malloc_error`). -/
+def flagBitsOf (fl : List Signal) : Status :=
+  fl.foldl (fun st s => orBits st (if s = .invalidOperation then [.invalidOperation] else s.flagBits)) []
+
+/-- `_pydecimal`'s `**` (`powD`, traps off) as the `mpd_qpow` parameter. -/
+def pwPy : MpdOp2 := fun c a b =>
+  match ((powD (ctxOfC c) a b).run []).run log10Init with
+  | .ok (r, fl) _ => (r, flagBitsOf fl)
+  | .error _ _ => (a, [])
+
+/-- `_pydecimal`'s `_power_modulo` (traps off) as the `mpd_qpowmod` parameter. -/
+def pmPy : MpdOp3 := fun c a b m =>
+  match (powerModuloD (ctxOfC c) a b m).run [] with
+  | .ok (r, fl) => (r, flagBitsOf fl)
+  | .error _ => (a, [])
+
+def dictValOf (j : Json) : Except String DictVal := do
+  match j with
+  | .str s => return .str (s.toList.map Char.toNat)
+  | .arr #[.str "sur"] => return .str [0xD800]
+  | _ => return .other
+
+/-- The byte list of a C string as a code point list where every byte is ASCII or the output is
+compared bytewise. -/
+def runCR (j : Json) : Except String Json := do
+  let (_, cur) ← templateOf (← field j "cur")
+  let flags (c : CContext) : Json := sortStrs ((signalsAsList c.status).map Signal.name)
+  let crOut {α : Type} (enc : α → Json) (r : CR α) : Json :=
+    match r.2 with
+    | .ok v => Json.mkObj [("ok", Json.arr #[enc v, flags r.1])]
+    | .error e => encPy (fun (_ : Unit) => Json.null) (.error e)
+  let sentinel : Int := 2 ^ 64 + 7
+  let encH (r : Py Int) : Json := match r with
+    | .ok h => if h = sentinel then toJson "id" else toJson h
+    | .error e => Json.arr #[toJson e.className, toJson e.message]
+  let caps := cur.capitals != 0
+  let cLocale : Lconv := ⟨[], [], [46]⟩
+  match ← getStr j "m" with
+  | "rich" =>
+    let a ← decDec (← field j "a")
+    let b ← ccmpArgOf (← field j "b")
+    let op : COp := match ← getStr j "op" with
+      | "eq" => .eq | "ne" => .ne | "lt" => .lt | "le" => .le | "gt" => .gt | _ => .ge
+    return crOut (fun (o : Option Bool) => match o with | some v => toJson v | none => Json.null)
+      (cDecRichcompare cur a op b)
+  | "hash" =>
+    let a ← decDec (← field j "a")
+    let (c1, r1) := cDecHash sentinel (-1) a
+    let (_, r2) := cDecHash sentinel c1 a
+    let fr : Json := match a with
+      | .fin neg co e =>
+        if e.natAbs < 10000 then toJson (PyLean.Fractions.hash (PyLean.Fractions.ofDecimal neg co e)) else Json.null
+      | _ => Json.null
+    return Json.mkObj [("ok", Json.arr #[encH r1, encH r2, fr])]
+  | "hashf" =>
+    let f : PyLean.Binary64.F64 := .ofBits (natOfStr (← getStr j "bits"))
+    let hd : Json := match (cFromFloatExact dfltCtx (.float f)).2 with
+      | .ok d => encH (cDecHashVal sentinel d)
+      | .error _ => Json.null
+    let hf : Json := match PyLean.Binary64.float_hash f with
+      | some h => toJson h
+      | none => toJson "id"
+    return Json.mkObj [("ok", Json.arr #[hd, hf])]
+  | "int" => return encPy hexInt (cNmDecAsLong cur (← decDec (← field j "a")))
+  | "bool" => return Json.mkObj [("ok", toJson (cNmNonzero (← decDec (← field j "a"))))]
+  | "pow" =>
+    let a ← decDec (← field j "a")
+    let b ← argOf (← field j "b")
+    let md : Option Arg ← match ← field j "md" with
+      | .null => pure none
+      | .arr #[.str "float"] => pure (some (.other none))
+      | x => do pure (some (← argOf x))
+    return crOut (fun (o : Option Dec) => match o with | some d => encDec d | none => Json.null)
+      (cNmPow pwPy pmPy cur (.dec a) b md)
+  | "pyfmt" =>
+    let a ← decDec (← field j "a")
+    let spec ← getCps j "spec"
+    if (mpdParseFmt .bundled251 (spec.takeWhile (· ≠ 0))).isSome then throw "pyfmt spec accepted by libmpdec"
+    return encPy toJson (cPydecFormat true (.ok ()) 127 cLocale cur a spec).2
+  | "nulfill" =>
+    let a ← decDec (← field j "a")
+    let spec ← getCps j "spec"
+    let tail := spec.drop 1
+    if (mpdParseFmt .bundled251 (cp '_' :: tail.takeWhile (· ≠ 0))).isNone then throw "nulfill spec refused"
+    -- the override dict: dict_get_item_string for each key in the order of _decimal.c:3825-3827
+    let ovj ← field j "ov"
+    let lc : Py Lconv ← match ovj with
+      | .null => pure (.ok cLocale)
+      | o => do
+        let kvs ← o.getObj?
+        let lookup : String → Py (Option DictVal) := fun k => match kvs.get? k with
+          | some v => match dictValOf v with
+            | .ok dv => .ok (some dv)
+            | .error _ => .ok none
+          | none => .ok none
+        pure (do
+          let dot ← dictGetItemString lookup "decimal_point"
+          let sep ← dictGetItemString lookup "thousands_sep"
+          let grp ← dictGetItemString lookup "grouping"
+          -- C locale defaults for absent keys; a grouping C string repeats its last group
+          let g : List Int := match grp with
+            | some l => if l = [] then [] else l.map (fun (x : Nat) => (x : Int)) ++ [0]
+            | none => []
+          let dotB := dot.getD [46]
+          let sepB := sep.getD []
+          -- the test override values are UTF-8 of code points below 0x10000: read them back
+          let dec2 : List Nat → List Nat := fun bs =>
+            let rec go : List Nat → List Nat
+              | b1 :: b2 :: b3 :: r =>
+                if b1 ≥ 0xE0 then ((b1 - 0xE0) * 4096 + (b2 - 0x80) * 64 + (b3 - 0x80)) :: go r
+                else if b1 ≥ 0xC0 then ((b1 - 0xC0) * 64 + (b2 - 0x80)) :: go (b3 :: r)
+                else b1 :: go (b2 :: b3 :: r)
+              | [b1, b2] => if b1 ≥ 0xC0 then [(b1 - 0xC0) * 64 + (b2 - 0x80)] else [b1, b2]
+              | [b] => [b]
+              | [] => []
+            go bs
+          if dotB.length = 0 ∨ dotB.length > 4 ∨ sepB.length > 4 then
+            throw (.valueError "invalid override dict")
+          return ⟨dec2 sepB, g, dec2 dotB⟩)
+    let r : Py (List Nat) := do
+      let lc ← lc
+      -- libmpdec formats the spec with the 0xff placeholder fill; _pydecimal's formatter with fill
+      -- U+0001 (which no number contains) stands in for it
+      let out ← pyFormatOut 127 a (1 :: tail) caps cur.round lc
+      let segs : List (Option Nat) := out.map (fun c => if c = 1 then none else some c)
+      return (decReplaceFillchar (renderFill 0xff segs ++ [0])).dropLast
+    return encPy toJson r
+  | m => throw s!"unknown cr method {m}"
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "create" =>
@@ -779,6 +950,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "plumb" => runPlumb j
   | "c315" => runC315 j
   | "cnew" => runCNew j
+  | "cr" => runCR j
   | "misc" => runMisc (← getStr j "m") j ((getDec j "a").toOption.getD (.inf false))
   | "compare_total" => return Json.mkObj [("ok", toJson (compareTotal (← getDec j "a") (← getDec j "b")))]
   | "copy_sign" => return Json.mkObj [("ok", encDec (copySign (← getDec j "a") (← getDec j "b")))]

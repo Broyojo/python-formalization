@@ -1575,6 +1575,250 @@ def run_c315(case):
     raise SystemExit("unknown c315 " + m)
 
 
+# ---------------------------------------------------------------- 3.15.2 _decimal slots (CRich.lean, CFmtHelpers.lean)
+
+CR_OPS = ["eq", "ne", "lt", "le", "gt", "ge"]
+CR_FLOATS = [0.0, -0.0, 1.0, -1.0, 0.5, 2.5, 0.1, 1e300, 5e-324, 2.0 ** 63, float("inf"), float("-inf"),
+             float("nan"), -float("nan")]
+
+
+def cr_tmpl(rng):
+    t = gen_tmpl(rng)
+    r = rng.random()
+    if r < 0.3:
+        t["traps"] = sorted(set(t["traps"]) | {"FloatOperation"})
+    elif r < 0.5:
+        t["traps"] = [x for x in t["traps"] if x != "InvalidOperation"]
+    return t
+
+
+def cr_float(rng):
+    return fbits(rng.choice(CR_FLOATS)) if rng.random() < 0.6 else gen_float(rng)
+
+
+def cr_attr(rng):
+    r = rng.random()
+    if r < 0.7:
+        return ["int", hexint(rng.choice([0, 1, -1, 2, 3, 7, -7, 10, 1000, 3 ** 30, -(10 ** 25)]))]
+    if r < 0.85:
+        return ["float", fbits(rng.choice([1.5, 2.0]))]
+    return ["raise"]
+
+
+def cr_operand(rng, a):
+    r = rng.random()
+    if r < 0.2:
+        return ["dec", gen_dec(rng, wide=True, special=0.3)]
+    if r < 0.35:
+        n = rng.choice([0, 1, -1, 2, 10, -7, 123, 10 ** 20, -10 ** 20, rng.randint(-10 ** 6, 10 ** 6)])
+        if a[0] == "F" and len(a[2]) < 40 and -1 < a[3] < 30 and rng.random() < 0.3:
+            n = (-1 if a[1] else 1) * int(a[2]) * 10 ** max(a[3], 0)
+        return ["int", hexint(n)]
+    if r < 0.55:
+        return ["float", cr_float(rng)]
+    if r < 0.67:
+        im = fbits(rng.choice([0.0, -0.0, 1.0, float("nan"), 5e-324]))
+        return ["complex", cr_float(rng), im]
+    if r < 0.82:
+        d = rng.choice([1, 2, 3, 4, 7, 10, 1000, 3 ** 20])
+        n = rng.randint(-10 ** 6, 10 ** 6)
+        if a[0] == "F" and len(a[2]) < 30 and -10 < a[3] < 10 and rng.random() < 0.3:
+            n = (-1 if a[1] else 1) * int(a[2]) * 10 ** max(a[3], 0) * d // 10 ** max(-a[3], 0)
+        g = math.gcd(n, d)
+        return ["frac", hexint(n // g), hexint(d // g)]
+    if r < 0.95:
+        return ["rv", rng.choice(["t", "t", "t", "f", "r"]), cr_attr(rng), cr_attr(rng)]
+    return ["other"]
+
+
+POW_BASES = ["0", "1", "-1", "2", "-2", "3", "5", "10", "0.5", "2.5", "-0.25", "1E+2", "7", "12"]
+
+
+def cr_powdec(rng, choices):
+    if rng.random() < 0.15:
+        return rng.choice([["I", False], ["I", True], ["N", False, False, "0"], ["N", True, True, "5"]])
+    return enc_dec(P.Decimal(rng.choice(choices)))
+
+
+def cr_powarg(rng, choices, ints):
+    r = rng.random()
+    if r < 0.55:
+        return ["dec", cr_powdec(rng, choices)]
+    if r < 0.85:
+        return ["int", str(rng.choice(ints))]
+    return ["other"]
+
+
+PYFMT_SPECS = ["_", ",_", "_f", "_.2f", ">12_", "<15_.3e", "z", "zf", "z.1f", "z.3e", "+z.2f", "z%",
+               ".3_f", ".2,f", "10.4_f", "_g", "_n", "x", "10x", ".f", "_d", "%_", "<<_", "\u00e9^9_"]
+NUL_TAILS = ["<5", ">12", "^9", "=10", ">20,.2f", "<12.3e", "^15,", ">25n", "=14,.1f", ">8%", "<", "^30n", "<10.3n"]
+OVERRIDES = [None, None, {"decimal_point": "\u00e9", "thousands_sep": "\u00a0", "grouping": "\x03"},
+             {"decimal_point": "\u066b", "thousands_sep": "\u202f", "grouping": "\x03"},
+             {"thousands_sep": "a\x00b", "grouping": "\x03"}, {"decimal_point": "x\x00yz"},
+             {"thousands_sep": ["obj"]}, {"decimal_point": ["sur"]}, {}]
+
+
+def gen_cr(rng):
+    m = rng.choice(["rich"] * 6 + ["hash", "hashf", "int", "bool", "pow", "pow", "pyfmt", "nulfill", "nulfill"])
+    cur = cr_tmpl(rng)
+    c = {"mod": "decimal", "fn": "cr", "impl": "c", "m": m, "cur": cur}
+    if m == "rich":
+        a = gen_dec(rng, wide=True, special=0.25)
+        c.update(a=a, op=rng.choice(CR_OPS), b=cr_operand(rng, a))
+    elif m in ("hash", "int", "bool"):
+        # int() of a wide exponent is a huge int (or 10**k with a huge k in the model): narrow ones
+        c["a"] = gen_dec(rng, wide=(m != "int"), special=0.25)
+        if m == "hash" and rng.random() < 0.2:
+            c["a"] = enc_dec(P.Decimal(rng.choice([-1, -2, 1, 0, 2 ** 61 - 2, -(2 ** 61) + 1, 2 ** 61 - 1])))
+    elif m == "hashf":
+        c["bits"] = cr_float(rng)
+    elif m == "pow":
+        c["a"] = cr_powdec(rng, POW_BASES)
+        c["b"] = cr_powarg(rng, ["0", "1", "2", "3", "5", "7", "12", "15", "-1", "0.5", "1E+1"],
+                           [0, 1, 2, 3, 5, 9, 15, -1, -2])
+        r = rng.random()
+        c["md"] = None if r < 0.4 else (["float"] if r < 0.45 else
+                                        cr_powarg(rng, ["7", "10", "-3", "0", "1", "0.5", "1000"], [7, 10, -3, 0, 1, 97, 1000]))
+        if c["md"] is not None and c["md"] != ["float"]:
+            c["a"] = cr_powdec(rng, ["0", "1", "-1", "2", "-2", "3", "5", "10", "7", "12", "2.5", "1E+2"])
+    elif m == "pyfmt":
+        c["a"] = gen_dec(rng, huge=True, wide=rng.random() < 0.2, special=0.15)
+        if rng.random() < 0.1:
+            c["a"] = ["F", False, "1" + "0" * rng.choice([4290, 4293, 4294, 4300, 4301]), 0]
+        c["spec"] = cps(rng.choice(PYFMT_SPECS))
+    else:
+        c["a"] = gen_dec(rng, special=0.15)
+        tail = rng.choice(NUL_TAILS)
+        c["spec"] = [0] + cps(tail)
+        ov = rng.choice(OVERRIDES)
+        # libmpdec applies an override to every type, _pydecimal's formatter only to 'n'
+        c["ov"] = ov if ("n" in tail or (ov and ["obj"] in ov.values() or ov and ["sur"] in ov.values())) else None
+    return c
+
+
+class CRRational:
+    def __init__(self, num, den):
+        self._n, self._d = num, den
+
+    @property
+    def numerator(self):
+        return cr_attr_val(self._n)
+
+    @property
+    def denominator(self):
+        return cr_attr_val(self._d)
+
+
+class CRRaisingClass:
+    @property
+    def __class__(self):
+        raise RuntimeError("boom")
+
+
+def cr_attr_val(j):
+    if j[0] == "int":
+        return int(j[1], 16)
+    if j[0] == "float":
+        return ffrom(j[1])
+    raise RuntimeError("boom")
+
+
+_CR_REGISTERED = []
+
+
+def cr_build_operand(j):
+    k = j[0]
+    if k == "dec":
+        return build(C, j[1])
+    if k == "int":
+        return int(j[1], 16)
+    if k == "float":
+        return ffrom(j[1])
+    if k == "complex":
+        return complex(ffrom(j[1]), ffrom(j[2]))
+    if k == "frac":
+        return fractions.Fraction(int(j[1], 16), int(j[2], 16))
+    if k == "rv":
+        if j[1] == "r":
+            return CRRaisingClass()
+        if not _CR_REGISTERED:
+            import numbers
+            numbers.Rational.register(CRRational)
+            _CR_REGISTERED.append(1)
+        if j[1] == "t":
+            return CRRational(j[2], j[3])
+        return object()
+    return "x"
+
+
+def cr_ov(ov):
+    if ov is None:
+        return None
+    out = {}
+    for k, v in ov.items():
+        if v == ["obj"]:
+            out[k] = 1
+        elif v == ["sur"]:
+            out[k] = "\ud800"
+        else:
+            out[k] = v
+    return out
+
+
+def run_cr(case):
+    cur = tmpl_ctx(C, case["cur"])
+    m = case["m"]
+    old = C.getcontext()
+    C.setcontext(cur)
+    try:
+        flags = lambda: sorted(s for s in ALL_SIGNALS if cur.flags[getattr(C, s)])
+        if m == "rich":
+            a = build(C, case["a"])
+            r = getattr(a, "__%s__" % case["op"])(cr_build_operand(case["b"]))
+            return [None if r is NotImplemented else r, flags()]
+        if m == "hash":
+            x = build(C, case["a"])
+
+            def one():
+                try:
+                    h = hash(x)
+                except TypeError as e:
+                    return ["TypeError", str(e)]
+                return "id" if x.is_qnan() and h == object.__hash__(x) else h
+            fr = (hash(fractions.Fraction(*x.as_integer_ratio()))
+                  if x.is_finite() and abs(x.as_tuple().exponent) < 10000 else None)
+            return [one(), one(), fr]
+        if m == "hashf":
+            f = ffrom(case["bits"])
+            x = C.Decimal.from_float(f)
+            h = hash(x)
+            hd = "id" if x.is_qnan() and h == object.__hash__(x) else h
+            hf = hash(f)
+            return [hd, "id" if f != f and hf == object.__hash__(f) else hf]
+        if m == "int":
+            return hexint(int(build(C, case["a"])))
+        if m == "bool":
+            return bool(build(C, case["a"]))
+        if m == "pow":
+            a = build(C, case["a"])
+            b = build_arg(C, case["b"])
+            md = case["md"]
+            if md is None:
+                r = a.__pow__(b)
+            else:
+                r = a.__pow__(b, 1.5 if md == ["float"] else build_arg(C, md))
+            return [None if r is NotImplemented else enc_dec(r), flags()]
+        if m == "pyfmt":
+            return cps(format(build(C, case["a"]), "".join(map(chr, case["spec"]))))
+        x = build(C, case["a"])
+        spec = "".join(map(chr, case["spec"]))
+        ov = cr_ov(case["ov"])
+        s = x.__format__(spec) if ov is None else x.__format__(spec, ov)
+        return list(s.encode("utf-8", "surrogatepass"))
+    finally:
+        C.setcontext(old)
+
+
 # ---------------------------------------------------------------- 3.15.2 _decimal constructors (CNew.lean)
 
 CNEW_STRS = [" 1", "1 ", "1_0", "_1", "1\x00", "\x001", "1\x002", "\u0661\u0662\u0663", "\u0661.5e\u0662",
@@ -1764,9 +2008,12 @@ def gen_case1(rng):
         return gen_c315(rng)
     if ONLY == "cnew":
         return gen_cnew(rng)
+    if ONLY == "cr":
+        return gen_cr(rng)
     r1 = rng.random()
-    if C is not None and r1 > 0.95:
-        return gen_c315(rng) if rng.random() < 0.5 else gen_cnew(rng)
+    if C is not None and r1 > 0.93:
+        r2 = rng.random()
+        return gen_c315(rng) if r2 < 0.35 else gen_cnew(rng) if r2 < 0.7 else gen_cr(rng)
     if r1 < 0.01:
         return gen_ih(rng) if rng.random() < 0.5 else gen_el(rng)
     if r1 < 0.03:
@@ -2362,6 +2609,8 @@ def run_python(case):
             return run_c315(case)
         if fn == "cnew":
             return run_cnew(case)
+        if fn == "cr":
+            return run_cr(case)
         if fn == "misc":
             return run_misc(case)
         if fn == "fmtout":
