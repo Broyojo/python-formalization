@@ -308,6 +308,224 @@ theorem k_core_m {d : F64} (hd : d.isFinite = true) (hd1 : 1 ≤ d.toRat) (hd2 :
         grind
       grind
 
+/-- Two finite doubles `0 <= x < y` are at least `2^-53 * y` apart. -/
+theorem lt_gap {x y : F64} (hx : x.isFinite = true) (hy : y.isFinite = true) (hx0 : 0 ≤ x.toRat)
+    (hxy : x.toRat < y.toRat) : x.toRat ≤ y.toRat * (1 - 1 / 9007199254740992) := by
+  have hys : y.sign = false := by
+    cases h : y.sign
+    · rfl
+    · have := Dk.toRat_nonpos_of_sign hy h; grind
+  by_cases hx00 : x.toRat = 0
+  · rw [hx00]; have : 0 < y.toRat := by grind
+    grind
+  have hxs : x.sign = false := by
+    cases h : x.sign
+    · rfl
+    · have := Dk.toRat_nonpos_of_sign hx h; grind
+  have hxv := toRat_of_finite hx
+  have hyv := toRat_of_finite hy
+  simp only [hxs, hys, Bool.false_eq_true, ↓reduceIte] at hxv hyv
+  have hA := mant_lt x
+  have hB := mant_lt y
+  have ha := lsbExp_ge x
+  rw [hxv, hyv] at hxy ⊢
+  rw [hxv] at hx0
+  generalize x.mant = A at hA hxy hx0 ⊢
+  by_cases hab : y.lsbExp ≤ x.lsbExp
+  · obtain ⟨t, ht⟩ := Int.eq_ofNat_of_zero_le (show 0 ≤ x.lsbExp - y.lsbExp by omega)
+    have e : (A : Rat) * pw x.lsbExp = ((A * 2 ^ t : Nat) : Rat) * pw y.lsbExp := by
+      rw [show x.lsbExp = (t : Int) + y.lsbExp by omega, pw_add, pw_natCast]; push_cast; grind
+    rw [e] at hxy ⊢
+    have hp := pw_pos y.lsbExp
+    have h1 : ((A * 2 ^ t : Nat) : Rat) < (y.mant : Rat) := by
+      apply Rat.not_le.1; intro h
+      have := Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt hp); grind
+    have h2 : A * 2 ^ t + 1 ≤ y.mant := Rat.natCast_lt_natCast.1 h1
+    have h3 : ((A * 2 ^ t : Nat) : Rat) + 1 ≤ (y.mant : Rat) := by exact_mod_cast h2
+    have h4 : (y.mant : Rat) < 9007199254740992 := by exact_mod_cast hB
+    have h5 : ((A * 2 ^ t : Nat) : Rat) ≤ (y.mant : Rat) * (1 - 1 / 9007199254740992) := by grind
+    have := Rat.mul_le_mul_of_nonneg_right h5 (Rat.le_of_lt hp)
+    grind
+  · have hb2 : y.bexp ≠ 0 := by
+      intro h; unfold F64.lsbExp at hab; rw [h] at hab; omega
+    have hm : y.mant = 2 ^ 52 + y.frac := by unfold F64.mant; simp [hb2]
+    have hB2 : (4503599627370496 : Rat) ≤ (y.mant : Rat) := by
+      rw [hm]; push_cast; have : (0 : Rat) ≤ (y.frac : Rat) := Rat.natCast_nonneg; grind
+    have hA2 : (A : Rat) ≤ 9007199254740991 := by
+      have : A ≤ 9007199254740991 := by omega
+      exact_mod_cast this
+    have hle := pw_le (show x.lsbExp ≤ y.lsbExp - 1 by omega)
+    have hp := pw_pos y.lsbExp
+    have e : pw (y.lsbExp - 1) = pw y.lsbExp / 2 := by
+      rw [pw_sub, pw_one]; rfl
+    rw [e] at hle
+    have hA0 : (0 : Rat) ≤ (A : Rat) := Rat.natCast_nonneg
+    have c1 : (A : Rat) * pw x.lsbExp ≤ 9007199254740991 * (pw y.lsbExp / 2) := by
+      have := Rat.mul_le_mul_of_nonneg_left hle hA0
+      have := Rat.mul_le_mul_of_nonneg_right hA2 (Rat.le_of_lt (pw_pos x.lsbExp))
+      grind
+    have c2 : 4503599627370496 * (1 - 1 / 9007199254740992) * pw y.lsbExp ≤
+        (y.mant : Rat) * pw y.lsbExp * (1 - 1 / 9007199254740992) := by
+      have := Rat.mul_le_mul_of_nonneg_right hB2 (Rat.le_of_lt hp)
+      grind
+    grind
+
+open Dk in
+/-- `k_sub` with the margin of `k_core_m`. -/
+theorem k_sub_m {u : F64} (hs : u.sign = false) (hf : u.isFinite = true) (hb : u.bexp = 0)
+    (hz : u.isZero = false) {i : Int}
+    (hi : i = ((d2b u).2.2 : Int) + (d2b u).2.1 + ((Bias : Int) + (P - 1) - 1)) {x : Nat}
+    (hx : x = if 32 < i then shl32 (word0 u) (64 - i).toNat ||| (word1 u / 2 ^ (i - 32).toNat)
+      else shl32 (word1 u) (32 - i).toNat) :
+    (setWord0 (F64.ofInt x) (word0 (F64.ofInt x) + 2 ^ 32 - 31 * Exp_msk1)).isFinite = true ∧
+    1 ≤ (setWord0 (F64.ofInt x) (word0 (F64.ofInt x) + 2 ^ 32 - 31 * Exp_msk1)).toRat ∧
+    (setWord0 (F64.ofInt x) (word0 (F64.ofInt x) + 2 ^ 32 - 31 * Exp_msk1)).toRat < 2 ∧
+    -1100 ≤ i - ((Bias : Int) + (P - 1) - 1 + 1) ∧ i - ((Bias : Int) + (P - 1) - 1 + 1) ≤ 1100 ∧
+    (u.toRat < (10 : Rat) ^ ((dsF (setWord0 (F64.ofInt x) (word0 (F64.ofInt x) + 2 ^ 32 - 31 * Exp_msk1))
+      (i - ((Bias : Int) + (P - 1) - 1 + 1))).toRat.floor + 1) * (1 - 1 / 2147483648) ∨
+     ((dsF (setWord0 (F64.ofInt x) (word0 (F64.ofInt x) + 2 ^ 32 - 31 * Exp_msk1))
+      (i - ((Bias : Int) + (P - 1) - 1 + 1))).toRat.floor + 1 = 0 ∧ u.toRat < 1)) := by
+  obtain ⟨L, hL, l1, l2, f1, f2⟩ := sub_len hs hf hb hz
+  rw [← hi] at hL
+  subst hL
+  obtain ⟨w1, w2, -⟩ := word_parts u
+  simp only [hs, hb, Bool.false_eq_true, ↓reduceIte, Nat.zero_mul, Nat.zero_add] at w1
+  rw [w1, w2] at hx
+  have hX := sub_x (f := u.frac) l1 l2 f1 f2
+  simp only [← hx] at hX
+  obtain ⟨x1, x2, x3, x4⟩ := hX
+  obtain ⟨df, dv⟩ := sub_d2 x1 x2
+  generalize setWord0 (F64.ofInt x) (word0 (F64.ofInt x) + 2 ^ 32 - 31 * Exp_msk1) = d2 at df dv ⊢
+  have hc : ((Bias : Int) + (P - 1) - 1 + 1) = 1075 := by decide
+  rw [hc]
+  have p31 : pw (-31) = 1 / 2147483648 := by decide +kernel
+  have xr1 : ((2 ^ 31 : Nat) : Rat) ≤ (x : Rat) := Rat.natCast_le_natCast.2 x1
+  have xr2 : (x : Rat) < ((2 ^ 32 : Nat) : Rat) := Rat.natCast_lt_natCast.2 x2
+  have d1 : 1 ≤ d2.toRat := by rw [dv, p31]; push_cast at xr1; grind
+  have d2' : d2.toRat < 2 := by rw [dv, p31]; push_cast at xr2; grind
+  refine ⟨df, d1, d2', by omega, by omega, ?_⟩
+  have hu : u.toRat = (u.frac : Rat) * pw (-1074) := by
+    rw [toRat_of_finite hf, hs]
+    have hm : u.mant = u.frac := by unfold F64.mant; simp [hb]
+    have hl : u.lsbExp = -1074 := by unfold F64.lsbExp; rw [hb]; rfl
+    simp [hm, hl]
+  apply k_core_m df d1 d2' (by omega) (by omega)
+  · rw [hu, show (L : Int) - 1075 + 1 = (L : Int) + -1074 by omega, pw_add, pw_natCast]
+    exact Rat.mul_lt_mul_of_pos_right (Rat.natCast_lt_natCast.2 f2) (pw_pos _)
+  · rw [hu, dv]
+    have e : ((x : Rat) * pw (-31) + 1 / 2147483648) * pw ((L : Int) - 1075) =
+        ((x + 1 : Nat) : Rat) * pw (((L - 32 : Nat) : Int) + (-1074 - ((32 - L : Nat) : Int))) := by
+      rw [show ((L - 32 : Nat) : Int) + (-1074 - ((32 - L : Nat) : Int)) = -31 + ((L : Int) - 1075) by omega,
+        pw_add, p31]
+      push_cast; grind
+    rw [e]
+    have h5 : ((u.frac * 2 ^ (32 - L) : Nat) : Rat) < (((x + 1) * 2 ^ (L - 32) : Nat) : Rat) :=
+      Rat.natCast_lt_natCast.2 x4
+    rw [Rat.natCast_mul, Rat.natCast_mul, ← pw_natCast, ← pw_natCast] at h5
+    have h6 := Rat.mul_lt_mul_of_pos_right h5 (pw_pos (-1074 - ((32 - L : Nat) : Int)))
+    rw [Rat.mul_assoc, Rat.mul_assoc, ← pw_add, ← pw_add,
+      show ((32 - L : Nat) : Int) + (-1074 - ((32 - L : Nat) : Int)) = -1074 by omega] at h6
+    exact Rat.le_of_lt h6
+
+open Dk in
+/-- `k_normal` with the margin of `k_core_m`. -/
+theorem k_normal_m {u : F64} (hs : u.sign = false) (hf : u.isFinite = true) (hb : u.bexp ≠ 0) :
+    (u.toRat < (10 : Rat) ^ ((dsF (mkWords ((word0 u &&& Frac_mask) ||| Exp_1) (word1 u))
+      ((u.bexp : Int) - Bias)).toRat.floor + 1) * (1 - 1 / 2147483648) ∨
+     ((dsF (mkWords ((word0 u &&& Frac_mask) ||| Exp_1) (word1 u))
+      ((u.bexp : Int) - Bias)).toRat.floor + 1 = 0 ∧ u.toRat < 1)) := by
+  obtain ⟨d2f, d2a, d2b⟩ := d2_facts hs
+  have hv := d2_val hs hf hb
+  have hbl := bexp_lt u
+  have hfin := (isFinite_eq u).1 hf
+  apply k_core_m d2f d2a d2b (by unfold Bias; omega) (by unfold Bias; omega)
+  · rw [hv, pw_succ]
+    have := pw_pos ((u.bexp : Int) - Bias)
+    have := Rat.mul_lt_mul_of_pos_right d2b this
+    grind
+  · rw [hv]
+    have := pw_pos ((u.bexp : Int) - Bias)
+    exact Rat.mul_le_mul_of_nonneg_right (by grind) (Rat.le_of_lt this)
+
+/-! ## A bound on `u` for each `k` -/
+
+/-- What the `k` of dtoa.c:2322-2330 leaves of `u`: `10 ** (k + 1)` less a relative `2^-53`
+when `k` came from the exact `tens[k]` comparison (`-1 <= k <= 21`), less `2^-31` otherwise. -/
+def qBnd (k : Int) : Rat :=
+  (10 : Rat) ^ (k + 1) * (if -1 ≤ k ∧ k ≤ 21 then 1 - 1 / 9007199254740992 else 1 - 1 / 2147483648)
+
+theorem qBnd_ge (K : Int) : (10 : Rat) ^ (K + 1) * (1 - 1 / 2147483648) ≤ qBnd K := by
+  have hp : (0 : Rat) < (10 : Rat) ^ (K + 1) := Rat.zpow_pos (by decide)
+  unfold qBnd
+  split
+  · have : (1 : Rat) - 1 / 2147483648 ≤ 1 - 1 / 9007199254740992 := by decide +kernel
+    exact Rat.mul_le_mul_of_nonneg_left this (Rat.le_of_lt hp)
+  · exact Rat.le_refl
+
+open Dk in
+theorem kOf_margin {u d : F64} (uf : u.isFinite = true) (hx0 : 0 ≤ u.toRat) (hd : d.isFinite = true)
+    (hd1 : 1 ≤ d.toRat) (hd2 : d.toRat < 2) {i : Int} (hi0 : -1100 ≤ i) (hi1 : i ≤ 1100)
+    (hm : u.toRat < (10 : Rat) ^ ((dsF d i).toRat.floor + 1) * (1 - 1 / 2147483648) ∨
+      ((dsF d i).toRat.floor + 1 = 0 ∧ u.toRat < 1)) :
+    u.toRat ≤ qBnd (D2.kOf u d i).1 := by
+  obtain ⟨f, l, u'⟩ := ds_range hd hd1 hd2 hi0 hi1
+  have hk1 := k1_floor f l u'
+  unfold D2.kOf
+  simp only
+  rw [hk1]
+  generalize (dsF d i).toRat.floor = K at hm
+  split
+  · rename_i hc
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    have hK22 : K ≤ 22 := by have := hc.2; unfold Ten_pmax at this; omega
+    obtain ⟨t1, t2⟩ := tens_exact K.toNat (by omega)
+    split
+    · rename_i hl
+      rw [lt_of_finite uf t1] at hl
+      simp only [decide_eq_true_eq] at hl
+      have g := lt_gap uf t1 hx0 hl
+      simp only
+      unfold qBnd
+      rw [if_pos (by omega), show K - 1 + 1 = ((K.toNat : Nat) : Int) by omega, z10_nat, ← t2]
+      exact g
+    · simp only
+      rcases hm with hm | hm
+      · have := qBnd_ge K; grind
+      · omega
+  · simp only
+    rcases hm with hm | ⟨hm0, hm1⟩
+    · have := qBnd_ge K; grind
+    · have hK : K = -1 := by omega
+      subst hK
+      have h1 : d1.isFinite = true ∧ d1.toRat = 1 := ⟨d1_hasVal.1, d1_hasVal.2⟩
+      have g := lt_gap uf h1.1 hx0 (by rw [h1.2]; exact hm1)
+      rw [h1.2] at g
+      unfold qBnd
+      rw [if_pos (by omega)]
+      have : (10 : Rat) ^ ((-1 : Int) + 1) = 1 := by decide +kernel
+      rw [this]
+      exact g
+
+/-- For every nonzero finite positive double, `u <= qBnd k` with the `k` that `_Py_dg_dtoa`
+computes. -/
+theorem k_margin {u : F64} (uf : u.isFinite = true) (us : u.sign = false) (hz : u.isZero = false) :
+    u.toRat ≤ qBnd (D2.kOf u (D2.tripOf u (d2b u).2.1 (d2b u).2.2).1
+      (D2.tripOf u (d2b u).2.1 (d2b u).2.2).2.1).1 := by
+  have hx0 : 0 ≤ u.toRat := by rw [toRat_of_finite uf, us]; exact mantVal_nonneg u
+  unfold D2.tripOf
+  rw [Dk.i0_eq us]
+  by_cases hb : u.bexp = 0
+  · simp only [hb, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨a1, a2, a3, a4, a5, -⟩ := Dk.k_sub us uf hb hz rfl rfl
+    have hm := k_sub_m us uf hb hz rfl rfl
+    exact kOf_margin uf hx0 a1 a2 a3 a4 a5 hm.2.2.2.2.2
+  · have hb' : (u.bexp != 0) = true := by simp [hb]
+    simp only [hb', ↓reduceIte]
+    obtain ⟨d2f, d2a, d2b'⟩ := Dk.d2_facts (u := u) us
+    have hbl := bexp_lt u
+    have hfin := (isFinite_eq u).1 uf
+    exact kOf_margin uf hx0 d2f d2a d2b' (by unfold Bias; omega) (by unfold Bias; omega) (k_normal_m us uf hb)
+
 end DQ
 
 end PyLean.Binary64
