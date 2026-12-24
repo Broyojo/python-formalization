@@ -203,6 +203,111 @@ theorem quickScale_le {u v : F64} (k : Int) (hds : 0 < k → (qsDS k).isFinite =
       exact div_le f4 p4 h
     · exact h
 
+/-! ## The estimate leaves a margin below `10 ** (k + 1)` -/
+
+open Dk in
+def tbl2OK (n : Int) : Bool := n == 0 || decide (1 + 1 / 536870912 ≤ (10 : Rat) ^ n / pw (tblI n))
+
+open Dk in
+/-- No power of ten other than `1` lies within `2^-29` above a power of two. -/
+theorem tbl2_all : (List.range 632).all (fun j => tbl2OK ((j : Int) - 323)) = true := by decide +kernel
+
+theorem tbl2_at {n : Int} (h0 : -323 ≤ n) (h1 : n ≤ 308) : tbl2OK n = true := by
+  have := List.all_eq_true.1 tbl2_all (n + 323).toNat (List.mem_range.2 (by omega))
+  have e : (((n + 323).toNat : Nat) : Int) - 323 = n := by omega
+  rw [e] at this; exact this
+
+open Dk in
+/-- The margin version of `k_core`: under the same hypotheses, with `n = floor(ds) + 1`,
+`X < 10 ** n * (1 - 2^-31)`, except for `n = 0`, where `X < 1`. -/
+theorem k_core_m {d : F64} (hd : d.isFinite = true) (hd1 : 1 ≤ d.toRat) (hd2 : d.toRat < 2)
+    {i : Int} (hi0 : -1074 ≤ i) (hi1 : i ≤ 1023) {X : Rat} (hX1 : X < pw (i + 1))
+    (hX2 : X ≤ (d.toRat + 1 / 2147483648) * pw i) :
+    X < (10 : Rat) ^ ((dsF d i).toRat.floor + 1) * (1 - 1 / 2147483648) ∨
+      ((dsF d i).toRat.floor + 1 = 0 ∧ X < 1) := by
+  obtain ⟨-, hl, hu⟩ := ds_near hd hd1 hd2 (i := i) (by omega) (by omega)
+  have hlt := Rat.lt_floor_add_one (dsF d i).toRat
+  have hfl := Rat.floor_le (dsF d i).toRat
+  have riu : (i : Rat) ≤ 1023 := by have := intR_le hi1; push_cast at this; exact this
+  have hn309 : (dsF d i).toRat.floor + 1 ≤ 309 := by
+    have : (dsF d i).toRat < 309 := by unfold dsE q1 q2 q3 at hu; grind
+    have : (dsF d i).toRat.floor < 309 := Rat.floor_lt_iff.2 (by push_cast; exact this)
+    omega
+  generalize (dsF d i).toRat.floor + 1 = n at hlt hfl hn309 ⊢
+  generalize (dsF d i).toRat = ds at hl hlt hu hfl
+  unfold dsE at hl
+  have hp := pw_pos i
+  by_cases hb : (10 : Rat) ^ n < pw i
+  · exfalso
+    have := bottom (by omega) (by omega) hb
+    unfold q1 q2 q3 at *; push_cast at hlt; grind
+  have hb' := Rat.not_lt.1 hb
+  by_cases h2 : (10 : Rat) ^ n < pw (i + 1)
+  · left
+    obtain ⟨r1, r2⟩ := n_range hi0 hi1 hb' h2
+    have ht := tbl_at r1 r2
+    simp only [tblOK, Bool.and_eq_true, decide_eq_true_eq] at ht
+    obtain ⟨⟨t1, t2⟩, t3⟩ := ht
+    generalize tblI n = j at t1 t2 t3
+    have hpj := pw_pos j
+    have j1 : pw j ≤ (10 : Rat) ^ n := Rat.not_lt.1 fun h =>
+      Rat.not_le.2 ((Rat.div_lt_iff hpj).2 (by rw [Rat.one_mul]; exact h)) t1
+    have j2 : (10 : Rat) ^ n < pw (j + 1) := by
+      rw [pw_succ]; exact (Rat.div_lt_iff hpj).1 t2
+    have hij := pw_unique hb' h2 j1 j2
+    subst hij
+    have e10 : (10 : Rat) ^ n = (10 : Rat) ^ n / pw i * pw i := by
+      rw [Rat.div_mul_cancel (pw_ne i)]
+    rw [e10]
+    generalize (10 : Rat) ^ n / pw i = r at t1 t2 t3
+    have hd : d.toRat + 1 / 2147483648 < r * (1 - 1 / 2147483648) := by
+      unfold q1 q2 q3 at *; push_cast at hlt; grind
+    have := Rat.mul_lt_mul_of_pos_right hd hp
+    grind
+  · have h2' := Rat.not_lt.1 h2
+    by_cases hn0 : n = 0
+    · right
+      subst hn0
+      refine ⟨rfl, ?_⟩
+      have : (10 : Rat) ^ (0 : Int) = 1 := by simp
+      grind
+    · left
+      by_cases h309 : n = 309
+      · subst h309
+        have a1 := pw_le (show i + 1 ≤ 1024 by omega)
+        have a2 : pw 1024 < (10 : Rat) ^ (309 : Int) * (1 - 1 / 2147483648) := by decide +kernel
+        grind
+      have hn1 : n ≤ 308 := by omega
+      have hn0' : -323 ≤ n := by
+        apply Int.not_lt.1; intro hc
+        have a1 := ten_le (show n ≤ -324 by omega)
+        have a2 : (10 : Rat) ^ (-324 : Int) < pw (-1073) := by decide +kernel
+        have a3 := pw_le (show -1073 ≤ i + 1 by omega)
+        grind
+      have ht := tbl_at hn0' hn1
+      have ht2 := tbl2_at hn0' hn1
+      simp only [tblOK, Bool.and_eq_true, decide_eq_true_eq] at ht
+      simp only [tbl2OK] at ht2
+      obtain ⟨⟨t1, t2⟩, -⟩ := ht
+      generalize tblI n = j at t1 t2 ht2
+      have hpj := pw_pos j
+      have j2 : (10 : Rat) ^ n < pw (j + 1) := by
+        rw [pw_succ]; exact (Rat.div_lt_iff hpj).1 t2
+      have hij : i + 1 ≤ j := by
+        apply Int.not_lt.1; intro hc
+        have := pw_le (show j + 1 ≤ i + 1 by omega)
+        grind
+      have a1 := pw_le hij
+      have e10 : (10 : Rat) ^ n = (10 : Rat) ^ n / pw j * pw j := by
+        rw [Rat.div_mul_cancel (pw_ne j)]
+      rw [e10]
+      generalize (10 : Rat) ^ n / pw j = r at t1 t2 ht2
+      have : pw j < r * (1 - 1 / 2147483648) * pw j := by
+        have h3 : (1 : Rat) < r * (1 - 1 / 2147483648) := by grind
+        have := Rat.mul_lt_mul_of_pos_right h3 hpj
+        grind
+      grind
+
 end DQ
 
 end PyLean.Binary64
