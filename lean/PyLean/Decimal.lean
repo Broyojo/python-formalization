@@ -1571,7 +1571,7 @@ def entries : List Entry := [
   { id := "decimal-c-int-exact", pyFile := "Modules/_decimal/_decimal.c"
     pyFns := ["nm_dec_as_long"]
     statement := "For every context and Decimal, int(d) truncates a finite value toward zero with no digit limit (equal to _pydecimal's int() whenever that converts at most 4300 digits), a NaN raises ValueError('cannot convert NaN to integer') and an infinity OverflowError('cannot convert Infinity to integer')."
-    source := "Modules/_decimal/_decimal.c:4612-4618, 4532-4609"
+    source := "Modules/_decimal/_decimal.c:4612-4618, 3894-3976"
     status := .proven, prop := ``CNmDecAsLongExact, thm := some ``cNmDecAsLongExact_proven
     notes := "nm_dec_as_long is dec_as_long(dec, context, MPD_ROUND_DOWN), cToInt .down (CMethods). Wrong functions rejected on 3.15.2 C _decimal: rounding half-even (int(D('3.5')) is 3) or floor (int(D('-1.9')) is -1); _pydecimal's capitalised messages (C: 'cannot convert NaN to integer', 'cannot convert Infinity to integer'); applying the 4300-digit limit (C has none)." },
   { id := "decimal-c-bool-exact", pyFile := "Modules/_decimal/_decimal.c"
@@ -1595,7 +1595,7 @@ def entries : List Entry := [
   { id := "decimal-c-replace-fillchar-exact", pyFile := "Modules/_decimal/_decimal.c"
     pyFns := ["dec_replace_fillchar"]
     statement := "For every formatted output whose characters are non-NUL code points written as UTF-8 with the 0xff placeholder fill, dec_replace_fillchar turns exactly the fill bytes into NUL, giving the output written with a NUL fill, and keeps the terminator."
-    source := "Modules/_decimal/_decimal.c:3645-3651, 3871-3873"
+    source := "Modules/_decimal/_decimal.c:3645-3651, 3875-3877"
     status := .proven, prop := ``DecReplaceFillcharExact, thm := some ``decReplaceFillcharExact_proven
     notes := "Wrong functions rejected on 3.15.2 C _decimal: stopping at the first fill byte (format(D('-1.5'), '\\0^9') has fills on both sides); replacing only leading fills; touching UTF-8 bytes of a multibyte separator (the override decimal_point 'é' and thousands_sep U+00A0 survive). Difftest cr/nulfill compares the UTF-8 output bytewise." },
   { id := "decimal-c-dict-get-item-string-exact", pyFile := "Modules/_decimal/_decimal.c"

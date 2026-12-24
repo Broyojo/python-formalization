@@ -34,7 +34,7 @@ def COp.isEqNe : COp → Bool
   | .eq | .ne => true
   | _ => false
 
-/-- The `switch (op)` of `dec_richcompare` (_decimal.c:5702-5721) on `r = -1, 0, 1`. -/
+/-- The `switch (op)` of `dec_richcompare` (_decimal.c:5704-5723) on `r = -1, 0, 1`. -/
 def COp.holds : COp → Ordering → Bool
   | .eq, o => o == .eq
   | .ne, o => o != .eq

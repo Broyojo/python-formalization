@@ -123,7 +123,7 @@ Modules/_decimal/_decimal.c	3575	3586	unicode_fromascii	unicode_fromascii(const 
 Modules/_decimal/_decimal.c	3591	3608	dec_str	dec_str(PyObject *dec)	modelled	decimal-str-roundtrip-c	
 Modules/_decimal/_decimal.c	3612	3627	dec_repr	dec_repr(PyObject *dec)	modelled	decimal-c-imag-repr-exact	
 Modules/_decimal/_decimal.c	3631	3642	dec_strdup	dec_strdup(const char *src, Py_ssize_t size)	modelled	decimal-c-strdup-exact	
-Modules/_decimal/_decimal.c	3645	3651	dec_replace_fillchar	dec_replace_fillchar(char *dest)	todo		withdrawn: decimal-c-replace-fillchar-exact's source cites _decimal.c:3871-3873 as the call site, but those lines are the end of the mpd_qformat_spec error branch; the call is :3875-3877 (mirror and property otherwise hold)
+Modules/_decimal/_decimal.c	3645	3651	dec_replace_fillchar	dec_replace_fillchar(char *dest)	todo		awaiting re-review: decimal-c-replace-fillchar-exact (call site fixed to _decimal.c:3875-3877)
 Modules/_decimal/_decimal.c	3656	3677	dotsep_as_utf8	dotsep_as_utf8(const char *s)	todo		locale-dependent: mbstowcs of the locale decimal_point/thousands_sep (with the LC_NUMERIC/LC_CTYPE switch in __format__) and the multibyte error path; the build pod has only ASCII locales (C, C.utf8, en_US.utf8, POSIX), so no non-ASCII separator reaches it and the model cannot be difftested against C
 Modules/_decimal/_decimal.c	3680	3702	dict_get_item_string	dict_get_item_string(PyObject *dict, const char *key, PyObject **valueobj, const char **valuestr)	modelled	decimal-c-dict-get-item-string-exact	
 Modules/_decimal/_decimal.c	3710	3744	pydec_format	pydec_format(PyObject *dec, PyObject *context, PyObject *fmt, decimal_state *state)	modelled	decimal-c-pydec-format-exact	
@@ -136,7 +136,7 @@ Modules/_decimal/_decimal.c	4174	4209	_decimal_Decimal_to_integral_exact_impl	_d
 Modules/_decimal/_decimal.c	4212	4241	PyDec_AsFloat	PyDec_AsFloat(PyObject *dec)	modelled	decimal-c-complex-exact	
 Modules/_decimal/_decimal.c	4254	4295	_decimal_Decimal___round___impl	_decimal_Decimal___round___impl(PyObject *self, PyTypeObject *cls, PyObject *ndigits) /*[clinic end generated code: output=790c2c6bd57890e6 input=d69e7178a58a66b1]*/	modelled	decimal-int-conversions-c	
 Modules/_decimal/_decimal.c	4306	4398	_decimal_Decimal_as_tuple_impl	_decimal_Decimal_as_tuple_impl(PyObject *self, PyTypeObject *cls) /*[clinic end generated code: output=d68b967becee8ab9 input=bfa86d640224d9f5]*/	modelled	decimal-c-as-tuple-exact	
-Modules/_decimal/_decimal.c	4612	4618	nm_dec_as_long	nm_dec_as_long(PyObject *dec)	todo		withdrawn: decimal-c-int-exact's source cites _decimal.c:4532-4609 for dec_as_long, but in 3.15.2 those lines are the Dec_BinaryNumberMethod/ternary macro definitions; dec_as_long is :3894-3976 (mirror and property otherwise hold)
+Modules/_decimal/_decimal.c	4612	4618	nm_dec_as_long	nm_dec_as_long(PyObject *dec)	todo		awaiting re-review: decimal-c-int-exact (citation fixed to _decimal.c:3894-3976)
 Modules/_decimal/_decimal.c	4621	4624	nm_nonzero	nm_nonzero(PyObject *v)	modelled	decimal-c-bool-exact	
 Modules/_decimal/_decimal.c	4627	4662	nm_mpd_qdivmod	nm_mpd_qdivmod(PyObject *v, PyObject *w)	modelled	decimal-c-divmod-exact	
 Modules/_decimal/_decimal.c	4665	4709	nm_mpd_qpow	nm_mpd_qpow(PyObject *base, PyObject *exp, PyObject *mod)	modelled	decimal-c-pow-exact	
