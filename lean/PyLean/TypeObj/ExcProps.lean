@@ -527,16 +527,16 @@ def excEntries : List Entry := [
     "non-vacuity of typeobj-exc-split-computes-spec" ``SplitHypsInhabited ``splitHypsInhabited_proven,
   p "typeobj-exc-split-failures" ["exceptiongroup_split_recursive", "exceptiongroup_subset"]
     "A matcher that raises makes the recursion raise the same exception, and derive returning a non-group is the exact TypeError."
-    "exceptions.c:1179-1183, 1332-1335" ``SplitPropagatesFailures ``splitPropagatesFailures_proven,
+    "exceptions.c:1179-1183, 1331-1335" ``SplitPropagatesFailures ``splitPropagatesFailures_proven,
   p "typeobj-exc-subgroup-is-split-match" ["exceptiongroup_split_recursive"]
     "Under the same hypotheses, the recursion with construct_rest false builds the shape of the match part of the recursion with construct_rest true, and no rest."
     "docs for BaseExceptionGroup.split" ``SubgroupEqualsSplitMatch ``subgroupEqualsSplitMatch_proven,
   p "typeobj-exc-split-identity" ["exceptiongroup_split_recursive", "BaseExceptionGroup_split_impl", "BaseExceptionGroup_subgroup_impl"]
     "When the matcher accepts the exception, the recursion returns it by identity with no rest, for every matcher and rt; split and subgroup then return self."
-    "docs for subgroup ('If the condition matches the whole group...'); exceptions.c:1337-1342" ``SplitFullMatchIdentity ``splitFullMatchIdentity_proven,
+    "docs for subgroup ('If the condition matches the whole group...'); exceptions.c:1337-1341" ``SplitFullMatchIdentity ``splitFullMatchIdentity_proven,
   p "typeobj-exc-split-leaf" ["exceptiongroup_split_recursive"]
     "A leaf that does not match goes to the rest, and nowhere when no rest is asked for."
-    "exceptions.c:1344-1358" ``SplitLeafNoMatch ``splitLeafNoMatch_proven,
+    "exceptions.c:1342-1348" ``SplitLeafNoMatch ``splitLeafNoMatch_proven,
   p "typeobj-exc-leaf-ids" ["collect_exception_group_leaf_ids"]
     "collect_exception_group_leaf_ids adds nothing for None, a leaf as itself, and for a group runs over its items in order, each iteration the stack test at depth d + 1 (passing silently, or the exact RecursionError) then the recursive call at that depth; the first failure is the result."
     "exceptions.c:1498-1534" ``CollectLeafIdsSteps ``collectLeafIdsSteps_proven,
