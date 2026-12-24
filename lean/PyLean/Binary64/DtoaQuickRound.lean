@@ -1167,6 +1167,65 @@ theorem check_val (eps : F64) (ef : eps.isFinite = true) (e0 : 0 < eps.toRat) (e
           constructor <;> grind
     · cases h
 
+open DF in
+/-- The digit loop of dtoa.c:2474-2490 returns the half-even rounding of `Y`, given that the
+first value it sees is within `G - 10/9 * 2^-53` of `Y / 10 ** (ilim - 1)` and that
+`10 ** (ilim - 1) * G + 2^-53 <= eps`. After `i` digits `D`, the invariant is
+`|Y * 10 ** (i - ilim) - 10 * D - u| <= 10 ** (i - 1) * G - 10/9 * 2^-53`. -/
+theorem qd_val (eps : F64) (ef : eps.isFinite = true) (e0 : 0 < eps.toRat) (e1 : eps.toRat ≤ 1)
+    (n : Nat) (Y G : Rat) (kk : Int) (hG : 0 ≤ G)
+    (hkey : (10 : Rat) ^ ((n : Int) - 1) * G + eu ≤ eps.toRat) :
+    ∀ (fuel i : Nat) (u : F64) (s : List Nat) (r : List Nat × Int),
+    u.isFinite = true → 0 ≤ u.toRat → u.toRat < 10 → AllDig s → s.length + 1 = i → 1 ≤ i → i ≤ n →
+    Rat.abs (Y * (10 : Rat) ^ ((i : Int) - n) - 10 * (revVal s : Rat) - u.toRat) ≤
+      (10 : Rat) ^ ((i : Int) - 1) * G - 10 * eu / 9 →
+    quickDigits eps fuel (n : Int) i u s kk = some r →
+    AllDig r.1 ∧ ∃ M : Int, outVal r = (M : Rat) * (10 : Rat) ^ (kk + 1 - n) ∧ IsRoundHalfEven Y M := by
+  intro fuel
+  induction fuel with
+  | zero => intro _ _ _ _ _ _ _ _ _ _ _ _ h; simp [quickDigits] at h
+  | succ fuel ih =>
+    intro i u s r uf u0 u1 hs hl hi1 hin hR h
+    obtain ⟨B, hB9, hT, ⟨wf, wv⟩, w0, w1⟩ := step_val uf u0 u1
+    unfold quickDigits at h
+    simp only at h
+    rw [hT] at h wf wv
+    simp only [Int.toNat_natCast] at h
+    generalize F64.sub u (F64.ofInt (B : Int)) = w at wf wv h
+    have hd : isDigit (48 + B) = true := by simp [isDigit]; omega
+    have hs' : AllDig ((48 + B) :: s) := allDig_cons hd hs
+    have hrev : (revVal ((48 + B) :: s) : Rat) = 10 * (revVal s : Rat) + (B : Rat) := by
+      simp only [revVal, show 48 + B - 48 = B by omega]; push_cast; rfl
+    have heu := eu_pos
+    obtain ⟨R1, R2⟩ := abs_le_iff.1 hR
+    have hR' : Rat.abs (Y * (10 : Rat) ^ ((i : Int) - n) - (revVal ((48 + B) :: s) : Rat) - w.toRat) ≤
+        (10 : Rat) ^ ((i : Int) - 1) * G := by
+      rw [hrev, wv]; apply abs_le_iff.2; constructor <;> grind
+    have hl' : ((48 + B) :: s).length = i := by simp; omega
+    by_cases hz : w.isZero = true
+    · simp only [hz, ↓reduceIte, beq_self_eq_true] at h
+      exact check_val eps ef e0 e1 n i Y G kk hG hkey hi1 hin w wf (by rw [wv]; exact w0) (by rw [wv]; exact w1)
+        _ hs' hl' hR' (fun _ => toRat_of_isZero hz) r h
+    · simp only [hz, Bool.false_eq_true, ↓reduceIte] at h
+      by_cases hin' : (i : Int) = n
+      · rw [if_pos (by simp [hin'])] at h
+        exact check_val eps ef e0 e1 n i Y G kk hG hkey hi1 hin w wf (by rw [wv]; exact w0) (by rw [wv]; exact w1)
+          _ hs' hl' hR' (fun hc => absurd hin' (by omega)) r h
+      · rw [if_neg (by simp [hin'])] at h
+        have w0' : 0 ≤ w.toRat := by rw [wv]; exact w0
+        have w1' : w.toRat < 1 := by rw [wv]; exact w1
+        obtain ⟨m1, m2, m3⟩ := DQ.mul10 wf w0' w1'
+        obtain ⟨q1, q2⟩ := abs_le_iff.1 (mul10_err wf w0' w1')
+        refine ih (i + 1) _ _ r m1 m2 m3 hs' (by simp; omega) (by omega) (by omega) ?_ h
+        have e1' : (10 : Rat) ^ (((i + 1 : Nat) : Int) - n) = 10 * (10 : Rat) ^ ((i : Int) - n) := by
+          rw [t10_succ]; congr 2; omega
+        have e2' : (10 : Rat) ^ (((i + 1 : Nat) : Int) - 1) = 10 * (10 : Rat) ^ ((i : Int) - 1) := by
+          rw [t10_succ]; congr 2; omega
+        rw [e1', e2', hrev]
+        apply abs_le_iff.2
+        rw [wv] at q1 q2
+        constructor <;> grind
+
 end DQR
 
 end PyLean.Binary64
