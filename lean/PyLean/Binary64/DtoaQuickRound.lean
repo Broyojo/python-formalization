@@ -1378,6 +1378,71 @@ theorem tail_val (x : F64) (nd : Int) (u2 : F64) (ieps : Nat) (ilim k : Int) (r 
     refine ⟨d1, M, ?_, d3⟩
     rw [d2]; congr 2; omega
 
+/-! ## The quick path, and `DtoaFixedCorrect` -/
+
+open DF in
+/-- The quick path of mode 3 (dtoa.c:2401-2497), when it returns digits, returns the
+half-even rounding of `x * 10 ** ndigits`. -/
+theorem dtoaQuickRounds_proven : DtoaQuickRounds := by
+  intro x nd hx hs hz hn0 hn1 k kc hK hil0 hil14 r h
+  have hlowp := D2.pw_le_toRat hx hs hz
+  have x0 : 0 < x.toRat := Rat.not_le.1 fun hc => absurd (Rat.le_trans hlowp hc) (Rat.not_le.2 (pw_pos _))
+  have hx0 := Rat.le_of_lt x0
+  have hm := DQ.k_margin hx hs hz
+  have hkns := D2.k_ns hx hs hz
+  have hlow := k_low hx hs hz
+  have hq10 := DQ.qs_lt10 hx hs hz
+  rw [hK] at hm hkns hlow hq10
+  simp only at hm hkns hlow hq10
+  obtain ⟨-, h308⟩ := hm
+  have hk0 : -324 ≤ k := by
+    apply Int.not_lt.1; intro hc
+    have a1 := Dk.ten_le (show k + 1 ≤ -324 by omega)
+    have a2 : (10 : Rat) ^ (-324 : Int) < pw (-1074) := by decide +kernel
+    grind
+  have hT : x.toRat * (10 : Rat) ^ (-k) < 10 := by
+    have := Rat.mul_lt_mul_of_pos_right hkns (t10_pos (-k))
+    rw [← t10_add, show k + 1 + -k = 1 by omega, t10_one] at this
+    exact this
+  obtain ⟨qf, qp, qiv, qie2, qie8⟩ := qs_iv hx x0 hk0 h308 (Rat.le_of_lt hT) hlow
+  unfold dtoaQuick at h
+  generalize quickScale x k = Q at qf qp qiv qie2 qie8 hq10 h
+  obtain ⟨u1, ie1⟩ := Q
+  simp only at qf qp qiv qie2 qie8 hq10 h
+  obtain ⟨-, -, hu10⟩ := hq10
+  by_cases hc : (kc && F64.lt u1 d1 && decide (0 < nd + k + 1)) = true
+  · rw [if_pos hc] at h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨-, hlt⟩, -⟩ := hc
+    rw [lt_of_finite qf d1_hasVal.1, d1_hasVal.2] at hlt
+    simp only [decide_eq_true_eq] at hlt
+    by_cases hil1 : nd + k ≤ 0
+    · rw [if_pos hil1] at h; simp at h
+    rw [if_neg hil1] at h
+    simp only at h
+    obtain ⟨tf, tv⟩ := DQ.ten_hasVal
+    have tp : 0 < (F64.ofInt 10).toRat := by rw [tv]; decide
+    have hlim : u1.toRat * (F64.ofInt 10).toRat < overflowLimit := by
+      rw [tv]; have : (10 : Rat) < overflowLimit := by decide +kernel
+      grind
+    obtain ⟨m1, m2, m3⟩ := mul_iv qf tf qp tp
+      (by obtain ⟨Z, hZ⟩ := grid_mul qf 10; exact Or.inr ⟨Z, by rw [tv, ← hZ]; rfl⟩)
+      hlim qiv (iv_eq tv) (Rat.mul_nonneg hx0 (Rat.le_of_lt (t10_pos _))) (by decide)
+    obtain ⟨-, -, u2lt⟩ := DQ.mul10 qf (Rat.le_of_lt qp) hlt
+    have eT : x.toRat * (10 : Rat) ^ (-k) * 10 = x.toRat * (10 : Rat) ^ (-(k - 1)) := by
+      rw [show -(k - 1) = -k + 1 by omega, t10_add, t10_one, Rat.mul_assoc]
+    rw [eT] at m3
+    exact tail_val x nd _ (ie1 + 1) (nd + k) (k - 1) r m1 m2 u2lt hx0
+      (iv_mono m3 (by omega) (Rat.le_of_lt m2) (Rat.mul_nonneg hx0 (Rat.le_of_lt (t10_pos _))))
+      (by omega) (by omega) (by omega) (by omega) (by omega) (fun h => absurd h (by omega)) h
+  · rw [if_neg hc] at h
+    simp only at h
+    exact tail_val x nd u1 ie1 (nd + k + 1) k r qf qp hu10 hx0 qiv qie2 (by omega) rfl hil0 hil14
+      (fun _ => hT) h
+
+/-- `_Py_dg_dtoa` in mode 3 rounds half to even, on every path. -/
+theorem dtoaFixedCorrect_proven : DtoaFixedCorrect := DF.dtoaFixedCorrect_of_quick dtoaQuickRounds_proven
+
 end DQR
 
 end PyLean.Binary64

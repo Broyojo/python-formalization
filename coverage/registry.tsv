@@ -2069,7 +2069,7 @@ float-hex-exact	proven	Objects/floatobject.c	float_hex_impl
 float-hex-roundtrip	open	Objects/floatobject.c	float_hex_impl,float_fromhex_impl
 float-repr-roundtrip	open	Objects/floatobject.c	float_repr
 strtod-correctly-rounded	open	Python/dtoa.c	_Py_dg_strtod
-dtoa-fixed-correct	open	Python/dtoa.c	_Py_dg_dtoa
+dtoa-fixed-correct	proven	Python/dtoa.c	_Py_dg_dtoa
 dtoa-shortest-roundtrip	open	Python/dtoa.c	_Py_dg_dtoa
 float-round-half-even	open	Objects/floatobject.c	float___round___impl
 float-as-integer-ratio	proven	Objects/floatobject.c	float_as_integer_ratio_impl

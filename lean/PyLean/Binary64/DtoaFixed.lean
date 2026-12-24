@@ -2,9 +2,9 @@ import PyLean.Binary64.DtoaQuick
 import PyLean.Binary64.OpenProps
 
 /-!
-`_Py_dg_dtoa` in mode 3 rounds half to even (`DtoaFixedCorrect`), path by path; what is left
-is the floating-point quick path, stated as `DtoaQuickRounds`, and
-`dtoaFixedCorrect_of_quick : DtoaQuickRounds → DtoaFixedCorrect` proves the rest.
+`_Py_dg_dtoa` in mode 3 rounds half to even (`DtoaFixedCorrect`), path by path. The
+floating-point quick path is stated here as `DtoaQuickRounds` and proven in
+`DtoaQuickRound.lean`; `dtoaFixedCorrect_of_quick : DtoaQuickRounds → DtoaFixedCorrect` proves the rest.
 
 * `bumpUp_val`, `strip_val`: `bump_up`/`roundoff` (dtoa.c:2520-2528, :2775-2782) add one unit
   in the last place, carrying through nines, and the trailing-zero strip keeps the value.
@@ -949,7 +949,7 @@ theorem bigPath3_val (x : F64) (b : Bigint) (be : Int) (bbits : Nat) (denorm kc 
 
 /-! ## The whole call -/
 
-/-- The piece still open: the floating-point quick path of mode 3 (dtoa.c:2401-2497), when it
+/-- The floating-point quick path of mode 3 (dtoa.c:2401-2497), when it
 returns digits (it falls back to the bignum path when its error test is unsure), returns the
 half-even rounding of `x * 10 ** ndigits`. Stated for the `k` and `k_check` that `_Py_dg_dtoa`
 computes (dtoa.c:2318-2330) and the `ilim = ndigits + k + 1`, `ilim1 = ilim - 1` of mode 3,
