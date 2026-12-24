@@ -253,7 +253,7 @@ def entries : List Entry := [
       "(the 0/1 of before_* now aborts the walk through nodeEnter/stop, and stop gives the error). " ++
       "Wrong functions that fail it: preVisit discarding the before_* result (the walk goes on after " ++
       "a raising filter: later warnings appear); _PyAST_Preprocess returning ok on 0; " ++
-      "before_return testing in_loop instead of in_funcdef; before_loop_exit testing in_funcdef; " ++
+      "before_loop_exit testing in_funcdef; " ++
       "top read at slot used-1; pop without decrement; col_offset without +1; no ENTER_RECURSIVE " ++
       "check, or one on arguments/keyword nodes; a returned tree that skips folding. The stack " ++
       "check is an oracle on the node path, since 3.15.2 compares stack addresses. Difftest " ++
