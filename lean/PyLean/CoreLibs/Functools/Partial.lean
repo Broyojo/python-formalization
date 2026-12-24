@@ -2,7 +2,7 @@ import PyLean.CoreLibs.Functools.Lru
 
 /-!
 `partial`, `partialmethod` and `Placeholder`, Lib/functools.py:273-514 and
-Modules/_functoolsmodule.c:63-110, 168-768.
+Modules/_functoolsmodule.c:63-109, 161-863.
 
 `_partial_new` is one body with a class-specific head, so `newCore` is the shared part and `partialNewPy`
 and `partialmethodNew` are the two heads. The order list and `itemgetter(*order)` of
@@ -184,7 +184,7 @@ def partialNewC {α : Type} (outer : Option Nat) (func : Fn α) (args : List (PA
     (kw : List (String × PArg α)) : Py (Fn α) := do
   pure (flattenC outer func args (← validateNew func args kw))
 
-/-- `partial()` with no function at all: :167-171 in C, and the signature of `_partial_new` in Python. -/
+/-- `partial()` with no function at all: :168-172 in C, and the signature of `_partial_new` in Python. -/
 def partialNoFuncC : PyExc := .typeError "type 'partial' takes at least one argument"
 def partialNoFuncPy : PyExc :=
   .typeError "_partial_new() missing 1 required positional argument: 'func'"
@@ -269,21 +269,55 @@ def partialCallC {α : Type} (func : Fn α) (pargs : List (PArg α)) (pkw : List
       | some tot => callFn func tot totKw
     else callFn func (valsOf pargs ++ args) totKw
 
-/-- A `memcpy` past the end of the stack array, which C does not check. -/
-def oobWrite : PyExc := .named "SIGABRT" "write past the end of the stack array"
+/-- Undefined behaviour in C: a write outside an array, or a slot that was never written passed on to the callee. Not a
+Python outcome, and no theorem reads it as an exception: what the interpreter does next depends on memory layout. -/
+def undefinedBehaviour : PyExc := .named "<undefined behaviour>" "out-of-bounds or uninitialised access in C"
 
-/-- The merge of `partial_vectorcall`, :533-549. The stack holds `pto_nargs + nargs - phcount` items, sized by
-`phcount`, and the `memcpy` at :546-548 copies `nargs - j` items after the stored ones, so it stays inside only
-when `j` is `phcount`. -/
-def vecMerge {α : Type} (pargs : List (PArg α)) (ph : Nat) (args : List α) : Py (List α) :=
-  match cMergeLoop args pargs 0 with
+/-- `_PY_FASTCALL_SMALL_STACK * 2`, the length of `small_stack`: Include/internal/pycore_call.h:24 and
+Modules/_functoolsmodule.c:431. -/
+def smallStackLen : Nat := 10
+
+/-- The number of slots of `stack` when the positional arguments are copied into it. `init_stack_size` is
+`tot_nargskw`, plus `nkwds` when keywords are stored, :419-421 and :433-437. `small_stack` when that fits, :438-440; else a
+buffer of exactly that many slots, :441-447, which the `PyMem_Realloc` at :520-529 shrinks to `tot_nargskw - n_merges`, only
+with stored keywords. `totN` is `tot_nargs`, `ptoNk` is `pto_nkwds` as read at :392, `nk` is `nkwds`, and `m` is
+`tot_nkwds - n_merges`, the number of keywords the callee gets, so `n_merges` is `ptoNk + nk - m`. Allocation is assumed to
+succeed. -/
+def vecStackLen (totN ptoNk nk m : Nat) : Nat :=
+  let init := totN + (ptoNk + nk) + (if ptoNk ≠ 0 then nk else 0)
+  if init ≤ smallStackLen then smallStackLen
+  else
+    let noveralloc := (ptoNk + nk - m) + nk
+    if ptoNk ≠ 0 ∧ noveralloc > 6 ∧ noveralloc > init / 10 then totN + m else init
+
+/-- The slots past `tot_nargs` that the positional copy wrote over hold the values the callee gets for its keywords. -/
+def overlayVals {α : Type} : List α → List (String × α) → List (String × α)
+  | [], l => l
+  | _ :: _, [] => []
+  | x :: xs, (k, _) :: rest => (k, x) :: overlayVals xs rest
+
+/-- The positional part of `partial_vectorcall`, :532-549, on the stack the keywords were already put on: `totKw` is at
+`stack[tot_nargs..]`. C indexes `args ++ kv`, the positional arguments of the call and then the values of its keywords,
+:466. The loop at :535-543 writes the first `pto_nargs` slots and reads `args[j]` with no bound, so a read past that vector
+is `oobRead`. The `memcpy` at :546-548 runs only when `nargs > phcount` and copies `nargs - j` items to `stack + pto_nargs`;
+the callee gets `tot_nargs` positional slots and then the keyword slots, :555-556.
+
+With `j = phcount` that fills exactly `tot_nargs` slots. With a `phcount` from another tuple, which `__setstate__` allows, it
+does not: a `j` past `nargs` makes the count negative, a copy past the end of `stack` is a write outside the array, and a
+`j` above `phcount` leaves slots below `tot_nargs` never written; each is `undefinedBehaviour`. What stays inside the array
+is mirrored as written: items past `tot_nargs` replace keyword values or land in unused slots. -/
+def vecMerge {α : Type} (pargs : List (PArg α)) (ph : Nat) (args kv : List α) (totKw : List (String × α))
+    (ptoNk nk : Nat) : Py (List α × List (String × α)) :=
+  match cMergeLoop (args ++ kv) pargs 0 with
   | none => .error oobRead
-  | some (_, j) =>
-    if ph < args.length ∧ j ≠ ph then .error oobWrite
+  | some (h, j) =>
+    let totN := pargs.length + args.length - ph
+    if ph < args.length ∧ args.length < j then .error undefinedBehaviour
     else
-      match cMerge pargs ph args with
-      | none => .error oobRead
-      | some tot => .ok tot
+      let written := if ph < args.length then h ++ args.drop j else h
+      if vecStackLen totN ptoNk nk totKw.length < written.length then .error undefinedBehaviour
+      else if written.length < totN then .error undefinedBehaviour
+      else .ok (written.take totN, overlayVals (written.drop totN) totKw)
 
 /-- `NULL` left in the tuple of keyword names, which the callee reads. -/
 def nullKwName : PyExc := .named "SIGSEGV" "NULL in the tuple of keyword names"
@@ -319,10 +353,10 @@ def vecKwLoop {α : Type} (d : List (String × α)) (merged : Option (List (Stri
 
 /-- :490-516. `tot_kwnames` has `pto_nkwds + n_tail` items, with the tail at `pto_nkwds` and on, and the `PyDict_Next` loop
 writes each item of the dict at its own index, with no bound in a release build: `assert(i == pto_nkwds)` at :515 is all
-there is. More than the tuple holds is a write past its end; fewer than `pto_nkwds` leave `NULL` in it; and any number in
+there is. More than the tuple holds is a write past its end, `undefinedBehaviour`; fewer than `pto_nkwds` leave `NULL` in it; and any number in
 between overwrites the first of the tail. -/
 def vecKwFinish {α : Type} (ptoN : Nat) (items tail : List (String × α)) : Py (List (String × α)) :=
-  if items.length > ptoN + tail.length then .error oobWrite
+  if items.length > ptoN + tail.length then .error undefinedBehaviour
   else if items.length < ptoN then .error nullKwName
   else .ok (items ++ tail.drop (items.length - ptoN))
 
@@ -356,9 +390,9 @@ def partialVectorcallKws {α : Type} (phv : α) (offset : Bool) (func : Fn α) (
     | .error e => .error e
     | .ok tot_kw =>
       if ph ≠ 0 then
-        match vecMerge pargs ph args with
+        match vecMerge pargs ph args (kws.map (fun k => k.val)) tot_kw pkw.length kws.length with
         | .error e => .error e
-        | .ok tot => callFn func tot tot_kw
+        | .ok (tot, kw') => callFn func tot kw'
       else callFn func (pargs.map (rawArg phv) ++ args) tot_kw
 
 /-- `partial_vectorcall` with keywords whose lookups run no Python code. -/
@@ -463,7 +497,7 @@ def partialReprFullC {α : Type} (E : ReprEnv α) (grows : α → Bool) (extra :
   let f ← func
   pure (cls ++ "(" ++ f ++ l ++ ")")
 
-/-- `recursive_repr()` around `_partial_repr`, Lib/reprlib.py:12-29, and `Py_ReprEnter`, :714-720:
+/-- `recursive_repr()` around `_partial_repr`, Lib/reprlib.py:12-29, and `Py_ReprEnter`, :716-722:
 `running` says the object is already being repr'd on this thread. `partialmethod.__repr__` has no guard,
 Lib/functools.py:451. -/
 def reprGuard (running : Bool) (body : Py String) : Py String :=
@@ -554,7 +588,7 @@ def pyHead {α : Type} (t : TupSub α) : Py (List (PArg α) × Nat) :=
     | .ok true => .error (.typeError trailingMsg)
     | .ok false =>
       if !b then
-        -- the only iteration is the one at @3.14.7:419
+        -- the only iteration is the one at Lib/functools.py:419
         match t.iter1 with
         | .error e => .error e
         | .ok it => .ok (it, 0)
@@ -912,7 +946,7 @@ def stripMethods : Nat → UObj → Py (UObj × Bool)
       else .ok (f, false)
     | _ => .ok (f, false)
 
-/-- The inner loop at @3.14.7:511-512. -/
+/-- The inner loop at Lib/functools.py:511-512. -/
 def stripPms : Nat → UObj → UObj × Bool
   | 0, f => (f, false)
   | fuel + 1, f =>

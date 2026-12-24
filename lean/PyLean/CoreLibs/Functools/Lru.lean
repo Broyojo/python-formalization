@@ -125,7 +125,7 @@ mutual
             match cfg.F.recheck key s.cache with
             | some e => (.error e, s)
             | none =>
-              if key ∈ s.cache then (.ok result, s)   -- @3.14.7:661-666
+              if key ∈ s.cache then (.ok result, s)   -- Lib/functools.py:674-679
               else if s.full then
                 match s.ring with
                 | _ :: some old :: rest =>
@@ -333,7 +333,7 @@ def wrapperCMode (callable : Bool) : Option Int → Py LruMode
 def cacheMode (callable : Bool) : Py LruMode := do
   wrapperCMode callable (← lruCacheArg .none)
 
-/-- `cache_info()`, Lib/functools.py:718-721, Modules/_functoolsmodule.c:1770-1793. -/
+/-- `cache_info()`, Lib/functools.py:718-721, Modules/_functoolsmodule.c:1770-1786. -/
 structure CacheInfo where
   hits : Nat
   misses : Nat

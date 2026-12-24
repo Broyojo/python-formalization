@@ -12,9 +12,11 @@ summary: |
   the stored phcount then describe two different tuples. partial_call and partial_vectorcall trust
   phcount: with more placeholders in args than phcount they read past the end of the call's argument
   array, and with fewer they size the stack by phcount while the memcpy at :546-548 copies from j, so it
-  writes past the end. Both crash the interpreter from pure Python, with no threads and no re-entrancy. The
-  write needs nothing large: a tuple of four items, phcount 2 and three call arguments overrun small_stack,
-  and glibc stops with "stack smashing detected". A smaller form of the same defect is
+  writes past the end. The read crashes the interpreter from pure Python, with no threads and no re-entrancy.
+  On 3.15.2 small_stack has 10 slots (pycore_call.h:24, _functoolsmodule.c:431), so a small overrun stays
+  inside it; the write leaves the array when the stack is a PyMem_Malloc buffer (more than 10 slots), and
+  with more placeholders than phcount the callee gets slots that were never written. Both are undefined
+  behaviour, not developed further here. A smaller form of the same defect is
   silent: raw (Placeholder, 1), iteration (1, 2) gives p(10) == f(1, 2), dropping the argument.
 likelihood: |
   Low in ordinary code: it needs a tuple subclass with its own __iter__, in a state passed to __setstate__

@@ -313,11 +313,81 @@ theorem cMerge_ok {α : Type} (pargs : List (PArg α)) (args : List α) (h : phC
     List.take_of_length_le (by simp)
   simp only [cMerge, h1, hc, ite_true, ht, h2]
 
-theorem vecMerge_ok {α : Type} (pargs : List (PArg α)) (args : List α) (h : phCount pargs ≤ args.length) :
-    vecMerge pargs (phCount pargs) args = .ok (fillCall pargs args) := by
-  obtain ⟨t, h1, _⟩ := cMergeLoop_ok args pargs 0 (by omega)
-  simp only [Nat.zero_add] at h1
-  simp only [vecMerge, h1, cMerge_ok pargs args h, ne_eq, not_true_eq_false, and_false, ite_false]
+theorem cMergeLoop_append {α : Type} (args kv : List α) : ∀ (p : List (PArg α)) (j : Nat) (r : List α × Nat),
+    cMergeLoop args p j = some r → cMergeLoop (args ++ kv) p j = some r
+  | [], j, r, h => by simpa [cMergeLoop] using h
+  | .ph :: rest, j, r, h => by
+    simp only [cMergeLoop] at h ⊢
+    cases hx : args[j]? with
+    | none => simp [hx] at h
+    | some a =>
+      have hl : j < args.length := by
+        rcases List.getElem?_eq_some_iff.1 hx with ⟨hl, _⟩
+        exact hl
+      have hx' : (args ++ kv)[j]? = some a := by rw [List.getElem?_append_left hl, hx]
+      simp only [hx] at h
+      simp only [hx']
+      cases hr : cMergeLoop args rest (j + 1) with
+      | none => simp [hr] at h
+      | some r' => rw [cMergeLoop_append args kv rest (j + 1) r' hr]; simpa [hr] using h
+  | .val a :: rest, j, r, h => by
+    simp only [cMergeLoop] at h ⊢
+    cases hr : cMergeLoop args rest j with
+    | none => simp [hr] at h
+    | some r' => rw [cMergeLoop_append args kv rest j r' hr]; simpa [hr] using h
+
+theorem cMergeLoop_length {α : Type} (args : List α) : ∀ (p : List (PArg α)) (j : Nat) (h : List α) (j' : Nat),
+    cMergeLoop args p j = some (h, j') → h.length = p.length
+  | [], j, h, j', e => by simp [cMergeLoop] at e; simp [← e.1]
+  | .ph :: rest, j, h, j', e => by
+    simp only [cMergeLoop] at e
+    cases hx : args[j]? with
+    | none => simp [hx] at e
+    | some a =>
+      simp only [hx] at e
+      cases hr : cMergeLoop args rest (j + 1) with
+      | none => simp [hr] at e
+      | some r =>
+        simp only [hr, Option.map_some, Option.some.injEq, Prod.mk.injEq] at e
+        rw [← e.1]
+        simp [cMergeLoop_length args rest (j + 1) r.1 r.2 hr]
+  | .val a :: rest, j, h, j', e => by
+    simp only [cMergeLoop] at e
+    cases hr : cMergeLoop args rest j with
+    | none => simp [hr] at e
+    | some r =>
+      simp only [hr, Option.map_some, Option.some.injEq, Prod.mk.injEq] at e
+      rw [← e.1]
+      simp [cMergeLoop_length args rest j r.1 r.2 hr]
+
+theorem vecStackLen_ge (totN ptoNk nk m : Nat) : totN ≤ vecStackLen totN ptoNk nk m := by
+  simp only [vecStackLen, smallStackLen]
+  (repeat' split) <;> omega
+
+/-- With `phcount` right, the loop and the `memcpy` of `partial_vectorcall` fill exactly `tot_nargs` slots, inside the stack
+whatever keywords are on it, and leave the keyword slots as they were. -/
+theorem vecMerge_ok {α : Type} (pargs : List (PArg α)) (args : List α) (h : phCount pargs ≤ args.length)
+    (kv : List α) (totKw : List (String × α)) (ptoNk nk : Nat) :
+    vecMerge pargs (phCount pargs) args kv totKw ptoNk nk = .ok (fillCall pargs args, totKw) := by
+  obtain ⟨t, h1, h2⟩ := cMergeLoop_ok args pargs 0 (by omega)
+  simp only [Nat.zero_add, List.drop_zero] at h1 h2
+  have hl := cMergeLoop_length args pargs 0 t _ h1
+  have h1' := cMergeLoop_append args kv pargs 0 _ h1
+  have hw : (if phCount pargs < args.length then t ++ args.drop (phCount pargs) else t) = fillCall pargs args := by
+    rw [h2]
+    by_cases hc : phCount pargs < args.length
+    · rw [if_pos hc]
+    · rw [if_neg hc]
+      have : args.drop (phCount pargs) = [] := List.drop_eq_nil_of_le (by omega)
+      simp [this]
+  have hlen : (fillCall pargs args).length = pargs.length + args.length - phCount pargs := by
+    rw [h2]; simp [hl]; omega
+  have hs := vecStackLen_ge (pargs.length + args.length - phCount pargs) ptoNk nk totKw.length
+  have hn : ¬(phCount pargs < args.length ∧ args.length < phCount pargs) := by omega
+  simp only [vecMerge, h1', hn, ite_false, hw, hlen]
+  simp only [Nat.lt_irrefl, Nat.not_lt.2 hs, ite_false]
+  rw [← hlen, List.take_length, List.drop_length]
+  rfl
 
 theorem partialCallC_spec {α : Type} (func : Fn α) (pargs : List (PArg α)) (pkw kw : List (String × α))
     (ph : Nat) (args : List α) (hph : ph = phCount pargs) :
@@ -1053,30 +1123,31 @@ theorem partialCallInBoundsAlways_refuted : ¬PartialCallInBoundsAlways := by
   revert this
   decide
 
-/-- A vectorcall of a `partial` writes only inside its stack array, whatever `__setstate__` was given. False
-when `args` has fewer placeholders than `phcount`, with more call arguments than `phcount`: the `memcpy` starts
-at `j`, not at `phcount`, and overruns the array by the difference. With a tuple of four items and three call
-arguments that is `small_stack`, and glibc reports stack smashing. -/
+/-- A vectorcall of a `partial` writes only inside its stack array and hands the callee only slots it wrote, whatever
+`__setstate__` was given. False: the stack is sized by `phcount` and the copy by `j`, Modules/_functoolsmodule.c:532-548. With
+eleven stored arguments, a count of 1 from the raw tuple and two call arguments, `tot_nargs` is 12, more than `small_stack`
+holds, so `stack` is a buffer of 12 slots from `PyMem_Malloc`, and the `memcpy` at :547 writes a 13th: undefined behaviour,
+an out-of-bounds write in C. -/
 def PartialVectorcallWritesInBounds : Prop :=
   ∀ (st : PState Nat) (d : Option (List (String × Nat))) (f : Fn Nat) (a : List (PArg Nat))
     (k : List (String × Nat)) (ph : Nat) (args : List Nat) (phv : Nat) (o : Bool),
-    setstateC none st = .ok (.pobj none d f a k ph) → partialVectorcall phv o f a k ph args [] ≠ .error oobWrite
+    setstateC none st = .ok (.pobj none d f a k ph) → partialVectorcall phv o f a k ph args [] ≠ .error undefinedBehaviour
 
 theorem partialVectorcallWritesInBounds_refuted : ¬PartialVectorcallWritesInBounds := by
   intro h
-  have := h (.four (.base 0) (.sub (.iterates [.ph, .ph, .val 1] (.ok [.val 1, .val 2, .val 3, .val 4]))) .none .none)
-    none (.base 0) [.val 1, .val 2, .val 3, .val 4] [] 2 [10, 11, 12] 0 true (by decide)
+  have := h (.four (.base 0) (.sub (.iterates [.ph, .val 1] (.ok (List.replicate 11 (.val 1))))) .none .none)
+    none (.base 0) (List.replicate 11 (.val 1)) [] 1 [10, 11] 0 true (by decide)
   revert this
   decide
 
 /-- A call of a well-formed `partial` writes only inside the tuple of keyword names and the stack it allocated. False:
 the sizes come from `PyDict_GET_SIZE(partial_keywords)` at Modules/_functoolsmodule.c:392, the lookup at :467 can run the
 `__eq__` of a `str` subclass, which can add to `p.keywords`, and the `PyDict_Next` loop at :508-513 then writes one item
-per key. -/
+per key, past the end of the tuple: undefined behaviour, an out-of-bounds write in C. -/
 def PartialVectorcallKwWritesInBounds : Prop :=
   ∀ (func : Fn Nat) (pargs : List (PArg Nat)) (pkw : List (String × Nat)) (ph : Nat) (args : List Nat)
     (kws : List (VecKw Nat)) (phv : Nat) (o : Bool), ph = phCount pargs →
-    partialVectorcallKws phv o func pargs pkw ph args kws ≠ .error oobWrite
+    partialVectorcallKws phv o func pargs pkw ph args kws ≠ .error undefinedBehaviour
 
 theorem partialVectorcallKwWritesInBounds_refuted : ¬PartialVectorcallKwWritesInBounds := by
   intro h
@@ -1135,19 +1206,6 @@ theorem partialVectorcallFastPaths_proven : PartialVectorcallFastPaths := by
         | nil => exact absurd rfl h
         | cons _ _ => simp
     simp [partialVectorcallKws, hl, hn]
-
-/-- The flag decides what a stale `phcount` does. For the state `__setstate__` leaves with stored arguments `(1,)` and
-`phcount` 1, a call of two arguments with the offset flag, which is what a plain `p(10, 11)` passes, takes the fast path and gives
-`f(1, 10, 11)`. Without the flag, as for `p(*args)`, it goes to the `memcpy` at :546-548 and writes one item past the
-`tot_nargs` that `phcount` gave. With this few arguments that is still inside `small_stack`, so the visible result on 3.15.2 and
-main is `f(1, 10)`, with the last argument dropped; `oobWrite` names the write. -/
-def PartialVectorcallOffsetDecides : Prop :=
-  partialVectorcall (0 : Nat) true (.base 0) [.val 1] [] 1 [10, 11] [] = .ok ⟨0, [1, 10, 11], []⟩ ∧
-  partialVectorcall (0 : Nat) false (.base 0) [.val 1] [] 1 [10, 11] [] = .error oobWrite
-
-theorem partialVectorcallOffsetDecides_proven : PartialVectorcallOffsetDecides := by
-  unfold PartialVectorcallOffsetDecides
-  decide
 
 /-- The narrowed statement: without a tuple subclass in the state, a call of the result stays in bounds in
 both C paths. -/

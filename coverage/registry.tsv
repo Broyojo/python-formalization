@@ -5770,7 +5770,6 @@ corelibs-functools-partial-state-phcount	refuted	Lib/functools.py	partial_setsta
 corelibs-functools-partial-call-in-bounds-always	refuted	Lib/functools.py	partial_setstate,partial_call,partial_vectorcall
 corelibs-functools-partial-vectorcall-writes	refuted	Lib/functools.py	partial_setstate,partial_vectorcall
 corelibs-functools-partial-vectorcall-fast	proven	Lib/functools.py	partial_vectorcall
-corelibs-functools-partial-vectorcall-offset	proven	Lib/functools.py	partial_vectorcall
 corelibs-functools-partial-vectorcall-keywords	proven	Lib/functools.py	partial_vectorcall
 corelibs-functools-partial-vectorcall-kw-writes	refuted	Lib/functools.py	partial_vectorcall
 corelibs-functools-partial-vectorcall-kw-names	refuted	Lib/functools.py	partial_vectorcall
