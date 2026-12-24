@@ -3167,7 +3167,11 @@ def functools_gen(rng):
         n = rng.randrange(0, 4)
         return {"fn": "functools.partial_repr", "twin": twin, "funcbad": rng.random() < .2,
                 "args": [rng.choice(["PH", 1, 2, -1, -2]) for _ in range(n - 1)] + [1] * (n > 0),
-                "kw": rng.choice([[], [["a", 1]], [["a", 1], ["b", -1]], [["c", -2]]])}
+                "kw": rng.choice([[], [["a", 1]], [["a", 1], ["b", -1]], [["c", -2]],
+                                  [[["sub", "a", "T"], 1]], [[["sub", "a", "b"], 2], ["c", 1]],
+                                  [[["raise", "a"], 1]], [[["raise", "a"], -1]], [["a", 1], [["raise", "b"], -1]],
+                                  [["b", -1], [["raise", "a"], 1]], [[["nonstr", "a"], -2]], [[["int", 7], 1]],
+                                  [[["int", -3], -1], ["a", 1]], [[["int", 0], 2], [["sub", "z", ""], -2]]])}
     if r == 13:
         return {"fn": "functools.placeholder", "twin": twin, "name": rng.choice(["X", "Sub"]),
                 "nargs": rng.choice([0, 0, 1])}
@@ -3951,12 +3955,29 @@ def functools_repr(case, m):
             if case["funcbad"]:
                 raise ValueError("func")
             return "F"
+    class K(str):
+        def __str__(self):
+            if self.mode == "raise":
+                raise ValueError("key")
+            if self.mode == "nonstr":
+                return 5
+            return self.text
+
+    def key(k):
+        if isinstance(k, str):
+            return k
+        if k[0] == "int":
+            return k[1]
+        o = K(k[1])
+        o.mode = k[0]
+        o.text = k[2] if k[0] == "sub" else ""
+        return o
     p = m.partial(F())
     conv = lambda a: PH if a == "PH" else (p if a == -2 else V(a))
     args = tuple(conv(a) for a in case["args"])
-    kw = {k: conv(v) for k, v in case["kw"]}
+    kw = {key(k): conv(v) for k, v in case["kw"]}
     p.__setstate__((p.func, args, kw, None))
-    return py_result(lambda: repr(p))
+    return functools_tilde(py_result(lambda: repr(p)), "__str__() must return a str")
 
 
 def functools_ph_new(m, a, nargs):

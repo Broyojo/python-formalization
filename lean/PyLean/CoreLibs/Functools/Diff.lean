@@ -72,6 +72,47 @@ def parseKwV (j : Json) : Except String (List (String × Int)) := do
   a.toList.mapM fun p => do
     pure (← (← p.getArrVal? 0).getStr?, ← (← p.getArrVal? 1).getInt?)
 
+/-- A keyword key of a `partial_repr` case, stored through `__setstate__`: an exact `str`, an instance of the `str`
+subclass `K` whose `__str__` returns `t`, raises `ValueError("key")` or returns an `int`, or an `int`. -/
+inductive DKey where
+  | exact (s : String)
+  | sub (s t : String)
+  | raise (s : String)
+  | nonstr (s : String)
+  | int (n : Int)
+
+def parseDKey (j : Json) : Except String DKey :=
+  match j with
+  | .str s => pure (.exact s)
+  | _ => do
+    let arg : Nat → Except String String := fun i => do (← j.getArrVal? i).getStr?
+    match ← (← j.getArrVal? 0).getStr? with
+    | "sub" => pure (.sub (← arg 1) (← arg 2))
+    | "raise" => pure (.raise (← arg 1))
+    | "nonstr" => pure (.nonstr (← arg 1))
+    | "int" => pure (.int (← (← j.getArrVal? 1).getInt?))
+    | t => throw s!"key {t}"
+
+/-- `PyObject_Str` on a `DKey`, and `format(k, '')`, which gives the same on these keys on 3.15.2. -/
+def dkeyEnv : StrEnv DKey :=
+  ⟨fun k => match k with
+    | .exact s => some s
+    | _ => none,
+   fun k => match k with
+    | .exact s => .ok (.str s)
+    | .sub _ t => .ok (.str t)
+    | .raise _ => .error (.valueError "key")
+    | .nonstr _ => .ok (.other "int")
+    | .int n => .ok (.str (toString n)),
+   fun k => match k with
+    | .int _ => "int"
+    | _ => "K"⟩
+
+def parseKwD (j : Json) : Except String (List (DKey × Int)) := do
+  let a ← j.getArr?
+  a.toList.mapM fun p => do
+    pure (← parseDKey (← p.getArrVal? 0), ← (← p.getArrVal? 1).getInt?)
+
 /-- Build the object described by a spec with the twin's constructor, like the Python side. -/
 partial def build (c : Bool) (j : Json) : Except String (Py (Fn Int)) := do
   match ← getStr j "kind" with
@@ -449,14 +490,15 @@ def run (fn : String) (j : Json) : Except String Json := do
     let kw : List (String × Int) := vals.map (fun v => (s!"k{v}", v))
     let E : ReprEnv Int := ⟨fun v => .ok (toString v)⟩
     let m : Int → Bool := fun v => some v == mutAt
-    let r : Py String := if c then partialReprFullC E m ("zz", 0) "functools.partial" (.ok "f") [] kw
-      else partialReprFullPy E m (.ok "functools") (.ok "partial") (.ok "f") [] kw
+    let r : Py String :=
+      if c then partialReprC E strExact (fun p => m p.2) ("zz", 0) (.ok false) (.ok "functools") (.ok "partial") (.ok "f") [] kw
+      else partialReprFullPy E (fun k : String => .ok k) (fun p => m p.2) (.ok "functools") (.ok "partial") (.ok "f") [] kw
     pure (encPy toJson r)
   | "repr_read" =>
     let bad ← getStr j "bad"
     let fail : String → Py String := fun k => if k == bad then .error (.valueError "read") else .ok k
     let E : ReprEnv Int := ⟨fun v => .ok (toString v)⟩
-    pure (encPy toJson (partialReprFullPy E (fun _ => false) (fail "__module__") (fail "__qualname__") (.ok "f") [] []))
+    pure (encPy toJson (partialReprFullPy E (fun k : String => .ok k) (fun _ => false) (fail "__module__") (fail "__qualname__") (.ok "f") [] []))
   | "pm_new_fail" =>
     let which ← getStr j "which"
     let t : MTarget Int := { kind := .obj .notCallable, abstract := .ok none,
@@ -604,7 +646,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     pure (encPy (fun f => toJson [reduced f,
       if callIt then encPy calledJ (callTop c f more []) else Json.null]) r)
   | "partial_repr" =>
-    let kw ← parseKwV (← field j "kw")
+    let kw ← parseKwD (← field j "kw")
     let args ← (← getArr j "args").mapM parsePArg
     let E : ReprEnv Int := ⟨fun v =>
       if v == -1 then .error (.valueError "arg")
@@ -612,7 +654,10 @@ def run (fn : String) (j : Json) : Except String Json := do
       else .ok (toString v)⟩
     let func : Py String := if ← getBool j "funcbad" then .error (.valueError "func") else .ok "F"
     let cls := "functools.partial"
-    pure (encPy toJson (reprGuard false ((if c then partialReprC else partialReprPy) E cls func args kw)))
+    let r : Py String :=
+      if c then partialReprC E dkeyEnv (fun _ => false) (.exact "", 0) (.ok false) (.ok "functools") (.ok "partial") func args kw
+      else reprGuard false (partialReprPy E (pyObjectStr dkeyEnv) cls func args kw)
+    pure (encPy toJson r)
   | "placeholder" =>
     let s : PhState := {}
     let (a, s1) := placeholderNewPy s

@@ -5777,6 +5777,7 @@ corelibs-functools-partial-vectorcall-keeps-kw	refuted	Lib/functools.py	partial_
 corelibs-functools-partial-call-in-bounds	proven	Lib/functools.py	partial_call,partial_vectorcall
 corelibs-functools-partial-reduce-round-trip	proven	Lib/functools.py	partial.__reduce__,partial_reduce
 corelibs-functools-partial-repr-twins	proven	Lib/functools.py	_partial_repr,partial_repr
+corelibs-functools-partial-repr-c-body	proven	Modules/_functoolsmodule.c	partial_repr
 corelibs-functools-partial-repr-order	refuted	Lib/functools.py	_partial_repr,partial_repr
 corelibs-functools-partial-repr-self	proven	Lib/functools.py	_partial_repr,partial_repr
 corelibs-functools-placeholder	proven	Lib/functools.py	_PlaceholderType.__init_subclass__,_PlaceholderType.__new__,placeholder_new,placeholder_repr

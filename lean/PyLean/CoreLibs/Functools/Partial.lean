@@ -417,26 +417,63 @@ def argRepr {α : Type} (E : ReprEnv α) : PArg α → Py String
   | .ph => .ok "Placeholder"
   | .val a => E.val a
 
-/-- `{k}={v!r}`. -/
-def kwRepr {α : Type} (E : ReprEnv α) (p : String × α) : Py String :=
-  match E.val p.2 with
+/-- What a `__str__` slot returns, Objects/object.c:827-838: a `str` or an instance of a `str` subclass, by its text, or an
+object of another type, by the type's name. -/
+inductive StrRes where
+  | str (s : String)
+  | other (tname : String)
+  deriving Repr, DecidableEq
+
+/-- An object as `PyObject_Str` sees it. `exact` is `some s` when the object is an exact `str` (`PyUnicode_CheckExact`,
+Objects/object.c:808); `slot` is the call of `tp_str` with its recursion check, :824-828, which may raise anything (a type
+without `tp_str` goes through `repr`, :811-812, which is folded into `slot`); `tname` is `%T` of the object, :835. -/
+structure StrEnv (κ : Type) where
+  exact : κ → Option String
+  slot : κ → Py StrRes
+  tname : κ → String
+
+/-- `PyObject_Str`, Objects/object.c:801-841: an exact `str` is returned as is, anything else runs its `__str__`, whose
+exception propagates and whose non-`str` result raises `TypeError`. Scope: no signal is pending, so
+`PyErr_CheckSignals()` at :804-805 does not raise. -/
+def pyObjectStr {κ : Type} (S : StrEnv κ) (k : κ) : Py String :=
+  match S.exact k with
+  | some s => .ok s
+  | none =>
+    match S.slot k with
+    | .error e => .error e
+    | .ok (.str s) => .ok s
+    | .ok (.other t) => .error (.typeError ("~" ++ S.tname k ++ ".__str__() must return a str, not " ++ t))
+
+/-- Keys that are exact `str`, as `partial()` stores them. -/
+def strExact : StrEnv String := ⟨some, fun _ => .error .modelFuel, fun _ => "str"⟩
+
+/-- One keyword: `f"{k}={v!r}"` in Python, Lib/functools.py:365, and `"%U, %S=%R"` in C,
+Modules/_functoolsmodule.c:749-750. The key is converted first by `K` (`format(k, '')` in Python, `PyObject_Str(k)` for
+`%S` in C, Objects/unicodeobject.c:3001-3015), and an exception there stops it before `repr(v)`. -/
+def kwRepr {κ α : Type} (E : ReprEnv α) (K : κ → Py String) (p : κ × α) : Py String :=
+  match K p.1 with
   | .error e => .error e
-  | .ok v => .ok (p.1 ++ "=" ++ v)
+  | .ok k =>
+    match E.val p.2 with
+    | .error e => .error e
+    | .ok v => .ok (k ++ "=" ++ v)
 
 /-- `', '.join(l)`. -/
 def joinComma : List String → String
   | [] => ""
   | x :: xs => xs.foldl (fun a s => a ++ ", " ++ s) x
 
-/-- `_partial_repr`, Lib/functools.py:359-366: `repr(self.func)`, then the arguments, then the keywords. -/
-def partialReprPy {α : Type} (E : ReprEnv α) (cls : String) (func : Py String)
-    (args : List (PArg α)) (kw : List (String × α)) : Py String := do
+/-- `_partial_repr`, Lib/functools.py:359-366: `repr(self.func)`, then the arguments, then the keywords. `K` is
+`format(k, '')` of a key. -/
+def partialReprPy {κ α : Type} (E : ReprEnv α) (K : κ → Py String) (cls : String) (func : Py String)
+    (args : List (PArg α)) (kw : List (κ × α)) : Py String := do
   let f ← func
   let a ← mapPy (argRepr E) args
-  let k ← mapPy (kwRepr E) kw
+  let k ← mapPy (kwRepr E K) kw
   pure (cls ++ "(" ++ joinComma (f :: a ++ k) ++ ")")
 
-/-- The fold at Modules/_functoolsmodule.c:734-741 and :743-756: `arglist` grows by `", x"`. -/
+/-- The positional loop of `partial_repr`, Modules/_functoolsmodule.c:736-742: `arglist` grows by `", x"`, and the first
+exception stops it. -/
 def reprFold {β : Type} (f : β → Py String) : String → List β → Py String
   | acc, [] => .ok acc
   | acc, x :: xs =>
@@ -444,62 +481,78 @@ def reprFold {β : Type} (f : β → Py String) : String → List β → Py Stri
     | .error e => .error e
     | .ok s => reprFold f (acc ++ ", " ++ s) xs
 
-/-- `partial_repr`, Modules/_functoolsmodule.c:705-782: the arguments, the keywords, and `repr(fn)` last. -/
-def partialReprC {α : Type} (E : ReprEnv α) (cls : String) (func : Py String)
-    (args : List (PArg α)) (kw : List (String × α)) : Py String := do
-  let a ← reprFold (argRepr E) "" args
-  let l ← reprFold (kwRepr E) a kw
-  let f ← func
-  pure (cls ++ "(" ++ f ++ l ++ ")")
-
-/-- The generator of `_partial_repr`, Lib/functools.py:365: `mut v` says that `repr(v)` changes the size of `self.keywords`, so
-the iterator raises `RuntimeError` at its next step, the last one too. -/
-def kwLoopPy {α : Type} (E : ReprEnv α) (grows : α → Bool) : List (String × α) → Py (List String)
+/-- The generator of `_partial_repr`, Lib/functools.py:365: `grows p` says that formatting `p` (its key's `format` or its
+value's `repr`) changes the size of `self.keywords`, so the iterator raises `RuntimeError` at its next step, the last one
+too. -/
+def kwLoopPy {κ α : Type} (E : ReprEnv α) (K : κ → Py String) (grows : κ × α → Bool) : List (κ × α) → Py (List String)
   | [] => .ok []
   | p :: r =>
-    match kwRepr E p with
+    match kwRepr E K p with
     | .error e => .error e
     | .ok s =>
-      if grows p.2 then .error (.named "RuntimeError" "dictionary changed size during iteration")
+      if grows p then .error (.named "RuntimeError" "dictionary changed size during iteration")
       else
-        match kwLoopPy E grows r with
+        match kwLoopPy E K grows r with
         | .error e => .error e
         | .ok l => .ok (s :: l)
 
-/-- The `PyDict_Next` loop of `partial_repr`, Modules/_functoolsmodule.c:743-756, which has no check on the size: a `repr` that
-adds `extra` to the dict only makes the loop go further. -/
-def kwLoopC {α : Type} (E : ReprEnv α) (grows : α → Bool) (extra : String × α) : String → List (String × α) → Py String
+/-- The `PyDict_Next` loop of `partial_repr`, Modules/_functoolsmodule.c:744-757, which has no check on the size: a
+`__str__` of the key or a `repr` of the value (`grows p`) that adds `extra` to the dict only makes the loop go further.
+The first exception stops it, :752-755. -/
+def kwLoopC {κ α : Type} (E : ReprEnv α) (K : κ → Py String) (grows : κ × α → Bool) (extra : κ × α) :
+    String → List (κ × α) → Py String
   | acc, [] => .ok acc
   | acc, p :: r =>
-    match kwRepr E p with
+    match kwRepr E K p with
     | .error e => .error e
     | .ok s =>
-      if grows p.2 then reprFold (kwRepr E) (acc ++ ", " ++ s) (r ++ [extra])
-      else kwLoopC E grows extra (acc ++ ", " ++ s) r
+      if grows p then reprFold (kwRepr E K) (acc ++ ", " ++ s) (r ++ [extra])
+      else kwLoopC E K grows extra (acc ++ ", " ++ s) r
 
 /-- `_partial_repr`, Lib/functools.py:359-366, with each read: `cls.__module__`, `cls.__qualname__`, which a metaclass can
 intercept, `repr(self.func)`, the arguments and the keywords, in order. -/
-def partialReprFullPy {α : Type} (E : ReprEnv α) (grows : α → Bool) (mod qual : Py String) (func : Py String)
-    (args : List (PArg α)) (kw : List (String × α)) : Py String := do
+def partialReprFullPy {κ α : Type} (E : ReprEnv α) (K : κ → Py String) (grows : κ × α → Bool) (mod qual : Py String)
+    (func : Py String) (args : List (PArg α)) (kw : List (κ × α)) : Py String := do
   let m ← mod
   let q ← qual
   let f ← func
   let a ← mapPy (argRepr E) args
-  let k ← kwLoopPy E grows kw
+  let k ← kwLoopPy E K grows kw
   pure (m ++ "." ++ q ++ "(" ++ joinComma (f :: a ++ k) ++ ")")
 
-/-- `partial_repr`, Modules/_functoolsmodule.c:705-782, in its order: the arguments, the keywords, the module and the qualified
-name from the type itself, and `repr(fn)` last. -/
-def partialReprFullC {α : Type} (E : ReprEnv α) (grows : α → Bool) (extra : String × α) (cls : String) (func : Py String)
-    (args : List (PArg α)) (kw : List (String × α)) : Py String := do
+/-- The body of `partial_repr` after `Py_ReprEnter`, Modules/_functoolsmodule.c:723-772, in its order: the positional
+arguments (:735-742), the keywords with `str(key)` before `repr(value)` (:744-760), then the module name (:762-765), the
+qualified name (:767-770) and `repr(fn)` (:772). `mod` is `PyType_GetModuleName` (`AttributeError` when a heap type's dict
+has no `__module__`, Objects/typeobject.c:1646-1651) followed by its `%S` at :772: between them only
+`PyType_GetQualName` runs, which returns `ht_qualname` of a heap type and cannot fail (Objects/typeobject.c:1573-1575; for
+the static `functools.partial` only by `MemoryError`, :1578, out of scope), so the two are one step. `qual` is
+the `%S` of the qualified name (a `str` subclass with `__str__` can be stored there), and `func` is the `%R` of `fn`. -/
+def partialReprBodyC {κ α : Type} (E : ReprEnv α) (S : StrEnv κ) (grows : κ × α → Bool) (extra : κ × α)
+    (mod qual func : Py String) (args : List (PArg α)) (kw : List (κ × α)) : Py String := do
   let a ← reprFold (argRepr E) "" args
-  let l ← kwLoopC E grows extra a kw
+  let l ← kwLoopC E (pyObjectStr S) grows extra a kw
+  let m ← mod
+  let q ← qual
   let f ← func
-  pure (cls ++ "(" ++ f ++ l ++ ")")
+  pure (m ++ "." ++ q ++ "(" ++ f ++ l ++ ")")
 
-/-- `recursive_repr()` around `_partial_repr`, Lib/reprlib.py:12-29, and `Py_ReprEnter`, :716-722:
-`running` says the object is already being repr'd on this thread. `partialmethod.__repr__` has no guard,
-Lib/functools.py:451. -/
+/-- `Py_ReprEnter` around the body, Modules/_functoolsmodule.c:716-722 and Objects/object.c:3108-3139: `enter` is its
+result, an exception (from the lookup in the thread's dict or from allocating its list, :3119-3137), `true` when the object is already
+being repr'd on this thread, which gives `"..."`, or `false`. -/
+def reprGuardC (enter : Py Bool) (body : Py String) : Py String :=
+  match enter with
+  | .error e => .error e
+  | .ok true => .ok "..."
+  | .ok false => body
+
+/-- `partial_repr`, Modules/_functoolsmodule.c:705-782. -/
+def partialReprC {κ α : Type} (E : ReprEnv α) (S : StrEnv κ) (grows : κ × α → Bool) (extra : κ × α) (enter : Py Bool)
+    (mod qual func : Py String) (args : List (PArg α)) (kw : List (κ × α)) : Py String :=
+  reprGuardC enter (partialReprBodyC E S grows extra mod qual func args kw)
+
+/-- `recursive_repr()` around `_partial_repr`, Lib/functools.py:378 and Lib/reprlib.py:12-34, whose `wrapper` at :15-24 returns `fillvalue` when
+`(id(self), get_ident())` is already in `repr_running`: `running` says the object is already being repr'd on this thread.
+`partialmethod.__repr__` has no guard, Lib/functools.py:451. -/
 def reprGuard (running : Bool) (body : Py String) : Py String :=
   if running then .ok "..." else body
 

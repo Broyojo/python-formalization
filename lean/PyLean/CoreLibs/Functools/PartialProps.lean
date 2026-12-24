@@ -1318,26 +1318,158 @@ theorem fold_append (l : List String) : ∀ s t : String,
     simp only [List.foldl_cons]
     rw [← ih, String.append_assoc, String.append_assoc, String.append_assoc]
 
-/-- `repr(partial)` is the same string in both twins, for all stored arguments and keywords, when no `repr`
-raises: the class, then the function, the arguments and the keywords in order. Twin property of
-`_partial_repr` and `partial_repr`. -/
+/-- The keywords as the `PyDict_Next` loop of `partial_repr` visits them: in order, and when converting `p` adds `extra`
+to the dict (`grows p`), the rest and then `extra`. -/
+def kwSeen {κ α : Type} (grows : κ × α → Bool) (extra : κ × α) : List (κ × α) → List (κ × α)
+  | [] => []
+  | p :: r => if grows p then p :: (r ++ [extra]) else p :: kwSeen grows extra r
+
+theorem kwSeen_noMut {κ α : Type} (extra : κ × α) : ∀ kw : List (κ × α), kwSeen (fun _ => false) extra kw = kw
+  | [] => rfl
+  | p :: r => by simp [kwSeen, kwSeen_noMut extra r]
+
+/-- The positional fold is the list of `repr`s joined onto `acc`, or the first exception. -/
+theorem reprFold_eq {β : Type} (f : β → Py String) : ∀ (l : List β) (acc : String),
+    reprFold f acc l = (match mapPy f l with
+      | .ok xs => .ok (xs.foldl (fun a x => a ++ ", " ++ x) acc)
+      | .error e => .error e)
+  | [], _ => rfl
+  | x :: xs, acc => by
+    simp only [reprFold, mapPy, bind, Except.bind]
+    cases f x with
+    | error e => rfl
+    | ok s =>
+      simp only [reprFold_eq f xs, pure, Except.pure]
+      cases mapPy f xs <;> rfl
+
+theorem kwLoopC_eq {κ α : Type} (E : ReprEnv α) (K : κ → Py String) (grows : κ × α → Bool) (extra : κ × α) :
+    ∀ (acc : String) (kw : List (κ × α)), kwLoopC E K grows extra acc kw = reprFold (kwRepr E K) acc (kwSeen grows extra kw)
+  | _, [] => rfl
+  | acc, p :: r => by
+    simp only [kwLoopC, kwSeen]
+    cases hk : kwRepr E K p with
+    | error e => cases grows p <;> simp [reprFold, hk]
+    | ok s =>
+      cases hg : grows p with
+      | true => simp [reprFold, hk]
+      | false => simp [reprFold, hk, kwLoopC_eq E K grows extra (acc ++ ", " ++ s) r]
+
+/-- One keyword of `partial_repr` written out: `str(key)` as `PyObject_Str` computes it, then `repr(value)`. -/
+def kwSpecC {κ α : Type} (E : ReprEnv α) (S : StrEnv κ) (p : κ × α) : Py String :=
+  let key : Py String :=
+    match S.exact p.1 with
+    | some s => .ok s
+    | none =>
+      match S.slot p.1 with
+      | .error e => .error e
+      | .ok (.str s) => .ok s
+      | .ok (.other t) => .error (.typeError ("~" ++ S.tname p.1 ++ ".__str__() must return a str, not " ++ t))
+  match key with
+  | .error e => .error e
+  | .ok k =>
+    match E.val p.2 with
+    | .error e => .error e
+    | .ok v => .ok (k ++ "=" ++ v)
+
+/-- `partial_repr` after the guard, written out: the first exception among the positional `repr`s, then the keywords
+(`str(key)` before `repr(value)`), the module, the qualified name and `repr(fn)`, in that order; otherwise
+`module.qualname(fn, a1, ..., k1=v1, ...)`. -/
+def partialReprSpecC {κ α : Type} (E : ReprEnv α) (S : StrEnv κ) (mod qual func : Py String)
+    (args : List (PArg α)) (kw : List (κ × α)) : Py String :=
+  match mapPy (argRepr E) args with
+  | .error e => .error e
+  | .ok a =>
+    match mapPy (kwSpecC E S) kw with
+    | .error e => .error e
+    | .ok k =>
+      match mod, qual, func with
+      | .error e, _, _ => .error e
+      | .ok _, .error e, _ => .error e
+      | .ok _, .ok _, .error e => .error e
+      | .ok m, .ok q, .ok f => .ok (m ++ "." ++ q ++ "(" ++ f ++ (a ++ k).foldl (fun s x => s ++ ", " ++ x) "" ++ ")")
+
+/-- The whole of `partial_repr`, Modules/_functoolsmodule.c:705-782, for any stored arguments, keywords (of any key type:
+`__setstate__` takes any dict, :813 and :841-846), environment and subclass. An exception from `Py_ReprEnter` propagates; a
+re-entered object gives `"..."`; otherwise the first exception in source order wins, a key's `__str__` included (:749,
+before the value's `repr`), and a conversion that adds to the dict makes the loop visit the addition. -/
+def PartialReprCBody : Prop :=
+  ∀ (κ α : Type) (E : ReprEnv α) (S : StrEnv κ) (grows : κ × α → Bool) (extra : κ × α) (enter : Py Bool)
+    (mod qual func : Py String) (args : List (PArg α)) (kw : List (κ × α)),
+    partialReprC E S grows extra enter mod qual func args kw =
+      match enter with
+      | .error e => .error e
+      | .ok true => .ok "..."
+      | .ok false => partialReprSpecC E S mod qual func args (kwSeen grows extra kw)
+
+theorem kwRepr_spec {κ α : Type} (E : ReprEnv α) (S : StrEnv κ) (p : κ × α) :
+    kwRepr E (pyObjectStr S) p = kwSpecC E S p := by
+  simp only [kwRepr, kwSpecC, pyObjectStr]
+  cases S.exact p.1 with
+  | some s => rfl
+  | none =>
+    cases S.slot p.1 with
+    | error e => rfl
+    | ok r => cases r <;> rfl
+
+theorem partialReprCBody_proven : PartialReprCBody := by
+  intro κ α E S grows extra enter mod qual func args kw
+  cases enter with
+  | error e => rfl
+  | ok b =>
+    cases b with
+    | true => rfl
+    | false =>
+      have hk : kwRepr E (pyObjectStr S) = kwSpecC E S := funext (kwRepr_spec E S)
+      simp only [partialReprC, reprGuardC, partialReprBodyC, kwLoopC_eq, hk, partialReprSpecC, bind, Except.bind]
+      rw [reprFold_eq]
+      cases mapPy (argRepr E) args with
+      | error e => rfl
+      | ok a =>
+        simp only []
+        rw [reprFold_eq]
+        cases mapPy (kwSpecC E S) (kwSeen grows extra kw) with
+        | error e => rfl
+        | ok k =>
+          cases mod with
+          | error e => rfl
+          | ok m =>
+            cases qual with
+            | error e => rfl
+            | ok q =>
+              cases func with
+              | error e => rfl
+              | ok f => simp [pure, Except.pure, List.foldl_append]
+
+/-- `repr(partial)` is the same string in both twins, for all stored arguments and keywords, when no `repr` raises and
+each key converts to the same text without raising in both: `format(k, '')` in Python and `str(k)` in C. That holds for
+`str` keys and `str` subclasses, the keys `partial()` accepts, and for any key whose type keeps `object.__format__`. A key
+from `__setstate__` with its own `__format__` is outside this statement: on 3.15.2 `__format__` returning `"ofmt"` and
+`__str__` returning `"ostr"` print `ofmt=3` in Python and `ostr=3` in C. Twin property of `_partial_repr` and
+`partial_repr`. -/
 def PartialReprTwins : Prop :=
-  ∀ (α : Type) (r : α → String) (cls f : String) (args : List (PArg α)) (kw : List (String × α)),
+  ∀ (κ α : Type) (r : α → String) (ks : κ → String) (K : κ → Py String) (S : StrEnv κ) (grows : κ × α → Bool)
+    (extra : κ × α) (m q f : String) (args : List (PArg α)) (kw : List (κ × α)),
+    (∀ k, K k = .ok (ks k)) → (∀ k, pyObjectStr S k = .ok (ks k)) → (∀ p, grows p = false) →
     let E : ReprEnv α := ⟨fun a => .ok (r a)⟩
-    partialReprPy E cls (.ok f) args kw = partialReprC E cls (.ok f) args kw
+    reprGuard false (partialReprPy E K (m ++ "." ++ q) (.ok f) args kw) =
+      partialReprC E S grows extra (.ok false) (.ok m) (.ok q) (.ok f) args kw
 
 theorem partialReprTwins_proven : PartialReprTwins := by
-  intro α r cls f args kw E
+  intro κ α r ks K S grows extra m q f args kw hK hS hg E
+  have hg' : grows = fun _ => false := funext hg
+  subst hg'
   let ra : PArg α → String := fun a => match a with
     | .ph => "Placeholder"
     | .val v => r v
   have h1 : ∀ a, argRepr E a = .ok (ra a) := by
     intro a
     cases a <;> rfl
-  let rk : String × α → String := fun p => p.1 ++ "=" ++ r p.2
-  have h2 : ∀ p : String × α, kwRepr E p = .ok (rk p) := fun _ => rfl
-  simp only [partialReprPy, partialReprC, bind, Except.bind, mapPy_ok _ ra h1, mapPy_ok _ rk h2,
-    reprFold_ok _ ra h1, reprFold_ok _ rk h2, pure, Except.pure, joinComma, List.cons_append]
+  let rk : κ × α → String := fun p => ks p.1 ++ "=" ++ r p.2
+  have h2 : ∀ p : κ × α, kwRepr E K p = .ok (rk p) := fun p => by simp [kwRepr, hK, E, rk]
+  have h3 : ∀ p : κ × α, kwRepr E (pyObjectStr S) p = .ok (rk p) := fun p => by simp [kwRepr, hS, E, rk]
+  simp only [reprGuard, partialReprPy, partialReprC, reprGuardC, partialReprBodyC, kwLoopC_eq, kwSeen_noMut, bind,
+    Except.bind, mapPy_ok _ ra h1, mapPy_ok _ rk h2, reprFold_ok _ ra h1, reprFold_ok _ rk h3, pure, Except.pure,
+    joinComma, List.cons_append, Bool.false_eq_true, ↓reduceIte]
   rw [List.foldl_append]
   have e1 := fold_append (args.map ra) f ""
   rw [String.append_empty] at e1
@@ -1348,7 +1480,8 @@ theorem partialReprTwins_proven : PartialReprTwins := by
 two raising `repr`s the twins report different ones. -/
 def PartialReprOrderAlways : Prop :=
   ∀ (E : ReprEnv Nat) (func : Py String) (args : List (PArg Nat)),
-    partialReprPy E "functools.partial" func args [] = partialReprC E "functools.partial" func args []
+    partialReprPy E (fun k : String => .ok k) "functools.partial" func args [] =
+      partialReprC E strExact (fun _ => false) ("", 0) (.ok false) (.ok "functools") (.ok "partial") func args []
 
 theorem partialReprOrderAlways_refuted : ¬PartialReprOrderAlways := by
   intro h
@@ -1357,19 +1490,21 @@ theorem partialReprOrderAlways_refuted : ¬PartialReprOrderAlways := by
   decide
 
 /-- A `partial` holding itself prints `...` at that place in both twins, instead of recursing: the element's
-`repr` re-enters the guard with the object already running. -/
+`repr` re-enters the guard with the object already running (`recursive_repr` in Python, `Py_ReprEnter` returning 1 in C). -/
 def PartialReprSelfReference : Prop :=
-  ∀ (body : Py String) (s : Nat) (cls f : String),
-    let E : ReprEnv Nat := ⟨fun _ => reprGuard true body⟩
-    partialReprPy E cls (.ok f) [.val s] [] = .ok (cls ++ "(" ++ f ++ ", ..." ++ ")") ∧
-    partialReprC E cls (.ok f) [.val s] [] = .ok (cls ++ "(" ++ f ++ ", ..." ++ ")")
+  ∀ (body : Py String) (s : Nat) (m q f : String),
+    partialReprPy ⟨fun _ => reprGuard true body⟩ (fun k : String => .ok k) (m ++ "." ++ q) (.ok f) [.val s] [] =
+      .ok (m ++ "." ++ q ++ "(" ++ f ++ ", ..." ++ ")") ∧
+    partialReprC ⟨fun _ => partialReprC ⟨fun _ => .ok "x"⟩ strExact (fun _ => false) ("", 0) (.ok true) (.ok m) (.ok q)
+        body [] []⟩ strExact (fun _ => false) ("", 0) (.ok false) (.ok m) (.ok q) (.ok f) [.val s] [] =
+      .ok (m ++ "." ++ q ++ "(" ++ f ++ ", ..." ++ ")")
 
 theorem partialReprSelfReference_proven : PartialReprSelfReference := by
-  intro body s cls f
+  intro body s m q f
   constructor
   · simp [partialReprPy, mapPy, argRepr, reprGuard, bind, Except.bind, pure, Except.pure, joinComma,
       String.append_assoc]
-  · simp [partialReprC, reprFold, argRepr, reprGuard, bind, Except.bind, pure, Except.pure,
+  · simp [partialReprC, partialReprBodyC, reprGuardC, kwLoopC, reprFold, argRepr, bind, Except.bind, pure, Except.pure,
       String.append_assoc]
 
 /-! ### `Placeholder` -/
@@ -1857,42 +1992,42 @@ theorem partialNewDuck_refuted : ¬PartialNewDuck := by
 /-- The full `repr` of a `partial`, in Python: the two reads from the class come first, and an exception from either stops
 it before any `repr`; then `repr(self.func)`, the arguments and the keywords. -/
 def PartialReprFull : Prop :=
-  ∀ (α : Type) (E : ReprEnv α) (grows : α → Bool) (mod qual f : Py String) (args : List (PArg α)) (kw : List (String × α))
-    (e : PyExc) (m q : String),
-    (mod = .error e → partialReprFullPy E grows mod qual f args kw = .error e) ∧
-    (mod = .ok m → qual = .error e → partialReprFullPy E grows mod qual f args kw = .error e) ∧
-    (mod = .ok m → qual = .ok q → f = .error e → partialReprFullPy E grows mod qual f args kw = .error e) ∧
-    ((∀ p ∈ kw, grows p.2 = false) → mod = .ok m → qual = .ok q →
-      partialReprFullPy E grows mod qual f args kw = partialReprPy E (m ++ "." ++ q) f args kw)
+  ∀ (κ α : Type) (E : ReprEnv α) (K : κ → Py String) (grows : κ × α → Bool) (mod qual f : Py String)
+    (args : List (PArg α)) (kw : List (κ × α)) (e : PyExc) (m q : String),
+    (mod = .error e → partialReprFullPy E K grows mod qual f args kw = .error e) ∧
+    (mod = .ok m → qual = .error e → partialReprFullPy E K grows mod qual f args kw = .error e) ∧
+    (mod = .ok m → qual = .ok q → f = .error e → partialReprFullPy E K grows mod qual f args kw = .error e) ∧
+    ((∀ p ∈ kw, grows p = false) → mod = .ok m → qual = .ok q →
+      partialReprFullPy E K grows mod qual f args kw = partialReprPy E K (m ++ "." ++ q) f args kw)
 
-private theorem kwLoop_noMut {α : Type} (E : ReprEnv α) (grows : α → Bool) :
-    ∀ kw : List (String × α), (∀ p ∈ kw, grows p.2 = false) → kwLoopPy E grows kw = mapPy (kwRepr E) kw
+private theorem kwLoop_noMut {κ α : Type} (E : ReprEnv α) (K : κ → Py String) (grows : κ × α → Bool) :
+    ∀ kw : List (κ × α), (∀ p ∈ kw, grows p = false) → kwLoopPy E K grows kw = mapPy (kwRepr E K) kw
   | [], _ => rfl
   | p :: r, h => by
     have h1 := h p (by simp)
     simp only [kwLoopPy, mapPy, bind, Except.bind]
-    cases hk : kwRepr E p with
+    cases hk : kwRepr E K p with
     | error e => rfl
     | ok s =>
-      simp only [h1, Bool.false_eq_true, ↓reduceIte, kwLoop_noMut E grows r (fun q hq => h q (by simp [hq]))]
-      cases mapPy (kwRepr E) r <;> rfl
+      simp only [h1, Bool.false_eq_true, ↓reduceIte, kwLoop_noMut E K grows r (fun q hq => h q (by simp [hq]))]
+      cases mapPy (kwRepr E K) r <;> rfl
 
 theorem partialReprFull_proven : PartialReprFull := by
-  intro α E grows mod qual f args kw e m q
+  intro κ α E K grows mod qual f args kw e m q
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro h; subst h; rfl
   · intro h1 h2; subst h1 h2; rfl
   · intro h1 h2 h3; subst h1 h2 h3; rfl
   · intro h1 h2 h3
     subst h2 h3
-    simp only [partialReprFullPy, partialReprPy, kwLoop_noMut E grows kw h1, bind, Except.bind, pure, Except.pure]
+    simp only [partialReprFullPy, partialReprPy, kwLoop_noMut E K grows kw h1, bind, Except.bind, pure, Except.pure]
 
 /-- The twins of `repr` agree on keywords whose `repr` is harmless. False when one adds to `self.keywords`: the generator in
 Python raises `RuntimeError` at its next step, where the `PyDict_Next` loop of C goes on. -/
 def PartialReprMutation : Prop :=
-  ∀ (E : ReprEnv Nat) (grows : Nat → Bool) (extra : String × Nat) (kw : List (String × Nat)) (x : String),
-    (partialReprFullPy E grows (.ok "m") (.ok "p") (.ok x) [] kw).toOption.isSome = true ↔
-      (partialReprFullC E grows extra "m.p" (.ok x) [] kw).toOption.isSome = true
+  ∀ (E : ReprEnv Nat) (grows : String × Nat → Bool) (extra : String × Nat) (kw : List (String × Nat)) (x : String),
+    (partialReprFullPy E (fun k => .ok k) grows (.ok "m") (.ok "p") (.ok x) [] kw).toOption.isSome = true ↔
+      (partialReprC E strExact grows extra (.ok false) (.ok "m") (.ok "p") (.ok x) [] kw).toOption.isSome = true
 
 theorem partialReprMutation_refuted : ¬PartialReprMutation := by
   intro h
@@ -1913,10 +2048,11 @@ def selfShown {α : Type} (s : α → String) : PArg (Option α) → String
   | .val (some a) => s a
 
 def PartialReprSelfAnywhere : Prop :=
-  ∀ (α : Type) (s : α → String) (cls f : String) (args : List (PArg (Option α))),
-    partialReprPy (selfEnv s) cls (.ok f) args [] = .ok (cls ++ "(" ++ joinComma (f :: args.map (selfShown s)) ++ ")") ∧
-    partialReprC (selfEnv s) cls (.ok f) args [] =
-      .ok (cls ++ "(" ++ f ++ (args.map (selfShown s)).foldl (fun a x => a ++ ", " ++ x) "" ++ ")")
+  ∀ (α : Type) (s : α → String) (m q f : String) (args : List (PArg (Option α))),
+    partialReprPy (selfEnv s) (fun k : String => .ok k) (m ++ "." ++ q) (.ok f) args [] =
+      .ok (m ++ "." ++ q ++ "(" ++ joinComma (f :: args.map (selfShown s)) ++ ")") ∧
+    partialReprC (selfEnv s) strExact (fun _ => false) ("", none) (.ok false) (.ok m) (.ok q) (.ok f) args [] =
+      .ok (m ++ "." ++ q ++ "(" ++ f ++ (args.map (selfShown s)).foldl (fun a x => a ++ ", " ++ x) "" ++ ")")
 
 private theorem self_args {α : Type} (s : α → String) : ∀ args : List (PArg (Option α)),
     mapPy (argRepr (selfEnv s)) args = .ok (args.map (selfShown s))
@@ -1943,9 +2079,10 @@ private theorem self_fold {α : Type} (s : α → String) : ∀ (args : List (PA
     exact self_fold s r _
 
 theorem partialReprSelfAnywhere_proven : PartialReprSelfAnywhere := by
-  intro α s cls f args
+  intro α s m q f args
   constructor
   · simp [partialReprPy, self_args, mapPy, bind, Except.bind, pure, Except.pure]
-  · simp only [partialReprC, self_fold, reprFold, bind, Except.bind, pure, Except.pure]
+  · simp only [partialReprC, reprGuardC, partialReprBodyC, kwLoopC, self_fold, bind, Except.bind, pure,
+      Except.pure, String.append_assoc]
 
 end PyLean.CoreLibs.Functools
