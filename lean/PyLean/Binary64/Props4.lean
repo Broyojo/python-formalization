@@ -10,10 +10,12 @@ open F64
 
 /-! ## Precision near `INT_MAX` -/
 
-/-- Rounding a float of magnitude at least one to `ndigits ≥ 0` places returns, and keeps
-its integer part, so the decimal point of the result is to the right of the first digit.
-Refuted on 3.14.7 by `format(123.456, '.2147483647f')`, where `ndigits + k + 1` wrapped. -/
-def DtoaFixedKeepsIntegerPart : Prop :=
+/-- Rounding a float of magnitude at least one to `ndigits ≥ 0` places returns, and the
+decimal point of the result is to the right of the first digit. Refuted on 3.14.7 by
+`format(123.456, '.2147483647f')`, where `ndigits + k + 1` wrapped. A lemma of the registry
+entry `dtoa-fixed-keeps-integer-part`, whose statement `DtoaFixedKeepsIntegerPart`
+(DtoaSig.lean) also pins the digits and `decpt`. -/
+def DtoaMode3Returns : Prop :=
   ∀ (x : F64) (ndigits : Int), x.isFinite = true → 1 ≤ Rat.abs x.toRat →
     0 ≤ ndigits → ndigits ≤ 2147483647 →
     ∃ out, _Py_dg_dtoa x 3 ndigits = some out ∧ 1 ≤ out.decpt

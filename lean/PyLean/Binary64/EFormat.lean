@@ -1,11 +1,11 @@
 import PyLean.Binary64.DtoaTerm
 
 /-!
-`'%.{p}e' % x` (pystrtod.c:1253-1265, `format_float_short` at :984-1234, and `_Py_dg_dtoa`
+`'%.{p}e' % x` (pystrtod.c:1261-1264, `format_float_short` at :984-1234, and `_Py_dg_dtoa`
 in mode 2 at dtoa.c:2197-2814).
 
 `format_float_short` pads the digits `_Py_dg_dtoa` returns with zeros up to `precision`
-(:1110-1112, `vend = precision` for `'e'`, then the zero runs at :1174-1192), so the number
+(:1095-1098, `vdigits_end = precision` for `'e'`, then the zero runs at :1174-1211), so the number
 of mantissa digits is `p + 1` exactly when `_Py_dg_dtoa` returns, at most `p + 1`
 characters, and every one of them a digit (`eformat_of_dtoa`).
 -/
@@ -148,8 +148,8 @@ theorem fin_count (X : List Piece) (n : Nat) (hX : ∀ q ∈ X, eFree q) (hX0 : 
 end Ef
 
 open Ef in
-/-- `format_float_short` for `'e'` with `precision = p + 1` (pystrtod.c:1101-1104 sets
-`use_exp`, `vdigits_end = precision`; :1155-1195 pad): when `_Py_dg_dtoa` in mode 2 returns
+/-- `format_float_short` for `'e'` with `precision = p + 1` (pystrtod.c:1095-1098 sets
+`use_exp`, `vdigits_end = precision`; :1174-1211 pad): when `_Py_dg_dtoa` in mode 2 returns
 at most `p + 1` characters, all of them digits, the mantissa has exactly `p + 1` digits,
 whatever the sign and flags. -/
 theorem eformat_of_dtoa (x : F64) (p : Nat) (fl : DtsFlags) (upper : Bool) (out : DtoaOut)

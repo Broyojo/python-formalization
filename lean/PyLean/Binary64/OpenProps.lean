@@ -48,14 +48,15 @@ def IsRoundHalfEven (q : Rat) (M : Int) : Prop :=
   Rat.abs (q - M) ≤ 1 / 2 ∧ (Rat.abs (q - M) = 1 / 2 → M % 2 = 0)
 
 /-- Mode 3 of `_Py_dg_dtoa` is the exact value rounded half to even at `10 ^ -ndigits`,
-for `ndigits` in the range `double_round` passes: the call returns, its characters are the
+for every finite `x` of either sign and `ndigits` in the range `double_round` passes: the
+call returns `*sign` equal to the sign bit of `x` (dtoa.c:2251-2257), its characters are the
 ASCII digits `0`-`9`, and they read `M * 10 ^ -ndigits` with `M` the integer nearest
-`x * 10 ^ ndigits`, ties to even. -/
+`|x| * 10 ^ ndigits`, ties to even (dtoa works on `|x|`). -/
 def DtoaFixedCorrect : Prop :=
-  ∀ (x : F64) (ndigits : Int), x.isFinite = true → x.sign = false → -308 ≤ ndigits → ndigits ≤ 323 →
-    ∃ (out : DtoaOut) (M : Int), _Py_dg_dtoa x 3 ndigits = some out ∧
+  ∀ (x : F64) (ndigits : Int), x.isFinite = true → -308 ≤ ndigits → ndigits ≤ 323 →
+    ∃ (out : DtoaOut) (M : Int), _Py_dg_dtoa x 3 ndigits = some out ∧ out.sign = x.sign ∧
       (∀ c ∈ out.digits, isDigit c = true) ∧ digitsValue out = (M : Rat) * (10 : Rat) ^ (-ndigits) ∧
-      IsRoundHalfEven (x.toRat * (10 : Rat) ^ ndigits) M
+      IsRoundHalfEven (Rat.abs x.toRat * (10 : Rat) ^ ndigits) M
 
 /-- Mode 0 of `_Py_dg_dtoa` (what `repr(float)` uses) returns, for every finite positive `x`,
 ASCII digits that read back as `x` under correct rounding (nearest, ties to even), and no

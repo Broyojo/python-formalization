@@ -1,13 +1,13 @@
 import PyLean.Binary64.DtoaTerm
 
 /-!
-`_Py_dg_dtoa` in mode 2 (dtoa.c:2197-2814 with `ilim = ilim1 = ndigits`, :2364-2370).
+`_Py_dg_dtoa` in mode 2 (dtoa.c:2197-2814 with `ilim = ilim1 = ndigits`, :2368-2375).
 
 The bignum digit loop (dtoa.c:2756-2787) returns within its fuel, every character it writes
 is a digit (`quorem` of `b < 10 * S` is below 10), and it writes at most `ilim` of them
 (`fixedDigits_ok`); `bump_up` and the trailing-zero strip keep both facts (`bumpUp_ok`).
 `dtoaBig2_ok` lifts this to the whole multiple-precision path in mode 2, for every `k`
-(negative `k` multiplies `b` by `5 ** -k`, dtoa.c:2543-2556).
+(negative `k` multiplies `b` by `5 ** -k`, dtoa.c:2561-2584, the non-`leftright` branch :2579-2583).
 -/
 
 namespace PyLean.Binary64
@@ -247,7 +247,7 @@ def limitsOf (mode : Nat) (ndigits0 k : Int) : Int × Int × Int :=
   else if mode == 3 then mode3Limits ndigits0 k
   else (-1, -1, 0)
 
-/-- `b2, s2, b5, s5` of dtoa.c:2332-2353. -/
+/-- `b2, s2, b5, s5` of dtoa.c:2331-2349. -/
 def scalesOf (bbits : Nat) (i1 k : Int) : Int × Int × Nat × Nat :=
   let j : Int := (bbits : Int) - i1 - 1
   let (b2a, s2a) : Int × Int := if 0 ≤ j then (0, j) else (-j, 0)
@@ -299,7 +299,7 @@ theorem dtoa_eqV : _Py_dg_dtoa = dtoaV := by
   rfl
 
 open Dk in
-/-- The leading part `d2` and exponent `i1` of dtoa.c:2276-2316, for a nonzero finite
+/-- The leading part `d2` and exponent `i1` of dtoa.c:2276-2319, for a nonzero finite
 positive double: `d2` in `[1, 2)` and `i1 = be + bbits - 1`, with `d2b`'s `be` and `bbits`. -/
 theorem trip_facts {u : F64} (us : u.sign = false) (uf : u.isFinite = true) (hz : u.isZero = false) :
     (tripOf u (d2b u).2.1 (d2b u).2.2).1.isFinite = true ∧

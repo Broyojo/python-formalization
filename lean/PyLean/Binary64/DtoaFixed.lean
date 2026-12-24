@@ -14,7 +14,7 @@ floating-point quick path is stated here as `DtoaQuickRounds` and proven in
 * `smallIntDigits_val`: the same for the small-integer loop (dtoa.c:2510-2539), where every
   `dval` operation is exact.
 * `dtoaBig3_val`: the whole multiple-precision path in mode 3, with the `k_check` fix-up and
-  the no-digit / single-`1` cases for `ilim <= 0` (dtoa.c:2635-2645, `fcvt_neg`, `fcvt_zero`).
+  the no-digit / single-`1` cases for `ilim <= 0` (dtoa.c:2645-2663, `fcvt_neg`, `fcvt_zero`).
 * `bigPath3_val`, `dtoaFixedCorrect_of_quick`: the call, from the `k` estimate to `finish`.
 -/
 
@@ -613,7 +613,7 @@ open Dt D2 in
 /-- The multiple-precision path, dtoa.c:2543-2787, in mode 3 (`leftright == 0`): when
 `X = b0 * 5 ** b5 * 2 ** (b2 - s2) / 5 ** s5` is below 10, it returns `M * 10 ** (k0 + 1 - ilim0)`
 with `M` the half-even rounding of `X * 10 ** (ilim0 - 1)`, through the `k_check` fix-up
-(dtoa.c:2625-2633), the no-digit and one-digit cases (:2635-2645) and the digit loop. -/
+(dtoa.c:2631-2642), the no-digit and one-digit cases (:2645-2663) and the digit loop. -/
 theorem dtoaBig3_val (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc : Bool)
     (b20 s20 : Int) (b5 s5 : Nat) (k0 ilim0 nd : Int) (hb0 : Normal b0)
     (hb20 : 0 ≤ b20) (hs20 : 0 ≤ s20) (hs5 : s5 ≤ 1000) (hb5 : b5 < 1024)
@@ -952,7 +952,7 @@ theorem bigPath3_val (x : F64) (b : Bigint) (be : Int) (bbits : Nat) (denorm kc 
 /-- The floating-point quick path of mode 3 (dtoa.c:2401-2497), when it
 returns digits (it falls back to the bignum path when its error test is unsure), returns the
 half-even rounding of `x * 10 ** ndigits`. Stated for the `k` and `k_check` that `_Py_dg_dtoa`
-computes (dtoa.c:2318-2330) and the `ilim = ndigits + k + 1`, `ilim1 = ilim - 1` of mode 3,
+computes (dtoa.c:2320-2330) and the `ilim = ndigits + k + 1`, `ilim1 = ilim - 1` of mode 3,
 taken when `0 <= ilim <= Quick_max`. -/
 def DtoaQuickRounds : Prop :=
   ∀ (x : F64) (nd : Int), x.isFinite = true → x.sign = false → x.isZero = false →
@@ -964,41 +964,41 @@ def DtoaQuickRounds : Prop :=
         IsRoundHalfEven (x.toRat * (10 : Rat) ^ nd) M
 
 open D2 Dt Dk in
-/-- `DtoaFixedCorrect` holds once the quick path does: the zero, small-integer and bignum
+/-- `DtoaFixedCorrect` holds once the quick path does (for `|x|`: dtoa.c:2251-2257 sets
+`*sign` and clears the sign bit before anything else): the zero, small-integer and bignum
 paths are proven here, and the call always returns (the quick path falls back to the bignum
 path, which returns within its fuel because `k` is never too small and `ilim <= 632`). -/
 theorem dtoaFixedCorrect_of_quick (hq : DtoaQuickRounds) : DtoaFixedCorrect := by
-  intro x nd hx hs hn0 hn1
-  have hxa : x.abs = x := by simp [F64.abs, hs]
-  have hexp : (word0 x &&& Exp_mask == Exp_mask) = false := by
-    rw [exp_word hs]; have := (isFinite_eq _).1 hx; simp [Exp_mask]; omega
+  intro x nd hx hn0 hn1
+  obtain ⟨us, uf, uv⟩ := abs_facts hx
+  have hexp : (word0 x.abs &&& Exp_mask == Exp_mask) = false := by
+    rw [exp_word us]; have := (isFinite_eq _).1 uf; simp [Exp_mask]; omega
   rw [dtoa_eqV]
   unfold dtoaV
-  simp only [sign_word, clear_sign, hxa, hexp, Bool.false_eq_true, ↓reduceIte]
-  by_cases hz : x.isZero = true
+  simp only [sign_word, clear_sign, hexp, Bool.false_eq_true, ↓reduceIte]
+  by_cases hz : x.abs.isZero = true
   · rw [if_pos hz]
-    refine ⟨_, 0, rfl, fun c hc => by simp at hc; subst hc; decide, by rw [digitsValue_zero]; simp, ?_⟩
-    rw [toRat_of_isZero hz, Rat.zero_mul]; exact rhe_exact 0
+    refine ⟨_, 0, rfl, rfl, fun c hc => by simp at hc; subst hc; decide, by rw [digitsValue_zero]; simp, ?_⟩
+    rw [← uv, toRat_of_isZero hz, Rat.zero_mul]; exact rhe_exact 0
   rw [if_neg hz]
-  have hz' : x.isZero = false := by simpa using hz
-  have uf := hx
-  have us := hs
+  have hz' : x.abs.isZero = false := by simpa using hz
+  rw [← uv]
   obtain ⟨tf, t1, t2, ti, ti0, ti1⟩ := trip_facts us uf hz'
   have hK := k_ns uf us hz'
   have hlow := pw_le_toRat uf us hz'
   have hk308 := (DQ.k_margin uf us hz').2
-  obtain ⟨hDn, hDv, -⟩ := d2bSpec_proven x uf
+  obtain ⟨hDn, hDv, -⟩ := d2bSpec_proven x.abs uf
   obtain ⟨hD1, -, hD3, hD4⟩ := hDv hz'
   have hbe := be_ge uf us hz'
-  have hq' := fun k kc => hq x nd hx hs hz' hn0 hn1 k kc
+  have hq' := fun k kc => hq x.abs nd uf us hz' hn0 hn1 k kc
   clear hq
-  generalize hT : tripOf x (d2b x).2.1 (d2b x).2.2 = T at tf t1 t2 ti ti0 ti1 hK hq' hk308 ⊢
+  generalize hT : tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2 = T at tf t1 t2 ti ti0 ti1 hK hq' hk308 ⊢
   obtain ⟨d2', i1, denorm⟩ := T
   simp only at tf t1 t2 ti ti0 ti1 hK hq' hk308 ⊢
-  obtain ⟨ku1, ku2⟩ := k_up x tf t1 t2 ti0 ti1
-  have hknn : 0 ≤ i1 → 1 ≤ x.toRat → 0 ≤ (kOf x d2' i1).1 := fun h0 h1 =>
+  obtain ⟨ku1, ku2⟩ := k_up x.abs tf t1 t2 ti0 ti1
+  have hknn : 0 ≤ i1 → 1 ≤ x.abs.toRat → 0 ≤ (kOf x.abs d2' i1).1 := fun h0 h1 =>
     k_nonneg uf h1 tf t1 t2 h0 ti1
-  generalize hKK : kOf x d2' i1 = KK at hK hq' ku1 ku2 hk308 hknn ⊢
+  generalize hKK : kOf x.abs d2' i1 = KK at hK hq' ku1 ku2 hk308 hknn ⊢
   obtain ⟨k, kc⟩ := KK
   simp only at hK hq' ku1 ku2 hk308 hknn ⊢
   have hk0 : -324 ≤ k := by
@@ -1012,15 +1012,15 @@ theorem dtoaFixedCorrect_of_quick (hq : DtoaQuickRounds) : DtoaFixedCorrect := b
     exact mode3_eq (by omega) (by omega) (by omega) (by omega)
   rw [hL]
   simp only
-  generalize hDD : d2b x = D at hDn hD1 hD3 hD4 hbe ti ⊢
+  generalize hDD : d2b x.abs = D at hDn hD1 hD3 hD4 hbe ti ⊢
   obtain ⟨b, be, bbits⟩ := D
   simp only at hDn hD1 hD3 hD4 hbe ti ⊢
   have hbb53 : bbits ≤ 53 := by have := bbits_le uf us hz'; rw [hDD] at this; exact this
   have hk2 : 1 ≤ k → -52 ≤ be := by
     intro h; have := mt ku2 (by omega); omega
-  have hx0 : 0 ≤ x.toRat := by rw [toRat_of_finite uf, us]; exact mantVal_nonneg x
+  have hx0 : 0 ≤ x.abs.toRat := by rw [toRat_of_finite uf, us]; exact mantVal_nonneg x.abs
   rw [abs_of_nonneg hx0] at hD1
-  have hbe' : -1074 ≤ be := by have : -1074 ≤ x.lsbExp := by unfold F64.lsbExp; omega
+  have hbe' : -1074 ≤ be := by have : -1074 ≤ x.abs.lsbExp := by unfold F64.lsbExp; omega
                                omega
   have hbb : 1 ≤ bbits := by
     rcases Nat.eq_zero_or_pos bbits with h | h
@@ -1034,7 +1034,7 @@ theorem dtoaFixedCorrect_of_quick (hq : DtoaQuickRounds) : DtoaFixedCorrect := b
     have hb1 : 1 ≤ b.val := Nat.le_trans (Nat.one_le_two_pow) hD3
     have : 1 ≤ b.val * 2 ^ E := Nat.le_trans hb1 (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
     exact_mod_cast this
-  obtain ⟨r0, hr0, hd0, M0, hM01, hM02⟩ := bigPath3_val x b be bbits denorm kc i1 k nd x.sign uf hDn hD1.symm hK
+  obtain ⟨r0, hr0, hd0, M0, hM01, hM02⟩ := bigPath3_val x.abs b be bbits denorm kc i1 k nd x.sign uf hDn hD1.symm hK
     ti hbe' hk0 hk308 hk2 hsm hn0 hn1
   split
   · rename_i hc
@@ -1042,9 +1042,9 @@ theorem dtoaFixedCorrect_of_quick (hq : DtoaQuickRounds) : DtoaFixedCorrect := b
     split
     · rename_i r hr
       obtain ⟨hd, M, hM1, hM2⟩ := hq' k kc rfl hc.1 (by unfold Quick_max at hc; omega) r hr
-      exact ⟨_, M, rfl, fun c hc => hd c (List.mem_reverse.1 hc), by rw [digitsValue_eq]; exact hM1, hM2⟩
-    · exact ⟨_, M0, hr0, fun c hc => hd0 c (List.mem_reverse.1 hc), by rw [digitsValue_eq]; exact hM01, hM02⟩
-  · exact ⟨_, M0, hr0, fun c hc => hd0 c (List.mem_reverse.1 hc), by rw [digitsValue_eq]; exact hM01, hM02⟩
+      exact ⟨_, M, rfl, rfl, fun c hc => hd c (List.mem_reverse.1 hc), by rw [digitsValue_eq]; exact hM1, hM2⟩
+    · exact ⟨_, M0, hr0, rfl, fun c hc => hd0 c (List.mem_reverse.1 hc), by rw [digitsValue_eq]; exact hM01, hM02⟩
+  · exact ⟨_, M0, hr0, rfl, fun c hc => hd0 c (List.mem_reverse.1 hc), by rw [digitsValue_eq]; exact hM01, hM02⟩
 
 end DF
 

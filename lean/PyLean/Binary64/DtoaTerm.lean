@@ -480,7 +480,7 @@ theorem bits_unique {V A B : Nat} (hA : 1 ≤ A) (hB : 1 ≤ B) (h1 : 2 ^ (A - 1
   have b := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).1 (Nat.lt_of_le_of_lt h3 h2)
   omega
 
-/-- `S` after dtoa.c:2557-2558 (`S = pow5mult(S, s5)`) and :2616-2624 (`i = dshift(S, s2)`,
+/-- `S` after dtoa.c:2585-2592 (`S = pow5mult(S, s5)`) and :2617-2630 (`i = dshift(S, s2)`,
 `S = lshift(S, s2)`): normal, with bit 27 the top bit of its top limb, as `quorem` needs,
 and value `5 ** s5 * 2 ** s2`. -/
 theorem S_norm (s5 : Nat) (hs5 : s5 < 1024) (s23 : Int) (hs23 : 0 ≤ s23) :
@@ -781,7 +781,7 @@ theorem dtoa_mode3_some (x : F64) (nd : Int) (hx : x.isFinite = true) (h1 : 1 �
 
 /-- In mode 3, for `|x| >= 1` and every `int` `ndigits >= 0`, `_Py_dg_dtoa` returns, and its
 decimal point is to the right of the first digit. -/
-theorem dtoaFixedKeepsIntegerPart_proven : DtoaFixedKeepsIntegerPart := by
+theorem dtoaMode3Returns_proven : DtoaMode3Returns := by
   intro x nd hx h1 hn0 hn1
   have hs := dtoa_mode3_some x nd hx h1
   cases h : _Py_dg_dtoa x 3 nd with

@@ -14,7 +14,7 @@ correctly whenever it returns digits (`dtoaQuickRounds_proven`), which closes
 * `qd_val`: the digit loop (dtoa.c:2474-2490). Each `u - L` is exact and each `u *= 10`
   is off by at most `10 * 2^-53`, so after `i` digits the error is at most
   `10 ** (i - 1) * G`, with `G` the scaling error plus `10/9 * 2^-53`; the
-  `eps = (ieps * u + 7) * 2^-52 * 10 ** (ilim - 1)` of dtoa.c:2441-2442 and :2473
+  `eps = (ieps * u + 7) * 2^-52 * 10 ** (ilim - 1)` of dtoa.c:2442-2443 and :2474
   covers it (`key_bound`), so both exits `u > 0.5 + eps` and `u < 0.5 - eps` decide
   the rounding, a tie never passes either test.
 -/
@@ -495,7 +495,7 @@ theorem tens_pos' {m : Nat} (hm : m < 23) : (tens m).isFinite = true ∧ 0 < (te
 
 theorem and15 (n : Nat) : n &&& 0xf = n % 16 := Nat.and_two_pow_sub_one_eq_mod n 4
 
-/-- dtoa.c:2423-2432 (`k < 0`): `u` is within `r1 ^ (2 * ieps - 3)` of `x * 10 ** -k`. -/
+/-- dtoa.c:2426-2433 (`k < 0`): `u` is within `r1 ^ (2 * ieps - 3)` of `x * 10 ** -k`. -/
 theorem qs_neg_iv {x : F64} (xf : x.isFinite = true) (x0 : 0 < x.toRat) {k : Int} (hk : k < 0)
     (hk0 : -324 ≤ k) (hT : x.toRat * (10 : Rat) ^ (-k) ≤ 10) :
     (quickScale x k).1.isFinite = true ∧ 0 < (quickScale x k).1.toRat ∧
@@ -544,7 +544,7 @@ theorem mul_inv_le {a B C : Rat} (hB : 0 < B) (h : a * B⁻¹ ≤ C) : a ≤ C *
   have e : a * B⁻¹ * B = a := by have := Rat.mul_inv_cancel B (Rat.ne_of_gt hB); grind
   grind
 
-/-- dtoa.c:2410-2422 (`k > 0`): `u` is within `r1 ^ (2 * ieps - 3)` of `x / 10 ** k`, given
+/-- dtoa.c:2410-2425 (`k > 0`): `u` is within `r1 ^ (2 * ieps - 3)` of `x / 10 ** k`, given
 `x / 10 ** k >= 10 ** -300` (so no quotient is subnormal). -/
 theorem qs_pos_iv {x : F64} (xf : x.isFinite = true) (x0 : 0 < x.toRat) {k : Int} (hk : 0 < k)
     (hk1 : k ≤ 308) (hT : x.toRat * (10 : Rat) ^ (-k) ≤ 10)
@@ -704,7 +704,7 @@ theorem kOf_le298 (u : F64) {d : F64} (hd : d.isFinite = true) (hd1 : 1 ≤ d.to
   · split <;> simp only <;> omega
   · simp only; omega
 
-/-- A `k > 0` from dtoa.c:2318-2330 leaves `x / 10 ** k >= 10 ** -300`: the double is normal
+/-- A `k > 0` from dtoa.c:2320-2330 leaves `x / 10 ** k >= 10 ** -300`: the double is normal
 with binary exponent at least 0, and below `2 ** 991` the estimate gives `k <= 298`. -/
 theorem k_low {u : F64} (uf : u.isFinite = true) (us : u.sign = false) (hz : u.isZero = false)
     (hk : 0 < (D2.kOf u (D2.tripOf u (d2b u).2.1 (d2b u).2.2).1 (D2.tripOf u (d2b u).2.1 (d2b u).2.2).2.1).1) :
@@ -755,7 +755,7 @@ theorem k_low {u : F64} (uf : u.isFinite = true) (us : u.sign = false) (hz : u.i
       have a5 := Rat.mul_le_mul_of_nonneg_left a1 (Rat.le_of_lt (pw_pos 991))
       grind
 
-/-! ## `eps`, dtoa.c:2441-2442 and :2473 -/
+/-! ## `eps`, dtoa.c:2442-2443 and :2474 -/
 
 /-- `word0(&eps) -= (P-1)*Exp_msk1` divides a double `>= 7` by `2 ** 52` exactly. -/
 theorem sw52 {e : F64} (ef : e.isFinite = true) (es : e.sign = false) (e7 : 7 ≤ e.toRat) :
@@ -993,7 +993,7 @@ theorem cmp_down {w eps : F64} (wf : w.isFinite = true) (w0 : 0 ≤ w.toRat)
     have := Dk.rnd_le rep_zero (show 1 / 2 + -eps.toRat ≤ 0 by grind) qf
     grind
 
-/-- `u -= 5.; if (u > eps)` (dtoa.c:2445-2447): then `u - 5 > eps`. -/
+/-- `u -= 5.; if (u > eps)` (dtoa.c:2446-2448): then `u - 5 > eps`. -/
 theorem cmp5_up {u eps : F64} (uf : u.isFinite = true) (u0 : 0 ≤ u.toRat) (u1 : u.toRat < 10)
     (ef : eps.isFinite = true) (e0 : 0 < eps.toRat)
     (h : F64.gt (F64.sub u (F64.ofInt 5)) eps = true) : eps.toRat < u.toRat - 5 := by
@@ -1015,7 +1015,7 @@ theorem cmp5_up {u eps : F64} (uf : u.isFinite = true) (u0 : 0 ≤ u.toRat) (u1 
   have := Dk.rnd_le (rep_of ef) (show u.toRat + -5 ≤ eps.toRat by grind) qf
   grind
 
-/-- `if (u < -eps)` (dtoa.c:2448): then `u - 5 < -eps`. -/
+/-- `if (u < -eps)` (dtoa.c:2449): then `u - 5 < -eps`. -/
 theorem cmp5_down {u eps : F64} (uf : u.isFinite = true) (u0 : 0 ≤ u.toRat) (u1 : u.toRat < 10)
     (ef : eps.isFinite = true) (e0 : 0 < eps.toRat)
     (h : F64.lt (F64.sub u (F64.ofInt 5)) eps.neg = true) : u.toRat - 5 < -eps.toRat := by
@@ -1229,7 +1229,7 @@ theorem qd_val (eps : F64) (ef : eps.isFinite = true) (e0 : 0 < eps.toRat) (e1 :
 theorem pw52 : pw (-52) = 2 * eu := by rw [eu_pw, show (-52 : Int) = -53 + 1 by omega, pw_succ]
 
 open DF in
-/-- dtoa.c:2441-2490 after the scaling and the `k_check` step: `eps`, the `ilim == 0` case
+/-- dtoa.c:2442-2490 after the scaling and the `k_check` step: `eps`, the `ilim == 0` case
 (`one_digit` / `no_digits`), and the digit loop. -/
 theorem tail_val (x : F64) (nd : Int) (u2 : F64) (ieps : Nat) (ilim k : Int) (r : List Nat × Int)
     (u2f : u2.isFinite = true) (u20 : 0 < u2.toRat) (u210 : u2.toRat < 10) (hx0 : 0 ≤ x.toRat)

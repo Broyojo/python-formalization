@@ -138,7 +138,7 @@ theorem bigtens_pos : ∀ i, i < 5 → (bigtens i).isFinite = true ∧ 0 < (bigt
 theorem tens_pos : ∀ i, i < 16 → (tens i).isFinite = true ∧ 0 < (tens i).toRat := by
   decide +kernel
 
-/-- The multiplications by `bigtens[i]` of dtoa.c:2415-2418 and :2428-2431 keep `Le`. -/
+/-- The multiplications by `bigtens[i]` of dtoa.c:2419-2423 and :2428-2432 keep `Le`. -/
 theorem fold_le (j : Nat) : ∀ (l : List Nat), (∀ i ∈ l, i < 5) → ∀ (a b : F64 × Nat), Le a.1 b.1 →
     Le (l.foldl (fun (st : F64 × Nat) i =>
       if (j / 2 ^ i) &&& 1 != 0 then (F64.mul st.1 (bigtens i), st.2 + 1) else st) a).1
@@ -654,8 +654,8 @@ theorem y10_facts : y10.isFinite = true ∧ y10.toRat = 10 - pw (-49) := by deci
 
 theorem ten_hasVal : HasVal (F64.ofInt 10) 10 := ofInt_hasVal (n := 10) (by decide)
 
-/-- `10 * w`, rounded, for a double `w` in `[0, 1)`, is a double in `[0, 10)`: dtoa.c:2479 and
-the `dval(&u) *= 10.` of dtoa.c:2399. -/
+/-- `10 * w`, rounded, for a double `w` in `[0, 1)`, is a double in `[0, 10)`: dtoa.c:2475 and
+the `dval(&u) *= 10.` of dtoa.c:2439. -/
 theorem mul10 {w : F64} (wf : w.isFinite = true) (w0 : 0 ≤ w.toRat) (w1 : w.toRat < 1) :
     (F64.mul w (F64.ofInt 10)).isFinite = true ∧ 0 ≤ (F64.mul w (F64.ofInt 10)).toRat ∧
       (F64.mul w (F64.ofInt 10)).toRat < 10 := by
@@ -690,7 +690,7 @@ theorem mul10 {w : F64} (wf : w.isFinite = true) (w0 : 0 ≤ w.toRat) (w1 : w.to
       abs_of_nonneg (by grind : 0 ≤ w.toRat * 10 - y10.toRat), yv, hp] at n
     grind
 
-/-- One step of dtoa.c:2475-2478: for a double `u` in `[0, 10)`, `L = (Long)u` is a digit and
+/-- One step of dtoa.c:2476-2479: for a double `u` in `[0, 10)`, `L = (Long)u` is a digit and
 `u - L` is exact, in `[0, 1)`. -/
 theorem step {u : F64} (uf : u.isFinite = true) (u0 : 0 ≤ u.toRat) (u1 : u.toRat < 10) :
     isDigit (48 + u.truncInt.toNat) = true ∧ (F64.sub u (F64.ofInt u.truncInt)).isFinite = true ∧

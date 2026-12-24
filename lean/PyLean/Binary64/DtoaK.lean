@@ -13,7 +13,7 @@ most `2^-40` (`rnd_grid`, `ds_near`). If `10 ** n <= u` with `n = floor(ds) + 1`
 lies in the binade of `u`; there `tbl_all` checks, once for each of the 632 powers of ten
 `10 ** -323 .. 10 ** 308`, that the exact linear estimate at `10 ** n / 2 ** i` clears `n`
 by `2^-30`, which covers the rounding and the 32-bit cut of a subnormal's `d2`
-(dtoa.c:2308-2315). That check is a fact about how close powers of ten come to
+(dtoa.c:2312-2316). That check is a fact about how close powers of ten come to
 `1.5 * 2 ** i`, and no bound on the linear estimate alone gives it: at `d2 = 1.5` the slack
 of the adjusted constant (`1.19e-13`) is smaller than `i * (log10 2 - C3)` (`C3` is `2.2e-16` low) for `i > 541`.
 -/
@@ -276,7 +276,7 @@ theorem n_range {n i : Int} (hi0 : -1074 ≤ i) (hi1 : i ≤ 1023) (h1 : pw i �
 
 /-- The core of "never too small": if `X` lies in the binade `[2^i, 2^(i+1))` and its
 leading part `d` in `[1, 2)` is cut short by less than `2^-31` (zero for a normal double,
-up to `2^-31` for a subnormal, where dtoa.c:2311-2314 keeps 32 bits), then
+up to `2^-31` for a subnormal, where dtoa.c:2312-2316 keeps 32 bits), then
 `X < 10 ^ (floor(ds) + 1)`. Below the binade's power of ten the slack of the linear
 estimate at `d = 1` (about 0.0313) covers the error of `C3` against `log10 2`; at the power
 of ten `tbl_all` checks the estimate once per power of ten, with a margin of `2^-30` that
@@ -433,7 +433,7 @@ theorem k_step {u : F64} (hf : u.isFinite = true) {k1 : Int} (h : u.toRat < (10 
   · exact h
 
 
-/-! ## Subnormals: the 32-bit leading part of dtoa.c:2308-2315 -/
+/-! ## Subnormals: the 32-bit leading part of dtoa.c:2312-2316 -/
 
 theorem toRat_nonpos_of_sign {y : F64} (hf : y.isFinite = true) (hs : y.sign = true) : y.toRat ≤ 0 := by
   have hv := toRat_of_finite hf
@@ -471,7 +471,7 @@ theorem bexp_of_range {y : F64} (hf : y.isFinite = true) (hs : y.sign = false) {
       (by rw [hv, show (y.bexp : Int) - 1023 + 1 = ((53 : Nat) : Int) + ((y.bexp : Int) - 1075) by omega]; exact b2)
     omega
 
-/-- `dval(&d2) = x; word0(&d2) -= 31*Exp_msk1;` (dtoa.c:2313-2314) for a 32-bit `x` with its
+/-- `dval(&d2) = x; word0(&d2) -= 31*Exp_msk1;` (dtoa.c:2315-2316) for a 32-bit `x` with its
 top bit set gives `x / 2 ** 31`. -/
 theorem sub_d2 {X : Nat} (h1 : 2 ^ 31 ≤ X) (h2 : X < 2 ^ 32) :
     (setWord0 (F64.ofInt X) (word0 (F64.ofInt X) + 2 ^ 32 - 31 * Exp_msk1)).isFinite = true ∧
@@ -511,7 +511,7 @@ theorem sub_d2 {X : Nat} (h1 : 2 ^ 31 ≤ X) (h2 : X < 2 ^ 32) :
   have hl : y.lsbExp = d.lsbExp + -31 := by unfold F64.lsbExp; rw [hbe, db]; omega
   rw [hm, hl, pw_add, Rat.mul_assoc]
 
-/-- The 32 leading bits of a fraction of bit length `L`, dtoa.c:2311-2312:
+/-- The 32 leading bits of a fraction of bit length `L`, dtoa.c:2312-2314:
 `x * 2 ** (L - 32) <= f < (x + 1) * 2 ** (L - 32)` (exact when `L <= 32`). -/
 theorem sub_x {f L : Nat} (hL1 : 1 ≤ L) (hL2 : L ≤ 52) (h1 : 2 ^ (L - 1) ≤ f) (h2 : f < 2 ^ L) :
     let X := if 32 < (L : Int) then shl32 (f / 2 ^ 32) (64 - (L : Int)).toNat ||| (f % 2 ^ 32 / 2 ^ ((L : Int) - 32).toNat)
@@ -569,7 +569,7 @@ theorem pw_move {x y : Rat} {a b : Int} (h : x * pw a = y * pw b) : x = y * pw (
     Rat.mul_one, show b + -a = b - a by omega] at this
   exact this
 
-/-- For a nonzero subnormal, `bbits + be + 1074` from `d2b` (dtoa.c:2311) is the bit length
+/-- For a nonzero subnormal, `bbits + be + 1074` from `d2b` (dtoa.c:2312) is the bit length
 `L` of the fraction. -/
 theorem sub_len {u : F64} (hs : u.sign = false) (hf : u.isFinite = true) (hb : u.bexp = 0)
     (hz : u.isZero = false) :
@@ -622,7 +622,7 @@ theorem sub_len {u : F64} (hs : u.sign = false) (hf : u.isFinite = true) (hb : u
 
 
 /-- The estimate is never too small for a nonzero subnormal: with `d2` the 32-bit leading
-part of dtoa.c:2311-2314 and `i` its exponent (:2315), `u < 10 ** (floor(ds) + 1)`. -/
+part of dtoa.c:2312-2316 and `i` its exponent (:2317), `u < 10 ** (floor(ds) + 1)`. -/
 theorem k_sub {u : F64} (hs : u.sign = false) (hf : u.isFinite = true) (hb : u.bexp = 0)
     (hz : u.isZero = false) {i : Int}
     (hi : i = ((d2b u).2.2 : Int) + (d2b u).2.1 + ((Bias : Int) + (P - 1) - 1)) {x : Nat}

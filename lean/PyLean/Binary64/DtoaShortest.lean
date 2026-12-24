@@ -992,7 +992,7 @@ open Dt D2 in
 /-- The multiple-precision path, dtoa.c:2543-2753, in mode 0 (`leftright`): `b / S`, `mlo / S`
 and `mhi / S` start as `x / 10 ** k` and the two half gaps over `10 ** k` (the half unit
 `2 ** (be - i)` of dtoa.c:2546-2551, halved below at a power of two, :2596-2607), through the
-`k_check` fix-up (:2625-2633), and the loop returns the shortest string in the interval. -/
+`k_check` fix-up (:2631-2642), and the loop returns the shortest string in the interval. -/
 theorem dtoaBig0_val (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc : Bool)
     (b20 s20 : Int) (b5 s5 : Nat) (k0 : Int) (hb0 : Normal b0)
     (hb20 : 0 ≤ b20) (hs20 : 0 ≤ s20) (hs5 : s5 ≤ 1000) (hb5 : b5 < 1024)
@@ -1242,7 +1242,7 @@ theorem top_bound {m i : Int} (hi0 : -1100 ≤ i) (hi1 : i ≤ 1100) (h : pw i <
       grind
 
 open Dk D2 in
-/-- The `k` of dtoa.c:2318-2330 is at most one above `floor(log10(u))`: `10 ** (k - 1) <= u`,
+/-- The `k` of dtoa.c:2320-2330 is at most one above `floor(log10(u))`: `10 ** (k - 1) <= u`,
 and `10 ** k <= u` when the `tens[k]` check ran (`k_check` false). The estimate `ds` is the
 tangent of `log10` at `1.5`, so it overshoots by at most `0.0314` plus rounding. -/
 theorem k_low {u : F64} (hf : u.isFinite = true) {d : F64} (hd : d.isFinite = true)
@@ -1444,7 +1444,7 @@ theorem exact_short {X lo hi : Rat} {ev : Bool} (hlo : 0 < lo) (hhi : 0 < hi) (h
 /-! ## The whole call -/
 
 /-- `ROUND_BIASED` is off, so the endpoints count when the last bit of `x` is even
-(dtoa.c:2667, `word1(&u) & 1`): the low word and the whole significand have the same parity. -/
+(dtoa.c:2697 and :2707, `word1(&u) & 1`): the low word and the whole significand have the same parity. -/
 theorem ev_word (x : F64) : (word1 x % 2 == 0) = (x.mant % 2 == 0) := by
   obtain ⟨-, h2, -⟩ := word_parts x
   have e : x.frac % 2 ^ 32 % 2 = x.mant % 2 := by
@@ -1452,7 +1452,7 @@ theorem ev_word (x : F64) : (word1 x % 2 == 0) = (x.mant % 2 == 0) := by
     unfold F64.mant; split <;> omega
   rw [h2, e]
 
-/-- The `spec_case` test of dtoa.c:2569-2571: the significand is a power of two and the
+/-- The `spec_case` test of dtoa.c:2599-2601: the significand is a power of two and the
 exponent is above the bottom normal binade. -/
 theorem sc_word {x : F64} (hs : x.sign = false) :
     (word1 x == 0 && (word0 x &&& Bndry_mask) == 0 && (word0 x &&& (Exp_mask &&& 0xffefffff)) != 0) =
@@ -1485,7 +1485,7 @@ theorem sc_word {x : F64} (hs : x.sign = false) :
     · simp [d]
 
 open D2 in
-/-- `denorm` of dtoa.c:2286-2316 is set exactly for subnormals, and `i1 = bexp - Bias` otherwise. -/
+/-- `denorm` of dtoa.c:2279-2319 is set exactly for subnormals, and `i1 = bexp - Bias` otherwise. -/
 theorem trip_den {u : F64} (us : u.sign = false) (be : Int) (bbits : Nat) :
     (tripOf u be bbits).2.2 = decide (u.bexp = 0) ∧
       (u.bexp ≠ 0 → (tripOf u be bbits).2.1 = (u.bexp : Int) - Bias) := by
@@ -1560,7 +1560,7 @@ theorem lsb_small {x : F64} (hf : x.isFinite = true) (hs : x.sign = false)
   grind
 
 open D2 Dt Dk in
-/-- `_Py_dg_dtoa(x, 0, 0, ...)` (dtoa.c:2208-2787, the `repr` of a float) for a finite positive
+/-- `_Py_dg_dtoa(x, 0, 0, ...)` (dtoa.c:2197-2814, the `repr` of a float) for a finite positive
 `x`: it returns, its digits read back as `x` under round-half-even, and no string of fewer
 digits does. -/
 theorem dtoaShortestRoundTrip_proven : DtoaShortestRoundTrip := by

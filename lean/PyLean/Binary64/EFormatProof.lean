@@ -7,7 +7,7 @@ import PyLean.Binary64.Props4
 `PyOS_double_to_string` accepts (pystrtod.c:1237-1308).
 
 `PyOS_double_to_string` passes `precision + 1` to `format_float_short` in mode 2
-(pystrtod.c:1266-1271); the `+ 1` is exact below `INT_MAX - 1024`. `_Py_dg_dtoa` in mode 2
+(pystrtod.c:1261-1264, the call at :1302-1307); the `+ 1` is exact below `INT_MAX - 1024`. `_Py_dg_dtoa` in mode 2
 returns for every finite `x` (`dtoa2_top`), and each of its three paths writes digits only, at
 most `ilim = precision + 1` of them: the quick path (`quick_ok`), the small-integer loop
 (`small_ok`) and the bignum loop (`dtoaBig2_ok`). `format_float_short` then pads with zeros back
