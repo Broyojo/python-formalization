@@ -63,3 +63,19 @@ duplicates:
             "C-style formatting f-string order", "optimize_format", "JoinedStr formatting tuple order",
             "ast_preprocess format"]
   bugforge: "no match in vendor/bugforge-results/README.md (grep percent, JoinedStr, optimize_format)"
+review_notes: |
+  Independent review (2026-12-24, coverage/review/Python__ast_preprocess.c.tsv): cause lines checked
+  on 3.15.2 (fold_binop :370-393 with the test at :384-390, optimize_format :319-368, parse_format
+  :276-316 wraps the item expression itself at :309-312; codegen_formatted_value
+  Python/codegen.c:4297-4326 visits the value, then CONVERT_VALUE, then FORMAT_*). The reproducer's
+  reasoning holds: f'{x!s}{x.append(1)!s}' converts x before the append runs. Not documented as an
+  allowed change: Doc/whatsnew/3.11.rst:1280-1284 presents the fold as a speed-up only ("makes it as
+  fast as a corresponding f-string expression"), and the bpo-28307 opening message (#72494) proposes
+  temporaries (t1 = k; t2 = v) precisely to keep the order, which the merged code (GH-5012,
+  GH-26318) dropped; maybe_intended "possibly accepted" is the honest reading. P4 wrong-result, low
+  likelihood: agreed. No duplicate: #72494 is the feature's own issue. Review queries (gh search
+  issues --repo python/cpython, unquoted): "ast optimizer percent format evaluation order", "printf
+  formatting fstring evaluation order", "formatting optimization side effects tuple order",
+  "optimize_format", "percent formatting converted fstring", "string modulo tuple fstring compile",
+  "format f-string optimization tuple" (only #72494 relevant), "28307" (#72494). bugforge README:
+  no match (grep percent, JoinedStr, optimize_format, ast_preprocess, fold).

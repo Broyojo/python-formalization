@@ -13,6 +13,7 @@ summary: |
   astfold_stmt). So `return` inside a loop inside a finally block is not warned about, although it
   leaves the finally block exactly like a `return` directly in it. break/continue in such a loop
   correctly do not warn, since they stay inside the finally block.
+duplicate_of: python/cpython#162575 (open; fix PR gh-162591 open). That issue's text says it was found "while writing a Lean spec of Python", so it is this project's own report; nothing new to file.
 likelihood: |
   Medium-low: the warning is a lint; code is unaffected. But the PEP's purpose is to flag exactly
   this kind of return that swallows an in-flight exception.
@@ -52,3 +53,15 @@ duplicates:
   issues: ["python/cpython#162575 (open; fix PR python/cpython#162591 open)"]
   queries: ["return finally loop SyntaxWarning", "PEP 765 return loop finally", "control_flow_in_finally_warning loop"]
   bugforge: "no match in vendor/bugforge-results/README.md (grep finally)"
+review_notes: |
+  Independent review (2026-12-24, coverage/review/Python__ast_preprocess.c.tsv): cause lines checked
+  on 3.15.2 (before_return :81-93 reads only get_cf_finally_top :36-41; BEFORE_LOOP_BODY :120 pushes
+  in_finally false via push_cf_context :43-57; For/AsyncFor/While cases :749/:758/:766). The reading
+  is right: PEP 765 and reference/compound_stmts.rst:475 cover a return that leaves the finally
+  block, and a return in a loop does. Duplicate of python/cpython#162575 confirmed (same example,
+  same cause; open). P4 diagnostic and the likelihood are honest. Review queries (gh search issues
+  --repo python/cpython, unquoted): "PEP 765 return loop finally warning", "return loop finally
+  SyntaxWarning", "before_return finally loop" (all three: only #162575), "PEP 765" (#162575,
+  #130080, #131927, #139640, none the same). bugforge README: no match (grep finally, ast_preprocess).
+  Note: control_flow_in_finally_warning runs only for the direct case of the reproducer, not for the
+  loop case the refutation is about.

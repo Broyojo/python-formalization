@@ -63,3 +63,16 @@ duplicates:
             "optimize_format", "% formatting optimized f-string __str__ order", "FORMAT_SIMPLE str subclass",
             "printf-style formatting constant folding"]
   bugforge: "no match in vendor/bugforge-results/README.md (grep percent, JoinedStr, __format__)"
+review_notes: |
+  Independent review (2026-12-24, coverage/review/Python__ast_preprocess.c.tsv): cause lines checked
+  on 3.15.2 (parse_format :276-316; FORMAT_SIMPLE Python/bytecodes.c:5883-5897 skips PyObject_Format
+  only for PyUnicode_CheckExact, FORMAT_WITH_SPEC :5899-5904; %s in unicode_format_arg_format
+  Objects/unicode_format.c:705-726 takes PyObject_Str, which may return a str subclass, and copies
+  its characters). The reproducer needs __str__ to return the subclass (a bare S('a') item goes
+  through str.__str__, which returns an exact str), as it does. Not documented as allowed:
+  Doc/whatsnew/3.11.rst:1280-1284 presents the fold as a speed-up only. P4 wrong-result, low
+  likelihood: agreed. No duplicate found. Review queries (gh search issues --repo python/cpython,
+  unquoted): "str subclass __format__ percent", "str subclass __format__ fstring __str__",
+  "FORMAT_SIMPLE subclass", "fstring str subclass format", "formatted string literal conversion
+  subclass __format__" (#62938, Enum and % / str.format, not this), "format f-string optimization
+  tuple" (#72494, the feature). bugforge README: no match (grep __format__, percent, JoinedStr).
