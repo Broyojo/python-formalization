@@ -5,6 +5,8 @@ kind: crash
 module: decimal
 files: [Modules/_decimal/_decimal.c]
 functions: ["context_settraps_dict", "context_setstatus_dict", "signaldict_init", "context_clear"]
+status: duplicate
+duplicate_of: python/cpython#161389 (closed 2026-11-05, completed), fixed by gh-161393 on main and backported to 3.15 (gh-161404) and 3.14 (gh-161405); 3.15.2 predates the fix
 summary: |
   Recorded as a plain refutation only (memory-unsafe lead; not developed further, per the brief).
   The C decimal module segfaults on three one-line programs (3.15.2, C _decimal):
@@ -44,27 +46,48 @@ cause: |
   :1237; SdFlags is `*...->flags`, :247) with no NULL check. signaldict_init (:674-680) sets the
   pointer to NULL; context_clear (:1498-1519) sets both of a context's SignalDict pointers to NULL.
   context_setattr (:1315-1334) and context_setattrs (:1336-1395, the Context(traps=..., flags=...)
-  path) reach these setters. The main branch source has the same code (vendor/cpython-main
-  _decimal.c:1164-1165, :1230-1231).
+  path) reach these setters. The third program gets a NULL pointer, not a dangling one, because
+  `decimal.Context()` is freed as soon as `.traps` is fetched: context_dealloc (:1521-1529) calls
+  context_clear, which since gh-146011 sets the SignalDict's pointer to NULL (:1509-1514). The
+  vendor/cpython-main snapshot still has the unchecked read (:1165, :1231), but it predates
+  gh-161393 (merged 2026-11-05), which adds `if (SdFlagAddr(value) == NULL) return
+  value_error_int(INVALID_SIGNALDICT_ERROR_MSG);` to both setters upstream.
 possible_fix: |
   In both setters, refuse a SignalDict whose SdFlagAddr(value) is NULL with
   ValueError('invalid signal dict'), as the slots do.
-tested:
+tested: |
   python3 3.15.2 (PYTHONPATH=~/pf/tmp/dec315, C _decimal): "return codes: [-11, -11, -11]", REPRODUCED
+  system python3 3.14 (patch level not recorded) with the C _decimal: "return codes: [-11, -11, 0]".
+    The third program does not crash there. Why is not determined from source: vendor/cpython-3.14
+    (3.14.7) has the same gh-146011 nulling in context_clear (:1451-1471) and the same unchecked
+    setters, so a build without that nulling (an older 3.14.x) is one possibility; not investigated.
   main (vendor/cpython-main/python.exe): not run; that build has no _decimal
-    (ModuleNotFoundError: Standard library module '_decimal' was not found). The main source is unchanged
-    at these lines.
+    (ModuleNotFoundError: Standard library module '_decimal' was not found). The vendor main snapshot is
+    unchanged at these lines, but upstream main has the gh-161393 fix (merged 2026-11-05).
 duplicates:
-  issues: []
-  related: [146011]
+  issues: [161389]
+  related: "gh-161389 is this bug (its reproducer is the second form, Context(traps=SignalDict()));
+    fixed by gh-161393/161404/161405 after 3.15.2. gh-146011 (closed): the use-after-free whose fix
+    made a dead context's SignalDict pointer NULL, which the third program reaches. gh-155493 (open):
+    a re-entrant __bool__ that frees the Context during a flags assignment, a different path.
+    gh-158063 (open): signaldict_richcompare overflow, unrelated. gh-106263 (closed): instantiating
+    SignalDictMixin, unrelated."
   queries: ["gh search issues --repo python/cpython decimal SignalDict segfault",
             "gh search issues --repo python/cpython decimal signal dict NULL",
             "gh search issues --repo python/cpython _decimal traps segfault",
             "gh search issues --repo python/cpython SignalDictMixin crash",
             "gh search issues --repo python/cpython decimal context traps type crash",
             "gh issue view 146011 (use-after-free of a SignalDict after its context died; fixed by
-             nulling the pointers in context_clear, which this record's third program now reaches)"]
-  bugforge: "no decimal entries in vendor/bugforge-results/README.md"
+             nulling the pointers in context_clear, which this record's third program now reaches)",
+            "review 2026-12-23: gh search issues --repo python/cpython SignalDict (161389: this bug, closed fixed; 155493, 158063, 146011, 106263)",
+            "review 2026-12-23: gh search issues --repo python/cpython decimal SignalDictMixin (106263, 90575: unrelated)",
+            "review 2026-12-23: gh search issues --repo python/cpython SignalDict NULL flags pointer (none)",
+            "review 2026-12-23: gh search issues --repo python/cpython decimal traps SignalDict crash (none)",
+            "review 2026-12-23: gh search issues --repo python/cpython signaldict_init segfault (none)",
+            "review 2026-12-23: gh search issues --repo python/cpython SdFlags NULL (none)",
+            "review 2026-12-23: gh search issues --repo python/cpython _decimal segfault traps (none)",
+            "review 2026-12-23: gh issue view 161389; gh pr view 161393/161404/161405 (merged 2026-11-05 to main, 3.15, 3.14)"]
+  bugforge: "no _decimal/SignalDict entries in vendor/bugforge-results/README.md (grep -i decimal hits only quopri, isodate, html, email rows)"
 lean:
   property: PyLean.Decimal.CSetWordNoCrash
   theorem: PyLean.Decimal.cSetWordNoCrash_refuted
