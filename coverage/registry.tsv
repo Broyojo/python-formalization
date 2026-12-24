@@ -5780,7 +5780,7 @@ corelibs-functools-partial-reduce-round-trip	proven	Lib/functools.py	partial.__r
 corelibs-functools-partial-repr-twins	proven	Lib/functools.py	_partial_repr,partial_repr
 corelibs-functools-partial-repr-order	refuted	Lib/functools.py	_partial_repr,partial_repr
 corelibs-functools-partial-repr-self	proven	Lib/functools.py	_partial_repr,partial_repr
-corelibs-functools-placeholder	proven	Lib/functools.py	_PlaceholderType.__init_subclass__,_PlaceholderType.__new__,placeholder_new,placeholder_repr,placeholder_reduce
+corelibs-functools-placeholder	proven	Lib/functools.py	_PlaceholderType.__init_subclass__,_PlaceholderType.__new__,placeholder_new,placeholder_repr
 corelibs-functools-placeholder-repr-eval	proven	Lib/functools.py	_PlaceholderType.__repr__
 corelibs-functools-placeholder-pickle	proven	Lib/functools.py	_PlaceholderType.__reduce__
 corelibs-functools-pm-make-unbound	proven	Lib/functools.py	partialmethod._make_unbound_method,partialmethod._make_unbound_method._method
@@ -5862,6 +5862,12 @@ corelibs-functools-c-reduce-sentinel	refuted	Modules/_functoolsmodule.c	_functoo
 corelibs-functools-c-lru-new	proven	Modules/_functoolsmodule.c	lru_cache_new,_lru_cache_wrapper
 corelibs-functools-c-lru-cache-info	proven	Modules/_functoolsmodule.c	_functools__lru_cache_wrapper_cache_info_impl,_lru_cache_wrapper
 corelibs-functools-c-lru-call	proven	Modules/_functoolsmodule.c	lru_cache_call,_lru_cache_wrapper,_make_key,lru_cache_make_key
+corelibs-functools-c-placeholder-pickle	proven	Modules/_functoolsmodule.c	placeholder_reduce
+corelibs-functools-c-partial-dealloc	proven	Modules/_functoolsmodule.c	partial_dealloc
+corelibs-functools-c-partial-setvectorcall	proven	Modules/_functoolsmodule.c	partial_setvectorcall,partial_vectorcall,partial_call
+corelibs-functools-c-lru-unlink	proven	Modules/_functoolsmodule.c	lru_cache_unlink_list,_functools__lru_cache_wrapper_cache_clear_impl
+corelibs-functools-c-lru-dealloc	proven	Modules/_functoolsmodule.c	lru_cache_dealloc
+corelibs-functools-c-lru-reduce	proven	Modules/_functoolsmodule.c	lru_cache_reduce
 corelibs-functools-c-key-call	proven	Modules/_functoolsmodule.c	keyobject_call,_functools_cmp_to_key_impl
 corelibs-operator-binary-dispatch	proven	Lib/operator.py	sub,matmul,floordiv,truediv,mod,lshift,rshift,and_,xor,or_,_operator_sub_impl,_operator_matmul_impl,_operator_floordiv_impl,_operator_truediv_impl,_operator_mod_impl,_operator_lshift_impl,_operator_rshift_impl,_operator_and__impl,_operator_xor_impl,_operator_or__impl,_operator_add_impl,_operator_mul_impl,_operator_pow_impl,_operator_iadd_impl,_operator_isub_impl,_operator_imul_impl,_operator_imatmul_impl,_operator_ifloordiv_impl,_operator_itruediv_impl,_operator_imod_impl,_operator_ilshift_impl,_operator_irshift_impl,_operator_iand_impl,_operator_ixor_impl,_operator_ior_impl,_operator_ipow_impl,add,mul,pow
 corelibs-operator-heap-dispatch	proven	Lib/operator.py	sub,add,mul

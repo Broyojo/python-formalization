@@ -2732,6 +2732,12 @@ def functools_run_fast(m, case):
 
     def f(*a):
         return [-1 if x is PH else x for x in a]
+    if not case.get("vec", True):
+        # an instance with `__call__` has no vectorcall, so `partial_setvectorcall` leaves `pto->vectorcall` NULL
+        class Callee:
+            def __call__(self, *a):
+                return [-1 if x is PH else x for x in a]
+        f = Callee()
     p = m.partial(f)
     p.__setstate__((f, T(raw), {}, None))
     more = case["more"]
@@ -2987,7 +2993,128 @@ def functools_kw_crashes(stored, call):
     return n > len(stored) + tail or n < len(stored)
 
 
+def functools_teardown_gen(rng):
+    """placeholder_reduce through pickle, the weak-reference callbacks of partial_dealloc and lru_cache_dealloc,
+    partial_setvectorcall on a stale state, and lru_cache_reduce with the instance's __qualname__."""
+    w = rng.randrange(0, 4)
+    if w == 0:
+        return {"fn": "functools.ph_pickle", "bind": rng.choice(["self", "self", "other", "del"]),
+                "pickler": rng.choice(["c", "py"]), "proto": rng.randrange(0, 6)}
+    if w == 1:
+        refs = [rng.choice(["basic", "cb", "cb", "cbr"]) for _ in range(rng.choice([0, 1, 2, 3, 4]))]
+        return {"fn": "functools.teardown", "obj": rng.choice(["partial", "lru3", "lruinf", "lru0"]),
+                "dict": rng.random() < .3, "refs": refs}
+    if w == 2:
+        raw, items = rng.choice([[["PH", 1], [1]], [[1], ["PH"]], [[1], [5]], [[2], [3]], [[1, 2], [1, 2]],
+                                 [["PH", 2], ["PH", 2]]])
+        n = rng.randrange(0, 4)
+        return {"fn": "functools.partial_fast", "twin": "c", "raw": raw, "items": items,
+                "more": [10, 11, 12][:n], "vec": rng.random() < .5}
+    qual = rng.choice(["str", "str", "str", "int", "del", "nodict", "raise"])
+    return {"fn": "functools.lru_reduce", "qual": qual,
+            "q": rng.choice(["t", "s", "u", "t.x", "a.<locals>.f", "", "t.<locals>"]),
+            "max": rng.choice([None, 0, 3]), "pickler": rng.choice(["c", "py"]), "proto": rng.randrange(0, 6)}
+
+
+def functools_ph_pickle(case):
+    import functools as real
+    import pickle
+    ph = real.Placeholder
+    saved = real.__dict__["Placeholder"]
+    dumps = pickle.dumps if case["pickler"] == "c" else pickle._dumps
+    try:
+        if case["bind"] == "other":
+            real.Placeholder = object()
+        elif case["bind"] == "del":
+            del real.Placeholder
+        return py_result(lambda: pickle.loads(dumps(ph, protocol=case["proto"])) is ph)
+    finally:
+        real.Placeholder = saved
+
+
+def functools_teardown(case):
+    import functools as real
+    import weakref
+    log, errs = [], []
+    if case["obj"] == "partial":
+        o = real.partial(max, 1)
+    else:
+        o = real.lru_cache(maxsize={"lru3": 3, "lruinf": None, "lru0": 0}[case["obj"]])(lambda x: x)
+    assert type(o).__module__ == "functools" and type(o) in (real.partial, real._lru_cache_wrapper)
+    if case["dict"]:
+        o.x = 1
+    keep = []
+    for k, r in enumerate(case["refs"]):
+        if r == "basic":
+            keep.append(weakref.ref(o))
+        else:
+            def cb(w, k=k, r=r):
+                log.append([k, w() is None])
+                if r == "cbr":
+                    raise ValueError(str(k))
+            keep.append(weakref.ref(o, cb))
+    old = sys.unraisablehook
+    sys.unraisablehook = lambda u: errs.append([type(u.exc_value).__name__, str(u.exc_value)])
+    try:
+        del o
+    finally:
+        sys.unraisablehook = old
+    return {"ok": [log, errs]}
+
+
+def functools_lru_reduce(case):
+    import functools as real
+    import pickle
+    import types
+    mod = types.ModuleType("functools_lrumod")
+    sys.modules["functools_lrumod"] = mod
+
+    def f(x):
+        return x
+    w = real.lru_cache(maxsize=case["max"])(f)
+    assert type(w) is real._lru_cache_wrapper
+    w.__module__ = "functools_lrumod"
+    mod.t = w
+    mod.s = object()
+    q = case["qual"]
+    if q == "str":
+        w.__qualname__ = case["q"]
+    elif q == "int":
+        w.__qualname__ = 7
+    elif q == "del":
+        del w.__qualname__
+    elif q == "nodict":
+        w.__dict__ = {}
+    elif q == "raise":
+        class K(str):
+            def __hash__(self):
+                return hash("__qualname__")
+
+            def __eq__(self, o):
+                raise KeyError("eq")
+            __ne__ = None
+        w.__dict__ = {K("x"): 1}
+    rw = repr(w)
+
+    def red():
+        v = w.__reduce__()
+        return ["str", v] if isinstance(v, str) else ["obj", type(v).__name__]
+    dumps = pickle.dumps if case["pickler"] == "c" else pickle._dumps
+
+    def norm(r):
+        if "exc" in r:
+            r["msg"] = r["msg"].replace(rw, "WR")
+        return r
+    try:
+        return {"ok": [norm(py_result(red)),
+                       norm(py_result(lambda: pickle.loads(dumps(w, protocol=case["proto"])) is w))]}
+    finally:
+        del sys.modules["functools_lrumod"]
+
+
 def functools_gen(rng):
+    if functools_TEARDOWN_ONLY or rng.random() < .05:
+        return functools_teardown_gen(rng)
     if functools_CROW_ONLY or rng.random() < .06:
         return functools_crow_gen(rng)
     if rng.random() < .1:
@@ -3132,7 +3259,7 @@ def functools_gen(rng):
         # one stored argument after `__setstate__`, which a `phcount` from another tuple does not describe
         raw, items = rng.choice([[["PH", 1], [1]], [[1], ["PH"]], [[1], [5]], [[2], [3]]])
         return {"fn": "functools.partial_fast", "twin": "c", "raw": raw, "items": items,
-                "more": [10, 11, 12][:rng.randrange(0, 4)]}
+                "more": [10, 11, 12][:rng.randrange(0, 4)], "vec": rng.random() < .5}
     if k == 9:
         return {"fn": "functools.make_key_meta", "n": rng.randrange(1, 3), "typed": rng.random() < .3,
                 "bad": rng.random() < .5}
@@ -3447,6 +3574,12 @@ def functools_run(case):
         return py_result(lambda: functools_run_kwhook(m, case))
     if fn == "partial_fast":
         return py_result(lambda: functools_run_fast(m, case))
+    if fn == "ph_pickle":
+        return functools_ph_pickle(case)
+    if fn == "teardown":
+        return functools_teardown(case)
+    if fn == "lru_reduce":
+        return functools_lru_reduce(case)
     if fn == "partial_duck":
         P = m.partial
         inner = functools_id(1)
@@ -4788,6 +4921,8 @@ def functools_descr_sdm(case):
 # FUNCTOOLS_CROW=1 generates only these cases.
 
 functools_CROW_ONLY = bool(os.environ.get("FUNCTOOLS_CROW"))
+# FUNCTOOLS_TEARDOWN=1 generates only the cases of functools_teardown_gen.
+functools_TEARDOWN_ONLY = bool(os.environ.get("FUNCTOOLS_TEARDOWN"))
 functools_EDGE = [0, 1, 2, -1, -5, 3, 2**63 - 1, 2**63, -2**63, -2**63 - 1, 2**64, 10**30, -10**30]
 
 

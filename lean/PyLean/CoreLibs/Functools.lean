@@ -10,6 +10,7 @@ import PyLean.CoreLibs.Functools.CPartialProps
 import PyLean.CoreLibs.Functools.CReduceProps
 import PyLean.CoreLibs.Functools.CLruProps
 import PyLean.CoreLibs.Functools.CKey
+import PyLean.CoreLibs.Functools.Teardown
 
 /-! Registry for the `Functools` area of CoreLibs: Lib/functools.py, Modules/_functoolsmodule.c, CPython 3.15.2. -/
 
@@ -616,7 +617,7 @@ def entries : List Entry := [
   { id := "corelibs-functools-placeholder"
     pyFile := file
     pyFns := ["_PlaceholderType.__init_subclass__", "_PlaceholderType.__new__", "placeholder_new",
-      "placeholder_repr", "placeholder_reduce"]
+      "placeholder_repr"]
     statement := "Placeholder() is one object identity from any state, in both twins; C refuses arguments; subclassing raises TypeError in both."
     source := "docs of Placeholder"
     status := .proven
@@ -1289,6 +1290,60 @@ def entries : List Entry := [
     status := .proven
     prop := ``CRow.LruCallTwins
     thm := some ``CRow.lruCallTwins_proven },
+  { id := "corelibs-functools-c-placeholder-pickle"
+    pyFile := cfile
+    pyFns := ["placeholder_reduce"]
+    statement := "Pickling the C Placeholder looks up functools.Placeholder at pickling time, for every module namespace: pickle.loads(pickle.dumps(x)) is x when functools.Placeholder is x, and the PicklingError 'not the same object as functools.Placeholder' when it is rebound, or 'not found as functools.Placeholder' when it is deleted."
+    source := "pickle docs (a __reduce__ returning a string names a global); Modules/_functoolsmodule.c:68-72; Lib/pickle.py:614-617, :336-370; Modules/_pickle.c:4813-4816, :2221-2238"
+    status := .proven
+    prop := ``PlaceholderPickleC
+    thm := some ``placeholderPickleC_proven
+    notes := "Smoke-tested on 3.15.2 with pickle.dumps and pickle._dumps: the round trip gives Placeholder; with functools.Placeholder = 5, PicklingError \"Can't pickle Placeholder: it's not the same object as functools.Placeholder\"; after del, \"... it's not found as functools.Placeholder\". Wrong functions rejected: (1) a __reduce__ returning 'PlaceholderType' fails for the namespace binding only Placeholder (not found instead of ok); (2) one returning (PlaceholderType, ()) rebuilds the singleton whatever the namespace and fails the deleted and rebound cases; (3) one returning 'functools.Placeholder' walks a global named functools and fails the ok case. The pickler composition is Descr.pickleRoundTrip (Lib/pickle.py); the C pickler gives the same outcomes and messages (difftested on both). Difftested (fn ph_pickle: bound, rebound, deleted; both picklers; protocols 0-5)." },
+  { id := "corelibs-functools-c-partial-dealloc"
+    pyFile := cfile
+    pyFns := ["partial_dealloc"]
+    statement := "partial_dealloc, for every world, hooks and weak reference list: the callbacks of the weak references to the partial all run first, each on a reference already dead, in list order (newest first), in the world the previous one left, their exceptions reported to sys.unraisablehook in order without stopping the rest; only then does partial_clear drop the references and is the type released."
+    source := "Modules/_functoolsmodule.c:347-357; Include/internal/pycore_weakref.h:46-52; Objects/weakrefobject.c:1036-1117 (PyObject_ClearWeakRefs)"
+    status := .proven
+    prop := ``PartialDeallocCallbacks
+    thm := some ``partialDeallocCallbacks_proven
+    notes := "Scope: partial_clear and Py_DECREF(tp) are hooks (they only drop references; finalization scope limit); a dying weak reference skipped by _Py_TryIncref and the MemoryError path of PyTuple_New are out. Wrong functions rejected by the witness: (1) callbacks after partial_clear log 67 first; (2) stopping at the first raising callback loses 98, 99 and E2; (3) callbacks on a live reference log 0; (4) creation order instead of list order reverses the log. Smoke-tested on 3.15.2: references basic, cbr, cb, cbr to partial(f, 1) run callbacks 3, 2, 1, all on dead references, reporting ValueError('3') then ValueError('1'). Difftested (fn teardown, obj partial, with or without __dict__)." },
+  { id := "corelibs-functools-c-partial-setvectorcall"
+    pyFile := cfile
+    pyFns := ["partial_setvectorcall", "partial_vectorcall", "partial_call"]
+    statement := "A C partial over an object that supports vectorcall is called through partial_vectorcall, and over one that does not through partial_call; on a well-formed partial with distinct call keywords the two agree, so the choice is invisible; on the stale state __setstate__ leaves from a tuple subclass (stored (1,), count 1) it is not: p(10) is f(1, 10) over a Python function and f(1) over an instance with __call__."
+    source := "Modules/_functoolsmodule.c:574-587, :320, :861, :877; Include/internal/pycore_call.h:90-107, :127-144; Objects/call.c:332-367"
+    status := .proven
+    prop := ``PartialSetVectorcall
+    thm := some ``partialSetVectorcall_proven
+    notes := "The partial_call branch is partialCallCRaw, which passes stored items on as the objects they are (a Placeholder a stale count of 0 does not count reaches the callee, as on 3.15.2); Partial.partialCallC drops such an item and is proven equal whenever the count is not 0 or there is no placeholder (partialCallCRaw_eq). The stale state is the defect of bugs/corelibs-partial-setstate-phcount.yaml; this entry records that which path runs depends on the wrapped object's type there. Wrong functions rejected: (1) always NULL gives f(1) over a Python function (third conjunct); (2) always partial_vectorcall gives f(1, 10) over an instance with __call__; (3) the test inverted fails both. Smoke-tested on 3.15.2 and main: p = partial(fn); p.__setstate__((fn, T((Placeholder, 1)), {}, None)) with T iterating as (1,): p(10) is (1, 10) for a function and (1,) for an instance with __call__; p(*[10]) is (1,) for both; p(10, 11) is (1, 10, 11) and (1, 10). Difftested (fn partial_fast with vec true/false, stale and honest states that stay in bounds)." },
+  { id := "corelibs-functools-c-lru-unlink"
+    pyFile := cfile
+    pyFns := ["lru_cache_unlink_list", "_functools__lru_cache_wrapper_cache_clear_impl"]
+    statement := "lru_cache_unlink_list, for every wrapper state with a well-formed ring: an empty ring gives NULL and changes nothing; otherwise it returns the oldest link, leaves the root pointing at itself both ways and every other field as it was, and the detached list, walked by next until NULL with any fuel above its length, is exactly the old ring, oldest first; cache_clear releases exactly those links and leaves the dict, counters and root as LS.clear (the model both twins run) leaves them."
+    source := "Modules/_functoolsmodule.c:1694-1704, :1706-1713, :1795-1812"
+    status := .proven
+    prop := ``LruUnlinkList
+    thm := some ``lruUnlinkList_proven
+    notes := "C's NULL is the cell number one past the heap. Wrong functions rejected: (1) not terminating the list (skipping root->prev->next = NULL, :1701) walks on into the root, so the walk is longer than the ring; (2) resetting only root->next fails the root clause; (3) always NULL fails the head clause and releases nothing; (4) returning root->prev as the head walks one link. lru_cache_clear_list stays excluded (it only drops references); its walk is mirrored here as LS.walkList. Difftested: the C lru_ptr cases run a top-level cache_clear() through LS.cacheClearC (a cache_clear inside a re-entrant hook runs LS.clear, proven equal on the dict, counters and root)." },
+  { id := "corelibs-functools-c-lru-dealloc"
+    pyFile := cfile
+    pyFns := ["lru_cache_dealloc"]
+    statement := "lru_cache_dealloc, for every world, hooks and weak reference list: the weak-reference callbacks all run first, on dead references, in list order, threading the world, each exception reported to sys.unraisablehook and none stopping the rest; then lru_cache_tp_clear and the release of the type."
+    source := "Modules/_functoolsmodule.c:1730-1742; Include/internal/pycore_weakref.h:46-52; Objects/weakrefobject.c:1036-1117"
+    status := .proven
+    prop := ``LruDeallocCallbacks
+    thm := some ``lruDeallocCallbacks_proven
+    notes := "Scope as corelibs-functools-c-partial-dealloc (lru_cache_tp_clear and Py_DECREF(tp) are hooks). The same four wrong functions fail the witness. Smoke-tested on 3.15.2 for maxsize 3 and None: callbacks 3, 2, 1 on dead references, ValueError('3') then ValueError('1'). Difftested (fn teardown, obj lru3/lruinf/lru0)." },
+  { id := "corelibs-functools-c-lru-reduce"
+    pyFile := cfile
+    pyFns := ["lru_cache_reduce"]
+    statement := "__reduce__ of a C lru_cache wrapper returns the very object bound to the instance's __qualname__, the AttributeError naming the type when there is none (deleted, or the __dict__ replaced), and the exception of a colliding key's __eq__ in the instance dict; so pickling follows the instance's current __qualname__: the round trip is f exactly when that str names f in its module, the 'not found' or 'not the same object' PicklingError otherwise, 'Can't pickle local object' for a <locals> path, and a non-str is the PicklingError '__reduce__ must return a string or tuple, not <type>'."
+    source := "Modules/_functoolsmodule.c:1814-1818, :1907-1912; Objects/object.c (PyObject_GenericGetAttr); Lib/pickle.py:614-622; Modules/_pickle.c:4813-4822"
+    status := .proven
+    prop := ``LruReduce
+    thm := some ``lruReduce_proven
+    notes := "Smoke-tested on 3.15.2 and main: g.__qualname__ = 'h' with h = g pickles back to g; = 7 gives '__reduce__ must return a string or tuple, not int'; del gives \"'functools._lru_cache_wrapper' object has no attribute '__qualname__'\"; 'nope' gives 'not found as __main__.nope'; a __dict__ whose key collides with '__qualname__' and raises KeyError('eq') in __eq__ propagates it. Wrong functions rejected: (1) returning the wrapped function's qualname (independent of the instance dict) fails the third and fourth conjuncts; (2) getattr with a default, turning the lookup's KeyError into AttributeError, fails the first; (3) str() of a non-str fails the fifth; (4) fun _ => .error fails the third. Difftested (fn lru_reduce: str/int/deleted/no dict/raising key, both picklers, protocols 0-5)." },
   { id := "corelibs-functools-c-key-call"
     pyFile := cfile
     pyFns := ["keyobject_call", "_functools_cmp_to_key_impl"]

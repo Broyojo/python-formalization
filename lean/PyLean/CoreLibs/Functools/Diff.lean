@@ -3,6 +3,7 @@ import PyLean.CoreLibs.Functools.Wrap
 import PyLean.CoreLibs.Functools.LruPtr
 import PyLean.CoreLibs.Functools.DescrDiff
 import PyLean.CoreLibs.Functools.CRowDiff
+import PyLean.CoreLibs.Functools.Teardown
 
 /-! Differential-testing handler for `corelibs` cases with `"fn": "functools.<name>"`.
 The dispatcher in `CoreLibs/Diff.lean` strips the `functools.` prefix. Most cases carry
@@ -186,10 +187,12 @@ def parsePtrOp (j : Json) : Except String PtrOp := do
   | .arr _ => pure (.arm (← (← j.getArrVal? 1).getNat?))
   | v => pure (.call (← v.getNat?))
 
-def ptrDrive (call : Nat → LS Nat Int → Py Int × LS Nat Int) (ops : List PtrOp) : List Json × LS Nat Int :=
+/-- `clr` is the twin's `cache_clear`: `LS.clear` for Python, `LS.cacheClearC` (through `lru_cache_unlink_list`) for C. -/
+def ptrDrive (clr : LS Nat Int → LS Nat Int) (call : Nat → LS Nat Int → Py Int × LS Nat Int) (ops : List PtrOp) :
+    List Json × LS Nat Int :=
   ops.foldl (fun (acc : List Json × LS Nat Int) op =>
     match op with
-    | .clear => (acc.1, acc.2.clear)
+    | .clear => (acc.1, clr acc.2)
     | .arm n => (acc.1, { acc.2 with trig := some n })
     | .call k =>
       let (r, s) := call k acc.2
@@ -395,7 +398,8 @@ def run (fn : String) (j : Json) : Except String Json := do
     let hashes ← getNatList j "hashes"
     let cfg : PCfg Nat Int := ⟨← getNat j "maxsize", fun k _ => stepsProg (script.getD k []),
       fun k => hashes.getD k 0, stepsProg hook, -1⟩
-    let (rs, _) := if c then ptrDrive (callPtrC cfg lruFuel) ops else ptrDrive (callPtrP cfg lruFuel) ops
+    let (rs, _) := if c then ptrDrive (fun s => s.cacheClearC.2) (callPtrC cfg lruFuel) ops
+      else ptrDrive LS.clear (callPtrP cfg lruFuel) ops
     pure (okJ (toJson rs))
   | "key_hash" => pure (unitJ' keyHash)
   | "key_isinstance" => pure (encPy (fun (b : Bool) => toJson b) (keyIsinstance (!c)))
@@ -431,9 +435,11 @@ def run (fn : String) (j : Json) : Except String Json := do
     let raw ← (← getArr j "raw").mapM parsePArg
     let items ← (← getArr j "items").mapM parsePArg
     let more ← getIntList j "more"
+    -- `vec`: the wrapped object is a Python function (vectorcall) or an instance with `__call__` (none)
+    let vec := ((j.getObjVal? "vec").toOption.bind (·.getBool?.toOption)).getD true
     let r : Py (Called Int) :=
       match setstateC none (.four (.base 0) (.sub (.iterates raw (.ok items))) .none .none) with
-      | .ok (.pobj _ _ f a k ph) => partialVectorcall (-1) true f a k ph more []
+      | .ok (.pobj _ _ f a k ph) => partialDispatch (partialSetVectorcall vec) (-1) true f a k ph more []
       | .ok _ => .error .modelFuel
       | .error e => .error e
     pure (encPy (fun x => toJson x.args) r)
@@ -870,6 +876,41 @@ def run (fn : String) (j : Json) : Except String Json := do
           pure (calledJ (← r))
     pure (encPy id r)
   | "key_sig" => pure (okJ (toJson keyTextSignature))
+  | "ph_pickle" =>
+    -- `functools.Placeholder` bound to the singleton (1), to another object (2), or deleted
+    let ns : Descr.NS := match ← getStr j "bind" with
+      | "self" => [("Placeholder", 1)]
+      | "other" => [("Placeholder", 2)]
+      | _ => []
+    pure (encPy (fun x => toJson (x == 1)) (pickleC ns (fun _ _ => none) {} 1))
+  | "teardown" =>
+    -- the weak reference list: the basic reference at the head, then the references with a callback, newest first
+    -- (Objects/weakrefobject.c, `insert_head` / `insert_after`)
+    let raw ← getArr j "refs"
+    let refs := raw.zipIdx.filterMap (fun (r, k) =>
+      match r.getStr? with
+      | .ok "cb" => some (FWRef.cb (fun alive (w : List Json) => (w ++ [Json.arr #[toJson k, toJson (!alive)]], none)))
+      | .ok "cbr" => some (FWRef.cb (fun alive (w : List Json) =>
+          (w ++ [Json.arr #[toJson k, toJson (!alive)]], some (.valueError (toString k)))))
+      | _ => none)
+    let hasBasic := raw.any (fun r => match r.getStr? with | .ok "basic" => true | _ => false)
+    let wl : List (FWRef (List Json)) := (if hasBasic then [.basic] else []) ++ refs.reverse
+    let h : DeallocHooks (List Json) := ⟨id, id⟩
+    let (log, errs) := if (← getStr j "obj") == "partial" then partialDealloc h wl [] else lruCacheDealloc h wl []
+    pure (okJ (Json.arr #[Json.arr log.toArray,
+      Json.arr (errs.map (fun e => Json.arr #[toJson e.className, toJson e.message])).toArray]))
+  | "lru_reduce" =>
+    -- module `functools_lrumod` holds `t` (the wrapper, 1) and `s` (another object, 2); `repr` is written `WR`
+    let look : Py (Option QV) ← match ← getStr j "qual" with
+      | "str" => pure (.ok (some (.str (← getStr j "q") 0)))
+      | "int" => pure (.ok (some (.obj "int" 0)))
+      | "raise" => pure (.error (.keyError "'eq'"))
+      | _ => pure (.ok none)
+    let qv : QV → Json := fun v => match v with
+      | .str q _ => toJson [toJson "str", toJson q]
+      | .obj tn _ => toJson [toJson "obj", toJson tn]
+    pure (okJ (toJson [encPy qv (lruCacheReduce look),
+      encPy (fun x => toJson (x == 1)) (lruPickle [("t", 1), ("s", 2)] (fun _ _ => none) "functools_lrumod" "WR" {} 1 look)]))
   | "lru_misc" => pure (okJ (toJson [lruReduce (← getStr j "q")]))
   | _ => throw s!"unknown fn functools.{fn}"
 
