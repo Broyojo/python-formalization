@@ -1056,7 +1056,7 @@ def startFrame : M Unit := do
   let ip := (← BM.lift getFrame).instrPtr
   BM.lift (setNext ip)
 
-/-- `DISPATCH_INLINED(new_frame)`, `Python/ceval_macros.h:171-177`. -/
+/-- `DISPATCH_INLINED(new_frame)`, `Python/ceval_macros.h:222-230`. -/
 def dispatchInlined {α : Type} (nf : Frame) : M α := do
   enterFrame nf
   startFrame
@@ -1368,7 +1368,7 @@ def GET_AWAITABLE (e : Env) : M Unit := stk 1 1 fun
 def _SPECIALIZE_SEND : M Unit := pure ()
 
 /-- Exact `generator` or `coroutine` object with `gi_frame_state < FRAME_EXECUTING`:
-the test of `gen_try_set_executing` (`Python/ceval_macros.h:569-593`) shared by `_SEND`,
+the test of `gen_try_set_executing` (`Python/ceval_macros.h:569-594`) shared by `_SEND`,
 `_SEND_GEN_FRAME` and `_FOR_ITER_GEN_FRAME`. -/
 def resumableGen (allowCoro : Bool) : Val → RM (Option (Addr × GenObj))
   | .ref a => do
@@ -1380,8 +1380,11 @@ def resumableGen (allowCoro : Bool) : Val → RM (Option (Addr × GenObj))
     | _ => pure none
   | _ => pure none
 
-/-- Lines 1305-1317 of `_SEND` and the same code in `_SEND_GEN_FRAME`,
-`_FOR_ITER_GEN_FRAME`: hand `v` to the generator frame and mark it running. -/
+/-- `Python/bytecodes.c:1683-1689` of `_SEND` and the same code in `_SEND_GEN_FRAME` (`:1729-1733`)
+and `_FOR_ITER_GEN_FRAME` (`:4108-4111`): push `v` onto the generator frame's stack and put the
+generator's exception state on top of the chain; `frameState := 4` is the
+`gi_frame_state = FRAME_EXECUTING` of `gen_try_set_executing` (`Python/ceval_macros.h:590`), which
+`resumableGen` tested. -/
 def genEnter (a : Addr) (g : GenObj) (v : Val) : RM Frame := do
   let gf := { g.frame with stack := v :: g.frame.stack }
   setObj a (.gen { g with frameState := 4, frame := gf })

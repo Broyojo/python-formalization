@@ -125,7 +125,7 @@ def _FOR_ITER_VIRTUAL_TIER_TWO : M Unit := do
     | none => throw .deopt
   | _ => fault "FOR_ITER_VIRTUAL without a tagged index"
 
-/-- `:3777-3793`: `_SEND_VIRTUAL` with the end of the sequence an `EXIT_IF(true)` (`:3788`)
+/-- `:1777-1793`: `_SEND_VIRTUAL` with the end of the sequence an `EXIT_IF(true)` (`:1788`)
 whose target is the `SEND` instruction: `.deopt`. `CALL_TP_ITERITEM_NO_ESCAPE` is the same
 `_tp_iteritem` call. -/
 def _SEND_VIRTUAL_TIER_TWO : M Unit := do
@@ -327,22 +327,40 @@ theorem guardNosIterVirtual_proven : GuardNosIterVirtual := by
 
 /-! ## `FOR_ITER_VIRTUAL` and `_FOR_ITER_VIRTUAL_TIER_TWO` -/
 
+/-- What `FOR_ITER_VIRTUAL` (`Python/bytecodes.c:3890-3893`: `_GUARD_TOS_NOT_NULL`, `:3868-3870`,
++ `_FOR_ITER_VIRTUAL`, `:3872-3888`) does, stated of a candidate body `fv` itself and not through
+dispatch, for every object model on the two forms `GET_ITER` leaves in the index slot:
+* with a tagged index `i` it does not exit: when `_tp_iteritem(iter, i)` (read afresh, so a list
+  that grew or shrank is seen as it is now) gives an item and the next index, the item is pushed and
+  the next index tagged in the slot; when it gives none, the body jumps by `oparg + 1` (past
+  `END_FOR`) with both slots kept for `POP_ITER`; and it gives what `FOR_ITER` gives;
+* with `NULL` in the slot (an iterator object) it exits with the state unchanged.
+`ForIterVirtualBody FOR_ITER_VIRTUAL` is the claim about the model; `forIterVirtual_alwaysExit_rejected`
+shows a body that always exits fails it. The negative index of `_tp_iteritem` (`ERROR_NO_POP`,
+`:3879-3881`) comes only from `unicode_iteritem` failing to allocate the one-character string, a
+`MemoryError` the model does not have. -/
+def ForIterVirtualBody (fv : Env → M Unit) : Prop := ∀ (e : Env) (regs : Regs) (it : Val) (rest : List Val),
+  (∀ i item i' rt, iterItem it i regs.rt = .ok (some (item, i')) rt →
+    fv e ⟨regs, .tagged i :: it :: rest⟩ = .ok () ⟨{ regs with rt := rt }, item :: .tagged i' :: it :: rest⟩) ∧
+  (∀ i rt, iterItem it i regs.rt = .ok none rt →
+    fv e ⟨regs, .tagged i :: it :: rest⟩ =
+      .error .dispatch ⟨{ regs with rt := rt, next := ((regs.next : Int) + ((e.oparg : Int) + 1)).toNat },
+        .tagged i :: it :: rest⟩) ∧
+  (∀ i, fv e ⟨regs, .tagged i :: it :: rest⟩ = FOR_ITER e ⟨regs, .tagged i :: it :: rest⟩) ∧
+  fv e ⟨regs, .null :: it :: rest⟩ = .error .deopt ⟨regs, .null :: it :: rest⟩
+
 /-- `FOR_ITER_VIRTUAL` (`Python/bytecodes.c:3868-3893`) and its tier-2 form
-`_FOR_ITER_VIRTUAL_TIER_TWO` (`:3895-3911`), for every object model, on the two forms `GET_ITER`
-leaves in the index slot:
-* with a tagged index `i`, `FOR_ITER_VIRTUAL` does not exit and gives what `FOR_ITER` gives:
-  `_tp_iteritem(iter, i)` read afresh (a list that grew or shrank is seen as it is now), the item
-  pushed with `i + 1` tagged in the slot, or the jump past `END_FOR` at the end;
-* with `NULL` (an iterator object), `_GUARD_TOS_NOT_NULL` exits with the state unchanged and
-  dispatch runs `FOR_ITER`;
+`_FOR_ITER_VIRTUAL_TIER_TWO` (`:3895-3911`), for every object model:
+* the body itself has the behaviour `ForIterVirtualBody` states (no exit with a tagged index: the
+  item and the next index pushed, or the jump past `END_FOR`; an exit with `NULL`);
+* `_GUARD_TOS_NOT_NULL` passes unchanged on a tagged index and exits unchanged on `NULL`, and
+  dispatch then runs `FOR_ITER`;
 * `_FOR_ITER_VIRTUAL_TIER_TWO` with a tagged index pushes the same item and index as
   `FOR_ITER`, and at the end exits to the instruction with the state unchanged, so that `FOR_ITER`
-  there gives the same jump.
-The negative index of `_tp_iteritem` (`ERROR_NO_POP`, `:3879-3881`) comes only from
-`unicode_iteritem` failing to allocate the one-character string, a `MemoryError` the model does not
-have. -/
-def ForIterVirtualRules : Prop := ∀ (e : Env) (regs : Regs) (it : Val) (rest : List Val),
-  (∀ i, execOp e .FOR_ITER_VIRTUAL ⟨regs, .tagged i :: it :: rest⟩ = FOR_ITER e ⟨regs, .tagged i :: it :: rest⟩) ∧
+  there gives the same jump. -/
+def ForIterVirtualRules : Prop := ForIterVirtualBody FOR_ITER_VIRTUAL ∧
+  ∀ (e : Env) (regs : Regs) (it : Val) (rest : List Val),
+  (∀ i, _GUARD_TOS_NOT_NULL ⟨regs, .tagged i :: it :: rest⟩ = .ok () ⟨regs, .tagged i :: it :: rest⟩) ∧
   (_GUARD_TOS_NOT_NULL ⟨regs, .null :: it :: rest⟩ = .error .deopt ⟨regs, .null :: it :: rest⟩ ∧
     execOp e .FOR_ITER_VIRTUAL ⟨regs, .null :: it :: rest⟩ = FOR_ITER e ⟨regs, .null :: it :: rest⟩) ∧
   (∀ i rt, iterItem it i regs.rt = .ok none rt →
@@ -354,11 +372,11 @@ def ForIterVirtualRules : Prop := ∀ (e : Env) (regs : Regs) (it : Val) (rest :
       FOR_ITER e ⟨regs, .tagged i :: it :: rest⟩)
 
 theorem forIterVirtualRules_proven : ForIterVirtualRules := by
-  intro e regs it rest
-  refine ⟨fun i => ?_, ⟨?_, ?_⟩, fun i rt h => ?_, fun i hn => ?_, fun i h => ?_⟩
-  · simp only [execOp]
-    have hv : FOR_ITER_VIRTUAL e ⟨regs, .tagged i :: it :: rest⟩ = FOR_ITER e ⟨regs, .tagged i :: it :: rest⟩ := by
-      cases h : iterItem it i regs.rt with
+  refine ⟨fun e regs it rest => ?_, fun e regs it rest => ?_⟩
+  · refine ⟨fun i item i' rt h => ?_, fun i rt h => ?_, fun i => ?_, ?_⟩
+    · bc_simp [FOR_ITER_VIRTUAL, _GUARD_TOS_NOT_NULL, _FOR_ITER_VIRTUAL, h]
+    · bc_simp [FOR_ITER_VIRTUAL, _GUARD_TOS_NOT_NULL, _FOR_ITER_VIRTUAL, h, jumpBy]
+    · cases h : iterItem it i regs.rt with
       | ok r rt =>
         cases r with
         | none =>
@@ -371,21 +389,23 @@ theorem forIterVirtualRules_proven : ForIterVirtualRules := by
       | error x rt =>
         bc_simp [FOR_ITER_VIRTUAL, _GUARD_TOS_NOT_NULL, _FOR_ITER_VIRTUAL, FOR_ITER, _SPECIALIZE_FOR_ITER,
           _FOR_ITER, virtualNext, h]
-    rw [withDeopt_eq (Or.inr hv)]
-  · bc_simp [_GUARD_TOS_NOT_NULL]
-  · simp only [execOp]
-    exact withDeopt_of (s' := ⟨regs, .null :: it :: rest⟩) (by bc_simp [FOR_ITER_VIRTUAL, _GUARD_TOS_NOT_NULL])
-  · bc_simp [_FOR_ITER_VIRTUAL_TIER_TWO, h]
-  · cases h : iterItem it i regs.rt with
-    | ok r rt =>
-      cases r with
-      | none => exact absurd h (hn rt)
-      | some p =>
-        obtain ⟨v, i'⟩ := p
+    · bc_simp [FOR_ITER_VIRTUAL, _GUARD_TOS_NOT_NULL]
+  · refine ⟨fun i => ?_, ⟨?_, ?_⟩, fun i rt h => ?_, fun i hn => ?_, fun i h => ?_⟩
+    · bc_simp [_GUARD_TOS_NOT_NULL]
+    · bc_simp [_GUARD_TOS_NOT_NULL]
+    · simp only [execOp]
+      exact withDeopt_of (s' := ⟨regs, .null :: it :: rest⟩) (by bc_simp [FOR_ITER_VIRTUAL, _GUARD_TOS_NOT_NULL])
+    · bc_simp [_FOR_ITER_VIRTUAL_TIER_TWO, h]
+    · cases h : iterItem it i regs.rt with
+      | ok r rt =>
+        cases r with
+        | none => exact absurd h (hn rt)
+        | some p =>
+          obtain ⟨v, i'⟩ := p
+          bc_simp [_FOR_ITER_VIRTUAL_TIER_TWO, FOR_ITER, _SPECIALIZE_FOR_ITER, _FOR_ITER, virtualNext, h]
+      | error x rt =>
         bc_simp [_FOR_ITER_VIRTUAL_TIER_TWO, FOR_ITER, _SPECIALIZE_FOR_ITER, _FOR_ITER, virtualNext, h]
-    | error x rt =>
-      bc_simp [_FOR_ITER_VIRTUAL_TIER_TWO, FOR_ITER, _SPECIALIZE_FOR_ITER, _FOR_ITER, virtualNext, h]
-  · exact withDeopt_of (s' := ⟨regs, .tagged i :: it :: rest⟩) (by bc_simp [_FOR_ITER_VIRTUAL_TIER_TWO, h])
+    · exact withDeopt_of (s' := ⟨regs, .tagged i :: it :: rest⟩) (by bc_simp [_FOR_ITER_VIRTUAL_TIER_TWO, h])
 
 /-! ## `SEND_VIRTUAL` and `_SEND_VIRTUAL_TIER_TWO` -/
 
@@ -397,23 +417,50 @@ theorem resumableGen_iterItem (rt : Rt) (v : Val) (h : IterItemType rt v) (allow
   · simp [resumableGen, getObj, ho, bind, EStateM.bind, pure, EStateM.pure]
   · simp [resumableGen, getObj, ho, bind, EStateM.bind, pure, EStateM.pure]
 
-/-- `SEND_VIRTUAL` (`Python/bytecodes.c:1747-1799`: `_GUARD_TOS_IS_NONE` + `_GUARD_NOS_NOT_NULL`
-+ `_SEND_VIRTUAL`) and its tier-2 form `_SEND_VIRTUAL_TIER_TWO` (`:1777-1793`), for every object
-model, on the stacks of a `yield from` over a value `GET_ITER` gave a tagged index (an exact list,
-tuple, str or bytes, `_tp_iteritem`):
-* sending `None` it does not exit and gives what `SEND` gives: the item read afresh at index `i`
-  replaces the `None` with `i + 1` tagged in the slot, or at the end the jump by `oparg` with the
-  `None` left as the value of the `yield from`;
-* sending anything but `None`, `_GUARD_TOS_IS_NONE` exits with the state unchanged and dispatch runs
-  `SEND` (which calls the receiver's `send` method); with `NULL` in the slot `_GUARD_NOS_NOT_NULL`
-  exits the same way;
-* `_SEND_VIRTUAL_TIER_TWO` pushes the same item and index as `SEND`, and at the end exits to the
-  `SEND` instruction with the state unchanged, which then jumps. -/
-def SendVirtualRules : Prop := ∀ (e : Env) (regs : Regs) (r v : Val) (rest : List Val),
+/-- What `SEND_VIRTUAL` (`Python/bytecodes.c:1795-1799`: `_GUARD_TOS_IS_NONE`, `:1747-1749`, +
+`_GUARD_NOS_NOT_NULL`, `:1753-1755`, + `_SEND_VIRTUAL`, `:1757-1775`) does, stated of a candidate
+guard `g` (for `_GUARD_TOS_IS_NONE`) and body `sv` themselves and not through dispatch, for every
+object model, on the stacks of a `yield from` whose receiver `GET_ITER` gave a tagged index:
+* the guard passes with the state unchanged when the sent value is `None`, and exits with it
+  unchanged otherwise;
+* sending `None` over a tagged index `i` the body does not exit: when `_tp_iteritem(iter, i)` gives
+  an item and the next index, the `None` is replaced by the item and the next index tagged in the
+  slot; when it gives none, the body jumps by `oparg` (to `END_SEND`) with the `None` left as the
+  value of the `yield from`; and on an exact list, tuple, str or bytes (the receivers with
+  `_tp_iteritem`) it gives what `SEND` gives;
+* sending anything but `None` the body exits with the state unchanged, and so it does with `NULL`
+  in the slot.
+`SendVirtualBody SEND_VIRTUAL _GUARD_TOS_IS_NONE` is the claim about the model;
+`sendVirtual_alwaysExit_rejected` and `guardTosIsNone_alwaysExit_rejected` show that a body or a
+guard that always exits fails it. The negative index of `_tp_iteritem` (`ERROR_NO_POP`,
+`:1764-1766`) is `unicode_iteritem`'s `MemoryError`, which the model does not have. -/
+def SendVirtualBody (sv : Env → M Unit) (g : M Unit) : Prop := ∀ (e : Env) (regs : Regs) (r v : Val) (rest : List Val),
+  (∀ st, g ⟨regs, .none :: st⟩ = .ok () ⟨regs, .none :: st⟩) ∧
+  (∀ st, v ≠ .none → g ⟨regs, v :: st⟩ = .error .deopt ⟨regs, v :: st⟩) ∧
+  (∀ i item i' rt, iterItem r i regs.rt = .ok (some (item, i')) rt →
+    sv e ⟨regs, .none :: .tagged i :: r :: rest⟩ = .ok () ⟨{ regs with rt := rt }, item :: .tagged i' :: r :: rest⟩) ∧
+  (∀ i rt, iterItem r i regs.rt = .ok none rt →
+    sv e ⟨regs, .none :: .tagged i :: r :: rest⟩ =
+      .error .dispatch ⟨{ regs with rt := rt, next := ((regs.next : Int) + (e.oparg : Int)).toNat },
+        .none :: .tagged i :: r :: rest⟩) ∧
   (∀ i, IterItemType regs.rt r →
-    execOp e .SEND_VIRTUAL ⟨regs, .none :: .tagged i :: r :: rest⟩ = SEND e ⟨regs, .none :: .tagged i :: r :: rest⟩) ∧
+    sv e ⟨regs, .none :: .tagged i :: r :: rest⟩ = SEND e ⟨regs, .none :: .tagged i :: r :: rest⟩) ∧
+  (∀ n, v ≠ .none → sv e ⟨regs, v :: n :: r :: rest⟩ = .error .deopt ⟨regs, v :: n :: r :: rest⟩) ∧
+  sv e ⟨regs, .none :: .null :: r :: rest⟩ = .error .deopt ⟨regs, .none :: .null :: r :: rest⟩
+
+/-- `SEND_VIRTUAL` (`Python/bytecodes.c:1747-1799`) and its tier-2 form `_SEND_VIRTUAL_TIER_TWO`
+(`:1777-1793`), for every object model:
+* the guard and the body themselves have the behaviour `SendVirtualBody` states (the guard passes
+  on `None` and exits otherwise; no exit sending `None` over a tagged index: the item replaces the
+  `None` with the next index tagged, or the jump by `oparg` with the `None` left; an exit on a
+  non-`None` value or `NULL` in the slot);
+* when it exits, sending anything but `None` or with `NULL` in the slot, dispatch runs `SEND`
+  (which calls the receiver's `send` method);
+* `_SEND_VIRTUAL_TIER_TWO` pushes the same item and index as `SEND`, and at the end exits
+  (`EXIT_IF(true)`, `:1788`) to the `SEND` instruction with the state unchanged, which then jumps. -/
+def SendVirtualRules : Prop := SendVirtualBody SEND_VIRTUAL _GUARD_TOS_IS_NONE ∧
+  ∀ (e : Env) (regs : Regs) (r v : Val) (rest : List Val),
   (∀ n, v ≠ .none →
-    _GUARD_TOS_IS_NONE ⟨regs, v :: n :: r :: rest⟩ = .error .deopt ⟨regs, v :: n :: r :: rest⟩ ∧
     execOp e .SEND_VIRTUAL ⟨regs, v :: n :: r :: rest⟩ = SEND e ⟨regs, v :: n :: r :: rest⟩) ∧
   (execOp e .SEND_VIRTUAL ⟨regs, .none :: .null :: r :: rest⟩ = SEND e ⟨regs, .none :: .null :: r :: rest⟩) ∧
   (∀ i rt, iterItem r i regs.rt = .ok none rt →
@@ -423,11 +470,15 @@ def SendVirtualRules : Prop := ∀ (e : Env) (regs : Regs) (r v : Val) (rest : L
     _SEND_VIRTUAL_TIER_TWO ⟨regs, .none :: .tagged i :: r :: rest⟩ = SEND e ⟨regs, .none :: .tagged i :: r :: rest⟩)
 
 theorem sendVirtualRules_proven : SendVirtualRules := by
-  intro e regs r v rest
-  refine ⟨fun i hit => ?_, fun n hv => ⟨?_, ?_⟩, ?_, fun i rt h => ?_, fun i hit hn => ?_⟩
-  · have hres := resumableGen_iterItem regs.rt r hit true
-    simp only [execOp]
-    have hv : SEND_VIRTUAL e ⟨regs, .none :: .tagged i :: r :: rest⟩ = SEND e ⟨regs, .none :: .tagged i :: r :: rest⟩ := by
+  refine ⟨fun e regs r v rest => ?_, fun e regs r v rest => ?_⟩
+  · refine ⟨fun st => ?_, fun st hv => ?_, fun i item i' rt h => ?_, fun i rt h => ?_, fun i hit => ?_,
+      fun n hv => ?_, ?_⟩
+    · bc_simp [_GUARD_TOS_IS_NONE]
+    · have hb : (v != .none) = true := by simpa using hv
+      bc_simp [_GUARD_TOS_IS_NONE, hb]
+    · bc_simp [SEND_VIRTUAL, _GUARD_TOS_IS_NONE, _GUARD_NOS_NOT_NULL, _SEND_VIRTUAL, h]
+    · bc_simp [SEND_VIRTUAL, _GUARD_TOS_IS_NONE, _GUARD_NOS_NOT_NULL, _SEND_VIRTUAL, h, jumpBy]
+    · have hres := resumableGen_iterItem regs.rt r hit true
       cases h : iterItem r i regs.rt with
       | ok x rt =>
         cases x with
@@ -441,31 +492,71 @@ theorem sendVirtualRules_proven : SendVirtualRules := by
       | error x rt =>
         bc_simp [SEND_VIRTUAL, _GUARD_TOS_IS_NONE, _GUARD_NOS_NOT_NULL, _SEND_VIRTUAL, SEND, _SPECIALIZE_SEND,
           _SEND, hres, virtualNext, h]
-    rw [withDeopt_eq (Or.inr hv)]
-  · have hb : (v != .none) = true := by simpa using hv
-    bc_simp [_GUARD_TOS_IS_NONE, hb]
-  · have hb : (v != .none) = true := by simpa using hv
-    simp only [execOp]
-    exact withDeopt_of (s' := ⟨regs, v :: n :: r :: rest⟩) (by bc_simp [SEND_VIRTUAL, _GUARD_TOS_IS_NONE, hb])
-  · simp only [execOp]
-    exact withDeopt_of (s' := ⟨regs, .none :: .null :: r :: rest⟩)
-      (by bc_simp [SEND_VIRTUAL, _GUARD_TOS_IS_NONE, _GUARD_NOS_NOT_NULL])
-  · bc_simp [_SEND_VIRTUAL_TIER_TWO, h]
-  · have hres := resumableGen_iterItem regs.rt r hit true
-    cases h : iterItem r i regs.rt with
-    | ok x rt =>
-      cases x with
-      | none => exact absurd h (hn rt)
-      | some p =>
-        obtain ⟨item, i'⟩ := p
+    · have hb : (v != .none) = true := by simpa using hv
+      bc_simp [SEND_VIRTUAL, _GUARD_TOS_IS_NONE, hb]
+    · bc_simp [SEND_VIRTUAL, _GUARD_TOS_IS_NONE, _GUARD_NOS_NOT_NULL]
+  · refine ⟨fun n hv => ?_, ?_, fun i rt h => ?_, fun i hit hn => ?_⟩
+    · have hb : (v != .none) = true := by simpa using hv
+      simp only [execOp]
+      exact withDeopt_of (s' := ⟨regs, v :: n :: r :: rest⟩) (by bc_simp [SEND_VIRTUAL, _GUARD_TOS_IS_NONE, hb])
+    · simp only [execOp]
+      exact withDeopt_of (s' := ⟨regs, .none :: .null :: r :: rest⟩)
+        (by bc_simp [SEND_VIRTUAL, _GUARD_TOS_IS_NONE, _GUARD_NOS_NOT_NULL])
+    · bc_simp [_SEND_VIRTUAL_TIER_TWO, h]
+    · have hres := resumableGen_iterItem regs.rt r hit true
+      cases h : iterItem r i regs.rt with
+      | ok x rt =>
+        cases x with
+        | none => exact absurd h (hn rt)
+        | some p =>
+          obtain ⟨item, i'⟩ := p
+          bc_simp [_SEND_VIRTUAL_TIER_TWO, SEND, _SPECIALIZE_SEND, _SEND, hres, virtualNext, h]
+      | error x rt =>
         bc_simp [_SEND_VIRTUAL_TIER_TWO, SEND, _SPECIALIZE_SEND, _SEND, hres, virtualNext, h]
-    | error x rt =>
-      bc_simp [_SEND_VIRTUAL_TIER_TWO, SEND, _SPECIALIZE_SEND, _SEND, hres, virtualNext, h]
+
+/-! ### Wrong bodies the two statements reject -/
+
+/-- A one-item list at address 0, for the rejection witnesses below. -/
+def oneItemRegs : Regs := { rt := { heap := #[.list #[.none]] } }
+
+/-- Any environment: the rejections hold for every object model. -/
+def virtualEnv : Env :=
+  { P := #[{}, {}, {}], om := Proto.mkOM #[] 0, ctx := ⟨fun _ _ => throw .fuel⟩,
+    opcode := .FOR_ITER_VIRTUAL, oparg := 0, this := 0 }
+
+theorem iterItem_oneItem : iterItem (.ref 0) 0 oneItemRegs.rt = .ok (some (.none, 1)) oneItemRegs.rt := by
+  simp [iterItem, oneItemRegs, getObj, bind, EStateM.bind, pure, EStateM.pure]
+
+/-- A `FOR_ITER_VIRTUAL` body that always exits (`fun _ s => .error .deopt s`) fails
+`ForIterVirtualBody`: on a one-item list with index 0 the body must push the item. -/
+theorem forIterVirtual_alwaysExit_rejected :
+    ¬ ForIterVirtualBody (fun _ s => .error .deopt s) := by
+  intro h
+  have := (h virtualEnv oneItemRegs (.ref 0) []).1 0 .none 1 oneItemRegs.rt iterItem_oneItem
+  cases this
+
+/-- A `SEND_VIRTUAL` body that always exits fails `SendVirtualBody`. -/
+theorem sendVirtual_alwaysExit_rejected :
+    ¬ SendVirtualBody (fun _ s => .error .deopt s) _GUARD_TOS_IS_NONE := by
+  intro h
+  have := (h virtualEnv oneItemRegs (.ref 0) .none []).2.2.1 0 .none 1 oneItemRegs.rt iterItem_oneItem
+  cases this
+
+/-- A `_GUARD_TOS_IS_NONE` that always exits fails `SendVirtualBody` (it must pass on `None`), and so
+does one that never exits (it must exit on `True`). -/
+theorem guardTosIsNone_alwaysExit_rejected :
+    ¬ SendVirtualBody SEND_VIRTUAL (fun s => .error .deopt s) ∧
+    ¬ SendVirtualBody SEND_VIRTUAL (fun s => .ok () s) := by
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · have := (h virtualEnv oneItemRegs (.ref 0) .none []).1 []
+    cases this
+  · have := (h virtualEnv oneItemRegs (.ref 0) (.bool true) []).2.1 [] (by intro h; cases h)
+    cases this
 
 /-! ## `_GUARD_NOT_EXHAUSTED_*` and `_ITER_NEXT_LIST_TIER_TWO` -/
 
 /-- The tier-2 forms of `FOR_ITER_LIST`, `FOR_ITER_TUPLE` and `FOR_ITER_RANGE`
-(`Python/bytecodes.c:3955-3962`, `:3987-4004`, `:4031-4036`, `:4075-4080`): the translator replaces
+(`Python/bytecodes.c:3956-3962`, `:3988-4004`, `:4032-4036`, `:4076-4080`): the translator replaces
 `_ITER_JUMP_LIST`/`_TUPLE`/`_RANGE` by `_GUARD_NOT_EXHAUSTED_LIST`/`_TUPLE`/`_RANGE` and
 `_ITER_NEXT_LIST` by `_ITER_NEXT_LIST_TIER_TWO` (`Python/optimizer.c:493-505`), and gives the
 guards the exit target past `END_FOR`. With that target each guard is the jump uop it replaces on

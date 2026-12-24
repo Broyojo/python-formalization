@@ -3,7 +3,7 @@ import PyLean.Bytecode.Uops3
 /-!
 The interpreter loop: instruction dispatch and the labels `error`,
 `exception_unwind`, `exit_unwind` and `start_frame` of `Python/bytecodes.c`
-(lines 6447-6590) and the entry protocol of `_PyEval_EvalFrameDefault`
+(lines 6447-6602) and the entry protocol of `_PyEval_EvalFrameDefault`
 (`Python/ceval.c:1241-1353`).
 
 `Program` indices 0 and 1 are reserved for the two static code objects the
