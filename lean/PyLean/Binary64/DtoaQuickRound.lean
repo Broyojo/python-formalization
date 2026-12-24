@@ -1088,6 +1088,85 @@ theorem rhe_of_lt {q : Rat} {M : Int} (h1 : -(1 / 2) < q - M) (h2 : q - M < 1 / 
   have : Rat.abs (q - M) < 1 / 2 := by rw [abs_eq_ite]; split <;> grind
   exact ⟨Rat.le_of_lt this, fun h => absurd h (Rat.ne_of_lt this)⟩
 
+theorem rhe_of_lt' {q Mq : Rat} {M : Int} (hM : (M : Rat) = Mq)
+    (h : -(1 / 2) < q - Mq ∧ q - Mq < 1 / 2) : IsRoundHalfEven q M := by
+  rw [← hM] at h; exact rhe_of_lt h.1 h.2
+
+open DF in
+/-- The exit test of dtoa.c:2480-2488, at digit `i` (either `i = ilim`, or `u - L` came out
+zero and `ilim = i`): the digits read the half-even rounding of `Y = x * 10 ** ndigits`. -/
+theorem check_val (eps : F64) (ef : eps.isFinite = true) (e0 : 0 < eps.toRat) (e1 : eps.toRat ≤ 1)
+    (n i : Nat) (Y G : Rat) (kk : Int) (hG : 0 ≤ G)
+    (hkey : (10 : Rat) ^ ((n : Int) - 1) * G + eu ≤ eps.toRat) (hi1 : 1 ≤ i) (hin : i ≤ n)
+    (w : F64) (wf : w.isFinite = true) (w0 : 0 ≤ w.toRat) (w1 : w.toRat < 1)
+    (s' : List Nat) (hs' : AllDig s') (hl : s'.length = i)
+    (hR : Rat.abs (Y * (10 : Rat) ^ ((i : Int) - n) - (revVal s' : Rat) - w.toRat) ≤
+      (10 : Rat) ^ ((i : Int) - 1) * G)
+    (hzi : i < n → w.toRat = 0) (r : List Nat × Int)
+    (h : (if F64.gt w (F64.add dHalf eps) = true then some (bumpUp s' kk)
+      else if F64.lt w (F64.sub dHalf eps) = true then some (stripTrailingZeros s', kk) else none) = some r) :
+    AllDig r.1 ∧ ∃ M : Int, outVal r = (M : Rat) * (10 : Rat) ^ (kk + 1 - n) ∧ IsRoundHalfEven Y M := by
+  have hne : s' ≠ [] := by intro h; rw [h] at hl; simp at hl; omega
+  have hGi : (10 : Rat) ^ ((i : Int) - 1) * G ≤ (10 : Rat) ^ ((n : Int) - 1) * G :=
+    Rat.mul_le_mul_of_nonneg_right (Dk.ten_le (by omega)) hG
+  have heu := eu_pos
+  obtain ⟨R1, R2⟩ := abs_le_iff.1 hR
+  split at h
+  · rename_i hup
+    cases h
+    obtain ⟨he, hw⟩ := cmp_up wf w0 w1 ef e0 e1 hup
+    have hin' : i = n := by
+      apply Nat.le_antisymm hin; apply Nat.not_lt.1; intro hc
+      have := hzi hc; grind
+    subst hin'
+    refine ⟨(D2.bumpUp_ok s' kk hne hs').1, (revVal s' : Int) + 1, ?_, ?_⟩
+    · rw [bumpUp_val s' kk hne hs', hl]; push_cast; rfl
+    · have e : (10 : Rat) ^ ((i : Int) - i) = 1 := by rw [Int.sub_self]; rfl
+      rw [e, Rat.mul_one] at R1 R2
+      apply rhe_of_lt <;> push_cast <;> grind
+  · split at h
+    · rename_i _ hdn
+      cases h
+      obtain ⟨he, hw⟩ := cmp_down wf w0 ef e0 e1 hdn
+      have eM : ((((revVal s' * 10 ^ (n - i) : Nat) : Int)) : Rat) =
+          (revVal s' : Rat) * (10 : Rat) ^ ((n : Int) - i) := by
+        rw [Rat.intCast_natCast, Rat.natCast_mul, ← Dk.z10_nat]; congr 2; omega
+      refine ⟨(D2.strip_ok s' hs').1, ((revVal s' * 10 ^ (n - i) : Nat) : Int), ?_, ?_⟩
+      · rw [strip_val, eM]
+        simp only [outVal]
+        rw [hl, Rat.mul_assoc, ← t10_add]
+        congr 2; omega
+      · apply rhe_of_lt' eM
+        have hP := t10_pos ((n : Int) - i)
+        have e1' : (10 : Rat) ^ ((n : Int) - i) * (10 : Rat) ^ ((i : Int) - n) = 1 := by
+          rw [← t10_add, show (n : Int) - i + (i - n) = 0 by omega]; rfl
+        have e2' : (10 : Rat) ^ ((n : Int) - i) * (10 : Rat) ^ ((i : Int) - 1) = (10 : Rat) ^ ((n : Int) - 1) := by
+          rw [← t10_add]; congr 1; omega
+        by_cases hin' : i = n
+        · subst hin'
+          have e : (10 : Rat) ^ ((i : Int) - i) = 1 := by rw [Int.sub_self]; rfl
+          rw [e, Rat.mul_one] at R1 R2
+          rw [e, Rat.mul_one]
+          constructor <;> grind
+        · have hw0 := hzi (by omega)
+          have ez : ∀ a : Rat, a - 0 = a := fun a => by grind
+          rw [hw0, ez] at R1 R2
+          have a1 := Rat.mul_le_mul_of_nonneg_left R2 (Rat.le_of_lt hP)
+          have a2 := Rat.mul_le_mul_of_nonneg_left R1 (Rat.le_of_lt hP)
+          have eA : (10 : Rat) ^ ((n : Int) - i) * (Y * (10 : Rat) ^ ((i : Int) - n) - (revVal s' : Rat)) =
+              Y - (revVal s' : Rat) * (10 : Rat) ^ ((n : Int) - i) := by
+            have : (10 : Rat) ^ ((n : Int) - i) * (Y * (10 : Rat) ^ ((i : Int) - n)) =
+                Y * ((10 : Rat) ^ ((n : Int) - i) * (10 : Rat) ^ ((i : Int) - n)) := by grind
+            rw [e1', Rat.mul_one] at this; grind
+          have eB : (10 : Rat) ^ ((n : Int) - i) * ((10 : Rat) ^ ((i : Int) - 1) * G) =
+              (10 : Rat) ^ ((n : Int) - 1) * G := by rw [← Rat.mul_assoc, e2']
+          have eC : (10 : Rat) ^ ((n : Int) - i) * (-((10 : Rat) ^ ((i : Int) - 1) * G)) =
+              -((10 : Rat) ^ ((n : Int) - 1) * G) := by rw [Rat.mul_neg, eB]
+          rw [eA, eB] at a1
+          rw [eA, eC] at a2
+          constructor <;> grind
+    · cases h
+
 end DQR
 
 end PyLean.Binary64
