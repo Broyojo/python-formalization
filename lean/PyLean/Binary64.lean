@@ -37,6 +37,7 @@ import PyLean.Binary64.Exact
 import PyLean.Binary64.HashProps
 import PyLean.Binary64.HexProps
 import PyLean.Binary64.Pack2Props
+import PyLean.Binary64.DtoaKernel
 
 /-!
 Shared exact IEEE-754 binary64 model, and `Objects/floatobject.c`, `Python/dtoa.c`,
@@ -414,12 +415,12 @@ def entries : List Entry := [
     statement := "In mode 3, for the ndigits double_round passes, the digits are within half a unit of 10**-ndigits of x."
     source := "Comment at dtoa.c:2216"
     status := .open, prop := ``DtoaFixedCorrect
-    notes := "Needs QuoremSpec and an error analysis of the quick path. Difftested." },
+    notes := "QuoremSpec is proven; needs an error analysis of the quick path. Difftested." },
   { id := "dtoa-shortest-roundtrip", pyFile := dtoaFile, pyFns := ["_Py_dg_dtoa"]
     statement := "In mode 0 the digits read back as x."
     source := "Comment at dtoa.c:2208"
     status := .open, prop := ``DtoaShortestRoundTrip
-    notes := "Needs QuoremSpec and the Steele-White invariant of shortestDigits. Difftested." },
+    notes := "QuoremSpec is proven; needs the Steele-White invariant of shortestDigits. Difftested." },
   { id := "float-round-half-even", pyFile := floatFile, pyFns := ["float___round___impl"]
     statement := "round(x) is the nearest int, with ties to even."
     source := "float.__round__ docstring, floatobject.c:1018"
@@ -440,25 +441,21 @@ def entries : List Entry := [
     source := "struct docs; floatobject.c:2015-2029 and :2165-2172"
     status := .proven, prop := ``Pack4RoundTrip, thm := some ``pack4RoundTrip_proven },
   { id := "dtoa-quorem", pyFile := dtoaFile, pyFns := ["quorem"]
-    statement := "quorem(b, S) is the quotient digit and the remainder, given b < 10 * S and a normalized S."
+    statement := "For b < 10 * S with S normalized and bit 27 the top bit of its top limb, quorem(b, S) returns b // S and leaves b holding b % S with 32-bit limbs and no high zero limb."
     source := "Comment at dtoa.c:1137-1139"
-    status := .open, prop := ``QuoremSpec
-    notes := "Needs a bound on the estimate q and the two subtraction loops. Difftested through dtoa." },
+    status := .proven, prop := ``QuoremSpec, thm := some ``quoremSpec_proven },
   { id := "dtoa-d2b", pyFile := dtoaFile, pyFns := ["d2b"]
-    statement := "d2b writes a positive finite float as an odd integer times a power of two, with its bit count."
+    statement := "For every finite float, d2b gives a normalized Bigint; for a nonzero float it is odd, has the returned bit count, and times 2**e is |x|; for a zero it is 0 with e = -1010 and bits 0."
     source := "Comment at dtoa.c:1030-1037"
-    status := .open, prop := ``D2bSpec
-    notes := "Follows from Lo0bitsSpec with the word layout. Difftested through dtoa." },
+    status := .proven, prop := ``D2bSpec, thm := some ``d2bSpec_proven },
   { id := "dtoa-b2d", pyFile := dtoaFile, pyFns := ["b2d"]
-    statement := "b2d gives the leading bits of a Bigint as a double in [1, 2), with the exponent."
+    statement := "For a nonzero normalized Bigint a with bit length L, b2d gives a positive double in [1, 2) equal to the top 53 bits of a over 2**52, and e = L - 32 * (wds - 1)."
     source := "Comment at dtoa.c:923"
-    status := .open, prop := ``B2dSpec
-    notes := "Needs the shifts split over two limbs. Difftested through strtod." },
+    status := .proven, prop := ``B2dSpec, thm := some ``b2dSpec_proven },
   { id := "dtoa-ratio", pyFile := dtoaFile, pyFns := ["ratio"]
-    statement := "ratio(a, b) is within 2.5 ulps of a / b."
+    statement := "For nonzero normalized Bigints with a / b strictly between 2**-1023 and 2**1023, ratio(a, b) is finite and within 2.5 ulps of a / b."
     source := "Comment at dtoa.c:1084-1085"
-    status := .open, prop := ``RatioBound
-    notes := "Follows from B2dSpec and an error analysis. Difftested through strtod." },
+    status := .proven, prop := ``RatioBound, thm := some ``ratioBound_proven },
   { id := "complex-parts", pyFile := complexFile
     pyFns := ["_Py_c_sum", "_Py_cr_sum", "_Py_rc_sum", "_Py_c_diff", "_Py_cr_diff", "_Py_rc_diff",
       "_Py_c_neg", "complex_neg", "complex_pos", "complex_conjugate_impl",

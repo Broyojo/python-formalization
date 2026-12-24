@@ -67,29 +67,4 @@ def Pack2RoundTrip : Prop :=
   ∀ b, b < 65536 → ∀ le : Bool,
     PyFloat_Pack2 (PyFloat_Unpack2 (layout 2 b le) le) le = .ok (layout 2 b le)
 
-/-- `quorem(b, S)` is the quotient digit, under the bound and normalization its callers keep:
-`b < 10 * S`, and the top limb of `S` has bit 27 set. -/
-def QuoremSpec : Prop :=
-  ∀ b S : Bigint, S.val ≠ 0 → b.val < 10 * S.val → 2 ^ 27 ≤ S.top → S.top < 2 ^ 28 →
-    let r := quorem b S
-    b.val = r.1 * S.val + r.2.val ∧ r.2.val < S.val
-
-/-- `d2b` writes a positive finite float as an odd integer times a power of two, with the
-bit count of the integer. -/
-def D2bSpec : Prop :=
-  ∀ x : F64, x.isFinite = true → x.sign = false → x.isZero = false →
-    let r := d2b x
-    (r.1.val : Rat) * pw r.2.1 = x.toRat ∧ r.1.val % 2 = 1 ∧
-      2 ^ (r.2.2 - 1) ≤ r.1.val ∧ r.1.val < 2 ^ r.2.2
-
-/-- `b2d` gives the leading bits of a Bigint as a double in `[1, 2)`, with the exponent. -/
-def B2dSpec : Prop :=
-  ∀ a : Bigint, a.val ≠ 0 → (b2d a).1.bexp = 1023 ∧ (b2d a).2 = 32 - hi0bits a.top
-
-/-- `ratio(a, b)` is within 2.5 ulps of `a / b`, as the comment at dtoa.c:1084-1085 says. -/
-def RatioBound : Prop :=
-  ∀ a b : Bigint, a.val ≠ 0 → b.val ≠ 0 →
-    Rat.abs ((ratio a b).toRat - (a.val : Rat) / b.val) ≤
-      5 / 2 * pw (ratio a b).lsbExp
-
 end PyLean.Binary64

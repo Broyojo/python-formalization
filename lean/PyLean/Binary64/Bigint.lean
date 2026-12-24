@@ -263,6 +263,20 @@ def sd2b (d : F64) (scale0 : Nat) : Bigint × Int :=
     else (e1, x0, x1)
   ({ x := if x1' == 0 then [x0'] else [x0', x1'] }, e2)
 
+/-- The limbs of `d2b`, dtoa.c:1056-1072, from `y = word1(d)` and `z`: `b->x[0 : b->wds]`
+and `k`. `z << (32 - k)` at :1058 is a 32-bit `ULong` shift. -/
+def d2bLimbs (y z : Nat) : List Nat × Nat :=
+  if y != 0 then
+    let (k, y') := lo0bits y
+    if k != 0 then
+      let x0 := y' ||| shl32 z (32 - k)
+      let z' := z / 2 ^ k
+      (if z' != 0 then [x0, z'] else [x0], k)
+    else (if z != 0 then [y', z] else [y'], 0)
+  else
+    let (k, z') := lo0bits z
+    ([z'], k + 32)
+
 /-- `d2b`, dtoa.c:1039-1082: `(b, *e, *bits)`. -/
 def d2b (d : F64) : Bigint × Int × Nat :=
   let z0 := word0 d &&& Frac_mask
@@ -270,17 +284,7 @@ def d2b (d : F64) : Bigint × Int × Nat :=
   let de := w0 / 2 ^ Exp_shift
   let z := if de != 0 then z0 ||| Exp_msk1 else z0
   let y := word1 d
-  let (limbs, k) : List Nat × Nat :=
-    if y != 0 then
-      let (k, y') := lo0bits y
-      if k != 0 then
-        let x0 := y' ||| shl32 z (32 - k)
-        let z' := z / 2 ^ k
-        (if z' != 0 then [x0, z'] else [x0], k)
-      else (if z != 0 then [y', z] else [y'], 0)
-    else
-      let (k, z') := lo0bits z
-      ([z'], k + 32)
+  let (limbs, k) := d2bLimbs y z
   let b : Bigint := { x := limbs }
   if de != 0 then
     (b, (de : Int) - Bias - (P - 1) + k, P - k)
@@ -315,26 +319,44 @@ def quoremSub (q : Nat) : List Nat → List Nat → Nat → Nat → List Nat
     let borrow' := y / 2 ^ 32 % 2
     (y % 2 ^ 32) :: quoremSub q ss bs carry' borrow'
 
-/-- `while(--bxe > bx && !*bxe) --n`: drop high zero limbs, keeping one. -/
-def trimKeep1 (x : List Nat) : List Nat :=
-  match trimHigh x with
-  | [] => x.take 1
-  | l => l
+/-- `while(--bxe > bx && !*bxe) --n; b->wds = n;`, dtoa.c:1177-1179 and :1199-1201, entered
+with `bxe = bx + j` and `n = j`: each pass steps `bxe` down and stops at `x[0]` or at a nonzero
+limb, and `n` stays equal to `bxe` until the pass that stops, so the result is one past the
+limb where it stopped. For `j = 0` the first `--bxe` is already below `bx`, and `b->wds`
+becomes `0`. -/
+def zeroScan (x : List Nat) : Nat → Nat
+  | 0 => 0
+  | j + 1 => if 0 < j && x.getD j 0 == 0 then zeroScan x j else j + 1
 
-/-- `quorem`, dtoa.c:1141-1205: the quotient digit and the updated `b`. -/
+/-- `if (!*bxe) { while(--bxe > bx && !*bxe) --n; b->wds = n; }` with `bxe = bx + n`,
+dtoa.c:1175-1180 and :1198-1202: the new `n` and `b->x[0 : b->wds]`. Left alone, `b->wds`
+keeps its value, the length of `x`. -/
+def quoremTrim (x : List Nat) (n : Nat) : Nat × List Nat :=
+  if x.getD n 0 == 0 then
+    let n' := zeroScan x n
+    (n', x.take n')
+  else (n, x)
+
+/-- `quorem`, dtoa.c:1141-1205: the quotient digit and the updated `b`. `n` is the C
+variable after `--n` at :1156, and is lowered by the first trim at :1175-1180 (the
+second block is then never entered, as `cmp` sees fewer limbs in `b` than in `S`). The
+second subtraction loop, :1188-1195, adds `*sx++` with no multiplier: `quoremSub 1`. The
+`(ULong)` sum `*sxe + 1` at :1159 cannot wrap under the normalization the comment at
+:1137-1139 states (bit 27 is the top bit of `*sxe`). -/
 def quorem (b : Bigint) (S : Bigint) : Nat × Bigint :=
-  if b.wds < S.wds then (0, b)
+  let n := S.wds
+  if b.wds < n then (0, b)
   else
-    let q0 := b.top / (S.top + 1)
-    let b1 : Bigint :=
+    let n := n - 1
+    let q0 := b.x.getD n 0 / (S.x.getD n 0 + 1)
+    let blk : Nat × Bigint :=
       if q0 != 0 then
-        let x := quoremSub q0 S.x b.x 0 0
-        { b with x := if x.getLastD 0 == 0 then trimKeep1 x else x }
-      else b
-    if 0 ≤ cmp b1 S then
-      let x := quoremSub 1 S.x b1.x 0 0
-      (q0 + 1, { b1 with x := if x.getLastD 0 == 0 then trimKeep1 x else x })
-    else (q0, b1)
+        let t := quoremTrim (quoremSub q0 S.x b.x 0 0) n
+        (t.1, { b with x := t.2 })
+      else (n, b)
+    if 0 ≤ cmp blk.2 S then
+      (q0 + 1, { blk.2 with x := (quoremTrim (quoremSub 1 S.x blk.2.x 0 0) blk.1).2 })
+    else (q0, blk.2)
 
 structure BCinfo where
   e0 : Int
