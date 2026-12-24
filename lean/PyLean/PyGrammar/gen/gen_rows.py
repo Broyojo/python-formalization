@@ -395,6 +395,7 @@ CREDIT = {
     "pygrammar-check-format-args": {
         "Python__ast_preprocess.c": ["parse_format", "optimize_format"]},
     "pygrammar-check-docstring-body": {"Python__ast_preprocess.c": ["remove_docstring"]},
+    "pygrammar-check-stmt-seq-remove": {"Python__ast_preprocess.c": ["stmt_seq_remove_item"]},
     "pygrammar-peg-make-arguments": {
         "Parser__action_helpers.c": ["_PyPegen_make_arguments", "_get_names", "_get_defaults"]},
     "pygrammar-peg-make-arguments-exact": {
@@ -503,12 +504,11 @@ AWAITING = {
         "get_cf_finally_top", "push_cf_context", "pop_cf_context",
         "control_flow_in_finally_warning", "before_return", "before_loop_exit", "_PyAST_Preprocess"]},
     "pygrammar-check-cf-warnings-pep": {"Python__ast_preprocess.c": [
-        "get_cf_finally_top", "push_cf_context", "control_flow_in_finally_warning", "before_return",
+        "get_cf_finally_top", "push_cf_context", "pop_cf_context", "before_return",
         "_PyAST_Preprocess"]},
     "pygrammar-check-format-fold-twin": {"Python__ast_preprocess.c": [
         "fold_binop", "has_starred", "parse_literal", "simple_format_arg_parse", "parse_format",
         "optimize_format"]},
-    "pygrammar-check-stmt-seq-remove": {"Python__ast_preprocess.c": ["stmt_seq_remove_item"]},
 }
 
 AWAITED = {}

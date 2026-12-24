@@ -236,21 +236,29 @@ def entries : List Entry := [
   { id := "pygrammar-check-cf-warnings"
     pyFile := "Python/ast_preprocess.c"
     pyFns := Rows.check_cf_warnings
-    statement := "For every tree, optimize level, future flag, syntax-check mode, warning switch and " ++
-      "warnings machinery, _PyAST_Preprocess emits exactly the PEP 765 warnings of the walk spec " ++
-      "wMod retImpl, in walk order, with message \"'<kw>' in a 'finally' block\" and the statement's " ++
-      "lineno, col_offset+1, end_lineno, end_col_offset+1; the first warning the machinery raises " ++
-      "stops it (a SyntaxWarning as a SyntaxError at the same place, anything else as itself)."
-    source := "PEP 765; Python/ast_preprocess.c:36-107, 974-996 against the walk"
+    statement := "For every tree, optimize level, future flag, syntax-check mode, warning switch, " ++
+      "warnings machinery and C stack, _PyAST_Preprocess emits exactly the PEP 765 warnings of the " ++
+      "walk spec wMod retImpl, in walk order, with message \"'<kw>' in a 'finally' block\" and the " ++
+      "statement's lineno, col_offset+1, end_lineno, end_col_offset+1; it fails exactly at the first " ++
+      "step that raises (a SyntaxWarning as a SyntaxError at the same place, any other warning " ++
+      "exception as itself, the RecursionError of ENTER_RECURSIVE on a stmt/expr/pattern node as " ++
+      "itself), with no later warning; otherwise it returns the tree of the quiet fold, with no " ++
+      "__debug__ load left when folding is on."
+    source := "PEP 765; Python/ast_preprocess.c:29-32, 36-107, 719-722, 818-823, 975-996 against the walk"
     status := .proven
     prop := ``CfWarningsImpl
     thm := some ``cfWarningsImpl_proven
     notes := "Unfolds get_cf_finally_top, push/pop_cf_context (the array, slot 0 unused), " ++
-      "control_flow_in_finally_warning, before_return, before_loop_exit and _PyAST_Preprocess. " ++
-      "Wrong functions that fail it: before_return testing in_loop instead of in_funcdef; " ++
-      "before_loop_exit testing in_funcdef; top read at slot used-1; a warning that does not stop at a " ++
-      "raising filter; col_offset without +1. Difftest check.cfwarn compares warnings and the " ++
-      "SyntaxError of filter 'error' with compile() on 3.15.2." },
+      "control_flow_in_finally_warning, before_return, before_loop_exit and _PyAST_Preprocess " ++
+      "(the 0/1 of before_* now aborts the walk through nodeEnter/stop, and stop gives the error). " ++
+      "Wrong functions that fail it: preVisit discarding the before_* result (the walk goes on after " ++
+      "a raising filter: later warnings appear); _PyAST_Preprocess returning ok on 0; " ++
+      "before_return testing in_loop instead of in_funcdef; before_loop_exit testing in_funcdef; " ++
+      "top read at slot used-1; pop without decrement; col_offset without +1; no ENTER_RECURSIVE " ++
+      "check, or one on arguments/keyword nodes; a returned tree that skips folding. The stack " ++
+      "check is an oracle on the node path, since 3.15.2 compares stack addresses. Difftest " ++
+      "check.cfwarn compares warnings, the SyntaxError of filter 'error' (whole run or per line) " ++
+      "and the RecursionError of deep BinOp chains in a 128 KiB thread with compile() on 3.15.2." },
   { id := "pygrammar-check-cf-warnings-pep"
     pyFile := "Python/ast_preprocess.c"
     pyFns := Rows.check_cf_warnings_pep
@@ -262,15 +270,20 @@ def entries : List Entry := [
     thm := some ``cfWarningsPep_refuted'
     bug := some "pygrammar-check-pep765-return-in-loop"
     notes := "A return in a for loop inside a finally block gets no warning: the loop's context " ++
-      "hides the finally one from before_return. Duplicate of python/cpython#162575." },
+      "hides the finally one from before_return. The counterexample runs push/pop_cf_context, " ++
+      "get_cf_finally_top and before_return but not control_flow_in_finally_warning (no warning " ++
+      "is made). Duplicate of python/cpython#162575." },
   { id := "pygrammar-check-format-fold-twin"
     pyFile := "Python/ast_preprocess.c"
     pyFns := Rows.check_format_fold_twin
     statement := "When fold_binop turns 'fmt' % (items) into a JoinedStr, that f-string, with each " ++
       "item an int, bool, float, str or None evaluated without side effects, gives what " ++
       "PyUnicode_Format gives (same text or same exception), unless % runs out of writer memory; " ++
-      "every format of %-free literals and %s/%r/%a with as many unstarred items is folded; a starred " ++
-      "item anywhere keeps the BinOp."
+      "every format of literals (%% for %) and conversions [-+ #0]* width(1-2 digits) " ++
+      "precision(. and 0-2 digits) s/r/a with as many unstarred items is folded outside syntax-check " ++
+      "mode; a third width or precision digit or another conversion character, after any accepted " ++
+      "prefix, keeps the BinOp whatever follows; a starred item anywhere keeps the BinOp; and " ++
+      "fold_binop changes nothing but a str % tuple outside syntax-check mode."
     source := "twin: the fold (Python/ast_preprocess.c:157-393) against Objects/unicode_format.c " ++
       "and the f-string opcodes (Python/bytecodes.c:5873-5904)"
     status := .proven
@@ -279,9 +292,12 @@ def entries : List Entry := [
     notes := "Parts: parse_agree (simple_format_arg_parse reads as unicode_format_arg_parse), " ++
       "lit_run (parse_literal's text is what the run-time loop writes up to a lone %), parse_spec " ++
       "and output_pad/internal_pad (the spec parse_format writes pads and cuts as %). Wrong functions " ++
-      "that fail it: a fold that never folds or always folds (Folds, Starred); has_starred testing " ++
-      "only the first item; parse_literal without the %% replacement or stopping at %%; width " ++
-      "spec without '>' (left-aligns); '>' kept with '-'; precision dropped; three digits accepted. " ++
+      "that fail it: a fold that never folds or always folds (Folds, Starred, Rejects); has_starred " ++
+      "testing only the first item; parse_literal without the %% replacement or stopping at %% " ++
+      "(Folds over dbl literals); simple_format_arg_parse refusing a flag, width or precision " ++
+      "(Folds), or accepting a third digit or %d (Rejects); fold_binop folding in syntax-check mode, " ++
+      "or for an operator other than Mod or a non-Tuple right operand (Folds/Only); width spec " ++
+      "without '>' (left-aligns); '>' kept with '-'; precision dropped. " ++
       "Set aside, with records: evaluation order (pygrammar-check-format-fold-eval-order) and str " ++
       "subclasses with __format__ (pygrammar-check-format-fold-str-subclass)." },
   { id := "pygrammar-check-stmt-seq-remove"

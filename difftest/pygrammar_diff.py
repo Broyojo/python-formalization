@@ -34,6 +34,7 @@ import os
 import random
 import re
 import struct
+import threading
 import token
 import sys
 import tokenize
@@ -2178,16 +2179,52 @@ def pct_case(rng):
     return repr(fmt) + " % " + tup
 
 
+# A last statement whose `return` warns, made an error by the filter on its line: compile()
+# reaches it only if preprocessing got that far, so what comes out is the preprocessor's outcome,
+# never a later pass's (symtable, codegen).
+CF_SENTINEL = ["def _s():", " try: pass", " finally:", "  return 0"]
+# The C stack of the thread compile() runs on in the `rec` cases: 128 KiB. A chain of `+` runs out
+# of it between 400 and 500 levels of BinOp on 3.15.2 (measured, with the statement nesting below);
+# the parser itself handles the chain without recursion.
+CF_STACK = 131072
+CF_REC = 700  # the model's depth: Lean fails past 700 enclosing nodes
+CF_SMALL = (1, 60)
+CF_BIG = (900, 1300)
+
+
+def cf_case(rng):
+    lines = cf_block(rng, rng.choice([1, 2, 3, 4]), 0)
+    rec = None
+    if rng.random() < 0.35:
+        # deep `+` chain replacing one simple statement: far below or far above the stack limit
+        simple = [i for i, ln in enumerate(lines) if not ln.rstrip().endswith(":")]
+        i = rng.choice(simple)
+        pad = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
+        n = rng.randint(*(CF_BIG if rng.random() < 0.5 else CF_SMALL))
+        lines[i] = pad + "y = x" + "+x" * n
+        rec = CF_REC
+    sentinel = rec is not None or rng.random() < 0.3
+    elines = []
+    if sentinel:
+        lines = lines + CF_SENTINEL
+        elines.append(len(lines))
+    exits = [k + 1 for k, ln in enumerate(lines) if ln.lstrip().split(" ")[0] in ("return", "break", "continue")]
+    if exits and rng.random() < 0.4:
+        elines += rng.sample(exits, rng.choice([1, 1, 2]) if len(exits) > 1 else 1)
+    src = "\n".join(lines) + "\n"
+    try:
+        t = ast.parse(src)
+    except SyntaxError:
+        return None
+    return {"mod": "pygrammar", "fn": "check.cfwarn", "tree": enc(t), "optimize": rng.choice([-1, 0, 1, 2]),
+            "wmode": rng.choice(["always", "always", "error"]), "elines": sorted(set(elines)), "rec": rec,
+            "src": src}
+
+
 def gen_case_check(rng):
     r0 = rng.random()
     if r0 < 0.2:
-        src = "\n".join(cf_block(rng, rng.choice([1, 2, 3, 4]), 0)) + "\n"
-        try:
-            t = ast.parse(src)
-        except SyntaxError:
-            return None
-        return {"mod": "pygrammar", "fn": "check.cfwarn", "tree": enc(t), "optimize": rng.choice([-1, 0, 1, 2]),
-                "wmode": rng.choice(["always", "error"]), "src": src}
+        return cf_case(rng)
     if r0 < 0.35:
         src = pct_case(rng)
         if rng.random() < 0.3:
@@ -2237,20 +2274,38 @@ def gen_case_check(rng):
 FINALLY_MSG = "in a 'finally' block"
 
 
+def run_cf(c):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter(c["wmode"])
+        for ln in c["elines"]:
+            warnings.filterwarnings("error", category=SyntaxWarning, lineno=ln)
+        try:
+            compile(c["src"], "<unknown>", "exec", optimize=c["optimize"])
+            res = "ok"
+        except SyntaxError as e:
+            # a SyntaxError of a later pass means preprocessing finished
+            res = f"SE|{e.msg}|{e.lineno}|{e.offset}|{e.end_lineno}|{e.end_offset}" \
+                if FINALLY_MSG in str(e.msg) else "ok"
+        except RecursionError as e:
+            res = "RE" if "during compilation" in str(e) else "other RecursionError " + str(e)
+    return {"ok": {"warns": [[str(x.message), x.lineno] for x in w
+                             if issubclass(x.category, SyntaxWarning) and FINALLY_MSG in str(x.message)],
+                   "res": res}}
+
+
 def run_python_check(c):
     if c["fn"] == "check.cfwarn":
-        with warnings.catch_warnings(record=True) as w:
-            warnings.simplefilter(c["wmode"])
-            try:
-                compile(c["src"], "<unknown>", "exec", optimize=c["optimize"])
-            except SyntaxError as e:
-                if c["wmode"] == "error" and FINALLY_MSG in str(e.msg):
-                    return {"exc": "SyntaxError",
-                            "msg": f"{e.msg}|{e.lineno}|{e.offset}|{e.end_lineno}|{e.end_offset}"}
-        if c["wmode"] == "error":
-            return {"ok": "ok"}
-        return {"ok": {"warns": [[str(x.message), x.lineno] for x in w
-                                 if issubclass(x.category, SyntaxWarning) and FINALLY_MSG in str(x.message)]}}
+        if c["rec"] is None:
+            return run_cf(c)
+        out = []
+        threading.stack_size(CF_STACK)
+        try:
+            th = threading.Thread(target=lambda: out.append(run_cf(c)))
+            th.start()
+            th.join()
+        finally:
+            threading.stack_size(0)
+        return out[0]
     if c["fn"] == "check.validate":
         try:
             compile(c["_t"], "x", c["_mode"], flags=ast.PyCF_OPTIMIZED_AST)

@@ -492,7 +492,7 @@ theorem decD_facts (n : Nat) (hn : n < 100) :
     · simp only [UnicodeObj.decVal, tdd _ h1, tdd _ h2]; omega
     · intro _; simp; omega
 
-/-- The spec fields of what `parse_format` writes (`Python/ast_preprocess.c:284-307`): `>` when
+/-- The spec fields of what `parse_format` writes (`Python/ast_preprocess.c:284-308`): `>` when
 the width is positive and `-` was not given, the width, `.` and the precision. -/
 def specFields (lj : Bool) (w p : Int) : UnicodeObj.SpecFields where
   fill := none
@@ -860,7 +860,7 @@ def Builtin : UnicodeObj.FObj → Prop
   | .int _ | .bool _ | .float _ | .str _ | .none => True
   | _ => False
 
-/-- The format spec node `parse_format` writes (`Python/ast_preprocess.c:284-307`). -/
+/-- The format spec node `parse_format` writes (`Python/ast_preprocess.c:284-308`). -/
 def fsOf (lj : Bool) (w p : Int) : Ast :=
   if (specText lj w p).isEmpty then .null else constAtM1 ((specText lj w p).toList.map Char.toNat)
 
@@ -873,7 +873,7 @@ def specOf : Ast → Option (List Nat)
 `PyObject_Repr` or `PyObject_ASCII` (`Python/bytecodes.c:5873-5881`, `Python/ceval.c:369-373`),
 then `FORMAT_SIMPLE`, which leaves an exact `str` as it is (`Python/bytecodes.c:5883-5897`), or
 `FORMAT_WITH_SPEC`, `format(s, spec)` (`:5899-5904`), which for an exact `str` is `str.__format__`.
-`codegen_formatted_value` emits them in this order (`Python/codegen.c:4297-4327`). -/
+`codegen_formatted_value` emits them in this order (`Python/codegen.c:4296-4326`). -/
 def fvEval (v : UnicodeObj.FObj) (conv : Int) (spec : Option (List Nat)) : Py (List Nat) := do
   let s ← if conv == 115 then v.strOf else if conv == 114 then v.reprOf else v.asciiOf
   match spec with
@@ -943,9 +943,9 @@ theorem specText_empty (lj : Bool) (w p : Int) (hw : w = -1 ∨ (1 ≤ w ∧ w <
 def convN (v : UnicodeObj.FObj) (spec : Nat) : Py (List Nat) :=
   if spec = 115 then v.strOf else if spec = 114 then v.reprOf else v.asciiOf
 
-/-- `unicode_format_arg_format` on `%s`, `%r`, `%a` (`Objects/unicode_format.c:707-737`): the
-conversion's text, written at once for an exact `int` with neither width nor precision, else
-handed to the output step. -/
+/-- `unicode_format_arg_format` on `%s`, `%r`, `%a`: the item (`Objects/unicode_format.c:699-701`),
+then the case of `:705-726`: the conversion's text, written at once for an exact `int` with
+neither width nor precision (`:708-713`), else handed to the output step. -/
 theorem faf (v : UnicodeObj.FObj) (spec : Nat) (hs : spec = 115 ∨ spec = 114 ∨ spec = 97)
     (arg : UnicodeObj.FArg) (hc : arg.ch = spec) (ctx ctx1 : UnicodeObj.FCtx) (idx : Nat)
     (hg : UnicodeObj.getNextArg true ctx = .ok (v, ctx1)) :
@@ -1341,81 +1341,397 @@ theorem hasStarred_none : ∀ (elts : List Ast), (∀ e ∈ elts, ∀ fs lo, e �
     · rename_i fs lo; exact absurd rfl (h _ (by simp) fs lo)
     · exact hasStarred_none es (fun x hx => h x (by simp [hx]))
 
-/-- The format text of `pairs` and `last`: each literal followed by `%` and its conversion. -/
-def fmtOf (pairs : List (List Nat × Nat)) (last : List Nat) : List Nat :=
-  pairs.flatMap (fun q => q.1 ++ [37, q.2]) ++ last
+/-! ### Which formats fold: the literals, the flags, the width and the precision -/
 
-theorem simple_sra (c : Nat) (r : List Nat) (hc : c = 115 ∨ c = 114 ∨ c = 97) :
-    simpleFormatArgParse (c :: r) = some (c, false, -1, -1, r) := by
-  rcases hc with rfl | rfl | rfl <;> simp [simpleFormatArgParse, flagsLoop, widthPart, precPart, isD]
+/-- A literal written so that `parse_literal` reads it back: every `%` doubled. -/
+def dbl : List Nat → List Nat
+  | [] => []
+  | c :: r => if c = 37 then 37 :: 37 :: dbl r else c :: dbl r
 
-theorem folds_loop (last : List Nat) (hlast : ∀ c ∈ last, c ≠ 37) :
-    ∀ (pairs : List (List Nat × Nat)) (elts acc : List Ast) (f : Nat),
-    (∀ q ∈ pairs, (∀ c ∈ q.1, c ≠ 37) ∧ (q.2 = 115 ∨ q.2 = 114 ∨ q.2 = 97)) →
-    elts.length = pairs.length → pairs.length < f →
-    ∃ r, formatLoop f (fmtOf pairs last) elts acc = some r
+/-- A conversion flag of `simple_format_arg_parse` (`Python/ast_preprocess.c:234-238`):
+`-`, `+`, space, `#`, `0`. -/
+def isFlag (c : Nat) : Bool := c == 45 || c == 43 || c == 32 || c == 35 || c == 48
+
+/-- A width `simple_format_arg_parse` takes: none, or one or two digits, the first not `0` (a
+`0` there is the flag). -/
+def WdOK : List Nat → Prop
+  | [] => True
+  | [a] => isD a = true ∧ a ≠ 48
+  | [a, b] => isD a = true ∧ a ≠ 48 ∧ isD b = true
+  | _ => False
+
+/-- A precision `simple_format_arg_parse` takes: none, or `.` and up to two digits. -/
+def PdOK : Option (List Nat) → Prop
+  | none => True
+  | some [] => True
+  | some [a] => isD a = true
+  | some [a, b] => isD a = true ∧ isD b = true
+  | some _ => False
+
+def pdText : Option (List Nat) → List Nat
+  | none => []
+  | some d => 46 :: d
+
+/-- The text of a conversion after its `%`: flags, width, precision, conversion character. -/
+structure Conv where
+  fl : List Nat
+  wd : List Nat
+  pd : Option (List Nat)
+  spec : Nat
+
+def Conv.text (k : Conv) : List Nat := k.fl ++ k.wd ++ pdText k.pd ++ [k.spec]
+
+/-- `simple_format_arg_parse` reads the whole of `k.text`, up to and including its conversion
+character: the flags, width and precision are of the accepted shapes, and the character is one
+it does not take as a further digit, `.` or flag. -/
+def Conv.Parses (k : Conv) : Prop :=
+  (∀ c ∈ k.fl, isFlag c = true) ∧ WdOK k.wd ∧ PdOK k.pd ∧ isD k.spec = false ∧
+  (k.pd = none → k.spec ≠ 46) ∧ (k.wd = [] → k.pd = none → isFlag k.spec = false)
+
+/-- A conversion the fold takes: it parses and is `%s`, `%r` or `%a`. -/
+def Conv.Ok (k : Conv) : Prop := k.Parses ∧ (k.spec = 115 ∨ k.spec = 114 ∨ k.spec = 97)
+
+/-- The format of `pairs` and the tail: each literal, `%` and its conversion. -/
+def fmtOf (pairs : List (List Nat × Conv)) (tail : List Nat) : List Nat :=
+  pairs.flatMap (fun q => dbl q.1 ++ 37 :: q.2.text) ++ tail
+
+theorem ls_dblapp : ∀ (u v : List Nat),
+    (literalScan (dbl u ++ v)).1 = (dbl u).length + (literalScan v).1
+  | [], v => by simp [dbl]
+  | c :: u, v => by
+    by_cases hc : c = 37
+    · subst hc
+      simp only [dbl, ↓reduceIte, List.cons_append, List.length_cons]
+      rw [ls_dbl, ls_dblapp u v]
+      omega
+    · simp only [dbl, hc, ↓reduceIte, List.cons_append, List.length_cons]
+      rw [ls_cons_ne c _ hc, ls_dblapp u v]
+      omega
+
+theorem parseLiteral_dbl_pct (u x : List Nat) (hx : x.head? ≠ some 37) :
+    (parseLiteral (dbl u ++ 37 :: x)).2 = 37 :: x := by
+  rw [parseLiteral_text]
+  simp only
+  rw [ls_dblapp, ls_lone x hx]
+  simp
+
+theorem parseLiteral_dbl_end (u : List Nat) : (parseLiteral (dbl u)).2 = [] := by
+  rw [parseLiteral_text]
+  simp only
+  have h := ls_dblapp u []
+  simp only [List.append_nil] at h
+  rw [h]
+  simp [literalScan]
+
+theorem flags_app : ∀ (fl s : List Nat) (lj : Bool), (∀ c ∈ fl, isFlag c = true) →
+    ∃ lj', flagsLoop (fl ++ s) lj = flagsLoop s lj'
+  | [], s, lj, _ => ⟨lj, rfl⟩
+  | c :: fl, s, lj, h => by
+    have hc := h c (by simp)
+    have ih := fun lj => flags_app fl s lj (fun x hx => h x (by simp [hx]))
+    simp only [isFlag, Bool.or_eq_true, beq_iff_eq] at hc
+    simp only [List.cons_append]
+    rcases hc with (((rfl | rfl) | rfl) | rfl) | rfl <;> simp only [flagsLoop] <;> simpa using ih _
+
+theorem flags_stop (c : Nat) (r : List Nat) (lj : Bool) (h : isFlag c = false) :
+    flagsLoop (c :: r) lj = some (lj, c, r) := by
+  simp only [isFlag, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at h
+  obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩ := h
+  simp [flagsLoop, h1, h2, h3, h4, h5]
+
+theorem flag_of_digit (a : Nat) (h : isD a = true) (h0 : a ≠ 48) : isFlag a = false := by
+  simp only [isD, Bool.and_eq_true, decide_eq_true_eq] at h
+  simp only [isFlag, Bool.or_eq_false_iff, beq_eq_false_iff_ne]
+  omega
+
+/-- The precision and the conversion character. -/
+theorem prec_ok (pd : Option (List Nat)) (hpd : PdOK pd) (spec : Nat) (r : List Nat)
+    (hs : isD spec = false) (h46 : pd = none → spec ≠ 46) :
+    ∃ ch rest, pdText pd ++ spec :: r = ch :: rest ∧ isD ch = false ∧
+      (ch = 46 ∨ (pd = none ∧ ch = spec)) ∧ ∃ p, precPart ch rest = some (p, spec, r) := by
+  match pd, hpd with
+  | none, _ =>
+    have h : (spec == 46) = false := by simpa using h46 rfl
+    exact ⟨spec, r, rfl, hs, .inr ⟨rfl, rfl⟩, -1, by simp [precPart, h]⟩
+  | some [], _ => exact ⟨46, spec :: r, rfl, rfl, .inl rfl, 0, by simp [precPart, hs]⟩
+  | some [a], (ha : isD a = true) =>
+    refine ⟨46, a :: spec :: r, rfl, rfl, .inl rfl, ?_⟩
+    simp [precPart, ha, digitsLoop, hs]
+  | some [a, b], ⟨ha, hb⟩ =>
+    refine ⟨46, a :: b :: spec :: r, rfl, rfl, .inl rfl, ?_⟩
+    simp [precPart, ha, hb, digitsLoop, hs]
+
+/-- The width, then the character after it. -/
+theorem width_ok (wd : List Nat) (hwd : WdOK wd) (ch0 : Nat) (rest0 : List Nat)
+    (hd : isD ch0 = false) :
+    ∃ ch rest, wd ++ ch0 :: rest0 = ch :: rest ∧ (wd = [] ∨ isFlag ch = false) ∧
+      (wd ≠ [] → isD ch = true) ∧ ∃ w, widthPart ch rest = some (w, ch0, rest0) := by
+  match wd, hwd with
+  | [], _ => exact ⟨ch0, rest0, rfl, .inl rfl, fun h => absurd rfl h, -1, by simp [widthPart, hd]⟩
+  | [a], ⟨ha, h0⟩ =>
+    refine ⟨a, ch0 :: rest0, rfl, .inr (flag_of_digit a ha h0), fun _ => ha, ?_⟩
+    simp [widthPart, ha, digitsLoop, hd]
+  | [a, b], ⟨ha, h0, hb⟩ =>
+    refine ⟨a, b :: ch0 :: rest0, rfl, .inr (flag_of_digit a ha h0), fun _ => ha, ?_⟩
+    simp [widthPart, ha, hb, digitsLoop, hd]
+
+/-- `simple_format_arg_parse` reads a conversion of the accepted shape exactly, stopping after
+its conversion character. -/
+theorem simple_text (k : Conv) (hk : k.Parses) (r : List Nat) :
+    ∃ lj w p, simpleFormatArgParse (k.text ++ r) = some (k.spec, lj, w, p, r) := by
+  obtain ⟨hfl, hwd, hpd, hsd, h46, hsf⟩ := hk
+  obtain ⟨ch0, rest0, e0, hd0, hc0, p, hp⟩ := prec_ok k.pd hpd k.spec r hsd h46
+  obtain ⟨ch, rest, e1, hf, hdig, w, hw⟩ := width_ok k.wd hwd ch0 rest0 hd0
+  have hflag : isFlag ch = false := by
+    rcases hf with hf | hf
+    · have : ch = ch0 := by rw [hf] at e1; simp only [List.nil_append, List.cons.injEq] at e1; exact e1.1.symm
+      subst this
+      rcases hc0 with h | ⟨hn, h⟩
+      · rw [h]; rfl
+      · rw [h]; exact hsf hf hn
+    · exact hf
+  have hs : k.text ++ r = k.fl ++ ch :: rest := by
+    rw [← e1, ← e0]
+    simp [Conv.text]
+  obtain ⟨lj', hlj⟩ := flags_app k.fl (ch :: rest) false hfl
+  refine ⟨lj', w, p, ?_⟩
+  unfold simpleFormatArgParse
+  rw [hs, hlj, flags_stop ch rest lj' hflag]
+  simp only
+  rw [hw]
+  simp only
+  rw [hp]
+
+theorem text_len (k : Conv) : 1 ≤ k.text.length := by
+  simp [Conv.text]; omega
+
+/-- An accepted conversion does not start with `%`, so `parse_literal` stops before it. -/
+theorem text_head (k : Conv) (hk : k.Ok) : k.text.head? ≠ some 37 := by
+  obtain ⟨⟨hfl, hwd, hpd, hsd, h46, hsf⟩, hsp⟩ := hk
+  obtain ⟨ch0, rest0, e0, hd0, hc0, p, hp⟩ := prec_ok k.pd hpd k.spec [] hsd h46
+  obtain ⟨ch, rest, e1, hf, hdig, w, hw⟩ := width_ok k.wd hwd ch0 rest0 hd0
+  have hs : k.text = k.fl ++ ch :: rest := by
+    rw [← e1, ← e0]
+    simp [Conv.text]
+  rw [hs]
+  have hch : ch ≠ 37 := by
+    by_cases hw0 : k.wd = []
+    · have hf := hw0
+      rw [hf] at e1
+      simp only [List.nil_append, List.cons.injEq] at e1
+      rw [← e1.1]
+      rcases hc0 with h | ⟨_, h⟩ <;> rw [h] <;> omega
+    · have := hdig hw0
+      intro h; rw [h] at this; cases this
+  cases hfl' : k.fl with
+  | cons c t =>
+    have := hfl c (by rw [hfl']; simp)
+    simp only [List.cons_append, List.head?_cons, ne_eq, Option.some.injEq]
+    intro h
+    rw [h] at this
+    exact absurd this (by decide)
+  | nil => simpa using hch
+
+theorem parseFormat_ok (k : Conv) (hk : k.Ok) (r : List Nat) (e : Ast) :
+    ∃ x, parseFormat (k.text ++ r) e = some (x, r) := by
+  obtain ⟨lj, w, p, h⟩ := simple_text k hk.1 r
+  unfold parseFormat
+  rw [h]
+  have hb : (k.spec == 115 || k.spec == 114 || k.spec == 97) = true := by
+    rcases hk.2 with h | h | h <;> simp [h]
+  simp only [Option.bind_eq_bind, Option.bind_some, hb, ↓reduceIte]
+  exact ⟨_, rfl⟩
+
+theorem folds_loop (last : List Nat) :
+    ∀ (pairs : List (List Nat × Conv)) (elts acc : List Ast) (f : Nat),
+    (∀ q ∈ pairs, q.2.Ok) → elts.length = pairs.length → pairs.length < f →
+    ∃ r, formatLoop f (fmtOf pairs (dbl last)) elts acc = some r
   | [], elts, acc, f + 1, _, hl, _ => by
     cases elts with
     | cons _ _ => simp at hl
     | nil =>
-    have hs := ls_append last [] hlast
-    simp only [List.append_nil] at hs
     simp only [fmtOf, List.flatMap_nil, List.nil_append]
     unfold formatLoop
-    rw [parseLiteral_text, hs]
-    simp [literalScan]
-  | (lit, c) :: pairs, elts, acc, f + 1, hq, hl, hf => by
+    rw [show parseLiteral (dbl last) = ((parseLiteral (dbl last)).1, []) from
+      Prod.ext rfl (parseLiteral_dbl_end last)]
+    simp
+  | (lit, k) :: pairs, elts, acc, f + 1, hq, hl, hf => by
     cases elts with
     | nil => simp at hl
     | cons e es =>
-    obtain ⟨hlit, hc⟩ := hq (lit, c) (by simp)
-    have hc37 : c ≠ 37 := by omega
-    have hfmt : fmtOf ((lit, c) :: pairs) last = lit ++ (37 :: c :: fmtOf pairs last) := by
+    have hk := hq (lit, k) (by simp)
+    have hfmt : fmtOf ((lit, k) :: pairs) (dbl last) =
+        dbl lit ++ 37 :: (k.text ++ fmtOf pairs (dbl last)) := by
       simp [fmtOf]
-    have hs := ls_append lit (37 :: c :: fmtOf pairs last) hlit
-    rw [ls_lone _ (by simpa using hc37)] at hs
     rw [hfmt]
     unfold formatLoop
-    rw [parseLiteral_text, hs]
-    simp only [Nat.add_zero, List.drop_left]
-    have hpf : ∃ x, parseFormat (c :: fmtOf pairs last) e = some (x, fmtOf pairs last) := by
-      unfold parseFormat
-      rw [simple_sra c _ hc]
-      have hb : (c == 115 || c == 114 || c == 97) = true := by
-        rcases hc with rfl | rfl | rfl <;> rfl
-      simp only [Option.bind_eq_bind, Option.bind_some, hb, ↓reduceIte]
-      exact ⟨_, rfl⟩
-    obtain ⟨x, hx⟩ := hpf
+    have hh : (k.text ++ fmtOf pairs (dbl last)).head? ≠ some 37 := by
+      have := text_head k hk
+      cases ht : k.text with
+      | nil => simp [Conv.text] at ht
+      | cons c t => rw [ht] at this; simpa using this
+    rw [show parseLiteral (dbl lit ++ 37 :: (k.text ++ fmtOf pairs (dbl last))) =
+      ((parseLiteral (dbl lit ++ 37 :: (k.text ++ fmtOf pairs (dbl last)))).1,
+        37 :: (k.text ++ fmtOf pairs (dbl last))) from
+      Prod.ext rfl (parseLiteral_dbl_pct lit _ hh)]
+    simp only
+    obtain ⟨x, hx⟩ := parseFormat_ok k hk (fmtOf pairs (dbl last)) e
     simp only [hx]
-    exact folds_loop last hlast pairs es _ f (fun q hq' => hq q (by simp [hq']))
+    exact folds_loop last pairs es _ f (fun q hq' => hq q (by simp [hq']))
       (by simpa using hl) (by simp at hf; omega)
 
-theorem fmtOf_len (pairs : List (List Nat × Nat)) (last : List Nat) :
-    2 * pairs.length ≤ (fmtOf pairs last).length := by
+theorem fmtOf_len (pairs : List (List Nat × Conv)) (tail : List Nat) :
+    2 * pairs.length ≤ (fmtOf pairs tail).length := by
   induction pairs with
   | nil => simp [fmtOf]
-  | cons q pairs ih => simp only [fmtOf, List.flatMap_cons, List.length_append, List.length_cons] at ih ⊢; omega
+  | cons q pairs ih =>
+    have := text_len q.2
+    simp only [fmtOf, List.flatMap_cons, List.length_append, List.length_cons] at ih ⊢
+    omega
 
-/-- The fold happens for every format made of `%`-free literals and `%s`, `%r`, `%a`
-conversions, one per item of a tuple without starred items, outside syntax-check mode
-(`Python/ast_preprocess.c:371-393`). So `FormatFoldAgrees` is not met by never folding. -/
+/-- The fold happens for every format made of literals (any text, its `%` written `%%`) and
+conversions of the accepted shape (`Conv.Ok`: any of the flags `-+ #0`, a width of one or two
+digits, a precision of `.` and up to two digits, and `s`, `r` or `a`), one per item of a tuple
+without starred items, outside syntax-check mode (`Python/ast_preprocess.c:171-211`, `:216-273`,
+`:371-393`). So `FormatFoldAgrees` is not met by never folding, nor by a fold refusing `%%`, a
+flag, a width or a precision. -/
 def FormatFoldFolds : Prop :=
-  ∀ (st : PState) (pairs : List (List Nat × Nat)) (last : List Nat) (cf mf tf : List Ast)
+  ∀ (st : PState) (pairs : List (List Nat × Conv)) (last : List Nat) (cf mf tf : List Ast)
     (cl ml tl l : Option Loc) (elts : List Ast),
-    st.syntaxCheckOnly = false →
-    (∀ q ∈ pairs, (∀ c ∈ q.1, c ≠ 37) ∧ (q.2 = 115 ∨ q.2 = 114 ∨ q.2 = 97)) →
-    (∀ c ∈ last, c ≠ 37) → elts.length = pairs.length →
+    st.syntaxCheckOnly = false → (∀ q ∈ pairs, q.2.Ok) → elts.length = pairs.length →
     (∀ e ∈ elts, ∀ fs lo, e ≠ .node .Starred fs lo) →
-    ∃ out, foldBinop st (.node .BinOp [.node .Constant (.const (.str (fmtOf pairs last)) :: cf) cl,
+    ∃ out, foldBinop st (.node .BinOp [.node .Constant (.const (.str (fmtOf pairs (dbl last))) :: cf) cl,
       .node .Mod mf ml, .node .Tuple (.seq elts :: tf) tl] l) = .node .JoinedStr [.seq out] l
 
 theorem formatFoldFolds_proven : FormatFoldFolds := by
-  intro st pairs last cf mf tf cl ml tl l elts hst hq hlast hl hns
-  obtain ⟨r, hr⟩ := folds_loop last hlast pairs elts [] ((fmtOf pairs last).length + 2) hq hl
-    (by have := fmtOf_len pairs last; omega)
+  intro st pairs last cf mf tf cl ml tl l elts hst hq hl hns
+  obtain ⟨r, hr⟩ := folds_loop last pairs elts [] ((fmtOf pairs (dbl last)).length + 2) hq hl
+    (by have := fmtOf_len pairs (dbl last); omega)
   refine ⟨r, ?_⟩
   unfold foldBinop
   simp only [hst, Bool.false_eq_true, ↓reduceIte, hasStarred_none elts hns, hr]
+
+/-- A conversion the fold refuses, read from just after its `%`: a third width digit or a third
+precision digit (`MAXDIGITS`, `Python/ast_preprocess.c:213`, `:248-250`, `:262-264`), or a
+conversion character, after flags, width and precision of the accepted shapes, that is not `s`,
+`r` or `a` (`:283`, `:314-315`). -/
+def BadConv (b : List Nat) : Prop :=
+  (∃ fl a d2 d3 t, (∀ c ∈ fl, isFlag c = true) ∧ isD a = true ∧ a ≠ 48 ∧ isD d2 = true ∧
+    isD d3 = true ∧ b = fl ++ a :: d2 :: d3 :: t) ∨
+  (∃ fl wd d1 d2 d3 t, (∀ c ∈ fl, isFlag c = true) ∧ WdOK wd ∧ isD d1 = true ∧ isD d2 = true ∧
+    isD d3 = true ∧ b = fl ++ wd ++ 46 :: d1 :: d2 :: d3 :: t) ∨
+  (∃ k : Conv, ∃ t, k.Parses ∧ k.spec ≠ 115 ∧ k.spec ≠ 114 ∧ k.spec ≠ 97 ∧ b = k.text ++ t)
+
+theorem digits3_none (a d2 d3 : Nat) (t : List Nat) (ha : isD a = true) (h2 : isD d2 = true)
+    (h3 : isD d3 = true) : digitsLoop a (d2 :: d3 :: t) 0 0 5 = none := by
+  cases t <;> simp [digitsLoop, ha, h2, h3]
+
+theorem bad_none (b : List Nat) (hb : BadConv b) (e : Ast) : parseFormat b e = none := by
+  rcases hb with ⟨fl, a, d2, d3, t, hfl, ha, h0, h2, h3, rfl⟩ |
+    ⟨fl, wd, d1, d2, d3, t, hfl, hwd, h1, h2, h3, rfl⟩ | ⟨k, t, hk, n1, n2, n3, rfl⟩
+  · obtain ⟨lj, hlj⟩ := flags_app fl (a :: d2 :: d3 :: t) false hfl
+    unfold parseFormat simpleFormatArgParse
+    rw [hlj, flags_stop a _ lj (flag_of_digit a ha h0)]
+    simp [widthPart, ha, digits3_none a d2 d3 t ha h2 h3]
+  · obtain ⟨ch, rest, e1, hf, hdig, w, hw⟩ := width_ok wd hwd 46 (d1 :: d2 :: d3 :: t) rfl
+    have hflag : isFlag ch = false := by
+      rcases hf with hf | hf
+      · rw [hf] at e1; simp only [List.nil_append, List.cons.injEq] at e1; rw [← e1.1]; rfl
+      · exact hf
+    obtain ⟨lj, hlj⟩ := flags_app fl (ch :: rest) false hfl
+    have hs : fl ++ wd ++ 46 :: d1 :: d2 :: d3 :: t = fl ++ ch :: rest := by
+      rw [List.append_assoc, e1]
+    unfold parseFormat simpleFormatArgParse
+    rw [hs, hlj, flags_stop ch rest lj hflag]
+    simp only
+    rw [hw]
+    simp [precPart, h1, digits3_none d1 d2 d3 t h1 h2 h3]
+  · obtain ⟨lj, w, p, h⟩ := simple_text k hk t
+    unfold parseFormat
+    rw [h]
+    simp [n1, n2, n3]
+
+theorem rejects_loop (lit bad : List Nat) (hbad : BadConv bad) (hh : bad.head? ≠ some 37) :
+    ∀ (pairs : List (List Nat × Conv)) (elts acc : List Ast) (f : Nat),
+    (∀ q ∈ pairs, q.2.Ok) → formatLoop f (fmtOf pairs (dbl lit ++ 37 :: bad)) elts acc = none
+  | _, _, _, 0, _ => rfl
+  | [], elts, acc, f + 1, _ => by
+    simp only [fmtOf, List.flatMap_nil, List.nil_append]
+    unfold formatLoop
+    rw [show parseLiteral (dbl lit ++ 37 :: bad) = ((parseLiteral (dbl lit ++ 37 :: bad)).1,
+      37 :: bad) from Prod.ext rfl (parseLiteral_dbl_pct lit bad hh)]
+    simp only
+    cases elts with
+    | nil => rfl
+    | cons e es => simp only [bad_none bad hbad e]
+  | (lit', k) :: pairs, elts, acc, f + 1, hq => by
+    have hk := hq (lit', k) (by simp)
+    have hfmt : fmtOf ((lit', k) :: pairs) (dbl lit ++ 37 :: bad) =
+        dbl lit' ++ 37 :: (k.text ++ fmtOf pairs (dbl lit ++ 37 :: bad)) := by
+      simp [fmtOf]
+    rw [hfmt]
+    unfold formatLoop
+    have hh' : (k.text ++ fmtOf pairs (dbl lit ++ 37 :: bad)).head? ≠ some 37 := by
+      have := text_head k hk
+      cases ht : k.text with
+      | nil => simp [Conv.text] at ht
+      | cons c t => rw [ht] at this; simpa using this
+    rw [show parseLiteral (dbl lit' ++ 37 :: (k.text ++ fmtOf pairs (dbl lit ++ 37 :: bad))) =
+      ((parseLiteral (dbl lit' ++ 37 :: (k.text ++ fmtOf pairs (dbl lit ++ 37 :: bad)))).1,
+        37 :: (k.text ++ fmtOf pairs (dbl lit ++ 37 :: bad))) from
+      Prod.ext rfl (parseLiteral_dbl_pct lit' _ hh')]
+    simp only
+    cases elts with
+    | nil => rfl
+    | cons e es =>
+      obtain ⟨x, hx⟩ := parseFormat_ok k hk (fmtOf pairs (dbl lit ++ 37 :: bad)) e
+      simp only [hx]
+      exact rejects_loop lit bad hbad hh pairs es _ f (fun q hq' => hq q (by simp [hq']))
+
+/-- The other side of `FormatFoldFolds`: after any run of accepted conversions, a conversion with
+a third width or precision digit, or with a conversion character other than `s`, `r`, `a`,
+keeps the `BinOp`, whatever follows and whatever the items. With `FormatFoldFolds` this pins the
+digit limit (`MAXDIGITS`, `Python/ast_preprocess.c:213`), the flag set and the conversion
+characters `fold_binop` accepts. -/
+def FormatFoldRejects : Prop :=
+  ∀ (st : PState) (pairs : List (List Nat × Conv)) (lit bad : List Nat) (cf mf tf : List Ast)
+    (cl ml tl l : Option Loc) (elts : List Ast),
+    (∀ q ∈ pairs, q.2.Ok) → BadConv bad → bad.head? ≠ some 37 →
+    foldBinop st (.node .BinOp [.node .Constant
+        (.const (.str (fmtOf pairs (dbl lit ++ 37 :: bad))) :: cf) cl,
+      .node .Mod mf ml, .node .Tuple (.seq elts :: tf) tl] l) =
+    .node .BinOp [.node .Constant (.const (.str (fmtOf pairs (dbl lit ++ 37 :: bad))) :: cf) cl,
+      .node .Mod mf ml, .node .Tuple (.seq elts :: tf) tl] l
+
+theorem formatFoldRejects_proven : FormatFoldRejects := by
+  intro st pairs lit bad cf mf tf cl ml tl l elts hq hb hh
+  unfold foldBinop
+  split
+  · rfl
+  simp only
+  split
+  · rfl
+  rw [rejects_loop lit bad hb hh pairs elts [] _ hq]
+
+/-- `fold_binop` changes a node only outside syntax-check mode (`Python/ast_preprocess.c:373-375`)
+and only a `BinOp` whose left operand is a `str` constant, whose operator is `Mod` and whose right
+operand is a `Tuple` (`:379-381`, `:384-387`). -/
+def FormatFoldOnly : Prop :=
+  ∀ (st : PState) (node : Ast), foldBinop st node ≠ node →
+    st.syntaxCheckOnly = false ∧
+    ∃ fmt cf cl mf ml elts tf tl l, node = .node .BinOp [.node .Constant (.const (.str fmt) :: cf) cl,
+      .node .Mod mf ml, .node .Tuple (.seq elts :: tf) tl] l
+
+theorem formatFoldOnly_proven : FormatFoldOnly := by
+  intro st node h
+  unfold foldBinop at h
+  split at h
+  · exact absurd rfl h
+  · rename_i hs
+    refine ⟨by simpa using hs, ?_⟩
+    split at h
+    · exact ⟨_, _, _, _, _, _, _, _, _, rfl⟩
+    · exact absurd rfl h
 
 theorem hasStarred_some : ∀ (elts : List Ast) (fs : List Ast) (lo : Option Loc),
     .node .Starred fs lo ∈ elts → hasStarred elts = true
@@ -1446,11 +1762,15 @@ theorem formatFoldStarred_proven : FormatFoldStarred := by
   · simp only [hasStarred_some elts fs lo h, ↓reduceIte]
 
 /-- The fold of `%` into an f-string: it agrees with `str.__mod__` whenever it happens
-(`FormatFoldAgrees`), it happens for every format of `%s`, `%r`, `%a` and literals with as many
-items (`FormatFoldFolds`), and never with a starred item (`FormatFoldStarred`). -/
-def FormatFoldTwin : Prop := FormatFoldAgrees ∧ FormatFoldFolds ∧ FormatFoldStarred
+(`FormatFoldAgrees`); it happens for every format of literals and accepted conversions with as
+many items (`FormatFoldFolds`), and not when a conversion has a third digit or another
+character (`FormatFoldRejects`), nor with a starred item (`FormatFoldStarred`); and only a
+`str % tuple` outside syntax-check mode is ever changed (`FormatFoldOnly`). -/
+def FormatFoldTwin : Prop :=
+  FormatFoldAgrees ∧ FormatFoldFolds ∧ FormatFoldRejects ∧ FormatFoldStarred ∧ FormatFoldOnly
 
 theorem formatFoldTwin_proven : FormatFoldTwin :=
-  ⟨formatFoldAgrees_proven, formatFoldFolds_proven, formatFoldStarred_proven⟩
+  ⟨formatFoldAgrees_proven, formatFoldFolds_proven, formatFoldRejects_proven,
+   formatFoldStarred_proven, formatFoldOnly_proven⟩
 
 end PyLean.PyGrammar.Check

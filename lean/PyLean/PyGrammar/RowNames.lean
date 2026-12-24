@@ -13,7 +13,7 @@ def check_cf_warnings : List String := [
   "_PyAST_Preprocess"]
 
 def check_cf_warnings_pep : List String := [
-  "get_cf_finally_top", "push_cf_context", "control_flow_in_finally_warning", "before_return", "_PyAST_Preprocess"]
+  "get_cf_finally_top", "push_cf_context", "pop_cf_context", "before_return", "_PyAST_Preprocess"]
 
 def check_docstring_body : List String := [
   "remove_docstring"]

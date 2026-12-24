@@ -37,14 +37,18 @@ inductive WarnRes where
   | raises (e : PyExc)
   deriving Repr, Inhabited, DecidableEq
 
-/-- The exception the preprocessor leaves set when it returns 0 because of a warning. -/
+/-- The exception the preprocessor leaves set when it returns 0. -/
 inductive PreErr where
   /-- `_PyErr_RaiseSyntaxError(msg, filename, lineno, col_offset, end_lineno, end_col_offset)`,
   `Python/errors.c:1987-1992`: the `SyntaxWarning` is replaced by a `SyntaxError` at the
   warning's location. -/
   | syntaxError (w : Warn)
-  /-- Any other exception propagates as it is (`Python/errors.c:1994`). -/
+  /-- Any other exception propagates as it is (`Python/errors.c:1994`), and the `RecursionError`
+  of `ENTER_RECURSIVE` (`enterRecursive`). -/
   | other (e : PyExc)
+  /-- 0 returned with no exception set, which `assert(ret || PyErr_Occurred())`
+  (`Python/ast_preprocess.c:992`) rules out; the model never produces it (`CfWarnings`). -/
+  | noException
   /-- The model ran out of fuel; never a Python outcome. -/
   | modelFuel
   deriving Repr, Inhabited, DecidableEq
@@ -56,12 +60,15 @@ to the warnings machinery only, so they live inside `warnHook`.
 only fails on memory, which is out of scope), and `cfUsed` is `cf_finally_used`.
 
 `warnings` lists every warning handed to `PyErr_WarnExplicitObject`, newest first; `warnHook`
-says what that call does with a warning, given those before it. `err` is the exception left set
-when a `before_*` check returned 0. C then returns 0 at once all the way up
-(`BEFORE_RETURN`, `BEFORE_LOOP_EXIT`, `CALL`, `:120-128`, `:415-426`) and `compiler_setup` throws
-the tree away (`Python/compile.c:143-147`); the model keeps walking the tree but makes no further
-warning call once `err` is set (`preVisit`), so what can be observed, the exception and the warnings
-before it, is the same. -/
+says what that call does with a warning, given those before it. `recHook` says what
+`Py_EnterRecursiveCall` does when a walk function is entered inside the nodes `path`, innermost
+first (`enterRecursive`).
+
+`stop` is the 0 some function returned: `ENTER_RECURSIVE` (`:29-32`), `PUSH_CONTEXT`
+(`:109-112`), `BEFORE_RETURN` and `BEFORE_LOOP_EXIT` (`:123-131`) and every `CALL`, `CALL_OPT` and
+`CALL_SEQ` (`:408-424`) return it at once, all the way up to `_PyAST_Preprocess`, whose caller
+throws the tree away (`compiler_setup`, `Python/compile.c:143-147`). `err` is the exception left
+set with it. -/
 structure PState where
   optimize : Int := 0
   futureAnnotations : Bool := false
@@ -71,7 +78,10 @@ structure PState where
   cfUsed : Nat := 0
   warnings : List Warn := []
   warnHook : List Warn → Warn → WarnRes := fun _ _ => .ok
+  recHook : List Ctor → Option PyExc := fun _ => none
+  path : List Ctor := []
   err : Option PreErr := none
+  stop : Bool := false
   /-- Set when fuel ran out; never a Python outcome. -/
   fuelOut : Bool := false
   deriving Inhabited
@@ -176,15 +186,18 @@ def popCfContext (st : PState) : PState := { st with cfUsed := st.cfUsed - 1 }
 /-- The message of `control_flow_in_finally_warning`, `"'%s' in a 'finally' block"` (`:69`). -/
 def cfMsg (kw : String) : String := s!"'{kw}' in a 'finally' block"
 
-/-- The warning of `control_flow_in_finally_warning` for a statement at `l` (`:73-75`). -/
+/-- The warning of `control_flow_in_finally_warning` for a statement at `l`: the arguments of
+`_PyErr_EmitSyntaxWarning` (`:73-76`); `state->filename` and `state->module` go to the warnings
+machinery, `warnHook`. -/
 def cfWarnOf (kw : String) (l : Loc) : Warn :=
   (cfMsg kw, l.lineno, l.colOffset + 1, l.endLineno, l.endColOffset + 1)
 
 /-- `control_flow_in_finally_warning`, `Python/ast_preprocess.c:66-79`, with
-`_PyErr_EmitSyntaxWarning`, `Python/errors.c:1980-1997`: the warning is handed to the warnings
-machinery; if that raises `SyntaxWarning` it becomes a `SyntaxError` at the same location, any
-other exception is kept; either way the result is 0 (`false`). `PyUnicode_FromFormat` (`:69-72`)
-fails only on memory, out of scope. -/
+`_PyErr_EmitSyntaxWarning`, `Python/errors.c:1979-1997`: the warning is handed to the warnings
+machinery (`:1984-1985`); if that raises `SyntaxWarning` it becomes a `SyntaxError` at the same
+location (`:1987-1993`), any other exception is kept; either way `-1` (`:1994`), so the result is
+0 (`false`, `:78`), else 1. `PyUnicode_FromFormat` (`:69-72`) fails only on memory, out of
+scope. -/
 def controlFlowInFinallyWarning (kw : String) (l : Loc) (st : PState) : PState × Bool :=
   let w := cfWarnOf kw l
   let st' := { st with warnings := w :: st.warnings }
@@ -193,7 +206,8 @@ def controlFlowInFinallyWarning (kw : String) (l : Loc) (st : PState) : PState �
   | .syntaxWarning => ({ st' with err := some (.syntaxError w) }, false)
   | .raises e => ({ st' with err := some (.other e) }, false)
 
-/-- `before_return`, `Python/ast_preprocess.c:81-93`. -/
+/-- `before_return`, `Python/ast_preprocess.c:81-93`: 0 exactly when the warning call returned 0
+(`:87-89`). -/
 def beforeReturn (l : Loc) (st : PState) : PState × Bool :=
   if st.enableWarnings && decide (st.cfUsed > 0) then
     let ctx := getCfFinallyTop st
@@ -203,7 +217,8 @@ def beforeReturn (l : Loc) (st : PState) : PState × Bool :=
     else (st, true)
   else (st, true)
 
-/-- `before_loop_exit`, `Python/ast_preprocess.c:95-107`. -/
+/-- `before_loop_exit`, `Python/ast_preprocess.c:95-107`: 0 exactly when the warning call
+returned 0 (`:101-103`). -/
 def beforeLoopExit (l : Loc) (kw : String) (st : PState) : PState × Bool :=
   if st.enableWarnings && decide (st.cfUsed > 0) then
     let ctx := getCfFinallyTop st
@@ -211,6 +226,30 @@ def beforeLoopExit (l : Loc) (kw : String) (st : PState) : PState × Bool :=
       let r := controlFlowInFinallyWarning kw l st
       if !r.2 then (r.1, false) else (r.1, true)
     else (st, true)
+  else (st, true)
+
+/-- Does the walk function of this node kind start with `ENTER_RECURSIVE()`? `astfold_expr`
+(`Python/ast_preprocess.c:521`), `astfold_stmt` (`:686`) and `astfold_pattern` (`:907`) do; the
+walkers of the other node types (`astfold_arguments`, `astfold_keyword`, ...) do not. -/
+def entersRec (c : Ctor) : Bool :=
+  match c.asdlType? with
+  | some .stmt_ | some .expr_ | some .pattern_ => true
+  | _ => false
+
+/-- `ENTER_RECURSIVE()`, `Python/ast_preprocess.c:29-32`: `Py_EnterRecursiveCall(" during
+compilation")` (`Python/ceval.c:3547-3550`) compares the machine stack pointer with the thread's
+soft limit (`Include/internal/pycore_ceval.h:211-222`, `:233-236`) and past it raises
+`RecursionError("Stack overflow (used %d kB) during compilation")` (`Python/ceval.c:297-336`,
+raised at `:329-332`); the walk function then returns 0. The stack a call finds depends on the C
+frames below it, so the model takes the outcome as given: `recHook` applied to the node kinds the
+walk is inside, this one first. `LEAVE_RECURSIVE()` (`:34`) does nothing in 3.15.2
+(`Python/ceval.c:3552-3555`, `Include/internal/pycore_ceval.h:256-257`). A stack overflow past
+the hard limit is `Py_FatalError` (`Python/ceval.c:306-318`), a crash, out of scope. -/
+def enterRecursive (c : Ctor) (st : PState) : PState × Bool :=
+  if entersRec c then
+    match st.recHook (c :: st.path) with
+    | none => (st, true)
+    | some e => ({ st with err := some (.other e) }, false)
   else (st, true)
 
 /-- `has_starred`, `Python/ast_preprocess.c:157-168`: the loop over the items, returning at the
@@ -246,9 +285,9 @@ def replaceDblPercent : List Nat → List Nat
   | [] => []
 
 /-- `parse_literal`, `Python/ast_preprocess.c:170-211`, on the rest of the format: `none` is the
-`NULL` of `pos == start` (`:193-195`, no exception set), else the substring `start..pos`
-(`:196`) with `%%` replaced when one was seen (`:197-201`); and the format from the new `*ppos`.
-Allocation failures are out of scope. -/
+`NULL` of `pos == start` (`:192-194`, no exception set), else the substring `start..pos`
+(`:195`) with `%%` replaced when one was seen (`:197-201`), the `Constant` of `:210`; and the
+format from the new `*ppos` (`:191`). Allocation failures (`:202-209`) are out of scope. -/
 def parseLiteral (fmt : List Nat) : Option (List Nat) × List Nat :=
   let (n, hasPercents) := literalScan fmt
   if n = 0 then (none, fmt)
@@ -538,14 +577,27 @@ def hideDocstring : List Ast → List Ast
 
 /-- `BEFORE_RETURN` and `BEFORE_LOOP_EXIT` (`Python/ast_preprocess.c:123-131`), the checks the
 `Return_kind`, `Break_kind` and `Continue_kind` cases of `astfold_stmt` make before anything else
-(`:722-724`, `:821-826`). Once `err` is set C has already returned, so nothing more is called. -/
-def preVisit (c : Ctor) (l : Option Loc) : FM Unit := fun s =>
-  if s.err.isSome then ((), s) else
+(`:719-722`, `:818-823`): the result of `before_return` or `before_loop_exit`, whose 0 makes
+`astfold_stmt` return 0 (`nodeEnter`). A statement the parser makes always has a location; one
+without (hand-built, `none` here) is not checked. -/
+def preVisit (c : Ctor) (l : Option Loc) : FM Bool := fun s =>
   match c, l with
-  | .Return, some loc => ((), (beforeReturn loc s).1)
-  | .Break, some loc => ((), (beforeLoopExit loc "break" s).1)
-  | .Continue, some loc => ((), (beforeLoopExit loc "continue" s).1)
-  | _, _ => ((), s)
+  | .Return, some loc => let r := beforeReturn loc s; (r.2, r.1)
+  | .Break, some loc => let r := beforeLoopExit loc "break" s; (r.2, r.1)
+  | .Continue, some loc => let r := beforeLoopExit loc "continue" s; (r.2, r.1)
+  | _, _ => (true, s)
+
+/-- What a walk function does before its children: nothing once a 0 is on its way up (`stop`:
+the caller's `CALL` has already returned); then `ENTER_RECURSIVE` (`enterRecursive`), whose 0 is
+returned at once (`:30-31`); then, inside this node (`path`), `BEFORE_RETURN` or
+`BEFORE_LOOP_EXIT` (`preVisit`), whose 0 is returned at once (`:124-125`, `:129-130`). `false`
+is that 0, with `stop` set. -/
+def nodeEnter (c : Ctor) (l : Option Loc) (s : PState) : PState × Bool :=
+  if s.stop then (s, false) else
+  let e := enterRecursive c s
+  if !e.2 then ({ e.1 with stop := true }, false) else
+  let p := preVisit c l { e.1 with path := c :: s.path }
+  if !p.1 then ({ p.2 with stop := true }, false) else (p.2, true)
 
 /-- The patterns' values: `CALL(fold_const_match_patterns, ...)` for `MatchValue` and
 `CALL_SEQ(fold_const_match_patterns, ...)` for the keys of `MatchMapping`. -/
@@ -571,14 +623,18 @@ def postFold (st : PState) (c : Ctor) (fs : List Ast) (l : Option Loc) : Ast :=
   | _ => .node c fs l
 
 mutual
-  /-- `astfold_expr`, `astfold_stmt` and the rest: the node's `visits`, then its own rule. -/
+  /-- `astfold_expr`, `astfold_stmt` and the rest: `nodeEnter`, the node's `visits`, then its own
+  rule. On a 0 the node is left as it is: C returns at once, and every caller throws the tree
+  away. -/
   def fold : Nat → Ast → FM Ast
     | 0, e => fun s => (e, { s with fuelOut := true })
     | f + 1, e =>
       match e with
       | .node c fs l => fun s =>
-        let r := runSteps f (visits c) fs (preVisit c l s).2
-        (postFold r.2 c (mappingKeys r.2 f c r.1) l, r.2)
+        let p := nodeEnter c l s
+        if !p.2 then (.node c fs l, { p.1 with path := s.path }) else
+        let r := runSteps f (visits c) fs p.1
+        (postFold r.2 c (mappingKeys r.2 f c r.1) l, { r.2 with path := s.path })
       | .seq xs => fun s =>
         let r := foldList f xs s
         (.seq r.1, r.2)
@@ -739,55 +795,102 @@ theorem preVisit_shape (c : Ctor) (l : Option Loc) (st : PState) :
     ∃ w e, (preVisit c l st).2 = { st with warnings := w, err := e } := by
   unfold preVisit
   split
+  · exact beforeReturn_shape _ _
+  · exact beforeLoopExit_shape _ _ _
+  · exact beforeLoopExit_shape _ _ _
   · exact ⟨_, _, rfl⟩
-  · split
-    · exact beforeReturn_shape _ _
-    · exact beforeLoopExit_shape _ _ _
-    · exact beforeLoopExit_shape _ _ _
-    · exact ⟨_, _, rfl⟩
 
-/-- The state `_PyAST_Preprocess`, `Python/ast_preprocess.c:974-996`, starts from: zeroed (`memset`, `:979`),
-then `filename`, `module`, `optimize`, `ff_features`, `syntax_check_only` and `enable_warnings`
-set (`:980-985`; `filename` and `module` reach only the warnings machinery, `hook`, and of
-`ff_features` only `CO_FUTURE_ANNOTATIONS` is read, `futureAnnotations`), the context array
-initialised (`:986-988`, `cf_finally_used` 0; `_Py_CArray_Init` fails only on memory), then
-`astfold_mod` (`:990`), whose 0 leaves an exception set (`:991`). -/
+theorem enterRecursive_shape (c : Ctor) (st : PState) :
+    ∃ e, (enterRecursive c st).1 = { st with err := e } := by
+  unfold enterRecursive
+  split
+  · split
+    · exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
+
+theorem nodeEnter_shape (c : Ctor) (l : Option Loc) (st : PState) :
+    ∃ w e b p, (nodeEnter c l st).1 = { st with warnings := w, err := e, stop := b, path := p } := by
+  unfold nodeEnter
+  split
+  · exact ⟨_, _, _, _, rfl⟩
+  · obtain ⟨e1, h1⟩ := enterRecursive_shape c st
+    dsimp only
+    split
+    · rw [h1]; exact ⟨_, _, _, _, rfl⟩
+    · obtain ⟨w2, e2, h2⟩ := preVisit_shape c l { (enterRecursive c st).1 with path := c :: st.path }
+      split
+      · rw [h2, h1]; exact ⟨_, _, _, _, rfl⟩
+      · rw [h2, h1]; exact ⟨_, _, _, _, rfl⟩
+
+/-- A 0 from `nodeEnter` leaves `stop` set. -/
+theorem nodeEnter_stop (c : Ctor) (l : Option Loc) (st : PState) (h : (nodeEnter c l st).2 = false) :
+    (nodeEnter c l st).1.stop = true := by
+  revert h
+  unfold nodeEnter
+  split
+  · intro _; assumption
+  · dsimp only
+    split
+    · intro _; rfl
+    · split
+      · intro _; rfl
+      · intro h; cases h
+
+/-- `stop` once set stays set through `nodeEnter`. -/
+theorem nodeEnter_stop_mono (c : Ctor) (l : Option Loc) (st : PState) (h : st.stop = true) :
+    (nodeEnter c l st) = (st, false) := by
+  unfold nodeEnter
+  simp [h]
+
+/-- The state `_PyAST_Preprocess`, `Python/ast_preprocess.c:974-996`, starts from: zeroed (`memset`,
+`:980`), then `filename`, `module`, `optimize`, `ff_features`, `syntax_check_only` and
+`enable_warnings` set (`:981-986`; `filename` and `module` reach only the warnings machinery,
+`hook`, and of `ff_features` only `CO_FUTURE_ANNOTATIONS` is read, `futureAnnotations`), the
+context array initialised (`:987-989`, `cf_finally_used` 0; `_Py_CArray_Init` fails only on
+memory). `rec` is what `Py_EnterRecursiveCall` does (`enterRecursive`). -/
 def preprocessInit (optimize : Int) (futureAnnotations syntaxCheckOnly enableWarnings : Bool)
-    (hook : List Warn → Warn → WarnRes) : PState :=
+    (hook : List Warn → Warn → WarnRes) (rec : List Ctor → Option PyExc) : PState :=
   { optimize := optimize, futureAnnotations := futureAnnotations,
-    syntaxCheckOnly := syntaxCheckOnly, enableWarnings := enableWarnings, warnHook := hook }
+    syntaxCheckOnly := syntaxCheckOnly, enableWarnings := enableWarnings, warnHook := hook,
+    recHook := rec }
 
 /-- `_PyAST_Preprocess`, `Python/ast_preprocess.c:974-996`: the state of `preprocessInit`
-(`:978-988`), `astfold_mod` (`:990`), whose 0 leaves an exception set (`:991`), the array freed
-(`:993`). The result: the folded tree or that exception, and every warning handed to the warnings
-machinery, oldest first. Fuel is `8 * size + 64`; running out of it is `PreErr.modelFuel`, never a
-Python outcome. -/
+(`:979-989`), `ret = astfold_mod(...)` (`:991`), the array freed (`:994`), `ret` returned
+(`:995`). `ret` is 0 exactly when `stop` is set, and then the exception left set is the result
+(`assert(ret || PyErr_Occurred())`, `:992`; `PreErr.noException` if none were); with 1 the
+folded tree is. The second part lists every warning handed to the warnings machinery, oldest
+first. Fuel is `8 * size + 64`; running out of it is `PreErr.modelFuel`, never a Python
+outcome. -/
 def pyASTPreprocess (m : Ast) (optimize : Int) (futureAnnotations syntaxCheckOnly enableWarnings : Bool)
-    (hook : List Warn → Warn → WarnRes) : Except PreErr Ast × List Warn :=
-  let st := preprocessInit optimize futureAnnotations syntaxCheckOnly enableWarnings hook
+    (hook : List Warn → Warn → WarnRes) (rec : List Ctor → Option PyExc) :
+    Except PreErr Ast × List Warn :=
+  let st := preprocessInit optimize futureAnnotations syntaxCheckOnly enableWarnings hook rec
   let r := foldMod (8 * astSize m + 64) m st
   ((if r.2.fuelOut then .error .modelFuel else
-    match r.2.err with
-    | some e => .error e
-    | none => .ok r.1), r.2.warnings.reverse)
+    if r.2.stop then .error (r.2.err.getD .noException)
+    else .ok r.1), r.2.warnings.reverse)
 
 /-- `_PyCompile_AstPreprocess`, `Python/compile.c:1544-1562`, when the tree is kept:
 `optimize` as given (`-1` means `0` here), `no_const_folding` as stated, `enable_warnings` 0, so
-no warning is made and the fold cannot fail. -/
+no warning is made; the C stack limit is taken as not reached (`fun _ => none`), so the fold
+cannot fail. -/
 def astPreprocess (m : Ast) (optimize : Int) (syntaxOnly : Bool) :
     Except FutureError Ast := do
   let ann ← futureParse m
   match (pyASTPreprocess m (if optimize == -1 then 0 else optimize) ann syntaxOnly false
-      (fun _ _ => .ok)).1 with
+      (fun _ _ => .ok) (fun _ => none)).1 with
   | .ok r => return r
   | .error _ => return m
 
 /-- The preprocessing of `compiler_setup`, `Python/compile.c:128-147`: `_PyFuture_FromAST`
 (`:129`), then `_PyAST_Preprocess` with `syntax_check_only` 0 and `enable_warnings` 1 (`:143-144`).
-`optimize` is `c_optimize`, `-1` already resolved (`:140`). -/
-def compilerPreprocess (m : Ast) (optimize : Int) (hook : List Warn → Warn → WarnRes) :
+`optimize` is `c_optimize`, `-1` already resolved (`:140`); `rec` is what
+`Py_EnterRecursiveCall` does (`enterRecursive`). -/
+def compilerPreprocess (m : Ast) (optimize : Int) (hook : List Warn → Warn → WarnRes)
+    (rec : List Ctor → Option PyExc) :
     Except FutureError (Except PreErr Ast × List Warn) := do
   let ann ← futureParse m
-  return pyASTPreprocess m optimize ann false true hook
+  return pyASTPreprocess m optimize ann false true hook rec
 
 end PyLean.PyGrammar.Check

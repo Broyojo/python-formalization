@@ -293,9 +293,9 @@ def FoldId (f : Nat) : Prop :=
 `PyCF_ONLY_AST`, `astfold_*` leaves every tree as it found it. -/
 def SyntaxOnlyIdentity : Prop := ∀ f, FoldId f
 
-theorem preVisit_quiet (c : Ctor) (l : Option Loc) (st : PState) (h : Quiet st) :
-    Quiet (preVisit c l st).2 := by
-  obtain ⟨w, e, he⟩ := preVisit_shape c l st
+theorem nodeEnter_quiet (c : Ctor) (l : Option Loc) (st : PState) (h : Quiet st) :
+    Quiet (nodeEnter c l st).1 := by
+  obtain ⟨w, e, b, p, he⟩ := nodeEnter_shape c l st
   rw [he]
   exact h
 
@@ -315,10 +315,12 @@ theorem postFold_quiet (st : PState) (h : Quiet st) (c : Ctor) (fs : List Ast) (
 
 theorem fold_node_eq (f : Nat) (c : Ctor) (fs : List Ast) (l : Option Loc) (st : PState) :
     fold (f + 1) (.node c fs l) st =
-      (postFold (runSteps f (visits c) fs (preVisit c l st).2).2 c
-        (mappingKeys (runSteps f (visits c) fs (preVisit c l st).2).2 f c
-          (runSteps f (visits c) fs (preVisit c l st).2).1) l,
-       (runSteps f (visits c) fs (preVisit c l st).2).2) := rfl
+      if !(nodeEnter c l st).2 then (.node c fs l, { (nodeEnter c l st).1 with path := st.path })
+      else
+      (postFold (runSteps f (visits c) fs (nodeEnter c l st).1).2 c
+        (mappingKeys (runSteps f (visits c) fs (nodeEnter c l st).1).2 f c
+          (runSteps f (visits c) fs (nodeEnter c l st).1).1) l,
+       { (runSteps f (visits c) fs (nodeEnter c l st).1).2 with path := st.path }) := rfl
 
 theorem syntaxOnlyIdentity_proven : SyntaxOnlyIdentity := by
   intro f
@@ -340,10 +342,12 @@ theorem syntaxOnlyIdentity_proven : SyntaxOnlyIdentity := by
       cases e with
       | node c fs l =>
         rw [fold_node_eq]
-        obtain ⟨h1, h2⟩ := hS (visits c) fs _ (preVisit_quiet c l st h)
-        generalize runSteps f (visits c) fs (preVisit c l st).2 = r at h1 h2 ⊢
-        simp only [mappingKeys_quiet _ h2, h1, postFold_quiet _ h2]
-        exact ⟨trivial, h2⟩
+        split
+        · exact ⟨rfl, nodeEnter_quiet c l st h⟩
+        · obtain ⟨h1, h2⟩ := hS (visits c) fs _ (nodeEnter_quiet c l st h)
+          generalize runSteps f (visits c) fs (nodeEnter c l st).1 = r at h1 h2 ⊢
+          simp only [mappingKeys_quiet _ h2, h1, postFold_quiet _ h2]
+          exact ⟨trivial, h2⟩
       | seq xs =>
         obtain ⟨h1, h2⟩ := hL xs st h
         have e : fold (f + 1) (.seq xs) st = (.seq (foldList f xs st).1, (foldList f xs st).2) := rfl

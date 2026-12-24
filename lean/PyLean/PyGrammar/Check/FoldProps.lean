@@ -94,24 +94,26 @@ def modBody : Ast → Ast
   | .node .Expression [b] _ => b
   | _ => .null
 
-/-- Every `__debug__` load in a module is folded, unconditionally on the source. Hypothesis:
-folding is on, the documented meaning of `syntax_check_only` being off. -/
+/-- Every `__debug__` load in a module is folded, unconditionally on the source. Hypotheses:
+folding is on, the documented meaning of `syntax_check_only` being off, and the walk returned 1
+(`stop` unset): on 0 every caller throws the tree away (`PState`). -/
 def FoldReachesAll : Prop := ∀ (fuel : Nat) (st : PState) (m : Ast), st.syntaxCheckOnly = false →
-  (foldMod fuel m st).2.fuelOut = false →
+  (foldMod fuel m st).2.fuelOut = false → (foldMod fuel m st).2.stop = false →
     Clean (skipBroad st.futureAnnotations) (modBody (foldMod fuel m st).1)
 
 /-- The same, setting aside the two fields of `patSkip`. False: the target of a `NamedExpr` is
 not walked either, and a hand-built tree can hold a `__debug__` load there. -/
 def FoldReachesNames : Prop := ∀ (fuel : Nat) (st : PState) (m : Ast), st.syntaxCheckOnly = false →
-  (foldMod fuel m st).2.fuelOut = false →
+  (foldMod fuel m st).2.fuelOut = false → (foldMod fuel m st).2.stop = false →
     Clean (skipNarrow st.futureAnnotations) (modBody (foldMod fuel m st).1)
 
 /-- The same, setting aside `NamedExpr.target` too: every other node-typed field of
-`Parser/Python.asdl` is reached. Hypothesis: folding is on, as in `FoldReachesAll`. Like the two
+`Parser/Python.asdl` is reached. Hypotheses: folding is on and the walk returned 1, as in
+`FoldReachesAll`. Like the two
 statements above it speaks of the nodes the folded tree holds: `Clean` does not say that the walk
 kept every node it was given. -/
 def FoldReachesWalked : Prop := ∀ (fuel : Nat) (st : PState) (m : Ast), st.syntaxCheckOnly = false →
-  (foldMod fuel m st).2.fuelOut = false →
+  (foldMod fuel m st).2.fuelOut = false → (foldMod fuel m st).2.stop = false →
     Clean (skipWalked st.futureAnnotations) (modBody (foldMod fuel m st).1)
 
 /-! ### The refutation -/
@@ -168,7 +170,7 @@ def debugInPattern : Ast :=
 set_option maxRecDepth 100000 in
 theorem foldReachesAll_refuted : ¬ FoldReachesAll := fun h =>
   not_clean_of_debugAt (skipBroad false) [0, 1, 0, 0, 0, 0] _ (by decide +kernel)
-    (h 64 {} debugInPattern rfl (by decide +kernel))
+    (h 64 {} debugInPattern rfl (by decide +kernel) (by decide +kernel))
 
 /-- `ast.Module([ast.Expr(ast.NamedExpr(d, d))], [])` with `d = ast.Name('__debug__', ast.Load())`
 as both target and value. Only a hand-built tree has it: the grammar gives a walrus target the
@@ -195,7 +197,7 @@ theorem debugInWalrus_folded :
 set_option maxRecDepth 100000 in
 theorem foldReachesNames_refuted : ¬ FoldReachesNames := fun h =>
   not_clean_of_debugAt (skipNarrow false) [0, 0, 0] _ (by decide +kernel)
-    (h 64 {} debugInWalrus rfl (by decide +kernel))
+    (h 64 {} debugInWalrus rfl (by decide +kernel) (by decide +kernel))
 
 /-! ### Coverage of `visits` against `Parser/Python.asdl` -/
 
@@ -230,21 +232,29 @@ structure Keep (st r : PState) : Prop where
   sc : r.syntaxCheckOnly = st.syntaxCheckOnly
   fa : r.futureAnnotations = st.futureAnnotations
   fu : st.fuelOut = true → r.fuelOut = true
+  so : st.stop = true → r.stop = true
 
-theorem Keep.refl (st : PState) : Keep st st := ⟨rfl, rfl, id⟩
+theorem Keep.refl (st : PState) : Keep st st := ⟨rfl, rfl, id, id⟩
 
 theorem Keep.trans {a b c : PState} (x : Keep a b) (y : Keep b c) : Keep a c :=
-  ⟨y.sc.trans x.sc, y.fa.trans x.fa, fun h => y.fu (x.fu h)⟩
+  ⟨y.sc.trans x.sc, y.fa.trans x.fa, fun h => y.fu (x.fu h), fun h => y.so (x.so h)⟩
 
 theorem Keep.false_of {a b : PState} (x : Keep a b) (h : b.fuelOut = false) : a.fuelOut = false := by
   cases ha : a.fuelOut with
   | false => rfl
   | true => rw [x.fu ha] at h; exact h
 
-theorem keep_preVisit (c : Ctor) (l : Option Loc) (st : PState) : Keep st (preVisit c l st).2 := by
-  obtain ⟨w, e, h⟩ := preVisit_shape c l st
-  rw [h]
-  exact ⟨rfl, rfl, id⟩
+theorem Keep.stop_of {a b : PState} (x : Keep a b) (h : b.stop = false) : a.stop = false := by
+  cases ha : a.stop with
+  | false => rfl
+  | true => rw [x.so ha] at h; exact h
+
+theorem keep_nodeEnter (c : Ctor) (l : Option Loc) (st : PState) : Keep st (nodeEnter c l st).1 := by
+  have hs : st.stop = true → (nodeEnter c l st).1.stop = true := fun h => by
+    rw [nodeEnter_stop_mono c l st h]; exact h
+  obtain ⟨w, e, b, p, h⟩ := nodeEnter_shape c l st
+  rw [h] at hs ⊢
+  exact ⟨rfl, rfl, id, hs⟩
 
 theorem getD_set_ne (fs : List Ast) (i j : Nat) (v : Ast) (h : j ≠ i) :
     (fs.set i v).getD j .null = fs.getD j .null := by
@@ -449,27 +459,30 @@ theorem postFold_clean (fut : Bool) (st : PState) (f : Nat) (c : Ctor) (fs : Lis
 def SFold (fut : Bool) (f : Nat) : Prop := ∀ (e : Ast) (st : PState),
   st.syntaxCheckOnly = false → st.futureAnnotations = fut →
   Keep st (fold f e st).2 ∧
-    ((fold f e st).2.fuelOut = false → Clean (skipWalked fut) (fold f e st).1)
+    ((fold f e st).2.fuelOut = false → (fold f e st).2.stop = false →
+      Clean (skipWalked fut) (fold f e st).1)
 
 def SList (fut : Bool) (f : Nat) : Prop := ∀ (xs : List Ast) (st : PState),
   st.syntaxCheckOnly = false → st.futureAnnotations = fut →
   Keep st (foldList f xs st).2 ∧
-    ((foldList f xs st).2.fuelOut = false → ∀ x, x ∈ (foldList f xs st).1 → Clean (skipWalked fut) x)
+    ((foldList f xs st).2.fuelOut = false → (foldList f xs st).2.stop = false →
+      ∀ x, x ∈ (foldList f xs st).1 → Clean (skipWalked fut) x)
 
 def SBody (fut : Bool) (f : Nat) : Prop := ∀ (xs : List Ast) (st : PState),
   st.syntaxCheckOnly = false → st.futureAnnotations = fut →
   Keep st (foldBody f xs st).2 ∧
-    ((foldBody f xs st).2.fuelOut = false → ∀ x, x ∈ (foldBody f xs st).1 → Clean (skipWalked fut) x)
+    ((foldBody f xs st).2.fuelOut = false → (foldBody f xs st).2.stop = false →
+      ∀ x, x ∈ (foldBody f xs st).1 → Clean (skipWalked fut) x)
 
 def SSteps (fut : Bool) (f : Nat) : Prop := ∀ (ss : List Step) (fs : List Ast) (st : PState),
   st.syntaxCheckOnly = false → st.futureAnnotations = fut →
   Keep st (runSteps f ss fs st).2 ∧
-    ((runSteps f ss fs st).2.fuelOut = false →
+    ((runSteps f ss fs st).2.fuelOut = false → (runSteps f ss fs st).2.stop = false →
       (∀ i, i ∈ stepIdx fut ss → Clean (skipWalked fut) ((runSteps f ss fs st).1.getD i .null)) ∧
       (∀ i, i ∉ stepIdx fut ss → (runSteps f ss fs st).1.getD i .null = fs.getD i .null))
 
 theorem walk_zero (fut : Bool) : SFold fut 0 ∧ SList fut 0 ∧ SBody fut 0 ∧ SSteps fut 0 := by
-  have k : ∀ st : PState, Keep st { st with fuelOut := true } := fun _ => ⟨rfl, rfl, fun _ => rfl⟩
+  have k : ∀ st : PState, Keep st { st with fuelOut := true } := fun _ => ⟨rfl, rfl, fun _ => rfl, id⟩
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro e st _ _
     simp only [fold]
@@ -523,34 +536,42 @@ theorem walk_succ {fut : Bool} {f : Nat} (hF : SFold fut f) (hL : SList fut f) (
       obtain ⟨k1, p1⟩ := hF x st h1 h2
       obtain ⟨k2, p2⟩ := hL xs (fold f x st).2 (k1.sc.trans h1) (k1.fa.trans h2)
       simp only [foldList]
-      refine ⟨k1.trans k2, fun hf y hy => ?_⟩
+      refine ⟨k1.trans k2, fun hf hs y hy => ?_⟩
       rcases List.mem_cons.mp hy with h3 | h3
       · rw [h3]
-        exact p1 (k2.false_of hf)
-      · exact p2 hf y h3
+        exact p1 (k2.false_of hf) (k2.stop_of hs)
+      · exact p2 hf hs y h3
   refine ⟨?_, hL', ?_, ?_⟩
   · intro e st h1 h2
     cases e with
     | node c fs l =>
       rw [fold_node_eq]
-      have k0 := keep_preVisit c l st
-      obtain ⟨k1, post⟩ := hS (visits c) fs (preVisit c l st).2 (k0.sc.trans h1) (k0.fa.trans h2)
-      generalize runSteps f (visits c) fs (preVisit c l st).2 = r at k1 post ⊢
-      refine ⟨k0.trans k1, fun hf => ?_⟩
-      obtain ⟨c1, _⟩ := post hf
-      exact postFold_clean fut r.2 f c r.1 l (k1.sc.trans (k0.sc.trans h1))
-        fun i hi hs => c1 i (visits_cover fut c i hi hs)
+      have k0 := keep_nodeEnter c l st
+      split
+      · rename_i hn
+        have hst : (nodeEnter c l st).1.stop = true := nodeEnter_stop c l st (by simpa using hn)
+        refine ⟨⟨k0.sc, k0.fa, k0.fu, k0.so⟩, fun _ hs => ?_⟩
+        simp only at hs
+        rw [hst] at hs
+        cases hs
+      · obtain ⟨k1, post⟩ := hS (visits c) fs (nodeEnter c l st).1 (k0.sc.trans h1) (k0.fa.trans h2)
+        generalize runSteps f (visits c) fs (nodeEnter c l st).1 = r at k1 post ⊢
+        refine ⟨⟨(k0.trans k1).sc, (k0.trans k1).fa, (k0.trans k1).fu, (k0.trans k1).so⟩,
+          fun hf hs => ?_⟩
+        obtain ⟨c1, _⟩ := post hf hs
+        exact postFold_clean fut r.2 f c r.1 l (k1.sc.trans (k0.sc.trans h1))
+          fun i hi hs => c1 i (visits_cover fut c i hi hs)
     | seq xs =>
       obtain ⟨k, p⟩ := hL xs st h1 h2
       have e : fold (f + 1) (.seq xs) st = (.seq (foldList f xs st).1, (foldList f xs st).2) := rfl
       rw [e]
-      exact ⟨k, fun hf => Clean.seq (p hf)⟩
-    | null => exact ⟨Keep.refl st, fun _ => clean_null _⟩
-    | ident a => exact ⟨Keep.refl st, fun _ => Clean.leaf (fun _ _ _ h => by cases h) (fun _ h => by cases h)⟩
-    | str a => exact ⟨Keep.refl st, fun _ => Clean.leaf (fun _ _ _ h => by cases h) (fun _ h => by cases h)⟩
-    | int a => exact ⟨Keep.refl st, fun _ => Clean.leaf (fun _ _ _ h => by cases h) (fun _ h => by cases h)⟩
-    | const a => exact ⟨Keep.refl st, fun _ => Clean.leaf (fun _ _ _ h => by cases h) (fun _ h => by cases h)⟩
-    | tok a => exact ⟨Keep.refl st, fun _ => Clean.leaf (fun _ _ _ h => by cases h) (fun _ h => by cases h)⟩
+      exact ⟨k, fun hf hs => Clean.seq (p hf hs)⟩
+    | null => exact ⟨Keep.refl st, fun _ _ => clean_null _⟩
+    | ident a => exact ⟨Keep.refl st, fun _ _ => Clean.leaf (fun _ _ _ h => by cases h) (fun _ h => by cases h)⟩
+    | str a => exact ⟨Keep.refl st, fun _ _ => Clean.leaf (fun _ _ _ h => by cases h) (fun _ h => by cases h)⟩
+    | int a => exact ⟨Keep.refl st, fun _ _ => Clean.leaf (fun _ _ _ h => by cases h) (fun _ h => by cases h)⟩
+    | const a => exact ⟨Keep.refl st, fun _ _ => Clean.leaf (fun _ _ _ h => by cases h) (fun _ h => by cases h)⟩
+    | tok a => exact ⟨Keep.refl st, fun _ _ => Clean.leaf (fun _ _ _ h => by cases h) (fun _ h => by cases h)⟩
   · intro xs st h1 h2
     obtain ⟨k, p⟩ := hL (if ((getDocString xs).isSome && decide (st.optimize ≥ 2)) = true
       then removeDocstring xs else xs) st h1 h2
@@ -560,14 +581,14 @@ theorem walk_succ {fut : Bool} {f : Nat} (hF : SFold fut f) (hL : SList fut f) (
     by_cases hc : ((!if ((getDocString xs).isSome && decide (st.optimize ≥ 2)) = true then false
         else (getDocString xs).isSome) && (getDocString r.1).isSome) = true
     · simp only [hc, ↓reduceIte]
-      exact ⟨k, fun hf => hide_clean (skip_expr fut) r.1 (p hf)⟩
+      exact ⟨k, fun hf hs => hide_clean (skip_expr fut) r.1 (p hf hs)⟩
     · simp only [hc, ↓reduceIte]
       exact ⟨k, p⟩
   · intro ss fs st h1 h2
     cases ss with
     | nil =>
       simp only [runSteps]
-      exact ⟨Keep.refl st, fun _ => ⟨fun _ h => (by cases h), fun _ _ => trivial⟩⟩
+      exact ⟨Keep.refl st, fun _ _ => ⟨fun _ h => (by cases h), fun _ _ => trivial⟩⟩
     | cons s rest =>
       rw [runSteps]
       cases s with
@@ -576,9 +597,9 @@ theorem walk_succ {fut : Bool} {f : Nat} (hF : SFold fut f) (hL : SList fut f) (
         obtain ⟨k1, p1⟩ := hF (fs.getD i .null) st h1 h2
         obtain ⟨k2, p2⟩ := hS rest (fs.set i (fold f (fs.getD i .null) st).1)
           (fold f (fs.getD i .null) st).2 (k1.sc.trans h1) (k1.fa.trans h2)
-        refine ⟨k1.trans k2, fun hf => ?_⟩
-        obtain ⟨a, b⟩ := p2 hf
-        exact steps_cons (p1 (k2.false_of hf)) a b
+        refine ⟨k1.trans k2, fun hf hs => ?_⟩
+        obtain ⟨a, b⟩ := p2 hf hs
+        exact steps_cons (p1 (k2.false_of hf) (k2.stop_of hs)) a b
       | body i =>
         dsimp only
         split
@@ -586,15 +607,15 @@ theorem walk_succ {fut : Bool} {f : Nat} (hF : SFold fut f) (hL : SList fut f) (
           obtain ⟨k1, p1⟩ := hB xs st h1 h2
           obtain ⟨k2, p2⟩ := hS rest (fs.set i (.seq (foldBody f xs st).1)) (foldBody f xs st).2
             (k1.sc.trans h1) (k1.fa.trans h2)
-          refine ⟨k1.trans k2, fun hf => ?_⟩
-          obtain ⟨a, b⟩ := p2 hf
-          exact steps_cons (Clean.seq (p1 (k2.false_of hf))) a b
+          refine ⟨k1.trans k2, fun hf hs => ?_⟩
+          obtain ⟨a, b⟩ := p2 hf hs
+          exact steps_cons (Clean.seq (p1 (k2.false_of hf) (k2.stop_of hs))) a b
         · obtain ⟨k1, p1⟩ := hF (fs.getD i .null) st h1 h2
           obtain ⟨k2, p2⟩ := hS rest (fs.set i (fold f (fs.getD i .null) st).1)
             (fold f (fs.getD i .null) st).2 (k1.sc.trans h1) (k1.fa.trans h2)
-          refine ⟨k1.trans k2, fun hf => ?_⟩
-          obtain ⟨a, b⟩ := p2 hf
-          exact steps_cons (p1 (k2.false_of hf)) a b
+          refine ⟨k1.trans k2, fun hf hs => ?_⟩
+          obtain ⟨a, b⟩ := p2 hf hs
+          exact steps_cons (p1 (k2.false_of hf) (k2.stop_of hs)) a b
       | ann i =>
         dsimp only
         split
@@ -612,15 +633,15 @@ theorem walk_succ {fut : Bool} {f : Nat} (hF : SFold fut f) (hL : SList fut f) (
           obtain ⟨k1, p1⟩ := hF (fs.getD i .null) st h1 h2
           obtain ⟨k2, p2⟩ := hS rest (fs.set i (fold f (fs.getD i .null) st).1)
             (fold f (fs.getD i .null) st).2 (k1.sc.trans h1) (k1.fa.trans h2)
-          refine ⟨k1.trans k2, fun hf => ?_⟩
-          obtain ⟨a, b⟩ := p2 hf
-          exact steps_cons (p1 (k2.false_of hf)) a b
+          refine ⟨k1.trans k2, fun hf hs => ?_⟩
+          obtain ⟨a, b⟩ := p2 hf hs
+          exact steps_cons (p1 (k2.false_of hf) (k2.stop_of hs)) a b
       | push a b c =>
         obtain ⟨k, p⟩ := hS rest fs (pushCfContext st a b c) h1 h2
-        exact ⟨⟨k.sc, k.fa, fun h => k.fu h⟩, p⟩
+        exact ⟨⟨k.sc, k.fa, fun h => k.fu h, fun h => k.so h⟩, p⟩
       | pop =>
         obtain ⟨k, p⟩ := hS rest fs (popCfContext st) h1 h2
-        exact ⟨⟨k.sc, k.fa, fun h => k.fu h⟩, p⟩
+        exact ⟨⟨k.sc, k.fa, fun h => k.fu h, fun h => k.so h⟩, p⟩
 
 theorem walk_all (fut : Bool) (f : Nat) : SFold fut f ∧ SList fut f ∧ SBody fut f ∧ SSteps fut f := by
   induction f with
@@ -633,16 +654,16 @@ theorem foldReachesWalked_proven : FoldReachesWalked := by
   unfold foldMod
   split
   · rename_i b rest l
-    intro hf
-    exact Clean.seq ((hB (seqL b) st h1 rfl).2 hf)
+    intro hf hs
+    exact Clean.seq ((hB (seqL b) st h1 rfl).2 hf hs)
   · rename_i b l
-    intro hf
-    exact Clean.seq ((hL (seqL b) st h1 rfl).2 hf)
+    intro hf hs
+    exact Clean.seq ((hL (seqL b) st h1 rfl).2 hf hs)
   · rename_i b l
-    intro hf
-    exact (hF b st h1 rfl).2 hf
+    intro hf hs
+    exact (hF b st h1 rfl).2 hf hs
   · rename_i h2 h3 h4
-    intro _
+    intro _ _
     have e : modBody m = .null := by
       unfold modBody
       split
@@ -665,12 +686,14 @@ theorem fold_constant (f : Nat) (fs : List Ast) (l : Option Loc) (st : PState) :
   | zero => simp only [fold]
   | succ f =>
     rw [fold_node_eq, show visits .Constant = [] from rfl]
-    have hr := runSteps_nil_val f fs (preVisit .Constant l st).2
-    generalize runSteps f [] fs (preVisit .Constant l st).2 = R at hr ⊢
-    obtain ⟨x, s2⟩ := R
-    dsimp only at hr ⊢
-    subst hr
-    rfl
+    split
+    · rfl
+    · have hr := runSteps_nil_val f fs (nodeEnter .Constant l st).1
+      generalize runSteps f [] fs (nodeEnter .Constant l st).1 = R at hr ⊢
+      obtain ⟨x, s2⟩ := R
+      dsimp only at hr ⊢
+      subst hr
+      rfl
 
 theorem fold_doc_stmt (f : Nat) (s : List Nat) (k : List Ast) (l l2 : Option Loc) (st : PState) :
     (fold f (.node .Expr [.node .Constant (.const (.str s) :: k) l] l2) st).1 =
@@ -679,7 +702,9 @@ theorem fold_doc_stmt (f : Nat) (s : List Nat) (k : List Ast) (l l2 : Option Loc
   | zero => simp only [fold]
   | succ f =>
     rw [fold_node_eq, show visits .Expr = [.fld 0] from rfl]
-    have e : (runSteps f [.fld 0] [.node .Constant (.const (.str s) :: k) l] (preVisit .Expr l2 st).2).1
+    split
+    · rfl
+    have e : (runSteps f [.fld 0] [.node .Constant (.const (.str s) :: k) l] (nodeEnter .Expr l2 st).1).1
         = [.node .Constant (.const (.str s) :: k) l] := by
       cases f with
       | zero => simp only [runSteps]
@@ -689,7 +714,7 @@ theorem fold_doc_stmt (f : Nat) (s : List Nat) (k : List Ast) (l l2 : Option Loc
         rw [runSteps_nil_val, List.getD_cons_zero, fold_constant]
         rfl
     generalize runSteps f [.fld 0] [.node .Constant (.const (.str s) :: k) l]
-      (preVisit .Expr l2 st).2 = R at e ⊢
+      (nodeEnter .Expr l2 st).1 = R at e ⊢
     obtain ⟨x, s2⟩ := R
     dsimp only at e ⊢
     subst e

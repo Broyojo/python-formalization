@@ -43,26 +43,40 @@ def handler : Handler := fun fn j =>
       | .ok r => return Json.mkObj [("ok", r.toJ)]
       | .error e => return encFuture e
   else if fn == "check.cfwarn" then
-    -- `compile(src)`: `compiler_setup` with warnings on; `wmode` is the warnings filter
+    -- `compile(src)`: `compiler_setup` with warnings on. The warnings filter: `wmode` for every
+    -- warning, `error` for those at a line of `elines`. `rec`: the C stack is taken to run out
+    -- when a walk function is entered inside more than `rec` nodes (the Python side runs on a
+    -- small thread stack and keeps its trees far from that depth either way).
     some do
       let t ← Ast.ofJ (← field j "tree")
       let opt ← getInt j "optimize"
       let mode ← getStr j "wmode"
-      let hook : List Warn → Warn → WarnRes :=
-        if mode == "error" then fun _ _ => .syntaxWarning else fun _ _ => .ok
-      match compilerPreprocess t (if opt == -1 then 0 else opt) hook with
+      let elines ← (← (← field j "elines").getArr?).toList.mapM (·.getInt?)
+      let recLim ← getOptInt j "rec"
+      let hook : List Warn → Warn → WarnRes := fun _ w =>
+        if mode == "error" || elines.contains w.2.1 then .syntaxWarning else .ok
+      let rec_ : List Ctor → Option PyExc := fun p =>
+        match recLim with
+        | some n => if (p.length : Int) > n then
+            some (.named "RecursionError" "~Stack overflow during compilation") else none
+        | none => none
+      match compilerPreprocess t (if opt == -1 then 0 else opt) hook rec_ with
       | .error e => return encFuture e
       | .ok (r, ws) =>
-        if mode == "error" then
-          match r with
-          | .error (.syntaxError (m, l, o, el, eo)) =>
-            return Json.mkObj [("exc", toJson "SyntaxError"), ("msg", toJson s!"{m}|{l}|{o}|{el}|{eo}")]
+        let res ← match r with
+          | .ok _ => pure "ok"
+          | .error (.syntaxError (m, l, o, el, eo)) => pure s!"SE|{m}|{l}|{o}|{el}|{eo}"
+          | .error (.other (.named "RecursionError" _)) => pure "RE"
           | .error .modelFuel => throw "model fuel"
+          | .error .noException => throw "no exception"
           | .error (.other _) => throw "unexpected exception"
-          | .ok _ => return Json.mkObj [("ok", toJson "ok")]
-        else
-          return Json.mkObj [("ok", Json.mkObj [("warns",
-            Json.arr (ws.map fun w => Json.arr #[toJson w.1, toJson w.2.1]).toArray)])]
+        -- the warning raised as an error is handed over but not recorded by `catch_warnings`
+        let shown := match r with
+          | .error (.syntaxError _) => ws.dropLast
+          | _ => ws
+        return Json.mkObj [("ok", Json.mkObj [("warns",
+            Json.arr (shown.map fun w => Json.arr #[toJson w.1, toJson w.2.1]).toArray),
+          ("res", toJson res)])]
   else none
 
 end PyLean.PyGrammar.Check
