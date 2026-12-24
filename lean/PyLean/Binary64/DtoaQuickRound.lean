@@ -668,6 +668,93 @@ theorem qs_pos_iv {x : F64} (xf : x.isFinite = true) (x0 : 0 < x.toRat) {k : Int
     have e2 : 2 * ie - 3 = 1 + (0 + (0 + 2 * (ie - 2))) := by omega
     rw [e2]; exact g3
 
+/-- dtoa.c:2401-2433 as a whole: `u` is within `r1 ^ (2 * ieps - 3)` of `x * 10 ** -k`. -/
+theorem qs_iv {x : F64} (xf : x.isFinite = true) (x0 : 0 < x.toRat) {k : Int} (hk0 : -324 ≤ k)
+    (hk1 : k ≤ 308) (hT : x.toRat * (10 : Rat) ^ (-k) ≤ 10)
+    (hlow : 0 < k → 1 / 10 ^ 300 ≤ x.toRat * (10 : Rat) ^ (-k)) :
+    (quickScale x k).1.isFinite = true ∧ 0 < (quickScale x k).1.toRat ∧
+    Iv (quickScale x k).1.toRat (x.toRat * (10 : Rat) ^ (-k)) (2 * (quickScale x k).2 - 3) ∧
+    2 ≤ (quickScale x k).2 ∧ (quickScale x k).2 ≤ 8 := by
+  rcases Int.lt_trichotomy k 0 with h | h | h
+  · exact qs_neg_iv xf x0 h hk0 hT
+  · subst h
+    have e : quickScale x 0 = (x, 2) := by unfold quickScale; simp
+    rw [e]
+    simp only
+    have e1 : x.toRat * (10 : Rat) ^ (-(0 : Int)) = x.toRat := by
+      rw [show -(0 : Int) = ((0 : Nat) : Int) from rfl, Dk.z10_nat]; simp
+    rw [e1]
+    exact ⟨xf, x0, iv_mono iv_refl (by omega) (Rat.le_of_lt x0) (Rat.le_of_lt x0), by omega, by omega⟩
+  · exact qs_pos_iv xf x0 h hk1 hT (hlow h)
+
+open Dk DQ in
+theorem kOf_le298 (u : F64) {d : F64} (hd : d.isFinite = true) (hd1 : 1 ≤ d.toRat) (hd2 : d.toRat < 2)
+    {i : Int} (hi0 : -1100 ≤ i) (hi1 : i ≤ 990) : (D2.kOf u d i).1 ≤ 298 := by
+  obtain ⟨f, l, u'⟩ := ds_range hd hd1 hd2 hi0 (by omega)
+  obtain ⟨-, -, hn⟩ := ds_near hd hd1 hd2 hi0 (by omega)
+  have hk1 := k1_floor f l u'
+  have riu : (i : Rat) ≤ 990 := by have := intR_le hi1; push_cast at this; exact this
+  have : (dsF d i).toRat < 299 := by unfold dsE q1 q2 q3 at hn; grind
+  have hf : (dsF d i).toRat.floor < 299 := Rat.floor_lt_iff.2 (by push_cast; exact this)
+  unfold D2.kOf
+  simp only
+  rw [hk1]
+  generalize (dsF d i).toRat.floor = K at hf
+  split
+  · split <;> simp only <;> omega
+  · simp only; omega
+
+/-- A `k > 0` from dtoa.c:2318-2330 leaves `x / 10 ** k >= 10 ** -300`: the double is normal
+with binary exponent at least 0, and below `2 ** 991` the estimate gives `k <= 298`. -/
+theorem k_low {u : F64} (uf : u.isFinite = true) (us : u.sign = false) (hz : u.isZero = false)
+    (hk : 0 < (D2.kOf u (D2.tripOf u (d2b u).2.1 (d2b u).2.2).1 (D2.tripOf u (d2b u).2.1 (d2b u).2.2).2.1).1) :
+    1 / 10 ^ 300 ≤ u.toRat * (10 : Rat) ^ (-(D2.kOf u (D2.tripOf u (d2b u).2.1 (d2b u).2.2).1
+      (D2.tripOf u (d2b u).2.1 (d2b u).2.2).2.1).1) := by
+  have hx0 : 0 ≤ u.toRat := by rw [toRat_of_finite uf, us]; exact mantVal_nonneg u
+  unfold D2.tripOf at hk ⊢
+  rw [Dk.i0_eq us] at hk ⊢
+  by_cases hb : u.bexp = 0
+  · exfalso
+    simp only [hb, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hk
+    obtain ⟨a1, a2, a3, a4, a5, -⟩ := Dk.k_sub us uf hb hz rfl rfl
+    obtain ⟨L, hL, -, l2, -⟩ := Dk.sub_len us uf hb hz
+    have := (D2.k_up u a1 a2 a3 a4 a5).2 (by rw [hL]; unfold Bias P; omega)
+    omega
+  · have hb' : (u.bexp != 0) = true := by simp [hb]
+    simp only [hb', ↓reduceIte] at hk ⊢
+    obtain ⟨d2f, d2a, d2b'⟩ := Dk.d2_facts (u := u) us
+    have hbl := bexp_lt u
+    have hfin := (isFinite_eq u).1 uf
+    have hv := Dk.d2_val us uf hb
+    have h308 := DQ.kOf_le308 u d2f d2a d2b' (i := (u.bexp : Int) - Bias) (by unfold Bias; omega)
+      (by unfold Bias; omega)
+    have hup := D2.k_up u d2f d2a d2b' (i := (u.bexp : Int) - Bias) (by unfold Bias; omega)
+      (by unfold Bias; omega)
+    have h298 := fun h => kOf_le298 u d2f d2a d2b' (i := (u.bexp : Int) - Bias) (by unfold Bias; omega) h
+    generalize (D2.kOf u (mkWords ((word0 u &&& Frac_mask) ||| Exp_1) (word1 u))
+      ((u.bexp : Int) - Bias)).1 = K at hk h308 hup h298 ⊢
+    generalize mkWords ((word0 u &&& Frac_mask) ||| Exp_1) (word1 u) = d at d2f d2a d2b' hv
+    generalize hI : (u.bexp : Int) - Bias = I at hv hup h298
+    have hI0 : 0 ≤ I := by
+      apply Int.not_lt.1; intro hc; have := hup.2 (by omega); omega
+    have hxI : pw I ≤ u.toRat := by
+      rw [hv]
+      have := Rat.mul_le_mul_of_nonneg_right d2a (Rat.le_of_lt (pw_pos I))
+      grind
+    by_cases hI1 : I ≤ 990
+    · have hK := h298 hI1
+      have a1 : (10 : Rat) ^ (-(298 : Int)) ≤ (10 : Rat) ^ (-K) := Dk.ten_le (by omega)
+      have a2 : (1 : Rat) ≤ u.toRat := Rat.le_trans (by have := pw_le hI0; rw [pw_zero] at this; exact this) hxI
+      have a3 : (1 : Rat) / 10 ^ 300 ≤ (10 : Rat) ^ (-(298 : Int)) := by decide +kernel
+      have a4 := Rat.mul_le_mul_of_nonneg_right a2 (Rat.le_of_lt (Rat.zpow_pos (n := -K) (by decide : (0 : Rat) < 10)))
+      grind
+    · have a1 : (10 : Rat) ^ (-(308 : Int)) ≤ (10 : Rat) ^ (-K) := Dk.ten_le (by omega)
+      have a2 : pw 991 ≤ u.toRat := Rat.le_trans (pw_le (by omega)) hxI
+      have a3 : (1 : Rat) / 10 ^ 300 ≤ pw 991 * (10 : Rat) ^ (-(308 : Int)) := by decide +kernel
+      have a4 := Rat.mul_le_mul_of_nonneg_right a2 (Rat.le_of_lt (Rat.zpow_pos (n := -K) (by decide : (0 : Rat) < 10)))
+      have a5 := Rat.mul_le_mul_of_nonneg_left a1 (Rat.le_of_lt (pw_pos 991))
+      grind
+
 end DQR
 
 end PyLean.Binary64
