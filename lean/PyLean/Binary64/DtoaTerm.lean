@@ -395,5 +395,160 @@ theorem mult_normal {a b : Bigint} (ha : Normal a) (hb : Normal b) : Normal (mul
       · simp only [Bigint.val] at hv
         rw [← trimHigh_val, hv]; exact Nat.ne_of_gt (Nat.mul_pos pa pb)
 
+theorem multadd_normal {b : Bigint} (hb : Normal b) {m : Nat} (h1 : 1 ≤ m) (h2 : m < 2 ^ 32) :
+    Normal (multadd b m 0) := by
+  refine ⟨multaddLoop_limbs h2 _ _ hb.limbs (by decide), ?_, ?_⟩
+  · simp only [multadd]
+    cases hx : b.x with
+    | nil => exact absurd hx hb.ne
+    | cons d ds => exact multaddLoop_ne _ _ _
+  · simp only [multadd, Bigint.wds, Bigint.top]
+    have ht := hb.top
+    match hx : b.x, ht with
+    | [], _ => exact absurd hx hb.ne
+    | [d], _ =>
+      simp only [multaddLoop]
+      by_cases hq : (d * m + 0) / 2 ^ 32 = 0
+      · left
+        have : d * m < 2 ^ 32 := by omega
+        simp [this]
+      · right
+        have hq' : ((d * m + 0) / 2 ^ 32 != 0) = true := by simpa using hq
+        simp only [hq', ↓reduceIte]; simpa using hq
+    | d :: e :: es, ht =>
+      right
+      have : (d :: e :: es).getLastD 0 ≠ 0 := by
+        rcases ht with h | h
+        · simp [Bigint.wds, hx] at h
+        · simpa [Bigint.top, hx] using h
+      exact multaddLoop_last h1 _ _ (by simp) this
+
+theorem p5s_ok : ∀ i, i < 8 → ((p5s[i]!).x.all (· < 2 ^ 32) && (p5s[i]!).x != [] &&
+    ((p5s[i]!).x.length == 1 || (p5s[i]!).x.getLastD 0 != 0)) = true := by decide +kernel
+
+theorem p5s_normal {i : Nat} (hi : i < 8) : Normal (p5s[i]!) := by
+  have h := p5s_ok i hi
+  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq,
+    Bool.or_eq_true, beq_iff_eq] at h
+  exact ⟨h.1.1, h.1.2, h.2⟩
+
+theorem pow5Loop_normal : ∀ (fuel i k : Nat) (b : Bigint), Normal b → k < 2 ^ fuel → i + fuel ≤ 8 →
+    Normal (pow5Loop fuel i k b) := by
+  intro fuel
+  induction fuel with
+  | zero => intro i k b hb _ _; simpa [pow5Loop] using hb
+  | succ n ih =>
+    intro i k b hb hk hi
+    have hb1 : Normal (if k &&& 1 != 0 then mult b (p5s[i]!) else b) := by
+      split
+      · exact mult_normal hb (p5s_normal (by omega))
+      · exact hb
+    unfold pow5Loop
+    simp only []
+    generalize (if k &&& 1 != 0 then mult b (p5s[i]!) else b) = b1 at hb1 ⊢
+    split
+    · exact hb1
+    · exact ih _ _ _ hb1 (by rw [Nat.pow_succ] at hk; omega) (by omega)
+
+theorem pow5mult_normal {b : Bigint} (hb : Normal b) {k : Nat} (hk : k < 1024) : Normal (pow5mult b k) := by
+  unfold pow5mult
+  simp only []
+  have hb1 : Normal (if k &&& 3 != 0 then multadd b ([5, 25, 125].getD ((k &&& 3) - 1) 0) 0 else b) := by
+    split
+    · have m3 : k &&& 3 = k % 4 := Nat.and_two_pow_sub_one_eq_mod k 2
+      rename_i h
+      rw [m3] at h ⊢
+      have : k % 4 = 1 ∨ k % 4 = 2 ∨ k % 4 = 3 := by simp at h; omega
+      rcases this with e | e | e <;> rw [e] <;> exact multadd_normal hb (by decide) (by decide)
+    · exact hb
+  generalize (if k &&& 3 != 0 then multadd b ([5, 25, 125].getD ((k &&& 3) - 1) 0) 0 else b) = b1 at hb1 ⊢
+  split
+  · exact hb1
+  · exact pow5Loop_normal 8 0 (k / 4) b1 hb1 (by omega) (by omega)
+
+theorem i2b1_normal : Normal (i2b 1) := ⟨by intro d hd; simp [i2b] at hd; omega, by simp [i2b], Or.inl rfl⟩
+
+theorem top_mem {b : Bigint} (hb : Normal b) : b.top < 2 ^ 32 := by
+  have hne := hb.ne
+  simp only [Bigint.top]
+  rw [List.getLastD_eq_getLast?, List.getLast?_eq_getLast hne]
+  exact hb.limbs _ (List.getLast_mem hne)
+
+theorem bits_unique {V A B : Nat} (hA : 1 ≤ A) (hB : 1 ≤ B) (h1 : 2 ^ (A - 1) ≤ V) (h2 : V < 2 ^ A)
+    (h3 : 2 ^ (B - 1) ≤ V) (h4 : V < 2 ^ B) : A = B := by
+  have a := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).1 (Nat.lt_of_le_of_lt h1 h4)
+  have b := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).1 (Nat.lt_of_le_of_lt h3 h2)
+  omega
+
+/-- `S` after dtoa.c:2557-2558 (`S = pow5mult(S, s5)`) and :2616-2624 (`i = dshift(S, s2)`,
+`S = lshift(S, s2)`): normal, with bit 27 the top bit of its top limb, as `quorem` needs,
+and value `5 ** s5 * 2 ** s2`. -/
+theorem S_norm (s5 : Nat) (hs5 : s5 < 1024) (s23 : Int) (hs23 : 0 ≤ s23) :
+    Normal (if 0 < s23 + (dshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23 : Int)
+      then lshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1)
+        (s23 + (dshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23 : Int)).toNat
+      else (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1)) ∧
+    2 ^ 27 ≤ (if 0 < s23 + (dshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23 : Int)
+      then lshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1)
+        (s23 + (dshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23 : Int)).toNat
+      else (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1)).top ∧
+    (if 0 < s23 + (dshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23 : Int)
+      then lshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1)
+        (s23 + (dshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23 : Int)).toNat
+      else (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1)).top < 2 ^ 28 ∧
+    (if 0 < s23 + (dshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23 : Int)
+      then lshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1)
+        (s23 + (dshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23 : Int)).toNat
+      else (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1)).val =
+      5 ^ s5 * 2 ^ (s23 + (dshift (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23 : Int)).toNat := by
+  have hS0 : Normal (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) := by
+    split
+    · exact pow5mult_normal i2b1_normal hs5
+    · exact i2b1_normal
+  have hv0 : (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1).val = 5 ^ s5 := by
+    split
+    · rw [pow5multValue_proven _ _ hs5]; simp [i2b, Bigint.val, limbsVal]
+    · rename_i h; have : s5 = 0 := by omega
+      subst this; simp [i2b, Bigint.val, limbsVal]
+  have hds := dshiftSpec_proven (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) s23
+  generalize (if 0 < s5 then pow5mult (i2b 1) s5 else i2b 1) = S0 at hS0 hv0 hds ⊢
+  generalize hD : dshift S0 s23 = D at hds ⊢
+  obtain ⟨hD32, hmod⟩ := hds
+  have ht : (s23 + (D : Int)).toNat = s23.toNat + D := by omega
+  have hS1 : Normal (if 0 < s23 + (D : Int) then lshift S0 (s23 + (D : Int)).toNat else S0) := by
+    split
+    · exact lshift_normal hS0 _
+    · exact hS0
+  have hv1 : (if 0 < s23 + (D : Int) then lshift S0 (s23 + (D : Int)).toNat else S0).val =
+      5 ^ s5 * 2 ^ (s23 + (D : Int)).toNat := by
+    split
+    · rw [lshiftValue_proven _ _ hS0.limbs, hv0]
+    · rename_i h; have : (s23 + (D : Int)).toNat = 0 := by omega
+      rw [this, hv0]; simp
+  generalize (if 0 < s23 + (D : Int) then lshift S0 (s23 + (D : Int)).toNat else S0) = S1 at hS1 hv1 ⊢
+  have p5 : 0 < 5 ^ s5 := Nat.pow_pos (by decide)
+  have h0ne : S0.val ≠ 0 := by rw [hv0]; omega
+  have h1ne : S1.val ≠ 0 := by rw [hv1]; exact Nat.ne_of_gt (Nat.mul_pos p5 (Nat.two_pow_pos _))
+  obtain ⟨t0, h0lt, a1, a2⟩ := bitlen hS0 h0ne
+  obtain ⟨t1, h1lt, b1, b2⟩ := bitlen hS1 h1ne
+  have hw0 : 1 ≤ S0.wds := by have := hS0.ne; simp [Bigint.wds]; exact List.length_pos_iff.2 this
+  have hw1 : 1 ≤ S1.wds := by have := hS1.ne; simp [Bigint.wds]; exact List.length_pos_iff.2 this
+  generalize hT : (s23 + (D : Int)).toNat = T at hv1 ht
+  have c1 : 2 ^ (32 * S0.wds - hi0bits S0.top + T - 1) ≤ S1.val := by
+    rw [hv1, ← hv0, show 32 * S0.wds - hi0bits S0.top + T - 1 = (32 * S0.wds - hi0bits S0.top - 1) + T by omega,
+      Nat.pow_add]
+    exact Nat.mul_le_mul_right _ a1
+  have c2 : S1.val < 2 ^ (32 * S0.wds - hi0bits S0.top + T) := by
+    rw [hv1, ← hv0, Nat.pow_add]
+    exact Nat.mul_lt_mul_of_pos_right a2 (Nat.two_pow_pos _)
+  have heq := bits_unique (by omega) (by omega) b1 b2 c1 c2
+  have hh : hi0bits S1.top = 4 := by
+    rw [show max s23 0 = s23 by omega] at hmod
+    omega
+  obtain ⟨-, hspec⟩ := hi0bitsSpec_proven
+  obtain ⟨-, l1, l2⟩ := hspec S1.top (Nat.pos_of_ne_zero t1) (top_mem hS1)
+  rw [hh] at l1 l2
+  exact ⟨hS1, by omega, by omega, hv1⟩
+
 end Dt
 end PyLean.Binary64
