@@ -239,7 +239,7 @@ def partialCallPy {α : Type} (func : Fn α) (pargs : List (PArg α)) (pkw : Lis
 def oobRead : PyExc := .named "SIGSEGV" "read past the end of the call arguments"
 
 /-- The first loop of the merge in `partial_call`, Modules/_functoolsmodule.c:645-653, and of
-`partial_vectorcall`, :450-458: `none` when `args[j]` is past the end. -/
+`partial_vectorcall`, :535-543: `none` when `args[j]` is past the end. -/
 def cMergeLoop {α : Type} (args : List α) : List (PArg α) → Nat → Option (List α × Nat)
   | [], j => some ([], j)
   | .ph :: rest, j =>
