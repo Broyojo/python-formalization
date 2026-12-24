@@ -771,6 +771,36 @@ theorem quickDigits_ok (eps : F64) : ∀ (fuel : Nat) (ilim : Int) (i : Nat) (u 
         obtain ⟨m1, m2, m3⟩ := mul10 wf w0 w1
         exact ih ilim (i + 1) _ s' k r m1 m2 m3 hs' (by omega) (by omega) h
 
+/-- The quick path of `_Py_dg_dtoa` in mode 2 writes digits only, at most `ilim` of them. -/
+theorem quick_ok (x : F64) (hx : x.isFinite = true) : ∀ (k : Int) (kc : Bool) (ilim : Int)
+    (r : List Nat × Int), x.abs.isZero = false →
+    D2.kOf x.abs (D2.tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2).1
+      (D2.tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2).2.1 = (k, kc) →
+    1 ≤ ilim → ilim ≤ 14 → dtoaQuick x.abs k ilim ilim ilim kc = some r → D2.DigOK ilim r.1 := by
+  intro k kc ilim r hz hK hi _ h
+  obtain ⟨us, uf, -⟩ := Dk.abs_facts hx
+  have hq := qs_lt10 uf us hz
+  rw [hK] at hq
+  simp only at hq
+  unfold dtoaQuick at h
+  generalize quickScale x.abs k = Q at hq h
+  obtain ⟨u1, ieps1⟩ := Q
+  simp only at hq h
+  obtain ⟨f1, a1, b1⟩ := hq
+  have hn0 : (ilim == 0) = false := by simp; omega
+  by_cases hc : (kc && F64.lt u1 d1 && decide (0 < ilim)) = true
+  · rw [if_pos hc] at h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨-, hlt⟩, -⟩ := hc
+    rw [lt_of_finite f1 d1_hasVal.1, d1_hasVal.2] at hlt
+    simp only [decide_eq_true_eq] at hlt
+    simp only [show ¬ (ilim ≤ 0) by omega, ↓reduceIte, hn0, Bool.false_eq_true] at h
+    obtain ⟨m1, m2, m3⟩ := mul10 f1 a1 hlt
+    exact quickDigits_ok _ _ ilim 1 _ [] _ r m1 m2 m3 (by simp) rfl (by omega) h
+  · rw [if_neg hc] at h
+    simp only [hn0, Bool.false_eq_true, ↓reduceIte] at h
+    exact quickDigits_ok _ _ ilim 1 _ [] _ r f1 a1 b1 (by simp) rfl (by omega) h
+
 end DQ
 
 end PyLean.Binary64

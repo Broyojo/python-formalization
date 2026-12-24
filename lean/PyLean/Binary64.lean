@@ -41,6 +41,10 @@ import PyLean.Binary64.DtoaKernel
 import PyLean.Binary64.DtoaKeeps
 import PyLean.Binary64.DtoaK
 import PyLean.Binary64.DtoaTerm
+import PyLean.Binary64.DtoaMode2
+import PyLean.Binary64.DtoaQuick
+import PyLean.Binary64.EFormat
+import PyLean.Binary64.EFormatProof
 
 /-!
 Shared exact IEEE-754 binary64 model, and `Objects/floatobject.c`, `Python/dtoa.c`,
@@ -241,8 +245,8 @@ def entries : List Entry := [
     pyFns := ["PyOS_double_to_string", "format_float_short"]
     statement := "For finite x and 0 <= p <= INT_MAX - 1024, '%.{p}e' % x has p + 1 mantissa digits."
     source := "Doc/library/string.rst, format code 'e'"
-    status := .open, prop := ``EFormatDigitCount
-    notes := "Refuted on 3.14.7 for p = INT_MAX (bugs/binary64-format-precision-near-int-max.yaml); 3.15 refuses p above INT_MAX - 1024 (pystrtod-precision-guard). Still open: the statement needs _Py_dg_dtoa in mode 2 to return (not run out of fuel) at most p + 1 characters, all of them 0-9; format_float_short then pads to p + 1 (an empty digit string also gives p + 1). Proven: the k estimate is never too small, x < 10 ** (k + 1) for every finite positive double (dtoa_k_never_small, DtoaK.lean), so b < 10 * S at the first quorem; and the fixed-digit loop returns once b < 10 * S and S divides b * 10 ** m (fixedDigits_some, DtoaTerm.lean). Missing lemmas: (2) the quick path (dtoa.c:2401-2497) keeps every L in 0..9, which needs an error bound for the scaling with bigtens counted by ieps; (3) the mode-2 bignum path: dtoaBig_some covers mode 3 with k >= 0 only; mode 2 needs the same for k < 0 (b = pow5mult(b, -k), S a power of two) and for subnormals, plus the bound of each digit to 0..9 (quorem of b < 10 * S); (4) the small-integer loop (dtoa.c:2510-2539) keeps u an integer below 2 ** 53 and stops within k + 1 <= 15 of its 40 steps." },
+    status := .proven, prop := ``EFormatDigitCount, thm := some ``eFormatDigitCount_proven
+    notes := "Refuted on 3.14.7 for p = INT_MAX (bugs/binary64-format-precision-near-int-max.yaml); 3.15 refuses p above INT_MAX - 1024 (pystrtod-precision-guard). The statement includes that the call returns: a dtoa that ran out of fuel gives none, not some (p + 1). Proof (EFormatProof.lean): _Py_dg_dtoa in mode 2 returns for every finite x and ndigits (dtoa2_top, dtoa_mode2_some, DtoaMode2.lean), and each path writes only 0-9, at most ilim = p + 1 of them: the bignum loop (dtoaBig2_ok, from dtoa_k_never_small), the small-integer loop (small_ok), and the quick path (quick_ok, DtoaQuick.lean: the k estimate leaves u <= 10 ** (k + 1) * (1 - 2^-31), or (1 - 2^-53) after the exact tens check (k_margin); quickScale is monotone in u (quickScale_le) and a per-k kernel table q_all bounds u / 10 ** k below 10 for k in -324..308; then each L is a digit and 10 * (u - L) stays below 10 (quickDigits_ok)). format_float_short pads to p + 1 (eformat_of_dtoa, EFormat.lean). Wrong functions that fail: no zero padding ('%.3e' % 1.0 would be '1e+00', 1 digit), padding to p instead of p + 1, a k one too small (the quick path would emit L = 10, ':', or p + 2 digits), and a dtoa that runs out of fuel (none). Smoke test: 199892 random finite doubles and p on 3.15.2, all p + 1." },
   { id := "pystrtod-precision-guard", pyFile := strtodFile, pyFns := ["PyOS_double_to_string"]
     statement := "A precision beyond +-(INT_MAX - 1024) raises ValueError('precision too big') for every value and format code; any other reaches the body, where precision + 1 for 'e' is exact."
     source := "Comment at pystrtod.c:404-411"

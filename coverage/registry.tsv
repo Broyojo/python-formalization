@@ -2029,7 +2029,7 @@ float-pack2-exact	proven	Objects/floatobject.c	PyFloat_Pack2
 float-unpack2-exact	proven	Objects/floatobject.c	PyFloat_Unpack2
 dtoa-fixed-keeps-integer-part	proven	Python/dtoa.c	_Py_dg_dtoa
 dtoa-mode3-no-wrap	proven	Python/dtoa.c	_Py_dg_dtoa
-pystrtod-e-format-digit-count	open	Python/pystrtod.c	PyOS_double_to_string,format_float_short
+pystrtod-e-format-digit-count	proven	Python/pystrtod.c	PyOS_double_to_string,format_float_short
 pystrtod-precision-guard	proven	Python/pystrtod.c	PyOS_double_to_string
 float-int-compare-exact	proven	Objects/floatobject.c	float_richcompare
 float-as-double	proven	Objects/floatobject.c	PyFloat_AsDouble
