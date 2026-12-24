@@ -914,17 +914,23 @@ def DtoaMode2Correct : Prop :=
       (10 : Rat) ^ (out.decpt - 1) ≤ digitsValue out ∧ digitsValue out < (10 : Rat) ^ out.decpt
 
 open D2 Dt Dk in
-/-- Mode 2, every path: `quick2_sig` for the quick path, `bigPathF` for the rest. -/
-theorem dtoaMode2Correct_proven : DtoaMode2Correct := by
-  intro x nd hx hz0
+/-- Mode 2, every path: `quick2_sig` for the quick path, `bigPathF` for the rest; with
+`try_quick = false` (mode 6) the quick path is skipped. -/
+theorem mode2_core (tq : Bool) (x : F64) (nd : Int) (hx : x.isFinite = true) (hz0 : x.isZero = false) :
+    ∃ (out : DtoaOut) (E M : Int), dtoaVq x 2 tq nd = some out ∧ out.sign = x.sign ∧
+      (∀ c ∈ out.digits, isDigit c = true) ∧ 1 ≤ out.digits.length ∧
+      (out.digits.length : Int) ≤ max nd 1 ∧
+      (10 : Rat) ^ E ≤ Rat.abs x.toRat ∧ Rat.abs x.toRat < (10 : Rat) ^ (E + 1) ∧
+      IsRoundHalfEven (Rat.abs x.toRat * (10 : Rat) ^ (max nd 1 - 1 - E)) M ∧
+      digitsValue out = (M : Rat) * (10 : Rat) ^ (E + 1 - max nd 1) ∧
+      (10 : Rat) ^ (out.decpt - 1) ≤ digitsValue out ∧ digitsValue out < (10 : Rat) ^ out.decpt := by
   obtain ⟨us, uf, uv⟩ := abs_facts hx
   have hz' : x.abs.isZero = false := by rw [abs_isZero]; exact hz0
   have hexp : (word0 x.abs &&& Exp_mask == Exp_mask) = false := by
     rw [exp_word us]; have := (isFinite_eq _).1 uf; simp [Exp_mask]; omega
   have hn : 1 ≤ max nd 1 := by omega
   have hmax : (if nd ≤ 0 then 1 else nd) = max nd 1 := by split <;> omega
-  rw [dtoa_eqV2]
-  unfold dtoaV
+  unfold dtoaVq
   simp only [sign_word, clear_sign, hexp, Bool.false_eq_true, ↓reduceIte]
   rw [if_neg (by simp [hz'])]
   rw [← uv]
@@ -1004,6 +1010,28 @@ theorem dtoaMode2Correct_proven : DtoaMode2Correct := by
       exact fin r (hQ k kc rfl (max nd 1) hn (by unfold Quick_max at hc; omega) r hr)
     · rw [hr0]; exact fin r0 (sig_of1 hn hd0 hsh0 hv0 hM0 e1 e2)
   · rw [hr0]; exact fin r0 (sig_of1 hn hd0 hsh0 hv0 hM0 e1 e2)
+
+theorem dtoaMode2Correct_proven : DtoaMode2Correct := by
+  intro x nd hx hz0
+  rw [D2.dtoa_eqVq2]
+  exact mode2_core true x nd hx hz0
+
+/-- Mode 6 (dtoa.c:2228-2229, a debugging mode: mode 2 without the floating-point quick path,
+:2354-2357), which CPython never calls, returns what `DtoaMode2Correct` says mode 2 returns. -/
+def DtoaMode6Correct : Prop :=
+  ∀ (x : F64) (nd : Int), x.isFinite = true → x.isZero = false →
+    ∃ (out : DtoaOut) (E M : Int), _Py_dg_dtoa x 6 nd = some out ∧ out.sign = x.sign ∧
+      (∀ c ∈ out.digits, isDigit c = true) ∧ 1 ≤ out.digits.length ∧
+      (out.digits.length : Int) ≤ max nd 1 ∧
+      (10 : Rat) ^ E ≤ Rat.abs x.toRat ∧ Rat.abs x.toRat < (10 : Rat) ^ (E + 1) ∧
+      IsRoundHalfEven (Rat.abs x.toRat * (10 : Rat) ^ (max nd 1 - 1 - E)) M ∧
+      digitsValue out = (M : Rat) * (10 : Rat) ^ (E + 1 - max nd 1) ∧
+      (10 : Rat) ^ (out.decpt - 1) ≤ digitsValue out ∧ digitsValue out < (10 : Rat) ^ out.decpt
+
+theorem dtoaMode6Correct_proven : DtoaMode6Correct := by
+  intro x nd hx hz0
+  rw [D2.dtoa_eqVq6]
+  exact mode2_core false x nd hx hz0
 
 /-! ## Mode 3 for `|x| >= 1`: the digits and `decpt` -/
 
@@ -1235,5 +1263,198 @@ theorem dtoaFixedKeepsIntegerPart_proven : DtoaFixedKeepsIntegerPart := by
       exact fin r M d1' d2'' d3' hv1' g3 g4
     · rw [hb1]; exact fin r0 M1 hb2 hb3 hb4 hv1 f3 f4
   · rw [hb1]; exact fin r0 M1 hb2 hb3 hb4 hv1 f3 f4
+
+
+/-- Mode 3 of `_Py_dg_dtoa` (`'%.{p}f'`, `round(x, n)`) for every finite `x` of either sign and
+every C `int` `ndigits`: the call returns `sign(x)` and ASCII digits that read
+`M * 10 ** -ndigits`, with `M` the integer nearest `|x| * 10 ** ndigits`, ties to even. This
+takes in the `ndigits` that `dtoa-fixed-correct` leaves out: above 323 (`'%.400f' % 0.1`, where
+`|x| < 1` keeps `ilim = ndigits + k + 1` small enough for the quick path only for subnormals,
+and the digit loop stops once `b = 0`), below -308 (no digits: `|x| * 10 ** ndigits < 1/2`,
+the fcvt `no_digits` of dtoa.c:2645-2650 or the `ilim == 0` tests of :2444-2452 and
+:2504-2509), and beyond the clamp of dtoa.c:2385-2388, where both roundings agree (exact
+above `INT_MAX - 1024`, zero below its negative). -/
+def DtoaMode3AllNdigits : Prop :=
+  ∀ (x : F64) (ndigits : Int), x.isFinite = true → -(2 : Int) ^ 31 ≤ ndigits → ndigits < 2 ^ 31 →
+    ∃ (out : DtoaOut) (M : Int), _Py_dg_dtoa x 3 ndigits = some out ∧ out.sign = x.sign ∧
+      (∀ c ∈ out.digits, isDigit c = true) ∧ digitsValue out = (M : Rat) * (10 : Rat) ^ (-ndigits) ∧
+      IsRoundHalfEven (Rat.abs x.toRat * (10 : Rat) ^ ndigits) M
+
+/-- `|x| * 10 ** c` is below one half once `c <= -310`: no finite double reaches `10 ** 309`. -/
+theorem tiny_scale {X : Rat} {k c : Int} (h0 : 0 ≤ X) (hK : X < (10 : Rat) ^ (k + 1)) (hk : k ≤ 308)
+    (hc : c ≤ -310) : 0 ≤ X * (10 : Rat) ^ c ∧ X * (10 : Rat) ^ c < 1 / 2 := by
+  have hp := t10_pos c
+  refine ⟨Rat.mul_nonneg h0 (Rat.le_of_lt hp), ?_⟩
+  have a1 : X * (10 : Rat) ^ c < (10 : Rat) ^ (k + 1) * (10 : Rat) ^ c := Rat.mul_lt_mul_of_pos_right hK hp
+  rw [← t10_add] at a1
+  have a2 : (10 : Rat) ^ (k + 1 + c) ≤ (10 : Rat) ^ (-1 : Int) := Dk.ten_le (by omega)
+  have a3 : (10 : Rat) ^ (-1 : Int) < 1 / 2 := by decide +kernel
+  grind
+
+open D2 Dt Dk in
+/-- Mode 3 for every C `int` `ndigits`, every path; with `try_quick = false` (mode 7) the quick
+path is skipped. -/
+theorem mode3_core (tq : Bool) (x : F64) (nd : Int) (hx : x.isFinite = true) (hn0 : -(2 : Int) ^ 31 ≤ nd)
+    (hn1 : nd < 2 ^ 31) :
+    ∃ (out : DtoaOut) (M : Int), dtoaVq x 3 tq nd = some out ∧ out.sign = x.sign ∧
+      (∀ c ∈ out.digits, isDigit c = true) ∧ digitsValue out = (M : Rat) * (10 : Rat) ^ (-nd) ∧
+      IsRoundHalfEven (Rat.abs x.toRat * (10 : Rat) ^ nd) M := by
+  obtain ⟨us, uf, uv⟩ := abs_facts hx
+  have hexp : (word0 x.abs &&& Exp_mask == Exp_mask) = false := by
+    rw [exp_word us]; have := (isFinite_eq _).1 uf; simp [Exp_mask]; omega
+  unfold dtoaVq
+  simp only [sign_word, clear_sign, hexp, Bool.false_eq_true, ↓reduceIte]
+  by_cases hz : x.abs.isZero = true
+  · rw [if_pos hz]
+    refine ⟨_, 0, rfl, rfl, fun c hc => by simp at hc; subst hc; decide, by rw [digitsValue_zero]; simp, ?_⟩
+    rw [← uv, toRat_of_isZero hz, Rat.zero_mul]; exact rhe_exact 0
+  rw [if_neg hz]
+  have hz' : x.abs.isZero = false := by simpa using hz
+  rw [← uv]
+  -- the clamp of dtoa.c:2385-2388
+  generalize hc : clampNdigits nd = c
+  have hc0 : -precisionMax ≤ c ∧ c ≤ precisionMax ∧ (-precisionMax ≤ nd → nd ≤ precisionMax → c = nd) ∧
+      (precisionMax < nd → c = precisionMax) ∧ (nd < -precisionMax → c = -precisionMax) := by
+    rw [← hc]; unfold clampNdigits precisionMax at *
+    split
+    · omega
+    · split <;> omega
+  obtain ⟨tf, t1, t2, ti, ti0, ti1⟩ := trip_facts us uf hz'
+  obtain ⟨kb1, kb2, hK⟩ := k_bounds uf us hz'
+  have hkc := DS.kOf_kc x.abs (tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2).1
+    (tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2).2.1
+  obtain ⟨hDn, hDv, -⟩ := d2bSpec_proven x.abs uf
+  obtain ⟨hD1, -, hD3, hD4⟩ := hDv hz'
+  have hbe := be_ge uf us hz'
+  have hk308 := (DQ.k_margin uf us hz').2
+  have hq' := fun k kc => DQR.dtoaQuickRounds_proven x.abs c uf us hz' k kc
+  generalize hT : tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2 = T at tf t1 t2 ti ti0 ti1 kb1 kb2 hK hkc hk308 hq' ⊢
+  obtain ⟨d2', i1, denorm⟩ := T
+  simp only at tf t1 t2 ti ti0 ti1 kb1 kb2 hK hkc hk308 hq' ⊢
+  obtain ⟨ku1, ku2⟩ := k_up x.abs tf t1 t2 ti0 ti1
+  have hknn : 0 ≤ i1 → 1 ≤ x.abs.toRat → 0 ≤ (kOf x.abs d2' i1).1 := fun h0 h1 =>
+    k_nonneg uf h1 tf t1 t2 h0 ti1
+  generalize hKK : kOf x.abs d2' i1 = KK at kb1 kb2 hK hkc hk308 hq' ku1 ku2 hknn ⊢
+  obtain ⟨k, kc⟩ := KK
+  simp only at kb1 kb2 hK hkc hk308 hq' ku1 ku2 hknn ⊢
+  have hk0 : -324 ≤ k := by
+    apply Int.not_lt.1; intro hc'
+    have a1 := Dk.ten_le (show k + 1 ≤ -324 by omega)
+    have a2 : (10 : Rat) ^ (-324 : Int) < pw (-1074) := by decide +kernel
+    have := D2.pw_le_toRat uf us hz'
+    grind
+  obtain ⟨hL3, -⟩ := mode3NoWrap_proven nd k hn0 hn1 (by omega) (by omega)
+  rw [hc] at hL3
+  have hL : limitsOf 3 nd k = (c + k + 1, c + k, c) := by
+    simp only [limitsOf, show ((3 : Nat) == 2) = false from rfl, show ((3 : Nat) == 3) = true from rfl,
+      Bool.false_eq_true, ↓reduceIte]
+    exact hL3
+  rw [hL]
+  simp only
+  generalize hDD : d2b x.abs = D at hDn hD1 hD3 hD4 hbe ti ⊢
+  obtain ⟨b, be, bbits⟩ := D
+  simp only at hDn hD1 hD3 hD4 hbe ti ⊢
+  have hbb53 : bbits ≤ 53 := by have := bbits_le uf us hz'; rw [hDD] at this; exact this
+  have hbb : 1 ≤ bbits := by
+    rcases Nat.eq_zero_or_pos bbits with h | h
+    · subst h; simp at hD4; omega
+    · exact h
+  have hk2 : 1 ≤ k → -52 ≤ be := by
+    intro h; have := mt ku2 (by omega); omega
+  have hx0 : 0 ≤ x.abs.toRat := by rw [toRat_of_finite uf, us]; exact mantVal_nonneg x.abs
+  rw [abs_of_nonneg hx0] at hD1
+  have hbe' : -1074 ≤ be := by
+    have : -1074 ≤ x.abs.lsbExp := by unfold F64.lsbExp; omega
+    omega
+  have hsm : 0 ≤ be → 0 ≤ k := by
+    intro h
+    apply hknn (by omega)
+    obtain ⟨E, rfl⟩ := Int.eq_ofNat_of_zero_le h
+    rw [← hD1, pw_natCast]
+    have hb1 : 1 ≤ b.val := Nat.le_trans (Nat.one_le_two_pow) hD3
+    have : 1 ≤ b.val * 2 ^ E := Nat.le_trans hb1 (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
+    exact_mod_cast this
+  -- from the rounding at `c` to the rounding at `ndigits`
+  have fin : ∀ (r : List Nat × Int) (M : Int), AllDig r.1 → outVal r = (M : Rat) * (10 : Rat) ^ (-c) →
+      IsRoundHalfEven (x.abs.toRat * (10 : Rat) ^ c) M →
+      ∃ (out : DtoaOut) (M : Int), some { digits := r.1.reverse, decpt := r.2 + 1, sign := x.sign } = some out ∧
+        out.sign = x.sign ∧ (∀ c ∈ out.digits, isDigit c = true) ∧
+        digitsValue out = (M : Rat) * (10 : Rat) ^ (-nd) ∧
+        IsRoundHalfEven (x.abs.toRat * (10 : Rat) ^ nd) M := by
+    intro r M hd hv hM
+    have hdv : digitsValue { digits := r.1.reverse, decpt := r.2 + 1, sign := x.sign } = outVal r := by
+      rw [digitsValue_eq]
+    have hdd : ∀ c ∈ r.1.reverse, isDigit c = true := fun c hc => hd c (List.mem_reverse.1 hc)
+    by_cases hlo : nd < -precisionMax
+    · -- both roundings are 0
+      have hcm := hc0.2.2.2.2 hlo
+      unfold precisionMax at hcm hlo
+      obtain ⟨q0, q1⟩ := tiny_scale hx0 hK hk308 (show c ≤ -310 by omega)
+      obtain ⟨p0, p1⟩ := tiny_scale hx0 hK hk308 (show nd ≤ -310 by omega)
+      have hM0 : M = 0 := int_pin hM (by push_cast; grind) (by push_cast; grind)
+      refine ⟨_, 0, rfl, rfl, hdd, ?_, ?_⟩
+      · rw [hdv, hv, hM0]; simp
+      · unfold IsRoundHalfEven
+        refine ⟨?_, fun _ => by decide⟩
+        have e0 : x.abs.toRat * (10 : Rat) ^ nd - ((0 : Int) : Rat) = x.abs.toRat * (10 : Rat) ^ nd := by push_cast; grind
+        rw [e0, abs_of_nonneg p0]
+        exact Rat.le_of_lt p1
+    by_cases hhi : precisionMax < nd
+    · -- clamped above: both roundings are exact
+      have hcm := hc0.2.2.2.1 hhi
+      obtain ⟨Wc, hWc⟩ := int_of_large hx (c := c) (by rw [hcm]; unfold precisionMax; omega)
+      obtain ⟨Wn, hWn⟩ := int_of_large hx (c := nd) (by unfold precisionMax at hhi; omega)
+      rw [← uv] at hWc hWn
+      rw [hWc] at hM
+      have hMW := rhe_int hM
+      refine ⟨_, Wn, rfl, rfl, hdd, ?_, by rw [hWn]; exact rhe_exact Wn⟩
+      rw [hdv, hv, hMW, ← hWc, ← hWn, Rat.mul_assoc, Rat.mul_assoc, ← t10_add, ← t10_add,
+        show c + -c = 0 by omega, show nd + -nd = 0 by omega]
+    · have hcd := hc0.2.2.1 (by omega) (by omega)
+      subst hcd
+      exact ⟨_, M, rfl, rfl, hdd, by rw [hdv]; exact hv, hM⟩
+  -- the small-integer and bignum paths, at `c`
+  have big : ∃ (r : List Nat × Int) (M : Int), bigPathV x.abs 3 b be bbits denorm kc (scalesOf bbits i1 k).1
+        (scalesOf bbits i1 k).2.1 (scalesOf bbits i1 k).2.2.1 (scalesOf bbits i1 k).2.2.2 k
+        (c + k + 1) (c + k) c x.sign = some { digits := r.1.reverse, decpt := r.2 + 1, sign := x.sign } ∧
+      AllDig r.1 ∧ outVal r = (M : Rat) * (10 : Rat) ^ (-c) ∧
+      IsRoundHalfEven (x.abs.toRat * (10 : Rat) ^ c) M := by
+    by_cases hsmall : c + k + 1 ≤ 1300
+    · obtain ⟨r0, hr0, hd0, M0, hM01, hM02⟩ := bigPath3_val x.abs b be bbits denorm kc i1 k c x.sign uf hDn
+        hD1.symm hK ti hbe' hk0 hk308 hk2 hsm hsmall
+      exact ⟨r0, M0, hr0, hd0, hM01, hM02⟩
+    · obtain ⟨r0, kk, ilim, M0, hr0, hd0, -, -, hv0, hM0, -, -, hcase⟩ :=
+        bigPathF x.abs uf b be bbits denorm kc i1 k hDn hD1.symm hK kb1 kb2 hkc ti hbe' hk0 hk308 hk2 hsm
+          3 rfl (c + k + 1) (c + k) c (by omega) (by omega) (fun _ => by omega) x.sign
+      have hik : ilim - 1 - kk = c := by rcases hcase with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega
+      refine ⟨r0, M0, hr0, hd0, by rw [hv0]; congr 2; omega, by rw [← hik]; exact hM0⟩
+  obtain ⟨r0, M0, hr0, hd0, hM01, hM02⟩ := big
+  split
+  · rename_i hq
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hq
+    split
+    · rename_i r hr
+      obtain ⟨hd, M, hM1, hM2⟩ := hq' k kc rfl hq.2.1 (by unfold Quick_max at hq; omega) r hr
+      exact fin r M hd hM1 hM2
+    · rw [hr0]; exact fin r0 M0 hd0 hM01 hM02
+  · rw [hr0]; exact fin r0 M0 hd0 hM01 hM02
+
+theorem dtoaMode3AllNdigits_proven : DtoaMode3AllNdigits := by
+  intro x nd hx hn0 hn1
+  rw [D2.dtoa_eqVq3]
+  exact mode3_core true x nd hx hn0 hn1
+
+/-- Mode 7 (a debugging mode: mode 3 without the floating-point quick path, dtoa.c:2354-2357),
+which CPython never calls, returns what `DtoaMode3AllNdigits` says mode 3 returns. -/
+def DtoaMode7AllNdigits : Prop :=
+  ∀ (x : F64) (ndigits : Int), x.isFinite = true → -(2 : Int) ^ 31 ≤ ndigits → ndigits < 2 ^ 31 →
+    ∃ (out : DtoaOut) (M : Int), _Py_dg_dtoa x 7 ndigits = some out ∧ out.sign = x.sign ∧
+      (∀ c ∈ out.digits, isDigit c = true) ∧ digitsValue out = (M : Rat) * (10 : Rat) ^ (-ndigits) ∧
+      IsRoundHalfEven (Rat.abs x.toRat * (10 : Rat) ^ ndigits) M
+
+theorem dtoaMode7AllNdigits_proven : DtoaMode7AllNdigits := by
+  intro x nd hx hn0 hn1
+  rw [D2.dtoa_eqVq7]
+  exact mode3_core false x nd hx hn0 hn1
 
 end PyLean.Binary64

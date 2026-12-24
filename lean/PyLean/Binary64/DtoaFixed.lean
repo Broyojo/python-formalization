@@ -852,12 +852,13 @@ theorem scales_val (bbits : Nat) (be i1 k : Int) (b : Nat) (hi : i1 = be + bbits
 
 open D2 Dt in
 /-- `bigPathV` in mode 3 (dtoa.c:2501-2787) rounds half to even, for `x = b * 2 ** be` below
-`10 ** (k + 1)`, `ndigits` in the range `double_round` passes, and the `ilim` of mode 3. -/
+`10 ** (k + 1)`, the `ilim = ndigits + k + 1` of mode 3, and `ilim <= 1300` (the fuel of the
+digit loop). -/
 theorem bigPath3_val (x : F64) (b : Bigint) (be : Int) (bbits : Nat) (denorm kc : Bool)
     (i1 k nd : Int) (sign : Bool) (uf : x.isFinite = true) (hDn : Normal b)
     (hxv : x.toRat = (b.val : Rat) * pw be) (hK : x.toRat < (10 : Rat) ^ (k + 1))
     (ti : i1 = be + bbits - 1) (hbe' : -1074 ≤ be) (hk0 : -324 ≤ k) (hk1 : k ≤ 308)
-    (hk2 : 1 ≤ k → -52 ≤ be) (hsm : 0 ≤ be → 0 ≤ k) (hn0 : -308 ≤ nd) (hn1 : nd ≤ 323) :
+    (hk2 : 1 ≤ k → -52 ≤ be) (hsm : 0 ≤ be → 0 ≤ k) (hnk : nd + k + 1 ≤ 1300) :
     ∃ r : List Nat × Int, bigPathV x 3 b be bbits denorm kc (scalesOf bbits i1 k).1
       (scalesOf bbits i1 k).2.1 (scalesOf bbits i1 k).2.2.1 (scalesOf bbits i1 k).2.2.2 k
       (nd + k + 1) (nd + k) nd sign = some { digits := r.1.reverse, decpt := r.2 + 1, sign } ∧
@@ -951,12 +952,12 @@ theorem bigPath3_val (x : F64) (b : Bigint) (be : Int) (bbits : Nat) (denorm kc 
 
 /-- The floating-point quick path of mode 3 (dtoa.c:2401-2497), when it
 returns digits (it falls back to the bignum path when its error test is unsure), returns the
-half-even rounding of `x * 10 ** ndigits`. Stated for the `k` and `k_check` that `_Py_dg_dtoa`
+half-even rounding of `x * 10 ** ndigits`, for every `ndigits`. Stated for the `k` and `k_check` that `_Py_dg_dtoa`
 computes (dtoa.c:2320-2330) and the `ilim = ndigits + k + 1`, `ilim1 = ilim - 1` of mode 3,
 taken when `0 <= ilim <= Quick_max`. -/
 def DtoaQuickRounds : Prop :=
   ∀ (x : F64) (nd : Int), x.isFinite = true → x.sign = false → x.isZero = false →
-    -308 ≤ nd → nd ≤ 323 → ∀ (k : Int) (kc : Bool),
+    ∀ (k : Int) (kc : Bool),
     D2.kOf x (D2.tripOf x (d2b x).2.1 (d2b x).2.2).1 (D2.tripOf x (d2b x).2.1 (d2b x).2.2).2.1 = (k, kc) →
     0 ≤ nd + k + 1 → nd + k + 1 ≤ 14 →
     ∀ r, dtoaQuick x k (nd + k + 1) (nd + k) nd kc = some r →
@@ -990,7 +991,7 @@ theorem dtoaFixedCorrect_of_quick (hq : DtoaQuickRounds) : DtoaFixedCorrect := b
   obtain ⟨hDn, hDv, -⟩ := d2bSpec_proven x.abs uf
   obtain ⟨hD1, -, hD3, hD4⟩ := hDv hz'
   have hbe := be_ge uf us hz'
-  have hq' := fun k kc => hq x.abs nd uf us hz' hn0 hn1 k kc
+  have hq' := fun k kc => hq x.abs nd uf us hz' k kc
   clear hq
   generalize hT : tripOf x.abs (d2b x.abs).2.1 (d2b x.abs).2.2 = T at tf t1 t2 ti ti0 ti1 hK hq' hk308 ⊢
   obtain ⟨d2', i1, denorm⟩ := T
@@ -1035,7 +1036,7 @@ theorem dtoaFixedCorrect_of_quick (hq : DtoaQuickRounds) : DtoaFixedCorrect := b
     have : 1 ≤ b.val * 2 ^ E := Nat.le_trans hb1 (Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _))
     exact_mod_cast this
   obtain ⟨r0, hr0, hd0, M0, hM01, hM02⟩ := bigPath3_val x.abs b be bbits denorm kc i1 k nd x.sign uf hDn hD1.symm hK
-    ti hbe' hk0 hk308 hk2 hsm hn0 hn1
+    ti hbe' hk0 hk308 hk2 hsm (by omega)
   split
   · rename_i hc
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hc

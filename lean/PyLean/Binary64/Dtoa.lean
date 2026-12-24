@@ -246,7 +246,9 @@ def dtoaQuickG (leftright : Bool) (u0 : F64) (k0 ilim0 ilim1 ndigits : Int) (k_c
       let eps2 := F64.mul eps1 (tens (ilim - 1).toNat)
       quickDigits eps2 (ilim.toNat + 1) ilim 1 u2 [] k
 
-/-- The multiple-precision path, dtoa.c:2543-2787. -/
+/-- The multiple-precision path, dtoa.c:2543-2787, specialised to modes 0, 2 and 3
+(`leftright` is `mode == 0` there); `dtoaBigG` is the general one, and `dtoaBigG_0`,
+`dtoaBigG_2`, `dtoaBigG_3` (DtoaProps.lean) prove them equal by definition. -/
 def dtoaBig (u : F64) (mode : Nat) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm k_check : Bool)
     (b20 s20 : Int) (b5 s5 : Nat) (k0 ilim0 ilim1 ndigits : Int) : Option (List Nat × Int) :=
   let leftright := mode == 0
@@ -449,6 +451,12 @@ def dtoa023 (dd : F64) (mode : Nat) (ndigits0 : Int) : Option DtoaOut :=
       | none => bigPath u
     else bigPath u
 
+/-- The mode normalization of dtoa.c:2350-2357: modes outside 0-9 become 0, and the
+debugging modes 6-9 become 2-5 with `try_quick = 0`. -/
+def dtoaMode (mode0 : Nat) : Nat × Bool :=
+  let mode1 : Nat := if 9 < mode0 then 0 else mode0
+  if 5 < mode1 then (mode1 - 4, false) else (mode1, true)
+
 /-- `_Py_dg_dtoa`, dtoa.c:2197-2814, every mode. C's `int mode` is a `Nat` here: a
 negative mode becomes 0 at dtoa.c:2350, exactly as a mode above 9 does. `none` means
 the model's fuel ran out. -/
@@ -488,9 +496,7 @@ def _Py_dg_dtoa (dd : F64) (mode0 : Nat) (ndigits0 : Int) : Option DtoaOut :=
     let (b2a, s2a) : Int × Int := if 0 ≤ j then (0, j) else (-j, 0)
     let (b2, s2, b5, s5) : Int × Int × Nat × Nat :=
       if 0 ≤ k then (b2a, s2a + k, 0, k.toNat) else (b2a - k, s2a, (-k).toNat, 0)
-    -- dtoa.c:2350-2357
-    let mode1 : Nat := if 9 < mode0 then 0 else mode0
-    let (mode, try_quick) : Nat × Bool := if 5 < mode1 then (mode1 - 4, false) else (mode1, true)
+    let (mode, try_quick) := dtoaMode mode0
     -- the `switch` of dtoa.c:2358-2394
     let leftright : Bool := !(mode == 2 || mode == 3)
     let (ilim, ilim1, ndigits) : Int × Int × Int :=

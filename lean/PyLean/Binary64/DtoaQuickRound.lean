@@ -1384,7 +1384,7 @@ open DF in
 /-- The quick path of mode 3 (dtoa.c:2401-2497), when it returns digits, returns the
 half-even rounding of `x * 10 ** ndigits`. -/
 theorem dtoaQuickRounds_proven : DtoaQuickRounds := by
-  intro x nd hx hs hz hn0 hn1 k kc hK hil0 hil14 r h
+  intro x nd hx hs hz k kc hK hil0 hil14 r h
   have hlowp := D2.pw_le_toRat hx hs hz
   have x0 : 0 < x.toRat := Rat.not_le.1 fun hc => absurd (Rat.le_trans hlowp hc) (Rat.not_le.2 (pw_pos _))
   have hx0 := Rat.le_of_lt x0

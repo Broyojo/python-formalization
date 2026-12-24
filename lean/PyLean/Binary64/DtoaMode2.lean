@@ -294,6 +294,31 @@ def dtoaV (dd : F64) (mode : Nat) (ndigits0 : Int) : Option DtoaOut :=
       | none => bigPath u
     else bigPath u
 
+/-- `dtoaV` with `try_quick` (dtoa.c:2354-2357): false in the debugging modes 6 and 7. -/
+def dtoaVq (dd : F64) (mode : Nat) (try_quick : Bool) (ndigits0 : Int) : Option DtoaOut :=
+  let sign := word0 dd &&& Sign_bit != 0
+  let u := if sign then setWord0 dd (word0 dd - Sign_bit) else dd
+  if (word0 u &&& Exp_mask) == Exp_mask then
+    let isInfBits := word1 u == 0 && (word0 u &&& 0xfffff) == 0
+    some { digits := if isInfBits then [73, 110, 102, 105, 110, 105, 116, 121] else [78, 97, 78]
+           decpt := 9999, sign }
+  else if u.isZero then some { digits := [48], decpt := 1, sign }
+  else
+    let (b, be, bbits) := d2b u
+    let (d2', i1, denorm) := tripOf u be bbits
+    let (k, k_check) := kOf u d2' i1
+    let (b2, s2, b5, s5) := scalesOf bbits i1 k
+    let (ilim, ilim1, ndigits) := limitsOf mode ndigits0 k
+    let finish (r : List Nat × Int) : Option DtoaOut :=
+      some { digits := r.1.reverse, decpt := r.2 + 1, sign }
+    let bigPath (u' : F64) : Option DtoaOut :=
+      bigPathV u' mode b be bbits denorm k_check b2 s2 b5 s5 k ilim ilim1 ndigits sign
+    if try_quick && (0 ≤ ilim && ilim ≤ Quick_max) then
+      match dtoaQuick u k ilim ilim1 ndigits k_check with
+      | some r => finish r
+      | none => bigPath u
+    else bigPath u
+
 theorem dtoa_eqV : dtoa023 = dtoaV := by
   funext dd mode nd
   rfl
@@ -304,6 +329,21 @@ theorem dtoa_eqV2 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 2 nd = dtoaV dd 2 nd :=
   rw [dtoa_eq2, dtoa_eqV]
 theorem dtoa_eqV3 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 3 nd = dtoaV dd 3 nd := by
   rw [dtoa_eq3, dtoa_eqV]
+
+theorem dtoa_eqVq2 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 2 nd = dtoaVq dd 2 true nd := rfl
+theorem dtoa_eqVq3 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 3 nd = dtoaVq dd 3 true nd := by
+  rw [dtoa_eqV3]; rfl
+/-- Mode 6 is mode 2 without the quick path (dtoa.c:2354-2357). -/
+theorem dtoa_eqVq6 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 6 nd = dtoaVq dd 2 false nd := by
+  unfold _Py_dg_dtoa dtoaVq
+  rw [show dtoaMode 6 = (2, false) from rfl]
+  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  rfl
+/-- Mode 7 is mode 3 without the quick path (dtoa.c:2354-2357). -/
+theorem dtoa_eqVq7 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 7 nd = dtoaVq dd 3 false nd := by
+  unfold _Py_dg_dtoa
+  rw [show dtoaMode 7 = (3, false) from rfl]
+  rfl
 
 open Dk in
 /-- The leading part `d2` and exponent `i1` of dtoa.c:2276-2319, for a nonzero finite

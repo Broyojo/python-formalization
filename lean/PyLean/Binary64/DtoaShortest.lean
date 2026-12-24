@@ -989,11 +989,13 @@ theorem ratio2 (A Bn : Nat) (a c : Int) (ha : 0 ≤ a) (hc : 0 ≤ c) (hB : 0 < 
   grind
 
 open Dt D2 in
-/-- The multiple-precision path, dtoa.c:2543-2753, in mode 0 (`leftright`): `b / S`, `mlo / S`
-and `mhi / S` start as `x / 10 ** k` and the two half gaps over `10 ** k` (the half unit
-`2 ** (be - i)` of dtoa.c:2546-2551, halved below at a power of two, :2596-2607), through the
-`k_check` fix-up (:2631-2642), and the loop returns the shortest string in the interval. -/
-theorem dtoaBig0_val (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc : Bool)
+/-- The multiple-precision path, dtoa.c:2543-2753, in modes 0 and 1 (`leftright`, `ilim = -1`):
+`b / S`, `mlo / S` and `mhi / S` start as `x / 10 ** k` and the two half gaps over `10 ** k`
+(the half unit `2 ** (be - i)` of dtoa.c:2546-2551, halved below at a power of two,
+:2596-2607), through the `k_check` fix-up (:2631-2642), and the loop returns the shortest
+string in the interval; its endpoints count only when `mode != 1 && !(word1(&u) & 1)`
+(:2694, :2702). -/
+theorem dtoaBigLR_val (u : F64) (m : Nat) (hm : m = 0 ∨ m = 1) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc : Bool)
     (b20 s20 : Int) (b5 s5 : Nat) (k0 : Int) (hb0 : Normal b0)
     (hb20 : 0 ≤ b20) (hs20 : 0 ≤ s20) (hs5 : s5 ≤ 1000) (hb5 : b5 < 1024)
     {X lo hi : Rat}
@@ -1008,12 +1010,13 @@ theorem dtoaBig0_val (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc
     (hK1 : X < (10 : Rat) ^ (k0 + 1)) (hK0 : (10 : Rat) ^ (k0 - 1) ≤ X)
     (hKc : kc = false → (10 : Rat) ^ k0 ≤ X)
     (hXhi : X < ((2 ^ 54 : Nat) : Rat) * hi) (hlohi : hi ≤ 2 * lo) (hXlo : lo < X) :
-    ∃ r, dtoaBig u 0 b0 be bbits denorm kc b20 s20 b5 s5 k0 (-1) (-1) 0 = some r ∧ DF.AllDig r.1 ∧
-      InIv X lo hi (word1 u % 2 == 0) (DF.outVal r) ∧
-      NoShortV X lo hi (word1 u % 2 == 0) (r.1.length - 1) := by
-  unfold dtoaBig
-  simp only [show ((0 : Nat) == 0) = true from rfl, show ((0 : Nat) == 3) = false from rfl,
-    Bool.false_eq_true, ↓reduceIte, Bool.true_and, Bool.and_false, Nat.sub_self, bne_self_eq_false]
+    ∃ r, dtoaBigG u m true b0 be bbits denorm kc b20 s20 b5 s5 k0 (-1) (-1) 0 = some r ∧ DF.AllDig r.1 ∧
+      InIv X lo hi (m != 1 && word1 u % 2 == 0) (DF.outVal r) ∧
+      NoShortV X lo hi (m != 1 && word1 u % 2 == 0) (r.1.length - 1) := by
+  have hf : (m == 3 || m == 5) = false := by rcases hm with rfl | rfl <;> rfl
+  unfold dtoaBigG
+  simp only [hf, Bool.or_true, Bool.false_eq_true, ↓reduceIte, Bool.true_and, Bool.and_false, Nat.sub_self,
+    bne_self_eq_false]
   generalize hI0 : (if denorm = true then be + ((Bias : Int) + ((P : Int) - 1) - 1 + 1)
     else 1 + (P : Int) - bbits) = i0
   obtain ⟨hi01, hhi, hlo⟩ := hI i0 hI0
@@ -1560,15 +1563,71 @@ theorem lsb_small {x : F64} (hf : x.isFinite = true) (hs : x.sign = false)
     rw [← Rat.natCast_mul]
   grind
 
+/-- The tail of `_Py_dg_dtoa` from dtoa.c:2501 on in the `leftright` modes 0 and 1: the
+small-integer loop or the bignum path, with `ilim = ilim1 = -1` and `ndigits = 0`. -/
+def bigPathVLR (u' : F64) (mode : Nat) (b : Bigint) (be : Int) (bbits : Nat) (denorm k_check : Bool)
+    (b2 s2 : Int) (b5 s5 : Nat) (k : Int) (sign : Bool) : Option DtoaOut :=
+  let finish (r : List Nat × Int) : Option DtoaOut :=
+    some { digits := r.1.reverse, decpt := r.2 + 1, sign }
+  if 0 ≤ be && k ≤ Int_max then
+    let ds' := tens k.toNat
+    if (0 : Int) < 0 && (-1 : Int) ≤ 0 then
+      if (-1 : Int) < 0 || F64.le u' (F64.mul (F64.ofInt 5) ds') then
+        finish ([], -1 - 0)
+      else finish ([49], k + 1)
+    else finish (smallIntDigits ds' (-1) 40 1 u' [] k)
+  else
+    match dtoaBigG u' mode true b be bbits denorm k_check b2 s2 b5 s5 k (-1) (-1) 0 with
+    | none => none
+    | some r => finish r
+
+open D2 in
+/-- `_Py_dg_dtoa` in modes 0 and 1, with the helpers of `dtoaV`: `ilim = -1` keeps the quick
+path out (dtoa.c:2401). -/
+def dtoaVLR (dd : F64) (mode : Nat) : Option DtoaOut :=
+  let sign := word0 dd &&& Sign_bit != 0
+  let u := if sign then setWord0 dd (word0 dd - Sign_bit) else dd
+  if (word0 u &&& Exp_mask) == Exp_mask then
+    let isInfBits := word1 u == 0 && (word0 u &&& 0xfffff) == 0
+    some { digits := if isInfBits then [73, 110, 102, 105, 110, 105, 116, 121] else [78, 97, 78]
+           decpt := 9999, sign }
+  else if u.isZero then some { digits := [48], decpt := 1, sign }
+  else
+    let (b, be, bbits) := d2b u
+    let (d2', i1, denorm) := tripOf u be bbits
+    let (k, k_check) := kOf u d2' i1
+    bigPathVLR u mode b be bbits denorm k_check (scalesOf bbits i1 k).1 (scalesOf bbits i1 k).2.1
+      (scalesOf bbits i1 k).2.2.1 (scalesOf bbits i1 k).2.2.2 k sign
+
+theorem dtoa_eqLR (dd : F64) (nd : Int) (m : Nat) (hm : m = 0 ∨ m = 1) :
+    _Py_dg_dtoa dd m nd = dtoaVLR dd m := by
+  rcases hm with rfl | rfl <;> rfl
+
 open D2 Dt Dk in
-/-- `_Py_dg_dtoa(x, 0, 0, ...)` (dtoa.c:2197-2814, the `repr` of a float) for a finite positive
-`x`: it returns, its digits read back as `x` under round-half-even, and no string of fewer
-digits does. -/
-theorem dtoaShortestRoundTrip_proven : DtoaShortestRoundTrip := by
-  intro x hx hs hz'
-  have hxa : x.abs = x := by simp [F64.abs, hs]
-  have hexp : (word0 x &&& Exp_mask == Exp_mask) = false := by
+/-- `_Py_dg_dtoa(x, mode, ndigits, ...)` in modes 0 and 1 (dtoa.c:2197-2814), for every finite
+nonzero `x` of either sign (dtoa.c:2251-2258 strips the sign first): it returns the sign of `x`
+and digits whose value is in the rounding interval of `|x|`, its endpoints included only in
+mode 0 with an even significand, and no string of fewer digits is in that interval. -/
+theorem shortest_core (x0 : F64) (m : Nat) (hm : m = 0 ∨ m = 1) (hx0 : x0.isFinite = true)
+    (hz0 : x0.isZero = false) (nd : Int) :
+    ∃ r : List Nat × Int, _Py_dg_dtoa x0 m nd =
+        some { digits := r.1.reverse, decpt := r.2 + 1, sign := x0.sign } ∧ DF.AllDig r.1 ∧
+      InIv x0.abs.toRat (loH x0.abs) (hiH x0.abs) (m != 1 && x0.abs.mant % 2 == 0) (DF.outVal r) ∧
+      NoShortV x0.abs.toRat (loH x0.abs) (hiH x0.abs) (m != 1 && x0.abs.mant % 2 == 0)
+        (r.1.length - 1) := by
+  obtain ⟨hs, hx, -⟩ := abs_facts hx0
+  have hz' : x0.abs.isZero = false := by
+    obtain ⟨-, h2, h3⟩ := abs_fields x0
+    unfold F64.isZero at hz0 ⊢; rw [h2, h3]; exact hz0
+  have hexp : (word0 x0.abs &&& Exp_mask == Exp_mask) = false := by
     rw [exp_word hs]; have := (isFinite_eq _).1 hx; simp [Exp_mask]; omega
+  rw [dtoa_eqLR x0 nd m hm]
+  unfold dtoaVLR
+  simp only [sign_word, clear_sign, hexp, Bool.false_eq_true, ↓reduceIte]
+  rw [if_neg (by simp [hz'])]
+  generalize x0.sign = sg
+  generalize x0.abs = x at hs hx hz' hexp ⊢
+  clear hx0 hz0
   have uf := hx
   have us := hs
   obtain ⟨tf, t1, t2, ti, ti0, ti1⟩ := trip_facts us uf hz'
@@ -1590,10 +1649,6 @@ theorem dtoaShortestRoundTrip_proven : DtoaShortestRoundTrip := by
     rw [show (d2b x).2.1 + ((d2b x).2.2 : Int) - 1 = (((d2b x).2.2 - 1 : Nat) : Int) + (d2b x).2.1 by omega,
       pw_add, pw_natCast]
     exact Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.2 hD3) (Rat.le_of_lt (pw_pos _))
-  rw [dtoa_eqV0]
-  unfold dtoaV
-  simp only [sign_word, clear_sign, hxa, hexp, Bool.false_eq_true, ↓reduceIte]
-  rw [if_neg (by simp [hz'])]
   generalize hT : tripOf x (d2b x).2.1 (d2b x).2.2 = T at tf t1 t2 ti ti0 ti1 hK hden hi1n hpw ⊢
   obtain ⟨d2', i1, denorm⟩ := T
   simp only at tf t1 t2 ti ti0 ti1 hK hden hi1n hpw ⊢
@@ -1605,29 +1660,13 @@ theorem dtoaShortestRoundTrip_proven : DtoaShortestRoundTrip := by
   generalize hKK : kOf x d2' i1 = KK at hK ku1 ku2 hkl0 hklc hkc hknn ⊢
   obtain ⟨k, kc⟩ := KK
   simp only at hK ku1 ku2 hkl0 hklc hkc hknn ⊢
-  have hL : limitsOf 0 0 k = (-1, -1, 0) := rfl
-  rw [hL]
-  simp only
-  split
-  · rename_i hq; simp at hq
   generalize hDD : d2b x = D at hDn hD1 hD3 hD4 hbe ti hbb53 hbb ⊢
   obtain ⟨b, be, bbits⟩ := D
   simp only at hDn hD1 hD3 hD4 hbe ti hbb53 hbb ⊢
   have hhi0 : 0 < hiH x := by unfold hiH; exact pw_pos _
   have hlo0 := loH_pos x
   have hXlo := lo_lt_x uf us hz'
-  suffices key : ∃ r : List Nat × Int,
-      bigPathV x 0 b be bbits denorm kc (scalesOf bbits i1 k).1 (scalesOf bbits i1 k).2.1
-        (scalesOf bbits i1 k).2.2.1 (scalesOf bbits i1 k).2.2.2 k (-1) (-1) 0 x.sign =
-        some { digits := r.1.reverse, decpt := r.2 + 1, sign := x.sign } ∧ DF.AllDig r.1 ∧
-      InI x (DF.outVal r) ∧ NoShortV x.toRat (loH x) (hiH x) (x.mant % 2 == 0) (r.1.length - 1) by
-    obtain ⟨r, hr, hd, hin, hns⟩ := key
-    refine ⟨_, hr, fun c hc => hd c (List.mem_reverse.1 hc), ?_, ?_⟩
-    · rw [DF.digitsValue_eq]; exact inI_ofRat hx hs hz' hin
-    · intro M e hM heq
-      simp only [List.length_reverse] at hM
-      exact hns M e hM (ofRat_inI hx hs hz' heq)
-  unfold bigPathV
+  unfold bigPathVLR
   split
   · -- the small-integer path (dtoa.c:2501-2541)
     rename_i hc
@@ -1745,13 +1784,72 @@ theorem dtoaShortestRoundTrip_proven : DtoaShortestRoundTrip := by
           by_cases hc : x.frac = 0 ∧ 2 ≤ x.bexp
           · rw [decide_eq_true hc, if_pos hc, if_pos rfl]; congr 1; omega
           · rw [decide_eq_false hc, if_neg hc, if_neg (by decide)]; congr 1; omega
-    obtain ⟨r, hr, hd, hin, hns⟩ := dtoaBig0_val x b be bbits denorm kc (scalesOf bbits i1 k).1
+    obtain ⟨r, hr, hd, hin, hns⟩ := dtoaBigLR_val x m hm b be bbits denorm kc (scalesOf bbits i1 k).1
       (scalesOf bbits i1 k).2.1 (scalesOf bbits i1 k).2.2.1 (scalesOf bbits i1 k).2.2.2 k hDn s1 s2 s4 s5
       (X := x.toRat) (lo := loH x) (hi := hiH x) hI hsc hD1.symm hK hkl0 hklc (x_lt_hi uf us)
       (hi_le_lo x) hXlo
     rw [hr]
     rw [ev_word] at hin hns
     exact ⟨r, rfl, hd, hin, hns⟩
+
+open D2 Dt Dk in
+/-- `_Py_dg_dtoa(x, 0, 0, ...)` (dtoa.c:2197-2814, the `repr` of a float) for every finite
+nonzero `x`: it returns the sign of `x`, its digits read back as `|x|` under round-half-even,
+and no string of fewer digits does. -/
+theorem dtoaShortestRoundTrip_proven : DtoaShortestRoundTrip := by
+  intro x hx hz
+  obtain ⟨hs, hxa, -⟩ := abs_facts hx
+  have hz' : x.abs.isZero = false := by
+    obtain ⟨-, h2, h3⟩ := abs_fields x
+    unfold F64.isZero at hz ⊢; rw [h2, h3]; exact hz
+  obtain ⟨r, hr, hd, hin, hns⟩ := shortest_core x 0 (Or.inl rfl) hx hz 0
+  simp only [show ((0 : Nat) != 1) = true from rfl, Bool.true_and] at hin hns
+  refine ⟨_, hr, rfl, fun c hc => hd c (List.mem_reverse.1 hc), ?_, ?_⟩
+  · rw [DF.digitsValue_eq]; exact inI_ofRat hxa hs hz' hin
+  · intro M e hM heq
+    simp only [List.length_reverse] at hM
+    exact hns M e hM (ofRat_inI hxa hs hz' heq)
+
+/-- Mode 1 of `_Py_dg_dtoa` (dtoa.c:2209-2211: "like 0, but with Steele & White stopping
+rule"), which CPython never calls: for every finite nonzero `x` and every `ndigits` (mode 1
+ignores it, dtoa.c:2362-2365), the call returns the sign of `x` and ASCII digits whose value
+is strictly inside the rounding interval of `|x|` (`InIv ... false`: no endpoint, whatever
+the parity of the significand), so they read back as `|x|`; and no string of fewer digits is
+strictly inside that interval. -/
+def DtoaMode1Shortest : Prop :=
+  ∀ x : F64, x.isFinite = true → x.isZero = false → ∀ nd : Int,
+    ∃ out, _Py_dg_dtoa x 1 nd = some out ∧ out.sign = x.sign ∧ (∀ c ∈ out.digits, isDigit c = true) ∧
+      InIv x.abs.toRat (loH x.abs) (hiH x.abs) false (digitsValue out) ∧
+      ofRat (digitsValue out) = x.abs ∧
+      NoShortV x.abs.toRat (loH x.abs) (hiH x.abs) false (out.digits.length - 1)
+
+open D2 Dt Dk in
+/-- Mode 1 of `_Py_dg_dtoa` (dtoa.c:2209-2211, Steele & White's stopping rule), for every
+finite nonzero `x`: the sign of `x`, and digits whose value is strictly inside the rounding
+interval of `|x|`, so they read back as `|x|` whatever the tie rule; no string of fewer digits
+is strictly inside it. -/
+theorem dtoaMode1Shortest_proven : DtoaMode1Shortest := by
+  intro x hx hz nd
+  obtain ⟨hs, hxa, -⟩ := abs_facts hx
+  have hz' : x.abs.isZero = false := by
+    obtain ⟨-, h2, h3⟩ := abs_fields x
+    unfold F64.isZero at hz ⊢; rw [h2, h3]; exact hz
+  obtain ⟨r, hr, hd, hin, hns⟩ := shortest_core x 1 (Or.inr rfl) hx hz nd
+  simp only [show ((1 : Nat) != 1) = false from rfl, Bool.false_and] at hin hns
+  have hv : digitsValue { digits := r.1.reverse, decpt := r.2 + 1, sign := x.sign } = DF.outVal r := by
+    rw [DF.digitsValue_eq]
+  refine ⟨_, hr, rfl, fun c hc => hd c (List.mem_reverse.1 hc), ?_, ?_, ?_⟩
+  · rw [hv]; exact hin
+  · rw [hv]
+    apply inI_ofRat hxa hs hz'
+    obtain ⟨h1, h2⟩ := hin
+    unfold InI InIv
+    simp only [Bool.false_eq_true, and_false, or_false] at h1 h2
+    exact ⟨Or.inl h1, Or.inl h2⟩
+  · unfold NoShortV
+    intro M e hM
+    simp only [List.length_reverse] at hM
+    exact hns M e hM
 
 end DS
 

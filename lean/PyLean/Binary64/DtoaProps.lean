@@ -322,6 +322,20 @@ theorem dtoaBigG_3 (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc :
     dtoaBigG u 3 false b0 be bbits denorm kc b20 s20 b5 s5 k0 ilim0 ilim1 nd =
       dtoaBig u 3 b0 be bbits denorm kc b20 s20 b5 s5 k0 ilim0 ilim1 nd := rfl
 
+/-- dtoa.c:2350-2351: a mode above 9 is mode 0. -/
+theorem dtoa_mode_gt9 (dd : F64) (m : Nat) (nd : Int) (h : 9 < m) :
+    _Py_dg_dtoa dd m nd = _Py_dg_dtoa dd 0 nd := by
+  have e : dtoaMode m = dtoaMode 0 := by
+    unfold dtoaMode; simp [h]
+  unfold _Py_dg_dtoa
+  rw [e]
+
+/-- A mode above 9 is mode 0 (dtoa.c:2230, :2350-2351). -/
+def DtoaModeAbove9 : Prop :=
+  ∀ (dd : F64) (m : Nat) (nd : Int), 9 < m → _Py_dg_dtoa dd m nd = _Py_dg_dtoa dd 0 nd
+
+theorem dtoaModeAbove9_proven : DtoaModeAbove9 := fun dd m nd h => dtoa_mode_gt9 dd m nd h
+
 theorem dtoa_eq0 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 0 nd = dtoa023 dd 0 nd := rfl
 theorem dtoa_eq2 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 2 nd = dtoa023 dd 2 nd := rfl
 theorem dtoa_eq3 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 3 nd = dtoa023 dd 3 nd := rfl
