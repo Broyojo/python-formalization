@@ -70,20 +70,35 @@ theorem decAddStatusExact_proven : DecAddStatusExact := by
     refine ⟨?_, hs.1, hs.2, find_takeWhile signalMap s hf⟩
     simp [decAddStatus, h, hm', hf]
 
-/-- `getround` (_decimal.c:641-659): a str equal to one of the eight rounding constants is that
-mode (`ROUND_UP` ... `ROUND_05UP`, by value, so an equal str built at run time works); any other
-str, and any object that is not a str, raises `TypeError` (the message lists the valid values).
-Accepting a non-str, or refusing an equal but distinct str, fails it. -/
+/-- `getround` (_decimal.c:641-659): a str (subclasses included: `PyUnicode_Compare` compares
+the code points and calls no `__eq__`) equal to one of the eight rounding constants is that mode
+(`ROUND_UP` ... `ROUND_05UP`, by value, so an equal str built at run time works); any other str,
+and any object that is not a str, raises `TypeError` with exactly the constant
+`invalid_rounding_err` (_decimal.c:349-353). Accepting a non-str, refusing an equal but distinct
+str, falling back to a default mode, or any other message fails it. -/
 def GetRoundExact : Prop :=
   (∀ r : Rounding, getRound (.str r.name) = .ok r) ∧
-  (∀ s : String, roundingOfName s = none → ∃ m, getRound (.str s) = .error (.typeError m)) ∧
-  (∀ v : CtxArg, (∀ s, v ≠ .str s) → ∃ m, getRound v = .error (.typeError m))
+  (∀ s : String, (∀ r : Rounding, s ≠ r.name) →
+    getRound (.str s) = .error (.typeError 
+      "valid values for rounding are:\n  [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,\n   ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,\n   ROUND_05UP]")) ∧
+  (∀ v : CtxArg, (∀ s, v ≠ .str s) →
+    getRound v = .error (.typeError 
+      "valid values for rounding are:\n  [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,\n   ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,\n   ROUND_05UP]"))
+
+theorem roundingOfName_none (s : String) (h : ∀ r : Rounding, s ≠ r.name) : roundingOfName s = none := by
+  cases hr : roundingOfName s with
+  | none => rfl
+  | some r =>
+    have := List.find?_some hr
+    simp only [beq_iff_eq] at this
+    exact absurd this.symm (h r)
 
 theorem getRoundExact_proven : GetRoundExact := by
-  refine ⟨getRound_name, fun s hs => ⟨"~valid values for rounding are", by simp [getRound, hs]⟩, fun v hv => ?_⟩
-  cases v with
-  | str s => exact absurd rfl (hv s)
-  | _ => exact ⟨_, rfl⟩
+  refine ⟨getRound_name, fun s hs => ?_, fun v hv => ?_⟩
+  · simp only [getRound, roundingOfName_none s hs, invalidRoundingErr]
+  · cases v with
+    | str s => exact absurd rfl (hv s)
+    | _ => simp only [getRound, invalidRoundingErr]
 
 /-- `convert_op(TYPE_ERR, ...)` against `_pydecimal`'s `_convert_other(raiseit=True)`: every operand
 `_pydecimal` converts, `_decimal` converts to the same value; an int `_pydecimal` refuses (more
@@ -450,7 +465,7 @@ theorem cPowerExact_proven : CPowerExact := by
   · subst hm; simp [cCtxPower, ha, hb, hz]
   · subst hm; simp [cCtxPower, ha, hb, hz]
 
-/-- `Context._apply(x)` (_decimal.c:6984-6996 and `dec_apply`, :3152-3179), for every libmpdec
+/-- `Context._apply(x)` (_decimal.c:6984-6996 and `dec_apply`, :3151-3176), for every libmpdec
 `mpd_qfinalize`, context and operand: `x` converted (`TypeError` otherwise), then rounded into the
 context by `mpd_qfinalize` with the status merged and raised; the result is a `Decimal` (in
 `_pydecimal` `_apply` returns its `str`). `Context.apply` is compiled only with

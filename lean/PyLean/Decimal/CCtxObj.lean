@@ -114,16 +114,17 @@ def cCtxClearFlags (h : CHeap) (self : Nat) : Py CHeap := do
 
 /-! ## `IEEEContext` -/
 
-/-- `_decimal_IEEEContext` (clinic/_decimal.c.h:346-368: `_PyNumber_Index` then
-`PyLong_AsSsize_t`, `longAsSsize`) and `_decimal_IEEEContext_impl`, _decimal.c:1640-1669:
-`bits <= 0 || bits > INT_MAX` and then `mpd_ieee_context` (libmpdec/context.c:128-146: refuses
-`bits <= 0`, `bits > MPD_IEEE_CONTEXT_MAX_BITS` = 512 on a 64-bit build, `bits % 32`) both go to
-the `ValueError`; otherwise `mpd_ieee_context` sets prec, emax, emin, round, traps, status,
-newtrap, clamp; `PyObject_CallObject(Context)` makes a new context (`context_new` sets
-`capitals = 1`, :1477, and `context_init` with no arguments changes nothing) and
-`*CTX(context) = ctx` overwrites its `mpd_context_t`. -/
-def cIEEEContext (h : CHeap) (v : CtxArg) : Py (Nat × CHeap) := do
-  let bits ← longAsSsize v
+/-- `_decimal_IEEEContext`, clinic/_decimal.c.h:346-368: the `Py_ssize_t` converter
+(`clinicSsize`: `_PyNumber_Index`, which takes an int or calls `__index__`, then
+`PyLong_AsSsize_t`), its error returned before the body; and `_decimal_IEEEContext_impl`,
+_decimal.c:1640-1669: `bits <= 0 || bits > INT_MAX` and then `mpd_ieee_context`
+(libmpdec/context.c:128-146: refuses `bits <= 0`, `bits > MPD_IEEE_CONTEXT_MAX_BITS` = 512 on a
+64-bit build, `bits % 32`) both go to the `ValueError`; otherwise `mpd_ieee_context` sets prec,
+emax, emin, round, traps, status, newtrap, clamp; `PyObject_CallObject(Context)` makes a new
+context (`context_new` sets `capitals = 1`, :1477, and `context_init` with no arguments changes
+nothing) and `*CTX(context) = ctx` overwrites its `mpd_context_t`. -/
+def cIEEEContext (warn : Py Unit) (h : CHeap) (v : IndexArg) : Py (Nat × CHeap) := do
+  let bits ← clinicSsize warn v
   let err : PyExc := .valueError s!"argument must be a multiple of 32, with a maximum of {mpdIeeeMaxBits}"
   if bits ≤ 0 ∨ bits > 2 ^ 31 - 1 then throw err
   if bits ≤ 0 ∨ bits > mpdIeeeMaxBits ∨ bits % 32 ≠ 0 then throw err
@@ -144,7 +145,7 @@ def initCurrentContextH (h : CHeap) : Py (Nat × CHeap) := do
   let h := h.set c { cc with status := [] }
   return (c, { h with var := some c })
 
-/-- `current_context`, _decimal.c:1950-1967: `PyContextVar_Get`; the context held, or
+/-- `current_context`, _decimal.c:1950-1963: `PyContextVar_Get`; the context held, or
 `init_current_context`. -/
 def currentContextH (h : CHeap) : Py (Nat × CHeap) :=
   match h.var with

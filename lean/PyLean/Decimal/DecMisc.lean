@@ -138,23 +138,107 @@ def pyModGetattr (warn : WarnCall → Py Unit) (name : List Nat) : Py String := 
   throw (.named "AttributeError"
     (String.ofList ((UnicodeObj.lit "module 'decimal' has no attribute " ++ UnicodeObj.unicodeRepr name).map Char.ofNat)))
 
-/-- `decimal_getattr`, Modules/_decimal/_decimal.c:7592-7611: `PyErr_WarnEx(DeprecationWarning,
-"'__version__' is deprecated and slated for removal in Python 3.20", 1)` with no Python frame of
-its own, then `MPD_SPEC_VERSION`; otherwise `AttributeError("module 'decimal' has no attribute %R")`. -/
-def cModGetattr (warn : WarnCall → Py Unit) (name : List Nat) : Py String := do
-  if name == UnicodeObj.lit "__version__" then
-    warn ⟨"DeprecationWarning", "'__version__' is deprecated and slated for removal in Python 3.20", 1, 0⟩
-    return "1.70"
-  throw (.named "AttributeError"
-    (String.ofList ((UnicodeObj.lit "module 'decimal' has no attribute " ++ UnicodeObj.unicodeRepr name).map Char.ofNat)))
+/-- One argument of `_decimal.__getattr__` (`METH_VARARGS`, so called directly it takes any
+objects): a `str` or an instance of a `str` subclass (`PyUnicode_Check`), by its code points, or
+any other object; each with what `repr()` of it gives, which goes through its class (a
+subclass's `__repr__` runs, and may raise). For an exact `str` that is `.ok (unicodeRepr cps)`. -/
+inductive GetattrArg where
+  | str (cps : List Nat) (repr : Py (List Nat))
+  | other (repr : Py (List Nat))
+
+def GetattrArg.repr : GetattrArg → Py (List Nat)
+  | .str _ r => r
+  | .other r => r
+
+/-- `decimal_getattr`, Modules/_decimal/_decimal.c:7591-7610, over its argument tuple `args`:
+`PyArg_UnpackTuple(args, "__getattr__", 1, 1, &name)` (Python/getargs.c:2897-2917, through
+`unpack_stack`, :2879-2895, and `_PyArg_CheckPositional`, :2835-2877) refuses any other count with
+`TypeError("__getattr__ expected 1 argument, got %zd")`; then
+`PyUnicode_Check(name) && PyUnicode_EqualToUTF8(name, "__version__")` (a code-point comparison,
+Objects/unicodeobject.c:11168-11172, no `__eq__` dispatch, so a str subclass counts by its
+contents): `PyErr_WarnEx(DeprecationWarning, "'__version__' is deprecated and slated for removal
+in Python 3.20", 1)` with no Python frame of its own, its error returned, then `MPD_SPEC_VERSION`;
+otherwise `PyErr_Format(AttributeError, "module 'decimal' has no attribute %R", name)`, where an
+error from `repr(name)` is what is raised instead (Python/errors.c:1218-1234: the format fails and
+no `AttributeError` is set). Keyword arguments are refused by the `METH_VARARGS` call before the
+body. -/
+def cModGetattr (warn : WarnCall → Py Unit) (args : List GetattrArg) : Py String := do
+  match args with
+  | [name] =>
+    match name with
+    | .str cps _ =>
+      if cps == UnicodeObj.lit "__version__" then
+        warn ⟨"DeprecationWarning", "'__version__' is deprecated and slated for removal in Python 3.20", 1, 0⟩
+        return "1.70"
+    | .other _ => pure ()
+    let r ← name.repr
+    throw (.named "AttributeError"
+      (String.ofList ((UnicodeObj.lit "module 'decimal' has no attribute " ++ r).map Char.ofNat)))
+  | _ => throw (.typeError s!"__getattr__ expected 1 argument, got {args.length}")
+
+/-- `_decimal.__getattr__(*args)` (the module `__getattr__`, also callable directly), for every
+warnings machinery and every argument tuple: a tuple of other than one item raises
+`TypeError("__getattr__ expected 1 argument, got <n>")` and nothing else happens; a str (a str
+subclass too, whatever its `__eq__` says) whose code points are `__version__` makes one
+`DeprecationWarning` call (message `'__version__' is deprecated and slated for removal in Python
+3.20`, stacklevel 1, no Python frame of its own) and is `'1.70'` or that call's error, its
+`repr` unused; any other str, and any object that is not a str, makes no warning call and raises
+`AttributeError("module 'decimal' has no attribute <repr(name)>")` with its class's `repr`, or
+the error that `repr` raises. Ignoring the count, comparing through `__eq__`, rendering an exact
+str's repr for a subclass, or raising `AttributeError` when `repr` fails, fails it. -/
+def CModGetattrExact : Prop :=
+  ∀ warn : WarnCall → Py Unit,
+    (∀ args : List GetattrArg, args.length ≠ 1 →
+      cModGetattr warn args = .error (.typeError ("__getattr__ expected 1 argument, got " ++ toString args.length))) ∧
+    (∀ r : Py (List Nat), cModGetattr warn [.str (UnicodeObj.lit "__version__") r] =
+      (warn ⟨"DeprecationWarning", "'__version__' is deprecated and slated for removal in Python 3.20", 1, 0⟩).map
+        (fun _ => "1.70")) ∧
+    (∀ (a : GetattrArg), (∀ r, a ≠ .str (UnicodeObj.lit "__version__") r) →
+      (∀ e, a.repr = .error e → cModGetattr warn [a] = .error e) ∧
+      (∀ s, a.repr = .ok s → cModGetattr warn [a] = .error (.named "AttributeError"
+        (String.ofList ((UnicodeObj.lit "module 'decimal' has no attribute " ++ s).map Char.ofNat)))))
+
+theorem cModGetattrExact_proven : CModGetattrExact := by
+  intro warn
+  refine ⟨fun args hl => ?_, fun r => ?_, fun a ha => ⟨fun e he => ?_, fun t ht => ?_⟩⟩
+  · match args, hl with
+    | [], _ => rfl
+    | _ :: _ :: _, _ => rfl
+    | [_], hl => exact absurd rfl hl
+  · simp only [cModGetattr]
+    cases warn ⟨"DeprecationWarning", "'__version__' is deprecated and slated for removal in Python 3.20", 1, 0⟩ <;> rfl
+  · cases a with
+    | str cps r =>
+      have hc : (cps == UnicodeObj.lit "__version__") = false := by
+        cases hb : (cps == UnicodeObj.lit "__version__")
+        · rfl
+        · exact absurd (by simpa using hb : cps = UnicodeObj.lit "__version__") (fun e => ha r (by rw [e]))
+      simp only [GetattrArg.repr] at he
+      simp [cModGetattr, hc, GetattrArg.repr, he, bind, Except.bind]
+    | other r =>
+      simp only [GetattrArg.repr] at he
+      simp [cModGetattr, GetattrArg.repr, he, bind, Except.bind]
+  · cases a with
+    | str cps r =>
+      have hc : (cps == UnicodeObj.lit "__version__") = false := by
+        cases hb : (cps == UnicodeObj.lit "__version__")
+        · rfl
+        · exact absurd (by simpa using hb : cps = UnicodeObj.lit "__version__") (fun e => ha r (by rw [e]))
+      simp only [GetattrArg.repr] at ht
+      simp [cModGetattr, hc, GetattrArg.repr, ht, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
+    | other r =>
+      simp only [GetattrArg.repr] at ht
+      simp [cModGetattr, GetattrArg.repr, ht, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
 
 /-- For every warnings machinery (any filters, any outcome): `decimal.__version__` makes exactly
 one warnings call, a `DeprecationWarning` with message `'__version__' is deprecated and slated
 for removal in Python 3.20` attributed to the frame that read the attribute, and is `'1.70'` when
 that call returns, its exception when it raises (an `error` filter); any other missing name
-raises `AttributeError("module 'decimal' has no attribute <repr(name)>")` and does not warn. The
-C twin's call is seen the same (category, message, frame blamed), so under every machinery that
-sees only that, the twins agree. -/
+raises `AttributeError("module 'decimal' has no attribute <repr(name)>")` and does not warn. For
+an exact `str` name (what attribute access passes) the C twin's call is seen the same (category,
+message, frame blamed), so under every machinery that sees only that, the twins agree. They are
+not merged for a str subclass: `_pydecimal` compares with `name == '__version__'`, which runs the
+subclass's `__eq__`, and C compares code points (CModGetattrExact). -/
 def ModGetattrExact : Prop :=
   ∀ (warn : WarnCall → Py Unit) (name : List Nat),
     (name = UnicodeObj.lit "__version__" →
@@ -165,7 +249,7 @@ def ModGetattrExact : Prop :=
       .error (.named "AttributeError" (String.ofList
         ((UnicodeObj.lit "module 'decimal' has no attribute " ++ UnicodeObj.unicodeRepr name).map Char.ofNat)))) ∧
     (∀ see : String × String × Int → Py Unit, (∀ w, warn w = see w.seen) →
-      pyModGetattr warn name = cModGetattr warn name)
+      pyModGetattr warn name = cModGetattr warn [.str name (.ok (UnicodeObj.unicodeRepr name))])
 
 theorem modGetattrExact_proven : ModGetattrExact := by
   intro warn name
@@ -176,7 +260,12 @@ theorem modGetattrExact_proven : ModGetattrExact := by
   · have : warn ⟨"DeprecationWarning", versionMsg, 3, 2⟩ =
         warn ⟨"DeprecationWarning", "'__version__' is deprecated and slated for removal in Python 3.20", 1, 0⟩ := by
       rw [hw, hw]; rfl
-    simp only [pyModGetattr, cModGetattr, this, specVersion]
+    by_cases hn : name = UnicodeObj.lit "__version__"
+    · subst hn
+      simp only [pyModGetattr, cModGetattr, this, specVersion, beq_self_eq_true, if_true]
+    · have hc : (name == UnicodeObj.lit "__version__") = false := by simpa using hn
+      simp [pyModGetattr, cModGetattr, hc, GetattrArg.repr, bind, Except.bind, throw, throwThe,
+        MonadExceptOf.throw]
 
 /-! ## A `Decimal` object seen through its type -/
 

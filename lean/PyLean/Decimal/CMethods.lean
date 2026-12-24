@@ -56,7 +56,7 @@ def contextCheckVA (cur : CContext) : CtxSel → Py CContext
 type name formatted: `~`). -/
 def convNotSupported : PyExc := .typeError "~conversion from type to Decimal is not supported"
 
-/-- `convert_op(TYPE_ERR, ...)`, _decimal.c:3319-3345 (`CONVERT_OP_RAISE`, `CONVERT_BINOP_RAISE`):
+/-- `convert_op(TYPE_ERR, ...)`, _decimal.c:3319-3344 (`CONVERT_OP_RAISE`, `CONVERT_BINOP_RAISE`):
 a `Decimal` is taken as it is, an int exactly (`PyDec_FromLongExact`, `dec_from_long`, which no
 int a machine can hold makes inexact), anything else is refused. -/
 def convertOpRaise : Arg → Py Dec
@@ -141,7 +141,8 @@ def mpdClass (d : Dec) (c : CContext) : String :=
     else
       if co = 0 then "-Zero" else if mpdIsNormal c d then "-Normal" else "-Subnormal"
 
-/-- `mpd_same_quantum`, libmpdec/mpdecimal.c:7396-7404. -/
+/-- `mpd_same_quantum`, Modules/_decimal/libmpdec/mpdecimal.c:7396-7405: for a special operand,
+both NaN (`mpd_isnan`: quiet or signaling) or both infinite; otherwise equal exponents. -/
 def mpdSameQuantum (a b : Dec) : Bool :=
   if mpdIsSpecial a || mpdIsSpecial b then
     (decide (nanKind a ≠ 0) && decide (nanKind b ≠ 0)) || (isInfinite a && isInfinite b)
@@ -177,7 +178,8 @@ def cDecCopySign (cur : CContext) (self : Dec) (other : Arg) (context : CtxSel) 
   let b ← convertOpRaise other
   return mpdCopySign a b
 
-/-- `_decimal_Decimal_same_quantum_impl`, _decimal.c:5474-5491. -/
+/-- `_decimal_Decimal_same_quantum_impl`, _decimal.c:5474-5491: `CONTEXT_CHECK_VA`,
+`CONVERT_BINOP_RAISE` (`self` first), `mpd_same_quantum` as a `bool`. -/
 def cDecSameQuantum (cur : CContext) (self : Dec) (other : Arg) (context : CtxSel) : Py Bool := do
   let _ ← contextCheckVA cur context
   let a ← convertOpRaise (.dec self)
@@ -323,8 +325,10 @@ def cCtxIsCanonical (x : Arg) : Py Bool := do
   return true
 def cCtxCanonical (x : Arg) : Py Dec := decOnly x
 
-/-- `_decimal_Context__apply_impl`, _decimal.c:6984-6996, and `dec_apply`, :3152-3179:
-`mpd_qcopy` (memory status only), then `mpd_qfinalize` under the context and `dec_addstatus`. -/
+/-- `_decimal_Context__apply_impl`, _decimal.c:6984-6996, and `dec_apply`, :3151-3176:
+`mpd_qcopy` (memory status only, so its `dec_addstatus`, :3163-3167, merges and raises nothing
+without an allocator model), then `mpd_qfinalize` under the context and `dec_addstatus`
+(:3169-3173). -/
 def cCtxApply (mpdFinalize : MpdOp1) (c : CContext) (x : Arg) : CContext × Py Dec :=
   match convertOpRaise x with
   | .error e => (c, .error e)
@@ -349,7 +353,8 @@ def cCtxToSciString (c : CContext) (x : Arg) : Py (List Char) := do
 def cCtxToEngString (c : CContext) (x : Arg) : Py (List Char) := do
   return toEng (← convertOpRaise x) (c.capitals != 0)
 
-/-- `_decimal_Context_copy_sign_impl`, _decimal.c:7274-7301, and `_same_quantum_impl`, :7446-7461. -/
+/-- `_decimal_Context_copy_sign_impl`, _decimal.c:7274-7301, and `_decimal_Context_same_quantum_impl`,
+:7446-7461: `CONVERT_BINOP_RAISE` (x first), then `mpd_qcopy_sign` / `mpd_same_quantum`. -/
 def cCtxCopySign (x y : Arg) : Py Dec := do
   let a ← convertOpRaise x
   let b ← convertOpRaise y

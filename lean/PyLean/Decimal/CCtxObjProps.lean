@@ -210,42 +210,75 @@ theorem cClearExact_proven : CClearExact := by
 /-! ## `IEEEContext` -/
 
 /-- `IEEEContext(bits)` ("Return a context, initialized as one of the IEEE interchange formats",
-_decimal.c:1628-1638), for every heap and argument: a non-integer is refused by the clinic
-converter (`TypeError`), an int beyond ssize_t `OverflowError`; an int that is not positive, above
-`IEEE_CONTEXT_MAX_BITS` = 512 or not a multiple of 32 raises `ValueError("argument must be a
-multiple of 32, with a maximum of 512")`; otherwise a new context at `h.next` with
-`prec = 9·bits/32 - 2`, `Emax = 3·2**(bits/16 + 3)`, `Emin = 1 - Emax`, `ROUND_HALF_EVEN`,
-`clamp = 1`, capitals 1, no trap and no flag set: decimal32, decimal64 and decimal128 have the
-IEEE 754 parameters (7, 96), (16, 384), (34, 6144), as `_pydecimal`'s `IEEEContext`
-(decimal-ieee-context-exact). It agrees with `ieeeContextC`, the value the difftest checks. -/
+_decimal.c:1628-1638), for every heap, warning outcome and argument. The clinic `Py_ssize_t`
+converter (clinic/_decimal.c.h:352-363): an object whose class defines `__index__` is accepted
+through it, an error from `__index__` propagates, a non-int result is the `__index__` `TypeError`,
+a strict `int` subclass result makes the `DeprecationWarning` call and its error (an `error`
+filter) propagates, else that result is used like the int itself; an int or bool is used as is;
+any other object raises `TypeError` ("cannot be interpreted as an integer"); an int outside
+`Py_ssize_t` raises exactly `OverflowError("Python int too large to convert to C ssize_t")`. Then
+the body: an int that is not positive, above `IEEE_CONTEXT_MAX_BITS` = 512 or not a multiple of 32
+raises `ValueError("argument must be a multiple of 32, with a maximum of 512")`; otherwise a new
+context at `h.next` with `prec = 9·bits/32 - 2`, `Emax = 3·2**(bits/16 + 3)`, `Emin = 1 - Emax`,
+`ROUND_HALF_EVEN`, `clamp = 1`, capitals 1, no trap and no flag set: decimal32, decimal64 and
+decimal128 have the IEEE 754 parameters (7, 96), (16, 384), (34, 6144), as `_pydecimal`'s
+`IEEEContext` (decimal-ieee-context-exact). It agrees with `ieeeContextC`, the value the difftest
+checks. Refusing `__index__` objects, ignoring the warning's error, a `ValueError` for 2**63, or
+accepting 544 fails it. -/
 def CIEEEContextExact : Prop :=
-  (∀ (h : CHeap) (v : CtxArg) (e : PyExc), longAsSsize v = .error e → cIEEEContext h v = .error e) ∧
-  (∀ (h : CHeap) (bits : Int), mpdSsizeMin ≤ bits → bits ≤ mpdSsizeMax →
+  (∀ (warn : Py Unit) (h : CHeap) (e : PyExc), cIEEEContext warn h (.index (.error e)) = .error e) ∧
+  (∀ (warn : Py Unit) (h : CHeap), cIEEEContext warn h (.index (.ok .nonInt)) =
+    .error (.typeError "~T.__index__() must return an int, not T")) ∧
+  (∀ (h : CHeap) (e : PyExc) (n : Int), cIEEEContext (.error e) h (.index (.ok (.intSub n))) = .error e) ∧
+  (∀ (h : CHeap) (n : Int), cIEEEContext (.ok ()) h (.index (.ok (.intSub n))) =
+    cIEEEContext (.ok ()) h (.val (.int n))) ∧
+  (∀ (warn : Py Unit) (h : CHeap) (n : Int), cIEEEContext warn h (.index (.ok (.int n))) =
+    cIEEEContext warn h (.val (.int n))) ∧
+  (∀ (warn : Py Unit) (h : CHeap) (b : Bool), cIEEEContext warn h (.val (.bool b)) =
+    cIEEEContext warn h (.val (.int (if b then 1 else 0)))) ∧
+  (∀ (warn : Py Unit) (h : CHeap) (v : CtxArg), (∀ n, v ≠ .int n) → (∀ b, v ≠ .bool b) →
+    cIEEEContext warn h (.val v) = .error (.typeError "~'type' object cannot be interpreted as an integer")) ∧
+  (∀ (warn : Py Unit) (h : CHeap) (n : Int), (n < -2 ^ 63 ∨ n > 2 ^ 63 - 1) →
+    cIEEEContext warn h (.val (.int n)) = .error (.overflowError "Python int too large to convert to C ssize_t")) ∧
+  (∀ (warn : Py Unit) (h : CHeap) (bits : Int), -2 ^ 63 ≤ bits → bits ≤ 2 ^ 63 - 1 →
     (bits ≤ 0 ∨ bits > 512 ∨ bits % 32 ≠ 0) →
-    cIEEEContext h (.int bits) = .error (.valueError "argument must be a multiple of 32, with a maximum of 512")) ∧
-  (∀ (h : CHeap) (bits : Int), ¬ (bits ≤ 0 ∨ bits > 512 ∨ bits % 32 ≠ 0) →
-    cIEEEContext h (.int bits) = .ok (h.alloc
+    cIEEEContext warn h (.val (.int bits)) = .error (.valueError "argument must be a multiple of 32, with a maximum of 512")) ∧
+  (∀ (warn : Py Unit) (h : CHeap) (bits : Int), ¬ (bits ≤ 0 ∨ bits > 512 ∨ bits % 32 ≠ 0) →
+    cIEEEContext warn h (.val (.int bits)) = .ok (h.alloc
       { prec := 9 * (bits / 32) - 2,
         emax := 3 * 2 ^ (bits / 16 + 3).toNat, emin := 1 - 3 * 2 ^ (bits / 16 + 3).toNat,
         round := .halfEven, traps := [], status := [], clamp := 1, capitals := 1 })) ∧
-  (∀ (h : CHeap) (t : CContext) (v : CtxArg), cIEEEContext h v = (fun c => h.alloc c) <$> ieeeContextC t v)
+  (∀ (warn : Py Unit) (h : CHeap) (t : CContext) (v : IndexArg),
+    cIEEEContext warn h v = (fun c => h.alloc c) <$> ieeeContextC warn t v)
+
+theorem pyLongAsSsizeT_ok (n : Int) (h1 : -2 ^ 63 ≤ n) (h2 : n ≤ 2 ^ 63 - 1) : pyLongAsSsizeT n = .ok n := by
+  have g : ¬(n < mpdSsizeMin ∨ n > mpdSsizeMax) := by simp only [mpdSsizeMin, mpdSsizeMax]; omega
+  simp only [pyLongAsSsizeT, if_neg g]
 
 theorem cIEEEContextExact_proven : CIEEEContextExact := by
-  refine ⟨fun h v e he => ?_, fun h bits h1 h2 hb => ?_, fun h bits hb => ?_, fun h t v => ?_⟩
-  · simp [cIEEEContext, he, bind, Except.bind]
-  · have hs := longAsSsize_ok bits h1 h2
+  refine ⟨fun _ _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+    fun _ _ _ => rfl, fun warn h v h1 h2 => ?_, fun warn h n hn => ?_, fun warn h bits h1 h2 hb => ?_,
+    fun warn h bits hb => ?_, fun warn h t v => ?_⟩
+  · cases v with
+    | int n => exact absurd rfl (h1 n)
+    | bool b => exact absurd rfl (h2 b)
+    | _ => rfl
+  · have g : n < mpdSsizeMin ∨ n > mpdSsizeMax := by simp only [mpdSsizeMin, mpdSsizeMax]; omega
+    have hs : clinicSsize warn (.val (.int n)) =
+        .error (.overflowError "Python int too large to convert to C ssize_t") := by
+      simp only [clinicSsize, numberIndex, pyLongAsSsizeT, if_pos g, bind, Except.bind]
+    simp only [cIEEEContext, hs, bind, Except.bind]
+  · have hs : clinicSsize warn (.val (.int bits)) = .ok bits := pyLongAsSsizeT_ok bits h1 h2
     by_cases g : bits ≤ 0 ∨ bits > 2 ^ 31 - 1
     · simp only [cIEEEContext, hs, bind, Except.bind, if_pos g, mpdIeeeMaxBits]; rfl
     · have g2 : bits ≤ 0 ∨ bits > mpdIeeeMaxBits ∨ bits % 32 ≠ 0 := by simp only [mpdIeeeMaxBits]; omega
       simp only [cIEEEContext, hs, bind, Except.bind, if_neg g, if_pos g2]; rfl
-  · have h1 : mpdSsizeMin ≤ bits := by simp only [mpdSsizeMin]; omega
-    have h2 : bits ≤ mpdSsizeMax := by simp only [mpdSsizeMax]; omega
+  · have hs : clinicSsize warn (.val (.int bits)) = .ok bits := pyLongAsSsizeT_ok bits (by omega) (by omega)
     have g : ¬(bits ≤ 0 ∨ bits > 2 ^ 31 - 1) := by omega
     have g2 : ¬(bits ≤ 0 ∨ bits > mpdIeeeMaxBits ∨ bits % 32 ≠ 0) := by simpa [mpdIeeeMaxBits] using hb
-    simp only [cIEEEContext, longAsSsize_ok bits h1 h2, bind, Except.bind, if_neg g, if_neg g2, pure,
-      Except.pure]
+    simp only [cIEEEContext, hs, bind, Except.bind, if_neg g, if_neg g2, pure, Except.pure]
   · unfold cIEEEContext ieeeContextC
-    cases longAsSsize v with
+    cases clinicSsize warn v with
     | error e => rfl
     | ok bits =>
       simp only [bind, Except.bind]

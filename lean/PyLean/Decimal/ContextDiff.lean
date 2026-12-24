@@ -164,6 +164,20 @@ def ctxArgOf (j : Json) : Except String CtxArg := do
       return .eqObj 0 ans (← strKindOf (a.getD 2 Json.null))
     | t => throw s!"bad ctx arg {t}"
 
+/-- The argument of `_decimal.IEEEContext`: `idx` an object whose `__index__` returns an int,
+`idxsub` an `int` subclass instance, `idxflt` a float, `idxbad` raises `ValueError('idx')`;
+anything else a `CtxArg`. -/
+def indexArgOf (j : Json) : Except String IndexArg := do
+  match j with
+  | .arr a =>
+    match (a[0]!).getStr? with
+    | .ok "idx" => return .index (.ok (.int ((← (a[1]!).getStr?).toInt?.getD 0)))
+    | .ok "idxsub" => return .index (.ok (.intSub ((← (a[1]!).getStr?).toInt?.getD 0)))
+    | .ok "idxflt" => return .index (.ok .nonInt)
+    | .ok "idxbad" => return .index (.error (.valueError "idx"))
+    | _ => return .val (← ctxArgOf j)
+  | _ => return .val (← ctxArgOf j)
+
 def ctxInitOf (j : Json) : Except String CtxInit := do
   let get (k : String) : Except String CtxArg :=
     match j.getObjVal? k with

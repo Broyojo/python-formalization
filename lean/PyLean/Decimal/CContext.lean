@@ -150,13 +150,22 @@ def decAddStatus (c : CContext) (status : Status) : CContext × Option PyExc :=
     | some s => (c', some (.named s.name "~"))
     | none => (c', some (.named "RuntimeError" "internal error in flags_as_exception"))
 
-/-- `getround`, _decimal.c:642-659. -/
+/-- `invalid_rounding_err`, _decimal.c:349-353: a constant (the backslash-newlines are line
+splices inside the literal), raised by `type_error_int` with `PyErr_SetString`. -/
+def invalidRoundingErr : String :=
+  "valid values for rounding are:\n  [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,\n   ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,\n   ROUND_05UP]"
+
+/-- `getround`, _decimal.c:642-659: for a str (`PyUnicode_Check`, subclasses included), first an
+identity match against `round_map` and then `PyUnicode_Compare`, which compares the code points
+and calls no `__eq__` (both loops find the same mode for a str equal to a mode name, so the
+identity pass is not observable); anything else, or no match, is
+`type_error_int(invalid_rounding_err)`. -/
 def getRound : CtxArg → Py Rounding
   | .str s =>
     match roundingOfName s with
     | some r => .ok r
-    | none => .error (.typeError "~valid values for rounding are")
-  | _ => .error (.typeError "~valid values for rounding are")
+    | none => .error (.typeError invalidRoundingErr)
+  | _ => .error (.typeError invalidRoundingErr)
 
 /-- `PyLong_AsSsize_t`. -/
 def longAsSsize : CtxArg → Py Int
@@ -314,11 +323,60 @@ def extendedContextC : CContext :=
 /-- `MPD_IEEE_CONTEXT_MAX_BITS` on a 64-bit build. -/
 def mpdIeeeMaxBits : Int := 512
 
-/-- `_decimal_IEEEContext`, whose clinic `Py_ssize_t` converter takes `__index__`, and
+/-- What the `__index__` method of an object returns: an object of exact type `int`, an instance
+of a strict subclass of `int` with that value, or an object that is not an `int`. -/
+inductive IndexRet where
+  | int (n : Int)
+  | intSub (n : Int)
+  | nonInt
+  deriving Repr, Inhabited
+
+/-- The argument of a clinic `Py_ssize_t` parameter. `val v`: an object of the `CtxArg` kinds;
+an int (`int` or `bool`, `PyLong_Check`) is taken as it is, and every other kind stands for an
+object whose class defines no `__index__` (for `CtxArg.obj` and `eqObj` that is this scope).
+`index r`: an object whose class is not an `int` subclass and defines `__index__`, which returns
+or raises `r` (any Python code). -/
+inductive IndexArg where
+  | val (v : CtxArg)
+  | index (r : Py IndexRet)
+
+/-- `_PyNumber_Index`, Objects/abstract.c:1409-1449: a `PyLong_Check` object as it is; no
+`nb_index` is `TypeError("'%.200s' object cannot be interpreted as an integer")` (type name
+formatted: `~`); otherwise `__index__` is called and its error propagates; an exact int is the
+result; a non-int is `TypeError("%T.__index__() must return an int, not %T")` (`~`); a strict
+`int` subclass makes the `DeprecationWarning` call `PyErr_WarnFormat` (:1440-1447), whose outcome
+under the warning filters is `warn` (it returns, or raises under an `error` filter, and that error
+propagates), and then is the result. -/
+def numberIndex (warn : Py Unit) : IndexArg → Py Int
+  | .val (.int n) => .ok n
+  | .val (.bool b) => .ok (if b then 1 else 0)
+  | .val _ => .error (.typeError "~'type' object cannot be interpreted as an integer")
+  | .index (.error e) => .error e
+  | .index (.ok (.int n)) => .ok n
+  | .index (.ok .nonInt) => .error (.typeError "~T.__index__() must return an int, not T")
+  | .index (.ok (.intSub n)) => do warn; return n
+
+/-- `PyLong_AsSsize_t` on an int, Objects/longobject.c:707-751: the value when it fits a
+`Py_ssize_t`, else `OverflowError("Python int too large to convert to C ssize_t")`, a constant
+(`PyErr_SetString`, :747-749), for either sign. -/
+def pyLongAsSsizeT (n : Int) : Py Int :=
+  if n < mpdSsizeMin ∨ n > mpdSsizeMax then
+    .error (.overflowError "Python int too large to convert to C ssize_t")
+  else .ok n
+
+/-- The clinic `Py_ssize_t` converter of `_decimal_IEEEContext`, clinic/_decimal.c.h:352-363:
+`_PyNumber_Index(arg)`, then `PyLong_AsSsize_t` of that int; `ival == -1 && PyErr_Occurred()`
+catches exactly the two errors (a genuine `-1` raises nothing). -/
+def clinicSsize (warn : Py Unit) (v : IndexArg) : Py Int := do
+  let n ← numberIndex warn v
+  pyLongAsSsizeT n
+
+/-- `_decimal_IEEEContext`, clinic/_decimal.c.h:346-368 (`clinicSsize`), and
 `_decimal_IEEEContext_impl`, _decimal.c:1640-1669, with `mpd_ieee_context`,
-libmpdec/context.c:129-146. -/
-def ieeeContextC (template : CContext) (v : CtxArg) : Py CContext := do
-  let bits ← longAsSsize v
+libmpdec/context.c:128-146: the value of the new context, the template being `DefaultContext`
+(which `PyObject_CallObject(Context)` reads, and `*CTX(context) = ctx` then overwrites). -/
+def ieeeContextC (warn : Py Unit) (template : CContext) (v : IndexArg) : Py CContext := do
+  let bits ← clinicSsize warn v
   let err : PyExc := .valueError s!"argument must be a multiple of 32, with a maximum of {mpdIeeeMaxBits}"
   if bits ≤ 0 ∨ bits > 2 ^ 31 - 1 then throw err
   if bits ≤ 0 ∨ bits > mpdIeeeMaxBits ∨ bits % 32 ≠ 0 then throw err

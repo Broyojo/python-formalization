@@ -264,6 +264,23 @@ def runMisc (fn : String) (j : Json) (d : Dec) : Except String Json := do
     let warn : WarnCall → Py Unit := fun w =>
       if warnRaises then .error (.named w.category w.msg) else .ok ()
     return encPy (fun (s : String) => toJson s) (pyModGetattr warn name)
+  | "cgetattr" =>
+    let warnRaises ← getBool j "raise"
+    let warn : WarnCall → Py Unit := fun w =>
+      if warnRaises then .error (.named w.category w.msg) else .ok ()
+    let lit (t : String) : List Nat := t.toList.map Char.toNat
+    let args ← (← (← field j "args").getArr?).toList.mapM (fun x => do
+      let q ← x.getArr?
+      let tag ← (q[0]!).getStr?
+      let t := ((q.getD 1 (Json.str "")).getStr?).toOption.getD ""
+      match tag with
+      | "str" | "sub" => pure (GetattrArg.str (lit t) (.ok (UnicodeObj.unicodeRepr (lit t))))
+      | "subrepr" => pure (GetattrArg.str (lit t) (.ok (lit "R!")))
+      | "subbad" => pure (GetattrArg.str (lit t) (.error (.valueError "boom")))
+      | "int" => pure (GetattrArg.other (.ok (lit t)))
+      | "badrepr" => pure (GetattrArg.other (.error (.valueError "boom")))
+      | _ => throw s!"bad getattr arg {tag}")
+    return encPy (fun (s : String) => toJson s) (cModGetattr warn args)
   | _ => throw s!"unknown misc {fn}"
 
 end PyLean.Decimal

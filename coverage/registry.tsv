@@ -1209,7 +1209,8 @@ decimal-context-manager-exit-exact	proven	Lib/_pydecimal.py	_ContextManager.__ex
 decimal-localcontext-twins	refuted	Lib/_pydecimal.py	localcontext,_ContextManager.__init__,_ContextManager.__enter__,_ContextManager.__exit__,setcontext,getcontext
 decimal-dec-from-triple-exact	proven	Lib/_pydecimal.py	_dec_from_triple
 decimal-workrep-repr-exact	proven	Lib/_pydecimal.py	_WorkRep.__repr__
-decimal-module-getattr-exact	proven	Lib/_pydecimal.py	__getattr__,decimal_getattr
+decimal-module-getattr-exact	proven	Lib/_pydecimal.py	__getattr__
+decimal-c-module-getattr-exact	proven	Modules/_decimal/_decimal.c	decimal_getattr
 decimal-copy-reduce-exact	proven	Lib/_pydecimal.py	Decimal.__copy__,Decimal.__deepcopy__,Decimal.__reduce__
 decimal-float-complex-exact	proven	Lib/_pydecimal.py	Decimal.__float__,Decimal.__complex__
 decimal-isinteger-exact	proven	Lib/_pydecimal.py	Decimal._isinteger

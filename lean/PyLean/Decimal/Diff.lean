@@ -660,12 +660,16 @@ def run (fn : String) (j : Json) : Except String Json := do
     return runSd (← getStr j "op") sd key w
   | "ieee" =>
     let (py, cc) ← templateOf (← field j "tmpl")
-    let v ← ctxArgOf (← field j "bits")
     if (← getStr j "impl") == "py" then
-      match v with
+      match ← ctxArgOf (← field j "bits") with
       | .int n => return encPy encPyContext (ieeeContext py n)
       | _ => throw "ieee py needs an int"
-    else return encPy encCContext (ieeeContextC cc v)
+    else
+      -- `werr`: the call runs under `simplefilter("error")`, so the DeprecationWarning raises.
+      let warn : Py Unit :=
+        if (j.getObjValAs? Bool "werr").toOption.getD false then .error (.named "DeprecationWarning" "~")
+        else .ok ()
+      return encPy encCContext (ieeeContextC warn cc (← indexArgOf (← field j "bits")))
   | "local" =>
     let (py, cc) ← templateOf (← field j "tmpl")
     let kw ← (← (← field j "kw").getArr?).toList.mapM (fun p => do

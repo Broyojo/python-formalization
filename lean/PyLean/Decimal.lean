@@ -909,11 +909,17 @@ def entries : List Entry := [
     status := .proven, prop := ``WorkRepReprExact, thm := some ``workRepReprExact_proven
     notes := "Checked on 3.15.2: repr(_WorkRep((1, 25, -2))) == '(1, 25, -2)', repr(_WorkRep(Decimal('Infinity'))) == \"(0, 0, 'F')\", repr(_WorkRep()) == '(None, 0, None)', repr(_WorkRep(Decimal((0, (1,), 10**5000)))) raises the limit ValueError." },
   { id := "decimal-module-getattr-exact", pyFile := "Lib/_pydecimal.py"
-    pyFns := ["__getattr__", "decimal_getattr"]
-    statement := "For every warnings machinery, decimal.__version__ makes one warnings call, category DeprecationWarning, message \"'__version__' is deprecated and slated for removal in Python 3.20\", attributed to the frame reading the attribute (stacklevel=3 from _deprecated), and is '1.70' or what that call raises; any other missing name raises AttributeError(\"module 'decimal' has no attribute <repr(name)>\") without warning; _decimal's call is seen the same and the twins agree."
-    source := "Lib/_pydecimal.py:6508-6514; Lib/_py_warnings.py:873-892; twin agreement (Modules/_decimal/_decimal.c:7592-7611)"
+    pyFns := ["__getattr__"]
+    statement := "For every warnings machinery, decimal.__version__ makes one warnings call, category DeprecationWarning, message \"'__version__' is deprecated and slated for removal in Python 3.20\", attributed to the frame reading the attribute (stacklevel=3 from _deprecated), and is '1.70' or what that call raises; any other missing name raises AttributeError(\"module 'decimal' has no attribute <repr(name)>\") without warning; for an exact str name _decimal's call is seen the same and the twins agree (not for a str subclass: _pydecimal runs its __eq__, C compares code points)."
+    source := "Lib/_pydecimal.py:6508-6514; Lib/_py_warnings.py:873-892; twin agreement (Modules/_decimal/_decimal.c:7591-7610, decimal-c-module-getattr-exact)"
     status := .proven, prop := ``ModGetattrExact, thm := some ``modGetattrExact_proven
-    notes := "warn is the warnings machinery as a parameter, given the category, message, stacklevel and the module's own frames (WarnCall). Checked on 3.15.2 in both twins: catch_warnings(record=True) shows one DeprecationWarning with that message and the reading file as filename; the warning text and category, '1.70', the DeprecationWarning raised under simplefilter('error'), and getattr(decimal, \"nope'x\") giving AttributeError: module 'decimal' has no attribute \"nope'x\"." },
+    notes := "warn is the warnings machinery as a parameter, given the category, message, stacklevel and the module's own frames (WarnCall). Checked on 3.15.2 in both twins: catch_warnings(record=True) shows one DeprecationWarning with that message and the reading file as filename; the warning text and category, '1.70', the DeprecationWarning raised under simplefilter('error'), and getattr(decimal, \"nope'x\") giving AttributeError: module 'decimal' has no attribute \"nope'x\". For a str subclass S whose __eq__ always answers True the twins differ: _pydecimal.__getattr__(S('x')) is '1.70', _decimal's raises AttributeError." },
+  { id := "decimal-c-module-getattr-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["decimal_getattr"]
+    statement := "_decimal.__getattr__(*args), for every warnings machinery: other than one argument raises TypeError('__getattr__ expected 1 argument, got <n>'); a str or str subclass whose code points are __version__ (its __eq__ not called) makes one DeprecationWarning call (that message, stacklevel 1) and is '1.70' or that call's error; any other str and any non-str raises AttributeError(\"module 'decimal' has no attribute <repr(name)>\") with repr through its class, or the error repr raises, and makes no warning call."
+    source := "Modules/_decimal/_decimal.c:7591-7610; Python/getargs.c:2897-2917 (PyArg_UnpackTuple), 2879-2895, 2835-2877 (_PyArg_CheckPositional); Objects/unicodeobject.c:11168-11172 (PyUnicode_EqualToUTF8); Python/errors.c:1218-1234 (a failing %R leaves repr's error)"
+    status := .proven, prop := ``CModGetattrExact, thm := some ``cModGetattrExact_proven
+    notes := "warn is the warnings machinery as a parameter (WarnCall). Wrong functions rejected: ignoring the argument count, comparing through __eq__ (S('x') with __eq__ always True would warn), the exact str repr for a subclass with its own __repr__, AttributeError when repr raises, warning for any name. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): __getattr__() and __getattr__(1, 2) give 'expected 1 argument, got 0/2'; __getattr__(1) gives \"module 'decimal' has no attribute 1\"; an object whose __repr__ raises ValueError('boom') propagates it; S('x') raises AttributeError, S('__version__') is '1.70'; a str subclass with __repr__ returning 'R!' gives 'no attribute R!'." },
   { id := "decimal-copy-reduce-exact", pyFile := "Lib/_pydecimal.py"
     pyFns := ["Decimal.__copy__", "Decimal.__deepcopy__", "Decimal.__reduce__"]
     statement := "copy.copy and copy.deepcopy of an exact Decimal return the object itself; of a subclass instance, the class called on str(self), str dispatching to the subclass's __str__ (its error first); __reduce__ is (type(self), (str(self),)) with that same str, and for an exact Decimal (Decimal, (Decimal.__str__(self),))."
@@ -1299,14 +1305,14 @@ def entries : List Entry := [
     notes := "Wrong functions rejected: clearing both, clearing the current context instead of self, no-op. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315)." },
   { id := "decimal-c-ieee-context-heap-exact", pyFile := "Modules/_decimal/_decimal.c"
     pyFns := ["_decimal_IEEEContext_impl"]
-    statement := "IEEEContext(bits): a non-int raises TypeError and an int outside Py_ssize_t OverflowError (from the clinic converter); bits <= 0, > 512 or not a multiple of 32 raise ValueError('argument must be a multiple of 32, with a maximum of 512'); otherwise a new Context object with prec = 9*bits/32 - 2, Emax = 3*2**(bits/16+3), Emin = 1 - Emax, ROUND_HALF_EVEN, clamp 1, capitals 1, no traps, no flags; it agrees with the value-level ieeeContextC used by the difftest."
-    source := "Modules/_decimal/_decimal.c:1640-1669; libmpdec mpd_ieee_context"
+    statement := "IEEEContext(bits), through the clinic Py_ssize_t converter: an object with __index__ is accepted (its error propagates, a non-int result is TypeError, a strict int subclass result makes a DeprecationWarning call whose error propagates, then counts as that int), an int or bool is used as is, any other object raises TypeError, an int outside Py_ssize_t raises OverflowError('Python int too large to convert to C ssize_t'); bits <= 0, > 512 or not a multiple of 32 raise ValueError('argument must be a multiple of 32, with a maximum of 512'); otherwise a new Context object with prec = 9*bits/32 - 2, Emax = 3*2**(bits/16+3), Emin = 1 - Emax, ROUND_HALF_EVEN, clamp 1, capitals 1, no traps, no flags; it agrees with the value-level ieeeContextC used by the difftest."
+    source := "Modules/_decimal/clinic/_decimal.c.h:346-368; Objects/abstract.c:1409-1449 (_PyNumber_Index); Objects/longobject.c:707-751 (PyLong_AsSsize_t); Modules/_decimal/_decimal.c:1640-1669; Modules/_decimal/libmpdec/context.c:128-146 (mpd_ieee_context)"
     status := .proven, prop := ``CIEEEContextExact, thm := some ``cIEEEContextExact_proven
-    notes := "Wrong functions rejected: accepting 544, accepting bits = 0, capitals 0. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): 32/64/128/512 bit contexts, ValueError for 0, -32, 33, 544, 2**31, OverflowError for 2**63, TypeError for 1.5." },
+    notes := "warn is what the DeprecationWarning call does under the filters. Wrong functions rejected: refusing __index__ objects (TypeError for I() with __index__ returning 64), ignoring the warning's error, ValueError instead of OverflowError for 2**63, accepting 544, accepting bits = 0, capitals 0. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): IEEEContext(I(64)).prec == 16; I(2**63), 2**63 and -2**63-1 give OverflowError 'Python int too large to convert to C ssize_t'; I(1.5) gives TypeError 'I.__index__() must return an int, not float'; a raising __index__ propagates ValueError; I(IntSub(64)) works with a DeprecationWarning and raises it under simplefilter('error'); True gives the ValueError; 'x' and None give TypeError; 32/64/128/512 bit contexts, ValueError for 0, -32, 33, 544, 2**31." },
   { id := "decimal-c-getcontext-exact", pyFile := "Modules/_decimal/_decimal.c"
     pyFns := ["init_current_context", "current_context", "PyDec_GetCurrentContext", "_decimal_getcontext_impl"]
     statement := "getcontext() with the context variable set returns that object; unset, it creates one new Context copied from DefaultContext with flags cleared, stores it in the variable and returns it, so a second call returns the same object."
-    source := "Modules/_decimal/_decimal.c:1931-1981, 2022-2027 (WITH_DECIMAL_CONTEXTVAR, the configured build)"
+    source := "Modules/_decimal/_decimal.c:1931-1963, 1975-1981, 2022-2027 (WITH_DECIMAL_CONTEXTVAR, the configured build)"
     status := .proven, prop := ``CGetcontextExact, thm := some ``cGetcontextExact_proven
     notes := "Wrong functions rejected: returning DefaultContext itself, keeping DefaultContext's flags, a new object per call. The thread-dict variants (#ifndef WITH_DECIMAL_CONTEXTVAR, :1805) are excluded as platform. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): in a new thread getcontext() is not DefaultContext, has no flags though DefaultContext had Inexact set, prec 28, and repeated calls return the same object." },
   { id := "decimal-c-setcontext-exact", pyFile := "Modules/_decimal/_decimal.c"
@@ -1329,14 +1335,14 @@ def entries : List Entry := [
     notes := "Wrong functions rejected: raising before merging the flags, _pydecimal's order (Clamped first), raising for an untrapped condition. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): with traps [Inexact, Rounded] 1/3 raises Inexact and both flags are set." },
   { id := "decimal-c-getround-exact", pyFile := "Modules/_decimal/_decimal.c"
     pyFns := ["getround"]
-    statement := "getround(v): a str equal to a rounding constant's value (str subclasses included) is that mode; any other str or non-str raises TypeError."
-    source := "Modules/_decimal/_decimal.c:641-659"
+    statement := "getround(v): a str equal to a rounding constant's value (str subclasses included, compared by code points) is that mode; any other str or non-str raises TypeError with exactly invalid_rounding_err, 'valid values for rounding are:\\n  [ROUND_CEILING, ROUND_FLOOR, ROUND_UP, ROUND_DOWN,\\n   ROUND_HALF_UP, ROUND_HALF_DOWN, ROUND_HALF_EVEN,\\n   ROUND_05UP]'."
+    source := "Modules/_decimal/_decimal.c:641-659, 349-353"
     status := .proven, prop := ``GetRoundExact, thm := some ``getRoundExact_proven
-    notes := "Wrong functions rejected: identity comparison only, accepting ints, default rounding on an unknown name. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): Context(rounding=S('ROUND_UP')) for a str subclass S works." },
+    notes := "Wrong functions rejected: identity comparison only, accepting ints, default rounding on an unknown name, _pydecimal's message, the message without its value list. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): Context(rounding=S('ROUND_UP')) for a str subclass S whose __eq__ always answers True gives ROUND_UP and S('x') is refused; Context(rounding='nope') and Context(rounding=1) raise TypeError with that exact text; the difftest compares it exactly." },
   { id := "decimal-c-convert-op-exact", pyFile := "Modules/_decimal/_decimal.c"
     pyFns := ["convert_op"]
     statement := "convert_op: a Decimal is used as is, an int converted exactly (no 4300-digit limit), anything else is TypeError('conversion from <type> to Decimal is not supported') in the raising form and NotImplemented in the other; every operand _pydecimal's _convert_other(raiseit=True) converts, _decimal converts to the same value."
-    source := "Modules/_decimal/_decimal.c:3319-3345"
+    source := "Modules/_decimal/_decimal.c:3319-3344"
     status := .proven, prop := ``ConvertOpExact, thm := some ``convertOpExact_proven
     notes := "Wrong functions rejected: converting str, applying the int/str limit, NotImplemented in the raising form. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): copy_sign('x') and Context().divmod(1, 'x') messages." },
   { id := "decimal-c-adjusted-exact", pyFile := "Modules/_decimal/_decimal.c"
@@ -1360,9 +1366,9 @@ def entries : List Entry := [
   { id := "decimal-c-same-quantum-exact", pyFile := "Modules/_decimal/_decimal.c"
     pyFns := ["_decimal_Decimal_same_quantum_impl", "_decimal_Context_same_quantum_impl"]
     statement := "same_quantum gives _pydecimal's answer as a bool (equal exponents for two finite values, true for two NaNs or two infinities, false otherwise); operands converted by convert_op; the context argument checked first."
-    source := "Modules/_decimal/_decimal.c:5474-5491, 7446-7461, 7396-7404"
+    source := "Modules/_decimal/_decimal.c:5474-5491, 7446-7461; Modules/_decimal/libmpdec/mpdecimal.c:7396-7405 (mpd_same_quantum)"
     status := .proven, prop := ``CSameQuantumExact, thm := some ``cSameQuantumExact_proven
-    notes := "Wrong functions rejected: comparing values, an infinity matching a NaN, a NaN not matching an sNaN. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315)." },
+    notes := "Wrong functions rejected: comparing values, an infinity matching a NaN, a NaN not matching an sNaN. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): NaN vs sNaN True, Inf vs NaN False, 1.0 vs 1.00 False, same_quantum(1, context=5) raises the context TypeError, Context().same_quantum(D('1.5'), 'x') the conversion TypeError." },
   { id := "decimal-c-string-methods-exact", pyFile := "Modules/_decimal/_decimal.c"
     pyFns := ["_decimal_Decimal_to_eng_string_impl", "_decimal_Context_to_sci_string_impl", "_decimal_Context_to_eng_string_impl"]
     statement := "to_eng_string(context=None), Context.to_eng_string and Context.to_sci_string give _pydecimal's spelling with the same capitals whenever _pydecimal returns one; the context argument is checked first and only its capitals read."
@@ -1396,9 +1402,9 @@ def entries : List Entry := [
   { id := "decimal-c-apply-exact", pyFile := "Modules/_decimal/_decimal.c"
     pyFns := ["_decimal_Context__apply_impl", "dec_apply"]
     statement := "Context._apply(x): x converted (TypeError otherwise), then rounded into the context by mpd_qfinalize with the status merged and raised; the result is a Decimal."
-    source := "Modules/_decimal/_decimal.c:6984-6996, 3152-3179"
+    source := "Modules/_decimal/_decimal.c:6984-6996, 3151-3176"
     status := .proven, prop := ``CApplyExact, thm := some ``cApplyExact_proven
-    notes := "mpd_qfinalize is a parameter; dec_apply's mpd_qcopy can only report MPD_Malloc_error (no allocator model). Wrong functions rejected: returning x unrounded, returning str. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): Context(prec=2)._apply(D('1.234')) is Decimal 1.2, _apply(1234) is a Decimal." },
+    notes := "mpd_qfinalize is a parameter; dec_apply's mpd_qcopy can only report MPD_Malloc_error (no allocator model). Wrong functions rejected: returning x unrounded, returning str, dropping the status (no flag, no trap). Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): Context(prec=2)._apply(D('1.234')) is Decimal 1.2, _apply(1234) is a Decimal; with traps=[Inexact] it raises Inexact with Inexact and Rounded set." },
   { id := "decimal-c-canonical-exact", pyFile := "Modules/_decimal/_decimal.c"
     pyFns := ["_decimal_Context_is_canonical_impl", "_decimal_Context_canonical_impl"]
     statement := "Context.is_canonical(x) is True and Context.canonical(x) is x for a Decimal; anything else, an int included, raises TypeError('argument must be a Decimal')."

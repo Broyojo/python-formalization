@@ -624,10 +624,16 @@ def gen_ctxobj(rng):
     if k < 0.92:
         bits = rng.choice([0, 32, 64, 128, 160, 256, 512, 544, 33, -32, 1024, 2 ** 31, 2 ** 63])
         arg = ["int", str(bits)]
+        c = {"mod": "decimal", "fn": "ieee", "impl": impl, "tmpl": gen_tmpl(rng)}
         if impl == "c":
             # The clinic Py_ssize_t converter of 3.15: __index__ and its refusals.
-            arg = rng.choice([arg, arg, ["idx", str(bits)], ["str", "x"], ["obj"]])
-        return {"mod": "decimal", "fn": "ieee", "impl": impl, "tmpl": gen_tmpl(rng), "bits": arg}
+            bits = rng.choice([bits, bits, -1, 2 ** 63 - 1, -2 ** 63, -2 ** 63 - 1, 2 ** 64, 2 ** 31 - 32])
+            arg = rng.choice([["int", str(bits)], ["int", str(bits)], ["idx", str(bits)], ["idxsub", str(bits)],
+                              ["idxflt"], ["idxbad"], ["bool", rng.random() < 0.5], ["none"],
+                              ["str", "x"], ["str", "64"], ["obj"], ["obj", "r"]])
+            c["werr"] = rng.random() < 0.3
+        c["bits"] = arg
+        return c
     kw = []
     for n in rng.sample(["prec", "rounding", "Emin", "Emax", "capitals", "clamp", "flags", "traps", "nope"],
                         rng.choice([0, 1, 1, 2, 3])):
@@ -1108,7 +1114,7 @@ def run_plumb(case):
 def gen_misc(rng):
     """float/complex/__reduce__ of a Decimal, _dec_from_triple, _WorkRep.__repr__, __getattr__."""
     m = rng.choice(["float", "float", "complex", "reduce", "triple", "workrep", "getattr", "isint",
-                    "iseven", "iseven"])
+                    "iseven", "iseven"] + (["cgetattr", "cgetattr"] if C is not None else []))
     c = {"mod": "decimal", "fn": "misc", "m": m}
     if m in ("isint", "iseven") and rng.random() < 0.5:
         co = rng.choice(["0", "1", "5", "10", "120", "125", "1000", "7" * rng.randint(1, 30)])
@@ -1130,6 +1136,19 @@ def gen_misc(rng):
                 return ["pow", rng.choice([1, -1]), rng.choice([4298, 4299, 4300])]
             return ["int", str(rng.randint(-10 ** 6, 10 ** 6))]
         c["s"], c["i"], c["x"] = v(), v(), v()
+    elif m == "cgetattr":
+        # _decimal.__getattr__(*args): the arity check, str subclasses (an __eq__ that always
+        # answers True, a __repr__ that returns or raises), non-str objects.
+        def a():
+            k = rng.choice(["str", "str", "sub", "subrepr", "subbad", "int", "badrepr"])
+            if k == "int":
+                return ["int", str(rng.choice([0, -1, 7, 10 ** 30]))]
+            if k == "badrepr":
+                return ["badrepr"]
+            return [k, rng.choice(["__version__", "__version__", "nope", "nope'x", "a\"b'", "__version__ ",
+                                   "xé", "", "__VERSION__"])]
+        c["args"] = [a() for _ in range(rng.choice([1, 1, 1, 1, 0, 2, 3]))]
+        c["raise"] = rng.random() < 0.5
     else:
         c["name"] = rng.choice(["__version__", "nope", "nope'x", "a\"b'", "__all__x", "xé"])
         c["raise"] = rng.random() < 0.5
@@ -1163,9 +1182,51 @@ def run_misc(case):
             return x[1] if x[0] == "str" else int(x[1])
         w.sign, w.int, w.exp = v(case["s"]), v(case["i"]), v(case["x"])
         return repr(w)
+    if m == "cgetattr":
+        args = [getattr_arg(x) for x in case["args"]]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error" if case["raise"] else "ignore")
+            return C.__getattr__(*args)
     with warnings.catch_warnings():
         warnings.simplefilter("error" if case["raise"] else "ignore")
         return P.__getattr__(case["name"])
+
+
+class EqStr(str):
+    """A str subclass whose __eq__ always answers True (C compares code points)."""
+    def __eq__(self, other):
+        return True
+    __hash__ = str.__hash__
+
+
+class ReprStr(str):
+    def __repr__(self):
+        return "R!"
+
+
+class BadReprStr(str):
+    def __repr__(self):
+        raise ValueError("boom")
+
+
+class BadRepr:
+    def __repr__(self):
+        raise ValueError("boom")
+
+
+def getattr_arg(x):
+    k = x[0]
+    if k == "str":
+        return x[1]
+    if k == "sub":
+        return EqStr(x[1])
+    if k == "subrepr":
+        return ReprStr(x[1])
+    if k == "subbad":
+        return BadReprStr(x[1])
+    if k == "int":
+        return int(x[1])
+    return BadRepr()
 
 
 def gen_case(rng):
@@ -1520,6 +1581,10 @@ def gen_case1(rng):
         return gen_fmtout(rng) if r < 0.6 else gen_rsig(rng) if r < 0.7 else gen_fmtnum(rng) if r < 0.85 else gen_its(rng)
     if ONLY == "ih":
         return gen_ih(rng)
+    if ONLY == "ctxobj":
+        return gen_ctxobj(rng)
+    if ONLY == "misc":
+        return gen_misc(rng)
     if ONLY == "el":
         return gen_el(rng)
     if ONLY == "plumb":
@@ -1825,6 +1890,12 @@ def ctx_val(M, v):
         return frozendict({key_obj(M, k): val_obj(b) for k, b in v[1]})
     if t == "idx":
         return Idx(int(v[1]))
+    if t == "idxsub":
+        return Idx(IntSub(int(v[1])))
+    if t == "idxflt":
+        return Idx(1.5)
+    if t == "idxbad":
+        return BadIdx()
     if t == "tuple":
         return tuple(str_kind_obj(k) for k in v[1])
     if len(v) > 1 and v[1] == "h":
@@ -1870,6 +1941,15 @@ class Idx:
 
     def __index__(self):
         return self.v
+
+
+class IntSub(int):
+    pass
+
+
+class BadIdx:
+    def __index__(self):
+        raise ValueError("idx")
 
 
 def enc_ctx(M, c):
@@ -2100,7 +2180,9 @@ def run_python(case):
             return run_sd(case)
         if fn == "ieee":
             M = MODS[case["impl"]]
-            return enc_ctx(M, with_template(M, case["tmpl"], lambda: M.IEEEContext(ctx_val(M, case["bits"]))))
+            with warnings.catch_warnings():
+                warnings.simplefilter("error" if case.get("werr") else "ignore")
+                return enc_ctx(M, with_template(M, case["tmpl"], lambda: M.IEEEContext(ctx_val(M, case["bits"]))))
         if fn == "fmtarg_c":
             return C.Decimal(1).__format__({"int": 5, "NoneType": None, "float": 1.5, "bytes": b"f"}[case["arg"]])
         if fn == "local":
