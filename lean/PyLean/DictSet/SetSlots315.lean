@@ -473,7 +473,7 @@ flag on entry, the second component the flag on return. `isSet` is `PySet_Check(
 
 Python code run by `__hash__` or `__eq__` cannot untrack an object (`PyObject_GC_UnTrack` is C API
 only, and the collector untracks only exact tuples, `Python/gc.c:665-676`, and immortal objects,
-`gc.c:406-410`, which a uniquely referenced frozenset is not), so the flag after :3117 is the
+`gc.c:406-411`, which a uniquely referenced frozenset is not), so the flag after :3117 is the
 flag on return; C code that untracks it during the call is out of scope. -/
 def pySetAdd315 (gcTracked : K → Bool) (isSet frozenUnique : Bool) (key : K) (tracked : Bool)
     (so : SetObj K) : (Py Unit × SetObj K) × Bool :=
