@@ -381,39 +381,49 @@ theorem matchByTypeIsSubclass_proven : MatchByTypeIsSubclass := by
 
 /-! ## `except*` -/
 
-/-- **`collect_exception_group_leaf_ids` collects the leaves.** `None` adds nothing, a leaf adds
-itself, and a group adds what its items add, in order (`:1501-1533`): the recursion goes one
-level down per item, and running out of depth is an error (the `fuel` error standing for the
-`RecursionError` of `_Py_EnterRecursiveCall`), never an empty result. A failure of one item is
-the result. A collector that returns `[]` for groups fails the third and fourth parts; one that
-returns `[]` on exhaustion fails the fifth. -/
+/-- **`collect_exception_group_leaf_ids`, step by step** (`:1501-1533`), for every stack `sc`,
+fuel and depth `d`. `None` adds nothing, a leaf adds itself, and a group runs the loop over its
+items in order, each iteration being the stack test at depth `d + 1` (`:1524-1526`) and then the
+recursive call at that depth; the stack test passes and changes nothing, or raises
+`RecursionError("Stack overflow (used kb kB)" + where)` (`Python/ceval.c:329-332`); the first
+failure of an item is the result. A collector that returns `[]` for groups fails the third and
+fourth parts; one that skips the stack test, makes it at depth `d`, or words its error otherwise
+fails the third, sixth or seventh. `CollectLeafIdsOutcome` (in `ExcPropsProjection`) gives the
+whole result on any tree. -/
 def CollectLeafIdsSteps : Prop :=
-  (∀ (w w0 : World) (f : Nat), collectLeafIds w (f + 1) .none w0 = .ok [] w0) ∧
-  (∀ (w w0 : World) (f : Nat) (v : Val), v.is .none = false → egCheck w v = false →
-    collectLeafIds w (f + 1) v w0 = .ok [v] w0) ∧
-  (∀ (w : World) (f : Nat) (v : Val), v.is .none = false → egCheck w v = true →
-    collectLeafIds w (f + 1) v = collectLeafIdsList (collectLeafIds w f) (excDataOf w v).egExceptions) ∧
+  (∀ (w w0 : World) (sc : StackCheck) (f d : Nat), collectLeafIds w sc (f + 1) d .none w0 = .ok [] w0) ∧
+  (∀ (w w0 : World) (sc : StackCheck) (f d : Nat) (v : Val), v.is .none = false →
+    egCheck w v = false → collectLeafIds w sc (f + 1) d v w0 = .ok [v] w0) ∧
+  (∀ (w : World) (sc : StackCheck) (f d : Nat) (v : Val), v.is .none = false → egCheck w v = true →
+    collectLeafIds w sc (f + 1) d v = collectLeafIdsList (fun e => do
+      enterRecursiveCall sc (d + 1) " in collect_exception_group_leaf_ids"
+      collectLeafIds w sc f (d + 1) e) (excDataOf w v).egExceptions) ∧
   (∀ (rec : Val → M (List Val)) (e : Val) (es a b : List Val) (w w1 w2 : World),
     rec e w = .ok a w1 → collectLeafIdsList rec es w1 = .ok b w2 →
     collectLeafIdsList rec (e :: es) w = .ok (a ++ b) w2) ∧
   (∀ (rec : Val → M (List Val)) (e : Val) (es : List Val) (er : PyErr) (w w1 : World),
     rec e w = .err er w1 → collectLeafIdsList rec (e :: es) w = .err er w1) ∧
-  (∀ (w w0 : World) (v : Val), collectLeafIds w 0 v w0 = .err .fuel w0)
+  (∀ (sc : StackCheck) (d : Nat) (s : String) (w : World), sc s d = none →
+    enterRecursiveCall sc d s w = .ok () w) ∧
+  (∀ (sc : StackCheck) (d : Nat) (s : String) (kb : Int) (w : World), sc s d = some kb →
+    enterRecursiveCall sc d s w = .err (.exc B.RecursionError s!"Stack overflow (used {kb} kB){s}" none) w)
 
 theorem collectLeafIdsSteps_proven : CollectLeafIdsSteps := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro w w0 f
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro w w0 sc f d
     simp [collectLeafIds, Val.is]
-  · intro w w0 f v h1 h2
+  · intro w w0 sc f d v h1 h2
     simp [collectLeafIds, h1, h2]
-  · intro w f v h1 h2
-    simp [collectLeafIds, h1, h2]
+  · intro w sc f d v h1 h2
+    simp [collectLeafIds, h1, h2, collectWhere]
   · intro rec e es a b w w1 w2 h1 h2
     simp [collectLeafIdsList, h1, h2]
   · intro rec e es er w w1 h1
     simp [collectLeafIdsList, h1]
-  · intro w w0 v
-    rfl
+  · intro sc d s w h
+    exact enter_none w h
+  · intro sc d s kb w h
+    exact enter_some w h
 
 /-- **The matcher of `except*` selects leaves only**: a group is never matched by
 `EXCEPTION_GROUP_MATCH_INSTANCE_IDS`, and a leaf is matched exactly when its id is in the set. -/
@@ -433,40 +443,43 @@ theorem instanceIdsMatchLeaves_proven : InstanceIdsMatchLeaves := by
 /-- **`_PyExc_PrepReraiseStar`'s two short paths.** No exceptions give `None`, and with a naked
 exception caught, the first entry is returned as is. -/
 def PrepReraiseStarShortPaths : Prop :=
-  (∀ (rt : Rt) (orig : Val) (w : World), excPrepReraiseStar rt orig [] w = .ok .none w) ∧
-  (∀ (rt : Rt) (orig e : Val) (es : List Val) (w : World), egCheck w orig = false →
-    excPrepReraiseStar rt orig (e :: es) w = .ok e w)
+  (∀ (rt : Rt) (sc : StackCheck) (fuel : Nat) (orig : Val) (w : World),
+    excPrepReraiseStar rt sc fuel orig [] w = .ok .none w) ∧
+  (∀ (rt : Rt) (sc : StackCheck) (fuel : Nat) (orig e : Val) (es : List Val) (w : World),
+    egCheck w orig = false → excPrepReraiseStar rt sc fuel orig (e :: es) w = .ok e w)
 
 theorem prepReraiseStarShortPaths_proven : PrepReraiseStarShortPaths := by
   refine ⟨?_, ?_⟩
-  · intro rt orig w
+  · intro rt sc fuel orig w
     simp [excPrepReraiseStar]
-  · intro rt orig e es w h
+  · intro rt sc fuel orig e es w h
     simp [excPrepReraiseStar, h]
 
 /-- **`PyUnstable_Exc_PrepReraiseStar` validates before it runs**: `orig` must be an exception,
 `excs` a list of exceptions or `None`, and `orig` must have a traceback. -/
 def PrepReraiseStarValidates : Prop :=
-  (∀ (rt : Rt) (orig excs : Val) (w : World), excInstanceCheck w orig = false →
-    pyUnstableExcPrepReraiseStar rt orig excs w =
+  (∀ (rt : Rt) (sc : StackCheck) (fuel : Nat) (orig excs : Val) (w : World),
+    excInstanceCheck w orig = false →
+    pyUnstableExcPrepReraiseStar rt sc fuel orig excs w =
       .err (.exc B.TypeError "orig must be an exception instance" none) w) ∧
-  (∀ (rt : Rt) (orig excs : Val) (w : World), excInstanceCheck w orig = true →
-    listOf w excs = none →
-    pyUnstableExcPrepReraiseStar rt orig excs w =
+  (∀ (rt : Rt) (sc : StackCheck) (fuel : Nat) (orig excs : Val) (w : World),
+    excInstanceCheck w orig = true → listOf w excs = none →
+    pyUnstableExcPrepReraiseStar rt sc fuel orig excs w =
       .err (.exc B.TypeError "excs must be a list of exception instances" none) w) ∧
-  (∀ (rt : Rt) (orig excs : Val) (xs : List Val) (w : World), excInstanceCheck w orig = true →
+  (∀ (rt : Rt) (sc : StackCheck) (fuel : Nat) (orig excs : Val) (xs : List Val) (w : World),
+    excInstanceCheck w orig = true →
     listOf w excs = some xs → firstNonExc w 0 xs = none →
     pyExceptionGetTraceback w orig = none →
-    pyUnstableExcPrepReraiseStar rt orig excs w =
+    pyUnstableExcPrepReraiseStar rt sc fuel orig excs w =
       .err (.exc B.ValueError "orig must be a raised exception" none) w)
 
 theorem prepReraiseStarValidates_proven : PrepReraiseStarValidates := by
   refine ⟨?_, ?_, ?_⟩
-  · intro rt orig excs w h
+  · intro rt sc fuel orig excs w h
     simp [pyUnstableExcPrepReraiseStar, h, typeErr, raiseC]
-  · intro rt orig excs w h1 h2
+  · intro rt sc fuel orig excs w h1 h2
     simp [pyUnstableExcPrepReraiseStar, h1, h2, typeErr, raiseC]
-  · intro rt orig excs xs w h1 h2 h3 h4
+  · intro rt sc fuel orig excs xs w h1 h2 h3 h4
     simp [pyUnstableExcPrepReraiseStar, h1, h2, h3, h4, valueErr, raiseC]
 
 /-- **`is_same_exception_metadata` is reflexive**: an exception is a re-raise of itself. -/

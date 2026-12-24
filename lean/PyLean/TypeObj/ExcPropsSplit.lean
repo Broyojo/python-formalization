@@ -15,7 +15,16 @@ world. The comparison needs three things from the world, gathered in `SplitHyp`:
   `__class__` assignment cannot cross the layout of `BaseExceptionGroup`.
 
 `Valid w f v` says that the group tree below `v` consists of heap objects of finished classes
-and is less than `f` levels deep, the model's stand-in for the recursion limit.
+and is less than `f` levels deep. `f` is the model's fuel, not a Python limit: every tree of
+finite depth is `Valid` for some `f` (a group's `exceptions` are fixed when it is made, so the
+trees are acyclic), and the statements quantify over every `f`. The Python limit is the stack
+test of `_Py_EnterRecursiveCall`, the oracle `StackCheck` of `ExcGroup`, over which the statements
+quantify too: `StackHolds` says it passes at the depths a tree reaches, and `StackFails` that an
+error is its `RecursionError`.
+
+`derive` may return anything (`SubsetHyp`): what it returns, when it is a group, is a live
+object holding the given exceptions; anything else, `None` included, is the `TypeError` of
+`:1179-1183`.
 -/
 
 namespace PyLean.TypeObj
@@ -275,11 +284,15 @@ theorem ext_excUpdW (w : World) (a : Addr) (f : ExcData → ExcData) (ha : a < w
 /-! ## The hypotheses -/
 
 /-- The part of `SplitHyp` about `exceptiongroup_subset`: `derive` honours its contract and the
-`__notes__` reads and writes keep groups intact. It does not involve the matcher. -/
+`__notes__` reads and writes keep groups intact. It does not involve the matcher. `derive` may
+return any object, `None` or an `int` included; only a group it returns is constrained: it is a
+live heap object (a type invariant of any returned object) whose `exceptions` are the ones it was
+given (its documented contract). A non-group is the `TypeError` of `:1179-1183`
+(`SplitPropagatesFailures`). -/
 structure SubsetHyp (rt : Rt) : Prop where
   derive : ∀ orig xs lst w g w', listOf w lst = some xs →
     callMethodO rt orig "derive" lst w = .ok g w' →
-    Ext w w' ∧ NodeOK w' g ∧ (egCheck w' g = true → egKids w' g = xs)
+    Ext w w' ∧ (egCheck w' g = true → NodeOK w' g ∧ egKids w' g = xs)
   notesGet : ∀ orig w r w', rt.getOptionalAttr orig "__notes__" w = .ok r w' → Ext w w'
   notesList : ∀ n w c w', excSeqList rt n w = .ok c w' → Ext w w'
   notesSet : ∀ eg c w w', rt.setAttr eg "__notes__" c w = .ok () w' → Ext w w'
@@ -288,10 +301,11 @@ structure SubsetHyp (rt : Rt) : Prop where
 structure SplitHyp (rt : Rt) (mt : MatcherType) (mv : Val) (p : Val → Bool) : Prop where
   /-- The matcher is the function `p` and keeps groups intact. -/
   check : ∀ exc w b w', splitCheckMatch rt exc mt mv w = .ok b w' → b = p exc ∧ Ext w w'
-  /-- `derive` returns a group of the given exceptions. -/
+  /-- A group `derive` returns is a live object of the given exceptions; it may return a
+  non-group (`None`, an `int`), which is the `TypeError` of `:1179-1183`. -/
   derive : ∀ orig xs lst w g w', listOf w lst = some xs →
     callMethodO rt orig "derive" lst w = .ok g w' →
-    Ext w w' ∧ NodeOK w' g ∧ (egCheck w' g = true → egKids w' g = xs)
+    Ext w w' ∧ (egCheck w' g = true → NodeOK w' g ∧ egKids w' g = xs)
   /-- The attribute reads and writes on `__notes__` keep groups intact. -/
   notesGet : ∀ orig w r w', rt.getOptionalAttr orig "__notes__" w = .ok r w' → Ext w w'
   notesList : ∀ n w c w', excSeqList rt n w = .ok c w' → Ext w w'
@@ -378,13 +392,13 @@ theorem subset_spec {rt : Rt}
       rw [hd] at hs
       cases hs
     | ok g w2 =>
-      obtain ⟨hext2, hn, hk⟩ := H.derive _ _ _ _ _ _ hl1 hd
+      obtain ⟨hext2, hk⟩ := H.derive _ _ _ _ _ _ hl1 hd
       simp only [w1, c, xs] at hd
       rw [hd] at hs
       dsimp only at hs
       simp only [getW_app] at hs
       by_cases hgrp : egCheck w2 g = true
-      · have hkids := hk hgrp
+      · obtain ⟨hn, hkids⟩ := hk hgrp
         cases g with
         | obj a =>
           rw [if_pos hgrp] at hs
@@ -572,21 +586,141 @@ theorem subset_RO {rt : Rt}
       exact hv' k hk'
     · simp [shapeW, hc, hk, mkNode]
 
+/-! ## One iteration of the loop: the stack test, then the recursive call -/
+
+theorem enter_none {sc : StackCheck} {d : Nat} {s : String} (w : World) (h : sc s d = none) :
+    enterRecursiveCall sc d s w = .ok () w := by
+  simp [enterRecursiveCall, h]
+
+theorem enter_some {sc : StackCheck} {d : Nat} {s : String} {kb : Int} (w : World)
+    (h : sc s d = some kb) : enterRecursiveCall sc d s w = .err (stackOverflowErr kb s) w := by
+  simp [enterRecursiveCall, h]
+
+theorem enter_bind_ok {α : Type} {sc : StackCheck} {d : Nat} {s : String} {x : M α} {w : World}
+    {a : α} {w' : World} (h : (do enterRecursiveCall sc d s; x) w = .ok a w') :
+    sc s d = none ∧ x w = .ok a w' := by
+  cases hs : sc s d with
+  | none =>
+    simp only [M.bind_app, enter_none w hs] at h
+    exact ⟨rfl, h⟩
+  | some kb =>
+    simp [M.bind_app, enter_some w hs] at h
+
+theorem enter_bind_err {α : Type} {sc : StackCheck} {d : Nat} {s : String} {x : M α} {w : World}
+    {e : PyErr} {w' : World} (h : (do enterRecursiveCall sc d s; x) w = .err e w') :
+    (sc s d = none ∧ x w = .err e w') ∨ (∃ kb, sc s d = some kb ∧ e = stackOverflowErr kb s ∧ w' = w) := by
+  cases hs : sc s d with
+  | none =>
+    simp only [M.bind_app, enter_none w hs] at h
+    exact .inl ⟨rfl, h⟩
+  | some kb =>
+    simp [M.bind_app, enter_some w hs] at h
+    exact .inr ⟨kb, rfl, h.1.symm, h.2.symm⟩
+
+theorem stackOverflowErr_split (kb : Int) :
+    stackOverflowErr kb splitWhere =
+      .exc B.RecursionError s!"Stack overflow (used {kb} kB) in exceptiongroup_split_recursive" none := by
+  simp [stackOverflowErr, splitWhere, String.append_assoc]
+
+theorem stackOverflowErr_collect (kb : Int) :
+    stackOverflowErr kb collectWhere =
+      .exc B.RecursionError s!"Stack overflow (used {kb} kB) in collect_exception_group_leaf_ids" none := by
+  simp [stackOverflowErr, collectWhere, String.append_assoc]
+
+/-- One iteration of the loop of `exceptiongroup_split_recursive`, `:1374-1388`: the stack test
+at depth `d + 1`, then the recursive call at that depth. -/
+def splitChild (rt : Rt) (mt : MatcherType) (mv : Val) (cr : Bool) (sc : StackCheck) (f d : Nat)
+    (e : Val) : M (Option Val × Option Val) := do
+  enterRecursiveCall sc (d + 1) splitWhere
+  splitRecursive rt mt mv cr sc f (d + 1) e
+
+theorem splitRecursive_succ (rt : Rt) (mt : MatcherType) (mv : Val) (cr : Bool) (sc : StackCheck)
+    (f d : Nat) (exc : Val) :
+    splitRecursive rt mt mv cr sc (f + 1) d exc = (do
+      let isMatch ← splitCheckMatch rt exc mt mv
+      if isMatch then return (some exc, none)
+      let w ← getW
+      if !egCheck w exc then
+        return (none, if cr then some exc else none)
+      let (ml, rl) ← splitKids (splitChild rt mt mv cr sc f d) (excDataOf w exc).egExceptions [] []
+      let m ← exceptiongroupSubset rt exc ml
+      if cr then
+        let r ← exceptiongroupSubset rt exc rl
+        pure (m, r)
+      else pure (m, none)) := by
+  rw [splitRecursive]
+  rfl
+
+theorem splitChild_ok {rt : Rt} {mt : MatcherType} {mv : Val} {cr : Bool} {sc : StackCheck}
+    {f d : Nat} {e : Val} {w : World} {a : Option Val × Option Val} {w' : World}
+    (h : splitChild rt mt mv cr sc f d e w = .ok a w') :
+    sc splitWhere (d + 1) = none ∧ splitRecursive rt mt mv cr sc f (d + 1) e w = .ok a w' :=
+  enter_bind_ok h
+
+theorem splitChild_none {rt : Rt} {mt : MatcherType} {mv : Val} {cr : Bool} {sc : StackCheck}
+    {f d : Nat} (e : Val) (w : World) (h : sc splitWhere (d + 1) = none) :
+    splitChild rt mt mv cr sc f d e w = splitRecursive rt mt mv cr sc f (d + 1) e w := by
+  simp only [splitChild, M.bind_app, enter_none w h]
+
+theorem splitChild_some {rt : Rt} {mt : MatcherType} {mv : Val} {cr : Bool} {sc : StackCheck}
+    {f d : Nat} {kb : Int} (e : Val) (w : World) (h : sc splitWhere (d + 1) = some kb) :
+    splitChild rt mt mv cr sc f d e w = .err (stackOverflowErr kb splitWhere) w := by
+  simp only [splitChild, M.bind_app, enter_some w h]
+
+/-- The stack test of site `s` passes at every depth in `(d, d + f)`: the depths of the recursive
+calls made below a node at depth `d` whose tree is less than `f` levels deep. -/
+def StackHolds (sc : StackCheck) (s : String) (d f : Nat) : Prop :=
+  ∀ k, d < k → k < d + f → sc s k = none
+
+/-- `e` is the `RecursionError` of the stack test of site `s` at a depth in `(d, d + f)`. -/
+def StackFails (sc : StackCheck) (s : String) (d f : Nat) (e : PyErr) : Prop :=
+  ∃ k kb, d < k ∧ k < d + f ∧ sc s k = some kb ∧ e = stackOverflowErr kb s
+
+theorem StackHolds.down {sc : StackCheck} {s : String} {d f : Nat} (h : StackHolds sc s d (f + 1)) :
+    StackHolds sc s (d + 1) f :=
+  fun k h1 h2 => h k (by omega) (by omega)
+
+theorem StackHolds.here {sc : StackCheck} {s : String} {d f : Nat} (h : StackHolds sc s d (f + 1))
+    (hf : 0 < f) : sc s (d + 1) = none :=
+  h (d + 1) (by omega) (by omega)
+
+theorem StackFails.up {sc : StackCheck} {s : String} {d f : Nat} {e : PyErr}
+    (h : StackFails sc s (d + 1) f e) : StackFails sc s d (f + 1) e := by
+  obtain ⟨k, kb, h1, h2, h3, h4⟩ := h
+  exact ⟨k, kb, by omega, by omega, h3, h4⟩
+
+theorem StackFails.here {sc : StackCheck} {s : String} {d f : Nat} {kb : Int}
+    (h : sc s (d + 1) = some kb) (hf : 0 < f) :
+    StackFails sc s d (f + 1) (stackOverflowErr kb s) :=
+  ⟨d + 1, kb, by omega, by omega, h, rfl⟩
+
+theorem StackHolds.not_fails {sc : StackCheck} {s : String} {d f : Nat} {e : PyErr}
+    (h : StackHolds sc s d f) (hf : StackFails sc s d f e) : False := by
+  obtain ⟨k, kb, h1, h2, h3, _⟩ := hf
+  rw [h k h1 h2] at h3
+  cases h3
+
+theorem Valid.pos {w : World} {f : Nat} {v : Val} (h : Valid w f v) : 0 < f := by
+  cases f with
+  | zero => exact h.elim
+  | succ f => exact Nat.succ_pos f
+
 /-- The recursion computes `specSplit`. -/
 theorem split_spec {rt : Rt} {mt : MatcherType} {mv : Val} {p : Val → Bool}
-    (H : SplitHyp rt mt mv p) (cr : Bool) :
-    ∀ (f : Nat) (exc : Val) (w : World) (m r : Option Val) (w' : World),
-      Valid w f exc → splitRecursive rt mt mv cr f exc w = .ok (m, r) w' →
+    (H : SplitHyp rt mt mv p) (cr : Bool) (sc : StackCheck) :
+    ∀ (f d : Nat) (exc : Val) (w : World) (m r : Option Val) (w' : World),
+      Valid w f exc → splitRecursive rt mt mv cr sc f d exc w = .ok (m, r) w' →
       Ext w w' ∧ RO w' f m (specSplit w p f exc).1 ∧
         RO w' f r (if cr then (specSplit w p f exc).2 else none) := by
   intro f
   induction f with
   | zero =>
-    intro exc w m r w' hv _
+    intro d exc w m r w' hv _
     exact hv.elim
   | succ f ih =>
-    intro exc w m r w' hv h
-    simp only [splitRecursive, M.bind_app] at h
+    intro d exc w m r w' hv h
+    rw [splitRecursive_succ] at h
+    simp only [M.bind_app] at h
     cases hc : splitCheckMatch rt exc mt mv w with
     | err e w1 => simp [hc] at h
     | ok b w1 =>
@@ -616,13 +750,14 @@ theorem split_spec {rt : Rt} {mt : MatcherType} {mv : Val} {p : Val → Bool}
           rw [hkw] at h
           have hkv : ∀ e ∈ egKids w exc, Valid w1 f e := fun e he =>
             Valid.mono hext _ _ (hv.2 hg e he)
-          cases hk : splitKids (splitRecursive rt mt mv cr f) (egKids w exc) [] [] w1 with
+          cases hk : splitKids (splitChild rt mt mv cr sc f d) (egKids w exc) [] [] w1 with
           | err e w2 => simp [hk] at h
           | ok res w2 =>
             obtain ⟨ml, rl⟩ := res
             simp only [hk] at h
             obtain ⟨hext2, hvm, hvr, hs1, hs2⟩ :=
-              kids_spec cr f _ ih (egKids w exc) [] [] w1 ml rl w2 hkv (by simp) (by simp) hk
+              kids_spec cr f _ (fun e u m r u' hve he => ih (d + 1) e u m r u' hve (splitChild_ok he).2)
+                (egKids w exc) [] [] w1 ml rl w2 hkv (by simp) (by simp) hk
             simp only [List.map_nil, List.nil_append] at hs1 hs2
             have hstab : ∀ e ∈ egKids w exc, specSplit w1 p f e = specSplit w p f e :=
               fun e he => specSplit_stable p hext f e (hv.2 hg e he)
@@ -764,8 +899,8 @@ theorem spec_perm (w : World) (p : Val → Bool) :
 leaves of the rest part together are exactly the leaves of the group, each once. -/
 def SplitPartitionsLeaves : Prop :=
   ∀ (rt : Rt) (mt : MatcherType) (mv : Val) (p : Val → Bool), SplitHyp rt mt mv p →
-    ∀ (f : Nat) (exc : Val) (w : World) (m r : Option Val) (w' : World),
-      Valid w f exc → splitRecursive rt mt mv true f exc w = .ok (m, r) w' →
+    ∀ (sc : StackCheck) (f d : Nat) (exc : Val) (w : World) (m r : Option Val) (w' : World),
+      Valid w f exc → splitRecursive rt mt mv true sc f d exc w = .ok (m, r) w' →
       (optLeaves w' f m ++ optLeaves w' f r).Perm (shapeW w f exc).leaves
 
 theorem RO.leaves {w : World} {f : Nat} {x : Option Val} {s : Option Shape} (hr : RO w f x s) :
@@ -777,8 +912,8 @@ theorem RO.leaves {w : World} {f : Nat} {x : Option Val} {s : Option Shape} (hr 
   · simp [optLeaves, hr.2]
 
 theorem splitPartitionsLeaves_proven : SplitPartitionsLeaves := by
-  intro rt mt mv p H f exc w m r w' hv h
-  obtain ⟨_, h1, h2⟩ := split_spec H true f exc w m r w' hv h
+  intro rt mt mv p H sc f d exc w m r w' hv h
+  obtain ⟨_, h1, h2⟩ := split_spec H true sc f d exc w m r w' hv h
   simp only [if_true] at h2
   rw [h1.leaves, h2.leaves]
   exact spec_perm w p f exc hv
@@ -788,8 +923,8 @@ gives: matching exceptions stay whole, and a group that matches only in part is 
 the matching children, with empty groups dropped. -/
 def SplitPreservesStructure : Prop :=
   ∀ (rt : Rt) (mt : MatcherType) (mv : Val) (p : Val → Bool), SplitHyp rt mt mv p →
-    ∀ (f : Nat) (exc : Val) (w : World) (m r : Option Val) (w' : World),
-      Valid w f exc → splitRecursive rt mt mv true f exc w = .ok (m, r) w' →
+    ∀ (sc : StackCheck) (f d : Nat) (exc : Val) (w : World) (m r : Option Val) (w' : World),
+      Valid w f exc → splitRecursive rt mt mv true sc f d exc w = .ok (m, r) w' →
       m.map (shapeW w' f) = (specSplit w p f exc).1 ∧ r.map (shapeW w' f) = (specSplit w p f exc).2
 
 theorem RO.shape {w : World} {f : Nat} {x : Option Val} {s : Option Shape} (hr : RO w f x s) :
@@ -801,8 +936,8 @@ theorem RO.shape {w : World} {f : Nat} {x : Option Val} {s : Option Shape} (hr :
   · simp [hr.2]
 
 theorem splitPreservesStructure_proven : SplitPreservesStructure := by
-  intro rt mt mv p H f exc w m r w' hv h
-  obtain ⟨_, h1, h2⟩ := split_spec H true f exc w m r w' hv h
+  intro rt mt mv p H sc f d exc w m r w' hv h
+  obtain ⟨_, h1, h2⟩ := split_spec H true sc f d exc w m r w' hv h
   simp only [if_true] at h2
   exact ⟨h1.shape, h2.shape⟩
 
@@ -811,47 +946,51 @@ theorem splitPreservesStructure_proven : SplitPreservesStructure := by
 with `construct_rest = true`, and no rest. -/
 def SubgroupEqualsSplitMatch : Prop :=
   ∀ (rt : Rt) (mt : MatcherType) (mv : Val) (p : Val → Bool), SplitHyp rt mt mv p →
-    ∀ (f : Nat) (exc : Val) (w : World) (m1 r1 m2 r2 : Option Val) (w1 w2 : World),
+    ∀ (sc : StackCheck) (f d : Nat) (exc : Val) (w : World) (m1 r1 m2 r2 : Option Val)
+      (w1 w2 : World),
       Valid w f exc →
-      splitRecursive rt mt mv true f exc w = .ok (m1, r1) w1 →
-      splitRecursive rt mt mv false f exc w = .ok (m2, r2) w2 →
+      splitRecursive rt mt mv true sc f d exc w = .ok (m1, r1) w1 →
+      splitRecursive rt mt mv false sc f d exc w = .ok (m2, r2) w2 →
       m1.map (shapeW w1 f) = m2.map (shapeW w2 f) ∧ r2 = none
 
 theorem subgroupEqualsSplitMatch_proven : SubgroupEqualsSplitMatch := by
-  intro rt mt mv p H f exc w m1 r1 m2 r2 w1 w2 hv h1 h2
-  obtain ⟨_, a1, _⟩ := split_spec H true f exc w m1 r1 w1 hv h1
-  obtain ⟨_, a2, a3⟩ := split_spec H false f exc w m2 r2 w2 hv h2
+  intro rt mt mv p H sc f d exc w m1 r1 m2 r2 w1 w2 hv h1 h2
+  obtain ⟨_, a1, _⟩ := split_spec H true sc f d exc w m1 r1 w1 hv h1
+  obtain ⟨_, a2, a3⟩ := split_spec H false sc f d exc w m2 r2 w2 hv h2
   refine ⟨by rw [a1.shape, a2.shape], ?_⟩
   simp only [Bool.false_eq_true, if_false] at a3
   cases r2 with
   | none => rfl
   | some x => exact a3.elim
 
-theorem splitRec_full (rt : Rt) (mt : MatcherType) (mv : Val) (cr : Bool) (f : Nat) (exc : Val)
-    (w w1 : World) (h : splitCheckMatch rt exc mt mv w = .ok true w1) :
-    splitRecursive rt mt mv cr (f + 1) exc w = .ok (some exc, none) w1 := by
-  simp [splitRecursive, h]
+theorem splitRec_full (rt : Rt) (mt : MatcherType) (mv : Val) (cr : Bool) (sc : StackCheck)
+    (f d : Nat) (exc : Val) (w w1 : World) (h : splitCheckMatch rt exc mt mv w = .ok true w1) :
+    splitRecursive rt mt mv cr sc (f + 1) d exc w = .ok (some exc, none) w1 := by
+  rw [splitRecursive_succ]
+  simp [h]
 
 /-- **A condition that accepts the group returns the group itself.** When the matcher accepts
 `exc`, for every kind of matcher and every `rt`, the recursion stops there: the match part is
-`exc`, by identity, and there is no rest. `split` and `subgroup` then return `self`. -/
+`exc`, by identity, and there is no rest, whatever the stack and the depth (no stack test is made
+before the matcher). `split` and `subgroup` then return `self`. -/
 def SplitFullMatchIdentity : Prop :=
-  (∀ (rt : Rt) (mt : MatcherType) (mv : Val) (cr : Bool) (f : Nat) (exc : Val) (w w1 : World),
+  (∀ (rt : Rt) (mt : MatcherType) (mv : Val) (cr : Bool) (sc : StackCheck) (f d : Nat) (exc : Val)
+      (w w1 : World),
     splitCheckMatch rt exc mt mv w = .ok true w1 →
-    splitRecursive rt mt mv cr (f + 1) exc w = .ok (some exc, none) w1) ∧
-  (∀ (rt : Rt) (self mv : Val) (mt : MatcherType) (w w1 w2 : World),
+    splitRecursive rt mt mv cr sc (f + 1) d exc w = .ok (some exc, none) w1) ∧
+  (∀ (rt : Rt) (sc : StackCheck) (f : Nat) (self mv : Val) (mt : MatcherType) (w w1 w2 : World),
     getMatcherType mv w = .ok mt w1 →
     splitCheckMatch rt self mt mv w1 = .ok true w2 →
-    baseExceptionGroupSplit rt self mv w = .ok (.tuple [self, .none]) w2 ∧
-    baseExceptionGroupSubgroup rt self mv w = .ok self w2)
+    baseExceptionGroupSplit rt sc (f + 1) self mv w = .ok (.tuple [self, .none]) w2 ∧
+    baseExceptionGroupSubgroup rt sc (f + 1) self mv w = .ok self w2)
 
 theorem splitFullMatchIdentity_proven : SplitFullMatchIdentity := by
   refine ⟨?_, ?_⟩
-  · intro rt mt mv cr f exc w w1 h
-    exact splitRec_full rt mt mv cr f exc w w1 h
-  · intro rt self mv mt w w1 w2 h1 h2
-    have key : ∀ cr, splitRecursive rt mt mv cr excRecFuel self w1 = .ok (some self, none) w2 :=
-      fun cr => splitRec_full rt mt mv cr 1999 self w1 w2 h2
+  · intro rt mt mv cr sc f d exc w w1 h
+    exact splitRec_full rt mt mv cr sc f d exc w w1 h
+  · intro rt sc f self mv mt w w1 w2 h1 h2
+    have key : ∀ cr, splitRecursive rt mt mv cr sc (f + 1) 0 self w1 = .ok (some self, none) w2 :=
+      fun cr => splitRec_full rt mt mv cr sc f 0 self w1 w2 h2
     constructor
     · simp only [baseExceptionGroupSplit, M.bind_app, h1, key]
       simp
@@ -861,12 +1000,35 @@ theorem splitFullMatchIdentity_proven : SplitFullMatchIdentity := by
 /-- **A leaf that does not match goes to the rest**, and to nothing when `subgroup` asks for
 no rest. -/
 def SplitLeafNoMatch : Prop :=
-  ∀ (rt : Rt) (mt : MatcherType) (mv : Val) (cr : Bool) (f : Nat) (exc : Val) (w w1 : World),
+  ∀ (rt : Rt) (mt : MatcherType) (mv : Val) (cr : Bool) (sc : StackCheck) (f d : Nat) (exc : Val)
+    (w w1 : World),
     splitCheckMatch rt exc mt mv w = .ok false w1 → egCheck w1 exc = false →
-    splitRecursive rt mt mv cr (f + 1) exc w = .ok (none, if cr then some exc else none) w1
+    splitRecursive rt mt mv cr sc (f + 1) d exc w = .ok (none, if cr then some exc else none) w1
 
 theorem splitLeafNoMatch_proven : SplitLeafNoMatch := by
-  intro rt mt mv cr f exc w w1 h hg
-  simp [splitRecursive, h, hg]
+  intro rt mt mv cr sc f d exc w w1 h hg
+  rw [splitRecursive_succ]
+  simp [h, hg]
+
+/-- **The stack test of the loop is made at the depth of the items, and its failure is the
+result** (`:1374-1379`). When the matcher rejects a group whose first item is `e`, the first thing
+the loop does is the stack test at depth `d + 1`; if it fails, the recursion raises
+`RecursionError("Stack overflow (used kb kB) in exceptiongroup_split_recursive")` with the world
+the matcher left, before recursing into `e` or calling `derive`. A recursion that ignores the
+stack, tests another depth, or words the error differently fails this; with `SplitComputesSpec`
+(which succeeds when the test passes at every depth reached) it pins where the test is made. -/
+def SplitStackOverflow : Prop :=
+  ∀ (rt : Rt) (mt : MatcherType) (mv : Val) (cr : Bool) (sc : StackCheck) (f d : Nat) (exc : Val)
+    (w w1 : World) (e : Val) (es : List Val) (kb : Int),
+    splitCheckMatch rt exc mt mv w = .ok false w1 → egCheck w1 exc = true →
+    (excDataOf w1 exc).egExceptions = e :: es → sc splitWhere (d + 1) = some kb →
+    splitRecursive rt mt mv cr sc (f + 1) d exc w =
+      .err (.exc B.RecursionError s!"Stack overflow (used {kb} kB) in exceptiongroup_split_recursive" none) w1
+
+theorem splitStackOverflow_proven : SplitStackOverflow := by
+  intro rt mt mv cr sc f d exc w w1 e es kb h hg hk hs
+  rw [splitRecursive_succ]
+  simp only [M.bind_app, h, getW_app, hg, hk, Bool.false_eq_true, if_false, Bool.not_true,
+    splitKids, splitChild_some e w1 hs, stackOverflowErr_split]
 
 end PyLean.TypeObj

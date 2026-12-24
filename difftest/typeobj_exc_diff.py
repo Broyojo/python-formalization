@@ -840,6 +840,43 @@ class X(T.G):
         self.probe(["is", attr(name(res), "__cause__"), attr(name(v), "__cause__")])
         self.probe(call(name("repr"), attr(name(res), "exceptions")))
 
+    def block_projection_deep(self):
+        """A chain of groups deeper than 2000 levels (or a shallow one): split, subgroup and
+        _PyExc_PrepReraiseStar recurse through all of it. 3.15's _Py_EnterRecursiveCall measures
+        the machine stack, so CPython handles these depths; the model's fuel is above the depth of
+        any tree of the heap. Probes stay shallow (no repr of the chain)."""
+        r = self.rng
+        depth = r.randrange(2001, 2100) if r.random() < 0.5 else r.randrange(1, 40)
+        cls = r.choice(["ExceptionGroup", "BaseExceptionGroup"])
+        leaf, c, g = self.fresh("leaf"), self.fresh("c"), self.fresh("g")
+        self.st(["assign", leaf, call(name("ValueError"), lit("deep"))])
+        self.st(["assign", c, name(leaf)])
+        for _ in range(depth):
+            self.st(["assign", c, call(name(cls), lit("d"), LIST(name(c)))])
+        self.st(["assign", g, call(name(cls), lit("top"), LIST(name(c), call(name("KeyError"), lit("k"))))])
+        k = self.fresh("k")
+        self.st(["try", [["raise", name(g)]], name("BaseException"), k, [["assign", g, name(k)]]])
+        s, m, rest = self.fresh("s"), self.fresh("m"), self.fresh("rest")
+        self.assign(s, call(attr(name(g), "split"), name(r.choice(["ValueError", "KeyError", "TypeError"]))))
+        self.assign(m, ["sub", name(s), lit(0)])
+        self.assign(rest, ["sub", name(s), lit(1)])
+        self.probe(["is", name(m), NONE])
+        self.probe(["is", name(rest), NONE])
+        self.probe(["is", name(m), name(g)])
+        sg = self.fresh("sg")
+        self.assign(sg, call(attr(name(g), "subgroup"), name(r.choice(["ValueError", "KeyError"]))))
+        self.probe(["is", name(sg), NONE])
+        for part in (m, rest):
+            res = self.fresh("r")
+            self.st(["if", ["is", name(part), NONE], [],
+                     [["assign", res, call(name("_prep_reraise_star"), name(g), LIST(name(part)))],
+                      ["probe", res + "a", ["is", name(res), NONE]],
+                      ["probe", res + "b", ["is", name(res), name(g)]],
+                      ["probe", res + "c", attr(name(res), "message")],
+                      ["probe", res + "d", call(name("len"), attr(name(res), "exceptions"))],
+                      ["probe", res + "e", attr(["sub", attr(name(res), "exceptions"), lit(0)], "message")],
+                      ["probe", res + "f", ["is", attr(name(res), "__traceback__"), attr(name(g), "__traceback__")]]]])
+
     def block_memory(self):
         r = self.rng
         k = r.randrange(3)
@@ -1108,7 +1145,8 @@ BLOCKS = ["block_strrepr", "block_strrepr", "block_strrepr", "block_longname", "
           "block_unicode", "block_unicode_reentrant", "block_group", "block_group", "block_group",
           "block_group_ctor", "block_prep", "block_memory", "block_iter", "block_userobj",
           "block_userobj", "block_oserror_new_edges", "block_oserror_new_edges", "block_decode_create",
-          "block_decode_create", "block_projection", "block_projection", "block_projection"]
+          "block_decode_create", "block_projection", "block_projection", "block_projection",
+          "block_projection_deep"]
 
 
 def gen_case(rng):

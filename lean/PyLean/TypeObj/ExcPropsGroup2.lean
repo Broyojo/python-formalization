@@ -272,19 +272,21 @@ theorem sameMetadataIff_proven : SameMetadataIff := by
   intro w e1 e2
   simp [isSameExceptionMetadata, Bool.and_eq_true, and_assoc]
 
-theorem splitRec_ids_leaf (rt : Rt) (ids : List Val) (mv : Val) (f : Nat) (k : Val) (w : World)
-    (hk : egCheck w k = false) :
-    splitRecursive rt (.instanceIds ids) mv false (f + 1) k w =
+theorem splitRec_ids_leaf (rt : Rt) (ids : List Val) (mv : Val) (sc : StackCheck) (f d : Nat)
+    (k : Val) (w : World) (hk : egCheck w k = false) :
+    splitRecursive rt (.instanceIds ids) mv false sc (f + 1) d k w =
       .ok (if ids.any (Val.is · k) then (some k, none) else (none, none)) w := by
-  rw [splitRecursive]
+  rw [splitRecursive_succ]
   by_cases hm : ids.any (Val.is · k) = true
   · simp [splitCheckMatch, hk, hm]
   · simp [splitCheckMatch, hk, hm]
 
-/-- One level of the instance-ids recursion over items that are leaves keeps those in `ids`. -/
-theorem splitKids_ids (rt : Rt) (ids : List Val) (mv : Val) (f : Nat) (w : World) :
+/-- One level of the instance-ids recursion over items that are leaves keeps those in `ids`,
+when the stack test at the items' depth passes. -/
+theorem splitKids_ids (rt : Rt) (ids : List Val) (mv : Val) (sc : StackCheck) (f d : Nat)
+    (w : World) (hs : sc splitWhere (d + 1) = none) :
     ∀ (kids ml : List Val), (∀ k ∈ kids, egCheck w k = false) →
-      splitKids (splitRecursive rt (.instanceIds ids) mv false (f + 1)) kids ml [] w =
+      splitKids (splitChild rt (.instanceIds ids) mv false sc (f + 1) d) kids ml [] w =
         .ok (ml ++ kids.filter (fun k => ids.any (Val.is · k)), []) w := by
   intro kids
   induction kids with
@@ -293,52 +295,55 @@ theorem splitKids_ids (rt : Rt) (ids : List Val) (mv : Val) (f : Nat) (w : World
     intro ml hk
     have hk1 : egCheck w k = false := hk k (by simp)
     have hks : ∀ k' ∈ ks, egCheck w k' = false := fun k' h => hk k' (by simp [h])
-    have hstep := splitRec_ids_leaf rt ids mv f k w hk1
+    have hstep := splitRec_ids_leaf rt ids mv sc f (d + 1) k w hk1
+    rw [← splitChild_none k w hs] at hstep
     by_cases hm : ids.any (Val.is · k) = true
-    · have e1 : splitKids (splitRecursive rt (.instanceIds ids) mv false (f + 1)) (k :: ks) ml [] w =
-          splitKids (splitRecursive rt (.instanceIds ids) mv false (f + 1)) ks (ml ++ [k]) [] w := by
+    · have e1 : splitKids (splitChild rt (.instanceIds ids) mv false sc (f + 1) d) (k :: ks) ml [] w =
+          splitKids (splitChild rt (.instanceIds ids) mv false sc (f + 1) d) ks (ml ++ [k]) [] w := by
         simp [splitKids, hstep, hm]
       rw [e1, ih _ hks]
       simp [List.filter_cons, hm]
-    · have e1 : splitKids (splitRecursive rt (.instanceIds ids) mv false (f + 1)) (k :: ks) ml [] w =
-          splitKids (splitRecursive rt (.instanceIds ids) mv false (f + 1)) ks ml [] w := by
+    · have e1 : splitKids (splitChild rt (.instanceIds ids) mv false sc (f + 1) d) (k :: ks) ml [] w =
+          splitKids (splitChild rt (.instanceIds ids) mv false sc (f + 1) d) ks ml [] w := by
         simp [splitKids, hstep, hm]
       rw [e1, ih _ hks]
       simp [List.filter_cons, hm]
 
-theorem splitRec_ids_group (rt : Rt) (ids : List Val) (mv eg : Val) (f : Nat) (w : World)
+theorem splitRec_ids_group (rt : Rt) (ids : List Val) (mv eg : Val) (sc : StackCheck) (f d : Nat)
+    (w : World) (hs : sc splitWhere (d + 1) = none)
     (hg : egCheck w eg = true) (hk : ∀ k ∈ (excDataOf w eg).egExceptions, egCheck w k = false) :
-    splitRecursive rt (.instanceIds ids) mv false (f + 2) eg w =
+    splitRecursive rt (.instanceIds ids) mv false sc (f + 2) d eg w =
       (do
         let r ← exceptiongroupSubset rt eg
           ((excDataOf w eg).egExceptions.filter (fun k => ids.any (Val.is · k)))
         pure (r, (none : Option Val))) w := by
-  rw [splitRecursive]
+  rw [splitRecursive_succ]
   simp only [splitCheckMatch, M.bind_app, getW_app, hg, if_true, Bool.false_eq_true, if_false,
     Bool.not_true, M.pure_app]
-  rw [splitKids_ids rt ids mv f w _ [] hk]
+  rw [splitKids_ids rt ids mv sc f d w hs _ [] hk]
   simp
 
 /-- **`exception_group_projection` keeps the leaves whose ids it collected.** On a group whose
-items are leaves, with `ids` the leaves collected from `keep` (`:1553-1562`), the projection is
-`exceptiongroup_subset` of the group's items that are in `ids`, in their order: `derive` is called
-on exactly them, the metadata of `eg` is copied, and no kept leaf gives `None` (`:1574-1575`). A
-projection that returns `eg`, or `None`, fails. -/
+items are leaves, with `ids` the leaves collected from `keep` (`:1553-1562`), and the stack test
+at depth 1 passing (`:1377`; when it fails, `ProjectionComputesSpec` gives the error), the
+projection is `exceptiongroup_subset` of the group's items that are in `ids`, in their order:
+`derive` is called on exactly them, the metadata of `eg` is copied, and no kept leaf gives `None`
+(`:1574-1575`). For every stack and fuel. A projection that returns `eg`, or `None`, fails. -/
 def ProjectionLeafGroup : Prop :=
-  ∀ (rt : Rt) (eg : Val) (keep ids : List Val) (w : World),
+  ∀ (rt : Rt) (sc : StackCheck) (f : Nat) (eg : Val) (keep ids : List Val) (w : World),
     egCheck w eg = true → (∀ k ∈ (excDataOf w eg).egExceptions, egCheck w k = false) →
-    collectLeafIdsList (collectLeafIds w excRecFuel) keep w = .ok ids w →
-    exceptionGroupProjection rt eg keep w =
+    sc splitWhere 1 = none →
+    collectLeafIdsList (collectLeafIds w sc (f + 2) 0) keep w = .ok ids w →
+    exceptionGroupProjection rt sc (f + 2) eg keep w =
       (do
         let r ← exceptiongroupSubset rt eg
           ((excDataOf w eg).egExceptions.filter (fun k => ids.any (Val.is · k)))
         pure (r.getD .none)) w
 
 theorem projectionLeafGroup_proven : ProjectionLeafGroup := by
-  intro rt eg keep ids w hg hk hc
-  have hf : excRecFuel = 1998 + 2 := rfl
+  intro rt sc f eg keep ids w hg hk hs hc
   simp only [exceptionGroupProjection, M.bind_app, getW_app, hc]
-  rw [hf, splitRec_ids_group rt ids .none eg 1998 w hg hk]
+  rw [splitRec_ids_group rt ids .none eg sc f 0 w hs hg hk]
   simp only [M.bind_app]
   cases exceptiongroupSubset rt eg ((excDataOf w eg).egExceptions.filter (fun k => ids.any (Val.is · k))) w <;> rfl
 
@@ -349,24 +354,25 @@ not `None`) is appended to the raised list, and a list of more than one is wrapp
 `_PyExc_CreateExceptionGroup("", list)`, a single one returned as is (`:1674-1696`). A failure of
 the projection is the result. -/
 def PrepReraiseStarGroup : Prop :=
-  ∀ (rt : Rt) (orig : Val) (excs : List Val) (w : World), excs ≠ [] → egCheck w orig = true →
+  ∀ (rt : Rt) (sc : StackCheck) (fuel : Nat) (orig : Val) (excs : List Val) (w : World),
+    excs ≠ [] → egCheck w orig = true →
     let live := excs.filter (fun e => !e.is .none)
     let reraised := live.filter (fun e => isSameExceptionMetadata w e orig)
     let raised := live.filter (fun e => !isSameExceptionMetadata w e orig)
-    (∀ (r : Val) (w1 : World), exceptionGroupProjection rt orig reraised w = .ok r w1 →
-      (raised = [] → excPrepReraiseStar rt orig excs w = .ok r w1) ∧
-      (∀ x, raised = [x] → r.is .none = true → excPrepReraiseStar rt orig excs w = .ok x w1) ∧
+    (∀ (r : Val) (w1 : World), exceptionGroupProjection rt sc fuel orig reraised w = .ok r w1 →
+      (raised = [] → excPrepReraiseStar rt sc fuel orig excs w = .ok r w1) ∧
+      (∀ x, raised = [x] → r.is .none = true → excPrepReraiseStar rt sc fuel orig excs w = .ok x w1) ∧
       (raised ≠ [] →
         let l := if r.is .none then raised else raised ++ [r]
         1 < l.length →
-        excPrepReraiseStar rt orig excs w =
+        excPrepReraiseStar rt sc fuel orig excs w =
           createExceptionGroup rt "" (.obj w1.heap.size)
             { w1 with heap := w1.heap.push (.val { cls := B.list, body := .list l }) })) ∧
-    (∀ (e : PyErr) (w1 : World), exceptionGroupProjection rt orig reraised w = .err e w1 →
-      excPrepReraiseStar rt orig excs w = .err e w1)
+    (∀ (e : PyErr) (w1 : World), exceptionGroupProjection rt sc fuel orig reraised w = .err e w1 →
+      excPrepReraiseStar rt sc fuel orig excs w = .err e w1)
 
 theorem prepReraiseStarGroup_proven : PrepReraiseStarGroup := by
-  intro rt orig excs w hne hg
+  intro rt sc fuel orig excs w hne hg
   dsimp only
   have hE : excs.isEmpty = false := by cases excs <;> simp_all
   refine ⟨?_, ?_⟩
@@ -426,24 +432,24 @@ theorem firstNonExc_at (w : World) (x : Val) (post : List Val)
 passes and `orig` has a traceback, the result is `_PyExc_PrepReraiseStar(orig, excs)` itself
 (`:1737`), so a wrapper that returns `None` after its checks fails. -/
 def PrepReraiseStarHandOff : Prop :=
-  (∀ (rt : Rt) (orig excs x : Val) (pre post : List Val) (w : World),
+  (∀ (rt : Rt) (sc : StackCheck) (fuel : Nat) (orig excs x : Val) (pre post : List Val) (w : World),
     excInstanceCheck w orig = true → listOf w excs = some (pre ++ x :: post) →
     (∀ y ∈ pre, (excInstanceCheck w y || y.is .none) = true) →
     (excInstanceCheck w x || x.is .none) = false →
-    pyUnstableExcPrepReraiseStar rt orig excs w =
+    pyUnstableExcPrepReraiseStar rt sc fuel orig excs w =
       .err (.exc B.TypeError s!"item {pre.length} of excs is not an exception" none) w) ∧
-  (∀ (rt : Rt) (orig excs tb : Val) (xs : List Val) (w : World),
+  (∀ (rt : Rt) (sc : StackCheck) (fuel : Nat) (orig excs tb : Val) (xs : List Val) (w : World),
     excInstanceCheck w orig = true → listOf w excs = some xs →
     (∀ y ∈ xs, (excInstanceCheck w y || y.is .none) = true) →
     pyExceptionGetTraceback w orig = some tb →
-    pyUnstableExcPrepReraiseStar rt orig excs w = excPrepReraiseStar rt orig xs w)
+    pyUnstableExcPrepReraiseStar rt sc fuel orig excs w = excPrepReraiseStar rt sc fuel orig xs w)
 
 theorem prepReraiseStarHandOff_proven : PrepReraiseStarHandOff := by
   refine ⟨?_, ?_⟩
-  · intro rt orig excs x pre post w ho hl hpre hx
+  · intro rt sc fuel orig excs x pre post w ho hl hpre hx
     have := firstNonExc_at w x post hx 0 pre hpre
     simp [pyUnstableExcPrepReraiseStar, ho, hl, this, typeErr, raiseC]
-  · intro rt orig excs tb xs w ho hl hall ht
+  · intro rt sc fuel orig excs tb xs w ho hl hall ht
     simp [pyUnstableExcPrepReraiseStar, ho, hl, firstNonExc_none w 0 xs hall, ht]
 
 /-! ## Review fixes: the nested flag, the class for nested items, the tuple repr, one class -/

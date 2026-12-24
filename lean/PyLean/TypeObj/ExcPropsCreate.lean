@@ -490,16 +490,17 @@ the recursion's exception is the result; otherwise the pair `(match, rest)`, eac
 the recursion left it NULL. With `SplitComputesSpec` (the parts) and `SplitFullMatchIdentity`
 (`(self, None)` for a full match, by identity) this pins the whole result. -/
 def SplitImplPaths : Prop :=
-  ∀ (rt : Rt) (self mv : Val) (w : World),
-    (∀ e w1, getMatcherType mv w = .err e w1 → baseExceptionGroupSplit rt self mv w = .err e w1) ∧
+  ∀ (rt : Rt) (sc : StackCheck) (fuel : Nat) (self mv : Val) (w : World),
+    (∀ e w1, getMatcherType mv w = .err e w1 →
+      baseExceptionGroupSplit rt sc fuel self mv w = .err e w1) ∧
     (∀ mt w1, getMatcherType mv w = .ok mt w1 →
-      (∀ e w2, splitRecursive rt mt mv true excRecFuel self w1 = .err e w2 →
-        baseExceptionGroupSplit rt self mv w = .err e w2) ∧
-      (∀ m r w2, splitRecursive rt mt mv true excRecFuel self w1 = .ok (m, r) w2 →
-        baseExceptionGroupSplit rt self mv w = .ok (.tuple [m.getD .none, r.getD .none]) w2))
+      (∀ e w2, splitRecursive rt mt mv true sc fuel 0 self w1 = .err e w2 →
+        baseExceptionGroupSplit rt sc fuel self mv w = .err e w2) ∧
+      (∀ m r w2, splitRecursive rt mt mv true sc fuel 0 self w1 = .ok (m, r) w2 →
+        baseExceptionGroupSplit rt sc fuel self mv w = .ok (.tuple [m.getD .none, r.getD .none]) w2))
 
 theorem splitImplPaths_proven : SplitImplPaths := by
-  intro rt self mv w
+  intro rt sc fuel self mv w
   refine ⟨?_, ?_⟩
   · intro e w1 h
     simp [baseExceptionGroupSplit, M.bind_app, h]

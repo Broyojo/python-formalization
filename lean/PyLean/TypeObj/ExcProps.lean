@@ -220,14 +220,20 @@ def excEntries : List Entry := [
     "After derive and the metadata copy, a sequence __notes__ of the original is copied into a new list and set on the part with setattr; a failed read or set is the result; a missing or non-sequence __notes__ is skipped."
     "exceptions.c:1198-1226" ``SubsetCopiesNotes ``subsetCopiesNotes_proven,
   p "typeobj-exc-projection-leaf-group" ["exception_group_projection"]
-    "On a group of leaves, exception_group_projection is exceptiongroup_subset of the leaves whose ids were collected from keep, in order (None when none are)."
+    "On a group of leaves, for every stack whose test at depth 1 passes and every fuel, exception_group_projection is exceptiongroup_subset of the leaves whose ids were collected from keep, in order (None when none are)."
     "exceptions.c:1542-1578" ``ProjectionLeafGroup ``projectionLeafGroup_proven,
   p "typeobj-exc-projection-computes-spec" ["exception_group_projection", "collect_exception_group_leaf_ids", "exceptiongroup_split_recursive", "exceptiongroup_split_check_match", "exceptiongroup_subset"]
-    "On nested groups within the fuel: exception_group_projection collects the leaves of keep without running code and is split_recursive(eg, INSTANCE_IDS, leaves, construct_rest=false)'s match or None, its failure being the result; under derive's contract a result has the shape of specSplit with the leaf-id matcher (kept leaves stay, every group at every depth rebuilt by derive around its projected items, empty ones dropped); when derive and __notes__ also do not raise it returns that."
-    "exceptions.c:1536-1578, 1299-1311, 1322-1430, 1499-1534" ``ProjectionComputesSpec ``projectionComputesSpec_proven
-    "SubsetHyp (derive returns a group of the given exceptions, .exceptions read-only) and, for the third conjunct, SubsetTotalHyp; Valid is the stand-in for the recursion limit.",
+    "On nested groups of any depth, for every stack oracle and every fuel above the trees' depth: exception_group_projection collects the leaves of keep without running code and is split_recursive(eg, INSTANCE_IDS, leaves, construct_rest=false)'s match or None, a failure of either being the result; under derive's contract a result has the shape of specSplit with the leaf-id matcher (kept leaves stay, every group at every depth rebuilt by derive around its projected items, empty ones dropped); when derive and __notes__ also do not raise it returns that if the stack test passes at the depths reached, and otherwise fails only with the stack test's RecursionError."
+    "exceptions.c:1536-1578, 1299-1311, 1321-1430, 1498-1534; Include/internal/pycore_ceval.h:211-241; Python/ceval.c:297-336" ``ProjectionComputesSpec ``projectionComputesSpec_proven
+    "SubsetHyp (a group derive returns holds the given exceptions; derive may return None or any non-group, the TypeError; .exceptions read-only) and, for the third and fourth conjuncts, SubsetTotalHyp. The 3.15 stack test measures the machine stack, so it is an oracle the statement quantifies over; Valid w f is met by every finite tree for some f, and f is quantified. Checked on 3.15.2: 5000-level groups project and split; on a 64 KiB thread stack the RecursionError reads 'Stack overflow (used 28 kB) in collect_exception_group_leaf_ids' (keep deep) or '... in exceptiongroup_split_recursive' (keep shallow).",
+  p "typeobj-exc-projection-stack-overflow" ["exception_group_projection", "collect_exception_group_leaf_ids", "exceptiongroup_split_recursive"]
+    "For every rt, stack and fuel: when keep's first group has items and the stack test at depth 1 of collect_exception_group_leaf_ids fails, the projection raises RecursionError('Stack overflow (used kb kB) in collect_exception_group_leaf_ids') with the world unchanged, before the split; with nothing to collect, when eg has items and the test at depth 1 of exceptiongroup_split_recursive fails, it raises the same error 'in exceptiongroup_split_recursive' before any derive."
+    "exceptions.c:1377-1379, 1524-1526, 1553-1568; Python/ceval.c:329-332" ``ProjectionStackOverflow ``projectionStackOverflow_proven,
+  p "typeobj-exc-leaf-ids-outcome" ["collect_exception_group_leaf_ids"]
+    "For every stack, fuel above the tree's depth and starting depth: collect_exception_group_leaf_ids returns the tree's leaves in order when the stack test passes at the depths it reaches; any result is those leaves and any failure the stack test's RecursionError at a reached depth, with the world unchanged; on a group with items whose test at the next depth fails, it is that error with its exact message."
+    "exceptions.c:1498-1534; Python/ceval.c:329-332" ``CollectLeafIdsOutcome ``collectLeafIdsOutcome_proven,
   p "typeobj-exc-projection-keeps-leaves" ["exception_group_projection", "collect_exception_group_leaf_ids", "exceptiongroup_split_recursive"]
-    "Under derive's contract, the leaves of the projection are exactly the leaves of eg, in order and at every depth, that are by identity among the leaves of keep, and the result is None exactly when there are none."
+    "Under derive's contract, for every stack and fuel, the leaves of a projection that returns are exactly the leaves of eg, in order and at every depth, that are by identity among the leaves of keep, and the result is None exactly when there are none."
     "exceptions.c:1536-1541 (comment: the sub-exception group of eg containing all leaf exceptions in keep)" ``ProjectionKeepsRaisedLeaves ``projectionKeepsRaisedLeaves_proven,
   p "typeobj-exc-projection-hyps-inhabited" []
     "SubsetHyp and SubsetTotalHyp are met together by a concrete rt and world invariant: typeobj-exc-projection-computes-spec is not vacuous."
@@ -511,8 +517,11 @@ def excEntries : List Entry := [
     "Under the same hypotheses each part has the shape specSplit gives: matching exceptions stay whole, a partly matching group is rebuilt around its matching children, and empty groups are dropped."
     "docs for BaseExceptionGroup.subgroup ('preserves the nesting structure')" ``SplitPreservesStructure ``splitPreservesStructure_proven,
   p "typeobj-exc-split-computes-spec" ["exceptiongroup_split_recursive", "exceptiongroup_subset", "BaseExceptionGroup_split_impl", "BaseExceptionGroup_subgroup_impl"]
-    "Under SplitHyp and SplitTotalHyp (matcher, derive and __notes__ do not raise, derive returns a group, in worlds satisfying an invariant I) split and subgroup succeed and return exactly the parts of specSplit, so a function that only succeeds on a full match fails."
-    "docs for BaseExceptionGroup.split; exceptions.c:1321-1496" ``SplitComputesSpec ``splitComputesSpec_proven,
+    "Under SplitHyp and SplitTotalHyp (matcher, derive and __notes__ do not raise, derive returns a group, in worlds satisfying an invariant I), for every stack oracle, fuel above the tree's depth and starting depth: split and subgroup succeed and return exactly the parts of specSplit when the stack test passes at the depths reached, and any failure is the stack test's RecursionError at a reached depth; so a function that only succeeds on a full match, or gives up at a fixed depth, fails."
+    "docs for BaseExceptionGroup.split; exceptions.c:1321-1496; Include/internal/pycore_ceval.h:211-241" ``SplitComputesSpec ``splitComputesSpec_proven,
+  p "typeobj-exc-split-stack-overflow" ["exceptiongroup_split_recursive"]
+    "When the matcher rejects a group with items and the stack test at the items' depth d + 1 fails, the recursion raises RecursionError('Stack overflow (used kb kB) in exceptiongroup_split_recursive') with the world the matcher left, before recursing or calling derive."
+    "exceptions.c:1374-1379; Python/ceval.c:329-332" ``SplitStackOverflow ``splitStackOverflow_proven,
   p "typeobj-exc-split-hyps-inhabited" []
     "SplitHyp and SplitTotalHyp are met together by a concrete rt on a group that matches in part, with the real subsetCopyMeta and exceptiongroupSubset: the totality theorem is not vacuous."
     "non-vacuity of typeobj-exc-split-computes-spec" ``SplitHypsInhabited ``splitHypsInhabited_proven,
@@ -529,7 +538,7 @@ def excEntries : List Entry := [
     "A leaf that does not match goes to the rest, and nowhere when no rest is asked for."
     "exceptions.c:1344-1358" ``SplitLeafNoMatch ``splitLeafNoMatch_proven,
   p "typeobj-exc-leaf-ids" ["collect_exception_group_leaf_ids"]
-    "collect_exception_group_leaf_ids adds nothing for None, a leaf as itself, a group's items' ids in order one level down, propagates the first failure, and is an error (not []) when out of depth."
+    "collect_exception_group_leaf_ids adds nothing for None, a leaf as itself, and for a group runs over its items in order, each iteration the stack test at depth d + 1 (passing silently, or the exact RecursionError) then the recursive call at that depth; the first failure is the result."
     "exceptions.c:1498-1534" ``CollectLeafIdsSteps ``collectLeafIdsSteps_proven,
   p "typeobj-exc-instance-ids" ["exceptiongroup_split_check_match", "exception_group_projection"]
     "The instance-ids matcher never accepts a group, and accepts a leaf exactly when it is in the set."

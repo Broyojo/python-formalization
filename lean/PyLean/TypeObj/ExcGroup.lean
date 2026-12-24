@@ -201,21 +201,57 @@ def splitKids (rec : Val → M (Option Val × Option Val)) :
     let (m, r) ← rec e
     splitKids rec es (ml ++ m.toList) (rl ++ r.toList)
 
-/-- Recursion bound: `_Py_EnterRecursiveCall` raises `RecursionError` long before it. -/
-def excRecFuel : Nat := 2000
+/-- The machine-stack test of `_Py_EnterRecursiveCall(where)`
+(`Include/internal/pycore_ceval.h:211-241`, `_Py_CheckRecursiveCall` at `Python/ceval.c:297-336`).
+3.15 compares the stack pointer with the thread's soft limit; it counts no calls. Whether the test
+fails therefore depends on the thread's stack size and on every frame below, which the model does
+not have, so it is an oracle: `sc where d` is the answer for the call made from depth `d` of one
+recursion (the top call is depth 0, so the first test is at depth 1). The frames of one recursion
+all have the same size, so within one recursion the stack pointer is a function of the depth,
+and the recursions of different `where` (whose frames differ) get separate answers.
+`none`: the pointer is not in the band below the soft limit (`pycore_ceval.h:217-221`), or
+`recursion_headroom` is set (`ceval.c:319-321`), and the call goes on. `some kb`: `RecursionError("Stack overflow (used kb
+kB)" + where)` (`ceval.c:322-334`). The theorems quantify over every `sc`. The fatal error of
+`ceval.c:306-318` (an overflow while handling one) aborts the process and is out of scope. -/
+abbrev StackCheck := String → Nat → Option Int
 
-/-- `exceptiongroup_split_recursive`, `Objects/exceptions.c:1322`. The result is
-`(result->match, result->rest)`. -/
-def splitRecursive (rt : Rt) (mt : MatcherType) (mv : Val) (constructRest : Bool) :
-    Nat → Val → M (Option Val × Option Val)
-  | 0, _ => raise .fuel
-  | fuel + 1, exc => do
+/-- The exception of `ceval.c:329-332`. -/
+def stackOverflowErr (kb : Int) (whereS : String) : PyErr :=
+  .exc B.RecursionError s!"Stack overflow (used {kb} kB){whereS}" none
+
+/-- `_Py_EnterRecursiveCall(whereS)` made from depth `d`. -/
+def enterRecursiveCall (sc : StackCheck) (d : Nat) (whereS : String) : M Unit :=
+  match sc whereS d with
+  | none => pure ()
+  | some kb => raise (stackOverflowErr kb whereS)
+
+/-- A thread whose stack never reaches the soft limit: what the interpreter dispatch, and so the
+difftest, uses. The theorems do not assume it. -/
+def stackNever : StackCheck := fun _ _ => none
+
+/-- The `where` of `:1377`. -/
+def splitWhere : String := " in exceptiongroup_split_recursive"
+
+/-- The `where` of `:1524`. -/
+def collectWhere : String := " in collect_exception_group_leaf_ids"
+
+/-- `exceptiongroup_split_recursive`, `Objects/exceptions.c:1321-1430`, called at depth `d`. The
+result is `(result->match, result->rest)`. Before each recursive call the loop makes the stack
+test of `:1377-1379` at depth `d + 1`, whose failure is the result. `fuel` is a model bound, not a
+Python outcome: a group tree of depth below `fuel` never exhausts it (every such tree is reached by
+some fuel, and the theorems quantify over all of them). -/
+def splitRecursive (rt : Rt) (mt : MatcherType) (mv : Val) (constructRest : Bool)
+    (sc : StackCheck) : Nat → Nat → Val → M (Option Val × Option Val)
+  | 0, _, _ => raise .fuel
+  | fuel + 1, d, exc => do
     let isMatch ← splitCheckMatch rt exc mt mv
     if isMatch then return (some exc, none)
     let w ← getW
     if !egCheck w exc then
       return (none, if constructRest then some exc else none)
-    let (ml, rl) ← splitKids (splitRecursive rt mt mv constructRest fuel)
+    let (ml, rl) ← splitKids (fun e => do
+        enterRecursiveCall sc (d + 1) splitWhere
+        splitRecursive rt mt mv constructRest sc fuel (d + 1) e)
       (excDataOf w exc).egExceptions [] []
     let m ← exceptiongroupSubset rt exc ml
     if constructRest then
@@ -223,16 +259,18 @@ def splitRecursive (rt : Rt) (mt : MatcherType) (mv : Val) (constructRest : Bool
       pure (m, r)
     else pure (m, none)
 
-/-- `BaseExceptionGroup_split_impl`, `Objects/exceptions.c:1440`. -/
-def baseExceptionGroupSplit (rt : Rt) (self mv : Val) : M Val := do
+/-- `BaseExceptionGroup_split_impl`, `Objects/exceptions.c:1440`. `sc` is the thread's stack and
+`fuel` the model bound of `splitRecursive`. -/
+def baseExceptionGroupSplit (rt : Rt) (sc : StackCheck) (fuel : Nat) (self mv : Val) : M Val := do
   let mt ← getMatcherType mv
-  let (m, r) ← splitRecursive rt mt mv true excRecFuel self
+  let (m, r) ← splitRecursive rt mt mv true sc fuel 0 self
   pure (.tuple [m.getD .none, r.getD .none])
 
 /-- `BaseExceptionGroup_subgroup_impl`, `Objects/exceptions.c:1473`. -/
-def baseExceptionGroupSubgroup (rt : Rt) (self mv : Val) : M Val := do
+def baseExceptionGroupSubgroup (rt : Rt) (sc : StackCheck) (fuel : Nat) (self mv : Val) :
+    M Val := do
   let mt ← getMatcherType mv
-  let (m, _) ← splitRecursive rt mt mv false excRecFuel self
+  let (m, _) ← splitRecursive rt mt mv false sc fuel 0 self
   pure (m.getD .none)
 
 /-- The loop of `collect_exception_group_leaf_ids` over `eg->excs`, `Objects/exceptions.c:1522-1532`
@@ -245,21 +283,26 @@ def collectLeafIdsList (rec : Val → M (List Val)) : List Val → M (List Val)
     let b ← collectLeafIdsList rec es
     pure (a ++ b)
 
-/-- `collect_exception_group_leaf_ids`, `Objects/exceptions.c:1498-1534`. The set of ids is the
-list of the leaves themselves. Running out of `fuel` stands for `_Py_EnterRecursiveCall`'s
-`RecursionError` (`:1524`) and is the model's `fuel` error, not a result. -/
-def collectLeafIds (w : World) : Nat → Val → M (List Val)
-  | 0, _ => raise .fuel
-  | fuel + 1, exc =>
+/-- `collect_exception_group_leaf_ids`, `Objects/exceptions.c:1498-1534`, called at depth `d`.
+The set of ids is the list of the leaves themselves; no user code runs, so the world is the one
+read before the loop. Before each recursive call the stack test of `:1524-1526` is made at depth
+`d + 1`, and its failure is the result. `fuel` is a model bound as in `splitRecursive`. -/
+def collectLeafIds (w : World) (sc : StackCheck) : Nat → Nat → Val → M (List Val)
+  | 0, _, _ => raise .fuel
+  | fuel + 1, d, exc =>
     if exc.is .none then pure []
     else if !egCheck w exc then pure [exc]
-    else collectLeafIdsList (collectLeafIds w fuel) (excDataOf w exc).egExceptions
+    else collectLeafIdsList (fun e => do
+        enterRecursiveCall sc (d + 1) collectWhere
+        collectLeafIds w sc fuel (d + 1) e) (excDataOf w exc).egExceptions
 
-/-- `exception_group_projection`, `Objects/exceptions.c:1542-1578`. -/
-def exceptionGroupProjection (rt : Rt) (eg : Val) (keep : List Val) : M Val := do
+/-- `exception_group_projection`, `Objects/exceptions.c:1542-1578`. Both recursions start at
+depth 0 (`:1558`, `:1566`). -/
+def exceptionGroupProjection (rt : Rt) (sc : StackCheck) (fuel : Nat) (eg : Val)
+    (keep : List Val) : M Val := do
   let w ← getW
-  let ids ← collectLeafIdsList (collectLeafIds w excRecFuel) keep
-  let (m, _) ← splitRecursive rt (.instanceIds ids) .none false excRecFuel eg
+  let ids ← collectLeafIdsList (collectLeafIds w sc fuel 0) keep
+  let (m, _) ← splitRecursive rt (.instanceIds ids) .none false sc fuel 0 eg
   pure (m.getD .none)
 
 /-- Pointer equality of two optional fields. -/
@@ -277,14 +320,15 @@ def isSameExceptionMetadata (w : World) (exc1 exc2 : Val) : Bool :=
     sameRef e1.cause e2.cause && sameRef e1.context e2.context
 
 /-- `_PyExc_PrepReraiseStar`, `Objects/exceptions.c:1612`. -/
-def excPrepReraiseStar (rt : Rt) (orig : Val) (excs : List Val) : M Val := do
+def excPrepReraiseStar (rt : Rt) (sc : StackCheck) (fuel : Nat) (orig : Val) (excs : List Val) :
+    M Val := do
   if excs.isEmpty then return .none
   let w ← getW
   if !egCheck w orig then return excs.headD .none
   let live := excs.filter (fun e => !e.is .none)
   let reraised := live.filter (fun e => isSameExceptionMetadata w e orig)
   let raised := live.filter (fun e => !isSameExceptionMetadata w e orig)
-  let reraisedEg ← exceptionGroupProjection rt orig reraised
+  let reraisedEg ← exceptionGroupProjection rt sc fuel orig reraised
   if raised.isEmpty then return reraisedEg
   let l := if reraisedEg.is .none then raised else raised ++ [reraisedEg]
   if l.length > 1 then
@@ -299,7 +343,8 @@ def firstNonExc (w : World) : Nat → List Val → Option Nat
     if excInstanceCheck w e || e.is .none then firstNonExc w (i + 1) es else some i
 
 /-- `PyUnstable_Exc_PrepReraiseStar`, `Objects/exceptions.c:1705`. -/
-def pyUnstableExcPrepReraiseStar (rt : Rt) (orig excs : Val) : M Val := do
+def pyUnstableExcPrepReraiseStar (rt : Rt) (sc : StackCheck) (fuel : Nat) (orig excs : Val) :
+    M Val := do
   let w ← getW
   unless excInstanceCheck w orig do typeErr "orig must be an exception instance"
   match listOf w excs with
@@ -310,7 +355,7 @@ def pyUnstableExcPrepReraiseStar (rt : Rt) (orig excs : Val) : M Val := do
     | none =>
       match pyExceptionGetTraceback w orig with
       | none => valueErr "orig must be a raised exception"
-      | some _ => excPrepReraiseStar rt orig xs
+      | some _ => excPrepReraiseStar rt sc fuel orig xs
 
 /-- `create_exception_group_class`, `Objects/exceptions.c:1768`: the bases, in order. `rowBases`
 and `rowMro` of `Builtins.lean` use the same pair. -/

@@ -155,10 +155,16 @@ def excMethod (rt : Rt) (name : Name) (self : Val) (args : List Val) (_kw : Kw) 
     baseExceptionAddNote rt self (← methO name args)
   | "BaseExceptionGroup.derive" =>
     baseExceptionGroupDerive rt self (← methO name args)
+  -- The split recursions run with a stack that never overflows (the difftest's) and fuel above
+  -- the depth of any acyclic group tree of the heap; the theorems quantify over both.
   | "BaseExceptionGroup.split" =>
-    baseExceptionGroupSplit rt self (← methO name args)
+    let mv ← methO name args
+    let w ← getW
+    baseExceptionGroupSplit rt stackNever (w.heap.size + 1) self mv
   | "BaseExceptionGroup.subgroup" =>
-    baseExceptionGroupSubgroup rt self (← methO name args)
+    let mv ← methO name args
+    let w ← getW
+    baseExceptionGroupSubgroup rt stackNever (w.heap.size + 1) self mv
   | "ImportError.__reduce__" =>
     methNoArgs name args
     importErrorReduce self
@@ -173,7 +179,9 @@ def excMethod (rt : Rt) (name : Name) (self : Val) (args : List Val) (_kw : Kw) 
     attributeErrorReduce self
   | "capi.prep_reraise_star" =>
     match args with
-    | [orig, excs] => pyUnstableExcPrepReraiseStar rt orig excs
+    | [orig, excs] =>
+      let w ← getW
+      pyUnstableExcPrepReraiseStar rt stackNever (w.heap.size + 1) orig excs
     | _ => gap%
   | "capi.unicode_decode_create" =>
     -- `PyUnicodeDecodeError_Create` through `ctypes`: `bytes` (the buffer a `c_char_p` points
