@@ -38,6 +38,7 @@ import PyLean.Binary64.HashProps
 import PyLean.Binary64.HexProps
 import PyLean.Binary64.Pack2Props
 import PyLean.Binary64.DtoaKernel
+import PyLean.Binary64.DtoaKeeps
 
 /-!
 Shared exact IEEE-754 binary64 model, and `Objects/floatobject.c`, `Python/dtoa.c`,
@@ -226,10 +227,10 @@ def entries : List Entry := [
     status := .proven, prop := ``Unpack2Exact, thm := some ``unpack2Exact_proven
     notes := "Checked against an independent Fraction spec on 3.15.2 for all 65536 patterns in both byte orders: 0 mismatches. Wrong functions rejected: quieting NaNs (unpack('>e', 7c01) has bits 0x7ff0040000000000), dropping the sign of zero (8000 gives -0.0), reading exponent 0 as normal (0001 gives 2**-24 = 5.96e-08), an off-by-one bias (7bff gives 65504.0, 3c00 gives 1.0)." },
   { id := "dtoa-fixed-keeps-integer-part", pyFile := dtoaFile, pyFns := ["_Py_dg_dtoa"]
-    statement := "In mode 3, for |x| >= 1 and any int ndigits >= 0, the returned decimal point lies after the first digit."
-    source := "Comment at dtoa.c:2216: through ndigits past the decimal point"
-    status := .open, prop := ``DtoaFixedKeepsIntegerPart
-    notes := "Refuted on 3.14.7 (bugs/binary64-format-precision-near-int-max.yaml): i = ndigits + k + 1 wrapped. 3.15 clamps ndigits (gh-158446), and dtoa-mode3-no-wrap proves the wrap gone. What is left needs the digit loop of _Py_dg_dtoa, for all x: no refutation applies now, and no proof exists yet." },
+    statement := "In mode 3, for |x| >= 1 and any int ndigits >= 0, every result _Py_dg_dtoa returns has its decimal point after the first digit (decpt >= 1)."
+    source := "Comment at dtoa.c:2216: through ndigits past the decimal point; k estimate and correction at dtoa.c:2320-2330"
+    status := .proven, prop := ``DtoaFixedKeepsIntegerPart, thm := some ``dtoaFixedKeepsIntegerPart_proven
+    notes := "Refuted on 3.14.7 (bugs/binary64-format-precision-near-int-max.yaml): i = ndigits + k + 1 wrapped; 3.15 clamps ndigits (gh-158446). The proof unfolds the body: for |x| >= 1 the estimate ds of dtoa.c:2320-2321 lies in [0, 309] (ds_bound, from correct rounding alone), the tens[k] test at :2327 cannot take k below 0, so ilim = ndigits + k + 1 >= 1 (ilim1 >= 1 when k_check, as then k >= 23), none of the no_digits/one_digit exits (:2434-2441 adjust, :2444-2452, :2504-2509, :2645-2663) is reached, and bump_up, roundoff and every digit loop only keep or raise k. Wrong functions rejected: the 3.14.7 body without the clamp (x = 123.456, ndigits = 2147483647 gives decpt <= 0); decpt = k instead of k + 1 at :2798 (x = 1.0, ndigits = 0 gives 0); an fcvt test on ndigits instead of ilim (x = 5.0, ndigits = 0 goes to no_digits, decpt 0); an unconditional k-- at :2327 (x = 1.0 gives k = -1, decpt 0). It is a statement about every returned result: a model that ran out of fuel (none) would pass, and termination of the bignum loop is open with dtoa-fixed-correct. Smoke-tested on 3.15.2: format(x, '.{n}f') has a nonzero integer part for 40012 floats with |x| >= 1 (random bit patterns, 1.0, 9.5, 99.5, 1e22, 1e23, max) and n in 0, 1, 2, 5, 17, 30, 1100 and a random n <= 400: 320096 cases, 0 failures." },
   { id := "dtoa-mode3-no-wrap", pyFile := dtoaFile, pyFns := ["_Py_dg_dtoa"]
     statement := "In mode 3, for every int ndigits and -330 < k < 330, ndigits is clamped to +-(INT_MAX - 1024) and ndigits + k + 1 does not wrap; for ndigits >= 0 and k >= 0, ilim is positive."
     source := "Comment at dtoa.c:2380-2384"
@@ -239,7 +240,7 @@ def entries : List Entry := [
     statement := "For finite x and 0 <= p <= INT_MAX - 1024, '%.{p}e' % x has p + 1 mantissa digits."
     source := "Doc/library/string.rst, format code 'e'"
     status := .open, prop := ``EFormatDigitCount
-    notes := "Refuted on 3.14.7 for p = INT_MAX (bugs/binary64-format-precision-near-int-max.yaml). 3.15 refuses p above INT_MAX - 1024 (pystrtod-precision-guard), so that witness is gone. What is left is the digit count of _Py_dg_dtoa in mode 2, for all x: no proof exists yet." },
+    notes := "Refuted on 3.14.7 for p = INT_MAX (bugs/binary64-format-precision-near-int-max.yaml); 3.15 refuses p above INT_MAX - 1024 (pystrtod-precision-guard). Still open: the statement needs _Py_dg_dtoa in mode 2 to return (not run out of fuel) at most p + 1 characters, all of them 0-9; format_float_short then pads to p + 1 (an empty digit string also gives p + 1). Missing lemmas: (1) the k estimate is never too small, x < 10 ** (floor(ds) + 1) for every positive double (comment at dtoa.c:2274-2275; ds_bound in DtoaKeeps.lean gives only [0, 309] for |x| >= 1), without which quorem's precondition b < 10 * S (QuoremSpec) fails at the first digit and the small-integer loop's L can exceed 9; a route is monotonicity of rounding plus one decide check per binade (2046 normal, 52 subnormal); (2) the quick path (dtoa.c:2401-2497) keeps every L in 0..9, which needs an error bound for the scaling with bigtens counted by ieps; (3) the bignum loop (dtoa.c:2756-2766): b stays b * 10 ** i mod S with Normal and Limbs32 kept by lshift, pow5mult, multadd and mult (only their values are proven), and ends within the fuel of 1300; (4) the small-integer loop (dtoa.c:2510-2539) keeps u an integer below 2 ** 53 and stops within k + 1 <= 15 of its 40 steps." },
   { id := "pystrtod-precision-guard", pyFile := strtodFile, pyFns := ["PyOS_double_to_string"]
     statement := "A precision beyond +-(INT_MAX - 1024) raises ValueError('precision too big') for every value and format code; any other reaches the body, where precision + 1 for 'e' is exact."
     source := "Comment at pystrtod.c:404-411"
@@ -415,12 +416,12 @@ def entries : List Entry := [
     statement := "In mode 3, for the ndigits double_round passes, the digits are within half a unit of 10**-ndigits of x."
     source := "Comment at dtoa.c:2216"
     status := .open, prop := ``DtoaFixedCorrect
-    notes := "QuoremSpec is proven; needs an error analysis of the quick path. Difftested." },
+    notes := "Open. QuoremSpec, D2bSpec, CmpSpec, DshiftSpec and the Bigint value lemmas are proven, and DtoaKeeps.lean bounds the k estimate for |x| >= 1. Missing, in order: the k estimate is never too small (dtoa.c:2274-2275), so b < 10 * S holds before the first quorem; an error bound for the quick path, taken for 0 <= ilim <= 14 (dtoa.c:2401-2497), showing its accept tests at :2481-2489 only pass when the digits are the correctly rounded ones; exactness of the small-integer loop (dtoa.c:2510-2539); the invariant b / S = frac(x * 10 ** (i - 1 - k)) of the bignum loop with Normal kept, and termination within 1300 steps; the round-half-even step at dtoa.c:2768-2787. Difftested." },
   { id := "dtoa-shortest-roundtrip", pyFile := dtoaFile, pyFns := ["_Py_dg_dtoa"]
     statement := "In mode 0 the digits read back as x."
     source := "Comment at dtoa.c:2208"
     status := .open, prop := ``DtoaShortestRoundTrip
-    notes := "QuoremSpec is proven; needs the Steele-White invariant of shortestDigits. Difftested." },
+    notes := "Open. Missing, in order: the k estimate is never too small (dtoa.c:2274-2275), so b < 10 * S before the first quorem; the invariant of the mode-0 loop (dtoa.c:2686-2753) that b / S is the rest of x * 10 ** (i - 1 - k) and mlo / S, mhi / S are the distances to the half-way points below and above x (doubled at the power-of-two boundary, :2596-2607), kept by the multadd steps with Normal and Limbs32; that each accept test leaves a digit string inside the rounding interval of x (ties to even through word1 & 1), so ofRat gives x back; termination within the fuel of 40 (at most 17 digits); and the small-integer loop (dtoa.c:2510-2539), taken in mode 0 for integers below 10 ** 15, being exact. Difftested." },
   { id := "float-round-half-even", pyFile := floatFile, pyFns := ["float___round___impl"]
     statement := "round(x) is the nearest int, with ties to even."
     source := "float.__round__ docstring, floatobject.c:1018"

@@ -12,7 +12,8 @@ open F64
 
 /-- Rounding a float of magnitude at least one to `ndigits ≥ 0` places keeps its integer
 part, so the decimal point of the result is to the right of the first digit. Refuted on
-3.14.7 by `format(123.456, '.2147483647f')`, where `ndigits + k + 1` wrapped; open now. -/
+3.14.7 by `format(123.456, '.2147483647f')`, where `ndigits + k + 1` wrapped; proven for
+3.15.2 in `DtoaKeeps.lean`. It speaks of every result the model returns. -/
 def DtoaFixedKeepsIntegerPart : Prop :=
   ∀ (x : F64) (ndigits : Int), x.isFinite = true → 1 ≤ Rat.abs x.toRat →
     0 ≤ ndigits → ndigits ≤ 2147483647 →
