@@ -736,7 +736,8 @@ def pySetContains (isAny : Bool) (key : K) : SM K Bool :=
 def pySetDiscard (isSet : Bool) (key : K) : SM K Bool :=
   if isSet then setDiscardKey P key else M.throw setBadInternalCall
 
-/-- `PySet_Add` (:3097-3123): a frozenset only while nothing else refers to it. -/
+/-- `PySet_Add` (:3097-3123): a frozenset only while nothing else refers to it. The GC tracking of
+that frozenset (:3115-3117) is `pySetAdd315` in `SetSlots315`. -/
 def pySetAdd (isSet frozenUnique : Bool) (key : K) : SM K Unit :=
   if isSet || frozenUnique then setAddKey P key else M.throw setBadInternalCall
 

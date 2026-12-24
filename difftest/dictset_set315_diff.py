@@ -11,6 +11,7 @@ keywords, whether the new frozenset is tracked by the GC (`_PyFrozenSet_MaybeUnt
 operands.
 """
 
+import ctypes
 import gc
 import sys
 
@@ -20,6 +21,16 @@ import dictset_diff as D
 import _testinternalcapi as ti
 
 GC_FLAG = 1 << 14
+
+# PyFrozenSet_New and PySet_Add through ctypes, on a raw pointer so that the new frozenset keeps
+# a reference count of 1 (`_PyObject_IsUniquelyReferenced`): a py_object result would add one.
+API = ctypes.pythonapi
+API.PyFrozenSet_New.restype = ctypes.c_void_p
+API.PyFrozenSet_New.argtypes = [ctypes.c_void_p]
+API.PySet_Add.restype = ctypes.c_int
+API.PySet_Add.argtypes = [ctypes.c_void_p, ctypes.py_object]
+API.Py_DecRef.restype = None
+API.Py_DecRef.argtypes = [ctypes.c_void_p]
 
 
 def may_track(o):
@@ -52,9 +63,13 @@ def arg5(rng, n, s=None):
     return ["n"]
 
 
-def op5(rng, n, mt, imm):
+def op5(rng, n, mt, imm, gt):
     k = lambda: rng.randrange(n)
     s = rng.choice([0, 0, 1])
+    if rng.random() < 0.08:
+        # PySet_Add on a new exact frozenset that only the caller holds; tracked keys often.
+        pick = lambda: rng.choice(gt) if gt and rng.random() < 0.4 else k()
+        return ["s5_fadd", 2, [pick() for _ in range(rng.randint(0, 6))], gt]
     o = rng.random()
     if o < 0.22:
         return [rng.choice(["s5_or", "s5_and", "s5_sub", "s5_xor"]), rng.randrange(3), arg5(rng, n)]
@@ -93,6 +108,8 @@ def gen_case(rng):
     n = len(pool.specs)
     objs = [D.build(s) for s in pool.specs]
     mt = [s["u"] for s, o in zip(pool.specs, objs) if may_track(o)]
+    # PyObject_GC_IsTracked(key): an untracked exact frozenset is a GC type but not tracked.
+    gt = [s["u"] for s, o in zip(pool.specs, objs) if gc.is_tracked(o)]
     # Immortal pool objects (small ints, bools): sys.getrefcount says nothing about them.
     imm = {i for i, o in enumerate(objs) if sys._is_immortal(o)}
     SAFE[0] = [s["u"] for s in pool.specs
@@ -102,7 +119,7 @@ def gen_case(rng):
     for _ in range(rng.randint(5, 60)):
         r = rng.random()
         if r < 0.55:
-            ops.append(op5(rng, n, mt, imm))
+            ops.append(op5(rng, n, mt, imm, gt))
         elif r < 0.80:
             ops.append(D.set_op(rng, n))
         elif r < 0.90:
@@ -174,6 +191,8 @@ class Runner5(D.Runner):
             r0 = sys.getrefcount(x)
             s.add(x)
             return sys.getrefcount(x) - r0
+        if name == "s5_fadd":
+            return self.fadd(op[2], op[3])
         args = [self.set_arg(a) for a in op[2]]
         kw = {"x": 1} if op[3] else {}
         if name == "s5_fnew":
@@ -189,6 +208,23 @@ class Runner5(D.Runner):
             s.__init__(*args, **kw)
             return None
         raise ValueError(name)
+
+
+    def fadd(self, keys, gt):
+        p = API.PyFrozenSet_New(None)
+        out = []
+        try:
+            for u in keys:
+                x = self.pool[u]
+                assert gc.is_tracked(x) == (u in gt), u
+                r = common.py_result(lambda: (API.PySet_Add(p, x), None)[1])
+                out.append([r, gc.is_tracked(ctypes.cast(p, ctypes.py_object).value)])
+        finally:
+            f = ctypes.cast(p, ctypes.py_object).value
+            API.Py_DecRef(p)
+        assert type(f) is frozenset
+        self.ss[2] = f
+        return out
 
 
 def run_python(case):

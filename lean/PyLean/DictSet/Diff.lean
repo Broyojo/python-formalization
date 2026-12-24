@@ -1165,6 +1165,25 @@ def stepSet (st : St) (name : String) (a : Array Json) : Except String (Option (
       let st := { st with ss := st.ss.set! 2 { r with peers := [] } }
       return some (okJ (if same then toJson "same" else toJson (!untracked)), st)
     | .error e => return some (errJ e, st)
+  | "s5_fadd" =>
+    -- Through ctypes: `PyFrozenSet_New(NULL)`, then `PySet_Add(f, key)` for each key while only the
+    -- caller holds `f`; per key the result and `gc.is_tracked(f)` after it. `f` goes to slot 2.
+    -- Argument 3 lists the pool keys for which `PyObject_GC_IsTracked(key)` holds.
+    let ks ← (← arrOf (← arg a 2)).mapM (obj st)
+    let gt ← (← arrOf (← arg a 3)).mapM fun j => j.getNat?
+    let gcTracked : DObj → Bool := fun x => match x with
+      | .atom q => gt.contains q.uid
+      | .tuple _ _ => false
+    let (id, st) := fresh st
+    match pyFrozenSetNew P (fun _ => true) id none with
+    | .error e => return some (errJ e, st)
+    | .ok (f, untracked) =>
+      let step := fun (acc : Array Json × DS × Bool) (key : DObj) =>
+        let ((r, f'), tr') := pySetAdd315 P gcTracked false true key acc.2.2 acc.2.1
+        (acc.1.push (Json.arr #[enc1 unitJ r, toJson tr']), f', tr')
+      let (outs, f, _) := ks.foldl step (#[], f, !untracked)
+      let st := { st with ss := st.ss.set! 2 { f with peers := [] } }
+      return some (okJ (Json.arr outs), st)
   | "s5_snew" =>
     let args ← argsAt 2
     let kw ← (← arg a 3).getBool?

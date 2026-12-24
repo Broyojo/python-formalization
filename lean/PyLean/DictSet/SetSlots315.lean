@@ -458,6 +458,33 @@ def pySetNextEntry (isAny : Bool) (so : SetObj K) (pos : Nat) : Py (Option (Nat 
   if !isAny then .error setBadInternalCall
   else .ok (setNext so.table so.mask (so.mask + 2) pos)
 
+/-- `PySet_Add` (:3097-3123) with `PyObject_GC_IsTracked(anyset)` threaded through: `tracked` is the
+flag on entry, the second component the flag on return. `isSet` is `PySet_Check(anyset)` (:3100);
+`frozenUnique` is `PyFrozenSet_Check(anyset) && _PyObject_IsUniquelyReferenced(anyset)` (:3108);
+`gcTracked key` is `PyObject_GC_IsTracked(key)` (`Python/gc.c:2132-2138`: a GC type that is tracked).
+
+* A set (a subclass too): `set_add_key` under the critical section (:3100-3106); the flag is not
+  touched.
+* A uniquely referenced frozenset (a subclass too): first, when it is an exact frozenset
+  (`PyFrozenSet_CheckExact`, `so.frozenExact`), not tracked, and the key is tracked,
+  `_PyObject_GC_TRACK(anyset)` (:3115-3117); then `set_add_key` (:3118). The tracking comes before
+  the hash, so a key whose hash fails (`set_unhashable_type`) still leaves the frozenset tracked.
+* Anything else: `PyErr_BadInternalCall()` (:3121-3122), nothing changed.
+
+Python code run by `__hash__` or `__eq__` cannot untrack an object (`PyObject_GC_UnTrack` is C API
+only, and the collector untracks only exact tuples, `Python/gc.c:665-676`, and immortal objects,
+`gc.c:406-410`, which a uniquely referenced frozenset is not), so the flag after :3117 is the
+flag on return; C code that untracks it during the call is out of scope. -/
+def pySetAdd315 (gcTracked : K → Bool) (isSet frozenUnique : Bool) (key : K) (tracked : Bool)
+    (so : SetObj K) : (Py Unit × SetObj K) × Bool :=
+  if isSet then
+    (setAddKey P key so, tracked)
+  else if frozenUnique then
+    let tracked := if so.frozenExact && !tracked && gcTracked key then true else tracked
+    (setAddKey P key so, tracked)
+  else
+    ((.error setBadInternalCall, so), tracked)
+
 /-- `_PySet_Update` (:3168-3176): `set_update_internal`. -/
 def pySetUpdate (isSet : Bool) (other : SetArg K) : SM K Unit :=
   if !isSet then M.throw setBadInternalCall else setUpdate P other

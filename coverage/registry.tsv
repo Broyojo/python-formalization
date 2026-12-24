@@ -2367,6 +2367,7 @@ frozenset-maybe-untrack-body	proven	Objects/setobject.c	_PyFrozenSet_MaybeUntrac
 set-construct-body	proven	Objects/setobject.c	make_new_set_untracked,make_new_set,make_new_set_basetype_untracked,make_new_set_basetype,make_new_frozenset,frozenset_new,frozenset_vectorcall,set_new,set_init,set_vectorcall,PySet_New,PyFrozenSet_New,frozenset_copy_impl
 set-clear-body	proven	Objects/setobject.c	set_clear_impl,_PySet_ClearInternal
 set-capi-body	proven	Objects/setobject.c	PySet_Size,PySet_Clear,PySet_Contains,PySet_Discard,_PySet_NextEntry,_PySet_NextEntryRef,PySet_Pop,_PySet_Update
+set-add-capi-315-body	proven	Objects/setobject.c	PySet_Add
 set-update-body	proven	Objects/setobject.c	set_update_dict_lock_held,set_update_lock_held,set_update_local,set_update_internal,set_update_impl
 longobj-normalize	proven	Objects/longobject.c	long_normalize
 longobj-from-stwodigits	proven	Objects/longobject.c	_PyLong_FromSTwoDigits,_PyLong_FromMedium,_PyLong_FromLarge,is_medium_int

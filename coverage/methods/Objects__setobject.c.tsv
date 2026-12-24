@@ -103,7 +103,7 @@ Objects/setobject.c	3049	3057	PySet_Clear	PySet_Clear(PyObject *set)	modelled	se
 Objects/setobject.c	3060	3063	_PySet_ClearInternal	_PySet_ClearInternal(PySetObject *so)	modelled	set-clear-body	
 Objects/setobject.c	3066	3080	PySet_Contains	PySet_Contains(PyObject *anyset, PyObject *key)	modelled	set-capi-body	
 Objects/setobject.c	3083	3095	PySet_Discard	PySet_Discard(PyObject *set, PyObject *key)	modelled	set-capi-body	
-Objects/setobject.c	3098	3123	PySet_Add	PySet_Add(PyObject *anyset, PyObject *key)	todo		changed-in-3.15: not mirrored: the GC tracking of a uniquely referenced exact frozenset (:3115-3117, observable by gc.is_tracked) is not modelled; pySetAdd has the rest
+Objects/setobject.c	3098	3123	PySet_Add	PySet_Add(PyObject *anyset, PyObject *key)	todo		awaiting re-review: set-add-capi-315-body (pySetAdd315 mirrors the 3.15.2 body :3097-3123, GC tracking of an exact untracked frozenset when PyObject_GC_IsTracked(key), before set_add_key)
 Objects/setobject.c	3126	3139	_PySet_NextEntry	_PySet_NextEntry(PyObject *set, Py_ssize_t *pos, PyObject **key, Py_hash_t *hash)	modelled	set-capi-body	
 Objects/setobject.c	3142	3156	_PySet_NextEntryRef	_PySet_NextEntryRef(PyObject *set, Py_ssize_t *pos, PyObject **key, Py_hash_t *hash)	modelled	set-capi-body	
 Objects/setobject.c	3159	3166	PySet_Pop	PySet_Pop(PyObject *set)	modelled	set-capi-body	

@@ -1593,6 +1593,41 @@ theorem setCapiBody_proven : SetCapiBody := by
       obtain ⟨i', a, b, c, d⟩ := this
       exact ⟨i', a, b, by simp [pySetNextEntry, c], d⟩
 
+/-- `PySet_Add` (:3097-3123) of 3.15.2, the whole body with the GC flag of `anyset`
+(`PyObject_GC_IsTracked`), for every key protocol, key, `gcTracked` and flag on entry:
+
+* a set (`PySet_Check`, whatever else holds): `set_add_key`, the flag kept;
+* otherwise a uniquely referenced frozenset: the flag becomes `tracked || (frozenExact && gcTracked
+  key)` (tracked by :3115-3117 exactly when it is an exact frozenset, was not tracked and the key
+  is), and the flag is set before `set_add_key` runs: a failing hash is `set_unhashable_type`'s
+  exception with that flag, a hash `h` is `set_add_entry(key, h)` on the state the hash left, again
+  with that flag;
+* otherwise `SystemError` (`PyErr_BadInternalCall`), nothing changed, the flag kept.
+
+The flag is `PyObject_GC_IsTracked(key)`, not `_PyObject_GC_MAY_BE_TRACKED`: an untracked exact
+frozenset key (a GC type) does not track it. -/
+def SetAddCapi315Body : Prop :=
+  ∀ (K : Type) [DecidableEq K] (P : Proto K (SetObj K)) (gcTracked : K → Bool) (key : K)
+    (tracked : Bool) (so s' : SetObj K),
+    (∀ fu, pySetAdd315 P gcTracked true fu key tracked so = (setAddKey P key so, tracked)) ∧
+    (∀ e, P.hashM key so = (.error e, s') →
+      pySetAdd315 P gcTracked false true key tracked so =
+        ((.error (setUnhashableType P key e), s'), tracked || (so.frozenExact && gcTracked key))) ∧
+    (∀ h, P.hashM key so = (.ok h, s') →
+      pySetAdd315 P gcTracked false true key tracked so =
+        (setAddEntry P key h s', tracked || (so.frozenExact && gcTracked key))) ∧
+    pySetAdd315 P gcTracked false false key tracked so = ((.error setBadInternalCall, so), tracked)
+theorem setAddCapi315Body_proven : SetAddCapi315Body := by
+  intro K _ P gcTracked key tracked so s'
+  have hflag : (if so.frozenExact && !tracked && gcTracked key then true else tracked) =
+      (tracked || (so.frozenExact && gcTracked key)) := by
+    cases so.frozenExact <;> cases tracked <;> cases gcTracked key <;> rfl
+  refine ⟨fun fu => rfl, fun e he => ?_, fun h he => ?_, rfl⟩
+  · simp only [pySetAdd315, Bool.false_eq_true, ite_false, ite_true, hflag]
+    rw [((setHashFailure_proven K P key so s').1 e he).1]
+  · simp only [pySetAdd315, Bool.false_eq_true, ite_false, ite_true, hflag]
+    rw [((setHashFailure_proven K P key so s').2 h he).1]
+
 /-! ## `set_update` and its routes -/
 
 /-- `set_update_lock_held` (:1246-1256), `set_update_local` (:1259-1281), `set_update_internal`
