@@ -181,5 +181,219 @@ theorem fixedDigits_some {S : Bigint} (hS : Normal S) (h27 : 2 ^ 27 ≤ S.top) (
       rw [e] at hd
       exact (Nat.dvd_add_right (Nat.dvd_mul_right _ _)).1 hd
 
+/-! ## The Bigint invariant (dtoa.c:291-294) through `lshift`, `mult`, `multadd`, `pow5mult` -/
+
+theorem getLastD_append_ne {l1 l2 : List Nat} (h : l2 ≠ []) : (l1 ++ l2).getLastD 0 = l2.getLastD 0 := by
+  induction l1 with
+  | nil => rfl
+  | cons a l ih => rw [List.cons_append, getLastD_cons_ne (by simp [h]), ih]
+
+theorem limbs_replicate (n : Nat) : Limbs32 (List.replicate n 0) := by
+  intro d hd; rw [List.eq_of_mem_replicate hd]; decide
+
+theorem limbs_append {l1 l2 : List Nat} (h1 : Limbs32 l1) (h2 : Limbs32 l2) : Limbs32 (l1 ++ l2) := by
+  intro d hd; rcases List.mem_append.1 hd with h | h
+  · exact h1 d h
+  · exact h2 d h
+
+theorem shl32_or {d k z : Nat} (h0 : 0 < k) (h1 : k < 32) (hz : z < 2 ^ k) :
+    (shl32 d k ||| z) = 2 ^ k * (d % 2 ^ (32 - k)) + z ∧ (shl32 d k ||| z) < 2 ^ 32 := by
+  rw [shl32_eq (by omega), or_add hz]
+  refine ⟨rfl, ?_⟩
+  have hr : d % 2 ^ (32 - k) < 2 ^ (32 - k) := Nat.mod_lt _ (Nat.two_pow_pos _)
+  have hp : 2 ^ k * 2 ^ (32 - k) = 2 ^ 32 := by rw [← Nat.pow_add]; congr 1; omega
+  have : 2 ^ k * (d % 2 ^ (32 - k) + 1) ≤ 2 ^ k * 2 ^ (32 - k) := Nat.mul_le_mul_left _ hr
+  rw [Nat.mul_add, hp] at this; omega
+
+theorem lshiftLoop_limbs {k : Nat} (h0 : 0 < k) (h1 : k < 32) : ∀ (x : List Nat) (z : Nat),
+    Limbs32 x → z < 2 ^ k → Limbs32 (lshiftLoop k x z) := by
+  intro x
+  induction x with
+  | nil =>
+    intro z _ hz
+    have : 2 ^ k < 2 ^ 32 := Nat.pow_lt_pow_right (by decide) h1
+    unfold lshiftLoop; split
+    · intro d hd; simp at hd; omega
+    · intro d hd; simp at hd
+  | cons d ds ih =>
+    intro z hl hz
+    have hd : d < 2 ^ 32 := hl d (by simp)
+    have hds : Limbs32 ds := fun a ha => hl a (by simp [ha])
+    have hq : d / 2 ^ (32 - k) < 2 ^ k := by
+      apply Nat.div_lt_of_lt_mul
+      rw [← Nat.pow_add, show 32 - k + k = 32 by omega]; exact hd
+    intro a ha
+    simp only [lshiftLoop, List.mem_cons] at ha
+    rcases ha with h | h
+    · rw [h]; exact (shl32_or h0 h1 hz).2
+    · exact ih _ hds hq a h
+
+theorem lshiftLoop_last {k : Nat} (h0 : 0 < k) (h1 : k < 32) : ∀ (x : List Nat) (z : Nat),
+    x ≠ [] → x.getLastD 0 ≠ 0 → Limbs32 x → z < 2 ^ k → (lshiftLoop k x z).getLastD 0 ≠ 0 := by
+  intro x
+  induction x with
+  | nil => intro _ h; exact absurd rfl h
+  | cons d ds ih =>
+    intro z _ hl hlim hz
+    have hd : d < 2 ^ 32 := hlim d (by simp)
+    have hq : d / 2 ^ (32 - k) < 2 ^ k := by
+      apply Nat.div_lt_of_lt_mul
+      rw [← Nat.pow_add, show 32 - k + k = 32 by omega]; exact hd
+    cases ds with
+    | nil =>
+      have hd0 : d ≠ 0 := by simpa using hl
+      simp only [lshiftLoop]
+      by_cases hc : d / 2 ^ (32 - k) = 0
+      · simp only [hc, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+        have hlt : d < 2 ^ (32 - k) := by
+          have := Nat.div_add_mod d (2 ^ (32 - k)); rw [hc] at this
+          have := Nat.mod_lt d (Nat.two_pow_pos (32 - k)); omega
+        rw [(shl32_or h0 h1 hz).1, Nat.mod_eq_of_lt hlt]
+        have : 0 < 2 ^ k * d := Nat.mul_pos (Nat.two_pow_pos _) (Nat.pos_of_ne_zero hd0)
+        simp; omega
+      · have hc' : (d / 2 ^ (32 - k) != 0) = true := by simpa using hc
+        simp only [hc', ↓reduceIte]; simpa using hc
+    | cons e es =>
+      show (_ :: lshiftLoop k (e :: es) _).getLastD 0 ≠ 0
+      rw [getLastD_cons_ne (by simp [lshiftLoop])]
+      rw [getLastD_cons_ne (by simp)] at hl
+      exact ih _ (by simp) hl (fun a ha => hlim a (by simp_all)) hq
+
+/-- A Bigint that is not zero and keeps the invariant has a nonzero top limb. -/
+theorem top_ne_of_normal {b : Bigint} (hb : Normal b) (hz : b.isZero = false) : b.top ≠ 0 := by
+  rcases hb.top with h | h
+  · obtain ⟨s, x⟩ := b
+    match x, h, hz with
+    | [d], _, hz =>
+      simp [Bigint.isZero, Bigint.x0, Bigint.wds] at hz
+      simpa [Bigint.top] using hz
+  · exact h
+
+theorem lshift_normal {b : Bigint} (hb : Normal b) (k : Nat) : Normal (lshift b k) := by
+  unfold lshift
+  split
+  · exact hb
+  · rename_i hc
+    have hz : b.isZero = false := by simp at hc; simp [hc.2]
+    have ht := top_ne_of_normal hb hz
+    have hne := hb.ne
+    simp only
+    split
+    · have h0 : 0 < k % 32 := by
+        rename_i h; simp at h; omega
+      have h1 : k % 32 < 32 := Nat.mod_lt _ (by decide)
+      have hl := lshiftLoop_limbs h0 h1 b.x 0 hb.limbs (Nat.two_pow_pos _)
+      have hL : lshiftLoop (k % 32) b.x 0 ≠ [] := by
+        cases hx : b.x with
+        | nil => exact absurd hx hne
+        | cons d ds => simp [lshiftLoop]
+      refine ⟨limbs_append (limbs_replicate _) hl, by simp [hL], Or.inr ?_⟩
+      simp only [Bigint.top]
+      rw [getLastD_append_ne hL]
+      exact lshiftLoop_last h0 h1 _ _ hne ht hb.limbs (Nat.two_pow_pos _)
+    · refine ⟨limbs_append (limbs_replicate _) hb.limbs, by simp [hne], Or.inr ?_⟩
+      simp only [Bigint.top]
+      rw [getLastD_append_ne hne]; exact ht
+
+theorem multInner_limbs {y : Nat} (hy : y < 2 ^ 32) : ∀ (xa cs : List Nat) (carry : Nat),
+    Limbs32 xa → Limbs32 cs → carry < 2 ^ 32 → Limbs32 (multInner y xa cs carry) := by
+  intro xa
+  induction xa with
+  | nil =>
+    intro cs carry _ hc hcar
+    cases cs with
+    | nil => simp [multInner]; intro d hd; simp at hd
+    | cons c cs =>
+      simp only [multInner]
+      intro d hd; simp only [List.mem_cons] at hd
+      rcases hd with h | h
+      · omega
+      · exact hc d (by simp [h])
+  | cons a as ih =>
+    intro cs carry hxa hc hcar
+    cases cs with
+    | nil => simp [multInner]; intro d hd; simp at hd
+    | cons c cs =>
+      have ha : a < 2 ^ 32 := hxa a (by simp)
+      have hc0 : c < 2 ^ 32 := hc c (by simp)
+      have hm : a * y ≤ (2 ^ 32 - 1) * (2 ^ 32 - 1) := Nat.mul_le_mul (by omega) (by omega)
+      have hq : (a * y + c + carry) / 2 ^ 32 < 2 ^ 32 := by
+        rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)]; omega
+      have := ih cs _ (fun d hd => hxa d (by simp [hd])) (fun d hd => hc d (by simp [hd])) hq
+      intro d hd
+      simp only [multInner, List.mem_cons] at hd
+      rcases hd with h | h
+      · rw [h]; exact Nat.mod_lt _ (Nat.two_pow_pos _)
+      · exact this d h
+
+theorem multOuter_limbs (xa : List Nat) (hxa : Limbs32 xa) : ∀ (ys xc : List Nat),
+    Limbs32 ys → Limbs32 xc → Limbs32 (multOuter xa ys xc) := by
+  intro ys
+  induction ys with
+  | nil => intro xc _ h; simpa [multOuter] using h
+  | cons y ys ih =>
+    intro xc hys hxc
+    have hy : y < 2 ^ 32 := hys y (by simp)
+    have hm : Limbs32 (if y != 0 then multInner y xa xc 0 else xc) := by
+      split
+      · exact multInner_limbs hy _ _ _ hxa hxc (by decide)
+      · exact hxc
+    simp only [multOuter]
+    generalize (if y != 0 then multInner y xa xc 0 else xc) = l at hm
+    cases l with
+    | nil => intro d hd; simp at hd
+    | cons c cs =>
+      intro d hd; simp only [List.mem_cons] at hd
+      rcases hd with h | h
+      · exact hm c (by simp) |> (h ▸ ·)
+      · exact ih cs (fun d hd => hys d (by simp [hd])) (fun d hd => hm d (by simp [hd])) d h
+
+theorem dropWhile_head_ne : ∀ (l : List Nat), l.dropWhile (· == 0) = [] ∨
+    (l.dropWhile (· == 0)).headD 0 ≠ 0 := by
+  intro l
+  induction l with
+  | nil => left; rfl
+  | cons a l ih =>
+    by_cases ha : a = 0
+    · simp only [List.dropWhile_cons, ha, beq_self_eq_true, ↓reduceIte]; exact ih
+    · right
+      have : (a == 0) = false := by simpa using ha
+      simp [List.dropWhile_cons, this, ha]
+
+theorem trimHigh_normal {x : List Nat} (hl : Limbs32 x) (hv : limbsVal x ≠ 0) :
+    Normal { x := trimHigh x } := by
+  have hlim : Limbs32 (trimHigh x) := fun d hd => by
+    unfold trimHigh at hd
+    exact hl d (List.mem_reverse.1 ((List.dropWhile_sublist _).subset (List.mem_reverse.1 hd)))
+  have hne : trimHigh x ≠ [] := fun h => by
+    have := trimHigh_val x; rw [h] at this; simp [limbsVal] at this; omega
+  refine ⟨hlim, hne, Or.inr ?_⟩
+  simp only [Bigint.top]
+  unfold trimHigh at hne ⊢
+  rcases dropWhile_head_ne x.reverse with h | h
+  · rw [h] at hne; simp at hne
+  · generalize x.reverse.dropWhile (· == 0) = l at h hne
+    cases l with
+    | nil => simp at hne
+    | cons a l => simpa [top_eq_head] using h
+
+theorem mult_normal {a b : Bigint} (ha : Normal a) (hb : Normal b) : Normal (mult a b) := by
+  have hv := multValue_proven a b
+  unfold mult at hv ⊢
+  split
+  · exact ⟨by intro d hd; simp at hd; omega, by simp, Or.inl rfl⟩
+  · rename_i hc
+    simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc
+    have pa := val_pos_of_top ha.limbs (top_ne_of_normal ha hc.1)
+    have pb := val_pos_of_top hb.limbs (top_ne_of_normal hb hc.2)
+    rw [if_neg (by simp [hc.1, hc.2])] at hv
+    simp only at hv ⊢
+    by_cases hw : a.wds < b.wds <;> simp only [hw, ↓reduceIte] at hv ⊢ <;>
+    · apply trimHigh_normal
+      · apply multOuter_limbs _ (by first | exact ha.limbs | exact hb.limbs) _ _
+          (by first | exact ha.limbs | exact hb.limbs) (limbs_replicate _)
+      · simp only [Bigint.val] at hv
+        rw [← trimHigh_val, hv]; exact Nat.ne_of_gt (Nat.mul_pos pa pb)
+
 end Dt
 end PyLean.Binary64
