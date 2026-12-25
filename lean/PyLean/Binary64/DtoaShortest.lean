@@ -994,7 +994,7 @@ open Dt D2 in
 (the half unit `2 ** (be - i)` of dtoa.c:2546-2551, halved below at a power of two,
 :2596-2607), through the `k_check` fix-up (:2631-2642), and the loop returns the shortest
 string in the interval; its endpoints count only when `mode != 1 && !(word1(&u) & 1)`
-(:2694, :2702). -/
+(:2697, :2706-2707). -/
 theorem dtoaBigLR_val (u : F64) (m : Nat) (hm : m = 0 ∨ m = 1) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc : Bool)
     (b20 s20 : Int) (b5 s5 : Nat) (k0 : Int) (hb0 : Normal b0)
     (hb20 : 0 ≤ b20) (hs20 : 0 ≤ s20) (hs5 : s5 ≤ 1000) (hb5 : b5 < 1024)
@@ -1810,9 +1810,9 @@ theorem dtoaShortestRoundTrip_proven : DtoaShortestRoundTrip := by
     simp only [List.length_reverse] at hM
     exact hns M e hM (ofRat_inI hxa hs hz' heq)
 
-/-- Mode 1 of `_Py_dg_dtoa` (dtoa.c:2209-2211: "like 0, but with Steele & White stopping
+/-- Mode 1 of `_Py_dg_dtoa` (dtoa.c:2210-2212: "like 0, but with Steele & White stopping
 rule"), which CPython never calls: for every finite nonzero `x` and every `ndigits` (mode 1
-ignores it, dtoa.c:2362-2365), the call returns the sign of `x` and ASCII digits whose value
+ignores it, dtoa.c:2363-2367), the call returns the sign of `x` and ASCII digits whose value
 is strictly inside the rounding interval of `|x|` (`InIv ... false`: no endpoint, whatever
 the parity of the significand), so they read back as `|x|`; and no string of fewer digits is
 strictly inside that interval. -/
@@ -1824,7 +1824,7 @@ def DtoaMode1Shortest : Prop :=
       NoShortV x.abs.toRat (loH x.abs) (hiH x.abs) false (out.digits.length - 1)
 
 open D2 Dt Dk in
-/-- Mode 1 of `_Py_dg_dtoa` (dtoa.c:2209-2211, Steele & White's stopping rule), for every
+/-- Mode 1 of `_Py_dg_dtoa` (dtoa.c:2210-2212, Steele & White's stopping rule), for every
 finite nonzero `x`: the sign of `x`, and digits whose value is strictly inside the rounding
 interval of `|x|`, so they read back as `|x|` whatever the tie rule; no string of fewer digits
 is strictly inside it. -/

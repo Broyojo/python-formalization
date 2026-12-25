@@ -330,7 +330,7 @@ theorem dtoa_mode_gt9 (dd : F64) (m : Nat) (nd : Int) (h : 9 < m) :
   unfold _Py_dg_dtoa
   rw [e]
 
-/-- A mode above 9 is mode 0 (dtoa.c:2230, :2350-2351). -/
+/-- A mode above 9 is mode 0 (dtoa.c:2229, :2350-2351). -/
 def DtoaModeAbove9 : Prop :=
   ∀ (dd : F64) (m : Nat) (nd : Int), 9 < m → _Py_dg_dtoa dd m nd = _Py_dg_dtoa dd 0 nd
 

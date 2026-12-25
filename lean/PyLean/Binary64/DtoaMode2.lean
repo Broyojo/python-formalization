@@ -294,7 +294,7 @@ def dtoaV (dd : F64) (mode : Nat) (ndigits0 : Int) : Option DtoaOut :=
       | none => bigPath u
     else bigPath u
 
-/-- `dtoaV` with `try_quick` (dtoa.c:2354-2357): false in the debugging modes 6 and 7. -/
+/-- `dtoaV` with `try_quick` (dtoa.c:2353-2357): false in the debugging modes 6 and 7. -/
 def dtoaVq (dd : F64) (mode : Nat) (try_quick : Bool) (ndigits0 : Int) : Option DtoaOut :=
   let sign := word0 dd &&& Sign_bit != 0
   let u := if sign then setWord0 dd (word0 dd - Sign_bit) else dd
@@ -333,13 +333,13 @@ theorem dtoa_eqV3 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 3 nd = dtoaV dd 3 nd :=
 theorem dtoa_eqVq2 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 2 nd = dtoaVq dd 2 true nd := rfl
 theorem dtoa_eqVq3 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 3 nd = dtoaVq dd 3 true nd := by
   rw [dtoa_eqV3]; rfl
-/-- Mode 6 is mode 2 without the quick path (dtoa.c:2354-2357). -/
+/-- Mode 6 is mode 2 without the quick path (dtoa.c:2353-2357). -/
 theorem dtoa_eqVq6 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 6 nd = dtoaVq dd 2 false nd := by
   unfold _Py_dg_dtoa dtoaVq
   rw [show dtoaMode 6 = (2, false) from rfl]
   simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   rfl
-/-- Mode 7 is mode 3 without the quick path (dtoa.c:2354-2357). -/
+/-- Mode 7 is mode 3 without the quick path (dtoa.c:2353-2357). -/
 theorem dtoa_eqVq7 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 7 nd = dtoaVq dd 3 false nd := by
   unfold _Py_dg_dtoa
   rw [show dtoaMode 7 = (3, false) from rfl]

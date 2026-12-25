@@ -43,20 +43,28 @@ def digitsValue (out : DtoaOut) : Rat :=
   let e := out.decpt - out.digits.length
   if 0 ≤ e then ((n * 10 ^ e.toNat : Nat) : Rat) else mkRat n (10 ^ (-e).toNat)
 
+/-- The returned string does not end in `0`: "trailing zeros are suppressed from the returned
+string" (dtoa.c:2201-2203; the strips at :2484-2485, :2533-2535, :2785-2786). An empty string
+(the `no_digits` exit of modes 3 and 5) passes. -/
+def NoTrailZero (out : DtoaOut) : Prop := out.digits.getLast? ≠ some 48
+
 /-- `M` is `q` rounded to an integer, half to even. -/
 def IsRoundHalfEven (q : Rat) (M : Int) : Prop :=
   Rat.abs (q - M) ≤ 1 / 2 ∧ (Rat.abs (q - M) = 1 / 2 → M % 2 = 0)
 
 /-- Mode 3 of `_Py_dg_dtoa` is the exact value rounded half to even at `10 ^ -ndigits`,
 for every finite `x` of either sign and `ndigits` in the range `double_round` passes: the
-call returns `*sign` equal to the sign bit of `x` (dtoa.c:2251-2257), its characters are the
+call returns `*sign` equal to the sign bit of `x` (dtoa.c:2251-2258), its characters are the
 ASCII digits `0`-`9`, and they read `M * 10 ^ -ndigits` with `M` the integer nearest
-`|x| * 10 ^ ndigits`, ties to even (dtoa works on `|x|`). -/
+`|x| * 10 ^ ndigits`, ties to even (dtoa works on `|x|`); for `x != 0` the last digit is not `0`
+(`NoTrailZero`), so with the value pinned the string is the digits of `M` with its trailing zeros
+cut, and empty exactly when `M = 0` (a zero `x` gives `"0"`, dtoa.c:2269-2271). -/
 def DtoaFixedCorrect : Prop :=
   ∀ (x : F64) (ndigits : Int), x.isFinite = true → -308 ≤ ndigits → ndigits ≤ 323 →
     ∃ (out : DtoaOut) (M : Int), _Py_dg_dtoa x 3 ndigits = some out ∧ out.sign = x.sign ∧
       (∀ c ∈ out.digits, isDigit c = true) ∧ digitsValue out = (M : Rat) * (10 : Rat) ^ (-ndigits) ∧
-      IsRoundHalfEven (Rat.abs x.toRat * (10 : Rat) ^ ndigits) M
+      IsRoundHalfEven (Rat.abs x.toRat * (10 : Rat) ^ ndigits) M ∧
+      (x.isZero = false → NoTrailZero out)
 
 /-- Mode 0 of `_Py_dg_dtoa` (what `repr(float)` uses) returns, for every finite nonzero `x`
 of either sign, the sign of `x` (dtoa.c:2251-2258) and ASCII digits that read back as `|x|`

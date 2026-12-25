@@ -169,8 +169,8 @@ def shortestDigits (S : Bigint) (even : Bool) :
         (dig :: s) k
 
 /-- The shortest-digits loop of dtoa.c:2686-2753 for every `leftright` mode: `ev` is
-`mode != 1 && !(word1(&u) & 1)` (the two tests at :2694 and :2702), and when no test
-accepts at `i == ilim` (:2742-2743, only in modes 4 and 5, since modes 0 and 1 have
+`mode != 1 && !(word1(&u) & 1)` (the two tests at :2697 and :2706-2707), and when no test
+accepts at `i == ilim` (:2735-2736, only in modes 4 and 5, since modes 0 and 1 have
 `ilim = -1`), the loop breaks into the round-off of the last digit, :2768-2787. -/
 def shortestDigitsG (S : Bigint) (ev : Bool) (ilim : Int) :
     Nat → Nat → Bigint → Bigint → Bigint → List Nat → Int → Option (List Nat × Int)
@@ -308,7 +308,7 @@ def dtoaBig (u : F64) (mode : Nat) (b0 : Bigint) (be : Int) (bbits : Nat) (denor
     else fixedDigits S1 ilim 1300 1 b3 [] k
 
 /-- The multiple-precision path, dtoa.c:2543-2787, for every mode 0-5 (after the
-normalization of :2350-2357). `leftright` is what the `switch` of :2361-2394 set:
+normalization of :2350-2357). `leftright` is what :2359 and the `switch` of :2362-2394 set:
 true in modes 0, 1, 4 and 5. -/
 def dtoaBigG (u : F64) (mode : Nat) (leftright : Bool) (b0 : Bigint) (be : Int) (bbits : Nat)
     (denorm k_check : Bool) (b20 s20 : Int) (b5 s5 : Nat) (k0 ilim0 ilim1 ndigits : Int) :
@@ -497,7 +497,7 @@ def _Py_dg_dtoa (dd : F64) (mode0 : Nat) (ndigits0 : Int) : Option DtoaOut :=
     let (b2, s2, b5, s5) : Int × Int × Nat × Nat :=
       if 0 ≤ k then (b2a, s2a + k, 0, k.toNat) else (b2a - k, s2a, (-k).toNat, 0)
     let (mode, try_quick) := dtoaMode mode0
-    -- the `switch` of dtoa.c:2358-2394
+    -- the `switch` of dtoa.c:2362-2394
     let leftright : Bool := !(mode == 2 || mode == 3)
     let (ilim, ilim1, ndigits) : Int × Int × Int :=
       if mode == 2 || mode == 4 then

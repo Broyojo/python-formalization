@@ -261,7 +261,7 @@ theorem eFormatString_proven : EFormatString := by
       rw [Nat.add_comm, this]; simp
     simp [eBody, hN, List.replicate_succ]
   · have hz' : x.isZero = false := by simpa using hz
-    obtain ⟨out, E, M, h, hs, hd, hl1, hl, e1, e2, hM, hv, hv1, hv2⟩ := dtoaMode2Correct_proven x ((p : Int) + 1) hx hz'
+    obtain ⟨out, E, M, h, hs, hd, hl1, hl, e1, e2, hM, hv, hv1, hv2, -⟩ := dtoaMode2Correct_proven x ((p : Int) + 1) hx hz'
     rw [hmax] at hl hM hv
     rw [ffs_e x p out h hd hl1 (by omega), hs]
     -- `N` is the digits followed by zeros
