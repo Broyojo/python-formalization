@@ -68,25 +68,6 @@ def DtoaShortestRoundTrip : Prop :=
       ofRat (digitsValue out) = x.abs ∧
       ∀ (M : Nat) (e : Int), M < 10 ^ (out.digits.length - 1) → ofRat ((M : Rat) * (10 : Rat) ^ e) ≠ x.abs
 
-/-- Modes 4 and 5 of `_Py_dg_dtoa` (dtoa.c:2220-2225: "similar to 2 and 3, respectively, but
-with the tests of mode 0 to possibly return a shorter string that rounds to d"), which
-CPython never calls. For every finite nonzero `x`, mode 4 returns `sign(x)` and at most
-`max(1, ndigits)` ASCII digits that are either mode 2's correctly rounded value or a string
-that reads back as `|x|`; mode 5 likewise returns mode 3's rounding at `10 ** -ndigits` or a
-string that reads back as `|x|`. -/
-def DtoaMode45 : Prop :=
-  ∀ (x : F64) (nd : Int), x.isFinite = true → x.isZero = false → -(2 : Int) ^ 31 ≤ nd → nd < 2 ^ 31 →
-    (∃ out, _Py_dg_dtoa x 4 nd = some out ∧ out.sign = x.sign ∧ (∀ c ∈ out.digits, isDigit c = true) ∧
-      (out.digits.length : Int) ≤ max nd 1 ∧
-      ((∃ E M : Int, (10 : Rat) ^ E ≤ Rat.abs x.toRat ∧ Rat.abs x.toRat < (10 : Rat) ^ (E + 1) ∧
-          IsRoundHalfEven (Rat.abs x.toRat * (10 : Rat) ^ (max nd 1 - 1 - E)) M ∧
-          digitsValue out = (M : Rat) * (10 : Rat) ^ (E + 1 - max nd 1)) ∨
-        ofRat (digitsValue out) = x.abs)) ∧
-    (∃ out, _Py_dg_dtoa x 5 nd = some out ∧ out.sign = x.sign ∧ (∀ c ∈ out.digits, isDigit c = true) ∧
-      ((∃ M : Int, IsRoundHalfEven (Rat.abs x.toRat * (10 : Rat) ^ nd) M ∧
-          digitsValue out = (M : Rat) * (10 : Rat) ^ (-nd)) ∨
-        ofRat (digitsValue out) = x.abs))
-
 /-- `round(x)` is the nearest int, with ties to even. -/
 def FloatRoundHalfEven : Prop :=
   ∀ x : F64, x.isFinite = true → ∃ n : Int, float_round_int x = .ok n ∧

@@ -1016,7 +1016,7 @@ theorem dtoaMode2Correct_proven : DtoaMode2Correct := by
   rw [D2.dtoa_eqVq2]
   exact mode2_core true x nd hx hz0
 
-/-- Mode 6 (dtoa.c:2228-2229, a debugging mode: mode 2 without the floating-point quick path,
+/-- Mode 6 (dtoa.c:2226-2227, a debugging mode: mode 2 without the floating-point quick path,
 :2354-2357), which CPython never calls, returns what `DtoaMode2Correct` says mode 2 returns. -/
 def DtoaMode6Correct : Prop :=
   ∀ (x : F64) (nd : Int), x.isFinite = true → x.isZero = false →
