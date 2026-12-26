@@ -8,7 +8,7 @@ functions: ["iter_iternext"]
 summary: |
   `iter_iternext` raises OverflowError('iter index too large') when the index is PY_SSIZE_T_MAX, so
   that `it->it_index++` cannot overflow (Objects/iterobject.c:64-68). The check reads the index
-  before `PySequence_GetItem` and the increment reads it again after (:70-73). A `__getitem__` that
+  before `PySequence_GetItem` and the increment reads it again after (:70-72). A `__getitem__` that
   calls `it.__setstate__(sys.maxsize)` on the iterator it is called from and returns an object
   gets past the check: the index becomes -9223372036854775808, a value `iter_setstate` never lets
   in, and the next `next(it)` calls `__getitem__(-9223372036854775808)`.
@@ -46,7 +46,7 @@ promised_by: |
   The source itself: the check at Objects/iterobject.c:64-68 and the clamp of negative states in
   iter_setstate (:135-136).
 cause: |
-  Objects/iterobject.c:73: `it->it_index++` on the field as the call left it, after a check (:64) of
+  Objects/iterobject.c:72: `it->it_index++` on the field as the call left it, after a check (:64) of
   the value from before the call. CPython is compiled with wrapping signed arithmetic.
 possible_fix: |
   Store the index of before the call plus one, as main does now
