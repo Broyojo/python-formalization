@@ -12,7 +12,7 @@ import PyLean.TextLibs.BinasciiB85h
 import PyLean.TextLibs.BinasciiA85c
 import PyLean.TextLibs.BinasciiCrc
 import PyLean.TextLibs.CsvRoundTrip
-import PyLean.TextLibs.ReParseProps
+import PyLean.TextLibs.ReProps
 import PyLean.TextLibs.ReParserWrong
 import PyLean.TextLibs.ReMisc
 import PyLean.TextLibs.ReSreRuns
@@ -140,7 +140,7 @@ so only the proofs reach them, not the difftest.
 `TextLibs/BinasciiRest.lean`. `Modules/_csv.c` and
 `Lib/csv.py` are in `TextLibs/CsvModel.lean`, over fallible and re-entrant objects; `Sniffer.sniff` is in
 `TextLibs/CsvSniff.lean` and `Sniffer.has_header` in `TextLibs/CsvHasHeader.lean`.
-`Lib/re/_parser.py` is in `TextLibs/ReParse.lean`, without `\\N{...}` and non-ASCII group names.
+`Lib/re/_parser.py` is in `TextLibs/ReParserTok.lean`, `ReParserEsc.lean` and `ReParse.lean`.
 `Lib/urllib/parse.py` is in `TextLibs/UrlModel.lean`, with `unicodedata.normalize` and
 `ipaddress.ip_address` as parameters.
 `Lib/tomllib/_parser.py` and `Lib/tomllib/_re.py` are in `TextLibs/TomlModel.lean`, with
@@ -1562,7 +1562,8 @@ def structDeallocEntries : List Entry := [
     notes := "TextLibs/StructDealloc.lean unpackiterDealloc, bufferRelease (HeldBuf: NULL, C exporter, _buffer_wrapper), wrapperReleasebuf, callPython. releasebuffer_call_python stashes the exception already set and restores it (:11522, :11571), so __release_buffer__ runs with none set and cannot raise out of the void slot: its exception goes to sys.unraisablehook. Scope: Py_XDECREF(so), Py_CLEAR(bw->mv), Py_CLEAR(bw->obj), the drop of a C exporter and Py_DECREF(tp) are hooks (finalization scope limit); the witness instantiates the Struct drop with sDealloc for the last reference; what a C exporter's bf_releasebuffer does is a hook; when mv exports obj itself (a buffer subclass returning super().__buffer__), __release_buffer__ runs later from the memoryview's release, inside the dropMv hook (smoke-tested on 3.15.2 with a bytearray subclass: __release_buffer__, then __del__). Wrong functions that fail the witnesses: the buffer released before the Struct is dropped ([10, 11, 12, 13, 1, 68]); the exception of __release_buffer__ dropped silently, or reported with the bf_releasebuffer message; __release_buffer__ called without the slot or when mv exports obj; the object dropped before __release_buffer__ runs; the release run for a released wrapper. Smoke-tested on 3.15.2 (same on main and 3.14): del it for Struct('h').iter_unpack(B(b'abcd')) with the Struct otherwise unreferenced runs the Struct's weakref callback, then B.__release_buffer__(mv) with mv.tobytes() == b'abcd', then B.__del__; a raising __release_buffer__ is reported as 'Exception ignored in __release_buffer__ of B'; in the length-mismatch path of iter_unpack it runs inside the dealloc and struct.error still propagates; an exhausted iterator released at exhaustion and del runs nothing. Difftest struct.dealloc kind it (bytes, a bytes subclass with __del__, __buffer__ classes with a logging or raising __release_buffer__ or none, a raising __buffer__; live, advanced, exhausted, length mismatch; the Struct kept or not, with weak references): seeds 361, 362 x 17000 (struct only) at 100%, dealloc 1553/1553 and 1480/1480." }
 ]
 
-/-- `Lib/re/_parser.py`: the entries of `ReParserTokProps`, `ReWidthProps`, `ReParserEscProps`. -/
+/-- `Lib/re/_parser.py`: the entries of `ReParserTokProps`, `ReWidthProps`, `ReParserEscProps`, `ReParseLaws`,
+`ReTemplateProps`. -/
 def reParserEntries : List Entry := [
   { id := "textlibs-re-parser-state-init", pyFile := "Lib/re/_parser.py", pyFns := ["State.__init__"]
     statement := "A new State has flags 0, one open group (group 0), no names, no lookbehind and no conditional group numbers; from it the first group opened is 1 whatever its name, no group can be referred to, group 0 included, and the lookbehind check passes every number."
