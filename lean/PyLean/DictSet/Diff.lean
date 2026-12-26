@@ -18,6 +18,7 @@ import PyLean.DictSet.LookupIndex315
 import PyLean.DictSet.Api315
 import PyLean.DictSet.ViewNew315
 import PyLean.DictSet.SetSlots315
+import PyLean.DictSet.OdObjDiff
 
 /-! Differential-testing handler for `dictset` cases (`"mod": "dictset"`).
 
@@ -1843,6 +1844,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     return okJ (Json.arr (← runOps st))
   | _ => throw s!"unknown fn {fn}"
 
-def handler : Handler := fun fn j => some (if fn == "watchers" then watchRun j else run fn j)
+def handler : Handler := fun fn j => some (if fn == "watchers" then watchRun j
+  else if fn.startsWith "odany." then OdObj.runOd fn j else run fn j)
 
 end PyLean.DictSet
