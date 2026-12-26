@@ -94,7 +94,8 @@ def DCase.world (c : DCase) : DWorld Log DV Nat where
   line := .obj
   ops := {
     hash i := if (c.obj i).hashable then .ok 0 else
-      .error (.typeError s!"cannot use '{(c.obj i).ty}' as a dict key (unhashable type: '{(c.obj i).ty}')")
+      .error (.typeError s!"unhashable type: '{(c.obj i).ty}'")
+    ty i := (c.obj i).ty
     eq i j := match (c.obj i).s, (c.obj j).s with
       | some x, some y => .ok (x == y)
       | _, _ => .ok (i == j)

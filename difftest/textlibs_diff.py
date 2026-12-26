@@ -7,6 +7,7 @@ Each area adds a generator and a runner to AREAS. The case's "fn" starts with th
 area's name. Bytes and str travel as lists of ints; see the area's docstring.
 """
 
+import collections
 import os
 import struct
 import sys
@@ -6485,11 +6486,32 @@ class DifflibArea:
                 ops.append({"op": r.choice(["seq1", "seq2"]), "x": seq(), "same": r.random() < 0.3})
         return ops
 
+    class Seq:
+        """What the matcher uses of a sequence, and nothing else."""
+
+        def __init__(self, l):
+            self.l = list(l)
+
+        def __len__(self):
+            return len(self.l)
+
+        def __iter__(self):
+            return iter(self.l)
+
+        def __getitem__(self, i):
+            if i >= len(self.l):
+                raise IndexError("no such place")
+            return self.l[i]
+
+    SEQS = {"list index out of range": list, "tuple index out of range": tuple, "deque index out of range": collections.deque,
+            "no such place": Seq}
+
     @classmethod
     def gen_obj(cls, r):
-        """Objects of a class of ours: equal objects that are not identical, hash collisions, a __hash__ or
-        __eq__ that raises, and the same object in several places."""
-        kinds = r.choice(["lawful", "lawful", "collide", "hashraise", "eqraise", "unlawful"])
+        """Objects of a class of ours: equal objects that are not identical, hash collisions, a __hash__ (with ValueError,
+        TypeError or a subclass of it) or __eq__ that raises, and the same object in several places; lists, sets and
+        frozensets among them; sequences of several types."""
+        kinds = r.choice(["lawful", "lawful", "collide", "hashraise", "hashraise", "eqraise", "unlawful", "nan"])
         n = r.randint(1, 8)
         elems = []
         for i in range(n):
@@ -6509,7 +6531,12 @@ class DifflibArea:
                 e["h"] = e["v"] % 2 + 1
         if kinds == "hashraise":
             for _ in range(r.randint(1, 2)):
-                elems[r.randrange(n)]["h"] = None
+                elems[r.randrange(n)].update(h=None, k=r.choice(["V", "T", "T", "S", "list", "set"]))
+            if r.random() < 0.5:
+                elems[r.randrange(n)].update(h=None, k="fs")
+        if kinds == "nan":  # equal to nothing, not to itself either
+            for _ in range(r.randint(1, 3)):
+                elems[r.randrange(n)]["nan"] = True
         if kinds == "eqraise":
             for _ in range(r.randint(1, 3)):
                 e = elems[r.randrange(n)]
@@ -6525,14 +6552,21 @@ class DifflibArea:
             b = list(a)
         if r.random() < 0.05:
             b = [r.randrange(n) for _ in range(r.choice([199, 200, 201, 300]))]
+        if kinds == "hashraise" and r.random() < 0.7:  # so that the failure comes in a later call, on a used matcher
+            b = [i for i in b if elems[i]["h"] is not None or elems[i]["k"] == "fs"]
         ops = cls.gen_ops(r, a, b, seq)
+        if kinds == "hashraise":
+            x = seq()
+            ops[r.randint(0, len(ops)):0] = [{"op": "seqs", "x": [r.choice([i, r.randrange(n)]) for i in x], "y": x, "same": False, "same2": False},
+                                            {"op": "find", "alo": "-", "ahi": r.choice(["-", 1, 2]), "blo": "-", "bhi": "-"}]
         for _ in range(r.randint(0, 5)):
-            hi = lambda l: r.choice(["-", None, r.randint(0, len(l))])
+            hi = lambda l: r.choice(["-", None, r.randint(0, len(l)), len(l) + 1])
             ops.insert(r.randint(0, len(ops)), r.choice([
                 {"op": "find", "alo": r.choice(["-", 0, 1]), "ahi": hi(a), "blo": r.choice(["-", 0, 1]), "bhi": hi(b)},
                 {"op": "float", "f": r.choice(["ratio", "quick_ratio", "real_quick_ratio"])},
                 {"op": "next", "n": r.choice(["-", 0, 1, 2]), "k": r.randint(0, 4)}, {"op": "caches"}]))
         return {"mod": "textlibs", "fn": "difflib.obj", "elems": elems, "a": a, "b": b, "auto": r.random() < 0.6,
+                "ends": [r.choice(list(cls.SEQS)), r.choice(list(cls.SEQS))],
                 "hasjunk": r.random() < 0.3, "junk": [r.randrange(5) for _ in range(r.randint(0, 2))],
                 "boom": [r.randrange(n)] if r.random() < 0.2 else [], "ops": ops}
 
@@ -6885,14 +6919,14 @@ class DifflibArea:
     def run_matcher(cls, c):
         import difflib
         els = cls.elements(c["elems"])
-        pool = [""] + [[els[i] for i in l] for l in c["pool"][1:]]
+        pool = [""] + [(list, tuple, cls.Seq)[k % 3](els[i] for i in l) for k, l in enumerate(c["pool"][1:])]
         log, d = [], c["init"]
 
         def junk(x):
-            log.append(x.i)
+            log.append(cls.ix(x))
             if len(log) - 1 == c["boom"]:
                 raise ValueError("boom")
-            return x.v in c["junk"]
+            return cls.val(x) in c["junk"]
 
         s = difflib.SequenceMatcher.__new__(difflib.SequenceMatcher)
         seq = lambda i: None if i is None else pool[i]
@@ -6911,8 +6945,8 @@ class DifflibArea:
         def dump():
             v = vars(s)
             get = lambda k, f: "unset" if k not in v else None if v[k] is None else f(v[k])
-            items = lambda m: [[k.i, n if isinstance(n, int) else list(n)] for k, n in m.items()]
-            keys = lambda m: sorted(k.i for k in m)
+            items = lambda m: [[cls.ix(k), n if isinstance(n, int) else list(n)] for k, n in m.items()]
+            keys = lambda m: sorted(map(cls.ix, m))
             rows = lambda m: [list(t) for t in m]
             return [where(s.a), where(s.b), get("b2j", items), get("bjunk", keys), get("bpopular", keys),
                     get("matching_blocks", rows), get("opcodes", rows), get("fullbcount", items), s.autojunk, list(log)]
@@ -6978,23 +7012,7 @@ class DifflibArea:
     def run_close(cls, c):
         import difflib
 
-        class El:
-            __slots__ = ("i", "v", "h", "bad")
-
-            def __init__(self, i, d):
-                self.i, self.v, self.h, self.bad = i, d["v"], d["h"], d["bad"]
-
-            def __hash__(self):
-                if self.h is None:
-                    raise ValueError(f"hash {self.i}")
-                return self.h
-
-            def __eq__(self, o):
-                if o.i in self.bad:
-                    raise ValueError(f"eq {self.i} {o.i}")
-                return self.v == o.v
-
-        els = [El(i, d) for i, d in enumerate(c["elems"])]
+        els = cls.elements(c["elems"])
 
         class P(list):
             def __init__(self, i, d):
@@ -7029,24 +7047,49 @@ class DifflibArea:
         return common.py_result(body)
 
     @staticmethod
-    def elements(specs):
+    def ix(x):
+        """The number of an element. A list, set or frozenset is looked up by its identity."""
+        return x.i if hasattr(x, "i") else DifflibArea.PLAIN[id(x)][0]
+
+    PLAIN = {}
+
+    @classmethod
+    def elements(cls, specs):
+        cls.PLAIN = plain = {}
+        ix = cls.ix
+
+        class Sub(TypeError):
+            pass
+
         class El:
-            __slots__ = ("i", "v", "h", "bad")
+            __slots__ = ("i", "v", "h", "bad", "k", "nan")
 
             def __init__(self, i, d):
-                self.i, self.v, self.h, self.bad = i, d["v"], d["h"], d["bad"]
+                self.i, self.v, self.h, self.bad, self.k, self.nan = i, d["v"], d["h"], d["bad"], d.get("k"), d.get("nan", False)
 
             def __hash__(self):
                 if self.h is None:
-                    raise ValueError(f"hash {self.i}")
+                    raise {"T": TypeError, "S": Sub}.get(self.k, ValueError)(f"hash {self.i}")
                 return self.h
 
             def __eq__(self, o):
-                if o.i in self.bad:
-                    raise ValueError(f"eq {self.i} {o.i}")
-                return self.v == o.v
+                if ix(o) in self.bad:
+                    raise ValueError(f"eq {self.i} {ix(o)}")
+                return self.v == cls.val(o) and not self.nan
+        El.__module__, El.__qualname__ = "mod", "Out.El"
 
-        return [El(i, d) for i, d in enumerate(specs)]
+        def make(i, d):
+            t = {"list": list, "set": set, "fs": frozenset}.get(d.get("k"))
+            if t is None:
+                return El(i, d)
+            x = t([d["v"]])
+            plain[id(x)] = (i, d["v"], x)
+            return x
+        return [make(i, d) for i, d in enumerate(specs)]
+
+    @classmethod
+    def val(cls, x):
+        return x.v if hasattr(x, "i") else cls.PLAIN[id(x)][1]
 
     @classmethod
     def run_obj(cls, c):
@@ -7054,15 +7097,15 @@ class DifflibArea:
         els = cls.elements(c["elems"])
 
         def junk(x):
-            if x.i in c["boom"]:
+            if cls.ix(x) in c["boom"]:
                 raise ValueError("boom")
-            return x.v in c["junk"]
+            return cls.val(x) in c["junk"]
 
-        def conv(l):
-            return [els[i] for i in l]
+        def conv(l, side):
+            return cls.SEQS[c["ends"][side]](els[i] for i in l)
 
         def body():
-            s = difflib.SequenceMatcher(junk if c["hasjunk"] else None, conv(c["a"]), conv(c["b"]), c["auto"])
+            s = difflib.SequenceMatcher(junk if c["hasjunk"] else None, conv(c["a"], 0), conv(c["b"], 1), c["auto"])
             out = []
             for o in c["ops"]:
                 try:
@@ -7107,13 +7150,13 @@ class DifflibArea:
             return out
         if k == "caches":
             rows = lambda m: None if m is None else [list(t) for t in m]
-            return [rows(s.matching_blocks), rows(s.opcodes), None if s.fullbcount is None else [[x.i, n] for x, n in s.fullbcount.items()]]
+            return [rows(s.matching_blocks), rows(s.opcodes), None if s.fullbcount is None else [[cls.ix(x), n] for x, n in s.fullbcount.items()]]
         if k == "seqs":
-            s.set_seqs(s.a if o["same"] else conv(o["x"]), s.b if o["same2"] else conv(o["y"]))
+            s.set_seqs(s.a if o["same"] else conv(o["x"], 0), s.b if o["same2"] else conv(o["y"], 1))
             return None
         f = s.set_seq1 if k == "seq1" else s.set_seq2
         cur = s.a if k == "seq1" else s.b
-        f(cur if o["same"] else conv(o["x"]))
+        f(cur if o["same"] else conv(o["x"], int(k == "seq2")))
         return None
 
     LINES = ["a\n", "b\n", "abc\n", "abd\n", "  x\n", "\n", "#\n", " # \n", "hello world\n", "hello wurld\n", "abcdefghij\n",
@@ -7905,7 +7948,7 @@ class DifflibArea:
             out = []
             for o in c["ops"]:
                 try:
-                    out.append(cls.op(s, o, list))
+                    out.append(cls.op(s, o, lambda l, side: list(l)))
                 except Exception as e:
                     out.append(["exc", {"exc": type(e).__name__, "msg": str(e)}])
             return out

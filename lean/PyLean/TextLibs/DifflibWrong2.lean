@@ -1,5 +1,5 @@
 import PyLean.TextLibs.DifflibWrong
-import PyLean.TextLibs.DifflibRatio
+import PyLean.TextLibs.DifflibQuickAny
 
 /-!
 Wrong functions that the statements about the matches, the opcodes and the ratios of Lib/difflib.py reject.
@@ -30,6 +30,19 @@ def both {α : Type} (o : Ops α) (s : SMO α) (junk : Bool) (alo ahi blo bhi : 
   | .error e => .error e
   | .ok b => extendRightO o s junk ahi bhi (ahi + bhi + 1) b
 
+def m9 : SMO Nat := mat [9] [1] [(1, 1, [0])] []
+
+/-- 7 is a `set` object: it has no hash, and is looked up in a `set` with that of its `frozenset`, which is 8 and equals it. -/
+def setOps : Ops Nat where
+  hash n := if n = 7 then .error (.typeError "unhashable type: 'set'") else .ok n
+  eq x y := .ok (x == y || (7 ≤ x && 7 ≤ y))
+  same x y := x == y
+  ty n := if n = 7 then "set" else "int"
+  frozen n := if n = 7 then some 8 else none
+
+/-- `a = [1, frozenset()]` and `b = [1, set()]`, as `set_seq2(b)` leaves the matcher when it raises at the `set`. -/
+def mset : SMO Nat := mat [1, 8] [1, 7] [(1, 1, [0])] []
+
 /-- 1 is plain, 2 is junk, 5 is popular. -/
 def m521 : SMO Nat := mat [5, 2, 1] [5, 2, 1] [(1, 1, [2])] [(2, 2)]
 def m51 : SMO Nat := mat [5, 1] [5, 1] [(1, 1, [1])] []
@@ -43,20 +56,31 @@ theorem wrongFind :
       | .ok b => both o s false alo ahi blo bhi b) id) ∧
     ¬FindIs (findW (fun o s alo ahi blo bhi b => match both o s false alo ahi blo bhi b with
       | .error e => .error e
-      | .ok b => both o s true alo ahi blo bhi b) fun _ => 0) := by
+      | .ok b => both o s true alo ahi blo bhi b) fun _ => 0) ∧
+    -- a `TypeError` of `__hash__` as it is; every exception worded anew; no `set` looked up as a `frozenset`; the text of a list
+    -- for the end of any sequence
+    ¬FindIs (fun o s alo ahi blo bhi => plainE (findM (tagTE o) s alo ahi blo bhi)) ∧
+    ¬FindIs (fun o s alo ahi blo bhi => findM (allTE o) s alo ahi blo bhi) ∧
+    ¬FindIs (fun o s alo ahi blo bhi => findM { o with frozen := fun _ => none } s alo ahi blo bhi) ∧
+    ¬FindIs (fun o s alo ahi blo bhi => findM o { s with enda := .indexError "list index out of range" } alo ahi blo bhi) := by
   have i1 : Incr m521 := by unfold Incr; decide
   have i2 : Incr m51 := by unfold Incr; decide
-  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  have i3 : Incr m9 := by unfold Incr; decide
+  have i4 : Incr mset := by unfold Incr; decide
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
   · differ (fun r => r.toOption), find_unique h nat m51 i2 none none none none
   · differ (fun r => r.toOption), find_unique h nat m521 i1 none none none none
   · differ (fun r => r.toOption), find_unique h nat m521 i1 none none none none
   · differ (fun r => r.toOption), find_unique h nat m521 i1 none none none none
+  · differ id, find_unique h nat m9 i3 none none none none
+  · differ id, find_unique h { nat with hash := fun _ => .error (.valueError "v") } m9 i3 none none none none
+  · differ (fun r => r.toOption), find_unique h setOps mset i4 none none none none
+  · differ id, find_unique h nat { m9 with a := [], enda := .indexError "tuple index out of range" } i3 none none (some (some 1)) none
 
 /-! ### `get_matching_blocks` -/
 
 /-- Two matches, `1` and `3`. -/
 def m123 : SMO Nat := mat [1, 2, 3] [1, 4, 3] [(1, 1, [0]), (4, 4, [1]), (3, 3, [2])] []
-def m9 : SMO Nat := mat [9] [1] [(1, 1, [0])] []
 
 theorem wrongBlocks :
     -- only the last triple; only the first longest match; the cache not used; nothing cached; an exception that leaves a cache
@@ -184,8 +208,27 @@ theorem wrongQuick :
   · differ (fun r => r.2.toOption.map (·.bits)), quick_unique h nat m11 _ (.inr ⟨rfl, rfl⟩) L
   · differ (fun r => r.2.toOption.map (·.bits)), quick_unique h nat { m11 with fullb := some (counts nat [4]) } [4] (.inl rfl)
       (nat_lawful _ (by decide))
-  · have := ((h Nat nat (mat [1] [2, 9] [] [])).2 [2] 9 [] (.typeError "unhashable") rfl rfl (nat_lawful _ (by decide)) (.inl rfl)).1
+  · have := ((h Nat nat (mat [1] [2, 9] [] [])).2 [2] 9 [] (.typeError "cannot use 'N' as a dict key (unhashable)") rfl rfl (nat_lawful _ (by decide)) (.inl rfl)).1
     differ (fun r => r.1.fullb), this
+
+/-- `float('nan')`, two objects `0` and `1`: `==` never holds. -/
+def nan : Ops Nat := { nat with hash := fun x => .ok x, eq := fun _ _ => .ok false }
+
+theorem wrongQuickAny :
+    -- `==` alone, without `is`; `matches` for `numb >= 0`; an element of `a` that uses nothing up; the counts of `b` not kept; a
+    -- `TypeError` of `__hash__` as it is
+    ¬QuickAnyIs (fun o s => quickM { o with same := fun _ _ => false } s) ∧
+    ¬QuickAnyIs (fun o s => ((quickM o s).1, calcRatioPy (s.a.length : Nat) (s.a.length + s.b.length : Nat))) ∧
+    ¬QuickAnyIs (fun o s => ((quickM o s).1, calcRatioPy ((s.a.filter fun x => s.b.any fun y => o.same y x || isT (o.eq y x)).length : Nat)
+      (s.a.length + s.b.length : Nat))) ∧
+    ¬QuickAnyIs (fun o s => (s, (quickM o s).2)) ∧
+    ¬QuickAnyIs (fun o s => ((quickM (tagTE o) s).1, plainE (quickM (tagTE o) s).2)) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · differ (fun r => r.2.toOption.map (·.bits)), quickAny_unique h nan (mat [0, 1] [0] [] [])
+  · differ (fun r => r.2.toOption.map (·.bits)), quickAny_unique h nan (mat [0, 1] [0] [] [])
+  · differ (fun r => r.2.toOption.map (·.bits)), quickAny_unique h nan (mat [0, 0] [0] [] [])
+  · differ (fun r => r.1.fullb), quickAny_unique h nan (mat [0, 1] [0] [] [])
+  · differ (fun r => match r.2 with | .error e => some e | .ok _ => none), quickAny_unique h nat m9
 
 /-- `f` is `real_quick_ratio`: `2 * min(la, lb) / (la + lb)` rounded once, `1.0` for two empty sequences, and the matcher as it
 was. Two sequences of `2**53` elements together do not fit in memory. -/

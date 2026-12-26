@@ -16,6 +16,23 @@ def nat : Ops Nat where
   hash n := if n = 9 then .error (.typeError "unhashable") else .ok n
   eq x y := .ok (x == y)
   same x y := x == y
+  ty _ := "N"
+
+/-- `__hash__` with its `TypeError` marked, so that no `dict` or `set` words it anew, and the outcome with the mark taken off. -/
+def tagTE {α : Type} (o : Ops α) : Ops α :=
+  { o with hash := fun x => match o.hash x with
+      | .error (.typeError m) => .error (.named "mark" m)
+      | r => r }
+def plainE {β : Type} : Py β → Py β
+  | .error (.named "mark" m) => .error (.typeError m)
+  | r => r
+
+/-- `__hash__` with every `ValueError` and every other named exception as a `TypeError`, which is worded anew. -/
+def allTE {α : Type} (o : Ops α) : Ops α :=
+  { o with hash := fun x => match o.hash x with
+      | .error (.valueError m) => .error (.typeError m)
+      | .error (.named _ m) => .error (.typeError m)
+      | r => r }
 
 /-- A matcher with filled caches. -/
 def full : MObj Unit Nat :=
@@ -132,13 +149,18 @@ theorem wrongChain :
     ¬ChainIs (fun o => chainW (fun a n k => a && decide (n ≥ 200) && decide (k > n / 100)) false o) ∧
     ¬ChainIs (fun o => chainW (fun a n k => a && decide (n ≥ 201) && decide (k > n / 100 + 1)) false o) ∧
     ¬ChainIs (fun o => chainW (fun a n k => a && decide (n ≥ 200) && decide (k > n / 100 + 1)) true o) ∧
-    ¬ChainIs (fun o s => chainM o ({ s.1 with isjunk := none }, s.2)) := by
-  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+    ¬ChainIs (fun o s => chainM o ({ s.1 with isjunk := none }, s.2)) ∧
+    -- a `TypeError` of `__hash__` as it is; every exception worded anew, that of a subclass too
+    ¬ChainIs (fun o s => (plainE (chainM (tagTE o) s).1, (chainM (tagTE o) s).2)) ∧
+    ¬ChainIs (fun o => chainM (allTE o)) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
   · differ (fun r => r.2.1.bpopular), chain_unique h nat (st b200 none)
   · differ (fun r => r.2.1.bpopular), chain_unique h nat (st b200 none)
   · differ (fun r => r.2.1.bpopular), chain_unique h nat (st b200 none)
   · differ (fun r => r.2.1.bpopular), chain_unique h nat (st b200 none)
   · differ (fun r => r.2.1.b2j), chain_unique h nat (st [1, 2] (some one))
   · differ (fun r => r.2.1.b2j), chain_unique h nat (st [1, 2] (some one))
+  · differ (fun r => r.1), chain_unique h nat (st [9] none)
+  · differ (fun r => r.1), chain_unique h { nat with hash := fun _ => .error (.named "Sub" "v") } (st [9] none)
 
 end PyLean.TextLibs.Difflib.Wrong

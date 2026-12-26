@@ -67,23 +67,45 @@ def step (s : SM) (c : Json) : Except String (SM × Json) := do
     | (s, .error e) => return (s, excJ e)
   | _ => throw s!"unknown op {op}"
 
-/-- An element of `difflib.obj`: its value, its `__hash__`, which raises if `none`, and the elements its
-`__eq__` raises on. An element is its index in the table, so `is` is equality of indices. -/
+/-- An element of `difflib.obj`: its value, its `__hash__`, which raises if `none`, the elements its `__eq__` raises on, and
+its kind: an object of our class whose `__hash__` raises `ValueError`, `TypeError` (`"T"`) or a subclass of it (`"S"`), or a
+`list`, `set` or `frozenset` (`"fs"`) of the value. An object of our class with `nan` equals nothing. An element is its index
+in the table, so `is` is equality of indices. -/
 structure El where
   v : Nat
   h : Option Nat
   bad : List Nat
+  k : String := "V"
+  nan : Bool := false
+
+def El.plain (x : El) : Bool := x.k == "list" || x.k == "set" || x.k == "fs"
 
 def elOps (t : Array El) : Ops Nat where
   hash i :=
-    match (t.getD i ⟨0, none, []⟩).h with
-    | some h => .ok h
-    | none => .error (.valueError s!"hash {i}")
+    let x := t.getD i {v := 0, h := none, bad := []}
+    match x.h, x.k with
+    | some h, _ => .ok h
+    | none, "fs" => .ok (1000000 + x.v)
+    | none, "list" => .error (.typeError "unhashable type: 'list'")
+    | none, "set" => .error (.typeError "unhashable type: 'set'")
+    | none, "T" => .error (.typeError s!"hash {i}")
+    | none, "S" => .error (.named "Sub" s!"hash {i}")
+    | none, _ => .error (.valueError s!"hash {i}")
   eq i j :=
-    let x := t.getD i ⟨0, none, []⟩
-    if x.bad.contains j then .error (.valueError s!"eq {i} {j}")
-    else .ok (x.v == (t.getD j ⟨0, none, []⟩).v)
+    let x := t.getD i {v := 0, h := none, bad := []}
+    let y := t.getD j {v := 0, h := none, bad := []}
+    if x.plain && y.plain then .ok (x.v == y.v && (x.k == "list") == (y.k == "list"))
+    else
+      let (i, j, x) := if x.plain then (j, i, y) else (i, j, x)  -- `__eq__` of our class, reflected
+      if x.bad.contains j then .error (.valueError s!"eq {i} {j}")
+      else .ok (x.v == (t.getD j {v := 0, h := none, bad := []}).v && !x.nan)
   same i j := i == j
+  ty i :=
+    let x := t.getD i {v := 0, h := none, bad := []}
+    if x.k == "fs" then "frozenset" else if x.plain then x.k else "mod.Out.El"
+  frozen i :=
+    let x := t.getD i {v := 0, h := none, bad := []}
+    if x.k == "set" then some (1000000 + x.v) else none
 
 /-- An argument that may be left out (`"-"`) or `None`. -/
 def argOf (c : Json) (k : String) : Except String (Option (Option Nat)) := do
@@ -165,7 +187,13 @@ def elOf (j : Json) : Except String El := do
     | .ok Json.null => pure none
     | .ok x => pure (some (← x.getNat?))
     | .error _ => pure none
-  return ⟨v, h, ← nats (← field j "bad")⟩
+  let k := match j.getObjVal? "k" with
+    | .ok (.str k) => k
+    | _ => "V"
+  let nan := match j.getObjVal? "nan" with
+    | .ok (.bool b) => b
+    | _ => false
+  return { v, h, bad := ← nats (← field j "bad"), k, nan }
 
 /-- The objects `difflib.text` puts among its lines. -/
 def otherLine : Nat → LineO
@@ -563,7 +591,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "difflib.gen" => GenDiff.runGen j
   | "difflib.matcher" =>
     let t ← ((← (← field j "elems").getArr?).mapM elOf)
-    runMatcher (elOps t) (fun x => (t.getD x ⟨0, none, []⟩).v) tJ opJ j
+    runMatcher (elOps t) (fun x => (t.getD x {v := 0, h := none, bad := []}).v) tJ opJ j
   | "difflib.text" => runText j
   | "difflib.html" => djrunHtml j
   | "difflib.mdiff" => djrunMdiff j
@@ -574,12 +602,13 @@ def run (fn : String) (j : Json) : Except String Json := do
     let junk ← nats (← field j "junk")
     let boom ← nats (← field j "boom")
     let f : Nat → Py Bool := fun x =>
-      if boom.contains x then .error (.valueError "boom") else .ok (junk.contains (t.getD x ⟨0, none, []⟩).v)
+      if boom.contains x then .error (.valueError "boom") else .ok (junk.contains (t.getD x {v := 0, h := none, bad := []}).v)
     let isjunk := if ← getBool j "hasjunk" then some f else none
     match makeO o isjunk (← nats (← field j "a")) (← nats (← field j "b")) (← getBool j "auto") with
     | .error e => return encPy (fun (x : Json) => x) (.error e)
     | .ok s =>
-      let mut s := s
+      let ends ← (← (← field j "ends").getArr?).mapM Json.getStr?
+      let mut s := { s with enda := .indexError (ends.getD 0 ""), endb := .indexError (ends.getD 1 "") }
       let mut out : Array Json := #[]
       for c in (← (← field j "ops").getArr?) do
         let (s', r) ← stepO o s c

@@ -3163,7 +3163,7 @@ def entries : List Entry := [
     source := "the implementation disagreeing with itself", status := .proven
     prop := ``SetSeqsFreshO, thm := some ``setSeqsFreshO_proven },
   { id := "textlibs-difflib-chain-hash-fail", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.__chain_b", "SequenceMatcher.set_seq2"]
-    statement := "When __hash__ of an element of b raises after lawful elements, the exception comes out, and b is set, the caches cleared, bjunk and bpopular the old ones, and b2j has exactly the indices before it."
+    statement := "When __hash__ of an element of b raises after lawful elements, the exception comes out, an exact TypeError as \"cannot use 'T' as a dict key (...)\", and b is set, the caches cleared, bjunk and bpopular the old ones, and b2j has exactly the indices before it."
     source := "Lib/difflib.py:278-283: b2j is assigned before its loop", status := .proven
     prop := ``ChainHashFail, thm := some ``chainHashFail_proven },
   { id := "textlibs-difflib-longest-eq-fail", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.find_longest_match"]
@@ -3171,7 +3171,7 @@ def entries : List Entry := [
     source := "invariant: failures pass through", status := .proven
     prop := ``LongestEqFail, thm := some ``longestEqFail_proven },
   { id := "textlibs-difflib-longest-hash-fail", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.find_longest_match"]
-    statement := "The first element of the box in a whose __hash__ raises decides the exception of find_longest_match, whatever follows it."
+    statement := "The first element of the box in a whose __hash__ raises decides the exception of find_longest_match, whatever follows it, an exact TypeError as \"cannot use 'T' as a dict key (...)\"."
     source := "invariant: failures pass through, in order", status := .proven
     prop := ``LongestHashFail, thm := some ``longestHashFail_proven },
   { id := "textlibs-difflib-get-opcodes-empty-cache", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.get_opcodes"]

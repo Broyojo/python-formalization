@@ -27,10 +27,10 @@ def findM (o : Ops α) (s : SMO α) (alo : Option Nat) (ahi : Option (Option Nat
 
 /-- `b2j.get(a[i], nothing)`. -/
 def rowO (o : Ops α) (s : SMO α) (i : Nat) : Py (List Nat) :=
-  match atO s.a i with
+  match atO s.a s.enda i with
   | .error e => .error e
   | .ok x =>
-    match o.hash x with
+    match o.dictHash x with
     | .error e => .error e
     | .ok h =>
       match dget o x h s.b2j with
@@ -504,8 +504,8 @@ theorem row_val (i : Nat) (x : α) (hx : a[i]? = some x) :
   have hb : ∀ y ∈ b, y ∈ a ++ b := fun y hy => mem_right hy
   have hd : ∀ z ∈ distinct o b, z ∈ a ++ b := fun z hz => hb z (mem_distinct o b z hz)
   obtain ⟨d1, d2⟩ := distinct_ok L b.length b rfl hb
-  have ha : atO s.a i = .ok x := by rw [S.1]; simp only [atO, hx]
-  simp only [rowO, ha, hash_of L hX]
+  have ha : atO s.a s.enda i = .ok x := by rw [S.1]; simp only [atO, hx]
+  simp only [rowO, ha, Ops.dictHash_ok (hash_of L hX)]
   rw [S.2.2.1, dget_tab L (places o b) x hX _ fun z hz => hd z (List.mem_filter.mp hz).1]
   cases hf : ((distinct o b).filter fun x => !g x && !Popular o auto b x).find? fun z => isT (o.eq z x) with
   | some z =>
@@ -571,12 +571,12 @@ theorem test_val (junk : Bool) (i j : Nat) (hi : i < a.length) (hj : j < b.lengt
     ∃ c, extTestO o s junk i j = .ok c ∧ (c = true ↔ SameAt o a b (fun y => Junk o b g y = junk) i j) := by
   have hY : b[j] ∈ a ++ b := mem_right (List.getElem_mem hj)
   have hX : a[i] ∈ a ++ b := mem_left (List.getElem_mem hi)
-  have e1 : atO s.b j = .ok b[j] := by rw [S.2.1]; simp only [atO, List.getElem?_eq_getElem hj]
-  have e2 : atO s.a i = .ok a[i] := by rw [S.1]; simp only [atO, List.getElem?_eq_getElem hi]
+  have e1 : atO s.b s.endb j = .ok b[j] := by rw [S.2.1]; simp only [atO, List.getElem?_eq_getElem hj]
+  have e2 : atO s.a s.enda i = .ok a[i] := by rw [S.1]; simp only [atO, List.getElem?_eq_getElem hi]
   have e3 := junk_test L S b[j] hY
   obtain ⟨c, hc⟩ := L.eq_ok a[i] hX b[j] hY
   refine ⟨(Junk o b g b[j] == junk) && c, ?_, ?_⟩
-  · simp only [extTestO, e1, hash_of L hY, e3, e2, hc]
+  · simp only [extTestO, e1, Ops.setHash_ok (hash_of L hY), e3, e2, hc]
     cases Junk o b g b[j] <;> cases junk <;> simp
   · simp only [Bool.and_eq_true, beq_iff_eq, SameAt, List.getElem?_eq_getElem hi, List.getElem?_eq_getElem hj, Option.some.injEq]
     constructor

@@ -1,21 +1,21 @@
 file	line	endline	name	signature	status	entry	note
 Lib/difflib.py	40	43	_calculate_ratio	_calculate_ratio(matches, length)	modelled	textlibs-difflib-calculate-ratio	
-Lib/difflib.py	121	183	SequenceMatcher.__init__	__init__(self, isjunk=None, a='', b='', autojunk=True)	modelled	textlibs-difflib-init-body	
-Lib/difflib.py	185	195	SequenceMatcher.set_seqs	set_seqs(self, a, b)	modelled	textlibs-difflib-set-seqs-body	
+Lib/difflib.py	121	183	SequenceMatcher.__init__	__init__(self, isjunk=None, a='', b='', autojunk=True)	todo		awaiting re-review: textlibs-difflib-init-body
+Lib/difflib.py	185	195	SequenceMatcher.set_seqs	set_seqs(self, a, b)	todo		awaiting re-review: textlibs-difflib-set-seqs-body
 Lib/difflib.py	197	221	SequenceMatcher.set_seq1	set_seq1(self, a)	modelled	textlibs-difflib-set-seq1-body	
-Lib/difflib.py	223	249	SequenceMatcher.set_seq2	set_seq2(self, b)	modelled	textlibs-difflib-set-seq2-body	
-Lib/difflib.py	267	304	SequenceMatcher.__chain_b	__chain_b(self)	todo		withdrawn: The body, table, junk and popular laws are right and unique; what is left: (1) __hash__ raising a TypeError, the usual failure (a list as an element): Ops.hash is __hash__ in the entry's limits and in DifflibObj.lean, and its exception comes out unchanged, but b2j.setdefault (:282) goes through dict_unhashable_type (Objects/dictobject.c:2442-2460), so 3.15.2 raises "cannot use 'list' as a dict key (unhashable type: 'list')" where chain-b-body and chain-b-table give "unhashable type: 'list'"; the difftests difflib.obj and difflib.matcher raise ValueError only. Put the rewording in the mirror (an exact TypeError only) or state that Ops.hash is what the dict reports, and script a TypeError. (2) The setup limit admits only list or str; the docs allow any sequence, and the body needs only iteration and len(): say so. (3) Citation of chain-b-law: the comments are :145-178, not :144-172.
-Lib/difflib.py	306	420	SequenceMatcher.find_longest_match	find_longest_match(self, alo=0, ahi=None, blo=0, bhi=None)	todo		withdrawn: The scan, the four extensions and the docstring law are right and unique; what is left: (1) __hash__ raising a TypeError, the usual failure (a list as an element): Ops.hash is __hash__ in the entry's limits and in DifflibObj.lean, and its exception comes out unchanged, but b2j.get (:380) rewords it (dict_unhashable_type, Objects/dictobject.c:2442-2460: "cannot use 'list' as a dict key (...)") and bjunk.__contains__ (:396, :400, :412, :416) words it as "cannot use 'list' as a set element (...)" (set_unhashable_type, Objects/setobject.c:346-359), reached on a matcher whose set_seq2 raised, so one Ops.hash cannot stand for both; the difftest raises ValueError only. (2) A position past the end gives 'list index out of range' for every sequence, but a str, the default and most common sequence, says 'string index out of range' and a tuple 'tuple index out of range'; no limit says that sequences are lists here. (3) Citations of find-longest-doc: the docstring is :307-350, not :307-341, the comments start at :391, not :393.
-Lib/difflib.py	422	491	SequenceMatcher.get_matching_blocks	get_matching_blocks(self)	modelled	textlibs-difflib-blocks-body	
-Lib/difflib.py	493	546	SequenceMatcher.get_opcodes	get_opcodes(self)	modelled	textlibs-difflib-opcodes-body	
-Lib/difflib.py	548	596	SequenceMatcher.get_grouped_opcodes	get_grouped_opcodes(self, n=3)	modelled	textlibs-difflib-grouped-body	
-Lib/difflib.py	598	621	SequenceMatcher.ratio	ratio(self)	modelled	textlibs-difflib-ratio-body,textlibs-difflib-ratio-ends,textlibs-difflib-ratio-order	
-Lib/difflib.py	623	650	SequenceMatcher.quick_ratio	quick_ratio(self)	todo		withdrawn: The counts, the cache and the partial count after a failure are right; what is left: (1) __hash__ raising a TypeError, the usual failure (a list as an element): Ops.hash is __hash__ in the entry's limits and in DifflibObj.lean, and its exception comes out unchanged, but fullbcount.get (:636) and elt in avail (:643) reword it (dict_unhashable_type, Objects/dictobject.c:2442-2460: "cannot use 'list' as a dict key (...)"); the difftest raises ValueError only. (2) QuickIs speaks only of Lawful elements, so nothing is said of hashable elements that do not equal themselves, such as float('nan'), which the docs allow and every other statement of this class covers (quickM already runs on them); the entry's statement does not say so, its note says 'lawful' without what that means. State the loops for any elements, as the other bodies do.
-Lib/difflib.py	652	662	SequenceMatcher.real_quick_ratio	real_quick_ratio(self)	modelled	textlibs-difflib-real-quick-ratio-body,textlibs-difflib-ratio-order	
-Lib/difflib.py	667	715	get_close_matches	get_close_matches(word, possibilities, n=3, cutoff=0.6)	modelled	textlibs-difflib-get-close-matches	
+Lib/difflib.py	223	249	SequenceMatcher.set_seq2	set_seq2(self, b)	todo		awaiting re-review: textlibs-difflib-set-seq2-body
+Lib/difflib.py	267	304	SequenceMatcher.__chain_b	__chain_b(self)	todo		awaiting re-review: textlibs-difflib-chain-b-body,textlibs-difflib-chain-b-table,textlibs-difflib-chain-b-law,textlibs-difflib-chain-hash-fail
+Lib/difflib.py	306	420	SequenceMatcher.find_longest_match	find_longest_match(self, alo=0, ahi=None, blo=0, bhi=None)	todo		awaiting re-review: textlibs-difflib-find-longest-body,textlibs-difflib-find-longest-doc,textlibs-difflib-longest-hash-fail,textlibs-difflib-longest-eq-fail
+Lib/difflib.py	422	491	SequenceMatcher.get_matching_blocks	get_matching_blocks(self)	todo		awaiting re-review: textlibs-difflib-blocks-body
+Lib/difflib.py	493	546	SequenceMatcher.get_opcodes	get_opcodes(self)	todo		awaiting re-review: textlibs-difflib-opcodes-body
+Lib/difflib.py	548	596	SequenceMatcher.get_grouped_opcodes	get_grouped_opcodes(self, n=3)	todo		awaiting re-review: textlibs-difflib-grouped-body
+Lib/difflib.py	598	621	SequenceMatcher.ratio	ratio(self)	todo		awaiting re-review: textlibs-difflib-ratio-body,textlibs-difflib-ratio-ends,textlibs-difflib-ratio-order
+Lib/difflib.py	623	650	SequenceMatcher.quick_ratio	quick_ratio(self)	todo		awaiting re-review: textlibs-difflib-quick-ratio-body,textlibs-difflib-quick-ratio-any,textlibs-difflib-quick-ratio-keys,textlibs-difflib-ratio-order
+Lib/difflib.py	652	662	SequenceMatcher.real_quick_ratio	real_quick_ratio(self)	todo		awaiting re-review: textlibs-difflib-real-quick-ratio-body,textlibs-difflib-ratio-order
+Lib/difflib.py	667	715	get_close_matches	get_close_matches(word, possibilities, n=3, cutoff=0.6)	todo		awaiting re-review: textlibs-difflib-get-close-matches
 Lib/difflib.py	718	723	_keep_original_ws	_keep_original_ws(s, tag_s)	modelled	textlibs-difflib-keep-original-ws	
 Lib/difflib.py	813	834	Differ.__init__	__init__(self, linejunk=None, charjunk=None)	excluded		no-behaviour: stores its two arguments
-Lib/difflib.py	836	875	Differ.compare	compare(self, a, b)	modelled	textlibs-difflib-compare-body	
+Lib/difflib.py	836	875	Differ.compare	compare(self, a, b)	todo		awaiting re-review: textlibs-difflib-compare-body
 Lib/difflib.py	877	880	Differ._dump	_dump(self, tag, x, lo, hi)	modelled	textlibs-difflib-dump-body	
 Lib/difflib.py	882	894	Differ._plain_replace	_plain_replace(self, a, alo, ahi, b, blo, bhi)	modelled	textlibs-difflib-plain-replace-body	
 Lib/difflib.py	896	988	Differ._fancy_replace	_fancy_replace(self, a, alo, ahi, b, blo, bhi)	todo		withdrawn: Still without a statement: compare-body and ndiff-body take _fancy_replace as any generator, and textlibs-difflib-restore holds whatever synch pair is picked. _fancy_helper and _qformat, which it calls, are stated now. Passing wrong functions: _plain_replace, the first pair above the cutoff in place of the best, a window of 1 or no window, >= for > at :949, no '? ' lines. Missing: (1) the synch pair of each j: the first i with the highest ratio above 0.74999 in range(max(aequiv - 10, dump_i), min(aequiv + 11, ahi)); (2) the three ratio tests in order (:945-949); (3) the break when the window is empty; (4) the helper output before each pair, then _qformat with the tags of the opcodes, or '  ' + line for equal lines (:957-983); (5) exceptions of charjunk with what was yielded before.
@@ -24,15 +24,15 @@ Lib/difflib.py	1002	1027	Differ._qformat	_qformat(self, aline, bline, atags, bta
 Lib/difflib.py	1046	1065	IS_LINE_JUNK	IS_LINE_JUNK(line, pat=None)	modelled	textlibs-difflib-is-line-junk-body,textlibs-difflib-is-line-junk	
 Lib/difflib.py	1067	1083	IS_CHARACTER_JUNK	IS_CHARACTER_JUNK(ch, ws=' \\t')	modelled	textlibs-difflib-is-character-junk	
 Lib/difflib.py	1090	1099	_format_range_unified	_format_range_unified(start, stop)	modelled	textlibs-difflib-format-range-unified	
-Lib/difflib.py	1101	1176	unified_diff	unified_diff(a, b, fromfile='', tofile='', fromfiledate='', tofiledate='', n=3, lineterm='\\n', *, color=False)	modelled	textlibs-difflib-unified-diff-body,textlibs-difflib-plain-diffs	
+Lib/difflib.py	1101	1176	unified_diff	unified_diff(a, b, fromfile='', tofile='', fromfiledate='', tofiledate='', n=3, lineterm='\\n', *, color=False)	todo		awaiting re-review: textlibs-difflib-unified-diff-body,textlibs-difflib-plain-diffs
 Lib/difflib.py	1183	1192	_format_range_context	_format_range_context(start, stop)	modelled	textlibs-difflib-format-range-context	
-Lib/difflib.py	1195	1269	context_diff	context_diff(a, b, fromfile='', tofile='', fromfiledate='', tofiledate='', n=3, lineterm='\\n')	modelled	textlibs-difflib-context-diff-body,textlibs-difflib-plain-diffs	
-Lib/difflib.py	1271	1292	_check_types	_check_types(a, b, *args)	modelled	textlibs-difflib-check-types-body	
+Lib/difflib.py	1195	1269	context_diff	context_diff(a, b, fromfile='', tofile='', fromfiledate='', tofiledate='', n=3, lineterm='\\n')	todo		awaiting re-review: textlibs-difflib-context-diff-body,textlibs-difflib-plain-diffs
+Lib/difflib.py	1271	1292	_check_types	_check_types(a, b, *args)	todo		awaiting re-review: textlibs-difflib-check-types-body
 Lib/difflib.py	1294	1322	diff_bytes	diff_bytes(dfunc, a, b, fromfile=b'', tofile=b'', fromfiledate=b'', tofiledate=b'', n=3, lineterm=b'\\n')	modelled	textlibs-difflib-diff-bytes	
-Lib/difflib.py	1324	1359	ndiff	ndiff(a, b, linejunk=None, charjunk=IS_CHARACTER_JUNK)	modelled	textlibs-difflib-ndiff-body	
-Lib/difflib.py	1361	1628	_mdiff	_mdiff(fromlines, tolines, context=None, linejunk=None, charjunk=IS_CHARACTER_JUNK)	modelled	textlibs-difflib-mdiff	
+Lib/difflib.py	1324	1359	ndiff	ndiff(a, b, linejunk=None, charjunk=IS_CHARACTER_JUNK)	todo		awaiting re-review: textlibs-difflib-ndiff-body
+Lib/difflib.py	1361	1628	_mdiff	_mdiff(fromlines, tolines, context=None, linejunk=None, charjunk=IS_CHARACTER_JUNK)	todo		awaiting re-review: textlibs-difflib-mdiff
 Lib/difflib.py	1740	1755	HtmlDiff.__init__	__init__(self, tabsize=8, wrapcolumn=None, linejunk=None, charjunk=IS_CHARACTER_JUNK)	excluded		no-behaviour: stores its four arguments, unchecked; they are read only by _tab_newline_replace, _split_line and make_table, modelled in their own rows
-Lib/difflib.py	1757	1782	HtmlDiff.make_file	make_file(self, fromlines, tolines, fromdesc='', todesc='', context=False, numlines=5, *, charset='utf-8')	modelled	textlibs-difflib-make-file	
+Lib/difflib.py	1757	1782	HtmlDiff.make_file	make_file(self, fromlines, tolines, fromdesc='', todesc='', context=False, numlines=5, *, charset='utf-8')	todo		awaiting re-review: textlibs-difflib-make-file
 Lib/difflib.py	1784	1805	HtmlDiff._tab_newline_replace	_tab_newline_replace(self, fromlines, tolines)	modelled	textlibs-difflib-tab-newline-replace	
 Lib/difflib.py	1807	1860	HtmlDiff._split_line	_split_line(self, data_list, line_num, text)	modelled	textlibs-difflib-split-line	
 Lib/difflib.py	1862	1888	HtmlDiff._line_wrapper	_line_wrapper(self, diffs)	modelled	textlibs-difflib-line-wrapper	
@@ -40,5 +40,5 @@ Lib/difflib.py	1890	1909	HtmlDiff._collect_lines	_collect_lines(self, diffs)	mod
 Lib/difflib.py	1911	1935	HtmlDiff._format_line	_format_line(self, side, flag, linenum, text)	modelled	textlibs-difflib-format-line	
 Lib/difflib.py	1937	1946	HtmlDiff._make_prefix	_make_prefix(self)	modelled	textlibs-difflib-make-prefix	
 Lib/difflib.py	1948	1993	HtmlDiff._convert_flags	_convert_flags(self, fromlist, tolist, flaglist, context, numlines)	modelled	textlibs-difflib-convert-flags	
-Lib/difflib.py	1995	2072	HtmlDiff.make_table	make_table(self, fromlines, tolines, fromdesc='', todesc='', context=False, numlines=5)	modelled	textlibs-difflib-make-table	
+Lib/difflib.py	1995	2072	HtmlDiff.make_table	make_table(self, fromlines, tolines, fromdesc='', todesc='', context=False, numlines=5)	todo		awaiting re-review: textlibs-difflib-make-table
 Lib/difflib.py	2075	2105	restore	restore(delta, which)	modelled	textlibs-difflib-restore-body	

@@ -144,12 +144,13 @@ theorem quickBoundO_proven : QuickBoundO := by
 /-! ### `set_seqs` -/
 
 theorem chainBO_congr (o : Ops α) (x y : SMO α) (h1 : x.a = y.a) (h2 : x.b = y.b) (h3 : x.isjunk = y.isjunk)
-    (h4 : x.autojunk = y.autojunk) (h5 : x.blocks = y.blocks) (h6 : x.opcodes = y.opcodes) (h7 : x.fullb = y.fullb) :
+    (h4 : x.autojunk = y.autojunk) (h5 : x.blocks = y.blocks) (h6 : x.opcodes = y.opcodes) (h7 : x.fullb = y.fullb)
+    (h8 : x.enda = y.enda) (h9 : x.endb = y.endb) :
     (chainBO o x).2 = (chainBO o y).2 ∧ ((chainBO o y).2 = .ok () → (chainBO o x).1 = (chainBO o y).1) := by
   cases x
   cases y
-  simp only at h1 h2 h3 h4 h5 h6 h7
-  subst h1 h2 h3 h4 h5 h6 h7
+  simp only at h1 h2 h3 h4 h5 h6 h7 h8 h9
+  subst h1 h2 h3 h4 h5 h6 h7 h8 h9
   simp only [chainBO]
   split
   · simp
@@ -176,11 +177,11 @@ theorem setSeqsFreshO_proven : SetSeqsFreshO := by
       subst h
       exact he
     · simp at h
-  obtain ⟨_, _, hj, ha⟩ := chainBO_fields o _ s _ hc
+  obtain ⟨_, _, hj, ha, hx, hy⟩ := chainBO_fields o _ s _ hc
   obtain ⟨c1, c2⟩ := chainBO_congr o
     { s with a := a', blocks := none, opcodes := none, b := b', fullb := none }
     { a := a', b := b', isjunk, autojunk := auto, blocks := none, opcodes := none, fullb := none }
-    rfl rfl hj ha rfl rfl rfl
+    rfl rfl hj ha rfl rfl rfl hx hy
   simp only [setSeqsO, setSeq1O, setSeq2O, Bool.false_eq_true, if_false]
   unfold makeO
   simp only [setSeq2O, Bool.false_eq_true, if_false]
@@ -208,7 +209,7 @@ theorem build_append {o : Ops α} {p : List α} (L : Lawful o p) (rest : List α
     obtain ⟨hx, he⟩ := L.hash_ok x hX
     obtain ⟨m', h1, h2, _⟩ := addIdx_val L x hx i hX he m hg
     have e : i + (x :: r).length = i + 1 + r.length := by simp; omega
-    simp only [List.cons_append, buildO, he, h1, e]
+    simp only [List.cons_append, buildO, Ops.dictHash_ok he, h1, e]
     exact ih (i + 1) m' (fun y hy => hb y (by simp [hy])) h2
 
 def valsOf (m : DictO α (List Nat)) : List Nat := (m.map (·.2.2)).flatten
@@ -250,7 +251,7 @@ theorem build_idx {o : Ops α} {p : List α} (L : Lawful o p) (j : Nat) :
     have hX := hb x (by simp)
     obtain ⟨hx, he⟩ := L.hash_ok x hX
     obtain ⟨m', h1, h2, h3⟩ := addIdx_val L x hx i hX he m hg
-    simp only [buildO, he, h1]
+    simp only [buildO, Ops.dictHash_ok he, h1]
     rw [ih (i + 1) m' (fun y hy => hb y (by simp [hy])) h2]
     have e : j ∈ valsOf m' ↔ j ∈ valsOf m ∨ j = i := by
       rw [← vals_proj (o := o) (xs := p) m', ← vals_proj (o := o) (xs := p) m, h3]
@@ -262,22 +263,23 @@ theorem build_idx {o : Ops α} {p : List α} (L : Lawful o p) (j : Nat) :
     · simp only [h4, false_or]
       omega
 
-/-- `__chain_b` when `__hash__` of an element raises, after lawful elements: the exception comes out and
+/-- `__chain_b` when `__hash__` of an element raises, after lawful elements: the exception comes out, a
+`TypeError` as the `dict` words it, and
 the matcher is left half done, as `:281-283` leaves it. `b` is set, the caches are cleared, `bjunk` and
 `bpopular` are the old ones, and `b2j` has exactly the indices of the elements before it. -/
 def ChainHashFail : Prop :=
   ∀ (α : Type) (o : Ops α) (s : SMO α) (p rest : List α) (x : α) (e : PyExc), Lawful o p → o.hash x = .error e →
     let r := setSeq2O o s (p ++ x :: rest) false
-    r.2 = .error e ∧ r.1.b = p ++ x :: rest ∧ r.1.blocks = none ∧ r.1.opcodes = none ∧ r.1.bjunk = s.bjunk ∧
+    r.2 = .error (reword "dict key" (o.ty x) e) ∧ r.1.b = p ++ x :: rest ∧ r.1.blocks = none ∧ r.1.opcodes = none ∧ r.1.bjunk = s.bjunk ∧
       r.1.bpopular = s.bpopular ∧ ∀ j, j ∈ valsOf r.1.b2j ↔ j < p.length
 
 theorem chainHashFail_proven : ChainHashFail := by
   intro α o s p rest x e L he
   have hg : Good o p ([] : DictO α (List Nat)) := by intro e he; simp at he
   have h1 := build_append L (x :: rest) p 0 [] (fun _ h => h) hg
-  have h2 : buildO o (p ++ x :: rest) 0 [] = ((buildO o p 0 []).1, .error e) := by
+  have h2 : buildO o (p ++ x :: rest) 0 [] = ((buildO o p 0 []).1, .error (reword "dict key" (o.ty x) e)) := by
     rw [h1]
-    simp only [buildO, he]
+    simp only [buildO, Ops.dictHash_error he]
   simp only [setSeq2O, Bool.false_eq_true, if_false, chainBO, h2, true_and]
   intro j
   rw [build_idx L j p 0 [] (fun _ h => h) hg]
@@ -295,23 +297,23 @@ def LongestEqFail : Prop :=
 theorem longestEqFail_proven : LongestEqFail := by
   intro α o s alo ahi blo bhi i j k h x y e h1 h2 h3 h4 h5 h6 h7 h8
   have hT : extTestO o s false (i - 1) (j - 1) = .error e := by
-    simp only [extTestO, atO, h4, h5, h6, h7, h8]
+    simp only [extTestO, atO, h4, h5, Ops.setHash_ok h6, h7, h8]
     simp
   have hf : ahi + bhi + 1 = (ahi + bhi) + 1 := rfl
   have hc : (decide (i > alo) && decide (j > blo)) = true := by simp [h2, h3]
   simp only [findLongestO, h1, hf, extendLeftO, hc, if_true, hT]
 
 /-- `a[i]` is hashed in the outer loop of `find_longest_match`, in order, so the first element of the box
-whose `__hash__` raises decides the exception, whatever follows it. -/
+whose `__hash__` raises decides the exception, a `TypeError` as the `dict` words it, whatever follows it. -/
 def LongestHashFail : Prop :=
   ∀ (α : Type) (o : Ops α) (s : SMO α) (alo ahi blo bhi i : Nat) (x : α) (e : PyExc), alo ≤ i → i < ahi →
     (∀ m, alo ≤ m → m < i → ∃ y h v, s.a[m]? = some y ∧ o.hash y = .ok h ∧ dget o y h s.b2j = .ok v) →
-    s.a[i]? = some x → o.hash x = .error e → findLongestO o s alo ahi blo bhi = .error e
+    s.a[i]? = some x → o.hash x = .error e → findLongestO o s alo ahi blo bhi = .error (reword "dict key" (o.ty x) e)
 
 theorem outer_fail (o : Ops α) (s : SMO α) (blo bhi ahi i : Nat) (x : α) (e : PyExc) (ha : s.a[i]? = some x)
     (he : o.hash x = .error e) : ∀ (f c : Nat) (j : List (Nat × Nat)) (best : Best), i + 1 ≤ c + f → c ≤ i →
       (∀ m, c ≤ m → m < i → ∃ y h v, s.a[m]? = some y ∧ o.hash y = .ok h ∧ dget o y h s.b2j = .ok v) →
-      outerO o s blo bhi ahi f c j best = .error e := by
+      outerO o s blo bhi ahi f c j best = .error (reword "dict key" (o.ty x) e) := by
   intro f
   induction f with
   | zero => intro c _ _ h1 h2; omega
@@ -319,9 +321,9 @@ theorem outer_fail (o : Ops α) (s : SMO α) (blo bhi ahi i : Nat) (x : α) (e :
     intro c j best h1 h2 h3
     by_cases hc : c = i
     · subst hc
-      simp only [outerO, atO, ha, he]
+      simp only [outerO, atO, ha, Ops.dictHash_error he]
     · obtain ⟨y, h, v, e1, e2, e3⟩ := h3 c (Nat.le_refl _) (by omega)
-      simp only [outerO, atO, e1, e2, e3]
+      simp only [outerO, atO, e1, Ops.dictHash_ok e2, e3]
       exact ih (c + 1) _ _ (by omega) (by omega) (fun m h4 h5 => h3 m (by omega) h5)
 
 theorem longestHashFail_proven : LongestHashFail := by
@@ -343,12 +345,13 @@ def badOps : Ops Nat where
   hash n := if n = 0 then .error (.typeError "unhashable type: 'list'") else .ok n
   eq x y := .ok (x == y)
   same x y := x == y
+  ty _ := "list"
 
 def badS : SMO Nat := { a := [0], b := [1], b2j := [(1, 1, [0])] }
 
 theorem opcodesFailAgain_refuted : ¬OpcodesFailAgain := by
   intro h
-  have h1 := h Nat badOps badS { badS with opcodes := some [] } (.typeError "unhashable type: 'list'") rfl
+  have h1 := h Nat badOps badS { badS with opcodes := some [] } (.typeError "cannot use 'list' as a dict key (unhashable type: 'list')") rfl
   have h2 : (getOpcodesO badOps { badS with opcodes := some [] }).2 = .ok [] := rfl
   rw [h2] at h1
   cases h1

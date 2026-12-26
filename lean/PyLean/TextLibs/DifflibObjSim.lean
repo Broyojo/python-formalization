@@ -290,27 +290,28 @@ theorem build_val : ∀ (b : List α) (i : Nat) (m : DictO α (List Nat)), (∀ 
     obtain ⟨hx, he⟩ := L.hash_ok x hX
     obtain ⟨m', h1, h2, h3⟩ := addIdx_val L x hx i hX he m hg
     have hr := ih (i + 1) m' (fun y hy => hb y (by simp [hy])) h2
-    simp only [buildO, he, h1, List.map_cons, List.zipIdx_cons, List.foldl_cons, Nat.add_comm 1 i]
+    simp only [buildO, Ops.dictHash_ok he, h1, List.map_cons, List.zipIdx_cons, List.foldl_cons, Nat.add_comm 1 i]
     rw [← h3]
     simpa using hr
 
 end Dict
 
-/-- `__chain_b` leaves `opcodes` and `fullbcount` as it found them. -/
+/-- `__chain_b` leaves `opcodes`, `fullbcount` and what it never touches as it found them. -/
 theorem chainBO_fields (o : Ops α) (s s' : SMO α) (r : Py Unit) (h : chainBO o s = (s', r)) :
-    s'.opcodes = s.opcodes ∧ s'.fullb = s.fullb ∧ s'.isjunk = s.isjunk ∧ s'.autojunk = s.autojunk := by
+    s'.opcodes = s.opcodes ∧ s'.fullb = s.fullb ∧ s'.isjunk = s.isjunk ∧ s'.autojunk = s.autojunk ∧
+      s'.enda = s.enda ∧ s'.endb = s.endb := by
   simp only [chainBO] at h
   split at h
   · simp only [Prod.mk.injEq] at h
     obtain ⟨rfl, -⟩ := h
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   · split at h
     · simp only [Prod.mk.injEq] at h
       obtain ⟨rfl, -⟩ := h
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     · simp only [Prod.mk.injEq] at h
       obtain ⟨rfl, -⟩ := h
-      exact ⟨rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ### Keys are distinct -/
 
@@ -562,15 +563,17 @@ structure Sim (o : Ops α) (xs : List α) (s : SMO α) (t : SM) : Prop where
   junk : t.bjunk = s.bjunk.map fun e => cls o xs e.1
   goodJ : ∀ e ∈ s.bjunk, e.1 ∈ xs ∧ o.hash e.1 = .ok e.2
   blocks : t.blocks = s.blocks
+  enda : s.enda = .indexError "list index out of range"
+  endb : s.endb = .indexError "list index out of range"
 
 theorem at_map (ρ : α → Nat) (l : List α) (i : Nat) :
-    at? (l.map ρ) i = match atO l i with
+    at? (l.map ρ) i = match atO l (.indexError "list index out of range") i with
       | .ok x => .ok (ρ x)
       | .error e => .error e := by
   simp only [at?, atO, List.getElem?_map]
   cases l[i]? <;> rfl
 
-theorem atO_mem (l : List α) (i : Nat) (x : α) (h : atO l i = .ok x) : x ∈ l := by
+theorem atO_mem (l : List α) (p : PyExc) (i : Nat) (x : α) (h : atO l p i = .ok x) : x ∈ l := by
   simp only [atO] at h
   cases hl : l[i]? with
   | none =>
@@ -596,31 +599,31 @@ theorem outer_val (blo bhi ahi : Nat) : ∀ (f i : Nat) (j : List (Nat × Nat)) 
   | succ f ih =>
     intro i j best
     simp only [outerO, outerLoop]
-    rw [S.a, at_map]
-    cases hx : atO s.a i with
+    rw [S.a, at_map, S.enda]
+    cases hx : atO s.a (.indexError "list index out of range") i with
     | error e => rfl
     | ok x =>
-      have hX := S.ha x (atO_mem _ _ _ hx)
+      have hX := S.ha x (atO_mem _ _ _ _ hx)
       obtain ⟨h, he⟩ := L.hash_ok x hX
-      simp only [he, dget_val L x h hX he _ S.good, lookupIdx, S.b2j]
+      simp only [Ops.dictHash_ok he, dget_val L x h hX he _ S.good, lookupIdx, S.b2j]
       exact ih _ _ _
 
 theorem extTest_val (junk : Bool) (ia ib : Nat) : extTestO o s junk ia ib = extTest t junk ia ib := by
   simp only [extTestO, extTest]
-  rw [S.b, at_map]
-  cases hy : atO s.b ib with
+  rw [S.b, at_map, S.endb]
+  cases hy : atO s.b (.indexError "list index out of range") ib with
   | error e => rfl
   | ok y =>
-    have hY := S.hb y (atO_mem _ _ _ hy)
+    have hY := S.hb y (atO_mem _ _ _ _ hy)
     obtain ⟨h, he⟩ := L.hash_ok y hY
-    simp only [he, scontains_val L y h hY he _ S.goodJ, S.junk]
+    simp only [Ops.setHash_ok he, scontains_val L y h hY he _ S.goodJ, S.junk]
     split
     · rfl
-    · rw [S.a, at_map]
-      cases hx : atO s.a ia with
+    · rw [S.a, at_map, S.enda]
+      cases hx : atO s.a (.indexError "list index out of range") ia with
       | error e => rfl
       | ok x =>
-        exact eq_val L x y (S.ha x (atO_mem _ _ _ hx)) hY
+        exact eq_val L x y (S.ha x (atO_mem _ _ _ _ hx)) hY
 
 theorem extL_val (junk : Bool) (alo blo : Nat) : ∀ (f : Nat) (b : Best),
     extendLeftO o s junk alo blo f b = extendLeft t junk alo blo f b := by
@@ -723,7 +726,7 @@ theorem blocks_val {t' : SM} {bs : List T} (h : getBlocks t = .ok (t', bs)) :
       rw [hf] at h
       simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      exact ⟨_, rfl, S.ha, S.hb, S.a, S.b, S.b2j, S.good, S.junk, S.goodJ, rfl⟩
+      exact ⟨_, rfl, S.ha, S.hb, S.a, S.b, S.b2j, S.good, S.junk, S.goodJ, rfl, S.enda, S.endb⟩
 
 theorem opcodes_val (h0 : s.opcodes = none) (h1 : t.opcodes = none) {t' : SM} {ops : List Op}
     (h : getOpcodes t = .ok (t', ops)) : ∃ s', getOpcodesO o s = (s', .ok ops) ∧ Sim o xs s' t' := by
@@ -738,11 +741,11 @@ theorem opcodes_val (h0 : s.opcodes = none) (h1 : t.opcodes = none) {t' : SM} {o
     simp only [Except.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
     have S0 : Sim o xs { s with opcodes := some [] } t :=
-      ⟨S.ha, S.hb, S.a, S.b, S.b2j, S.good, S.junk, S.goodJ, S.blocks⟩
+      ⟨S.ha, S.hb, S.a, S.b, S.b2j, S.good, S.junk, S.goodJ, S.blocks, S.enda, S.endb⟩
     obtain ⟨s1, h2, S1⟩ := blocks_val L S0 hb
     refine ⟨{ s1 with opcodes := some (opLoop bs 0 0) }, ?_, ?_⟩
     · simp only [getOpcodesO, h0, h2]
-    · exact ⟨S1.ha, S1.hb, S1.a, S1.b, S1.b2j, S1.good, S1.junk, S1.goodJ, S1.blocks⟩
+    · exact ⟨S1.ha, S1.hb, S1.a, S1.b, S1.b2j, S1.good, S1.junk, S1.goodJ, S1.blocks, S1.enda, S1.endb⟩
 
 theorem ratio_val {t' : SM} {m l : Nat} (h : ratioPair t = .ok (t', m, l)) : ∃ s', ratioPairO o s = .ok (s', m, l) := by
   simp only [ratioPair] at h
@@ -796,7 +799,7 @@ theorem count_val : ∀ (b : List α) (m : DictO α Nat) (F : List (Nat × Nat))
         · simp [hn]
         · have : (n == cls o xs x) = false := by simpa using hn
           simp [hn, List.lookup_cons, this])
-    exact ⟨m2, by simp only [countO, he, h1, h4], h5, by simpa [countB] using h6⟩
+    exact ⟨m2, by simp only [countO, Ops.dictHash_ok he, h1, h4], h5, by simpa [countB] using h6⟩
 
 theorem quick_val (full : DictO α Nat) (F : List (Nat × Nat)) (hF : Good o xs full)
     (hl : ∀ n, (proj o xs full).lookup n = F.lookup n) :
@@ -828,7 +831,7 @@ theorem quick_val (full : DictO α Nat) (F : List (Nat × Nat)) (hF : Good o xs 
       · simp [hc]
       · have : (n == cls o xs x) = false := by simpa using hc
         simp [hc, List.lookup_cons, this, hA]
-    simp only [quickO, he, List.map_cons, quickLoop, h1]
+    simp only [quickO, Ops.dictHash_ok he, List.map_cons, quickLoop, h1]
     cases hv : A.lookup (cls o xs x) with
     | some v => exact step v
     | none =>
@@ -868,7 +871,8 @@ include L
 
 theorem chain_val (s0 : SMO α) (T : SM) (hA : ∀ x ∈ s0.a, x ∈ xs) (hB : ∀ x ∈ s0.b, x ∈ xs)
     (ta : T.a = s0.a.map (cls o xs)) (tb : T.b = s0.b.map (cls o xs)) (tauto : T.autojunk = s0.autojunk)
-    (tblocks : T.blocks = s0.blocks)
+    (tblocks : T.blocks = s0.blocks) (ea : s0.enda = .indexError "list index out of range")
+    (eb : s0.endb = .indexError "list index out of range")
     (tj : T.isjunk = s0.isjunk.map fun f => juF (cls o xs) f (buildO o s0.b 0 []).1)
     (s' : SMO α) (h : chainBO o s0 = (s', .ok ())) :
     ∃ t', chainB T = (t', .ok ()) ∧ Sim o xs s' t' := by
@@ -941,7 +945,7 @@ theorem chain_val (s0 : SMO α) (T : SM) (hA : ∀ x ∈ s0.a, x ∈ xs) (hB : �
       bjunk := js.map (fun e => cls o xs e.1),
       bpopular := P } : SM), .ok ()) := by
     simp only [chainB, hjN, hTb, P]
-  refine ⟨_, hT, hA, hB, ta, tb, ?_, ?_, rfl, ?_, tblocks⟩
+  refine ⟨_, hT, hA, hB, ta, tb, ?_, ?_, rfl, ?_, tblocks, ea, eb⟩
   · simp only [P, tauto, lenB]
     exact hpv
   · intro e he
@@ -971,7 +975,7 @@ theorem make_sim {o : Ops α} {a b : List α} (L : Lawful o (a ++ b)) (isjunk : 
   let F := isjunk.map fun f => juF (cls o (a ++ b)) f (buildO o b 0 []).1
   obtain ⟨t, h1, S⟩ := chain_val L { a, b, isjunk, autojunk := auto, blocks := none, opcodes := none, fullb := none }
     { a := a.map (cls o (a ++ b)), b := b.map (cls o (a ++ b)), isjunk := F, autojunk := auto, blocks := none, opcodes := none, fullb := none }
-    (fun _ h => mem_left h) (fun _ h => mem_right h) rfl rfl rfl rfl rfl s hc
+    (fun _ h => mem_left h) (fun _ h => mem_right h) rfl rfl rfl rfl rfl rfl rfl s hc
   have e : make F (a.map (cls o (a ++ b))) (b.map (cls o (a ++ b))) auto = .ok t := by
     simp only [make, setSeq2, Bool.false_eq_true, if_false, h1]
   have hf : s.opcodes = none ∧ s.fullb = none := by

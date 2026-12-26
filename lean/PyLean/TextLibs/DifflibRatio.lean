@@ -30,10 +30,10 @@ def counts (o : Ops α) (c : List α) : DictO α Nat := tab o (distinct o c) (cn
 /-- The size of the intersection of `a` and `c` as multisets: each distinct element as often as both have it. -/
 def common (o : Ops α) (a c : List α) : Nat := ((distinct o a).map fun x => min (cntEq o a x) (cntEq o c x)).sum
 
-/-- Looking `x` up among the keys `ks` raises `e`: it has no hash, or the first key that is not settled as another raises in
+/-- Looking `x` up among the keys `ks` raises `e`: it has no hash for a `dict`, or the first key that is not settled as another raises in
 `==`. A key is settled when it is not `x` itself and has another hash or `==` answers False. -/
 def Fails (o : Ops α) (ks : List α) (x : α) (e : PyExc) : Prop :=
-  o.hash x = .error e ∨ ∃ h k ks1 ks2, o.hash x = .ok h ∧ ks = ks1 ++ k :: ks2 ∧
+  o.dictHash x = .error e ∨ ∃ h k ks1 ks2, o.hash x = .ok h ∧ ks = ks1 ++ k :: ks2 ∧
     (∀ k' ∈ ks1, o.same k' x = false ∧ (o.hash k' = .ok h → o.eq k' x = .ok false)) ∧
     o.same k x = false ∧ o.hash k = .ok h ∧ o.eq k x = .error e
 
@@ -129,7 +129,7 @@ theorem count_run : ∀ n, ∀ p : List α, p.length = n → (∀ y ∈ p, y ∈
     have hx : x ∈ xs := hp x (by simp)
     have hq : ∀ y ∈ q, y ∈ xs := fun y hy => hp y (by simp [hy])
     rw [List.append_assoc, ih q (by simpa using hn) hq]
-    simp only [List.singleton_append, countO, hash_of L hx, counts_step L q x hq hx]
+    simp only [List.singleton_append, countO, Ops.dictHash_ok (hash_of L hx), counts_step L q x hq hx]
 
 /-! ### The loop over `a` -/
 
@@ -247,8 +247,8 @@ theorem quick_run (c : List α) (hc : ∀ y ∈ c, y ∈ xs) : ∀ n, ∀ p : Li
       · rw [ite_eq_left h, ite_eq_left (by omega)]
       · rw [ite_eq_right h, ite_eq_right (by omega)]; rfl
     rcases numb_val L c q x hq hx hc with h | ⟨h, w, h2, h3⟩
-    · simp only [List.singleton_append, quickO, hash_of L hx, h, hstep, hm]
-    · simp only [List.singleton_append, quickO, hash_of L hx, h, h2, h3, hstep, hm]
+    · simp only [List.singleton_append, quickO, Ops.dictHash_ok (hash_of L hx), h, hstep, hm]
+    · simp only [List.singleton_append, quickO, Ops.dictHash_ok (hash_of L hx), h, h2, h3, hstep, hm]
 
 end
 
@@ -297,7 +297,7 @@ theorem count_fails (o : Ops α) (p rest : List α) (x : α) (e : PyExc) (L : La
   · have : dput o x h (fun v => v.getD 0 + 1) (counts o p) = .error e := by
       rw [counts, tab, h2]
       refine dput_raises o x h _ e _ k ks2 h4 h5 h6 ks1 fun k' hk' => ⟨hash_ok_of L k' (by simp [h2, hk']), h3 k' hk'⟩
-    simp only [countO, h1, this]
+    simp only [countO, Ops.dictHash_ok h1, this]
 
 theorem quick_fails (o : Ops α) (c p rest : List α) (x : α) (e : PyExc) (L : Lawful o (p ++ c))
     (h : Fails o (distinct o p ++ distinct o c) x e) : quickO o (counts o c) (p ++ x :: rest) [] 0 = .error e := by
@@ -318,7 +318,7 @@ theorem quick_fails (o : Ops α) (c p rest : List α) (x : α) (e : PyExc) (L : 
       have g2 : dget o x h (counts o c) = .error e := by
         rw [counts, w2]
         exact dget_fails o x h _ w k ks2 e (fun k' hk' => ⟨hok k' (by simp [w2, hk']), h3 k' (by simp [w1, hk'])⟩) h4 h5 h6
-      simp only [quickO, h1, g1, g2]
+      simp only [quickO, Ops.dictHash_ok h1, g1, g2]
     · cases w with
       | nil =>
         simp only [List.append_nil, List.nil_append] at w1 w2
@@ -329,14 +329,14 @@ theorem quick_fails (o : Ops α) (c p rest : List α) (x : α) (e : PyExc) (L : 
         have g2 : dget o x h (counts o c) = .error e := by
           rw [counts, ← w2]
           exact dget_fails o x h _ [] k ks2 e (by simp) h4 h5 h6
-        simp only [quickO, h1, g1, g2]
+        simp only [quickO, Ops.dictHash_ok h1, g1, g2]
       | cons k0 w =>
         simp only [List.cons_append, List.cons.injEq] at w2
         obtain ⟨rfl, w2⟩ := w2
         have g1 : dget o x h (avail o c p) = .error e := by
           rw [avail, w1]
           exact dget_fails o x h _ ks1 k w e (fun k' hk' => ⟨hok k' (by simp [w1, hk']), h3 k' hk'⟩) h4 h5 h6
-        simp only [quickO, h1, g1]
+        simp only [quickO, Ops.dictHash_ok h1, g1]
 
 def QuickBody : Prop := QuickIs quickM
 theorem quickBody_proven : QuickBody := by

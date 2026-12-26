@@ -59,7 +59,7 @@ def user (m : EM σ β) : EM (MSt σ α) β := fun s => ((m s.2).1, (s.1, (m s.2
 def buildM (o : Ops α) : List α → Nat → DictO α (List Nat) → EM (MSt σ α) (DictO α (List Nat))
   | [], _, m => pure m
   | x :: r, i, m => do
-    let h ← lift (o.hash x)
+    let h ← lift (o.dictHash x)
     let m ← lift (dput o x h (fun v => v.getD [] ++ [i]) m)
     assign fun s => { s with b2j := some m }
     buildM o r (i + 1) m
@@ -259,7 +259,7 @@ theorem buildM_run (o : Ops α) : ∀ (l : List α) (i : Nat) (m : DictO α (Lis
   | cons x r ih =>
     intro i m s w h
     simp only [buildM, buildO, bind_run, lift]
-    cases o.hash x with
+    cases o.dictHash x with
     | error e => simp only [← h]
     | ok hx =>
       simp only

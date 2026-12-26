@@ -30,13 +30,13 @@ def hashOf (o : Ops α) (x : α) : Nat :=
 def table (o : Ops α) (l : List α) : DictO α (List Nat) := (distinct o l).map fun x => (x, hashOf o x, places o l x)
 
 /-- The first loop of `__chain_b` on lawful elements, and on a sequence whose first bad element `x` comes after lawful ones:
-the table of the elements before it is what stays, whether `x` has no hash or its comparison with a key raises, which is
-the first key of the same hash, in order, that `is` and `==` do not settle. -/
+the table of the elements before it is what stays, whether `x` has no hash, where a `TypeError` comes out as the `dict`
+words it, or its comparison with a key raises, which is the first key of the same hash, in order, that `is` and `==` do not settle. -/
 def TableLaw : Prop :=
   ∀ (α : Type) (o : Ops α) (p : List α), Lawful o p →
     buildO o p 0 [] = (table o p, .ok ()) ∧
     ∀ (x : α) (rest : List α) (e : PyExc),
-      (o.hash x = .error e → buildO o (p ++ x :: rest) 0 [] = (table o p, .error e)) ∧
+      (o.hash x = .error e → buildO o (p ++ x :: rest) 0 [] = (table o p, .error (reword "dict key" (o.ty x) e))) ∧
       ∀ (h : Nat) (ks : List α) (k : α) (ks' : List α), o.hash x = .ok h → distinct o p = ks ++ k :: ks' →
         (∀ k' ∈ ks, o.same k' x = false ∧ (o.hash k' = .ok h → o.eq k' x = .ok false)) →
         o.same k x = false → o.hash k = .ok h → o.eq k x = .error e →
@@ -263,7 +263,7 @@ theorem build_table {o : Ops α} {xs : List α} (L : Lawful o xs) : ∀ n, ∀ p
       have hq : ∀ z ∈ q, z ∈ xs := fun z hz => hx z (by simp [hz])
       have hX : x ∈ xs := hx x (by simp)
       rw [build_snoc o x q 0 [] _ (ih q (by simpa using hp) hq)]
-      simp only [Nat.zero_add, buildO, hash_of L hX, table_step L q x hq hX]
+      simp only [Nat.zero_add, buildO, Ops.dictHash_ok (hash_of L hX), table_step L q x hq hX]
 
 theorem dput_raises (o : Ops α) {V : Type} (x : α) (h : Nat) (f : Option V → V) (e : PyExc) (g : α → V) (k : α) (ks' : List α)
     (hs : o.same k x = false) (hk : o.hash k = .ok h) (he : o.eq k x = .error e) : ∀ ks : List α,
@@ -290,7 +290,7 @@ theorem tableLaw_proven : TableLaw := by
   have h0 := build_table L p.length p rfl (fun _ h => h)
   refine ⟨h0, fun x rest e => ⟨fun hx => ?_, ?_⟩⟩
   · rw [build_snoc o x p 0 [] _ h0]
-    simp only [buildO, hx]
+    simp only [buildO, Ops.dictHash_error hx]
   · intro h ks k ks' hx hd hks hs hk he
     rw [build_snoc o x p 0 [] _ h0]
     have : dput o x h (fun v => v.getD [] ++ [0 + p.length]) (table o p) = .error e := by
@@ -300,7 +300,7 @@ theorem tableLaw_proven : TableLaw := by
       refine ⟨L.hash_ok k' (mem_distinct o p k' ?_), hks k' hk'⟩
       rw [hd]
       simp [hk']
-    simp only [buildO, hx, this]
+    simp only [buildO, Ops.dictHash_ok hx, this]
 
 /-! ### All of `__chain_b` on lawful elements -/
 

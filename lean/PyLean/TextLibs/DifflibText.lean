@@ -34,8 +34,11 @@ def LineO.text : LineO → Str
 /-- Lines as objects. -/
 def lineOps : Ops LineO where
   hash
-    | .other ty _ false => .error (.typeError s!"cannot use '{ty}' as a dict key (unhashable type: '{ty}')")
+    | .other ty _ false => .error (.typeError s!"unhashable type: '{ty}'")
     | _ => .ok 0
+  ty
+    | .other ty _ _ => ty
+    | .str _ => "str"
   eq x y := .ok (decide (x = y))
   same x y := decide (x = y)
 

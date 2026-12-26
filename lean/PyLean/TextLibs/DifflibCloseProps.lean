@@ -113,18 +113,19 @@ theorem setSeq2_init (word : List β) (ws : Bool) (s0 : SMO β) (h : setSeq2O o 
     exact ⟨h1, h3, h4, h5⟩
 
 /-- The fields `find_longest_match` reads. -/
-def Core (s t : SMO β) : Prop := s.a = t.a ∧ s.b = t.b ∧ s.b2j = t.b2j ∧ s.bjunk = t.bjunk
+def Core (s t : SMO β) : Prop := s.a = t.a ∧ s.b = t.b ∧ s.b2j = t.b2j ∧ s.bjunk = t.bjunk ∧
+  s.enda = t.enda ∧ s.endb = t.endb
 
 theorem outerO_congr {s t : SMO β} (h : Core s t) (blo bhi ahi : Nat) :
     ∀ fuel i j2len best, outerO o s blo bhi ahi fuel i j2len best = outerO o t blo bhi ahi fuel i j2len best := by
   intro fuel
   induction fuel with
   | zero => intro i j2len best; rfl
-  | succ f ih => intro i j2len best; simp only [outerO, h.1, h.2.2.1, ih]
+  | succ f ih => intro i j2len best; simp only [outerO, h.1, h.2.2.1, h.2.2.2.2.1, ih]
 
 theorem extTestO_congr {s t : SMO β} (h : Core s t) (junk : Bool) (ia ib : Nat) :
     extTestO o s junk ia ib = extTestO o t junk ia ib := by
-  simp only [extTestO, h.1, h.2.1, h.2.2.2]
+  simp only [extTestO, h.1, h.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2]
 
 theorem extendLeftO_congr {s t : SMO β} (h : Core s t) (junk : Bool) (alo blo : Nat) :
     ∀ fuel b, extendLeftO o s junk alo blo fuel b = extendLeftO o t junk alo blo fuel b := by
@@ -243,7 +244,7 @@ theorem cnt_fresh (s0 : SMO β) (a a' : List β) : cnt o (fresh s0 a) = cnt o (f
 
 theorem linv_init (s0 : SMO β) (h0 : s0.a = [] ∧ s0.blocks = none ∧ s0.opcodes = none ∧ s0.fullb = none) :
     LInv o s0 s0 := by
-  refine ⟨⟨?_, rfl, rfl, rfl⟩, ?_, Or.inl h0.2.1⟩
+  refine ⟨⟨?_, rfl, rfl, rfl, rfl, rfl⟩, ?_, Or.inl h0.2.1⟩
   · simp only [fresh, setSeq1O, Bool.false_eq_true, ite_false]
   · simp only [cnt, fresh, setSeq1O, Bool.false_eq_true, ite_false]
 

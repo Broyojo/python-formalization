@@ -9,7 +9,9 @@ lawful elements, and so carries its theorems over.
 `Ops.eq` is the whole of a Python `==` in a condition, the truth test of the result included, which is
 why it is `Py Bool`. `Ops.same` is `is`. What this leaves out, as stated limits: a `__hash__` or `__eq__`
 that gives different answers at different calls, and one that changes the sequences while they are
-being read. `del b2j[elt]`, `junk.add` and `popular.add` only repeat comparisons of an older key with a
+being read. A `dict` and a `set` word a `TypeError` of `__hash__` anew: `Ops.dictHash` and `Ops.setHash`.
+A sequence is any object whose iteration, `len()` and `[]` give the same elements, and `[]` with a position
+past the end raises `enda` or `endb`, which has a text of its own for each type. `del b2j[elt]`, `junk.add` and `popular.add` only repeat comparisons of an older key with a
 newer one that the dict has already made, so they cannot fail here.
 
 A `dict` or `set` is its entries in insertion order, with the stored hash. Two keys of equal hash lie on
@@ -21,11 +23,45 @@ namespace PyLean.TextLibs.Difflib
 
 open PyLean
 
-/-- What the matcher can do with an element. -/
+/-- What the matcher can do with an element. `ty` is the name of its type as `%T` prints it: the module, a dot and the
+qualified name, without the module for a builtin type and for one of `__main__`. `frozen` is `hash(frozenset(x))` for a `set`
+object `x`, and `none` for any other object. -/
 structure Ops (α : Type) where
   hash : α → Py Nat
   eq : α → α → Py Bool
   same : α → α → Bool
+  ty : α → String := fun _ => "str"
+  frozen : α → Option Nat := fun _ => none
+
+/-- What a `dict` or a `set` makes of the exception of `__hash__`, `dict_unhashable_type` (`Objects/dictobject.c:2441-2460`) and
+`set_unhashable_type` (`Objects/setobject.c:345-359`): an exact `TypeError` is raised anew with the type of the element and
+its old text; any other exception, one of a subclass of `TypeError` too (which is a `PyExc.named`), stays. -/
+def reword (what ty : String) : PyExc → PyExc
+  | .typeError m => .typeError s!"cannot use '{ty}' as a {what} ({m})"
+  | e => e
+
+/-- The hash of `x` for `d.get(x)`, `d.setdefault(x, _)`, `x in d`, `d[x]` and `d[x] = _`. -/
+def Ops.dictHash {α : Type} (o : Ops α) (x : α) : Py Nat :=
+  match o.hash x with
+  | .ok h => .ok h
+  | .error e => .error (reword "dict key" (o.ty x) e)
+
+/-- The hash of `x` for `s.__contains__(x)`, `_PySet_Contains`, `Objects/setobject.c:2544-2564`. An `x` that is a `set` and whose
+`__hash__` raises `TypeError` is looked up with the hash of its `frozenset`. -/
+def Ops.setHash {α : Type} (o : Ops α) (x : α) : Py Nat :=
+  match o.hash x, o.frozen x with
+  | .ok h, _ => .ok h
+  | .error (.typeError _), some h => .ok h
+  | .error e, _ => .error (reword "set element" (o.ty x) e)
+
+theorem Ops.dictHash_ok {α : Type} {o : Ops α} {x : α} {h : Nat} (e : o.hash x = .ok h) : o.dictHash x = .ok h := by
+  simp only [dictHash, e]
+
+theorem Ops.dictHash_error {α : Type} {o : Ops α} {x : α} {e : PyExc} (h : o.hash x = .error e) :
+    o.dictHash x = .error (reword "dict key" (o.ty x) e) := by simp only [dictHash, h]
+
+theorem Ops.setHash_ok {α : Type} {o : Ops α} {x : α} {h : Nat} (e : o.hash x = .ok h) : o.setHash x = .ok h := by
+  simp only [setHash, e]
 
 /-- A `dict`: key, stored hash, value. -/
 abbrev DictO (α V : Type) := List (α × Nat × V)
@@ -88,6 +124,9 @@ structure SMO (α : Type) where
   blocks : Option (List T) := none
   opcodes : Option (List Op) := none
   fullb : Option (DictO α Nat) := none
+  /-- What `a[i]` and `b[j]` raise past the end: a tuple and a `str` have the word "tuple" or "string" for "list". -/
+  enda : PyExc := .indexError "list index out of range"
+  endb : PyExc := .indexError "list index out of range"
 
 section Chain
 
@@ -98,7 +137,7 @@ taken and compared before anything is stored, so a failure leaves `m` as it was.
 def buildO : List α → Nat → DictO α (List Nat) → DictO α (List Nat) × Py Unit
   | [], _, m => (m, .ok ())
   | x :: r, i, m =>
-    match o.hash x with
+    match o.dictHash x with
     | .error e => (m, .error e)
     | .ok h =>
       match dput o x h (fun v => v.getD [] ++ [i]) m with
@@ -143,11 +182,11 @@ def chainBO (s : SMO α) : SMO α × Py Unit :=
           bjunk := j.2.1,
           bpopular := (j.1.filter isPop).map (fun e => (e.1, e.2.1)) }, .ok ())
 
-/-- `set_seq1`, `Lib/difflib.py:197-221`. -/
+/-- `set_seq1`, `Lib/difflib.py:197-221`, with a sequence of the type of the old one: `enda` stays. -/
 def setSeq1O (s : SMO α) (a : List α) (same : Bool) : SMO α :=
   if same then s else { s with a, blocks := none, opcodes := none }
 
-/-- `set_seq2`, `Lib/difflib.py:223-249`. -/
+/-- `set_seq2`, `Lib/difflib.py:223-249`, with a sequence of the type of the old one: `endb` stays. -/
 def setSeq2O (s : SMO α) (b : List α) (same : Bool) : SMO α × Py Unit :=
   if same then (s, .ok ())
   else chainBO o { s with b, blocks := none, opcodes := none, fullb := none }
@@ -168,21 +207,21 @@ section Match
 
 variable {α : Type} (o : Ops α)
 
-/-- `seq[i]`. -/
-def atO (l : List α) (i : Nat) : Py α :=
+/-- `seq[i]`, where `past` is what it raises past the end. -/
+def atO (l : List α) (past : PyExc) (i : Nat) : Py α :=
   match l[i]? with
   | some x => .ok x
-  | none => .error (.indexError "list index out of range")
+  | none => .error past
 
 /-- The outer `for`, `Lib/difflib.py:375-389`, with `b2j.get(a[i], nothing)`, whose hash and comparisons
 can raise. -/
 def outerO (s : SMO α) (blo bhi ahi : Nat) : (fuel : Nat) → Nat → List (Nat × Nat) → Best → Py Best
   | 0, _, _, best => .ok best
   | fuel + 1, i, j2len, best =>
-    match atO s.a i with
+    match atO s.a s.enda i with
     | .error e => .error e
     | .ok x =>
-      match o.hash x with
+      match o.dictHash x with
       | .error e => .error e
       | .ok h =>
         match dget o x h s.b2j with
@@ -194,10 +233,10 @@ def outerO (s : SMO α) (blo bhi ahi : Nat) : (fuel : Nat) → Nat → List (Nat
 /-- A condition of the extension loops: `isbjunk(b[..])`, with the sense given by `junk`, then
 `a[..] == b[..]`, whose `__eq__` has no identity shortcut. -/
 def extTestO (s : SMO α) (junk : Bool) (ia ib : Nat) : Py Bool :=
-  match atO s.b ib with
+  match atO s.b s.endb ib with
   | .error e => .error e
   | .ok y =>
-    match o.hash y with
+    match o.setHash y with
     | .error e => .error e
     | .ok h =>
       match scontains o y h s.bjunk with
@@ -205,7 +244,7 @@ def extTestO (s : SMO α) (junk : Bool) (ia ib : Nat) : Py Bool :=
       | .ok c =>
         if c != junk then .ok false
         else
-          match atO s.a ia with
+          match atO s.a s.enda ia with
           | .error e => .error e
           | .ok x => o.eq x y
 
@@ -309,7 +348,7 @@ def ratioPairO (s : SMO α) : Py (SMO α × Nat × Nat) :=
 def countO : List α → DictO α Nat → DictO α Nat × Py Unit
   | [], m => (m, .ok ())
   | x :: r, m =>
-    match o.hash x with
+    match o.dictHash x with
     | .error e => (m, .error e)
     | .ok h =>
       match dput o x h (fun v => v.getD 0 + 1) m with
@@ -320,7 +359,7 @@ def countO : List α → DictO α Nat → DictO α Nat × Py Unit
 def quickO (full : DictO α Nat) : List α → DictO α Int → Nat → Py Nat
   | [], _, m => .ok m
   | e :: r, avail, m =>
-    match o.hash e with
+    match o.dictHash e with
     | .error er => .error er
     | .ok h =>
       let numb : Py Int :=

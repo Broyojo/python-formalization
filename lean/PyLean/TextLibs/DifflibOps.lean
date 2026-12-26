@@ -130,11 +130,11 @@ theorem getBlocks_opcodes (o : Ops α) (s : SMO α) (x : Option (List Op)) :
     getBlocksO o { s with opcodes := x } = match getBlocksO o s with
       | .error e => .error e
       | .ok (s', l) => .ok ({ s' with opcodes := x }, l) := by
-  obtain ⟨sa, sb, x1, x2, x3, x4, x5, blocks, x7, x8⟩ := s
+  obtain ⟨sa, sb, x1, x2, x3, x4, x5, blocks, x7, x8, x9, x10⟩ := s
   cases blocks with
   | some l => rfl
   | none =>
-    have h := blockLoop_opcodes o ⟨sa, sb, x1, x2, x3, x4, x5, none, x7, x8⟩ x
+    have h := blockLoop_opcodes o ⟨sa, sb, x1, x2, x3, x4, x5, none, x7, x8, x9, x10⟩ x
     simp only at h
     simp only [getBlocksO, h]
     split <;> rfl

@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.TextLibs.DifflibSetupLaw
+import PyLean.TextLibs.DifflibQuickAny
 import PyLean.TextLibs.DifflibWrong2
 import PyLean.TextLibs.DifflibWrong3
 import PyLean.TextLibs.DifflibWrong4
@@ -11,11 +12,14 @@ namespace PyLean.TextLibs
 open PyLean.Registry
 open PyLean.TextLibs.Difflib
 
+/-- How the exceptions of `__hash__` come out. -/
+def difflibHash : String := "An exact TypeError of __hash__ comes out as the dict or the set words it (\"cannot use 'T' as a dict key (...)\", Objects/dictobject.c:2442-2460; \"... as a set element (...)\", Objects/setobject.c:346-359), where str() of it does not raise; a subclass and any other exception come out as they are. "
+
 /-- What the statements about the matches and the ratios leave out. -/
-def difflibMatchLimits : String := "Limits: positions and n are not negative; sequences and a list that the matcher handed out are not changed by others; __hash__ and __eq__ answer the same each time and do not touch the matcher. That the places in b2j increase is how __chain_b fills it. Wrong functions rejected: DifflibWrong2.lean. Difftest difflib.obj and difflib.matcher."
+def difflibMatchLimits : String := difflibHash ++ "Limits: a sequence is a list, tuple, str or any object whose iteration, len() and [] agree and raise nothing but the exception of a position past its end, which is any; positions and n are not negative; sequences and a list that the matcher handed out are not changed by others; __hash__ and __eq__ answer the same each time and do not touch the matcher. That the places in b2j increase is how __chain_b fills it. Wrong functions rejected: DifflibWrong2.lean. Difftest difflib.obj and difflib.matcher."
 
 /-- What the statements about the setup of a matcher leave out. -/
-def difflibSetupLimits : String := "Limits: a sequence is a list or str that does not change while it is held; __hash__ and __eq__ are any functions of their arguments that may raise, but answer the same each time; isjunk, __hash__ and __eq__ do not touch the matcher; isjunk and autojunk enter by their truth, which does not raise. Difftest difflib.matcher: every attribute and the calls of isjunk, after each call."
+def difflibSetupLimits : String := difflibHash ++ "Limits: a sequence is a list, tuple, str or any object whose iteration and len() agree and do not raise, and it does not change while it is held; __hash__ and __eq__ are any functions of their arguments that may raise, but answer the same each time; isjunk, __hash__ and __eq__ do not touch the matcher; isjunk and autojunk enter by their truth, which does not raise. Difftest difflib.matcher: every attribute and the calls of isjunk, after each call."
 
 /-- What the statements about the text diffs leave out. -/
 def difflibDiffLimits : String := "Limits: a and b are lists or tuples once they reach the matcher; isinstance goes by the class; n is not negative; __hash__ and __eq__ of a line answer the same each time and change nothing. The theme is a parameter: six strings. Wrong functions rejected: DifflibWrong3.lean. Difftest difflib.gen: outcome and calls made, after each next()."
@@ -30,12 +34,12 @@ def difflibEntries : List Entry := [
     prop := ``ChainBody, thm := some ``chainBody_proven
     notes := "Mirror chainM in DifflibSetup.lean; chain_unique: no other function satisfies it. Wrong functions rejected: wrongChain in DifflibWrong.lean. " ++ difflibSetupLimits },
   { id := "textlibs-difflib-chain-b-table", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.__chain_b"]
-    statement := "The loop that fills b2j, for lawful elements p followed by anything: the table of each distinct element of p with its increasing places. If the next element has no hash, or its comparison with the first key of the same hash that is not settled before raises, that table is what stays and the exception comes out."
+    statement := "The loop that fills b2j, for lawful elements p followed by anything: the table of each distinct element of p with its increasing places. If the next element has no hash (a TypeError of __hash__ in the words of the dict), or its comparison with the first key of the same hash that is not settled before raises, that table is what stays and the exception comes out."
     source := "Lib/difflib.py:278-283; comment at :251-265", status := .proven
     prop := ``TableLaw, thm := some ``tableLaw_proven },
   { id := "textlibs-difflib-chain-b-law", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.__chain_b"]
     statement := "__chain_b on lawful elements: b2j is the places of each distinct element that is neither junk nor popular, bjunk the junk ones, bpopular the popular ones that are not junk, in closed form; isjunk is called once with the first of each group of equal elements, in order; an isjunk that raises leaves the whole table and the junk found before."
-    source := "Lib/difflib.py:267-304; comments at :144-172 and :251-265", status := .proven
+    source := "Lib/difflib.py:267-304; comments at :145-178 and :251-265", status := .proven
     prop := ``ChainLaw, thm := some ``chainLaw_proven
     notes := "Lawful is what a dict asks of its keys: __hash__ and __eq__ answer, __eq__ is an equivalence that identity implies, equal elements have equal hashes." },
   { id := "textlibs-difflib-set-seq1-body", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.set_seq1"]
@@ -59,13 +63,13 @@ def difflibEntries : List Entry := [
     prop := ``InitBody, thm := some ``initBody_proven
     notes := "init_unique: no other function satisfies it. Wrong functions rejected: wrongInit in DifflibWrong.lean. " ++ difflibSetupLimits },
   { id := "textlibs-difflib-find-longest-body", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.find_longest_match"]
-    statement := "find_longest_match, whole body, for any elements and any matcher: the first a[i] whose lookup in b2j raises decides; else the longest run of the table in the box, first in a, then first in b, or (alo, blo, 0); then left and right over elements not in bjunk, then left and right over those in it, each as far as == holds in the box; the first condition that raises comes out. alo and blo left out are 0; ahi and bhi left out or None are the lengths."
+    statement := "find_longest_match, whole body, for any elements and any matcher: the first a[i] whose lookup in b2j raises decides; else the longest run of the table in the box, first in a, then first in b, or (alo, blo, 0); then left and right over elements not in bjunk, then left and right over those in it, each as far as == holds in the box; the first condition that raises comes out, a position past the end of a or b with the IndexError of that sequence. alo and blo left out are 0; ahi and bhi left out or None are the lengths."
     source := "Lib/difflib.py:306-420", status := .proven
     prop := ``FindBody, thm := some ``findBody_proven
     notes := "find_unique: no other function satisfies it. " ++ difflibMatchLimits },
   { id := "textlibs-difflib-find-longest-doc", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.find_longest_match"]
     statement := "The docstring and comments of find_longest_match on lawful elements, with junk and popular elements, in terms of a and b alone: the longest matching block of the box with no junk and no popular element, first in a and then first in b; grown over matching elements that are not junk, popular ones included; then over matching junk."
-    source := "Lib/difflib.py:307-341 and :393-410", status := .proven
+    source := "Lib/difflib.py:307-350 and :391-410", status := .proven
     prop := ``FindDoc, thm := some ``findDoc_proven
     notes := "SetUp is the matcher that __chain_b leaves (textlibs-difflib-chain-b-law). " ++ difflibMatchLimits },
   { id := "textlibs-difflib-blocks-body", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.get_matching_blocks"]
@@ -97,7 +101,17 @@ def difflibEntries : List Entry := [
     statement := "quick_ratio: _calculate_ratio of the size of the intersection of a and b as multisets and of both lengths. The counts in fullbcount are used when they are there, else those of b are made and stay. An element of a that fails: its exception, the counts stay. An element of b that fails: its exception, and the counts of the elements before it stay, so the next call raises nothing and gives the ratio for that part of b."
     source := "Lib/difflib.py:623-650", status := .proven
     prop := ``QuickBody, thm := some ``quickBody_proven
-    notes := "For elements that are lawful, up to the first that fails; quick_unique: there no other function satisfies it. " ++ difflibMatchLimits },
+    notes := "In closed form for lawful elements: hashable, == an equivalence, so equal to themselves; up to the first that fails. Any elements: textlibs-difflib-quick-ratio-any. " ++ difflibMatchLimits },
+  { id := "textlibs-difflib-quick-ratio-any", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.quick_ratio"]
+    statement := "quick_ratio, whole body, for any elements and any matcher, step by step: without fullbcount each element of b gets the count that get finds plus 1, and the counts stay, those so far when a lookup raises; then each element of a takes one from what avail has for it, else from its count, else from 0, and is a match when that was more than 0; the first lookup that raises decides; else _calculate_ratio of the matches and both lengths."
+    source := "Lib/difflib.py:623-650", status := .proven
+    prop := ``QuickAny, thm := some ``quickAny_proven
+    notes := "quickAny_unique: no other function satisfies it. Wrong functions rejected: wrongQuickAny in DifflibWrong2.lean. " ++ difflibMatchLimits },
+  { id := "textlibs-difflib-quick-ratio-keys", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.quick_ratio"]
+    statement := "quick_ratio in closed form for hashable elements that need not equal themselves, such as float('nan'): twice the size of the intersection of a and b as multisets of dict keys, where x is y or x == y with equal hashes makes one key, over both lengths. So one NaN object in both sequences is a match, and two NaN objects are none."
+    source := "Lib/difflib.py:623-650", status := .proven
+    prop := ``QuickKeys, thm := some ``quickKeys_proven
+    notes := "The elements need only be sorted into classes by 'is or =='. " ++ difflibMatchLimits },
   { id := "textlibs-difflib-real-quick-ratio-body", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.real_quick_ratio"]
     statement := "real_quick_ratio, for any matcher: 2 * min(la, lb) / (la + lb) rounded once to a float, 1.0 for two empty sequences; the matcher does not change."
     source := "Lib/difflib.py:652-662", status := .proven
