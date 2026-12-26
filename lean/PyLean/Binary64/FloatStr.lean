@@ -20,7 +20,8 @@ def Numeral.readExp (n : Numeral) : Int :=
 
 /-- The value that decides `errno`. `sig` is the digits without the leading zeros. If at most
 `STRTOD_DIGLIM = 40` of them are left once the trailing zeros are cut as well (dtoa.c:1524-1538), it
-is the whole value; otherwise the correction loop, the only way to `ovfl:`, sees the first 18
+is the whole value; otherwise the initial approximation (which can also jump to `ovfl:`, dtoa.c:1629, :1639) and the
+correction loop see the first 18
 (dtoa.c:1698-1726), and it is the value of those 18 in their place. -/
 def Numeral.errnoVal (n : Numeral) : Rat :=
   let sig := n.digits.dropWhile (· == 48)

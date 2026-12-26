@@ -100,7 +100,7 @@ theorem dts_py_checked (x : F64) (code : Nat) (p flags : Int) (r : List Piece ×
 
 /-! ## The text, from the digits -/
 
-/-- Character `i` of the digits with zeros without end on both sides (pystrtod.c:1081-1088). -/
+/-- Character `i` of the digits with zeros without end on both sides (pystrtod.c:1081-1089). -/
 def vdigit (D : List Nat) (i : Int) : Nat := if i < 0 then 48 else D.getD i.toNat 48
 
 /-- Characters `a` to `b - 1` of it. -/

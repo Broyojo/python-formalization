@@ -34,7 +34,8 @@ def parsedValue (s : List Nat) (p : Parsed) : Rat :=
 
 /-- The number `_Py_dg_strtod` compares with the overflow threshold. With more than
 `STRTOD_DIGLIM = 40` significant digits (trailing zeros aside, dtoa.c:1524-1538) the correction
-loop sees only the first 18 (dtoa.c:1698-1726), and only it can reach `ovfl:`. -/
+loop sees only the first 18 (dtoa.c:1698-1726); `ovfl:` is reached from the initial approximation
+(dtoa.c:1629, :1639) or from the loop. -/
 def headValue (s : List Nat) (p : Parsed) : Rat :=
   if stripZeros s p.s0 p.nd0 p.nd ≤ STRTOD_DIGLIM then parsedValue s p
   else (((List.range 18).foldl (fun acc i => 10 * acc + sigDig s p.s0 p.nd0 i) 0 : Nat) : Rat) *
