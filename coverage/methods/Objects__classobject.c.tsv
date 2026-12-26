@@ -7,10 +7,10 @@ Objects/classobject.c	91	116	method___reduce___impl	method___reduce___impl(PyMet
 Objects/classobject.c	143	147	method_get_doc	method_get_doc(PyObject *self, void *context)	todo		
 Objects/classobject.c	155	182	method_getattro	method_getattro(PyObject *obj, PyObject *name)	todo		
 Objects/classobject.c	195	210	method_new_impl	method_new_impl(PyTypeObject *type, PyObject *function, PyObject *instance) /*[clinic end generated code: output=d33ef4ebf702e1f7 input=4e32facc3c3108ae]*/	modelled	typeobj-method-new-binding	
-Objects/classobject.c	213	222	method_dealloc	method_dealloc(PyObject *self)	todo		awaiting re-review: typeobj-method-dealloc
-Objects/classobject.c	225	250	method_richcompare	method_richcompare(PyObject *self, PyObject *other, int op)	todo		awaiting re-review: typeobj-method-richcompare-any
+Objects/classobject.c	213	222	method_dealloc	method_dealloc(PyObject *self)	modelled	typeobj-method-dealloc	
+Objects/classobject.c	225	250	method_richcompare	method_richcompare(PyObject *self, PyObject *other, int op)	modelled	typeobj-method-richcompare-any	
 Objects/classobject.c	253	278	method_repr	method_repr(PyObject *op)	todo		
-Objects/classobject.c	281	295	method_hash	method_hash(PyObject *self)	todo		awaiting re-review: typeobj-method-hash-any
+Objects/classobject.c	281	295	method_hash	method_hash(PyObject *self)	modelled	typeobj-method-hash-any	
 Objects/classobject.c	298	304	method_traverse	method_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or clearing, no Python-visible effect beyond collection timing, which the model does not have
 Objects/classobject.c	307	311	method_descr_get	method_descr_get(PyObject *meth, PyObject *obj, PyObject *cls)	todo		
 Objects/classobject.c	347	355	PyInstanceMethod_New	PyInstanceMethod_New(PyObject *func) {	todo		

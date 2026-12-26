@@ -16,7 +16,7 @@ namespace PyLean.TypeObj.MethObj
 
 open PyLean PyLean.TypeObj PyLean.TypeObj.ObjProto PyLean.TypeObj.DescrObj
 
-/-- `PyCFunctionObject` and `PyCMethodObject`, Include/cpython/methodobject.h:14-36; `none` is `NULL`. In `ml`, `fn` is the address
+/-- `PyCFunctionObject` and `PyCMethodObject`, Include/cpython/methodobject.h:7-26; `none` is `NULL`. In `ml`, `fn` is the address
 `ml_meth`: two `PyMethodDef`s can share one. -/
 structure CFun (α : Type) where
   ml : MethodDef

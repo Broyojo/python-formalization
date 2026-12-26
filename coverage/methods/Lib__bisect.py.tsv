@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/bisect.py	4	18	insort_right	insort_right(a, x, lo=0, hi=None, *, key=None)	todo		awaiting re-review: accel-insort-right-any,accel-insort-right-position
-Lib/bisect.py	21	54	bisect_right	bisect_right(a, x, lo=0, hi=None, *, key=None)	todo		awaiting re-review: accel-bisect-right-any,accel-bisect-right-position
-Lib/bisect.py	57	72	insort_left	insort_left(a, x, lo=0, hi=None, *, key=None)	todo		awaiting re-review: accel-insort-left-any,accel-insort-left-position
-Lib/bisect.py	74	107	bisect_left	bisect_left(a, x, lo=0, hi=None, *, key=None)	todo		awaiting re-review: accel-bisect-left-any,accel-bisect-left-position
+Lib/bisect.py	4	18	insort_right	insort_right(a, x, lo=0, hi=None, *, key=None)	modelled	accel-insort-right-any,accel-insort-right-position	
+Lib/bisect.py	21	54	bisect_right	bisect_right(a, x, lo=0, hi=None, *, key=None)	modelled	accel-bisect-right-any,accel-bisect-right-position	
+Lib/bisect.py	57	72	insort_left	insort_left(a, x, lo=0, hi=None, *, key=None)	modelled	accel-insort-left-any,accel-insort-left-position	
+Lib/bisect.py	74	107	bisect_left	bisect_left(a, x, lo=0, hi=None, *, key=None)	modelled	accel-bisect-left-any,accel-bisect-left-position	
