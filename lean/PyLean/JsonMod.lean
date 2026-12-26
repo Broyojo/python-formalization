@@ -15,6 +15,7 @@ import PyLean.JsonMod.ModGetattr
 import PyLean.JsonMod.DecObjEntries
 import PyLean.JsonMod.ApiObjEntries
 import PyLean.JsonMod.EncObjEntries
+import PyLean.JsonMod.ScanToolEntries
 
 /-!
 `Lib/json/` against `Modules/_json.c`, CPython 3.15.2.
@@ -444,5 +445,6 @@ def entries : List Entry := [
 ] ++ decObjEntries
   ++ apiObjEntries
   ++ encObjEntries
+  ++ scanToolEntries
 
 end PyLean.JsonMod

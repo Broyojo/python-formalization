@@ -150,11 +150,12 @@ structure ToolRes where
   exit : Option PyExc
   deriving DecidableEq, Repr
 
+/-- `ValueError` and the subclasses of it that reading, decoding, encoding and writing raise. -/
+def valueErrors : List String :=
+  ["ValueError", "JSONDecodeError", "UnicodeError", "UnicodeDecodeError", "UnicodeEncodeError", "UnsupportedOperation"]
+
 /-- The exceptions `except ValueError` catches here. -/
-def isValueError : PyExc → Bool
-  | .valueError _ => true
-  | .named c _ => c == "JSONDecodeError" || c == "UnicodeEncodeError"
-  | _ => false
+def isValueError (e : PyExc) : Bool := valueErrors.contains e.className
 
 /-- `raise SystemExit(e)`, tool.py:115-116. -/
 def toolExc (e : PyExc) : PyExc := if isValueError e then .named "SystemExit" e.message else e

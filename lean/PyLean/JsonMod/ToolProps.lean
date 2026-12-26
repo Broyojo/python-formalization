@@ -60,7 +60,7 @@ def ToolInvalid : Prop :=
 
 theorem toolInvalid_proven : ToolInvalid := by
   intro o env input m h1 h2
-  simp [toolMain, h1, jsonLoad, h2, yRaise, toolExc, isValueError, PyExc.message]
+  simp [toolMain, h1, jsonLoad, h2, yRaise, toolExc, isValueError, valueErrors, PyExc.className, PyExc.message]
 
 /-- With `--json-lines` the lines before the first bad one are processed: the
 output is what the good lines write, and the exception ends the run. -/
