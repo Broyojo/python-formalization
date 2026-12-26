@@ -1,7 +1,7 @@
 import PyLean.TextLibs.ReParseSpec
 
 /-!
-Quantifiers and what follows a `(` (`Lib/re/_parser.py:638-703`, `:708-852`), read by position.
+Quantifiers and what follows a `(` (`Lib/re/_parser.py:638-703`, `:708-843`), read by position.
 -/
 
 namespace PyLean.TextLibs.Re.Psr

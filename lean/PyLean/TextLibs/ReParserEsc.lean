@@ -51,7 +51,7 @@ inductive EscR where
   | ret (code : Node)
   | fell (escape : Str)
 
-/-- The `\x`, `\u` and `\U` branches: `n` hexadecimal digits, `Lib/re/_parser.py:323-341`, `:383-401`.
+/-- The `\x`, `\u` and `\U` branches: `n` hexadecimal digits, `Lib/re/_parser.py:322-341`, `:382-401`.
 `chr(c)` raises `ValueError` past `0x10FFFF`, which only eight digits reach. -/
 def hexBranch (n : Nat) (escape : Str) : M Tk EscR := do
   let more ← getwhile isHex n []
@@ -120,7 +120,7 @@ def classEscape (E : Env) (escape : Str) : M Tk Node := do
 
 /-- The digit branch of `_escape`, `Lib/re/_parser.py:418-440`: `\1` to `\9`. -/
 def digitBranch (s : GS) (escape : Str) : M Tk EscR := do
-  let group (escape : Str) : M Tk EscR := do                                     -- :431-440
+  let group (escape : Str) : M Tk EscR := do                                     -- :432-440
     let group := intOf 10 (escape.drop 1)
     if group < s.groups then
       if !checkgroup s group then err (lit "cannot refer to an open group") escape.length

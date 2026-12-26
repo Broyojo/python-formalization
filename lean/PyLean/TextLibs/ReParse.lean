@@ -37,32 +37,32 @@ def intDec (lim : Nat) (s : Str) : Except Exc Nat :=
 
 /-! ### `_parse_sub` -/
 
-/-- One turn of the prefix loop of `_parse_sub`, `Lib/re/_parser.py:472-486`: the common first item, if
+/-- One turn of the prefix loop of `_parse_sub`, `Lib/re/_parser.py:472-487`: the common first item, if
 every alternative has one and they are equal. -/
 def commonHead (items : List (List Node)) : Option Node :=
   let rec go (prefix_ : Option Node) : List (List Node) → Option Node
     | [] => prefix_
-    | [] :: _ => none                                                            -- :474-475
+    | [] :: _ => none                                                            -- :475-476
     | (h :: _) :: r =>
       match prefix_ with
-      | none => go (some h) r                                                    -- :476-477
-      | some p => if atomEq h p then go (some p) r else none                     -- :478-479
+      | none => go (some h) r                                                    -- :477-478
+      | some p => if atomEq h p then go (some p) r else none                     -- :479-480
   go none items
 
-/-- The prefix loop, `Lib/re/_parser.py:471-488`: the alternatives left and `subpattern`. Each turn takes
+/-- The prefix loop, `Lib/re/_parser.py:472-488`: the alternatives left and `subpattern`. Each turn takes
 an item off every alternative, so there are at most as many turns as the first one has items. -/
 def prefixLoop : Nat → List (List Node) → List Node → List (List Node) × List Node
   | 0, items, sub => (items, sub)
   | n + 1, items, sub =>
     match commonHead items with
     | none => (items, sub)
-    | some p => prefixLoop n (items.map (·.drop 1)) (sub ++ [p])                 -- :482-486
+    | some p => prefixLoop n (items.map (·.drop 1)) (sub ++ [p])                 -- :484-487
 
-/-- The set loop, `Lib/re/_parser.py:490-501`; `none` is a `break`. The items of an `IN` are never empty. -/
+/-- The set loop, `Lib/re/_parser.py:491-501`; `none` is a `break`. The items of an `IN` are never empty. -/
 def setLoop : List (List Node) → List SetItem → Option (List SetItem)
   | [], set => some set
-  | [.literal c] :: r, set => setLoop r (set ++ [.literal c])                    -- :495-496
-  | [.in_ av] :: r, set =>                                                       -- :497-498
+  | [.literal c] :: r, set => setLoop r (set ++ [.literal c])                    -- :496-497
+  | [.in_ av] :: r, set =>                                                       -- :498-499
     if av.head? = some .negate then none else setLoop r (set ++ av)
   | _, _ => none
 
@@ -90,7 +90,7 @@ def isSpecial (c : Nat) : Bool :=
 /-- A fuel for loops over tokens: one turn more than there are tokens left. -/
 def loopFuel : M St Nat := fun s => (.ok (s.tk.dec.length + 2), s)
 
-/-- The comment of a verbose pattern, `Lib/re/_parser.py:536-540`. -/
+/-- The comment of a verbose pattern, `Lib/re/_parser.py:536-539`. -/
 def lineComment : Nat → M St Unit
   | 0 => M.raise .fuel
   | fuel + 1 => do
@@ -108,7 +108,7 @@ def asItem : Node → SetItem
 def setCode (E : Env) (this : Str) : M St Node :=
   if this.head? = some 92 then tkM (classEscape E this) else pure (.literal (this.headD 0))
 
-/-- The name in 'Possible set ...', `Lib/re/_parser.py:577-581`. -/
+/-- The name in 'Possible set ...', `Lib/re/_parser.py:578-581`. -/
 def setOpName (this : Str) : Str :=
   if this = [45] then lit "difference" else if this = [38] then lit "intersection"
   else if this = [126] then lit "symmetric difference" else lit "union"
@@ -138,7 +138,7 @@ def rangeItem (this that : Str) (code1 code2 : Node) : M St SetT :=
   | .literal lo, .literal hi => if hi < lo then bad else pure (.more (.range lo hi))
   | _, _ => bad
 
-/-- After `this-`, `Lib/re/_parser.py:587-617`. -/
+/-- After `this-`, `Lib/re/_parser.py:588-617`. -/
 def setRange (E : Env) (here : Int) (nested : Nat) (this : Str) (code1 : Node) : M St SetT := do
   match ← sget with
   | none => serr (lit "unterminated character set") ((← stell) - here)           -- :589-591
@@ -171,17 +171,17 @@ def setItems (E : Env) (here : Int) (nested : Nat) : Nat → List SetItem → M 
     | .stop last => pure (set ++ last)
     | .more item => setItems E here nested fuel (set ++ [item])
 
-/-- The warning of `Lib/re/_parser.py:554-560`. -/
+/-- The warning of `Lib/re/_parser.py:556-561`. -/
 def nestWarn (E : Env) (nested : Nat) : M St Unit := do
   if (← snext) = some [91] then
     warn E (lit "Possible nested set at position " ++ intStr (← stell)) nested
   else pure ()
 
-/-- The `[` branch, `Lib/re/_parser.py:547-636`: the item it appends. -/
+/-- The `[` branch, `Lib/re/_parser.py:549-636`: the item it appends. -/
 def charSet (E : Env) (nested : Nat) : M St Node := do
-  let here := (← stell) - 1                                                      -- :548
+  let here := (← stell) - 1                                                      -- :550
   nestWarn E nested
-  let negate ← smatch 94                                                         -- :561
+  let negate ← smatch 94                                                         -- :562
   let set ← setItems E here nested (← loopFuel) []
   let set := uniq set                                                            -- :623
   match set with
@@ -201,7 +201,7 @@ def repeatBound (E : Env) (s : Str) : M St Nat := do
   if v ≥ MAXREPEAT then M.raise (.overflow (lit "the repetition number is too large"))
   else pure v
 
-/-- The bounds of a quantifier, `Lib/re/_parser.py:639-677`; `none` is a `{` that stands for itself. -/
+/-- The bounds of a quantifier, `Lib/re/_parser.py:641-677`; `none` is a `{` that stands for itself. -/
 def quantBounds (E : Env) (this : Str) (here : Int) : M St (Option (Nat × Nat)) := do
   if this = [63] then pure (some (0, 1))
   else if this = [42] then pure (some (0, MAXREPEAT))
@@ -222,7 +222,7 @@ def quantBounds (E : Env) (this : Str) (here : Int) : M St (Option (Nat × Nat))
         else pure (some (mn, mx))
       else pure (some (mn, MAXREPEAT))
 
-/-- The quantifier applied to the last item, `Lib/re/_parser.py:680-703`. -/
+/-- The quantifier applied to the last item, `Lib/re/_parser.py:681-703`. -/
 def applyRepeat (sub : List Node) (this : Str) (here : Int) (mn mx : Nat) : M St (List Node) := do
   let bad (msg : String) : M St (List Node) := do serr (lit msg) ((← stell) - here + this.length)
   match sub.getLast? with
@@ -268,13 +268,13 @@ def comment (start : Int) : Nat → M St Unit
     else
       if (← sget) = some [41] then pure () else comment start fuel
 
-/-- `(?P...`, `Lib/re/_parser.py:721-747`. -/
+/-- `(?P...`, `Lib/re/_parser.py:720-746`. -/
 def headP : M St Head := do
-  if ← smatch 60 then do                                                         -- :723-726
+  if ← smatch 60 then do                                                         -- :722-725
     let name ← tkM (getuntil 62 (lit "group name"))
     tkM (checkgroupname name 1)
     pure (.group true false (some name) 0 0)
-  else if ← smatch 61 then do                                                    -- :727-740
+  else if ← smatch 61 then do                                                    -- :726-739
     let name ← tkM (getuntil 41 (lit "group name"))
     tkM (checkgroupname name 1)
     let s ← M.get
@@ -285,16 +285,16 @@ def headP : M St Head := do
       else do
         tkM (checklookbehindgroup s.gs gid)
         pure (.item (.groupref gid))
-  else do                                                                        -- :742-747
+  else do                                                                        -- :741-746
     match ← sget with
     | none => serr (lit "unexpected end of pattern")
     | some char => serr (lit "unknown extension ?P" ++ char) (char.length + 2)
 
-/-- `if lookbehindgroups is None: state.lookbehindgroups = state.groups`, `Lib/re/_parser.py:773-775`. -/
+/-- `if lookbehindgroups is None: state.lookbehindgroups = state.groups`, `Lib/re/_parser.py:772-773`. -/
 def beginLook : M St Unit := M.modify fun s =>
   if s.gs.lookbehindgroups = none then { s with gs := { s.gs with lookbehindgroups := some s.gs.groups } } else s
 
-/-- `(?=`, `(?!`, `(?<=` and `(?<!`, `Lib/re/_parser.py:760-775`. -/
+/-- `(?=`, `(?!`, `(?<=` and `(?<!`, `Lib/re/_parser.py:760-773`. -/
 def headLook (char : Str) : M St Head := do
   if char = [60] then
     match ← sget with
@@ -303,11 +303,11 @@ def headLook (char : Str) : M St Head := do
       if ¬(char = [61] ∨ char = [33]) then serr (lit "unknown extension ?<" ++ char) (char.length + 2)
       else do
         let s ← M.get
-        beginLook                                                                -- :773-775
+        beginLook                                                                -- :772-773
         pure (.look (char = [33]) (-1) (s.gs.lookbehindgroups = none))
   else pure (.look (char = [33]) 1 false)
 
-/-- `(?(`, `Lib/re/_parser.py:789-813`. -/
+/-- `(?(`, `Lib/re/_parser.py:789-810`. -/
 def headCond (E : Env) : M St Head := do
   let condname ← tkM (getuntil 41 (lit "group name"))
   let condgroup ← (do
@@ -316,7 +316,7 @@ def headCond (E : Env) : M St Head := do
       match (← M.get).gs.groupdict.lookup condname with
       | none => serr (lit "unknown group name " ++ unicodeRepr condname) (condname.length + 1)
       | some g => pure g
-    else do                                                                      -- :798-810
+    else do                                                                      -- :798-809
       let g ← M.lift (intDec E.maxDigits condname)
       if g = 0 then serr (lit "bad group number") (condname.length + 1)
       else if g ≥ MAXGROUPS then
@@ -328,7 +328,7 @@ def headCond (E : Env) : M St Head := do
           else { s with gs := { s.gs with
             grouprefpos := s.gs.grouprefpos ++ [(g, t - condname.length - 1)] } }
         pure g)
-  tkM (checklookbehindgroup (← M.get).gs condgroup)                              -- :811
+  tkM (checklookbehindgroup (← M.get).gs condgroup)                              -- :810
   pure (.cond condgroup)
 
 /-- From `(` to the contents of the group, `Lib/re/_parser.py:709-843`. `atStart` is
@@ -340,23 +340,23 @@ def groupHead (E : Env) (atStart : Bool) (start : Int) : M St Head := do
     | none => serr (lit "unexpected end of pattern")
     | some char =>
       if char = [80] then headP
-      else if char = [58] then pure (.group false false none 0 0)                -- :748-749
+      else if char = [58] then pure (.group false false none 0 0)                -- :747-749
       else if char = [35] then do                                                -- :750-758
         comment start (← loopFuel)
         pure .nothing
       else if char = [61] ∨ char = [33] ∨ char = [60] then headLook char
       else if char = [40] then headCond E
-      else if char = [62] then pure (.group false true none 0 0)                 -- :826-829
-      else if (flagOf char).isSome ∨ char = [45] then do                         -- :830-843
+      else if char = [62] then pure (.group false true none 0 0)                 -- :824-827
+      else if (flagOf char).isSome ∨ char = [45] then do                         -- :828-840
         match ← parseFlags char with
         | none =>
           if !atStart then
             serr (lit "global flags not at the start of the expression") ((← stell) - start)
           else pure .flags
         | some (add, del) => pure (.group false false none add del)
-      else serr (lit "unknown extension ?" ++ char) (char.length + 1)            -- :844-846
+      else serr (lit "unknown extension ?" ++ char) (char.length + 1)            -- :841-843
 
-/-- `state.opengroup(name)` with its `except`, `Lib/re/_parser.py:848-852`. -/
+/-- `state.opengroup(name)` with its `except`, `Lib/re/_parser.py:847-850`. -/
 def openGroup (name : Option Str) : M St Nat := fun s =>
   match gsM (opengroup name) s with
   | (.error (.pat msg _ _), s') =>
@@ -365,7 +365,7 @@ def openGroup (name : Option Str) : M St Nat := fun s =>
     | none => (.error (.type_ (lit "object of type 'NoneType' has no len()")), s')
   | r => r
 
-/-- "unpack non-capturing groups", `Lib/re/_parser.py:876-882`: `i` counts down. -/
+/-- "unpack non-capturing groups", `Lib/re/_parser.py:877-882`: `i` counts down. -/
 def unpackLoop : Nat → List Node → List Node
   | 0, sub => sub
   | i + 1, sub =>
@@ -380,7 +380,7 @@ def closeParen (start : Int) : M St Unit := do
   if !(← smatch 41) then serr (lit "missing ), unterminated subpattern") ((← stell) - start)
   else pure ()
 
-/-- `if lookbehindgroups is None: state.lookbehindgroups = None`, `Lib/re/_parser.py:777-778`. -/
+/-- `if lookbehindgroups is None: state.lookbehindgroups = None`, `Lib/re/_parser.py:776-777`. -/
 def endLook (reset : Bool) : M St Unit :=
   if reset then M.modify fun s => { s with gs := { s.gs with lookbehindgroups := none } } else pure ()
 
@@ -394,7 +394,7 @@ mutual
       let items ← parseAlts E fuel verbose nested []
       pure (finishSub items)
 
-  /-- Its first loop, :457-464. -/
+  /-- Its first loop, :458-464. -/
   def parseAlts (E : Env) : Nat → Bool → Nat → List (List Node) → M St (List (List Node))
     | 0, _, _, _ => M.raise .fuel
     | fuel + 1, verbose, nested, items => do
@@ -412,14 +412,14 @@ mutual
     | 0, _, _, _, _ => M.raise .fuel
     | fuel + 1, verbose, nested, first, sub => do
       match ← snext with
-      | none => pure (unpackGroups sub)                                          -- :524-525
+      | none => pure (unpackGroups sub)                                          -- :525-526
       | some this =>
-        if this = [124] ∨ this = [41] then pure (unpackGroups sub)               -- :526-527
+        if this = [124] ∨ this = [41] then pure (unpackGroups sub)               -- :527-528
         else do
-          let _ ← sget                                                           -- :528
-          if verbose ∧ isWhitespace this then                                    -- :530-533
+          let _ ← sget                                                           -- :529
+          if verbose ∧ isWhitespace this then                                    -- :531-534
             parseSeq E fuel verbose nested first sub
-          else if verbose ∧ this = [35] then do                                  -- :534-540
+          else if verbose ∧ this = [35] then do                                  -- :535-540
             lineComment (← loopFuel)
             parseSeq E fuel verbose nested first sub
           else if this.head? = some 92 then do                                   -- :542-544
@@ -439,7 +439,7 @@ mutual
             let start := (← stell) - 1
             let head ← groupHead E (first && sub.isEmpty) start
             match head with
-            | .flags => do                                                       -- :838-839
+            | .flags => do                                                       -- :836-837
               let s ← M.get
               parseSeq E fuel (decide ((s.gs.flags &&& FLAG_VERBOSE) ≠ 0)) nested first sub
             | _ => do
@@ -457,14 +457,14 @@ mutual
       match head with
       | .item n => pure [n]
       | .nothing | .flags => pure []
-      | .look negated dir reset => do                                            -- :776-787
+      | .look negated dir reset => do                                            -- :774-787
         let p ← parseSub E fuel verbose (nested + 1)
         endLook reset
         closeParen start
         pure [if !negated then .assert_ dir p
           else if p ≠ [] then .assertNot dir p
           else .failure]
-      | .cond condgroup => do                                                    -- :812-824
+      | .cond condgroup => do                                                    -- :811-822
         let yes ← parseSeq E fuel verbose (nested + 1) false []
         let no ← (do
           if ← smatch 124 then do
@@ -475,7 +475,7 @@ mutual
           else pure none)
         closeParen start
         pure [.grouprefExists condgroup yes no]
-      | .group capture atomic name add del => do                                 -- :847-865
+      | .group capture atomic name add del => do                                 -- :846-865
         let group ← (if capture then some <$> openGroup name else pure none)
         let subVerbose := (verbose || (add &&& FLAG_VERBOSE) ≠ 0) && (del &&& FLAG_VERBOSE) = 0
         let p ← parseSub E fuel subVerbose (nested + 1)
@@ -505,7 +505,7 @@ def checkRefs (str : Src) (groups : Nat) : List (Nat × Int) → Except Exc Unit
     if g ≥ groups then .error (.pat (lit "invalid group reference " ++ dec g) (some str) (some pos))
     else checkRefs str groups r
 
-/-- `parse` after its first line, `Lib/re/_parser.py:967-987`. -/
+/-- `parse` after its first line, `Lib/re/_parser.py:972-987`. -/
 def parseBody (E : Env) (str : Src) (flags : Nat) : M St Result := do
   let p ← parseSub E (parseFuel str.cps.length) (decide ((flags &&& FLAG_VERBOSE) ≠ 0)) 0       -- :972
   let fl ← M.lift (fixFlags str.isStr (← M.get).gs.flags)                        -- :973
@@ -531,7 +531,7 @@ def parse (E : Env) (str : Src) (flags : Nat) (state : Option GS) :
 
 end Psr
 
-/-- An item of a compiled replacement. -/
+/-- An item of a compiled replacement, as `_sre.template` stores it: text by its code points or bytes. -/
 inductive TItem where
   | lit (s : List Nat)
   | group (g : Nat)
@@ -541,10 +541,28 @@ namespace Psr
 
 open PyLean.UnicodeObj (unicodeRepr)
 
+/-- An item of the list `parse_template` returns: text, a `str` or a `bytes` object, or a group number. -/
+inductive Part where
+  | text (s : Src)
+  | group (g : Nat)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `s.encode('latin-1')`: one byte for each code point below 256; else a `UnicodeEncodeError` (a
+`ValueError`) that names the first run of code points past 255. -/
+def encodeLatin1 (s : Str) : Except Exc Str :=
+  if s.all (· < 256) then .ok s
+  else
+    let start := (s.takeWhile (· < 256)).length
+    let run := (s.drop start).takeWhile (256 ≤ ·)
+    .error (.value (lit "'latin-1' codec can't encode character" ++
+      (if run.length = 1 then lit " '" ++ asciiEsc run ++ lit "' in position " ++ dec start
+        else lit "s in position " ++ dec start ++ [45] ++ dec (start + run.length - 1)) ++
+      lit ": ordinal not in range(256)"))
+
 /-- The variables of `parse_template`: `s`, `result` and `literal`. -/
 structure TSt where
   tk : Tk
-  result : List TItem := []
+  result : List Part := []
   literal : Str := []
   deriving Repr, DecidableEq, Inhabited
 
@@ -554,11 +572,13 @@ def ttk {α : Type} (m : M Tk α) : M TSt α := fun s =>
 
 def terr {α : Type} (msg : Str) (offset : Int := 0) : M TSt α := ttk (err msg offset)
 
-/-- `addliteral`, `Lib/re/_parser.py:996-1004`. Every character of a bytes template's literal is below
-256 (the tokenizer's latin-1 decoding, `& 0xff`, and the `0o377` check), so its `encode('latin-1')` is
-the list itself. -/
-def addliteral : M TSt Unit :=
-  M.modify fun s => { s with result := s.result ++ [.lit s.literal], literal := [] }
+/-- `addliteral`, `Lib/re/_parser.py:997-1004`: the text so far as a `str` for a `str` template, encoded
+as latin-1 for a bytes one. -/
+def addliteral : M TSt Unit := do
+  let s ← M.get
+  let x ← (if s.tk.istext then pure (Src.str s.literal)                          -- :998-999
+    else M.lift ((encodeLatin1 s.literal).map Src.bytes))                        -- :1000-1003
+  M.modify fun s => { s with result := s.result ++ [.text x], literal := [] }    -- :999, :1003-1004
 
 /-- `addgroup`, `Lib/re/_parser.py:1005-1009`. -/
 def addgroup (groups : Nat) (index : Nat) (pos : Int) : M TSt Unit := do
@@ -637,13 +657,18 @@ def templateLoop (E : Env) (groups : Nat) (groupindex : List (Str × Nat)) : Nat
 /-- `parse_template(source, pattern)`, `Lib/re/_parser.py:989-1065`; `groups` and `groupindex` are the
 pattern's. -/
 def parseTemplate (E : Env) (source : Src) (groups : Nat) (groupindex : List (Str × Nat)) :
-    Except Exc (List TItem) :=
+    Except Exc (List Part) :=
   match Tk.new source with
   | .error e => .error e
   | .ok tk =>
     match (do templateLoop E groups groupindex (source.cps.length + 2); addliteral : M TSt Unit) { tk } with
     | (.ok (), s) => .ok s.result
     | (.error e, _) => .error e
+
+/-- A part as `_sre.template` stores it. -/
+def Part.toItem : Part → TItem
+  | .text s => .lit s.cps
+  | .group g => .group g
 
 /-- A `str` or `bytes` pattern. -/
 def srcOf (istext : Bool) (s : Str) : Src := if istext then .str s else .bytes s
@@ -669,11 +694,11 @@ def parse (istext : Bool) (s : List Nat) (flags : Nat) (maxDigits : Nat := 4300)
   | .ok r => .ok ⟨r.p, r.gs.flags, r.gs.groups, r.gs.groupdict, r.gs.groupwidths⟩
   | .error e => .error e.toPy
 
-/-- `_parser.parse_template(s, pattern)`. -/
+/-- `_parser.parse_template(s, pattern)`, its parts by their code points or bytes. -/
 def parseTemplate (istext : Bool) (s : List Nat) (groups : Nat)
     (groupindex : List (List Nat × Nat)) (maxDigits : Nat := 4300) : Py (List TItem) :=
   match Psr.parseTemplate { maxDigits } (Psr.srcOf istext s) groups groupindex with
-  | .ok r => .ok r
+  | .ok r => .ok (r.map Psr.Part.toItem)
   | .error e => .error e.toPy
 
 end PyLean.TextLibs.Re

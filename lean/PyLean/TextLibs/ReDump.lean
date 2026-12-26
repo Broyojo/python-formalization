@@ -9,7 +9,7 @@ namespace PyLean.TextLibs.Re.Psr
 
 open PyLean PyLean.TextLibs.Re
 
-/-- `str(op)`: a `_NamedIntConstant` prints as its name (`Lib/re/_constants.py:67-68`). -/
+/-- `str(op)`: a `_NamedIntConstant` prints as its name (`Lib/re/_constants.py:65-66`). -/
 def atStr : AtCode → Str
   | .beginning => lit "AT_BEGINNING" | .beginningString => lit "AT_BEGINNING_STRING"
   | .boundary => lit "AT_BOUNDARY" | .nonBoundary => lit "AT_NON_BOUNDARY"
@@ -32,7 +32,7 @@ def kindStr : RepeatKind → Str
 /-- `level*"  "`. -/
 def indent (level : Nat) : Str := (List.replicate level [32, 32]).flatten
 
-/-- `for op, a in av: print((level+1)*"  " + str(op), a)`, `Lib/re/_parser.py:124-128`. -/
+/-- `for op, a in av: print((level+1)*"  " + str(op), a)`, `Lib/re/_parser.py:127-128`. -/
 def dumpSet (level : Nat) : List SetItem → Str → Str
   | [], out => out
   | .literal c :: r, out => dumpSet level r (out ++ indent (level + 1) ++ lit "LITERAL " ++ dec c ++ [10])
@@ -41,21 +41,21 @@ def dumpSet (level : Nat) : List SetItem → Str → Str
   | .category c :: r, out => dumpSet level r (out ++ indent (level + 1) ++ lit "CATEGORY " ++ catStr c ++ [10])
   | .negate :: r, out => dumpSet level r (out ++ indent (level + 1) ++ lit "NEGATE None" ++ [10])
 
-/-- The `else` branch of the element loop, `Lib/re/_parser.py:150-155`, on elements that are not
+/-- The `else` branch of the element loop, `Lib/re/_parser.py:153-157`, on elements that are not
 `SubPattern`s: the text and `nl`. -/
 def dumpPrims : List Str → Bool → Str → Str × Bool
   | [], nl, out => (out, nl)
   | a :: r, nl, out => dumpPrims r false ((if !nl then out ++ [32] else out) ++ a)
 
 mutual
-  /-- `dump(level)`, `Lib/re/_parser.py:120-159`, with the text printed so far. An `av` that is a tuple
-  goes through the loop of :143-157: its plain elements, then the `SubPattern` that ends it. -/
+  /-- `dump(level)`, `Lib/re/_parser.py:120-161`, with the text printed so far. An `av` that is a tuple
+  goes through the branch of :145-159: its plain elements, then the `SubPattern` that ends it. -/
   def dumpOps (level : Nat) : List Node → Str → Str
     | [], out => out
     | n :: r, out => dumpOps level r (dumpOp level n out)
 
   def dumpOp (level : Nat) : Node → Str → Str
-    | .literal c, out => out ++ indent level ++ lit "LITERAL" ++ ([] ++ [32] ++ dec c) ++ [10]      -- :158-159
+    | .literal c, out => out ++ indent level ++ lit "LITERAL" ++ ([] ++ [32] ++ dec c) ++ [10]      -- :160-161
     | .notLiteral c, out => out ++ indent level ++ lit "NOT_LITERAL" ++ ([] ++ [32] ++ dec c) ++ [10]
     | .any, out => out ++ indent level ++ lit "ANY" ++ ([] ++ [32] ++ lit "None") ++ [10]
     | .at_ a, out => out ++ indent level ++ lit "AT" ++ ([] ++ [32] ++ atStr a) ++ [10]
@@ -72,7 +72,7 @@ mutual
         dumpOps (level + 1) r (dumpOp (level + 1) n (out ++ indent level ++ lit "ELSE" ++ [10]))
     | .atomic p, out =>                                                                             -- :142-144
       dumpOps (level + 1) p (out ++ indent level ++ lit "ATOMIC_GROUP" ++ [10])
-    | .subpattern g add del p, out =>                                                               -- :145-157
+    | .subpattern g add del p, out =>                                                               -- :145-159
       let gs := match g with
         | some g => dec g
         | none => lit "None"
@@ -125,7 +125,7 @@ def listItem {α : Type} (l : List α) (i : Int) : Except Exc α :=
   | some x => .ok x
   | none => .error (.index (lit "list index out of range"))
 
-/-- A bound of a slice with step 1: `PySlice_AdjustIndices`, Objects/sliceobject.c:265-300. -/
+/-- A bound of a slice with step 1: `PySlice_AdjustIndices`, `Objects/sliceobject.c:264-304` (the cut :273-291). -/
 def clip (len : Nat) (dflt : Nat) : Option Int → Nat
   | none => dflt
   | some i => if i < 0 then (i + len).toNat else Nat.min i.toNat len

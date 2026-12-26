@@ -350,8 +350,7 @@ def run(c, re_nodes):
         with env(c, log):
             try:
                 r = P.parse_template(s, Pat)
-                assert all(isinstance(x, (int, str if isinstance(s, str) else bytes)) for x in r)
-                res = [{"g": x} if isinstance(x, int) else cps(x) for x in r]
+                res = [{"g": x} if isinstance(x, int) else {type(x).__name__: cps(x)} for x in r]
             except Exception as e:
                 res = enc_exc(e, s)
         return {"ok": res}

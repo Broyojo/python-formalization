@@ -19,12 +19,22 @@ inductive Piece where
   | group (g : Nat)
   deriving Repr, DecidableEq
 
+/-- Text of the template's own type: `str` for a `str`, bytes for a bytes-like object. -/
+def ownType : Src → Str → Src
+  | .str _ => .str
+  | _ => .bytes
+
 /-- The items: the text between two groups joined, one text before each group and one at the end, empty
-or not. -/
-def assemble (lit : Str) : List Piece → List TItem
-  | [] => [.lit lit]
-  | .text s :: r => assemble (lit ++ s) r
-  | .group g :: r => .lit lit :: .group g :: assemble [] r
+or not; `mk` gives a text its type. -/
+def assemble (mk : Str → Src) (lit : Str) : List Piece → List Part
+  | [] => [.text (mk lit)]
+  | .text s :: r => assemble mk (lit ++ s) r
+  | .group g :: r => .text (mk lit) :: .group g :: assemble mk [] r
+
+/-- The items of a bytes-like object are bytes: what every Python bytes-like object is. -/
+def Src.Bytes : Src → Prop
+  | .bytes b => ∀ c ∈ b, c < 256
+  | _ => True
 
 /-- A group number, which must be one of the pattern's; `pos` is where the number or name starts. -/
 def groupPiece (t : Tk) (groups g pos j : Nat) : Except Exc (Piece × Nat) :=
@@ -117,21 +127,45 @@ theorem obs_terr {α : Type} {s : TSt} {i : Nat} (h : At s.tk i) (msg : Str) (of
     obs ((terr msg off : M TSt α) s) = .error (perr s.tk msg (i - off)) := by
   rw [terr, obs_ttk, obs_err h]; rfl
 
+/-- `ownType` by the tokenizer's `istext`. -/
+def mkOf (t : Tk) (x : Str) : Src := if t.istext then .str x else .bytes x
+
+/-- In a bytes template, the text and the literal so far hold bytes only. -/
+def ByteOk (s : TSt) : Prop := s.tk.istext = false → (∀ c ∈ s.tk.dec, c < 256) ∧ ∀ c ∈ s.literal, c < 256
+
+/-- `encode('latin-1')` gives the text back exactly when it holds no code point past 255. -/
+theorem encodeLatin1_iff (s : Str) : encodeLatin1 s = .ok s ↔ ∀ c ∈ s, c < 256 := by
+  unfold encodeLatin1
+  by_cases h : s.all (· < 256) = true
+  · rw [if_pos h]; simpa using h
+  · rw [if_neg h]
+    exact ⟨fun e => (by cases e), fun e => absurd (by simpa using e) h⟩
+
+theorem addliteral_eq {s : TSt} (h : ByteOk s) :
+    addliteral s = (.ok (), { s with result := s.result ++ [.text (mkOf s.tk s.literal)], literal := [] }) := by
+  unfold addliteral mkOf
+  rw [M.bind_app, M.get_app]
+  simp only
+  rw [M.bind_app]
+  cases hi : s.tk.istext with
+  | true => rfl
+  | false => rw [(encodeLatin1_iff _).2 (h hi).2]; rfl
+
 /-- The state after a piece, standing at `j`. -/
 def addPiece (s : TSt) (j : Nat) : Piece → TSt
   | .text x => { s with tk := stand s.tk j, literal := s.literal ++ x }
-  | .group g => { tk := stand s.tk j, result := s.result ++ [.lit s.literal] ++ [.group g], literal := [] }
+  | .group g => { tk := stand s.tk j, result := s.result ++ [.text (mkOf s.tk s.literal)] ++ [.group g], literal := [] }
 
 def stepTo (s : TSt) (r : Except Exc (Piece × Nat)) : Except Exc (Unit × TSt) :=
   r.map fun x => ((), addPiece s x.2 x.1)
 
 theorem addgroup_law (groups g : Nat) (s0 : TSt) {j : Nat} (h : ¬lone s0.tk.dec j) (off : Int) (pos : Nat)
-    (hp : (j : Int) - off = pos) :
+    (hp : (j : Int) - off = pos) (hb : ByteOk s0) :
     obs (addgroup groups g off { s0 with tk := stand s0.tk j }) = stepTo s0 (groupPiece s0.tk groups g pos j) := by
   unfold addgroup groupPiece
   by_cases hg : g > groups
   · rw [if_pos hg, if_pos hg, obs_terr (at_stand s0.tk j h), hp]; rfl
-  · rw [if_neg hg, if_neg hg]
+  · rw [if_neg hg, if_neg hg, M.bind_app, addliteral_eq (s := { s0 with tk := stand s0.tk j }) hb]
     rfl
 
 theorem lappend_law (x : Str) (s0 : TSt) (j : Nat) :
@@ -177,7 +211,7 @@ theorem untilSpec_ok {term : Nat} {msg : Str} {t t' : Tk} {i : Nat} {name : Str}
         rw [← this]; exact hx
 
 theorem templateG_law (E : Env) (groups : Nat) (gi : List (Str × Nat)) (s0 : TSt) {i : Nat}
-    (h : ¬lone s0.tk.dec i) :
+    (h : ¬lone s0.tk.dec i) (hb : ByteOk s0) :
     obs (templateG E groups gi { s0 with tk := stand s0.tk i }) = stepTo s0 (tplG E groups gi s0.tk i) := by
   have hs := at_stand s0.tk i h
   unfold templateG tplG
@@ -223,7 +257,7 @@ theorem templateG_law (E : Env) (groups : Nat) (gi : List (Str × Nat)) (s0 : TS
           rw [epos] at this
           exact this
         · rw [if_neg hg, if_neg hg]
-          exact addgroup_law groups g s0 hl2 _ (i + 1) epos
+          exact addgroup_law groups g s0 hl2 _ (i + 1) epos hb
     · rw [if_pos (by simp [hd]), if_neg hd, obs_then, obs_ttk]
       simp only
       rw [obs_checkgroupname hs2, epos]
@@ -236,10 +270,10 @@ theorem templateG_law (E : Env) (groups : Nat) (gi : List (Str × Nat)) (s0 : TS
         simp only [Except.map, andThen]
         cases gi.lookup name with
         | none => rfl
-        | some g => exact addgroup_law groups g s0 hl2 _ (i + 1) epos
+        | some g => exact addgroup_law groups g s0 hl2 _ (i + 1) epos hb
 
 theorem templateDigit_law (groups : Nat) (s0 : TSt) {i c : Nat} (hc : isDigit c = true) (hi : 2 ≤ i)
-    (h : ¬lone s0.tk.dec i) :
+    (h : ¬lone s0.tk.dec i) (hb : ByteOk s0) :
     obs (templateDigit groups [92, c] c { s0 with tk := stand s0.tk i }) =
       stepTo s0 (tplDigit groups s0.tk i c) := by
   have hs := at_stand s0.tk i h
@@ -266,7 +300,7 @@ theorem templateDigit_law (groups : Nat) (s0 : TSt) {i c : Nat} (hc : isDigit c 
     have e2 : intOf 10 (([92, c, d] : Str).drop 1) = (c - 48) * 10 + (d - 48) := by
       simp [intOf, digitVal_dec hc, digitVal_dec hdig]
     have hgrp := addgroup_law groups ((c - 48) * 10 + (d - 48)) s0 hl
-      ((([92, c, d] : Str).length : Int) - 1) (i - 1) (by simp; omega)
+      ((([92, c, d] : Str).length : Int) - 1) (i - 1) (by simp; omega) hb
     by_cases h2 : isOct c = true ∧ isOct d = true
     · simp only [h2.1, h2.2, Bool.and_self, Bool.true_and, and_self, if_true]
       rcases inSet_while isOct hl with ⟨h3, e, r', hd', h9', hoct, htok', hw'⟩ | ⟨h3, hw'⟩
@@ -300,7 +334,7 @@ theorem templateDigit_law (groups : Nat) (s0 : TSt) {i c : Nat} (hc : isDigit c 
       rw [e2]; exact hgrp
   · simp only [h1, Bool.false_eq_true, if_false, hw]
     rw [e1]
-    exact addgroup_law groups (c - 48) s0 h _ (i - 1) (by simp; omega)
+    exact addgroup_law groups (c - 48) s0 h _ (i - 1) (by simp; omega) hb
 
 theorem oct_lt {c : Nat} (h : isOct c = true) : c - 48 < 8 := by
   simp only [isOct, Bool.and_eq_true, decide_eq_true_eq] at h; omega
@@ -372,7 +406,7 @@ theorem templateZero_law (s0 : TSt) {i : Nat} (h : ¬lone s0.tk.dec i) :
 
 /-- One turn of the loop after `get`. -/
 theorem templateTok_law (E : Env) (groups : Nat) (gi : List (Str × Nat)) (s0 : TSt) {i : Nat} (h : At s0.tk i)
-    {x : Str} (hx : tokAt s0.tk.dec i = some x) :
+    {x : Str} (hx : tokAt s0.tk.dec i = some x) (hb : ByteOk s0) :
     (match obs (get_ s0.tk) with
       | .error e => .error e
       | .ok (_, t') => obs (templateTok E groups gi x { s0 with tk := t' })) =
@@ -413,14 +447,14 @@ theorem templateTok_law (E : Env) (groups : Nat) (gi : List (Str × Nat)) (s0 : 
       rw [if_pos (by rfl)]
       simp only [List.getD_cons_succ, List.getD_cons_zero]
       by_cases c1 : d = 103
-      · rw [if_pos c1, if_pos c1]; exact templateG_law E groups gi s0 hl
+      · rw [if_pos c1, if_pos c1]; exact templateG_law E groups gi s0 hl hb
       rw [if_neg c1, if_neg c1]
       by_cases c2 : d = 48
       · subst c2
         rw [if_pos rfl, if_pos rfl]; exact templateZero_law s0 hl
       rw [if_neg c2, if_neg c2]
       by_cases c3 : isDigit d = true
-      · rw [if_pos c3, if_pos c3]; exact templateDigit_law groups s0 c3 (by omega) hl
+      · rw [if_pos c3, if_pos c3]; exact templateDigit_law groups s0 c3 (by omega) hl hb
       rw [if_neg c3, if_neg c3, escapesGet_eq]
       cases charEsc.lookup d with
       | some v => exact lappend_law [v] s0 (i + 2)
@@ -507,6 +541,101 @@ theorem tplStep_lt {E : Env} {groups : Nat} {gi : List (Str × Nat)} {t : Tk} {i
                 · cases h
                 · cases h; exact ⟨by omega, hl⟩
 
+theorem groupPiece_text {t : Tk} {gs g pos j k : Nat} {x : Str} (h : groupPiece t gs g pos j = .ok (.text x, k)) :
+    False := by
+  unfold groupPiece at h; split at h <;> cases h
+
+theorem oct2_lt (s : Str) : intOf 8 (whileText isOct 2 s) < 256 := by
+  rw [while2]
+  have h1 : ∀ r : Str, whileText isOct 1 r = [] ∨ ∃ d, whileText isOct 1 r = [d] ∧ isOct d = true := by
+    intro r
+    cases r with
+    | nil => exact .inl rfl
+    | cons c r =>
+      by_cases hc : (isOct c && c != 92) = true
+      · exact .inr ⟨c, by simp [whileText, List.takeWhile_cons, hc], (Bool.and_eq_true _ _ ▸ hc).1⟩
+      · exact .inl (by simp [whileText, List.takeWhile_cons, hc])
+  rcases h1 s with h | ⟨d, h, hd⟩
+  · simp [h, intOf]
+  · rw [h]
+    have d8 := oct_lt hd
+    rcases h1 (s.drop 1) with h' | ⟨e, h', he⟩
+    · simp only [h']; simp [intOf, digitVal_dec (isDigit_of_oct hd)]; omega
+    · have e8 := oct_lt he
+      simp only [h']; simp [intOf, digitVal_dec (isDigit_of_oct hd), digitVal_dec (isDigit_of_oct he)]; omega
+
+theorem charEsc_lt {c v : Nat} (h : charEsc.lookup c = some v) : v < 256 := by
+  simp only [charEsc, List.lookup] at h
+  repeat' split at h
+  all_goals first | (cases h; decide) | cases h
+
+/-- The text of a piece holds bytes only when the template does. -/
+theorem tplStep_byte {E : Env} {groups : Nat} {gi : List (Str × Nat)} {t : Tk} {i j : Nat} {x : Str}
+    (hd : ∀ c ∈ t.dec, c < 256) (h : tplStep E groups gi t i = .ok (.text x, j)) : ∀ c ∈ x, c < 256 := by
+  have hm : ∀ c ∈ t.dec.drop i, c < 256 := fun c hc => hd c (List.mem_of_mem_drop hc)
+  unfold tplStep at h
+  obtain ⟨rest, hr⟩ : ∃ rest, t.dec.drop i = rest := ⟨_, rfl⟩
+  rw [hr] at h hm
+  cases rest with
+  | nil => cases h; intro c hc; cases hc
+  | cons c r =>
+    simp only at h
+    split at h
+    · split at h
+      · cases h
+      · cases h; intro d hx; simp only [List.mem_singleton] at hx; subst hx; exact hm _ (by simp)
+    · split at h
+      · cases h
+      · rename_i hc hl
+        split at h
+        · exfalso
+          unfold tplG at h
+          simp only at h
+          repeat' split at h
+          all_goals first | cases h | exact groupPiece_text h
+        · split at h
+          · split at h
+            · cases h
+            · cases h; intro d hx; simp only [List.mem_singleton] at hx; subst hx; exact oct2_lt _
+          · split at h
+            · unfold tplDigit at h
+              split at h
+              · exact (groupPiece_text h).elim
+              · split at h
+                · cases h
+                · split at h
+                  · exact (groupPiece_text h).elim
+                  · split at h
+                    · cases h
+                    · simp only at h
+                      split at h
+                      · cases h
+                      · cases h; intro d hx; simp only [List.mem_singleton] at hx; subst hx; omega
+            · split at h
+              · rename_i v hv
+                cases h; intro d hx; simp only [List.mem_singleton] at hx; subst hx; exact charEsc_lt hv
+              · split at h
+                · cases h
+                · cases h
+                  intro d hx
+                  simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+                  rcases hx with rfl | rfl
+                  · decide
+                  · cases r with
+                    | nil => decide
+                    | cons e r => exact hm _ (by simp)
+
+theorem byteOk_addPiece {E : Env} {groups : Nat} {gi : List (Str × Nat)} {s : TSt} {i j : Nat} {p : Piece}
+    (hb : ByteOk s) (h : tplStep E groups gi s.tk i = .ok (p, j)) : ByteOk (addPiece s j p) := by
+  intro hi
+  cases p with
+  | group g => exact ⟨(hb hi).1, fun c hc => by cases hc⟩
+  | text x =>
+    refine ⟨(hb hi).1, fun c hc => ?_⟩
+    rcases List.mem_append.1 hc with hc | hc
+    · exact (hb hi).2 c hc
+    · exact tplStep_byte (hb hi).1 h c hc
+
 theorem tplStep_stand (E : Env) (groups : Nat) (gi : List (Str × Nat)) (t : Tk) (k i : Nat) :
     tplStep E groups gi (stand t k) i = tplStep E groups gi t i := rfl
 
@@ -535,21 +664,21 @@ theorem tplRun_stand (E : Env) (groups : Nat) (gi : List (Str × Nat)) (t : Tk) 
   exact fun i => this _ i (Nat.le_refl _)
 
 theorem templateLoop_law (E : Env) (groups : Nat) (gi : List (Str × Nat)) : ∀ (fuel : Nat) (s : TSt) (i : Nat),
-    At s.tk i → s.tk.dec.length - i < fuel →
+    At s.tk i → s.tk.dec.length - i < fuel → ByteOk s →
     (match (do templateLoop E groups gi fuel; addliteral : M TSt Unit) s with
       | (.ok (), s) => .ok s.result
       | (.error e, _) => .error e) =
-      (tplRun E groups gi s.tk i).map fun ps => s.result ++ assemble s.literal ps := by
+      (tplRun E groups gi s.tk i).map fun ps => s.result ++ assemble (mkOf s.tk) s.literal ps := by
   intro fuel
   have conv : ∀ (m : M TSt Unit) (s : TSt), (match m s with
       | (.ok (), s) => .ok s.result
-      | (.error e, _) => (.error e : Except Exc (List TItem))) = (obs (m s)).map fun r => r.2.result := by
+      | (.error e, _) => (.error e : Except Exc (List Part))) = (obs (m s)).map fun r => r.2.result := by
     intro m s; cases m s with
     | mk r s => cases r <;> rfl
   induction fuel with
-  | zero => intro s i _ hf; omega
+  | zero => intro s i _ hf _; omega
   | succ fuel ih =>
-    intro s i h hf
+    intro s i h hf hb
     rw [conv, obs_then]
     unfold templateLoop
     rw [obs_then, obs_ttk]
@@ -559,7 +688,7 @@ theorem templateLoop_law (E : Env) (groups : Nat) (gi : List (Str × Nat)) : ∀
       cases hx : tokAt s.tk.dec i with
       | none => exact absurd (List.drop_eq_nil_iff.1 (tokAt_none h.1 hx)) (by omega)
       | some x =>
-        have key := templateTok_law E groups gi s h hx
+        have key := templateTok_law E groups gi s h hx hb
         rw [obs_get_ h, hx] at key ⊢
         cases hst : tplStep E groups gi s.tk i with
         | error e =>
@@ -581,7 +710,7 @@ theorem templateLoop_law (E : Env) (groups : Nat) (gi : List (Str × Nat)) : ∀
             simp only [andThen]
             have hA : At (addPiece s j p).tk j := by cases p <;> exact at_stand s.tk j hlj
             have hdec : (addPiece s j p).tk.dec = s.tk.dec := by cases p <;> rfl
-            have := ih (addPiece s j p) j hA (by rw [hdec]; omega)
+            have := ih (addPiece s j p) j hA (by rw [hdec]; omega) (byteOk_addPiece hb hst)
             rw [conv, obs_then] at this
             simp only [Except.map, andThen] at this
             rw [this, if_pos hij]
@@ -592,11 +721,16 @@ theorem templateLoop_law (E : Env) (groups : Nat) (gi : List (Str × Nat)) : ∀
             rw [hrun]
             cases tplRun E groups gi s.tk j with
             | error e => rfl
-            | ok ps => cases p <;> simp [addPiece, assemble]
+            | ok ps =>
+              have hmk : ∀ k, mkOf (stand s.tk k) = mkOf s.tk := fun _ => rfl
+              cases p <;> simp [addPiece, assemble, hmk]
     · rw [dif_neg hi]
       have hd : s.tk.dec.drop i = [] := List.drop_eq_nil_of_le (by omega)
       have hx : tokAt s.tk.dec i = none := by simp [tokAt, hd]
       rw [obs_get_ h, hx, tokEnd_none hx, if_neg h.1]
+      have hb' : ByteOk { s with tk := stand s.tk i } := hb
+      simp only [Except.map, andThen, obs_pure]
+      rw [addliteral_eq hb']
       rfl
 
 /-- `parse_template(source, pattern)`, `Lib/re/_parser.py:989-1065`, for every template (`str` or bytes), every
@@ -605,13 +739,21 @@ that is no backslash is itself; `\g<...>` is a group by number or by name; `\0` 
 a character; `\1` to `\9` a group of one or two digits, or with two more digits, all three octal, a character
 (at most 0o377); the escapes of one character; another ASCII letter 'bad escape'; anything else keeps its
 backslash. Every exception has its text and position, the first one from the left is raised, and the result
-is the pieces with the text between groups joined. None of it depends on the model's fuel. -/
+is the pieces with the text between groups joined, one text before each group and one after the last, empty or
+not. The texts have the template's own type: `str` for a `str` template, and for a bytes one bytes objects with
+the same numbers, so `encode('latin-1')` never raises there. The only hypothesis is that the items of a
+bytes-like object are below 256, which is what a byte is. None of it depends on the model's fuel. -/
 def TemplateLaw : Prop :=
-  (∀ (E : Env) (src : Src) (groups : Nat) (groupindex : List (Str × Nat)),
+  (∀ (E : Env) (src : Src) (groups : Nat) (groupindex : List (Str × Nat)), src.Bytes →
     parseTemplate E src groups groupindex =
       match Tk.new src with
       | .error e => .error e
-      | .ok t => (tplRun E groups groupindex t 0).map (assemble [])) ∧
+      | .ok t => (tplRun E groups groupindex t 0).map (assemble (ownType src) [])) ∧
+  (∀ (E : Env) (src : Src) (groups : Nat) (groupindex : List (Str × Nat)) (r : List Part), src.Bytes →
+    parseTemplate E src groups groupindex = .ok r → ∀ x, .text x ∈ r →
+      match src with
+      | .str _ => ∃ s, x = .str s
+      | _ => ∃ b, x = .bytes b ∧ ∀ c ∈ b, c < 256) ∧
   (∀ (E : Env) (groups : Nat) (groupindex : List (Str × Nat)) (t : Tk) (i j : Nat) (p : Piece),
     i < t.dec.length → tplStep E groups groupindex t i = .ok (p, j) → i < j)
 
@@ -621,15 +763,112 @@ theorem new_dec {src : Src} {t : Tk} (h : Tk.new src = .ok t) : t.dec = src.cps 
   | bytes s => rw [initLaw_proven.2.1] at h; split at h <;> cases h; rfl
   | other ty => cases h
 
-theorem templateLaw_proven : TemplateLaw := by
-  refine ⟨fun E src groups gi => ?_, fun E groups gi t i j p hi h => (tplStep_lt hi h).1⟩
+theorem new_own {src : Src} {t : Tk} (h : Tk.new src = .ok t) : mkOf t = ownType src := by
+  cases src with
+  | str s => rw [initLaw_proven.1] at h; split at h <;> cases h; rfl
+  | bytes s => rw [initLaw_proven.2.1] at h; split at h <;> cases h; rfl
+  | other ty => cases h
+
+theorem parseTemplate_eq (E : Env) (src : Src) (groups : Nat) (gi : List (Str × Nat)) (hs : src.Bytes) :
+    parseTemplate E src groups gi =
+      match Tk.new src with
+      | .error e => .error e
+      | .ok t => (tplRun E groups gi t 0).map (assemble (ownType src) []) := by
   unfold parseTemplate
   cases h : Tk.new src with
   | error e => rfl
   | ok t =>
+    have hb : ByteOk { tk := t } := by
+      intro hi
+      refine ⟨?_, fun c hc => by cases hc⟩
+      show ∀ c ∈ t.dec, c < 256
+      rw [new_dec h]
+      cases src with
+      | str s => rw [initLaw_proven.1] at h; split at h <;> cases h; cases hi
+      | bytes s => exact hs
+      | other ty => cases h
     have := templateLoop_law E groups gi (src.cps.length + 2) { tk := t } 0 (initLaw_proven.2.2.2 src t h)
-      (by rw [new_dec h]; omega)
-    simp only [List.nil_append] at this
+      (by rw [new_dec h]; omega) hb
+    simp only [List.nil_append, new_own h] at this
     exact this
+
+/-- Every text of the joined pieces is `mk` of code points that all pass a test the pieces pass. -/
+theorem assemble_text (mk : Str → Src) (P : Nat → Prop) : ∀ (ps : List Piece) (l : Str), (∀ c ∈ l, P c) →
+    (∀ x, .text x ∈ ps → ∀ c ∈ x, P c) → ∀ y, .text y ∈ assemble mk l ps → ∃ x, y = mk x ∧ ∀ c ∈ x, P c := by
+  intro ps
+  induction ps with
+  | nil =>
+    intro l hl _ y hy
+    simp only [assemble, List.mem_singleton, Part.text.injEq] at hy
+    exact ⟨l, hy, hl⟩
+  | cons p r ih =>
+    intro l hl hp y hy
+    cases p with
+    | text s =>
+      refine ih (l ++ s) (fun c hc => ?_) (fun x hx => hp x (by simp [hx])) y hy
+      rcases List.mem_append.1 hc with hc | hc
+      · exact hl c hc
+      · exact hp s (by simp) c hc
+    | group g =>
+      simp only [assemble, List.mem_cons, Part.text.injEq, reduceCtorEq, false_or] at hy
+      rcases hy with hy | hy
+      · exact ⟨l, hy, hl⟩
+      · exact ih [] (fun c hc => by cases hc) (fun x hx => hp x (by simp [hx])) y hy
+
+theorem tplRun_byte {E : Env} {groups : Nat} {gi : List (Str × Nat)} {t : Tk} (hd : ∀ c ∈ t.dec, c < 256) :
+    ∀ (n i : Nat) (ps : List Piece), t.dec.length - i ≤ n → tplRun E groups gi t i = .ok ps →
+      ∀ x, .text x ∈ ps → ∀ c ∈ x, c < 256 := by
+  intro n
+  induction n with
+  | zero =>
+    intro i ps hn h
+    rw [tplRun, dif_neg (by omega)] at h
+    cases h; intro x hx; cases hx
+  | succ n ih =>
+    intro i ps hn h
+    rw [tplRun] at h
+    by_cases hi : i < t.dec.length
+    · rw [dif_pos hi] at h
+      cases hst : tplStep E groups gi t i with
+      | error e => rw [hst] at h; cases h
+      | ok q =>
+        obtain ⟨p, j⟩ := q
+        rw [hst] at h
+        have hij := (tplStep_lt hi hst).1
+        simp only [if_pos hij] at h
+        cases hr : tplRun E groups gi t j with
+        | error e => rw [hr] at h; cases h
+        | ok qs =>
+          rw [hr] at h
+          cases h
+          intro x hx
+          rcases List.mem_cons.1 hx with hx | hx
+          · subst hx; exact tplStep_byte hd hst
+          · exact ih j qs (by omega) hr x hx
+    · rw [dif_neg hi] at h
+      cases h; intro x hx; cases hx
+
+theorem templateLaw_proven : TemplateLaw := by
+  refine ⟨parseTemplate_eq, fun E src groups gi r hs hr x hx => ?_,
+    fun E groups gi t i j p hi h => (tplStep_lt hi h).1⟩
+  rw [parseTemplate_eq E src groups gi hs] at hr
+  cases h : Tk.new src with
+  | error e => rw [h] at hr; cases hr
+  | ok t =>
+    rw [h] at hr
+    simp only at hr
+    cases hq : tplRun E groups gi t 0 with
+    | error e => rw [hq] at hr; cases hr
+    | ok ps =>
+      rw [hq] at hr
+      cases hr
+      cases src with
+      | str s =>
+        obtain ⟨y, hy, _⟩ := assemble_text _ (fun _ => True) ps [] (fun _ _ => trivial) (fun _ _ _ _ => trivial) x hx
+        exact ⟨y, hy⟩
+      | bytes b =>
+        exact assemble_text _ (· < 256) ps [] (fun c hc => by cases hc)
+          (tplRun_byte (by rw [new_dec h]; exact hs) _ 0 ps (Nat.le_refl _) hq) x hx
+      | other ty => cases h
 
 end PyLean.TextLibs.Re.Psr

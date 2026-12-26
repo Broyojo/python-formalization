@@ -306,6 +306,104 @@ mutual
         congr 1 <;> (repeat' split) <;> omega
 end
 
+/-! ### `lo <= hi` -/
+
+mutual
+  /-- What holds of every tree the parser builds: a repeat has `min <= max` (:675-677) and a `BRANCH` has
+  an alternative. -/
+  def Shaped : List Node → Prop
+    | [] => True
+    | n :: r => ShapedNode n ∧ Shaped r
+  def ShapedNode : Node → Prop
+    | .repeat_ _ mn mx p => mn ≤ mx ∧ Shaped p
+    | .branch alts => alts ≠ [] ∧ ShapedAlts alts
+    | .grouprefExists _ y (some n) => Shaped y ∧ Shaped n
+    | .grouprefExists _ y none => Shaped y
+    | .subpattern _ _ _ p | .atomic p => Shaped p
+    | _ => True
+  def ShapedAlts : List (List Node) → Prop
+    | [] => True
+    | a :: r => Shaped a ∧ ShapedAlts r
+end
+
+/-- Every width in `state.groupwidths` has `lo <= hi`; `closegroup` stores results of `getwidth` only. -/
+def WidthsOrdered (gw : List (Option (Nat × Nat))) : Prop :=
+  ∀ (g : Nat) (w : Nat × Nat), gw[g]? = some (some w) → w.1 ≤ w.2
+
+/-- `lo <= hi` before the cut at `MAXWIDTH`: `hi` may be past it and `lo` further still. -/
+def Ordered (w : Nat × Nat) : Prop := w.1 ≤ w.2 ∨ MAXWIDTH ≤ w.2
+
+theorem clampW_ordered {w : Nat × Nat} (h : Ordered w) : (clampW w).1 ≤ (clampW w).2 := by
+  unfold Ordered at h
+  simp only [clampW, Nat.min_def]
+  split <;> split <;> omega
+
+theorem ordered_add {lo hi i j : Nat} (h : Ordered (lo, hi)) (h' : i ≤ j) : Ordered (lo + i, hi + j) := by
+  unfold Ordered at *; simp only at *; omega
+
+mutual
+  theorem widthList_ordered {gw : List (Option (Nat × Nat))} (hg : WidthsOrdered gw) :
+      ∀ p, Shaped p → Ordered (widthList gw p)
+    | [], _ => by rw [widthList]; exact .inl (Nat.le_refl _)
+    | n :: r, h => by
+      rw [Shaped] at h
+      rw [widthList]
+      exact widthNode_ordered hg n h.1 (widthList_ordered hg r h.2)
+
+  theorem widthNode_ordered {gw : List (Option (Nat × Nat))} (hg : WidthsOrdered gw) :
+      ∀ n, ShapedNode n → ∀ {lo hi : Nat}, Ordered (lo, hi) → Ordered (widthNode gw n lo hi)
+    | .literal _, _, _, _, h | .notLiteral _, _, _, _, h | .any, _, _, _, h | .in_ _, _, _, _, h => by
+      rw [widthNode]; exact ordered_add h (Nat.le_refl _)
+    | .at_ _, _, _, _, h | .assert_ _ _, _, _, _, h | .assertNot _ _, _, _, _, h | .failure, _, _, _, h => by
+      simp only [widthNode]; exact h
+    | .groupref g, _, _, _, h => by
+      rw [widthNode]
+      refine ordered_add h ?_
+      cases hq : gw[g]? with
+      | none => simp [List.getD, hq]
+      | some w =>
+        cases w with
+        | none => simp [List.getD, hq]
+        | some w => simpa [List.getD, hq] using hg g w hq
+    | .grouprefExists _ y (some n), hs, _, _, h => by
+      rw [ShapedNode] at hs
+      have h1 := clampW_ordered (widthList_ordered hg y hs.1)
+      have h2 := clampW_ordered (widthList_ordered hg n hs.2)
+      simp only [widthNode]
+      refine ordered_add h ?_
+      simp only [Nat.min_def, Nat.max_def]
+      split <;> split <;> omega
+    | .grouprefExists _ y none, _, lo, hi, h => by
+      simp only [widthNode]
+      exact ordered_add (i := 0) h (Nat.zero_le _)
+    | .branch alts, hs, _, _, h => by
+      rw [ShapedNode] at hs
+      rw [widthNode]
+      exact ordered_add h (widthAlts_ordered hg alts hs.1 hs.2)
+    | .subpattern _ _ _ p, hs, _, _, h | .atomic p, hs, _, _, h => by
+      rw [ShapedNode] at hs
+      rw [widthNode]
+      exact ordered_add h (clampW_ordered (widthList_ordered hg p hs))
+    | .repeat_ _ mn mx p, hs, lo, hi, h => by
+      rw [ShapedNode] at hs
+      have h1 := clampW_ordered (widthList_ordered hg p hs.2)
+      rw [widthNode]
+      by_cases hm : mx = MAXREPEAT ∧ (clampW (widthList gw p)).2 ≠ 0
+      · simp only [hm, ne_eq, not_false_eq_true, and_self, if_true]
+        exact .inr (Nat.le_add_left _ _)
+      · simp only [hm, if_false]
+        exact ordered_add h (Nat.mul_le_mul h1 hs.1)
+
+  theorem widthAlts_ordered {gw : List (Option (Nat × Nat))} (hg : WidthsOrdered gw) :
+      ∀ alts, alts ≠ [] → ShapedAlts alts → (widthAlts gw alts).1 ≤ (widthAlts gw alts).2
+    | [], h, _ => absurd rfl h
+    | a :: r, _, hs => by
+      rw [ShapedAlts] at hs
+      have h1 := clampW_ordered (widthList_ordered hg a hs.1)
+      rw [widthAlts]
+      exact Nat.le_trans (Nat.min_le_right _ _) (Nat.le_trans h1 (Nat.le_max_right _ _))
+end
+
 /-- `SubPattern.getwidth`, `Lib/re/_parser.py:178-228`, for every tree, every `groupwidths` and any cached
 widths in it. A pattern with a cached width returns it, whatever its data. Otherwise the width is the sum
 over the items up to the first `SUCCESS`, each bound cut at `MAXWIDTH` (2**64): 1 for a character, a set or
@@ -314,17 +412,21 @@ bounds for a repeat, with no upper bound for `MAXREPEAT` of a body that can matc
 group's width for a `GROUPREF` (`TypeError` for an open group); for a conditional, the least and the
 greatest of both branches, or from 0 without a second one; 0 for anything else. The width is stored in the
 pattern, so the next call returns it, and an exception stores nothing. On a tree the parser builds, whose
-references are to closed groups, this is `getwidth gw p`, the closed form the compiler model uses. -/
+references are to closed groups, this is `getwidth gw p`, the closed form the compiler model uses; it has
+`lo <= hi <= MAXWIDTH` when every repeat has `min <= max`, every `BRANCH` an alternative and every closed
+group `lo <= hi`, as in all the parser builds. -/
 def GetwidthLaw : Prop :=
   (∀ gw c data, getwidthM gw (.mk c data) =
     match widthSpec gw (.mk c data) with
     | .ok w => (.ok w, .mk (some w) data)
     | .error e => (.error e, .mk c data)) ∧
   (∀ gw w data, getwidthM gw (.mk (some w) data) = (.ok w, .mk (some w) data)) ∧
-  (∀ gw p, RefsOk gw p → treeWidth gw p = .ok (getwidth gw p))
+  (∀ gw p, RefsOk gw p → treeWidth gw p = .ok (getwidth gw p)) ∧
+  (∀ gw p, WidthsOrdered gw → Shaped p → (getwidth gw p).1 ≤ (getwidth gw p).2 ∧ (getwidth gw p).2 ≤ MAXWIDTH)
 
 theorem getwidthLaw_proven : GetwidthLaw := by
-  refine ⟨fun gw c data => ?_, fun gw w data => ?_, fun gw p h => ?_⟩
+  refine ⟨fun gw c data => ?_, fun gw w data => ?_, fun gw p h => ?_, fun gw p hg hs =>
+    ⟨clampW_ordered (widthList_ordered hg p hs), Nat.min_le_right _ _⟩⟩
   · rw [getwidthM, subWidth_eq]
     cases widthSpec gw (.mk c data) <;> rfl
   · rw [getwidthM, subWidth]

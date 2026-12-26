@@ -141,14 +141,14 @@ mutual
       match groupWidth gw g with
       | .ok (i, j) => loopWidth gw r (lo + i) (hi + j)
       | .error e => .error e
-    | .gex yes (some no) :: r, lo, hi =>                                        -- :215-219, :223-224
+    | .gex yes (some no) :: r, lo, hi =>                                        -- :215-220, :223-224
       match subWidth gw yes with
       | .error e => .error e
       | .ok (i, j) =>
         match subWidth gw no with
         | .ok (l, h) => loopWidth gw r (lo + Nat.min i l) (hi + Nat.max j h)
         | .error e => .error e
-    | .gex yes none :: r, lo, hi =>                                             -- :215-216, :220-224
+    | .gex yes none :: r, lo, hi =>                                             -- :215-216, :221-224
       match subWidth gw yes with
       | .error e => .error e
       | .ok (_, j) => loopWidth gw r (lo + 0) (hi + j)

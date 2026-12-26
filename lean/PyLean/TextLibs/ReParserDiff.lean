@@ -157,7 +157,8 @@ def run (encL : List Node → Json) (fn : String) (j : Json) : Except String Jso
     let E ← decEnv j
     let gi ← arrOf (pair cps Json.getNat?) (← field j "gi")
     return ok (encR (fun r => Json.arr (r.map fun
-      | .lit s => toJson s
+      | .text (.str s) => Json.mkObj [("str", toJson s)]
+      | .text s => Json.mkObj [("bytes", toJson s.cps)]
       | .group g => Json.mkObj [("g", toJson g)]).toArray)
       (parseTemplate E (← decSrc (← field j "src")) (← getNat j "groups") gi))
   | "re.unit" =>

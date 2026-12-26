@@ -289,7 +289,8 @@ def GetwidthLawBy (f : List (Option (Nat × Nat)) → M WSub (Nat × Nat)) : Pro
     | .ok w => (.ok w, .mk (some w) data)
     | .error e => (.error e, .mk c data)) ∧
   (∀ gw w data, f gw (.mk (some w) data) = (.ok w, .mk (some w) data)) ∧
-  (∀ gw p, RefsOk gw p → treeWidth gw p = .ok (getwidth gw p))
+  (∀ gw p, RefsOk gw p → treeWidth gw p = .ok (getwidth gw p)) ∧
+  (∀ gw p, WidthsOrdered gw → Shaped p → (getwidth gw p).1 ≤ (getwidth gw p).2 ∧ (getwidth gw p).2 ≤ MAXWIDTH)
 
 theorem getwidthLawBy_self : GetwidthLawBy getwidthM ↔ GetwidthLaw := Iff.rfl
 
@@ -736,36 +737,76 @@ theorem not_ParseFlagsLaw_4 : ¬ParseFlagsLawBy (fun c s => match parseFlags c {
   exact absurd (h ⟨(stand ⟨true, .str ([76, 58]), ([76, 58]), 0, none⟩ 1), GS.init, []⟩ 1 76 (by decide +kernel) (.inl (by decide))) (by decide +kernel)
 
 /-- `TemplateLaw` with another function in the place of the model's. -/
-def TemplateLawBy (f : Env → Src → Nat → List (Str × Nat) → Except Exc (List TItem)) : Prop :=
-  (∀ (E : Env) (src : Src) (groups : Nat) (groupindex : List (Str × Nat)),
+def TemplateLawBy (f : Env → Src → Nat → List (Str × Nat) → Except Exc (List Part)) : Prop :=
+  (∀ (E : Env) (src : Src) (groups : Nat) (groupindex : List (Str × Nat)), src.Bytes →
     f E src groups groupindex =
       match Tk.new src with
       | .error e => .error e
-      | .ok t => (tplRun E groups groupindex t 0).map (assemble [])) ∧
+      | .ok t => (tplRun E groups groupindex t 0).map (assemble (ownType src) [])) ∧
+  (∀ (E : Env) (src : Src) (groups : Nat) (groupindex : List (Str × Nat)) (r : List Part), src.Bytes →
+    f E src groups groupindex = .ok r → ∀ x, .text x ∈ r →
+      match src with
+      | .str _ => ∃ s, x = .str s
+      | _ => ∃ b, x = .bytes b ∧ ∀ c ∈ b, c < 256) ∧
   (∀ (E : Env) (groups : Nat) (groupindex : List (Str × Nat)) (t : Tk) (i j : Nat) (p : Piece),
     i < t.dec.length → tplStep E groups groupindex t i = .ok (p, j) → i < j)
 
 theorem templateLawBy_self : TemplateLawBy parseTemplate ↔ TemplateLaw := Iff.rfl
 
+/-- The law leaves no choice: a function that has it is `parse_template`, the types of the texts included. -/
+theorem templateLawBy_unique {f : Env → Src → Nat → List (Str × Nat) → Except Exc (List Part)}
+    (h : TemplateLawBy f) (E : Env) (src : Src) (groups : Nat) (groupindex : List (Str × Nat)) (hs : src.Bytes) :
+    f E src groups groupindex = parseTemplate E src groups groupindex :=
+  (h.1 E src groups groupindex hs).trans (templateLaw_proven.1 E src groups groupindex hs).symm
+
 /-- Always an empty list. -/
 theorem not_TemplateLaw_1 : ¬TemplateLawBy (fun _ _ _ _ => .ok []) := by
   intro h
-  exact absurd ((h.1 {} (.str [97]) 1 []).trans (templateLaw_proven.1 {} (.str [97]) 1 []).symm) (by decide +kernel)
+  exact absurd (templateLawBy_unique h {} (.str [97]) 1 [] trivial) (by decide +kernel)
 
 /-- Without the test of the group number. -/
 theorem not_TemplateLaw_2 : ¬TemplateLawBy (fun E s _ gi => parseTemplate E s 99 gi) := by
   intro h
-  exact absurd ((h.1 {} (.str [92, 50]) 1 []).trans (templateLaw_proven.1 {} (.str [92, 50]) 1 []).symm) (by decide +kernel)
+  exact absurd (templateLawBy_unique h {} (.str [92, 50]) 1 [] trivial) (by decide +kernel)
 
 /-- Three octal digits read as a group of two and a digit. -/
 theorem not_TemplateLaw_3 : ¬TemplateLawBy (fun E s g gi => if s = .str [92, 49, 48, 49] then .error (.pat (lit "invalid group reference 10") (some s) (some 1)) else parseTemplate E s g gi) := by
   intro h
-  exact absurd ((h.1 {} (.str [92, 49, 48, 49]) 1 []).trans (templateLaw_proven.1 {} (.str [92, 49, 48, 49]) 1 []).symm) (by decide +kernel)
+  exact absurd (templateLawBy_unique h {} (.str [92, 49, 48, 49]) 1 [] trivial) (by decide +kernel)
 
 /-- A bad escape kept as it is. -/
 theorem not_TemplateLaw_4 : ¬TemplateLawBy (fun E s g gi => match parseTemplate E s g gi with | .error _ => .ok [] | r => r) := by
   intro h
-  exact absurd ((h.1 {} (.str [92, 113]) 1 []).trans (templateLaw_proven.1 {} (.str [92, 113]) 1 []).symm) (by decide +kernel)
+  exact absurd (templateLawBy_unique h {} (.str [92, 113]) 1 [] trivial) (by decide +kernel)
+
+/-- `str` texts whatever the template: `addliteral` without its `else` branch. -/
+theorem not_TemplateLaw_5 : ¬TemplateLawBy (fun E s g gi => (parseTemplate E s g gi).map (·.map fun
+    | .text x => .text (.str x.cps)
+    | p => p)) := by
+  intro h
+  exact absurd (templateLawBy_unique h {} (.bytes [97]) 1 [] (by simp [Src.Bytes])) (by decide +kernel)
+
+/-- Bytes texts whatever the template: `addliteral` with its `else` branch only. -/
+theorem not_TemplateLaw_6 : ¬TemplateLawBy (fun E s g gi => (parseTemplate E s g gi).map (·.map fun
+    | .text x => .text (.bytes x.cps)
+    | p => p)) := by
+  intro h
+  exact absurd (templateLawBy_unique h {} (.str [97]) 1 [] trivial) (by decide +kernel)
+
+/-- A bytes text encoded as UTF-8 and not as latin-1. -/
+theorem not_TemplateLaw_7 : ¬TemplateLawBy (fun E s g gi => (parseTemplate E s g gi).map (·.map fun
+    | .text (.bytes b) => .text (.bytes (b.flatMap fun c => if c < 128 then [c] else [192 + c / 64, 128 + c % 64]))
+    | p => p)) := by
+  intro h
+  exact absurd (templateLawBy_unique h {} (.bytes [233]) 1 [] (by simp [Src.Bytes])) (by decide +kernel)
+
+/-- The type of the last text only: the texts before a group stay `str`. -/
+theorem not_TemplateLaw_8 : ¬TemplateLawBy (fun E s g gi => (parseTemplate E s g gi).map fun r =>
+    (r.dropLast.map fun
+      | .text x => .text (.str x.cps)
+      | p => p) ++ r.getLast?.toList) := by
+  intro h
+  exact absurd (templateLawBy_unique h {} (.bytes [92, 49]) 1 [] (by simp [Src.Bytes])) (by decide +kernel)
 
 /-- `ParseSeqLaw` with another function in the place of the model's. -/
 def ParseSeqLawBy (f : Env → Nat → Bool → Nat → Bool → List Node → M St (List Node)) : Prop :=
