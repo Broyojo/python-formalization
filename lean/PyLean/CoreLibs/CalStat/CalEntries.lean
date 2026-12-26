@@ -18,35 +18,35 @@ private def cal (id : String) (fns : List String) (st src : String) (p t : Lean.
 def calendarEntries : List Entry := [
   cal "exception-objects" ["IllegalMonthError.__init__", "IllegalMonthError.__str__", "IllegalWeekdayError.__init__",
       "IllegalWeekdayError.__str__", "_validate_month"]
-    "For any object, IllegalMonthError(x) and IllegalWeekdayError(x) keep x as .month / .weekday, and str() is the message around repr(x), an exception of repr() included; a tuple is the argument list of %, so only one of length 1 formats, the others being TypeErrors; before __init__ the attribute is missing. _validate_month raises for ints outside 1..12 exactly, with .month the int and the message, or the int-to-str ValueError past 4300 digits."
+    "For any object, IllegalMonthError(x) and IllegalWeekdayError(x) keep x as .month / .weekday, and str() is the message around repr(x), an exception of repr() included; a tuple is the argument list of %, so only one of length 1 formats, the others being TypeErrors; before __init__ the attribute is missing. _validate_month raises for ints outside 1..12 exactly, with .month the int and the message, or the int-to-str ValueError past 4300 digits. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:33-44, :182-184; Doc/library/calendar.rst (IllegalMonthError.month)" ``ExcObjects ``excObjects_proven,
   cal "setfirstweekday-exact" ["setfirstweekday"]
     "Module setfirstweekday stores 0..6 in the module's calendar and firstweekday() gives it back; any other int raises IllegalWeekdayError with .weekday that int and the message (the digit-limit ValueError past 4300 digits), and the calendar keeps its first weekday."
     "Lib/calendar.py:834-837" ``SetfirstweekdayExact ``setfirstweekdayExact_proven,
   cal "module-getattr-exact" ["__getattr__"]
-    "calendar.January and calendar.February make one call warnings.warn with the exact text, DeprecationWarning and stacklevel 2, then are 1 and 2; when that call raises, its exception is the outcome; any other name makes no call and is an AttributeError with the module's name."
+    "calendar.January and calendar.February make one call warnings.warn with the exact text, DeprecationWarning and stacklevel 2, then are 1 and 2; when that call raises, its exception is the outcome; any other name makes no call and is an AttributeError with the module's name. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:47-57" ``ModuleGetattrExact ``moduleGetattrExact_proven,
   cal "localized-exact" ["_localized_month.__init__", "_localized_month.__getitem__", "_localized_month.__len__",
       "_localized_day.__init__", "_localized_day.__getitem__", "_localized_day.__len__"]
-    "For any format and any strftime, which may raise, _localized_month(fmt) and _localized_day(fmt) act as read-only lists of len(x) = 13 and 7 entries computed at each use from the format: entry 0 of a month table is '', entry k is strftime of the first of month k of 2001, entry k of a day table strftime of January k+1, 2001, which is weekday k; negative indices count from the end, others are IndexErrors (with the cannot-fit text outside Py_ssize_t), slices give the entries of range(*slice.indices(n)) in order with the first exception, a zero step is a ValueError, __index__ is used and its exception kept, other objects are TypeErrors; without __init__ an index in range is an AttributeError."
+    "For any format and any strftime, which may raise, _localized_month(fmt) and _localized_day(fmt) act as read-only lists of len(x) = 13 and 7 entries computed at each use from the format: entry 0 of a month table is '', entry k is strftime of the first of month k of 2001, entry k of a day table strftime of January k+1, 2001, which is weekday k; negative indices count from the end, others are IndexErrors (with the cannot-fit text outside Py_ssize_t), slices give the entries of range(*slice.indices(n)) in order with the first exception, a zero step is a ValueError, __index__ is used and its exception kept, other objects are TypeErrors; without __init__ an index in range is an AttributeError. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:97-132" ``LocalizedExact ``localizedExact_proven,
   cal "weekday-exact" ["weekday"]
     "For all ints, weekday(y, m, d) is the number of days since Monday, January 1, 2001, mod 7 (Monday is 0) for a valid month and day of any int year; a month or day outside a C int is an OverflowError, then a month outside 1..12 and then a day outside the month are date's ValueErrors, naming the substituted year."
     "Lib/calendar.py:175-179; docstring of weekday" ``WeekdayExact ``weekdayExact_proven,
   cal "calendar-init-exact" ["Calendar.__init__", "Calendar.getfirstweekday", "Calendar.setfirstweekday"]
-    "Calendar.__init__ stores any object as it is under _firstweekday through the property, 0 by default, and changes nothing else; firstweekday is the int mod 7 and an AttributeError before __init__; the argument binds by position or by name, not both, and a second positional or an unknown keyword is a TypeError."
+    "Calendar.__init__ stores any object as it is under _firstweekday through the property, 0 by default, and changes nothing else; firstweekday is the int mod 7 and an AttributeError before __init__; the argument binds by position or by name, not both, and a second positional or an unknown keyword is a TypeError. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:219-228" ``CalendarInitExact ``calendarInitExact_proven,
   cal "iterweekdays-exact" ["Calendar.iterweekdays"]
     "For any self.firstweekday, iterweekdays yields exactly seven items, the j-th (firstweekday + j) % 7; an exception of the property comes out of the first next()."
     "Lib/calendar.py:230-236" ``IterweekdaysExact ``iterweekdaysExact_proven,
   cal "itermonthdays-exact" ["Calendar.itermonthdays", "Calendar.itermonthdays3"]
-    "For all ints and any self.firstweekday, a month outside 1..12 is an IllegalMonthError from the first next() of itermonthdays and itermonthdays3, before the property is read; otherwise both yield whole weeks, B = (weekday(y, m, 1) - firstweekday) % 7 entries before the month: itermonthdays 0 outside the month and the days 1..n in it, itermonthdays3 the valid date j - B days after the first as its j-th."
+    "For all ints. itermonthdays, for any state of self.firstweekday, which may be set or start to raise between any two next() calls: a month outside 1..12 is an IllegalMonthError from the first next(), before the property is read; otherwise the first next() reads it (a), then come B = (weekday(y, m, 1) - a) % 7 zeros and the days 1..n; the next() after them reads it again (b): its exception ends the iteration there, else (b - weekday(y, m, 1) - n) % 7 zeros more, whole weeks when b = a. itermonthdays3, whose two reads are both in its first next() and are taken to give the same: the same IllegalMonthError, whole weeks with B days before the month, and, assuming a first weekday in 0..6 (what Calendar's own property gives; an override may give another int), its j-th item is the valid date j - B days after the first."
     "Lib/calendar.py:247-257, :267-283" ``ItermonthdaysExact ``itermonthdaysExact_proven,
   cal "itermonthdays2-exact" ["Calendar.itermonthdays2"]
     "For any self, itermonthdays2 yields the items of self.itermonthdays(y, m), the j-th with (self.firstweekday + j) % 7, and ends as that iterator ends, exception included; for a Calendar a month outside 1..12 is an IllegalMonthError."
     "Lib/calendar.py:259-265" ``Itermonthdays2Exact ``itermonthdays2Exact_proven,
   cal "itermonthdays4-exact" ["Calendar.itermonthdays4"]
-    "For any self, itermonthdays4 yields the triples of self.itermonthdays3(y, m), the j-th with (self.firstweekday + j) % 7, and ends as that iterator ends, exception included; for a Calendar a month outside 1..12 is an IllegalMonthError."
+    "For any self and any state of self.firstweekday, which may be set or start to raise between any two next() calls: itermonthdays4 yields the triples of self.itermonthdays3(y, m), the j-th with (f + j) % 7, f being self.firstweekday as read for that item; a read that raises at item k ends the iteration there, after k items; else it ends as that iterator ends, exception included; for a Calendar a month outside 1..12 is an IllegalMonthError."
     "Lib/calendar.py:285-291" ``Itermonthdays4Exact ``itermonthdays4Exact_proven,
   cal "itermonthdates-exact" ["Calendar.itermonthdates"]
     "For any self, itermonthdates yields the triples of self.itermonthdays3(y, m) as dates up to the first that is no date, whose exception ends it, else ends as that iterator ends; for a Calendar it is the dates before the first year outside 1..9999, then date's ValueError for that year (OverflowError outside a C int), and IllegalMonthError for a month outside 1..12."
@@ -61,88 +61,88 @@ def calendarEntries : List Entry := [
     "For a tuple of ints of any length, timegm is a ValueError of unpacking under 6 items and ignores those from the 7th on; a year or month outside a C int is an OverflowError, then a year outside 1..9999 and a month outside 1..12 are date's ValueErrors; otherwise it is ((days from 1970-01-01 to the first of the month) + day - 1)*86400 + h*3600 + m*60 + s for any int day, hour, minute and second."
     "Lib/calendar.py:869-876" ``TimegmExact ``timegmExact_proven,
   cal "different-locale-exact" ["different_locale.__init__", "different_locale.__enter__", "different_locale.__exit__"]
-    "different_locale(l) keeps l and no old locale; __enter__ remembers LC_TIME and sets l, whose exception leaves LC_TIME alone; __exit__ sets the remembered name, or without one changes nothing. For any body, which may set LC_TIME itself and raise, the with statement has the body's outcome and LC_TIME is what it was before; a locale that cannot be set skips the body. Entering one object again inside its own with leaves LC_TIME at the target."
+    "different_locale(l) keeps l and no old locale; __enter__ remembers LC_TIME and sets l, whose exception leaves LC_TIME alone; __exit__ sets the remembered name, or without one changes nothing. For any body, which may set LC_TIME itself and raise, the with statement has the body's outcome and LC_TIME is what it was before; a locale that cannot be set skips the body. Entering one object again inside its own with leaves LC_TIME at the target. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:620-630; Doc/library/locale.rst (setlocale returns a name it accepts back)" ``DifferentLocaleExact
     ``differentLocaleExact_proven,
   cal "get-default-locale-exact" ["_get_default_locale"]
-    "_get_default_locale is LC_TIME when that is not 'C', else the name of the user's locale with LC_TIME set back to 'C'; a user locale that cannot be set is its locale.Error, LC_TIME unchanged."
+    "_get_default_locale is LC_TIME when that is not 'C', else the name of the user's locale with LC_TIME set back to 'C'; a user locale that cannot be set is its locale.Error, LC_TIME unchanged. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:633-640" ``GetDefaultLocaleExact ``getDefaultLocaleExact_proven,
   cal "locale-init-exact" ["LocaleTextCalendar.__init__", "LocaleHTMLCalendar.__init__"]
-    "Both constructors store the first weekday as given (0 by default) and the locale as given; for None (the default) it is LC_TIME, or the user's locale when that is 'C', and that locale's exception is the outcome; LC_TIME is left as it was."
+    "Both constructors store the first weekday as given (0 by default) and the locale as given; for None (the default) it is LC_TIME, or the user's locale when that is 'C', and that locale's exception is the outcome; LC_TIME is left as it was. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:649-653, :669-673" ``LocaleInitExact ``localeInitExact_proven,
   cal "locale-methods-exact" ["LocaleTextCalendar.formatweekday", "LocaleTextCalendar.formatmonthname",
       "LocaleHTMLCalendar.formatweekday", "LocaleHTMLCalendar.formatmonthname"]
-    "For any super() method and any self.locale ('' and None included), the four methods are super().method(...) with the same arguments run under the names of that locale, its exception included, with LC_TIME as before; a locale that cannot be set is its exception (locale.Error), and the super() method does not run."
+    "For any super() method and any self.locale ('' and None included), the four methods are super().method(...) with the same arguments run under the names of that locale, its exception included, with LC_TIME as before; a locale that cannot be set is its exception (locale.Error), and the super() method does not run. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:655-661, :675-681" ``LocaleMethodsExact ``localeMethodsExact_proven,
   cal "demo-init-exact" ["_CLIDemoCalendar.__init__", "_CLIDemoLocaleCalendar.__init__"]
-    "Both constructors keep highlight_day as given (None by default) and hand the other arguments, by position or name, to Calendar.__init__(firstweekday=0) and LocaleTextCalendar.__init__(firstweekday=0, locale=None), whose TypeErrors and locale exceptions are the outcome; a binding error leaves LC_TIME alone."
+    "Both constructors keep highlight_day as given (None by default) and hand the other arguments, by position or name, to Calendar.__init__(firstweekday=0) and LocaleTextCalendar.__init__(firstweekday=0, locale=None), whose TypeErrors and locale exceptions are the outcome; a binding error leaves LC_TIME alone. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:685-687, :824-826" ``DemoInitExact ``demoInitExact_proven,
   cal "text-formatday-exact" ["TextCalendar.formatday"]
     "TextCalendar.formatday is '' for day 0 and '%2i' % day otherwise, centred in width, with the ValueError of a day past 4300 digits; a TextCalendar finds it as self.formatday."
     "Lib/calendar.py:361-369" ``TextFormatdayExact ``textFormatdayExact_proven,
   cal "text-formatweek-exact" ["TextCalendar.formatweek", "TextCalendar.prweek"]
-    "For any self.formatday, formatweek joins self.formatday(d, wd, width) of each pair with one space, the first exception or the iterator's propagating; prweek writes self.formatweek(theweek, width); for a TextCalendar the text is the centred '%2i' cells joined by spaces."
+    "For any self.formatday, formatweek joins self.formatday(d, wd, width) of each pair with one space, the first exception or the iterator's propagating; prweek writes self.formatweek(theweek, width); for a TextCalendar the text is the centred '%2i' cells joined by spaces. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:355-375" ``TextFormatweekExact ``textFormatweekExact_proven,
   cal "text-formatweekday-exact" ["TextCalendar.formatweekday"]
-    "formatweekday is day_name[day] when width holds the longest name and day_abbr[day] otherwise, cut to width and centred, for any table of seven names; -7..-1 count from the end and other days raise IndexError."
+    "formatweekday is day_name[day] when width holds the longest name and day_abbr[day] otherwise, cut to width and centred, for any table of seven names; -7..-1 count from the end and other days raise IndexError. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:377-385" ``TextFormatweekdayExact ``textFormatweekdayExact_proven,
   cal "text-formatweekheader-exact" ["TextCalendar.formatweekheader"]
-    "For any self.iterweekdays and self.formatweekday, formatweekheader joins self.formatweekday(i, width) over the iterator with one space; for a TextCalendar it is the weekday names from the first weekday, cut and centred."
+    "For any self.iterweekdays and self.formatweekday, formatweekheader joins self.formatweekday(i, width) over the iterator with one space; for a TextCalendar it is the weekday names from the first weekday, cut and centred. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:387-391" ``TextFormatweekheaderExact ``textFormatweekheaderExact_proven,
   cal "text-formatmonthname-exact" ["TextCalendar.formatmonthname"]
-    "formatmonthname validates the month, then is standalone_month_name[month], with ' ' and repr(year) when withyear, centred in width, for any locale table; a year past 4300 digits raises ValueError."
+    "formatmonthname validates the month, then is standalone_month_name[month], with ' ' and repr(year) when withyear, centred in width, for any locale table; a year past 4300 digits raises ValueError. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:393-402" ``TextFormatmonthnameExact ``textFormatmonthnameExact_proven,
   cal "text-formatmonth-exact" ["TextCalendar.formatmonth", "TextCalendar.prmonth"]
-    "For any methods, formatmonth calls self.formatmonthname(y, m, 7*(w+1)-1), self.formatweekheader(w), self.monthdays2calendar(y, m) and self.formatweek(week, w) in order with w, l clamped, and is their stripped results each followed by l newlines; prmonth writes it; for a TextCalendar the exact text over any locale table."
+    "For any methods, formatmonth calls self.formatmonthname(y, m, 7*(w+1)-1), self.formatweekheader(w), self.monthdays2calendar(y, m) and self.formatweek(week, w) in order with w, l clamped, and is their stripped results each followed by l newlines; prmonth writes it; for a TextCalendar the exact text over any locale table. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:404-424" ``TextFormatmonthExact ``textFormatmonthExact_proven,
   cal "text-formatyear-exact" ["TextCalendar.formatyear", "TextCalendar.pryear"]
-    "For any methods, the complete log of calls formatyear makes on self, with all arguments, is exactly self.formatweekheader(w), self.yeardays2calendar(y, m), then per row i the self.formatmonthname(y, k, cw, False) of range(m*i+1, min(m*(i+1)+1, 13)) and, line by line and column by column, self.formatweek(cal[j], w), cut after the first call that raises (or at the empty-row ValueError or the iterator's exception), and nothing else; the outcome is that exception, or the centred year line and the c-spaced name, header and week lines built from the values those calls returned; the logged body's outcome is TC.formatyear; pryear writes it; for a TextCalendar the exact text."
+    "For any methods, the complete log of calls formatyear makes on self, with all arguments, is exactly self.formatweekheader(w), self.yeardays2calendar(y, m), then per row i the self.formatmonthname(y, k, cw, False) of range(m*i+1, min(m*(i+1)+1, 13)) and, line by line and column by column, self.formatweek(cal[j], w), cut after the first call that raises (or at the empty-row ValueError or the iterator's exception), and nothing else; the outcome is that exception, or the centred year line and the c-spaced name, header and week lines built from the values those calls returned; the logged body's outcome is TC.formatyear; pryear writes it; for a TextCalendar the exact text. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:426-466" ``TextFormatyearComplete ``textFormatyearComplete_proven,
   cal "formatstring-exact" ["formatstring", "format"]
-    "formatstring centres each column of any iterable in colwidth and joins them with spacing blanks; format prints that and a newline; an exception from the iterable propagates."
+    "formatstring centres each column of any iterable in colwidth and joins them with spacing blanks; format prints that and a newline; an exception from the iterable propagates. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:854-862" ``FormatstringExact ``formatstringExact_proven,
   cal "html-formatday-exact" ["HTMLCalendar.formatday"]
-    "formatday(0, wd) is the cssclass_noday cell; another day is a cell of class cssclasses[weekday] (IndexError first) with str(day), for any class attributes."
+    "formatday(0, wd) is the cssclass_noday cell; another day is a cell of class cssclasses[weekday] (IndexError first) with str(day), for any class attributes. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:495-503" ``HtmlFormatdayExact ``htmlFormatdayExact_proven,
   cal "html-formatweek-exact" ["HTMLCalendar.formatweek"]
-    "For any self.formatday, formatweek is the cells self.formatday(d, wd) in a <tr> row with the first exception or the iterator's; for an HTMLCalendar the row of day cells."
+    "For any self.formatday, formatweek is the cells self.formatday(d, wd) in a <tr> row with the first exception or the iterator's; for an HTMLCalendar the row of day cells. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:505-510" ``HtmlFormatweekExact ``htmlFormatweekExact_proven,
   cal "html-weekday-exact" ["HTMLCalendar.formatweekday", "HTMLCalendar.formatweekheader"]
-    "formatweekday is a <th> of class cssclasses_weekday_head[day] holding day_abbr[day]; formatweekheader puts self.formatweekday(i) over self.iterweekdays() in a <tr> row; for an HTMLCalendar the abbreviations from the first weekday."
+    "formatweekday is a <th> of class cssclasses_weekday_head[day] holding day_abbr[day]; formatweekheader puts self.formatweekday(i) over self.iterweekdays() in a <tr> row; for an HTMLCalendar the abbreviations from the first weekday. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:512-523" ``HtmlWeekdayExact ``htmlWeekdayExact_proven,
   cal "html-formatmonthname-exact" ["HTMLCalendar.formatmonthname"]
-    "formatmonthname validates the month, then is the cssclass_month_head row spanning 7 columns with standalone_month_name[month] and, when withyear, ' ' and str(year)."
+    "formatmonthname validates the month, then is the cssclass_month_head row spanning 7 columns with standalone_month_name[month] and, when withyear, ' ' and str(year). Scope: strings hold no lone surrogates."
     "Lib/calendar.py:525-534" ``HtmlFormatmonthnameExact ``htmlFormatmonthnameExact_proven,
   cal "html-formatmonth-exact" ["HTMLCalendar.formatmonth"]
-    "For any methods, formatmonth is the cssclass_month table with self.formatmonthname(y, m, withyear=withyear), self.formatweekheader() and self.formatweek(week) of self.monthdays2calendar(y, m) each on its own line, with the first exception; for an HTMLCalendar the exact table."
+    "For any methods, formatmonth is the cssclass_month table with self.formatmonthname(y, m, withyear=withyear), self.formatweekheader() and self.formatweek(week) of self.monthdays2calendar(y, m) each on its own line, with the first exception; for an HTMLCalendar the exact table. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:536-553" ``HtmlFormatmonthExact ``htmlFormatmonthExact_proven,
   cal "html-formatyear-exact" ["HTMLCalendar.formatyear"]
-    "For any methods, formatyear clamps width to 1, heads the cssclass_year table with a cell spanning width columns, then rows of range(i, min(i+width, 13)) holding self.formatmonth(y, m, withyear=False); the first raising self.formatmonth of months 1..12 in order gives the exception; for an HTMLCalendar the exact year table."
+    "For any methods, formatyear clamps width to 1, heads the cssclass_year table with a cell spanning width columns, then rows of range(i, min(i+width, 13)) holding self.formatmonth(y, m, withyear=False); the first raising self.formatmonth of months 1..12 in order gives the exception; for an HTMLCalendar the exact year table. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:555-575" ``HtmlFormatyearCalls ``htmlFormatyearCalls_proven,
   cal "html-page-exact-text" ["HTMLCalendar._format_html_page", "HTMLCalendar.formatyearpage",
       "HTMLCalendar.formatmonthpage"]
-    "_format_html_page is the fixed page around the content, the stylesheet line exactly when css is given, UTF-8 for None, the year before the codec lookup, encoded with xmlcharrefreplace for any stateless codec, an unencodable character becoming &#N; encoded by that same codec (EBCDIC bytes for cp037) or UnicodeEncodeError; the page methods pass self.formatyear/self.formatmonth to self._format_html_page."
+    "_format_html_page is the fixed page around the content, the stylesheet line exactly when css is given, UTF-8 for None, the year before the codec lookup, encoded with xmlcharrefreplace for any stateless codec, an unencodable character becoming &#N; encoded by that same codec (EBCDIC bytes for cp037) or UnicodeEncodeError; the page methods pass self.formatyear/self.formatmonth to self._format_html_page. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:577-617" ``HtmlPageExact2 ``htmlPageExact2_proven,
   cal "demo-formatday-exact" ["_CLIDemoCalendar.formatday"]
-    "_CLIDemoCalendar.formatday is the text cell, wrapped in the theme's highlight and reset exactly when day == highlight_day, which alone calls self._get_theme() and gets its exception."
+    "_CLIDemoCalendar.formatday is the text cell, wrapped in the theme's highlight and reset exactly when day == highlight_day, which alone calls self._get_theme() and gets its exception. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:694-706" ``DemoFormatdayExact ``demoFormatdayExact_proven,
   cal "demo-formatweek-exact" ["_CLIDemoCalendar.formatweek"]
-    "For any self.formatday, formatweek joins self.formatday(d, wd, width, highlight_day=hd) with one space; for a _CLIDemoCalendar the cells with the highlighted day coloured."
+    "For any self.formatday, formatweek joins self.formatday(d, wd, width, highlight_day=hd) with one space; for a _CLIDemoCalendar the cells with the highlighted day coloured. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:708-715" ``DemoFormatweekExact ``demoFormatweekExact_proven,
   cal "demo-head-exact" ["_CLIDemoCalendar.formatweekheader", "_CLIDemoCalendar.formatmonthname"]
-    "formatweekheader wraps super().formatweekheader(width) in the weekday colour; formatmonthname colours super().formatmonthname's stripped text inside its padding for the highlighted month (replace(strip, ..., 1)) and wraps it in the header colour otherwise; exceptions of super() and _get_theme propagate."
+    "formatweekheader wraps super().formatweekheader(width) in the weekday colour; formatmonthname colours super().formatmonthname's stripped text inside its padding for the highlighted month (replace(strip, ..., 1)) and wraps it in the header colour otherwise; exceptions of super() and _get_theme propagate. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:717-742" ``DemoHeadExact ``demoHeadExact_proven,
   cal "demo-formatmonth-exact" ["_CLIDemoCalendar.formatmonth"]
-    "For any methods, _CLIDemoCalendar.formatmonth is the text layout with self.formatweek(week, w, highlight_day=d) where d is highlight_day.day in its month; for a _CLIDemoCalendar the exact coloured text."
+    "For any methods, _CLIDemoCalendar.formatmonth is the text layout with self.formatweek(week, w, highlight_day=d) where d is highlight_day.day in its month; for a _CLIDemoCalendar the exact coloured text. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:744-766" ``DemoFormatmonthExact ``demoFormatmonthExact_proven,
   cal "demo-formatyear-exact" ["_CLIDemoCalendar.formatyear"]
-    "For any methods, the complete log of calls _CLIDemoCalendar.formatyear makes on self, with all arguments, is exactly self._get_theme(), self.formatweekheader(w), self.yeardays2calendar(y, m), then per row the self.formatmonthname(y, k, cw, False) of its months and, line by line and column by column, self.formatweek(cal[j], w, highlight_day=d) with d = highlight_day.day only in the column months.index(highlight_day.month), cut after the first call that raises (or at the empty-row ValueError or the iterator's exception), and nothing else; the outcome is that exception, or the year in the header colour and the rows built from the calls' values; the logged body's outcome is DC.formatyear; for a _CLIDemoCalendar the exact coloured text."
+    "For any methods, the complete log of calls _CLIDemoCalendar.formatyear makes on self, with all arguments, is exactly self._get_theme(), self.formatweekheader(w), self.yeardays2calendar(y, m), then per row the self.formatmonthname(y, k, cw, False) of its months and, line by line and column by column, self.formatweek(cal[j], w, highlight_day=d) with d = highlight_day.day only in the column months.index(highlight_day.month), cut after the first call that raises (or at the empty-row ValueError or the iterator's exception), and nothing else; the outcome is that exception, or the year in the header colour and the rows built from the calls' values; the logged body's outcome is DC.formatyear; for a _CLIDemoCalendar the exact coloured text. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:768-820" ``DemoFormatyearComplete ``demoFormatyearComplete_proven,
   cal "demo-theme-exact" ["_CLIDemoCalendar._get_theme"]
     "_get_theme is get_theme(tty_file=sys.stdout): it consults can_colorize for the sys.stdout of the call only (whatever it says of sys.stderr, without force_color or force_no_color), gives the set theme when that holds, the empty theme when it does not, and propagates its exception (a closed sys.stdout raises ValueError), which is then the outcome of _CLIDemoCalendar.formatyear; with the empty theme formatmonth and formatyear return exactly TextCalendar's text."
     "Lib/calendar.py:689-692; Lib/_colorize.py:563-604, 614-635" ``DemoThemeExact ``demoThemeExact_proven,
   cal "main-exact" ["main"]
-    "After parse_args, main's writes and outcome are exact: it exits 2 for --locale without --encoding; for -t html it looks up sys.stdout.buffer.write first (its AttributeError comes before any formatting), then writes the formatyearpage/formatmonthpage bytes once with it (month 0 is the year page); otherwise it validates the month, formats _CLIDemoCalendar(highlight_day=today).formatmonth or formatyear (c and m only without a month), looks up sys.stdout.write, and writes the text once with it, or with --encoding encodes strictly, looks up sys.stdout.buffer.write and writes the bytes once; each lookup's or write's exception is the outcome, else main returns None; --locale L uses LocaleHTMLCalendar/_CLIDemoLocaleCalendar of (L, E), which does what main does without --locale under LC_TIME set to that locale, or ends in locale.Error, writing nothing, when it cannot be set."
+    "After parse_args, main's writes and outcome are exact: it exits 2 for --locale without --encoding; for -t html it looks up sys.stdout.buffer.write first (its AttributeError comes before any formatting), then writes the formatyearpage/formatmonthpage bytes once with it (month 0 is the year page); otherwise it validates the month, formats _CLIDemoCalendar(highlight_day=today).formatmonth or formatyear (c and m only without a month), looks up sys.stdout.write, and writes the text once with it, or with --encoding encodes strictly, looks up sys.stdout.buffer.write and writes the bytes once; each lookup's or write's exception is the outcome, else main returns None; --locale L uses LocaleHTMLCalendar/_CLIDemoLocaleCalendar of (L, E), which does what main does without --locale under LC_TIME set to that locale, or ends in locale.Error, writing nothing, when it cannot be set. Scope: strings hold no lone surrogates."
     "Lib/calendar.py:945-993" ``MainExact ``mainExact_proven,
   cal "leapdays-count" ["leapdays", "isleap"]
     "For all ints y1 <= y2, leapdays(y1, y2) equals the number of y in range(y1, y2) with isleap(y)."
@@ -169,7 +169,7 @@ def calendarEntries : List Entry := [
     "For every int first weekday, getfirstweekday is that int mod 7 and iterweekdays is a permutation of 0..6 starting there; fw and fw + 7 give the same week."
     "docstring of iterweekdays; calendar.py:223" ``FirstweekdayModulo ``firstweekdayModulo_proven,
   cal "itermonthdays-shape" ["Calendar.itermonthdays"]
-    "itermonthdays yields 28 to 42 entries, a multiple of 7, whose non-zero entries are exactly 1..ndays, for every int year and first weekday."
+    "itermonthdays yields 28 to 42 entries, a multiple of 7, whose non-zero entries are exactly 1..ndays, for every int year and first weekday, the first weekday not being set during the iteration."
     "docstring" ``ItermonthdaysShape ``itermonthdaysShape_proven,
   cal "itermonthdays-vs-3" ["Calendar.itermonthdays", "Calendar.itermonthdays3"]
     "itermonthdays equals itermonthdays3 with entries of adjacent months replaced by 0."
@@ -179,7 +179,7 @@ def calendarEntries : List Entry := [
     "docstring" ``Itermonthdays2Weekday ``itermonthdays2Weekday_proven,
   cal "itermonthdays4-weekday" ["Calendar.itermonthdays4", "Calendar.itermonthdays3", "_monthlen",
       "_prevmonth"]
-    "Every (y, m, d, wd) of itermonthdays4 is a valid day of a valid month with wd == weekday(y, m, d), also in the adjacent months and outside datetime's year range."
+    "Every (y, m, d, wd) of itermonthdays4 is a valid day of a valid month with wd == weekday(y, m, d), also in the adjacent months and outside datetime's year range, the first weekday not being set during the iteration."
     "docstring: Can be used for dates outside of datetime.date range" ``Itermonthdays4Weekday
     ``itermonthdays4Weekday_proven,
   cal "itermonthdays3-consecutive" ["Calendar.itermonthdays3"]

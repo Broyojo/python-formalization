@@ -209,39 +209,81 @@ theorem iterweekdaysExact_proven : IterweekdaysExact := by
     · simp only [Gen.ofList, map_rangeI_getElem?]
       rw [if_pos (by omega)]
 
-/-- `itermonthdays(y, m)` and `itermonthdays3(y, m)` for any `self.firstweekday`, all ints. A month outside
+/-- `itermonthdays(y, m)` for all ints and any state of `self.firstweekday`: `fw k` is what the property gives in
+the `next()` call after `k` items, so the caller may set it, or it may raise, between any two. A month outside
 1..12 is an `IllegalMonthError` from the first `next()`, before the property is read. Otherwise, with `w` the
-weekday of the first and `n` the length of the month: `B = (w - firstweekday) % 7` days before, the days 1..n,
-then enough days to fill the last week. `itermonthdays` gives 0 for the days outside the month,
-`itermonthdays3` the dates: with a first weekday in 0..6 its `j`-th is the date `j - B` days after the first
-of the month (its month and day are valid, whatever the year). -/
-def ItermonthdaysIs (days : CalM → Int → Int → Gen Int) (days3 : CalM → Int → Int → Gen Date) : Prop :=
-  ∀ (S : CalM) (y m : Int),
-    (¬(1 ≤ m ∧ m ≤ 12) → days S y m = ⟨[], some (illegalMonth m)⟩ ∧ days3 S y m = ⟨[], some (illegalMonth m)⟩) ∧
+weekday of the first and `n` the length of the month, the first `next()` reads the property once, and
+`B = (w - fw 0) % 7` zeros and the days 1..n follow. Then the property is read again: its exception comes out
+there, after those `B + n` items; its value `b` gives `(b - w - n) % 7` zeros more, up to the day before weekday
+`b`. With `b` the first value again, these are whole weeks. -/
+def ItermonthdaysIs (days : FwAt → Int → Int → Gen Int) : Prop :=
+  ∀ (fw : FwAt) (y m : Int),
+    (¬(1 ≤ m ∧ m ≤ 12) → days fw y m = ⟨[], some (illegalMonth m)⟩) ∧
     (1 ≤ m → m ≤ 12 →
-      (∀ e, S.firstweekday = .error e → days S y m = ⟨[], some e⟩ ∧ days3 S y m = ⟨[], some e⟩) ∧
+      (∀ e, fw 0 = .error e → days fw y m = ⟨[], some e⟩) ∧
+      (∀ a, fw 0 = .ok a → ∃ w, weekday y m 1 = .ok w ∧
+        let n := daysInMonth y m
+        let B := (w - a) % 7
+        (∀ j : Nat, j < B + n → (days fw y m).items[j]? = some (if B ≤ j then j - B + 1 else 0)) ∧
+        (∀ e, fw (B + n).toNat = .error e →
+          ((days fw y m).items.length : Int) = B + n ∧ (days fw y m).stop = some e) ∧
+        (∀ b, fw (B + n).toNat = .ok b →
+          let len := B + n + (b - w - n) % 7
+          ((days fw y m).items.length : Int) = len ∧ (days fw y m).stop = none ∧
+          (∀ j : Nat, B + n ≤ j → j < len → (days fw y m).items[j]? = some 0) ∧
+          (b = a → len % 7 = 0))))
+
+/-- `itermonthdays3(y, m)` for all ints and any `self.firstweekday`, whose two reads (:274-275) are both in the
+first `next()` and give the same. A month outside 1..12 is an `IllegalMonthError` from the first `next()`, before
+the property is read. Otherwise, with `w` the weekday of the first and `n` the length of the month: whole weeks,
+`B = (w - firstweekday) % 7` days before the month. With a first weekday in 0..6 (what the property of `Calendar`
+gives) its `j`-th item is the date `j - B` days after the first of the month (its month and day are valid,
+whatever the year). -/
+def Itermonthdays3Is (days3 : CalM → Int → Int → Gen Date) : Prop :=
+  ∀ (S : CalM) (y m : Int),
+    (¬(1 ≤ m ∧ m ≤ 12) → days3 S y m = ⟨[], some (illegalMonth m)⟩) ∧
+    (1 ≤ m → m ≤ 12 →
+      (∀ e, S.firstweekday = .error e → days3 S y m = ⟨[], some e⟩) ∧
       (∀ fw, S.firstweekday = .ok fw → ∃ w, weekday y m 1 = .ok w ∧
         let n := daysInMonth y m
         let B := (w - fw) % 7
         let len := B + n + (-(B + n)) % 7
-        (days S y m).stop = none ∧ ((days S y m).items.length : Int) = len ∧
-        (∀ j : Nat, j < len → (days S y m).items[j]? = some (if B ≤ j ∧ j < B + n then j - B + 1 else 0)) ∧
         (days3 S y m).stop = none ∧ ((days3 S y m).items.length : Int) = len ∧
         (0 ≤ fw → fw ≤ 6 → ∀ j : Nat, j < len → ∃ t : Date, (days3 S y m).items[j]? = some t ∧
           1 ≤ t.2.1 ∧ t.2.1 ≤ 12 ∧ 1 ≤ t.2.2 ∧ t.2.2 ≤ daysInMonth t.1 t.2.1 ∧
           ymd2ord t.1 t.2.1 t.2.2 = ymd2ord y m 1 + (j - B))))
 
 def ItermonthdaysExact : Prop :=
-  ItermonthdaysIs CB.itermonthdays CB.itermonthdays3 ∧
-  ∀ (c : Calendar) (y m : Int), (CB.itermonthdays (baseCal c) y m).toList = c.itermonthdays y m ∧
+  ItermonthdaysIs CB.itermonthdays ∧ Itermonthdays3Is CB.itermonthdays3 ∧
+  ∀ (c : Calendar) (y m : Int),
+    (CB.itermonthdays (fun _ => (baseCal c).firstweekday) y m).toList = c.itermonthdays y m ∧
     (CB.itermonthdays3 (baseCal c) y m).toList = c.itermonthdays3 y m
 
-theorem days_form (S : CalM) (y m fw : Int) (hm : 1 ≤ m ∧ m ≤ 12) (h : S.firstweekday = .ok fw) :
-    CB.itermonthdays S y m = .ofList (List.replicate ((wk y m 1 - fw) % 7).toNat 0 ++ rangeI 1 (daysInMonth y m + 1) ++
-      List.replicate ((fw - wk y m 1 - daysInMonth y m) % 7).toNat 0) := by
+/-- The items before the second read. -/
+def headDays (y m a : Int) : List Int :=
+  List.replicate ((wk y m 1 - a) % 7).toNat 0 ++ rangeI 1 (daysInMonth y m + 1)
+
+theorem headDays_length (y m a : Int) (hm : 1 ≤ m ∧ m ≤ 12) :
+    (headDays y m a).length = ((wk y m 1 - a) % 7 + daysInMonth y m).toNat := by
+  have hb := daysInMonth_bounds y m hm
+  simp only [headDays, List.length_append, List.length_replicate, rangeI_length]; omega
+
+theorem days_form (fw : FwAt) (y m a : Int) (hm : 1 ≤ m ∧ m ≤ 12) (h : fw 0 = .ok a) :
+    CB.itermonthdays fw y m = match fw ((wk y m 1 - a) % 7 + daysInMonth y m).toNat with
+      | .error e => ⟨headDays y m a, some e⟩
+      | .ok b => .ofList (headDays y m a ++ List.replicate ((b - wk y m 1 - daysInMonth y m) % 7).toNat 0) := by
+  have hl := headDays_length y m a hm
+  simp only [headDays, List.length_append] at hl
   unfold CB.itermonthdays
-  rw [monthrange_ok y m hm, h]
-  rfl
+  rw [monthrange_ok y m hm]
+  simp only [bind, Except.bind, h, pure, Except.pure, genBody, Gen.andThen, Gen.ofList, hl]
+  cases fw ((wk y m 1 - a) % 7 + daysInMonth y m).toNat <;>
+    simp [headDays, Gen.raise, List.append_assoc]
+
+theorem days_form_c (fw : Int) (y m : Int) (hm : 1 ≤ m ∧ m ≤ 12) :
+    CB.itermonthdays (fun _ => .ok fw) y m = .ofList (List.replicate ((wk y m 1 - fw) % 7).toNat 0 ++
+      rangeI 1 (daysInMonth y m + 1) ++ List.replicate ((fw - wk y m 1 - daysInMonth y m) % 7).toNat 0) :=
+  days_form _ y m fw hm rfl
 
 theorem days3_form (S : CalM) (y m fw : Int) (hm : 1 ≤ m ∧ m ≤ 12) (h : S.firstweekday = .ok fw) :
     CB.itermonthdays3 S y m = .ofList (
@@ -266,7 +308,8 @@ theorem days3_form_c (S : CalM) (c : Calendar) (y m : Int) (hm : 1 ≤ m ∧ m �
     (h : S.firstweekday = .ok c.firstweekday) : CB.itermonthdays3 S y m = .ofList (days3 c y m) :=
   days3_form S y m _ hm h
 
-theorem days_err (S : CalM) (y m : Int) (hm : ¬(1 ≤ m ∧ m ≤ 12)) : CB.itermonthdays S y m = ⟨[], some (illegalMonth m)⟩ := by
+theorem days_err (fw : FwAt) (y m : Int) (hm : ¬(1 ≤ m ∧ m ≤ 12)) :
+    CB.itermonthdays fw y m = ⟨[], some (illegalMonth m)⟩ := by
   unfold CB.itermonthdays; rw [monthrange_err y m hm]; rfl
 
 theorem days3_err (S : CalM) (y m : Int) (hm : ¬(1 ≤ m ∧ m ≤ 12)) :
@@ -277,9 +320,11 @@ theorem c_itermonthdays3_err (c : Calendar) (y m : Int) (hm : ¬(1 ≤ m ∧ m �
     c.itermonthdays3 y m = .error (illegalMonth m) := by
   unfold Calendar.itermonthdays3; rw [monthrange_err y m hm]; rfl
 
-theorem base_days (c : Calendar) (y m : Int) : (CB.itermonthdays (baseCal c) y m).toList = c.itermonthdays y m := by
+theorem base_days (c : Calendar) (y m : Int) :
+    (CB.itermonthdays (fun _ => (baseCal c).firstweekday) y m).toList = c.itermonthdays y m := by
   by_cases hm : 1 ≤ m ∧ m ≤ 12
-  · rw [days_form _ y m c.firstweekday hm rfl, itermonthdays_ok c y m hm]; rfl
+  · rw [show (baseCal c).firstweekday = .ok c.firstweekday from rfl, days_form_c c.firstweekday y m hm,
+      itermonthdays_ok c y m hm]; rfl
   · rw [days_err _ y m hm, itermonthdays_err c y m hm]; rfl
 
 theorem base_days3 (c : Calendar) (y m : Int) : (CB.itermonthdays3 (baseCal c) y m).toList = c.itermonthdays3 y m := by
@@ -288,49 +333,60 @@ theorem base_days3 (c : Calendar) (y m : Int) : (CB.itermonthdays3 (baseCal c) y
   · rw [days3_err _ y m hm, c_itermonthdays3_err c y m hm]; rfl
 
 theorem itermonthdaysExact_proven : ItermonthdaysExact := by
-  refine ⟨fun S y m => ⟨fun hm => ⟨days_err S y m hm, days3_err S y m hm⟩, fun h1 h2 => ⟨fun e he => ?_, fun fw hf => ?_⟩⟩,
+  refine ⟨fun fw y m => ⟨days_err fw y m, fun h1 h2 => ⟨fun e he => ?_, fun a ha => ?_⟩⟩,
+    fun S y m => ⟨days3_err S y m, fun h1 h2 => ⟨fun e he => ?_, fun fw hf => ?_⟩⟩,
     fun c y m => ⟨base_days c y m, base_days3 c y m⟩⟩
-  · constructor
-    · unfold CB.itermonthdays; rw [monthrange_ok y m ⟨h1, h2⟩, he]; rfl
-    · unfold CB.itermonthdays3; rw [monthrange_ok y m ⟨h1, h2⟩, he]; rfl
+  · unfold CB.itermonthdays; rw [monthrange_ok y m ⟨h1, h2⟩]
+    simp only [bind, Except.bind, he, genBody, Gen.raise]
   · have hb := daysInMonth_bounds y m ⟨h1, h2⟩
-    have hA : (fw - wk y m 1 - daysInMonth y m) % 7 = (-((wk y m 1 - fw) % 7 + daysInMonth y m)) % 7 := by omega
+    have hl := headDays_length y m a ⟨h1, h2⟩
+    have hh : ∀ j : Nat, (j : Int) < (wk y m 1 - a) % 7 + daysInMonth y m → (headDays y m a)[j]? =
+        some (if (wk y m 1 - a) % 7 ≤ j then j - (wk y m 1 - a) % 7 + 1 else 0) := by
+      intro j hj
+      unfold headDays
+      rw [List.getElem?_append]
+      simp only [List.length_replicate]
+      split
+      · rw [List.getElem?_replicate, if_pos (by assumption), if_neg (by omega)]
+      · rw [rangeI_getElem?, if_pos (by omega), if_pos (by omega)]
+        exact congrArg some (by omega)
     refine ⟨wk y m 1, weekday_ok y m 1 ⟨h1, h2⟩ (by omega), ?_⟩
-    rw [days_form S y m fw ⟨h1, h2⟩ hf]
-    simp only [Gen.ofList]
+    rw [days_form fw y m a ⟨h1, h2⟩ ha]
+    refine ⟨fun j hj => ?_, fun e he => ?_, fun b hb' => ?_⟩
+    · cases fw ((wk y m 1 - a) % 7 + daysInMonth y m).toNat with
+      | error e => exact hh j hj
+      | ok b =>
+        simp only [Gen.ofList]
+        rw [List.getElem?_append_left (by omega)]
+        exact hh j hj
+    · rw [he]; exact ⟨by show ((headDays y m a).length : Int) = _; omega, rfl⟩
+    · rw [hb']
+      simp only [Gen.ofList, List.length_append, List.length_replicate]
+      refine ⟨by omega, trivial, fun j hj hj' => ?_, fun h => by omega⟩
+      rw [List.getElem?_append_right (by omega), List.getElem?_replicate, if_pos (by omega)]
+  · unfold CB.itermonthdays3; rw [monthrange_ok y m ⟨h1, h2⟩, he]; rfl
+  · have hb := daysInMonth_bounds y m ⟨h1, h2⟩
+    refine ⟨wk y m 1, weekday_ok y m 1 ⟨h1, h2⟩ (by omega), ?_⟩
     have hl3 : ((CB.itermonthdays3 S y m).items.length : Int) =
         (wk y m 1 - fw) % 7 + daysInMonth y m + (-((wk y m 1 - fw) % 7 + daysInMonth y m)) % 7 := by
       rw [days3_form S y m fw ⟨h1, h2⟩ hf]
       simp only [Gen.ofList, List.length_append, List.length_map, rangeI_length]
       omega
-    refine ⟨trivial, ?_, ?_, ?_, hl3, ?_⟩
-    · simp only [List.length_append, List.length_replicate, rangeI_length]; omega
-    · intro j hj
-      rw [List.append_assoc, List.getElem?_append]
-      simp only [List.length_replicate]
-      split
-      · rw [List.getElem?_replicate, if_pos (by assumption), if_neg (by omega)]
-      · rw [List.getElem?_append]
-        simp only [rangeI_length]
-        split
-        · rw [rangeI_getElem?, if_pos (by assumption), if_pos (by omega)]
-          exact congrArg some (by omega)
-        · rw [List.getElem?_replicate, if_pos (by omega), if_neg (by omega)]
-    · rw [days3_form S y m fw ⟨h1, h2⟩ hf]; rfl
-    · intro h0 h6 j hj
-      have hc : (Calendar.mk fw).firstweekday = fw := by show fw % 7 = fw; omega
-      have hS : S.firstweekday = .ok (Calendar.mk fw).firstweekday := by rw [hc]; exact hf
-      rw [days3_form_c S ⟨fw⟩ y m ⟨h1, h2⟩ hS] at hl3 ⊢
-      have hlt : j < (days3 ⟨fw⟩ y m).length := by
-        have : ((days3 ⟨fw⟩ y m).length : Int) = _ := hl3
-        omega
-      refine ⟨(days3 ⟨fw⟩ y m)[j], by simp [Gen.ofList], ?_⟩
-      obtain ⟨a, b, c, d, _, f⟩ := days3_entry ⟨fw⟩ y m ⟨h1, h2⟩ j _ (List.getElem?_eq_getElem hlt)
-      refine ⟨a, b, c, d, ?_⟩
-      rw [f]
-      unfold daysB
-      rw [hc]
+    refine ⟨by rw [days3_form S y m fw ⟨h1, h2⟩ hf]; rfl, hl3, ?_⟩
+    intro h0 h6 j hj
+    have hc : (Calendar.mk fw).firstweekday = fw := by show fw % 7 = fw; omega
+    have hS : S.firstweekday = .ok (Calendar.mk fw).firstweekday := by rw [hc]; exact hf
+    rw [days3_form_c S ⟨fw⟩ y m ⟨h1, h2⟩ hS] at hl3 ⊢
+    have hlt : j < (days3 ⟨fw⟩ y m).length := by
+      have : ((days3 ⟨fw⟩ y m).length : Int) = _ := hl3
       omega
+    refine ⟨(days3 ⟨fw⟩ y m)[j], by simp [Gen.ofList], ?_⟩
+    obtain ⟨a, b, c, d, _, f⟩ := days3_entry ⟨fw⟩ y m ⟨h1, h2⟩ j _ (List.getElem?_eq_getElem hlt)
+    refine ⟨a, b, c, d, ?_⟩
+    rw [f]
+    unfold daysB
+    rw [hc]
+    omega
 
 /-- `itermonthdays2(y, m)` for any `self`: the items of `self.itermonthdays(y, m)`, the `j`-th paired with
 `(self.firstweekday + j) % 7`, then what that iterator ends with; an exception of the call, then of the
@@ -364,15 +420,12 @@ theorem base_days2_err (c : Calendar) (y m : Int) (hm : ¬(1 ≤ m ∧ m ≤ 12)
     CB.itermonthdays2 (baseCal c) y m = ⟨[], some (illegalMonth m)⟩ := by
   have := days2_form (baseCal c) y m _ c.firstweekday rfl rfl
   rw [this]
-  have h : ∀ S, CB.itermonthdays S y m = ⟨[], some (illegalMonth m)⟩ := fun S => days_err S y m hm
-  rw [h]; rfl
+  rw [days_err _ y m hm]; rfl
 
 theorem base_days2 (c : Calendar) (y m : Int) : (CB.itermonthdays2 (baseCal c) y m).toList = c.itermonthdays2 y m := by
   by_cases hm : 1 ≤ m ∧ m ≤ 12
   · rw [days2_form (baseCal c) y m _ c.firstweekday rfl rfl, itermonthdays2_ok c y m hm]
-    have h : ∀ S : CalM, S.firstweekday = .ok c.firstweekday → CB.itermonthdays S y m = .ofList _ :=
-      fun S hS => days_form S y m c.firstweekday hm hS
-    rw [h _ rfl]; rfl
+    rw [days_form_c c.firstweekday y m hm]; rfl
   · rw [base_days2_err c y m hm]
     unfold Calendar.itermonthdays2
     rw [itermonthdays_err c y m hm]; rfl
@@ -387,23 +440,29 @@ theorem itermonthdays2Exact_proven : Itermonthdays2Exact := by
     rw [List.getElem?_map, enumFrom_get]
     cases g.items[j]? <;> rfl
 
-/-- `itermonthdays4(y, m)` for any `self`: the triples of `self.itermonthdays3(y, m)`, the `j`-th with
-`(self.firstweekday + j) % 7` after it, then what that iterator ends with; an exception of the call comes out
-of the first `next()`, and one of the property at the first item. For a `Calendar`: `IllegalMonthError` for a
-month outside 1..12. -/
-def Itermonthdays4Is (days4 : CalM → Int → Int → Gen (Int × Int × Int × Int)) : Prop :=
-  ∀ (S : CalM) (y m : Int),
-    (∀ e, S.itermonthdays3 y m = .error e → days4 S y m = ⟨[], some e⟩) ∧
-    (∀ g e, S.itermonthdays3 y m = .ok g → S.firstweekday = .error e →
-      days4 S y m = ⟨[], if g.items = [] then g.stop else some e⟩) ∧
-    (∀ g fw, S.itermonthdays3 y m = .ok g → S.firstweekday = .ok fw →
-      (days4 S y m).stop = g.stop ∧
-      ∀ j : Nat, (days4 S y m).items[j]? = (g.items[j]?).map (fun t => (t.1, t.2.1, t.2.2, (fw + j) % 7)))
+/-- `itermonthdays4(y, m)` for any `self` and any state of `self.firstweekday`: `fw k` is what the property gives
+in the `next()` call after `k` items, so the caller may set it, or it may raise, between any two. The items are
+the triples of `self.itermonthdays3(y, m)`, the `j`-th with `(fw j + j) % 7` after it, read for that item; when a
+read raises, at the item `k`, the iteration ends there with that exception, after `k` items; else it ends as that
+iterator ends. An exception of the call comes out of the first `next()`. -/
+def Itermonthdays4Is (days4 : CalM → FwAt → Int → Int → Gen (Int × Int × Int × Int)) : Prop :=
+  ∀ (S : CalM) (fw : FwAt) (y m : Int),
+    (∀ e, S.itermonthdays3 y m = .error e → days4 S fw y m = ⟨[], some e⟩) ∧
+    (∀ g, S.itermonthdays3 y m = .ok g →
+      (∀ v : Nat → Int, (∀ j < g.items.length, fw j = .ok (v j)) →
+        (days4 S fw y m).stop = g.stop ∧
+        ∀ j : Nat, (days4 S fw y m).items[j]? = (g.items[j]?).map (fun t => (t.1, t.2.1, t.2.2, (v j + j) % 7))) ∧
+      (∀ (v : Nat → Int) (k : Nat) (e : PyExc), k < g.items.length → (∀ j < k, fw j = .ok (v j)) → fw k = .error e →
+        (days4 S fw y m).stop = some e ∧ (days4 S fw y m).items.length = k ∧
+        ∀ j < k, (days4 S fw y m).items[j]? = (g.items[j]?).map (fun t => (t.1, t.2.1, t.2.2, (v j + j) % 7))))
 
+/-- `Itermonthdays4Is`; and for a `Calendar`, whatever the caller sets, `IllegalMonthError` for a month outside
+1..12, and the list when nothing is set in between. -/
 def Itermonthdays4Exact : Prop :=
   Itermonthdays4Is CB.itermonthdays4 ∧
-  ∀ (c : Calendar) (y m : Int), (CB.itermonthdays4 (baseCal c) y m).toList = c.itermonthdays4 y m ∧
-    (¬(1 ≤ m ∧ m ≤ 12) → CB.itermonthdays4 (baseCal c) y m = ⟨[], some (illegalMonth m)⟩)
+  ∀ (c : Calendar) (y m : Int),
+    (CB.itermonthdays4 (baseCal c) (fun _ => (baseCal c).firstweekday) y m).toList = c.itermonthdays4 y m ∧
+    (¬(1 ≤ m ∧ m ≤ 12) → ∀ fw, CB.itermonthdays4 (baseCal c) fw y m = ⟨[], some (illegalMonth m)⟩)
 
 theorem yieldEach_ok {α β : Type} (f : α → Py β) (g : α → β) (stop : Option PyExc) (l : List α)
     (h : ∀ x ∈ l, f x = .ok (g x)) : yieldEach f stop l = ⟨l.map g, stop⟩ := by
@@ -420,37 +479,78 @@ theorem yieldEach_err {α β : Type} (f : α → Py β) (g : α → β) (stop : 
   | cons a as ih =>
     simp only [List.cons_append, yieldEach, h a (by simp), ih (fun x hx => h x (List.mem_cons_of_mem _ hx)), List.map_cons]
 
-theorem days4_form (S : CalM) (y m : Int) (g : Gen Date) (fw : Int) (h : S.itermonthdays3 y m = .ok g)
-    (hf : S.firstweekday = .ok fw) :
-    CB.itermonthdays4 S y m = ⟨(enumFrom 0 g.items).map (fun p => (p.2.1, p.2.2.1, p.2.2.2, (fw + p.1) % 7)), g.stop⟩ := by
-  unfold CB.itermonthdays4; rw [h, hf]
-  exact yieldEach_ok _ _ _ _ (fun _ _ => rfl)
+theorem days4_form (S : CalM) (fw : FwAt) (y m : Int) (g : Gen Date) (h : S.itermonthdays3 y m = .ok g) :
+    CB.itermonthdays4 S fw y m = yieldEach (fun p : Int × Date => do
+      let w ← fw p.1.toNat
+      return (p.2.1, p.2.2.1, p.2.2.2, (w + p.1) % 7)) g.stop (enumFrom 0 g.items) := by
+  unfold CB.itermonthdays4; rw [h]; rfl
 
-theorem base_days4_err (c : Calendar) (y m : Int) (hm : ¬(1 ≤ m ∧ m ≤ 12)) :
-    CB.itermonthdays4 (baseCal c) y m = ⟨[], some (illegalMonth m)⟩ := by
-  rw [days4_form (baseCal c) y m _ c.firstweekday rfl rfl]
+theorem enumFrom_mem {α : Type} (l : List α) (p : Int × α) (h : p ∈ enumFrom 0 l) :
+    ∃ j : Nat, j < l.length ∧ p.1 = j := by
+  obtain ⟨j, hj⟩ := List.getElem?_of_mem h
+  rw [enumFrom_get] at hj
+  rcases hx : l[j]? with _ | x
+  · rw [hx] at hj; cases hj
+  · rw [hx] at hj
+    refine ⟨j, (List.getElem?_eq_some_iff.1 hx).1, ?_⟩
+    injection hj with hj
+    rw [← hj]; simp
+
+theorem enumFrom_length {α : Type} (s : Int) (l : List α) : (enumFrom s l).length = l.length := by
+  unfold enumFrom; simp
+
+theorem base_days4_err (c : Calendar) (fw : FwAt) (y m : Int) (hm : ¬(1 ≤ m ∧ m ≤ 12)) :
+    CB.itermonthdays4 (baseCal c) fw y m = ⟨[], some (illegalMonth m)⟩ := by
+  rw [days4_form (baseCal c) fw y m _ rfl]
   have h : ∀ S, CB.itermonthdays3 S y m = ⟨[], some (illegalMonth m)⟩ := fun S => days3_err S y m hm
   rw [h]; rfl
 
 theorem itermonthdays4Exact_proven : Itermonthdays4Exact := by
-  refine ⟨fun S y m => ⟨fun e h => ?_, fun g e h he => ?_, fun g fw h hf => ?_⟩,
-    fun c y m => ⟨?_, base_days4_err c y m⟩⟩
+  refine ⟨fun S fw y m => ⟨fun e h => ?_, fun g h => ⟨fun v hv => ?_, fun v k e hk hv he => ?_⟩⟩,
+    fun c y m => ⟨?_, fun hm fw => base_days4_err c fw y m hm⟩⟩
   · unfold CB.itermonthdays4; rw [h]; rfl
-  · unfold CB.itermonthdays4; rw [h, he]
-    obtain ⟨l, s⟩ := g
-    cases l with
-    | nil => rfl
-    | cons a as => simp [genBody, Gen.enumerate, enumFrom, yieldEach, bind, Except.bind, pure, Except.pure]
-  · rw [days4_form S y m g fw h hf]
-    refine ⟨rfl, fun j => ?_⟩
-    rw [List.getElem?_map, enumFrom_get]
-    cases g.items[j]? <;> simp
+  · rw [days4_form S fw y m g h, yieldEach_ok _ (fun p : Int × Date => (p.2.1, p.2.2.1, p.2.2.2, (v p.1.toNat + p.1) % 7))]
+    · refine ⟨rfl, fun j => ?_⟩
+      rw [List.getElem?_map, enumFrom_get]
+      cases g.items[j]? <;> simp
+    · intro p hp
+      obtain ⟨j, hj, hpj⟩ := enumFrom_mem _ p hp
+      rw [hpj, Int.toNat_natCast, hv j hj]; rfl
+  · have hk' : k < (enumFrom 0 g.items).length := by rw [enumFrom_length]; exact hk
+    have hs : enumFrom 0 g.items =
+        (enumFrom 0 g.items).take k ++ (enumFrom 0 g.items)[k] :: (enumFrom 0 g.items).drop (k + 1) := by simp
+    have h1 : ∀ (j : Nat) (p : Int × Date), (enumFrom 0 g.items)[j]? = some p → p.1 = j := by
+      intro j p hp
+      rw [enumFrom_get] at hp
+      cases hx : g.items[j]? with
+      | none => rw [hx] at hp; cases hp
+      | some x => rw [hx] at hp; injection hp with hp; rw [← hp]; simp
+    have hf := yieldEach_err (fun p : Int × Date => do
+      let w ← fw p.1.toNat
+      return (p.2.1, p.2.2.1, p.2.2.2, (w + p.1) % 7)) (fun p : Int × Date => (p.2.1, p.2.2.1, p.2.2.2, (v p.1.toNat + p.1) % 7))
+      g.stop e ((enumFrom 0 g.items).take k) (enumFrom 0 g.items)[k] ((enumFrom 0 g.items).drop (k + 1))
+      (fun p hp => by
+        obtain ⟨j, hj⟩ := List.getElem?_of_mem hp
+        have hjk : j < k := by
+          have := (List.getElem?_eq_some_iff.1 hj).1
+          rw [List.length_take] at this; omega
+        rw [List.getElem?_take, if_pos hjk] at hj
+        rw [h1 j p hj, Int.toNat_natCast, hv j hjk]; rfl)
+      (by rw [h1 k _ (List.getElem?_eq_getElem hk'), Int.toNat_natCast, he]; rfl)
+    rw [← hs] at hf
+    rw [days4_form S fw y m g h, hf]
+    refine ⟨rfl, ?_, fun j hj => ?_⟩
+    · rw [List.length_map, List.length_take]; omega
+    · rw [List.getElem?_map, List.getElem?_take, if_pos hj, enumFrom_get]
+      cases g.items[j]? <;> simp
   · by_cases hm : 1 ≤ m ∧ m ≤ 12
-    · rw [days4_form (baseCal c) y m _ c.firstweekday rfl rfl, itermonthdays4_ok c y m hm]
+    · rw [days4_form (baseCal c) _ y m _ rfl, itermonthdays4_ok c y m hm]
       have h : ∀ S : CalM, S.firstweekday = .ok c.firstweekday → CB.itermonthdays3 S y m = .ofList (days3 c y m) :=
         fun S hS => days3_form_c S c y m hm hS
-      rw [h _ rfl]; rfl
-    · rw [base_days4_err c y m hm]
+      rw [h _ rfl]
+      exact congrArg Gen.toList (yieldEach_ok _ (fun p : Int × Date =>
+        (p.2.1, p.2.2.1, p.2.2.2, (c.firstweekday + p.1) % 7)) _ _ (fun _ _ => rfl))
+    · rw [base_days4_err c _ y m hm]
       unfold Calendar.itermonthdays4
       rw [c_itermonthdays3_err c y m hm]; rfl
 

@@ -123,17 +123,40 @@ theorem wrongIterweekdays :
   · exact absurd (((h (tieCal (.ok 1))).2 1 rfl).2.2 0 (by decide)) (by decide)
   · exact nomatch congrArg Gen.stop ((h (tieCal (.error .stopIteration))).1 _ rfl)
 
+/-- `self.firstweekday` is 0 until the caller sets it to 1, after the first item. -/
+def fwSet : FwAt := fun k => .ok (if k = 0 then 0 else 1)
+
+/-- `self.firstweekday` raises from the second `next()` on. -/
+def fwRaise : FwAt := fun k => if k = 0 then .ok 0 else .error .stopIteration
+
 theorem wrongItermonthdays :
-    -- a month outside 1..12 yields nothing; no days at all; no dates at all
-    ¬ItermonthdaysIs (fun S y m => if 1 ≤ m ∧ m ≤ 12 then CB.itermonthdays S y m else .ofList []) CB.itermonthdays3 ∧
-    ¬ItermonthdaysIs (fun S y m => ⟨[], (CB.itermonthdays S y m).stop⟩) CB.itermonthdays3 ∧
-    ¬ItermonthdaysIs CB.itermonthdays (fun S y m => ⟨[], (CB.itermonthdays3 S y m).stop⟩) := by
-  refine ⟨fun h => (nomatch congrArg Gen.stop ((h (tieCal (.ok 0)) 2001 13).1 (by decide)).1), fun h => ?_, fun h => ?_⟩
+    -- a month outside 1..12 yields nothing; no days at all; `days_after` computed before the yields; an exception
+    -- of the second read swallowed; the property's exception of the second read out of the first `next()`
+    ¬ItermonthdaysIs (fun fw y m => if 1 ≤ m ∧ m ≤ 12 then CB.itermonthdays fw y m else .ofList []) ∧
+    ¬ItermonthdaysIs (fun fw y m => ⟨[], (CB.itermonthdays fw y m).stop⟩) ∧
+    ¬ItermonthdaysIs (fun fw => CB.itermonthdays (fun _ => fw 0)) ∧
+    ¬ItermonthdaysIs (fun fw y m => ⟨(CB.itermonthdays fw y m).items,
+      if 1 ≤ m ∧ m ≤ 12 ∧ (CB.itermonthdays fw y m).items ≠ [] then none else (CB.itermonthdays fw y m).stop⟩) ∧
+    ¬ItermonthdaysIs (fun fw y m => match (CB.itermonthdays fw y m).stop with
+      | some e => ⟨[], some e⟩ | none => CB.itermonthdays fw y m) ∧
+    -- no dates at all
+    ¬Itermonthdays3Is (fun S y m => ⟨[], (CB.itermonthdays3 S y m).stop⟩) := by
+  have hw : weekday 2001 1 1 = .ok 0 := by decide
+  refine ⟨fun h => (nomatch congrArg Gen.stop ((h fwSet 2001 13).1 (by decide))), fun h => ?_, fun h => ?_, fun h => ?_,
+    fun h => ?_, fun h => ?_⟩
+  · obtain ⟨w, hw', h1, _⟩ := ((h fwSet 2001 1).2 (by decide) (by decide)).2 0 rfl
+    rw [hw] at hw'; injection hw' with hw'; subst hw'
+    exact nomatch h1 0 (by decide)
+  · obtain ⟨w, hw', _, _, h1⟩ := ((h fwSet 2001 1).2 (by decide) (by decide)).2 0 rfl
+    rw [hw] at hw'; injection hw' with hw'; subst hw'
+    exact absurd (h1 1 rfl).1 (by decide)
+  · obtain ⟨w, hw', _, h1, _⟩ := ((h fwRaise 2001 1).2 (by decide) (by decide)).2 0 rfl
+    rw [hw] at hw'; injection hw' with hw'; subst hw'
+    exact absurd (h1 .stopIteration rfl).2 (by decide)
+  · obtain ⟨w, hw', _, h1, _⟩ := ((h fwRaise 2001 1).2 (by decide) (by decide)).2 0 rfl
+    rw [hw] at hw'; injection hw' with hw'; subst hw'
+    exact absurd (h1 .stopIteration rfl).1 (by decide)
   · obtain ⟨w, _, _, h1, _⟩ := ((h (tieCal (.ok 0)) 2001 1).2 (by decide) (by decide)).2 0 rfl
-    have hb := daysInMonth_bounds 2001 1 (by decide)
-    simp only [List.length_nil] at h1
-    omega
-  · obtain ⟨w, _, _, _, _, _, h1, _⟩ := ((h (tieCal (.ok 0)) 2001 1).2 (by decide) (by decide)).2 0 rfl
     have hb := daysInMonth_bounds 2001 1 (by decide)
     simp only [List.length_nil] at h1
     omega
@@ -149,17 +172,35 @@ theorem wrongItermonthdays24 :
     -- nothing at all; the iterator's exception swallowed; the base class's iterator instead of `self`'s
     ¬Itermonthdays2Is (fun _ _ _ => .ofList []) ∧
     ¬Itermonthdays2Is (fun S y m => ⟨(CB.itermonthdays2 S y m).items, none⟩) ∧
-    ¬Itermonthdays2Is (fun S y m => CB.itermonthdays2 (tieCal S.firstweekday) y m) ∧
-    ¬Itermonthdays4Is (fun _ _ _ => .ofList []) ∧
-    ¬Itermonthdays4Is (fun S y m => ⟨(CB.itermonthdays4 S y m).items, none⟩) ∧
-    ¬Itermonthdays4Is (fun S y m => CB.itermonthdays4 (tieCal S.firstweekday) y m) := by
-  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+    ¬Itermonthdays2Is (fun S y m => CB.itermonthdays2 (tieCal S.firstweekday) y m) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
   · exact nomatch ((h oddCal 2001 1).2.2 _ 1 rfl rfl).1
   · exact nomatch ((h oddCal 2001 1).2.2 _ 1 rfl rfl).1
   · exact nomatch ((h { oddCal with itermonthdays := fun _ _ => .ok ⟨[], some .stopIteration⟩ } 2001 13).2.2 _ 1 rfl rfl).1
-  · exact nomatch ((h oddCal 2001 1).2.2 _ 1 rfl rfl).1
-  · exact nomatch ((h oddCal 2001 1).2.2 _ 1 rfl rfl).1
-  · exact nomatch ((h { oddCal with itermonthdays3 := fun _ _ => .ok ⟨[], some .stopIteration⟩ } 2001 13).2.2 _ 1 rfl rfl).1
+
+/-- `self.itermonthdays3` yields two items. -/
+def twoCal : CalM := { tieCal (.ok 0) with itermonthdays3 := fun _ _ => .ok (.ofList [(2001, 1, 1), (2001, 1, 2)]) }
+
+theorem wrongItermonthdays4 :
+    -- nothing at all; the iterator's exception swallowed; the base class's iterator instead of `self`'s; the
+    -- property read once, at the first item; one item late; an exception of a later read swallowed
+    ¬Itermonthdays4Is (fun _ _ _ _ => .ofList []) ∧
+    ¬Itermonthdays4Is (fun S fw y m => ⟨(CB.itermonthdays4 S fw y m).items, none⟩) ∧
+    ¬Itermonthdays4Is (fun S => CB.itermonthdays4 (tieCal S.firstweekday)) ∧
+    ¬Itermonthdays4Is (fun S fw => CB.itermonthdays4 S (fun _ => fw 0)) ∧
+    ¬Itermonthdays4Is (fun S fw => CB.itermonthdays4 S (fun k => fw (k - 1))) ∧
+    ¬Itermonthdays4Is (fun S fw y m => ⟨(CB.itermonthdays4 S fw y m).items,
+      if (CB.itermonthdays4 S fw y m).items = [] then (CB.itermonthdays4 S fw y m).stop else none⟩) := by
+  have hc : ∀ j < 1, (fun _ => .ok 1 : FwAt) j = .ok ((fun _ => 1 : Nat → Int) j) := fun _ _ => rfl
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · exact nomatch (((h oddCal (fun _ => .ok 1) 2001 1).2 _ rfl).1 (fun _ => 1) hc).1
+  · exact nomatch (((h oddCal (fun _ => .ok 1) 2001 1).2 _ rfl).1 (fun _ => 1) hc).1
+  · exact nomatch (((h { oddCal with itermonthdays3 := fun _ _ => .ok ⟨[], some .stopIteration⟩ }
+      (fun _ => .ok 1) 2001 13).2 _ rfl).1 (fun _ => 1) (fun _ _ => rfl)).1
+  · exact absurd ((((h twoCal fwSet 2001 1).2 _ rfl).1 (fun k => if k = 0 then 0 else 1) (fun _ _ => rfl)).2 1) (by decide)
+  · exact absurd ((((h twoCal fwSet 2001 1).2 _ rfl).1 (fun k => if k = 0 then 0 else 1) (fun _ _ => rfl)).2 1) (by decide)
+  · exact nomatch (((h twoCal fwRaise 2001 1).2 _ rfl).2 (fun _ => 0) 1 .stopIteration (by decide)
+      (fun j hj => by simp [fwRaise, show j = 0 by omega]) rfl).1
 
 theorem wrongItermonthdates :
     -- the exception for a triple that is no date swallowed; nothing yielded before it; the triples unchecked

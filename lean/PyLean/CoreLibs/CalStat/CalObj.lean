@@ -5,8 +5,10 @@ Mirror of `Lib/calendar.py` (CPython 3.15.2), the parts with state, exceptions p
 calls: the module `__getattr__`, `_localized_month`/`_localized_day`, the constructors, the iterators and
 matrices of `Calendar`, `different_locale`, `_get_default_locale` and the locale subclasses.
 
-* A generator is a `Gen`: the items it yields, then the end or the exception. The first weekday does not
-  change while one runs (it is read again at :256 and at each item at :291).
+* A generator is a `Gen`: the items it yields, then the end or the exception.
+* `firstweekday` is an attribute that the caller may set between two `next()` calls. `itermonthdays` (:256) and
+  `itermonthdays4` (:291) read it again after yields, so they take a `FwAt`: what each `next()` call finds. The
+  others read it in their first `next()` only, and take one outcome (`CalM.firstweekday`).
 * A method body is a function of what `self.<name>` finds (`CalM`), so an override is another record.
 * `LC_TIME` is a string that every locale function takes and gives back.
 
@@ -151,7 +153,18 @@ def genBody {α : Type} : Py (Gen α) → Gen α
   | .ok g => g
   | .error e => .raise e
 
+/-- `yield from g; rest`, where `rest n` is the generator's body after the `n` items of `g`. An exception of
+`g` skips the rest. -/
+def Gen.andThen {α : Type} (g : Gen α) (rest : Nat → Gen α) : Gen α :=
+  match g.stop with
+  | some e => ⟨g.items, some e⟩
+  | none => ⟨g.items ++ (rest g.items.length).items, (rest g.items.length).stop⟩
+
 /-! ## class Calendar, Lib/calendar.py:213-346 -/
+
+/-- The state of `self.firstweekday` while a generator runs: `fw k` is what reading it gives in the `next()`
+call that comes after `k` items, a value or the property's exception. -/
+abbrev FwAt := Nat → Py Int
 
 /-- What `self.<name>` finds on a `Calendar` instance: the property `firstweekday`, and the methods the
 other methods call. A call returns an iterable or raises. -/
@@ -175,14 +188,15 @@ def CB.itermonthdates (S : CalM) (year month : Int) : Gen Date := genBody do
   let it ← S.itermonthdays3 year month
   return yieldEach (fun t => mkDate t.1 t.2.1 t.2.2) it.stop it.items
 
-/-- `Calendar.itermonthdays`, Lib/calendar.py:247-257. -/
-def CB.itermonthdays (S : CalM) (year month : Int) : Gen Int := genBody do
+/-- `Calendar.itermonthdays`, Lib/calendar.py:247-257: `self.firstweekday` is read at :253 before the first
+item and at :256 after the days. -/
+def CB.itermonthdays (fw : FwAt) (year month : Int) : Gen Int := genBody do
   let (day1, ndays) ← monthrange year month
-  let fw ← S.firstweekday
-  let daysBefore := (day1 - fw) % 7
-  let daysAfter := (fw - day1 - ndays) % 7
-  return Gen.ofList (List.replicate daysBefore.toNat 0 ++ rangeI 1 (ndays + 1) ++
-    List.replicate daysAfter.toNat 0)
+  let daysBefore := (day1 - (← fw 0)) % 7
+  return (Gen.ofList (List.replicate daysBefore.toNat 0)).andThen fun n =>
+    (Gen.ofList (rangeI 1 (ndays + 1))).andThen fun n' => genBody do
+      let daysAfter := ((← fw (n + n')) - day1 - ndays) % 7
+      return Gen.ofList (List.replicate daysAfter.toNat 0)
 
 /-- `Calendar.itermonthdays2`, Lib/calendar.py:259-265. -/
 def CB.itermonthdays2 (S : CalM) (year month : Int) : Gen (Int × Int) := genBody do
@@ -205,13 +219,14 @@ def CB.itermonthdays3 (S : CalM) (year month : Int) : Gen Date := genBody do
   let part3 := (rangeI 1 (daysAfter + 1)).map (fun d => ((y', m', d) : Date))
   return Gen.ofList (part1 ++ part2 ++ part3)
 
-/-- `Calendar.itermonthdays4`, Lib/calendar.py:285-291: `self.firstweekday` is read at each item. -/
-def CB.itermonthdays4 (S : CalM) (year month : Int) : Gen (Int × Int × Int × Int) := genBody do
+/-- `Calendar.itermonthdays4`, Lib/calendar.py:285-291: `self.firstweekday` is read at each item, `i` being
+the number of items before it. -/
+def CB.itermonthdays4 (S : CalM) (fw : FwAt) (year month : Int) : Gen (Int × Int × Int × Int) := genBody do
   let it ← S.itermonthdays3 year month
   let e := it.enumerate 0
   return yieldEach (fun p => do
-    let fw ← S.firstweekday
-    return (p.2.1, p.2.2.1, p.2.2.2, (fw + p.1) % 7)) e.stop e.items
+    let w ← fw p.1.toNat
+    return (p.2.1, p.2.2.1, p.2.2.2, (w + p.1) % 7)) e.stop e.items
 
 /-- `[xs[i:i+k] for i in range(0, len(xs), k)]` for `k > 0`. -/
 def rowsOf {α : Type} (k : Nat) (xs : List α) : List (List α) :=
@@ -257,7 +272,8 @@ def CB.yeardayscalendar (S : CalM) (year width : Int) : Py (List (List (List (Li
   let months ← months12.mapM (S.monthdayscalendar year)
   rowsOfInt width months
 
-/-- An instance of a `Calendar` whose property `firstweekday` gives `fw`, no method being overridden. -/
+/-- An instance of a `Calendar` whose property `firstweekday` gives `fw` at every read, no method being
+overridden. -/
 def tieCal (fw : Py Int) : CalM :=
   let S0 : CalM := {
     firstweekday := fw
@@ -266,7 +282,7 @@ def tieCal (fw : Py Int) : CalM :=
     monthdatescalendar := fun _ _ => .ok [], monthdays2calendar := fun _ _ => .ok []
     monthdayscalendar := fun _ _ => .ok [] }
   let S1 := { S0 with
-    itermonthdays := fun y m => .ok (CB.itermonthdays S0 y m)
+    itermonthdays := fun y m => .ok (CB.itermonthdays (fun _ => fw) y m)
     itermonthdays3 := fun y m => .ok (CB.itermonthdays3 S0 y m) }
   let S2 := { S1 with
     itermonthdates := fun y m => .ok (CB.itermonthdates S1 y m)
@@ -284,7 +300,7 @@ theorem baseCal_fix (c : Calendar) :
     let S := baseCal c
     S.firstweekday = .ok c.firstweekday ∧
     S.itermonthdates = (fun y m => .ok (CB.itermonthdates S y m)) ∧
-    S.itermonthdays = (fun y m => .ok (CB.itermonthdays S y m)) ∧
+    S.itermonthdays = (fun y m => .ok (CB.itermonthdays (fun _ => S.firstweekday) y m)) ∧
     S.itermonthdays2 = (fun y m => .ok (CB.itermonthdays2 S y m)) ∧
     S.itermonthdays3 = (fun y m => .ok (CB.itermonthdays3 S y m)) ∧
     S.monthdatescalendar = CB.monthdatescalendar S ∧ S.monthdays2calendar = CB.monthdays2calendar S ∧

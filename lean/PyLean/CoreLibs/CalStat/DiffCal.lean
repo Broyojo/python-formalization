@@ -334,20 +334,31 @@ def getFwx (j : Json) : Except String (Py Int) := do
     let v ← getInt x "ok"
     return .ok (if (jn j "src").isNull then v % 7 else v)
 
+/-- `self.firstweekday` as the case changes it: `fwx`, and `then.fwx` once `then.at` items have been yielded. -/
+def getFwAt (j : Json) : Except String FwAt := do
+  let a ← getFwx j
+  match jn j "then" with
+  | .null => return fun _ => a
+  | t =>
+    let b ← getFwx (Json.mkObj [("fwx", ← field t "fwx"), ("src", jn j "src")])
+    let n := (← getInt t "at").toNat
+    return fun k => if k < n then a else b
+
 def encIter (j : Json) : Except String Json := do
   let S := tieCal (← getFwx j)
+  let fw ← getFwAt j
   let y ← getInt j "y"
   let m ← getInt j "m"
   match ← getStr j "meth" with
   | "iterweekdays" => return encGen toJson (CB.iterweekdays S)
-  | "itermonthdays" => return encGen toJson (CB.itermonthdays S y m)
+  | "itermonthdays" => return encGen toJson (CB.itermonthdays fw y m)
   | "itermonthdays3" => return encGen encDate (CB.itermonthdays3 S y m)
   | "itermonthdays2" =>
     let S := match ← getSrc j jInt with | none => S | some g => { S with itermonthdays := fun _ _ => g }
     return encGen encPair (CB.itermonthdays2 S y m)
   | "itermonthdays4" =>
     let S := match ← getSrc j jDate with | none => S | some g => { S with itermonthdays3 := fun _ _ => g }
-    return encGen encQuad (CB.itermonthdays4 S y m)
+    return encGen encQuad (CB.itermonthdays4 S fw y m)
   | "itermonthdates" =>
     let S := match ← getSrc j jDate with | none => S | some g => { S with itermonthdays3 := fun _ _ => g }
     return encGen encDate (CB.itermonthdates S y m)

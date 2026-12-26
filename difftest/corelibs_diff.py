@@ -15345,6 +15345,11 @@ def calstat_gen_o(rng, fn, c):
                                ["monthdatescalendar", "monthdays2calendar", "monthdayscalendar"])
         c["fwx"] = fwx
         c["src"] = None
+        c["then"] = None
+        if c["meth"] in ("itermonthdays", "itermonthdays4") and rng.random() < 0.6:
+            # the property changes, or starts to raise, once `at` items have been yielded
+            c["then"] = {"at": rng.choice([1, 2, 7, 15, 27, 28, 30, 31, rng.randint(1, 42)]),
+                         "fwx": {"exc": "later"} if rng.random() < 0.3 else {"ok": rng.randint(-9, 9)}}
         if rng.random() < 0.6:
             n = rng.choice([0, 1, 3, 7, 8, 14, 15])
             if c["meth"] in ("itermonthdates", "itermonthdays4", "monthdatescalendar"):
@@ -15484,11 +15489,14 @@ def calstat_attrs(o):
             for k in ("_firstweekday", "locale", "highlight_day")] + sorted(d)
 
 
-def calstat_iterate(it):
+def calstat_iterate(it, o=None):
+    """`list(it)` with the exception it ends with; `o.yielded` is the number of items so far."""
     out = []
     try:
         for x in it:
             out.append(calstat_lists(x))
+            if o is not None:
+                o.yielded = len(out)
     except Exception as e:
         return {"items": out, "stop": [type(e).__name__, str(e)]}
     return {"items": out, "stop": None}
@@ -15503,12 +15511,25 @@ def calstat_srcgen(src, conv):
 
 def calstat_override(c):
     """A Calendar whose `firstweekday`, and the iterator that `meth` uses, are overridden."""
+    t = c.get("then")
+    if t and c["src"] is None and "ok" in c["fwx"] and "ok" in t["fwx"]:
+        # nothing overridden: `setfirstweekday` between two next() calls
+        class Cal(calstat_calendar.Calendar):
+            def __setattr__(self, name, value):
+                if name != "yielded":
+                    super().__setattr__(name, value)
+                elif value == t["at"]:
+                    self.setfirstweekday(t["fwx"]["ok"])
+        return Cal(c["fwx"]["ok"])
+
     class O(calstat_calendar.Calendar):
         @property
         def firstweekday(self):
-            if "exc" in c["fwx"]:
-                raise ValueError(c["fwx"]["exc"])
-            return c["fwx"]["ok"] % 7 if c["src"] is None else c["fwx"]["ok"]
+            t = c.get("then")
+            fwx = t["fwx"] if t and self.__dict__.get("yielded", 0) >= t["at"] else c["fwx"]
+            if "exc" in fwx:
+                raise ValueError(fwx["exc"])
+            return fwx["ok"] % 7 if c["src"] is None else fwx["ok"]
     if c["src"] is not None:
         name = {"itermonthdates": "itermonthdays3", "itermonthdays2": "itermonthdays", "itermonthdays4": "itermonthdays3",
                 "monthdatescalendar": "itermonthdates", "monthdays2calendar": "itermonthdays2",
@@ -15589,7 +15610,7 @@ def calstat_run_o(c, fn):
     if fn == "iter":
         o = calstat_override(c)
         args = () if c["meth"] == "iterweekdays" else (c["y"], c["m"])
-        return calstat_iterate(getattr(o, c["meth"])(*args))
+        return calstat_iterate(getattr(o, c["meth"])(*args), o)
     if fn == "mat":
         return [calstat_r(lambda: calstat_lists(getattr(calstat_override(c), c["meth"])(c["y"], c["m"])))]
     if fn == "year":
