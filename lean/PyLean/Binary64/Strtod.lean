@@ -153,7 +153,8 @@ def scaleDown (rv0 : F64) (e0 : Nat) : Except StrtodExit (F64 × Nat) := do
   if rv3.isZero then throw .undfl
   return (rv3, scale)
 
-/-- One pass of the digit comparison in `bigcomp`, dtoa.c:1356-1377. -/
+/-- One pass of the digit comparison in `bigcomp`, dtoa.c:1356-1377. The zero test at :1367 is
+`b->wds == 1`, not `<= 1`: `quorem` can leave `b->wds == 0` when `d` has one limb. -/
 def bigcompLoop (dig : Nat → Nat) (nd : Nat) (d : Bigint) : Nat → Nat → Bigint → Int
   | 0, _, _ => -1
   | fuel + 1, i, b0 =>
@@ -162,7 +163,7 @@ def bigcompLoop (dig : Nat → Nat) (nd : Nat) (d : Bigint) : Nat → Nat → Bi
     let dd : Int := (dig i : Int) - q
     let i' := i + 1
     if dd != 0 then dd
-    else if b1.isZero then (if i' < nd then 1 else 0)
+    else if b1.x0 == 0 && b1.wds == 1 then (if i' < nd then 1 else 0)
     else if !(decide (i' < nd)) then -1
     else bigcompLoop dig nd d fuel i' b1
 
