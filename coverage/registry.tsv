@@ -740,6 +740,7 @@ datetime-local-timezone-twins-all	refuted	Lib/_pydatetime.py	datetime._local_tim
 datetime-timezone-method-args	proven	Lib/_pydatetime.py	timezone.utcoffset,timezone.tzname,timezone.dst,timezone.fromutc,C timezone_utcoffset,C timezone_tzname,C timezone_dst,C timezone_fromutc,C _timezone_check_argument
 datetime-timezone-new-arg	refuted	Lib/_pydatetime.py	timezone.__new__,C timezone_new_impl,C new_timezone
 datetime-timezone-new-arg-exact	proven	Lib/_pydatetime.py	timezone.__new__,C timezone_new_impl,C new_timezone
+datetime-timezone-new-any	proven	Lib/_pydatetime.py	timezone.__new__,C timezone_new_impl,C new_timezone,C create_timezone
 datetime-timezone-getinitargs	proven	Lib/_pydatetime.py	timezone.__getinitargs__,C timezone_getinitargs
 datetime-timezone-hash	proven	Lib/_pydatetime.py	timezone.__hash__,C timezone_hash
 datetime-combine-args	proven	Lib/_pydatetime.py	datetime.combine,C datetime_datetime_combine_impl
@@ -4156,6 +4157,8 @@ typeobj-cfunction-dealloc	proven	Objects/methodobject.c	meth_dealloc
 typeobj-method-richcompare-any	proven	Objects/classobject.c	method_richcompare
 typeobj-method-hash-any	proven	Objects/classobject.c	method_hash,method_richcompare
 typeobj-method-dealloc	proven	Objects/classobject.c	method_dealloc
+typeobj-func-dealloc	proven	Objects/funcobject.c	func_dealloc
+typeobj-classmethod-get	proven	Objects/funcobject.c	cm_descr_get
 gen-send-ex-outcomes	proven	Objects/genobject.c	gen_send_ex,gen_send_ex2
 gen-send-stop-iteration	proven	Objects/genobject.c	gen_send,gen_set_stop_iteration
 gen-throw-current-outcomes	proven	Objects/genobject.c	gen_throw_current_exception,gen_set_stop_iteration
@@ -4317,6 +4320,7 @@ bytecode-iter-exhausted-sticky	proven	Objects/iterobject.c	iter_iternext
 bytecode-iter-step	proven	Objects/iterobject.c	iter_iternext
 bytecode-calliter-ends	proven	Objects/iterobject.c	calliter_iternext
 bytecode-enum-counts	proven	Objects/enumobject.c	enum_next,enum_next_long,increment_longindex_lock_held
+bytecode-pycell-new	proven	Objects/cellobject.c	PyCell_New
 bytecode-cell-new	proven	Objects/cellobject.c	cell_new,PyCell_New
 bytecode-return-value	proven	Python/bytecodes.c	opcode:RETURN_VALUE,opcode:_RETURN_VALUE,_PyEval_FrameClearAndPop,clear_thread_frame,clear_gen_frame
 bytecode-unwind-to-handler	proven	Python/bytecodes.c	get_exception_handler,scan_back_to_entry_start,skip_to_next_entry
@@ -5168,7 +5172,10 @@ textlibs-path-p-join-fspath-error	refuted	Lib/posixpath.py	join
 textlibs-path-p-join-other-errors	proven	Lib/posixpath.py	join
 textlibs-path-p-normpath-twin	open	Lib/posixpath.py	
 textlibs-path-p-normpath-idempotent	open	Lib/posixpath.py	
-textlibs-path-n-splitroot	proven	Lib/ntpath.py	splitdrive
+textlibs-path-n-splitroot	proven	Lib/ntpath.py	
+textlibs-path-n-splitdrive	proven	Lib/ntpath.py	splitdrive
+textlibs-path-n-join	proven	Lib/ntpath.py	join
+textlibs-path-n-join-refuses-mix	refuted	Lib/ntpath.py	join
 textlibs-path-n-join-absolute	proven	Lib/ntpath.py	join
 textlibs-path-n-normpath-relative	refuted	Lib/ntpath.py	
 textlibs-csv-round-trip	refuted	Modules/_csv.c	join_reset,join_append_data,join_append,join_append_lineterminator,csv_writerow_lock_held,csv_writerow,parse_add_char,parse_process_char
@@ -5262,6 +5269,9 @@ textlibs-quopri-quote-decodes	proven	Lib/quopri.py	quote,ishex,unhex
 textlibs-quopri-encode-twin	refuted	Lib/quopri.py	encode,encodestring,needsquoting,quote
 textlibs-quopri-decode-twin	refuted	Lib/quopri.py	decode,decodestring
 textlibs-quopri-py-round-trip	refuted	Lib/quopri.py	encode,decode,quote
+textlibs-html-escape-any	proven	Lib/html/__init__.py	escape
+textlibs-html-replace-charref-any	proven	Lib/html/__init__.py	_replace_charref
+textlibs-html-unescape-any	proven	Lib/html/__init__.py	unescape
 textlibs-html-round-trip	proven	Lib/html/__init__.py	escape,unescape,_replace_charref
 textlibs-html-fast-path	proven	Lib/html/__init__.py	unescape
 textlibs-html-escape-safe	proven	Lib/html/__init__.py	escape
@@ -5269,7 +5279,7 @@ textlibs-html-total	refuted	Lib/html/__init__.py	unescape,_replace_charref
 textlibs-html-total-narrow	proven	Lib/html/__init__.py	unescape,_replace_charref
 textlibs-html-numeric-twin	refuted	Lib/html/__init__.py	_replace_charref
 textlibs-html-numeric-twin-narrow	proven	Lib/html/__init__.py	_replace_charref
-textlibs-html-numeric-valid	proven	Lib/html/__init__.py	_replace_charref
+textlibs-html-numeric-valid	proven	Lib/html/__init__.py	
 textlibs-html-named-longest	proven	Lib/html/__init__.py	_replace_charref
 textlibs-difflib-find-longest	proven	Lib/difflib.py	SequenceMatcher.find_longest_match,SequenceMatcher.__chain_b
 textlibs-difflib-blocks	proven	Lib/difflib.py	SequenceMatcher.get_matching_blocks,SequenceMatcher.find_longest_match,SequenceMatcher.__chain_b
