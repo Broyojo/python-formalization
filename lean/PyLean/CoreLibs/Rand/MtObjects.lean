@@ -120,7 +120,7 @@ def asULong : PObj σ → Py Nat
     else .ok n.toNat
   | _ => .error (.typeError "an integer is required")
 
-/-- `PyLong_AsLong`, Objects/longobject.c:673-685. -/
+/-- `PyLong_AsLong`, Objects/longobject.c:673-684. -/
 def asLongE (warn : Warn σ) (o : PObj σ) : Eff σ Int := do
   let (result, overflow) ← asLongAndOverflow warn o
   if overflow ≠ 0 then Eff.throw (.overflowError "Python int too large to convert to C long")
