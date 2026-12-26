@@ -1,4 +1,5 @@
 import PyLean.Registry
+import PyLean.TextLibs.Base64MainWrong
 import PyLean.TextLibs.Base64Files
 import PyLean.TextLibs.Base64Wrong
 import PyLean.TextLibs.Base64Diff
@@ -256,7 +257,17 @@ def base64Entries : List Entry := [
     statement := "decodebytes: for data that passes the check: the result or error of the specification of a2b_base64 with default options; the exceptions of _input_type_check otherwise, so a str is TypeError('expected bytes-like object, not str')."
     source := "Lib/base64.py:456-459; docs: base64", status := .proven
     prop := ``DecodebytesLaw, thm := some ``decodebytesLaw_proven
-    notes := "Options are values of exact built-in types; buffer bytes are below 256 (ByteData); any other argument is in the -body entry. Closed forms checked against python3 3.15.2 on random arguments." }
+    notes := "Options are values of exact built-in types; buffer bytes are below 256 (ByteData); any other argument is in the -body entry. Closed forms checked against python3 3.15.2 on random arguments." },
+  { id := "textlibs-base64-main-body", pyFile := "Lib/base64.py", pyFns := ["main"]
+    statement := "main(), whole body, for every world: sys.argv[0] is read for the usage (IndexError when sys.argv is empty), then the options of sys.argv[1:] by getopt 'hdeu'; an error sets sys.stdout = sys.stderr, prints the message and the usage and is SystemExit(2); any -h prints the usage and returns; otherwise the last of -e, -d and -u decides, encode without any. A first argument other than '-' is opened 'rb' and closed whatever happens; else stdin is used, read to its end into a BytesIO first when it is a terminal. encode or decode runs on it and sys.stdout.buffer. An exception of any step is the outcome."
+    source := "Lib/base64.py:463-494; Lib/getopt.py:49-92, :204-228", status := .proven
+    prop := ``Base64Main.MainLaw, thm := some ``Base64Main.mainLaw_proven
+    notes := "encode and decode are the bodies of textlibs-base64-encode-body and -decode-body. getopt is a mirror with its own law in the statement (GetoptIs: the letters of all words before the rest, or the error of the first wrong word). No other function satisfies the statement. Limits: the imports do not fail, sys.argv is a list of str, __exit__ of the file is false. Difftest difftest/climain_diff.py replays recorded runs in which any operation may raise. " },
+  { id := "textlibs-base64-main-wrong", pyFile := "Lib/base64.py", pyFns := ["main"]
+    statement := "Not main: the usage error on stdout, exit code 1, the first of -e/-d/-u deciding, -u unknown, a file closed only after a success, a terminal read line by line."
+    source := "Lib/base64.py:463-494", status := .proven
+    prop := ``Base64Main.MainWrong, thm := some ``Base64Main.mainWrong_proven
+    notes := "Each is refuted on one command line." }
 ]
 
 end PyLean.TextLibs

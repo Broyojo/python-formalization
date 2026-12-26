@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.PyGrammar.Lexer.Tokenize
 import PyLean.PyGrammar.Lexer.TokPyDiff
+import PyLean.PyGrammar.Lexer.TokMainDiff
 
 /-! Difftest handler for the lexer and tokenize parts: `fn` starts with `lex.`. -/
 
@@ -54,6 +55,6 @@ def handler : Handler := fun fn j =>
     some do
       let src : List Nat ← fromJson? (← field j "src")
       return Json.mkObj [("ok", toJson ((pyCookie src).getD (lit "utf-8")))]
-  else TokPy.handler fn j
+  else TokMain.runMain fn j <|> TokPy.handler fn j
 
 end PyLean.PyGrammar.Lexer

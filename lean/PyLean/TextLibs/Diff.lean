@@ -20,6 +20,7 @@ import PyLean.TextLibs.SimpleQueueDiff
 import PyLean.TextLibs.FnmatchDiff
 import PyLean.TextLibs.GlobDiff
 import PyLean.TextLibs.StringModDiff
+import PyLean.TextLibs.MainDiff
 
 /-! Differential-testing handler for `textlibs` cases (`"mod": "textlibs"`).
 The function name's prefix (`struct.`, `binascii.`, ...) selects the sub-handler. -/
@@ -29,7 +30,8 @@ namespace PyLean.TextLibs
 open Lean PyLean PyLean.Diff
 
 def run (fn : String) (j : Json) : Except String Json :=
-  if fn.startsWith "struct." then Struct.run fn j
+  if let some r := runMain fn j then r
+  else if fn.startsWith "struct." then Struct.run fn j
   else if fn.startsWith "binascii." || fn.startsWith "base64." then Binascii.run fn j
   else if fn.startsWith "csv." then Csv.run fn j
   else if fn.startsWith "re." then Re.run fn j

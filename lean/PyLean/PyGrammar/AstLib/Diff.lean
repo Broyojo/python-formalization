@@ -3,6 +3,7 @@ import PyLean.PyGrammar.AstLib.Dump
 import PyLean.PyGrammar.AstLib.LiteralEval
 import PyLean.PyGrammar.AstLib.Segment
 import PyLean.PyGrammar.AstLib.ExtSlice
+import PyLean.PyGrammar.AstLib.AstMainDiff
 
 /-! Difftest handler for the `Lib/ast.py` helpers on the object heap: `fn` starts with `astlib.`.
 
@@ -406,6 +407,6 @@ def run (fn : String) (j : Json) : Except String Json := do
   | _ => throw s!"unknown fn {fn}"
 
 def handler : Handler := fun fn j =>
-  if fn.startsWith "astlib." then some (run fn j) else none
+  if fn.startsWith "astlib." then some (run fn j) else AstMain.runMain fn j
 
 end PyLean.PyGrammar.AstLib

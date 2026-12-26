@@ -60,6 +60,7 @@ def sys (argv : List PStr) (fails : List (PStr × Int) := []) : Sys Int Log PStr
 def cli (argv : List PStr) (fails : List (PStr × Int) := []) : CliSys Int Log PStr Nat where
   toSys := sys argv fails
   toEnv := demoEnv
+  newParser := if argv = [] then raise 102 else pure ()
   argv1 := pure (argv.drop 1)
   printHelp P := logX (cs ("help " ++ P.formatter)) ()
   printError _ m := logX (cs "error: " ++ m) ()

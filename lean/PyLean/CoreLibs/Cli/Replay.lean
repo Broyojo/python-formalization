@@ -99,7 +99,15 @@ def askS (name : String) (args : List Json) : RX PStr := do
   | .str l => return l
   | _ => stop "no text"
 
-def sysR : Sys PyExc S Val where
+/-- `err.args` of the exceptions of the case, by their message. -/
+def excArgs (j : Json) (e : PyExc) : List Val :=
+  match j.getObjVal? "excargs" with
+  | .ok (.arr a) => (a.toList.findSome? fun p => match p with
+    | .arr #[m, .arr l] => if m == toJson e.message then some (l.toList.map jVal) else none
+    | _ => none).getD []
+  | _ => []
+
+def sysR (j : Json) : Sys PyExc S Val where
   str := .str
   argv := do
     let j ← ask "argv" []
@@ -121,12 +129,16 @@ def sysR : Sys PyExc S Val where
   print o := ask_ "print" [valJ o]
   text
     | .str l => return l
+    | .none => return cs "None"
+    | .int n => return cs (toString n)
     | v => askS "text" [valJ v]
   decimal
     | .int n => return cs (toString n)
     | v => askS "decimal" [valJ v]
   excText e := askS "exctext" [excJ e]
-  excArg e i := askV "excarg" [excJ e, toJson i]
+  excArg e i := match (excArgs j e)[i]? with
+    | some v => pure v
+    | none => raise (.indexError "tuple index out of range")
   isA := isA
   sysExit n := .named "SystemExit" (toString n)
   noArgv0 := .indexError "list index out of range"
@@ -148,7 +160,8 @@ def envR (j : Json) : Env Nat where
   closest s _ := ((table j "closest").lookup s).map natsOf
 
 def cliR (j : Json) : CliSys PyExc S Val Nat where
-  toSys := sysR
+  toSys := sysR j
+  newParser := ask_ "new_parser" []
   toEnv := envR j
   argv1 := do
     let j ← ask "argv" []

@@ -406,6 +406,9 @@ end
 `prog: error: msg`, in the colours of the terminal, on `sys.stderr`; an `OSError` or `AttributeError` of a `write` is ignored
 (:2918-2924). -/
 structure CliSys (E σ O F : Type) extends Sys E σ O, Env F where
+  /-- What `ArgumentParser(...)` does outside, `_prog_name()` (:1958-1980): it reads `sys.argv[0]`, which is an `IndexError` for an
+  empty `sys.argv`, and `sys.modules['__main__']`. The name it finds is part of the texts below. -/
+  newParser : XM E σ Unit
   /-- `sys.argv[1:]`, as argparse reads it. -/
   argv1 : XM E σ (List PStr)
   printHelp : Parser F → XM E σ Unit
@@ -420,8 +423,10 @@ def CliSys.error (W : CliSys E σ O F) (P : Parser F) (msg : PStr) : XM E σ α 
   W.printError P msg
   raise (W.sysExit 2)
 
-/-- `parser.parse_args(args)`, with `None` for an argument that is left out. -/
+/-- `ArgumentParser(...)`, the calls of `add_argument`, which do nothing outside the parser, and `parser.parse_args(args)`, with
+`None` for an argument that is left out. -/
 def parseArgs (W : CliSys E σ O F) (P : Parser F) (args : Option (List PStr)) : XM E σ (NS F) := do
+  W.newParser
   let args ← match args with
     | none => W.argv1
     | some l => pure l
@@ -430,7 +435,7 @@ def parseArgs (W : CliSys E σ O F) (P : Parser F) (args : Option (List PStr)) :
   | .error .help => do W.printHelp P; raise (W.sysExit 0)
   | .error (.error msg) => W.error P msg
 
-/-- `parser.parse_args(args)` as a step: the arguments are `sys.argv[1:]` for `None`. After `-h` the help is printed and the exit
+/-- The parser and `parser.parse_args(args)` as a step: the arguments are `sys.argv[1:]` for `None`. After `-h` the help is printed and the exit
 code is 0; after an error the usage and the message are printed and it is 2; otherwise `k` holds of the namespace. -/
 def ParseThen (W : CliSys E σ O F) (P : Parser F) (args : Option (List PStr)) (s : σ) (R : Out E σ α) (k : NS F → σ → Prop) :
     Prop :=
@@ -438,7 +443,7 @@ def ParseThen (W : CliSys E σ O F) (P : Parser F) (args : Option (List PStr)) (
     (∀ ns, parse W.toEnv P l = .ok ns → k ns s) ∧
     (parse W.toEnv P l = .error .help → Then (W.printHelp P s) R fun _ s => R = (.error (W.sysExit 0), s)) ∧
     (∀ m, parse W.toEnv P l = .error (.error m) → Then (W.printError P m s) R fun _ s => R = (.error (W.sysExit 2), s))
-  (∀ l, args = some l → go l s) ∧ (args = none → Then (W.argv1 s) R go)
+  Then (W.newParser s) R fun _ s => (∀ l, args = some l → go l s) ∧ (args = none → Then (W.argv1 s) R go)
 
 theorem parse_iff (W : CliSys E σ O F) (P : Parser F) (args : Option (List PStr)) (s : σ) (R : Out E σ α)
     (k : NS F → σ → Prop) : ParseThen W P args s R k ↔ Then (parseArgs W P args s) R k := by

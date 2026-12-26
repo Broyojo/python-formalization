@@ -5,7 +5,7 @@ Lib/tokenize.py	61	61	group	group(*choices)	modelled	pygrammar-tok-group
 Lib/tokenize.py	62	62	any	any(*choices)	modelled	pygrammar-tok-group	
 Lib/tokenize.py	63	63	maybe	maybe(*choices)	modelled	pygrammar-tok-group	
 Lib/tokenize.py	86	99	_all_string_prefixes	_all_string_prefixes()	modelled	pygrammar-tok-prefixes	
-Lib/tokenize.py	102	103	_compile	_compile(expr)	todo		not yet modelled: @functools.lru_cache (maxsize 128) over re.compile(expr, re.UNICODE); no reviewed model of re.compile to compose (Lib/re/_compiler.py compile and _compile are todo; Lib/re/__init__.py _compile, entry textlibs-re-compile-law, has no review), so a statement now would pin only the cache plumbing
+Lib/tokenize.py	102	103	_compile	_compile(expr)	todo		awaiting re-review: pygrammar-tok-compile
 Lib/tokenize.py	168	174	Untokenizer.__init__	__init__(self)	modelled	pygrammar-tok-untokenize	
 Lib/tokenize.py	176	184	Untokenizer.add_whitespace	add_whitespace(self, start)	modelled	pygrammar-lex-untokenize-lossless,pygrammar-tok-addws	
 Lib/tokenize.py	186	201	Untokenizer.add_backslash_continuation	add_backslash_continuation(self, start)	modelled	pygrammar-lex-untokenize-lossless,pygrammar-tok-addws	
@@ -20,6 +20,6 @@ Lib/tokenize.py	473	499	tokenize	tokenize(readline)	modelled	pygrammar-tok-rlgen
 Lib/tokenize.py	501	507	generate_tokens	generate_tokens(readline)	modelled	pygrammar-tok-generate	
 Lib/tokenize.py	510	532	_get_token_colors	_get_token_colors(syntax, tokenize)	modelled	pygrammar-tok-colors	
 Lib/tokenize.py	535	556	_format_tokens	_format_tokens(tokens, *, color=False, exact=False)	modelled	pygrammar-tok-format	
-Lib/tokenize.py	559	615	_main	_main(args=None)	todo		changed-in-3.15: not yet modelled (argparse, file I/O, stdout)
+Lib/tokenize.py	559	615	_main	_main(args=None)	todo		awaiting re-review: pygrammar-tok-main,pygrammar-tok-main-wrong
 Lib/tokenize.py	617	625	_transform_msg	_transform_msg(msg)	modelled	pygrammar-tok-cgen,pygrammar-tok-transform-msg	
 Lib/tokenize.py	627	640	_generate_tokens_from_c_tokenizer	_generate_tokens_from_c_tokenizer(source, encoding=None, extra_tokens=False)	modelled	pygrammar-tok-cgen,pygrammar-tok-generate,pygrammar-tok-tokenize	

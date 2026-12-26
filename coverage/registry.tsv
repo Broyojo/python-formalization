@@ -1069,6 +1069,7 @@ mathint-tgamma-whole	proven	Modules/mathmodule.c	m_tgamma
 mathint-lgamma-whole	proven	Modules/mathmodule.c	m_lgamma
 mathint-fsum-whole	proven	Modules/mathmodule.c	math_fsum
 mathint-vector-norm-whole	proven	Modules/mathmodule.c	vector_norm
+mathint-integer-exec	proven	Modules/mathintegermodule.c	math_integer_exec
 strsearch-find-str-bytes	proven	Objects/unicodeobject.c	str.find,str.rfind,str.index,str.rindex,str.count,bytes.find,bytes.rfind,bytes.index,bytes.rindex,bytes.count
 strsearch-find-extreme	proven	Objects/unicodeobject.c	str.find,str.rfind
 strsearch-find-slice-literal	refuted	Objects/unicodeobject.c	str.find,str.count,str.startswith
@@ -4550,6 +4551,9 @@ pygrammar-tok-untokenize	proven	Lib/tokenize.py	untokenize,Untokenizer.__init__
 pygrammar-tok-repr	proven	Lib/tokenize.py	TokenInfo.__repr__
 pygrammar-tok-open	proven	Lib/tokenize.py	open,detect_encoding
 pygrammar-tok-format	proven	Lib/tokenize.py	_format_tokens,_get_token_colors,TokenInfo.exact_type
+pygrammar-tok-main	proven	Lib/tokenize.py	_main
+pygrammar-tok-main-wrong	proven	Lib/tokenize.py	_main
+pygrammar-tok-compile	proven	Lib/tokenize.py	_compile
 pygrammar-grammar-left-recursion	proven	Grammar/python.gram	
 pygrammar-grammar-refs	proven	Grammar/python.gram	
 pygrammar-grammar-nullable-fixpoint	proven	Grammar/python.gram	
@@ -5003,6 +5007,8 @@ pygrammar-astlib-literal-eval	proven	Lib/ast.py	literal_eval
 pygrammar-astlib-convert-literal	proven	Lib/ast.py	_convert_literal
 pygrammar-astlib-dump	proven	Lib/ast.py	dump
 pygrammar-astlib-dump-field-types	refuted	Lib/ast.py	dump
+pygrammar-ast-main	proven	Lib/ast.py	main
+pygrammar-ast-main-wrong	proven	Lib/ast.py	main
 textlibs-struct-int-round-trip	proven	Modules/_struct.c	get_pylong,get_long,get_ulong,get_longlong,get_ulonglong,get_ssize_t,get_size_t,nu_byte,nu_ubyte,nu_short,nu_ushort,nu_int,nu_uint,nu_long,nu_ulong,nu_ssize_t,nu_size_t,nu_longlong,nu_ulonglong,nu_void_p,np_byte,np_ubyte,np_short,np_ushort,np_int,np_uint,np_long,np_ulong,np_ssize_t,np_size_t,np_longlong,np_ulonglong,np_void_p,bu_short,bu_int,bu_uint,bu_longlong,bu_ulonglong,bp_int,bp_uint,bp_longlong,bp_ulonglong,lu_short,lu_int,lu_uint,lu_longlong,lu_ulonglong,lp_int,lp_uint,lp_longlong,lp_ulonglong
 textlibs-struct-endian-tables	proven	Modules/_struct.c	init_endian_tables
 textlibs-struct-std-int-range	proven	Modules/_struct.c	bp_int,bp_uint,bp_longlong,bp_ulonglong,lp_int,lp_uint,lp_longlong,lp_ulonglong,_range_error,get_pylong,get_long,get_ulong
@@ -5931,6 +5937,8 @@ textlibs-base64-encodebytes-body	proven	Lib/base64.py	encodebytes
 textlibs-base64-encodebytes-law	proven	Lib/base64.py	encodebytes
 textlibs-base64-decodebytes-body	proven	Lib/base64.py	decodebytes
 textlibs-base64-decodebytes-law	proven	Lib/base64.py	decodebytes
+textlibs-base64-main-body	proven	Lib/base64.py	main
+textlibs-base64-main-wrong	proven	Lib/base64.py	main
 textlibs-quopri-needsquoting-body	proven	Lib/quopri.py	needsquoting
 textlibs-quopri-needsquoting-law	proven	Lib/quopri.py	needsquoting
 textlibs-quopri-quote-body	proven	Lib/quopri.py	quote
@@ -5950,6 +5958,8 @@ textlibs-quopri-ishex-law	proven	Lib/quopri.py	ishex
 textlibs-quopri-unhex-body	proven	Lib/quopri.py	unhex
 textlibs-quopri-unhex-law	proven	Lib/quopri.py	unhex
 textlibs-quopri-string-round-trip	proven	Lib/quopri.py	encodestring,decodestring
+textlibs-quopri-main-body	proven	Lib/quopri.py	main
+textlibs-quopri-main-wrong	proven	Lib/quopri.py	main
 textlibs-struct-s-dealloc	proven	Modules/_struct.c	s_dealloc
 textlibs-struct-unpackiter-dealloc	proven	Modules/_struct.c	unpackiter_dealloc
 textlibs-re-parser-state-init	proven	Lib/re/_parser.py	State.__init__
@@ -7104,6 +7114,8 @@ rand-randbelow-without-huge	open	Lib/random.py	Random._randbelow_without_getrand
 rand-choices-index-in-range	open	Lib/random.py	Random.choices
 rand-uniform-range	open	Lib/random.py	Random.uniform
 rand-binomial-range	open	Lib/random.py	Random.binomialvariate
+rand-parse-args	proven	Lib/random.py	_parse_args
+rand-parse-args-wrong	proven	Lib/random.py	_parse_args
 warn-capi-fork	proven	Python/_warnings.c	_PyWarnings_BeforeFork,_PyWarnings_AfterFork
 warn-capi-get-source-line	proven	Python/_warnings.c	get_source_line
 warn-capi-warn-unicode	proven	Python/_warnings.c	warn_unicode

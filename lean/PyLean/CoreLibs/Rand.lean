@@ -13,6 +13,7 @@ import PyLean.CoreLibs.Rand.ExactStream
 import PyLean.CoreLibs.Rand.SeedExact
 import PyLean.CoreLibs.Rand.DistSupport
 import PyLean.CoreLibs.Rand.MtEntries
+import PyLean.CoreLibs.Rand.ParseArgs
 
 /-! Registry for the `Rand` area of CoreLibs: Lib/random.py, Modules/_randommodule.c, CPython 3.15.2. -/
 
@@ -508,7 +509,17 @@ def entries : List Entry := mtEntries ++ [
     pyFns := ["Random.binomialvariate"]
     statement := "binomialvariate(n, p) lies in [0, n] for valid arguments."
     source := "docstring, Lib/random.py:797-799", status := .open, prop := ``BinomialInRange
-    notes := "The BTRS branch rejects k outside [0, n], but the BG branch needs the float reasoning on its loop." }
+    notes := "The BTRS branch rejects k outside [0, n], but the BG branch needs the float reasoning on its loop." },
+  { id := "rand-parse-args", pyFile := "Lib/random.py", pyFns := ["_parse_args"]
+    statement := "_parse_args(arg_list), whole body, for every world and list of arguments: ArgumentParser() is made, sys.argv[1:] is read for None, then parse_args of the parser with -h, the exclusive -c/--choice (one or more), -i/--integer, -f/--float, the hidden --test (10000 without a value) and input (any number): -h prints the help and is SystemExit(0), an error prints its exact message and is SystemExit(2), a success gives the namespace, and only then format_help() runs. An accepted command line has choice None or a list, integer, float and test None or a converted text (test also 10000), input a list, and at most one of the first four is not None; without options every argument is in input."
+    source := "Lib/random.py:1020-1044; Lib/argparse.py:2148-2503, :2536-2958", status := .proven
+    prop := ``Cli.ParseArgsLaw, thm := some ``Cli.parseArgsLaw_proven
+    notes := "argparse is the mirror of CoreLibs/Cli/Argparse.lean for this parser (abbreviations, -xyz chains, '=' arguments, --, negative numbers, mutual exclusion, conversions and their messages); int(), float(), \\d, difflib's suggestion and the layout of usage and help stay parameters. No other function satisfies the first statement. Difftest difftest/climain_diff.py replays recorded runs in which any operation may raise. The data of the parser is compared with the real one (rand.parser)." },
+  { id := "rand-parse-args-wrong", pyFile := "Lib/random.py", pyFns := ["_parse_args"]
+    statement := "Not _parse_args: no mutual exclusion for -f, --test without a value 1000, -i read by float(), input of one argument, -c of one argument, another formatter, the help made first, sys.argv used for an empty list too."
+    source := "Lib/random.py:1020-1044", status := .proven
+    prop := ``Cli.ParseArgsWrong, thm := some ``Cli.parseArgsWrong_proven
+    notes := "Each is refuted on one command line." }
 ]
 
 end PyLean.CoreLibs.Rand

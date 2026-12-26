@@ -1,3 +1,4 @@
+import PyLean.CoreLibs.Rand.ParseArgsDiff
 import PyLean.CoreLibs.Rand.Diff
 import PyLean.CoreLibs.Rand.MtObjects
 
@@ -98,6 +99,6 @@ def runObj (j : Json) : Except String Json := do
     out unit (setstateE W (.tuple xs) s)
   | m => throw s!"unknown entry point {m}"
 
-def handler : Handler := fun fn j => some (if fn = "obj" then runObj j else run fn j)
+def handler : Handler := fun fn j => Cli.runCli fn j <|> some (if fn = "obj" then runObj j else run fn j)
 
 end PyLean.CoreLibs.Rand

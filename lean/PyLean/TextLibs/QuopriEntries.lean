@@ -1,4 +1,5 @@
 import PyLean.Registry
+import PyLean.TextLibs.QuopriMain
 import PyLean.TextLibs.QuopriStrings
 import PyLean.TextLibs.QuopriWrong
 import PyLean.TextLibs.QuopriDiff
@@ -111,7 +112,17 @@ def quopriEntries : List Entry := [
     statement := "With binascii, decodestring(encodestring(d, quotetabs, header), header) == d for all bytes d without CRLF and all flags."
     source := "the implementation disagreeing with itself: round trip", status := .proven
     prop := ``StringRoundTrip, thm := some ``stringRoundTrip_proven
-    notes := "With CRLF in the data it is false: textlibs-binascii-qp-round-trip-broad." }
+    notes := "With CRLF in the data it is false: textlibs-binascii-qp-round-trip-broad." },
+  { id := "textlibs-quopri-main-body", pyFile := "Lib/quopri.py", pyFns := ["main"]
+    statement := "main(), whole body, for every world: the options of sys.argv[1:] by getopt 'td'; an error sets sys.stdout = sys.stderr, prints the message and three usage lines and is SystemExit(2), and so, with its own line, is -t with -d. The files, '-' when there are none, go in turn through decode (-d) or encode with tabs (-t) to sys.stdout.buffer; '-' is stdin and stays open, a file is closed whatever happens. An OSError of open writes the line (file: can't open (error)) to sys.stderr, the loop goes on, and main ends in SystemExit(1). Any other exception of a step is the outcome."
+    source := "Lib/quopri.py:188-230; Lib/getopt.py:49-92, :204-228", status := .proven
+    prop := ``QuopriMain.MainLaw, thm := some ``QuopriMain.mainLaw_proven
+    notes := "encode and decode are the bodies of textlibs-quopri-encode-body and -decode-body, with and without binascii. getopt is a mirror with its own law in the statement. No other function satisfies the statement. Limits: the imports do not fail, sys.argv is a list of str. Difftest difftest/climain_diff.py replays recorded runs in which any operation may raise. " },
+  { id := "textlibs-quopri-main-wrong", pyFile := "Lib/quopri.py", pyFns := ["main"]
+    statement := "Not main: -t with -d decoding, nothing read without files, a later good file setting the exit code back, an exit code that counts files, every exception of open reported, -t ignored."
+    source := "Lib/quopri.py:188-230", status := .proven
+    prop := ``QuopriMain.MainWrong, thm := some ``QuopriMain.mainWrong_proven
+    notes := "Each is refuted on one command line." }
 ]
 
 end PyLean.TextLibs

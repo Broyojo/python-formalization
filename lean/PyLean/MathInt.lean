@@ -13,6 +13,7 @@ import PyLean.MathInt.Bytes
 import PyLean.MathInt.Gcd
 import PyLean.MathInt.Lehmer
 import PyLean.MathInt.IntArgWrong
+import PyLean.MathInt.IntExec
 import PyLean.MathInt.FltClassify
 import PyLean.MathInt.FltFrexp
 import PyLean.MathInt.FltFloor
@@ -587,6 +588,11 @@ def entries : List Entry := [
     source := "mathmodule.c:1896-1945 (the preconditions in the comment at :1798-1803; the special cases :1904-1912; the subnormal rescaling :1913-1920; the asserts at :1922-1923, :1926, :1928, :1930; \"lossless addition\" at :1931; the correction :1936-1944)", status := .proven
     prop := ``VectorNormWhole, thm := some ``vectorNormWhole_proven
     notes := "MathInt/FltNormWhole.lean. csum <= 2**62 is inductive because fl(2**62 + 1) == 2**62, so no bound on n is needed. Not stated: the accuracy of the result (faithful rounding, the comment's claim); an exact search found no result off by more than 1 ulp. Smoke-tested on python3 3.15.2: 3 seeds x 30000-40000 vectors of 2-8 coordinates (one binade, wide spreads, subnormals), the transcribed body gives math.hypot bit for bit and every assert and the exact csum identity held. Rejected wrong functions on 3.15.2: scale = ldexp(1.0, 1 - max_e) (hypot(973.0, 377.0) differs and max*scale >= 1), csum started at 0.0 (hypot(973.0, 377.0)), and no differential correction (hypot of [7.033230615843636e-06, 0.0012995441246691874, 51.53330753860794, 0.00014704181166984653, 0.0001317366116364276, 0.0009187410247524444])." },
+  { id := "mathint-integer-exec", pyFile := "Modules/mathintegermodule.c", pyFns := ["math_integer_exec"]
+    statement := "math_integer_exec(module), for every module and any behaviour of its attributes: __name__ = 'math.integer' is set first; then for comb, factorial, gcd, isqrt, lcm and perm in turn the attribute is looked up and its __module__ set to 'math.integer'; the first exception ends it. On the module as created, whatever its name, all seven are 'math.integer' after it."
+    source := "Modules/mathintegermodule.c:1242-1271", status := .proven
+    prop := ``IntExec.ExecLaw, thm := some ``IntExec.execLaw_proven
+    notes := "No other function satisfies the statement; refuted: __module__ 'math', perm left out, the module named last, a missing function passed over. Limit: making the string does not run out of memory. Difftest climain_diff.py area exec: the real slot on a module whose functions come from a __getattr__ that records and raises." }
 ]
 
 end PyLean.MathInt
