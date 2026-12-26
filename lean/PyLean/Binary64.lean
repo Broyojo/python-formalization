@@ -386,12 +386,12 @@ def entries : List Entry := [
     statement := "For normalized a and b, mult(a, b) has the value a * b and sign 0, and it is normalized."
     source := "Comments at dtoa.c:291-294 and :610-611"
     status := .proven, prop := ``DStr.MultWhole, thm := some ``DStr.multWhole_proven
-    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. Wrong functions that fail: no trim loop (:666; 1 * 1 has two limbs), the product in one limb (2**31 * 2), no limbs at all for a zero factor (:619-626), a sign copied from a." },
+    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. Wrong functions that fail: no trim loop (:666; 1 * 1 has two limbs), the product in one limb (2**31 * 2), no limbs at all for a zero factor (:622-629), a sign copied from a." },
   { id := "dtoa-pow5mult", pyFile := dtoaFile, pyFns := ["pow5mult"]
     statement := "For a normalized b and every k the assert allows (k < 1024), pow5mult(b, k) has the value b * 5**k and is normalized."
     source := "Comments at dtoa.c:291-294 and :673-675; the assert :689"
     status := .proven, prop := ``DStr.Pow5multWhole, thm := some ``DStr.pow5multWhole_proven
-    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. The version compiled here, with the table p5s (:677-716). Wrong functions that fail: the last product not trimmed (k = 4, b = 1), the low bits k & 3 ignored (k = 1), the table read one place off (k = 4), one limb for the whole result (k = 20)." },
+    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. The version compiled here, with the table p5s (:677-716). The sign of the result is not stated: C reads ->sign only on fresh results of diff. Wrong functions that fail: the last product not trimmed (k = 4, b = 1), the low bits k & 3 ignored (k = 1), the table read one place off (k = 4), one limb for the whole result (k = 20)." },
   { id := "dtoa-lshift", pyFile := dtoaFile, pyFns := ["lshift"]
     statement := "For a normalized b and every k, lshift(b, k) has the value b * 2**k and is normalized. For k = 0 or b = 0 it is b itself, and otherwise its sign is 0."
     source := "Comments at dtoa.c:291-294 and :770-772; :781-782"
@@ -405,7 +405,7 @@ def entries : List Entry := [
     statement := "For normalized a and b in either order, diff(a, b) has the value |a - b| and is normalized, and its sign is 1 exactly when a < b."
     source := "Comments at dtoa.c:291-294 and :850-852"
     status := .proven, prop := ``DStr.DiffWhole, thm := some ``DStr.diffWhole_proven
-    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. Wrong functions that fail: no trim loop (:902-903; 2**32 - 1 keeps a zero top limb), no limb at all for a = b (:862-869), the sign the other way round, the borrow dropped (2**32 - 1)." },
+    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. Wrong functions that fail: no trim loop (:902-903; 2**32 - 1 keeps a zero top limb), no limb at all for a = b (:862-870), the sign the other way round, the borrow dropped (2**32 - 1)." },
   { id := "dtoa-dshift", pyFile := dtoaFile, pyFns := ["dshift"]
     statement := "dshift(b, p2) is a shift below 32 that, with p2, leaves four leading zero bits in the top limb, modulo 32."
     source := "Comment at dtoa.c:2609-2615"
@@ -758,9 +758,9 @@ def entries : List Entry := [
     notes := "The version for _PY_SHORT_FLOAT_REPR == 1, the default (Include/internal/pycore_pymath.h:184-197). Converts says which strings start with what. A numeral has at most MAX_DIGITS = 10**9 digits after its leading zeros and at most as many after its point; a longer one converts to nothing. Wrong functions that fail: no fallback ('inf'), always the fallback ('1'), 0.0 instead of -1.0 when nothing converts (''), errno never set ('1e999'), errno set for every infinity ('inf')." },
   { id := "pystrtod-string-to-double", pyFile := strtodFile, pyFns := ["PyOS_string_to_double"]
     statement := "For every string, endptr NULL or not, and overflow_exception NULL or any class: if nothing converts, ValueError; if endptr is NULL and the string goes on after what converts, ValueError; otherwise, on ERANGE with an overflow_exception, that exception; otherwise the value, an infinity on overflow without one. With an exception -1.0 is returned, and *endptr is always the end of what converts, or the start. The texts are \"could not convert string to float: '...'\" and \"value too large to convert to float: '...'\", with the first 200 characters for an ASCII string."
-    source := "Comment at pystrtod.c:273-296; :298-331"
+    source := "Comment at pystrtod.c:274-296; :298-331"
     status := .proven, prop := ``StringToDoubleWhole, thm := some ``DStr.stringToDoubleWhole_proven
-    notes := "PyOS_string_to_double_py mirrors the arguments, the outcomes and %.200s (at most 200 bytes, decoded as UTF-8 with 'replace'); s2d_short relates it to the short model float() and complex() run on. MemoryError is out of scope. A numeral has at most MAX_DIGITS = 10**9 digits after its leading zeros and at most as many after its point; a longer one converts to nothing. Wrong functions that fail: always ValueError ('1'), trailing text accepted with endptr NULL ('1x'), refused with endptr given ('1x'), OverflowError with overflow_exception NULL ('1e999'), the overflow checked before the trailing text ('1e999x'), the text not cut at 200, *endptr not set on overflow. Difftest: fn s2d calls the C function through ctypes." },
+    notes := "PyOS_string_to_double_py mirrors the arguments, the outcomes and %.200s (at most 200 bytes, decoded as UTF-8 with 'replace'); s2d_short relates it to the short model float() and complex() run on. The message text for a non-ASCII string is modelled and difftested, not proven. MemoryError is out of scope. A numeral has at most MAX_DIGITS = 10**9 digits after its leading zeros and at most as many after its point; a longer one converts to nothing. Wrong functions that fail: always ValueError ('1'), trailing text accepted with endptr NULL ('1x'), refused with endptr given ('1x'), OverflowError with overflow_exception NULL ('1e999'), the overflow checked before the trailing text ('1e999x'), the text not cut at 200, *endptr not set on overflow. Difftest: fn s2d calls the C function through ctypes." },
   { id := "pystrtod-underscores", pyFile := strtodFile, pyFns := ["_Py_string_to_number_with_underscores"]
     statement := "For every buffer, innerfunc and obj: without an underscore before the first NUL the result is innerfunc's on the buffer; with one, no NUL and a digit right before and after every underscore, it is innerfunc's on the text without the underscores, its exceptions too; otherwise it is ValueError 'could not convert string to <what>: ' with repr(obj), or the exception repr(obj) raised."
     source := "Comment at pystrtod.c:333-343; :344-402; PEP 515"
