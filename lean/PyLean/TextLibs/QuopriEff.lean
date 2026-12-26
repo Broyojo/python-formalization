@@ -459,6 +459,10 @@ def firstLine : List Nat → List Nat × List Nat
   | [] => ([], [])
   | c :: l => if c = 10 then ([10], l) else (c :: (firstLine l).1, (firstLine l).2)
 
+/-- The bytes that the held buffer shows are added to what `outfp` holds. -/
+def putBytes (W : QWorld σ) (d : Hdl) : EM (σ × (List Nat × List Nat)) Unit := fun s =>
+  (.ok (), (s.1, (s.2.1, s.2.2 ++ W.rd d s.1)))
+
 /-- `infp = BytesIO(...)` and `outfp = BytesIO()`, which nobody else holds: the state is what is still to be read and what was
 written. -/
 def bytesIO (W : QWorld σ) : QFiles (σ × (List Nat × List Nat)) where
@@ -467,7 +471,7 @@ def bytesIO (W : QWorld σ) : QFiles (σ × (List Nat × List Nat)) where
   writer := pure 0
   write _ v := do
     let d ← aside (W.buffer v)
-    fun s => (.ok (), (s.1, (s.2.1, s.2.2 ++ W.rd d s.1)))
+    putBytes W d
 
 /-- `BytesIO(s)`: `None` is no initial value, and a buffer is copied at once (`Modules/_io/bytesio.c:1083-1114`). -/
 def initE (W : QWorld σ) (s : Val) : EM σ (List Nat) :=
