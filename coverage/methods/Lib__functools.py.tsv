@@ -22,7 +22,7 @@ Lib/functools.py	289	290	_PlaceholderType.__repr__	__repr__(self)	modelled	corel
 Lib/functools.py	292	293	_PlaceholderType.__reduce__	__reduce__(self)	modelled	corelibs-functools-placeholder-pickle	
 Lib/functools.py	297	311	_partial_prepare_merger	_partial_prepare_merger(args)	modelled	corelibs-functools-partial-merger	
 Lib/functools.py	313	357	_partial_new	_partial_new(cls, func, /, *args, **keywords)	modelled	corelibs-functools-partial-new-body	
-Lib/functools.py	359	366	_partial_repr	_partial_repr(self)	todo		awaiting re-review: corelibs-functools-partial-repr-body,corelibs-functools-partial-repr-self
+Lib/functools.py	359	366	_partial_repr	_partial_repr(self)	modelled	corelibs-functools-partial-repr-body,corelibs-functools-partial-repr-self	
 Lib/functools.py	380	393	partial.__call__	__call__(self, /, *args, **keywords)	modelled	corelibs-functools-partial-call-twins,corelibs-functools-partial-nested-positional	
 Lib/functools.py	395	398	partial.__get__	__get__(self, obj, objtype=None)	modelled	corelibs-functools-partial-get	
 Lib/functools.py	400	402	partial.__reduce__	__reduce__(self)	modelled	corelibs-functools-partial-reduce-round-trip	
@@ -37,10 +37,10 @@ Lib/functools.py	555	602	lru_cache	lru_cache(maxsize=128, typed=False)	modelled	
 Lib/functools.py	604	735	_lru_cache_wrapper	_lru_cache_wrapper(user_function, maxsize, typed, _CacheInfo)	modelled	corelibs-functools-c-lru-cache-info,corelibs-functools-c-lru-call,corelibs-functools-c-lru-new,corelibs-functools-lru-noncallable,corelibs-functools-lru-results,corelibs-functools-lru-twins-step,corelibs-lru-clear-resets,corelibs-lru-del-raises-py,corelibs-lru-excess-stays,corelibs-lru-infinite-memo,corelibs-lru-never-exceeds-maxsize,corelibs-lru-orphan-c,corelibs-lru-orphan-py,corelibs-lru-orphan-reached,corelibs-lru-pop-raises-c,corelibs-lru-twins-raising-eq,corelibs-lru-twins-reentrant-eq,corelibs-lru-uncached-runs	
 Lib/functools.py	747	749	cache	cache(user_function, /)	modelled	corelibs-functools-cache-builds	
 Lib/functools.py	756	781	_c3_merge	_c3_merge(sequences)	modelled	corelibs-functools-c3-merge-body	
-Lib/functools.py	783	826	_c3_mro	_c3_mro(cls, abcs=None)	todo		awaiting re-review: corelibs-functools-c3-mro-body,corelibs-functools-c3-mro-builtin
+Lib/functools.py	783	826	_c3_mro	_c3_mro(cls, abcs=None)	modelled	corelibs-functools-c3-mro-body,corelibs-functools-c3-mro-builtin	
 Lib/functools.py	828	868	_compose_mro	_compose_mro(cls, types)	modelled	corelibs-functools-compose-mro-body,corelibs-functools-compose-repeat	
 Lib/functools.py	870	894	_find_impl	_find_impl(cls, registry)	modelled	corelibs-functools-find-impl,corelibs-functools-find-impl-ambiguous	
-Lib/functools.py	896	1012	singledispatch	singledispatch(func)	todo		awaiting re-review: corelibs-functools-singledispatch-body,corelibs-functools-register-body,corelibs-functools-register-annotated,corelibs-functools-dispatch-body,corelibs-functools-dispatch-cache-transparent,corelibs-functools-dispatch-any,corelibs-functools-register-validates
+Lib/functools.py	896	1012	singledispatch	singledispatch(func)	modelled	corelibs-functools-singledispatch-body,corelibs-functools-register-body,corelibs-functools-register-annotated,corelibs-functools-dispatch-body,corelibs-functools-dispatch-cache-transparent,corelibs-functools-dispatch-any,corelibs-functools-register-validates	
 Lib/functools.py	1023	1028	singledispatchmethod.__init__	__init__(self, func)	modelled	corelibs-functools-sdm-init-body	
 Lib/functools.py	1030	1035	singledispatchmethod.register	register(self, cls, method=None)	modelled	corelibs-functools-sdm-register	
 Lib/functools.py	1037	1038	singledispatchmethod.__get__	__get__(self, obj, cls=None)	modelled	corelibs-functools-sdm-get	
@@ -54,5 +54,5 @@ Lib/functools.py	1123	1124	_singledispatchmethod_get.__wrapped__	__wrapped__(sel
 Lib/functools.py	1127	1128	_singledispatchmethod_get.register	register(self)	modelled	corelibs-functools-sdm-get-register	
 Lib/functools.py	1138	1142	cached_property.__init__	__init__(self, func)	modelled	corelibs-functools-cached-property-init	
 Lib/functools.py	1144	1151	cached_property.__set_name__	__set_name__(self, owner, name)	modelled	corelibs-functools-cached-property	
-Lib/functools.py	1153	1178	cached_property.__get__	__get__(self, instance, owner=None)	todo		awaiting re-review: corelibs-functools-cached-get-body,corelibs-functools-cached-property
+Lib/functools.py	1153	1178	cached_property.__get__	__get__(self, instance, owner=None)	modelled	corelibs-functools-cached-get-body,corelibs-functools-cached-property	
 Lib/functools.py	1182	1196	_warn_python_reduce_kwargs	_warn_python_reduce_kwargs(py_reduce)	modelled	corelibs-functools-reduce-warn-body	
