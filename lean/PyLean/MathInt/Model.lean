@@ -56,7 +56,7 @@ def approxIsqrt (n : Nat) : Nat :=
   let u := u32 (u32 (u <<< 7) + u32 (n >>> 41) / u)
   u32 (u32 (u <<< 15) + u32 ((n >>> 17) / u))
 
-/-- The `c_bit_length` loop, mathintegermodule.c:405-408: starting from `k`,
+/-- The `c_bit_length` loop, mathintegermodule.c:402-405: starting from `k`,
 increment while `c >> k > 0`. The caller passes fuel `c + 1`, which is never
 exhausted since the loop stops at `c.bit_length() <= c`. -/
 def cBitLength (c : Nat) : Nat → Nat → Nat
@@ -183,7 +183,7 @@ def countSetBits : Nat → Nat → Nat
   | fuel + 1, n => if n ≠ 0 then countSetBits fuel (n &&& (n - 1)) + 1 else 0
 
 /-- The tight loop `for (total = start, j = start + 2; j < stop; j += 2) total *= j;`
-on `unsigned long`, mathintegermodule.c:590-591. `rem` bounds the iterations. -/
+on `unsigned long`, mathintegermodule.c:593-596. `rem` bounds the iterations. -/
 def fppLoop (stop : Nat) : Nat → Nat → Nat → Nat
   | 0, total, _ => total
   | rem + 1, total, j => if j < stop then fppLoop stop rem (u64 (total * j)) (j + 2) else total
@@ -201,7 +201,7 @@ def factorialPartialProduct : Nat → Nat → Nat → Nat → Py Nat
       let right ← factorialPartialProduct fuel midpoint stop maxBits
       return left * right
 
-/-- The loop of `factorial_odd_part`, mathintegermodule.c:631-659, for
+/-- The loop of `factorial_odd_part`, mathintegermodule.c:631-658, for
 `i = iters - 1, ..., 0`, carrying `(upper, inner, outer)`. -/
 def factorialOddPartLoop (n : Nat) : Nat → Nat → Nat → Nat → Py Nat
   | 0, _, _, outer => .ok outer

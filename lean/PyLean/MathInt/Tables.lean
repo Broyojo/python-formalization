@@ -6,7 +6,7 @@ that parses the C initialisers (values in decimal).
 * `reducedFactorialOddPart`: mathintegermodule.c:742-775.
 * `invertedFactorialOddPart`: mathintegermodule.c:789-822.
 * `factorialTrailingZeros`: mathintegermodule.c:836-845.
-* `fastCombLimits1`, `fastCombLimits2`, `fastPermLimits`: mathintegermodule.c:864-869,
+* `fastCombLimits1`, `fastCombLimits2`, `fastPermLimits`: mathintegermodule.c:864-870,
   :894-897, :911-915 (`ULLONG_MAX` is `2^64 - 1`).
 * `smallFactorials`: `SmallFactorials`, mathintegermodule.c:671-679 (LP64: 21 entries).
 -/

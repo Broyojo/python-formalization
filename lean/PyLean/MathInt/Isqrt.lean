@@ -143,7 +143,7 @@ theorem two_pow_le_iff_lt_bitLength (c k : Nat) (hc : 1 ≤ c) : 2 ^ k ≤ c ↔
   · intro h
     exact Nat.le_trans (Nat.pow_le_pow_right (by decide) (by omega)) b1
 
-/-- The `c_bit_length` loop computes `c.bit_length()`, mathintegermodule.c:405-408. -/
+/-- The `c_bit_length` loop computes `c.bit_length()`, mathintegermodule.c:402-405. -/
 theorem cBitLength_eq (c : Nat) (hc : 1 ≤ c) :
     ∀ fuel k, k ≤ bitLength c → bitLength c ≤ k + fuel → cBitLength c fuel k = bitLength c := by
   intro fuel

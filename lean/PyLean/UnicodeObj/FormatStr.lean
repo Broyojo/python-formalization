@@ -114,7 +114,7 @@ def intFormat (v : Int) (name : String) (shown : Str) (spec : Str) : Py Str := d
   | some s => .ok s
   | Option.none => formatLongAsFloat v spec name
 
-/-- `PyObject_Format`, Objects/abstract.c:853-916: `format(obj, spec)`. -/
+/-- `PyObject_Format`, Objects/abstract.c:853-909: `format(obj, spec)`. -/
 def pyObjectFormat (o : GObj) (spec : Str) : Py Str :=
   match o, spec with
   | .str s, [] => .ok s

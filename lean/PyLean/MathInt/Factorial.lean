@@ -122,7 +122,7 @@ theorem stepProd_lt (s m B : Nat) (hB : ∀ i, i < m → s + 2 * i < 2 ^ B) :
     calc stepProd s m * (s + 2 * m) ≤ 2 ^ (m * B) * (s + 2 * m) := Nat.mul_le_mul_right _ h1
       _ < 2 ^ (m * B) * 2 ^ B := Nat.mul_lt_mul_of_pos_left h2 (Nat.two_pow_pos _)
 
-/-- The tight loop of `factorial_partial_product`, mathintegermodule.c:590-591,
+/-- The tight loop of `factorial_partial_product`, mathintegermodule.c:593-596,
 with all products below `2^64`. -/
 theorem fppLoop_spec (start stop m : Nat) (hm : stop = start + 2 * m)
     (hb : stepProd start m < 2 ^ 64) :
@@ -271,7 +271,7 @@ theorem oddUpTo_le2 (v : Nat) (h : v ≤ 2) : oddUpTo v = 1 := by
 theorem shiftRight_succ_eq (n c : Nat) : n >>> (c + 1) = (n >>> c) / 2 := by
   rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow, Nat.pow_succ, Nat.div_div_eq_div_mul]
 
-/-- The loop of `factorial_odd_part`, mathintegermodule.c:631-659. -/
+/-- The loop of `factorial_odd_part`, mathintegermodule.c:631-658. -/
 theorem factorialOddPartLoop_spec (n : Nat) (hn : n < 2 ^ 63) :
     ∀ c upper inner outer, upper = oddUp (n >>> c) → inner = oddUpTo (n >>> c) →
       outer = oddPartF (n >>> c) → factorialOddPartLoop n c upper inner outer = .ok (oddPartF n) := by
