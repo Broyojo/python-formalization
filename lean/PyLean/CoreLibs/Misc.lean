@@ -6,6 +6,7 @@ import PyLean.CoreLibs.Misc.Sched.Props
 import PyLean.CoreLibs.Misc.Queue.SimpleLaws
 import PyLean.CoreLibs.Misc.Numbers.Props
 import PyLean.CoreLibs.Misc.Types.Props
+import PyLean.CoreLibs.Misc.Types.EffWrong
 import PyLean.CoreLibs.Misc.Contextlib.Props
 import PyLean.CoreLibs.Misc.Contextlib.StackProps
 import PyLean.CoreLibs.Misc.Contextlib.SuppressNested
@@ -309,82 +310,102 @@ def keywordEntries : List Entry := [
 ]
 
 def typesEntries : List Entry := [
-  { id := "misc-types-resolve-bases-twin", pyFile := "Lib/types.py"
+  { id := "misc-types-resolve-bases", pyFile := "Lib/types.py"
     pyFns := ["resolve_bases"]
-    statement := "types.resolve_bases and update_bases in bltinmodule.c give the same result, exception and identity of the tuple, for every object model."
-    source := "PEP 560, Doc/library/types.rst"
-    status := .proven, prop := ``Types.ResolveBasesTwin, thm := some ``Types.resolveBasesTwin_proven },
+    statement := "resolve_bases on every path: list(bases), then one pass per item bases gives at that moment; isinstance(base, type) or no __mro_entries__ keeps a base, otherwise the attribute read again is called with the caller's object, a result that is no tuple is the TypeError, and its items replace the base; bases itself is returned when nothing was replaced; the first exception of any step is the outcome."
+    source := "docstring of resolve_bases, PEP 560, Doc/library/types.rst"
+    status := .proven, prop := ``Types.Eff.ResolveBasesBody, thm := some ``Types.Eff.resolveBasesBody_proven
+    notes := "World: every operation on an object (attribute read or write, call, isinstance, issubclass, truth, len, iteration) is any function of the state that may raise, so callbacks may do anything. Difftest: scripted objects that log and answer from a tape (misc.types, k eff). Only the mirror satisfies it: entry_unique, resolveBases_unique. Wrong functions: wrongEntry, wrongResolveBases in EffWrong.lean. A loop that has not ended after fuel items is not stated." },
   { id := "misc-types-resolve-bases-flat", pyFile := "Lib/types.py"
     pyFns := ["resolve_bases"]
-    statement := "resolve_bases replaces each base with __mro_entries__ in place by the tuple it returns, keeps the others in order, and returns the original object exactly when no base has the method."
+    statement := "For a tuple whose passes raise nothing, resolve_bases gives the tuple itself when no base was replaced, and otherwise a new tuple with each replaced base's items in its place, in order."
     source := "docstring of resolve_bases, PEP 560"
-    status := .proven, prop := ``Types.ResolveBasesFlat, thm := some ``Types.resolveBasesFlat_proven },
+    status := .proven, prop := ``Types.Eff.ResolveBasesFlat, thm := some ``Types.Eff.resolveBasesFlat_proven
+    notes := "Hypothesis: len() of a result of __mro_entries__ is the number of its items, true for an exact tuple." },
+  { id := "misc-types-resolve-bases-twin", pyFile := "Lib/types.py"
+    pyFns := ["resolve_bases"]
+    statement := "types.resolve_bases and update_bases in bltinmodule.c give the same result, exception and state for every tuple of bases."
+    source := "PEP 560, Doc/library/types.rst"
+    status := .refuted, prop := ``Types.Eff.ResolveBasesTwin, thm := some ``Types.Eff.TTape.resolveBasesTwin_refuted, bug := some "misc-types-resolve-bases-lying-class"
+    notes := "isinstance(base, type) believes base.__class__, PyType_Check does not ask." },
+  { id := "misc-types-resolve-bases-twin-honest", pyFile := "Lib/types.py"
+    pyFns := ["resolve_bases"]
+    statement := "resolve_bases and update_bases agree on result, exception and state when isinstance(base, type) is PyType_Check(base), reading __mro_entries__ changes nothing, and the results of __mro_entries__ do not lie about being tuples or their length."
+    source := "PEP 560, Doc/library/types.rst"
+    status := .proven, prop := ``Types.Eff.ResolveBasesTwinHonest, thm := some ``Types.Eff.resolveBasesTwinHonest_proven
+    notes := "The hypotheses (Honest) are where the two bodies ask different questions; the broad statement is refuted in misc-types-resolve-bases-twin. The methods may still do and raise anything." },
   { id := "misc-types-calculate-meta", pyFile := "Lib/types.py"
     pyFns := ["_calculate_meta"]
-    statement := "When issubclass is a preorder, _calculate_meta returns a subclass of the candidate and of every base's metaclass, or raises the metaclass conflict TypeError."
+    statement := "_calculate_meta on every path: for each base issubclass(winner, type(base)) keeps the winner, else issubclass(type(base), winner) replaces it, else the metaclass conflict TypeError with its text; an exception of either question or of the iteration is the outcome."
     source := "docstring of _calculate_meta"
-    status := .proven, prop := ``Types.CalculateMetaWinner, thm := some ``Types.calculateMetaWinner_proven },
-  { id := "misc-types-prepare-class-meta", pyFile := "Lib/types.py"
+    status := .proven, prop := ``Types.Eff.CalculateMetaBody, thm := some ``Types.Eff.calculateMetaBody_proven
+    notes := "World: every operation on an object (attribute read or write, call, isinstance, issubclass, truth, len, iteration) is any function of the state that may raise, so callbacks may do anything. Difftest: scripted objects that log and answer from a tape (misc.types, k eff). Only the mirror satisfies it: winner_unique, calculateMeta_unique. Wrong functions: wrongWinner, wrongCalculateMeta." },
+  { id := "misc-types-calculate-meta-most-derived", pyFile := "Lib/types.py"
+    pyFns := ["_calculate_meta"]
+    statement := "When issubclass is a preorder without effects, _calculate_meta gives a most derived one of the metaclasses, or the conflict when the metaclasses up to some base have no most derived one."
+    source := "docstring of _calculate_meta"
+    status := .proven, prop := ``Types.Eff.CalculateMetaMostDerived, thm := some ``Types.Eff.calculateMetaMostDerived_proven
+    notes := "A later base below all others does not prevent the conflict, as in a class statement." },
+  { id := "misc-types-prepare-class", pyFile := "Lib/types.py"
     pyFns := ["prepare_class"]
-    statement := "A metaclass entry of kwds is removed and the other keywords stay in order."
-    source := "docstring of prepare_class"
-    status := .proven, prop := ``Types.PrepareClassMeta, thm := some ``Types.prepareClassMeta_proven },
-  { id := "misc-types-prepare-class-default", pyFile := "Lib/types.py"
-    pyFns := ["prepare_class"]
-    statement := "Without metaclass and bases the candidate is type; a candidate that is no class skips _calculate_meta; __prepare__ is called with the remaining keywords."
-    source := "docstring of prepare_class"
-    status := .proven, prop := ``Types.PrepareClassDefault, thm := some ``Types.prepareClassDefault_proven },
-  { id := "misc-types-new-class-orig-bases", pyFile := "Lib/types.py"
+    statement := "prepare_class on every path: kwds None or a new dict of them; the candidate is its metaclass item, else type(bases[0]) for true bases, else type; a class goes through _calculate_meta; __prepare__ is called with name, bases and the other keywords, or the namespace is a new dict; the result has the new dict without metaclass; the first exception is the outcome."
+    source := "docstring of prepare_class, Doc/library/types.rst"
+    status := .proven, prop := ``Types.Eff.PrepareClassBody, thm := some ``Types.Eff.prepareClassBody_proven
+    notes := "World: every operation on an object (attribute read or write, call, isinstance, issubclass, truth, len, iteration) is any function of the state that may raise, so callbacks may do anything. Difftest: scripted objects that log and answer from a tape (misc.types, k eff). Only the mirror satisfies it: prepareClass_unique. Scope: kwds are keyword arguments, so the keys are str. Wrong functions: wrongPrepareClass." },
+  { id := "misc-types-new-class", pyFile := "Lib/types.py"
     pyFns := ["new_class"]
-    statement := "__orig_bases__ is written, with the original bases, exactly when resolution changed the bases; the metaclass gets the resolved tuple and runs after exec_body."
-    source := "docstring of new_class, PEP 560"
-    status := .proven, prop := ``Types.NewClassOrigBases, thm := some ``Types.newClassOrigBases_proven },
+    statement := "new_class on every path: resolve_bases, prepare_class with the resolved bases, exec_body(ns) unless None, ns['__orig_bases__'] = the caller's bases exactly when they were resolved to another object, then the metaclass with name, resolved bases, namespace and keywords; the exception of any step is the outcome and no later step runs."
+    source := "docstring of new_class, Doc/library/types.rst, PEP 560"
+    status := .proven, prop := ``Types.Eff.NewClassBody, thm := some ``Types.Eff.newClassBody_proven
+    notes := "World: every operation on an object (attribute read or write, call, isinstance, issubclass, truth, len, iteration) is any function of the state that may raise, so callbacks may do anything. Difftest: scripted objects that log and answer from a tape (misc.types, k eff). Only the mirror satisfies it: newClass_unique. Scope: kwds as in misc-types-prepare-class. Wrong functions: wrongNewClass." },
   { id := "misc-types-get-original-bases", pyFile := "Lib/types.py"
     pyFns := ["get_original_bases"]
-    statement := "get_original_bases returns __orig_bases__ from the class's own __dict__, else __bases__, and raises TypeError on anything else."
+    statement := "get_original_bases reads cls.__dict__, its get, cls.__bases__ and calls get('__orig_bases__', bases); an AttributeError of any of them is the TypeError with repr of the type's name, every other exception comes out unchanged."
     source := "docstring of get_original_bases"
-    status := .proven, prop := ``Types.GetOriginalBases, thm := some ``Types.getOriginalBases_proven },
-  { id := "misc-types-dca-accessors", pyFile := "Lib/types.py"
-    pyFns := ["DynamicClassAttribute.__init__", "DynamicClassAttribute.getter",
-              "DynamicClassAttribute.setter", "DynamicClassAttribute.deleter"]
-    statement := "getter, setter and deleter each replace one function and keep the others and overwrite_doc."
-    source := "comment Lib/types.py:217"
-    status := .proven, prop := ``Types.DcaAccessors, thm := some ``Types.dcaAccessors_proven },
-  { id := "misc-types-dca-doc", pyFile := "Lib/types.py"
-    pyFns := ["DynamicClassAttribute.__init__", "DynamicClassAttribute.getter"]
-    statement := "An explicit truthy doc stays through getter; otherwise __doc__ is fget's and getter takes the new fget's."
-    source := "comment Lib/types.py:217"
-    status := .proven, prop := ``Types.DcaDoc, thm := some ``Types.dcaDoc_proven },
+    status := .proven, prop := ``Types.Eff.GetOriginalBasesBody, thm := some ``Types.Eff.getOriginalBasesBody_proven
+    notes := "World: every operation on an object (attribute read or write, call, isinstance, issubclass, truth, len, iteration) is any function of the state that may raise, so callbacks may do anything. Difftest: scripted objects that log and answer from a tape (misc.types, k eff). Only the mirror satisfies it: getOriginalBases_unique. Wrong functions: wrongGetOriginalBases." },
+  { id := "misc-types-dca-init", pyFile := "Lib/types.py"
+    pyFns := ["DynamicClassAttribute.__init__"]
+    statement := "DynamicClassAttribute.__init__ stores the three functions, doc or fget.__doc__, whether doc is None, and the truth of fget.__isabstractmethod__, in this order, and the first exception is the outcome."
+    source := "comments Lib/types.py:217, :220"
+    status := .proven, prop := ``Types.Eff.DcaInitBody, thm := some ``Types.Eff.dcaInitBody_proven
+    notes := "World: every operation on an object (attribute read or write, call, isinstance, issubclass, truth, len, iteration) is any function of the state that may raise, so callbacks may do anything. Difftest: scripted objects that log and answer from a tape (misc.types, k eff). Only the mirror satisfies it: dcaInit_unique. Wrong functions: wrongDcaInit." },
   { id := "misc-types-dca-descriptor", pyFile := "Lib/types.py"
-    pyFns := ["DynamicClassAttribute.__get__", "DynamicClassAttribute.__set__",
-              "DynamicClassAttribute.__delete__"]
-    statement := "Class access raises AttributeError unless fget is abstract; instance access calls fget; a missing function raises AttributeError with the source's message."
+    pyFns := ["DynamicClassAttribute.__get__", "DynamicClassAttribute.__set__", "DynamicClassAttribute.__delete__"]
+    statement := "Class access gives the descriptor when it is abstract and else a bare AttributeError; instance access, __set__ and __delete__ call fget, fset, fdel once with their arguments, keeping exception and state, and a None one is the AttributeError with its text."
     source := "docstring of DynamicClassAttribute"
-    status := .proven, prop := ``Types.DcaDescriptor, thm := some ``Types.dcaDescriptor_proven },
+    status := .proven, prop := ``Types.Eff.DcaDescriptorBody, thm := some ``Types.Eff.dcaDescriptorBody_proven
+    notes := "World: every operation on an object (attribute read or write, call, isinstance, issubclass, truth, len, iteration) is any function of the state that may raise, so callbacks may do anything. Difftest: scripted objects that log and answer from a tape (misc.types, k eff). Only the mirror satisfies it: dcaGet_unique, dcaSet_unique, dcaDelete_unique. self may be of a subclass. Wrong functions: wrongDcaGet, wrongDcaSet, wrongDcaDelete." },
+  { id := "misc-types-dca-copies", pyFile := "Lib/types.py"
+    pyFns := ["DynamicClassAttribute.getter", "DynamicClassAttribute.setter", "DynamicClassAttribute.deleter"]
+    statement := "getter, setter and deleter call type(self) with one function replaced and the doc of self (for getter, the new fget's true doc when overwrite_doc is true), copy overwrite_doc onto the result and return it; self is only read; the first exception is the outcome."
+    source := "comment Lib/types.py:217, docstring of DynamicClassAttribute"
+    status := .proven, prop := ``Types.Eff.DcaCopiesBody, thm := some ``Types.Eff.dcaCopiesBody_proven
+    notes := "World: every operation on an object (attribute read or write, call, isinstance, issubclass, truth, len, iteration) is any function of the state that may raise, so callbacks may do anything. Difftest: scripted objects that log and answer from a tape (misc.types, k eff). Only the mirror satisfies it: dcaGetter_unique, dcaSetter_unique, dcaDeleter_unique. Wrong functions: wrongDcaGetter, wrongDcaSetter, wrongDcaDeleter." },
   { id := "misc-types-generator-wrapper", pyFile := "Lib/types.py"
-    pyFns := ["_GeneratorWrapper.__init__", "_GeneratorWrapper.send", "_GeneratorWrapper.throw",
-              "_GeneratorWrapper.close", "_GeneratorWrapper.gi_code", "_GeneratorWrapper.gi_frame",
-              "_GeneratorWrapper.gi_running", "_GeneratorWrapper.gi_yieldfrom",
-              "_GeneratorWrapper.gi_suspended", "_GeneratorWrapper.__next__",
-              "_GeneratorWrapper.__iter__"]
-    statement := "For every wrapped object and operation sequence, results through _GeneratorWrapper are those of the object; __iter__ returns the generator exactly when it is a native one."
-    source := "invariant"
-    status := .proven, prop := ``Types.WrapperTransparent, thm := some ``Types.wrapperTransparent_proven },
-  { id := "misc-types-generator-states", pyFile := "Lib/types.py"
-    pyFns := ["_GeneratorWrapper.gi_state", "_GeneratorWrapper.cr_state"]
-    statement := "gi_state is the state of the wrapped object and cr_state the same state in a coroutine's names, and a read that raises raises through both."
-    source := "Lib/types.py:286-291"
-    status := .proven, prop := ``Types.WrapperStates, thm := some ``Types.wrapperStates_proven },
+    pyFns := ["_GeneratorWrapper.send", "_GeneratorWrapper.throw", "_GeneratorWrapper.close", "_GeneratorWrapper.gi_code", "_GeneratorWrapper.gi_frame", "_GeneratorWrapper.gi_running", "_GeneratorWrapper.gi_yieldfrom", "_GeneratorWrapper.gi_suspended", "_GeneratorWrapper.gi_state", "_GeneratorWrapper.__next__"]
+    statement := "For every wrapped object, whose attribute reads may run code, and every sequence of these operations, results, exceptions and effects through _GeneratorWrapper are those of the object itself."
+    source := "invariant; comment Lib/types.py:329-331"
+    status := .proven, prop := ``Types.WrapperTransparent, thm := some ``Types.wrapperTransparent_proven
+    notes := "Only the mirror satisfies it: transparent_unique. Difftest: scripted objects and a real generator. Wrong functions: wrongReads in EffWrong.lean." },
+  { id := "misc-types-wrapper-init", pyFile := "Lib/types.py"
+    pyFns := ["_GeneratorWrapper.__init__", "_GeneratorWrapper.__iter__"]
+    statement := "_GeneratorWrapper.__init__ stores the object, whether its __class__ is GeneratorType itself, and its __name__ and __qualname__ or None; __iter__ gives the wrapped object itself when that was so and the wrapper otherwise."
+    source := "Lib/types.py:260-264, :299-303"
+    status := .proven, prop := ``Types.Eff.WrapperInitBody, thm := some ``Types.Eff.wrapperInitBody_proven
+    notes := "World: every operation on an object (attribute read or write, call, isinstance, issubclass, truth, len, iteration) is any function of the state that may raise, so callbacks may do anything. Difftest: scripted objects that log and answer from a tape (misc.types, k eff). Only the mirror satisfies it: wrapperInit_unique. __await__ is the same function as __iter__. Wrong functions: wrongWrapperInit, wrongWrapperIter." },
+  { id := "misc-types-cr-state", pyFile := "Lib/types.py"
+    pyFns := ["_GeneratorWrapper.cr_state"]
+    statement := "cr_state reads gi_state of the wrapped object and calls its replace with 'GEN_' and 'CORO_', any exception coming out; for a str every GEN_ becomes CORO_ and nothing else changes."
+    source := "Lib/types.py:289-291"
+    status := .proven, prop := ``Types.Eff.CrStateBody, thm := some ``Types.Eff.crStateBody_proven
+    notes := "World: every operation on an object (attribute read or write, call, isinstance, issubclass, truth, len, iteration) is any function of the state that may raise, so callbacks may do anything. Difftest: scripted objects that log and answer from a tape (misc.types, k eff). Only the mirror satisfies it: crState_unique. Wrong functions: wrongCrState." },
   { id := "misc-types-coroutine", pyFile := "Lib/types.py"
     pyFns := ["coroutine"]
-    statement := "coroutine rejects non-callables, returns coroutine functions as they are, adds CO_ITERABLE_COROUTINE to generator functions, and wraps the rest."
-    source := "Doc/library/types.rst"
-    status := .proven, prop := ``Types.CoroutineCases, thm := some ``Types.coroutineCases_proven },
-  { id := "misc-types-coroutine-wrapped", pyFile := "Lib/types.py"
-    pyFns := ["coroutine"]
-    statement := "wrapped wraps exactly generators in the collections.abc sense that are no coroutines and no iterable coroutines."
-    source := "comments Lib/types.py:341-351"
-    status := .proven, prop := ``Types.WrappedDecision, thm := some ``Types.wrappedDecision_proven }
+    statement := "coroutine rejects a non-callable, returns a function with a coroutine flag as it is, replaces only co_flags in the code of a generator function and returns that function, and wraps everything else with functools.wraps; a call of the wrapper passes the arguments on and returns the result itself or, for a generator in the collections.abc sense that is no coroutine, a _GeneratorWrapper of it; every exception comes out."
+    source := "Doc/library/types.rst, comments Lib/types.py:316-351"
+    status := .proven, prop := ``Types.Eff.CoroutineBody, thm := some ``Types.Eff.coroutineBody_proven
+    notes := "World: every operation on an object (attribute read or write, call, isinstance, issubclass, truth, len, iteration) is any function of the state that may raise, so callbacks may do anything. Difftest: scripted objects that log and answer from a tape (misc.types, k eff). Only the mirror satisfies it: coroutine_unique, wrappedCall_unique. functools.wraps is the model of update_wrapper (corelibs-functools entries). The two imports find the modules loaded. Wrong functions: wrongCoroutine, wrongWrappedCall." }
 ]
 
 def contextlibEntries : List Entry := [

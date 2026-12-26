@@ -137,15 +137,18 @@ def resolveBases (W : TWorld σ) (fuel : Nat) (bases : Ref) : EM σ Ref := do
   if !a.updated then return bases
   W.make (.tuple a.new)
 
+def TWorld.typeCheck (W : TWorld σ) (o : Ref) : EM σ Bool := fun s => (.ok (W.isTypeC o s), s)
+def TWorld.tupleCheck (W : TWorld σ) (o : Ref) : EM σ Bool := fun s => (.ok (W.isTupleC o s), s)
+
 /-- One pass of the loop of `update_bases`, Python/bltinmodule.c:35-85: `none` where the base stays, otherwise the items
 of the tuple that replaces it. `PyList_SetSlice` reads them with `PySequence_Fast`. -/
 def entryC (W : TWorld σ) (bases base : Ref) : EM σ (Option (List Ref)) := do
-  if ← (fun s => (.ok (W.isTypeC base s), s) : EM σ Bool) then return none
+  if ← W.typeCheck base then return none
   match ← tryE (do let m ← W.getattr base "__mro_entries__"; pure (some m)) W.isAttr (pure none) with
   | none => return none
   | some m => do
     let newBase ← W.call m [bases] []
-    if !(← (fun s => (.ok (W.isTupleC newBase s), s) : EM σ Bool)) then raise (.typeError mroTupleMsg)
+    if !(← W.tupleCheck newBase) then raise (.typeError mroTupleMsg)
     else do
       let items ← W.sliceItems newBase
       return some items
