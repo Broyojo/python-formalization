@@ -12600,8 +12600,8 @@ class StringArea:
 
     @staticmethod
     def enc_obj(o):
-        if type(o).__name__ == "U":
-            return ["U", None]
+        if "__getattr__" in type(o).__dict__:  # an instance of sf_dec's class, whatever its name
+            return [type(o).__name__, None]
         try:
             rp = cps(repr(o))
         except Exception:
