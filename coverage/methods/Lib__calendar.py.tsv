@@ -1,38 +1,38 @@
 file	line	endline	name	signature	status	entry	note
-Lib/calendar.py	34	35	IllegalMonthError.__init__	__init__(self, month)	todo		awaiting re-review: calstat-calendar-exception-objects
-Lib/calendar.py	36	37	IllegalMonthError.__str__	__str__(self)	todo		awaiting re-review: calstat-calendar-exception-objects
-Lib/calendar.py	41	42	IllegalWeekdayError.__init__	__init__(self, weekday)	todo		awaiting re-review: calstat-calendar-exception-objects
-Lib/calendar.py	43	44	IllegalWeekdayError.__str__	__str__(self)	todo		awaiting re-review: calstat-calendar-exception-objects
-Lib/calendar.py	47	57	__getattr__	__getattr__(name)	todo		awaiting re-review: calstat-calendar-module-getattr-exact
-Lib/calendar.py	102	103	_localized_month.__init__	__init__(self, format)	todo		awaiting re-review: calstat-calendar-localized-exact
-Lib/calendar.py	105	110	_localized_month.__getitem__	__getitem__(self, i)	todo		awaiting re-review: calstat-calendar-localized-exact
-Lib/calendar.py	112	113	_localized_month.__len__	__len__(self)	todo		awaiting re-review: calstat-calendar-localized-exact
-Lib/calendar.py	121	122	_localized_day.__init__	__init__(self, format)	todo		awaiting re-review: calstat-calendar-localized-exact
-Lib/calendar.py	124	129	_localized_day.__getitem__	__getitem__(self, i)	todo		awaiting re-review: calstat-calendar-localized-exact
-Lib/calendar.py	131	132	_localized_day.__len__	__len__(self)	todo		awaiting re-review: calstat-calendar-localized-exact
+Lib/calendar.py	34	35	IllegalMonthError.__init__	__init__(self, month)	modelled	calstat-calendar-exception-objects	
+Lib/calendar.py	36	37	IllegalMonthError.__str__	__str__(self)	modelled	calstat-calendar-exception-objects	
+Lib/calendar.py	41	42	IllegalWeekdayError.__init__	__init__(self, weekday)	modelled	calstat-calendar-exception-objects	
+Lib/calendar.py	43	44	IllegalWeekdayError.__str__	__str__(self)	modelled	calstat-calendar-exception-objects	
+Lib/calendar.py	47	57	__getattr__	__getattr__(name)	modelled	calstat-calendar-module-getattr-exact	
+Lib/calendar.py	102	103	_localized_month.__init__	__init__(self, format)	modelled	calstat-calendar-localized-exact	
+Lib/calendar.py	105	110	_localized_month.__getitem__	__getitem__(self, i)	modelled	calstat-calendar-localized-exact	
+Lib/calendar.py	112	113	_localized_month.__len__	__len__(self)	modelled	calstat-calendar-localized-exact	
+Lib/calendar.py	121	122	_localized_day.__init__	__init__(self, format)	modelled	calstat-calendar-localized-exact	
+Lib/calendar.py	124	129	_localized_day.__getitem__	__getitem__(self, i)	modelled	calstat-calendar-localized-exact	
+Lib/calendar.py	131	132	_localized_day.__len__	__len__(self)	modelled	calstat-calendar-localized-exact	
 Lib/calendar.py	162	164	isleap	isleap(year)	modelled	calstat-calendar-isleap-cycle,calstat-calendar-leapdays-count	
 Lib/calendar.py	167	172	leapdays	leapdays(y1, y2)	modelled	calstat-calendar-isleap-cycle,calstat-calendar-leapdays-count	
-Lib/calendar.py	175	179	weekday	weekday(year, month, day)	todo		awaiting re-review: calstat-calendar-weekday-exact
+Lib/calendar.py	175	179	weekday	weekday(year, month, day)	modelled	calstat-calendar-weekday-exact	
 Lib/calendar.py	182	184	_validate_month	_validate_month(month)	modelled	calstat-calendar-monthrange-spec	
 Lib/calendar.py	186	192	monthrange	monthrange(year, month)	modelled	calstat-calendar-monthrange-chain,calstat-calendar-monthrange-spec	
 Lib/calendar.py	195	196	_monthlen	_monthlen(year, month)	modelled	calstat-calendar-itermonthdays4-weekday,calstat-calendar-monthrange-spec	
 Lib/calendar.py	199	203	_prevmonth	_prevmonth(year, month)	modelled	calstat-calendar-itermonthdays4-weekday,calstat-calendar-prev-next-month	
 Lib/calendar.py	206	210	_nextmonth	_nextmonth(year, month)	modelled	calstat-calendar-monthrange-chain,calstat-calendar-prev-next-month,calstat-calendar-weekday-next-day	
-Lib/calendar.py	219	220	Calendar.__init__	__init__(self, firstweekday=0)	todo		awaiting re-review: calstat-calendar-calendar-init-exact
+Lib/calendar.py	219	220	Calendar.__init__	__init__(self, firstweekday=0)	modelled	calstat-calendar-calendar-init-exact	
 Lib/calendar.py	222	223	Calendar.getfirstweekday	getfirstweekday(self)	modelled	calstat-calendar-firstweekday-modulo	
 Lib/calendar.py	225	226	Calendar.setfirstweekday	setfirstweekday(self, firstweekday)	modelled	calstat-calendar-firstweekday-modulo	
-Lib/calendar.py	230	236	Calendar.iterweekdays	iterweekdays(self)	todo		awaiting re-review: calstat-calendar-iterweekdays-exact
-Lib/calendar.py	238	245	Calendar.itermonthdates	itermonthdates(self, year, month)	todo		awaiting re-review: calstat-calendar-itermonthdates-exact
-Lib/calendar.py	247	257	Calendar.itermonthdays	itermonthdays(self, year, month)	todo		awaiting re-review: calstat-calendar-itermonthdays-exact
-Lib/calendar.py	259	265	Calendar.itermonthdays2	itermonthdays2(self, year, month)	todo		awaiting re-review: calstat-calendar-itermonthdays2-exact
-Lib/calendar.py	267	283	Calendar.itermonthdays3	itermonthdays3(self, year, month)	todo		awaiting re-review: calstat-calendar-itermonthdays-exact
-Lib/calendar.py	285	291	Calendar.itermonthdays4	itermonthdays4(self, year, month)	todo		awaiting re-review: calstat-calendar-itermonthdays4-exact
-Lib/calendar.py	293	299	Calendar.monthdatescalendar	monthdatescalendar(self, year, month)	todo		awaiting re-review: calstat-calendar-month-matrices-exact
-Lib/calendar.py	301	309	Calendar.monthdays2calendar	monthdays2calendar(self, year, month)	todo		awaiting re-review: calstat-calendar-month-matrices-exact
-Lib/calendar.py	311	317	Calendar.monthdayscalendar	monthdayscalendar(self, year, month)	todo		awaiting re-review: calstat-calendar-month-matrices-exact
-Lib/calendar.py	319	327	Calendar.yeardatescalendar	yeardatescalendar(self, year, width=3)	todo		awaiting re-review: calstat-calendar-year-matrices-exact
-Lib/calendar.py	329	337	Calendar.yeardays2calendar	yeardays2calendar(self, year, width=3)	todo		awaiting re-review: calstat-calendar-year-matrices-exact
-Lib/calendar.py	339	346	Calendar.yeardayscalendar	yeardayscalendar(self, year, width=3)	todo		awaiting re-review: calstat-calendar-year-matrices-exact
+Lib/calendar.py	230	236	Calendar.iterweekdays	iterweekdays(self)	modelled	calstat-calendar-iterweekdays-exact	
+Lib/calendar.py	238	245	Calendar.itermonthdates	itermonthdates(self, year, month)	modelled	calstat-calendar-itermonthdates-exact	
+Lib/calendar.py	247	257	Calendar.itermonthdays	itermonthdays(self, year, month)	todo		withdrawn: The previous gap (IllegalMonthError) is closed and the entry fixes the list for a constant first weekday, but the body reads self.firstweekday again at :256, after the days have been yielded, and the mirror reads it once and computes daysAfter before the first yield, as itermonthdays3 does. The two differ when the caller sets the first weekday between two next() calls, or when the property raises or changes at the second read; a body with days_after moved above the yields passes. The entry says 'for any self.firstweekday' and does not name the limit; only the header of CalObj.lean does, and it is no documented precondition. Give the property an outcome per read (the second after the days), or per yield.
+Lib/calendar.py	259	265	Calendar.itermonthdays2	itermonthdays2(self, year, month)	modelled	calstat-calendar-itermonthdays2-exact	
+Lib/calendar.py	267	283	Calendar.itermonthdays3	itermonthdays3(self, year, month)	modelled	calstat-calendar-itermonthdays-exact	
+Lib/calendar.py	285	291	Calendar.itermonthdays4	itermonthdays4(self, year, month)	todo		withdrawn: The previous gaps (the tie to self.itermonthdays3, the number of entries, IllegalMonthError, overrides) are closed, but :291 reads self.firstweekday again for every item, and the model's property is one constant outcome: a body that reads it once at the first item passes, though it differs from CPython when the caller sets the first weekday between two next() calls, or when the property raises at a later item (only a raise at the first item is stated). The entry says 'for any self' and does not name the limit; only the header of CalObj.lean does, and it is no documented precondition. Give the property an outcome per read, so that item j uses the j-th.
+Lib/calendar.py	293	299	Calendar.monthdatescalendar	monthdatescalendar(self, year, month)	modelled	calstat-calendar-month-matrices-exact	
+Lib/calendar.py	301	309	Calendar.monthdays2calendar	monthdays2calendar(self, year, month)	modelled	calstat-calendar-month-matrices-exact	
+Lib/calendar.py	311	317	Calendar.monthdayscalendar	monthdayscalendar(self, year, month)	modelled	calstat-calendar-month-matrices-exact	
+Lib/calendar.py	319	327	Calendar.yeardatescalendar	yeardatescalendar(self, year, width=3)	modelled	calstat-calendar-year-matrices-exact	
+Lib/calendar.py	329	337	Calendar.yeardays2calendar	yeardays2calendar(self, year, width=3)	modelled	calstat-calendar-year-matrices-exact	
+Lib/calendar.py	339	346	Calendar.yeardayscalendar	yeardayscalendar(self, year, width=3)	modelled	calstat-calendar-year-matrices-exact	
 Lib/calendar.py	355	359	TextCalendar.prweek	prweek(self, theweek, width)	modelled	calstat-calendar-text-formatweek-exact	
 Lib/calendar.py	361	369	TextCalendar.formatday	formatday(self, day, weekday, width)	modelled	calstat-calendar-text-formatday-exact	
 Lib/calendar.py	371	375	TextCalendar.formatweek	formatweek(self, theweek, width)	modelled	calstat-calendar-text-formatweek-exact	
@@ -53,17 +53,17 @@ Lib/calendar.py	555	575	HTMLCalendar.formatyear	formatyear(self, theyear, width=
 Lib/calendar.py	577	603	HTMLCalendar._format_html_page	_format_html_page(self, theyear, content, css, encoding)	modelled	calstat-calendar-html-page-exact-text	
 Lib/calendar.py	605	610	HTMLCalendar.formatyearpage	formatyearpage(self, theyear, width=3, css='calendar.css', encoding=None)	modelled	calstat-calendar-html-page-exact-text	
 Lib/calendar.py	612	617	HTMLCalendar.formatmonthpage	formatmonthpage(self, theyear, themonth, *, css='calendar.css', encoding=None)	modelled	calstat-calendar-html-page-exact-text	
-Lib/calendar.py	621	623	different_locale.__init__	__init__(self, locale)	todo		awaiting re-review: calstat-calendar-different-locale-exact
+Lib/calendar.py	621	623	different_locale.__init__	__init__(self, locale)	modelled	calstat-calendar-different-locale-exact	
 Lib/calendar.py	625	627	different_locale.__enter__	__enter__(self)	modelled	calstat-calendar-different-locale-restores	
-Lib/calendar.py	629	630	different_locale.__exit__	__exit__(self, *args)	todo		awaiting re-review: calstat-calendar-different-locale-exact
-Lib/calendar.py	633	640	_get_default_locale	_get_default_locale()	todo		awaiting re-review: calstat-calendar-get-default-locale-exact
-Lib/calendar.py	649	653	LocaleTextCalendar.__init__	__init__(self, firstweekday=0, locale=None)	todo		awaiting re-review: calstat-calendar-locale-init-exact
-Lib/calendar.py	655	657	LocaleTextCalendar.formatweekday	formatweekday(self, day, width)	todo		awaiting re-review: calstat-calendar-locale-methods-exact
-Lib/calendar.py	659	661	LocaleTextCalendar.formatmonthname	formatmonthname(self, theyear, themonth, width, withyear=True)	todo		awaiting re-review: calstat-calendar-locale-methods-exact
-Lib/calendar.py	669	673	LocaleHTMLCalendar.__init__	__init__(self, firstweekday=0, locale=None)	todo		awaiting re-review: calstat-calendar-locale-init-exact
-Lib/calendar.py	675	677	LocaleHTMLCalendar.formatweekday	formatweekday(self, day)	todo		awaiting re-review: calstat-calendar-locale-methods-exact
-Lib/calendar.py	679	681	LocaleHTMLCalendar.formatmonthname	formatmonthname(self, theyear, themonth, withyear=True)	todo		awaiting re-review: calstat-calendar-locale-methods-exact
-Lib/calendar.py	685	687	_CLIDemoCalendar.__init__	__init__(self, highlight_day=None, *args, **kwargs)	todo		awaiting re-review: calstat-calendar-demo-init-exact
+Lib/calendar.py	629	630	different_locale.__exit__	__exit__(self, *args)	modelled	calstat-calendar-different-locale-exact	
+Lib/calendar.py	633	640	_get_default_locale	_get_default_locale()	modelled	calstat-calendar-get-default-locale-exact	
+Lib/calendar.py	649	653	LocaleTextCalendar.__init__	__init__(self, firstweekday=0, locale=None)	modelled	calstat-calendar-locale-init-exact	
+Lib/calendar.py	655	657	LocaleTextCalendar.formatweekday	formatweekday(self, day, width)	modelled	calstat-calendar-locale-methods-exact	
+Lib/calendar.py	659	661	LocaleTextCalendar.formatmonthname	formatmonthname(self, theyear, themonth, width, withyear=True)	modelled	calstat-calendar-locale-methods-exact	
+Lib/calendar.py	669	673	LocaleHTMLCalendar.__init__	__init__(self, firstweekday=0, locale=None)	modelled	calstat-calendar-locale-init-exact	
+Lib/calendar.py	675	677	LocaleHTMLCalendar.formatweekday	formatweekday(self, day)	modelled	calstat-calendar-locale-methods-exact	
+Lib/calendar.py	679	681	LocaleHTMLCalendar.formatmonthname	formatmonthname(self, theyear, themonth, withyear=True)	modelled	calstat-calendar-locale-methods-exact	
+Lib/calendar.py	685	687	_CLIDemoCalendar.__init__	__init__(self, highlight_day=None, *args, **kwargs)	modelled	calstat-calendar-demo-init-exact	
 Lib/calendar.py	689	692	_CLIDemoCalendar._get_theme	_get_theme(self)	modelled	calstat-calendar-demo-theme-exact	
 Lib/calendar.py	694	706	_CLIDemoCalendar.formatday	formatday(self, day, weekday, width, *, highlight_day=None)	modelled	calstat-calendar-demo-formatday-exact	
 Lib/calendar.py	708	715	_CLIDemoCalendar.formatweek	formatweek(self, theweek, width, *, highlight_day=None)	modelled	calstat-calendar-demo-formatweek-exact	
@@ -71,9 +71,9 @@ Lib/calendar.py	717	723	_CLIDemoCalendar.formatweekheader	formatweekheader(self,
 Lib/calendar.py	725	742	_CLIDemoCalendar.formatmonthname	formatmonthname(self, theyear, themonth, width, withyear=True)	modelled	calstat-calendar-demo-head-exact	
 Lib/calendar.py	744	766	_CLIDemoCalendar.formatmonth	formatmonth(self, theyear, themonth, w=0, l=0)	modelled	calstat-calendar-demo-formatmonth-exact	
 Lib/calendar.py	768	820	_CLIDemoCalendar.formatyear	formatyear(self, theyear, w=2, l=1, c=6, m=3)	modelled	calstat-calendar-demo-formatyear-exact	
-Lib/calendar.py	824	826	_CLIDemoLocaleCalendar.__init__	__init__(self, highlight_day=None, *args, **kwargs)	todo		awaiting re-review: calstat-calendar-demo-init-exact
-Lib/calendar.py	834	837	setfirstweekday	setfirstweekday(firstweekday)	todo		awaiting re-review: calstat-calendar-setfirstweekday-exact
+Lib/calendar.py	824	826	_CLIDemoLocaleCalendar.__init__	__init__(self, highlight_day=None, *args, **kwargs)	modelled	calstat-calendar-demo-init-exact	
+Lib/calendar.py	834	837	setfirstweekday	setfirstweekday(firstweekday)	modelled	calstat-calendar-setfirstweekday-exact	
 Lib/calendar.py	854	856	format	format(cols, colwidth=_colwidth, spacing=_spacing)	modelled	calstat-calendar-formatstring-exact	
 Lib/calendar.py	859	862	formatstring	formatstring(cols, colwidth=_colwidth, spacing=_spacing)	modelled	calstat-calendar-formatstring-exact	
-Lib/calendar.py	869	876	timegm	timegm(tuple)	todo		awaiting re-review: calstat-calendar-timegm-exact
+Lib/calendar.py	869	876	timegm	timegm(tuple)	modelled	calstat-calendar-timegm-exact	
 Lib/calendar.py	879	993	main	main(args=None)	modelled	calstat-calendar-main-exact	
