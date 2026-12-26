@@ -121,20 +121,20 @@ theorem tokEnd_lt {s : Str} {i : Nat} {x : Str} (h : tokAt s i = some x) :
 
 /-! ### Comments -/
 
-/-- To the character `c` that no backslash escapes, and past it; `none` when there is none. -/
-def skipTo (c : Nat) (s : St) (i : Nat) : Seen Bool :=
+/-- To the character `c` that no backslash escapes, and past it: whether there is one, and the position. -/
+def skipTo (c : Nat) (s : St) (i : Nat) : Seen (Bool × Nat) :=
   let (r, rest) := untilSplit c (s.tk.dec.drop i)
   match rest with
-  | [] => .ok (false, s.mv (i + r.length))
-  | x :: rest => if x = 92 ∨ rest = [92] then failEnd s else .ok (true, s.mv (i + r.length + 1))
+  | [] => .ok ((false, i + r.length), s.mv (i + r.length))
+  | x :: rest => if x = 92 ∨ rest = [92] then failEnd s else .ok ((true, i + r.length + 1), s.mv (i + r.length + 1))
 
 /-- The two loops over the tokens of a comment share this step. -/
 theorem skipTo_step (c : Nat) (hc : c ≠ 92) (s : St) {i : Nat} (h : ¬lone s.tk.dec i) :
     skipTo c s i = match tokAt s.tk.dec i with
-      | none => .ok (false, s.mv i)
+      | none => .ok ((false, i), s.mv i)
       | some x =>
         if lone s.tk.dec (i + x.length) then failEnd s
-        else if x = [c] then .ok (true, s.mv (i + 1))
+        else if x = [c] then .ok ((true, i + 1), s.mv (i + 1))
         else skipTo c s (i + x.length) := by
   cases hx : tokAt s.tk.dec i with
   | none =>
@@ -182,8 +182,8 @@ theorem lineComment_law : ∀ (fuel : Nat) (s : St) (i : Nat), At s.tk i → s.t
         rfl
 
 theorem comment_law (start : Int) : ∀ (fuel : Nat) (s : St) (i : Nat), At s.tk i → s.tk.dec.length - i < fuel →
-    obsS (comment start fuel s) = thenS (skipTo 41 s i) fun closed s =>
-      if closed then .ok ((), s) else fail s (lit "missing ), unterminated comment") start := by
+    obsS (comment start fuel s) = thenS (skipTo 41 s i) fun r s =>
+      if r.1 then .ok ((), s) else fail s (lit "missing ), unterminated comment") start := by
   intro fuel
   induction fuel with
   | zero => intro s i _ hf; omega
@@ -207,6 +207,33 @@ theorem comment_law (start : Int) : ∀ (fuel : Nat) (s : St) (i : Nat), At s.tk
       · subst ht; rfl
       · rw [if_neg ht, if_neg ht, ih _ _ (at_mv s hl) (by rw [mv_dec]; omega)]
         rfl
+
+theorem skipTo_ok {c : Nat} {s s' : St} {i j : Nat} {b : Bool} (h : skipTo c s i = .ok ((b, j), s')) :
+    i ≤ j ∧ ¬lone s.tk.dec j ∧ s' = s.mv j := by
+  have hsp := (untilSplit_spec c (s.tk.dec.drop i)).1
+  unfold skipTo at h
+  obtain ⟨⟨r, rest⟩, hr⟩ : ∃ q, untilSplit c (s.tk.dec.drop i) = q := ⟨_, rfl⟩
+  rw [hr] at hsp
+  simp only [hr] at h
+  have hd : ∀ k, s.tk.dec.drop (i + (r.length + k)) = rest.drop k := by
+    intro k; rw [← List.drop_drop, ← hsp, ← List.drop_drop]; simp
+  cases rest with
+  | nil =>
+    cases h
+    refine ⟨by omega, ?_, rfl⟩
+    have := hd 0
+    simp only [Nat.add_zero, List.drop_zero] at this
+    rw [lone, this]; simp
+  | cons x rest =>
+    simp only at h
+    split at h
+    · cases h
+    · rename_i hc
+      cases h
+      refine ⟨by omega, ?_, rfl⟩
+      have := hd 1
+      rw [lone, Nat.add_assoc, this]
+      exact fun e => hc (.inr e)
 
 /-! ### Character sets -/
 
