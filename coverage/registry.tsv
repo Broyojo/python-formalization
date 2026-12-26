@@ -2081,6 +2081,7 @@ dtoa-mode4-leftright	proven	Python/dtoa.c	_Py_dg_dtoa
 dtoa-mode8-leftright	proven	Python/dtoa.c	_Py_dg_dtoa
 dtoa-mode5-leftright	proven	Python/dtoa.c	_Py_dg_dtoa
 dtoa-mode9-leftright	proven	Python/dtoa.c	_Py_dg_dtoa
+dtoa-output-determined	proven	Python/dtoa.c	_Py_dg_dtoa
 float-round-half-even	open	Objects/floatobject.c	float___round___impl
 float-as-integer-ratio	proven	Objects/floatobject.c	float_as_integer_ratio_impl
 float-struct-f-orders-agree	refuted	Objects/floatobject.c	PyFloat_Unpack4
