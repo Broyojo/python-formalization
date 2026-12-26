@@ -1,5 +1,5 @@
 import PyLean.Binary64.Dtoa
-import PyLean.Binary64.Round
+import PyLean.Binary64.Lemmas
 
 /-!
 Statements stated and difftested but not yet settled. Each has a registry entry with
@@ -32,10 +32,24 @@ def parsedValue (s : List Nat) (p : Parsed) : Rat :=
   let n := (List.range p.nd).foldl (fun acc i => 10 * acc + sigDig s p.s0 p.nd0 i) 0
   if 0 ≤ p.e then ((n * 10 ^ p.e.toNat : Nat) : Rat) else mkRat n (10 ^ (-p.e).toNat)
 
-/-- `_Py_dg_strtod` is correctly rounded, for every digit string it accepts. -/
+/-- The number `_Py_dg_strtod` compares with the overflow threshold. With more than
+`STRTOD_DIGLIM = 40` significant digits (trailing zeros aside, dtoa.c:1524-1538) the correction
+loop sees only the first 18 (dtoa.c:1698-1726), and only it can reach `ovfl:`. -/
+def headValue (s : List Nat) (p : Parsed) : Rat :=
+  if stripZeros s p.s0 p.nd0 p.nd ≤ STRTOD_DIGLIM then parsedValue s p
+  else (((List.range 18).foldl (fun acc i => 10 * acc + sigDig s p.s0 p.nd0 i) 0 : Nat) : Rat) *
+    (10 : Rat) ^ (p.e + p.nd - 18)
+
+/-- The numeric half of `_Py_dg_strtod` is correctly rounded, for every digit string the parser
+accepts: the result is the double nearest the exact decimal value, ties to even, over the whole
+range (`F64.ofRat`: subnormals, zero below `2 ** -1075`, infinity from `2 ** 1024 - 2 ** 970` up).
+The model's fuel never runs out. `errno` is `ERANGE` exactly when `headValue` is past the overflow
+threshold. So it is set for every infinite result except those whose value is the threshold itself
+or whose digits after the 18th carry it to or over the threshold: `float('1.79769313486231580793e308')`
+sets it, while the 309-digit integer `2 ** 1024 - 2 ** 970` gives infinity with no `errno`. -/
 def StrtodCorrectlyRounded : Prop :=
   ∀ (s : List Nat) (start : Nat) (p : Parsed), strtodParse s start = some p →
-    (strtodAbs s p).map Prod.fst = some (ofRat (parsedValue s p))
+    strtodAbs s p = some (ofRat (parsedValue s p), decide (overflowLimit < headValue s p))
 
 /-- The decimal value `0.d₁d₂… * 10 ^ decpt` of a digit string. -/
 def digitsValue (out : DtoaOut) : Rat :=
