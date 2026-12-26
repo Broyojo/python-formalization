@@ -22,7 +22,7 @@ the same outcome at every depth is a scope limit (a Python hook near the limit c
 `RecursionError` itself).
 
 **The error's frame.** Raising `JSONDecodeError(msg, doc, pos)` runs `JSONDecodeError.__init__`
-(Lib/json/decoder.py:31-41), a Python frame, so it needs one frame left where it is raised
+(Lib/json/decoder.py:31-40), a Python frame, so it needs one frame left where it is raised
 (`chargeJde`); at none, `RecursionError('maximum recursion depth exceeded')` is raised instead.
 C: `raise_errmsg` calls the class with `PyObject_CallFunction(JSONDecodeError, "zOn", ...)`
 (Modules/_json.c:432), and `raw_decode` turns C's `StopIteration` into `JSONDecodeError('Expecting

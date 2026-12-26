@@ -12,6 +12,7 @@ import PyLean.JsonMod.EncSize
 import PyLean.JsonMod.DecRecProps
 import PyLean.JsonMod.EncFullRefute
 import PyLean.JsonMod.ModGetattr
+import PyLean.JsonMod.DecObjEntries
 
 /-!
 `Lib/json/` against `Modules/_json.c`, CPython 3.15.2.
@@ -70,7 +71,7 @@ def entries : List Entry := [
     statement := "For every str s (len(s) <= sys.maxsize), every decoder setting and arbitrary object_hook, object_pairs_hook, array_hook, parse_float, parse_int and parse_constant, every C stack room c (in nested arrays and objects) and every number p of Python frames left at the scan_once call: each twin returns what it returns without a limit or its own RecursionError (C 'Stack overflow ... while decoding a JSON object/array from a unicode string', or 'maximum recursion depth exceeded' from JSONDecodeError.__init__ when p = 0; Python 'maximum recursion depth exceeded'), and the unlimited result when the room covers its fuel (C also needs p >= 1); when neither raises its RecursionError, JSONDecoder.decode agrees exactly (value, or exception class, msg, pos, lineno, colno) between the twins, except that an invalid control character is reported with a different message at the same position, and an invalid escape \\c at backslash q is reported by C at q and by Python at q+1 with a different message; '[' * k + ']' * k (k >= 1, no array_hook) decodes in C exactly when k <= c and in Python exactly when 2k + 1 <= p; '{\"\":' * k (k >= 1) raises C's RecursionError exactly when c < k, and otherwise JSONDecodeError('Expecting value') at 4k (RecursionError when p = 0), which Python raises exactly when 2k + 2 <= p; and '\"' gives C's JSONDecodeError at p >= 1 and RecursionError at p = 0, Python's at four frames and RecursionError at three, as '{' does in Python, and '\"\\\\uzz\"' needs five in Python (_decode_uXXXX raises in its own frame)."
     source := "invariant: C/Python twins", status := .proven
     prop := ``LoadsTwinsScanRec, thm := some ``loadsTwinsScanRec_proven
-    notes := "Covers NUMBER_RE vs _match_number_unicode (leading zeros, '-', exponents and backtracking, the 4300-digit limit), NaN/Infinity/-Infinity, white space, surrogate pairs (valid, lone, reversed, truncated, C's `end + 6 < len`), every error position, duplicate keys, hooks that raise (StopIteration included), and C's fast path for a string without escapes (_PyUnicodeWriter_IsEmpty, cScanLoop_none). The recursion checks: _Py_EnterRecursiveCall at :1132 and :1140 (stack based in 3.15), Python frames for _scan_once, JSONObject, JSONArray, py_scanstring and _decode_uXXXX, and the frame of JSONDecodeError.__init__ (raise_errmsg's PyObject_CallFunction at :432, raw_decode's 'Expecting value', and every Python raise; DecRec.lean chargeJde); the hooks run as if frames were free (a scope limit). Without the limits: LoadsTwinsScan." },
+    notes := "Covers NUMBER_RE vs _match_number_unicode (leading zeros, '-', exponents and backtracking, the 4300-digit limit), NaN/Infinity/-Infinity, white space, surrogate pairs (valid, lone, reversed, truncated, C's `end + 6 < len`), every error position, duplicate keys, hooks that raise (a StopIteration with an int value included; json-decoder-stop has any other value), and C's fast path for a string without escapes (_PyUnicodeWriter_IsEmpty, cScanLoop_none). The recursion checks: _Py_EnterRecursiveCall at :1132 and :1140 (stack based in 3.15), Python frames for _scan_once, JSONObject, JSONArray, py_scanstring and _decode_uXXXX, and the frame of JSONDecodeError.__init__ (raise_errmsg's PyObject_CallFunction at :432, raw_decode's 'Expecting value', and every Python raise; DecRec.lean chargeJde); the hooks run as if frames were free (a scope limit). Without the limits: LoadsTwinsScan." },
   { id := "json-loads-twins-rec", pyFile := "Lib/json/decoder.py"
     pyFns := ["JSONDecoder.decode", "JSONDecoder.raw_decode", "py_make_scanner", "JSONArray", "scan_once_unicode", "_parse_array_unicode", "scanner_call"]
     statement := "For every str s, every decoder setting, every C stack room and every number of Python frames left, json.loads agrees between the twins up to the two string-error differences of json-loads-twins-scan."
@@ -318,7 +319,7 @@ def entries : List Entry := [
     statement := "array_hook replaces the list: one that gives its list back changes nothing, for every document and option, in both twins; on [] the result is what the hook returns or raises, StopIteration becoming JSONDecodeError at raw_decode."
     source := "JSONDecoder.__init__ docstring, Lib/json/decoder.py:311-317", status := .proven
     prop := ``ArrayHook, thm := some ``arrayHook_proven
-    notes := "Agreement of the twins for an arbitrary hook on every document is json-loads-twins-scan." },
+    notes := "Agreement of the twins for an arbitrary hook on every document is json-loads-twins-scan. The value of a StopIteration is an int here; json-decoder-stop has any other value, which is no JSONDecodeError when it is None." },
   { id := "json-scanstring-twins", pyFile := "Lib/json/decoder.py"
     pyFns := ["py_scanstring", "scanstring_unicode", "py_scanstring_impl"]
     statement := "scanstring(s, end, strict): the C function and py_scanstring agree up to the two string-error differences, for every int end."
@@ -438,6 +439,6 @@ def entries : List Entry := [
     source := "json docs; invariant", status := .open
     prop := ``DumpsAcceptedFloat
     notes := "Waits for lean/PyLean/Binary64: dec_enc needs the grammar of float.__repr__." }
-]
+] ++ decObjEntries
 
 end PyLean.JsonMod

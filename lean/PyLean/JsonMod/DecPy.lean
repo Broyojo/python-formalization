@@ -168,7 +168,7 @@ def pyArrAfter (s : PStr) (e : Int) : ArrStep :=
     else .next e
 
 /-- The part of `JSONObject` after a key was scanned up to the value,
-decoder.py:172-185: the position where the value is scanned. -/
+decoder.py:172-184: the position where the value is scanned. -/
 def pyObjColon (s : PStr) (e : Int) : Except DErr Int :=
   let e' : Int := if pySlice s e (e + 1) ≠ [58] then wsEndPy s e else e
   if pySlice s e' (e' + 1) ≠ [58] then .error (.jde "Expecting ':' delimiter" e')
