@@ -1295,10 +1295,237 @@ class BinasciiArea(Codec):
         return common.py_result(body)
 
 
+class B64Eff:
+    """`base64.eff`: a function of Lib/base64.py on scripted objects (Base64Tape.lean). Every operation on one is logged and
+    answered from its script, and may first set a byte of another object's memory. Object 0 is warnings.warn."""
+    OPTS = {"_bytes_from_decode_data": "", "_input_type_check": "", "b64encode": "apw", "b64decode": "atpgt",
+            "standard_b64encode": "", "standard_b64decode": "", "urlsafe_b64encode": "p", "urlsafe_b64decode": "p",
+            "b32encode": "pw", "b32hexencode": "pw", "b32decode": "tmpgt", "b32hexdecode": "tpgt", "b16encode": "w",
+            "b16decode": "tg", "a85encode": "twtt", "a85decode": "ttgt", "b85encode": "tw", "b85decode": "gt",
+            "z85encode": "tw", "z85decode": "gt", "encodebytes": "", "decodebytes": "", "encode": "f", "decode": "f"}
+    KW = {"b64encode": ["altchars", "padded", "wrapcol"],
+          "b64decode": ["altchars", "validate", "padded", "ignorechars", "canonical"],
+          "urlsafe_b64encode": ["padded"], "urlsafe_b64decode": ["padded"], "b32encode": ["padded", "wrapcol"],
+          "b32hexencode": ["padded", "wrapcol"], "b32decode": ["casefold", "map01", "padded", "ignorechars", "canonical"],
+          "b32hexdecode": ["casefold", "padded", "ignorechars", "canonical"], "b16encode": ["wrapcol"],
+          "b16decode": ["casefold", "ignorechars"], "a85encode": ["foldspaces", "wrapcol", "pad", "adobe"],
+          "a85decode": ["foldspaces", "adobe", "ignorechars", "canonical"], "b85encode": ["pad", "wrapcol"],
+          "b85decode": ["ignorechars", "canonical"], "z85encode": ["pad", "wrapcol"], "z85decode": ["ignorechars", "canonical"]}
+    EXC = {"ValueError": ValueError, "TypeError": TypeError, "OSError": OSError,
+           "SubTypeError": type("SubTypeError", (TypeError,), {})}
+    NAMES = ["S", "a'b", "q\"'\\", "caf\xe9"]
+
+    @classmethod
+    def val(cls, r, objs, kind, mem):
+        """An argument: often of the right type, else any value, else an object with the bytes `mem` behind it."""
+        x = r.random()
+        b = {"b": list(mem)}
+        if x < 0.45:
+            if kind in "tp":
+                return r.choice([True, False, 0, 1, None, {"s": []}, {"b": [0]}])
+            if kind == "w":
+                return r.choice([0, 1, 2, 3, 4, 5, 8, 9, 76, -1, 2**63, 2**64 - 1, 2**64, True, False])
+            if kind == "a":
+                return r.choice([None, {"b": [45, 95]}, {"b": [43, 95]}, {"b": [45, 47]}, {"b": [43, 47]}, {"s": [45, 95]}, b])
+            if kind == "m":
+                return r.choice([None, {"b": [76]}, {"s": [73]}, b])
+            return b if kind == "g" or r.random() < 0.6 or any(c > 127 for c in mem) else {"s": list(mem)}
+        if x < 0.55:
+            return r.choice([None, True, 5, 0, {"s": []}, {"s": [97, 98]}, {"s": [233, 39]}, {"s": [57344, 1]}, {"b": []},
+                             {"b": [39, 34, 200]}, {"b": [97, 10, 39]}])
+        if len(objs) > 1 and x < 0.6:
+            return {"o": r.randrange(1, len(objs))}
+        objs.append(cls.array(mem) if x < 0.72 else cls.obj(r, mem))
+        return {"o": len(objs) - 1}
+
+    @staticmethod
+    def array(mem):
+        return {"array": True, "name": [], "claim": "real", "hasBuf": True, "fmt": [66], "ndim": 1, "mem": list(mem), "script": []}
+
+    @classmethod
+    def obj(cls, r, mem):
+        def vals(op):
+            by = lambda: {"b": [r.choice(list(b"AQb-_+/=01a") + [10]) for _ in range(r.choice([0, 1, 2, 4, 8]))]}
+            return {"len": lambda: r.choice([2, 2, 2, 0, 1, 3, 57, 58]), "bool": lambda: r.random() < 0.6,
+                    "lt": lambda: r.random() < 0.3, "contains": lambda: r.random() < 0.4,
+                    "index": lambda: r.choice([0, 1, 4, 5, 8, 76, -1, -2, 2**63, 2**64]),
+                    "repr": lambda: {"s": r.choice([[82], [82, 233]])}, "buf": lambda: None, "warn": lambda: None, "write": lambda: None,
+                    "neg": lambda: r.choice([-1, -2, 2, 0]), "floordiv": lambda: r.choice([1, 2, 3])}.get(op, by)()
+        script = []
+        for op in ["encode", "translate", "delete", "upper", "radd", "buf", "len", "repr", "contains", "bool", "lt", "floordiv",
+                   "neg", "index", "read", "readline", "write", "iadd", "warn"]:
+            l = []
+            for _ in range(r.choice([1, 1, 2, 3])):
+                a = {"v": vals(op)}
+                if r.random() < 0.06:
+                    a = {"x": [r.choice(list(cls.EXC) + ["TypeError"]), "boom"]}
+                elif op == "encode" and r.random() < 0.2:
+                    a = {"x": ["UnicodeEncodeError", "boom"]}
+                if r.random() < 0.15:
+                    a["poke"] = [r.randrange(1, 4), r.randrange(4), r.choice(list(b"AZaz09+/=-_\n!"))]
+                l.append(a)
+            script.append([op, l])
+        two = len(mem) % 2 == 0 and len(mem) > 0
+        fmt, nd = r.choice([([66], 1)] * 4 + [([98], 1), ([99], 1)] + ([([66], 2), ([72], 1), ([98], 2)] if two else []))
+        return {"array": False, "name": list(map(ord, r.choice(cls.NAMES))),
+                "claim": r.choice(["real"] * 7 + ["str", "bytearray", "bytes"]), "hasBuf": r.random() < 0.85, "fmt": fmt,
+                "ndim": nd, "mem": list(mem), "script": script}
+
+    @classmethod
+    def file(cls, r, name):
+        o = cls.obj(r, [])
+        o["claim"], o["hasBuf"] = "real", True
+        data = bytes(r.randrange(256) for _ in range(r.choice([0, 1, 56, 57, 58, 114, 150])))
+        text = base64.encodebytes(data).splitlines(True)
+        def out(b):
+            if r.random() < 0.04:
+                return {"x": [r.choice(["ValueError", "OSError", "TypeError"]), "boom"]}
+            return {"v": r.choice([None, True, 7, {"s": list(b"QUI=")}, {"s": [233]}, {"o": r.choice([2, 3])}]) if r.random() < 0.05 else {"b": list(b)}}
+        reads, size = [], r.choice([1, 9, 20, 57, 57, 100])
+        while data:
+            n = min(size, r.choice([57, 57, 20, 1, 56]))
+            reads.append(out(data[:n]))
+            data = data[n:]
+        if r.random() < 0.3:
+            reads.insert(r.randint(0, len(reads)), {"v": {"b": []}})
+        lines = [out(Codec.corrupt(r, x, Codec.B64) if r.random() < 0.1 else x) for x in text]
+        for l in lines:
+            if "v" in l and isinstance(l["v"], dict) and "b" in l["v"]:
+                l["v"]["b"] = [c for c in l["v"]["b"] if c < 256]
+        o["script"] = [s for s in o["script"] if s[0] not in ("read", "readline", "write")] + [
+            ["read", reads + [{"v": {"b": []}}]], ["readline", lines + [{"v": r.choice([None, {"b": []}])}]],
+            ["write", [{"v": r.choice([None, 3])} if r.random() < 0.9 else {"x": ["OSError", "full"]} for _ in range(4)]]]
+        return o
+
+    @classmethod
+    def gen(cls, r):
+        name = r.choice(list(cls.OPTS))
+        objs = [cls.obj(r, [])]
+        objs[0]["script"] = [["warn", [{"v": None} if r.random() < 0.8 else {"x": [r.choice(["ValueError", "OSError"]), "warned"]}]]]
+        raw = bytes(r.choice([r.randrange(256), 251, 255, 0, 32]) for _ in range(r.choice([0, 1, 2, 3, 4, 5, 6, 8, 12, 57, 60])))
+        if name in ("encode", "decode"):
+            objs += [cls.file(r, name), cls.array(raw[:6]), cls.obj(r, raw[:6])]
+            args = [{"o": 1}, {"o": r.choice([1, 1, 3])}]
+            return {"mod": "textlibs", "fn": "base64.eff", "name": name, "args": args, "objs": objs}
+        if "decode" in name:
+            enc = {"b32decode": base64.b32encode, "b32hexdecode": base64.b32hexencode, "b16decode": base64.b16encode, "a85decode": base64.a85encode,
+                   "b85decode": base64.b85encode, "z85decode": base64.z85encode}.get(name, base64.b64encode)
+            t = enc(raw)
+            t = r.choice([t, t, t.lower(), t.replace(b"+", b"-").replace(b"/", b"_"), t.rstrip(b"="), t[:4] + b"\n" + t[4:]])
+            raw = bytes(x for x in Codec.corrupt(r, t, Codec.B64) if x < 256) if r.random() < 0.4 else t
+        args = [cls.val(r, objs, "d", raw)]
+        for k in cls.OPTS[name]:
+            mem = {"a": [45, 95], "m": [76], "g": r.choice([[], [10], [10, 61], [97, 98, 99], [32, 45]])}.get(k, [])
+            args.append("-" if r.random() < 0.35 else cls.val(r, objs, k, mem))
+        while len(objs) < 4:
+            objs.append(cls.array(raw[:4]))
+        return {"mod": "textlibs", "fn": "base64.eff", "name": name, "args": args, "objs": objs}
+
+    @staticmethod
+    def show(v):
+        if isinstance(v, str):
+            return "s[" + ",".join(str(ord(x)) for x in v) + "]"
+        if type(v) is bytes:
+            return "b[" + ",".join(map(str, v)) + "]"
+        return repr(v)
+
+    @classmethod
+    def run(cls, c):
+        log, objs, meta = [], [], c["objs"]
+
+        def dec(v):
+            if isinstance(v, dict):
+                return "".join(map(chr, v["s"])) if "s" in v else bytes(v["b"]) if "b" in v else objs[v["o"]]
+            return v
+
+        def act(i, op, args=""):
+            log.append(f"{op}{i}({args})")
+            q = scripts[i][op]
+            a = q.pop(0) if len(q) > 1 else q[0]
+            if "poke" in a:
+                o, k, b = a["poke"]
+                if k < len(mems[o]):
+                    mems[o][k] = b
+            if "x" in a:
+                if a["x"][0] == "UnicodeEncodeError":
+                    raise UnicodeEncodeError("ascii", "x", 0, 1, "boom")
+                raise cls.EXC[a["x"][0]](a["x"][1])
+            return dec(a["v"])
+
+        def make(i, m):
+            mem = mems[i]
+            if m["array"]:
+                return mem
+            d = {}
+
+            def meth(name, op, show=lambda *a: ""):
+                d[name] = lambda self, *a, **k: act(i, op, show(*a, **k))
+            meth("__len__", "len")
+            meth("__bool__", "bool")
+            meth("__index__", "index")
+            meth("__repr__", "repr")
+            meth("__contains__", "contains", str)
+            meth("__lt__", "lt", str)
+            meth("__floordiv__", "floordiv", str)
+            meth("__neg__", "neg")
+            meth("__radd__", "radd", lambda a: cls.show(a)[1:])
+            meth("__iadd__", "iadd", cls.show)
+            meth("encode", "encode", str)
+            meth("upper", "upper")
+            meth("read", "read", str)
+            meth("readline", "readline")
+            meth("write", "write", cls.show)
+
+            def translate(self, table, delete=None):
+                if table is None:
+                    return act(i, "delete", "[" + ",".join(map(str, delete)) + "]")
+                return act(i, "translate", "[" + ",".join(f"{j},{b}" for j, b in enumerate(table) if j != b) + "]")
+            d["translate"] = translate
+            if m["hasBuf"]:
+                def buffer(self, flags):
+                    act(i, "buf", "full" if flags & 4 else "simple")
+                    v, f = memoryview(mem), chr(m["fmt"][0])
+                    if m["ndim"] == 2:
+                        return v.cast(f, (2, len(mem) // 2))
+                    return v if f == "B" else v.cast(f)
+                d["__buffer__"] = buffer
+            if m["claim"] != "real":
+                d["__class__"] = property(lambda self: {"str": str, "bytearray": bytearray, "bytes": bytes}[m["claim"]])
+            return type("".join(map(chr, m["name"])), (), d)()
+
+        mems = [bytearray(m["mem"]) for m in meta]
+        scripts = [{k: list(v) for k, v in m["script"]} for m in meta]
+        objs.extend(make(i, m) for i, m in enumerate(meta))
+        ids = {id(o): i for i, o in enumerate(objs)}
+        names = cls.KW.get(c["name"], [])
+        args = [dec(v) if v != "-" else v for v in c["args"]]
+
+        def body():
+            f = getattr(base64, c["name"])
+            if c["name"] in ("encode", "decode"):
+                return f(*args)
+            v = f(args[0], **{k: a for k, a in zip(names, args[1:]) if not (isinstance(a, str) and a == "-")})
+            if c["name"] == "_bytes_from_decode_data":
+                return f"o{ids[id(v)]}" if id(v) in ids else {"b": list(v)}
+            return None if v is None else list(v)
+
+        def warn(text, category, stacklevel=1):
+            act(0, "warn", f"{category.__name__},{text},{stacklevel}")
+
+        saved, warnings.warn = warnings.warn, warn
+        try:
+            res = common.py_result(body)
+        finally:
+            warnings.warn = saved
+        return {"ok": {"r": res, "log": log, "mem": [list(m) for m in mems]}}
+
+
 @area("base64", 3)
 class Base64Area(Codec):
     @classmethod
     def gen(cls, r):
+        if r.random() < 0.5:
+            return B64Eff.gen(r)
         d = cls.raw(r)
         fn = r.choice(["b64encode", "b64decode", "b64decode", "urlsafe_b64encode", "urlsafe_b64decode", "b32encode",
                        "b32hexencode", "b32decode", "b32decode", "b32decode", "b32hexdecode",
@@ -1444,6 +1671,8 @@ class Base64Area(Codec):
 
     @classmethod
     def run(cls, c):
+        if c["fn"] == "base64.eff":
+            return B64Eff.run(c)
         fn = c["fn"].split(".")[1]
 
         def body():
