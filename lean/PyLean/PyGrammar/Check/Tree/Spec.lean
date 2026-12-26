@@ -33,7 +33,7 @@ inductive Item where
   | matchValue (e : Expr)
   | pattern (p : Pattern) (starOk : Bool)
   | patterns (ps : List Pattern) (starOk : Bool)
-  | importNames (as : List Alias) (owner : String)
+  | importNames (as : List Alias) (what owner : String)
   | assignlist (ts : List (Option Expr)) (ctx : ECtx)
   | typeParam (tp : TypeParam)
   | typeParams (tps : List (Option TypeParam))
@@ -329,9 +329,9 @@ def stmtRow : Stmt → List Step
     .sub (.body b "TryStar") :: tryShape "TryStar" hs o f ++ hs.flatMap starHandlerRow ++
     [.sub (.stmts f), .sub (.stmts o)]
   | .assert _ t m => .sub (.expr t .load) :: opt .load m
-  | .import_ _ ns _ => [.sub (.importNames ns "Import")]
+  | .import_ _ ns _ => [.sub (.importNames ns "names" "Import")]
   | .importFrom _ _ ns level _ =>
-    [.value (decide (0 ≤ level)) "Negative ImportFrom level", .sub (.importNames ns "ImportFrom")]
+    [.value (decide (0 ≤ level)) "Negative ImportFrom level", .sub (.importNames ns "names" "ImportFrom")]
   | .global _ ns => [nonemptyRow ns "names" "Global"]
   | .nonlocal _ ns => [nonemptyRow ns "names" "Nonlocal"]
   | .expr _ v => [.sub (.expr v .load)]
@@ -376,7 +376,7 @@ def row : Item → List Step
   | .matchValue e => .sub (.expr e .load) :: valueRow e
   | .pattern p starOk => posRow p.loc ++ [.stack] ++ patternRow starOk p
   | .patterns ps starOk => ps.map fun p => .sub (.pattern p starOk)
-  | .importNames as owner => nonemptyRow as "names" owner :: as.flatMap aliasRow
+  | .importNames as what owner => nonemptyRow as what owner :: as.flatMap aliasRow
   | .assignlist ts ctx =>
     [nonemptyRow ts "targets" (if ctx = .del then "Delete" else "Assign"),
      .sub (.exprs ts ctx false)]
@@ -410,7 +410,7 @@ noncomputable def Item.size : Item → Nat
   | .matchValue e => 2 * sizeOf e + 1
   | .pattern p _ => 2 * sizeOf p
   | .patterns ps _ => 2 * sizeOf ps
-  | .importNames _ _ => 1
+  | .importNames _ _ _ => 1
   | .assignlist ts _ => 2 * sizeOf ts + 1
   | .typeParam tp => 2 * sizeOf tp
   | .typeParams tps => 2 * sizeOf tps
@@ -685,7 +685,7 @@ theorem row_below (i : Item) : Below i.size (row i) := by
     refine below_map (fun p _ => ?_) (Nat.le_refl _)
     simp only [below_sub, below_nil, Item.size, and_true]
     omega
-  | importNames as owner =>
+  | importNames as what owner =>
     refine below_nonempty.2 ?_
     intro j hj
     obtain ⟨a, _, hj⟩ := List.mem_flatMap.1 hj

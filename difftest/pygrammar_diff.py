@@ -3983,11 +3983,17 @@ def gen_case_tree(rng):
         m = re.match(r"Stack overflow \(used (\d+) kB\) during compilation", got.get("msg", ""))
         return {"mod": "pygrammar", "fn": "check.tree", "tree": json.loads(js), "kb": int(m[1]) if m else None,
                 "lim": VT_LIM, "_got": got}
-    if r < 0.45:
-        t = ast.Expression(b.expr())
+    if r < 0.25:
+        # one pattern, or one statement, small and very faulty: the rules of patterns and of bodies
+        b = VT(rng, rng.choice([0.05, 0.1, 0.2, 0.3]), rng.choice([2, 5, 9]))
+        t = ast.Module([ast.Match(ast.Name("x", ast.Load(), lineno=1, col_offset=0, end_lineno=1, end_col_offset=1),
+                                  [ast.match_case(b.pattern(), None, [ast.Pass(**b.loc())])], **b.loc())
+                        if rng.random() < 0.6 else b.stmt()], [])
     elif r < 0.5:
+        t = ast.Expression(b.expr())
+    elif r < 0.53:
         t = ast.FunctionType(b.exprs(), b.expr())
-    elif r < 0.55:
+    elif r < 0.56:
         t = ast.Interactive(b.stmts())
     else:
         t = ast.Module(b.stmts() if rng.random() < 0.3 else [b.stmt()], [])

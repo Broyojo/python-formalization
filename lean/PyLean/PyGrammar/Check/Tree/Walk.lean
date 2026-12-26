@@ -121,8 +121,9 @@ theorem aliases_run (used : Stack) (fns : List CFn) (as : List Alias) :
     | none => rfl
     | some n => simp only [run_sub1, ← name_walk]
 
-theorem importNames_walk (used : Stack) (fns : List CFn) (as : List Alias) (owner : String) :
-    validateImportNames as "names" owner = expected used fns (.importNames as owner) := by
+theorem importNames_walk (used : Stack) (fns : List CFn) (as : List Alias)
+    (what owner : String) :
+    validateImportNames as what owner = expected used fns (.importNames as what owner) := by
   rw [expected_eq, row, nonempty_run, ← aliases_run]
   rfl
 
