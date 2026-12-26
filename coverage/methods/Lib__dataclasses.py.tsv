@@ -25,7 +25,7 @@ Lib/dataclasses.py	721	741	_frozen_set_del_attr	_frozen_set_del_attr(cls, fields
 Lib/dataclasses.py	744	746	_is_classvar	_is_classvar(a_type, typing)	modelled	corelibs-dc-annotation-tests	
 Lib/dataclasses.py	749	753	_is_initvar	_is_initvar(a_type, dataclasses)	modelled	corelibs-dc-annotation-tests	
 Lib/dataclasses.py	755	756	_is_kw_only	_is_kw_only(a_type, dataclasses)	modelled	corelibs-dc-annotation-tests	
-Lib/dataclasses.py	759	817	_get_type_from_annotation	_get_type_from_annotation(annotation, cls)	todo		awaiting re-review: corelibs-dc-get-type-body
+Lib/dataclasses.py	759	817	_get_type_from_annotation	_get_type_from_annotation(annotation, cls)	modelled	corelibs-dc-get-type-body	
 Lib/dataclasses.py	820	913	_get_field	_get_field(cls, a_name, a_type, default_kw_only)	modelled	corelibs-dc-get-field-body	
 Lib/dataclasses.py	915	921	_set_new_attribute	_set_new_attribute(cls, name, value)	modelled	corelibs-dc-process-class	
 Lib/dataclasses.py	929	934	_hash_set_none	_hash_set_none(cls, fields, func_builder)	modelled	corelibs-dc-hash-set-none	
