@@ -31,7 +31,7 @@ structure CLconv where
   grouping : List Nat
   deriving Repr, DecidableEq
 
-/-- `mpd_validate_lconv`, io.c:772-794: no negative group length, 1 to 4 bytes of decimal point, at most
+/-- `mpd_validate_lconv`, io.c:773-794: no negative group length, 1 to 4 bytes of decimal point, at most
 4 bytes of separator. -/
 def mpdValidateLconv (dot sep grouping : List Nat) : Bool :=
   if grouping.any (· ≥ 128) then false
@@ -52,7 +52,7 @@ def utf8Lead (b : Nat) : Option (Nat × Nat × Nat) :=
   else if b = 0xf4 then some (0x80, 0x8f, 4)
   else none
 
-/-- `_mpd_copy_utf8`, io.c:693-770: the first character of the C string, `none` for -1. (A byte `0x80..0xc1`
+/-- `_mpd_copy_utf8`, io.c:697-771: the first character of the C string, `none` for -1. (A byte `0x80..0xc1`
 falls into the `<= 0xec` branch, as in C; no str encodes to a string that starts with one.) -/
 def mpdCopyUtf8 : List Nat → Option (List Nat)
   | [] => some []

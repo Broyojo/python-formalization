@@ -4,9 +4,9 @@ import PyLean.Decimal.FormatOutProps
 import PyLean.UnicodeObj.CodecProps
 
 /-!
-The text of the C `Decimal.__format__`: `mpd_qformat_spec` (libmpdec/io.c:1244-1405, with `_mpd_to_string`,
-:468-653, `_mpd_round`, :1214-1236, `_mpd_apply_lconv`, :1101-1154, `_mpd_add_sep_dot`, :1002-1078, and
-`_mpd_add_pad`, :1157-1208), mirrored, and `_decimal_Decimal___format___impl` (_decimal.c:3761-3889) around
+The text of the C `Decimal.__format__`: `mpd_qformat_spec` (libmpdec/io.c:1255-1406, with `_mpd_to_string`,
+:469-653, `_mpd_round`, :1229-1248, `_mpd_apply_lconv`, :1100-1155, `_mpd_add_sep_dot`, :994-1079, and
+`_mpd_add_pad`, :1158-1223), mirrored, and `_decimal_Decimal___format___impl` (_decimal.c:3761-3889) around
 it. Text is a list of bytes until the last step decodes it.
 
 Not modelled: memory (`MPD_Malloc_error`; a value such as `Decimal('1e999999999')` in fixed notation).
@@ -27,7 +27,7 @@ inductive FmtMode where
 def mpdSignBytes (neg : Bool) (sign : Nat) : List Nat :=
   if neg then [cp '-'] else if sign = cp ' ' then [cp ' '] else if sign = cp '+' then [cp '+'] else []
 
-/-- `_mpd_to_string`, io.c:468-653. -/
+/-- `_mpd_to_string`, io.c:469-653. -/
 def mpdToString (mode : FmtMode) (upper percent : Bool) (sign : Nat) (d : Dec) (dplace0 : Int) : List Nat :=
   let body : List Nat := match d with
     | .nan neg sig p => mpdSignBytes neg sign ++ (if sig then "sNaN" else "NaN").toList.map cp ++
@@ -64,7 +64,7 @@ def mpdRescale (lo : Int) (m : Rounding) (neg : Bool) (co : Nat) (e exp : Int) :
     let k := 10 ^ (exp - e).toNat
     some (roundSpec m neg (co / k) (co % k) k, exp)
 
-/-- `_mpd_round`, io.c:1214-1236, of a nonzero finite value to `prec > 0` digits: a second rescale when
+/-- `_mpd_round`, io.c:1229-1248, of a nonzero finite value to `prec > 0` digits: a second rescale when
 rounding up gave a digit more. -/
 def mpdRoundDigits (m : Rounding) (neg : Bool) (co : Nat) (e : Int) (prec : Nat) : Option (Nat × Int) :=
   let exp := e + numDigits co - prec
@@ -73,7 +73,7 @@ def mpdRoundDigits (m : Rounding) (neg : Bool) (co : Nat) (e : Int) (prec : Nat)
   | some (r, e') =>
     if numDigits r > prec then mpdRescale (mpdMinEtiny - mpdMaxPrec) m neg r e' (exp + 1) else some (r, e')
 
-/-- The loop of `_mpd_add_sep_dot`, io.c:1029-1068, writing from the right: `g` is the rest of the
+/-- The loop of `_mpd_add_sep_dot`, io.c:1021-1070, writing from the right: `g` is the rest of the
 grouping string, `src` the integer digits, `nSrc` how many are left (or how many padding zeros, once
 `pad`), `out` and `nchars` what is written. A group length 0 or `CHAR_MAX` (127) takes all that is left. The
 fuel is never used up: see `mpdAddSepDot`. -/
@@ -96,7 +96,7 @@ def addSepLoop (sep : List Nat) (z : Bool) (minWidth nSign : Int) (src : List Na
       let g := if g0 ≠ 0 ∧ g.tail.headD 0 ≠ 0 then g.tail else g
       addSepLoop sep z minWidth nSign src fuel g (g.headD 0) nSrc pad out nchars
 
-/-- `_mpd_add_sep_dot`, io.c:1002-1078. Each turn of the loop writes a character, except at most one per
+/-- `_mpd_add_sep_dot`, io.c:994-1079. Each turn of the loop writes a character, except at most one per
 group length and the one that switches to padding. -/
 def mpdAddSepDot (sp : MpdSpec) (sign intpart : List Nat) (dot : Option (List Nat)) (rest : List Nat) :
     List Nat × Int :=
@@ -108,7 +108,7 @@ def mpdAddSepDot (sp : MpdSpec) (sign intpart : List Nat) (dot : Option (List Na
     false [] nTail
   (sign ++ body ++ tail, nSign + nchars)
 
-/-- `_mpd_apply_lconv`, io.c:1101-1154: the numeric string cut into sign, digits, point and rest; its text
+/-- `_mpd_apply_lconv`, io.c:1100-1155: the numeric string cut into sign, digits, point and rest; its text
 and its length in characters. -/
 def mpdApplyLconv (sp : MpdSpec) (s : List Nat) : List Nat × Int :=
   let (sign, r) := match s with
@@ -122,7 +122,7 @@ def mpdApplyLconv (sp : MpdSpec) (s : List Nat) : List Nat × Int :=
   if dot.isNone ∧ (sp.sep = [] ∨ sp.grouping = []) then (s, s.length)
   else mpdAddSepDot sp sign intpart dot rest
 
-/-- `_mpd_add_pad`, io.c:1157-1208, of a text of `nchars` characters. -/
+/-- `_mpd_add_pad`, io.c:1158-1223, of a text of `nchars` characters. -/
 def mpdAddPad (sp : MpdSpec) (s : List Nat) (nchars : Int) : List Nat :=
   if nchars < sp.minWidth then
     let add := (sp.minWidth - nchars).toNat
@@ -164,7 +164,7 @@ def mpdFmtValue (m : Rounding) (type : Nat) (prec : Option Nat) (neg : Bool) (co
     if type = cp 'f' ∧ co = 0 ∧ e > 0 then (mpdRescale mpdMinEtiny m neg co e 0).map (fun x => (x.1, x.2, dp))
     else some (co, e, dp)
 
-/-- `mpd_qformat_spec`, io.c:1244-1405; `none` with `Invalid_operation` is `NULL`. -/
+/-- `mpd_qformat_spec`, io.c:1255-1406; `none` with `Invalid_operation` is `NULL`. -/
 def mpdQformatSpec (d : Dec) (sp : MpdSpec) (c : CContext) : Option (List Nat) × Status :=
   if (sp.minWidth : Int) > mpdMaxPrec then (none, [.invalidOperation])
   else
@@ -291,10 +291,13 @@ def fmtFillSpec (spec : List Nat) (sp : MpdSpec) : MpdSpec :=
    `decimal_point`, `thousands_sep` and `grouping` are read in that order, the first error raised
    (`DictGetItemStringExact`), absent keys keeping the spec's own, and the three together must be valid, else
    `ValueError('invalid override dict')`; without `override`, the spec's own separators are used when they are at
-   most one ASCII byte, else `dotsep_as_utf8`'s answer or error, the decimal point first;
+   most one ASCII byte, else `dotsep_as_utf8`'s answer or error, the decimal point first (`LocaleSeparators`);
 5. `mpd_qformat_spec` failing is `ValueError('format specification exceeds internal limits of _decimal')`; its
    text, characters `segs` with the fill character of the spec, is the result, and for a NUL fill each fill
    position, and nothing else, is NUL.
+
+Limit: the warning hook and the `override` dict's lookups return values only. In C they can run Python code
+that changes the current context, whose `capitals` (:3802), rounding and precision (:3863) are read afterwards.
 
 Wrong functions that fail: warning after parsing, passing the `_` spec to the fallback, validating the
 override before reading it all, ignoring `override`, a locale string passed on undecoded, an `_` left in the text
@@ -322,6 +325,24 @@ def CFormatExact : Prop :=
               qf d sp' cur = (some (renderFill 0xff segs), st) →
               cDecFormat W qf cur d spec ov = .ok (segs.map (·.getD 0)))))))
 
+/-- `t` is what the formatter gets for the locale's string `s`: `s` itself when it is at most one ASCII byte,
+else the C string of the bytes `dotsep_as_utf8(s)` returned. -/
+def LocaleString (W : FmtWorld) (s t : List Nat) : Prop :=
+  (needsDotsep s = false ∧ t = s) ∨ (needsDotsep s = true ∧ ∃ b, W.dotsep s = .ok b ∧ t = cStr b)
+
+/-- Without an `override` (_decimal.c:3840-3860), for every `localeconv()` and `dotsep_as_utf8`: the decimal
+point is decoded first and its error is raised, whatever the separator is; once the point is through, the
+separator is decoded and its error is raised; when both are through, the spec is the parsed one with exactly
+these two strings in their fields. The three cases cover every input. Wrong functions that fail
+(`CWrong.lean`): a string passed on undecoded, `thousands_sep` never decoded, the two answers exchanged, the
+separator decoded first, an error swallowed. -/
+def LocaleSeparators (f : FmtWorld → MpdSpec → Py MpdSpec) : Prop :=
+  ∀ (W : FmtWorld) (sp : MpdSpec),
+    (∀ e, needsDotsep sp.dot = true → W.dotsep sp.dot = .error e → f W sp = .error e) ∧
+    (∀ d e, LocaleString W sp.dot d → needsDotsep sp.sep = true → W.dotsep sp.sep = .error e →
+      f W sp = .error e) ∧
+    (∀ d t, LocaleString W sp.dot d → LocaleString W sp.sep t → f W sp = .ok { sp with dot := d, sep := t })
+
 /-- The separators step (`fmtSeparators`, _decimal.c:3818-3860), clause by clause. -/
 def FormatSeparatorsExact : Prop :=
   ∀ (W : FmtWorld) (sp : MpdSpec),
@@ -340,8 +361,7 @@ def FormatSeparatorsExact : Prop :=
         fmtSeparators W (.dict lookup) sp = .ok { sp with dot := dot, sep := sep, grouping := grouping }) ∧
       (¬(dot ≠ [] ∧ dot.length ≤ 4 ∧ sep.length ≤ 4 ∧ ∀ b ∈ grouping, b < 128) →
         fmtSeparators W (.dict lookup) sp = .error (.valueError "invalid override dict"))) ∧
-    (needsDotsep sp.dot = false → needsDotsep sp.sep = false → fmtSeparators W .absent sp = .ok sp) ∧
-    (∀ e, needsDotsep sp.dot = true → W.dotsep sp.dot = .error e → fmtSeparators W .absent sp = .error e) ∧
+    LocaleSeparators (fun W => fmtSeparators W .absent) ∧
     (∀ s : List Nat, needsDotsep s = true ↔ 1 < s.length ∨ ∃ b, s = [b] ∧ 128 ≤ b)
 
 theorem utf8Cp_eq : utf8Cp = UnicodeObj.utf8EncodeChar := rfl
@@ -509,10 +529,20 @@ theorem validLconv_iff (dot sep grouping : List Nat) : mpdValidateLconv dot sep 
       · simp only [true_iff]
         exact ⟨by omega, by omega, by omega, h1'⟩
 
+theorem localeSeparators_right : LocaleSeparators (fun W => fmtSeparators W .absent) := by
+  intro W sp
+  refine ⟨fun e h1 h2 => ?_, fun d e h h1 h2 => ?_, fun d t h h' => ?_⟩
+  · simp [fmtSeparators, h1, h2, bind, Except.bind]
+  · rcases h with ⟨h3, rfl⟩ | ⟨h3, b, h4, rfl⟩
+    · simp [fmtSeparators, h1, h2, h3, bind, Except.bind]
+    · simp [fmtSeparators, h1, h2, h3, h4, bind, Except.bind]
+  · rcases h with ⟨h3, rfl⟩ | ⟨h3, b, h4, rfl⟩ <;> rcases h' with ⟨h5, rfl⟩ | ⟨h5, b', h6, rfl⟩ <;>
+      simp [fmtSeparators, *, bind, Except.bind]
+
 theorem formatSeparatorsExact_proven : FormatSeparatorsExact := by
   intro W sp
   refine ⟨rfl, fun lookup e h => ?_, fun lookup o e h1 h2 => ?_, fun lookup o o' e h1 h2 h3 => ?_,
-    fun lookup o o' o'' h1 h2 h3 => ⟨fun h => ?_, fun h => ?_⟩, fun h1 h2 => ?_, fun e h1 h2 => ?_, fun s => ?_⟩
+    fun lookup o o' o'' h1 h2 h3 => ⟨fun h => ?_, fun h => ?_⟩, localeSeparators_right, fun s => ?_⟩
   · simp [fmtSeparators, h, bind, Except.bind]
   · simp [fmtSeparators, h1, h2, bind, Except.bind]
   · simp [fmtSeparators, h1, h2, h3, bind, Except.bind]
@@ -520,8 +550,6 @@ theorem formatSeparatorsExact_proven : FormatSeparatorsExact := by
     rw [if_pos ((validLconv_iff _ _ _).mpr h)]
   · simp only [fmtSeparators, h1, h2, h3, bind, Except.bind]
     rw [if_neg (fun e => h ((validLconv_iff _ _ _).mp e))]
-  · simp [fmtSeparators, h1, h2, bind, Except.bind]
-  · simp [fmtSeparators, h1, h2, bind, Except.bind]
   · cases s with
     | nil => simp [needsDotsep]
     | cons a t => cases t <;> simp [needsDotsep]

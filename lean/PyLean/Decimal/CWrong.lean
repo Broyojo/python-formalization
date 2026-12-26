@@ -533,4 +533,45 @@ theorem fmt_underscore : fmtRight wOk c0 (.fin false 1 0) (0 :: spec ">3") .abse
 theorem fmt_halfEven : fmtRight wOk c1 (.fin false 19 (-1)) (spec ".0f") .absent ≠
     fmtHalfEven wOk c1 (.fin false 19 (-1)) (spec ".0f") .absent := by decide +kernel
 
+/-! ### The locale's strings -/
+
+/-- `dotsep_as_utf8` for a Latin-1 locale: one byte `>= 128` decoded, anything longer refused. -/
+def wLatin : FmtWorld := { wErr with dotsep := fun s => match s with
+  | [b] => .ok [0xc0 + b / 64, 0x80 + b % 64]
+  | s => .error (.valueError (if s.length = 2 then "two" else "invalid")) }
+
+def sepSpec (dot sep : List Nat) : MpdSpec := ⟨0, none, 103, 62, 45, dot, sep, [3, 3], [32]⟩
+
+/-- Both strings passed on as `localeconv()` gave them. -/
+def sepRaw : FmtWorld → MpdSpec → Py MpdSpec := fun _ sp => .ok sp
+/-- `thousands_sep` never decoded. -/
+def sepDotOnly : FmtWorld → MpdSpec → Py MpdSpec := fun W sp =>
+  (fmtSeparators W .absent { sp with sep := [] }).map fun r => { r with sep := sp.sep }
+/-- The two answers exchanged. -/
+def sepSwap : FmtWorld → MpdSpec → Py MpdSpec := fun W sp =>
+  (fmtSeparators W .absent sp).map fun r => { r with dot := r.sep, sep := r.dot }
+/-- `thousands_sep` decoded first. -/
+def sepFirst : FmtWorld → MpdSpec → Py MpdSpec := fun W sp =>
+  (fmtSeparators W .absent { sp with dot := sp.sep, sep := sp.dot }).map fun r => { r with dot := r.sep, sep := r.dot }
+/-- A refusal swallowed, the string kept. -/
+def sepSwallow : FmtWorld → MpdSpec → Py MpdSpec := fun W sp =>
+  match fmtSeparators W .absent sp with
+  | .error _ => .ok sp
+  | r => r
+
+/-- The point `0xb7` and the separator `0xa0` become the UTF-8 of U+00B7 and U+00A0. -/
+theorem latin_ok (f : FmtWorld → MpdSpec → Py MpdSpec) (h : LocaleSeparators f) :
+    f wLatin (sepSpec [0xb7] [0xa0]) = .ok (sepSpec [0xc2, 0xb7] [0xc2, 0xa0]) :=
+  (h wLatin (sepSpec [0xb7] [0xa0])).2.2 _ _ (.inr ⟨rfl, [0xc2, 0xb7], rfl, rfl⟩) (.inr ⟨rfl, [0xc2, 0xa0], rfl, rfl⟩)
+/-- Both refused: the point's error. -/
+theorem latin_err (f : FmtWorld → MpdSpec → Py MpdSpec) (h : LocaleSeparators f) :
+    f wLatin (sepSpec [1, 2, 3] [1, 2]) = .error (.valueError "invalid") :=
+  (h wLatin (sepSpec [1, 2, 3] [1, 2])).1 _ rfl rfl
+
+theorem sep_raw : ¬ LocaleSeparators sepRaw := fun h => absurd (latin_ok _ h) (by decide +kernel)
+theorem sep_dotOnly : ¬ LocaleSeparators sepDotOnly := fun h => absurd (latin_ok _ h) (by decide +kernel)
+theorem sep_swap : ¬ LocaleSeparators sepSwap := fun h => absurd (latin_ok _ h) (by decide +kernel)
+theorem sep_first : ¬ LocaleSeparators sepFirst := fun h => absurd (latin_err _ h) (by decide +kernel)
+theorem sep_swallow : ¬ LocaleSeparators sepSwallow := fun h => absurd (latin_err _ h) (by decide +kernel)
+
 end PyLean.Decimal.CWrong
