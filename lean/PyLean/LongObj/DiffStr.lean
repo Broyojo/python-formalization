@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.LongObj.Pylong
+import PyLean.LongObj.PylongBodies
 
 /-!
 Differential-testing cases for the int/str conversions and `_pylong`. Ints travel
@@ -83,6 +83,27 @@ def encCStr (orig : List Nat) (r : Py Long × Option (List Nat)) : Json :=
     | none => Json.null
   Json.mkObj [("ok", Json.arr #[encPy encLong r.1, pend])]
 
+/-- What a run of `compute_powers` printed, and its dict in insertion order or its exception. -/
+def encShown {α : Type} (enc : α → Json) (r : Shown (PowDict α)) : Json :=
+  Json.mkObj [("ok", Json.arr #[encChars r.1, encPy (fun d => Json.arr (d.toArray.map fun kv => Json.arr #[toJson kv.1, enc kv.2])) r.2])]
+
+/-- `compute_powers` with `show`, for a base that is an int, a `Decimal`, or an object that stands for a power and whose
+operators raise from the exponent `t` on. -/
+def runShown (j : Json) : Except String Json := do
+  let w ← getNat j "w"
+  let m ← getNat j "more"
+  let hi ← getBool j "hi"
+  let sh ← getBool j "show"
+  match ← getStr j "kind" with
+  | "int" => return encShown encNat (computePowersS (fun a b => .ok (a * b)) (fun a n => .ok (a ^ n)) (← getNat j "b") w m hi sh)
+  | "dec" =>
+    let b : Dec := ⟨← getBool j "neg", ← getNat j "b", ← getInt j "e"⟩
+    return encShown encDec (computePowersS (fun a b => .ok (a.mul b)) (fun a n => .ok (a.pow n)) b w m hi sh)
+  | _ =>
+    let t ← getNat j "t"
+    let mk (op : String) (n : Nat) : Py Nat := if n ≥ t then .error (.valueError s!"{op} {n}") else .ok n
+    return encShown (fun n => toJson n) (computePowersS (fun a b => mk "mul" (a + b)) (fun a n => mk "pow" (a * n)) 1 w m hi sh)
+
 def runStr (fn : String) (j : Json) : Option (Except String Json) :=
   let lim := fun (_ : Unit) => getNat j "lim"
   match fn with
@@ -146,6 +167,13 @@ def runStr (fn : String) (j : Json) : Option (Except String Json) :=
       (int2digits (← getHexNat j "a") (← getNat j "n"))
   | "d2i" => some do
     return encPy encNat (digits2int (← getHexes j "digits") (← getNat j "n"))
+  | "cps" => some (runShown j)
+  | "itdsb" => some do
+    let l ← lim ()
+    return encPy encChars (intToDecimalStringB (← getBool j "cdec") (fun n => longToDecimalString l (Long.ofInt n)) (← getHex j "v"))
+  | "guess" => some do return Json.mkObj [("ok", encNat (digitGuess (← getHexNat j "w")))]
+  | "idm" => some do
+    return encPy (fun p => Json.arr #[encHexInt p.1, encHexInt p.2]) (intDivmod (← getHex j "a") (← getHex j "b"))
   | "dmp" => some do
     return encPy (fun p => Json.arr #[encNat p.1, encNat p.2])
       (divmodPos (← getHexNat j "a") (← getHexNat j "b"))

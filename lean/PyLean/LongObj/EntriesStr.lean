@@ -100,14 +100,15 @@ def entriesStr : List Entry := [
     prop := ``FormatBinaryExact, thm := some ``formatBinaryExact_proven },
   { id := "longobj-pylong-decimal", pyFile := "Lib/_pylong.py"
     pyFns := ["int_to_decimal_string"]
-    statement := "_pylong.int_to_decimal_string gives the decimal expansion, for any leaf str correct below its cut."
-    source := "_pylong.py docstring; twin of long_to_decimal_string", status := .proven
+    statement := "With the C _decimal, _pylong.int_to_decimal_string gives the decimal expansion of every int, for a str that is correct and does not raise below 10**1001."
+    source := "int_to_decimal_string docstring; twin of long_to_decimal_string", status := .proven
     prop := ``PylongDecimalExact, thm := some ``pylongDecimalExact_proven
-    notes := "Above 450000 bits the conversion goes through int_to_decimal and str of the Decimal; both are mirrored (longobj-pylong-int-to-decimal, Dec.toSciStr)." },
+    notes := "Above 450000 bits the conversion goes through int_to_decimal and str of the Decimal; both are mirrored (longobj-pylong-int-to-decimal, Dec.toSciStr). Limits: the build has the C _decimal, and str does not raise, so the digit limit is 0 or at least 1001; longobj-pylong-decimal-any and longobj-pylong-decimal-limit have neither." },
   { id := "longobj-pylong-powers", pyFile := "Lib/_pylong.py", pyFns := ["compute_powers"]
-    statement := "compute_powers returns a dict of exactly the promised keys, each mapped to the right power."
-    source := "compute_powers docstring", status := .proven
-    prop := ``ComputePowersExact, thm := some ``computePowersExact_proven },
+    statement := "compute_powers on ints returns a dict of base**k for exactly the exponents k that the callers' recursion asks for: x >> 1, or x - (x >> 1) with need_hi, for every width x > more_than that halving reaches from w."
+    source := "Lib/_pylong.py:22-56 (comment above the function)", status := .proven
+    prop := ``ComputePowersExact, thm := some ``computePowersExact_proven
+    notes := "show is not modelled here; longobj-pylong-powers-any has it, and any kind of base." },
   { id := "longobj-pylong-from-string", pyFile := "Lib/_pylong.py"
     pyFns := ["_str_to_int_inner"]
     statement := "The path of int(str) through _pylong gives the same value as the grammar, up to the two-million bound."

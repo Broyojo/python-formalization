@@ -1,6 +1,8 @@
 """Case generator for the int/str conversions of Objects/longobject.c and Lib/_pylong.py."""
 
+import contextlib
 import ctypes
+import io
 import _pylong
 import sys
 
@@ -252,7 +254,106 @@ def bz_args(rng):
     return max(a, 0), b, n
 
 
+def pylong_bodies(rng):
+    """`compute_powers` with `show` and other bases, `int_to_decimal_string` at low limits, `int_divmod`."""
+    k = rng.random()
+    if k < 0.35:
+        kind = rng.choice(["int", "dec", "exp", "exp"])
+        more = rng.choice([0, 1, 2, 3, 5, 10, 30])
+        w = rng.choice([0, 1, 2, 3, more, more + 1, 2 * more + 1, rng.randrange(0, 60), rng.randrange(0, 400)])
+        c = {"mod": MOD, "fn": "cps", "kind": kind, "w": w, "more": more, "hi": rng.random() < 0.6,
+             "show": rng.random() < 0.7}
+        if kind == "int":
+            c["b"] = rng.choice([0, 1, 2, 5, 10])
+        elif kind == "dec":
+            c["neg"], c["b"], c["e"] = rng.choice([(False, 2, 0), (False, 256, 0), (False, 390625, -8), (True, 3, 1)])
+        else:
+            c["t"] = rng.choice([0, 1, 2, 5, 20, w // 2, w, 10 ** 6])
+        return c
+    if k < 0.6:
+        lim = rng.choice([0, 640, 641, 700, 999, 1000, 1001, 4300])
+        r = rng.random()
+        if r < 0.4:
+            d = rng.choice([1, 300, 639, 640, 641, 700, 998, 999, 1000, 1001, 1002, 1280, 1300, 1999, 2000, 2001, 2100])
+            v = 10 ** d + rng.choice([-1, 0, 1, 7])
+        elif r < 0.75:
+            v = rng.getrandbits(rng.randrange(1, 9000))
+        elif r < 0.985:
+            # Lower pieces with few digits, so that only some pieces pass a low limit.
+            v = rng.getrandbits(rng.randrange(1, 4000)) * 10 ** rng.randrange(0, 2000) + rng.getrandbits(rng.randrange(1, 3000))
+        else:
+            v = (1 << rng.choice([449999, 450000, 450001])) + rng.randrange(-1, 2)
+        return {"mod": MOD, "fn": "itdsb", "cdec": CDEC, "lim": lim, "v": hx(v * rng.choice([1, -1]))}
+    if k < 0.7:
+        w = rng.choice([rng.randrange(0, 5000), rng.getrandbits(rng.randrange(1, 62)), 2 ** 53 + rng.randrange(-3, 4),
+                        rng.randrange(1, 2 ** 40) * 93 // 28])
+        return {"mod": MOD, "fn": "guess", "w": hx(w)}
+    if k < 0.8:
+        a = rng.choice([0, 0, 1, (1 << rng.randrange(1, 300)) - rng.randrange(0, 2), rng.getrandbits(rng.randrange(1, 300))])
+        return {"mod": MOD, "fn": "i2d", "a": hx(a), "n": rng.randrange(1, 40)}
+    a = rng.choice([0, rng.getrandbits(8), rng.getrandbits(rng.choice([64, 3000, 20000]))]) * rng.choice([1, -1])
+    b = rng.choice([0, 1, rng.randrange(1, 20), rng.getrandbits(rng.choice([64, 3000, 9000]))]) * rng.choice([1, -1])
+    return {"mod": MOD, "fn": "idm", "a": hx(a), "b": hx(b)}
+
+
+class ExpObj:
+    """`base ** n` as its exponent; `*` and `**` raise from the exponent `t` on."""
+
+    def __init__(self, n, t):
+        self.n, self.t = n, t
+
+    def make(self, op, n):
+        if n >= self.t:
+            raise ValueError(f"{op} {n}")
+        return ExpObj(n, self.t)
+
+    def __mul__(self, o):
+        return self.make("mul", self.n + o.n)
+
+    def __pow__(self, k):
+        return self.make("pow", self.n * k)
+
+
+def run_shown(c):
+    kind = c["kind"]
+    enc = hx if kind == "int" else (lambda v: v.n)
+    base = c["b"] if kind == "int" else ExpObj(1, c.get("t"))
+    if kind == "dec":
+        base = _pylong.decimal.Decimal((int(c["neg"]), tuple(map(int, str(c["b"]))), c["e"]))
+
+        def enc(v):
+            t = v.as_tuple()
+            return [t.sign, hx(int("".join(map(str, t.digits)))), t.exponent]
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), _pylong.decimal.localcontext(_pylong._unbounded_dec_context):
+        r = py_result(lambda: [[k, enc(v)] for k, v in
+                               _pylong.compute_powers(c["w"], base, c["more"], need_hi=c["hi"], show=c["show"]).items()])
+    return {"ok": [out.getvalue(), r]}
+
+
+def digit_guess(w):
+    """`w` of _pylong.py:207, read off the call of `compute_powers`."""
+    real, cdec = _pylong.compute_powers, _pylong._decimal
+
+    def grab(w, *args, **kws):
+        raise KeyError(w)
+
+    class N(int):
+        def bit_length(self):
+            return w
+
+    _pylong.compute_powers, _pylong._decimal = grab, None
+    try:
+        _pylong.int_to_decimal_string(N(5))
+    except KeyError as e:
+        return e.args[0]
+    finally:
+        _pylong.compute_powers, _pylong._decimal = real, cdec
+
+
 def gen_case(rng):
+    if rng.random() < 0.12:
+        return pylong_bodies(rng)
     if rng.random() < 0.035:
         return pylong_extra(rng)
     k = rng.random()
@@ -443,6 +544,14 @@ def run_python(c):
         return {"ok": [[k, hx(d[k])] for k in sorted(d)]}
     if fn == "consumer":
         return {"ok": consumer(c["w"], c["more"], c["hi"])}
+    if fn == "cps":
+        return run_shown(c)
+    if fn == "itdsb":
+        return py_result(lambda: _pylong.int_to_decimal_string(v))
+    if fn == "guess":
+        return {"ok": hx(digit_guess(int(c["w"], 16)))}
+    if fn == "idm":
+        return py_result(lambda: [hx(x) for x in _pylong.int_divmod(int(c["a"], 16), int(c["b"], 16))])
     if fn == "itd":
         sys.set_int_max_str_digits(0)
         def itd():
