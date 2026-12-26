@@ -246,9 +246,32 @@ theorem wrongGetCall :
 /-- A table for `cached_property`: the first outcome of a call is `_NOT_FOUND`. -/
 def tc (tape : List Nat) : TS := t0 tape [("call", ["glob:_NOT_FOUND", "o3", "!V"]), ("attrname", ["str:nm", "None", "str:n2"])]
 
+/-- The same where the attribute name can raise or be any object. -/
+def td (tape : List Nat) : TS := t0 tape [("attrname", ["str:nm", "None", "str:n2", "!V", "o3"])]
+
+/-- `cached_property.__get__` with other ways to make the two texts: `names` for the reads and the `repr`s. -/
+def cachedGetV (names : {σ : Type} → EWorld σ → Ref → Ref → EM σ (String × String)) (W : EWorld σ) (self inst : Ref) :
+    EM σ Ref := do
+  if inst = W.none then pure self else
+  if (← W.getattr self "attrname") = W.none then raise (.typeError noNameMsg) else
+  let cache ← tryE (W.getattr inst "__dict__") W.isAttr (do
+    let (t, u) ← names W self inst
+    raise (.typeError s!"No '__dict__' attribute on {t} instance to cache {u} property."))
+  let get ← W.getattr cache "get"
+  let val ← W.call get [← W.getattr self "attrname", W.glob "_NOT_FOUND"] []
+  if val = W.glob "_NOT_FOUND" then
+    let val ← W.call (← W.getattr self "func") [inst] []
+    tryE (do W.setitem cache (← W.getattr self "attrname") val) W.isType (do
+      let (t, u) ← names W self inst
+      raise (.typeError
+        s!"The '__dict__' attribute on {t} instance does not support item assignment for caching {u} property."))
+    pure val
+  else pure val
+
 theorem wrongCachedGet :
-    -- `func` run before `attrname` is looked at; the value stored in a `__dict__` read again; the value not stored; an
-    -- exception of the store that is no `TypeError` swallowed
+    -- `func` run before `attrname` is looked at; a `__dict__` read again after the call; the value not stored; an exception
+    -- made while a text is built shown as `?`, or as another `TypeError`; the name read before the type; the
+    -- `attrname` of the first read in the text
     ¬CachedGetIs (fun {_} W self inst => do
       let _ ← W.call (← W.getattr self "func") [inst] []
       cachedGetE W self inst) ∧
@@ -261,34 +284,32 @@ theorem wrongCachedGet :
       let cache ← W.getattr inst "__dict__"
       let get ← W.getattr cache "get"
       let val ← W.call get [← W.getattr self "attrname", W.glob "_NOT_FOUND"] []
-      if val = W.glob "_NOT_FOUND" then W.call (← W.getattr self "func") [inst] [] else pure val) := by
-  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
-  · exact absurd (((h TS tape (O "o2") (O "o3") (tc [1, 1, 1])).2 (by decide +kernel)).2.1
-      (tc [1, 1, 1] |> fun s => { s with tape := [1, 1], log := ["get o2 attrname"] }) (by decide +kernel)) (by decide +kernel)
-  · have h1 := ((((h TS tape (O "o2") (O "o3") (tc [0, 0, 0, 0, 1])).2 (by decide +kernel)).2.2 (O "str:nm")
-      ⟨(tc []).vals, [0, 0, 0, 1], ["get o2 attrname"]⟩ (by decide +kernel) (by decide +kernel)).2 (O "o2")
-      ⟨(tc []).vals, [0, 0, 1], ["get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)).2 (O "o2")
-      ⟨(tc []).vals, [0, 1], ["get o2 get", "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)
-    have h2 := (h1.2 (O "str:nm") ⟨(tc []).vals, [1], ["get o2 attrname", "get o2 get", "get o3 __dict__", "get o2 attrname"]⟩
-      (by decide +kernel)).2.1 (O "o3") ⟨(tc []).vals, [], ["call o2(str:nm,glob:_NOT_FOUND;)", "get o2 attrname", "get o2 get",
-        "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel) (by decide +kernel)
-    exact absurd h2 (by decide +kernel)
-  · have h1 := ((((h TS tape (O "o2") (O "o3") (tc [0, 0, 0, 0, 0, 0, 1, 0, 1])).2 (by decide +kernel)).2.2 (O "str:nm")
-      ⟨(tc []).vals, [0, 0, 0, 0, 0, 1, 0, 1], ["get o2 attrname"]⟩ (by decide +kernel) (by decide +kernel)).2 (O "o2")
-      ⟨(tc []).vals, [0, 0, 0, 0, 1, 0, 1], ["get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)).2 (O "o2")
-      ⟨(tc []).vals, [0, 0, 0, 1, 0, 1], ["get o2 get", "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)
-    have h2 := (((h1.2 (O "str:nm") ⟨(tc []).vals, [0, 0, 1, 0, 1],
-      ["get o2 attrname", "get o2 get", "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)).2.2
-      ⟨(tc []).vals, [0, 1, 0, 1], ["call o2(str:nm,glob:_NOT_FOUND;)", "get o2 attrname", "get o2 get",
-        "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)).2 (O "o2")
-      ⟨(tc []).vals, [1, 0, 1], ["get o2 func", "call o2(str:nm,glob:_NOT_FOUND;)", "get o2 attrname", "get o2 get",
-        "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)).2 (O "o3")
-      ⟨(tc []).vals, [0, 1], ["call o2(o3;)", "get o2 func", "call o2(str:nm,glob:_NOT_FOUND;)", "get o2 attrname",
-        "get o2 get", "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)
-    have h3 := (h2.2 (.valueError "v") ⟨(tc []).vals, [], ["setitem o2 str:nm o3", "get o2 attrname", "call o2(o3;)",
-      "get o2 func", "call o2(str:nm,glob:_NOT_FOUND;)", "get o2 attrname", "get o2 get", "get o3 __dict__",
-      "get o2 attrname"]⟩ (by decide +kernel)).1 (by decide +kernel)
-    exact absurd h3 (by decide +kernel)
+      if val = W.glob "_NOT_FOUND" then W.call (← W.getattr self "func") [inst] [] else pure val) ∧
+    ¬CachedGetIs (fun {_} W self inst =>
+      cachedGetV (fun {_} W self inst => tryE (cpNames W self inst) (fun _ => true) (pure ("?", "?"))) W self inst) ∧
+    ¬CachedGetIs (fun {_} W self inst =>
+      cachedGetV (fun {_} W self inst => tryE (cpNames W self inst) (fun _ => true) (raise (.typeError "x"))) W self inst) ∧
+    ¬CachedGetIs (fun {_} W self inst =>
+      cachedGetV (fun {_} W self inst => do
+        let u ← W.repr (← W.getattr self "attrname")
+        let t ← W.repr (← W.getattr (← W.type inst) "__name__")
+        pure (t, u)) W self inst) ∧
+    ¬CachedGetIs (fun {_} W self inst =>
+      cachedGetV (fun {_} W self inst => do
+        let t ← W.repr (← W.getattr (← W.type inst) "__name__")
+        let a ← W.getattr self "attrname"
+        pure (t, "'" ++ lab a ++ "'")) W self inst) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · exact absurd (cachedGet_unique h tape (O "o2") (O "o3") (tc [1, 1, 1])) (by decide +kernel)
+  · exact absurd (cachedGet_unique h tape (O "o2") (O "o3") (tc [0, 0, 0, 0, 1])) (by decide +kernel)
+  · exact absurd (cachedGet_unique h tape (O "o2") (O "o3") (tc [0, 0, 0, 0, 0, 0, 1, 0, 1])) (by decide +kernel)
+  -- the store is a `TypeError`, and then `attrname` raises a `ValueError` for the text
+  · exact absurd (cachedGet_unique h tape (O "o2") (O "o3") (td [0, 2, 3])) (by decide +kernel)
+  · exact absurd (cachedGet_unique h tape (O "o2") (O "o3") (td [0, 2, 3])) (by decide +kernel)
+  · let W : EWorld TS := { tape with
+      getattr := fun o a => if a = "__name__" then raise (.valueError "n") else tape.getattr o a }
+    exact absurd (cachedGet_unique h W (O "o2") (O "o3") (td [0, 2, 3])) (by decide +kernel)
+  · exact absurd (cachedGet_unique h tape (O "o2") (O "o3") (td [0, 2, 0])) (by decide +kernel)
 
 def tp (tape : List Nat) : TS := t0 tape [("_phcount", ["int:0", "int:1"]), ("args", ["tuple:o2"]), ("keywords", ["dict:a=o2"]),
   ("call", ["tuple:int:0,None", "o3", "!V"])]

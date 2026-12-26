@@ -300,14 +300,19 @@ theorem initSubclassBody_proven : InitSubclassBody := by
 * `cache.get(self.attrname, _NOT_FOUND)` decides: another object than `_NOT_FOUND` is the result, and `func` does not run.
 * Otherwise `func(instance)` runs, whose exception comes out with nothing stored; then `cache[self.attrname] = val` stores
   into that same `cache`, also when `func` gave the instance another `__dict__`, under the name read then, and `val` is the
-  result. A `TypeError` of that store is a `TypeError` of its own text; another exception comes out. -/
+  result. A `TypeError` of that store is a `TypeError` of its own text; another exception comes out.
+* Both of these texts are made by reading `type(instance).__name__`, its `repr`, `self.attrname` once more and its `repr`, in
+  this order; the first exception of the four, whatever its class, is the outcome in place of the `TypeError`. -/
 def CachedGetIs (get : {σ : Type} → EWorld σ → Ref → Ref → EM σ Ref) : Prop :=
   ∀ (σ : Type) (W : EWorld σ) (self inst : Ref) (s : σ),
     let r := get W self inst s
-    -- the `TypeError` made after `s`, `text` around the type name and the attribute name
-    let fails (text : String → String → String) (s : σ) : Prop := ∀ n s1 t s2 a s3 u s4,
-      W.getattr (W.typeOf inst s) "__name__" s = (.ok n, s1) → W.repr n s1 = (.ok t, s2) →
-      W.getattr self "attrname" s2 = (.ok a, s3) → W.repr a s3 = (.ok u, s4) → r = (.error (.typeError (text t u)), s4)
+    -- the `TypeError` made after `s`, `text` around the type name and the attribute name; an exception of one of the two
+    -- reads or of the two `repr`s on the way comes out instead
+    let fails (text : String → String → String) (s : σ) : Prop :=
+      Then (W.getattr (W.typeOf inst s) "__name__" s) r fun n s =>
+      Then (W.repr n s) r fun t s =>
+      Then (W.getattr self "attrname" s) r fun a s =>
+      Then (W.repr a s) r fun u s => r = (.error (.typeError (text t u)), s)
     (inst = W.none → r = (.ok self, s)) ∧
     (inst ≠ W.none →
       Stops (W.getattr self "attrname" s) r ∧
@@ -340,27 +345,41 @@ def CachedGetIs (get : {σ : Type} → EWorld σ → Ref → Ref → EM σ Ref) 
 
 def CachedGetBody : Prop := CachedGetIs (fun {_} W self inst => cachedGetE W self inst)
 
-theorem cpNames_ok (W : EWorld σ) (self inst : Ref) (s s1 s2 s3 s4 : σ) (n a : Ref) (t u : String)
-    (h1 : W.getattr (W.typeOf inst s) "__name__" s = (.ok n, s1)) (h2 : W.repr n s1 = (.ok t, s2))
-    (h3 : W.getattr self "attrname" s2 = (.ok a, s3)) (h4 : W.repr a s3 = (.ok u, s4)) :
-    cpNames W self inst s = (.ok (t, u), s4) := by
-  simp only [cpNames, bind_run, EWorld.type, h1, h2, h3, h4, pure_run]
+/-- The two messages: the four operations of `cpNames`, then the `TypeError`. -/
+theorem cpFails (W : EWorld σ) (self inst : Ref) (text : String → String → String) (s : σ) (r : Py Ref × σ)
+    (hr : r = (do let p ← cpNames W self inst; raise (.typeError (text p.1 p.2)) : EM σ Ref) s) :
+    Then (W.getattr (W.typeOf inst s) "__name__" s) r fun n s =>
+    Then (W.repr n s) r fun t s =>
+    Then (W.getattr self "attrname" s) r fun a s =>
+    Then (W.repr a s) r fun u s => r = (.error (.typeError (text t u)), s) := by
+  subst hr
+  simp only [cpNames, bind_run, EWorld.type]
+  refine ⟨fun e s1 h => by rw [h], fun n s1 h => ?_⟩
+  rw [h]; simp only []
+  refine ⟨fun e s1 h => by rw [h], fun n s1 h => ?_⟩
+  rw [h]; simp only []
+  refine ⟨fun e s1 h => by rw [h], fun n s1 h => ?_⟩
+  rw [h]; simp only []
+  refine ⟨fun e s1 h => by rw [h], fun n s1 h => ?_⟩
+  rw [h]; rfl
 
 theorem cachedGetBody_proven : CachedGetBody := by
   intro σ W self inst s
   refine ⟨fun h => ?_, fun hi => ⟨fun e s1 h => ?_, fun s1 h => ?_, fun a s1 h ha => ⟨fun e s2 h2 => ⟨fun he => ?_,
-    fun he n s3 t s4 b s5 u s6 g1 g2 g3 g4 => ?_⟩, fun cache s2 h2 => ⟨fun e s3 h3 => ?_, fun g s3 h3 => ⟨fun e s4 h4 => ?_,
+    fun he => cpFails W self inst _ s2 _ ?_⟩, fun cache s2 h2 => ⟨fun e s3 h3 => ?_, fun g s3 h3 => ⟨fun e s4 h4 => ?_,
     fun b s4 h4 => ⟨fun e s5 h5 => ?_, fun v s5 h5 hv => ?_, fun s5 h5 => ⟨fun e s6 h6 => ?_, fun f s6 h6 =>
     ⟨fun e s7 h7 => ?_, fun val s7 h7 => ⟨fun s8 h8 => ?_, fun e s8 h8 => ⟨fun he => ?_,
-    fun he n t1 t t2 b' t3 u t4 g1 g2 g3 g4 => ?_⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+    fun he => cpFails W self inst _ s8 _ ?_⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
   · simp only [cachedGetE, if_pos h, pure_run]
   all_goals simp only [cachedGetE, if_neg hi, bind_run, tryE_run, ite_run]
   · rw [h]
   · rw [h]; simp only [if_true, raise_run]; rfl
   · rw [h]; simp only [if_neg ha]; rw [h2]; simp only [he, Bool.false_eq_true, if_false]
   · rw [h]; simp only [if_neg ha]; rw [h2]
-    simp only [he, if_true, cpNames_ok W self inst s2 s3 s4 s5 s6 n b t u g1 g2 g3 g4, raise_run]
-    exact congrArg (fun m => ((.error (.typeError m) : Py Ref), s6)) (by simp [toString, String.append_assoc])
+    simp only [he, if_true, bind_run]
+    rcases cpNames W self inst s2 with ⟨_ | ⟨t, u⟩, s3⟩
+    · rfl
+    · exact congrArg (fun m => ((.error (.typeError m) : Py Ref), s3)) (by simp [toString, String.append_assoc])
   · rw [h]; simp only [if_neg ha]; rw [h2]; simp only []; rw [h3]
   · rw [h]; simp only [if_neg ha]; rw [h2]; simp only []; rw [h3]; simp only []; rw [h4]
   · rw [h]; simp only [if_neg ha]; rw [h2]; simp only []; rw [h3]; simp only []; rw [h4]; simp only []; rw [h5]
@@ -377,8 +396,10 @@ theorem cachedGetBody_proven : CachedGetBody := by
     simp only [he, Bool.false_eq_true, if_false]
   · rw [h]; simp only [if_neg ha]; rw [h2]; simp only []; rw [h3]; simp only []; rw [h4]; simp only []; rw [h5]
     simp only [if_true]; rw [h6]; simp only []; rw [h7]; simp only [bind_run] at h8 ⊢; rw [h8]
-    simp only [he, if_true, cpNames_ok W self inst s8 t1 t2 t3 t4 n b' t u g1 g2 g3 g4, raise_run]
-    exact congrArg (fun m => ((.error (.typeError m) : Py Ref), t4)) (by simp [toString, String.append_assoc])
+    simp only [he, if_true]
+    rcases cpNames W self inst s8 with ⟨_ | ⟨t, u⟩, s9⟩
+    · rfl
+    · exact congrArg (fun m => ((.error (.typeError m) : Py Ref), s9)) (by simp [toString, String.append_assoc])
 
 end
 

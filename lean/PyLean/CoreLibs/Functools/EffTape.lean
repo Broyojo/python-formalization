@@ -292,6 +292,7 @@ def tape : EWorld TS where
     | .params m t => "new:params(" ++ lab m ++ "," ++ lab t ++ ")"
     | .reduceWrapper _ => "new:wrapper"
     | .sdFunction n _ => "new:" ++ n
+    | .registerWith _ => "new:lambda"
     | .key _ => "new:key"
     | .cls _ => "o3"), s)
   isAttr e := decide (e.className = "AttributeError")

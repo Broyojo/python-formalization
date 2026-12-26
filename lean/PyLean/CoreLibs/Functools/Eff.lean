@@ -90,6 +90,7 @@ end
 /-- The classes these bodies test with `isinstance`. -/
 inductive Kind where
   | int | bool | partialObj | partialmethodObj | staticMethod | methodObj | tuple | dict
+  | cls | unionType | forwardRef | genericAlias
   deriving DecidableEq, Repr
 
 /-- The objects these bodies make. -/
@@ -107,6 +108,8 @@ inductive Made where
   | reduceWrapper (pyReduce : Ref)
   /-- The function `name` that `singledispatch(func)` makes, all of one call sharing its variables. -/
   | sdFunction (name : String) (func : Ref)
+  /-- `lambda f: register(cls, f)`, Lib/functools.py:952. -/
+  | registerWith (cls : Ref)
   /-- An instance of the class `K` of `cmp_to_key(mycmp)`, without `obj`. -/
   | key (mycmp : Ref)
   /-- A class of this name, as `type.__new__` makes it, before `__init_subclass__`. -/

@@ -335,6 +335,54 @@ theorem getCall_unique {f : {σ : Type} → EWorld σ → Ref → List Ref → L
     refine then_det h h' ?_; intro b2 s11 _ h h'
     exact h.trans h'.symm
 
+theorem cachedGet_unique {f : {σ : Type} → EWorld σ → Ref → Ref → EM σ Ref} (hf : CachedGetIs f) (W : EWorld σ)
+    (self inst : Ref) (s : σ) : f W self inst s = cachedGetE W self inst s := by
+  obtain ⟨f1, f2⟩ := hf σ W self inst s
+  obtain ⟨m1, m2⟩ := cachedGetBody_proven σ W self inst s
+  have texts : ∀ {R R' : Py Ref × σ} {text : String → String → String} {s : σ},
+      (Then (W.getattr (W.typeOf inst s) "__name__" s) R fun n s => Then (W.repr n s) R fun t s =>
+        Then (W.getattr self "attrname" s) R fun a s => Then (W.repr a s) R fun u s => R = (.error (.typeError (text t u)), s)) →
+      (Then (W.getattr (W.typeOf inst s) "__name__" s) R' fun n s => Then (W.repr n s) R' fun t s =>
+        Then (W.getattr self "attrname" s) R' fun a s => Then (W.repr a s) R' fun u s => R' = (.error (.typeError (text t u)), s)) →
+      R = R' := by
+    intro R R' text s h h'
+    refine then_det h h' ?_; intro _ _ _ h h'
+    refine then_det h h' ?_; intro _ _ _ h h'
+    refine then_det h h' ?_; intro _ _ _ h h'
+    refine then_det h h' ?_; intro _ _ _ h h'
+    exact h.trans h'.symm
+  by_cases hi : inst = W.none
+  · exact (f1 hi).trans (m1 hi).symm
+  obtain ⟨f0, f1, f2⟩ := f2 hi
+  obtain ⟨m0, m1, m2⟩ := m2 hi
+  rcases h1 : W.getattr self "attrname" s with ⟨e | a, s1⟩
+  · exact (f0 e s1 h1).trans (m0 e s1 h1).symm
+  by_cases ha : a = W.none
+  · subst ha
+    exact (f1 s1 h1).trans (m1 s1 h1).symm
+  obtain ⟨f3, f4⟩ := f2 a s1 h1 ha
+  obtain ⟨m3, m4⟩ := m2 a s1 h1 ha
+  rcases h2 : W.getattr inst "__dict__" s1 with ⟨e | cache, s2⟩
+  · by_cases he : W.isAttr e
+    · exact texts ((f3 e s2 h2).2 he) ((m3 e s2 h2).2 he)
+    · exact ((f3 e s2 h2).1 (by simpa using he)).trans ((m3 e s2 h2).1 (by simpa using he)).symm
+  refine then_det (f4 cache s2 h2) (m4 cache s2 h2) ?_; intro g s3 _ h h'
+  refine then_det h h' ?_; intro b s4 _ h h'
+  obtain ⟨f5, f6, f7⟩ := h
+  obtain ⟨m5, m6, m7⟩ := h'
+  rcases h5 : W.call g [b, W.glob "_NOT_FOUND"] [] s4 with ⟨e | v, s5⟩
+  · exact (f5 e s5 h5).trans (m5 e s5 h5).symm
+  by_cases hv : v = W.glob "_NOT_FOUND"
+  · subst hv
+    refine then_det (f7 s5 h5) (m7 s5 h5) ?_; intro fn s6 _ h h'
+    refine then_det h h' ?_; intro val s7 _ h h'
+    rcases h8 : (do let c ← W.getattr self "attrname"; W.setitem cache c val : EM σ Unit) s7 with ⟨e | u, s8⟩
+    · by_cases he : W.isType e
+      · exact texts ((h.2 e s8 h8).2 he) ((h'.2 e s8 h8).2 he)
+      · exact ((h.2 e s8 h8).1 (by simpa using he)).trans ((h'.2 e s8 h8).1 (by simpa using he)).symm
+    · exact (h.1 s8 h8).trans (h'.1 s8 h8).symm
+  · exact (f6 v s5 h5 hv).trans (m6 v s5 h5 hv).symm
+
 /-! Steps on the pair `h`, `h'` of the same statement for the two functions. -/
 
 set_option hygiene false in
