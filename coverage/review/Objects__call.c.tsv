@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Objects/call.c	1105	PyVectorcall_NARGS	FAITHFUL	yes	yes	yes	n & ~PY_VECTORCALL_ARGUMENTS_OFFSET (abstract.h:32-36), bit 63 of a size_t, is n mod 2^63; VectorcallNargs gives the value for n below 2^63 and for n + 2^63, together every size_t, so the function is determined: returning n, n - 2^63 always, or clearing another bit fail.

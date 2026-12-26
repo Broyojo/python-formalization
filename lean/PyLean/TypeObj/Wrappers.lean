@@ -91,7 +91,7 @@ def pyVectorcallMethod (rt : Rt) (o : Val) (n : Name) (args : List Val) (kw : Kw
   let (m, unbound) ← pyGetMethod rt o n
   if unbound then rt.call m (o :: args) kw else rt.call m args kw
 
-/-- `PyVectorcall_NARGS`, `Objects/call.c:1105`: the offset flag is bit 63. -/
+/-- `PyVectorcall_NARGS`, `Objects/call.c:1105-1108` over `Include/cpython/abstract.h:32-36`: the offset flag is bit 63. -/
 def vectorcallNargs (nargsf : Nat) : Nat := nargsf % 2 ^ 63
 
 end PyLean.TypeObj
