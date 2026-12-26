@@ -1,4 +1,5 @@
 import PyLean.Registry
+import PyLean.CoreLibs.Misc.Sched.EffEntries
 import PyLean.CoreLibs.Misc.Diff
 import PyLean.CoreLibs.Misc.Graphlib.Props
 import PyLean.CoreLibs.Misc.Graphlib.Total
@@ -862,7 +863,7 @@ def weakrefEntries : List Entry := [
 ]
 
 def entries : List Entry :=
-  graphlibEntries ++ graphlibEffEntries ++ schedEntries ++ queueEntries ++ numbersEntries ++ numbersEffEntries ++ keywordEntries ++
+  graphlibEntries ++ graphlibEffEntries ++ schedEntries ++ Sched.schedEffEntries ++ queueEntries ++ numbersEntries ++ numbersEffEntries ++ keywordEntries ++
     typesEntries ++ contextlibEntries ++ weakrefEntries
 
 end PyLean.CoreLibs.Misc

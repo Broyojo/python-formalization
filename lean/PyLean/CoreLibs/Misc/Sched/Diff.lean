@@ -1,3 +1,4 @@
+import PyLean.CoreLibs.Misc.Sched.EffTape
 import PyLean.CoreLibs.Misc.Common
 import PyLean.CoreLibs.Misc.Sched.Model
 
@@ -185,6 +186,7 @@ def step (s : S) (op : Json) : Except String (S × Json) := do
   | o => throw s!"unknown op {o}"
 
 def runCase (j : Json) : Except String Json := do
+  if let .ok "eff" := getStr j "k" then return ← Eff.Tape.runEff j
   let tick ← getInt j "tick"
   let w : Wd := { clock := 0, tick, log := [], raiseDelay := none, handles := [] }
   let mut s : S := init w

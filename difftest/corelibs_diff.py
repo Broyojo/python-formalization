@@ -13098,8 +13098,12 @@ def misc_run_graphlib(case):
 
 import sched as misc_sched  # noqa: E402
 
+import corelibs_sched_eff as misc_schedeff  # noqa: E402
+
 
 def misc_gen_sched(rng):
+    if rng.random() < 0.7:
+        return misc_schedeff.gen(rng)
     def tv(strs=0.05):
         return "x" if rng.random() < strs else rng.choice([0, 0, 1, 1, 2, 3, 5, -1, 2**63, -2**64])
     def act(depth=0):
@@ -13135,6 +13139,8 @@ def misc_gen_sched(rng):
 
 
 def misc_run_sched(case):
+    if case.get("k") == "eff":
+        return misc_schedeff.run(case)
     tick = case["tick"]
     w = {"clock": 0, "raise": None}
     log = []
