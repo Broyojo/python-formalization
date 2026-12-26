@@ -62,8 +62,8 @@ def bytesContains (s : Seq) (arg : Obj) : Py Bool :=
 def tailItem (item : Obj) : Py Seq := getBuffer item
 
 /-- `_Py_bytes_tailmatch`, bytes_methods.c:675-706: a tuple tries each item in turn
-(items after a match are not looked at); a failed non-tuple argument gets the
-method's own message. -/
+(items after a match are not looked at); for one object a `TypeError` gets the
+method's own message and any other exception passes. -/
 def bytesTailmatchObj (s : Seq) (fname : String) (subobj : Obj) (start «end» : Int)
     (direction : Bool) : Py Bool :=
   let rec loop : List Obj → Py Bool
@@ -77,8 +77,10 @@ def bytesTailmatchObj (s : Seq) (fname : String) (subobj : Obj) (start «end» :
   | .tuple items => loop items
   | _ =>
     match tailItem subobj with
-    | .error _ =>
-      .error (.typeError s!"{fname} first arg must be bytes or a tuple of bytes, not {subobj.typeName}")
+    | .error e =>
+      if isTypeError e then
+        .error (.typeError s!"{fname} first arg must be bytes or a tuple of bytes, not {subobj.typeName}")
+      else .error e
     | .ok p => .ok (bytesTailmatch s p start «end» direction)
 
 /-! ## `_PyBytes_Find`, bytesobject.c:1393-1426 -/
