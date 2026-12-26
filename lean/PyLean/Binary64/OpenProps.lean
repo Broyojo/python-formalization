@@ -2,8 +2,8 @@ import PyLean.Binary64.Dtoa
 import PyLean.Binary64.Lemmas
 
 /-!
-Statements stated and difftested but not yet settled. Each has a registry entry with
-status `open`, and a note there says what is missing.
+Statements that were stated and difftested before they were proven. The registry (`Binary64.lean`)
+gives the status of each, and for an `open` one what is missing.
 -/
 
 namespace PyLean.Binary64

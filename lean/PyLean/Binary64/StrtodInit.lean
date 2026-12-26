@@ -35,7 +35,7 @@ theorem near_apx {x : F64} {q T : Rat} (h : Apx 40 x q) (h1 : q ≤ T) (h2 : T �
   rw [abs_eq_ite]
   split <;> grind
 
-/-- dtoa.c:1669-1674 for the four exact table entries. -/
+/-- dtoa.c:1669-1671 for the four exact table entries. -/
 theorem down4_ok {p : Rat} {rv : F64} (E : Nat) (h : Apx 2 rv p) (hp1 : (10 : Rat) ^ (-15 : Int) ≤ p)
     (hp2 : p ≤ (10 : Rat) ^ (16 : Int)) : ∀ m, m ≤ 4 →
     Apx (2 + 2 * m) ((List.range m).foldl

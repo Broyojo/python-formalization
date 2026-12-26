@@ -203,7 +203,7 @@ theorem decVal_ge {l : List Nat} (h : lz l < l.length) (hd : ∀ c ∈ l, isDigi
 
 /-! ## The significand -/
 
-/-- dtoa.c:1417-1457: the end, `s0`, `lz`, `ndigits` and `fraclen`. -/
+/-- dtoa.c:1417-1449: the end, `s0`, `lz`, `ndigits` and `fraclen`. -/
 def mantPart (s : List Nat) (p0 : Nat) : Nat × Nat × Bool × Nat × Nat :=
   let isZ : Nat → Bool := (· == 48)
   let p1 := scanFrom s isZ p0
@@ -222,7 +222,7 @@ def mantPart (s : List Nat) (p0 : Nat) : Nat × Nat × Bool × Nat × Nat :=
     (q2, s0b, lz1, ndigits0 + (q2 - q1), fl0 + (q2 - q1))
   else (p2, s0a, lz0, ndigits0, 0)
 
-/-- dtoa.c:1474-1512: the exponent, clipped, and `*se`. -/
+/-- dtoa.c:1470-1513: the exponent, clipped, and `*se`. -/
 def expPart (s : List Nat) (p3 : Nat) : Int × Nat :=
   let isZ : Nat → Bool := (· == 48)
   let c := at_ s p3
@@ -239,7 +239,7 @@ def expPart (s : List Nat) (p3 : Nat) : Int × Nat :=
     (e2, if q2 == q1 && !lz' then p3 else q2)
   else (0, p3)
 
-/-- dtoa.c:1407-1416. -/
+/-- dtoa.c:1407-1415. -/
 def signPart (s : List Nat) (s00 : Nat) : Bool × Nat :=
   if at_ s s00 == 45 then (true, s00 + 1) else if at_ s s00 == 43 then (false, s00 + 1) else (false, s00)
 
@@ -373,7 +373,7 @@ theorem mantPart_ok {s : List Nat} {p0 : Nat} {I F : List Nat} {dot : Bool}
 
 /-! ## The exponent -/
 
-/-- The exponent `_Py_dg_strtod` keeps, dtoa.c:1500-1505. -/
+/-- The exponent `_Py_dg_strtod` keeps, dtoa.c:1503-1506. -/
 def clipExp (x : List Nat) : Nat := if 9 < x.length - lz x ∨ MAX_ABS_EXP < decVal x then MAX_ABS_EXP else decVal x
 
 theorem expDigits_ok {s : List Nat} {f : Nat → Nat} {i n : Nat} (hn : n ≤ 9)
@@ -513,7 +513,7 @@ theorem expPart_none {s : List Nat} {p3 : Nat}
 
 /-! ## The whole parser on a numeral -/
 
-/-- The exponent after the clipping of dtoa.c:1500-1507. -/
+/-- The exponent after the clipping of dtoa.c:1503-1508. -/
 def clipVal (n : Numeral) : Int :=
   match n.exp with
   | none => 0
@@ -892,9 +892,9 @@ the longest one that starts there; and `ERANGE` is set only for a value past `2 
 zeros, a missing integer or fraction part, `e` or `E`, and signs are all covered (`Numeral.Valid`,
 `Numeral.Stops`).
 
-Two bounds, both the code's own. `MAX_DIGITS` (dtoa.c:200-208) limits the digits: past it the
+Two bounds, both the code's own. `MAX_DIGITS` (dtoa.c:200-207) limits the digits: past it the
 function rejects (`StrtodRejects`). The second one is the bound that comment gives for the exponent
-clipping at dtoa.c:1500-1505 to be harmless, 400 digits below `MAX_DIGITS`, or else an exponent
+clipping at dtoa.c:1503-1506 to be harmless, 400 digits below `MAX_DIGITS`, or else an exponent
 below `10 ** 9`, which is never clipped. Between the two the result can be wrong:
 `StrtodClipHarmless`. -/
 def StrtodNumeral : Prop :=
@@ -911,7 +911,7 @@ theorem strtodNumeral_proven : StrtodNumeral := by
   obtain ⟨c1, c2⟩ := clip_ok hv h
   rwa [c1, c2] at this
 
-/-- The same with `MAX_DIGITS` as the only bound: what dtoa.c:200-208 promises, that the exponent
+/-- The same with `MAX_DIGITS` as the only bound: what the comment at dtoa.c:200-204 promises, that the exponent
 clipping "can't affect the value of the output". -/
 def StrtodClipHarmless : Prop :=
   ∀ (n : Numeral) (pre rest : List Nat), n.Valid → n.Stops rest → n.digits.length ≤ MAX_DIGITS →
@@ -983,9 +983,9 @@ theorem strtodClipHarmless_refuted : ¬ StrtodClipHarmless := by
   exact absurd h3 (by decide +kernel)
 
 /-- When nothing is converted, `_Py_dg_strtod` returns `0.0` and leaves `*se` at the start: with an
-optional sign, if neither a digit nor a point and a digit comes next (dtoa.c:1459-1465), and for a
+optional sign, if neither a digit nor a point and a digit comes next (dtoa.c:1454-1458), and for a
 numeral with more than `MAX_DIGITS` digits after its leading zeros or after its point
-(dtoa.c:1467-1473). `errno` is untouched. -/
+(dtoa.c:1462-1466). `errno` is untouched. -/
 def StrtodRejects : Prop :=
   (∀ (s : List Nat) (i : Nat), isDigit (at_ s (signPart s i).2) = false →
     (at_ s (signPart s i).2 = 46 → isDigit (at_ s ((signPart s i).2 + 1)) = false) →

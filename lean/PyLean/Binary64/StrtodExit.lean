@@ -237,7 +237,7 @@ theorem sub_sulp {S : Nat} {rv x : F64} (h : Sc S rv x) (hb : XB S x) (hz : x.is
     Sc S (F64.sub rv (sulp rv S)) (ofRat (x.toRat - pw x.lsbExp)) :=
   sub_sc h (sulp_hasVal h) (fits_dn h hb hz hn)
 
-/-- `word0(&rv) = (L - Exp_msk1) | Bndry_mask1; word1(&rv) = 0xffffffff`, dtoa.c:1957-1960: the
+/-- `word0(&rv) = (L - Exp_msk1) | Bndry_mask1; word1(&rv) = 0xffffffff`, dtoa.c:1958-1960: the
 double before a power of two. -/
 theorem drop_sc {S : Nat} {rv x : F64} (h : Sc S rv x) (hb : XB S x) (hn : x.frac = 0 ∧ 2 ≤ x.bexp) :
     Sc S (mkWords ((((word0 rv &&& Exp_mask) + 2 ^ 32 - Exp_msk1) % 2 ^ 32) ||| Bndry_mask) 0xffffffff)
@@ -269,7 +269,7 @@ theorem drop_sc {S : Nat} {rv x : F64} (h : Sc S rv x) (hb : XB S x) (hn : x.fra
     · rfl
     · rw [mant_eq_zero_of_zero hc] at g5; omega)
 
-/-- The boundary case of dtoa.c:1921-1938: `rv` is all ones above its last place, so the next
+/-- The boundary case of dtoa.c:1926-1940: `rv` is all ones above its last place, so the next
 double is a power of two. -/
 theorem carry_sc {S : Nat} {rv x : F64} (h : Sc S rv x) (hb : XB S x)
     (h1 : (word0 rv &&& Bndry_mask) = Bndry_mask) (h2 : word1 rv = word1Top rv S) :

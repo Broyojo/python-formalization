@@ -75,7 +75,7 @@ theorem digN_ge {dig : Nat → Nat} {n : Nat} (h0 : dig 0 ≠ 0) : 10 ^ n ≤ di
   omega
 
 /-- The double the first digits are gathered into is their exact value, rounded once if there are
-16 (dtoa.c:1586-1588). -/
+16 (dtoa.c:1587-1591). -/
 theorem gather_ok {dig : Nat → Nat} {k : Nat} (hk : k ≤ 16) (hdig : ∀ i, i < k → dig i < 10)
     (h1 : 1 ≤ k) (h0 : dig 0 ≠ 0) :
     (if 9 < k then F64.add (F64.mul (tens (k - 9)) (F64.ofInt (digN dig (min k 9) 0 : Nat)))
@@ -302,7 +302,7 @@ theorem ofRat_tiny {v : Rat} (h0 : 0 ≤ v) (h : v < pw (-1075)) : ofRat v = zer
   refine round_hi f (by decide) (by rw [e]; exact h0) (Or.inl ?_)
   rw [e, hh, Rat.zero_add]; exact h
 
-/-- dtoa.c:1744-2076: the loop, `bigcomp` and the unscaling. -/
+/-- dtoa.c:1744-2075: the loop, `bigcomp` and the unscaling. -/
 theorem finish_ok {ndT nd S nd0 : Nat} {e eT : Int} {bd0 : Bigint} {rv x : F64} {T v : Rat} {dig : Nat → Nat}
     (hbd : Normal bd0) (he1 : -1000 ≤ eT) (he2 : eT ≤ 1000) (hT : T = (bd0.val : Rat) * (10 : Rat) ^ eT)
     (hsc : Sc S rv x) (hst : St S 2048 x T) (htb : TB S T) (hTu : T < pw 1026) (hTs : S = 106 → T < pw (-700))

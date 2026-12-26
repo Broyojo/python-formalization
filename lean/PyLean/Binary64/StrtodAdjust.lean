@@ -1,7 +1,7 @@
 import PyLean.Binary64.StrtodExit
 
 /-!
-The adjustment of dtoa.c:1978-2055: `rv` moves by `aadj` ulps, where `aadj` is `|tdv - srv|` in
+The adjustment of dtoa.c:1978-2063: `rv` moves by `aadj` ulps, where `aadj` is `|tdv - srv|` in
 ulps up to `2 ** -31`, and the sum is rounded like the unscaled one.
 -/
 
@@ -11,7 +11,7 @@ open F64
 namespace DStr
 open Dt
 
-/-- dtoa.c:2040-2055, "Can we stop now?". -/
+/-- dtoa.c:2043-2057, "Can we stop now?". -/
 def finishUp (scale nd bcnd : Nat) (dsign : Bool) (rv' : F64) (y : Nat) (aadj : F64) : Step :=
   let z := word0 rv' &&& Exp_mask
   if bcnd == nd && scale == 0 && y == z then
@@ -25,7 +25,7 @@ def finishUp (scale nd bcnd : Nat) (dsign : Bool) (rv' : F64) (y : Nat) (aadj : 
     else .cont rv' bcnd
   else .cont rv' bcnd
 
-/-- dtoa.c:2006-2055: apply the adjustment. -/
+/-- dtoa.c:2007-2063: apply the adjustment. -/
 def adjustCore (rv : F64) (scale nd bcnd : Nat) (dsign : Bool) (aadj aadj1 : F64) : Step :=
   let y := word0 rv &&& Exp_mask
   if y == Exp_msk1 * (1024 + Bias - 1) then
@@ -522,7 +522,7 @@ theorem max_iff (x : F64) : (word0 x == Big0 && word1 x == Big1) = decide (x = m
     · exact Or.inl h0
 
 /-- In the last binade the sum is formed `2 ** 53` lower, and a sum that rounds past the range
-is caught there (dtoa.c:2010-2025). -/
+is caught there (dtoa.c:2011-2027). -/
 theorem core_top {nd bcnd : Nat} {x a : F64} {α : Rat} {d : Bool} (h : Sc 0 x x)
     (hx : x.bexp = 2046) (ha : HasVal a α) (h1 : 1 / 2 ≤ α) (h2 : α ≤ pw 60) (hda : d = true ∨ α ≤ 5000) :
     (overflowLimit ≤ x.toRat + sg d * α * pw x.lsbExp →
@@ -679,7 +679,7 @@ theorem tol_hasVal : ∃ c1 c2 c3 : Rat, HasVal (F64.ofRat (mkRat 4999999 100000
     c1 ≤ 49999991 / 100000000 ∧ 50000009 / 100000000 ≤ c2 ∧ c3 ≤ 24999996 / 100000000 := by
   refine ⟨_, _, _, ⟨?_, rfl⟩, ⟨?_, rfl⟩, ⟨?_, rfl⟩, ?_, ?_, ?_⟩ <;> decide +kernel
 
-/-- The early exit of dtoa.c:2040-2055 is taken only when the new `rv` is the correctly rounded
+/-- The early exit of dtoa.c:2043-2057 is taken only when the new `rv` is the correctly rounded
 value of `tdv`. `d` is the error before the step and `α` the step, in ulps. -/
 theorem finishUp_ok {nd bcnd : Nat} {x aadj : F64} {T α d : Rat} {ds : Bool}
     (h : Sc 0 x x) (ha : HasVal aadj α) (h1 : 1 / 2 ≤ α) (h2 : α ≤ 5000) (hd1 : 1 / 2 < d)

@@ -11,13 +11,13 @@ open F64
 namespace DStr
 open Dt
 
-/-- `rv` after the divisions of dtoa.c:1661-1674. -/
+/-- `rv` after the divisions of dtoa.c:1661-1671. -/
 def rawDown (rv0 : F64) (e0 : Nat) : F64 :=
   (List.range 5).foldl
     (fun rv j => if ((e0 / 16) / 2 ^ j) &&& 1 != 0 then F64.mul rv (tinytens j) else rv)
     (if (e0 &&& 15) != 0 then F64.div rv0 (tens (e0 &&& 15)) else rv0)
 
-/-- dtoa.c:1675-1685. -/
+/-- dtoa.c:1672-1684. -/
 def clearLow (scale : Nat) (rv2 : F64) : F64 :=
   if scale != 0 && decide ((word0 rv2 &&& Exp_mask) / 2 ^ Exp_shift < 2 * P + 1) then
     if 32 ≤ 2 * P + 1 - (word0 rv2 &&& Exp_mask) / 2 ^ Exp_shift then

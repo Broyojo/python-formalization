@@ -221,7 +221,7 @@ theorem pred_pow {x : F64} (hf : x.isFinite = true) (hs : x.sign = false)
 
 /-! ## The Bigints of one pass -/
 
-/-- `delta` (with its sign), `bs` and `odd` of dtoa.c:1761-1869. -/
+/-- `delta` (with its sign), `bs` and `odd` of dtoa.c:1759-1863. -/
 def stepInts (bd0 : Bigint) (e : Int) (scale : Nat) (rv : F64) : Bigint × Bigint × Bool :=
   let bb0 := (sd2b rv scale).1
   let bbe := (sd2b rv scale).2
@@ -243,7 +243,7 @@ def stepInts (bd0 : Bigint) (e : Int) (scale : Nat) (rv : F64) : Bigint × Bigin
   let bs := if 0 < bs2 then lshift bs1 bs2.toNat else bs1
   (diff bb bd, bs, odd)
 
-/-- dtoa.c:1866-2063: everything after `diff`. -/
+/-- dtoa.c:1867-2063: everything after `diff`. -/
 def stepRest (nd scale bcnd : Nat) (rv : F64) (dsign : Bool) (delta bs : Bigint) (odd : Bool) : Step :=
   let i1 := cmp delta bs
   let early : Step ⊕ (Int × Nat) :=

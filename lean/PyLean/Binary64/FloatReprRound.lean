@@ -12,7 +12,7 @@ namespace PyLean.Binary64
 open F64
 
 /-- The text `repr` makes of the digits `D` with the point after the first `k` of them
-(pystrtod.c:1107-1117 chooses the form). For `-4 < k <= 16` it is positional, with `0.` and zeros
+(pystrtod.c:1109-1128 chooses the form). For `-4 < k <= 16` it is positional, with `0.` and zeros
 before the digits when `k <= 0`, and with zeros up to the point and `.0` when all digits are before
 it. Otherwise it has an exponent: the first digit, the point and the others unless there is only
 one, `e`, and `k - 1` with its sign and at least two digits. -/

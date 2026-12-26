@@ -53,6 +53,20 @@ import PyLean.Binary64.DtoaLead
 import PyLean.Binary64.DtoaLR
 import PyLean.Binary64.DtoaUnique
 import PyLean.Binary64.EFormatString
+import PyLean.Binary64.StrtodScale
+import PyLean.Binary64.StrtodStep
+import PyLean.Binary64.StrtodExit
+import PyLean.Binary64.StrtodAdjust
+import PyLean.Binary64.StrtodLoop
+import PyLean.Binary64.StrtodIter
+import PyLean.Binary64.StrtodBigcomp
+import PyLean.Binary64.StrtodApprox
+import PyLean.Binary64.StrtodDown
+import PyLean.Binary64.StrtodInit
+import PyLean.Binary64.StrtodMain
+import PyLean.Binary64.StrtodParse
+import PyLean.Binary64.FloatDecimal
+import PyLean.Binary64.FloatReprRound
 
 /-!
 Shared exact IEEE-754 binary64 model, and `Objects/floatobject.c`, `Python/dtoa.c`,
@@ -278,7 +292,7 @@ def entries : List Entry := [
     statement := "float() of [spaces] [sign] word [spaces], as bytes or as an ASCII str, where word spells inf, infinity or nan in any mix of cases, is the infinity or the NaN with that sign; with one more non-space byte other than '_' right after the word (float('infx'), float('nan1'), float(b'-inf\\x00')) it raises ValueError from the end != last check."
     source := "floatobject.c:140-177 (leading whitespace :145-148, trailing :156-159, end != last :165), :180-227; pystrtod.c:92-113 (inf and nan fallback)"
     status := .proven, prop := ``FromStringInfNan, thm := some ``fromStringInfNan_proven
-    notes := "Smoke-tested on 3.15.2: float(' -InFiNiTy\\n') is -inf, float('-NaN') has bits 0xfff8000000000000, float(b'\\x0b+INFINITY\\x0c ') is inf, and 'infx', 'nan1', 'infi', '  infinityx  ' and b'-inf\\x00' raise ValueError. Real numerals go through _Py_dg_strtod, whose correct rounding is the open strtod-correctly-rounded." },
+    notes := "Smoke-tested on 3.15.2: float(' -InFiNiTy\\n') is -inf, float('-NaN') has bits 0xfff8000000000000, float(b'\\x0b+INFINITY\\x0c ') is inf, and 'infx', 'nan1', 'infi', '  infinityx  ' and b'-inf\\x00' raise ValueError. Decimal numerals are in float-from-string-numeral." },
   { id := "float-from-string-dispatch", pyFile := floatFile, pyFns := ["PyFloat_FromString"]
     statement := "PyFloat_FromString sends a str through the decimal and space transform, bytes, bytearray and any other buffer as bytes, and raises TypeError('float() argument must be a string or a real number, not T') for anything else, T the tp_name cut by %.200s to the whole characters whose UTF-8 fits in 200 bytes."
     source := "floatobject.c:189-221"
@@ -416,16 +430,54 @@ def entries : List Entry := [
     source := "float.hex docs"
     status := .open, prop := ``HexRoundTrip
     notes := "Needs the digits of hexDigits and the exact no-rounding path of hexValue related to mant. Difftested." },
-  { id := "float-repr-roundtrip", pyFile := floatFile, pyFns := ["float_repr"]
-    statement := "float(repr(x)) == x for every finite x."
+  { id := "float-repr-roundtrip", pyFile := floatFile
+    pyFns := ["float_repr", "float_from_string_inner", "PyFloat_FromString"]
+    statement := "float(repr(x)) == x for every finite x, with the sign of a zero."
     source := "Doc/tutorial/floatingpoint.rst"
-    status := .open, prop := ``ReprRoundTrip
-    notes := "Depends on dtoa-shortest-roundtrip and strtod-correctly-rounded. Difftested." },
-  { id := "strtod-correctly-rounded", pyFile := dtoaFile, pyFns := ["_Py_dg_strtod"]
-    statement := "_Py_dg_strtod returns the correctly rounded value of every digit string it accepts."
-    source := "Doc/whatsnew/3.1.rst (correctly rounded string to float conversions)"
-    status := .open, prop := ``StrtodCorrectlyRounded
-    notes := "Needs termination and an error bound for the correction loop strtodLoop. The fast path is proven separately. Difftested with halfway decimal strings." },
+    status := .proven, prop := ``ReprRoundTrip, thm := some ``reprRoundTrip_proven
+    notes := "From float-repr-finite (the text is a numeral with the value of the digits, repr_numeral) and float-from-string-numeral. The digits round to |x| by dtoa-shortest-roundtrip. Wrong functions that fail: a repr with 16 digits (0.1 + 0.2), a repr that drops the sign of -0.0, a float() that truncates instead of rounding (0.3). Smoke test of the exact statement on 3.15.2, against a separate Fraction implementation: 80000 cases over 2 seeds, 0 mismatches." },
+  { id := "float-repr-finite", pyFile := floatFile, pyFns := ["float_repr"]
+    statement := "For every finite nonzero x, repr(x) is '-' for a negative x and then the shortest digits that read back as x (the closest to x of those, no leading zero) laid out with the point after digit k: positional for -4 < k <= 16, with '0.' and zeros before the digits for k <= 0 and with zeros and '.0' after them when k is at least their number; otherwise first digit, point and the rest if any, 'e', and k - 1 with a sign and at least two digits."
+    source := "Doc/whatsnew/3.1.rst (shortest repr); floatobject.c:338-354; pystrtod.c:1109-1128 (the form), :1167-1222 (the text)"
+    status := .proven, prop := ``ReprFinite, thm := some ``reprFinite_proven
+    notes := "float_repr's whole body with float-repr-special (NaN, infinities, zeros). ffs_r unfolds format_float_short for 'r' with Py_DTSF_ADD_DOT_0; the digits are dtoa-shortest-roundtrip, which leaves one choice (dtoa-output-determined). Wrong functions that fail: one that stays positional for k = 17 (repr(1e16) is '1e+16'), no '.0' (repr(1.0)), an exponent of one digit (repr(1e-05)), '1.e+16' with the point kept, 17 digits always (repr(0.1)). Smoke test of the exact statement on 3.15.2, against a separate Fraction implementation: 80000 cases over 2 seeds, 0 mismatches." },
+  { id := "strtod-correctly-rounded", pyFile := dtoaFile, pyFns := ["_Py_dg_strtod", "bigcomp", "sulp"]
+    statement := "For every digit string the parser of _Py_dg_strtod accepts, of any length, the magnitude returned is the double nearest its exact value, ties to even, with subnormals, zero below 2**-1075 and infinity from 2**1024 - 2**970; the correction loop ends (at most 5 passes); and errno is set to ERANGE exactly when the value the loop sees (all digits up to 40 significant ones, otherwise the first 18) is past 2**1024 - 2**970."
+    source := "Doc/whatsnew/3.1.rst (correctly rounded string to float conversions); dtoa.c:1387-2110"
+    status := .proven, prop := ``StrtodCorrectlyRounded, thm := some ``strtodCorrectlyRounded_proven
+    notes := "Strengthened: the open version did not mention errno. Every exit of dtoa.c:1524-2075 is proven: no digits, the fast path (fast_ok), the initial approximation within the error the loop needs (init_ok, StrtodInit.lean), each pass (StrtodExit/StrtodLoop.lean: exact, below half an ulp, drop_down at a power of two, the half-way case with parity and bc.scale, the ratio-based adjustment with its overflow and subnormal branches), termination (loop_ok), bigcomp on the digits after the 18th (bigcomp_ok), ovfl, undfl and the final unscaling (finish_ok). A run out of fuel is none and would fail the statement. Model fix on the way: the zero test in bigcompLoop is b->wds == 1 (dtoa.c:1367). errno: the loop sees 18 digits of a long input (dtoa.c:1698-1726), so the 309 digits of 2**1024 - 2**970 give inf with no ERANGE, and pickle.loads(b'F<those digits>\\n.') returns inf where b'F1.7976931348623158079373e308\\n.' raises OverflowError. Wrong functions that fail: round half up (1 + 2**-53 written out must give 1.0), truncating to 18 digits without bigcomp (the same number with a 1 after its last digit must give 1 + 2**-52), flushing subnormals to zero (5e-324), ERANGE on every infinite result, a loop that gives up. Smoke test on 3.15.2: 120000 strings over 2 seeds, value and errno, 0 mismatches." },
+  { id := "strtod-numeral", pyFile := dtoaFile, pyFns := ["_Py_dg_strtod"]
+    statement := "On every decimal numeral (optional sign, digits with an optional point, optional exponent) at any place in a string, not continued by what follows, _Py_dg_strtod returns the double nearest the exact value of the text, ties to even, negated for '-' (so '-0' is -0.0), and *se just past the numeral; ERANGE is set only for a value past 2**1024 - 2**970, and always for one of at most 40 digits. For at most MAX_DIGITS digits, and either 400 fewer than that or an exponent below 10**9."
+    source := "dtoa.c:200-207 (the bound and its reason), :1404-1522 (the grammar), :2077-2110"
+    status := .proven, prop := ``StrtodNumeral, thm := some ``strtodNumeral_proven
+    notes := "Reads the value off the text, so it pins the parser as well: leading zeros, the skipped point, the exponent and its sign, nd and nd0 (parse_text). The bound is the one the comment at dtoa.c:200-204 gives for the exponent clipping; strtod-clip-harmless shows it is needed. Wrong functions that fail: one that ignores the exponent sign (1e-5), that stops at the point (1.5), that takes 'e' as consumed in '1e+' (*se must be 1), that drops the sign of a zero, that counts zeros after the point as nothing (0.001). Smoke test: with strtod-correctly-rounded, and through float() in float-from-string-numeral." },
+  { id := "strtod-clip-harmless", pyFile := dtoaFile, pyFns := ["_Py_dg_strtod"]
+    statement := "The same for every numeral of at most MAX_DIGITS digits: clipping the exponent to MAX_ABS_EXP cannot affect the value of the output."
+    source := "Comment at dtoa.c:200-204"
+    status := .refuted, prop := ``StrtodClipHarmless, thm := some ``strtodClipHarmless_refuted
+    bug := some "binary64-strtod-exponent-clip"
+    notes := "bugs/binary64-strtod-exponent-clip.yaml: '.' + '0' * (10**9 - 1) + '1e1000000000' is 1 and gives inf. Of no practical weight (a 1 GB string); it is here because strtod-numeral needs the hypothesis." },
+  { id := "strtod-rejects", pyFile := dtoaFile, pyFns := ["_Py_dg_strtod"]
+    statement := "_Py_dg_strtod returns 0.0 with *se at the start and errno untouched when, after an optional sign, there is neither a digit nor a point followed by a digit, and for a numeral with more than MAX_DIGITS digits after its leading zeros or after its point."
+    source := "dtoa.c:1454-1458, :1462-1466, :2081-2083"
+    status := .proven, prop := ``StrtodRejects, thm := some ``strtodRejects_proven
+    notes := "With strtod-numeral this covers every input (decomp: each string starts with a numeral or with nothing to convert). Wrong functions that fail: *se past the sign for '+', '.' read as 0.0 with *se = 1, and no length check." },
+  { id := "float-from-string-numeral", pyFile := floatFile
+    pyFns := ["float_from_string_inner", "PyFloat_FromString"]
+    statement := "float() of a byte string: a decimal numeral with whitespace around it gives the double nearest its exact value, ties to even, with its sign (infinity or a zero past the range, no exception), and ValueError past MAX_DIGITS digits; any other string without an underscore that is not a signed inf, infinity or nan in whitespace is ValueError; a string whose underscores all stand between two digits converts as the string without them, and any other with an underscore is ValueError."
+    source := "Doc/library/functions.rst, float (the grammar); PEP 515; floatobject.c:139-227; pystrtod.c:344-402"
+    status := .proven, prop := ``FromStringNumeral, thm := some ``fromStringNumeral_proven
+    notes := "Together with float-from-string-infnan (the values of the words) and float-from-string-dispatch (str goes through the transform to ASCII, other types) this is the whole of both bodies. The numeral bounds are those of strtod-numeral. Wrong functions that fail: one that raises for every numeral or returns 0.0, one that accepts a prefix ('1x', '1 2'), OverflowError on '1e400', one that removes every underscore ('1__0', '1_.5'), one that stops at a NUL (b'1\\0'). Smoke test of the exact statement on 3.15.2, against a separate Fraction implementation: 80000 cases over 2 seeds, 0 mismatches." },
+  { id := "float-double-round", pyFile := floatFile, pyFns := ["double_round"]
+    statement := "For every finite x and -308 <= n <= 323, double_round(x, n) is the double nearest M * 10**-n, ties to even, with the sign of x, where M is the integer nearest |x| * 10**n, ties to even; if M * 10**-n >= 2**1024 - 2**970 it raises OverflowError('rounded value too large to represent')."
+    source := "Doc/library/functions.rst, round; floatobject.c:905-956"
+    status := .proven, prop := ``DoubleRoundCorrect, thm := some ``doubleRoundCorrect_proven
+    notes := "dtoa-fixed-correct gives the digits, the text '[-]0<digits>e<decpt - len>' is a numeral with their value, strtod-numeral reads it. The error test needs errno exactly: a rounded value past the threshold has n <= -293, so at most 17 digits, and is never the threshold itself (5 does not divide it), so ERANGE is set. Wrong functions that fail: rounding x * 10**n in floating point (round(2.675, 2) is 2.67), half away from zero (round(0.5, 0) is 0.0), losing the sign (round(-0.4, 0) is -0.0), returning inf for round(1.7e308, -308). Smoke test of the exact statement on 3.15.2, against a separate Fraction implementation: 80000 cases over 2 seeds, 0 mismatches." },
+  { id := "float-round-digits", pyFile := floatFile, pyFns := ["float___round___impl", "double_round"]
+    statement := "round(x, n) for every double and int n: x for a NaN, an infinity or n > 323, a zero with the sign of x for finite x and n < -308, and between them the correctly rounded value of float-double-round, with its OverflowError."
+    source := "Doc/library/functions.rst, round; floatobject.c:1041-1065"
+    status := .proven, prop := ``FloatRoundDigits, thm := some ``floatRoundDigits_proven
+    notes := "The ndigits half of float___round___impl; round(x) with no ndigits is float-round-half-even (open). Wrong functions that fail: double_round called for every n (n = 400), returning 0.0 for a negative x and n < -308, no rounding at all. Smoke test of the exact statement on 3.15.2, against a separate Fraction implementation: 80000 cases over 2 seeds, 0 mismatches." },
   { id := "dtoa-fixed-correct", pyFile := dtoaFile, pyFns := ["_Py_dg_dtoa"]
     statement := "In mode 3, for every finite x of either sign and the ndigits double_round passes (-308..323), the call returns sign(x) and ASCII digits that read M * 10**-ndigits, with M the integer nearest |x| * 10**ndigits, ties to even; for x != 0 the last digit is not 0, an empty result (exactly when M = 0) has decpt = -ndigits, and a nonempty one starts with a digit 1-9, so 10**(decpt-1) <= value < 10**decpt: the digits are those of M with its trailing zeros cut and decpt places the point (a zero x returns '0', decpt 1)."
     source := "Comment at dtoa.c:2216-2219 (trailing zeros suppressed) and :2201-2203; round(x, n) docs (round half to even)"

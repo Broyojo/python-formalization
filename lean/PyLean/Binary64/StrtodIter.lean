@@ -22,7 +22,7 @@ theorem step_adjust {S nd bcnd : Nat} {rv x : F64} {T : Rat} {ds : Bool} {delta 
   have c3 : (cmp delta bs == 0) = false := by simp; omega
   simp only [c1, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte, c2, c3]
 
-/-- `tdv` past the largest double by more than half an ulp: `ovfl` (dtoa.c:2016-2018). -/
+/-- `tdv` past the largest double by more than half an ulp: `ovfl` (dtoa.c:2016-2019). -/
 theorem step_max {nd bcnd : Nat} {T v : Rat} {ds : Bool} {delta bs : Bigint} {odd : Bool}
     (h : Sc 0 maxFinite maxFinite) (ok : IntsOK maxFinite T ds delta bs) (hTu : T < pw 1026)
     (hgt : maxFinite.toRat + DS.hiH maxFinite < T) :
