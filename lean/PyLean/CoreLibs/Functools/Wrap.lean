@@ -2,7 +2,8 @@ import PyLean.CoreLibs.Functools.Dispatch
 
 /-!
 `update_wrapper`, `wraps`, `cached_property`, `singledispatchmethod`, the deprecation wrapper of `reduce`, and
-the decorator layer of `lru_cache`: Lib/functools.py:35-77, 579-597, 726-728, 995-1085, 1094-1153.
+the decorator layer of `lru_cache`: Lib/functools.py:32-77, 555-602, 747-749, 1016-1128, 1137-1178,
+1182-1196.
 -/
 
 namespace PyLean.CoreLibs.Functools

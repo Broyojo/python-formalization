@@ -1,0 +1,90 @@
+id: corelibs-singledispatch-register-during-dispatch
+title: "singledispatch caches an outdated implementation, or raises RuntimeError, when register runs during a dispatch"
+priority: P4
+kind: logic-error
+module: corelibs
+files: [Lib/functools.py]
+functions: ["singledispatch"]
+summary: |
+  dispatch(cls) runs user code while it looks for an implementation: issubclass(cls, key) for the registered
+  classes and their subclasses, so __subclasshook__ and __subclasscheck__. If that code calls register on the same
+  function, for example to register a class lazily, register stores the implementation and empties the
+  dispatch cache. dispatch then goes on with what it had and stores its own, older answer in the emptied cache. Later
+  calls keep using that answer, although a dispatch with an empty cache finds the new implementation.
+  When the call to register comes while the registry's keys are being gone through, and adds a key,
+  the dispatch raises "RuntimeError: dictionary changed size during iteration" instead.
+likelihood: |
+  Low. It needs a hook that registers, or, by the same reasoning, another thread that calls register while a
+  first dispatch on a class runs; the thread case was not tried.
+maybe_intended: |
+  Possibly regarded as unsupported: the docs say nothing about register during a dispatch.
+reproducer: |
+  from abc import ABC
+  from functools import singledispatch
+
+  def make(where):
+      @singledispatch
+      def f(x):
+          return 'default'
+
+      class A(ABC):
+          @classmethod
+          def __subclasshook__(cls, c):
+              if cls is A and where == 'A':
+                  f.register(B, lambda x: 'B')
+              return True if cls is A else NotImplemented
+
+      class B(A):
+          @classmethod
+          def __subclasshook__(cls, c):
+              if c is C and where == 'B':
+                  f.register(B, lambda x: 'B')
+              return c is C or NotImplemented
+
+      class C:
+          pass
+
+      f.register(A, lambda x: 'A')
+      return f, B, C
+
+  f, B, C = make('B')
+  first, second = f(C()), f(C())
+  f._clear_cache()
+  fresh = f(C())
+  print('during B check:', first, second, 'with an empty cache:', fresh)
+  g, B, C = make('A')
+  try:
+      r = g(C())
+  except RuntimeError as e:
+      r = repr(e)
+  print('during A check:', r)
+  if (first, second, fresh) == ('A', 'A', 'B'):
+      print('REPRODUCED corelibs-singledispatch-register-during-dispatch')
+expected: |
+  The second call gives 'B', the best registered implementation, as it does after _clear_cache(). The first
+  call may give either. No RuntimeError about a dictionary the caller does not see.
+observed: |
+  python3 3.15.2: 'A' on both calls, 'B' with an empty cache; RuntimeError in the second scenario. REPRODUCED.
+  main (3.16.0a2+dev, c76d734): same, REPRODUCED. /usr/bin/python3.14: same, REPRODUCED.
+promised_by: |
+  The docstring of dispatch, Lib/functools.py:917-918: it returns "the best available implementation". register
+  empties the cache at Lib/functools.py:996 so that a new implementation counts at once.
+cause: |
+  Lib/functools.py:933-934: `dispatch_cache[cls] = impl` stores the result of _find_impl without a check that the
+  cache was emptied meanwhile. Lib/functools.py:879 passes the live registry.keys() to _compose_mro, whose
+  comprehension at :841 calls issubclass between the keys.
+possible_fix: |
+  Pass a copy, list(registry), at :879, and store the result only when no register ran since the search began
+  (a counter that register increments), else search again.
+duplicates:
+  issues:
+    - {number: 117097, state: open, relation: "search hit, 'Changed behavior of singledispatch in Python 3.12'", reason: "title only; not this defect by its title"}
+    - {number: 62444, state: closed, relation: "search hit, the C3 and ABC support", reason: "unrelated by its title"}
+  queries: ["singledispatch thread", "singledispatch dictionary changed size during iteration",
+            "singledispatch cache register race", "singledispatch reentrant register", "singledispatch stale dispatch_cache",
+            "singledispatch __subclasshook__ register", "singledispatch lazy register", "singledispatch free-threading",
+            "functools dispatch_cache", "singledispatch RuntimeError", "singledispatch thread safe", "singledispatch weakref",
+            "singledispatch deadlock", "bugforge README: no match for singledispatch"]
+lean:
+  property: PyLean.CoreLibs.Functools.Eff.Tape.DispatchCacheTransparent
+  theorem: PyLean.CoreLibs.Functools.Eff.Tape.dispatchCacheTransparent_refuted

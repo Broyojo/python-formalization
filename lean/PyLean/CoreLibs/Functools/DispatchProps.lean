@@ -482,7 +482,7 @@ theorem dispatchIdempotent_proven : DispatchIdempotent := by
 
 /-- `singledispatch` notices a new virtual subclass of a registered ABC: after `register(abc, f)`, a
 change of the ABC cache token drops what was cached, so `dispatch` recomputes in the new world. This
-is the purpose of `cache_token`, Lib/functools.py:921-926, 973-974. -/
+is the purpose of `cache_token`, Lib/functools.py:921-926, 994-995. -/
 def AbcRegistrationInvalidates : Prop :=
   ∀ (ι : Type) (W W' : World) (fuel t tok : Nat) (o a c : Cls) (f g : ι), W.isAbc a = true →
     t ≠ tok →

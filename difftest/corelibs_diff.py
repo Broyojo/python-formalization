@@ -3117,8 +3117,10 @@ def functools_lru_reduce(case):
 import inspect as functools_inspect  # noqa: E402
 import types as functools_types  # noqa: E402
 
-functools_EFF_ONLY = bool(os.environ.get("FUNCTOOLS_EFF"))
-functools_EFF_ERR = {"!A": (AttributeError, "a"), "!V": (ValueError, "v"), "!T": (TypeError, "t"), "!R": (RuntimeError, "r")}
+functools_SD_ONLY = bool(os.environ.get("FUNCTOOLS_SD"))
+functools_EFF_ONLY = functools_SD_ONLY or bool(os.environ.get("FUNCTOOLS_EFF"))
+functools_EFF_ERR = {"!A": (AttributeError, "a"), "!V": (ValueError, "v"), "!T": (TypeError, "t"), "!R": (RuntimeError, "r"),
+                     "!S": (StopIteration, "")}
 functools_EFF_GLOBS = {staticmethod: "staticmethod", functools_types.MethodType: "MethodType", int: "int", bool: "bool",
                        tuple: "tuple", dict: "dict", functools_P.partial: "partial",
                        functools_P.partialmethod: "partialmethod", DeprecationWarning: "DeprecationWarning",
@@ -3371,6 +3373,8 @@ def functools_eff_c3_run(case):
         v = xs[(tape.pop(0) if tape else 0) % len(xs)]
         if v == "!V":
             raise ValueError("v")
+        if v == "!S":
+            raise StopIteration
         return v
 
     class Meta(type):
@@ -3390,7 +3394,7 @@ def functools_eff_c3_run(case):
 
         def __subclasscheck__(cls, c):
             ci = 0 if c is object else type.__getattribute__(c, "__dict__")["i"]
-            return pick("sub %d %d" % (ci, type.__getattribute__(cls, "__dict__")["i"]), [False, True, True, False, "!V"])
+            return pick("sub %d %d" % (ci, type.__getattribute__(cls, "__dict__")["i"]), [False, True, True, False, "!V", "!S"])
 
     class NoMro:
         pass
@@ -3409,7 +3413,215 @@ def functools_eff_c3_run(case):
     return functools_eff_out(r, log)
 
 
+def functools_sd_gen(rng):
+    """A singledispatch function, calls of its register and dispatch, and user code that calls them in the middle."""
+    n = rng.randrange(3, 8)
+    bases, mro = [[]], [[0]]
+    while len(bases) < n:
+        k = len(bases)
+        b = rng.sample(range(1, k), min(k - 1, rng.choice([0, 1, 1, 2, 2]))) or [0]
+        try:
+            m = functools_P._c3_merge([[k]] + [list(mro[x]) for x in b] + [list(b)])
+        except RuntimeError:
+            continue
+        bases.append(b)
+        mro.append(m)
+    subs = [[j for j in range(n) if i in bases[j]] if rng.random() < .7 else
+            rng.sample(range(1, n), rng.randrange(0, min(4, n))) for i in range(n)]
+    cl = lambda: rng.randrange(1, n) if rng.random() < .95 else 0  # noqa: E731
+    unions = [rng.sample(range(0, n), rng.randrange(2, min(4, n) + 1)) for _ in range(3)]
+    unions[2] = rng.sample(range(1, n), 1) + [60]
+    if rng.random() < .3:
+        unions[2].append(rng.choice([i for i in range(n) if i not in unions[2]]))
+    hint = lambda: rng.choice([cl(), cl(), cl(), 50, 51, 52, 80, 60])  # noqa: E731
+    funcs = []
+    for _ in range(6):
+        ann = rng.choice(["ok"] * 8 + ["missing", "none", "raise"])
+        hs = [[85, hint()], [86, hint()]][rng.choice([0, 0, 1]):] if rng.random() < .9 else []
+        funcs.append({"ann": ann, "hints": None if ann == "ok" and rng.random() < .1 else hs})
+    first = lambda: rng.choice([cl(), cl(), cl(), cl(), 50, 51, 52, 60, 90, 91, 92] +  # noqa: E731
+                               [70 + i for i in range(6)] * 2)
+    impl = lambda: rng.choice([101, 102, 103, 104, 71])  # noqa: E731
+    hooks = [rng.choice([[0, first(), rng.choice([99, impl(), impl(), impl()])], [0, cl(), impl()], [0, cl(), impl()],
+                         [1, cl()], [2]]) for _ in range(5)]
+    ops = []
+    for _ in range(rng.randrange(1, 9)):
+        r = rng.random()
+        if r < .3:
+            ops.append([0, cl(), impl()])
+        elif r < .5:
+            ops.append([0, first(), rng.choice([99, 99, impl()])] + ([impl()] if rng.random() < .5 else []))
+        elif r < .93:
+            ops.append([1, cl() if rng.random() < .9 else rng.choice([90, 91, 92, 93])])
+        else:
+            ops.append([2])
+    hot, hook = rng.choice([.1, .3, .8]), rng.choice([0, .05, .2])
+    return {"fn": "functools.eff_sd_ops", "bases": bases, "mro": mro, "subs": subs, "unions": unions, "funcs": funcs,
+            "hooks": hooks, "ops": ops,
+            "tape": [[rng.choice([0, 1, 1, 1, 2, 3, 4]) if rng.random() < .93 else rng.randrange(0, 72)
+                      if rng.random() < hot else 0, rng.randrange(1, 6) if rng.random() < hook else 0]
+                     for _ in range(rng.randrange(0, 150))]}
+
+
+def functools_sd_run(case):
+    import annotationlib
+    import typing
+    P = functools_P
+    E = functools_types.SimpleNamespace(tape=[tuple(x) for x in case["tape"]], log=[], tok=0, depth=2, mute=0)
+    attr = type.__getattribute__
+
+    def scripted(line, outs):
+        E.log.append(line)
+        o, h = E.tape.pop(0) if E.tape else (0, 0)
+        if h and E.depth:
+            E.depth -= 1
+            try:
+                run(case["hooks"][h - 1])
+            finally:
+                E.depth += 1
+        v = outs[o % len(outs)]
+        if v in ("!A", "!V", "!K", "!S"):
+            raise {"!A": AttributeError("a"), "!V": ValueError("v"), "!K": KeyError("k"), "!S": StopIteration()}[v]
+        return v
+
+    def ident(c):
+        return 0 if c is object else attr(c, "__dict__")["i"]
+
+    class Meta(type):
+        def __getattribute__(cls, a):
+            if E.mute:
+                return attr(cls, a)
+            i = ident(cls)
+            if a == "__abstractmethods__":
+                return scripted("abc %d" % i, ["!A", "ok", "ok", "!A", "ok", "!V"])
+            if a == "__mro__":
+                scripted("mro %d" % i, ["ok"] * 7 + ["!V", "!A"])
+            if a == "__bases__":
+                scripted("bases %d" % i, ["ok"] * 7 + ["!V"])
+            if a == "__class__":
+                return {"M": Meta, "GA": functools_types.GenericAlias, "UN": functools_types.UnionType}[
+                    scripted("class %d" % i, ["M"] * 5 + ["GA", "UN", "!V", "!A", "!S"])]
+            if a == "__subclasses__":
+                def subclasses():
+                    scripted("subs %d" % i, ["ok"] * 4 + ["!V"])
+                    return [objs[j] for j in case["subs"][i]]
+                return subclasses
+            return attr(cls, a)
+
+        def __subclasscheck__(cls, c):
+            return scripted("sub %d %d" % (ident(c), ident(cls)), ["F", "T", "T", "F", "T", "F", "!V", "!K", "!S"]) == "T"
+
+        def __repr__(cls):
+            if not E.mute:
+                scripted("repr %d" % ident(cls), ["ok"] * 3 + ["!V"])
+            return "<C%d>" % ident(cls)
+
+    class Obj:
+        pass
+
+    class KeyObj:
+        def __hash__(self):
+            raise KeyError("k")
+
+    class Raises:
+        @property
+        def __annotate__(self):
+            raise ValueError("v")
+    E.mute = 1
+    objs = {0: object, 60: list[int], 90: 5, 91: {1}, 92: Obj(), 93: KeyObj(), 99: None}
+    for i, b in enumerate(case["bases"][1:], 1):
+        objs[i] = Meta("C%d" % i, tuple(objs[x] for x in b), {"i": i})
+        assert [ident(x) for x in attr(objs[i], "__mro__")] == case["mro"][i]
+    for i, u in enumerate(case["unions"]):
+        objs[50 + i] = typing.Union[tuple(objs[x] for x in u)]
+        assert all(x is objs[y] or y == 60 for x, y in zip(objs[50 + i].__args__, u, strict=True))
+    for i in range(101, 105):
+        objs[i] = (lambda i: lambda *a: i)(i)
+    names = {}
+    for i, f in enumerate(case["funcs"]):
+        hs = f["hints"]
+        if f["ann"] == "missing":
+            g = Obj()
+        elif f["ann"] == "raise":
+            g = Raises()
+        elif f["ann"] == "none":
+            def g(x):
+                pass
+        else:
+            ns = {"o%d" % k: v for k, v in objs.items()}
+            ns["bad"] = lambda: (_ for _ in ()).throw(ValueError("h"))
+            sig = {85: "", 86: ""}
+            for nm, h in hs or []:
+                sig[nm] = {85: ":", 86: "->"}[nm] + ("Undefined" if h == 80 else "o%d" % h)
+            exec("def g(x%s)%s: pass" % (sig[85], sig[86]), ns)
+            g = ns["g"]
+            if hs is None:
+                g.__annotate__ = lambda format: ns["bad"]()
+            elif not hs:
+                g.__annotate__ = lambda format: {}
+            else:
+                got = typing.get_type_hints(g, format=annotationlib.Format.FORWARDREF)
+                assert list(got) == [{85: "x", 86: "return"}[nm] for nm, _ in hs]
+                for nm, h in hs:
+                    if h == 80:
+                        names[repr(got[{85: "x", 86: "return"}[nm]])] = 80
+        objs[70 + i] = g
+    default = objs[100] = lambda x: 100
+    for k in [60, 50, 51, 52, 90, 91, 92, 93] + [70 + i for i in range(6)] + list(range(101, 105)):
+        names[repr(objs[k])] = k
+    f = P.singledispatch(default)
+    E.mute = 0
+    c = dict(zip(f.dispatch.__code__.co_freevars, f.dispatch.__closure__))
+    ids = {id(v): k for k, v in objs.items()}
+
+    def lab(x):
+        if type(x) is functools_types.FunctionType and x.__qualname__ == "singledispatch.<locals>.register.<locals>.<lambda>":
+            return 20000 + ids[id(x.__closure__[x.__code__.co_freevars.index("cls")].cell_contents)]
+        return ids[id(x)]
+
+    def run(op):
+        if op[0] == 0:
+            r = f.register(objs[op[1]]) if op[2] == 99 else f.register(objs[op[1]], objs[op[2]])
+            return r(objs[op[3]]) if len(op) == 4 and lab(r) >= 20000 else r
+        if op[0] == 1:
+            return f.dispatch(objs[op[1]])
+        E.tok += 1
+        return object
+
+    real_hints = typing.get_type_hints
+
+    def hints(*a, **kw):
+        assert kw == {"format": annotationlib.Format.FORWARDREF}
+        E.mute += 1
+        try:
+            return real_hints(*a, **kw)
+        finally:
+            E.mute -= 1
+    saved = P.get_cache_token
+    P.get_cache_token, typing.get_type_hints = (lambda: E.tok), hints
+    out = []
+    try:
+        for op in case["ops"]:
+            try:
+                r = lab(run(op))
+            except RecursionError:
+                raise
+            except Exception as e:
+                m = str(e)
+                for k in sorted(names, key=len, reverse=True):
+                    for after in [" is ", ". Use ", " not "]:  # where the texts of register have a repr
+                        m = m.replace(" " + k + after, " <r%d>" % names[k] + after)
+                r = [type(e).__name__, m]
+            data = [[ids[id(k())], ids[id(v)]] for k, v in list(c["dispatch_cache"].cell_contents.data.items())]
+            out.append([r, [[ids[id(k)], ids[id(v)]] for k, v in f.registry.items()], data, c["cache_token"].cell_contents])
+    finally:
+        P.get_cache_token, typing.get_type_hints = saved, real_hints
+    return {"ok": [out, E.log]}
+
+
 def functools_eff_gen(rng):
+    if functools_SD_ONLY or rng.random() < .12:
+        return functools_sd_gen(rng)
     if rng.random() < .2:
         return functools_eff_c3_gen(rng)
     if rng.random() < .03:
@@ -3503,6 +3715,8 @@ def functools_eff_gen(rng):
         vals["binop"] = ["o2", "!V"]
     elif fn == "partial_repr":
         args = [ob()]
+        vals["repr"] = ["str:r1", "str:r2", "!V", "!S"]
+        vals["format"] = ["str:f1", "str:f2", "!V", "!S"]
     elif fn == "setstate":
         some = lambda *x: rng.choice(["None", "o2", "o3", *x])  # noqa: E731
         st = [rng.choice(["o2", "o3", "o1", "None"]),
@@ -3522,8 +3736,8 @@ def functools_eff_gen(rng):
         hot = .15
     zero = 0
     tape = [rng.randrange(0, 420) if rng.random() < hot else zero for _ in range(depth)]
-    if fn in ("setstate",) and vals["next"][0] == "o2":
-        tape += [0] * 20 + [1] * 0
+    if fn == "setstate":  # an empty tape answers "o2" forever, and tuple() of such an iterator does not end
+        tape = tape + [1, 3] * 20
     return {"fn": "functools.eff_" + fn, "op": op, "args": args, "kw": kw, "tape": tape,
             "vals": [[k, v] for k, v in vals.items()]}
 
@@ -3561,6 +3775,8 @@ def functools_eff_run(case):
         return functools_eff_c3_run(case)
     if fn == "sd_odd":
         return functools_eff_odd(case)
+    if fn == "sd_ops":
+        return functools_sd_run(case)
     P, E = functools_P, functools_EFF
     E.tape, E.vals, E.log = list(case["tape"]), dict(case["vals"]), []
     dec, enc, op = functools_eff_dec, functools_eff_enc, case["op"]
@@ -12997,183 +13213,247 @@ def misc_run_keyword(case):
 
 
 # --- types ---
+# misc.types, "k": "eff": every body of Lib/types.py on scripted objects. Every operation on one writes a line to a log and
+# takes its outcome from a tape, as in lean/PyLean/CoreLibs/Misc/Types/EffTape.lean; the outcome and the log are compared.
+# "k": "wrapper": _GeneratorWrapper around a real generator.
 
-import abc as misc_abc  # noqa: E402
-import collections.abc as misc_cabc  # noqa: E402
+import _collections_abc as misc_cabc  # noqa: E402
 import types as misc_types  # noqa: E402
 
-
-class MiscM0(type):
-    def __new__(mcs, name, bases, ns, **kw):
-        ns = dict(ns)
-        ns["_b"] = bases
-        ns["_kw"] = sorted(kw)
-        return super().__new__(mcs, name, bases, ns)
-
-    def __init__(cls, name, bases, ns, **kw):
-        super().__init__(name, bases, ns)
+misc_EFF = misc_types.SimpleNamespace(tape=[], vals={}, log=[], objs={}, ids={}, setup=True, bases=None)
+misc_EFF_ERR = {"!A": (AttributeError, "a"), "!V": (ValueError, "v"), "!T": (TypeError, "t"), "!R": (RuntimeError, "r")}
 
 
-class MiscM1(MiscM0):
-    @classmethod
-    def __prepare__(mcs, name, bases, **kw):
-        d = {"prep:" + mcs.__name__[4:]: 1}
-        d.update((k, 1) for k in kw)
-        return d
-
-
-class MiscM2(MiscM1):
+class misc_X:
     pass
 
 
-class MiscM3(MiscM0):
+misc_EFF_GLOB = {"type": type, "int": int, "tuple": tuple, "object": object, "X": misc_X, "NoneType": type(None),
+                 "FunctionType": misc_types.FunctionType, "CodeType": misc_types.CodeType,
+                 "GeneratorType": misc_types.GeneratorType, "CoroutineType": misc_types.CoroutineType}
+
+
+def misc_note(line):
+    misc_EFF.log.append(line)
+
+
+def misc_pick(*keys):
+    E = misc_EFF
+    xs = next(E.vals[k] for k in keys if k in E.vals)
+    v = xs[(E.tape.pop(0) if E.tape else 0) % len(xs)]
+    if v in misc_EFF_ERR:
+        c, m = misc_EFF_ERR[v]
+        raise c(m)
+    return v
+
+
+def misc_enc(x):
+    if x is None or x is True or x is False:
+        return str(x)
+    if id(x) in misc_EFF.ids:
+        return misc_EFF.ids[id(x)]
+    t = type(x)
+    if t is misc_EffMeta:
+        return "type:T" + x.eff_label[1:]
+    if hasattr(t, "eff_label"):
+        return t.eff_label
+    if t is int:
+        return "int:%d" % x
+    if t is str:
+        return "str:" + x
+    if t is tuple:
+        return "tuple:" + ",".join(map(misc_enc, x))
+    if t is dict:
+        if "__orig_bases__" in x:  # a store into a real dict is not logged: check it here
+            assert x["__orig_bases__"] is misc_EFF.bases
+        return "dict:" + ",".join("%s=%s" % (k, misc_enc(v)) for k, v in x.items() if k != "__orig_bases__")
+    if t is misc_types.CodeType:
+        return "code:%d" % x.co_flags
+    if t is misc_types.FunctionType:
+        return "new:" + x.__code__.co_name
+    if t is misc_types._GeneratorWrapper:
+        d = x.__dict__
+        assert set(d) == {"_GeneratorWrapper__wrapped", "_GeneratorWrapper__isgen", "__name__", "__qualname__"}
+        return ["wrapper", misc_enc(d["_GeneratorWrapper__wrapped"]), str(d["_GeneratorWrapper__isgen"]).lower(),
+                misc_enc(d["__name__"]), misc_enc(d["__qualname__"])]
+    for k, v in misc_EFF_GLOB.items():
+        if v is x:
+            return "glob:" + k
+    if t is type and x.__name__ == "N":
+        return "new:class"
+    raise AssertionError("no label for %s" % t)
+
+
+def misc_keep(label, x):
+    misc_EFF.ids[id(x)] = label
+    misc_EFF.objs[label] = x
+    return x
+
+
+def misc_dec(s):
+    if s in ("None", "True", "False"):
+        return {"None": None, "True": True, "False": False}[s]
+    if s in misc_EFF.objs:
+        return misc_EFF.objs[s]
+    kind, _, r = s.partition(":")
+    if kind == "int":
+        return int(r)
+    if kind == "str":
+        return r
+    if kind == "glob":
+        return misc_EFF_GLOB[r]
+    if kind == "type":
+        return type(misc_EFF.objs["o" + r[1:]])
+    if kind == "tuple":
+        return tuple(misc_dec(x) for x in r.split(",")) if r else ()
+    if kind == "dict":
+        return {k: misc_dec(v) for k, v in (p.split("=") for p in r.split(","))} if r else {}
+    if kind == "code":
+        return misc_EFF_FN[int(r)].__code__
+    if kind == "fn":
+        f = misc_EFF_FN[int(r)]
+        return misc_keep(s, misc_types.FunctionType(f.__code__, globals(), "f"))
+    if kind == "gen":
+        g = misc_EFF_FN[int(r)]()
+        g.__name__ = g.__qualname__ = "g"
+        return misc_keep(s, g)
+    if s == "coro":
+        c = misc_eff_async()
+        c.close()
+        return misc_keep(s, c)
+    if s == "abcgen":
+        return misc_keep(s, MiscAbcGen())
+    if s == "abcboth":
+        return misc_keep(s, MiscAbcBoth())
+    if s == "kbad":
+        return misc_keep(s, misc_KBad())
+    raise AssertionError(s)
+
+
+class misc_KBad:
+    def keys(self):
+        misc_note("dict kbad")
+        self.d = misc_dec(misc_pick("dict"))
+        return self.d.keys()
+
+    def __getitem__(self, k):
+        return self.d[k]
+
+
+def misc_eff_plain():
     pass
 
 
-class MiscM4(MiscM1, MiscM3):
+def misc_eff_gen():
+    yield 1
+
+
+async def misc_eff_async():
     pass
 
 
-MISC_METAS = [type, MiscM1, MiscM2, MiscM3, MiscM4]
-MISC_META_IDX = {m: i for i, m in enumerate(MISC_METAS)}
-MISC_CLS = [MISC_METAS[i]("C" + str(i), (), {}) for i in range(5)]
+async def misc_eff_agen():
+    yield 1
 
 
-class MiscPlain:
-    pass
+@misc_types.coroutine
+def misc_eff_iter():
+    yield 1
 
 
-class MiscE(MiscPlain):
-    def __mro_entries__(self, bases):
-        return self.new
+misc_EFF_FN = {f.__code__.co_flags: f for f in [misc_eff_plain, misc_eff_gen, misc_eff_async, misc_eff_agen, misc_eff_iter]}
 
 
-class MiscB(MiscPlain):
-    def __mro_entries__(self, bases):
-        return [object]
+class misc_EffMeta(type):
+    def __subclasscheck__(cls, c):
+        misc_note("sub %s %s" % (misc_enc(cls), misc_enc(c)))
+        return misc_dec(misc_pick("sub"))
 
 
-class MiscR(MiscPlain):
-    def __mro_entries__(self, bases):
-        raise RuntimeError("entries failed")
+def misc_call_text(f, args, kw):
+    return "call %s(%s;%s)" % (f, ",".join(map(misc_enc, args)), ",".join("%s=%s" % (k, misc_enc(v)) for k, v in kw.items()))
 
 
-MISC_PLAIN = [MiscPlain, MiscE, MiscB, MiscR]
+def misc_eff_class(label, name):
+    note, pick, enc, dec = misc_note, misc_pick, misc_enc, misc_dec
 
+    def __getattribute__(self, a):
+        note("get %s %s" % (label, a))
+        return dec(pick(a, "get"))
 
-def misc_ob(spec):
-    k = spec[0]
-    if k == "m":
-        return MISC_METAS[spec[1]]
-    if k == "c":
-        return MISC_CLS[spec[1]]
-    if k == "o":
-        return MiscPlain()
-    if k == "e":
-        e = MiscE()
-        e.new = tuple(misc_ob(s) for s in spec[1])
-        return e
-    if k == "b":
-        return MiscB()
-    if k == "r":
-        return MiscR()
-    if k == "f":
-        def fm(name, bases, ns, **kw):
-            return [["f"], name, [misc_ob_enc(b) for b in bases], misc_ns_keys(ns), sorted(kw)]
-        return fm
-    if k == "p":
-        class P:
-            def __call__(self, name, bases, ns, **kw):
-                return [["p"], name, [misc_ob_enc(b) for b in bases], misc_ns_keys(ns), sorted(kw)]
-            def __prepare__(self, name, bases, **kw):
-                d = {"prep:P": 1}
-                d.update((k, 1) for k in kw)
-                return d
-        return P()
-    raise AssertionError(k)
+    def __setattr__(self, a, v):
+        note("set %s %s %s" % (label, a, enc(v)))
+        pick("set")
 
+    def __call__(self, *args, **kw):
+        note(misc_call_text(label, args, kw))
+        return dec(pick("call:" + label, "call"))
 
-def misc_ob_enc(o):
-    if isinstance(o, type):
-        if o in MISC_META_IDX:
-            return ["m", MISC_META_IDX[o]]
-        if o in MISC_CLS:
-            return ["c", MISC_CLS.index(o)]
-        return ["c", 100 + MISC_PLAIN.index(o)]
-    if isinstance(o, MiscPlain):
-        return {MiscPlain: ["o"], MiscE: ["e"], MiscB: ["b"], MiscR: ["r"]}[type(o)]
-    return ["p"] if hasattr(o, "__prepare__") else ["f"]
+    def __bool__(self):
+        note("bool " + label)
+        return dec(pick("truth"))
 
+    def __repr__(self):
+        note("repr " + label)
+        return dec(pick("repr"))
 
-def misc_ns_keys(ns):
-    return sorted(k for k in ns if k.startswith("prep:") or k in ("__orig_bases__", "body", "extra"))
+    def __setitem__(self, k, v):
+        note("setitem %s %s %s" % (label, enc(k), enc(v)))
+        pick("set")
 
+    def __getitem__(self, k):
+        note("item %s %s" % (label, enc(k)))
+        return dec(pick("item"))
 
-def misc_gen_types(rng):
-    def base(depth=0):
-        k = rng.random()
-        if k < 0.5 or depth > 1:
-            return ["c", rng.randint(0, 4)]
-        if k < 0.6:
-            return ["o"]
-        if k < 0.85:
-            return ["e", [base(depth + 1) for _ in range(rng.randint(0, 2))]]
-        return rng.choice([["b"], ["r"]]) if rng.random() < 0.5 else ["c", 0]
-    def bases():
-        return [base() for _ in range(rng.choice([0, 1, 1, 2, 2, 3]))]
-    def kwds():
-        k = rng.random()
-        if k < 0.3:
-            return None
-        d = []
-        if rng.random() < 0.6:
-            d.append(["metaclass", rng.choice([["m", rng.randint(0, 4)], ["f"], ["p"]])])
-        if rng.random() < 0.4:
-            d.append(["extra", ["c", 0]])
-            d = rng.sample(d, len(d))
-        return d
-    kind = rng.choice(["resolve", "update", "calc", "prepare", "new", "new", "orig", "dca",
-                       "wrapper", "coroutine"])
-    case = {"fn": "misc.types", "k": kind}
-    if kind in ("resolve", "update"):
-        case["bases"] = bases()
-    elif kind == "calc":
-        case["meta"] = ["m", rng.randint(0, 4)]
-        case["bases"] = [["c", rng.randint(0, 4)] if rng.random() < .9 else ["o"]
-                         for _ in range(rng.randint(0, 3))]
-    elif kind in ("prepare", "new"):
-        case["name"] = "N"
-        case["bases"] = bases()
-        case["kwds"] = kwds()
-        if kind == "new":
-            case["body"] = rng.random() < 0.5
-    elif kind == "orig":
-        t = rng.choice(["t", "t", "t", "int", "slots"])
-        if t == "t":
-            case.update(typeName="MiscObj", hasDict=True, orig=rng.choice([None, 1]),
-                        bases=rng.choice([None, 2, 2]))
-        elif t == "int":
-            case.update(typeName="int", hasDict=False, orig=None, bases=None)
-        else:
-            case.update(typeName="MiscSlots", hasDict=False, orig=None, bases=None)
-    elif kind == "dca":
-        fn = lambda: rng.choice([None, 0, 1, 2, 3])
-        case["init"] = [fn(), fn(), fn(), rng.choice([None, None, "", "D"])]
-        case["ops"] = [rng.choice([["get", True], ["get", False], ["set"], ["delete"],
-                                   ["getter", rng.randint(0, 3)], ["setter", rng.randint(0, 3)],
-                                   ["deleter", rng.randint(0, 3)]])
-                       for _ in range(rng.randint(0, 6))]
-    elif kind == "wrapper":
-        case["items"] = [rng.randint(1, 9) for _ in range(rng.randint(0, 3))]
-        case["isgen"] = True
-        case["ops"] = [rng.choice([["next"], ["next"], ["send", 0], ["send", 1], ["throw"],
-                                   ["close"], ["attrs"], ["iter"]])
-                       for _ in range(rng.randint(1, 7))]
+    def __and__(self, o):
+        note("binop & %s %s" % (label, enc(o)))
+        return dec(pick("binop"))
+
+    def __or__(self, o):
+        note("binop | %s %s" % (label, enc(o)))
+        return dec(pick("binop"))
+
+    def __len__(self):
+        note("len " + label)
+        return dec(pick("len"))
+
+    def __iter__(self):
+        note("iter " + label)
+        return dec(pick("iter"))
+
+    def __next__(self):
+        note("next " + label)
+        v = pick("next")
+        if v == "stop":
+            raise StopIteration
+        return dec(v)
+
+    def __new__(cls, *args, **kw):
+        if misc_EFF.setup:
+            return object.__new__(cls)
+        note(misc_call_text("type:T" + label[1:], args, kw))
+        return dec(pick("call:type", "call"))
+
+    @staticmethod
+    def __prepare__(*args, **kw):
+        note(misc_call_text("prep:T" + label[1:], args, kw))
+        return dec(pick("prep"))
+
+    ns = dict(__getattribute__=__getattribute__, __setattr__=__setattr__, __repr__=__repr__, __bool__=__bool__,
+              __setitem__=__setitem__, __getitem__=__getitem__, __and__=__and__, __or__=__or__, __iter__=__iter__,
+              __new__=__new__, __prepare__=__prepare__, __hash__=object.__hash__, eff_label=label, __module__="mod")
+    if label == "o5":
+        ns["__next__"] = __next__
     else:
-        case["kind"] = rng.choice(["notcallable", "gen", "async", "itercoro", "plain",
-                                   "callable_gen", "ret_abc_gen", "ret_coro", "ret_itercoro",
-                                   "ret_abc_both"])
-    return case
+        ns["__len__"] = __len__
+    if label != "o1":
+        ns["__call__"] = __call__
+    return misc_EffMeta(name, (), ns)
+
+
+misc_EFF_OBJS = {"o%d" % i: misc_eff_class("o%d" % i, n)()
+                 for i, n in enumerate(["T0", "T1", "it's", "a\"'\\\n", 'q"', "T5"])}
+misc_EFF.setup = False
 
 
 class MiscAbcGen(misc_cabc.Generator):
@@ -13184,13 +13464,7 @@ class MiscAbcGen(misc_cabc.Generator):
         raise StopIteration
 
 
-class MiscAbcBoth(misc_cabc.Generator):
-    def send(self, v):
-        raise StopIteration
-
-    def throw(self, *a):
-        raise StopIteration
-
+class MiscAbcBoth(MiscAbcGen):
     def __await__(self):
         return iter(())
 
@@ -13198,153 +13472,230 @@ class MiscAbcBoth(misc_cabc.Generator):
 misc_cabc.Coroutine.register(MiscAbcBoth)
 
 
-def misc_coroutine(kind):
-    def g():
-        yield 1
-    async def a():
-        pass
-    @misc_types.coroutine
-    def ic():
-        yield 1
-    class CallGen:
-        def __call__(self):
-            return g()
-    def a2():
-        c = a()
-        c.close()
-        return c
-    f = {"notcallable": 5, "gen": g, "async": a, "itercoro": ic, "plain": lambda: 5,
-         "callable_gen": CallGen(), "ret_abc_gen": lambda: MiscAbcGen(), "ret_coro": a2,
-         "ret_itercoro": lambda: ic(), "ret_abc_both": lambda: MiscAbcBoth()}[kind]
-    def run():
-        r = misc_types.coroutine(f)
-        if r is f and kind == "gen":
-            return ["flagged", bool(r.__code__.co_flags & 0x100)]
-        if r is f:
-            return ["same"]
-        v = r()
-        return ["wrapped", "wrap" if isinstance(v, misc_types._GeneratorWrapper) else "pass"]
-    return misc_res(run)
+class misc_AbcMeta(type):
+    """Stands for `_collections_abc.Generator` or `Coroutine` during a call: scripted on scripted objects, else the real one."""
+
+    def __instancecheck__(cls, o):
+        if hasattr(type(o), "eff_label"):
+            misc_note("abc %s %s" % (cls.__name__, misc_enc(o)))
+            return misc_dec(misc_pick("abc"))
+        return isinstance(o, cls.real)
+
+
+misc_EFF_ABC = [misc_AbcMeta(n, (), {"real": getattr(misc_cabc, n)}) for n in ("Generator", "Coroutine")]
+
+
+def misc_eff_types_gen(rng, op):
+    objs = ["o0", "o2", "o3", "o4"]
+    o = lambda: rng.choice(objs)  # noqa: E731
+    fl = ["int:%d" % n for n in [3, 35, 131, 291, 0x20, 0x100, 0x80, 0x180, 0x1a0, 0, 0x200, 2 ** 40 + 0x20]] + ["o4", "!V"]
+    real = ["fn:%d" % n for n in misc_EFF_FN]
+    code = ["code:%d" % n for n in misc_EFF_FN]
+    vals = {
+        "get": ["o2", "o3", "!A", "!V", "o0"], "set": ["ok", "ok", "ok", "ok", "!V", "!A"], "call": ["o2", "o3", "!V", "!T", "!A"],
+        "__class__": ["o2", "glob:type", "glob:tuple", "glob:int", "!A", "!V"], "truth": ["False", "True", "True", "!V"],
+        "iter": ["o5", "o5", "o5", "o5", "!V"], "next": ["stop", "o2", "o3", "o4", "o0", "!V"],
+        "len": ["int:2", "int:0", "int:1", "int:5", "!T", "!V"], "item": ["o2", "o3", "o4", "!V"],
+        "binop": ["o2", "int:0", "int:32", "!V"], "sub": ["False", "True", "True", "!V"], "repr": ["str:r", "!V"],
+        "prep": ["o0", "o3", "o0", "!V"], "dict": ["dict:", "dict:a=o2", "dict:metaclass=type:T3,b=o4", "dict:b=o3,metaclass=o2", "!V", "!A"],
+        "abc": ["True", "False", "True", "!V"], "__mro_entries__": ["o3", "o4", "o3", "!A", "o1", "!V"],
+        "call:type": ["o2", "o3", "o4", "!V", "!T"]}
+    tup = ["tuple:o3,o4", "tuple:", "tuple:o2", "tuple:o0,o2,o4", "o3", "int:5", "!V", "!T", "!A"]
+    kw, args = [], []
+    bases = lambda pool, n=4: "tuple:" + ",".join(rng.choice(pool) for _ in range(rng.randrange(n)))  # noqa: E731
+    kwds = lambda: rng.choice(["None", "None", "dict:", "dict:metaclass=" + o(), "dict:metaclass=type:T%d" % rng.choice([0, 2, 3, 4]),  # noqa: E731
+                               "dict:x=o4,metaclass=%s,a=o3" % rng.choice([o(), "type:T3", "glob:type"]), "dict:b=o2,a=o3", "kbad"])
+    if op in ("resolve", "update"):
+        vals["call:o3"] = vals["call:o4"] = tup + ["tuple:glob:int,o3"]
+        if rng.random() < .6:
+            vals["__class__"] = ["o2", "!A", "glob:tuple", "glob:int"] + ["glob:type", "!V"][:rng.randrange(3)]
+        pool = objs + ["glob:int", "type:T2", "int:5", "str:x"]
+        args = [bases(pool, 5) if op == "update" or rng.random() < .7 else o()]
+    elif op == "calc":
+        args = [rng.choice([o(), "glob:type", "type:T2", "type:T3", "type:T0"]), bases(objs + ["glob:int"]) if rng.random() < .7 else o()]
+        vals["__bases__"] = ["o2", "!A", "!V"]
+    elif op in ("prepare", "new"):
+        vals["__prepare__"] = ["o2", "o0", "!A", "!A", "!V", "o1"]
+        vals["call:o3"] = vals["call:o4"] = tup
+        vals["call:o2"] = vals["call:o0"] = ["o0", "o3", "o4", "!V", "!A"]
+        if rng.random() < .5:
+            vals["__class__"] = ["o2", "glob:tuple", "glob:tuple", "glob:int", "!A", "glob:type", "!V"]
+        args = ["str:N", bases(objs + (["glob:int"] if op == "prepare" else [])) if rng.random() < .75 else o(), kwds()]
+        if op == "new":
+            args.append(rng.choice(["None", "o0", "o2", "o1", "o3"]))
+            if args[2] == "dict:x=o4,metaclass=glob:type,a=o3":
+                args[2] = "None"
+    elif op == "orig":
+        args = [rng.choice(objs * 3 + ["glob:int", "None", "int:5", "str:x"])]
+        vals["__dict__"] = vals["get"] + ["dict:"]
+        vals["__dict__"] = [v for v in vals["__dict__"] if v != "dict:"]
+        vals["__bases__"] = ["o2", "tuple:glob:object", "!A", "!V"]
+    elif op.startswith("dca_"):
+        f = lambda: rng.choice(["None", "o0", "o2", "o3"])  # noqa: E731
+        vals.update({"fget": ["o2", "None", "o3", "!A", "!V"], "fset": ["o2", "None", "o3", "!A", "!V"],
+                     "fdel": ["o2", "None", "o3", "!A", "!V"], "__doc__": ["None", "str:d", "str:", "o3", "!A", "!V"],
+                     "overwrite_doc": ["True", "False", "o3", "!A", "!V"],
+                     "__isabstractmethod__": ["True", "False", "o3", "None", "int:1", "!A", "!V"]})
+        if rng.random() < .5:
+            vals.update({k: [v for v in vals[k] if v[0] != "!"] for k in ["fget", "fset", "fdel", "__doc__", "overwrite_doc"]})
+        me = o()
+        args = {"dca_init": lambda: [me, f(), f(), f(), rng.choice(["None", "None", "str:", "str:D", "o3", "False"])],
+                "dca_get": lambda: [me, rng.choice(["None", "o3", "int:5", "None"])],
+                "dca_set": lambda: [me, rng.choice(["o3", "int:5"]), f()], "dca_delete": lambda: [me, rng.choice(["o3", "int:5"])]
+                }.get(op, lambda: [me, f()])()
+    elif op in ("gw_init", "gw_iter"):
+        args = [o()] if rng.random() < .8 else [rng.choice(["gen:%d" % misc_eff_gen.__code__.co_flags, "abcgen", "abcboth", "coro"])]
+        if args == ["coro"]:
+            args = ["abcgen"]
+        vals["__class__"] = ["glob:GeneratorType", "glob:GeneratorType", "o2", "glob:X", "glob:CoroutineType", "!A", "!V"]
+        vals["__name__"] = ["str:n", "None", "o3", "!A", "!V"]
+        vals["__qualname__"] = ["str:q", "int:5", "!A", "!A", "!V"]
+    elif op == "cr_state":
+        args = [o()]
+        st = lambda: "str:" + "".join(rng.choice(["GEN_", "GEN", "G", "E", "N", "_", "CORO_", "x"]) for _ in range(rng.randrange(7)))  # noqa: E731
+        vals["gi_state"] = [rng.choice(["str:GEN_CREATED", "str:GEN_RUNNING", "str:GEN_SUSPENDED", "str:GEN_CLOSED"]), st(), st(), st(), "o3", "int:5", "!A", "!V"]
+    elif op.startswith("gi_"):
+        args = [o()]
+        vals["get"] = ["o2", "None", "int:1", "True", "str:s", "!A", "!V", "!T"]
+    elif op in ("send", "throw", "close"):
+        args = [o()] + {"send": [o()], "throw": [o() for _ in range(rng.randrange(1, 4))], "close": []}[op]
+    elif op == "next":
+        args = ["o5"]
+    elif op == "coroutine":
+        args = [rng.choice(objs * 3 + real + ["o1", "int:5", "None"])]
+        vals.update(functools_EFF_FUNC)
+        vals.update({"__class__": ["glob:FunctionType", "glob:FunctionType", "glob:CodeType", "glob:CodeType", "glob:X", "!V", "!A"],
+                     "__code__": ["o3", "o3", "None", "!A", "!V"] + code, "co_flags": fl})
+        if rng.random() < .6:
+            vals["__class__"] = ["glob:FunctionType"] if rng.random() < .3 else ["glob:FunctionType"] * 8 + ["glob:X", "!V"]
+            vals["__code__"] = code + ["o3", "!A"]
+    else:
+        assert op == "wrapped"
+        g = [f.__code__.co_flags for f in (misc_eff_gen, misc_eff_iter)]
+        vals["call"] = ["o3", "o4", "o0", "gen:%d" % g[0], "gen:%d" % g[1], "coro", "abcgen", "abcboth", "int:5", "None", "!V", "!T"]
+        vals["__class__"] = ["glob:X", "glob:GeneratorType", "glob:GeneratorType", "glob:CoroutineType", "!V", "!A"]
+        vals["gi_code"] = ["o3", "!A", "!V"] + code
+        vals["co_flags"] = fl
+        args = [o()] + [o() for _ in range(rng.randrange(3))]
+        kw = [[k, o()] for k in rng.sample(["a", "b", "func"], rng.randrange(3))]
+    if rng.random() < .3:  # runs that raise less often get further
+        vals = {k: [x for x in v if x[0] != "!"] or v for k, v in vals.items()}
+    return {"fn": "misc.types", "k": "eff", "op": op, "args": args, "kw": kw, "vals": [[k, v] for k, v in vals.items()],
+            "tape": [rng.randrange(60) for _ in range(rng.randrange(40))]}
+
+
+misc_EFF_OPS = ["resolve", "resolve", "update", "calc", "prepare", "prepare", "new", "new", "new", "orig", "dca_init", "dca_get",
+                "dca_set", "dca_delete", "dca_getter", "dca_getter", "dca_setter", "dca_deleter", "gw_init", "gw_iter", "cr_state",
+                "gi_code", "gi_frame", "gi_running", "gi_yieldfrom", "gi_suspended", "gi_state", "send", "throw", "close",
+                "next", "coroutine", "coroutine", "wrapped", "wrapped"]
+
+
+def misc_eff_types_run(case):
+    E, T, op = misc_EFF, misc_types, case["op"]
+    E.vals, E.tape, E.log, E.ids, E.bases = {k: v for k, v in case["vals"]}, list(case["tape"]), [], {}, None
+    E.objs = dict(misc_EFF_OBJS)
+    a = [misc_dec(x) for x in case["args"]]
+    kw = {k: misc_dec(v) for k, v in case["kw"]}
+    D = T.DynamicClassAttribute
+    old = misc_cabc.Generator, misc_cabc.Coroutine
+    if op == "wrapped":  # coroutine() of a plain function that passes the call on, so that only the call is logged
+        call = T.coroutine(lambda *args, **kwargs: a[0](*args, **kwargs))
+
+    def wrap():
+        w = T._GeneratorWrapper(misc_X())
+        w._GeneratorWrapper__wrapped = a[0]
+        return w
+
+    def build():
+        def rec(name, bs, ns):
+            return ("n" if "__orig_bases__" in ns else "") + misc_enc(bs)
+        return __build_class__(lambda: None, "N", *a[0], metaclass=rec)
+
+    def resolve():  # "n" marks a new tuple
+        r = T.resolve_bases(a[0])
+        return misc_enc(r) if r is a[0] else "n" + misc_enc(r)
+
+    def new():
+        E.bases = a[1]
+        return misc_enc(T.new_class(*a))
+
+    def prepare():
+        given = dict(a[2]) if type(a[2]) is dict else None
+        m, ns, k = T.prepare_class(*a)
+        assert k is not a[2] and (given is None or list(a[2].items()) == list(given.items()))
+        return [misc_enc(m), misc_enc(ns), misc_enc(k)]
+
+    def it():
+        w = T._GeneratorWrapper(a[0])
+        n = len(E.log)
+        r = w.__iter__()
+        assert w.__await__() is r and len(E.log) == n
+        return "self" if r is w else misc_enc(r)
+
+    def coro():
+        before = getattr(a[0], "__code__", None) if case["args"][0].startswith("fn:") else None
+        r = T.coroutine(a[0])
+        if before is not None and a[0].__code__ is not before:
+            assert a[0].__code__ == before.replace(co_flags=before.co_flags | 0x100)
+            E.log.append("set %s __code__ %s" % (case["args"][0], misc_enc(a[0].__code__)))
+        return misc_enc(r)
+
+    run = {
+        "resolve": resolve, "update": build, "calc": lambda: misc_enc(T._calculate_meta(*a)),
+        "prepare": prepare, "new": new, "orig": lambda: misc_enc(T.get_original_bases(a[0])),
+        "dca_init": lambda: D.__init__(*a), "dca_get": lambda: misc_enc(D.__get__(*a)), "dca_set": lambda: D.__set__(*a),
+        "dca_delete": lambda: D.__delete__(*a), "dca_getter": lambda: misc_enc(D.getter(*a)),
+        "dca_setter": lambda: misc_enc(D.setter(*a)), "dca_deleter": lambda: misc_enc(D.deleter(*a)),
+        "gw_init": lambda: misc_enc(T._GeneratorWrapper(a[0])), "gw_iter": it, "next": lambda: misc_enc(wrap().__next__()),
+        "send": lambda: misc_enc(wrap().send(*a[1:])), "throw": lambda: misc_enc(wrap().throw(*a[1:])),
+        "close": lambda: misc_enc(wrap().close()), "coroutine": coro, "wrapped": lambda: misc_enc(call(*a[1:], **kw)),
+    }.get(op, lambda: misc_enc(getattr(wrap(), op)))
+    try:
+        if op == "wrapped":
+            misc_cabc.Generator, misc_cabc.Coroutine = misc_EFF_ABC
+        r = py_result(run)
+    finally:
+        misc_cabc.Generator, misc_cabc.Coroutine = old
+    return functools_eff_out(r, E.log)
+
+
+def misc_gen_types(rng):
+    op = os.environ.get("MISC_TYPES_OP") or rng.choice(misc_EFF_OPS)
+    if rng.random() < .97:
+        return misc_eff_types_gen(rng, op)
+    return {"fn": "misc.types", "k": "wrapper", "items": [rng.randint(1, 9) for _ in range(rng.randint(0, 3))],
+            "ops": [rng.choice([["next"], ["next"], ["send", 0], ["send", 1], ["throw"], ["close"], ["attrs"]])
+                    for _ in range(rng.randint(1, 7))]}
 
 
 def misc_run_types(case):
-    k = case["k"]
-    if k == "resolve":
-        bases = tuple(misc_ob(s) for s in case["bases"])
-        def run():
-            r = misc_types.resolve_bases(bases)
-            return ["same"] if r is bases else ["new", [misc_ob_enc(b) for b in r]]
-        return {"ok": misc_res(run)}
-    if k == "update":
-        bases = tuple(misc_ob(s) for s in case["bases"])
-        def body():
-            pass
-        def rec(name, bs, ns):
-            return bs, ("__orig_bases__" in ns)
-        def run():
-            bs, orig = __build_class__(body, "N", *bases, metaclass=rec)
-            return ["new", [misc_ob_enc(b) for b in bs]] if orig else ["same"]
-        return {"ok": misc_res(run)}
-    if k == "calc":
-        meta = misc_ob(case["meta"])
-        bases = tuple(misc_ob(s) for s in case["bases"])
-        return {"ok": misc_res(lambda: misc_ob_enc(misc_types._calculate_meta(meta, bases)))}
-    if k == "prepare":
-        bases = tuple(misc_ob(s) for s in case["bases"])
-        kw = None if case["kwds"] is None else {a: misc_ob(b) for a, b in case["kwds"]}
-        def run():
-            m, ns, kwds = misc_types.prepare_class("N", bases, kw)
-            return [misc_ob_enc(m), sorted(ns), sorted(kwds)]
-        return {"ok": misc_res(run)}
-    if k == "new":
-        bases = tuple(misc_ob(s) for s in case["bases"])
-        kw = None if case["kwds"] is None else {a: misc_ob(b) for a, b in case["kwds"]}
-        body = (lambda ns: ns.__setitem__("body", 1)) if case["body"] else None
-        def run():
-            r = misc_types.new_class("N", bases, kw, body)
-            if isinstance(r, list):
-                return r
-            d = r.__dict__
-            b = d["_b"] if "_b" in d else (() if r.__bases__ == (object,) else r.__bases__)
-            return [misc_ob_enc(type(r)), r.__name__, [misc_ob_enc(x) for x in b],
-                    misc_ns_keys(d), d.get("_kw", [])]
-        return {"ok": misc_res(run)}
-    if k == "orig":
-        if case["typeName"] == "int":
-            obj = 5
-        elif case["typeName"] == "MiscSlots":
-            obj = type("MiscSlots", (), {"__slots__": ()})()
+    if case["k"] == "eff":
+        return misc_eff_types_run(case)
+    items = case["items"]
+
+    def g():
+        for x in items:
+            yield x
+    w = misc_types._GeneratorWrapper(g())
+    out = []
+    for op in case["ops"]:
+        name = op[0]
+        if name == "next":
+            r = misc_res(lambda: next(w))
+        elif name == "send":
+            r = misc_res(lambda: w.send(op[1] or None))
+        elif name == "throw":
+            r = misc_res(lambda: w.throw(ValueError("thrown")))
+        elif name == "close":
+            r = misc_res(lambda: 0 if w.close() is None else 1)
         else:
-            obj = type("MiscObj", (), {})()
-            if case["orig"] is not None:
-                obj.__orig_bases__ = case["orig"]
-            if case["bases"] is not None:
-                obj.__bases__ = case["bases"]
-        return {"ok": misc_res(lambda: misc_types.get_original_bases(obj))}
-    if k == "dca":
-        fs = []
-        for i, (doc, abstract) in enumerate([(None, False), ("d1", False), ("", False), ("a", True)]):
-            def f(*a, i=i):
-                return ["got", i] if len(a) == 1 and a[0] == "inst" else None
-            f.__doc__ = doc
-            if abstract:
-                f.__isabstractmethod__ = True
-            fs.append(f)
-        def fn(i):
-            return None if i is None else fs[i]
-        def dump(d):
-            def idx(f):
-                return None if f is None else fs.index(f)
-            return [idx(d.fget), idx(d.fset), idx(d.fdel), d.__doc__, d.overwrite_doc,
-                    d.__isabstractmethod__]
-        i = case["init"]
-        d = misc_types.DynamicClassAttribute(fn(i[0]), fn(i[1]), fn(i[2]), i[3])
-        out = [dump(d)]
-        for op in case["ops"]:
-            if op[0] == "get":
-                r = misc_res(lambda: d.__get__("inst" if op[1] else None, object))
-                if r[0] == "ok" and r[1] is d:
-                    r = ["ok", "self"]
-                out.append(r)
-            elif op[0] == "set":
-                out.append(misc_res(lambda: d.__set__("inst", 1)))
-            elif op[0] == "delete":
-                out.append(misc_res(lambda: d.__delete__("inst")))
-            else:
-                d = getattr(d, op[0])(fs[op[1]])
-                out.append(dump(d))
-        return {"ok": out}
-    if k == "wrapper":
-        items = case["items"]
-        def g():
-            for x in items:
-                yield x
-        g.__qualname__ = "g"
-        gen = g()
-        w = misc_types._GeneratorWrapper(gen)
-        out = []
-        for op in case["ops"]:
-            name = op[0]
-            if name == "next":
-                r = misc_res(lambda: next(w))
-            elif name == "send":
-                r = misc_res(lambda: w.send(op[1] or None))
-            elif name == "throw":
-                r = misc_res(lambda: w.throw(ValueError("thrown")))
-            elif name == "close":
-                r = misc_res(lambda: 0 if w.close() is None else 1)
-            elif name == "attrs":
-                r = [["ok", 1 if w.gi_code is g.__code__ else 0],
-                     ["ok", 1 if w.gi_frame is not None else 0],
-                     ["ok", 1 if w.gi_running else 0],
-                     ["ok", 1 if w.gi_yieldfrom is not None else 0],
-                     ["ok", 1 if w.gi_suspended else 0], w.__name__, w.__qualname__,
-                     ["ok", w.gi_state], ["ok", w.cr_state]]
-            else:
-                r = "wrapped" if iter(w) is gen else "self"
-            out.append(r)
-        return {"ok": out}
-    return {"ok": misc_coroutine(case["kind"])}
+            st = ["GEN_CREATED", "GEN_SUSPENDED", "GEN_CLOSED"].index(w.gi_state)
+            assert w.cr_state == ["CORO_CREATED", "CORO_SUSPENDED", "CORO_CLOSED"][st]
+            r = [["ok", 1 if w.gi_code is g.__code__ else 0], ["ok", 1 if w.gi_frame is not None else 0],
+                 ["ok", 1 if w.gi_running else 0], ["ok", 1 if w.gi_yieldfrom is not None else 0],
+                 ["ok", 1 if w.gi_suspended else 0], ["ok", st]]
+        out.append(r)
+    return {"ok": out}
 
 
 # --- contextlib ---
@@ -14065,7 +14416,7 @@ def misc_run_wraps(case):
         r = misc_cres(run2, labels)
     else:
         r = misc_cres(run, labels)
-    return functools_eff_out(r, log)
+    return {"ok": [r, log]}
 
 
 def misc_run_ctx(case):

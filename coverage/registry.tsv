@@ -5956,6 +5956,11 @@ corelibs-functools-sdm-get-repr-body	proven	Lib/functools.py	_singledispatchmeth
 corelibs-functools-sdm-getattr-body	proven	Lib/functools.py	_singledispatchmethod_get.__getattr__
 corelibs-functools-sdm-call-body	proven	Lib/functools.py	_singledispatchmethod_get.__call__
 corelibs-functools-cached-get-body	proven	Lib/functools.py	cached_property.__get__
+corelibs-functools-register-body	proven	Lib/functools.py	singledispatch,singledispatch.register,singledispatch._is_valid_dispatch_type
+corelibs-functools-register-annotated	proven	Lib/functools.py	singledispatch,singledispatch.register
+corelibs-functools-dispatch-body	proven	Lib/functools.py	singledispatch,singledispatch.dispatch,_find_impl
+corelibs-functools-dispatch-compose	proven	Lib/functools.py	_compose_mro
+corelibs-functools-dispatch-cache-transparent	refuted	Lib/functools.py	singledispatch,singledispatch.dispatch
 corelibs-operator-binary-dispatch	proven	Lib/operator.py	sub,matmul,floordiv,truediv,mod,lshift,rshift,and_,xor,or_,_operator_sub_impl,_operator_matmul_impl,_operator_floordiv_impl,_operator_truediv_impl,_operator_mod_impl,_operator_lshift_impl,_operator_rshift_impl,_operator_and__impl,_operator_xor_impl,_operator_or__impl,_operator_add_impl,_operator_mul_impl,_operator_pow_impl,_operator_iadd_impl,_operator_isub_impl,_operator_imul_impl,_operator_imatmul_impl,_operator_ifloordiv_impl,_operator_itruediv_impl,_operator_imod_impl,_operator_ilshift_impl,_operator_irshift_impl,_operator_iand_impl,_operator_ixor_impl,_operator_ior_impl,_operator_ipow_impl,add,mul,pow
 corelibs-operator-heap-dispatch	proven	Lib/operator.py	sub,add,mul
 corelibs-operator-sequence-fallback	proven	Lib/operator.py	add,mul,_operator_add_impl,_operator_mul_impl
@@ -6278,20 +6283,22 @@ misc-numbers-integral-rational	proven	Lib/numbers.py	Integral.__float__,Integral
 misc-numbers-abstract-stubs	proven	Lib/numbers.py	
 misc-numbers-mixin-over-stub	proven	Lib/numbers.py	Complex.__sub__,Complex.__rsub__
 misc-keyword-lists	proven	Lib/keyword.py	iskeyword,issoftkeyword
-misc-types-resolve-bases-twin	proven	Lib/types.py	resolve_bases
+misc-types-resolve-bases	proven	Lib/types.py	resolve_bases
 misc-types-resolve-bases-flat	proven	Lib/types.py	resolve_bases
+misc-types-resolve-bases-twin	refuted	Lib/types.py	resolve_bases
+misc-types-resolve-bases-twin-honest	proven	Lib/types.py	resolve_bases
 misc-types-calculate-meta	proven	Lib/types.py	_calculate_meta
-misc-types-prepare-class-meta	proven	Lib/types.py	prepare_class
-misc-types-prepare-class-default	proven	Lib/types.py	prepare_class
-misc-types-new-class-orig-bases	proven	Lib/types.py	new_class
+misc-types-calculate-meta-most-derived	proven	Lib/types.py	_calculate_meta
+misc-types-prepare-class	proven	Lib/types.py	prepare_class
+misc-types-new-class	proven	Lib/types.py	new_class
 misc-types-get-original-bases	proven	Lib/types.py	get_original_bases
-misc-types-dca-accessors	proven	Lib/types.py	DynamicClassAttribute.__init__,DynamicClassAttribute.getter,DynamicClassAttribute.setter,DynamicClassAttribute.deleter
-misc-types-dca-doc	proven	Lib/types.py	DynamicClassAttribute.__init__,DynamicClassAttribute.getter
+misc-types-dca-init	proven	Lib/types.py	DynamicClassAttribute.__init__
 misc-types-dca-descriptor	proven	Lib/types.py	DynamicClassAttribute.__get__,DynamicClassAttribute.__set__,DynamicClassAttribute.__delete__
-misc-types-generator-wrapper	proven	Lib/types.py	_GeneratorWrapper.__init__,_GeneratorWrapper.send,_GeneratorWrapper.throw,_GeneratorWrapper.close,_GeneratorWrapper.gi_code,_GeneratorWrapper.gi_frame,_GeneratorWrapper.gi_running,_GeneratorWrapper.gi_yieldfrom,_GeneratorWrapper.gi_suspended,_GeneratorWrapper.__next__,_GeneratorWrapper.__iter__
-misc-types-generator-states	proven	Lib/types.py	_GeneratorWrapper.gi_state,_GeneratorWrapper.cr_state
+misc-types-dca-copies	proven	Lib/types.py	DynamicClassAttribute.getter,DynamicClassAttribute.setter,DynamicClassAttribute.deleter
+misc-types-generator-wrapper	proven	Lib/types.py	_GeneratorWrapper.send,_GeneratorWrapper.throw,_GeneratorWrapper.close,_GeneratorWrapper.gi_code,_GeneratorWrapper.gi_frame,_GeneratorWrapper.gi_running,_GeneratorWrapper.gi_yieldfrom,_GeneratorWrapper.gi_suspended,_GeneratorWrapper.gi_state,_GeneratorWrapper.__next__
+misc-types-wrapper-init	proven	Lib/types.py	_GeneratorWrapper.__init__,_GeneratorWrapper.__iter__
+misc-types-cr-state	proven	Lib/types.py	_GeneratorWrapper.cr_state
 misc-types-coroutine	proven	Lib/types.py	coroutine
-misc-types-coroutine-wrapped	proven	Lib/types.py	coroutine
 misc-ctx-abstract-bases	proven	Lib/contextlib.py	AbstractContextManager.__subclasshook__,AbstractAsyncContextManager.__subclasshook__
 misc-ctx-subclasshook-none	proven	Lib/contextlib.py	AbstractContextManager.__subclasshook__,AbstractAsyncContextManager.__subclasshook__
 misc-ctx-decorator	proven	Lib/contextlib.py	

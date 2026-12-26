@@ -1,0 +1,61 @@
+id: misc-types-resolve-bases-lying-class
+title: "types.resolve_bases keeps a base whose __class__ says type, although it has __mro_entries__ and the class statement replaces it"
+priority: P4
+kind: twin-disagreement
+module: misc
+files: [Lib/types.py]
+functions: ["resolve_bases"]
+summary: |
+  resolve_bases is the Python form of update_bases (Python/bltinmodule.c), which the class
+  statement uses. Both leave a base that is a class alone. C asks PyType_Check(base), which looks at
+  the real type; Python asks isinstance(base, type), which also believes base.__class__. For an
+  object whose __class__ is type and which has __mro_entries__, `class C(obj)` works and
+  types.resolve_bases((obj,)) gives obj back, so types.new_class('C', (obj,)) goes on with an
+  object that is no class.
+
+  python/cpython#89827 (fixed 2021 by PR 29298) was this same difference for list[int], whose
+  __class__ said type then. The fix changed types.GenericAlias and left the test in resolve_bases.
+likelihood: |
+  Low: it needs an object that forwards __class__ of a class and has __mro_entries__, such as a
+  transparent proxy or an alias object written in Python.
+maybe_intended: |
+  Possibly. isinstance() believing __class__ is documented behaviour, and an object that says it is
+  a class may be expected to be handled as one.
+reproducer: |
+  import types
+  class Real:
+      pass
+  class Alias:
+      __class__ = property(lambda self: type)
+      def __mro_entries__(self, bases):
+          return (Real,)
+  alias = Alias()
+  class C(alias):
+      pass
+  resolved = types.resolve_bases((alias,))
+  print(C.__bases__ == (Real,), resolved == (Real,), resolved[0] is alias)
+  if C.__bases__ == (Real,) and resolved[0] is alias:
+      print('REPRODUCED misc-types-resolve-bases-lying-class')
+expected: |
+  True True False: resolve_bases gives (Real,), the bases that the class statement uses.
+observed: |
+  True False True: resolve_bases gives the tuple back with the alias in it.
+tested: "REPRODUCED on python3 3.15.2, on 3.14 (/usr/bin/python3.14) and on main (vendor/cpython-main), checked 2026-12-26"
+promised_by: |
+  Docstring of resolve_bases: "Resolve MRO entries dynamically as specified by PEP 560."
+  Doc/library/types.rst: bases that are not instances of type are replaced by the result of their
+  __mro_entries__. Read with isinstance(), that sentence describes what the function does.
+cause: |
+  Lib/types.py:102 `if isinstance(base, type): continue`, against Python/bltinmodule.c:37
+  `if (PyType_Check(base))`.
+possible_fix: |
+  Test `issubclass(type(base), type)` instead of `isinstance(base, type)`.
+lean: |
+  Refuted by resolveBasesTwin_refuted (lean/PyLean/CoreLibs/Misc/Types/EffTape.lean).
+  resolveBasesTwinHonest_proven (EffLaws.lean) is what holds when the two tests agree.
+duplicates:
+  issues: ["python/cpython#89827 (closed, fixed for types.GenericAlias only)"]
+  queries: ["resolve_bases", "resolve_bases __class__", "mro_entries isinstance type", "types.resolve_bases",
+            "update_bases PyType_Check", "new_class mro_entries", "resolve_bases mock", "resolve_bases proxy",
+            "types.new_class class statement differ bases"]
+  bugforge: "no match for resolve_bases or mro_entries"

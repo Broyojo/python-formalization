@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.Functools.EffTape
 import PyLean.CoreLibs.Functools.EffUnique
+import PyLean.CoreLibs.Functools.EffRegTape
 
 /-!
 Wrong functions that the statements of the `Eff` files reject, most of them ones that an earlier statement let through.
@@ -166,6 +167,142 @@ theorem wrongSingledispatch :
   · exact absurd ((singledispatch_unique h tape).2 (O "str:f") (fun _ => pure (O "o3")) [O "o2"] [("a", O "o2")] (t0 []))
       (by decide +kernel)
 
+/-- A world for `register`: 1 and 2 are ABCs, 3 a class whose `__abstractmethods__` raises a `ValueError`; 10 and 11 are
+functions with the first hint 1 and `1 | 2`, 12 one without annotations, 13 one whose hint is no class; 50 is `1 | 2`. -/
+def regW : SWorld SDVars := { lazyW with
+  toEWorld := { lazyW.toEWorld with
+    getattr := fun o a =>
+      if a = "__annotate__" ∧ 10 ≤ o ∧ o < 14 then pure (if o = 12 then 99 else 98)
+      else if a = "items" then pure (o + 1000) else if a = "__args__" then pure 5000
+      else if o = 3 then raise (.valueError "v") else lazyW.getattr o a
+    isinst := fun o K => pure (decide ((K = .cls ∧ o < 4) ∨ (K = .unionType ∧ o = 50)))
+    call := fun f args _ => pure (match args with | [fn] => 6000 + fn | _ => f + 1000)
+    iter := fun o => pure (o + 1000)
+    next := fun o => pure (some (o + 1000))
+    unpack2 := fun o => pure (85, if o = 10010 then 1 else if o = 10011 then 50 else 60)
+    repr := fun o => pure (if o = 85 then "'x'" else "r") }
+  seq := fun o => if o = 5000 then pure [1, 2] else lazyW.seq o }
+
+/-- The variables with something in the cache and no token. -/
+def regV : SDVars := ⟨[(0, 100)], [(0, 100)], none⟩
+
+/-- The end of `register` with another way to read `__abstractmethods__`, after `first`. -/
+def storeV (first : {σ : Type} → SWorld σ → EM σ Unit) (has : {σ : Type} → SWorld σ → Ref → EM σ Bool) (W : SWorld σ)
+    (cls func : Ref) : EM σ Ref := do
+  if ← W.isinst cls .unionType then
+    let args ← attrSeq W cls "__args__"
+    W.put (fun v => { v with registry := args.foldl (fun r a => regSet r a func) v.registry })
+  else W.put (fun v => { v with registry := regSet v.registry cls func })
+  first W
+  if ← (do if (← W.get).token = none then has W cls else pure false) then W.takeToken
+  W.put (fun v => { v with cache := [] })
+  pure func
+
+theorem wrongRegister :
+    -- every annotated function refused; one annotated with a union refused
+    ¬RegisterIs (fun {_} W c => validE W c) (fun {_} W c f => storeE W c f) (fun {_} W c f => do
+      if !(← validE W c) then raise (.typeError "x") else registerE W c f) (fun {_} W c f => registerWithE W c f) ∧
+    ¬RegisterIs (fun {_} W c => W.isinst c .cls) (fun {_} W c f => storeE W c f) (fun {_} W c f => registerE W c f)
+      (fun {_} W c f => registerWithE W c f) ∧
+    -- a text without the `repr`s
+    ¬RegisterIs (fun {_} W c => validE W c) (fun {_} W c f => storeE W c f) (fun {_} W c f =>
+      tryE (registerE W c f) W.isType (raise (.typeError "Invalid first argument to `register()`")))
+      (fun {_} W c f => registerWithE W c f) ∧
+    -- `register(cls)` gives `None`, or the class; the function it gives registers under nothing
+    ¬RegisterIs (fun {_} W c => validE W c) (fun {_} W c f => storeE W c f) (fun {_} W c f => do
+      if (← validE W c) ∧ f = W.none then pure W.none else registerE W c f) (fun {_} W c f => registerWithE W c f) ∧
+    ¬RegisterIs (fun {_} W c => validE W c) (fun {_} W c f => storeE W c f) (fun {_} W c f => registerE W c f)
+      (fun {_} _ _ f => pure f) ∧
+    -- a `StopIteration` of a test of a union's argument let through
+    ¬RegisterIs (fun {_} W c => do
+      if ← W.isinst c .cls then pure true
+      else if ← W.isinst c .unionType then allE (fun a => W.isinst a .cls) (← attrSeq W c "__args__") else pure false)
+      (fun {_} W c f => storeE W c f) (fun {_} W c f => registerE W c f) (fun {_} W c f => registerWithE W c f) ∧
+    -- an annotated function given with another one accepted
+    ¬RegisterIs (fun {_} W c => validE W c) (fun {_} W c f => storeE W c f) (fun {_} W c f => do
+      if !(← validE W c) then registerE W c W.none else registerE W c f) (fun {_} W c f => registerWithE W c f) ∧
+    -- an exception of `hasattr(cls, '__abstractmethods__')` taken as false; the cache emptied before that read
+    ¬RegisterIs (fun {_} W c => validE W c) (fun {_} W c f => storeV (fun {_} _ => pure ())
+      (fun {_} W c => tryE (hasattr W.toEWorld c "__abstractmethods__") (fun _ => true) (pure false)) W c f)
+      (fun {_} W c f => registerE W c f) (fun {_} W c f => registerWithE W c f) ∧
+    ¬RegisterIs (fun {_} W c => validE W c) (fun {_} W c f => storeV (fun {_} W => W.put (fun v => { v with cache := [] }))
+      (fun {_} W c => hasattr W.toEWorld c "__abstractmethods__") W c f)
+      (fun {_} W c f => registerE W c f) (fun {_} W c f => registerWithE W c f) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · exact absurd (register_unique h regW 10 99 regV).2.2.1 (by decide +kernel)
+  · exact absurd (register_unique h regW 50 99 regV).1 (by decide +kernel)
+  · exact absurd (register_unique h regW 13 99 regV).2.2.1 (by decide +kernel)
+  · exact absurd (register_unique h regW 1 99 regV).2.2.1 (by decide +kernel)
+  · exact absurd (register_unique h regW 1 101 regV).2.2.2 (by decide +kernel)
+  · exact absurd (register_unique h { regW with
+      isinst := fun o K => if o = 1 then raise .stopIteration else regW.isinst o K } 50 101 regV).1 (by decide +kernel)
+  · exact absurd (register_unique h regW 10 101 regV).2.2.1 (by decide +kernel)
+  · exact absurd (register_unique h regW 3 101 regV).2.1 (by decide +kernel)
+  · exact absurd (register_unique h regW 3 101 regV).2.1 (by decide +kernel)
+
+/-- `_find_impl` on a copy of the keys. -/
+def findCopy (W : SWorld σ) (n : Nat) (cls : Ref) : EM σ Ref := do
+  let bases ← attrSeq W cls "__mro__"
+  let types ← filterE (relatedS W cls bases) ((← W.get).registry.map Prod.fst)
+  let m ← findLoopS W cls none (← composeRest W n cls bases types)
+  pure ((← W.get).implOf m W.none)
+
+/-- `issubclass(3, 1)` registers 2: a new key while the keys are gone through. -/
+def sizeW : SWorld SDVars := lazyWorld fun a b => do
+  if a = 3 ∧ b = 1 then let _ ← registerE (lazyWorld fun a b => pure (lazyRel a b)) 2 102
+  pure (lazyRel a b)
+
+theorem wrongDispatch :
+    -- what `_find_impl` found is not stored when `register` ran in it; nothing is ever stored
+    ¬DispatchIs (fun {_} W n c => do
+      let before := (← W.get).registry
+      let i ← dispatchE W n c
+      if (← W.get).registry ≠ before then W.put (fun v => { v with cache := [] })
+      pure i) (fun {_} W n c => findImplS W n c) ∧
+    ¬DispatchIs (fun {_} W n c => do
+      let v ← W.get
+      let i ← dispatchE W n c
+      W.put (fun w => { w with cache := v.cache })
+      pure i) (fun {_} W n c => findImplS W n c) ∧
+    -- the token not looked at; an exception answered with the default implementation
+    ¬DispatchIs (fun {_} W n c => dispatchE { W with abcToken := fun s => (W.vars s).token.getD 0 } n c)
+      (fun {_} W n c => findImplS W n c) ∧
+    ¬DispatchIs (fun {_} W n c => tryE (dispatchE W n c) (fun _ => true) (do pure ((← W.get).implOf (some 0) W.none)))
+      (fun {_} W n c => findImplS W n c) ∧
+    -- the keys copied first, so no `RuntimeError`; the implementation the match had at the start
+    ¬FindIs (fun {_} W n c => findCopy W n c) (fun {_} W c l => findLoopS W c none l) ∧
+    ¬FindIs (fun {_} W n c => do
+      let v ← W.get
+      let m ← findLoopS W c none (← composeS W n c)
+      pure (v.implOf m W.none)) (fun {_} W c l => findLoopS W c none l) ∧
+    -- the first match, without a look at the next class
+    ¬FindLoopIs (fun {_} W _ l => do let v ← W.get; pure (l.find? v.has)) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · exact absurd (dispatch_unique h find_is findLoop_is lazyW 5 3 lazyVars) (by decide +kernel)
+  · exact absurd (dispatch_unique h find_is findLoop_is lazyW 5 3 lazyVars) (by decide +kernel)
+  · exact absurd (dispatch_unique h find_is findLoop_is lazyW 5 0 ⟨[(0, 100)], [(0, 7)], some 5⟩) (by decide +kernel)
+  · exact absurd (dispatch_unique h find_is findLoop_is lazyW 5 90 lazyVars) (by decide +kernel)
+  · exact absurd (find_unique h findLoop_is sizeW 5 3 lazyVars) (by decide +kernel)
+  · exact absurd (find_unique h findLoop_is (lazyWorld fun a b => do
+      if a = 3 ∧ b = 1 then let _ ← registerE (lazyWorld fun a b => pure (lazyRel a b)) 1 102
+      pure (lazyRel a b)) 5 3 lazyVars) (by decide +kernel)
+  · exact absurd (findLoop_unique h lazyW 3 [3, 1, 2, 0] ⟨[(0, 100), (1, 101), (2, 102)], [], some 0⟩) (by decide +kernel)
+
+theorem wrongDispatchAny :
+    -- the default implementation for an object that is no class; an `AttributeError` for all of them; the token not looked at
+    ¬DispatchAnyIs (fun {_} W n t d a => match a with
+      | .cls c => dispatch W n t d c
+      | _ => (.ok (d.registry.head?.map Prod.snd), tokenSync t d)) ∧
+    ¬DispatchAnyIs (fun {_} W n t d a => match a with
+      | .cls c => dispatch W n t d c
+      | .noWeakref tn | .unhashable tn | .plain tn => dispatchAny W n t d (.plain tn)) ∧
+    ¬DispatchAnyIs (fun {_} W n _ d a => dispatchAny W n (d.token.getD 0) d a) := by
+  let d : Dispatcher Nat := ⟨[(0, 100)], [(0, some 7)], some 5, "f"⟩
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · exact nomatch ((h Nat world0 5 5 d).1 "int" (.noWeakref "int") (by simp)).1
+  · exact absurd ((h Nat world0 5 5 d).1 "int" (.noWeakref "int") (by simp)).1 (by decide +kernel)
+  · exact absurd (congrArg Prod.fst ((h Nat world0 5 6 d).2.2.1 0 5 rfl (by decide))) (by decide +kernel)
+
 theorem wrongSdmInit :
     -- everything refused; only callables accepted; a failure of `singledispatch` swallowed
     ¬SdmInitIs (fun {_} _ _ _ => raise (.typeError "x")) ∧
@@ -246,9 +383,32 @@ theorem wrongGetCall :
 /-- A table for `cached_property`: the first outcome of a call is `_NOT_FOUND`. -/
 def tc (tape : List Nat) : TS := t0 tape [("call", ["glob:_NOT_FOUND", "o3", "!V"]), ("attrname", ["str:nm", "None", "str:n2"])]
 
+/-- The same where the attribute name can raise or be any object. -/
+def td (tape : List Nat) : TS := t0 tape [("attrname", ["str:nm", "None", "str:n2", "!V", "o3"])]
+
+/-- `cached_property.__get__` with other ways to make the two texts: `names` for the reads and the `repr`s. -/
+def cachedGetV (names : {σ : Type} → EWorld σ → Ref → Ref → EM σ (String × String)) (W : EWorld σ) (self inst : Ref) :
+    EM σ Ref := do
+  if inst = W.none then pure self else
+  if (← W.getattr self "attrname") = W.none then raise (.typeError noNameMsg) else
+  let cache ← tryE (W.getattr inst "__dict__") W.isAttr (do
+    let (t, u) ← names W self inst
+    raise (.typeError s!"No '__dict__' attribute on {t} instance to cache {u} property."))
+  let get ← W.getattr cache "get"
+  let val ← W.call get [← W.getattr self "attrname", W.glob "_NOT_FOUND"] []
+  if val = W.glob "_NOT_FOUND" then
+    let val ← W.call (← W.getattr self "func") [inst] []
+    tryE (do W.setitem cache (← W.getattr self "attrname") val) W.isType (do
+      let (t, u) ← names W self inst
+      raise (.typeError
+        s!"The '__dict__' attribute on {t} instance does not support item assignment for caching {u} property."))
+    pure val
+  else pure val
+
 theorem wrongCachedGet :
-    -- `func` run before `attrname` is looked at; the value stored in a `__dict__` read again; the value not stored; an
-    -- exception of the store that is no `TypeError` swallowed
+    -- `func` run before `attrname` is looked at; a `__dict__` read again after the call; the value not stored; an exception
+    -- made while a text is built shown as `?`, or as another `TypeError`; the name read before the type; the
+    -- `attrname` of the first read in the text
     ¬CachedGetIs (fun {_} W self inst => do
       let _ ← W.call (← W.getattr self "func") [inst] []
       cachedGetE W self inst) ∧
@@ -261,34 +421,32 @@ theorem wrongCachedGet :
       let cache ← W.getattr inst "__dict__"
       let get ← W.getattr cache "get"
       let val ← W.call get [← W.getattr self "attrname", W.glob "_NOT_FOUND"] []
-      if val = W.glob "_NOT_FOUND" then W.call (← W.getattr self "func") [inst] [] else pure val) := by
-  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
-  · exact absurd (((h TS tape (O "o2") (O "o3") (tc [1, 1, 1])).2 (by decide +kernel)).2.1
-      (tc [1, 1, 1] |> fun s => { s with tape := [1, 1], log := ["get o2 attrname"] }) (by decide +kernel)) (by decide +kernel)
-  · have h1 := ((((h TS tape (O "o2") (O "o3") (tc [0, 0, 0, 0, 1])).2 (by decide +kernel)).2.2 (O "str:nm")
-      ⟨(tc []).vals, [0, 0, 0, 1], ["get o2 attrname"]⟩ (by decide +kernel) (by decide +kernel)).2 (O "o2")
-      ⟨(tc []).vals, [0, 0, 1], ["get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)).2 (O "o2")
-      ⟨(tc []).vals, [0, 1], ["get o2 get", "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)
-    have h2 := (h1.2 (O "str:nm") ⟨(tc []).vals, [1], ["get o2 attrname", "get o2 get", "get o3 __dict__", "get o2 attrname"]⟩
-      (by decide +kernel)).2.1 (O "o3") ⟨(tc []).vals, [], ["call o2(str:nm,glob:_NOT_FOUND;)", "get o2 attrname", "get o2 get",
-        "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel) (by decide +kernel)
-    exact absurd h2 (by decide +kernel)
-  · have h1 := ((((h TS tape (O "o2") (O "o3") (tc [0, 0, 0, 0, 0, 0, 1, 0, 1])).2 (by decide +kernel)).2.2 (O "str:nm")
-      ⟨(tc []).vals, [0, 0, 0, 0, 0, 1, 0, 1], ["get o2 attrname"]⟩ (by decide +kernel) (by decide +kernel)).2 (O "o2")
-      ⟨(tc []).vals, [0, 0, 0, 0, 1, 0, 1], ["get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)).2 (O "o2")
-      ⟨(tc []).vals, [0, 0, 0, 1, 0, 1], ["get o2 get", "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)
-    have h2 := (((h1.2 (O "str:nm") ⟨(tc []).vals, [0, 0, 1, 0, 1],
-      ["get o2 attrname", "get o2 get", "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)).2.2
-      ⟨(tc []).vals, [0, 1, 0, 1], ["call o2(str:nm,glob:_NOT_FOUND;)", "get o2 attrname", "get o2 get",
-        "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)).2 (O "o2")
-      ⟨(tc []).vals, [1, 0, 1], ["get o2 func", "call o2(str:nm,glob:_NOT_FOUND;)", "get o2 attrname", "get o2 get",
-        "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)).2 (O "o3")
-      ⟨(tc []).vals, [0, 1], ["call o2(o3;)", "get o2 func", "call o2(str:nm,glob:_NOT_FOUND;)", "get o2 attrname",
-        "get o2 get", "get o3 __dict__", "get o2 attrname"]⟩ (by decide +kernel)
-    have h3 := (h2.2 (.valueError "v") ⟨(tc []).vals, [], ["setitem o2 str:nm o3", "get o2 attrname", "call o2(o3;)",
-      "get o2 func", "call o2(str:nm,glob:_NOT_FOUND;)", "get o2 attrname", "get o2 get", "get o3 __dict__",
-      "get o2 attrname"]⟩ (by decide +kernel)).1 (by decide +kernel)
-    exact absurd h3 (by decide +kernel)
+      if val = W.glob "_NOT_FOUND" then W.call (← W.getattr self "func") [inst] [] else pure val) ∧
+    ¬CachedGetIs (fun {_} W self inst =>
+      cachedGetV (fun {_} W self inst => tryE (cpNames W self inst) (fun _ => true) (pure ("?", "?"))) W self inst) ∧
+    ¬CachedGetIs (fun {_} W self inst =>
+      cachedGetV (fun {_} W self inst => tryE (cpNames W self inst) (fun _ => true) (raise (.typeError "x"))) W self inst) ∧
+    ¬CachedGetIs (fun {_} W self inst =>
+      cachedGetV (fun {_} W self inst => do
+        let u ← W.repr (← W.getattr self "attrname")
+        let t ← W.repr (← W.getattr (← W.type inst) "__name__")
+        pure (t, u)) W self inst) ∧
+    ¬CachedGetIs (fun {_} W self inst =>
+      cachedGetV (fun {_} W self inst => do
+        let t ← W.repr (← W.getattr (← W.type inst) "__name__")
+        let a ← W.getattr self "attrname"
+        pure (t, "'" ++ lab a ++ "'")) W self inst) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · exact absurd (cachedGet_unique h tape (O "o2") (O "o3") (tc [1, 1, 1])) (by decide +kernel)
+  · exact absurd (cachedGet_unique h tape (O "o2") (O "o3") (tc [0, 0, 0, 0, 1])) (by decide +kernel)
+  · exact absurd (cachedGet_unique h tape (O "o2") (O "o3") (tc [0, 0, 0, 0, 0, 0, 1, 0, 1])) (by decide +kernel)
+  -- the store is a `TypeError`, and then `attrname` raises a `ValueError` for the text
+  · exact absurd (cachedGet_unique h tape (O "o2") (O "o3") (td [0, 2, 3])) (by decide +kernel)
+  · exact absurd (cachedGet_unique h tape (O "o2") (O "o3") (td [0, 2, 3])) (by decide +kernel)
+  · let W : EWorld TS := { tape with
+      getattr := fun o a => if a = "__name__" then raise (.valueError "n") else tape.getattr o a }
+    exact absurd (cachedGet_unique h W (O "o2") (O "o3") (td [0, 2, 3])) (by decide +kernel)
+  · exact absurd (cachedGet_unique h tape (O "o2") (O "o3") (td [0, 2, 0])) (by decide +kernel)
 
 def tp (tape : List Nat) : TS := t0 tape [("_phcount", ["int:0", "int:1"]), ("args", ["tuple:o2"]), ("keywords", ["dict:a=o2"]),
   ("call", ["tuple:int:0,None", "o3", "!V"])]
@@ -331,8 +489,8 @@ theorem wrongSetstate :
   · exact absurd (setstate_unique h tape (O "o2") (O "tuple:o3,o0,None,None")
       (t0 [5, 1, 0] [("call", ["tuple:int:0,None"])])) (by decide +kernel)
 
-theorem drainsNone (s : TS) (h : s.tape = []) (hv : s.vals.lookup "next" = some ["stop", "o2", "!V"]) (f : Ref → EM TS String) :
-    Drained tape f (O "o5") [] s { s with log := "next o5" :: s.log } := by
+theorem drainsNone (s : TS) (h : s.tape = []) (hv : s.vals.lookup "next" = some ["stop", "o2", "!V"]) (b : Bool)
+    (f : Ref → EM TS String) : Drained tape b f (O "o5") [] s { s with log := "next o5" :: s.log } := by
   refine .done ?_
   have h5 : lab (O "o5") = "o5" := by decide +kernel
   show (do note ("next " ++ lab (O "o5")); let x ← pick ["next"]; pure (if x = "stop" then none else some (ofLab x)) : EM TS (Option Ref)) s = _
@@ -359,13 +517,13 @@ theorem wrongPartialRepr :
     have h1 := (((((((h TS tape (O "o2") (t0 [])).2 (O "str:mod") (t0 []) (by decide +kernel)).2 (O "str:T2") (t0 [])
       (by decide +kernel)).2 (O "o2") (L ["get o2 func"]) (by decide +kernel)).2 "r" (L ["repr o2", "get o2 func"])
       (by decide +kernel)).2 (O "o2") (L ["get o2 args", "repr o2", "get o2 func"]) (by decide +kernel)).2 (O "o5")
-      (L ["iter o2", "get o2 args", "repr o2", "get o2 func"]) (by decide +kernel)).2 [] _ (drainsNone _ rfl (by decide +kernel) _)
+      (L ["iter o2", "get o2 args", "repr o2", "get o2 func"]) (by decide +kernel)).2 [] _ (drainsNone _ rfl (by decide +kernel) _ _)
     have h2 := (((((h1.2 (O "o2") (L ["get o2 keywords", "next o5", "iter o2", "get o2 args", "repr o2", "get o2 func"])
       (by decide +kernel)).2 (O "o2") (L ["get o2 items", "get o2 keywords", "next o5", "iter o2", "get o2 args", "repr o2", "get o2 func"])
       (by decide +kernel)).2 (O "o3") (L ["call o2(;)", "get o2 items", "get o2 keywords", "next o5", "iter o2", "get o2 args",
         "repr o2", "get o2 func"]) (by decide +kernel)).2 (O "o5") (L ["iter o3", "call o2(;)", "get o2 items", "get o2 keywords",
         "next o5", "iter o2", "get o2 args", "repr o2", "get o2 func"]) (by decide +kernel)).2 [] _
-        (drainsNone _ rfl (by decide +kernel) _))
+        (drainsNone _ rfl (by decide +kernel) _ _))
     have h3 := (h2.2 "mod" (L ["next o5", "iter o3", "call o2(;)", "get o2 items", "get o2 keywords",
         "next o5", "iter o2", "get o2 args", "repr o2", "get o2 func"]) (by decide +kernel)).2 "T2" (L ["next o5", "iter o3",
         "call o2(;)", "get o2 items", "get o2 keywords", "next o5", "iter o2", "get o2 args", "repr o2", "get o2 func"]) (by decide +kernel)
@@ -394,6 +552,42 @@ theorem wrongPartialRepr :
     simp only [tryE_run, h2] at h1
     have h3 := congrArg Prod.fst h1
     exact absurd h3 (by simp [pure_run])
+
+/-- An object 1 whose `args` give the item 3 and whose `keywords` give the item 5; `rep3` and `rep4` are the `repr`s of 3 and
+of the value 4 of 5. -/
+def stopW (rep3 rep4 : EM Unit String) : EWorld Unit := { blank Unit with
+  getattr := fun _ a => pure (if a = "args" then 2 else if a = "items" then 6 else 1)
+  repr := fun o => if o = 3 then rep3 else if o = 4 then rep4 else pure "r"
+  format := fun _ => pure "f"
+  call := fun _ _ _ => pure 7
+  iter := fun o => pure (o + 10)
+  next := fun o => pure (if o = 12 then some 3 else some 5)
+  unpack2 := fun _ => pure (1, 4) }
+
+theorem wrongPartialStop :
+    -- a `StopIteration` of the `repr` of an argument, or of a keyword's value, let through
+    ¬PartialReprIs (fun {_} W self n => do
+      let r ← W.repr (← W.getattr self "func")
+      let _ ← drainE W false W.repr (← W.iter (← W.getattr self "args")) n
+      let _ := r
+      partialReprE W self n) ∧
+    ¬PartialReprIs (fun {_} W self n => tryE (partialReprE W self n)
+      (fun e => e = .named "RuntimeError" "generator raised StopIteration") (raise .stopIteration)) := by
+  let stop : EM Unit String := raise .stopIteration
+  let W := stopW stop stop
+  have key : ∀ rep : {σ : Type} → EWorld σ → Ref → Nat → EM σ String, PartialReprIs rep →
+      Gives (rep W 1) () (.error (.named "RuntimeError" "generator raised StopIteration"), ()) := by
+    intro rep h
+    have h1 := ((((((h Unit W 1 ()).2 1 () rfl).2 1 () rfl).2 1 () rfl).2 "r" () rfl).2 2 () rfl).2 12 () rfl
+    have h2 := (((h1.2 [] () (.cut (x := 3) rfl rfl rfl)).2 1 () rfl).2 6 () rfl).2 7 () rfl
+    exact (h2.2 17 () rfl).1 .stopIteration () (.item (x := 5) (by simp) rfl rfl)
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · obtain ⟨n, hn⟩ := key _ h
+    have h1 := hn (n + 1) (by omega)
+    exact absurd ((congrArg Prod.fst h1).symm.trans (rfl : _ = Except.error PyExc.stopIteration)) (by decide)
+  · obtain ⟨n, hn⟩ := key _ h
+    have h1 := hn (n + 1) (by omega)
+    exact absurd ((congrArg Prod.fst h1).symm.trans (rfl : _ = Except.error PyExc.stopIteration)) (by decide)
 
 /-! ### `_unwrap_partialmethod` -/
 
@@ -490,8 +684,11 @@ theorem wrongC3Mro :
       (fun c e a o eb ab ob => [[c]] ++ e ++ a.reverse ++ o ++ [eb, ab.reverse, ob]) W n c l) ∧
     ¬C3MroIs (fun {_} W n c l => c3MroV (fun _ l => l)
       (fun c e a o eb ab ob => [[c]] ++ e ++ a ++ o ++ [eb, ab, ob]) W n c l) ∧
-    ¬C3MroIs (fun {_} W n c l => tryE (c3MroE W n c l) (fun _ => true) (pure [c])) := by
-  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+    ¬C3MroIs (fun {_} W n c l => tryE (c3MroE W n c l) (fun _ => true) (pure [c])) ∧
+    -- a `StopIteration` of `issubclass(b, base)`, for a base `b`, let through
+    ¬C3MroIs (fun {_} W n c l => tryE (c3MroE W n c l)
+      (fun e => e = .named "RuntimeError" "generator raised StopIteration") (raise .stopIteration)) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
   · have h1 := (((h Unit abW 3 2 [3, 4] ()).2 0 () abW_picks.1).2 [3, 4] () abW_picks.2).2
     exact absurd ((((h1.2 [] () rfl).2 [[3, 0], [4, 0]] () rfl).2 [[1, 0]] () rfl).symm.trans rfl :
       ((.ok [2, 3, 4, 1, 0], ()) : Py (List Cls) × Unit) = (.ok [2, 1, 3, 4, 0], ())) (by decide)
@@ -505,6 +702,11 @@ theorem wrongC3Mro :
     have hb : Boundary W (W.bases 2) 0 () () := .before (bs := []) (b := 1) (s1 := ()) rfl .none
     have h1 := (((h Unit W 3 2 [3] ()).2 0 () hb).1 [] 3 [] [] () rfl .nil).1 (.valueError "v") () rfl
     exact absurd (h1.symm.trans rfl : ((.error (.valueError "v"), ()) : Py (List Cls) × Unit) = (.ok [2], ())) (by decide)
+  · let W : CWorld Unit := { abW with isSub := fun a _ => if a = 2 then pure true else raise .stopIteration }
+    have hb : Boundary W (W.bases 2) 0 () () := .before (bs := []) (b := 1) (s1 := ()) rfl .none
+    have h1 := (((h Unit W 3 2 [3] ()).2 0 () hb).1 [] 3 [] [] () rfl .nil).2 () rfl [] 1 [] () rfl rfl _ () rfl
+    exact absurd (h1.symm.trans rfl : ((.error (.named "RuntimeError" "generator raised StopIteration"), ()) :
+      Py (List Cls) × Unit) = (.error .stopIteration, ())) (by decide)
 
 /-- 9 is registered with 3, 4 and 5. `6(3)` and `7(4, 5, 3)` are the subclasses of 3 that it is one of, 7 that of 4 and 5. -/
 def coW : CWorld Unit := { quiet (fun c => if c = 0 then [] else [0])

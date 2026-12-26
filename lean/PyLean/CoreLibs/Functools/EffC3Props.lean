@@ -185,7 +185,7 @@ theorem introduces_ok (W : CWorld σ) (cls base : Cls) (b : Bool) (s s' : σ) (h
     introducesE W cls base s = (.ok b, s') := by
   rcases h with ⟨rfl, h⟩ | ⟨s1, h, h2⟩
   · simp only [introducesE, bind_run, h, Bool.false_eq_true, if_false, pure_run]
-  · simp only [introducesE, bind_run, h, if_true, h2, pure_run, Bool.not_not]
+  · simp only [introducesE, bind_run, h, if_true, inGen_ok h2, pure_run, Bool.not_not]
 
 theorem boundary_ok (W : CWorld σ) {bs : List Cls} {k : Nat} {s s' : σ} (h : Boundary W bs k s s') :
     ∀ n i, n = i + bs.length → boundaryE W n i bs.reverse s = (.ok k, s') := by
@@ -239,9 +239,14 @@ theorem c3MroBody_proven : C3MroBody := by
       rw [hR, bind_err]
       rw [ha]
       exact filter_fails (introduces_ok W cls) hp he
-    refine ⟨fun e s3 h => key _ _ (by simp only [introducesE, bind_run, h]), fun s3 h bs b bs' s4 hb hany e s5 h5 => key _ _ ?_⟩
-    simp only [introducesE, bind_run, h, if_true, hb]
-    rw [any_fails (p := fun b => W.isSub b base) h5 bs s3 hany]
+    refine ⟨fun e s3 h => key _ _ (by simp only [introducesE, bind_run, h]), fun s3 h bs b bs' s4 hb hany e s5 h5 => ?_⟩
+    rcases h6 : W.isSub b base s4 with ⟨e' | _, s6⟩
+    · rw [h6] at h5
+      cases h5
+      refine key _ _ ?_
+      simp only [introducesE, bind_run, h, if_true, hb]
+      rw [inGen_err (any_fails (p := fun b => W.isSub b base) h6 bs s3 hany)]
+    · rw [h6] at h5; cases h5
   · rw [bind_ok (filter_picked (introduces_ok W cls) hp)] at hR
     refine ⟨erase_all picked abcs, ?_⟩
     refine then_run hR ?_; intro e s3 _ hR
