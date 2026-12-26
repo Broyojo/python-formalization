@@ -1,26 +1,26 @@
 file	line	endline	name	signature	status	entry	note
-Lib/base64.py	32	44	_bytes_from_decode_data	_bytes_from_decode_data(s)	todo		awaiting re-review: textlibs-base64-bytes-from-decode-data-body,textlibs-base64-bytes-from-decode-data-law
-Lib/base64.py	49	67	b64encode	b64encode(s, altchars=None, *, padded=True, wrapcol=0)	todo		awaiting re-review: textlibs-base64-b64encode-body,textlibs-base64-b64encode-law
-Lib/base64.py	70	132	b64decode	b64decode(s, altchars=None, validate=_NOT_SPECIFIED, *, padded=True, ignorechars=_NOT_SPECIFIED, canonical=False)	todo		awaiting re-review: textlibs-base64-b64decode-body,textlibs-base64-b64decode-law
-Lib/base64.py	135	140	standard_b64encode	standard_b64encode(s)	todo		awaiting re-review: textlibs-base64-standard-b64encode-body,textlibs-base64-standard-b64encode-law
-Lib/base64.py	142	150	standard_b64decode	standard_b64decode(s)	todo		awaiting re-review: textlibs-base64-standard-b64decode-body,textlibs-base64-standard-b64decode-law
-Lib/base64.py	155	165	urlsafe_b64encode	urlsafe_b64encode(s, *, padded=True)	todo		awaiting re-review: textlibs-base64-urlsafe-b64encode-body,textlibs-base64-urlsafe-b64encode-law
-Lib/base64.py	167	193	urlsafe_b64decode	urlsafe_b64decode(s, *, padded=False)	todo		awaiting re-review: textlibs-base64-urlsafe-b64decode-body,textlibs-base64-urlsafe-b64decode-law
-Lib/base64.py	231	232	b32encode	b32encode(s, *, padded=True, wrapcol=0)	todo		awaiting re-review: textlibs-base64-b32encode-body,textlibs-base64-b32encode-law
-Lib/base64.py	235	247	b32decode	b32decode(s, casefold=False, map01=None, *, padded=True, ignorechars=b'', canonical=False)	todo		awaiting re-review: textlibs-base64-b32decode-body,textlibs-base64-b32decode-law
-Lib/base64.py	251	253	b32hexencode	b32hexencode(s, *, padded=True, wrapcol=0)	todo		awaiting re-review: textlibs-base64-b32hexencode-body,textlibs-base64-b32hexencode-law
-Lib/base64.py	256	264	b32hexdecode	b32hexdecode(s, casefold=False, *, padded=True, ignorechars=b'', canonical=False)	todo		awaiting re-review: textlibs-base64-b32hexdecode-body,textlibs-base64-b32hexdecode-law
-Lib/base64.py	272	284	b16encode	b16encode(s, *, wrapcol=0)	todo		awaiting re-review: textlibs-base64-b16encode-body,textlibs-base64-b16encode-law
-Lib/base64.py	287	308	b16decode	b16decode(s, casefold=False, *, ignorechars=b'')	todo		awaiting re-review: textlibs-base64-b16decode-body,textlibs-base64-b16decode-law
-Lib/base64.py	313	334	a85encode	a85encode(b, *, foldspaces=False, wrapcol=0, pad=False, adobe=False)	todo		awaiting re-review: textlibs-base64-a85encode-body,textlibs-base64-a85encode-law
-Lib/base64.py	336	359	a85decode	a85decode(b, *, foldspaces=False, adobe=False, ignorechars=b' \\t\\n\\r\\x0b', canonical=False)	todo		awaiting re-review: textlibs-base64-a85decode-body,textlibs-base64-a85decode-law
-Lib/base64.py	361	372	b85encode	b85encode(b, pad=False, *, wrapcol=0)	todo		awaiting re-review: textlibs-base64-b85encode-body,textlibs-base64-b85encode-law
-Lib/base64.py	374	382	b85decode	b85decode(b, *, ignorechars=b'', canonical=False)	todo		awaiting re-review: textlibs-base64-b85decode-body,textlibs-base64-b85decode-law
-Lib/base64.py	384	396	z85encode	z85encode(s, pad=False, *, wrapcol=0)	todo		awaiting re-review: textlibs-base64-z85encode-body,textlibs-base64-z85encode-law
-Lib/base64.py	398	406	z85decode	z85decode(s, *, ignorechars=b'', canonical=False)	todo		awaiting re-review: textlibs-base64-z85decode-body,textlibs-base64-z85decode-law
-Lib/base64.py	415	421	encode	encode(input, output)	todo		awaiting re-review: textlibs-base64-encode-body,textlibs-base64-encode-law
-Lib/base64.py	424	428	decode	decode(input, output)	todo		awaiting re-review: textlibs-base64-decode-body,textlibs-base64-decode-law
-Lib/base64.py	430	443	_input_type_check	_input_type_check(s)	todo		awaiting re-review: textlibs-base64-input-type-check-body,textlibs-base64-input-type-check-law
-Lib/base64.py	446	453	encodebytes	encodebytes(s)	todo		awaiting re-review: textlibs-base64-encodebytes-body,textlibs-base64-encodebytes-law
-Lib/base64.py	456	459	decodebytes	decodebytes(s)	todo		awaiting re-review: textlibs-base64-decodebytes-body,textlibs-base64-decodebytes-law
+Lib/base64.py	32	44	_bytes_from_decode_data	_bytes_from_decode_data(s)	modelled	textlibs-base64-bytes-from-decode-data-body,textlibs-base64-bytes-from-decode-data-law	
+Lib/base64.py	49	67	b64encode	b64encode(s, altchars=None, *, padded=True, wrapcol=0)	modelled	textlibs-base64-b64encode-body,textlibs-base64-b64encode-law	
+Lib/base64.py	70	132	b64decode	b64decode(s, altchars=None, validate=_NOT_SPECIFIED, *, padded=True, ignorechars=_NOT_SPECIFIED, canonical=False)	todo		withdrawn: the body entry is false about CPython at one step it claims for every argument: alphaE (Base64Eff.lean) names a wrong alphabet by tpName 50, so None is 'NoneType', while _PyArg_BadArgument (Python/getargs.c:663-670) prints 'None'. It is reached through :110: altchars a bytearray subclass of length 2 whose __radd__ returns None, with ignorechars given, is TypeError("a2b_base64() argument 'alphabet' must be bytes, not None") and the statement says 'not NoneType'; AlphaThen in Base64Spec.lean repeats it, and the difftest never scripts a None answer of __radd__ (B64Eff.gen gives bytes only). Fix alphaE and AlphaThen for None, script __radd__ with None, a str and an object. Also at that step: an alphabet that is an instance of a bytes subclass (from the same __radd__) has its __hash__ and __eq__ run by get_reverse_table (Modules/binascii.c:663-706), which may raise; bytesData then a2bB64 leaves this out and no entry states the limit: state it, or use getReverseTable of BinasciiCache.lean. The rest holds: options, scan, both warnings with text and stacklevel, order and errors
+Lib/base64.py	135	140	standard_b64encode	standard_b64encode(s)	modelled	textlibs-base64-standard-b64encode-body,textlibs-base64-standard-b64encode-law	
+Lib/base64.py	142	150	standard_b64decode	standard_b64decode(s)	modelled	textlibs-base64-standard-b64decode-body,textlibs-base64-standard-b64decode-law	
+Lib/base64.py	155	165	urlsafe_b64encode	urlsafe_b64encode(s, *, padded=True)	modelled	textlibs-base64-urlsafe-b64encode-body,textlibs-base64-urlsafe-b64encode-law	
+Lib/base64.py	167	193	urlsafe_b64decode	urlsafe_b64decode(s, *, padded=False)	modelled	textlibs-base64-urlsafe-b64decode-body,textlibs-base64-urlsafe-b64decode-law	
+Lib/base64.py	231	232	b32encode	b32encode(s, *, padded=True, wrapcol=0)	modelled	textlibs-base64-b32encode-body,textlibs-base64-b32encode-law	
+Lib/base64.py	235	247	b32decode	b32decode(s, casefold=False, map01=None, *, padded=True, ignorechars=b'', canonical=False)	modelled	textlibs-base64-b32decode-body,textlibs-base64-b32decode-law	
+Lib/base64.py	251	253	b32hexencode	b32hexencode(s, *, padded=True, wrapcol=0)	modelled	textlibs-base64-b32hexencode-body,textlibs-base64-b32hexencode-law	
+Lib/base64.py	256	264	b32hexdecode	b32hexdecode(s, casefold=False, *, padded=True, ignorechars=b'', canonical=False)	modelled	textlibs-base64-b32hexdecode-body,textlibs-base64-b32hexdecode-law	
+Lib/base64.py	272	284	b16encode	b16encode(s, *, wrapcol=0)	modelled	textlibs-base64-b16encode-body,textlibs-base64-b16encode-law	
+Lib/base64.py	287	308	b16decode	b16decode(s, casefold=False, *, ignorechars=b'')	modelled	textlibs-base64-b16decode-body,textlibs-base64-b16decode-law	
+Lib/base64.py	313	334	a85encode	a85encode(b, *, foldspaces=False, wrapcol=0, pad=False, adobe=False)	modelled	textlibs-base64-a85encode-body,textlibs-base64-a85encode-law	
+Lib/base64.py	336	359	a85decode	a85decode(b, *, foldspaces=False, adobe=False, ignorechars=b' \\t\\n\\r\\x0b', canonical=False)	modelled	textlibs-base64-a85decode-body,textlibs-base64-a85decode-law	
+Lib/base64.py	361	372	b85encode	b85encode(b, pad=False, *, wrapcol=0)	modelled	textlibs-base64-b85encode-body,textlibs-base64-b85encode-law	
+Lib/base64.py	374	382	b85decode	b85decode(b, *, ignorechars=b'', canonical=False)	modelled	textlibs-base64-b85decode-body,textlibs-base64-b85decode-law	
+Lib/base64.py	384	396	z85encode	z85encode(s, pad=False, *, wrapcol=0)	modelled	textlibs-base64-z85encode-body,textlibs-base64-z85encode-law	
+Lib/base64.py	398	406	z85decode	z85decode(s, *, ignorechars=b'', canonical=False)	modelled	textlibs-base64-z85decode-body,textlibs-base64-z85decode-law	
+Lib/base64.py	415	421	encode	encode(input, output)	modelled	textlibs-base64-encode-body,textlibs-base64-encode-law	
+Lib/base64.py	424	428	decode	decode(input, output)	modelled	textlibs-base64-decode-body,textlibs-base64-decode-law	
+Lib/base64.py	430	443	_input_type_check	_input_type_check(s)	modelled	textlibs-base64-input-type-check-body,textlibs-base64-input-type-check-law	
+Lib/base64.py	446	453	encodebytes	encodebytes(s)	modelled	textlibs-base64-encodebytes-body,textlibs-base64-encodebytes-law	
+Lib/base64.py	456	459	decodebytes	decodebytes(s)	modelled	textlibs-base64-decodebytes-body,textlibs-base64-decodebytes-law	
 Lib/base64.py	463	494	main	main()	todo		only the flag loop is modelled: the getopt errors and the file handling are not; candidates:calstat-calendar-main-checks,calstat-calendar-main-month-output
