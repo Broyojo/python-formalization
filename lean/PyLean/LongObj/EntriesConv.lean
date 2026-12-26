@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.LongObj.BoolObj
+import PyLean.LongObj.BoolObjAny
 
 /-! Statements and registry entries for conversions, `hash`, `bit_length`, `bit_count`
 and `bool`. -/
@@ -187,13 +188,15 @@ def entriesConv : List Entry := [
     prop := ``BitCountExact, thm := some ``bitCountExact_proven },
   { id := "bool-twins", pyFile := "Objects/boolobject.c"
     pyFns := ["bool_new", "bool_vectorcall"]
-    statement := "bool(...) through tp_new and through vectorcall agree for every argument list and truth oracle."
+    statement := "bool(...) through tp_new and through vectorcall agree for every argument list and truth oracle, given that the object False, the default of tp_new, is false."
     source := "implementation twins", status := .proven
-    prop := ``BoolTwinsAgree, thm := some ``boolTwinsAgree_proven },
+    prop := ``BoolTwinsAgree, thm := some ``boolTwinsAgree_proven
+    notes := "What the two do is bool-new-any and bool-vectorcall-any." },
   { id := "bool-repr-invert", pyFile := "Objects/boolobject.c", pyFns := ["bool_invert"]
-    statement := "repr gives True or False; ~v is -int(v)-1, or the DeprecationWarning when warnings are errors."
+    statement := "repr(True) is \"True\" and repr(False) is \"False\"; the value of ~v is -int(v) - 1 when the warning filters do not raise."
     source := "boolobject.c:14-17, :71-84", status := .proven
-    prop := ``BoolInvertExact, thm := some ``boolInvertExact_proven },
+    prop := ``BoolInvertExact, thm := some ``boolInvertExact_proven
+    notes := "The warning is not in this statement: bool-invert-any has it." },
   { id := "bool-repr", pyFile := "Objects/boolobject.c", pyFns := ["bool_repr"]
     statement := "repr of a bool is \"True\" exactly for True and \"False\" exactly for False; repr(bool(x)) is \"True\" exactly when x is true, \"False\" exactly when false, else the exception of x.__bool__, for every argument type and truth oracle."
     source := "boolobject.c:14-17; stdtypes: Boolean type (the two constants True and False)", status := .proven
@@ -207,7 +210,27 @@ def entriesConv : List Entry := [
   { id := "bool-ops", pyFile := "Objects/boolobject.c", pyFns := ["bool_and", "bool_or", "bool_xor"]
     statement := "&, | and ^ on bools and ints have the bits of the operation on the values, return a bool exactly when both operands are, and give NotImplemented beside any other object."
     source := "stdtypes: boolean type", status := .proven
-    prop := ``BoolOpsExact, thm := some ``boolOpsExact_proven }
+    prop := ``BoolOpsExact, thm := some ``boolOpsExact_proven },
+  { id := "bool-new-any", pyFile := "Objects/boolobject.c", pyFns := ["bool_new"]
+    statement := "bool.__new__(bool, *args, **kw), for every list of arguments, number of keywords, object and state: any keyword is TypeError('bool() takes no keyword arguments'), whatever the arguments are; then two arguments or more are TypeError('bool expected at most 1 argument, got N'); no argument is False; and one is its truth value: True, False and None run nothing, another object is asked once by the first slot its type has of nb_bool, mp_length and sq_length, whose exception goes out as it is, and an object with none is True."
+    source := "bool_new, Objects/boolobject.c:29-42; PyObject_IsTrue, Objects/object.c:2138-2161; bool docstring; Doc/library/stdtypes.rst, Truth Value Testing", status := .proven
+    prop := ``BoolAny.BoolNewAny, thm := some ``BoolAny.boolNewAny_proven
+    notes := "BoolObjAny.lean. Difftest: longobj_bool_diff.py. call_unique: the statement fixes the function. Wrong functions refuted there: keywords ignored, extra arguments ignored, arguments counted before the keywords, bool() True, an exception of __bool__ read as false, __len__ before __bool__. The SystemErrors for a kwds that is no dict and an args that is no tuple are left out: no call passes such." },
+  { id := "bool-vectorcall-any", pyFile := "Objects/boolobject.c", pyFns := ["bool_vectorcall"]
+    statement := "bool(*args, **kw), for every list of arguments, number of keywords, object and state: any keyword is TypeError('bool() takes no keyword arguments'), whatever the arguments are; then two arguments or more are TypeError('bool expected at most 1 argument, got N'); no argument is False; and one is its truth value or the exception of asking for it, as in bool-new-any."
+    source := "bool_vectorcall, Objects/boolobject.c:45-66; PyObject_IsTrue, Objects/object.c:2138-2161; bool docstring", status := .proven
+    prop := ``BoolAny.BoolVectorcallAny, thm := some ``BoolAny.boolVectorcallAny_proven
+    notes := "BoolObjAny.lean. Difftest: longobj_bool_diff.py. Its own body, and the same statement as bool-new-any, which fixes the function (call_unique), so the two agree on every call. The same wrong functions are refuted." },
+  { id := "bool-call-user", pyFile := "Objects/boolobject.c", pyFns := ["bool_new", "bool_vectorcall"]
+    statement := "bool(x) through either constructor, for an instance x of a class written in Python: a __bool__ is called once, True or False is the result, and any other object, an int too, is TypeError('T.__bool__() must return a bool, not U'); with only a __len__, that is called once and its result is taken as an index (TypeError for no int, DeprecationWarning for an instance of a subclass that an __index__ returns): negative is ValueError('__len__() should return >= 0'), beyond Py_ssize_t is OverflowError(\"cannot fit 'U' into an index-sized integer\"), 0 is False and the rest True. Every exception of the called code goes out as it is."
+    source := "Objects/boolobject.c:29-66 with slot_nb_bool, Objects/typeobject.c:10903-10944, and slot_sq_length, :10719-10744; Doc/reference/datamodel.rst, object.__bool__ and object.__len__", status := .proven
+    prop := ``BoolAny.BoolUser, thm := some ``BoolAny.boolUser_proven
+    notes := "BoolObjAny.lean. Difftest: longobj_bool_diff.py. The hypotheses say only that x is not True, False or None. __bool__ = None, a TypeError of its own, is an nb_bool that raises, in bool-new-any." },
+  { id := "bool-invert-any", pyFile := "Objects/boolobject.c", pyFns := ["bool_invert"]
+    statement := "~v for a bool, whatever the warning filters and warnings.showwarning do: first PyErr_WarnEx is called, once, with DeprecationWarning, the exact text and stack level 1; an exception of it, the warning itself or any other, is the outcome; and then the result is the int -2 for True and -1 for False."
+    source := "bool_invert, Objects/boolobject.c:71-84; Doc/library/stdtypes.rst, Boolean Type", status := .proven
+    prop := ``BoolAny.BoolInvertAny, thm := some ``BoolAny.boolInvertAny_proven
+    notes := "BoolObjAny.lean. Difftest: longobj_bool_diff.py. invert_unique: the statement fixes the function. Wrong functions refuted: no warning, stack level 2, an exception of the warning dropped, the int of not v, two warnings. The difftest reads text, category, file and line of the warning." }
 ]
 
 end PyLean.LongObj

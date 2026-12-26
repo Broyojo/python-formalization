@@ -10,6 +10,7 @@ import PyLean.LongObj.AsByteArray
 import PyLean.LongObj.DiffNative
 import PyLean.LongObj.Gcd
 import PyLean.LongObj.DiffKernels
+import PyLean.LongObj.BoolObjDiff
 
 /-! Differential-testing handler for `longobj` cases (`"mod": "longobj"`). -/
 
@@ -195,6 +196,9 @@ def run (fn : String) (j : Json) : Except String Json := do
 
 def handler : Handler := fun fn j =>
   match runKernels fn j with
+  | some r => some r
+  | none =>
+  match BoolAny.runBool fn j with
   | some r => some r
   | none =>
   match runComplex fn j with
