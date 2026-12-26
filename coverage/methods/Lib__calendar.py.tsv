@@ -23,10 +23,10 @@ Lib/calendar.py	222	223	Calendar.getfirstweekday	getfirstweekday(self)	modelled	
 Lib/calendar.py	225	226	Calendar.setfirstweekday	setfirstweekday(self, firstweekday)	modelled	calstat-calendar-firstweekday-modulo	
 Lib/calendar.py	230	236	Calendar.iterweekdays	iterweekdays(self)	modelled	calstat-calendar-iterweekdays-exact	
 Lib/calendar.py	238	245	Calendar.itermonthdates	itermonthdates(self, year, month)	modelled	calstat-calendar-itermonthdates-exact	
-Lib/calendar.py	247	257	Calendar.itermonthdays	itermonthdays(self, year, month)	todo		awaiting re-review: calstat-calendar-itermonthdays-exact,calstat-calendar-itermonthdays-shape,calstat-calendar-itermonthdays-vs-3
+Lib/calendar.py	247	257	Calendar.itermonthdays	itermonthdays(self, year, month)	modelled	calstat-calendar-itermonthdays-exact,calstat-calendar-itermonthdays-shape,calstat-calendar-itermonthdays-vs-3	
 Lib/calendar.py	259	265	Calendar.itermonthdays2	itermonthdays2(self, year, month)	modelled	calstat-calendar-itermonthdays2-exact	
 Lib/calendar.py	267	283	Calendar.itermonthdays3	itermonthdays3(self, year, month)	modelled	calstat-calendar-itermonthdays-exact	
-Lib/calendar.py	285	291	Calendar.itermonthdays4	itermonthdays4(self, year, month)	todo		awaiting re-review: calstat-calendar-itermonthdays4-exact,calstat-calendar-itermonthdays4-weekday
+Lib/calendar.py	285	291	Calendar.itermonthdays4	itermonthdays4(self, year, month)	modelled	calstat-calendar-itermonthdays4-exact,calstat-calendar-itermonthdays4-weekday	
 Lib/calendar.py	293	299	Calendar.monthdatescalendar	monthdatescalendar(self, year, month)	modelled	calstat-calendar-month-matrices-exact	
 Lib/calendar.py	301	309	Calendar.monthdays2calendar	monthdays2calendar(self, year, month)	modelled	calstat-calendar-month-matrices-exact	
 Lib/calendar.py	311	317	Calendar.monthdayscalendar	monthdayscalendar(self, year, month)	modelled	calstat-calendar-month-matrices-exact	
