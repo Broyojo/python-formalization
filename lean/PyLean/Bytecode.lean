@@ -3,6 +3,7 @@ import PyLean.Bytecode.Diff
 import PyLean.Bytecode.Props
 import PyLean.Bytecode.Frames
 import PyLean.Bytecode.FrameProps
+import PyLean.Bytecode.FrameSet
 import PyLean.Bytecode.StackEffect
 import PyLean.Bytecode.IterObj
 import PyLean.Bytecode.IterObjMethods
@@ -629,10 +630,65 @@ def entries : List Entry := GenObj.entries ++ [
     source := "peek and stack_swap, Objects/frameobject.c:1232-1249; push_value, :1207-1216; top_of_stack, :1226-1230"
     status := .proven, prop := ``FrameObj.StackSwapShallow, thm := some ``FrameObj.stackSwapShallow_proven },
   { id := "bytecode-frame-first-line", pyFile := "Objects/frameobject.c"
-    pyFns := ["first_line_not_before", "marklines"]
-    statement := "first_line_not_before returns a line that is in the table and not before the request, or -1 when none exists."
+    pyFns := ["first_line_not_before"]
+    statement := "For every table of lines and every request, first_line_not_before returns the smallest line of the table that is not before the request and below INT_MAX, or -1 when there is none; a line INT_MAX counts as absent."
     source := "first_line_not_before, Objects/frameobject.c:1606-1619"
-    status := .proven, prop := ``FrameObj.FirstLine, thm := some ``FrameObj.firstLine_proven },
+    status := .proven, prop := ``FrameObj.FirstLineAll, thm := some ``FrameObj.firstLineAll_proven
+    notes := "FrameObj.firstLine_unique: only this function satisfies the statement. Refuted in FrameStack.lean: -1 always, the greatest line, the first in table order, the smallest line after the request." },
+  { id := "bytecode-frame-compatible-kind", pyFile := "Objects/frameobject.c"
+    pyFns := ["compatible_kind"]
+    statement := "For every pair of kinds: nothing is compatible with kind 0; everything but Null with Object; everything with Null; and any other kind only with itself."
+    source := "compatible_kind, Objects/frameobject.c:1183-1195"
+    status := .proven, prop := ``FrameObj.CompatibleKind, thm := some ``FrameObj.compatibleKind_proven
+    notes := "FrameObj.compatibleKind_unique. Refuted: no rule for the other kinds, equality only, Null accepted as Object." },
+  { id := "bytecode-frame-push-value", pyFile := "Objects/frameobject.c"
+    pyFns := ["push_value"]
+    statement := "For every int64 stack and three-bit kind: below 2^60 (at most 20 entries) push_value makes the kind the lowest digit in base 8 above the old stack; from 2^60 on, and for every negative stack (OVERFLOWED and UNINITIALIZED included), it returns OVERFLOWED."
+    source := "push_value, Objects/frameobject.c:1197-1216"
+    status := .proven, prop := ``FrameObj.PushValueAll, thm := some ``FrameObj.pushValueAll_proven
+    notes := "The hypotheses are the C types (int64_t, a kind of three bits). FrameObj.pushValue_unique. Refuted: the push dropped, no overflow, UNINITIALIZED on overflow, a signed comparison." },
+  { id := "bytecode-frame-stack-swap", pyFile := "Objects/frameobject.c"
+    pyFns := ["stack_swap"]
+    statement := "For every int64 stack and 1 <= n <= 11, stack_swap returns the low 32 bits of the swapped stack, zero extended: between 0 and 2^32, with the entries of the swap at depths 1 to 10 and the two low bits of entry 11, for OVERFLOWED too."
+    source := "stack_swap, Objects/frameobject.c:1239-1249"
+    status := .proven, prop := ``FrameObj.StackSwapAll, thm := some ``FrameObj.stackSwapAll_proven
+    notes := "What it does, not what mark_stacks needs: bytecode-flineno-stack-swap and bytecode-flineno-swap-overflow refute that. Limit n <= 11: from 12 on `MASK << shift` shifts an int by more than its width, undefined in C, and the model shifts unbounded numbers. FrameObj.stackSwap_unique. Refuted: the 64-bit swap, no change, the entry copied to the top only, OVERFLOWED kept." },
+  { id := "bytecode-frame-pop-to-level", pyFile := "Objects/frameobject.c"
+    pyFns := ["pop_to_level"]
+    statement := "For every int64 stack and level <= 21: level 0 gives the empty stack; a negative stack is returned as it is; otherwise entries are popped until the number is at most 7 * 8^(level-1) and no further, which for a stack of real entries (kinds 1 to 6) leaves its lowest `level` entries, or all of them when there are no more."
+    source := "pop_to_level, Objects/frameobject.c:1251-1262"
+    status := .proven, prop := ``FrameObj.PopToLevelAll, thm := some ``FrameObj.popToLevelAll_proven
+    notes := "Limit level <= 21: beyond, the shift of max_item overflows int64_t. FrameObj.popToLevel_unique. Refuted: the stack unchanged, always empty, one entry too many popped, the top entries kept." },
+  { id := "bytecode-frame-compatible-stack", pyFile := "Objects/frameobject.c"
+    pyFns := ["compatible_stack"]
+    statement := "For every pair of int64 stacks: false when either is negative; otherwise from_stack loses entries until, as a number, it is at most to_stack, and no more, and then the answer is true exactly when at every depth both have an entry or neither has, and the kinds are compatible."
+    source := "compatible_stack, Objects/frameobject.c:1533-1552"
+    status := .proven, prop := ``FrameObj.CompatibleStackAll, thm := some ``FrameObj.compatibleStackAll_proven
+    notes := "The cut compares numbers, not depths: from [Lasti] to [Null] pops the entry and answers 0. FrameObj.compatibleStack_unique. Refuted: a negative target accepted, only the tops compared, the deeper stack not cut, the rest of the target ignored." },
+  { id := "bytecode-frame-marklines", pyFile := "Objects/frameobject.c"
+    pyFns := ["marklines"]
+    statement := "For every line table, first line and length, marklines gives one entry per code unit: unit u has the line l exactly when an address range with line l starts there and the last range before it that has a line has another one (or none has); every other unit is -1."
+    source := "marklines, Objects/frameobject.c:1580-1604; advance and get_line_delta, Objects/codeobject.c:597-644, :1181-1199, :1292-1301"
+    status := .proven, prop := ``FrameObj.MarkLinesAll, thm := some ``FrameObj.markLinesAll_proven
+    notes := "The ranges are those of the mirrored _PyLineTable_NextAddressRange. Limits: the int sum of the lines does not overflow; the NULL result of PyMem_New is in bytecode-frame-set-lineno. FrameObj.marklines_unique. Refuted in FrameLines.lean: every range marked, a range without a line resets the last line, each line marked once, nothing marked. Difftest frame_lines: co_lines() on random and standard library tables." },
+  { id := "bytecode-frame-mark-stacks", pyFile := "Objects/frameobject.c"
+    pyFns := ["mark_stacks"]
+    statement := "For every code and exception table in which control goes to starts of instructions only: mark_stacks gives len + 1 stacks; a unit has a stack only if some path from the entry (empty stack) comes there, by the rule of each opcode, the EXTENDED_ARG prefixes and the handlers, and then it is the stack of such a path; every unit a path reaches has one, so the others are UNINITIALIZED; and where all paths to a unit agree, its stack is that one."
+    source := "mark_stacks, Objects/frameobject.c:1315-1531; its asserts at :1366, :1376, :1384, :1394-1398, :1417, :1505-1512"
+    status := .proven, prop := ``FrameObj.MarkStacksAll, thm := some ``FrameObj.markStacksAll_proven
+    notes := "The hypothesis and the agreement of the paths are what the asserts say of compiled code; difftest frame_mark checks both on code objects of the standard library. The scan ends after at most len + 2 passes (go_done). Limits: a target outside the code, which the asserts exclude, is ignored; the failures of _PyCode_GetCode and PyMem_New are in bytecode-frame-set-lineno. The rules are those of the C code, not of the interpreter: see bytecode-flineno-null-on-stack and bytecode-flineno-iter-index-as-object. FrameObj.markStacks_unique. Refuted in FrameMark.lean: a single pass, no exception table, no Lasti entry, unreached units given the empty stack, Null taken for Object." },
+  { id := "bytecode-frame-set-lineno", pyFile := "Objects/frameobject.c"
+    pyFns := ["frame_lineno_set_impl"]
+    statement := "For every value, event, code, frame and warning hook, frame.f_lineno = value makes its checks in this order, each with its exact text and with nothing changed: an exact int; a trace function running; the event (allowed, a call, a new frame, an event that is not a line, an unexpected one); 'lineno out of range'; 'line %d comes before the current code block'; '... after ...'; and a unit starting the smallest line not before the request whose stack the current one can become, else the message for the current stack or for the first such unit. The target is the one with the greatest stack, the first of them. Unbound locals give the RuntimeWarning 'assigning None to %d unbound local%s'; if it raises, that is the result and nothing is bound or popped, else every local unbound after it becomes None. Then the fewest entries are popped that bring the current stack (without the value a suspended frame yielded) to the target's or below, each popped Except entry becomes the handled exception (None clears it), f_lineno is 0 and instr_ptr is the target."
+    source := "frame_lineno_set_impl, Objects/frameobject.c:1651-1843; explain_incompatible_stack, :1554-1578"
+    status := .proven, prop := ``FrameObj.SetLinenoAll, thm := some ``FrameObj.setLinenoAll_proven
+    notes := "Says which jumps are accepted and what they leave, not that the frame can go on (three refuted entries on this function). The warning is an arbitrary function of the frame; the stack to pop from is the one computed before it, as in C. When marklines cannot allocate, the setter returns -1 without an exception (PyMem_New at :1588-1591 without PyErr_NoMemory); when mark_stacks fails its exception is passed on. FrameObj.setLineno_unique. Refuted in FrameSet.lean: any value taken for a number, the range checked before the event, every event allowed, a raising warning ignored, no entry popped, locals left unbound. Difftest frame_set: every event but BRANCH (18), ordinary code, suspended generators, warnings recorded, raised, and with a hook that binds a local." },
+  { id := "bytecode-flineno-marklines-no-memoryerror", pyFile := "Objects/frameobject.c"
+    pyFns := ["marklines", "frame_lineno_set_impl"]
+    statement := "Whenever frame.f_lineno = value fails, an exception is set. It is not when marklines cannot allocate its array: it returns NULL without PyErr_NoMemory, and the assignment ends in SystemError 'error return without exception set'."
+    source := "Doc/c-api/exceptions.rst: a failing function sets the error indicator; Objects/frameobject.c:1588-1591, :1741-1744"
+    status := .refuted, prop := ``FrameObj.SetLinenoRaises, thm := some ``FrameObj.setLinenoRaises_refuted
+    bug := some "bytecode-flineno-marklines-no-memoryerror" },
   { id := "bytecode-iter-setstate", pyFile := "Objects/iterobject.c"
     pyFns := ["iter_setstate"]
     statement := "iter(seq).__setstate__(state), for every state and iterator: a non-int (float, str, an object with only __index__) is TypeError('an integer is required') and an int outside Py_ssize_t is OverflowError, both raised before the iterator is looked at and with nothing changed, exhausted or not; an exhausted iterator ignores a valid index; a live one takes max(0, state). So it never revives an exhausted iterator and never leaves a negative index."
@@ -700,11 +756,11 @@ def entries : List Entry := GenObj.entries ++ [
     notes := "_MAKE_HEAP_SAFE (:1566-1568) only changes the stackref's ownership tag, outside the model. generator_return_kind = GENERATOR_YIELD is what gen_send_ex2 reads; the model's genSendEx2 reads the frame state, which on one thread says the same." },
   -- frameobject stack analysis facts.,
   { id := "bytecode-frame-push-pop", pyFile := "Objects/frameobject.c"
-    pyFns := ["push_value", "pop_value", "top_of_stack"]
-    statement := "Below the overflow threshold, pop_value undoes push_value and top_of_stack reads the kind pushed."
-    source := "push_value/pop_value/top_of_stack, Objects/frameobject.c:1207-1230"
-    status := .open, prop := ``FrameObj.PushPop
-    notes := "Proof did not survive: needs the shift arithmetic of push_value below the overflow threshold in core Lean." },
+    pyFns := ["pop_value", "top_of_stack"]
+    statement := "For every value, pop_value removes exactly the lowest digit in base 8, which is top_of_stack: it undoes every push_value that does not overflow, the kind pushed being the top; the empty stack stays empty and OVERFLOWED stays OVERFLOWED."
+    source := "pop_value/top_of_stack, Objects/frameobject.c:1218-1230"
+    status := .proven, prop := ``FrameObj.PopValueAll, thm := some ``FrameObj.popValueAll_proven
+    notes := "FrameObj.popValue_unique. Refuted in FrameStack.lean: two entries popped, nothing popped, a logical shift." },
   { id := "bytecode-lawful-builtin", pyFile := "Python/bytecodes.c"
     pyFns := []
     statement := "The concrete object model satisfies Lawful, the laws every bytecode specialization theorem assumes, so those theorems hold of the model the difftest runs."

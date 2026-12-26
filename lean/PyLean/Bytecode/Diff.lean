@@ -1,6 +1,6 @@
 import PyLean.DiffCore
 import PyLean.Bytecode.Specialize
-import PyLean.Bytecode.FrameObj
+import PyLean.Bytecode.FrameSet
 import PyLean.Bytecode.IterObjDiff
 import PyLean.Bytecode.GenObj.Diff
 
@@ -358,6 +358,62 @@ def runFrameJump (j : Json) : Except String Json := do
   | .error m => pure (Json.mkObj [("ok", Json.arr #[toJson "err", toJson m])])
   | .ok addr _ => pure (Json.mkObj [("ok", Json.arr #[toJson "ok", toJson addr])])
 
+def frameUnits (j : Json) : Except String (Array FrameObj.Unit') := do
+  (← (← field j "code").getArr?).mapM fun u => do
+    let op ← (u.getArrVal? 0 >>= (·.getNat?))
+    let arg ← (u.getArrVal? 1 >>= (·.getNat?))
+    match Op.ofNat? op with
+    | some o => pure ({ op := o, arg := arg } : FrameObj.Unit')
+    | none => throw s!"unknown opcode {op}"
+
+def strList (j : Json) (k : String) : Except String (List String) := do
+  (← (← field j k).getArr?).toList.mapM (·.getStr?)
+
+/-- `fn = "frame_set"`: `frame_lineno_set_impl` on a dumped frame, whose objects are the names the
+harness gives them. -/
+def runFrameSet (j : Json) : Except String Json := do
+  let slot (s : String) : Option String := if s = "unbound" then none else some s
+  let show_ (o : Option String) : Json := toJson (o.getD "unbound")
+  let c : FrameObj.CodeInfo := { code := ← frameUnits j, exctable := ← natArr j "table",
+                                 linetable := ← natArr j "linetable", firstLine := ← getInt j "first" }
+  let after := (← strList j "after").map slot
+  let excval ← getStr j "excval"
+  let s : FrameObj.SetState (List String) String :=
+    { locals := (← strList j "locals").map slot, stack := (← strList j "stack").map slot
+      excValue := if excval = "NULL" then none else some excval
+      suspended := ← getBool j "suspended", lasti := ← getNat j "lasti", lineno := 1, instr := ← getNat j "lasti", rest := [] }
+  let mode ← getStr j "mode"
+  let w : FrameObj.SetWorld (List String) String String :=
+    { pyNone := "None", linesNull := false, stacksFail := none
+      warn := fun t s =>
+        let s := { s with rest := s.rest ++ [t] }
+        if mode = "error" then (s, some t) else ({ s with locals := after }, none) }
+  let v : FrameObj.LinenoArg ← match ← field j "value" with
+    | .str t => match t.toInt? with
+      | some n => pure (.int n)
+      | none => throw "value"
+    | _ => pure .other
+  let (s, x) := FrameObj.setLineno w c (← getInt j "ev") s v
+  let exc : Json := match x with
+    | none => .null
+    | some (.err cls msg) => toJson [cls, msg]
+    | some (.raised t) => toJson ["RuntimeWarning", t]
+    | some .silent => toJson "silent"
+  pure (Json.mkObj [("ok", Json.mkObj [("exc", exc), ("warn", toJson s.rest), ("lasti", toJson s.instr),
+    ("locals", .arr (s.locals.map show_).toArray), ("stack", .arr (s.stack.map show_).toArray),
+    ("excval", toJson (s.excValue.getD "NULL")), ("zeroed", toJson (x.isSome || s.lineno = 0))])])
+
+/-- `fn = "frame_lines"`: `marklines` on a line table. -/
+def runFrameLines (j : Json) : Except String Json := do
+  pure (Json.mkObj [("ok", toJson (FrameObj.marklines (← natArr j "linetable") (← getInt j "first") (← getNat j "len")))])
+
+/-- `fn = "frame_mark"`: the hypotheses of `MarkStacksSpec` on a real code object. -/
+def runFrameMark (j : Json) : Except String Json := do
+  let code ← frameUnits j
+  let table ← natArr j "table"
+  pure (Json.mkObj [("ok", toJson [FrameObj.wellFormedB code table,
+    FrameObj.coherentB code table (FrameObj.markStacks code table)])])
+
 /-- `fn = "iter_seq"`: a script of `next`/`__length_hint__`/`__setstate__`/`__reduce__`
 on `iter(seq)` or `reversed(seq)`. -/
 def runIterSeq (j : Json) : Except String Json := do
@@ -453,6 +509,9 @@ def runCell (j : Json) : Except String Json := do
 def run (fn : String) (j : Json) : Except String Json :=
   match fn with
   | "frame_jump" => runFrameJump j
+  | "frame_set" => runFrameSet j
+  | "frame_lines" => runFrameLines j
+  | "frame_mark" => runFrameMark j
   | "iter_seq" => runIterSeq j
   | "enum_counts" => runEnum j
   | "cell_cmp" => runCell j

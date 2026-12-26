@@ -134,30 +134,32 @@ def markOne (o : Op) (oparg i nextI : Nat) (s : Int) (st : Stacks) : Stacks × B
   | .COPY => cont (pushValue s (peek s oparg))
   | o => cont (applyDelta s (stackEffect o oparg))
 
-/-- The scan of the instructions, lines 1336-1499. `EXTENDED_ARG` copies the stack
-to each prefix, lines 1343-1349. -/
+/-- The `while (opcode == EXTENDED_ARG)` loop, lines 1343-1349, from unit `j` with the argument
+read so far: the unit of the opcode itself, the argument of the prefixes, and the stacks, where
+each unit after a prefix gets the stack `s` of the instruction. -/
+def extLoop (code : Array Unit') (s : Int) : Nat → Nat → Nat → Stacks → Nat × Nat × Stacks
+  | 0, j, a, st => (j, a, st)
+  | k + 1, j, a, st =>
+    match code[j]? with
+    | some u =>
+      if u.op == .EXTENDED_ARG then extLoop code s k (j + 1) ((a <<< 8) ||| u.arg) (setS st (j + 1) s)
+      else (j, a, st)
+    | none => (j, a, st)
+
+/-- The scan of the instructions, lines 1336-1499. -/
 def scanCode (code : Array Unit') (len : Nat) : Nat → Nat → Stacks → Bool → Stacks × Bool
   | 0, _, st, todo => (st, todo)
   | fuel + 1, i, st, todo =>
     if i < len then
       let s := st.getD i UNINITIALIZED
-      let rec ext : Nat → Nat → Nat → Stacks → Nat × Nat × Stacks
-        | 0, j, a, st => (j, a, st)
-        | k + 1, j, a, st =>
-          match code[j]? with
-          | some u =>
-            if u.op == .EXTENDED_ARG then
-              ext k (j + 1) ((a <<< 8) ||| u.arg) (setS st (j + 1) s)
-            else (j, a, st)
-          | none => (j, a, st)
-      let (j, a, st) := ext 4 i 0 st
-      let u := code.getD j default
-      let oparg := (a <<< 8) ||| u.arg
-      let nextI := j + u.op.caches + 1
-      if s == UNINITIALIZED then scanCode code len fuel nextI st todo
+      let r := extLoop code s code.size i 0 st
+      let u := code.getD r.1 default
+      let oparg := (r.2.1 <<< 8) ||| u.arg
+      let nextI := r.1 + u.op.caches + 1
+      if s == UNINITIALIZED then scanCode code len fuel nextI r.2.2 todo
       else
-        let (st, t) := markOne u.op oparg j nextI s st
-        scanCode code len fuel nextI st (todo || t)
+        let m := markOne u.op oparg r.1 nextI s r.2.2
+        scanCode code len fuel nextI m.1 (todo || m.2)
     else (st, todo)
 
 /-- The scan of the exception table, lines 1500-1527. -/
@@ -220,15 +222,14 @@ def explainIncompatible (toS : Int) : String :=
     | 3 | 4 => "incompatible stacks"
     | _ => "can't jump into the body of a for loop"
 
-/-- `first_line_not_before`, lines 1606-1619; `lines` holds `-1` where no line starts. -/
+/-- `INT_MAX`. -/
+def INT_MAX : Int := 2147483647
+
+/-- `first_line_not_before`, lines 1606-1619; `lines` holds `-1` where no line starts. The
+search starts from `INT_MAX`, so a line `INT_MAX` is never found. -/
 def firstLineNotBefore (lines : Array Int) (line : Int) : Int :=
-  let r := lines.foldl (fun acc l =>
-    if l ≥ line then
-      match acc with
-      | none => some l
-      | some a => if l < a then some l else some a
-    else acc) (none : Option Int)
-  r.getD (-1)
+  let result := lines.foldl (fun result l => if l < result ∧ l ≥ line then l else result) INT_MAX
+  if result = INT_MAX then -1 else result
 
 /-- What `frame_lineno_set_impl` decides, lines 1713-1795, on a line event. -/
 inductive Jump where
@@ -237,6 +238,31 @@ inductive Jump where
   /-- `instr_ptr = best_addr`, after popping down to `best_stack`. -/
   | ok (addr : Nat) (bestStack : Int)
   deriving Repr, DecidableEq
+
+/-- The variables of the loop over the units, lines 1761-1765. -/
+structure Choice where
+  best : Int := OVERFLOWED
+  addr : Nat := 0
+  err : Int := -1
+  msg : String := "cannot find bytecode for specified line"
+
+/-- The body of the loop, lines 1767-1788, for unit `i`. -/
+def chooseStep (stacks : Stacks) (lines : Array Int) (newLine startStack : Int) (c : Choice) (i : Nat) : Choice :=
+  if lines.getD i (-1) = newLine then
+    let target := stacks.getD i UNINITIALIZED
+    if compatibleStack startStack target then
+      if target > c.best then { c with best := target, addr := i, err := 0 } else { c with err := 0 }
+    else if c.err < 0 then
+      if startStack = OVERFLOWED then { c with msg := "stack to deep to analyze" }
+      else if startStack = UNINITIALIZED then { c with msg := "can't jump from unreachable code" }
+      else { c with msg := explainIncompatible target, err := 1 }
+    else c
+  else c
+
+/-- Lines 1761-1795: the target unit and its stack, or the message of the `ValueError`. -/
+def chooseTarget (stacks : Stacks) (lines : Array Int) (newLine startStack : Int) : Jump :=
+  let c := (List.range lines.size).foldl (chooseStep stacks lines newLine startStack) {}
+  if c.err ≠ 0 then .error c.msg else .ok c.addr c.best
 
 /-- Lines 1731-1795: `value` is the requested line, `lasti` the current instruction. -/
 def linenoDecide (code : Array Unit') (table : Array Nat) (lines : Array Int)
@@ -247,23 +273,6 @@ def linenoDecide (code : Array Unit') (table : Array Nat) (lines : Array Int)
     if newLine < 0 then .error s!"line {value} comes after the current code block"
     else
       let stacks := markStacks code table
-      let startStack := stacks.getD lasti UNINITIALIZED
-      let step (acc : Int × Nat × Int × String) (ii : Int × Nat) :=
-        let (best, addr, err, msg) := acc
-        let (l, i) := ii
-        if l != newLine then acc
-        else
-          let target := stacks.getD i UNINITIALIZED
-          if compatibleStack startStack target then
-            if target > best then (target, i, 0, msg) else (best, addr, 0, msg)
-          else if err < 0 then
-            if startStack == OVERFLOWED then (best, addr, err, "stack to deep to analyze")
-            else if startStack == UNINITIALIZED then
-              (best, addr, err, "can't jump from unreachable code")
-            else (best, addr, 1, explainIncompatible target)
-          else acc
-      let (best, addr, err, msg) := (lines.toList.zipIdx).foldl step
-        (OVERFLOWED, 0, (-1 : Int), "cannot find bytecode for specified line")
-      if err != 0 then .error msg else .ok addr best
+      chooseTarget stacks lines newLine (stacks.getD lasti UNINITIALIZED)
 
 end PyLean.Bytecode.FrameObj
