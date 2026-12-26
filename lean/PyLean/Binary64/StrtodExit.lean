@@ -16,7 +16,7 @@ open Dt
 def Res (S : Nat) (rv x : F64) : Prop := Sc S rv x ∨ (S = 0 ∧ rv = F64.inf false ∧ x = F64.inf false)
 
 /-- The range the approximations stay in. -/
-def XB (S : Nat) (x : F64) : Prop := (S = 0 → pw (-800) ≤ x.toRat) ∧ (S = 106 → x.toRat < pw (-400))
+def XB (S : Nat) (x : F64) : Prop := (S = 0 → pw (-870) ≤ x.toRat) ∧ (S = 106 → x.toRat < pw (-400))
 
 /-- `v` is the value to round: `tdv` itself, or, when digits were cut off after the 18th, a value
 above it by less than one part in `10 ** 17`. -/
@@ -116,7 +116,7 @@ theorem fits_up {S : Nat} {rv x : F64} (h : Sc S rv x) (hb : XB S x)
   rcases h.cases with rfl | rfl
   · left
     have := hb.1 rfl
-    have h2 : pw (-900) ≤ pw (-800) := pw_le (by omega)
+    have h2 : pw (-900) ≤ pw (-870) := pw_le (by omega)
     exact ⟨rfl, by grind, hl rfl⟩
   · right
     have h1 := hb.2 rfl
@@ -147,7 +147,7 @@ theorem fits_dn {S : Nat} {rv x : F64} (h : Sc S rv x) (hb : XB S x) (hz : x.isZ
         exact_mod_cast this
       have h3 := Rat.mul_le_mul_of_nonneg_right hm (Rat.le_of_lt hp)
       rw [← DS.toRat_pos_eq h.xf h.xs] at h3
-      have h2 : 2 * pw (-900) ≤ pw (-800) := by rw [← pw_succ]; exact pw_le (by omega)
+      have h2 : 2 * pw (-900) ≤ pw (-870) := by rw [← pw_succ]; exact pw_le (by omega)
       grind
     · have := abs_toRat_lt h.xf
       rw [abs_of_nonneg (toRat_nonneg h.xf h.xs)] at this; grind
@@ -187,7 +187,7 @@ theorem fits_half {S : Nat} {rv x : F64} (h : Sc S rv x) (hb : XB S x)
   · left
     have h1 := hb.1 rfl
     refine ⟨rfl, ?_, ?_⟩
-    · have h2 : 2 * pw (-900) ≤ pw (-800) := by rw [← pw_succ]; exact pw_le (by omega)
+    · have h2 : 2 * pw (-900) ≤ pw (-870) := by rw [← pw_succ]; exact pw_le (by omega)
       grind
     · have := abs_toRat_lt h.xf
       rw [abs_of_nonneg (toRat_nonneg h.xf h.xs)] at this; grind
@@ -483,7 +483,7 @@ theorem step_le {S nd bcnd : Nat} {rv x : F64} {T v : Rat} {dsign : Bool} {delta
         · exact h.nonpow hg hn
         · rcases h.cases with rfl | rfl
           · obtain rfl := h.eq0
-            have : 200 ≤ rv.bexp := bexp_ge_of_val h.xf h.xs (k := 200) (by omega)
+            have : 150 ≤ rv.bexp := bexp_ge_of_val h.xf h.xs (k := 150) (by omega)
               (Rat.le_trans (pw_le (by omega)) (hb.1 rfl))
             omega
           · have := (h.normal106 (by omega)).1; omega
