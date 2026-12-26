@@ -11,6 +11,7 @@ import PyLean.TextLibs.BinasciiB85g
 import PyLean.TextLibs.BinasciiB85h
 import PyLean.TextLibs.BinasciiA85c
 import PyLean.TextLibs.BinasciiCrc
+import PyLean.TextLibs.Base64Entries
 import PyLean.TextLibs.CsvRoundTrip
 import PyLean.TextLibs.ReParseProps
 import PyLean.TextLibs.ReMisc
@@ -127,7 +128,6 @@ import PyLean.TextLibs.StringModFmtThm
 import PyLean.TextLibs.StringModTplGen
 import PyLean.TextLibs.StringModFmtGen
 import PyLean.TextLibs.StringModFmtField
-import PyLean.TextLibs.Base64Entries
 
 /-!
 Text and binary formats, CPython 3.15.2. `Modules/_struct.c` is modelled in
@@ -1412,7 +1412,7 @@ def binasciiExactEntries : List Entry := [
     source := "Modules/binascii.c:1404-1534; docs of a2b_base85 (ignorechars)", status := .proven
     prop := ``B85FilterLaw, thm := some ``b85FilterLaw_proven
     notes := "TextLibs/BinasciiB85g.lean; keeps the error kind, which b85_filter (toOption) did not. Ignored bytes inside a group, in the last group and after it. Wrong bodies rejected on 3.15.2 by decide witnesses: a group restarted at an ignored byte (b'0\\n0' is b'\\x00'), chunk_len counting a trailing ignored byte (b'000\\n' is two bytes), positions taken from the filtered input (b' ~~~~~' says byte 5, b'\\n\"' says position 1). The overflow position is (raw index of the fifth digit) // 5 * 5, so with ignored bytes it need not be where the hunk starts (b' ~~~~~' says 5; the hunk starts at 1); cosmetic, not recorded as a bug." }
-]
+] ++ base64Entries
 
 /-- `Modules/_sre/sre.c`: the Python-facing layer over an engine oracle (ReSre*.lean). -/
 def sreEntries : List Entry := [
@@ -4866,6 +4866,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries ++ stringModEntries ++ reModEntries ++ sreEntries ++ elementPathEntries ++ binasciiExactEntries ++ structDeallocEntries ++ base64Entries
+] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries ++ stringModEntries ++ reModEntries ++ sreEntries ++ elementPathEntries ++ binasciiExactEntries ++ structDeallocEntries
 
 end PyLean.TextLibs
