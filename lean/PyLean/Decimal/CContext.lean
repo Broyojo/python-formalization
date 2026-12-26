@@ -137,22 +137,63 @@ def listAsFlags : List SigKey → Py Status
 /-- `flags_as_dict`, _decimal.c:527-546. -/
 def flagsAsDict (st : Status) : SigDict := signalMap.map (fun s => (s, hasSignal st s))
 
-/-- `PyDict_GetItemWithError(val, signal)` then `PyObject_IsTrue` of the value (_decimal.c:571-583). -/
-def lookupKey (d : List (SigKey × SigVal)) (k : SigKey) : Option Bool :=
-  (d.find? (fun p => p.1 == k)).map (·.2.truth)
+/-- What `dict_as_flags` returns when it fails: `DEC_INVALID_SIGNALS` (not a dict, a wrong length, a
+missing signal) or `DEC_ERR_OCCURRED` (Python code called by the lookup or the truth test raised).
+`signaldict_richcompare` treats the two differently (_decimal.c:808-816). -/
+inductive DictFlagsErr where
+  | invalid (e : PyExc)
+  | occurred (e : PyExc)
+  deriving Repr, DecidableEq
 
-/-- `dict_as_flags`, _decimal.c:549-589. Since 3.15 it takes `PyAnyDict_Check`, so a
-`frozendict` is `CtxArg.dict` here; `_pydecimal` still wants a `dict`. -/
+/-- The exception that is set. -/
+def DictFlagsErr.exc : DictFlagsErr → PyExc
+  | .invalid e => e
+  | .occurred e => e
+
+/-- A `dict` or `frozendict` object, or an instance of a subclass (`PyAnyDict_Check`), as
+`dict_as_flags` reads it, over a state `σ` that the Python code it calls may change. `size` is
+`PyDict_Size`; `lookup` is `PyDict_GetItemWithError(val, signal)`: it calls the `__eq__` of a key of
+equal hash, so it may raise and may change the state, `none` is an absent key, and the value it finds
+is given by its truth test (`PyObject_IsTrue`: `__bool__`, else `__len__`), which may do the same. -/
+structure AnyDict (σ : Type) where
+  size : σ → Nat
+  lookup : Signal → σ → σ × Py (Option (σ → σ × Py Bool))
+
+/-- The loop of `dict_as_flags`, _decimal.c:568-587, over the remaining `signal_map` rows. -/
+def dictFlagsLoop {σ : Type} (d : AnyDict σ) : List Signal → Status → σ → σ × Except DictFlagsErr Status
+  | [], flags, s => (s, .ok flags)
+  | cm :: rest, flags, s =>
+    match d.lookup cm s with
+    | (s, .error e) => (s, .error (.occurred e))
+    | (s, .ok none) => (s, .error (.invalid (.keyError "'invalid signal dict'")))
+    | (s, .ok (some truth)) =>
+      match truth s with
+      | (s, .error e) => (s, .error (.occurred e))
+      | (s, .ok true) => dictFlagsLoop d rest (orBits flags cm.flagBits) s
+      | (s, .ok false) => dictFlagsLoop d rest flags s
+
+/-- `dict_as_flags`, _decimal.c:549-589, on an object that passes `PyAnyDict_Check`: the length test
+(:562-566), then the loop. -/
+def dictAsFlagsS {σ : Type} (d : AnyDict σ) (s : σ) : σ × Except DictFlagsErr Status :=
+  if d.size s ≠ 9 then (s, .error (.invalid (.keyError "'invalid signal dict'")))
+  else dictFlagsLoop d signalMap [] s
+
+/-- `PyErr_SetString(PyExc_TypeError, "argument must be a signal dict")`, _decimal.c:556-560. -/
+def notSignalDict : PyExc := .typeError "argument must be a signal dict"
+
+/-- A dict given by its items. The keys follow `SigKey`'s scope (the hash of a key that is not a
+signal differs from every signal's), so the lookup itself runs no Python code; the values' truth
+tests may raise (`SigVal.boolErr`) but change nothing. -/
+def AnyDict.ofItems {σ : Type} (d : List (SigKey × SigVal)) : AnyDict σ where
+  size := fun _ => d.length
+  lookup := fun k s => (s, .ok ((d.find? (fun p => p.1 == .sig k)).map (fun p s => (s, p.2.test))))
+
+/-- `dict_as_flags`, _decimal.c:549-589, on a value whose Python code changes no state, with the
+exception it sets. Since 3.15 it takes `PyAnyDict_Check`, so a `frozendict` is `CtxArg.dict` here;
+`_pydecimal` still wants a `dict`. -/
 def dictAsFlags : CtxArg → Py Status
-  | .dict d =>
-    if d.length ≠ 9 then .error (.keyError "'invalid signal dict'")
-    else
-      signalMap.foldlM (fun (flags : Status) cm =>
-        match lookupKey d (.sig cm) with
-        | none => .error (.keyError "'invalid signal dict'")
-        | some true => .ok (orBits flags cm.flagBits)
-        | some false => .ok flags) []
-  | _ => .error (.typeError "argument must be a signal dict")
+  | .dict d => (dictAsFlagsS (AnyDict.ofItems d) ()).2.mapError DictFlagsErr.exc
+  | _ => .error notSignalDict
 
 /-! ## The context -/
 
@@ -202,13 +243,17 @@ def getRound : CtxArg → Py Rounding
     | none => typeErrorInt invalidRoundingErr
   | _ => typeErrorInt invalidRoundingErr
 
-/-- `PyLong_AsSsize_t`. -/
+/-- `PyLong_AsSsize_t`, Objects/longobject.c:707-751, on an object: anything that fails
+`PyLong_Check` is `TypeError("an integer is required")` (no `__index__` is called), and an int
+outside `Py_ssize_t` is `OverflowError("Python int too large to convert to C ssize_t")`; both texts are
+constants (`PyErr_SetString`). -/
 def longAsSsize : CtxArg → Py Int
   | .int n =>
-    if n < mpdSsizeMin ∨ n > mpdSsizeMax then .error (.overflowError "~Python int too large to convert to C ssize_t")
+    if n < mpdSsizeMin ∨ n > mpdSsizeMax then
+      .error (.overflowError "Python int too large to convert to C ssize_t")
     else .ok n
   | .bool b => .ok (if b then 1 else 0)
-  | _ => .error (.typeError "~object cannot be interpreted as an integer")
+  | _ => .error (.typeError "an integer is required")
 
 /-- `context_setprec`, _decimal.c:954-971, and `mpd_qsetprec`, libmpdec/context.c:198-205. -/
 def contextSetprec (c : CContext) (v : CtxArg) : Py CContext := do
@@ -496,17 +541,21 @@ inductive SdOperand where
   | dict (d : List (SigKey × SigVal))
   | other
 
-/-- `signaldict_richcompare`, _decimal.c:791-824, for `==` (`ne = false`) and `!=`.
-`none` is `NotImplemented`. A dict with invalid signals compares as `NotImplemented`. -/
+/-- `signaldict_richcompare`, _decimal.c:791-824, for `==` (`ne = false`) and `!=`, on values.
+`none` is `NotImplemented`. A dict with invalid signals (`DEC_INVALID_SIGNALS`) compares as
+`NotImplemented`; an exception from a value's truth test (`DEC_ERR_OCCURRED`) propagates.
+Scope: the operand's own word at `SdFlagAddr(w)` is taken to be non-zero when `w` is not a
+`SignalDict`; `sdRichcompare` (CSdHeap.lean) has that read and the ordering operators. -/
 def signaldictRichcompare (v : SigObj) (w : SdOperand) (ne : Bool) : Py (Option Bool) :=
   match v, w with
   | none, .sd _ | none, .dict _ | none, .other => .error invalidSd
   | some _, .sd none => .error invalidSd
   | some a, .sd (some b) => .ok (some (((andBits a allBits) == (andBits b allBits)) != ne))
   | some a, .dict d =>
-    match dictAsFlags (.dict d) with
+    match (dictAsFlagsS (AnyDict.ofItems d) ()).2 with
     | .ok flags => .ok (some (((andBits a allBits) == (andBits flags allBits)) != ne))
-    | .error _ => .ok none
+    | .error (.invalid _) => .ok none
+    | .error (.occurred e) => .error e
   | some _, .other => .ok none
 
 /-- `signaldict_copy`, _decimal.c:827-834: a plain dict. -/

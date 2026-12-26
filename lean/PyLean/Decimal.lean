@@ -52,6 +52,7 @@ import PyLean.Decimal.PowerExactBody
 import PyLean.Decimal.PowExact
 import PyLean.Decimal.CRichProps
 import PyLean.Decimal.CFmtHelpers
+import PyLean.Decimal.CSdHeap
 
 /-!
 `Lib/_pydecimal.py` vs `Modules/_decimal/` (libmpdec), CPython 3.15.2.
@@ -1616,7 +1617,37 @@ def entries : List Entry := [
     source := "Modules/_decimal/_decimal.c:3723-3741; Lib/_pydecimal.py:596"
     status := .refuted, prop := ``PydecFormatOnlyInvalidSpec, thm := some ``pydecFormatOnlyInvalidSpec_refuted
     bug := some "decimal-c-format-fallback-int-limit"
-    notes := "Counterexample format(Decimal(10**4300), '_'): the fallback's _pydecimal.Decimal(str(d)) raises the int/str-limit ValueError. Bug decimal-c-format-fallback-int-limit." }
+    notes := "Counterexample format(Decimal(10**4300), '_'): the fallback's _pydecimal.Decimal(str(d)) raises the int/str-limit ValueError. Bug decimal-c-format-fallback-int-limit." },
+  { id := "decimal-c-dict-as-flags-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["dict_as_flags"]
+    statement := "dict_as_flags: a non-dict (a list or tuple of signals included) is TypeError('argument must be a signal dict'); a dict or frozendict of length other than 9 is KeyError('invalid signal dict') before any lookup; the nine signals are looked up in signal_map order, each value's truth test right after its lookup, and the first failure ends the run: an exception of the lookup or of __bool__ comes out unchanged (DEC_ERR_OCCURRED), a missing signal is the KeyError (DEC_INVALID_SIGNALS); otherwise the word has exactly the bits of the true signals."
+    source := "Modules/_decimal/_decimal.c:549-589"
+    status := .proven, prop := ``DictAsFlagsExact, thm := some ``dictAsFlagsExact_proven
+    notes := "Python code called from C (__bool__, a dict key's __eq__) is any function on the heap of contexts and SignalDicts: it may raise and may change them. The dict is its length and a lookup function, any for the theorem; _pydecimal accepts no frozendict. Tested by difftest sdh (raising and re-entrant __bool__, frozendict, wrong lengths, foreign keys) and wrong functions in CWrong.lean." },
+  { id := "decimal-c-signaldict-getitem-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["signaldict_getitem"]
+    statement := "ctx.flags[key]: ValueError('invalid signal dict') for a released SignalDict; for a signal, True exactly when the word has one of that signal's bits (one of seven for InvalidOperation); KeyError(invalid_signals_err) for any other key, by identity, with no __hash__ or __eq__ call."
+    source := "Modules/_decimal/_decimal.c:702-716"
+    status := .proven, prop := ``SdGetitemExact, thm := some ``sdGetitemExact_proven
+    notes := "For every heap, SignalDict and key. Difftest sdh." },
+  { id := "decimal-c-signaldict-setitem-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["signaldict_setitem"]
+    statement := "ctx.flags[key] = value and del ctx.flags[key], in order: ValueError('invalid signal dict') for a released SignalDict, ValueError('signal keys cannot be deleted'), KeyError(invalid_signals_err) before the value's truth test, the truth test's exception with nothing written, else exactly the signal's bits are set or cleared in that one word, and no other context or word changes."
+    source := "Modules/_decimal/_decimal.c:719-751"
+    status := .proven, prop := ``SdSetitemExact, thm := some ``sdSetitemExact_proven
+    notes := "Python code called from C (__bool__, a dict key's __eq__) is any function on the heap of contexts and SignalDicts: it may raise and may change them. The write goes through the pointer as it is after the truth test; if that made it NULL the model says crash (python/cpython#155493, open, a duplicate). Difftest sdh." },
+  { id := "decimal-c-signaldict-richcompare-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["signaldict_richcompare"]
+    statement := "Comparisons of a SignalDict: ValueError('invalid signal dict') for a released operand on either side, for all six operators, and for a right operand whose word C reads as 0 (an empty dict, [], 0.0); the ordering operators are otherwise NotImplemented; == with a SignalDict is equality of the raw words and != its negation; with a dict the word is compared with dict_as_flags of it, an invalid dict is NotImplemented and an exception of its Python code propagates; any other object is NotImplemented."
+    source := "Modules/_decimal/_decimal.c:791-824"
+    status := .proven, prop := ``SdRichcompareExact, thm := some ``sdRichcompareExact_proven
+    notes := "Python code called from C (__bool__, a dict key's __eq__) is any function on the heap of contexts and SignalDicts: it may raise and may change them. C reads SdFlagAddr(w) before it knows that w is a SignalDict (python/cpython#158063, open, a duplicate): whether that word is 0 is a parameter for objects other than a dict, and a read past a 16-byte object is outside the model. A NULL pointer after the dict's code ran is a crash (python/cpython#155493). Difftest sdh compares every pair of words." },
+  { id := "decimal-c-context-dealloc-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["context_dealloc", "context_clear"]
+    statement := "After context_dealloc, both SignalDicts of the context refuse every operation (len, iter, repr, copy, [], []=, del, six comparisons) with ValueError('invalid signal dict'), whatever the arguments, every other context and SignalDict is as it was, and no pointer to the freed context is left."
+    source := "Modules/_decimal/_decimal.c:1507-1529"
+    status := .proven, prop := ``ContextDeallocExact, thm := some ``contextDeallocExact_proven
+    notes := "WF and Linked are type invariants, established by context_new (decimal-c-context-new-exact). When the object is freed (reference counts, the garbage collector) is outside the model. Difftest sdh." }
 ]
 
 end PyLean.Decimal
