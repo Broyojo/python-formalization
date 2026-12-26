@@ -1,0 +1,83 @@
+id: bytecode-flineno-marklines-no-memoryerror
+title: "Setting frame.f_lineno raises SystemError instead of MemoryError when marklines() cannot allocate its array"
+priority: P5
+kind: wrong-exception
+module: bytecode
+files: [Objects/frameobject.c]
+functions: ["marklines", "frame_lineno_set_impl"]
+summary: |
+  `marklines` returns NULL when `PyMem_New(int, len)` fails (Objects/frameobject.c:1588-1591) and sets
+  no exception. `frame_lineno_set_impl` takes the NULL for a raised exception and returns -1
+  (:1741-1744), so the assignment ends in `SystemError: error return without exception set`.
+  `mark_stacks`, a few lines on, calls `PyErr_NoMemory()` in the same place (:1324-1328).
+likelihood: |
+  Very low: a debugger has to set `f_lineno` at the moment a small allocation fails.
+maybe_intended: |
+  No. Every other failing allocation of the setter gives MemoryError.
+reproducer: |
+  import sys
+  try:
+      import _testcapi
+  except ImportError:
+      sys.exit("needs _testcapi")
+
+  def victim():
+      yield 1
+      x = 2
+      yield x
+
+  def dummy():
+      return 1
+
+  def attempt(n):
+      """Set f_lineno while the n-th allocation from here fails."""
+      g = victim()
+      next(g)
+      frame, seen = g.gi_frame, []
+      line = victim.__code__.co_firstlineno + 2
+
+      def tracer(f, event, arg):
+          if event == "line" and not seen:
+              err = None
+              _testcapi.set_nomemory(n, n + 1)
+              try:
+                  frame.f_lineno = line
+              except BaseException as e:
+                  err = e
+              _testcapi.remove_mem_hooks()
+              seen.append(err)
+          return tracer
+
+      sys.settrace(tracer)
+      dummy()
+      sys.settrace(None)
+      return seen[0]
+
+  # which allocation is the one in marklines() differs between runs
+  errors = [attempt(n) for n in range(4)]
+  print(errors)
+  if any(type(e) is SystemError for e in errors):
+      print("REPRODUCED bytecode-flineno-marklines-no-memoryerror")
+expected: |
+  MemoryError.
+observed: |
+  python3 3.15.2: SystemError('error return without exception set'). REPRODUCED.
+  main (vendor/cpython-main/python.exe): the same. REPRODUCED.
+  /usr/bin/python3.14 (3.14.4): the same. REPRODUCED.
+promised_by: |
+  Doc/c-api/exceptions.rst: a function that fails sets the error indicator before it returns its error
+  value; Doc/c-api/memory.rst: PyMem_Malloc returns NULL and does not set an exception.
+cause: |
+  Objects/frameobject.c:1588-1591 returns NULL without `PyErr_NoMemory()`; :1741-1744 returns -1.
+possible_fix: |
+  Call `PyErr_NoMemory()` before `return NULL` in `marklines`.
+duplicates:
+  issues:
+    - {number: 151126, state: open, relation: related, reason: "umbrella issue for missing PyErr_NoMemory calls, fixed file by file; neither it nor the PRs found for it name frameobject.c or marklines"}
+  queries: ["marklines", "frame_lineno_set_impl", "f_lineno SystemError error return without exception set",
+            "f_lineno MemoryError", "linestarts PyErr_NoMemory", "frameobject.c missing PyErr_NoMemory",
+            "set_nomemory SystemError", "PyMem_New without PyErr_NoMemory", "missing PyErr_NoMemory",
+            "f_lineno out of memory", "151126 frameobject", "gh-151126"]
+lean:
+  property: PyLean.Bytecode.FrameObj.SetLinenoRaises
+  theorem: PyLean.Bytecode.FrameObj.setLinenoRaises_refuted

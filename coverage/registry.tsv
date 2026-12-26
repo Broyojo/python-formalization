@@ -3646,7 +3646,7 @@ typeobj-getattr-hook-found	proven	Objects/typeobject.c	_Py_slot_tp_getattr_hook
 typeobj-getattr-hook-missing	proven	Objects/typeobject.c	_Py_slot_tp_getattr_hook
 typeobj-getattribute-fallback	proven	Objects/typeobject.c	_Py_slot_tp_getattr_hook,call_attribute
 typeobj-no-hook-dispatch	proven	Objects/typeobject.c	_Py_slot_tp_getattr_hook
-typeobj-optional-attr-agrees	proven	Objects/object.c	PyObject_GetOptionalAttr,PyObject_GetAttr
+typeobj-optional-attr-agrees	proven	Objects/object.c	_PyObject_GenericGetAttrWithDict
 typeobj-slot-setattr	proven	Objects/typeobject.c	
 typeobj-slot-descr-set	proven	Objects/typeobject.c	
 typeobj-slot-descr-get	proven	Objects/typeobject.c	
@@ -3700,7 +3700,7 @@ typeobj-hash-no-slot	proven	Objects/object.c
 typeobj-long-hash	proven	Objects/longobject.c	long_hash
 typeobj-attr-context	proven	Objects/object.c	
 typeobj-setattr-no-slot	proven	Objects/object.c	
-typeobj-get-method	proven	Objects/object.c	_PyObject_GetMethod,_PyObject_GetMethodStackRef
+typeobj-get-method	proven	Objects/object.c	_PyObject_GetMethod
 typeobj-setdict	proven	Objects/typeobject.c	
 typeobj-getdict	proven	Objects/typeobject.c	
 typeobj-size-order	proven	Objects/abstract.c	PyObject_Size,PyMapping_Size
@@ -4063,6 +4063,20 @@ typeobj-exc-keyerror-str-no-crash	refuted	Objects/exceptions.c	KeyError_str
 typeobj-exc-str-no-crash-else	proven	Objects/exceptions.c	BaseException_str
 typeobj-exc-repr-no-crash-else	proven	Objects/exceptions.c	BaseException_repr
 typeobj-exc-keyerror-str-no-crash-else	proven	Objects/exceptions.c	KeyError_str
+typeobj-obj-repr-any	proven	Objects/object.c	PyObject_Repr
+typeobj-obj-str-any	proven	Objects/object.c	PyObject_Str
+typeobj-obj-do-richcompare-any	proven	Objects/object.c	do_richcompare
+typeobj-obj-richcompare-any	proven	Objects/object.c	PyObject_RichCompare
+typeobj-obj-richcomparebool-any	proven	Objects/object.c	PyObject_RichCompareBool
+typeobj-obj-istrue-any	proven	Objects/object.c	PyObject_IsTrue
+typeobj-obj-generic-getattr-any	proven	Objects/object.c	_PyObject_GenericGetAttrWithDict
+typeobj-obj-getattr-any	proven	Objects/object.c	PyObject_GetAttr
+typeobj-obj-optional-attr-any	proven	Objects/object.c	PyObject_GetOptionalAttr
+typeobj-obj-dictptr-any	proven	Objects/object.c	_PyObject_GetDictPtr
+typeobj-obj-get-method-any	proven	Objects/object.c	_PyObject_GetMethod
+typeobj-obj-get-method-stackref-any	proven	Objects/object.c	_PyObject_GetMethodStackRef
+typeobj-obj-is-immortal	proven	Objects/object.c	PyUnstable_IsImmortal
+typeobj-obj-reftracer-pair	proven	Objects/object.c	PyRefTracer_SetTracer,PyRefTracer_GetTracer
 gen-send-ex-outcomes	proven	Objects/genobject.c	gen_send_ex,gen_send_ex2
 gen-send-stop-iteration	proven	Objects/genobject.c	gen_send,gen_set_stop_iteration
 gen-throw-current-outcomes	proven	Objects/genobject.c	gen_throw_current_exception,gen_set_stop_iteration
@@ -4240,7 +4254,16 @@ bytecode-raise-varargs	proven	Python/bytecodes.c	opcode:RAISE_VARARGS
 bytecode-create-init-frame	proven	Python/bytecodes.c	opcode:_CREATE_INIT_FRAME
 bytecode-end-for	proven	Python/bytecodes.c	opcode:END_FOR
 bytecode-frame-swap-shallow	proven	Objects/frameobject.c	stack_swap,peek,push_value,top_of_stack
-bytecode-frame-first-line	proven	Objects/frameobject.c	first_line_not_before,marklines
+bytecode-frame-first-line	proven	Objects/frameobject.c	first_line_not_before
+bytecode-frame-compatible-kind	proven	Objects/frameobject.c	compatible_kind
+bytecode-frame-push-value	proven	Objects/frameobject.c	push_value
+bytecode-frame-stack-swap	proven	Objects/frameobject.c	stack_swap
+bytecode-frame-pop-to-level	proven	Objects/frameobject.c	pop_to_level
+bytecode-frame-compatible-stack	proven	Objects/frameobject.c	compatible_stack
+bytecode-frame-marklines	proven	Objects/frameobject.c	marklines
+bytecode-frame-mark-stacks	proven	Objects/frameobject.c	mark_stacks
+bytecode-frame-set-lineno	proven	Objects/frameobject.c	frame_lineno_set_impl
+bytecode-flineno-marklines-no-memoryerror	refuted	Objects/frameobject.c	marklines,frame_lineno_set_impl
 bytecode-iter-setstate	proven	Objects/iterobject.c	iter_setstate
 bytecode-iter-len-reduce	proven	Objects/iterobject.c	iter_len,iter_reduce,iter_setstate
 bytecode-iter-len-hint	proven	Objects/iterobject.c	iter_len
@@ -4253,7 +4276,7 @@ bytecode-anext-coroutine	open	Objects/iterobject.c	anextawaitable_iternext,anext
 bytecode-enum-reduce	open	Objects/enumobject.c	enum_reduce
 bytecode-reversed-setstate	open	Objects/enumobject.c	reversed_setstate,reversed_len
 bytecode-yield-suspends	proven	Python/bytecodes.c	opcode:YIELD_VALUE,opcode:_YIELD_VALUE
-bytecode-frame-push-pop	open	Objects/frameobject.c	push_value,pop_value,top_of_stack
+bytecode-frame-push-pop	proven	Objects/frameobject.c	pop_value,top_of_stack
 bytecode-lawful-builtin	proven	Python/bytecodes.c	
 bytecode-gap-str-percent	open	Objects/unicodeobject.c	
 bytecode-gap-float-pow-complex	open	Objects/floatobject.c	
