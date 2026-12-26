@@ -9,8 +9,12 @@ with Fraction(n, d). Ints of 1000+ digits travel as {"hex": hex(i)}, since
 json cannot print ints past the int string-conversion limit.
 """
 
+import fractions
+import itertools
+import math
 import numbers
 import sys
+import unicodedata
 from decimal import Decimal
 from fractions import Fraction
 
@@ -24,7 +28,7 @@ FNS_UNARY = ["str", "format", "format", "format", "format", "floor", "ceil", "tr
              "neg", "abs"]
 FNS_BINARY = ["add", "sub", "mul", "truediv", "floordiv", "mod", "divmod",
               "eq", "lt", "le", "gt", "ge"]
-FNS_OTHER = ["ctor", "ctor1", "ctor1", "parse", "parse", "parse", "decimal", "dechash"]
+FNS_OTHER = ["rte", "rte", "rtf", "rtf", "rtf", "ctor", "ctor1", "ctor1", "parse", "parse", "parse", "decimal", "dechash"]
 
 
 def enc(i):
@@ -59,7 +63,8 @@ def edge_frac(rng, huge=False):
 
 
 DIGITS = "0123456789"
-UDIGITS = "٠٥۳१１９"
+# every Unicode decimal digit
+UDIGITS = [chr(_c) for _c in range(128, 0x110000) if unicodedata.category(chr(_c)) == "Nd"]
 WS = [" ", "\t", "\n", "\x0b", "\x0c", "\r", "\x1c", "\x1f", "\x85", "\xa0", " ",
       " ", " ", " ", " ", " ", " ", "　", "​"]
 
@@ -340,6 +345,8 @@ def answer(spec):
     """An answer spec is a value, or ["raise", cls, msg]."""
     if isinstance(spec, list) and spec and spec[0] == "raise":
         raise EXC[spec[1]](spec[2])
+    if isinstance(spec, dict) and "fl" in spec:
+        return unbits(spec["fl"])
     return dec(spec) if isinstance(spec, dict) else spec
 
 
@@ -368,11 +375,70 @@ def _payload(p):
 
 
 class RatioObj(Named):
-    def __init__(self, p):
-        self.p = p
+    def __init__(self, p, how="tuple"):
+        self.p, self.how = p, how
 
     def as_integer_ratio(self):
-        return _payload(self.p)
+        r = _payload(self.p)
+        if self.how == "list" and isinstance(r, tuple):
+            return list(r)
+        if self.how == "iter" and isinstance(r, tuple):
+            return iter(r)
+        return r
+
+
+class StrSub(str):
+    pass
+
+
+class ComplexSub(complex):
+    pass
+
+
+class ComplexObj(Named):
+    """A numbers.Complex whose answers are given."""
+
+    def __init__(self, im, re, fl, cx):
+        self.im, self.re, self.fl, self.cx = im, re, fl, cx
+
+    imag = property(lambda self: answer(self.im))
+    real = property(lambda self: answer(self.re))
+
+    def __float__(self):
+        return answer(self.fl)
+
+    def __complex__(self):
+        return complex(answer(self.cx), 1.0)
+
+
+numbers.Complex.register(ComplexObj)
+
+
+class RealObj(ComplexObj):
+    """The same registered as numbers.Real."""
+
+
+numbers.Real.register(RealObj)
+
+
+class BoundObj(Named):
+    """A max_denominator that behaves like an int, or raises from one comparison."""
+
+    def __init__(self, v, bad):
+        self.v, self.bad = v, bad
+
+    def _cmp(name, op):
+        def f(self, other):
+            if self.bad == name:
+                raise RuntimeError("from " + name)
+            return op(self.v, other)
+        return f
+
+    __lt__ = _cmp("lt", lambda a, b: a < b)
+    __gt__ = _cmp("gt", lambda a, b: a > b)
+    __ge__ = _cmp("ge", lambda a, b: a >= b)
+    __le__ = _cmp("le", lambda a, b: a <= b)
+    __sub__ = _cmp("sub", lambda a, b: a - b)
 
 
 class FloatSub(float):
@@ -465,6 +531,8 @@ def make_val(sp, objs, ins):
         return bool(a[0])
     if k == "float":
         return unbits(a[0])
+    if k == "complex":
+        return complex(unbits(a[0]), unbits(a[1]))
     if k == "dec":
         return Decimal(a[0])
     if k == "str":
@@ -477,7 +545,10 @@ def make_val(sp, objs, ins):
         f = CLASSES[a[0]]._from_coprime_ints(make_val(a[1], objs, ins), make_val(a[2], objs, ins))
         ins.append(f)
         return f
-    o = {"rat": lambda: RatObj(a[0], a[1]), "ratio": lambda: RatioObj(a[0]),
+    o = {"rat": lambda: RatObj(a[0], a[1]), "ratio": lambda: RatioObj(*a),
+         "strsub": lambda: StrSub(a[0]), "complexsub": lambda: ComplexSub(unbits(a[0]), unbits(a[1])),
+         "complexobj": lambda: ComplexObj(*a), "realobj": lambda: RealObj(*a),
+         "bound": lambda: BoundObj(dec(a[0]), a[1]),
          "intsub": lambda: IntSub(dec(a[0])), "floatsub": lambda: FloatSub(unbits(a[0])),
          "floatsubratio": lambda: FloatSubRatio(unbits(a[0]), a[1]),
          "decsub": lambda: DecSub(a[0]), "decsubratio": lambda: DecSubRatio(a[0], a[1]),
@@ -509,6 +580,8 @@ def encv(v, objs, ins):
         return {"int": enc(v)}
     if type(v) is float:
         return {"float": bits(v)}
+    if type(v) is complex:
+        return {"complex": [bits(v.real), bits(v.imag)]}
     if type(v) is str:
         return {"str": v}
     if type(v) is Decimal:
@@ -546,7 +619,28 @@ def describe_obj(x, objs, ins):
             return {"noniter": type(r).__name__}
         return {"items": [ev(t) for t in it]}
 
+    def ratio_seq():
+        r = x.as_integer_ratio()
+        try:
+            it = iter(r)
+        except TypeError:
+            return {"noniter": type(r).__name__}
+        sized = type(r) in (tuple, list, dict)
+        return {"items": [ev(t) for t in (it if sized else itertools.islice(it, 3))], "sized": sized}
+
     return {
+        "isFraction": ask(lambda: isinstance(x, Fraction)),
+        "isIntTy": ask(lambda: isinstance(x, int)),
+        "isComplexTy": ask(lambda: isinstance(x, complex)),
+        "isReal": ask(lambda: isinstance(x, numbers.Real)),
+        "isComplexABC": ask(lambda: isinstance(x, numbers.Complex)),
+        "strOf": ask(lambda: str.__str__(x) if isinstance(x, str) else None),
+        "imag": ask(lambda: x.imag, ev),
+        "real": ask(lambda: x.real, ev),
+        "toFloat": ask(lambda: bits(float(x))),
+        "toComplex": ask(lambda: complex(x), ev),
+        "ratioSeq": ask(ratio_seq),
+        "index": ask(lambda: operator.index(x), ev),
         "isRational": ask(lambda: isinstance(x, numbers.Rational)),
         "isIntegral": ask(lambda: isinstance(x, numbers.Integral)),
         "floatOf": ask(lambda: bits(x) if isinstance(x, float) else None),
@@ -597,6 +691,12 @@ def rand_payload(rng):
                                                  [enc(a), enc(b), enc(c)], enc(a)]))
 
 
+def rand_complexobj(rng):
+    num = lambda: rand_answer(rng, lambda: rng.choice([0, 0, {"fl": 0}, 1, {"fl": rand_float_bits(rng)}]))
+    fl = lambda: rand_answer(rng, lambda: {"fl": rand_float_bits(rng)})
+    return [rng.choice(["complexobj", "realobj"]), num(), num(), fl(), fl()]
+
+
 def rand_operand(rng):
     a, b = edge_int(rng), edge_int(rng)
     ans_int = lambda v: rand_answer(rng, lambda: enc(v))
@@ -607,7 +707,11 @@ def rand_operand(rng):
         ["cls", rng.randrange(2)],
         ["frac", rng.choice([0, 1]), ["int", enc(a)], ["int", enc(abs(b) or 1)]],
         ["rat", ans_int(a), ans_int(b or 1)],
-        ["ratio", rand_payload(rng)],
+        ["ratio", rand_payload(rng), rng.choice(["tuple", "list", "iter"])],
+        ["complex", rand_float_bits(rng), rng.choice([0, bits(-0.0), rand_float_bits(rng)])],
+        ["complexsub", rand_float_bits(rng), rng.choice([0, rand_float_bits(rng)])],
+        ["strsub", rand_numstr(rng)],
+        rand_complexobj(rng),
         ["intsub", enc(a)], ["floatsub", rand_float_bits(rng)],
         ["floatsubratio", rand_float_bits(rng), rand_payload(rng)],
         ["decsub", rng.choice(DECS)], ["decsubratio", rng.choice(DECS), rand_payload(rng)],
@@ -639,10 +743,204 @@ def rand_self(rng, allow_obj=False):
 
 O_FNS = ["o_from_number", "o_from_number", "o_from_float", "o_from_float", "o_from_decimal",
          "o_from_decimal", "o_fci", "o_repr", "o_bool", "o_reduce", "o_copy", "o_deepcopy",
-         "o_pos", "o_neg", "o_abs", "o_cmp", "o_cmp", "o_cmp", "o_rpow", "o_rpow", "o_rpow"]
+         "o_pos", "o_neg", "o_abs", "o_cmp", "o_cmp", "o_cmp", "o_rpow", "o_rpow", "o_rpow"] + \
+    ["o_new"] * 9 + ["o_eq"] * 6 + ["o_pow"] * 6 + ["o_fb"] * 8 + ["o_limit"] * 5 + \
+    ["o_int"] * 3 + ["o_ratio", "o_hash", "o_format", "o_format", "o_format"]
 
 OPS = {"lt": "__lt__", "gt": "__gt__", "le": "__le__", "ge": "__ge__"}
-ORDER = ("self", "x", "n", "d", "modulo")
+ORDER = ("self", "x", "y", "n", "d", "modulo")
+
+
+class Table:
+    """Records every operator the model leaves to the operands, by running the statements of
+    fractions.py that use them. The recorded answers are inputs of the model; the expected
+    result always comes from fractions.py itself."""
+
+    def __init__(self, objs, ins):
+        self.objs, self.ins, self.rows = objs, list(ins), []
+
+    def ev(self, v):
+        return encv(v, self.objs, self.ins)
+
+    def rec(self, name, f, *args):
+        key = [name] + [self.ev(v) for v in args]
+        try:
+            v = f(*args)
+        except Exception as e:
+            self.rows.append([key, {"exc": type(e).__name__, "msg": str(e)}])
+            raise
+        conv = v if name in ("str", "truth") else self.ev(v)
+        self.rows.append([key, {"ok": conv}])
+        if issubclass(type(v), Fraction) and not any(v is i for i in self.ins):
+            self.ins.append(v)
+        return v
+
+    def op(self, name, *args):
+        f = {"add": operator.add, "sub": operator.sub, "mul": operator.mul, "pow": operator.pow,
+             "floordiv": operator.floordiv, "eq": operator.eq, "ge": operator.ge, "lt": operator.lt,
+             "gt": operator.gt, "le": operator.le, "neg": operator.neg, "gcd": math.gcd,
+             "index": operator.index, "str": str}[name]
+        if all(type(v) is int for v in args):
+            return f(*args)
+        return self.rec(name, f, *args)
+
+    def new2(self, x, y):
+        op = self.op
+        n, d = op("mul", x.numerator, y.denominator), op("mul", y.numerator, x.denominator)
+        if op("eq", d, 0):
+            op("str", n)
+            return
+        g = op("gcd", n, d)
+        if op("lt", d, 0):
+            g = op("neg", g)
+        op("floordiv", n, g)
+        op("floordiv", d, g)
+
+    def eq(self, a, b):
+        op = self.op
+        if type(b) is int or isinstance(b, numbers.Rational):
+            if op("eq", a._numerator, b.numerator):
+                op("eq", a._denominator, b.denominator)
+            return
+        if isinstance(b, numbers.Complex) and op("eq", b.imag, 0):
+            b = b.real
+        if isinstance(b, float):
+            op("eq", 0.0, b)
+
+    def pow(self, a, b):
+        op = self.op
+        if isinstance(b, numbers.Rational):
+            if op("eq", b.denominator, 1):
+                p = b.numerator
+                if type(p) is int:
+                    return
+                if op("ge", p, 0):
+                    op("pow", a._numerator, p)
+                    op("pow", a._denominator, p)
+                elif a._numerator > 0:
+                    op("pow", a._denominator, op("neg", p))
+                    op("pow", a._numerator, op("neg", p))
+                elif a._numerator == 0:
+                    op("str", op("pow", a._denominator, op("neg", p)))
+                else:
+                    op("pow", -a._denominator, op("neg", p))
+                    op("pow", -a._numerator, op("neg", p))
+            else:
+                op("pow", a._numerator / a._denominator, float(b))
+        elif isinstance(b, (float, complex)):
+            op("pow", a._numerator / a._denominator, b)
+
+    def int(self, a, index):
+        op = self.op
+        if op("lt", a._numerator, 0):
+            v = op("neg", op("floordiv", op("neg", a._numerator), a._denominator))
+        else:
+            v = op("floordiv", a._numerator, a._denominator)
+        if index:
+            op("index", v)
+
+    def limit(self, a, m):
+        op = self.op
+        if op("lt", m, 1) or op("le", a._denominator, m):
+            return
+        p0, q0, p1, q1 = 0, 1, 1, 0
+        n, d = a._numerator, a._denominator
+        while True:
+            e = n // d
+            q2 = q0 + e * q1
+            if op("gt", q2, m):
+                break
+            p0, q0, p1, q1 = p1, q1, p0 + e * p1, q2
+            n, d = d, n - e * d
+        k = op("floordiv", op("sub", m, q0), q1)
+        if not op("le", op("mul", 2 * d, op("add", q0, op("mul", k, q1))), a._denominator):
+            op("add", p0, op("mul", k, p1))
+            op("add", q0, op("mul", k, q1))
+
+
+def table(objs, ins, thunk):
+    t = Table(objs, ins)
+    try:
+        thunk(t)
+    except Exception:
+        pass
+    return t.rows
+
+
+REAL_OPS = {"add": ("__add__", "__radd__"), "sub": ("__sub__", "__rsub__"), "mul": ("__mul__", "__rmul__"),
+            "truediv": ("__truediv__", "__rtruediv__")}
+
+
+def mono(a, b):
+    """mono doc"""
+    return ("mono", (a, b))
+
+
+def fb(a, b):
+    return ("fb", (a, b))
+
+
+def fb_method(c):
+    if c.get("real"):
+        return getattr(Fraction, REAL_OPS[c["real"]][c["rev"]])
+    pair = Fraction._operator_fallbacks(mono, fb) if c["hc"] is None else \
+        Fraction._operator_fallbacks(mono, fb, c["hc"])
+    return pair[c["rev"]]
+
+
+def rand_pow_operand(rng):
+    small = lambda: rng.randrange(-6, 7)
+    r = rng.random()
+    if r < 0.25:
+        return rng.choice([["int", rng.randrange(-8, 9)], ["bool", rng.randrange(2)], ["intsub", small()]])
+    if r < 0.45:
+        return ["frac", rng.choice([0, 1]), ["int", small()], ["int", rng.choice([1, 1, 2, 3])]]
+    if r < 0.6:
+        return ["rat", rand_answer(rng, lambda: rng.choice([small(), {"fl": bits(2.0)}, {"fl": bits(-0.5)}])),
+                rand_answer(rng, lambda: rng.choice([1, 1, 2, {"fl": bits(1.0)}, {"fl": bits(2.0)}]))]
+    while True:
+        sp = rand_operand(rng)
+        if sp[0] not in ("int", "frac", "rat", "intsub"):
+            return sp
+
+
+def rand_new_operand(rng):
+    if rng.random() < 0.3:
+        return [rng.choice(["str", "str", "str", "strsub"]), rand_numstr(rng)]
+    return rand_operand(rng)
+
+
+def rand_new_pair(rng):
+    a, b = edge_int(rng, rng.random() < 0.03), edge_int(rng, rng.random() < 0.03)
+    slot = lambda v: rand_answer(rng, lambda: rng.choice([enc(v), enc(v), {"fl": rand_float_bits(rng)}]))
+    one = lambda v: rng.choice([["int", enc(v)], ["int", enc(v)], ["bool", v % 2], ["intsub", enc(v)],
+                                ["frac", rng.choice([0, 1]), ["int", enc(v)], ["int", rng.randrange(1, 9)]],
+                                ["rat", slot(v), slot(edge_int(rng) or 1)]])
+    x = one(a) if rng.random() < 0.85 else rand_operand(rng)
+    y = one(rng.choice([b, b, b, 0])) if rng.random() < 0.85 else rand_operand(rng)
+    return x, y
+
+
+def rand_bound(rng, d):
+    v = rng.choice([1, 2, 3, 10, 100, rng.randrange(1, 1000), abs(d), max(abs(d) - 1, 1), abs(d) // 2 + 1,
+                    0, -1, rng.randrange(1, 10 ** 12)])
+    small = min(abs(v), 10 ** 15)
+    return rng.choice([
+        ["int", enc(v)], ["int", enc(v)], ["bool", rng.randrange(2)], ["intsub", enc(v)],
+        ["float", bits(small + rng.choice([0.0, 0.5, 0.25]))], ["float", rand_float_bits(rng)],
+        ["frac", rng.choice([0, 0]), ["int", enc(rng.choice([2 * v + 1, 3 * v + 1]))], ["int", rng.choice([2, 3])]],
+        ["bound", enc(v), rng.choice(["", "", "lt", "ge", "sub", "le"])], ["none"], ["str", "7"], ["opaque"]])
+
+
+def rand_int_slot(rng):
+    r = rng.random()
+    if r < 0.15:
+        return ["float", rand_float_bits(rng)]
+    if r < 0.25:
+        return ["intsub", enc(edge_int(rng))]
+    if r < 0.3:
+        return ["bool", rng.randrange(2)]
+    return ["int", enc(edge_int(rng))]
 
 
 def o_build(c):
@@ -659,6 +957,58 @@ def o_gen(rng, fn):
     if fn in ("o_from_number", "o_from_float", "o_from_decimal"):
         c["cls"] = rng.choice([0, 0, 1, 2, 3])
         specs["x"] = rand_operand(rng)
+    elif fn == "o_new":
+        c["cls"] = rng.choice([0, 0, 0, 1, 1, 2, 3])
+        r = rng.random()
+        if r < 0.55:
+            specs["x"] = rand_new_operand(rng)
+        elif r < 0.97:
+            specs["x"], specs["y"] = rand_new_pair(rng)
+    elif fn == "o_eq":
+        specs["self"] = rand_self(rng)
+        specs["x"] = rand_operand(rng)
+        if rng.random() < 0.4:
+            # an operand that is often equal, from a value that both can hold
+            n, d = rng.randrange(-20, 21), rng.choice([1, 1, 2, 4])
+            f = Fraction(n, d)
+            n, d, v = f.numerator, f.denominator, f.numerator / f.denominator
+            specs["self"] = ["frac", rng.choice([0, 1, 4]), ["int", n], ["int", d]]
+            specs["x"] = rng.choice([["float", bits(v)], ["complex", bits(v), 0], ["int", n], ["floatsub", bits(v)],
+                                     ["rat", n, d], ["rat", {"fl": bits(float(n))}, d], ["complexsub", bits(v), 0],
+                                     ["complexobj", 0, {"fl": bits(v)}, 0, 0], ["frac", 1, ["int", n], ["int", d]]])
+    elif fn == "o_pow":
+        big = rng.random() < 0.08
+        specs["self"] = ["frac", rng.choice([0, 1]),
+                         ["int", enc(rng.choice([0, 0, rng.randrange(-30, 31), 10 ** 400 if big else 1]))],
+                         ["int", enc(rng.choice([1, 2, 3, rng.randrange(1, 40), 10 ** 1000 if big else 1]))]]
+        specs["x"] = rand_pow_operand(rng)
+        if rng.random() < 0.05:
+            specs["modulo"] = ["int", 3]
+    elif fn == "o_fb":
+        specs["self"] = rand_self(rng)
+        specs["x"] = rand_operand(rng)
+        c["rev"] = rng.random() < 0.5
+        c["hc"] = rng.choice([None, True, False])
+        if rng.random() < 0.3:
+            c["real"], c["hc"] = rng.choice(list(REAL_OPS)), None
+    elif fn == "o_limit":
+        s = rand_self(rng)
+        s[0:2] = ["frac", rng.choice([0, 0, 1])]
+        specs["self"] = s
+        if rng.random() < 0.95:
+            specs["x"] = rand_bound(rng, dec(s[3][1]))
+    elif fn == "o_int":
+        specs["self"] = ["frac", rng.choice([0, 1]), rand_int_slot(rng), rand_int_slot(rng)]
+        c["custom"] = rng.random() < 0.4
+    elif fn in ("o_hash", "o_format"):
+        specs["self"] = rand_self(rng)
+        if fn == "o_format":
+            c["spec"] = rand_spec(rng)
+            if rng.random() < 0.03:
+                k = rng.choice([4300, 4301])
+                c["spec"] = rng.choice(["0" * k + "1f", "." + "0" * k + "f", "." + "0" * (k - 1) + "3g", "1" * 4301])
+            if rng.random() < 0.05:
+                c["spec"] = rng.choice(["é<5", "'", "<<<", "\\n", "=05f", "*>010.2e"])
     elif fn == "o_fci":
         c["cls"] = rng.choice([0, 1, 2, 3])
         specs["n"] = rand_slot(rng, True) if rng.random() < 0.5 else rand_operand(rng)
@@ -709,9 +1059,34 @@ def o_gen(rng, fn):
                 binops.append([["pow", ev(fa), ev(fb)], ask(lambda: fa ** fb, ev)])
             except Exception:
                 pass
+    y = vals.get("y")
+    if fn == "o_new" and y is not None and isinstance(x, numbers.Rational) is True and isinstance(y, numbers.Rational):
+        binops += table(objs, ins, lambda t: t.new2(x, y))
+    if fn == "o_eq":
+        binops += table(objs, ins, lambda t: t.eq(s, x))
+    if fn == "o_pow" and "modulo" not in vals:
+        binops += table(objs, ins, lambda t: t.pow(s, x))
+    if fn == "o_int":
+        binops += table(objs, ins, lambda t: t.int(s, not c["custom"]))
+    if fn == "o_limit" and "x" in vals:
+        binops += table(objs, ins, lambda t: t.limit(s, x))
+    if fn == "o_fb" and c.get("real"):
+        o = getattr(operator, c["real"])
+
+        def fallback(t):
+            fs = s._numerator / s._denominator
+            if not c["rev"]:
+                t.rec("fb", o, fs, x)
+            elif isinstance(x, numbers.Real):
+                t.rec("fb", o, float(x), fs)
+            else:
+                t.rec("fb", o, complex(x), fs)
+        binops += table(objs, ins, fallback)
     c["calls"], c["binops"] = calls, binops
     if "x" in vals:
         c["reprs"] = [[ev(x), ask(lambda: repr(x))]]
+    if fn == "o_format":
+        c["reprs"] = [[{"str": t}, {"ok": repr(t)}] for t in (c["spec"], type(s).__name__)]
     return c
 
 
@@ -748,6 +1123,25 @@ def o_run(c):
             return ev(Fraction.__abs__(s))
         if fn == "o_cmp":
             return ev(getattr(Fraction, OPS[c["op"]])(s, x))
+        if fn == "o_new":
+            return ev(CLASSES[c["cls"]](*(vals[k] for k in ("x", "y") if k in vals)))
+        if fn == "o_ratio":
+            return ev(Fraction.as_integer_ratio(s))
+        if fn == "o_hash":
+            return ev(Fraction.__hash__(s))
+        if fn == "o_int":
+            return ev(Fraction.__int__(s, lambda v: ("idx", v)) if c["custom"] else Fraction.__int__(s))
+        if fn == "o_limit":
+            return ev(Fraction.limit_denominator(s, *([x] if "x" in vals else [])))
+        if fn == "o_eq":
+            return ev(Fraction.__eq__(s, x))
+        if fn == "o_pow":
+            return ev(Fraction.__pow__(s, x, *([vals["modulo"]] if "modulo" in vals else [])))
+        if fn == "o_format":
+            return Fraction.__format__(s, c["spec"])
+        if fn == "o_fb":
+            m = fb_method(c)
+            return [m.__name__, m.__doc__, ev(m(s, x))]
         if fn == "o_rpow":
             if "modulo" in vals:
                 return ev(Fraction.__rpow__(s, x, vals["modulo"]))
@@ -765,6 +1159,25 @@ def gen_case(rng):
     if fn == "ctor1":
         sp = rand_ctor_obj(rng)
         c.update(obj=sp, arg=describe(make_obj(sp)))
+    elif fn == "rte":
+        c.update(n=enc(edge_int(rng)), d=enc(abs(edge_int(rng)) or 1), e=rng.randrange(-30, 31), z=rng.random() < 0.5)
+        if rng.random() < 0.3:
+            # ties
+            k = rng.randrange(0, 5)
+            c.update(n=(2 * rng.randrange(-20, 21) + 1) * 10 ** k, d=2, e=k)
+    elif fn == "rtf":
+        n, d, f = edge_int(rng, rng.random() < 0.1), abs(edge_int(rng, rng.random() < 0.1)) or 1, rng.randrange(1, 25)
+        r = rng.random()
+        if r < 0.3:
+            k, u = rng.randrange(0, 12), rng.randrange(1, 9)
+            n, d = rng.choice([(10 ** k * u, u), (u, 10 ** k * u), (10 ** k * u - 1, u), (-(10 ** k) * u + 1, 10 ** 5)])
+            n = n or 1
+        elif r < 0.5:
+            n, d, f = rng.randrange(-10 ** 6, 10 ** 6), 2 * 10 ** rng.randrange(0, 5), rng.randrange(1, 7)
+        elif r < 0.55:
+            f = rng.choice([4299, 4300, 4301])
+            n, d = rng.choice([(1, 1), (1, 10), (10, 1), (2, 3), (0, 1), (1, 3)])
+        c.update(n=enc(n), d=enc(d), f=f)
     elif fn == "ctor":
         n, d = edge_int(rng, rng.random() < 0.1), edge_int(rng, rng.random() < 0.1)
         if rng.random() < 0.1:
@@ -812,6 +1225,12 @@ def run_python(c):
     try:
         if fn == "ctor":
             v = enc_frac(Fraction(dec(c["n"]), dec(c["d"])))
+        elif fn == "rte":
+            sg, q = fractions._round_to_exponent(dec(c["n"]), dec(c["d"]), c["e"], c["z"])
+            v = [sg, enc(q)]
+        elif fn == "rtf":
+            sg, q, e = fractions._round_to_figures(dec(c["n"]), dec(c["d"]), c["f"])
+            v = [sg, enc(q), enc(e)]
         elif fn == "ctor1":
             v = enc_frac(Fraction(make_obj(c["obj"])))
         elif fn == "parse":

@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.Fractions.Obj
+import PyLean.Fractions.ObjMore
 
 /-! Differential-testing handler for the object-level `fractions` cases (`"fn": "o_*"`).
 
@@ -91,9 +91,11 @@ partial def jVal (j : Json) : Option Val :=
       let i ← (j.getObjVal? "id").toOption >>= (·.getNat?.toOption)
       return .frac i
     | _, _, _, _, _, _, _, _, _ =>
-      match j.getObjVal? "opaque" with
-      | .ok (.str n) => some (.str (opaqueTag ++ n.toList))
-      | _ => none
+      match j.getObjVal? "opaque", j.getObjVal? "complex" with
+      | .ok (.str n), _ => some (.str (opaqueTag ++ n.toList))
+      | _, .ok (.arr #[a, b]) => do
+        return .complex (F64.ofBits (← a.getNat?.toOption)) (F64.ofBits (← b.getNat?.toOption))
+      | _, _ => none
 
 def clsNames : List String := ["Fraction", "Sub", "Abs1", "Abs2", "RC"]
 
@@ -147,17 +149,28 @@ def opName : Op → String
   | .lt => "lt" | .gt => "gt" | .le => "le" | .ge => "ge"
 
 def bopName : BOp → String
-  | .mul => "mul" | .pow => "pow" | .eq => "eq" | .ge => "ge" | .cmp op => opName op
+  | .add => "add" | .sub => "sub" | .mul => "mul" | .floordiv => "floordiv" | .pow => "pow"
+  | .eq => "eq" | .ge => "ge" | .cmp op => opName op
 
-/-- Look a call or operator up by its key. -/
-def lookup (tbl : Array Json) (key : Json → Bool) : M Val := do
+/-- Look an answer up by its key. -/
+def lookupJ {α : Type} (tbl : Array Json) (key : Json → Bool) (k : Json → M α) : M α := do
   match tbl.toList.find? (fun e => match e.getArr? with
       | .ok a => key ((a[0]?).getD Json.null)
       | .error _ => false) with
   | some e =>
     let a : Array Json := (e.getArr?.toOption).getD #[]
-    answerM ((a[1]?).getD Json.null) valM
+    answerM ((a[1]?).getD Json.null) k
   | none => harness "no table entry"
+
+def lookup (tbl : Array Json) (key : Json → Bool) : M Val := lookupJ tbl key valM
+
+/-- The key `[name, arg, ...]`. -/
+def isKey (name : String) (args : List Val) (k : Json) : Bool :=
+  match k.getArr? with
+  | .ok xs => match xs.toList with
+    | nj :: r => nj.getStr?.toOption == some name && r.map jVal == args.map some
+    | [] => false
+  | .error _ => false
 
 def Case.rt (cs : Case) : Rt where
   cls c := {
@@ -203,21 +216,46 @@ def Case.rt (cs : Case) : Rt where
       | none => harness "repr"
   str v := match v with
     | .obj o => answerM (cs.obj o "str") jStr
-    | _ => harness "str"
+    | v => lookupJ cs.binops (isKey "str" [v]) jStr
   truth v := match v with
     | .obj o => answerM (cs.obj o "truth") jBool
-    | _ => harness "truth"
+    | v => lookupJ cs.binops (isKey "truth" [v]) jBool
   toInt v := match v with
     | .obj o => answerM (cs.obj o "toInt") fun j => match jInt j with
       | some i => pure i
       | none => harness "toInt"
     | _ => harness "toInt"
-  unary u v := match v with
-    | .obj o => answerM (cs.obj o (match u with | .neg => "neg" | .abs => "abs")) valM
-    | _ => harness "unary"
-  binary b x y := lookup cs.binops fun k => match k.getArr? with
-    | .ok #[nj, xj, yj] => nj.getStr?.toOption == some (bopName b) && jVal xj == some x && jVal yj == some y
-    | _ => false
+  unary u v :=
+    let name := match u with | .neg => "neg" | .abs => "abs" | .index => "index"
+    match v with
+    | .obj o => answerM (cs.obj o name) valM
+    | v => lookup cs.binops (isKey name [v])
+  binary b x y := lookup cs.binops (isKey (bopName b) [x, y])
+  isFraction o := answerM (cs.obj o "isFraction") jBool
+  isIntTy o := answerM (cs.obj o "isIntTy") jBool
+  isComplexTy o := answerM (cs.obj o "isComplexTy") jBool
+  isReal o := answerM (cs.obj o "isReal") jBool
+  isComplexABC o := answerM (cs.obj o "isComplexABC") jBool
+  strOf o := answerM (cs.obj o "strOf") fun v => match v with
+    | .null => pure none
+    | v => some <$> jStr v
+  imag o := answerM (cs.obj o "imag") valM
+  real o := answerM (cs.obj o "real") valM
+  toFloat v := match v with
+    | .obj o => answerM (cs.obj o "toFloat") fun j => match j.getNat? with
+      | .ok b => pure (F64.ofBits b)
+      | .error _ => harness "toFloat"
+    | _ => harness "toFloat"
+  toComplex v := match v with
+    | .obj o => answerM (cs.obj o "toComplex") valM
+    | _ => harness "toComplex"
+  ratioSeq o := answerM (cs.obj o "ratioSeq") fun v => do
+    match v.getObjVal? "noniter", v.getObjVal? "items" with
+    | .ok (.str tn), _ => pure (.nonIter tn.toList)
+    | _, .ok (.arr xs) =>
+      pure (.items (← xs.toList.mapM valM) ((v.getObjValD "sized").getBool?.toOption == some true))
+    | _, _ => harness "ratioSeq"
+  gcd x y := lookup cs.binops (isKey "gcd" [x, y])
   ctor2 _ _ := harness "ctor2"
 
 /-- The output encoding of a value (`encv` on the Python side). `nIn` Fractions were
@@ -234,6 +272,7 @@ def encOut (rt : Rt) (w : W) (nIn : Nat) : Nat → Val → Json
       if s.take opaqueTag.length == opaqueTag then
         Json.mkObj [("opaque", toJson (String.ofList (s.drop opaqueTag.length)))]
       else Json.mkObj [("str", toJson (String.ofList s))]
+    | .complex a b => Json.mkObj [("complex", Json.arr #[toJson a.bits, toJson b.bits])]
     | .dec d => Json.mkObj [("dec", encDec d)]
     | .pair a b => Json.mkObj [("pair", Json.arr #[encOut rt w nIn f a, encOut rt w nIn f b])]
     | .cls c => Json.mkObj [("cls", toJson c)]
@@ -276,7 +315,7 @@ def runCase (fn : String) (j : Json) : Except String Json := do
       | .frac i => i
       | _ => 0
     let x := get? "x"
-    let out (r : Val) : M Json := do return encOut rt (← get) nIn 4 r
+    let out (r : Val) : M Json := do return encOut rt (← get) nIn 5 r
     match fn with
     | "o_from_number" => out (← fromNumber rt D c x)
     | "o_from_float" => out (← fromFloat rt c x)
@@ -295,6 +334,37 @@ def runCase (fn : String) (j : Json) : Except String Json := do
         | some "gt" => .gt | some "le" => .le | some "ge" => .ge | _ => .lt
       let f := match op with | .lt => ltF | .gt => gtF | .le => leF | .ge => geF
       out (← f rt selfIdx x)
+    | "o_new" =>
+      let has (k : String) := vs.any (·.1 == k)
+      out (← if has "y" then newF rt D c x (get? "y") else if has "x" then newF rt D c x else newF rt D c)
+    | "o_ratio" => out (← asIntegerRatioF selfIdx)
+    | "o_hash" => out (← hashF selfIdx)
+    | "o_int" =>
+      if (j.getObjValD "custom").getBool?.toOption == some true then
+        out (← intF rt selfIdx fun v => return .pair (.str "idx".toList) v)
+      else out (← intF rt selfIdx)
+    | "o_limit" => out (← if vs.any (·.1 == "x") then limitF rt D selfIdx x else limitF rt D selfIdx)
+    | "o_eq" => out (← eqF rt selfIdx x)
+    | "o_pow" => out (← powF rt selfIdx x (get? "modulo"))
+    | "o_format" =>
+      return toJson (String.ofList (← formatF rt selfIdx (((j.getObjValD "spec").getStr?.toOption).getD "").toList))
+    | "o_fb" =>
+      let hc := (j.getObjValD "hc").getBool?.toOption
+      let mono : Fn := match (j.getObjValD "real").getStr?.toOption with
+        | some "add" => monoF rt "a + b".toList fun a b => .ok (add a b)
+        | some "sub" => monoF rt "a - b".toList fun a b => .ok (sub a b)
+        | some "mul" => monoF rt "a * b".toList fun a b => .ok (mul a b)
+        | some "truediv" => monoF rt "a / b".toList div
+        | _ => ⟨"mono".toList, "mono doc".toList, fun a b => return .pair (.str "mono".toList) (.pair a b)⟩
+      let fb : Fn := match (j.getObjValD "real").getStr?.toOption with
+        | some n => ⟨n.toList, [], fun a b => lookup cs.binops (isKey "fb" [a, b])⟩
+        | _ => ⟨"fb".toList, [], fun a b => return .pair (.str "fb".toList) (.pair a b)⟩
+      let P := match hc with
+        | some h => operatorFallbacks rt D mono fb h
+        | none => operatorFallbacks rt D mono fb
+      let F := if (j.getObjValD "rev").getBool?.toOption == some true then P.2 else P.1
+      let r ← out (← F.call (.frac selfIdx) x)
+      return Json.arr #[toJson (String.ofList F.name), toJson (String.ofList F.doc), r]
     | "o_rpow" => out (← rpow rt selfIdx x (get? "modulo"))
     | other => harness s!"unknown fn {other}"
   match prog ⟨[], 0⟩ with

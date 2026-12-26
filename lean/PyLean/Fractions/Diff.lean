@@ -91,6 +91,12 @@ def run (fn : String) (j : Json) : Except String Json := do
     return encPy encFrac (.ok (ofDecimal (← getBool j "neg") (← getNat j "coeff") (← getInt j "exp")))
   | "dechash" =>
     return encPy toJson (.ok (decimalHash (← getBool j "neg") (← getNat j "coeff") (← getInt j "exp")) : Py Int)
+  | "rte" =>
+    let r := roundToExponent (← getBig j "n") (← getBig j "d") (← getInt j "e") (← getBool j "z")
+    return encPy (fun (r : Bool × Int) => Json.arr #[toJson r.1, encInt r.2]) (.ok r)
+  | "rtf" =>
+    return encPy (fun (r : Bool × Int × Int) => Json.arr #[toJson r.1, encInt r.2.1, encInt r.2.2])
+      (roundToFigures (← getBig j "n") (← getBig j "d") (← getNat j "f"))
   | _ =>
   let x ← getFrac j "a"
   match fn with
