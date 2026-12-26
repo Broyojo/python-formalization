@@ -519,6 +519,10 @@ def clipVal (n : Numeral) : Int :=
   | none => 0
   | some (_, sg, x) => if sg = some true then -(clipExp x : Int) else clipExp x
 
+/-- The value `_Py_dg_strtod` rounds. -/
+def clipped (n : Numeral) : Rat :=
+  (decVal n.digits : Rat) * (10 : Rat) ^ (clipVal n - ((n.frac.getD []).length : Int))
+
 theorem parse_text {n : Numeral} {pre rest : List Nat} (hv : n.Valid) (hs : n.Stops rest) :
     (MAX_DIGITS < n.digits.length - lz n.digits ∨ MAX_DIGITS < (n.frac.getD []).length →
       strtodParse (pre ++ (n.text ++ rest)) pre.length = none) ∧
@@ -526,7 +530,8 @@ theorem parse_text {n : Numeral} {pre rest : List Nat} (hv : n.Valid) (hs : n.St
       ∃ p, strtodParse (pre ++ (n.text ++ rest)) pre.length = some p ∧ p.sign = decide (n.sign = some true) ∧
         p.se = pre.length + n.text.length ∧ ParseOK (pre ++ (n.text ++ rest)) p ∧
         parsedValue (pre ++ (n.text ++ rest)) p =
-          (decVal n.digits : Rat) * (10 : Rat) ^ (clipVal n - ((n.frac.getD []).length : Int))) := by
+          (decVal n.digits : Rat) * (10 : Rat) ^ (clipVal n - ((n.frac.getD []).length : Int)) ∧
+        p.nd ≤ n.digits.length) := by
   obtain ⟨v1, v2, v3⟩ := hv
   obtain ⟨t1, t2⟩ := hs
   generalize hS : pre ++ (n.text ++ rest) = s
@@ -675,7 +680,7 @@ theorem parse_text {n : Numeral} {pre rest : List Nat} (hv : n.Valid) (hs : n.St
           then ((n.digits.length - lz n.digits : Nat) : Int)
           else ((n.digits.length - lz n.digits : Nat) : Int) - ((n.frac.getD []).length : Int)) i =
           at_ n.digits (lz n.digits + i) := m3
-    refine ⟨_, rfl, rfl, rfl, ⟨fun i hi => ?_, fun h0 => ?_⟩, ?_⟩
+    refine ⟨_, rfl, rfl, rfl, ⟨fun i hi => ?_, fun h0 => ?_⟩, ?_, by simp only; omega⟩
     · simp only at hi ⊢
       rw [hsig i hi]; exact v1 _ (at_mem (by omega))
     · simp only at h0 ⊢
@@ -774,25 +779,27 @@ theorem clipExp_cases {x : List Nat} (hd : ∀ c ∈ x, isDigit c = true) :
     · omega
   · left; simp only [h, ↓reduceIte]
 
-/-- Clipping the exponent does not change the rounded value when the digits are at least 400 short
-of `MAX_DIGITS`, or the exponent has at most nine digits. -/
-theorem clip_ok {n : Numeral} (hv : n.Valid)
+/-- Clipping the exponent does not change the value, or leaves it below half the smallest double, or
+leaves it past the overflow threshold, when the digits are at least 400 short of `MAX_DIGITS` or the
+exponent has at most nine digits. -/
+theorem clip_cases {n : Numeral} (hv : n.Valid)
     (h : n.digits.length + 400 ≤ MAX_DIGITS ∨ n.expVal.natAbs < 1000000000) :
-    ofRat ((decVal n.digits : Rat) * (10 : Rat) ^ (clipVal n - ((n.frac.getD []).length : Int))) = ofRat n.absVal := by
-  unfold Numeral.absVal
+    clipped n = n.absVal ∨ ((0 ≤ clipped n ∧ clipped n < pw (-1075)) ∧ 0 ≤ n.absVal ∧ n.absVal < pw (-1075)) ∨
+      (overflowLimit < clipped n ∧ overflowLimit < n.absVal) := by
+  unfold clipped Numeral.absVal
   have hfl : (n.frac.getD []).length ≤ n.digits.length := by unfold Numeral.digits; simp
   have hlt := decVal_lt hv.1
   unfold MAX_DIGITS at h
   unfold clipVal
   unfold Numeral.expVal at h ⊢
   cases hx : n.exp with
-  | none => rfl
+  | none => left; rfl
   | some q =>
     obtain ⟨m, sg, x⟩ := q
     rw [hx] at h
     simp only at h ⊢
     rcases clipExp_cases (hv.2.2 m sg x hx).2.2 with hc | ⟨hc1, hc2⟩
-    · rw [hc]
+    · left; rw [hc]
     · have h : n.digits.length + 400 ≤ 1000000000 := by
         rcases h with h | h
         · exact h
@@ -804,12 +811,14 @@ theorem clip_ok {n : Numeral} (hv : n.Valid)
       by_cases hN : N = 0
       · subst hN
         have : ((0 : Nat) : Rat) = 0 := rfl
-        rw [this, Rat.zero_mul, Rat.zero_mul]
+        left; rw [this, Rat.zero_mul, Rat.zero_mul]
       have hN1 : (1 : Rat) ≤ (N : Rat) := by exact_mod_cast Nat.pos_of_ne_zero hN
       by_cases hs : sg = some true
       · simp only [hs, ↓reduceIte]
+        right; left
         -- both vanish
-        have tiny : ∀ E : Int, E ≤ -(1000000000 : Int) → ofRat ((N : Rat) * (10 : Rat) ^ (E - (fl : Int))) = zero false := by
+        have tiny : ∀ E : Int, E ≤ -(1000000000 : Int) → 0 ≤ (N : Rat) * (10 : Rat) ^ (E - (fl : Int)) ∧
+            (N : Rat) * (10 : Rat) ^ (E - (fl : Int)) < pw (-1075) := by
           intro E hE
           have hN2 : (N : Rat) ≤ (10 : Rat) ^ ((n.digits.length : Nat) : Int) := by
             rw [ten_nat]; exact_mod_cast Nat.le_of_lt hlt
@@ -817,39 +826,54 @@ theorem clip_ok {n : Numeral} (hv : n.Valid)
           rw [← ten_add] at a1
           have a2 := Dk.ten_le (show ((n.digits.length : Nat) : Int) + (E - (fl : Int)) ≤ -400 by omega)
           have a3 : (10 : Rat) ^ (-400 : Int) < pw (-1075) := by decide +kernel
-          exact ofRat_tiny (Rat.mul_nonneg Rat.natCast_nonneg (Rat.le_of_lt (ten_pos _)))
-            (DS.lt_le' (Rat.le_trans a1 a2) a3)
-        rw [tiny _ (by omega), tiny _ (by omega)]
+          exact ⟨Rat.mul_nonneg Rat.natCast_nonneg (Rat.le_of_lt (ten_pos _)), DS.lt_le' (Rat.le_trans a1 a2) a3⟩
+        exact ⟨tiny _ (by omega), tiny _ (by omega)⟩
       · simp only [hs, ↓reduceIte]
-        have big : ∀ E : Int, (1000000000 : Int) ≤ E → ofRat ((N : Rat) * (10 : Rat) ^ (E - (fl : Int))) = F64.inf false := by
+        right; right
+        have big : ∀ E : Int, (1000000000 : Int) ≤ E → overflowLimit < (N : Rat) * (10 : Rat) ^ (E - (fl : Int)) := by
           intro E hE
           have a1 := Rat.mul_le_mul_of_nonneg_right hN1 (Rat.le_of_lt (ten_pos (E - (fl : Int))))
           have a2 := Dk.ten_le (show (400 : Int) ≤ E - (fl : Int) by omega)
-          have a3 : overflowLimit ≤ (10 : Rat) ^ (400 : Int) := by decide +kernel
+          have a3 : overflowLimit < (10 : Rat) ^ (400 : Int) := by decide +kernel
           rw [Rat.one_mul] at a1
-          exact ofRat_inf (Rat.le_trans a3 (Rat.le_trans a2 a1))
-        rw [big _ (by omega), big _ (by omega)]
+          exact DS.lt_le a3 (Rat.le_trans a2 a1)
+        exact ⟨big _ (by omega), big _ (by omega)⟩
+
+/-- So it changes neither the rounded value nor the overflow test. -/
+theorem clip_ok {n : Numeral} (hv : n.Valid)
+    (h : n.digits.length + 400 ≤ MAX_DIGITS ∨ n.expVal.natAbs < 1000000000) :
+    ofRat (clipped n) = ofRat n.absVal ∧ (overflowLimit < clipped n ↔ overflowLimit < n.absVal) := by
+  have hbig : pw (-1075) < overflowLimit := by decide +kernel
+  rcases clip_cases hv h with h | ⟨⟨a1, a2⟩, b1, b2⟩ | ⟨a, b⟩
+  · rw [h]; exact ⟨rfl, Iff.rfl⟩
+  · refine ⟨by rw [ofRat_tiny a1 a2, ofRat_tiny b1 b2], ?_⟩
+    constructor <;> intro hc <;> grind
+  · exact ⟨by rw [ofRat_inf (Rat.le_of_lt a), ofRat_inf (Rat.le_of_lt b)], ⟨fun _ => b, fun _ => a⟩⟩
 
 /-- `_Py_dg_strtod` on a numeral, before the clipping is argued away. -/
 theorem strtod_text {n : Numeral} {pre rest : List Nat} (hv : n.Valid) (hs : n.Stops rest)
     (hl : n.digits.length ≤ MAX_DIGITS) :
     ∃ er, _Py_dg_strtod (pre ++ (n.text ++ rest)) pre.length =
-        some (if n.sign = some true then
-            (ofRat ((decVal n.digits : Rat) * (10 : Rat) ^ (clipVal n - ((n.frac.getD []).length : Int)))).neg
-          else ofRat ((decVal n.digits : Rat) * (10 : Rat) ^ (clipVal n - ((n.frac.getD []).length : Int))),
-          pre.length + n.text.length, er) ∧
-      (er = true → ofRat ((decVal n.digits : Rat) * (10 : Rat) ^ (clipVal n - ((n.frac.getD []).length : Int))) = F64.inf false) := by
+        some (if n.sign = some true then (ofRat (clipped n)).neg else ofRat (clipped n), pre.length + n.text.length, er) ∧
+      (er = true → overflowLimit < clipped n) ∧ (overflowLimit < clipped n → n.digits.length ≤ 40 → er = true) := by
   have hfl : (n.frac.getD []).length ≤ n.digits.length := by unfold Numeral.digits; simp
-  obtain ⟨p, p1, p2, p3, p4, p5⟩ := (parse_text (pre := pre) hv hs).2 (by omega) (by omega)
+  obtain ⟨p, p1, p2, p3, p4, p5, p6⟩ := (parse_text (pre := pre) hv hs).2 (by omega) (by omega)
   have ha := strtodAbs_ok p4
-  refine ⟨decide (overflowLimit < headValue (pre ++ (n.text ++ rest)) p), ?_, ?_⟩
+  have p5 : parsedValue (pre ++ (n.text ++ rest)) p = clipped n := p5
+  refine ⟨decide (overflowLimit < headValue (pre ++ (n.text ++ rest)) p), ?_, ?_, ?_⟩
   · unfold _Py_dg_strtod strtodValue
     rw [p1]
     simp only [ha, Option.map_some, p2, p3, p5, decide_eq_true_eq]
   · intro her
     simp only [decide_eq_true_eq] at her
     rw [← p5]
-    exact ofRat_inf (Rat.le_trans (Rat.le_of_lt her) (headValue_le p4))
+    exact DS.lt_le her (headValue_le p4)
+  · intro h1 h2
+    have : headValue (pre ++ (n.text ++ rest)) p = clipped n := by
+      have := (strip_ok (pre ++ (n.text ++ rest)) p.s0 p.nd0 p.nd).1
+      unfold headValue STRTOD_DIGLIM
+      rw [ite_eq_left (by omega), p5]
+    simp only [this, decide_eq_true_eq]; exact h1
 
 end DStr
 
@@ -862,7 +886,9 @@ theorem strtodCorrectlyRounded_proven : StrtodCorrectlyRounded := fun _ _ _ h =>
 /-- `_Py_dg_strtod` on every decimal numeral, wherever it stands in a string and whatever follows it:
 the value is the double nearest the exact value of the text (ties to even, subnormals, zero and
 infinity included), with the sign put on last, so `-0.0` keeps it; `*se` is the end of the numeral,
-the longest one that starts there; and `ERANGE` is set only with an infinity. Leading and trailing
+the longest one that starts there; and `ERANGE` is set only for a value past `2 ** 1024 - 2 ** 970`
+(so with an infinity), and always for such a value when it has at most 40 digits
+(`StrtodCorrectlyRounded` says exactly when for more). Leading and trailing
 zeros, a missing integer or fraction part, `e` or `E`, and signs are all covered (`Numeral.Valid`,
 `Numeral.Stops`).
 
@@ -877,12 +903,13 @@ def StrtodNumeral : Prop :=
     ∃ er, _Py_dg_strtod (pre ++ (n.text ++ rest)) pre.length =
         some (if n.sign = some true then (ofRat n.absVal).neg else ofRat n.absVal,
           pre.length + n.text.length, er) ∧
-      (er = true → ofRat n.absVal = F64.inf false)
+      (er = true → overflowLimit < n.absVal) ∧ (overflowLimit < n.absVal → n.digits.length ≤ 40 → er = true)
 
 theorem strtodNumeral_proven : StrtodNumeral := by
   intro n pre rest hv hs hl h
   have := strtod_text (pre := pre) hv hs hl
-  rwa [clip_ok hv h] at this
+  obtain ⟨c1, c2⟩ := clip_ok hv h
+  rwa [c1, c2] at this
 
 /-- The same with `MAX_DIGITS` as the only bound: what dtoa.c:200-208 promises, that the exponent
 clipping "can't affect the value of the output". -/
@@ -933,13 +960,13 @@ theorem strtodClipHarmless_refuted : ¬ StrtodClipHarmless := by
       exact ⟨Or.inl rfl, by decide, by decide⟩
   have hs : (clipExample k).Stops [] := ⟨by decide, fun hc => by cases hc⟩
   obtain ⟨er, h1⟩ := h _ [] [] hv hs (by rw [hdl]; exact Nat.le_refl _)
-  obtain ⟨er', h2, -⟩ := strtod_text (pre := []) hv hs (by rw [hdl]; exact Nat.le_refl _)
+  obtain ⟨er', h2, -, -⟩ := strtod_text (pre := []) hv hs (by rw [hdl]; exact Nat.le_refl _)
   rw [h1] at h2
   simp only [Option.some.injEq, Prod.mk.injEq] at h2
   have h3 := h2.1
   have hsn : ¬ (clipExample k).sign = some true := by intro hc; cases hc
   simp only [hsn, ↓reduceIte] at h3
-  unfold Numeral.absVal at h3
+  unfold Numeral.absVal clipped at h3
   have c1 : clipVal (clipExample k) = 1100000000 := by
     show ((clipExp [49, 48, 48, 48, 48, 48, 48, 48, 48, 48] : Nat) : Int) = _; decide
   have c2 : (clipExample k).expVal = 1000000000 := by

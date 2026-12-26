@@ -44,9 +44,10 @@ def headValue (s : List Nat) (p : Parsed) : Rat :=
 accepts: the result is the double nearest the exact decimal value, ties to even, over the whole
 range (`F64.ofRat`: subnormals, zero below `2 ** -1075`, infinity from `2 ** 1024 - 2 ** 970` up).
 The model's fuel never runs out. `errno` is `ERANGE` exactly when `headValue` is past the overflow
-threshold. So it is set for every infinite result except those whose value is the threshold itself
-or whose digits after the 18th carry it to or over the threshold: `float('1.79769313486231580793e308')`
-sets it, while the 309-digit integer `2 ** 1024 - 2 ** 970` gives infinity with no `errno`. -/
+threshold. So it is set for every infinite result except those whose value is the threshold itself, or
+whose digits after the 18th carry it to or over the threshold. `pickle.loads(b'F' + s + b'\n.')`, which
+turns `ERANGE` into `OverflowError`, shows it: `s = b'1.7976931348623158079373e308'` raises, and the
+309 digits of `2 ** 1024 - 2 ** 970` give `inf`. -/
 def StrtodCorrectlyRounded : Prop :=
   ∀ (s : List Nat) (start : Nat) (p : Parsed), strtodParse s start = some p →
     strtodAbs s p = some (ofRat (parsedValue s p), decide (overflowLimit < headValue s p))

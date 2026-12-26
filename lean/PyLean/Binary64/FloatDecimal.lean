@@ -144,7 +144,7 @@ theorem dg_cases (pre t : List Nat) :
   · by_cases hl : MAX_DIGITS < n.digits.length - lz n.digits ∨ MAX_DIGITS < (n.frac.getD []).length
     · right; exact strtodRejects_proven.2 n pre rest hv hs hl
     · left
-      obtain ⟨p, p1, -, p3, p4, -⟩ := (parse_text (pre := pre) hv hs).2 (by omega) (by omega)
+      obtain ⟨p, p1, -, p3, p4, -, -⟩ := (parse_text (pre := pre) hv hs).2 (by omega) (by omega)
       refine ⟨n, rest, if p.sign then (ofRat (parsedValue (pre ++ (n.text ++ rest)) p)).neg
         else ofRat (parsedValue (pre ++ (n.text ++ rest)) p),
         decide (overflowLimit < headValue (pre ++ (n.text ++ rest)) p), hv, rfl, ?_⟩
@@ -463,7 +463,7 @@ theorem inner_numeral {n : Numeral} {pre post : List Nat} (hv : n.Valid) (h1 : �
       .ok (if n.sign = some true then (ofRat n.absVal).neg else ofRat n.absVal) := by
   obtain ⟨t1, t2, t3⟩ := text_ends hv
   rw [inner_mid h1 h2 t1 t2 t3]
-  obtain ⟨er, hd, -⟩ := strtodNumeral_proven n pre post hv (space_stops h2) hl h
+  obtain ⟨er, hd, -, -⟩ := strtodNumeral_proven n pre post hv (space_stops h2) hl h
   have htl := List.length_pos_iff.2 t1
   have e1 : (pre.length + n.text.length == pre.length) = false := beq_false_of_ne (by omega)
   unfold PyOS_string_to_double _PyOS_ascii_strtod
