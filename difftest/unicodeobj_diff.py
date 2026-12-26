@@ -1393,7 +1393,9 @@ def gen_codec_utf8_obj(rng):
 @gen("codec", 4)
 def gen_codec_utf8_writer(rng):
     c = {"mod": "unicodeobj", "fn": "codec_utf8_writer", "b": u8_input(rng), "consumed": rng.random() < 0.5,
-         "pre": cps_of(rng.choice(["", "", "a", "ab", "\xe9", "€", "\U0001f600"]))}
+         "pre": cps_of(rng.choice(["", "", "a", "ab", "\xe9", "€", "\U0001f600"])),
+         "post": cps_of(rng.choice(["", "", "z", "\xe9"])), "old": rng.choice([77, 0, -1, 2 ** 63 - 1, rng.randint(0, 9)])}
+    c["size"] = rng.choice([len(c["b"])] * 4 + [-1, -5, rng.randint(0, len(c["b"]))])
     u8_handler(rng, c)
     return c
 
@@ -1429,10 +1431,12 @@ def run_codec_utf8_writer(c):
     pre = str_of(c["pre"])
     if pre:
         api.PyUnicodeWriter_WriteStr(w, pre)
-    n = ctypes.c_ssize_t(77 if c["consumed"] else 0)
+    n = ctypes.c_ssize_t(c["old"])
     b = bytes(c["b"])
     errors = u8_errors(c)
-    res = common.py_result(lambda: f(w, b, len(b), errors, ctypes.addressof(n) if c["consumed"] else None))
+    res = common.py_result(lambda: f(w, b, c["size"], errors, ctypes.addressof(n) if c["consumed"] else None))
+    if c["post"]:
+        api.PyUnicodeWriter_WriteStr(w, str_of(c["post"]))
     r = api.PyUnicodeWriter_Finish(w)
     k = kind_of(r)
     return [{"ok": None} if "ok" in res else res, n.value, cps_of(r), k[0], k[1]]

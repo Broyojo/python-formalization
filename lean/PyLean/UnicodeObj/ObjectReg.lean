@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.UnicodeObj.ObjectKinds
 import PyLean.UnicodeObj.ObjectWriterProps
+import PyLean.UnicodeObj.ObjectStateful
 import PyLean.UnicodeObj.WriterTpWrong
 import PyLean.UnicodeObj.ObjectFromFormatTwin
 import PyLean.UnicodeObj.ObjectFromFormatWriter
@@ -160,9 +161,15 @@ def objectEntries : List Entry := [
     notes := "The earlier statement credited this function with keeping none of the text on failure. That is done by its two public callers; unicodeobj-writer-decode-stateful-any-handler states it for PyUnicodeWriter_DecodeUTF8Stateful." },
   { id := "unicodeobj-writer-decode-stateful-any-handler", pyFile := "Objects/unicode_writer.c"
     pyFns := ["PyUnicodeWriter_DecodeUTF8Stateful"]
-    statement := "PyUnicodeWriter_DecodeUTF8Stateful, for any size and handler, gives the text of the decoder and sets *consumed, and on a failure rolls the text back and sets *consumed to 0."
+    statement := "PyUnicodeWriter_DecodeUTF8Stateful, for any size and handler, adds the text of the decoder and gives the count of bytes it got through, and on a failure gives the decoder's exception and keeps none of the text. That *consumed is written, also with 0 on a failure, is a definition in this model; unicodeobj-writer-decode-stateful-out has it as memory."
     source := "Doc/c-api/unicode.rst: PyUnicodeWriter_DecodeUTF8Stateful"
     status := .proven, prop := ``WriterDecodeStatefulX, thm := some ``writerDecodeStatefulX_proven },
+  { id := "unicodeobj-writer-decode-stateful-out", pyFile := "Objects/unicode_writer.c"
+    pyFns := ["PyUnicodeWriter_DecodeUTF8Stateful", "_PyUnicode_DecodeUTF8Writer", "unicode_decode_utf8_impl"]
+    statement := "PyUnicodeWriter_DecodeUTF8Stateful(writer, string, length, errors, consumed), for every writer, string, length (negative: up to the first NUL), error handler and consumed, NULL or pointing to any value. It passes the bytes, the handler and consumed to _PyUnicode_DecodeUTF8Writer, whatever that does: a success is returned as it is; on a failure, a MemoryError included, writer->pos is what it was before the call, *consumed is 0 unless consumed is NULL, and the exception goes out. With the real decoder: when the one behind bytes.decode, the stateful one if consumed is not NULL, gives a text and has got through n bytes, the writer holds its old text and that one, and *consumed is n, which the loop wrote at its end; when it raises, the exception is the same, the writer holds its old text, and *consumed is 0, whatever it was before. ASCII bytes are written as they are and all consumed. NULL is never written to."
+    source := "Doc/c-api/unicode.rst: PyUnicodeWriter_DecodeUTF8Stateful; Objects/unicode_writer.c:514-537; Objects/unicodeobject.c:5186-5306, :5403-5441", status := .proven
+    prop := ``StatefulHolds, thm := some ``statefulHolds_proven
+    notes := "ObjectStateful.lean. *consumed and pos are memory: a value before the call, written only where the C code writes. The buffer keeps the characters past pos after a failure. Not in the second part: the MemoryError of Prepare (unicodeobject.c:5417-5419) and of the writes in the loop; the first part covers them. A failed call can also leave a wider buffer (unicodeobj-writer-rollback-noncanonical, refuted), so only the text is claimed. Hypotheses: pos is inside what was written, a type invariant; the fuel is above the number of bytes, and a custom handler that never ends runs out of it on both sides. Wrong functions refuted: *consumed left alone on a failure, pos not put back, consumed never written, NULL written to, always the whole length, the count added to the earlier value, the exception lost. Difftest: unicodeobj_diff.py, UO_SLICE=codec (codec_utf8_writer: NULL or random earlier values, sizes, custom handlers, text written after the call)." },
   { id := "unicodeobj-decode-utf8-spec", pyFile := "Objects/unicodeobject.c"
     pyFns := ["unicode_decode_utf8", "PyUnicode_DecodeUTF8Stateful", "PyUnicode_DecodeUTF8"]
     statement := "The empty, one byte and ASCII fast paths and the guess of maxchr from the first byte change nothing: the result is what the plain loop gives, for every handler, and its kind is canonical."

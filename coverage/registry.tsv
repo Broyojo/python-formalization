@@ -1394,11 +1394,11 @@ pyio-truncate-keeps-position	proven	Modules/_io/bytesio.c	_io_BytesIO_truncate_i
 pyio-bytesio-getvalue-zero-fill	proven	Modules/_io/bytesio.c	write_bytes_lock_held,BytesIO.write,_io_BytesIO_getvalue_impl,BytesIO.getvalue
 pyio-bytesio-writes-concat	proven	Modules/_io/bytesio.c	_io_BytesIO_write_impl,write_bytes_lock_held,BytesIO.write,_io_BytesIO_getvalue_impl,BytesIO.getvalue
 pyio-bytesio-readlines-hint-doc	refuted	Modules/_io/bytesio.c	_io_BytesIO_readlines_impl,scan_eol_lock_held,IOBase.readlines,IOBase.__iter__,IOBase.__next__,IOBase.readline
-pyio-stringio-c-readlines-hint-doc	proven	Modules/_io/iobase.c	_io__IOBase_readlines_impl,stringio_iternext,_stringio_readline,_PyIO_find_line_ending,find_control_char
+pyio-stringio-c-readlines-hint-doc	proven	Modules/_io/iobase.c	_io__IOBase_readlines_impl,stringio_iternext,_stringio_readline
 pyio-stringio-c-newline-legal	refuted	Modules/_io/stringio.c	_io_StringIO___init___impl
 pyio-stringio-c-newline-legal-no-nul	proven	Modules/_io/stringio.c	_io_StringIO___init___impl
 pyio-stringio-py-newline-legal	proven	Lib/_pyio.py	TextIOWrapper._check_newline,TextIOWrapper._configure,TextIOWrapper.__init__,StringIO.__init__
-pyio-stringio-writes-twins	refuted	Modules/_io/stringio.c	write_str,_io_StringIO_write_impl,_io_StringIO_getvalue_impl,TextIOWrapper.write,StringIO.getvalue,IncrementalNewlineDecoder.decode,_PyIncrementalNewlineDecoder_decode
+pyio-stringio-writes-twins	refuted	Modules/_io/stringio.c	write_str,_io_StringIO_write_impl,_io_StringIO_getvalue_impl,TextIOWrapper.write,StringIO.getvalue,IncrementalNewlineDecoder.decode
 pyio-stringio-writes-twins-not-none	proven	Modules/_io/stringio.c	write_str,resize_buffer,_io_StringIO_write_impl,_io_StringIO_getvalue_impl,_io_StringIO___init___impl,TextIOWrapper.write,TextIOWrapper.flush,TextIOWrapper._get_decoder,StringIO.__init__,StringIO.getvalue,IncrementalNewlineDecoder.decode,IncrementalNewlineDecoder.getstate,IncrementalNewlineDecoder.setstate,IncrementalNewlineDecoder.reset
 pyio-stringio-init-write-twins	refuted	Lib/_pyio.py	StringIO.__init__,TextIOWrapper.write,TextIOWrapper.seek,StringIO.getvalue,_io_StringIO_getvalue_impl
 pyio-stringio-read-write-twins	refuted	Lib/_pyio.py	TextIOWrapper.read,TextIOWrapper._read_chunk,TextIOWrapper._get_decoded_chars,TextIOWrapper._set_decoded_chars,TextIOWrapper.write,StringIO.getvalue,_io_StringIO_read_impl,_io_StringIO_write_impl
@@ -1409,7 +1409,7 @@ pyio-bytesio-writelines	proven	Modules/_io/bytesio.c	_io_BytesIO_writelines_impl
 pyio-bytesio-pickle-roundtrip	proven	Modules/_io/bytesio.c	bytesio_getstate,bytesio_setstate,bytesio_setstate_lock_held,BytesIO.__getstate__,BytesIO.__setstate__
 pyio-bytesio-release-exports	proven	Modules/_io/bytesio.c	bytesiobuf_getbuffer,bytesiobuf_getbuffer_lock_held,bytesiobuf_releasebuffer
 pyio-stringio-inquiries	proven	Modules/_io/stringio.c	_io_StringIO_readable_impl,_io_StringIO_writable_impl,_io_StringIO_seekable_impl,_io__IOBase_isatty_impl,TextIOWrapper.readable,TextIOWrapper.writable,TextIOWrapper.seekable,TextIOWrapper.isatty
-pyio-stringio-unsupported	proven	Modules/_io/textio.c	_io__TextIOBase_detach_impl,_io__TextIOBase_encoding_get_impl,_io__TextIOBase_errors_get_impl,_io__IOBase_fileno_impl,TextIOWrapper.fileno,StringIO.detach
+pyio-stringio-unsupported	proven	Modules/_io/textio.c	_io__TextIOBase_detach_impl,_io__IOBase_fileno_impl,TextIOWrapper.fileno,StringIO.detach
 pyio-stringio-pickle-roundtrip	proven	Modules/_io/stringio.c	_io_StringIO___getstate___impl,_io_StringIO___setstate___impl,_io_StringIO___init___impl
 pyio-bytesio-failed-write-keeps-state	proven	Modules/_io/bytesio.c	resize_unshared_buffer_lock_held,resize_buffer_lock_held,unshare_buffer_lock_held,write_bytes_lock_held,_io_BytesIO_write_impl
 pyio-truncate-result	proven	Modules/_io/stringio.c	_io_StringIO_truncate_impl,_io_BytesIO_truncate_impl,BytesIO.truncate
@@ -1626,6 +1626,10 @@ pyio-buffered-c-tell-adjusted	refuted	Modules/_io/bufferedio.c	_io__Buffered_tel
 pyio-buffered-c-forward	proven	Modules/_io/bufferedio.c	_io__Buffered_simple_flush_impl,buffered_closed,_io__Buffered_closed_get_impl,_io__Buffered_seekable_impl,_io__Buffered_readable_impl,_io__Buffered_writable_impl
 pyio-buffered-c-reset	proven	Modules/_io/bufferedio.c	_bufferedreader_reset_buf,_bufferedwriter_reset_buf
 pyio-buffered-c-read-fast	proven	Modules/_io/bufferedio.c	_bufferedreader_read_fast
+pyio-find-control-char	proven	Modules/_io/textio.c	find_control_char
+pyio-find-line-ending	proven	Modules/_io/textio.c	_PyIO_find_line_ending,find_control_char
+pyio-nldec-decode-any	proven	Modules/_io/textio.c	_PyIncrementalNewlineDecoder_decode,check_decoded
+pyio-nldec-decode-twins	proven	Modules/_io/textio.c	_PyIncrementalNewlineDecoder_decode,IncrementalNewlineDecoder.decode
 json-loads-twins	refuted	Lib/json/decoder.py	JSONDecoder.decode,JSONDecoder.raw_decode,py_make_scanner,py_scanstring,scanstring_unicode,scan_once_unicode,scanner_call,raise_errmsg
 json-loads-twins-pos	refuted	Lib/json/decoder.py	JSONDecoder.decode,JSONDecoder.raw_decode,py_scanstring,scanstring_unicode,scan_once_unicode
 json-loads-twins-scan	proven	Lib/json/decoder.py	JSONDecoder.decode,JSONDecoder.raw_decode,py_scanstring,_decode_uXXXX,JSONObject,JSONArray,py_make_scanner,scanstring_unicode,_parse_object_unicode,_parse_array_unicode,_parse_constant,_match_number_unicode,scan_once_unicode,scanner_call,raise_errmsg,raise_stop_iteration
@@ -3105,6 +3109,7 @@ unicodeobj-utf8-std-is-callback	proven	Objects/unicodeobject.c	unicode_decode_ut
 unicodeobj-ascii-decode-spec	proven	Objects/unicodeobject.c	PyUnicode_DecodeASCII
 unicodeobj-writer-decode-any-handler	proven	Objects/unicodeobject.c	_PyUnicode_DecodeUTF8Writer
 unicodeobj-writer-decode-stateful-any-handler	proven	Objects/unicode_writer.c	PyUnicodeWriter_DecodeUTF8Stateful
+unicodeobj-writer-decode-stateful-out	proven	Objects/unicode_writer.c	PyUnicodeWriter_DecodeUTF8Stateful,_PyUnicode_DecodeUTF8Writer,unicode_decode_utf8_impl
 unicodeobj-decode-utf8-spec	proven	Objects/unicodeobject.c	unicode_decode_utf8,PyUnicode_DecodeUTF8Stateful,PyUnicode_DecodeUTF8
 unicodeobj-join-spec	proven	Objects/unicodeobject.c	_PyUnicode_JoinArray
 unicodeobj-join-errors	proven	Objects/unicodeobject.c	_PyUnicode_JoinArray
@@ -6383,6 +6388,14 @@ corelibs-abc-scan-exact	proven	Lib/abc.py	ABCMeta.__new__,update_abstractmethods
 corelibs-abc-abstract-exact	proven	Lib/abc.py	ABCMeta.__new__,update_abstractmethods
 corelibs-abc-abstractmethod	proven	Lib/abc.py	abstractmethod
 corelibs-abc-descr-init	proven	Lib/abc.py	abstractclassmethod.__init__,abstractstaticmethod.__init__
+corelibs-abc-new-any	proven	Lib/abc.py	ABCMeta.__new__,_abc__abc_init,compute_abstract_methods,abc_data_new
+corelibs-abc-register-any	proven	Lib/abc.py	ABCMeta.register,_abc__abc_register_impl,_add_to_weak_set,_get_impl
+corelibs-abc-register-then-check	proven	Lib/abc.py	ABCMeta.register,ABCMeta.__subclasscheck__
+corelibs-abc-register-flags	proven	Lib/abc.py	ABCMeta.register
+corelibs-abc-instancecheck-any	proven	Lib/abc.py	ABCMeta.__instancecheck__,_abc__abc_instancecheck_impl,_in_weak_set,_get_impl
+corelibs-abc-subclasscheck-any	proven	Lib/abc.py	ABCMeta.__subclasscheck__,_abc__abc_subclasscheck_impl,subclasscheck_check_registry,_in_weak_set,_add_to_weak_set,_get_impl
+corelibs-abc-dump-any	proven	Lib/abc.py	ABCMeta._dump_registry,_abc__get_dump
+corelibs-abc-update-any	proven	Lib/abc.py	update_abstractmethods
 corelibs-dc-field-body	proven	Lib/dataclasses.py	field
 corelibs-dc-field-init-body	proven	Lib/dataclasses.py	_field_init,_field_assign
 corelibs-dc-init-fn-body	proven	Lib/dataclasses.py	_init_fn,_init_param

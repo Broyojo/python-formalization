@@ -5,6 +5,7 @@ import PyLean.UnicodeObj.CodecCharmap
 import PyLean.UnicodeObj.CodecCallback
 import PyLean.UnicodeObj.CodecWideEnc
 import PyLean.UnicodeObj.ObjectAscii
+import PyLean.UnicodeObj.ObjectStateful
 import PyLean.UnicodeObj.ObjectEscape
 import PyLean.UnicodeObj.EscFail
 
@@ -207,13 +208,14 @@ def run (fn : String) (j : Json) : Except String Json := do
       return encPy enc (unicodeDecodeUtf8 b (← getDHX j) false consumed (b.length + 100))
   | "codec_utf8_writer" =>
     let b ← getSeq j "b"
-    let consumed ← (← field j "consumed").getBool?
+    let old ← getInt j "old"
+    let consumed := if ← (← field j "consumed").getBool? then some old else none
     let pre ← getSeq j "pre"
-    let w0 : UWriter := if pre.isEmpty then {} else { text := pre, cap := prepareCap 0 (maxCharOf pre) }
-    let (w1, r) := writerDecodeStateful w0 b (b.length : Int) (← getDHX j) consumed (b.length + 100)
-    let (text, kind) := w1.finish
-    return encPy (fun (x : Json) => x) (.ok (Json.arr #[encPy (fun (_ : Nat) => Json.null) r,
-      toJson (match r with | .ok n => n | .error _ => 0), toJson text, toJson kind.width,
+    let w0 : PWriter := if pre.isEmpty then {} else { chars := pre, pos := pre.length, cap := prepareCap 0 (maxCharOf pre) }
+    let r := stateful w0 b (← getInt j "size") (← getDHX j) consumed (b.length + 100)
+    let (text, kind) := (writeText { text := r.w.text, cap := r.w.cap } (← getSeq j "post")).finish
+    return encPy (fun (x : Json) => x) (.ok (Json.arr #[encPy (fun (_ : Unit) => Json.null) (match r.err with | none => .ok () | some e => .error e),
+      toJson (r.consumed.getD old), toJson text, toJson kind.width,
       toJson (kind == .ascii)]))
   | "codec_esc_warn" =>
     return encPy encPair (unicodeEscapeStateful (← getSeq j "b") (← getDHX j) (fun _ => none)
