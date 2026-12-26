@@ -2861,7 +2861,7 @@ def entries : List Entry := [
     prop := ``ListDialectsLaw, thm := some ``listDialectsLaw_proven },
   { id := "textlibs-csv-reader-resets", pyFile := "Modules/_csv.c", pyFns := ["parse_reset"]
     statement := "parse_reset clears fields, the NULL of the re-entrancy crash, the state, the field and unquoted_field, so the next __next__ cannot depend on what the last one left."
-    source := "Modules/_csv.c:913-923", status := .proven
+    source := "Modules/_csv.c:913-922", status := .proven
     prop := ``ReaderResets, thm := some ``readerResets_proven },
   { id := "textlibs-csv-registry", pyFile := "Modules/_csv.c", pyFns := ["csv_register_dialect"]
     statement := "A registered dialect can be read back by name, and it is the object _call_dialect made."

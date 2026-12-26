@@ -105,7 +105,7 @@ def strptimeDatetimeCls (cls : ClsC DT) (lt : LocaleTimeV) (found : StrpFound) :
   | .base => newDT ⟨r.year, r.month, r.day, r.hour, r.minute, r.second, r.fraction, 0, tz⟩
   | .sub call => call args none
 
-/-- `datetime_time_strptime_impl(type, string, format)`, :4793-4810: import `_strptime` and call
+/-- `datetime_time_strptime_impl(type, string, format)`, :4793-4808: import `_strptime` and call
 `_strptime_datetime_time(type, string, format)` (:4804-4806). -/
 def timeStrptimeImplC (cls : ClsC TM) (lt : LocaleTimeV) (found : StrpFound) : Py TM :=
   strptimeTimeCls cls lt found
@@ -114,7 +114,7 @@ def timeStrptimeImplC (cls : ClsC TM) (lt : LocaleTimeV) (found : StrpFound) : P
 def timeStrptimePy (cls : ClsC TM) (lt : LocaleTimeV) (found : StrpFound) : Py TM :=
   strptimeTimeCls cls lt found
 
-/-- `datetime_datetime_strptime_impl(type, string, format)`, :5862-5878. -/
+/-- `datetime_datetime_strptime_impl(type, string, format)`, :5862-5877. -/
 def datetimeStrptimeImplC (cls : ClsC DT) (lt : LocaleTimeV) (found : StrpFound) : Py DT :=
   strptimeDatetimeCls cls lt found
 
