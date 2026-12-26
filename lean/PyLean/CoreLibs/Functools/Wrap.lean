@@ -50,7 +50,7 @@ def wrapperSet {α : Type} (w : Wrapper α) (k : String) (v : α) : Py (Wrapper 
     if w.hasDict && !w.descr.contains k then .ok { w with dict := setAttr w.dict k v }
     else .ok { w with slots := setAttr w.slots k v }
 
-/-- The first loop of `update_wrapper`, Lib/functools.py:49-56. -/
+/-- The first loop of `update_wrapper`, Lib/functools.py:50-56. -/
 def assignLoop {α : Type} (wrapped : Wrapped α) : List String → Wrapper α → Py (Wrapper α)
   | [], w => .ok w
   | a :: rest, w =>
@@ -94,11 +94,11 @@ def updateWrapper {α : Type} (w : Wrapper α) (wrapped : Wrapped α) (self : α
     | .error e => .error e
     | .ok w => wrapperSet w "__wrapped__" self
 
-/-- `WRAPPER_ASSIGNMENTS`, Lib/functools.py:30-31. -/
+/-- `WRAPPER_ASSIGNMENTS`, Lib/functools.py:32-33. -/
 def wrapperAssignments : List String :=
   ["__module__", "__name__", "__qualname__", "__doc__", "__annotate__", "__type_params__"]
 
-/-- `WRAPPER_UPDATES`, Lib/functools.py:32. -/
+/-- `WRAPPER_UPDATES`, Lib/functools.py:34. -/
 def wrapperUpdates : List String := ["__dict__"]
 
 /-- The arguments of `update_wrapper` as objects a `partial` can hold. -/
@@ -205,7 +205,7 @@ def lruAsWrapped {τ : Type} (w : Wrapper (LruAttr τ)) : Wrapped (LruAttr τ) :
 def reduceKwMessage : String :=
   "Calling functools.reduce with keyword arguments \"function\" or \"sequence\" is deprecated in Python 3.14 and will be forbidden in Python 3.16."
 
-/-- The `wrapper` of `_warn_python_reduce_kwargs`, Lib/functools.py:1180-1195. `warn` is `warnings.warn(...)` with its
+/-- The `wrapper` of `_warn_python_reduce_kwargs`, Lib/functools.py:1182-1196. `warn` is `warnings.warn(...)` with its
 text, which raises under `-W error`, and `pyReduce` is the function it wraps. The second component is what it warned with. -/
 def reduceWarnWrapper {α β : Type} (warn : String → Py Unit) (pyReduce : List α → List (String × α) → Py β)
     (args : List α) (kw : List (String × α)) : Py β × Option String :=

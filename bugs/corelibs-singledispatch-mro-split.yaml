@@ -1,0 +1,62 @@
+id: corelibs-singledispatch-mro-split
+title: "singledispatch can prefer a later base over an earlier ABC: _c3_mro(cls) differs from cls.__mro__"
+priority: P4
+kind: logic-error
+module: corelibs
+files: [Lib/functools.py]
+functions: ["_c3_mro"]
+summary: |
+  _c3_mro splits cls.__bases__ after the last base that has __abstractmethods__ and gives _c3_merge the two parts as
+  separate sequences, [explicit_bases] and [other_bases], where the built-in C3 gives it one list of the bases. So the
+  order between a base of the first part and one of the second is not a constraint any more. With
+  `class C(M, I, J)`, M a subclass of J and I an ABC, C.__mro__ has I before J and _c3_mro(C) has J before I.
+  singledispatch with implementations for both I and J then calls the one for J, though a method that both define
+  is I's.
+likelihood: |
+  Low. It needs multiple inheritance with an ABC between a class and a later base that is also an ancestor of an
+  earlier one.
+maybe_intended: |
+  The split is there to insert registered ABCs after the explicit ones, but that the order of the real bases is lost
+  contradicts the docstring.
+reproducer: |
+  import abc
+  import functools
+  class J:
+      pass
+  class M(J):
+      pass
+  class I(abc.ABC):
+      pass
+  class C(M, I, J):
+      pass
+  @functools.singledispatch
+  def f(x):
+      return 'object'
+  f.register(J, lambda x: 'J')
+  f.register(I, lambda x: 'I')
+  mro = [c.__name__ for c in C.__mro__]
+  own = [c.__name__ for c in functools._c3_mro(C)]
+  print(mro, own, f(C()))
+  if mro.index('I') < mro.index('J') and own != mro and f(C()) == 'J':
+      print('REPRODUCED corelibs-singledispatch-mro-split')
+expected: |
+  _c3_mro(C) == list(C.__mro__), and f(C()) == 'I'.
+observed: |
+  python3 3.15.2: J; REPRODUCED. main (3.16.0a2+dev): REPRODUCED. python3 3.14.4: REPRODUCED.
+promised_by: |
+  Docstring of _c3_mro: "If no *abcs* are given, the algorithm works exactly like the built-in C3 linearization used
+  for method resolution." The docs of singledispatch: "Where there is no registered implementation for a specific
+  type, its method resolution order is used to find a more generic implementation."
+cause: |
+  Lib/functools.py:807 and :809 split the bases, and :822-826 pass explicit_bases and other_bases as two sequences, so
+  the merge never sees that I comes before J.
+possible_fix: |
+  Pass the list of the bases, list(cls.__bases__), to _c3_merge as one more sequence.
+duplicates:
+  issues: []
+  queries: ["gh search issues --repo python/cpython singledispatch mro order", "gh search issues --repo python/cpython _c3_mro",
+            "gh search issues --repo python/cpython _compose_mro", "gh search issues --repo python/cpython singledispatch C3 linearization (62444, the feature itself)",
+            "gh search issues --repo python/cpython singledispatch wrong implementation ABC base order", "bugforge README: no match for singledispatch or _c3_mro"]
+lean:
+  property: PyLean.CoreLibs.Functools.Eff.C3MroLikeBuiltin
+  theorem: PyLean.CoreLibs.Functools.Eff.c3MroLikeBuiltin_refuted

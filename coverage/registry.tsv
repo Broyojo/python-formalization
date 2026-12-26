@@ -5881,7 +5881,7 @@ corelibs-functools-lru-recency	open	Lib/functools.py
 corelibs-functools-c3-merge	proven	Lib/functools.py	_c3_merge
 corelibs-functools-c3-mro-abcs	proven	Lib/functools.py	_c3_mro
 corelibs-functools-c3-mro-hook	proven	Lib/functools.py	_c3_mro
-corelibs-functools-c3-mro-builtin	open	Lib/functools.py	
+corelibs-functools-c3-mro-builtin	refuted	Lib/functools.py	_c3_mro
 corelibs-functools-compose-selects	proven	Lib/functools.py	_compose_mro,_compose_mro.is_related,_compose_mro.is_strict_base
 corelibs-functools-compose-drops	proven	Lib/functools.py	_compose_mro,_compose_mro.is_related
 corelibs-functools-find-impl	proven	Lib/functools.py	_find_impl
@@ -5934,6 +5934,28 @@ corelibs-functools-c-lru-unlink	proven	Modules/_functoolsmodule.c	lru_cache_unli
 corelibs-functools-c-lru-dealloc	proven	Modules/_functoolsmodule.c	lru_cache_dealloc
 corelibs-functools-c-lru-reduce	proven	Modules/_functoolsmodule.c	lru_cache_reduce
 corelibs-functools-c-key-call	proven	Modules/_functoolsmodule.c	keyobject_call,_functools_cmp_to_key_impl
+corelibs-functools-update-wrapper-body	proven	Lib/functools.py	update_wrapper
+corelibs-functools-wraps-body	proven	Lib/functools.py	wraps
+corelibs-functools-reduce-warn-body	proven	Lib/functools.py	_warn_python_reduce_kwargs
+corelibs-functools-lru-cache-body	proven	Lib/functools.py	lru_cache
+corelibs-functools-total-ordering-body	proven	Lib/functools.py	total_ordering
+corelibs-functools-cmp-to-key-body	proven	Lib/functools.py	cmp_to_key
+corelibs-functools-init-subclass-body	proven	Lib/functools.py	_PlaceholderType.__init_subclass__
+corelibs-functools-partial-new-body	proven	Lib/functools.py	_partial_new
+corelibs-functools-partial-repr-body	proven	Lib/functools.py	_partial_repr
+corelibs-functools-setstate-body	proven	Lib/functools.py	partial.__setstate__
+corelibs-functools-unwrap-partialmethod-body	proven	Lib/functools.py	_unwrap_partialmethod
+corelibs-functools-c3-merge-body	proven	Lib/functools.py	_c3_merge
+corelibs-functools-c3-mro-body	proven	Lib/functools.py	_c3_mro
+corelibs-functools-compose-mro-body	proven	Lib/functools.py	_compose_mro,_compose_mro.is_related,_compose_mro.is_strict_base
+corelibs-functools-singledispatch-body	proven	Lib/functools.py	singledispatch
+corelibs-functools-dispatch-any	proven	Lib/functools.py	singledispatch
+corelibs-functools-sdm-init-body	proven	Lib/functools.py	singledispatchmethod.__init__
+corelibs-functools-sdm-repr-body	proven	Lib/functools.py	singledispatchmethod.__repr__
+corelibs-functools-sdm-get-repr-body	proven	Lib/functools.py	_singledispatchmethod_get.__repr__
+corelibs-functools-sdm-getattr-body	proven	Lib/functools.py	_singledispatchmethod_get.__getattr__
+corelibs-functools-sdm-call-body	proven	Lib/functools.py	_singledispatchmethod_get.__call__
+corelibs-functools-cached-get-body	proven	Lib/functools.py	cached_property.__get__
 corelibs-operator-binary-dispatch	proven	Lib/operator.py	sub,matmul,floordiv,truediv,mod,lshift,rshift,and_,xor,or_,_operator_sub_impl,_operator_matmul_impl,_operator_floordiv_impl,_operator_truediv_impl,_operator_mod_impl,_operator_lshift_impl,_operator_rshift_impl,_operator_and__impl,_operator_xor_impl,_operator_or__impl,_operator_add_impl,_operator_mul_impl,_operator_pow_impl,_operator_iadd_impl,_operator_isub_impl,_operator_imul_impl,_operator_imatmul_impl,_operator_ifloordiv_impl,_operator_itruediv_impl,_operator_imod_impl,_operator_ilshift_impl,_operator_irshift_impl,_operator_iand_impl,_operator_ixor_impl,_operator_ior_impl,_operator_ipow_impl,add,mul,pow
 corelibs-operator-heap-dispatch	proven	Lib/operator.py	sub,add,mul
 corelibs-operator-sequence-fallback	proven	Lib/operator.py	add,mul,_operator_add_impl,_operator_mul_impl

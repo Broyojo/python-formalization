@@ -146,8 +146,8 @@ theorem totalOrderingBody_proven : TotalOrderingBody := by
 
 /-- The class `K` of the pure-Python `cmp_to_key(mycmp)`; the C twin is `KeyCallC` and `keyobject_richcompare`.
 
-* `K(obj)` and `K(obj=obj)` make a new instance and set its `obj`; no argument, a second positional one, an unknown
-  keyword or `obj` twice are `K.__init__`'s `TypeError`s.
+* `K(obj)` and `K(obj=obj)` make a new instance and set its `obj`; no argument, a second positional one, or `obj`
+  twice are `K.__init__`'s `TypeError`s. (An unknown keyword is not stated.)
 * For `<`, `<=`, `==`, `>`, `>=`: `self.obj` is read, then `other.obj`, of any object, so one that is no key works and one
   without `obj` is its `AttributeError`; then `mycmp(a, b)`; the result is the object that `result <op> 0` gives, not a
   truth value. The first exception on the way is the outcome.
