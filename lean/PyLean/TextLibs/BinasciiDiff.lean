@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.BinasciiCache
+import PyLean.TextLibs.Base64Diff
 
 /-! `binascii.*` and `base64.*` difftest cases; see `difftest/textlibs_diff.py`. -/
 
@@ -152,6 +153,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   let alpha := ((optData j "alpha").toOption).join
   match fn with
   | "binascii.cache" => runCache j
+  | "base64.eff" => Base64.Tape.runEff j
   | "binascii.api" =>
     let d ← decData j "d"
     return r (match ← getStr j "op" with

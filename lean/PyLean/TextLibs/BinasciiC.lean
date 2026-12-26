@@ -591,7 +591,7 @@ def pyB64encode (s : Data) (alt : Option (List Nat)) (padded : Bool) (wrapcol : 
     else b2aB64 s padded wrapcol false (some (.bytes (b64Alpha.take 62 ++ a)))
   | none => b2aB64 s padded wrapcol false none
 
-/-- `badchar` of `b64decode`, `Lib/base64.py:106-109`: which standard character the alternative
+/-- `badchar` of `b64decode`, `Lib/base64.py:103-107`: which standard character the alternative
 alphabet does not cover and the data holds. It only decides a warning. -/
 def badcharOf (a s : List Nat) : Option Nat :=
   [43, 47].find? fun b => !a.contains b && s.contains b

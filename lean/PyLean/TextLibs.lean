@@ -11,6 +11,7 @@ import PyLean.TextLibs.BinasciiB85g
 import PyLean.TextLibs.BinasciiB85h
 import PyLean.TextLibs.BinasciiA85c
 import PyLean.TextLibs.BinasciiCrc
+import PyLean.TextLibs.Base64Entries
 import PyLean.TextLibs.CsvRoundTrip
 import PyLean.TextLibs.ReProps
 import PyLean.TextLibs.ReParserWrong
@@ -1412,7 +1413,7 @@ def binasciiExactEntries : List Entry := [
     source := "Modules/binascii.c:1404-1534; docs of a2b_base85 (ignorechars)", status := .proven
     prop := ``B85FilterLaw, thm := some ``b85FilterLaw_proven
     notes := "TextLibs/BinasciiB85g.lean; keeps the error kind, which b85_filter (toOption) did not. Ignored bytes inside a group, in the last group and after it. Wrong bodies rejected on 3.15.2 by decide witnesses: a group restarted at an ignored byte (b'0\\n0' is b'\\x00'), chunk_len counting a trailing ignored byte (b'000\\n' is two bytes), positions taken from the filtered input (b' ~~~~~' says byte 5, b'\\n\"' says position 1). The overflow position is (raw index of the fifth digit) // 5 * 5, so with ignored bytes it need not be where the hunk starts (b' ~~~~~' says 5; the hunk starts at 1); cosmetic, not recorded as a bug." }
-]
+] ++ base64Entries
 
 /-- `Modules/_sre/sre.c`: the Python-facing layer over an engine oracle (ReSre*.lean). -/
 def sreEntries : List Entry := [
@@ -2244,7 +2245,7 @@ def entries : List Entry := [
     prop := ``FlagOrder, thm := some ``flagOrder_proven },
   { id := "textlibs-base64-decode-data", pyFile := "Lib/base64.py", pyFns := ["_bytes_from_decode_data"]
     statement := "_bytes_from_decode_data replaces only a TypeError from memoryview."
-    source := "Lib/base64.py:41-44", status := .proven
+    source := "Lib/base64.py:40-44", status := .proven
     prop := ``DecodeDataFails, thm := some ``decodeDataFails_proven },
   { id := "textlibs-base64-b16-round-trip", pyFile := "Lib/base64.py", pyFns := ["b16encode", "b16decode"]
     statement := "b16decode(b16encode(d)) == d, with only upper case digits, so casefold=False accepts it."
