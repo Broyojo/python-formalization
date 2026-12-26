@@ -3111,8 +3111,551 @@ def functools_lru_reduce(case):
     finally:
         del sys.modules["functools_lrumod"]
 
+# ---- functools.eff_*: the bodies that run user code, on scripted objects ----
+# Every operation on a scripted object writes a line to a log and takes its outcome from a tape, as in
+# lean/PyLean/CoreLibs/Functools/EffTape.lean; the outcome and the log are compared.
+import inspect as functools_inspect  # noqa: E402
+import types as functools_types  # noqa: E402
+
+functools_EFF_ONLY = bool(os.environ.get("FUNCTOOLS_EFF"))
+functools_EFF_ERR = {"!A": (AttributeError, "a"), "!V": (ValueError, "v"), "!T": (TypeError, "t"), "!R": (RuntimeError, "r")}
+functools_EFF_GLOBS = {staticmethod: "staticmethod", functools_types.MethodType: "MethodType", int: "int", bool: "bool",
+                       tuple: "tuple", dict: "dict", functools_P.partial: "partial",
+                       functools_P.partialmethod: "partialmethod", DeprecationWarning: "DeprecationWarning",
+                       functools_P.Placeholder: "Placeholder", functools_P._NOT_FOUND: "_NOT_FOUND",
+                       functools_P._CacheInfo: "_CacheInfo"}
+functools_EFF = functools_types.SimpleNamespace(tape=[], vals={}, log=[], objs={})
+
+
+class functools_dsub(dict):
+    pass
+
+
+def functools_eff_pick(*keys):
+    E = functools_EFF
+    xs = next(E.vals[k] for k in keys if k in E.vals)
+    v = xs[(E.tape.pop(0) if E.tape else 0) % len(xs)]
+    if v in functools_EFF_ERR:
+        c, m = functools_EFF_ERR[v]
+        raise c(m)
+    return v
+
+
+def functools_eff_enc(x):
+    enc = functools_eff_enc
+    if x is None or x is True or x is False or x is NotImplemented:
+        return str(x)
+    t = type(x)
+    if hasattr(t, "eff_label"):
+        return t.eff_label
+    if t is int:
+        return "int:%d" % x
+    if t is str:
+        return "str:" + x
+    for k, v in functools_EFF_GLOBS.items():
+        if k is x:
+            return "glob:" + v
+    if t is tuple:
+        return "tuple:" + ",".join(map(enc, x))
+    if t is dict or t is functools_dsub:
+        return ("dict:" if t is dict else "dsub:") + ",".join("%s=%s" % (k, enc(v)) for k, v in x.items())
+    if t is functools_types.FunctionType:
+        n = x.__code__.co_name
+        if n == "<lambda>":
+            d = x()
+            assert list(d) == ["maxsize", "typed"]
+            return "new:params(%s,%s)" % (enc(d["maxsize"]), enc(d["typed"]))
+        return "new:" + n
+    if t is functools_types.MappingProxyType:
+        return "new:registry"
+    if t is functools_types.MethodType and x.__name__ == "clear":
+        return "new:_clear_cache"
+    for op in functools_EFF_OPS:
+        if x is getattr(object, op):
+            return "objattr:" + op
+    if t.__name__ == "K":
+        return "new:key"
+    raise AssertionError("no label for %s" % t)
+
+
+functools_EFF_OPS = ["__lt__", "__le__", "__gt__", "__ge__"]
+
+
+def functools_eff_dec(s):
+    if s in ("None", "True", "False"):
+        return {"None": None, "True": True, "False": False}[s]
+    if len(s) == 2 and s[0] == "o":
+        return functools_EFF.objs[s]
+    kind, _, r = s.partition(":")
+    if kind == "int":
+        return int(r)
+    if kind == "str":
+        return r
+    if kind == "names":
+        return tuple(r.split(",")) if r else ()
+    if kind == "glob":
+        if r in functools_EFF_CLS:
+            return functools_EFF_CLS[r]
+        if r in functools_EFF.objs:
+            return functools_EFF.objs[r]
+        return next(k for k, v in functools_EFF_GLOBS.items() if v == r)
+    if kind == "objattr":
+        return getattr(object, r)
+    if kind == "tuple":
+        return tuple(functools_eff_dec(x) for x in r.split(",")) if r else ()
+    if kind in ("dict", "dsub"):
+        d = {k: functools_eff_dec(v) for k, v in (p.split("=") for p in r.split(","))} if r else {}
+        return d if kind == "dict" else functools_dsub(d)
+    raise AssertionError(s)
+
+
+def functools_eff_note(line):
+    functools_EFF.log.append(line)
+
+
+def functools_eff_class(label, name, call=True):
+    dec, enc, pick, note = functools_eff_dec, functools_eff_enc, functools_eff_pick, functools_eff_note
+
+    def __getattribute__(self, a):
+        note("get %s %s" % (label, a))
+        return dec(pick(a, "get"))
+
+    def __setattr__(self, a, v):
+        note("set %s %s %s" % (label, a, enc(v)))
+        pick("set")
+
+    def __call__(self, *args, **kw):
+        note("call %s(%s;%s)" % (label, ",".join(map(enc, args)), ",".join("%s=%s" % (k, enc(v)) for k, v in kw.items())))
+        return dec(pick("call:" + label, "call"))
+
+    def __bool__(self):
+        note("bool " + label)
+        return dec(pick("truth"))
+
+    def __repr__(self):
+        note("repr " + label)
+        return dec(pick("repr"))
+
+    def __format__(self, spec):
+        assert spec == ""
+        note("format " + label)
+        return dec(pick("format"))
+
+    def __setitem__(self, k, v):
+        note("setitem %s %s %s" % (label, enc(k), enc(v)))
+        pick("set")
+
+    def __getitem__(self, k):
+        note("item %s %s" % (label, enc(k)))
+        return dec(pick("item"))
+
+    def __iadd__(self, o):
+        note("binop += %s %s" % (label, enc(o)))
+        return dec(pick("binop"))
+
+    def __len__(self):
+        note("len " + label)
+        return dec(pick("len"))
+
+    def __iter__(self):
+        note("iter " + label)
+        return dec(pick("iter"))
+
+    def __next__(self):
+        note("next " + label)
+        v = pick("next")
+        if v == "stop":
+            raise StopIteration
+        return dec(v)
+
+    ns = dict(__getattribute__=__getattribute__, __setattr__=__setattr__, __repr__=__repr__, __format__=__format__,
+              __hash__=object.__hash__, eff_label=label, __module__="mod", __qualname__=name)
+    if label == "o5":
+        ns.update(__iter__=__iter__, __next__=__next__)
+    else:
+        ns.update(__bool__=__bool__, __setitem__=__setitem__, __getitem__=__getitem__, __iadd__=__iadd__,
+                  __len__=__len__, __iter__=__iter__)
+        for n, sym in [("lt", "<"), ("le", "<="), ("eq", "=="), ("ne", "!="), ("gt", ">"), ("ge", ">=")]:
+            def f(self, o, sym=sym):
+                note("cmp %s %s %s" % (label, sym, enc(o)))
+                return dec(pick("cmp"))
+            ns["__%s__" % n] = f
+    if call and label != "o5":
+        ns["__call__"] = __call__
+    return type(name, (), ns)
+
+
+def functools_eff_partial_sub(base):
+    def __setattr__(self, a, v):
+        functools_eff_note("set o4 %s %s" % (a, functools_eff_enc(v)))
+        functools_eff_pick("set")
+    return type("Sub", (base,), {"__setattr__": __setattr__, "eff_label": "o4"})
+
+
+functools_EFF_CLS = {"Psub": functools_eff_partial_sub(functools_P.partial),
+                     "PMsub": functools_eff_partial_sub(functools_P.partialmethod)}
+for functools_k in range(6):
+    functools_EFF.objs["o%d" % functools_k] = functools_eff_class(
+        "o%d" % functools_k, "T%d" % functools_k, functools_k != 1)()
+for functools_k in ["_partial_prepare_merger", "_lru_cache_wrapper", "warnings.warn"]:
+    functools_EFF.objs[functools_k] = functools_eff_class("glob:" + functools_k, "G")()
+# the module functions of _convert
+functools_EFF_CONVERT = {}
+for functools_k, functools_v in functools_P._convert.items():
+    functools_EFF_CONVERT[functools_k] = [
+        (o, functools_EFF.objs.setdefault(f.__code__.co_name, functools_eff_class("glob:" + f.__code__.co_name, "G")()))
+        for o, f in functools_v]
+functools_EFF_WARN = {"__name__": functools_P.__name__, "__file__": functools_P.__file__, "wraps": functools_P.wraps}
+exec(compile("".join(open(functools_P.__file__).readlines()[1181:1196]), functools_P.__file__, "exec"), functools_EFF_WARN)
+
+functools_EFF_VALS = {
+    "get": ["o2", "o3", "!A", "!V", "o0", "!A"],
+    "__class__": ["glob:staticmethod", "glob:MethodType", "glob:int", "o2", "!V", "glob:bool", "!A"],
+    "set": ["ok", "ok", "ok", "!V", "!A", "!T"],
+    "call": ["o2", "o3", "!V", "!T", "!A"],
+    "truth": ["False", "True", "!V"],
+    "cmp": ["True", "False", "o2", "!V"],
+    "repr": ["str:r1", "str:r2", "!V", "!A"],
+    "format": ["str:f1", "str:f2", "!V", "!A"],
+    "iter": ["o5", "o5", "o5", "!V"],
+    "next": ["stop", "o2", "o3", "o0", "!V", "!R"],
+    "len": ["int:4", "int:4", "int:3", "int:7", "!V"],
+    "item": ["o2", "glob:Placeholder", "!V"],
+    "binop": ["o2", "o3", "!V"],
+}
+functools_EFF_FUNC = {  # a function, as far as its attributes are kept by another one
+    "__module__": ["str:m", "!A", "!V"], "__name__": ["str:nm", "str:n2", "!A", "!V"],
+    "__qualname__": ["str:qn", "!A", "!V"], "__doc__": ["None", "str:d", "!A", "!V"],
+    "__annotate__": ["None", "!A", "!V"], "__type_params__": ["tuple:", "!A", "!V"],
+    "__dict__": ["dict:", "dict:zz=int:3", "!A", "!V"]}
+
+
+def functools_eff_c3_gen(rng):
+    n = rng.randrange(3, 9)
+    bases, mro = [[]], [[0]]
+    while len(bases) < n:
+        k = len(bases)
+        b = rng.sample(range(1, k), min(k - 1, rng.choice([0, 1, 1, 2, 2, 3]))) or [0]
+        try:
+            m = functools_P._c3_merge([[k]] + [list(mro[x]) for x in b] + [list(b)])
+        except RuntimeError:
+            continue
+        bases.append(b)
+        mro.append(m)
+    nomro, badmro = [n], [n + 1]
+    types = [rng.randrange(1, n) for _ in range(rng.randrange(0, 5))]
+    compose = rng.random() < .6
+    if compose and rng.random() < .8:
+        types = list(dict.fromkeys(types))
+    if compose and rng.random() < .15:
+        types.insert(rng.randrange(0, len(types) + 1), rng.choice([n, n + 1]))
+    if not compose:
+        types = list(dict.fromkeys(types)) if rng.random() < .8 else types
+    return {"fn": "functools.eff_compose" if compose else "functools.eff_c3_mro", "bases": bases, "mro": mro,
+            "subs": [rng.sample(range(1, n), rng.randrange(0, min(4, n))) for _ in range(n)], "nomro": nomro,
+            "badmro": badmro, "types": types, "cls": rng.randrange(1, n),
+            "tape": [rng.choice([0, 0, 1, 1, 2, 3]) if rng.random() < .97 else rng.randrange(0, 60)
+                     for _ in range(rng.randrange(0, 60))]}
+
+
+def functools_eff_out(r, log):
+    """The outcome and the log; for an exception the log goes with the class, the message being compared by itself."""
+    return {"ok": [r["ok"], log]} if "ok" in r else {"exc": "; ".join([r["exc"]] + log), "msg": r["msg"]}
+
+
+def functools_eff_c3_run(case):
+    tape, log = list(case["tape"]), []
+
+    def pick(line, xs):
+        log.append(line)
+        v = xs[(tape.pop(0) if tape else 0) % len(xs)]
+        if v == "!V":
+            raise ValueError("v")
+        return v
+
+    class Meta(type):
+        def __getattribute__(cls, a):
+            i = type.__getattribute__(cls, "__dict__").get("i")
+            if a == "__abstractmethods__":
+                if not pick("abc %d" % i, [False, True, True, False, False, True, "!V"]):
+                    raise AttributeError(a)
+                return frozenset()
+            if a == "__class__":
+                r = pick("alias %d" % i, [0, 0, 0, 0, 1, "!V"])
+                return functools_types.GenericAlias if r else Meta
+            if a == "__subclasses__":
+                k = case["subs"][i]
+                return lambda: [cs[j] for j in pick("subs %d" % i, [k, k, k, [], "!V"])]
+            return type.__getattribute__(cls, a)
+
+        def __subclasscheck__(cls, c):
+            ci = 0 if c is object else type.__getattribute__(c, "__dict__")["i"]
+            return pick("sub %d %d" % (ci, type.__getattribute__(cls, "__dict__")["i"]), [False, True, True, False, "!V"])
+
+    class NoMro:
+        pass
+
+    class BadMro:
+        def __getattribute__(self, a):
+            raise ValueError("m")
+    cs = [object]
+    for i, b in enumerate(case["bases"][1:], 1):
+        cs.append(Meta("C%d" % i, tuple(cs[x] for x in b), {"i": i}))
+        assert [cs.index(x) for x in type.__getattribute__(cs[i], "__mro__")] == case["mro"][i]
+    cs += [NoMro(), BadMro()]
+    f = functools_P._compose_mro if case["fn"].endswith("compose") else functools_P._c3_mro
+    r = py_result(lambda: [next(i for i, c in enumerate(cs) if c is x)
+                           for x in f(cs[case["cls"]], [cs[t] for t in case["types"]])])
+    return functools_eff_out(r, log)
+
+
+def functools_eff_gen(rng):
+    if rng.random() < .2:
+        return functools_eff_c3_gen(rng)
+    if rng.random() < .03:
+        kind, tn = rng.choice([("noweakref", "int"), ("noweakref", "str"), ("noweakref", "tuple"), ("noweakref", "list"),
+                               ("unhashable", "set"), ("unhashable", "Unh"), ("plain", "Obj"), ("plain", "frozenset")])
+        return {"fn": "functools.eff_sd_odd", "op": kind, "args": [tn, rng.choice(["none", "same", "changed"])], "kw": [],
+                "tape": [], "vals": []}
+    fn = rng.choice(["update_wrapper", "wraps", "warn_outer", "warn_inner", "lru", "lru_wrap", "total_ordering",
+                     "key_cmp", "key_new", "init_subclass", "cached", "singledispatch", "sd_call", "sdm_init", "sdm_repr",
+                     "get_repr", "get_getattr", "get_call", "get_call", "partial_new", "partial_new", "partial_new",
+                     "partial_repr", "setstate", "setstate", "unwrap_pm", "unwrap_pm"])
+    vals, args, kw, op = dict(functools_EFF_VALS), [], [], ""
+    ob = lambda: rng.choice(["o2", "o3", "o0", "o2", "o1"])  # noqa: E731
+    names = lambda: "names:" + ",".join(rng.sample(["__a__", "__b__", "__name__", "__dict__"], rng.randrange(0, 4)))  # noqa: E731
+    kws = lambda ks: [[k, ob()] for k in rng.sample(ks, rng.randrange(0, len(ks) + 1))]  # noqa: E731
+    depth, hot = rng.randrange(0, 40), rng.choice([.1, .3, .7])
+    if fn == "update_wrapper":
+        args = [ob(), ob(), names(), names()][:rng.choice([0, 1, 2, 2, 3, 4, 4, 4])]
+        ks = ["wrapper", "wrapped"]
+        kw = [[k, ob()] for k in rng.sample(ks, 1)] if rng.random() < .3 else []
+        if rng.random() < .2:
+            kw.append([rng.choice(["assigned", "updated"]), names()])
+        if len(args) == 4 and rng.random() < .1:
+            args.append(ob())
+    elif fn == "wraps":
+        ph = lambda x: "glob:Placeholder" if rng.random() < .1 else x  # noqa: E731
+        args = [ph(ob()), rng.choice(["", ph(names())]), rng.choice(["", ph(names())])]
+        args += [ob() for _ in range(rng.choice([0, 1, 1, 1, 2, 3]))]
+        kw = [[k, ob()] for k in rng.sample(["wrapper", "wrapped"], 1)] if rng.random() < .2 else []
+        if rng.random() < .2:
+            kw.append([rng.choice(["assigned", "updated"]), names()])
+    elif fn == "warn_outer":
+        args = [rng.choice(["o2", "o3", "glob:Placeholder"])]
+        vals.update(functools_EFF_FUNC)
+    elif fn == "warn_inner":
+        op = functools_P.__file__
+        args = [ob() for _ in range(rng.randrange(1, 4))]
+        kw = kws(["function", "sequence", "initial", "zz"])
+    elif fn in ("lru", "lru_wrap"):
+        vals["__class__"] = ["glob:MethodType", "glob:int", "glob:bool", "!V", "!A", "o2"]
+        args = [rng.choice(["", "None", "int:5", "int:-3", "int:0", "True", "False", "str:x", "tuple:", "o1", ob(), ob()]),
+                rng.choice(["", "True", "False", "int:1", "None", ob()]), ob()]
+    elif fn == "total_ordering":
+        args = [ob()]
+        for o in functools_EFF_OPS:
+            vals[o] = rng.choice([["objattr:" + o, "o2", "!V"], ["o2", "None", "!A", "objattr:" + o], ["!A", "None", "!V"]])
+    elif fn == "key_cmp":
+        op = rng.choice(["lt", "le", "eq", "ne", "gt", "ge"])
+        args = [ob()] + (["key:" + ob(), rng.choice(["key:" + ob(), ob()])] if op == "ne" or rng.random() < .5 else [ob(), ob()])
+    elif fn == "key_new":
+        args = [ob()] + [ob() for _ in range(rng.choice([0, 1, 1, 2, 3]))]
+        kw = rng.choice([[], [["obj", ob()]], [["zz", ob()]]])
+    elif fn == "init_subclass":
+        args = [ob() for _ in range(rng.randrange(1, 4))]
+        kw = kws(["x", "metaclass"])
+    elif fn == "cached":
+        args = [ob(), rng.choice(["None", ob(), ob(), ob(), ob()])]
+        vals["attrname"] = ["str:nm", "str:n2", "o2", "None", "!V", "!A"]
+        vals["call"] = ["glob:_NOT_FOUND", "o2", "None", "glob:_NOT_FOUND", "!V", "!T"]
+    elif fn in ("singledispatch", "sdm_init"):
+        args = [rng.choice(["o2", "o3"])] if fn == "singledispatch" else [ob(), rng.choice([ob(), "o1", "o1"])]
+        vals.update(functools_EFF_FUNC)
+    elif fn == "sd_call":
+        args = [rng.choice([ob(), "str:nm", "int:3", "None"]), ob()] + [ob() for _ in range(rng.randrange(0, 4))]
+        kw = kws(["a", "b"])
+    elif fn in ("sdm_repr", "get_repr"):
+        args = [ob()]
+        vals["_obj"] = ["None", "o2", "o3", "!V", "!A"]
+        vals["__qualname__"] = vals["__name__"] = ["!A", "o2", "str:nm", "None", "!V"]
+    elif fn == "get_getattr":
+        args = [ob()]
+        op = rng.choice(["__name__", "__qualname__", "__isabstractmethod__", "__annotations__", "__type_params__",
+                         "__name__", "__wrapped__", "x", "__doc__"])
+    elif fn == "get_call":
+        args = [ob()] + [ob() for _ in range(rng.choice([0, 1, 1, 2, 2, 3]))]
+        kw = kws(["a", "b"])
+        vals["_dispatch_arg_index"] = ["int:1", "int:0", "int:1", "int:-1", "int:2", "!V"]
+        vals["_obj"] = vals["_cls"] = ["None", "o2", "!V"]
+        vals["__get__"] = ["o2", "!A", "o3", "!V"]
+        vals["call"] = ["o2", "o3", "o0", "o2", "!V", "!A", "o1"]
+    elif fn == "partial_new":
+        args = [rng.choice(["glob:Psub", "glob:PMsub"]), ob()] + [
+            "glob:Placeholder" if rng.random() < .3 else ob() for _ in range(rng.choice([0, 1, 2, 2, 3, 4]))]
+        kw = [[k, "glob:Placeholder" if rng.random() < .1 else ob()] for k in rng.sample("abc", rng.randrange(0, 3))]
+        if rng.random() < .8:
+            vals["__class__"] = ["glob:partial", "glob:partialmethod", "glob:partial", "glob:partialmethod", "o2", "!V", "!A"]
+        vals["_phcount"] = ["int:0", "int:1", "int:2", "int:1", "int:3", "!V", "!A"]
+        vals["args"] = ["tuple:", "tuple:o2,glob:Placeholder", "tuple:glob:Placeholder,o3", "o3", "!V", "!A"]
+        vals["keywords"] = ["dict:", "dict:a=int:1,z=int:2", "dict:b=o3", "!V", "!A"]
+        vals["call:glob:_partial_prepare_merger"] = ["o2", "tuple:int:1,o3", "tuple:int:0,None", "!V"]
+        vals["binop"] = ["o2", "!V"]
+    elif fn == "partial_repr":
+        args = [ob()]
+    elif fn == "setstate":
+        some = lambda *x: rng.choice(["None", "o2", "o3", *x])  # noqa: E731
+        st = [rng.choice(["o2", "o3", "o1", "None"]),
+              rng.choice(["o2", "o3", "tuple:", "None"]),
+              some("dict:", "None"), some("dict:", "None")]
+        args = [ob(), rng.choice(["None", "o2", "o3", "o2", "tuple:" + ",".join(rng.choice([st, st, st[:3], st + ["o2"]]))])]
+        if "tuple:" in st:  # nested labels are not parsed
+            args[1] = rng.choice(["o2", "o3"])
+        vals["__class__"] = ["glob:tuple", "glob:tuple", "glob:tuple", "glob:tuple", "o2", "!V", "!A"]
+        vals["next"] = rng.choice([["o2", "o3", "None", "!V"], ["o2", "stop", "None", "o3", "o1"]])
+        vals["call:glob:_partial_prepare_merger"] = ["o2", "tuple:int:1,o3", "tuple:int:0,None", "!V"]
+    elif fn == "unwrap_pm":
+        args = [rng.choice([ob(), ob(), ob(), "None"])]
+        vals["__class__"] = ["o2", "glob:partialmethod", "glob:partial", "glob:partialmethod", "glob:partial", "o3", "!V", "!A"]
+        hot = rng.choice([.3, .6, .9])
+    if fn in ("lru", "lru_wrap", "cached", "partial_new", "setstate", "get_call", "sd_call") and rng.random() < .5:
+        hot = .15
+    zero = 0
+    tape = [rng.randrange(0, 420) if rng.random() < hot else zero for _ in range(depth)]
+    if fn in ("setstate",) and vals["next"][0] == "o2":
+        tape += [0] * 20 + [1] * 0
+    return {"fn": "functools.eff_" + fn, "op": op, "args": args, "kw": kw, "tape": tape,
+            "vals": [[k, v] for k, v in vals.items()]}
+
+
+def functools_eff_cell(f, name, value):
+    f.__closure__[f.__code__.co_freevars.index(name)].cell_contents = value
+
+
+def functools_eff_odd(case):
+    """`dispatch` of an object that is no class, with one class in the cache."""
+    class Unh:
+        __hash__ = None
+
+    class Obj:
+        pass
+
+    class A(functools_abc.ABC):
+        pass
+    tn, token = case["args"]
+    x = {"int": 5, "str": "s", "tuple": (), "list": [], "set": {1}, "Unh": Unh(), "Obj": Obj(), "frozenset": frozenset()}[tn]
+    f = functools_P.singledispatch(lambda x: 0)
+    f.dispatch(Obj)
+    c = dict(zip(f.dispatch.__code__.co_freevars, f.dispatch.__closure__))
+    if token != "none":
+        c["cache_token"].cell_contents = functools_abc.get_cache_token()
+    if token == "changed":
+        A.register(Unh)
+    r = py_result(lambda: f.dispatch(x))
+    return functools_eff_out(r, [str(len(f.registry)), str(len(c["dispatch_cache"].cell_contents))])
+
+
+def functools_eff_run(case):
+    fn = case["fn"][len("functools.eff_"):]
+    if fn in ("c3_mro", "compose"):
+        return functools_eff_c3_run(case)
+    if fn == "sd_odd":
+        return functools_eff_odd(case)
+    P, E = functools_P, functools_EFF
+    E.tape, E.vals, E.log = list(case["tape"]), dict(case["vals"]), []
+    dec, enc, op = functools_eff_dec, functools_eff_enc, case["op"]
+    args = [None if a == "" or a.startswith("key:") else dec(a) for a in case["args"]]
+    kw = {k: dec(v) for k, v in case["kw"]}
+
+    def lru(*a):
+        ks = {k: v for k, v, s in zip(["maxsize", "typed"], args, case["args"]) if s != ""}
+        r = P.lru_cache(**ks)
+        if type(r) is functools_types.FunctionType and r.__code__.co_name == "decorating_function":
+            if a:
+                return enc(r(*a))
+            c = dict(zip(r.__code__.co_freevars, r.__closure__))
+            return [enc(c["maxsize"].cell_contents), enc(c["typed"].cell_contents)]
+        return enc(r) if a else [enc(r)]
+
+    def wraps():
+        ks = {k: v for k, v, s in zip(["wrapped", "assigned", "updated"], args, case["args"]) if s != ""}
+        return enc(P.wraps(**ks)(*args[3:], **kw))
+
+    def key_cmp():
+        K = P.cmp_to_key(args[0])
+        xs = [K(dec(s[4:])) if s.startswith("key:") else dec(s) for s in case["args"][1:]]
+        if case["args"][1].startswith("key:"):
+            return enc(getattr(functools_operator, op)(*xs))
+        return enc(getattr(K, "__%s__" % op)(*xs))
+
+    def key_new():
+        k = P.cmp_to_key(args[0])(*args[1:], **kw)
+        E.log.append("set new:key obj " + enc(k.obj))
+        return enc(k)
+
+    def sd_call():
+        w = P.singledispatch(lambda: 0)
+        functools_eff_cell(w, "funcname", args[0])
+        functools_eff_cell(w, "dispatch", args[1])
+        return enc(w(*args[2:], **kw))
+
+    def sd():
+        w = P.singledispatch(args[0])
+        d = w.__dict__
+        assert list(d)[:4] == ["register", "dispatch", "registry", "_clear_cache"] and list(d)[-1] == "__wrapped__"
+        assert w.register.__code__.co_name == "register" and w.dispatch.__code__.co_name == "dispatch"
+        assert dict(w.registry) == {object: args[0]} and d["__wrapped__"] is args[0]
+        return enc(w)
+
+    def warn_inner():
+        w = P._warn_python_reduce_kwargs_for_test(lambda: 0)
+        functools_eff_cell(w, "py_reduce", args[0])
+        return enc(w(*args[1:], **kw))
+
+    G, M = P._singledispatchmethod_get, P.singledispatchmethod
+    run = {
+        "update_wrapper": lambda: enc(P.update_wrapper(*args, **kw)),
+        "wraps": wraps,
+        "warn_outer": lambda: enc(functools_EFF_WARN["_warn_python_reduce_kwargs"](args[0])),
+        "warn_inner": warn_inner,
+        "lru": lru,
+        "lru_wrap": lambda: lru(args[2]),
+        "total_ordering": lambda: enc(P.total_ordering(args[0])),
+        "key_cmp": key_cmp,
+        "key_new": key_new,
+        "init_subclass": lambda: P._PlaceholderType.__init_subclass__.__func__(*args, **kw),
+        "cached": lambda: enc(P.cached_property.__get__(*args)),
+        "singledispatch": sd,
+        "sd_call": sd_call,
+        "sdm_init": lambda: M.__init__(*args),
+        "sdm_repr": lambda: M.__repr__(args[0]),
+        "get_repr": lambda: G.__repr__(args[0]),
+        "get_getattr": lambda: enc(G.__getattr__(args[0], op)),
+        "get_call": lambda: enc(G.__call__(*args, **kw)),
+        "partial_new": lambda: enc(P._partial_new(*args, **kw)),
+        "partial_repr": lambda: P._partial_repr(args[0]),
+        "setstate": lambda: P.partial.__setstate__(*args),
+        "unwrap_pm": lambda: enc(P._unwrap_partialmethod(args[0])),
+    }[fn]
+    P._warn_python_reduce_kwargs_for_test = functools_EFF_WARN["_warn_python_reduce_kwargs"]
+    saved = P._partial_prepare_merger, P._lru_cache_wrapper, P._convert, functools_warnings.warn
+    if fn in ("partial_new", "setstate"):
+        P._partial_prepare_merger = E.objs["_partial_prepare_merger"]
+    P._lru_cache_wrapper, P._convert = E.objs["_lru_cache_wrapper"], functools_EFF_CONVERT
+    functools_warnings.warn = E.objs["warnings.warn"]
+    try:
+        r = py_result(run)
+    finally:
+        P._partial_prepare_merger, P._lru_cache_wrapper, P._convert, functools_warnings.warn = saved
+        del P._warn_python_reduce_kwargs_for_test
+    if r.get("exc") == "RecursionError":
+        raise AssertionError(case)
+    return functools_eff_out(r, E.log)
+
 
 def functools_gen(rng):
+    if functools_EFF_ONLY or rng.random() < .3:
+        return functools_eff_gen(rng)
     if functools_TEARDOWN_ONLY or rng.random() < .05:
         return functools_teardown_gen(rng)
     if functools_CROW_ONLY or rng.random() < .06:
@@ -3516,6 +4059,8 @@ def functools_reader_cls(callable_, hasget):
 
 
 def functools_run(case):
+    if case["fn"].startswith("functools.eff_"):
+        return functools_eff_run(case)
     fn = case["fn"].split(".")[1]
     if fn.startswith("crow_"):
         return functools_crow_run(case)
@@ -13520,7 +14065,7 @@ def misc_run_wraps(case):
         r = misc_cres(run2, labels)
     else:
         r = misc_cres(run, labels)
-    return {"ok": [r, log]}
+    return functools_eff_out(r, log)
 
 
 def misc_run_ctx(case):
