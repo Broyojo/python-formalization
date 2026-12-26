@@ -14,6 +14,7 @@ import PyLean.JsonMod.EncFullRefute
 import PyLean.JsonMod.ModGetattr
 import PyLean.JsonMod.DecObjEntries
 import PyLean.JsonMod.ApiObjEntries
+import PyLean.JsonMod.EncObjEntries
 
 /-!
 `Lib/json/` against `Modules/_json.c`, CPython 3.15.2.
@@ -442,5 +443,6 @@ def entries : List Entry := [
     notes := "Waits for lean/PyLean/Binary64: dec_enc needs the grammar of float.__repr__." }
 ] ++ decObjEntries
   ++ apiObjEntries
+  ++ encObjEntries
 
 end PyLean.JsonMod

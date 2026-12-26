@@ -30,6 +30,7 @@ import warnings
 from test.support.import_helper import import_fresh_module
 
 import common
+import json_enc_eff
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
@@ -1040,6 +1041,8 @@ def run_x(c, impl):
 
 
 def gen_case(rng):
+    if rng.random() < 0.3:
+        return json_enc_eff.gen(rng)
     impl = rng.choice(["py", "c"])
     if rng.random() < 0.02:
         return gen_nx_case(rng)
@@ -1333,6 +1336,8 @@ def str_arg(x):
 
 def run_python(c):
     fn = c["fn"]
+    if fn == "enceff":
+        return json_enc_eff.run(c)
     base, impl = fn.rsplit("_", 1) if "_" in fn else (fn, "c")
     m = IMPL.get(impl, json)
     try:

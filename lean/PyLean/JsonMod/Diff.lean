@@ -1,3 +1,4 @@
+import PyLean.JsonMod.EncObjTape
 import PyLean.DiffCore
 import PyLean.JsonMod.Tool
 import PyLean.JsonMod.DecRecProps
@@ -595,7 +596,8 @@ def run (fn : String) (j : Json) : Except String Json := do
         | none => Json.null)])]
   | other => throw s!"unknown fn {other}"
 
-def handler : Handler := fun fn j => some (if fn.startsWith "obj." then DecObj.runObj fn j
+def handler : Handler := fun fn j => some (if fn = "enceff" then EncObj.Tape.runEff j
+  else if fn.startsWith "obj." then DecObj.runObj fn j
   else if fn.startsWith "api." then ApiObj.runApi fn j else run fn j)
 
 end PyLean.JsonMod
