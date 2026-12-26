@@ -1,5 +1,7 @@
 import PyLean.TextLibs.ReWidthProps
 import PyLean.TextLibs.ReParserEscProps
+import PyLean.TextLibs.ReTemplateProps
+import PyLean.TextLibs.ReParseLaws
 
 /-!
 Wrong functions that the laws of `Lib/re/_parser.py` reject. `XBy f` is the law `X` with `f` in the place
@@ -24,6 +26,16 @@ def tag : Except Exc (Node × Tk) → Option (Nat × Nat × Nat) × Option Exc
   | .ok (.at_ _, t) => (some (2, 0, t.index), none)
   | .ok (_, t) => (some (3, 0, t.index), none)
   | .error e => (none, some e)
+
+/-- What `_parse` gives, as text: the dump of the items, the index, the exception, the warnings. -/
+def tagS : Seen (List Node) → Option (Str × Nat) × Option Exc × Log
+  | .ok (p, s) => (some (dumpSpec 0 p, s.tk.index), none, s.log)
+  | .error (e, l) => (none, some e, l)
+
+/-- What `parse` gives: the dump of the tree, the number of groups, the flags and the printed text. -/
+def tagP : Except Exc Result × Log → Option (Str × Nat × Nat × Str) × Option Exc × Log
+  | (.ok r, l) => (some (dumpSpec 0 r.p, r.gs.groups, r.gs.flags, r.printed), none, l)
+  | (.error e, l) => (none, some e, l)
 
 /-- `StateInitLaw` with another function in the place of the model's. -/
 def StateInitLawBy (s0 : GS) : Prop :=
@@ -722,5 +734,164 @@ theorem not_ParseFlagsLaw_3 : ¬ParseFlagsLawBy (fun c s => match parseFlags c s
 theorem not_ParseFlagsLaw_4 : ¬ParseFlagsLawBy (fun c s => match parseFlags c { s with tk := { s.tk with istext := false } } with | (r, s') => (r, { s' with tk := { s'.tk with istext := s.tk.istext } })) := by
   intro h
   exact absurd (h ⟨(stand ⟨true, .str ([76, 58]), ([76, 58]), 0, none⟩ 1), GS.init, []⟩ 1 76 (by decide +kernel) (.inl (by decide))) (by decide +kernel)
+
+/-- `TemplateLaw` with another function in the place of the model's. -/
+def TemplateLawBy (f : Env → Src → Nat → List (Str × Nat) → Except Exc (List TItem)) : Prop :=
+  (∀ (E : Env) (src : Src) (groups : Nat) (groupindex : List (Str × Nat)),
+    f E src groups groupindex =
+      match Tk.new src with
+      | .error e => .error e
+      | .ok t => (tplRun E groups groupindex t 0).map (assemble [])) ∧
+  (∀ (E : Env) (groups : Nat) (groupindex : List (Str × Nat)) (t : Tk) (i j : Nat) (p : Piece),
+    i < t.dec.length → tplStep E groups groupindex t i = .ok (p, j) → i < j)
+
+theorem templateLawBy_self : TemplateLawBy parseTemplate ↔ TemplateLaw := Iff.rfl
+
+/-- Always an empty list. -/
+theorem not_TemplateLaw_1 : ¬TemplateLawBy (fun _ _ _ _ => .ok []) := by
+  intro h
+  exact absurd ((h.1 {} (.str [97]) 1 []).trans (templateLaw_proven.1 {} (.str [97]) 1 []).symm) (by decide +kernel)
+
+/-- Without the test of the group number. -/
+theorem not_TemplateLaw_2 : ¬TemplateLawBy (fun E s _ gi => parseTemplate E s 99 gi) := by
+  intro h
+  exact absurd ((h.1 {} (.str [92, 50]) 1 []).trans (templateLaw_proven.1 {} (.str [92, 50]) 1 []).symm) (by decide +kernel)
+
+/-- Three octal digits read as a group of two and a digit. -/
+theorem not_TemplateLaw_3 : ¬TemplateLawBy (fun E s g gi => if s = .str [92, 49, 48, 49] then .error (.pat (lit "invalid group reference 10") (some s) (some 1)) else parseTemplate E s g gi) := by
+  intro h
+  exact absurd ((h.1 {} (.str [92, 49, 48, 49]) 1 []).trans (templateLaw_proven.1 {} (.str [92, 49, 48, 49]) 1 []).symm) (by decide +kernel)
+
+/-- A bad escape kept as it is. -/
+theorem not_TemplateLaw_4 : ¬TemplateLawBy (fun E s g gi => match parseTemplate E s g gi with | .error _ => .ok [] | r => r) := by
+  intro h
+  exact absurd ((h.1 {} (.str [92, 113]) 1 []).trans (templateLaw_proven.1 {} (.str [92, 113]) 1 []).symm) (by decide +kernel)
+
+/-- `ParseSeqLaw` with another function in the place of the model's. -/
+def ParseSeqLawBy (f : Env → Nat → Bool → Nat → Bool → List Node → M St (List Node)) : Prop :=
+  (∀ (E : Env) (verbose : Bool) (nested : Nat) (first : Bool) (sub : List Node) (s : St) (i : Nat), At s.tk i →
+    seqR E verbose nested first sub s =
+      seqStep E (seqR E) (bodyStep (seqR E) (subR E)) verbose nested first sub s i) ∧
+  (∀ (E : Env) (verbose : Bool) (nested : Nat) (first : Bool) (sub r : List Node) (s s' : St) (i : Nat), At s.tk i →
+    seqR E verbose nested first sub s = .ok (r, s') → ∃ j, i ≤ j ∧ At s'.tk j ∧ s'.tk = stand s.tk j) ∧
+  (∀ (E : Env) (verbose : Bool) (nested : Nat) (first : Bool) (sub : List Node) (s : St) (i fuel : Nat), At s.tk i →
+    4 * (s.tk.dec.length - i) + 1 ≤ fuel →
+    obsS (f E fuel verbose nested first sub s) = seqR E verbose nested first sub s) ∧
+  (∀ (E : Env) (P : SeqF) (S : SubF) (A : AltF), Steps E P S A → ∀ verbose nested first sub s i, At s.tk i →
+    P verbose nested first sub s = seqR E verbose nested first sub s) ∧
+  (∀ sub, unpackGroups sub = sub.flatMap fun n => match n with
+    | .subpattern none 0 0 p => p
+    | n => [n])
+
+theorem parseSeqLawBy_self : ParseSeqLawBy parseSeq ↔ ParseSeqLaw := Iff.rfl
+
+/-- Verbose mode ignored. -/
+theorem not_ParseSeqLaw_1 : ¬ParseSeqLawBy (fun E F _ n b sub => parseSeq E F false n b sub) := by
+  intro h
+  exact absurd (congrArg tagS ((h.2.2.1 {} true 0 false [] ⟨(stand ⟨true, .str ([97, 32]), ([97, 32]), 0, none⟩ 0), GS.init, []⟩ 0 9 (by decide +kernel) (by decide +kernel)).trans (parseSeqLaw_proven.2.2.1 {} true 0 false [] ⟨(stand ⟨true, .str ([97, 32]), ([97, 32]), 0, none⟩ 0), GS.init, []⟩ 0 9 (by decide +kernel) (by decide +kernel)).symm)) (by decide +kernel)
+
+/-- Group numbers dropped. -/
+theorem not_ParseSeqLaw_2 : ¬ParseSeqLawBy (fun E F v n b sub s => match parseSeq E F v n b sub s with | (.ok p, s') => (.ok (p.map fun | .subpattern _ a d q => .subpattern none a d q | x => x), s') | r => r) := by
+  intro h
+  exact absurd (congrArg tagS ((h.2.2.1 {} false 0 false [] ⟨(stand ⟨true, .str ([40, 97, 41]), ([40, 97, 41]), 0, none⟩ 0), GS.init, []⟩ 0 13 (by decide +kernel) (by decide +kernel)).trans (parseSeqLaw_proven.2.2.1 {} false 0 false [] ⟨(stand ⟨true, .str ([40, 97, 41]), ([40, 97, 41]), 0, none⟩ 0), GS.init, []⟩ 0 13 (by decide +kernel) (by decide +kernel)).symm)) (by decide +kernel)
+
+/-- `*` read as `+`. -/
+theorem not_ParseSeqLaw_3 : ¬ParseSeqLawBy (fun E F v n b sub s => match parseSeq E F v n b sub s with | (.ok p, s') => (.ok (p.map fun | .repeat_ k _ m q => .repeat_ k 1 m q | x => x), s') | r => r) := by
+  intro h
+  exact absurd (congrArg tagS ((h.2.2.1 {} false 0 false [] ⟨(stand ⟨true, .str ([97, 42]), ([97, 42]), 0, none⟩ 0), GS.init, []⟩ 0 9 (by decide +kernel) (by decide +kernel)).trans (parseSeqLaw_proven.2.2.1 {} false 0 false [] ⟨(stand ⟨true, .str ([97, 42]), ([97, 42]), 0, none⟩ 0), GS.init, []⟩ 0 9 (by decide +kernel) (by decide +kernel)).symm)) (by decide +kernel)
+
+/-- 'nothing to repeat' never raised. -/
+theorem not_ParseSeqLaw_4 : ¬ParseSeqLawBy (fun E F v n b sub s => match parseSeq E F v n b sub s with | (.error (.pat _ _ _), s') => (.ok sub, s') | r => r) := by
+  intro h
+  exact absurd (congrArg tagS ((h.2.2.1 {} false 0 false [] ⟨(stand ⟨true, .str ([42]), ([42]), 0, none⟩ 0), GS.init, []⟩ 0 5 (by decide +kernel) (by decide +kernel)).trans (parseSeqLaw_proven.2.2.1 {} false 0 false [] ⟨(stand ⟨true, .str ([42]), ([42]), 0, none⟩ 0), GS.init, []⟩ 0 5 (by decide +kernel) (by decide +kernel)).symm)) (by decide +kernel)
+
+/-- The position of an error one too far. -/
+theorem not_ParseSeqLaw_5 : ¬ParseSeqLawBy (fun E F v n b sub s => match parseSeq E F v n b sub s with | (.error (.pat m p i), s') => (.error (.pat m p (i.map (· + 1))), s') | r => r) := by
+  intro h
+  exact absurd (congrArg tagS ((h.2.2.1 {} false 0 false [] ⟨(stand ⟨true, .str ([40, 97]), ([40, 97]), 0, none⟩ 0), GS.init, []⟩ 0 9 (by decide +kernel) (by decide +kernel)).trans (parseSeqLaw_proven.2.2.1 {} false 0 false [] ⟨(stand ⟨true, .str ([40, 97]), ([40, 97]), 0, none⟩ 0), GS.init, []⟩ 0 9 (by decide +kernel) (by decide +kernel)).symm)) (by decide +kernel)
+
+/-- No warning. -/
+theorem not_ParseSeqLaw_6 : ¬ParseSeqLawBy (fun E F v n b sub s => match parseSeq E F v n b sub s with | (r, s') => (r, { s' with log := s.log })) := by
+  intro h
+  exact absurd (congrArg tagS ((h.2.2.1 {} false 0 false [] ⟨(stand ⟨true, .str ([91, 91, 97, 93]), ([91, 91, 97, 93]), 0, none⟩ 0), GS.init, []⟩ 0 17 (by decide +kernel) (by decide +kernel)).trans (parseSeqLaw_proven.2.2.1 {} false 0 false [] ⟨(stand ⟨true, .str ([91, 91, 97, 93]), ([91, 91, 97, 93]), 0, none⟩ 0), GS.init, []⟩ 0 17 (by decide +kernel) (by decide +kernel)).symm)) (by decide +kernel)
+
+/-- `ParseSubLaw` with another function in the place of the model's. -/
+def ParseSubLawBy (f : Env → Nat → Bool → Nat → M St (List Node)) : Prop :=
+  (∀ (E : Env) (verbose : Bool) (nested : Nat) (s : St) (i : Nat), At s.tk i →
+    subR E verbose nested s = thenS (altR E verbose nested [] s) fun items s => .ok (finishSub items, s)) ∧
+  (∀ (E : Env) (verbose : Bool) (nested : Nat) (items : List (List Node)) (s : St) (i : Nat), At s.tk i →
+    altR E verbose nested items s = altStep (seqR E) (altR E) verbose nested items s) ∧
+  (∀ one, finishSub [one] = one) ∧
+  (∀ first alt rest, ∃ n, Agree first (alt :: rest) n ∧ ¬Agree first (alt :: rest) (n + 1) ∧
+    finishSub (first :: alt :: rest) = first.take n ++ [restNode ((first :: alt :: rest).map (·.drop n))]) ∧
+  (∀ (E : Env) (verbose : Bool) (nested : Nat) (s : St) (i fuel : Nat), At s.tk i →
+    4 * (s.tk.dec.length - i) + 3 ≤ fuel → obsS (f E fuel verbose nested s) = subR E verbose nested s) ∧
+  (∀ (E : Env) (P : SeqF) (S : SubF) (A : AltF), Steps E P S A → ∀ verbose nested s i, At s.tk i →
+    S verbose nested s = subR E verbose nested s)
+
+theorem parseSubLawBy_self : ParseSubLawBy parseSub ↔ ParseSubLaw := Iff.rfl
+
+/-- A `BRANCH` of the alternatives as they are, with no common beginning taken out. -/
+theorem not_ParseSubLaw_1 : ¬ParseSubLawBy (fun E F v n => do let items ← parseAlts E F v n []; pure (match items with | [one] => one | _ => [.branch items])) := by
+  intro h
+  exact absurd (congrArg tagS ((h.2.2.2.2.1 {} false 0 ⟨(stand ⟨true, .str ([97, 98, 124, 97]), ([97, 98, 124, 97]), 0, none⟩ 0), GS.init, []⟩ 0 19 (by decide +kernel) (by decide +kernel)).trans (parseSubLaw_proven.2.2.2.2.1 {} false 0 ⟨(stand ⟨true, .str ([97, 98, 124, 97]), ([97, 98, 124, 97]), 0, none⟩ 0), GS.init, []⟩ 0 19 (by decide +kernel) (by decide +kernel)).symm)) (by decide +kernel)
+
+/-- Never a set. -/
+theorem not_ParseSubLaw_2 : ¬ParseSubLawBy (fun E F v n s => match parseSub E F v n s with | (.ok [.in_ l], s') => (.ok [.branch (l.map fun | .literal c => [.literal c] | _ => [])], s') | r => r) := by
+  intro h
+  exact absurd (congrArg tagS ((h.2.2.2.2.1 {} false 0 ⟨(stand ⟨true, .str ([97, 124, 98]), ([97, 124, 98]), 0, none⟩ 0), GS.init, []⟩ 0 15 (by decide +kernel) (by decide +kernel)).trans (parseSubLaw_proven.2.2.2.2.1 {} false 0 ⟨(stand ⟨true, .str ([97, 124, 98]), ([97, 124, 98]), 0, none⟩ 0), GS.init, []⟩ 0 15 (by decide +kernel) (by decide +kernel)).symm)) (by decide +kernel)
+
+/-- A negated set taken into a set. -/
+theorem not_ParseSubLaw_3 : ¬ParseSubLawBy (fun E F v n s => match parseSub E F v n s with | (.ok [.branch [[.in_ a], [.literal c]]], s') => (.ok [.in_ (a ++ [.literal c])], s') | r => r) := by
+  intro h
+  exact absurd (congrArg tagS ((h.2.2.2.2.1 {} false 0 ⟨(stand ⟨true, .str ([91, 94, 97, 98, 93, 124, 99]), ([91, 94, 97, 98, 93, 124, 99]), 0, none⟩ 0), GS.init, []⟩ 0 31 (by decide +kernel) (by decide +kernel)).trans (parseSubLaw_proven.2.2.2.2.1 {} false 0 ⟨(stand ⟨true, .str ([91, 94, 97, 98, 93, 124, 99]), ([91, 94, 97, 98, 93, 124, 99]), 0, none⟩ 0), GS.init, []⟩ 0 31 (by decide +kernel) (by decide +kernel)).symm)) (by decide +kernel)
+
+/-- Only the first alternative. -/
+theorem not_ParseSubLaw_4 : ¬ParseSubLawBy (fun E F v n => do let items ← parseAlts E F v n []; pure (items.headD [])) := by
+  intro h
+  exact absurd (congrArg tagS ((h.2.2.2.2.1 {} false 0 ⟨(stand ⟨true, .str ([97, 124, 98]), ([97, 124, 98]), 0, none⟩ 0), GS.init, []⟩ 0 15 (by decide +kernel) (by decide +kernel)).trans (parseSubLaw_proven.2.2.2.2.1 {} false 0 ⟨(stand ⟨true, .str ([97, 124, 98]), ([97, 124, 98]), 0, none⟩ 0), GS.init, []⟩ 0 15 (by decide +kernel) (by decide +kernel)).symm)) (by decide +kernel)
+
+/-- The top level never in verbose mode after global flags. -/
+theorem not_ParseSubLaw_5 : ¬ParseSubLawBy (fun E F _ n => parseSeq E F false (n + 1) false []) := by
+  intro h
+  exact absurd (congrArg tagS ((h.2.2.2.2.1 {} false 0 ⟨(stand ⟨true, .str ([40, 63, 120, 41, 32]), ([40, 63, 120, 41, 32]), 0, none⟩ 0), GS.init, []⟩ 0 23 (by decide +kernel) (by decide +kernel)).trans (parseSubLaw_proven.2.2.2.2.1 {} false 0 ⟨(stand ⟨true, .str ([40, 63, 120, 41, 32]), ([40, 63, 120, 41, 32]), 0, none⟩ 0), GS.init, []⟩ 0 23 (by decide +kernel) (by decide +kernel)).symm)) (by decide +kernel)
+
+/-- `ParseLaw` with another function in the place of the model's. -/
+def ParseLawBy (f : Env → Src → Nat → Option GS → Except Exc Result × Log) : Prop :=
+  (∀ (E : Env) (str : Src) (flags : Nat) (state : Option GS), f E str flags state = parseSpec E str flags state) ∧
+  (∀ (E : Env), (∀ m n, E.warn m n ≠ .error .fuel) → (∀ n, E.lookup n ≠ .error .fuel) →
+    ∀ str flags state, (f E str flags state).1 ≠ .error .fuel)
+
+theorem parseLawBy_self : ParseLawBy parse ↔ ParseLaw := Iff.rfl
+
+/-- 'unbalanced parenthesis' never raised. -/
+theorem not_ParseLaw_1 : ¬ParseLawBy (fun E s fl st => match parse E s fl st with | (.error (.pat _ _ _), l) => (.ok { p := [], gs := GS.init, printed := [] }, l) | r => r) := by
+  intro h
+  exact absurd (congrArg tagP ((h.1 {} (.str [41]) 0 none).trans (parseLaw_proven.1 {} (.str [41]) 0 none).symm)) (by decide +kernel)
+
+/-- The check of conditional group numbers left out. -/
+theorem not_ParseLaw_2 : ¬ParseLawBy (fun E s fl st => match parse E s fl st with | (.error (.pat _ _ (some 3)), l) => (.ok { p := [], gs := GS.init, printed := [] }, l) | r => r) := by
+  intro h
+  exact absurd (congrArg tagP ((h.1 {} (.str [40, 63, 40, 49, 41, 97, 41]) 0 none).trans (parseLaw_proven.1 {} (.str [40, 63, 40, 49, 41, 97, 41]) 0 none).symm)) (by decide +kernel)
+
+/-- The flags ignored. -/
+theorem not_ParseLaw_3 : ¬ParseLawBy (fun E s _ st => parse E s 0 st) := by
+  intro h
+  exact absurd (congrArg tagP ((h.1 {} (.str [97, 32]) 64 none).trans (parseLaw_proven.1 {} (.str [97, 32]) 64 none).symm)) (by decide +kernel)
+
+/-- Nothing printed under `re.DEBUG`. -/
+theorem not_ParseLaw_4 : ¬ParseLawBy (fun E s fl st => match parse E s fl st with | (.ok r, l) => (.ok { r with printed := [] }, l) | r => r) := by
+  intro h
+  exact absurd (congrArg tagP ((h.1 {} (.str [97]) 128 none).trans (parseLaw_proven.1 {} (.str [97]) 128 none).symm)) (by decide +kernel)
+
+/-- `fix_flags` left out for bytes. -/
+theorem not_ParseLaw_5 : ¬ParseLawBy (fun E s fl st => match s with | .bytes b => parse E (.str b) fl st | _ => parse E s fl st) := by
+  intro h
+  exact absurd (congrArg tagP ((h.1 {} (.bytes [97]) 32 none).trans (parseLaw_proven.1 {} (.bytes [97]) 32 none).symm)) (by decide +kernel)
+
+/-- The state given ignored. -/
+theorem not_ParseLaw_6 : ¬ParseLawBy (fun E s fl _ => parse E s fl none) := by
+  intro h
+  exact absurd (congrArg tagP ((h.1 {} (.str [92, 49]) 0 (some ⟨0, [], [none, some (1, 1)], none, []⟩)).trans (parseLaw_proven.1 {} (.str [92, 49]) 0 (some ⟨0, [], [none, some (1, 1)], none, []⟩)).symm)) (by decide +kernel)
 
 end PyLean.TextLibs.Re.Psr.Wrong

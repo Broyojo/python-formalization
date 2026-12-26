@@ -1683,7 +1683,27 @@ def reParserEntries : List Entry := [
     statement := "Every outcome for str and bytes and every flag set, with the exact ValueError texts and the order of the tests."
     source := "Lib/re/_parser.py:946-960", status := .proven
     prop := ``PyLean.TextLibs.Re.Psr.FixFlagsLaw, thm := some ``PyLean.TextLibs.Re.Psr.fixFlagsLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: ASCII with UNICODE accepted, UNICODE added to ASCII, every flag accepted for bytes." }
+    notes := "Wrong functions refuted in ReParserWrong.lean: ASCII with UNICODE accepted, UNICODE added to ASCII, every flag accepted for bytes." },
+  { id := "textlibs-re-parser-parse-seq", pyFile := "Lib/re/_parser.py", pyFns := ["_parse"]
+    statement := "For every str or bytes text, position, state, verbose flag, nesting level and items read before: the exact step of the loop at that position (end, | and ); verbose whitespace and comments; escapes; characters; sets with their ranges and FutureWarnings; quantifiers with their limits; ., ^ and $; every group form, lookaround, conditional, comment and inline flags), with the text and position of each exception; reading never goes back, no other functions take these steps, the result does not depend on the model's fuel, and plain groups are replaced by their contents."
+    source := "Lib/re/_parser.py:511-884", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.ParseSeqLaw, thm := some ``PyLean.TextLibs.Re.Psr.parseSeqLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: verbose mode ignored, group numbers dropped, * read as +, 'nothing to repeat' never raised, an error position one off, no warning. Scope: CPython's recursion limit (RecursionError on some hundreds of nested groups) is not modelled; unicodedata.lookup and the warning filter are parameters." },
+  { id := "textlibs-re-parser-parse-sub", pyFile := "Lib/re/_parser.py", pyFns := ["_parse_sub"]
+    statement := "For every text, position, state, verbose flag and nesting level: the alternatives are what _parse reads, one after each |, only the first at the top level with first=True, and verbose read again from the state there; one alternative is returned as it is; of several, the longest common beginning comes first, then a set of the rests in order without repeats when each is one character or one set that is not negated, else a BRANCH. No other functions take these steps, and the result does not depend on the model's fuel."
+    source := "Lib/re/_parser.py:452-509", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.ParseSubLaw, thm := some ``PyLean.TextLibs.Re.Psr.parseSubLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: no common beginning taken out, never a set, a negated set accepted, only the first alternative, verbose not read again. Scope: the recursion limit, as for textlibs-re-parser-parse-seq." },
+  { id := "textlibs-re-parser-parse", pyFile := "Lib/re/_parser.py", pyFns := ["parse"]
+    statement := "For every str or bytes pattern, flags and state: _parse_sub from position 0 in the state given (or a new one) with its flags set; then, in this order, fix_flags on the flags now in the state, 'unbalanced parenthesis' where reading stopped, and 'invalid group reference N' at the first conditional whose group does not exist; the tree, the state, the warnings, and the dump printed under re.DEBUG. The model never runs out of fuel, whatever the pattern."
+    source := "Lib/re/_parser.py:962-987", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.ParseLaw, thm := some ``PyLean.TextLibs.Re.Psr.parseLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: 'unbalanced parenthesis' never raised, conditional numbers not checked, flags ignored, nothing printed under DEBUG, fix_flags as for a str on bytes, the state ignored. The last clause assumes only that the two callbacks (unicodedata.lookup, the warning filter) do not return the model's own fuel error. Scope: the recursion limit, as for textlibs-re-parser-parse-seq." },
+  { id := "textlibs-re-parser-template", pyFile := "Lib/re/_parser.py", pyFns := ["parse_template"]
+    statement := "For every str or bytes template, number of groups and groupindex: the exact pieces, read from the left (characters; \\g<...> by number or name; \\0 with up to two octal digits; groups of one or two digits; three octal digits up to 0o377; the one-character escapes; 'bad escape' for another ASCII letter; the backslash kept otherwise), the text between groups joined, and each exception with its text and position, the first from the left."
+    source := "Lib/re/_parser.py:989-1065", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.TemplateLaw, thm := some ``PyLean.TextLibs.Re.Psr.templateLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: always [], no test of the group number, three octal digits read as a group, a bad escape kept." }
 ]
 
 def entries : List Entry := [

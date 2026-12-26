@@ -7,7 +7,8 @@ Model of `_parse_sub`, `_parse`, `parse` and `parse_template` of `Lib/re/_parser
 Scope limits: CPython's recursion limit (a pattern with some hundreds of nested groups raises
 `RecursionError`; the model parses it), a custom metaclass or `str` subclass with its own methods,
 and what `print` does when `stdout` fails. The fuel of `parse` is enough for every pattern
-(`ReParseFuel.lean`).
+(`ParseLaw`,
+`ReParseLaws.lean`).
 -/
 
 namespace PyLean.TextLibs.Re.Psr
