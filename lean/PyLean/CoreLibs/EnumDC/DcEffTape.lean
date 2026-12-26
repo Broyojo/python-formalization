@@ -362,7 +362,9 @@ def textOf (op : String) (o : Ref) : EM DS String := do
   else if startsWith l "str:" then pure (if op = "repr" then "'" ++ after l "str:" ++ "'" else after l "str:")
   else if startsWith l "int:" then pure (after l "int:")
   else if isC l then pure ("<class 'mod.T" ++ String.ofList (l.toList.drop 1) ++ "'>")
-  else if l ∈ ["glob:list", "glob:dict", "glob:tuple", "glob:int", "glob:str"] then pure ("<class '" ++ after l "glob:" ++ "'>")
+  else if l ∈ ["glob:list", "glob:dict", "glob:tuple", "glob:int", "glob:str", "glob:bool", "glob:type", "glob:NoneType",
+      "glob:sentinel"] then pure ("<class '" ++ after l "glob:" ++ "'>")
+  else if l ∈ ["glob:Field", "glob:InitVar", "glob:_FIELD_BASE"] then pure ("<class 'dataclasses." ++ after l "glob:" ++ "'>")
   else if startsWith l "glob:" then pure (after l "glob:")
   else match ← obj o with
     | some (.list []) => pure "[]"

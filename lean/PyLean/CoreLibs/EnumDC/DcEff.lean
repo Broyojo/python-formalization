@@ -213,17 +213,21 @@ def initValueE (W : DWorld σ) (f globals slots : Ref) : EM σ InitValue := do
 def unboundMsg (v : String) : PyExc :=
   .named "UnboundLocalError" ("cannot access local variable '" ++ v ++ "' where it is not associated with a value")
 
+/-- :634-641; `none` is a `value` that was never assigned, found when the arguments of `_field_assign` are read. -/
+def assignLineE (W : DWorld σ) (f frozen : Ref) (selfName : String) (value : Option Ref) : EM σ (Option String) := do
+  if (← W.getattr f "_field_type") = W.glob "_FIELD_INITVAR" then pure none
+  else do
+    let name ← W.getattr f "name"
+    match value with
+    | some v => do pure (some (← fieldAssignE W frozen name v selfName))
+    | none => raise (unboundMsg "value")
+
 /-- `_field_init(f, frozen, globals, self_name, slots)`. `self_name` is an exact `str` (`_process_class` gives it). -/
 def fieldInitE (W : DWorld σ) (f frozen globals : Ref) (selfName : String) (slots : Ref) : EM σ (Option String) := do
   match ← initValueE W f globals slots with
   | .skip => pure none
-  | v => do
-    if (← W.getattr f "_field_type") = W.glob "_FIELD_INITVAR" then pure none
-    else do
-      let name ← W.getattr f "name"
-      match v with
-      | .val v => do pure (some (← fieldAssignE W frozen name v selfName))
-      | _ => raise (unboundMsg "value")
+  | .unbound => assignLineE W f frozen selfName none
+  | .val v => assignLineE W f frozen selfName (some v)
 
 /-! ### `_init_fn`, Lib/dataclasses.py:663-718 -/
 
@@ -293,6 +297,17 @@ def initParamsE (W : DWorld σ) (std kwOnly : List Ref) : EM σ (List String) :=
     let b ← mapE (initParamE W) kwOnly
     pure (a ++ "*" :: b)
 
+/-- :702-718, with the lines of the body, the annotated names and the dict `locals` made before. -/
+def addInitE (W : DWorld σ) (std kwOnly : List Ref) (selfName : String) (builder : Ref) (ann : List Ref) (locals : Ref)
+    (lines : List String) : EM σ Unit := do
+  let ps ← initParamsE W std kwOnly
+  let add ← W.getattr builder "add_fn"
+  let a1 ← W.make (.list ((selfName :: ps).map W.str))
+  let a2 ← W.make (.list ((if lines = [] then ["  pass"] else lines).map W.str))
+  let a3 ← W.make (.list ann)
+  let _ ← W.call add [W.str "__init__", a1, a2] [("locals", locals), ("return_type", W.none), ("annotation_fields", a3)]
+  pure ()
+
 /-- `_init_fn(fields, std_fields, kw_only_fields, frozen, has_post_init, self_name, func_builder, slots)`: the three field
 arguments are tuples of `_process_class`, `has_post_init` its `hasattr` answer. -/
 def initFnE (W : DWorld σ) (fields std kwOnly : List Ref) (frozen : Ref) (hasPostInit : Bool) (selfName : String)
@@ -302,14 +317,10 @@ def initFnE (W : DWorld σ) (fields std kwOnly : List Ref) (frozen : Ref) (hasPo
   let locals ← W.make (.dict [("__dataclass_HAS_DEFAULT_FACTORY__", W.glob "_HAS_DEFAULT_FACTORY"),
     ("__dataclass_builtins_object__", W.glob "object")])
   let lines ← foldE (bodyLineE W frozen locals selfName slots) fields []
-  let post ← if hasPostInit then do pure [← postInitE W fields selfName] else pure []
-  let ps ← initParamsE W std kwOnly
-  let add ← W.getattr builder "add_fn"
-  let a1 ← W.make (.list ((selfName :: ps).map W.str))
-  let a2 ← W.make (.list ((if lines ++ post = [] then ["  pass"] else lines ++ post).map W.str))
-  let a3 ← W.make (.list ann)
-  let _ ← W.call add [W.str "__init__", a1, a2] [("locals", locals), ("return_type", W.none), ("annotation_fields", a3)]
-  pure ()
+  if hasPostInit then do
+    let l ← postInitE W fields selfName
+    addInitE W std kwOnly selfName builder ann locals (lines ++ [l])
+  else addInitE W std kwOnly selfName builder ann locals lines
 
 /-! ### `_get_type_from_annotation`, Lib/dataclasses.py:759-817 -/
 

@@ -6229,6 +6229,15 @@ corelibs-abc-scan-exact	proven	Lib/abc.py	ABCMeta.__new__,update_abstractmethods
 corelibs-abc-abstract-exact	proven	Lib/abc.py	ABCMeta.__new__,update_abstractmethods
 corelibs-abc-abstractmethod	proven	Lib/abc.py	abstractmethod
 corelibs-abc-descr-init	proven	Lib/abc.py	abstractclassmethod.__init__,abstractstaticmethod.__init__
+corelibs-dc-field-body	proven	Lib/dataclasses.py	field
+corelibs-dc-field-init-body	proven	Lib/dataclasses.py	_field_init,_field_assign
+corelibs-dc-init-fn-body	proven	Lib/dataclasses.py	_init_fn,_init_param
+corelibs-dc-get-type-body	proven	Lib/dataclasses.py	_get_type_from_annotation
+corelibs-dc-get-field-body	proven	Lib/dataclasses.py	_get_field
+corelibs-dc-auto-doc-body	proven	Lib/dataclasses.py	_AutoDocstring.__get__
+corelibs-dc-asdict-body	proven	Lib/dataclasses.py	asdict,astuple,_is_dataclass_instance
+corelibs-dc-inner-body	proven	Lib/dataclasses.py	_asdict_inner,_astuple_inner,fields
+corelibs-dc-replace-body	proven	Lib/dataclasses.py	replace,_replace
 corelibs-dc-annotation	proven	Lib/dataclasses.py	_get_type_from_annotation
 corelibs-dc-auto-doc	proven	Lib/dataclasses.py	_AutoDocstring.__get__
 corelibs-dc-asdict-frozendict	proven	Lib/dataclasses.py	_asdict_inner,_astuple_inner
