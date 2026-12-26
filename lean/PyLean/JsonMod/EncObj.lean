@@ -214,7 +214,7 @@ def plain : List Obj → Option String
   | .str s :: l => (plain l).map (s ++ ·)
   | .ref _ :: _ => none
 
-/-- `''.join(l)`: `_PyUnicode_JoinArray`, Objects/unicodeobject.c:10020-10190. -/
+/-- `''.join(l)`: `_PyUnicode_JoinArray`, Objects/unicodeobject.c:10020-10209. -/
 def joinE (W : World σ) (l : List Obj) : Py Obj :=
   match firstNonStr W 0 l with
   | some (i, o) => .error (.typeError s!"sequence item {i}: expected str instance, {String.ofList ((W.tpName o).toList.take 80)} found")
@@ -247,7 +247,7 @@ def encodeE (W : World σ) (self o : Obj) : EM σ Obj := do
 
 def nanErr (r : String) : PyExc := .valueError ("Out of range float values are not JSON compliant: " ++ r)
 
-/-- `floatstr` of `iterencode`, Lib/json/encoder.py:226-247, with the `allow_nan` it was made with. -/
+/-- `floatstr` of `iterencode`, Lib/json/encoder.py:226-246, with the `allow_nan` it was made with. -/
 def floatstrE (W : World σ) (allowNan o : Obj) : EM σ Obj := do
   let special (text : String) : EM σ Obj := do
     if ← truthE W allowNan then pure (.str text)

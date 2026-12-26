@@ -120,7 +120,7 @@ def clipE (W : World σ) (o : Ref) (length lower upper : Int) : EM σ Int := do
   else if x > upper then return upper
   else return x
 
-/-- "Compute start" and "Compute stop", sliceobject.c:441-473 and :475-506: `dflt` for `None`. -/
+/-- "Compute start" and "Compute stop", sliceobject.c:442-473 and :475-506: `dflt` for `None`. -/
 def boundE (W : World σ) (o : Ref) (dflt length lower upper : Int) : EM σ Int :=
   if o = W.none then pure dflt else clipE W o length lower upper
 
@@ -225,7 +225,7 @@ def richcompareE (W : World σ) (v w : Ref) (op : Op) : EM σ Ref := do
 
 /-! ### `slice_hash` -/
 
-/-- `_PyHASH_SLICE_PART(com)`, sliceobject.c:656-664. -/
+/-- `_PyHASH_SLICE_PART(com)`, sliceobject.c:655-663. -/
 def hashPartE (W : World σ) (o : Ref) (acc : Nat) : EM σ Nat := do
   let h ← W.hash o
   if toUhash h = U64 - 1 then raise hashNoExc

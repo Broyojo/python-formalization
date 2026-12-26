@@ -1,8 +1,8 @@
 file	line	endline	name	signature	status	entry	note
-Lib/sched.py	53	60	scheduler.__init__	__init__(self, timefunc=_time, delayfunc=time.sleep)	todo		awaiting re-review: misc-sched-init-any,misc-sched-heap-kept
-Lib/sched.py	62	76	scheduler.enterabs	enterabs(self, time, priority, action, argument=(), kwargs=_sentinel)	todo		awaiting re-review: misc-sched-enterabs-any,misc-sched-heap-kept
+Lib/sched.py	53	60	scheduler.__init__	__init__(self, timefunc=_time, delayfunc=time.sleep)	modelled	misc-sched-init-any,misc-sched-heap-kept	
+Lib/sched.py	62	76	scheduler.enterabs	enterabs(self, time, priority, action, argument=(), kwargs=_sentinel)	modelled	misc-sched-enterabs-any,misc-sched-heap-kept	
 Lib/sched.py	78	85	scheduler.enter	enter(self, delay, priority, action, argument=(), kwargs=_sentinel)	modelled	misc-sched-enter-relative,misc-sched-enter-relative-state,misc-sched-queue-ordered	
-Lib/sched.py	87	96	scheduler.cancel	cancel(self, event)	todo		awaiting re-review: misc-sched-cancel-any,misc-sched-heap-kept
-Lib/sched.py	98	101	scheduler.empty	empty(self)	todo		awaiting re-review: misc-sched-empty-any
-Lib/sched.py	103	152	scheduler.run	run(self, blocking=True)	todo		awaiting re-review: misc-sched-run-any,misc-sched-heap-kept
-Lib/sched.py	155	167	scheduler.queue	queue(self)	todo		awaiting re-review: misc-sched-queue-any,misc-sched-queue-in-order
+Lib/sched.py	87	96	scheduler.cancel	cancel(self, event)	modelled	misc-sched-cancel-any,misc-sched-heap-kept	
+Lib/sched.py	98	101	scheduler.empty	empty(self)	modelled	misc-sched-empty-any	
+Lib/sched.py	103	152	scheduler.run	run(self, blocking=True)	modelled	misc-sched-run-any,misc-sched-heap-kept	
+Lib/sched.py	155	167	scheduler.queue	queue(self)	modelled	misc-sched-queue-any,misc-sched-queue-in-order	

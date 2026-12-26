@@ -22,7 +22,7 @@ def encObjEntries : List Entry := [
     prop := ``EncObj.DefaultBody, thm := some ``EncObj.defaultBody_proven, notes := encObjScope },
   { id := "json-encoder-encode-any", pyFile := "Lib/json/encoder.py", pyFns := ["JSONEncoder.encode"]
     statement := "For a str, encode returns encode_basestring_ascii(o) or encode_basestring(o) by the truth of ensure_ascii, and does not call iterencode. For any other object it calls self.iterencode(o, _one_shot=True), which a subclass may override, and joins what that gives: the items of a list or tuple as they are (of a subclass, through its iterator), of any other object list(...) first. The first item that is not a str gives TypeError 'sequence item i: expected str instance, T found'. Every exception on the way is the outcome."
-    source := "docstring of encode; Lib/json/encoder.py:185-205; Objects/abstract.c:2103-2129; Objects/unicodeobject.c:10020-10190", status := .proven
+    source := "docstring of encode; Lib/json/encoder.py:185-205; Objects/abstract.c:2103-2129; Objects/unicodeobject.c:10020-10209", status := .proven
     prop := ``EncObj.EncodeBody, thm := some ``EncObj.encodeBody_proven
     notes := encObjScope ++ " iterencode is a parameter: its own body is json-encoder-iterencode-any." },
   { id := "json-encoder-iterencode-any", pyFile := "Lib/json/encoder.py", pyFns := ["JSONEncoder.iterencode"]
