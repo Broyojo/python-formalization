@@ -1,6 +1,7 @@
 import Lean.Data.Json
 import PyLean.DiffCore
 import PyLean.Bytecode.IterObjMethods
+import PyLean.Bytecode.IterObjAnyDiff
 
 /-!
 Difftest handlers for `difftest/bytecode_iterobj_diff.py`: concrete instances of `SeqEnv`
@@ -291,6 +292,6 @@ def runMethods? (fn : String) (j : Json) : Option (Except String Json) :=
   match fn with
   | "seqiter_m" => some (runSeqiterM j)
   | "anext_m" => some (runAnextM j)
-  | _ => none
+  | _ => Any.Diff.run? fn j
 
 end PyLean.Bytecode.IterObj

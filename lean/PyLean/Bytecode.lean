@@ -7,6 +7,7 @@ import PyLean.Bytecode.FrameSet
 import PyLean.Bytecode.StackEffect
 import PyLean.Bytecode.IterObj
 import PyLean.Bytecode.IterObjMethods
+import PyLean.Bytecode.IterObjAnyWrong
 import PyLean.Bytecode.GenObj
 import PyLean.Bytecode.SpecLocals
 import PyLean.Bytecode.SpecToBool
@@ -517,15 +518,14 @@ def entries : List Entry := GenObj.entries ++ [
     status := .refuted, prop := ``FrameObj.JumpKeepsIterIndex, thm := some ``FrameObj.jumpKeepsIterIndex_refuted
     bug := some "bytecode-flineno-iter-index-as-object" },
   { id := "bytecode-anext-default-restarts-await", pyFile := "Objects/iterobject.c"
-    pyFns := ["anextawaitable_getiter", "anextawaitable_iternext", "PyAnextAwaitable_New",
-              "anextawaitable_proxy", "PyCallIter_New"]
+    pyFns := ["anextawaitable_getiter", "anextawaitable_iternext"]
     statement := "await anext(a, default) awaits a.__anext__() once, like await a.__anext__(). It does not when __anext__ returns a non-coroutine awaitable: anextawaitable_iternext rebuilds the iterator via __await__ on every resume, so a multi-step __await__ never finishes."
     source := "Doc/library/functions.rst: anext returns the next item, or default if exhausted"
     status := .refuted, prop := ``IterObj.AnextAwaitsOnce, thm := some ``IterObj.anextAwaitsOnce_refuted
     bug := some "bytecode-anext-default-restarts-await" },
   -- iterobject / enumobject / cellobject properties.
   { id := "bytecode-iter-exhausted-sticky", pyFile := "Objects/iterobject.c"
-    pyFns := ["iter_iternext", "PySeqIter_New"]
+    pyFns := ["iter_iternext"]
     statement := "Once iter(seq) is exhausted (it_seq == NULL) it returns NULL without calling __getitem__ again, for every sequence."
     source := "iter_iternext, Objects/iterobject.c:52-83"
     status := .proven, prop := ``IterObj.IterExhaustedSticky, thm := some ``IterObj.iterExhaustedSticky_proven },
@@ -535,7 +535,7 @@ def entries : List Entry := GenObj.entries ++ [
     source := "iter_iternext, Objects/iterobject.c:52-83"
     status := .proven, prop := ``IterObj.IterStep, thm := some ``IterObj.iterStep_proven },
   { id := "bytecode-calliter-ends", pyFile := "Objects/iterobject.c"
-    pyFns := ["calliter_iternext", "PyCallIter_New", "calliter_reduce"]
+    pyFns := ["calliter_iternext"]
     statement := "iter(callable, sentinel) ends permanently on a sentinel match or StopIteration, and keeps running on any other exception, for every callable and comparison."
     source := "calliter_iternext, Objects/iterobject.c:223-254"
     status := .proven, prop := ``IterObj.CalliterEnds, thm := some ``IterObj.calliterEnds_proven },
@@ -1496,7 +1496,61 @@ def entries : List Entry := GenObj.entries ++ [
     statement := "JUMP_BACKWARD_NO_JIT (_CHECK_PERIODIC + JUMP_BACKWARD_NO_INTERRUPT) gives what JUMP_BACKWARD gives on every state and oparg: the pending-event check first, raising with the stack unchanged and without jumping, then the jump back by oparg."
     source := "Python/bytecodes.c:3544-3553, :158-161, :3656-3664"
     status := .proven, prop := ``JumpBackwardNoJit, thm := some ``jumpBackwardNoJit_proven
-    notes := "SMOKE (python3 3.15.2 and main): a warm while loop is JUMP_BACKWARD_NO_JIT (the interpreter's JIT is off); a SIGUSR1 handler that raises, signalled inside a warm while True loop, raises at the backward jump instead of the loop running on. Wrong functions rejected: no periodic check (the loop would return 'no check'), jumping by oparg + 1, checking after the jump." }
+    notes := "SMOKE (python3 3.15.2 and main): a warm while loop is JUMP_BACKWARD_NO_JIT (the interpreter's JIT is off); a SIGUSR1 handler that raises, signalled inside a warm while True loop, raises at the backward jump instead of the loop running on. Wrong functions rejected: no periodic check (the loop would return 'no check'), jumping by oparg + 1, checking after the jump." },
+  { id := "bytecode-seqiter-new-any", pyFile := "Objects/iterobject.c"
+    pyFns := ["PySeqIter_New"]
+    statement := "PySeqIter_New(seq), for every object and state: PySequence_Check false gives the SystemError of PyErr_BadInternalCall; otherwise a new iterator that holds exactly seq at index 0, or the MemoryError of the allocation. No Python code runs and nothing else changes."
+    source := "PySeqIter_New, Objects/iterobject.c:17-33"
+    status := .proven, prop := ``IterObj.Any.SeqNewAny, thm := some ``IterObj.Any.seqNewAny_proven
+    notes := "Difftest: bytecode_iterany_diff.py. seqNew_unique: the statement fixes the function. Wrong functions refuted in IterObjAnyWrong.lean: taking any object, another first index, an exhausted iterator. The MemoryError branch is not reached by the difftest." },
+  { id := "bytecode-seqiter-next-any", pyFile := "Objects/iterobject.c"
+    pyFns := ["iter_iternext"]
+    statement := "next(iter(seq)), for every sequence, iterator state and exception, and whatever __getitem__ does to the iterator that calls it: an exhausted iterator ends with nothing called; at PY_SSIZE_T_MAX it is OverflowError('iter index too large') with nothing called; otherwise PySequence_GetItem is called once with the sequence and the index, its object is the result and one is added (wrapping) to the index as that call left it; IndexError or StopIteration (subclasses too) is cleared and exhausts the iterator; any other exception passes with the iterator as the call left it. Exhaustion is for good, whatever happens to the rest of the state between later calls."
+    source := "iter_iternext, Objects/iterobject.c:52-83"
+    status := .proven, prop := ``IterObj.Any.SeqNextAny, thm := some ``IterObj.Any.seqNextAny_proven
+    notes := "Difftest: bytecode_iterany_diff.py. seqNext_unique: the statement fixes the function. Wrong functions refuted: the index or the liveness of before the call written back, index + 1 read, every exception ending the iterator, only IndexError ending it, not exhausting at the end, no check of the maximum. Limit: reference counts are not modelled. :80 releases it_seq, which the called code may have released already by exhausting the iterator; the difftest does not run a __getitem__ that exhausts its iterator and then raises IndexError or StopIteration." },
+  { id := "bytecode-calliter-new-any", pyFile := "Objects/iterobject.c"
+    pyFns := ["PyCallIter_New"]
+    statement := "PyCallIter_New(callable, sentinel), for every two objects: a new live iterator that holds exactly these, or the MemoryError of the allocation. Neither is called, compared or checked."
+    source := "PyCallIter_New, Objects/iterobject.c:192-203"
+    status := .proven, prop := ``IterObj.Any.CallNewAny, thm := some ``IterObj.Any.callNewAny_proven
+    notes := "Difftest: bytecode_iterany_diff.py. callNew_unique: the statement fixes the function. Wrong functions refuted: the two swapped, an exhausted iterator, calling the callable at once. The MemoryError branch is not reached by the difftest." },
+  { id := "bytecode-calliter-next-any", pyFile := "Objects/iterobject.c"
+    pyFns := ["calliter_iternext"]
+    statement := "next(iter(callable, sentinel)), for every callable, sentinel, exception and iterator state, and whatever the callable and __eq__ do to the iterator that calls them: an exhausted iterator ends with nothing called; the callable is called once; StopIteration from it (a subclass too) is cleared and exhausts the iterator, any other exception passes with the iterator as the call left it; if the call exhausted the iterator the result is dropped; otherwise the sentinel, read after the call, is compared with the result in this order: unequal gives the result itself, equal exhausts the iterator, and an exception of the comparison passes, StopIteration too, with nothing exhausted. Exhaustion is for good when the iterator has both objects or neither."
+    source := "calliter_iternext, Objects/iterobject.c:223-254"
+    status := .proven, prop := ``IterObj.Any.CallNextAny, thm := some ``IterObj.Any.callNextAny_proven
+    notes := "Difftest: bytecode_iterany_diff.py. callNext_unique: the statement fixes the function. The both-or-neither hypothesis of the last sentence is an invariant of the type: PyCallIter_New sets both fields and :242-243, :249-250 clear both. Wrong functions refuted: returning the sentinel, result == sentinel, a swallowed __eq__ exception, always ending, the sentinel read before the call, StopIteration passed on. Limit: reference counts are not modelled; :237 hands on it_sentinel without holding it, and the difftest keeps the sentinel alive." },
+  { id := "bytecode-calliter-reduce-any", pyFile := "Objects/iterobject.c"
+    pyFns := ["calliter_reduce"]
+    statement := "iter(callable, sentinel).__reduce__(), for every builtins mapping and iterator: the lookup of iter in the builtins of the frame comes first, its exception passes and a missing one is AttributeError('iter'); then the iterator as the lookup left it (gh-101765) gives (iter, (callable, sentinel)) when it is live and (iter, ((),)) when it is not."
+    source := "calliter_reduce, Objects/iterobject.c:256-270; _PyEval_GetBuiltin, Python/ceval.c:2650-2658"
+    status := .proven, prop := ``IterObj.Any.CallReduceAny, thm := some ``IterObj.Any.callReduceAny_proven
+    notes := "Difftest: bytecode_iterany_diff.py. callReduce_unique: the statement fixes the function. Wrong functions refuted: the iterator read before the lookup, always the exhausted form, the pair swapped." },
+  { id := "bytecode-anext-new-any", pyFile := "Objects/iterobject.c"
+    pyFns := ["PyAnextAwaitable_New"]
+    statement := "PyAnextAwaitable_New(awaitable, default), for every two objects: a new object that holds exactly these, or the MemoryError of the allocation. __await__ is not called and nothing is checked."
+    source := "PyAnextAwaitable_New, Objects/iterobject.c:530-542"
+    status := .proven, prop := ``IterObj.Any.AnextNewAny, thm := some ``IterObj.Any.anextNewAny_proven
+    notes := "Difftest: bytecode_iterany_diff.py. anextNew_unique: the statement fixes the function. Wrong functions refuted: the two swapped, __await__ called at once, the awaitable as its own default. The MemoryError branch is not reached by the difftest." },
+  { id := "bytecode-anext-getiter-any", pyFile := "Objects/iterobject.c"
+    pyFns := ["anextawaitable_getiter"]
+    statement := "The iterator that anext(aiter, default) steps, for every awaitable and state: the exception of _PyCoro_GetAwaitableIter passes; an object with tp_iternext is returned as it is; else its am_await is called, its exception passes, an iterator is returned and anything else is TypeError('anext_awaitable.__await__() must return an iterable, not T'). With _PyCoro_GetAwaitableIter its own body: a coroutine gives its coroutine_wrapper, a types.coroutine generator itself, any other object what its __await__ returns if that is an iterator and no coroutine, and the three TypeErrors of Objects/genobject.c otherwise."
+    source := "anextawaitable_getiter, Objects/iterobject.c:339-368; _PyCoro_GetAwaitableIter, Objects/genobject.c:1245-1284"
+    status := .proven, prop := ``IterObj.Any.GetiterAny, thm := some ``IterObj.Any.getiterAny_proven
+    notes := "Difftest: bytecode_iterany_diff.py. getiter_unique: the first part fixes the function. CoroSlots.Lawful holds the type invariants of the second: PyIter_Check asks for tp_iternext, a generator has it, a coroutine has not, and coro_await returns an iterator. Wrong functions refuted: the awaitable itself, no am_await on a coroutine, no check of its result. The TypeError of :358-365 needs an object with am_await that _PyCoro_GetAwaitableIter returned without tp_iternext and that is no coroutine, so Python code does not reach it and the difftest does not either." },
+  { id := "bytecode-anext-next-any", pyFile := "Objects/iterobject.c"
+    pyFns := ["anextawaitable_iternext"]
+    statement := "One step of await anext(aiter, default), for every awaitable, default, exception and state: the iterator is fetched afresh and an exception of that, StopAsyncIteration too, passes untranslated; then it takes one step: a yielded object is the result, an end without an exception stays one, StopAsyncIteration (a subclass too) becomes StopIteration(default) with the default whole, a tuple too, and any other exception passes."
+    source := "anextawaitable_iternext, Objects/iterobject.c:370-408"
+    status := .proven, prop := ``IterObj.Any.AnextNextAny, thm := some ``IterObj.Any.anextNextAny_proven
+    notes := "Difftest: bytecode_iterany_diff.py. anextNext_unique: the statement fixes the function. Wrong functions refuted: StopAsyncIteration from __await__ translated too, StopAsyncIteration passed on, every exception giving the default, the default yielded." },
+  { id := "bytecode-seqiter-index-in-range", pyFile := "Objects/iterobject.c"
+    pyFns := ["iter_iternext"]
+    statement := "The index of iter(seq) never becomes negative, for every __getitem__ that leaves it in the range iter_setstate keeps it in. It does: a __getitem__ that calls it.__setstate__(sys.maxsize) and returns an object gets past the check, which reads the index before the call, and it_index++ wraps to -2**63."
+    source := "invariant: the check at Objects/iterobject.c:64-68 and the clamp in iter_setstate, :135-136"
+    status := .refuted, prop := ``IterObj.Any.SeqIndexInRange, thm := some ``IterObj.Any.seqIndexInRange_refuted
+    bug := some "bytecode-seqiter-index-wraps" }
 ]
 
 end PyLean.Bytecode

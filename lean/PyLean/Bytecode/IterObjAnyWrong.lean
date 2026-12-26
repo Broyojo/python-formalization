@@ -93,7 +93,7 @@ def callNewCalls (W : CallWorld σ α ε) (s : σ) (c d : α) : σ × Except ε 
 
 def anextNewSwapped (W : AwWorld σ α ε) (s : σ) (o d : α) : σ × Except ε (AnextObj α) := anextNew W s d o
 
-/-- `__await__` is called at once and its iterator kept, which is what `main` does. -/
+/-- `__await__` is called at once and its iterator kept. -/
 def anextNewEager (W : AwWorld σ α ε) (s : σ) (o d : α) : σ × Except ε (AnextObj α) :=
   match anextGetiter W.toAwEnv ⟨o, d⟩ s with
   | (s, .error e) => (s, .error e)

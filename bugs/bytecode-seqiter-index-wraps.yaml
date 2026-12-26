@@ -1,0 +1,65 @@
+id: bytecode-seqiter-index-wraps
+title: "iter(seq): a __getitem__ that moves its own iterator to sys.maxsize makes the index wrap to -2**63, past the 'iter index too large' check (3.15; not on main)"
+priority: P4
+kind: missing-overflow-check
+module: bytecode
+files: [Objects/iterobject.c]
+functions: ["iter_iternext"]
+summary: |
+  `iter_iternext` raises OverflowError('iter index too large') when the index is PY_SSIZE_T_MAX, so
+  that `it->it_index++` cannot overflow (Objects/iterobject.c:64-68). The check reads the index
+  before `PySequence_GetItem` and the increment reads it again after (:70-73). A `__getitem__` that
+  calls `it.__setstate__(sys.maxsize)` on the iterator it is called from and returns an object
+  gets past the check: the index becomes -9223372036854775808, a value `iter_setstate` never lets
+  in, and the next `next(it)` calls `__getitem__(-9223372036854775808)`.
+likelihood: |
+  Very low. It needs a `__getitem__` that calls `__setstate__`, a pickling helper, on the iterator
+  that is calling it, with the largest index.
+maybe_intended: |
+  No, but it is self-inflicted: a maintainer may well call it not worth a change. The result is a
+  wrong index, given to Python code.
+reproducer: |
+  import sys
+  class S:
+      seen = []
+      def __getitem__(self, i):
+          self.seen.append(i)
+          if len(self.seen) == 1:
+              it.__setstate__(sys.maxsize)
+          return 'item'
+  it = iter(S())
+  first = next(it)
+  state = it.__reduce__()[2]
+  second = next(it)
+  print(first, state, second, S.seen)
+  if state == -sys.maxsize - 1 and S.seen == [0, -sys.maxsize - 1]:
+      print('REPRODUCED bytecode-seqiter-index-wraps')
+expected: |
+  The index stays in [0, sys.maxsize]: OverflowError('iter index too large'), as for an iterator
+  that is at sys.maxsize when `next` is called.
+observed: |
+  python3 3.15.2 (two runs): item -9223372036854775808 item [0, -9223372036854775808]. REPRODUCED.
+  /usr/bin/python3.14, 3.14.4 (two runs): the same, REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734, two runs): item 1 item [0, 1]; NOT
+  reproduced: the increment uses the index of before the call there.
+promised_by: |
+  The source itself: the check at Objects/iterobject.c:64-68 and the clamp of negative states in
+  iter_setstate (:135-136).
+cause: |
+  Objects/iterobject.c:73: `it->it_index++` on the field as the call left it, after a check (:64) of
+  the value from before the call. CPython is compiled with wrapping signed arithmetic.
+possible_fix: |
+  Store the index of before the call plus one, as main does now
+  (`FT_ATOMIC_STORE_SSIZE_RELAXED(it->it_index, index + 1)`, when the iterator is still live).
+duplicates:
+  issues:
+    - {number: 67128, state: closed, relation: related, reason: "integer overflow in iterator object: the change that added the check at :64-68; not about the index moved during the call"}
+    - {number: 62132, state: closed, relation: related, reason: "Win64 width of it_index"}
+    - {number: 156310, state: closed, relation: related, reason: "seqiter under free threading; its fix (#156311) rewrote iter_iternext on main, which removes this wrap too"}
+  queries: ["iterobject it_index overflow", "seqiter setstate index", "iter index too large", "iter_iternext",
+            "seqiterobject", "sequence iterator setstate negative index", "sequence iterator re-entrant exhaust",
+            "iterobject.c re-entrant", "iterator __getitem__ __setstate__ maxsize"]
+  note: "Does not happen on main; file against 3.14 and 3.15 if at all."
+lean:
+  property: PyLean.Bytecode.IterObj.Any.SeqIndexInRange
+  theorem: PyLean.Bytecode.IterObj.Any.seqIndexInRange_refuted

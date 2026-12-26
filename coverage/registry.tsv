@@ -4077,6 +4077,15 @@ typeobj-obj-get-method-any	proven	Objects/object.c	_PyObject_GetMethod
 typeobj-obj-get-method-stackref-any	proven	Objects/object.c	_PyObject_GetMethodStackRef
 typeobj-obj-is-immortal	proven	Objects/object.c	PyUnstable_IsImmortal
 typeobj-obj-reftracer-pair	proven	Objects/object.c	PyRefTracer_SetTracer,PyRefTracer_GetTracer
+typeobj-descr-check-any	proven	Objects/descrobject.c	descr_check
+typeobj-method-get-any	proven	Objects/descrobject.c	method_get
+typeobj-wrapperdescr-get-any	proven	Objects/descrobject.c	wrapperdescr_get
+typeobj-descr-reduce-any	proven	Objects/descrobject.c	descr_reduce
+typeobj-wrapper-reduce-any	proven	Objects/descrobject.c	wrapper_reduce
+typeobj-wrapper-richcompare-any	proven	Objects/descrobject.c	wrapper_richcompare
+typeobj-wrapper-hash-any	proven	Objects/descrobject.c	wrapper_hash
+typeobj-property-get-any	proven	Objects/descrobject.c	property_descr_get
+typeobj-property-copy-any	proven	Objects/descrobject.c	property_copy
 gen-send-ex-outcomes	proven	Objects/genobject.c	gen_send_ex,gen_send_ex2
 gen-send-stop-iteration	proven	Objects/genobject.c	gen_send,gen_set_stop_iteration
 gen-throw-current-outcomes	proven	Objects/genobject.c	gen_throw_current_exception,gen_set_stop_iteration
@@ -4233,10 +4242,10 @@ bytecode-flineno-stack-swap	refuted	Objects/frameobject.c	stack_swap,mark_stacks
 bytecode-flineno-swap-overflow	refuted	Objects/frameobject.c	stack_swap
 bytecode-flineno-null-on-stack	refuted	Objects/frameobject.c	mark_stacks,compatible_stack,frame_lineno_set_impl
 bytecode-flineno-iter-index-as-object	refuted	Objects/frameobject.c	mark_stacks,compatible_kind,compatible_stack,first_line_not_before,frame_lineno_set_impl,push_value,pop_value,top_of_stack,peek
-bytecode-anext-default-restarts-await	refuted	Objects/iterobject.c	anextawaitable_getiter,anextawaitable_iternext,PyAnextAwaitable_New,anextawaitable_proxy,PyCallIter_New
-bytecode-iter-exhausted-sticky	proven	Objects/iterobject.c	iter_iternext,PySeqIter_New
+bytecode-anext-default-restarts-await	refuted	Objects/iterobject.c	anextawaitable_getiter,anextawaitable_iternext
+bytecode-iter-exhausted-sticky	proven	Objects/iterobject.c	iter_iternext
 bytecode-iter-step	proven	Objects/iterobject.c	iter_iternext
-bytecode-calliter-ends	proven	Objects/iterobject.c	calliter_iternext,PyCallIter_New,calliter_reduce
+bytecode-calliter-ends	proven	Objects/iterobject.c	calliter_iternext
 bytecode-enum-counts	proven	Objects/enumobject.c	enum_new_impl,enumerate_vectorcall,enum_next,enum_next_long,increment_longindex_lock_held
 bytecode-cell-new	proven	Objects/cellobject.c	cell_new,PyCell_New
 bytecode-return-value	proven	Python/bytecodes.c	opcode:RETURN_VALUE,opcode:_RETURN_VALUE,_PyEval_FrameClearAndPop,clear_thread_frame,clear_gen_frame
@@ -4396,6 +4405,15 @@ bytecode-check-stack-space-operand	proven	Python/bytecodes.c	opcode:_CHECK_STACK
 bytecode-check-validity	proven	Python/bytecodes.c	opcode:_CHECK_VALIDITY
 bytecode-tier2-resume-check	proven	Python/bytecodes.c	opcode:_TIER2_RESUME_CHECK,opcode:_HANDLE_PENDING_AND_DEOPT
 bytecode-jump-backward-no-jit	proven	Python/bytecodes.c	opcode:JUMP_BACKWARD_NO_JIT
+bytecode-seqiter-new-any	proven	Objects/iterobject.c	PySeqIter_New
+bytecode-seqiter-next-any	proven	Objects/iterobject.c	iter_iternext
+bytecode-calliter-new-any	proven	Objects/iterobject.c	PyCallIter_New
+bytecode-calliter-next-any	proven	Objects/iterobject.c	calliter_iternext
+bytecode-calliter-reduce-any	proven	Objects/iterobject.c	calliter_reduce
+bytecode-anext-new-any	proven	Objects/iterobject.c	PyAnextAwaitable_New
+bytecode-anext-getiter-any	proven	Objects/iterobject.c	anextawaitable_getiter
+bytecode-anext-next-any	proven	Objects/iterobject.c	anextawaitable_iternext
+bytecode-seqiter-index-in-range	refuted	Objects/iterobject.c	iter_iternext
 pygrammar-lex-stacks	proven	Parser/lexer/lexer.c	
 pygrammar-lex-accepts-valid	open	Parser/lexer/lexer.c	
 pygrammar-lex-debug-text	open	Parser/lexer/lexer.c	
