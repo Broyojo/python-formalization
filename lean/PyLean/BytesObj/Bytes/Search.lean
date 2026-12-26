@@ -95,7 +95,7 @@ def asSsizeNull (o : SArg) : Tr Int :=
     (.error (.typeError ("'" ++ cut 200 o.typeName ++ "' object cannot be interpreted as an integer")),
       [.index o.id])
 
-/-- `PyObject_GetBuffer(o, &view, PyBUF_SIMPLE)`, Objects/abstract.c:440-460. -/
+/-- `PyObject_GetBuffer(o, &view, PyBUF_SIMPLE)`, Objects/abstract.c:438-459. -/
 def getBuffer (o : SArg) : Tr Seq :=
   match o.buffer with
   | some r => (r, [.getBuffer o.id])
