@@ -5,6 +5,7 @@ import PyLean.UnicodeObj.TextCtypeFlags
 import PyLean.UnicodeObj.TextTranslateX
 import PyLean.UnicodeObj.DedentTwin
 import PyLean.UnicodeObj.CleanDoc
+import PyLean.UnicodeObj.CtypeWrong
 
 /-! Registry entries of the text slice. -/
 
@@ -172,7 +173,79 @@ def textEntries : List Entry := [
     pyFns := ["gettyperecord", "_PyUnicode_ToTitlecase", "_PyUnicode_ToUppercase", "_PyUnicode_ToLowercase", "_PyUnicode_ToLowerFull", "_PyUnicode_ToTitleFull", "_PyUnicode_ToUpperFull", "_PyUnicode_ToFoldedFull", "_PyUnicode_IsCased", "_PyUnicode_IsXidStart", "_PyUnicode_IsXidContinue"]
     statement := "For all 0x110000 code points, the full mappings have 1 to 3 valid code points, the simple mappings are their first element, and the flags relate as documented."
     source := "invariant: mapped[3] in the callers; kernel evaluation of the two-stage tables"
-    status := .proven, prop := ``CaseTables, thm := some ``caseTables_proven }
+    status := .proven, prop := ``CaseTables, thm := some ``caseTables_proven },
+  { id := "unicodeobj-ctype-todecimaldigit", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_ToDecimalDigit"]
+    statement := "_PyUnicode_ToDecimalDigit on every Py_UCS4: the value 0 to 9 of a decimal digit, by an explicit list of the 77 runs of them, and -1 for every other character. In Latin-1 only 0-9; U+0660-0669, U+FF10-FF19 and U+1D7EC-1D7F5 give 0 to 9; U+00B2, U+00BD, U+2160 and U+4E00 give -1; so does everything from 0x110000 on."
+    source := "unicodectype.c:105-110 against explicit lists read from 3.15.2 through str and unicodedata (Unicode 17.0.0), and an independent definition on Latin-1"
+    status := .proven, prop := ``Cty.ToDecimalDigitExact, thm := some ``Cty.toDecimalDigitExact_proven
+    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: the DIGIT mask and field, -1 above ASCII, 0 for every digit above ASCII, no flag test, -1 above the BMP." },
+  { id := "unicodeobj-ctype-isdecimaldigit", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_IsDecimalDigit"]
+    statement := "_PyUnicode_IsDecimalDigit on every Py_UCS4: true exactly on the runs of decimal digits; in Latin-1 exactly 0-9; true for U+0660 and U+1D7FF, false for U+00B2, U+2160 and from 0x110000 on."
+    source := "unicodectype.c:112-117 against explicit lists read from 3.15.2 through str and unicodedata (Unicode 17.0.0), and an independent definition on Latin-1"
+    status := .proven, prop := ``Cty.IsDecimalDigitExact, thm := some ``Cty.isDecimalDigitExact_proven
+    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: false above ASCII, true for U+00B2, a test > 0, a constant false, IsDigit." },
+  { id := "unicodeobj-ctype-todigit", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_ToDigit"]
+    statement := "_PyUnicode_ToDigit on every Py_UCS4: the value of a decimal digit or of a character of the list of other digits, and -1 for every other character. In Latin-1 0-9 and U+00B2, U+00B3, U+00B9 with 2, 3, 1; U+0660-0669 give 0 to 9, U+2460 1, U+1F10A 9; U+00BD, U+2160 and U+4E00 give -1; so does everything from 0x110000 on."
+    source := "unicodectype.c:122-127 against explicit lists read from 3.15.2 through str and unicodedata (Unicode 17.0.0), and an independent definition on Latin-1"
+    status := .proven, prop := ``Cty.ToDigitExact, thm := some ``Cty.toDigitExact_proven
+    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: ToDecimalDigit, -1 above ASCII, one wrong value for all digits that are no decimals, the NUMERIC mask." },
+  { id := "unicodeobj-ctype-isdigit", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_IsDigit"]
+    statement := "_PyUnicode_IsDigit on every Py_UCS4: true exactly where there is a digit value; in Latin-1 exactly 0-9, U+00B2, U+00B3 and U+00B9; false for the numbers U+00BD and U+2160 and from 0x110000 on."
+    source := "unicodectype.c:129-134 against explicit lists read from 3.15.2 through str and unicodedata (Unicode 17.0.0), and an independent definition on Latin-1"
+    status := .proven, prop := ``Cty.IsDigitExact, thm := some ``Cty.isDigitExact_proven
+    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: IsDecimalDigit, IsNumeric, false above ASCII." },
+  { id := "unicodeobj-ctype-isnumeric", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_IsNumeric"]
+    statement := "_PyUnicode_IsNumeric on every Py_UCS4: true exactly for the characters with a digit value and those of an explicit list of 170 runs (fractions, Roman numerals, ideographs and others); in Latin-1 the digits and U+00BC-00BE; true for U+2160, U+4E00 and U+10107, false for U+4E02, U+10400 and from 0x110000 on."
+    source := "unicodectype.c:139-144 against explicit lists read from 3.15.2 through str and unicodedata (Unicode 17.0.0), and an independent definition on Latin-1"
+    status := .proven, prop := ``Cty.IsNumericExact, thm := some ``Cty.isNumericExact_proven
+    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: a constant true, IsDigit, IsDigit or U+4E00, false above the BMP." },
+  { id := "unicodeobj-ctype-isxidstart", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_IsXidStart"]
+    statement := "_PyUnicode_IsXidStart on every Py_UCS4: the letters but for those of an explicit list, and the characters of a second list (letter numbers and four others). In Latin-1 exactly the letters, not the underscore; true for U+03B1, U+4E00, U+2160, U+2118, U+10400 and U+20000; false for U+0E33, U+037A, U+0300, digits and from 0x110000 on."
+    source := "unicodectype.c:85-90 against explicit lists read from 3.15.2 through str and unicodedata (Unicode 17.0.0), and an independent definition on Latin-1"
+    status := .proven, prop := ``Cty.IsXidStartExact, thm := some ``Cty.isXidStartExact_proven
+    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: ASCII letters and U+2160 only, IsAlpha, a constant false, the XID_Continue mask." },
+  { id := "unicodeobj-ctype-isxidcontinue", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_IsXidContinue"]
+    statement := "_PyUnicode_IsXidContinue on every Py_UCS4: XID_Start, the decimal digits, and the characters of an explicit list (marks, connectors and a few others). In Latin-1 the letters, digits, the underscore and U+00B7; true for U+0300, U+0660, U+0E33, U+203F, U+1D7CE and U+E0100; false for U+037A, U+00B2, U+2460, U+1F600 and from 0x110000 on."
+    source := "unicodectype.c:95-100 against explicit lists read from 3.15.2 through str and unicodedata (Unicode 17.0.0), and an independent definition on Latin-1"
+    status := .proven, prop := ``Cty.IsXidContinueExact, thm := some ``Cty.isXidContinueExact_proven
+    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: XID_Start or an ASCII digit or the underscore, a constant true, XID_Start, letter or decimal digit or the underscore." },
+  { id := "unicodeobj-ctype-tolowerfull", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_ToLowerFull"]
+    statement := "_PyUnicode_ToLowerFull on every Py_UCS4: U+0130 gives U+0069 U+0307, every other character the one of _PyUnicode_ToLowercase; in Latin-1 c + 32 for a capital and c else; U+1E9E gives U+00DF, U+13A0 U+AB70, U+10400 U+10428; from 0x110000 on the character itself."
+    source := "unicodectype.c:202-216 against explicit lists read from 3.15.2 through the str methods (SpecialCasing.txt and CaseFolding.txt of Unicode 17.0.0), and an independent definition on Latin-1"
+    status := .proven, prop := ``Cty.ToLowerFullExact, thm := some ``Cty.toLowerFullExact_proven
+    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: only the first code point (two ways), the count read at bit 20, the identity above ASCII, ToFoldedFull." },
+  { id := "unicodeobj-ctype-toupperfull", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_ToUpperFull"]
+    statement := "_PyUnicode_ToUpperFull on every Py_UCS4: the 102 mappings of more than one character with all their characters, and for every other character the one of _PyUnicode_ToUppercase. Latin-1 by definition; U+00DF gives SS, U+FB03 FFI, U+0390 U+0399 U+0308 U+0301, U+1F80 U+1F08 U+0399; U+1E9E and U+0130 themselves; from 0x110000 on the character itself."
+    source := "unicodectype.c:234-248 against explicit lists read from 3.15.2 through the str methods (SpecialCasing.txt and CaseFolding.txt of Unicode 17.0.0), and an independent definition on Latin-1"
+    status := .proven, prop := ``Cty.ToUpperFullExact, thm := some ``Cty.toUpperFullExact_proven
+    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: ToTitleFull, only the first code point, only the first two, another second code point." },
+  { id := "unicodeobj-ctype-totitlefull", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_ToTitleFull"]
+    statement := "_PyUnicode_ToTitleFull on every Py_UCS4: the 48 mappings of more than one character with all their characters, and for every other character the one of _PyUnicode_ToTitlecase. It is not the uppercase mapping: U+00DF gives Ss, U+FB03 Ffi, U+1F80 U+1F88, U+01C4 U+01C5, U+10D0 itself (uppercase U+1C90). Latin-1 by definition; from 0x110000 on the character itself."
+    source := "unicodectype.c:218-232 against explicit lists read from 3.15.2 through the str methods (SpecialCasing.txt and CaseFolding.txt of Unicode 17.0.0), and an independent definition on Latin-1"
+    status := .proven, prop := ``Cty.ToTitleFullExact, thm := some ``Cty.toTitleFullExact_proven
+    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: ToUpperFull, ToUpperFull where the first characters agree, only the first code point, only the first two." },
+  { id := "unicodeobj-ctype-tofoldedfull", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_ToFoldedFull"]
+    statement := "_PyUnicode_ToFoldedFull on every Py_UCS4: the 104 foldings of more than one character with all their characters, the foldings to one character that is not the lowercase one, and for every other character, extended records included, the one of _PyUnicode_ToLowercase. U+00DF and U+1E9E give ss, U+FB03 ffi, U+0390 U+03B9 U+0308 U+0301, U+0130 U+0069 U+0307, U+03C2 U+03C3, U+13A0 itself; from 0x110000 on the character itself."
+    source := "unicodectype.c:250-263 against explicit lists read from 3.15.2 through the str methods (SpecialCasing.txt and CaseFolding.txt of Unicode 17.0.0), and an independent definition on Latin-1"
+    status := .proven, prop := ``Cty.ToFoldedFullExact, thm := some ``Cty.toFoldedFullExact_proven
+    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: ToLowerFull (wrong at U+00DF, U+03C2, U+13A0 and U+1E9E), the identity above ASCII, the place without lower >> 24, the count lower >> 24, no fall-through to ToLowerFull." },
+  { id := "unicodeobj-ctype-gettyperecord", pyFile := "Objects/unicodectype.c"
+    pyFns := ["gettyperecord"]
+    statement := "gettyperecord on every Py_UCS4: record 0, every field 0, from 0x110000 on; on Latin-1 every flag that unicodectype.c reads, the digit fields and (but for the extended records of U+00B5 and U+00DF, given whole) the case fields, against an independent definition; on every code point the DECIMAL, DIGIT, NUMERIC, XID_Start and XID_Continue flags and the digit fields by the explicit lists; and whole records at U+0661, U+2160, U+4E00, U+FFFF, U+10000, U+10400, U+1D7FF, U+1E943, U+20001, U+E0100 and U+10FFFF."
+    source := "unicodectype.c:44-58 against explicit lists read from 3.15.2 through str and unicodedata (Unicode 17.0.0), and an independent definition on Latin-1"
+    status := .proven, prop := ``Cty.RecordExact, thm := some ``Cty.recordExact_proven
+    notes := "Tables: generated from Objects/unicodetype_db.h, so data here (the difftest text_sweep checks them on every code point). The lists are in CtypeRuns.lean, compared once more with the C functions of 3.15.2 and the str methods on every code point. Refuted in CtypeWrong.lean: record 0 always, record 0 above the BMP, no low bits of the code point, a record other than 0 from 0x110000 on, a wrong digit field above ASCII, case fields 0 above Latin-1." }
 ]
 
 end PyLean.UnicodeObj
