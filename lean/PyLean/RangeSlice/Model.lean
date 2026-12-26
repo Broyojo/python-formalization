@@ -150,7 +150,7 @@ structure Slice where
   deriving Repr, DecidableEq, Inhabited
 
 /-- The start/stop clipping block of `_PySlice_GetLongIndices`,
-sliceobject.c:444-467 (start) and :469-492 (stop). -/
+sliceobject.c:451-472 (start) and :484-505 (stop). -/
 def clipLong (v : Option Int) (dflt lower upper length : Int) : Int :=
   match v with
   | none => dflt
@@ -160,7 +160,7 @@ def clipLong (v : Option Int) (dflt lower upper length : Int) : Int :=
       if y < lower then lower else y
     else if x > upper then upper else x
 
-/-- `_PySlice_GetLongIndices`, sliceobject.c:396-513, all PyLong. -/
+/-- `_PySlice_GetLongIndices`, sliceobject.c:396-523, all PyLong. -/
 def getLongIndices (s : Slice) (length : Int) : Py (Int × Int × Int) := do
   let (step, neg) ← match s.step with
     | none => pure (1, false)
@@ -171,7 +171,7 @@ def getLongIndices (s : Slice) (length : Int) : Py (Int × Int × Int) := do
   let stop := clipLong s.stop (if neg then lower else upper) lower upper length
   return (start, stop, step)
 
-/-- `slice.indices(length)`, `slice_indices`, sliceobject.c:527-552. -/
+/-- `slice.indices(length)`, `slice_indices`, sliceobject.c:527-553. -/
 def sliceIndices (s : Slice) (length : Int) : Py (Int × Int × Int) :=
   if length < 0 then .error (.valueError "length should not be negative")
   else getLongIndices s length

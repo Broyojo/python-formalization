@@ -4,6 +4,7 @@ import PyLean.RangeSlice.SliceHash
 import PyLean.RangeSlice.Search
 import PyLean.RangeSlice.SliceIdx
 import PyLean.RangeSlice.ItemRepr
+import PyLean.RangeSlice.SliceEffTape
 
 /-! Differential-testing handler for `rangeslice` cases (`"mod": "rangeslice"`).
 A range is `"r": [start, stop, step|null]` with `"nargs"` 1, 2 or 3; a slice is
@@ -274,6 +275,7 @@ def runSlice (fn : String) (j : Json) : Except String (Option Json) := do
   | _ => return none
 
 def run (fn : String) (j : Json) : Except String Json := do
+  if fn = "sliceeff" then return ← SliceEff.Tape.runEff j
   if let some r ← runSlice fn j then return r
   match fn with
   | "slicehash" =>

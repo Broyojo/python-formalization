@@ -17,6 +17,7 @@ import sys
 import warnings
 
 import common
+import rangeslice_eff
 
 M = sys.maxsize
 LIST_MAX = 70  # list lengths for `listslice`
@@ -108,6 +109,8 @@ def gen_case(rng):
                      "newobj", "newobj", "newobj", "subscript", "subscript", "richcmp", "hashkey",
                      "search", "search", "search", "search", "seqgetitem", "seqgetitem", "repr", "repr"])
     c = {"mod": "rangeslice", "fn": fn}
+    if rng.random() < 0.3:
+        return {"mod": "rangeslice", **rangeslice_eff.gen(rng)}
     if rng.random() < 0.4:
         return gen_sliceobj(rng, {"mod": "rangeslice", "fn": rng.choice(SLICE_FNS)})
     if fn == "newobj":
@@ -663,6 +666,8 @@ def enc_range(r):
 
 def run_python(c):
     fn = c["fn"]
+    if fn == "sliceeff":
+        return rangeslice_eff.run(c)
     if fn in SLICE_FNS:
         r = run_sliceobj(c)
         return r if isinstance(r, dict) else {"ok": r}

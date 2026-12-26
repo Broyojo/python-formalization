@@ -15,6 +15,7 @@ import PyLean.RangeSlice.IterChoice
 import PyLean.RangeSlice.SliceObjProps
 import PyLean.RangeSlice.SliceIdxTwin
 import PyLean.RangeSlice.ItemRepr
+import PyLean.RangeSlice.SliceEffEntries
 
 /-!
 `range` and `slice`: `Objects/rangeobject.c`, `Objects/sliceobject.c`, CPython 3.15.2
@@ -279,6 +280,6 @@ def entries : List Entry := [
     source := "Doc/builtins/functions.rst:1783-1785 (repr yields an object with the same value when passed to eval)", status := .proven
     prop := ``RangeReprCall, thm := some ``rangeReprCall_proven
     notes := "Wrong functions rejected: always the three-part form (range(5) is 'range(0, 5)'), a wrapping step conversion (range(0, 5, 2**64 + 1) shows its step), no digit limit (repr(range(10**4300)) raises ValueError), dropping the step for -1. The default limit 4300 is a stated scope limit. Difftest fn repr over every step form and parts at 10**4300 - 1 / 10**4300." }
-]
+] ++ sliceEffEntries
 
 end PyLean.RangeSlice
