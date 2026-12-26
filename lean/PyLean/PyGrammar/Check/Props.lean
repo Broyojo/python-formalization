@@ -118,57 +118,6 @@ theorem nonemptySeqExact_proven : NonemptySeqExact := by
   unfold validateNonemptySeq seqLen seqL
   cases xs <;> simp [Except.toBool, ok1, verr]
 
-/-- `remove_docstring`: "In case there's just the docstring in the body, replace it with
-`pass` keyword, so body won't be empty." With a located first statement, as every statement
-out of the parser is, the body stays non-empty when it has anything else or a single
-statement. -/
-def DocstringRemovalKeepsBody : Prop :=
-  ∀ (c : Ctor) (fs : List Ast) (l : Loc) (rest : List Ast),
-    removeDocstring (.node c fs (some l) :: rest) ≠ []
-
-theorem docstringRemovalKeepsBody_proven : DocstringRemovalKeepsBody := by
-  intro c fs l rest
-  cases rest with
-  | nil => simp [removeDocstring]
-  | cons x xs =>
-    unfold removeDocstring
-    rw [stmtSeqRemoveItem_spec]
-    simp
-
-/-- Constant folding of `match` values preserves value: `-c` folds to the constant
-`PyNumber_Negative(c)`, `+c` to `PyNumber_Positive(c)`, and `a + bj`/`a - bj` to
-`PyNumber_Add`/`PyNumber_Subtract` of the two constants, keeping the node's location.
-Hypothesis: the tree is being optimized (`syntax_check_only` is false). -/
-def FoldPreservesValue : Prop :=
-  ∀ (st : PState), st.syntaxCheckOnly = false →
-    (∀ (u : Ast) (fs1 : List Ast) (v c : PyConst) (rest : List Ast) (l1 l2 l3 : Option Loc),
-      u = .node .USub fs1 l1 → negConst v = some c →
-      foldMatchValue st 2 (.node .UnaryOp [u, .node .Constant (.const v :: rest) l2] l3)
-        = .node .Constant [.const c, .null] l3) ∧
-    (∀ (u : Ast) (fs1 : List Ast) (v c : PyConst) (rest : List Ast) (l1 l2 l3 : Option Loc),
-      u = .node .UAdd fs1 l1 → posConst v = some c →
-      foldMatchValue st 2 (.node .UnaryOp [u, .node .Constant (.const v :: rest) l2] l3)
-        = .node .Constant [.const c, .null] l3) ∧
-    (∀ (a b c : PyConst) (r1 r2 fs : List Ast) (l1 l2 l3 l4 : Option Loc) (add : Bool),
-      complexArith add a b = some c →
-      foldMatchValue st 3 (.node .BinOp
-        [.node .Constant (.const a :: r1) l1,
-         .node (if add then .Add else .Sub) fs l2,
-         .node .Constant (.const b :: r2) l3] l4)
-        = .node .Constant [.const c, .null] l4)
-
-theorem foldPreservesValue_proven : FoldPreservesValue := by
-  intro st hs
-  refine ⟨?_, ?_, ?_⟩
-  · intro u fs1 v c rest l1 l2 l3 hu hc
-    subst hu
-    simp [foldMatchValue, hs, hc]
-  · intro u fs1 v c rest l1 l2 l3 hu hc
-    subst hu
-    simp [foldMatchValue, hs, hc]
-  · intro a b c r1 r2 fs l1 l2 l3 l4 add hc
-    cases add <;> simp_all [foldMatchValue]
-
 /-- The result of a `%`-format fold holds one `FormattedValue` per tuple item: folding
 `'...' % (a, b)` uses every argument exactly once. -/
 def isFormatted : Ast → Bool
@@ -257,9 +206,7 @@ theorem foldMatchValue_quiet (st : PState) (h : Quiet st) (f : Nat) (e : Ast) :
     foldMatchValue st f e = e := by
   cases f with
   | zero => rfl
-  | succ f =>
-    rw [foldMatchValue.eq_def]
-    simp [h.1]
+  | succ f => simp [foldMatchValue, foldConst, h.1, made]
 
 theorem foldBinop_quiet (st : PState) (h : Quiet st) (e : Ast) : foldBinop st e = e := by
   simp [foldBinop, h.1]

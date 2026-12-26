@@ -1,5 +1,6 @@
 import PyLean.PyGrammar.Check.Validate
 import PyLean.PyGrammar.Peg.Numbers
+import PyLean.Binary64.Model
 
 /-!
 `Python/ast_preprocess.c` and `Python/future.c`. What 3.14 still folds at this stage is
@@ -13,6 +14,7 @@ fields visited in C order, so that the walk itself is one function.
 namespace PyLean.PyGrammar.Check
 
 open PyLean Peg
+open PyLean.Binary64 (F64)
 
 /-- `ControlFlowInFinallyContext`, `Python/ast_preprocess.c:11-15`. -/
 structure CfCtx where
@@ -362,7 +364,8 @@ def simpleFormatArgParse (s : List Nat) : Option (Nat × Bool × Int × Int × L
 def constAtM1 (s : List Nat) : Ast :=
   .node .Constant [.const (.str s), .null] (some ⟨-1, -1, -1, -1⟩)
 
-/-- `parse_format`, `Python/ast_preprocess.c:276-316`. -/
+/-- `parse_format`, `Python/ast_preprocess.c:275-316`: the spec text of `:284-292`, `format_spec` left
+`NULL` when it is empty (`:293-307`), and the `FormattedValue` at the location of the item (`:308-311`). -/
 def parseFormat (s : List Nat) (arg : Ast) : Option (Ast × List Nat) := do
   let (spec, lj, width, prec, rest) ← simpleFormatArgParse s
   if spec == 115 || spec == 114 || spec == 97 then
@@ -419,14 +422,6 @@ def foldBinop (st : PState) (node : Ast) : Ast :=
 /-- Sign bit of a binary64. -/
 def signBit : Nat := 0x8000000000000000
 
-/-- `int` to binary64, `none` on `OverflowError`. -/
-def intToBits (i : Int) : Option Nat :=
-  let m := i.natAbs
-  if m == 0 then some 0 else
-  let b := roundToBits m 1
-  if b == infBits then none
-  else some (if i < 0 then b ||| signBit else b)
-
 /-- `PyNumber_Negative` on a constant, `none` on `TypeError`. -/
 def negConst : PyConst → Option PyConst
   | .int v => some (.int (-v))
@@ -445,61 +440,189 @@ def posConst : PyConst → Option PyConst
   | .false_ => some (.int 0)
   | _ => none
 
-/-- A real left operand as a float: `none` when it is out of range or not a number. -/
-def realBits : PyConst → Option Nat
-  | .int v => intToBits v
-  | .float b => some b
-  | .true_ => some 0x3FF0000000000000
+/-- `PyNumber_Negative` (`neg`) or `PyNumber_Positive` of a constant: `TypeError` when it is not a
+number. -/
+def numUnary (neg : Bool) (v : PyConst) : Py PyConst :=
+  match if neg then negConst v else posConst v with
+  | some c => .ok c
+  | none => .error (.typeError (if neg then "~bad operand type for unary -" else "~bad operand type for unary +"))
+
+/-- An `int` or a `bool`, as an integer. -/
+def intOf : PyConst → Option Int
+  | .int v => some v
+  | .true_ => some 1
   | .false_ => some 0
   | _ => none
 
-/-- `real + complex` and `real - complex` on what `signed_real ('+'|'-') imaginary` can
-produce: the imaginary literal has real part `+0.0`. `PyNumber_Add`/`Subtract` of
-`Objects/complexobject.c`, `real_add`-style: `z.real = a ± b.real`. -/
-def complexArith (add : Bool) (l r : PyConst) : Option PyConst :=
+/-- An `int`, `bool` or `float` as a double: `PyLong_AsDouble` rounds to nearest, ties to even, and
+raises when that is past the largest double (`Objects/longobject.c:3592`). Anything else: the
+`TypeError` that ends in `binary_op1` when both sides answer `NotImplemented`. -/
+def realToDouble (c : PyConst) : Py F64 :=
+  match intOf c, c with
+  | some v, _ =>
+    if (F64.ofInt v).isInf then .error (.overflowError "int too large to convert to float")
+    else .ok (F64.ofInt v)
+  | none, .float b => .ok (F64.ofBits b)
+  | none, _ => .error (.typeError "~unsupported operand type(s)")
+
+/-- `PyNumber_Add` (`add`) or `PyNumber_Subtract` of two constants. Two integers: `long_add`,
+`long_sub`. A complex operand: `COMPLEX_BINOP` (`Objects/complexobject.c:696-732`) with
+`_Py_c_sum`, `_Py_rc_sum`, `_Py_cr_sum` and the `diff` ones (`:31-78`), so a real operand touches the
+real part only, and `real - complex` negates the imaginary part. Two reals of which one is a
+`float`: `float_add`, `float_sub`. `str`, `bytes` and `tuple` concatenate. The sign and payload of a
+NaN are not modelled (`F64.qnan`). `_PyAST_Validate` lets only a real and a complex reach this
+(`ensure_literal_complex`, `Python/ast.c:445-483`); on what it refuses the model is not claimed (two
+frozensets subtract in C). -/
+def numBinary (add : Bool) (l r : PyConst) : Py PyConst :=
+  let op : F64 → F64 → F64 := fun x y => if add then x.add y else x.sub y
+  match l, r with
+  | .complex a b, .complex c d =>
+    .ok (.complex (op (.ofBits a) (.ofBits c)).bits (op (.ofBits b) (.ofBits d)).bits)
+  | .complex a b, r =>
+    match realToDouble r with
+    | .ok y => .ok (.complex (op (.ofBits a) y).bits b)
+    | .error e => .error e
+  | l, .complex c d =>
+    match realToDouble l with
+    | .ok x => .ok (.complex (op x (.ofBits c)).bits (if add then d else d ^^^ signBit))
+    | .error e => .error e
+  | .str a, .str b => if add then .ok (.str (a ++ b)) else .error (.typeError "~unsupported operand type(s)")
+  | .bytes a, .bytes b =>
+    if add then .ok (.bytes (a ++ b)) else .error (.typeError "~unsupported operand type(s)")
+  | .tuple a, .tuple b =>
+    if add then .ok (.tuple (a ++ b)) else .error (.typeError "~unsupported operand type(s)")
+  | l, r =>
+    match intOf l, intOf r with
+    | some a, some b => .ok (.int (if add then a + b else a - b))
+    | _, _ =>
+      match realToDouble l with
+      | .error e => .error e
+      | .ok x =>
+        match realToDouble r with
+        | .error e => .error e
+        | .ok y => .ok (.float (op x y).bits)
+
+/-- `make_const`, `Python/ast_preprocess.c:133-153`, on the node and what the computation of `val`
+gave. `val == NULL` (`:138-144`): a `KeyboardInterrupt` stays set and 0 is returned (`.error`); any
+other exception is cleared and 1 is returned with the node as it was. A value (`:149-152`): the node
+becomes `Constant(val, kind=NULL)` and keeps its location. `_PyArena_AddPyObject` (`:145-148`) fails
+only on memory, out of scope. `PyErr_ExceptionMatches` also takes subclasses of `KeyboardInterrupt`;
+an exception is its class name here. -/
+def makeConst (node : Ast) (val : Py PyConst) : Py Ast :=
+  match val with
+  | .error e => if e.className = "KeyboardInterrupt" then .error e else .ok node
+  | .ok v =>
+    match node with
+    | .node _ _ l => .ok (.node .Constant [.const v, .null] l)
+    | a => .ok a
+
+/-- The node after a `make_const` that returned 1. -/
+def made (node : Ast) (r : Py Ast) : Ast :=
   match r with
-  | .complex 0 im =>
-    match realBits l with
-    | some a =>
-      if add then
-        -- `-0.0 + 0.0 == 0.0`, and anything else keeps its value
-        some (.complex (if a == signBit then 0 else a) im)
-      else
-        -- `a - 0.0 == a`, including `-0.0`; `-b.imag`
-        some (.complex a (im ^^^ signBit))
-    | none => none
+  | .ok a => a
+  | .error _ => node
+
+/-- `op == USub` is `-`, `op == UAdd` is `+` (`Python/ast_preprocess.c:870-874`). -/
+def signOp : Ctor → Option Bool
+  | .USub => some true
+  | .UAdd => some false
   | _ => none
 
-/-- `fold_const_match_patterns`, `Python/ast_preprocess.c:861-899`. -/
-def foldMatchValue (st : PState) : Nat → Ast → Ast
-  | 0, e => e
+/-- `op == Add`, `op == Sub` (`Python/ast_preprocess.c:882`). -/
+def sumOp : Ctor → Option Bool
+  | .Add => some true
+  | .Sub => some false
+  | _ => none
+
+/-- `fold_const_match_patterns`, `Python/ast_preprocess.c:861-899`; `.error` is the 0 of
+`make_const` with its exception, passed on by the recursive `CALL` (`:885`). The fuel is above the
+depth of the left operands. -/
+def foldConst (st : PState) : Nat → Ast → Py Ast
+  | 0, e => .ok e
   | f + 1, e =>
-    if st.syntaxCheckOnly then e else
+    -- :863-865
+    if st.syntaxCheckOnly then .ok e else
     match e with
-    | .node .UnaryOp [.node .USub _ _, .node .Constant (.const v :: _) _] l =>
-      match negConst v with
-      | some c => .node .Constant [.const c, .null] l
-      | none => e
-    | .node .UnaryOp [.node .UAdd _ _, .node .Constant (.const v :: _) _] l =>
-      match posConst v with
-      | some c => .node .Constant [.const c, .null] l
-      | none => e
-    | .node .BinOp [left, op, right] l =>
-      let isAdd := match op with
-        | .node .Add _ _ => some true
-        | .node .Sub _ _ => some false
-        | _ => none
-      match isAdd, right with
-      | some add, .node .Constant (.const r :: _) _ =>
-        let left' := foldMatchValue st f left
-        match left' with
-        | .node .Constant (.const lv :: _) _ =>
-          match complexArith add lv r with
-          | some c => .node .Constant [.const c, .null] l
-          | none => .node .BinOp [left', op, right] l
-        | _ => .node .BinOp [left', op, right] l
-      | _, _ => e
-    | _ => e
+    -- :868-878
+    | .node .UnaryOp [.node op _ _, .node .Constant (.const v :: _) _] _ =>
+      match signOp op with
+      | some neg => makeConst e (numUnary neg v)
+      | none => .ok e
+    -- :879-894
+    | .node .BinOp [left, .node op ofs ol, .node .Constant (.const rv :: rk) rl] l =>
+      match sumOp op with
+      | some add =>
+        match foldConst st f left with
+        | .error x => .error x
+        | .ok left' =>
+          let e' := .node .BinOp [left', .node op ofs ol, .node .Constant (.const rv :: rk) rl] l
+          match left' with
+          | .node .Constant (.const lv :: _) _ => makeConst e' (numBinary add lv rv)
+          | _ => .ok e'
+      | none => .ok e
+    -- :895-898
+    | _ => .ok e
+
+theorem numUnary_error (neg : Bool) (v : PyConst) (e : PyExc) (h : numUnary neg v = .error e) :
+    e.className ≠ "KeyboardInterrupt" := by
+  unfold numUnary at h
+  split at h
+  · cases h
+  · cases h
+    simp [PyExc.className]
+
+theorem realToDouble_error (v : PyConst) (e : PyExc) (h : realToDouble v = .error e) :
+    e.className ≠ "KeyboardInterrupt" := by
+  unfold realToDouble at h
+  split at h
+  · split at h
+    · cases h; simp [PyExc.className]
+    · cases h
+  · cases h
+  · cases h; simp [PyExc.className]
+
+theorem numBinary_error (add : Bool) (l r : PyConst) (e : PyExc) (h : numBinary add l r = .error e) :
+    e.className ≠ "KeyboardInterrupt" := by
+  unfold numBinary at h
+  dsimp only at h
+  repeat' split at h
+  all_goals first
+    | (cases h; done)
+    | (cases h; exact realToDouble_error _ _ (by assumption))
+    | (cases h; simp [PyExc.className]; done)
+
+theorem makeConst_ok (node : Ast) (val : Py PyConst)
+    (h : ∀ e, val = .error e → e.className ≠ "KeyboardInterrupt") : ∃ a, makeConst node val = .ok a := by
+  unfold makeConst
+  split
+  · exact ⟨node, by simp [h _ rfl]⟩
+  · split <;> exact ⟨_, rfl⟩
+
+/-- `fold_const_match_patterns` always returns 1: negation, sum and difference of constants raise
+`TypeError` or `OverflowError` only, which `make_const` clears. -/
+theorem foldConst_ok (st : PState) : ∀ (f : Nat) (e : Ast), ∃ a, foldConst st f e = .ok a
+  | 0, e => ⟨e, rfl⟩
+  | f + 1, e => by
+    unfold foldConst
+    split
+    · exact ⟨_, rfl⟩
+    · split
+      · split
+        · exact makeConst_ok _ _ (fun e h => numUnary_error _ _ e h)
+        · exact ⟨_, rfl⟩
+      · split
+        · rename_i left _ _ _ _ _ _ _ _ _ _
+          obtain ⟨a, ha⟩ := foldConst_ok st f left
+          rw [ha]
+          dsimp only
+          split
+          · exact makeConst_ok _ _ (fun e h => numBinary_error _ _ _ e h)
+          · exact ⟨_, rfl⟩
+        · exact ⟨_, rfl⟩
+      · exact ⟨_, rfl⟩
+
+/-- The node after `fold_const_match_patterns`, which always returns 1 (`foldConst_ok`). -/
+def foldMatchValue (st : PState) (f : Nat) (e : Ast) : Ast := made e (foldConst st f e)
 
 /-- The shifting loop of `stmt_seq_remove_item`, `Python/ast_preprocess.c:433-436`: for `i` from
 `idx` while `i < len - 1`, item `i` takes item `i + 1`. The fuel is the length. -/
@@ -561,16 +684,17 @@ theorem stmtSeqRemoveItem_spec (s : List Ast) (i : Nat) :
 
 /-- `remove_docstring`, `Python/ast_preprocess.c:441-464`, at index 0: a lone statement becomes
 `pass` at its start, 4 columns wide (`:446-458`); otherwise `stmt_seq_remove_item(stmts, idx)`
-(`:463`), which cannot fail there since the body has two statements or more. A statement without
-location (never one out of the parser) has no `lineno` to give `pass`; it is removed. -/
+(`:463`), which cannot fail there since the body has two statements or more. Every statement has a
+location in C; for one without (`none`) the `pass` has none either. -/
 def removeDocstring (stmts : List Ast) : List Ast :=
   match stmts with
-  | [.node _ _ (some l)] =>
-    [.node .Pass [] (some ⟨l.lineno, l.colOffset, l.lineno, l.colOffset + 4⟩)]
+  | [.node _ _ l] =>
+    [.node .Pass [] (l.map fun l => ⟨l.lineno, l.colOffset, l.lineno, l.colOffset + 4⟩)]
   | _ => (stmtSeqRemoveItem stmts 0).getD []
 
 /-- "Turn a constant folded string expression statement into a JoinedStr so that it is not
-mistaken for a docstring", the end of `astfold_body`. -/
+mistaken for a docstring", the end of `astfold_body`, `Python/ast_preprocess.c:478-492`: the value of
+the first statement goes into a `JoinedStr` at the statement's location. -/
 def hideDocstring : List Ast → List Ast
   | .node .Expr [v] l :: rest => .node .Expr [.node .JoinedStr [.seq [v]] l] l :: rest
   | xs => xs
@@ -599,8 +723,11 @@ def nodeEnter (c : Ctor) (l : Option Loc) (s : PState) : PState × Bool :=
   let p := preVisit c l { e.1 with path := c :: s.path }
   if !p.1 then ({ p.2 with stop := true }, false) else (p.2, true)
 
-/-- The patterns' values: `CALL(fold_const_match_patterns, ...)` for `MatchValue` and
-`CALL_SEQ(fold_const_match_patterns, ...)` for the keys of `MatchMapping`. -/
+/-- The patterns' values: `CALL(fold_const_match_patterns, ...)` for `MatchValue`
+(`Python/ast_preprocess.c:909-911`) and `CALL_SEQ(fold_const_match_patterns, ...)` for the keys of
+`MatchMapping` (`:918`), a `NULL` key skipped. C folds the keys before it walks the sub-patterns
+(`:919`), the model after. That order has no effect: the function reads the key and
+`syntax_check_only` only, and always returns 1 (`foldConst_ok`). -/
 def mappingKeys (st : PState) (f : Nat) (c : Ctor) (fs : List Ast) : List Ast :=
   match c, fs with
   | .MatchValue, [v] => [foldMatchValue st (f + 1) v]
@@ -608,7 +735,9 @@ def mappingKeys (st : PState) (f : Nat) (c : Ctor) (fs : List Ast) : List Ast :=
     [.seq (keys.map (foldMatchValue st (f + 1))), ps, rest]
   | _, _ => fs
 
-/-- What a node's own `case` does after its children: `fold_binop`, and the `Name_kind` case. -/
+/-- What a node's own `case` does after its children: `fold_binop` (`Python/ast_preprocess.c:529`), and
+the `Name_kind` case (`:621-631`): in syntax-check mode nothing; for `__debug__` in `Load` context
+`make_const(node_, PyBool_FromLong(!state->optimize), ctx_)`. -/
 def postFold (st : PState) (c : Ctor) (fs : List Ast) (l : Option Loc) : Ast :=
   match c with
   | .BinOp => foldBinop st (.node c fs l)
@@ -617,7 +746,7 @@ def postFold (st : PState) (c : Ctor) (fs : List Ast) (l : Option Loc) : Ast :=
     match fs with
     | [.ident id, .node .Load _ _] =>
       if id == "__debug__".toList.map Char.toNat then
-        .node .Constant [.const (if st.optimize == 0 then .true_ else .false_), .null] l
+        made (.node c fs l) (makeConst (.node c fs l) (.ok (if st.optimize == 0 then .true_ else .false_)))
       else .node c fs l
     | _ => .node c fs l
   | _ => .node c fs l
@@ -649,7 +778,7 @@ mutual
       let r2 := foldList f xs r1.2
       (r1.1 :: r2.1, r2.2)
 
-  /-- `astfold_body`, `Python/ast_preprocess.c`. -/
+  /-- `astfold_body`, `Python/ast_preprocess.c:466-494`. -/
   def foldBody : Nat → List Ast → FM (List Ast)
     | 0, xs => fun s => (xs, { s with fuelOut := true })
     | f + 1, stmts => fun st =>

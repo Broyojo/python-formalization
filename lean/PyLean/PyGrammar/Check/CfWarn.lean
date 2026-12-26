@@ -844,14 +844,19 @@ structure QRel (a b : PState) : Prop where
   rk : ∀ p, b.recHook p = none
   bs : b.stop = false
 
-theorem foldMatchValue_congr {a b : PState} (h : b.syntaxCheckOnly = a.syntaxCheckOnly) :
-    ∀ f e, foldMatchValue b f e = foldMatchValue a f e := by
+theorem foldConst_congr {a b : PState} (h : b.syntaxCheckOnly = a.syntaxCheckOnly) :
+    ∀ f e, foldConst b f e = foldConst a f e := by
   intro f
   induction f with
   | zero => intro e; rfl
   | succ f ih =>
     intro e
-    simp only [foldMatchValue, h, ih]
+    simp only [foldConst, h, ih]
+
+theorem foldMatchValue_congr {a b : PState} (h : b.syntaxCheckOnly = a.syntaxCheckOnly) (f : Nat)
+    (e : Ast) : foldMatchValue b f e = foldMatchValue a f e := by
+  unfold foldMatchValue
+  rw [foldConst_congr h]
 
 theorem postFold_congr {a b : PState} (h1 : b.syntaxCheckOnly = a.syntaxCheckOnly)
     (h2 : b.optimize = a.optimize) (f : Nat) (c : Ctor) (fs : List Ast) (l : Option Loc) :
