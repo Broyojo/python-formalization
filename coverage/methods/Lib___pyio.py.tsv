@@ -151,7 +151,7 @@ Lib/_pyio.py	2028	2032	IncrementalNewlineDecoder.setstate	setstate(self, state)	
 Lib/_pyio.py	2034	2038	IncrementalNewlineDecoder.reset	reset(self)	modelled	pyio-nldec-state,pyio-stringio-writes-twins-not-none	
 Lib/_pyio.py	2045	2054	IncrementalNewlineDecoder.newlines	newlines(self)	modelled	pyio-nldec-newlines	
 Lib/_pyio.py	2090	2120	TextIOWrapper.__init__	__init__(self, buffer, encoding=None, errors=None, newline=None, line_buffering=False, write_through=False)	modelled	pyio-stringio-py-newline-legal,pyio-textio-init	
-Lib/_pyio.py	2122	2126	TextIOWrapper._check_newline	_check_newline(self, newline)	todo		awaiting re-review: pyio-stringio-newline-check,pyio-stringio-py-newline-legal
+Lib/_pyio.py	2122	2126	TextIOWrapper._check_newline	_check_newline(self, newline)	modelled	pyio-stringio-newline-check,pyio-stringio-py-newline-legal	
 Lib/_pyio.py	2128	2153	TextIOWrapper._configure	_configure(self, encoding=None, errors=None, newline=None, line_buffering=False, write_through=False)	modelled	pyio-stringio-init-read,pyio-stringio-py-newline-legal,pyio-textio-configure	
 Lib/_pyio.py	2164	2179	TextIOWrapper.__repr__	__repr__(self)	modelled	pyio-textio-repr	
 Lib/_pyio.py	2182	2183	TextIOWrapper.encoding	encoding(self)	excluded		trivial: property body is `return self._encoding` (:2182-2183), one field, no branch; nothing to prove.
@@ -160,16 +160,16 @@ Lib/_pyio.py	2190	2191	TextIOWrapper.line_buffering	line_buffering(self)	exclude
 Lib/_pyio.py	2194	2195	TextIOWrapper.write_through	write_through(self)	excluded		trivial: property body is `return self._write_through` (:2194-2195), one field, no branch; nothing to prove.
 Lib/_pyio.py	2198	2199	TextIOWrapper.buffer	buffer(self)	excluded		trivial: property body is `return self._buffer` (:2198-2199), one field, no branch; nothing to prove.
 Lib/_pyio.py	2201	2242	TextIOWrapper.reconfigure	reconfigure(self, *, encoding=None, errors=None, newline=Ellipsis, line_buffering=None, write_through=None)	modelled	pyio-textio-reconfigure	
-Lib/_pyio.py	2244	2247	TextIOWrapper.seekable	seekable(self)	todo		awaiting re-review: pyio-stringio-inquiries
-Lib/_pyio.py	2249	2250	TextIOWrapper.readable	readable(self)	todo		awaiting re-review: pyio-stringio-inquiries
-Lib/_pyio.py	2252	2253	TextIOWrapper.writable	writable(self)	todo		awaiting re-review: pyio-stringio-inquiries
+Lib/_pyio.py	2244	2247	TextIOWrapper.seekable	seekable(self)	modelled	pyio-stringio-inquiries	
+Lib/_pyio.py	2249	2250	TextIOWrapper.readable	readable(self)	modelled	pyio-stringio-inquiries	
+Lib/_pyio.py	2252	2253	TextIOWrapper.writable	writable(self)	modelled	pyio-stringio-inquiries	
 Lib/_pyio.py	2255	2257	TextIOWrapper.flush	flush(self)	modelled	pyio-stringio-next-flush	
 Lib/_pyio.py	2259	2264	TextIOWrapper.close	close(self)	modelled	pyio-textio-close	
 Lib/_pyio.py	2267	2268	TextIOWrapper.closed	closed(self)	modelled	pyio-textio-delegation	
 Lib/_pyio.py	2271	2272	TextIOWrapper.name	name(self)	modelled	pyio-textio-delegation	
 Lib/_pyio.py	2274	2275	TextIOWrapper.fileno	fileno(self)	modelled	pyio-stringio-unsupported	
-Lib/_pyio.py	2277	2278	TextIOWrapper.isatty	isatty(self)	todo		awaiting re-review: pyio-stringio-inquiries
-Lib/_pyio.py	2280	2302	TextIOWrapper.write	write(self, s)	todo		awaiting re-review: pyio-stringio-init-write-twins,pyio-stringio-read-write-twins,pyio-stringio-write-check-order-twins,pyio-stringio-write-refusals,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
+Lib/_pyio.py	2277	2278	TextIOWrapper.isatty	isatty(self)	modelled	pyio-stringio-inquiries	
+Lib/_pyio.py	2280	2302	TextIOWrapper.write	write(self, s)	modelled	pyio-stringio-init-write-twins,pyio-stringio-read-write-twins,pyio-stringio-write-check-order-twins,pyio-stringio-write-refusals,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none	
 Lib/_pyio.py	2304	2307	TextIOWrapper._get_encoder	_get_encoder(self)	modelled	pyio-textio-get-encoder	
 Lib/_pyio.py	2309	2315	TextIOWrapper._get_decoder	_get_decoder(self)	modelled	pyio-stringio-init-read	
 Lib/_pyio.py	2320	2323	TextIOWrapper._set_decoded_chars	_set_decoded_chars(self, chars)	modelled	pyio-stringio-read-write-twins,pyio-textiowrapper-decoded-chars	

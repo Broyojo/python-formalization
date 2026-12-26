@@ -5,7 +5,7 @@ Lib/difflib.py	185	195	SequenceMatcher.set_seqs	set_seqs(self, a, b)	modelled	te
 Lib/difflib.py	197	221	SequenceMatcher.set_seq1	set_seq1(self, a)	modelled	textlibs-difflib-set-seq1-body	
 Lib/difflib.py	223	249	SequenceMatcher.set_seq2	set_seq2(self, b)	modelled	textlibs-difflib-set-seq2-body	
 Lib/difflib.py	267	304	SequenceMatcher.__chain_b	__chain_b(self)	modelled	textlibs-difflib-chain-b-body,textlibs-difflib-chain-b-table,textlibs-difflib-chain-b-law,textlibs-difflib-chain-hash-fail	
-Lib/difflib.py	306	420	SequenceMatcher.find_longest_match	find_longest_match(self, alo=0, ahi=None, blo=0, bhi=None)	todo		awaiting re-review: textlibs-difflib-find-longest-body,textlibs-difflib-find-longest-doc,textlibs-difflib-longest-hash-fail,textlibs-difflib-longest-eq-fail
+Lib/difflib.py	306	420	SequenceMatcher.find_longest_match	find_longest_match(self, alo=0, ahi=None, blo=0, bhi=None)	modelled	textlibs-difflib-find-longest-body,textlibs-difflib-find-longest-doc,textlibs-difflib-longest-hash-fail,textlibs-difflib-longest-eq-fail	
 Lib/difflib.py	422	491	SequenceMatcher.get_matching_blocks	get_matching_blocks(self)	modelled	textlibs-difflib-blocks-body	
 Lib/difflib.py	493	546	SequenceMatcher.get_opcodes	get_opcodes(self)	modelled	textlibs-difflib-opcodes-body	
 Lib/difflib.py	548	596	SequenceMatcher.get_grouped_opcodes	get_grouped_opcodes(self, n=3)	modelled	textlibs-difflib-grouped-body	

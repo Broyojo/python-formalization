@@ -188,7 +188,7 @@ def initY (A : Alloc) (x : St) (value newline : Option Itm) : St × Py Val :=
   | some (.str s) => body (some s)
   | some v => (x, .error (.typeError s!"newline must be str or None, not {cut200 v.tp}"))
 
-/-- `CHECK_INITIALIZED` and `CHECK_CLOSED`, stringio.c:56-68. -/
+/-- `CHECK_INITIALIZED` and `CHECK_CLOSED`, stringio.c:57-69. -/
 def checked {α : Type} (x : St) (k : St × Py α) : St × Py α :=
   if !x.ok then (x, .error uninitErr) else if x.closed then (x, .error SC.closedErr) else k
 
@@ -215,7 +215,7 @@ def truncateY (A : Alloc) (x : St) (a : IArg) : St × Py Val :=
       | (x, .error e) => (x, .error e)
       | (x, .ok size) => truncRest A x size
 
-/-- The end of `stringio_iternext`, stringio.c:437-444. -/
+/-- The end of `stringio_iternext`, stringio.c:435-444. -/
 def endOfNext (x : St) : Py Val → St × Py Val
   | .error e => (x, .error e)
   | .ok v => if v.strOf = [] then (x, .error .stopIteration) else (x, .ok v)
@@ -262,7 +262,7 @@ def setDictY (y : Y) : Itm → Y × Py YVal
     | .none => ({ y with dict := some d }, .ok (.val .none))
   | v => (y, .error (.typeError s!"fourth item of state should be a dict, got a {cut200 v.tp}"))
 
-/-- The text of the state in place of the one that `__init__` wrote, stringio.c:936-957: a copy of the `str` (:939), the resize (:944),
+/-- The text of the state in place of the one that `__init__` wrote, stringio.c:936-956: a copy of the `str` (:939), the resize (:944),
 `memcpy` and the size (:948-950), or size 0 (:954). -/
 def replaceText (A : Alloc) (x : St) : Itm → St × Py Unit
   | .str s =>
