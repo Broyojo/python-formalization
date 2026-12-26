@@ -43,6 +43,9 @@ def setOps : Ops Nat where
 /-- `a = [1, frozenset()]` and `b = [1, set()]`, as `set_seq2(b)` leaves the matcher when it raises at the `set`. -/
 def mset : SMO Nat := mat [1, 8] [1, 7] [(1, 1, [0])] []
 
+/-- As `setOps`, but 7 is of a subclass of `set` whose `__hash__` raises `c`. -/
+def setSubOps (c : PyExc) : Ops Nat := { setOps with hash := fun n => if n = 7 then .error c else .ok n, subTE := fun c => c == "Sub" }
+
 /-- 1 is plain, 2 is junk, 5 is popular. -/
 def m521 : SMO Nat := mat [5, 2, 1] [5, 2, 1] [(1, 1, [2])] [(2, 2)]
 def m51 : SMO Nat := mat [5, 1] [5, 1] [(1, 1, [1])] []
@@ -62,12 +65,15 @@ theorem wrongFind :
     ¬FindIs (fun o s alo ahi blo bhi => plainE (findM (tagTE o) s alo ahi blo bhi)) ∧
     ¬FindIs (fun o s alo ahi blo bhi => findM (allTE o) s alo ahi blo bhi) ∧
     ¬FindIs (fun o s alo ahi blo bhi => findM { o with frozen := fun _ => none } s alo ahi blo bhi) ∧
-    ¬FindIs (fun o s alo ahi blo bhi => findM o { s with enda := .indexError "list index out of range" } alo ahi blo bhi) := by
+    ¬FindIs (fun o s alo ahi blo bhi => findM o { s with enda := .indexError "list index out of range" } alo ahi blo bhi) ∧
+    -- the `frozenset` for an exact `TypeError` alone; for every exception
+    ¬FindIs (fun o s alo ahi blo bhi => findM { o with subTE := fun _ => false } s alo ahi blo bhi) ∧
+    ¬FindIs (fun o s alo ahi blo bhi => findM { o with subTE := fun _ => true } s alo ahi blo bhi) := by
   have i1 : Incr m521 := by unfold Incr; decide
   have i2 : Incr m51 := by unfold Incr; decide
   have i3 : Incr m9 := by unfold Incr; decide
   have i4 : Incr mset := by unfold Incr; decide
-  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
   · differ (fun r => r.toOption), find_unique h nat m51 i2 none none none none
   · differ (fun r => r.toOption), find_unique h nat m521 i1 none none none none
   · differ (fun r => r.toOption), find_unique h nat m521 i1 none none none none
@@ -76,6 +82,13 @@ theorem wrongFind :
   · differ id, find_unique h { nat with hash := fun _ => .error (.valueError "v") } m9 i3 none none none none
   · differ (fun r => r.toOption), find_unique h setOps mset i4 none none none none
   · differ id, find_unique h nat { m9 with a := [], enda := .indexError "tuple index out of range" } i3 none none (some (some 1)) none
+  · differ (fun r => r.toOption), find_unique h (setSubOps (.named "Sub" "s")) mset i4 none none none none
+  · differ (fun r => r.toOption), find_unique h (setSubOps (.named "Other" "s")) mset i4 none none none none
+
+/-- A `set` of a class whose `__hash__` raises a subclass of `TypeError` matches the `frozenset`: `Match(0, 0, 2)`, as 3.15.2
+answers; with a `ValueError` that exception comes out. -/
+theorem findSetSub : findM (setSubOps (.named "Sub" "s")) mset none none none none = .ok (0, 0, 2) ∧
+    findM (setSubOps (.valueError "s")) mset none none none none = .error (.valueError "s") := by decide
 
 /-! ### `get_matching_blocks` -/
 

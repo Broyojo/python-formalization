@@ -25,13 +25,21 @@ open PyLean
 
 /-- What the matcher can do with an element. `ty` is the name of its type as `%T` prints it: the module, a dot and the
 qualified name, without the module for a builtin type and for one of `__main__`. `frozen` is `hash(frozenset(x))` for a `set`
-object `x`, and `none` for any other object. -/
+object `x`, one of a subclass of `set` too, and `none` for any other object. `subTE c` says that the class of a
+`PyExc.named c _` is a subclass of `TypeError`. -/
 structure Ops (α : Type) where
   hash : α → Py Nat
   eq : α → α → Py Bool
   same : α → α → Bool
   ty : α → String := fun _ => "str"
   frozen : α → Option Nat := fun _ => none
+  subTE : String → Bool := fun _ => false
+
+/-- `PyErr_ExceptionMatches(PyExc_TypeError)`: a `TypeError` or an exception of a subclass. -/
+def Ops.isTE {α : Type} (o : Ops α) : PyExc → Bool
+  | .typeError _ => true
+  | .named c _ => o.subTE c
+  | _ => false
 
 /-- What a `dict` or a `set` makes of the exception of `__hash__`, `dict_unhashable_type` (`Objects/dictobject.c:2441-2460`) and
 `set_unhashable_type` (`Objects/setobject.c:345-359`): an exact `TypeError` is raised anew with the type of the element and
@@ -47,12 +55,15 @@ def Ops.dictHash {α : Type} (o : Ops α) (x : α) : Py Nat :=
   | .error e => .error (reword "dict key" (o.ty x) e)
 
 /-- The hash of `x` for `s.__contains__(x)`, `_PySet_Contains`, `Objects/setobject.c:2544-2564`. An `x` that is a `set` and whose
-`__hash__` raises `TypeError` is looked up with the hash of its `frozenset`. -/
+`__hash__` raises `TypeError` or a subclass of it (`:2551`) is looked up with the hash of its `frozenset`; every other exception
+goes through `set_unhashable_type`. -/
 def Ops.setHash {α : Type} (o : Ops α) (x : α) : Py Nat :=
-  match o.hash x, o.frozen x with
-  | .ok h, _ => .ok h
-  | .error (.typeError _), some h => .ok h
-  | .error e, _ => .error (reword "set element" (o.ty x) e)
+  match o.hash x with
+  | .ok h => .ok h
+  | .error e =>
+    match o.frozen x with
+    | some h => if o.isTE e then .ok h else .error (reword "set element" (o.ty x) e)
+    | none => .error (reword "set element" (o.ty x) e)
 
 theorem Ops.dictHash_ok {α : Type} {o : Ops α} {x : α} {h : Nat} (e : o.hash x = .ok h) : o.dictHash x = .ok h := by
   simp only [dictHash, e]

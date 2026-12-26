@@ -6531,7 +6531,7 @@ class DifflibArea:
                 e["h"] = e["v"] % 2 + 1
         if kinds == "hashraise":
             for _ in range(r.randint(1, 2)):
-                elems[r.randrange(n)].update(h=None, k=r.choice(["V", "T", "T", "S", "list", "set"]))
+                elems[r.randrange(n)].update(h=None, k=r.choice(["V", "T", "T", "S", "list", "set", "setT", "setS", "setS", "setV"]))
             if r.random() < 0.5:
                 elems[r.randrange(n)].update(h=None, k="fs")
         if kinds == "nan":  # equal to nothing, not to itself either
@@ -7171,8 +7171,16 @@ class DifflibArea:
                 return self.v == cls.val(o) and not self.nan
         El.__module__, El.__qualname__ = "mod", "Out.El"
 
+        def set_class(name, exc):
+            def hash_(self):
+                raise exc(f"hash {ix(self)}")
+            t = type(name, (set,), {"__hash__": hash_, "__module__": "mod"})
+            t.__qualname__ = "Out." + name
+            return t
+        SetT, SetS, SetV = set_class("setT", TypeError), set_class("setS", Sub), set_class("setV", ValueError)
+
         def make(i, d):
-            t = {"list": list, "set": set, "fs": frozenset}.get(d.get("k"))
+            t = {"list": list, "set": set, "fs": frozenset, "setT": SetT, "setS": SetS, "setV": SetV}.get(d.get("k"))
             if t is None:
                 return El(i, d)
             x = t([d["v"]])
