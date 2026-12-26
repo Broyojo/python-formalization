@@ -1496,7 +1496,7 @@ def run_s2d(c):
     try:
         ret = to_bits(S2D(base + c["at"], ctypes.byref(end) if c["end"] else None, ov))
     except Exception as e:
-        exc, msg = type(e).__name__, str(e)
+        exc, msg = type(e).__name__, [ord(ch) for ch in str(e)]
     return {"ok": [ret, exc, msg, end.value - base if c["end"] else None]}
 
 

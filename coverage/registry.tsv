@@ -2050,7 +2050,7 @@ float-blank-string	proven	Objects/floatobject.c	float_from_string_inner,PyFloat_
 float-repr-special	proven	Objects/floatobject.c	float_repr
 float-round-extremes	proven	Objects/floatobject.c	float___round___impl,double_round
 dtoa-multadd	proven	Python/dtoa.c	multadd
-dtoa-s2b	proven	Python/dtoa.c	s2b,i2b
+dtoa-s2b	proven	Python/dtoa.c	s2b
 dtoa-hi0bits	proven	Python/dtoa.c	hi0bits
 dtoa-lo0bits	proven	Python/dtoa.c	lo0bits
 dtoa-mult	proven	Python/dtoa.c	mult
@@ -2061,6 +2061,7 @@ dtoa-diff	proven	Python/dtoa.c	diff
 dtoa-dshift	proven	Python/dtoa.c	dshift
 dtoa-ulp	proven	Python/dtoa.c	ulp,sulp
 dtoa-sd2b	proven	Python/dtoa.c	sd2b
+dtoa-i2b	proven	Python/dtoa.c	i2b
 dtoa-bigcomp-choice	proven	Python/dtoa.c	bigcomp
 dtoa-strtod-no-number	proven	Python/dtoa.c	_Py_dg_strtod
 dtoa-strtod-sign	proven	Python/dtoa.c	_Py_dg_strtod
@@ -2072,7 +2073,7 @@ float-hex-exact	proven	Objects/floatobject.c	float_hex_impl
 float-hex-roundtrip	open	Objects/floatobject.c	float_hex_impl,float_fromhex_impl
 float-repr-roundtrip	proven	Objects/floatobject.c	float_repr,float_from_string_inner,PyFloat_FromString
 float-repr-finite	proven	Objects/floatobject.c	float_repr
-strtod-correctly-rounded	proven	Python/dtoa.c	_Py_dg_strtod,bigcomp,sulp
+strtod-correctly-rounded	proven	Python/dtoa.c	_Py_dg_strtod,bigcomp,sulp,i2b
 strtod-numeral	proven	Python/dtoa.c	_Py_dg_strtod
 strtod-clip-harmless	refuted	Python/dtoa.c	_Py_dg_strtod
 strtod-rejects	proven	Python/dtoa.c	_Py_dg_strtod

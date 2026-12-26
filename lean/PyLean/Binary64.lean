@@ -69,6 +69,8 @@ import PyLean.Binary64.FloatDecimal
 import PyLean.Binary64.FloatReprRound
 import PyLean.Binary64.FloatStr
 import PyLean.Binary64.FloatShort
+import PyLean.Binary64.DtoaHelpers
+import PyLean.Binary64.PystrtodWhole
 import PyLean.Binary64.RoundHalfEven
 
 /-!
@@ -363,13 +365,15 @@ def entries : List Entry := [
     source := "Comment at floatobject.c:1050-1052"
     status := .proven, prop := ``FloatRoundExtremes, thm := some ``floatRoundExtremes_proven },
   { id := "dtoa-multadd", pyFile := dtoaFile, pyFns := ["multadd"]
-    statement := "multadd(b, m, a) is b * m + a, on every limb list."
-    source := "Comment at dtoa.c:440"
-    status := .proven, prop := ``MultaddValue, thm := some ``multaddValue_proven },
-  { id := "dtoa-s2b", pyFile := dtoaFile, pyFns := ["s2b", "i2b"]
-    statement := "s2b appends the digits past the ninth to y9 as decimal digits, and i2b holds its argument."
-    source := "Comment at dtoa.c:479-483"
-    status := .proven, prop := ``S2bValue, thm := some ``s2bValue_proven },
+    statement := "For a normalized b and m, a below 2**31, multadd(b, m, a) has the value b * m + a and the sign of b, and it is normalized exactly when m is not 0 or b has one limb."
+    source := "Comments at dtoa.c:291-294 and :440"
+    status := .proven, prop := ``DStr.MultaddWhole, thm := some ``DStr.multaddWhole_proven
+    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. The exception, m = 0 on two or more limbs, leaves zero limbs on top; no caller passes 0. Wrong functions that fail: the final carry stored even when it is 0 (b = 1, m = 10: a zero top limb), one limb x*m + a that is not split (b = 2**32 - 1, m = 10), the carry dropped (the same input), a sign cleared." },
+  { id := "dtoa-s2b", pyFile := dtoaFile, pyFns := ["s2b"]
+    statement := "On a text of nd0 digits, one separator character and nd - nd0 further digits, at any place in a string, with y9 the value of the first nine digits, s2b(s, nd0, nd, y9) is the number all nd digits spell, normalized, with sign 0. On any characters it equals the s2b that the model of _Py_dg_strtod calls."
+    source := "Comment at dtoa.c:479-483; :485-516"
+    status := .proven, prop := ``DStr.S2bWhole, thm := some ``DStr.s2bWhole_proven
+    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. s2bText walks the characters as the C does: s += 9, the loop to nd0, s++, the loop to nd. The separator is any one character, as in the C. Wrong functions that fail: no s++ ('1234567890.12' reads the point as a digit), s++ before the first loop ('1234567890.12' skips the 0), always skipping at digit 9 (the same text), starting at s + 8, a zero carry limb kept." },
   { id := "dtoa-hi0bits", pyFile := dtoaFile, pyFns := ["hi0bits"]
     statement := "hi0bits(0) is 32, and for 0 < x < 2**32, shifting x left by hi0bits(x) puts its top bit at bit 31."
     source := "Comment at dtoa.c:518"
@@ -379,25 +383,29 @@ def entries : List Entry := [
     source := "Comment at dtoa.c:549-550"
     status := .proven, prop := ``Lo0bitsSpec, thm := some ``lo0bitsSpec_proven },
   { id := "dtoa-mult", pyFile := dtoaFile, pyFns := ["mult"]
-    statement := "mult(a, b) is a * b on all Bigints."
-    source := "Comment at dtoa.c:610-611"
-    status := .proven, prop := ``MultValue, thm := some ``multValue_proven },
+    statement := "For normalized a and b, mult(a, b) has the value a * b and sign 0, and it is normalized."
+    source := "Comments at dtoa.c:291-294 and :610-611"
+    status := .proven, prop := ``DStr.MultWhole, thm := some ``DStr.multWhole_proven
+    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. Wrong functions that fail: no trim loop (:666; 1 * 1 has two limbs), the product in one limb (2**31 * 2), no limbs at all for a zero factor (:619-626), a sign copied from a." },
   { id := "dtoa-pow5mult", pyFile := dtoaFile, pyFns := ["pow5mult"]
-    statement := "pow5mult(b, k) is b * 5**k for every k below the bound of 1024 the source asserts."
-    source := "Comment at dtoa.c:673-675"
-    status := .proven, prop := ``Pow5multValue, thm := some ``pow5multValue_proven },
+    statement := "For a normalized b and every k the assert allows (k < 1024), pow5mult(b, k) has the value b * 5**k and is normalized."
+    source := "Comments at dtoa.c:291-294 and :673-675; the assert :689"
+    status := .proven, prop := ``DStr.Pow5multWhole, thm := some ``DStr.pow5multWhole_proven
+    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. The version compiled here, with the table p5s (:677-716). Wrong functions that fail: the last product not trimmed (k = 4, b = 1), the low bits k & 3 ignored (k = 1), the table read one place off (k = 4), one limb for the whole result (k = 20)." },
   { id := "dtoa-lshift", pyFile := dtoaFile, pyFns := ["lshift"]
-    statement := "lshift(b, k) is b * 2**k for a Bigint with 32-bit limbs."
-    source := "Comment at dtoa.c:770-772"
-    status := .proven, prop := ``LshiftValue, thm := some ``lshiftValue_proven },
+    statement := "For a normalized b and every k, lshift(b, k) has the value b * 2**k and is normalized. For k = 0 or b = 0 it is b itself, and otherwise its sign is 0."
+    source := "Comments at dtoa.c:291-294 and :770-772; :781-782"
+    status := .proven, prop := ``DStr.LshiftWhole, thm := some ``DStr.lshiftWhole_proven
+    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. Wrong functions that fail: the last carry counted when it is 0 (:807-808; b = 1, k = 1), one limb for b * 2**k (k = 32), no early return for zero (b = 0, k = 32 gives two zero limbs), k taken modulo 32 (k = 32)." },
   { id := "dtoa-cmp", pyFile := dtoaFile, pyFns := ["cmp"]
     statement := "On normalized Bigints, cmp is negative, zero or positive exactly as a is below, equal to or above b."
     source := "Comment at dtoa.c:818-819"
     status := .proven, prop := ``CmpSpec, thm := some ``cmpSpec_proven },
   { id := "dtoa-diff", pyFile := dtoaFile, pyFns := ["diff"]
-    statement := "On normalized Bigints, diff(a, b) is |a - b| and its sign is set exactly when a < b."
-    source := "Comment at dtoa.c:850-852"
-    status := .proven, prop := ``DiffValue, thm := some ``diffValue_proven },
+    statement := "For normalized a and b in either order, diff(a, b) has the value |a - b| and is normalized, and its sign is 1 exactly when a < b."
+    source := "Comments at dtoa.c:291-294 and :850-852"
+    status := .proven, prop := ``DStr.DiffWhole, thm := some ``DStr.diffWhole_proven
+    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. Wrong functions that fail: no trim loop (:902-903; 2**32 - 1 keeps a zero top limb), no limb at all for a = b (:862-869), the sign the other way round, the borrow dropped (2**32 - 1)." },
   { id := "dtoa-dshift", pyFile := dtoaFile, pyFns := ["dshift"]
     statement := "dshift(b, p2) is a shift below 32 that, with p2, leaves four leading zero bits in the top limb, modulo 32."
     source := "Comment at dtoa.c:2609-2615"
@@ -407,9 +415,15 @@ def entries : List Entry := [
     source := "Comments at dtoa.c:908-909 and :1207-1211"
     status := .proven, prop := ``UlpSpec, thm := some ``ulpSpec_proven },
   { id := "dtoa-sd2b", pyFile := dtoaFile, pyFns := ["sd2b"]
-    statement := "With scale 0, sd2b reads a positive finite float as its mantissa and exponent, for subnormals too."
-    source := "Comment at dtoa.c:960-979"
-    status := .proven, prop := ``Sd2bSpec, thm := some ``sd2bSpec_proven },
+    statement := "For every scale and every finite nonnegative d such that d / 2**scale is exactly a double x, sd2b(&d, scale, &e) gives b and e with b * 2**e = x, and 2**52 <= b < 2**53 with e >= Etiny, or b < 2**53 with e = Etiny, for 0.0 too: the significand of x and the exponent of its last bit. b is normalized with sign 0."
+    source := "Comment at dtoa.c:960-979; :981-1028"
+    status := .proven, prop := ``DStr.Sd2bWhole, thm := some ``DStr.sd2bWhole_proven
+    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. The C calls it with scale 0 and 2*P = 106; the hypotheses are those of the comment. Wrong functions that fail: scale ignored (d = 2**106, scale 106), no clamp at Etiny (x = 5e-324, scale 106: b would be 2**52), wds always 2 (:1024-1025; x = 5e-324), only *e -= scale, the hidden bit left out (x = 1.0)." },
+  { id := "dtoa-i2b", pyFile := dtoaFile, pyFns := ["i2b"]
+    statement := "For 0 <= i < 2**31, i2b(i) is the one limb i with sign 0, normalized; and lshift(pow5mult(i2b(i), k), n), the scaled power _Py_dg_dtoa, _Py_dg_strtod and bigcomp start from it, is i * 5**k * 2**n, normalized, for k < 1024."
+    source := "Comment at dtoa.c:595; :597-608"
+    status := .proven, prop := ``DStr.I2bWhole, thm := some ``DStr.i2bWhole_proven
+    notes := "Normal is the invariant of dtoa.c:291-294: 32-bit limbs, wds >= 1, and a nonzero top limb unless wds is 1. i is a nonnegative C int; the callers pass 1 and 625. strtod-correctly-rounded runs i2b too, in bs and in bigcomp's d. Wrong functions that fail: wds 2 with a zero limb, a sign set, i + 1, always 1 (i = 625)." },
   { id := "dtoa-bigcomp-choice", pyFile := dtoaFile, pyFns := ["bigcomp"]
     statement := "bigcomp returns rv or rv + ulp(rv), and nothing else."
     source := "Comment at dtoa.c:1235-1240"
@@ -461,7 +475,7 @@ def entries : List Entry := [
     source := "Doc/whatsnew/3.1.rst (shortest repr); floatobject.c:338-354; pystrtod.c:1109-1128 (the form), :1167-1222 (the text)"
     status := .proven, prop := ``ReprFinite, thm := some ``reprFinite_proven
     notes := "float_repr's whole body with float-repr-special (NaN, infinities, zeros). ffs_r unfolds format_float_short for 'r' with Py_DTSF_ADD_DOT_0; the digits are dtoa-shortest-roundtrip, which leaves one choice (dtoa-output-determined). Wrong functions that fail: one that stays positional for k = 17 (repr(1e16) is '1e+16'), no '.0' (repr(1.0)), an exponent of one digit (repr(1e-05)), '1.e+16' with the point kept, 17 digits always (repr(0.1)). Smoke test of the exact statement on 3.15.2, against a separate Fraction implementation: 80000 cases over 2 seeds, 0 mismatches." },
-  { id := "strtod-correctly-rounded", pyFile := dtoaFile, pyFns := ["_Py_dg_strtod", "bigcomp", "sulp"]
+  { id := "strtod-correctly-rounded", pyFile := dtoaFile, pyFns := ["_Py_dg_strtod", "bigcomp", "sulp", "i2b"]
     statement := "For every digit string the parser of _Py_dg_strtod accepts, of any length, the magnitude returned is the double nearest its exact value, ties to even, with subnormals, zero below 2**-1075 and infinity from 2**1024 - 2**970; the correction loop ends (at most 5 passes); and errno is set to ERANGE exactly when the value the loop sees (all digits up to 40 significant ones, otherwise the first 18) is past 2**1024 - 2**970."
     source := "Doc/whatsnew/2.7.rst:192 (string-to-float conversions are correctly rounded); dtoa.c:1387-2110"
     status := .proven, prop := ``StrtodCorrectlyRounded, thm := some ``strtodCorrectlyRounded_proven
@@ -733,21 +747,25 @@ def entries : List Entry := [
     source := "Comment at pystrtod.c:9-10"
     status := .proven, prop := ``CaseInsensitiveMatch, thm := some ``caseInsensitiveMatch_proven },
   { id := "pystrtod-parse-inf-or-nan", pyFile := strtodFile, pyFns := ["_Py_parse_inf_or_nan"]
-    statement := "_Py_parse_inf_or_nan returns -1.0 with the end at the start, or an infinity or NaN with the end past the start."
-    source := "Comment at pystrtod.c:22-26"
-    status := .proven, prop := ``ParseInfOrNan, thm := some ``parseInfOrNan_proven },
+    statement := "At any place in a string, after an optional sign and in any mix of cases: 'infinity' gives an infinity and the end after it, 'inf' without 'inity' after it an infinity and the end after 'inf' whatever follows, 'nan' the quiet NaN and the end after it, each with the sign, the sign bit of the NaN too. Every other string gives -1.0 and the start."
+    source := "Comment at pystrtod.c:22-26; :27-58"
+    status := .proven, prop := ``ParseInfOrNanWhole, thm := some ``DStr.parseInfOrNanWhole_proven
+    notes := "Wrong functions that fail: always (-1.0, start) ('inf'), inf without its sign ('-inf'), nan without its sign ('-nan'), the end after 'inf' for 'infinity', the end after 'infinit' for 'infinit', the end after the sign on failure ('-x')." },
   { id := "pystrtod-ascii-strtod-fallback", pyFile := strtodFile, pyFns := ["_PyOS_ascii_strtod"]
-    statement := "_PyOS_ascii_strtod keeps a _Py_dg_strtod result that consumed input, and otherwise tries inf and nan."
-    source := "Comment at pystrtod.c:107-109"
-    status := .proven, prop := ``AsciiStrtodFallback, thm := some ``asciiStrtodFallback_proven },
+    statement := "At any place in a string: if it starts with a decimal numeral, that numeral's value (nearest double, ties to even), its end, and ERANGE exactly when the value the conversion loop reads is past the overflow threshold; if with an optional sign and inf, infinity or nan, what _Py_parse_inf_or_nan gives, with errno 0; otherwise -1.0, the start and errno 0."
+    source := "Comment at pystrtod.c:107-109; :92-113"
+    status := .proven, prop := ``AsciiStrtodWhole, thm := some ``DStr.asciiStrtodWhole_proven
+    notes := "The version for _PY_SHORT_FLOAT_REPR == 1, the default (Include/internal/pycore_pymath.h:184-197). Converts says which strings start with what. A numeral has at most MAX_DIGITS = 10**9 digits after its leading zeros and at most as many after its point; a longer one converts to nothing. Wrong functions that fail: no fallback ('inf'), always the fallback ('1'), 0.0 instead of -1.0 when nothing converts (''), errno never set ('1e999'), errno set for every infinity ('inf')." },
   { id := "pystrtod-string-to-double", pyFile := strtodFile, pyFns := ["PyOS_string_to_double"]
-    statement := "With endptr NULL, PyOS_string_to_double succeeds only when the conversion consumed input and stopped at the NUL."
-    source := "Comment at pystrtod.c:279-281"
-    status := .proven, prop := ``StringToDoubleContract, thm := some ``stringToDoubleContract_proven },
+    statement := "For every string, endptr NULL or not, and overflow_exception NULL or any class: if nothing converts, ValueError; if endptr is NULL and the string goes on after what converts, ValueError; otherwise, on ERANGE with an overflow_exception, that exception; otherwise the value, an infinity on overflow without one. With an exception -1.0 is returned, and *endptr is always the end of what converts, or the start. The texts are \"could not convert string to float: '...'\" and \"value too large to convert to float: '...'\", with the first 200 characters for an ASCII string."
+    source := "Comment at pystrtod.c:273-296; :298-331"
+    status := .proven, prop := ``StringToDoubleWhole, thm := some ``DStr.stringToDoubleWhole_proven
+    notes := "PyOS_string_to_double_py mirrors the arguments, the outcomes and %.200s (at most 200 bytes, decoded as UTF-8 with 'replace'); s2d_short relates it to the short model float() and complex() run on. MemoryError is out of scope. A numeral has at most MAX_DIGITS = 10**9 digits after its leading zeros and at most as many after its point; a longer one converts to nothing. Wrong functions that fail: always ValueError ('1'), trailing text accepted with endptr NULL ('1x'), refused with endptr given ('1x'), OverflowError with overflow_exception NULL ('1e999'), the overflow checked before the trailing text ('1e999x'), the text not cut at 200, *endptr not set on overflow. Difftest: fn s2d calls the C function through ctypes." },
   { id := "pystrtod-underscores", pyFile := strtodFile, pyFns := ["_Py_string_to_number_with_underscores"]
-    statement := "With no underscore the input reaches the inner conversion untouched, a successful scan removes exactly the underscores, and a leading underscore raises ValueError."
-    source := "Comment at pystrtod.c:333-343; PEP 515"
-    status := .proven, prop := ``UnderscoreRule, thm := some ``underscoreRule_proven }
+    statement := "For every buffer, innerfunc and obj: without an underscore before the first NUL the result is innerfunc's on the buffer; with one, no NUL and a digit right before and after every underscore, it is innerfunc's on the text without the underscores, its exceptions too; otherwise it is ValueError 'could not convert string to <what>: ' with repr(obj), or the exception repr(obj) raised."
+    source := "Comment at pystrtod.c:333-343; :344-402; PEP 515"
+    status := .proven, prop := ``UnderscoresWhole, thm := some ``DStr.underscoresWhole_proven
+    notes := "innerfunc is any function, able to fail; numberWithUnderscores_short relates the model to the one float() and complex() run on. Wrong functions that fail: every underscore refused ('1_0'), a trailing one accepted ('1_'), '1__0' or '1_.5' accepted, a NUL after an underscore accepted, innerfunc given the old length ('1_0'), an error of innerfunc replaced by the ValueError ('1_0x'), a NUL refused without an underscore. Difftest: fn us_c, complex(v) for str and for subclasses with their own __repr__ or one that raises." }
 ]
 
 end PyLean.Binary64

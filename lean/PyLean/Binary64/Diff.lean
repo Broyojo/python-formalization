@@ -304,7 +304,7 @@ def runComplex (fn : String) (j : Json) : Except String Json := do
 /-! ## `PyOS_string_to_double` and `_Py_string_to_number_with_underscores` with their arguments -/
 
 /-- `s2d`: the value returned (all its bits), the exception and `*endptr`. ctypes cannot see the
-value returned with an exception, so here it only has to be `-1.0`. `us_c`: `complex(v)` for a `str`
+value returned with an exception, so here it only has to be `-1.0`. The message goes as code points. `us_c`: `complex(v)` for a `str`
 or a subclass of it, whose inner conversion has an error text of its own. -/
 def runStrings (fn : String) (j : Json) : Except String Json := do
   match fn with
@@ -322,7 +322,7 @@ def runStrings (fn : String) (j : Json) : Except String Json := do
       | none => return Json.mkObj [("ok", Json.arr #[toJson o.ret.bits, Json.null, Json.null, e])]
       | some x =>
         if o.ret != dm1 then throw "not -1.0"
-        return Json.mkObj [("ok", Json.arr #[Json.null, toJson x.className, toJson x.message, e])]
+        return Json.mkObj [("ok", Json.arr #[Json.null, toJson x.className, toJson (x.message.toList.map Char.toNat), e])]
   | _ =>
     let rj ← field j "rep"
     let rep : Py String ← match rj.getObjVal? "ok" with
