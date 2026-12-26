@@ -7876,7 +7876,419 @@ def enumdc_gboundrepr(rng):
             "badrepr": badrepr}
 
 
+# enumdc.df_*: the bodies of Lib/dataclasses.py on scripted objects. Every operation on one writes a line to a log and takes
+# its outcome from a tape, as in lean/PyLean/CoreLibs/EnumDC/DcEffTape.lean; the outcome, the log and the final contents of
+# the case's own lists and dicts are compared. The functions are CPython's own code objects, run with a copy of the module's
+# globals in which `sys`, `copy` and `__import__` are scripted.
+import builtins as enumdc_builtins  # noqa: E402
+import types as enumdc_types  # noqa: E402
+
+enumdc_DF = enumdc_types.SimpleNamespace(tape=[], vals={}, log=[], objs={}, on=False, op="")
+enumdc_DF_ERR = {"!A": (AttributeError, "a"), "!V": (ValueError, "v"), "!T": (TypeError, "t"), "!U": (UnicodeError, "u"),
+                 "!S": (StopIteration, ""), "!K": (KeyboardInterrupt, "k")}
+enumdc_DF_SLOTS = ["name", "type", "default", "default_factory", "init", "repr", "hash", "compare", "metadata", "kw_only",
+                   "doc", "_field_type"]
+enumdc_DF_GEN = type(x for x in ())
+enumdc_DF_ITERS = (type(iter([])), type(iter(())), type(iter({})), type(iter({}.values())), type(iter({}.items())))
+
+
+def enumdc_df_globs():
+    import annotationlib
+    import dataclasses as d
+    g = {k: getattr(d, k) for k in ["MISSING", "_FIELD", "_FIELD_CLASSVAR", "_FIELD_INITVAR", "Field", "InitVar",
+                                    "_HAS_DEFAULT_FACTORY", "_EMPTY_METADATA"]}
+    g.update({t.__name__: t for t in (dict, list, tuple, int, str, object, frozendict)})
+    g.update({"MemberDescriptorType": enumdc_types.MemberDescriptorType, "InitVarInst": d.InitVar(int),
+              "Format.FORWARDREF": annotationlib.Format.FORWARDREF})
+    return g
+
+
+enumdc_DF_GLOB = {}
+
+
+def enumdc_df_note(line):
+    enumdc_DF.log.append(line)
+
+
+def enumdc_df_raw(*keys):
+    E = enumdc_DF
+    xs = next(E.vals[k] for k in keys if k in E.vals)
+    v = xs[(E.tape.pop(0) if E.tape else 0) % len(xs)]
+    if v in enumdc_DF_ERR:
+        c, m = enumdc_DF_ERR[v]
+        raise c(m)
+    return v
+
+
+def enumdc_df_pick(*keys):
+    return enumdc_df_dec(enumdc_df_raw(*keys))
+
+
+def enumdc_df_dec(s):
+    if s in ("None", "True", "False"):
+        return {"None": None, "True": True, "False": False}[s]
+    if s in enumdc_DF.objs:
+        return enumdc_DF.objs[s]
+    kind, _, r = s.partition(":")
+    return int(r) if kind == "int" else r if kind == "str" else enumdc_DF_GLOB[r]
+
+
+def enumdc_df_enc(x):
+    enc = enumdc_df_enc
+    t = type(x)
+    if t is enumdc_DfMeta:
+        return "c" + type.__getattribute__(x, "__dict__")["df_label"][1:]
+    if type(t) is enumdc_DfMeta:
+        return type.__getattribute__(t, "__dict__")["df_label"]
+    if x is None or x is True or x is False:
+        return str(x)
+    for k, v in enumdc_DF_GLOB.items():
+        if v is x:
+            return "glob:" + k
+    if t is int:
+        return "int:%d" % x
+    if t is str:
+        return "str:" + x
+    if t is list:
+        return "[" + ",".join(map(enc, x)) + "]"
+    if t is tuple:
+        return "(" + ",".join(map(enc, x)) + ")"
+    if t is dict:
+        return "{" + ",".join(enc(k) + "=" + enc(v) for k, v in x.items()) + "}"
+    if t is enumdc_types.MappingProxyType:
+        return enc(dict(x))
+    if t is enumdc_DF_GLOB["Field"]:
+        return "F(" + ",".join(a + "=" + enc(getattr(x, a)) for a in enumdc_DF_SLOTS) + ")"
+    raise AssertionError("no label for %s" % t)
+
+
+class enumdc_DfMeta(type):
+    def __getattribute__(cls, a):
+        if not enumdc_DF.on:
+            return type.__getattribute__(cls, a)
+        enumdc_df_note("get %s %s" % (enumdc_df_enc(cls), a))
+        return enumdc_df_pick(a, "get")
+
+    def __setattr__(cls, a, v):
+        enumdc_df_note("set %s %s %s" % (enumdc_df_enc(cls), a, enumdc_df_enc(v)))
+        enumdc_df_raw("set")
+
+    def __call__(cls, *args, **kw):
+        return enumdc_df_call(enumdc_df_enc(cls), args, kw)
+
+
+def enumdc_df_call(label, args, kw):
+    note, enc = enumdc_df_note, enumdc_df_enc
+    if enumdc_DF.op == "df_replace" and not args and label == enumdc_DF.objs.get("last_class"):
+        note("callmap %s %s" % (label, enc(kw)))
+    elif len(args) == 1 and type(args[0]) is enumdc_DF_GEN:
+        note("callgen " + label)
+        k = enumdc_df_raw("drain")
+        xs = []
+        while len(xs) < {"all": 60, "one": 1}.get(k, 0):
+            try:
+                xs.append(next(args[0]))
+            except StopIteration:
+                break
+        note("got " + ",".join(map(enc, xs)))
+    else:
+        note("call %s(%s;%s)" % (label, ",".join(map(enc, args)), ",".join("%s=%s" % (k, enc(v)) for k, v in kw.items())))
+    return enumdc_df_pick("call:" + label, "call")
+
+
+def enumdc_df_class(i, kind):
+    label = "o%d" % i
+    note, enc, pick, raw = enumdc_df_note, enumdc_df_enc, enumdc_df_pick, enumdc_df_raw
+
+    def __getattribute__(self, a):
+        note("get %s %s" % (label, a))
+        v = pick(a, "get")
+        if a == "__class__":
+            enumdc_DF.objs["last_class"] = enc(v)
+        return v
+
+    def __setattr__(self, a, v):
+        note("set %s %s %s" % (label, a, enc(v)))
+        raw("set")
+
+    def __setitem__(self, k, v):
+        note("setitem %s %s %s" % (label, enc(k), enc(v)))
+        raw("set")
+
+    def __next__(self):
+        note("next " + label)
+        if (v := raw("next")) == "stop":
+            raise StopIteration
+        return enumdc_df_dec(v)
+
+    def __eq__(self, o):
+        note("eq %s %s" % (label, enc(o)))
+        return pick("eq")
+
+    def __add__(self, o):
+        note("add %s %s" % (label, enc(o)))
+        return pick("add")
+
+    def __hash__(self):
+        if enumdc_DF.on:
+            note("hash " + label)
+            raw("hash")
+        return object.__hash__(self)
+
+    def op(name, key):
+        def f(self, *_):
+            note("%s %s" % (name, label))
+            return pick(key)
+        return f
+
+    ns = {f.__name__: f for f in (__getattribute__, __setattr__, __setitem__, __next__, __eq__, __hash__, __add__)}
+    ns.update(__bool__=op("bool", "truth"), __repr__=op("repr", "repr"), __format__=op("format", "format"),
+              __str__=op("str", "str"), __iter__=op("iter", "iter"), df_label=label, __module__="mod",
+              __qualname__="T%d" % i)
+    if i != 1:
+        ns["__call__"] = lambda self, *args, **kw: enumdc_df_call(label, args, kw)
+    base = {"object": object, "list": list, "tuple": tuple, "dict": dict, "frozendict": frozendict}[kind]
+    c = type.__call__(enumdc_DfMeta, "T%d" % i, (base,), ns)
+    return c, base.__new__(c)
+
+
+def enumdc_df_env():
+    """CPython's functions over a copy of the module's globals."""
+    import dataclasses as d
+
+    class Modules:
+        def get(self, k):
+            r = enumdc_df_enc(k)
+            enumdc_df_note("modules " + r)
+            return enumdc_df_pick("modules:" + r, "modules")
+
+        def __getitem__(self, k):
+            assert k == "dataclasses"
+            return d
+
+    def deepcopy(x):
+        enumdc_df_note("deepcopy " + enumdc_df_enc(x))
+        return enumdc_df_pick("deepcopy")
+
+    def imp(name, *a):
+        assert name == "inspect"
+        enumdc_df_note("import inspect")
+        return enumdc_df_pick("import")
+    G = dict(vars(d))
+    G["sys"] = enumdc_types.SimpleNamespace(modules=Modules())
+    G["copy"] = enumdc_types.SimpleNamespace(deepcopy=deepcopy)
+    G["__builtins__"] = {**vars(enumdc_builtins), "__import__": imp}
+    for k, f in vars(d).items():
+        if type(f) is enumdc_types.FunctionType and f.__module__ == "dataclasses":
+            G[k] = enumdc_types.FunctionType(f.__code__, G, k, f.__defaults__, f.__closure__)
+            G[k].__kwdefaults__ = f.__kwdefaults__
+    G["auto_get"] = enumdc_types.FunctionType(d._AutoDocstring.__get__.__code__, G)
+    return G
+
+
+enumdc_DF_G = {}
+
+
+def enumdc_dfrun(case):
+    E, op = enumdc_DF, case["fn"].split(".")[1]
+    if not enumdc_DF_G:
+        enumdc_DF_GLOB.update(enumdc_df_globs())
+        enumdc_DF_G["G"] = enumdc_df_env()
+    G = enumdc_DF_G["G"]
+    E.on, E.op, E.tape, E.vals, E.log, E.objs = False, op, list(case["tape"]), dict(case["vals"]), [], {}
+    for i in range(6):
+        E.objs["c%d" % i], E.objs["o%d" % i] = enumdc_df_class(i, E.vals["kind:o%d" % i][0])
+    dec, enc = enumdc_df_dec, enumdc_df_enc
+    for i, (k, xs) in enumerate(case["heap"]):
+        if k == "dict":
+            x = {}
+            for a, b in xs:
+                x[dec(a)] = dec(b)
+        elif k == "field":
+            x = G["Field"](*[None] * 9)
+            for a, b in xs:
+                setattr(x, a, dec(b))
+        else:
+            x = [dec(y) for y in xs]
+            x = tuple(x) if k == "tuple" else x
+        E.objs["n%d" % i] = x
+    args = case["args"]
+    a = [None if x in ("", "self", "__dataclass_self__") else dec(x) for x in args]
+    fac = {} if len(args) < 2 or args[1] == "" else {"dict_factory" if "dict" in op else "tuple_factory": a[1]}
+    if op == "df_field":
+        kw = {k: dec(v) for k, v in case["kw"]}
+        f = lambda: enc(G["field"](**kw))  # noqa: E731
+    elif op == "df_field_init":
+        f = lambda: enc(G["_field_init"](a[0], a[1], a[2], args[3], a[4]))  # noqa: E731
+    elif op == "df_init_fn":
+        L = {k: tuple(dec(x) for x in case[k]) for k in ("fields", "std", "kwo")}
+        f = lambda: enc(G["_init_fn"](L["fields"], L["std"], L["kwo"], a[0], a[1], args[2], a[3], a[4]))  # noqa: E731
+    elif op == "df_get_type":
+        G["_MODULE_IDENTIFIER_RE"] = None
+        f = lambda: enc(G["_get_type_from_annotation"](a[0], a[1]))  # noqa: E731
+    elif op == "df_get_field":
+        f = lambda: enc(G["_get_field"](*a))  # noqa: E731
+    elif op == "df_doc":
+        f = lambda: enc(G["auto_get"](None, None, a[0]))  # noqa: E731
+    elif op in ("df_asdict", "df_astuple"):
+        f = lambda: enc(G[op[3:]](a[0], **fac))  # noqa: E731
+    elif op == "df_replace":
+        f = lambda: enc(G["replace"](a[0], **a[1]))  # noqa: E731
+    else:
+        f = lambda: enc(G["_" + op[3:]](a[0], a[1]))  # noqa: E731
+    E.on = True
+    try:
+        r = {"ok": f()}
+    except AssertionError as e:
+        if str(e).startswith("no label"):
+            raise
+        r = {"exc": "AssertionError", "msg": str(e)}
+    except BaseException as e:
+        r = {"exc": type(e).__name__, "msg": str(e)}
+    finally:
+        E.on = False
+    log = E.log + [enc(E.objs["n%d" % i]) for i in range(len(case["heap"]))]
+    return {"ok": [r["ok"], log]} if "ok" in r else {"exc": "; ".join([r["exc"]] + log), "msg": r["msg"]}
+
+
+enumdc_DF_BASE = {
+    "get": ["int:3", "o2", "o3", "None", "!V", "str:s"], "set": ["ok", "ok", "ok", "ok", "!V", "!T"],
+    "call": ["o3", "o2", "int:9", "o4", "!V", "!S"], "truth": ["True", "False", "!V"], "eq": ["False", "True", "!V"],
+    "repr": ["str:r1", "str:r2", "!V", "!S"], "format": ["str:f1", "str:f2", "!V", "!S"], "iter": ["o5", "o5", "o4", "!V"],
+    "next": ["stop", "o2", "o3", "!V"], "hash": ["ok", "ok", "ok", "!V", "!S"], "drain": ["all", "all", "all", "one", "zero"],
+    "deepcopy": ["int:7", "o3", "!V", "!S"], "str": ["str:(x)", "!V"], "add": ["str:q", "o3", "!V"],
+    "import": ["o4", "o4", "!V", "!T", "!A"], "modules": ["o3", "None", "!V"],
+    "name": ["str:x", "str:y", "str:zz", "str:x", "str:y", "o2", "int:5", "!V"],
+    "default": ["glob:MISSING", "int:3", "glob:MISSING", "o2", "None", "!V"],
+    "default_factory": ["glob:MISSING", "glob:MISSING", "o3", "glob:list", "!V"],
+    "init": ["True", "True", "False", "o2", "!V"],
+    "_field_type": ["glob:_FIELD", "glob:_FIELD", "glob:_FIELD_INITVAR", "glob:_FIELD_CLASSVAR", "o3", "!V", "!S"],
+}
+
+
+def enumdc_dfgen(rng):
+    op = rng.choice(os.environ["ENUMDC_DF_OP"].split(",") if os.environ.get("ENUMDC_DF_OP") else
+                    ["field", "field_init", "init_fn", "init_fn", "get_type", "get_field", "get_field", "doc", "asdict",
+                     "asdict_inner", "asdict_inner", "astuple", "astuple_inner", "astuple_inner", "replace", "replace"])
+    vals, heap = dict(enumdc_DF_BASE), []
+    kinds = ["object"] * 6
+    case = {"fn": "enumdc.df_" + op}
+    o = lambda: "o%d" % rng.randrange(6)  # noqa: E731
+    if op == "field":
+        heap = [["dict", [["str:k", "int:2"]]]]
+        dom = {"default": ["int:3", "o2", "glob:MISSING", "None"], "default_factory": ["o3", "glob:list", "glob:MISSING", "None"],
+               "metadata": ["n0", "None"], "kw_only": ["True", "False", "glob:MISSING"], "doc": ["str:d", "None"]}
+        case["kw"] = [[k, rng.choice(dom.get(k, ["True", "False", "o2", "None"]))] for k in
+                      ["default", "default_factory", "init", "repr", "hash", "compare", "metadata", "kw_only", "doc"]
+                      if rng.random() < (.4 if k.startswith("default") else .5)]
+        rng.shuffle(case["kw"])
+        args = []
+    elif op in ("field_init", "init_fn"):
+        flag = lambda: rng.choice(["True", "False", "False", "o2"])  # noqa: E731
+        if op == "field_init":
+            heap = [["dict", []]]
+            args = [o(), flag(), rng.choice(["n0", "n0", "o3"]), rng.choice(["self", "__dataclass_self__"]), flag()]
+        else:
+            fs = ["o%d" % i for i in rng.sample(range(6), rng.choice([0, 1, 1, 2, 2, 3]))]
+            kwo = [f for f in fs if rng.random() < .3]
+            case.update(fields=fs, std=[f for f in fs if f not in kwo], kwo=kwo)
+            args = [flag(), rng.choice(["True", "False"]), "self", "o4", flag()]
+            vals["add_fn"] = ["o3", "o3", "o2", "!A", "None"]
+            if rng.random() < .7:
+                vals.update({k: [x for x in vals[k] if x[0] != "!"] for k in ("name", "default", "default_factory", "init",
+                                                                             "_field_type", "truth", "repr", "format")})
+                vals["name"] = ["str:x", "str:y", "str:zz", "o2"]
+                vals["_field_type"] = vals["_field_type"][:4]
+    elif op == "get_type":
+        vals["get"] = ["o2", "o3", "o4", "None", "!A", "!V", "!K", "glob:int"]
+        vals["__module__"] = ["str:m", "None", "o3", "!A", "!V"]
+        vals["modules"] = ["o3", "o2", "o3", "None", "!V", "!A", "glob:int"]
+        ann = "".join(rng.choice(["a", "ab", "\u00e9", "1", "_", " ", ".", ".", ".", "[", "\u00a0", "\t", "x.y", "\u00b2", "\u0661",
+                                  "\x1c", "\u2028", "-", "x . y", "\u6f22"]) for _ in range(rng.randrange(0, 8)))
+        args = ["str:" + ann if rng.random() < .95 else rng.choice(["o3", "int:5"]), rng.choice(["c2", "o2"])]
+    elif op == "get_field":
+        fslots = {"name": "None", "type": "None", "default": rng.choice(["glob:MISSING", "int:3", "n0", "n1", "o2"]),
+                  "default_factory": rng.choice(["glob:MISSING", "glob:MISSING", "glob:MISSING", "o3"]), "init": "True", "repr": "True",
+                  "hash": "None", "compare": "True", "metadata": "glob:_EMPTY_METADATA",
+                  "kw_only": rng.choice(["glob:MISSING", "glob:MISSING", "True"]), "doc": "None", "_field_type": "None"}
+        heap = [["list", []], ["dict", []], ["field", [[k, v] for k, v in fslots.items()]]]
+        hit = rng.random()
+        vals["x"] = ["n2", "int:3", "!A", "o2", "n0", "n1", "o4", "!V", "glob:MISSING"]
+        vals["get"] = ["glob:int", "o3", "None", "!A", "!V", "glob:InitVar"]
+        vals["__module__"] = ["str:m", "!V"]
+        vals["modules"] = ["o3", "o3", "None", "!V"]
+        vals["modules:str:typing"] = ["o4", "o4", "None", "!V"]
+        vals["ClassVar"] = ["glob:int", "!V", "o5"] if hit < .4 else ["o5", "o5", "o5", "!V"]
+        vals["get_origin"] = ["o2", "o2", "!V", "o1"]
+        vals["call"] = ["o3", "glob:int", "o5", "!V"]
+        vals["truth"] = ["True", "True", "False", "!V"]
+        vals["kw_only"] = ["glob:MISSING", "True", "!V"]
+        vals["__hash__"] = ["o2", "None", "!V", "None"]
+        vals["__class__"] = ["glob:int", "glob:Field", "glob:MemberDescriptorType", "glob:list", "o3", "glob:str", "!A", "!V", "glob:Field"]
+        args = [rng.choice(["c0", "o0"]), "str:x", rng.choice(["glob:int", "glob:int", "glob:InitVar", "glob:InitVarInst", "o3",
+                                                              "str:a.b[int]", "str:a", "str:[", "None"]),
+                rng.choice(["True", "False", "o2"])]
+    elif op == "doc":
+        vals.update({"__name__": ["str:C", "str:C", "o3", "int:5", "!V", "!A"], "signature": ["o3", "o3", "o3", "o1", "!T", "!V", "!A"],
+                     "call": ["o2", "o2", "str:(a: int) -> None", "!T", "!V", "!U", "!A", "!K", "!S"],
+                     "str": ["str:(x: int, y: int = 3) -> None", "str:(f: g -> None = 1) -> None", "str: -> -> NoneNone", "str:", "!V",
+                             "!T", "!U", "!A"]})
+        args = [rng.choice(["c2", "o2"])]
+    elif op == "replace":
+        fs = ["o%d" % i for i in rng.sample(range(1, 6), rng.choice([0, 1, 2, 2, 3]))]
+        heap = [["dict", [["str:" + k, rng.choice(["int:4", "o3"])] for k in rng.sample(["x", "y", "zz", "w"], rng.choice([0, 1, 1, 2]))]],
+                ["dict", [["str:f%d" % i, f] for i, f in enumerate(fs)]], ["list", []]]
+        vals["__dataclass_fields__"] = ["n1"] * 8 + ["!A", "!V", "o4"]
+        vals["name"] = ["str:x", "str:y", "str:zz", "str:x", "str:y", "o2", "int:5", "!V", "n2"][:rng.choice([4, 9])]
+        vals["__class__"] = ["c2", "o2", "o1", "int:3", "!V", "c0"]
+        vals["_field_type"] = vals["_field_type"][:rng.choice([4, 7])]
+        vals["default"] = ["glob:MISSING", "int:3", "o2", "!V"]
+        args = ["o0", "n0"]
+    else:
+        names = {"object": 2, "list": 2, "tuple": 3, "dict": 3, "frozendict": 1}
+        kinds = [rng.choice([k for k, n in names.items() for _ in range(n)]) for _ in range(6)]
+        leaf = lambda: rng.choice(["int:3", "str:s", "None", "True", "int:4", o(), "glob:int"])  # noqa: E731
+        heap = [["dict", [["str:f%d" % i, "o%d" % i] for i in rng.sample(range(6), rng.choice([0, 1, 2, 2, 3]))]]]
+        for i in range(1, 6):
+            it = lambda: "n%d" % rng.randrange(1, i) if i > 1 and rng.random() < .4 else leaf()  # noqa: E731
+            k = rng.choice(["list", "tuple", "dict"]) if i != 4 else "tuple"
+            n = rng.choice([0, 1, 2, 3]) if i != 4 else rng.choice([2, 2, 2, 2, 1, 3])
+            if k == "dict":
+                ks = [x for x in ("n%d" % j for j in range(1, i)) if heap[int(x[1:])][0] == "tuple" and enumdc_df_flat(heap, x)]
+                heap.append(["dict", [[c, it()] for c in rng.sample(["str:a", "str:b", "int:3", "int:7"] + ks[:1] + ["o4"], n)]])
+            else:
+                heap.append([k, [it() for _ in range(n)]])
+        n = lambda: "n%d" % rng.randrange(1, 6)  # noqa: E731
+        vals["__dataclass_fields__"] = (["!A"] * 3 + ["n0"] * rng.choice([1, 4, 12]) + ["!V", "o4"])[:rng.choice([9, 40])]
+        vals["_field_type"] = ["glob:_FIELD"] * 4 + ["glob:_FIELD_CLASSVAR", "o3", "!V", "!S"]
+        vals["get"] = ["int:3", o(), n(), n(), "str:s", "!V", "!S"]
+        vals["name"] = ["str:x", "str:y", "str:zz", "str:x", "str:y", "int:5", "!V", "o2"][:rng.choice([5, 8])]
+        vals["items"] = ["o2", "o3", "o0", "!V"]
+        vals["call"] = ["o3", n(), "int:9", o(), "n4", "!V", "!S"]
+        vals["next"] = ["stop", "n4", "n4", "int:3", o(), n(), "str:ab", "!V"]
+        vals["default_factory"] = ["!A", "!A", "o2", "None", "!V"]
+        vals["_fields"] = ["!A", "n1", "!V", "None"]
+        vals["__class__"] = ["o2", "glob:tuple", "glob:list", "glob:dict", "glob:frozendict", "!A", "!V", "glob:int"]
+        first = n() if rng.random() < .4 and "inner" in op else o()
+        fac = ["glob:dict", "glob:dict", "o2", "c3", "glob:list"] if "asdict" in op else ["glob:tuple", "glob:tuple", "o2", "c3", "glob:list"]
+        args = [first, rng.choice(fac + ([] if "inner" in op else [""] * 3))]
+    if rng.random() < .3:
+        vals = {k: [x for x in v if x[0] != "!"] or v for k, v in vals.items()}
+    vals.update({"kind:o%d" % i: [k] for i, k in enumerate(kinds)})
+    hot = rng.choice([.4, .8, 1])
+    case.update(args=args, heap=heap, vals=[[k, v] for k, v in vals.items()],
+                tape=[rng.randrange(0, 60) if rng.random() < hot else 0 for _ in range(rng.randrange(0, 45))])
+    return case
+
+
+def enumdc_df_flat(heap, x):
+    """A tuple that can be a key: no list or dict inside."""
+    return not x.startswith("n") or heap[int(x[1:])][0] == "tuple" and all(enumdc_df_flat(heap, y) for y in heap[int(x[1:])][1])
+
+
 def enumdc_gen(rng):
+    if rng.random() < float(os.environ.get("ENUMDC_DF", ".08")):
+        return enumdc_dfgen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_DM", ".02")):
         return enumdc_dmgen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_DZ", ".02")):
@@ -12240,6 +12652,8 @@ def enumdc_dmgen(rng):
 
 def enumdc_run(case):
     fn = case["fn"].split(".")[1]
+    if fn.startswith("df_"):
+        return enumdc_dfrun(case)
     if fn == "dm_make":
         return enumdc_dmrun(case)
     if fn.startswith("dz_"):

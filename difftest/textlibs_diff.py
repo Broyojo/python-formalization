@@ -4043,7 +4043,231 @@ def _sre_iarg(a):
     return I(a)
 
 
+class _SreAct:
+    """What a scripted object does to the subject or to groupindex before it answers (ReSreMatchDiff.lean, Act)."""
+    log, subj, gi = [], None, None
+
+    @classmethod
+    def act(cls, a):
+        if a is None:
+            return
+        s = cls.subj
+        if "cut" in a:
+            if isinstance(s, bytearray):
+                del s[a["cut"]:]
+            elif isinstance(s, _SreBF):
+                s.data = s.data[:a["cut"]]
+        elif "name" in a:
+            cls.gi.setdefault(a["name"], 0)
+        elif isinstance(s, memoryview):
+            s.release()
+
+
+class _SreBF:
+    """A subject with a Python-level buffer; `buf` scripts the requests that a method makes."""
+    def __init__(self, data):
+        self.data, self.buf = bytes(data), []
+
+    def __buffer__(self, flags):
+        _SreAct.log.append("buf")
+        a = self.buf.pop(0) if self.buf else None
+        if a == "raise":
+            raise KeyError("no buffer")
+        _SreAct.act(a)
+        return memoryview(self.data)
+
+    def __release_buffer__(self, view):
+        _SreAct.log.append("release")
+
+
+_SreBF.__name__ = _SreBF.__qualname__ = "BF"
+
+
+class _SreIdx(I):
+    def __index__(self):
+        _SreAct.log.append("index")
+        _SreAct.act(self.spec.get("act"))
+        return super().__index__()
+
+
+_SreIdx.__name__ = _SreIdx.__qualname__ = "I"
+
+
+class _SreLike:
+    def __init__(self, spec, k):
+        self.spec, self.k = spec, k
+
+    def __hash__(self):
+        _SreAct.log.append("hash")
+        _SreAct.act(self.spec.get("act"))
+        if "hraise" in self.spec:
+            raise ValueError(self.spec["hraise"])
+        return hash(self.k)
+
+    def __eq__(self, other):
+        return other == self.k
+
+
+_SRE_LOCS = {}
+
+
+def _sre_locale(name):
+    """Set LC_CTYPE to the C locale, C.UTF-8 or an ISO-8859-1 locale built with localedef; its ctype.h tables."""
+    import ctypes
+    import locale
+    if name not in _SRE_LOCS:
+        path = "C" if name == "C" else "C.UTF-8"
+        old = os.environ.pop("LOCPATH", None)
+        if name == "latin1":
+            import atexit
+            import shutil
+            import subprocess
+            import tempfile
+            d = tempfile.mkdtemp(prefix="sre_loc_")
+            atexit.register(shutil.rmtree, d, True)
+            subprocess.run(["localedef", "-c", "-i", "en_US", "-f", "ISO-8859-1", os.path.join(d, "lat")], capture_output=True)
+            os.environ["LOCPATH"], path = d, "lat"
+        locale.setlocale(locale.LC_CTYPE, path)
+        if old:
+            os.environ["LOCPATH"] = old
+        c = ctypes.CDLL(None)
+        _SRE_LOCS[name] = path, {"alnum": [c.isalnum(i) for i in range(256)], "lower": [c.tolower(i) for i in range(256)],
+                                 "upper": [c.toupper(i) for i in range(256)]}
+    elif name == "latin1" or "LOCPATH" not in os.environ:
+        locale.setlocale(locale.LC_CTYPE, _SRE_LOCS[name][0])
+    else:
+        d = os.environ.pop("LOCPATH")
+        locale.setlocale(locale.LC_CTYPE, _SRE_LOCS[name][0])
+        os.environ["LOCPATH"] = d
+    return _SRE_LOCS[name][1]
+
+
 class ReSre:
+    LIVE = ("start", "end", "span", "group", "group", "getitem", "groups", "groupdict", "groupdict")
+
+    @staticmethod
+    def gen_act(r):
+        return r.choice([None, None, {"cut": r.choice([0, 1, 2, 3])}, {"free": 1}, {"name": r.choice(["x", "zz", "q"])}])
+
+    @classmethod
+    def gen_live(cls, r, c):
+        """The match methods on scripted arguments, subjects and groupindex dicts."""
+        def key():
+            k = {"key": r.choice([{"s": [ord(x) for x in r.choice(["x", "y", "z", "n", "zz", "q", ""])]}, {"s": [120]}, {"f": 1}])}
+            roll = r.random()
+            if r.random() < 0.55:
+                return r.choice([{"i": 0}, {"i": 1}, {"i": 2}, {"idx": 1, "act": cls.gen_act(r)}, {"key": {"s": [120]}}, {"key": {"s": [121]}},
+                                 {"like": {"s": [120]}, "act": cls.gen_act(r)}])
+            if roll < 0.35:
+                return {"i": r.choice([0, 1, 1, 2, 2, 3, 4, -1, -2, 2**63 - 1, 2**63, -2**63 - 1, 10**30])}
+            if roll < 0.55:
+                return dict(r.choice([{"idx": r.choice([0, 1, 2, 3, -1, 2**63, 10**30])}, {"idx": 1}, {"raise": "k"},
+                                      {"badret": "float"}]), act=cls.gen_act(r))
+            if roll < 0.8:
+                return k
+            return r.choice([{"like": k["key"], "act": cls.gen_act(r)}, {"unh": 1}, {"hraise": "h", "act": cls.gen_act(r)}])
+
+        c["meth"] = m = r.choice(cls.LIVE)
+        n = r.choice([0, 1, 1, 2, 2, 3, 4]) if m == "group" else r.choice([0, 1, 1, 1, 1]) if m in ("start", "end", "span") else 1
+        c["args"] = [key() for _ in range(n)] if m not in ("groups", "groupdict") else []
+        gi = [[{"s": k}, v] for k, v in c["p"]["gi"]]
+        if r.random() < 0.35:
+            gi = []
+            for k in r.sample([{"s": [120]}, {"s": [121]}, {"s": [122, 122]}, {"i": 0}, {"i": 1}, {"i": 7}, {"f": 1}],
+                              r.choice([0, 1, 2, 3, 4])):
+                gi.append([k, r.choice([0, 0, 1, 1, 1, 2, 2, 3, -1, 2**63, -2**64, "x", None])])
+        c["lgi"] = gi
+        c["buf"] = [r.choice(["raise", None, None, None, {"cut": r.choice([0, 1, 2])}]) for _ in range(r.choice([0, 0, 1, 3, 6]))]
+        c["dnone"] = r.random() < 0.3
+        c["dkw"] = r.random() < 0.5
+        return c
+
+    @classmethod
+    def run_live(cls, c):
+        spec = c["pspec"]
+        src = spec["s"] if spec["text"] else spec["s"].encode("latin-1")
+        gi = {}
+        for k, v in c["lgi"]:
+            gi["".join(map(chr, k["s"])) if "s" in k else k.get("i", 1.5)] = v
+        pat = _sre.compile(src, c["p"]["flags"], c["p"]["code"], c["p"]["groups"], gi, ())
+        subj = cls.mk_obj(c["s"])
+        m = pat.search(subj)
+        if m is None:
+            return {"ok": "nomatch"}
+        _SreAct.log, _SreAct.subj, _SreAct.gi = [], subj, gi
+        if isinstance(subj, _SreBF):
+            subj.buf = list(c["buf"])
+
+        def dkey(k):
+            return "".join(map(chr, k["s"])) if "s" in k else 1.5
+
+        def mk(a):
+            if "key" in a:
+                return dkey(a["key"])
+            if "like" in a:
+                return _SreLike(a, dkey(a["like"]))
+            if "unh" in a:
+                return []
+            if "hraise" in a:
+                return _SreLike(a, None)
+            return a["i"] if "i" in a else _SreIdx(a)
+
+        dflt = object()
+        args = [mk(a) for a in c["args"]]
+        meth = c["meth"]
+        if meth in ("groups", "groupdict") and not c["dnone"]:
+            args, kw = ([], {"default": dflt}) if c["dkw"] else ([dflt], {})
+        else:
+            kw = {}
+
+        def enc(v):
+            return None if v is None else {"d": True} if v is dflt else cls.enc_val(v, subj)
+
+        def ekey(k):
+            return {"s": [ord(x) for x in k]} if isinstance(k, str) else {"i": k} if isinstance(k, int) else {"f": True}
+        try:
+            v = m[args[0]] if meth == "getitem" else getattr(m, meth)(*args, **kw)
+        except Exception as e:
+            return {"exc": "; ".join([type(e).__name__] + _SreAct.log), "msg": str(e)}
+        if meth in ("start", "end"):
+            v = v if type(v) is int else "bad"
+        elif meth == "span":
+            v = list(v) if type(v) is tuple else "bad"
+        elif meth == "groups":
+            v = [enc(x) for x in v] if type(v) is tuple else "bad"
+        elif meth == "groupdict":
+            v = [[ekey(k), enc(x)] for k, x in v.items()] if type(v) is dict else "bad"
+        else:
+            v = {"t": [enc(x) for x in v]} if isinstance(v, tuple) else enc(v)
+        return {"ok": [v, _SreAct.log]}
+
+    @classmethod
+    def gen_cat(cls, r):
+        """One character against CATEGORY or LITERAL_LOC_IGNORE, under three locales."""
+        c = {"mod": "textlibs", "fn": "re.sre", "op": r.choice(["cat", "loc"]), "lname": r.choice(["C", "utf8", "latin1", "latin1"])}
+        c["loc"] = _sre_locale(c["lname"])
+        _sre_locale("utf8")
+        pool = lambda: r.choice([r.randrange(128), r.randrange(256), r.randrange(256), r.randrange(0x3000), r.randrange(0x110000),
+                                 r.choice([9, 10, 13, 28, 31, 32, 48, 57, 58, 64, 65, 90, 95, 96, 97, 122, 123, 133, 160, 255, 256,
+                                           0x660, 0x1680, 0x2028, 0x2029, 0x3000, 0xb2, 0xbd, 0x4e00])])
+        c["code"] = r.randrange(18) if c["op"] == "cat" else pool()
+        chs = [pool() for _ in range(12)]
+        if c["op"] == "loc" and c["code"] < 256:
+            chs += [c["loc"]["lower"][c["code"]], c["loc"]["upper"][c["code"]], c["code"], c["code"] ^ 32]
+        c["chs"] = chs
+        return c
+
+    @classmethod
+    def run_cat(cls, c):
+        _sre_locale(c["lname"])
+        K = re._constants
+        code = [K.IN, 4, K.CATEGORY, c["code"], K.FAILURE] if c["op"] == "cat" else [K.LITERAL_LOC_IGNORE, c["code"]]
+        p = _sre.compile(None, 0, [int(x) for x in code + [K.SUCCESS]], 0, {}, ())
+        try:
+            return {"ok": [p.match(chr(x)) is not None for x in c["chs"]]}
+        finally:
+            _sre_locale("utf8")
+
     STR_PATS = ["a", "ab", "", "(a)", "(a)(b)?", "(a)|(b)", "(?P<x>a)(?P<y>b)?", "(?P<n>a*)", "a*", "x*", "b|",
                 "(a)?b", "\\w+", "(?P<w>\\w)+", ".", "(?i)é", "((a)|b)+", "(?:a|)+?", "^", "$", "\\b", "(a*)*",
                 "(?P<a1>a)|(?P<b1>b)", "(x)(y)(z)", "é+", "[^a]", "(?:)", "()", "a|b|c", "(?P<x>a)(?P<y>b)(?P<z>c)?"]
@@ -4128,10 +4352,16 @@ class ReSre:
         op = r.choice(["match", "prefixmatch", "fullmatch", "search", "search", "findall", "findall", "finditer",
                        "scanner", "split", "split", "sub", "sub", "subn", "subn", "expand", "expand", "tpl", "repr",
                        "hash", "eq", "groupindex", "compile", "mget", "mget", "uni", "getitem", "getitem", "getitem",
-                       "reprf", "reprf"])
+                       "reprf", "reprf"] + ["live"] * 12 + ["cat"] * 3)
         if os.environ.get("RE_SRE_OP"):
             op = r.choice(os.environ["RE_SRE_OP"].split(","))
+        if op == "cat":
+            return cls.gen_cat(r)
         c = {"mod": "textlibs", "fn": "re.sre", "op": op, "p": cls.gen_pat(r)}
+        if op == "live":
+            c["p"]["src"] = "x"
+            if r.random() < 0.7:
+                c["p"]["s"] = r.choice(["(?P<x>a)(?P<y>b)?", "(?P<x>a)(?P<y>b)?", "(?P<y>a)|(?P<x>b)", "(?P<x>a)(?P<n>b*)(?P<zz>c)?", "(a)(b)?"])
         text = c["p"]["text"] if c["p"]["src"] is not None else r.random() < 0.6
         s = cls.subj_text(r, cls.CH if text else ["a", "b", "x", "\xe9", "c"])
         c["s"] = cls.gen_obj(r, text, s)
@@ -4190,6 +4420,13 @@ class ReSre:
             c["c"] = cls.gen_compile(r)
         if op == "getitem":
             c["key"] = cls.gen_key(r)
+        if op == "live":
+            for _ in range(20):
+                s = cls.subj_text(r, "aabbxyzc")
+                if re.search(c["p"]["s"], s, c["p"]["flags"]) is not None if text else True:
+                    break
+            c["s"] = {"t": r.choice(["str", "str", "strsub"] if text else ["bytes", "bytessub", "bytearray", "bytearray", "bf", "bf", "bf", "mvw", "mvw"]),
+                      "d": [ord(x) for x in s]}
         if op == "reprf":
             c["obj"] = r.choice([None, {"t": "str", "d": [97]}, {"t": "bytes", "d": [97]},
                                  {"t": "str", "d": [r.choice([97, 39, 10, 233, 0x20ac]) for _ in range(r.choice([0, 1, 5, 199, 200, 201, 260]))]},
@@ -4206,6 +4443,8 @@ class ReSre:
         pspec = c["p"]
         c["pspec"] = pspec
         pat, c["p"], _ = cls.mk_pat(pspec)
+        if op == "live":
+            return cls.gen_live(r, c)
         if op == "hash":
             try:
                 c["hp"] = hash(pat.pattern)
@@ -4277,6 +4516,8 @@ class ReSre:
             return memoryview(bytearray(d))
         if t == "array":
             return array.array("B", d)
+        if t == "bf":
+            return _SreBF(bytes(d))
         if t == "mvnc":
             return memoryview(b"abcd")[::2]
         if t == "mvrel":
@@ -4351,6 +4592,10 @@ class ReSre:
             return common.py_result(lambda: f(_sre_iarg(c["a"])))
         if op == "compile":
             return cls.run_compile(c)
+        if op in ("cat", "loc"):
+            return cls.run_cat(c)
+        if op == "live":
+            return cls.run_live(c)
         pat, enc, gi = cls.mk_pat(c["pspec"])
         subj = cls.mk_obj(c["s"])
 
