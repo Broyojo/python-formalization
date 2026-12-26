@@ -52,6 +52,8 @@ import PyLean.Decimal.PowerExactBody
 import PyLean.Decimal.PowExact
 import PyLean.Decimal.CRichProps
 import PyLean.Decimal.CFmtHelpers
+import PyLean.Decimal.CFmtText
+import PyLean.Decimal.CFmtSpec
 import PyLean.Decimal.CLongConv
 import PyLean.Decimal.CCtxSet
 import PyLean.Decimal.CSdHeap
@@ -1703,7 +1705,31 @@ def entries : List Entry := [
     statement := "Decimal.as_integer_ratio() in C returns for every finite value, of any length, the pair (n, d) in lowest terms with d > 0 and n/d the exact value, (0, 1) for a zero of any sign and exponent; ValueError('cannot convert NaN to integer ratio') and OverflowError('cannot convert Infinity to integer ratio') otherwise; the context is untouched. _pydecimal agrees up to 4300 digits and raises the int/str-limit ValueError past them."
     source := "Modules/_decimal/_decimal.c:3991-4090; decimal docs"
     status := .proven, prop := ``CRatioExact, thm := some ``cRatioExact_proven
-    notes := "The numerator goes through dec_as_long (decimal-c-dec-as-long-exact), whose libmpdec calls are a specification. Memory exhaustion (MPD_Malloc_error, PyErr_NoMemory) is outside the model. 10**abs(exp) for an exponent near 10**18 is such a case. Difftest lconv." }
+    notes := "The numerator goes through dec_as_long (decimal-c-dec-as-long-exact), whose libmpdec calls are a specification. Memory exhaustion (MPD_Malloc_error, PyErr_NoMemory) is outside the model. 10**abs(exp) for an exponent near 10**18 is such a case. Difftest lconv." },
+  { id := "decimal-c-format-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal___format___impl"]
+    statement := "Decimal.__format__(spec[, override]) in C, in order: a lone surrogate is UnicodeEncodeError; a spec ending in N warns before it is parsed, and a warning turned into an error is raised; the spec up to an embedded NUL, a leading NUL read as a fill character, goes to mpd_parse_fmt_str, and when that refuses it the result is pydec_format's for the original spec; an override that is not a dict is TypeError; the separators come from the override or the locale (decimal-c-format-separators-exact); mpd_qformat_spec failing is ValueError('format specification exceeds internal limits of _decimal'); its text is the result, with NUL in exactly the fill positions for a NUL fill."
+    source := "Modules/_decimal/_decimal.c:3761-3889"
+    status := .proven, prop := ``CFormatExact, thm := some ``cFormatExact_proven
+    notes := "libmpdec's formatter mpd_qformat_spec is a parameter: the theorem holds for every one, so the padding, rounding and grouping it does are not part of this statement. CFmtText.lean also mirrors it (io.c:1002-1405) and the difftest fmtc runs that mirror, text compared, C locale, over fills of 1 to 4 bytes, NUL fill, all types, override dicts with wrong, raising and surrogate values, and the N warning as an error; decimal-c-format-text-exact proves its text for specs without separators, and the grouping with separators is only difftested. dotsep_as_utf8 (its own row) and localeconv() are parameters. Bundled libmpdec 2.5.1. Memory exhaustion is outside the model. An interpreter built with assertions aborts for an infinity or NaN with a non-ASCII fill (assert(strlen(spec->fill) == 1), io.c:1292); a release build is not affected." },
+  { id := "decimal-c-format-separators-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal___format___impl"]
+    statement := "The separators of the C __format__: an override that is not a dict is TypeError('optional argument must be a dict'); from a dict decimal_point, thousands_sep and grouping are read in that order and the first error is raised, an absent key keeps the spec's own value, and the three are used exactly when the point has 1 to 4 bytes, the separator at most 4 and no group length is negative, else ValueError('invalid override dict'); without an override, separators of at most one ASCII byte are used as they are and others go through dotsep_as_utf8, the point first."
+    source := "Modules/_decimal/_decimal.c:3818-3860; libmpdec/io.c:772-794"
+    status := .proven, prop := ``FormatSeparatorsExact, thm := some ``formatSeparatorsExact_proven
+    notes := "PyDict_Check: a frozendict is refused. Each lookup is decimal-c-dict-get-item-string-exact. Difftest fmtc." },
+  { id := "decimal-c-parse-fmt-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal___format___impl"]
+    statement := "The specs the C __format__ handles itself are exactly [[fill]align][sign][0][width][,][.prec][type] with type one of eEfFgG%nN, a fill only with an alignment, 0 without one, no width starting with 0, width and precision within ssize_t, and no comma with n or N; the fields handed to the formatter are those of the spec, with the documented defaults, type G or g by the context's capitals. Every other spec goes to _pydecimal."
+    source := "Modules/_decimal/libmpdec/io.c:696-915, called at _decimal.c:3803"
+    status := .proven, prop := ``ParseFmtExact, thm := some ``parseFmtExact_proven
+    notes := "mpd_parse_fmt_str of the bundled libmpdec 2.5.1, mirrored; an equivalence, for every byte string and localeconv(). _, z, # and a fraction separator are the specs that reach pydec_format." },
+  { id := "decimal-c-format-text-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal___format___impl"]
+    statement := "The text of format(d, spec) in C for specs without separators, for every fill character, alignment, sign option and width: a NaN or infinity is its sign, name, payload and % sign laid out, 0 padding becoming spaces; without a precision the general type is str(d) laid out; f with p digits is d rounded by the context's mode to a multiple of 10**-p, in full; and format(d, '') is str(d)."
+    source := "Modules/_decimal/libmpdec/io.c:468-653, :1157-1405, called at _decimal.c:3863; string docs, Format Specification Mini-Language"
+    status := .proven, prop := ``FormatTextExact, thm := some ``formatTextExact_proven
+    notes := "About the mirror of mpd_qformat_spec. Its roundings are taken from the specification roundSpec, not from the word loops. Not proven, only difftested (fmtc): the types e, %, g with a precision, and the text with separators." }
 ]
 
 end PyLean.Decimal

@@ -1455,6 +1455,101 @@ def run_lconv(case):
         return [r, sorted(s.__name__ for s in ALL_SIG_OBJ[C] if c.flags[s])]
 
 
+# ---------------------------------------------------------------- the text of the C Decimal.__format__ (CFmtText.lean)
+
+OV_KEYS = ["decimal_point", "thousands_sep", "grouping"]
+
+
+class Clash:
+    """A dict key with the hash of `k` whose __eq__ raises."""
+    def __init__(self, k):
+        self.h = hash(k)
+
+    def __hash__(self):
+        return self.h
+
+    def __eq__(self, other):
+        raise RuntimeError("boom")
+
+
+def gen_fmtc(rng):
+    r = rng.random()
+    if r < 0.5:       # specs libmpdec takes
+        s = ""
+        if rng.random() < 0.5:
+            if rng.random() < 0.75:
+                s += rng.choice(["*", " ", "0", "_", ",", "\x00", "\x00", "\u00e9", "\u20ac", "\U0001F600", "<", "\x7f", "\ud7ff", "\ue000"])
+            s += rng.choice("<>=^")
+        elif rng.random() < 0.3:
+            s = "0"
+        if s != "0" or rng.random() < 0.5:
+            s = s if s != "0" else ""
+            s += rng.choice(["", "+", "-", " "])
+            if s.strip("+- ") == "" and rng.random() < 0.3:
+                s += "0"
+        if rng.random() < 0.7:
+            s += str(rng.choice([1, 3, 5, 8, 10, 13, 20, 21, 22, 23, 24, 40, rng.randint(1, 60)]))
+        loc = rng.random() < 0.35
+        if not loc and rng.random() < 0.4:
+            s += ","
+        if rng.random() < 0.6:
+            s += "." + str(rng.choice([0, 0, 1, 2, 3, 5, 6, 10, 28, rng.randint(0, 40)]))
+        s += rng.choice("nnnN") if loc else rng.choice(["e", "E", "f", "F", "g", "G", "%", "", "f"])
+        if rng.random() < 0.03:
+            s += rng.choice(["\x00junk", "x", "\ud800", "N"])
+    elif r < 0.95:
+        s = gen_fmt_spec(rng)
+    else:
+        s = rng.choice(["1000000000000000000", "1000000000000000000f", ".1000000000000000000f", ".1000000000000000000%",
+                        ".999999999999999999g", "007", "\x00N", "N", "xN", "\x00<9N", "<05", "\x005", "\x00\x005"])
+    if rng.random() < 0.15:
+        a = gen_dec(rng, special=1.0)
+    else:
+        co = gen_coeff(rng) + ("0" * rng.randint(0, 8) if rng.random() < 0.3 else "")
+        if rng.random() < 0.15:
+            co = "9" * rng.randint(1, 12)
+        a = ["F", rng.random() < 0.5, str(int(co)), rng.choice([0, 0, -1, -2, 1, 2, -3, 3, -5, -6, -7, -8, 5, 6, -10, 10, -20, 20,
+                                                               rng.randint(-60, 60), rng.randint(-400, 400)])]
+    if a[0] != "F" and s and ord(s[0]) > 0x7f:
+        # An interpreter built with assertions aborts here: mpd_qformat_spec asserts, falsely, that the
+        # fill of an infinity or NaN is one byte (io.c:1292).
+        s = "*" + s[1:]
+    ov = None
+    r = rng.random()
+    if r < 0.04:
+        ov = "other"
+    elif r < 0.5:
+        ov = {}
+        for k in OV_KEYS:
+            t = rng.random()
+            if t < 0.03:
+                ov[k] = ["o"]
+            elif t < 0.06:
+                ov[k] = ["raise"]
+            elif t < 0.9:
+                if k == "decimal_point":
+                    v = rng.choice([".", ",", "\u066b", "::", "\U0001F600", ".", ".", "", "abcde", "\ud800", "\u066b\u066b", "\x00", ".\x00z"])
+                elif k == "thousands_sep":
+                    v = rng.choice([",", ".", "\u202f", "\u00a0", "\U0001F600", ",", "'", "", "abcde", "ab", "\udfff"])
+                else:
+                    v = rng.choice(["\x03", "\x03\x03", "\x01", "\x02\x01", "\x03\x7f", "\x7f", "", "\x02\x03\x04", "\x05",
+                                    "\x03\x03", "\x80", "\x01\x02\x7f"])
+                ov[k] = ["s", cps(v)]
+    return {"mod": "decimal", "fn": "fmtc", "impl": "c", "a": a, "spec": cps(s), "ov": ov, "cur": gen_tmpl(rng),
+            "werr": rng.random() < 0.2}
+
+
+def run_fmtc(case):
+    a, ov, args = build(C, case["a"]), case["ov"], ()
+    if ov == "other":
+        args = (random.Random(str(case["spec"])).choice([None, 5, frozendict(decimal_point=","), [("decimal_point", ",")]]),)
+    elif ov is not None:
+        args = ({(Clash(k) if v[0] == "raise" else k): 5 if len(v) < 2 else "".join(map(chr, v[1])) for k, v in ov.items()},)
+    with C.localcontext(tmpl_ctx(C, case["cur"])), warnings.catch_warnings():
+        warnings.simplefilter("error" if case["werr"] else "ignore")
+        return cps(a.__format__("".join(map(chr, case["spec"])), *args))
+
+
 def gen_case(rng):
     while True:
         c = gen_case1(rng)
@@ -2240,11 +2335,13 @@ def gen_case1(rng):
         return gen_sdh(rng)
     if ONLY == "lconv":
         return gen_lconv(rng)
+    if ONLY == "fmtc":
+        return gen_fmtc(rng)
     r1 = rng.random()
     if C is not None and r1 > 0.93:
         r2 = rng.random()
-        return (gen_c315(rng) if r2 < 0.25 else gen_cnew(rng) if r2 < 0.45 else gen_cr(rng) if r2 < 0.65 else
-                gen_sdh(rng) if r2 < 0.82 else gen_lconv(rng))
+        return (gen_c315(rng) if r2 < 0.2 else gen_cnew(rng) if r2 < 0.35 else gen_cr(rng) if r2 < 0.5 else
+                gen_sdh(rng) if r2 < 0.65 else gen_lconv(rng) if r2 < 0.8 else gen_fmtc(rng))
     if r1 < 0.01:
         return gen_ih(rng) if rng.random() < 0.5 else gen_el(rng)
     if r1 < 0.03:
@@ -2846,6 +2943,8 @@ def run_python(case):
             return run_sdh(case)
         if fn == "lconv":
             return run_lconv(case)
+        if fn == "fmtc":
+            return run_fmtc(case)
         if fn == "misc":
             return run_misc(case)
         if fn == "fmtout":

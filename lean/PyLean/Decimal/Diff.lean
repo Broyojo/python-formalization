@@ -22,6 +22,7 @@ import PyLean.Decimal.CRich
 import PyLean.Decimal.CFmtHelpers
 import PyLean.Decimal.CHeapDiff
 import PyLean.Decimal.CLongConv
+import PyLean.Decimal.CFmtText
 
 /-! Differential-testing handler for `decimal` cases (`"mod": "decimal"`).
 
@@ -411,6 +412,30 @@ def encNewDec : NewDec → Json
 def encClsOut : ClsOut NewDec → Json
   | .dec r => encNewDec r
   | .sub r => encNewDec r
+
+def fmtWorldC (warnErr : Bool) : FmtWorld :=
+  { warn := fun cat msg => if warnErr then .error (.named cat msg) else .ok ()
+    locale := ⟨[46], [], []⟩
+    dotsep := fun s => .ok s
+    cached := true, imp := .ok (), charMax := 127, pyLocale := ⟨[], [], [46]⟩ }
+
+/-- `"fmtc"` cases: `Decimal.__format__(spec[, override])` of CFmtText.lean with libmpdec's formatter, in the
+C locale. An override is `null` (absent), `"other"`, or `{key: ["s", cps] | ["o"] | ["raise"]}`. -/
+def runFmtC (j : Json) : Except String Json := do
+  let (_, cur) ← templateOf (← field j "cur")
+  let ov : FmtOverride ← match ← field j "ov" with
+    | .null => pure .absent
+    | .str _ => pure .notDict
+    | o => do
+      let kvs ← o.getObj?
+      pure (.dict (fun k => match kvs.get? k with
+        | some (.arr #[_, v]) => match (do (← v.getArr?).toList.mapM (·.getNat?) : Except String (List Nat)) with
+          | .ok s => .ok (some (.str s))
+          | .error _ => .ok none
+        | some (.arr #[.str "o"]) => .ok (some .other)
+        | some _ => .error (.named "RuntimeError" "boom")
+        | none => .ok none))
+  return encPy toJson (cDecFormat (fmtWorldC (← getBool j "werr")) mpdQformatSpec cur (← getDec j "a") (← getCps j "spec") ov)
 
 /-- `"cnew"` cases: the constructors of CNew.lean over `CContext`s, `mpd_qfinalize` as `finFix`;
 the result, then the flags of the context written. -/
@@ -991,6 +1016,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "cr" => runCR j
   | "sdh" => runSdh j
   | "lconv" => runLconvC j
+  | "fmtc" => runFmtC j
   | "misc" => runMisc (← getStr j "m") j ((getDec j "a").toOption.getD (.inf false))
   | "compare_total" => return Json.mkObj [("ok", toJson (compareTotal (← getDec j "a") (← getDec j "b")))]
   | "copy_sign" => return Json.mkObj [("ok", encDec (copySign (← getDec j "a") (← getDec j "b")))]
