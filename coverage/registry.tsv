@@ -1701,6 +1701,14 @@ json-decoder-decode-any	proven	Lib/json/decoder.py	JSONDecoder.decode
 json-decoder-init-any	proven	Lib/json/decoder.py	JSONDecoder.__init__
 json-decoder-init-attributes	proven	Lib/json/decoder.py	JSONDecoder.__init__
 json-decoder-init-call	proven	Lib/json/decoder.py	JSONDecoder.__init__
+json-dumps-any	proven	Lib/json/__init__.py	dumps
+json-dump-any	proven	Lib/json/__init__.py	dump
+json-detect-encoding-any	proven	Lib/json/__init__.py	detect_encoding
+json-load-any	proven	Lib/json/__init__.py	load
+json-loads-any	proven	Lib/json/__init__.py	loads
+json-detect-encoding-bytes	proven	Lib/json/__init__.py	detect_encoding
+json-api-defaults	proven	Lib/json/__init__.py	dumps,dump,loads
+json-api-unknown-keyword	proven	Lib/json/__init__.py	dumps,dump,loads
 pickle-decode-encode-long	proven	Lib/pickle.py	encode_long,decode_long
 pickle-encode-long-shortest	proven	Lib/pickle.py	encode_long,decode_long
 pickle-load-counted-long	proven	Modules/_pickle.c	load_counted_long
@@ -2500,6 +2508,10 @@ bool-repr-invert	proven	Objects/boolobject.c	bool_invert
 bool-repr	proven	Objects/boolobject.c	bool_repr
 bool-from-long	proven	Objects/boolobject.c	PyBool_FromLong
 bool-ops	proven	Objects/boolobject.c	bool_and,bool_or,bool_xor
+bool-new-any	proven	Objects/boolobject.c	bool_new
+bool-vectorcall-any	proven	Objects/boolobject.c	bool_vectorcall
+bool-call-user	proven	Objects/boolobject.c	bool_new,bool_vectorcall
+bool-invert-any	proven	Objects/boolobject.c	bool_invert
 longobj-export-writer	proven	Objects/longobject.c	PyLongWriter_Create,PyLongWriter_Finish
 longobj-writer	proven	Objects/longobject.c	PyLongWriter_Create,PyLongWriter_Finish
 longobj-from-digits	proven	Objects/longobject.c	_PyLong_FromDigits
@@ -4273,7 +4285,7 @@ bytecode-anext-default-restarts-await	refuted	Objects/iterobject.c	anextawaitabl
 bytecode-iter-exhausted-sticky	proven	Objects/iterobject.c	iter_iternext
 bytecode-iter-step	proven	Objects/iterobject.c	iter_iternext
 bytecode-calliter-ends	proven	Objects/iterobject.c	calliter_iternext
-bytecode-enum-counts	proven	Objects/enumobject.c	enum_new_impl,enumerate_vectorcall,enum_next,enum_next_long,increment_longindex_lock_held
+bytecode-enum-counts	proven	Objects/enumobject.c	enum_next,enum_next_long,increment_longindex_lock_held
 bytecode-cell-new	proven	Objects/cellobject.c	cell_new,PyCell_New
 bytecode-return-value	proven	Python/bytecodes.c	opcode:RETURN_VALUE,opcode:_RETURN_VALUE,_PyEval_FrameClearAndPop,clear_thread_frame,clear_gen_frame
 bytecode-unwind-to-handler	proven	Python/bytecodes.c	get_exception_handler,scan_back_to_entry_start,skip_to_next_entry
@@ -4309,7 +4321,7 @@ bytecode-anext-send	proven	Objects/iterobject.c	anextawaitable_send,anextawaitab
 bytecode-anext-throw	proven	Objects/iterobject.c	anextawaitable_throw,anextawaitable_proxy,anextawaitable_getiter
 bytecode-anext-close	proven	Objects/iterobject.c	anextawaitable_close,anextawaitable_proxy,anextawaitable_getiter
 bytecode-anext-coroutine	open	Objects/iterobject.c	anextawaitable_iternext,anextawaitable_getiter
-bytecode-enum-reduce	open	Objects/enumobject.c	enum_reduce
+bytecode-enum-reduce	proven	Objects/enumobject.c	enum_reduce
 bytecode-reversed-setstate	open	Objects/enumobject.c	reversed_setstate,reversed_len
 bytecode-yield-suspends	proven	Python/bytecodes.c	opcode:YIELD_VALUE,opcode:_YIELD_VALUE
 bytecode-frame-push-pop	proven	Objects/frameobject.c	pop_value,top_of_stack
@@ -4441,6 +4453,15 @@ bytecode-anext-new-any	proven	Objects/iterobject.c	PyAnextAwaitable_New
 bytecode-anext-getiter-any	proven	Objects/iterobject.c	anextawaitable_getiter
 bytecode-anext-next-any	proven	Objects/iterobject.c	anextawaitable_iternext
 bytecode-seqiter-index-in-range	refuted	Objects/iterobject.c	iter_iternext
+bytecode-enum-new-any	proven	Objects/enumobject.c	enum_new_impl
+bytecode-enum-check-keyword-any	proven	Objects/enumobject.c	check_keyword
+bytecode-enum-vectorcall-any	proven	Objects/enumobject.c	enumerate_vectorcall,check_keyword
+bytecode-enum-incr-any	proven	Objects/enumobject.c	increment_longindex_lock_held
+bytecode-enum-next-long-any	proven	Objects/enumobject.c	enum_next_long
+bytecode-enum-next-any	proven	Objects/enumobject.c	enum_next
+bytecode-enum-kept-pairs	proven	Objects/enumobject.c	enum_next,enum_next_long
+bytecode-enum-numbers	proven	Objects/enumobject.c	enum_new_impl,enum_next,enum_next_long,increment_longindex_lock_held,enum_reduce
+bytecode-enum-reduce-any	proven	Objects/enumobject.c	enum_reduce
 pygrammar-lex-stacks	proven	Parser/lexer/lexer.c	
 pygrammar-lex-accepts-valid	open	Parser/lexer/lexer.c	
 pygrammar-lex-debug-text	open	Parser/lexer/lexer.c	
