@@ -45,7 +45,7 @@ def beforeEq : PStr → PStr
   | [] => []
   | c :: l => if c = 61 then [] else c :: beforeEq l
 
-/-- `getopt`, Lib/getopt.py:75-92, with `longopts = []`: `do_longs` (:155-171) then always ends in `long_has_args`'s error,
+/-- `getopt`, Lib/getopt.py:78-92, with `longopts = []`: `do_longs` (:155-172) then always ends in `long_has_args`'s error,
 :178-180. `fuel` bounds the arguments; each pass takes one. -/
 def loop (shortopts : PStr) : Nat → Opts → List PStr → Except PStr (Opts × List PStr)
   | 0, opts, args => .ok (opts, args)

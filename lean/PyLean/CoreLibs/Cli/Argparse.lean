@@ -5,7 +5,7 @@ import PyLean.CoreLibs.Cli.Steps
 `python -m ast`.
 
 A `Parser` is what the calls of `ArgumentParser(...)` and `add_argument(...)` say, in their order, with `-h` first, which the
-constructor adds (:2057-2062). The class of parsers is: prefix `-`, `allow_abbrev`, no `@file` arguments, no subparsers, options
+constructor adds (:2057-2061). The class of parsers is: prefix `-`, `allow_abbrev`, no `@file` arguments, no subparsers, options
 with `nargs` `None`, `'?'`, `'+'` or 0, one positional with `nargs` `'?'` or `'*'`, at most one group of mutually exclusive
 options, nothing required or deprecated. Then `parse_args` depends on the arguments alone, up to the text of the usage and the
 help, which `HelpFormatter` makes and which stay operations of the world (`CliSys`).
@@ -86,7 +86,7 @@ abbrev NS (F : Type) := List (String × AVal F)
 section
 variable {F : Type}
 
-/-- `setattr(namespace, dest, v)`; every `dest` is there from the start (:2172-2176). -/
+/-- `setattr(namespace, dest, v)`; every `dest` is there from the start (:2174-2178). -/
 def NS.set (ns : NS F) (d : String) (v : AVal F) : NS F := ns.map fun p => if p.1 = d then (d, v) else p
 
 def NS.get (ns : NS F) (d : String) : Option (AVal F) := ns.lookup d
@@ -107,7 +107,7 @@ def join (sep : PStr) : List PStr → PStr
   | [a] => a
   | a :: l => a ++ sep ++ join sep l
 
-/-- `_get_action_name`, :898-915. -/
+/-- `_get_action_name`, :898-918. -/
 def Act.name (a : Act F) : PStr :=
   if a.opts ≠ [] then join [47] a.opts else match a.metavar with
     | some m => m
@@ -132,7 +132,7 @@ def getValue (V : Env F) (a : Act F) (s : PStr) : Except Stop (AVal F) :=
     | some x => .ok (.flt x)
     | none => argErr a (cs "invalid float value: " ++ repr s)
 
-/-- `_check_value`, :2814-2838, for choices that are strings. -/
+/-- `_check_value`, :2814-2837, for choices that are strings. -/
 def checkValue (V : Env F) (a : Act F) (v : PStr) : Except Stop Unit :=
   match a.choices with
   | none => .ok ()
@@ -164,7 +164,7 @@ structure St (F : Type) where
   extras : List PStr := []
   pos : Bool := true
 
-/-- `take_action`, :2246-2264: the values are made first, then the conflicts looked for, then the action called. -/
+/-- `take_action`, :2247-2264: the values are made first, then the conflicts looked for, then the action called. -/
 def takeAction (V : Env F) (P : Parser F) (a : Act F) (args : List PStr) (st : St F) : Except Stop (St F) := do
   let v ← getValues V a args
   let st ← (if a.opts ≠ [] ∨ args ≠ [] then
@@ -205,7 +205,7 @@ def optionTuples (P : Parser F) (s : PStr) : List (Tup F) :=
       if o = s.take 2 then some ⟨some a, o, false, some (s.drop 2)⟩
       else if pre.isPrefixOf o then some ⟨some a, o, ex.isSome, ex⟩ else none
 
-/-- `_negative_number_matcher.match(s)`, `-\.?\d`, :1600. -/
+/-- `_negative_number_matcher.match(s)`, `-\.?\d`, :1598. -/
 def negNumber (V : Env F) : PStr → Bool
   | 45 :: 46 :: d :: _ => V.digit d
   | 45 :: d :: _ => V.digit d
@@ -265,7 +265,7 @@ def clsOf : Option (List (Tup F)) → Cls F
   | none => .A
   | some ts => .O ts
 
-/-- :2216-2238: after `--` every argument is an `A`. -/
+/-- :2217-2237: after `--` every argument is an `A`. -/
 def classify (V : Env F) (P : Parser F) : List PStr → List (Tok F)
   | [] => []
   | s :: l =>
@@ -294,12 +294,12 @@ structure Chain (F : Type) where
 
 def ignored {α : Type} (a : Act F) (e : PStr) : Except Stop α := argErr a (cs "ignored explicit argument " ++ repr e)
 
-/-- No explicit argument, :2347-2355. -/
+/-- No explicit argument, :2346-2353. -/
 def chainEnd (todo : List (Act F × List PStr)) (a : Act F) (l : List (Tok F)) : Except Stop (Chain F) := do
   let n ← matchArgument a l
   return ⟨todo ++ [(a, (l.take n).map (·.1))], none, n⟩
 
-/-- The `while True` of `consume_optional`, :2283-2355, with an explicit argument: it matches the pattern `A`, so an option takes
+/-- The `while True` of `consume_optional`, :2284-2353, with an explicit argument: it matches the pattern `A`, so an option takes
 0 arguments when its `nargs` is 0, and 1 otherwise. `-xyz` is `-x -y -z` as long as the options take none. -/
 def chain (P : Parser F) (l : List (Tok F)) (todo : List (Act F × List PStr)) (a : Act F) (os : PStr) (sep : Bool) :
     PStr → Except Stop (Chain F)
@@ -321,7 +321,7 @@ def chainOf (P : Parser F) (l : List (Tok F)) (a : Act F) (os : PStr) (sep : Boo
   | none => chainEnd [] a l
   | some e => chain P l [] a os sep e
 
-/-- `consume_optional`, :2267-2368, for the option `s` with the interpretations `ts` before the arguments `l`. -/
+/-- `consume_optional`, :2267-2364, for the option `s` with the interpretations `ts` before the arguments `l`. -/
 def consumeOptional (V : Env F) (P : Parser F) (s : PStr) (ts : List (Tup F)) (l : List (Tok F)) (st : St F) :
     Except Stop (Nat × St F) :=
   match ts with
@@ -347,7 +347,7 @@ def matchPositional (a : Act F) (l : List (Tok F)) : Nat :=
 
 def Parser.positional (P : Parser F) : Option (Act F) := P.acts.find? (·.opts = [])
 
-/-- `consume_positionals`, :2376-2412: how many arguments it takes. A positional that takes none before an option stays for
+/-- `consume_positionals`, :2371-2400: how many arguments it takes. A positional that takes none before an option stays for
 later, :2567-2571; the first `--` is dropped. -/
 def consumePositionals (V : Env F) (P : Parser F) (l : List (Tok F)) (st : St F) : Except Stop (Nat × St F) :=
   match P.positional with
@@ -364,7 +364,7 @@ def consumePositionals (V : Env F) (P : Parser F) (l : List (Tok F)) (st : St F)
 
 /-! ### The loop -/
 
-/-- :2414-2461, on the arguments from `start_index` on. `fuel` bounds the passes: each takes an argument (`parse_total`). -/
+/-- :2404-2446, on the arguments from `start_index` on. `fuel` bounds the passes: each takes an argument (`parse_total`). -/
 def loop (V : Env F) (P : Parser F) : Nat → List (Tok F) → St F → Option (Except Stop (St F))
   | 0, _, _ => none
   | fuel + 1, l, st =>
@@ -385,11 +385,11 @@ def loop (V : Env F) (P : Parser F) : Nat → List (Tok F) → St F → Option (
       let (n, st) ← consumePositionals V P l st
       return { st with extras := st.extras ++ (l.drop n).map (·.1) })
 
-/-- The namespace before parsing, :2171-2176. -/
+/-- The namespace before parsing, :2170-2178. -/
 def Parser.start (P : Parser F) : St F :=
   { ns := P.acts.filterMap fun a => if a.kind = .help then none else some (a.dest, a.dflt) }
 
-/-- `parse_args(args)`, :2148-2156 and :2161-2503: `none` stands for a loop that does not end, which never happens. -/
+/-- `parse_args(args)`, :2148-2156 and :2161-2504: `none` stands for a loop that does not end, which never happens. -/
 def parse? (V : Env F) (P : Parser F) (args : List PStr) : Option (Except Stop (NS F)) :=
   (loop V P (args.length + 1) (classify V P args) P.start).map fun r => do
     let st ← r

@@ -19,7 +19,7 @@ structure Attrs (E σ O : Type) where
 
 variable {E σ O : Type}
 
-/-- `math_integer_methods`, `Modules/mathintegermodule.c:1231-1239`, in the order of the table. -/
+/-- `math_integer_methods`, `Modules/mathintegermodule.c:1232-1240`, in the order of the table. -/
 def methods : List String := ["comb", "factorial", "gcd", "isqrt", "lcm", "perm"]
 
 /-- `math_integer_exec`: `-1` with an exception set is the exception. -/

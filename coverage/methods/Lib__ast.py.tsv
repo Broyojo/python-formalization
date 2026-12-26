@@ -22,4 +22,4 @@ Lib/ast.py	623	624	ExtSlice.__new__	__new__(cls, dims=(), **kwargs)	modelled	pyg
 Lib/ast.py	631	633	_dims_getter	_dims_getter(self)	excluded		deprecated: backward-compatibility Tuple.dims property, docstring says Deprecated, use elts instead; returns self.elts
 Lib/ast.py	635	636	_dims_setter	_dims_setter(self, value)	excluded		deprecated: backward-compatibility Tuple.dims property setter; sets self.elts
 Lib/ast.py	653	660	unparse	unparse(ast_obj)	modelled	pygrammar-unparse-any	
-Lib/ast.py	663	715	main	main(args=None)	todo		awaiting re-review: pygrammar-ast-main,pygrammar-ast-main-wrong
+Lib/ast.py	663	715	main	main(args=None)	modelled	pygrammar-ast-main,pygrammar-ast-main-wrong	
