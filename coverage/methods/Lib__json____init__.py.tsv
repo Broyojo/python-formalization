@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
-Lib/json/__init__.py	119	181	dump	dump(obj, fp, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_nan=True, cls=None, indent=None, separators=None, default=None, sort_keys=False, **kw)	todo		awaiting re-review: json-dump-any,json-api-defaults,json-api-unknown-keyword
-Lib/json/__init__.py	184	241	dumps	dumps(obj, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_nan=True, cls=None, indent=None, separators=None, default=None, sort_keys=False, **kw)	todo		awaiting re-review: json-dumps-any,json-api-defaults,json-api-unknown-keyword
-Lib/json/__init__.py	247	274	detect_encoding	detect_encoding(b)	todo		awaiting re-review: json-detect-encoding-any,json-detect-encoding-bytes
-Lib/json/__init__.py	277	310	load	load(fp, *, cls=None, object_hook=None, parse_float=None, parse_int=None, parse_constant=None, object_pairs_hook=None, array_hook=None, **kw)	todo		awaiting re-review: json-load-any
-Lib/json/__init__.py	313	386	loads	loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, parse_constant=None, object_pairs_hook=None, array_hook=None, **kw)	todo		awaiting re-review: json-loads-any,json-api-defaults,json-api-unknown-keyword
+Lib/json/__init__.py	119	181	dump	dump(obj, fp, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_nan=True, cls=None, indent=None, separators=None, default=None, sort_keys=False, **kw)	modelled	json-dump-any,json-api-defaults,json-api-unknown-keyword	
+Lib/json/__init__.py	184	241	dumps	dumps(obj, *, skipkeys=False, ensure_ascii=True, check_circular=True, allow_nan=True, cls=None, indent=None, separators=None, default=None, sort_keys=False, **kw)	modelled	json-dumps-any,json-api-defaults,json-api-unknown-keyword	
+Lib/json/__init__.py	247	274	detect_encoding	detect_encoding(b)	modelled	json-detect-encoding-any,json-detect-encoding-bytes	
+Lib/json/__init__.py	277	310	load	load(fp, *, cls=None, object_hook=None, parse_float=None, parse_int=None, parse_constant=None, object_pairs_hook=None, array_hook=None, **kw)	modelled	json-load-any	
+Lib/json/__init__.py	313	386	loads	loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, parse_constant=None, object_pairs_hook=None, array_hook=None, **kw)	modelled	json-loads-any,json-api-defaults,json-api-unknown-keyword	
 Lib/json/__init__.py	389	395	__getattr__	__getattr__(name)	modelled	json-module-getattr	

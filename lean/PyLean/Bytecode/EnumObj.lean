@@ -2,7 +2,7 @@ import PyLean.LongObj.EffObj
 import PyLean.Bytecode.IterObjAny
 
 /-!
-`enumerate` (`Objects/enumobject.c`, CPython 3.15.2, lines 20-289) over arbitrary objects: `enum_new_impl`, `check_keyword`,
+`enumerate` (`Objects/enumobject.c`, CPython 3.15.2, lines 19-289) over arbitrary objects: `enum_new_impl`, `check_keyword`,
 `enumerate_vectorcall`, `increment_longindex_lock_held`, `enum_next_long`, `enum_next` and `enum_reduce`.
 
 * `iterable`, `start` and the wrapped iterator are any objects. `__index__`, `__iter__`, `__next__`, a warning filter and

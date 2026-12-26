@@ -1597,7 +1597,7 @@ def entries : List Entry := GenObj.entries ++ [
   { id := "bytecode-enum-numbers", pyFile := "Objects/enumobject.c"
     pyFns := ["enum_new_impl", "enum_next", "enum_next_long", "increment_longindex_lock_held", "enum_reduce"]
     statement := "enumerate(it, start) is it with its items numbered start, start + 1, ..., for every int start, past PY_SSIZE_T_MAX too, and every sequence of items, ends and exceptions of it: the pairs are exactly (number, item), an end or an exception comes through in its place and takes no number, and the next item after one has the number that was due. After any number of steps __reduce__() is (type, (it, start + the number of items so far)), so enumerate(it, that) goes on with the numbers."
-    source := "enumerate docstring, Objects/enumobject.c:39-45; Doc/library/functions.rst, enumerate"
+    source := "enumerate docstring, Objects/enumobject.c:38-44; Doc/library/functions.rst, enumerate"
     status := .proven, prop := ``IterObj.EnumAny.Numbers, thm := some ``IterObj.EnumAny.numbers_proven
     notes := "EnumObj.lean. Difftest: bytecode_enumany_diff.py. For an iterator that does not itself use this enumerate and with memory enough: bytecode-enum-next-any has the other cases. Other code may do anything to the rest of the state between the steps, keeping or dropping pairs included." },
   { id := "bytecode-enum-reduce-any", pyFile := "Objects/enumobject.c"

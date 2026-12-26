@@ -91,7 +91,7 @@ def slotNbBool (W : World σ α ε) (self : α) (call : SM σ ε α) : SM σ ε 
   else if W.isFalseObj value then pure 0
   else raise (W.new "TypeError" s!"{W.fqName self}.__bool__() must return a bool, not {W.fqName value}")
 
-/-- `slot_sq_length(self)`, Objects/typeobject.c:10719-10744, which is the `mp_length` of the class too: `call` is the call
+/-- `slot_sq_length(self)`, Objects/typeobject.c:10719-10745, which is the `mp_length` of the class too: `call` is the call
 of `__len__`. -/
 def slotLength (W : World σ α ε) (call : SM σ ε α) : SM σ ε Nat := do
   let res ← call

@@ -1,9 +1,9 @@
 file	line	endline	name	signature	status	entry	note
 Objects/boolobject.c	14	17	bool_repr	bool_repr(PyObject *self)	modelled	bool-repr	
 Objects/boolobject.c	21	24	PyBool_FromLong	PyObject *PyBool_FromLong(long ok)	modelled	bool-from-long	
-Objects/boolobject.c	29	42	bool_new	bool_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		awaiting re-review: bool-new-any,bool-call-user
-Objects/boolobject.c	45	66	bool_vectorcall	bool_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	todo		awaiting re-review: bool-vectorcall-any,bool-call-user
-Objects/boolobject.c	71	84	bool_invert	bool_invert(PyObject *v)	todo		awaiting re-review: bool-invert-any
+Objects/boolobject.c	29	42	bool_new	bool_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	modelled	bool-new-any,bool-call-user	
+Objects/boolobject.c	45	66	bool_vectorcall	bool_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	bool-vectorcall-any,bool-call-user	
+Objects/boolobject.c	71	84	bool_invert	bool_invert(PyObject *v)	modelled	bool-invert-any	
 Objects/boolobject.c	87	92	bool_and	bool_and(PyObject *a, PyObject *b)	modelled	bool-ops	
 Objects/boolobject.c	95	100	bool_or	bool_or(PyObject *a, PyObject *b)	modelled	bool-ops	
 Objects/boolobject.c	103	108	bool_xor	bool_xor(PyObject *a, PyObject *b)	modelled	bool-ops	
