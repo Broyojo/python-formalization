@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.TextLibs.CsvHasHeader
 import PyLean.TextLibs.CsvObjTape
 import PyLean.TextLibs.CsvObjReal
+import PyLean.TextLibs.CsvDiaTape
 import PyLean.TextLibs.CsvGuess
 
 /-! `csv.*` difftest cases; see `difftest/textlibs_diff.py`. Objects arrive as JSON descriptions,
@@ -191,6 +192,7 @@ def encCtx (c : WCtx) : Json := toJson c.written
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "csv.obj" => Obj.Tape.runObj j
+  | "csv.dia" => Dia.Tape.runDia j
   | "csv.guess" =>
     let s ← nats (← field j "s")
     let ds : Option (List Nat) ← match (← field j "delims") with
@@ -307,6 +309,9 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "csv.pickle" =>
     return encPy (fun (_ : Unit) => Json.null)
       (dialectPickle (← decObj (← field j "obj")) (← getStr j "method"))
+  | "csv.pickname" =>
+    let n := String.ofList ((← nats (← field j "name")).map Char.ofNat)
+    return encPy (fun (_ : Unit) => Json.null) (dialectPickle (.dialect ⟨n, n, n⟩ excel) (← getStr j "method"))
   | "csv.ltget" =>
     let o ← decObj (← field j "obj")
     return encPy (fun (x : Obj) => Json.arr #[toJson (x.asStr.getD []),

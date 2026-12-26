@@ -224,61 +224,137 @@ theorem addCharLimit_proven : AddCharLimit := by
   · simp [parseAddChar, h]
   · simp [parseAddChar, Int.not_le.mpr h]
 
-/-- What `parse_save_field` appends, for every quoting style: with `QUOTE_NOTNULL` and `QUOTE_STRINGS`
-an unquoted empty field is `None`; with `QUOTE_NONNUMERIC` and `QUOTE_STRINGS` an unquoted non-empty
-field is `float(field)`, whose failure raises and keeps the field; everything else is a string. -/
+/-- The outcome of storing the value `v`: it goes to the end of the list, the field buffer is empty. Without a list
+(`self->fields` is `NULL`) it is the crash of `textlibs-csv-reader-no-crash`. -/
+def Stored (s : RSt) (v : Field) (r : Py Unit × RSt) : Prop :=
+  (s.nullFields = false → r = (.ok (), { s with field := [], fields := s.fields ++ [v] })) ∧
+  (s.nullFields = true → r.1 = .error CRASH)
+
+/-- `f` is `parse_save_field`, for every `quoting`, field and reader. An unquoted empty field with `QUOTE_NOTNULL` or
+`QUOTE_STRINGS` is stored as `None`. An unquoted field that is not empty with `QUOTE_NONNUMERIC` or `QUOTE_STRINGS` is stored as
+`float(field)`; when that raises, the exception is the outcome and the reader, its field buffer included, is as before. Every
+other field is stored as the `str` it is. -/
+def SaveFieldIs (f : Dialect → RSt → Py Unit × RSt) : Prop :=
+  ∀ (d : Dialect) (s : RSt),
+    let asNone := s.unquoted = true ∧ s.field = [] ∧ (d.quoting = QUOTE_NOTNULL ∨ d.quoting = QUOTE_STRINGS)
+    let asFloat := s.unquoted = true ∧ s.field ≠ [] ∧ (d.quoting = QUOTE_NONNUMERIC ∨ d.quoting = QUOTE_STRINGS)
+    (asNone → Stored s .none (f d s)) ∧
+    (asFloat → (∀ x, PyLean.Binary64.PyFloat_FromString (.str s.field) = .ok x → Stored s (.float x) (f d s)) ∧
+      (∀ e, PyLean.Binary64.PyFloat_FromString (.str s.field) = .error e → f d s = (.error e, s))) ∧
+    (¬asNone → ¬asFloat → Stored s (.str s.field) (f d s))
+
+/-- The function the reader runs is the same body: it gives the new reader, or the exception. -/
+theorem parseSaveField_eq (d : Dialect) (s : RSt) : parseSaveField d s =
+    match saveFieldS d s with
+    | (.ok _, s') => .ok s'
+    | (.error e, _) => .error e := by
+  have ha : ∀ t f, appendField t f = match appendFieldS t f with
+      | (.ok _, s') => .ok s'
+      | (.error e, _) => .error e := by
+    intro t f
+    unfold appendFieldS
+    cases appendField t f <;> rfl
+  unfold parseSaveField saveFieldS
+  dsimp only
+  split
+  · exact ha _ _
+  · split
+    · cases PyLean.Binary64.PyFloat_FromString (.str s.field) with
+      | ok x => exact ha _ _
+      | error e => rfl
+    · exact ha _ _
+
+/-- The body, and the function that the reader runs. The six styles one by one: with `QUOTE_MINIMAL`, `QUOTE_ALL` and
+`QUOTE_NONE`, and for a quoted field, always the `str`; with `QUOTE_NONNUMERIC` an empty field is `''`; with `QUOTE_NOTNULL` a field
+that is not empty is the `str`. -/
 def SaveFieldLaw : Prop :=
+  SaveFieldIs saveFieldS ∧
+  (∀ (d : Dialect) (s : RSt), parseSaveField d s =
+    match saveFieldS d s with
+    | (.ok _, s') => .ok s'
+    | (.error e, _) => .error e) ∧
   ∀ (d : Dialect) (s : RSt), s.nullFields = false →
-    (s.unquoted = true → s.field = [] → (d.quoting = QUOTE_NOTNULL ∨ d.quoting = QUOTE_STRINGS) →
-      parseSaveField d s = .ok { s with fields := s.fields ++ [.none] }) ∧
-    (s.unquoted = true → s.field ≠ [] → (d.quoting = QUOTE_NONNUMERIC ∨ d.quoting = QUOTE_STRINGS) →
-      (∀ x, PyLean.Binary64.PyFloat_FromString (.str s.field) = .ok x →
-        parseSaveField d s = .ok { s with field := [], fields := s.fields ++ [.float x] }) ∧
-      (∀ e, PyLean.Binary64.PyFloat_FromString (.str s.field) = .error e →
-        parseSaveField d s = .error e)) ∧
-    (s.unquoted = false → parseSaveField d s = .ok { s with field := [], fields := s.fields ++ [.str s.field] }) ∧
-    ((d.quoting = QUOTE_MINIMAL ∨ d.quoting = QUOTE_ALL ∨ d.quoting = QUOTE_NONE) →
-      parseSaveField d s = .ok { s with field := [], fields := s.fields ++ [.str s.field] })
+    (s.unquoted = false ∨ d.quoting = QUOTE_MINIMAL ∨ d.quoting = QUOTE_ALL ∨ d.quoting = QUOTE_NONE ∨
+      (d.quoting = QUOTE_NONNUMERIC ∧ s.field = []) ∨ (d.quoting = QUOTE_NOTNULL ∧ s.field ≠ [])) →
+    parseSaveField d s = .ok { s with field := [], fields := s.fields ++ [.str s.field] }
+
+theorem stored_append (s : RSt) (v : Field) : Stored s v (appendFieldS { s with field := [] } v) := by
+  constructor <;> intro h <;> simp [appendFieldS, appendField, h]
+
+theorem saveField_is : SaveFieldIs saveFieldS := by
+  intro d s
+  refine ⟨fun h => ?_, fun h => ⟨fun x hx => ?_, fun e he => ?_⟩, fun h1 h2 => ?_⟩
+  · obtain ⟨h1, h2, h3⟩ := h
+    have hs : s = { s with field := [] } := by rw [← h2]
+    unfold saveFieldS
+    rw [if_pos ⟨h1, by simp [h2], h3⟩, hs]
+    exact stored_append s .none
+  · unfold saveFieldS
+    rw [if_neg (by simp [h.2.1]), if_pos ⟨h.1, by simp [h.2.1], h.2.2⟩, hx]
+    exact stored_append s _
+  · unfold saveFieldS
+    rw [if_neg (by simp [h.2.1]), if_pos ⟨h.1, by simp [h.2.1], h.2.2⟩, he]
+  · unfold saveFieldS
+    rw [if_neg (by simpa using h1), if_neg (by simpa using h2)]
+    exact stored_append s _
+
+/-- No other function satisfies `SaveFieldIs`, but for the state a crash leaves. -/
+theorem saveField_unique {f : Dialect → RSt → Py Unit × RSt} (h : SaveFieldIs f) (d : Dialect) (s : RSt) :
+    (f d s).1 = (saveFieldS d s).1 ∧ (s.nullFields = false → f d s = saveFieldS d s) := by
+  have hst : ∀ {v : Field} {r r' : Py Unit × RSt}, Stored s v r → Stored s v r' →
+      r.1 = r'.1 ∧ (s.nullFields = false → r = r') := by
+    intro v r r' a b
+    cases hn : s.nullFields
+    · rw [a.1 hn, b.1 hn]; exact ⟨rfl, fun _ => rfl⟩
+    · exact ⟨(a.2 hn).trans (b.2 hn).symm, fun h => by simp at h⟩
+  have a := h d s
+  have b := saveField_is d s
+  dsimp only at a b
+  by_cases h1 : s.unquoted = true ∧ s.field = [] ∧ (d.quoting = QUOTE_NOTNULL ∨ d.quoting = QUOTE_STRINGS)
+  · exact hst (a.1 h1) (b.1 h1)
+  · by_cases h2 : s.unquoted = true ∧ s.field ≠ [] ∧ (d.quoting = QUOTE_NONNUMERIC ∨ d.quoting = QUOTE_STRINGS)
+    · cases hf : PyLean.Binary64.PyFloat_FromString (.str s.field) with
+      | ok x => exact hst ((a.2.1 h2).1 x hf) ((b.2.1 h2).1 x hf)
+      | error e => rw [(a.2.1 h2).2 e hf, (b.2.1 h2).2 e hf]; exact ⟨rfl, fun _ => rfl⟩
+    · exact hst (a.2.2 h1 h2) (b.2.2 h1 h2)
 
 theorem saveFieldLaw_proven : SaveFieldLaw := by
-  intro d s hn
-  have ha : ∀ (t : RSt) (f : Field), t.nullFields = false →
-      appendField t f = .ok { t with fields := t.fields ++ [f] } := by
-    intro t f h
-    simp [appendField, h]
-  refine ⟨fun h1 h2 h3 => ?_, fun h1 h2 h3 => ⟨fun x hx => ?_, fun e he => ?_⟩, fun h1 => ?_, fun h => ?_⟩
-  · simp only [parseSaveField]
-    rw [if_pos ⟨h1, by simp [h2], h3⟩]
-    exact ha s .none hn
-  · have hne : s.field.isEmpty = false := List.isEmpty_eq_false_iff.2 h2
-    have hA : ¬(s.unquoted = true ∧ s.field.isEmpty = true ∧ (d.quoting = QUOTE_NOTNULL ∨ d.quoting = QUOTE_STRINGS)) := by
-      simp [hne]
-    simp only [parseSaveField]
-    rw [if_neg hA, if_pos ⟨h1, by simp [hne], h3⟩, hx]
-    exact ha { s with field := [] } (.float x) hn
-  · have hne : s.field.isEmpty = false := List.isEmpty_eq_false_iff.2 h2
-    have hA : ¬(s.unquoted = true ∧ s.field.isEmpty = true ∧ (d.quoting = QUOTE_NOTNULL ∨ d.quoting = QUOTE_STRINGS)) := by
-      simp [hne]
-    simp only [parseSaveField]
-    rw [if_neg hA, if_pos ⟨h1, by simp [hne], h3⟩, he]
-  · have hA : ¬(s.unquoted = true ∧ s.field.isEmpty = true ∧ (d.quoting = QUOTE_NOTNULL ∨ d.quoting = QUOTE_STRINGS)) := by
-      simp [h1]
-    have hB : ¬(s.unquoted = true ∧ (!s.field.isEmpty) = true ∧ (d.quoting = QUOTE_NONNUMERIC ∨ d.quoting = QUOTE_STRINGS)) := by
-      simp [h1]
-    simp only [parseSaveField]
-    rw [if_neg hA, if_neg hB]
-    exact ha { s with field := [] } (.str s.field) hn
-  · have hq : ¬(d.quoting = QUOTE_NOTNULL ∨ d.quoting = QUOTE_STRINGS) := by
-      rcases h with h | h | h <;> simp [h] <;> decide
-    have hq2 : ¬(d.quoting = QUOTE_NONNUMERIC ∨ d.quoting = QUOTE_STRINGS) := by
-      rcases h with h | h | h <;> simp [h] <;> decide
-    have hA : ¬(s.unquoted = true ∧ s.field.isEmpty = true ∧ (d.quoting = QUOTE_NOTNULL ∨ d.quoting = QUOTE_STRINGS)) :=
-      fun x => hq x.2.2
-    have hB : ¬(s.unquoted = true ∧ (!s.field.isEmpty) = true ∧ (d.quoting = QUOTE_NONNUMERIC ∨ d.quoting = QUOTE_STRINGS)) :=
-      fun x => hq2 x.2.2
-    simp only [parseSaveField]
-    rw [if_neg hA, if_neg hB]
-    exact ha { s with field := [] } (.str s.field) hn
+  refine ⟨saveField_is, parseSaveField_eq, fun d s hn h => ?_⟩
+  have h1 : ¬(s.unquoted = true ∧ s.field = [] ∧ (d.quoting = QUOTE_NOTNULL ∨ d.quoting = QUOTE_STRINGS)) := by
+    rintro ⟨a, b, c⟩
+    rcases h with h | h | h | h | ⟨h, h'⟩ | ⟨h, h'⟩ <;> simp_all [QUOTE_MINIMAL, QUOTE_ALL, QUOTE_NONE, QUOTE_NONNUMERIC, QUOTE_NOTNULL, QUOTE_STRINGS]
+  have h2 : ¬(s.unquoted = true ∧ s.field ≠ [] ∧ (d.quoting = QUOTE_NONNUMERIC ∨ d.quoting = QUOTE_STRINGS)) := by
+    rintro ⟨a, b, c⟩
+    rcases h with h | h | h | h | ⟨h, h'⟩ | ⟨h, h'⟩ <;> simp_all [QUOTE_MINIMAL, QUOTE_ALL, QUOTE_NONE, QUOTE_NONNUMERIC, QUOTE_NOTNULL, QUOTE_STRINGS]
+  rw [parseSaveField_eq, ((saveField_is d s).2.2 h1 h2).1 hn]
+
+/-! Wrong functions. -/
+
+/-- An empty unquoted field is `None` with `QUOTE_NONNUMERIC` too. -/
+def saveFieldW1 (d : Dialect) (s : RSt) : Py Unit × RSt :=
+  if s.unquoted ∧ s.field.isEmpty ∧ d.quoting = QUOTE_NONNUMERIC then appendFieldS s .none else saveFieldS d s
+/-- An unquoted field is a float with `QUOTE_NOTNULL` too. -/
+def saveFieldW2 (d : Dialect) (s : RSt) : Py Unit × RSt :=
+  if d.quoting = QUOTE_NOTNULL then saveFieldS { d with quoting := QUOTE_STRINGS } s else saveFieldS d s
+/-- A field that is no number is stored as it is. -/
+def saveFieldW3 (d : Dialect) (s : RSt) : Py Unit × RSt :=
+  match saveFieldS d s with
+  | (.error _, s) => appendFieldS { s with field := [] } (.str s.field)
+  | r => r
+/-- The field buffer is emptied before the conversion. -/
+def saveFieldW4 (d : Dialect) (s : RSt) : Py Unit × RSt :=
+  match saveFieldS d s with
+  | (.error e, s) => (.error e, { s with field := [] })
+  | r => r
+
+theorem saveFieldW1_refuted : ¬SaveFieldIs saveFieldW1 := fun h =>
+  absurd ((saveField_unique h { excel with quoting := 2 } { unquoted := true }).2 rfl) (by decide +kernel)
+theorem saveFieldW2_refuted : ¬SaveFieldIs saveFieldW2 := fun h =>
+  absurd ((saveField_unique h { excel with quoting := 5 } { unquoted := true, field := [49] }).2 rfl) (by decide +kernel)
+theorem saveFieldW3_refuted : ¬SaveFieldIs saveFieldW3 := fun h =>
+  absurd ((saveField_unique h { excel with quoting := 2 } { unquoted := true, field := [120] }).2 rfl) (by decide +kernel)
+theorem saveFieldW4_refuted : ¬SaveFieldIs saveFieldW4 := fun h =>
+  absurd ((saveField_unique h { excel with quoting := 2 } { unquoted := true, field := [120] }).2 rfl) (by decide +kernel)
 
 /-- After `\r` or `\n` ends a record, any other character on the same input line is an error, a
 further newline is ignored, and the end of the line finishes the record. -/

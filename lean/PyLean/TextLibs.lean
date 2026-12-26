@@ -55,6 +55,7 @@ import PyLean.TextLibs.DifflibEntries
 import PyLean.TextLibs.CsvSniffProps
 import PyLean.TextLibs.CsvHasHeaderProps
 import PyLean.TextLibs.CsvObjEntries
+import PyLean.TextLibs.CsvDiaEntries
 import PyLean.TextLibs.EtreeProps
 import PyLean.TextLibs.EtreePathProps
 import PyLean.TextLibs.EtreeXPathProps
@@ -2815,7 +2816,7 @@ def entries : List Entry := [
     source := "docs: csv.Error", status := .proven
     prop := ``DialectUnknownName, thm := some ``dialectUnknownName_proven },
   { id := "textlibs-csv-dialect-new-valid", pyFile := "Modules/_csv.c", pyFns := ["dialect_new"]
-    statement := "What dialect_new builds, by any route, came through dialectBuild, so textlibs-csv-dialect-valid applies to it; the stored line terminator is that of the arguments."
+    statement := "What dialect_new builds, by any route, came through dialectBuild for some options, so textlibs-csv-dialect-valid applies to it, and its lineterminator object is the one of those options. Which options these are is textlibs-csv-dialect-new-any."
     source := "Modules/_csv.c:527-560", status := .proven
     prop := ``DialectNewValid, thm := some ``dialectNewValid_proven },
   { id := "textlibs-csv-subclass-attrs", pyFile := "Modules/_csv.c", pyFns := ["dialect_new"]
@@ -2844,9 +2845,10 @@ def entries : List Entry := [
     prop := ``ReuseNeverFails, thm := some ``reuseNeverFails_refuted
     bug := some "textlibs-csv-dialect-subclass-reinit" },
   { id := "textlibs-csv-no-pickle", pyFile := "Modules/_csv.c", pyFns := ["Dialect_reduce"]
-    statement := "__reduce__ and __reduce_ex__ raise TypeError with the short name of the instance's own class, unless that class defines the method."
-    source := "docs: dialect_reduce_doc", status := .proven
-    prop := ``DialectNoPickle, thm := some ``dialectNoPickle_proven },
+    statement := "Dialect_reduce, which is __reduce__ and __reduce_ex__, always raises TypeError(\"cannot pickle '...' instances\") with the name of the instance's own class: the part of tp_name after its last dot, cut to the longest prefix of whole characters with at most 100 bytes of UTF-8. A class that defines the method itself gives what that method gives."
+    source := "Modules/_csv.c:583-587; Objects/typeobject.c:1543-1554; Objects/unicodeobject.c:2623-2661 (%.100s)", status := .proven
+    prop := ``DialectNoPickle, thm := some ``dialectNoPickle_proven
+    notes := "The arguments are ignored. reduceIs_unique: no other function satisfies it. Wrong functions refuted: the whole name whatever its length, the module kept, 100 characters instead of 100 bytes." },
   { id := "textlibs-csv-register-sees-callbacks", pyFile := "Modules/_csv.c", pyFns := ["csv_register_dialect"]
     statement := "PyDict_SetItem at :1635 works on the registry as callbacks left it, not as it was at :1632, for any callbacks; a failed _call_dialect keeps their effects and adds nothing."
     source := "Modules/_csv.c:1632-1635", status := .proven
@@ -2889,9 +2891,10 @@ def entries : List Entry := [
     source := "docs: field_size_limit", status := .proven
     prop := ``AddCharLimit, thm := some ``addCharLimit_proven },
   { id := "textlibs-csv-save-field", pyFile := "Modules/_csv.c", pyFns := ["parse_save_field"]
-    statement := "What parse_save_field appends for every quoting style, with float() through PyFloat_FromString."
-    source := "docs: QUOTE_NONNUMERIC, QUOTE_NOTNULL, QUOTE_STRINGS", status := .proven
-    prop := ``SaveFieldLaw, thm := some ``saveFieldLaw_proven },
+    statement := "What parse_save_field stores, for every quoting, field and reader. An unquoted empty field is None with QUOTE_NOTNULL or QUOTE_STRINGS. An unquoted field that is not empty is float(field) with QUOTE_NONNUMERIC or QUOTE_STRINGS; when that raises, the exception is the outcome and the reader, its field buffer included, is as before. Every other field is the str it is: any quoted field, any field with QUOTE_MINIMAL, QUOTE_ALL and QUOTE_NONE, '' with QUOTE_NONNUMERIC and a field that is not empty with QUOTE_NOTNULL. After a store the field buffer is empty."
+    source := "Modules/_csv.c:658-694; docs: QUOTE_NONNUMERIC, QUOTE_NOTNULL, QUOTE_STRINGS", status := .proven
+    prop := ``SaveFieldLaw, thm := some ``saveFieldLaw_proven
+    notes := "float() is PyFloat_FromString. A reader without a field list (self->fields is NULL, :688) is in the statement as the crash that textlibs-csv-reader-no-crash refutes. The statement leaves one function (saveField_unique). Limit: MemoryError. Wrong functions refuted: None for an empty field with QUOTE_NONNUMERIC, float() with QUOTE_NOTNULL, a field that is no number stored as a str, the buffer emptied before the conversion." },
   { id := "textlibs-csv-eat-crnl", pyFile := "Modules/_csv.c", pyFns := ["parse_process_char"]
     statement := "After a newline ends a record, a further newline is ignored, the end of the line finishes the record, and any other character raises csv.Error."
     source := "the error message at Modules/_csv.c:901-903", status := .proven
@@ -4972,6 +4975,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ csvObjEntries ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ difflibEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries ++ stringModEntries ++ reModEntries ++ sreEntries ++ elementPathEntries ++ binasciiExactEntries ++ structDeallocEntries ++ reParserEntries
+] ++ csvObjEntries ++ csvDiaEntries ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ difflibEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries ++ stringModEntries ++ reModEntries ++ sreEntries ++ elementPathEntries ++ binasciiExactEntries ++ structDeallocEntries ++ reParserEntries
 
 end PyLean.TextLibs

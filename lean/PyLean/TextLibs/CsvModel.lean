@@ -557,8 +557,18 @@ def callDialect (r : Registry) (inst : Option Obj) (kw : List (List Nat × Obj))
   | some o => typeCall r ⟨[o], kw⟩
   | Option.none => typeCall r ⟨[], kw⟩
 
-/-- `Dialect_reduce`, `Modules/_csv.c:582-587`. -/
-def dialectReduce (t : TyName) : Py Unit := .error (.typeError s!"cannot pickle '{t.short}' instances")
+/-- `_PyType_Name`, `Objects/typeobject.c:1543-1554`: `tp_name` after its last dot. -/
+def typeNameOf (tp : List Char) : List Char := (tp.reverse.takeWhile (· ≠ '.')).reverse
+
+/-- `%.<n>s`, `Objects/unicodeobject.c:2623-2661`: at most `n` bytes of the UTF-8 text, and of a character that these cut in two
+nothing. -/
+def cutBytes : Nat → List Char → List Char
+  | _, [] => []
+  | n, c :: cs => if c.utf8Size ≤ n then c :: cutBytes (n - c.utf8Size) cs else []
+
+/-- `Dialect_reduce`, `Modules/_csv.c:583-587`. -/
+def dialectReduce (t : TyName) : Py Unit :=
+  .error (.typeError s!"cannot pickle '{String.ofList (cutBytes 100 (typeNameOf t.tp.toList))}' instances")
 
 /-- `o.__reduce_ex__(protocol)` or `o.__reduce__()` on a dialect: the class's own if it has one, and
 `Dialect_reduce` otherwise, which is `METH_VARARGS` and ignores its arguments. -/
@@ -727,8 +737,27 @@ the pointer, `Objects/listobject.c:562`. -/
 def appendField (s : RSt) (f : Field) : Py RSt :=
   if s.nullFields then .error CRASH else .ok { s with fields := s.fields ++ [f] }
 
-/-- `parse_save_field`, `Modules/_csv.c:657-694`. `PyNumber_Float` on a `str` is
-`PyFloat_FromString`. A failed conversion leaves `field_len` as it was. -/
+/-- `PyList_Append(self->fields, field)` with the reader it leaves. -/
+def appendFieldS (s : RSt) (f : Field) : Py Unit × RSt :=
+  match appendField s f with
+  | .ok s' => (.ok (), s')
+  | .error e => (.error e, s)
+
+/-- `parse_save_field`, `Modules/_csv.c:658-694`, with the reader it leaves. `PyNumber_Float` on a `str` is
+`PyFloat_FromString`. A failed conversion returns before `field_len = 0`. -/
+def saveFieldS (d : Dialect) (s : RSt) : Py Unit × RSt :=
+  let q := d.quoting
+  if s.unquoted ∧ s.field.isEmpty ∧ (q = QUOTE_NOTNULL ∨ q = QUOTE_STRINGS) then
+    appendFieldS s .none
+  else if s.unquoted ∧ !s.field.isEmpty ∧ (q = QUOTE_NONNUMERIC ∨ q = QUOTE_STRINGS) then
+    match PyLean.Binary64.PyFloat_FromString (.str s.field) with
+    | .ok x => appendFieldS { s with field := [] } (.float x)
+    | .error e => (.error e, s)
+  else appendFieldS { s with field := [] } (.str s.field)
+
+/-- `parse_save_field`, `Modules/_csv.c:658-694`. `PyNumber_Float` on a `str` is
+`PyFloat_FromString`. `saveFieldS` is the same body
+with the reader it leaves when it fails; `parseSaveField_eq` compares them. -/
 def parseSaveField (d : Dialect) (s : RSt) : Py RSt :=
   let q := d.quoting
   if s.unquoted ∧ s.field.isEmpty ∧ (q = QUOTE_NOTNULL ∨ q = QUOTE_STRINGS) then

@@ -87,10 +87,10 @@ theorem addOk (h : (s.field.length : Int) < lim) (c : Nat) :
 
 theorem saveOk (g : Good d) (s : RSt) (hn : s.nullFields = false) :
     parseSaveField d s = .ok { s with field := [], fields := s.fields ++ [.str s.field] } :=
-  (saveFieldLaw_proven d s hn).2.2.2 (by
+  saveFieldLaw_proven.2.2 d s hn (by
     rcases g.quoting with h | h
-    · exact .inl h
-    · exact .inr (.inl h))
+    · exact .inr (.inl h)
+    · exact .inr (.inr (.inl h)))
 
 theorem step_start_plain (g : Good d) (hst : s.state = .START_RECORD ∨ s.state = .START_FIELD)
     (h1 : c ≠ EOL) (h2 : isNl c = false) (h3 : c ≠ d.quotechar) (h4 : c ≠ d.escapechar)
