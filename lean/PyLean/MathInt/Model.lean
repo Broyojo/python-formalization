@@ -82,14 +82,14 @@ def isqrt (n : Int) : Py Nat :=
     let n := n.toNat
     let c := (bitLength n - 1) / 2
     if c ≤ 31 then
-      -- fast path, :383-395
+      -- fast path, :384-396
       let shift := 31 - c
       let m := n
       let u := approxIsqrt (u64 (m <<< (2 * shift))) >>> shift
       let u := if u * u > m then u - 1 else u
       .ok u
     else
-      -- slow path, :400-480
+      -- slow path, :398-475
       let cbl := cBitLength c (c + 1) 6
       let d := c >>> (cbl - 5)
       let b := n >>> (2 * c - 62)
@@ -369,7 +369,7 @@ def pyLongGCD (a b : Int) : Py Nat :=
 
 /-! ## `math.integer.gcd` and `math.integer.lcm`, mathintegermodule.c:30-152 -/
 
-/-- The loop of `math_integer_gcd_impl`, mathintegermodule.c:54-70. -/
+/-- The loop of `math_integer_gcd_impl`, mathintegermodule.c:54-71. -/
 def gcdLoop (res : Int) : List Int → Py Int
   | [] => .ok res
   | x :: xs =>
@@ -395,7 +395,7 @@ def longLcm (a b : Int) : Py Int :=
     let m := f * b
     return (m.natAbs : Int)
 
-/-- The loop of `math_integer_lcm_impl`, mathintegermodule.c:131-149. -/
+/-- The loop of `math_integer_lcm_impl`, mathintegermodule.c:133-150. -/
 def lcmLoop (res : Int) : List Int → Py Int
   | [] => .ok res
   | x :: xs =>

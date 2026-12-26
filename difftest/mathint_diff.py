@@ -8,6 +8,7 @@ Exits non-zero on any mismatch. See difftest/common.py.
 
 import math
 import sys
+import warnings
 
 sys.set_int_max_str_digits(0)
 
@@ -189,8 +190,139 @@ def build_obj(kind, bs):
     }[kind]()
 
 
-def gen_case(rng):
-    fn = rng.choice(["isqrt", "isqrt", "comb", "comb", "perm", "perm", "factorial", "gcd",
+# --- arguments that are any objects (MathInt/IntArg.lean): every __index__ call and every
+# warning is logged, and the log is compared with the result.
+
+LOG = []
+OBJ_FNS = ["gcd", "lcm", "isqrt", "factorial", "perm", "comb"]
+LONG = "L" * 195 + "\u00e9\u20ac" * 30
+
+
+class EvilInt(int):
+    """An int subclass whose own methods must never be called."""
+
+    def _no(self, *a):
+        raise AssertionError("called")
+
+    __index__ = __int__ = __abs__ = __neg__ = __lt__ = __le__ = __gt__ = __ge__ = __eq__ = _no
+    __add__ = __sub__ = __rsub__ = __mul__ = __rmul__ = __floordiv__ = __rfloordiv__ = _no
+    __mod__ = __rmod__ = __lshift__ = __rshift__ = __bool__ = __trunc__ = __float__ = _no
+    __hash__ = None
+
+
+def make_class(fq, base=object, ns=()):
+    mod, _, name = fq.rpartition(".")
+    return type(name, (base,), {"__module__": mod or "builtins", "__qualname__": name, **dict(ns)})
+
+
+RET_OTHER = {"float": 2.0, "str": "7", "NoneType": None, "complex": 1j, "list": []}
+NO_INDEX = {"float": 5.0, "str": "5", "complex": 5 + 0j, "list": [5], "bytes": b"5"}
+
+
+def gen_obj(rng, n, i, plain=0.4):
+    """A description of an argument that converts to `n`, or fails."""
+    r = rng.random()
+    if r < plain:
+        return {"k": "int", "n": n}
+    if r < plain + 0.12:
+        return ({"k": "sub", "fq": "bool", "n": n} if n in (0, 1) and rng.random() < 0.7
+                else {"k": "sub", "fq": "EvilInt", "n": n})
+    if r < plain + 0.18:
+        return {"k": "none"}
+    if r < plain + 0.26:
+        return {"k": "noindex", "ty": rng.choice([*NO_INDEX, "HasInt", LONG, "L" * 200, "L" * 201])}
+    ret = rng.choices(["int", "sub", "other", "exc"], [6, 2, 1, 2])[0]
+    o = {"k": "index", "id": i, "fq": rng.choice(["I", "pkg.mod.I", LONG]), "ret": ret}
+    if ret in ("int", "sub"):
+        o["n"] = n
+    if ret == "sub":
+        o["t"] = "bool" if n in (0, 1) and rng.random() < 0.5 else "EvilInt"
+    if ret == "other":
+        o["t"] = rng.choice(list(RET_OTHER))
+    if ret == "exc":
+        o.update(exc=rng.choice(["ValueError", "TypeError", "OverflowError", "ZeroDivisionError"]), msg=f"from {i}")
+    return o
+
+
+def build_int_obj(o):
+    k = o["k"]
+    if k == "int":
+        return o["n"]
+    if k == "sub":
+        return bool(o["n"]) if o["fq"] == "bool" else EvilInt(o["n"])
+    if k == "none":
+        return None
+    if k == "noindex":
+        if o["ty"] in NO_INDEX:
+            return NO_INDEX[o["ty"]]
+        return make_class(o["ty"], ns={"__int__": lambda s: 5, "__float__": lambda s: 5.0, "__trunc__": lambda s: 5})()
+
+    def __index__(self):
+        LOG.append(f"i{o['id']}")
+        if o["ret"] == "exc":
+            raise {"ValueError": ValueError, "TypeError": TypeError, "OverflowError": OverflowError,
+                   "ZeroDivisionError": ZeroDivisionError}[o["exc"]](o["msg"])
+        if o["ret"] == "other":
+            return RET_OTHER[o["t"]]
+        if o["ret"] == "sub":
+            return bool(o["n"]) if o["t"] == "bool" else EvilInt(o["n"])
+        return o["n"]
+
+    return make_class(o["fq"], ns={"__index__": __index__})()
+
+
+def run_obj(c):
+    ns = math.integer if c["ns"] == "math.integer" else math
+    args = [build_int_obj(o) for o in c["args"]]
+    if c.get("omit"):
+        args = args[:1]
+    LOG.clear()
+
+    def show(message, category, *rest):
+        LOG.append(f"w{category.__name__}:{message}")
+        if c["warn"] == "show_raises":
+            raise ValueError("from showwarning")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error" if c["warn"] == "error" else "always")
+        warnings.showwarning = show
+        try:
+            v = getattr(ns, c["f"])(*args)
+            out = {"v": int.__add__(v, 0), "exact": type(v) is int}
+        except Exception as e:
+            out = {"exc": type(e).__name__, "msg": str(e)}
+    return {"ok": [out, list(LOG)]}
+
+
+def gen_obj_case(rng):
+    f = rng.choice(OBJ_FNS)
+    base = None
+    while base is None:
+        base = gen_case(rng, [f])
+    if f in ("gcd", "lcm"):
+        vals = [v if rng.random() < 0.7 else rng.choice([0, 1, -1, 6]) for v in base["args"]]
+        plain = rng.choice([0.4, 0.8, 0.95])
+    elif f in ("perm", "comb"):
+        vals, plain = [base["n"], base["k"] if base["k"] is not None else 1], 0.4
+        if rng.random() < 0.2:
+            vals = rng.choice([[1, 1], [1, 0], [0, 1], [0, 0], [5, 1], [5, 4], [P63 + 5, 1], [P63 + 5, P63 + 4]])
+    else:
+        vals, plain = [base["n"]], 0.3
+    args = [gen_obj(rng, v, i, plain) for i, v in enumerate(vals)]
+    if f == "perm" and args[1]["k"] == "none" and 3000 < vals[0] < P63:
+        # perm(n, None) is factorial(n): too large to compute
+        args[0] = gen_obj(rng, rng.choice([0, 1, 5, 20, 21, 170, 1000]), 0, plain)
+    c = {"mod": "mathint", "fn": "obj." + f, "f": f, "args": args, "ns": base["ns"],
+         "warn": rng.choice(["always", "always", "error", "show_raises"])}
+    if f == "perm" and args[1]["k"] == "none":
+        c["omit"] = rng.random() < 0.5
+    return c
+
+
+def gen_case(rng, fns=None):
+    if fns is None and rng.random() < 0.4:
+        return gen_obj_case(rng)
+    fn = rng.choice(fns or ["isqrt", "isqrt", "comb", "comb", "perm", "perm", "factorial", "gcd",
                      "lcm", "pow", "to_bytes", "to_bytes", "from_bytes", "from_bytes_obj",
                      "divmod", "round"])
     c = {"mod": "mathint", "fn": fn}
@@ -310,6 +442,8 @@ def gen_case(rng):
 
 def run_python(c):
     fn = c["fn"]
+    if fn.startswith("obj."):
+        return run_obj(c)
     ns = math.integer if c.get("ns") == "math.integer" else math
     arg = (lambda x: x) if not c.get("index") or c.get("ns") is None else Idx
     if fn == "isqrt":

@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.MathInt.Model
 import PyLean.MathInt.IntOps
 import PyLean.MathInt.FltDiff
+import PyLean.MathInt.IntArg
 
 /-! Differential-testing handler for `mathint` cases (`"mod": "mathint"`). -/
 
@@ -41,7 +42,51 @@ def getBytesObj (j : Json) : Except String BytesObj := do
   | "other" => return .other yielded
   | r => throw s!"unknown route {r}"
 
+/-- The state of the `obj.*` cases: the log of the `__index__` calls and warnings. -/
+abbrev OLog := List String
+
+/-- An argument of an `obj.*` case. -/
+def getIntArg (j : Json) : Except String (IntArg OLog) := do
+  match ← getStr j "k" with
+  | "none" => return .none
+  | "int" => return .int (← getInt j "n")
+  | "sub" => return .sub (← getStr j "fq") (← getInt j "n")
+  | "noindex" => return .noIndex (← getStr j "ty")
+  | _ =>
+    let ev := s!"i{← getInt j "id"}"
+    let ret : Py IdxRet ← match ← getStr j "ret" with
+      | "int" => pure (.ok (.int (← getInt j "n")))
+      | "sub" => pure (.ok (.sub (← getStr j "t") (← getInt j "n")))
+      | "other" => pure (.ok (.other (← getStr j "t")))
+      | _ => pure (.error (← getExc j))
+    return .index (← getStr j "fq") fun s => (ret, s ++ [ev])
+
+/-- `warnings.showwarning` logs, and may raise; the `error` filter raises the warning. -/
+def getWarn (mode : String) : Warn OLog := fun m s =>
+  if mode == "error" then (.error (.named "DeprecationWarning" m), s)
+  else
+    let s := s ++ ["wDeprecationWarning:" ++ m]
+    if mode == "show_raises" then (.error (.valueError "from showwarning"), s) else (.ok (), s)
+
+def runObj (fn : String) (j : Json) : Except String Json := do
+  let args ← (← (← field j "args").getArr?).toList.mapM getIntArg
+  let w := getWarn (← getStr j "warn")
+  let (r, log) ← match fn, args with
+    | "gcd", _ => pure (gcdObj w args [])
+    | "lcm", _ => pure (lcmObj w args [])
+    | "isqrt", [n] => pure (isqrtObj w n [])
+    | "factorial", [n] => pure (factorialObj w n [])
+    | "perm", [n, k] => pure (permObj w n k [])
+    | "comb", [n, k] => pure (combObj w n k [])
+    | _, _ => throw s!"unknown obj {fn}"
+  let out := match r with
+    | .ok (.exact v) => Json.mkObj [("v", toJson v), ("exact", true)]
+    | .ok (.sub _ v) => Json.mkObj [("v", toJson v), ("exact", false)]
+    | .error e => Json.mkObj [("exc", e.className), ("msg", e.message)]
+  return Json.mkObj [("ok", Json.arr #[out, toJson log])]
+
 def run (fn : String) (j : Json) : Except String Json := do
+  if fn.startsWith "obj." then return ← runObj (fn.drop 4).toString j
   match fn with
   | "isqrt" => return encPy encNat (isqrt (← getInt j "n"))
   | "comb" => return encPy encNat (comb (← getInt j "n") (← getInt j "k"))

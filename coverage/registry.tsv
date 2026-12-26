@@ -1019,7 +1019,14 @@ mathint-math1a-rules	proven	Modules/mathmodule.c	math_1a,is_error
 mathint-math2-rules	proven	Modules/mathmodule.c	math_2,is_error
 mathint-log-twins	proven	Modules/mathmodule.c	m_log,m_log2,m_log10,loghelper_int,loghelper,math.log,math.log2,math.log10
 mathint-log2-powers-of-two	proven	Modules/mathmodule.c	m_log2,loghelper_int,loghelper,math.log2
+mathint-log-objects	proven	Modules/mathmodule.c	loghelper,loghelper_int,math.log,math.log2,math.log10
 mathint-log-big-powers-of-two	proven	Modules/mathmodule.c	loghelper_int,loghelper,math.log,math.log10
+mathint-gcd-objects	proven	Modules/mathintegermodule.c	math.integer.gcd
+mathint-lcm-objects	proven	Modules/mathintegermodule.c	math.integer.lcm
+mathint-isqrt-objects	proven	Modules/mathintegermodule.c	math.integer.isqrt
+mathint-factorial-objects	proven	Modules/mathintegermodule.c	math.integer.factorial
+mathint-perm-objects	proven	Modules/mathintegermodule.c	math.integer.perm
+mathint-comb-objects	proven	Modules/mathintegermodule.c	math.integer.comb
 mathint-isqrt-floor-sqrt	proven	Modules/mathintegermodule.c	math.integer.isqrt,_approximate_isqrt
 mathint-comb-formula	proven	Modules/mathintegermodule.c	math.integer.comb,perm_comb_small,perm_comb
 mathint-perm-formula	proven	Modules/mathintegermodule.c	math.integer.perm,perm_comb_small,perm_comb

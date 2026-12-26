@@ -226,7 +226,7 @@ theorem permComb_spec :
 
 /-- `math.comb` docstring: "Evaluates to n! / (k! * (n - k)!) when k <= n".
 The result is exact for every size of `n`; the only exception is the
-`OverflowError` of mathintegermodule.c:1208-1213 when `min(k, n - k)` exceeds
+`OverflowError` of mathintegermodule.c:1209-1214 when `min(k, n - k)` exceeds
 `LLONG_MAX` (a result with more than `2^63` factors). -/
 def CombFormula : Prop :=
   ∀ n k : Int, 0 ≤ k → k ≤ n →
@@ -275,7 +275,7 @@ theorem combFormula_proven : CombFormula := by
       exact ⟨_, rfl, rfl⟩
 
 /-- `math.perm` docstring: "Evaluates to n! / (n - k)! when k <= n". Exact
-for every `n`; `k > LLONG_MAX` raises `OverflowError` (mathintegermodule.c:1081-1087). -/
+for every `n`; `k > LLONG_MAX` raises `OverflowError` (mathintegermodule.c:1084-1089). -/
 def PermFormula : Prop :=
   ∀ n k : Int, 0 ≤ k → k ≤ n →
     (k ≤ llongMax → perm n (some k) = .ok (fact n.toNat / fact (n - k).toNat)) ∧
