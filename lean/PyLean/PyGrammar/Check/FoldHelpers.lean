@@ -34,7 +34,7 @@ def MakesConst (mk : Ast → Py PyConst → Py Ast) : Prop :=
 def debugId : List Nat := "__debug__".toList.map Char.toNat
 
 /-- `make_const` at its three uses: `MakesConst`; and what `astfold_expr` hands it for
-`Name('__debug__', Load)` (`:625-629`): outside syntax-check mode the node becomes `Constant(True)` at
+`Name('__debug__', Load)` (`:626-630`): outside syntax-check mode the node becomes `Constant(True)` at
 optimize level 0 and `Constant(False)` at every other level, `kind` absent, at the location of the
 name. The two uses in `fold_const_match_patterns` are `MatchLiteralFold`. -/
 def MakeConstSpec : Prop :=

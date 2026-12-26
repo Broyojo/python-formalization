@@ -736,7 +736,7 @@ def mappingKeys (st : PState) (f : Nat) (c : Ctor) (fs : List Ast) : List Ast :=
   | _, _ => fs
 
 /-- What a node's own `case` does after its children: `fold_binop` (`Python/ast_preprocess.c:529`), and
-the `Name_kind` case (`:621-631`): in syntax-check mode nothing; for `__debug__` in `Load` context
+the `Name_kind` case (`:622-631`): in syntax-check mode nothing; for `__debug__` in `Load` context
 `make_const(node_, PyBool_FromLong(!state->optimize), ctx_)`. -/
 def postFold (st : PState) (c : Ctor) (fs : List Ast) (l : Option Loc) : Ast :=
   match c with

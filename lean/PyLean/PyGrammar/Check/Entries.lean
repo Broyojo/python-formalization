@@ -354,7 +354,7 @@ def entries : List Entry := [
       "KeyboardInterrupt is raised; any other exception is cleared and the node is as " ++
       "before. For Name('__debug__', Load) outside syntax-check mode the value is True at " ++
       "optimize level 0 and False at every other."
-    source := "Python/ast_preprocess.c:133-153, :621-631"
+    source := "Python/ast_preprocess.c:133-153, :622-631"
     status := .proven
     prop := ``MakeConstSpec
     thm := some ``makeConstSpec_proven

@@ -79,7 +79,7 @@ def asJoined : List Ast → List Ast
   | .node .Expr [v] l :: rest => .node .Expr [.node .JoinedStr [.seq [v]] l] l :: rest
   | ys => ys
 
-/-- What it makes of the walked statements `ys` (`:479-494`): when they begin with a string that was
+/-- What it makes of the walked statements `ys` (`:478-494`): when they begin with a string that was
 not the body's docstring (the docstring was dropped and another string statement followed it), the
 string goes into a `JoinedStr` at the statement's location, so that nothing later takes it for one. -/
 def bodyOut (opt : Int) (xs ys : List Ast) : List Ast :=
@@ -129,7 +129,7 @@ inductive Pre (g : Cfg) : List Encl → List Ctor → Ast → Ast → List Ev �
   `Pass` (`:825-830`), `MatchSingleton` (`:912-913`), `MatchStar` (`:926-927`): unchanged. -/
   | leaf {S : List Encl} {P : List Ctor} {c : Ctor} {fs : List Ast} {l : Option Loc} :
       isLeaf c = true → Pre g S P (.node c fs l) (.node c fs l) [.enter (c :: P)]
-  /-- `Name` (`:621-631`), outside syntax-check mode, `__debug__` in `Load` context: `Constant(True)`
+  /-- `Name` (`:622-631`), outside syntax-check mode, `__debug__` in `Load` context: `Constant(True)`
   at optimize level 0, `Constant(False)` at any other, `kind` absent, where the name was. -/
   | debug {S : List Encl} {P : List Ctor} {id : List Nat} {ctx : Ctor} {cf : List Ast}
       {cl l : Option Loc} :
