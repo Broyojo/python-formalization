@@ -1358,7 +1358,7 @@ pyio-truncate-keeps-position	proven	Modules/_io/bytesio.c	_io_BytesIO_truncate_i
 pyio-bytesio-getvalue-zero-fill	proven	Modules/_io/bytesio.c	write_bytes_lock_held,BytesIO.write,_io_BytesIO_getvalue_impl,BytesIO.getvalue
 pyio-bytesio-writes-concat	proven	Modules/_io/bytesio.c	_io_BytesIO_write_impl,write_bytes_lock_held,BytesIO.write,_io_BytesIO_getvalue_impl,BytesIO.getvalue
 pyio-bytesio-readlines-hint-doc	refuted	Modules/_io/bytesio.c	_io_BytesIO_readlines_impl,scan_eol_lock_held,IOBase.readlines,IOBase.__iter__,IOBase.__next__,IOBase.readline
-pyio-stringio-c-readlines-hint-doc	proven	Modules/_io/iobase.c	_io__IOBase_readlines_impl,iobase_iter,stringio_iternext,_stringio_readline,_PyIO_find_line_ending,find_control_char
+pyio-stringio-c-readlines-hint-doc	proven	Modules/_io/iobase.c	_io__IOBase_readlines_impl,stringio_iternext,_stringio_readline,_PyIO_find_line_ending,find_control_char
 pyio-stringio-c-newline-legal	refuted	Modules/_io/stringio.c	_io_StringIO___init___impl
 pyio-stringio-c-newline-legal-no-nul	proven	Modules/_io/stringio.c	_io_StringIO___init___impl
 pyio-stringio-py-newline-legal	proven	Lib/_pyio.py	TextIOWrapper._check_newline,TextIOWrapper._configure,TextIOWrapper.__init__,StringIO.__init__
@@ -1458,9 +1458,9 @@ pyio-open-code	proven	Lib/_pyio.py	_open_code_with_warning
 pyio-base-inquiries-false	proven	Modules/_io/iobase.c	_io__IOBase_seekable_impl,_io__IOBase_readable_impl,_io__IOBase_writable_impl
 pyio-base-checks	proven	Lib/_pyio.py	IOBase._checkSeekable,IOBase._checkReadable,IOBase._checkWritable,iobase_check_seekable,iobase_check_readable,iobase_check_writable,_PyIOBase_check_seekable,_PyIOBase_check_readable,_PyIOBase_check_writable
 pyio-base-checks-twins	refuted	Lib/_pyio.py	IOBase._checkSeekable,_PyIOBase_check_seekable
-pyio-base-unsupported-ops	proven	Lib/_pyio.py	iobase_unsupported,_io__IOBase_seek_impl,_io__IOBase_truncate_impl,_io__IOBase_fileno_impl,IOBase._unsupported,IOBase.seek,IOBase.truncate,IOBase.fileno
+pyio-base-unsupported-ops	proven	Lib/_pyio.py	iobase_unsupported,_io__IOBase_truncate_impl,_io__IOBase_fileno_impl,IOBase._unsupported,IOBase.seek,IOBase.truncate,IOBase.fileno
 pyio-base-tell-dispatch	proven	Lib/_pyio.py	IOBase.tell,_io__IOBase_tell_impl
-pyio-base-closed-protocol	proven	Lib/_pyio.py	iobase_is_closed,iobase_closed_get,iobase_check_closed,_PyIOBase_check_closed,iobase_enter,iobase_iter,_io__IOBase_isatty_impl,IOBase._checkClosed,IOBase.__enter__,IOBase.__iter__,IOBase.isatty
+pyio-base-closed-protocol	proven	Lib/_pyio.py	_PyIOBase_check_closed,_io__IOBase_isatty_impl,IOBase._checkClosed,IOBase.isatty
 pyio-base-writelines	proven	Lib/_pyio.py	IOBase.writelines
 pyio-iobase-readline-readahead	proven	Lib/_pyio.py	IOBase.readline
 pyio-base-stubs	proven	Lib/_pyio.py	IOBase._unsupported,RawIOBase.readinto,RawIOBase.write,BufferedIOBase.read,BufferedIOBase.read1,BufferedIOBase.write,BufferedIOBase.detach,TextIOBase.read,TextIOBase.write,TextIOBase.truncate,TextIOBase.readline,TextIOBase.detach
@@ -1521,6 +1521,13 @@ pyio-bytesio-pickle-dict	proven	Modules/_io/bytesio.c	bytesio_getstate,bytesio_g
 pyio-stringio-state-invisible	proven	Modules/_io/stringio.c	stringio_new,_io_StringIO___init___impl,make_intermediate,realize,resize_buffer,write_str,_io_StringIO_write_impl,_io_StringIO_getvalue_impl,_io_StringIO_read_impl,_stringio_readline,_io_StringIO_readline_impl,stringio_iternext,_io_StringIO_truncate_impl,_io_StringIO_seek_impl,_io_StringIO_tell_impl,_io_StringIO_close_impl,_io_StringIO_closed_get_impl,_io_StringIO_line_buffering_get_impl,_io_StringIO_newlines_get_impl
 pyio-stringio-memoryerror-overread	refuted	Modules/_io/stringio.c	realize,resize_buffer,_io_StringIO_readline_impl,_stringio_readline,_io_StringIO_seek_impl,_io_StringIO_write_impl,write_str,_io_StringIO___init___impl
 pyio-stringio-intermediate-overread	refuted	Modules/_io/stringio.c	make_intermediate,_io_StringIO_getvalue_impl,_io_StringIO_write_impl,write_str
+pyio-iobase-is-closed-c	proven	Modules/_io/iobase.c	iobase_is_closed,iobase_closed_get
+pyio-iobase-check-closed-c	proven	Modules/_io/iobase.c	iobase_check_closed,_PyIOBase_check_closed,IOBase._checkClosed
+pyio-iobase-enter-iter	proven	Modules/_io/iobase.c	iobase_enter,iobase_iter,IOBase.__enter__,IOBase.__iter__
+pyio-iobase-seek-c	proven	Modules/_io/iobase.c	_io__IOBase_seek_impl,IOBase.seek
+pyio-iobase-readlines-c	proven	Modules/_io/iobase.c	_io__IOBase_readlines_impl
+pyio-iobase-readlines-py	proven	Lib/_pyio.py	IOBase.readlines
+pyio-iobase-readlines-twins	refuted	Modules/_io/iobase.c	_io__IOBase_readlines_impl,IOBase.readlines
 pyio-iobase-flush-c	proven	Modules/_io/iobase.c	_io__IOBase_flush_impl
 pyio-iobase-flush-twins	refuted	Modules/_io/iobase.c	_io__IOBase_flush_impl
 pyio-iobase-close-c	proven	Modules/_io/iobase.c	_io__IOBase_close_impl

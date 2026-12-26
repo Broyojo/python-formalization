@@ -19,6 +19,7 @@ import PyLean.PyIO.RegDeleg
 import PyLean.PyIO.RegTxt
 import PyLean.PyIO.RegStringState
 import PyLean.PyIO.RegIOBase
+import PyLean.PyIO.IOProtoWrong
 import PyLean.PyIO.RegBufferedC
 
 /-!
@@ -133,7 +134,7 @@ def coreEntries : List Entry := [
     bug := some "pyio-readlines-hint-stops-early"
     notes := "C BytesIO (bytesio.c:628) and _pyio IOBase (_pyio.py:579) stop when the total reaches hint; C _IOBase (iobase.c:766) stops when it exceeds hint." },
   { id := "pyio-stringio-c-readlines-hint-doc", pyFile := "Modules/_io/iobase.c"
-    pyFns := ["_io__IOBase_readlines_impl", "iobase_iter", "stringio_iternext", "_stringio_readline",
+    pyFns := ["_io__IOBase_readlines_impl", "stringio_iternext", "_stringio_readline",
       "_PyIO_find_line_ending", "find_control_char"]
     statement := "For every open C StringIO and hint > 0 (in Py_ssize_t), readlines(hint) returns the documented prefix of readlines(): whole lines until their total exceeds hint."
     source := "Doc/library/io.rst:388-392"

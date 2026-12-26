@@ -2,9 +2,11 @@ import PyLean.DiffCore
 import PyLean.PyIO.DiffFile
 import PyLean.PyIO.IOBaseClose
 import PyLean.PyIO.IOBasePickle
+import PyLean.PyIO.IOProtoDiff
 
 /-! Difftest handler for `difftest/pyio_iobase_diff.py`: the close family over `KObj`
-(`iob_c`, `iob_py`), the object's lifetime (`life_c`) and `__getstate__` (`pickle_c`);
+(`iob_c`, `iob_py`), the object's lifetime (`life_c`), `__getstate__` (`pickle_c`) and the closed check, `seek` and
+`readlines` over arbitrary objects (`proto_c`, `proto_py`, `IOProtoDiff.lean`);
 `none` for a `fn` this file does not own. -/
 
 namespace PyLean.PyIO
@@ -99,6 +101,8 @@ def runIOBase (fn : String) (j : Json) : Option (Except String Json) :=
   | "pickle_c" => some do
     let name ← bNats (← field j "name")
     return Json.mkObj [("ok", encPy bVal (IOBP.cannotPickle name))]
+  | "proto_c" => some (IOProto.runProto true j)
+  | "proto_py" => some (IOProto.runProto false j)
   | _ => none
 
 end PyLean.PyIO

@@ -2,16 +2,61 @@ import PyLean.Registry
 import PyLean.PyIO.IOBaseCloseProps
 import PyLean.PyIO.IOBaseCProps
 import PyLean.PyIO.IOBasePickle
+import PyLean.PyIO.IOProtoProps
 
 /-! Registry entries for the C `_IOBase`/`_RawIOBase` bodies of Modules/_io/iobase.c (3.15.2):
 the close family over the re-entrant `KObj` model (`IOBaseClose.lean`) and the read/write
-helpers over the scripted `UObj` model (`Base.lean`), each against `_pyio`. -/
+helpers over the scripted `UObj` model (`Base.lean`), each against `_pyio`; the closed flag and check,
+`__enter__`, `__iter__`, `seek` and `readlines` over arbitrary objects (`IOProto.lean`). -/
 
 namespace PyLean.PyIO
 
 open PyLean.Registry
 
 def iobaseEntries : List Entry := [
+  { id := "pyio-iobase-is-closed-c", pyFile := "Modules/_io/iobase.c"
+    pyFns := ["iobase_is_closed", "iobase_closed_get"]
+    statement := "The private-flag test and the closed getter of io.IOBase, over any lookup of self.__IOBase_closed, made once: found with any value (False too) is 1 and closed is True; an AttributeError or a subclass is 0 and closed is False; any other exception is -1 and closed raises it. closed is False while the flag is unset and True after any close() whose __setattr__ accepts the flag."
+    source := "the bodies iobase.c:81-84 and :188-195, PyObject_HasAttrWithError Objects/object.c:1393-1492; Doc/library/io.rst IOBase.closed"
+    status := .proven, prop := ``IOProto.IOBaseIsClosedC, thm := some ``IOProto.iobaseIsClosedC_proven
+    notes := "The specification fixes both functions (isClosedSpec_unique). Wrong functions refuted in PyIO/IOProtoWrong.lean: the value's truth, every exception swallowed, every exception propagated, the closed attribute; for the getter the value's truth, exceptions swallowed, -1 read as True, the value itself. Smoke-tested on 3.15.2: f.__dict__['__IOBase_closed'] = False gives f.closed True." },
+  { id := "pyio-iobase-check-closed-c", pyFile := "Modules/_io/iobase.c"
+    pyFns := ["iobase_check_closed", "_PyIOBase_check_closed", "IOBase._checkClosed"]
+    statement := "The closed check, for every object: closed is looked up once and its value, any object, tested once. A true value raises ValueError('I/O operation on closed file.'); an exception of the lookup propagates, except that C counts an AttributeError or a subclass as open; an exception of the truth test propagates, an AttributeError too. _checkClosed() returns None on success. Over the base property C's answer is the presence of the private flag. _pyio's _checkClosed(msg) takes the same steps, with msg, and raises the AttributeError."
+    source := "the bodies iobase.c:198-226 and _pyio.py:473-478; PyObject_IsTrue Objects/object.c:2139-2161; Doc/library/io.rst IOBase.closed"
+    status := .proven, prop := ``IOProto.IOBaseCheckClosedC, thm := some ``IOProto.iobaseCheckClosedC_proven
+    notes := "Wrong functions refuted in PyIO/IOProtoWrong.lean: a raising truth test taken as open, AttributeError matched by class name only (dataclasses.FrozenInstanceError), AttributeError propagated, closed read twice, only the object True accepted, an AttributeError of the truth test swallowed." },
+  { id := "pyio-iobase-enter-iter", pyFile := "Modules/_io/iobase.c"
+    pyFns := ["iobase_enter", "iobase_iter", "IOBase.__enter__", "IOBase.__iter__"]
+    statement := "__enter__() and __iter__(), in C and in _pyio, for every object: one closed check, whose failure is raised; otherwise the result is the stream itself (a value distinct from None and from every other object). The twins differ only when looking up closed raises an AttributeError: C returns self, _pyio raises."
+    source := "the bodies iobase.c:499-505, :680-686 and _pyio.py:482-485, :555-557; Doc/library/io.rst IOBase ('supports the iterator protocol', 'is also a context manager')"
+    status := .proven, prop := ``IOProto.IOBaseEnterIter, thm := some ``IOProto.iobaseEnterIter_proven
+    notes := "Wrong functions refuted for each of the four in PyIO/IOProtoWrong.lean: returning None, no check, the other twin's treatment of AttributeError; in C also returning closed's value. The difftest compares the result with self by identity." },
+  { id := "pyio-iobase-seek-c", pyFile := "Modules/_io/iobase.c"
+    pyFns := ["_io__IOBase_seek_impl", "IOBase.seek"]
+    statement := "io.IOBase.seek(offset, whence=0) with positional arguments: none or more than two raise TypeError; offset, then whence if given, is converted to a C int, the first failure being raised (OverflowError for 2**31, TypeError for 'a', the exception of __index__); after successful conversions UnsupportedOperation('seek'), whatever the values. _pyio's seek raises UnsupportedOperation('<class name>.seek() not supported') for any one or two arguments and converts neither."
+    source := "the bodies iobase.c:119-125 behind clinic/iobase.c.h:39-80, PyLong_AsInt Objects/longobject.c:690-702, and _pyio.py:341-364; Doc/library/io.rst IOBase ('may raise a ValueError (or UnsupportedOperation) when operations they do not support are called')"
+    status := .proven, prop := ``IOProto.IOBaseSeekC, thm := some ``IOProto.iobaseSeekC_proven
+    notes := "Scope: positional arguments (C has no keyword names here). The specification fixes the C function (seekSpec_unique). Wrong functions refuted in PyIO/IOProtoWrong.lean: no conversion, whence first, whence not converted, offset as Py_ssize_t. Smoke-tested on 3.15.2: seek(2**31) OverflowError, seek('a') TypeError in C, UnsupportedOperation in _pyio." },
+  { id := "pyio-iobase-readlines-c", pyFile := "Modules/_io/iobase.c"
+    pyFns := ["_io__IOBase_readlines_impl"]
+    statement := "io.IOBase.readlines(hint=-1), for every object, iterator and argument: the hint is converted first (None is -1; TypeError, OverflowError or the exception of __index__), then iter(self), whose exception propagates and whose non-iterator result is a TypeError. For hint <= 0 the length hint of self is asked, then every item is returned in order, of any type, no len taken. For hint > 0 each line is appended and its len taken, and the call ends right after the first line that makes the total size exceed hint, or at StopIteration. Any other exception of the iterator or of len propagates and no list is returned. The final state fixes the calls made. With the base __iter__ a closed stream raises ValueError and reads nothing."
+    source := "the body iobase.c:718-778 behind clinic/iobase.c.h:355-375, Python/modsupport.c:15-35, list_extend_iter_lock_held Objects/listobject.c:1301-1373; Doc/library/io.rst IOBase.readlines ('no more lines will be read if the total size (in bytes/characters) of all lines so far exceeds hint')"
+    status := .proven, prop := ``IOProto.IOBaseReadlinesC, thm := some ``IOProto.iobaseReadlinesC_proven
+    notes := "Hypothesis SizeOk: a length is a Py_ssize_t (type invariant of PyObject_Size). The loops take fuel f, and the statement is an equivalence: the call is finished within f iterator calls exactly when a run of at most f calls exists, so a run that never ends has no result. The specification fixes the function (readlinesSpec_unique). Wrong functions refuted in PyIO/IOProtoWrong.lean: the last line dropped, stopping when the total reaches hint, length + line_length > hint in Py_ssize_t (overflows), the partial list instead of the exception, len asked without a hint, the hint ignored, iter(self) before the conversion." },
+  { id := "pyio-iobase-readlines-py", pyFile := "Lib/_pyio.py"
+    pyFns := ["IOBase.readlines"]
+    statement := "_pyio's IOBase.readlines(hint) for None or an int, for every object and iterator: as pyio-iobase-readlines-c after the conversion, except that the loop with hint > 0 ends when the total size reaches hint."
+    source := "the body _pyio.py:565-581"
+    status := .proven, prop := ``IOProto.IOBaseReadlinesP, thm := some ``IOProto.iobaseReadlinesP_proven
+    notes := "Scope: hint None or an int; a float hint is pyio-bytesio-readlines-float-twins. The early stop is bugs/pyio-readlines-hint-stops-early." },
+  { id := "pyio-iobase-readlines-twins", pyFile := "Modules/_io/iobase.c"
+    pyFns := ["_io__IOBase_readlines_impl", "IOBase.readlines"]
+    statement := "readlines(hint) gives the same result in C and _pyio for every object and every int hint in Py_ssize_t."
+    source := "invariant: C accelerator vs pure-Python twin"
+    status := .refuted, prop := ``IOProto.IOBaseReadlinesTwins, thm := some ``IOProto.iobaseReadlinesTwins_refuted
+    bug := some "pyio-readlines-hint-stops-early"
+    notes := "Three lines of two characters and readlines(2): C stops when the total exceeds hint (iobase.c:766) and returns two lines, _pyio when it reaches it (_pyio.py:579) and returns one." },
   { id := "pyio-iobase-flush-c", pyFile := "Modules/_io/iobase.c"
     pyFns := ["_io__IOBase_flush_impl"]
     statement := "IOBase.flush() reads only the private closed flag (never the closed property), changes nothing, and returns None when the flag is unset and raises ValueError('I/O operation on closed file.') when set; _pyio's flush is _checkClosed() over the closed property, and the two agree whenever closed is the base property."

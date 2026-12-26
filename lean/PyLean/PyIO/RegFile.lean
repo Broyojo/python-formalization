@@ -53,7 +53,7 @@ def fileEntries : List Entry := [
     statement := "On an IOBase object whose class does not override them, seekable(), readable() and writable() return False and leave the object unchanged (both twins)."
     source := "Doc/library/io.rst (IOBase.readable/seekable/writable); invariant: C and Python twins agree"
     status := .proven, prop := ``BaseInquiriesFalse, thm := some ``baseInquiriesFalse_proven
-    notes := "The _pyio bodies are `return False` and are excluded as trivial in the inventory." },
+    notes := "The bodies are constants (Py_RETURN_FALSE, `return False`): the rows of both twins are excluded as trivial in the inventory. What the default answers cause is stated by pyio-base-checks." },
   { id := "pyio-base-checks", pyFile := "Lib/_pyio.py"
     pyFns := ["IOBase._checkSeekable", "IOBase._checkReadable", "IOBase._checkWritable",
       "iobase_check_seekable", "iobase_check_readable", "iobase_check_writable",
@@ -70,25 +70,23 @@ def fileEntries : List Entry := [
     bug := some "pyio-buffered-init-inquiry-truthy"
     notes := "seekable() returning 1: iobase.c:419 refuses it (`res != Py_True`), _pyio.py:433 accepts it. The same check behind the Buffered* constructors." },
   { id := "pyio-base-unsupported-ops", pyFile := "Lib/_pyio.py"
-    pyFns := ["iobase_unsupported", "_io__IOBase_seek_impl", "_io__IOBase_truncate_impl",
+    pyFns := ["iobase_unsupported", "_io__IOBase_truncate_impl",
       "_io__IOBase_fileno_impl", "IOBase._unsupported", "IOBase.seek", "IOBase.truncate", "IOBase.fileno"]
-    statement := "seek, truncate and fileno on a bare IOBase, and tell when seek is not overridden, leave the object unchanged and raise UnsupportedOperation with the method name in C ('seek', 'truncate', 'fileno') and with '<class name>.<method>() not supported' in _pyio, for every class name."
+    statement := "seek(0), truncate() and fileno() on a bare IOBase, and tell() when seek is not overridden, leave the object unchanged and raise UnsupportedOperation with the method name in C ('seek', 'truncate', 'fileno') and with '<class name>.<method>() not supported' in _pyio, for every class name."
     source := "Doc/library/io.rst (IOBase: methods 'raise UnsupportedOperation'); the bodies iobase.c:87-91, :119-125, :153-159, :528-533 and _pyio.py:341-344, :348-376, :495-501"
     status := .proven, prop := ``BaseUnsupportedOps, thm := some ``baseUnsupportedOps_proven
-    notes := "Smoke-tested on 3.15.2 with a subclass S: 'S.seek() not supported' and so on in _pyio, 'seek' in C." },
+    notes := "seek is stated for valid arguments only: C converts them first (pyio-iobase-seek-c). Smoke-tested on 3.15.2 with a subclass S: 'S.seek() not supported' and so on in _pyio, 'seek' in C." },
   { id := "pyio-base-tell-dispatch", pyFile := "Lib/_pyio.py"
     pyFns := ["IOBase.tell", "_io__IOBase_tell_impl"]
     statement := "tell() is self.seek(0, 1) in both twins: with an overriding seek it calls that seek exactly once with (0, 1) and returns what it returned, or raises what it raised; without one it raises the base seek's UnsupportedOperation."
     source := "Doc/library/io.rst (IOBase.tell: 'Return the current stream position'); the bodies _pyio.py:366-368 and iobase.c:134-138"
     status := .proven, prop := ``BaseTellDispatch, thm := some ``baseTellDispatch_proven },
   { id := "pyio-base-closed-protocol", pyFile := "Lib/_pyio.py"
-    pyFns := ["iobase_is_closed", "iobase_closed_get", "iobase_check_closed", "_PyIOBase_check_closed",
-      "iobase_enter", "iobase_iter", "_io__IOBase_isatty_impl", "IOBase._checkClosed",
-      "IOBase.__enter__", "IOBase.__iter__", "IOBase.isatty"]
-    statement := "Over a closed attribute that is the base property or an override answering any object or raising: __enter__ and __iter__ return self, _checkClosed None and isatty() False when closed is falsy; a truthy closed raises ValueError('I/O operation on closed file.'), or ValueError(msg) for _pyio's _checkClosed(msg); an exception from closed propagates, except that C counts an AttributeError as open; C's _checkClosed refuses a msg argument with TypeError. None of them changes the object."
+    pyFns := ["_PyIOBase_check_closed", "_io__IOBase_isatty_impl", "IOBase._checkClosed", "IOBase.isatty"]
+    statement := "Over a closed attribute that is the base property or an override answering a bool, an int, None or an exception (IRet): __enter__ and __iter__ succeed (their result is stated by pyio-iobase-enter-iter), _checkClosed None and isatty() False when closed is falsy; a truthy closed raises ValueError('I/O operation on closed file.'), or ValueError(msg) for _pyio's _checkClosed(msg); an exception from closed propagates, except that C counts an AttributeError as open; C's _checkClosed refuses a msg argument with TypeError. None of them changes the object."
     source := "Doc/library/io.rst (IOBase.closed; IOBase: 'calling any method on a closed stream ... ValueError'); the bodies _pyio.py:473-485, :503-509, :555-557 and iobase.c:197-226, :499-505, :544-550, :680-686"
     status := .proven, prop := ``BaseClosedProtocol, thm := some ``baseClosedProtocol_proven
-    notes := "self is encoded as None for __enter__ and __iter__ (the difftest maps `f.__enter__() is f` to None). Smoke-tested on 3.15.2: closed returning 2 raises in both; closed raising AttributeError gives None in C and AttributeError in _pyio." },
+    notes := "Any object, a truth test that raises, subclasses of AttributeError and the identity of self are stated by pyio-iobase-check-closed-c and pyio-iobase-enter-iter; here AttributeError is the class itself and self is encoded as None. Smoke-tested on 3.15.2: closed returning 2 raises in both; closed raising AttributeError gives None in C and AttributeError in _pyio." },
   { id := "pyio-base-writelines", pyFile := "Lib/_pyio.py"
     pyFns := ["IOBase.writelines"]
     statement := "_pyio's IOBase.writelines(lines), over a fallible closed, fallible write calls and an iterator that may raise after its lines: if _checkClosed() fails its exception is raised before any write; otherwise write is called with each line in order until one raises, whose exception propagates with no later line written; if none raises, the iterator's exception propagates, or the result is None."
