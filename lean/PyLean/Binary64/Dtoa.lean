@@ -453,14 +453,14 @@ def dtoa023 (dd : F64) (mode : Nat) (ndigits0 : Int) : Option DtoaOut :=
 
 /-- The mode normalization of dtoa.c:2350-2357: modes outside 0-9 become 0, and the
 debugging modes 6-9 become 2-5 with `try_quick = 0`. -/
-def dtoaMode (mode0 : Nat) : Nat × Bool :=
-  let mode1 : Nat := if 9 < mode0 then 0 else mode0
+def dtoaMode (mode0 : Int) : Nat × Bool :=
+  let mode1 : Nat := if mode0 < 0 || 9 < mode0 then 0 else mode0.toNat
   if 5 < mode1 then (mode1 - 4, false) else (mode1, true)
 
-/-- `_Py_dg_dtoa`, dtoa.c:2197-2814, every mode. C's `int mode` is a `Nat` here: a
-negative mode becomes 0 at dtoa.c:2350, exactly as a mode above 9 does. `none` means
-the model's fuel ran out. -/
-def _Py_dg_dtoa (dd : F64) (mode0 : Nat) (ndigits0 : Int) : Option DtoaOut :=
+/-- `_Py_dg_dtoa`, dtoa.c:2197-2814, every mode. C's `int mode` and `int ndigits` are `Int`s;
+a mode below 0 or above 9 becomes 0 (`dtoaMode`, dtoa.c:2350-2351). `none` means the model's
+fuel ran out. -/
+def _Py_dg_dtoa (dd : F64) (mode0 : Int) (ndigits0 : Int) : Option DtoaOut :=
   let sign := word0 dd &&& Sign_bit != 0
   let u := if sign then setWord0 dd (word0 dd - Sign_bit) else dd
   if (word0 u &&& Exp_mask) == Exp_mask then

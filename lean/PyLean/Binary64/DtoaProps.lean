@@ -95,7 +95,7 @@ theorem abs_fields (x : F64) :
 /-- `_Py_dg_dtoa` on infinities, NaNs and zeros, dtoa.c:2260-2272: the digit strings
 `Infinity`, `NaN` and `0`, the sign of the input, and `decpt` 9999, 9999 and 1. -/
 def DtoaSpecial : Prop :=
-  ∀ (dd : F64) (mode : Nat) (n : Int),
+  ∀ (dd : F64) (mode : Int) (n : Int),
     (dd.isInf = true → _Py_dg_dtoa dd mode n =
       some { digits := [73, 110, 102, 105, 110, 105, 116, 121], decpt := 9999, sign := dd.sign }) ∧
     (dd.isNaN = true → _Py_dg_dtoa dd mode n =
@@ -155,7 +155,7 @@ theorem reprSpecial_proven : ReprSpecial := by
   intro x
   have hdef : float_repr x = (format_float_short x 114 0 0 { add_dot_0 := true } false).map
       fun r => render r.1 := rfl
-  obtain ⟨h1, h2, h3⟩ := dtoaSpecial_proven x 0 0
+  obtain ⟨h1, h2, h3⟩ := dtoaSpecial_proven x ((0 : Nat) : Int) 0
   refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
   · rw [hdef]; unfold format_float_short; rw [h2 h]
     cases x.sign <;> rfl
@@ -322,19 +322,20 @@ theorem dtoaBigG_3 (u : F64) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc :
     dtoaBigG u 3 false b0 be bbits denorm kc b20 s20 b5 s5 k0 ilim0 ilim1 nd =
       dtoaBig u 3 b0 be bbits denorm kc b20 s20 b5 s5 k0 ilim0 ilim1 nd := rfl
 
-/-- dtoa.c:2350-2351: a mode above 9 is mode 0. -/
-theorem dtoa_mode_gt9 (dd : F64) (m : Nat) (nd : Int) (h : 9 < m) :
+/-- dtoa.c:2350-2351: a mode below 0 or above 9 is mode 0. -/
+theorem dtoa_mode_outside (dd : F64) (m nd : Int) (h : m < 0 ∨ 9 < m) :
     _Py_dg_dtoa dd m nd = _Py_dg_dtoa dd 0 nd := by
   have e : dtoaMode m = dtoaMode 0 := by
-    unfold dtoaMode; simp [h]
+    unfold dtoaMode; rcases h with h | h <;> simp [h]
   unfold _Py_dg_dtoa
   rw [e]
 
-/-- A mode above 9 is mode 0 (dtoa.c:2229, :2350-2351). -/
-def DtoaModeAbove9 : Prop :=
-  ∀ (dd : F64) (m : Nat) (nd : Int), 9 < m → _Py_dg_dtoa dd m nd = _Py_dg_dtoa dd 0 nd
+/-- "Values of mode other than 0-9 are treated as mode 0" (dtoa.c:2229, the reset at
+:2350-2351): negative modes and modes above 9, for every double and every `ndigits`. -/
+def DtoaModeOutside : Prop :=
+  ∀ (dd : F64) (m nd : Int), m < 0 ∨ 9 < m → _Py_dg_dtoa dd m nd = _Py_dg_dtoa dd 0 nd
 
-theorem dtoaModeAbove9_proven : DtoaModeAbove9 := fun dd m nd h => dtoa_mode_gt9 dd m nd h
+theorem dtoaModeOutside_proven : DtoaModeOutside := fun dd m nd h => dtoa_mode_outside dd m nd h
 
 theorem dtoa_eq0 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 0 nd = dtoa023 dd 0 nd := rfl
 theorem dtoa_eq2 (dd : F64) (nd : Int) : _Py_dg_dtoa dd 2 nd = dtoa023 dd 2 nd := rfl

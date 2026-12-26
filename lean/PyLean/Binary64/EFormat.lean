@@ -157,6 +157,7 @@ theorem eformat_of_dtoa (x : F64) (p : Nat) (fl : DtsFlags) (upper : Bool) (out 
     (hl : out.digits.length ≤ p + 1) :
     (format_float_short x 101 2 ((p : Int) + 1) fl upper).map (fun r => mantissaDigits r.1) =
       some (p + 1) := by
+  replace h : _Py_dg_dtoa x ((2 : Nat) : Int) ((p : Int) + 1) = some out := h
   unfold format_float_short
   rw [h]
   simp only

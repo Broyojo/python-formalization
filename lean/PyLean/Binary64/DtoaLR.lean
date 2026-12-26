@@ -817,7 +817,7 @@ theorem mode4_core (tq : Bool) (hQ : tq = true → QuickLRSig) (x0 : F64) (hx0 :
         (o = { digits := r0.1.reverse, decpt := r0.2 + 1, sign := x0.sign } ∨
           (tq = true ∧ max nd 1 ≤ 14 ∧ Mode2ResultV x0.sign x0.abs.toRat nd o))
       else Mode2ResultV x0.sign x0.abs.toRat nd o) := by
-  obtain ⟨r0, h0, hd0, hin0, hns0⟩ := shortest_core x0 0 (Or.inl rfl) hx0 hz0 0
+  obtain ⟨r0, h0, hd0, hin0, hns0, -⟩ := shortest_core x0 0 (Or.inl rfl) hx0 hz0 0
   simp only [show ((0 : Nat) != 1) = true from rfl, Bool.true_and] at hin0 hns0
   refine ⟨r0, ?_⟩
   suffices H : ∃ o, dtoaV45 x0 4 tq nd = some o ∧
@@ -2129,7 +2129,7 @@ theorem mode5_core (tq : Bool) (x0 : F64) (hx0 : x0.isFinite = true) (hz0 : x0.i
         (o = { digits := r0.1.reverse, decpt := r0.2 + 1, sign := x0.sign } ∨
           (tq = true ∧ nd + E + 1 ≤ 14 ∧ Mode3R x0.sign x0.abs.toRat nd o))
       else Mode3R x0.sign x0.abs.toRat nd o) := by
-  obtain ⟨r0, h0, hd0, hin0, hns0⟩ := shortest_core x0 0 (Or.inl rfl) hx0 hz0 0
+  obtain ⟨r0, h0, hd0, hin0, hns0, -⟩ := shortest_core x0 0 (Or.inl rfl) hx0 hz0 0
   simp only [show ((0 : Nat) != 1) = true from rfl, Bool.true_and] at hin0 hns0
   refine ⟨r0, ?_⟩
   suffices H : ∃ o, dtoaV45 x0 5 tq nd = some o ∧

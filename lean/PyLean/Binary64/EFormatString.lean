@@ -182,6 +182,7 @@ theorem ffs_e (x : F64) (p : Nat) (out : DtoaOut) (h : _Py_dg_dtoa x 2 ((p : Int
       some ((if out.sign then [45] else []) ++ out.digits.headD 0 ::
         (if p = 0 then [] else 46 :: (out.digits.tail ++ List.replicate (p + 1 - out.digits.length) 48)) ++
         101 :: fmtExp (out.decpt - 1), .finite) := by
+  replace h : _Py_dg_dtoa x ((2 : Nat) : Int) ((p : Int) + 1) = some out := h
   unfold format_float_short
   rw [h]
   simp only

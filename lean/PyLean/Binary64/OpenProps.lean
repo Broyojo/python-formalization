@@ -67,15 +67,41 @@ def DtoaFixedValue : Prop :=
       IsRoundHalfEven (Rat.abs x.toRat * (10 : Rat) ^ ndigits) M ∧
       (x.isZero = false → NoTrailZero out)
 
-/-- Mode 0 of `_Py_dg_dtoa` (what `repr(float)` uses) returns, for every finite nonzero `x`
-of either sign, the sign of `x` (dtoa.c:2251-2258) and ASCII digits that read back as `|x|`
-under correct rounding (nearest, ties to even), and no string of fewer digits does: no
-`M * 10 ^ e` with `M < 10 ^ (len - 1)` rounds to `|x|`. -/
+/-- The last character is an even digit (ASCII `0` is 48, so a digit and its code have the same
+parity). -/
+def LastDigitEven (out : DtoaOut) : Prop := ∀ c, out.digits.getLast? = some c → c % 2 = 0
+
+/-- Which string `_Py_dg_dtoa` picks when several of the same length are acceptable (`I` says
+which values are): the one closest to `y`, and of two equally close ones the one whose last
+digit is even (dtoa.c:2691-2733). For every value `M * 10 ^ e` with at most as many digits as
+`out` that is acceptable, `out` reads a value strictly closer to `y`, or that same value, or an
+equally close one, and then its last digit is even. The closest string of that length overall
+may be unacceptable: `2 ** -44` lies halfway between 5.684341886080801e-14 and
+5.684341886080802e-14, and only the second reads back, since the gap below a power of two is
+half the gap above. -/
+def ClosestAccepted (y : Rat) (I : Rat → Prop) (out : DtoaOut) : Prop :=
+  ∀ (M : Nat) (e : Int), M < 10 ^ out.digits.length → I ((M : Rat) * (10 : Rat) ^ e) →
+    Rat.abs (digitsValue out - y) < Rat.abs ((M : Rat) * (10 : Rat) ^ e - y) ∨
+    digitsValue out = (M : Rat) * (10 : Rat) ^ e ∨
+    (Rat.abs (digitsValue out - y) = Rat.abs ((M : Rat) * (10 : Rat) ^ e - y) ∧ LastDigitEven out)
+
+/-- The result of mode 0 for a finite nonzero `x`: the sign of `x` (dtoa.c:2251-2258); ASCII
+digits that read back as `|x|` under correct rounding (nearest, ties to even); no string of
+fewer digits does: no `M * 10 ^ e` with `M < 10 ^ (len - 1)` rounds to `|x|`; and of the strings
+of that length that do, it is the one closest to `|x|`, a tie going to the even last digit
+(`ClosestAccepted`). These fix `(digits, decpt, sign)` completely (`dtoaDetermined_proven`,
+DtoaUnique.lean). -/
+def ShortestResult (x : F64) (out : DtoaOut) : Prop :=
+  out.sign = x.sign ∧ (∀ c ∈ out.digits, isDigit c = true) ∧ ofRat (digitsValue out) = x.abs ∧
+    (∀ (M : Nat) (e : Int), M < 10 ^ (out.digits.length - 1) → ofRat ((M : Rat) * (10 : Rat) ^ e) ≠ x.abs) ∧
+    ClosestAccepted x.abs.toRat (fun v => ofRat v = x.abs) out
+
+/-- Mode 0 of `_Py_dg_dtoa` (what `repr(float)` uses), and every mode outside 0-9, which
+dtoa.c:2350-2351 turns into it, returns `ShortestResult` for every finite nonzero `x` of either
+sign and every `ndigits`, which it ignores (dtoa.c:2366). -/
 def DtoaShortestRoundTrip : Prop :=
-  ∀ x : F64, x.isFinite = true → x.isZero = false →
-    ∃ out, _Py_dg_dtoa x 0 0 = some out ∧ out.sign = x.sign ∧ (∀ c ∈ out.digits, isDigit c = true) ∧
-      ofRat (digitsValue out) = x.abs ∧
-      ∀ (M : Nat) (e : Int), M < 10 ^ (out.digits.length - 1) → ofRat ((M : Rat) * (10 : Rat) ^ e) ≠ x.abs
+  ∀ (x : F64) (mode nd : Int), x.isFinite = true → x.isZero = false → mode ≤ 0 ∨ 9 < mode →
+    ∃ out, _Py_dg_dtoa x mode nd = some out ∧ ShortestResult x out
 
 /-- `round(x)` is the nearest int, with ties to even. -/
 def FloatRoundHalfEven : Prop :=

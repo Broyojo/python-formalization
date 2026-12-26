@@ -133,14 +133,7 @@ theorem smallIntDigits_shape (ds : F64) (ilim : Int) : ∀ (fuel i : Nat) (u : F
 
 /-! ## A result of that shape has a nonzero leading digit -/
 
-theorem revVal_lt : ∀ s : List Nat, AllDig s → revVal s < 10 ^ s.length
-  | [], _ => by simp [revVal]
-  | d :: s, h => by
-    have hd := h d (by simp)
-    simp only [isDigit, Bool.and_eq_true, decide_eq_true_eq] at hd
-    have := revVal_lt s (fun c hc => h c (by simp [hc]))
-    simp only [revVal, List.length_cons, Nat.pow_succ]
-    omega
+theorem revVal_lt (s : List Nat) (h : AllDig s) : revVal s < 10 ^ s.length := DS.revVal_lt10 s h
 
 /-- A result of the loops' shape, with value `M * 10 ** (kk + 1 - n)` and
 `M >= 10 ** (n - 1)`, has between 1 and `n` digits and a nonzero leading digit:
@@ -1532,13 +1525,13 @@ theorem noTrail_of_short {out : DtoaOut} (hd : ∀ c ∈ out.digits, isDigit c =
 /-- Mode 0 (`repr`) returns no last `0`: a consequence of `DtoaShortestRoundTrip`. -/
 theorem dtoaMode0_noTrail (x : F64) (hx : x.isFinite = true) (hz : x.isZero = false) :
     ∃ out, _Py_dg_dtoa x 0 0 = some out ∧ NoTrailZero out := by
-  obtain ⟨out, h, -, hd, hv, hns⟩ := DS.dtoaShortestRoundTrip_proven x hx hz
+  obtain ⟨out, h, -, hd, hv, hns, -⟩ := DS.dtoaShortestRoundTrip_proven x 0 0 hx hz (by decide)
   exact ⟨out, h, noTrail_of_short hd (fun v => ofRat v = x.abs) hv hns⟩
 
 /-- Mode 1 returns no last `0`: a consequence of `DtoaMode1Shortest`. -/
 theorem dtoaMode1_noTrail (x : F64) (hx : x.isFinite = true) (hz : x.isZero = false) (nd : Int) :
     ∃ out, _Py_dg_dtoa x 1 nd = some out ∧ NoTrailZero out := by
-  obtain ⟨out, h, -, hd, hin, -, hns⟩ := DS.dtoaMode1Shortest_proven x hx hz nd
+  obtain ⟨out, h, -, hd, hin, -, hns, -⟩ := DS.dtoaMode1Shortest_proven x hx hz nd
   exact ⟨out, h, noTrail_of_short hd (fun v => DS.InIv x.abs.toRat (DS.loH x.abs) (DS.hiH x.abs) false v) hin
     (fun M e hM => hns M e hM)⟩
 

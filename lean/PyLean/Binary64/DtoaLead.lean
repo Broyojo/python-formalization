@@ -609,13 +609,13 @@ theorem lead_of_short {out : DtoaOut} (hd : ∀ c ∈ out.digits, isDigit c = tr
 /-- Mode 0 (`repr`) starts with a digit other than `0`: a consequence of `DtoaShortestRoundTrip`. -/
 theorem dtoaMode0_lead (x : F64) (hx : x.isFinite = true) (hz : x.isZero = false) :
     ∃ out, _Py_dg_dtoa x 0 0 = some out ∧ out.digits.head? ≠ some 48 := by
-  obtain ⟨out, h, -, hd, hv, hns⟩ := DS.dtoaShortestRoundTrip_proven x hx hz
+  obtain ⟨out, h, -, hd, hv, hns, -⟩ := DS.dtoaShortestRoundTrip_proven x 0 0 hx hz (by decide)
   exact ⟨out, h, lead_of_short hd (fun v => ofRat v = x.abs) hv hns⟩
 
 /-- Mode 1 starts with a digit other than `0`: a consequence of `DtoaMode1Shortest`. -/
 theorem dtoaMode1_lead (x : F64) (hx : x.isFinite = true) (hz : x.isZero = false) (nd : Int) :
     ∃ out, _Py_dg_dtoa x 1 nd = some out ∧ out.digits.head? ≠ some 48 := by
-  obtain ⟨out, h, -, hd, hin, -, hns⟩ := DS.dtoaMode1Shortest_proven x hx hz nd
+  obtain ⟨out, h, -, hd, hin, -, hns, -⟩ := DS.dtoaMode1Shortest_proven x hx hz nd
   exact ⟨out, h, lead_of_short hd (fun v => DS.InIv x.abs.toRat (DS.loH x.abs) (DS.hiH x.abs) false v) hin
     (fun M e hM => hns M e hM)⟩
 

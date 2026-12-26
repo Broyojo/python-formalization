@@ -13,6 +13,9 @@ back to `x` (`DtoaShortestRoundTrip`).
 * `shortestDigits_val`: the loop of dtoa.c:2686-2753 keeps `b / S` the rest of `x` and
   `mlo / S`, `mhi / S` the two half gaps in units of the current digit, stops within
   18 digits, and returns a value in the interval no shorter string reaches.
+* `Near`, `near_down`, `near_up`: at the last digit the loop returns the closest to `x` of the
+  strings of that length in the interval, ties to the even digit (dtoa.c:2691-2733). `tieOK_of`
+  rules out, for a double, the branches of :2697-2705 and :2716-2718 that would break this.
 * `small0_val`: the small-integer loop (dtoa.c:2501-2541) in mode 0 is exact.
 * The `k` estimate is at most one too large (`k_low`), so after the `k_check` fix-up
   `10 ** k <= x`.
@@ -513,16 +516,14 @@ theorem grid10 (M : Nat) {e c : Int} (h : c ≤ e) :
   rw [DF.t10_eq (show e = ((e - c).toNat : Int) + c by omega), DF.t10_add, Dk.z10_nat]
   push_cast; grind
 
-/-- If neither the truncation `W * u` of `X` at the `i`-th digit (`u = 10 ** (k + 1 - i)`) nor
-the round-up `(W + 1) * u` lies in the interval, no string of at most `i` digits does. -/
-theorem noShort_step {X lo hi : Rat} {ev : Bool} (hlo : 0 < lo) (hhi : 0 < hi) {W : Nat} {ρ : Rat}
-    {k : Int} {i : Nat} (hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1)
+/-- No string of at most `i` digits lies strictly between the truncation `W * u` of `X` at the
+`i`-th digit (`u = 10 ** (k + 1 - i)`) and the round-up `(W + 1) * u`. -/
+theorem grid_split {X : Rat} {W : Nat} {ρ : Rat} {k : Int} {i : Nat} (hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1)
     (hX : X = ((W : Rat) + ρ) * (10 : Rat) ^ (k + 1 - i)) (hK : (10 : Rat) ^ k ≤ X)
-    (hw : ¬ InIv X lo hi ev ((W : Rat) * (10 : Rat) ^ (k + 1 - i)))
-    (hw1 : ¬ InIv X lo hi ev (((W : Rat) + 1) * (10 : Rat) ^ (k + 1 - i))) :
-    ∀ (M : Nat) (e : Int), M < 10 ^ i → ¬ InIv X lo hi ev ((M : Rat) * (10 : Rat) ^ e) := by
-  intro M e hM hv
-  generalize hu : (10 : Rat) ^ (k + 1 - i) = u at hX hw hw1
+    (M : Nat) (e : Int) (hM : M < 10 ^ i) :
+    ((M : Rat) * (10 : Rat) ^ e ≤ X → (M : Rat) * (10 : Rat) ^ e ≤ (W : Rat) * (10 : Rat) ^ (k + 1 - i)) ∧
+    (X < (M : Rat) * (10 : Rat) ^ e → ((W : Rat) + 1) * (10 : Rat) ^ (k + 1 - i) ≤ (M : Rat) * (10 : Rat) ^ e) := by
+  generalize hu : (10 : Rat) ^ (k + 1 - i) = u at hX ⊢
   have hu0 : 0 < u := by rw [← hu]; exact DF.t10_pos _
   -- `10 ** k = 10 ** (i - 1) * u`, so `W >= 10 ** (i - 1)` when `i >= 1`
   have hsmall : e ≤ k - i → (M : Rat) * (10 : Rat) ^ e < (10 : Rat) ^ k := by
@@ -531,13 +532,10 @@ theorem noShort_step {X lo hi : Rat} {ev : Bool} (hlo : 0 < lo) (hhi : 0 < hi) {
     have h2 := Rat.mul_lt_mul_of_pos_right h1 (DF.t10_pos e)
     rw [← Dk.z10_nat, ← DF.t10_add] at h2
     exact lt_le h2 (Dk.ten_le (by omega))
-  by_cases hvx : (M : Rat) * (10 : Rat) ^ e ≤ X
-  · apply hw
-    have hWX : (W : Rat) * u ≤ X := by
-      rw [hX]; exact Rat.mul_le_mul_of_nonneg_right (show (W : Rat) ≤ (W : Rat) + ρ by grind) (Rat.le_of_lt hu0)
-    apply inIv_below hhi hv _ hWX
+  constructor
+  · intro hvx
     by_cases he : k + 1 - i ≤ e
-    · rw [grid10 M he, hu] at hv hvx ⊢
+    · rw [grid10 M he, hu] at hvx ⊢
       rw [hX] at hvx
       generalize M * 10 ^ (e - (k + 1 - i)).toNat = N at hvx ⊢
       have h1 := Rat.le_of_mul_le_mul_right hvx hu0
@@ -565,22 +563,218 @@ theorem noShort_step {X lo hi : Rat} {ev : Bool} (hlo : 0 < lo) (hhi : 0 < hi) {
           Rat.mul_le_mul_of_nonneg_right (by exact_mod_cast hW) (Rat.le_of_lt hu0)
         rw [e10] at h1
         exact Rat.le_of_lt (lt_le h1 this)
-  · have hvx' : X < (M : Rat) * (10 : Rat) ^ e := Rat.not_le.1 hvx
+  · intro hvx'
     by_cases he : k + 1 - i ≤ e
-    · apply hw1
-      rw [grid10 M he, hu] at hv hvx'
-      generalize M * 10 ^ (e - (k + 1 - i)).toNat = N at hv hvx'
-      have hXu : X < ((W : Rat) + 1) * u := by
-        rw [hX]; exact Rat.mul_lt_mul_of_pos_right (by grind) hu0
-      apply inIv_above hlo hv (Rat.le_of_lt hXu)
+    · rw [grid10 M he, hu] at hvx' ⊢
+      generalize M * 10 ^ (e - (k + 1 - i)).toNat = N at hvx' ⊢
       rw [hX] at hvx'
       have h1 := Rat.lt_of_mul_lt_mul_right hvx' (Rat.le_of_lt hu0)
-      have : W + 1 ≤ N := by
+      have hN : W + 1 ≤ N := by
         have : (W : Rat) < (N : Rat) := by grind
         have := Rat.natCast_lt_natCast.1 this; omega
-      exact Rat.mul_le_mul_of_nonneg_right (by exact_mod_cast this) (Rat.le_of_lt hu0)
+      exact Rat.mul_le_mul_of_nonneg_right (by exact_mod_cast hN) (Rat.le_of_lt hu0)
     · have := hsmall (by omega)
       grind
+
+/-- If neither the truncation `W * u` of `X` at the `i`-th digit (`u = 10 ** (k + 1 - i)`) nor
+the round-up `(W + 1) * u` lies in the interval, no string of at most `i` digits does. -/
+theorem noShort_step {X lo hi : Rat} {ev : Bool} (hlo : 0 < lo) (hhi : 0 < hi) {W : Nat} {ρ : Rat}
+    {k : Int} {i : Nat} (hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1)
+    (hX : X = ((W : Rat) + ρ) * (10 : Rat) ^ (k + 1 - i)) (hK : (10 : Rat) ^ k ≤ X)
+    (hw : ¬ InIv X lo hi ev ((W : Rat) * (10 : Rat) ^ (k + 1 - i)))
+    (hw1 : ¬ InIv X lo hi ev (((W : Rat) + 1) * (10 : Rat) ^ (k + 1 - i))) :
+    ∀ (M : Nat) (e : Int), M < 10 ^ i → ¬ InIv X lo hi ev ((M : Rat) * (10 : Rat) ^ e) := by
+  intro M e hM hv
+  obtain ⟨g1, g2⟩ := grid_split hρ0 hρ1 hX hK M e hM
+  have hu0 := DF.t10_pos (k + 1 - (i : Int))
+  by_cases hvx : (M : Rat) * (10 : Rat) ^ e ≤ X
+  · refine hw (inIv_below hhi hv (g1 hvx) ?_)
+    rw [hX]; exact Rat.mul_le_mul_of_nonneg_right (show (W : Rat) ≤ (W : Rat) + ρ by grind) (Rat.le_of_lt hu0)
+  · refine hw1 (inIv_above hlo hv ?_ (g2 (Rat.not_le.1 hvx)))
+    rw [hX]; exact Rat.mul_le_mul_of_nonneg_right (by grind) (Rat.le_of_lt hu0)
+
+/-! ## The closest string -/
+
+/-- `v` is the member of the interval closest to `X` among the values of at most `n` digits, and
+when another one is equally close, `P` (the last digit of `v` is even). -/
+def Near (X lo hi : Rat) (ev : Bool) (v : Rat) (n : Nat) (P : Prop) : Prop :=
+  ∀ (M : Nat) (e : Int), M < 10 ^ n → InIv X lo hi ev ((M : Rat) * (10 : Rat) ^ e) →
+    Rat.abs (v - X) < Rat.abs ((M : Rat) * (10 : Rat) ^ e - X) ∨ v = (M : Rat) * (10 : Rat) ^ e ∨
+    (Rat.abs (v - X) = Rat.abs ((M : Rat) * (10 : Rat) ^ e - X) ∧ P)
+
+/-- The head of the reversed digits, the last digit, is even. -/
+def HeadEven (s : List Nat) : Prop := ∀ c, s.head? = some c → c % 2 = 0
+
+/-- `Near` for a loop result `(reversed digits, k)`. -/
+def NearR (X lo hi : Rat) (ev : Bool) (r : List Nat × Int) : Prop :=
+  Near X lo hi ev (DF.outVal r) r.1.length (HeadEven r.1)
+
+/-- The truncation is the closest when the round-up is outside the interval, or the rest is below
+one half, or it is one half and `P`. -/
+theorem near_down {X lo hi : Rat} {ev : Bool} (hlo : 0 < lo) {W : Nat} {ρ : Rat} {k : Int} {i n : Nat}
+    {P : Prop} (hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1) (hX : X = ((W : Rat) + ρ) * (10 : Rat) ^ (k + 1 - i))
+    (hK : (10 : Rat) ^ k ≤ X) (hn : n ≤ i)
+    (h : InIv X lo hi ev (((W : Rat) + 1) * (10 : Rat) ^ (k + 1 - i)) → ρ < 1 / 2 ∨ (ρ = 1 / 2 ∧ P)) :
+    Near X lo hi ev ((W : Rat) * (10 : Rat) ^ (k + 1 - i)) n P := by
+  intro M e hM hv
+  obtain ⟨g1, g2⟩ := grid_split hρ0 hρ1 hX hK M e (Nat.lt_of_lt_of_le hM (Nat.pow_le_pow_right (by decide) hn))
+  have hu0 := DF.t10_pos (k + 1 - (i : Int))
+  generalize (10 : Rat) ^ (k + 1 - (i : Int)) = u at *
+  generalize (M : Rat) * (10 : Rat) ^ e = w at *
+  have hX2 : X = (W : Rat) * u + ρ * u := by rw [hX]; grind
+  have hr0 : 0 ≤ ρ * u := Rat.mul_nonneg hρ0 (Rat.le_of_lt hu0)
+  have hr1 : ρ * u < u := by have := Rat.mul_lt_mul_of_pos_right hρ1 hu0; grind
+  rw [abs_of_nonpos (show (W : Rat) * u - X ≤ 0 by grind)]
+  by_cases hvx : w ≤ X
+  · have := g1 hvx
+    rw [abs_of_nonpos (show w - X ≤ 0 by grind)]
+    by_cases he : (W : Rat) * u = w
+    · exact Or.inr (Or.inl he)
+    · left; have := Rat.lt_of_le_of_ne this (Ne.symm he); grind
+  · have hg := g2 (Rat.not_le.1 hvx)
+    have hU := h (inIv_above hlo hv (by grind) hg)
+    rw [abs_of_nonneg (show 0 ≤ w - X by grind)]
+    rcases hU with h | ⟨h, hP⟩
+    · left; have := Rat.mul_lt_mul_of_pos_right h hu0; grind
+    · by_cases he : ((W : Rat) + 1) * u = w
+      · right; right; refine ⟨?_, hP⟩; rw [← he, hX2, h]; grind
+      · left; have := Rat.lt_of_le_of_ne hg he; rw [h] at hX2; grind
+
+/-- The round-up is the closest when the truncation is outside the interval, or the rest is above
+one half, or it is one half and `P`. -/
+theorem near_up {X lo hi : Rat} {ev : Bool} (hhi : 0 < hi) {W : Nat} {ρ : Rat} {k : Int} {i n : Nat}
+    {P : Prop} (hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1) (hX : X = ((W : Rat) + ρ) * (10 : Rat) ^ (k + 1 - i))
+    (hK : (10 : Rat) ^ k ≤ X) (hn : n ≤ i)
+    (h : InIv X lo hi ev ((W : Rat) * (10 : Rat) ^ (k + 1 - i)) → 1 / 2 < ρ ∨ (ρ = 1 / 2 ∧ P)) :
+    Near X lo hi ev (((W : Rat) + 1) * (10 : Rat) ^ (k + 1 - i)) n P := by
+  intro M e hM hv
+  obtain ⟨g1, g2⟩ := grid_split hρ0 hρ1 hX hK M e (Nat.lt_of_lt_of_le hM (Nat.pow_le_pow_right (by decide) hn))
+  have hu0 := DF.t10_pos (k + 1 - (i : Int))
+  generalize (10 : Rat) ^ (k + 1 - (i : Int)) = u at *
+  generalize (M : Rat) * (10 : Rat) ^ e = w at *
+  have hX2 : X = (W : Rat) * u + ρ * u := by rw [hX]; grind
+  have hr0 : 0 ≤ ρ * u := Rat.mul_nonneg hρ0 (Rat.le_of_lt hu0)
+  have hr1 : ρ * u < u := by have := Rat.mul_lt_mul_of_pos_right hρ1 hu0; grind
+  rw [abs_of_nonneg (show 0 ≤ ((W : Rat) + 1) * u - X by grind)]
+  by_cases hvx : w ≤ X
+  · have hg := g1 hvx
+    have hD := h (inIv_below hhi hv hg (by grind))
+    rw [abs_of_nonpos (show w - X ≤ 0 by grind)]
+    rcases hD with h | ⟨h, hP⟩
+    · left; have := Rat.mul_lt_mul_of_pos_right h hu0; grind
+    · by_cases he : (W : Rat) * u = w
+      · right; right; refine ⟨?_, hP⟩; rw [← he, hX2, h]; grind
+      · left; have := Rat.lt_of_le_of_ne hg (Ne.symm he); rw [h] at hX2; grind
+  · have hg := g2 (Rat.not_le.1 hvx)
+    rw [abs_of_nonneg (show 0 ≤ w - X by grind)]
+    by_cases he : ((W : Rat) + 1) * u = w
+    · exact Or.inr (Or.inl he)
+    · left; have := Rat.lt_of_le_of_ne hg he; grind
+
+/-- What the loop's choice of the last digit needs from a double, beyond the interval: the cases
+in which dtoa.c:2697-2705 would keep the truncation at a tie whatever its parity (`c`), or round a
+first digit 9 up to the upper endpoint although the truncation is as close (`a`), or break a tie
+of a first digit 9 to `1`, an odd digit (`b`), never arise (`tieOK_of`). -/
+structure TieOK (X lo hi : Rat) (ev : Bool) : Prop where
+  le : lo ≤ hi
+  a : ev = true → ∀ k : Int, (10 : Rat) ^ k ≤ lo + hi → X + hi = (10 : Rat) ^ (k + 1) → False
+  b : ∀ k : Int, (10 : Rat) ^ k ≤ 2 * hi → 2 * X = 19 * (10 : Rat) ^ k → False
+  c : ∀ (W : Nat) (k : Int), 2 * hi = (10 : Rat) ^ k → 2 * X = ((2 * W + 1 : Nat) : Rat) * (10 : Rat) ^ k → False
+
+/-- `A * 10 ** n = B * 2 ** m` with `n >= 1` makes 5 divide `B`. -/
+theorem five_dvd {A B n m : Nat} (hn : 1 ≤ n) (h : A * 10 ^ n = B * 2 ^ m) : B % 5 = 0 := by
+  obtain ⟨n, rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
+  have h5 : 5 ∣ B * 2 ^ m := by
+    rw [← h, Nat.pow_succ]
+    exact ⟨A * 10 ^ n * 2, by rw [← Nat.mul_assoc]; omega⟩
+  have hc : Nat.Coprime 5 (2 ^ m) := Nat.Coprime.pow_right m (by decide)
+  exact Nat.mod_eq_zero_of_dvd (hc.dvd_of_dvd_mul_right h5)
+
+/-- `N * 2 ** -t = B * 10 ** -n` cleared of denominators. -/
+theorem clear_den {N B t n : Nat} (h : (N : Rat) * pw (-(t : Int)) = (B : Rat) * (10 : Rat) ^ (-(n : Int))) :
+    N * 10 ^ n = B * 2 ^ t := by
+  rw [pw_neg, pw_natCast, Dk.z10_neg] at h
+  have h2 : ((2 ^ t : Nat) : Rat) ≠ 0 := Rat.ne_of_gt (by exact_mod_cast Nat.two_pow_pos t)
+  have h10 : ((10 ^ n : Nat) : Rat) ≠ 0 := Rat.ne_of_gt (Dk.pos10 n)
+  have e1 := Rat.inv_mul_cancel _ h2
+  have e2 := Rat.inv_mul_cancel _ h10
+  have : ((N * 10 ^ n : Nat) : Rat) = ((B * 2 ^ t : Nat) : Rat) := by
+    rw [Rat.natCast_mul, Rat.natCast_mul]
+    generalize ((2 ^ t : Nat) : Rat) = p at *
+    generalize ((10 ^ n : Nat) : Rat) = q at *
+    calc (N : Rat) * q = (N : Rat) * p⁻¹ * (p * q) := by grind
+      _ = (B : Rat) * q⁻¹ * (p * q) := by rw [h]
+      _ = (B : Rat) * p := by grind
+  exact_mod_cast this
+
+/-- A finite positive double satisfies `TieOK`: in `a` and `b` its significand would be at most
+9, so `x` would be subnormal and `10 ** k` tiny, and clearing denominators makes 5 divide a power
+of two (or 19 times one); in `c`, `2 * mant` would be odd. -/
+theorem tieOK_of {x : F64} (hf : x.isFinite = true) (hs : x.sign = false) (ev : Bool) :
+    TieOK x.toRat (loH x) (hiH x) ev := by
+  have hX := toRat_pos_eq hf hs
+  have h2 := hiH_eq x
+  have hle := loH_le_hiH x
+  have hc := mant_canon x
+  have hp := pw_pos x.lsbExp
+  have hsm : pw (-1074) < 1 := by decide +kernel
+  have hneg : ∀ k : Int, (10 : Rat) ^ k ≤ pw (-1074) → k ≤ -1 := by
+    intro k h
+    apply Int.not_lt.1; intro hk
+    have := Dk.ten_le (show 0 ≤ k by omega)
+    have e : (10 : Rat) ^ (0 : Int) = 1 := by simp
+    grind
+  refine ⟨hle, fun _ k h1 h3 => ?_, fun k h1 h3 => ?_, fun W k h1 h3 => ?_⟩
+  · have h4 : (10 : Rat) ^ k ≤ pw x.lsbExp := by grind
+    have e10 : (10 : Rat) ^ (k + 1) = 10 * (10 : Rat) ^ k := by
+      rw [DF.t10_succ]; congr 2; omega
+    have hm : x.mant < 10 := by
+      have : (x.mant : Rat) * pw x.lsbExp < ((10 : Nat) : Rat) * pw x.lsbExp := by push_cast; grind
+      exact nat_mul_pw_lt this
+    have hl : x.lsbExp = -1074 := by rcases hc with h | h <;> omega
+    rw [hl] at h4
+    have hk := hneg k h4
+    have hhalf : hiH x = pw (-1075) := by unfold hiH; rw [hl]; rfl
+    have hv : ((2 * x.mant + 1 : Nat) : Rat) * pw (-((1075 : Nat) : Int)) =
+        ((1 : Nat) : Rat) * (10 : Rat) ^ (-(((-(k + 1)).toNat : Nat) : Int)) := by
+      rw [show -(((-(k + 1)).toNat : Nat) : Int) = k + 1 by omega, ← h3, hX, hl, hhalf,
+        pw_sub1 (-1074)]
+      show _ * pw (-1075) = _
+      push_cast
+      grind
+    have hk1 : k + 1 ≠ 0 := by
+      intro h
+      have := Dk.ten_le (show (-1 : Int) ≤ k by omega)
+      have : pw (-1074) < (10 : Rat) ^ (-1 : Int) := by decide +kernel
+      grind
+    have := five_dvd (by omega) (clear_den hv)
+    omega
+  · have h4 : (10 : Rat) ^ k ≤ pw x.lsbExp := by grind
+    have hm : 2 * x.mant < 20 := by
+      have : ((2 * x.mant : Nat) : Rat) * pw x.lsbExp < ((20 : Nat) : Rat) * pw x.lsbExp := by
+        push_cast; grind
+      exact nat_mul_pw_lt this
+    have hl : x.lsbExp = -1074 := by rcases hc with h | h <;> omega
+    rw [hl] at h4
+    have hk := hneg k h4
+    have hv : ((2 * x.mant : Nat) : Rat) * pw (-((1074 : Nat) : Int)) =
+        ((19 : Nat) : Rat) * (10 : Rat) ^ (-(((-k).toNat : Nat) : Int)) := by
+      rw [show -(((-k).toNat : Nat) : Int) = k by omega]
+      have e19 : ((19 : Nat) : Rat) = 19 := rfl
+      have e2 : ((2 * x.mant : Nat) : Rat) = 2 * (x.mant : Rat) := by rw [Rat.natCast_mul]; rfl
+      rw [e19, ← h3, hX, hl, e2, Rat.mul_assoc]
+      rfl
+    have := five_dvd (by omega) (clear_den hv)
+    omega
+  · rw [← h1, h2, hX] at h3
+    have h5 : ((2 * x.mant : Nat) : Rat) * pw x.lsbExp = ((2 * W + 1 : Nat) : Rat) * pw x.lsbExp := by
+      rw [← h3]; push_cast; grind
+    have h6 : ((2 * x.mant : Nat) : Rat) = ((2 * W + 1 : Nat) : Rat) := by
+      have := congrArg (· * (pw x.lsbExp)⁻¹) h5
+      simp only [Rat.mul_assoc, pw_mul_inv, Rat.mul_one] at this
+      exact this
+    have := Rat.natCast_inj.1 h6
+    omega
 
 /-! ## Bigint comparisons in the loop -/
 
@@ -716,14 +910,25 @@ theorem u_in {X lo hi u : Rat} {ev : Bool} {W B H Sv : Nat} (hS : 0 < Sv) (hu : 
 
 theorem revVal_cons (d : Nat) (s : List Nat) : DF.revVal (d :: s) = 10 * DF.revVal s + (d - 48) := rfl
 
+theorem revVal_lt10 : ∀ s : List Nat, DF.AllDig s → DF.revVal s < 10 ^ s.length
+  | [], _ => by simp [DF.revVal]
+  | d :: s, h => by
+    have hd := h d (by simp)
+    simp only [isDigit, Bool.and_eq_true, decide_eq_true_eq] at hd
+    have := revVal_lt10 s (fun c hc => h c (by simp [hc]))
+    simp only [DF.revVal, List.length_cons, Nat.pow_succ]
+    omega
+
 open Dt D2 in
 /-- The shortest-digits loop of dtoa.c:2686-2753. Entering a step with digits `s` written,
 `X = (10 * s + b / S) * u` (`u = 10 ** (k - len s)`, the unit of the next digit), the half
 gaps `lo = mlo / S * u` and `hi = mhi / S * u`, no string of `len s` digits or fewer in the
 interval, and `S <= mlo * 10 ** n`: the loop returns within `n + 1` more steps a digit string
-in the interval, of at most `len s + 1` digits, so that no shorter string is in it. -/
+in the interval, of at most `len s + 1` digits, so that no shorter string is in it, and the
+closest to `X` of those as short, ties to the even last digit (`NearR`). -/
 theorem shortestDigits_val {S : Bigint} (hS : Normal S) (h27 : 2 ^ 27 ≤ S.top) (h28 : S.top < 2 ^ 28)
-    (ev : Bool) {X lo hi : Rat} (hlo : 0 < lo) (hhi : 0 < hi) (k : Int) (hK : (10 : Rat) ^ k ≤ X) :
+    (ev : Bool) {X lo hi : Rat} (hlo : 0 < lo) (hhi : 0 < hi) (hT : TieOK X lo hi ev) (k : Int)
+    (hK : (10 : Rat) ^ k ≤ X) :
     ∀ (fuel n : Nat) (b mlo mhi : Bigint) (s : List Nat), n < fuel →
     Limbs32 b.x → (b.wds ≤ 1 ∨ b.top ≠ 0) → b.val < 10 * S.val → Normal mlo → Normal mhi →
     DF.AllDig s →
@@ -732,7 +937,7 @@ theorem shortestDigits_val {S : Bigint} (hS : Normal S) (h27 : 2 ^ 27 ≤ S.top)
     hi = (mhi.val : Rat) / (S.val : Rat) * (10 : Rat) ^ (k - s.length) →
     S.val ≤ mlo.val * 10 ^ n → NoShortV X lo hi ev s.length →
     ∃ r, shortestDigits S ev fuel b mlo mhi s k = some r ∧ DF.AllDig r.1 ∧
-      InIv X lo hi ev (DF.outVal r) ∧ NoShortV X lo hi ev (r.1.length - 1) := by
+      InIv X lo hi ev (DF.outVal r) ∧ NoShortV X lo hi ev (r.1.length - 1) ∧ NearR X lo hi ev r := by
   have hSpos : 0 < S.val := val_pos_of_top hS.limbs (by omega)
   have hSR : (0 : Rat) < (S.val : Rat) := by exact_mod_cast hSpos
   intro fuel
@@ -780,24 +985,101 @@ theorem shortestDigits_val {S : Bigint} (hS : Normal S) (h27 : 2 ^ 27 ≤ S.top)
       push_cast; rw [h9]; grind
     have lR := bumpUp_ok (57 :: s) k (by simp) (DF.allDig_cons h57 hs)
     simp only [List.length_cons] at lR
+    -- the closest of the two candidates, by `2 * b` against `S`
+    have hρ0 : (0 : Rat) ≤ (b1.val : Rat) / (S.val : Rat) := by
+      rw [Rat.div_def]; exact Rat.mul_nonneg Rat.natCast_nonneg (Rat.le_of_lt (Rat.inv_pos.2 hSR))
+    have hρ1 : (b1.val : Rat) / (S.val : Rat) < 1 := by
+      rw [Rat.div_lt_iff hSR, Rat.one_mul]; exact_mod_cast hB1
+    have hu' : u = (10 : Rat) ^ (k + 1 - ((s.length + 1 : Nat) : Int)) := by
+      rw [← hu]; exact DF.t10_eq (by push_cast; omega)
+    have hlt2 : 2 * b1.val < S.val → (b1.val : Rat) / (S.val : Rat) < 1 / 2 := by
+      intro h
+      have h' : ((2 * b1.val : Nat) : Rat) < (S.val : Rat) := by exact_mod_cast h
+      push_cast at h'
+      rw [Rat.div_lt_iff hSR]; grind
+    have hgt2 : S.val < 2 * b1.val → 1 / 2 < (b1.val : Rat) / (S.val : Rat) := by
+      intro h
+      have h' : (S.val : Rat) < ((2 * b1.val : Nat) : Rat) := by exact_mod_cast h
+      push_cast at h'
+      rw [Rat.lt_div_iff hSR]; grind
+    have heq2 : 2 * b1.val = S.val → (b1.val : Rat) / (S.val : Rat) = 1 / 2 := by
+      intro h
+      have h' : ((2 * b1.val : Nat) : Rat) = (S.val : Rat) := by exact_mod_cast h
+      push_cast at h'
+      have := Rat.mul_inv_cancel _ (Rat.ne_of_gt hSR)
+      rw [Rat.div_def]; grind
+    have nW' : (InIv X lo hi ev ((((DF.revVal s * 10 + q : Nat) : Rat) + 1) * u) →
+          2 * b1.val < S.val ∨ (2 * b1.val = S.val ∧ q % 2 = 0)) →
+        NearR X lo hi ev ((q + 48) :: s, k) := by
+      intro h
+      unfold NearR; rw [oW]
+      rw [hu'] at hX' h ⊢
+      exact near_down hlo hρ0 hρ1 hX' hK (by simp) (fun hi => (h hi).elim (fun h => Or.inl (hlt2 h))
+        (fun h => Or.inr ⟨heq2 h.1, fun c hc => by simp at hc; omega⟩))
+    have nU' : q < 9 → (InIv X lo hi ev (((DF.revVal s * 10 + q : Nat) : Rat) * u) →
+          S.val < 2 * b1.val ∨ (2 * b1.val = S.val ∧ q % 2 = 1)) →
+        NearR X lo hi ev ((q + 48 + 1) :: s, k) := by
+      intro h9 h
+      unfold NearR; rw [oU h9]
+      rw [hu'] at hX' h ⊢
+      exact near_up hhi hρ0 hρ1 hX' hK (by simp) (fun hi => (h hi).elim (fun h => Or.inl (hgt2 h))
+        (fun h => Or.inr ⟨heq2 h.1, fun c hc => by simp at hc; omega⟩))
+    have nR' : q = 9 → (InIv X lo hi ev (((DF.revVal s * 10 + q : Nat) : Rat) * u) → S.val < 2 * b1.val) →
+        NearR X lo hi ev (bumpUp (57 :: s) k) := by
+      intro h9 h
+      unfold NearR; rw [oR h9]
+      rw [hu'] at hX' h ⊢
+      exact near_up hhi hρ0 hρ1 hX' hK lR.2 (fun hi => Or.inl (hgt2 (h hi)))
+    -- a digit 9 rounded up is a shorter string, so it happens only at the first digit
+    have hnil : q = 9 → InIv X lo hi ev ((((DF.revVal s * 10 + q : Nat) : Rat) + 1) * u) → s = [] := by
+      intro h9 hU
+      apply Classical.byContradiction; intro hne
+      have hl0 : 0 < s.length := List.length_pos_iff.2 hne
+      have hrl := revVal_lt10 s hs
+      have hu10 : (10 : Rat) ^ (k + 1 - (s.length : Int)) = 10 * u := by
+        rw [DF.t10_succ, ← hu]; exact congrArg _ (DF.t10_eq (by omega))
+      have hval : (((DF.revVal s * 10 + q : Nat) : Rat) + 1) * u =
+          ((DF.revVal s + 1 : Nat) : Rat) * (10 : Rat) ^ (k + 1 - (s.length : Int)) := by
+        rw [hu10, h9]; push_cast; grind
+      rw [hval] at hU
+      by_cases hc : DF.revVal s + 1 < 10 ^ s.length
+      · exact hns _ _ hc hU
+      · rw [show DF.revVal s + 1 = 10 ^ s.length by omega, ← Dk.z10_nat, ← DF.t10_add] at hU
+        refine hns 1 ((s.length : Int) + (k + 1 - (s.length : Int))) ?_ (by simpa using hU)
+        exact Nat.one_lt_pow (by omega) (by decide)
+    -- at a first digit 9 the two candidates are never equally close
+    have hnoTie : q = 9 → S.val < mhi.val + b1.val → 2 * b1.val = S.val → False := by
+      intro h9 h1 h2
+      have hs0 := hnil h9 (hUin.2 (Or.inl h1))
+      subst hs0
+      simp only [List.length_nil, Int.natCast_zero, Int.sub_zero] at hu
+      have h3 : ((S.val : Nat) : Rat) ≤ ((2 * mhi.val : Nat) : Rat) := by exact_mod_cast (show S.val ≤ 2 * mhi.val by omega)
+      have h4 := Rat.mul_le_mul_of_nonneg_right h3 (Rat.le_of_lt (Rat.mul_pos (Rat.inv_pos.2 hSR) hu0))
+      have hc := Rat.mul_inv_cancel _ (Rat.ne_of_gt hSR)
+      apply hT.b k
+      · rw [hu, hHi, Rat.div_def]; push_cast at h4; grind
+      · rw [hu, hX', heq2 h2, h9]; simp only [DF.revVal]; push_cast; grind
     -- finishing: a result in the interval, of at most `len s + 1` digits
     have fin : ∀ r : List Nat × Int, DF.AllDig r.1 → r.1.length ≤ s.length + 1 →
-        InIv X lo hi ev (DF.outVal r) →
+        InIv X lo hi ev (DF.outVal r) → NearR X lo hi ev r →
         ∃ r', some r = some r' ∧ DF.AllDig r'.1 ∧ InIv X lo hi ev (DF.outVal r') ∧
-          NoShortV X lo hi ev (r'.1.length - 1) :=
-      fun r h1 h2 h3 => ⟨r, rfl, h1, h3, noShortV_mono hns (by omega)⟩
+          NoShortV X lo hi ev (r'.1.length - 1) ∧ NearR X lo hi ev r' :=
+      fun r h1 h2 h3 h4 => ⟨r, rfl, h1, h3, noShortV_mono hns (by omega), h4⟩
     have finW : InIv X lo hi ev (((DF.revVal s * 10 + q : Nat) : Rat) * u) →
+        NearR X lo hi ev ((q + 48) :: s, k) →
         ∃ r', some ((q + 48) :: s, k) = some r' ∧ DF.AllDig r'.1 ∧ InIv X lo hi ev (DF.outVal r') ∧
-          NoShortV X lo hi ev (r'.1.length - 1) := fun h =>
-      fin _ hs' (by simp) (by rw [oW]; exact h)
+          NoShortV X lo hi ev (r'.1.length - 1) ∧ NearR X lo hi ev r' := fun h h' =>
+      fin _ hs' (by simp) (by rw [oW]; exact h) h'
     have finU : q < 9 → InIv X lo hi ev ((((DF.revVal s * 10 + q : Nat) : Rat) + 1) * u) →
+        NearR X lo hi ev ((q + 48 + 1) :: s, k) →
         ∃ r', some ((q + 48 + 1) :: s, k) = some r' ∧ DF.AllDig r'.1 ∧ InIv X lo hi ev (DF.outVal r') ∧
-          NoShortV X lo hi ev (r'.1.length - 1) := fun h9 h =>
-      fin _ (DF.allDig_cons (by simp [isDigit]; omega) hs) (by simp) (by rw [oU h9]; exact h)
+          NoShortV X lo hi ev (r'.1.length - 1) ∧ NearR X lo hi ev r' := fun h9 h h' =>
+      fin _ (DF.allDig_cons (by simp [isDigit]; omega) hs) (by simp) (by rw [oU h9]; exact h) h'
     have finR : q = 9 → InIv X lo hi ev ((((DF.revVal s * 10 + q : Nat) : Rat) + 1) * u) →
+        NearR X lo hi ev (bumpUp (57 :: s) k) →
         ∃ r', some (bumpUp (57 :: s) k) = some r' ∧ DF.AllDig r'.1 ∧ InIv X lo hi ev (DF.outVal r') ∧
-          NoShortV X lo hi ev (r'.1.length - 1) := fun h9 h =>
-      fin _ lR.1 lR.2 (by rw [oR h9]; exact h)
+          NoShortV X lo hi ev (r'.1.length - 1) ∧ NearR X lo hi ev r' := fun h9 h h' =>
+      fin _ lR.1 lR.2 (by rw [oR h9]; exact h) h'
     -- `j1`: `0 < j1` exactly when the round-up is strictly inside, and `j1 = 0` only at the endpoint
     have hdl := diffValue_proven S mhi hS hmhi
     by_cases hemp : b1.x = []
@@ -818,7 +1100,7 @@ theorem shortestDigits_val {S : Bigint} (hS : Normal S) (h27 : 2 ^ 27 ≤ S.top)
       have c1 : (j1 == 0 && ev) = false := by simp; intro h; exact absurd h hj1
       have c2 : (decide (j < 0) || (j == 0 && ev)) = true := by simp [hj]
       simp only [c1, c2, hz, Bool.false_eq_true, ↓reduceIte]
-      exact finW hW
+      exact finW hW (nW' fun _ => Or.inl (by omega))
     · have hb1n : Normal b1 := ⟨hl1, hemp, by
         rcases ht1 with h | h
         · left; have := List.length_pos_iff.2 hemp; unfold Bigint.wds at *; omega
@@ -848,18 +1130,61 @@ theorem shortestDigits_val {S : Bigint} (hS : Normal S) (h27 : 2 ^ 27 ≤ S.top)
       · -- `j1 == 0` with even: the round-up is the upper endpoint
         rename_i hc
         simp only [Bool.and_eq_true, beq_iff_eq] at hc
-        have hU := hUin.2 (Or.inr ⟨j1_eq.1 hc.1, hc.2⟩)
+        have hS1 := j1_eq.1 hc.1
+        have hU := hUin.2 (Or.inr ⟨hS1, hc.2⟩)
         split
-        · rename_i h9; exact finR (by simp at h9; omega) hU
+        · rename_i h9
+          have h9' : q = 9 := by simp at h9; omega
+          refine finR h9' hU (nR' h9' fun hD => ?_)
+          -- `x + hi` would be `10 ** (k + 1)` with `9 * 10 ** k` in the interval
+          exfalso
+          have hs0 := hnil h9' hU
+          subst hs0
+          simp only [List.length_nil, Int.natCast_zero, Int.sub_zero] at hu
+          have hD' : b1.val ≤ mlo.val := by rcases hWin.1 hD with h | h <;> omega
+          have h3 : ((S.val : Nat) : Rat) ≤ ((mlo.val + mhi.val : Nat) : Rat) := by
+            exact_mod_cast (show S.val ≤ mlo.val + mhi.val by omega)
+          have h4 := Rat.mul_le_mul_of_nonneg_right h3 (Rat.le_of_lt (Rat.mul_pos (Rat.inv_pos.2 hSR) hu0))
+          have hcc := Rat.mul_inv_cancel _ (Rat.ne_of_gt hSR)
+          have h5 : (S.val : Rat) = (mhi.val : Rat) + (b1.val : Rat) := by exact_mod_cast hS1
+          apply hT.a hc.2 k
+          · rw [hu, hLo, hHi, Rat.div_def, Rat.div_def]; push_cast at h4; grind
+          · have e10 : (10 : Rat) ^ (k + 1) = 10 * u := by
+              rw [DF.t10_succ, ← hu]; congr 2; omega
+            rw [e10, hHi, hX', h9', Rat.div_def, Rat.div_def]; simp only [DF.revVal]; push_cast
+            have : (S.val : Rat) * (S.val : Rat)⁻¹ * u = ((mhi.val : Rat) + (b1.val : Rat)) * (S.val : Rat)⁻¹ * u := by
+              rw [← h5]
+            grind
         · rename_i h9
           have h9' : q < 9 := by simp at h9; omega
           split
-          · exact finU h9' hU
           · rename_i hj
-            apply finW; apply hWin.2
-            rcases Int.lt_or_eq_of_le (Int.not_lt.1 hj) with h | h
-            · left; exact j_lt.1 h
-            · right; exact ⟨j_eq.1 h, hc.2⟩
+            have := j_gt.1 hj
+            exact finU h9' hU (nU' h9' fun hD => by rcases hWin.1 hD with h | h <;> omega)
+          · rename_i hj
+            have hD : b1.val < mlo.val ∨ (b1.val = mlo.val ∧ ev = true) := by
+              rcases Int.lt_or_eq_of_le (Int.not_lt.1 hj) with h | h
+              · left; exact j_lt.1 h
+              · right; exact ⟨j_eq.1 h, hc.2⟩
+            refine finW (hWin.2 hD) (nW' fun _ => ?_)
+            -- `b <= mlo <= mhi = S - b`; `b = S - b` would put `x` halfway with a gap of one unit
+            have hlh : mlo.val ≤ mhi.val := by
+              have h1 := hT.le
+              rw [hLo, hHi] at h1
+              apply Nat.not_lt.1; intro h2
+              have := (divmul_lt hSR hu0).2 (show ((mhi.val : Nat) : Rat) < ((mlo.val : Nat) : Rat) by exact_mod_cast h2)
+              grind
+            by_cases h2 : 2 * b1.val = S.val
+            · exfalso
+              have hcc := Rat.mul_inv_cancel _ (Rat.ne_of_gt hSR)
+              have h3 : 2 * (mhi.val : Rat) = (S.val : Rat) := by
+                exact_mod_cast (show 2 * mhi.val = S.val by omega)
+              apply hT.c (DF.revVal s * 10 + q) (k - s.length)
+              · rw [hu, hHi, Rat.div_def]
+                have : 2 * (mhi.val : Rat) * (S.val : Rat)⁻¹ * u = (S.val : Rat) * (S.val : Rat)⁻¹ * u := by rw [h3]
+                grind
+              · rw [hu, hX', heq2 h2]; push_cast; grind
+            · left; omega
       · rename_i hc0
         split
         · -- the truncation is inside
@@ -871,23 +1196,67 @@ theorem shortestDigits_val {S : Bigint} (hS : Normal S) (h27 : 2 ^ 27 ≤ S.top)
             · left; exact j_lt.1 h
             · right; exact ⟨j_eq.1 h, he⟩
           split
-          · exact finW hW
+          · rename_i hz
+            have hz0 : b1.val = 0 := isZero_val hz
+            exact finW hW (nW' fun _ => Or.inl (by omega))
           · split
             · rename_i hj1
               have hU := hUin.2 (Or.inl (j1_gt.1 hj1))
+              obtain ⟨-, k_eq, k_gt⟩ := cmpSpec_proven (lshift b1 1) S (lshift_normal hb1n _) hS
+              have hsv : (lshift b1 1).val = b1.val * 2 := by
+                rw [lshiftValue_proven _ _ hb1n.limbs]
+              obtain ⟨k_lt, -, -⟩ := cmpSpec_proven (lshift b1 1) S (lshift_normal hb1n _) hS
+              rw [hsv] at k_eq k_gt k_lt
+              generalize cmp (lshift b1 1) S = j2 at k_eq k_gt k_lt ⊢
               split
-              · split
-                · rename_i _ h9; exact finR (by simp at h9; omega) hU
-                · rename_i _ h9; exact finU (by simp at h9; omega) hU
-              · exact finW hW
-            · exact finW hW
+              · rename_i hj2
+                simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq] at hj2
+                have h2 : S.val < 2 * b1.val ∨ (2 * b1.val = S.val ∧ q % 2 = 1) := by
+                  rcases hj2 with h | ⟨h, ho⟩
+                  · left; have := k_gt.1 h; omega
+                  · right; have := k_eq.1 h; omega
+                split
+                · rename_i h9
+                  have h9' : q = 9 := by simp at h9; omega
+                  refine finR h9' hU (nR' h9' fun _ => ?_)
+                  rcases h2 with h | ⟨h, -⟩
+                  · exact h
+                  · exact (hnoTie h9' (j1_gt.1 hj1) h).elim
+                · rename_i h9
+                  have h9' : q < 9 := by simp at h9; omega
+                  exact finU h9' hU (nU' h9' fun _ => h2)
+              · rename_i hj2
+                simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq, not_or,
+                  not_and] at hj2
+                refine finW hW (nW' fun _ => ?_)
+                rcases Int.lt_or_eq_of_le (Int.not_lt.1 hj2.1) with h | h
+                · left; have := k_lt.1 h; omega
+                · right; have := k_eq.1 h; have := hj2.2 h; omega
+            · rename_i hj1
+              refine finW hW (nW' fun hU => ?_)
+              exfalso
+              simp only [Bool.and_eq_true, beq_iff_eq, not_and] at hc0
+              rcases hUin.1 hU with h | ⟨h, he⟩
+              · exact hj1 (j1_gt.2 h)
+              · exact hc0 (j1_eq.2 h) he
         · rename_i hc
           split
           · rename_i hj1
             have hU := hUin.2 (Or.inl (j1_gt.1 hj1))
+            have nD : ¬ InIv X lo hi ev (((DF.revVal s * 10 + q : Nat) : Rat) * u) := by
+              simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq, not_or,
+                not_and] at hc
+              rw [hWin]; intro h
+              rcases h with h | ⟨h, he⟩
+              · exact hc.1 (j_lt.2 h)
+              · exact hc.2 (j_eq.2 h) he
             split
-            · rename_i h9; exact finR (by simp at h9; omega) hU
-            · rename_i h9; exact finU (by simp at h9; omega) hU
+            · rename_i h9
+              have h9' : q = 9 := by simp at h9; omega
+              exact finR h9' hU (nR' h9' fun h => absurd h nD)
+            · rename_i h9
+              have h9' : q < 9 := by simp at h9; omega
+              exact finU h9' hU (nU' h9' fun h => absurd h nD)
           · -- neither is inside: one more digit
             rename_i hj1
             simp only [Bool.and_eq_true, beq_iff_eq, not_and] at hc0
@@ -909,19 +1278,13 @@ theorem shortestDigits_val {S : Bigint} (hS : Normal S) (h27 : 2 ^ 27 ≤ S.top)
               rcases n with _ | n'
               · simp at hn; omega
               · exact ⟨n', rfl⟩
-            have hρ0 : (0 : Rat) ≤ (b1.val : Rat) / (S.val : Rat) := by
-              rw [Rat.div_def]; exact Rat.mul_nonneg Rat.natCast_nonneg (Rat.le_of_lt (Rat.inv_pos.2 hSR))
-            have hρ1 : (b1.val : Rat) / (S.val : Rat) < 1 := by
-              rw [Rat.div_lt_iff hSR, Rat.one_mul]; exact_mod_cast hB1
-            have hu' : u = (10 : Rat) ^ (k + 1 - ((s.length + 1 : Nat) : Int)) := by
-              rw [← hu]; exact DF.t10_eq (by push_cast; omega)
             rw [hu'] at nW nU hX'
             have hns' := noShort_step hlo hhi hρ0 hρ1 hX' hK nW nU
             obtain ⟨sl, st⟩ := multadd_shape hl1 ht1
             have hu10 : u = 10 * (10 : Rat) ^ (k - ((q + 48) :: s).length) := by
               rw [← hu, List.length_cons, DF.t10_succ (k - s.length)]
               exact congrArg _ (DF.t10_eq (by push_cast; omega))
-            obtain ⟨r, hr, hd, hin, hns2⟩ := ih n' (multadd b1 10 0) (multadd mlo 10 0) (multadd mhi 10 0)
+            obtain ⟨r, hr, hd, hin, hns2, hnr⟩ := ih n' (multadd b1 10 0) (multadd mlo 10 0) (multadd mhi 10 0)
               ((q + 48) :: s) (by omega) sl st (by rw [multadd_val]; omega)
               (multadd_normal hmlo (by decide) (by decide)) (multadd_normal hmhi (by decide) (by decide)) hs'
               (by rw [hX', ← hu', hu10, multadd_val, hrv]; push_cast; rw [Rat.div_def, Rat.div_def]; grind)
@@ -929,7 +1292,7 @@ theorem shortestDigits_val {S : Bigint} (hS : Normal S) (h27 : 2 ^ 27 ≤ S.top)
               (by rw [hHi, hu10, multadd_val]; push_cast; rw [Rat.div_def, Rat.div_def]; grind)
               (by rw [multadd_val]; rw [Nat.pow_succ] at hn; grind)
               (by simp only [List.length_cons]; exact hns')
-            exact ⟨r, hr, hd, hin, hns2⟩
+            exact ⟨r, hr, hd, hin, hns2, hnr⟩
 
 /-! ## Entering the loop -/
 
@@ -938,14 +1301,14 @@ open Dt in
 `X < 2 ** 54 * hi <= 2 ** 55 * lo` (a double has 53 bits, and the gap below is at least half
 the gap above): it returns within its fuel of 40, as `S <= mlo * 10 ** 17`. -/
 theorem loop_entry {S b mlo mhi : Bigint} (hS : Normal S) (h27 : 2 ^ 27 ≤ S.top) (h28 : S.top < 2 ^ 28)
-    (ev : Bool) {X lo hi : Rat} (hlo : 0 < lo) (hhi : 0 < hi) (k : Int) (hK : (10 : Rat) ^ k ≤ X)
-    (hb : Normal b) (hbS : b.val < 10 * S.val) (hmlo : Normal mlo) (hmhi : Normal mhi)
+    (ev : Bool) {X lo hi : Rat} (hlo : 0 < lo) (hhi : 0 < hi) (hT : TieOK X lo hi ev) (k : Int)
+    (hK : (10 : Rat) ^ k ≤ X) (hb : Normal b) (hbS : b.val < 10 * S.val) (hmlo : Normal mlo) (hmhi : Normal mhi)
     (hX : X = (b.val : Rat) / (S.val : Rat) * (10 : Rat) ^ k)
     (hL : lo = (mlo.val : Rat) / (S.val : Rat) * (10 : Rat) ^ k)
     (hH : hi = (mhi.val : Rat) / (S.val : Rat) * (10 : Rat) ^ k)
     (hXhi : X < ((2 ^ 54 : Nat) : Rat) * hi) (hlohi : hi ≤ 2 * lo) (hXlo : lo < X) :
     ∃ r, shortestDigits S ev 40 b mlo mhi [] k = some r ∧ DF.AllDig r.1 ∧
-      InIv X lo hi ev (DF.outVal r) ∧ NoShortV X lo hi ev (r.1.length - 1) := by
+      InIv X lo hi ev (DF.outVal r) ∧ NoShortV X lo hi ev (r.1.length - 1) ∧ NearR X lo hi ev r := by
   have hSpos : 0 < S.val := val_pos_of_top hS.limbs (by omega)
   have hSR : (0 : Rat) < (S.val : Rat) := by exact_mod_cast hSpos
   have hp := DF.t10_pos k
@@ -974,7 +1337,7 @@ theorem loop_entry {S b mlo mhi : Bigint} (hS : Normal S) (h27 : 2 ^ 27 ≤ S.to
     obtain ⟨hL', -⟩ := hv
     simp at hL'
     grind
-  exact shortestDigits_val hS h27 h28 ev hlo hhi k hK 40 17 b mlo mhi [] (by omega) hb.limbs
+  exact shortestDigits_val hS h27 h28 ev hlo hhi hT k hK 40 17 b mlo mhi [] (by omega) hb.limbs
     (by rcases hb.top with h | h <;> omega) hbS hmlo hmhi (fun c hc => by simp at hc)
     (by simp [DF.revVal]; rw [Rat.zero_add]; exact hX) (by simpa using hL) (by simpa using hH) h17 hns0
 
@@ -998,7 +1361,7 @@ string in the interval; its endpoints count only when `mode != 1 && !(word1(&u) 
 theorem dtoaBigLR_val (u : F64) (m : Nat) (hm : m = 0 ∨ m = 1) (b0 : Bigint) (be : Int) (bbits : Nat) (denorm kc : Bool)
     (b20 s20 : Int) (b5 s5 : Nat) (k0 : Int) (hb0 : Normal b0)
     (hb20 : 0 ≤ b20) (hs20 : 0 ≤ s20) (hs5 : s5 ≤ 1000) (hb5 : b5 < 1024)
-    {X lo hi : Rat}
+    {X lo hi : Rat} (hT : ∀ ev, TieOK X lo hi ev)
     (hI : ∀ i0 : Int, (if denorm = true then be + ((Bias : Int) + ((P : Int) - 1) - 1 + 1)
         else 1 + (P : Int) - bbits) = i0 →
       1 ≤ i0 ∧ hi = pw (be - i0) ∧
@@ -1012,7 +1375,8 @@ theorem dtoaBigLR_val (u : F64) (m : Nat) (hm : m = 0 ∨ m = 1) (b0 : Bigint) (
     (hXhi : X < ((2 ^ 54 : Nat) : Rat) * hi) (hlohi : hi ≤ 2 * lo) (hXlo : lo < X) :
     ∃ r, dtoaBigG u m true b0 be bbits denorm kc b20 s20 b5 s5 k0 (-1) (-1) 0 = some r ∧ DF.AllDig r.1 ∧
       InIv X lo hi (m != 1 && word1 u % 2 == 0) (DF.outVal r) ∧
-      NoShortV X lo hi (m != 1 && word1 u % 2 == 0) (r.1.length - 1) := by
+      NoShortV X lo hi (m != 1 && word1 u % 2 == 0) (r.1.length - 1) ∧
+      NearR X lo hi (m != 1 && word1 u % 2 == 0) r := by
   have hf : (m == 3 || m == 5) = false := by rcases hm with rfl | rfl <;> rfl
   unfold dtoaBigG
   simp only [hf, Bool.or_true, Bool.false_eq_true, ↓reduceIte, Bool.true_and, Bool.and_false, Nat.sub_self,
@@ -1196,7 +1560,7 @@ theorem dtoaBigLR_val (u : F64) (m : Nat) (hm : m = 0 ∨ m = 1) (b0 : Bigint) (
       · simp
       · simp only [↓reduceIte]; rw [pw_sub1 (be - i0)]; push_cast; grind
     rw [e, ← hlo', hLv]; push_cast; rw [Rat.div_def, Rat.div_def]; grind
-  exact loop_entry hS1n h27 h28 _ hlo0 hhi0 k q6 q1 q2 hm3n hm4n q4.symm hLv hHv hXhi hlohi hXlo
+  exact loop_entry hS1n h27 h28 _ hlo0 hhi0 (hT _) k q6 q1 q2 hm3n hm4n q4.symm hLv hHv hXhi hlohi hXlo
 
 /-! ## The `k` estimate is at most one too large -/
 
@@ -1607,14 +1971,16 @@ open D2 Dt Dk in
 /-- `_Py_dg_dtoa(x, mode, ndigits, ...)` in modes 0 and 1 (dtoa.c:2197-2814), for every finite
 nonzero `x` of either sign (dtoa.c:2251-2258 strips the sign first): it returns the sign of `x`
 and digits whose value is in the rounding interval of `|x|`, its endpoints included only in
-mode 0 with an even significand, and no string of fewer digits is in that interval. -/
+mode 0 with an even significand, no string of fewer digits is in that interval, and of those as
+short in it the digits are the closest to `|x|`, ties to the even last digit. -/
 theorem shortest_core (x0 : F64) (m : Nat) (hm : m = 0 ∨ m = 1) (hx0 : x0.isFinite = true)
     (hz0 : x0.isZero = false) (nd : Int) :
     ∃ r : List Nat × Int, _Py_dg_dtoa x0 m nd =
         some { digits := r.1.reverse, decpt := r.2 + 1, sign := x0.sign } ∧ DF.AllDig r.1 ∧
       InIv x0.abs.toRat (loH x0.abs) (hiH x0.abs) (m != 1 && x0.abs.mant % 2 == 0) (DF.outVal r) ∧
       NoShortV x0.abs.toRat (loH x0.abs) (hiH x0.abs) (m != 1 && x0.abs.mant % 2 == 0)
-        (r.1.length - 1) := by
+        (r.1.length - 1) ∧
+      NearR x0.abs.toRat (loH x0.abs) (hiH x0.abs) (m != 1 && x0.abs.mant % 2 == 0) r := by
   obtain ⟨hs, hx, -⟩ := abs_facts hx0
   have hz' : x0.abs.isZero = false := by
     obtain ⟨-, h2, h3⟩ := abs_fields x0
@@ -1709,7 +2075,7 @@ theorem shortest_core (x0 : F64) (m : Nat) (hm : m = 0 ∨ m = 1) (hx0 : x0.isFi
       push_cast
       rw [Rat.div_def]
       grind
-    refine ⟨r, rfl, by rw [h1r]; exact h4r, ?_, ?_⟩
+    refine ⟨r, rfl, by rw [h1r]; exact h4r, ?_, ?_, ?_⟩
     · rw [hv]; exact ⟨Or.inl (by grind), Or.inl (by grind)⟩
     · have hxs : x.toRat < ((2 ^ 53 : Nat) : Rat) := by
         rw [hU]; exact_mod_cast (show b.val * 2 ^ E < 2 ^ 53 by
@@ -1729,6 +2095,16 @@ theorem shortest_core (x0 : F64) (m : Nat) (hm : m = 0 ∨ m = 1) (hx0 : x0.isFi
       simp only [List.length_cons, List.length_nil] at hlen
       exact exact_short hlo0 hhi0 hlo1 hhi1 (W := DF.revVal (d :: rest)) (L := (d :: rest).length)
         (K := (m : Int)) (by simp only [List.length_cons]; omega) hW (by omega) hX hXK hXlo
+    · -- the digits read `x` exactly, so anything else is farther
+      intro M e _ _
+      rw [hv, Rat.sub_self, abs_of_nonneg Rat.le_refl]
+      generalize (M : Rat) * (10 : Rat) ^ e = w
+      by_cases hw : x.toRat = w
+      · exact Or.inr (Or.inl hw)
+      · left
+        by_cases h0 : 0 ≤ w - x.toRat
+        · rw [abs_of_nonneg h0]; exact Rat.lt_of_le_of_ne h0 (fun h => hw (by grind))
+        · rw [abs_of_nonpos (by grind)]; grind
   · -- the bignum path (dtoa.c:2543-2787)
     rename_i hc
     have hk0 : -324 ≤ k := by
@@ -1784,61 +2160,80 @@ theorem shortest_core (x0 : F64) (m : Nat) (hm : m = 0 ∨ m = 1) (hx0 : x0.isFi
           by_cases hc : x.frac = 0 ∧ 2 ≤ x.bexp
           · rw [decide_eq_true hc, if_pos hc, if_pos rfl]; congr 1; omega
           · rw [decide_eq_false hc, if_neg hc, if_neg (by decide)]; congr 1; omega
-    obtain ⟨r, hr, hd, hin, hns⟩ := dtoaBigLR_val x m hm b be bbits denorm kc (scalesOf bbits i1 k).1
+    obtain ⟨r, hr, hd, hin, hns, hnr⟩ := dtoaBigLR_val x m hm b be bbits denorm kc (scalesOf bbits i1 k).1
       (scalesOf bbits i1 k).2.1 (scalesOf bbits i1 k).2.2.1 (scalesOf bbits i1 k).2.2.2 k hDn s1 s2 s4 s5
-      (X := x.toRat) (lo := loH x) (hi := hiH x) hI hsc hD1.symm hK hkl0 hklc (x_lt_hi uf us)
+      (X := x.toRat) (lo := loH x) (hi := hiH x) (tieOK_of uf us) hI hsc hD1.symm hK hkl0 hklc (x_lt_hi uf us)
       (hi_le_lo x) hXlo
     rw [hr]
-    rw [ev_word] at hin hns
-    exact ⟨r, rfl, hd, hin, hns⟩
+    rw [ev_word] at hin hns hnr
+    exact ⟨r, rfl, hd, hin, hns, hnr⟩
+
+/-- `NearR` read off the `DtoaOut` that `finish` builds. -/
+theorem closest_of_near {X lo hi : Rat} {ev : Bool} {I : Rat → Prop} {r : List Nat × Int} (sg : Bool)
+    (hI : ∀ v, I v → InIv X lo hi ev v) (h : NearR X lo hi ev r) :
+    ClosestAccepted X I { digits := r.1.reverse, decpt := r.2 + 1, sign := sg } := by
+  intro M e hM hv
+  simp only [List.length_reverse] at hM
+  rw [DF.digitsValue_eq]
+  rcases h M e hM (hI _ hv) with h | h | ⟨h, h'⟩
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · refine Or.inr (Or.inr ⟨h, fun c hc => h' c ?_⟩)
+    simpa using hc
 
 open D2 Dt Dk in
-/-- `_Py_dg_dtoa(x, 0, 0, ...)` (dtoa.c:2197-2814, the `repr` of a float) for every finite
-nonzero `x`: it returns the sign of `x`, its digits read back as `|x|` under round-half-even,
-and no string of fewer digits does. -/
+/-- `_Py_dg_dtoa(x, mode, ndigits, ...)` (dtoa.c:2197-2814, the `repr` of a float) for `mode` 0 or
+outside 0-9, every `ndigits` and every finite nonzero `x`: `ShortestResult`. -/
 theorem dtoaShortestRoundTrip_proven : DtoaShortestRoundTrip := by
-  intro x hx hz
+  intro x mode nd hx hz hmode
+  have h0 : _Py_dg_dtoa x mode nd = _Py_dg_dtoa x ((0 : Nat) : Int) nd := by
+    by_cases h : mode = 0
+    · rw [h]; rfl
+    · exact dtoa_mode_outside x mode nd (by omega)
   obtain ⟨hs, hxa, -⟩ := abs_facts hx
   have hz' : x.abs.isZero = false := by
     obtain ⟨-, h2, h3⟩ := abs_fields x
     unfold F64.isZero at hz ⊢; rw [h2, h3]; exact hz
-  obtain ⟨r, hr, hd, hin, hns⟩ := shortest_core x 0 (Or.inl rfl) hx hz 0
-  simp only [show ((0 : Nat) != 1) = true from rfl, Bool.true_and] at hin hns
-  refine ⟨_, hr, rfl, fun c hc => hd c (List.mem_reverse.1 hc), ?_, ?_⟩
+  obtain ⟨r, hr, hd, hin, hns, hnr⟩ := shortest_core x 0 (Or.inl rfl) hx hz nd
+  simp only [show ((0 : Nat) != 1) = true from rfl, Bool.true_and] at hin hns hnr
+  refine ⟨_, h0.trans hr, rfl, fun c hc => hd c (List.mem_reverse.1 hc), ?_, ?_, ?_⟩
   · rw [DF.digitsValue_eq]; exact inI_ofRat hxa hs hz' hin
   · intro M e hM heq
     simp only [List.length_reverse] at hM
     exact hns M e hM (ofRat_inI hxa hs hz' heq)
+  · exact closest_of_near x.sign (fun v hv => ofRat_inI hxa hs hz' hv) hnr
+
+/-- The result of mode 1 for a finite nonzero `x`: the sign of `x` and ASCII digits whose value is
+strictly inside the rounding interval of `|x|` (`InIv ... false`: no endpoint, whatever the
+parity of the significand), so they read back as `|x|`; no string of fewer digits is strictly
+inside that interval; and of the strings of that length strictly inside it, the digits are the
+closest to `|x|`, a tie going to the even last digit (`ClosestAccepted`). -/
+def Mode1Result (x : F64) (out : DtoaOut) : Prop :=
+  out.sign = x.sign ∧ (∀ c ∈ out.digits, isDigit c = true) ∧
+    InIv x.abs.toRat (loH x.abs) (hiH x.abs) false (digitsValue out) ∧
+    ofRat (digitsValue out) = x.abs ∧
+    NoShortV x.abs.toRat (loH x.abs) (hiH x.abs) false (out.digits.length - 1) ∧
+    ClosestAccepted x.abs.toRat (InIv x.abs.toRat (loH x.abs) (hiH x.abs) false) out
 
 /-- Mode 1 of `_Py_dg_dtoa` (dtoa.c:2210-2212: "like 0, but with Steele & White stopping
-rule"), which CPython never calls: for every finite nonzero `x` and every `ndigits` (mode 1
-ignores it, dtoa.c:2363-2367), the call returns the sign of `x` and ASCII digits whose value
-is strictly inside the rounding interval of `|x|` (`InIv ... false`: no endpoint, whatever
-the parity of the significand), so they read back as `|x|`; and no string of fewer digits is
-strictly inside that interval. -/
+rule"), which CPython never calls, returns `Mode1Result` for every finite nonzero `x` and every
+`ndigits` (mode 1 ignores it, dtoa.c:2363-2367). -/
 def DtoaMode1Shortest : Prop :=
   ∀ x : F64, x.isFinite = true → x.isZero = false → ∀ nd : Int,
-    ∃ out, _Py_dg_dtoa x 1 nd = some out ∧ out.sign = x.sign ∧ (∀ c ∈ out.digits, isDigit c = true) ∧
-      InIv x.abs.toRat (loH x.abs) (hiH x.abs) false (digitsValue out) ∧
-      ofRat (digitsValue out) = x.abs ∧
-      NoShortV x.abs.toRat (loH x.abs) (hiH x.abs) false (out.digits.length - 1)
+    ∃ out, _Py_dg_dtoa x 1 nd = some out ∧ Mode1Result x out
 
 open D2 Dt Dk in
-/-- Mode 1 of `_Py_dg_dtoa` (dtoa.c:2210-2212, Steele & White's stopping rule), for every
-finite nonzero `x`: the sign of `x`, and digits whose value is strictly inside the rounding
-interval of `|x|`, so they read back as `|x|` whatever the tie rule; no string of fewer digits
-is strictly inside it. -/
 theorem dtoaMode1Shortest_proven : DtoaMode1Shortest := by
   intro x hx hz nd
   obtain ⟨hs, hxa, -⟩ := abs_facts hx
   have hz' : x.abs.isZero = false := by
     obtain ⟨-, h2, h3⟩ := abs_fields x
     unfold F64.isZero at hz ⊢; rw [h2, h3]; exact hz
-  obtain ⟨r, hr, hd, hin, hns⟩ := shortest_core x 1 (Or.inr rfl) hx hz nd
-  simp only [show ((1 : Nat) != 1) = false from rfl, Bool.false_and] at hin hns
+  obtain ⟨r, hr, hd, hin, hns, hnr⟩ := shortest_core x 1 (Or.inr rfl) hx hz nd
+  simp only [show ((1 : Nat) != 1) = false from rfl, Bool.false_and] at hin hns hnr
   have hv : digitsValue { digits := r.1.reverse, decpt := r.2 + 1, sign := x.sign } = DF.outVal r := by
     rw [DF.digitsValue_eq]
-  refine ⟨_, hr, rfl, fun c hc => hd c (List.mem_reverse.1 hc), ?_, ?_, ?_⟩
+  refine ⟨_, hr, rfl, fun c hc => hd c (List.mem_reverse.1 hc), ?_, ?_, ?_, ?_⟩
   · rw [hv]; exact hin
   · rw [hv]
     apply inI_ofRat hxa hs hz'
@@ -1850,6 +2245,7 @@ theorem dtoaMode1Shortest_proven : DtoaMode1Shortest := by
     intro M e hM
     simp only [List.length_reverse] at hM
     exact hns M e hM
+  · exact closest_of_near x.sign (fun v hv => hv) hnr
 
 end DS
 
