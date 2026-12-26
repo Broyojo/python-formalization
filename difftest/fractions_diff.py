@@ -786,6 +786,8 @@ class Table:
 
     def new2(self, x, y):
         op = self.op
+        if not (isinstance(x, numbers.Rational) and isinstance(y, numbers.Rational)):
+            return
         n, d = op("mul", x.numerator, y.denominator), op("mul", y.numerator, x.denominator)
         if op("eq", d, 0):
             op("str", n)
@@ -1060,7 +1062,7 @@ def o_gen(rng, fn):
             except Exception:
                 pass
     y = vals.get("y")
-    if fn == "o_new" and y is not None and isinstance(x, numbers.Rational) is True and isinstance(y, numbers.Rational):
+    if fn == "o_new" and y is not None:
         binops += table(objs, ins, lambda t: t.new2(x, y))
     if fn == "o_eq":
         binops += table(objs, ins, lambda t: t.eq(s, x))

@@ -249,79 +249,79 @@ def entries : List Entry := [
     statement := "With P = 2**61 - 1: for all ints n, d with d coprime to P, _hash_algorithm(n, d) is h for n >= 0 and -h for n < 0 (-2 when h = 1), where h is the one int in [0, P) with h * d == |n| (mod P); for every other d it is 314159 (sys.hash_info.inf), or -314159 for n < 0. This leaves one value for each pair."
     source := "Built-in Types, Hashing of numeric types; fractions.py:23-54"
     status := .proven, prop := ``HashAlgorithmExact, thm := some ``hashAlgorithmExact_proven
-    notes := "Scope: the lru_cache on the function is not modelled (for ints it returns what the body returns); 64-bit builds (sys.hash_info.modulus = 2**61 - 1). WRONG_hash" },
+    notes := "Scope: the lru_cache on the function is not modelled (for ints it returns what the body returns); 64-bit builds (sys.hash_info.modulus = 2**61 - 1). Wrong functions it refutes (checked in Lean): 0 when P divides d, another value when 3 divides d, no -1 to -2 rule." },
   { id := "fractions-hash", pyFile := "Lib/fractions.py"
     pyFns := ["Fraction.__hash__", "_hash_algorithm"]
     statement := "For every Fraction whose slots are ints n and d, in lowest terms or not, hash(self) is the value fractions-hash-algorithm fixes for (n, d), and nothing changes."
     source := "fractions.py:996-998"
     status := .proven, prop := ``Obj.HashBody, thm := some ``Obj.hashBody_proven
-    notes := "Scope: slots that are not ints (a Rational's answers stored unconverted) are a model gap here. WRONG_hash" },
+    notes := "Scope: slots that are not ints (a Rational's answers stored unconverted) are a model gap here. Wrong functions it refutes (checked in Lean): the slots swapped, the denominator ignored, 0 for a denominator above 1." },
   { id := "fractions-as-integer-ratio", pyFile := "Lib/fractions.py"
     pyFns := ["Fraction.as_integer_ratio"]
     statement := "For every Fraction instance, as_integer_ratio() is the 2-tuple of the two slots as stored, whatever objects they are, neither reduced nor converted, with nothing changed; so after from_number(x) for a Rational x it is exactly what x.numerator and x.denominator answered."
     source := "fractions.py:377-382"
     status := .proven, prop := ``Obj.AsIntegerRatioBody, thm := some ``Obj.asIntegerRatioBody_proven
-    notes := "WRONG_ratio" },
+    notes := "Wrong functions it refutes (checked in Lean): a reduced pair, a swapped pair, a refusal of slots that are not ints." },
   { id := "fractions-int-index", pyFile := "Lib/fractions.py"
     pyFns := ["Fraction.__int__"]
     statement := "a.__int__(_index) hands _index the quotient n/d rounded toward zero (int slots, d > 0) and returns its result or raises its exception; for any slots, numerator < 0, its truth value, the negations, // and _index run in the source's order with the slots re-read, each exception propagating; the default operator.index returns an int as it is, refuses a float with TypeError, and otherwise asks the object's __index__."
     source := "fractions.py:947-952"
     status := .proven, prop := ``Obj.IntBody, thm := some ``Obj.intBody_proven
-    notes := "WRONG_int" },
+    notes := "Wrong functions it refutes (checked in Lean): _index ignored, floor, ceiling." },
   { id := "fractions-new", pyFile := "Lib/fractions.py"
     pyFns := ["Fraction.__new__"]
     statement := "cls(numerator=0, denominator=None) for every cls and every pair of arguments: an abstract cls is refused first; cls() is 0/1; one int, bool, Fraction, float (exact value in lowest terms; OverflowError for infinities, ValueError for NaN), Decimal, string, object with as_integer_ratio (unpacked and stored as it is, with each unpacking error) or Rational object (its two answers stored as they are) gives the stated new object of class cls, anything else the TypeError; two ints, or two Rationals through n1*d2 over n2*d1 with the attributes read in the source's order, give the ratio in lowest terms with a positive denominator, a zero denominator is ZeroDivisionError 'Fraction(n, 0)', and two arguments not both Rational are the TypeError 'both arguments should be Rational instances'; each callback's exception propagates with the state it left."
     source := "fractions.py:206-311; __new__ docstring"
     status := .proven, prop := ``Obj.NewBody, thm := some ``Obj.newBody_proven
-    notes := "Scope: the unfinished instance that __new__ allocates before it reads its arguments is not visible in the model; for two Rational objects the attribute reads and products are stated for any answers, the reduction only when both products are ints (other products are mirrored in newTail, not stated). Which strings match, and their value, is fractions-new-string. WRONG_new" },
+    notes := "Scope: the unfinished instance that __new__ allocates before it reads its arguments is not visible in the model; for two Rational objects the attribute reads and products are stated for any answers, the reduction only when both products are ints (other products are mirrored in newTail, not stated). Which strings match, and their value, is fractions-new-string. Wrong functions it refutes (checked in Lean): always class Fraction, a Fraction argument reduced again, another TypeError text, another zero-denominator text, no reduction." },
   { id := "fractions-new-string", pyFile := "Lib/fractions.py"
     pyFns := ["Fraction.__new__"]
     statement := "cls(s) accepts exactly the strings: whitespace, optional sign, then digits / digits (whitespace allowed around the slash) or digits with an optional point, fraction digits and exponent (at least one digit before or right after the point), then whitespace, where digits are any Unicode decimal digits with single underscores between them; the result is (+/-)num/den or (+/-)(num + dec/10**k) * 10**exp in lowest terms; any other string is ValueError 'Invalid literal for Fraction: <repr>', '1/0' is ZeroDivisionError, and a group of more than 4300 digits is int()'s ValueError, the first in the order num, den or dec, exp."
     source := "Fraction docs (the string form [sign] numerator ['/' denominator], and any string float() accepts that is finite); _RATIONAL_FORMAT, fractions.py:56-68; fractions.py:252-278"
     status := .proven, prop := ``Obj.NewString, thm := some ``Obj.newString_proven
-    notes := "Scope: strings with lone surrogates are outside Lean's Char. The digit and whitespace tables are Unicode 17's, compared with the running interpreter over every code point. WRONG_str" },
+    notes := "Scope: strings with lone surrogates are outside Lean's Char. The digit and whitespace tables are Unicode 17's, compared with the running interpreter over every code point. Wrong functions it refutes (checked in Lean): underscores refused, underscores ignored, the exponent's sign dropped, spaces refused." },
   { id := "fractions-eq", pyFile := "Lib/fractions.py"
     pyFns := ["Fraction.__eq__"]
     statement := "a == b for every Fraction a and operand b: an int, bool or Rational compares numerators and, only if those are equal, denominators, returning the object the last == gave; a NaN or infinity is unequal; a finite float is compared with its exact ratio (for a in lowest terms: whether the values are equal) through a new a.from_float(b); a complex with zero imaginary part is compared as its real part; anything else is NotImplemented; each answer is asked in the source's order and each exception propagates."
     source := "fractions.py:1000-1019"
     status := .proven, prop := ``Obj.EqBody, thm := some ``Obj.eqBody_proven
-    notes := "Scope: the final a == a.from_float(b) is Fraction.__eq__ again (a subclass overriding __eq__ is outside the model). WRONG_eq" },
+    notes := "Scope: the final a == a.from_float(b) is Fraction.__eq__ again (a subclass overriding __eq__ is outside the model). Wrong functions it refutes (checked in Lean): the denominator ignored, False for None, NotImplemented for an infinity, the denominator read when the numerators differ." },
   { id := "fractions-pow", pyFile := "Lib/fractions.py"
     pyFns := ["Fraction.__pow__"]
     statement := "a.__pow__(b, modulo) for a = n/d: a modulus gives NotImplemented; a Rational b with denominator 1 and int numerator p gives the new Fraction n**p/d**p, d**-p/n**-p, or (-d)**-p/(-n)**-p by the signs of p and n (lowest terms, positive denominator, value (n/d)**p), and for n = 0, p < 0 the ZeroDivisionError 'Fraction(d**-p, 0)' (or the 4300-digit ValueError of its text); any other Rational b is float(a) ** float(b), a float or complex b is float(a) ** b, with int/int true division for float(a) and its OverflowError; anything else is NotImplemented; an object's answers are asked in the source's order."
     source := "__pow__ docstring, fractions.py:885-917"
     status := .proven, prop := ``Obj.PowBody, thm := some ``Obj.powBody_proven
-    notes := "Scope: self's slots are ints; a Rational object whose numerator is not an int is mirrored but not stated; float ** float and float ** complex are those types' own operators, not computed here. WRONG_pow" },
+    notes := "Scope: self's slots are ints; a Rational object whose numerator is not an int is mirrored but not stated; float ** float and float ** complex are those types' own operators, not computed here. Wrong functions it refutes (checked in Lean): the modulus ignored, a negative denominator kept, another ZeroDivisionError text, an exception for a string." },
   { id := "fractions-operator-fallbacks", pyFile := "Lib/fractions.py"
     pyFns := ["Fraction._operator_fallbacks"]
     statement := "_operator_fallbacks(mono, fallback, handle_complex=True) for every two functions returns (forward, reverse), named __x__ and __rx__ after fallback and carrying mono's docstring. forward(a, b): mono(a, b) for a Fraction, mono(a, Fraction(b)) for an int, fallback(float(a), b) for a float and, with handle_complex, a complex, else NotImplemented. reverse(b, a): mono(Fraction(a), b) for a Rational, fallback(float(a), float(b)) for a Real, fallback(complex(a), float(b)) for a Complex with handle_complex, else NotImplemented. The tests and conversions run in this order and each exception, such as float(a)'s OverflowError, propagates."
     source := "fractions.py:616-724"
     status := .proven, prop := ``Obj.OperatorFallbacksBody, thm := some ``Obj.operatorFallbacksBody_proven
-    notes := "The last clause runs the pair on _add, _sub, _mul or _div with an int operand on either side. WRONG_fb" },
+    notes := "The last clause runs the pair on _add, _sub, _mul or _div with an int operand on either side. Wrong functions it refutes (checked in Lean): reverse with swapped operands, reverse named __x__, the docstring of fallback, handle_complex ignored, a bool refused." },
   { id := "fractions-limit-denominator-tie", pyFile := "Lib/fractions.py"
     pyFns := ["Fraction.limit_denominator"]
     statement := "For x in lowest terms and max_denominator M >= 1, if a fraction r/s in lowest terms with s <= M is exactly as close to x as the result c, then r/s is c, or c has the smaller denominator, or both denominators are 1 and c is the floor of x."
     source := "source comment, fractions.py:409-414"
     status := .proven, prop := ``LimitDenominatorTie, thm := some ``limitDenominatorTie_proven
-    notes := "With fractions-limit-denominator-closest this leaves one result. WRONG_limit" },
+    notes := "With fractions-limit-denominator-closest this leaves one result. Wrong functions it refutes (checked in Lean): the ceiling at 1/2 with bound 1, the larger denominator at 3/4 with bound 2." },
   { id := "fractions-limit-denominator", pyFile := "Lib/fractions.py"
     pyFns := ["Fraction.limit_denominator"]
     statement := "limit_denominator(M=1000000) for an int M: M < 1 is ValueError 'max_denominator should be at least 1'; otherwise a new object of class Fraction (also for a subclass instance, and when self already fits) with the closest value and the tie rule of fractions-limit-denominator-tie. For any other bound the comparisons with 1 and with self's denominator are asked in order and their exceptions propagate, a bound that is not below the denominator gives a new Fraction with self's slots, and a bound whose comparisons in the loop behave like an int's gives the candidate computed with the bound's own -, //, * and +."
     source := "fractions.py:384-439"
     status := .proven, prop := ``Obj.LimitBody, thm := some ``Obj.limitBody_proven
-    notes := "Scope: self's slots are ints; a bound that raises or changes its mind inside the loop is mirrored but not stated. WRONG_limit" },
+    notes := "Scope: self's slots are ints; a bound that raises or changes its mind inside the loop is mirrored but not stated. Wrong functions it refutes (checked in Lean): a result of self's class, self returned when it fits, the other side of a tie, another default bound." },
   { id := "fractions-round-to-exponent", pyFile := "Lib/fractions.py"
     pyFns := ["_round_to_exponent"]
     statement := "For all ints n, d > 0 and exponent and either flag, _round_to_exponent returns (sign, |R|) with R the int nearest to n/d / 10**exponent, ties to even; sign is n < 0, also when R is 0, and R < 0 with no_neg_zero."
     source := "_round_to_exponent docstring, fractions.py:73-99"
     status := .proven, prop := ``RoundToExponentExact, thm := some ``roundToExponentExact_proven
-    notes := "d > 0 is the documented precondition. WRONG_rte" },
+    notes := "d > 0 is the documented precondition. Wrong functions it refutes (checked in Lean): no_neg_zero ignored, sign False for every zero, floor for positive exponents, ties away from zero." },
   { id := "fractions-round-to-figures", pyFile := "Lib/fractions.py"
     pyFns := ["_round_to_figures", "_round_to_exponent"]
     statement := "For d > 0 and figures f >= 1, _round_to_figures(n, d, f) is (False, 0, 1 - f) for n = 0; otherwise, with 10**(m-1) <= |n|/d <= 10**m and R the half-even rounding of n/d to a multiple of 10**(m-f), it is (n < 0, |R|, m - f), or (n < 0, 10**(f-1), m - f + 1) when |R| = 10**f; an n, d or |R| of more than 4300 digits is str()'s ValueError."
     source := "_round_to_figures docstring and comments, fractions.py:102-138"
     status := .proven, prop := ``RoundToFiguresExact, thm := some ``roundToFiguresExact_proven
-    notes := "d > 0 and f > 0 are the documented preconditions. The digit-string comparison that picks m is proven to compare the leading digits. WRONG_rtf" },
+    notes := "d > 0 and f > 0 are the documented preconditions. The digit-string comparison that picks m is proven to compare the leading digits. Wrong functions it refutes (checked in Lean): exponent 0 for n = 0, no carry adjustment, one figure too few, the sign dropped." },
   { id := "fractions-format-spec-grammar", pyFile := "Lib/fractions.py"
     pyFns := ["Fraction.__format__"]
     statement := "A format spec matches the general pattern exactly when it spells [[fill]align][sign][#][width][,_] with the width 0 or without a leading zero, and the float pattern exactly when it spells [[fill]align][sign][z][#][0][width][,_][.precision[,_]]type with a type of eEfFgG% (the 0 a flag only before another digit); the groups are determined by the spec, and no spec matches both."
@@ -332,19 +332,19 @@ def entries : List Entry := [
     statement := "self.__format__(spec) is _format_general's answer for a spec of the general grammar and _format_float_style's for one of the float grammar without both an alignment and the zeropad flag; every other spec is ValueError 'Invalid format specifier <repr(spec)> for object of type <repr(type name)>', the two reprs asked in this order."
     source := "fractions.py:599-614"
     status := .proven, prop := ``Obj.FormatDispatch, thm := some ``Obj.formatDispatch_proven
-    notes := "Scope: slots that are not ints are a model gap; the reprs are answers of the runtime. WRONG_fmt" },
+    notes := "Scope: slots that are not ints are a model gap; the reprs are answers of the runtime. Wrong functions it refutes (checked in Lean): the spec ignored, an alignment with zeropad accepted, another message." },
   { id := "fractions-format-general", pyFile := "Lib/fractions.py"
     pyFns := ["Fraction._format_general"]
     statement := "For every n/d with d > 0 and every spec of the general grammar the text is the sign ('-', or the spec's '+' or space), the digits of |n| and, when d != 1 or '#' is given, '/' and the digits of d, each number with its separator before every third digit from the right, padded with the fill (default space) to the width on the side the alignment says (default right-aligned; '^' puts the odd character on the right); a width or number of more than 4300 digits is the corresponding ValueError."
     source := "Fraction docs on formatting without a presentation type; fractions.py:461-493"
     status := .proven, prop := ``FormatGeneralText, thm := some ``formatGeneralText_proven
-    notes := "WRONG_gen" },
+    notes := "Wrong functions it refutes (checked in Lean): the spec ignored, '^' split the other way, '#' ignored, separators ignored." },
   { id := "fractions-format-float-style", pyFile := "Lib/fractions.py"
     pyFns := ["Fraction._format_float_style", "_round_to_exponent"]
     statement := "For every n/d with d > 0 and every spec of the float grammar, the full text: f, F and % spell the half-even rounding R of n/d * 10**p (p + 2 for %) with p digits after the point, e and E the sign, digits and exponent of _round_to_figures(n, d, p + 1), g and G those of max(p, 1) figures in scientific form when the exponent asks for it, with trailing zeros removed unless '#'; then point, separators on both sides, suffix, the least zero padding that reaches the width with its separators, or fill and alignment; and each 4300-digit ValueError."
     source := "Fraction docs (float-style presentation types follow the float rules); fractions.py:495-597"
     status := .proven, prop := ``FormatFloatText, thm := some ``formatFloatText_proven
-    notes := "The precision defaults to 6 and the width to 0. z has an effect only for f, F and %. WRONG_flt" }
+    notes := "The precision defaults to 6 and the width to 0. z has an effect only for f, F and %. Wrong functions it refutes (checked in Lean): z ignored, trailing zeros kept in g, fraction separators ignored, default precision 5, E as e, % as f, '=' as '>', one zero too few with separators." }
 ]
 
 end PyLean.Fractions
