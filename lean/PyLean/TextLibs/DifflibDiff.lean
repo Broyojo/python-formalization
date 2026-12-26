@@ -69,7 +69,8 @@ def step (s : SM) (c : Json) : Except String (SM × Json) := do
 
 /-- An element of `difflib.obj`: its value, its `__hash__`, which raises if `none`, the elements its `__eq__` raises on, and
 its kind: an object of our class whose `__hash__` raises `ValueError`, `TypeError` (`"T"`) or a subclass of it (`"S"`), or a
-`list`, `set` or `frozenset` (`"fs"`) of the value. An object of our class with `nan` equals nothing. An element is its index
+`list`, `set` or `frozenset` (`"fs"`) of the value, or a set of a subclass whose `__hash__` raises `TypeError` (`"setT"`), a
+subclass of it (`"setS"`) or `ValueError` (`"setV"`). An object of our class with `nan` equals nothing. An element is its index
 in the table, so `is` is equality of indices. -/
 structure El where
   v : Nat
@@ -78,7 +79,9 @@ structure El where
   k : String := "V"
   nan : Bool := false
 
-def El.plain (x : El) : Bool := x.k == "list" || x.k == "set" || x.k == "fs"
+def El.isSet (x : El) : Bool := x.k == "set" || x.k == "setT" || x.k == "setS" || x.k == "setV"
+
+def El.plain (x : El) : Bool := x.k == "list" || x.k == "fs" || x.isSet
 
 def elOps (t : Array El) : Ops Nat where
   hash i :=
@@ -88,8 +91,8 @@ def elOps (t : Array El) : Ops Nat where
     | none, "fs" => .ok (1000000 + x.v)
     | none, "list" => .error (.typeError "unhashable type: 'list'")
     | none, "set" => .error (.typeError "unhashable type: 'set'")
-    | none, "T" => .error (.typeError s!"hash {i}")
-    | none, "S" => .error (.named "Sub" s!"hash {i}")
+    | none, "T" | none, "setT" => .error (.typeError s!"hash {i}")
+    | none, "S" | none, "setS" => .error (.named "Sub" s!"hash {i}")
     | none, _ => .error (.valueError s!"hash {i}")
   eq i j :=
     let x := t.getD i {v := 0, h := none, bad := []}
@@ -102,10 +105,11 @@ def elOps (t : Array El) : Ops Nat where
   same i j := i == j
   ty i :=
     let x := t.getD i {v := 0, h := none, bad := []}
-    if x.k == "fs" then "frozenset" else if x.plain then x.k else "mod.Out.El"
+    if x.k == "fs" then "frozenset" else if x.isSet && x.k != "set" then "mod.Out." ++ x.k else if x.plain then x.k else "mod.Out.El"
   frozen i :=
     let x := t.getD i {v := 0, h := none, bad := []}
-    if x.k == "set" then some (1000000 + x.v) else none
+    if x.isSet then some (1000000 + x.v) else none
+  subTE c := c == "Sub"
 
 /-- An argument that may be left out (`"-"`) or `None`. -/
 def argOf (c : Json) (k : String) : Except String (Option (Option Nat)) := do

@@ -18,6 +18,7 @@ import PyLean.PyIO.RWPair
 import PyLean.PyIO.FileIODiff
 import PyLean.PyIO.DelegDiff
 import PyLean.PyIO.StringState
+import PyLean.PyIO.StringObjProps
 import PyLean.PyIO.IOBaseDiff
 
 /-! Differential-testing handler for `pyio` cases (`"mod": "pyio"`).
@@ -306,8 +307,119 @@ def getSXOp (j : Json) : Except String SX.XOp := do
   | "newlines" => return .newlines
   | o => throw s!"unknown op {o}"
 
+/-! `sobj_c`: `SXY.YOp` (`difftest/pyio_sobj_diff.py`). -/
+
+def getYErr (j : Json) : Except String PyExc := do
+  let a ← j.getArr?
+  return .named (← (a.getD 0 .null).getStr?) (← (a.getD 1 .null).getStr?)
+
+def getYInt (j : Json) : Except String (String × Int) := do
+  let a ← j.getArr?
+  return (← (a.getD 0 .null).getStr?, ← (a.getD 1 .null).getInt?)
+
+/-- `null`, `{"int": [type, v]}`, `{"noindex": type}` or `{"index": {"tp", "t", "hook", "ret"}}`. -/
+def getYArg (j : Json) : Except String SXY.IArg := do
+  if j.isNull then return .none
+  if let .ok v := j.getObjVal? "int" then
+    let (t, v) ← getYInt v
+    return .int t v
+  if let .ok t := j.getObjVal? "noindex" then return .noIndex (← t.getStr?)
+  let ix ← field j "index"
+  let hook ← (← (← field ix "hook").getArr?).toList.mapM getSXHOp
+  let r ← field ix "ret"
+  let ret : SXY.IRetY ← match r with
+    | .num _ => pure (.val (← r.getInt?))
+    | _ => match r.getObjVal? "raise" with
+      | .ok e => pure (.raise (← getYErr e))
+      | .error _ => pure (.nonInt (← getStr r "nonint"))
+  return .index (← getStr ix "tp") (← getStr ix "t") hook ret
+
+def getYPairs (j : Json) : Except String (List (Nat × Nat)) := do
+  (← j.getArr?).toList.mapM fun p => do
+    let a ← p.getArr?
+    return (← (a.getD 0 .null).getNat?, ← (a.getD 1 .null).getNat?)
+
+/-- `null`, `{"s": [...]}`, `{"int": [type, v]}`, `{"dict": {"tp", "id", "items", "fail"}}` or `{"other": type}`. -/
+def getYItm (j : Json) : Except String SXY.Itm := do
+  if j.isNull then return .none
+  if let .ok _ := j.getObjVal? "s" then return .str (← getNats j "s")
+  if let .ok v := j.getObjVal? "int" then
+    let (t, v) ← getYInt v
+    return .int t v
+  if let .ok d := j.getObjVal? "dict" then
+    let fail ← match d.getObjVal? "fail" with
+      | .ok .null | .error _ => pure none
+      | .ok n => pure (some (← n.getNat?, PyExc.valueError "bad key"))
+    return .dict (← getStr d "tp") ⟨← getNat d "id", ← getYPairs (← field d "items")⟩ fail
+  return .other (← getStr j "other")
+
+def getYOpt {α : Type} (f : Json → Except String α) (j : Json) (k : String) : Except String (Option α) :=
+  match j.getObjVal? k with
+  | .ok v => some <$> f v
+  | .error _ => .ok none
+
+def getYOp (j : Json) : Except String SXY.YOp := do
+  match ← getStr j "op" with
+  | "yinit" => return .init (← getYOpt getYItm j "v") (← getYOpt getYItm j "nl")
+  | "yread" => return .read (← getYArg (← field j "n"))
+  | "yseek" => return .seek (← getYArg (← field j "pos")) (← getYOpt getYArg j "whence")
+  | "ytruncate" => return .truncate (← getYArg (← field j "n"))
+  | "writeobj" => return .writeObj (← getStr j "tp")
+  | "ynext" =>
+    let hook ← (← (← field j "hook").getArr?).toList.mapM getSXHOp
+    let r ← field j "ret"
+    let ret : SXY.LRet ← match r with
+      | .str _ => pure .super
+      | _ =>
+        if let .ok _ := r.getObjVal? "s" then pure (.str (← getNats r "s"))
+        else if let .ok e := r.getObjVal? "raise" then pure (.raise (← getYErr e))
+        else pure (.other (← getStr r "other"))
+    return .next hook ret
+  | "readable" => return .readable
+  | "writable" => return .writable
+  | "seekable" => return .seekable
+  | "setattr" => return .setattr (← getNat j "k") (← getNat j "v")
+  | "vars" => return .vars
+  | "getstate" => return .getstate
+  | "setstate" =>
+    match j.getObjVal? "items" with
+    | .ok l => return .setstate (.tuple (← getStr j "tp") (← (← l.getArr?).toList.mapM getYItm))
+    | .error _ => return .setstate (.obj (← getStr j "tp"))
+  | _ => return .base (← getSXOp j)
+
+def encYPairs (l : List (Nat × Nat)) : Json := Json.arr (l.map fun p => Json.arr #[toJson p.1, toJson p.2]).toArray
+
+def encYVal : SXY.YVal → Json
+  | .val v => encVal v
+  | .state t n p d => Json.mkObj [("state", Json.arr #[toJson t, toJson n, toJson p, match d with
+      | none => Json.null
+      | some l => encYPairs l])]
+  | .dict d => Json.mkObj [("dict", Json.arr #[toJson d.id, encYPairs d.items])]
+
+/-- `del f` for an exact `io.StringIO`: `"dict"` and `"refs"` as for `bytesio_dealloc`. -/
+def runSDealloc (j : Json) : Except String Json := do
+  let refs ← (← field j "refs").getArr?
+  let cb (k : Nat) (e : Option PyExc) : Share.BWRef (List Json) :=
+    .cb fun alive w => (w ++ [Json.arr #[toJson k, toJson (!alive)]], e)
+  let cbs := refs.toList.zipIdx.filterMap fun (r, k) =>
+    match r.getStr? with
+    | .ok "cb" => some (cb k none)
+    | .ok "cbr" => some (cb k (some (.valueError (toString k))))
+    | _ => none
+  let basic := if refs.toList.any (fun r => r.getStr?.toOption == some "basic") then [Share.BWRef.basic] else []
+  let dict := if ← getBool j "dict" then some (⟨0, [(1, 1)]⟩ : SXY.Dict) else none
+  let (log, errs) := SXY.stringioDealloc ⟨fun _ w => w ++ [Json.str "del"], id⟩ dict (basic ++ cbs.reverse) []
+  return Json.mkObj [("ok", Json.arr #[Json.arr log.toArray,
+    Json.arr (errs.map (fun e => Json.arr #[toJson e.className, toJson e.message])).toArray])]
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
+  | "stringio_dealloc" => runSDealloc j
+  | "sobj_c" =>
+    let ops ← (← (← field j "ops").getArr?).toList.mapM getYOp
+    match SXY.run (SXY.step SX.noFail) SX.noFail (← getStr j "tp") (← getBool j "exact") ops with
+    | .ok rs => return Json.mkObj [("ok", Json.arr (rs.map (encPy encYVal)).toArray)]
+    | .error e => return encPy (fun (_ : Unit) => Json.null) (.error e)
   | "bytesio_c" | "bytesio_py" =>
     let init ← getNats j "init"
     let ops ← ((← (← field j "ops").getArr?).mapM getBOp)
