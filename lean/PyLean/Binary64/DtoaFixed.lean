@@ -2,9 +2,9 @@ import PyLean.Binary64.DtoaQuick
 import PyLean.Binary64.OpenProps
 
 /-!
-`_Py_dg_dtoa` in mode 3 rounds half to even (`DtoaFixedCorrect`), path by path. The
+`_Py_dg_dtoa` in mode 3 rounds half to even (`DtoaFixedValue`, the value part of `DtoaFixedCorrect` in `DtoaLead.lean`), path by path. The
 floating-point quick path is stated here as `DtoaQuickRounds` and proven in
-`DtoaQuickRound.lean`; `dtoaFixedCorrect_of_quick : DtoaQuickRounds → DtoaFixedCorrect` proves the rest.
+`DtoaQuickRound.lean`; `dtoaFixedValue_of_quick : DtoaQuickRounds → DtoaFixedValue` proves the rest.
 
 * `bumpUp_val`, `strip_val`: `bump_up`/`roundoff` (dtoa.c:2520-2528, :2775-2782) add one unit
   in the last place, carrying through nines, and the trailing-zero strip keeps the value.
@@ -1262,11 +1262,11 @@ def DtoaQuickRounds : Prop :=
         IsRoundHalfEven (x.toRat * (10 : Rat) ^ nd) M
 
 open D2 Dt Dk in
-/-- `DtoaFixedCorrect` holds once the quick path does (for `|x|`: dtoa.c:2251-2258 sets
+/-- `DtoaFixedValue` holds once the quick path does (for `|x|`: dtoa.c:2251-2258 sets
 `*sign` and clears the sign bit before anything else): the zero, small-integer and bignum
 paths are proven here, and the call always returns (the quick path falls back to the bignum
 path, which returns within its fuel because `k` is never too small and `ilim <= 632`). -/
-theorem dtoaFixedCorrect_of_quick (hq : DtoaQuickRounds) : DtoaFixedCorrect := by
+theorem dtoaFixedValue_of_quick (hq : DtoaQuickRounds) : DtoaFixedValue := by
   intro x nd hx hn0 hn1
   obtain ⟨us, uf, uv⟩ := abs_facts hx
   have hexp : (word0 x.abs &&& Exp_mask == Exp_mask) = false := by

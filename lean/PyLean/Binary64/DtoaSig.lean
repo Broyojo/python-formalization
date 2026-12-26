@@ -1296,7 +1296,7 @@ and the digit loop stops once `b = 0`), below -308 (no digits: `|x| * 10 ** ndig
 the fcvt `no_digits` of dtoa.c:2645-2650 or the `ilim == 0` tests of :2444-2452 and
 :2504-2509), and beyond the clamp of dtoa.c:2385-2388, where both roundings agree (exact
 above `INT_MAX - 1024`, zero below its negative). -/
-def DtoaMode3AllNdigits : Prop :=
+def DtoaMode3Value : Prop :=
   ∀ (x : F64) (ndigits : Int), x.isFinite = true → -(2 : Int) ^ 31 ≤ ndigits → ndigits < 2 ^ 31 →
     ∃ (out : DtoaOut) (M : Int), _Py_dg_dtoa x 3 ndigits = some out ∧ out.sign = x.sign ∧
       (∀ c ∈ out.digits, isDigit c = true) ∧ digitsValue out = (M : Rat) * (10 : Rat) ^ (-ndigits) ∧
@@ -1466,21 +1466,21 @@ theorem mode3_core (tq : Bool) (x : F64) (nd : Int) (hx : x.isFinite = true) (hn
     · rw [hr0]; exact fin r0 M0 hd0 hM01 hM02 hH0
   · rw [hr0]; exact fin r0 M0 hd0 hM01 hM02 hH0
 
-theorem dtoaMode3AllNdigits_proven : DtoaMode3AllNdigits := by
+theorem dtoaMode3Value_proven : DtoaMode3Value := by
   intro x nd hx hn0 hn1
   rw [D2.dtoa_eqVq3]
   exact mode3_core true x nd hx hn0 hn1
 
 /-- Mode 7 (a debugging mode: mode 3 without the floating-point quick path, dtoa.c:2353-2357),
-which CPython never calls, returns what `DtoaMode3AllNdigits` says mode 3 returns. -/
-def DtoaMode7AllNdigits : Prop :=
+which CPython never calls, returns what `DtoaMode3Value` says mode 3 returns. -/
+def DtoaMode7Value : Prop :=
   ∀ (x : F64) (ndigits : Int), x.isFinite = true → -(2 : Int) ^ 31 ≤ ndigits → ndigits < 2 ^ 31 →
     ∃ (out : DtoaOut) (M : Int), _Py_dg_dtoa x 7 ndigits = some out ∧ out.sign = x.sign ∧
       (∀ c ∈ out.digits, isDigit c = true) ∧ digitsValue out = (M : Rat) * (10 : Rat) ^ (-ndigits) ∧
       IsRoundHalfEven (Rat.abs x.toRat * (10 : Rat) ^ ndigits) M ∧
       (x.isZero = false → NoTrailZero out)
 
-theorem dtoaMode7AllNdigits_proven : DtoaMode7AllNdigits := by
+theorem dtoaMode7Value_proven : DtoaMode7Value := by
   intro x nd hx hn0 hn1
   rw [D2.dtoa_eqVq7]
   exact mode3_core false x nd hx hn0 hn1

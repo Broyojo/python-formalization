@@ -3,7 +3,7 @@ import PyLean.Binary64.DtoaFixed
 /-!
 The floating-point quick path of `_Py_dg_dtoa` in mode 3 (dtoa.c:2401-2497) rounds
 correctly whenever it returns digits (`dtoaQuickRounds_proven`), which closes
-`DtoaFixedCorrect` through `dtoaFixedCorrect_of_quick`.
+`DtoaFixedValue` through `dtoaFixedValue_of_quick`.
 
 * `rnd_rel`: one rounding is off by at most `2^-53` relative, for a result that is
   normal or a multiple of `2^-1074` (every product of a double by an integer is one).
@@ -1378,7 +1378,7 @@ theorem tail_val (x : F64) (nd : Int) (u2 : F64) (ieps : Nat) (ilim k : Int) (r 
     refine ⟨d1, M, ?_, d3⟩
     rw [d2]; congr 2; omega
 
-/-! ## The quick path, and `DtoaFixedCorrect` -/
+/-! ## The quick path, and `DtoaFixedValue` -/
 
 open DF in
 /-- The quick path of mode 3 (dtoa.c:2401-2497), when it returns digits, returns the
@@ -1441,7 +1441,7 @@ theorem dtoaQuickRounds_proven : DtoaQuickRounds := by
       (fun _ => hT) h
 
 /-- `_Py_dg_dtoa` in mode 3 rounds half to even, on every path. -/
-theorem dtoaFixedCorrect_proven : DtoaFixedCorrect := DF.dtoaFixedCorrect_of_quick dtoaQuickRounds_proven
+theorem dtoaFixedValue_proven : DtoaFixedValue := DF.dtoaFixedValue_of_quick dtoaQuickRounds_proven
 
 end DQR
 

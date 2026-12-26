@@ -1,4 +1,4 @@
-import PyLean.Binary64.DtoaSig
+import PyLean.Binary64.DtoaLead
 
 /-!
 The `leftright` modes 4, 5, 8 and 9 of `_Py_dg_dtoa` (dtoa.c:2220-2227): "similar to 2 and 3,
@@ -397,8 +397,8 @@ theorem dtoaBigLR4_val (u : F64) (m : Nat) (hm : m = 4 ∨ m = 5) (b0 : Bigint) 
       ((dtoaBigG u 0 true b0 be bbits denorm kc b20 s20 b5 s5 k0 (-1) (-1) 0 = some r ∧
           InIv X lo hi (word1 u % 2 == 0) (outVal r) ∧
           NoShortV X lo hi (word1 u % 2 == 0) (r.1.length - 1) ∧ (r.1.length : Int) ≤ ilim) ∨
-        (NoShortV X lo hi (word1 u % 2 == 0) ilim.toNat ∧ RoundOff X kk ilim r) ∨
-        (m = 5 ∧ ilim ≤ 0 ∧ HeadOK r.1 ∧ ∃ M : Int, outVal r = (M : Rat) * (10 : Rat) ^ (kk + 1 - ilim) ∧
+        (NoShortV X lo hi (word1 u % 2 == 0) ilim.toNat ∧ 1 ≤ ilim ∧ RoundOff X kk ilim r) ∨
+        (m = 5 ∧ ilim ≤ 0 ∧ ((r.1 = [] ∧ r.2 = -1 - nd) ∨ r = ([49], kk + 1)) ∧ HeadOK r.1 ∧ ∃ M : Int, outVal r = (M : Rat) * (10 : Rat) ^ (kk + 1 - ilim) ∧
           IsRoundHalfEven (X * (10 : Rat) ^ (ilim - 1 - kk)) M)) := by
   have e2 : (m != 1 && word1 u % 2 == 0) = (word1 u % 2 == 0) := by rcases hm with rfl | rfl <;> rfl
   unfold dtoaBigG
@@ -560,7 +560,7 @@ theorem dtoaBigLR4_val (u : F64) (m : Nat) (hm : m = 4 ∨ m = 5) (b0 : Bigint) 
       rw [← q4, Rat.mul_assoc, ← DF.t10_add, show k + (ilim - 1 - k) = ilim - 1 by omega]
     by_cases hn : ilim < 0
     · simp only [hn, decide_true, ↓reduceIte]
-      refine ⟨_, k, ilim, rfl, fun c hc => by simp at hc, q8, q6, q7, Or.inr (Or.inr ⟨trivial, hneg, headOK_nil, 0, ?_, ?_⟩)⟩
+      refine ⟨_, k, ilim, rfl, fun c hc => by simp at hc, q8, q6, q7, Or.inr (Or.inr ⟨trivial, hneg, Or.inl ⟨rfl, rfl⟩, headOK_nil, 0, ?_, ?_⟩)⟩
       · rw [DF.outVal_nil]; simp
       · rw [eX]; exact DF.fcvt_neg b3.val S1.val hSpos q2 hn
     · simp only [hn, decide_false, Bool.false_eq_true, ↓reduceIte]
@@ -575,7 +575,7 @@ theorem dtoaBigLR4_val (u : F64) (m : Nat) (hm : m = 4 ∨ m = 5) (b0 : Bigint) 
           · have := c1.1 h; omega
           · have := c2.1 h; omega
         simp only [hc, ↓reduceIte]
-        refine ⟨_, k, 0, rfl, fun c hc => by simp at hc, q8, q6, q7, Or.inr (Or.inr ⟨trivial, hneg, headOK_nil, 0, ?_, ?_⟩)⟩
+        refine ⟨_, k, 0, rfl, fun c hc => by simp at hc, q8, q6, q7, Or.inr (Or.inr ⟨trivial, hneg, Or.inl ⟨rfl, rfl⟩, headOK_nil, 0, ?_, ?_⟩)⟩
         · rw [DF.outVal_nil]; simp
         · rw [eX]; exact z0 hc'
       · have hc' : ¬ b3.val ≤ 5 * S1.val := by
@@ -585,7 +585,7 @@ theorem dtoaBigLR4_val (u : F64) (m : Nat) (hm : m = 4 ∨ m = 5) (b0 : Bigint) 
           · exact Int.le_of_eq (c2.2 (by omega))
         simp only [hc, ↓reduceIte]
         refine ⟨_, k, 0, rfl, fun c hc => by simp at hc; subst hc; decide, q8, q6, q7,
-          Or.inr (Or.inr ⟨trivial, hneg, headOK_one, 1, ?_, ?_⟩)⟩
+          Or.inr (Or.inr ⟨trivial, hneg, Or.inr rfl, headOK_one, 1, ?_, ?_⟩)⟩
         · rw [DF.outVal_one]; simp
         · rw [eX]; exact z1 hc'
   · have hil : 1 ≤ ilim := by omega
@@ -644,7 +644,7 @@ theorem dtoaBigLR4_val (u : F64) (m : Nat) (hm : m = 4 ∨ m = 5) (b0 : Bigint) 
     refine ⟨r, k, ilim, rfl, hd, q8, q6, q7, ?_⟩
     rcases hor with ⟨h1, h2, h3, h4⟩ | ⟨h1, h2, h3⟩
     · exact Or.inl ⟨h1, h2, h3, h4 hil⟩
-    · exact Or.inr (Or.inl ⟨h2, h3⟩)
+    · exact Or.inr (Or.inl ⟨h2, hil, h3⟩)
 
 /-! ## The small-integer loop with `ilim` -/
 
@@ -1019,7 +1019,7 @@ theorem mode4_core (tq : Bool) (hQ : tq = true → QuickLRSig) (x0 : F64) (hx0 :
       subst hil
       rw [hr]
       rw [ev_word] at hor
-      rcases hor with ⟨h1, -, -, h4⟩ | ⟨h1, h2⟩ | ⟨hm5, -⟩
+      rcases hor with ⟨h1, -, -, h4⟩ | ⟨h1, -, h2⟩ | ⟨hm5, -⟩
       · rw [h1] at h0
         have hrr : r = r0 := fin_inj (Option.some.inj h0)
         subst hrr
@@ -1868,6 +1868,184 @@ theorem dtoaQuickRoundsLR_proven : DtoaQuickRoundsLR := by
     exact tailG x nd u1 ie1 (nd + k + 1) k r qf qp hu10 hx0 qiv qie2 (by omega) rfl hil0 hil14
       (fun _ => hT) hu2 h
 
+open DQ in
+/-- `tailG` with the shape of the result: the `one_digit` / `no_digits` exits (dtoa.c:2444-2452),
+or a run in shape. -/
+theorem tailG_shape (x : F64) (nd : Int) (u2 : F64) (ieps : Nat) (ilim k : Int) (r : List Nat × Int)
+    (u2f : u2.isFinite = true) (u20 : 0 < u2.toRat) (u210 : u2.toRat < 10) (hx0 : 0 ≤ x.toRat)
+    (hiv : Iv u2.toRat (x.toRat * (10 : Rat) ^ (-k)) (2 * ieps - 3)) (hie2 : 2 ≤ ieps) (hie9 : ieps ≤ 9)
+    (hil : ilim = nd + k + 1) (hil0 : 0 ≤ ilim) (hil14 : ilim ≤ 14)
+    (hz : ilim = 0 → x.toRat * (10 : Rat) ^ (-k) < 10) (hu2 : ilim ≠ 0 → 1 / 2 ≤ u2.toRat)
+    (h : tailLRF u2 ieps ilim k nd = some r) :
+    AllDig r.1 ∧ (∃ M : Int, outVal r = (M : Rat) * (10 : Rat) ^ (-nd) ∧
+      IsRoundHalfEven (x.toRat * (10 : Rat) ^ nd) M) ∧
+      ((r = ([49], k + 1) ∨ r = ([], -1 - nd)) ∨ (1 ≤ ilim ∧ Shape k ilim r)) := by
+  unfold tailLRF at h
+  by_cases h0 : ilim = 0
+  · have hb : (ilim == 0) = true := by simp [h0]
+    obtain ⟨d1, M, d2, d3⟩ := tail_val x nd u2 ieps ilim k r u2f u20 u210 hx0 hiv hie2 hie9 hil hil0 hil14 hz
+      (by simp only [hb, ↓reduceIte] at h ⊢; exact h)
+    refine ⟨d1, ⟨M, d2, d3⟩, ?_⟩
+    -- `one_digit` / `no_digits` (dtoa.c:2444-2452)
+    simp only [hb, ↓reduceIte] at h
+    split at h
+    · cases h; exact Or.inl (Or.inl rfl)
+    · split at h
+      · cases h; exact Or.inl (Or.inr rfl)
+      · cases h
+  · have hb : (ilim == 0) = false := by simp [h0]
+    have hu2' := hu2 h0
+    obtain ⟨n, rfl⟩ : ∃ n : Nat, ilim = n := ⟨ilim.toNat, by omega⟩
+    simp only [hb, Bool.false_eq_true, ↓reduceIte, Int.toNat_natCast,
+      show ((n : Int) - 1).toNat = n - 1 by omega] at h
+    obtain ⟨d1, hsh, ⟨M, d2, d3⟩, -⟩ := tailLR x nd u2 ieps n k r u2f u20 u210 hx0 hiv hie2 hie9 hil (by omega)
+      (by omega) hu2' h
+    exact ⟨d1, ⟨M, d2, d3⟩, Or.inr ⟨by omega, hsh⟩⟩
+
+open DQR DQ in
+/-- The quick path of mode 5 (dtoa.c:2401-2471 under `leftright`, `ilim = ndigits + k + 1`):
+what it returns has a nonzero leading digit, or is the `no_digits` exit (as `DLead.quick3_lead`). -/
+theorem quick5_lead (x : F64) (nd : Int) (hx : x.isFinite = true) (hs : x.sign = false) (hz : x.isZero = false)
+    (k : Int) (kc : Bool)
+    (hK : D2.kOf x (D2.tripOf x (d2b x).2.1 (d2b x).2.2).1 (D2.tripOf x (d2b x).2.1 (d2b x).2.2).2.1 = (k, kc))
+    (hil0 : 0 ≤ nd + k + 1) (hil14 : nd + k + 1 ≤ 14) (r : List Nat × Int)
+    (h : dtoaQuickG true x k (nd + k + 1) (nd + k) nd kc = some r) : DLead.LeadR nd r := by
+  have hlowp := D2.pw_le_toRat hx hs hz
+  have x0 : 0 < x.toRat := Rat.not_le.1 fun hc => absurd (Rat.le_trans hlowp hc) (Rat.not_le.2 (pw_pos _))
+  have hx0 := Rat.le_of_lt x0
+  obtain ⟨kb1, kb2, -⟩ := k_bounds hx hs hz
+  rw [hK] at kb1 kb2
+  simp only at kb1 kb2
+  have hm := DQ.k_margin hx hs hz
+  have hkns := D2.k_ns hx hs hz
+  have hlow := k_low hx hs hz
+  have hq10 := DQ.qs_lt10 hx hs hz
+  rw [hK] at hm hkns hlow hq10
+  simp only at hm hkns hlow hq10
+  obtain ⟨-, h308⟩ := hm
+  have hk0 : -324 ≤ k := by
+    apply Int.not_lt.1; intro hc
+    have a1 := Dk.ten_le (show k + 1 ≤ -324 by omega)
+    have a2 : (10 : Rat) ^ (-324 : Int) < pw (-1074) := by decide +kernel
+    grind
+  have hT : x.toRat * (10 : Rat) ^ (-k) < 10 := by
+    have := Rat.mul_lt_mul_of_pos_right hkns (t10_pos (-k))
+    rw [← t10_add, show k + 1 + -k = 1 by omega, t10_one] at this
+    exact this
+  obtain ⟨qf, qp, qiv, qie2, qie8⟩ := qs_iv hx x0 hk0 h308 (Rat.le_of_lt hT) hlow
+  rw [dtoaQuickG_true] at h
+  generalize quickScale x k = Q at qf qp qiv qie2 qie8 hq10 h
+  obtain ⟨u1, ie1⟩ := Q
+  simp only at qf qp qiv qie2 qie8 hq10 h
+  obtain ⟨-, -, hu10⟩ := hq10
+  by_cases hc : (kc && F64.lt u1 d1 && decide (0 < nd + k + 1)) = true
+  · rw [if_pos hc] at h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨-, hlt⟩, -⟩ := hc
+    rw [lt_of_finite qf d1_hasVal.1, d1_hasVal.2] at hlt
+    simp only [decide_eq_true_eq] at hlt
+    by_cases hil1 : nd + k ≤ 0
+    · rw [if_pos hil1] at h; simp at h
+    rw [if_neg hil1] at h
+    simp only at h
+    obtain ⟨tf, tv⟩ := DQ.ten_hasVal
+    have tp : 0 < (F64.ofInt 10).toRat := by rw [tv]; decide
+    have hlim : u1.toRat * (F64.ofInt 10).toRat < overflowLimit := by
+      rw [tv]; have : (10 : Rat) < overflowLimit := by decide +kernel
+      grind
+    obtain ⟨m1, m2, m3⟩ := mul_iv qf tf qp tp
+      (by obtain ⟨Z, hZ⟩ := grid_mul qf 10; exact Or.inr ⟨Z, by rw [tv, ← hZ]; rfl⟩)
+      hlim qiv (iv_eq tv) (Rat.mul_nonneg hx0 (Rat.le_of_lt (t10_pos _))) (by decide)
+    obtain ⟨-, -, u2lt⟩ := DQ.mul10 qf (Rat.le_of_lt qp) hlt
+    have eT : x.toRat * (10 : Rat) ^ (-k) * 10 = x.toRat * (10 : Rat) ^ (-(k - 1)) := by
+      rw [show -(k - 1) = -k + 1 by omega, t10_add, t10_one, Rat.mul_assoc]
+    rw [eT] at m3
+    have m3' := iv_mono m3 (show 1 + (2 * ie1 - 3 + 0) ≤ 2 * (ie1 + 1) - 3 by omega) (Rat.le_of_lt m2)
+      (Rat.mul_nonneg hx0 (Rat.le_of_lt (t10_pos _)))
+    have hu2 : 1 / 2 ≤ (F64.mul u1 (F64.ofInt 10)).toRat := by
+      have c1 : 1 ≤ x.toRat * (10 : Rat) ^ (-(k - 1)) := by
+        have := Rat.mul_le_mul_of_nonneg_right kb1 (Rat.le_of_lt (t10_pos (-(k - 1))))
+        rw [← t10_add, show (k - 1) + -(k - 1) = 0 by omega] at this
+        exact this
+      have hRq : r1 ^ (2 * (ie1 + 1) - 3) ≤ Rq := rp_mono (by omega)
+      apply half_le_of_rq (Rat.le_of_lt m2)
+      have a1 := m3'.1
+      have a2 := Rat.mul_le_mul_of_nonneg_left hRq (Rat.le_of_lt m2)
+      grind
+    obtain ⟨d1', ⟨M, d2', d3'⟩, hsr⟩ := tailG_shape x nd _ (ie1 + 1) (nd + k) (k - 1) r m1 m2 u2lt hx0 m3'
+      (by omega) (by omega) (by omega) (by omega) (by omega) (fun h => absurd h (by omega)) (fun _ => hu2) h
+    rcases hsr with (hr1 | hr1) | ⟨hn1, hsh⟩
+    · rw [hr1]; exact DLead.lead_one _ _
+    · rw [hr1]; exact DLead.lead_nil _
+    refine DLead.lead_of_sig (sig_of hn1 (by omega) d1' hsh
+      (by rw [d2']; congr 2; omega) (by rw [show nd + k - 1 - (k - 1) = nd by omega]; exact d3') ?_)
+    have hRq : r1 ^ (2 * (ie1 + 1) - 3) ≤ Rq := rp_mono (by omega)
+    have c1 : 1 ≤ x.toRat * (10 : Rat) ^ (-(k - 1)) := by
+      have := Rat.mul_le_mul_of_nonneg_right kb1 (Rat.le_of_lt (t10_pos (-(k - 1))))
+      rw [← t10_add, show (k - 1) + -(k - 1) = 0 by omega] at this
+      exact this
+    have c2 : x.toRat * (10 : Rat) ^ (-(k - 1)) ≤ 10 * Rq := by
+      have a1 := m3'.1
+      have a2 := Rat.mul_le_mul_of_nonneg_left hRq (Rat.le_of_lt m2)
+      have a3 := Rat.mul_le_mul_of_nonneg_right (Rat.le_of_lt u2lt) (Rat.le_of_lt (rp_pos 15))
+      unfold Rq at *
+      grind
+    by_cases c3 : x.toRat * (10 : Rat) ^ (-(k - 1)) < 10
+    · exact Or.inl ⟨c1, c3⟩
+    · exact Or.inr (Or.inl ⟨Rat.not_lt.1 c3, c2⟩)
+  · rw [if_neg hc] at h
+    simp only at h
+    have hu2 : nd + k + 1 ≠ 0 → 1 / 2 ≤ u1.toRat := by
+      intro hn0
+      cases hkc : kc
+      · apply half_le_of_rq (Rat.le_of_lt qp)
+        have hpk : 0 < (10 : Rat) ^ (-k) := t10_pos (-k)
+        have c1 : 1 ≤ x.toRat * (10 : Rat) ^ (-k) := by
+          have := Rat.mul_le_mul_of_nonneg_right (kb2 hkc) (Rat.le_of_lt hpk)
+          rw [← t10_add, show k + -k = 0 by omega] at this
+          exact this
+        have hRq' : r1 ^ (2 * ie1 - 3) ≤ Rq := rp_mono (by omega)
+        have a1 := qiv.1
+        have a2 := Rat.mul_le_mul_of_nonneg_left hRq' (Rat.le_of_lt qp)
+        grind
+      · rw [hkc] at hc
+        apply Rat.not_lt.1; intro hl
+        apply hc
+        simp only [Bool.true_and, Bool.and_eq_true, decide_eq_true_eq]
+        refine ⟨?_, by omega⟩
+        rw [lt_of_finite qf d1_hasVal.1, d1_hasVal.2]
+        have : u1.toRat < 1 := by grind
+        simpa using this
+    obtain ⟨d1', ⟨M, d2', d3'⟩, hsr⟩ := tailG_shape x nd u1 ie1 (nd + k + 1) k r qf qp hu10 hx0 qiv qie2
+      (by omega) rfl hil0 hil14 (fun _ => hT) hu2 h
+    rcases hsr with (hr1 | hr1) | ⟨hn1, hsh⟩
+    · rw [hr1]; exact DLead.lead_one _ _
+    · rw [hr1]; exact DLead.lead_nil _
+    refine DLead.lead_of_sig (sig_of hn1 hil14 d1' hsh
+      (by rw [d2']; congr 2; omega) (by rw [show nd + k + 1 - 1 - k = nd by omega]; exact d3') ?_)
+    have hpk : 0 < (10 : Rat) ^ (-k) := t10_pos (-k)
+    cases hkc : kc
+    · have c1 : 1 ≤ x.toRat * (10 : Rat) ^ (-k) := by
+        have := Rat.mul_le_mul_of_nonneg_right (kb2 hkc) (Rat.le_of_lt hpk)
+        rw [← t10_add, show k + -k = 0 by omega] at this
+        exact this
+      exact Or.inl ⟨c1, hT⟩
+    · rw [hkc] at hc
+      have hge : 1 ≤ u1.toRat := by
+        apply Rat.not_lt.1; intro hl
+        apply hc
+        simp only [Bool.true_and, Bool.and_eq_true, decide_eq_true_eq]
+        refine ⟨?_, by omega⟩
+        rw [lt_of_finite qf d1_hasVal.1, d1_hasVal.2]; simpa using hl
+      have hRq' : r1 ^ (2 * ie1 - 3) ≤ Rq := rp_mono (by omega)
+      have c1 : 1 ≤ x.toRat * (10 : Rat) ^ (-k) * Rq := by
+        have a1 := qiv.2
+        have a2 := Rat.mul_le_mul_of_nonneg_left hRq' (Rat.mul_nonneg hx0 (Rat.le_of_lt hpk))
+        grind
+      by_cases c3 : 1 ≤ x.toRat * (10 : Rat) ^ (-k)
+      · exact Or.inl ⟨c3, hT⟩
+      · exact Or.inr (Or.inr ⟨c1, Rat.not_le.1 c3⟩)
+
 /-! ## Modes 5 and 9 -/
 
 /-- A finite positive double is `M * 10 ** e` with `M < 10 ** 800` (its exact decimal
@@ -1927,11 +2105,14 @@ theorem bigPath45_small (u : F64) (b : Bigint) (be : Int) (bbits : Nat) (denorm 
   unfold bigPathV45 D2.bigPathV
   simp only [if_pos hc]
 
-/-- What mode 3 returns, for a value `y = |x|` and a sign `sg`. -/
+/-- What mode 3 returns, for a value `y = |x|` and a sign `sg`: the sign, ASCII digits reading
+the half-even rounding of `y` at `10 ** -nd`, no trailing `0`, and `DLead.LeadDecpt` (empty with
+`decpt = -nd` after the clamp, or a leading digit other than `0` with
+`10 ** (decpt - 1) <= value < 10 ** decpt`). -/
 def Mode3R (sg : Bool) (y : Rat) (nd : Int) (out : DtoaOut) : Prop :=
   out.sign = sg ∧ (∀ c ∈ out.digits, isDigit c = true) ∧
     (∃ M : Int, digitsValue out = (M : Rat) * (10 : Rat) ^ (-nd) ∧ IsRoundHalfEven (y * (10 : Rat) ^ nd) M) ∧
-    NoTrailZero out
+    NoTrailZero out ∧ DLead.LeadDecpt nd out
 
 open D2 Dt Dk in
 /-- Modes 5 and 9, every path (dtoa.c:2197-2814 with `mode = 5`, `leftright = 1`, the `ilim` of
@@ -1994,6 +2175,7 @@ theorem mode5_core (tq : Bool) (x0 : F64) (hx0 : x0.isFinite = true) (hz0 : x0.i
     · split <;> omega
   unfold precisionMax at hc0
   have hq' := fun k kc => dtoaQuickRoundsLR_proven x c uf us hz' k kc
+  have hqL := fun k kc => quick5_lead x c uf us hz' k kc
   have hk308 := (DQ.k_margin uf us hz').2
   have hbb : 1 ≤ (d2b x).2.2 := by
     rcases Nat.eq_zero_or_pos (d2b x).2.2 with h | h
@@ -2004,19 +2186,20 @@ theorem mode5_core (tq : Bool) (x0 : F64) (hx0 : x0.isFinite = true) (hz0 : x0.i
     rw [show (d2b x).2.1 + ((d2b x).2.2 : Int) - 1 = (((d2b x).2.2 - 1 : Nat) : Int) + (d2b x).2.1 by omega,
       pw_add, pw_natCast]
     exact Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.2 hD3) (Rat.le_of_lt (pw_pos _))
-  generalize hT : tripOf x (d2b x).2.1 (d2b x).2.2 = T at tf t1 t2 ti ti0 ti1 hK hden hi1n hpw h0 hq' hk308 ⊢
+  generalize hT : tripOf x (d2b x).2.1 (d2b x).2.2 = T at tf t1 t2 ti ti0 ti1 hK hden hi1n hpw h0 hq' hqL hk308 ⊢
   obtain ⟨d2', i1, denorm⟩ := T
-  simp only at tf t1 t2 ti ti0 ti1 hK hden hi1n hpw h0 hq' hk308 ⊢
+  simp only at tf t1 t2 ti ti0 ti1 hK hden hi1n hpw h0 hq' hqL hk308 ⊢
   obtain ⟨ku1, ku2⟩ := k_up x tf t1 t2 ti0 ti1
   obtain ⟨hkl0, hklc⟩ := DS.k_low uf tf t1 t2 ti0 ti1 hpw
   have hkc := kOf_kc x d2' i1
   have hknn : 0 ≤ i1 → 1 ≤ x.toRat → 0 ≤ (kOf x d2' i1).1 := fun h0 h1 =>
     k_nonneg uf h1 tf t1 t2 h0 ti1
-  generalize hKK : kOf x d2' i1 = KK at hK ku1 ku2 hkl0 hklc hkc hknn h0 hq' hk308 ⊢
+  generalize hKK : kOf x d2' i1 = KK at hK ku1 ku2 hkl0 hklc hkc hknn h0 hq' hqL hk308 ⊢
   obtain ⟨k, kc⟩ := KK
-  simp only at hK ku1 ku2 hkl0 hklc hkc hknn h0 hq' hk308 ⊢
+  simp only at hK ku1 ku2 hkl0 hklc hkc hknn h0 hq' hqL hk308 ⊢
   have hq5 := hq' k kc rfl
-  clear hq'
+  have hq5L := hqL k kc rfl
+  clear hq' hqL
   generalize hDD : d2b x = D at hDn hD1 hD3 hD4 hbe ti hbb53 hbb h0 ⊢
   obtain ⟨b, be, bbits⟩ := D
   simp only at hDn hD1 hD3 hD4 hbe ti hbb53 hbb h0 ⊢
@@ -2068,9 +2251,10 @@ theorem mode5_core (tq : Bool) (x0 : F64) (hx0 : x0.isFinite = true) (hz0 : x0.i
   simp only [hL]
   -- from the rounding at `c` to the rounding at `ndigits` (as in `mode3_core`)
   have fin3 : ∀ (r : List Nat × Int) (M : Int), AllDig r.1 → outVal r = (M : Rat) * (10 : Rat) ^ (-c) →
-      IsRoundHalfEven (x.toRat * (10 : Rat) ^ c) M → HeadOK r.1 →
+      IsRoundHalfEven (x.toRat * (10 : Rat) ^ c) M → HeadOK r.1 → DLead.LeadR c r →
       Mode3R sg x.toRat nd { digits := r.1.reverse, decpt := r.2 + 1, sign := sg } := by
-    intro r M hd hv hM hH
+    intro r M hd hv hM hH hL
+    have hLO := DLead.lead_out sg hd hL hc
     have hdv : digitsValue { digits := r.1.reverse, decpt := r.2 + 1, sign := sg } = outVal r := by
       rw [digitsValue_eq]
     have hdd : ∀ c ∈ r.1.reverse, isDigit c = true := fun c hc => hd c (List.mem_reverse.1 hc)
@@ -2079,7 +2263,7 @@ theorem mode5_core (tq : Bool) (x0 : F64) (hx0 : x0.isFinite = true) (hz0 : x0.i
       obtain ⟨q0, q1⟩ := tiny_scale hx0 hK hk308 (show c ≤ -310 by omega)
       obtain ⟨p0, p1⟩ := tiny_scale hx0 hK hk308 (show nd ≤ -310 by omega)
       have hM0 : M = 0 := int_pin hM (by push_cast; grind) (by push_cast; grind)
-      refine ⟨rfl, hdd, ⟨0, ?_, ?_⟩, noTrail_of_head hH sg⟩
+      refine ⟨rfl, hdd, ⟨0, ?_, ?_⟩, noTrail_of_head hH sg, hLO⟩
       · rw [hdv, hv, hM0]; simp
       · unfold IsRoundHalfEven
         refine ⟨?_, fun _ => by decide⟩
@@ -2093,12 +2277,12 @@ theorem mode5_core (tq : Bool) (x0 : F64) (hx0 : x0.isFinite = true) (hz0 : x0.i
       rw [abs_of_nonneg hx0] at hWc hWn
       rw [hWc] at hM
       have hMW := rhe_int hM
-      refine ⟨rfl, hdd, ⟨Wn, ?_, by rw [hWn]; exact rhe_exact Wn⟩, noTrail_of_head hH sg⟩
+      refine ⟨rfl, hdd, ⟨Wn, ?_, by rw [hWn]; exact rhe_exact Wn⟩, noTrail_of_head hH sg, hLO⟩
       rw [hdv, hv, hMW, ← hWc, ← hWn, Rat.mul_assoc, Rat.mul_assoc, ← t10_add, ← t10_add,
         show c + -c = 0 by omega, show nd + -nd = 0 by omega]
     · have hcd := hc0.2.2.1 (by omega) (by omega)
       subst hcd
-      exact ⟨rfl, hdd, ⟨M, by rw [hdv]; exact hv, hM⟩, noTrail_of_head hH sg⟩
+      exact ⟨rfl, hdd, ⟨M, by rw [hdv]; exact hv, hM⟩, noTrail_of_head hH sg, hLO⟩
   -- the small-integer and bignum paths (dtoa.c:2501-2787)
   have hBP : ∃ o, bigPathV45 x 5 b be bbits denorm kc (scalesOf bbits i1 k).1 (scalesOf bbits i1 k).2.1
       (scalesOf bbits i1 k).2.2.1 (scalesOf bbits i1 k).2.2.2 k (c + k + 1) (c + k) c sg = some o ∧
@@ -2168,8 +2352,10 @@ theorem mode5_core (tq : Bool) (x0 : F64) (hx0 : x0.isFinite = true) (hz0 : x0.i
         rw [bigPath45_small _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hc]
         obtain ⟨r, hr, hd, hh, M, hM1, hM2⟩ := bigPath3_val x b be bbits denorm kc i1 k c sg uf hDn hD1.symm hK ti
           hbe' hk0 hk308 hk2 hsm (by omega)
+        have hL := DLead.bigPath3_lead x uf b be bbits denorm kc i1 k hDn hD1.symm hK hkl0 hklc hkc ti hbe'
+          hk0 hk308 hk2 hsm c sg r hr hd M hM1 hM2
         rw [hr]
-        exact ⟨_, rfl, fin3 r M hd hM1 hM2 (hh (by omega))⟩
+        exact ⟨_, rfl, fin3 r M hd hM1 hM2 (hh (by omega)) hL⟩
     · unfold bigPathV45
       unfold DS.bigPathVLR at h0
       simp only [if_neg hc] at h0 ⊢
@@ -2225,7 +2411,7 @@ theorem mode5_core (tq : Bool) (x0 : F64) (hx0 : x0.isFinite = true) (hz0 : x0.i
       have hil : ilim = c + E + 1 := by rcases hcase with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega
       rw [hr]
       rw [ev_word] at hor
-      rcases hor with ⟨h1, -, -, h4⟩ | ⟨h1, h2⟩ | ⟨-, hneg, hH, M, hv, hM⟩
+      rcases hor with ⟨h1, -, -, h4⟩ | ⟨h1, hil1, h2⟩ | ⟨-, hneg, hR, hH, M, hv, hM⟩
       · rw [h1] at h0
         have hrr : r = r0 := fin_inj (Option.some.inj h0)
         subst hrr
@@ -2252,8 +2438,11 @@ theorem mode5_core (tq : Bool) (x0 : F64) (hx0 : x0.isFinite = true) (hz0 : x0.i
           have : 10 ^ r0.1.length ≤ 10 ^ ilim.toNat := Nat.pow_le_pow_right (by decide) (by omega)
           omega
         simp only [hlong, ↓reduceIte]
-        obtain ⟨hH, -, M, hv, hM⟩ := h2
-        exact ⟨_, rfl, fin3 r M hd (by rw [hv]; congr 2; omega) (by rw [show c = ilim - 1 - kk by omega]; exact hM) hH⟩
+        obtain ⟨hH, hsh, M, hv, hM⟩ := h2
+        have hv' : outVal r = (M : Rat) * (10 : Rat) ^ (-c) := by rw [hv]; congr 2; omega
+        have hM' : IsRoundHalfEven (x.toRat * (10 : Rat) ^ c) M := by
+          rw [show c = ilim - 1 - kk by omega]; exact hM
+        exact ⟨_, rfl, fin3 r M hd hv' hM' hH (DLead.lead_shape hd hsh hil1 (by omega) hv' hM' e1)⟩
       · have hlong : ¬ (r0.1.length : Int) ≤ nd + E + 1 := by
           intro hle
           by_cases hl : nd < -(2147483647 - 1024)
@@ -2262,7 +2451,11 @@ theorem mode5_core (tq : Bool) (x0 : F64) (hx0 : x0.isFinite = true) (hz0 : x0.i
             · have := hc0.2.2.2.1 h2; omega
             · have := hc0.2.2.1 (by omega) (by omega); omega
         simp only [hlong, ↓reduceIte]
-        exact ⟨_, rfl, fin3 r M hd (by rw [hv]; congr 2; omega) (by rw [show c = ilim - 1 - kk by omega]; exact hM) hH⟩
+        have hL : DLead.LeadR c r := by
+          rcases hR with ⟨h1, h2⟩ | h1
+          · exact Or.inl ⟨h1, h2⟩
+          · rw [h1]; exact DLead.lead_one c _
+        exact ⟨_, rfl, fin3 r M hd (by rw [hv]; congr 2; omega) (by rw [show c = ilim - 1 - kk by omega]; exact hM) hH hL⟩
   have hEk14 : c + k + 1 ≤ 14 → nd + E + 1 ≤ 14 := by
     intro h14
     by_cases hl : nd < -(2147483647 - 1024)
@@ -2278,7 +2471,7 @@ theorem mode5_core (tq : Bool) (x0 : F64) (hx0 : x0.isFinite = true) (hz0 : x0.i
     split
     · rename_i r hr
       obtain ⟨hd, ⟨M, hM1, hM2⟩, hH⟩ := hq5 hq0 hq14 r hr
-      have hS := fin3 r M hd hM1 hM2 hH
+      have hS := fin3 r M hd hM1 hM2 hH (hq5L hq0 hq14 r hr)
       refine ⟨_, rfl, ?_⟩
       split
       · exact Or.inr ⟨htq, hEk14 hq14, hS⟩
@@ -2299,9 +2492,11 @@ end DLR
 
 theorem dtoaMode4_proven : DtoaMode4 := dtoaMode4_of_quick DLR.quickLR_sig
 
-/-- What mode 3 returns (`DtoaMode3AllNdigits`) for `x` with `ndigits`: `sign(x)` and ASCII
-digits reading `M * 10 ** -ndigits`, with `M` the integer nearest `|x| * 10 ** ndigits`, ties
-to even. -/
+/-- What mode 3 returns (`DtoaMode3AllNdigits`) for a nonzero `x` with `ndigits`: `sign(x)` and
+ASCII digits reading `M * 10 ** -ndigits`, with `M` the integer nearest `|x| * 10 ** ndigits`,
+ties to even, no trailing `0`, and `LeadDecpt`: an empty string (`M = 0`) has `decpt = -ndigits`
+after the clamp of dtoa.c:2385-2388, a nonempty one starts with a digit other than `0`, so
+`10 ** (decpt - 1) <= value < 10 ** decpt`. -/
 def Mode3Result (x : F64) (nd : Int) (out : DtoaOut) : Prop :=
   DLR.Mode3R x.sign (Rat.abs x.toRat) nd out
 
