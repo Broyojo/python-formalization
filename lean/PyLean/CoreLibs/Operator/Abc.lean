@@ -3,7 +3,8 @@ import PyLean.Core
 /-!
 `Lib/abc.py` (CPython 3.15.2), which is a thin class over `Modules/_abc.c`: `ABCMeta.__new__`, `register`,
 `__instancecheck__` and `__subclasscheck__` each make one call into C. The C functions are mirrored, with the
-three weak sets and the global invalidation counter, and with hooks that can raise.
+three weak sets and the global invalidation counter, and with hooks that can raise. A hook is a pure function here;
+`AbcObj.lean` has the bodies over arbitrary objects.
 -/
 
 namespace PyLean.CoreLibs.Operator
@@ -25,7 +26,7 @@ structure AbcWorld where
   subclasses : Nat → List Nat
   isAbc : Nat → Bool
 
-/-- `_abc_data`, Modules/_abc.c:42-50. -/
+/-- `_abc_data`, Modules/_abc.c:58-68. -/
 structure AbcData where
   registry : List Nat := []
   cache : List Nat := []
@@ -54,7 +55,7 @@ def addNeg (s : AbcState) (c sub : Nat) : AbcState :=
   s.put c { d with neg := sub :: d.neg }
 
 mutual
-  /-- `_abc__abc_subclasscheck_impl`, Modules/_abc.c:717-854, after the class check of the argument. -/
+  /-- `_abc__abc_subclasscheck_impl`, Modules/_abc.c:717-853, after the class check of the argument. -/
   def subCheck (W : AbcWorld) : Nat → Nat → Nat → AbcState → Py Bool × AbcState
     | 0, _, _, s => (.error .modelFuel, s)
     | fuel + 1, cls, sub, s =>
@@ -86,7 +87,7 @@ mutual
       else afterNeg s
 
   /-- `PyObject_IsSubclass(sub, x)` over a list, stopping at the first true or the first failure: the loops of
-  `subclasscheck_check_registry`, :857-917, and step 6 of the check, :818-842. -/
+  `subclasscheck_check_registry`, :857-919, and step 6 of the check, :815-841. -/
   def anySub (W : AbcWorld) : Nat → Nat → List Nat → AbcState → Py Bool × AbcState
     | 0, _, _, s => (.error .modelFuel, s)
     | _ + 1, _, [], s => (.ok false, s)
@@ -110,8 +111,8 @@ def subclassCheck (W : AbcWorld) (fuel cls : Nat) (sub : Option Nat) (s : AbcSta
 def isSubclass (W : AbcWorld) (fuel a b : Nat) (s : AbcState) : Py Bool × AbcState :=
   if W.isAbc b then subCheck W fuel b a s else (.ok (decide (b ∈ W.mro a)), s)
 
-/-- `_abc__abc_register_impl`, Modules/_abc.c:558-608, and `ABCMeta.register`, Lib/abc.py:110-115. The result is
-the subclass, as a class decorator wants. The `Py_TPFLAGS_SEQUENCE` copy at :592-600 only affects `match`. -/
+/-- `_abc__abc_register_impl`, Modules/_abc.c:558-607, and `ABCMeta.register`, Lib/abc.py:110-115. The result is
+the subclass, as a class decorator wants. The `Py_TPFLAGS_SEQUENCE` copy at :596-605 only affects `match`. -/
 def register (W : AbcWorld) (fuel cls : Nat) (sub : Option Nat) (s : AbcState) : Py Nat × AbcState :=
   match sub with
   | none => (.error (.typeError "Can only register classes"), s)
@@ -130,14 +131,14 @@ def register (W : AbcWorld) (fuel cls : Nat) (sub : Option Nat) (s : AbcState) :
 /-- What `PyObject_GetOptionalAttr` swallows. -/
 def isAttributeError (e : PyExc) : Bool := e.className == "AttributeError"
 
-/-- `instance.__class__`, Modules/_abc.c:628-636 and Lib/_py_abc.py:95-100: `type(instance)` when it is an
+/-- `instance.__class__`, Modules/_abc.c:632-640 and Lib/_py_abc.py:95-100: `type(instance)` when it is an
 `AttributeError`, and any other exception goes out. -/
 def classRead (klass : Py Nat) (subtype : Nat) : Py Nat :=
   match klass with
   | .error e => if isAttributeError e then .ok subtype else .error e
   | .ok k => .ok k
 
-/-- `_abc__abc_instancecheck_impl`, Modules/_abc.c:622-703. `klass` is `instance.__class__`, which may raise, and
+/-- `_abc__abc_instancecheck_impl`, Modules/_abc.c:622-696. `klass` is `instance.__class__`, which may raise, and
 `subtype` is `type(instance)`. -/
 def instanceCheck (W : AbcWorld) (fuel cls : Nat) (klass : Py Nat) (subtype : Nat) (s : AbcState) :
     Py Bool × AbcState :=
@@ -189,7 +190,7 @@ def inheritedScan (c : AbsClass) : List (List String) → Py (List String)
       | .error e => .error e
       | .ok r => .ok (a ++ r)
 
-/-- `compute_abstract_methods`, Modules/_abc.c:362-484, run by `ABCMeta.__new__`, Lib/abc.py:105-108: the class's
+/-- `compute_abstract_methods`, Modules/_abc.c:362-482, run by `ABCMeta.__new__`, Lib/abc.py:105-108: the class's
 own items first, then what the bases list. -/
 def computeAbstract (c : AbsClass) : Py (List String) :=
   match absScan Prod.fst Prod.snd c.own with

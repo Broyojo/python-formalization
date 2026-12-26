@@ -3,6 +3,7 @@ import PyLean.CoreLibs.Operator.Getters
 import PyLean.CoreLibs.Operator.Copy
 import PyLean.CoreLibs.Operator.Abc
 import PyLean.CoreLibs.Operator.AbcDiff
+import PyLean.CoreLibs.Operator.AbcObjDiff
 
 /-! Differential-testing handler for `corelibs` cases with `"fn": "operator.<name>"`. The dispatcher in
 `CoreLibs/Diff.lean` strips the `operator.` prefix. `"twin"` selects C or Python. -/
@@ -716,6 +717,7 @@ def run (fn : String) (j : Json) : Except String Json := do
       pure (encPy (fun o => (o.map sortJ).getD Json.null) (updateAbstract true C))
     else pure (encPy sortJ (computeAbstract C))
   | "abcmark" => runAbcMark j
+  | "abcobj" => AbcObj.Tape.run j
   | "abc" =>
     let hooks ← getHooks j
     let tbl (key : String) : Except String (List (List Nat)) := do

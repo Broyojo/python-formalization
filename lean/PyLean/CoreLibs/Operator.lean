@@ -8,6 +8,7 @@ import PyLean.CoreLibs.Operator.Strength
 import PyLean.CoreLibs.Operator.CopyStrength
 import PyLean.CoreLibs.Operator.AbcStrength
 import PyLean.CoreLibs.Operator.AbcDeco
+import PyLean.CoreLibs.Operator.AbcObjEntries
 import PyLean.CoreLibs.Operator.McShare
 import PyLean.CoreLibs.Operator.AttrObjProps
 import PyLean.CoreLibs.Operator.IgReduce
@@ -442,7 +443,7 @@ def entries : List Entry := [
   { id := "corelibs-abc-register-invalidates"
     pyFile := abcFile
     pyFns := ["ABCMeta.register"]
-    statement := "register invalidates the negative caches, so the same check now says yes."
+    statement := "In the state that a new registration leaves, written out by hand, the same check says yes for a hook with no opinion, although the class was in the negative cache. corelibs-abc-register-then-check runs register itself."
     source := "docs of register"
     status := .proven
     prop := ``AbcRegisterInvalidates
@@ -458,7 +459,7 @@ def entries : List Entry := [
   { id := "corelibs-abc-register"
     pyFile := abcFile
     pyFns := ["ABCMeta.register"]
-    statement := "register rejects a non-class, keeps an existing subclass, refuses a cycle after that test, and records a new subclass, bumping the counter and returning it."
+    statement := "register rejects a non-class; and for a cls and a subclass whose issubclass is the plain type test, which that of an ABC is not, it keeps an existing subclass, refuses a cycle after that test, and records a new subclass, bumping the counter and returning it. corelibs-abc-register-any has every cls."
     source := "docs of register"
     status := .proven
     prop := ``AbcRegister
@@ -957,6 +958,6 @@ def entries : List Entry := [
     status := .proven
     prop := ``AbstractDescrInit
     thm := some ``abstractDescrInit_proven }
-]
+] ++ AbcObj.abcObjEntries
 
 end PyLean.CoreLibs.Operator

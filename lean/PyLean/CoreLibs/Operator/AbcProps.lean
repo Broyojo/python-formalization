@@ -14,7 +14,7 @@ theorem put_get (s : AbcState) (c : Nat) (d : AbcData) : (s.put c d).get c = d :
 theorem addCache_mem (s : AbcState) (c sub : Nat) : sub ∈ ((addCache s c sub).get c).cache := by
   simp [addCache, put_get]
 
-/-- `issubclass(sub, cls)` on an ABC, in the order of Modules/_abc.c:717-854: the positive cache answers true with
+/-- `issubclass(sub, cls)` on an ABC, in the order of Modules/_abc.c:717-853: the positive cache answers true with
 no hook, whatever the world says now; a valid negative cache answers false with no hook; then
 `__subclasshook__`, whose exception propagates with no cache written, whose `True` and `False` are final and
 cached, and whose other results are an `AssertionError`; then a real subclass. -/
@@ -51,7 +51,8 @@ theorem abcCheckOrder_proven : AbcCheckOrder := by
 
 /-- `ABC.register` invalidates the negative caches: after a check said no and cached it, registering makes the
 same check say yes, for a hook with no opinion. The counter is what does it, because the negative cache of
-`cls` is only trusted at the current counter, and the fast path of the registry answers. -/
+`cls` is only trusted at the current counter, and the fast path of the registry answers. The state after `register` is
+written out here; `RegisterThenCheck` in `AbcObjLaws.lean` runs it. -/
 def AbcRegisterInvalidates : Prop :=
   ∀ (W : AbcWorld) (fuel cls sub : Nat) (s : AbcState),
     W.hook cls sub = .ok .notImplemented → cls ∉ W.mro sub → sub ∉ (s.get cls).cache →
@@ -93,7 +94,8 @@ theorem abcSecondCheck_proven : AbcSecondCheck := by
 
 /-- `register`: a non-class is a `TypeError`; an existing subclass changes nothing; a cycle is a `RuntimeError`,
 tested after that, so that `X.register(X)` is allowed. A new registration bumps the counter, records the class and
-returns it, for use as a class decorator. -/
+returns it, for use as a class decorator. The parts about classes are for a `cls` whose `issubclass` is the plain type
+test (`W.isAbc cls = false`), which an ABC's is not; `RegisterIs` in `AbcObjSpec.lean` has every `cls`. -/
 def AbcRegister : Prop :=
   ∀ (W : AbcWorld) (fuel cls c : Nat) (s : AbcState),
     (register W fuel cls none s).1.raises "TypeError" ∧
