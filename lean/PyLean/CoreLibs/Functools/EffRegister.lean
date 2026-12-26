@@ -44,6 +44,7 @@ variable {σ : Type}
 def SWorld.get (W : SWorld σ) : EM σ SDVars := fun s => (.ok (W.vars s), s)
 def SWorld.put (W : SWorld σ) (f : SDVars → SDVars) : EM σ Unit := fun s => (.ok (), W.setVars (f (W.vars s)) s)
 
+def SWorld.now (W : SWorld σ) : EM σ Nat := fun s => (.ok (W.abcToken s), s)
 /-- `cache_token = get_cache_token()`. -/
 def SWorld.takeToken (W : SWorld σ) : EM σ Unit := fun s => (.ok (), W.setVars { W.vars s with token := some (W.abcToken s) } s)
 
@@ -250,7 +251,7 @@ def findImplS (W : SWorld σ) (n : Nat) (cls : Ref) : EM σ Ref := do
 /-- `dispatch(cls)`, Lib/functools.py:914-935, for any object. -/
 def dispatchE (W : SWorld σ) (n : Nat) (cls : Ref) : EM σ Ref := do
   if let some t := (← W.get).token then
-    let current ← (fun s => (.ok (W.abcToken s), s) : EM σ Nat)
+    let current ← W.now
     if t ≠ current then W.put (fun v => { v with cache := [], token := some current })
   tryE (do
       W.weakKey cls
