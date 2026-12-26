@@ -1771,6 +1771,7 @@ def _main_probe(flags):
 import csv
 import _csv
 import json
+import textlibs_csv_obj as csv_objs
 
 
 def cps(t):
@@ -2304,6 +2305,8 @@ class CsvArea:
 
     @classmethod
     def gen(cls, r):
+        if os.environ.get("CSV_OBJ") == "1" or r.random() < 0.15:
+            return csv_objs.gen_dicts(r) if r.random() < 0.4 else csv_objs.gen(r)
         if os.environ.get("CSV_SNIFF") == "1" or r.random() < 0.1:
             return cls.gen_sniff(r)
         if os.environ.get("CSV_HH") == "1" or r.random() < 0.1:
@@ -2503,6 +2506,10 @@ class CsvArea:
     @classmethod
     def run(cls, c):
         fn = c["fn"].split(".")[1]
+        if fn == "obj":
+            return csv_objs.run(c)
+        if fn == "dicts":
+            return csv_objs.run_dicts(c)
         if fn in ("reader", "writer"):
             return in_child(lambda: cls.run_io(c, fn))
         if fn == "sniff":

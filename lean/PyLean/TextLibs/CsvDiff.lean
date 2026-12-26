@@ -1,5 +1,7 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.CsvHasHeader
+import PyLean.TextLibs.CsvObjTape
+import PyLean.TextLibs.CsvObjReal
 
 /-! `csv.*` difftest cases; see `difftest/textlibs_diff.py`. Objects arrive as JSON descriptions,
 and the Python side builds real objects from the same description. -/
@@ -187,6 +189,8 @@ def encCtx (c : WCtx) : Json := toJson c.written
 
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
+  | "csv.obj" => Obj.Tape.runObj j
+  | "csv.dicts" => Obj.Real.runDicts j
   | "csv.sniff" =>
     let s ← nats (← field j "s")
     let ds : Option (List Nat) ← match j.getObjVal? "delims" with
