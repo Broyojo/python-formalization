@@ -5,6 +5,7 @@ import PyLean.TextLibs.DifflibCloseDiff
 import PyLean.TextLibs.DifflibSetupDiff
 import PyLean.TextLibs.DifflibRatio
 import PyLean.TextLibs.DifflibGenDiff
+import PyLean.TextLibs.DifflibDifferDiff
 
 /-! `difflib.*` difftest cases; see `difftest/textlibs_diff.py`. -/
 
@@ -558,6 +559,7 @@ def runClose (j : Json) : Except String Json := do
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "difflib.close" => runClose j
+  | "difflib.differ" => DifferDiff.runDiffer j
   | "difflib.gen" => GenDiff.runGen j
   | "difflib.matcher" =>
     let t ← ((← (← field j "elems").getArr?).mapM elOf)

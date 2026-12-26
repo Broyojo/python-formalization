@@ -6676,6 +6676,186 @@ class DifflibArea:
             difflib.can_colorize, difflib.get_theme = saved
 
     @classmethod
+    def gen_differ(cls, r):
+        """The methods of Differ, ndiff, restore and IS_LINE_JUNK on objects that log and raise (DifflibDifferDiff.lean)."""
+        cps = lambda t: [ord(ch) for ch in t]
+        f = r.choice(["dump", "plain", "helper", "qformat", "junk", "compare", "compare", "ndiff", "restore", "restore"])
+        c = {"mod": "textlibs", "fn": "difflib.differ", "f": f, "k": r.choice([0, 1, 2, 3, 8, 40])}
+        bad = lambda v: None if r.random() < 0.04 else v
+        if f == "qformat":
+            text = lambda chars: cps("".join(r.choice(chars) for _ in range(r.randint(0, 7))))
+            return c | {"args": [text(" \t\n\u2003ab"), text(" \t\n\u2003ab"), text("  ^-+\t\n"), text("  ^-+\t")]}
+        if f == "junk":
+            t = cps(r.choice(["", " ", "#", " # \n", "##", "a", "\t\u2003#\n", "# a", "\x1f", "'#'"]))
+            return c | {"line": r.choice([["str", t], ["str", t], ["bytes", t], ["int"], ["obj", bad(t)], ["obj", "bytes"], ["obj", "N" * 120]]),
+                        "pat": r.choice(["-", "none", None, "None", 0, 1, "obj"])}
+        if f == "restore":
+            line = lambda: cps(r.choice(["- ", "+ ", "? ", "  ", " -", "-", "", " ", "--", "xy"]) + r.choice(["", "a\n", "- b"]))
+            items = []
+            for _ in range(r.randint(0, 6)):
+                q = r.random()
+                items.append(["str", line()] if q < 0.8 else r.choice([
+                    ["bytes", cps("- a")], ["int"], ["raise"], ["obj", bad(line()[:2]), bad(line())], ["obj", "None", line()]]))
+            return c | {"items": items, "iter": r.random() < 0.95, "repr": r.random() < 0.8,
+                        "which": r.choice([1, 2, 1, 2, 0, 3, -1, "1", " 2 ", "x", 1.9, 2.5, 0.5, True, False, "+1",
+                                           ["int", 1], ["int", 2], ["int", 7], ["KeyError"], ["ValueError"]])}
+        lines = []
+        for t in r.sample(["a", "b", "c", "d", "", "e", "a"], r.randint(1, 6)):
+            lines.append({"s": cps(t), "str": bad(cps(r.choice([t, t, "<s>"]))), "h": r.random() < 0.98, "j": bad(r.random() < 0.2)})
+        a = [r.randrange(len(lines)) for _ in range(r.randint(0, 9))]
+        b = list(a)
+        for _ in range(r.randint(0, 3)):
+            i = r.randint(0, len(b))
+            b[i:i + r.randint(0, 2)] = [r.randrange(len(lines)) for _ in range(r.randint(0, 2))]
+        c |= {"lines": lines, "a": a, "b": b, "lj": r.choice(["-", None, "f"]), "cj": r.choice(["-", None, "f"]), "bad": r.random() < 0.05}
+        if f == "ndiff" and r.random() < 0.02:
+            c["b"] = [r.choice([0, 0, r.randrange(len(lines))]) for _ in range(205)]
+        if f in ("dump", "plain", "helper"):
+            c["tag"] = cps(r.choice(["-", "+", " ", "", "xy"]))
+            for x in "ab":
+                n = len(c[x])
+                c[x + "r"] = [r.randint(0, n), r.randint(0, n + (r.random() < 0.15))]
+        return c
+
+    @classmethod
+    def run_differ(cls, c):
+        import difflib
+        log = []
+        txt = lambda l: "".join(map(chr, l))
+
+        def ask(what, v, exc=ValueError):
+            log.append(what)
+            if v is None:
+                raise exc(what)
+            return v
+        exc = lambda e: ["exc", {"exc": type(e).__name__, "msg": "" if isinstance(e, AssertionError) else str(e)}]
+        f = c["f"]
+
+        def drive(g):
+            out = []
+            for _ in range(c["k"]):
+                try:
+                    v = [ord(ch) for ch in next(g)]
+                except StopIteration:
+                    v = None
+                except Exception as e:
+                    v = exc(e)
+                out.append([v, len(log)])
+            return [out, list(log)]
+
+        class S(str):
+            def __str__(self):
+                r = ask(f"str {self.i}", self.d["str"])
+                return txt(r)
+
+            def __eq__(self, o):
+                return str.__eq__(self, o)
+
+            def __hash__(self):
+                if not self.d["h"]:
+                    raise ValueError("hash")
+                return 0
+
+        class D(difflib.Differ):
+            def _fancy_replace(self, a, alo, ahi, b, blo, bhi):
+                log.append(f"fancy {alo} {ahi} {blo} {bhi}")
+                cj = self.charjunk
+                yield "none" if cj is None else "".join("01"[bool(cj(ch))] for ch in " \tx\n")
+                if c["bad"]:
+                    ask("fancy", None)
+                yield "F"
+
+        class Named:
+            pass
+
+        def other(name):
+            return b"" if name == "bytes" else type(name, (), {})()
+
+        def junk():
+            kind = c["line"]
+            if kind[0] == "obj":
+                line = Named()
+                line.strip = lambda: ask("strip", None if kind[1] is None else txt(kind[1]) if isinstance(kind[1], list) else other(kind[1]))
+            else:
+                line = {"str": lambda: txt(kind[1]), "bytes": lambda: txt(kind[1]).encode("utf-8"), "int": lambda: 5}[kind[0]]()
+            p = c["pat"]
+            pats = {"None": None, 0: 0, 1: 1, "obj": object()}
+            args = [] if p == "-" else [None] if p == "none" else [
+                lambda x: ask("pat", None) if p is None else [ask("pat", True), pats[p]][1]]
+            try:
+                r = difflib.IS_LINE_JUNK(line, *args)
+                assert type(r) is bool
+            except Exception as e:
+                r = exc(e)
+            return [r, list(log)]
+
+        def restore():
+            w = spec = c["which"]
+            if isinstance(w, list):
+                class W:
+                    def __int__(self):
+                        return ask("int", spec[1] if spec[0] == "int" else None, {"KeyError": KeyError}.get(spec[0], ValueError))
+
+                    def __repr__(self):
+                        return ask("repr", "R" if c["repr"] else None)
+                w = W()
+
+            class Obj:
+                def __init__(self, d):
+                    self.d = d
+
+                def __getitem__(self, k):
+                    assert k in (slice(None, 2), slice(2, None))
+                    v = ask("cut" if k.start is None else "tail", self.d[1 if k.start is None else 2])
+                    return None if v == "None" else txt(v)
+
+            class It:
+                def __iter__(self):
+                    ask("iter", c["iter"] or None)
+                    return gen()
+
+            def gen():
+                for d in c["items"]:
+                    log.append("next")
+                    if d[0] == "raise":
+                        raise ValueError("next")
+                    yield {"str": lambda: txt(d[1]), "bytes": lambda: txt(d[1]).encode(), "int": lambda: 5, "obj": lambda: Obj(d)}[d[0]]()
+                log.append("next")
+            return drive(difflib.restore(It(), w))
+
+        def body():
+            if f == "junk":
+                return junk()
+            if f == "restore":
+                return restore()
+            if f == "qformat":
+                return drive(difflib.Differ()._qformat(*map(txt, c["args"])))
+            lines = []
+            for i, d in enumerate(c["lines"]):
+                x = S(txt(d["s"]))
+                x.i, x.d = i, d
+                lines.append(x)
+            a, b = [lines[i] for i in c["a"]], [lines[i] for i in c["b"]]
+            lj = {"f": lambda x: ask(f"junk {x.i}", x.d["j"])}
+            cj = {"f": lambda ch: ch == "x"}
+            if f == "compare":
+                return drive(D(lj.get(c["lj"]), cj.get(c["cj"])).compare(a, b))
+            if f == "ndiff":
+                kw = {k: m.get(c[j]) for k, j, m in (("linejunk", "lj", lj), ("charjunk", "cj", cj)) if c[j] != "-"}
+                return drive(difflib.ndiff(a, b, **kw))
+            d = difflib.Differ()
+            if f == "dump":
+                return drive(d._dump(txt(c["tag"]), a, *c["ar"]))
+            return drive((d._plain_replace if f == "plain" else d._fancy_helper)(a, *c["ar"], b, *c["br"]))
+        saved = difflib.Differ
+        try:
+            if f == "ndiff":
+                difflib.Differ = D
+            return common.py_result(body)
+        finally:
+            difflib.Differ = saved
+
+    @classmethod
     def gen_matcher(cls, r):
         """SequenceMatcher objects set up, reused and dumped: every attribute after __init__ (arguments left out, None) and
         after each set_seq1, set_seq2 and set_seqs, with the caches filled in between and the log of isjunk."""
@@ -7653,7 +7833,9 @@ class DifflibArea:
             return cls.gen_matcher(r)
         if x < 0.77:
             return cls.gen_gen(r)
-        if x < 0.8:
+        if x < 0.82:
+            return cls.gen_differ(r)
+        if x < 0.85:
             return cls.gen_close(r)
         a, b = cls.seq(r), cls.seq(r)
         if r.random() < 0.3:
@@ -7696,6 +7878,8 @@ class DifflibArea:
             return cls.run_matcher(c)
         if c["fn"] == "difflib.gen":
             return cls.run_gen(c)
+        if c["fn"] == "difflib.differ":
+            return cls.run_differ(c)
         if c["fn"] == "difflib.obj":
             return cls.run_obj(c)
         if c["fn"] == "difflib.close":

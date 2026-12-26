@@ -13,7 +13,7 @@ open PyLean.CoreLibs.Functools.Eff (EM)
 def scriptJunk (val : Nat → Nat) (junk : List Nat) (boom : Option Nat) : Nat → EM (List Nat) Bool := fun x log =>
   if boom = some log.length then (.error (.valueError "boom"), log ++ [x]) else (.ok (junk.contains (val x)), log ++ [x])
 
-def dumpM (tj : T → Json) (oj : Op → Json) (s : MSt (List Nat) Nat) : Json :=
+def dumpAttrs (tj : T → Json) (oj : Op → Json) (s : MSt (List Nat) Nat) : Json :=
   let unset : Json := Json.str "unset"
   let seqJ : SeqV Nat → Json
     | .none => Json.null
@@ -61,7 +61,7 @@ def runMatcher (o : Ops Nat) (val : Nat → Nat) (tj : T → Json) (oj : Op → 
   let m := initM o isjunk (← opt seqOf (← field init "a")) (← opt seqOf (← field init "b"))
     (← opt Json.getBool? (← field init "auto"))
   let res (r : Py Unit × MSt (List Nat) Nat) : Json :=
-    Json.arr #[encPy (fun _ => Json.null) r.1, dumpM tj oj r.2]
+    Json.arr #[encPy (fun _ => Json.null) r.1, dumpAttrs tj oj r.2]
   let mut r := m ({}, [])
   let mut out := #[res r]
   for c in ← (← field j "ops").getArr? do

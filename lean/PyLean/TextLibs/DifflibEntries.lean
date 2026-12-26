@@ -2,6 +2,7 @@ import PyLean.Registry
 import PyLean.TextLibs.DifflibSetupLaw
 import PyLean.TextLibs.DifflibWrong2
 import PyLean.TextLibs.DifflibWrong3
+import PyLean.TextLibs.DifflibWrong4
 
 /-! The registry entries of `Lib/difflib.py` for whole bodies. -/
 
@@ -18,6 +19,9 @@ def difflibSetupLimits : String := "Limits: a sequence is a list or str that doe
 
 /-- What the statements about the text diffs leave out. -/
 def difflibDiffLimits : String := "Limits: a and b are lists or tuples once they reach the matcher; isinstance goes by the class; n is not negative; __hash__ and __eq__ of a line answer the same each time and change nothing. The theme is a parameter: six strings. Wrong functions rejected: DifflibWrong3.lean. Difftest difflib.gen: outcome and calls made, after each next()."
+
+/-- What the statements about `Differ` and its neighbours leave out. -/
+def difflibDeltaLimits : String := "Limits: a and b are lists that nothing changes meanwhile; methods are not overridden; assert runs (no -O); __hash__ and __eq__ of a line answer the same each time and change nothing. Wrong functions rejected: DifflibWrong4.lean. Difftest difflib.differ: outcome and calls made, after each next()."
 
 def difflibEntries : List Entry := [
   { id := "textlibs-difflib-chain-b-body", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.__chain_b"]
@@ -123,7 +127,47 @@ def difflibEntries : List Entry := [
     statement := "For lists of str, str arguments and no color, unified_diff and context_diff raise nothing and yield the lines of the models unifiedDiff and contextDiff; there is none exactly when the two lists are equal, popular lines included."
     source := "docstrings of unified_diff and context_diff", status := .proven
     prop := ``PlainDiffs, thm := some ``plainDiffs_proven
-    notes := "It carries what the entries hunk-sides and context-sides say of a hunk over to the generators." }
+    notes := "It carries what the entries hunk-sides and context-sides say of a hunk over to the generators." },
+  { id := "textlibs-difflib-dump-body", pyFile := "Lib/difflib.py", pyFns := ["Differ._dump"]
+    statement := "Differ._dump, by what each next() does, for any tag, any lines and any range: tag, a space and str() of the line, one line for each place in order; an exception of str() comes out at its line; a place past the end is an IndexError there, after the lines before it."
+    source := "Lib/difflib.py:877-880", status := .proven
+    prop := ``DumpBody, thm := some ``dumpBody_proven
+    notes := "dump_unique: no other generator satisfies it. " ++ difflibDeltaLimits },
+  { id := "textlibs-difflib-plain-replace-body", pyFile := "Lib/difflib.py", pyFns := ["Differ._plain_replace"]
+    statement := "Differ._plain_replace, by what each next() does: AssertionError at the first unless both ranges have lines; else all lines of the shorter range and then those of the other, those of a first when they are as long, '- ' for a and '+ ' for b."
+    source := "Lib/difflib.py:882-894", status := .proven
+    prop := ``PlainBody, thm := some ``plainBody_proven
+    notes := "plain_unique: no other generator satisfies it. " ++ difflibDeltaLimits },
+  { id := "textlibs-difflib-fancy-helper-body", pyFile := "Lib/difflib.py", pyFns := ["Differ._fancy_helper"]
+    statement := "Differ._fancy_helper, by what each next() does, in each case of empty ranges: nothing for two; the lines of the one that has some, '- ' for a and '+ ' for b; for two that have some, the shorter first, a when they are as long."
+    source := "Lib/difflib.py:990-1000", status := .proven
+    prop := ``HelperBody, thm := some ``helperBody_proven
+    notes := "helper_unique: no other generator satisfies it. " ++ difflibDeltaLimits },
+  { id := "textlibs-difflib-qformat-body", pyFile := "Lib/difflib.py", pyFns := ["Differ._qformat"]
+    statement := "Differ._qformat, for any str aline, bline, atags and btags: '- ' + aline, then '? ', the tags of a and a line end unless no tag is left, and the same for b with '+ '. The tags go as far as the line, a space among them under white space of the line is that white space, and white space at their end is cut."
+    source := "Lib/difflib.py:1002-1027", status := .proven
+    prop := ``QformatBody, thm := some ``qformatBody_proven
+    notes := "qformat_unique: no other function satisfies it. All four arguments are str, for which nothing can raise. " ++ difflibDeltaLimits },
+  { id := "textlibs-difflib-is-line-junk-body", pyFile := "Lib/difflib.py", pyFns := ["IS_LINE_JUNK"]
+    statement := "IS_LINE_JUNK, for any line and any pat: without pat, or None, whether line.strip() is '' or '#', a TypeError with its type when that is no str; with pat, which alone is called, whether pat(line) is any object but None. An exception of strip() or of pat comes out."
+    source := "Lib/difflib.py:1046-1065", status := .proven
+    prop := ``LineJunkBody, thm := some ``lineJunkBody_proven
+    notes := "lineJunk_unique: no other function satisfies it. What strip() leaves of a str line is textlibs-difflib-is-line-junk. An object of a str subclass from strip() goes by its text. " ++ difflibDeltaLimits },
+  { id := "textlibs-difflib-compare-body", pyFile := "Lib/difflib.py", pyFns := ["Differ.compare"]
+    statement := "Differ.compare, by what each next() does, for any lines and any linejunk with a state: the first fills SequenceMatcher(linejunk, a, b) and runs get_opcodes, whose exceptions come out there; then, for each opcode in order, what _fancy_replace yields on a replace, '- ' lines of a on a delete, '+ ' lines of b on an insert, '  ' lines of a on an equal, each through str(), each exception at its line."
+    source := "Lib/difflib.py:836-875", status := .proven
+    prop := ``CompareBody, thm := some ``compareBody_proven
+    notes := "compare_unique: no other generator satisfies it. _fancy_replace is any generator here: its own body is not stated, and the difftest scripts it in a subclass. The matcher is that of textlibs-difflib-init-body, the opcodes those of textlibs-difflib-opcodes-body. " ++ difflibDeltaLimits },
+  { id := "textlibs-difflib-ndiff-body", pyFile := "Lib/difflib.py", pyFns := ["ndiff"]
+    statement := "ndiff(a, b, linejunk, charjunk) is Differ(linejunk, charjunk).compare(a, b) at each next(), with each filter in its place: linejunk left out is None, charjunk left out takes a space and a tab alone, and charjunk=None is no filter."
+    source := "Lib/difflib.py:1324-1359", status := .proven
+    prop := ``NdiffBody, thm := some ``ndiffBody_proven
+    notes := "ndiff_unique: no other generator satisfies it. charjunk reaches only _fancy_replace, which is any generator that depends on it. " ++ difflibDeltaLimits },
+  { id := "textlibs-difflib-restore-body", pyFile := "Lib/difflib.py", pyFns := ["restore"]
+    statement := "restore(delta, which), by what each next() does, for any delta, lines and which: the first runs int(which), whose exception comes out except a KeyError; for 1 or 2 it then runs iter(delta) and yields line[2:] of each line whose line[:2] is two spaces or the tag '- ' or '+ ', drops every other line, and lets the exceptions of the delta and of the slices out where they come; for any other number, and for that KeyError, ValueError with repr(which)."
+    source := "Lib/difflib.py:2075-2105", status := .proven
+    prop := ``RestoreBody, thm := some ``restoreBody_proven
+    notes := "restore_unique: no other generator satisfies it. line[:2] compares as the str it is, or equals neither prefix. repr(which) supposes that which is no tuple. " ++ difflibDeltaLimits }
 ]
 
 end PyLean.TextLibs
