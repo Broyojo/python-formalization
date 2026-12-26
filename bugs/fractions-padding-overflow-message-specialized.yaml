@@ -1,0 +1,58 @@
+id: fractions-padding-overflow-message-specialized
+title: "The OverflowError text of str * int, and so of format(Fraction, <huge width>), changes once the bytecode is specialized"
+priority: P5
+kind: inconsistency
+module: fractions
+files: [Python/specialize.c, Objects/abstract.c, Lib/fractions.py]
+functions: ["Fraction._format_general"]
+summary: |
+  _format_general pads with `fill * (minimumwidth - len(sign) - len(body))`. For a count above
+  sys.maxsize the first calls raise
+    OverflowError: cannot fit 'int' into an index-sized integer
+  and, after the function has run a few times with any width, the same call raises
+    OverflowError: Python int too large to convert to C ssize_t
+  The exception type is the same. The cause is not in fractions.py: the specialized BINARY_OP for
+  str * int (also bytes and tuple) converts the count with another function than the general path.
+likelihood: |
+  Very low: needs a width or repeat count above sys.maxsize, and only the text differs.
+maybe_intended: |
+  Likely regarded as harmless: exception texts are not part of the documented behaviour.
+reproducer: |
+  from fractions import Fraction
+  def message():
+      try:
+          format(Fraction(1, 3), '99999999999999999999')
+      except OverflowError as e:
+          return str(e)
+  cold = message()
+  for _ in range(1000):
+      format(Fraction(1, 3), '9')
+  warm = message()
+  print('first call:     ', cold)
+  print('after warming up:', warm)
+  if cold != warm:
+      print('REPRODUCED fractions-padding-overflow-message-specialized')
+expected: |
+  The same exception text from the same call.
+promised_by: |
+  Nothing explicit; specialization is meant to be invisible (the implementation disagreeing with
+  itself, fast path against slow path).
+cause: |
+  Python/specialize.c:2146-2155, seq_int_multiply, calls PyLong_AsSsize_t (text from
+  Objects/longobject.c:749); the general path, sequence_repeat in Objects/abstract.c:1157-1173,
+  calls PyNumber_AsSsize_t(n, PyExc_OverflowError) (text at :1506-1509). New in 3.15.
+possible_fix: |
+  Call PyNumber_AsSsize_t(n, PyExc_OverflowError) in seq_int_multiply.
+tested:
+  python3 (3.15.2): REPRODUCED
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): REPRODUCED
+  python3.14 (3.14.4): not reproduced (the text never changes)
+duplicates:
+  issues: []
+  queries: ["index-sized integer specialize", "BINARY_OP_EXTEND str int multiply", "str * int OverflowError message",
+            "cannot fit int into an index-sized integer", "Python int too large to convert to C ssize_t specialization",
+            "seq_int_multiply"]
+  bugforge: none
+lean:
+  property: PyLean.Fractions.PaddingWarmAgrees
+  theorem: PyLean.Fractions.paddingWarmAgrees_refuted

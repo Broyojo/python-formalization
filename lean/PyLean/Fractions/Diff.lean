@@ -103,7 +103,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "str" => return encPy encStr (x >>= str)
   | "format" => do
     let spec := (← getStr j "spec").toList
-    return encPy encStr (x >>= (format · spec))
+    return encPy encStr (x >>= (format · spec ((j.getObjValD "warm").getBool?.toOption == some true)))
   | "floor" => return encPy encInt (floor <$> x)
   | "ceil" => return encPy encInt (ceil <$> x)
   | "trunc" => return encPy encInt (trunc <$> x)

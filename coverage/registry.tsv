@@ -923,6 +923,7 @@ fractions-format-spec-grammar	proven	Lib/fractions.py	Fraction.__format__
 fractions-format	proven	Lib/fractions.py	Fraction.__format__
 fractions-format-general	proven	Lib/fractions.py	Fraction._format_general
 fractions-format-float-style	proven	Lib/fractions.py	Fraction._format_float_style,_round_to_exponent
+fractions-padding-overflow-message	refuted	Lib/fractions.py	Fraction._format_general
 rangeslice-len-fast-slow	proven	Objects/rangeobject.c	compute_range_length_long
 rangeslice-new-length	proven	Objects/rangeobject.c	make_range_object
 rangeslice-len-overflow	proven	Objects/rangeobject.c	range_length

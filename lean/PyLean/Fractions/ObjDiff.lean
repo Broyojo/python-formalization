@@ -172,6 +172,9 @@ def isKey (name : String) (args : List Val) (k : Json) : Bool :=
     | [] => false
   | .error _ => false
 
+/-- An object above this number is not described: its answers are in the operator table. -/
+def tabled (o : Nat) : Bool := o ≥ 10 ^ 6
+
 def Case.rt (cs : Case) : Rt where
   cls c := {
     name := ((clsNames[c]?).getD "?").toList
@@ -215,20 +218,23 @@ def Case.rt (cs : Case) : Rt where
       | some e => answerM ((((e.getArr?.toOption).getD #[])[1]?).getD .null) jStr
       | none => harness "repr"
   str v := match v with
-    | .obj o => answerM (cs.obj o "str") jStr
+    | .obj o => if tabled o then lookupJ cs.binops (isKey "str" [v]) jStr else answerM (cs.obj o "str") jStr
     | v => lookupJ cs.binops (isKey "str" [v]) jStr
   truth v := match v with
-    | .obj o => answerM (cs.obj o "truth") jBool
+    | .obj o => if tabled o then lookupJ cs.binops (isKey "truth" [v]) jBool else answerM (cs.obj o "truth") jBool
     | v => lookupJ cs.binops (isKey "truth" [v]) jBool
   toInt v := match v with
-    | .obj o => answerM (cs.obj o "toInt") fun j => match jInt j with
+    | .obj o => (if tabled o then lookupJ cs.binops (isKey "int" [v]) else answerM (cs.obj o "toInt")) fun j =>
+      match jInt j with
       | some i => pure i
       | none => harness "toInt"
-    | _ => harness "toInt"
+    | v => lookupJ cs.binops (isKey "int" [v]) fun j => match jInt j with
+      | some i => pure i
+      | none => harness "toInt"
   unary u v :=
     let name := match u with | .neg => "neg" | .abs => "abs" | .index => "index"
     match v with
-    | .obj o => answerM (cs.obj o name) valM
+    | .obj o => if tabled o then lookup cs.binops (isKey name [v]) else answerM (cs.obj o name) valM
     | v => lookup cs.binops (isKey name [v])
   binary b x y := lookup cs.binops (isKey (bopName b) [x, y])
   isFraction o := answerM (cs.obj o "isFraction") jBool
@@ -347,7 +353,8 @@ def runCase (fn : String) (j : Json) : Except String Json := do
     | "o_eq" => out (← eqF rt selfIdx x)
     | "o_pow" => out (← powF rt selfIdx x (get? "modulo"))
     | "o_format" =>
-      return toJson (String.ofList (← formatF rt selfIdx (((j.getObjValD "spec").getStr?.toOption).getD "").toList))
+      return toJson (String.ofList (← formatF rt selfIdx (((j.getObjValD "spec").getStr?.toOption).getD "").toList
+        ((j.getObjValD "warm").getBool?.toOption == some true)))
     | "o_fb" =>
       let hc := (j.getObjValD "hc").getBool?.toOption
       let mono : Fn := match (j.getObjValD "real").getStr?.toOption with

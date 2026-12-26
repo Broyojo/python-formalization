@@ -36,6 +36,41 @@ inductive LoopEnds (rt : Rt) (v : Val) : LdState → W → EStateM.Result PyExc 
     (h3 : LoopEnds rt v (p1, q1, p0 + n.fdiv d * p1, q0 + n.fdiv d * q1, d, n - n.fdiv d * d) w2 r) :
     LoopEnds rt v (p0, q0, p1, q1, n, d) w r
 
+/-- The rules leave one result. -/
+theorem LoopEnds.unique {rt : Rt} {v : Val} {st : LdState} {w : W} {r r' : EStateM.Result PyExc W LdState}
+    (h : LoopEnds rt v st w r) (h' : LoopEnds rt v st w r') : r = r' := by
+  induction h with
+  | zero => cases h' with
+    | zero => rfl
+    | cmpRaises hd => exact absurd rfl hd
+    | truthRaises hd => exact absurd rfl hd
+    | stop hd => exact absurd rfl hd
+    | next hd => exact absurd rfl hd
+  | cmpRaises hd h => cases h' with
+    | zero => exact absurd rfl hd
+    | cmpRaises _ k => rw [h] at k; cases k; rfl
+    | truthRaises _ k => rw [h] at k; cases k
+    | stop _ k => rw [h] at k; cases k
+    | next _ k => rw [h] at k; cases k
+  | truthRaises hd h h2 => cases h' with
+    | zero => exact absurd rfl hd
+    | cmpRaises _ k => rw [h] at k; cases k
+    | truthRaises _ k k2 => rw [h] at k; cases k; rw [h2] at k2; cases k2; rfl
+    | stop _ k k2 => rw [h] at k; cases k; rw [h2] at k2; cases k2
+    | next _ k k2 => rw [h] at k; cases k; rw [h2] at k2; cases k2
+  | stop hd h h2 => cases h' with
+    | zero => exact absurd rfl hd
+    | cmpRaises _ k => rw [h] at k; cases k
+    | truthRaises _ k k2 => rw [h] at k; cases k; rw [h2] at k2; cases k2
+    | stop _ k k2 => rw [h] at k; cases k; rw [h2] at k2; cases k2; rfl
+    | next _ k k2 => rw [h] at k; cases k; rw [h2] at k2; cases k2
+  | next hd h h2 _ ih => cases h' with
+    | zero => exact absurd rfl hd
+    | cmpRaises _ k => rw [h] at k; cases k
+    | truthRaises _ k k2 => rw [h] at k; cases k; rw [h2] at k2; cases k2
+    | stop _ k k2 => rw [h] at k; cases k; rw [h2] at k2; cases k2
+    | next _ k k2 k3 => rw [h] at k; cases k; rw [h2] at k2; cases k2; exact ih k3
+
 /-- fractions.py:430-439 after the loop ended in `(p0, q0, p1, q1, _, e)`, with the operators of the
 bound `v` and of what they return: `k = (v - q0) // q1`, then `2*e*(q0 + k*q1) <=
 self._denominator` and its truth value; the slots of the new `Fraction` are `p1`, `q1` when it is
