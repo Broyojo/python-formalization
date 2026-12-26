@@ -30,7 +30,7 @@ def entriesPylong : List Entry := [
     notes := "str is longToDecimalString, whose result at every limit is longToDecimalString_eq. str(int) checks the limit itself before it calls this function, so a direct call at a low limit gives digits that str(int) would refuse. Type invariant: the limit is 0 or at least 640." },
   { id := "longobj-pylong-int2digits", pyFile := "Lib/_pylong.py", pyFns := ["_int2digits"]
     statement := "_int2digits(a, n) for a >= 0 and n >= 1: digit i of the list is a // 2**(i*n) % 2**n, all digits are below 2**n, their value in base 2**n is a, the last one is not zero, and the list is empty exactly for a == 0."
-    source := "_int2digits docstring, Lib/_pylong.py:465-475", status := .proven
+    source := "_int2digits docstring, Lib/_pylong.py:466-477", status := .proven
     prop := ``Int2DigitsExact, thm := some ``int2DigitsExact_proven
     notes := "a >= 0 is documented; n >= 1 is the bit length of a divisor above 0 (:515), and there is no base 2**0. Wrong functions refuted (PylongWrong.lean): one zero digit more at the top, [0] for 0, the highest digit first, a as the only digit. Difftest fn i2d." },
   { id := "longobj-pylong-int-divmod", pyFile := "Lib/_pylong.py", pyFns := ["int_divmod", "_divmod_pos"]

@@ -139,7 +139,7 @@ variable {σ O : Type}
 
 /-! ### `JSONDecodeError` -/
 
-/-- The third argument of `doc.count` and `doc.rfind`: `_PyEval_SliceIndex`, Python/ceval.c:2949-2980. -/
+/-- The third argument of `doc.count` and `doc.rfind`: `_PyEval_SliceIndex`, Python/ceval.c:2949-2979. -/
 def sliceEnd (W : JWorld σ O) (pos : O) : JM σ O (Option Int) :=
   if W.isNone pos then pure none
   else match W.asInt pos with
@@ -439,7 +439,7 @@ def bindKw {O : Type} (a : InitArgs O) (k : String) (v : O) : Option (InitArgs O
 
 def initName : String := "JSONDecoder.__init__()"
 
-/-- The keywords, in the order of the call: `initialize_locals`, Python/ceval.c:1802-1897. Keywords are distinct, as in
+/-- The keywords, in the order of the call: `initialize_locals`, Python/ceval.c:1803-1903. Keywords are distinct, as in
 every call. `suggest` is `_Py_CalculateSuggestions`. -/
 def bindKws {O : Type} (suggest : String → Option String) : InitArgs O → List (String × O) → Py (InitArgs O)
   | a, [] => .ok a

@@ -38,7 +38,7 @@ def decObjEntries : List Entry := [
     notes := decObjScope ++ " Wrong functions refuted: line and column always 1, newlines counted in the whole document, last newline of the whole document, None read as 0." },
   { id := "json-decode-error-text", pyFile := "Lib/json/decoder.py", pyFns := ["JSONDecodeError.__init__"]
     statement := "For a str message and an int position, negative and past the end included, at every int/str digit limit: the exact lineno, colno and text, with lineno and colno in decimal, and nothing raises."
-    source := "JSONDecodeError docstring, Lib/json/decoder.py:19-29; Doc/library/json.rst, JSONDecodeError", status := .proven
+    source := "JSONDecodeError docstring, Lib/json/decoder.py:21-29; Doc/library/json.rst, JSONDecodeError", status := .proven
     prop := ``DecObj.JdeText, thm := some ``DecObj.jdeText_proven
     notes := "DecObjLaws.lean. Type invariants: len(doc) <= PY_SSIZE_T_MAX, and |pos| <= 2**64, which holds for every position in a str; the limit is 0 or at least 640. A longer pos can meet the digit limit; json-decode-error-init-any has that ValueError." },
   { id := "json-decode-error-reduce-any", pyFile := "Lib/json/decoder.py", pyFns := ["JSONDecodeError.__reduce__"]
@@ -100,7 +100,7 @@ def decObjEntries : List Entry := [
     statement := "JSONDecoder(*args, **kws): each of the seven keywords goes to its parameter; the first keyword of another name is a TypeError that names it; any positional argument is a TypeError. The default parse_constant gives a nan for 'NaN', inf for 'Infinity', -inf for '-Infinity' and KeyError for every other str."
     source := "Lib/json/decoder.py:296-298, :46-50 and :15-17; Doc/library/json.rst, JSONDecoder", status := .proven
     prop := ``DecObj.DecoderCall, thm := some ``DecObj.decoderCall_proven
-    notes := "DecObj.lean bindInit (Python/ceval.c:1616-1671, :1802-1897), constants. The hint 'Did you mean' of the TypeError is any function of the name. Difftest obj.init and obj.const." }
+    notes := "DecObj.lean bindInit (Python/ceval.c:1616-1671, :1803-1903), constants. The hint 'Did you mean' of the TypeError is any function of the name. Difftest obj.init and obj.const." }
 ]
 
 end PyLean.JsonMod
