@@ -3025,6 +3025,199 @@ def pfx_tree(r, d):
     return out
 
 
+class ReParts:
+    """re.parts: the helpers of `Lib/re/_compiler.py`, each called by itself. RE_PARTS=1 makes every `re` case one of these."""
+    INTS = [0, 1, 2, 4, 32, 36, 256, 260, 288, 292, 294, 511, 2**16, 2**32 - 1, 2**64, -1, -2, -33, -292, -293, -2**63, -2**70]
+    CPS = [0, 1, 0x41, 0x4b, 0x53, 0x5a, 0x61, 0x6b, 0x73, 0x7a, 0xb5, 0xe9, 0xfe, 0xff, 0x100, 0x101, 0x130, 0x131, 0x17f, 0x3bc,
+           0x1000, 0x212a, 0xd7ff, 0xfb05, 0xfffe, 0xffff, 0x10000, 0x10001, 0x10400, 0x10428, 0x10ffff]
+    OTHER = ["ANY", "FAILURE", "SUCCESS", "IN", "BRANCH", "SUBPATTERN", "NOT_LITERAL", "GROUPREF", "AT", "MAX_REPEAT"]
+
+    @classmethod
+    def ints(cls, r):
+        return r.choice(cls.INTS) if r.random() < 0.6 else r.randrange(-2**r.choice([4, 9, 20, 40, 70]), 2**r.choice([4, 9, 20, 40, 70]))
+
+    @classmethod
+    def cp(cls, r):
+        return r.choice(cls.CPS) if r.random() < 0.7 else r.randrange(r.choice([128, 256, 512, 0x3000, 0x10000, 0x110000]))
+
+    @classmethod
+    def words(cls, r, n=6):
+        return [r.choice([0, 1, 16, 255, 2**31, 2**32 - 1, r.randrange(2**32)]) for _ in range(r.randrange(n))]
+
+    @classmethod
+    def item(cls, r, bad):
+        from re import _constants as K
+        roll = r.random()
+        if roll < 0.35:
+            return ["l", cls.cp(r)]
+        if roll < 0.65:
+            a = cls.cp(r)
+            return [r.choice(["r", "r", "r", "u"]), a, max(0, min(0x10ffff, a + r.choice([-3, -1, 0, 1, 2, 5, 26, 60, 300])))]
+        if roll < 0.7:
+            return ["n"]
+        if roll < 0.75:
+            return [r.choice("sb"), cls.words(r)]
+        if bad and roll < 0.79:
+            k = getattr(K, r.choice(cls.OTHER))
+            return ["o", int(k), str(k)]
+        if bad and roll < 0.88:
+            k = r.choice(K.CHCODES)
+            return ["c", int(k), str(k)]
+        if bad and roll < 0.9:
+            k = getattr(K, r.choice(cls.OTHER))
+            return ["c", int(k), str(k)]
+        k = getattr(K, r.choice(_PFX_CATS))
+        return ["c", int(k), str(k)]
+
+    @classmethod
+    def case_fns(cls, r):
+        roll = r.random()
+        if roll < 0.3:
+            return None
+        if roll < 0.45:
+            return "ascii"
+        if roll < 0.7:
+            return "unicode"
+        near = lambda: cls.cp(r)
+        return {"low": [list(p) for p in {near(): near() for _ in range(r.randrange(8))}.items()],
+                "cased": [near() for _ in range(r.choice([0, 0, 2, 12]))],
+                "fixes": [[k, *v] for k, v in {near(): [near() for _ in range(r.randrange(4))] for _ in range(r.choice([0, 3, 10]))}.items()]}
+
+    @classmethod
+    def gen(cls, r):
+        kind = r.choice(["combine", "bitmap", "codes", "charset", "optimize", "optimize", "optimize", "simple", "info", "info", "info"])
+        c = {"mod": "textlibs", "fn": "re.parts", "kind": kind}
+        if kind == "combine":
+            c.update(f=cls.ints(r), a=cls.ints(r), d=cls.ints(r), t=292 if r.random() < 0.6 else cls.ints(r))
+        elif kind == "bitmap":
+            cb = r.choice([32, 32, 32, 8, 1, 2, 5, 33, 64, 0, -1, -32, r.randrange(1, 40)])
+            n = r.choice([0, 1, 31, 32, 33, 63, 64, 65, 96, 256, abs(cb) * r.randrange(5), abs(cb) * 2 + 1, r.randrange(100)])
+            c.update(bits=[r.choice([0, 0, 1, 1, 2, 255]) for _ in range(n)], cb=cb, ba=r.random() < 0.7)
+        elif kind == "codes":
+            n = r.choice([0, 1, 2, 3, 4, 5, 8, 12, 256, 4 * r.randrange(20), r.randrange(80)])
+            c.update(b=[r.choice([0, 1, 127, 128, 255, r.randrange(256)]) for _ in range(n)])
+        elif kind == "charset":
+            bad = r.random() < 0.6
+            c.update(items=[cls.item(r, bad) for _ in range(r.choice([0, 1, 1, 2, 3, 6]))], code=cls.words(r),
+                     flags=r.choice([0, 2, 4, 32, 36, 38, 256, r.randrange(1024)]))
+        elif kind == "optimize":
+            items = [cls.item(r, False) for _ in range(r.choice([0, 1, 1, 2, 3, 4, 8, 14]))]
+            if r.random() < 0.15:                # spread characters: BIGCHARSET with repeated chunks
+                items += [["l", 256 * r.randrange(256) + r.choice([0, 1, 7])] for _ in range(r.randrange(3, 40))]
+            c.update(items=items, case=cls.case_fns(r))
+        elif kind == "simple":
+            tree = pfx_tree(r, 2)[:r.choice([1, 1, 1, 9])]
+            if r.random() < 0.3:
+                tree = [r.choice([["lit", 97], ["nlit", 97], ["any"], ["in", [["n"]]]])]
+            for _ in range(r.choice([0, 0, 1, 2, 3])):
+                tree = [["sub", r.choice([None, None, None, 1]), 0, 0, tree]]
+            c.update(tree=tree)
+        else:
+            M = 2**32 - 1
+            tree = pfx_tree(r, r.choice([1, 2, 3]))
+            if r.random() < 0.4:
+                tree = [["lit", r.choice([97, 97, 98, 0x4e2d])] for _ in range(r.randrange(1, 9))]
+                if r.random() < 0.5:
+                    i = r.randrange(len(tree))
+                    tree[i:] = [["sub", r.choice([None, 1]), 0, 0, tree[i:]]]
+            elif r.random() < 0.5:
+                tree = [["in", [["n"]] * r.choice([0, 0, 1]) + [i for i in (cls.item(r, False) for _ in range(r.randrange(1, 6)))
+                                                                if i[0] in "lr"]]] + tree[:1]
+                if r.random() < 0.15:
+                    tree = [["in", r.choice([[["c", "CATEGORY_SPACE"], ["c", "CATEGORY_NOT_SPACE"]], [["n"]], [],
+                                             [["r", 0, 0x10ffff]], [["n"], ["c", "CATEGORY_WORD"], ["c", "CATEGORY_NOT_WORD"]]])]]
+            c.update(tree=tree, flags=r.choice(_PFX_FLAGS + [0, 0, 0, 32, 32]), code=cls.words(r),
+                     lo=r.choice([0, 1, 1, 2, 3, 5, M - 1, M, M + 1, 2**64]), hi=r.choice([0, 1, 5, M - 1, M, M + 1, 2**64]))
+        return c
+
+    @staticmethod
+    def items(l):
+        from re import _constants as K
+        out = []
+        for it in l:
+            k = it[0]
+            if k == "c":
+                out.append((K.CATEGORY, getattr(K, it[2])))
+            elif k == "o":
+                out.append((getattr(K, it[2]), None))
+            elif k == "n":
+                out.append((K.NEGATE, None))
+            elif k == "l":
+                out.append((K.LITERAL, it[1]))
+            elif k in "ru":
+                out.append((K.RANGE if k == "r" else K.RANGE_UNI_IGNORE, (it[1], it[2])))
+            else:
+                out.append((K.CHARSET if k == "s" else K.BIGCHARSET, list(it[1])))
+        return out
+
+    @staticmethod
+    def enc(l):
+        out = []
+        for op, av in l:
+            n = str(op)
+            if n in ("LITERAL", "CHARSET", "BIGCHARSET"):
+                out.append([{"LITERAL": "l", "CHARSET": "s", "BIGCHARSET": "b"}[n], av if n == "LITERAL" else [int(x) for x in av]])
+            elif n in ("RANGE", "RANGE_UNI_IGNORE"):
+                out.append(["r" if n == "RANGE" else "u", av[0], av[1]])
+            elif n == "CATEGORY":
+                out.append(["c", int(av), str(av)])
+            elif n == "NEGATE":
+                out.append(["n"])
+            else:
+                raise TypeError(n)
+        return out
+
+    @classmethod
+    def run(cls, c):
+        import _sre
+        from re import _compiler as C
+        kind = c["kind"]
+
+        def left(f, code):
+            code = list(code)
+            try:
+                res = f(code)
+                assert res is None
+                e = None
+            except Exception as x:
+                e = [type(x).__name__, str(x)]
+            return [[int(x) for x in code], e]
+
+        def body():
+            if kind == "combine":
+                if c["t"] == 292:
+                    return int(C._combine_flags(c["f"], c["a"], c["d"]))
+                return C._combine_flags(c["f"], c["a"], c["d"], c["t"])
+            if kind == "bitmap":
+                b = bytearray(c["bits"]) if c["ba"] else bytes(c["bits"])
+                return C._mk_bitmap(b) if c["cb"] == 32 else C._mk_bitmap(b, c["cb"])
+            if kind == "codes":
+                return C._bytes_to_codes(bytes(c["b"]))
+            if kind == "charset":
+                return left(lambda code: C._compile_charset(cls.items(c["items"]), c["flags"], code), c["code"])
+            if kind == "optimize":
+                k = c["case"]
+                if k is None:
+                    args = ()
+                elif k == "ascii":
+                    args = (_sre.ascii_iscased, _sre.ascii_tolower)
+                elif k == "unicode":
+                    args = (_sre.unicode_iscased, _sre.unicode_tolower, C._EXTRA_CASES)
+                else:
+                    low, cased = dict(map(tuple, k["low"])), set(k["cased"])
+                    fixes = {p[0]: tuple(p[1:]) for p in k["fixes"]}
+                    args = (lambda x: x in cased, lambda x: low.get(x, x), fixes or None)
+                out, h = C._optimize_charset(cls.items(c["items"]), *args)
+                return [cls.enc(out), h]
+            st = sre_parse.State()
+            p = sre_parse.SubPattern(st, pfx_dec(c["tree"], st))
+            if kind == "simple":
+                return C._simple(p)
+            p.getwidth = lambda: (c["lo"], c["hi"])
+            return left(lambda code: C._compile_info(code, p, c["flags"]), c["code"])
+        return common.py_result(body)
+
+
 @area("re", 8)
 class ReArea:
     ATOMS = ["a", "b", "c", "x", "1", "_", " ", "-", ".", "^", "$", r"\d", r"\w", r"\s", r"\D", r"\W", r"\S", r"\b",
@@ -3128,6 +3321,8 @@ class ReArea:
 
     @classmethod
     def gen(cls, r):
+        if os.environ.get("RE_PARTS") == "1" or r.random() < 0.08:
+            return ReParts.gen(r)
         if os.environ.get("RE_PSR") == "1" or r.random() < 0.15:
             return re_parser.gen(r, re_nodes)
         if os.environ.get("RE_VALIDATE") == "1":
@@ -3973,6 +4168,8 @@ class ReArea:
     def run(cls, c):
         if c["fn"] in ("re.psr", "re.ptpl", "re.unit", "re.width", "re.sp"):
             return re_parser.run(c, re_nodes)
+        if c["fn"] == "re.parts":
+            return ReParts.run(c)
         if c["fn"] == "re.sre":
             return ReSre.run(c)
         if c["fn"] == "re.dis":

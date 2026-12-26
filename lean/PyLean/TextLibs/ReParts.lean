@@ -195,15 +195,15 @@ def BitmapExact : Prop :=
   BitmapIs mkBitmapE ∧
   ∀ bits : List Bool, bits.length % 32 = 0 → mkBitmapE (bits.map fun b => if b then 1 else 0) 32 = .ok (mkBitmap bits)
 
-theorem mapM_ok {α β : Type} (f : α → Py β) (g : α → β) : ∀ l : List α, (∀ x ∈ l, f x = .ok (g x)) → l.mapM f = .ok (l.map g)
+theorem mapM_all {α β : Type} (f : α → Py β) (g : α → β) : ∀ l : List α, (∀ x ∈ l, f x = .ok (g x)) → l.mapM f = .ok (l.map g)
   | [], _ => rfl
   | x :: l, h => by
-    rw [List.mapM_cons, h x (by simp), mapM_ok f g l fun y hy => h y (by simp [hy])]
+    rw [List.mapM_cons, h x (by simp), mapM_all f g l fun y hy => h y (by simp [hy])]
     rfl
 
 theorem mapM_last {α β : Type} (f : α → Py β) (g : α → β) (l : List α) (x : α) (e : PyExc) (h : ∀ y ∈ l, f y = .ok (g y))
     (hx : f x = .error e) : (l ++ [x]).mapM f = .error e := by
-  rw [List.mapM_append, mapM_ok f g l h]
+  rw [List.mapM_append, mapM_all f g l h]
   simp only [List.mapM_cons, hx]
   rfl
 
@@ -286,7 +286,7 @@ theorem mkBitmapE_pos (bits : List Nat) (c : Nat) (hc : 0 < c) :
   · have hs : (bits.length + c - 1) / c = q := by
       rw [show bits.length + c - 1 = c * q + (c - 1) by omega, Nat.mul_add_div hc, Nat.div_eq_of_lt (by omega), Nat.add_zero]
     rw [hs, if_pos hr0, List.mapM_map]
-    exact mapM_ok _ _ _ fun k hk => word k (List.mem_range.1 hk)
+    exact mapM_all _ _ _ fun k hk => word k (List.mem_range.1 hk)
   · have hs : (bits.length + c - 1) / c = q + 1 := by
       rw [show bits.length + c - 1 = c * (q + 1) + (r - 1) by rw [Nat.mul_add, Nat.mul_one]; omega, Nat.mul_add_div hc,
         Nat.div_eq_of_lt (by omega), Nat.add_zero]
@@ -455,7 +455,7 @@ def CH_LOCALE : List (Nat × Nat) := [(0, 0), (1, 1), (2, 2), (3, 3), (4, 8), (5
 def CH_UNICODE : List (Nat × Nat) := [(0, 10), (1, 11), (2, 12), (3, 13), (4, 14), (5, 15), (6, 16), (7, 17)]
 
 /-- `d[k]`; the text of a `KeyError` is the name of the constant. -/
-def chLookup (d : List (Nat × Nat)) (k : Nat) (name : String) : Py Nat :=
+def chGet (d : List (Nat × Nat)) (k : Nat) (name : String) : Py Nat :=
   match d.lookup k with
   | some v => .ok v
   | none => .error (.keyError name)
@@ -486,11 +486,11 @@ def compileCharsetE : List XItem → Nat → List Nat → Py Unit × List Nat
     | .big d => compileCharsetE rest flags (code ++ d)
     | .cat c name =>
       if hasFlag flags FLAG_LOCALE then
-        match chLookup CH_LOCALE c name with
+        match chGet CH_LOCALE c name with
         | .ok v => compileCharsetE rest flags (code ++ [v])
         | .error e => (.error e, code)
       else if hasFlag flags FLAG_UNICODE then
-        match chLookup CH_UNICODE c name with
+        match chGet CH_UNICODE c name with
         | .ok v => compileCharsetE rest flags (code ++ [v])
         | .error e => (.error e, code)
       else compileCharsetE rest flags (code ++ [c])
@@ -567,7 +567,7 @@ theorem and_pow_ne (x n : Nat) : ((x &&& 2 ^ n) != 0) = x.testBit n := by
 theorem hasLocale (flags : Nat) : hasFlag flags FLAG_LOCALE = flags.testBit 2 := and_pow_ne flags 2
 theorem hasUnicode (flags : Nat) : hasFlag flags FLAG_UNICODE = flags.testBit 5 := and_pow_ne flags 5
 
-theorem lookup_locale (c : Nat) (n : String) : chLookup CH_LOCALE c n =
+theorem lookup_locale (c : Nat) (n : String) : chGet CH_LOCALE c n =
     if c = 4 ∨ c = 5 then .ok (c + 4) else if c < 8 then .ok c else .error (.keyError n) := by
   by_cases h : c < 8
   · have : c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 ∨ c = 4 ∨ c = 5 ∨ c = 6 ∨ c = 7 := by omega
@@ -576,9 +576,9 @@ theorem lookup_locale (c : Nat) (n : String) : chLookup CH_LOCALE c n =
     have hl : CH_LOCALE.lookup c = none := by
       simp only [List.lookup_eq_none_iff, CH_LOCALE, List.mem_cons, List.not_mem_nil, or_false]
       rintro p (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;> simp <;> omega
-    rw [chLookup, hl]
+    rw [chGet, hl]
 
-theorem lookup_unicode (c : Nat) (n : String) : chLookup CH_UNICODE c n =
+theorem lookup_unicode (c : Nat) (n : String) : chGet CH_UNICODE c n =
     if c < 8 then .ok (c + 10) else .error (.keyError n) := by
   by_cases h : c < 8
   · have : c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 ∨ c = 4 ∨ c = 5 ∨ c = 6 ∨ c = 7 := by omega
@@ -587,7 +587,7 @@ theorem lookup_unicode (c : Nat) (n : String) : chLookup CH_UNICODE c n =
     have hl : CH_UNICODE.lookup c = none := by
       simp only [List.lookup_eq_none_iff, CH_UNICODE, List.mem_cons, List.not_mem_nil, or_false]
       rintro p (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;> simp <;> omega
-    rw [chLookup, hl]
+    rw [chGet, hl]
 
 theorem compileCharsetE_cons (flags : Nat) (it : XItem) (rest : List XItem) (code : List Nat) :
     compileCharsetE (it :: rest) flags code = match itemCode (flags.testBit 2) (flags.testBit 5) it with

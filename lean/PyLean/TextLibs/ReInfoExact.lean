@@ -143,7 +143,7 @@ theorem overlap_len (P : List Nat) : (overlapTable P).length = P.length := (over
 
 theorem hasIgnore (flags : Nat) : hasFlag flags FLAG_IGNORECASE = flags.testBit 1 := and_pow_ne flags 1
 
-theorem clamp (x : Nat) : (if x > MAXCODE then MAXCODE else x) = min x MAXCODE := by
+theorem clampMax (x : Nat) : (if x > MAXCODE then MAXCODE else x) = min x MAXCODE := by
   rw [Nat.min_def]
   split <;> split <;> omega
 
@@ -204,11 +204,11 @@ theorem infoExact : InfoIs compileInfoE := by
   obtain ⟨pfx, skip, all⟩ := lp
   refine ⟨fun h => ?_, fun h hc hp => ?_, fun h hc hp c hs => ?_, fun h hc => ?_⟩
   · subst h
-    simp only [compileInfoE, if_true, clamp, OP_INFO]
+    simp only [compileInfoE, if_true, clampMax, OP_INFO]
   · have hl : (!(flags.testBit 1 && flags.testBit 2)) = true := by
       cases h1 : flags.testBit 1 <;> cases h2 : flags.testBit 2 <;> simp_all
     have hie : pfx.isEmpty = false := by simpa using hp
-    simp only [compileInfoE, h, if_false, hasIgnore, hasLocale, hl, if_true, hlp, hie, Bool.and_false, Bool.false_eq_true, clamp, Bool.not_false]
+    simp only [compileInfoE, h, if_false, hasIgnore, hasLocale, hl, if_true, hlp, hie, Bool.and_false, Bool.false_eq_true, clampMax, Bool.not_false]
     by_cases hlt : lo < MAXCODE
     · have hm : min lo MAXCODE = lo := Nat.min_eq_left (Nat.le_of_lt hlt)
       simp only [hlt, if_true, hie, Bool.not_false, hm]
@@ -235,7 +235,7 @@ theorem infoExact : InfoIs compileInfoE := by
     subst hp
     have hne : c.isEmpty = false := by simpa using firstSet_ne hs
     simp only [compileInfoE, h, if_false, hasIgnore, hasLocale, hl, if_true, hlp, List.isEmpty_nil, Bool.and_true, charset_eq, hs, Option.getD_some,
-      hne, Bool.not_true, Bool.not_false, Bool.false_eq_true, clamp, List.take_nil, compileCharsetExact_proven.2]
+      hne, Bool.not_true, Bool.not_false, Bool.false_eq_true, clampMax, List.take_nil, compileCharsetExact_proven.2]
     have key : ∀ L, (code ++ [OP_INFO] ++ [0] ++ [4] ++ [L] ++ [min hi MAXCODE] ++ compileCharset c flags).set (code ++ [OP_INFO]).length
         ((code ++ [OP_INFO] ++ [0] ++ [4] ++ [L] ++ [min hi MAXCODE] ++ compileCharset c flags).length - (code ++ [OP_INFO]).length) =
         code ++ [14, (compileCharset c flags).length + 4, 4, L, min hi MAXCODE] ++ compileCharset c flags := by
@@ -268,7 +268,7 @@ theorem infoExact : InfoIs compileInfoE := by
     rw [← fin]
     by_cases hcl : flags.testBit 1 = true ∧ flags.testBit 2 = true
     · simp only [compileInfoE, h, if_false, hasIgnore, hasLocale, hcl.1, hcl.2, Bool.and_self, Bool.not_true, Bool.false_eq_true, List.isEmpty_nil,
-        Bool.false_and, clamp, List.take_nil]
+        Bool.false_and, clampMax, List.take_nil]
       by_cases hlt : lo < MAXCODE
       · simp only [hlt, if_true, List.isEmpty_nil, Bool.not_true, Bool.false_eq_true, if_false]
       · simp only [hlt, if_false, List.isEmpty_nil, Bool.not_true, Bool.false_eq_true]
@@ -278,7 +278,7 @@ theorem infoExact : InfoIs compileInfoE := by
       simp only at hp
       subst hp
       simp only [compileInfoE, h, if_false, hasIgnore, hasLocale, hl, if_true, hlp, List.isEmpty_nil, Bool.and_true, charset_eq, hs, Option.getD_none,
-        Bool.not_true, Bool.false_eq_true, clamp, List.take_nil]
+        Bool.not_true, Bool.false_eq_true, clampMax, List.take_nil]
       by_cases hlt : lo < MAXCODE
       · simp only [hlt, if_true, List.isEmpty_nil, Bool.not_true, Bool.false_eq_true, if_false]
       · simp only [hlt, if_false, List.isEmpty_nil, Bool.not_true, Bool.false_eq_true]
@@ -296,8 +296,8 @@ theorem compileInfoExact_proven : CompileInfoExact := by
     split <;> split <;> first | rfl | (congr 1; omega)
   by_cases h0 : lo = 0
   · rw [h1 h0]
-    simp only [compileInfoW, h0, if_true, clamp, OP_INFO]
-  simp only [compileInfoW, h0, if_false, clamp, hlp, loW]
+    simp only [compileInfoW, h0, if_true, clampMax, OP_INFO]
+  simp only [compileInfoW, h0, if_false, clampMax, hlp, loW]
   by_cases hcl : flags.testBit 1 = true ∧ flags.testBit 2 = true
   · rw [h4 h0 (.inl hcl)]
     simp [hasIgnore, hasLocale, hcl.1, hcl.2, OP_INFO]

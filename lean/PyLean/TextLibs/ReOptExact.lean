@@ -34,7 +34,7 @@ def below (n : Nat) (l : List Nat) : List Nat := l.takeWhile fun x => decide (x 
 
 /-- What the items so far say: how many are `NEGATE`; the items that are kept as they are, for the end of the result; the
 marked code points; whether one was found at 256 or above, which makes the map 65536 long; and whether one is cased. -/
-structure Seen where
+structure Marked where
   negs : Nat := 0
   tail : List CItem := []
   marks : List Nat := []
@@ -43,7 +43,7 @@ structure Seen where
 
 /-- A `LITERAL`. Its code points are marked, those from the first above `0xffff` on excepted; if there is one, the literal
 `fixup(c)` is kept too. The character that first finds the map too short goes through `fixup` a second time. -/
-def seeLit (f : Option CaseFns) (S : Seen) (c : Nat) : Seen :=
+def seeLit (f : Option CaseFns) (S : Marked) (c : Nat) : Marked :=
   let again := !S.wide && !allBelow 256 (points f c)
   let c2 := if again then lowF f c else c
   { S with
@@ -63,7 +63,7 @@ def rngCased (f : Option CaseFns) (lo hi : Nat) (fits : Bool) : Bool := match f 
 
 /-- A `RANGE`: the same for all its characters in order. If one is above `0xffff`, the whole range is kept, as `RANGE_UNI_IGNORE`
 when there are `fixes`, and with a `fixup` it then counts as cased without a look. -/
-def seeRng (f : Option CaseFns) (S : Seen) (lo hi : Nat) : Seen :=
+def seeRng (f : Option CaseFns) (S : Marked) (lo hi : Nat) : Marked :=
   let pts := (List.range' lo (hi + 1 - lo)).flatMap (points f)
   let fits := allBelow 65536 pts
   { S with
@@ -74,7 +74,7 @@ def seeRng (f : Option CaseFns) (S : Seen) (lo hi : Nat) : Seen :=
 
 /-- All items in order. A category whose complement is kept already ends it all: the set is everything, so the result is
 `[NEGATE]`, or nothing after a `NEGATE`. -/
-def seeAll (f : Option CaseFns) : List CItem → Seen → List CItem ⊕ Seen
+def seeAll (f : Option CaseFns) : List CItem → Marked → List CItem ⊕ Marked
   | [], S => .inr S
   | .lit c :: r, S => seeAll f r (seeLit f S c)
   | .rng a b :: r, S => seeAll f r (seeRng f S a b)
@@ -274,19 +274,19 @@ theorem rangeMark_spec (f : Option CaseFns) : ∀ (n i : Nat) (cm : Array Bool),
       rw [h3, Bool.eq_iff_iff]
       simp only [Bool.or_eq_true, decide_eq_true_eq, below_mem_app, he, Bool.false_eq_true, false_and, or_false]
 
-theorem anyRange_eq (p : Nat → Bool) : ∀ n i, anyRange p n i = (List.range' i n).any p
+theorem anyRange_range (p : Nat → Bool) : ∀ n i, anyRange p n i = (List.range' i n).any p
   | 0, _ => rfl
-  | n + 1, i => by rw [anyRange, anyRange_eq p n, List.range'_succ, List.any_cons]
+  | n + 1, i => by rw [anyRange, anyRange_range p n, List.range'_succ, List.any_cons]
 
 /-- The state of the model holds what `S` says. -/
-structure Holds (st : OSt) (S : Seen) : Prop where
+structure Holds (st : OSt) (S : Marked) : Prop where
   out : st.out = List.replicate S.negs CItem.neg
   tail : st.tail = S.tail
   cased : st.cased = S.cased
   size : st.cm.size = if S.wide then 65536 else 256
   at_ : ∀ x, cmAt st.cm x = decide (x ∈ S.marks)
 
-theorem lit_holds {wd : OSt → OSt} (hw : WdOk wd) (f : Option CaseFns) (st : OSt) (S : Seen) (h : Holds st S) (av : Nat) :
+theorem lit_holds {wd : OSt → OSt} (hw : WdOk wd) (f : Option CaseFns) (st : OSt) (S : Marked) (h : Holds st S) (av : Nat) :
     Holds (doLiteralW wd f st av) (seeLit f S av) := by
   have finish : ∀ (b : Bool) (av : Nat), (match f with
       | some cf => b || cf.iscased av
@@ -368,10 +368,10 @@ theorem doRange_eq (wd : OSt → OSt) (f : Option CaseFns) (st : OSt) (lo hi : N
   simp only at h1
   unfold doRangeW rngOk rngKeep
   by_cases hz : c1.size = 256
-  · cases f <;> cases e1 <;> cases e2 <;> cases cs <;> cases cs' <;> simp [h1, h2, hw, hz, rngCased, rngItem, anyRange_eq]
-  · cases f <;> cases e1 <;> cases cs <;> simp [h1, hz, rngCased, rngItem, anyRange_eq]
+  · cases f <;> cases e1 <;> cases e2 <;> cases cs <;> cases cs' <;> simp [h1, h2, hw, hz, rngCased, rngItem, anyRange_range]
+  · cases f <;> cases e1 <;> cases cs <;> simp [h1, hz, rngCased, rngItem, anyRange_range]
 
-theorem rng_holds {wd : OSt → OSt} (hw : WdOk wd) (f : Option CaseFns) (st : OSt) (S : Seen) (h : Holds st S) (lo hi : Nat) :
+theorem rng_holds {wd : OSt → OSt} (hw : WdOk wd) (f : Option CaseFns) (st : OSt) (S : Marked) (h : Holds st S) (lo hi : Nat) :
     Holds (doRangeW wd f st lo hi) (seeRng f S lo hi) := by
   obtain ⟨c1, h1, h2, h3⟩ := rangeMark_spec f (hi + 1 - lo) lo st.cm
   have big : 256 ≤ 65536 := by decide
@@ -430,12 +430,12 @@ theorem rng_holds {wd : OSt → OSt} (hw : WdOk wd) (f : Option CaseFns) (st : O
       | false => exact ⟨o1, by simp [rngKeep, o2], by simp [rngKeep, o3], by simp [rngKeep, h5], hat⟩
 
 /-- The two loops end alike. -/
-def SameEnd : List CItem ⊕ OSt → List CItem ⊕ Seen → Prop
+def SameEnd : List CItem ⊕ OSt → List CItem ⊕ Marked → Prop
   | .inl a, .inl b => a = b
   | .inr st, .inr S => Holds st S
   | _, _ => False
 
-theorem loop_holds (f : Option CaseFns) : ∀ (r : List CItem) (st : OSt) (S : Seen), Holds st S →
+theorem loop_holds (f : Option CaseFns) : ∀ (r : List CItem) (st : OSt) (S : Marked), Holds st S →
     SameEnd (optLoop f r st) (seeAll f r S)
   | [], st, S, h => h
   | it :: r, st, S, h => by
@@ -694,7 +694,7 @@ theorem toList_eq (cm : Array Bool) : cm.toList = (List.range cm.size).map (cmAt
 
 theorem optimizeExact_proven : OptimizeIs optimizeCharset := by
   intro charset f
-  have h0 : Holds ({} : OSt) ({} : Seen) := ⟨rfl, rfl, rfl, by simp, fun x => by
+  have h0 : Holds ({} : OSt) ({} : Marked) := ⟨rfl, rfl, rfl, by simp, fun x => by
     show cmAt (Array.replicate 256 false) x = _
     simp only [cmAt, Array.getD_eq_getD_getElem?, Array.getElem?_replicate]
     split <;> simp⟩
@@ -734,7 +734,7 @@ theorem optimizeExact_proven : OptimizeIs optimizeCharset := by
 
 /-- Without a `fixup` nothing counts as cased: the `assert not hascased` of `_compile_info` holds. -/
 theorem optimize_uncased (charset : List CItem) : (optimizeCharset charset none).2 = false := by
-  have key : ∀ (r : List CItem) (S S' : Seen), S.cased = false → seeAll none r S = .inr S' → S'.cased = false := by
+  have key : ∀ (r : List CItem) (S S' : Marked), S.cased = false → seeAll none r S = .inr S' → S'.cased = false := by
     intro r
     induction r with
     | nil => intro S S' h e; simp only [seeAll, Sum.inr.injEq] at e; rw [← e]; exact h

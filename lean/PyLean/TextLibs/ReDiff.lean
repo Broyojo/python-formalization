@@ -3,6 +3,7 @@ import PyLean.TextLibs.ReSem
 import PyLean.TextLibs.ReModDiff
 import PyLean.TextLibs.ReCompileEmitDiff
 import PyLean.TextLibs.RePrefixDiff
+import PyLean.TextLibs.RePartsDiff
 import PyLean.TextLibs.ReDisDiff
 import PyLean.TextLibs.ReSreDiff
 import PyLean.TextLibs.ReParserDiff
@@ -117,6 +118,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   if fn == "re.sre" then return ← Sre.run j
   if fn == "re.mod" then return ← Mod.runMod j
   if fn == "re.comp" then return ← runComp j
+  if fn == "re.parts" then return ← runParts j
   if fn == "re.dis" then return ← Compiler.runDis j
   if fn == "re.pfx" then
     let tree ← decNodes (← field j "tree")
