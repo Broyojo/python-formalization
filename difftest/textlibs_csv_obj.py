@@ -445,3 +445,15 @@ def gen_dicts(r):
         ops.append([op, a])
     c["ops"] = ops
     return c
+
+
+class Exact:
+    """A value equal only to one of its type."""
+    def __init__(self, v):
+        self.v = v
+
+    def __eq__(self, o):
+        return type(o) is type(self.v) and o == self.v
+
+    def __repr__(self):
+        return repr(self.v)

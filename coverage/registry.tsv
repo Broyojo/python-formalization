@@ -5032,7 +5032,7 @@ textlibs-re-match-methods-agree	proven	Modules/_sre/sre.c	match_getslice,match_g
 textlibs-re-groupdict-agrees	proven	Modules/_sre/sre.c	_sre_SRE_Match_groupdict_impl
 textlibs-re-scanner-agrees-compile	refuted	Lib/re/__init__.py	Scanner.__init__,Scanner.scan
 textlibs-csv-sniff-usable	refuted	Lib/csv.py	Sniffer.sniff,Sniffer._guess_delimiter
-textlibs-csv-sniff-respects-delimiters	proven	Lib/csv.py	Sniffer.sniff,Sniffer._guess_quote_and_delimiter,Sniffer._guess_delimiter
+textlibs-csv-sniff-respects-delimiters	proven	Lib/csv.py	
 textlibs-re-combine-flags	proven	Lib/re/_compiler.py	_combine_flags
 textlibs-re-ascii-case	proven	Modules/_sre/sre.c	sre_lower_ascii,_sre_ascii_iscased_impl,_sre_ascii_tolower_impl
 textlibs-re-char-loc-ignore	proven	Modules/_sre/sre.c	char_loc_ignore
@@ -5108,17 +5108,17 @@ textlibs-csv-num-fields	refuted	Modules/_csv.c	join_append
 textlibs-csv-join-delimiter	proven	Modules/_csv.c	join_append
 textlibs-csv-reader-order	proven	Modules/_csv.c	csv_reader,_call_dialect
 textlibs-csv-writer-order	proven	Modules/_csv.c	csv_writer
-textlibs-csv-dialect-validate	proven	Lib/csv.py	Dialect.__init__,Dialect._validate
-textlibs-csv-dictwriter-order	proven	Lib/csv.py	DictWriter._dict_to_list
-textlibs-csv-dictwriter-extra	proven	Lib/csv.py	DictWriter._dict_to_list,DictWriter.writerow
-textlibs-csv-dictwriter-row	proven	Lib/csv.py	DictWriter._dict_to_list,DictWriter.writerow
-textlibs-csv-dictwriter-writerows	proven	Lib/csv.py	DictWriter.writerows
-textlibs-csv-writeheader	proven	Lib/csv.py	DictWriter.writeheader
-textlibs-csv-extrasaction	proven	Lib/csv.py	DictWriter.__init__
-textlibs-csv-dictrow	proven	Lib/csv.py	DictReader.__next__
-textlibs-csv-dictreader-header	proven	Lib/csv.py	DictReader.fieldnames,DictReader.__next__
-textlibs-csv-dictreader-blank	proven	Lib/csv.py	DictReader.__next__
-textlibs-csv-dictreader-init	proven	Lib/csv.py	DictReader.__init__
+textlibs-csv-dialect-validate	proven	Lib/csv.py	Dialect._validate
+textlibs-csv-dictwriter-order	proven	Lib/csv.py	
+textlibs-csv-dictwriter-extra	proven	Lib/csv.py	
+textlibs-csv-dictwriter-row	proven	Lib/csv.py	
+textlibs-csv-dictwriter-writerows	proven	Lib/csv.py	
+textlibs-csv-writeheader	proven	Lib/csv.py	
+textlibs-csv-extrasaction	proven	Lib/csv.py	
+textlibs-csv-dictrow	proven	Lib/csv.py	
+textlibs-csv-dictreader-header	proven	Lib/csv.py	
+textlibs-csv-dictreader-blank	proven	Lib/csv.py	
+textlibs-csv-dictreader-init	proven	Lib/csv.py	
 textlibs-csv-has-header	proven	Lib/csv.py	Sniffer.has_header
 textlibs-re-digit-limit-parse	refuted	Lib/re/_parser.py	_parse,parse
 textlibs-re-digit-limit-template	refuted	Lib/re/_parser.py	parse_template
@@ -5433,6 +5433,20 @@ textlibs-email-local-part	proven	Lib/email/_header_value_parser.py	LocalPart.loc
 textlibs-email-section-number	proven	Lib/email/_header_value_parser.py	Parameter.section_number
 textlibs-email-msgid-fold	proven	Lib/email/_header_value_parser.py	MsgID.fold
 textlibs-email-obs-local-part	proven	Lib/email/_header_value_parser.py	get_obs_local_part
+textlibs-csv-dialect-init-any	proven	Lib/csv.py	Dialect.__init__
+textlibs-csv-dictreader-init-any	proven	Lib/csv.py	DictReader.__init__
+textlibs-csv-dictreader-fieldnames-any	proven	Lib/csv.py	DictReader.fieldnames
+textlibs-csv-dictreader-next-any	proven	Lib/csv.py	DictReader.__next__
+textlibs-csv-dictreader-rows	proven	Lib/csv.py	DictReader.fieldnames,DictReader.__next__
+textlibs-csv-dictwriter-init-any	proven	Lib/csv.py	DictWriter.__init__
+textlibs-csv-dictwriter-writeheader-any	proven	Lib/csv.py	DictWriter.writeheader
+textlibs-csv-dictwriter-dict-to-list-any	proven	Lib/csv.py	DictWriter._dict_to_list
+textlibs-csv-dictwriter-writerow-any	proven	Lib/csv.py	DictWriter.writerow
+textlibs-csv-dictwriter-writerows-any	proven	Lib/csv.py	DictWriter.writerows
+textlibs-csv-dictwriter-rows	proven	Lib/csv.py	DictWriter.writeheader,DictWriter._dict_to_list,DictWriter.writerow,DictWriter.writerows
+textlibs-csv-sniff-any	proven	Lib/csv.py	Sniffer.sniff
+textlibs-csv-guess-quote	proven	Lib/csv.py	Sniffer._guess_quote_and_delimiter
+textlibs-csv-guess-delimiter	proven	Lib/csv.py	Sniffer._guess_delimiter
 textlibs-plist-load	proven	Lib/plistlib.py	load
 textlibs-plist-dump	proven	Lib/plistlib.py	dump
 textlibs-plist-xr-init	proven	Lib/plistlib.py	_PlistParser.__init__
@@ -6450,15 +6464,25 @@ misc-pysimplequeue-put-law	proven	Lib/queue.py	_PySimpleQueue.put
 misc-pysimplequeue-get-law	proven	Lib/queue.py	_PySimpleQueue.get
 misc-pysimplequeue-put-nowait-law	proven	Lib/queue.py	_PySimpleQueue.put_nowait
 misc-pysimplequeue-get-nowait-law	proven	Lib/queue.py	_PySimpleQueue.get_nowait
-misc-numbers-sub-rsub	proven	Lib/numbers.py	Complex.__sub__,Complex.__rsub__
-misc-numbers-sub-neg-first	proven	Lib/numbers.py	Complex.__sub__,Complex.__rsub__
-misc-numbers-bool	proven	Lib/numbers.py	Complex.__bool__
+misc-numbers-sub-rsub	proven	Lib/numbers.py	
+misc-numbers-sub-neg-first	proven	Lib/numbers.py	
+misc-numbers-bool	proven	Lib/numbers.py	
 misc-numbers-divmod	proven	Lib/numbers.py	Real.__divmod__,Real.__rdivmod__
 misc-numbers-divmod-euclid	proven	Lib/numbers.py	Real.__divmod__
-misc-numbers-real-components	proven	Lib/numbers.py	Real.real,Real.imag,Real.conjugate,Real.__complex__
-misc-numbers-integral-rational	proven	Lib/numbers.py	Integral.__float__,Integral.numerator,Integral.denominator,Integral.__index__,Rational.__float__
+misc-numbers-real-components	proven	Lib/numbers.py	
+misc-numbers-integral-rational	proven	Lib/numbers.py	
 misc-numbers-abstract-stubs	proven	Lib/numbers.py	
-misc-numbers-mixin-over-stub	proven	Lib/numbers.py	Complex.__sub__,Complex.__rsub__
+misc-numbers-mixin-over-stub	proven	Lib/numbers.py	
+misc-numbers-bool-any	proven	Lib/numbers.py	Complex.__bool__
+misc-numbers-sub-any	proven	Lib/numbers.py	Complex.__sub__
+misc-numbers-rsub-any	proven	Lib/numbers.py	Complex.__rsub__
+misc-numbers-complex-any	proven	Lib/numbers.py	Real.__complex__
+misc-numbers-real-any	proven	Lib/numbers.py	Real.real
+misc-numbers-conjugate-any	proven	Lib/numbers.py	Real.conjugate
+misc-numbers-numerator-any	proven	Lib/numbers.py	Integral.numerator
+misc-numbers-rational-float-any	proven	Lib/numbers.py	Rational.__float__
+misc-numbers-index-any	proven	Lib/numbers.py	Integral.__index__
+misc-numbers-integral-float-any	proven	Lib/numbers.py	Integral.__float__
 misc-keyword-lists	proven	Lib/keyword.py	iskeyword,issoftkeyword
 misc-types-resolve-bases	proven	Lib/types.py	resolve_bases
 misc-types-resolve-bases-flat	proven	Lib/types.py	resolve_bases

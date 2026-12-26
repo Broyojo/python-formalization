@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.TextLibs.CsvHasHeader
 import PyLean.TextLibs.CsvObjTape
 import PyLean.TextLibs.CsvObjReal
+import PyLean.TextLibs.CsvGuess
 
 /-! `csv.*` difftest cases; see `difftest/textlibs_diff.py`. Objects arrive as JSON descriptions,
 and the Python side builds real objects from the same description. -/
@@ -190,6 +191,20 @@ def encCtx (c : WCtx) : Json := toJson c.written
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "csv.obj" => Obj.Tape.runObj j
+  | "csv.guess" =>
+    let s ← nats (← field j "s")
+    let ds : Option (List Nat) ← match (← field j "delims") with
+      | .null => pure none
+      | v => some <$> nats v
+    let encSkip : Skip → Json := fun
+      | .bool b => toJson b
+      | .zero => toJson (0 : Nat)
+    if (← getStr j "m") = "quote" then
+      return encPy (fun (g : Guess) => Json.arr #[toJson g.quotechar, toJson g.doublequote, toJson g.delimiter, encSkip g.skip])
+        (guessQuoteAndDelimiter reEngine s ds)
+    let pref ← (← (← field j "pref").getArr?).toList.mapM nats
+    let (d, k) := guessDelim pref s ds
+    return Json.mkObj [("ok", Json.arr #[toJson d.toList, encSkip k])]
   | "csv.dicts" => Obj.Real.runDicts j
   | "csv.sniff" =>
     let s ← nats (← field j "s")

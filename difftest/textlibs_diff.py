@@ -2308,7 +2308,14 @@ class CsvArea:
         if os.environ.get("CSV_OBJ") == "1" or r.random() < 0.15:
             return csv_objs.gen_dicts(r) if r.random() < 0.4 else csv_objs.gen(r)
         if os.environ.get("CSV_SNIFF") == "1" or r.random() < 0.1:
-            return cls.gen_sniff(r)
+            c = cls.gen_sniff(r)
+            if r.random() < 0.7:  # a guesser on its own, with any `preferred`
+                c["fn"], c["m"] = "csv.guess", r.choice(["quote", "delim", "delim"])
+                c["pref"] = r.choice([[44, 9, 59, 32, 58], [58, 44], [124, 97, 32], [], [97, 98, 49], [59, 59, 44]])
+                c["pref"] = [[p] for p in c["pref"]]
+                if r.random() < 0.2:
+                    c["pref"].insert(r.randint(0, len(c["pref"])), r.choice([[], [44, 32], [97, 98]]))
+            return c
         if os.environ.get("CSV_HH") == "1" or r.random() < 0.1:
             return cls.gen_has_header(r)
         if os.environ.get("CSV_DOBJ") == "1" or r.random() < 0.15:
@@ -2519,6 +2526,19 @@ class CsvArea:
                 return {"d": cps(d.delimiter), "q": cps(d.quotechar), "dq": bool(d.doublequote),
                         "skip": bool(d.skipinitialspace)}
             return common.py_result(sniff_body)
+        if fn == "guess":
+            def guess():
+                sn, ds = csv.Sniffer(), None if c["delims"] is None else txt(c["delims"])
+                if c["m"] == "quote":
+                    q, dq, d, k = sn._guess_quote_and_delimiter(txt(c["s"]), ds)
+                    return [cps(q), dq, None if d is None else cps(d), k]
+                sn.preferred = [txt(p) for p in c["pref"]]
+                d, k = sn._guess_delimiter(txt(c["s"]), ds)
+                return [cps(d), k]
+            res = common.py_result(guess)
+            if "ok" in res:  # False == 0
+                res["ok"][-1] = csv_objs.Exact(res["ok"][-1])
+            return res
         if fn == "has_header":
             return cls.run_has_header(c)
         if fn == "regseq":

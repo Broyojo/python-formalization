@@ -54,6 +54,7 @@ import PyLean.TextLibs.DifflibCloseProps
 import PyLean.TextLibs.DifflibEntries
 import PyLean.TextLibs.CsvSniffProps
 import PyLean.TextLibs.CsvHasHeaderProps
+import PyLean.TextLibs.CsvObjEntries
 import PyLean.TextLibs.EtreeProps
 import PyLean.TextLibs.EtreePathProps
 import PyLean.TextLibs.EtreeXPathProps
@@ -143,7 +144,8 @@ so only the proofs reach them, not the difftest.
 `Modules/binascii.c` and `Lib/base64.py` are in `TextLibs/BinasciiModel.lean` and
 `TextLibs/BinasciiRest.lean`. `Modules/_csv.c` and
 `Lib/csv.py` are in `TextLibs/CsvModel.lean`, over fallible and re-entrant objects; `Sniffer.sniff` is in
-`TextLibs/CsvSniff.lean` and `Sniffer.has_header` in `TextLibs/CsvHasHeader.lean`.
+`TextLibs/CsvSniff.lean` and `Sniffer.has_header` in `TextLibs/CsvHasHeader.lean`. The bodies of `Lib/csv.py` over any objects are in
+`TextLibs/CsvObj.lean`, and the two guessers of `Sniffer` in `TextLibs/CsvGuess.lean`.
 `Lib/re/_parser.py` is in `TextLibs/ReParserTok.lean`, `ReParserEsc.lean` and `ReParse.lean`.
 `Lib/urllib/parse.py` is in `TextLibs/UrlModel.lean`, with `unicodedata.normalize` and
 `ipaddress.ip_address` as parameters.
@@ -2626,7 +2628,7 @@ def entries : List Entry := [
     bug := some "textlibs-csv-sniffer-unusable-dialect"
     notes := "sniff('\\\"'). Fixed on main by a rewrite of Sniffer." },
   { id := "textlibs-csv-sniff-respects-delimiters", pyFile := "Lib/csv.py"
-    pyFns := ["Sniffer.sniff", "Sniffer._guess_quote_and_delimiter", "Sniffer._guess_delimiter"]
+    pyFns := []
     statement := "sniff(sample, delimiters) returns a delimiter from delimiters, through both guessers and the preferred fallback."
     source := "docs: Sniffer.sniff", status := .proven
     prop := ``SniffRespectsDelimiters, thm := some ``sniffRespectsDelimiters_proven },
@@ -2972,47 +2974,47 @@ def entries : List Entry := [
     statement := "csv.writer needs a callable write attribute; AttributeError and a non-callable are the same TypeError, other exceptions pass through, and both come before the dialect."
     source := "docs: csv.writer", status := .proven
     prop := ``CsvWriterOrder, thm := some ``csvWriterOrder_proven },
-  { id := "textlibs-csv-dialect-validate", pyFile := "Lib/csv.py", pyFns := ["Dialect.__init__", "Dialect._validate"]
+  { id := "textlibs-csv-dialect-validate", pyFile := "Lib/csv.py", pyFns := ["Dialect._validate"]
     statement := "csv.Dialect accepts what _csv.Dialect accepts, reporting TypeError as csv.Error and passing other exceptions."
     source := "Lib/csv.py:109-114", status := .proven
     prop := ``DialectValidate, thm := some ``dialectValidate_proven },
-  { id := "textlibs-csv-dictwriter-order", pyFile := "Lib/csv.py", pyFns := ["DictWriter._dict_to_list"]
+  { id := "textlibs-csv-dictwriter-order", pyFile := "Lib/csv.py", pyFns := []
     statement := "DictWriter yields the fields in fieldnames order, with restval for missing keys."
     source := "docs: DictWriter", status := .proven
     prop := ``DictToListOrder, thm := some ``dictToListOrder_proven },
-  { id := "textlibs-csv-dictwriter-extra", pyFile := "Lib/csv.py", pyFns := ["DictWriter._dict_to_list", "DictWriter.writerow"]
+  { id := "textlibs-csv-dictwriter-extra", pyFile := "Lib/csv.py", pyFns := []
     statement := "With extrasaction='raise', a key outside fieldnames raises ValueError and nothing reaches the writer."
     source := "docs: DictWriter", status := .proven
     prop := ``DictExtraRaises, thm := some ``dictExtraRaises_proven },
-  { id := "textlibs-csv-dictwriter-row", pyFile := "Lib/csv.py", pyFns := ["DictWriter._dict_to_list", "DictWriter.writerow"]
+  { id := "textlibs-csv-dictwriter-row", pyFile := "Lib/csv.py", pyFns := []
     statement := "A dict that passes the check is written as the row of its values."
     source := "docs: DictWriter", status := .proven
     prop := ``DictWriterowIsRow, thm := some ``dictWriterowIsRow_proven },
-  { id := "textlibs-csv-dictwriter-writerows", pyFile := "Lib/csv.py", pyFns := ["DictWriter.writerows"]
+  { id := "textlibs-csv-dictwriter-writerows", pyFile := "Lib/csv.py", pyFns := []
     statement := "DictWriter.writerows raises at the first dict with an extra key, in its place: the dicts before it are written and later ones are not looked at."
     source := "Lib/csv.py:225-226: map is lazy", status := .proven
     prop := ``MapStepsStop, thm := some ``mapStepsStop_proven },
-  { id := "textlibs-csv-writeheader", pyFile := "Lib/csv.py", pyFns := ["DictWriter.writeheader"]
+  { id := "textlibs-csv-writeheader", pyFile := "Lib/csv.py", pyFns := []
     statement := "writeheader writes the field names as one row, repeated names included."
     source := "docs: writeheader", status := .proven
     prop := ``WriteheaderLaw, thm := some ``writeheaderLaw_proven },
-  { id := "textlibs-csv-extrasaction", pyFile := "Lib/csv.py", pyFns := ["DictWriter.__init__"]
+  { id := "textlibs-csv-extrasaction", pyFile := "Lib/csv.py", pyFns := []
     statement := "extrasaction is case-insensitive, and only raise and ignore are accepted."
     source := "Lib/csv.py:203-206", status := .proven
     prop := ``ExtrasactionLaw, thm := some ``extrasactionLaw_proven },
-  { id := "textlibs-csv-dictrow", pyFile := "Lib/csv.py", pyFns := ["DictReader.__next__"]
+  { id := "textlibs-csv-dictrow", pyFile := "Lib/csv.py", pyFns := []
     statement := "With distinct names, a row of the same length is their dict, and a longer one keeps the extras under restkey."
     source := "docs: DictReader", status := .proven
     prop := ``DictRowLaw, thm := some ``dictRowLaw_proven },
-  { id := "textlibs-csv-dictreader-header", pyFile := "Lib/csv.py", pyFns := ["DictReader.fieldnames", "DictReader.__next__"]
+  { id := "textlibs-csv-dictreader-header", pyFile := "Lib/csv.py", pyFns := []
     statement := "With no field names given, the first row becomes the names and the dict of the second comes out."
     source := "docs: DictReader", status := .proven
     prop := ``DictReaderHeader, thm := some ``dictReaderHeader_proven },
-  { id := "textlibs-csv-dictreader-blank", pyFile := "Lib/csv.py", pyFns := ["DictReader.__next__"]
+  { id := "textlibs-csv-dictreader-blank", pyFile := "Lib/csv.py", pyFns := []
     statement := "Blank rows do not reach the caller, and a failure while skipping them passes through."
     source := "Lib/csv.py:178-182", status := .proven
     prop := ``DictReaderSkipsBlank, thm := some ``dictReaderSkipsBlank_proven },
-  { id := "textlibs-csv-dictreader-init", pyFile := "Lib/csv.py", pyFns := ["DictReader.__init__"]
+  { id := "textlibs-csv-dictreader-init", pyFile := "Lib/csv.py", pyFns := []
     statement := "DictReader passes its dialect and keywords to csv.reader, and every failure of csv.reader comes out of the constructor."
     source := "Lib/csv.py:150", status := .proven
     prop := ``DictReaderInit, thm := some ``dictReaderInit_proven },
@@ -4970,6 +4972,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ difflibEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries ++ stringModEntries ++ reModEntries ++ sreEntries ++ elementPathEntries ++ binasciiExactEntries ++ structDeallocEntries ++ reParserEntries
+] ++ csvObjEntries ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ difflibEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries ++ stringModEntries ++ reModEntries ++ sreEntries ++ elementPathEntries ++ binasciiExactEntries ++ structDeallocEntries ++ reParserEntries
 
 end PyLean.TextLibs
