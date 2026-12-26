@@ -79,7 +79,7 @@ def subclassText (method kind o r : String) : String :=
   s!"{o}.{method}() must return {if kind = "int" then "an" else "a"} {kind}, not {r}.  The ability to return an instance of a strict subclass of {kind} is deprecated, and may be removed in a future version of Python."
 
 /-- What `PyNumber_Long` and `_PyNumber_Index` do with the result `r` of `o.<method>()`: the value of the exact `int` that
-comes out. Objects/abstract.c:1538-1559, :1419-1440 and :1459-1461. -/
+comes out. Objects/abstract.c:1538-1559, :1428-1448 and :1459-1461. -/
 def convInt (W : NWorld σ) (method : String) (o r : Ref) : EM σ Int := fun s =>
   match W.kind r with
   | .int n => (.ok n, s)
@@ -120,14 +120,14 @@ def floatOf (W : NWorld σ) (o : Ref) : EM σ F64 := fun s =>
       | _ => W.floatText o s
 
 /-- `0 != self` when both sides gave `NotImplemented`, or `int.__ne__(0, self)` answers: `do_richcompare`,
-Objects/object.c:1067-1080, with the `!=` of `int`. -/
+Objects/object.c:1070-1084, with the `!=` of `int`. -/
 def reflectedNe (W : NWorld σ) (self : Ref) : Ref :=
   match W.kind self with
   | .int n | .intSub n => W.bool (decide (0 ≠ n))
   | _ => W.bool (decide (self ≠ W.zero))
 
-/-- `self != 0`: `do_richcompare`, Objects/object.c:1048-1095, and for a class without a `__ne__` of its own
-`object_richcompare`, Objects/typeobject.c:7590-7611. -/
+/-- `self != 0`: `do_richcompare`, Objects/object.c:1048-1094, and for a class without a `__ne__` of its own
+`object_richcompare`, Objects/typeobject.c:7590-7610. -/
 def neZero (W : NWorld σ) (self : Ref) : EM σ Ref := fun s =>
   let slot : EM σ Ref :=
     if W.has self "__ne__" s then W.call self "__ne__" [W.zero]

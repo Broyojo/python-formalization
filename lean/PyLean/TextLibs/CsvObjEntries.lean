@@ -104,7 +104,7 @@ def csvObjEntries : List Entry := [
     notes := csvObjScope ++ " Wrong functions refuted: a list of all rows made first, the dicts written as they are, nothing written." },
   { id := "textlibs-csv-dictwriter-rows", pyFile := "Lib/csv.py", pyFns := ["DictWriter.writeheader", "DictWriter._dict_to_list", "DictWriter.writerow", "DictWriter.writerows"]
     statement := "What a DictWriter writes. writerow: with 'raise' an unhashable name raises, then keys equal to no name are the ValueError that lists their repr()s; otherwise one row, for each name in order the value of an equal key or restval, unless a lookup or a str() raises, and then nothing. writerows: the rows of the dicts up to the first exception, those before it written and later dicts not asked for. writeheader: an unhashable name raises; else one row with, for each name, the last name equal to it."
-    source := "docs: DictWriter; Lib/csv.py:210-226; Modules/_csv.c:1301-1434", status := .proven
+    source := "docs: DictWriter; Lib/csv.py:210-226; Modules/_csv.c:1326-1477", status := .proven
     prop := ``Csv.DictWriterRows, thm := some ``Csv.dictWriterRows_proven
     notes := csvRowScope ++ " A StopIteration of _dict_to_list or of the dicts ends writerows quietly, as in CPython." },
   { id := "textlibs-csv-sniff-any", pyFile := "Lib/csv.py", pyFns := ["Sniffer.sniff"]

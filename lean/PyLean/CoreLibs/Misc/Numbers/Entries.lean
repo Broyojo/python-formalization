@@ -10,7 +10,7 @@ open PyLean.Registry
 def numbersEffEntries : List Entry := [
   { id := "misc-numbers-bool-any", pyFile := "Lib/numbers.py", pyFns := ["Complex.__bool__"]
     statement := "Complex.__bool__ returns self != 0 for operators that do anything. A class with its own __ne__: its result, whatever object it is. Otherwise __eq__(0) is called and its result tested for truth and negated. NotImplemented is answered by int.__ne__(0, self), then by identity. An exception of __ne__, of __eq__ or of the truth test is the outcome. bool(self) is that result when it is a bool and a TypeError naming both types otherwise."
-    source := "docstring \"True if self != 0. Called for bool(self).\", Lib/numbers.py:74-76; Objects/object.c:1048-1095, Objects/typeobject.c:7590-7611, 10903-10944"
+    source := "docstring \"True if self != 0. Called for bool(self).\", Lib/numbers.py:74-76; Objects/object.c:1048-1094, Objects/typeobject.c:7590-7610, 10903-10944"
     status := .proven, prop := ``Numbers.Eff.ComplexBoolBody, thm := some ``Numbers.Eff.complexBoolBody_proven },
   { id := "misc-numbers-sub-any", pyFile := "Lib/numbers.py", pyFns := ["Complex.__sub__"]
     statement := "Complex.__sub__(self, other) calls unary - on other, then + with self on the left and that result on the right. An exception of -, a missing __neg__ (TypeError) included, is the outcome with no + called; otherwise the outcome is that of +, object or exception."

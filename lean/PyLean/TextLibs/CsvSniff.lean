@@ -175,7 +175,7 @@ def maxItem : List (Nat × Nat) → Nat × Nat
   | [] => (0, 0)
   | x :: r => r.foldl (fun b y => if y.2 > b.2 then y else b) x
 
-/-- `modes[char]`, `Lib/csv.py:406-414`, or `none` for the `continue`. -/
+/-- `modes[char]`, `Lib/csv.py:406-417`, or `none` for the `continue`. -/
 def modeOf (items : List (Nat × Nat)) : Option (Nat × Int) :=
   match items with
   | [] => none
@@ -185,12 +185,12 @@ def modeOf (items : List (Nat × Nat)) : Option (Nat × Int) :=
     let rest := items.erase b
     some (b.1, (b.2 : Int) - ((rest.map (·.2)).foldl (· + ·) 0 : Nat))
 
-/-- `items`, with the lines a character is missing from, `Lib/csv.py:400-404`. -/
+/-- `items`, with the lines a character is missing from, `Lib/csv.py:401-405`. -/
 def itemsOf (numLines : Nat) (counts : List (Nat × Nat)) : List (Nat × Nat) :=
   let missed := numLines - (counts.map (·.2)).foldl (· + ·) 0
   if missed ≠ 0 then counts ++ [(0, missed)] else counts
 
-/-- The `for char, counts in char_frequency.items()`, `Lib/csv.py:399-414`. -/
+/-- The `for char, counts in char_frequency.items()`, `Lib/csv.py:400-417`. -/
 def updateModes (numLines : Nat) (modes : List (Nat × (Nat × Int))) :
     List (Nat × List (Nat × Nat)) → List (Nat × (Nat × Int))
   | [] => modes

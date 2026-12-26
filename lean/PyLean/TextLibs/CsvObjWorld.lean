@@ -5,7 +5,7 @@ A world with real lists, dicts and sets for the bodies of `CsvObj.lean`, to say 
 The elements, which are names, cells and dict keys at once, are of any type `K`; a `KOps` says how they hash, compare and
 print, and hashing, `repr()` and `str()` can raise. The reader is any sequence of events: a row or an exception, with the
 `line_num` it leaves; the writer asks the row for one item after another, calls `str()` on it, and records the row at its end,
-as the C code does (Modules/_csv.c:1301-1392, 1410-1434).
+as the C code does (Modules/_csv.c:1326-1428, 1454-1477).
 
 Limits, all of them covered by the statements of `CsvObjSpec.lean` over any world: `fieldnames` is a list or `None`, an
 `__eq__` of a key does not raise, and `self` is an exact `DictReader` or `DictWriter`.
