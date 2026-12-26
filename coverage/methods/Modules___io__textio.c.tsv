@@ -12,7 +12,7 @@ Modules/_io/textio.c	271	278	incrementalnewlinedecoder_traverse	incrementalnewli
 Modules/_io/textio.c	281	287	incrementalnewlinedecoder_clear	incrementalnewlinedecoder_clear(PyObject *op)	excluded		no-behaviour: GC traversal/clear of object references, no Python-visible result
 Modules/_io/textio.c	290	298	incrementalnewlinedecoder_dealloc	incrementalnewlinedecoder_dealloc(PyObject *op)	excluded		no-behaviour: frees memory and drops references only; no finalizer, no output
 Modules/_io/textio.c	301	313	check_decoded	check_decoded(PyObject *decoded)	todo		
-Modules/_io/textio.c	328	519	_PyIncrementalNewlineDecoder_decode	_PyIncrementalNewlineDecoder_decode(PyObject *myself, PyObject *input, int final)	todo		awaiting re-review: pyio-nldec-decode-any,pyio-nldec-decode-twins
+Modules/_io/textio.c	328	519	_PyIncrementalNewlineDecoder_decode	_PyIncrementalNewlineDecoder_decode(PyObject *myself, PyObject *input, int final)	modelled	pyio-nldec-decode-any,pyio-nldec-decode-twins	
 Modules/_io/textio.c	529	534	_io_IncrementalNewlineDecoder_decode_impl	_io_IncrementalNewlineDecoder_decode_impl(nldecoder_object *self, PyObject *input, int final) /*[clinic end generated code: output=0d486755bb37a66e input=9475d16a73168504]*/	todo		
 Modules/_io/textio.c	542	578	_io_IncrementalNewlineDecoder_getstate_impl	_io_IncrementalNewlineDecoder_getstate_impl(nldecoder_object *self) /*[clinic end generated code: output=f0d2c9c136f4e0d0 input=dc3e1f27aa850f12]*/	todo		
 Modules/_io/textio.c	588	617	_io_IncrementalNewlineDecoder_setstate_impl	_io_IncrementalNewlineDecoder_setstate_impl(nldecoder_object *self, PyObject *state) /*[clinic end generated code: output=09135cb6e78a1dc8 input=275fd3982d2b08cb]*/	todo		
@@ -53,8 +53,8 @@ Modules/_io/textio.c	1895	1899	textiowrapper_set_decoded_chars	textiowrapper_set
 Modules/_io/textio.c	1902	1931	textiowrapper_get_decoded_chars	textiowrapper_get_decoded_chars(textio *self, Py_ssize_t n)	todo		
 Modules/_io/textio.c	1936	2062	textiowrapper_read_chunk	textiowrapper_read_chunk(textio *self, Py_ssize_t size_hint)	todo		changed-in-3.15:
 Modules/_io/textio.c	2072	2179	_io_TextIOWrapper_read_impl	_io_TextIOWrapper_read_impl(textio *self, Py_ssize_t n) /*[clinic end generated code: output=7e651ce6cc6a25a6 input=67d14c5661121377]*/	todo		changed-in-3.15:
-Modules/_io/textio.c	2186	2201	find_control_char	find_control_char(int kind, const char *s, const char *end, Py_UCS4 ch)	todo		awaiting re-review: pyio-find-control-char,pyio-find-line-ending
-Modules/_io/textio.c	2204	2287	_PyIO_find_line_ending	_PyIO_find_line_ending( int translated, int universal, PyObject *readnl, int kind, const char *start, const char *end, Py_ssize_t *consumed)	todo		awaiting re-review: pyio-find-line-ending
+Modules/_io/textio.c	2186	2201	find_control_char	find_control_char(int kind, const char *s, const char *end, Py_UCS4 ch)	modelled	pyio-find-control-char,pyio-find-line-ending	
+Modules/_io/textio.c	2204	2287	_PyIO_find_line_ending	_PyIO_find_line_ending( int translated, int universal, PyObject *readnl, int kind, const char *start, const char *end, Py_ssize_t *consumed)	modelled	pyio-find-line-ending	
 Modules/_io/textio.c	2290	2446	_textiowrapper_readline	_textiowrapper_readline(textio *self, Py_ssize_t limit)	todo		
 Modules/_io/textio.c	2456	2461	_io_TextIOWrapper_readline_impl	_io_TextIOWrapper_readline_impl(textio *self, Py_ssize_t size) /*[clinic end generated code: output=344afa98804e8b25 input=b65bab871dc3ddba]*/	todo		
 Modules/_io/textio.c	2506	2527	textiowrapper_parse_cookie	textiowrapper_parse_cookie(cookie_type *cookie, PyObject *cookieObj)	todo		

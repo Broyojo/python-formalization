@@ -184,7 +184,7 @@ def callMethod (W : AWorld σ) (o : Ref) (name : String) (args : List Ref) : AM 
   W.call m args []
 
 /-- `_PyObject_IsAbstract`, Objects/object.c:1252-1266, and `getattr(v, "__isabstractmethod__", False)` as a condition,
-Lib/abc.py:173 and :177. -/
+Lib/abc.py:174 and :178. -/
 def isAbstract (W : AWorld σ) (v : Ref) : AM σ Bool := do
   match ← getOpt W v (W.str "__isabstractmethod__") with
   | none => pure false
@@ -211,7 +211,7 @@ def inWeakSet (W : AWorld σ) (impl : Ref) (k : Slot) (o : Ref) : AM σ Bool := 
     | (.error e, s) => if W.isTypeErr e then (.ok false, s) else (.error e, s)
     | (.ok (), s) => W.setHas (s.2.members impl k) o s
 
-/-- The set of `impl` is made when it is not there, Modules/_abc.c:228-231. -/
+/-- The set of `impl` is made when it is not there, Modules/_abc.c:228-230. -/
 def makeSet (s : St σ) (impl : Ref) (k : Slot) : St σ :=
   match (s.2.dataOf impl).get k with
   | none => (s.1, s.2.upd impl ((s.2.dataOf impl).set k []))
@@ -234,7 +234,7 @@ def addToWeakSet (W : AWorld σ) (impl : Ref) (k : Slot) (o : Ref) : AM σ Unit 
 
 /-! ### `ABCMeta.__new__` -/
 
-/-- The loop over the items of the class's own namespace, Modules/_abc.c:389-418. -/
+/-- The loop over the items of the class's own namespace, Modules/_abc.c:385-414. -/
 def ownLoop (W : AWorld σ) (abstracts : Ref) : List Ref → AM σ Unit
   | [] => pure ()
   | item :: items => do
@@ -246,7 +246,7 @@ def ownLoop (W : AWorld σ) (abstracts : Ref) : List Ref → AM σ Unit
       ownLoop W abstracts items
     | _ => raise (.typeError "items() returned item which size is not 2")
 
-/-- `while ((key = PyIter_Next(iter)))`, Modules/_abc.c:446-466: `self.key`, and a name that is not there is skipped. -/
+/-- `while ((key = PyIter_Next(iter)))`, Modules/_abc.c:443-468: `self.key`, and a name that is not there is skipped. -/
 def namesLoop (W : AWorld σ) (self abstracts it : Ref) : Nat → AM σ Unit
   | 0 => raise .modelFuel
   | fuel + 1 => do
@@ -260,7 +260,7 @@ def namesLoop (W : AWorld σ) (self abstracts it : Ref) : Nat → AM σ Unit
         addIf W b abstracts key
         namesLoop W self abstracts it fuel
 
-/-- The loop over the bases, Modules/_abc.c:430-471. -/
+/-- The loop over the bases, Modules/_abc.c:426-469. -/
 def basesLoop (W : AWorld σ) (fuel : Nat) (self abstracts : Ref) : List Ref → AM σ Unit
   | [] => pure ()
   | base :: bases => do
@@ -292,7 +292,7 @@ def orBits (a b : Nat) : Nat := a ||| b
 
 def tpflagsBoth : PyExc := .typeError "__abc_tpflags__ cannot be both Py_TPFLAGS_SEQUENCE and Py_TPFLAGS_MAPPING"
 
-/-- The end of `_abc__abc_init`, Modules/_abc.c:518-542, for a type: `__abc_tpflags__` leaves the namespace, and an exact
+/-- The end of `_abc__abc_init`, Modules/_abc.c:520-542, for a type: `__abc_tpflags__` leaves the namespace, and an exact
 `int` gives the flags of the new class. -/
 def takeTpflags (W : AWorld σ) (self : Ref) : AM σ Unit := fun s =>
   match W.popTpflags self s with
@@ -406,7 +406,7 @@ def checkRegistry (W : AWorld σ) (impl subclass : Ref) : AM σ Bool := do
     let copy ← look fun s => W.order (s.2.members impl .registry) s
     registryLoop W impl subclass copy
 
-/-- The loop over `self.__subclasses__()`, Modules/_abc.c:823-842. The length and the item are those of the moment. -/
+/-- The loop over `self.__subclasses__()`, Modules/_abc.c:824-841. The length and the item are those of the moment. -/
 def subclassesLoop (W : AWorld σ) (impl subclass l : Ref) : Nat → Nat → AM σ Bool
   | 0, _ => raise .modelFuel
   | fuel + 1, pos => do
@@ -450,7 +450,7 @@ def afterCaches (W : AWorld σ) (fuel : Nat) (impl self subclass : Ref) : AM σ 
             addToWeakSet W impl .negative subclass
             pure false
 
-/-- `PySet_Clear` of the negative cache if it is there, and its version brought up to `counter`, Modules/_abc.c:747-756. -/
+/-- `PySet_Clear` of the negative cache if it is there, and its version brought up to `counter`, Modules/_abc.c:747-758. -/
 def refresh (s : St σ) (impl : Ref) (counter : Nat) : St σ :=
   let d := s.2.dataOf impl
   (s.1, s.2.upd impl { d with negative := d.negative.map fun _ => [], version := counter })
@@ -550,7 +550,7 @@ def dumpRegistry (W : AWorld σ) (A : AbcFns σ) (cls file : Ref) : AM σ Ref :=
   printRepr W file "_abc_negative_cache_version: " d.2.2.2
   pure W.none
 
-/-- The inner loop of `update_abstractmethods`, Lib/abc.py:171-174: `getattr(cls, name, None)`, and the `None` is asked
+/-- The inner loop of `update_abstractmethods`, Lib/abc.py:172-175: `getattr(cls, name, None)`, and the `None` is asked
 like any other value. -/
 def updNames (W : AWorld σ) (cls abstracts it : Ref) : Nat → AM σ Unit
   | 0 => raise .modelFuel
@@ -563,7 +563,7 @@ def updNames (W : AWorld σ) (cls abstracts it : Ref) : Nat → AM σ Unit
       addIf W b abstracts name
       updNames W cls abstracts it fuel
 
-/-- `for scls in cls.__bases__`, Lib/abc.py:170-174. The default `()` has no items. -/
+/-- `for scls in cls.__bases__`, Lib/abc.py:171-175. The default `()` has no items. -/
 def updBases (W : AWorld σ) (fuel : Nat) (cls abstracts it : Ref) : Nat → AM σ Unit
   | 0 => raise .modelFuel
   | n + 1 => do
@@ -577,7 +577,7 @@ def updBases (W : AWorld σ) (fuel : Nat) (cls abstracts it : Ref) : Nat → AM 
         updNames W cls abstracts names fuel
         updBases W fuel cls abstracts it n
 
-/-- `for name, value in cls.__dict__.items()`, Lib/abc.py:176-178. -/
+/-- `for name, value in cls.__dict__.items()`, Lib/abc.py:177-179. -/
 def updOwn (W : AWorld σ) (abstracts it : Ref) : Nat → AM σ Unit
   | 0 => raise .modelFuel
   | n + 1 => do
