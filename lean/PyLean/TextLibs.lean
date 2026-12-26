@@ -1562,6 +1562,130 @@ def structDeallocEntries : List Entry := [
     notes := "TextLibs/StructDealloc.lean unpackiterDealloc, bufferRelease (HeldBuf: NULL, C exporter, _buffer_wrapper), wrapperReleasebuf, callPython. releasebuffer_call_python stashes the exception already set and restores it (:11522, :11571), so __release_buffer__ runs with none set and cannot raise out of the void slot: its exception goes to sys.unraisablehook. Scope: Py_XDECREF(so), Py_CLEAR(bw->mv), Py_CLEAR(bw->obj), the drop of a C exporter and Py_DECREF(tp) are hooks (finalization scope limit); the witness instantiates the Struct drop with sDealloc for the last reference; what a C exporter's bf_releasebuffer does is a hook; when mv exports obj itself (a buffer subclass returning super().__buffer__), __release_buffer__ runs later from the memoryview's release, inside the dropMv hook (smoke-tested on 3.15.2 with a bytearray subclass: __release_buffer__, then __del__). Wrong functions that fail the witnesses: the buffer released before the Struct is dropped ([10, 11, 12, 13, 1, 68]); the exception of __release_buffer__ dropped silently, or reported with the bf_releasebuffer message; __release_buffer__ called without the slot or when mv exports obj; the object dropped before __release_buffer__ runs; the release run for a released wrapper. Smoke-tested on 3.15.2 (same on main and 3.14): del it for Struct('h').iter_unpack(B(b'abcd')) with the Struct otherwise unreferenced runs the Struct's weakref callback, then B.__release_buffer__(mv) with mv.tobytes() == b'abcd', then B.__del__; a raising __release_buffer__ is reported as 'Exception ignored in __release_buffer__ of B'; in the length-mismatch path of iter_unpack it runs inside the dealloc and struct.error still propagates; an exhausted iterator released at exhaustion and del runs nothing. Difftest struct.dealloc kind it (bytes, a bytes subclass with __del__, __buffer__ classes with a logging or raising __release_buffer__ or none, a raising __buffer__; live, advanced, exhausted, length mismatch; the Struct kept or not, with weak references): seeds 361, 362 x 17000 (struct only) at 100%, dealloc 1553/1553 and 1480/1480." }
 ]
 
+/-- `Lib/re/_parser.py`: the entries of `ReParserTokProps`, `ReWidthProps`, `ReParserEscProps`. -/
+def reParserEntries : List Entry := [
+  { id := "textlibs-re-parser-state-init", pyFile := "Lib/re/_parser.py", pyFns := ["State.__init__"]
+    statement := "A new State has flags 0, one open group (group 0), no names, no lookbehind and no conditional group numbers; from it the first group opened is 1 whatever its name, no group can be referred to, group 0 included, and the lookbehind check passes every number."
+    source := "Lib/re/_parser.py:77-82", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.StateInitLaw, thm := some ``PyLean.TextLibs.Re.Psr.stateInitLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: a name on record, lookbehindgroups = 0, group 0 closed, a grouprefpos entry." },
+  { id := "textlibs-re-parser-opengroup", pyFile := "Lib/re/_parser.py", pyFns := ["State.opengroup"]
+    statement := "For every state and name: the new group is open and gets the next number, its name is recorded, and every other field, width and name is as before; past MAXGROUPS it is PatternError 'too many groups', and for a name in use 'redefinition of group name NAME as group G; was group O', both without pattern or position, with the group appended and the names unchanged."
+    source := "Lib/re/_parser.py:86-97", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.OpengroupLaw, thm := some ``PyLean.TextLibs.Re.Psr.opengroupLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: rebinding the name, the number after the append, dropping the names, always raising." },
+  { id := "textlibs-re-parser-closegroup", pyFile := "Lib/re/_parser.py", pyFns := ["State.closegroup"]
+    statement := "For every state, group number and pattern: groupwidths[gid] becomes p.getwidth() computed before the store, and nothing else changes; an exception of getwidth stores nothing; a number past the last group is IndexError."
+    source := "Lib/re/_parser.py:98-99", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.ClosegroupLaw, thm := some ``PyLean.TextLibs.Re.Psr.closegroupLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: storing (0, 0), the reversed pair, closing every group. gid is a Nat: _parse passes opengroup's result." },
+  { id := "textlibs-re-parser-checkgroup", pyFile := "Lib/re/_parser.py", pyFns := ["State.checkgroup"]
+    statement := "For every state and number: true exactly when the group exists and has a width; false for an open group and for every number past the last."
+    source := "Lib/re/_parser.py:100-101", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.CheckgroupLaw, thm := some ``PyLean.TextLibs.Re.Psr.checkgroupLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: no bound test, only the last group, every existing group." },
+  { id := "textlibs-re-parser-checklookbehindgroup", pyFile := "Lib/re/_parser.py", pyFns := ["State.checklookbehindgroup"]
+    statement := "Outside a lookbehind it passes every number; inside one, a group that is open or missing is 'cannot refer to an open group', tested first, a closed group opened in this lookbehind is 'cannot refer to group defined in the same lookbehind subpattern', both at the tokenizer's position, and an earlier closed group passes. Nothing changes."
+    source := "Lib/re/_parser.py:103-109", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.LookbehindLaw, thm := some ``PyLean.TextLibs.Re.Psr.lookbehindLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: the two tests swapped, no number test, testing outside a lookbehind." },
+  { id := "textlibs-re-parser-subpattern-init", pyFile := "Lib/re/_parser.py", pyFns := ["SubPattern.__init__"]
+    statement := "The pattern holds the state it is given and no cached width; without data it gets a new empty list that no other pattern holds, so an append to it changes no earlier list; with data it holds that very list."
+    source := "Lib/re/_parser.py:113-118", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.SubInitLaw, thm := some ``PyLean.TextLibs.Re.Psr.subInitLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: one shared default list, a cached (0, 0), a copy of the list. Lists are addresses in a heap, so sharing is stated by address, not by value." },
+  { id := "textlibs-re-parser-subpattern-getitem", pyFile := "Lib/re/_parser.py", pyFns := ["SubPattern.__getitem__"]
+    statement := "A slice gives a new SubPattern with the same state, no cached width and a new list with the items from a up to b (negative bounds from the end, both cut to the length); an int gives the item, from the end when negative, or IndexError; p[-1:] is the last item alone, or nothing."
+    source := "Lib/re/_parser.py:168-171", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.SubGetitemLaw, thm := some ``PyLean.TextLibs.Re.Psr.subGetitemLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: a view of the same list, keeping the cached width, refusing negative indices. Scope: slices without a step; the parser uses only [-1:] (Lib/re/_parser.py:682)." },
+  { id := "textlibs-re-parser-dump", pyFile := "Lib/re/_parser.py", pyFns := ["SubPattern.dump"]
+    statement := "For every parsed tree and level, what re.DEBUG prints: one line per item at two spaces a level with the op and its plain arguments, contents one level deeper, an OR line between alternatives, an ELSE line only for a second branch that is not empty."
+    source := "Lib/re/_parser.py:120-161", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.DumpLaw, thm := some ``PyLean.TextLibs.Re.Psr.dumpLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: level ignored, the first branch printed again under ELSE, only the first alternative, only the last item. Scope: trees the parser builds; stdout does not fail." },
+  { id := "textlibs-re-parser-getwidth", pyFile := "Lib/re/_parser.py", pyFns := ["SubPattern.getwidth"]
+    statement := "For every tree, group widths and cached widths: a cached width is returned; otherwise the sum over the items up to SUCCESS of each item's width, cut at MAXWIDTH, which is then cached; TypeError for a reference to an open group, caching nothing; on a tree whose references are to closed groups it is the closed form the compiler model uses."
+    source := "Lib/re/_parser.py:178-228", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.GetwidthLaw, thm := some ``PyLean.TextLibs.Re.Psr.getwidthLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: (0, 0) always, counting items after SUCCESS, not reading the cache, not writing it. Scope: the widths that the calls on inner patterns cache are not in the state left; they equal what a new call computes while groupwidths is the same." },
+  { id := "textlibs-re-parser-tokenizer-init", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.__init__"]
+    statement := "A str is its own text; a bytes-like object is decoded one byte to one code point with istext false; anything else is TypeError; the tokenizer stands at position 0; a lone backslash as the whole text is 'bad escape (end of pattern)'."
+    source := "Lib/re/_parser.py:231-239", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.InitLaw, thm := some ``PyLean.TextLibs.Re.Psr.initLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: istext always true, a lone backslash accepted, bytes above 127 dropped, any object accepted. Scope: bytes-like is bytes or bytearray; for a memoryview PatternError itself fails on pattern.count, which re.compile never reaches (_compiler.isstring)." },
+  { id := "textlibs-re-parser-tokenizer-next", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.__next"]
+    statement := "For every text and index: the token at the index (one character, or a backslash with the next character), the index moved to its end; None at the end of the text, the index unmoved; a backslash with nothing after it is 'bad escape (end of pattern)' at len - 1, and nothing changes."
+    source := "Lib/re/_parser.py:240-255", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.NextLaw, thm := some ``PyLean.TextLibs.Re.Psr.nextLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: a one-character backslash token, a lone backslash accepted, the index moved at the end." },
+  { id := "textlibs-re-parser-tokenizer-match", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.match"]
+    statement := "True and one character on exactly when that character is the token here; False and no change otherwise; a lone backslash after the match raises."
+    source := "Lib/re/_parser.py:256-260", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.MatchLaw, thm := some ``PyLean.TextLibs.Re.Psr.matchLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: always False, not moving on, moving on without a match." },
+  { id := "textlibs-re-parser-tokenizer-get", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.get"]
+    statement := "The token here, an escape with its backslash, None at the end of the text; the tokenizer then stands at the token's end; when a lone backslash follows it raises instead and stays."
+    source := "Lib/re/_parser.py:261-264", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.GetLaw, thm := some ``PyLean.TextLibs.Re.Psr.getLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: the next token, an escape without its backslash, '' at the end." },
+  { id := "textlibs-re-parser-tokenizer-getwhile", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.getwhile"]
+    statement := "The longest run of at most n characters of the set from here on, with the tokenizer right after it; a lone backslash right after a run raises."
+    source := "Lib/re/_parser.py:265-273", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.GetwhileLaw, thm := some ``PyLean.TextLibs.Re.Psr.getwhileLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: always empty, n + 1, at most one, nothing read. The charsets of the parser hold no backslash; the model never matches an escape token against one." },
+  { id := "textlibs-re-parser-tokenizer-getuntil", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.getuntil"]
+    statement := "For every terminator but the backslash: the text up to the first terminator that is not escaped, and the tokenizer after it; 'missing NAME' for an empty text; 'missing T, unterminated name' at the start when there is none; 'bad escape (end of pattern)' for a lone backslash before the terminator or right after it."
+    source := "Lib/re/_parser.py:274-289", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.GetuntilLaw, thm := some ``PyLean.TextLibs.Re.Psr.getuntilLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: an empty name accepted, the end as a terminator, the terminator kept, the terminator not read. The parser's terminators are '>', ')' and '}'." },
+  { id := "textlibs-re-parser-tokenizer-tell", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.tell", "Tokenizer.pos"]
+    statement := "A tokenizer that stands at i answers i, at a character, at an escape and at the end of the text; the constructor leaves it at 0, __next at the end of the last token, seek at its argument."
+    source := "Lib/re/_parser.py:290-294", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.TellLaw, thm := some ``PyLean.TextLibs.Re.Psr.tellLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: for each of the two: index - 1, index, 0 at the end." },
+  { id := "textlibs-re-parser-tokenizer-seek", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.seek"]
+    statement := "Whatever the tokenizer was, it stands at the index given, with the token read there, or raises for a lone backslash there."
+    source := "Lib/re/_parser.py:295-297", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.SeekLaw, thm := some ``PyLean.TextLibs.Re.Psr.seekLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: next left as it was, no token read, relative to the index. Scope: an index of at least 0; the parser passes a tell()." },
+  { id := "textlibs-re-parser-tokenizer-error", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.error"]
+    statement := "A PatternError with the pattern object and the position offset before the tokenizer's; the message as it is for a str, and for bytes with every character past ASCII written as \\xNN, \\uNNNN or \\UNNNNNNNN, so ASCII only and unchanged when it was ASCII."
+    source := "Lib/re/_parser.py:299-302", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.ErrorLaw, thm := some ``PyLean.TextLibs.Re.Psr.errorLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: no escaping for bytes, the offset added, the position of the index." },
+  { id := "textlibs-re-parser-checkgroupname", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.checkgroupname"]
+    statement := "For every name: a bytes pattern refuses a name with a character past ASCII, showing ascii(name); otherwise exactly the identifiers pass, non-ASCII ones in a str included, and any other name is refused showing repr(name); the position is len(name) + offset before the tokenizer's."
+    source := "Lib/re/_parser.py:304-310", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.CheckNameLaw, thm := some ``PyLean.TextLibs.Re.Psr.checkNameLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: non-ASCII accepted in bytes, ASCII only in str, the offset dropped, every name accepted. Identifiers are XID_Start or _ then XID_Continue, with the 3.15.2 Unicode tables." },
+  { id := "textlibs-re-parser-class-escape", pyFile := "Lib/re/_parser.py", pyFns := ["_class_escape"]
+    statement := "For every escape, str or bytes text and position: the exact code, where reading goes on, and every exception with its text and position: characters, classes, \\x, \\u, \\U, \\N{name}, octal, and 'bad escape' for \\8, \\9 and unknown letters."
+    source := "Lib/re/_parser.py:312-370", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.ClassEscapeLaw, thm := some ``PyLean.TextLibs.Re.Psr.classEscapeLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: the character always, \\b as outside a set, unknown letters accepted, \\u read in bytes. unicodedata.lookup is a parameter that may raise; the difftest passes it the real results." },
+  { id := "textlibs-re-parser-escape", pyFile := "Lib/re/_parser.py", pyFns := ["_escape"]
+    statement := "For every escape, str or bytes text, position and state: the exact code, where reading goes on, and every exception with its text and position: classes, places, characters, \\x, \\u, \\U, \\N{name}, \\0 octal, three-digit octal, and one- or two-digit group references with the missing, open and lookbehind errors."
+    source := "Lib/re/_parser.py:372-447", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.EscapeLaw, thm := some ``PyLean.TextLibs.Re.Psr.escapeLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: as in a set, a missing group accepted, three octal digits read as a group, an open group accepted. unicodedata.lookup is a parameter that may raise." },
+  { id := "textlibs-re-parser-uniq", pyFile := "Lib/re/_parser.py", pyFns := ["_uniq"]
+    statement := "Exactly the items that no equal item comes before, in their order: the same items, none twice, a list without repeats unchanged."
+    source := "Lib/re/_parser.py:449-450", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.UniqLaw, thm := some ``PyLean.TextLibs.Re.Psr.uniqLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: the list as it is, the last of equal items kept, reverse order. For hashable items whose == is an equivalence that matches their hash, stated as lawful equality; the parser's items are tuples of constants and ints." },
+  { id := "textlibs-re-parser-parse-flags", pyFile := "Lib/re/_parser.py", pyFns := ["_parse_flags"]
+    statement := "For every str or bytes text, position and first letter _parse calls it with: the exact flags turned on and off, where reading goes on, state.flags with the global flags added and otherwise unchanged, and every exception with its text and position."
+    source := "Lib/re/_parser.py:886-944", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.ParseFlagsLaw, thm := some ``PyLean.TextLibs.Re.Psr.parseFlagsLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: (0, 0) for every group, global flags not added to state.flags, flags after '-' turned on, L accepted in a str. The two global-flag errors (:916-917, :940-941) are in the model and proven unreachable, since DEBUG has no letter." },
+  { id := "textlibs-re-parser-fix-flags", pyFile := "Lib/re/_parser.py", pyFns := ["fix_flags"]
+    statement := "Every outcome for str and bytes and every flag set, with the exact ValueError texts and the order of the tests."
+    source := "Lib/re/_parser.py:946-960", status := .proven
+    prop := ``PyLean.TextLibs.Re.Psr.FixFlagsLaw, thm := some ``PyLean.TextLibs.Re.Psr.fixFlagsLaw_proven
+    notes := "Wrong functions refuted in ReParserWrong.lean: ASCII with UNICODE accepted, UNICODE added to ASCII, every flag accepted for bytes." }
+]
+
 def entries : List Entry := [
   { id := "textlibs-struct-int-round-trip", pyFile := "Modules/_struct.c", pyFns := structIntFns
     statement := "For every integer entry of every format table, including the little-endian table before init_endian_tables runs, and every value in that entry's range, pack succeeds, gives exactly size bytes, and unpack returns the value."
@@ -2842,126 +2966,6 @@ def entries : List Entry := [
     source := "docs: Sniffer.has_header; Lib/csv.py:466-527", status := .proven
     prop := ``HasHeaderSpec, thm := some ``hasHeader_spec
     notes := "self.sniff is a method, so its result is a parameter (hasHeaderSniff plugs in the sniff model for the difftest). complex() of a cell is complex_from_str (LongObj/ComplexParse.lean) with the exact binary64 strtod and the Unicode database as a parameter. Sample is a str: StringIO(None) and non-str samples are out of scope. Instances hh_* pin the 21-row window, the tie, the None column type, length votes, column dropping, the None-cell TypeError and StopIteration, each checked on 3.15.2." },
-  { id := "textlibs-re-parser-state-init", pyFile := "Lib/re/_parser.py", pyFns := ["State.__init__"]
-    statement := "A new State has flags 0, one open group (group 0), no names, no lookbehind and no conditional group numbers; from it the first group opened is 1 whatever its name, no group can be referred to, group 0 included, and the lookbehind check passes every number."
-    source := "Lib/re/_parser.py:77-82", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.StateInitLaw, thm := some ``PyLean.TextLibs.Re.Psr.stateInitLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: a name on record, lookbehindgroups = 0, group 0 closed, a grouprefpos entry." },
-  { id := "textlibs-re-parser-opengroup", pyFile := "Lib/re/_parser.py", pyFns := ["State.opengroup"]
-    statement := "For every state and name: the new group is open and gets the next number, its name is recorded, and every other field, width and name is as before; past MAXGROUPS it is PatternError 'too many groups', and for a name in use 'redefinition of group name NAME as group G; was group O', both without pattern or position, with the group appended and the names unchanged."
-    source := "Lib/re/_parser.py:86-97", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.OpengroupLaw, thm := some ``PyLean.TextLibs.Re.Psr.opengroupLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: rebinding the name, the number after the append, dropping the names, always raising." },
-  { id := "textlibs-re-parser-closegroup", pyFile := "Lib/re/_parser.py", pyFns := ["State.closegroup"]
-    statement := "For every state, group number and pattern: groupwidths[gid] becomes p.getwidth() computed before the store, and nothing else changes; an exception of getwidth stores nothing; a number past the last group is IndexError."
-    source := "Lib/re/_parser.py:98-99", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.ClosegroupLaw, thm := some ``PyLean.TextLibs.Re.Psr.closegroupLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: storing (0, 0), the reversed pair, closing every group. gid is a Nat: _parse passes opengroup's result." },
-  { id := "textlibs-re-parser-checkgroup", pyFile := "Lib/re/_parser.py", pyFns := ["State.checkgroup"]
-    statement := "For every state and number: true exactly when the group exists and has a width; false for an open group and for every number past the last."
-    source := "Lib/re/_parser.py:100-101", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.CheckgroupLaw, thm := some ``PyLean.TextLibs.Re.Psr.checkgroupLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: no bound test, only the last group, every existing group." },
-  { id := "textlibs-re-parser-checklookbehindgroup", pyFile := "Lib/re/_parser.py", pyFns := ["State.checklookbehindgroup"]
-    statement := "Outside a lookbehind it passes every number; inside one, a group that is open or missing is 'cannot refer to an open group', tested first, a closed group opened in this lookbehind is 'cannot refer to group defined in the same lookbehind subpattern', both at the tokenizer's position, and an earlier closed group passes. Nothing changes."
-    source := "Lib/re/_parser.py:103-109", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.LookbehindLaw, thm := some ``PyLean.TextLibs.Re.Psr.lookbehindLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: the two tests swapped, no number test, testing outside a lookbehind." },
-  { id := "textlibs-re-parser-subpattern-init", pyFile := "Lib/re/_parser.py", pyFns := ["SubPattern.__init__"]
-    statement := "The pattern holds the state it is given and no cached width; without data it gets a new empty list that no other pattern holds, so an append to it changes no earlier list; with data it holds that very list."
-    source := "Lib/re/_parser.py:113-118", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.SubInitLaw, thm := some ``PyLean.TextLibs.Re.Psr.subInitLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: one shared default list, a cached (0, 0), a copy of the list. Lists are addresses in a heap, so sharing is stated by address, not by value." },
-  { id := "textlibs-re-parser-subpattern-getitem", pyFile := "Lib/re/_parser.py", pyFns := ["SubPattern.__getitem__"]
-    statement := "A slice gives a new SubPattern with the same state, no cached width and a new list with the items from a up to b (negative bounds from the end, both cut to the length); an int gives the item, from the end when negative, or IndexError; p[-1:] is the last item alone, or nothing."
-    source := "Lib/re/_parser.py:168-171", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.SubGetitemLaw, thm := some ``PyLean.TextLibs.Re.Psr.subGetitemLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: a view of the same list, keeping the cached width, refusing negative indices. Scope: slices without a step; the parser uses only [-1:] (Lib/re/_parser.py:682)." },
-  { id := "textlibs-re-parser-dump", pyFile := "Lib/re/_parser.py", pyFns := ["SubPattern.dump"]
-    statement := "For every parsed tree and level, what re.DEBUG prints: one line per item at two spaces a level with the op and its plain arguments, contents one level deeper, an OR line between alternatives, an ELSE line only for a second branch that is not empty."
-    source := "Lib/re/_parser.py:120-161", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.DumpLaw, thm := some ``PyLean.TextLibs.Re.Psr.dumpLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: level ignored, the first branch printed again under ELSE, only the first alternative, only the last item. Scope: trees the parser builds; stdout does not fail." },
-  { id := "textlibs-re-parser-getwidth", pyFile := "Lib/re/_parser.py", pyFns := ["SubPattern.getwidth"]
-    statement := "For every tree, group widths and cached widths: a cached width is returned; otherwise the sum over the items up to SUCCESS of each item's width, cut at MAXWIDTH, which is then cached; TypeError for a reference to an open group, caching nothing; on a tree whose references are to closed groups it is the closed form the compiler model uses."
-    source := "Lib/re/_parser.py:178-228", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.GetwidthLaw, thm := some ``PyLean.TextLibs.Re.Psr.getwidthLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: (0, 0) always, counting items after SUCCESS, not reading the cache, not writing it. Scope: the widths that the calls on inner patterns cache are not in the state left; they equal what a new call computes while groupwidths is the same." },
-  { id := "textlibs-re-parser-tokenizer-init", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.__init__"]
-    statement := "A str is its own text; a bytes-like object is decoded one byte to one code point with istext false; anything else is TypeError; the tokenizer stands at position 0; a lone backslash as the whole text is 'bad escape (end of pattern)'."
-    source := "Lib/re/_parser.py:231-239", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.InitLaw, thm := some ``PyLean.TextLibs.Re.Psr.initLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: istext always true, a lone backslash accepted, bytes above 127 dropped, any object accepted. Scope: bytes-like is bytes or bytearray; for a memoryview PatternError itself fails on pattern.count, which re.compile never reaches (_compiler.isstring)." },
-  { id := "textlibs-re-parser-tokenizer-next", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.__next"]
-    statement := "For every text and index: the token at the index (one character, or a backslash with the next character), the index moved to its end; None at the end of the text, the index unmoved; a backslash with nothing after it is 'bad escape (end of pattern)' at len - 1, and nothing changes."
-    source := "Lib/re/_parser.py:240-255", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.NextLaw, thm := some ``PyLean.TextLibs.Re.Psr.nextLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: a one-character backslash token, a lone backslash accepted, the index moved at the end." },
-  { id := "textlibs-re-parser-tokenizer-match", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.match"]
-    statement := "True and one character on exactly when that character is the token here; False and no change otherwise; a lone backslash after the match raises."
-    source := "Lib/re/_parser.py:256-260", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.MatchLaw, thm := some ``PyLean.TextLibs.Re.Psr.matchLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: always False, not moving on, moving on without a match." },
-  { id := "textlibs-re-parser-tokenizer-get", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.get"]
-    statement := "The token here, an escape with its backslash, None at the end of the text; the tokenizer then stands at the token's end; when a lone backslash follows it raises instead and stays."
-    source := "Lib/re/_parser.py:261-264", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.GetLaw, thm := some ``PyLean.TextLibs.Re.Psr.getLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: the next token, an escape without its backslash, '' at the end." },
-  { id := "textlibs-re-parser-tokenizer-getwhile", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.getwhile"]
-    statement := "The longest run of at most n characters of the set from here on, with the tokenizer right after it; a lone backslash right after a run raises."
-    source := "Lib/re/_parser.py:265-273", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.GetwhileLaw, thm := some ``PyLean.TextLibs.Re.Psr.getwhileLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: always empty, n + 1, at most one, nothing read. The charsets of the parser hold no backslash; the model never matches an escape token against one." },
-  { id := "textlibs-re-parser-tokenizer-getuntil", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.getuntil"]
-    statement := "For every terminator but the backslash: the text up to the first terminator that is not escaped, and the tokenizer after it; 'missing NAME' for an empty text; 'missing T, unterminated name' at the start when there is none; 'bad escape (end of pattern)' for a lone backslash before the terminator or right after it."
-    source := "Lib/re/_parser.py:274-289", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.GetuntilLaw, thm := some ``PyLean.TextLibs.Re.Psr.getuntilLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: an empty name accepted, the end as a terminator, the terminator kept, the terminator not read. The parser's terminators are '>', ')' and '}'." },
-  { id := "textlibs-re-parser-tokenizer-tell", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.tell", "Tokenizer.pos"]
-    statement := "A tokenizer that stands at i answers i, at a character, at an escape and at the end of the text; the constructor leaves it at 0, __next at the end of the last token, seek at its argument."
-    source := "Lib/re/_parser.py:290-294", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.TellLaw, thm := some ``PyLean.TextLibs.Re.Psr.tellLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: for each of the two: index - 1, index, 0 at the end." },
-  { id := "textlibs-re-parser-tokenizer-seek", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.seek"]
-    statement := "Whatever the tokenizer was, it stands at the index given, with the token read there, or raises for a lone backslash there."
-    source := "Lib/re/_parser.py:295-297", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.SeekLaw, thm := some ``PyLean.TextLibs.Re.Psr.seekLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: next left as it was, no token read, relative to the index. Scope: an index of at least 0; the parser passes a tell()." },
-  { id := "textlibs-re-parser-tokenizer-error", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.error"]
-    statement := "A PatternError with the pattern object and the position offset before the tokenizer's; the message as it is for a str, and for bytes with every character past ASCII written as \\xNN, \\uNNNN or \\UNNNNNNNN, so ASCII only and unchanged when it was ASCII."
-    source := "Lib/re/_parser.py:299-302", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.ErrorLaw, thm := some ``PyLean.TextLibs.Re.Psr.errorLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: no escaping for bytes, the offset added, the position of the index." },
-  { id := "textlibs-re-parser-checkgroupname", pyFile := "Lib/re/_parser.py", pyFns := ["Tokenizer.checkgroupname"]
-    statement := "For every name: a bytes pattern refuses a name with a character past ASCII, showing ascii(name); otherwise exactly the identifiers pass, non-ASCII ones in a str included, and any other name is refused showing repr(name); the position is len(name) + offset before the tokenizer's."
-    source := "Lib/re/_parser.py:304-310", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.CheckNameLaw, thm := some ``PyLean.TextLibs.Re.Psr.checkNameLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: non-ASCII accepted in bytes, ASCII only in str, the offset dropped, every name accepted. Identifiers are XID_Start or _ then XID_Continue, with the 3.15.2 Unicode tables." },
-  { id := "textlibs-re-parser-class-escape", pyFile := "Lib/re/_parser.py", pyFns := ["_class_escape"]
-    statement := "For every escape, str or bytes text and position: the exact code, where reading goes on, and every exception with its text and position: characters, classes, \\x, \\u, \\U, \\N{name}, octal, and 'bad escape' for \\8, \\9 and unknown letters."
-    source := "Lib/re/_parser.py:312-370", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.ClassEscapeLaw, thm := some ``PyLean.TextLibs.Re.Psr.classEscapeLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: the character always, \\b as outside a set, unknown letters accepted, \\u read in bytes. unicodedata.lookup is a parameter that may raise; the difftest passes it the real results." },
-  { id := "textlibs-re-parser-escape", pyFile := "Lib/re/_parser.py", pyFns := ["_escape"]
-    statement := "For every escape, str or bytes text, position and state: the exact code, where reading goes on, and every exception with its text and position: classes, places, characters, \\x, \\u, \\U, \\N{name}, \\0 octal, three-digit octal, and one- or two-digit group references with the missing, open and lookbehind errors."
-    source := "Lib/re/_parser.py:372-447", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.EscapeLaw, thm := some ``PyLean.TextLibs.Re.Psr.escapeLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: as in a set, a missing group accepted, three octal digits read as a group, an open group accepted. unicodedata.lookup is a parameter that may raise." },
-  { id := "textlibs-re-parser-uniq", pyFile := "Lib/re/_parser.py", pyFns := ["_uniq"]
-    statement := "Exactly the items that no equal item comes before, in their order: the same items, none twice, a list without repeats unchanged."
-    source := "Lib/re/_parser.py:449-450", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.UniqLaw, thm := some ``PyLean.TextLibs.Re.Psr.uniqLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: the list as it is, the last of equal items kept, reverse order. For hashable items whose == is an equivalence that matches their hash, stated as lawful equality; the parser's items are tuples of constants and ints." },
-  { id := "textlibs-re-parser-parse-flags", pyFile := "Lib/re/_parser.py", pyFns := ["_parse_flags"]
-    statement := "For every str or bytes text, position and first letter _parse calls it with: the exact flags turned on and off, where reading goes on, state.flags with the global flags added and otherwise unchanged, and every exception with its text and position."
-    source := "Lib/re/_parser.py:886-944", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.ParseFlagsLaw, thm := some ``PyLean.TextLibs.Re.Psr.parseFlagsLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: (0, 0) for every group, global flags not added to state.flags, flags after '-' turned on, L accepted in a str. The two global-flag errors (:916-917, :940-941) are in the model and proven unreachable, since DEBUG has no letter." },
-  { id := "textlibs-re-parser-fix-flags", pyFile := "Lib/re/_parser.py", pyFns := ["fix_flags"]
-    statement := "Every outcome for str and bytes and every flag set, with the exact ValueError texts and the order of the tests."
-    source := "Lib/re/_parser.py:946-960", status := .proven
-    prop := ``PyLean.TextLibs.Re.Psr.FixFlagsLaw, thm := some ``PyLean.TextLibs.Re.Psr.fixFlagsLaw_proven
-    notes := "Wrong functions refuted in ReParserWrong.lean: ASCII with UNICODE accepted, UNICODE added to ASCII, every flag accepted for bytes." },
   { id := "textlibs-re-digit-limit-parse", pyFile := "Lib/re/_parser.py"
     pyFns := ["_parse", "parse"]
     statement := "For every allowed sys.set_int_max_str_digits value, a str pattern parsed with no flags reports a bad pattern as PatternError or OverflowError, and never leaks ValueError."
@@ -4911,6 +4915,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries ++ stringModEntries ++ reModEntries ++ sreEntries ++ elementPathEntries ++ binasciiExactEntries ++ structDeallocEntries
+] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries ++ stringModEntries ++ reModEntries ++ sreEntries ++ elementPathEntries ++ binasciiExactEntries ++ structDeallocEntries ++ reParserEntries
 
 end PyLean.TextLibs
