@@ -1395,6 +1395,66 @@ def run_sdh(case):
     return [out, [None if c is None else enc_ctx(C, c) for c in ctxs], [[a == b for b in words] for a in words]]
 
 
+# ---------------------------------------------------------------- int conversions of the C Decimal (CLongConv.lean)
+
+WORDS = [2 ** 30, 2 ** 60, 2 ** 62, 2 ** 63, 2 ** 64, 2 ** 90, 10 ** 18, 10 ** 19, 10 ** 20, 2 ** 200]
+
+
+def gen_lconv(rng):
+    m = rng.choice(["trunc", "floor", "ceil", "ratio", "round", "round", "round", "from", "create"])
+    case = {"mod": "decimal", "fn": "lconv", "impl": "c", "m": m, "cur": gen_tmpl(rng)}
+    word = rng.choice(WORDS) + rng.randint(-2, 2)
+    if m in ("from", "create"):
+        n = rng.choice([word, word, rng.randrange(2 ** rng.choice([1, 29, 31, 64, 121, 500])), 0, 1, 10 ** 4500 + 1])
+        if m == "create" and n > 10 ** 400:
+            n = word
+        case["n"] = hex(n * rng.choice([1, -1]))
+        return case
+    nd = None
+    if m == "round" and rng.random() < 0.7:
+        nd = rng.choice([["int", str(rng.randint(-5, 12))], ["int", str(rng.randint(-5, 12))], ["int", str(rng.randint(-40, 40))],
+                         ["int", str(rng.choice([2 ** 63, 2 ** 63 - 1, -2 ** 63, 1 - 2 ** 63, -2 ** 63 - 1, 2 ** 70, -2 ** 64]))],
+                         ["bool", rng.random() < 0.5], ["none"], ["str", "1"], ["obj"], ["hint", hex(10 ** 5000)]])
+    r = rng.random()
+    if r < 0.4:
+        k = rng.choice([0, 0, 1, 2, 5, 19, 25])
+        c = word * 10 ** k + rng.choice([0, 1, 5 * 10 ** (k - 1) if k else 0, -1])
+        a = ["F", rng.random() < 0.5, str(c), rng.choice([-k, -k, 0, 1, 2])]
+    elif r < 0.55:
+        a = ["F", rng.random() < 0.5, str(rng.randrange(400)), rng.choice([-1, -1, -2, -3])]
+    elif r < 0.6:
+        a = ["F", rng.random() < 0.5, "0", rng.choice([0, 5, -5, 10 ** 17, -10 ** 17])]
+    else:
+        a = gen_dec(rng, huge=m != "round" or nd is None, wide=nd is not None, special=0.15)
+    case["a"] = a
+    case["nd"] = nd
+    return case
+
+
+def run_lconv(case):
+    cur, m = tmpl_ctx(C, case["cur"]), case["m"]
+    a = build(C, case["a"]) if "a" in case else None
+    n = int(case["n"], 16) if "n" in case else None
+
+    def body():
+        if m == "from":
+            return enc_dec(C.Decimal(n))
+        if m == "create":
+            return enc_dec(C.getcontext().create_decimal(n))
+        if m == "ratio":
+            return [hexint(x) for x in a.as_integer_ratio()]
+        if m == "round":
+            r = a.__round__() if case["nd"] is None else a.__round__(ctx_val(C, case["nd"]))
+            return hexint(r) if type(r) is int else enc_dec(r)
+        return hexint(getattr(a, "__%s__" % m)())
+
+    with C.localcontext(cur) as c:
+        r = common.py_result(body)
+        if r.get("exc") in SIGNALS:
+            r["msg"] = None            # the text holds a formatted list of signals
+        return [r, sorted(s.__name__ for s in ALL_SIG_OBJ[C] if c.flags[s])]
+
+
 def gen_case(rng):
     while True:
         c = gen_case1(rng)
@@ -2178,11 +2238,13 @@ def gen_case1(rng):
         return gen_cr(rng)
     if ONLY == "sdh":
         return gen_sdh(rng)
+    if ONLY == "lconv":
+        return gen_lconv(rng)
     r1 = rng.random()
     if C is not None and r1 > 0.93:
         r2 = rng.random()
-        return (gen_c315(rng) if r2 < 0.3 else gen_cnew(rng) if r2 < 0.55 else gen_cr(rng) if r2 < 0.8 else
-                gen_sdh(rng))
+        return (gen_c315(rng) if r2 < 0.25 else gen_cnew(rng) if r2 < 0.45 else gen_cr(rng) if r2 < 0.65 else
+                gen_sdh(rng) if r2 < 0.82 else gen_lconv(rng))
     if r1 < 0.01:
         return gen_ih(rng) if rng.random() < 0.5 else gen_el(rng)
     if r1 < 0.03:
@@ -2782,6 +2844,8 @@ def run_python(case):
             return run_cr(case)
         if fn == "sdh":
             return run_sdh(case)
+        if fn == "lconv":
+            return run_lconv(case)
         if fn == "misc":
             return run_misc(case)
         if fn == "fmtout":

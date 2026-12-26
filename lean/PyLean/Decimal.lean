@@ -52,6 +52,7 @@ import PyLean.Decimal.PowerExactBody
 import PyLean.Decimal.PowExact
 import PyLean.Decimal.CRichProps
 import PyLean.Decimal.CFmtHelpers
+import PyLean.Decimal.CLongConv
 import PyLean.Decimal.CCtxSet
 import PyLean.Decimal.CSdHeap
 
@@ -1475,13 +1476,13 @@ def entries : List Entry := [
     status := .proven, prop := ``CContextReprExact, thm := some ``cContextReprExact_proven
     notes := "mpd_lsnprint_signals is libmpdec/io.c:1534-1575. Wrong functions rejected: InvalidOperation per bit, signal_map order, ROUND_HALF_EVEN in BasicContext, trapping Inexact. Smoke-tested on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): the two template reprs and repr(Context()) are exactly the strings in the theorem; difftested (ctxrepr)." },
   { id := "decimal-c-dec-new-exact", pyFile := "Modules/_decimal/_decimal.c"
-    pyFns := ["dec_new_impl", "PyDecType_FromObjectExact", "PyDecType_New", "PyDecType_FromSsizeExact", "PyDecType_FromDecimalExact", "PyDecType_FromUnicodeExactWS", "PyDecType_FromCStringExact", "PyDecType_FromLongExact", "PyDecType_FromFloatExact", "PyDecType_FromSequenceExact", "numeric_as_ascii"]
+    pyFns := ["dec_from_long", "dec_new_impl", "PyDecType_FromObjectExact", "PyDecType_New", "PyDecType_FromSsizeExact", "PyDecType_FromDecimalExact", "PyDecType_FromUnicodeExactWS", "PyDecType_FromCStringExact", "PyDecType_FromLongExact", "PyDecType_FromFloatExact", "PyDecType_FromSequenceExact", "numeric_as_ascii"]
     statement := "Decimal(value, context): a non-context context is TypeError('optional argument must be a context') before anything else; no value is 0; an exact Decimal is itself, otherwise a new object of the class; a str is the C parse of the stripped underscore-free text, or the positive NaN with ConversionSyntax/InvalidOperation merged and raised when trapped; an int is exact; a float merges FloatOperation (raised when trapped) and is then _pydecimal's from_float value; a tuple or list is its dectuple_as_str text parsed exactly; anything else the conversion TypeError."
     source := "Modules/_decimal/_decimal.c:2208-2237, 2270-2323, 2351-2379, 2402-2417, 2462-2483, 2560-2591, 2595-2715, 2739-2762, 2955-2979, 3181-3212, 3279-3287"
     status := .proven, prop := ``CDecNewExact, thm := some ``cDecNewExact_proven
     notes := "The str clause goes through cParse (Parse.lean), whose agreement with _pydecimal is decimal-parse-c-accepts-py*. mpd_qset_string/mpd_qmul/mpd_qpow under maxcontext are concrete (InCLimits); MPD_Malloc_error not modelled. Wrong functions rejected: rounding to the context, not signalling FloatOperation, raising ConversionSyntax when InvalidOperation is untrapped, copying an exact Decimal, keeping a NaN's sign. Difftested (cnew, m=new) on 3.15.2 with the C _decimal (PYTHONPATH=~/pf/tmp/dec315): seeds 237, 238, 239 x 17000 at 100%, incl. NUL, underscores, Unicode spaces and digits, 1e999999999999999999, tuples with bad signs/digits/exponents, -0.0/inf/nan/subnormal floats, ints near 2**63/2**64 and 10**5000, Decimal subclasses." },
   { id := "decimal-c-create-decimal-exact", pyFile := "Modules/_decimal/_decimal.c"
-    pyFns := ["_decimal_Context_create_decimal_impl", "PyDec_FromObject", "PyDecType_FromSsize", "PyDecType_FromUnicode", "PyDecType_FromCString", "PyDecType_FromLong", "PyDecType_FromFloat", "PyDecType_FromSequence", "dec_apply"]
+    pyFns := ["dec_from_long", "_decimal_Context_create_decimal_impl", "PyDec_FromObject", "PyDecType_FromSsize", "PyDecType_FromUnicode", "PyDecType_FromCString", "PyDecType_FromLong", "PyDecType_FromFloat", "PyDecType_FromSequence", "dec_apply"]
     statement := "Context.create_decimal(num) for every mpd_qfinalize: no argument is 0 rounded; a str with any space, underscore or NUL is the positive NaN with ConversionSyntax (raised as InvalidOperation when trapped), nothing stripped; an int is rounded exactly; a Decimal NaN with more payload digits than prec - clamp is the same conversion error, any other Decimal is rounded; a float merges FloatOperation then is from_float rounded; a tuple raises what dectuple_as_str raises or is parsed under the context; anything else the TypeError."
     source := "Modules/_decimal/_decimal.c:2327-2346, 2382-2397, 2441-2459, 2533-2556, 2717-2736, 2928-2952, 3151-3176, 3216-3262, 3302-3307"
     status := .proven, prop := ``CCreateDecimalExact, thm := some ``cCreateDecimalExact_proven
@@ -1672,7 +1673,37 @@ def entries : List Entry := [
     statement := "Context.__init__ is the assignments prec, rounding, Emin, Emax, capitals, clamp, traps, flags in that order, None skipping its field alone, a list accepted for traps and flags; the first failure ends it with that exception and what was assigned before stays (ctx.__init__(prec=5, clamp=7) raises with prec changed); valid ints, a mode name and lists of signals give exactly that context."
     source := "Modules/_decimal/_decimal.c:1557-1567, :1337-1395"
     status := .proven, prop := ``CInitExact, thm := some ``cInitExact_proven
-    notes := "Each assignment is decimal-c-context-setattr-exact and decimal-c-ctx-setters-exact. Difftest sdh (with SignalDict, dict, frozendict and list arguments, on contexts in use) and ctxobj." }
+    notes := "Each assignment is decimal-c-context-setattr-exact and decimal-c-ctx-setters-exact. Difftest sdh (with SignalDict, dict, frozendict and list arguments, on contexts in use) and ctxobj." },
+  { id := "decimal-c-dec-from-long-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["dec_from_long", "PyDecType_FromLong", "PyDecType_FromLongExact"]
+    statement := "dec_from_long hands every int over exactly, sign and magnitude, then finalizes once under the given context: an int64 value through mpd_qset_i64 (INT64_MIN included), any other through its base-2**30 digits with the sign apart, and both routes give the same decimal; PyDecType_FromLong is this under the current context and PyDecType_FromLongExact under maxcontext, so Decimal(n) == n for every int of at most MAX_PREC digits."
+    source := "Modules/_decimal/_decimal.c:2488-2591; Objects/longobject.c:6883-6922; libmpdec/mpdecimal.c:1103-1125"
+    status := .proven, prop := ``DecFromLongExact, thm := some ``decFromLongExact_proven
+    notes := "libmpdec is taken as a specification, not mirrored: mpd_qimport_u32 is the number its digits denote, then mpd_qfinalize (a parameter). Memory exhaustion (MPD_Malloc_error, PyErr_NoMemory) is outside the model. So is mpd_qimport_u32's Invalid_operation for an array too long for mpd_ssize_t. 64-bit build with 30-bit digits. Difftest lconv (from, create) around 2**30, 2**63, 2**64 and past 4300 digits." },
+  { id := "decimal-c-dec-as-long-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["dec_as_long"]
+    statement := "dec_as_long, for every context, value and rounding mode: ValueError('cannot convert NaN to integer') or OverflowError('cannot convert Infinity to integer'); any finite value gives an int, the value itself for an exponent >= 0, else the magnitude the mode prescribes with the sign, the same by the int64 route and by the digit route; the context's own mode and precision do not matter and no flag is set."
+    source := "Modules/_decimal/_decimal.c:3894-3976; libmpdec/mpdecimal.c:1339-1440, :7300-7350"
+    status := .proven, prop := ``DecAsLongExact, thm := some ``decAsLongExact_proven
+    notes := "libmpdec is taken as a specification, not mirrored: mpd_qround_to_int rounds by roundSpec and is silent, mpd_qexport_u32 gives the base-2**30 digits. mpd_qget_i64 is mirrored. Memory exhaustion (MPD_Malloc_error, PyErr_NoMemory) is outside the model. Difftest lconv." },
+  { id := "decimal-c-floor-ceil-trunc-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal___floor___impl", "_decimal_Decimal___ceil___impl", "_decimal_Decimal___trunc___impl", "dec_as_long"]
+    statement := "math.floor(d), math.ceil(d) and math.trunc(d) of a C Decimal are, for every finite d, the greatest int <= d, the least int >= d, and the one of the two toward zero (equal to int(d)); a NaN is ValueError('cannot convert NaN to integer'), an infinity OverflowError('cannot convert Infinity to integer'); the current context has no influence and stays as it was."
+    source := "Modules/_decimal/_decimal.c:5737-5745, :5808-5816, :5994-6002; decimal docs; numbers.Real"
+    status := .proven, prop := ``FloorCeilTruncExact, thm := some ``floorCeilTruncExact_proven
+    notes := "libmpdec is taken as a specification, not mirrored: see decimal-c-dec-as-long-exact. _pydecimal differs: its texts are 'cannot round a NaN' and 'cannot round an infinity' (floor, ceil), and past 4300 digits it raises the int/str-limit ValueError (decimal-int-conversions-py-or-limit). Difftest lconv." },
+  { id := "decimal-c-round-method-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal___round___impl", "dec_as_long"]
+    statement := "Decimal.__round__ in C: without an argument the nearest int, ties to even whatever the context's mode, with dec_as_long's errors for NaN and infinity and the context untouched; with one, TypeError('optional arg must be an integer') for a non-int (None included), OverflowError past ssize_t, else mpd_qquantize(self, 1E-n) under the current context (n = -2**63 as exponent 2**63 - 1), its value returned as a Decimal, its conditions merged into the flags and a trapped one raised."
+    source := "Modules/_decimal/_decimal.c:4254-4295"
+    status := .proven, prop := ``RoundMethodExact, thm := some ``roundMethodExact_proven
+    notes := "libmpdec is taken as a specification, not mirrored: mpd_qquantize is a parameter (the theorem holds for every one; the difftest runs _pydecimal's quantize for it). _pydecimal says 'Second argument to round should be integral' and has no OverflowError. Difftest lconv." },
+  { id := "decimal-c-as-integer-ratio-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["_decimal_Decimal_as_integer_ratio_impl", "dec_as_long"]
+    statement := "Decimal.as_integer_ratio() in C returns for every finite value, of any length, the pair (n, d) in lowest terms with d > 0 and n/d the exact value, (0, 1) for a zero of any sign and exponent; ValueError('cannot convert NaN to integer ratio') and OverflowError('cannot convert Infinity to integer ratio') otherwise; the context is untouched. _pydecimal agrees up to 4300 digits and raises the int/str-limit ValueError past them."
+    source := "Modules/_decimal/_decimal.c:3991-4090; decimal docs"
+    status := .proven, prop := ``CRatioExact, thm := some ``cRatioExact_proven
+    notes := "The numerator goes through dec_as_long (decimal-c-dec-as-long-exact), whose libmpdec calls are a specification. Memory exhaustion (MPD_Malloc_error, PyErr_NoMemory) is outside the model. 10**abs(exp) for an exponent near 10**18 is such a case. Difftest lconv." }
 ]
 
 end PyLean.Decimal

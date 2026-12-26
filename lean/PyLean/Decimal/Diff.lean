@@ -21,6 +21,7 @@ import PyLean.Decimal.CNew
 import PyLean.Decimal.CRich
 import PyLean.Decimal.CFmtHelpers
 import PyLean.Decimal.CHeapDiff
+import PyLean.Decimal.CLongConv
 
 /-! Differential-testing handler for `decimal` cases (`"mod": "decimal"`).
 
@@ -451,6 +452,42 @@ def runCNew (j : Json) : Except String Json := do
     return Json.mkObj [("ok", Json.arr #[encPyN enc (.ok (contextReprC basicContextC, contextReprC extendedContextC)),
       flags cur])]
   | m => throw s!"unknown cnew method {m}"
+
+/-- `_pydecimal`'s `quantize` (traps off) as the `mpd_qquantize` parameter of CLongConv.lean, which
+reports an invalid operation by `MPD_Invalid_operation` alone. -/
+def quantPy : MpdOp2 := fun c a b =>
+  let pc : Ctx := { prec := c.prec.toNat, rounding := c.round, emin := c.emin, emax := c.emax,
+                    capitals := c.capitals != 0, clamp := c.clamp != 0, traps := [] }
+  match (quantize pc a b).run [] with
+  | .ok (r, fl) => (r, fl.foldl (fun st s =>
+      orBits st (if s = .invalidOperation then [.invalidOperation] else s.flagBits)) [])
+  | .error _ => (a, [])
+
+/-- `"lconv"` cases: CLongConv.lean, the result and then the flags of the current context. -/
+def runLconvC (j : Json) : Except String Json := do
+  let (_, cur) ← templateOf (← field j "cur")
+  let flags (c : CContext) : Json := sortStrs ((signalsAsList c.status).map Signal.name)
+  let out {α : Type} (enc : α → Json) (r : CContext × Py α) : Json :=
+    Json.mkObj [("ok", Json.arr #[encPyN enc r.2, flags r.1])]
+  match ← getStr j "m" with
+  | "trunc" => return out hexInt (cDecTrunc cur (← getDec j "a"))
+  | "floor" => return out hexInt (cDecFloor cur (← getDec j "a"))
+  | "ceil" => return out hexInt (cDecCeil cur (← getDec j "a"))
+  | "ratio" => return out (fun (p : Int × Int) => Json.arr #[hexInt p.1, hexInt p.2]) (cDecRatio cur (← getDec j "a"))
+  | "round" =>
+    let nd ← match ← field j "nd" with
+      | .null => pure none
+      | v => some <$> ctxArgOf v
+    return out (fun (r : Dec ⊕ Int) => match r with
+      | .inl d => encDec d
+      | .inr i => hexInt i) (cDecRound quantPy cur (← getDec j "a") nd)
+  | "from" =>
+    let (d, st) := decFromLong finMax cur (intOfHex (← getStr j "n"))
+    return out encDec (addStatusR cur (andBits st mpdErrors) d)
+  | "create" =>
+    let (d, st) := decFromLong finFix cur (intOfHex (← getStr j "n"))
+    return out encDec (addStatusR cur st d)
+  | m => throw s!"unknown lconv method {m}"
 
 /-! ## `"cr"` cases: CRich.lean and CFmtHelpers.lean -/
 
@@ -953,6 +990,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "cnew" => runCNew j
   | "cr" => runCR j
   | "sdh" => runSdh j
+  | "lconv" => runLconvC j
   | "misc" => runMisc (← getStr j "m") j ((getDec j "a").toOption.getD (.inf false))
   | "compare_total" => return Json.mkObj [("ok", toJson (compareTotal (← getDec j "a") (← getDec j "b")))]
   | "copy_sign" => return Json.mkObj [("ok", encDec (copySign (← getDec j "a") (← getDec j "b")))]
