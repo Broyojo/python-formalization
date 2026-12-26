@@ -12,7 +12,7 @@ open PyLean.Registry
 open PyLean.TextLibs.Base64
 
 /-- What the statements leave out. -/
-def base64Limits : String := "Limits: __release_buffer__ is not modelled, import warnings does not fail, type(x).__name__ is a str."
+def base64Limits : String := "Limits: __release_buffer__ is not modelled, import warnings does not fail, type(x).__name__ is a str, and a decoder's alphabet of a subclass of bytes (which only the __radd__ of altchars can give) hashes and compares as its bytes, so a __hash__ or __eq__ of its own, run by the dict of get_reverse_table (Modules/binascii.c:663-706), is outside."
 
 def base64Tests : String := "Difftest base64.eff (B64Eff in difftest/textlibs_diff.py): the functions on scripted objects whose operations log, raise and change other arguments, comparing outcome, log and memory."
 

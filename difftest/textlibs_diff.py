@@ -1419,6 +1419,10 @@ class B64Eff:
             args.append("-" if r.random() < 0.35 else cls.val(r, objs, k, mem))
         while len(objs) < 4:
             objs.append(cls.array(raw[:4]))
+        for o in objs[1:]:  # an __radd__ may give any object
+            for op, l in o["script"]:
+                if op == "radd" and r.random() < 0.4:
+                    l[0] = {"v": r.choice([None, {"s": [65]}, {"o": r.randrange(1, len(objs))}, True, 7])}
         return {"mod": "textlibs", "fn": "base64.eff", "name": name, "args": args, "objs": objs}
 
     @staticmethod

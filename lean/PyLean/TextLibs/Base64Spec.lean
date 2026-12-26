@@ -141,14 +141,14 @@ def AsciiThen (W : BWorld σ) (v : Val) (s : σ) (R : Py β × σ) (k : Hdl → 
   | none => Tries (W.buffer v s) (fun _ => true) R k fun s =>
       R = (.error (.typeError s!"argument should be bytes, buffer or ASCII string, not '{W.tpName 100 v}'"), s)
 
-/-- The alphabet of a decoder: `bytes` or left out. -/
+/-- The alphabet of a decoder: `bytes` or left out. The refusal names the type, but `None` as `None`. -/
 def AlphaThen (W : BWorld σ) (fname : String) (o : Option Val) (s : σ) (R : Py β × σ) (k : AlphaArg → σ → Prop) : Prop :=
   match o with
   | none => k .absent s
   | some v =>
     match W.bytesData v with
     | some b => k (.bytes b) s
-    | none => R = (.error (.typeError s!"{fname}() argument 'alphabet' must be bytes, not {W.tpName 50 v}"), s)
+    | none => R = (.error (.typeError s!"{fname}() argument 'alphabet' must be bytes, not {if v = .none then "None" else W.tpName 50 v}"), s)
 
 theorem truth_iff (W : BWorld σ) (v : Val) (s : σ) (R : Py β × σ) (k : Bool → σ → Prop) :
     Then (W.truth v s) R k ↔ TruthThen W v s R k := Iff.rfl
