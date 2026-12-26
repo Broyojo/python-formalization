@@ -49,7 +49,7 @@ def mtEntries : List Entry := [
     prop := ``InitBody, thm := some ``initBody_proven },
   { id := "rand-setstate-any", pyFile := "Modules/_randommodule.c", pyFns := ["_random_Random_setstate_impl"]
     statement := "setstate refuses what is no tuple (TypeError) and a length other than 625 (ValueError). Then the first of the 624 words that is no int in [0, 2**64) is the outcome: TypeError 'an integer is required', its __index__ not called, or an OverflowError. Then the index is converted, by __index__ if it has one, whose exception is the outcome; beyond a C long it is an OverflowError, outside [0, 624] ValueError 'invalid state'. No failure writes to the generator. Otherwise its state is the words modulo 2**32 and that index."
-    source := "setstate() docstring; _randommodule.c:455-493, Objects/longobject.c:673-685, 757-804", status := .proven
+    source := "setstate() docstring; _randommodule.c:455-493, Objects/longobject.c:673-684, 757-804", status := .proven
     prop := ``SetstateBody, thm := some ``setstateBody_proven }
 ]
 
