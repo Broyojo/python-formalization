@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.Misc.Common
 import PyLean.CoreLibs.Misc.Numbers.Model
+import PyLean.CoreLibs.Misc.Numbers.EffTape
 import PyLean.PyIO.Double
 
 /-! `misc.numbers` cases: `{"m": <method>, "a": int, "b": int, "fail": [<dunder>, ...]}`. The
@@ -91,6 +92,7 @@ def stub2 (m : String) (a b : Int) : Option (Py Int) :=
   | _ => none
 
 def runCase (j : Json) : Except String Json := do
+  if (j.getObjVal? "k").toOption.isSome then return ← Eff.Tape.runEff j
   let m ← getStr j "m"
   let a ← getInt j "a"
   let b ← getInt j "b"

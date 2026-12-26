@@ -13468,6 +13468,7 @@ def misc_run_queue(case):
 
 import math as misc_math  # noqa: E402
 import numbers as misc_numbers  # noqa: E402
+import corelibs_numbers_eff as misc_numeff  # noqa: E402
 
 MISC_NUM_STUBS = {
     "Complex": ["__complex__", "real", "imag", "__add__", "__radd__", "__neg__", "__pos__",
@@ -13560,6 +13561,8 @@ def misc_sf(x):
 
 
 def misc_gen_numbers(rng):
+    if rng.random() < 0.6:
+        return misc_numeff.gen(rng)
     a = rng.choice([0, 1, -1, 2, -2, 3, 7, -7, 2 ** 53 + 1, 2 ** 63, -2 ** 64, rng.randint(-50, 50)])
     b = rng.choice([0, 1, -1, 2, -2, 3, 7, -7, 2 ** 53 + 1, 2 ** 63, -2 ** 64, rng.randint(-50, 50)])
     if rng.random() < 0.4:
@@ -13572,6 +13575,8 @@ def misc_gen_numbers(rng):
 
 
 def misc_run_numbers(case):
+    if case.get("k") == "eff":
+        return misc_numeff.run(case)
     cname, meth = case["m"].split(".")
     a, b, fail = case["a"], case["b"], case["fail"]
     cls = getattr(misc_numbers, cname)

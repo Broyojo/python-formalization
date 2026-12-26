@@ -5,6 +5,7 @@ import PyLean.CoreLibs.Misc.Graphlib.Total
 import PyLean.CoreLibs.Misc.Sched.Props
 import PyLean.CoreLibs.Misc.Queue.SimpleLaws
 import PyLean.CoreLibs.Misc.Numbers.Props
+import PyLean.CoreLibs.Misc.Numbers.Entries
 import PyLean.CoreLibs.Misc.Types.Props
 import PyLean.CoreLibs.Misc.Types.EffWrong
 import PyLean.CoreLibs.Misc.Contextlib.Props
@@ -254,17 +255,17 @@ def queueEntries : List Entry := [
 
 def numbersEntries : List Entry := [
   { id := "misc-numbers-sub-rsub", pyFile := "Lib/numbers.py"
-    pyFns := ["Complex.__sub__", "Complex.__rsub__"]
+    pyFns := []
     statement := "For every subclass whose + and unary - implement an abelian group, __sub__ is x + (-y) and __rsub__ is y + (-x)."
     source := "docstrings of __sub__, __rsub__"
     status := .proven, prop := ``Numbers.ComplexSubRsub, thm := some ``Numbers.complexSubRsub_proven },
   { id := "misc-numbers-sub-neg-first", pyFile := "Lib/numbers.py"
-    pyFns := ["Complex.__sub__", "Complex.__rsub__"]
+    pyFns := []
     statement := "__sub__ and __rsub__ evaluate unary - first: its exception is the result."
     source := "invariant"
     status := .proven, prop := ``Numbers.ComplexSubNegFirst, thm := some ``Numbers.complexSubNegFirst_proven },
   { id := "misc-numbers-bool", pyFile := "Lib/numbers.py"
-    pyFns := ["Complex.__bool__"]
+    pyFns := []
     statement := "When == is equality of values, bool(x) is x != 0."
     source := "docstring of __bool__"
     status := .proven, prop := ``Numbers.ComplexBool, thm := some ``Numbers.complexBool_proven },
@@ -279,13 +280,12 @@ def numbersEntries : List Entry := [
     source := "docstring of __divmod__"
     status := .proven, prop := ``Numbers.RealDivmodEuclid, thm := some ``Numbers.realDivmodEuclid_proven },
   { id := "misc-numbers-real-components", pyFile := "Lib/numbers.py"
-    pyFns := ["Real.real", "Real.imag", "Real.conjugate", "Real.__complex__"]
+    pyFns := []
     statement := "real and conjugate agree and are the number when + is the identity, imag is 0, and complex(x) is (float(x), 0)."
     source := "docstrings of Real.real, imag, conjugate, __complex__"
     status := .proven, prop := ``Numbers.RealComponents, thm := some ``Numbers.realComponents_proven },
   { id := "misc-numbers-integral-rational", pyFile := "Lib/numbers.py"
-    pyFns := ["Integral.__float__", "Integral.numerator", "Integral.denominator", "Integral.__index__",
-              "Rational.__float__"]
+    pyFns := []
     statement := "Rational.__float__ on the Integral properties gives Integral.__float__ whenever n / 1 is float(n), and __index__ is int(self)."
     source := "docstrings of Integral, Rational.__float__"
     status := .proven, prop := ``Numbers.IntegralRationalAgree, thm := some ``Numbers.integralRationalAgree_proven },
@@ -295,7 +295,7 @@ def numbersEntries : List Entry := [
     source := "bodies of the abstract methods"
     status := .proven, prop := ``Numbers.AbstractStubs, thm := some ``Numbers.abstractStubs_proven },
   { id := "misc-numbers-mixin-over-stub", pyFile := "Lib/numbers.py"
-    pyFns := ["Complex.__sub__", "Complex.__rsub__"]
+    pyFns := []
     statement := "A mixin over a primitive that is still abstract raises NotImplementedError; it cannot return a wrong number."
     source := "invariant"
     status := .proven, prop := ``Numbers.MixinOverStub, thm := some ``Numbers.mixinOverStub_proven }
@@ -861,7 +861,7 @@ def weakrefEntries : List Entry := [
 ]
 
 def entries : List Entry :=
-  graphlibEntries ++ schedEntries ++ queueEntries ++ numbersEntries ++ keywordEntries ++
+  graphlibEntries ++ schedEntries ++ queueEntries ++ numbersEntries ++ numbersEffEntries ++ keywordEntries ++
     typesEntries ++ contextlibEntries ++ weakrefEntries
 
 end PyLean.CoreLibs.Misc

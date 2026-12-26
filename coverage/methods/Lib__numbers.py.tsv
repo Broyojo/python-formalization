@@ -1,14 +1,14 @@
 file	line	endline	name	signature	status	entry	note
 Lib/numbers.py	71	72	Complex.__complex__	__complex__(self)	todo		withdrawn: constant NotImplementedError stubs
-Lib/numbers.py	74	76	Complex.__bool__	__bool__(self)	todo		withdrawn: ComplexBool assumes that == never raises and is equality of values, so its comment's 'an exception from __eq__ is the result' is not stated and a __bool__ that swallows it passes; eq is Bool-valued, but self != 0 is any object: :76 returns what __ne__ returned, a non-bool one being a TypeError of bool(), and the default object.__ne__ negates the truth of __eq__'s result, which may raise, or passes NotImplemented on to the reflected __ne__ of int and then identity; a subclass's own __ne__ is out of the model, a limit not given in the entry; state it over an arbitrary fallible object-valued !=
+Lib/numbers.py	74	76	Complex.__bool__	__bool__(self)	todo		awaiting re-review: misc-numbers-bool-any
 Lib/numbers.py	80	85	Complex.real	real(self)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	89	94	Complex.imag	imag(self)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	97	99	Complex.__add__	__add__(self, other)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	102	104	Complex.__radd__	__radd__(self, other)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	107	109	Complex.__neg__	__neg__(self)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	112	114	Complex.__pos__	__pos__(self)	todo		withdrawn: constant NotImplementedError stubs
-Lib/numbers.py	116	118	Complex.__sub__	__sub__(self, other)	todo		withdrawn: the exception of -other is pinned, but the result only under AddHom, where + and - never raise and + is commutative: the exception of __add__ is unstated (its comment does not say so either), and -other + self, the operands swapped, passes; state __sub__ p x y = (p.neg y >>= p.add x) case by case for arbitrary raising operators, with two results per order distinguished; misc-numbers-mixin-over-stub is an instance of the first case
-Lib/numbers.py	120	122	Complex.__rsub__	__rsub__(self, other)	todo		withdrawn: the exception of -self is pinned, but the result only under AddHom, where + and - never raise and + is commutative: the exception of + is unstated, and other + -self, which calls __add__ of other instead of self's, passes; state each case for arbitrary raising operators with the operand order fixed; misc-numbers-mixin-over-stub is an instance of the first case
+Lib/numbers.py	116	118	Complex.__sub__	__sub__(self, other)	todo		awaiting re-review: misc-numbers-sub-any
+Lib/numbers.py	120	122	Complex.__rsub__	__rsub__(self, other)	todo		awaiting re-review: misc-numbers-rsub-any
 Lib/numbers.py	125	127	Complex.__mul__	__mul__(self, other)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	130	132	Complex.__rmul__	__rmul__(self, other)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	135	137	Complex.__truediv__	__truediv__(self, other)	todo		withdrawn: constant NotImplementedError stubs
@@ -31,15 +31,15 @@ Lib/numbers.py	249	251	Real.__mod__	__mod__(self, other)	todo		withdrawn: consta
 Lib/numbers.py	254	256	Real.__rmod__	__rmod__(self, other)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	259	263	Real.__lt__	__lt__(self, other)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	266	268	Real.__le__	__le__(self, other)	todo		withdrawn: constant NotImplementedError stubs
-Lib/numbers.py	271	273	Real.__complex__	__complex__(self)	todo		withdrawn: RealComponents gives only success, when float(self) returns and complex(f) is (f, 0) for every f: the exceptions of float(self) and of complex() are unstated, so a body that answers 0j when float() raises (OverflowError of a huge Rational) passes; state it for arbitrary fallible float() and complex()
-Lib/numbers.py	276	278	Real.real	real(self)	todo		withdrawn: stated only as equal to conjugate, and as x when unary + is the identity, so `return self` passes for both twins and the exception or a different result of __pos__ is unstated; the general law real(x) = +x is in no statement (and alone is an rfl on a one-line body)
-Lib/numbers.py	281	283	Real.imag	imag(self)	todo		withdrawn: a constant body: imag = p.zero is rfl, and p.zero is a free field of Prims never tied to the int 0; there is nothing to prove, so exclude it as trivial: (one constant, no branch)
-Lib/numbers.py	285	287	Real.conjugate	conjugate(self)	todo		withdrawn: stated only as equal to real, and as x when unary + is the identity, so `return self` passes for both twins and the exception or a different result of __pos__ is unstated; the general law conjugate(x) = +x is in no statement (and alone is an rfl on a one-line body)
+Lib/numbers.py	271	273	Real.__complex__	__complex__(self)	todo		awaiting re-review: misc-numbers-complex-any
+Lib/numbers.py	276	278	Real.real	real(self)	todo		awaiting re-review: misc-numbers-real-any
+Lib/numbers.py	281	283	Real.imag	imag(self)	excluded		trivial: the body is `return 0`, one constant with no branch and no call: there is nothing to prove
+Lib/numbers.py	285	287	Real.conjugate	conjugate(self)	todo		awaiting re-review: misc-numbers-conjugate-any
 Lib/numbers.py	303	305	Rational.numerator	numerator(self)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	309	314	Rational.denominator	denominator(self)	todo		withdrawn: constant NotImplementedError stubs
-Lib/numbers.py	317	325	Rational.__float__	__float__(self)	todo		withdrawn: stated only on Integral's own numerator and denominator with + the identity and n / 1 = float(n), so a body returning float(int(self.numerator)) without the division passes; unstated are any other denominator, the quotient int(n) / int(d) itself (true division of ints, no overflow for huge pairs, ZeroDivisionError for 0), the order numerator, int(), denominator, int(), and the exception of each of the five steps
+Lib/numbers.py	317	325	Rational.__float__	__float__(self)	todo		awaiting re-review: misc-numbers-rational-float-any
 Lib/numbers.py	338	340	Integral.__int__	__int__(self)	todo		withdrawn: constant NotImplementedError stubs
-Lib/numbers.py	342	344	Integral.__index__	__index__(self)	todo		withdrawn: __index__ p x = p.toInt x is rfl on a one-line body and restates the definition; what int(self) does is not modelled (__int__ looked up on the type, a result that is not an int: TypeError, a strict int subclass: DeprecationWarning), nor stated that an exception of it passes through
+Lib/numbers.py	342	344	Integral.__index__	__index__(self)	todo		awaiting re-review: misc-numbers-index-any
 Lib/numbers.py	347	355	Integral.__pow__	__pow__(self, exponent, modulus=None)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	358	360	Integral.__lshift__	__lshift__(self, other)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	363	365	Integral.__rlshift__	__rlshift__(self, other)	todo		withdrawn: constant NotImplementedError stubs
@@ -52,6 +52,6 @@ Lib/numbers.py	393	395	Integral.__rxor__	__rxor__(self, other)	todo		withdrawn: 
 Lib/numbers.py	398	400	Integral.__or__	__or__(self, other)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	403	405	Integral.__ror__	__ror__(self, other)	todo		withdrawn: constant NotImplementedError stubs
 Lib/numbers.py	408	410	Integral.__invert__	__invert__(self)	todo		withdrawn: constant NotImplementedError stubs
-Lib/numbers.py	413	415	Integral.__float__	__float__(self)	todo		withdrawn: stated only as equal to Rational.__float__ under + the identity and n / 1 = float(n): two bodies wrong in the same way pass, and neither the value float(int(self)) nor the exceptions of int(self) and of float() of a huge int (OverflowError) are stated on their own
-Lib/numbers.py	418	420	Integral.numerator	numerator(self)	todo		withdrawn: no conjunct states numerator: it occurs only as a hypothesis, p.numerator = Integral.numerator p, with + the identity, so `return self` passes, and the exception of __pos__ is unstated
-Lib/numbers.py	423	425	Integral.denominator	denominator(self)	todo		withdrawn: no conjunct states denominator: it occurs only as a hypothesis, and p.one is a free field of Prims tied to 1 only through int(p.one) = 1; a constant body, so exclude it as trivial: (one constant, no branch)
+Lib/numbers.py	413	415	Integral.__float__	__float__(self)	todo		awaiting re-review: misc-numbers-integral-float-any
+Lib/numbers.py	418	420	Integral.numerator	numerator(self)	todo		awaiting re-review: misc-numbers-numerator-any
+Lib/numbers.py	423	425	Integral.denominator	denominator(self)	excluded		trivial: the body is `return 1`, one constant with no branch and no call: there is nothing to prove
