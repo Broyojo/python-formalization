@@ -173,7 +173,7 @@ mutual
       validateArgs used fns rest
   termination_by as => 2 * sizeOf as
 
-  /-- `args->vararg && args->vararg->annotation && !validate_expr(...)`, `:135-138`, `:141-144`. -/
+  /-- `args->vararg && args->vararg->annotation && !validate_expr(...)`, `:134-137`, `:140-143`. -/
   def validateVararg (used : Stack) (fns : List CFn) : Option Arg → V
     | none => ok1
     | some (.mk _ _ annotation _) => validateOpt used fns annotation .load
