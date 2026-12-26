@@ -12997,6 +12997,7 @@ def enumdc_d1run(case):
 # ====== BEGIN AREA misc (Lib/contextlib.py, Lib/numbers.py, Lib/keyword.py, Lib/types.py, Lib/weakref.py, Lib/graphlib.py, Lib/sched.py, Lib/queue.py) ======
 # Everything for this area stays between these two markers; prefix top-level names with misc_.
 import graphlib as misc_graphlib  # noqa: E402
+import corelibs_graphlib_eff as misc_gleff  # noqa: E402
 
 
 def misc_res(thunk):
@@ -13016,6 +13017,8 @@ def misc_gl_dump(ts):
 
 
 def misc_gen_graphlib(rng):
+    if rng.random() < 0.6:
+        return misc_gleff.gen(rng)
     n = rng.choice([1, 2, 3, 4, 6, 8])
     nodes = list(range(n))
     def preds():
@@ -13055,6 +13058,8 @@ def misc_gen_graphlib(rng):
 
 
 def misc_run_graphlib(case):
+    if case.get("k") == "eff":
+        return misc_gleff.run(case)
     graph = case["graph"]
     if graph is not None:
         graph = {k: v for k, v in graph}

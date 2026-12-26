@@ -27,7 +27,7 @@ def mtEntries : List Entry := [
     prop := ``GetrandbitsBits, thm := some ``getrandbitsBits_proven },
   { id := "rand-getrandbits-any", pyFile := "Modules/_randommodule.c", pyFns := ["_random_Random_getrandbits_impl"]
     statement := "getrandbits(k) for any object k: k is converted by its __index__, whose exception is the outcome (a TypeError without one); then a negative int is ValueError 'Cannot convert negative int' and one of 2**64 or more is OverflowError 'Python int too large for C uint64_t', nothing drawn; otherwise the bits are drawn from the generator as __index__ left it."
-    source := "Objects/longobject.c:1812-1830, 1282-1420; clinic/_randommodule.c.h", status := .proven
+    source := "Objects/longobject.c:1812-1830, 1282-1463; clinic/_randommodule.c.h", status := .proven
     prop := ``GetrandbitsBody, thm := some ``getrandbitsBody_proven },
   { id := "rand-seed-time-pid-key", pyFile := "Modules/_randommodule.c", pyFns := ["random_seed_time_pid"]
     statement := "random_seed_time_pid reads the wall clock, the process id and the monotonic clock, in that order, and seeds with the five words: low and high word of the time, the pid, low and high word of the monotonic clock. An exception of a clock is the outcome, with the generator unchanged and the later clock not read."
@@ -41,11 +41,11 @@ def mtEntries : List Entry := [
     notes := "int objects are always allocated. The difftest seeds with ints and scripted objects, not with None." },
   { id := "rand-seed-method-any", pyFile := "Modules/_randommodule.c", pyFns := ["_random_Random_seed_impl"]
     statement := "seed() is random_seed(None) and seed(n) is random_seed(n), exceptions and the state after them included. More arguments are TypeError 'seed expected at most 1 argument, got N' with nothing changed."
-    source := "seed() docstring; clinic/_randommodule.c.h:58-79, _randommodule.c:396-403", status := .proven
+    source := "seed() docstring; clinic/_randommodule.c.h:48-68, _randommodule.c:396-403", status := .proven
     prop := ``SeedMethodBody, thm := some ``seedMethodBody_proven },
   { id := "rand-init-any", pyFile := "Modules/_randommodule.c", pyFns := ["random_init_impl"]
     statement := "_random.Random.__init__ on an instance, new or in use: keyword arguments are TypeError 'Random() takes no keyword arguments', unless the class has its own __new__, which makes them pass; then more than one argument is TypeError 'Random expected at most 1 argument, got N'; both leave the generator unchanged. Otherwise the outcome and the state are those of random_seed with the argument, or with none."
-    source := "clinic/_randommodule.c.h:155-186, _randommodule.c:562-566", status := .proven
+    source := "clinic/_randommodule.c.h:150-176, _randommodule.c:562-566", status := .proven
     prop := ``InitBody, thm := some ``initBody_proven },
   { id := "rand-setstate-any", pyFile := "Modules/_randommodule.c", pyFns := ["_random_Random_setstate_impl"]
     statement := "setstate refuses what is no tuple (TypeError) and a length other than 625 (ValueError). Then the first of the 624 words that is no int in [0, 2**64) is the outcome: TypeError 'an integer is required', its __index__ not called, or an OverflowError. Then the index is converted, by __index__ if it has one, whose exception is the outcome; beyond a C long it is an OverflowError, outside [0, 624] ValueError 'invalid state'. No failure writes to the generator. Otherwise its state is the words modulo 2**32 and that index."

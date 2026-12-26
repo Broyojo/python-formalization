@@ -94,7 +94,7 @@ def seedE (W : RWorld σ) (arg : SArg (State × σ)) : Eff (State × σ) Unit :=
 /-- `_PyArg_CheckPositional(name, nargs, 0, 1)`, Python/getargs.c:2836-2877, for `nargs > 1`. -/
 def atMostOne (name : String) (nargs : Nat) : PyExc := .typeError s!"{name} expected at most 1 argument, got {nargs}"
 
-/-- `_random.Random.seed(*args)`: clinic/_randommodule.c.h:58-79, then `_random_Random_seed_impl`,
+/-- `_random.Random.seed(*args)`: clinic/_randommodule.c.h:48-68, then `_random_Random_seed_impl`,
 _randommodule.c:396-403. -/
 def seedMethodE (W : RWorld σ) (args : List (SArg (State × σ))) : Eff (State × σ) Unit :=
   match args with
@@ -102,7 +102,7 @@ def seedMethodE (W : RWorld σ) (args : List (SArg (State × σ))) : Eff (State 
   | [n] => seedE W n
   | args => Eff.throw (atMostOne "seed" args.length)
 
-/-- `_random.Random.__init__(self, *args, **kwargs)`: `random_init`, clinic/_randommodule.c.h:155-186, then
+/-- `_random.Random.__init__(self, *args, **kwargs)`: `random_init`, clinic/_randommodule.c.h:150-176, then
 `random_init_impl`, _randommodule.c:562-566. `ownNew` is true when the class of `self` has another `tp_new` than
 `_random.Random`: keyword arguments are then for its `__new__`, and pass here. `nkw` counts them. -/
 def initE (W : RWorld σ) (ownNew : Bool) (nkw : Nat) (args : List (SArg (State × σ))) : Eff (State × σ) Unit :=
@@ -157,7 +157,7 @@ def drawBits (W : RWorld σ) (k : Nat) : Eff (State × σ) Nat := fun s =>
   (r.1, (r.2, s.2))
 
 /-- `_random.Random.getrandbits(k)`: `_PyLong_UInt64_Converter`, Objects/longobject.c:1812-1830 with
-`PyLong_AsNativeBytes`, :1282-1420, then `_random_Random_getrandbits_impl`, _randommodule.c:507-550. -/
+`PyLong_AsNativeBytes`, :1282-1463, then `_random_Random_getrandbits_impl`, _randommodule.c:507-550. -/
 def getrandbitsE (W : RWorld σ) (k : PObj (State × σ)) : Eff (State × σ) Nat := do
   let v ← pyIndexRaw W.warn k
   if v.val < 0 then Eff.throw (.valueError "Cannot convert negative int")

@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.Misc.Common
 import PyLean.CoreLibs.Misc.Graphlib.Model
+import PyLean.CoreLibs.Misc.Graphlib.EffTape
 
 /-! Script runner for `misc.graphlib` cases: `{"graph": null | [[node, [preds]], ...],
 "ops": [[name, args...], ...]}`, nodes are ints. The result lists every operation's outcome and
@@ -49,6 +50,7 @@ def step (s : Sorter Int) (last : List Int) (op : Json) :
   | o => throw s!"unknown op {o}"
 
 def run (j : Json) : Except String Json := do
+  if (j.getObjVal? "k").toOption.isSome then return ← Eff.Tape.runEff j
   let g ← field j "graph"
   let graph ← match g with
     | .null => pure none
