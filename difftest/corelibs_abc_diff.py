@@ -383,7 +383,8 @@ def pick_for(rng, c):
             elif k == "items":
                 marks["next"], marks["own"] = ["o1", "o2", "o3", "o4"], True
         extra = fx(rng, rng.choice([1, 1, 2])) if rng.random() < busy else []
-        if c["op"] in ("issub", "register") and rng.random() < .002:
+        # _abc_subclasscheck holds K7 itself while it asks about it, so K7 cannot die there
+        if c["op"] in ("issub", "register") and rng.random() < .002 and not line.endswith(" K7"):
             extra = [["kill"]]
         return out, extra
 
