@@ -5661,6 +5661,12 @@ textlibs-re-sre-richcompare	proven	Modules/_sre/sre.c	pattern_richcompare
 textlibs-re-sre-compile	proven	Modules/_sre/sre.c	_sre_compile_impl,pattern_groupindex
 textlibs-re-sre-pattern-repr	proven	Modules/_sre/sre.c	pattern_repr
 textlibs-re-sre-match-getitem	proven	Modules/_sre/sre.c	match_getitem
+textlibs-re-sre-category	proven	Modules/_sre/sre.c	sre_category
+textlibs-re-sre-char-loc-ignore	proven	Modules/_sre/sre.c	char_loc_ignore
+textlibs-re-sre-ascii-case	proven	Modules/_sre/sre.c	_sre_ascii_iscased_impl,_sre_ascii_tolower_impl
+textlibs-re-sre-match-index	proven	Modules/_sre/sre.c	match_getindex,match_getslice_by_index,match_getslice
+textlibs-re-sre-match-groups	proven	Modules/_sre/sre.c	match_group,_sre_SRE_Match_groups_impl,_sre_SRE_Match_groupdict_impl
+textlibs-re-sre-match-span	proven	Modules/_sre/sre.c	_sre_SRE_Match_start_impl,_sre_SRE_Match_end_impl,_sre_SRE_Match_span_impl
 textlibs-re-sre-validate	proven	Modules/_sre/sre.c	_validate_charset,_validate_inner,_validate_outer,_validate
 textlibs-re-sre-bigcharset-wrap	refuted	Modules/_sre/sre.c	_validate_charset
 textlibs-re-sre-last	proven	Modules/_sre/sre.c	match_lastindex_get,match_lastgroup_get

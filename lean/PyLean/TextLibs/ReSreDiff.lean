@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.ReSreObj
+import PyLean.TextLibs.ReSreMatchDiff
 
 /-! `re.sre` difftest cases (`difftest/textlibs_diff.py`, `ReSre`): the `Modules/_sre/sre.c` layer
 of `TextLibs/ReSre.lean` and `TextLibs/ReSreObj.lean`, with the engine model of
@@ -30,6 +31,7 @@ def decObj (j : Json) : Except String SObj := do
   | "bytearray" => return .buf d .other false "bytearray"
   | "mv" | "mvw" => return .buf d .other false "memoryview"
   | "array" => return .buf d .other false "array.array"
+  | "bf" => return .buf d .other false "BF"
   | "mvnc" => return .badbuf "memoryview" (.ok [97, 99])
   | "mvrel" => return .badbuf "memoryview" (.error (.valueError "operation forbidden on released memoryview object"))
   | "int" => return .other "int"
@@ -158,8 +160,9 @@ def run (j : Json) : Except String Json := do
     return match f with
       | "uic" => encPy toJson (unicodeIscasedF a)
       | "uil" => encPy toJson (unicodeTolowerF a)
-      | "aic" => encPy toJson (do return asciiIscased (← intArg a) : Py Bool)
-      | _ => encPy toJson (do return asciiTolower (← intArg a) : Py Int)
+      | "aic" => encPy toJson (asciiIscasedF a)
+      | _ => encPy toJson (asciiTolowerF a)
+  if op == "cat" || op == "loc" then return ← Live.runCat j
   let p ← decPat j
   match op with
   | "match" | "prefixmatch" | "fullmatch" | "search" =>
@@ -291,6 +294,12 @@ def run (j : Json) : Except String Json := do
       match ← matchLike modelEng .search p s posDefault endposDefault with
       | none => return toJson "nomatch"
       | some m => return encOptVal (← matchGetitem m k))
+  | "live" =>
+    let s ← decObj (← field j "s")
+    match matchLike modelEng .search p s posDefault endposDefault with
+    | .error e => throw s!"live: {e.message}"
+    | .ok none => return Json.mkObj [("ok", toJson "nomatch")]
+    | .ok (some m) => Live.runLive decIArg m j
   | "reprf" =>
     let pattern ← match j.getObjVal? "obj" with
       | .ok .null => pure none
