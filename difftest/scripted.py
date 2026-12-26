@@ -11,7 +11,7 @@ import warnings
 warnings.simplefilter("ignore", DeprecationWarning)  # an `__index__` that returns a bool
 EXC = {c.__name__: c for c in (ValueError, TypeError, IndexError, KeyError, AttributeError, OSError, RecursionError, UnicodeError,
                                RuntimeError, OverflowError, EOFError)}
-CLASSES = {"str": str, "bytes": bytes, "int": int}
+CLASSES = {"str": str, "bytes": bytes, "int": int, "RegexFlag": re.RegexFlag}
 
 
 class Boom(BaseException):
@@ -67,6 +67,9 @@ class Base:
         if type(k) is slice:
             return step("slice", self, k.start, k.stop)
         return step("item", self, k)
+
+    def __contains__(self, o):
+        return step("contains", self, o)
 
     def __iter__(self):
         return step("iter", self)

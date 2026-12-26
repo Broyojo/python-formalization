@@ -167,6 +167,8 @@ inductive Op where
   | item | slice
   /-- `iter(a)`. -/
   | iter
+  /-- `b in a`, before the truth test of what `__contains__` gives. -/
+  | contains
   /-- `a.name(b, ...)`: the attribute, and then the call. The other arguments are constants or variables, so nothing runs
   between the two. -/
   | meth (name : String)
@@ -179,6 +181,7 @@ structure OWorld (σ O : Type) where
   int : Int → O
   /-- An exact `str`. -/
   str : PStr → O
+  bytes : PStr → O
   /-- A new tuple and a new list. -/
   tuple : List O → O
   list : List O → O

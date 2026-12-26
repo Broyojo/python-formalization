@@ -141,10 +141,13 @@ def tapeDecimal (lim : Nat) (k : Nat) (v : V) : JM St V PStr :=
   match v.asInt, v with
   | some i, _ => lift (decText lim i)
   | none, .ext n =>
-    if n < 100 then do
-      match (← step "int" [v]).asInt with
-      | some i => lift (decText lim i)
-      | none => bad
+    if n < 100 then fun s => match step "int" [v] s with
+      | (.ok r, s) => match r.asInt with
+        | some i => lift (decText lim i) s
+        | none => bad s
+      -- a `TypeError` of `__int__` is replaced, other exceptions are not
+      | (.error (.py (.typeError _)), s) => bad s
+      | (.error e, s) => (.error e, s)
     else bad
   | none, _ => bad
 
@@ -263,6 +266,13 @@ def tapeUnpack2 (v : V) : JM St V (V × V) :=
         | none => pure (a, b)
         | some _ => raise (.py (.valueError "too many values to unpack (expected 2)"))
 
+/-- `b in a`, for a `str` or `bytes` `b` of one character. -/
+def tapeContains (a b : V) : JM St V V :=
+  match a, b with
+  | .ext _, _ => step "contains" [a, b]
+  | .str t, .str [c] | .bytes t, .bytes [c] => pure (.bool (t.contains c))
+  | _, _ => outside
+
 /-- The places where `p` starts in `t`, counted from `k`, for a `p` of one character. -/
 def placesOf (c : Nat) : Nat → PStr → List Nat
   | _, [] => []
@@ -286,7 +296,8 @@ def methodsOf : V → List String
 def tapeGet (o : V) (k : String) : JM St V V :=
   match o with
   | .ext _ => step "get" [o, .glob k]
-  | .flag n => if k = "value" then pure (.int n) else outside
+  | .flag n => if k = "value" then pure (.int n)
+    else raise (.py (.named "AttributeError" s!"'RegexFlag' object has no attribute '{k}'"))
   | _ => if k ∈ methodsOf o then pure (.bound o k)
     else raise (.py (.named "AttributeError" s!"'{o.typeName}' object has no attribute '{k}'"))
 
@@ -324,6 +335,7 @@ def tape (lim : Nat) : OWorld St V where
   bool := .bool
   int := .int
   str := .str
+  bytes := .bytes
   tuple l := .tup (.chain l)
   list l := .list (.chain l)
   glob := .glob
@@ -340,6 +352,7 @@ def tape (lim : Nat) : OWorld St V where
     | .item, [a, b] => tapeItem a b
     | .slice, [a, i, j] => tapeSlice a i j
     | .iter, [a] => tapeIter a
+    | .contains, [a, b] => tapeContains a b
     | .meth n, a :: args => do let f ← tapeGet a n; tapeCall f args
     | _, _ => outside
   next := tapeNext

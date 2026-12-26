@@ -18,6 +18,7 @@ def quiet (env : ToolEnv) (input : PStr) : ToolWorld PStr PStr where
   bool _ := []
   int _ := []
   str t := t
+  bytes t := t
   tuple _ := []
   list _ := []
   glob _ := []

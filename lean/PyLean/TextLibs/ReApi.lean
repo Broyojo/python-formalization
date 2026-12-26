@@ -839,27 +839,36 @@ def shuffleArgs (fn first : String) (least : Nat) (args : List Int) (kwFirst kwF
           .error (.typeError s!"{fn}() takes from {least} to {least + 2} positional arguments but {least + 2 + rest.length} were given")
         else .ok (a, b)
 
-/-- A `Scanner`, `Lib/re/__init__.py:394-413`: its pattern object. `flags` is not passed through
-`fix_flags` for the combined pattern, and each phrase is parsed in a state of its own. -/
-def scannerInit (istext : Bool) (phrases : List (List Nat)) (flags : Nat) : Py Pat := do
-  let parsed ← phrases.mapM (fun ph => do
-    let x ← parse istext ph flags
-    if x.groupwidths.length ≠ 1 then throw (.valueError "Cannot use capturing groups in re.Scanner")
-    return x)
-  let n := phrases.length
-  let wrap (gid : Nat) (x : Parsed) : List Node := [.subpattern (some gid) 0 0 x.p]
-  let alts := parsed.zipIdx.map fun (x, i) => wrap (i + 1) x
-  let frags ← parsed.zipIdx.mapM fun (x, i) => do
+/-- `_compiler.compile(p)` for the combined pattern of a `Scanner`, `Lib/re/__init__.py:404-413`: a `BRANCH` over the groups
+`alts`, each around a parsed phrase whose width `widths` has. `flags` is not passed through `fix_flags`, and each phrase was
+parsed in a state of its own. -/
+def combine (flags : Nat) (widths : List (Nat × Nat)) (alts : List (Nat × Parsed)) : Py Pat := do
+  let frags ← alts.mapM fun (gid, x) => do
     let c ← compList x.groupwidths flags x.p
-    return [OP_MARK, i * 2] ++ c ++ [OP_MARK, i * 2 + 1]
+    return [OP_MARK, (gid - 1) * 2] ++ c ++ [OP_MARK, (gid - 1) * 2 + 1]
   let body := frags.foldr (fun c rest => [c.length + 3] ++ c ++ [OP_JUMP, rest.length + 1] ++ rest) [OP_FAILURE]
-  let widths := parsed.map fun x => getwidth x.groupwidths x.p
   let lo := widths.foldl (fun acc w => Nat.min acc w.1) MAXWIDTH
   let hi := widths.foldl (fun acc w => Nat.max acc w.2) 0
-  let code := (compileInfoW (Nat.min lo MAXWIDTH, Nat.min hi MAXWIDTH) [.branch alts] flags ++
+  let branch : List Node := [.branch (alts.map fun (gid, x) => [.subpattern (some gid) 0 0 x.p])]
+  let code := (compileInfoW (Nat.min lo MAXWIDTH, Nat.min hi MAXWIDTH) branch flags ++
     (OP_BRANCH :: body) ++ [OP_SUCCESS]).toArray
-  validate code n
-  return ⟨none, code, n, [], -1, flags⟩
+  validate code alts.length
+  return ⟨none, code, alts.length, [], -1, flags⟩
+
+/-- A phrase of a `Scanner`, a `str` or `bytes`: parsed on its own, and refused when it has a group. -/
+def scannerPhrase (flags : Nat) (ph : Bool × List Nat) : Py Parsed :=
+  match parse ph.1 ph.2 flags with
+  | .error e => .error e
+  | .ok x => if x.groups ≠ 1 then .error (.valueError "Cannot use capturing groups in re.Scanner") else .ok x
+
+/-- A `Scanner`, `Lib/re/__init__.py:394-413`: its pattern object, for phrases of any kinds. -/
+def scannerPat (phrases : List (Bool × List Nat)) (flags : Nat) : Py Pat := do
+  let parsed ← phrases.mapM (scannerPhrase flags)
+  combine flags (parsed.map fun x => getwidth x.groupwidths x.p) (parsed.zipIdx.map fun (x, i) => (i + 1, x))
+
+/-- `scannerPat` for phrases of one kind. -/
+def scannerInit (istext : Bool) (phrases : List (List Nat)) (flags : Nat) : Py Pat :=
+  scannerPat (phrases.map fun ph => (istext, ph)) flags
 
 /-- `Scanner.scan`, `Lib/re/__init__.py:414-433`: `actions[i]`, `none` for `None`. -/
 def scanLoopS {α : Type} [Inhabited α] (actions : List (Option α)) (ms : List MatchR) (i : Nat) :
