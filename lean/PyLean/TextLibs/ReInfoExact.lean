@@ -46,7 +46,10 @@ theorem simple_unit : ∀ p, simple p = true → UnitPat p
   | [.groupref _], h => by simp [simple, simpleNode] at h
   | [.grouprefExists _ _ _], h => by simp [simple, simpleNode] at h
 
-theorem simpleExact_proven : SimpleIs simple := by
+/-- `_simple`, `Lib/re/_compiler.py:412-419`, is as `SimpleIs` says. -/
+def SimpleExact : Prop := SimpleIs simple
+
+theorem simpleExact_proven : SimpleExact := by
   refine fun p => ⟨simple_unit p, fun h => ?_⟩
   induction h with
   | group a d p _ ih => simpa only [simple, simpleNode] using ih

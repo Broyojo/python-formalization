@@ -692,7 +692,10 @@ theorem toList_eq (cm : Array Bool) : cm.toList = (List.range cm.size).map (cmAt
     have h3 : i < cm.size := by simpa using h1
     simp [cmAt, Array.getD_eq_getD_getElem?, h3]
 
-theorem optimizeExact_proven : OptimizeIs optimizeCharset := by
+/-- `_optimize_charset`, `Lib/re/_compiler.py:248-395`, is as `OptimizeIs` says. -/
+def OptimizeCharsetExact : Prop := OptimizeIs optimizeCharset
+
+theorem optimizeExact_proven : OptimizeCharsetExact := by
   intro charset f
   have h0 : Holds ({} : OSt) ({} : Marked) := ⟨rfl, rfl, rfl, by simp, fun x => by
     show cmAt (Array.replicate 256 false) x = _
