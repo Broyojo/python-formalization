@@ -1,3 +1,4 @@
+import PyLean.Bytecode.CellObjDiff
 import PyLean.DiffCore
 import PyLean.Bytecode.Specialize
 import PyLean.Bytecode.FrameSet
@@ -516,6 +517,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   | "iter_seq" => runIterSeq j
   | "enum_counts" => runEnum j
   | "cell_cmp" => runCell j
+  | "cell_new" => CellObj.runNew j
   | "run" => runProgram j false
   | "quick" => runProgram j true
   | "names" => runNames j

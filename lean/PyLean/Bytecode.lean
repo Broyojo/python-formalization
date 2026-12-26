@@ -7,6 +7,7 @@ import PyLean.Bytecode.FrameSet
 import PyLean.Bytecode.StackEffect
 import PyLean.Bytecode.IterObj
 import PyLean.Bytecode.IterObjMethods
+import PyLean.Bytecode.CellObj
 import PyLean.Bytecode.IterObjAnyWrong
 import PyLean.Bytecode.EnumObjWrong
 import PyLean.Bytecode.GenObj
@@ -546,11 +547,18 @@ def entries : List Entry := GenObj.entries ++ [
     source := "enum_next/enum_next_long, Objects/enumobject.c:179-272"
     status := .proven, prop := ``IterObj.EnumCounts, thm := some ``IterObj.enumCounts_proven
     notes := "The indices alone; bytecode-enum-next-any and bytecode-enum-numbers have the iterator, the items and the failures." },
+  { id := "bytecode-pycell-new", pyFile := "Objects/cellobject.c"
+    pyFns := ["PyCell_New"]
+    statement := "PyCell_New(obj) returns a new cell: an address where there was no cell before, which holds obj, that very object, or is empty when obj is NULL; every other cell is as it was. So two calls give two cells, and a write to one is not seen in the other. When the memory cannot be allocated the result is a MemoryError and nothing has changed."
+    source := "PyCell_New, Objects/cellobject.c:11-22; docs: c-api/cell"
+    status := .proven, prop := ``CellObj.PyCellNewAny, thm := some ``CellObj.pyCellNewAny_proven
+    notes := "CellObj.lean pyCellNew, over any allocator that gives an address not in use or fails. pyCellNew_unique: only this function satisfies the statement. Refuted there: one cell for all calls, no cell for NULL, the value not kept, a cell without memory. Reference counts and GC tracking have no part in it. Difftest typeobj_func_diff.py calls PyCell_New itself." },
   { id := "bytecode-cell-new", pyFile := "Objects/cellobject.c"
     pyFns := ["cell_new", "PyCell_New"]
-    statement := "cell() takes at most one positional argument and no keywords."
-    source := "cell_new, Objects/cellobject.c:36-53"
-    status := .proven, prop := ``IterObj.CellNew, thm := some ``IterObj.cellNew_proven },
+    statement := "types.CellType(*args, **kwargs): any keyword gives TypeError('cell() takes no keyword arguments'), whatever the arguments are; then more than one argument gives TypeError('cell expected at most 1 argument, got N'); neither makes a cell. Otherwise the result is that of PyCell_New: a new cell that holds the argument, that very object, or an empty one for no argument, or a MemoryError."
+    source := "cell_new, Objects/cellobject.c:37-53; _PyArg_NoKeywords and PyArg_UnpackTuple, Python/getargs.c:2835-2959; docstring of cell"
+    status := .proven, prop := ``CellObj.CellNewAny, thm := some ``CellObj.cellNewAny_proven
+    notes := "CellObj.lean cellNew. cellNew_unique: only this function satisfies the statement. Refuted there: the count before the keywords, another exception, extra arguments ignored, cell() refused, an empty dict of keywords refused. As in every call from Python, args is a tuple and kwargs NULL or a dict: the SystemErrors for anything else, which only C code can cause, are not modelled. Difftest typeobj_func_diff.py." },
   -- Frame-switching and unwinding invariants.
   { id := "bytecode-return-value", pyFile := "Python/bytecodes.c"
     pyFns := [op "RETURN_VALUE", op "_RETURN_VALUE", "_PyEval_FrameClearAndPop", "clear_thread_frame", "clear_gen_frame"]

@@ -287,16 +287,6 @@ def cellGet {α : Type} (c : Cell α) : Py α :=
 /-- `cell_set_contents`, lines 158-165; `del cell.cell_contents` is `obj = NULL`. -/
 def cellSet {α : Type} (_ : Cell α) (obj : Option α) : Cell α := obj
 
-/-- `cell_new`, lines 36-53: `none` for the `TypeError` paths, handled by the
-argument parser. -/
-def cellNew {α : Type} (args : List α) (nkw : Nat) : Except String (Cell α) :=
-  if nkw != 0 then .error "cell() takes no keyword arguments"
-  else
-    match args with
-    | [] => .ok none
-    | [x] => .ok (some x)
-    | _ => .error s!"cell expected at most 1 argument, got {args.length}"
-
 /-- `%.Ns` of `PyUnicode_FromFormat`, `unicode_fromformat_write_utf8`,
 `Objects/unicodeobject.c:2623-2661`: at most `n` bytes, and an incomplete UTF-8 sequence at the
 cut is dropped (`pconsumed`), so the longest prefix of whole characters whose encoding fits in
@@ -467,20 +457,6 @@ def CellContents : Prop :=
 theorem cellContents_proven : CellContents := by
   intro α c v
   exact ⟨rfl, rfl⟩
-
-/-- `cell()` takes at most one positional argument and no keywords. -/
-def CellNew : Prop :=
-  ∀ (α : Type) (x : α), cellNew [x] 0 = .ok (some x) ∧ cellNew ([] : List α) 0 = .ok none ∧
-    (∀ a b rest, (cellNew (a :: b :: rest : List α) 0).toOption = none) ∧
-    (∀ (l : List α) n, n ≠ 0 → (cellNew l n).toOption = none)
-
-theorem cellNew_proven : CellNew := by
-  intro α x
-  refine ⟨rfl, rfl, ?_, ?_⟩
-  · intro a b rest; simp [cellNew, Except.toOption]
-  · intro l n hn
-    have : (n != 0) = true := by simp [hn]
-    simp [cellNew, this, Except.toOption]
 
 /-- `enumerate(iterable, start)` binds its two arguments the same way however they
 are spelled. -/

@@ -1,7 +1,7 @@
 import PyLean.Registry
-import PyLean.TypeObj.MethObjWrong
+import PyLean.TypeObj.FuncObj
 
-/-! Registry entries of `MethObj.lean`: built-in methods (`Objects/methodobject.c`) and bound methods (`Objects/classobject.c`)
+/-! Registry entries of `MethObj.lean` and `FuncObj.lean` (`Objects/funcobject.c`): built-in methods (`Objects/methodobject.c`) and bound methods (`Objects/classobject.c`)
 over arbitrary objects, compared by identity, whose callbacks may change the state or raise. -/
 
 namespace PyLean.TypeObj
@@ -14,6 +14,10 @@ private def m (file id : String) (fns : List String) (statement source : String)
 
 private abbrev cf := m "Objects/methodobject.c"
 private abbrev bm := m "Objects/classobject.c"
+
+private def fu (id fn statement source : String) (prop thm : Lean.Name) (notes : String) : Entry :=
+  { id := id, pyFile := "Objects/funcobject.c", pyFns := [fn], statement := statement, source := source, status := .proven, prop := prop,
+    thm := some thm, notes := notes ++ " Difftest typeobj_func_diff.py." }
 
 def methObjEntries : List Entry := [
   cf "typeobj-cfunction-richcompare-any" ["meth_richcompare"]
@@ -55,6 +59,16 @@ def methObjEntries : List Entry := [
     "When a bound method dies, the callbacks of all its weak references run first, the newest first, each once and with the reference already dead; an exception of one goes to sys.unraisablehook and stops nothing. Only then are __func__ and __self__ released, in this order, which may run finalizers."
     "docs: weakref.ref; classobject.c:212-222, PyObject_ClearWeakRefs weakrefobject.c:1035-1117"
     ``MethObj.MethodDeallocAny ``MethObj.methodDeallocAny_proven
-    "The statement gives the result for every input. Refuted: the releases before the callbacks, the callbacks stopping at the first exception, no callback at all, __self__ released before __func__. Callbacks and releases are arbitrary functions of the state. Not modelled: a weak reference that is itself dying (:1091) and MemoryError (:1076)." ]
+    "The statement gives the result for every input. Refuted: the releases before the callbacks, the callbacks stopping at the first exception, no callback at all, __self__ released before __func__. Callbacks and releases are arbitrary functions of the state. Not modelled: a weak reference that is itself dying (:1091) and MemoryError (:1076).",
+  fu "typeobj-func-dealloc" "func_dealloc"
+    "When a function dies, the watchers of PyFunction_AddWatcher are told first; if one of them keeps the function, nothing else happens. Otherwise the callbacks of all its weak references run, the newest first, each once and with the reference already dead; an exception goes to sys.unraisablehook and stops nothing. Only then are its objects released, each if there is one, which may run finalizers: __globals__, __builtins__, __module__, __defaults__, __kwdefaults__, __doc__, __dict__, __closure__, the annotations, __annotate__, __type_params__, __name__, __qualname__, __code__, in this order."
+    "docs: weakref.ref, PyFunction_AddWatcher; funcobject.c:1218-1234, func_clear :1184-1215, PyObject_ClearWeakRefs weakrefobject.c:1035-1117"
+    ``FuncObj.FuncDeallocAny ``FuncObj.funcDeallocAny_proven
+    "FuncObj.lean. funcDealloc_unique: only this function satisfies the statement. Refuted there: the objects released before the callbacks, no callback, a kept function taken apart, the callbacks still seeing the function, the watchers told last, the code released first. Watchers, callbacks and releases are arbitrary functions of the state. Not modelled: a weak reference that is itself dying (:1091) and MemoryError (:1076). The watchers of the difftest set __module__ or keep the function; one that raises is not tested.",
+  fu "typeobj-classmethod-get" "cm_descr_get"
+    "classmethod.__get__(obj, type) returns a new method whose __func__ is the callable that the classmethod holds now and whose __self__ is type, whatever obj is; without a type it is type(obj), the real one and not obj.__class__. No Python code runs; a MemoryError is passed on. __get__(None, None) never gets here: its wrapper raises TypeError (typeobject.c:10406-10410), and C code always gives an object or a type."
+    "docs: Class Methods (descriptor howto), classmethod; funcobject.c:1535-1541, PyMethod_New classobject.c:65-84"
+    ``FuncObj.CmGetAny ``FuncObj.cmGetAny_proven
+    "FuncObj.lean. cmGet_unique: only this function satisfies the statement. Refuted there: type ignored, bound to the object, bound to obj.__class__, the classmethod itself as __func__. The difftest calls the slot by address, with NULL for either argument, on a classmethod that __init__ has changed too." ]
 
 end PyLean.TypeObj
