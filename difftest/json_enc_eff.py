@@ -14,8 +14,10 @@ CONST = {0: None, 1: True, 2: False}
 class NoteErr(Exception):
     st = None
 
-    def add_note(self, text):
-        NoteErr.st.call(f"note {self.args[0]} {text}")
+    @property
+    def add_note(self):
+        NoteErr.st.call(f"getnote {self.args[0]}")
+        return lambda text: NoteErr.st.call(f"note {self.args[0]} {text}")
 
 
 ERR = {"ValueError": ValueError, "TypeError": TypeError, "RuntimeError": RuntimeError, "KeyError": KeyError, "NoteErr": NoteErr,
@@ -87,6 +89,11 @@ class State:
     def text(self, line, default):
         o = self.call(line, default)
         return o if type(o) in TEXTS else default
+
+    def text_or_none(self, line, default):
+        """For `+` and `*`: None, too, so that newline_indent can be None with an indent."""
+        o = self.call(line, default)
+        return o if o is None or type(o) in TEXTS else default
 
     def default(self, o):
         return self.call(f"default {self.name(o)}", "d")
@@ -160,13 +167,13 @@ class Plain:
         return scripted_bool(self, True)
 
     def __add__(self, o):
-        return self._st.text(f"add {self._r} {self._st.name(o)}", "+")
+        return self._st.text_or_none(f"add {self._r} {self._st.name(o)}", "+")
 
     def __radd__(self, o):
-        return self._st.text(f"radd {self._r} {self._st.name(o)}", "+")
+        return self._st.text_or_none(f"radd {self._r} {self._st.name(o)}", "+")
 
     def __mul__(self, n):
-        return self._st.text(f"mul {self._r} {n}", "*")
+        return self._st.text_or_none(f"mul {self._r} {n}", "*")
 
     __repr__ = scripted_repr
 
@@ -414,5 +421,24 @@ def gen(rng):
                 indent = 1
         args = [odd(b(0.5)), odd(b(0.5)), 1 if cyclic else 2, odd(b(0.5)), odd(b(0.3)), indent, text(", ", ","), text(": ", ":"), 8,
                 rng.choice([10, 10, 10, 11, 12, any_obj()]), odd(b(0.4))]
+    tape = [outcome_() for _ in range(rng.choice([0, 10, 40]))]
+    if op == "make" and rng.random() < 0.35:
+        # An indent whose `*` and `+` are scripted: '{', then _indent * level, '\n' + that, and the separator + that.
+        objs += [["plain"], ["plain"], ["dict", [[k, rng.choice([0, 1, "a", "", any_obj()])] for k in "ab"[:rng.randint(1, 2)]]]]
+        p, q = 7 + len(objs), 8 + len(objs)
+        args[5], args[6] = p, rng.choice([q, q, args[6]])
+        root = rng.random()
+        if root < 0.8:
+            args[9] = 9 + len(objs)
+        plus = rng.choice([0, 0, 0, "", "n", p])
+        sep = rng.choice([0, "s", "s", q])
+        tape[:0] = [[[], ["d"]]] * (root < 0.8) + [[[], ["o", rng.choice([p, p, q, 0])]], [[], ["o", plus]], [[], ["o", sep]]]
+    elif op == "make" and rng.random() < 0.3:
+        # An item whose value fails: add_note is looked up, then the key's repr is made, then the note is added.
+        objs += [["strsub", "k"], ["plain"], ["dict", [[8 + len(objs) + 2, 8 + len(objs) + 3]]]]
+        args[4], args[5], args[9] = 2, 0, 9 + len(objs)
+        some = lambda: rng.choice([["d"], ["d"], ["d"], ["o", "t"], ["ValueError", f"n{rng.randint(0, 9)}"], ["NoteErr", "n"], ["GeneratorExit", ""]])
+        err = rng.choice([["NoteErr", "m"], ["NoteErr", "m"], ["NoteErr", "m"], ["ValueError", "m"], ["GeneratorExit", ""], ["StopIteration", ""]])
+        tape[:0] = [[[], ["d"]]] * 4 + [[[], err], [[], some()], [[], some()], [[], some()]]
     return {"mod": "json", "fn": "enceff", "op": op, "objs": objs, "args": args, "hasC": rng.random() < 0.7,
-            "level": rng.choice([0, 0, 1, 2]), "tape": [outcome_() for _ in range(rng.choice([0, 10, 40]))]}
+            "level": rng.choice([0, 0, 1, 2]), "tape": tape}

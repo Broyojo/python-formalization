@@ -199,7 +199,9 @@ theorem noted_det {W : World σ} {note : EM σ String} {q r r' : Py α × (List 
   rcases q with ⟨e | a, s⟩
   · cases hs : W.isExit e with
     | true => exact (h.2.1 e s rfl hs).trans (h'.2.1 e s rfl hs).symm
-    | false => exact then_det (h.2.2 e s rfl hs) (h'.2.2 e s rfl hs) fun _ _ x y => then_det x y fun _ _ x y => x.trans y.symm
+    | false =>
+      exact then_det (h.2.2 e s rfl hs) (h'.2.2 e s rfl hs) fun _ _ x y => then_det x y
+        fun _ _ x y => then_det x y fun _ _ x y => x.trans y.symm
   · exact (h.1 a s rfl).trans (h'.1 a s rfl).symm
 
 theorem enter_det {A : Args σ} {o : Obj} {s : List Obj × σ} {r r' : Py Unit × (List Obj × σ)} (h : EnterIs A o s r)
@@ -214,7 +216,7 @@ theorem enter_det {A : Args σ} {o : Obj} {s : List Obj × σ} {r r' : Py Unit �
 theorem newline_det {W : World σ} {A : Args σ} {level : Nat} {s : σ} {r r' : Py Obj × σ} (h : NewlineIs W A level s r)
     (h' : NewlineIs W A level s r') : r = r' := then_det h h' fun _ _ x y => x.trans y.symm
 
-theorem layout_det {W : World σ} {A : Args σ} {level : Nat} {s : σ} {r r' : Py (Option Obj × Obj) × σ} (h : LayoutIs W A level s r)
+theorem layout_det {W : World σ} {A : Args σ} {level : Nat} {s : σ} {r r' : Py (Obj × Obj) × σ} (h : LayoutIs W A level s r)
     (h' : LayoutIs W A level s r') : r = r' := by
   by_cases hi : A.indent = none'
   · exact (h.1 hi).trans (h'.1 hi).symm
@@ -309,9 +311,9 @@ theorem gens_det (W : World σ) (A : Args σ) : ∀ n : Nat,
           obtain ⟨b, b1, b2, x⟩ := x
           obtain ⟨b', b1', b2', y⟩ := y
           have hb : b = b' := by
-            cases hp : p.1 with
-            | none => exact (b1 hp).trans (b1' hp).symm
-            | some nl => exact (b2 nl hp).trans (b2' nl hp).symm
+            by_cases hi : A.indent = none'
+            · exact (b1 hi).trans (b1' hi).symm
+            · exact (b2 hi).trans (b2' hi).symm
           subst hb
           refine then_det x y fun _ _ x y => then_det x y fun _ _ x y => ?_
           obtain ⟨m, m1, x⟩ := x
@@ -384,9 +386,9 @@ theorem gens_det (W : World σ) (A : Args σ) : ∀ n : Nat,
             cases first with
             | false => exact (w3 rfl).trans (w3' rfl).symm
             | true =>
-              cases nl with
-              | none => exact (w1 rfl rfl).trans (w1' rfl rfl).symm
-              | some nl => exact (w2 rfl nl rfl).trans (w2' rfl nl rfl).symm
+              by_cases hn : nl = none'
+              · exact (w1 rfl hn).trans (w1' rfl hn).symm
+              · exact (w2 rfl hn).trans (w2' rfl hn).symm
           subst hw
           refine then_det a b fun _ _ a b => then_det a b fun _ _ a b => then_det a b fun _ _ a b => then_det a b fun _ _ a b => ?_
           obtain ⟨q, p, ⟨c, c1, x⟩, n1, a⟩ := a
@@ -574,13 +576,22 @@ def makeNotesExit (W : World σ) (A : Args σ) (fuel : Nat) (o : Obj) (level : N
   makeE { W with isExit := fun _ => false } A fuel o level
 /-- No notes. -/
 def makeNoNotes (W : World σ) (A : Args σ) (fuel : Nat) (o : Obj) (level : Nat) : EM σ Unit :=
-  makeE { W with addNote := fun _ _ => pure () } A fuel o level
+  makeE { W with callNote := fun _ _ _ => pure () } A fuel o level
 /-- No circular check. -/
 def makeNoCheck (W : World σ) (A : Args σ) (fuel : Nat) (o : Obj) (level : Nat) : EM σ Unit :=
   makeE W { A with circular := false } fuel o level
 /-- Keys are never sorted. -/
 def makeUnsorted (W : World σ) (A : Args σ) (fuel : Nat) (o : Obj) (level : Nat) : EM σ Unit :=
   makeE { W with sorted := fun o => pure o } A fuel o level
+/-- `add_note` is looked up after the text was built. -/
+def makeLateNote (W : World σ) (A : Args σ) (fuel : Nat) (o : Obj) (level : Nat) : EM σ Unit :=
+  makeE { W with getNote := fun _ => pure none', callNote := fun e _ t => do let f ← W.getNote e; W.callNote e f t } A fuel o level
+/-- `_indent is not None` is tested where the source tests `newline_indent is not None`: a `None` of `+` is a chunk like others. -/
+def makeIndentTest (W : World σ) (A : Args σ) (fuel : Nat) (o : Obj) (level : Nat) : EM σ Unit :=
+  let back (o : Obj) : Obj := if o = ref 99 then none' else o
+  makeE { W with
+    add := fun a b => do let r ← W.add (back a) (back b); pure (if r = none' then ref 99 else r)
+    emit := fun o => W.emit (back o) } A fuel o level
 def list1 : List Kind := [.list [.str "a", none']]
 
 theorem makeOneChunk_wrong : ¬MakeIs makeOneChunk := fun h =>
@@ -593,6 +604,21 @@ theorem makeNoNotes_wrong : ¬MakeIs makeNoNotes := fun h =>
 theorem makeNoCheck_wrong : ¬MakeIs makeNoCheck := fun h =>
   no (make_unique h (world [.list [ref 10]] true) (cargs.args (world [.list [ref 10]] true)) 9 (ref 10) 0 (st [.list [ref 10]]))
     (by decide +kernel)
+/-- The `repr` of the key and `add_note` both raise: the first of the two is the outcome. -/
+theorem makeLateNote_wrong : ¬MakeIs makeLateNote := fun h =>
+  let ks : List Kind := [.dict [(.str "a", ref 11)], .plain]
+  let W := { world ks true with
+    getNote := fun _ => raise (.valueError "lookup")
+    repr := fun _ => raise (.valueError "repr") }
+  no (make_unique h W { cargs.args W with default := fun _ => raise (.valueError "default") } 9 (ref 10) 0 (st ks))
+    (by decide +kernel)
+/-- `'\n' + _indent * 1` is `None`, and the separator takes it: no line break before the key, and none before the brace. -/
+theorem makeIndentTest_wrong : ¬MakeIs makeIndentTest := fun h =>
+  let ks : List Kind := [.dict [(.str "a", none')], .plain]
+  let W := world ks true
+  let d : Out := ⟨[], .dflt⟩
+  no (make_unique h W { cargs.args W with indent := ref 11, itemSep := ref 11 } 9 (ref 10) 0
+    (st ks [d, ⟨[], .obj (ref 11)⟩, ⟨[], .obj none'⟩])) (by decide +kernel)
 theorem makeUnsorted_wrong : ¬MakeIs makeUnsorted := fun h =>
   let ks : List Kind := [.dict [(.str "b", none'), (.str "a", none')]]
   let W := { world ks true with sorted := fun _ => raise (.typeError "unsortable") }

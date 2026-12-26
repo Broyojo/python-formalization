@@ -26,12 +26,13 @@ def GenIs (W : World σ) (q r : Py α × (List Obj × σ)) : Prop :=
   (∀ e s, q = (.error e, s) → W.isStop e = false → r = (.error e, s))
 
 /-- `r` is the outcome of a `try` with the outcome `q` in its body: an exception other than `GeneratorExit` gets a note and goes
-on; one raised while the note is made or added takes its place. -/
+on; its `add_note` is looked up before the text is built, and an exception of the lookup, the text or the call takes its place. -/
 def NotedIs (W : World σ) (note : EM σ String) (q r : Py α × (List Obj × σ)) : Prop :=
   (∀ a s, q = (.ok a, s) → r = (.ok a, s)) ∧
   (∀ e s, q = (.error e, s) → W.isExit e = true → r = (.error e, s)) ∧
   (∀ e s, q = (.error e, s) → W.isExit e = false →
-    Then (beside s.1 (note s.2)) r fun text s => Then (beside s.1 (W.addNote e text s.2)) r fun _ s => r = (.error e, s))
+    Then (beside s.1 (W.getNote e s.2)) r fun f s => Then (beside s.1 (note s.2)) r fun text s =>
+      Then (beside s.1 (W.callNote e f text s.2)) r fun _ s => r = (.error e, s))
 
 /-- `r` is the outcome of the circular check of `o`. -/
 def EnterIs (A : Args σ) (o : Obj) (s : List Obj × σ) (r : Py Unit × (List Obj × σ)) : Prop :=
@@ -46,11 +47,12 @@ def without (A : Args σ) (o : Obj) (s : List Obj × σ) : List Obj × σ := if 
 def NewlineIs (W : World σ) (A : Args σ) (level : Nat) (s : σ) (r : Py Obj × σ) : Prop :=
   Then (timesE W A.indent level s) r fun i s => r = addE W (.str "\n") i s
 
-/-- `r` is the outcome of the line break and the separator of a container, whose items are at this level. -/
-def LayoutIs (W : World σ) (A : Args σ) (level : Nat) (s : σ) (r : Py (Option Obj × Obj) × σ) : Prop :=
-  (A.indent = none' → r = (.ok (none, A.itemSep), s)) ∧
+/-- `r` is the outcome of the line break and the separator of a container, whose items are at this level. The line break is `None`
+without an `_indent`, or when that is what the `+` gave. -/
+def LayoutIs (W : World σ) (A : Args σ) (level : Nat) (s : σ) (r : Py (Obj × Obj) × σ) : Prop :=
+  (A.indent = none' → r = (.ok (none', A.itemSep), s)) ∧
   (A.indent ≠ none' → ∃ q, NewlineIs W A level s q ∧ Then q r fun nl s =>
-    Then (addE W A.itemSep nl s) r fun sep s => r = (.ok (some nl, sep), s))
+    Then (addE W A.itemSep nl s) r fun sep s => r = (.ok (nl, sep), s))
 
 /-- `r` is the outcome of the tests on a value: its text, or `none` for a container or an object for `default`. -/
 def ScalarIs (W : World σ) (A : Args σ) (v : Obj) (s : σ) (r : Py (Option Obj) × σ) : Prop :=
@@ -107,11 +109,11 @@ def ListIs (W : World σ) (A : Args σ) : Nat → Obj → Nat → List Obj × σ
     (full = false → q = beside s.1 (W.emit (.str "[]") s.2)) ∧
     (full = true → ∃ e, EnterIs A l s e ∧ Then e q fun _ s =>
       ∃ p, LayoutIs W A (inner A level) s.2 p ∧ Then (beside s.1 p) q fun p s =>
-      (∃ b, (p.1 = none → b = (.ok (.str "["), s.2)) ∧ (∀ nl, p.1 = some nl → b = addE W (.str "[") nl s.2) ∧
+      (∃ b, (A.indent = none' → b = (.ok (.str "["), s.2)) ∧ (A.indent ≠ none' → b = addE W (.str "[") p.1 s.2) ∧
         Then (beside s.1 b) q fun buf s =>
         Then (beside s.1 (W.iter l s.2)) q fun it s =>
         ∃ m, ListItemsIs W A n l it p.2 (inner A level) 0 buf s m ∧ Then m q fun _ s =>
-          CloseIs W A (decide (A.indent ≠ none')) level "]" l s q))
+          CloseIs W A (decide (p.1 ≠ none')) level "]" l s q))
 
 /-- `r` is the outcome of the items from the `i`-th on, which the iterator `it` gives; `buf` is the text before the next one. The
 text of a plain value is one chunk with `buf`; before a container or an object for `default`, `buf` is a chunk of its own. -/
@@ -136,11 +138,11 @@ def DictIs (W : World σ) (A : Args σ) : Nat → Obj → Nat → List Obj × σ
       ∃ o, PairsIs W A d s.2 o ∧ Then (beside s.1 o) q fun items s =>
       Then (beside s.1 (W.iter items s.2)) q fun it s =>
       ∃ m, DictItemsIs W A n d it p.1 p.2 (inner A level) true s m ∧ Then m q fun first s =>
-        CloseIs W A (!first && decide (A.indent ≠ none')) level "}" d s q)
+        CloseIs W A (!first && decide (p.1 ≠ none')) level "}" d s q)
 
 /-- `r` is the outcome of the items that the iterator `it` still gives; `first` tells whether none was encoded yet, and is the
 result at the end. -/
-def DictItemsIs (W : World σ) (A : Args σ) : Nat → Obj → Obj → Option Obj → Obj → Nat → Bool → List Obj × σ →
+def DictItemsIs (W : World σ) (A : Args σ) : Nat → Obj → Obj → Obj → Obj → Nat → Bool → List Obj × σ →
     Py Bool × (List Obj × σ) → Prop
   | 0, _, _, _, _, _, _, s, r => r = (.error .modelFuel, s)
   | n + 1, d, it, nl, sep, level, first, s, r => Then (beside s.1 (W.next it s.2)) r fun x s =>
@@ -149,7 +151,7 @@ def DictItemsIs (W : World σ) (A : Args σ) : Nat → Obj → Obj → Option Ob
       ∃ c, KeyIs W A p.1 s.2 c ∧ Then (beside s.1 c) r fun key s =>
       (key = none → DictItemsIs W A n d it nl sep level first s r) ∧
       ∀ k, key = some k → ∃ b,
-        (first = true → nl = none → b = (.ok (), s.2)) ∧ (first = true → ∀ l, nl = some l → b = W.emit l s.2) ∧
+        (first = true → nl = none' → b = (.ok (), s.2)) ∧ (first = true → nl ≠ none' → b = W.emit nl s.2) ∧
         (first = false → b = W.emit sep s.2) ∧ Then (beside s.1 b) r fun _ s =>
         Then (beside s.1 (A.encoder k s.2)) r fun t s => Then (beside s.1 (W.emit t s.2)) r fun _ s =>
         Then (beside s.1 (W.emit A.keySep s.2)) r fun _ s => ∃ q q',
@@ -199,9 +201,9 @@ theorem notedIs_run (W : World σ) (note : EM σ String) (m : M σ α) (s : List
   refine ⟨fun a t h => ?_, fun e t h hs => ?_, fun e t h hs => ?_⟩
   · simp only [notedE, h]
   · simp only [notedE, h, hs, if_true]
-  · have hR : notedE W note m s = (up note >>= fun t => up (W.addNote e t) >>= fun _ => raise e : M σ α) t := by
+  · have hR : notedE W note m s = (up (W.getNote e) >>= fun f => up note >>= fun t => up (W.callNote e f t) >>= fun _ => raise e : M σ α) t := by
       simp only [notedE, h, hs, Bool.false_eq_true, if_false]
-    exact then_run hR fun text s _ h => then_run h fun _ s _ h => h
+    exact then_run hR fun f s _ h => then_run h fun text s _ h => then_run h fun _ s _ h => h
 
 theorem enter_is (A : Args σ) (o : Obj) (s : List Obj × σ) : EnterIs A o s (enterE A o s) := by
   refine ⟨fun h => ?_, fun h h2 => ?_, fun h h2 => ?_⟩
@@ -219,7 +221,7 @@ theorem layout_is (W : World σ) (A : Args σ) (level : Nat) (s : σ) : LayoutIs
   refine ⟨fun h => ?_, fun h => ?_⟩
   · simp only [layoutE, if_pos h]; rfl
   · refine ⟨_, newline_is W A level s, ?_⟩
-    have hR : layoutE W A level s = (newlineE W A level >>= fun nl => addE W A.itemSep nl >>= fun sep => pure (some nl, sep)) s := by
+    have hR : layoutE W A level s = (newlineE W A level >>= fun nl => addE W A.itemSep nl >>= fun sep => pure (nl, sep)) s := by
       simp only [layoutE, if_neg h]
     exact then_run hR fun _ _ _ h => then_run h fun _ _ _ h => h
 
@@ -301,8 +303,8 @@ theorem gens_is (W : World σ) (A : Args σ) : ∀ n : Nat,
       · rintro rfl
         refine ⟨_, enter_is A l s, then_run (m := enterE A l) h fun _ s _ h => ⟨_, layout_is W A _ s.2,
           then_run (m := up (layoutE W A (inner A level))) h fun p s _ h => ?_⟩⟩
-        refine ⟨openE W p.1 s.2, fun hp => by rw [hp]; rfl, fun nl hp => by rw [hp]; rfl,
-          then_run (m := up (openE W p.1)) h fun buf s _ h => then_run (m := up (W.iter l)) h fun it s _ h =>
+        refine ⟨openE W A p.1 s.2, fun hi => by rw [openE, if_pos hi]; rfl, fun hi => by rw [openE, if_neg hi],
+          then_run (m := up (openE W A p.1)) h fun buf s _ h => then_run (m := up (W.iter l)) h fun it s _ h =>
             ⟨_, ihLI l it p.2 (inner A level) 0 buf s, then_run (m := listLoop W A n l it p.2 (inner A level) 0 buf) h
               fun _ s _ h => h ▸ close_is W A _ level "]" l s⟩⟩
     · rw [ListItemsIs, listLoop]
@@ -333,8 +335,8 @@ theorem gens_is (W : World σ) (A : Args σ) : ∀ n : Nat,
           then_run (m := up (keyE W A p.1)) h fun key s _ h => ⟨?_, ?_⟩⟩⟩
         · rintro rfl; exact h ▸ ihDI d it nl sep level first s
         · rintro k rfl
-          refine ⟨beforeE W nl sep first s.2, fun h1 h2 => by rw [h1, h2]; rfl, fun h1 l h2 => by rw [h1, h2]; rfl,
-            fun h1 => by rw [h1]; rfl, then_run (m := up (beforeE W nl sep first)) h fun _ s _ h =>
+          refine ⟨beforeE W nl sep first s.2, fun h1 h2 => by rw [h1, h2]; rfl, fun h1 h2 => by
+              rw [h1, beforeE, if_pos rfl, if_neg h2], fun h1 => by rw [h1]; rfl, then_run (m := up (beforeE W nl sep first)) h fun _ s _ h =>
             then_run (m := up (A.encoder k)) h fun t s _ h => then_run (m := up (W.emit t)) h fun _ s _ h =>
             then_run (m := up (W.emit A.keySep)) h fun _ s _ h => ?_⟩
           refine ⟨_, _, ⟨_, scalar_is W A p.2 s.2, then_run (m := up (scalarE W A p.2)) (f := fun t => match t with

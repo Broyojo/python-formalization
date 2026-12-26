@@ -104,8 +104,9 @@ structure World (σ : Type) where
   callC : Obj → Obj → EM σ Obj
   /-- `yield chunk`. -/
   emit : Obj → EM σ Unit
-  /-- `exc.add_note(text)`. -/
-  addNote : PyExc → String → EM σ Unit
+  /-- `exc.add_note`, and the call of what that gave with the text. -/
+  getNote : PyExc → EM σ Obj
+  callNote : PyExc → Obj → String → EM σ Unit
   /-- `isinstance(exc, GeneratorExit)` and `isinstance(exc, StopIteration)`. -/
   isExit : PyExc → Bool
   isStop : PyExc → Bool
@@ -330,12 +331,13 @@ def genE {α : Type} (W : World σ) (m : M σ α) : M σ α := fun s =>
   | (.error e, s) => (.error (if W.isStop e then stopErr else e), s)
   | r => r
 
-/-- `except GeneratorExit: raise` and `except BaseException as exc: exc.add_note(...); raise`; `note` builds the text. -/
+/-- `except GeneratorExit: raise` and `except BaseException as exc: exc.add_note(...); raise`; `note` builds the text, after
+`exc.add_note` was looked up. -/
 def notedE {α : Type} (W : World σ) (note : EM σ String) (m : M σ α) : M σ α := fun s =>
   match m s with
   | (.error e, s) =>
     if W.isExit e then (.error e, s)
-    else (do let t ← up note; up (W.addNote e t); raise e : M σ α) s
+    else (do let f ← up (W.getNote e); let t ← up note; up (W.callNote e f t); raise e : M σ α) s
   | r => r
 
 /-- The marker of `o` goes in; one that is there is a circular reference. -/
@@ -350,13 +352,14 @@ def newlineE (W : World σ) (A : Args σ) (level : Nat) : EM σ Obj := do
   let i ← timesE W A.indent level
   addE W (.str "\n") i
 
-/-- `newline_indent` and the separator of a container, :279-286 and :338-344, with the level inside it. -/
-def layoutE (W : World σ) (A : Args σ) (level : Nat) : EM σ (Option Obj × Obj) := do
-  if A.indent = none' then pure (none, A.itemSep)
+/-- `newline_indent` and the separator of a container, :279-286 and :338-344, with the level inside it. `newline_indent` is
+`None` without an `_indent`, but the `+` of an `_indent` can give `None` too. -/
+def layoutE (W : World σ) (A : Args σ) (level : Nat) : EM σ (Obj × Obj) := do
+  if A.indent = none' then pure (none', A.itemSep)
   else
     let nl ← newlineE W A level
     let sep ← addE W A.itemSep nl
-    pure (some nl, sep)
+    pure (nl, sep)
 
 def inner (A : Args σ) (level : Nat) : Nat := if A.indent = none' then level else level + 1
 
@@ -403,9 +406,8 @@ def keyNote (W : World σ) (d key : Obj) : EM σ String := do
 def objNote (W : World σ) (o : Obj) : EM σ String := pure s!"when serializing {W.typeName o} object"
 
 /-- `buf` before the first item of a list, :278-283. -/
-def openE (W : World σ) : Option Obj → EM σ Obj
-  | some nl => addE W (.str "[") nl
-  | none => pure (.str "[")
+def openE (W : World σ) (A : Args σ) (nl : Obj) : EM σ Obj :=
+  if A.indent = none' then pure (.str "[") else addE W (.str "[") nl
 
 /-- `items`, :346-349. -/
 def pairsE (W : World σ) (A : Args σ) (d : Obj) : EM σ Obj := do
@@ -414,8 +416,8 @@ def pairsE (W : World σ) (A : Args σ) (d : Obj) : EM σ Obj := do
   if sort then W.sorted items else pure items
 
 /-- What is yielded before a key, :372-377. -/
-def beforeE (W : World σ) (nl : Option Obj) (sep : Obj) (first : Bool) : EM σ Unit :=
-  if first then (match nl with | some nl => W.emit nl | none => pure ()) else W.emit sep
+def beforeE (W : World σ) (nl sep : Obj) (first : Bool) : EM σ Unit :=
+  if first then (if nl = none' then pure () else W.emit nl) else W.emit sep
 
 mutual
 
@@ -426,10 +428,10 @@ def listE (W : World σ) (A : Args σ) : Nat → Obj → Nat → M σ Unit
     if ← up (truthE W l) then
       enterE A l
       let p ← up (layoutE W A (inner A level))
-      let buf ← up (openE W p.1)
+      let buf ← up (openE W A p.1)
       let it ← up (W.iter l)
       listLoop W A fuel l it p.2 (inner A level) 0 buf
-      closeE W A (decide (A.indent ≠ none')) level "]" l
+      closeE W A (decide (p.1 ≠ none')) level "]" l
     else up (W.emit (.str "[]")))
 
 /-- `for i, value in enumerate(lst)`, :287-320, from the item `i` on; `buf` is what goes before it. -/
@@ -460,11 +462,11 @@ def dictE (W : World σ) (A : Args σ) : Nat → Obj → Nat → M σ Unit
       let items ← up (pairsE W A d)
       let it ← up (W.iter items)
       let first ← dictLoop W A fuel d it p.1 p.2 (inner A level) true
-      closeE W A (!first && decide (A.indent ≠ none')) level "}" d
+      closeE W A (!first && decide (p.1 ≠ none')) level "}" d
     else up (W.emit (.str "{}")))
 
 /-- `for key, value in items`, :350-407; the result is `first` at the end. -/
-def dictLoop (W : World σ) (A : Args σ) : Nat → Obj → Obj → Option Obj → Obj → Nat → Bool → M σ Bool
+def dictLoop (W : World σ) (A : Args σ) : Nat → Obj → Obj → Obj → Obj → Nat → Bool → M σ Bool
   | 0, _, _, _, _, _, _ => raise .modelFuel
   | fuel + 1, d, it, nl, sep, level, first => do
     match ← up (W.next it) with

@@ -201,6 +201,9 @@ def asText (d : Obj) (o : Option Obj) : EM TS Obj := fun s =>
   | some o => (.ok (if isText s o then o else d), s)
   | none => (.ok d, s)
 
+/-- The same for `+` and `*`, which may give `None` too. -/
+def asTextN (d : Obj) (o : Option Obj) : EM TS Obj := if o = some none' then pure none' else asText d o
+
 def world (kinds : List Kind) (hasC : Bool) : World TS where
   truth := truth
   isinst := isinst
@@ -254,17 +257,20 @@ def world (kinds : List Kind) (hasC : Bool) : World TS where
       | .ref r => do match ← kindOf r with | .plain => pure true | _ => pure false
     if ← user a then
       let r ← call s!"add {name a} {name b}"
-      asText (.str "+") r
+      asTextN (.str "+") r
     else if ← user b then
       let r ← call s!"radd {name b} {name a}"
-      asText (.str "+") r
+      asTextN (.str "+") r
+    else if a = none' then
+      raise (.typeError s!"unsupported operand type(s) for +: 'NoneType' and '{typeName kinds b}'")
+    else if b = none' then raise (.typeError "can only concatenate str (not \"NoneType\") to str")
     else fun s => (.ok (.str (textOf s a ++ textOf s b)), s)
   times r n := do
     match ← kindOf r with
     | .strsub t => pure (.str (repeatStr t n))
     | _ => do
       let o ← call s!"mul {r} {n}"
-      asText (.str "*") o
+      asTextN (.str "*") o
   spaces o := do
     let bad : EM TS Obj := raise (.typeError s!"can't multiply sequence by non-int of type '{typeName kinds o}'")
     match o with
@@ -407,7 +413,13 @@ def world (kinds : List Kind) (hasC : Bool) : World TS where
     pure (r.getD (.str "c"))
   emit o := do
     let _ ← call s!"yield {name o}"
-  addNote e t := do
+  getNote e := do
+    match e with
+    | .named "NoteErr" m => do
+      let _ ← call s!"getnote {m}"
+      pure none'
+    | _ => pure none'
+  callNote e _ t := do
     match e with
     | .named "NoteErr" m => do
       let _ ← call s!"note {m} {t}"
