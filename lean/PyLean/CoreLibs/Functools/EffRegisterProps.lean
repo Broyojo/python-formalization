@@ -14,7 +14,8 @@ variable {σ : Type}
 /-! ### `register` -/
 
 /-- `_is_valid_dispatch_type(cls)`: true for a class; for a union, whether its `__args__` are classes, asked in order up to
-the first that is not one; false for anything else. The first exception of a test or of the read is the outcome. -/
+the first that is not one; false for anything else. The first exception of a test or of the read is the outcome; the
+arguments are asked in a generator expression, out of which a `StopIteration` comes as a `RuntimeError` (`genExc`). -/
 def ValidIs (valid : {σ : Type} → SWorld σ → Ref → EM σ Bool) : Prop :=
   ∀ (σ : Type) (W : SWorld σ) (cls : Ref) (s : σ),
     let r := valid W cls s
@@ -26,7 +27,7 @@ def ValidIs (valid : {σ : Type} → SWorld σ → Ref → EM σ Bool) : Prop :=
           let areClasses := Steps (fun a s s' => W.isinst a .cls s = (.ok true, s'))
           (∀ s1, areClasses args s s1 → r = (.ok true, s1)) ∧
           (∀ pre a post s1, args = pre ++ a :: post → areClasses pre s s1 →
-            Then (W.isinst a .cls s1) r fun c s => c = false → r = (.ok false, s))))
+            Then (genRun (W.isinst a .cls s1)) r fun c s => c = false → r = (.ok false, s))))
 
 /-- The end of `register`, for a valid `cls`. `func` is stored under `cls`, or under each argument of the union in order;
 other keys keep their place and their implementation. Then, only while `cache_token` is `None`, `cls.__abstractmethods__` is
@@ -129,9 +130,10 @@ theorem validE_is : ValidIs (fun {_} W c => validE W c) := by
   subst hc
   refine then_run hr fun u s2 _ hr => ⟨fun hu => by subst hu; exact hr, fun hu => ?_⟩
   subst hu
-  refine then_run hr fun args s3 _ hr => ⟨fun s4 h => hr.trans (allE_steps _ _ _ _ h), fun pre a post s4 h1 h2 => ?_⟩
+  refine then_run hr fun args s3 _ hr => ⟨fun s4 h => hr.trans (inGen_ok (allE_steps _ _ _ _ h)), fun pre a post s4 h1 h2 => ?_⟩
   subst h1
-  exact then_run (hr.trans (allE_stop _ a post s4 pre s3 h2)) fun c s5 _ hr hc => by subst hc; exact hr
+  have hs := congrArg genRun (allE_stop (fun a => W.isinst a .cls) a post s4 pre s3 h2)
+  exact then_run ((hr.trans hs).trans (inGen_bind _ _ _)) fun c s5 _ hr hc => by subst hc; exact hr
 
 theorem storeE_is : StoreIs (fun {_} W c f => storeE W c f) := by
   intro σ W cls func s
@@ -268,7 +270,7 @@ theorem register_unique {v : {σ : Type} → SWorld σ → Ref → EM σ Bool} {
     · refine then_det (h.2 pre a post s4 h4 h5) (h'.2 pre a post s4 h4 h5) ?_; intro c s5 hc h h'
       cases c
       · exact (h rfl).trans (h' rfl).symm
-      · exact absurd ⟨s5, hc⟩ h6
+      · exact absurd ⟨s5, genRun_ok hc⟩ h6
   have hs : ∀ cls func s, st W cls func s = storeE W cls func s := by
     intro cls func s
     have fin : ∀ {r r' : Py Ref × σ} {s : σ},

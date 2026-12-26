@@ -75,6 +75,7 @@ def pick (keys : List String) : EM TS String := fun t =>
   | "!A" => (.error (.named "AttributeError" "a"), t')
   | "!V" => (.error (.valueError "v"), t')
   | "!T" => (.error (.typeError "t"), t')
+  | "!S" => (.error .stopIteration, t')
   | "!R" => (.error (.named "RuntimeError" "r"), t')
   | s => (.ok s, t')
 
@@ -343,7 +344,8 @@ def cpick {α : Type} (line : String) (xs : List (Py α)) : EM CS α := fun t =>
 def ctape (bases mro subs : List (List Nat)) (nomro badmro : List Nat) : CWorld CS where
   bases c := bases.getD c []
   mro c := mro.getD c []
-  isSub a b := cpick s!"sub {a} {b}" [.ok false, .ok true, .ok true, .ok false, .error (.valueError "v")]
+  isSub a b := cpick s!"sub {a} {b}" [.ok false, .ok true, .ok true, .ok false, .error (.valueError "v"),
+    .error .stopIteration]
   isAbc c := if c = 0 then pure false else
     cpick s!"abc {c}" [.ok false, .ok true, .ok true, .ok false, .ok false, .ok true, .error (.valueError "v")]
   hasMro c := if c ∈ badmro then raise (.valueError "m") else pure (decide (c ∉ nomro))

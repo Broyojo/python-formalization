@@ -5,7 +5,7 @@ import PyLean.CoreLibs.Functools.EffFindProps
 A concrete world for `register` and `dispatch` of `singledispatch` (`EffRegister.lean`), whose user code can call `register`
 and `dispatch` of the same function, and the refutation that a registration made during a `dispatch` counts for the next one.
 
-An object is a number: `0` is `object`, `1` to `19` are classes, `50 + k` a union, `60` and `87` `list[int]`, `70 + k` an object
+An object is a number: `0` is `object`, `1` to `19` are classes, `50 + k` a union, `60` is `list[int]`, `70 + k` an object
 that may be annotated, `80` a forward reference, `85` and `86` the strings `x` and `return`, `90` to `93` objects that are no
 class, `99` `None`, from `100` on implementations. `1000 * j + o` is an attribute of `o`, or what comes of it.
 -/
@@ -96,6 +96,7 @@ def scripted (run : Nat → EM DS Unit) (line : String) (outs : List String) : E
   | "!A" => noAttr "a"
   | "!V" => raise (.valueError "v")
   | "!K" => raise (.keyError "'k'")
+  | "!S" => raise .stopIteration
   | x => pure x
 
 /-- `type(o).__name__` for the objects that are no class. -/
@@ -128,7 +129,7 @@ def sdGetattr (T : Table) (run : Nat → EM DS Unit) (o : Ref) (a : String) : EM
 
 /-- What `o.__class__` is for a class `o`: a metaclass can say anything. -/
 def classOf (run : Nat → EM DS Unit) (o : Ref) : EM DS String :=
-  tryE (scripted run s!"class {o}" ["M", "M", "M", "M", "M", "GA", "UN", "!V", "!A"]) tape.isAttr (pure "")
+  tryE (scripted run s!"class {o}" ["M", "M", "M", "M", "M", "GA", "UN", "!V", "!A", "!S"]) tape.isAttr (pure "")
 
 def sdRepr (run : Nat → EM DS Unit) (o : Ref) : EM DS String := do
   if o = 0 then pure "<class 'object'>"
@@ -168,7 +169,7 @@ def sdWorld (T : Table) (run : Nat → EM DS Unit) : SWorld DS where
     format := sdRepr run }
   issubclass a b :=
     if b = 0 then pure true else do
-      pure (decide ((← scripted run s!"sub {a} {b}" ["F", "T", "T", "F", "T", "F", "!V", "!K"]) = "T"))
+      pure (decide ((← scripted run s!"sub {a} {b}" ["F", "T", "T", "F", "T", "F", "!V", "!K", "!S"]) = "T"))
   seq o := pure (match o / 1000 with
     | 1 => T.mro.getD (o - 1000) []
     | 2 => T.bases.getD (o - 2000) []

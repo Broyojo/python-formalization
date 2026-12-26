@@ -74,6 +74,30 @@ theorem tryE_run (m : EM σ α) (p : PyExc → Bool) (h : EM σ α) (s : σ) : t
 the one the operation left. -/
 def Stops (r : Py α × σ) (R : Py β × σ) : Prop := ∀ e s, r = (.error e, s) → R = (.error e, s)
 
+/-- The outcome `r` of something that ran in a generator expression, as its consumer sees it. -/
+def genRun : Py α × σ → Py α × σ
+  | (.error e, s) => (.error (genExc e), s)
+  | r => r
+
+/-- `m`, run in a generator expression. -/
+def inGen (m : EM σ α) : EM σ α := fun s => genRun (m s)
+
+theorem genRun_ok {r : Py α × σ} {a : α} {s : σ} (h : genRun r = (.ok a, s)) : r = (.ok a, s) := by
+  rcases r with ⟨_ | _, _⟩
+  · exact nomatch congrArg Prod.fst h
+  · exact h
+
+theorem inGen_ok {m : EM σ α} {s s' : σ} {a : α} (h : m s = (.ok a, s')) : inGen m s = (.ok a, s') := by
+  simp only [inGen, h, genRun]
+
+theorem inGen_err {m : EM σ α} {s s' : σ} {e : PyExc} (h : m s = (.error e, s')) : inGen m s = (.error (genExc e), s') := by
+  simp only [inGen, h, genRun]
+
+theorem inGen_bind (m : EM σ α) (f : α → EM σ β) (s : σ) :
+    inGen (m >>= f) s = (inGen m >>= fun a => inGen (f a)) s := by
+  simp only [inGen, bind_run]
+  rcases m s with ⟨_ | _, _⟩ <;> rfl
+
 /-- `r` is the outcome of the next operation of a body with the outcome `R`: an exception of it is `R`, and after a value,
 `k` holds of the value and the state. -/
 def Then (r : Py α × σ) (R : Py β × σ) (k : α → σ → Prop) : Prop := Stops r R ∧ ∀ a s, r = (.ok a, s) → k a s

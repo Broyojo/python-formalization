@@ -61,7 +61,8 @@ def allE {α : Type} (p : α → EM σ Bool) : List α → EM σ Bool
 /-- `_is_valid_dispatch_type(cls)`, Lib/functools.py:937-941. -/
 def validE (W : SWorld σ) (cls : Ref) : EM σ Bool := do
   if ← W.isinst cls .cls then pure true
-  else if ← W.isinst cls .unionType then allE (fun a => W.isinst a .cls) (← attrSeq W cls "__args__")
+  else if ← W.isinst cls .unionType then
+    inGen (allE (fun a => W.isinst a .cls) (← attrSeq W cls "__args__"))
   else pure false
 
 /-- The end of `register`, Lib/functools.py:989-997. `cache_token` is read after the registry has changed, and
@@ -186,7 +187,7 @@ def boundaryS (W : SWorld σ) (cls : Ref) : Nat → List Ref → EM σ Int
 /-- The test at Lib/functools.py:811-813. -/
 def introducesS (W : SWorld σ) (cls base : Ref) : EM σ Bool := do
   if ← W.issubclass cls base then
-    let a ← anyE (fun b => W.issubclass b base) (← attrSeq W cls "__bases__")
+    let a ← inGen (anyE (fun b => W.issubclass b base) (← attrSeq W cls "__bases__"))
     pure (!a)
   else pure false
 

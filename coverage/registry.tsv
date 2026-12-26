@@ -5956,6 +5956,11 @@ corelibs-functools-sdm-get-repr-body	proven	Lib/functools.py	_singledispatchmeth
 corelibs-functools-sdm-getattr-body	proven	Lib/functools.py	_singledispatchmethod_get.__getattr__
 corelibs-functools-sdm-call-body	proven	Lib/functools.py	_singledispatchmethod_get.__call__
 corelibs-functools-cached-get-body	proven	Lib/functools.py	cached_property.__get__
+corelibs-functools-register-body	proven	Lib/functools.py	singledispatch,singledispatch.register,singledispatch._is_valid_dispatch_type
+corelibs-functools-register-annotated	proven	Lib/functools.py	singledispatch,singledispatch.register
+corelibs-functools-dispatch-body	proven	Lib/functools.py	singledispatch,singledispatch.dispatch,_find_impl
+corelibs-functools-dispatch-compose	proven	Lib/functools.py	_compose_mro
+corelibs-functools-dispatch-cache-transparent	refuted	Lib/functools.py	singledispatch,singledispatch.dispatch
 corelibs-operator-binary-dispatch	proven	Lib/operator.py	sub,matmul,floordiv,truediv,mod,lshift,rshift,and_,xor,or_,_operator_sub_impl,_operator_matmul_impl,_operator_floordiv_impl,_operator_truediv_impl,_operator_mod_impl,_operator_lshift_impl,_operator_rshift_impl,_operator_and__impl,_operator_xor_impl,_operator_or__impl,_operator_add_impl,_operator_mul_impl,_operator_pow_impl,_operator_iadd_impl,_operator_isub_impl,_operator_imul_impl,_operator_imatmul_impl,_operator_ifloordiv_impl,_operator_itruediv_impl,_operator_imod_impl,_operator_ilshift_impl,_operator_irshift_impl,_operator_iand_impl,_operator_ixor_impl,_operator_ior_impl,_operator_ipow_impl,add,mul,pow
 corelibs-operator-heap-dispatch	proven	Lib/operator.py	sub,add,mul
 corelibs-operator-sequence-fallback	proven	Lib/operator.py	add,mul,_operator_add_impl,_operator_mul_impl

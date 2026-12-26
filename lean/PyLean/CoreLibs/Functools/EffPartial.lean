@@ -83,16 +83,25 @@ def partialNewE (W : EWorld σ) (cls func : Ref) (args : List Ref) (kw : List (S
 
 /-! ### `_partial_repr`, Lib/functools.py:359-366 -/
 
-/-- `[f(x) for x in it]` for an iterator `it`; `modelFuel` when it has more items than the first argument. -/
-def drainE (W : EWorld σ) (f : Ref → EM σ String) (it : Ref) : Nat → EM σ (List String)
+/-- `f(x)` for `list.extend`. When `f` runs in a `map` (`viaMap`), its `StopIteration` is taken for the end of the `map`:
+`none`. -/
+def itemE (viaMap : Bool) (f : Ref → EM σ String) (x : Ref) : EM σ (Option String) := fun s =>
+  match f x s with
+  | (.ok t, s) => (.ok (some t), s)
+  | (.error e, s) => if viaMap = true ∧ e = .stopIteration then (.ok none, s) else (.error e, s)
+
+/-- The texts `f(x)` for the `x` of an iterator `it`; `modelFuel` when it has more items than the first argument. -/
+def drainE (W : EWorld σ) (viaMap : Bool) (f : Ref → EM σ String) (it : Ref) : Nat → EM σ (List String)
   | 0 => raise .modelFuel
   | n + 1 => do
     match ← W.next it with
     | none => pure []
     | some x =>
-      let t ← f x
-      let ts ← drainE W f it n
-      pure (t :: ts)
+      match ← itemE viaMap f x with
+      | none => pure []
+      | some t =>
+        let ts ← drainE W viaMap f it n
+        pure (t :: ts)
 
 /-- `f"{k}={v!r}"` of an item `(k, v)`. -/
 def kwText (W : EWorld σ) (item : Ref) : EM σ String := do
@@ -110,12 +119,12 @@ def partialReprE (W : EWorld σ) (self : Ref) (fuel : Nat) : EM σ String := do
   let r ← W.repr func
   let args ← W.getattr self "args"
   let it ← W.iter args
-  let rs ← drainE W W.repr it fuel
+  let rs ← drainE W true W.repr it fuel
   let kws ← W.getattr self "keywords"
   let items ← W.getattr kws "items"
   let view ← W.call items [] []
   let it ← W.iter view
-  let ks ← drainE W (kwText W) it fuel
+  let ks ← inGen (drainE W false (kwText W) it fuel)
   let m ← W.format module
   let q ← W.format qualname
   pure (m ++ "." ++ q ++ "(" ++ ", ".intercalate (r :: rs ++ ks) ++ ")")
@@ -295,18 +304,22 @@ def PartialStoreIs (store : {σ : Type} → EWorld σ → Ref → Ref → Ref �
 def PartialNewBody : Prop :=
   PartialNewIs (fun {_} W c f a k => partialNewE W c f a k) ∧ PartialStoreIs (fun {_} W c f a k p m => storePartial W c f a k p m)
 
-/-- The texts `f` gives for the items of the iterator `it`, up to its end. -/
-inductive Drained (W : EWorld σ) (f : Ref → EM σ String) (it : Ref) : List String → σ → σ → Prop
-  | done {s s'} : W.next it s = (.ok none, s') → Drained W f it [] s s'
-  | more {x t ts s s1 s2 s'} : W.next it s = (.ok (some x), s1) → f x s1 = (.ok t, s2) → Drained W f it ts s2 s' →
-      Drained W f it (t :: ts) s s'
+/-- The texts `f` gives for the items of the iterator `it`, up to its end, or, when `f` runs in a `map`, up to the first
+`StopIteration` of `f`. -/
+inductive Drained (W : EWorld σ) (viaMap : Bool) (f : Ref → EM σ String) (it : Ref) : List String → σ → σ → Prop
+  | done {s s'} : W.next it s = (.ok none, s') → Drained W viaMap f it [] s s'
+  | cut {x s s1 s'} : viaMap = true → W.next it s = (.ok (some x), s1) → f x s1 = (.error .stopIteration, s') →
+      Drained W viaMap f it [] s s'
+  | more {x t ts s s1 s2 s'} : W.next it s = (.ok (some x), s1) → f x s1 = (.ok t, s2) → Drained W viaMap f it ts s2 s' →
+      Drained W viaMap f it (t :: ts) s s'
 
-/-- `next` or `f` raises `e` at some item. -/
-inductive DrainFails (W : EWorld σ) (f : Ref → EM σ String) (it : Ref) (e : PyExc) : σ → σ → Prop
-  | next {s s'} : W.next it s = (.error e, s') → DrainFails W f it e s s'
-  | item {x s s1 s'} : W.next it s = (.ok (some x), s1) → f x s1 = (.error e, s') → DrainFails W f it e s s'
-  | later {x t s s1 s2 s'} : W.next it s = (.ok (some x), s1) → f x s1 = (.ok t, s2) → DrainFails W f it e s2 s' →
-      DrainFails W f it e s s'
+/-- `next` or `f` raises `e` at some item; not a `StopIteration` of `f` in a `map`. -/
+inductive DrainFails (W : EWorld σ) (viaMap : Bool) (f : Ref → EM σ String) (it : Ref) (e : PyExc) : σ → σ → Prop
+  | next {s s'} : W.next it s = (.error e, s') → DrainFails W viaMap f it e s s'
+  | item {x s s1 s'} : ¬(viaMap = true ∧ e = .stopIteration) → W.next it s = (.ok (some x), s1) → f x s1 = (.error e, s') →
+      DrainFails W viaMap f it e s s'
+  | later {x t s s1 s2 s'} : W.next it s = (.ok (some x), s1) → f x s1 = (.ok t, s2) → DrainFails W viaMap f it e s2 s' →
+      DrainFails W viaMap f it e s s'
 
 /-- The text of one keyword: the key formatted, then the `repr` of the value, the first exception coming out. -/
 def KwTextIs (kt : {σ : Type} → EWorld σ → Ref → EM σ String) : Prop :=
@@ -322,7 +335,9 @@ def KwTextIs (kt : {σ : Type} → EWorld σ → Ref → EM σ String) : Prop :=
   `KwTextIs`; then the two names are formatted. So code run by a `repr` that replaces the arguments or keywords of this
   object, or changes the dict during the loop, shows in what is read after it.
 * An exception of any of these, the `RuntimeError` of `next` on a dict that changed size, a `repr` or a format included, is
-  the outcome, and nothing after it runs. -/
+  the outcome, and nothing after it runs. Two exceptions to that: a `StopIteration` of the `repr` of an argument ends the
+  arguments, silently, since `map` lets it through to `list.extend` (`Drained.cut`); one of a keyword comes out as a
+  `RuntimeError`, since the texts are made in a generator expression (`genExc`). -/
 def PartialReprIs (rep : {σ : Type} → EWorld σ → Ref → Nat → EM σ String) : Prop :=
   ∀ (σ : Type) (W : EWorld σ) (self : Ref) (s0 : σ),
     let T := W.typeOf self s0
@@ -336,14 +351,14 @@ def PartialReprIs (rep : {σ : Type} → EWorld σ → Ref → Nat → EM σ Str
     Next (W.repr f s) fun fr s =>
     Next (W.getattr self "args" s) fun a s =>
     Next (W.iter a s) fun it s =>
-    (∀ e s', DrainFails W W.repr it e s s' → G (.error e, s')) ∧
-    ∀ rs s', Drained W W.repr it rs s s' →
+    (∀ e s', DrainFails W true W.repr it e s s' → G (.error e, s')) ∧
+    ∀ rs s', Drained W true W.repr it rs s s' →
     Next (W.getattr self "keywords" s') fun k s =>
     Next (W.getattr k "items" s) fun i s =>
     Next (W.call i [] [] s) fun v s =>
     Next (W.iter v s) fun it s =>
-    (∀ e s', DrainFails W (kwText W) it e s s' → G (.error e, s')) ∧
-    ∀ ks s', Drained W (kwText W) it ks s s' →
+    (∀ e s', DrainFails W false (kwText W) it e s s' → G (.error (genExc e), s')) ∧
+    ∀ ks s', Drained W false (kwText W) it ks s s' →
     Next (W.format m s') fun mt s =>
     Next (W.format q s) fun qt s =>
       G (.ok (mt ++ "." ++ qt ++ "(" ++ ", ".intercalate (fr :: rs ++ ks) ++ ")"), s)

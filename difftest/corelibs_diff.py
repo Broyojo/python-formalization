@@ -3117,8 +3117,10 @@ def functools_lru_reduce(case):
 import inspect as functools_inspect  # noqa: E402
 import types as functools_types  # noqa: E402
 
-functools_EFF_ONLY = bool(os.environ.get("FUNCTOOLS_EFF"))
-functools_EFF_ERR = {"!A": (AttributeError, "a"), "!V": (ValueError, "v"), "!T": (TypeError, "t"), "!R": (RuntimeError, "r")}
+functools_SD_ONLY = bool(os.environ.get("FUNCTOOLS_SD"))
+functools_EFF_ONLY = functools_SD_ONLY or bool(os.environ.get("FUNCTOOLS_EFF"))
+functools_EFF_ERR = {"!A": (AttributeError, "a"), "!V": (ValueError, "v"), "!T": (TypeError, "t"), "!R": (RuntimeError, "r"),
+                     "!S": (StopIteration, "")}
 functools_EFF_GLOBS = {staticmethod: "staticmethod", functools_types.MethodType: "MethodType", int: "int", bool: "bool",
                        tuple: "tuple", dict: "dict", functools_P.partial: "partial",
                        functools_P.partialmethod: "partialmethod", DeprecationWarning: "DeprecationWarning",
@@ -3371,6 +3373,8 @@ def functools_eff_c3_run(case):
         v = xs[(tape.pop(0) if tape else 0) % len(xs)]
         if v == "!V":
             raise ValueError("v")
+        if v == "!S":
+            raise StopIteration
         return v
 
     class Meta(type):
@@ -3390,7 +3394,7 @@ def functools_eff_c3_run(case):
 
         def __subclasscheck__(cls, c):
             ci = 0 if c is object else type.__getattribute__(c, "__dict__")["i"]
-            return pick("sub %d %d" % (ci, type.__getattribute__(cls, "__dict__")["i"]), [False, True, True, False, "!V"])
+            return pick("sub %d %d" % (ci, type.__getattribute__(cls, "__dict__")["i"]), [False, True, True, False, "!V", "!S"])
 
     class NoMro:
         pass
@@ -3409,7 +3413,215 @@ def functools_eff_c3_run(case):
     return functools_eff_out(r, log)
 
 
+def functools_sd_gen(rng):
+    """A singledispatch function, calls of its register and dispatch, and user code that calls them in the middle."""
+    n = rng.randrange(3, 8)
+    bases, mro = [[]], [[0]]
+    while len(bases) < n:
+        k = len(bases)
+        b = rng.sample(range(1, k), min(k - 1, rng.choice([0, 1, 1, 2, 2]))) or [0]
+        try:
+            m = functools_P._c3_merge([[k]] + [list(mro[x]) for x in b] + [list(b)])
+        except RuntimeError:
+            continue
+        bases.append(b)
+        mro.append(m)
+    subs = [[j for j in range(n) if i in bases[j]] if rng.random() < .7 else
+            rng.sample(range(1, n), rng.randrange(0, min(4, n))) for i in range(n)]
+    cl = lambda: rng.randrange(1, n) if rng.random() < .95 else 0  # noqa: E731
+    unions = [rng.sample(range(0, n), rng.randrange(2, min(4, n) + 1)) for _ in range(3)]
+    unions[2] = rng.sample(range(1, n), 1) + [60]
+    if rng.random() < .3:
+        unions[2].append(rng.choice([i for i in range(n) if i not in unions[2]]))
+    hint = lambda: rng.choice([cl(), cl(), cl(), 50, 51, 52, 80, 60])  # noqa: E731
+    funcs = []
+    for _ in range(6):
+        ann = rng.choice(["ok"] * 8 + ["missing", "none", "raise"])
+        hs = [[85, hint()], [86, hint()]][rng.choice([0, 0, 1]):] if rng.random() < .9 else []
+        funcs.append({"ann": ann, "hints": None if ann == "ok" and rng.random() < .1 else hs})
+    first = lambda: rng.choice([cl(), cl(), cl(), cl(), 50, 51, 52, 60, 90, 91, 92] +  # noqa: E731
+                               [70 + i for i in range(6)] * 2)
+    impl = lambda: rng.choice([101, 102, 103, 104, 71])  # noqa: E731
+    hooks = [rng.choice([[0, first(), rng.choice([99, impl(), impl(), impl()])], [0, cl(), impl()], [0, cl(), impl()],
+                         [1, cl()], [2]]) for _ in range(5)]
+    ops = []
+    for _ in range(rng.randrange(1, 9)):
+        r = rng.random()
+        if r < .3:
+            ops.append([0, cl(), impl()])
+        elif r < .5:
+            ops.append([0, first(), rng.choice([99, 99, impl()])] + ([impl()] if rng.random() < .5 else []))
+        elif r < .93:
+            ops.append([1, cl() if rng.random() < .9 else rng.choice([90, 91, 92, 93])])
+        else:
+            ops.append([2])
+    hot, hook = rng.choice([.1, .3, .8]), rng.choice([0, .05, .2])
+    return {"fn": "functools.eff_sd_ops", "bases": bases, "mro": mro, "subs": subs, "unions": unions, "funcs": funcs,
+            "hooks": hooks, "ops": ops,
+            "tape": [[rng.choice([0, 1, 1, 1, 2, 3, 4]) if rng.random() < .93 else rng.randrange(0, 72)
+                      if rng.random() < hot else 0, rng.randrange(1, 6) if rng.random() < hook else 0]
+                     for _ in range(rng.randrange(0, 150))]}
+
+
+def functools_sd_run(case):
+    import annotationlib
+    import typing
+    P = functools_P
+    E = functools_types.SimpleNamespace(tape=[tuple(x) for x in case["tape"]], log=[], tok=0, depth=2, mute=0)
+    attr = type.__getattribute__
+
+    def scripted(line, outs):
+        E.log.append(line)
+        o, h = E.tape.pop(0) if E.tape else (0, 0)
+        if h and E.depth:
+            E.depth -= 1
+            try:
+                run(case["hooks"][h - 1])
+            finally:
+                E.depth += 1
+        v = outs[o % len(outs)]
+        if v in ("!A", "!V", "!K", "!S"):
+            raise {"!A": AttributeError("a"), "!V": ValueError("v"), "!K": KeyError("k"), "!S": StopIteration()}[v]
+        return v
+
+    def ident(c):
+        return 0 if c is object else attr(c, "__dict__")["i"]
+
+    class Meta(type):
+        def __getattribute__(cls, a):
+            if E.mute:
+                return attr(cls, a)
+            i = ident(cls)
+            if a == "__abstractmethods__":
+                return scripted("abc %d" % i, ["!A", "ok", "ok", "!A", "ok", "!V"])
+            if a == "__mro__":
+                scripted("mro %d" % i, ["ok"] * 7 + ["!V", "!A"])
+            if a == "__bases__":
+                scripted("bases %d" % i, ["ok"] * 7 + ["!V"])
+            if a == "__class__":
+                return {"M": Meta, "GA": functools_types.GenericAlias, "UN": functools_types.UnionType}[
+                    scripted("class %d" % i, ["M"] * 5 + ["GA", "UN", "!V", "!A", "!S"])]
+            if a == "__subclasses__":
+                def subclasses():
+                    scripted("subs %d" % i, ["ok"] * 4 + ["!V"])
+                    return [objs[j] for j in case["subs"][i]]
+                return subclasses
+            return attr(cls, a)
+
+        def __subclasscheck__(cls, c):
+            return scripted("sub %d %d" % (ident(c), ident(cls)), ["F", "T", "T", "F", "T", "F", "!V", "!K", "!S"]) == "T"
+
+        def __repr__(cls):
+            if not E.mute:
+                scripted("repr %d" % ident(cls), ["ok"] * 3 + ["!V"])
+            return "<C%d>" % ident(cls)
+
+    class Obj:
+        pass
+
+    class KeyObj:
+        def __hash__(self):
+            raise KeyError("k")
+
+    class Raises:
+        @property
+        def __annotate__(self):
+            raise ValueError("v")
+    E.mute = 1
+    objs = {0: object, 60: list[int], 90: 5, 91: {1}, 92: Obj(), 93: KeyObj(), 99: None}
+    for i, b in enumerate(case["bases"][1:], 1):
+        objs[i] = Meta("C%d" % i, tuple(objs[x] for x in b), {"i": i})
+        assert [ident(x) for x in attr(objs[i], "__mro__")] == case["mro"][i]
+    for i, u in enumerate(case["unions"]):
+        objs[50 + i] = typing.Union[tuple(objs[x] for x in u)]
+        assert all(x is objs[y] or y == 60 for x, y in zip(objs[50 + i].__args__, u, strict=True))
+    for i in range(101, 105):
+        objs[i] = (lambda i: lambda *a: i)(i)
+    names = {}
+    for i, f in enumerate(case["funcs"]):
+        hs = f["hints"]
+        if f["ann"] == "missing":
+            g = Obj()
+        elif f["ann"] == "raise":
+            g = Raises()
+        elif f["ann"] == "none":
+            def g(x):
+                pass
+        else:
+            ns = {"o%d" % k: v for k, v in objs.items()}
+            ns["bad"] = lambda: (_ for _ in ()).throw(ValueError("h"))
+            sig = {85: "", 86: ""}
+            for nm, h in hs or []:
+                sig[nm] = {85: ":", 86: "->"}[nm] + ("Undefined" if h == 80 else "o%d" % h)
+            exec("def g(x%s)%s: pass" % (sig[85], sig[86]), ns)
+            g = ns["g"]
+            if hs is None:
+                g.__annotate__ = lambda format: ns["bad"]()
+            elif not hs:
+                g.__annotate__ = lambda format: {}
+            else:
+                got = typing.get_type_hints(g, format=annotationlib.Format.FORWARDREF)
+                assert list(got) == [{85: "x", 86: "return"}[nm] for nm, _ in hs]
+                for nm, h in hs:
+                    if h == 80:
+                        names[repr(got[{85: "x", 86: "return"}[nm]])] = 80
+        objs[70 + i] = g
+    default = objs[100] = lambda x: 100
+    for k in [60, 50, 51, 52, 90, 91, 92, 93] + [70 + i for i in range(6)] + list(range(101, 105)):
+        names[repr(objs[k])] = k
+    f = P.singledispatch(default)
+    E.mute = 0
+    c = dict(zip(f.dispatch.__code__.co_freevars, f.dispatch.__closure__))
+    ids = {id(v): k for k, v in objs.items()}
+
+    def lab(x):
+        if type(x) is functools_types.FunctionType and x.__qualname__ == "singledispatch.<locals>.register.<locals>.<lambda>":
+            return 20000 + ids[id(x.__closure__[x.__code__.co_freevars.index("cls")].cell_contents)]
+        return ids[id(x)]
+
+    def run(op):
+        if op[0] == 0:
+            r = f.register(objs[op[1]]) if op[2] == 99 else f.register(objs[op[1]], objs[op[2]])
+            return r(objs[op[3]]) if len(op) == 4 and lab(r) >= 20000 else r
+        if op[0] == 1:
+            return f.dispatch(objs[op[1]])
+        E.tok += 1
+        return object
+
+    real_hints = typing.get_type_hints
+
+    def hints(*a, **kw):
+        assert kw == {"format": annotationlib.Format.FORWARDREF}
+        E.mute += 1
+        try:
+            return real_hints(*a, **kw)
+        finally:
+            E.mute -= 1
+    saved = P.get_cache_token
+    P.get_cache_token, typing.get_type_hints = (lambda: E.tok), hints
+    out = []
+    try:
+        for op in case["ops"]:
+            try:
+                r = lab(run(op))
+            except RecursionError:
+                raise
+            except Exception as e:
+                m = str(e)
+                for k in sorted(names, key=len, reverse=True):
+                    for after in [" is ", ". Use ", " not "]:  # where the texts of register have a repr
+                        m = m.replace(" " + k + after, " <r%d>" % names[k] + after)
+                r = [type(e).__name__, m]
+            data = [[ids[id(k())], ids[id(v)]] for k, v in list(c["dispatch_cache"].cell_contents.data.items())]
+            out.append([r, [[ids[id(k)], ids[id(v)]] for k, v in f.registry.items()], data, c["cache_token"].cell_contents])
+    finally:
+        P.get_cache_token, typing.get_type_hints = saved, real_hints
+    return {"ok": [out, E.log]}
+
+
 def functools_eff_gen(rng):
+    if functools_SD_ONLY or rng.random() < .12:
+        return functools_sd_gen(rng)
     if rng.random() < .2:
         return functools_eff_c3_gen(rng)
     if rng.random() < .03:
@@ -3503,6 +3715,8 @@ def functools_eff_gen(rng):
         vals["binop"] = ["o2", "!V"]
     elif fn == "partial_repr":
         args = [ob()]
+        vals["repr"] = ["str:r1", "str:r2", "!V", "!S"]
+        vals["format"] = ["str:f1", "str:f2", "!V", "!S"]
     elif fn == "setstate":
         some = lambda *x: rng.choice(["None", "o2", "o3", *x])  # noqa: E731
         st = [rng.choice(["o2", "o3", "o1", "None"]),
@@ -3522,8 +3736,8 @@ def functools_eff_gen(rng):
         hot = .15
     zero = 0
     tape = [rng.randrange(0, 420) if rng.random() < hot else zero for _ in range(depth)]
-    if fn in ("setstate",) and vals["next"][0] == "o2":
-        tape += [0] * 20 + [1] * 0
+    if fn == "setstate":  # an empty tape answers "o2" forever, and tuple() of such an iterator does not end
+        tape = tape + [1, 3] * 20
     return {"fn": "functools.eff_" + fn, "op": op, "args": args, "kw": kw, "tape": tape,
             "vals": [[k, v] for k, v in vals.items()]}
 
@@ -3561,6 +3775,8 @@ def functools_eff_run(case):
         return functools_eff_c3_run(case)
     if fn == "sd_odd":
         return functools_eff_odd(case)
+    if fn == "sd_ops":
+        return functools_sd_run(case)
     P, E = functools_P, functools_EFF
     E.tape, E.vals, E.log = list(case["tape"]), dict(case["vals"]), []
     dec, enc, op = functools_eff_dec, functools_eff_enc, case["op"]

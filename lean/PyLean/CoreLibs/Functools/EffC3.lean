@@ -77,7 +77,7 @@ def boundaryE (W : CWorld σ) (n : Nat) : Nat → List Cls → EM σ Nat
 /-- The test at Lib/functools.py:811-813. -/
 def introducesE (W : CWorld σ) (cls base : Cls) : EM σ Bool := do
   if ← W.isSub cls base then
-    let a ← anyE (fun b => W.isSub b base) (W.bases cls)
+    let a ← inGen (anyE (fun b => W.isSub b base) (W.bases cls))
     pure (!a)
   else pure false
 
@@ -124,7 +124,8 @@ inductive Picked {α : Type} (P : α → Bool → σ → σ → Prop) : List α 
 * The bases are split after the last one that has `__abstractmethods__`, asked from the last on: `explicit` up to it, the
   others after it.
 * The ABCs that `cls` introduces (`Introduces`) are picked from `abcs`, in the order of `abcs`; an exception of an
-  `issubclass`, of `cls` or of a base, for the first or a later ABC, is the outcome.
+  `issubclass`, of `cls` or of a base, for the first or a later ABC, is the outcome; for a base, a `StopIteration` comes out as
+  a `RuntimeError`, because `any` asks the bases in a generator expression (`genExc`).
 * The recursive calls, for the explicit bases, then the picked ABCs, then the other bases, get `abcs` without the picked
   ones; the first exception of one is the outcome.
 * The result is `_c3_merge` (`C3MergeIs`) of, in this order: `[cls]`, the linearizations of the explicit bases, of the picked
@@ -140,7 +141,7 @@ def C3MroIs (mro : {σ : Type} → CWorld σ → Nat → Cls → List Cls → EM
     (∀ pre base post l s2, abcs = pre ++ base :: post → Picked (Introduces W cls) pre l s1 s2 →
       Stops (W.isSub cls base s2) r ∧
       (∀ s3, W.isSub cls base s2 = (.ok true, s3) → ∀ bs b bs' s4, W.bases cls = bs ++ b :: bs' →
-        anyE (fun b => W.isSub b base) bs s3 = (.ok false, s4) → Stops (W.isSub b base s4) r)) ∧
+        anyE (fun b => W.isSub b base) bs s3 = (.ok false, s4) → Stops (genRun (W.isSub b base s4)) r)) ∧
     ∀ picked s2, Picked (Introduces W cls) abcs picked s1 s2 →
     let left := picked.foldl List.erase abcs
     let sub (l : List Cls) := mapE (fun b => mro W n b left) l

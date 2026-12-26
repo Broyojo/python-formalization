@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.Functools.EffTape
 import PyLean.CoreLibs.Functools.EffDispatchProps
+import PyLean.CoreLibs.Functools.EffRegTape
 import PyLean.DiffCore
 
 /-! The difftest cases of `Eff.lean`, `EffPartial.lean` and `EffC3.lean`, run in the world of `EffTape.lean`. -/
@@ -108,9 +109,45 @@ def runC3 (fn : String) (j : Json) : Except String Json := do
     | _ => composeMroE W 30 cls types s0
   pure (out enc (r.1, r.2.log))
 
+/-- A `singledispatch` function and calls of its `register` and `dispatch`, with the variables after each. -/
+def runSd (j : Json) : Except String Json := do
+  let g (k : String) := do natss (← field j k)
+  let funcs ← (← (← field j "funcs").getArr?).toList.mapM (fun f => do
+    let h ← field f "hints"
+    let hints ← if h.isNull then pure none else do
+      pure (some ((← natss h).map (fun p => (p.getD 0 0, p.getD 1 0))))
+    pure (Annotated.mk (← getStr f "ann") hints))
+  let hooks ← (← g "hooks").mapM (fun h => match h with
+    | [0, c, f] => pure (Hook.register c f)
+    | [1, c] => pure (Hook.dispatch c)
+    | [2] => pure Hook.bump
+    | _ => throw "hook")
+  let T : Table := ⟨← g "bases", ← g "mro", ← g "subs", ← g "unions", funcs, hooks⟩
+  let W := sdDeep T 2
+  let ops ← g "ops"
+  let mut s : DS := ⟨⟨[(0, 100)], [], none⟩, 0, (← g "tape").map (fun p => (p.getD 0 0, p.getD 1 0)), []⟩
+  let mut res : List Json := []
+  for op in ops do
+    let m : EM DS Ref := match op with
+      | [0, c, f] => registerE W c f
+      | [0, c, f, g] => do
+        let r ← registerE W c f
+        if 20000 ≤ r then registerWithE W (r - 20000) g else pure r
+      | [1, c] => dispatchE W sdFuel c
+      | _ => fun s => (.ok 0, { s with tok := s.tok + 1 })
+    let (r, s') := m s
+    s := s'
+    let o : Json := match r with
+      | .ok v => toJson v
+      | .error e => toJson [e.className, e.message]
+    let reg : Registry Ref → Json := fun l => toJson (l.map (fun p => [p.1, p.2]))
+    res := Json.arr #[o, reg s.vars.registry, reg s.vars.cache, toJson s.vars.token] :: res
+  pure (Json.mkObj [("ok", Json.arr #[Json.arr res.reverse.toArray, toJson s.log.reverse])])
+
 /-- The cases `functools.eff_*`; the area prefix is already off. -/
 def runEffRow (fn : String) (j : Json) : Option (Except String Json) :=
   if fn = "eff_c3_mro" ∨ fn = "eff_compose" then some (runC3 (fn.drop 4).toString j)
+  else if fn = "eff_sd_ops" then some (runSd j)
   else if startsWith fn "eff_" then some (runEff (fn.drop 4).toString j)
   else none
 

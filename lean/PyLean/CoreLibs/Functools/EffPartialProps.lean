@@ -206,35 +206,46 @@ theorem partialNewBody_proven : PartialNewBody := ⟨partialNew_is, partialStore
 
 /-! ### `_partial_repr` -/
 
-theorem drain_ok (W : EWorld σ) (f : Ref → EM σ String) (it : Ref) {ts : List String} {s s' : σ} (h : Drained W f it ts s s') :
-    ∀ n, ts.length + 1 ≤ n → drainE W f it n s = (.ok ts, s') := by
+theorem item_ok {b : Bool} {f : Ref → EM σ String} {x : Ref} {t : String} {s s' : σ} (h : f x s = (.ok t, s')) :
+    itemE b f x s = (.ok (some t), s') := by simp only [itemE, h]
+
+theorem item_err {b : Bool} {f : Ref → EM σ String} {x : Ref} {e : PyExc} {s s' : σ} (hb : ¬(b = true ∧ e = .stopIteration))
+    (h : f x s = (.error e, s')) : itemE b f x s = (.error e, s') := by simp only [itemE, h, if_neg hb]
+
+theorem drain_ok (W : EWorld σ) (b : Bool) (f : Ref → EM σ String) (it : Ref) {ts : List String} {s s' : σ}
+    (h : Drained W b f it ts s s') : ∀ n, ts.length + 1 ≤ n → drainE W b f it n s = (.ok ts, s') := by
   induction h with
   | done h1 =>
     intro n hn
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
     simp only [drainE, bind_run]; rw [h1]; rfl
+  | @cut x s s1 s' hb h1 h2 =>
+    intro n hn
+    obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
+    have h3 : itemE b f x s1 = (.ok none, s') := by simp only [itemE, h2, hb, true_and, if_true]
+    simp only [drainE, bind_run]; rw [h1]; simp only [bind_run]; rw [h3]; rfl
   | more h1 h2 _ ih =>
     intro n hn
     simp only [List.length_cons] at hn
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-    simp only [drainE, bind_run]; rw [h1]; simp only [bind_run]; rw [h2]; simp only []; rw [ih m (by omega)]; rfl
+    simp only [drainE, bind_run]; rw [h1]; simp only [bind_run]; rw [item_ok h2]; simp only [bind_run]; rw [ih m (by omega)]; rfl
 
-theorem drain_err (W : EWorld σ) (f : Ref → EM σ String) (it : Ref) {e : PyExc} {s s' : σ} (h : DrainFails W f it e s s') :
-    Gives (drainE W f it) s (.error e, s') := by
+theorem drain_err (W : EWorld σ) (b : Bool) (f : Ref → EM σ String) (it : Ref) {e : PyExc} {s s' : σ}
+    (h : DrainFails W b f it e s s') : Gives (drainE W b f it) s (.error e, s') := by
   induction h with
   | next h1 =>
     refine ⟨1, fun n hn => ?_⟩
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
     simp only [drainE, bind_run]; rw [h1]
-  | item h1 h2 =>
+  | item hb h1 h2 =>
     refine ⟨1, fun n hn => ?_⟩
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-    simp only [drainE, bind_run]; rw [h1]; simp only [bind_run]; rw [h2]
+    simp only [drainE, bind_run]; rw [h1]; simp only [bind_run]; rw [item_err hb h2]
   | later h1 h2 _ ih =>
     obtain ⟨n0, ih⟩ := ih
     refine ⟨n0 + 1, fun n hn => ?_⟩
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-    simp only [drainE, bind_run]; rw [h1]; simp only [bind_run]; rw [h2]; simp only []; rw [ih m (by omega)]
+    simp only [drainE, bind_run]; rw [h1]; simp only [bind_run]; rw [item_ok h2]; simp only [bind_run]; rw [ih m (by omega)]
 
 /-- One operation of a body with fuel, whose outcome is wanted for all large fuel from `N` on. -/
 theorem gives_step {α β : Type} {F : Nat → EM σ β} {s0 : σ} {N : Nat} {m : EM σ α} {g : Nat → α → EM σ β} {s : σ}
@@ -255,12 +266,12 @@ theorem partialReprBody_proven : PartialReprBody := by
         let r ← W.repr func
         let args ← W.getattr self "args"
         let it ← W.iter args
-        let rs ← drainE W W.repr it n
+        let rs ← drainE W true W.repr it n
         let kws ← W.getattr self "keywords"
         let items ← W.getattr kws "items"
         let view ← W.call items [] []
         let it ← W.iter view
-        let ks ← drainE W (kwText W) it n
+        let ks ← inGen (drainE W false (kwText W) it n)
         let m ← W.format module
         let q ← W.format qualname
         pure (m ++ "." ++ q ++ "(" ++ ", ".intercalate (r :: rs ++ ks) ++ ")") : EM σ String) s0 := fun _ _ => rfl
@@ -271,18 +282,18 @@ theorem partialReprBody_proven : PartialReprBody := by
     refine gives_step hR ?_; intro a s5 hR
     refine gives_step hR ?_; intro it s6 hR
     refine ⟨fun e s' h => ?_, fun rs s7 h => ?_⟩
-    · obtain ⟨n0, h⟩ := drain_err W _ _ h
+    · obtain ⟨n0, h⟩ := drain_err W _ _ _ h
       exact ⟨n0, fun n hn => (hR n (Nat.zero_le _)).trans (bind_err (h n hn))⟩
-    replace hR := fun n (hn : rs.length + 1 ≤ n) => (hR n (Nat.zero_le _)).trans (bind_ok (drain_ok W _ _ h n hn))
+    replace hR := fun n (hn : rs.length + 1 ≤ n) => (hR n (Nat.zero_le _)).trans (bind_ok (drain_ok W _ _ _ h n hn))
     refine gives_step hR ?_; intro k s8 hR
     refine gives_step hR ?_; intro i s9 hR
     refine gives_step hR ?_; intro v s10 hR
     refine gives_step hR ?_; intro it2 s11 hR
     refine ⟨fun e s' h => ?_, fun ks s12 h => ?_⟩
-    · obtain ⟨n0, h⟩ := drain_err W _ _ h
-      exact ⟨n0 + (rs.length + 1), fun n hn => (hR n (by omega)).trans (bind_err (h n (by omega)))⟩
+    · obtain ⟨n0, h⟩ := drain_err W _ _ _ h
+      exact ⟨n0 + (rs.length + 1), fun n hn => (hR n (by omega)).trans (bind_err (inGen_err (h n (by omega))))⟩
     replace hR := fun n (hn : rs.length + 1 + (ks.length + 1) ≤ n) =>
-      (hR n (by omega)).trans (bind_ok (drain_ok W _ _ h n (by omega)))
+      (hR n (by omega)).trans (bind_ok (inGen_ok (drain_ok W _ _ _ h n (by omega))))
     refine gives_step hR ?_; intro mt s13 hR
     refine gives_step hR ?_; intro qt s14 hR
     exact ⟨_, hR⟩

@@ -71,14 +71,21 @@ def boundaryOf (W : World) (bases : List Cls) : Nat :=
   | some (_, i) => bases.length - i
   | none => 0
 
-/-- The test at Lib/functools.py:811-813: `cls` introduces the behaviour of `base`. -/
+/-- What comes out of a generator expression for an exception raised in it: a `StopIteration` becomes a `RuntimeError`
+(PEP 479). `.stopIteration` stands for its subclasses too. -/
+def genExc : PyExc → PyExc
+  | .stopIteration => .named "RuntimeError" "generator raised StopIteration"
+  | e => e
+
+/-- The test at Lib/functools.py:811-813: `cls` introduces the behaviour of `base`. The bases are asked in a
+generator expression. -/
 def introduces (W : World) (cls base : Cls) : Py Bool :=
   match W.isSub cls base with
   | .error e => .error e
   | .ok false => .ok false
   | .ok true =>
     match anyPy (fun b => W.isSub b base) (W.bases cls) with
-    | .error e => .error e
+    | .error e => .error (genExc e)
     | .ok a => .ok !a
 
 /-- `_c3_mro`, Lib/functools.py:783-826. The three loops run in order, so an `issubclass` failure happens
