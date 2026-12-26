@@ -2,6 +2,10 @@ import PyLean.DiffCore
 import PyLean.TextLibs.DifflibHtml
 import PyLean.TextLibs.DifflibBytes
 import PyLean.TextLibs.DifflibCloseDiff
+import PyLean.TextLibs.DifflibSetupDiff
+import PyLean.TextLibs.DifflibRatio
+import PyLean.TextLibs.DifflibGenDiff
+import PyLean.TextLibs.DifflibDifferDiff
 
 /-! `difflib.*` difftest cases; see `difftest/textlibs_diff.py`. -/
 
@@ -81,6 +85,23 @@ def elOps (t : Array El) : Ops Nat where
     else .ok (x.v == (t.getD j ⟨0, none, []⟩).v)
   same i j := i == j
 
+/-- An argument that may be left out (`"-"`) or `None`. -/
+def argOf (c : Json) (k : String) : Except String (Option (Option Nat)) := do
+  match ← field c k with
+  | Json.null => return some none
+  | Json.str _ => return none
+  | x => return some (some (← x.getNat?))
+
+/-- The outcomes of `k` calls of `next()`. -/
+def nexts (o : Ops Nat) (n : Option Nat) : Nat → SMO Nat → GenG → List Json → SMO Nat × List Json
+  | 0, s, _, out => (s, out)
+  | k + 1, s, g, out =>
+    let (s, r, g) := groupedNext o n s g
+    nexts o n k s g (out ++ [match r with
+      | .error e => excJ e
+      | .ok none => Json.null
+      | .ok (some l) => Json.arr (l.map opJ).toArray])
+
 def stepO (o : Ops Nat) (s : SMO Nat) (c : Json) : Except String (SMO Nat × Json) := do
   let op ← getStr c "op"
   match op with
@@ -118,6 +139,24 @@ def stepO (o : Ops Nat) (s : SMO Nat) (c : Json) : Except String (SMO Nat × Jso
     match setSeqsO o s (← nats (← field c "x")) (← nats (← field c "y")) (← getBool c "same") (← getBool c "same2") with
     | (s, .ok ()) => return (s, Json.null)
     | (s, .error e) => return (s, excJ e)
+  | "find" =>
+    match findM o s ((← argOf c "alo").map (·.getD 0)) (← argOf c "ahi") ((← argOf c "blo").map (·.getD 0)) (← argOf c "bhi") with
+    | .ok r => return (s, tJ r)
+    | .error e => return (s, excJ e)
+  | "float" =>
+    let r := match ← getStr c "f" with
+      | "ratio" => ratioM o s
+      | "quick_ratio" => quickM o s
+      | _ => realQuickM s
+    return (r.1, match r.2 with | .ok x => toJson x.bits | .error e => excJ e)
+  | "next" =>
+    let (s, l) := nexts o ((← argOf c "n").map (·.getD 0)) (← getNat c "k") s .fresh []
+    return (s, Json.arr l.toArray)
+  | "caches" =>
+    let f {β : Type} (g : β → Json) (x : Option (List β)) : Json := match x with
+      | some l => Json.arr (l.map g).toArray
+      | none => Json.null
+    return (s, Json.arr #[f tJ s.blocks, f opJ s.opcodes, f (fun (e : Nat × Nat × Nat) => Json.arr #[toJson e.1, toJson e.2.2]) s.fullb])
   | _ => throw s!"unknown op {op}"
 
 def elOf (j : Json) : Except String El := do
@@ -520,6 +559,11 @@ def runClose (j : Json) : Except String Json := do
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "difflib.close" => runClose j
+  | "difflib.differ" => DifferDiff.runDiffer j
+  | "difflib.gen" => GenDiff.runGen j
+  | "difflib.matcher" =>
+    let t ← ((← (← field j "elems").getArr?).mapM elOf)
+    runMatcher (elOps t) (fun x => (t.getD x ⟨0, none, []⟩).v) tJ opJ j
   | "difflib.text" => runText j
   | "difflib.html" => djrunHtml j
   | "difflib.mdiff" => djrunMdiff j

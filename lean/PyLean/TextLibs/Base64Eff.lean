@@ -17,7 +17,9 @@ The codecs of `Modules/binascii.c` are those of `BinasciiC.lean`; here their cli
 objects, in the order of `Modules/clinic/binascii.c.h`.
 
 Limits: releasing a buffer (`__release_buffer__`) is not an operation of the world, `import warnings` does not fail, and
-`type(x).__name__` is a `str`.
+`type(x).__name__` is a `str`. An alphabet of a decoder that is an instance of a subclass of `bytes` (only the `__radd__` of
+an `altchars` can give one) hashes and compares as its bytes: `get_reverse_table` (`Modules/binascii.c:663-706`) looks it up
+in a `dict`, so a `__hash__` or `__eq__` of its own would run there and could raise or pick another table.
 -/
 
 namespace PyLean.TextLibs.Base64
@@ -211,13 +213,17 @@ def optE (f : Val → EM σ α) : Option Val → EM σ (Option α)
   | none => pure none
   | some v => do let a ← f v; pure (some a)
 
+/-- The type of a refused argument as `_PyArg_BadArgument` names it, `Python/getargs.c:663-670`: `None` for `None`, else
+`%.50s` of the `tp_name`. -/
+def BWorld.badName (W : BWorld σ) (v : Val) : String := if v = .none then "None" else W.tpName 50 v
+
 /-- `alphabet: PyBytesObject` of a decoder. -/
 def alphaE (W : BWorld σ) (fname : String) : Option Val → EM σ AlphaArg
   | none => pure .absent
   | some v =>
     match W.bytesData v with
     | some b => pure (.bytes b)
-    | none => raise (.typeError s!"{fname}() argument 'alphabet' must be bytes, not {W.tpName 50 v}")
+    | none => raise (.typeError s!"{fname}() argument 'alphabet' must be bytes, not {W.badName v}")
 
 /-! ### The functions of `binascii` that `base64` calls; an option left out is `none` -/
 

@@ -121,7 +121,7 @@ def textOf : TextArg → Str
 /-- `'\t{}'.format(date) if date else ''`. -/
 def dateOf (d : Str) : Str := if d.isEmpty then [] else 9 :: d
 
-/-- The lines of a hunk of `unified_diff`, `Lib/difflib.py:1169-1179`. The f-strings format a line that
+/-- The lines of a hunk of `unified_diff`, `Lib/difflib.py:1166-1176`. The f-strings format a line that
 is not a `str`, where `'-' + line` used to raise. -/
 def bodyU (a b : List LineO) : List Op → List Str
   | [] => []
@@ -136,7 +136,7 @@ def bodyU (a b : List LineO) : List Op → List Str
       | .insert => plus
     x ++ bodyU a b r
 
-/-- A hunk of `unified_diff`, `Lib/difflib.py:1164-1179`. -/
+/-- A hunk of `unified_diff`, `Lib/difflib.py:1161-1176`. -/
 def hunkU (a b : List LineO) (lt : Str) (g : List Op) : List Str :=
   let f := g.headD (.equal, 0, 0, 0, 0)
   let l := g.getLastD (.equal, 0, 0, 0, 0)
@@ -146,7 +146,7 @@ where
 
 def toStr (s : String) : Str := s.toList.map Char.toNat
 
-/-- `unified_diff`, `Lib/difflib.py:1101-1179`, with `color=False`. Everything that can fail happens
+/-- `unified_diff`, `Lib/difflib.py:1101-1176`, with `color=False`. Everything that can fail happens
 before the first line is yielded. -/
 def unifiedDiff (a b : SeqArg) (fromfile tofile fromdate todate : TextArg) (n : Nat) (lineterm : TextArg) :
     Py (List Str) := do
@@ -194,7 +194,7 @@ def sideB (b : List LineO) : List Op → Emit
     if t != .delete then Emit.and (plusLines (prefixC t) (sliceL b j1 j2)) (sideB b r)
     else sideB b r
 
-/-- A hunk of `context_diff`, `Lib/difflib.py:1254-1269`. -/
+/-- A hunk of `context_diff`, `Lib/difflib.py:1250-1269`. -/
 def hunkC (a b : List LineO) (lt : Str) (g : List Op) : Emit :=
   let f := g.headD (.equal, 0, 0, 0, 0)
   let l := g.getLastD (.equal, 0, 0, 0, 0)
@@ -231,7 +231,7 @@ def contextDiff (a b : SeqArg) (fromfile tofile fromdate todate : TextArg) (n : 
 
 def two : F64 := F64.ofBits 0x4000000000000000
 
-/-- `cutoff = 0.74999`, `Lib/difflib.py:921`. -/
+/-- `cutoff = 0.74999`, `Lib/difflib.py:922`. -/
 def fancyCutoff : F64 := F64.ofBits 0x3fe7ffeb074a771d
 
 /-- `_calculate_ratio`, `Lib/difflib.py:40-43`. -/
@@ -284,7 +284,7 @@ def tagsOf : List Op → Str × Str
     | .insert => (x.1, List.replicate lb 43 ++ x.2)
     | .equal => (List.replicate la 32 ++ x.1, List.replicate lb 32 ++ x.2)
 
-/-- `for i in arange`, `Lib/difflib.py:940-949`: the best `i`, and the best ratio, which starts at the cutoff. -/
+/-- `for i in arange`, `Lib/difflib.py:941-950`: the best `i`, and the best ratio, which starts at the cutoff. -/
 def innerBest (a : List Str) (s : SMO Nat) : List Nat → Option Nat → F64 → Py (SMO Nat × Option Nat × F64)
   | [], bi, br => .ok (s, bi, br)
   | i :: r, bi, br =>
@@ -305,7 +305,7 @@ def innerBest (a : List Str) (s : SMO Nat) : List Nat → Option Nat → F64 →
             if F64.gt ratio br then innerBest a s r (some i) ratio
             else innerBest a s r bi br
 
-/-- The `for j in range(blo, bhi)` of `_fancy_replace`, `Lib/difflib.py:929-985`: what it yields, and
+/-- The `for j in range(blo, bhi)` of `_fancy_replace`, `Lib/difflib.py:931-985`: what it yields, and
 `dump_i`, `dump_j` at the end. `fuel` is what is left of the range. -/
 def fancyLoop (a b : List Str) (alo ahi blo : Nat) : (fuel : Nat) → (j : Nat) → SMO Nat → Nat → Nat →
     List Str × Py (Nat × Nat)
