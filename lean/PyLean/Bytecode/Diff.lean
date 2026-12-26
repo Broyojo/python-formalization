@@ -1,5 +1,6 @@
 import PyLean.Bytecode.CellObjDiff
 import PyLean.DiffCore
+import PyLean.Bytecode.StopIterErr
 import PyLean.Bytecode.Specialize
 import PyLean.Bytecode.FrameSet
 import PyLean.Bytecode.IterObjDiff
@@ -508,8 +509,40 @@ def runCell (j : Json) : Except String Json := do
     | .error _ => Json.null
   pure (Json.mkObj [("ok", Json.arr rs.toArray)])
 
+/-- `fn = "stop_err"`: `stopiteration_error` for an instance of a class with this MRO, its `__cause__` and `__context__` set or
+not, in code with these flags. The result is `null` for the exception itself; the last two values are its own links after it. -/
+def runStopErr (j : Json) : Except String Json := do
+  let mro ← (← (← field j "mro").getArr?).toList.mapM (·.getStr?)
+  let link (k : String) (v : Val) : Except String Val := do if ← getBool j k then return v else return .null
+  let e : ExcData := { args := .ref 1, cause := ← link "cause" (.ref 3), context := ← link "context" (.ref 4) }
+  let rt : Rt := { heap := #[.cls { name := "E", mro := .ref 0 :: mro.map .cls }, .tuple #[],
+    .inst { cls := .ref 0, exc := some e }, .tuple #[], .tuple #[]] }
+  let show_ (v : Val) : Json := match v with
+    | .null => Json.null
+    | .ref 2 => toJson "exc"
+    | .ref 3 => toJson "cause"
+    | .ref 4 => toJson "context"
+    | _ => toJson "?"
+  match Proto.stopIterationError #[{ flags := ← getNat j "flags" }] {} (.ref 2) rt with
+  | .error _ _ => throw "fault"
+  | .ok r rt =>
+    let new ← match r with
+      | .ref 2 => pure Json.null
+      | .ref n => match (rt.heap[n]? : Option Obj) with
+        | some (.inst { cls := .cls c, exc := some d, .. }) => match d.args with
+          | .ref t => match (rt.heap[t]? : Option Obj) with
+            | some (.tuple #[.str m]) => pure (Json.arr #[toJson c, toJson m, show_ d.cause, show_ d.context, toJson d.suppressContext])
+            | _ => throw "bad args"
+          | _ => throw "bad args"
+        | _ => throw "no exception"
+      | _ => throw "no object"
+    match (rt.heap[2]? : Option Obj) with
+    | some (.inst { exc := some d, .. }) => pure (Json.mkObj [("ok", Json.arr #[new, show_ d.cause, show_ d.context])])
+    | _ => throw "exception lost"
+
 def run (fn : String) (j : Json) : Except String Json :=
   match fn with
+  | "stop_err" => runStopErr j
   | "frame_jump" => runFrameJump j
   | "frame_set" => runFrameSet j
   | "frame_lines" => runFrameLines j

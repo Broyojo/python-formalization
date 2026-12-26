@@ -1,4 +1,5 @@
 import PyLean.Registry
+import PyLean.Bytecode.StopIterErr
 import PyLean.Bytecode.GenObj.Attrs
 
 /-!
@@ -264,7 +265,17 @@ def entries : List Entry := [
     statement := "gen_close_iter on an object that is not a generator succeeds when the object has no close attribute, and also when looking the attribute up fails, which is reported and ignored."
     source := "genobject.c:435-440", status := .proven
     prop := ``GenCloseIterForeign, thm := some ``genCloseIterForeign_proven },
-  { id := "gen-pep479-conversion", pyFile := "Python/intrinsics.c", pyFns := ["stopiteration_error"]
+  { id := "gen-stopiteration-error-any", pyFile := "Python/intrinsics.c", pyFns := ["stopiteration_error"]
+    statement := "stopiteration_error(exc), for any exception and any co_flags of the frame's code. A StopIteration, subclasses included, gives a new RuntimeError: 'async generator raised StopIteration' if CO_ASYNC_GENERATOR is set, else 'coroutine raised StopIteration' if CO_COROUTINE is, else 'generator raised StopIteration'. A StopAsyncIteration, subclasses included, that is no StopIteration gives 'async generator raised StopAsyncIteration' if CO_ASYNC_GENERATOR is set. __cause__ and then __context__ of the new exception are set to exc. An exception of making the text or the RuntimeError goes out. Any other exception is returned as the same object and nothing changes."
+    source := "Python/intrinsics.c:140-182; PEP 479", status := .proven
+    prop := ``StopErrBody, thm := some ``stopErrBody_proven
+    notes := "StopIterErr.lean, over any state and objects; the statement leaves one function (stopErr_unique). PyErr_GivenExceptionMatches walks the MRO of an exception instance and runs no Python code, so it is a test here. Wrong functions refuted: no __cause__, no __context__, nothing converted, everything converted, StopAsyncIteration converted in every kind of code, CO_COROUTINE looked at first, the text of StopIteration for a StopAsyncIteration, exc given out when the RuntimeError cannot be made." },
+  { id := "gen-stopiteration-error-heap", pyFile := "Python/intrinsics.c", pyFns := ["stopiteration_error"]
+    statement := "On the heap of the machine, for every program, frame and exception instance: when the class of exc and the flags ask for a text, the result is a new exact RuntimeError with args (text,), __cause__ and __context__ the object exc, and __suppress_context__ true; every object that was there is as it was, exc and its own links too. Otherwise the result is exc itself and the state is as it was."
+    source := "Python/intrinsics.c:140-182", status := .proven
+    prop := ``StopErrHeap, thm := some ``stopErrHeap_proven
+    notes := "StopIterErr.lean, about stopIterationError of Builtins.lean, which the machine runs for INTRINSIC_STOPITERATION_ERROR. Type invariants: the frame has a code object, and exc is an instance of a class with BaseException in its MRO. Difftest difftest/bytecode_stoperr_diff.py: every mix of the three flags, none too, classes with one and two bases of nine built-in exceptions, one with a false __class__, and links set before." },
+  { id := "gen-pep479-conversion", pyFile := "Python/intrinsics.c", pyFns := []
     statement := "stopiteration_error leaves no StopIteration, and in an async generator no StopAsyncIteration, and passes every other exception through unchanged, which is what the asserts in gen_send_ex2 rely on."
     source := "PEP 479; asserts at genobject.c:318-320; Python/intrinsics.c:141-182", status := .proven
     prop := ``Pep479Conversion, thm := some ``pep479Conversion_proven },

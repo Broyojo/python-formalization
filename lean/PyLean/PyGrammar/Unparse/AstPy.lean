@@ -132,25 +132,6 @@ theorem splitLinesLossless_proven : SplitLinesLossless := by
 def padWhitespace (s : List Nat) : List Nat :=
   s.map fun c => if c == 12 || c == 9 then c else 32
 
-/-- The padding keeps the column of whatever follows it, tab stops included: it has the
-length of the text it replaces and agrees on `\f` and `\t`. -/
-def PadKeepsColumns : Prop :=
-  ∀ s : List Nat, (padWhitespace s).length = s.length ∧
-    ∀ c ∈ padWhitespace s, c = 12 ∨ c = 9 ∨ c = 32
-
-theorem padKeepsColumns_proven : PadKeepsColumns := by
-  intro s
-  constructor
-  · simp [padWhitespace]
-  · intro c h
-    simp only [padWhitespace, List.mem_map] at h
-    obtain ⟨x, _, rfl⟩ := h
-    split
-    · rename_i hx
-      simp only [Bool.or_eq_true, beq_iff_eq] at hx
-      omega
-    · simp
-
 /-! ### Docstrings: three copies of one rule -/
 
 /-- `get_docstring(node, clean=False)`, `Lib/ast.py:330-351`, on a body. -/

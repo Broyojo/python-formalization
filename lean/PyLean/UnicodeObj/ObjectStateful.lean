@@ -209,6 +209,40 @@ theorem statefulAscii_proven : StatefulAscii := by
 def StatefulHolds : Prop := StatefulAround statefulC ∧ StatefulIs stateful ∧ StatefulAscii
 theorem statefulHolds_proven : StatefulHolds := ⟨statefulC_around, stateful_is, statefulAscii_proven⟩
 
+/-! ## The internal decoder itself -/
+
+/-- `f` is `_PyUnicode_DecodeUTF8Writer`, for every writer, bytes, handler and value of `*consumed` before the call. Let `out` be
+what the plain loop over the whole input has written when it stops. The writer holds its old text and `out`, and what was before
+`pos` is as it was. If the loop gets to its end, the result is a success and `*consumed` is the number of bytes it got through. If
+it raises, that exception goes out, `pos` stays after `out`, and `*consumed` is not written. NULL is never written to. -/
+def WriterOutIs (f : PWriter → Bytes → DH → Option Int → Nat → CallOut) : Prop :=
+  ∀ (w : PWriter) (b : Bytes) (H : DH) (consumed : Option Int) (fuel : Nat), w.pos ≤ w.chars.length → b.length < fuel →
+    let r := f w b H consumed fuel
+    let out := (utf8WriterLoopX H consumed.isSome fuel b [] 0 b []).1
+    r.w.text = w.text ++ out ∧ r.w.pos ≤ r.w.chars.length ∧ r.w.chars.take w.pos = w.text ∧
+    match utf8DecodeX b H consumed.isSome fuel with
+    | .ok (s, n) => out = s ∧ r.err = none ∧ r.consumed = consumed.map fun _ => (n : Int)
+    | .error e => r.err = some e ∧ r.consumed = consumed
+
+theorem writerOut_is : WriterOutIs decodeUtf8WriterC := by
+  intro w b H consumed fuel hw hf
+  obtain ⟨r1, _, r3, r4, r5, r6⟩ := decodeC_raw w b H consumed fuel hw
+  obtain ⟨_, t, spec⟩ := writerDecodeRawX_proven.1 ⟨w.text, w.cap⟩ b H consumed.isSome fuel hf
+  simp only at t spec
+  refine ⟨r1.trans t, r3, r4, ?_⟩
+  cases hd : utf8DecodeX b H consumed.isSome fuel with
+  | ok p =>
+    obtain ⟨s, n⟩ := p
+    rw [hd] at spec
+    obtain ⟨h1, h2, _⟩ := spec
+    exact ⟨List.append_cancel_left (t.symm.trans h1), r5 n h2⟩
+  | error e =>
+    rw [hd] at spec
+    exact r6 e spec
+
+def WriterOutHolds : Prop := WriterOutIs decodeUtf8WriterC
+theorem writerOutHolds_proven : WriterOutHolds := writerOut_is
+
 /-! ## Wrong functions -/
 
 /-- `*consumed` left alone on a failure, which `consumedOut` of the earlier statement could not see; `pos` not put back;
@@ -254,5 +288,36 @@ theorem wrongStateful :
   · have := (h {} [0x61, 0xff] 2 (.std .strict) (some 77) 9 hw (by decide)).2
     simp only [Option.isSome_some, he] at this
     exact nomatch this.1
+
+/-- `*consumed` is 0 on a failure; `pos` is put back on a failure; `*consumed` is not written for empty bytes; it is always the
+whole length; the writer is written from its start. -/
+theorem wrongWriterOut :
+    ¬WriterOutIs (fun w b H c fuel =>
+      let r := decodeUtf8WriterC w b H c fuel
+      if r.err.isSome then { r with consumed := store c 0 } else r) ∧
+    ¬WriterOutIs (fun w b H c fuel =>
+      let r := decodeUtf8WriterC w b H c fuel
+      if r.err.isSome then { r with w := { r.w with pos := w.pos } } else r) ∧
+    ¬WriterOutIs (fun w b H c fuel => if b = [] then ⟨w, c, none⟩ else decodeUtf8WriterC w b H c fuel) ∧
+    ¬WriterOutIs (fun w b H c fuel =>
+      let r := decodeUtf8WriterC w b H c fuel
+      if r.err.isSome then r else { r with consumed := store c b.length }) ∧
+    ¬WriterOutIs (fun w b H c fuel => decodeUtf8WriterC { w with pos := 0 } b H c fuel) := by
+  have hw : ({} : PWriter).pos ≤ ({} : PWriter).chars.length := Nat.le_refl _
+  obtain ⟨e, he⟩ : ∃ e, utf8DecodeX [0x61, 0xff] (.std .strict) true 9 = .error e := ⟨_, rfl⟩
+  have hcut : utf8DecodeX [0x61, 0xc3] (.std .strict) true 9 = .ok ([0x61], 1) := rfl
+  have hnil : utf8DecodeX [] (.std .strict) true 9 = .ok ([], 0) := rfl
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · have := (h {} [0x61, 0xff] (.std .strict) (some 77) 9 hw (by decide)).2.2.2
+    simp only [Option.isSome_some, he] at this
+    exact absurd this.2 (by decide)
+  · exact absurd (h {} [0x61, 0xff] (.std .strict) (some 77) 9 hw (by decide)).1 (by decide)
+  · have := (h {} [] (.std .strict) (some 77) 9 hw (by decide)).2.2.2
+    simp only [Option.isSome_some, hnil] at this
+    exact absurd this.2.2 (by decide)
+  · have := (h {} [0x61, 0xc3] (.std .strict) (some 77) 9 hw (by decide)).2.2.2
+    simp only [Option.isSome_some, hcut] at this
+    exact absurd this.2.2 (by decide)
+  · exact absurd (h { chars := [98], pos := 1, cap := 9 } [0x61] (.std .strict) none 9 (Nat.le_refl _) (by decide)).1 (by decide)
 
 end PyLean.UnicodeObj
