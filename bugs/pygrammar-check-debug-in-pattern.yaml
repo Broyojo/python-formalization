@@ -52,8 +52,9 @@ possible_fix: |
   In fold_const_match_patterns, walk what it does not fold: an Attribute value with
   CALL(astfold_expr, ...) on the default path, or give it a call to astfold_expr first.
 tested:
-  python3 (3.14.7): REPRODUCED
-  main (vendor/cpython-main/python.exe, 3.16.0a1+dev): REPRODUCED
+  python3 (3.15.2): REPRODUCED
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): REPRODUCED
+  /usr/bin/python3.14 (3.14.4): REPRODUCED
 duplicates:
   issues: []
   queries: ["__debug__ match case pattern", "__debug__ optimize pattern",
