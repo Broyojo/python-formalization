@@ -175,18 +175,29 @@ theorem weekdayNextDay_proven : WeekdayNextDay := by
 
 /-- `monthrange` returns the weekday of the 1st and the length (docstring: "0-6 ~ Mon-Sun",
 "28-31"), for every int year; a month outside 1..12 raises `IllegalMonthError` with
-the source's message, before anything else. `_monthlen` agrees on 1..12. -/
+the source's message (up to the 4300 digits `%r` can write), before anything else. `_monthlen` agrees on 1..12. -/
 def MonthrangeSpec : Prop :=
   ∀ y m : Int,
     ((1 ≤ m ∧ m ≤ 12) →
       ∃ d1 n, monthrange y m = .ok (d1, n) ∧ 0 ≤ d1 ∧ d1 ≤ 6 ∧ 28 ≤ n ∧ n ≤ 31 ∧
         weekday y m 1 = .ok d1 ∧ monthlen y m = .ok n ∧ (m = 2 → (n = 29 ↔ isleap y = true))) ∧
     (¬(1 ≤ m ∧ m ≤ 12) →
-      monthrange y m = .error (.named "IllegalMonthError" s!"bad month number {m}; must be 1-12"))
+      monthrange y m = .error (illegalMonth m) ∧
+      (ReprOk m → illegalMonth m = .named "IllegalMonthError" (String.ofList
+        (lit "bad month number " ++ (if m < 0 then ['-'] else []) ++ Nat.toDigits 10 m.natAbs ++ lit "; must be 1-12"))))
+
+theorem illegalMonth_text (m : Int) (h : ReprOk m) : illegalMonth m = .named "IllegalMonthError" (String.ofList
+    (lit "bad month number " ++ (if m < 0 then ['-'] else []) ++ Nat.toDigits 10 m.natAbs ++ lit "; must be 1-12")) := by
+  have hr : reprInt m = .ok ((if m < 0 then ['-'] else []) ++ Nat.toDigits 10 m.natAbs) := by
+    unfold ReprOk at h
+    unfold reprInt Fractions.strInt
+    rw [if_neg (by omega)]
+  simp [illegalMonth, IllegalMonthError.str, IllegalMonthError.init, intView, pctR, hr, strText, bind, Except.bind,
+    pure, Except.pure, List.append_assoc]
 
 theorem monthrangeSpec_proven : MonthrangeSpec := by
   intro y m
-  refine ⟨fun hm => ?_, fun hm => monthrange_err y m hm⟩
+  refine ⟨fun hm => ?_, fun hm => ⟨monthrange_err y m hm, illegalMonth_text m⟩⟩
   have hb := daysInMonth_bounds y m hm
   refine ⟨wk y m 1, daysInMonth y m, monthrange_ok y m hm, by unfold wk; omega,
     by unfold wk; omega, hb.1, hb.2, weekday_ok y m 1 hm (by omega), monthlen_ok y m hm, ?_⟩

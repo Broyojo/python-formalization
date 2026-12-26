@@ -52,6 +52,9 @@ def nl (l : Int) : Str := strTimes ['\n'] l
 /-- `repr(i)` / `'%d' % i` / `'%s' % i` for an int, with the 4300-digit limit. -/
 def reprInt (i : Int) : Py Str := Fractions.strInt i
 
+/-- An int of at most 4300 digits, which `str()` and `repr()` accept. -/
+def ReprOk (y : Int) : Prop := Fractions.numDigits y.natAbs ≤ Fractions.maxStrDigits
+
 /-- `'%2i' % i`. -/
 def fmt2i (i : Int) : Str :=
   let s := (if i < 0 then ['-'] else []) ++ Nat.toDigits 10 i.natAbs

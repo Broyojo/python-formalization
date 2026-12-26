@@ -15,23 +15,72 @@ namespace PyLean.CoreLibs.CalStat
 
 open PyLean PyLean.Datetime
 
-/-! ## Exceptions (calendar.py:28-44) -/
+/-! ## Exceptions (calendar.py:33-44) -/
 
-/-- `IllegalMonthError(month)` with its `__str__`, calendar.py:33-37. -/
+/-- An object as `'...%r...' % x` takes it, Objects/unicode_format.c `PyUnicode_Format`: a `tuple` is the
+list of arguments, each with the outcome of its `repr()`; any other object is the one argument. -/
+inductive PctArg where
+  | obj (repr : Py Str)
+  | tuple (reprs : List (Py Str))
+
+/-- `(pre + '%r' + post) % x`, Objects/unicode_format.c:110-113 (no argument left) and :1094-1099 (some left
+over, found after the `repr()` of the first). -/
+def pctR (pre post : Str) : PctArg → Py Str
+  | .obj r => do
+    let t ← r
+    return pre ++ t ++ post
+  | .tuple [] => .error (.typeError "not enough arguments for format string (got 0)")
+  | .tuple [r] => do
+    let t ← r
+    return pre ++ t ++ post
+  | .tuple (r :: rs) => do
+    let _ ← r
+    .error (.typeError s!"not all arguments converted during string formatting (required 1, got {rs.length + 1})")
+
+/-- An `IllegalMonthError` or `IllegalWeekdayError` instance: its `month` or `weekday` attribute, absent
+until `__init__` has run. -/
+structure ExcObj (α : Type) where
+  attr : Option α
+  deriving DecidableEq
+
+/-- `cls.__new__(cls, ...)`: no attribute yet. -/
+def ExcObj.new {α : Type} : ExcObj α := ⟨none⟩
+
+/-- `IllegalMonthError.__init__`, calendar.py:34-35. -/
+def IllegalMonthError.init {α : Type} (self : ExcObj α) (month : α) : ExcObj α := { self with attr := some month }
+
+/-- `IllegalMonthError.__str__`, calendar.py:36-37; `view` is how `%` sees the object. -/
+def IllegalMonthError.str {α : Type} (view : α → PctArg) (self : ExcObj α) : Py Str :=
+  match self.attr with
+  | none => .error (.named "AttributeError" "'IllegalMonthError' object has no attribute 'month'")
+  | some month => pctR (lit "bad month number ") (lit "; must be 1-12") (view month)
+
+/-- `IllegalWeekdayError.__init__`, calendar.py:41-42. -/
+def IllegalWeekdayError.init {α : Type} (self : ExcObj α) (weekday : α) : ExcObj α :=
+  { self with attr := some weekday }
+
+/-- `IllegalWeekdayError.__str__`, calendar.py:43-44. -/
+def IllegalWeekdayError.str {α : Type} (view : α → PctArg) (self : ExcObj α) : Py Str :=
+  match self.attr with
+  | none => .error (.named "AttributeError" "'IllegalWeekdayError' object has no attribute 'weekday'")
+  | some weekday => pctR (lit "bad weekday number ") (lit "; must be 0 (Monday) to 6 (Sunday)") (view weekday)
+
+/-- An int as `%r` sees it: its digits, or the `ValueError` past 4300 of them. -/
+def intView (i : Int) : PctArg := .obj (reprInt i)
+
+/-- The message field of a `PyExc` for an exception whose `str()` is `r`. When `str()` itself raises there
+is no text; the field then says so, after the `~` that marks a message the model does not render. -/
+def strText : Py Str → String
+  | .ok s => String.ofList s
+  | .error e => s!"~str() raises {e.className}: {e.message}"
+
+/-- The raised `IllegalMonthError(month)` for an int, with its `str()`. -/
 def illegalMonth (month : Int) : PyExc :=
-  .named "IllegalMonthError" s!"bad month number {month}; must be 1-12"
+  .named "IllegalMonthError" (strText (IllegalMonthError.str intView (IllegalMonthError.init .new month)))
 
-/-- `IllegalWeekdayError(weekday)` with its `__str__`, calendar.py:40-44. -/
+/-- The raised `IllegalWeekdayError(weekday)` for an int, with its `str()`. -/
 def illegalWeekday (wd : Int) : PyExc :=
-  .named "IllegalWeekdayError" s!"bad weekday number {wd}; must be 0 (Monday) to 6 (Sunday)"
-
-/-- `calendar.__getattr__(name)`, calendar.py:47-57. The `DeprecationWarning` is
-returned next to the value, so it stays observable. -/
-def moduleGetattr (name : String) : Py (Int × String) :=
-  if name = "January" ∨ name = "February" then
-    let w := s!"The '{name}' attribute is deprecated, use '{name.toUpper}' instead"
-    if name = "January" then .ok (1, w) else .ok (2, w)
-  else .error (.named "AttributeError" s!"module 'calendar' has no attribute '{name}'")
+  .named "IllegalWeekdayError" (strText (IllegalWeekdayError.str intView (IllegalWeekdayError.init .new wd)))
 
 /-! ## `_localized_month`, `_localized_day` (calendar.py:97-132) -/
 
@@ -60,17 +109,11 @@ def cNames : Names where
 `lambda x: ""` inserted at calendar.py:100. -/
 def localizedMonthList (months : List Str) : List Str := [] :: months
 
-/-- `_localized_month.__getitem__`/`_localized_day.__getitem__`, int index,
-calendar.py:105-110 and :124-129: the index goes to the underlying list. -/
+/-- `_localized_month.__getitem__`/`_localized_day.__getitem__` for an int index in a locale whose
+`strftime` does not raise: the index goes to the underlying list. The methods themselves, with every
+kind of index, are `LocTab.getMonth` and `LocTab.getDay` of `CalObj.lean`, and `localizedGet_eq` there ties
+the two. -/
 def localizedGet (tbl : List Str) (i : Int) : Py Str := pyIndex tbl i
-
-/-- The slice branch of the same methods. -/
-def localizedSlice (tbl : List Str) (start stop : Option Int) (step : Int) : Py (List Str) :=
-  pySlice tbl start stop step
-
-/-- `_localized_month.__len__` (:112-113) and `_localized_day.__len__` (:131-132). -/
-def localizedMonthLen : Nat := 13
-def localizedDayLen : Nat := 7
 
 /-! ## Module functions -/
 
@@ -84,7 +127,7 @@ def leapdays (y1 y2 : Int) : Int :=
   let y2 := y2 - 1
   (y2 / 4 - y1 / 4) - (y2 / 100 - y1 / 100) + (y2 / 400 - y1 / 400)
 
-/-- The Argument Clinic conversion of `date_new`, Modules/clinic/_datetimemodule.c.h:173-181: `PyLong_AsInt`. -/
+/-- The Argument Clinic conversion of `date_new`, Modules/clinic/_datetimemodule.c.h:173-184: `PyLong_AsInt`. -/
 def cIntArg (x : Int) : Py Int :=
   if x > 2 ^ 31 - 1 ∨ x < -(2 ^ 31) then .error (.overflowError "Python int too large to convert to C int")
   else .ok x
@@ -109,6 +152,10 @@ def yearMap (year : Int) : Int :=
 def weekday (year month day : Int) : Py Int := do
   let (y, m, d) ← mkDate (yearMap year) month day
   return (ymd2ord y m d + 6) % 7
+
+/-- `_validate_month`, calendar.py:182-184, with the exception object it raises. -/
+def validateMonthObj (month : Int) : Except (ExcObj Int) Unit :=
+  if ¬(1 ≤ month ∧ month ≤ 12) then .error (IllegalMonthError.init .new month) else .ok ()
 
 /-- `_validate_month`, calendar.py:182-184. -/
 def validateMonth (month : Int) : Py Unit :=
@@ -238,10 +285,11 @@ def Calendar.yeardayscalendar (c : Calendar) (year width : Int) :
 
 /-! ## Module level state and helpers -/
 
-/-- Module-level `setfirstweekday`, calendar.py:834-837, on the module's calendar `c`. -/
-def setfirstweekdayModule (c : Calendar) (fw : Int) : Py Calendar :=
-  if ¬(0 ≤ fw ∧ fw ≤ 6) then .error (illegalWeekday fw)
-  else .ok (c.setfirstweekday fw)
+/-- Module-level `setfirstweekday`, calendar.py:834-837: the outcome, with the exception object it raises,
+and the module's calendar `c` afterwards. -/
+def setfirstweekdayModule (c : Calendar) (fw : Int) : Except (ExcObj Int) Unit × Calendar :=
+  if ¬(0 ≤ fw ∧ fw ≤ 6) then (.error (IllegalWeekdayError.init .new fw), c)
+  else (.ok (), c.setfirstweekday fw)
 
 /-- `formatstring`, calendar.py:859-862. -/
 def formatstring (cols : List Str) (colwidth spacing : Int) : Str :=
@@ -254,12 +302,19 @@ def formatPrint (cols : List Str) (colwidth spacing : Int) : Str :=
 /-- `_EPOCH_ORD`, calendar.py:866. -/
 def epochOrd : Int := ymd2ord 1970 1 1
 
-/-- `timegm`, calendar.py:869-876; the tuple is passed unpacked (`tuple[:6]`). -/
+/-- `timegm` after the unpacking, calendar.py:872-876. -/
 def timegm (year month day hour minute second : Int) : Py Int := do
   let (y, m, d) ← mkDate year month 1
   let days := ymd2ord y m d - epochOrd + day - 1
   let hours := days * 24 + hour
   let minutes := hours * 60 + minute
   return minutes * 60 + second
+
+/-- `timegm`, calendar.py:869-876, on a tuple (or `struct_time`) of ints of any length: `tuple[:6]` and its
+unpacking into six names (:871; Python/ceval.c:2380-2390), then the arithmetic. -/
+def timegmTuple (t : List Int) : Py Int :=
+  match t.take 6 with
+  | [year, month, day, hour, minute, second] => timegm year month day hour minute second
+  | u => .error (.valueError s!"not enough values to unpack (expected 6, got {u.length})")
 
 end PyLean.CoreLibs.CalStat

@@ -300,9 +300,6 @@ theorem count_flatten_lines (lines : List Str) (l : Int) (h : ∀ s ∈ lines, N
     rw [Nat.add_mul]
     omega
 
-/-- A year (or any int) below the `int`/`str` conversion limit. -/
-def ReprOk (y : Int) : Prop := Fractions.numDigits y.natAbs ≤ Fractions.maxStrDigits
-
 theorem reprInt_ok (y : Int) (h : ReprOk y) : ∃ s, reprInt y = .ok s ∧ NoNL s := by
   unfold ReprOk at h
   refine ⟨(if y < 0 then ['-'] else []) ++ Nat.toDigits 10 y.natAbs, ?_, ?_⟩

@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.CoreLibs.CalStat.CalMain
+import PyLean.CoreLibs.CalStat.CalObj
 
 /-! Differential-test dispatch for the `calendar` half of the area. -/
 
@@ -41,12 +41,6 @@ def getTable (j : Json) : Except String (List Str) := do
     | "day_abbr" => cNames.dayAbbr
     | "month_name" => localizedMonthList cNames.monthName
     | _ => localizedMonthList cNames.monthAbbr
-
-def testEnv (cur user : String) : LocaleEnv where
-  current := cur
-  userDefault := user
-  supported := fun l => l == "C" || l == "C.utf8"
-  names := fun _ => cNames
 
 /-- The `LC_TIME` state of the difftest's `main` cases: `C`, with the C names everywhere. -/
 def mainEnv : LocaleEnv where
@@ -232,6 +226,315 @@ def getColor (j : Json) (k : String) : Except String (Py Bool) := do
   | .bool b => return .ok b
   | _ => return .error (.valueError "I/O operation on closed file.")
 
+/-! ### The cases `o.*`, of `CalObj.lean` -/
+
+/-- A nested outcome; a message the model does not render is `~`. -/
+def encR {α : Type} (enc : α → Json) : Py α → Json
+  | .ok v => Json.mkObj [("ok", enc v)]
+  | .error e => Json.mkObj [("exc", toJson e.className), ("msg", toJson (if e.message.startsWith "~" then "~" else e.message))]
+
+def jn (j : Json) (k : String) : Json := (j.getObjVal? k).toOption.getD .null
+
+/-- `{"ok": repr}` or `{"exc": message}`, a `ValueError`. -/
+def getRep (j : Json) : Except String (Py Str) :=
+  match j.getObjVal? "exc" with
+  | .ok e => do return .error (.valueError (← e.getStr?))
+  | .error _ => do return .ok (← getS j "ok")
+
+def getBigInt (j : Json) : Except String Int := do
+  match jn j "big" with
+  | .null => getInt j "m"
+  | b =>
+    let a ← b.getArr?
+    return (if (← a[0]!.getInt?) > 0 then 1 else -1) * 10 ^ (← a[1]!.getNat?)
+
+def getCVal : Json → Except String CVal
+  | .null => .ok .none
+  | v => do
+    let a ← v.getArr?
+    match ← a[0]!.getStr? with
+    | "i" => return .int (← a[1]!.getInt?)
+    | "s" => return .str (← a[1]!.getStr?)
+    | "p" =>
+      let o (x : Json) : Except String (Option String) := if x.isNull then .ok none else some <$> x.getStr?
+      return .pair (← o a[1]!) (← o a[2]!)
+    | _ => return .date (← a[1]!.getInt?, ← a[2]!.getInt?, ← a[3]!.getInt?)
+
+def encCVal : CVal → Json
+  | .none => .null
+  | .int i => Json.arr #[toJson "i", toJson i]
+  | .str s => Json.arr #[toJson "s", toJson s]
+  | .pair a b => Json.arr #[toJson "p", toJson a, toJson b]
+  | .date d => Json.arr #[toJson "d", toJson d.1, toJson d.2.1, toJson d.2.2]
+
+def encInst (i : CalInst) : Json :=
+  let f (k : String) : Option CVal → Json
+    | none => .null
+    | some v => Json.arr #[toJson k, encCVal v]
+  Json.arr #[f "_firstweekday" i.firstweekday, f "locale" i.locale, f "highlight_day" i.highlightDay]
+
+def getEnv (j : Json) : Except String (LocSys × String) := do
+  let e ← field j "env"
+  return ({ set := fun s => match (jn e "set").getObjVal? s with
+              | .ok (.str t) => .ok t
+              | _ => .error localeErr
+            build := fun a b =>
+              let k := a.getD "None" ++ "|" ++ b.getD "None"
+              match (jn e "build").getObjVal? k with
+              | .ok (.str t) => .ok t
+              | _ => .error (.typeError ("build " ++ k))
+            names := fun c => { cNames with dayName := [c.toList] } }, ← getStr e "cur")
+
+/-- glibc's locales on the build machine, for the names the difftest passes. -/
+def realSys (user : String) : LocSys where
+  set := fun s =>
+    let s := if s = "" then user else s
+    if s ∈ ["C", "C.utf8", "en_US.utf8", "C.UTF-8", "en_US.UTF-8"] then .ok s else .error localeErr
+  build := fun a b => .ok (match b with
+    | none => a.getD "C"
+    | some b => a.getD "C" ++ "." ++ b)
+  names := fun _ => cNames
+
+def getKw (j : Json) : Except String (List CVal × List (String × CVal)) := do
+  let pos ← (← (← field j "pos").getArr?).toList.mapM getCVal
+  let kw ← (← (← field j "kw").getArr?).toList.mapM (fun p => do
+    let p ← p.getArr?
+    return (← p[0]!.getStr?, ← getCVal p[1]!))
+  return (pos, kw)
+
+def encGen {α : Type} (enc : α → Json) (g : Gen α) : Json :=
+  Json.mkObj [("items", encL enc g.items), ("stop", match g.stop with
+    | none => .null
+    | some e => Json.arr #[toJson e.className, toJson e.message])]
+
+def encQuad (t : Int × Int × Int × Int) : Json := encIL [t.1, t.2.1, t.2.2.1, t.2.2.2]
+
+def toDate (l : List Int) : Date := (l.getD 0 0, l.getD 1 0, l.getD 2 0)
+
+/-- The iterator of an overridden method: `none` when the case has none. -/
+def getSrc {α : Type} (j : Json) (conv : Json → Except String α) : Except String (Option (Py (Gen α))) := do
+  match jn j "src" with
+  | .null => return none
+  | s =>
+    if ← getBool s "call" then return some (.error (.valueError "call"))
+    let items ← (← (← field s "items").getArr?).toList.mapM conv
+    return some (.ok ⟨items, match jn s "stop" with | .str e => some (.valueError e) | _ => none⟩)
+
+def jInt (x : Json) : Except String Int := x.getInt?
+def jDate (x : Json) : Except String Date := do return toDate (← (← x.getArr?).toList.mapM jInt)
+def jPair (x : Json) : Except String (Int × Int) := do
+  let d ← jDate x
+  return (d.1, d.2.1)
+
+def getFwx (j : Json) : Except String (Py Int) := do
+  let x ← field j "fwx"
+  match x.getObjVal? "exc" with
+  | .ok e => return .error (.valueError (← e.getStr?))
+  | .error _ =>
+    let v ← getInt x "ok"
+    return .ok (if (jn j "src").isNull then v % 7 else v)
+
+def encIter (j : Json) : Except String Json := do
+  let S := tieCal (← getFwx j)
+  let y ← getInt j "y"
+  let m ← getInt j "m"
+  match ← getStr j "meth" with
+  | "iterweekdays" => return encGen toJson (CB.iterweekdays S)
+  | "itermonthdays" => return encGen toJson (CB.itermonthdays S y m)
+  | "itermonthdays3" => return encGen encDate (CB.itermonthdays3 S y m)
+  | "itermonthdays2" =>
+    let S := match ← getSrc j jInt with | none => S | some g => { S with itermonthdays := fun _ _ => g }
+    return encGen encPair (CB.itermonthdays2 S y m)
+  | "itermonthdays4" =>
+    let S := match ← getSrc j jDate with | none => S | some g => { S with itermonthdays3 := fun _ _ => g }
+    return encGen encQuad (CB.itermonthdays4 S y m)
+  | "itermonthdates" =>
+    let S := match ← getSrc j jDate with | none => S | some g => { S with itermonthdays3 := fun _ _ => g }
+    return encGen encDate (CB.itermonthdates S y m)
+  | "monthdatescalendar" =>
+    let S := match ← getSrc j jDate with | none => S | some g => { S with itermonthdates := fun _ _ => g }
+    return Json.arr #[encR (encL (encL encDate)) (CB.monthdatescalendar S y m)]
+  | "monthdays2calendar" =>
+    let S := match ← getSrc j jPair with | none => S | some g => { S with itermonthdays2 := fun _ _ => g }
+    return Json.arr #[encR (encL (encL encPair)) (CB.monthdays2calendar S y m)]
+  | _ =>
+    let S := match ← getSrc j jInt with | none => S | some g => { S with itermonthdays := fun _ _ => g }
+    return Json.arr #[encR (encL (encL toJson)) (CB.monthdayscalendar S y m)]
+
+def runDl (j : Json) : Except String Json := do
+  let (E, cur) ← getEnv j
+  let d := DiffLoc.init (← getCVal (jn j "loc"))
+  let to ← getCVal (jn j "to")
+  let raise ← getBool j "raise"
+  let body : DiffLoc → String → Py String × DiffLoc × String := fun d seen =>
+    let (r, c) := if to = .none then (.ok "", seen) else E.setlocale to seen
+    match r with
+    | .error e => (.error e, d, c)
+    | .ok _ => (if raise then .error (.valueError ("body " ++ seen)) else .ok seen, d, c)
+  let out (r : Json) (d : DiffLoc) (c : String) : Json := Json.arr #[r, toJson d.oldlocale, encCVal d.locale, toJson c]
+  match ← getStr j "op" with
+  | "enter" => let (r, d, c) := d.enter E cur; return out (encR (fun _ => .null) r) d c
+  | "exit" => let (r, c) := d.exit E cur; return out (encR (fun _ => .null) r) d c
+  | "run" => let (r, d, c) := d.run E cur body; return out (encR toJson r) d c
+  | "nested" =>
+    let (r, d, c) := d.run E cur (fun d c => d.run E c body)
+    return out (encR toJson r) d c
+  | _ =>
+    let (r1, d, c) := d.run E cur body
+    let (r2, d, c) := d.run E c body
+    return out (Json.arr #[encR toJson r1, encR toJson r2]) d c
+
+def runTab (j : Json) : Except String Json := do
+  let month := (← getStr j "tab") == "month"
+  let fmt ← getS j "fmt"
+  let bad ← getIL j "bad"
+  let stub ← getBool j "stub"
+  let two (n : Int) : Str := if n < 10 then '0' :: tagI n else tagI n
+  -- `strftime` under the C locale for the directives the difftest uses, or the stub
+  let rec real (d : Date) : Str → Str
+    | '%' :: 'B' :: r => cNames.monthName.getD (d.2.1 - 1).toNat [] ++ real d r
+    | '%' :: 'b' :: r => cNames.monthAbbr.getD (d.2.1 - 1).toNat [] ++ real d r
+    | '%' :: 'A' :: r => cNames.dayName.getD (wk d.1 d.2.1 d.2.2).toNat [] ++ real d r
+    | '%' :: 'a' :: r => cNames.dayAbbr.getD (wk d.1 d.2.1 d.2.2).toNat [] ++ real d r
+    | '%' :: 'd' :: r => two d.2.2 ++ real d r
+    | '%' :: 'm' :: r => two d.2.1 ++ real d r
+    | '%' :: 'Y' :: r => tagI d.1 ++ real d r
+    | c :: r => c :: real d r
+    | [] => []
+  let strf (d : Date) (f : Str) : Py Str :=
+    if stub then
+      let k := if month then d.2.1 else d.2.2
+      if k ∈ bad then .error (.valueError s!"strf{k}")
+      else .ok (tagI d.1 ++ ['-'] ++ tagI d.2.1 ++ ['-'] ++ tagI d.2.2 ++ [':'] ++ f)
+    else .ok (real d f)
+  let i ← match ← getStr j "ik" with
+    | "int" => do pure (SubIdx.int (← getInt j "i"))
+    | "slice" => do pure (SubIdx.slice (← getOptInt j "start") (← getOptInt j "stop") (← getOptInt j "step"))
+    | "index" => do pure (SubIdx.index "calstat_Idx" (.ok (← getInt j "i")))
+    | "indexexc" => pure (SubIdx.index "calstat_Idx" (.error (.valueError "index")))
+    | _ => do pure (SubIdx.other (← getStr j "tn"))
+  let init ← getBool j "init"
+  let enc : Str ⊕ List Str → Json
+    | .inl s => encS s
+    | .inr l => encL encS l
+  let t := LocTab.new
+  return if month then
+    let t := if init then t.initMonth fmt else t
+    Json.arr #[toJson t.lenMonth, encR enc (t.getMonth strf i)]
+  else
+    let t := if init then t.initDay fmt else t
+    Json.arr #[toJson t.lenDay, encR enc (t.getDay strf i)]
+
+def runObj (fn : String) (j : Json) : Except String Json := do
+  let pair (r : Json) (c : String) : Json := Json.arr #[r, toJson c]
+  match fn with
+  | "exc" =>
+    let month := (← getStr j "cls") == "month"
+    let str (e : ExcObj PctArg) : Json :=
+      Json.arr #[toJson e.attr.isSome, encR encS (if month then IllegalMonthError.str id e else IllegalWeekdayError.str id e)]
+    let mk (x : PctArg) : Json := str (if month then IllegalMonthError.init .new x else IllegalWeekdayError.init .new x)
+    match ← getStr j "k" with
+    | "new" => return str .new
+    | "int" => return mk (intView (← getBigInt j))
+    | "obj" => return mk (.obj (← getRep (← field j "r")))
+    | _ => return mk (.tuple (← (← (← field j "rs").getArr?).toList.mapM getRep))
+  | "validate" =>
+    let m ← getBigInt j
+    match validateMonthObj m with
+    | .ok () => return Json.arr #[toJson "none", .null]
+    | .error e => return Json.arr #[toJson (decide (e.attr = some m)), encR encS (IllegalMonthError.str intView e)]
+  | "setfw" =>
+    let m ← getBigInt j
+    let (r, c) := setfirstweekdayModule ⟨← getInt j "c0"⟩ m
+    let r := match r with
+      | .ok () => Json.arr #[toJson "none", .null]
+      | .error e => Json.arr #[toJson (decide (e.attr = some m)), encR encS (IllegalWeekdayError.str intView e)]
+    return Json.arr #[r, toJson c.raw]
+  | "getattr" =>
+    let raise ← getBool j "raise"
+    let x := moduleGetattr "calendar" (fun w => if raise then .error (.named w.category w.message) else .ok ()) (← getStr j "name")
+    return Json.arr #[encL (fun w => Json.arr #[toJson w.message, toJson w.category, toJson w.stacklevel]) x.1, encR toJson x.2]
+  | "tab" => runTab j
+  | "iter" | "mat" => encIter j
+  | "year" =>
+    let bad ← getIL j "bad"
+    let y ← getInt j "y"
+    let w ← getInt j "width"
+    let f (_ m : Int) : Py Int := if m ∈ bad then .error (.valueError s!"m{m}") else .ok m
+    let S := tieCal (.ok 0)
+    let e1 (x : List (List (List (List Int)))) : Json := encL (encL (encL encIL)) x
+    let r : Json := match ← getStr j "meth" with
+    | "yeardatescalendar" =>
+      encR (fun x => e1 (x.map (·.map (·.map (·.map (·.1))))))
+        (CB.yeardatescalendar { S with monthdatescalendar := fun y m => (f y m).map (fun m => [[(m, 0, 0)]]) } y w)
+    | "yeardays2calendar" =>
+      encR (fun x => e1 (x.map (·.map (·.map (·.map (·.1))))))
+        (CB.yeardays2calendar { S with monthdays2calendar := fun y m => (f y m).map (fun m => [[(m, 0)]]) } y w)
+    | _ => encR e1 (CB.yeardayscalendar { S with monthdayscalendar := fun y m => (f y m).map (fun m => [[m]]) } y w)
+    return Json.arr #[r]
+  | "init" => do
+    let (pos, kw) ← getKw j
+    if (← getStr j "cls") == "cal" then return Json.arr #[encR encInst (CalInst.new.initCall pos kw)]
+    let hd ← getCVal (jn j "hd")
+    return Json.arr #[encR encInst (if ← getBool j "hdgiven" then CalInst.new.demoInit hd pos kw else CalInst.new.demoInit (kwargs := kw))]
+  | "demolocale" =>
+    let (E, cur) ← getEnv j
+    let (pos, kw) ← getKw j
+    let hd ← getCVal (jn j "hd")
+    let (r, c) := if ← getBool j "hdgiven" then CalInst.new.demoLocaleInit E hd pos kw cur
+      else CalInst.new.demoLocaleInit E (kwargs := kw) (cur := cur)
+    return pair (encR encInst r) c
+  | "locinit" =>
+    let (E, cur) ← getEnv j
+    let fw ← getCVal (jn j "fwv")
+    let loc ← getCVal (jn j "loc")
+    let (r, c) := match (← getStr j "cls") == "text", ← getNat j "n" with
+      | true, 0 => CalInst.new.localeTextInit E (cur := cur)
+      | true, 1 => CalInst.new.localeTextInit E fw (cur := cur)
+      | true, _ => CalInst.new.localeTextInit E fw loc cur
+      | false, 0 => CalInst.new.localeHtmlInit E (cur := cur)
+      | false, 1 => CalInst.new.localeHtmlInit E fw (cur := cur)
+      | false, _ => CalInst.new.localeHtmlInit E fw loc cur
+    return pair (encR encInst r) c
+  | "method" =>
+    let (E, cur) ← getEnv j
+    let loc ← getCVal (jn j "loc")
+    let self : CalInst := { locale := if ← getBool j "noloc" then none else some loc }
+    let y ← getInt j "y"
+    let m ← getInt j "m"
+    let w ← getInt j "width"
+    let wy := (jn j "wy").getBool?.toOption
+    let sup (N : Names) (k : Int) (l : List Str) : Py Str :=
+      let c := N.dayName.headD []
+      if k = 13 then .error (.valueError (String.ofList (lit "sup " ++ c))) else .ok (join ['|'] (c :: l))
+    let sTm := fun N y m w b => sup N m [tagI y, tagI m, tagI w, tagB b]
+    let sHm := fun N y m b => sup N m [tagI y, tagI m, tagB b]
+    let (r, c) := match (← getStr j "cls") == "text", (← getStr j "meth") == "wd", wy with
+      | true, true, _ => LTC.formatweekday E (fun N d w => sup N d [tagI d, tagI w]) self m w cur
+      | true, false, some b => LTC.formatmonthname E sTm self y m w b cur
+      | true, false, none => LTC.formatmonthname E sTm self y m w (cur := cur)
+      | false, true, _ => LHC.formatweekday E (fun N d => sup N d [tagI d]) self m cur
+      | false, false, some b => LHC.formatmonthname E sHm self y m b cur
+      | false, false, none => LHC.formatmonthname E sHm self y m (cur := cur)
+    return pair (encR encS r) c
+  | "default" =>
+    let (E, cur) ← getEnv j
+    let (r, c) := getDefaultLocale E cur
+    return pair (encR toJson r) c
+  | "dl" => runDl j
+  | "real" =>
+    let E := realSys (← getStr j "user")
+    let cur ← getStr j "cur"
+    let loc ← getCVal (jn j "loc")
+    match ← getStr j "op" with
+    | "default" => let (r, c) := getDefaultLocale E cur; return pair (encR toJson r) c
+    | "run" =>
+      let (r, _, c) := (DiffLoc.init loc).run E cur (fun d c => (.ok c, d, c))
+      return pair (encR toJson r) c
+    | "text" => let (r, c) := CalInst.new.localeTextInit E (.int 3) loc cur; return pair (encR encInst r) c
+    | _ => let (r, c) := CalInst.new.localeHtmlInit E (.int 3) loc cur; return pair (encR encInst r) c
+  | _ => .error s!"unknown {fn}"
+
 /-- `calendar` cases. `none` for a name that is not a calendar function. -/
 def runCal (fn : String) (j : Json) : Option (Except String Json) :=
   let cal : Except String Calendar := do return ⟨← getInt j "fw"⟩
@@ -271,25 +574,15 @@ def runCal (fn : String) (j : Json) : Option (Except String Json) :=
   | "yeardayscalendar" => some do
     return encPy (encL (encL (encL encIL)))
       ((← cal).yeardayscalendar (← getInt j "y") (← getInt j "width"))
-  | "setfirstweekday" => some do
-    return encPy (fun c => toJson c.firstweekday) (setfirstweekdayModule ⟨0⟩ (← getInt j "fw"))
-  | "exc_month" => some do return Json.mkObj [("msg", toJson (illegalMonth (← getInt j "m")).message)]
-  | "exc_weekday" => some do return Json.mkObj [("msg", toJson (illegalWeekday (← getInt j "m")).message)]
-  | "__getattr__" => some do
-    return encPy (fun p => Json.arr #[toJson p.1, toJson p.2]) (moduleGetattr (← getStr j "name"))
   | "loc_get" => some do
     return encPy encS (localizedGet (← getTable j) (← getInt j "i"))
-  | "loc_slice" => some do
-    return encPy (encL encS) (localizedSlice (← getTable j) (← getOptInt j "start") (← getOptInt j "stop") (← getInt j "step"))
-  | "loc_len" => some do
-    return toJson (if (← getStr j "table").startsWith "month" then localizedMonthLen else localizedDayLen)
   | "formatstring" => some do
     return encPy encS (formatstringG (← getGenS j "cols") (← getInt j "colwidth") (← getInt j "spacing"))
   | "format" => some do
     return encPy encS (formatG (← getGenS j "cols") (← getInt j "colwidth") (← getInt j "spacing"))
   | "timegm" => some do
     let t ← getIL j "t"
-    return encPy toJson (timegm t[0]! t[1]! t[2]! t[3]! t[4]! t[5]!)
+    return encPy toJson (timegmTuple t)
   | "t.formatday" => some do
     return encPy encS ((textCal cNames (← cal)).formatday (← getDay j) (← getInt j "wd") (← getInt j "width"))
   | "t.formatweek" => some do
@@ -353,27 +646,6 @@ def runCal (fn : String) (j : Json) : Option (Except String Json) :=
   | "hf.formatyear" => some do
     return encPy encS (HC.formatyear (htmlCalFail (← cal) (← getIL j "fails")) (← getInt j "y") (← getInt j "width"))
   | "hs.formatyear" => some do return encPy encS ((htmlCalSub (← cal)).formatyear (← getInt j "y") (← getInt j "width"))
-  | "l.default" => some do
-    return encPy toJson (getDefaultLocale (testEnv (← getStr j "cur") (← getStr j "user")))
-  | "l.init" => some do
-    let loc := (← getOptS j "locale").map String.ofList
-    return encPy toJson (initLocale (testEnv (← getStr j "cur") (← getStr j "user")) loc)
-  | "l.enter_exit" => some do
-    let (r, e) := withDifferentLocale (testEnv (← getStr j "cur") (← getStr j "user")) (← getStr j "locale")
-      (fun e' => .ok e'.current)
-    return encPy (fun s => Json.arr #[toJson s, toJson e.current]) r
-  | "lt.formatweekday" => some do
-    let e := testEnv "C" "C"
-    return encPy encS (ltFormatweekday e (← getStr j "locale") (← getInt j "d") (← getInt j "width")).1
-  | "lt.formatmonthname" => some do
-    let e := testEnv "C" "C"
-    return encPy encS (ltFormatmonthname e (← getStr j "locale") (← getInt j "y") (← getInt j "m") (← getInt j "width") (← getBool j "withyear")).1
-  | "lh.formatweekday" => some do
-    let e := testEnv "C" "C"
-    return encPy encS (lhFormatweekday e (← getStr j "locale") (← getInt j "d")).1
-  | "lh.formatmonthname" => some do
-    let e := testEnv "C" "C"
-    return encPy encS (lhFormatmonthname e (← getStr j "locale") (← getInt j "y") (← getInt j "m") (← getBool j "withyear")).1
   | "d.formatday" => some do
     return encPy encS ((demoCal testAnsi cNames (← cal) none).formatday (← getDay j) (← getInt j "wd") (← getInt j "width") (← getOptInt j "hd"))
   | "d.formatweek" => some do
@@ -399,6 +671,6 @@ def runCal (fn : String) (j : Json) : Option (Except String Json) :=
     return Json.mkObj [("ok", encMainLog (mainBody cenv ⟨true, false⟩
       (testStdout (← getBool j "nobuf") (← getBool j "nowrite") (← getBool j "wfail")) mainEnv testLocName
       codecLookup (t[0]!, t[1]!, t[2]!) (← getOptions j)))]
-  | _ => none
+  | _ => if fn.startsWith "o." then some (runObj ((fn.drop 2).toString) j) else none
 
 end PyLean.CoreLibs.CalStat

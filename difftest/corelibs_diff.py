@@ -14972,7 +14972,6 @@ calstat_YEARS = [0, 1, 2, 3, 4, -1, -2, -3, -4, 100, 400, -100, -400, 399, 401, 
                  2 ** 31, -2 ** 31, 2 ** 63, -2 ** 63, 2 ** 64, -2 ** 64, 10 ** 30]
 calstat_THEME = calstat_types.SimpleNamespace(calendar=calstat_types.SimpleNamespace(
     header="\x1b[1m", highlight="\x1b[30m\x1b[43m", weekday="\x1b[36m", reset="\x1b[0m"))
-calstat_LOCALES = ["C", "C.utf8", "bogus_XX"]
 calstat_REAL_GET_THEME = calstat_colorize.get_theme
 
 
@@ -15027,14 +15026,15 @@ def calstat_gen_cal(rng):
              "_prevmonth", "_nextmonth", "getfirstweekday", "iterweekdays", "itermonthdates",
              "itermonthdays", "itermonthdays2", "itermonthdays3", "itermonthdays4",
              "monthdatescalendar", "monthdays2calendar", "monthdayscalendar", "yeardatescalendar",
-             "yeardays2calendar", "yeardayscalendar", "setfirstweekday", "exc_month", "exc_weekday",
-             "__getattr__", "loc_get", "loc_slice", "loc_len", "formatstring", "format", "timegm",
+             "yeardays2calendar", "yeardayscalendar", "loc_get", "formatstring", "format", "timegm",
+             "o.exc", "o.exc", "o.validate", "o.setfw", "o.getattr", "o.tab", "o.tab", "o.tab", "o.iter", "o.iter",
+             "o.iter", "o.iter", "o.mat", "o.year", "o.init", "o.init", "o.demolocale", "o.demolocale",
+             "o.locinit", "o.method", "o.method", "o.default", "o.dl", "o.dl", "o.dl", "o.real",
              "t.formatday", "t.formatweek", "t.prweek", "t.formatweekday", "t.formatweekheader",
              "t.formatmonthname", "t.formatmonth", "t.prmonth", "t.formatyear", "t.pryear",
              "h.formatday", "h.formatweek", "h.formatweekday", "h.formatweekheader",
              "h.formatmonthname", "h.formatmonth", "h.formatyear", "h.formatyearpage", "h.formatmonthpage",
-             "l.default", "l.init", "l.enter_exit", "lt.formatweekday", "lt.formatmonthname",
-             "lh.formatweekday", "lh.formatmonthname", "d.formatweek", "d.formatmonth",
+             "d.formatweek", "d.formatmonth",
              "d.formatmonth", "d.formatyear", "d.formatyear", "main", "main", "main", "main",
              "ts.formatweek", "ts.formatweekheader", "ts.formatmonth", "ts.formatyear", "ha.formatday",
              "ha.formatweekday", "ha.formatmonthname", "ha.formatmonth", "ha.formatyear", "hs.formatweek",
@@ -15059,14 +15059,11 @@ def calstat_gen_cal(rng):
     elif fn == "h.formatmonthpage":
         c["css"] = rng.choice([None, "calendar.css", "a&b.css", "café.css", "€.css"])
         c["encoding"] = rng.choice([None, "utf-8", "ascii", "latin-1", "nope", "cp037"])
-    elif fn in ("exc_month", "exc_weekday"):
-        c = {"m": rng.choice([0, 13, -1, 7, 2 ** 70])}
-    elif fn == "__getattr__":
-        c = {"name": rng.choice(["January", "February", "March", "xyz"])}
-    elif fn in ("loc_get", "loc_slice", "loc_len"):
+    elif fn.startswith("o."):
+        c = calstat_gen_o(rng, fn[2:], c)
+    elif fn == "loc_get":
         c = {"table": rng.choice(["day_name", "day_abbr", "month_name", "month_abbr"]),
-             "i": rng.randint(-15, 15), "start": rng.choice([None, 0, 1, -1, 5, 20, -20]),
-             "stop": rng.choice([None, 0, 3, -2, 20, -20]), "step": rng.choice([1, 1, 2, -1, -3, 0])}
+             "i": rng.randint(-15, 15)}
     elif fn in ("formatstring", "format"):
         c = {"cols": [rng.choice(["", "a", "abc", "January", "12345678", " x ", "\u00e9t\u00e9"])
                       for _ in range(rng.randint(0, 4))],
@@ -15076,7 +15073,9 @@ def calstat_gen_cal(rng):
     elif fn == "timegm":
         c = {"t": [rng.choice([1970, 1, 9999, 0, 10000, 2000, 2024, rng.randint(1, 9999)]),
                    calstat_month(rng), rng.randint(-40, 400), rng.randint(-30, 30),
-                   rng.randint(-100, 100), rng.randint(-100, 100), 1, 2, 3]}
+                   rng.randint(-100, 100), rng.randint(-100, 100), 1, 2, 3][:rng.choice([9, 9, 9, 6, 6, 7, 5, 3, 1, 0])]}
+        if c["t"] and rng.random() < 0.1:
+            c["t"][0] = calstat_year(rng)
     elif fn in ("t.formatday", "d.formatday"):
         c = {"d": rng.choice([0, 1, 9, 10, 31, -5, 100, -10, 12345]), "wd": rng.randint(0, 6),
              "width": calstat_small(rng)}
@@ -15138,18 +15137,6 @@ def calstat_gen_cal(rng):
     elif fn in ("ha.formatyear", "hs.formatyear"):
         c["y"] = rng.choice([calstat_year(rng), rng.randint(1, 9999)])
         c["width"] = calstat_small(rng)
-    elif fn in ("l.default", "l.init", "l.enter_exit"):
-        c = {"cur": rng.choice(["C", "C.utf8"]), "user": rng.choice(["C", "C.utf8", "bogus_XX"]),
-             "locale": rng.choice(calstat_LOCALES + [""])}
-        if fn == "l.init" and rng.random() < 0.5:
-            c["locale"] = None
-    elif fn in ("lt.formatweekday", "lh.formatweekday"):
-        c = {"d": rng.randint(-9, 9), "width": calstat_small(rng),
-             "locale": rng.choice(calstat_LOCALES)}
-    elif fn in ("lt.formatmonthname", "lh.formatmonthname"):
-        c["width"] = calstat_small(rng) * 3
-        c["withyear"] = rng.random() < 0.7
-        c["locale"] = rng.choice(calstat_LOCALES)
     elif fn == "d.formatweek":
         c = {"week": calstat_week(rng), "width": calstat_small(rng),
              "hd": rng.choice([None, 0, 1, 9, 31])}
@@ -15287,27 +15274,433 @@ def calstat_table(c):
     return getattr(calstat_calendar, c["table"])
 
 
-def calstat_with_locale(c, f):
-    calstat_os.environ["LC_ALL"] = c["user"]
-    calstat_locale.setlocale(calstat_locale.LC_TIME, c["cur"])
+# The parts with state, exceptions part-way and overridable calls (CalObj.lean): cases `calstat.o.*`.
+calstat_NAMES = ["C", "a", "b", "u", "", "bad"]
+
+
+def calstat_big(rng):
+    return rng.choice([[10, 4299], [10, 4300], [-10, 4299], [-10, 4301]])
+
+
+def calstat_gen_rep(rng):
+    return {"exc": rng.choice(["r1", "r2"])} if rng.random() < 0.2 else {"ok": rng.choice(["x", "[1, 2]", "'%r'", "None", ""])}
+
+
+def calstat_gen_env(rng):
+    env = {"set": {n: rng.choice([n, n, n, "u2"]) for n in calstat_NAMES if n != "bad" and rng.random() < 0.8},
+           "build": {k: rng.choice(["a", "b", "bad"]) for k in ("a|x", "None|x") if rng.random() < 0.8},
+           "cur": rng.choice(["C", "C", "a", "b"])}
+    if "" in env["set"]:
+        env["set"][""] = "u"
+    if rng.random() < 0.8:
+        env["set"][env["cur"]] = env["cur"]
+    return env
+
+
+def calstat_gen_cval(rng):
+    return rng.choice([None, None, ["i", rng.choice([0, 1, 6, 9, -1, 2 ** 70])], ["s", rng.choice(calstat_NAMES)],
+                       ["p", "a", "x"], ["p", None, "x"], ["p", "z", "x"], ["d", 2024, 2, 29]])
+
+
+def calstat_gen_loc(rng):
+    return rng.choice([None, ["s", rng.choice(calstat_NAMES)], ["s", rng.choice(calstat_NAMES)], ["p", "a", "x"],
+                       ["p", None, "x"], ["p", "z", "x"]])
+
+
+def calstat_gen_args(rng, params):
+    pos = [calstat_gen_cval(rng) for _ in range(rng.choice([0, 0, 1, 1, 2, 3, 4]))]
+    keys = rng.sample(params + ["zzz", "Locale"], rng.choice([0, 0, 1, 1, 2]))
+    return pos, [[k, calstat_gen_cval(rng)] for k in keys]
+
+
+def calstat_gen_o(rng, fn, c):
+    fwx = {"exc": "fw"} if rng.random() < 0.15 else {"ok": calstat_fw(rng)}
+    if fn == "exc":
+        k = rng.choice(["int", "int", "obj", "tuple", "new"])
+        return {"cls": rng.choice(["month", "weekday"]), "k": k,
+                "m": rng.choice([0, 13, -1, 7, 2 ** 70, rng.randint(-10 ** 6, 10 ** 6)]),
+                "big": calstat_big(rng) if rng.random() < 0.3 else None, "r": calstat_gen_rep(rng),
+                "rs": [calstat_gen_rep(rng) for _ in range(rng.choice([0, 1, 1, 2, 3]))]}
+    if fn == "validate":
+        return {"m": calstat_month(rng), "big": calstat_big(rng) if rng.random() < 0.3 else None}
+    if fn == "setfw":
+        return {"c0": rng.choice([0, 3, 6, 9]), "m": rng.choice([0, 1, 5, 6, 7, -1, 100, 2 ** 64]),
+                "big": calstat_big(rng) if rng.random() < 0.2 else None}
+    if fn == "getattr":
+        return {"name": rng.choice(["January", "February", "March", "xyz", "january", ""]), "raise": rng.random() < 0.4}
+    if fn == "tab":
+        big = [2 ** 63, 2 ** 63 - 1, -2 ** 63, -2 ** 63 - 1, 2 ** 70]
+        c = {"tab": rng.choice(["month", "day"]), "init": rng.random() < 0.9, "stub": rng.random() < 0.6,
+             "fmt": rng.choice(["%B", "%A", "%b", "%a", "x", "", "%d/%m", "%Y %B"]),
+             "bad": rng.sample(range(0, 13), rng.choice([0, 0, 0, 1, 2])),
+             "ik": rng.choice(["int", "int", "int", "slice", "slice", "index", "indexexc", "other"]),
+             "i": rng.choice([rng.randint(-15, 15), rng.randint(-15, 15), rng.choice(big)]), "tn": rng.choice(["str", "NoneType", "float"])}
+        for k in ("start", "stop"):
+            c[k] = rng.choice([None, None, rng.randint(-16, 16), rng.randint(-16, 16), rng.choice(big)])
+        c["step"] = rng.choice([None, None, 1, 2, -1, -3, 0, 5, 2 ** 70, -2 ** 70])
+        return c
+    if fn in ("iter", "mat"):
+        c["meth"] = rng.choice(["iterweekdays", "itermonthdates", "itermonthdays", "itermonthdays2", "itermonthdays3",
+                                "itermonthdays4"] if fn == "iter" else
+                               ["monthdatescalendar", "monthdays2calendar", "monthdayscalendar"])
+        c["fwx"] = fwx
+        c["src"] = None
+        if rng.random() < 0.6:
+            n = rng.choice([0, 1, 3, 7, 8, 14, 15])
+            if c["meth"] in ("itermonthdates", "itermonthdays4", "monthdatescalendar"):
+                bad = rng.random() < 0.4 and c["meth"] != "monthdatescalendar"
+                items = [[rng.choice([1, 9999, 2024]), rng.randint(1, 12), rng.randint(1, 28)] for _ in range(n)]
+                if bad and n:
+                    items[rng.randrange(n)] = rng.choice([[0, 1, 1], [10000, 1, 1], [2024, 13, 1], [2023, 2, 29], [2 ** 31, 0, 0],
+                                                          [5, 2 ** 40, 1], [5, 1, -2 ** 31 - 1], [5, 1, 0]])
+            elif c["meth"] == "monthdays2calendar":
+                items = [[rng.randint(0, 31), rng.randint(0, 6)] for _ in range(n)]
+            else:
+                items = [rng.randint(-3, 40) for _ in range(n)]
+            c["src"] = {"items": items, "stop": rng.choice([None, None, "stop"]), "call": rng.random() < 0.1}
+        else:
+            c["y"] = rng.choice([c["y"], 1, 9999, 0, 10000])
+        return c
+    if fn == "year":
+        return {"meth": rng.choice(["yeardatescalendar", "yeardays2calendar", "yeardayscalendar"]), "y": calstat_year(rng),
+                "width": rng.choice([0, -1, 1, 2, 3, 5, 12, 13, 2 ** 70, -2 ** 70]),
+                "bad": rng.sample(range(1, 13), rng.choice([0, 0, 1, 2, 3]))}
+    if fn == "init":
+        pos, kw = calstat_gen_args(rng, ["firstweekday"])
+        return {"cls": rng.choice(["cal", "demo"]), "hd": calstat_gen_cval(rng), "hdgiven": bool(pos) or rng.random() < 0.7,
+                "pos": pos, "kw": kw}
+    if fn == "demolocale":
+        pos, kw = calstat_gen_args(rng, ["firstweekday", "locale"])
+        return {"env": calstat_gen_env(rng), "hd": calstat_gen_cval(rng), "hdgiven": bool(pos) or rng.random() < 0.7,
+                "pos": pos, "kw": kw}
+    if fn == "locinit":
+        return {"env": calstat_gen_env(rng), "cls": rng.choice(["text", "html"]), "n": rng.choice([0, 1, 2, 2]),
+                "fwv": calstat_gen_cval(rng), "loc": calstat_gen_loc(rng)}
+    if fn == "method":
+        return {"env": calstat_gen_env(rng), "cls": rng.choice(["text", "html"]), "meth": rng.choice(["wd", "mn"]),
+                "noloc": rng.random() < 0.1, "loc": calstat_gen_loc(rng), "y": rng.randint(1, 3), "m": rng.randint(0, 13),
+                "width": rng.randint(0, 5), "wy": rng.choice([True, False, None])}
+    if fn == "default":
+        return {"env": calstat_gen_env(rng)}
+    if fn == "dl":
+        return {"env": calstat_gen_env(rng), "op": rng.choice(["enter", "exit", "run", "run", "run", "nested", "again"]),
+                "loc": calstat_gen_loc(rng), "to": rng.choice([None, None, ["s", rng.choice(calstat_NAMES)]]),
+                "raise": rng.random() < 0.4}
+    if fn == "real":
+        return {"cur": rng.choice(["C", "C.utf8", "en_US.utf8"]), "user": rng.choice(["C", "C.utf8", "bogus_XX"]),
+                "loc": rng.choice([None, ["s", ""], ["s", "C"], ["s", "C.utf8"], ["s", "bogus_XX"], ["s", "en_US.utf8"],
+                                   ["p", "C", "UTF-8"], ["p", "en_US", "UTF-8"], ["p", "xx_YY", "UTF-8"], ["p", "C", None]]),
+                "op": rng.choice(["default", "run", "text", "html"])}
+    raise KeyError(fn)
+
+
+def calstat_r(thunk):
+    """A nested outcome; a message that str() cannot make, or that the model does not render, is `~`."""
     try:
-        return f()
+        return {"ok": thunk()}
+    except Exception as e:
+        try:
+            m = str(e)
+        except ValueError:
+            m = "~"
+        return {"exc": type(e).__name__, "msg": "~" if "unexpected keyword argument" in m else m}
+
+
+def calstat_bigint(c):
+    return c["m"] if c.get("big") is None else (1 if c["big"][0] > 0 else -1) * 10 ** c["big"][1]
+
+
+class calstat_Rep:
+    def __init__(self, r):
+        self.r = r
+
+    def __repr__(self):
+        if "exc" in self.r:
+            raise ValueError(self.r["exc"])
+        return self.r["ok"]
+
+
+class calstat_Idx:
+    def __init__(self, i, exc):
+        self.i, self.exc = i, exc
+
+    def __index__(self):
+        if self.exc:
+            raise ValueError("index")
+        return self.i
+
+
+class calstat_FakeLocale:
+    """The `locale` module as the model's `LocSys`: a table of names, and `LC_TIME`."""
+    LC_TIME = "LC_TIME"
+
+    class Error(Exception):
+        pass
+
+    def __init__(self, env):
+        self.env, self.cur = env, env["cur"]
+
+    def setlocale(self, category, locale=None):
+        assert category == "LC_TIME"
+        if locale is None:
+            return self.cur
+        if isinstance(locale, tuple):
+            k = f"{locale[0]}|{locale[1]}"
+            if k not in self.env["build"]:
+                raise TypeError("build " + k)
+            locale = self.env["build"][k]
+        assert isinstance(locale, str)
+        if locale not in self.env["set"]:
+            raise self.Error("unsupported locale setting")
+        self.cur = self.env["set"][locale]
+        return self.cur
+
+
+def calstat_cval(v):
+    if v is None:
+        return None
+    if v[0] in ("i", "s"):
+        return v[1]
+    if v[0] == "p":
+        return (v[1], v[2])
+    return calstat_dt.date(*v[1:])
+
+
+def calstat_uncval(v):
+    if v is None:
+        return None
+    if isinstance(v, int):
+        return ["i", v]
+    if isinstance(v, str):
+        return ["s", v]
+    if isinstance(v, tuple):
+        return ["p", *v]
+    return ["d", v.year, v.month, v.day]
+
+
+def calstat_attrs(o):
+    d = dict(vars(o))
+    return [[k, calstat_uncval(d.pop(k))] if k in d else None
+            for k in ("_firstweekday", "locale", "highlight_day")] + sorted(d)
+
+
+def calstat_iterate(it):
+    out = []
+    try:
+        for x in it:
+            out.append(calstat_lists(x))
+    except Exception as e:
+        return {"items": out, "stop": [type(e).__name__, str(e)]}
+    return {"items": out, "stop": None}
+
+
+def calstat_srcgen(src, conv):
+    for x in src["items"]:
+        yield conv(x)
+    if src["stop"] is not None:
+        raise ValueError(src["stop"])
+
+
+def calstat_override(c):
+    """A Calendar whose `firstweekday`, and the iterator that `meth` uses, are overridden."""
+    class O(calstat_calendar.Calendar):
+        @property
+        def firstweekday(self):
+            if "exc" in c["fwx"]:
+                raise ValueError(c["fwx"]["exc"])
+            return c["fwx"]["ok"] % 7 if c["src"] is None else c["fwx"]["ok"]
+    if c["src"] is not None:
+        name = {"itermonthdates": "itermonthdays3", "itermonthdays2": "itermonthdays", "itermonthdays4": "itermonthdays3",
+                "monthdatescalendar": "itermonthdates", "monthdays2calendar": "itermonthdays2",
+                "monthdayscalendar": "itermonthdays"}.get(c["meth"])
+        conv = {"monthdatescalendar": lambda t: calstat_dt.date(*t), "monthdayscalendar": int,
+                "itermonthdays2": int}.get(c["meth"], tuple)
+
+        def src(self, year, month):
+            if c["src"]["call"]:
+                raise ValueError("call")
+            return calstat_srcgen(c["src"], conv)
+        if name:
+            setattr(O, name, src)
+    return O.__new__(O)
+
+
+def calstat_run_o(c, fn):
+    cal = calstat_calendar
+    if fn == "exc":
+        cls = cal.IllegalMonthError if c["cls"] == "month" else cal.IllegalWeekdayError
+        attr = c["cls"]
+        if c["k"] == "new":
+            e = cls.__new__(cls)
+            return [hasattr(e, attr), calstat_r(lambda: str(e))]
+        x = {"int": lambda: calstat_bigint(c), "obj": lambda: calstat_Rep(c["r"]),
+             "tuple": lambda: tuple(calstat_Rep(q) for q in c["rs"])}[c["k"]]()
+        e = cls(x)
+        return [getattr(e, attr) is x, calstat_r(lambda: str(e))]
+    if fn == "validate":
+        m = calstat_bigint(c)
+        try:
+            return ["none", cal._validate_month(m)]
+        except cal.IllegalMonthError as e:
+            return [e.month == m, calstat_r(lambda: str(e))]
+    if fn == "setfw":
+        old = cal.firstweekday()
+        try:
+            cal.c.firstweekday = c["c0"]
+            try:
+                r = ["none", cal.setfirstweekday(calstat_bigint(c))]
+            except cal.IllegalWeekdayError as e:
+                r = [e.weekday == calstat_bigint(c), calstat_r(lambda: str(e))]
+            return [r, cal.c._firstweekday]
+        finally:
+            cal.c.firstweekday = old
+    if fn == "getattr":
+        log = []
+
+        def warn(message, category=None, stacklevel=1):
+            log.append([str(message), category.__name__, stacklevel])
+            if c["raise"]:
+                raise category(message)
+        saved = calstat_warnings.warn
+        calstat_warnings.warn = warn
+        try:
+            r = calstat_r(lambda: getattr(cal, c["name"]))
+        finally:
+            calstat_warnings.warn = saved
+        return [log, r]
+    if fn == "tab":
+        cls, at = (cal._localized_month, "_months") if c["tab"] == "month" else (cal._localized_day, "_days")
+        if c["stub"]:
+            def bound(d):
+                def strftime(f):
+                    k = d.month if at == "_months" else d.day
+                    if k in c["bad"]:
+                        raise ValueError(f"strf{k}")
+                    return f"{d.year}-{d.month}-{d.day}:{f}"
+                return strftime
+            fs = [f if f.__name__ == "<lambda>" else bound(calstat_dt.date(2001, k if at == "_months" else 1,
+                                                                            1 if at == "_months" else k + 1))
+                  for k, f in enumerate(getattr(cls, at))]
+            cls = type(cls.__name__, (cls,), {at: fs})
+        t = cls(c["fmt"]) if c["init"] else cls.__new__(cls)
+        i = {"int": c["i"], "slice": slice(c["start"], c["stop"], c["step"]), "index": calstat_Idx(c["i"], False),
+             "indexexc": calstat_Idx(c["i"], True), "other": {"str": "a", "NoneType": None, "float": 1.0}[c["tn"]]}[c["ik"]]
+        return [len(t), calstat_r(lambda: t[i])]
+    if fn == "iter":
+        o = calstat_override(c)
+        args = () if c["meth"] == "iterweekdays" else (c["y"], c["m"])
+        return calstat_iterate(getattr(o, c["meth"])(*args))
+    if fn == "mat":
+        return [calstat_r(lambda: calstat_lists(getattr(calstat_override(c), c["meth"])(c["y"], c["m"])))]
+    if fn == "year":
+        name = {"yeardatescalendar": "monthdatescalendar", "yeardays2calendar": "monthdays2calendar",
+                "yeardayscalendar": "monthdayscalendar"}[c["meth"]]
+
+        def month(self, y, m):
+            if m in c["bad"]:
+                raise ValueError(f"m{m}")
+            return [[int(m)]]
+        o = type("O", (cal.Calendar,), {name: month})()
+        return [calstat_r(lambda: calstat_lists(getattr(o, c["meth"])(c["y"], c["width"])))]
+    if fn == "init":
+        pos, kw = [calstat_cval(v) for v in c["pos"]], {k: calstat_cval(v) for k, v in c["kw"]}
+        if c["cls"] == "cal":
+            return [calstat_r(lambda: calstat_attrs(cal.Calendar(*pos, **kw)))]
+        hd = [calstat_cval(c["hd"])] if c["hdgiven"] else []
+        return [calstat_r(lambda: calstat_attrs(cal._CLIDemoCalendar(*hd, *pos, **kw)))]
+    if fn == "real":
+        calstat_os.environ["LC_ALL"] = c["user"]
+        L = calstat_locale
+        L.setlocale(L.LC_TIME, c["cur"])
+        loc = calstat_cval(c["loc"])
+        try:
+            if c["op"] == "default":
+                r = calstat_r(cal._get_default_locale)
+            elif c["op"] == "run":
+                def f():
+                    with cal.different_locale(loc):
+                        return L.setlocale(L.LC_TIME, None)
+                r = calstat_r(f)
+            else:
+                cls = cal.LocaleTextCalendar if c["op"] == "text" else cal.LocaleHTMLCalendar
+                r = calstat_r(lambda: calstat_attrs(cls(3, loc)))
+            return [r, L.setlocale(L.LC_TIME, None)]
+        finally:
+            L.setlocale(L.LC_TIME, "C")
+    saved = cal._locale
+    cal._locale = fake = calstat_FakeLocale(c["env"])
+    try:
+        if fn == "default":
+            r = calstat_r(cal._get_default_locale)
+        elif fn == "demolocale":
+            pos, kw = [calstat_cval(v) for v in c["pos"]], {k: calstat_cval(v) for k, v in c["kw"]}
+            hd = [calstat_cval(c["hd"])] if c["hdgiven"] else []
+            r = calstat_r(lambda: calstat_attrs(cal._CLIDemoLocaleCalendar(*hd, *pos, **kw)))
+        elif fn == "locinit":
+            cls = cal.LocaleTextCalendar if c["cls"] == "text" else cal.LocaleHTMLCalendar
+            args = [calstat_cval(c["fwv"]), calstat_cval(c["loc"])][:c["n"]]
+            r = calstat_r(lambda: calstat_attrs(cls(*args)))
+        elif fn == "method":
+            r = calstat_locmethod(c, fake)
+        else:
+            return calstat_dl(c, fake)
+        return [r, fake.cur]
     finally:
-        calstat_locale.setlocale(calstat_locale.LC_TIME, "C")
+        cal._locale = saved
 
 
-def calstat_enter_exit(c):
-    cur = c["cur"]
+def calstat_locmethod(c, fake):
+    """The locale classes over a stub that `super()` finds and that shows the current LC_TIME."""
+    cal = calstat_calendar
+    text = c["cls"] == "text"
+
+    class Stub(cal.TextCalendar if text else cal.HTMLCalendar):
+        def formatweekday(self, *a):
+            if a[0] == 13:
+                raise ValueError("sup " + fake.cur)
+            return "|".join([fake.cur, *map(str, a)])
+
+        def formatmonthname(self, *a):
+            if a[1] == 13:
+                raise ValueError("sup " + fake.cur)
+            return "|".join([fake.cur, *map(str, a)])
+    base = cal.LocaleTextCalendar if text else cal.LocaleHTMLCalendar
+    cls = type(base.__name__, (base, Stub), {})
+    o = cls.__new__(cls)
+    if not c["noloc"]:
+        o.locale = calstat_cval(c["loc"])
+    w = [c["width"]] if text else []
+    if c["meth"] == "wd":
+        return calstat_r(lambda: o.formatweekday(c["m"], *w))
+    return calstat_r(lambda: o.formatmonthname(c["y"], c["m"], *w, *([] if c["wy"] is None else [c["wy"]])))
+
+
+def calstat_dl(c, fake):
+    d = calstat_calendar.different_locale(calstat_cval(c["loc"]))
 
     def body():
-        d = calstat_calendar.different_locale(c["locale"])
-        d.__enter__()
-        try:
-            inner = calstat_locale.setlocale(calstat_locale.LC_TIME, None)
-        finally:
-            d.__exit__()
-        return [inner, calstat_locale.setlocale(calstat_locale.LC_TIME, None)]
-    return calstat_with_locale(c, body)
+        seen = fake.cur
+        if c["to"] is not None:
+            fake.setlocale("LC_TIME", calstat_cval(c["to"]))
+        if c["raise"]:
+            raise ValueError("body " + seen)
+        return seen
+
+    def run(f):
+        with d:
+            return f()
+    if c["op"] == "enter":
+        r = calstat_r(d.__enter__)
+    elif c["op"] == "exit":
+        r = calstat_r(d.__exit__)
+    elif c["op"] == "run":
+        r = calstat_r(lambda: run(body))
+    elif c["op"] == "nested":
+        r = calstat_r(lambda: run(lambda: run(body)))
+    else:
+        r1 = calstat_r(lambda: run(body))
+        r = [r1, calstat_r(lambda: run(body))]
+    return [r, d.oldlocale, calstat_uncval(d.locale), fake.cur]
 
 
 class calstat_TSub(calstat_calendar.TextCalendar):
@@ -15527,28 +15920,10 @@ def calstat_run_cal_inner(c, fn):
         return getattr(C, fn)(y, m)
     if fn in ("yeardatescalendar", "yeardays2calendar", "yeardayscalendar"):
         return getattr(C, fn)(y, c["width"])
-    if fn == "setfirstweekday":
-        old = cal.firstweekday()
-        try:
-            cal.setfirstweekday(c["fw"])
-            return cal.firstweekday()
-        finally:
-            cal.c.firstweekday = old
-    if fn == "exc_month":
-        return {"msg": str(cal.IllegalMonthError(m))}
-    if fn == "exc_weekday":
-        return {"msg": str(cal.IllegalWeekdayError(m))}
-    if fn == "__getattr__":
-        with calstat_warnings.catch_warnings(record=True) as w:
-            calstat_warnings.simplefilter("always")
-            v = getattr(cal, c["name"])
-        return [v, str(w[0].message)]
+    if fn.startswith("o."):
+        return calstat_run_o(c, fn[2:])
     if fn == "loc_get":
         return calstat_table(c)[c["i"]]
-    if fn == "loc_slice":
-        return calstat_table(c)[c["start"]:c["stop"]:c["step"]]
-    if fn == "loc_len":
-        return len(calstat_table(c))
     if fn == "formatstring":
         return cal.formatstring(calstat_gcols(c), c["colwidth"], c["spacing"])
     if fn == "format":
@@ -15635,20 +16010,6 @@ def calstat_run_cal_inner(c, fn):
         return H.formatyearpage(y, c["width"], c["css"], c["encoding"]).hex()
     if fn == "h.formatmonthpage":
         return H.formatmonthpage(y, m, css=c["css"], encoding=c["encoding"]).hex()
-    if fn == "l.default":
-        return calstat_with_locale(c, cal._get_default_locale)
-    if fn == "l.init":
-        return calstat_with_locale(c, lambda: cal.LocaleTextCalendar(0, c["locale"]).locale)
-    if fn == "l.enter_exit":
-        return calstat_enter_exit(c)
-    if fn == "lt.formatweekday":
-        return cal.LocaleTextCalendar(0, c["locale"]).formatweekday(c["d"], c["width"])
-    if fn == "lt.formatmonthname":
-        return cal.LocaleTextCalendar(0, c["locale"]).formatmonthname(y, m, c["width"], c["withyear"])
-    if fn == "lh.formatweekday":
-        return cal.LocaleHTMLCalendar(0, c["locale"]).formatweekday(c["d"])
-    if fn == "lh.formatmonthname":
-        return cal.LocaleHTMLCalendar(0, c["locale"]).formatmonthname(y, m, c["withyear"])
     if fn == "d.formatweek":
         return D.formatweek(calstat_gweek(c), c["width"], highlight_day=c["hd"])
     if fn == "d.formatmonth":

@@ -3,6 +3,7 @@ import PyLean.CoreLibs.CalStat.CalHtmlProps
 import PyLean.CoreLibs.CalStat.CalMain
 import PyLean.CoreLibs.CalStat.CalCalls
 import PyLean.CoreLibs.CalStat.CalLog
+import PyLean.CoreLibs.CalStat.CalObjWrong
 
 /-! Registry entries for `Lib/calendar.py`. -/
 
@@ -15,6 +16,67 @@ private def cal (id : String) (fns : List String) (st src : String) (p t : Lean.
     source := src, status := .proven, prop := p, thm := some t }
 
 def calendarEntries : List Entry := [
+  cal "exception-objects" ["IllegalMonthError.__init__", "IllegalMonthError.__str__", "IllegalWeekdayError.__init__",
+      "IllegalWeekdayError.__str__", "_validate_month"]
+    "For any object, IllegalMonthError(x) and IllegalWeekdayError(x) keep x as .month / .weekday, and str() is the message around repr(x), an exception of repr() included; a tuple is the argument list of %, so only one of length 1 formats, the others being TypeErrors; before __init__ the attribute is missing. _validate_month raises for ints outside 1..12 exactly, with .month the int and the message, or the int-to-str ValueError past 4300 digits."
+    "Lib/calendar.py:33-44, :182-184; Doc/library/calendar.rst (IllegalMonthError.month)" ``ExcObjects ``excObjects_proven,
+  cal "setfirstweekday-exact" ["setfirstweekday"]
+    "Module setfirstweekday stores 0..6 in the module's calendar and firstweekday() gives it back; any other int raises IllegalWeekdayError with .weekday that int and the message (the digit-limit ValueError past 4300 digits), and the calendar keeps its first weekday."
+    "Lib/calendar.py:834-837" ``SetfirstweekdayExact ``setfirstweekdayExact_proven,
+  cal "module-getattr-exact" ["__getattr__"]
+    "calendar.January and calendar.February make one call warnings.warn with the exact text, DeprecationWarning and stacklevel 2, then are 1 and 2; when that call raises, its exception is the outcome; any other name makes no call and is an AttributeError with the module's name."
+    "Lib/calendar.py:47-57" ``ModuleGetattrExact ``moduleGetattrExact_proven,
+  cal "localized-exact" ["_localized_month.__init__", "_localized_month.__getitem__", "_localized_month.__len__",
+      "_localized_day.__init__", "_localized_day.__getitem__", "_localized_day.__len__"]
+    "For any format and any strftime, which may raise, _localized_month(fmt) and _localized_day(fmt) act as read-only lists of len(x) = 13 and 7 entries computed at each use from the format: entry 0 of a month table is '', entry k is strftime of the first of month k of 2001, entry k of a day table strftime of January k+1, 2001, which is weekday k; negative indices count from the end, others are IndexErrors (with the cannot-fit text outside Py_ssize_t), slices give the entries of range(*slice.indices(n)) in order with the first exception, a zero step is a ValueError, __index__ is used and its exception kept, other objects are TypeErrors; without __init__ an index in range is an AttributeError."
+    "Lib/calendar.py:97-132" ``LocalizedExact ``localizedExact_proven,
+  cal "weekday-exact" ["weekday"]
+    "For all ints, weekday(y, m, d) is the number of days since Monday, January 1, 2001, mod 7 (Monday is 0) for a valid month and day of any int year; a month or day outside a C int is an OverflowError, then a month outside 1..12 and then a day outside the month are date's ValueErrors, naming the substituted year."
+    "Lib/calendar.py:175-179; docstring of weekday" ``WeekdayExact ``weekdayExact_proven,
+  cal "calendar-init-exact" ["Calendar.__init__", "Calendar.getfirstweekday", "Calendar.setfirstweekday"]
+    "Calendar.__init__ stores any object as it is under _firstweekday through the property, 0 by default, and changes nothing else; firstweekday is the int mod 7 and an AttributeError before __init__; the argument binds by position or by name, not both, and a second positional or an unknown keyword is a TypeError."
+    "Lib/calendar.py:219-228" ``CalendarInitExact ``calendarInitExact_proven,
+  cal "iterweekdays-exact" ["Calendar.iterweekdays"]
+    "For any self.firstweekday, iterweekdays yields exactly seven items, the j-th (firstweekday + j) % 7; an exception of the property comes out of the first next()."
+    "Lib/calendar.py:230-236" ``IterweekdaysExact ``iterweekdaysExact_proven,
+  cal "itermonthdays-exact" ["Calendar.itermonthdays", "Calendar.itermonthdays3"]
+    "For all ints and any self.firstweekday, a month outside 1..12 is an IllegalMonthError from the first next() of itermonthdays and itermonthdays3, before the property is read; otherwise both yield whole weeks, B = (weekday(y, m, 1) - firstweekday) % 7 entries before the month: itermonthdays 0 outside the month and the days 1..n in it, itermonthdays3 the valid date j - B days after the first as its j-th."
+    "Lib/calendar.py:247-257, :267-283" ``ItermonthdaysExact ``itermonthdaysExact_proven,
+  cal "itermonthdays2-exact" ["Calendar.itermonthdays2"]
+    "For any self, itermonthdays2 yields the items of self.itermonthdays(y, m), the j-th with (self.firstweekday + j) % 7, and ends as that iterator ends, exception included; for a Calendar a month outside 1..12 is an IllegalMonthError."
+    "Lib/calendar.py:259-265" ``Itermonthdays2Exact ``itermonthdays2Exact_proven,
+  cal "itermonthdays4-exact" ["Calendar.itermonthdays4"]
+    "For any self, itermonthdays4 yields the triples of self.itermonthdays3(y, m), the j-th with (self.firstweekday + j) % 7, and ends as that iterator ends, exception included; for a Calendar a month outside 1..12 is an IllegalMonthError."
+    "Lib/calendar.py:285-291" ``Itermonthdays4Exact ``itermonthdays4Exact_proven,
+  cal "itermonthdates-exact" ["Calendar.itermonthdates"]
+    "For any self, itermonthdates yields the triples of self.itermonthdays3(y, m) as dates up to the first that is no date, whose exception ends it, else ends as that iterator ends; for a Calendar it is the dates before the first year outside 1..9999, then date's ValueError for that year (OverflowError outside a C int), and IllegalMonthError for a month outside 1..12."
+    "Lib/calendar.py:238-245" ``ItermonthdatesExact ``itermonthdatesExact_proven,
+  cal "month-matrices-exact" ["Calendar.monthdatescalendar", "Calendar.monthdays2calendar", "Calendar.monthdayscalendar"]
+    "For any self, the month matrices are the rows of seven of list(self.itermonthdates(y, m)), itermonthdays2 and itermonthdays, or the exception of the call or the iteration; for a Calendar a month outside 1..12 is an IllegalMonthError, and monthdatescalendar raises what itermonthdates ends with."
+    "Lib/calendar.py:293-317" ``MonthMatricesExact ``monthMatricesExact_proven,
+  cal "year-matrices-exact" ["Calendar.yeardatescalendar", "Calendar.yeardays2calendar", "Calendar.yeardayscalendar"]
+    "For any self, the first of the months 1..12 whose self.month...calendar(year, m) raises gives the outcome, whatever the width; otherwise width 0 is range()'s ValueError, a negative width gives [], and a positive one the rows of width months from January to December."
+    "Lib/calendar.py:319-346" ``YearMatricesExact ``yearMatricesExact_proven,
+  cal "timegm-exact" ["timegm"]
+    "For a tuple of ints of any length, timegm is a ValueError of unpacking under 6 items and ignores those from the 7th on; a year or month outside a C int is an OverflowError, then a year outside 1..9999 and a month outside 1..12 are date's ValueErrors; otherwise it is ((days from 1970-01-01 to the first of the month) + day - 1)*86400 + h*3600 + m*60 + s for any int day, hour, minute and second."
+    "Lib/calendar.py:869-876" ``TimegmExact ``timegmExact_proven,
+  cal "different-locale-exact" ["different_locale.__init__", "different_locale.__enter__", "different_locale.__exit__"]
+    "different_locale(l) keeps l and no old locale; __enter__ remembers LC_TIME and sets l, whose exception leaves LC_TIME alone; __exit__ sets the remembered name, or without one changes nothing. For any body, which may set LC_TIME itself and raise, the with statement has the body's outcome and LC_TIME is what it was before; a locale that cannot be set skips the body. Entering one object again inside its own with leaves LC_TIME at the target."
+    "Lib/calendar.py:620-630; Doc/library/locale.rst (setlocale returns a name it accepts back)" ``DifferentLocaleExact
+    ``differentLocaleExact_proven,
+  cal "get-default-locale-exact" ["_get_default_locale"]
+    "_get_default_locale is LC_TIME when that is not 'C', else the name of the user's locale with LC_TIME set back to 'C'; a user locale that cannot be set is its locale.Error, LC_TIME unchanged."
+    "Lib/calendar.py:633-640" ``GetDefaultLocaleExact ``getDefaultLocaleExact_proven,
+  cal "locale-init-exact" ["LocaleTextCalendar.__init__", "LocaleHTMLCalendar.__init__"]
+    "Both constructors store the first weekday as given (0 by default) and the locale as given; for None (the default) it is LC_TIME, or the user's locale when that is 'C', and that locale's exception is the outcome; LC_TIME is left as it was."
+    "Lib/calendar.py:649-653, :669-673" ``LocaleInitExact ``localeInitExact_proven,
+  cal "locale-methods-exact" ["LocaleTextCalendar.formatweekday", "LocaleTextCalendar.formatmonthname",
+      "LocaleHTMLCalendar.formatweekday", "LocaleHTMLCalendar.formatmonthname"]
+    "For any super() method and any self.locale ('' and None included), the four methods are super().method(...) with the same arguments run under the names of that locale, its exception included, with LC_TIME as before; a locale that cannot be set is its exception (locale.Error), and the super() method does not run."
+    "Lib/calendar.py:655-661, :675-681" ``LocaleMethodsExact ``localeMethodsExact_proven,
+  cal "demo-init-exact" ["_CLIDemoCalendar.__init__", "_CLIDemoLocaleCalendar.__init__"]
+    "Both constructors keep highlight_day as given (None by default) and hand the other arguments, by position or name, to Calendar.__init__(firstweekday=0) and LocaleTextCalendar.__init__(firstweekday=0, locale=None), whose TypeErrors and locale exceptions are the outcome; a binding error leaves LC_TIME alone."
+    "Lib/calendar.py:685-687, :824-826" ``DemoInitExact ``demoInitExact_proven,
   cal "text-formatday-exact" ["TextCalendar.formatday"]
     "TextCalendar.formatday is '' for day 0 and '%2i' % day otherwise, centred in width, with the ValueError of a day past 4300 digits; a TextCalendar finds it as self.formatday."
     "Lib/calendar.py:361-369" ``TextFormatdayExact ``textFormatdayExact_proven,
@@ -94,9 +156,8 @@ def calendarEntries : List Entry := [
   cal "weekday-next-day" ["weekday", "_nextmonth"]
     "Consecutive days have consecutive weekdays in every int year, also over month and year ends and across years 0 and 10000."
     "invariant" ``WeekdayNextDay ``weekdayNextDay_proven,
-  cal "monthrange-spec" ["monthrange", "_monthlen", "_validate_month", "IllegalMonthError.__init__",
-      "IllegalMonthError.__str__"]
-    "For 1 <= month <= 12 and every int year, monthrange returns (weekday of the 1st, length), in 0..6 and 28..31, February has 29 days exactly in leap years, _monthlen agrees; any other month raises IllegalMonthError with the source's message."
+  cal "monthrange-spec" ["monthrange", "_monthlen", "_validate_month"]
+    "For 1 <= month <= 12 and every int year, monthrange returns (weekday of the 1st, length), in 0..6 and 28..31, February has 29 days exactly in leap years, _monthlen agrees; any other month raises IllegalMonthError, whose text for a month of at most 4300 digits is the source's message."
     "docstring of monthrange" ``MonthrangeSpec ``monthrangeSpec_proven,
   cal "monthrange-chain" ["monthrange", "_nextmonth"]
     "The first weekday of the next month is (first weekday + length) % 7 for every int year."
@@ -104,8 +165,7 @@ def calendarEntries : List Entry := [
   cal "prev-next-month" ["_prevmonth", "_nextmonth"]
     "_prevmonth and _nextmonth map month 1..12 into 1..12 and invert each other."
     "invariant" ``PrevNextMonth ``prevNextMonth_proven,
-  cal "firstweekday-modulo" ["Calendar.__init__", "Calendar.getfirstweekday",
-      "Calendar.setfirstweekday", "Calendar.iterweekdays"]
+  cal "firstweekday-modulo" ["Calendar.getfirstweekday", "Calendar.setfirstweekday", "Calendar.iterweekdays"]
     "For every int first weekday, getfirstweekday is that int mod 7 and iterweekdays is a permutation of 0..6 starting there; fw and fw + 7 give the same week."
     "docstring of iterweekdays; calendar.py:223" ``FirstweekdayModulo ``firstweekdayModulo_proven,
   cal "itermonthdays-shape" ["Calendar.itermonthdays"]
@@ -197,8 +257,7 @@ def calendarEntries : List Entry := [
   cal "html-page-exact" ["HTMLCalendar._format_html_page", "HTMLCalendar.formatyearpage", "HTMLCalendar.formatmonthpage"]
     "The content sits in the body of the page, the stylesheet line is there exactly when css is given, None means UTF-8, an unknown encoding is a LookupError, and a failed content comes first."
     "Lib/calendar.py:577-617" ``HtmlPageExact ``htmlPageExact_proven,
-  cal "demo-is-text" ["_CLIDemoCalendar.__init__", "_CLIDemoCalendar.formatweek",
-      "_CLIDemoCalendar.formatmonth", "_CLIDemoLocaleCalendar.__init__"]
+  cal "demo-is-text" ["_CLIDemoCalendar.formatweek", "_CLIDemoCalendar.formatmonth"]
     "Without a highlighted day in view, or with colours off, _CLIDemoCalendar returns exactly what TextCalendar returns."
     "twin: subclass vs base class" ``DemoIsText ``demoIsText_proven,
   cal "demo-year-column" []
@@ -214,35 +273,15 @@ def calendarEntries : List Entry := [
   cal "xmlcharref-ascii" ["HTMLCalendar.formatyearpage"]
     "encode(ascii, xmlcharrefreplace) gives only ASCII and leaves ASCII unchanged, so formatyearpage(encoding='ascii') is pure ASCII for every css."
     "calendar.py:603" ``XmlcharrefAscii ``xmlcharrefAscii_proven,
-  cal "different-locale-restores" ["different_locale.__init__", "different_locale.__enter__",
-      "different_locale.__exit__"]
+  cal "different-locale-restores" ["different_locale.__enter__"]
     "If the locale can be set, the body runs under it and LC_TIME is restored afterwards, also after an exception in the body; otherwise locale.Error is raised and nothing changed."
     "with-statement contract" ``DifferentLocaleRestores ``differentLocaleRestores_proven,
-  cal "get-default-locale" ["_get_default_locale", "LocaleTextCalendar.__init__",
-      "LocaleHTMLCalendar.__init__"]
-    "_get_default_locale is the current LC_TIME, or the user's locale when that is C; the calendars keep an explicit locale."
-    "calendar.py:633-640" ``GetDefaultLocaleSpec ``getDefaultLocaleSpec_proven,
-  cal "locale-calendar-methods" ["LocaleTextCalendar.formatweekday", "LocaleTextCalendar.formatmonthname",
-      "LocaleHTMLCalendar.formatweekday", "LocaleHTMLCalendar.formatmonthname"]
-    "The overridden locale methods return the base method with that locale's names and leave LC_TIME unchanged."
-    "docstrings of the locale classes" ``LocaleCalendarMethods ``localeCalendarMethods_proven,
   cal "main-checks" ["main"]
     "main exits with status 2 for --locale without --encoding and for a month with -t html, and raises IllegalMonthError for a bad month in text mode."
     "calendar.py:945-982" ``MainChecks ``mainChecks_proven,
   cal "main-month-output" ["main"]
     "python -m calendar YEAR MONTH prints _CLIDemoCalendar.formatmonth; for another month than today's, that is TextCalendar.formatmonth."
-    "calendar.py:983-993" ``MainMonthOutput ``mainMonthOutput_proven,
-  cal "setfirstweekday" ["setfirstweekday", "IllegalWeekdayError.__init__", "IllegalWeekdayError.__str__"]
-    "Module setfirstweekday stores 0..6 and raises IllegalWeekdayError with the source's message otherwise."
-    "Doc/library/calendar.rst" ``SetfirstweekdaySpec ``setfirstweekdaySpec_proven,
-  cal "module-getattr" ["__getattr__"]
-    "calendar.January and calendar.February are 1 and 2; other missing names raise AttributeError."
-    "calendar.py:47-57" ``ModuleGetattrSpec ``moduleGetattrSpec_proven,
-  cal "localized-tables" ["_localized_month.__init__", "_localized_month.__getitem__",
-      "_localized_month.__len__", "_localized_day.__init__", "_localized_day.__getitem__",
-      "_localized_day.__len__"]
-    "month_name and day_name have lengths 13 and 7, month 0 is empty, negative indices count from the end, out-of-range is IndexError, [:] is the whole table, and date(2001, 1, i+1) is weekday i."
-    "calendar.py:97-132" ``LocalizedTables ``localizedTables_proven
+    "calendar.py:983-993" ``MainMonthOutput ``mainMonthOutput_proven
 ]
 
 end PyLean.CoreLibs.CalStat

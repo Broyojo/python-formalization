@@ -290,39 +290,6 @@ def withDifferentLocale {α : Type} (e : LocaleEnv) (locale : String) (body : Lo
     | .error x => (.error x, e')
     | .ok e'' => (r, e'')
 
-/-- `_get_default_locale`, calendar.py:633-640. -/
-def getDefaultLocale (e : LocaleEnv) : Py String :=
-  if e.current = "C" then
-    (withDifferentLocale e "" (fun e' => .ok e'.current)).1
-  else .ok e.current
-
-/-- `LocaleTextCalendar.__init__`/`LocaleHTMLCalendar.__init__`, the `locale` attribute,
-calendar.py:649-653 and :669-673. -/
-def initLocale (e : LocaleEnv) (locale : Option String) : Py String :=
-  match locale with
-  | some l => .ok l
-  | none => getDefaultLocale e
-
-/-- `LocaleTextCalendar.formatweekday`, calendar.py:655-657. -/
-def ltFormatweekday (e : LocaleEnv) (locale : String) (day width : Int) : Py Str × LocaleEnv :=
-  withDifferentLocale e locale (fun e' => tFormatweekday (e'.names e'.current) day width)
-
-/-- `LocaleTextCalendar.formatmonthname`, calendar.py:659-661. -/
-def ltFormatmonthname (e : LocaleEnv) (locale : String) (theyear themonth width : Int)
-    (withyear : Bool) : Py Str × LocaleEnv :=
-  withDifferentLocale e locale
-    (fun e' => tFormatmonthname (e'.names e'.current) theyear themonth width withyear)
-
-/-- `LocaleHTMLCalendar.formatweekday`, calendar.py:675-677. -/
-def lhFormatweekday (e : LocaleEnv) (locale : String) (day : Int) : Py Str × LocaleEnv :=
-  withDifferentLocale e locale (fun e' => hFormatweekday (e'.names e'.current) day)
-
-/-- `LocaleHTMLCalendar.formatmonthname`, calendar.py:679-681. -/
-def lhFormatmonthname (e : LocaleEnv) (locale : String) (theyear themonth : Int)
-    (withyear : Bool) : Py Str × LocaleEnv :=
-  withDifferentLocale e locale
-    (fun e' => hFormatmonthname (e'.names e'.current) theyear themonth withyear)
-
 /-! ## `_CLIDemoCalendar`, calendar.py:684-826 -/
 
 /-- `_get_theme().calendar`, Lib/calendar.py:689-692 and Lib/_colorize.py:202-206; all empty when colour is off. -/
@@ -332,22 +299,22 @@ structure Ansi where
   weekday : Str
   reset : Str
 
-/-- `_CLIDemoCalendar.__init__` keeps `highlight_day`, a `date` or `None`
-(:685-687); `_CLIDemoLocaleCalendar.__init__` does the same (:824-826). -/
+/-- The `highlight_day` attribute of a `_CLIDemoCalendar`, a `date` or `None`; the constructors that store it
+(:685-687, :824-826) are `CalInst.demoInit` and `CalInst.demoLocaleInit` of `CalObj.lean`. -/
 abbrev Highlight := Option Date
 
-/-- `_CLIDemoCalendar.formatday`, calendar.py:694-705. `day == highlight_day` is a plain comparison, so a blank cell,
+/-- `_CLIDemoCalendar.formatday`, calendar.py:694-706. `day == highlight_day` is a plain comparison, so a blank cell,
 `day = 0`, is coloured when `highlight_day` is `0`. -/
 def dFormatday (A : Ansi) (day weekday width : Int) (highlightDay : Option Int) : Str :=
   let s := tFormatday day weekday width
   if some day = highlightDay then A.highlight ++ s ++ A.reset else s
 
-/-- `_CLIDemoCalendar.formatweek`, calendar.py:707-714. -/
+/-- `_CLIDemoCalendar.formatweek`, calendar.py:708-715. -/
 def dFormatweek (A : Ansi) (theweek : List (Int × Int)) (width : Int)
     (highlightDay : Option Int) : Str :=
   join [' '] (theweek.map (fun p => dFormatday A p.1 p.2 width highlightDay))
 
-/-- `_CLIDemoCalendar.formatweekheader`, calendar.py:716-722. -/
+/-- `_CLIDemoCalendar.formatweekheader`, calendar.py:717-723. -/
 def dFormatweekheader (A : Ansi) (N : Names) (c : Calendar) (width : Int) : Py Str := do
   let header ← tFormatweekheader N c width
   return A.weekday ++ header ++ A.reset
@@ -359,7 +326,7 @@ def stripParts (s : Str) : Str × Str × Str :=
   let core := rstrip rest
   (lead, core, rest.drop core.length)
 
-/-- `_CLIDemoCalendar.formatmonthname`, calendar.py:724-742. `name.replace(name_only, colored_name, 1)` finds the
+/-- `_CLIDemoCalendar.formatmonthname`, calendar.py:725-742. `name.replace(name_only, colored_name, 1)` finds the
 stripped name just after the leading spaces; an empty one matches at the very start. -/
 def dFormatmonthname (A : Ansi) (N : Names) (hl : Highlight) (theyear themonth width : Int) (withyear : Bool) :
     Py Str := do
