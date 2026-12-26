@@ -6,7 +6,7 @@ import PyLean.CoreLibs.Operator.Diff
 import PyLean.CoreLibs.EnumDC.Diff
 import PyLean.CoreLibs.Misc.Diff
 import PyLean.CoreLibs.CalStat.Diff
-import PyLean.CoreLibs.Rand.Diff
+import PyLean.CoreLibs.Rand.MtDiff
 import PyLean.CoreLibs.Warn.Diff
 
 /-! Differential-testing handler for `corelibs` cases (`"mod": "corelibs"`).

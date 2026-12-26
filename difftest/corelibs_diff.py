@@ -18492,6 +18492,7 @@ calstat_CAL_SHARE = float(os.environ.get("CALSTAT_CAL_SHARE", "0.25"))
 # ====== BEGIN AREA rand (Lib/random.py, Modules/_randommodule.c) ======
 # Everything for this area stays between these two markers; prefix top-level names with rand_.
 import _random as rand_c  # noqa: E402
+import corelibs_rand_obj as rand_obj_cases  # noqa: E402
 import contextlib as rand_contextlib  # noqa: E402
 import io as rand_io  # noqa: E402
 import math as rand_math  # noqa: E402
@@ -18919,6 +18920,7 @@ def rand_h_main(c):
 
 
 rand_handlers = {
+    "obj": lambda c: rand_obj_cases.run(c, rand_fp, py_result),
     "words": lambda c: rand_call(c, lambda r: [r.getrandbits(32) for _ in range(c["n"])]),
     "random": lambda c: rand_call(c, lambda r: (lambda xs: {"bits": [rand_bits(x) for x in xs],
                                                             "nums": [int(x * 2**53) for x in xs]})(
@@ -19403,6 +19405,8 @@ rand_TABLE = [(g, n) for g, names in rand_GROUPS.items() for n in names]
 
 
 def rand_gen(rng):
+    if rng.random() < 0.3:
+        return rand_obj_cases.gen(rng)
     p = rng.random()
     if p < 0.03:
         return rand_gen_subclass(rng, rand_base(rng, "init_subclass"))

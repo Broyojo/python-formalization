@@ -12,6 +12,7 @@ import PyLean.CoreLibs.Rand.SystemF64
 import PyLean.CoreLibs.Rand.ExactStream
 import PyLean.CoreLibs.Rand.SeedExact
 import PyLean.CoreLibs.Rand.DistSupport
+import PyLean.CoreLibs.Rand.MtEntries
 
 /-! Registry for the `Rand` area of CoreLibs: Lib/random.py, Modules/_randommodule.c, CPython 3.15.2. -/
 
@@ -19,7 +20,7 @@ namespace PyLean.CoreLibs.Rand
 
 open PyLean.Registry
 
-def entries : List Entry := [
+def entries : List Entry := mtEntries ++ [
   /- The C core -/
   { id := "rand-genrand-in-bounds", pyFile := "Modules/_randommodule.c"
     pyFns := ["genrand_uint32"]

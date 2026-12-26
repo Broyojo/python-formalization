@@ -483,6 +483,4 @@ def run (fn : String) (j : Json) : Except String Json := do
       (cliMain below G args "HELP") s
   | _ => throw s!"unknown fn rand.{fn}"
 
-def handler : Handler := fun fn j => some (run fn j)
-
 end PyLean.CoreLibs.Rand

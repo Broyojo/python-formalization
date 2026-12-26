@@ -256,7 +256,8 @@ def cGetstate (self : State) : List Int :=
 /-- An element of the tuple handed to `setstate`. -/
 inductive Elem where
   | int (n : Int)
-  /-- A non-`int` object with this type name. -/
+  /-- An object that is no `int`, with this type name. The last item of the state goes through `PyLong_AsLong`, which calls
+  `__index__`, so there it is an object without one; MtObjects.lean has the others. -/
   | other (tyName : String)
   deriving Repr, DecidableEq, Inhabited
 
