@@ -191,7 +191,7 @@ def zfillZ (s : List Char) (w : Int) : Py (List Char) :=
   if w > maxsize then .error (.overflowError toSsizeMsg) else .ok (zfill s w)
 
 /-- `f"{i:0{w}d}"` for `w >= 1`: `w` is first written into the format spec with `str()`, the spec
-is parsed (`get_integer`, Objects/unicode_formatter.c:295-324, refuses a width above
+is parsed (`get_integer`, Objects/unicode_formatter.c:295-326, refuses a width above
 `sys.maxsize`), and then `i` is converted. -/
 def fmtZeroPad (i w : Int) : Py (List Char) := do
   let _ ← strInt w

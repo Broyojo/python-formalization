@@ -230,7 +230,8 @@ def pairWith (tail : Rt → Val → Val → M (Val × Val)) (rt : Rt) (D : DecTw
 def binNew (eq0 : Bool) : BOp → Val → Val → M Val
   | .mul, _, _ => pure (.obj 7)
   | .eq, _, _ => pure (.bool eq0)
-  | .floordiv, _, _ => pure (.obj 9)
+  | .ifloordiv, _, _ => pure (.obj 9)
+  | .floordiv, _, _ => pure (.obj 8)
   | .cmp _, _, _ => pure (.bool false)
   | _, _, _ => noAnswer
 
@@ -249,9 +250,17 @@ theorem wrongNew :
     ¬TwoArgIs (pairWith fun _ n d => pure (n, d)) ∧
     ¬TwoArgIs (pairWith fun rt n d => do
       let g ← gcdV rt n d
-      return (← floordivV rt n g, ← floordivV rt d g)) ∧
-    ¬TwoArgIs (pairWith fun rt n d => tryCatch (newTail rt n d) fun _ => pure (n, d)) := by
-  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
+      return (← ifloordivV rt n g, ← ifloordivV rt d g)) ∧
+    ¬TwoArgIs (pairWith fun rt n d => tryCatch (newTail rt n d) fun _ => pure (n, d)) ∧
+    -- `//` in place of `//=`
+    ¬TwoArgIs (pairWith fun rt n d => do
+      if ← truthV rt (← eqV rt d (.int 0)) then
+        let s ← pctV rt n
+        throw (.zeroDivisionError (String.ofList ("Fraction(".toList ++ s ++ ", 0)".toList)))
+      let g ← gcdV rt n d
+      let g ← if ← truthV rt (← cmpV rt .lt d (.int 0)) then negV rt g else pure g
+      return (← floordivV rt n g, ← floordivV rt d g)) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
   · have h1 := two_tail h false (pure (.obj 8))
     have h2 := ((((((h1.2 _ w0 rfl).2 _ w0 rfl).2 rfl).2 _ w0 rfl).2 _ w0 rfl).2 _ w0 rfl).2 rfl
     exact absurd (congrArg seen ((h2.2 _ w0 rfl).2 _ w0 rfl)) (by decide)
@@ -259,6 +268,9 @@ theorem wrongNew :
     exact absurd (congrArg seen ((((h1.2 _ w0 rfl).2 _ w0 rfl).1 rfl).2 _ w0 rfl)) (by decide)
   · have h1 := two_tail h false noAnswer
     exact absurd (congrArg seen ((((h1.2 _ w0 rfl).2 _ w0 rfl).2 rfl).1 _ w0 rfl)) (by decide)
+  · have h1 := two_tail h false (pure (.obj 8))
+    have h2 := ((((((h1.2 _ w0 rfl).2 _ w0 rfl).2 rfl).2 _ w0 rfl).2 _ w0 rfl).2 _ w0 rfl).2 rfl
+    exact absurd (congrArg seen ((h2.2 _ w0 rfl).2 _ w0 rfl)) (by decide)
 
 /-! ### `__eq__` -/
 
@@ -349,6 +361,68 @@ theorem wrongPow :
   · have h1 := (((h.2.2.1 (rtP true) 0 1 _ wP rfl).2 _ wP rfl).2 _ wP rfl).1 rfl _ rfl
     have h2 := ((h1.2 _ wP rfl).2 _ wP rfl _ rfl).1 rfl
     exact absurd (congrArg seen ((h2.2 _ wP rfl _ rfl).2 _ wP rfl)) (by decide)
+
+/-- A Fraction whose slots are both objects. -/
+def wS : W := ⟨[⟨0, .obj 3, .obj 4⟩], 0⟩
+
+/-- `x ** y` shows its operands, or raises an exception that names the slot; `int(slot)` is 1. -/
+def rtS (raises : Bool) : Rt := { rtW (.int 1) (fun op x y => match op with
+  | .pow => if raises then throw (.named (if x = .obj 3 then "N" else "D") "") else pure (.pair x y)
+  | _ => noAnswer) noAnswer with toInt := fun _ => pure 1 }
+
+/-- `g` when `a`'s numerator is an object, else `__pow__`. -/
+def slotBut (g : Rt → Nat → Val → Val → M Val) (rt : Rt) (a : Nat) (b m : Val) : M Val := fun w =>
+  match (w.fracs[a]?).map FObj.num with
+  | some (.obj _) => g rt a b m w
+  | _ => powF rt a b m w
+
+/-- `a ** 2` for two object slots that answer, and for two that raise. -/
+theorem pow_two {f : Rt → Nat → Val → Val → M Val} (h : PowIs f) :
+    f (rtS false) 0 (.int 2) .none wS =
+      newObj (rtS false) 0 (.pair (.obj 3) (.int 2)) (.pair (.obj 4) (.int 2)) wS ∧
+    f (rtS true) 0 (.int 2) .none wS = .error (.named "N" "") wS := by
+  have hs := h.2.2.2.2.2
+  refine ⟨?_, ?_⟩
+  · have h1 := ((((hs (rtS false) 0 wS).2.1 2).2 _ wS rfl).2 _ wS rfl _ rfl).1 rfl
+    exact (h1.2 _ wS rfl _ rfl).2 _ wS rfl
+  · have h1 := ((((hs (rtS true) 0 wS).2.1 2).2 _ wS rfl).2 _ wS rfl _ rfl).1 rfl
+    exact h1.1 _ wS rfl
+
+theorem wrongPowSlots :
+    -- for object slots: `NotImplemented` for an int exponent, or for a bool one
+    ¬PowIs (slotBut fun rt a b m => match b with
+      | .int _ => pure .notImpl
+      | b => powF rt a b m) ∧
+    ¬PowIs (slotBut fun rt a b m => match b with
+      | .bool _ => pure .notImpl
+      | b => powF rt a b m) ∧
+    -- the denominator's power taken first
+    ¬PowIs (slotBut fun rt a b m => match b with
+      | .int (.ofNat p) => do
+        let d ← powV rt (← getF a).den (.int p)
+        let n ← powV rt (← getF a).num (.int p)
+        fromCoprimeInts rt 0 n d
+      | b => powF rt a b m) ∧
+    -- an exception of a slot's operator answered with `NotImplemented`
+    ¬PowIs (slotBut fun rt a b m => tryCatch (powF rt a b m) fun _ => pure .notImpl) ∧
+    -- an exception for a modulus, or for `None`
+    ¬PowIs (slotBut fun rt a b m => if m ≠ .none then noAnswer else powF rt a b m) ∧
+    ¬PowIs (slotBut fun rt a b m => if b = .none then noAnswer else powF rt a b m) ∧
+    -- `NotImplemented` for a float exponent
+    ¬PowIs (slotBut fun rt a b m => match b with
+      | .float _ => pure .notImpl
+      | b => powF rt a b m) := by
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  · exact absurd (congrArg seen (pow_two h).1) (by decide)
+  · have h1 := ((((h.2.2.2.2.2 (rtS false) 0 wS).2.2.1 true).2 _ wS rfl).2 _ wS rfl _ rfl).1 rfl
+    exact absurd (congrArg seen ((h1.2 _ wS rfl _ rfl).2 _ wS rfl)) (by decide)
+  · exact absurd (congrArg seen (pow_two h).2) (by decide)
+  · exact absurd (congrArg seen (pow_two h).2) (by decide)
+  · exact absurd (congrArg seen ((h.2.2.2.2.2 (rtS false) 0 wS).1 (.int 2) (.int 3) (by decide))) (by decide)
+  · exact absurd (congrArg seen ((h.2.2.2.2.2 (rtS false) 0 wS).2.2.2.1 .none (.inl rfl))) (by decide)
+  · have h1 := (h.2.2.2.2.2 (rtS false) 0 wS).2.2.2.2.1 (.float F64.one) (.inl ⟨_, rfl⟩) _ rfl
+    have hd : trueDiv 1 1 = .ok F64.one := by decide +kernel
+    exact absurd (congrArg seen (((h1.2 1 wS rfl _ rfl).2 1 wS rfl).2 _ hd)) (by decide +kernel)
 
 /-! ### `limit_denominator` -/
 

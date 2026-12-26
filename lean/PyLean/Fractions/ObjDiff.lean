@@ -149,7 +149,7 @@ def opName : Op → String
   | .lt => "lt" | .gt => "gt" | .le => "le" | .ge => "ge"
 
 def bopName : BOp → String
-  | .add => "add" | .sub => "sub" | .mul => "mul" | .floordiv => "floordiv" | .pow => "pow"
+  | .add => "add" | .sub => "sub" | .mul => "mul" | .floordiv => "floordiv" | .ifloordiv => "ifloordiv" | .pow => "pow"
   | .eq => "eq" | .ge => "ge" | .cmp op => opName op
 
 /-- Look an answer up by its key. -/

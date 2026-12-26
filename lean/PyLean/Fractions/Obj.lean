@@ -133,6 +133,9 @@ def Op.intFloat (op : Op) (n : Int) (x : F64) : Bool :=
 /-- Binary operators the source applies to values it does not control. -/
 inductive BOp where
   | add | sub | mul | floordiv | pow | eq | ge
+  /-- `x //= y`: the type's `__ifloordiv__` if it has one, else `x // y`
+  (`PyNumber_InPlaceFloorDivide`, Objects/abstract.c:1302). -/
+  | ifloordiv
   | cmp (op : Op)
   deriving DecidableEq, Repr
 
@@ -376,6 +379,12 @@ def floordivV (rt : Rt) : Val → Val → M Val
   | .int a, .int b =>
     if b = 0 then throw (.zeroDivisionError intDivZeroMsg) else pure (.int (pyDiv a b))
   | x, y => rt.binary .floordiv x y
+
+/-- The object that `x //= y` binds to `x`. `int` has no `__ifloordiv__`, so two exact ints are
+computed as `//`; anything else is the operand's own in-place operator. -/
+def ifloordivV (rt : Rt) : Val → Val → M Val
+  | .int a, .int b => floordivV rt (.int a) (.int b)
+  | x, y => rt.binary .ifloordiv x y
 
 def geV (rt : Rt) : Val → Val → M Val
   | .int a, .int b => pure (.bool (decide (a ≥ b)))

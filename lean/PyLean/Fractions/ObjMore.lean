@@ -176,8 +176,8 @@ def newTail (rt : Rt) (n d : Val) : M (Val × Val) := do
     throw (.zeroDivisionError (String.ofList ("Fraction(".toList ++ s ++ ", 0)".toList)))
   let g ← gcdV rt n d
   let g ← if ← truthV rt (← cmpV rt .lt d (.int 0)) then negV rt g else pure g
-  let n ← floordivV rt n g
-  let d ← floordivV rt d g
+  let n ← ifloordivV rt n g
+  let d ← ifloordivV rt d g
   return (n, d)
 
 def bothRationalMsg : String := "both arguments should be Rational instances"

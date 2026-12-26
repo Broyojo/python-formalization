@@ -416,8 +416,8 @@ def answer(spec):
 
 class Cnt:
     """A number that is not an int: every operator gives another one, comparisons too with mode
-    "obj", and the operator called `mode` raises. It travels as its value and mode, so two equal
-    ones are the same value to the model."""
+    "obj", and the operator called `mode` raises. With mode "inplace", `//=` is not `//`. It
+    travels as its value and mode, so two equal ones are the same value to the model."""
 
     def __init__(self, v, mode=""):
         self.v, self.mode = v, mode
@@ -427,7 +427,7 @@ class Cnt:
 
     def hit(self, name):
         if self.mode == name:
-            raise RuntimeError("from " + name)
+            raise RuntimeError("from %s of %s" % (name, self.name()))
 
     def __index__(self):
         self.hit("index")
@@ -449,6 +449,12 @@ class Cnt:
     def __neg__(self):
         self.hit("neg")
         return Cnt(-self.v, self.mode)
+
+    def __ifloordiv__(self, other):
+        self.hit("ifloordiv")
+        if self.mode != "inplace" or type(other) is not int:
+            return NotImplemented
+        return Cnt(1000 + self.v // other, self.mode)
 
     __hash__ = None
 
@@ -474,7 +480,7 @@ def _cnt_ops():
 _cnt_ops()
 
 CNT_IDS = {}
-CNT_MODES = [""] * 8 + ["obj"] * 5 + ["index", "int", "truth", "str", "neg", "eq", "lt", "gt", "le", "ge", "add",
+CNT_MODES = [""] * 8 + ["obj"] * 5 + ["inplace"] * 2 + ["ifloordiv", "index", "int", "truth", "str", "neg", "eq", "lt", "gt", "le", "ge", "add",
                                       "sub", "mul", "floordiv", "pow"]
 
 
@@ -916,7 +922,7 @@ class Table:
 
     def op(self, name, *args):
         f = {"add": operator.add, "sub": operator.sub, "mul": operator.mul, "pow": operator.pow,
-             "floordiv": operator.floordiv, "eq": operator.eq, "ge": operator.ge, "lt": operator.lt,
+             "floordiv": operator.floordiv, "ifloordiv": operator.ifloordiv, "eq": operator.eq, "ge": operator.ge, "lt": operator.lt,
              "gt": operator.gt, "le": operator.le, "neg": operator.neg, "gcd": math.gcd,
              "index": operator.index, "str": str, "int": int}[name]
         if all(type(v) is int for v in args):
@@ -940,8 +946,8 @@ class Table:
         g = op("gcd", n, d)
         if truth(op("lt", d, 0)):
             g = op("neg", g)
-        op("floordiv", n, g)
-        op("floordiv", d, g)
+        op("ifloordiv", n, g)
+        op("ifloordiv", d, g)
 
     def eq(self, a, b):
         op, truth = self.op, self.truth
@@ -1157,9 +1163,13 @@ def o_gen(rng, fn):
                          ["int", enc(rng.choice([0, 0, rng.randrange(-30, 31), 10 ** 400 if big else 1]))],
                          ["int", enc(rng.choice([1, 2, 3, rng.randrange(1, 40), 10 ** 1000 if big else 1]))]]
         specs["x"] = rand_pow_operand(rng)
-        if rng.random() < 0.2:
-            sl = lambda v: rng.choice([["cnt", *rand_cnt(rng, v)], ["float", bits(float(v))], ["int", v]])
+        if rng.random() < 0.4:
+            sl = lambda v: rng.choice([["cnt", *rand_cnt(rng, v)], ["cnt", *rand_cnt(rng, v)], ["float", bits(float(v))], ["int", v]])
             specs["self"] = ["frac", 0, sl(rng.randrange(-4, 5)), sl(rng.randrange(1, 5))]
+            if rng.random() < 0.3:
+                # both slots raise in the same operator, so the message tells which ran first
+                m = rng.choice(["pow", "neg", "int", "obj"])
+                specs["self"][2:] = [["cnt", rng.randrange(-4, 5), m], ["cnt", rng.randrange(5, 9), m]]
         if rng.random() < 0.05:
             specs["modulo"] = ["int", 3]
     elif fn == "o_fb":

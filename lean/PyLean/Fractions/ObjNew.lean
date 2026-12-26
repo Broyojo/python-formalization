@@ -108,7 +108,8 @@ def NewOneArg : Prop :=
 /-- The common tail (fractions.py:302-311) on any two objects `n` and `d`, step by step:
 `d == 0` and its truth value; when true, the `ZeroDivisionError` with the text of `n`
 (`pctV`); when false `math.gcd(n, d)`, `d < 0` and its truth value, `-g` if that is true,
-`n // g`, `d // g`, and the two quotients stored as they are. -/
+`n //= g`, `d //= g` (`ifloordivV`: the object's own `__ifloordiv__`), and the two results stored
+as they are. -/
 def TailInto (rt : Rt) (c : Nat) (n d : Val) (w : W) (R : EStateM.Result PyExc W Val) : Prop :=
   After (eqV rt d (.int 0) w) R fun r w1 => After (truthV rt r w1) R fun zero w2 =>
     (zero = true → After (pctV rt n w2) R fun s w3 =>
@@ -118,9 +119,9 @@ def TailInto (rt : Rt) (c : Nat) (n d : Val) (w : W) (R : EStateM.Result PyExc W
         (neg = true → After (negV rt g w5) R fun g' w6 => DivInto g' w6) ∧
         (neg = false → DivInto g w5))
 where
-  /-- `n // g`, `d // g` and the two stores. -/
+  /-- `n //= g`, `d //= g` and the two stores. -/
   DivInto (g : Val) (w : W) : Prop :=
-    After (floordivV rt n g w) R fun n' w1 => After (floordivV rt d g w1) R fun d' w2 => R = stored c n' d' w2
+    After (ifloordivV rt n g w) R fun n' w1 => After (ifloordivV rt d g w1) R fun d' w2 => R = stored c n' d' w2
 
 /-- `cls(numerator, denominator)` (fractions.py:237, :289-311) with a denominator that is not
 `None`. Two exact ints go straight to the tail. Otherwise both must be `numbers.Rational`, the
@@ -196,9 +197,9 @@ theorem newTail_int (rt : Rt) (n d : Int) (w : W) :
       have := Int.gcd_pos_of_ne_zero_right n hd; omega
     have hg' : Int.gcd n d ≠ 0 := by omega
     by_cases hn : d < 0
-    · simp [newTail, eqV, truthV, hd, gcdV, cmpV, Op.int, hn, negV, floordivV, hg',
+    · simp [newTail, eqV, truthV, hd, gcdV, cmpV, Op.int, hn, negV, ifloordivV, floordivV, hg',
         Fractions.normalize, Except.pure]
-    · simp [newTail, eqV, truthV, hd, gcdV, cmpV, Op.int, hn, floordivV, hg',
+    · simp [newTail, eqV, truthV, hd, gcdV, cmpV, Op.int, hn, ifloordivV, floordivV, hg',
         Fractions.normalize, Except.pure]
 
 theorem tail_mkF (rt : Rt) (c : Nat) (n d : Int) (w : W) :
