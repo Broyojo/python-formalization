@@ -5460,6 +5460,8 @@ textlibs-difflib-grouped-body	proven	Lib/difflib.py	SequenceMatcher.get_grouped_
 textlibs-difflib-ratio-body	proven	Lib/difflib.py	SequenceMatcher.ratio
 textlibs-difflib-ratio-ends	proven	Lib/difflib.py	SequenceMatcher.ratio
 textlibs-difflib-quick-ratio-body	proven	Lib/difflib.py	SequenceMatcher.quick_ratio
+textlibs-difflib-quick-ratio-any	proven	Lib/difflib.py	SequenceMatcher.quick_ratio
+textlibs-difflib-quick-ratio-keys	proven	Lib/difflib.py	SequenceMatcher.quick_ratio
 textlibs-difflib-real-quick-ratio-body	proven	Lib/difflib.py	SequenceMatcher.real_quick_ratio
 textlibs-difflib-ratio-order	proven	Lib/difflib.py	SequenceMatcher.ratio,SequenceMatcher.quick_ratio,SequenceMatcher.real_quick_ratio
 textlibs-difflib-check-types-body	proven	Lib/difflib.py	_check_types
@@ -5473,6 +5475,9 @@ textlibs-difflib-qformat-body	proven	Lib/difflib.py	Differ._qformat
 textlibs-difflib-is-line-junk-body	proven	Lib/difflib.py	IS_LINE_JUNK
 textlibs-difflib-compare-body	proven	Lib/difflib.py	Differ.compare
 textlibs-difflib-ndiff-body	proven	Lib/difflib.py	ndiff
+textlibs-difflib-fancy-replace-body	proven	Lib/difflib.py	Differ._fancy_replace
+textlibs-difflib-compare-text	proven	Lib/difflib.py	Differ.compare
+textlibs-difflib-ndiff-text	proven	Lib/difflib.py	ndiff
 textlibs-difflib-restore-body	proven	Lib/difflib.py	restore
 textlibs-urllib-coerce-whole	proven	Lib/urllib/parse.py	_coerce_args,_decode_args,_noop
 textlibs-urllib-encode-result	proven	Lib/urllib/parse.py	_encode_result,urlunsplit,urlunparse,_ResultMixinStr.encode

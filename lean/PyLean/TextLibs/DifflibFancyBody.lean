@@ -84,7 +84,7 @@ theorem helper_lines (str : Nat → EM σ Str) (a b : List Nat) (i i' j j' : Nat
     simp [tagged, show hi - lo = 0 by omega]
   by_cases h1 : i < i' <;> by_cases h2 : j < j'
   · by_cases h3 : j' - j < i' - i <;> simp only [helperM, plainM, swapped, h1, h2, h3, and_self, and_false, ite_true, ite_false, dumpM_eq, ← Prog.each_append]
-  · simp only [helperM, swapped, h1, h2, false_and, and_false, ite_true, ite_false, dumpM_eq, e 43 b j j' (by omega), List.append_nil]
+  · simp only [helperM, swapped, h1, h2, false_and, ite_true, ite_false, dumpM_eq, e 43 b j j' (by omega), List.append_nil]
   · have h3 : ¬(j' - j < i' - i) := by omega
     simp only [helperM, swapped, h1, h2, h3, and_false, ite_true, ite_false, dumpM_eq, e 45 a i i' (by omega), List.nil_append]
   · simp only [helperM, swapped, h1, h2, false_and, ite_false, e 43 b j j' (by omega), e 45 a i i' (by omega), List.append_nil]

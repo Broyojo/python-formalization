@@ -6565,8 +6565,17 @@ class DifflibArea:
                 {"op": "find", "alo": r.choice(["-", 0, 1]), "ahi": hi(a), "blo": r.choice(["-", 0, 1]), "bhi": hi(b)},
                 {"op": "float", "f": r.choice(["ratio", "quick_ratio", "real_quick_ratio"])},
                 {"op": "next", "n": r.choice(["-", 0, 1, 2]), "k": r.randint(0, 4)}, {"op": "caches"}]))
+        ends = [r.choice(list(cls.SEQS)), r.choice(list(cls.SEQS))]
+        held = [a, b]
+        for o in ops:  # there is one empty tuple, so an empty one after an empty one is the same object
+            for side, x, same in {"seqs": [(0, "x", "same"), (1, "y", "same2")], "seq1": [(0, "x", "same")],
+                                  "seq2": [(1, "x", "same")]}.get(o["op"], []):
+                if ends[side].startswith("tuple") and not o[x] and not held[side]:
+                    o[same] = True
+                if not o[same]:
+                    held[side] = o[x]
         return {"mod": "textlibs", "fn": "difflib.obj", "elems": elems, "a": a, "b": b, "auto": r.random() < 0.6,
-                "ends": [r.choice(list(cls.SEQS)), r.choice(list(cls.SEQS))],
+                "ends": ends,
                 "hasjunk": r.random() < 0.3, "junk": [r.randrange(5) for _ in range(r.randint(0, 2))],
                 "boom": [r.randrange(n)] if r.random() < 0.2 else [], "ops": ops}
 
