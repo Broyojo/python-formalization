@@ -6542,6 +6542,178 @@ class TextwrapArea:
         return common.py_result(body)
 
 
+class QuopriAny:
+    """`quopri.any`: a function of Lib/quopri.py on scripted objects (QuopriTape.lean), with binascii and without. Object 1 is
+    `input` and object 2 `output`."""
+    BY = [32, 9, 13, 10, 61, 46, 95, 97, 65, 48, 57, 70, 71, 102, 103, 0, 255, 126, 127]
+    CLAIM = {"str": str, "bytearray": bytearray, "bytes": bytes}
+
+    @classmethod
+    def piece(cls, r, n=None):
+        n = r.choice([0, 1, 1, 1, 2, 3, 5]) if n is None else n
+        return {"b": [r.choice(cls.BY) for _ in range(n)]}
+
+    @classmethod
+    def odd(cls, r):
+        return r.choice([None, True, False, 7, 0, 300, -1, {"s": []}, {"s": [97, 10]}, {"s": [61, 52]}, {"s": [233]}] +
+                        [{"o": r.randrange(3, 7)} for _ in range(9)])
+
+    @classmethod
+    def script(cls, r, claim):
+        flag = lambda: r.choice([True, False, True, False, 0, 1, None, {"b": []}, {"b": [1]}, {"o": r.randrange(3, 7)}])
+        item = lambda: cls.odd(r) if r.random() < 0.35 else cls.piece(r, r.choice([0, 1, 1, 1, 1, 1, 2]))
+        vals = {"getitem": item, "eq": flag, "ne": flag, "ge": flag, "le": flag, "bool": lambda: r.random() < 0.6,
+                "len": lambda: r.choice([0, 1, 1, 1, 1, 2, 3, 4, 6]), "buf": lambda: None,
+                "index": lambda: r.choice(cls.BY + [256, -1, 2**63, 2**64]), "iter": lambda: {"o": r.choice(cls.scripted)},
+                "next": lambda: cls.odd(r) if r.random() < 0.3 else r.choice(cls.BY),
+                "radd": lambda: cls.odd(r) if r.random() < 0.5 else cls.piece(r),
+                "add": lambda: cls.odd(r) if r.random() < 0.5 else cls.piece(r),
+                "read": item, "readline": item, "attr": lambda: None, "write": lambda: r.choice([None, 5])}
+        out = []
+        for op, f in vals.items():
+            l = []
+            for _ in range(r.choice([1, 1, 2, 3, 4])):
+                a = {"v": f()}
+                if r.random() < 0.04:
+                    a = {"x": [r.choice(["ValueError", "TypeError", "OSError", "SubTypeError"]), "boom"]}
+                if r.random() < 0.08:
+                    a["poke"] = [r.randrange(3, 7), r.randrange(4), r.choice(cls.BY)]
+                l.append(a)
+            if op == "next":
+                l.append({"x": ["StopIteration", ""]})
+            out.append([op, l])
+        return out
+
+    @classmethod
+    def obj(cls, r, claim=None):
+        claim = claim or r.choice(["real", "bytes", "bytes", "str"])
+        return {"array": False, "name": list(map(ord, r.choice(["S", "Odd"]))), "claim": claim, "hasBuf": r.random() < 0.8,
+                "fmt": [66], "ndim": 1, "mem": cls.piece(r)["b"], "script": cls.script(r, claim)}
+
+    @classmethod
+    def file(cls, r):
+        o = cls.obj(r, "real")
+        data = QuopriArea.data(r)
+        lines = QuopriArea.nlsplit(data)
+        def out(b):
+            x = r.random()
+            if x < 0.04:
+                return {"x": [r.choice(["ValueError", "OSError", "TypeError"]), "boom"]}
+            return {"v": cls.odd(r) if x < 0.2 else {"b": list(b)}}
+        o["script"] = [s for s in o["script"] if s[0] not in ("read", "readline", "write", "attr")] + [
+            ["read", [out(data)]], ["readline", [out(l) for l in lines] + [{"v": r.choice([{"b": []}, {"b": []}, None, 0, False, {"s": []}])}]],
+            ["attr", [{"v": None} if r.random() < 0.95 else {"x": ["AttributeError", "write"]} for _ in range(3)]],
+            ["write", [{"v": r.choice([None, 3])} if r.random() < 0.9 else {"x": ["OSError", "full"]} for _ in range(3)]]]
+        return o
+
+    @classmethod
+    def gen(cls, r):
+        name = r.choice(["needsquoting", "quote", "ishex", "unhex", "encodestring", "decodestring"] + ["encode", "decode"] * 4)
+        kinds = [r.random() < 0.75 for _ in range(4)]
+        kinds[0] = True
+        cls.scripted = [i + 3 for i, k in enumerate(kinds) if k]
+        objs = [cls.obj(r, "real"), cls.file(r), cls.file(r)]
+        for k in kinds:
+            objs.append(cls.obj(r) if k else B64Eff.array(cls.piece(r)["b"]))
+        flag = lambda: r.choice([True, False, True, False, None, 0, 1, {"s": [97]}, {"b": []}] + [{"o": r.randrange(3, 7)}] * 3)
+        some = lambda: cls.odd(r) if r.random() < 0.5 else cls.piece(r)
+        opt = lambda: "-" if r.random() < 0.25 else flag()
+        data = lambda: cls.odd(r) if r.random() < 0.4 else {"b": list(QuopriArea.data(r))}
+        args = {"needsquoting": lambda: [some(), flag(), flag()], "quote": lambda: [some()], "ishex": lambda: [some()],
+                "unhex": lambda: [{"b": [r.choice(list(b"0459afAFgG/:")) for _ in range(r.randint(0, 20))]} if r.random() < 0.4 else some()],
+                "encodestring": lambda: [data(), opt(), opt()], "decodestring": lambda: [data(), opt()],
+                "encode": lambda: [flag(), opt()], "decode": lambda: [opt()]}[name]()
+        return {"mod": "textlibs", "fn": "quopri.any", "name": name, "args": args, "objs": objs,
+                "accel": r.random() < 0.3}
+
+    @classmethod
+    def run(cls, c):
+        import quopri
+        log, objs, meta = [], [], c["objs"]
+
+        def dec(v):
+            if isinstance(v, dict):
+                return "".join(map(chr, v["s"])) if "s" in v else bytes(v["b"]) if "b" in v else objs[v["o"]]
+            return v
+
+        def show(v):
+            if type(v) is bytearray:
+                return "a[" + ",".join(map(str, v)) + "]"
+            if hasattr(type(v), "_num"):
+                return f"o{type(v)._num}"
+            return B64Eff.show(v)
+
+        def act(i, op, args=""):
+            log.append(f"{op}{i}({args})")
+            q = scripts[i][op]
+            a = q.pop(0) if len(q) > 1 else q[0]
+            if "poke" in a:
+                o, k, b = a["poke"]
+                if k < len(mems[o]):
+                    mems[o][k] = b
+            if "x" in a:
+                raise {"StopIteration": StopIteration, "AttributeError": AttributeError, **B64Eff.EXC}[a["x"][0]](*a["x"][1:])
+            return dec(a["v"])
+
+        def make(i, m):
+            mem = mems[i]
+            if m["array"]:
+                return mem
+            d = {"_num": i}
+
+            def meth(name, op, sh=lambda *a: ""):
+                d[name] = lambda self, *a: act(i, op, sh(*a))
+            nums = lambda b: "[" + ",".join(map(str, b)) + "]"
+            for op in ("eq", "ne", "ge", "le"):
+                meth(f"__{op}__", op, nums)
+            for op in ("bool", "len", "index", "iter", "next"):
+                meth(f"__{op}__", op)
+            meth("__getitem__", "getitem", lambda s: f"{s.start}:{s.stop}")
+            meth("__radd__", "radd", show)
+            meth("__add__", "add", show)
+            meth("read", "read")
+            meth("readline", "readline")
+
+            def attr(self):
+                act(i, "attr", "write")
+                return lambda b: act(i, "write", show(b))
+            d["write"] = property(attr)
+            if m["hasBuf"]:
+                def buffer(self, flags):
+                    act(i, "buf", "full" if flags & 4 else "simple")
+                    return memoryview(mem)
+                d["__buffer__"] = buffer
+            if m["claim"] != "real":
+                d["__class__"] = property(lambda self: cls.CLAIM[m["claim"]])
+            return type("".join(map(chr, m["name"])), (), d)()
+
+        mems = [bytearray(m["mem"]) for m in meta]
+        scripts = [{k: list(v) for k, v in m["script"]} for m in meta]
+        objs.extend(make(i, m) for i, m in enumerate(meta))
+        name = c["name"]
+        args = [dec(v) if v != "-" else v for v in c["args"]]
+        if name in ("encode", "decode"):
+            args = objs[1:3] + args
+        kw = {}
+        while args and type(args[-1]) is str and args[-1] == "-":
+            args.pop()
+        if any(type(a) is str and a == "-" for a in args):
+            kw = {"header": args.pop()}
+            args = args[:1]
+
+        def body():
+            v = getattr(quopri, name)(*args, **kw)
+            return show(v) if name in ("needsquoting", "ishex") else v if name == "unhex" or v is None else list(v)
+        saved = quopri.a2b_qp, quopri.b2a_qp
+        if not c["accel"]:
+            quopri.a2b_qp = quopri.b2a_qp = None
+        try:
+            res = common.py_result(body)
+        finally:
+            quopri.a2b_qp, quopri.b2a_qp = saved
+        return {"ok": {"r": res, "log": log, "mem": [list(m) for m in mems]}}
+
+
 @area("quopri", 4)
 class QuopriArea:
     A = [b" ", b"\t", b"\r", b"\n", b"=", b".", b"_", b"a", b"\x00", b"\xff", b"\r\n", b"=\n", b"=41", b"=4", b"=g", b"~", b"\x7f", b"=ab", b"=AB", b"= \n"]
@@ -6557,8 +6729,10 @@ class QuopriArea:
 
     @classmethod
     def gen(cls, r):
+        if os.environ.get("QUOPRI_ANY") == "1" or r.random() < 0.5:
+            return QuopriAny.gen(r)
         fn = r.choice(["encodestring", "decodestring", "py_encodestring", "py_decodestring", "encode_c", "decode_c", "encode_py", "decode_py",
-                       "helpers"])
+                       "helpers", "law_encode_py", "law_decode_py", "law_encodestring", "law_decodestring"])
         c = {"mod": "textlibs", "fn": "quopri." + fn, "q": r.random() < 0.5, "h": r.random() < 0.5}
         d = cls.data(r)
         boom = {"raise": ["ValueError", "boom"]}
@@ -6587,6 +6761,9 @@ class QuopriArea:
     def run(cls, c):
         import quopri
         fn = c["fn"].split(".")[1]
+        if fn == "any":
+            return QuopriAny.run(c)
+        fn = {"law_encodestring": "py_encodestring", "law_decodestring": "py_decodestring"}.get(fn, fn.removeprefix("law_"))
 
         class F:
             def __init__(self):
