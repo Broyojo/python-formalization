@@ -14416,7 +14416,7 @@ def misc_run_wraps(case):
         r = misc_cres(run2, labels)
     else:
         r = misc_cres(run, labels)
-    return functools_eff_out(r, log)
+    return {"ok": [r, log]}
 
 
 def misc_run_ctx(case):
