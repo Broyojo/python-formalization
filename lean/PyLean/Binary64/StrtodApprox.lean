@@ -311,7 +311,7 @@ theorem upLoop_ok {E : Nat} {p : Rat} (hE : E < 32) (hE1 : 1 ≤ E) (hp1 : 1 ≤
 /-- What the scaling leaves for `rv0 * 10 ** n`. -/
 theorem scaleUp_ok {rv0 : F64} {p : Rat} {n : Nat} (h0 : Apx 1 rv0 p) (hp1 : 1 ≤ p) (hp2 : p < (10 : Rat) ^ (16 : Int)) :
     (scaleUp rv0 n = .error .ovfl ∧ overflowLimit < p * (10 : Rat) ^ (n : Int)) ∨
-    ∃ rv, scaleUp rv0 n = .ok rv ∧ n ≤ 400 ∧ p * (10 : Rat) ^ (n : Int) < pw 1026 ∧
+    ∃ rv, scaleUp rv0 n = .ok rv ∧ n ≤ 400 ∧ 2 * (p * (10 : Rat) ^ (n : Int)) < 3 * pw 1025 ∧
       (Apx 40 rv (p * (10 : Rat) ^ (n : Int)) ∨
         (rv = maxFinite ∧ pw 971 ≤ (1 + 40 * pw (-52)) * (p * (10 : Rat) ^ (n : Int) * pw (-53)))) := by
   rw [scaleUp_eq]
@@ -360,7 +360,7 @@ theorem scaleUp_ok {rv0 : F64} {p : Rat} {n : Nat} (h0 : Apx 1 rv0 p) (hp1 : 1 �
     simp only [h1, beq_self_eq_true, ↓reduceIte]
     have : 16 * (n / 16) = 0 := by omega
     rw [this, show (10 : Rat) ^ ((0 : Nat) : Int) = 1 by decide +kernel, Rat.mul_one]
-    exact ⟨rv1, rfl, by omega, DS.lt_le' hq2 (by decide +kernel), Or.inl (hrv1.mono (by omega))⟩
+    exact ⟨rv1, rfl, by omega, DS.lt_le' (Rat.mul_le_mul_of_nonneg_left hq2 (by decide +kernel)) (by decide +kernel), Or.inl (hrv1.mono (by omega))⟩
   have h1' : (n - n % 16 == 0) = false := by simpa using h1
   simp only [h1', Bool.false_eq_true, ↓reduceIte]
   by_cases h2 : 308 < n - n % 16
@@ -446,12 +446,11 @@ theorem scaleUp_ok {rv0 : F64} {p : Rat} {n : Nat} (h0 : Apx 1 rv0 p) (hp1 : 1 �
     · have hc : ¬ 1994 * 2 ^ 20 < rv4.bexp * 2 ^ 20 := by omega
       right
       simp only [hc, ↓reduceIte]
-      have hq26 : q < pw 1026 := by
+      have hq26 : 2 * q < 3 * pw 1025 := by
         have a1 := val_lt_of_bexp hm.fin hm.sgn (k := 1995) (by omega)
         have a1 : rv4.toRat < pw 972 := a1
-        have : pw 973 = 2 * pw 972 := by rw [← pw_succ]; exact congrArg pw (by decide)
-        have := Rat.mul_lt_mul_of_pos_right (show q * pw (-53) < pw 973 by grind) (pw_pos 53)
-        rw [hback, ← pw_add] at this; exact this
+        have := Rat.mul_lt_mul_of_pos_right (show 2 * (q * pw (-53)) < 3 * pw 972 by grind) (pw_pos 53)
+        rw [Rat.mul_assoc, hback, Rat.mul_assoc, ← pw_add] at this; exact this
       by_cases hc2 : rv4.bexp = 1994
       · have hc : 1993 * 2 ^ 20 < rv4.bexp * 2 ^ 20 := by omega
         simp only [hc, ↓reduceIte, maxFinite_facts.2.2.2.2.2.1]
