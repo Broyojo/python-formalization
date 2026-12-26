@@ -34,7 +34,7 @@ structure Descr (α : Type) where
   method : MethodDef := default
   deriving Repr, DecidableEq, Inhabited
 
-/-- `wrapperobject`, Objects/descrobject.c:1324-1328. -/
+/-- `wrapperobject`, Objects/descrobject.c:1325-1329. -/
 structure Wrapper (α : Type) where
   descr : Ref α
   self : Ref α

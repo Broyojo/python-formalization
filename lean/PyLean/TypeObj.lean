@@ -22,6 +22,7 @@ import PyLean.TypeObj.PropsAbstractMisc2
 import PyLean.TypeObj.PropsAbstractCApi
 import PyLean.TypeObj.PropsAbstractBufC
 import PyLean.TypeObj.ObjProtoEntries
+import PyLean.TypeObj.DescrObjEntries
 
 /-!
 The data model: `Objects/typeobject.c`, `Objects/object.c`, `Objects/abstract.c`,
@@ -1714,6 +1715,6 @@ def entries : List Entry := [
     source := "invariant: a failing call leaves no live object pointing at memory it freed", status := .refuted,
     prop := ``StructSeq.InitType2NoDangling, thm := some ``StructSeq.initType2NoDangling_refuted,
     bug := some "typeobj-structseq-inittype2-dangling-members",
-    notes := "Counterexample n_in_sequence = #fields + 5: type_ready has added the descriptors when its post check refuses the negative basicsize, keeps tp_dict on failure (typeobject.c:9665-9667), and :699-701 frees members. With n_in_sequence = -1 (initType2_dangling_ready) PyType_Ready succeeds and the dict fails at PyTuple_New(-1), leaving the type ready. In both cases reading a member descriptor's __doc__ crashes on 3.15.2." } ] ++ abstractEntries ++ excEntries ++ objProtoEntries
+    notes := "Counterexample n_in_sequence = #fields + 5: type_ready has added the descriptors when its post check refuses the negative basicsize, keeps tp_dict on failure (typeobject.c:9665-9667), and :699-701 frees members. With n_in_sequence = -1 (initType2_dangling_ready) PyType_Ready succeeds and the dict fails at PyTuple_New(-1), leaving the type ready. In both cases reading a member descriptor's __doc__ crashes on 3.15.2." } ] ++ abstractEntries ++ excEntries ++ objProtoEntries ++ descrObjEntries
 
 end PyLean.TypeObj
