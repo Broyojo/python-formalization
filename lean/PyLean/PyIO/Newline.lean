@@ -2,7 +2,7 @@ import PyLean.PyIO.Text
 
 /-!
 `IncrementalNewlineDecoder` as a Python-visible class: the C implementation
-(`_PyIncrementalNewlineDecoder_decode`, `Modules/_io/textio.c:248-663`) and the
+(`_PyIncrementalNewlineDecoder_decode`, `Modules/_io/textio.c:248-663, mirrored for any wrapped decoder in `NlDecObj.lean``) and the
 Python twin (`Lib/_pyio.py:1972-2055`). The wrapped decoder is `None` (the input
 is text) or the UTF-8 decoder with buffer `ubuf` (the input is bytes).
 -/
@@ -33,7 +33,7 @@ def NDec.inputStep (d : NDec) (input : List Nat) (final : Bool) : Py (NDec × Li
     | .ok (out, rest) => .ok ({ d with inner := some rest }, out)
 
 /-- `self.pendingcr and (output or final)`, then keeping a final `\r` back:
-textio.c:350-384, _pyio.py:1992-2001. -/
+textio.c:350-382, _pyio.py:1992-2001. -/
 def NDec.pendStep (d : NDec) (out : List Nat) (final : Bool) : NDec × List Nat :=
   let (d, out) := if d.pendingcr && (final || !out.isEmpty) then
       ({ d with pendingcr := false }, 13 :: out) else (d, out)
@@ -44,7 +44,7 @@ namespace NC
 
 def allSeen : NlKinds := ⟨true, true, true⟩
 
-/-- The scan for `translate == 0`, textio.c:433-460 (stops once all three kinds
+/-- The scan for `translate == 0`, textio.c:435-463 (stops once all three kinds
 are seen). -/
 def scan : List Nat → NlKinds → NlKinds
   | [], s => s
@@ -59,7 +59,7 @@ def scan : List Nat → NlKinds → NlKinds
     if s = allSeen then s else scan r s
   | _ :: r, s => if s = allSeen then s else scan r s
 
-/-- The translating loop, textio.c:470-508. -/
+/-- The translating loop, textio.c:480-504. -/
 def transl : List Nat → NlKinds → List Nat × NlKinds
   | [], s => ([], s)
   | 10 :: r, s =>
@@ -75,7 +75,7 @@ def transl : List Nat → NlKinds → List Nat × NlKinds
     let (o, s') := transl r s
     (c :: o, s')
 
-/-- The bookkeeping of `_PyIncrementalNewlineDecoder_decode`, textio.c:386-513. -/
+/-- The bookkeeping of `_PyIncrementalNewlineDecoder_decode`, textio.c:384-511. -/
 def record (d : NDec) (out : List Nat) : NDec × List Nat :=
   if out = [] then (d, out) else
   let seennl := d.seennl
@@ -90,7 +90,7 @@ def record (d : NDec) (out : List Nat) : NDec × List Nat :=
     let (o, s) := transl out seennl
     ({ d with seennl := s }, o)
 
-/-- `_PyIncrementalNewlineDecoder_decode`, textio.c:386-513. -/
+/-- `_PyIncrementalNewlineDecoder_decode`, textio.c:328-519. -/
 def decode (d : NDec) (input : List Nat) (final : Bool) : Py (NDec × List Nat) :=
   match d.inputStep input final with
   | .error e => .error e

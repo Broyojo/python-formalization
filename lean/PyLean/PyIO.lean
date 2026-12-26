@@ -1,3 +1,4 @@
+import PyLean.PyIO.RegNl
 import PyLean.Registry
 import PyLean.PyIO.Diff
 import PyLean.PyIO.BytesTwins
@@ -134,8 +135,7 @@ def coreEntries : List Entry := [
     bug := some "pyio-readlines-hint-stops-early"
     notes := "C BytesIO (bytesio.c:628) and _pyio IOBase (_pyio.py:579) stop when the total reaches hint; C _IOBase (iobase.c:766) stops when it exceeds hint." },
   { id := "pyio-stringio-c-readlines-hint-doc", pyFile := "Modules/_io/iobase.c"
-    pyFns := ["_io__IOBase_readlines_impl", "stringio_iternext", "_stringio_readline",
-      "_PyIO_find_line_ending", "find_control_char"]
+    pyFns := ["_io__IOBase_readlines_impl", "stringio_iternext", "_stringio_readline"]
     statement := "For every open C StringIO and hint > 0 (in Py_ssize_t), readlines(hint) returns the documented prefix of readlines(): whole lines until their total exceeds hint."
     source := "Doc/library/io.rst:388-392"
     status := .proven, prop := ``CStringIOReadlinesHintDoc, thm := some ``cStringIOReadlinesHintDoc_proven },
@@ -162,8 +162,7 @@ def coreEntries : List Entry := [
   -- StringIO: C vs Python
   { id := "pyio-stringio-writes-twins", pyFile := "Modules/_io/stringio.c"
     pyFns := ["write_str", "_io_StringIO_write_impl", "_io_StringIO_getvalue_impl", "TextIOWrapper.write",
-      "StringIO.getvalue", "IncrementalNewlineDecoder.decode",
-      "_PyIncrementalNewlineDecoder_decode"]
+      "StringIO.getvalue", "IncrementalNewlineDecoder.decode"]
     statement := "For every legal newline and every sequence of writes into StringIO(), io.StringIO and _pyio.StringIO agree on every result including getvalue()."
     source := "invariant: C accelerator vs pure-Python twin"
     status := .refuted, prop := ``StringIOWritesTwins, thm := some ``stringIOWritesTwins_refuted
@@ -245,12 +244,11 @@ def coreEntries : List Entry := [
     source := "Doc/library/io.rst (IOBase.readable/writable/seekable/isatty); invariant: both twins agree"
     status := .proven, prop := ``StringIOInquiries, thm := some ``stringIOInquiries_proven },
   { id := "pyio-stringio-unsupported", pyFile := "Modules/_io/textio.c"
-    pyFns := ["_io__TextIOBase_detach_impl", "_io__TextIOBase_encoding_get_impl",
-      "_io__TextIOBase_errors_get_impl", "_io__IOBase_fileno_impl", "TextIOWrapper.fileno", "StringIO.detach"]
+    pyFns := ["_io__TextIOBase_detach_impl", "_io__IOBase_fileno_impl", "TextIOWrapper.fileno", "StringIO.detach"]
     statement := "On every StringIO state, detach() and fileno() raise io.UnsupportedOperation: in C with the method name ('detach', 'fileno'), in _pyio with _unsupported's message naming the refusing class, 'StringIO.detach() not supported' and 'BytesIO.fileno() not supported' (TextIOWrapper.fileno asks the underlying BytesIO). The C encoding and errors attributes are None."
     source := "Doc/library/io.rst (TextIOBase.detach/fileno: 'not supported by an in-memory text buffer'); the bodies _pyio.py:341-344, :2274-2275, :2786-2788, textio.c:67-72, iobase.c:528-533"
     status := .proven, prop := ``StringIOUnsupported, thm := some ``stringIOUnsupported_proven
-    notes := "Scope: an exact StringIO; a subclass changes the class name in the detach message. _pyio's StringIO.encoding and errors are `return None` and are excluded as trivial." },
+    notes := "Scope: an exact StringIO; a subclass changes the class name in the detach message. The getters of StringIO.encoding and errors are `return None` in _pyio and Py_RETURN_NONE in C (textio.c:147-151, :181-185), and are excluded as trivial." },
   { id := "pyio-stringio-pickle-roundtrip", pyFile := "Modules/_io/stringio.c"
     pyFns := ["_io_StringIO___getstate___impl", "_io_StringIO___setstate___impl", "_io_StringIO___init___impl"]
     statement := "For a C StringIO, whenever __init__ accepts the saved value and newline, __setstate__(__getstate__()) restores contents and position verbatim, applying no newline translation a second time (position in Py_ssize_t)."
@@ -308,6 +306,6 @@ def coreEntries : List Entry := [
     status := .proven, prop := ``BytesIOReadintoOverlap, thm := some ``bytesIOReadintoOverlap_proven }
 ]
 
-def entries : List Entry := coreEntries ++ txtEntries ++ textEntries ++ bufferedEntries ++ bufferedEntries2 ++ fileEntries ++ fileIOEntries ++ delegEntries ++ bytesShareEntries ++ bytesCallbackEntries ++ bytesStateEntries ++ stringStateEntries ++ iobaseEntries ++ bufferedCEntries
+def entries : List Entry := coreEntries ++ txtEntries ++ textEntries ++ bufferedEntries ++ bufferedEntries2 ++ fileEntries ++ fileIOEntries ++ delegEntries ++ bytesShareEntries ++ bytesCallbackEntries ++ bytesStateEntries ++ stringStateEntries ++ iobaseEntries ++ bufferedCEntries ++ nlEntries
 
 end PyLean.PyIO

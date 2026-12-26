@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.PyIO.Newline
 import PyLean.PyIO.TextOps
 import PyLean.PyIO.DiffFile
+import PyLean.PyIO.NlTape
 
 /-! Difftest handler for `IncrementalNewlineDecoder`: `none` for a `fn` this area
 does not own. -/
@@ -94,6 +95,8 @@ def getSAny (j : Json) : Except String (SOp ⊕ SXOp) := do
 
 def runText (fn : String) (j : Json) : Option (Except String Json) :=
   match fn with
+  | "nlobj" => some (NlC.runDec j)
+  | "nlline" => some (NlC.runLine j)
   | "nldec_c" | "nldec_py" => some do
     let translate ← getBool j "translate"
     let inner ← getBool j "inner"
