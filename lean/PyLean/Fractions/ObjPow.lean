@@ -29,60 +29,99 @@ def floatPowR (rt : Rt) (n d : Int) (y : Val) (w : W) : EStateM.Result PyExc W V
   | .ok x => rt.binary .pow (.float x) y w
   | .error e => .error e w
 
-/-- `a.__pow__(b, modulo)` for a Fraction `a` with int slots `n`, `d`.
+/-- fractions.py:897-909 for `power = p`, any object, and any slots of `a`, step by step.
+
+`p >= 0` and its truth value. When true, `a._numerator ** p` and `a._denominator ** p` are the
+slots of a new `Fraction`. Otherwise `a._numerator > 0` and its truth value; when true the slots
+are `a._denominator ** -p` and `a._numerator ** -p`. Otherwise `a._numerator == 0` and its truth
+value; when true `a._denominator ** -p` is the text in the `ZeroDivisionError`; when false the
+slots are `(-a._denominator) ** -p` and `(-a._numerator) ** -p`. Each `-p` is computed anew, and
+`a`'s slots are read again after each step. -/
+def PowExactInto (rt : Rt) (a : Nat) (p : Val) (w : W) (R : EStateM.Result PyExc W Val) : Prop :=
+  After (geV rt p (.int 0) w) R fun r w1 => After (truthV rt r w1) R fun nonneg w2 =>
+    ∀ o2, w2.fracs[a]? = some o2 →
+    (nonneg = true → After (powV rt o2.num p w2) R fun n w3 => ∀ o3, w3.fracs[a]? = some o3 →
+      After (powV rt o3.den p w3) R fun d w4 => R = newObj rt 0 n d w4) ∧
+    (nonneg = false → After (cmpV rt .gt o2.num (.int 0) w2) R fun r w3 => After (truthV rt r w3) R fun pos w4 =>
+      ∀ o4, w4.fracs[a]? = some o4 →
+      (pos = true → After (negV rt p w4) R fun k w5 => After (powV rt o4.den k w5) R fun n w6 =>
+        ∀ o6, w6.fracs[a]? = some o6 →
+        After (negV rt p w6) R fun k w7 => After (powV rt o6.num k w7) R fun d w8 => R = newObj rt 0 n d w8) ∧
+      (pos = false → After (eqV rt o4.num (.int 0) w4) R fun r w5 => After (truthV rt r w5) R fun zero w6 =>
+        ∀ o6, w6.fracs[a]? = some o6 →
+        (zero = true → After (negV rt p w6) R fun k w7 => After (powV rt o6.den k w7) R fun x w8 =>
+          After (pctV rt x w8) R fun s w9 =>
+            R = .error (.zeroDivisionError (String.ofList ("Fraction(".toList ++ s ++ ", 0)".toList))) w9) ∧
+        (zero = false → After (negV rt o6.den w6) R fun ad w7 => After (negV rt p w7) R fun k w8 =>
+          After (powV rt ad k w8) R fun n w9 => ∀ o9, w9.fracs[a]? = some o9 →
+          After (negV rt o9.num w9) R fun an w10 => After (negV rt p w10) R fun k w11 =>
+          After (powV rt an k w11) R fun d w12 => R = newObj rt 0 n d w12)))
+
+/-- `a.__pow__(b, modulo)`, for a Fraction `a` with int slots `n`, `d` where not said otherwise.
 
 A modulus gives `NotImplemented`. A Rational exponent with denominator 1 is an exact power
-(`powIntR`, whose slots are again in lowest terms with a positive denominator when `n`, `d`
-are, and have the value `(n/d)**p`); any other Rational exponent is `float(a) ** float(b)`; a
+(`powIntR` for an int `p`, whose slots are again in lowest terms with a positive denominator when
+`n`, `d` are, and have the value `(n/d)**p`; `PowExactInto` for any numerator object `p` and any
+slots of `a`); any other Rational exponent is `float(a) ** float(b)`; a
 float or complex exponent is `float(a) ** b`; anything else is `NotImplemented`. An object is
 asked `isinstance(b, numbers.Rational)`, `denominator`, `== 1`, `numerator`, or `isinstance`
 against `float` and `complex`, in this order, each exception propagating and `a`'s slots read
 afterwards. -/
-def PowBody : Prop :=
+def PowIs (f : Rt → Nat → Val → Val → M Val) : Prop :=
   (∀ (rt : Rt) (a : Nat) (o : FObj) (w : W) (n d : Int), w.fracs[a]? = some o → o.num = .int n → o.den = .int d →
-    (∀ b m, m ≠ .none → powF rt a b m w = .ok .notImpl w) ∧
-    (∀ p : Int, powF rt a (.int p) .none w = powIntR rt n d p w) ∧
-    (∀ b : Bool, powF rt a (.bool b) .none w = powIntR rt n d (if b then 1 else 0) w) ∧
+    (∀ b m, m ≠ .none → f rt a b m w = .ok .notImpl w) ∧
+    (∀ p : Int, f rt a (.int p) .none w = powIntR rt n d p w) ∧
+    (∀ b : Bool, f rt a (.bool b) .none w = powIntR rt n d (if b then 1 else 0) w) ∧
     (∀ j o' p q, w.fracs[j]? = some o' → o'.num = .int p → o'.den = .int q →
-      powF rt a (.frac j) .none w = if q = 1 then powIntR rt n d p w
+      f rt a (.frac j) .none w = if q = 1 then powIntR rt n d p w
         else match trueDiv n d with
           | .error e => .error e w
           | .ok x => match trueDiv p q with
             | .error e => .error e w
             | .ok y => rt.binary .pow (.float x) (.float y) w) ∧
-    (∀ x : F64, powF rt a (.float x) .none w = floatPowR rt n d (.float x) w) ∧
-    (∀ re im : F64, powF rt a (.complex re im) .none w = floatPowR rt n d (.complex re im) w) ∧
+    (∀ x : F64, f rt a (.float x) .none w = floatPowR rt n d (.float x) w) ∧
+    (∀ re im : F64, f rt a (.complex re im) .none w = floatPowR rt n d (.complex re im) w) ∧
     (∀ v, (v = .none ∨ v = .notImpl ∨ (∃ s, v = .str s) ∨ (∃ x y, v = .pair x y) ∨ (∃ k, v = .cls k) ∨
-        (∃ d, v = .dec d)) → powF rt a v .none w = .ok .notImpl w)) ∧
+        (∃ d, v = .dec d)) → f rt a v .none w = .ok .notImpl w)) ∧
   (∀ (rt : Rt) (a ob : Nat) (w : W),
-    (∀ e w1, rt.isRational ob w = .error e w1 → powF rt a (.obj ob) .none w = .error e w1) ∧
+    (∀ e w1, rt.isRational ob w = .error e w1 → f rt a (.obj ob) .none w = .error e w1) ∧
     (∀ w1, rt.isRational ob w = .ok true w1 →
-      (∀ e w2, rt.denominator ob w1 = .error e w2 → powF rt a (.obj ob) .none w = .error e w2) ∧
+      (∀ e w2, rt.denominator ob w1 = .error e w2 → f rt a (.obj ob) .none w = .error e w2) ∧
       (∀ bd w2, rt.denominator ob w1 = .ok bd w2 →
-        (∀ e w3, eqV rt bd (.int 1) w2 = .error e w3 → powF rt a (.obj ob) .none w = .error e w3) ∧
+        (∀ e w3, eqV rt bd (.int 1) w2 = .error e w3 → f rt a (.obj ob) .none w = .error e w3) ∧
         (∀ r w3, eqV rt bd (.int 1) w2 = .ok r w3 →
-          (∀ e w4, truthV rt r w3 = .error e w4 → powF rt a (.obj ob) .none w = .error e w4) ∧
+          (∀ e w4, truthV rt r w3 = .error e w4 → f rt a (.obj ob) .none w = .error e w4) ∧
           (∀ w4, truthV rt r w3 = .ok true w4 →
-            (∀ e w5, rt.numerator ob w4 = .error e w5 → powF rt a (.obj ob) .none w = .error e w5) ∧
+            (∀ e w5, rt.numerator ob w4 = .error e w5 → f rt a (.obj ob) .none w = .error e w5) ∧
+            (∀ p w5, rt.numerator ob w4 = .ok p w5 → PowExactInto rt a p w5 (f rt a (.obj ob) .none w)) ∧
             (∀ p w5 o5 n d, rt.numerator ob w4 = .ok (.int p) w5 → w5.fracs[a]? = some o5 →
-              o5.num = .int n → o5.den = .int d → powF rt a (.obj ob) .none w = powIntR rt n d p w5)) ∧
+              o5.num = .int n → o5.den = .int d → f rt a (.obj ob) .none w = powIntR rt n d p w5)) ∧
           (∀ w4 o4 n d, truthV rt r w3 = .ok false w4 → w4.fracs[a]? = some o4 →
               o4.num = .int n → o4.den = .int d →
-            (∀ e, trueDiv n d = .error e → powF rt a (.obj ob) .none w = .error e w4) ∧
+            (∀ e, trueDiv n d = .error e → f rt a (.obj ob) .none w = .error e w4) ∧
             (∀ x, trueDiv n d = .ok x →
-              (∀ e w5, rt.toFloat (.obj ob) w4 = .error e w5 → powF rt a (.obj ob) .none w = .error e w5) ∧
+              (∀ e w5, rt.toFloat (.obj ob) w4 = .error e w5 → f rt a (.obj ob) .none w = .error e w5) ∧
               (∀ y w5, rt.toFloat (.obj ob) w4 = .ok y w5 →
-                powF rt a (.obj ob) .none w = rt.binary .pow (.float x) (.float y) w5)))))) ∧
+                f rt a (.obj ob) .none w = rt.binary .pow (.float x) (.float y) w5)))))) ∧
     (∀ w1, rt.isRational ob w = .ok false w1 →
-      (∀ e w2, rt.floatOf ob w1 = .error e w2 → powF rt a (.obj ob) .none w = .error e w2) ∧
+      (∀ e w2, rt.floatOf ob w1 = .error e w2 → f rt a (.obj ob) .none w = .error e w2) ∧
       (∀ x w2 o2 n d, rt.floatOf ob w1 = .ok (some x) w2 → w2.fracs[a]? = some o2 →
-        o2.num = .int n → o2.den = .int d → powF rt a (.obj ob) .none w = floatPowR rt n d (.obj ob) w2) ∧
+        o2.num = .int n → o2.den = .int d → f rt a (.obj ob) .none w = floatPowR rt n d (.obj ob) w2) ∧
       (∀ w2, rt.floatOf ob w1 = .ok none w2 →
-        (∀ e w3, rt.isComplexTy ob w2 = .error e w3 → powF rt a (.obj ob) .none w = .error e w3) ∧
-        (∀ w3, rt.isComplexTy ob w2 = .ok false w3 → powF rt a (.obj ob) .none w = .ok .notImpl w3) ∧
+        (∀ e w3, rt.isComplexTy ob w2 = .error e w3 → f rt a (.obj ob) .none w = .error e w3) ∧
+        (∀ w3, rt.isComplexTy ob w2 = .ok false w3 → f rt a (.obj ob) .none w = .ok .notImpl w3) ∧
         (∀ w3 o3 n d, rt.isComplexTy ob w2 = .ok true w3 → w3.fracs[a]? = some o3 →
           o3.num = .int n → o3.den = .int d →
-          powF rt a (.obj ob) .none w = floatPowR rt n d (.obj ob) w3)))) ∧
+          f rt a (.obj ob) .none w = floatPowR rt n d (.obj ob) w3)))) ∧
+  -- a Fraction exponent `b`, whatever its slots and `a`'s: `b._denominator == 1`, its truth value,
+  -- then the exact power by `b._numerator`, or `float(a) ** float(b)`
+  (∀ (rt : Rt) (a j : Nat) (o' : FObj) (w : W), w.fracs[j]? = some o' →
+    After (eqV rt o'.den (.int 1) w) (f rt a (.frac j) .none w) fun r w1 =>
+    After (truthV rt r w1) (f rt a (.frac j) .none w) fun one w2 =>
+      (one = true → ∀ o2, w2.fracs[j]? = some o2 → PowExactInto rt a o2.num w2 (f rt a (.frac j) .none w)) ∧
+      (one = false → After (floatF rt a w2) (f rt a (.frac j) .none w) fun x w3 =>
+        After (floatF rt j w3) (f rt a (.frac j) .none w) fun y w4 =>
+          f rt a (.frac j) .none w = rt.binary .pow (.float x) (.float y) w4)) ∧
   -- the exact power: lowest terms, positive denominator, value `(n/d)**p`
   (∀ (rt : Rt) (w : W) (n d p : Int), (rt.cls 0).abstract = [] → 0 < d → Int.gcd n d = 1 →
     (0 ≤ p ∨ n ≠ 0) → ∃ r s : Int, powIntR rt n d p w = stored 0 (.int r) (.int s) w ∧
@@ -90,6 +129,9 @@ def PowBody : Prop :=
       (p < 0 → r * n ^ p.natAbs = d ^ p.natAbs * s)) ∧
   (∀ (rt : Rt) (w : W) (p : Int), p < 0 →
     powIntR rt 0 1 p w = .error (.zeroDivisionError "Fraction(1, 0)") w)
+
+/-- `Fraction.__pow__`. -/
+def PowBody : Prop := PowIs @powF
 
 section
 attribute [local simp] bind EStateM.bind get getThe MonadStateOf.get EStateM.get set
@@ -109,9 +151,9 @@ theorem powInt_eq (rt : Rt) (a : Nat) (o : FObj) (w : W) (n d p : Int) (h : w.fr
       · subst hz
         by_cases hl : numDigits (d ^ p.natAbs).natAbs > maxStrDigits <;> rw [Int.natAbs_pow] at hl
         · simp [powInt, powIntR, h, hn, hd, geV, truthV, powV, hp, cmpV, Op.int, negV, h1, h2, eqV,
-            strV, strInt, liftPy, hl]
+            pctV, strV, strInt, liftPy, hl]
         · simp [powInt, powIntR, h, hn, hd, geV, truthV, powV, hp, cmpV, Op.int, negV, h1, h2, eqV,
-            strV, strInt, liftPy, hl, decStr, String.append_assoc]
+            pctV, strV, strInt, liftPy, hl, decStr, String.append_assoc]
       · simp [powInt, powIntR, h, hn, hd, geV, truthV, powV, hp, cmpV, Op.int, hn0, hz, negV, h1, h2, eqV]
 
 theorem floatF_eq (rt : Rt) (a : Nat) (o : FObj) (w : W) (n d : Int) (h : w.fracs[a]? = some o)
@@ -120,14 +162,71 @@ theorem floatF_eq (rt : Rt) (a : Nat) (o : FObj) (w : W) (n d : Int) (h : w.frac
       | .error e => .error e w := by
   rcases h1 : trueDiv n d with e | x <;> simp [floatF, h, hn, hd, toIntV, liftPy, h1]
 
+theorem powInt_into (rt : Rt) (a : Nat) (p : Val) (w : W) : PowExactInto rt a p w (powInt rt a p w) := by
+  refine ⟨fun e w1 h1 => ?_, fun r w1 h1 => ⟨fun e w2 h2 => ?_, fun z w2 h2 o2 ho2 => ⟨fun hz => ⟨fun e w3 h3 => ?_,
+    fun n w3 h3 o3 ho3 => ⟨fun e w4 h4 => ?_, fun d w4 h4 => ?_⟩⟩, fun hz => ⟨fun e w3 h3 => ?_, fun r3 w3 h3 =>
+      ⟨fun e w4 h4 => ?_, fun z4 w4 h4 o4 ho4 => ⟨fun hz4 => ⟨fun e w5 h5 => ?_, fun k w5 h5 => ⟨fun e w6 h6 => ?_,
+        fun n w6 h6 o6 ho6 => ⟨fun e w7 h7 => ?_, fun k7 w7 h7 => ⟨fun e w8 h8 => ?_, fun d w8 h8 => ?_⟩⟩⟩⟩,
+        fun hz4 => ⟨fun e w5 h5 => ?_, fun r5 w5 h5 => ⟨fun e w6 h6 => ?_, fun z6 w6 h6 o6 ho6 =>
+          ⟨fun hz6 => ⟨fun e w7 h7 => ?_, fun k w7 h7 => ⟨fun e w8 h8 => ?_, fun x w8 h8 => ⟨fun e w9 h9 => ?_,
+            fun s w9 h9 => ?_⟩⟩⟩, fun hz6 => ⟨fun e w7 h7 => ?_, fun ad w7 h7 => ⟨fun e w8 h8 => ?_, fun k w8 h8 =>
+              ⟨fun e w9 h9 => ?_, fun n w9 h9 o9 ho9 => ⟨fun e w10 h10 => ?_, fun an w10 h10 => ⟨fun e w11 h11 => ?_,
+                fun k11 w11 h11 => ⟨fun e w12 h12 => ?_, fun d w12 h12 => ?_⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  · simp [powInt, h1]
+  · simp [powInt, h1, h2]
+  all_goals subst hz
+  · simp [powInt, h1, h2, ho2, h3]
+  · simp [powInt, h1, h2, ho2, h3, ho3, h4]
+  · simp [powInt, h1, h2, ho2, h3, ho3, h4]
+  · simp [powInt, h1, h2, ho2, h3]
+  · simp [powInt, h1, h2, ho2, h3, h4]
+  all_goals subst hz4
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7, h8]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7, h8]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6]
+  all_goals subst hz6
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7, h8]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7, h8, h9]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7, h8, h9]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7, h8]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7, h8, h9]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7, h8, h9, ho9, h10]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7, h8, h9, ho9, h10, h11]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7, h8, h9, ho9, h10, h11, h12]
+  · simp [powInt, h1, h2, ho2, h3, h4, ho4, h5, h6, ho6, h7, h8, h9, ho9, h10, h11, h12]
+
+theorem powF_frac (rt : Rt) (a j : Nat) (o' : FObj) (w : W) (h : w.fracs[j]? = some o') :
+    After (eqV rt o'.den (.int 1) w) (powF rt a (.frac j) .none w) fun r w1 =>
+    After (truthV rt r w1) (powF rt a (.frac j) .none w) fun one w2 =>
+      (one = true → ∀ o2, w2.fracs[j]? = some o2 → PowExactInto rt a o2.num w2 (powF rt a (.frac j) .none w)) ∧
+      (one = false → After (floatF rt a w2) (powF rt a (.frac j) .none w) fun x w3 =>
+        After (floatF rt j w3) (powF rt a (.frac j) .none w) fun y w4 =>
+          powF rt a (.frac j) .none w = rt.binary .pow (.float x) (.float y) w4) := by
+  refine ⟨fun e w1 h1 => ?_, fun r w1 h1 => ⟨fun e w2 h2 => ?_, fun z w2 h2 => ⟨fun hz o2 ho2 => ?_, fun hz =>
+    ⟨fun e w3 h3 => ?_, fun x w3 h3 => ⟨fun e w4 h4 => ?_, fun y w4 h4 => ?_⟩⟩⟩⟩⟩
+  · simp [powF, isRational, denominatorOf, h, h1]
+  · simp [powF, isRational, denominatorOf, h, h1, h2]
+  all_goals subst hz
+  · have := powInt_into rt a o2.num w2
+    simpa [powF, isRational, denominatorOf, h, h1, h2, numeratorOf, ho2] using this
+  · simp [powF, isRational, denominatorOf, h, h1, h2, h3]
+  · simp [powF, isRational, denominatorOf, h, h1, h2, h3, toFloatV, h4]
+  · simp [powF, isRational, denominatorOf, h, h1, h2, h3, toFloatV, h4]
+
 theorem powBody_proven : PowBody := by
   refine ⟨fun rt a o w n d h hn hd => ⟨fun b m hm => ?_, fun p => ?_, fun b => ?_, fun j o' p q hj hp hq => ?_,
       fun x => ?_, fun re im => ?_, fun v hv => ?_⟩, fun rt a ob w => ⟨fun e w1 h1 => ?_, fun w1 h1 => ⟨fun e w2 h2 => ?_,
-        fun bd w2 h2 => ⟨fun e w3 h3 => ?_, fun r w3 h3 => ⟨fun e w4 h4 => ?_, fun w4 h4 => ⟨fun e w5 h5 => ?_,
+        fun bd w2 h2 => ⟨fun e w3 h3 => ?_, fun r w3 h3 => ⟨fun e w4 h4 => ?_, fun w4 h4 => ⟨fun e w5 h5 => ?_, fun p w5 h5 => ?_,
           fun p w5 o5 n d h5 ho hn hd => ?_⟩, fun w4 o4 n d h4 ho hn hd => ⟨fun e h5 => ?_, fun x h5 =>
             ⟨fun e w5 h6 => ?_, fun y w5 h6 => ?_⟩⟩⟩⟩⟩, fun w1 h1 => ⟨fun e w2 h2 => ?_,
               fun x w2 o2 n d h2 ho hn hd => ?_, fun w2 h2 => ⟨fun e w3 h3 => ?_, fun w3 h3 => ?_,
-                fun w3 o3 n d h3 ho hn hd => ?_⟩⟩⟩, fun rt w n d p h0 hd hg hp => ?_, fun rt w p hp => ?_⟩
+                fun w3 o3 n d h3 ho hn hd => ?_⟩⟩⟩, powF_frac, fun rt w n d p h0 hd hg hp => ?_, fun rt w p hp => ?_⟩
   · simp [powF, hm]
   · have := powInt_eq rt a o w n d p h hn hd
     simp [powF, isRational, denominatorOf, numeratorOf, eqV, truthV, this]
@@ -150,6 +249,8 @@ theorem powBody_proven : PowBody := by
   · simp [powF, isRational, h1, denominatorOf, h2, h3]
   · simp [powF, isRational, h1, denominatorOf, h2, h3, h4]
   · simp [powF, isRational, h1, denominatorOf, h2, h3, h4, numeratorOf, h5]
+  · have := powInt_into rt a p w5
+    simpa [powF, isRational, h1, denominatorOf, h2, h3, h4, numeratorOf, h5] using this
   · simp [powF, isRational, h1, denominatorOf, h2, h3, h4, numeratorOf, h5, powInt_eq rt a o5 w5 n d p ho hn hd]
   · simp [powF, isRational, h1, denominatorOf, h2, h3, h4, floatF_eq rt a o4 w4 n d ho hn hd, h5]
   · simp [powF, isRational, h1, denominatorOf, h2, h3, h4, floatF_eq rt a o4 w4 n d ho hn hd, h5, toFloatV, h6]

@@ -16,16 +16,24 @@ theorem strInt_eq_sign (i : Int) :
   · rfl
   · simp [Except.map]
 
+theorem repeatChar_nonpos (warm : Bool) (c : Char) (k : Int) (h : k ≤ 0) : repeatChar warm c k = .ok [] := by
+  have : ¬ k > maxsize := by unfold maxsize; omega
+  simp only [repeatChar, this, ↓reduceIte, rep, show k.toNat = 0 by omega, List.replicate_zero]
+
+theorem alignWith_nil (align : Char) (sign body : List Char) : alignWith align [] sign body = sign ++ body := by
+  unfold alignWith; repeat' split
+  all_goals simp
+
 theorem rep_nonpos (c : Char) (k : Int) (h : k ≤ 0) : rep c k = [] := by
   simp [rep]; omega
 
 /-- Python convention for `__format__` (and the 3.13 docs for Fraction
 formatting without a presentation type): `format(x, '') == str(x)`, including
 which exception is raised. For every Fraction. -/
-def FormatEmptyIsStr : Prop := ∀ x : Frac, x.Normal → format x [] = str x
+def FormatEmptyIsStr : Prop := ∀ (x : Frac) (warm : Bool), x.Normal → format x [] warm = str x
 
 theorem formatEmptyIsStr_proven : FormatEmptyIsStr := by
-  intro x ⟨hd, _⟩
+  intro x warm ⟨hd, _⟩
   have hm : matchGeneral [] = some ⟨none, none, [], false, none, none⟩ := rfl
   have hdabs : ((x.den.natAbs : Nat) : Int) = x.den := by omega
   simp only [format, hm, formatGeneral, specInt, fmtIntSep, str]
@@ -37,19 +45,18 @@ theorem formatEmptyIsStr_proven : FormatEmptyIsStr := by
     by_cases h1 : x.den = 1
     · have : ¬ (x.den > 1 ∨ false = true) := by simp; omega
       simp only [this, h1, ↓reduceIte]
+      rw [repeatChar_nonpos _ _ _ (by omega)]
+      simp only [alignWith_nil]
       congr 1
-      simp only [alignPad, Option.getD, ↓reduceIte]
-      rw [rep_nonpos _ _ (by omega)]
-      simp
     · have : (x.den > 1 ∨ false = true) := by left; omega
       simp only [this, h1, ↓reduceIte]
       cases hdn : strInt x.den with
       | error e => rfl
       | ok td =>
         simp only
+        rw [repeatChar_nonpos _ _ _ (by omega)]
+        simp only [alignWith_nil]
         congr 1
-        simp only [alignPad, Option.getD, ↓reduceIte]
-        rw [rep_nonpos _ _ (by omega)]
         simp
 
 /-- Docs (`Fraction.__format__`): with a presentation type `'e'`, formatting

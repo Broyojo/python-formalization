@@ -16,6 +16,7 @@ Scope, on top of `Obj.lean`'s:
 * `__new__` allocates the instance before it looks at its arguments; the model does so when
   the slots are stored. No code run in between can reach the unfinished instance (short of
   `gc.get_objects()`), and the abstract-class refusal, which is visible, does come first.
+* A tuple object other than a pair is not told apart as the argument of `%`.
 * `self`'s two slots are exact ints for `__hash__`, `__format__` and the loop of
   `limit_denominator`; other slots (stored by `from_number` or `__new__` from a Rational whose
   `numerator` is not an int) are a model gap there.
@@ -120,6 +121,15 @@ def toComplexV (rt : Rt) : Val → M Val
   | .complex re im => pure (.complex re im)
   | v => rt.toComplex v
 
+/-- `'... %s ...' % v` with this one conversion: the text of `v`, except that a tuple is the
+argument list, so a pair has one item too many once its first is converted
+(Objects/unicode_format.c:1094-1101). -/
+def pctV (rt : Rt) : Val → M (List Char)
+  | .pair a _ => do
+    let _ ← strV rt a
+    throw (.typeError "not all arguments converted during string formatting (required 1, got 2)")
+  | v => strV rt v
+
 /-- `math.gcd(x, y)`. -/
 def gcdV (rt : Rt) : Val → Val → M Val
   | .int a, .int b => pure (.int (Int.gcd a b))
@@ -132,7 +142,7 @@ def indexV (rt : Rt) : Val → M Val
   | .float _ => throw (.typeError "'float' object cannot be interpreted as an integer")
   | v => rt.unary .index v
 
-/-- `a, b = r` (`_PyEval_UnpackIterableStackRef`, Python/ceval.c:2355-2428). -/
+/-- `a, b = r` (`_PyEval_UnpackIterableStackRef`, Python/ceval.c:2357-2428). -/
 def unpack2 : Seq → M (Val × Val)
   | .nonIter tn =>
     throw (.typeError (String.ofList ("cannot unpack non-iterable ".toList ++ tn ++ " object".toList)))
@@ -162,7 +172,7 @@ def mkF (c : Nat) (n d : Val) : M Val := do
 /-- The common tail, fractions.py:302-308, on any two objects. -/
 def newTail (rt : Rt) (n d : Val) : M (Val × Val) := do
   if ← truthV rt (← eqV rt d (.int 0)) then
-    let s ← strV rt n
+    let s ← pctV rt n
     throw (.zeroDivisionError (String.ofList ("Fraction(".toList ++ s ++ ", 0)".toList)))
   let g ← gcdV rt n d
   let g ← if ← truthV rt (← cmpV rt .lt d (.int 0)) then negV rt g else pure g
@@ -263,7 +273,8 @@ def intF (rt : Rt) (i : Nat) (_index : Val → M Val := indexV rt) : M Val := do
 
 /-! ## `limit_denominator`, fractions.py:384-439 -/
 
-/-- The loop, fractions.py:423-429, with `q2 > max_denominator` asked of the bound. -/
+/-- The loop, fractions.py:423-429, with `q2 > max_denominator` asked of the bound. `d` gets
+closer to zero in every round, so `|d| + 1` rounds are enough. -/
 def ldLoopV (rt : Rt) (m : Val) : Nat → Int × Int × Int × Int × Int × Int →
     M (Int × Int × Int × Int × Int × Int)
   | 0, _ => throw .modelFuel
@@ -296,7 +307,7 @@ def limitF (rt : Rt) (D : DecTwin) (i : Nat) (m : Val := .int 1000000) : M Val :
   let s ← getF i
   match s.num, s.den with
   | .int n, .int d =>
-    let st ← ldLoopV rt m (d.toNat + 1) (0, 1, 1, 0, n, d)
+    let st ← ldLoopV rt m (d.natAbs + 1) (0, 1, 1, 0, n, d)
     ldPick rt i m st
   | _, _ => throw gapExc
 
@@ -367,7 +378,7 @@ def powInt (rt : Rt) (a : Nat) (power : Val) : M Val := do
   else if ← truthV rt (← eqV rt (← getF a).num (.int 0)) then
     let ad := (← getF a).den
     let x ← powV rt ad (← negV rt power)
-    let s ← strV rt x
+    let s ← pctV rt x
     throw (.zeroDivisionError (String.ofList ("Fraction(".toList ++ s ++ ", 0)".toList)))
   else
     let ad ← negV rt (← getF a).den
@@ -464,8 +475,8 @@ given the two reprs. -/
 def invalidSpecMsg (r t : List Char) : String :=
   String.ofList ("Invalid format specifier ".toList ++ r ++ " for object of type ".toList ++ t)
 
-/-- `self.__format__(format_spec)`. -/
-def formatF (rt : Rt) (i : Nat) (spec : List Char) : M (List Char) := do
+/-- `self.__format__(format_spec)`; `warm` is `repeatMsg`'s. -/
+def formatF (rt : Rt) (i : Nat) (spec : List Char) (warm : Bool := false) : M (List Char) := do
   let onSlots (f : Frac → Py (List Char)) : M (List Char) := do
     let s ← getF i
     match s.num, s.den with
@@ -476,10 +487,10 @@ def formatF (rt : Rt) (i : Nat) (spec : List Char) : M (List Char) := do
     let t ← rt.repr (.str (rt.cls (← getF i).cls).name)
     throw (.valueError (invalidSpecMsg r t))
   match matchGeneral spec with
-  | some m => onSlots (formatGeneral · m)
+  | some m => onSlots (formatGeneral · m warm)
   | none =>
     match matchFloat spec with
-    | some m => if m.align.isNone || !m.zeropad then onSlots (formatFloat · m) else refuse
+    | some m => if m.align.isNone || !m.zeropad then onSlots (formatFloat · m warm) else refuse
     | none => refuse
 
 end PyLean.Fractions.Obj

@@ -10,6 +10,12 @@ namespace PyLean.Fractions.Obj
 
 open PyLean PyLean.Binary64
 
+/-- `R` is the result of a computation that starts with the step whose own result is `r`: an
+exception of the step is `R`, with the state it left; otherwise `k` says what `R` is, given the
+step's value and state. -/
+def After {α β : Type} (r : EStateM.Result PyExc W α) (R : EStateM.Result PyExc W β) (k : α → W → Prop) : Prop :=
+  (∀ e w1, r = .error e w1 → R = .error e w1) ∧ (∀ a w1, r = .ok a w1 → k a w1)
+
 /-- The common tail on two ints: the `ZeroDivisionError` whose text shows the numerator (or the
 4300-digit `ValueError` raised while building that text), or a new object of class `c` holding
 the ratio in lowest terms with a positive denominator. `R` is the whole result from state `w`. -/
@@ -99,39 +105,58 @@ def NewOneArg : Prop :=
           (∀ e w4, rt.ratioSeq ob w3 = .error e w4 → newF rt D c (.obj ob) .none w = .error e w4) ∧
           (∀ r w4, rt.ratioSeq ob w3 = .ok r w4 → UnpackInto c r w4 (newF rt D c (.obj ob) .none w)))))
 
+/-- The common tail (fractions.py:302-311) on any two objects `n` and `d`, step by step:
+`d == 0` and its truth value; when true, the `ZeroDivisionError` with the text of `n`
+(`pctV`); when false `math.gcd(n, d)`, `d < 0` and its truth value, `-g` if that is true,
+`n // g`, `d // g`, and the two quotients stored as they are. -/
+def TailInto (rt : Rt) (c : Nat) (n d : Val) (w : W) (R : EStateM.Result PyExc W Val) : Prop :=
+  After (eqV rt d (.int 0) w) R fun r w1 => After (truthV rt r w1) R fun zero w2 =>
+    (zero = true → After (pctV rt n w2) R fun s w3 =>
+      R = .error (.zeroDivisionError (String.ofList ("Fraction(".toList ++ s ++ ", 0)".toList))) w3) ∧
+    (zero = false → After (gcdV rt n d w2) R fun g w3 =>
+      After (cmpV rt .lt d (.int 0) w3) R fun r w4 => After (truthV rt r w4) R fun neg w5 =>
+        (neg = true → After (negV rt g w5) R fun g' w6 => DivInto g' w6) ∧
+        (neg = false → DivInto g w5))
+where
+  /-- `n // g`, `d // g` and the two stores. -/
+  DivInto (g : Val) (w : W) : Prop :=
+    After (floordivV rt n g w) R fun n' w1 => After (floordivV rt d g w1) R fun d' w2 => R = stored c n' d' w2
+
 /-- `cls(numerator, denominator)` (fractions.py:237, :289-311) with a denominator that is not
 `None`. Two exact ints go straight to the tail. Otherwise both must be `numbers.Rational`, the
 second asked only after the first said yes; then `numerator.numerator`,
 `denominator.denominator`, `denominator.numerator` and `numerator.denominator` are read in this
-order and `n1 * d2` over `n2 * d1` goes to the tail. -/
-def NewTwoArg : Prop :=
+order and `n1 * d2` over `n2 * d1`, whatever objects these products are, goes to the tail. -/
+def TwoArgIs (f : Rt → DecTwin → Nat → Val → Val → M Val) : Prop :=
   ∀ (rt : Rt) (D : DecTwin) (c : Nat) (w : W), (rt.cls c).abstract = [] →
-    (∀ n d : Int, ReducedInto c n d w (newF rt D c (.int n) (.int d) w)) ∧
+    (∀ n d : Int, ReducedInto c n d w (f rt D c (.int n) (.int d) w)) ∧
     (∀ x y, y ≠ .none → ¬((∃ n, x = .int n) ∧ (∃ d, y = .int d)) →
-      (∀ e w1, isRational rt x w = .error e w1 → newF rt D c x y w = .error e w1) ∧
+      (∀ e w1, isRational rt x w = .error e w1 → f rt D c x y w = .error e w1) ∧
       (∀ w1, isRational rt x w = .ok false w1 →
-        newF rt D c x y w = .error (.typeError "both arguments should be Rational instances") w1) ∧
+        f rt D c x y w = .error (.typeError "both arguments should be Rational instances") w1) ∧
       (∀ w1, isRational rt x w = .ok true w1 →
-        (∀ e w2, isRational rt y w1 = .error e w2 → newF rt D c x y w = .error e w2) ∧
+        (∀ e w2, isRational rt y w1 = .error e w2 → f rt D c x y w = .error e w2) ∧
         (∀ w2, isRational rt y w1 = .ok false w2 →
-          newF rt D c x y w = .error (.typeError "both arguments should be Rational instances") w2) ∧
+          f rt D c x y w = .error (.typeError "both arguments should be Rational instances") w2) ∧
         (∀ w2, isRational rt y w1 = .ok true w2 →
-          (∀ e w3, numeratorOf rt x w2 = .error e w3 → newF rt D c x y w = .error e w3) ∧
+          (∀ e w3, numeratorOf rt x w2 = .error e w3 → f rt D c x y w = .error e w3) ∧
           (∀ n1 w3, numeratorOf rt x w2 = .ok n1 w3 →
-            (∀ e w4, denominatorOf rt y w3 = .error e w4 → newF rt D c x y w = .error e w4) ∧
+            (∀ e w4, denominatorOf rt y w3 = .error e w4 → f rt D c x y w = .error e w4) ∧
             (∀ d2 w4, denominatorOf rt y w3 = .ok d2 w4 →
-              (∀ e w5, mulV rt n1 d2 w4 = .error e w5 → newF rt D c x y w = .error e w5) ∧
+              (∀ e w5, mulV rt n1 d2 w4 = .error e w5 → f rt D c x y w = .error e w5) ∧
               (∀ n w5, mulV rt n1 d2 w4 = .ok n w5 →
-                (∀ e w6, numeratorOf rt y w5 = .error e w6 → newF rt D c x y w = .error e w6) ∧
+                (∀ e w6, numeratorOf rt y w5 = .error e w6 → f rt D c x y w = .error e w6) ∧
                 (∀ n2 w6, numeratorOf rt y w5 = .ok n2 w6 →
-                  (∀ e w7, denominatorOf rt x w6 = .error e w7 → newF rt D c x y w = .error e w7) ∧
+                  (∀ e w7, denominatorOf rt x w6 = .error e w7 → f rt D c x y w = .error e w7) ∧
                   (∀ d1 w7, denominatorOf rt x w6 = .ok d1 w7 →
-                    (∀ e w8, mulV rt n2 d1 w7 = .error e w8 → newF rt D c x y w = .error e w8) ∧
-                    (∀ n' d' w8, n = .int n' → mulV rt n2 d1 w7 = .ok (.int d') w8 →
-                      ReducedInto c n' d' w8 (newF rt D c x y w)))))))))) ∧
+                    (∀ e w8, mulV rt n2 d1 w7 = .error e w8 → f rt D c x y w = .error e w8) ∧
+                    (∀ d w8, mulV rt n2 d1 w7 = .ok d w8 →
+                      TailInto rt c n d w8 (f rt D c x y w) ∧
+                      (∀ n' d', n = .int n' → d = .int d' →
+                        ReducedInto c n' d' w8 (f rt D c x y w))))))))))) ∧
     -- the same for operands that are Fractions with int slots, a bool or an int
     (∀ x y n1 d1 n2 d2, HasSlots w x n1 d1 → HasSlots w y n2 d2 →
-      ReducedInto c (n1 * d2) (n2 * d1) w (newF rt D c x y w)) ∧
+      ReducedInto c (n1 * d2) (n2 * d1) w (f rt D c x y w)) ∧
     -- which of the values the model computes are `numbers.Rational`
     (∀ v w', isRational rt v w' = match v with
       | .int _ | .bool _ | .frac _ => .ok true w'
@@ -142,6 +167,9 @@ where
   HasSlots (w : W) (v : Val) (n d : Int) : Prop :=
     (v = .int n ∧ d = 1) ∨ (∃ b : Bool, v = .bool b ∧ n = (if b then 1 else 0) ∧ d = 1) ∨
     (∃ j o, v = .frac j ∧ w.fracs[j]? = some o ∧ o.num = .int n ∧ o.den = .int d)
+
+/-- `Fraction.__new__` with two arguments. -/
+def NewTwoArg : Prop := TwoArgIs @newF
 
 /-- `Fraction.__new__`: an abstract `cls` is refused before any argument is looked at; then the
 one-argument and the two-argument forms. -/
@@ -162,7 +190,7 @@ theorem newTail_int (rt : Rt) (n d : Int) (w : W) :
   by_cases hd : d = 0
   · subst hd
     by_cases hl : numDigits n.natAbs > maxStrDigits <;>
-      simp [newTail, eqV, truthV, strV, liftPy, strInt, hl, Fractions.normalize, zeroDivMsg,
+      simp [newTail, eqV, truthV, pctV, strV, liftPy, strInt, hl, Fractions.normalize, zeroDivMsg,
         Except.bind, Except.pure, MonadExcept.throw, String.append_assoc]
   · have hg : (Int.gcd n d : Int) ≠ 0 := by
       have := Int.gcd_pos_of_ne_zero_right n hd; omega
@@ -183,6 +211,30 @@ theorem tail_mkF (rt : Rt) (c : Nat) (n d : Int) (w : W) :
   · obtain ⟨r, hr, hrn, hrv⟩ := normalize_ok (n := n) hd
     refine ⟨r.num, r.den, hrn.1, hrn.2, hrv, ?_⟩
     simp [newTail_int, hr, mkF]
+
+theorem tail_into (rt : Rt) (c : Nat) (n d : Val) (w : W) :
+    TailInto rt c n d w ((do let (n, d) ← newTail rt n d; mkF c n d : M Val) w) := by
+  refine ⟨fun e w1 h1 => ?_, fun r w1 h1 => ⟨fun e w2 h2 => ?_, fun z w2 h2 => ⟨fun hz => ⟨fun e w3 h3 => ?_,
+    fun s w3 h3 => ?_⟩, fun hz => ⟨fun e w3 h3 => ?_, fun g w3 h3 => ⟨fun e w4 h4 => ?_, fun r w4 h4 =>
+      ⟨fun e w5 h5 => ?_, fun neg w5 h5 => ⟨fun hn => ⟨fun e w6 h6 => ?_, fun g' w6 h6 => ⟨fun e w7 h7 => ?_,
+        fun n' w7 h7 => ⟨fun e w8 h8 => ?_, fun d' w8 h8 => ?_⟩⟩⟩, fun hn => ⟨fun e w6 h6 => ?_, fun n' w6 h6 =>
+          ⟨fun e w7 h7 => ?_, fun d' w7 h7 => ?_⟩⟩⟩⟩⟩⟩⟩⟩⟩
+  · simp [newTail, h1]
+  · simp [newTail, h1, h2]
+  all_goals subst hz
+  · simp [newTail, h1, h2, h3]
+  · simp [newTail, h1, h2, h3]
+  · simp [newTail, h1, h2, h3]
+  · simp [newTail, h1, h2, h3, h4]
+  · simp [newTail, h1, h2, h3, h4, h5]
+  all_goals subst hn
+  · simp [newTail, h1, h2, h3, h4, h5, h6]
+  · simp [newTail, h1, h2, h3, h4, h5, h6, h7]
+  · simp [newTail, h1, h2, h3, h4, h5, h6, h7, h8]
+  · simp [newTail, h1, h2, h3, h4, h5, h6, h7, h8, mkF, stored]
+  · simp [newTail, h1, h2, h3, h4, h5, h6]
+  · simp [newTail, h1, h2, h3, h4, h5, h6, h7]
+  · simp [newTail, h1, h2, h3, h4, h5, h6, h7, mkF, stored]
 
 theorem newStr_into (rt : Rt) (c : Nat) (v : Val) (s : List Char) (w : W) (hv : reprV rt v = rt.repr v) :
     StringInto rt c v s w (newStr rt c v s w) := by
@@ -272,7 +324,7 @@ theorem newTwoArg_proven : NewTwoArg := by
     refine ⟨fun e w1 h1 => ?_, fun w1 h1 => ?_, fun w1 h1 => ⟨fun e w2 h2 => ?_, fun w2 h2 => ?_,
       fun w2 h2 => ⟨fun e w3 h3 => ?_, fun m1 w3 h3 => ⟨fun e w4 h4 => ?_, fun d2 w4 h4 =>
         ⟨fun e w5 h5 => ?_, fun n w5 h5 => ⟨fun e w6 h6 => ?_, fun n2 w6 h6 => ⟨fun e w7 h7 => ?_,
-          fun d1 w7 h7 => ⟨fun e w8 h8 => ?_, fun n' d' w8 hn' h8 => ?_⟩⟩⟩⟩⟩⟩⟩⟩
+          fun d1 w7 h7 => ⟨fun e w8 h8 => ?_, fun d w8 h8 => ⟨?_, fun n' d' hn' hd' => ?_⟩⟩⟩⟩⟩⟩⟩⟩⟩
     · simp [newPair, h1]
     · simp [newPair, h1, bothRationalMsg]
     · simp [newPair, h1, h2]
@@ -283,10 +335,12 @@ theorem newTwoArg_proven : NewTwoArg := by
     · simp [newPair, h1, h2, h3, h4, h5, h6]
     · simp [newPair, h1, h2, h3, h4, h5, h6, h7]
     · simp [newPair, h1, h2, h3, h4, h5, h6, h7, h8]
-    · subst hn'
+    · have := tail_into rt c n d w8
+      simpa [newPair, h1, h2, h3, h4, h5, h6, h7, h8] using this
+    · subst hn' hd'
       have := tail_mkF rt c n' d' w8
       simpa [newPair, h1, h2, h3, h4, h5, h6, h7, h8] using this
-  · have key : ∀ x n d, NewTwoArg.HasSlots w x n d → isRational rt x = pure true ∧
+  · have key : ∀ x n d, TwoArgIs.HasSlots w x n d → isRational rt x = pure true ∧
         numeratorOf rt x w = .ok (.int n) w ∧ denominatorOf rt x w = .ok (.int d) w ∧ x ≠ .none := by
       intro x n d h
       rcases h with ⟨rfl, rfl⟩ | ⟨b, rfl, rfl, rfl⟩ | ⟨j, o, rfl, hj, hn, hd⟩

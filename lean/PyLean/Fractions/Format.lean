@@ -164,15 +164,54 @@ def strLe : List Char → List Char → Bool
   | _ :: _, [] => false
   | a :: as, b :: bs => if a < b then true else if a = b then strLe as bs else false
 
-/-- Pad and align, the common tail of both formatters. -/
-def alignPad (fill align : Char) (width : Int) (sign body : List Char) : List Char :=
-  let padding := rep fill (width - sign.length - body.length)
+/-! ## Conversions to `Py_ssize_t` -/
+
+/-- `sys.maxsize`, the largest `Py_ssize_t` on a 64-bit build. -/
+def maxsize : Nat := 9223372036854775807
+
+/-- `PyLong_AsSsize_t`, Objects/longobject.c:749. -/
+def toSsizeMsg : String := "Python int too large to convert to C ssize_t"
+
+/-- The text of `str * int`'s `OverflowError`. `PyNumber_Multiply` converts the count with
+`PyNumber_AsSsize_t` (`sequence_repeat`, Objects/abstract.c:1157-1173 and :1506-1509). Once the
+instruction has run a few times the interpreter replaces it by `BINARY_OP_EXTEND`, whose
+`seq_int_multiply` (Python/specialize.c:2146-2155) calls `PyLong_AsSsize_t`, with another text.
+`warm` says that the `*` that runs is the specialized one. -/
+def repeatMsg (warm : Bool) : String :=
+  if warm then toSsizeMsg else "cannot fit 'int' into an index-sized integer"
+
+/-- `c * k` for a one-character string. The conversion also refuses `k < -sys.maxsize - 1`; the
+callers subtract the lengths of strings from a width `>= 0`, which cannot go below that. -/
+def repeatChar (warm : Bool) (c : Char) (k : Int) : Py (List Char) :=
+  if k > maxsize then .error (.overflowError (repeatMsg warm)) else .ok (rep c k)
+
+/-- `s.zfill(w)`: the argument goes through `PyLong_AsSsize_t`
+(Objects/clinic/unicodeobject.c.h, `unicode_zfill`). -/
+def zfillZ (s : List Char) (w : Int) : Py (List Char) :=
+  if w > maxsize then .error (.overflowError toSsizeMsg) else .ok (zfill s w)
+
+/-- `f"{i:0{w}d}"` for `w >= 1`: `w` is first written into the format spec with `str()`, the spec
+is parsed (`get_integer`, Objects/unicode_formatter.c:295-324, refuses a width above
+`sys.maxsize`), and then `i` is converted. -/
+def fmtZeroPad (i w : Int) : Py (List Char) := do
+  let _ ← strInt w
+  if w > maxsize then .error (.valueError "Too many decimal digits in format string")
+  else do
+    let s ← strInt i
+    return zfill s w
+
+/-- fractions.py:485-493 and :589-597. -/
+def alignWith (align : Char) (padding sign body : List Char) : List Char :=
   if align = '>' then padding ++ sign ++ body
   else if align = '<' then sign ++ body ++ padding
   else if align = '^' then
     let half := padding.length / 2
     padding.take half ++ sign ++ body ++ padding.drop half
   else sign ++ padding ++ body
+
+/-- Pad to `width` and align, without the conversion of the padding count. -/
+def alignPad (fill align : Char) (width : Int) (sign body : List Char) : List Char :=
+  alignWith align (rep fill (width - sign.length - body.length)) sign body
 
 /-- `int(match["minimumwidth"] or "0")` and similar. -/
 def specInt (o : Option (List Char)) (dflt : Int) : Py Int :=
@@ -205,8 +244,9 @@ def roundToFigures (n d : Int) (figures : Nat) : Py (Bool × Int × Int) := do
 
 /-! ## `__format__` -/
 
-/-- `_format_general`, fractions.py:461-493. -/
-def formatGeneral (x : Frac) (m : GenSpec) : Py (List Char) := do
+/-- `_format_general`, fractions.py:461-493. `warm`: the `*` of :484 runs specialized
+(`repeatMsg`). -/
+def formatGeneral (x : Frac) (m : GenSpec) (warm : Bool := false) : Py (List Char) := do
   let fill := m.fill.getD ' '
   let align := m.align.getD '>'
   let posSign := if m.sign = ['-'] then [] else m.sign
@@ -219,15 +259,17 @@ def formatGeneral (x : Frac) (m : GenSpec) : Py (List Char) := do
       pure (nStr ++ ['/'] ++ dStr)
     else pure nStr
   let sign := if n < 0 then ['-'] else posSign
-  return alignPad fill align width sign body
+  let padding ← repeatChar warm fill (width - sign.length - body.length)
+  return alignWith align padding sign body
 
 /-- `f"{e:+03d}"` for a small int. -/
 def fmtExp (e : Int) : Py (List Char) := do
   let s ← strInt e.natAbs
   return (if e < 0 then '-' else '+') :: zfill s 2
 
-/-- `_format_float_style`, fractions.py:495-597. -/
-def formatFloat (x : Frac) (m : FloatSpec) : Py (List Char) := do
+/-- `_format_float_style`, fractions.py:495-597. `warm`: the `*` of :588 runs specialized
+(`repeatMsg`). -/
+def formatFloat (x : Frac) (m : FloatSpec) (warm : Bool := false) : Py (List Char) := do
   let fill := m.fill.getD ' '
   let align := m.align.getD '>'
   let posSign := if m.sign = ['-'] then [] else m.sign
@@ -251,7 +293,7 @@ def formatFloat (x : Frac) (m : FloatSpec) : Py (List Char) := do
   let suffix ← if t == '%' then pure ['%']
     else if scientific then do pure (expInd :: (← fmtExp (exponent + pointPos)))
     else pure []
-  let digits := zfill (← strInt significand) (pointPos + 1)
+  let digits ← fmtZeroPad significand (pointPos + 1)
   let sign := if negative then ['-'] else posSign
   let pp := pointPos.toNat
   let leading := digits.take (digits.length - pp)
@@ -262,24 +304,26 @@ def formatFloat (x : Frac) (m : FloatSpec) : Py (List Char) := do
     | some c => joinWith [c] (chunks3 frac)
     | none => frac
   let trailing := separator ++ frac ++ suffix
-  let leading := if zeropad then
+  let leading ← if zeropad then
       let minLeading := width - sign.length - trailing.length
-      zfill leading (if m.sep.isSome then pyDiv (3 * minLeading) 4 + 1 else minLeading)
-    else leading
+      zfillZ leading (if m.sep.isSome then pyDiv (3 * minLeading) 4 + 1 else minLeading)
+    else pure leading
   let leading := match m.sep with
     | some c => groupLeft c leading
     | none => leading
-  return alignPad fill align width sign (leading ++ trailing)
+  let body := leading ++ trailing
+  let padding ← repeatChar warm fill (width - sign.length - body.length)
+  return alignWith align padding sign body
 
 /-- `__format__`, fractions.py:599-614. The error message embeds
 `format_spec!r`, so only its class is compared. -/
-def format (x : Frac) (spec : List Char) : Py (List Char) :=
+def format (x : Frac) (spec : List Char) (warm : Bool := false) : Py (List Char) :=
   match matchGeneral spec with
-  | some m => formatGeneral x m
+  | some m => formatGeneral x m warm
   | none =>
     match matchFloat spec with
     | some m =>
-      if m.align.isNone || !m.zeropad then formatFloat x m
+      if m.align.isNone || !m.zeropad then formatFloat x m warm
       else .error (.valueError "~Invalid format specifier")
     | none => .error (.valueError "~Invalid format specifier")
 

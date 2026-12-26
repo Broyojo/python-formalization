@@ -351,11 +351,11 @@ three separate code paths). For every Fraction `x` and precision
 fractional digits when the string is parsed back), whenever
 `format(x, f'.{p}f')` returns `s`, `Fraction(s) == round(x, p)`. -/
 def FormatFRoundTrip : Prop :=
-  ∀ x : Frac, x.Normal → ∀ p : Nat, p ≤ maxStrDigits → ∀ s,
-    format x ('.' :: (D p ++ ['f'])) = .ok s → parse s = roundTo x p
+  ∀ (x : Frac) (warm : Bool), x.Normal → ∀ p : Nat, p ≤ maxStrDigits → ∀ s,
+    format x ('.' :: (D p ++ ['f'])) warm = .ok s → parse s = roundTo x p
 
 theorem formatFRoundTrip_proven : FormatFRoundTrip := by
-  intro x hx p hp s hs
+  intro x warm hx p hp s hs
   obtain ⟨hG, hF⟩ := match_spec_f p
   have hprec : pyIntOfDigits (D p) = .ok p := pyIntOfDigits_D p (numDigits_le_of_le hp)
   have hrte := roundToExponent_f x.num x.den p
@@ -369,17 +369,26 @@ theorem formatFRoundTrip_proven : FormatFRoundTrip := by
       rename_i hlt
       simp only [Int.natAbs_natCast] at hlt
       exact ⟨by simp, by omega⟩
+  have hpw : strInt ((p : Int) + 1) = .ok (D (p + 1)) := by
+    have : numDigits (p + 1) ≤ maxStrDigits := by
+      have h1 : p + 1 < 10 ^ 4 := by unfold maxStrDigits at hp; omega
+      have := (Nat.length_toDigits_le_iff (b := 10) (n := p + 1) (k := 4) (by decide) (by decide)).mpr h1
+      unfold numDigits maxStrDigits; omega
+    have e : ((p : Int) + 1).natAbs = p + 1 := by omega
+    simp only [strInt, e, Nat.not_lt.mpr this, ↓reduceIte, show ¬ ((p : Int) + 1 < 0) by omega, List.nil_append]
+  have hpm : ¬ ((p : Int) + 1 > maxsize) := by unfold maxsize; unfold maxStrDigits at hp; omega
   cases hsq : strInt (q.natAbs : Int) with
   | error e =>
     simp [format, hG, hF, formatFloat, specInt, hprec, hrte, bind, Except.bind, pure, Except.pure,
-      hsq] at hs
+      fmtZeroPad, hpw, hpm, hsq] at hs
   | ok t =>
     obtain ⟨ht, hlim⟩ := hstr t hsq
     subst ht
     simp [format, hG, hF, formatFloat, specInt, hprec, hrte, bind, Except.bind, pure, Except.pure,
-      hsq, alignPad, Option.getD] at hs
+      fmtZeroPad, hpw, hpm, hsq, Option.getD] at hs
     have h4300 : maxStrDigits = 4300 := rfl
-    rw [rep_nonpos _ _ (by omega), List.nil_append] at hs
+    rw [repeatChar_nonpos _ _ _ (by omega)] at hs
+    simp only [alignWith_nil, Except.ok.injEq] at hs
     have hq := rteQ_halfEven (x.num * 10 ^ p) x.den hx.1
     rw [hqdef] at hq
     have hsgn := halfEven_sign hx.1 hq

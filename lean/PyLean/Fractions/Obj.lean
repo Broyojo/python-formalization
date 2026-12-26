@@ -122,6 +122,14 @@ def Op.int : Op → Int → Int → Bool
 def Op.float : Op → F64 → F64 → Bool
   | .lt => F64.lt | .gt => F64.gt | .le => F64.le | .ge => F64.ge
 
+/-- The operator on an exact int and an exact float (`float_richcompare`,
+Objects/floatobject.c:371-532): a NaN answers `False`, an infinity is beyond every int, and a
+finite float is compared by its exact value. -/
+def Op.intFloat (op : Op) (n : Int) (x : F64) : Bool :=
+  if x.isNaN then false
+  else if x.isInf then op.int 0 (if x.sign then -1 else 1)
+  else op.int (n * x.toRat.den) x.toRat.num
+
 /-- Binary operators the source applies to values it does not control. -/
 inductive BOp where
   | add | sub | mul | floordiv | pow | eq | ge
@@ -135,7 +143,7 @@ inductive UOp where
   deriving DecidableEq, Repr
 
 /-- What `as_integer_ratio()` returned, as `a, b = r` sees it (`_PyEval_UnpackIterableStackRef`,
-Python/ceval.c:2355-2428). -/
+Python/ceval.c:2357-2428). -/
 inductive Seq where
   /-- Not iterable: the type name. -/
   | nonIter (tn : List Char)
@@ -381,10 +389,13 @@ def powV (rt : Rt) : Val → Val → M Val
     if 0 ≤ n then pure (.int ((if b then 1 else 0) ^ n.toNat)) else rt.binary .pow (.bool b) (.int n)
   | x, y => rt.binary .pow x y
 
-/-- `op(x, y)` on two exact ints or two exact floats; anything else is the operator. -/
+/-- `op(x, y)` on exact ints and floats; anything else is the operator. `n op x` for a float
+`x` on the left is `x op.swap n`. -/
 def cmpV (rt : Rt) (op : Op) : Val → Val → M Val
   | .int a, .int b => pure (.bool (op.int a b))
   | .float a, .float b => pure (.bool (op.float a b))
+  | .int a, .float b => pure (.bool (op.intFloat a b))
+  | .float a, .int b => pure (.bool (op.swap.intFloat b a))
   | x, y => rt.binary (.cmp op) x y
 
 /-! ## `_from_coprime_ints`, fractions.py:362-371 -/
