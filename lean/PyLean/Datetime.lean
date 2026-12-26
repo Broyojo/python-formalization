@@ -111,12 +111,12 @@ def entries : List Entry := [
   { id := "datetime-time-strptime-cls", pyFile := "Modules/_datetimemodule.c"
     pyFns := ["C datetime_time_strptime_impl", "time.strptime", "_strptime_datetime_time"]
     statement := "time.strptime in both twins for every class: C passes its class to _strptime_datetime_time as Python does; time gives strptimeDatetimeTime's result; a subclass is called with hour, minute, second, fraction and, only with an offset, the timezone; parse and offset errors come before any call."
-    source := "C/Python twins; mirror of :4793-4810 and _strptime.py:829-839", status := .proven
+    source := "C/Python twins; mirror of :4793-4808 and _strptime.py:829-839", status := .proven
     prop := ``TimeStrptimeCls, thm := some ``timeStrptimeCls_proven },
   { id := "datetime-datetime-strptime-cls", pyFile := "Modules/_datetimemodule.c"
     pyFns := ["C datetime_datetime_strptime_impl", "datetime.strptime", "_strptime_datetime_datetime"]
     statement := "datetime.strptime in both twins for every class: C passes its class to _strptime_datetime_datetime as Python does; datetime gives strptimeDatetime's result; a subclass is called with the seven parsed fields and, only with an offset, the timezone; parse and offset errors come before any call."
-    source := "C/Python twins; mirror of :5862-5878 and _strptime.py:841-851", status := .proven
+    source := "C/Python twins; mirror of :5862-5877 and _strptime.py:841-851", status := .proven
     prop := ``DatetimeStrptimeCls, thm := some ``datetimeStrptimeCls_proven },
   { id := "datetime-time-fromisoformat-cls", pyFile := "Modules/_datetimemodule.c"
     pyFns := ["C datetime_time_fromisoformat_impl", "C tzinfo_from_isoformat_results"]
