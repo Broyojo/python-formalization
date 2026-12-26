@@ -1,4 +1,4 @@
 file	line	endline	name	signature	status	entry	note
-Lib/html/__init__.py	12	25	escape	escape(s, quote=True)	todo		awaiting re-review: textlibs-html-escape-any,textlibs-html-round-trip,textlibs-html-escape-safe
+Lib/html/__init__.py	12	25	escape	escape(s, quote=True)	modelled	textlibs-html-escape-any,textlibs-html-round-trip,textlibs-html-escape-safe	
 Lib/html/__init__.py	91	115	_replace_charref	_replace_charref(s)	modelled	textlibs-html-replace-charref-any,textlibs-html-named-longest,textlibs-html-numeric-twin,textlibs-html-numeric-twin-narrow	
 Lib/html/__init__.py	122	132	unescape	unescape(s)	modelled	textlibs-html-unescape-any,textlibs-html-round-trip,textlibs-html-fast-path,textlibs-html-total,textlibs-html-total-narrow	

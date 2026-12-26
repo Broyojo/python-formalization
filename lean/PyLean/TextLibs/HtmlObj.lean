@@ -62,8 +62,9 @@ def escapeO (w : EWorld σ α β) (v : Val α) (quote : Option β) (s : σ) : Py
           | (.error e, s) => (.error e, s)
           | (.ok v, s) => callReplace w v 39 eApos s
 
-/-- Objects of the builtin types: `bytes` or `bytearray`, or an instance of a type without a method `replace`. Classes and
-modules are left out: their `AttributeError` has another text ("type object 'int' has no attribute 'replace'"). -/
+/-- Objects of the builtin types: `bytes` or `bytearray`, or an instance of a type without a method `replace`. Classes,
+modules and objects that hand the lookup on to another (`list[int]`, a bound method, `weakref.proxy`) are left out: their
+`AttributeError` has another text ("type object 'int' has no attribute 'replace'"). -/
 inductive Builtin where
   | bytes
   | noReplace (cls : String)

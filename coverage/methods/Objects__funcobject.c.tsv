@@ -48,7 +48,7 @@ Objects/funcobject.c	1035	1047	function___type_params___set_impl	function___type
 Objects/funcobject.c	1050	1058	_Py_set_function_type_params	_Py_set_function_type_params(PyThreadState *Py_UNUSED(ignored), PyObject *func, PyObject *type_params)	todo		
 Objects/funcobject.c	1105	1181	func_new_impl	func_new_impl(PyTypeObject *type, PyCodeObject *code, PyObject *globals, PyObject *name, PyObject *defaults, PyObject *closure, PyObject *kwdefaults) /*[clinic end generated code: output=de72f4c22ac57144 input=20c9c9f04ad2d3f2]*/	todo		
 Objects/funcobject.c	1184	1215	func_clear	func_clear(PyObject *self)	excluded		no-behaviour: GC traversal or clearing, no Python-visible effect beyond collection timing, which the model does not have
-Objects/funcobject.c	1218	1234	func_dealloc	func_dealloc(PyObject *self)	todo		awaiting re-review: typeobj-func-dealloc
+Objects/funcobject.c	1218	1234	func_dealloc	func_dealloc(PyObject *self)	modelled	typeobj-func-dealloc	
 Objects/funcobject.c	1237	1242	func_repr	func_repr(PyObject *self)	todo		
 Objects/funcobject.c	1245	1263	func_traverse	func_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or clearing, no Python-visible effect beyond collection timing, which the model does not have
 Objects/funcobject.c	1267	1273	func_descr_get	func_descr_get(PyObject *func, PyObject *obj, PyObject *type)	modelled	typeobj-func-descr-get-binds	

@@ -1,3 +1,3 @@
 file	line	endline	name	signature	status	entry	note
-Lib/json/tool.py	34	41	_colorize_json	_colorize_json(json_str, theme)	todo		awaiting re-review: json-tool-colorize-any
-Lib/json/tool.py	44	116	main	main()	todo		awaiting re-review: json-tool-main-any,json-tool-main-text
+Lib/json/tool.py	34	41	_colorize_json	_colorize_json(json_str, theme)	modelled	json-tool-colorize-any	
+Lib/json/tool.py	44	116	main	main()	modelled	json-tool-main-any,json-tool-main-text	

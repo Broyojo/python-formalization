@@ -677,7 +677,7 @@ def entries : List Entry := [
     statement := "In an od that is in step, a key equal to that of an entry gives the index of the entry and the node of its key; any other key gives the number of entries and NULL; nothing changes."
     source := "odictobject.c:42-53, 606: od_fast_nodes and dk_entries are in sync", status := .proven
     prop := ``OdObj.LookupLaw, thm := some ``OdObj.lookupLaw_proven
-    notes := "Keys with a well-behaved == and hash, as documented for dict keys, and an od that is in step, the type invariant (InStep), for any probe order of the index table. Exceptions are in the -any entry." },
+    notes := "Keys with a well-behaved == and hash, as documented for dict keys, and an od that is in step, the type invariant (InStep; a method of dict called on the od, as dict.popitem(od), can end it), for any probe order of the index table. Exceptions are in the -any entry." },
   { id := "odict-popkey-any", pyFile := "Objects/odictobject.c",
     pyFns := ["_odict_popkey_hash"]
     statement := "For every od, key, hash and failobj: the lookup of the node, then the node is cleared, then the dict pops the key, each exception going out with what is done by then; the value popped, failobj for an entry or a node that is not there, KeyError(key) without a node and a failobj."
@@ -689,19 +689,19 @@ def entries : List Entry := [
     statement := "In an od that is in step, pop(k) gives the value of the pair with a key equal to k and removes exactly that pair from the list and the dict; without such a pair it gives failobj or raises KeyError(k), and nothing changes."
     source := "doc: OrderedDict, dict.pop", status := .proven
     prop := ``OdObj.PopkeyLaw, thm := some ``OdObj.popkeyLaw_proven
-    notes := "Keys with a well-behaved == and hash, as documented for dict keys, and an od that is in step, the type invariant (InStep), for any probe order of the index table. Exceptions are in the -any entry." },
+    notes := "Keys with a well-behaved == and hash, as documented for dict keys, and an od that is in step, the type invariant (InStep; a method of dict called on the od, as dict.popitem(od), can end it), for any probe order of the index table. Exceptions are in the -any entry." },
   { id := "odict-popitem-any", pyFile := "Objects/odictobject.c",
     pyFns := ["OrderedDict_popitem_impl"]
     statement := "For every od: KeyError('dictionary is empty') for an empty list, else the key of the last node, or of the first one for last=False, with what _odict_popkey_hash gives for it and its stored hash; its exceptions go out."
     source := "odictobject.c:1157-1178", status := .proven
     prop := ``OdObj.PopitemBody, thm := some ``OdObj.popitemBody_proven
-    notes := "Any type of key, any dict and any state; __hash__, __eq__ and finalizers can raise and change anything. Fixes one function (OdObj.popitem_unique); wrong functions in DictSet/OdObjWrong.lean." },
+    notes := "Any type of key, any dict and any state; __hash__, __eq__ and finalizers can raise and change anything. Fixes one function (OdObj.popitem_unique); wrong functions in DictSet/OdObjWrong.lean. A list with a first node has a last one, a type invariant. For a node without an entry the result of _odict_popkey_hash is Py_NewRef(NULL), of which nothing is said, as in odict-popkey-any. The MemoryError of the new pair is not in the model." },
   { id := "odict-popitem-in-step", pyFile := "Objects/odictobject.c",
     pyFns := ["OrderedDict_popitem_impl"]
     statement := "In an od that is in step, popitem(last) gives the last pair, or the first one for last=False, and removes exactly this pair from the list and the dict; KeyError if there is none."
     source := "doc: OrderedDict.popitem: LIFO order if last is true or FIFO order if false", status := .proven
     prop := ``OdObj.PopitemLaw, thm := some ``OdObj.popitemLaw_proven
-    notes := "Keys with a well-behaved == and hash, as documented for dict keys, and an od that is in step, the type invariant (InStep), for any probe order of the index table. Exceptions are in the -any entry." },
+    notes := "Keys with a well-behaved == and hash, as documented for dict keys, and an od that is in step, the type invariant (InStep; a method of dict called on the od, as dict.popitem(od), can end it), for any probe order of the index table. Exceptions are in the -any entry." },
   { id := "odict-nextkey-any", pyFile := "Objects/odictobject.c",
     pyFns := ["odictiter_nextkey_lock_held", "odictiter_nextkey"]
     statement := "For every od and iterator, the step to the next key: the end, the two RuntimeErrors with what each leaves in the iterator, an exception of the lookup or KeyError(key) which clear di_current, and else the current key, the next one being that of the node after it, or before it for a reversed iterator."
@@ -713,13 +713,13 @@ def entries : List Entry := [
     statement := "For every od and iterator, next(it): the step of the key; the key, the value or the pair (key, value) by the kind; an exception of the lookup of the value, or KeyError(key), drops the od and the current key."
     source := "odictobject.c:1808-1863", status := .proven
     prop := ``OdObj.IternextBody, thm := some ``OdObj.iternextBody_proven
-    notes := "Any type of key, any dict and any state; __hash__, __eq__ and finalizers can raise and change anything. Fixes one function (OdObj.iternext_unique); wrong functions in DictSet/OdObjWrong.lean. The reuse of di_result is an operation of the world (resultFree, recycle), so which tuple object items() gives is not fixed. Of the MemoryErrors only that of the new tuple is in the model." },
+    notes := "Any type of key, any dict and any state; __hash__, __eq__ and finalizers can raise and change anything. Fixes one function (OdObj.iternext_unique); wrong functions in DictSet/OdObjWrong.lean. The reuse of di_result is an operation of the world (resultFree, recycle), so which tuple object items() gives is not fixed. Of the MemoryErrors only that of the new tuple is in the model. di_odict is read again after the step (:1822); the model takes it to be the same od." },
   { id := "odict-iter-in-step", pyFile := "Objects/odictobject.c",
     pyFns := ["odictiter_nextkey_lock_held", "odictiter_iternext_lock_held"]
     statement := "In an od that is in step and that nothing changes, a new iterator over keys(), values() or items(), or its reversed(), gives every pair once, in the order of the od or backwards, and then ends."
     source := "doc: OrderedDict: remembers insertion order; views support reversed()", status := .proven
     prop := ``OdObj.IterLaw, thm := some ``OdObj.iterLaw_proven
-    notes := "Keys with a well-behaved == and hash, as documented for dict keys, and an od that is in step, the type invariant (InStep), for any probe order of the index table. Exceptions are in the -any entry." },
+    notes := "Keys with a well-behaved == and hash, as documented for dict keys, and an od that is in step, the type invariant (InStep; a method of dict called on the od, as dict.popitem(od), can end it), for any probe order of the index table. Exceptions are in the -any entry." },
   { id := "odict-dealloc-any", pyFile := "Objects/odictobject.c",
     pyFns := ["odict_dealloc"]
     statement := "For every od: its __dict__ is let go, then the callbacks of its weak references run in the order of their list, each with the reference dead and its exception stopping nothing, then the keys of the nodes are let go, first to last, and the dict last."

@@ -10,7 +10,7 @@ Lib/ast.py	304	313	iter_fields	iter_fields(node)	modelled	pygrammar-astlib-gener
 Lib/ast.py	316	327	iter_child_nodes	iter_child_nodes(node)	modelled	pygrammar-astlib-fix-missing-locations,pygrammar-astlib-iter-child-nodes,pygrammar-astlib-walk	
 Lib/ast.py	330	351	get_docstring	get_docstring(node, clean=True)	modelled	pygrammar-astlib-get-docstring	
 Lib/ast.py	355	371	_splitlines_no_ff	_splitlines_no_ff(source, maxlines=None)	modelled	pygrammar-astlib-source-segment,pygrammar-astlib-splitlines	
-Lib/ast.py	374	382	_pad_whitespace	_pad_whitespace(source)	todo		awaiting re-review: pygrammar-ast-pad-whitespace
+Lib/ast.py	374	382	_pad_whitespace	_pad_whitespace(source)	modelled	pygrammar-ast-pad-whitespace	
 Lib/ast.py	385	419	get_source_segment	get_source_segment(source, node, *, padded=False)	modelled	pygrammar-astlib-source-segment	
 Lib/ast.py	422	433	walk	walk(node)	modelled	pygrammar-astlib-increment-lineno,pygrammar-astlib-walk	
 Lib/ast.py	436	515	compare	compare(a, b, /, *, compare_attributes=False)	modelled	pygrammar-astlib-compare	
@@ -21,5 +21,5 @@ Lib/ast.py	618	619	Index.__new__	__new__(cls, value, **kwargs)	excluded		depreca
 Lib/ast.py	623	624	ExtSlice.__new__	__new__(cls, dims=(), **kwargs)	modelled	pygrammar-astlib-extslice-new	
 Lib/ast.py	631	633	_dims_getter	_dims_getter(self)	excluded		deprecated: backward-compatibility Tuple.dims property, docstring says Deprecated, use elts instead; returns self.elts
 Lib/ast.py	635	636	_dims_setter	_dims_setter(self, value)	excluded		deprecated: backward-compatibility Tuple.dims property setter; sets self.elts
-Lib/ast.py	653	660	unparse	unparse(ast_obj)	todo		awaiting re-review: pygrammar-unparse-any
+Lib/ast.py	653	660	unparse	unparse(ast_obj)	modelled	pygrammar-unparse-any	
 Lib/ast.py	663	715	main	main(args=None)	todo		changed-in-3.15: todo: CLI over argparse, file/stdin I/O and print; not modelled (no heap model of argparse or files)

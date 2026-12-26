@@ -13,6 +13,6 @@ Lib/re/__init__.py	307	315	escape	escape(pattern)	modelled	textlibs-re-mod-escap
 Lib/re/__init__.py	332	374	_compile	_compile(pattern, flags)	modelled	textlibs-re-mod-compile-cache	
 Lib/re/__init__.py	377	379	_compile_template	_compile_template(pattern, repl)	modelled	textlibs-re-mod-compile-template	
 Lib/re/__init__.py	385	386	_pickle	_pickle(p)	modelled	textlibs-re-mod-pickle	
-Lib/re/__init__.py	394	413	Scanner.__init__	__init__(self, lexicon, flags=0)	todo		awaiting re-review: textlibs-re-scanner-init-any,textlibs-re-scanner-init-text
-Lib/re/__init__.py	414	433	Scanner.scan	scan(self, string)	todo		awaiting re-review: textlibs-re-scanner-scan-any,textlibs-re-scanner-scan-text
+Lib/re/__init__.py	394	413	Scanner.__init__	__init__(self, lexicon, flags=0)	modelled	textlibs-re-scanner-init-any,textlibs-re-scanner-init-text	
+Lib/re/__init__.py	414	433	Scanner.scan	scan(self, string)	modelled	textlibs-re-scanner-scan-any,textlibs-re-scanner-scan-text	
 Lib/re/__init__.py	436	442	__getattr__	__getattr__(name)	excluded		deprecated: module __getattr__ for re.__version__, removed in 3.20; it warns, returns a constant and raises AttributeError for anything else
