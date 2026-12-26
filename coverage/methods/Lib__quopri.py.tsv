@@ -1,10 +1,10 @@
 file	line	endline	name	signature	status	entry	note
-Lib/quopri.py	19	32	needsquoting	needsquoting(c, quotetabs, header)	todo		awaiting re-review: textlibs-quopri-needsquoting-body,textlibs-quopri-needsquoting-law
-Lib/quopri.py	34	38	quote	quote(c)	todo		awaiting re-review: textlibs-quopri-quote-body,textlibs-quopri-quote-law
-Lib/quopri.py	42	99	encode	encode(input, output, quotetabs, header=False)	todo		awaiting re-review: textlibs-quopri-encode-body,textlibs-quopri-encode-py-law,textlibs-quopri-encode-c-law
-Lib/quopri.py	101	108	encodestring	encodestring(s, quotetabs=False, header=False)	todo		awaiting re-review: textlibs-quopri-encodestring-body,textlibs-quopri-encodestring-law,textlibs-quopri-string-round-trip
-Lib/quopri.py	112	151	decode	decode(input, output, header=False)	todo		awaiting re-review: textlibs-quopri-decode-body,textlibs-quopri-decode-py-law,textlibs-quopri-decode-c-law
-Lib/quopri.py	153	160	decodestring	decodestring(s, header=False)	todo		awaiting re-review: textlibs-quopri-decodestring-body,textlibs-quopri-decodestring-law,textlibs-quopri-string-round-trip
-Lib/quopri.py	165	168	ishex	ishex(c)	todo		awaiting re-review: textlibs-quopri-ishex-body,textlibs-quopri-ishex-law
-Lib/quopri.py	170	184	unhex	unhex(s)	todo		awaiting re-review: textlibs-quopri-unhex-body,textlibs-quopri-unhex-law
+Lib/quopri.py	19	32	needsquoting	needsquoting(c, quotetabs, header)	modelled	textlibs-quopri-needsquoting-body,textlibs-quopri-needsquoting-law	
+Lib/quopri.py	34	38	quote	quote(c)	modelled	textlibs-quopri-quote-body,textlibs-quopri-quote-law	
+Lib/quopri.py	42	99	encode	encode(input, output, quotetabs, header=False)	modelled	textlibs-quopri-encode-body,textlibs-quopri-encode-py-law,textlibs-quopri-encode-c-law	
+Lib/quopri.py	101	108	encodestring	encodestring(s, quotetabs=False, header=False)	modelled	textlibs-quopri-encodestring-body,textlibs-quopri-encodestring-law,textlibs-quopri-string-round-trip	
+Lib/quopri.py	112	151	decode	decode(input, output, header=False)	modelled	textlibs-quopri-decode-body,textlibs-quopri-decode-py-law,textlibs-quopri-decode-c-law	
+Lib/quopri.py	153	160	decodestring	decodestring(s, header=False)	modelled	textlibs-quopri-decodestring-body,textlibs-quopri-decodestring-law,textlibs-quopri-string-round-trip	
+Lib/quopri.py	165	168	ishex	ishex(c)	modelled	textlibs-quopri-ishex-body,textlibs-quopri-ishex-law	
+Lib/quopri.py	170	184	unhex	unhex(s)	modelled	textlibs-quopri-unhex-body,textlibs-quopri-unhex-law	
 Lib/quopri.py	188	230	main	main()	todo		candidates:calstat-calendar-main-checks,calstat-calendar-main-month-output
