@@ -76,6 +76,7 @@ import PyLean.Datetime.StrftimeCProps
 import PyLean.Datetime.T13A
 import PyLean.Datetime.T13B
 import PyLean.Datetime.T13C
+import PyLean.Datetime.TzNewObj
 /-!
 `Lib/_pydatetime.py`, `Modules/_datetimemodule.c` and `Lib/_strptime.py`, CPython 3.15.2.
 
@@ -1607,6 +1608,12 @@ def entries : List Entry := [
     source := "timezone docs; C/Python twins", status := .proven
     prop := ``TimezoneNewArgExact, thm := some ``timezoneNewArgExact_proven
     notes := "An object whose __class__ misreports its type or raises is not an ordinary object here: isinstance consults it (Lib/_pydatetime.py:2463), the clinic check does not. The name is omitted, a str, or an ordinary non-str object." },
+  { id := "datetime-timezone-new-any", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["timezone.__new__", "C timezone_new_impl", "C new_timezone", "C create_timezone"]
+    statement := "timezone(offset, name) for arguments of any type, what they answer or raise being arbitrary. In _pydatetime: an offset that isinstance denies is the TypeError 'offset must be a timedelta', before the name is looked at; without a name the truth of the offset is asked once, and a false one gives timezone.utc; with a name it is never asked, and one that isinstance does not call a str is 'name must be a string'; then `_minoffset <= offset` is asked, and `offset <= _maxoffset` only when that holds; a false answer of either is the ValueError whose text ends with repr(offset), asked then and only then; else a new timezone holds the very offset and name. Every exception comes out unchanged, and only one function satisfies this. For an exact timedelta with the name omitted or a str the result is stated by the value alone. In _datetime only the struct decides: a wrong type is a TypeError that names it, cut to 50 bytes, and __bool__, __ge__ and __le__ of a subclass are never called, only repr for the text. On an offset that overrides none of the three the twins agree, texts included."
+    source := "Lib/_pydatetime.py:2462-2475; Modules/_datetimemodule.c:1459-1479; clinic/_datetimemodule.c.h:711-725; C/Python twins", status := .proven
+    prop := ``TzNewAny, thm := some ``tzNewAny_proven
+    notes := "The two comparisons are their truth: an instance of a subclass answers `_minoffset <= offset` with its __ge__, and NotImplemented hands the question to the other operand. cls is timezone, which cannot be subclassed (Lib/_pydatetime.py:2477-2478). The call without an offset or with too many arguments and an allocation that fails are not modelled. Wrong functions refuted in WrongTzNew. difftest/datetime_tznew_diff.py runs both twins on scripted objects." },
   { id := "datetime-timezone-getinitargs", pyFile := "Lib/_pydatetime.py"
     pyFns := ["timezone.__getinitargs__", "C timezone_getinitargs"]
     statement := "For every valid timezone, __getinitargs__ is the same in both twins, the one-tuple (offset,) exactly when there is no name, and timezone(*args) rebuilds a timezone with the same offset and name (timezone.utc itself for timezone.utc)."
