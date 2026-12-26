@@ -588,6 +588,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "difflib.close" => runClose j
   | "difflib.differ" => DifferDiff.runDiffer j
+  | "difflib.fancy" => DifferDiff.runFancy j
   | "difflib.gen" => GenDiff.runGen j
   | "difflib.matcher" =>
     let t ← ((← (← field j "elems").getArr?).mapM elOf)

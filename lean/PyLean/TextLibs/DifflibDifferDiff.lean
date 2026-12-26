@@ -1,8 +1,9 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.DifflibGenDiff
-import PyLean.TextLibs.DifflibDelta
+import PyLean.TextLibs.DifflibFancy
 
-/-! `difflib.differ` difftest cases: the methods of `Differ`, `ndiff`, `restore` and `IS_LINE_JUNK` on scripted objects; see
+/-! `difflib.differ` difftest cases: the methods of `Differ`, `ndiff`, `restore` and `IS_LINE_JUNK` on scripted objects, and
+`difflib.fancy` cases: `_fancy_replace`, `compare` and `ndiff` on `str` lines with scripted filters; see
 `difftest/textlibs_diff.py`. -/
 
 namespace PyLean.TextLibs.Difflib.DifferDiff
@@ -154,5 +155,35 @@ def runDiffer (j : Json) : Except String Json := do
       | "dump" => return ok (drive k (dumpM str (← strOf (← field j "tag")) a alo ahi))
       | "plain" => return ok (drive k (plainM str a alo ahi b blo bhi))
       | _ => return ok (drive k (helperM str a alo ahi b blo bhi))
+
+/-- A filter: it logs its call, raises at call `boom`, and answers whether `x` is in `yes`, the other way round at every call
+whose number is a multiple of `flip`. -/
+def filterOf (name : String) (key : Nat → String) (j : Json) : Except String (Nat → EM Log Bool) := do
+  let yes ← strOf (← field j "yes")
+  let boom ← optOf Json.getNat? (← field j "boom")
+  let flip ← getNat j "flip"
+  return fun x l =>
+    let n := l.length
+    (if boom = some n then .error (.valueError s!"{name} {n}") else .ok (yes.contains x != (flip != 0 && n % flip == 0)), l ++ [s!"{name} {key x}"])
+
+def runFancy (j : Json) : Except String Json := do
+  let k ← getNat j "k"
+  let lines ← (← (← field j "lines").getArr?).mapM strOf
+  let text (i : Nat) : Str := lines.getD i []
+  let a ← strOf (← field j "a")
+  let b ← strOf (← field j "b")
+  let filt (name : String) (key : Nat → String) (x : Json) : Except String (Option (Option (Nat → EM Log Bool))) := do
+    if x.isNull then return some none
+    if isStrJ x "-" then return none
+    return some (some (← filterOf name key x))
+  let cj ← filt "char" toString (← field j "cj")
+  let lj ← filt "line" toString (← field j "lj")
+  let g ← match ← getStr j "f" with
+    | "fancy" => do
+      let r ← strOf (← field j "r")
+      pure (fancyM (cj.getD none) text a (r.getD 0 0) (r.getD 1 0) b (r.getD 2 0) (r.getD 3 0))
+    | "compare" => pure (compareF (cj.getD none) (lj.getD none) text a b)
+    | _ => pure (ndiffF text a b lj cj)
+  return encPy (fun (x : Json) => x) (.ok (drive k g))
 
 end PyLean.TextLibs.Difflib.DifferDiff

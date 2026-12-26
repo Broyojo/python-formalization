@@ -6890,6 +6890,90 @@ class DifflibArea:
             difflib.Differ = saved
 
     @classmethod
+    def gen_fancy(cls, r):
+        """_fancy_replace, compare and ndiff on str lines, similar ones among them, with filters that keep a log, raise at one
+        call and change their answers (DifflibFancy.lean)."""
+        words = ["", "a", " ", "abcdefgh", "one two three\n", "\tabc\tdef \n", "aaaaaaaa", "abab abab", "x\u2003y z\n", "  if x:\n", "0123456789" * 3]
+        texts = []
+        for _ in range(r.randint(1, 3)):
+            base = r.choice(words)
+            texts.append(base)
+            for _ in range(r.randint(0, 5)):
+                t = list(r.choice(texts))
+                for _ in range(r.choice([0, 1, 1, 2, 3])):
+                    i = r.randint(0, len(t))
+                    t[i:i + r.randint(0, 2)] = r.choice(["", "x", " ", "\t", "ab", "q"])
+                texts.append("".join(t))
+        if r.random() < 0.05:
+            texts = [t * r.randint(1, 40) for t in texts]
+        # A str of one character is one object, so equal ones get one number; so do some of the others.
+        num = {}
+        ids = [num.setdefault(t, i) if len(t) < 2 or r.random() < 0.3 else i for i, t in enumerate(texts)]
+        pick = lambda n: [r.choice(ids) for _ in range(n)]
+        size = lambda: r.choice([0, 1, 1, 2, 3, 5, 8, r.randint(9, 30)])
+        a = pick(size())
+        b = pick(size())
+        if r.random() < 0.4:
+            b = [r.choice(ids) if r.random() < 0.6 else x for x in a]
+            i = r.randint(0, len(b))
+            b[i:i] = pick(r.choice([0, 0, 1, 3, 12]))
+        filt = lambda yes: r.choice(["-", None, None]) if r.random() < 0.4 else {
+            "yes": yes, "boom": r.randint(0, 60) if r.random() < 0.25 else None, "flip": r.choice([0, 0, 0, 1, 2, 3, 7])}
+        f = r.choice(["fancy", "fancy", "fancy", "compare", "ndiff"])
+        c = {"mod": "textlibs", "fn": "difflib.fancy", "f": f, "k": r.choice([0, 1, 2, 5, 80, 80]), "lines": [[ord(ch) for ch in t] for t in texts],
+             "a": a, "b": b, "cj": filt([ord(ch) for ch in r.choice(["", " \t", " \t", "a", "abx \n"])]),
+             "lj": filt(pick(r.randint(0, 2)))}
+        if f == "fancy":
+            over = lambda n: n + (r.randint(1, 12) if r.random() < 0.06 else 0)
+            lo = lambda n: r.choice([0, 0, 0, r.randint(0, n)])
+            hi = lambda n: r.choice([n, n, n, r.randint(0, n)])
+            c["r"] = [lo(len(a)), over(hi(len(a))), lo(len(b)), over(hi(len(b)))]
+        return c
+
+    @classmethod
+    def run_fancy(cls, c):
+        import difflib
+        log = []
+        exc = lambda e: ["exc", {"exc": type(e).__name__, "msg": str(e)}]
+
+        def filt(name, key, d):
+            def f(x):
+                n = len(log)
+                log.append(f"{name} {key(x)}")
+                if n == d["boom"]:
+                    raise ValueError(f"{name} {n}")
+                return (key(x) in d["yes"]) != (d["flip"] != 0 and n % d["flip"] == 0)
+            return f
+
+        def body():
+            lines = ["".join(map(chr, t)) for t in c["lines"]]
+            number = {}
+            for i, x in enumerate(lines):
+                number.setdefault(id(x), i)
+            a, b = [lines[i] for i in c["a"]], [lines[i] for i in c["b"]]
+            kw = {}
+            for k, j, key in (("linejunk", "lj", lambda x: number[id(x)]), ("charjunk", "cj", ord)):
+                if c[j] != "-":
+                    kw[k] = None if c[j] is None else filt("line" if j == "lj" else "char", key, c[j])
+            if c["f"] == "ndiff":
+                g = difflib.ndiff(a, b, **kw)
+            else:
+                d = difflib.Differ(**kw)
+                x = c.get("r")
+                g = d._fancy_replace(a, x[0], x[1], b, x[2], x[3]) if x else d.compare(a, b)
+            out = []
+            for _ in range(c["k"]):
+                try:
+                    v = [ord(ch) for ch in next(g)]
+                except StopIteration:
+                    v = None
+                except Exception as e:
+                    v = exc(e)
+                out.append([v, len(log)])
+            return [out, list(log)]
+        return common.py_result(body)
+
+    @classmethod
     def gen_matcher(cls, r):
         """SequenceMatcher objects set up, reused and dumped: every attribute after __init__ (arguments left out, None) and
         after each set_seq1, set_seq2 and set_seqs, with the caches filled in between and the log of isjunk."""
@@ -7876,8 +7960,10 @@ class DifflibArea:
             return cls.gen_matcher(r)
         if x < 0.77:
             return cls.gen_gen(r)
-        if x < 0.82:
+        if x < 0.80:
             return cls.gen_differ(r)
+        if x < 0.83:
+            return cls.gen_fancy(r)
         if x < 0.85:
             return cls.gen_close(r)
         a, b = cls.seq(r), cls.seq(r)
@@ -7923,6 +8009,8 @@ class DifflibArea:
             return cls.run_gen(c)
         if c["fn"] == "difflib.differ":
             return cls.run_differ(c)
+        if c["fn"] == "difflib.fancy":
+            return cls.run_fancy(c)
         if c["fn"] == "difflib.obj":
             return cls.run_obj(c)
         if c["fn"] == "difflib.close":
