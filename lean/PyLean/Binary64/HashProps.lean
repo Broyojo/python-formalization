@@ -4,7 +4,7 @@ import PyLean.Binary64.OpenProps
 /-!
 `float_hash`, `Objects/floatobject.c:534-539`, and `_Py_HashDouble`, `Python/pyhash.c:87-130`
 (CPython 3.15.2), on every double: the value against the rule of
-`Doc/library/stdtypes.rst` ("Hashing of numeric types"), computed with exact rational
+`Doc/builtins/stdtypes.rst` ("Hashing of numeric types"), computed with exact rational
 arithmetic and not with the loop.
 -/
 
@@ -226,7 +226,7 @@ theorem final_sign (r : Nat) (hr : r < hashModulus) (neg : Bool) :
 
 /-! ## The specification -/
 
-/-- `hash(x)` on every double, against the rule of `Doc/library/stdtypes.rst`:
+/-- `hash(x)` on every double, against the rule of `Doc/builtins/stdtypes.rst`:
 
 * a NaN hashes by object identity (`none`: not a function of the value);
 * `hash(inf)` is `314159` and `hash(-inf)` is `-314159`;

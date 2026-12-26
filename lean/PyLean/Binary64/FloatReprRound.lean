@@ -269,7 +269,12 @@ theorem repr_reads {x : F64} {out : DtoaOut} (hx : x.isFinite = true) (hz : x.is
   obtain ⟨h1, h2, h3, -, -⟩ := h
   obtain ⟨n, n1, n2, n3, n4, n5⟩ := repr_numeral (k := out.decpt) out.sign h2 hne
   have := ((fromStringNumeral_proven.1 n [] [] n1 (fun _ h => (by cases h)) (fun _ h => (by cases h))).1
-    (by unfold MAX_DIGITS; omega) (Or.inl (by unfold MAX_DIGITS; omega)))
+    (by unfold MAX_DIGITS; omega)
+    (by have : (n.frac.getD []).length ≤ n.digits.length := by unfold Numeral.digits; simp
+        unfold MAX_DIGITS; omega))
+  rw [(read_exact n1 (Or.inr (by
+    have : (n.frac.getD []).length ≤ n.digits.length := by unfold Numeral.digits; simp
+    unfold MAX_DIGITS; omega))).1] at this
   rw [List.nil_append, List.append_nil, ← n2] at this
   rw [this, n3, n5, ← dv_dec, h3, h1]
   have key := abs_sign x
@@ -492,8 +497,8 @@ theorem doubleRoundCorrect_proven : DoubleRoundCorrect := by
       by_cases he : out.digits = []
       · rw [he]; simp
       · have := hdec he; omega
-    obtain ⟨er, k1, k2, k3⟩ := strtodNumeral_proven n [] [] nv (space_stops fun _ h => (by cases h))
-      (by rw [nd1]; unfold MAX_DIGITS; simp; omega) (Or.inl (by rw [nd1]; unfold MAX_DIGITS; simp; omega))
+    obtain ⟨er, k1, k2, k3⟩ := strtod_numeral_short (rest := []) [] nv (space_stops fun _ h => (by cases h))
+      (by rw [nd1]; unfold MAX_DIGITS; simp; omega)
     rw [List.nil_append, List.append_nil, nval, List.length_nil] at k1
     rw [nval] at k2 k3
     unfold double_round

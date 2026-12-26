@@ -457,13 +457,13 @@ theorem space_stops {n : Numeral} {post : List Nat} (h : ∀ c ∈ post, isSpace
 
 /-- A numeral between spaces. -/
 theorem inner_numeral {n : Numeral} {pre post : List Nat} (hv : n.Valid) (h1 : ∀ c ∈ pre, isSpace c = true)
-    (h2 : ∀ c ∈ post, isSpace c = true) (hl : n.digits.length ≤ MAX_DIGITS)
-    (h : n.digits.length + 400 ≤ MAX_DIGITS ∨ n.expVal.natAbs < 1000000000) :
+    (h2 : ∀ c ∈ post, isSpace c = true) (hl : n.digits.length - lz n.digits ≤ MAX_DIGITS)
+    (h : (n.frac.getD []).length ≤ MAX_DIGITS) :
     float_from_string_inner (pre ++ (n.text ++ post)) (pre ++ (n.text ++ post)).length =
-      .ok (if n.sign = some true then (ofRat n.absVal).neg else ofRat n.absVal) := by
+      .ok (if n.sign = some true then n.readMag.neg else n.readMag) := by
   obtain ⟨t1, t2, t3⟩ := text_ends hv
   rw [inner_mid h1 h2 t1 t2 t3]
-  obtain ⟨er, hd, -, -⟩ := strtodNumeral_proven n pre post hv (space_stops h2) hl h
+  obtain ⟨⟨er, hd, -, -⟩, -⟩ := strtodNumeral_proven n pre post hv (space_stops h2) hl h
   have htl := List.length_pos_iff.2 t1
   have e1 : (pre.length + n.text.length == pre.length) = false := beq_false_of_ne (by omega)
   unfold PyOS_string_to_double _PyOS_ascii_strtod
@@ -603,13 +603,13 @@ theorem ok_iff (s : List Nat) : UnderscoresOK s ↔ Placed 0 s ∧ at_ (0 :: s) 
       · exfalso; apply h2
         rw [show s.length = i + 1 by omega, at_cons]; exact hi
 
-/-- No character of a float is a NUL or an underscore. -/
-theorem floatText_chars {s : List Nat} (h : IsFloatText s) : 0 ∉ s ∧ 95 ∉ s := by
+/-- No character of a float is a NUL, an underscore, a question mark or a DEL. -/
+theorem floatText_no {s : List Nat} (h : IsFloatText s) : ∀ c, c = 0 ∨ c = 95 ∨ c = 63 ∨ c = 127 → c ∉ s := by
   obtain ⟨pre, post, body, h1, h2, rfl, h3⟩ := h
-  have key : ∀ c, c = 0 ∨ c = 95 → c ∉ pre ++ (body ++ post) := by
+  have key : ∀ c, c = 0 ∨ c = 95 ∨ c = 63 ∨ c = 127 → c ∉ pre ++ (body ++ post) := by
     intro c hc hm
-    have hsp : isSpace c = false := by rcases hc with rfl | rfl <;> decide
-    have hdg : isDigit c = false := by rcases hc with rfl | rfl <;> decide
+    have hsp : isSpace c = false := by rcases hc with rfl | rfl | rfl | rfl <;> decide
+    have hdg : isDigit c = false := by rcases hc with rfl | rfl | rfl | rfl <;> decide
     have sgn : ∀ sg : Option Bool, c ∉ Numeral.signText sg := by
       intro sg h
       match sg with
@@ -647,12 +647,15 @@ theorem floatText_chars {s : List Nat} (h : IsFloatText s) : 0 ∉ s ∧ 95 ∉ 
         · rcases List.mem_append.1 hm with hm | hm
           · exact sgn _ hm
           · have h5 : toLower c ∈ w.map toLower := List.mem_map_of_mem hm
-            have h6 : toLower c = c := by rcases hc with rfl | rfl <;> decide
+            have h6 : toLower c = c := by rcases hc with rfl | rfl | rfl | rfl <;> decide
             rw [h6] at h5
             rcases hw with hw | hw | hw <;> rw [hw] at h5 <;>
               simp [lowerInf, lowerInfinity, lowerNan] at h5 <;> omega
       · rw [h2 c hm] at hsp; cases hsp
-  exact ⟨key 0 (Or.inl rfl), key 95 (Or.inr rfl)⟩
+  exact key
+
+theorem floatText_chars {s : List Nat} (h : IsFloatText s) : 0 ∉ s ∧ 95 ∉ s :=
+  ⟨floatText_no h 0 (Or.inl rfl), floatText_no h 95 (Or.inr (Or.inl rfl))⟩
 
 theorem fs_nul {s : List Nat} (h : 0 ∈ s) : PyFloat_FromString (.bytes s) = strToFloatError := by
   unfold PyFloat_FromString _Py_string_to_number_with_underscores
@@ -734,34 +737,43 @@ end DStr
 open DStr
 
 /-- `float()` on every byte string (a `str` goes through the digit and space transform first,
-`FromStringDispatch`).
+`FromStringStr`).
 
 * A decimal numeral with whitespace around it (`Numeral`: an optional sign, digits, an optional
-  point and digits, an optional exponent) gives the double nearest its exact value, ties to even,
-  with its sign: `-0.0` for `'-0'` and `'-1e-400'`, an infinity for `'1e400'`, no exception. The
-  bounds are those of `StrtodNumeral`.
-* With more than `MAX_DIGITS = 10 ** 9` digits after the leading zeros or after the point it is
-  `ValueError`.
+  point and digits, an optional exponent) gives `readMag` with its sign: `-0.0` for `'-0'` and
+  `'-1e-400'`, an infinity for `'1e400'`, no exception. That is for every numeral with at most
+  `MAX_DIGITS = 10 ** 9` digits after its leading zeros and at most as many after its point, the
+  test of dtoa.c:1462; past either bound it is `ValueError`.
+* `readMag` is the double nearest the exact value, ties to even, for every exponent below `10 ** 9`
+  in absolute value, and for every exponent when both digit counts are 400 below `MAX_DIGITS`. In
+  the rest dtoa.c:1503-1508 clips the exponent, and the result is a zero for a negative exponent
+  and an infinity for a positive one (a zero if every digit is `0`), whatever the exact value is.
 * A string without an underscore that is neither a numeral nor `[sign] inf`, `infinity` or `nan`,
   with whitespace around it, is `ValueError`: `''`, `'1x'`, `'1 2'`, `'.'`, `'1e'`, `'1e+'`, `'+-1'`,
   `b'1\0'`. (`FromStringInfNan` gives the values of the words.)
 * A string whose underscores all stand between two digits converts as the string without them
-  does, and any other string with an underscore is `ValueError`: `'1__0'`, `'_1'`, `'1_'`, `'1_.5'`. -/
+  does, and any other string with an underscore is `ValueError`: `'1__0'`, `'_1'`, `'1_'`, `'1_.5'`.
+* A NUL anywhere is `ValueError`. -/
 def FromStringNumeral : Prop :=
   (∀ (n : Numeral) (pre post : List Nat), n.Valid → (∀ c ∈ pre, isSpace c = true) →
     (∀ c ∈ post, isSpace c = true) →
-    (n.digits.length ≤ MAX_DIGITS → (n.digits.length + 400 ≤ MAX_DIGITS ∨ n.expVal.natAbs < 1000000000) →
+    (n.digits.length - lz n.digits ≤ MAX_DIGITS → (n.frac.getD []).length ≤ MAX_DIGITS →
       PyFloat_FromString (.bytes (pre ++ (n.text ++ post))) =
-        .ok (if n.sign = some true then (ofRat n.absVal).neg else ofRat n.absVal)) ∧
+        .ok (if n.sign = some true then n.readMag.neg else n.readMag)) ∧
     (MAX_DIGITS < n.digits.length - lz n.digits ∨ MAX_DIGITS < (n.frac.getD []).length →
       PyFloat_FromString (.bytes (pre ++ (n.text ++ post))) = strToFloatError)) ∧
+  (∀ n : Numeral, n.Valid → (n.expVal.natAbs < 1000000000 ∨
+      (n.digits.length - lz n.digits + 400 ≤ MAX_DIGITS ∧ (n.frac.getD []).length + 400 ≤ MAX_DIGITS)) →
+    n.readMag = ofRat n.absVal) ∧
   (∀ s : List Nat, 95 ∉ s → ¬ IsFloatText s → PyFloat_FromString (.bytes s) = strToFloatError) ∧
   (∀ s : List Nat, 95 ∈ s → UnderscoresOK s →
     PyFloat_FromString (.bytes s) = PyFloat_FromString (.bytes (s.filter (· != 95)))) ∧
-  (∀ s : List Nat, 95 ∈ s → ¬ UnderscoresOK s → PyFloat_FromString (.bytes s) = strToFloatError)
+  (∀ s : List Nat, 95 ∈ s → ¬ UnderscoresOK s → PyFloat_FromString (.bytes s) = strToFloatError) ∧
+  (∀ s : List Nat, 0 ∈ s → PyFloat_FromString (.bytes s) = strToFloatError)
 
 theorem fromStringNumeral_proven : FromStringNumeral := by
-  refine ⟨fun n pre post hv h1 h2 => ?_, fun s h h2 => ?_, fun s h h2 => ?_, fun s h h2 => ?_⟩
+  refine ⟨fun n pre post hv h1 h2 => ?_, fun n hv h => (read_exact hv h).1, fun s h h2 => ?_,
+    fun s h h2 => ?_, fun s h h2 => ?_, fun s h => fs_nul h⟩
   · have := (floatText_chars ⟨pre, post, n.text, h1, h2, rfl, Or.inl ⟨n, hv, rfl⟩⟩).2
     rw [fs_plain this]
     exact ⟨fun hl h => inner_numeral hv h1 h2 hl h, fun h => inner_long hv h1 h2 h⟩

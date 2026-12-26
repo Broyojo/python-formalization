@@ -10,7 +10,7 @@ namespace PyLean.Binary64
 
 open F64
 
-/-- `hash(x)` follows the numeric rule of `Doc/library/stdtypes.rst`: for a finite `x` with
+/-- `hash(x)` follows the numeric rule of `Doc/builtins/stdtypes.rst`: for a finite `x` with
 value `±m / n`, it is `±(m * n⁻¹ mod P)`, so `hash(x) == hash(int(x))` and
 `hash(x) == hash(Fraction(x))`. The value `-1` becomes `-2`. -/
 def FloatHashNumericTower : Prop :=
@@ -118,10 +118,15 @@ def DtoaShortestRoundTrip : Prop :=
   ∀ (x : F64) (mode nd : Int), x.isFinite = true → x.isZero = false → mode ≤ 0 ∨ 9 < mode →
     ∃ out, _Py_dg_dtoa x mode nd = some out ∧ ShortestResult x out
 
-/-- `round(x)` is the nearest int, with ties to even. -/
+/-- `round(x)` and `round(x, None)`, for every double (floatobject.c:1031-1039): the int nearest a
+finite `x`, of any size, and the even one of the two when `x` is half-way between them; for an
+infinity and a NaN the errors of `PyLong_FromDouble` (longobject.c:490-499). -/
 def FloatRoundHalfEven : Prop :=
-  ∀ x : F64, x.isFinite = true → ∃ n : Int, float_round_int x = .ok n ∧
-    Rat.abs (x.toRat - n) ≤ 1 / 2 ∧ (Rat.abs (x.toRat - n) = 1 / 2 → n % 2 = 0)
+  ∀ x : F64,
+    (x.isFinite = true → ∃ n : Int, float_round_int x = .ok n ∧
+      Rat.abs (x.toRat - n) ≤ 1 / 2 ∧ (Rat.abs (x.toRat - n) = 1 / 2 → n % 2 = 0)) ∧
+    (x.isInf = true → float_round_int x = .error (.overflowError "cannot convert float infinity to integer")) ∧
+    (x.isNaN = true → float_round_int x = .error (.valueError "cannot convert float NaN to integer"))
 
 /-- `struct.pack('e', struct.unpack('e', b))` gives back every one of the 65536 half
 precision patterns, NaN payloads included, in both byte orders. -/

@@ -158,7 +158,7 @@ theorem tpName_cut_bytes :
 
 /-! ## `PyFloat_FromString` and `PyNumber_Float` -/
 
-/-- `PyFloat_FromString`'s dispatch (floatobject.c:189-221): a str through the decimal and
+/-- `PyFloat_FromString`'s dispatch (floatobject.c:188-221): a str through the decimal and
 space transform, bytes, bytearray and buffers as bytes, and `TypeError` for anything
 else, which `float([])` reaches. -/
 def FromStringDispatch : Prop :=

@@ -374,6 +374,12 @@ def runObj (fn : String) (j : Json) : Except String Json := do
     return encPy encFRes (floatVectorcall w (← getCls j) args kw)
   | "o_from_number" => return encPy encFRes (floatFromNumber w (← getCls j) (← getFObjJ (← field j "v")))
   | "o_fromhex" => return encPy encFRes (floatFromhexO (← getCls j) (← getFObjJ (← field j "v")))
+  | "o_fromstr" =>
+    let rj ← field j "rep"
+    let rep : Py String ← match rj.getObjVal? "ok" with
+      | .ok r => do pure (.ok (← r.getStr?))
+      | .error _ => do pure (.error (← getExc (← rj.getObjVal? "err")))
+    return encPy encF (fromStringMsg (← getFObjJ (← field j "v")) rep)
   | "o_round" =>
     let o : Option FObj ← match j.getObjVal? "v" with
       | .ok v => (getFObjJ v).map some

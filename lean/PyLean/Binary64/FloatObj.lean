@@ -146,6 +146,18 @@ def fromStringO (v : FObj) : Py F64 :=
   | .bytes b | .bytearray b | .buffer b => PyFloat_FromString (.bytes b)
   | _ => .error (.typeError s!"float() argument must be a string or a real number, not '{tpCut 200 v.tp}'")
 
+/-- `PyFloat_FromString(v)` with the text of its `ValueError`, which every failing path formats as
+`"could not convert string to float: %R"` with the argument itself (floatobject.c:150-152, :166-168
+and pystrtod.c:398-400), not the transformed or underscore-free copy. `repr` is what `repr(v)`
+gives; if that raises, `PyErr_Format` leaves its exception instead. -/
+def fromStringMsg (v : FObj) (repr : Py String) : Py F64 :=
+  match fromStringO v with
+  | .error (.valueError _) =>
+    match repr with
+    | .ok r => .error (.valueError ("could not convert string to float: " ++ r))
+    | .error e => .error e
+  | r => r
+
 /-- `PyNumber_Float`, Objects/abstract.c:1602-1657. -/
 def numberFloat (warnErr : Bool) (o : FObj) : Py FRes :=
   match o.kind, o.exact with

@@ -9,11 +9,13 @@ A float travels as its 64-bit pattern (an int), and a NaN result as the string
 two and their neighbours, values next to halfway cases, and random patterns.
 """
 
+import array
 import fractions
 import math
 import random
 import struct
 import sys
+import unicodedata
 
 import _testcapi
 
@@ -454,6 +456,23 @@ def decimal_string(rng):
                        "1 2", "0x10", "١_٢", "1_٢", "\x1f1", "\x851", "1\x7f", "١\x7f"])
 
 
+ND_ZEROS = [z for z in range(128, 0x110000) if unicodedata.decimal(chr(z), None) == 0]
+UNI_SPACE = [chr(c) for c in range(128, 0x3001) if chr(c).isspace()]
+
+
+def unicode_text(rng, s):
+    """`s` with some digits from other scripts, Unicode spaces around it, and sometimes an
+    underscore, a NUL, a DEL or a character without an ASCII equivalent put in."""
+    s = "".join(chr(rng.choice(ND_ZEROS) + int(ch)) if "0" <= ch <= "9" and rng.random() < 0.4 else ch
+                for ch in s)
+    for _ in range(rng.choice([0, 0, 1, 1, 2])):
+        i = rng.randrange(0, len(s) + 1)
+        s = s[:i] + rng.choice(["_", "_", "_", "\x00", "\x7f", "?", "é", "\u2460", "\ud800", " ",
+                                rng.choice(UNI_SPACE)]) + s[i:]
+    pad = SPACE + UNI_SPACE
+    return rng.choice(["", rng.choice(pad)]) + s + rng.choice(["", rng.choice(pad)])
+
+
 def run_float(c):
     fn = c["fn"]
     if fn == "f_pow" and c.get("z"):
@@ -646,6 +665,9 @@ def gen_float_case(rng):
         elif q < 0.25:
             i = rng.randrange(0, len(s) + 1)
             s = s[:i] + rng.choice(["x", ".", "_", "0", "-", "e", "\x00", " ", "é"]) + s[i:]
+        if rng.random() < 0.3:
+            s = unicode_text(rng, s)
+            return {**m, "fn": "parse", "cps": [ord(ch) for ch in s]}
         if rng.random() < 0.1:
             return {**m, "fn": "parse", "bytes": list(s.encode("utf-8"))}
         return {**m, "fn": "parse", "cps": [ord(ch) for ch in s]}
@@ -1245,7 +1267,56 @@ def classify(r, arg, tracked, cls, sub):
     return {"called": d}
 
 
+def fromstr_value(k, how):
+    """The live argument of an `o_fromstr` case, passed to `float()`."""
+    if "s" in k:
+        s = "".join(map(chr, k["s"]))
+        if how == "str":
+            return s
+        def boom(self):
+            raise KeyError("repr")
+        return type("SS", (str,), {"__repr__": boom if how == "bad" else lambda self: "<SS>"})(s)
+    if "b" in k:
+        return bytes(k["b"])
+    if "ba" in k:
+        return bytearray(k["ba"])
+    if "mv" in k:
+        return array.array("B", bytes(k["mv"]))
+    if how == "strided":
+        return memoryview(b"1234")[::2]
+    if how == "buffer":
+        def boom(self, flags):
+            raise KeyError("buffer")
+        return type("BB", (), {"__buffer__": boom})()
+    return []
+
+
+def gen_fromstr(rng):
+    """`float(v)` that reaches PyFloat_FromString, with the whole text of its errors."""
+    s = decimal_string(rng)
+    if rng.random() < 0.5:
+        s = unicode_text(rng, s)
+    kind = rng.choice(["s", "s", "s", "b", "ba", "mv", "p"])
+    how, tp = "", {"b": "bytes", "ba": "bytearray", "mv": "array.array"}.get(kind)
+    if kind == "s":
+        how = rng.choice(["str", "str", "sub", "bad"])
+        k, tp = {"s": [ord(ch) for ch in s]}, "str" if how == "str" else "SS"
+    elif kind == "p":
+        how = rng.choice(["strided", "buffer", "list"])
+        k, tp = {"p": 1}, {"strided": "memoryview", "buffer": "BB", "list": "list"}[how]
+    else:
+        k = {kind: list(s.encode("utf-8", "surrogatepass"))}
+    try:
+        rep = {"ok": repr(fromstr_value(k, how)) if kind != "p" else ""}
+    except KeyError as e:
+        rep = {"err": ["KeyError", str(e)]}
+    return {"mod": "binary64", "fn": "o_fromstr", "warn": False, "how": how, "rep": rep,
+            "v": {"id": 11, "k": k, "ex": how not in ("sub", "bad"), "tp": tp, "fq": tp}}
+
+
 def gen_obj_case(rng):
+    if rng.random() < 0.2:
+        return gen_fromstr(rng)
     m = {"mod": "binary64", "warn": rng.random() < 0.3}
     g = ObjGen(rng)
     k = rng.random()
@@ -1291,6 +1362,9 @@ def run_obj(c):
 def run_obj_inner(c):
     fn = c["fn"]
     tracked = {}
+    if fn == "o_fromstr":
+        v = fromstr_value(c["v"]["k"], c["how"])
+        return common.py_result(lambda: enc(float(v)))
     if fn == "o_asdouble":
         o = build(c["v"], tracked)
         return common.py_result(lambda: enc(math.nextafter(o, o)))

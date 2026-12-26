@@ -2042,7 +2042,7 @@ float-pack8-bytes	proven	Objects/floatobject.c	PyFloat_Pack8
 float-pack4-spec	proven	Objects/floatobject.c	PyFloat_Pack4
 float-unpack4-widen	proven	Objects/floatobject.c	PyFloat_Unpack4
 float-fromhex-object	proven	Objects/floatobject.c	float_fromhex_impl
-float-round-object	proven	Objects/floatobject.c	
+float-round-object	proven	Objects/floatobject.c	float___round___impl
 float-blank-string	proven	Objects/floatobject.c	float_from_string_inner,PyFloat_FromString
 float-repr-special	proven	Objects/floatobject.c	float_repr
 float-round-extremes	proven	Objects/floatobject.c	float___round___impl,double_round
@@ -2073,7 +2073,9 @@ strtod-correctly-rounded	proven	Python/dtoa.c	_Py_dg_strtod,bigcomp,sulp
 strtod-numeral	proven	Python/dtoa.c	_Py_dg_strtod
 strtod-clip-harmless	refuted	Python/dtoa.c	_Py_dg_strtod
 strtod-rejects	proven	Python/dtoa.c	_Py_dg_strtod
+strtod-every-input	proven	Python/dtoa.c	_Py_dg_strtod
 float-from-string-numeral	proven	Objects/floatobject.c	float_from_string_inner,PyFloat_FromString
+float-from-string-str	proven	Objects/floatobject.c	PyFloat_FromString
 float-double-round	proven	Objects/floatobject.c	double_round
 float-round-digits	proven	Objects/floatobject.c	float___round___impl,double_round
 dtoa-fixed-correct	proven	Python/dtoa.c	_Py_dg_dtoa
@@ -2089,7 +2091,7 @@ dtoa-mode8-leftright	proven	Python/dtoa.c	_Py_dg_dtoa
 dtoa-mode5-leftright	proven	Python/dtoa.c	_Py_dg_dtoa
 dtoa-mode9-leftright	proven	Python/dtoa.c	_Py_dg_dtoa
 dtoa-output-determined	proven	Python/dtoa.c	_Py_dg_dtoa
-float-round-half-even	open	Objects/floatobject.c	float___round___impl
+float-round-half-even	proven	Objects/floatobject.c	float___round___impl
 float-as-integer-ratio	proven	Objects/floatobject.c	float_as_integer_ratio_impl
 float-struct-f-orders-agree	refuted	Objects/floatobject.c	PyFloat_Unpack4
 float-pack4-roundtrip	proven	Objects/floatobject.c	PyFloat_Pack4,PyFloat_Unpack4

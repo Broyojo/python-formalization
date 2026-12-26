@@ -10,11 +10,12 @@ summary: |
   1100000000, even when the exponent is smaller than that. The comment at dtoa.c:200-204 says
   MAX_DIGITS = 10**9 is chosen so that the clipping "can't affect the value of the output". It
   can: '.' + '0' * (10**9 - 1) + '1e1000000000' has exactly MAX_DIGITS digits after the point and
-  the value 1, but the exponent becomes 1100000000 and the result is inf.
+  the value 1, but the exponent becomes 1100000000 and the result is inf. The other way round,
+  '1' + '0' * (10**9 - 1) + 'e-1000000000' has the value 0.1 and gives 0.0.
 likelihood: |
   None in practice. The input is a 1 GB string with an exponent of at least 10**9 in absolute
-  value. Kept because it refutes the comment, and to explain the extra hypothesis of
-  StrtodNumeral.
+  value. Kept because it refutes the comment, and to explain why the value StrtodNumeral states
+  (Numeral.readMag) is a zero or an infinity from an exponent of 10**9 on.
 maybe_intended: |
   The limits are deliberate, the wrong value is not: the comment states the condition that is
   meant to rule it out, but for MAX_ABS_EXP instead of the 9-digit test, which clips from 10**9.
@@ -28,12 +29,12 @@ reproducer: |
 expected: |
   1.0 (the same digits with e999999999 correctly give 0.1), or ValueError as for longer strings.
 promised_by: |
-  Python/dtoa.c:200-204, the comment on MAX_DIGITS; Doc/whatsnew/3.1.rst, correctly rounded
-  string to float conversions.
+  Python/dtoa.c:200-204, the comment on MAX_DIGITS; Doc/whatsnew/2.7.rst:192,
+  "Float-to-string and string-to-float conversions are correctly rounded."
 cause: |
   Python/dtoa.c:1503-1504: `if (s - s1 > 9 || abs_exp > MAX_ABS_EXP) e = (int)MAX_ABS_EXP;`.
   Ten-digit exponents from 10**9 to 1100000000 are clipped upwards, while fraclen may be as large
-  as MAX_DIGITS = 10**9 (dtoa.c:1461), so e - fraclen goes from about 0 to about 10**8.
+  as MAX_DIGITS = 10**9 (dtoa.c:1462), so e - fraclen goes from about 0 to about 10**8.
 possible_fix: |
   Make MAX_DIGITS + 400 < 10**9 (for example 999999000U), and say so in the comment.
 tested: |
@@ -46,4 +47,4 @@ duplicates:
 lean:
   property: PyLean.Binary64.StrtodClipHarmless
   theorem: PyLean.Binary64.strtodClipHarmless_refuted
-  note: "StrtodNumeral is the version that holds, with the bound the comment meant."
+  note: "StrtodNumeral states the value C returns for every numeral, and that it is the exact value correctly rounded within the bound the comment meant."
