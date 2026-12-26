@@ -3087,6 +3087,8 @@ unicodeobj-format-float-internal	proven	Objects/unicode_formatter.c
 unicodeobj-format-float-buf	proven	Objects/unicode_formatter.c	format_float_internal
 unicodeobj-format-float-doc	proven	Objects/unicode_formatter.c	format_float_internal,calc_number_widths,fill_number,parse_number,get_locale_info,_PyUnicode_InsertThousandsGrouping,InsertThousandsGrouping_fill,GroupGenerator_init,GroupGenerator_next
 unicodeobj-format-float-entry	proven	Objects/unicode_formatter.c	_PyFloat_FormatAdvancedWriter,format_obj
+unicodeobj-format-parse-all	proven	Objects/unicode_formatter.c	
+unicodeobj-format-float-method	proven	Objects/floatobject.c	float___format___impl
 unicodeobj-format-complex-entry	proven	Objects/unicode_formatter.c	_PyComplex_FormatAdvancedWriter,format_obj
 unicodeobj-format-float-fast-slow	proven	Objects/unicode_formatter.c	
 unicodeobj-format-float-width	proven	Objects/unicode_formatter.c	

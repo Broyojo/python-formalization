@@ -13,6 +13,7 @@ str.isspace/isalpha/isalnum/istitle, see the rtx section;
 jrs: str.join, str.replace/PyUnicode_Replace, str.split/rsplit/PyUnicode_Split/RSplit,
 str.splitlines/PyUnicode_Splitlines, see the jrs section;
 ffmt: PyUnicode_FromFormat edge cases with every argument of its C type, see the ffmt section;
+fltfmt: float.__format__(self, arg) with any spec string, locale, subclass and non-str argument;
 srs: repr, s[i] and s[i:j:k] with the returned object, str.maketrans, hash and PyUnicode_FromOrdinal/
 GetLength/ReadChar/WriteChar through ctypes, see the srs section;
 ctor: lives in difftest/unicodeobj_ctor_diff.py (run that script, UO_SLICE is not read there): the
@@ -2993,6 +2994,84 @@ def with_loc(c, thunk):
         return thunk()
     with loc_in(c["loc"], c["lct"]):
         return thunk()
+
+
+
+# ---- fmt_float_method (UO_SLICE=fltfmt): float.__format__(self, arg), the method itself ----
+#
+# Any spec string, in the documented grammar or not: options out of place, a character left over that is
+# an option elsewhere ('10<', '+-', ',5', '.3.'), more than one of them. Any locale; exact floats and
+# subclass instances with a __str__ that raises; and arguments that are not a str, their type names cut to
+# 50 bytes of UTF-8.
+
+class StrSub(str):
+    pass
+
+
+def mangled_spec(rng):
+    """A spec with a character inserted, doubled, dropped or swapped, or a run of option characters."""
+    if rng.random() < 0.3:
+        return "".join(rng.choice("<>=^+- z#0123,_.efgn%\x00") for _ in range(rng.randint(1, 5)))
+    s = list(rng.choice([float_spec, loc_spec])(rng))
+    for _ in range(rng.randint(1, 2)):
+        i = rng.randint(0, len(s))
+        k = rng.randint(0, 3)
+        if k == 0:
+            s.insert(i, rng.choice(SPEC_CHARS))
+        elif k == 1 and s:
+            s.insert(i, s[i - 1])
+        elif k == 2 and s:
+            del s[i - 1]
+        elif len(s) > 1:
+            i = rng.randint(1, len(s) - 1)
+            s[i - 1], s[i] = s[i], s[i - 1]
+    return "".join(s)
+
+
+def spec_fits(spec):
+    """No width or precision that makes CPython (or the model) write more than a few thousand characters."""
+    for m in re.finditer(r"(\.?)(\d+)", spec):
+        v = int(m[2])
+        if v > 3000 and v < 2 ** 63 and not (m[1] and v > DTS_MAX):
+            return False
+    return True
+
+
+@gen("fltfmt", 6)
+def gen_fmt_float_method(rng):
+    c = {"mod": "unicodeobj", "fn": "fmt_float_method", "x": format(float_bits(rand_float(rng)), "x"),
+         "arg": "str"}
+    if rng.random() < 0.05:
+        c["arg"] = rng.choice(["none", "other", "other"])
+        if c["arg"] == "other":
+            c["argtn"] = rng.choice(["int", "bytes", "float", "NotImplementedType"] + SUB_NAMES)
+    else:
+        spec = rng.choice([mangled_spec, mangled_spec, float_spec, loc_spec])(rng) if rng.random() < 0.96 else ""
+        if not spec_fits(spec):
+            return None
+        c.update(spec=cps_of(spec), strsub=rng.random() < 0.1)
+    if rng.random() < 0.2:
+        c.update(tn=rng.choice(SUB_NAMES), str=sub_enc(rng.choice(SUB_STR)))
+    if rng.random() < 0.3:
+        loc_setup(rng)
+        num, ctype = rng.choice(LOC["pool"]), rng.choice(LOC["ctypes"] + ["same"])
+        ctype = num if ctype == "same" else ctype
+        c.update(loc=num, lct=ctype, env=loc_env(num, ctype))
+    return c
+
+
+@run("fmt_float_method")
+def run_fmt_float_method(c):
+    self = sub_value(c, float, float_of(c["x"]))
+    if c["arg"] == "none":
+        arg = None
+    elif c["arg"] == "other":
+        builtin = {"int": 1, "bytes": b"", "float": 1.5, "NotImplementedType": NotImplemented}
+        arg = builtin[c["argtn"]] if c["argtn"] in builtin else type(c["argtn"], (), {})()
+    else:
+        arg = s_of(c["spec"])
+        arg = StrSub(arg) if c["strsub"] else arg
+    return with_loc(c, lambda: cps_of(self.__format__(arg)))
 
 # ==== end format slice ====
 
