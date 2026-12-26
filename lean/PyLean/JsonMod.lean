@@ -13,6 +13,7 @@ import PyLean.JsonMod.DecRecProps
 import PyLean.JsonMod.EncFullRefute
 import PyLean.JsonMod.ModGetattr
 import PyLean.JsonMod.DecObjEntries
+import PyLean.JsonMod.ApiObjEntries
 
 /-!
 `Lib/json/` against `Modules/_json.c`, CPython 3.15.2.
@@ -43,8 +44,8 @@ and `list`/`tuple`/`dict` subclasses); the C stack room and the Python frames le
 parameters. The models of `DecC.lean`, `DecPy.lean` and `Enc.lean` are the same code without
 those limits (and, for `Enc.lean`, without notes and subclasses): the entries built on them
 (round trips, the API layer, `dump`) hold within the limits, as `json-loads-twins-scan` and
-`json-dumps-twins` state. `cls=`, and mutating a container from `default` or a hook while it is
-being encoded, are out of scope.
+`json-dumps-twins` state. `cls=` is in `ApiObj.lean`. Mutating a container from `default` or a hook while it is
+being encoded is out of scope.
 -/
 
 namespace PyLean.JsonMod
@@ -440,5 +441,6 @@ def entries : List Entry := [
     prop := ``DumpsAcceptedFloat
     notes := "Waits for lean/PyLean/Binary64: dec_enc needs the grammar of float.__repr__." }
 ] ++ decObjEntries
+  ++ apiObjEntries
 
 end PyLean.JsonMod

@@ -4,6 +4,7 @@ import PyLean.JsonMod.DecRecProps
 import PyLean.JsonMod.EncFullRefute
 import PyLean.JsonMod.ModGetattr
 import PyLean.JsonMod.DecObjDiff
+import PyLean.JsonMod.ApiObjDiff
 
 /-!
 Differential-testing handler for `json` cases (`"mod": "json"`).
@@ -594,6 +595,7 @@ def run (fn : String) (j : Json) : Except String Json := do
         | none => Json.null)])]
   | other => throw s!"unknown fn {other}"
 
-def handler : Handler := fun fn j => some (if fn.startsWith "obj." then DecObj.runObj fn j else run fn j)
+def handler : Handler := fun fn j => some (if fn.startsWith "obj." then DecObj.runObj fn j
+  else if fn.startsWith "api." then ApiObj.runApi fn j else run fn j)
 
 end PyLean.JsonMod
