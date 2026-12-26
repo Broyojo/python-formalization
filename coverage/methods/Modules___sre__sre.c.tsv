@@ -7,8 +7,8 @@ Modules/_sre/sre.c	155	158	sre_lower_locale	static unsigned int sre_lower_locale
 Modules/_sre/sre.c	160	163	sre_upper_locale	static unsigned int sre_upper_locale(unsigned int ch)	todo		open: the < 256 guard around sre_toupper; ReEngine.lean upperLocale mirrors it for the C locale only; needs the locale-table model of sre_isalnum
 Modules/_sre/sre.c	173	176	sre_lower_unicode	static unsigned int sre_lower_unicode(unsigned int ch)	modelled	textlibs-re-sre-unicode-case	
 Modules/_sre/sre.c	178	181	sre_upper_unicode	static unsigned int sre_upper_unicode(unsigned int ch)	modelled	textlibs-re-sre-unicode-case	
-Modules/_sre/sre.c	184	228	sre_category	sre_category(SRE_CODE category, unsigned int ch)	todo		awaiting re-review: textlibs-re-sre-category
-Modules/_sre/sre.c	231	236	char_loc_ignore	char_loc_ignore(SRE_CODE pattern, SRE_CODE ch)	todo		awaiting re-review: textlibs-re-sre-char-loc-ignore
+Modules/_sre/sre.c	184	228	sre_category	sre_category(SRE_CODE category, unsigned int ch)	modelled	textlibs-re-sre-category	
+Modules/_sre/sre.c	231	236	char_loc_ignore	char_loc_ignore(SRE_CODE pattern, SRE_CODE ch)	modelled	textlibs-re-sre-char-loc-ignore	
 Modules/_sre/sre.c	242	249	data_stack_dealloc	data_stack_dealloc(SRE_STATE* state)	excluded		no-behaviour: allocator plumbing, frees the engine data stack (sre.c:242-249)
 Modules/_sre/sre.c	252	271	data_stack_grow	data_stack_grow(SRE_STATE* state, Py_ssize_t size)	todo		engine-only (called from sre_lib.h); its MemoryError needs an allocation failure
 Modules/_sre/sre.c	280	306	repeat_pool_malloc	repeat_pool_malloc(SRE_STATE *state)	todo		engine-only (called from sre_lib.h); its MemoryError needs an allocation failure
@@ -16,9 +16,9 @@ Modules/_sre/sre.c	309	328	repeat_pool_free	repeat_pool_free(SRE_STATE *state, S
 Modules/_sre/sre.c	331	350	repeat_pool_clear	repeat_pool_clear(SRE_STATE *state)	excluded		no-behaviour: allocator plumbing, frees the pooled repeat blocks (sre.c:331-350)
 Modules/_sre/sre.c	386	391	get_sre_module_state	get_sre_module_state(PyObject *m)	excluded		trivial: returns the module state pointer, no branch (the assert is debug only)
 Modules/_sre/sre.c	419	423	_sre_getcodesize_impl	_sre_getcodesize_impl(PyObject *module) /*[clinic end generated code: output=e0db7ce34a6dd7b1 input=bd6f6ecf4916bb2b]*/	excluded		trivial: returns the constant sizeof(SRE_CODE) (4), no branch
-Modules/_sre/sre.c	434	439	_sre_ascii_iscased_impl	_sre_ascii_iscased_impl(PyObject *module, int character) /*[clinic end generated code: output=4f454b630fbd19a2 input=9f0bd952812c7ed3]*/	todo		awaiting re-review: textlibs-re-sre-ascii-case
+Modules/_sre/sre.c	434	439	_sre_ascii_iscased_impl	_sre_ascii_iscased_impl(PyObject *module, int character) /*[clinic end generated code: output=4f454b630fbd19a2 input=9f0bd952812c7ed3]*/	modelled	textlibs-re-sre-ascii-case	
 Modules/_sre/sre.c	450	455	_sre_unicode_iscased_impl	_sre_unicode_iscased_impl(PyObject *module, int character) /*[clinic end generated code: output=9c5ddee0dc2bc258 input=51e42c3b8dddb78e]*/	modelled	textlibs-re-sre-unicode-case	
-Modules/_sre/sre.c	466	470	_sre_ascii_tolower_impl	_sre_ascii_tolower_impl(PyObject *module, int character) /*[clinic end generated code: output=228294ed6ff2a612 input=272c609b5b61f136]*/	todo		awaiting re-review: textlibs-re-sre-ascii-case
+Modules/_sre/sre.c	466	470	_sre_ascii_tolower_impl	_sre_ascii_tolower_impl(PyObject *module, int character) /*[clinic end generated code: output=228294ed6ff2a612 input=272c609b5b61f136]*/	modelled	textlibs-re-sre-ascii-case	
 Modules/_sre/sre.c	481	485	_sre_unicode_tolower_impl	_sre_unicode_tolower_impl(PyObject *module, int character) /*[clinic end generated code: output=6422272d7d7fee65 input=91d708c5f3c2045a]*/	modelled	textlibs-re-sre-unicode-case	
 Modules/_sre/sre.c	488	499	state_reset	state_reset(SRE_STATE* state)	modelled	textlibs-re-sre-scanner-step	
 Modules/_sre/sre.c	502	537	getstring	getstring(PyObject* string, Py_ssize_t* p_length, int* p_isbytes, int* p_charsize, Py_buffer *view)	modelled	textlibs-re-sre-getstring	
@@ -57,18 +57,18 @@ Modules/_sre/sre.c	2255	2265	_validate	_validate(PatternObject *self)	modelled	t
 Modules/_sre/sre.c	2271	2279	match_traverse	match_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal (tp_traverse), excluded by policy (no heap model)
 Modules/_sre/sre.c	2282	2289	match_clear	match_clear(PyObject *op)	excluded		no-behaviour: tp_clear that only drops references (string, regs, pattern), excluded by policy (no finalization model)
 Modules/_sre/sre.c	2292	2299	match_dealloc	match_dealloc(PyObject *self)	excluded		no-behaviour: untrack, match_clear, tp_free (sre.c:2292-2299); only drops references, excluded by policy
-Modules/_sre/sre.c	2302	2331	match_getslice_by_index	match_getslice_by_index(MatchObject* self, Py_ssize_t index, PyObject* def)	todo		awaiting re-review: textlibs-re-sre-match-index
-Modules/_sre/sre.c	2334	2366	match_getindex	match_getindex(MatchObject* self, PyObject* index)	todo		awaiting re-review: textlibs-re-sre-match-index
-Modules/_sre/sre.c	2369	2378	match_getslice	match_getslice(MatchObject* self, PyObject* index, PyObject* def)	todo		awaiting re-review: textlibs-re-sre-match-index
+Modules/_sre/sre.c	2302	2331	match_getslice_by_index	match_getslice_by_index(MatchObject* self, Py_ssize_t index, PyObject* def)	modelled	textlibs-re-sre-match-index	
+Modules/_sre/sre.c	2334	2366	match_getindex	match_getindex(MatchObject* self, PyObject* index)	modelled	textlibs-re-sre-match-index	
+Modules/_sre/sre.c	2369	2378	match_getslice	match_getslice(MatchObject* self, PyObject* index, PyObject* def)	modelled	textlibs-re-sre-match-index	
 Modules/_sre/sre.c	2390	2401	_sre_SRE_Match_expand_impl	_sre_SRE_Match_expand_impl(MatchObject *self, PyObject *template) /*[clinic end generated code: output=931b58ccc323c3a1 input=dc74d81265376ac3]*/	modelled	textlibs-re-sre-expand	
-Modules/_sre/sre.c	2404	2437	match_group	match_group(PyObject *op, PyObject* args)	todo		awaiting re-review: textlibs-re-sre-match-groups
+Modules/_sre/sre.c	2404	2437	match_group	match_group(PyObject *op, PyObject* args)	modelled	textlibs-re-sre-match-groups	
 Modules/_sre/sre.c	2440	2444	match_getitem	match_getitem(PyObject *op, PyObject* name)	modelled	textlibs-re-sre-match-getitem	
-Modules/_sre/sre.c	2456	2477	_sre_SRE_Match_groups_impl	_sre_SRE_Match_groups_impl(MatchObject *self, PyObject *default_value) /*[clinic end generated code: output=daf8e2641537238a input=bb069ef55dabca91]*/	todo		awaiting re-review: textlibs-re-sre-match-groups
-Modules/_sre/sre.c	2490	2525	_sre_SRE_Match_groupdict_impl	_sre_SRE_Match_groupdict_impl(MatchObject *self, PyObject *default_value) /*[clinic end generated code: output=29917c9073e41757 input=a8d3a1dc80336872]*/	todo		awaiting re-review: textlibs-re-sre-match-groups
-Modules/_sre/sre.c	2537	2548	_sre_SRE_Match_start_impl	_sre_SRE_Match_start_impl(MatchObject *self, PyObject *group) /*[clinic end generated code: output=3f6e7f9df2fb5201 input=ced8e4ed4b33ee6c]*/	todo		awaiting re-review: textlibs-re-sre-match-span
-Modules/_sre/sre.c	2560	2571	_sre_SRE_Match_end_impl	_sre_SRE_Match_end_impl(MatchObject *self, PyObject *group) /*[clinic end generated code: output=f4240b09911f7692 input=1b799560c7f3d7e6]*/	todo		awaiting re-review: textlibs-re-sre-match-span
+Modules/_sre/sre.c	2456	2477	_sre_SRE_Match_groups_impl	_sre_SRE_Match_groups_impl(MatchObject *self, PyObject *default_value) /*[clinic end generated code: output=daf8e2641537238a input=bb069ef55dabca91]*/	modelled	textlibs-re-sre-match-groups	
+Modules/_sre/sre.c	2490	2525	_sre_SRE_Match_groupdict_impl	_sre_SRE_Match_groupdict_impl(MatchObject *self, PyObject *default_value) /*[clinic end generated code: output=29917c9073e41757 input=a8d3a1dc80336872]*/	modelled	textlibs-re-sre-match-groups	
+Modules/_sre/sre.c	2537	2548	_sre_SRE_Match_start_impl	_sre_SRE_Match_start_impl(MatchObject *self, PyObject *group) /*[clinic end generated code: output=3f6e7f9df2fb5201 input=ced8e4ed4b33ee6c]*/	modelled	textlibs-re-sre-match-span	
+Modules/_sre/sre.c	2560	2571	_sre_SRE_Match_end_impl	_sre_SRE_Match_end_impl(MatchObject *self, PyObject *group) /*[clinic end generated code: output=f4240b09911f7692 input=1b799560c7f3d7e6]*/	modelled	textlibs-re-sre-match-span	
 Modules/_sre/sre.c	2574	2587	_pair	_pair(Py_ssize_t i1, Py_ssize_t i2)	modelled	textlibs-re-sre-regs	
-Modules/_sre/sre.c	2600	2611	_sre_SRE_Match_span_impl	_sre_SRE_Match_span_impl(MatchObject *self, PyObject *group) /*[clinic end generated code: output=f02ae40594d14fe6 input=834cfe444f0f55cf]*/	todo		awaiting re-review: textlibs-re-sre-match-span
+Modules/_sre/sre.c	2600	2611	_sre_SRE_Match_span_impl	_sre_SRE_Match_span_impl(MatchObject *self, PyObject *group) /*[clinic end generated code: output=f02ae40594d14fe6 input=834cfe444f0f55cf]*/	modelled	textlibs-re-sre-match-span	
 Modules/_sre/sre.c	2614	2636	match_regs	match_regs(MatchObject* self)	modelled	textlibs-re-sre-regs	
 Modules/_sre/sre.c	2644	2648	_sre_SRE_Match___copy___impl	_sre_SRE_Match___copy___impl(MatchObject *self) /*[clinic end generated code: output=a779c5fc8b5b4eb4 input=3bb4d30b6baddb5b]*/	excluded		trivial: returns self (Py_NewRef(self)), no branch
 Modules/_sre/sre.c	2659	2663	_sre_SRE_Match___deepcopy___impl	_sre_SRE_Match___deepcopy___impl(MatchObject *self, PyObject *memo) /*[clinic end generated code: output=2b657578eb03f4a3 input=779d12a31c2c325e]*/	excluded		trivial: returns self (Py_NewRef(self)), memo unused, no branch

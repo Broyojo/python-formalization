@@ -137,7 +137,7 @@ def groupE (W : MWorld σ) (mark : List (Int × Int)) : List Ref → EM σ Group
 def groupsE (W : MWorld σ) (mark : List (Int × Int)) (dflt : Ref) : EM σ (List Item) :=
   mapE (fun i => getsliceByIndexE W mark i dflt) (List.range' 1 (mark.length - 1))
 
-/-- The `while` loop of `_sre_SRE_Match_groupdict_impl`, `Modules/_sre/sre.c:2504-2519`. -/
+/-- The `while` loop of `_sre_SRE_Match_groupdict_impl`, `Modules/_sre/sre.c:2504-2520`. -/
 def groupdictLoop (W : MWorld σ) (mark : List (Int × Int)) (dflt : Ref) : Nat → Nat → Dict → EM σ Dict
   | 0, _, _ => raise .modelFuel
   | fuel + 1, pos, result => do

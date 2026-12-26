@@ -10,7 +10,7 @@ Lib/dataclasses.py	305	319	Field.__repr__	__repr__(self)	modelled	corelibs-dc-fi
 Lib/dataclasses.py	329	334	Field.__set_name__	__set_name__(self, owner, name)	modelled	corelibs-dc-field-set-name	
 Lib/dataclasses.py	352	364	_DataclassParams.__init__	__init__(self, init, repr, eq, order, unsafe_hash, frozen, match_args, kw_only, slots, weakref_slot)	modelled	corelibs-dc-params-init	
 Lib/dataclasses.py	366	378	_DataclassParams.__repr__	__repr__(self)	modelled	corelibs-dc-params-repr	
-Lib/dataclasses.py	384	405	field	field(*, default=MISSING, default_factory=MISSING, init=True, repr=True, hash=None, compare=True, metadata=None, kw_only=MISSING, doc=None)	todo		awaiting re-review: corelibs-dc-field-body
+Lib/dataclasses.py	384	405	field	field(*, default=MISSING, default_factory=MISSING, init=True, repr=True, hash=None, compare=True, metadata=None, kw_only=MISSING, doc=None)	modelled	corelibs-dc-field-body	
 Lib/dataclasses.py	408	414	_fields_in_init_order	_fields_in_init_order(fields)	modelled	corelibs-dc-process-class	
 Lib/dataclasses.py	417	426	_tuple_str	_tuple_str(obj_name, fields)	modelled	corelibs-dc-tuple-str	
 Lib/dataclasses.py	430	437	_FuncBuilder.__init__	__init__(self, globals)	modelled	corelibs-dc-funcbuilder-init	
@@ -18,20 +18,20 @@ Lib/dataclasses.py	439	469	_FuncBuilder.add_fn	add_fn(self, name, args, body, *,
 Lib/dataclasses.py	471	526	_FuncBuilder.add_fns_to_class	add_fns_to_class(self, cls)	modelled	corelibs-dc-process-class	
 Lib/dataclasses.py	529	569	_make_annotate_function	_make_annotate_function(__class__, method_name, annotation_fields, return_type)	modelled	corelibs-dc-make-annotate	
 Lib/dataclasses.py	572	581	_field_assign	_field_assign(frozen, name, value, self_name)	modelled	corelibs-dc-field-assign	
-Lib/dataclasses.py	584	641	_field_init	_field_init(f, frozen, globals, self_name, slots)	todo		awaiting re-review: corelibs-dc-field-init-body
+Lib/dataclasses.py	584	641	_field_init	_field_init(f, frozen, globals, self_name, slots)	modelled	corelibs-dc-field-init-body	
 Lib/dataclasses.py	644	660	_init_param	_init_param(f)	modelled	corelibs-dc-init-param	
-Lib/dataclasses.py	663	718	_init_fn	_init_fn(fields, std_fields, kw_only_fields, frozen, has_post_init, self_name, func_builder, slots)	todo		awaiting re-review: corelibs-dc-init-fn-body
+Lib/dataclasses.py	663	718	_init_fn	_init_fn(fields, std_fields, kw_only_fields, frozen, has_post_init, self_name, func_builder, slots)	modelled	corelibs-dc-init-fn-body	
 Lib/dataclasses.py	721	741	_frozen_set_del_attr	_frozen_set_del_attr(cls, fields, func_builder)	modelled	corelibs-dc-process-class	
 Lib/dataclasses.py	744	746	_is_classvar	_is_classvar(a_type, typing)	modelled	corelibs-dc-annotation-tests	
 Lib/dataclasses.py	749	753	_is_initvar	_is_initvar(a_type, dataclasses)	modelled	corelibs-dc-annotation-tests	
 Lib/dataclasses.py	755	756	_is_kw_only	_is_kw_only(a_type, dataclasses)	modelled	corelibs-dc-annotation-tests	
-Lib/dataclasses.py	759	817	_get_type_from_annotation	_get_type_from_annotation(annotation, cls)	todo		awaiting re-review: corelibs-dc-get-type-body
-Lib/dataclasses.py	820	913	_get_field	_get_field(cls, a_name, a_type, default_kw_only)	todo		awaiting re-review: corelibs-dc-get-field-body
+Lib/dataclasses.py	759	817	_get_type_from_annotation	_get_type_from_annotation(annotation, cls)	todo		withdrawn: the English statement of corelibs-dc-get-type-body is false of CPython and of its own Lean proposition: it asks for "each word starting with no digit", but \w+ of :799 and PathIs (Word is any alphanumeric or _) take a leading digit, so for "1a" the source reads cls.__module__ and sys.modules and walks the name "1a", where the statement says None with nothing read; the same sentence makes "then no character that would continue it" a condition, though any text may follow and the match is only the longest prefix; the Lean model, PathIs, pathE_iff and getType_unique are right: rewrite the sentence as white space, then a word of one or more characters of \w, digits first allowed, then as many ".word" with white space around the dot as follow
+Lib/dataclasses.py	820	913	_get_field	_get_field(cls, a_name, a_type, default_kw_only)	modelled	corelibs-dc-get-field-body	
 Lib/dataclasses.py	915	921	_set_new_attribute	_set_new_attribute(cls, name, value)	modelled	corelibs-dc-process-class	
 Lib/dataclasses.py	929	934	_hash_set_none	_hash_set_none(cls, fields, func_builder)	modelled	corelibs-dc-hash-set-none	
 Lib/dataclasses.py	936	942	_hash_add	_hash_add(cls, fields, func_builder)	modelled	corelibs-dc-process-class	
 Lib/dataclasses.py	944	947	_hash_exception	_hash_exception(cls, fields, func_builder)	modelled	corelibs-dc-hash-exception	
-Lib/dataclasses.py	983	997	_AutoDocstring.__get__	__get__(self, _obj, cls)	todo		awaiting re-review: corelibs-dc-auto-doc-body
+Lib/dataclasses.py	983	997	_AutoDocstring.__get__	__get__(self, _obj, cls)	modelled	corelibs-dc-auto-doc-body	
 Lib/dataclasses.py	1002	1250	_process_class	_process_class(cls, init, repr, eq, order, unsafe_hash, frozen, match_args, kw_only, slots, weakref_slot)	modelled	corelibs-dc-process-class	
 Lib/dataclasses.py	1258	1259	_dataclass_getstate	_dataclass_getstate(self)	modelled	corelibs-dc-getstate	
 Lib/dataclasses.py	1262	1265	_dataclass_setstate	_dataclass_setstate(self, state)	modelled	corelibs-dc-setstate	
@@ -43,10 +43,10 @@ Lib/dataclasses.py	1434	1462	dataclass	dataclass(cls=None, /, *, init=True, repr
 Lib/dataclasses.py	1465	1480	fields	fields(class_or_instance)	modelled	corelibs-dc-fields	
 Lib/dataclasses.py	1483	1485	_is_dataclass_instance	_is_dataclass_instance(obj)	modelled	corelibs-dc-is-dataclass	
 Lib/dataclasses.py	1488	1492	is_dataclass	is_dataclass(obj)	modelled	corelibs-dc-is-dataclass	
-Lib/dataclasses.py	1495	1517	asdict	asdict(obj, *, dict_factory=dict)	todo		awaiting re-review: corelibs-dc-asdict-body
-Lib/dataclasses.py	1520	1585	_asdict_inner	_asdict_inner(obj, dict_factory)	todo		awaiting re-review: corelibs-dc-inner-body
-Lib/dataclasses.py	1588	1610	astuple	astuple(obj, *, tuple_factory=tuple)	todo		awaiting re-review: corelibs-dc-asdict-body
-Lib/dataclasses.py	1613	1646	_astuple_inner	_astuple_inner(obj, tuple_factory)	todo		awaiting re-review: corelibs-dc-inner-body
+Lib/dataclasses.py	1495	1517	asdict	asdict(obj, *, dict_factory=dict)	modelled	corelibs-dc-asdict-body	
+Lib/dataclasses.py	1520	1585	_asdict_inner	_asdict_inner(obj, dict_factory)	modelled	corelibs-dc-inner-body	
+Lib/dataclasses.py	1588	1610	astuple	astuple(obj, *, tuple_factory=tuple)	modelled	corelibs-dc-asdict-body	
+Lib/dataclasses.py	1613	1646	_astuple_inner	_astuple_inner(obj, tuple_factory)	modelled	corelibs-dc-inner-body	
 Lib/dataclasses.py	1649	1773	make_dataclass	make_dataclass(cls_name, fields, *, bases=(), namespace=None, init=True, repr=True, eq=True, order=False, unsafe_hash=False, frozen=False, match_args=True, kw_only=False, slots=False, weakref_slot=False, module=None, decorator=dataclass)	modelled	corelibs-dc-make-dataclass	
-Lib/dataclasses.py	1776	1792	replace	replace(obj, /, **changes)	todo		awaiting re-review: corelibs-dc-replace-body
-Lib/dataclasses.py	1795	1826	_replace	_replace(self, /, **changes)	todo		awaiting re-review: corelibs-dc-replace-body
+Lib/dataclasses.py	1776	1792	replace	replace(obj, /, **changes)	modelled	corelibs-dc-replace-body	
+Lib/dataclasses.py	1795	1826	_replace	_replace(self, /, **changes)	modelled	corelibs-dc-replace-body	

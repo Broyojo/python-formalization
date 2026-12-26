@@ -167,7 +167,7 @@ def fieldAssignE (W : DWorld σ) (frozen name value : Ref) (selfName : String) :
     let v ← W.format value
     pure ("  " ++ selfName ++ "." ++ n ++ "=" ++ v)
 
-/-- What :594-632 leave: `return None`, the local `value`, or `value` never assigned (`f.default is MISSING` answered no and
+/-- What :589-632 leave: `return None`, the local `value`, or `value` never assigned (`f.default is MISSING` answered no and
 then yes). -/
 inductive InitValue where
   | skip
@@ -357,7 +357,7 @@ def splitDot : List Char → List (List Char)
 /-- `s.strip()`. -/
 def stripE (s : List Char) : List Char := ((s.dropWhile isS).reverse.dropWhile isS).reverse
 
-/-- The names the loop reads, :805-809. -/
+/-- The names the loop reads, :806-810. -/
 def pathE (s : List Char) : Option (List String) :=
   (identE s).map fun g => (splitDot g).map fun p => String.ofList (stripE p)
 
@@ -399,7 +399,7 @@ def inPairE (W : DWorld σ) (o : Ref) (a : String) (x y : Ref) : EM σ Bool := d
   let v ← W.getattr o a
   if ← W.eq x v then pure true else W.eq y v
 
-/-- The `Field` object, :828-836. -/
+/-- The `Field` object, :828-835. -/
 def pickFieldE (W : DWorld σ) (cls aName : Ref) : EM σ Ref := do
   let default ← getOD W cls aName (W.glob "MISSING")
   if ← W.isinst default "Field" then pure default
@@ -484,7 +484,7 @@ def autoDocE (W : DWorld σ) (cls : Ref) : EM σ Ref := do
 
 /-! ### `asdict` and `astuple`, Lib/dataclasses.py:1495-1646 -/
 
-/-- `_ATOMIC_TYPES`, Lib/dataclasses.py:219-239. -/
+/-- `_ATOMIC_TYPES`, Lib/dataclasses.py:219-238. -/
 def atomicTypes : List String :=
   ["NoneType", "bool", "int", "float", "str", "complex", "bytes", "EllipsisType", "NotImplementedType", "CodeType",
     "BuiltinFunctionType", "FunctionType", "type", "range", "property"]
@@ -561,7 +561,7 @@ def asdictInstE (W : DWorld σ) (rec : Ref → EM σ Ref) (fuel : Nat) (obj fact
     let l ← W.make (.list l)
     W.call factory [l] []
 
-/-- The branch for an exact dict, :1540-1544. -/
+/-- The branch for an exact dict, :1539-1543. -/
 def asdictDictE (W : DWorld σ) (rec : Ref → EM σ Ref) (fuel : Nat) (obj : Ref) : EM σ Ref := do
   let it ← W.iter (← callA W obj "items")
   let d ← W.make (.dict [])
@@ -642,7 +642,7 @@ def astupleE (W : DWorld σ) (fuel depth : Nat) (obj : Ref) (factory : Option Re
 
 /-! ### `replace`, Lib/dataclasses.py:1776-1826 -/
 
-/-- One pass of the loop of `_replace`, :1803-1818. -/
+/-- One pass of the loop of `_replace`, :1804-1819. -/
 def replaceFieldE (W : DWorld σ) (self changes f : Ref) : EM σ Unit := do
   if (← W.getattr f "_field_type") = W.glob "_FIELD_CLASSVAR" then pure ()
   else do
