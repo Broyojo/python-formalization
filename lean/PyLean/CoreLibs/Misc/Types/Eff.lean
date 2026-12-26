@@ -140,7 +140,7 @@ def resolveBases (W : TWorld σ) (fuel : Nat) (bases : Ref) : EM σ Ref := do
 def TWorld.typeCheck (W : TWorld σ) (o : Ref) : EM σ Bool := fun s => (.ok (W.isTypeC o s), s)
 def TWorld.tupleCheck (W : TWorld σ) (o : Ref) : EM σ Bool := fun s => (.ok (W.isTupleC o s), s)
 
-/-- One pass of the loop of `update_bases`, Python/bltinmodule.c:35-85: `none` where the base stays, otherwise the items
+/-- One pass of the loop of `update_bases`, Python/bltinmodule.c:35-87: `none` where the base stays, otherwise the items
 of the tuple that replaces it. `PyList_SetSlice` reads them with `PySequence_Fast`. -/
 def entryC (W : TWorld σ) (bases base : Ref) : EM σ (Option (List Ref)) := do
   if ← W.typeCheck base then return none
