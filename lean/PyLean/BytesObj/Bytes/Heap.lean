@@ -388,7 +388,7 @@ def parseFindsByteE (sub : Arg) : E FindSub := do
   if ival < 0 ∨ ival > 255 then throw (.valueError "byte must be in range(0, 256)")
   return .byte ival
 
-/-- `find_internal(str, len, ...)`, bytes_methods.c:450-507: `str` is read through `p`. `rd` is
+/-- `find_internal(str, len, ...)`, bytes_methods.c:452-510: `str` is read through `p`. `rd` is
 how the search reads `str` (the C code: through the pointer). -/
 def findInternalE (rd : Ptr → Int → E Seq) (p : Ptr) (len : Int) (sub : Arg) (start «end» : Int)
     (forward : Bool) : E Int := do

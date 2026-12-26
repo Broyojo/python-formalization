@@ -363,7 +363,7 @@ theorem tailmatch_str_bytes (s sub : Seq) (st en : Int) (fwd : Bool) :
     | (congr 1; omega)
 
 /-- `str.startswith`/`endswith` (`tailmatch`, unicodeobject.c:9711-9772) and
-`bytes.startswith`/`endswith` (`tailmatch`, bytes_methods.c:638-684) are
+`bytes.startswith`/`endswith` (`tailmatch`, bytes_methods.c:629-673) are
 written differently but agree for every receiver, prefix or tuple of
 prefixes, and `start`/`end`. -/
 def TailmatchStrBytes : Prop :=

@@ -21,7 +21,7 @@ def entries : List Entry := [
     pyFns := ["str.find", "str.rfind", "str.index", "str.rindex", "str.count",
       "bytes.find", "bytes.rfind", "bytes.index", "bytes.rindex", "bytes.count"]
     statement := "For byte-valued strings, str and bytes agree on find/rfind/index/rindex/count for every start/end, and bytes accepts an int v in range(256) exactly like bytes([v])."
-    source := "invariant: str vs bytes (any_find_slice, unicodeobject.c:9582-9662, vs find_internal, bytes_methods.c:450-507)"
+    source := "invariant: str vs bytes (any_find_slice, unicodeobject.c:9582-9662, vs find_internal, bytes_methods.c:452-510)"
     status := .proven, prop := ``FindStrBytes, thm := some ``findStrBytes_proven
     notes := "index/rindex messages differ ('substring not found' vs 'subsection not found'); the property compares the outcomes." },
   { id := "strsearch-find-extreme", pyFile := "Objects/unicodeobject.c"
@@ -40,7 +40,7 @@ def entries : List Entry := [
   { id := "strsearch-tailmatch-str-bytes", pyFile := "Objects/bytes_methods.c"
     pyFns := ["str.startswith", "str.endswith", "bytes.startswith", "bytes.endswith"]
     statement := "The two tailmatch implementations agree: str.startswith/endswith and bytes.startswith/endswith give the same answer for every receiver, prefix or tuple, start and end."
-    source := "invariant: str vs bytes (unicodeobject.c:9711-9772 vs bytes_methods.c:638-684)"
+    source := "invariant: str vs bytes (unicodeobject.c:9711-9772 vs bytes_methods.c:629-673)"
     status := .proven, prop := ``TailmatchStrBytes, thm := some ``tailmatchStrBytes_proven },
   { id := "strsearch-rfind-reverse", pyFile := "Objects/stringlib/fastsearch.h"
     pyFns := ["str.rfind", "str.find"]

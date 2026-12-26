@@ -60,7 +60,7 @@ def argCInt (x : Int) : Py Int :=
     .error (.overflowError "Python int too large to convert to C int")
   else .ok x
 
-/-- `ADJUST_INDICES`, unicodeobject.c:9563-9579 and bytes_methods.c:432-448. -/
+/-- `ADJUST_INDICES`, unicodeobject.c:9563-9580 and bytes_methods.c:432-450. -/
 def adjustIndices (start «end» len : Int) : Int × Int :=
   let e := if «end» > len then len
     else if «end» < 0 then (if «end» + len < 0 then 0 else «end» + len)
@@ -149,7 +149,7 @@ def fastsearch (s p : Seq) (maxcount : Int) (mode : Mode) : Int :=
     | .rsearch => optIdx (rfindL p s)
     | .count => min (countAll p s : Int) maxcount
 
-/-- `STRINGLIB(count)`, count.h:13-31. `n` is the (possibly negative) length. -/
+/-- `STRINGLIB(count)`, count.h:12-30. `n` is the (possibly negative) length. -/
 def stringlibCount (s : Seq) (n : Int) (p : Seq) (maxcount : Int) : Int :=
   if n < 0 then 0
   else if p.length = 0 then (if n < maxcount then n + 1 else maxcount)
@@ -164,7 +164,7 @@ def stringlibFind (s p : Seq) (offset : Int) : Int :=
     let pos := fastsearch s p (-1) .search
     if pos ≥ 0 then pos + offset else pos
 
-/-- `STRINGLIB(rfind)`, find.h:26-42. -/
+/-- `STRINGLIB(rfind)`, find.h:26-43. -/
 def stringlibRFind (s p : Seq) (offset : Int) : Int :=
   if p.length = 0 then s.length + offset
   else
@@ -227,7 +227,7 @@ inductive BSub where
   | buf (b : Seq)
   deriving Repr, DecidableEq
 
-/-- `parse_args_finds_byte`, bytes_methods.c:401-429: an int is converted with
+/-- `parse_args_finds_byte`, bytes_methods.c:403-430: an int is converted with
 `PyNumber_AsSsize_t(sub, NULL)` (clamping) and must lie in `range(0, 256)`. -/
 def parseFindsByte : BSub → Py Seq
   | .buf b => .ok b
@@ -236,7 +236,7 @@ def parseFindsByte : BSub → Py Seq
     if v < 0 ∨ v > 255 then .error (.valueError "byte must be in range(0, 256)")
     else .ok [v.toNat]
 
-/-- `find_internal`, bytes_methods.c:450-507. -/
+/-- `find_internal`, bytes_methods.c:452-510. -/
 def bytesFindInternal (s : Seq) (sub : BSub) (start «end» : Int) (forward : Bool) : Py Int := do
   let sub ← parseFindsByte sub
   let (start, «end») := adjustIndices start «end» s.length
@@ -247,17 +247,17 @@ def bytesFindInternal (s : Seq) (sub : BSub) (start «end» : Int) (forward : Bo
   else if forward then return stringlibFind (window s start («end» - start)) sub start
   else return stringlibRFind (window s start («end» - start)) sub start
 
-/-- `bytes.find` / `bytes.rfind` (and `bytearray`), bytes_methods.c:509-544. -/
+/-- `bytes.find` / `bytes.rfind` (and `bytearray`), bytes_methods.c:512-545. -/
 def bytesFind (s : Seq) (sub : BSub) (start «end» : Option Int) (forward : Bool := true) : Py Int :=
   bytesFindInternal s sub (argStart start) (argEnd «end») forward
 
-/-- `bytes.index` / `bytes.rindex`, bytes_methods.c:519-558. -/
+/-- `bytes.index` / `bytes.rindex`, bytes_methods.c:522-560. -/
 def bytesIndex (s : Seq) (sub : BSub) (start «end» : Option Int) (forward : Bool := true) : Py Int := do
   let r ← bytesFindInternal s sub (argStart start) (argEnd «end») forward
   if r = -1 then throw (.valueError "subsection not found")
   return r
 
-/-- `_Py_bytes_count`, bytes_methods.c:560-594. -/
+/-- `_Py_bytes_count`, bytes_methods.c:562-599. -/
 def bytesCount (s : Seq) (sub : BSub) (start «end» : Option Int) : Py Int := do
   let sub ← parseFindsByte sub
   let (start, «end») := adjustIndices (argStart start) (argEnd «end») s.length
@@ -283,7 +283,7 @@ def strTailmatch (s sub : Seq) (start «end» : Int) (forward : Bool) : Bool :=
   else if sub.length = 0 then true
   else matchAt s sub (if forward then «end» else start)
 
-/-- `tailmatch`, bytes_methods.c:638-684. `forward` is `direction >= 0` (endswith). -/
+/-- `tailmatch`, bytes_methods.c:629-673. `forward` is `direction >= 0` (endswith). -/
 def bytesTailmatch (s sub : Seq) (start «end» : Int) (forward : Bool) : Bool :=
   let len : Int := s.length
   let slen : Int := sub.length
@@ -302,7 +302,7 @@ def bytesTailmatch (s sub : Seq) (start «end» : Int) (forward : Bool) : Bool :
       else matchAt s sub start
 
 /-- The tuple loop of `unicode_startswith_impl`/`unicode_endswith_impl`
-(unicodeobject.c:13381-13474) and `_Py_bytes_tailmatch` (bytes_methods.c:686-716). -/
+(unicodeobject.c:13381-13474) and `_Py_bytes_tailmatch` (bytes_methods.c:675-706). -/
 def affixMatch (tm : Seq → Bool) : Affix → Bool
   | .one p => tm p
   | .tuple ps => ps.any tm

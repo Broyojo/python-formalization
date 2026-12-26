@@ -249,7 +249,7 @@ def entries : List Entry := [
   { id := "bytesobj-bytes-private-rfind", pyFile := "Objects/bytesobject.c"
     pyFns := ["_PyBytes_ReverseFind"]
     statement := "_PyBytes_ReverseFind is the offset plus the start of the last occurrence of the needle (the haystack's length for an empty needle), or -1 when there is none, for every haystack, needle and offset."
-    source := "stringlib_rfind contract, Objects/stringlib/find.h:26-42", status := .proven
+    source := "stringlib_rfind contract, Objects/stringlib/find.h:26-43", status := .proven
     prop := ``PrivateRFindSpec, thm := some ``privateRFindSpec_proven },
   { id := "bytesobj-bytes-getnewargs", pyFile := "Objects/bytesobject.c"
     pyFns := ["bytes_getnewargs"]
