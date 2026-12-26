@@ -112,42 +112,74 @@ def setOpName (this : Str) : Str :=
   if this = [45] then lit "difference" else if this = [38] then lit "intersection"
   else if this = [126] then lit "symmetric difference" else lit "union"
 
-/-- The `while True` of a character set, `Lib/re/_parser.py:564-621`. -/
+/-- What one turn of the set's loop does: `break`, after these last members, or one more member. -/
+inductive SetT where
+  | stop (last : List SetItem)
+  | more (item : SetItem)
+
+/-- The warning of `Lib/re/_parser.py:574-584`. -/
+def setWarn (E : Env) (nested : Nat) (set : List SetItem) (this : Str) : M St Unit := do
+  if this.head? ≠ some 92 ∧ set ≠ [] ∧ (this = [45] ∨ this = [38] ∨ this = [126] ∨ this = [124]) ∧
+      (← snext) = some this then
+    warn E (lit "Possible set " ++ setOpName this ++ lit " at position " ++ intStr ((← stell) - 1)) nested
+  else pure ()
+
+/-- The warning of `Lib/re/_parser.py:601-607`. -/
+def dashWarn (E : Env) (nested : Nat) (that : Str) : M St Unit := do
+  if that = [45] then
+    warn E (lit "Possible set difference at position " ++ intStr ((← stell) - 2)) nested
+  else pure ()
+
+/-- `Lib/re/_parser.py:609-617`: both ends must be characters, in order. -/
+def rangeItem (this that : Str) (code1 code2 : Node) : M St SetT :=
+  let bad := serr (lit "bad character range " ++ this ++ [45] ++ that) (this.length + 1 + that.length)
+  match code1, code2 with
+  | .literal lo, .literal hi => if hi < lo then bad else pure (.more (.range lo hi))
+  | _, _ => bad
+
+/-- After `this-`, `Lib/re/_parser.py:587-617`. -/
+def setRange (E : Env) (here : Int) (nested : Nat) (this : Str) (code1 : Node) : M St SetT := do
+  match ← sget with
+  | none => serr (lit "unterminated character set") ((← stell) - here)           -- :589-591
+  | some that =>
+    if that = [93] then pure (.stop [asItem code1, .literal 45])                 -- :592-597
+    else do
+      dashWarn E nested that                                                     -- :601-607
+      let code2 ← setCode E that                                                 -- :598-599, :608
+      rangeItem this that code1 code2
+
+/-- One turn of the `while True` of a character set, `Lib/re/_parser.py:564-621`. -/
+def setTurn (E : Env) (here : Int) (nested : Nat) (set : List SetItem) : M St SetT := do
+  match ← sget with
+  | none => serr (lit "unterminated character set") ((← stell) - here)           -- :566-568
+  | some this =>
+    if this = [93] ∧ set ≠ [] then pure (.stop [])                               -- :569-570
+    else do
+      setWarn E nested set this                                                  -- :574-584
+      let code1 ← setCode E this                                                 -- :571-572, :585
+      let dash ← smatch 45                                                       -- :586
+      if dash then setRange E here nested this code1
+      else pure (.more (asItem code1))                                           -- :618-621
+
+/-- The `while True` of a character set. -/
 def setItems (E : Env) (here : Int) (nested : Nat) : Nat → List SetItem → M St (List SetItem)
   | 0, _ => M.raise .fuel
   | fuel + 1, set => do
-    match ← sget with
-    | none => serr (lit "unterminated character set") ((← stell) - here)         -- :566-568
-    | some this =>
-      if this = [93] ∧ set ≠ [] then pure set                                    -- :569-570
-      else do
-        if this.head? ≠ some 92 ∧ set ≠ [] ∧ (this = [45] ∨ this = [38] ∨ this = [126] ∨ this = [124]) ∧
-            (← snext) = some this then                                           -- :574-584
-          warn E (lit "Possible set " ++ setOpName this ++ lit " at position " ++ intStr ((← stell) - 1)) nested
-        let code1 ← setCode E this                                               -- :571-572, :585
-        if ← smatch 45 then                                                      -- :586
-          match ← sget with
-          | none => serr (lit "unterminated character set") ((← stell) - here)   -- :589-591
-          | some that =>
-            if that = [93] then pure (set ++ [asItem code1, .literal 45])        -- :592-597
-            else do
-              if that = [45] then                                                -- :601-607
-                warn E (lit "Possible set difference at position " ++ intStr ((← stell) - 2)) nested
-              let code2 ← setCode E that                                         -- :598-599, :608
-              let bad : M St (List SetItem) :=
-                serr (lit "bad character range " ++ this ++ [45] ++ that) (this.length + 1 + that.length)
-              match code1, code2 with
-              | .literal lo, .literal hi =>                                      -- :609-617
-                if hi < lo then bad
-                else setItems E here nested fuel (set ++ [.range lo hi])
-              | _, _ => bad
-        else setItems E here nested fuel (set ++ [asItem code1])                 -- :618-621
+    let r ← setTurn E here nested set
+    match r with
+    | .stop last => pure (set ++ last)
+    | .more item => setItems E here nested fuel (set ++ [item])
+
+/-- The warning of `Lib/re/_parser.py:554-560`. -/
+def nestWarn (E : Env) (nested : Nat) : M St Unit := do
+  if (← snext) = some [91] then
+    warn E (lit "Possible nested set at position " ++ intStr (← stell)) nested
+  else pure ()
 
 /-- The `[` branch, `Lib/re/_parser.py:547-636`: the item it appends. -/
 def charSet (E : Env) (nested : Nat) : M St Node := do
   let here := (← stell) - 1                                                      -- :548
-  if (← snext) = some [91] then                                                  -- :554-560
-    warn E (lit "Possible nested set at position " ++ intStr (← stell)) nested
+  nestWarn E nested
   let negate ← smatch 94                                                         -- :561
   let set ← setItems E here nested (← loopFuel) []
   let set := uniq set                                                            -- :623
@@ -257,6 +289,10 @@ def headP : M St Head := do
     | none => serr (lit "unexpected end of pattern")
     | some char => serr (lit "unknown extension ?P" ++ char) (char.length + 2)
 
+/-- `if lookbehindgroups is None: state.lookbehindgroups = state.groups`, `Lib/re/_parser.py:773-775`. -/
+def beginLook : M St Unit := M.modify fun s =>
+  if s.gs.lookbehindgroups = none then { s with gs := { s.gs with lookbehindgroups := some s.gs.groups } } else s
+
 /-- `(?=`, `(?!`, `(?<=` and `(?<!`, `Lib/re/_parser.py:760-775`. -/
 def headLook (char : Str) : M St Head := do
   if char = [60] then
@@ -266,8 +302,7 @@ def headLook (char : Str) : M St Head := do
       if ¬(char = [61] ∨ char = [33]) then serr (lit "unknown extension ?<" ++ char) (char.length + 2)
       else do
         let s ← M.get
-        if s.gs.lookbehindgroups = none then                                     -- :773-775
-          M.modify fun s => { s with gs := { s.gs with lookbehindgroups := some s.gs.groups } }
+        beginLook                                                                -- :773-775
         pure (.look (char = [33]) (-1) (s.gs.lookbehindgroups = none))
   else pure (.look (char = [33]) 1 false)
 
@@ -344,6 +379,10 @@ def closeParen (start : Int) : M St Unit := do
   if !(← smatch 41) then serr (lit "missing ), unterminated subpattern") ((← stell) - start)
   else pure ()
 
+/-- `if lookbehindgroups is None: state.lookbehindgroups = None`, `Lib/re/_parser.py:777-778`. -/
+def endLook (reset : Bool) : M St Unit :=
+  if reset then M.modify fun s => { s with gs := { s.gs with lookbehindgroups := none } } else pure ()
+
 /-! ### The recursion -/
 
 mutual
@@ -419,7 +458,7 @@ mutual
       | .nothing | .flags => pure []
       | .look negated dir reset => do                                            -- :776-787
         let p ← parseSub E fuel verbose (nested + 1)
-        if reset then M.modify fun s => { s with gs := { s.gs with lookbehindgroups := none } }
+        endLook reset
         closeParen start
         pure [if !negated then .assert_ dir p
           else if p ≠ [] then .assertNot dir p
