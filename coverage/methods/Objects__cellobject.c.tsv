@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
-Objects/cellobject.c	11	22	PyCell_New	PyCell_New(PyObject *obj)	modelled	bytecode-cell-new	
-Objects/cellobject.c	37	53	cell_new	cell_new(PyTypeObject *type, PyObject *args, PyObject *kwargs)	modelled	bytecode-cell-new	
+Objects/cellobject.c	11	22	PyCell_New	PyCell_New(PyObject *obj)	todo		withdrawn: no Lean function mirrors PyCell_New (:11-22): the entry has only cellNew, whose result is the contents, not an object. Missing: a new cell at each call (one shared cell passes), NULL giving an empty cell and a value stored as that very object, stated of PyCell_New itself, and the MemoryError or a stated limit. The heap version (Bytecode/Uops2.lean, cellNew) allocates, but its entry names only MAKE_CELL.
+Objects/cellobject.c	37	53	cell_new	cell_new(PyTypeObject *type, PyObject *args, PyObject *kwargs)	todo		withdrawn: CellNew says only that the calls it refuses give no value: the exception class and both texts are in the model but in no statement, nor is the order, keywords (:42) before the count (:46). A body that raises anything passes. The errors are bare strings, not TypeError; the cell is its contents, so that each call gives a new object is not said; PyCell_New failing (:49) is not covered. Citation in IterObj.lean: 36-53 should be 37-53.
 Objects/cellobject.c	56	63	PyCell_Get	PyCell_Get(PyObject *op)	todo		
 Objects/cellobject.c	66	74	PyCell_Set	PyCell_Set(PyObject *op, PyObject *value)	todo		
 Objects/cellobject.c	77	83	cell_dealloc	cell_dealloc(PyObject *self)	todo		

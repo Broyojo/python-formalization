@@ -118,7 +118,7 @@ Modules/_datetimemodule.c	3664	3679	datetime_date_strftime_impl	datetime_date_st
 Modules/_datetimemodule.c	3692	3700	datetime_date___format___impl	datetime_date___format___impl(PyObject *self, PyObject *format) /*[clinic end generated code: output=efa0223d000a93b7 input=e417a7c84e1abaf9]*/	modelled	datetime-date-format,datetime-format-via-strftime	
 Modules/_datetimemodule.c	3705	3710	date_isoweekday	date_isoweekday(PyObject *self, PyObject *Py_UNUSED(dummy))	modelled	datetime-date-weekday	
 Modules/_datetimemodule.c	3723	3740	iso_calendar_date_repr	iso_calendar_date_repr(PyObject *self)	modelled	datetime-isocalendardate	
-Modules/_datetimemodule.c	3743	3754	iso_calendar_date_reduce	iso_calendar_date_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	datetime-isocalendar-date-obj	
+Modules/_datetimemodule.c	3743	3754	iso_calendar_date_reduce	iso_calendar_date_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	datetime-isocalendar-date-obj,datetime-pydatetime-isocalendar-reduce-twins	
 Modules/_datetimemodule.c	3757	3764	iso_calendar_date_year	iso_calendar_date_year(PyObject *self, void *Py_UNUSED(closure))	modelled	datetime-isocalendar-date-obj	
 Modules/_datetimemodule.c	3767	3774	iso_calendar_date_week	iso_calendar_date_week(PyObject *self, void *Py_UNUSED(closure))	modelled	datetime-isocalendar-date-obj	
 Modules/_datetimemodule.c	3777	3784	iso_calendar_date_weekday	iso_calendar_date_weekday(PyObject *self, void *Py_UNUSED(closure))	modelled	datetime-isocalendar-date-obj	

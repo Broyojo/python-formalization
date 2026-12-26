@@ -1,1 +1,4 @@
 file	line	name	verdict	mirror	property	settled	reason
+Parser/token.c	84	_PyToken_OneChar	FAITHFUL	yes	yes	yes	tokenOneChar transcribes the switch :84-113 case by case, OP otherwise; ExactTokensResolve proves it equal, for every int, to the lookup in the table derived from Grammar/Tokens. Rejected: always OP, LPAR and RPAR swapped, '~' or '!' missing.
+Parser/token.c	116	_PyToken_TwoChars	FAITHFUL	yes	yes	yes	tokenTwoChars transcribes the nested switches :116-197, '<>' as NOTEQUAL included; ExactTokensResolve proves it equal to the table lookup for every pair of ints. Rejected: '<>' missing, '->' as MINEQUAL, c2 ignored, a fallthrough into the next case.
+Parser/token.c	200	_PyToken_ThreeChars	FAITHFUL	yes	yes	yes	tokenThreeChars transcribes the nested switches :200-250; ExactTokensResolve proves it equal to the table lookup for every triple of ints, EOF included. Rejected: '..=' as ELLIPSIS, c3 ignored, '//=' missing.
