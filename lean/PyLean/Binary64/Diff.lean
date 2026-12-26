@@ -3,6 +3,7 @@ import PyLean.Binary64.Model
 import PyLean.Binary64.Dtoa
 import PyLean.Binary64.Complex
 import PyLean.Binary64.FloatObj
+import PyLean.Binary64.FloatShort
 
 /-! Differential-testing handler for `binary64` cases (`"mod": "binary64"`). -/
 
@@ -129,6 +130,9 @@ def runFloat (fn : String) (j : Json) : Except String Json := do
     match PyOS_double_to_string (← x) c (← getInt j "p") fl with
     | none => return fuelOut
     | some r => return Json.mkObj [("ok", encStr (render r.1))]
+  | "dts_c" =>
+    return encPy (fun r => Json.arr #[encStr r.1, toJson (match r.2 with | DtsType.finite => 0 | .infinite => 1 | .nan => 2 : Nat)])
+      (PyOS_double_to_string_py (← x) (← getNat j "code") (← getInt j "p") (← getInt j "flags"))
   | "fmt_big" =>
     let fl : DtsFlags := {}
     match PyOS_double_to_string_checked (← x) (← getNat j "code") (← getInt j "p") fl with
@@ -397,7 +401,7 @@ def runObj (fn : String) (j : Json) : Except String Json := do
 def run (fn : String) (j : Json) : Except String Json := do
   if fn.startsWith "o_" then runObj fn j
   else if fn.startsWith "c_" then runComplex fn j
-  else if fn.startsWith "f_" || ["pack2", "pack4", "pack8", "unpack2", "unpack4", "unpack8", "st_unpack", "repr", "fmt_big",
+  else if fn.startsWith "f_" || ["pack2", "pack4", "pack8", "unpack2", "unpack4", "unpack8", "st_unpack", "repr", "dts_c", "fmt_big",
       "fmt", "parse", "getformat", "asdouble", "info"].contains fn then
     runFloat fn j
   else

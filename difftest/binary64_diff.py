@@ -10,6 +10,7 @@ two and their neighbours, values next to halfway cases, and random patterns.
 """
 
 import array
+import ctypes
 import fractions
 import math
 import random
@@ -20,6 +21,23 @@ import unicodedata
 import _testcapi
 
 import common
+
+
+DTS = ctypes.pythonapi.PyOS_double_to_string
+DTS.restype = ctypes.c_void_p
+DTS.argtypes = [ctypes.c_double, ctypes.c_char, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_int)]
+MEM_FREE = ctypes.pythonapi.PyMem_Free
+MEM_FREE.restype = None
+MEM_FREE.argtypes = [ctypes.c_void_p]
+
+
+def double_to_string(x, code, p, flags):
+    """`PyOS_double_to_string`, the C API function: [text, *type]."""
+    t = ctypes.c_int(-1)
+    buf = DTS(x, bytes([code]), p, flags, ctypes.byref(t))
+    s = ctypes.string_at(buf).decode("ascii")
+    MEM_FREE(buf)
+    return [s, t.value]
 
 
 def to_bits(x):
@@ -528,6 +546,8 @@ def run_float(c):
         return {"ok": to_bits(struct.unpack(c["fmt"], bytes(c["b"]))[0])}
     if fn == "repr":
         return {"ok": repr(x)}
+    if fn == "dts_c":
+        return common.py_result(lambda: double_to_string(x, c["code"], c["p"], c["flags"]))
     if fn == "fmt_big":
         # Only past the guard: below it the answer is a 2 GiB string.
         spec = f".{c['p']}{chr(c['code'])}"
@@ -575,6 +595,27 @@ def int_for_compare(rng, x):
         return (1 if v >= 0 else -1) * (2 ** rng.choice([47, 48, 49, 52, 53, 54, 1023, 1024, 1025])
                                         + rng.choice([0, 1, -1]))
     return edge_int(rng)
+
+
+def dts_case(rng, m):
+    """One call of `PyOS_double_to_string` with any code, precision and `int` of flags."""
+    limit = 2147483647 - 1024
+    code = rng.choice(b"eEfFgGr" * 6 + b"xR%n\0\xff")
+    flags = rng.randrange(16) if rng.random() < 0.9 else rng.choice([-1, 16, -16, 1 << 30, -(1 << 31), 0x7fffffff])
+    if rng.random() < 0.6:
+        x = edge_float(rng)
+    else:   # a few digits around the thresholds of 'g' and 'r'
+        x = to_bits(rng.choice([1, -1]) * float(f"{rng.randrange(1, 10 ** rng.randrange(1, 6))}e{rng.randrange(-12, 20)}"))
+    p = rng.choice([0, 0, 1, 2, 3, 6, 16, 17, 18, 40, 330, 1100, rng.randrange(0, 25), -1, -2, -3,
+                    -rng.randrange(1, 330), limit + 1, -limit - 1, 2147483647, -(1 << 31)])
+    if code == 114 and rng.random() < 0.9:
+        p = 0
+    if code in b"eEgG" and rng.random() < 0.02:
+        p = -limit
+    v = abs(of_bits(x))
+    if code in b"gG" and flags & 4 and -limit <= p < 0 and 1e-6 < v < 1:
+        p = -p if p > -limit else 1     # not defined in C: binary64-format-negative-precision-assert
+    return {**m, "fn": "dts_c", "x": x, "code": code, "p": p, "flags": flags}
 
 
 def gen_float_case(rng):
@@ -632,6 +673,8 @@ def gen_float_case(rng):
         return {**m, "fn": "fmt_big", "x": edge_float(rng), "code": rng.choice([101, 69, 102, 70, 103, 71]),
                 "p": rng.choice([limit + 1, limit + 2, 2147483646, 2147483647]),
                 "via": rng.choice(["format", "percent"])}
+    if k < 0.72:
+        return dts_case(rng, m)
     if k < 0.8:
         code = rng.choice([101, 69, 102, 70, 103, 71])
         p = rng.choice([0, 1, 2, 3, 5, 6, 12, 14, 15, 16, 17, 18, 20, 30, 100, 350, 1100,

@@ -1,0 +1,59 @@
+id: binary64-format-negative-precision-assert
+title: "PyOS_double_to_string() with 'g', Py_DTSF_ALT and a negative precision breaks an assert in format_float_short() and returns a wrong string"
+priority: P4
+kind: wrong-result
+module: binary64
+files: [Python/pystrtod.c]
+functions: ["format_float_short", "PyOS_double_to_string"]
+summary: |
+  PyOS_double_to_string() accepts a negative precision from C callers (the comment at
+  pystrtod.c:404-411 says so). For 'g' with Py_DTSF_ALT and a value written without an exponent,
+  format_float_short() then sets vdigits_end to that precision, below the number of digits, which
+  its own assert (:1138-1140) rules out. In a release build the call goes on with a negative
+  count of padding zeros: PyOS_double_to_string(0.01, 'g', -1, Py_DTSF_ALT, NULL) returns "00".
+likelihood: |
+  Very low. C callers only: float.__format__ and '%' replace a missing precision by 6 and cannot
+  pass a negative one. It needs 'g' or 'G', Py_DTSF_ALT, a precision of -1 to -3 and a value whose
+  decimal point falls just before its digits.
+maybe_intended: |
+  A negative precision is not documented, so the caller may be considered at fault; but the range
+  check added in 3.15 names it as accepted, and the other codes and flags handle it.
+reproducer: |
+  import subprocess, sys
+  child = r'''
+  import ctypes
+  f = ctypes.pythonapi.PyOS_double_to_string
+  f.restype = ctypes.c_void_p
+  f.argtypes = [ctypes.c_double, ctypes.c_char, ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+  Py_DTSF_ALT = 4
+  print(ctypes.string_at(f(0.01, b"g", -1, Py_DTSF_ALT, None)).decode())
+  '''
+  r = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True)
+  print(r.returncode, r.stdout.strip())
+  if r.returncode != 0 or r.stdout.strip() != "0.01":
+      print("REPRODUCED binary64-format-negative-precision-assert")
+expected: |
+  "0.01", what the same call gives without Py_DTSF_ALT, or ValueError.
+promised_by: |
+  Python/pystrtod.c:1138-1140, assert(vdigits_start <= 0 && 0 <= digits_len &&
+  digits_len <= vdigits_end).
+cause: |
+  Python/pystrtod.c:1106-1107 sets vdigits_end = precision, which :1132-1135 only raises to decpt
+  (or decpt + 1); with precision and decpt both negative it stays below digits_len, and
+  vdigits_end - digits_len at :1209-1210 is negative. _Py_dg_dtoa() reads the same precision as 1.
+possible_fix: |
+  In PyOS_double_to_string(), use `if (precision <= 0) precision = 1;` for 'g' (:1283-1284), or
+  refuse a negative precision.
+tested: |
+  python3 3.15.2: REPRODUCED
+  main (3.16.0a2+dev): REPRODUCED
+  /usr/bin/python3.14 (3.14.4): REPRODUCED
+duplicates:
+  issues: []
+  queries: ["PyOS_double_to_string negative precision", "PyOS_double_to_string crash", "PyOS_double_to_string", "format_float_short", "pystrtod assert", "pystrtod precision", "float format negative precision memset"]
+  note: "gh-158446 (closed) is the other end, a precision near INT_MAX; its fix keeps negative precisions."
+  bugforge: "no PyOS_double_to_string entry"
+lean:
+  property: PyLean.Binary64.VdigitsAssertHolds
+  theorem: PyLean.Binary64.vdigitsAssertHolds_refuted
+  note: "FormatFloatShortText proves that the asserts hold and the text is right in every other case."
