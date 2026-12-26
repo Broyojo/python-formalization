@@ -396,7 +396,8 @@ same order (stringio.c:693-721), with `TypeError("newline must be str or None, n
 for the type. -/
 def PyStringIONewlineCheck : Prop :=
   (∀ ty, TP.initNlObj ty = .error (.typeError s!"illegal newline type: <class '{ty}'>") ∧
-    SC.initNlObj ty = .error (.typeError s!"newline must be str or None, not {ty}")) ∧
+    SC.initNlObj ty =
+      .error (.typeError s!"newline must be str or None, not {String.ofList (iterTrunc 200 ty.toList)}")) ∧
   (∀ v nl, ¬ LegalNewline (some nl) → TP.init v (some nl) = .error (illegalNewline nl)) ∧
   (∀ nl ty, ¬ LegalNewline (some nl) → TP.initValObj (some nl) ty = .error (illegalNewline nl)) ∧
   (∀ nl ty, LegalNewline nl →

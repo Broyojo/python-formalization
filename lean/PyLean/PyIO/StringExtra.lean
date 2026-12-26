@@ -1,5 +1,6 @@
 import PyLean.PyIO.StringC
 import PyLean.PyIO.StringPy
+import PyLean.PyIO.Base
 
 /-!
 The remaining `StringIO` attributes of both twins: inquiries, `flush`, `isatty`,
@@ -142,9 +143,9 @@ def xstep (t : TState) : SXOp → TState × Py Val
 end TP
 
 /-- `io.StringIO(value, newline)` with a `newline` of type `ty` that is neither a `str`
-nor `None`: `_io_StringIO___init___impl`, stringio.c:696-702. -/
+nor `None`: `_io_StringIO___init___impl`, stringio.c:696-702. The name is cut (`%.200s`). -/
 def SC.initNlObj (ty : String) : Py SCState :=
-  .error (.typeError s!"newline must be str or None, not {ty}")
+  .error (.typeError s!"newline must be str or None, not {String.ofList (iterTrunc 200 ty.toList)}")
 
 /-- `io.StringIO(value, newline)` with a `value` of type `ty` that is neither a `str` nor
 `None`: the newline checks (stringio.c:693-715) come first, then the value
@@ -152,7 +153,7 @@ def SC.initNlObj (ty : String) : Py SCState :=
 def SC.initValObj (nl : Option (List Nat)) (ty : String) : Py SCState :=
   match SC.init none nl with
   | .error e => .error e
-  | .ok _ => .error (.typeError s!"initial_value must be str or None, not {ty}")
+  | .ok _ => .error (.typeError s!"initial_value must be str or None, not {String.ofList (iterTrunc 200 ty.toList)}")
 
 /-- `_pyio.StringIO(value, newline)` with a `newline` of type `ty` that is neither a `str`
 nor `None`: `TextIOWrapper.__init__` calls `_check_newline` first (_pyio.py:2092), which

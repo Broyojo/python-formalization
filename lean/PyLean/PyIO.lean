@@ -241,7 +241,7 @@ def coreEntries : List Entry := [
     pyFns := ["_io_StringIO_readable_impl", "_io_StringIO_writable_impl", "_io_StringIO_seekable_impl",
       "_io__IOBase_isatty_impl", "TextIOWrapper.readable", "TextIOWrapper.writable",
       "TextIOWrapper.seekable", "TextIOWrapper.isatty"]
-    statement := "On an open StringIO readable(), writable(), seekable() return True and isatty() False; on a closed StringIO each raises ValueError (both twins, every state)."
+    statement := "On an open StringIO that __init__ has set up, readable(), writable(), seekable() return True and isatty() False; on a closed one each raises ValueError (both twins). A C object with no __init__ yet is in pyio-stringio-object-calls."
     source := "Doc/library/io.rst (IOBase.readable/writable/seekable/isatty); invariant: both twins agree"
     status := .proven, prop := ``StringIOInquiries, thm := some ``stringIOInquiries_proven },
   { id := "pyio-stringio-unsupported", pyFile := "Modules/_io/textio.c"

@@ -27,7 +27,7 @@ Modules/_io/iobase.c	480	494	_PyIOBase_check_writable	_PyIOBase_check_writable(_
 Modules/_io/iobase.c	499	505	iobase_enter	iobase_enter(PyObject *self, PyObject *args)	modelled	pyio-iobase-enter-iter	
 Modules/_io/iobase.c	508	511	iobase_exit	iobase_exit(PyObject *self, PyObject *args)	modelled	pyio-iobase-exit-c,pyio-iobase-exit-twins	
 Modules/_io/iobase.c	528	533	_io__IOBase_fileno_impl	_io__IOBase_fileno_impl(PyObject *self, PyTypeObject *cls) /*[clinic end generated code: output=7caaa32a6f4ada3d input=1927c8bea5c85099]*/	modelled	pyio-base-unsupported-ops,pyio-stringio-unsupported	
-Modules/_io/iobase.c	544	550	_io__IOBase_isatty_impl	_io__IOBase_isatty_impl(PyObject *self) /*[clinic end generated code: output=60cab77cede41cdd input=9ef76530d368458b]*/	modelled	pyio-base-closed-protocol,pyio-stringio-inquiries	
+Modules/_io/iobase.c	544	550	_io__IOBase_isatty_impl	_io__IOBase_isatty_impl(PyObject *self) /*[clinic end generated code: output=60cab77cede41cdd input=9ef76530d368458b]*/	todo		awaiting re-review: pyio-base-closed-protocol,pyio-stringio-inquiries
 Modules/_io/iobase.c	569	677	_io__IOBase_readline_impl	_io__IOBase_readline_impl(PyObject *self, Py_ssize_t limit) /*[clinic end generated code: output=4479f79b58187840 input=d0c596794e877bff]*/	modelled	pyio-iobase-readline-c,pyio-iobase-readline-twins	
 Modules/_io/iobase.c	680	686	iobase_iter	iobase_iter(PyObject *self)	modelled	pyio-iobase-enter-iter	
 Modules/_io/iobase.c	689	703	iobase_iternext	iobase_iternext(PyObject *self)	modelled	pyio-iobase-iternext-c,pyio-iobase-iternext-twins	
