@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.TextLibs.DifflibSetupLaw
 import PyLean.TextLibs.DifflibWrong2
+import PyLean.TextLibs.DifflibWrong3
 
 /-! The registry entries of `Lib/difflib.py` for whole bodies. -/
 
@@ -14,6 +15,9 @@ def difflibMatchLimits : String := "Limits: positions and n are not negative; se
 
 /-- What the statements about the setup of a matcher leave out. -/
 def difflibSetupLimits : String := "Limits: a sequence is a list or str that does not change while it is held; __hash__ and __eq__ are any functions of their arguments that may raise, but answer the same each time; isjunk, __hash__ and __eq__ do not touch the matcher; isjunk and autojunk enter by their truth, which does not raise. Difftest difflib.matcher: every attribute and the calls of isjunk, after each call."
+
+/-- What the statements about the text diffs leave out. -/
+def difflibDiffLimits : String := "Limits: a and b are lists or tuples once they reach the matcher; isinstance goes by the class; n is not negative; __hash__ and __eq__ of a line answer the same each time and change nothing. The theme is a parameter: six strings. Wrong functions rejected: DifflibWrong3.lean. Difftest difflib.gen: outcome and calls made, after each next()."
 
 def difflibEntries : List Entry := [
   { id := "textlibs-difflib-chain-b-body", pyFile := "Lib/difflib.py", pyFns := ["SequenceMatcher.__chain_b"]
@@ -99,7 +103,27 @@ def difflibEntries : List Entry := [
     statement := "On a new matcher over lawful elements, 0.0 <= ratio() <= quick_ratio() <= real_quick_ratio() <= 1.0 as floats, and all three are 1.0 for two empty sequences."
     source := "Lib/difflib.py:624-628 and :653-657", status := .proven
     prop := ``RatioOrder, thm := some ``ratioOrder_proven
-    notes := difflibMatchLimits }
+    notes := difflibMatchLimits },
+  { id := "textlibs-difflib-check-types-body", pyFile := "Lib/difflib.py", pyFns := ["_check_types"]
+    statement := "_check_types, whole body, for any objects: the truth test and [0] of a, then of b, an exception of either coming out; a first line that is no str is a TypeError with its type name and repr(); then a str for a, a str for b, and each argument that is no str, in order, with its text. repr() may raise in place of the TypeError."
+    source := "Lib/difflib.py:1271-1292", status := .proven
+    prop := ``CheckTypesBody, thm := some ``checkTypesBody_proven
+    notes := "checkTypes_unique: no other function satisfies it. " ++ difflibDiffLimits },
+  { id := "textlibs-difflib-unified-diff-body", pyFile := "Lib/difflib.py", pyFns := ["unified_diff"]
+    statement := "unified_diff, by what each next() does, for any arguments, given or left out: nothing runs before the first; then color, can_colorize only when color is true, the theme, _check_types and the matcher; the two header lines before the first hunk only, each with a tab and the date when that is not empty; for each group '@@ -r1 +r2 @@' and its lines, '-' before '+' in a replace, in the colors of the theme. What format() of a line runs or raises comes at its line."
+    source := "Lib/difflib.py:1101-1176", status := .proven
+    prop := ``UnifiedBody, thm := some ``unifiedBody_proven
+    notes := "unified_unique: no other generator satisfies it. The groups are textlibs-difflib-grouped-body, the ranges _format_range_unified. " ++ difflibDiffLimits },
+  { id := "textlibs-difflib-context-diff-body", pyFile := "Lib/difflib.py", pyFns := ["context_diff"]
+    statement := "context_diff, by what each next() does, for any arguments, given or left out: _check_types and the matcher at the first; the two header lines before the first hunk only; for each group the row of stars, '*** r1 ****' and the lines of a if a line was replaced or deleted, '--- r2 ----' and the lines of b if one was replaced or inserted, with the prefix of each tag. What prefix + line runs or raises comes at its line."
+    source := "Lib/difflib.py:1195-1269", status := .proven
+    prop := ``ContextBody, thm := some ``contextBody_proven
+    notes := "context_unique: no other generator satisfies it. The groups are textlibs-difflib-grouped-body, the ranges _format_range_context. " ++ difflibDiffLimits },
+  { id := "textlibs-difflib-plain-diffs", pyFile := "Lib/difflib.py", pyFns := ["unified_diff", "context_diff"]
+    statement := "For lists of str, str arguments and no color, unified_diff and context_diff raise nothing and yield the lines of the models unifiedDiff and contextDiff; there is none exactly when the two lists are equal, popular lines included."
+    source := "docstrings of unified_diff and context_diff", status := .proven
+    prop := ``PlainDiffs, thm := some ``plainDiffs_proven
+    notes := "It carries what the entries hunk-sides and context-sides say of a hunk over to the generators." }
 ]
 
 end PyLean.TextLibs

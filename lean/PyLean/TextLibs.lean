@@ -3190,11 +3190,11 @@ def entries : List Entry := [
     statement := "unified_diff and context_diff yield something for any two different lists of str, for every n."
     source := "docstrings of unified_diff and context_diff", status := .proven
     prop := ``DiffDetects, thm := some ``diffDetects_proven },
-  { id := "textlibs-difflib-same-lines", pyFile := "Lib/difflib.py", pyFns := []
+  { id := "textlibs-difflib-same-lines", pyFile := "Lib/difflib.py", pyFns := ["unified_diff"]
     statement := "unified_diff yields nothing for two equal lists of str, popular lines included."
-    source := "docstring of unified_diff", status := .open
-    prop := ``SameLinesNoDiff
-    notes := "Holds on CPython. A proof has to show that every box on the diagonal keeps to it, which FindLongestDocO does not give when lines are popular." },
+    source := "docstring of unified_diff", status := .proven
+    prop := ``SameLinesNoDiff, thm := some ``sameLinesNoDiff_proven
+    notes := "Every box on the diagonal keeps to it, popular lines or not; see DifflibPlain.lean." },
   { id := "textlibs-difflib-twins-refuse", pyFile := "Lib/difflib.py", pyFns := ["unified_diff", "context_diff", "_check_types"]
     statement := "unified_diff raises whenever context_diff raises."
     source := "the comment in _check_types, and the twin", status := .refuted

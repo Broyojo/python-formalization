@@ -450,7 +450,7 @@ theorem groups_of (a b : List Str) (n : Nat) (hne : a ≠ b) :
 
 /-- `unified_diff` and `context_diff` report something for any two different lists of `str`, in any
 context width: a diff with no output means the same lines. The other direction, that the same lines give no
-output, is `.open` as `SameLinesNoDiff`. -/
+output, is `SameLinesNoDiff`, proven in DifflibPlain.lean. -/
 def DiffDetects : Prop :=
   ∀ (a b : List Str) (f t fd td lt : Str) (n : Nat), a ≠ b →
     (∃ out, unifiedDiff (.lines (a.map .str)) (.lines (b.map .str)) (.str f) (.str t) (.str fd) (.str td) n (.str lt) = .ok out ∧ out ≠ []) ∧

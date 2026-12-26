@@ -6537,6 +6537,145 @@ class DifflibArea:
                 "boom": [r.randrange(n)] if r.random() < 0.2 else [], "ops": ops}
 
     @classmethod
+    def gen_gen(cls, r):
+        """unified_diff, context_diff and _check_types on objects whose __bool__, __format__, __radd__, __repr__ and [0] log and
+        may raise, one next() at a time (DifflibGenDiff.lean)."""
+        cps = lambda t: [ord(ch) for ch in t]
+        wild = r.random() < 0.5
+        bad = lambda v: None if wild and r.random() < 0.06 else v
+        objs = []
+
+        def obj(text, isstr=True):
+            ty = "S" if isstr else r.choice(["N", "N", "H"])
+            objs.append({"s": cps(text) if isstr else None, "ty": ty, "b": bad(r.random() < 0.7 if wild else bool(text)),
+                         "f": bad(cps(r.choice([text, "<f>"]) if wild else text)), "add": bad(cps(r.choice([text, "<r>"]) if wild else text)),
+                         "r": bad(r.choice(["R", "R2", "'x'"])), "h": ty != "H"})
+            return len(objs) - 1
+        lines = [obj(t) for t in r.sample(["a\n", "b\n", "c\n", "d\n", "", "e", "a\n"], r.randint(1, 6))]
+        if wild:
+            lines += [obj("", False) for _ in range(r.randint(0, 2))]
+        a = [r.choice(lines) for _ in range(r.randint(0, 14))]
+        b = list(a)
+        for _ in range(r.randint(0, 3)):
+            i = r.randint(0, len(b))
+            b[i:i + r.randint(0, 2)] = [r.choice(lines) for _ in range(r.randint(0, 2))]
+
+        def lst(l):
+            if wild and r.random() < 0.06:
+                return obj(r.choice(["", "xy"]))
+            return {"l": l, "b": bad(r.random() < 0.8 if wild else bool(l)),
+                    "first": r.choice([None, r.choice(lines)]) if wild and r.random() < 0.08 else "-"}
+
+        def arg(*ts):
+            if r.random() < 0.3:
+                return "-"
+            return obj(r.choice(ts), not (wild and r.random() < 0.05))
+        c = {"mod": "textlibs", "fn": "difflib.gen", "f": r.choice(["unified", "unified", "context", "context", "check"]), "a": lst(a), "b": lst(b),
+             "ff": arg("", "x.py"), "tf": arg("", "y.py"), "fd": arg("", "2026"), "td": arg("", "2027"), "lt": arg("\n", "", "\r\n"),
+             "n": r.choice(["-", 0, 1, 2, 3]), "color": "-" if r.random() < 0.4 else obj("c", r.random() < 0.5), "can": bad(r.random() < 0.6),
+             "t1": [cps(t) for t in ("<h>", "<k>", "<c>", "<->", "<+>", "</>")], "t0": [cps(r.choice(["", "", t])) for t in "hkcrat"],
+             "k": r.choice([0, 1, 2, 3, 8, 60]), "args": [obj("z", r.random() < 0.8) for _ in range(r.randint(0, 3))]}
+        c["objs"] = objs
+        return c
+
+    @classmethod
+    def run_gen(cls, c):
+        import difflib
+        import types
+        log = []
+        txt = lambda l: "".join(map(chr, l))
+
+        def ask(what, v):
+            log.append(what)
+            if v is None:
+                raise ValueError(what)
+            return v
+
+        class Base:
+            def __bool__(self):
+                return ask(f"bool {self.i}", self.d["b"])
+
+            def __format__(self, spec):
+                return txt(ask(f"format {self.i}", self.d["f"]))
+
+            def __repr__(self):
+                return ask(f"repr {self.i}", self.d["r"])
+
+            def __radd__(self, p):
+                return p + txt(ask(f"radd {self.i} {p}", self.d["add"]))
+
+        class S(Base, str):
+            pass
+
+        class N(Base):
+            pass
+
+        class H(Base):
+            __hash__ = None
+            __qualname__ = "H"
+        objs = []
+        for i, d in enumerate(c["objs"]):
+            o = S(txt(d["s"])) if d["ty"] == "S" else {"N": N, "H": H}[d["ty"]]()
+            o.i, o.d = i, d
+            objs.append(o)
+
+        class L(list):
+            def __bool__(self):
+                return ask(f"bool {self.name}", self.d["b"])
+
+            def __getitem__(self, k):
+                if sys._getframe(1).f_code.co_name != "_check_types":
+                    return list.__getitem__(self, k)
+                f = self.d["first"]
+                return list.__getitem__(self, [ask(f"item {self.name}", True), k][1]) if f == "-" else objs[ask(f"item {self.name}", f)]
+
+        def lst(name):
+            if isinstance(c[name], int):
+                return objs[c[name]]
+            l = L(objs[i] for i in c[name]["l"])
+            l.name, l.d = name, c[name]
+            return l
+
+        def theme(force_color=False, force_no_color=False):
+            log.append("theme true" if force_color else "theme false")
+            assert force_color != force_no_color
+            t = [txt(x) for x in c["t1" if force_color else "t0"]]
+            return types.SimpleNamespace(difflib=types.SimpleNamespace(**dict(zip(["header", "hunk", "context", "removed", "added", "reset"], t))))
+        exc = lambda e: ["exc", {"exc": type(e).__name__, "msg": str(e)}]
+
+        def body():
+            a, b = lst("a"), lst("b")
+            if c["f"] == "check":
+                try:
+                    difflib._check_types(a, b, *[objs[i] for i in c["args"]])
+                except Exception as e:
+                    return [exc(e), list(log)]
+                return [None, list(log)]
+            kw = {k: objs[c[j]] for k, j in (("fromfile", "ff"), ("tofile", "tf"), ("fromfiledate", "fd"), ("tofiledate", "td"),
+                                             ("lineterm", "lt")) if c[j] != "-"}
+            if c["n"] != "-":
+                kw["n"] = c["n"]
+            if c["f"] == "unified" and c["color"] != "-":
+                kw["color"] = objs[c["color"]]
+            g = (difflib.unified_diff if c["f"] == "unified" else difflib.context_diff)(a, b, **kw)
+            out = []
+            for _ in range(c["k"]):
+                try:
+                    v = [ord(ch) for ch in next(g)]
+                except StopIteration:
+                    v = None
+                except Exception as e:
+                    v = exc(e)
+                out.append([v, len(log)])
+            return [out, list(log)]
+        saved = difflib.can_colorize, difflib.get_theme
+        difflib.can_colorize, difflib.get_theme = lambda: ask("can", c["can"]), theme
+        try:
+            return common.py_result(body)
+        finally:
+            difflib.can_colorize, difflib.get_theme = saved
+
+    @classmethod
     def gen_matcher(cls, r):
         """SequenceMatcher objects set up, reused and dumped: every attribute after __init__ (arguments left out, None) and
         after each set_seq1, set_seq2 and set_seqs, with the caches filled in between and the log of isjunk."""
@@ -7512,6 +7651,8 @@ class DifflibArea:
             return cls.gen_obj(r)
         if x < 0.72:
             return cls.gen_matcher(r)
+        if x < 0.77:
+            return cls.gen_gen(r)
         if x < 0.8:
             return cls.gen_close(r)
         a, b = cls.seq(r), cls.seq(r)
@@ -7553,6 +7694,8 @@ class DifflibArea:
         import difflib
         if c["fn"] == "difflib.matcher":
             return cls.run_matcher(c)
+        if c["fn"] == "difflib.gen":
+            return cls.run_gen(c)
         if c["fn"] == "difflib.obj":
             return cls.run_obj(c)
         if c["fn"] == "difflib.close":
