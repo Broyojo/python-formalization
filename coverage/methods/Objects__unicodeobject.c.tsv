@@ -39,9 +39,9 @@ Objects/unicodeobject.c	1239	1248	_PyUnicode_data	const void *_PyUnicode_data(vo
 Objects/unicodeobject.c	1251	1273	_PyUnicode_Dump	_PyUnicode_Dump(PyObject *op)	excluded		test-support: debug-build consistency or dump helper
 Objects/unicodeobject.c	1278	1371	PyUnicode_New	PyUnicode_New(Py_ssize_t size, Py_UCS4 maxchar)	modelled	unicodeobj-capi-new-exact	
 Objects/unicodeobject.c	1374	1382	unicode_check_modifiable	unicode_check_modifiable(PyObject *unicode)	modelled	unicodeobj-fill-exact	
-Objects/unicodeobject.c	1385	1525	_copy_characters	_copy_characters(PyObject *to, Py_ssize_t to_start, PyObject *from, Py_ssize_t from_start, Py_ssize_t how_many, int check_maxchar)	modelled	unicodeobj-capi-copychars-exact, unicodeobj-capi-copycharacters-keeps-kind	
+Objects/unicodeobject.c	1385	1525	_copy_characters	_copy_characters(PyObject *to, Py_ssize_t to_start, PyObject *from, Py_ssize_t from_start, Py_ssize_t how_many, int check_maxchar)	modelled	unicodeobj-capi-copychars-exact,unicodeobj-capi-copycharacters-keeps-kind	
 Objects/unicodeobject.c	1528	1533	_PyUnicode_FastCopyCharacters	_PyUnicode_FastCopyCharacters( PyObject *to, Py_ssize_t to_start, PyObject *from, Py_ssize_t from_start, Py_ssize_t how_many)	modelled	unicodeobj-capi-fastcopy-exact	
-Objects/unicodeobject.c	1536	1584	PyUnicode_CopyCharacters	PyUnicode_CopyCharacters(PyObject *to, Py_ssize_t to_start, PyObject *from, Py_ssize_t from_start, Py_ssize_t how_many)	modelled	unicodeobj-capi-copycharacters-exact, unicodeobj-capi-copycharacters-keeps-kind	
+Objects/unicodeobject.c	1536	1584	PyUnicode_CopyCharacters	PyUnicode_CopyCharacters(PyObject *to, Py_ssize_t to_start, PyObject *from, Py_ssize_t from_start, Py_ssize_t how_many)	modelled	unicodeobj-capi-copycharacters-exact,unicodeobj-capi-copycharacters-keeps-kind	
 Objects/unicodeobject.c	1588	1593	unicode_invalid_character	unicode_invalid_character(PyObject *exc, Py_UCS4 ch)	modelled	unicodeobj-misc-invalid-character	
 Objects/unicodeobject.c	1602	1637	find_maxchar_surrogates	find_maxchar_surrogates(const wchar_t *begin, const wchar_t *end, Py_UCS4 *maxchar, Py_ssize_t *num_surrogates)	modelled	unicodeobj-writer-text	
 Objects/unicodeobject.c	1640	1725	unicode_dealloc	unicode_dealloc(PyObject *unicode)	excluded		no-behaviour: memory management with no Python-visible effect
@@ -82,8 +82,8 @@ Objects/unicodeobject.c	3183	3192	PyUnicode_FromFormat	PyUnicode_FromFormat(cons
 Objects/unicodeobject.c	3195	3202	PyUnicodeWriter_Format	PyUnicodeWriter_Format(PyUnicodeWriter *writer, const char *format, ...)	modelled	unicodeobj-writer-format-appends	
 Objects/unicodeobject.c	3205	3217	_PyUnicodeWriter_FormatV	_PyUnicodeWriter_FormatV(PyUnicodeWriter *writer, const char *format, va_list vargs)	modelled	unicodeobj-writer-format-appends	
 Objects/unicodeobject.c	3220	3240	unicode_get_widechar_size	unicode_get_widechar_size(PyObject *unicode)	modelled	unicodeobj-capiw-aswidechar-exact	
-Objects/unicodeobject.c	3243	3285	unicode_copy_as_widechar	unicode_copy_as_widechar(PyObject *unicode, wchar_t *w, Py_ssize_t size)	modelled	unicodeobj-capiw-aswidechar-exact, unicodeobj-capiw-aswidechar-defined	
-Objects/unicodeobject.c	3298	3337	PyUnicode_AsWideChar	PyUnicode_AsWideChar(PyObject *unicode, wchar_t *w, Py_ssize_t size)	modelled	unicodeobj-capiw-aswidechar-exact, unicodeobj-capiw-aswidechar-defined	
+Objects/unicodeobject.c	3243	3285	unicode_copy_as_widechar	unicode_copy_as_widechar(PyObject *unicode, wchar_t *w, Py_ssize_t size)	modelled	unicodeobj-capiw-aswidechar-exact,unicodeobj-capiw-aswidechar-defined	
+Objects/unicodeobject.c	3298	3337	PyUnicode_AsWideChar	PyUnicode_AsWideChar(PyObject *unicode, wchar_t *w, Py_ssize_t size)	modelled	unicodeobj-capiw-aswidechar-exact,unicodeobj-capiw-aswidechar-defined	
 Objects/unicodeobject.c	3340	3383	PyUnicode_AsWideCharString	PyUnicode_AsWideCharString(PyObject *unicode, Py_ssize_t *size)	modelled	unicodeobj-capiw-aswidecharstring-exact	
 Objects/unicodeobject.c	3388	3407	_PyUnicode_WideCharString_Converter	_PyUnicode_WideCharString_Converter(PyObject *obj, void *ptr)	modelled	unicodeobj-capiw-wc-converter-exact	
 Objects/unicodeobject.c	3410	3433	_PyUnicode_WideCharString_Opt_Converter	_PyUnicode_WideCharString_Opt_Converter(PyObject *obj, void *ptr)	modelled	unicodeobj-capiw-wc-opt-converter-exact	
@@ -93,7 +93,7 @@ Objects/unicodeobject.c	3467	3517	PyUnicode_FromEncodedObject	PyUnicode_FromEnco
 Objects/unicodeobject.c	3523	3567	_Py_normalize_encoding	_Py_normalize_encoding(const char *encoding, char *lower, size_t lower_len, int to_lower)	modelled	unicodeobj-enc-normalize	
 Objects/unicodeobject.c	3570	3657	PyUnicode_Decode	PyUnicode_Decode(const char *s, Py_ssize_t size, const char *encoding, const char *errors)	modelled	unicodeobj-enc-decode,unicodeobj-enc-fast-is-registry	
 Objects/unicodeobject.c	3659	3674	PyUnicode_AsDecodedObject	PyAPI_FUNC(PyObject *) PyUnicode_AsDecodedObject(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-coded-object	
-Objects/unicodeobject.c	3676	3708	PyUnicode_AsDecodedUnicode	PyAPI_FUNC(PyObject *) PyUnicode_AsDecodedUnicode(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-decoded-unicode, unicodeobj-enc-as-decoded-unicode-message	
+Objects/unicodeobject.c	3676	3708	PyUnicode_AsDecodedUnicode	PyAPI_FUNC(PyObject *) PyUnicode_AsDecodedUnicode(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-decoded-unicode,unicodeobj-enc-as-decoded-unicode-message	
 Objects/unicodeobject.c	3710	3733	PyUnicode_AsEncodedObject	PyAPI_FUNC(PyObject *) PyUnicode_AsEncodedObject(PyObject *unicode, const char *encoding, const char *errors)	modelled	unicodeobj-enc-as-coded-object	
 Objects/unicodeobject.c	3737	3784	unicode_encode_locale	unicode_encode_locale(PyObject *unicode, _Py_error_handler error_handler, int current_locale)	modelled	unicodeobj-misc-encode-locale	
 Objects/unicodeobject.c	3787	3791	PyUnicode_EncodeLocale	PyUnicode_EncodeLocale(PyObject *unicode, const char *errors)	modelled	unicodeobj-misc-encode-locale	
@@ -317,9 +317,9 @@ Objects/unicodeobject.c	13572	13643	search_longest_common_leading_whitespace	sea
 Objects/unicodeobject.c	13651	13721	_PyUnicode_Dedent	_PyUnicode_Dedent(PyObject *unicode)	modelled	unicodeobj-misc-dedent-spec,unicodeobj-misc-dedent-obj,unicodeobj-text-dedent-defined,unicodeobj-text-dedent-textwrap	
 Objects/unicodeobject.c	13778	13783	unicode_mod	unicode_mod(PyObject *v, PyObject *w)	modelled	unicodeobj-ctor-mod-exact	
 Objects/unicodeobject.c	13804	13871	unicode_subscript	unicode_subscript(PyObject* self, PyObject* item)	modelled	unicodeobj-sr-subscript-exact	
-Objects/unicodeobject.c	13894	13913	unicode_new_impl	unicode_new_impl(PyTypeObject *type, PyObject *x, const char *encoding, const char *errors) /*[clinic end generated code: output=fc72d4878b0b57e9 input=e81255e5676d174e]*/	modelled	unicodeobj-ctor-new-impl-exact, unicodeobj-ctor-vectorcall-twin	
-Objects/unicodeobject.c	13916	13925	arg_as_utf8	arg_as_utf8(PyObject *obj, const char *name)	modelled	unicodeobj-ctor-vectorcall-twin, unicodeobj-ctor-vectorcall-matches-new	
-Objects/unicodeobject.c	13928	13972	unicode_vectorcall	unicode_vectorcall(PyObject *type, PyObject *const *args, size_t nargsf, PyObject *kwnames)	modelled	unicodeobj-ctor-vectorcall-matches-new, unicodeobj-ctor-vectorcall-twin	
+Objects/unicodeobject.c	13894	13913	unicode_new_impl	unicode_new_impl(PyTypeObject *type, PyObject *x, const char *encoding, const char *errors) /*[clinic end generated code: output=fc72d4878b0b57e9 input=e81255e5676d174e]*/	modelled	unicodeobj-ctor-new-impl-exact,unicodeobj-ctor-vectorcall-twin	
+Objects/unicodeobject.c	13916	13925	arg_as_utf8	arg_as_utf8(PyObject *obj, const char *name)	modelled	unicodeobj-ctor-vectorcall-twin,unicodeobj-ctor-vectorcall-matches-new	
+Objects/unicodeobject.c	13928	13972	unicode_vectorcall	unicode_vectorcall(PyObject *type, PyObject *const *args, size_t nargsf, PyObject *kwnames)	modelled	unicodeobj-ctor-vectorcall-matches-new,unicodeobj-ctor-vectorcall-twin	
 Objects/unicodeobject.c	13975	14049	unicode_subtype_new	unicode_subtype_new(PyTypeObject *type, PyObject *unicode)	modelled	unicodeobj-ctor-new-impl-exact	
 Objects/unicodeobject.c	14052	14063	unicode_iteritem	unicode_iteritem(PyObject *obj, Py_ssize_t index)	modelled	unicodeobj-ctor-iteritem-exact	
 Objects/unicodeobject.c	14066	14070	_PyUnicode_ExactDealloc	_PyUnicode_ExactDealloc(PyObject *op)	excluded		no-behaviour: memory management with no Python-visible effect
