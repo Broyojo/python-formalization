@@ -105,6 +105,24 @@ theorem then_finally (m : XM E σ α) (c : XM E σ Unit) (s : σ) (R : Out E σ 
   · simp only [then_error]
   · simp only [then_ok]
 
+/-- The two outcomes of a `finally`, side by side: `R1` is that of the body, and `R` is `R1` with the state that `c` left, or the
+exception of `c`. -/
+theorem finally_ex {m : XM E σ α} {c : XM E σ Unit} {s : σ} {R : Out E σ α} {P : Out E σ α → Prop}
+    (h : ∀ R1, P R1 ↔ R1 = m s) :
+    (∃ R1, P R1 ∧ Then (c R1.2) R fun _ s => R = (R1.1, s)) ↔ R = finallyX m c s := by
+  have key : R = finallyX m c s ↔ Then (c (m s).2) R fun _ s' => R = ((m s).1, s') := by
+    unfold finallyX
+    rcases m s with ⟨r, s1⟩
+    dsimp only
+    rcases c s1 with ⟨e | a, s2⟩
+    · simp only [then_error]
+    · simp only [then_ok]
+  rw [key]
+  constructor
+  · rintro ⟨R1, h1, h2⟩
+    rw [h R1] at h1; subst h1; exact h2
+  · exact fun h2 => ⟨m s, (h _).2 rfl, h2⟩
+
 /-- `try: m except ... as e: ...`: `h e` is the handler for `e`, `none` when no `except` matches. -/
 def tryX (m : XM E σ α) (h : E → Option (XM E σ α)) : XM E σ α := fun s =>
   match m s with
@@ -145,6 +163,14 @@ theorem tries_congr {r : Out E σ α} {k k' : α → σ → Prop} {h h' : E → 
   have h1 : k = k' := by funext a s; exact propext (hk a s)
   have h2 : h = h' := by funext a s; exact propext (hh a s)
   rw [h1, h2]
+
+/-- `x = f(m)` in a `try`, for an `f` that does nothing outside. -/
+theorem tries_map (m : XM E σ α) (g : α → β) (s : σ) (k : β → σ → Prop) (h : E → σ → Prop) :
+    Tries ((m >>= fun a => (pure (g a) : XM E σ β)) s) k h ↔ Tries (m s) (fun a s => k (g a) s) h := by
+  rw [bind_run]
+  rcases m s with ⟨e | a, s1⟩
+  · dsimp only; rw [tries_error, tries_error]
+  · dsimp only; rw [pure_run, tries_ok, tries_ok]
 
 /-! ### Loops -/
 

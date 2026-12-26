@@ -91,6 +91,17 @@ def NS.set (ns : NS F) (d : String) (v : AVal F) : NS F := ns.map fun p => if p.
 
 def NS.get (ns : NS F) (d : String) : Option (AVal F) := ns.lookup d
 
+/-- `args.d` where it is a `str`, a `bool` or an `int`; `None` and the empty text are alike here, as in `if args.d:`. -/
+def NS.str (ns : NS F) (d : String) : PStr := match ns.get d with
+  | some (.str s) => s
+  | _ => []
+def NS.bool (ns : NS F) (d : String) : Bool := match ns.get d with
+  | some (.bool b) => b
+  | _ => false
+def NS.int (ns : NS F) (d : String) : Int := match ns.get d with
+  | some (.int n) => n
+  | _ => 0
+
 def join (sep : PStr) : List PStr → PStr
   | [] => []
   | [a] => a
