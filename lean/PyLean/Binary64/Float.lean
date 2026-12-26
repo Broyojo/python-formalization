@@ -75,7 +75,7 @@ def PyLong_AsDouble (n : Int) : Py F64 :=
   let r := F64.ofInt n
   if r.isInf then .error (.overflowError "int too large to convert to float") else .ok r
 
-/-- `PyLong_FromDouble`, longobject.c:469-514: truncation toward zero, with the
+/-- `PyLong_FromDouble`, longobject.c:469-521: truncation toward zero, with the
 checks in source order. -/
 def PyLong_FromDouble (x : F64) : Py Int :=
   if x.isInf then .error (.overflowError "cannot convert float infinity to integer")

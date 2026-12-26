@@ -12,17 +12,34 @@ open PyLean F64 DStr
 
 /-! ## `_Py_dg_strtod` -/
 
+/-- The exponent as dtoa.c:1503-1508 keeps it: as written below `10 ** 9` in absolute value, and
+`MAX_ABS_EXP = 1100000000` with its sign from there on. -/
+def Numeral.readExp (n : Numeral) : Int :=
+  if n.expVal ≤ -1000000000 then -1100000000
+  else if 1000000000 ≤ n.expVal then 1100000000 else n.expVal
+
+/-- The value that decides `errno`. `sig` is the digits without the leading zeros. If at most
+`STRTOD_DIGLIM = 40` of them are left once the trailing zeros are cut as well (dtoa.c:1524-1538), it
+is the whole value; otherwise the correction loop, the only way to `ovfl:`, sees the first 18
+(dtoa.c:1698-1726), and it is the value of those 18 in their place. -/
+def Numeral.errnoVal (n : Numeral) : Rat :=
+  let sig := n.digits.dropWhile (· == 48)
+  let e := n.readExp - ((n.frac.getD []).length : Int)
+  if (sig.reverse.dropWhile (· == 48)).length ≤ 40 then (decVal n.digits : Rat) * (10 : Rat) ^ e
+  else (decVal (sig.take 18) : Rat) * (10 : Rat) ^ (e + (sig.length : Int) - 18)
+
 /-- `_Py_dg_strtod` on every string `t`, at any place in a buffer. Either `t` starts with a numeral,
-taken as long as possible, and the call returns its value (`Numeral.readMag`) and its end if the
-digits pass the test of dtoa.c:1462, and `0.0`, the start and no `errno` if not; or no numeral starts
+taken as long as possible, and the call returns its value (`Numeral.readMag`), its end, and `ERANGE`
+exactly when `Numeral.errnoVal` is past `2 ** 1024 - 2 ** 970`, if the digits pass the test of
+dtoa.c:1462, and `0.0`, the start and no `errno` if not; or no numeral starts
 there, and it returns the same `0.0` and start. -/
 def StrtodEveryInput : Prop :=
   ∀ pre t : List Nat,
     (∃ (n : Numeral) (rest : List Nat), n.Valid ∧ n.Stops rest ∧ t = n.text ++ rest ∧
       if n.digits.length - lz n.digits ≤ MAX_DIGITS ∧ (n.frac.getD []).length ≤ MAX_DIGITS then
-        ∃ er, _Py_dg_strtod (pre ++ t) pre.length =
-          some (if n.sign = some true then n.readMag.neg else n.readMag, pre.length + n.text.length, er) ∧
-          (er = true → n.Overflows) ∧ (n.Overflows → n.digits.length - lz n.digits ≤ 40 → er = true)
+        _Py_dg_strtod (pre ++ t) pre.length =
+          some (if n.sign = some true then n.readMag.neg else n.readMag, pre.length + n.text.length,
+            decide (overflowLimit < n.errnoVal))
       else _Py_dg_strtod (pre ++ t) pre.length = some (d0, pre.length, false)) ∨
     ((∀ (n : Numeral) (rest : List Nat), n.Valid → t ≠ n.text ++ rest) ∧
       _Py_dg_strtod (pre ++ t) pre.length = some (d0, pre.length, false))
@@ -68,13 +85,71 @@ theorem no_numeral {sg : Option Bool} {u : List Nat} (h2 : sg = none → at_ u 0
   | some false, some true, he => injection he with he _; exact absurd he (by decide)
   | some true, some false, he => injection he with he _; exact absurd he (by decide)
 
+theorem dropWhile_lz (l : List Nat) : l.dropWhile (· == 48) = l.drop (lz l) := by
+  unfold lz
+  induction l with
+  | nil => rfl
+  | cons c cs ih => by_cases h : (c == 48) = true <;> simp_all [List.dropWhile_cons, List.takeWhile_cons]
+
+theorem at_drop (l : List Nat) (z i : Nat) : at_ (l.drop z) i = at_ l (z + i) := by
+  simp [at_, List.getD_eq_getElem?_getD]
+
+/-- The scan of dtoa.c:1528-1534 on characters that are those of `l`. -/
+theorem stripZeros_list {s : List Nat} {s0 : Nat} {nd0 : Int} : ∀ (k : Nat) (l : List Nat), l.length = k →
+    (∀ i, i < k → sigChar s s0 nd0 i = at_ l i) →
+    stripZeros s s0 nd0 k = (l.reverse.dropWhile (· == 48)).length
+  | 0, l, hk, _ => by rw [List.length_eq_zero_iff.1 hk]; rfl
+  | k + 1, l, hk, h => by
+    have hne : l ≠ [] := by intro h0; rw [h0] at hk; simp at hk
+    obtain ⟨a, c, rfl⟩ : ∃ a c, l = a ++ [c] := ⟨_, _, (List.dropLast_concat_getLast hne).symm⟩
+    have ha : a.length = k := by simpa using hk
+    have hc : sigChar s s0 nd0 k = c := by
+      rw [h k (by omega), ← ha, ← Nat.add_zero a.length, at_app]; rfl
+    have ih := stripZeros_list k a ha (fun i hi => by rw [h i (by omega), at_in _ (by omega)])
+    unfold stripZeros
+    rw [hc, ih, List.reverse_append]
+    simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.singleton_append, List.dropWhile_cons]
+    by_cases h48 : c = 48
+    · simp [h48]
+    · simp [h48, ha]
+
+theorem strtod_errno {n : Numeral} {pre rest : List Nat} (hv : n.Valid) (hs : n.Stops rest)
+    (hl : n.digits.length - lz n.digits ≤ MAX_DIGITS) (hfl : (n.frac.getD []).length ≤ MAX_DIGITS) :
+    _Py_dg_strtod (pre ++ (n.text ++ rest)) pre.length =
+      some (if n.sign = some true then n.readMag.neg else n.readMag, pre.length + n.text.length,
+        decide (overflowLimit < n.errnoVal)) := by
+  obtain ⟨p, p1, p2, p3, p4, p5, p6, p7, p8⟩ := (parse_text (pre := pre) hv hs).2 hl hfl
+  have p5 : parsedValue (pre ++ (n.text ++ rest)) p = clipped n := p5
+  have hr : clipVal n = n.readExp := clipVal_eq hv
+  have hd := dropWhile_lz n.digits
+  have hsl : (n.digits.dropWhile (· == 48)).length = p.nd := by rw [hd, List.length_drop, p6]
+  have hch : ∀ i, i < p.nd → sigChar (pre ++ (n.text ++ rest)) p.s0 p.nd0 i = at_ (n.digits.dropWhile (· == 48)) i :=
+    fun i hi => by rw [p8 i hi, hd, at_drop]
+  have hst := stripZeros_list p.nd _ hsl hch
+  have hle := (strip_ok (pre ++ (n.text ++ rest)) p.s0 p.nd0 p.nd).1
+  have hh : headValue (pre ++ (n.text ++ rest)) p = n.errnoVal := by
+    unfold headValue Numeral.errnoVal STRTOD_DIGLIM
+    simp only [← hst]
+    split
+    · rw [p5]; unfold clipped; rw [hr]
+    · rename_i h40
+      rw [foldl_digN, decVal_digN, List.length_take, hsl, show min 18 p.nd = 18 by omega, p7, hr]
+      rw [digN_congr (g := fun i => at_ ((n.digits.dropWhile (· == 48)).take 18) i - 48) 18 0 (fun j _ hj => by
+        unfold sigDig
+        rw [hch j (by omega)]
+        simp only [at_, List.getD_eq_getElem?_getD, List.getElem?_take]
+        rw [if_pos (by omega)])]
+  unfold _Py_dg_strtod strtodValue
+  rw [p1]
+  simp only [strtodAbs_ok p4, Option.map_some, p2, p3, p5, decide_eq_true_eq, (read_ok hv hl hfl).1, hh]
+
 theorem strtodEveryInput_proven : StrtodEveryInput := by
   intro pre t
   rcases decomp t with ⟨n, rest, hv, hs, rfl⟩ | ⟨sg, u, rfl, h2, h3, h4⟩
   · left
     refine ⟨n, rest, hv, hs, rfl, ?_⟩
     split
-    · rename_i h; exact (strtodNumeral_proven n pre rest hv hs h.1 h.2).1
+    · rename_i h; exact strtod_errno hv hs h.1 h.2
     · rename_i h; exact strtodRejects_proven.2 n pre rest hv hs (by omega)
   · right
     refine ⟨no_numeral h2 h3 h4, ?_⟩

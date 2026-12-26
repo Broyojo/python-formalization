@@ -547,7 +547,8 @@ theorem parse_text {n : Numeral} {pre rest : List Nat} (hv : n.Valid) (hs : n.St
         p.se = pre.length + n.text.length ∧ ParseOK (pre ++ (n.text ++ rest)) p ∧
         parsedValue (pre ++ (n.text ++ rest)) p =
           (decVal n.digits : Rat) * (10 : Rat) ^ (clipVal n - ((n.frac.getD []).length : Int)) ∧
-        p.nd = n.digits.length - lz n.digits) := by
+        p.nd = n.digits.length - lz n.digits ∧ p.e = clipVal n - ((n.frac.getD []).length : Int) ∧
+        (∀ i, i < p.nd → sigChar (pre ++ (n.text ++ rest)) p.s0 p.nd0 i = at_ n.digits (lz n.digits + i))) := by
   obtain ⟨v1, v2, v3⟩ := hv
   obtain ⟨t1, t2⟩ := hs
   generalize hS : pre ++ (n.text ++ rest) = s
@@ -696,7 +697,7 @@ theorem parse_text {n : Numeral} {pre rest : List Nat} (hv : n.Valid) (hs : n.St
           then ((n.digits.length - lz n.digits : Nat) : Int)
           else ((n.digits.length - lz n.digits : Nat) : Int) - ((n.frac.getD []).length : Int)) i =
           at_ n.digits (lz n.digits + i) := m3
-    refine ⟨_, rfl, rfl, rfl, ⟨fun i hi => ?_, fun h0 => ?_⟩, ?_, rfl⟩
+    refine ⟨_, rfl, rfl, rfl, ⟨fun i hi => ?_, fun h0 => ?_⟩, ?_, rfl, by simp only; omega, hsig⟩
     · simp only at hi ⊢
       rw [hsig i hi]; exact v1 _ (at_mem (by omega))
     · simp only at h0 ⊢
@@ -897,7 +898,7 @@ theorem strtod_text {n : Numeral} {pre rest : List Nat} (hv : n.Valid) (hs : n.S
     ∃ er, _Py_dg_strtod (pre ++ (n.text ++ rest)) pre.length =
         some (if n.sign = some true then (ofRat (clipped n)).neg else ofRat (clipped n), pre.length + n.text.length, er) ∧
       (er = true → overflowLimit < clipped n) ∧ (overflowLimit < clipped n → n.digits.length - lz n.digits ≤ 40 → er = true) := by
-  obtain ⟨p, p1, p2, p3, p4, p5, p6⟩ := (parse_text (pre := pre) hv hs).2 hl hfl
+  obtain ⟨p, p1, p2, p3, p4, p5, p6, -⟩ := (parse_text (pre := pre) hv hs).2 hl hfl
   have ha := strtodAbs_ok p4
   have p5 : parsedValue (pre ++ (n.text ++ rest)) p = clipped n := p5
   refine ⟨decide (overflowLimit < headValue (pre ++ (n.text ++ rest)) p), ?_, ?_, ?_⟩
