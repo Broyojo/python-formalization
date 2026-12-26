@@ -94,7 +94,7 @@ def decFromLong (fin : MpdOp1) (c : CContext) (v : Int) : Dec × Status :=
   | none => mpdQsetI64 fin c e.value
 
 /-- `mpd_qfinalize` under `mpd_maxcontext` on an integer: exact within the limits of the format, else
-the NaN with `Invalid_operation` that `PyDecType_FromLongExact` makes of an inexact result (:2577-2582). -/
+the NaN with `Invalid_operation` that `PyDecType_FromLongExact` makes of an inexact result (:2580-2583). -/
 def finMax : MpdOp1 := fun _ d => if decide (InCLimits d) then (d, []) else (nanPos, [.invalidOperation])
 
 /-- `dec_from_long` (_decimal.c:2488-2529), for every int, context and `mpd_qfinalize`.

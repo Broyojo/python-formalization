@@ -82,7 +82,7 @@ def wordEq (a b : Status) : Bool := andBits a allBits == andBits b allBits
 first, for every operator (:798-800); then only `==` and `!=` compare: with a `SignalDict` the two
 words, with a dict the word against `dict_as_flags` (`DEC_INVALID_SIGNALS` cleared to
 `NotImplemented`, `DEC_ERR_OCCURRED` returned, :808-816), whose Python code may have made the
-pointer of `v` `NULL` before `SdFlags(v)` is read (:819): a crash (python/cpython#155493). -/
+pointer of `v` `NULL` before `SdFlags(v)` is read (:818): a crash (python/cpython#155493). -/
 def sdRichcompare (h : SdHeap) (v : Nat) (w : SdRhs) (op : SdCmp) : SdHeap × CRes (Option Bool) :=
   if (h.view v).isNone || w.nullAt h then (h, .err invalidSd)
   else if op = .eq ∨ op = .ne then
