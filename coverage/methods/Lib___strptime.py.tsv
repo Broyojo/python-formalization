@@ -11,14 +11,14 @@ Lib/_strptime.py	181	258	LocaleTime.__calc_date_time	__calc_date_time(self)	mode
 Lib/_strptime.py	260	292	LocaleTime.__find_month_format	__find_month_format(self, directive)	modelled	strptime-find-month-format-exact	
 Lib/_strptime.py	294	320	LocaleTime.__find_weekday_format	__find_weekday_format(self, directive)	modelled	strptime-find-weekday-format-exact	
 Lib/_strptime.py	322	337	LocaleTime.__calc_timezone	__calc_timezone(self)	modelled	strptime-calc-timezone-exact	
-Lib/_strptime.py	343	431	TimeRE.__init__	__init__(self, locale_time=None)	todo		awaiting re-review: strptime-time-re-init
-Lib/_strptime.py	433	451	TimeRE.__seqToRE	__seqToRE(self, to_convert, directive, altregex=None)	todo		awaiting re-review: strptime-seqtore-exact
-Lib/_strptime.py	453	500	TimeRE.pattern	pattern(self, format)	todo		awaiting re-review: strptime-pattern-exact
-Lib/_strptime.py	502	504	TimeRE.compile	compile(self, format)	todo		awaiting re-review: strptime-compile-errors,strptime-pattern-exact
-Lib/_strptime.py	513	531	_calc_julian_from_U_or_W	_calc_julian_from_U_or_W(year, week_of_year, day_of_week, week_starts_Mon)	todo		awaiting re-review: strptime-julian-exact
-Lib/_strptime.py	534	807	_strptime	_strptime(data_string, format='%a %b %d %H:%M:%S %Y')	todo		awaiting re-review: strptime-whole,strptime-core-exact
-Lib/_strptime.py	809	813	_strptime_time	_strptime_time(data_string, format='%a %b %d %H:%M:%S %Y')	todo		awaiting re-review: strptime-time-exact
-Lib/_strptime.py	815	820	_strptime_datetime_date	_strptime_datetime_date(cls, data_string, format='%a %b %d %Y')	todo		awaiting re-review: datetime-date-strptime-cls,datetime-date-strptime,strptime-methods
-Lib/_strptime.py	822	827	_parse_tz	_parse_tz(tzname, gmtoff, gmtoff_fraction)	todo		awaiting re-review: strptime-parse-tz-exact
-Lib/_strptime.py	829	839	_strptime_datetime_time	_strptime_datetime_time(cls, data_string, format='%H:%M:%S')	todo		awaiting re-review: datetime-time-strptime-cls,datetime-strptime-class-impl,strptime-methods
-Lib/_strptime.py	841	851	_strptime_datetime_datetime	_strptime_datetime_datetime(cls, data_string, format='%a %b %d %H:%M:%S %Y')	todo		awaiting re-review: datetime-datetime-strptime-cls,datetime-strptime-class-impl,strptime-methods
+Lib/_strptime.py	343	431	TimeRE.__init__	__init__(self, locale_time=None)	modelled	strptime-time-re-init	
+Lib/_strptime.py	433	451	TimeRE.__seqToRE	__seqToRE(self, to_convert, directive, altregex=None)	modelled	strptime-seqtore-exact	
+Lib/_strptime.py	453	500	TimeRE.pattern	pattern(self, format)	modelled	strptime-pattern-exact	
+Lib/_strptime.py	502	504	TimeRE.compile	compile(self, format)	modelled	strptime-compile-errors,strptime-pattern-exact	
+Lib/_strptime.py	513	531	_calc_julian_from_U_or_W	_calc_julian_from_U_or_W(year, week_of_year, day_of_week, week_starts_Mon)	modelled	strptime-julian-exact	
+Lib/_strptime.py	534	807	_strptime	_strptime(data_string, format='%a %b %d %H:%M:%S %Y')	modelled	strptime-whole,strptime-core-exact	
+Lib/_strptime.py	809	813	_strptime_time	_strptime_time(data_string, format='%a %b %d %H:%M:%S %Y')	modelled	strptime-time-exact	
+Lib/_strptime.py	815	820	_strptime_datetime_date	_strptime_datetime_date(cls, data_string, format='%a %b %d %Y')	modelled	datetime-date-strptime-cls,datetime-date-strptime,strptime-methods	
+Lib/_strptime.py	822	827	_parse_tz	_parse_tz(tzname, gmtoff, gmtoff_fraction)	modelled	strptime-parse-tz-exact	
+Lib/_strptime.py	829	839	_strptime_datetime_time	_strptime_datetime_time(cls, data_string, format='%H:%M:%S')	modelled	datetime-time-strptime-cls,datetime-strptime-class-impl,strptime-methods	
+Lib/_strptime.py	841	851	_strptime_datetime_datetime	_strptime_datetime_datetime(cls, data_string, format='%a %b %d %H:%M:%S %Y')	modelled	datetime-datetime-strptime-cls,datetime-strptime-class-impl,strptime-methods	

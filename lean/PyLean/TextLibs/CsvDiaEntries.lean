@@ -28,7 +28,7 @@ def csvDiaEntries : List Entry := [
     notes := csvDiaScope ++ " Wrong functions refuted: every keyword refused, a ValueError swallowed, an instance given back in spite of an option, quotechar=None without quoting refused, every exception of an attribute cleared, only the exact AttributeError cleared." },
   { id := "textlibs-csv-call-dialect-any", pyFile := "Modules/_csv.c", pyFns := ["_call_dialect"]
     statement := "_call_dialect(inst, kwargs) is dialect_new for _csv.Dialect with inst, if any, as the one positional argument and the keywords, whichever they are; its exception is the outcome. Then the __init__ of the class of what it returned runs with the same arguments, if that class has one of its own, and its exception is the outcome; the object is returned. So an instance of _csv.Dialect, or a registered name, given by position or as the keyword dialect with no option, gives that very object after its own __init__, and an unknown name is csv.Error."
-    source := "Modules/_csv.c:643-652; Objects/typeobject.c:2470-2533", status := .proven
+    source := "Modules/_csv.c:643-652; Objects/typeobject.c:2471-2534", status := .proven
     prop := ``Csv.CallDialectBody, thm := some ``Csv.callDialectBody_proven
     notes := csvDiaScope ++ " dialect_new is textlibs-csv-dialect-new-any. A new _csv.Dialect has object_init, which does nothing here. Wrong functions refuted: the default dialect on an error, no __init__, keywords dropped beside an instance, __init__ only for an instance given by position." },
   { id := "textlibs-csv-register-any", pyFile := "Modules/_csv.c", pyFns := ["csv_register_dialect"]

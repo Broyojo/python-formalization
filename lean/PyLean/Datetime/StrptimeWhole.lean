@@ -120,7 +120,7 @@ def setGlobals {G : Type} (g : G) : EM (G × σ) Unit := fun s => (.ok (), g, s.
 /-- `_CACHE_MAX_SIZE`. -/
 def CACHE_MAX_SIZE : Nat := 5
 
-/-- The `except KeyError` of _strptime.py:556-570 around `m`: the first argument of the exception is the bad directive. -/
+/-- The `except KeyError` of _strptime.py:558-570 around `m`: the first argument of the exception is the bad directive. -/
 def badDirective {α : Type} (format : String) (m : EM σ α) : EM σ α := fun s =>
   match m s with
   | (.error (.keyError bad), s) => (.error (badDirectiveError bad format), s)
@@ -148,7 +148,7 @@ def cachedRegex (w : SWorld σ Rx) (format : String) : EM (StrpGlobals Rx × σ)
     setGlobals ⟨g.timeRE, g.regexes ++ [(format, rx)]⟩
     pure (rx, g.timeRE.locale)
 
-/-- `_strptime(data_string, format)`, _strptime.py:534-807. The time zone names that the `%Z` branch compares (:729) are read
+/-- `_strptime(data_string, format)`, _strptime.py:534-807. The time zone names that the `%Z` branch compares (:726) are read
 after the match. -/
 def strptimeE (w : SWorld σ Rx) (data format : StrArg) : EM (StrpGlobals Rx × σ) StrpResult :=
   match data, format with

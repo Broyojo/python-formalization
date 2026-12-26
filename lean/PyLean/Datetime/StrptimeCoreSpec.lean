@@ -69,7 +69,7 @@ def ZoneNameIs (lt : LocaleTimeV) (z : String) (old new : Int) : Prop :=
     new = if lt.ambiguousTz = true ∧ z ≠ "utc" ∧ z ≠ "gmt" then old else (i : Int)) ∧
   ((∀ names ∈ lt.timezone, z ∉ names) → new = old)
 
-/-- The next step of the loop over the groups (:610-733): the group `key` sets its part of `st`. The text of a group is
+/-- The next step of the loop over the groups (:610-731): the group `key` sets its part of `st`. The text of a group is
 `found[key]`. A group that took no part has none, and only `z` and `colon_z` can be such groups (`strptime-time-re-init`). -/
 def GroupIs (lt : LocaleTimeV) (found : StrpFound) (st : StrpState) (key : String) (R : Py StrpState) : Prop :=
   let text := (foundGet found key).getD ""
@@ -732,7 +732,7 @@ def AfterMatch (lt : LocaleTimeV) (now : (String × String) × Int) (data : Stri
       else r = .error (.valueError s!"Missing colon in %:z before '{String.ofList (c :: rest)}', got '{data}'")
     | rest, none => r = .error (.valueError s!"unconverted data remains: {String.ofList rest}")
 
-/-- The text of the `ValueError` for the unknown directive `key` (:560-569): every `\s` is taken out of it, and nothing left means a `%` at
+/-- The text of the `ValueError` for the unknown directive `key` (:562-570): every `\s` is taken out of it, and nothing left means a `%` at
 the end or before white space; otherwise the first backslash is taken out. -/
 def badDirectiveText (key format : String) : String :=
   let bad := replaceF ['\\', 's'] [] key.length key.toList

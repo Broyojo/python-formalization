@@ -58,7 +58,7 @@ variable {σ O : Type}
 
 /-! ### The arguments -/
 
-/-- `vgetargskeywords_impl`, Python/getargs.c:1671-1964, for the format `|OOOOOOOOO` and `dialect_kws`: the object of each
+/-- `vgetargskeywords_impl`, Python/getargs.c:1673-2012, for the format `|OOOOOOOOO` and `dialect_kws`: the object of each
 parameter by its number. The names in `kw` are the keys of a dict of exact strings. -/
 def parseArgs (pos : List O) (kw : List (String × O)) (hint : String → String) : EM σ (Nat → Option O) :=
   let len := dialectKws.length
@@ -91,20 +91,20 @@ structure Opts (O : Type) where
 
 def optsOf (a : Nat → Option O) : Opts O := ⟨a 1, a 2, a 3, a 4, a 5, a 6, a 7, a 8⟩
 
-/-- The test of Modules/_csv.c:478-485. -/
+/-- The test of Modules/_csv.c:477-484. -/
 def Opts.absent (o : Opts O) : Bool :=
   o.delimiter.isNone && o.doublequote.isNone && o.escapechar.isNone && o.lineterminator.isNone && o.quotechar.isNone &&
     o.quoting.isNone && o.skipinitialspace.isNone && o.strict.isNone
 
 /-! ### The options of the dialect argument -/
 
-/-- `DIALECT_GETATTR(v, n)`, Modules/_csv.c:505-512. -/
+/-- `DIALECT_GETATTR(v, n)`, Modules/_csv.c:504-511. -/
 def attr (W : DWorld σ O) (d : O) (v : Option O) (n : String) : EM σ (Option O) :=
   match v with
   | some x => pure (some x)
   | .none => tryE (do let x ← W.getattr d n; pure (some x)) W.isAttr (pure .none)
 
-/-- Modules/_csv.c:513-520. -/
+/-- Modules/_csv.c:512-519. -/
 def copyAttrs (W : DWorld σ O) (d : O) (o : Opts O) : EM σ (Opts O) := do
   let delimiter ← attr W d o.delimiter "delimiter"
   let doublequote ← attr W d o.doublequote "doublequote"
@@ -205,7 +205,7 @@ def convert (W : DWorld σ O) (o : Opts O) : EM σ Dialect := do
 
 /-! ### `dialect_new` -/
 
-/-- A new instance, Modules/_csv.c:489-562. -/
+/-- A new instance, Modules/_csv.c:488-562. -/
 def fresh (W : DWorld σ O) (ty : O) (dia : Option O) (o : Opts O) : EM σ O := do
   let self ← W.alloc ty
   let o ← (match dia with
@@ -236,7 +236,7 @@ def dialectNew (W : DWorld σ O) (ty : O) (pos : List O) (kw : List (String × O
 
 /-! ### `_call_dialect` and `csv_register_dialect` -/
 
-/-- `type_call`, Objects/typeobject.c:2471-2532, for `_csv.Dialect`: `tp_new` gives an instance of it, and then the `tp_init` of
+/-- `type_call`, Objects/typeobject.c:2471-2534, for `_csv.Dialect`: `tp_new` gives an instance of it, and then the `tp_init` of
 the type of that instance runs, with the same arguments. -/
 def typeCall (W : DWorld σ O) (pos : List O) (kw : List (String × O)) : EM σ O := do
   let d ← dialectNew W W.base pos kw

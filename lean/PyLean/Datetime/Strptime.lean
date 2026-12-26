@@ -266,7 +266,7 @@ def timeREMap (lt : LocaleTimeV) : Except PatternErr (List (String × String)) :
   let m ← timeREAdd m "x" lt.lcDate
   timeREAdd m "c" lt.lcDateTime
 
-/-- The `KeyError` handler of `_strptime`, _strptime.py:560-569. -/
+/-- The `KeyError` handler of `_strptime`, _strptime.py:562-570. -/
 def badDirectiveError (bad format : String) : PyExc :=
   let bad := strReplace bad "\\s" ""
   if bad.isEmpty then .valueError s!"stray % in format '{format}'"
@@ -352,7 +352,7 @@ def listIndex (xs : List String) (x : String) : Py Int :=
   | some i => .ok i
   | none => .error (.valueError "list.index(x): x not in list")
 
-/-- `parse_int`, _strptime.py:602-609. -/
+/-- `parse_int`, _strptime.py:601-608. -/
 def parseIntLt (lt : LocaleTimeV) (s : String) : Py Int :=
   match lt.altDigits with
   | some ds =>
@@ -362,7 +362,7 @@ def parseIntLt (lt : LocaleTimeV) (s : String) : Py Int :=
       | none => pyInt s.toList
   | none => pyInt s.toList
 
-/-- The text of `%z` or `%:z` without its colons, _strptime.py:697-703. -/
+/-- The text of `%z` or `%:z` without its colons, _strptime.py:699-705. -/
 def dropColons (found : String) (z : List Char) : Py (List Char) :=
   if z.getD 3 ' ' = ':' then
     let z := z.take 3 ++ z.drop 4
@@ -372,7 +372,7 @@ def dropColons (found : String) (z : List Char) : Py (List Char) :=
     else .ok z
   else .ok z
 
-/-- _strptime.py:704-716: `gmtoff_fraction` and `gmtoff`. -/
+/-- _strptime.py:706-716: `gmtoff_fraction` and `gmtoff`. -/
 def offsetOf (z : List Char) : Py (Int × Option Int) := do
   let hours ← pyInt (slice z 1 3)
   let minutes ← pyInt (slice z 3 5)
@@ -394,7 +394,7 @@ abbrev StrpFound := List (String × Option String)
 /-- `found_dict.get(key)`, with an unmatched group reading as absent. -/
 def foundGet (found : StrpFound) (key : String) : Option String := (found.lookup key).join
 
-/-- `for value, tz_values in enumerate(locale_time.timezone)`, _strptime.py:722-733, from `value = i` on: the index of the
+/-- `for value, tz_values in enumerate(locale_time.timezone)`, _strptime.py:721-731, from `value = i` on: the index of the
 first set that holds the name, unless the two names of the time zone are one and this is it. -/
 def findZone (ambiguous : Bool) (z : String) : Nat → List (List String) → Option Int
   | _, [] => none
@@ -402,7 +402,7 @@ def findZone (ambiguous : Bool) (z : String) : Nat → List (List String) → Op
     if vs.contains z then if ambiguous ∧ z ≠ "utc" ∧ z ≠ "gmt" then none else some i
     else findZone ambiguous z (i + 1) rest
 
-/-- One round of `for group_key in found_dict.keys()`, _strptime.py:610-733. -/
+/-- One round of `for group_key in found_dict.keys()`, _strptime.py:610-731. -/
 def strpStep (lt : LocaleTimeV) (found : StrpFound) (st : StrpState) (key : String) :
     Py StrpState := do
   let v := (foundGet found key).getD ""
@@ -475,7 +475,7 @@ structure StrpResult where
   gmtoffFraction : Int
   deriving Repr, DecidableEq, Inhabited
 
-/-- The combinations of directives that are refused, _strptime.py:735-753. -/
+/-- The combinations of directives that are refused, _strptime.py:735-752. -/
 def refuseCombination (st : StrpState) : Py Unit :=
   if st.isoYear.isSome then
     if st.julian.isSome then
