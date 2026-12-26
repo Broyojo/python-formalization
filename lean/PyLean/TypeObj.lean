@@ -21,6 +21,7 @@ import PyLean.TypeObj.PropsAbstractSeq2
 import PyLean.TypeObj.PropsAbstractMisc2
 import PyLean.TypeObj.PropsAbstractCApi
 import PyLean.TypeObj.PropsAbstractBufC
+import PyLean.TypeObj.ObjProtoEntries
 
 /-!
 The data model: `Objects/typeobject.c`, `Objects/object.c`, `Objects/abstract.c`,
@@ -752,7 +753,7 @@ def entries : List Entry := [
     ``GenericGetattrPlainClassAttr ``genericGetattrPlainClassAttr_proven,
   p "typeobj-getattr-suppress" ob ["_PyObject_GenericGetAttrWithDict"]
     "With suppress set, a missing name returns NULL with no exception."
-    "object.c:1815"
+    "object.c:1997-2003"
     ``GenericGetattrMissingSuppressed ``genericGetattrMissingSuppressed_proven,
   p "typeobj-type-getattro-meta-data" ty ["_Py_type_getattro_impl", "_Py_type_getattro_stackref"]
     "A data descriptor on the metaclass wins over the class's own attributes."
@@ -773,7 +774,7 @@ def entries : List Entry := [
     ``SwappedInvolution ``swappedInvolution_proven,
   p "typeobj-richcomparebool-identity" ob ["PyObject_RichCompareBool"]
     "For every object, PyObject_RichCompareBool(x, x, ==) is true and (x, x, !=) false, with no user code run and the world unchanged."
-    "object.c:1124-1125 (Guarantees that identity implies equality)"
+    "object.c:1127-1134 (Guarantees that identity implies equality)"
     ``RichCompareBoolIdentity ``richCompareBoolIdentity_proven,
   p "typeobj-container-reflexive" "Objects/listobject.c" ["list_richcompare_impl", "tuple_richcompare"]
     "For every list of values, whatever their __eq__, xs == xs, not xs != xs, xs <= xs and not xs < xs, with no user code run."
@@ -785,15 +786,15 @@ def entries : List Entry := [
     ``ContainsIdentity ``containsIdentity_proven,
   p "typeobj-richcompare-subclass-first" ob ["do_richcompare", "PyObject_RichCompare"]
     "When type(u) is a proper subclass of type(v), the reflected comparison runs first and a non-NotImplemented result is final."
-    "docs: Basic customization, __lt__ family; object.c:1052"
+    "docs: Basic customization, __lt__ family; object.c:1055-1063"
     ``RichcompareSubclassFirst ``richcompareSubclassFirst_proven,
   p "typeobj-richcompare-left-first" ob ["do_richcompare"]
     "Otherwise the left operand's slot runs first and a non-NotImplemented result is final."
-    "object.c:1061"
+    "object.c:1064-1069"
     ``RichcompareLeftFirst ``richcompareLeftFirst_proven,
   p "typeobj-richcompare-defaults" ob ["do_richcompare", "object_richcompare", "_Py_BaseObject_RichCompare"]
     "For distinct objects of one type with object_richcompare, == is False and ordering raises the exact TypeError."
-    "object.c:1073-1089"
+    "object.c:1076-1092"
     ``RichcompareDefaults ``richcompareDefaults_proven,
   p "typeobj-object-ne" ty ["object_richcompare"]
     "object.__ne__ negates the truth of tp_richcompare(==) unless that is NotImplemented."
@@ -1040,9 +1041,9 @@ def entries : List Entry := [
     "With no __getattr__ the hook behaves as the plain dispatcher."
     "typeobject.c:11102-11108"
     ``NoHookSimpleDispatch ``noHookSimpleDispatch_proven,
-  p "typeobj-optional-attr-agrees" ob ["PyObject_GetOptionalAttr", "PyObject_GetAttr"]
+  p "typeobj-optional-attr-agrees" ob ["_PyObject_GenericGetAttrWithDict"]
     "On a found attribute the suppressing and raising generic lookups return the same value and the same state."
-    "fast path vs raising path, object.c:1336-1345"
+    "fast path vs raising path, object.c:1405-1414, :1888-2008"
     ``OptionalAttrAgrees ``optionalAttrAgrees_proven,
   p "typeobj-slot-setattr" ty []
     "Assignment goes to __setattr__, deletion to __delattr__."
@@ -1231,11 +1232,11 @@ def entries : List Entry := [
     bug := some "typeobj-copydata-shape-mismatch" },
   p "typeobj-repr-str-result" ob ["PyObject_Repr"]
     "repr() of an object whose __repr__ returns a non-str raises the exact TypeError."
-    "object.c:788"
+    "object.c:791-796"
     ``ReprMustReturnStr ``reprMustReturnStr_proven,
   p "typeobj-str-result" ob ["PyObject_Str"]
     "str() of an object whose __str__ returns a non-str raises the exact TypeError."
-    "object.c:831"
+    "object.c:833-838"
     ``StrMustReturnStr ``strMustReturnStr_proven,
   p "typeobj-str-exact" ob []
     "str(s) of an exact str returns s with no slot call."
@@ -1257,9 +1258,9 @@ def entries : List Entry := [
     "A type with tp_getattro and no tp_setattro has read-only attributes."
     "object.c:1480"
     ``SetAttrNoSlot ``setAttrNoSlot_proven,
-  p "typeobj-get-method" ob ["_PyObject_GetMethod", "_PyObject_GetMethodStackRef"]
+  p "typeobj-get-method" ob ["_PyObject_GetMethod"]
     "LOAD_ATTR method form: a method descriptor stays unbound unless the instance dict shadows it."
-    "object.c:1568-1577"
+    "object.c:1657-1746"
     ``GetMethodDescriptor ``getMethodDescriptor_proven,
   p "typeobj-setdict" ty []
     "__dict__ can only be set to a dict."
@@ -1713,6 +1714,6 @@ def entries : List Entry := [
     source := "invariant: a failing call leaves no live object pointing at memory it freed", status := .refuted,
     prop := ``StructSeq.InitType2NoDangling, thm := some ``StructSeq.initType2NoDangling_refuted,
     bug := some "typeobj-structseq-inittype2-dangling-members",
-    notes := "Counterexample n_in_sequence = #fields + 5: type_ready has added the descriptors when its post check refuses the negative basicsize, keeps tp_dict on failure (typeobject.c:9665-9667), and :699-701 frees members. With n_in_sequence = -1 (initType2_dangling_ready) PyType_Ready succeeds and the dict fails at PyTuple_New(-1), leaving the type ready. In both cases reading a member descriptor's __doc__ crashes on 3.15.2." } ] ++ abstractEntries ++ excEntries
+    notes := "Counterexample n_in_sequence = #fields + 5: type_ready has added the descriptors when its post check refuses the negative basicsize, keeps tp_dict on failure (typeobject.c:9665-9667), and :699-701 frees members. With n_in_sequence = -1 (initType2_dangling_ready) PyType_Ready succeeds and the dict fails at PyTuple_New(-1), leaving the type ready. In both cases reading a member descriptor's __doc__ crashes on 3.15.2." } ] ++ abstractEntries ++ excEntries ++ objProtoEntries
 
 end PyLean.TypeObj

@@ -3646,7 +3646,7 @@ typeobj-getattr-hook-found	proven	Objects/typeobject.c	_Py_slot_tp_getattr_hook
 typeobj-getattr-hook-missing	proven	Objects/typeobject.c	_Py_slot_tp_getattr_hook
 typeobj-getattribute-fallback	proven	Objects/typeobject.c	_Py_slot_tp_getattr_hook,call_attribute
 typeobj-no-hook-dispatch	proven	Objects/typeobject.c	_Py_slot_tp_getattr_hook
-typeobj-optional-attr-agrees	proven	Objects/object.c	PyObject_GetOptionalAttr,PyObject_GetAttr
+typeobj-optional-attr-agrees	proven	Objects/object.c	_PyObject_GenericGetAttrWithDict
 typeobj-slot-setattr	proven	Objects/typeobject.c	
 typeobj-slot-descr-set	proven	Objects/typeobject.c	
 typeobj-slot-descr-get	proven	Objects/typeobject.c	
@@ -3700,7 +3700,7 @@ typeobj-hash-no-slot	proven	Objects/object.c
 typeobj-long-hash	proven	Objects/longobject.c	long_hash
 typeobj-attr-context	proven	Objects/object.c	
 typeobj-setattr-no-slot	proven	Objects/object.c	
-typeobj-get-method	proven	Objects/object.c	_PyObject_GetMethod,_PyObject_GetMethodStackRef
+typeobj-get-method	proven	Objects/object.c	_PyObject_GetMethod
 typeobj-setdict	proven	Objects/typeobject.c	
 typeobj-getdict	proven	Objects/typeobject.c	
 typeobj-size-order	proven	Objects/abstract.c	PyObject_Size,PyMapping_Size
@@ -4063,6 +4063,20 @@ typeobj-exc-keyerror-str-no-crash	refuted	Objects/exceptions.c	KeyError_str
 typeobj-exc-str-no-crash-else	proven	Objects/exceptions.c	BaseException_str
 typeobj-exc-repr-no-crash-else	proven	Objects/exceptions.c	BaseException_repr
 typeobj-exc-keyerror-str-no-crash-else	proven	Objects/exceptions.c	KeyError_str
+typeobj-obj-repr-any	proven	Objects/object.c	PyObject_Repr
+typeobj-obj-str-any	proven	Objects/object.c	PyObject_Str
+typeobj-obj-do-richcompare-any	proven	Objects/object.c	do_richcompare
+typeobj-obj-richcompare-any	proven	Objects/object.c	PyObject_RichCompare
+typeobj-obj-richcomparebool-any	proven	Objects/object.c	PyObject_RichCompareBool
+typeobj-obj-istrue-any	proven	Objects/object.c	PyObject_IsTrue
+typeobj-obj-generic-getattr-any	proven	Objects/object.c	_PyObject_GenericGetAttrWithDict
+typeobj-obj-getattr-any	proven	Objects/object.c	PyObject_GetAttr
+typeobj-obj-optional-attr-any	proven	Objects/object.c	PyObject_GetOptionalAttr
+typeobj-obj-dictptr-any	proven	Objects/object.c	_PyObject_GetDictPtr
+typeobj-obj-get-method-any	proven	Objects/object.c	_PyObject_GetMethod
+typeobj-obj-get-method-stackref-any	proven	Objects/object.c	_PyObject_GetMethodStackRef
+typeobj-obj-is-immortal	proven	Objects/object.c	PyUnstable_IsImmortal
+typeobj-obj-reftracer-pair	proven	Objects/object.c	PyRefTracer_SetTracer,PyRefTracer_GetTracer
 gen-send-ex-outcomes	proven	Objects/genobject.c	gen_send_ex,gen_send_ex2
 gen-send-stop-iteration	proven	Objects/genobject.c	gen_send,gen_set_stop_iteration
 gen-throw-current-outcomes	proven	Objects/genobject.c	gen_throw_current_exception,gen_set_stop_iteration

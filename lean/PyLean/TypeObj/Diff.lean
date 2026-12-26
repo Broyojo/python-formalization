@@ -4,6 +4,7 @@ import PyLean.TypeObj.StructSeqDiff
 import PyLean.TypeObj.FromSpec
 import PyLean.TypeObj.Buffer
 import PyLean.TypeObj.AbstractBufCDiff
+import PyLean.TypeObj.ObjProtoDiff
 
 /-! Differential-testing handler for `typeobj` cases (`"mod": "typeobj"`).
 
@@ -184,6 +185,10 @@ def run (fn : String) (j : Json) : Except String Json := do
     return Json.mkObj [("ok", ← BufC.Diff.run fn j)]
   | "ss_newtype" | "ss_inittype" | "ss_repr" | "ss_capi" | "ss_new" | "ss_reduce" | "ss_replace" =>
     StructSeq.Diff.run fn j
+  | "obj_repr" | "obj_str" | "obj_rc" | "obj_rcbool" | "obj_true" | "obj_getattr" | "obj_optattr"
+  | "obj_generic" | "obj_getmethod" | "obj_callmethod" | "obj_dictptr" | "obj_immortal" | "obj_tracer" =>
+    -- arbitrary objects, `difftest/typeobj_obj_diff.py`
+    ObjProto.Diff.run fn j
   | _ => throw s!"unknown fn {fn}"
 
 def handler : Handler := fun fn j => some (run fn j)
