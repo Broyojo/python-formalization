@@ -563,6 +563,304 @@ def struct_case(rng):
     return c
 
 
+# ---------------------------------------------------------------- the whole call
+
+def enc_exc(e):
+    return {"exc": type(e).__name__, "msg": str(e.args[0] if type(e) is KeyError else e)}
+
+
+class Boom(Exception):
+    pass
+
+
+ERRS = [ValueError("e1"), KeyError("e2"), KeyError("\\s"), TypeError("e3"), Boom("e4"), UserWarning("e5"), KeyError("a\\b\\c")]
+ZONES = [("UTC", "UTC", 0), ("CET", "CEST", 1), ("CET", "CET", 1), ("GMT", "GMT", 1), ("EST", "EDT", 1), ("CET", "CEST", 0),
+         ("X", "X", 0), ("utc", "x.y", 1)]
+LANGS = [(None, None), ("en_US", "UTF-8"), ("tr_TR", None)]
+WHOLE_KEYS = sorted(dict(_strptime.TimeRE())) + ["Q", "", "-d", "E", "Ez", "\\s"]
+DIRECTIVES = list("aAbBcCdDefFGHIjklmMnpPrRStTuUVwWxXyYzZ%") + ["Od", "Oe", "OC", "Oy", "Om", "OH", "OI", "OM", "OS", "Ow", "Op", ":z",
+                                                               "", "Q", "E", "-d", "5Y", "\\", ":", "_^e", " ", "\n", "Ey", "O", "0#d", "O:", "%Y"]
+SEPS = ["", " ", "  ", "/", "-", ":", ".", "'", "\t\n", "[", "\\", "(", "\u2003", "é", "|", "%", "\x1c", "^$*+?){]}"]
+GOOD = ["%Y-%m-%d", "%d %B %Y %H:%M:%S", "%d/%m/%y", "%H:%M", "%I:%M %p", "%Y %j", "%Y %U %w", "%Y %W %a", "%G %V %u", "%G-W%V-%A",
+        "%Y-%m-%dT%H:%M:%S.%f%z", "%Y%:z", "%Y %Z", "%b %e", "%m %e", "%Oy %OC", "%OC%Oy %Om", "%C %y", "%V %Y", "%V %a", "%G %j", "%G %Y",
+        "%V %u %Y", "%j %Y %a", "%U %a", "%W %w %y", "%f", "%z", "%:z", "%Z", "%Oy", "%Y %Od %Om", "%d %d %Y", "%d", "%Q", "abc", "%",
+        "%c", "%x", "%X", "%r", "%F", "%D", "%T", "%R", "%e", "%Y %U", "%G %V %w %f", "%y %U %a", "%Oy %U %w", "%y %OC %W %a"]
+
+
+def whole_format(rng):
+    k = rng.random()
+    if k < 0.6:
+        return rng.choice(GOOD)
+    if k < 0.7:
+        return rng.choice(SEPS) + rng.choice(GOOD) + rng.choice(SEPS)
+    return "".join(rng.choice(SEPS) + ("%" + rng.choice(DIRECTIVES) if rng.random() < 0.8 else rng.choice("ab"))
+                   for _ in range(rng.randint(0, 4)))
+
+
+def whole_data(rng, fmt, lt):
+    """A text that the format often matches."""
+    alt = lt.LC_alt_digits or [str(i) for i in range(100)]
+
+    def number(lo, hi, w):
+        n = rng.choice([lo, hi, rng.randint(lo, hi), rng.randint(lo, hi)])
+        return rng.choice([str(n).zfill(w), str(n).zfill(w), str(n), "%2d" % n])
+
+    def o(lo, hi):
+        n = rng.randint(lo, hi)
+        return alt[n] if n < len(alt) and rng.random() < 0.8 else str(n).zfill(2)
+
+    def off(colon):
+        c = ":" if colon else rng.choice(["", ":"])
+        r = rng.choice("+-") + "%02d" % rng.choice([0, 5, 23, 24, 99]) + c + "%02d" % rng.randint(0, 59)
+        if rng.random() < 0.6:
+            r += rng.choice([c, c, "", ":"]) + "%02d" % rng.randint(0, 59)
+            if rng.random() < 0.5:
+                r += "." + str(rng.randint(0, 999999))[:rng.randint(1, 6)]
+        return rng.choice([r, r, r, r, "Z", "", "+٠٥٣٠"])
+
+    def case(x):
+        return rng.choice([x, x, x.upper(), x.title(), x.replace("i̇", "İ")])
+
+    def one(d):
+        if d in ("d", "e"):
+            return number(1, 31, 2) if rng.random() < 0.7 else "29"
+        if d == "m":
+            return number(1, 12, 2) if rng.random() < 0.6 else "2"
+        if d == "f":
+            return str(rng.randint(0, 999999))[:rng.randint(1, 6)]
+        t = {"H": (0, 23, 2), "k": (0, 23, 2), "I": (1, 12, 2), "l": (1, 12, 2), "j": (0, 366, 3), "M": (0, 59, 2), "S": (0, 61, 2),
+             "U": (0, 53, 2), "W": (0, 53, 2), "V": (0, 53, 2), "w": (0, 6, 1), "u": (1, 7, 1)}.get(d)
+        if t:
+            return number(*t)
+        if d == "y":
+            return rng.choice(["68", "69", "00", "99", "%02d" % rng.randint(0, 99)])
+        if d in ("Y", "G"):
+            return rng.choice(["0000", "0001", "9999", "1900", "2000", "2020", "%04d" % rng.randint(1, 9999)])
+        names = {"A": lt.f_weekday, "a": lt.a_weekday, "B": lt.f_month[1:], "b": lt.a_month[1:], "p": lt.am_pm, "P": lt.am_pm, "Op": lt.am_pm,
+                 "Z": [x for z in lt.timezone for x in z]}.get(d)
+        if names:
+            return case(rng.choice(names))
+        if d == "z":
+            return off(False)
+        if d == ":z":
+            return off(True)
+        if d in ("n", "t"):
+            return rng.choice(["", " ", "\n "])
+        lo, hi = {"Od": (1, 31), "Oe": (1, 31), "Om": (1, 12), "Ow": (0, 6), "Oy": (0, 99), "OC": (0, 99), "OH": (0, 23), "OI": (1, 12),
+                  "OM": (0, 59), "OS": (0, 61)}.get(d, (0, 0))
+        if d.startswith("O") and len(d) == 2:
+            return o(lo, hi)
+        ex = {"F": "%Y-%m-%d", "D": "%m/%d/%y", "T": "%H:%M:%S", "R": "%H:%M", "r": lt.LC_time_ampm, "X": lt.LC_time, "x": lt.LC_date,
+              "c": lt.LC_date_time, "%": "%%"}.get(d)
+        if ex == "%%":
+            return "%"
+        return whole_data(rng, ex, lt) if ex and "%c" not in ex else d
+    out = REAL_RE.sub(r"%(:z|O.|.)", lambda m: one(m[1]), fmt, flags=REAL_RE.S)
+    k = rng.random()
+    if k < 0.08:
+        out += rng.choice(["x", ":", ":30", " ", "00", "'\n\x7f"])
+    elif k < 0.12:
+        out = out[1:]
+    elif k < 0.15:
+        out = rng.choice(["", "é'\"", "\\x", "\U0001f600"])
+    return out
+
+
+import re as REAL_RE  # noqa: E402
+
+BASE_LOCALES = None
+
+
+class PlainLocale:
+    """The attributes of a `LocaleTime`, with a scripted truth test."""
+
+    ATTRS = ("lang", "tzname", "daylight", "a_weekday", "f_weekday", "a_month", "f_month", "am_pm", "LC_alt_digits", "timezone",
+             "LC_date_time", "LC_date", "LC_time", "LC_time_ampm")
+
+    def __init__(self, lt):
+        for k in self.ATTRS:
+            setattr(self, k, getattr(lt, k))
+
+
+def locale_obj(rng):
+    """A `LocaleTime` of the C locale or of a random one, with its zone and language from the small pools, so that the cache often fits."""
+    global BASE_LOCALES
+    if BASE_LOCALES is None:
+        BASE_LOCALES = [PlainLocale(LocaleTime())]
+        while len(BASE_LOCALES) < 400:
+            fl = FakeLocale(rng)
+            r = run_patched(Recorder(fl), LocaleTime)
+            if "ok" in r:
+                BASE_LOCALES.append(PlainLocale(r["ok"]))
+    lt = PlainLocale(rng.choice(BASE_LOCALES) if rng.random() < 0.6 else BASE_LOCALES[0])
+    a, b, d = rng.choice(ZONES)
+    lt.lang, lt.tzname, lt.daylight = rng.choice(LANGS), (a, b), d
+    # iterated once here, so that both sides see one order
+    lt.timezone = (sorted({"utc", "gmt", a.lower()}), [b.lower()] if d else [])
+    if rng.random() < 0.15:
+        lt.LC_alt_digits = rng.choice([None, (), LZH, [str(i) for i in range(50)]])
+    if rng.random() < 0.08:
+        k = rng.choice(["LC_date_time", "LC_date", "LC_time", "LC_time_ampm"])
+        setattr(lt, k, rng.choice(["%Q", "%d %m", "%e", "%", "%D", "%r", "%c", "%e %d", "%H%\n"]))
+    return lt
+
+
+def enc_obj(lt):
+    return {"lang": list(lt.lang), "zone": [*lt.tzname, lt.daylight], "fw": list(lt.f_weekday), "aw": list(lt.a_weekday),
+            "fm": list(lt.f_month), "am": list(lt.a_month), "ap": list(lt.am_pm), "tz": [list(z) for z in lt.timezone],
+            "alt": None if lt.LC_alt_digits is None else list(lt.LC_alt_digits), "dt": lt.LC_date_time, "d": lt.LC_date,
+            "t": lt.LC_time, "ta": lt.LC_time_ampm, "amb": False}
+
+
+class FakeTime:
+    pass
+
+
+def whole_case(rng):
+    given = locale_obj(rng)
+    now = FakeTime()
+    now.tzname, now.daylight = given.tzname, given.daylight
+    answers, log = [], []
+    fail = rng.choice([0, 0, 0, 0.06])
+    lang = [given.lang]
+    c = {"mod": "datetime", "fn": "slt_whole", "given": enc_obj(given), "keys": WHOLE_KEYS, "tz": [*now.tzname, now.daylight],
+         "answers": answers}
+
+    def call(what, kind, thunk, enc):
+        log.append(what)
+        a = {}
+        answers.append(a)
+        if rng.random() < 0.04:
+            x, y, now.daylight = rng.choice(ZONES)
+            now.tzname = (x, y)
+            a["tz"] = [x, y, now.daylight]
+        try:
+            if rng.random() < fail:
+                raise rng.choice(ERRS)
+            v = thunk()
+        except Exception as e:
+            a.update(enc_exc(e))
+            raise
+        a.update(k=kind, v=enc(v))
+        return v
+
+    def getlang():
+        if rng.random() < 0.06:
+            lang[0] = rng.choice(LANGS)
+        return call("getlang", "lang", lambda: lang[0], list)
+
+    def new_locale():
+        def mk():
+            lt = locale_obj(rng)
+            if rng.random() < 0.7:
+                lt.lang, lt.tzname, lt.daylight = lang[0], now.tzname, now.daylight
+            return lt
+        return call("LocaleTime", "locale", mk, enc_obj)
+
+    def warn(msg, category, **kw):
+        assert category is DeprecationWarning and list(kw) == ["skip_file_prefixes"]
+        def go():
+            if rng.random() < 0.3:
+                raise DeprecationWarning(msg)
+        return call("warn " + msg, "unit", go, lambda v: None)
+
+    class Rx:
+        def __init__(self, rx, n):
+            self.rx, self.n = rx, n
+
+        def match(self, s):
+            return call(f"match {self.n} {s}", "found", lambda: self.rx.match(s),
+                        lambda m: m and {"end": m.end(), "groups": [[k, v] for k, v in m.groupdict().items()]})
+
+    count = [0]
+
+    def re_compile(p, flags):
+        def go():
+            rx = REAL_RE.compile(p, flags)
+            count[0] += 1
+            return Rx(rx, count[0])
+        return call(f"compile {int(flags)} {p}", "regex", go, lambda r: r.n)
+
+    class Given(PlainLocale):
+        def __bool__(self):
+            return call("bool", "bool", lambda: rng.random() < 0.8, bool)
+
+    outs = []
+
+    def do(thunk, enc):
+        try:
+            v = thunk()
+        except Exception as e:
+            r = enc_exc(e)
+            outs.append([r["exc"], r["msg"]])
+            return None
+        outs.append(["ok", enc(v)])
+        return v
+
+    names = ("time", "_getlang", "LocaleTime", "re_compile", "_TimeRE_cache", "_regex_cache")
+    saved = {k: getattr(_strptime, k) for k in names}
+    old_warn = warnings.warn
+    ops = c["ops"] = []
+    _strptime.time, _strptime._getlang, _strptime.LocaleTime, _strptime.re_compile = now, getlang, new_locale, re_compile
+    _strptime._regex_cache = {}
+    warnings.warn = warn
+    try:
+        tre = do(lambda: _strptime.TimeRE(Given(given)), lambda t: [t.get(k) for k in WHOLE_KEYS])
+        if tre is not None:
+            _strptime._TimeRE_cache = tre
+            fmts = [whole_format(rng) for _ in range(rng.choice([1, 2, 3, 8]))]
+            for _ in range(rng.choice([1, 2, 3, 12])):
+                fmt = rng.choice(fmts)
+                k = rng.random()
+                if k < 0.08:
+                    ops.append(["pattern", fmt])
+                    do(lambda: _strptime._TimeRE_cache.pattern(fmt), str)
+                elif k < 0.12:
+                    ops.append(["compile", fmt])
+                    do(lambda: _strptime._TimeRE_cache.compile(fmt), lambda r: r.n)
+                else:
+                    args = [whole_data(rng, fmt, _strptime._TimeRE_cache.locale_time), fmt]
+                    for i in (0, 1):
+                        if rng.random() < 0.02:
+                            args[i] = rng.choice([3, None, b"x", [], 1.5, str])
+                    ops.append(["strptime"] + [{"s": a} if isinstance(a, str) else {"cls": str(type(a))} for a in args])
+                    do(lambda: _strptime._strptime(*args), lambda r: [list(r[0]), r[1], r[2]])
+        keys = list(_strptime._regex_cache)
+    finally:
+        warnings.warn = old_warn
+        for k, v in saved.items():
+            setattr(_strptime, k, v)
+    c["_py"] = {"ok": [[[a, "~" if isinstance(b, str) and b.startswith("invalid literal") else b] for a, b in outs], log, keys]}
+    return c
+
+
+def helper_case(rng):
+    k = rng.random()
+    if k < 0.35:
+        xs = [rng.choice(["", "a", "abc", "a.b", "x y", "bb", "q-r", "c#", "é|", "~&", "z\n", "i̇", "\\", rword(rng)]) for _ in range(rng.randint(0, 6))]
+        if rng.random() < 0.15:
+            xs = [""] * rng.randint(0, 3)
+        d, alt = rng.choice("dmyZ"), rng.choice([None, None, "", "[0-9]", "a|b"])
+        return {"mod": "datetime", "fn": "slt_seq", "xs": xs, "d": d, "alt": alt,
+                "_py": res_of(lambda: _strptime.TimeRE._TimeRE__seqToRE(None, iter(xs), d, alt))}
+    if k < 0.65:
+        y = rng.choice([0, 1, 9999, 10000, -1, 2 ** 31 - 1, 2 ** 31, -2 ** 31 - 1, 2 ** 70] + [rng.randint(1, 9999)] * 20)
+        w, d, mon = rng.choice([0, 0, 1, 53, rng.randint(0, 53), rng.randint(-9, 99)]), rng.randint(0, 6), rng.random() < 0.5
+        return {"mod": "datetime", "fn": "slt_julian", "y": y, "w": w, "d": d, "mon": mon,
+                "_py": res_of(lambda: _strptime._calc_julian_from_U_or_W(y, w, d, mon))}
+    name = rng.choice([None, "", "UTC", "CET", "é"])
+    g = rng.choice([0, 0, 86399, -86399, 86400, -86400, 86401, -86401, 86400 * 999999999, 86400 * 10 ** 9, -86400 * 10 ** 9,
+                    -86400 * 999999999, 86400 * 2 ** 31, -86400 * 2 ** 31 - 1, rng.randint(-90000, 90000), 10 ** 30])
+    u = rng.choice([0, 0, 1, -1, 999999, -999999, 1000000, rng.randint(-999999, 999999)])
+
+    def go():
+        t = _strptime._parse_tz(name, g, u)
+        o = t.utcoffset(None)
+        nm = t.__getinitargs__()[1:]
+        return [0 if t is _strptime.datetime_timezone.utc else 1, [o.days, o.seconds, o.microseconds], nm[0] if nm else None]
+    return {"mod": "datetime", "fn": "slt_parse_tz", "name": name, "g": g, "u": u, "_py": res_of(go)}
+
+
 METHODS = ["slt_weekday", "slt_month", "slt_ampm", "slt_alt", "slt_tz", "slt_fmt_month", "slt_fmt_weekday",
            "slt_dt", "slt_dt"]
 
@@ -578,6 +876,9 @@ def gen_case(rng):
     k = rng.random()
     if os.environ.get("STRP_NOREAL"):
         k = 0.12 + 0.88 * k
+    only = os.environ.get("STRP_ONLY")
+    if only == "whole" or (not only and rng.random() < 0.35):
+        return whole_case(rng) if rng.random() < 0.8 else helper_case(rng)
     if k < 0.12 and REAL:
         return dict(rng.choice(REAL))
     if k < 0.4:

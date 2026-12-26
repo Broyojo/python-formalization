@@ -621,7 +621,7 @@ datetime-format-via-strftime	proven	Lib/_pydatetime.py	date.__format__,time.__fo
 datetime-sanitize-isoformat	proven	Lib/_pydatetime.py	C _sanitize_isoformat_str
 strptime-julian-weekday	proven	Lib/_strptime.py	_calc_julian_from_U_or_W
 strptime-seqtore-sorted	proven	Lib/_strptime.py	TimeRE.__seqToRE
-strptime-compile-errors	proven	Lib/_strptime.py	TimeRE.pattern,TimeRE.compile,TimeRE.__init__
+strptime-compile-errors	proven	Lib/_strptime.py	TimeRE.compile
 strptime-methods	proven	Lib/_strptime.py	_strptime,_strptime_datetime_date,_strptime_datetime_time,_strptime_datetime_datetime,_parse_tz,C datetime_time_strptime_impl,C datetime_datetime_strptime_impl
 datetime-strptime-wrappers	proven	Lib/_pydatetime.py	date.strptime,time.strptime,datetime.strptime
 datetime-date-isoformat-roundtrip	proven	Lib/_pydatetime.py	date.isoformat,date.fromisoformat,datetime.fromisoformat,_parse_isoformat_date,_read_isoformat_component,_find_isoformat_datetime_separator,_is_ascii_digit,C date_isoformat,C datetime_date_fromisoformat_impl,C datetime_datetime_fromisoformat_impl,C tzinfo_from_isoformat_results,C parse_isoformat_date,C _find_isoformat_datetime_separator
@@ -872,6 +872,13 @@ datetime-c-time-strftime-whole	proven	Modules/_datetimemodule.c	C datetime_time_
 datetime-fromtimestamp-utc-float-twins	proven	Modules/_datetimemodule.c	C datetime_datetime_fromtimestamp_impl,C datetime_datetime_utcfromtimestamp_impl,C datetime_from_timestamp,C datetime_from_timet_and_us,datetime.fromtimestamp,datetime.utcfromtimestamp,datetime._fromtimestamp
 datetime-fromtimestamp-obj-twins	refuted	Modules/_datetimemodule.c	C datetime_from_timestamp,datetime._fromtimestamp
 datetime-c-fromtimestamp-year-message	refuted	Modules/_datetimemodule.c	C datetime_from_timet_and_us,C datetime_datetime_utcfromtimestamp_impl
+strptime-seqtore-exact	proven	Lib/_strptime.py	TimeRE.__seqToRE
+strptime-julian-exact	proven	Lib/_strptime.py	_calc_julian_from_U_or_W
+strptime-parse-tz-exact	proven	Lib/_strptime.py	_parse_tz
+strptime-pattern-exact	proven	Lib/_strptime.py	TimeRE.pattern
+strptime-time-re-init	proven	Lib/_strptime.py	TimeRE.__init__
+strptime-core-exact	proven	Lib/_strptime.py	_strptime
+strptime-whole	proven	Lib/_strptime.py	_strptime
 fractions-ctor-normalizes	proven	Lib/fractions.py	Fraction.__new__
 fractions-ctor-one-arg	proven	Lib/fractions.py	Fraction.__new__
 fractions-ctor-zero-denominator	refuted	Lib/fractions.py	Fraction.__new__
@@ -5488,6 +5495,9 @@ textlibs-csv-dictwriter-rows	proven	Lib/csv.py	DictWriter.writeheader,DictWriter
 textlibs-csv-sniff-any	proven	Lib/csv.py	Sniffer.sniff
 textlibs-csv-guess-quote	proven	Lib/csv.py	Sniffer._guess_quote_and_delimiter
 textlibs-csv-guess-delimiter	proven	Lib/csv.py	Sniffer._guess_delimiter
+textlibs-csv-dialect-new-any	proven	Modules/_csv.c	dialect_new
+textlibs-csv-call-dialect-any	proven	Modules/_csv.c	_call_dialect
+textlibs-csv-register-any	proven	Modules/_csv.c	csv_register_dialect
 textlibs-plist-load	proven	Lib/plistlib.py	load
 textlibs-plist-dump	proven	Lib/plistlib.py	dump
 textlibs-plist-xr-init	proven	Lib/plistlib.py	_PlistParser.__init__

@@ -761,21 +761,141 @@ theorem reuseNeverFails_refuted : ¬ReuseNeverFails := by
   rw [callDialectLaw_proven.1] at hr
   cases hr
 
-/-- `Dialect_reduce`: a dialect cannot be pickled or copied through `__reduce__` or `__reduce_ex__`,
-with the name of its own class in the message, unless that class defines the method. -/
+/-- The number of bytes of the UTF-8 text. -/
+def utf8Bytes (l : List Char) : Nat := (l.map Char.utf8Size).sum
+
+/-- `p` is what `%.100s` prints of the type name `tp`: with `short` the part of `tp` after its last dot, or all of it, `p` is the
+longest prefix of `short` with at most 100 bytes of UTF-8. -/
+def PickleName (tp p : List Char) : Prop :=
+  ∃ pre rest, tp = pre ++ (p ++ rest) ∧ '.' ∉ p ++ rest ∧ (pre = [] ∨ ∃ q, pre = q ++ ['.']) ∧
+    utf8Bytes p ≤ 100 ∧ ∀ c r, rest = c :: r → 100 < utf8Bytes p + c.utf8Size
+
+theorem cutBytes_spec (n : Nat) (l : List Char) :
+    ∃ rest, l = cutBytes n l ++ rest ∧ utf8Bytes (cutBytes n l) ≤ n ∧
+      ∀ c r, rest = c :: r → n < utf8Bytes (cutBytes n l) + c.utf8Size := by
+  induction l generalizing n with
+  | nil => exact ⟨[], rfl, by simp [cutBytes, utf8Bytes], by simp⟩
+  | cons c cs ih =>
+    unfold cutBytes
+    by_cases h : c.utf8Size ≤ n
+    · obtain ⟨rest, h1, h2, h3⟩ := ih (n - c.utf8Size)
+      rw [if_pos h]
+      refine ⟨rest, by rw [List.cons_append, ← h1], ?_, fun d r hd => ?_⟩
+      · simp only [utf8Bytes, List.map_cons, List.sum_cons] at h2 ⊢; omega
+      · have := h3 d r hd
+        simp only [utf8Bytes, List.map_cons, List.sum_cons] at this ⊢; omega
+    · rw [if_neg h]
+      refine ⟨c :: cs, rfl, by simp [utf8Bytes], fun d r hd => ?_⟩
+      obtain ⟨rfl, _⟩ := List.cons.inj hd
+      simp [utf8Bytes]; omega
+
+theorem typeNameOf_spec (tp : List Char) :
+    ∃ pre, tp = pre ++ typeNameOf tp ∧ '.' ∉ typeNameOf tp ∧ (pre = [] ∨ ∃ q, pre = q ++ ['.']) := by
+  refine ⟨(tp.reverse.dropWhile (· ≠ '.')).reverse, ?_, ?_, ?_⟩
+  · rw [typeNameOf, ← List.reverse_append, List.takeWhile_append_dropWhile, List.reverse_reverse]
+  · intro h
+    rw [typeNameOf, List.mem_reverse] at h
+    have := List.all_takeWhile (p := fun c : Char => decide (c ≠ '.')) (l := tp.reverse)
+    simpa using List.all_eq_true.1 this _ h
+  · cases h : tp.reverse.dropWhile (· ≠ '.') with
+    | nil => exact .inl rfl
+    | cons c r =>
+      refine .inr ⟨r.reverse, ?_⟩
+      have := List.head_dropWhile_not (p := fun c : Char => decide (c ≠ '.')) (l := tp.reverse) (by rw [h]; simp)
+      simp only [h, List.head_cons] at this
+      have hc : c = '.' := by simpa using this
+      rw [List.reverse_cons, hc]
+
+theorem pickleName_of (tp : List Char) : PickleName tp (cutBytes 100 (typeNameOf tp)) := by
+  obtain ⟨pre, h1, h2, h3⟩ := typeNameOf_spec tp
+  obtain ⟨rest, h4, h5, h6⟩ := cutBytes_spec 100 (typeNameOf tp)
+  exact ⟨pre, rest, by rw [← h4]; exact h1, by rw [← h4]; exact h2, h3, h5, h6⟩
+
+/-- `PickleName` leaves no choice. -/
+theorem pickleName_unique {tp p p' : List Char} (h : PickleName tp p) (h' : PickleName tp p') : p = p' := by
+  obtain ⟨a, r, h1, h2, h3, h4, h5⟩ := h
+  obtain ⟨a', r', h1', h2', h3', h4', h5'⟩ := h'
+  have hs : ∀ {a a' s s' : List Char}, a ++ s = a' ++ s' → '.' ∉ s → '.' ∉ s' → (a = [] ∨ ∃ q, a = q ++ ['.']) →
+      (a' = [] ∨ ∃ q, a' = q ++ ['.']) → a.length ≤ a'.length → s = s' := by
+    intro a a' s s' he hs hs' ha ha' hl
+    obtain ⟨t, ht⟩ := List.prefix_of_prefix_length_le ⟨s, rfl⟩ ⟨s', he.symm⟩ hl
+    subst ht
+    rw [List.append_assoc] at he
+    have he := List.append_cancel_left he
+    rcases ha' with ha' | ⟨q, ha'⟩
+    · have : t = [] := (List.append_eq_nil_iff.1 ha').2
+      simpa [this] using he
+    · rcases List.eq_nil_or_concat t with rfl | ⟨t', c, rfl⟩
+      · simpa using he
+      · rw [List.concat_eq_append, ← List.append_assoc] at ha'
+        have hc := List.append_inj_right' ha' rfl
+        cases hc
+        exact absurd (by rw [he]; simp) hs
+  have hsh : p ++ r = p' ++ r' := by
+    rcases Nat.le_total a.length a'.length with hl | hl
+    · exact hs (h1.symm.trans h1') h2 h2' h3 h3' hl
+    · exact (hs (h1'.symm.trans h1) h2' h2 h3' h3 hl).symm
+  have hp : ∀ {p p' r r' : List Char}, p ++ r = p' ++ r' → utf8Bytes p' ≤ 100 →
+      (∀ c x, r = c :: x → 100 < utf8Bytes p + c.utf8Size) → p.length ≤ p'.length → p = p' := by
+    intro p p' r r' he h1 h2 hl
+    obtain ⟨t, ht⟩ := List.prefix_of_prefix_length_le ⟨r, rfl⟩ ⟨r', he.symm⟩ hl
+    subst ht
+    rw [List.append_assoc] at he
+    have he := List.append_cancel_left he
+    cases t with
+    | nil => simp
+    | cons c t =>
+      have := h2 c _ he
+      simp only [utf8Bytes, List.map_append, List.map_cons, List.sum_append, List.sum_cons] at h1 this
+      omega
+  rcases Nat.le_total p.length p'.length with hl | hl
+  · exact hp hsh h4' h5 hl
+  · exact (hp hsh.symm h4 h5' hl).symm
+
+/-- `Dialect_reduce`: `__reduce__` and `__reduce_ex__` of a dialect always raise `TypeError("cannot pickle '...' instances")`, with
+the name of its own class: the part of `tp_name` after the last dot, cut to the longest prefix with at most 100 bytes of UTF-8.
+Only a class that defines the method itself decides what happens. -/
 def DialectNoPickle : Prop :=
-  (∀ (t : TyName) (d : Dialect) (m : String),
-    dialectPickle (.dialect t d) m = .error (.typeError s!"cannot pickle '{t.short}' instances")) ∧
-  (∀ (t : TyName) (d : Dialect) (l : Option Obj) (a : List (String × Except PyExc Obj))
-    (i : Except PyExc Unit) (m : String), a.lookup m = Option.none →
-    dialectPickle (.dialectX t d l a i) m = .error (.typeError s!"cannot pickle '{t.short}' instances")) ∧
-  (∀ (t : TyName) (d : Dialect) (l : Option Obj) (a : List (String × Except PyExc Obj))
-    (i : Except PyExc Unit) (m : String) (x : Obj), a.lookup m = some (.ok x) →
-    dialectPickle (.dialectX t d l a i) m = .ok ())
+  ∀ (t : TyName) (p : List Char), PickleName t.tp.toList p →
+    let refused : Py Unit := .error (.typeError ("cannot pickle '" ++ String.ofList p ++ "' instances"))
+    dialectReduce t = refused ∧
+    (∀ (d : Dialect) (m : String), dialectPickle (.dialect t d) m = refused) ∧
+    (∀ (d : Dialect) (l : Option Obj) (a : List (String × Except PyExc Obj)) (i : Except PyExc Unit) (m : String),
+      (a.lookup m = Option.none → dialectPickle (.dialectX t d l a i) m = refused) ∧
+      (∀ x, a.lookup m = some (.ok x) → dialectPickle (.dialectX t d l a i) m = .ok ()) ∧
+      (∀ e, a.lookup m = some (.error e) → dialectPickle (.dialectX t d l a i) m = .error e))
 
 theorem dialectNoPickle_proven : DialectNoPickle := by
-  refine ⟨fun t d m => rfl, fun t d l a i m h => ?_, fun t d l a i m x h => ?_⟩ <;>
-    simp [dialectPickle, h, dialectReduce]
+  intro t p hp
+  have h : dialectReduce t = .error (.typeError ("cannot pickle '" ++ String.ofList p ++ "' instances")) := by
+    rw [pickleName_unique hp (pickleName_of _)]
+    rfl
+  refine ⟨h, fun d m => h, fun d l a i m => ⟨fun hl => ?_, fun x hl => ?_, fun e hl => ?_⟩⟩ <;>
+    simp only [dialectPickle, hl]
+  exact h
+
+/-- Every type has such a name, so the statement speaks of every type. -/
+theorem pickleName_exists (t : TyName) : ∃ p, PickleName t.tp.toList p := ⟨_, pickleName_of _⟩
+
+/-- Wrong: the whole name, whatever its length; the module and the dot kept; 100 characters and not 100 bytes. -/
+def reduceW1 (t : TyName) : Py Unit := .error (.typeError s!"cannot pickle '{String.ofList (typeNameOf t.tp.toList)}' instances")
+def reduceW2 (t : TyName) : Py Unit := .error (.typeError s!"cannot pickle '{String.ofList (cutBytes 100 t.tp.toList)}' instances")
+def reduceW3 (t : TyName) : Py Unit :=
+  .error (.typeError s!"cannot pickle '{String.ofList ((typeNameOf t.tp.toList).take 100)}' instances")
+
+/-- What `DialectNoPickle` says of a function in the place of `Dialect_reduce`. -/
+def ReduceIs (f : TyName → Py Unit) : Prop :=
+  ∀ (t : TyName) (p : List Char), PickleName t.tp.toList p →
+    f t = .error (.typeError ("cannot pickle '" ++ String.ofList p ++ "' instances"))
+
+theorem reduceIs_unique {f : TyName → Py Unit} (h : ReduceIs f) (t : TyName) : f t = dialectReduce t :=
+  h t _ (pickleName_of _)
+
+theorem reduceW1_refuted : ¬ReduceIs reduceW1 := fun h =>
+  absurd (reduceIs_unique h ⟨"", String.ofList (List.replicate 101 'x'), ""⟩) (by decide +kernel)
+theorem reduceW2_refuted : ¬ReduceIs reduceW2 := fun h => absurd (reduceIs_unique h dialectTy) (by decide +kernel)
+theorem reduceW3_refuted : ¬ReduceIs reduceW3 := fun h =>
+  absurd (reduceIs_unique h ⟨"", String.ofList (List.replicate 100 'é'), ""⟩) (by decide +kernel)
 
 /-! ### The registry -/
 

@@ -14,6 +14,8 @@ import PyLean.Datetime.CmpProps
 import PyLean.Datetime.Refute2
 import PyLean.Datetime.MiscProps
 import PyLean.Datetime.OpenProps
+import PyLean.Datetime.StrptimeBodies
+import PyLean.Datetime.StrptimeWrong
 import PyLean.Datetime.ChangedProps
 import PyLean.Datetime.ZoneRuleProps
 import PyLean.Datetime.ZoneLoadProps
@@ -875,10 +877,11 @@ def entries : List Entry := [
     source := "code comment; invariant", status := .proven
     prop := ``SeqToRESorted, thm := some ``seqToRESorted_proven },
   { id := "strptime-compile-errors", pyFile := "Lib/_strptime.py"
-    pyFns := ["TimeRE.pattern", "TimeRE.compile", "TimeRE.__init__"]
-    statement := "Once the locale formats are translated, a bad format produces only ValueError, never the internal KeyError."
-    source := "no internal error leaking", status := .proven
-    prop := ``StrptimeCompileErrors, thm := some ``strptimeCompileErrors_proven },
+    pyFns := ["TimeRE.compile"]
+    statement := "TimeRE.compile(format) in every world: an exception of pattern(format) is the outcome, so a bad directive is a KeyError here and not a ValueError; otherwise the outcome is that of re.compile for the pattern and re.IGNORECASE, whatever it is, such as re.PatternError (no ValueError) for a format that has a group twice ('%d %d %Y'). Nothing else happens."
+    source := "_strptime.py:502-504", status := .proven
+    prop := ``CompileBody, thm := some ``compileBody_proven
+    notes := "StrptimeWhole.lean, StrptimePatSpec.lean, StrptimeCoreSpec.lean, StrptimeWrong.lean. What leaves the file (_getlang, time.tzname and time.daylight, LocaleTime(), the truth of the argument, warnings.warn, re.compile, the match) is any function of the state that can raise and change anything. The re engine is a parameter. pattern is strptime-pattern-exact. An earlier version of this entry said that a bad format gives only ValueError, which is false in CPython: gh-48680 (closed) is about the PatternError. Wrong functions refuted: no flag, every exception made a ValueError, the format compiled as it is, compiled twice." },
   { id := "strptime-methods", pyFile := "Lib/_strptime.py"
     pyFns := ["_strptime", "_strptime_datetime_date", "_strptime_datetime_time", "_strptime_datetime_datetime", "_parse_tz", "C datetime_time_strptime_impl", "C datetime_datetime_strptime_impl"]
     statement := "When datetime.strptime succeeds, date.strptime gives its date and time.strptime its time and tzinfo, for the same match."
@@ -2364,7 +2367,49 @@ def entries : List Entry := [
     source := "undisputed invariant (no signed overflow); check_date_args message", status := .refuted
     prop := ``T12.FromtimestampYearMessage, thm := some ``T12.fromtimestampYearMessage_refuted
     bug := some "datetime-tm-year-int-overflow"
-    notes := "utcfromtimestamp(67767976233532800): glibc's tm_year is 2**31 - 1900; tm.tm_year + 1900 overflows int (:5623), and the 3.15.2 build reports year -2147483648." }
+    notes := "utcfromtimestamp(67767976233532800): glibc's tm_year is 2**31 - 1900; tm.tm_year + 1900 overflows int (:5623), and the 3.15.2 build reports year -2147483648." },
+  { id := "strptime-seqtore-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["TimeRE.__seqToRE"]
+    statement := "__seqToRE(to_convert, directive, altregex) for all texts: '' when there is no value or all are empty, also with an altregex; otherwise '(?P<directive>...)' around the values, longest first and those of one length in the order they came, each with a backslash before every character that re.escape escapes, joined with '|', and then '|' and altregex as it is, if there is one."
+    source := "_strptime.py:433-451; Lib/re/__init__.py (escape)", status := .proven
+    prop := ``SeqToREBody, thm := some ``seqToREBody_proven
+    notes := "StrptimeSpec.lean; seqToRE_unique: one function satisfies it. Values are str. Wrong functions refuted: always '', the given order, altregex escaped, altregex dropped, the reverse order among values of one length. difftest datetime_strptime_diff.py slt_seq." },
+  { id := "strptime-julian-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["_calc_julian_from_U_or_W"]
+    statement := "_calc_julian_from_U_or_W for all ints: for a year from 1 to 9999, week 1 starts at the first Monday of January (the first Sunday when weeks start on Sunday), week w starts 7 * (w - 1) days later, and the result is the day of the year of the weekday asked for in that week, 0 or less before January 1; week 0 is the week before week 1, but in a year that starts with week 1 it is week 1 itself. For any other year it is the ValueError of date(year, 1, 1), or its OverflowError when the year does not fit a C int."
+    source := "_strptime.py:513-531; time.strftime %U and %W docs", status := .proven
+    prop := ``JulianBody, thm := some ``julianBody_proven
+    notes := "StrptimeSpec.lean; calcJulian_unique. date is the one of _datetime. In a year that starts with week 1 the regular expression lets week 0 through and the date is one of week 1, as the body does. Wrong functions refuted: one week late, week 0 always taken as week 1, always an exception, weeks that always start on Monday. difftest datetime_strptime_diff.py slt_julian." },
+  { id := "strptime-parse-tz-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["_parse_tz"]
+    statement := "_parse_tz(tzname, gmtoff, gmtoff_fraction) for None or any str and all ints: an offset of gmtoff seconds and gmtoff_fraction microseconds strictly inside one day either way gives a timezone with exactly that offset and with the name if it is not empty; None and '' give one without a name, which is timezone.utc itself for no offset. An offset of a day or more is the ValueError of timezone, and one that no timedelta holds is an OverflowError."
+    source := "_strptime.py:822-827; Modules/_datetimemodule.c (new_timezone, timedelta)", status := .proven
+    prop := ``ParseTzBody, thm := some ``parseTzBody_proven
+    notes := "StrptimeSpec.lean; parseTz_unique. timedelta and timezone are those of _datetime. The ValueError text ends with the repr of the offset and is modelled as '~'. Wrong functions refuted: the name dropped, the microseconds dropped, the sign dropped, an empty name kept, UTC for an offset of a day. difftest datetime_strptime_diff.py slt_parse_tz." },
+  { id := "strptime-pattern-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["TimeRE.pattern"]
+    statement := "TimeRE.pattern(format) for every str, every mapping and every world: each of \\ . ^ $ * + ? ( ) { } [ ] | gets a backslash, then each longest run of white space becomes \\s+, then each apostrophe becomes ['ʼ]; then from left to right each % with what follows it (flags -_0^#, a width, O or E, a colon or a backslash, one character that is no newline, each as long as it can be) is replaced by its entry in the mapping, and the first one that has none is a KeyError with that directive. Then, with none of the directives Y, y and G, a d is the ValueError about a day of month without a year, and otherwise an e gives the DeprecationWarning, whose exception is the outcome."
+    source := "_strptime.py:453-500", status := .proven
+    prop := ``PatternBody, thm := some ``patternBody_proven
+    notes := "StrptimeWhole.lean, StrptimePatSpec.lean, StrptimeCoreSpec.lean, StrptimeWrong.lean. What leaves the file (_getlang, time.tzname and time.daylight, LocaleTime(), the truth of the argument, warnings.warn, re.compile, the match) is any function of the state that can raise and change anything. pattern_unique. Limits: no lone surrogates, no subclass of str. A directive with a flag or a width, such as %-d, is looked up with it, so it is a KeyError. Wrong functions refuted: always '', no warning for %e, the warning also with a year, the KeyError made a ValueError, an unknown directive kept, the exception of the warning dropped. strptime-day-needs-year is the bug that O forms such as %Od are not seen by these checks." },
+  { id := "strptime-time-re-init", pyFile := "Lib/_strptime.py"
+    pyFns := ["TimeRE.__init__"]
+    statement := "TimeRE(locale_time) for every LocaleTime and every world: an argument that is false, or none, is replaced by a new LocaleTime(), and the exception of its truth test or of LocaleTime() is the outcome. Then the mapping is the table of baseEntry: every key with its regular expression, the names of the locale through __seqToRE, the months without the empty name of month 0 and with what _fixmonths adds, the O keys with LC_alt_digits or, without them, two digits. Then D, F, T, R, r, X, x and c are set in this order to pattern() of %m/%d/%y, %Y-%m-%d, %H:%M:%S, %H:%M and the four formats of the locale, where each sees the ones before it, and an exception (KeyError for an unknown directive, ValueError for %d without a year) is the outcome. No other key is there."
+    source := "_strptime.py:343-431", status := .proven
+    prop := ``TimeREInitBody, thm := some ``timeREInitBody_proven
+    notes := "StrptimeWhole.lean, StrptimePatSpec.lean, StrptimeCoreSpec.lean, StrptimeWrong.lean. What leaves the file (_getlang, time.tzname and time.daylight, LocaleTime(), the truth of the argument, warnings.warn, re.compile, the match) is any function of the state that can raise and change anything. init_unique. The LocaleTime has lists of str and str formats, as LocaleTime.__init__ makes them (strptime-locale-init-exact); timezone is in the order its sets are iterated. __seqToRE is strptime-seqtore-exact, _fixmonths strptime-fixmonths-exact, pattern strptime-pattern-exact. Wrong functions refuted: a false argument used, full names for %a, a bad locale format left out, a key for every directive." },
+  { id := "strptime-core-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["_strptime"]
+    statement := "_strptime after the match, for every LocaleTime and all groups in the order of the pattern. Each group in turn: Y, G, m, d, H, M, S, j, U, W, V as numbers (m, d, H, I, M, S, y, C by the alternative digits first); y below 69 is 20yy and otherwise 19yy, with C it is 100 * C + y; I with the second am_pm name adds 12, and 12 is 0 without it; f is padded to six digits; the names by their position in lower case; w and u as Monday 0; z and :z as sign, hours, minutes, seconds and fraction, with 'Inconsistent use of :'; Z as the position of the name, which is not used when both names are the same with daylight saving time, except for utc and gmt. An exception of one ends it. Then the refused combinations with their texts in this order: %G with %j, %G without %V or a weekday, %V without %G and without a year or a weekday, %V with %Y. The year is 1900, or 1904 for February 29 and 1900 in the result; without other fields the result is January 1, midnight, isdst -1. The date is from the day of the year, else with a weekday from the %U or %W week, where a day before January 1 is in the year before, or from the ISO week, else from month and day; the weekday is the one given or that of the date."
+    source := "_strptime.py:589-807; time.strptime docs (defaults)", status := .proven
+    prop := ``StrptimeCoreBody, thm := some ``strptimeCoreBody_proven
+    notes := "StrptimeCoreSpec.lean; core_unique. Limits: the groups are what the match found, and the re engine that finds them is a parameter; only the groups z and colon_z can have taken no part, which the regular expressions of strptime-time-re-init ensure; a text of an offset that they do not match has the outcome of the mirror (parseZ). int() and str.lower() are the models of the project. Wrong functions refuted: 1970 as the default year, 1904 kept, %G with %j not refused, %U as %W, the weekday always from the date, %C ignored, the sign of the offset ignored." },
+  { id := "strptime-whole", pyFile := "Lib/_strptime.py"
+    pyFns := ["_strptime"]
+    statement := "_strptime(data_string, format) as a whole, in every world: a TypeError with its text for an argument that is no str, the first one first; then the cached TimeRE is replaced, and the cache of regular expressions emptied, when the language, the time zone names or the daylight flag changed, with nothing changed if TimeRE() raises; a cache of more than five is emptied; the regular expression comes from the cache or from compile(), and then goes into it. A KeyError of compile() is the ValueError 'stray % in format ...' or '... is a bad directive in format ...', any other exception is the outcome as it is, so also re.PatternError. No match is the ValueError 'time data %r does not match format %r'. A match that ends early is 'unconverted data remains: ...', or 'Missing colon in %:z before ...'. Otherwise the result is that of strptime-core-exact with the time zone names of now."
+    source := "_strptime.py:534-807; time.strptime docs", status := .proven
+    prop := ``StrptimeBody, thm := some ``strptimeBody_proven
+    notes := "StrptimeWhole.lean, StrptimePatSpec.lean, StrptimeCoreSpec.lean, StrptimeWrong.lean. What leaves the file (_getlang, time.tzname and time.daylight, LocaleTime(), the truth of the argument, warnings.warn, re.compile, the match) is any function of the state that can raise and change anything. strptime_unique; the part after the match is strptimeCore, for which strptime-core-exact leaves one function. Limits: the re engine is a parameter: which texts a pattern matches and what the groups are is stated nowhere; no lone surrogates and no subclass of str; the lock is taken to be free; a KeyError that a hook raises has one str argument. re.PatternError for '%d %d %Y' is gh-48680 (closed), so it has no bug record here. Wrong functions refuted: a change of the locale not seen, the cache never used, a full cache loses one entry only, PatternError made a ValueError, the format checked first, the rest of the text ignored. difftest datetime_strptime_diff.py slt_whole." }
 ]
 
 end PyLean.Datetime

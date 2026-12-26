@@ -1772,6 +1772,7 @@ import csv
 import _csv
 import json
 import textlibs_csv_obj as csv_objs
+import textlibs_csv_dia as csv_dia
 
 
 def cps(t):
@@ -2296,6 +2297,11 @@ class CsvArea:
         elif k == "pickle":
             c["obj"] = r.choice([cls.dsub(r), cls.dsub(r), {"d": cps("excel")}])
             c["method"] = r.choice(["__reduce__", "__reduce_ex__"])
+            if r.random() < 0.5:  # a class name around the 100 bytes of %.100s
+                n = r.choice([0, 1, 30, 48, 49, 50, 96, 97, 98, 99, 100, 101, 102, 150])
+                c["fn"] = "csv.pickname"
+                c["name"] = cps(r.choice(["", "a.", "x" * 90 + ".", "é.b."]) + r.choice("xé€") * r.choice([0, n]) + r.choice(["", "x", "y"]) * n
+                                + r.choice(["é", "€", "\U0001f600", "x"]) * r.randint(1, 60))
         elif k == "ltget":
             c["obj"] = cls.dsub(r)
         else:
@@ -2305,6 +2311,8 @@ class CsvArea:
 
     @classmethod
     def gen(cls, r):
+        if os.environ.get("CSV_DIA") == "1" or r.random() < 0.15:
+            return csv_dia.gen(r)
         if os.environ.get("CSV_OBJ") == "1" or r.random() < 0.15:
             return csv_objs.gen_dicts(r) if r.random() < 0.4 else csv_objs.gen(r)
         if os.environ.get("CSV_SNIFF") == "1" or r.random() < 0.1:
@@ -2513,6 +2521,8 @@ class CsvArea:
     @classmethod
     def run(cls, c):
         fn = c["fn"].split(".")[1]
+        if fn == "dia":
+            return csv_dia.run(c)
         if fn == "obj":
             return csv_objs.run(c)
         if fn == "dicts":
@@ -2548,6 +2558,10 @@ class CsvArea:
             ctx = CsvCtx()
             if fn == "pickle":
                 getattr(csv_obj(c["obj"], ctx), c["method"])(*([2] if c["method"] == "__reduce_ex__" else []))
+                return None
+            if fn == "pickname":
+                o = type(txt(c["name"]), (_csv.Dialect,), {})()
+                getattr(o, c["method"])(*([2] if c["method"] == "__reduce_ex__" else []))
                 return None
             if fn == "ltget":
                 x = csv_obj(c["obj"], ctx).lineterminator

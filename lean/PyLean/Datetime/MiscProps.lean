@@ -233,7 +233,7 @@ def CalcJulianWeekday : Prop :=
 theorem calcJulianWeekday_proven : CalcJulianWeekday := by
   intro year w dow mon j h
   unfold calcJulianFromUorW at h
-  cases hd : checkDate year 1 1 with
+  cases hd : dateC year 1 1 with
   | error e => simp [hd, bind, Except.bind] at h
   | ok r =>
     simp only [hd, bind, Except.bind, pure, Except.pure] at h
@@ -290,28 +290,6 @@ theorem seqToRESorted_proven : SeqToRESorted := by
   intro xs
   obtain ⟨h1, h2⟩ := sortByLen_aux xs [] List.Pairwise.nil
   exact ⟨h1, by unfold sortByLenDesc; simpa using h2⟩
-
-/-- `TimeRE.compile`: once the locale formats have been translated, a bad format only
-ever produces `ValueError`, never the internal `KeyError`. -/
-def StrptimeCompileErrors : Prop :=
-  ∀ (lt : LocaleTimeV) (format : String) (m : List (String × String)), timeREMap lt = .ok m →
-    (∃ p, strptimeCompile lt format = .ok p) ∨ (strptimeCompile lt format).raises "ValueError"
-
-theorem strptimeCompileErrors_proven : StrptimeCompileErrors := by
-  intro lt format m hm
-  unfold strptimeCompile
-  rw [hm]
-  simp only
-  cases timeREPattern (fun k => List.lookup k m) format with
-  | ok p => exact Or.inl ⟨p, rfl⟩
-  | error e =>
-    cases e with
-    | key bad =>
-      refine Or.inr ⟨_, rfl, ?_⟩
-      unfold badDirectiveError
-      dsimp only
-      split <;> rfl
-    | value msg => exact Or.inr ⟨_, rfl, rfl⟩
 
 theorem newDT_inv (dt r : DT) (h : newDT dt = .ok r) :
     r = dt ∧ checkDate dt.y dt.m dt.d = .ok (dt.y, dt.m, dt.d) ∧
