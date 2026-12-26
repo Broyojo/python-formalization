@@ -1229,6 +1229,172 @@ def getattr_arg(x):
     return BadRepr()
 
 
+# ---------------------------------------------------------------- SignalDict and Context on one heap (CHeapDiff.lean)
+
+SDH_OPS = ["eq", "eq", "eq", "ne", "ne", "lt", "le", "gt", "ge"]
+SDH_OTHER = {"[]": [], "[1]": [1], "0.0": 0.0, "1.5": 1.5, "''": "", "'abc'": "abc", "()": (), "(1,)": (1,), "7": 7}
+SDH_NUM = ["prec", "Emin", "Emax", "capitals", "clamp"]
+
+
+def sdh_truth(rng, live):
+    r = rng.random()
+    if r < 0.5:
+        return "f"
+    if r < 0.85:
+        return "t"
+    if r < 0.93 or not live:
+        return "r"
+    return ["e", rng.choice(live), rng.choice(ALL_SIGNALS), rng.random() < 0.6, rng.choice("ttffr")]
+
+
+def sdh_dict(rng, live, calm=False):
+    keys = list(ALL_SIGNALS)
+    rng.shuffle(keys)
+    r = rng.random()
+    if r < 0.08:
+        keys = []
+    elif r < 0.16:
+        keys.pop()
+    elif r < 0.24:
+        keys[rng.randrange(9)] = "other"
+    elif r < 0.3:
+        keys.append(rng.choice(["other", "hugeint"]))
+    quiet = calm or rng.random() < 0.6
+    return ["sdict", [[k, rng.choice("tf") if quiet else sdh_truth(rng, live)] for k in keys], rng.random() < 0.3]
+
+
+def sdh_val(rng, name, live):
+    if name in ("traps", "flags"):
+        r = rng.random()
+        if r < 0.3 and live:
+            return ["sd", 2 * rng.choice(live) + rng.randrange(2)]
+        if r < 0.75:
+            return sdh_dict(rng, live)
+    return gen_attr(rng, name)
+
+
+def gen_sdh(rng):
+    n = rng.choice([1, 2, 2, 3])
+    live = list(range(n))
+    steps = [["new", rng.randrange(3)] for _ in range(n)]
+    for _ in range(rng.choice([1, 2, 4, 8])):
+        r = rng.random()
+        sds = [100] + [x for i in range(n) for x in (2 * i, 2 * i + 1)] * 3
+        if r < 0.04:
+            steps.append(["new", rng.randrange(3)])
+            live.append(n)
+            n += 1
+        elif r < 0.08 and len(live) > 1:
+            steps.append(["dealloc", live.pop(rng.randrange(len(live)))])
+        elif r < 0.22:
+            kw = {}
+            for k in ["prec", "rounding", "Emin", "Emax", "capitals", "clamp", "flags", "traps"]:
+                if rng.random() < 0.35:
+                    good = {"prec": "5", "Emin": "-7", "Emax": "9", "capitals": "0", "clamp": "1"}
+                    kw[k] = ["int", good[k]] if k in good and rng.random() < 0.6 else (
+                        None if rng.random() < 0.1 else sdh_val(rng, k, live))
+            steps.append(["init", rng.choice(live), kw])
+        elif r < 0.42:
+            name = rng.choice(SDH_NUM + ["rounding", "traps", "traps", "flags", "flags", "nope", "copy", None])
+            v = ["int", "1"] if name in ("nope", "copy", None) else sdh_val(rng, name, live)
+            steps.append(["attr", rng.choice(live), name, v])
+        elif r < 0.45:
+            steps.append(["del", rng.choice(live), rng.choice(["prec", "traps", "flags", "nope", None])])
+        elif r < 0.47:
+            steps.append(["null", rng.choice(live), rng.choice(SDH_NUM)])
+        elif r < 0.55:
+            steps.append(["act", rng.choice(live), rng.choice(ACTS)])
+        elif r < 0.65:
+            steps.append(["get", rng.choice(sds), rng.choice(ALL_SIGNALS + ["other", "unhash", "hugeint"])])
+        elif r < 0.8:
+            steps.append(["set", rng.choice(sds), rng.choice(ALL_SIGNALS * 3 + ["other", "unhash"]), sdh_truth(rng, live)])
+        elif r < 0.82:
+            steps.append(["dels", rng.choice(sds), rng.choice(ALL_SIGNALS + ["other"])])
+        else:
+            w = rng.random()
+            rhs = ["sd", rng.choice(sds)] if w < 0.45 else sdh_dict(rng, live) if w < 0.85 else [
+                "other", rng.choice(sorted(SDH_OTHER))]
+            steps.append(["cmp", rng.choice(sds), rng.choice(SDH_OPS), rhs])
+    return {"mod": "decimal", "fn": "sdh", "impl": "c", "tmpl": gen_tmpl(rng), "steps": steps}
+
+
+class SdhTruth:
+    def __init__(self, t, ctxs):
+        self.t, self.ctxs = t, ctxs
+
+    def __bool__(self):
+        t = self.t
+        if isinstance(t, list):
+            self.ctxs[t[1]].flags[getattr(C, t[2])] = t[3]
+            t = t[4]
+        if t == "r":
+            raise RuntimeError("boom")
+        return t == "t"
+
+
+def run_sdh(case):
+    ctxs, sds = [], {100: type(C.Context().flags)()}
+
+    def dict_of(v):
+        d = {key_obj(C, k): SdhTruth(t, ctxs) for k, t in v[1]}
+        return frozendict(d) if v[2] else d
+
+    def val(v):
+        if v is not None and v[0] == "sd":
+            return sds[v[1]]
+        return dict_of(v) if v is not None and v[0] == "sdict" else ctx_val(C, v)
+
+    def step(s):
+        op, T = s[0], C.Context
+        if op == "new":
+            c = [lambda: T.__new__(T), lambda: T.__new__(T, 1, "x"), lambda: T.__new__(T, prec=3, zz=4)][s[1]]()
+            i = len(ctxs)
+            ctxs.append(c)
+            sds[2 * i], sds[2 * i + 1] = c.traps, c.flags
+        elif op == "init":
+            ctxs[s[1]].__init__(**{k: val(v) for k, v in s[2].items()})
+        elif op == "attr":
+            T.__setattr__(ctxs[s[1]], 5 if s[2] is None else s[2], val(s[3]))
+        elif op == "del":
+            T.__delattr__(ctxs[s[1]], 5 if s[2] is None else s[2])
+        elif op == "null":
+            getattr(T, s[2]).__delete__(ctxs[s[1]])
+        elif op == "act":
+            c, keep = ctxs[s[1]], C.Context()
+            saved = (c.prec, c.Emin, c.Emax, c.clamp, c.rounding)
+            keep.traps = c.traps            # the raw words, copied through the SignalDicts
+            keep.flags = c.flags
+            c.clear_traps()
+            c.prec, c.Emin, c.Emax, c.clamp, c.rounding = 28, -999999, 999999, 0, "ROUND_HALF_EVEN"
+            do_act(C, c, s[2])
+            c.traps = keep.traps
+            c.prec, c.Emin, c.Emax, c.clamp, c.rounding = saved
+        elif op == "get":
+            return sds[s[1]][key_obj(C, s[2])]
+        elif op == "set":
+            sds[s[1]][key_obj(C, s[2])] = SdhTruth(s[3], ctxs)
+        elif op == "dels":
+            del sds[s[1]][key_obj(C, s[2])]
+        elif op == "cmp":
+            w = s[3]
+            rhs = SDH_OTHER[w[1]] if w[0] == "other" else val(w)
+            r = getattr(type(sds[100]), "__%s__" % s[2])(sds[s[1]], rhs)
+            return "NotImplemented" if r is NotImplemented else r
+        elif op == "dealloc":
+            ctxs[s[1]] = None
+        return None
+
+    def one(s):
+        r = common.py_result(lambda: step(s))
+        if r.get("exc") == "SystemError" and r["msg"].endswith("bad argument to internal function"):
+            r["msg"] = "~bad argument to internal function"   # the text holds the C file and line
+        return r
+
+    out = with_template(C, case["tmpl"], lambda: [one(s) for s in case["steps"]])
+    words = [d for i, c in enumerate(ctxs) if c is not None for d in (sds[2 * i], sds[2 * i + 1])]
+    return [out, [None if c is None else enc_ctx(C, c) for c in ctxs], [[a == b for b in words] for a in words]]
+
+
 def gen_case(rng):
     while True:
         c = gen_case1(rng)
@@ -2010,10 +2176,13 @@ def gen_case1(rng):
         return gen_cnew(rng)
     if ONLY == "cr":
         return gen_cr(rng)
+    if ONLY == "sdh":
+        return gen_sdh(rng)
     r1 = rng.random()
     if C is not None and r1 > 0.93:
         r2 = rng.random()
-        return gen_c315(rng) if r2 < 0.35 else gen_cnew(rng) if r2 < 0.7 else gen_cr(rng)
+        return (gen_c315(rng) if r2 < 0.3 else gen_cnew(rng) if r2 < 0.55 else gen_cr(rng) if r2 < 0.8 else
+                gen_sdh(rng))
     if r1 < 0.01:
         return gen_ih(rng) if rng.random() < 0.5 else gen_el(rng)
     if r1 < 0.03:
@@ -2611,6 +2780,8 @@ def run_python(case):
             return run_cnew(case)
         if fn == "cr":
             return run_cr(case)
+        if fn == "sdh":
+            return run_sdh(case)
         if fn == "misc":
             return run_misc(case)
         if fn == "fmtout":

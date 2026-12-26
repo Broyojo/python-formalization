@@ -52,6 +52,7 @@ import PyLean.Decimal.PowerExactBody
 import PyLean.Decimal.PowExact
 import PyLean.Decimal.CRichProps
 import PyLean.Decimal.CFmtHelpers
+import PyLean.Decimal.CCtxSet
 import PyLean.Decimal.CSdHeap
 
 /-!
@@ -1647,7 +1648,31 @@ def entries : List Entry := [
     statement := "After context_dealloc, both SignalDicts of the context refuse every operation (len, iter, repr, copy, [], []=, del, six comparisons) with ValueError('invalid signal dict'), whatever the arguments, every other context and SignalDict is as it was, and no pointer to the freed context is left."
     source := "Modules/_decimal/_decimal.c:1507-1529"
     status := .proven, prop := ``ContextDeallocExact, thm := some ``contextDeallocExact_proven
-    notes := "WF and Linked are type invariants, established by context_new (decimal-c-context-new-exact). When the object is freed (reference counts, the garbage collector) is outside the model. Difftest sdh." }
+    notes := "WF and Linked are type invariants, established by context_new (decimal-c-context-new-exact). When the object is freed (reference counts, the garbage collector) is outside the model. Difftest sdh." },
+  { id := "decimal-c-ctx-setters-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["context_setprec", "context_setemin", "context_setemax", "context_setcapitals", "context_setclamp"]
+    statement := "The C setters of prec, Emin, Emax, capitals and clamp, for every context and value: an int or bool in [1, MAX_PREC], [MIN_EMIN, 0], [0, MAX_EMAX], {0, 1}, {0, 1} is stored and nothing else changes; any other ssize_t is ValueError with that setter's text; an int past ssize_t is OverflowError('Python int too large to convert to C ssize_t'); a non-int is TypeError('an integer is required'); NULL is the SystemError of PyErr_BadInternalCall; every refusal leaves the context unchanged."
+    source := "Modules/_decimal/_decimal.c:954-1011, :1105-1121, :1255-1272; Objects/longobject.c:707-751"
+    status := .proven, prop := ``CtxSettersExact, thm := some ``ctxSettersExact_proven
+    notes := "64-bit build. _pydecimal has no upper limits (it accepts prec = 10**18). clamp = 2**32 is refused: BOUNDS_CHECK maps it to INT_MAX before the cast to int. Difftest sdh and ctxobj." },
+  { id := "decimal-c-context-setattr-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["context_setattr"]
+    statement := "ctx.name = value: deleting any attribute is AttributeError('context attributes cannot be deleted') before the name is looked at; traps and flags write their own word from a SignalDict or a dict (dict_as_flags' errors propagate, a list or anything else is TypeError('argument must be a signal dict')), before the type is consulted; every other name, a non-str one included, is PyObject_GenericSetAttr's, which for a plain Context reaches the setter of that name."
+    source := "Modules/_decimal/_decimal.c:1316-1334, :1164-1186, :1230-1252, :1759-1773"
+    status := .proven, prop := ``ContextSetattrExact, thm := some ``contextSetattrExact_proven
+    notes := "PyObject_GenericSetAttr is a parameter; the getset table is modelled for the six writable names. A SignalDict with a NULL pointer crashes the interpreter (python/cpython#161389, recorded by decimal-c-signaldict-null-settraps). The context stays alive while the dict's Python code runs (the caller holds a reference). Difftest sdh." },
+  { id := "decimal-c-context-new-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["context_new"]
+    statement := "Context.__new__, for every template: the new context has every field of default_context_template, flags included, with capitals 1 (dflt_ctx: prec 28, Emax 999999, Emin -999999, ROUND_HALF_EVEN, clamp 0, traps InvalidOperation, DivisionByZero, Overflow, when there is no template yet); its two SignalDicts are new, distinct and read its own two words; no other context or SignalDict changes, so no two contexts share one; the arguments are ignored."
+    source := "Modules/_decimal/_decimal.c:1435-1486"
+    status := .proven, prop := ``ContextNewExact, thm := some ``contextNewExact_proven
+    notes := "Fresh states what the allocator guarantees (three new objects); allocation failure is outside the model, and the exact type and a subclass differ only in the allocator. Difftest sdh and ctxobj, over templates with flags and capitals 0. The branch without a template runs only while the module is initialised and is not reachable from the difftest." },
+  { id := "decimal-c-context-init-exact", pyFile := "Modules/_decimal/_decimal.c"
+    pyFns := ["context_init_impl"]
+    statement := "Context.__init__ is the assignments prec, rounding, Emin, Emax, capitals, clamp, traps, flags in that order, None skipping its field alone, a list accepted for traps and flags; the first failure ends it with that exception and what was assigned before stays (ctx.__init__(prec=5, clamp=7) raises with prec changed); valid ints, a mode name and lists of signals give exactly that context."
+    source := "Modules/_decimal/_decimal.c:1557-1567, :1337-1395"
+    status := .proven, prop := ``CInitExact, thm := some ``cInitExact_proven
+    notes := "Each assignment is decimal-c-context-setattr-exact and decimal-c-ctx-setters-exact. Difftest sdh (with SignalDict, dict, frozendict and list arguments, on contexts in use) and ctxobj." }
 ]
 
 end PyLean.Decimal

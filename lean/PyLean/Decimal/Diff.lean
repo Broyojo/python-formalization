@@ -20,6 +20,7 @@ import PyLean.Decimal.CMethods
 import PyLean.Decimal.CNew
 import PyLean.Decimal.CRich
 import PyLean.Decimal.CFmtHelpers
+import PyLean.Decimal.CHeapDiff
 
 /-! Differential-testing handler for `decimal` cases (`"mod": "decimal"`).
 
@@ -951,6 +952,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "c315" => runC315 j
   | "cnew" => runCNew j
   | "cr" => runCR j
+  | "sdh" => runSdh j
   | "misc" => runMisc (← getStr j "m") j ((getDec j "a").toOption.getD (.inf false))
   | "compare_total" => return Json.mkObj [("ok", toJson (compareTotal (← getDec j "a") (← getDec j "b")))]
   | "copy_sign" => return Json.mkObj [("ok", encDec (copySign (← getDec j "a") (← getDec j "b")))]
