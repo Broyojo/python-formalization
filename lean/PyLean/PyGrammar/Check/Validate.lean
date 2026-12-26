@@ -149,7 +149,7 @@ def validateAliases : List Ast → V
 def validateImportNames (s : Ast) (what owner : String) : V :=
   (validateNonemptySeq s what owner).and fun _ => validateAliases (seqL s)
 
-/-- The first switch of `validate_expr`, `Python/ast.c:216-246`: the node's own context, if it has
+/-- The first switch of `validate_expr`, `Python/ast.c:219-256`: the node's own context, if it has
 one. -/
 def exprCtx (c : Ctor) (fs : List Ast) (ctx : Ctor) : Except V (Option Ctor) :=
   match c, fs with

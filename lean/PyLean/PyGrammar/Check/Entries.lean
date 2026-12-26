@@ -7,6 +7,8 @@ import PyLean.PyGrammar.Check.Targets
 import PyLean.PyGrammar.Check.Constant
 import PyLean.PyGrammar.Check.CfWarn
 import PyLean.PyGrammar.Check.FormatTwin
+import PyLean.PyGrammar.Check.Fuel
+import PyLean.PyGrammar.Check.Tree.Wrong
 
 /-! Registry entries for the `Check` part of `PyGrammar`. -/
 
@@ -367,7 +369,159 @@ def entries : List Entry := [
     source := "Python/compile.c _PyCompile_AstPreprocess no_const_folding"
     status := .proven
     prop := ``SyntaxOnlyIdentity
-    thm := some ``syntaxOnlyIdentity_proven }
+    thm := some ``syntaxOnlyIdentity_proven },
+  { id := "pygrammar-tree-names"
+    pyFile := "Python/ast.c"
+    pyFns := ["validate_name", "validate_capture", "_validate_nonempty_seq", "validate_import_names"]
+    statement := "validate_name raises ValueError \"identifier field can't represent 'X' constant\" for X = " ++
+      "None, True, False and accepts every other name. validate_capture raises \"can't capture " ++
+      "name '_' in patterns\" for '_' and is validate_name otherwise. _validate_nonempty_seq " ++
+      "raises ValueError 'empty <what> on <owner>' for an empty list and accepts any other. " ++
+      "validate_import_names raises that text, then checks name and asname of each alias in " ++
+      "order, and accepts when all hold."
+    source := "Python/ast.c:52-69, :541-549, :704-728"
+    status := .proven
+    prop := ``Tree.ValidateNamesSpec
+    thm := some ``Tree.validateNamesSpec_proven
+    notes := "Difftest pygrammar --part tree compiles trees with several faults and compares type and " ++
+      "text. Wrong functions refuted in Check/Tree/Wrong.lean: always accept, always raise, " ++
+      "and one text for all names, TypeError, '_' let through, constants let through as " ++
+      "captures, the two words exchanged, asname unchecked, all names before any asname. The " ++
+      "Py_FatalError for a name that is not an exact str is not modelled: obj2ast_identifier " ++
+      "refuses one." },
+  { id := "pygrammar-tree-expr"
+    pyFile := "Python/ast.c"
+    pyFns := ["validate_expr", "validate_exprs", "validate_comprehension", "validate_keywords", "validate_args", "validate_arguments"]
+    statement := "For every tree, context and stack-check outcome, validate_expr, validate_exprs, " ++
+      "validate_comprehension, validate_keywords, validate_args and validate_arguments: each " ++
+      "is the outcome of the checks the table of Check/Tree/Spec.lean lists for its argument, " ++
+      "in C's order: it accepts and all hold, or it raises the exception (type and exact text) " ++
+      "of a check that fails while all before it hold. Included: position, then the stack " ++
+      "check, then the name, then the context; TypeError for a Constant of another type; " ++
+      "RecursionError."
+    source := "Python/ast.c:72-110, :128-154, :210-412, :997-1014"
+    status := .proven
+    prop := ``Tree.ValidateExprSpec
+    thm := some ``Tree.validateExprSpec_proven
+    notes := "Trees are those obj2ast builds, one Lean type per ASDL type. Type invariant: no None in " ++
+      "a list of patterns, mapping keys, keyword attributes or handlers; what happens there is " ++
+      "on record in pygrammar-check-no-null-deref. The stack check is an oracle over the C " ++
+      "functions in progress; through compile() obj2ast's own check fires first on deep nodes, " ++
+      "so only nested constants show it. Difftest pygrammar --part tree compiles trees with " ++
+      "several faults and compares type and text. Wrong functions refuted in " ++
+      "Check/Tree/Wrong.lean: always accept, always raise, and no stack check or an early one, " ++
+      "context before name, operands before comparators, any constant accepted, null_ok or ctx " ++
+      "ignored, the last failure, the iterable before the target, a keyword's name or position " ++
+      "checked, defaults counted first, None in kw_defaults refused." },
+  { id := "pygrammar-tree-literals"
+    pyFile := "Python/ast.c"
+    pyFns := ["ensure_literal_number", "ensure_literal_signed", "ensure_literal_complex"]
+    statement := "ensure_literal_number holds exactly for a constant of exact type int or float (if reals " ++
+      "are allowed) or complex (if imaginary ones are); ensure_literal_signed exactly for one " ++
+      "unary minus or plus on such a constant; ensure_literal_complex exactly for a sum or " ++
+      "difference of a real constant, signed or not, and an unsigned complex constant."
+    source := "Python/ast.c:419-483"
+    status := .proven
+    prop := ``Tree.EnsureLiteralSpec
+    thm := some ``Tree.ensureLiteralSpec_proven
+    notes := "Quantified over every expression and both flags. The C asserts on the kind of the " ++
+      "argument are answers of no in the model. Wrong functions refuted in " ++
+      "Check/Tree/Wrong.lean: constant ones, bool or a subclass of int as a number, float left " ++
+      "out, flags ignored, unary plus refused, any unary operator, Sub refused, a signed left " ++
+      "operand refused, a complex left operand accepted." },
+  { id := "pygrammar-tree-pattern"
+    pyFile := "Python/ast.c"
+    pyFns := ["validate_pattern_match_value", "validate_pattern", "validate_patterns"]
+    statement := "For every tree, star_ok and stack-check outcome, validate_pattern_match_value, " ++
+      "validate_pattern and validate_patterns: each is the outcome of the checks the table of " ++
+      "Check/Tree/Spec.lean lists for its argument, in C's order: it accepts and all hold, or " ++
+      "it raises the exception (type and exact text) of a check that fails while all before it " ++
+      "hold. Included: TypeError for a Constant of another type before the literal check, and " ++
+      "RecursionError."
+    source := "Python/ast.c:486-538, :552-701, :1017-1027"
+    status := .proven
+    prop := ``Tree.ValidatePatternSpec
+    thm := some ``Tree.validatePatternSpec_proven
+    notes := "Trees are those obj2ast builds, one Lean type per ASDL type. Type invariant: no None in " ++
+      "a list of patterns, mapping keys, keyword attributes or handlers; what happens there is " ++
+      "on record in pygrammar-check-no-null-deref. The stack check is an oracle over the C " ++
+      "functions in progress; through compile() obj2ast's own check fires first on deep nodes, " ++
+      "so only nested constants show it. Difftest pygrammar --part tree compiles trees with " ++
+      "several faults and compares type and text. Wrong functions refuted in " ++
+      "Check/Tree/Wrong.lean: always accept, always raise, and the constant's type unchecked, " ++
+      "one text for all, f-strings refused, no stack check, star_ok ignored either way, " ++
+      "mapping keys before rest, the missing name of MatchAs found after its pattern, the " ++
+      "class root unchecked, the last failure." },
+  { id := "pygrammar-tree-stmt"
+    pyFile := "Python/ast.c"
+    pyFns := ["validate_stmt", "validate_stmts", "validate_body", "validate_assignlist", "validate_typeparam", "validate_type_params"]
+    statement := "For every tree and stack-check outcome, validate_stmt, validate_stmts, validate_body, " ++
+      "validate_assignlist, validate_typeparam and validate_type_params: each is the outcome " ++
+      "of the checks the table of Check/Tree/Spec.lean lists for its argument, in C's order: " ++
+      "it accepts and all hold, or it raises the exception (type and exact text) of a check " ++
+      "that fails while all before it hold. Included: body before name, a None type parameter " ++
+      "skipped, RecursionError."
+    source := "Python/ast.c:731-994, :1030-1068"
+    status := .proven
+    prop := ``Tree.ValidateStmtSpec
+    thm := some ``Tree.validateStmtSpec_proven
+    notes := "Trees are those obj2ast builds, one Lean type per ASDL type. Type invariant: no None in " ++
+      "a list of patterns, mapping keys, keyword attributes or handlers; what happens there is " ++
+      "on record in pygrammar-check-no-null-deref. The stack check is an oracle over the C " ++
+      "functions in progress; through compile() obj2ast's own check fires first on deep nodes, " ++
+      "so only nested constants show it. Difftest pygrammar --part tree compiles trees with " ++
+      "several faults and compares type and text. Wrong functions refuted in " ++
+      "Check/Tree/Wrong.lean: always accept, always raise, and empty targets or bodies " ++
+      "accepted, the owner ignored, Load for targets, a None statement skipped, name before " ++
+      "body, orelse before finalbody, annotation before value, TryStar as Try, a type " ++
+      "parameter's name unchecked, default before bound, a None type parameter refused." },
+  { id := "pygrammar-tree-validate"
+    pyFile := "Python/ast.c"
+    pyFns := ["_PyAST_Validate"]
+    statement := "For every module and stack-check outcome, _PyAST_Validate is the outcome of the checks " ++
+      "the table of Check/Tree/Spec.lean lists for its argument, in C's order: it accepts and " ++
+      "all hold, or it raises the exception (type and exact text) of a check that fails while " ++
+      "all before it hold."
+    source := "Python/ast.c:1071-1098"
+    status := .proven
+    prop := ``Tree.ValidateModuleSpec
+    thm := some ``Tree.validateModuleSpec_proven
+    notes := "Trees are those obj2ast builds, one Lean type per ASDL type. Type invariant: no None in " ++
+      "a list of patterns, mapping keys, keyword attributes or handlers; what happens there is " ++
+      "on record in pygrammar-check-no-null-deref. The stack check is an oracle over the C " ++
+      "functions in progress; through compile() obj2ast's own check fires first on deep nodes, " ++
+      "so only nested constants show it. This model has no fuel; pygrammar-check-validate-fuel " ++
+      "is about the older one. Difftest pygrammar --part tree compiles trees with several " ++
+      "faults and compares type and text. Wrong functions refuted in Check/Tree/Wrong.lean: " ++
+      "always accept, always raise, and Expression in Store, returns before argtypes, None in " ++
+      "argtypes accepted, an empty module refused." },
+  { id := "pygrammar-check-validate-fuel"
+    pyFile := "Python/ast.c"
+    pyFns := []
+    statement := "The fuel of the validator over generic trees suffices: it never runs out, for any tree."
+    source := "invariant"
+    status := .proven
+    prop := ``ValidateFuel
+    thm := some ``validateFuel_proven
+    notes := "About our model only, so it credits no row." },
+  { id := "pygrammar-tree-docstring"
+    pyFile := "Python/ast.c"
+    pyFns := ["_PyAST_GetDocString"]
+    statement := "_PyAST_GetDocString gives an object exactly when the first statement is an expression " ++
+      "statement of a constant that is an exact str, and that object; NULL otherwise. " ++
+      "ast.get_docstring(clean=False) and _ast_unparse.get_raw_docstring give it exactly when " ++
+      "it is an instance of str. So C and Python differ exactly when it is an instance of a " ++
+      "proper subclass of str; on a body that _PyAST_Validate accepts they agree."
+    source := "Python/ast.c:1101-1115; Lib/ast.py:330-351; Lib/_ast_unparse.py:158-172"
+    status := .proven
+    prop := ``Tree.DocStringSpec
+    thm := some ``Tree.docStringSpec_proven
+    notes := "Three separate models. On 3.15.2 ast.get_docstring finds a docstring of a str subclass " ++
+      "and compile() of the same tree raises TypeError from validate_constant, so the " ++
+      "difference is not visible in compiled code. Wrong functions refuted in " ++
+      "Check/Tree/Wrong.lean: always NULL, always an object, isinstance for the exact check, " ++
+      "bytes accepted, the last statement read. Difftest: check.docstring cases of --part " ++
+      "tree." }
 ]
 
 end PyLean.PyGrammar.Check

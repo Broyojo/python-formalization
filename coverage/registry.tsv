@@ -4773,6 +4773,14 @@ pygrammar-check-docstring-body	proven	Python/ast_preprocess.c	remove_docstring
 pygrammar-check-fold-value	proven	Python/ast_preprocess.c	make_const,fold_const_match_patterns
 pygrammar-check-format-args	proven	Python/ast_preprocess.c	parse_format,optimize_format
 pygrammar-check-syntax-only-identity	proven	Python/ast_preprocess.c	
+pygrammar-tree-names	proven	Python/ast.c	validate_name,validate_capture,_validate_nonempty_seq,validate_import_names
+pygrammar-tree-expr	proven	Python/ast.c	validate_expr,validate_exprs,validate_comprehension,validate_keywords,validate_args,validate_arguments
+pygrammar-tree-literals	proven	Python/ast.c	ensure_literal_number,ensure_literal_signed,ensure_literal_complex
+pygrammar-tree-pattern	proven	Python/ast.c	validate_pattern_match_value,validate_pattern,validate_patterns
+pygrammar-tree-stmt	proven	Python/ast.c	validate_stmt,validate_stmts,validate_body,validate_assignlist,validate_typeparam,validate_type_params
+pygrammar-tree-validate	proven	Python/ast.c	_PyAST_Validate
+pygrammar-check-validate-fuel	proven	Python/ast.c	
+pygrammar-tree-docstring	proven	Python/ast.c	_PyAST_GetDocString
 pygrammar-astlib-iter-fields	proven	Lib/ast.py	iter_fields
 pygrammar-astlib-iter-child-nodes	proven	Lib/ast.py	iter_child_nodes,iter_fields
 pygrammar-astlib-walk	proven	Lib/ast.py	walk,iter_child_nodes
