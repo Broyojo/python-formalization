@@ -6613,10 +6613,11 @@ class QuopriAny:
         kinds[0] = True
         cls.scripted = [i + 3 for i, k in enumerate(kinds) if k]
         objs = [cls.obj(r, "real"), cls.file(r), cls.file(r)]
+        helper = name in ("needsquoting", "quote", "ishex", "unhex")
         for k in kinds:
-            objs.append(cls.obj(r) if k else B64Eff.array(cls.piece(r)["b"]))
+            objs.append(cls.obj(r, "bytes" if helper and r.random() < 0.8 else None) if k else B64Eff.array(cls.piece(r)["b"]))
         flag = lambda: r.choice([True, False, True, False, None, 0, 1, {"s": [97]}, {"b": []}] + [{"o": r.randrange(3, 7)}] * 3)
-        some = lambda: cls.odd(r) if r.random() < 0.5 else cls.piece(r)
+        some = lambda: {"o": r.choice(cls.scripted)} if r.random() < 0.4 else cls.odd(r) if r.random() < 0.4 else cls.piece(r)
         opt = lambda: "-" if r.random() < 0.25 else flag()
         data = lambda: cls.odd(r) if r.random() < 0.4 else {"b": list(QuopriArea.data(r))}
         args = {"needsquoting": lambda: [some(), flag(), flag()], "quote": lambda: [some()], "ishex": lambda: [some()],
