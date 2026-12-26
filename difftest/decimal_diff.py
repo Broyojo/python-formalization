@@ -1550,9 +1550,15 @@ def run_fmtc(case):
         return cps(a.__format__("".join(map(chr, case["spec"])), *args))
 
 
+# Without the C module these cases, which run it or compare with it, are not generated.
+C_ONLY = {"quantspec", "mulspec"}
+
+
 def gen_case(rng):
     while True:
         c = gen_case1(rng)
+        if C is None and (c["fn"].endswith("_c") or c.get("impl") == "c" or c["fn"] in C_ONLY):
+            continue
         if c["fn"].endswith("_c") or c.get("impl") == "c":
             vals = [c[k] for k in ("a", "b", "t") if k in c]
             vals = [v[1] if v and v[0] == "dec" else v for v in vals]
@@ -2416,7 +2422,7 @@ def gen_case1(rng):
                 "neg": rng.random() < 0.5}
     if k < 0.58:
         return {"mod": "decimal", "fn": rng.choice(["fmt_py", "fmt_c"]), "spec": cps(gen_spec(rng)),
-                "libmpdec": C.__libmpdec_version__.split(".")[0]}
+                "libmpdec": C.__libmpdec_version__.split(".")[0] if C is not None else "4"}
     if k < 0.62:
         return {"mod": "decimal", "fn": rng.choice(["compare_total", "copy_sign"]),
                 "impl": rng.choice(["py", "c"]),
@@ -2560,7 +2566,7 @@ class EqKey:
         self.prev = prev
 
     def __eq__(self, other):
-        for M in (P, C):
+        for M in MODS.values():
             for i, s in enumerate(PY_SIGNAL_ORDER):
                 if other is getattr(M, s):
                     a = self.answers[i] if i < len(self.answers) else "n"
