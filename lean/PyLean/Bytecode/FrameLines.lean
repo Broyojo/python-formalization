@@ -31,7 +31,7 @@ def scanSignedVarint (t : Array Nat) (p : Nat) : Int :=
   let uval := scanVarint t (t.size + 1) p 0
   if uval &&& 1 != 0 then -((uval >>> 1 : Nat) : Int) else (uval >>> 1 : Nat)
 
-/-- `get_line_delta`, :623-644. -/
+/-- `get_line_delta`, :623-643. -/
 def getLineDelta (t : Array Nat) (p : Nat) : Int :=
   match (t.getD p 0 >>> 3) &&& 15 with
   | 13 | 14 => scanSignedVarint t (p + 1)

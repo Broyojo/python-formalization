@@ -668,13 +668,13 @@ def entries : List Entry := GenObj.entries ++ [
   { id := "bytecode-frame-marklines", pyFile := "Objects/frameobject.c"
     pyFns := ["marklines"]
     statement := "For every line table, first line and length, marklines gives one entry per code unit: unit u has the line l exactly when an address range with line l starts there and the last range before it that has a line has another one (or none has); every other unit is -1."
-    source := "marklines, Objects/frameobject.c:1580-1604; advance and get_line_delta, Objects/codeobject.c:597-644, :1181-1199, :1292-1301"
+    source := "marklines, Objects/frameobject.c:1580-1604; advance and get_line_delta, Objects/codeobject.c:597-643, :1181-1199, :1292-1301"
     status := .proven, prop := ``FrameObj.MarkLinesAll, thm := some ``FrameObj.markLinesAll_proven
     notes := "The ranges are those of the mirrored _PyLineTable_NextAddressRange. Limits: the int sum of the lines does not overflow; the NULL result of PyMem_New is in bytecode-frame-set-lineno. FrameObj.marklines_unique. Refuted in FrameLines.lean: every range marked, a range without a line resets the last line, each line marked once, nothing marked. Difftest frame_lines: co_lines() on random and standard library tables." },
   { id := "bytecode-frame-mark-stacks", pyFile := "Objects/frameobject.c"
     pyFns := ["mark_stacks"]
     statement := "For every code and exception table in which control goes to starts of instructions only: mark_stacks gives len + 1 stacks; a unit has a stack only if some path from the entry (empty stack) comes there, by the rule of each opcode, the EXTENDED_ARG prefixes and the handlers, and then it is the stack of such a path; every unit a path reaches has one, so the others are UNINITIALIZED; and where all paths to a unit agree, its stack is that one."
-    source := "mark_stacks, Objects/frameobject.c:1315-1531; its asserts at :1366, :1376, :1384, :1394-1398, :1417, :1505-1512"
+    source := "mark_stacks, Objects/frameobject.c:1315-1531; its asserts at :1364-1367, :1374-1375, :1381-1382, :1388-1393, :1410-1411, :1507-1511"
     status := .proven, prop := ``FrameObj.MarkStacksAll, thm := some ``FrameObj.markStacksAll_proven
     notes := "The hypothesis and the agreement of the paths are what the asserts say of compiled code; difftest frame_mark checks both on code objects of the standard library. The scan ends after at most len + 2 passes (go_done). Limits: a target outside the code, which the asserts exclude, is ignored; the failures of _PyCode_GetCode and PyMem_New are in bytecode-frame-set-lineno. The rules are those of the C code, not of the interpreter: see bytecode-flineno-null-on-stack and bytecode-flineno-iter-index-as-object. FrameObj.markStacks_unique. Refuted in FrameMark.lean: a single pass, no exception table, no Lasti entry, unreached units given the empty stack, Null taken for Object." },
   { id := "bytecode-frame-set-lineno", pyFile := "Objects/frameobject.c"

@@ -38,23 +38,23 @@ Objects/frameobject.c	1100	1107	frame_code_get_impl	frame_code_get_impl(PyFrameO
 Objects/frameobject.c	1116	1124	frame_back_get_impl	frame_back_get_impl(PyFrameObject *self) /*[clinic end generated code: output=3a84c22a55a63c79 input=9e528570d0e1f44a]*/	todo		
 Objects/frameobject.c	1135	1139	frame_trace_opcodes_get_impl	frame_trace_opcodes_get_impl(PyFrameObject *self) /*[clinic end generated code: output=53ff41d09cc32e87 input=4eb91dc88e04677a]*/	todo		
 Objects/frameobject.c	1148	1167	frame_trace_opcodes_set_impl	frame_trace_opcodes_set_impl(PyFrameObject *self, PyObject *value) /*[clinic end generated code: output=92619da2bfccd449 input=7e286eea3c0333ff]*/	todo		
-Objects/frameobject.c	1184	1195	compatible_kind	compatible_kind(Kind from, Kind to) {	todo		awaiting re-review: bytecode-frame-compatible-kind
-Objects/frameobject.c	1208	1216	push_value	push_value(int64_t stack, Kind kind)	todo		awaiting re-review: bytecode-frame-push-value
-Objects/frameobject.c	1219	1222	pop_value	pop_value(int64_t stack)	todo		awaiting re-review: bytecode-frame-push-pop
+Objects/frameobject.c	1184	1195	compatible_kind	compatible_kind(Kind from, Kind to) {	modelled	bytecode-frame-compatible-kind	
+Objects/frameobject.c	1208	1216	push_value	push_value(int64_t stack, Kind kind)	modelled	bytecode-frame-push-value	
+Objects/frameobject.c	1219	1222	pop_value	pop_value(int64_t stack)	modelled	bytecode-frame-push-pop	
 Objects/frameobject.c	1227	1230	top_of_stack	top_of_stack(int64_t stack)	modelled	bytecode-frame-swap-shallow	
 Objects/frameobject.c	1233	1237	peek	peek(int64_t stack, int n)	modelled	bytecode-frame-swap-shallow	
-Objects/frameobject.c	1240	1249	stack_swap	stack_swap(int64_t stack, int n)	todo		awaiting re-review: bytecode-frame-stack-swap
-Objects/frameobject.c	1252	1262	pop_to_level	pop_to_level(int64_t stack, int level) {	todo		awaiting re-review: bytecode-frame-pop-to-level
+Objects/frameobject.c	1240	1249	stack_swap	stack_swap(int64_t stack, int n)	modelled	bytecode-frame-stack-swap	
+Objects/frameobject.c	1252	1262	pop_to_level	pop_to_level(int64_t stack, int level) {	modelled	bytecode-frame-pop-to-level	
 Objects/frameobject.c	1268	1282	tos_char	tos_char(int64_t stack) {	todo		
 Objects/frameobject.c	1285	1302	print_stack	print_stack(int64_t stack) {	todo		
 Objects/frameobject.c	1305	1311	print_stacks	print_stacks(int64_t *stacks, int n) {	todo		
-Objects/frameobject.c	1316	1531	mark_stacks	mark_stacks(PyCodeObject *code_obj, int len)	todo		awaiting re-review: bytecode-frame-mark-stacks
-Objects/frameobject.c	1534	1552	compatible_stack	compatible_stack(int64_t from_stack, int64_t to_stack)	todo		awaiting re-review: bytecode-frame-compatible-stack
+Objects/frameobject.c	1316	1531	mark_stacks	mark_stacks(PyCodeObject *code_obj, int len)	modelled	bytecode-frame-mark-stacks	
+Objects/frameobject.c	1534	1552	compatible_stack	compatible_stack(int64_t from_stack, int64_t to_stack)	modelled	bytecode-frame-compatible-stack	
 Objects/frameobject.c	1555	1578	explain_incompatible_stack	explain_incompatible_stack(int64_t to_stack)	todo		
-Objects/frameobject.c	1581	1604	marklines	marklines(PyCodeObject *code, int len)	todo		awaiting re-review: bytecode-frame-marklines
-Objects/frameobject.c	1607	1619	first_line_not_before	first_line_not_before(int *lines, int len, int line)	todo		awaiting re-review: bytecode-frame-first-line
+Objects/frameobject.c	1581	1604	marklines	marklines(PyCodeObject *code, int len)	modelled	bytecode-frame-marklines	
+Objects/frameobject.c	1607	1619	first_line_not_before	first_line_not_before(int *lines, int len, int line)	modelled	bytecode-frame-first-line	
 Objects/frameobject.c	1621	1629	frame_is_suspended	static bool frame_is_suspended(PyFrameObject *frame)	todo		
-Objects/frameobject.c	1652	1843	frame_lineno_set_impl	frame_lineno_set_impl(PyFrameObject *self, PyObject *value) /*[clinic end generated code: output=e64c86ff6be64292 input=36ed3c896b27fb91]*/	todo		awaiting re-review: bytecode-frame-set-lineno
+Objects/frameobject.c	1652	1843	frame_lineno_set_impl	frame_lineno_set_impl(PyFrameObject *self, PyObject *value) /*[clinic end generated code: output=e64c86ff6be64292 input=36ed3c896b27fb91]*/	modelled	bytecode-frame-set-lineno	
 Objects/frameobject.c	1855	1863	frame_trace_get_impl	frame_trace_get_impl(PyFrameObject *self) /*[clinic end generated code: output=5475cbfce07826cd input=e4eacf2c68cac577]*/	todo		
 Objects/frameobject.c	1874	1887	frame_trace_set_impl	frame_trace_set_impl(PyFrameObject *self, PyObject *value) /*[clinic end generated code: output=d6fe08335cf76ae4 input=9fb7a5805196eae2]*/	todo		
 Objects/frameobject.c	1899	1907	frame_generator_get_impl	frame_generator_get_impl(PyFrameObject *self) /*[clinic end generated code: output=97aeb2392562e55b input=3ffba57ba10f84be]*/	todo		

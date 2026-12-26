@@ -2,7 +2,7 @@ import PyLean.TypeObj.ObjProto
 
 /-!
 Two small parts of `Objects/object.c` (3.15.2) with a visible result: `PyUnstable_IsImmortal`
-(`sys._is_immortal`, Python/sysmodule.c:1050-1053) and the pair `PyRefTracer_SetTracer`,
+(`sys._is_immortal`, Python/sysmodule.c:1050-1054) and the pair `PyRefTracer_SetTracer`,
 `PyRefTracer_GetTracer`. Scope: a 64-bit build with the GIL.
 -/
 
@@ -33,7 +33,7 @@ def setRefcnt (word n : Int) : Int := word - obRefcnt word + n
 def incref (word : Int) : Int :=
   if obRefcnt word ≥ immortalInitial then word else setRefcnt word (obRefcnt word + 1)
 
-/-- `Py_DECREF`, Include/refcount.h:414-427, of an object that is not freed by it. -/
+/-- `Py_DECREF`, Include/refcount.h:417-429, of an object that is not freed by it. -/
 def decref (word : Int) : Int :=
   if pyIsImmortal word then word else setRefcnt word (obRefcnt word - 1)
 

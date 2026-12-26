@@ -44,17 +44,17 @@ Objects/object.c	634	695	PyObject_Print	PyObject_Print(PyObject *op, FILE *fp, i
 Objects/object.c	699	701	_Py_BreakPoint	_Py_BreakPoint(void)	excluded		test-support: debug-build diagnostic, not reachable from Python
 Objects/object.c	711	717	_PyObject_IsFreed	_PyObject_IsFreed(PyObject *op)	excluded		test-support: debug-build diagnostic, not reachable from Python
 Objects/object.c	722	757	PyObject_Dump	PyObject_Dump(PyObject* op)	todo		changed-in-3.15: new function
-Objects/object.c	760	798	PyObject_Repr	PyObject_Repr(PyObject *v)	todo		awaiting re-review: typeobj-obj-repr-any
-Objects/object.c	801	841	PyObject_Str	PyObject_Str(PyObject *v)	todo		awaiting re-review: typeobj-obj-str-any
+Objects/object.c	760	798	PyObject_Repr	PyObject_Repr(PyObject *v)	modelled	typeobj-obj-repr-any	
+Objects/object.c	801	841	PyObject_Str	PyObject_Str(PyObject *v)	modelled	typeobj-obj-str-any	
 Objects/object.c	844	868	PyObject_ASCII	PyObject_ASCII(PyObject *v)	todo		
 Objects/object.c	871	900	PyObject_Bytes	PyObject_Bytes(PyObject *v)	todo		changed-in-3.15:
 Objects/object.c	903	915	clear_freelist	clear_freelist(struct _Py_freelist *freelist, int is_finalization, freefunc dofree)	excluded		no-behaviour: object allocator or free list
 Objects/object.c	918	924	free_object	free_object(void *obj)	excluded		no-behaviour: object allocator or free list
 Objects/object.c	927	959	_PyObject_ClearFreeLists	_PyObject_ClearFreeLists(struct _Py_freelists *freelists, int is_finalization)	excluded		no-behaviour: object allocator or free list
 Objects/object.c	962	1009	_PyObject_FunctionStr	def _PyObject_FunctionStr(x): try: qualname = x.__qualname__ except AttributeError: return str(x) try: mod = x.__module__ if mod is not None and mod != 'builtins': return f\"{x.__module__}.{qualname}()\" except AttributeError: pass return qualname */ PyObject * _PyObject_FunctionStr(PyObject *x)	todo		
-Objects/object.c	1049	1094	do_richcompare	do_richcompare(PyThreadState *tstate, PyObject *v, PyObject *w, int op)	todo		awaiting re-review: typeobj-obj-do-richcompare-any
-Objects/object.c	1100	1117	PyObject_RichCompare	PyObject_RichCompare(PyObject *v, PyObject *w, int op)	todo		awaiting re-review: typeobj-obj-richcompare-any
-Objects/object.c	1122	1148	PyObject_RichCompareBool	PyObject_RichCompareBool(PyObject *v, PyObject *w, int op)	todo		awaiting re-review: typeobj-obj-richcomparebool-any
+Objects/object.c	1049	1094	do_richcompare	do_richcompare(PyThreadState *tstate, PyObject *v, PyObject *w, int op)	modelled	typeobj-obj-do-richcompare-any	
+Objects/object.c	1100	1117	PyObject_RichCompare	PyObject_RichCompare(PyObject *v, PyObject *w, int op)	modelled	typeobj-obj-richcompare-any	
+Objects/object.c	1122	1148	PyObject_RichCompareBool	PyObject_RichCompareBool(PyObject *v, PyObject *w, int op)	modelled	typeobj-obj-richcomparebool-any	
 Objects/object.c	1151	1156	PyObject_HashNotImplemented	PyObject_HashNotImplemented(PyObject *v)	todo		
 Objects/object.c	1159	1177	PyObject_Hash	PyObject_Hash(PyObject *v)	todo		
 Objects/object.c	1180	1192	PyObject_GetAttrString	PyObject_GetAttrString(PyObject *v, const char *name)	todo		
@@ -65,26 +65,26 @@ Objects/object.c	1246	1249	PyObject_DelAttrString	PyObject_DelAttrString(PyObjec
 Objects/object.c	1252	1266	_PyObject_IsAbstract	_PyObject_IsAbstract(PyObject *obj)	todo		
 Objects/object.c	1269	1280	_PyObject_GetAttrId	_PyObject_GetAttrId(PyObject *v, _Py_Identifier *name)	todo		changed-in-3.15:
 Objects/object.c	1283	1308	_PyObject_SetAttributeErrorContext	_PyObject_SetAttributeErrorContext(PyObject* v, PyObject* name)	todo		changed-in-3.15:
-Objects/object.c	1311	1342	PyObject_GetAttr	PyObject_GetAttr(PyObject *v, PyObject *name)	todo		awaiting re-review: typeobj-obj-getattr-any
+Objects/object.c	1311	1342	PyObject_GetAttr	PyObject_GetAttr(PyObject *v, PyObject *name)	modelled	typeobj-obj-getattr-any	
 Objects/object.c	1348	1390	_PyObject_GetAttrStackRef	_PyObject_GetAttrStackRef(PyObject *v, PyObject *name)	todo		changed-in-3.15: new function
-Objects/object.c	1393	1458	PyObject_GetOptionalAttr	PyObject_GetOptionalAttr(PyObject *v, PyObject *name, PyObject **result)	todo		awaiting re-review: typeobj-obj-optional-attr-any
+Objects/object.c	1393	1458	PyObject_GetOptionalAttr	PyObject_GetOptionalAttr(PyObject *v, PyObject *name, PyObject **result)	modelled	typeobj-obj-optional-attr-any	
 Objects/object.c	1461	1483	PyObject_GetOptionalAttrString	PyObject_GetOptionalAttrString(PyObject *obj, const char *name, PyObject **result)	todo		
 Objects/object.c	1486	1492	PyObject_HasAttrWithError	PyObject_HasAttrWithError(PyObject *obj, PyObject *name)	todo		
 Objects/object.c	1495	1506	PyObject_HasAttr	PyObject_HasAttr(PyObject *obj, PyObject *name)	todo		
 Objects/object.c	1509	1565	PyObject_SetAttr	PyObject_SetAttr(PyObject *v, PyObject *name, PyObject *value)	todo		changed-in-3.15:
 Objects/object.c	1568	1571	PyObject_DelAttr	PyObject_DelAttr(PyObject *v, PyObject *name)	todo		
 Objects/object.c	1574	1599	_PyObject_ComputedDictPointer	_PyObject_ComputedDictPointer(PyObject *obj)	todo		not credited: typeobj-inst-dict-get-exact names the dict slot this lands on but does not mirror the managed-dict and negative-offset address arithmetic at :1574-1599
-Objects/object.c	1609	1623	_PyObject_GetDictPtr	_PyObject_GetDictPtr(PyObject *obj)	todo		awaiting re-review: typeobj-obj-dictptr-any
+Objects/object.c	1609	1623	_PyObject_GetDictPtr	_PyObject_GetDictPtr(PyObject *obj)	modelled	typeobj-obj-dictptr-any	
 Objects/object.c	1626	1629	PyObject_SelfIter	PyObject_SelfIter(PyObject *obj)	todo		
 Objects/object.c	1637	1643	_PyObject_NextNotImplemented	_PyObject_NextNotImplemented(PyObject *self)	todo		
-Objects/object.c	1657	1746	_PyObject_GetMethod	_PyObject_GetMethod(PyObject *obj, PyObject *name, PyObject **method)	todo		awaiting re-review: typeobj-obj-get-method-any
-Objects/object.c	1757	1882	_PyObject_GetMethodStackRef	_PyObject_GetMethodStackRef(PyThreadState *ts, _PyStackRef *self, PyObject *name, _PyStackRef *method)	todo		awaiting re-review: typeobj-obj-get-method-stackref-any
-Objects/object.c	1888	2008	_PyObject_GenericGetAttrWithDict	_PyObject_GenericGetAttrWithDict(PyObject *obj, PyObject *name, PyObject *dict, int suppress)	todo		awaiting re-review: typeobj-obj-generic-getattr-any
+Objects/object.c	1657	1746	_PyObject_GetMethod	_PyObject_GetMethod(PyObject *obj, PyObject *name, PyObject **method)	modelled	typeobj-obj-get-method-any	
+Objects/object.c	1757	1882	_PyObject_GetMethodStackRef	_PyObject_GetMethodStackRef(PyThreadState *ts, _PyStackRef *self, PyObject *name, _PyStackRef *method)	modelled	typeobj-obj-get-method-stackref-any	
+Objects/object.c	1888	2008	_PyObject_GenericGetAttrWithDict	_PyObject_GenericGetAttrWithDict(PyObject *obj, PyObject *name, PyObject *dict, int suppress)	modelled	typeobj-obj-generic-getattr-any	
 Objects/object.c	2011	2014	PyObject_GenericGetAttr	PyObject_GenericGetAttr(PyObject *obj, PyObject *name)	todo		
 Objects/object.c	2017	2116	_PyObject_GenericSetAttrWithDict	_PyObject_GenericSetAttrWithDict(PyObject *obj, PyObject *name, PyObject *value, PyObject *dict)	todo		
 Objects/object.c	2119	2122	PyObject_GenericSetAttr	PyObject_GenericSetAttr(PyObject *obj, PyObject *name, PyObject *value)	todo		
 Objects/object.c	2125	2132	PyObject_GenericSetDict	PyObject_GenericSetDict(PyObject *obj, PyObject *value, void *context)	todo		
-Objects/object.c	2139	2161	PyObject_IsTrue	PyObject_IsTrue(PyObject *v)	todo		awaiting re-review: typeobj-obj-istrue-any
+Objects/object.c	2139	2161	PyObject_IsTrue	PyObject_IsTrue(PyObject *v)	modelled	typeobj-obj-istrue-any	
 Objects/object.c	2167	2174	PyObject_Not	PyObject_Not(PyObject *v)	todo		
 Objects/object.c	2179	2184	PyCallable_Check	PyCallable_Check(PyObject *x)	todo		
 Objects/object.c	2189	2231	_dir_locals	_dir_locals(void)	todo		
@@ -138,11 +138,11 @@ Objects/object.c	3389	3392	Py_IsNone	int Py_IsNone(PyObject *x)	todo
 Objects/object.c	3394	3397	Py_IsTrue	int Py_IsTrue(PyObject *x)	todo		
 Objects/object.c	3399	3402	Py_IsFalse	int Py_IsFalse(PyObject *x)	todo		
 Objects/object.c	3407	3410	_Py_SetRefcnt	_Py_SetRefcnt(PyObject *ob, Py_ssize_t refcnt)	excluded		no-behaviour: reference count bookkeeping
-Objects/object.c	3412	3427	PyRefTracer_SetTracer	int PyRefTracer_SetTracer(PyRefTracer tracer, void *data) {	todo		awaiting re-review: typeobj-obj-reftracer-pair
-Objects/object.c	3429	3435	PyRefTracer_GetTracer	PyRefTracer PyRefTracer_GetTracer(void** data) {	todo		awaiting re-review: typeobj-obj-reftracer-pair
+Objects/object.c	3412	3427	PyRefTracer_SetTracer	int PyRefTracer_SetTracer(PyRefTracer tracer, void *data) {	modelled	typeobj-obj-reftracer-pair	
+Objects/object.c	3429	3435	PyRefTracer_GetTracer	PyRefTracer PyRefTracer_GetTracer(void** data) {	modelled	typeobj-obj-reftracer-pair	
 Objects/object.c	3453	3466	_Py_GetConstant_Init	_Py_GetConstant_Init(void)	excluded		internal-bootstrap: interpreter start-up and shutdown of static types
 Objects/object.c	3469	3478	Py_GetConstant	Py_GetConstant(unsigned int constant_id)	todo		
 Objects/object.c	3482	3486	Py_GetConstantBorrowed	Py_GetConstantBorrowed(unsigned int constant_id)	todo		
-Objects/object.c	3489	3495	PyUnstable_IsImmortal	PyUnstable_IsImmortal(PyObject *op)	todo		awaiting re-review: typeobj-obj-is-immortal
+Objects/object.c	3489	3495	PyUnstable_IsImmortal	PyUnstable_IsImmortal(PyObject *op)	modelled	typeobj-obj-is-immortal	
 Objects/object.c	3498	3503	PyUnstable_Object_IsUniquelyReferenced	PyUnstable_Object_IsUniquelyReferenced(PyObject *op)	excluded		no-behaviour: reference count bookkeeping
 Objects/object.c	3506	3513	_PyObject_VisitType	_PyObject_VisitType(PyObject *op, visitproc visit, void *arg)	todo		changed-in-3.15: new function

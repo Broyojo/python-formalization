@@ -58,7 +58,7 @@ def objProtoEntries : List Entry := [
     ("Uniqueness is proven in ObjAttrProps.lean. Refuted in ObjAttrWrong.lean: the dict first, every exception swallowed, suppress ignored, the passed dict ignored, any object as name." ++ alim),
   o "typeobj-obj-getattr-any" ["PyObject_GetAttr"]
     "A name that is not a str is TypeError \"attribute name must be string, not '%.200s'\" with no slot called; tp_getattro is called when there is one, else tp_getattr with the UTF-8 name (a name that has none is the UnicodeEncodeError, without the context step), else AttributeError \"'%.100s' object has no attribute '%U'\". A result is handed on; a failure is passed on after the context step, which sets name and obj on an AttributeError that has neither, and whose own failure replaces the exception."
-    "docs: getattr; object.c:1283-1309, :1311-1342"
+    "docs: getattr; object.c:1283-1308, :1311-1342"
     ``ObjProto.ObjectGetAttrAny ``ObjProto.objectGetAttrAny_proven
     ("Uniqueness is proven in ObjAttrProps.lean. Refuted: None for a missing name, no context, the generic lookup always, no tp_getattr." ++ alim),
   o "typeobj-obj-optional-attr-any" ["PyObject_GetOptionalAttr"]
@@ -73,7 +73,7 @@ def objProtoEntries : List Entry := [
     ("Uniqueness is proven in ObjAttrProps.lean. Refuted: no dict created, the exception left set, the raw offset, a negative ob_size not made positive. The difftest compares the address with the object's, and does not make the creation of a dict fail." ++ alim),
   o "typeobj-obj-get-method-any" ["_PyObject_GetMethod"]
     "A type whose tp_getattro is not the generic one, or a name that is not an exact str, gives PyObject_GetAttr and 0. Else, in this order: a data descriptor (that is not flagged a method descriptor) is called, 0; an instance dict hit is returned, 0, and an exception of the lookup passed on; a method descriptor is returned unbound, 1; another descriptor is called, 0; a class attribute is returned, 0; else AttributeError \"'%.100s' object has no attribute '%U'\" with name and obj set. 1 is returned only for an unbound method; an error is 0 with *method NULL and the exception set."
-    "object.c:1624-1746 (the comment above the function)"
+    "object.c:1646-1746 (the comment above the function)"
     ``ObjProto.ObjectGetMethodAny ``ObjProto.objectGetMethodAny_proven
     ("Uniqueness is proven in ObjMethodProps.lean. Refuted in ObjAttrWrong.lean: a data descriptor left unbound, no shadowing by the dict, None for a missing name, 0 for an unbound method." ++ alim),
   o "typeobj-obj-get-method-stackref-any" ["_PyObject_GetMethodStackRef"]
@@ -83,7 +83,7 @@ def objProtoEntries : List Entry := [
     ("Uniqueness is proven in ObjMethodProps.lean. Refuted: 0 on an error, *self kept with 0, no classmethod shortcut, *self the instance for a classmethod. The function is not exported: the difftest reaches it through PyObject_VectorcallMethod and compares the callable, its arguments and the exception." ++ alim),
   o "typeobj-obj-is-immortal" ["PyUnstable_IsImmortal"]
     "For every value of the word that holds the reference count, the answer is whether its low 32 bits are at least 2^31, whatever the bits above; an immortal object stays so under every sequence of Py_INCREF and Py_DECREF, and an object with count c < 2^31 becomes immortal after exactly 2^31 - c more references."
-    "Doc/c-api/object.rst PyUnstable_IsImmortal, visible as sys._is_immortal; object.c:3489-3495; Include/refcount.h:126-136, :285-292, :414-427"
+    "Doc/c-api/object.rst PyUnstable_IsImmortal, visible as sys._is_immortal; object.c:3489-3495; Include/refcount.h:126-136, :285-292, :417-429"
     ``ObjProto.IsImmortalAny ``ObjProto.isImmortalAny_proven
     "ObjProto.isImmortal_unique. Refuted in ObjMisc.lean: the whole word tested, the initial immortal count as bound, the flag bits tested. Scope: 64-bit build with the GIL. Difftest obj_immortal on a word in a ctypes buffer, with up to three Py_IncRef.",
   o "typeobj-obj-reftracer-pair" ["PyRefTracer_SetTracer", "PyRefTracer_GetTracer"]
