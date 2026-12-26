@@ -15,10 +15,10 @@ Lib/difflib.py	652	662	SequenceMatcher.real_quick_ratio	real_quick_ratio(self)	t
 Lib/difflib.py	667	715	get_close_matches	get_close_matches(word, possibilities, n=3, cutoff=0.6)	todo		awaiting re-review: textlibs-difflib-get-close-matches
 Lib/difflib.py	718	723	_keep_original_ws	_keep_original_ws(s, tag_s)	modelled	textlibs-difflib-keep-original-ws	
 Lib/difflib.py	813	834	Differ.__init__	__init__(self, linejunk=None, charjunk=None)	excluded		no-behaviour: stores its two arguments
-Lib/difflib.py	836	875	Differ.compare	compare(self, a, b)	todo		awaiting re-review: textlibs-difflib-compare-body
+Lib/difflib.py	836	875	Differ.compare	compare(self, a, b)	todo		awaiting re-review: textlibs-difflib-compare-body,textlibs-difflib-compare-text
 Lib/difflib.py	877	880	Differ._dump	_dump(self, tag, x, lo, hi)	modelled	textlibs-difflib-dump-body	
 Lib/difflib.py	882	894	Differ._plain_replace	_plain_replace(self, a, alo, ahi, b, blo, bhi)	modelled	textlibs-difflib-plain-replace-body	
-Lib/difflib.py	896	988	Differ._fancy_replace	_fancy_replace(self, a, alo, ahi, b, blo, bhi)	todo		withdrawn: Still without a statement: compare-body and ndiff-body take _fancy_replace as any generator, and textlibs-difflib-restore holds whatever synch pair is picked. _fancy_helper and _qformat, which it calls, are stated now. Passing wrong functions: _plain_replace, the first pair above the cutoff in place of the best, a window of 1 or no window, >= for > at :949, no '? ' lines. Missing: (1) the synch pair of each j: the first i with the highest ratio above 0.74999 in range(max(aequiv - 10, dump_i), min(aequiv + 11, ahi)); (2) the three ratio tests in order (:945-949); (3) the break when the window is empty; (4) the helper output before each pair, then _qformat with the tags of the opcodes, or '  ' + line for equal lines (:957-983); (5) exceptions of charjunk with what was yielded before.
+Lib/difflib.py	896	988	Differ._fancy_replace	_fancy_replace(self, a, alo, ahi, b, blo, bhi)	todo		awaiting re-review: textlibs-difflib-fancy-replace-body
 Lib/difflib.py	990	1000	Differ._fancy_helper	_fancy_helper(self, a, alo, ahi, b, blo, bhi)	modelled	textlibs-difflib-fancy-helper-body	
 Lib/difflib.py	1002	1027	Differ._qformat	_qformat(self, aline, bline, atags, btags)	modelled	textlibs-difflib-qformat-body	
 Lib/difflib.py	1046	1065	IS_LINE_JUNK	IS_LINE_JUNK(line, pat=None)	modelled	textlibs-difflib-is-line-junk-body,textlibs-difflib-is-line-junk	
@@ -29,7 +29,7 @@ Lib/difflib.py	1183	1192	_format_range_context	_format_range_context(start, stop
 Lib/difflib.py	1195	1269	context_diff	context_diff(a, b, fromfile='', tofile='', fromfiledate='', tofiledate='', n=3, lineterm='\\n')	todo		awaiting re-review: textlibs-difflib-context-diff-body,textlibs-difflib-plain-diffs
 Lib/difflib.py	1271	1292	_check_types	_check_types(a, b, *args)	todo		awaiting re-review: textlibs-difflib-check-types-body
 Lib/difflib.py	1294	1322	diff_bytes	diff_bytes(dfunc, a, b, fromfile=b'', tofile=b'', fromfiledate=b'', tofiledate=b'', n=3, lineterm=b'\\n')	modelled	textlibs-difflib-diff-bytes	
-Lib/difflib.py	1324	1359	ndiff	ndiff(a, b, linejunk=None, charjunk=IS_CHARACTER_JUNK)	todo		awaiting re-review: textlibs-difflib-ndiff-body
+Lib/difflib.py	1324	1359	ndiff	ndiff(a, b, linejunk=None, charjunk=IS_CHARACTER_JUNK)	todo		awaiting re-review: textlibs-difflib-ndiff-body,textlibs-difflib-ndiff-text
 Lib/difflib.py	1361	1628	_mdiff	_mdiff(fromlines, tolines, context=None, linejunk=None, charjunk=IS_CHARACTER_JUNK)	todo		awaiting re-review: textlibs-difflib-mdiff
 Lib/difflib.py	1740	1755	HtmlDiff.__init__	__init__(self, tabsize=8, wrapcolumn=None, linejunk=None, charjunk=IS_CHARACTER_JUNK)	excluded		no-behaviour: stores its four arguments, unchecked; they are read only by _tab_newline_replace, _split_line and make_table, modelled in their own rows
 Lib/difflib.py	1757	1782	HtmlDiff.make_file	make_file(self, fromlines, tolines, fromdesc='', todesc='', context=False, numlines=5, *, charset='utf-8')	todo		awaiting re-review: textlibs-difflib-make-file

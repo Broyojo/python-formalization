@@ -8,7 +8,7 @@ generators over lines that run code. A statement gives each `next()`; for each t
 satisfies it.
 
 Limits: sequences are lists that nothing changes meanwhile; methods are not overridden, but `_fancy_replace` is a parameter of
-`compare`, so its own body is not stated here; `assert` runs (no `-O`); `__hash__` and `__eq__` of a line answer the same each
+`compare`, and its own body is in DifflibFancy.lean; `assert` runs (no `-O`); `__hash__` and `__eq__` of a line answer the same each
 time and change nothing.
 -/
 

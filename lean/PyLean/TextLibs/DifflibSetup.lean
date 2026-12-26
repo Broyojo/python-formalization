@@ -10,7 +10,7 @@ the attributes of the matcher and the state `σ` that `isjunk` can see.
 * `isjunk` is any function of the state: it can raise, log its calls, and answer differently each time.
 * `__hash__` and `__eq__` are those of `Ops` (DifflibObj.lean): any functions of their arguments that may raise.
 
-Limits: a sequence is a `list` (or a `str`) that does not change while it is held; `isjunk`, `__hash__` and `__eq__` do not
+Limits: a sequence is any object whose iteration and `len()` agree and do not raise, and that does not change while it is held; `isjunk`, `__hash__` and `__eq__` do not
 touch the matcher; `isjunk` and `autojunk` enter `if` by their truth, which does not raise, so that `isjunk = none` is every
 false `isjunk`.
 -/
