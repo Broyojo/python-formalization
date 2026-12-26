@@ -74,7 +74,7 @@ def FromNumberBody : Prop :=
     (∀ d, fromNumber rt D c (.dec d) w = match D.ratio d with
       | .ok (p, q) => newObj rt c (.int p) (.int q) w
       | .error e => .error e w) ∧
-    (∀ v, (v = .none ∨ v = .notImpl ∨ (∃ s, v = .str s) ∨ (∃ a b, v = .pair a b) ∨ (∃ k, v = .cls k)) →
+    (∀ v, (v = .none ∨ v = .notImpl ∨ (∃ s, v = .str s) ∨ (∃ a b, v = .pair a b) ∨ (∃ a b, v = .complex a b) ∨ (∃ k, v = .cls k)) →
       fromNumber rt D c v w = .error (.typeError fromNumberMsg) w) ∧
     -- an object the model does not compute, answer by answer
     (∀ o e w1, rt.isRational o w = .error e w1 → fromNumber rt D c (.obj o) w = .error e w1) ∧
@@ -122,7 +122,7 @@ theorem fromNumberBody_proven : FromNumberBody := by
   · rcases hr : D.ratio d with e | ⟨p, q⟩
     · simp [fromNumber, isRational, floatOf, isType, hasRatio, ratioOf, pairOf, hr]
     · simp [fromNumber, isRational, floatOf, isType, hasRatio, ratioOf, pairOf, hr, callFCI_eq, unpackR]
-  · rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ <;>
+  · rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ <;>
       simp [fromNumber, isRational, floatOf, isType, hasRatio]
   · simp [fromNumber, isRational, h1]
   · refine ⟨fun e w2 h2 => ?_, fun n w2 h2 => ⟨fun e w3 h3 => ?_, fun d w3 h3 => ?_⟩⟩
@@ -165,7 +165,7 @@ def FromFloatBody : Prop :=
       .error (.overflowError "cannot convert Infinity to integer ratio") w) ∧
     (∀ x : F64, x.isNaN = true → fromFloat rt c (.float x) w =
       .error (.valueError "cannot convert NaN to integer ratio") w) ∧
-    (∀ v, (v = .none ∨ v = .notImpl ∨ (∃ s, v = .str s) ∨ (∃ a b, v = .pair a b) ∨ (∃ k, v = .cls k) ∨
+    (∀ v, (v = .none ∨ v = .notImpl ∨ (∃ s, v = .str s) ∨ (∃ a b, v = .pair a b) ∨ (∃ a b, v = .complex a b) ∨ (∃ k, v = .cls k) ∨
         (∃ d, v = .dec d) ∨ (∃ j, v = .frac j)) →
       (∀ r w1, rt.repr v w = .ok r w1 →
         fromFloat rt c v w = .error (.typeError (fromFloatMsg (rt.cls c).name (typeName rt w v) r)) w1) ∧
@@ -201,11 +201,11 @@ theorem fromFloatBody_proven : FromFloatBody := by
   · simp [fromFloat, isIntegral, floatOf, ratioOf, pairOf, float_as_integer_ratio, hi]
   · simp [fromFloat, isIntegral, floatOf, ratioOf, pairOf, float_as_integer_ratio, hn, not_inf_of_nan hn]
   · have hr : reprV rt v = rt.repr v := by
-      rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ | ⟨d, rfl⟩ | ⟨j, rfl⟩ <;> rfl
+      rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ | ⟨d, rfl⟩ | ⟨j, rfl⟩ <;> rfl
     have hi : isIntegral rt v = pure false := by
-      rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ | ⟨d, rfl⟩ | ⟨j, rfl⟩ <;> rfl
+      rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ | ⟨d, rfl⟩ | ⟨j, rfl⟩ <;> rfl
     have hf : floatOf rt v = pure none := by
-      rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ | ⟨d, rfl⟩ | ⟨j, rfl⟩ <;> rfl
+      rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ | ⟨d, rfl⟩ | ⟨j, rfl⟩ <;> rfl
     refine ⟨fun r w1 h1 => ?_, fun e w1 h1 => ?_⟩
     · simp [fromFloat, hr, hi, hf, h1, fromFloatMsg]
     · simp [fromFloat, hr, hi, hf, h1]
@@ -250,7 +250,7 @@ def FromDecimalBody : Prop :=
       | .error e => .error e w) ∧
     (∀ x : F64, ∀ cs, float_repr x = some cs → fromDecimal rt D c (.float x) w =
       .error (.typeError (fromDecimalMsg (rt.cls c).name "float".toList (cs.map Char.ofNat))) w) ∧
-    (∀ v, (v = .none ∨ v = .notImpl ∨ (∃ s, v = .str s) ∨ (∃ a b, v = .pair a b) ∨ (∃ k, v = .cls k) ∨
+    (∀ v, (v = .none ∨ v = .notImpl ∨ (∃ s, v = .str s) ∨ (∃ a b, v = .pair a b) ∨ (∃ a b, v = .complex a b) ∨ (∃ k, v = .cls k) ∨
         (∃ j, v = .frac j)) →
       (∀ r w1, rt.repr v w = .ok r w1 →
         fromDecimal rt D c v w = .error (.typeError (fromDecimalMsg (rt.cls c).name (typeName rt w v) r)) w1) ∧
@@ -326,11 +326,11 @@ theorem fromDecimalBody_proven : FromDecimalBody := by
     · simp [fromDecimal, isIntegral, isDecimal, ratioOf, pairOf, hr, callFCI_eq, unpackR]
   · simp [fromDecimal, isIntegral, isDecimal, reprV, typeName, hx, fromDecimalMsg]
   · have hr : reprV rt v = rt.repr v := by
-      rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ | ⟨j, rfl⟩ <;> rfl
+      rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ | ⟨j, rfl⟩ <;> rfl
     have hi : isIntegral rt v = pure false := by
-      rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ | ⟨j, rfl⟩ <;> rfl
+      rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ | ⟨j, rfl⟩ <;> rfl
     have hd : isDecimal rt v = pure false := by
-      rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ | ⟨j, rfl⟩ <;> rfl
+      rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨a, b, rfl⟩ | ⟨a, b, rfl⟩ | ⟨k, rfl⟩ | ⟨j, rfl⟩ <;> rfl
     refine ⟨fun r w1 h1 => ?_, fun e w1 h1 => ?_⟩
     · simp [fromDecimal, hr, hi, hd, h1, fromDecimalMsg]
     · simp [fromDecimal, hr, hi, hd, h1]

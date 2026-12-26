@@ -153,7 +153,7 @@ theorem gcd_one_of_det {p q p' q' : Int} (h : p * q' - q * p' = 1 ∨ p * q' - q
   simp at this
   exact this
 
-/-- `limit_denominator` docstring, fractions.py:387: "Closest Fraction to
+/-- `limit_denominator` docstring, fractions.py:385: "Closest Fraction to
 self with denominator at most max_denominator", and its `ValueError` for
 `max_denominator < 1` (fractions.py:416-417). For every Fraction `x` and int
 `M`: the result is a normalized Fraction with denominator in `1..M`, and no

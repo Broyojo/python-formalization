@@ -38,7 +38,7 @@ def CmpBody (op : Op) (f : Rt → Nat → Val → M Val) (rel : Int → Int → 
           f rt a (.float x) w = .ok (.bool (qrel ((n : Rat) / d) x.toRat))
             { w with fracs := w.fracs ++ [({ cls := o.cls, num := .int p, den := .int q } : FObj)] }) ∧
       -- anything else the model computes: NotImplemented, nothing asked
-      (∀ v, (v = .none ∨ v = .notImpl ∨ (∃ s, v = .str s) ∨ (∃ x y, v = .pair x y) ∨ (∃ k, v = .cls k) ∨
+      (∀ v, (v = .none ∨ v = .notImpl ∨ (∃ s, v = .str s) ∨ (∃ x y, v = .pair x y) ∨ (∃ x y, v = .complex x y) ∨ (∃ k, v = .cls k) ∨
           (∃ dd, v = .dec dd)) → f rt a v w = .ok .notImpl w) ∧
       -- an object: each answer in order, self's slots re-read after each call
       (∀ ob e w1, rt.isRational ob w = .error e w1 → f rt a (.obj ob) w = .error e w1) ∧
@@ -101,7 +101,7 @@ theorem cmpBody_of (op : Op) (f : Rt → Nat → Val → M Val) (rel : Int → I
     simp [hf, callRichcmp, hn, richcmp, isRational, floatOf, hni, h, fromFloat, isIntegral, ratioOf,
       pairOf, hr, callFCI_eq, unpackR, newObj, habs, opSelf, ha', hk, callRichcmpRat, hno,
       richcmpRat, hnum, hden, denominatorOf, numeratorOf, mulV, cmpV, hres]
-  · rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨x, y, rfl⟩ | ⟨k, rfl⟩ | ⟨dd, rfl⟩ <;>
+  · rcases hv with rfl | rfl | ⟨s, rfl⟩ | ⟨x, y, rfl⟩ | ⟨x, y, rfl⟩ | ⟨k, rfl⟩ | ⟨dd, rfl⟩ <;>
       simp [hf, callRichcmp, hn, richcmp, isRational, floatOf]
   · simp [hf, callRichcmp, hn, richcmp, isRational, h1]
   · refine ⟨fun e w2 h2 => ?_, fun dd w2 o2 d2 h2 ho2 hd2 => ⟨fun e w3 h3 => ?_, fun nn w3 h3 => ?_⟩⟩

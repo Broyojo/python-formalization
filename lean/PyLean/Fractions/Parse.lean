@@ -1,4 +1,5 @@
 import PyLean.Fractions.Model
+import PyLean.Binary64.Dtoa
 
 /-!
 `Fraction(string)`, fractions.py:56-68 (`_RATIONAL_FORMAT`) and :252-278.
@@ -13,10 +14,10 @@ backtracking to its unique outcome:
   then the empty branch, then the `.decimal` / `E` exponent branch.
 
 `\d` is Unicode `Nd` and `\s` is `str.isspace()`. The whitespace table below is
-the complete list of `str.isspace()` characters; the digit table covers ASCII
-plus four common `Nd` blocks (Arabic-Indic, Extended Arabic-Indic,
-Devanagari, Fullwidth), and the differential tester draws digits only from
-these.
+the complete list of `str.isspace()` characters, and the digit table
+(`Binary64.ndZeros`) the complete list of `Nd` blocks of 3.15.2 (Unicode 17). A Lean
+`Char` is a scalar value, so a `str` with a lone surrogate is outside the model; such a
+string never matches.
 
 `int()` on a matched group (fractions.py:258, :261, :268, :272) raises
 `ValueError` beyond 4300 digits (Objects/longobject.c:3022-3032).
@@ -26,15 +27,11 @@ namespace PyLean.Fractions
 
 open PyLean
 
-/-- The value of a decimal digit character (`\d`), for the modelled blocks. -/
+/-- The value of a decimal digit character (`\d`, `Py_UNICODE_TODECIMAL`). -/
 def digitVal (c : Char) : Option Nat :=
   let n := c.toNat
   if 0x30 ≤ n ∧ n ≤ 0x39 then some (n - 0x30)
-  else if 0x660 ≤ n ∧ n ≤ 0x669 then some (n - 0x660)
-  else if 0x6F0 ≤ n ∧ n ≤ 0x6F9 then some (n - 0x6F0)
-  else if 0x966 ≤ n ∧ n ≤ 0x96F then some (n - 0x966)
-  else if 0xFF10 ≤ n ∧ n ≤ 0xFF19 then some (n - 0xFF10)
-  else none
+  else PyLean.Binary64.toDecimal n
 
 def isDigit (c : Char) : Bool := (digitVal c).isSome
 

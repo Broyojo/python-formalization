@@ -173,12 +173,12 @@ def neg (a : Frac) : Frac := ⟨-a.num, a.den⟩
 /-- `__abs__`, fractions.py:943-945. -/
 def abs (a : Frac) : Frac := ⟨a.num.natAbs, a.den⟩
 
-/-! ## Comparisons, fractions.py:1000-1058 -/
+/-! ## Comparisons, fractions.py:1000-1057 -/
 
-/-- `a == b` for a Fraction or int `b`, fractions.py:1000-1005. -/
+/-- `a == b` for a Fraction or int `b`, fractions.py:1000-1006. -/
 def eq (a b : Frac) : Bool := a.num == b.num && a.den == b.den
 
-/-- `_richcmp` with a Rational `other`, fractions.py:1031-1033:
+/-- `_richcmp` with a Rational `other`, fractions.py:1032-1034:
 `op(self._numerator * other.denominator, self._denominator * other.numerator)`. -/
 def lt (a b : Frac) : Bool := decide (a.num * b.den < a.den * b.num)
 def le (a b : Frac) : Bool := decide (a.num * b.den ≤ a.den * b.num)
@@ -201,7 +201,7 @@ def floor (a : Frac) : Int := pyDiv a.num a.den
 /-- `__ceil__`, fractions.py:965-968. -/
 def ceil (a : Frac) : Int := -(pyDiv (-a.num) a.den)
 
-/-- `round(self)`, fractions.py:970-985. -/
+/-- `round(self)`, fractions.py:970-986. -/
 def round (a : Frac) : Int :=
   let d := a.den
   let fl := pyDiv a.num d
@@ -211,7 +211,7 @@ def round (a : Frac) : Int :=
   else if pyMod fl 2 = 0 then fl
   else fl + 1
 
-/-- `round(self, ndigits)`, fractions.py:986-994. `self * shift` and
+/-- `round(self, ndigits)`, fractions.py:987-994. `self * shift` and
 `self / shift` go through `_operator_fallbacks.forward` with an int operand. -/
 def roundTo (a : Frac) (ndigits : Int) : Py Frac := do
   let shift : Int := 10 ^ ndigits.natAbs

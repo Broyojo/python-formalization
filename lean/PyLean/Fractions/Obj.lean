@@ -62,6 +62,8 @@ inductive Val where
   | bool (b : Bool)
   | int (n : Int)
   | float (x : F64)
+  /-- An exact `complex`. -/
+  | complex (re im : F64)
   | dec (d : PyLean.Decimal.Dec)
   | str (s : List Char)
   /-- A 2-tuple (the only tuples the functions here build). -/
@@ -122,13 +124,25 @@ def Op.float : Op → F64 → F64 → Bool
 
 /-- Binary operators the source applies to values it does not control. -/
 inductive BOp where
-  | mul | pow | eq | ge
+  | add | sub | mul | floordiv | pow | eq | ge
   | cmp (op : Op)
   deriving DecidableEq, Repr
 
 inductive UOp where
   | neg | abs
+  /-- `operator.index(v)`. -/
+  | index
   deriving DecidableEq, Repr
+
+/-- What `as_integer_ratio()` returned, as `a, b = r` sees it (`_PyEval_UnpackIterableStackRef`,
+Python/ceval.c:2355-2428). -/
+inductive Seq where
+  /-- Not iterable: the type name. -/
+  | nonIter (tn : List Char)
+  /-- The items asked for: all of them for an exact `tuple`, `list` or `dict` (`sized`), at most
+  three from any other iterable. -/
+  | items (l : List Val) (sized : Bool)
+  deriving Inhabited
 
 /-- What a class answers. -/
 structure ClsInfo where
@@ -168,6 +182,24 @@ structure Rt where
   toInt : Val → M Int
   unary : UOp → Val → M Val
   binary : BOp → Val → Val → M Val
+  /-- `isinstance(o, Fraction)`, `isinstance(o, int)`, `isinstance(o, complex)` (the type). -/
+  isFraction : Nat → M Bool
+  isIntTy : Nat → M Bool
+  isComplexTy : Nat → M Bool
+  /-- `isinstance(o, numbers.Real)`, `isinstance(o, numbers.Complex)`. -/
+  isReal : Nat → M Bool
+  isComplexABC : Nat → M Bool
+  /-- `isinstance(o, str)`, with the text of a str subclass instance. -/
+  strOf : Nat → M (Option (List Char))
+  imag : Nat → M Val
+  real : Nat → M Val
+  /-- `float(v)` and `complex(v)` for values the model does not compute. -/
+  toFloat : Val → M F64
+  toComplex : Val → M Val
+  /-- `o.as_integer_ratio()` as the right-hand side of `a, b = ...`. -/
+  ratioSeq : Nat → M Seq
+  /-- `math.gcd(x, y)` when `x` and `y` are not both exact ints. -/
+  gcd : Val → Val → M Val
   /-- `Fraction(x, y)` when `x` and `y` are not both exact ints, fractions.py:292-300. -/
   ctor2 : Val → Val → M Val
 
@@ -268,6 +300,7 @@ def typeName (rt : Rt) (w : W) : Val → List Char
   | .bool _ => "bool".toList
   | .int _ => "int".toList
   | .float _ => "float".toList
+  | .complex _ _ => "complex".toList
   | .dec _ => "Decimal".toList
   | .str _ => "str".toList
   | .pair _ _ => "tuple".toList
@@ -318,7 +351,23 @@ def mulV (rt : Rt) : Val → Val → M Val
 
 def eqV (rt : Rt) : Val → Val → M Val
   | .int a, .int b => pure (.bool (a == b))
+  | .float a, .float b => pure (.bool (F64.eq a b))
+  | .float a, .int 0 => pure (.bool (F64.eq a (F64.zero false)))
   | x, y => rt.binary .eq x y
+
+def addV (rt : Rt) : Val → Val → M Val
+  | .int a, .int b => pure (.int (a + b))
+  | x, y => rt.binary .add x y
+
+def subV (rt : Rt) : Val → Val → M Val
+  | .int a, .int b => pure (.int (a - b))
+  | x, y => rt.binary .sub x y
+
+/-- `x // y`; two exact ints are computed. -/
+def floordivV (rt : Rt) : Val → Val → M Val
+  | .int a, .int b =>
+    if b = 0 then throw (.zeroDivisionError intDivZeroMsg) else pure (.int (pyDiv a b))
+  | x, y => rt.binary .floordiv x y
 
 def geV (rt : Rt) : Val → Val → M Val
   | .int a, .int b => pure (.bool (decide (a ≥ b)))
