@@ -197,7 +197,7 @@ def iter (w : World σ α) (s : σ) : σ × Except Exn (PV α) :=
   | (s, .error x) => (s, .error x)
   | (s, .ok ()) => (s, .ok .self)
 
-/-- `_io__IOBase_seek`, clinic/iobase.c.h:39-80, and `_io__IOBase_seek_impl`, iobase.c:119-125,
+/-- `_io__IOBase_seek`, clinic/iobase.c.h:40-82, and `_io__IOBase_seek_impl`, iobase.c:119-125,
 with positional arguments: the count (`_PyArg_UnpackKeywords`, Python/getargs.c:2572-2615), then
 `offset`, then `whence` if given, then `UnsupportedOperation("seek")`. -/
 def seek (s : σ) (args : List (IArg σ)) : σ × Except Exn (PV α) :=

@@ -35,7 +35,7 @@ def iobaseEntries : List Entry := [
   { id := "pyio-iobase-seek-c", pyFile := "Modules/_io/iobase.c"
     pyFns := ["_io__IOBase_seek_impl", "IOBase.seek"]
     statement := "io.IOBase.seek(offset, whence=0) with positional arguments: none or more than two raise TypeError; offset, then whence if given, is converted to a C int, the first failure being raised (OverflowError for 2**31, TypeError for 'a', the exception of __index__); after successful conversions UnsupportedOperation('seek'), whatever the values. _pyio's seek raises UnsupportedOperation('<class name>.seek() not supported') for any one or two arguments and converts neither."
-    source := "the bodies iobase.c:119-125 behind clinic/iobase.c.h:39-80, PyLong_AsInt Objects/longobject.c:690-702, and _pyio.py:341-364; Doc/library/io.rst IOBase ('may raise a ValueError (or UnsupportedOperation) when operations they do not support are called')"
+    source := "the bodies iobase.c:119-125 behind clinic/iobase.c.h:40-82, PyLong_AsInt Objects/longobject.c:690-702, and _pyio.py:341-364; Doc/library/io.rst IOBase ('may raise a ValueError (or UnsupportedOperation) when operations they do not support are called')"
     status := .proven, prop := ``IOProto.IOBaseSeekC, thm := some ``IOProto.iobaseSeekC_proven
     notes := "Scope: positional arguments (C has no keyword names here). The specification fixes the C function (seekSpec_unique). Wrong functions refuted in PyIO/IOProtoWrong.lean: no conversion, whence first, whence not converted, offset as Py_ssize_t. Smoke-tested on 3.15.2: seek(2**31) OverflowError, seek('a') TypeError in C, UnsupportedOperation in _pyio." },
   { id := "pyio-iobase-readlines-c", pyFile := "Modules/_io/iobase.c"

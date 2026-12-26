@@ -256,7 +256,7 @@ theorem asIntTable : AsIntTable asInt := by
     · intro v x h; simp [asInt, numberIndex, h]
     · intro r h; simp [asInt, numberIndex, h]
 
-/-- `_IOBase.seek(offset, whence=0, /)` (iobase.c:119-125 behind clinic/iobase.c.h:39-80), for
+/-- `_IOBase.seek(offset, whence=0, /)` (iobase.c:119-125 behind clinic/iobase.c.h:40-82), for
 any positional arguments: none, or three and more, raise `TypeError` and convert nothing;
 otherwise `offset` is converted to a C `int` first (`AsIntTable`: `OverflowError` for `2**31`,
 `TypeError` for `'a'`, the exception of a raising `__index__`), and only if that succeeded
