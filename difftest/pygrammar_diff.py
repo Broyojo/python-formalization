@@ -3592,8 +3592,12 @@ class VT:
     def __init__(self, rng, p, left=40):
         self.rng, self.p, self.left = rng, p, left
 
+    faults = 0  # how often `bad` said yes; a few of these choices happen to be legal
+
     def bad(self):
-        return self.rng.random() < self.p
+        b = self.rng.random() < self.p
+        self.faults += b
+        return b
 
     def loc(self):
         r = self.rng
@@ -3608,6 +3612,7 @@ class VT:
                 return dict(lineno=a, col_offset=r.randrange(9), end_lineno=a + 1, end_col_offset=r.randrange(9))
             return dict(lineno=-1, col_offset=-1, end_lineno=-1, end_col_offset=-1)
         v = [-2, -1, 0, 1, 2, 3, 2**31 - 1, -2**31]
+        self.faults += 1
         return {a: r.choice(v) for a in VT_ATTRS}
 
     def ident(self):
@@ -3998,6 +4003,8 @@ def gen_case_tree(rng):
     else:
         t = ast.Module(b.stmts() if rng.random() < 0.3 else [b.stmt()], [])
     got = vt_compile(t)
+    if "msg" in got and b.faults >= 2:
+        VT_STATS["(refused, two or more faults put in)"] = VT_STATS.get("(refused, two or more faults put in)", 0) + 1
     return {"mod": "pygrammar", "fn": "check.tree", "tree": vt_enc(t), "kb": None, "lim": VT_LIM, "_got": got}
 
 
