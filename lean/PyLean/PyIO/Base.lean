@@ -296,7 +296,7 @@ def checkClosed (u : UObj) : Py Unit :=
 /-- `METH_NOARGS` (iobase.c:845-848) refuses an argument before the function runs. -/
 def noArgs (name : String) : PyExc := .typeError s!"_IOBase.{name}() takes no arguments (1 given)"
 
-/-- `_PyIOBase_check_seekable` / `_readable` / `_writable`, iobase.c:414-428, :457-471,
+/-- `_PyIOBase_check_seekable` / `_readable` / `_writable`, iobase.c:414-428, :447-461,
 :480-494: call the method, propagate its exception, and accept only the object `True`
 (`res != Py_True`), which is returned. -/
 def checkInq (u : UObj) (name msg : String) : UObj × Py Val :=
