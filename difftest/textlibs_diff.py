@@ -6525,9 +6525,96 @@ class DifflibArea:
             b = list(a)
         if r.random() < 0.05:
             b = [r.randrange(n) for _ in range(r.choice([199, 200, 201, 300]))]
+        ops = cls.gen_ops(r, a, b, seq)
+        for _ in range(r.randint(0, 5)):
+            hi = lambda l: r.choice(["-", None, r.randint(0, len(l))])
+            ops.insert(r.randint(0, len(ops)), r.choice([
+                {"op": "find", "alo": r.choice(["-", 0, 1]), "ahi": hi(a), "blo": r.choice(["-", 0, 1]), "bhi": hi(b)},
+                {"op": "float", "f": r.choice(["ratio", "quick_ratio", "real_quick_ratio"])},
+                {"op": "next", "n": r.choice(["-", 0, 1, 2]), "k": r.randint(0, 4)}, {"op": "caches"}]))
         return {"mod": "textlibs", "fn": "difflib.obj", "elems": elems, "a": a, "b": b, "auto": r.random() < 0.6,
                 "hasjunk": r.random() < 0.3, "junk": [r.randrange(5) for _ in range(r.randint(0, 2))],
-                "boom": [r.randrange(n)] if r.random() < 0.2 else [], "ops": cls.gen_ops(r, a, b, seq)}
+                "boom": [r.randrange(n)] if r.random() < 0.2 else [], "ops": ops}
+
+    @classmethod
+    def gen_matcher(cls, r):
+        """SequenceMatcher objects set up, reused and dumped: every attribute after __init__ (arguments left out, None) and
+        after each set_seq1, set_seq2 and set_seqs, with the caches filled in between and the log of isjunk."""
+        c = cls.gen_obj(r)
+        ne = len(c["elems"])
+        pool = [[]] + [[r.randrange(ne) for _ in range(r.randint(0, 9))] for _ in range(r.randint(1, 4))]
+        if r.random() < 0.2:
+            pool.append([min(r.randrange(ne), r.randrange(ne)) for _ in range(r.choice([198, 199, 200, 201, 299, 300]))])
+        if r.random() < 0.2:  # counts at the popular test: n // 100 + 1 is 3
+            c["elems"] = [{"v": i, "h": i, "bad": []} for i in range(70)]
+            l = [i for i in range(67) for _ in range(3)][:r.choice([194, 195, 196, 197])] + [68] * r.choice([2, 3, 4])
+            r.shuffle(l)
+            pool.append(l)
+
+        def seq():
+            return None if r.random() < 0.08 else r.randrange(1, len(pool))
+        dash = lambda x: "-" if r.random() < 0.15 else x
+        init = {"isjunk": dash(r.random() < 0.6), "a": dash(seq()), "b": dash(seq()), "auto": dash(r.random() < 0.7)}
+        ops = []
+        for _ in range(r.randint(1, 6)):
+            k = r.choice(["fill", "fill", "seq1", "seq2", "seqs"])
+            ops.append({"op": k, "x": seq(), "y": seq()})
+        return {"mod": "textlibs", "fn": "difflib.matcher", "elems": c["elems"], "pool": pool, "init": init, "ops": ops,
+                "junk": c["junk"], "boom": r.randrange(4) if r.random() < 0.2 else None}
+
+    @classmethod
+    def run_matcher(cls, c):
+        import difflib
+        els = cls.elements(c["elems"])
+        pool = [""] + [[els[i] for i in l] for l in c["pool"][1:]]
+        log, d = [], c["init"]
+
+        def junk(x):
+            log.append(x.i)
+            if len(log) - 1 == c["boom"]:
+                raise ValueError("boom")
+            return x.v in c["junk"]
+
+        s = difflib.SequenceMatcher.__new__(difflib.SequenceMatcher)
+        seq = lambda i: None if i is None else pool[i]
+        kw = {}
+        if d["isjunk"] != "-":
+            kw["isjunk"] = junk if d["isjunk"] else None
+        for k in ("a", "b"):
+            if d[k] != "-":
+                kw[k] = seq(d[k])
+        if d["auto"] != "-":
+            kw["autojunk"] = d["auto"]
+
+        def where(x):
+            return None if x is None else next(i for i, p in enumerate(pool) if p is x)
+
+        def dump():
+            v = vars(s)
+            get = lambda k, f: "unset" if k not in v else None if v[k] is None else f(v[k])
+            items = lambda m: [[k.i, n if isinstance(n, int) else list(n)] for k, n in m.items()]
+            keys = lambda m: sorted(k.i for k in m)
+            rows = lambda m: [list(t) for t in m]
+            return [where(s.a), where(s.b), get("b2j", items), get("bjunk", keys), get("bpopular", keys),
+                    get("matching_blocks", rows), get("opcodes", rows), get("fullbcount", items), s.autojunk, list(log)]
+
+        def fill():
+            if s.a is None or s.b is None or "bpopular" not in vars(s) or "fullbcount" not in vars(s):
+                return
+            for f in (s.get_opcodes, s.get_matching_blocks, s.quick_ratio):
+                try:
+                    f()
+                except Exception:
+                    pass
+
+        def call(f):
+            return [common.py_result(f), dump()]
+        out = [call(lambda: s.__init__(**kw))]
+        for o in c["ops"]:
+            f = {"fill": fill, "seq1": lambda: s.set_seq1(seq(o["x"])), "seq2": lambda: s.set_seq2(seq(o["x"])),
+                 "seqs": lambda: s.set_seqs(seq(o["x"]), seq(o["y"]))}[o["op"]]
+            out.append(call(f))
+        return {"ok": out}
 
     @classmethod
     def gen_close(cls, r):
@@ -6622,10 +6709,8 @@ class DifflibArea:
             return [x.i for x in res]
         return common.py_result(body)
 
-    @classmethod
-    def run_obj(cls, c):
-        import difflib
-
+    @staticmethod
+    def elements(specs):
         class El:
             __slots__ = ("i", "v", "h", "bad")
 
@@ -6642,7 +6727,12 @@ class DifflibArea:
                     raise ValueError(f"eq {self.i} {o.i}")
                 return self.v == o.v
 
-        els = [El(i, d) for i, d in enumerate(c["elems"])]
+        return [El(i, d) for i, d in enumerate(specs)]
+
+    @classmethod
+    def run_obj(cls, c):
+        import difflib
+        els = cls.elements(c["elems"])
 
         def junk(x):
             if x.i in c["boom"]:
@@ -6681,6 +6771,24 @@ class DifflibArea:
             return [m, length] if 2.0 * m / length == f else ["bad", f]
         if k == "longest":
             return list(s.find_longest_match(o["alo"], o["ahi"], o["blo"], o["bhi"]))
+        if k == "find":  # "-" is an argument left out; a position past the end is an IndexError
+            return list(s.find_longest_match(**{x: o[x] for x in ("alo", "ahi", "blo", "bhi") if o[x] != "-"}))
+        if k == "float":
+            return struct.unpack("<Q", struct.pack("<d", getattr(s, o["f"])()))[0]
+        if k == "next":
+            g = s.get_grouped_opcodes(*([] if o["n"] == "-" else [o["n"]]))
+            out = []
+            for _ in range(o["k"]):
+                try:
+                    out.append([list(t) for t in next(g)])
+                except StopIteration:
+                    out.append(None)
+                except Exception as e:
+                    out.append(["exc", {"exc": type(e).__name__, "msg": str(e)}])
+            return out
+        if k == "caches":
+            rows = lambda m: None if m is None else [list(t) for t in m]
+            return [rows(s.matching_blocks), rows(s.opcodes), None if s.fullbcount is None else [[x.i, n] for x, n in s.fullbcount.items()]]
         if k == "seqs":
             s.set_seqs(s.a if o["same"] else conv(o["x"]), s.b if o["same2"] else conv(o["y"]))
             return None
@@ -7400,8 +7508,10 @@ class DifflibArea:
             return cls.gen_html(r)
         if x < 0.57:
             return cls.gen_mdiff(r)
-        if x < 0.72:
+        if x < 0.65:
             return cls.gen_obj(r)
+        if x < 0.72:
+            return cls.gen_matcher(r)
         if x < 0.8:
             return cls.gen_close(r)
         a, b = cls.seq(r), cls.seq(r)
@@ -7441,6 +7551,8 @@ class DifflibArea:
     @classmethod
     def run(cls, c):
         import difflib
+        if c["fn"] == "difflib.matcher":
+            return cls.run_matcher(c)
         if c["fn"] == "difflib.obj":
             return cls.run_obj(c)
         if c["fn"] == "difflib.close":
