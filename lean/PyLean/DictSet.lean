@@ -658,31 +658,31 @@ def entries : List Entry := [
     pyFns := ["_odict_get_index_raw"]
     statement := "For every dict, key and hash: the index that the lookup finds; for DKIX_EMPTY the dk_nentries of the keys object from before the lookup; -1 with the exception of the lookup."
     source := "odictobject.c:536-555", status := .proven
-    prop := ``OdObj.IndexRawIs, thm := some ``OdObj.indexRaw_is
+    prop := ``OdObj.IndexRawBody, thm := some ``OdObj.indexRawBody_proven
     notes := "Any type of key, any dict and any state; __hash__, __eq__ and finalizers can raise and change anything. Fixes one function (OdObj.indexRaw_unique); wrong functions in DictSet/OdObjWrong.lean. Whether that keys object still exists after a lookup that changed the dict is no claim." },
   { id := "odict-find-node-hash-any", pyFile := "Objects/odictobject.c",
     pyFns := ["_odict_find_node_hash"]
     statement := "For every od, key and hash: NULL without a lookup for an empty list, NULL with the exception of the resize or the lookup, else od_fast_nodes at the index."
     source := "odictobject.c:619-631", status := .proven
-    prop := ``OdObj.FindHashIs, thm := some ``OdObj.findHash_is
+    prop := ``OdObj.FindHashBody, thm := some ``OdObj.findHashBody_proven
     notes := "Any type of key, any dict and any state; __hash__, __eq__ and finalizers can raise and change anything. Fixes one function (OdObj.findHash_unique); wrong functions in DictSet/OdObjWrong.lean." },
   { id := "odict-find-node-any", pyFile := "Objects/odictobject.c",
     pyFns := ["_odict_find_node"]
     statement := "For every od and key: NULL without a call of hash for an empty list; else hash(key), once, whose exception goes out before any lookup, and then as _odict_find_node_hash."
     source := "odictobject.c:634-650", status := .proven
-    prop := ``OdObj.FindIs, thm := some ``OdObj.find_is
+    prop := ``OdObj.FindBody, thm := some ``OdObj.findBody_proven
     notes := "Any type of key, any dict and any state; __hash__, __eq__ and finalizers can raise and change anything. Fixes one function (OdObj.find_unique); wrong functions in DictSet/OdObjWrong.lean." },
   { id := "odict-lookup-in-step", pyFile := "Objects/odictobject.c",
     pyFns := ["_odict_get_index_raw", "_odict_find_node_hash", "_odict_find_node"]
     statement := "In an od that is in step, a key equal to that of an entry gives the index of the entry and the node of its key; any other key gives the number of entries and NULL; nothing changes."
-    source := "odictobject.c:59-91", status := .proven
+    source := "odictobject.c:42-53, 606: od_fast_nodes and dk_entries are in sync", status := .proven
     prop := ``OdObj.LookupLaw, thm := some ``OdObj.lookupLaw_proven
     notes := "Keys with a well-behaved == and hash, as documented for dict keys, and an od that is in step, the type invariant (InStep), for any probe order of the index table. Exceptions are in the -any entry." },
   { id := "odict-popkey-any", pyFile := "Objects/odictobject.c",
     pyFns := ["_odict_popkey_hash"]
     statement := "For every od, key, hash and failobj: the lookup of the node, then the node is cleared, then the dict pops the key, each exception going out with what is done by then; the value popped, failobj for an entry or a node that is not there, KeyError(key) without a node and a failobj."
     source := "odictobject.c:1080-1113", status := .proven
-    prop := ``OdObj.PopkeyIs, thm := some ``OdObj.popkey_is
+    prop := ``OdObj.PopkeyBody, thm := some ``OdObj.popkeyBody_proven
     notes := "Any type of key, any dict and any state; __hash__, __eq__ and finalizers can raise and change anything. Fixes one function (OdObj.popkey_unique); wrong functions in DictSet/OdObjWrong.lean. For a node without an entry and a NULL failobj the result is Py_NewRef(NULL), of which nothing is said (bug dictset-odict-stale-fast-nodes)." },
   { id := "odict-popkey-in-step", pyFile := "Objects/odictobject.c",
     pyFns := ["_odict_popkey_hash"]
@@ -694,7 +694,7 @@ def entries : List Entry := [
     pyFns := ["OrderedDict_popitem_impl"]
     statement := "For every od: KeyError('dictionary is empty') for an empty list, else the key of the last node, or of the first one for last=False, with what _odict_popkey_hash gives for it and its stored hash; its exceptions go out."
     source := "odictobject.c:1157-1178", status := .proven
-    prop := ``OdObj.PopitemIs, thm := some ``OdObj.popitem_is
+    prop := ``OdObj.PopitemBody, thm := some ``OdObj.popitemBody_proven
     notes := "Any type of key, any dict and any state; __hash__, __eq__ and finalizers can raise and change anything. Fixes one function (OdObj.popitem_unique); wrong functions in DictSet/OdObjWrong.lean." },
   { id := "odict-popitem-in-step", pyFile := "Objects/odictobject.c",
     pyFns := ["OrderedDict_popitem_impl"]
@@ -706,13 +706,13 @@ def entries : List Entry := [
     pyFns := ["odictiter_nextkey_lock_held", "odictiter_nextkey"]
     statement := "For every od and iterator, the step to the next key: the end, the two RuntimeErrors with what each leaves in the iterator, an exception of the lookup or KeyError(key) which clear di_current, and else the current key, the next one being that of the node after it, or before it for a reversed iterator."
     source := "odictobject.c:1740-1805", status := .proven
-    prop := ``OdObj.NextkeyIs, thm := some ``OdObj.nextkey_is
+    prop := ``OdObj.NextkeyBody, thm := some ``OdObj.nextkeyBody_proven
     notes := "Any type of key, any dict and any state; __hash__, __eq__ and finalizers can raise and change anything. Fixes one function (OdObj.nextkey_unique); wrong functions in DictSet/OdObjWrong.lean." },
   { id := "odict-iternext-any", pyFile := "Objects/odictobject.c",
     pyFns := ["odictiter_iternext_lock_held"]
     statement := "For every od and iterator, next(it): the step of the key; the key, the value or the pair (key, value) by the kind; an exception of the lookup of the value, or KeyError(key), drops the od and the current key."
     source := "odictobject.c:1808-1863", status := .proven
-    prop := ``OdObj.IternextIs, thm := some ``OdObj.iternext_is
+    prop := ``OdObj.IternextBody, thm := some ``OdObj.iternextBody_proven
     notes := "Any type of key, any dict and any state; __hash__, __eq__ and finalizers can raise and change anything. Fixes one function (OdObj.iternext_unique); wrong functions in DictSet/OdObjWrong.lean. The reuse of di_result is an operation of the world (resultFree, recycle), so which tuple object items() gives is not fixed. Of the MemoryErrors only that of the new tuple is in the model." },
   { id := "odict-iter-in-step", pyFile := "Objects/odictobject.c",
     pyFns := ["odictiter_nextkey_lock_held", "odictiter_iternext_lock_held"]
@@ -724,7 +724,7 @@ def entries : List Entry := [
     pyFns := ["odict_dealloc"]
     statement := "For every od: its __dict__ is let go, then the callbacks of its weak references run in the order of their list, each with the reference dead and its exception stopping nothing, then the keys of the nodes are let go, first to last, and the dict last."
     source := "odictobject.c:1424-1434", status := .proven
-    prop := ``OdObj.DeallocIs, thm := some ``OdObj.dealloc_is
+    prop := ``OdObj.DeallocBody, thm := some ``OdObj.deallocBody_proven
     notes := "Any finalizers and callbacks. The two loops and the calls are as in meth_dealloc (TypeObj/MethObj.lean). Wrong functions in DictSet/OdObjWrong.lean." },
   { id := "dict-reviter-len", pyFile := "Objects/dictobject.c",
     pyFns := ["dictreviter_iter_lock_held", "dictiter_len", "dictiter_new"]

@@ -419,6 +419,23 @@ theorem iternext_unique {f : {σ O N K : Type} → OdWorld σ O N K → Kind →
 
 end
 
+/-! ### What is registered: the program is the function that its statement fixes -/
+
+def IndexRawBody : Prop := IndexRawIs indexRawP
+theorem indexRawBody_proven : IndexRawBody := indexRaw_is
+def FindHashBody : Prop := FindHashIs findHashP
+theorem findHashBody_proven : FindHashBody := findHash_is
+def FindBody : Prop := FindIs findP
+theorem findBody_proven : FindBody := find_is
+def PopkeyBody : Prop := PopkeyIs popkeyP
+theorem popkeyBody_proven : PopkeyBody := popkey_is
+def PopitemBody : Prop := PopitemIs popitemP
+theorem popitemBody_proven : PopitemBody := popitem_is
+def NextkeyBody : Prop := NextkeyIs nextkeyP
+theorem nextkeyBody_proven : NextkeyBody := nextkey_is
+def IternextBody : Prop := IternextIs iternextP
+theorem iternextBody_proven : IternextBody := iternext_is
+
 /-! ### `odict_dealloc` -/
 
 open PyLean.TypeObj.MethObj (WRef ftClearWeakrefs clearWeakRefs)
@@ -475,6 +492,9 @@ theorem dealloc_is : DeallocIs @odictDealloc := by
     cases l <;> simp [ftClearWeakrefs, clearWeakRefs]
   simp only [odictDealloc, h]
   cases d.instDict <;> rfl
+
+def DeallocBody : Prop := DeallocIs @odictDealloc
+theorem deallocBody_proven : DeallocBody := dealloc_is
 
 end
 end PyLean.DictSet.OdObj

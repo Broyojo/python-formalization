@@ -1732,6 +1732,11 @@ json-encoder-default-any	proven	Lib/json/encoder.py	JSONEncoder.default
 json-encoder-encode-any	proven	Lib/json/encoder.py	JSONEncoder.encode
 json-encoder-iterencode-any	proven	Lib/json/encoder.py	JSONEncoder.iterencode
 json-make-iterencode-any	proven	Lib/json/encoder.py	_make_iterencode
+json-py-scanner-any	proven	Lib/json/scanner.py	py_make_scanner
+json-py-scanner-text	proven	Lib/json/scanner.py	py_make_scanner
+json-tool-colorize-any	proven	Lib/json/tool.py	_colorize_json
+json-tool-main-any	proven	Lib/json/tool.py	main
+json-tool-main-text	proven	Lib/json/tool.py	main,_colorize_json
 pickle-decode-encode-long	proven	Lib/pickle.py	encode_long,decode_long
 pickle-encode-long-shortest	proven	Lib/pickle.py	encode_long,decode_long
 pickle-load-counted-long	proven	Modules/_pickle.c	load_counted_long
@@ -2358,8 +2363,20 @@ dict-compare-generic-failure	proven	Objects/dictobject.c	compare_generic
 dict-lookup-restarts	proven	Objects/dictobject.c	
 dict-missing-hook	proven	Objects/dictobject.c	
 dict-setdefault-no-crash	refuted	Objects/dictobject.c	dict_setdefault_ref_lock_held,dict_setdefault_impl
-odict-no-stale-node	refuted	Objects/odictobject.c	_odict_popkey_hash,OrderedDict_popitem_impl,_odict_get_index_raw,_odict_find_node_hash
-odict-iter-bounded	refuted	Objects/odictobject.c	odictiter_nextkey_lock_held,odictiter_iternext_lock_held,_odict_find_node
+odict-no-stale-node	refuted	Objects/odictobject.c	
+odict-iter-bounded	refuted	Objects/odictobject.c	
+odict-index-raw-any	proven	Objects/odictobject.c	_odict_get_index_raw
+odict-find-node-hash-any	proven	Objects/odictobject.c	_odict_find_node_hash
+odict-find-node-any	proven	Objects/odictobject.c	_odict_find_node
+odict-lookup-in-step	proven	Objects/odictobject.c	_odict_get_index_raw,_odict_find_node_hash,_odict_find_node
+odict-popkey-any	proven	Objects/odictobject.c	_odict_popkey_hash
+odict-popkey-in-step	proven	Objects/odictobject.c	_odict_popkey_hash
+odict-popitem-any	proven	Objects/odictobject.c	OrderedDict_popitem_impl
+odict-popitem-in-step	proven	Objects/odictobject.c	OrderedDict_popitem_impl
+odict-nextkey-any	proven	Objects/odictobject.c	odictiter_nextkey_lock_held,odictiter_nextkey
+odict-iternext-any	proven	Objects/odictobject.c	odictiter_iternext_lock_held
+odict-iter-in-step	proven	Objects/odictobject.c	odictiter_nextkey_lock_held,odictiter_iternext_lock_held
+odict-dealloc-any	proven	Objects/odictobject.c	odict_dealloc
 dict-reviter-len	proven	Objects/dictobject.c	dictreviter_iter_lock_held,dictiter_len,dictiter_new
 set-frozenset-hash-order-free	proven	Objects/setobject.c	
 set-frozenset-hash-active	proven	Objects/setobject.c	frozenset_hash_impl,_shuffle_bits
@@ -3119,6 +3136,7 @@ unicodeobj-ascii-decode-spec	proven	Objects/unicodeobject.c	PyUnicode_DecodeASCI
 unicodeobj-writer-decode-any-handler	proven	Objects/unicodeobject.c	_PyUnicode_DecodeUTF8Writer
 unicodeobj-writer-decode-stateful-any-handler	proven	Objects/unicode_writer.c	PyUnicodeWriter_DecodeUTF8Stateful
 unicodeobj-writer-decode-stateful-out	proven	Objects/unicode_writer.c	PyUnicodeWriter_DecodeUTF8Stateful,_PyUnicode_DecodeUTF8Writer,unicode_decode_utf8_impl
+unicodeobj-writer-decode-internal-out	proven	Objects/unicodeobject.c	_PyUnicode_DecodeUTF8Writer
 unicodeobj-decode-utf8-spec	proven	Objects/unicodeobject.c	unicode_decode_utf8,PyUnicode_DecodeUTF8Stateful,PyUnicode_DecodeUTF8
 unicodeobj-join-spec	proven	Objects/unicodeobject.c	_PyUnicode_JoinArray
 unicodeobj-join-errors	proven	Objects/unicodeobject.c	_PyUnicode_JoinArray
@@ -4216,7 +4234,9 @@ gen-throw-bad-arg-no-effect	refuted	Objects/genobject.c	gen_throw,_gen_throw
 gen-throw-no-delegation	proven	Objects/genobject.c	_gen_throw,gen_set_exception,gen_throw_current_exception
 gen-throw-lookup-sees-executing	proven	Objects/genobject.c	_gen_throw
 gen-close-iter-foreign	proven	Objects/genobject.c	gen_close_iter
-gen-pep479-conversion	proven	Python/intrinsics.c	stopiteration_error
+gen-stopiteration-error-any	proven	Python/intrinsics.c	stopiteration_error
+gen-stopiteration-error-heap	proven	Python/intrinsics.c	stopiteration_error
+gen-pep479-conversion	proven	Python/intrinsics.c	
 gen-frame-never-raises-stopiteration	refuted	Objects/genobject.c	
 gen-name-setters	proven	Objects/genobject.c	gen_set_name,gen_set_qualname
 gen-make-coro-kinds	proven	Objects/genobject.c	make_gen,_Py_MakeCoro
@@ -4910,6 +4930,13 @@ pygrammar-rule-invalid-tstring-replacement-field	proven	Grammar/python.gram	rule
 pygrammar-rule-invalid-tstring-conversion-character	proven	Grammar/python.gram	rule:invalid_tstring_conversion_character
 pygrammar-rule-invalid-string-tstring-concat	proven	Grammar/python.gram	rule:invalid_string_tstring_concat
 pygrammar-rule-tstring-field-messages	refuted	Grammar/python.gram	rule:invalid_tstring_replacement_field
+pygrammar-unparse-any	proven	Lib/ast.py	unparse
+pygrammar-unparse-constant-any	proven	Lib/_ast_unparse.py	Unparser._write_constant
+pygrammar-unparse-constant-text	proven	Lib/_ast_unparse.py	Unparser._write_constant
+pygrammar-unparse-ftstring-inner-any	proven	Lib/_ast_unparse.py	Unparser._write_ftstring_inner
+pygrammar-unparse-ftstring-inner-text	proven	Lib/_ast_unparse.py	Unparser._write_ftstring_inner
+pygrammar-unparse-c-joinedstr	proven	Python/ast_unparse.c	append_joinedstr
+pygrammar-unparse-c-joinedstr-text	proven	Python/ast_unparse.c	append_joinedstr
 pygrammar-unparse-str-repr	proven	Parser/string_parser.c	Unparser._write_constant
 pygrammar-ast-increment-lineno	proven	Lib/ast.py	
 pygrammar-ast-splitlines	proven	Lib/ast.py	
@@ -5960,6 +5987,12 @@ textlibs-re-compile-charset-exact	proven	Lib/re/_compiler.py	_compile_charset
 textlibs-re-optimize-charset-exact	proven	Lib/re/_compiler.py	_optimize_charset
 textlibs-re-simple-exact	proven	Lib/re/_compiler.py	_simple
 textlibs-re-compile-info-exact	proven	Lib/re/_compiler.py	_compile_info
+textlibs-re-pattern-error-any	proven	Lib/re/_constants.py	PatternError.__init__
+textlibs-re-pattern-error-text	proven	Lib/re/_constants.py	PatternError.__init__
+textlibs-re-scanner-init-any	proven	Lib/re/__init__.py	Scanner.__init__
+textlibs-re-scanner-init-text	proven	Lib/re/__init__.py	Scanner.__init__
+textlibs-re-scanner-scan-any	proven	Lib/re/__init__.py	Scanner.scan
+textlibs-re-scanner-scan-text	proven	Lib/re/__init__.py	Scanner.scan
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-narrow	proven	Lib/collections/__init__.py	_count_elements
