@@ -272,9 +272,7 @@ def badDirectiveError (bad format : String) : PyExc :=
   if bad.isEmpty then .valueError s!"stray % in format '{format}'"
   else
     -- `bad_directive.replace('\\', '', 1)`
-    let bad := match bad.toList.span (· ≠ '\\') with
-      | (before, _ :: after) => String.ofList (before ++ after)
-      | (before, []) => String.ofList before
+    let bad := String.ofList (bad.toList.takeWhile (· ≠ '\\') ++ (bad.toList.dropWhile (· ≠ '\\')).drop 1)
     .valueError s!"'{bad}' is a bad directive in format '{format}'"
 
 /-- `TimeRE.compile`, _strptime.py:502-504, with the `except KeyError` of `_strptime`,
@@ -364,25 +362,31 @@ def parseIntLt (lt : LocaleTimeV) (s : String) : Py Int :=
       | none => pyInt s.toList
   | none => pyInt s.toList
 
-/-- The `%z` and `%:z` branch, _strptime.py:693-716: `gmtoff` and `gmtoff_fraction`. -/
-def parseZ (found : String) : Py (Int × Option Int) := do
-  let z0 := found.toList
-  if z0 = ['Z'] then return (0, some 0)
-  let z ← if z0.getD 3 ' ' = ':' then do
-      let z := z0.take 3 ++ z0.drop 4
-      if z.length > 5 then
-        if z.getD 5 ' ' ≠ ':' then throw (.valueError s!"Inconsistent use of : in {found}")
-        pure (z.take 5 ++ z.drop 6)
-      else pure z
-    else pure z0
+/-- The text of `%z` or `%:z` without its colons, _strptime.py:697-703. -/
+def dropColons (found : String) (z : List Char) : Py (List Char) :=
+  if z.getD 3 ' ' = ':' then
+    let z := z.take 3 ++ z.drop 4
+    if z.length > 5 then
+      if z.getD 5 ' ' ≠ ':' then .error (.valueError s!"Inconsistent use of : in {found}")
+      else .ok (z.take 5 ++ z.drop 6)
+    else .ok z
+  else .ok z
+
+/-- _strptime.py:704-716: `gmtoff_fraction` and `gmtoff`. -/
+def offsetOf (z : List Char) : Py (Int × Option Int) := do
   let hours ← pyInt (slice z 1 3)
   let minutes ← pyInt (slice z 3 5)
-  let seconds ← if slice z 5 7 = [] then pure 0 else pyInt (slice z 5 7)
+  let seconds ← (if slice z 5 7 = [] then .ok 0 else pyInt (slice z 5 7) : Py Int)
   let gmtoff := hours * 60 * 60 + minutes * 60 + seconds
   let rem := z.drop 8
   let frac ← pyInt (rem ++ List.replicate (6 - rem.length) '0')
   if z.head? = some '-' then return (-frac, some (-gmtoff))
   return (frac, some gmtoff)
+
+/-- The `%z` and `%:z` branch, _strptime.py:693-716: `gmtoff_fraction` and `gmtoff`. -/
+def parseZ (found : String) : Py (Int × Option Int) :=
+  if found.toList = ['Z'] then .ok (0, some 0)
+  else do offsetOf (← dropColons found found.toList)
 
 /-- `found.groupdict()`: every group of the pattern, `none` if it did not take part. -/
 abbrev StrpFound := List (String × Option String)
@@ -471,65 +475,77 @@ structure StrpResult where
   gmtoffFraction : Int
   deriving Repr, DecidableEq, Inhabited
 
+/-- The combinations of directives that are refused, _strptime.py:735-753. -/
+def refuseCombination (st : StrpState) : Py Unit :=
+  if st.isoYear.isSome then
+    if st.julian.isSome then
+      .error (.valueError "Day of the year directive '%j' is not compatible with ISO year directive '%G'. Use '%Y' instead.")
+    else if st.isoWeek.isNone ∨ st.weekday.isNone then
+      .error (.valueError "ISO year directive '%G' must be used with the ISO week directive '%V' and a weekday directive ('%A', '%a', '%w', or '%u').")
+    else .ok ()
+  else if st.isoWeek.isSome then
+    if st.year.isNone ∨ st.weekday.isNone then
+      .error (.valueError "ISO week directive '%V' must be used with the ISO year directive '%G' and a weekday directive ('%A', '%a', '%w', or '%u').")
+    else
+      .error (.valueError "ISO week directive '%V' is incompatible with the year directive '%Y'. Use the ISO year '%G' instead.")
+  else .ok ()
+
+/-- `year`, `month`, `day` and `julian` after _strptime.py:764-777. -/
+def weekToDate (st : StrpState) (year : Int) : Py (Int × Int × Int × Option Int) :=
+  match st.julian, st.weekday with
+  | none, some weekday =>
+    match st.weekOfYear, st.isoYear, st.isoWeek with
+    | some week, _, _ => do
+      let j ← calcJulianFromUorW year week weekday (st.weekOfYearStart == some 0)
+      if j ≤ 0 then
+        let year := year - 1
+        let yday := if isLeap year then 366 else 365
+        return (year, st.month, st.day, some (j + yday))
+      return (year, st.month, st.day, some j)
+    | none, some isoYear, some isoWeek => do
+      let (y, m, d) ← fromisocalendarC isoYear isoWeek (weekday + 1)
+      return (y, m, d, none)
+    | _, _, _ => .ok (year, st.month, st.day, none)
+  | julian, _ => .ok (year, st.month, st.day, julian)
+
+/-- `year`, `month`, `day` and `julian` after _strptime.py:779-793. -/
+def julianAndDate : Int × Int × Int × Option Int → Py (Int × Int × Int × Int)
+  | (year, month, day, none) => do
+    let _ ← dateC year month day
+    let _ ← dateC year 1 1
+    return (year, month, day, ymdToOrdC year month day - ymdToOrdC year 1 1 + 1)
+  | (year, _, _, some julian) => do
+    let _ ← dateC year 1 1
+    let (y, m, d) ← fromordinalC ((julian - 1) + ymdToOrdC year 1 1)
+    return (y, m, d, julian)
+
+/-- `year` and `leap_year_fix` after _strptime.py:754-760. -/
+def yearOrDefault (st : StrpState) : Int × Bool :=
+  match st.year with
+  | some y => (y, false)
+  | none => if st.month = 2 ∧ st.day = 29 then (1904, true) else (1900, false)
+
+/-- _strptime.py:794-807, for `year`, `month`, `day` and `julian`; `tzname` is `found_dict.get("Z")`. -/
+def strptimeFinish (st : StrpState) (tzname : Option String) (leapYearFix : Bool) (p : Int × Int × Int × Int) : Py StrpResult := do
+  let weekday ← (match st.weekday with
+    | some w => .ok w
+    | none => do
+      let _ ← dateC p.1 p.2.1 p.2.2.1
+      return dateWeekdayC p.1 p.2.1 p.2.2.1 : Py Int)
+  return ⟨if leapYearFix then 1900 else p.1, p.2.1, p.2.2.1, st.hour, st.minute, st.second, weekday, p.2.2.2, st.tz, tzname,
+    st.gmtoff, st.fraction, st.gmtoffFraction⟩
+
+/-- `_strptime`, _strptime.py:735-807, after the loop. -/
+def strptimeEnd (st : StrpState) (tzname : Option String) : Py StrpResult := do
+  refuseCombination st
+  let p ← weekToDate st (yearOrDefault st).1
+  let p ← julianAndDate p
+  strptimeFinish st tzname (yearOrDefault st).2 p
+
 /-- `_strptime`, _strptime.py:534-807, from `found.groupdict()` on. -/
 def strptimeCore (lt : LocaleTimeV) (found : StrpFound) : Py StrpResult := do
   let st ← (found.map (·.1)).foldlM (strpStep lt found) ({} : StrpState)
-  -- :735-753
-  if st.isoYear.isSome then
-    if st.julian.isSome then
-      throw (.valueError "Day of the year directive '%j' is not compatible with ISO year directive '%G'. Use '%Y' instead.")
-    else if st.isoWeek.isNone ∨ st.weekday.isNone then
-      throw (.valueError "ISO year directive '%G' must be used with the ISO week directive '%V' and a weekday directive ('%A', '%a', '%w', or '%u').")
-  else if st.isoWeek.isSome then
-    if st.year.isNone ∨ st.weekday.isNone then
-      throw (.valueError "ISO week directive '%V' must be used with the ISO year directive '%G' and a weekday directive ('%A', '%a', '%w', or '%u').")
-    else
-      throw (.valueError "ISO week directive '%V' is incompatible with the year directive '%Y'. Use the ISO year '%G' instead.")
-  -- :754-760
-  let (year, leapYearFix) : Int × Bool := match st.year with
-    | some y => (y, false)
-    | none => if st.month = 2 ∧ st.day = 29 then (1904, true) else (1900, false)
-  let (year, month, day) := (year, st.month, st.day)
-  -- :764-777
-  let (year, month, day, julian) ← match st.julian, st.weekday with
-    | none, some weekday =>
-      let (year, month, day, julian) ← match st.weekOfYear, st.isoYear, st.isoWeek with
-        | some w, _, _ => do
-          let j ← calcJulianFromUorW year w weekday (st.weekOfYearStart == some 0)
-          pure (year, month, day, some j)
-        | none, some iy, some iw => do
-          let (y, m, d) ← fromisocalendarC iy iw (weekday + 1)
-          pure (y, m, d, none)
-        | _, _, _ => pure (year, month, day, none)
-      match julian with
-      | some j =>
-        if j ≤ 0 then
-          let year := year - 1
-          let yday := if isLeap year then 366 else 365
-          pure (year, month, day, some (j + yday))
-        else pure (year, month, day, some j)
-      | none => pure (year, month, day, none)
-    | j, _ => pure (year, month, day, j)
-  -- :779-793
-  let (year, month, day, julian) ← match julian with
-    | none => do
-      let _ ← dateC year month day
-      let _ ← dateC year 1 1
-      pure (year, month, day, ymdToOrdC year month day - ymdToOrdC year 1 1 + 1)
-    | some j => do
-      let _ ← dateC year 1 1
-      let (y, m, d) ← fromordinalC ((j - 1) + ymdToOrdC year 1 1)
-      pure (y, m, d, j)
-  -- :794-795
-  let weekday ← match st.weekday with
-    | some w => pure w
-    | none => do
-      let _ ← dateC year month day
-      pure (dateWeekdayC year month day)
-  let tzname := foundGet found "Z"
-  let year := if leapYearFix then 1900 else year
-  return ⟨year, month, day, st.hour, st.minute, st.second, weekday, julian, st.tz, tzname, st.gmtoff,
-    st.fraction, st.gmtoffFraction⟩
+  strptimeEnd st (foundGet found "Z")
 
 /-- `_strptime`, _strptime.py:534-807, from the end of the match on: the check on
 `found.end()`, then `strptimeCore`. -/
