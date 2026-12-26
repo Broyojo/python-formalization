@@ -3,6 +3,7 @@ import PyLean.Accel.Bisect
 import PyLean.Accel.Heap
 import PyLean.Accel.Select
 import PyLean.Accel.BisectProps
+import PyLean.Accel.BisectObjEntries
 import PyLean.Accel.HeapTwins
 import PyLean.Accel.HeapCorrect
 import PyLean.Accel.HeapProps
@@ -40,8 +41,8 @@ C accelerators vs. their pure-Python twins: `bisect` (`Modules/_bisectmodule.c`
 vs `Lib/bisect.py`) and `heapq` (`Modules/_heapqmodule.c` vs `Lib/heapq.py`),
 CPython 3.15.2.
 
-`bisect` is modelled over int elements compared with `<` and pure key functions; mutation of
-the list during a comparison is out of scope there. `nsmallest`, `nlargest` and `merge` are
+`bisect` is modelled over int elements compared with `<` and pure key functions, both twins; the
+pure-Python file is modelled on arbitrary objects in `Accel/BisectObj.lean`. `nsmallest`, `nlargest` and `merge` are
 modelled in `Accel/HeapqSelect.lean` over any element type with fallible, stateful callbacks
 (`<`, `==`, `>`, the key, `iter`, `next`, `len`), `merge` as a generator; the pure models of
 `Accel/Select.lean` are reused, through int codes, in the proofs.
@@ -235,6 +236,6 @@ def entries : List Entry := [
     prop := ``Heapq.MergeIsSortedAnyIter, thm := some ``Heapq.mergeIsSortedAnyIter_refuted
     bug := some "accel-heapq-merge-staticmethod-next"
     notes := "merge(It()) over [1, 2, 3], It's __next__ a staticmethod: the first next() yields 1, the second reaches yield from next.__self__ with one input left and raises AttributeError: 'function' object has no attribute '__self__' (HeapqMergeSorted.mergeStatic_run, by the kernel, for both heap implementations). Measured on 3.15.2 for both heaps, keyed and unkeyed; merge([0, 1], It()) gives 0, 1, 1 then the same error." }
-]
+] ++ bisectObjEntries
 
 end PyLean.Accel

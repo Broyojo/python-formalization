@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.Accel.Bisect
+import PyLean.Accel.BisectObjTape
 import PyLean.Accel.Heap
 import PyLean.Accel.HeapqModel
 import PyLean.Accel.Select
@@ -20,6 +21,7 @@ Differential-testing handler for `accel` cases (`"mod": "accel"`).
   null, the exception or null, the final contents and the comparison log), or
   `{"ok": {"crash": true}}` when the C model reads or writes out of bounds.
 * Insort results are the final list.
+* `bisecteff` runs `Lib/bisect.py` on scripted objects: `BisectObjTape.lean`.
 * `"size"` is the outcome of `len(iterable)` in `nsmallest`/`nlargest`: a count, or
   `{"exc": class, "msg": message}` when it raises.
 -/
@@ -211,6 +213,6 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "nsmallest" | "nlargest" | "merge" => SelDiff.runSel fn isC j
   | other => throw s!"unknown fn {other}"
 
-def handler : Handler := fun fn j => some (run fn j)
+def handler : Handler := fun fn j => some (if fn = "bisecteff" then BisectObj.Tape.runEff j else run fn j)
 
 end PyLean.Accel

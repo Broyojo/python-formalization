@@ -11,6 +11,7 @@ then runs the case's actions for k, which may mutate the heap list, flip the ans
 or return an object whose `__bool__` raises. The returned item, the exception, the final
 list and the comparison log are all compared. C cases whose script mutates the list run in
 a forked child, so a crash is a recorded outcome (`{"crash": true}`).
+`bisecteff` runs Lib/bisect.py on scripted objects: accel_bisect_eff.py.
 
 Exits non-zero on any mismatch. See difftest/common.py.
 """
@@ -20,6 +21,7 @@ import os
 
 from test.support.import_helper import import_fresh_module
 
+import accel_bisect_eff
 import common
 
 MODS = {
@@ -452,6 +454,8 @@ GENS = {
 
 
 def gen_case(rng):
+    if rng.random() < 0.3:
+        return accel_bisect_eff.gen(rng)
     fn = rng.choice(list(GENS))
     c = {"mod": "accel", "fn": fn, "impl": rng.choice(["c", "py"])}
     c.update(GENS[fn](rng, fn))
@@ -461,6 +465,8 @@ def gen_case(rng):
 
 
 def run_python(c):
+    if c["fn"] == "bisecteff":
+        return accel_bisect_eff.run(MODS["py"]["bisect"], c)
     fn, mods = c["fn"], MODS[c["impl"]]
     key = KEYS[c.get("key", "none")]
     if fn.startswith("bisect"):
