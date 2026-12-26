@@ -91,7 +91,8 @@ def main():
         return "." + (BUILTIN.get(t) or (t + "_"))
 
     def fq(f):
-        if f.seq and f.opt:
+        # `expr?*`: `f.seq` and `f.opt` look at the last quantifier only
+        if len(f.quantifiers) > 1:
             return ".optSeq"
         if f.seq:
             return ".seq"

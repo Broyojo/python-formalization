@@ -15,9 +15,6 @@ def check_cf_warnings : List String := [
 def check_cf_warnings_pep : List String := [
   "get_cf_finally_top", "push_cf_context", "pop_cf_context", "before_return", "_PyAST_Preprocess"]
 
-def check_docstring_body : List String := [
-  "remove_docstring"]
-
 def check_fold_docstring : List String := [
   "astfold_body"]
 
@@ -31,17 +28,20 @@ def check_fold_reaches_walked : List String := [
   "astfold_mod", "astfold_expr", "astfold_keyword", "astfold_comprehension", "astfold_arguments", "astfold_arg",
   "astfold_stmt", "astfold_excepthandler", "astfold_withitem", "astfold_match_case", "astfold_type_param"]
 
-def check_fold_value : List String := [
-  "make_const", "fold_const_match_patterns"]
-
 def check_format_args : List String := [
   "parse_format", "optimize_format"]
 
 def check_format_fold_twin : List String := [
-  "has_starred", "parse_literal", "simple_format_arg_parse", "fold_binop"]
+  "has_starred", "parse_literal", "simple_format_arg_parse", "parse_format", "optimize_format", "fold_binop"]
 
 def check_invalid_target_first : List String := [
   "_PyPegen_get_invalid_target"]
+
+def check_make_const : List String := [
+  "make_const"]
+
+def check_match_literal_fold : List String := [
+  "make_const", "fold_const_match_patterns"]
 
 def check_names_always : List String := [
   ]
@@ -55,11 +55,20 @@ def check_nonempty : List String := [
 def check_null_sites : List String := [
   "validate_pattern", "validate_patterns", "_PyAST_Validate"]
 
+def check_parse_format : List String := [
+  "parse_format"]
+
+def check_preprocess_exact : List String := [
+  "astfold_body", "astfold_mod"]
+
 def check_rejects : List String := [
   "validate_comprehension", "validate_keywords", "validate_args", "validate_arguments", "validate_expr", "ensure_literal_number",
   "ensure_literal_signed", "ensure_literal_complex", "validate_pattern_match_value", "validate_capture", "_validate_nonempty_seq", "validate_import_names",
   "validate_assignlist", "validate_body", "validate_stmt", "validate_stmts", "validate_exprs", "validate_typeparam",
   "validate_type_params"]
+
+def check_remove_docstring : List String := [
+  "remove_docstring"]
 
 def check_set_context_exact : List String := [
   "_set_seq_context", "_set_name_context", "_set_tuple_context", "_set_list_context", "_set_subscript_context", "_set_attribute_context",
@@ -92,6 +101,10 @@ def check_try_twin : List String := [
 
 def check_validate_name : List String := [
   "validate_name"]
+
+def check_walkers_exact : List String := [
+  "astfold_body", "astfold_expr", "astfold_keyword", "astfold_comprehension", "astfold_arguments", "astfold_arg",
+  "astfold_stmt", "astfold_excepthandler", "astfold_withitem", "astfold_pattern", "astfold_match_case", "astfold_type_param"]
 
 def grammar_call_rule_sound : List String := [
   ]

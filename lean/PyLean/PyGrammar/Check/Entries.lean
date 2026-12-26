@@ -9,6 +9,7 @@ import PyLean.PyGrammar.Check.CfWarn
 import PyLean.PyGrammar.Check.FormatTwin
 import PyLean.PyGrammar.Check.Fuel
 import PyLean.PyGrammar.Check.Tree.Wrong
+import PyLean.PyGrammar.Check.FoldWrong
 
 /-! Registry entries for the `Check` part of `PyGrammar`. -/
 
@@ -337,23 +338,6 @@ def entries : List Entry := [
     status := .proven
     prop := ``NonemptySeqExact
     thm := some ``nonemptySeqExact_proven },
-  { id := "pygrammar-check-docstring-body"
-    pyFile := "Python/ast_preprocess.c"
-    pyFns := Rows.check_docstring_body
-    statement := "Removing a docstring leaves a non-empty body, for a located first statement."
-    source := "Python/ast_preprocess.c remove_docstring comment"
-    status := .proven
-    prop := ``DocstringRemovalKeepsBody
-    thm := some ``docstringRemovalKeepsBody_proven },
-  { id := "pygrammar-check-fold-value"
-    pyFile := "Python/ast_preprocess.c"
-    pyFns := Rows.check_fold_value
-    statement := "Constant folding of match literals gives the constant PyNumber_Negative, " ++
-      "PyNumber_Add or PyNumber_Subtract gives, at the node's location."
-    source := "invariant: constant folding preserves value"
-    status := .proven
-    prop := ``FoldPreservesValue
-    thm := some ``foldPreservesValue_proven },
   { id := "pygrammar-check-format-args"
     pyFile := "Python/ast_preprocess.c"
     pyFns := Rows.check_format_args
@@ -362,6 +346,121 @@ def entries : List Entry := [
     status := .proven
     prop := ``FormatUsesEveryArg
     thm := some ``formatUsesEveryArg_proven },
+  { id := "pygrammar-check-make-const"
+    pyFile := "Python/ast_preprocess.c"
+    pyFns := Rows.check_make_const
+    statement := "make_const, for every node and every outcome of the computation of its value: a " ++
+      "value makes the node Constant(value, kind=NULL) at the node's own location; a " ++
+      "KeyboardInterrupt is raised; any other exception is cleared and the node is as " ++
+      "before. For Name('__debug__', Load) outside syntax-check mode the value is True at " ++
+      "optimize level 0 and False at every other."
+    source := "Python/ast_preprocess.c:133-153, :621-631"
+    status := .proven
+    prop := ``MakeConstSpec
+    thm := some ``makeConstSpec_proven
+    notes := "The uses in fold_const_match_patterns are pygrammar-check-match-literal-fold. An " ++
+      "exception is known by its class name, so a subclass of KeyboardInterrupt is out of " ++
+      "scope; so is a failed _PyArena_AddPyObject (memory). Wrong functions refuted in " ++
+      "Check/FoldWrong.lean (makeConst_wrong, expr_wrong): every exception let through, " ++
+      "every one cleared, Constant(None) for a failed computation, the location lost, the " ++
+      "node never replaced; True and False exchanged, always False." },
+  { id := "pygrammar-check-match-literal-fold"
+    pyFile := "Python/ast_preprocess.c"
+    pyFns := Rows.check_match_literal_fold
+    statement := "fold_const_match_patterns returns 1 for every expression and state, and its result " ++
+      "is the only one the relation Lit allows: nothing changes in syntax-check mode; -c " ++
+      "and +c with a Constant c become PyNumber_Negative / PyNumber_Positive of it; in a + " ++
+      "c and a - c the left operand is folded first, in place, and if it is then a Constant " ++
+      "the whole becomes PyNumber_Add / PyNumber_Subtract of the two, at the expression's " ++
+      "location; an operation that raises stays, around the folded left operand; any other " ++
+      "expression is left alone. The constants, for the operands the validator admits: " ++
+      "exact int negation, sign bits flipped for float and complex, a + z = (a+re, im) and " ++
+      "a - z = (a-re, -im) correctly rounded for any real part re, OverflowError for an int " ++
+      "past the largest double."
+    source := "Python/ast_preprocess.c:861-899; Objects/complexobject.c:31-78, 696-732; " ++
+      "Python/ast.c:419-483"
+    status := .proven
+    prop := ``MatchLiteralFold
+    thm := some ``matchLiteralFold_proven
+    notes := "The sign and payload of a NaN are not modelled. Difftest check.preprocess builds " ++
+      "value patterns by hand (any complex constant, huge ints, signed zeros, infinities) " ++
+      "in nested patterns. Wrong functions refuted in Check/FoldWrong.lean (lit_wrong): " ++
+      "identity, 1+(3+4j) kept, signed left operand not folded, ~1 folded, folding in " ++
+      "syntax-check mode, the unfolded left operand put back when the sum raises, that " ++
+      "exception let out." },
+  { id := "pygrammar-check-remove-docstring"
+    pyFile := "Python/ast_preprocess.c"
+    pyFns := Rows.check_remove_docstring
+    statement := "remove_docstring at index 0: a body of one statement at l becomes exactly [Pass] at " ++
+      "(l.lineno, l.col_offset, l.lineno, l.col_offset + 4); from a longer body exactly the " ++
+      "first statement goes."
+    source := "Python/ast_preprocess.c:441-464"
+    status := .proven
+    prop := ``RemoveDocstringSpec
+    thm := some ``removeDocstringSpec_proven
+    notes := "astfold_body, the only caller, passes index 0. Wrong functions refuted in " ++
+      "Check/FoldWrong.lean (removeDocstring_wrong): identity, one Pass whatever follows, " ++
+      "the last statement removed, an empty body, the Pass as long as the docstring." },
+  { id := "pygrammar-check-parse-format"
+    pyFile := "Python/ast_preprocess.c"
+    pyFns := Rows.check_parse_format
+    statement := "parse_format of the text after a % and the item it takes: NULL when " ++
+      "simple_format_arg_parse refuses the text or the conversion is not s, r or a; else " ++
+      "FormattedValue(item, conversion character, format_spec) at the item's location and " ++
+      "the rest of the text, with format_spec NULL when neither width nor precision is " ++
+      "given, and otherwise a Constant of '>' (a width without the - flag), the width, '.' " ++
+      "and the precision, each when given, with every position -1."
+    source := "Python/ast_preprocess.c:275-316"
+    status := .proven
+    prop := ``ParseFormatSpec
+    thm := some ``parseFormatSpec_proven
+    notes := "How the text is read is pygrammar-check-format-fold-twin. The width 0 writes no '>' " ++
+      "(:285), as the source has it. Wrong functions refuted in Check/FoldWrong.lean " ++
+      "(parseFormat_wrong): never folding, another location, an empty Constant for an " ++
+      "absent spec, the spec at the item's location, the wrong conversion, the item lost." },
+  { id := "pygrammar-check-walkers-exact"
+    pyFile := "Python/ast_preprocess.c"
+    pyFns := Rows.check_walkers_exact
+    statement := "Each walker, on every tree of its ASDL type and in any state with no exception set " ++
+      "(any optimize level, mode, future flag, warning switch, warnings machinery and C " ++
+      "stack): the relation Pre has exactly one result for the tree, the steps of that " ++
+      "result (recursion checks and PEP 765 warnings) are handed over in order until one " ++
+      "raises, the walker returns 0 exactly when one did, and otherwise the tree is the " ++
+      "result. Pre has one clause per node kind that names the children walked and their " ++
+      "order, the fields left alone, the context each body is in, and what is folded."
+    source := "Python/ast_preprocess.c:466-494, 518-968, clause by clause in Check/WalkSpec.lean"
+    status := .proven
+    prop := ``WalkersExact
+    thm := some ``walkersExact_proven
+    notes := "Pre is written from the C cases, without the table visits and without fuel. " ++
+      "Hypotheses: the tree has ASDL shape (okOne; the difftest checks it on every tree) " ++
+      "and the state invariants (the array holds the contexts, no exception set). " ++
+      "astfold_body is the body of functions and classes: the docstring dropped at level 2, " ++
+      "the statements walked, a string that is first only then hidden in a JoinedStr. " ++
+      "fold_binop is applied by name; its result is pygrammar-check-format-fold-twin. Wrong " ++
+      "functions refuted in Check/FoldWrong.lean, at least three per walker: the identity, " ++
+      "folding every name, a child skipped, dropped or walked out of order, a field walked " ++
+      "that C leaves alone (NamedExpr target, annotations under the future import, a " ++
+      "MatchValue value), finally or loop contexts opened too early or closed too late, " ++
+      "docstrings kept, emptied or not hidden." },
+  { id := "pygrammar-check-preprocess-exact"
+    pyFile := "Python/ast_preprocess.c"
+    pyFns := Rows.check_preprocess_exact
+    statement := "_PyAST_Preprocess, for every module of ASDL shape, optimize level, future flag, " ++
+      "mode, warning switch, warnings machinery and C stack: PreMod has exactly one result " ++
+      "and one list of steps; the warnings are those of the steps up to the first that " ++
+      "raises, that exception is the outcome, and with none the outcome is the result. " ++
+      "Module is walked as a body (docstring dropped at level 2, a new leading string " ++
+      "hidden), Interactive statement by statement without the docstring rules, Expression " ++
+      "as its expression, FunctionType is unchanged, and type_ignores are kept."
+    source := "Python/ast_preprocess.c:466-516, 974-996"
+    status := .proven
+    prop := ``ModuleExact
+    thm := some ``moduleExact_proven
+    notes := "No fuel hypothesis: the model's fuel is proved enough. Wrong functions refuted in " ++
+      "Check/FoldWrong.lean (mod_wrong, body_wrong): the identity, Interactive walked as a " ++
+      "body, type_ignores dropped, FunctionType walked, Expression not walked, Module " ++
+      "without the docstring rules." },
   { id := "pygrammar-check-syntax-only-identity"
     pyFile := "Python/ast_preprocess.c"
     pyFns := Rows.check_syntax_only_identity

@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.PyGrammar.Ast
 import PyLean.PyGrammar.Check.Preprocess
+import PyLean.PyGrammar.Check.WalkSpec
 import PyLean.PyGrammar.Check.Constant
 import PyLean.PyGrammar.Check.Tree.Json
 import PyLean.PyGrammar.Check.Tree.Docstring
@@ -60,6 +61,8 @@ def handler : Handler := fun fn j =>
       let t ← Ast.ofJ (← field j "tree")
       let opt ← getInt j "optimize"
       let only ← getBool j "syntax_only"
+      -- the hypothesis of `ModuleExact`, which every tree here must meet
+      unless okOne .mod_ t do throw "the tree is not of ASDL shape"
       match astPreprocess t opt only with
       | .ok r => return Json.mkObj [("ok", r.toJ)]
       | .error e => return encFuture e

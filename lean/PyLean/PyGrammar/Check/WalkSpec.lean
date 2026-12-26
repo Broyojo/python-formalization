@@ -31,7 +31,8 @@ mutual
     | .const _ => b == .constant
     | _ => false
 
-  /-- A field `b`, `b?`, `b*` or `b?*`. -/
+  /-- A field `b`, `b?`, `b*` or `b?*`. An empty sequence is `.seq []`, also where C has a `NULL`
+  one (`asdl_seq_LEN` of it is 0). -/
   def okField (b : FieldBase) (q : FieldQuant) : Ast → Bool
     | .null => q == .opt
     | .seq xs => (q == .seq && okList b false xs) || (q == .optSeq && okList b true xs)
@@ -79,7 +80,7 @@ def asJoined : List Ast → List Ast
   | ys => ys
 
 /-- What it makes of the walked statements `ys` (`:479-494`): when they begin with a string that was
-not the body's docstring (the docstring was dropped, or the string is the result of a fold), the
+not the body's docstring (the docstring was dropped and another string statement followed it), the
 string goes into a `JoinedStr` at the statement's location, so that nothing later takes it for one. -/
 def bodyOut (opt : Int) (xs ys : List Ast) : List Ast :=
   if startsWithDoc xs = true ∧ opt < 2 then ys

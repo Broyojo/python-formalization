@@ -390,11 +390,17 @@ CREDIT = {
             "astfold_arguments", "astfold_arg", "astfold_stmt", "astfold_excepthandler",
             "astfold_withitem", "astfold_match_case", "astfold_type_param"]},
     "pygrammar-check-fold-docstring": {"Python__ast_preprocess.c": ["astfold_body"]},
-    "pygrammar-check-fold-value": {
-        "Python__ast_preprocess.c": ["fold_const_match_patterns", "make_const"]},
+    "pygrammar-check-cf-warnings": {"Python__ast_preprocess.c": [
+        "get_cf_finally_top", "push_cf_context", "pop_cf_context",
+        "control_flow_in_finally_warning", "before_return", "before_loop_exit", "_PyAST_Preprocess"]},
+    "pygrammar-check-cf-warnings-pep": {"Python__ast_preprocess.c": [
+        "get_cf_finally_top", "push_cf_context", "pop_cf_context", "before_return",
+        "_PyAST_Preprocess"]},
+    "pygrammar-check-format-fold-twin": {"Python__ast_preprocess.c": [
+        "fold_binop", "has_starred", "parse_literal", "simple_format_arg_parse", "parse_format",
+        "optimize_format"]},
     "pygrammar-check-format-args": {
         "Python__ast_preprocess.c": ["parse_format", "optimize_format"]},
-    "pygrammar-check-docstring-body": {"Python__ast_preprocess.c": ["remove_docstring"]},
     "pygrammar-check-stmt-seq-remove": {"Python__ast_preprocess.c": ["stmt_seq_remove_item"]},
     "pygrammar-peg-make-arguments": {
         "Parser__action_helpers.c": ["_PyPegen_make_arguments", "_get_names", "_get_defaults"]},
@@ -483,7 +489,8 @@ for _entry, _files in CREDIT.items():
             CREDITED.setdefault((_stem, _name), []).append(_entry)
 
 # Proven, not yet reviewed: the rows stay `todo` with an "awaiting re-review" note until a review
-# credits them (then move the entry to `CREDIT`).
+# credits them (then move the entry to `CREDIT`). A row that `CREDIT` names too is `todo` until then, and
+# is in the lists of both entries.
 AWAITING = {
     "pygrammar-peg-seq-insert-append": {"Parser__action_helpers.c": ["_PyPegen_singleton_seq", "_PyPegen_seq_insert_in_front", "_PyPegen_seq_append_to_end"]},
     "pygrammar-peg-seq-flatten": {"Parser__action_helpers.c": ["_get_flattened_seq_size", "_PyPegen_seq_flatten"]},
@@ -500,15 +507,18 @@ AWAITING = {
     "pygrammar-peg-def-decorators": {"Parser__action_helpers.c": ["_PyPegen_function_def_decorators", "_PyPegen_class_def_decorators"]},
     "pygrammar-peg-starred-partition": {"Parser__action_helpers.c": ["_PyPegen_keyword_or_starred", "_seq_number_of_starred_exprs", "_PyPegen_seq_extract_starred_exprs", "_PyPegen_seq_delete_starred_exprs"]},
     "pygrammar-peg-make-module": {"Parser__action_helpers.c": ["_PyPegen_make_module"]},
-    "pygrammar-check-cf-warnings": {"Python__ast_preprocess.c": [
-        "get_cf_finally_top", "push_cf_context", "pop_cf_context",
-        "control_flow_in_finally_warning", "before_return", "before_loop_exit", "_PyAST_Preprocess"]},
-    "pygrammar-check-cf-warnings-pep": {"Python__ast_preprocess.c": [
-        "get_cf_finally_top", "push_cf_context", "pop_cf_context", "before_return",
-        "_PyAST_Preprocess"]},
-    "pygrammar-check-format-fold-twin": {"Python__ast_preprocess.c": [
-        "fold_binop", "has_starred", "parse_literal", "simple_format_arg_parse", "parse_format",
-        "optimize_format"]},
+    "pygrammar-check-make-const": {"Python__ast_preprocess.c": ["make_const"]},
+    "pygrammar-check-match-literal-fold": {
+        "Python__ast_preprocess.c": ["fold_const_match_patterns", "make_const"]},
+    "pygrammar-check-remove-docstring": {"Python__ast_preprocess.c": ["remove_docstring"]},
+    "pygrammar-check-parse-format": {"Python__ast_preprocess.c": ["parse_format"]},
+    "pygrammar-check-format-fold-twin": {"Python__ast_preprocess.c": ["parse_format"]},
+    "pygrammar-check-walkers-exact": {"Python__ast_preprocess.c": [
+        "astfold_body", "astfold_expr", "astfold_keyword", "astfold_comprehension",
+        "astfold_arguments", "astfold_arg", "astfold_stmt", "astfold_excepthandler",
+        "astfold_withitem", "astfold_pattern", "astfold_match_case", "astfold_type_param"]},
+    "pygrammar-check-preprocess-exact": {"Python__ast_preprocess.c": [
+        "astfold_body", "astfold_mod"]},
 }
 
 AWAITED = {}
@@ -595,14 +605,14 @@ def main():
                 r.update(status="excluded", entry="", note=GENERATED)
             elif key in EXCLUDE:
                 r.update(status="excluded", entry="", note=EXCLUDE[key])
-            elif key in CREDITED:
+            elif key in CREDITED and key not in AWAITED:
                 r.update(status="modelled", entry=",".join(CREDITED[key]), note="")
                 for e in CREDITED[key]:
                     per_entry[e].append(r["name"])
             elif key in AWAITED:
                 r.update(status="todo", entry="",
                          note="awaiting re-review: " + ",".join(AWAITED[key]))
-                for e in AWAITED[key]:
+                for e in AWAITED[key] + CREDITED.get(key, []):
                     per_entry[e].append(r["name"])
             elif stem == "Grammar__python.gram":
                 # A rule row is credited only by a rule-specific entry in `CREDIT` (`Peg/Rules/`).

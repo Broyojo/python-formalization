@@ -831,7 +831,7 @@ theorem node_total (g : Cfg) (n : Nat) (ih : ∀ b x, walked b = true → okOne 
     obtain ⟨keys, _, rfl, h0', h⟩ := wt_cons h
     obtain ⟨values, _, rfl, h1', h⟩ := wt_cons h
     obtain rfl := wt_nil h
-    obtain ⟨keys', e1, h1⟩ := k (b := .expr_) (q := .seq) rfl h0' (by sz) S (.Dict :: P)
+    obtain ⟨keys', e1, h1⟩ := k (b := .expr_) (q := .optSeq) rfl h0' (by sz) S (.Dict :: P)
     obtain ⟨values', e2, h2⟩ := k (b := .expr_) (q := .seq) rfl h1' (by sz) S (.Dict :: P)
     exact ⟨_, _, .dict h1 h2⟩
   | Set =>
@@ -999,7 +999,7 @@ theorem node_total (g : Cfg) (n : Nat) (ih : ∀ b x, walked b = true → okOne 
     obtain ⟨args', e2, h2⟩ := k (b := .arg_) (q := .seq) rfl h1' (by sz) S (.arguments_ :: P)
     obtain ⟨vararg', e3, h3⟩ := k (b := .arg_) (q := .opt) rfl h2' (by sz) S (.arguments_ :: P)
     obtain ⟨kwonly', e4, h4⟩ := k (b := .arg_) (q := .seq) rfl h3' (by sz) S (.arguments_ :: P)
-    obtain ⟨kwDefaults', e5, h5⟩ := k (b := .expr_) (q := .seq) rfl h4' (by sz) S (.arguments_ :: P)
+    obtain ⟨kwDefaults', e5, h5⟩ := k (b := .expr_) (q := .optSeq) rfl h4' (by sz) S (.arguments_ :: P)
     obtain ⟨kwarg', e6, h6⟩ := k (b := .arg_) (q := .opt) rfl h5' (by sz) S (.arguments_ :: P)
     obtain ⟨defaults', e7, h7⟩ := k (b := .expr_) (q := .seq) rfl h6' (by sz) S (.arguments_ :: P)
     exact ⟨_, _, .arguments h1 h2 h3 h4 h5 h6 h7⟩

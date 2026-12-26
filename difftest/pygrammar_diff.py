@@ -2223,10 +2223,162 @@ def cf_case(rng):
             "src": src}
 
 
+LIT_REAL = [0, 1, 2, 7, 10**400, 2**1024 - 2**970, 2**1024 - 2**970 - 1, 2**53 + 1, 3 * 2**60 + 1, 0.0, 1.0, 1.5,
+            0.1, 1e308, 5e-324, 2.0**53, float("inf")]
+LIT_CPLX = [0j, 2j, complex(3, 4), complex(-3, 4), complex(0.0, -0.0), complex(-0.0, 0.0), complex(-0.0, -5.0),
+            complex(1e308, 1.0), complex(0.1, 0.2), complex(float("inf"), 1.0), complex(1.0, float("inf"))]
+
+
+def rloc(rng):
+    a = rng.randint(1, 9)
+    b = rng.randint(0, 9)
+    return dict(lineno=a, col_offset=b, end_lineno=a + rng.randint(0, 2), end_col_offset=b + rng.randint(1, 20))
+
+
+def lit_value(rng):
+    """A value pattern `_PyAST_Validate` accepts, any complex constant included."""
+    const = lambda v: ast.Constant(v, **rloc(rng))
+    sign = lambda e: ast.UnaryOp(rng.choice([ast.USub, ast.USub, ast.UAdd])(), e, **rloc(rng))
+    k = rng.random()
+    if k < 0.1:
+        return const(rng.choice(LIT_REAL + LIT_CPLX + ["s", b"b"]))
+    if k < 0.35:
+        return sign(const(rng.choice(LIT_REAL + LIT_CPLX)))
+    if k < 0.42:
+        return ast.Attribute(ast.Name("__debug__", ast.Load(), **rloc(rng)), "y", ast.Load(), **rloc(rng))
+    a, z = rng.choice(LIT_REAL), rng.choice(LIT_CPLX)
+    left = const(a)
+    if rng.random() < 0.5:
+        left = sign(left)
+    for x in (a, -a):  # the sign and payload of a NaN are not modelled
+        for r in (lambda: x + z, lambda: x - z):
+            try:
+                v = r()
+            except OverflowError:
+                continue
+            if v != v:
+                return left if isinstance(left, ast.UnaryOp) else const(1)
+    return ast.BinOp(left, rng.choice([ast.Add, ast.Sub])(), const(z), **rloc(rng))
+
+
+def lit_pattern(rng, depth):
+    k = rng.random()
+    if depth <= 0 or k < 0.4:
+        return ast.MatchValue(lit_value(rng), **rloc(rng))
+    sub = lambda: lit_pattern(rng, depth - 1)
+    if k < 0.65:
+        n = rng.randint(0, 3)
+        return ast.MatchMapping([ast.Constant(rng.choice([None, True, False]), **rloc(rng))
+                                 if rng.random() < 0.15 else lit_value(rng) for _ in range(n)],
+                                [sub() for _ in range(n)], rng.choice([None, "r"]), **rloc(rng))
+    if k < 0.75:
+        return ast.MatchSequence([sub() for _ in range(rng.randint(0, 3))] +
+                                 ([ast.MatchStar(rng.choice([None, "z"]), **rloc(rng))]
+                                  if rng.random() < 0.3 else []), **rloc(rng))
+    if k < 0.85:
+        n = rng.randint(0, 2)
+        cls = ast.Name(rng.choice(["C", "__debug__"]), ast.Load(), **rloc(rng))
+        return ast.MatchClass(cls, [sub() for _ in range(rng.randint(0, 2))], ["a", "b"][:n],
+                              [sub() for _ in range(n)], **rloc(rng))
+    if k < 0.92:
+        return ast.MatchAs(sub(), "n", **rloc(rng))
+    if k < 0.96:
+        return ast.MatchSingleton(rng.choice([None, True, False]), **rloc(rng))
+    return ast.MatchOr([sub(), sub()], **rloc(rng))
+
+
+def lit_case(rng):
+    """Hand-built match patterns inside a body with a docstring."""
+    dbg = lambda: ast.Name("__debug__", ast.Load(), **rloc(rng))
+    doc = lambda: ast.Expr(ast.Constant("d", **rloc(rng)), **rloc(rng))
+    m = ast.Match(rng.choice([dbg, lambda: ast.Name("x", ast.Load(), **rloc(rng))])(),
+                  [ast.match_case(lit_pattern(rng, 3), rng.choice([None, dbg()]),
+                                  [rng.choice([doc, lambda: ast.Pass(**rloc(rng))])()])
+                   for _ in range(rng.randint(1, 3))], **rloc(rng))
+    body = rng.choice([[], [doc()], [doc(), doc()]]) + [m]
+    if rng.random() < 0.5:
+        body = [ast.ClassDef("C", [], [], body, [], [], **rloc(rng))]
+    t = ast.Module(body, [])
+    try:
+        compile(t, "x", "exec", flags=ast.PyCF_OPTIMIZED_AST)
+    except ValueError:
+        return None  # refused by the validator
+    return {"mod": "pygrammar", "fn": "check.preprocess", "tree": enc(t), "optimize": rng.choice([-1, 0, 1, 2]),
+            "syntax_only": False, "src": ast.dump(t), "_t": t}
+
+
+NEST_EXPR = ["__debug__", "x", "'%s' % (__debug__,)", "'a%%' % ()", "'%5s|%r' % (x, __debug__)", "[__debug__ for x in y if __debug__]",
+             "lambda a=__debug__, *, b, c=__debug__: __debug__", "f(__debug__, *__debug__, k=__debug__)", "{**x, __debug__: 1}",
+             "f'{__debug__!r:{__debug__}}'", "t'{__debug__:{x}}'", "x[__debug__:x:__debug__]", "(__debug__ if x else '%s' % (x,))",
+             "(y := __debug__)", "__debug__.a", "__debug__ < x < __debug__", "not __debug__", "{**a for a in __debug__}",
+             "'%d' % (__debug__,)", "'%s' % (*x,)", "(__debug__ and x)", "{k: __debug__ for k in y}", "(yield __debug__)"]
+NEST_LEAF = ["'doc'", "'doc'", "'a' % ()", "'%%' % ()", "'%s' % (x,)", "pass", "x = @", "x: @ = @", "x: @", "del x", "assert @, @",
+             "raise @ from @", "@", "x += @", "import a", "global g", "type X[T: @ = @, *U = @, **P = @] = @", "return @", "f(@).a = @"]
+
+
+def nest_block(rng, depth, ind):
+    pad = " " * ind
+    e = lambda: rng.choice(NEST_EXPR)
+    fill = lambda s: "".join(e() if ch == "@" else ch for ch in s)
+    out = []
+    for _ in range(rng.choice([1, 2, 2, 3])):
+        if depth <= 0 or rng.random() < 0.45:
+            out.append(pad + fill(rng.choice(NEST_LEAF)))
+            continue
+        b = lambda: nest_block(rng, depth - 1, ind + 1)
+        k = rng.randrange(9)
+        if k <= 1:
+            out += [pad + "\x40" + e(), pad + rng.choice(["", "async "]) + "def f[T: " + e() + "](a: " + e() + " = " + e()
+                    + ", *p: " + e() + ", b: " + e() + ", c=" + e() + ", **q: " + e() + ") -> " + e() + ":"] + b()
+        elif k == 2:
+            out += [pad + "\x40" + e(), pad + "class C[T = " + e() + "](" + e() + ", m=" + e() + "):"] + b()
+        elif k == 3:
+            out += [pad + "for x in " + e() + ":"] + b() + [pad + "else:"] + b()
+        elif k == 4:
+            out += [pad + "while " + e() + ":"] + b() + [pad + "else:"] + b()
+        elif k == 5:
+            out += [pad + "try:"] + b() + [pad + rng.choice(["except ", "except* "]) + e() + " as z:"] + b() \
+                + [pad + "else:"] + b() + [pad + "finally:"] + b()
+        elif k == 6:
+            out += [pad + "with " + e() + " as x, " + e() + ":"] + b()
+        elif k == 7:
+            out += [pad + "if " + e() + ":"] + b() + [pad + "else:"] + b()
+        else:
+            out += [pad + "match " + e() + ":", pad + " case {-1: [1+2j, *_], +2: C(a=-3)} | (0-0j) as n if " + e() + ":"] \
+                + nest_block(rng, depth - 1, ind + 2)
+    return out
+
+
+def nest_case(rng):
+    """Nested definitions with docstrings, strings that become first, and `__debug__` in every field."""
+    lines = nest_block(rng, rng.choice([1, 2, 3]), 0)
+    if rng.random() < 0.3:
+        lines = ["from __future__ import annotations"] + lines
+    if rng.random() < 0.3:
+        lines = ["'doc'"] + lines
+    src = "\n".join(lines) + "\n"
+    pmode = "exec"
+    k = rng.random()
+    if k < 0.12:
+        pmode, src = "single", "\n".join(nest_block(rng, 0, 0)[:1]) + "\n"
+    elif k < 0.16:
+        pmode, src = "func_type", "(" + rng.choice(NEST_EXPR[:3]) + ") -> " + rng.choice(NEST_EXPR[:3])
+    try:
+        t = ast.parse(src, mode=pmode)
+    except SyntaxError:
+        return None
+    return {"mod": "pygrammar", "fn": "check.preprocess", "tree": enc(t), "optimize": rng.choice([-1, 0, 1, 2]),
+            "syntax_only": rng.random() < 0.2, "src": src, "pmode": pmode}
+
+
 def gen_case_check(rng):
     r0 = rng.random()
     if r0 < 0.2:
         return cf_case(rng)
+    if r0 >= 0.85:
+        return lit_case(rng)
+    if r0 >= 0.7:
+        return nest_case(rng)
     if r0 < 0.35:
         src = pct_case(rng)
         if rng.random() < 0.3:
@@ -2236,7 +2388,7 @@ def gen_case_check(rng):
         except SyntaxError:
             return None
         return {"mod": "pygrammar", "fn": "check.preprocess", "tree": enc(t), "optimize": rng.choice([-1, 0, 1, 2]),
-                "syntax_only": False, "src": src}
+                "syntax_only": rng.random() < 0.1, "src": src}
     got = src_case(rng)
     if got is None:
         return None
@@ -2320,7 +2472,9 @@ def run_python_check(c):
         except RecursionError:
             return {"ok": None}
     try:
-        t = compile(c["src"], "<unknown>", c.get("pmode", "exec"), flags=ast.PyCF_OPTIMIZED_AST,
+        # `syntax_check_only` is set for source compiled with PyCF_ONLY_AST alone
+        t = compile(c.get("_t") or c["src"], "<unknown>", c.get("pmode", "exec"),
+                    flags=ast.PyCF_ONLY_AST if c["syntax_only"] else ast.PyCF_OPTIMIZED_AST,
                     optimize=c["optimize"])
         return {"ok": enc(t)}
     except SyntaxError as e:

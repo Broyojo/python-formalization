@@ -266,9 +266,9 @@ mutual
               | .error e => .error e
               | .ok (.c r) =>
                 if isComplexConst r then
-                  match Check.complexArith (o == .Add) l r with
-                  | some v => .ok (.c v)
-                  | none => .error (.overflowError "int too large to convert to float")
+                  match Check.numBinary (o == .Add) l r with
+                  | .ok v => .ok (.c v)
+                  | .error e => .error e
                 else malformed
               | .ok _ => malformed
             else malformed
