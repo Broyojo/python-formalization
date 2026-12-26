@@ -372,16 +372,19 @@ theorem finish_ok {ndT nd S nd0 : Nat} {e eT : Int} {bd0 : Bigint} {rv x : F64} 
         unfold Near
         rw [abs_of_nonpos (by grind)]; grind
 
+/-- The value as a rational power. -/
+theorem parsedValue_eq (s : List Nat) (p : Parsed) :
+    parsedValue s p = (digN (sigDig s p.s0 p.nd0) p.nd 0 : Rat) * (10 : Rat) ^ p.e := by
+  unfold parsedValue
+  simp only [foldl_digN]
+  split
+  · rw [Rat.natCast_mul, ← ten_nat]; congr 2; omega
+  · rw [Rat.mkRat_eq_div, Rat.div_def, ← ten_nat, ← Rat.zpow_neg, Rat.intCast_natCast]; congr 2; omega
+
 /-- `strtodAbs` once the digits are known to be digits. -/
 theorem strtodAbs_ok {s : List Nat} {p : Parsed} (h : ParseOK s p) :
     strtodAbs s p = some (ofRat (parsedValue s p), decide (overflowLimit < headValue s p)) := by
-  -- the value as a rational power
-  have hpv : parsedValue s p = (digN (sigDig s p.s0 p.nd0) p.nd 0 : Rat) * (10 : Rat) ^ p.e := by
-    unfold parsedValue
-    simp only [foldl_digN]
-    split
-    · rw [Rat.natCast_mul, ← ten_nat]; congr 2; omega
-    · rw [Rat.mkRat_eq_div, Rat.div_def, ← ten_nat, ← Rat.zpow_neg, Rat.intCast_natCast]; congr 2; omega
+  have hpv := parsedValue_eq s p
   by_cases hnd0 : p.nd = 0
   · have hv0 : parsedValue s p = 0 := by
       rw [hpv, hnd0, show digN (sigDig s p.s0 p.nd0) 0 0 = 0 from rfl]
@@ -587,7 +590,18 @@ theorem strtodAbs_ok {s : List Nat} {p : Parsed} (h : ParseOK s p) :
         · omega
         · exact Or.inr ⟨by omega, h.2⟩
 
-/-! ## The parser -/
+/-- The number tested against the threshold is never above the value. -/
+theorem headValue_le {s : List Nat} {p : Parsed} (h : ParseOK s p) : headValue s p ≤ parsedValue s p := by
+  unfold headValue STRTOD_DIGLIM
+  obtain ⟨h1, -, -⟩ := strip_ok s p.s0 p.nd0 p.nd
+  split
+  · exact Rat.le_refl
+  · rw [foldl_digN, parsedValue_eq]
+    have := (trunc_val (dig := sigDig s p.s0 p.nd0) (a := 18) (b := p.nd) (by omega) (fun i hi => by
+      have := h.dig i hi
+      simp only [isDigit, Bool.and_eq_true, decide_eq_true_eq] at this
+      unfold sigDig; omega) (p.e + p.nd)).1
+    rwa [show p.e + (p.nd : Int) - (p.nd : Int) = p.e by omega] at this
 
 end DStr
 end PyLean.Binary64
