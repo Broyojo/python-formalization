@@ -1,5 +1,6 @@
 import PyLean.Datetime.StrptimeLocale
 import PyLean.Datetime.DiffObj
+import PyLean.Datetime.StrptimeWholeDiff
 
 /-!
 Differential-testing handler for `LocaleTime`, `_findall`, `_fixmonths` and `_strptime_time`
@@ -148,6 +149,18 @@ def runSlt (fn : String) (j : Json) : Except String Json := do
     let data ← (← (← field j "data").getArr?).toList.mapM fun x => do return Char.ofNat (← x.getNat?)
     return encPy (fun xs => Json.arr (xs.map encItem).toArray)
       (strptimeTimeStruct lt data (← getNat j "end") found colonZ)
+  | "slt_whole" => return Json.mkObj [("ok", ← StrpTape.runWhole j)]
+  | "slt_seq" =>
+    return Json.mkObj [("ok", toJson (seqToRE (← getStrList (← field j "xs")) (← getStr j "d")
+      (← match ← field j "alt" with
+        | .null => pure none
+        | a => some <$> a.getStr?)))]
+  | "slt_julian" => return encPy toJson (calcJulianFromUorW (← getInt j "y") (← getInt j "w") (← getInt j "d") (← getBool j "mon"))
+  | "slt_parse_tz" =>
+    let name ← match ← field j "name" with
+      | .null => pure none
+      | a => some <$> a.getStr?
+    return encPy encTzFull (parseTz name (← getInt j "g") (← getInt j "u"))
   | other => throw s!"unknown fn {other}"
 
 end PyLean.Datetime.StrpLoc
