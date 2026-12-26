@@ -107,7 +107,7 @@ def iterSetstate (it : SeqIter) (state : LongArg) : SeqIter × Py Unit :=
 
 /-! ## `anext(aiter, default)` methods: lines 312-461 -/
 
-/-- `anextawaitableobject`, lines 314-317. Neither field changes after
+/-- `anextawaitableobject`, lines 312-316. Neither field changes after
 `PyAnextAwaitable_New`. -/
 structure AnextObj (α : Type) where
   wrapped : α
@@ -161,7 +161,7 @@ def anextGetiter {σ α ε : Type} (E : AwEnv σ α ε) (obj : AnextObj α) (s :
 
 /-- `PyObject_CallMethod(o, name, NULL)` (`arg = none`) or `PyObject_CallMethod(o, name, "O",
 arg)`, `Objects/call.c:630-650`, `callmethod` :616-627, `_PyObject_CallFunctionVa`
-:517-562: a single tuple argument is spread into the arguments (:540-550). -/
+:517-563: a single tuple argument is spread into the arguments (:540-550). -/
 def callMethodFmt {σ α ε : Type} (E : AwEnv σ α ε) (o : α) (name : String) (arg : Option α)
     (s : σ) : σ × Except ε α :=
   match E.getattr o name s with

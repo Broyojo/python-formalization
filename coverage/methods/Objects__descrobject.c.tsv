@@ -6,12 +6,12 @@ Objects/descrobject.c	56	59	method_repr	method_repr(PyObject *descr)	todo		chang
 Objects/descrobject.c	62	65	member_repr	member_repr(PyObject *descr)	todo		changed-in-3.15:
 Objects/descrobject.c	68	71	getset_repr	getset_repr(PyObject *descr)	todo		changed-in-3.15:
 Objects/descrobject.c	74	77	wrapperdescr_repr	wrapperdescr_repr(PyObject *descr)	todo		changed-in-3.15:
-Objects/descrobject.c	80	92	descr_check	descr_check(PyDescrObject *descr, PyObject *obj)	modelled	typeobj-descr-gets-share-guard	
+Objects/descrobject.c	80	92	descr_check	descr_check(PyDescrObject *descr, PyObject *obj)	todo		withdrawn: only the refusal is pinned: DescrGetsShareGuard and DescrCheckRefuses assume isSubtype false, and the entries that need acceptance assume the get succeeded, so a check that always refuses passes; state both directions, that an instance of d_type or a subtype (by its real type, not __class__) is accepted with nothing changed (:83, :91)
 Objects/descrobject.c	95	135	classmethod_get	classmethod_get(PyObject *self, PyObject *obj, PyObject *type)	todo		
-Objects/descrobject.c	138	160	method_get	method_get(PyObject *self, PyObject *obj, PyObject *type)	modelled	typeobj-descr-gets-share-guard,typeobj-method-get-binds	
+Objects/descrobject.c	138	160	method_get	method_get(PyObject *self, PyObject *obj, PyObject *type)	todo		withdrawn: the METH_METHOD branch :147-156 is missing: with a type argument that is not a type it raises "descriptor '%V' needs a type, not '%s', as arg 2", with NULL or a type it binds the defining class; and the success is only assumed (CFunctionEqualityByBinding starts from methodGet = ok), so a get that always refuses passes: state that an accepted object gives a new builtin method of this C function on this object
 Objects/descrobject.c	163	181	member_get	member_get(PyObject *self, PyObject *obj, PyObject *type)	todo		
 Objects/descrobject.c	184	201	getset_get	getset_get(PyObject *self, PyObject *obj, PyObject *type)	todo		
-Objects/descrobject.c	204	214	wrapperdescr_get	wrapperdescr_get(PyObject *self, PyObject *obj, PyObject *type)	modelled	typeobj-descr-gets-share-guard,typeobj-wrapper-eq-by-binding	
+Objects/descrobject.c	204	214	wrapperdescr_get	wrapperdescr_get(PyObject *self, PyObject *obj, PyObject *type)	todo		withdrawn: the success is only assumed: WrapperEqualityByBinding starts from wrapperdescrGet = ok, so a get that always refuses passes; state that an accepted object gives a new method-wrapper of this descriptor and this object (:213, PyWrapper_New), as the lemma wrapperdescrGet_ok nearly does, with descr_check's acceptance pinned too
 Objects/descrobject.c	217	230	descr_setcheck	descr_setcheck(PyDescrObject *descr, PyObject *obj, PyObject *value)	todo		
 Objects/descrobject.c	233	240	member_set	member_set(PyObject *self, PyObject *obj, PyObject *value)	todo		
 Objects/descrobject.c	243	259	getset_set	getset_set(PyObject *self, PyObject *obj, PyObject *value)	todo		
@@ -31,7 +31,7 @@ Objects/descrobject.c	577	581	method_get_doc	method_get_doc(PyObject *_descr, vo
 Objects/descrobject.c	584	590	method_get_text_signature	method_get_text_signature(PyObject *_descr, void *closure)	todo		
 Objects/descrobject.c	593	618	calculate_qualname	calculate_qualname(PyDescrObject *descr)	todo		
 Objects/descrobject.c	621	627	descr_get_qualname	descr_get_qualname(PyObject *self, void *Py_UNUSED(ignored))	todo		
-Objects/descrobject.c	630	635	descr_reduce	descr_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	typeobj-reduce-getattr-descr	
+Objects/descrobject.c	630	635	descr_reduce	descr_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		withdrawn: _PyEval_GetBuiltin(getattr) (:633) can raise, find nothing (AttributeError('getattr')) or return whatever the frame's builtins bind, and Py_BuildValue keeps that error; reduceToGetattr always allocates the real getattr, so none of these paths is modelled or stated in English (compare bytecode-iter-reduce)
 Objects/descrobject.c	656	663	member_get_doc	member_get_doc(PyObject *_descr, void *closure)	todo		
 Objects/descrobject.c	672	679	getset_get_doc	getset_get_doc(PyObject *self, void *closure)	todo		
 Objects/descrobject.c	688	692	wrapperdescr_get_doc	wrapperdescr_get_doc(PyObject *self, void *closure)	todo		
@@ -66,10 +66,10 @@ Objects/descrobject.c	1264	1275	mappingproxy_check_mapping	mappingproxy_check_ma
 Objects/descrobject.c	1287	1301	mappingproxy_new_impl	mappingproxy_new_impl(PyTypeObject *type, PyObject *mapping) /*[clinic end generated code: output=65f27f02d5b68fa7 input=c156df096ef7590c]*/	todo		
 Objects/descrobject.c	1304	1317	PyDictProxy_New	PyDictProxy_New(PyObject *mapping)	todo		
 Objects/descrobject.c	1334	1341	wrapper_dealloc	wrapper_dealloc(PyObject *self)	excluded		no-behaviour: deallocation and reference counting
-Objects/descrobject.c	1344	1367	wrapper_richcompare	wrapper_richcompare(PyObject *a, PyObject *b, int op)	modelled	typeobj-wrapper-eq-by-binding	
-Objects/descrobject.c	1370	1380	wrapper_hash	wrapper_hash(PyObject *self)	modelled	typeobj-wrapper-eq-by-binding	
+Objects/descrobject.c	1344	1367	wrapper_richcompare	wrapper_richcompare(PyObject *a, PyObject *b, int op)	todo		withdrawn: only == and != of two wrappers are pinned; the first test :1352-1356 is not: an ordering operator, or either side not exactly a method-wrapper, gives NotImplemented, so False or an error there passes
+Objects/descrobject.c	1370	1380	wrapper_hash	wrapper_hash(PyObject *self)	todo		withdrawn: only 'equal wrappers hash equal' is stated, so a constant hash passes; the mirror uses hashMix, not the body :1373-1379: PyObject_GenericHash(self) xor Py_HashPointer(descr), with -1 turned into -2; state that value over an abstract pointer hash, including that self's own __hash__ is never called
 Objects/descrobject.c	1383	1390	wrapper_repr	wrapper_repr(PyObject *self)	todo		
-Objects/descrobject.c	1393	1398	wrapper_reduce	wrapper_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	typeobj-reduce-getattr-descr	
+Objects/descrobject.c	1393	1398	wrapper_reduce	wrapper_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		withdrawn: _PyEval_GetBuiltin(getattr) (:1396) can raise, find nothing (AttributeError('getattr')) or return whatever the frame's builtins bind, and Py_BuildValue keeps that error; reduceToGetattr always allocates the real getattr, so none of these paths is modelled or stated in English (compare bytecode-iter-reduce)
 Objects/descrobject.c	1411	1416	wrapper_objclass	wrapper_objclass(PyObject *wp, void *Py_UNUSED(ignored))	todo		
 Objects/descrobject.c	1419	1424	wrapper_name	wrapper_name(PyObject *wp, void *Py_UNUSED(ignored))	todo		
 Objects/descrobject.c	1427	1431	wrapper_doc	wrapper_doc(PyObject *self, void *Py_UNUSED(ignored))	todo		
@@ -84,9 +84,9 @@ Objects/descrobject.c	1617	1620	property_deleter	property_deleter(PyObject *self
 Objects/descrobject.c	1630	1645	property_set_name	property_set_name(PyObject *self, PyObject *args) {	todo		
 Objects/descrobject.c	1657	1668	property_dealloc	property_dealloc(PyObject *self)	excluded		no-behaviour: deallocation and reference counting
 Objects/descrobject.c	1671	1682	property_name	property_name(propertyobject *prop, PyObject **name)	todo		
-Objects/descrobject.c	1685	1718	property_descr_get	property_descr_get(PyObject *self, PyObject *obj, PyObject *type)	modelled	typeobj-property-get	
+Objects/descrobject.c	1685	1718	property_descr_get	property_descr_get(PyObject *self, PyObject *obj, PyObject *type)	todo		withdrawn: the branch with no getter :1692-1715 is not pinned, so any result there passes: state the error of property_name's lookup, 'property %R of %R object has no getter' with a name, 'property of %R object has no getter' without one, and a repr of the name that raises; the entry's English does not mention this branch
 Objects/descrobject.c	1721	1783	property_descr_set	property_descr_set(PyObject *self, PyObject *obj, PyObject *value)	todo		
-Objects/descrobject.c	1786	1821	property_copy	property_copy(PyObject *old, PyObject *get, PyObject *set, PyObject *del)	modelled	typeobj-property-copy-doc	
+Objects/descrobject.c	1786	1821	property_copy	property_copy(PyObject *old, PyObject *get, PyObject *set, PyObject *del)	todo		withdrawn: the refutation runs only the helper copyDocArg, never propertyCopy: nothing pins that a NULL or None argument keeps the old getter, setter or deleter (:1795-1803), the doc choice with getter_doc (:1804-1810), the call type(old)(get, set, del, doc) and its error (:1812-1815), or that the name is copied only onto a result that is a property (:1817-1819), so returning the old property passes
 Objects/descrobject.c	1861	1936	property_init_impl	property_init_impl(propertyobject *self, PyObject *fget, PyObject *fset, PyObject *fdel, PyObject *doc) /*[clinic end generated code: output=01a960742b692b57 input=dfb5dbbffc6932d5]*/	todo		
 Objects/descrobject.c	1939	1951	property_get__name__	property_get__name__(PyObject *op, void *Py_UNUSED(ignored))	todo		
 Objects/descrobject.c	1954	1959	property_set__name__	property_set__name__(PyObject *op, PyObject *value, void *Py_UNUSED(ignored))	todo		
