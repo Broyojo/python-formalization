@@ -383,18 +383,124 @@ theorem parsePrecision_munch (f : FormatSpec) (hf : f.fracThousands = 0) (pd pg 
     have he : pd ≠ [] := by intro h; subst h; simp [decVal, ssizeMax_val] at hov
     simp [he, precisionValue, optDigits, specDigitsValue, hov, bind, Except.bind]
 
-/-- `parse_internal_render_format_spec` on every string: it is cut from left to right as `Munch`
-says, one way or another for any string, and the cut is read as the docs say (`docParse`), with the
-refusals in their order: a width past `PY_SSIZE_T_MAX`, both separators, a precision past it, both
-separators again, no precision after the point, more than one character left, a separator the type
-does not take. -/
-def ParseAll : Prop :=
-  (∀ spec : Str, ∃ d : SpecFields, d.Munch ∧ renderSpec d = spec) ∧
-  ∀ (tpName : String) (d : SpecFields) (dt da : Nat), d.Munch →
-    parseFormatSpec tpName (renderSpec d) dt da = docParse tpName d dt da
+/-! ## Messages as code points
 
-theorem parseAll_proven : ParseAll := by
-  refine ⟨munch_total, fun tn d dt da hd => ?_⟩
+`PyExc` carries its message as a Lean `String`, which has no lone surrogates, so `parseType` shows one
+in the spec as U+FFFD (`toLeanString`). `%U` copies the spec as it is. Here the exception carries code
+points, and the parser is written again with it; nothing else in it differs. -/
+
+/-- A raised exception: the class name and the code points of its message. -/
+structure CpExc where
+  cls : String
+  msg : Str
+  deriving Repr, DecidableEq
+
+/-- A value, or a raised exception with its message as code points. -/
+abbrev PyC (α : Type) := Except CpExc α
+
+instance {α : Type} [DecidableEq α] : DecidableEq (PyC α)
+  | .ok a, .ok b => if h : a = b then .isTrue (h ▸ rfl) else .isFalse (fun e => h (Except.ok.inj e))
+  | .error a, .error b => if h : a = b then .isTrue (h ▸ rfl) else .isFalse (fun e => h (Except.error.inj e))
+  | .ok _, .error _ => .isFalse (fun e => nomatch e)
+  | .error _, .ok _ => .isFalse (fun e => nomatch e)
+
+/-- An exception whose message has no lone surrogate. -/
+def cpOf (e : PyExc) : CpExc := ⟨e.className, lit e.message⟩
+
+/-- The outcome of a step whose messages have no lone surrogate. -/
+def liftCp {α : Type} : Py α → PyC α
+  | .ok a => .ok a
+  | .error e => .error (cpOf e)
+
+/-- `"Invalid format specifier '%U' for object of type '%.200s'"`, unicode_formatter.c:549-551. -/
+def invalidSpecifier (spec : Str) (tpName : String) : CpExc :=
+  ⟨"ValueError", lit "Invalid format specifier '" ++ spec ++ lit "' for object of type '" ++
+    lit (tpNameShown tpName) ++ lit "'"⟩
+
+/-- The type field, unicode_formatter.c:540-560, and the validation. -/
+def parseTypeC (typeName : String) (spec : Str) (f : FormatSpec) (rest : List Nat) : PyC FormatSpec :=
+  match rest with
+  | [] => liftCp (validateSpec f)
+  | [t] => liftCp (validateSpec { f with type := t })
+  | _ => .error (invalidSpecifier spec typeName)
+
+/-- The rest of `parse_internal_render_format_spec`, unicode_formatter.c:459-607. -/
+def parseTailC (typeName : String) (spec : Str) (f : FormatSpec) (rest : List Nat) : PyC FormatSpec := do
+  let p ← liftCp (parseWidth f rest)
+  let q ← if headIs p.2 46 then liftCp (parsePrecision p.1 p.2.tail) else pure p
+  parseTypeC typeName spec q.1 q.2
+
+/-- `parse_internal_render_format_spec`, unicode_formatter.c:386-607. -/
+def parseFormatSpecC (typeName : String) (spec : Str) (defaultType defaultAlign : Nat) : PyC FormatSpec :=
+  let (f, rest) := parseHead spec defaultType defaultAlign
+  parseTailC typeName spec f rest
+
+/-- The documented reading of the fields (`docParse`), with the text of the spec copied into the
+message when more than one character is left: a width, separators or a precision that are refused come
+first. -/
+def docParseC (tpName : String) (d : SpecFields) (dt da : Nat) : PyC FormatSpec := do
+  let _ ← liftCp (optDigits (widthDigits d))
+  let _ ← liftCp (groupingValue d.grouping)
+  let _ ← liftCp (precisionValue d.precision)
+  if 1 < (dblOf d.grouping ++ d.tail).length then .error (invalidSpecifier (renderSpec d) tpName)
+  else liftCp (docParse tpName d dt da)
+
+theorem toLeanString_append (a b : Str) : toLeanString (a ++ b) = toLeanString a ++ toLeanString b := by
+  simp [toLeanString, String.ofList_append]
+
+theorem toLeanString_lit (s : String) : toLeanString (lit s) = s := by
+  have h : ∀ l : List Char, (l.map Char.toNat).map
+      (fun c => if c.isValidChar then Char.ofNat c else '\uFFFD') = l := by
+    intro l
+    induction l with
+    | nil => rfl
+    | cons c t ih =>
+      have hc : c.toNat.isValidChar := c.valid
+      simp only [List.map_cons, ih, if_pos hc, Char.ofNat_toNat]
+  unfold toLeanString lit
+  exact (congrArg String.ofList (h s.toList)).trans String.ofList_toList
+
+/-- Outcomes that agree up to the text of a lone surrogate. -/
+def SameUpToText {α : Type} (a : Py α) (b : PyC α) : Prop :=
+  match a, b with
+  | .ok x, .ok y => x = y
+  | .error e, .error c => c.cls = e.className ∧ toLeanString c.msg = e.message
+  | _, _ => False
+
+theorem sameUpToText_lift {α : Type} (r : Py α) : SameUpToText r (liftCp r) := by
+  cases r with
+  | ok a => rfl
+  | error e => exact ⟨rfl, toLeanString_lit _⟩
+
+theorem parseFormatSpec_same (tn : String) (spec : Str) (dt da : Nat) :
+    SameUpToText (parseFormatSpec tn spec dt da) (parseFormatSpecC tn spec dt da) := by
+  have hT : ∀ f rest, SameUpToText (parseType tn spec f rest) (parseTypeC tn spec f rest) := by
+    intro f rest
+    match rest with
+    | [] => exact sameUpToText_lift _
+    | [t] => exact sameUpToText_lift _
+    | a :: b :: t =>
+      refine ⟨rfl, ?_⟩
+      simp only [invalidSpecifier, toLeanString_append, toLeanString_lit]
+      rfl
+  unfold parseFormatSpec parseFormatSpecC
+  generalize parseHead spec dt da = h
+  obtain ⟨f, rest⟩ := h
+  simp only [parseTail, parseTailC, bind, Except.bind]
+  cases parseWidth f rest with
+  | error e => exact sameUpToText_lift (.error e : Py FormatSpec)
+  | ok p =>
+    simp only [liftCp]
+    by_cases h : headIs p.2 46 = true
+    · simp only [h, if_true]
+      cases parsePrecision p.1 p.2.tail with
+      | error e => exact sameUpToText_lift (.error e : Py FormatSpec)
+      | ok q => exact hT _ _
+    · simp only [h, Bool.false_eq_true, if_false]
+      exact hT _ _
+
+theorem parse_munch (tn : String) (d : SpecFields) (dt da : Nat) (hd : d.Munch) :
+    parseFormatSpec tn (renderSpec d) dt da = docParse tn d dt da := by
   have hwd : widthDigits d = d.width := by
     have : ¬ (d.zero = true ∧ d.fill.isSome = true) := by
       rintro ⟨h1, h2⟩; rw [hd.zero h1] at h2; cases h2
@@ -433,5 +539,78 @@ theorem parseAll_proven : ParseAll := by
         | ok pf =>
           simp only [bind, Except.bind, pure, Except.pure, parseType_eq, validateSpec_eq]
           simp [headOf, bind, Except.bind, pure, Except.pure]
+
+theorem parseTypeC_eq (tn : String) (spec : Str) (f : FormatSpec) (rest : List Nat) :
+    parseTypeC tn spec f rest =
+      if 1 < rest.length then .error (invalidSpecifier spec tn)
+      else liftCp (validateSpec { f with type := rest.headD f.type }) := by
+  match rest with
+  | [] => simp [parseTypeC]
+  | [t] => simp [parseTypeC]
+  | a :: b :: t => simp [parseTypeC]
+
+theorem parse_munchC (tn : String) (d : SpecFields) (dt da : Nat) (hd : d.Munch) :
+    parseFormatSpecC tn (renderSpec d) dt da = docParseC tn d dt da := by
+  have hwd : widthDigits d = d.width := by
+    have : ¬ (d.zero = true ∧ d.fill.isSome = true) := by
+      rintro ⟨h1, h2⟩; rw [hd.zero h1] at h2; cases h2
+    simp only [widthDigits, ite_eq_right this, List.nil_append]
+  have hdb := dblOf_sep hd.grouping
+  have hW := parseWidth_munch (headOf d dt da) rfl d.width d.grouping d.afterGrouping hd.width hd.widthEnds
+    hd.grouping hd.groupingEnds
+  unfold parseFormatSpecC
+  rw [parseHead_munch d hd dt da]
+  simp only []
+  unfold parseTailC
+  rw [show d.afterZero = d.width ++ (d.grouping ++ d.afterGrouping) from rfl, hW]
+  unfold docParseC docParse
+  rw [hwd, hdb]
+  cases hWv : optDigits d.width with
+  | error e => simp [liftCp, bind, Except.bind]
+  | ok w =>
+    cases hG : groupingValue d.grouping with
+    | error e => simp [liftCp, bind, Except.bind]
+    | ok th =>
+      simp only [liftCp, bind, Except.bind, pure, Except.pure]
+      rcases hp : d.precision with _ | ⟨pd, pg⟩
+      · have hpp : d.afterGrouping = d.tail := by simp [SpecFields.afterGrouping, precPart, hp]
+        have hh := headIs_not (hd.noPrecision hp)
+        simp only [liftCp, hpp, List.nil_append, hh, Bool.false_eq_true, if_false, parseTypeC_eq,
+          validateSpec_eq, precisionValue]
+        by_cases ht : 1 < d.tail.length <;>
+          simp [headOf, liftCp, bind, Except.bind, pure, Except.pure, LT_NO_LOCALE, ht]
+      · obtain ⟨h1, h2, h3, h4⟩ := hd.precision pd pg hp
+        have hpp : d.afterGrouping = 46 :: (pd ++ (pg ++ d.tail)) := by
+          simp [SpecFields.afterGrouping, precPart, hp]
+        have hP := parsePrecision_munch { headOf d dt da with width := w, thousands := th } rfl pd pg d.tail
+          h1 h2 h3 h4
+        simp only [liftCp, hpp, headIs, List.head?_cons, beq_self_eq_true, if_true, List.tail_cons, hP]
+        cases hPv : precisionValue (some (pd, pg)) with
+        | error e => simp [liftCp, bind, Except.bind]
+        | ok pf =>
+          simp only [liftCp, bind, Except.bind, pure, Except.pure, parseTypeC_eq, validateSpec_eq]
+          by_cases ht : 1 < d.tail.length <;>
+            simp [headOf, liftCp, bind, Except.bind, pure, Except.pure, ht]
+
+/-- `parse_internal_render_format_spec` on every string: it is cut from left to right as `Munch`
+says, one way or another for any string, and the cut is read as the docs say (`docParse`), with the
+refusals in their order: a width past `PY_SSIZE_T_MAX`, both separators, a precision past it, both
+separators again, no precision after the point, more than one character left, a separator the type
+does not take. The message of an invalid specifier has the spec character for character, a lone
+surrogate included (`parseFormatSpecC`, whose messages are code points). `parseFormatSpec`, the parser
+with `String` messages that the `str`, `int` and `complex` entries use, has the same outcome up to the
+text of a lone surrogate. -/
+def ParseAll : Prop :=
+  (∀ spec : Str, ∃ d : SpecFields, d.Munch ∧ renderSpec d = spec) ∧
+  (∀ (tpName : String) (d : SpecFields) (dt da : Nat), d.Munch →
+    parseFormatSpecC tpName (renderSpec d) dt da = docParseC tpName d dt da) ∧
+  (∀ (tpName : String) (d : SpecFields) (dt da : Nat), d.Munch →
+    parseFormatSpec tpName (renderSpec d) dt da = docParse tpName d dt da) ∧
+  ∀ (tpName : String) (spec : Str) (dt da : Nat),
+    SameUpToText (parseFormatSpec tpName spec dt da) (parseFormatSpecC tpName spec dt da)
+
+theorem parseAll_proven : ParseAll :=
+  ⟨munch_total, fun tn d dt da hd => parse_munchC tn d dt da hd, fun tn d dt da hd => parse_munch tn d dt da hd,
+    parseFormatSpec_same⟩
 
 end PyLean.UnicodeObj

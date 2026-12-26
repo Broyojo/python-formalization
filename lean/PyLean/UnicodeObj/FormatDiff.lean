@@ -383,11 +383,17 @@ def getEnv (j : Json) : Except String LocaleEnv := do
              ctypeKnown := true, numericDiffers := ← getBool e "differs"
              decCtype := ← getDecoder e "ctype" dp ts, decNumeric := ← getDecoder e "numeric" dp ts }
 
+/-- `{"ok": {"v": v}}`, or `{"ok": {"exc": cls, "cps": [code points of the message]}}`: JSON strings
+have no lone surrogates. -/
+def encPyC {α : Type} (enc : α → Json) : PyC α → Json
+  | .ok v => Json.mkObj [("ok", Json.mkObj [("v", enc v)])]
+  | .error e => Json.mkObj [("ok", Json.mkObj [("exc", toJson e.cls), ("cps", toJson e.msg)])]
+
 /-- `self` of `fmt_float_method`: exact, or a subclass instance (`tn`) with its `__str__` outcome. -/
 def getFloatSelf (j : Json) (x : Binary64.F64) : Except String FloatSelf := do
   match (j.getObjVal? "tn" >>= (·.getStr?)).toOption with
   | none => return .exact x
-  | some tn => return .sub tn (← getOutcome j "str" (floatStr x) (fun o => getSeq o "s") tn) x
+  | some tn => return .sub tn (liftCp (← getOutcome j "str" (floatStr x) (fun o => getSeq o "s") tn)) x
 
 /-- The argument of `fmt_float_method`. -/
 def getSpecArg (j : Json) : Except String SpecArg := do
@@ -546,7 +552,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     let x := Binary64.F64.ofBits (← getHexInt j "x").toNat
     let self ← getFloatSelf j x
     let arg ← getSpecArg j
-    return encPy toJson (float___format__ (← getEnv j) self arg)
+    return encPyC toJson (float___format__ (← getEnv j) self arg)
   | "fmt_complex" =>
     let re := Binary64.F64.ofBits (← getHexInt j "re").toNat
     let im := Binary64.F64.ofBits (← getHexInt j "im").toNat

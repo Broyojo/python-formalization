@@ -3013,6 +3013,8 @@ def mangled_spec(rng):
     if rng.random() < 0.3:
         return "".join(rng.choice("<>=^+- z#0123,_.efgn%\x00") for _ in range(rng.randint(1, 5)))
     s = list(rng.choice([float_spec, loc_spec])(rng))
+    if rng.random() < 0.1:  # lone surrogates: the fill, the type, or in an invalid specifier
+        s.insert(rng.randint(0, len(s)), rng.choice("\ud800\udfff\udc80"))
     for _ in range(rng.randint(1, 2)):
         i = rng.randint(0, len(s))
         k = rng.randint(0, 3)
@@ -3071,7 +3073,14 @@ def run_fmt_float_method(c):
     else:
         arg = s_of(c["spec"])
         arg = StrSub(arg) if c["strsub"] else arg
-    return with_loc(c, lambda: cps_of(self.__format__(arg)))
+
+    def call():
+        # The message as code points: `Invalid format specifier '%U' ...` copies a lone surrogate.
+        try:
+            return {"v": cps_of(self.__format__(arg))}
+        except Exception as e:
+            return {"exc": type(e).__name__, "cps": cps_of(str(e))}
+    return with_loc(c, call)
 
 # ==== end format slice ====
 

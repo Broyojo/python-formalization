@@ -16,6 +16,9 @@ spec is any string (`FormatParseAll.lean`) and the text is stated from the digit
 shortest string that reads back, or the value correctly rounded to the digits asked for
 (`DtsDigits`, `FloatShort.lean`).
 
+An exception is a `CpExc`: its message is a list of code points, so the spec that
+`Invalid format specifier '%U' ...` copies keeps its lone surrogates.
+
 Scope limit: `MemoryError` (a width or precision with more characters than memory holds).
 -/
 
@@ -29,7 +32,7 @@ open PyLean PyLean.Binary64
 `PyObject_Str(self)` gives, which can run a `__str__` or `__repr__` and raise. -/
 inductive FloatSelf where
   | exact (x : F64)
-  | sub (tpName : String) (strObj : Py Str) (x : F64)
+  | sub (tpName : String) (strObj : PyC Str) (x : F64)
 
 /-- `Py_TYPE(self)->tp_name`. -/
 def FloatSelf.tpName : FloatSelf → String
@@ -37,8 +40,8 @@ def FloatSelf.tpName : FloatSelf → String
   | .sub tn _ _ => tn
 
 /-- `PyObject_Str(self)`: `float_repr` for an exact float. -/
-def FloatSelf.str : FloatSelf → Py Str
-  | .exact x => floatStr x
+def FloatSelf.str : FloatSelf → PyC Str
+  | .exact x => liftCp (floatStr x)
   | .sub _ s _ => s
 
 /-- `PyFloat_AsDouble(self)`: `ob_fval`, for a subclass too (floatobject.c:258-260). -/
@@ -53,22 +56,35 @@ inductive SpecArg where
   | none
   | other (tpName : String)
 
+/-- `_PyFloat_FormatAdvancedWriter`, unicode_formatter.c:1890-1926, under the locale `env`, for the
+whole of `spec`: an empty spec is `str(obj)` (:1899-1900), then the parser (:1903-1905) and the switch
+on the type (:1908-1925). It is `formatFloatAdvancedObjL` with messages as code points
+(`advanced_same`). -/
+def _PyFloat_FormatAdvancedWriterC (env : LocaleEnv) (self : FloatSelf) (spec : Str) : PyC Str :=
+  if spec.isEmpty then self.str
+  else do
+    let f ← parseFormatSpecC self.tpName spec 0 62
+    let t := f.type
+    if t == 0 || t == 101 || t == 69 || t == 102 || t == 70 || t == 103 || t == 71 || t == 110 || t == 37 then
+      liftCp (formatFloatInternalL env self.val f)
+    else .error (cpOf (unknownPresentationType t self.tpName))
+
 /-- `float___format___impl`, floatobject.c:1725-1741: a fresh writer (:1731), the formatter on
 `format_spec[0:len]` (:1732-1735), its exception (:1736-1739) or the text of the writer (:1740). -/
-def float___format___impl (env : LocaleEnv) (self : FloatSelf) (format_spec : Str) : Py Str :=
+def float___format___impl (env : LocaleEnv) (self : FloatSelf) (format_spec : Str) : PyC Str :=
   let writer : Str := []
-  match formatFloatAdvancedObjL env self.tpName self.str self.val (format_spec.take format_spec.length) with
+  match _PyFloat_FormatAdvancedWriterC env self (format_spec.take format_spec.length) with
   | .error e => .error e
   | .ok text => .ok (writer ++ text)
 
 /-- `float___format__`, clinic/floatobject.c.h:340-355: `PyUnicode_Check(arg)` (:346), otherwise
 `_PyArg_BadArgument("__format__", "argument", "str", arg)` (:347; Python/getargs.c:663-670, whose
 `%.50s` cuts the type name to 50 bytes of UTF-8 and which prints `None` for `None`). -/
-def float___format__ (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg) : Py Str :=
+def float___format__ (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg) : PyC Str :=
   match arg with
   | .str s => float___format___impl env self s
-  | .none => .error (.typeError "__format__() argument must be str, not None")
-  | .other tn => .error (.typeError ("__format__() argument must be str, not " ++ tpCutS 50 tn))
+  | .none => .error (cpOf (.typeError "__format__() argument must be str, not None"))
+  | .other tn => .error (cpOf (.typeError ("__format__() argument must be str, not " ++ tpCutS 50 tn)))
 
 /-! ## What it must do -/
 
@@ -101,27 +117,28 @@ def FloatBufText (x : F64) (f : FormatSpec) (buf : Str) : Prop :=
 * An empty spec: `str(self)`, the shortest repr for an exact float, whatever `str()` gives (or
   raises) for a subclass.
 * Any other string: it is cut into its fields from left to right (`Munch`) and read as documented,
-  or refused by the parser (`docParse`); a type that is not a float's is refused with the type name;
+  or refused by the parser (`docParseC`), whose `Invalid format specifier` message has the string
+  itself, lone surrogates included; a type that is not a float's is refused with the type name;
   a precision past `INT_MAX - 1024` is `precision too big`; and otherwise the text of the value
   (`FloatBufText`) is laid out with its sign option, grouping, width, fill and alignment, for `n` with
   the locale's decimal point, separator and grouping, or the error of decoding them. -/
-def FormatOutcome (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg) (r : Py Str) : Prop :=
+def FormatOutcome (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg) (r : PyC Str) : Prop :=
   match arg with
-  | .none => r = .error (.typeError "__format__() argument must be str, not None")
-  | .other tn => r = .error (.typeError ("__format__() argument must be str, not " ++ tpCutS 50 tn))
+  | .none => r = .error (cpOf (.typeError "__format__() argument must be str, not None"))
+  | .other tn => r = .error (cpOf (.typeError ("__format__() argument must be str, not " ++ tpCutS 50 tn)))
   | .str spec =>
     (spec = [] → match self with
       | .exact x => ∃ b, FloatChars x 114 0 0 { add_dot_0 := true } false b ∧ r = .ok b
       | .sub _ s _ => r = s) ∧
     (spec ≠ [] → ∃ d : SpecFields, d.Munch ∧ renderSpec d = spec ∧
-      match docParse self.tpName d 0 62 with
+      match docParseC self.tpName d 0 62 with
       | .error e => r = .error e
       | .ok f =>
-        if f.type ∉ [0, 101, 69, 102, 70, 103, 71, 110, 37] then r = .error (unknownTypeMessage f.type self.tpName)
-        else if f.precision > 2147483647 - 1024 then r = .error (.valueError "precision too big")
+        if f.type ∉ [0, 101, 69, 102, 70, 103, 71, 110, 37] then r = .error (cpOf (unknownTypeMessage f.type self.tpName))
+        else if f.precision > 2147483647 - 1024 then r = .error (cpOf (.valueError "precision too big"))
         else ∃ buf, FloatBufText self.val f buf ∧
           if f.type = 110 then
-            r = docLocaleStrings env >>= fun p => .ok (docFloatLayoutN p.1 p.2 env.grouping buf f)
+            r = liftCp (docLocaleStrings env >>= fun p => .ok (docFloatLayoutN p.1 p.2 env.grouping buf f))
           else r = .ok (docFloatLayout buf f))
 
 /-- `float___format___impl` behind its converter, for every locale, float or subclass instance and
@@ -313,7 +330,7 @@ theorem floatBufText_unique {x : F64} {f : FormatSpec} {a b : Str} (h1 : FloatBu
     rw [floatChars_unique hu hv]
   · rename_i h; rw [ite_eq_right h] at h2; exact floatChars_unique h1 h2
 
-theorem formatOutcome_unique (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg) (r r' : Py Str)
+theorem formatOutcome_unique (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg) (r r' : PyC Str)
     (h1 : FormatOutcome env self arg r) (h2 : FormatOutcome env self arg r') : r = r' := by
   cases arg with
   | none => exact h1.trans h2.symm
@@ -333,9 +350,9 @@ theorem formatOutcome_unique (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg
     · obtain ⟨d, md, rd, a⟩ := a2 hs
       obtain ⟨e, me, re, b⟩ := b2 hs
       -- two cuts of one string are read alike: both are what the parser returns
-      rw [← parseAll_proven.2 _ d 0 62 md, rd] at a
-      rw [← parseAll_proven.2 _ e 0 62 me, re] at b
-      cases hq : parseFormatSpec self.tpName spec 0 62 with
+      rw [← parseAll_proven.2.1 _ d 0 62 md, rd] at a
+      rw [← parseAll_proven.2.1 _ e 0 62 me, re] at b
+      cases hq : parseFormatSpecC self.tpName spec 0 62 with
       | error e => rw [hq] at a b; exact Eq.trans a (Eq.symm b)
       | ok f =>
         rw [hq] at a b
@@ -356,10 +373,48 @@ theorem formatOutcome_unique (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg
 /-! ## The function does it -/
 
 theorem impl_eq (env : LocaleEnv) (self : FloatSelf) (spec : Str) : float___format___impl env self spec =
-    formatFloatAdvancedObjL env self.tpName self.str self.val spec := by
+    _PyFloat_FormatAdvancedWriterC env self spec := by
   unfold float___format___impl
   rw [List.take_length]
-  cases formatFloatAdvancedObjL env self.tpName self.str self.val spec <;> rfl
+  cases _PyFloat_FormatAdvancedWriterC env self spec <;> rfl
+
+theorem parseC_inv {t : String} {spec : Str} {f : FormatSpec} (h : parseFormatSpecC t spec 0 62 = .ok f) :
+    SpecInv f := by
+  have hs := parseFormatSpec_same t spec 0 62
+  rw [h] at hs
+  cases hq : parseFormatSpec t spec 0 62 with
+  | error e => rw [hq] at hs; exact hs.elim
+  | ok g => rw [hq] at hs; cases hs; exact parse_inv (by rfl) hq
+
+/-- The formatter with `String` messages, which the entries on `_PyFloat_FormatAdvancedWriter` use, has
+the same outcome up to the text of a lone surrogate. -/
+theorem advanced_same (env : LocaleEnv) (tn : String) (so : Py Str) (x : F64) (spec : Str) :
+    SameUpToText (formatFloatAdvancedObjL env tn so x spec)
+      (_PyFloat_FormatAdvancedWriterC env (.sub tn (liftCp so) x) spec) := by
+  unfold formatFloatAdvancedObjL formatFloatDispatch _PyFloat_FormatAdvancedWriterC
+  cases spec.isEmpty with
+  | true => exact sameUpToText_lift so
+  | false =>
+    have hs := parseFormatSpec_same tn spec 0 62
+    simp only [Bool.false_eq_true, if_false, bind, Except.bind, FloatSelf.tpName, FloatSelf.val]
+    cases h1 : parseFormatSpec tn spec 0 62 with
+    | error e =>
+      cases h2 : parseFormatSpecC tn spec 0 62 with
+      | error c => rw [h1, h2] at hs; exact hs
+      | ok g => rw [h1, h2] at hs; exact hs.elim
+    | ok f =>
+      cases h2 : parseFormatSpecC tn spec 0 62 with
+      | error c => rw [h1, h2] at hs; exact hs.elim
+      | ok g =>
+        rw [h1, h2] at hs
+        cases hs
+        generalize hc : (f.type == 0 || f.type == 101 || f.type == 69 || f.type == 102 || f.type == 70 ||
+          f.type == 103 || f.type == 71 || f.type == 110 || f.type == 37) = c
+        dsimp only
+        rw [hc]
+        cases c with
+        | true => exact sameUpToText_lift _
+        | false => exact sameUpToText_lift (.error _ : Py Str)
 
 theorem floatStr_text (x : F64) : ∃ b, FloatChars x 114 0 0 { add_dot_0 := true } false b ∧ floatStr x = .ok b := by
   obtain ⟨b, h1, h2⟩ := (docDts_chars x 114 0 false false true (by omega) (by omega)).1 rfl rfl
@@ -384,19 +439,19 @@ theorem formatOutcome_holds (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg)
       cases self with
       | exact x =>
         obtain ⟨b, h1, h2⟩ := floatStr_text x
-        exact ⟨b, h1, h2⟩
+        exact ⟨b, h1, by show liftCp (floatStr x) = _; rw [h2]; rfl⟩
       | sub tn s x => rfl
     · obtain ⟨d, md, rfl⟩ := munch_total spec
       refine ⟨d, md, rfl, ?_⟩
-      have hp := parseAll_proven.2 self.tpName d 0 62 md
+      have hp := parseAll_proven.2.1 self.tpName d 0 62 md
       have hemp : (renderSpec d).isEmpty = false := renderSpec_isEmpty d hs
       rw [← hp]
-      unfold formatFloatAdvancedObjL formatFloatDispatch
+      unfold _PyFloat_FormatAdvancedWriterC
       simp only [hemp, Bool.false_eq_true, if_false]
-      cases hq : parseFormatSpec self.tpName (renderSpec d) 0 62 with
+      cases hq : parseFormatSpecC self.tpName (renderSpec d) 0 62 with
       | error e => rfl
       | ok f =>
-        have hi : SpecInv f := parse_inv (by rfl) hq
+        have hi : SpecInv f := parseC_inv hq
         simp only [bind, Except.bind]
         by_cases hfl : f.type ∈ [0, 101, 69, 102, 70, 103, 71, 110, 37]
         · rw [ite_eq_right (not_not_intro hfl)]
@@ -405,7 +460,6 @@ theorem formatOutcome_holds (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg)
             simp only [List.mem_cons, List.mem_nil_iff, or_false] at hfl
             rcases hfl with h | h | h | h | h | h | h | h | h <;> simp [h]
           rw [ite_eq_left this]
-          simp only []
           have L := (getLocaleInfoDoc_proven env).2 0 self.val f true hi
           by_cases hbig : f.precision > 2147483647 - 1024
           · rw [ite_eq_left hbig]
@@ -433,18 +487,18 @@ theorem floatFormatWhole_proven : FloatFormatWhole :=
 /-! ## Wrong functions -/
 
 /-- Any function that does what `FormatOutcome` says is this one. -/
-theorem formatOutcome_pins (F : LocaleEnv → FloatSelf → SpecArg → Py Str)
+theorem formatOutcome_pins (F : LocaleEnv → FloatSelf → SpecArg → PyC Str)
     (h : ∀ env self arg, FormatOutcome env self arg (F env self arg)) : F = float___format__ := by
   funext env self arg
   exact formatOutcome_unique env self arg _ _ (h env self arg) (formatOutcome_holds env self arg)
 
 /-- `None` taken for the empty spec. -/
-def wrongNone (env : LocaleEnv) (self : FloatSelf) : SpecArg → Py Str
+def wrongNone (env : LocaleEnv) (self : FloatSelf) : SpecArg → PyC Str
   | .none => float___format___impl env self []
   | a => float___format__ env self a
 
 /-- `%` without the product by 100. -/
-def wrongPercent (env : LocaleEnv) (self : FloatSelf) : SpecArg → Py Str
+def wrongPercent (env : LocaleEnv) (self : FloatSelf) : SpecArg → PyC Str
   | .str s =>
     if s.getLast? = some 37 then
       match float___format___impl env self (s.dropLast ++ [102]) with
@@ -454,11 +508,11 @@ def wrongPercent (env : LocaleEnv) (self : FloatSelf) : SpecArg → Py Str
   | a => float___format__ env self a
 
 /-- `n` with the C locale, whatever `LC_NUMERIC` is. -/
-def wrongLocale (_ : LocaleEnv) (self : FloatSelf) (arg : SpecArg) : Py Str :=
+def wrongLocale (_ : LocaleEnv) (self : FloatSelf) (arg : SpecArg) : PyC Str :=
   float___format__ cLocaleEnv self arg
 
 /-- A subclass named `float` in the messages. -/
-def wrongName (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg) : Py Str :=
+def wrongName (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg) : PyC Str :=
   match self with
   | .exact x => float___format__ env (.exact x) arg
   | .sub _ s x => float___format__ env (.sub "float" s x) arg
@@ -467,15 +521,22 @@ def wrongName (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg) : Py Str :=
 def envDe : LocaleEnv :=
   { decimalPoint := [44], thousandsSep := [46], grouping := [3, 3], decCtype := .ok, decNumeric := .ok }
 
-/-- None of the four does what `FormatOutcome` says. On 3.15.2 `(0.5).__format__(None)` is a
+/-- Lone surrogates shown as U+FFFD in the message. -/
+def wrongSurrogate (env : LocaleEnv) (self : FloatSelf) (arg : SpecArg) : PyC Str :=
+  match float___format__ env self arg with
+  | .ok s => .ok s
+  | .error e => .error ⟨e.cls, lit (toLeanString e.msg)⟩
+
+/-- None of the five does what `FormatOutcome` says. On 3.15.2 `(0.5).__format__(None)` is a
 `TypeError`, `format(0.5, '%')` is `'50.000000%'`, `format(1234.5, 'n')` is `'1.234,5'` under
-a locale with `envDe`'s fields, and `format(S(0.5), 'd')` names `S`. -/
-theorem wrong_rejected : ∀ F ∈ [wrongNone, wrongPercent, wrongLocale, wrongName],
+a locale with `envDe`'s fields, `format(S(0.5), 'd')` names `S`, and the message of
+`format(0.5, '\ud800ab')` has the character U+D800. -/
+theorem wrong_rejected : ∀ F ∈ [wrongNone, wrongPercent, wrongLocale, wrongName, wrongSurrogate],
     ¬ ∀ env self arg, FormatOutcome env self arg (F env self arg) := by
   intro F hF h
   have e := formatOutcome_pins F h
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hF
-  rcases hF with rfl | rfl | rfl | rfl
+  rcases hF with rfl | rfl | rfl | rfl | rfl
   · have := congrFun (congrFun (congrFun e cLocaleEnv) (.exact (F64.ofBits 0x3fe0000000000000))) .none
     exact absurd this (by decide +kernel)
   · have := congrFun (congrFun (congrFun e cLocaleEnv) (.exact (F64.ofBits 0x3fe0000000000000))) (.str [37])
@@ -483,6 +544,8 @@ theorem wrong_rejected : ∀ F ∈ [wrongNone, wrongPercent, wrongLocale, wrongN
   · have := congrFun (congrFun (congrFun e envDe) (.exact (F64.ofBits 0x40934a0000000000))) (.str [110])
     exact absurd this (by decide +kernel)
   · have := congrFun (congrFun (congrFun e cLocaleEnv) (.sub "S" (.ok []) (F64.ofBits 0x3fe0000000000000))) (.str [100])
+    exact absurd this (by decide +kernel)
+  · have := congrFun (congrFun (congrFun e cLocaleEnv) (.exact (F64.ofBits 0x3fe0000000000000))) (.str [0xd800, 97, 98])
     exact absurd this (by decide +kernel)
 
 /-- Results 3.15.2 prints: half to even on the exact value, the product by 100 overflowing, both
@@ -495,7 +558,10 @@ theorem format_examples :
     float___format__ cLocaleEnv (.exact (F64.ofBits 0xbf50624dd2f1a9fc)) (.str (lit "*=+z8.1f")) =
       .ok (lit "+****0.0") ∧
     float___format__ cLocaleEnv (.exact (F64.ofBits 0x4004000000000000)) (.str (lit "10<")) =
-      .error (.valueError "Unknown format code '<' for object of type 'float'") := by
+      .error (cpOf (.valueError "Unknown format code '<' for object of type 'float'")) ∧
+    float___format__ cLocaleEnv (.exact (F64.ofBits 0x4004000000000000)) (.str [0xd800, 97, 98]) =
+      .error ⟨"ValueError", lit "Invalid format specifier '" ++ [0xd800, 97, 98] ++
+        lit "' for object of type 'float'"⟩ := by
   decide +kernel
 
 end PyLean.UnicodeObj
