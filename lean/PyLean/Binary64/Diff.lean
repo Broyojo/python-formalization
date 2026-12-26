@@ -4,6 +4,7 @@ import PyLean.Binary64.Dtoa
 import PyLean.Binary64.Complex
 import PyLean.Binary64.FloatObj
 import PyLean.Binary64.FloatShort
+import PyLean.Binary64.PystrtodWhole
 
 /-! Differential-testing handler for `binary64` cases (`"mod": "binary64"`). -/
 
@@ -300,6 +301,36 @@ def runComplex (fn : String) (j : Json) : Except String Json := do
     return Json.mkObj [("ok", Json.arr #[encC r, toJson (if edom then 33 else 0 : Nat)])]
   | _ => throw s!"unknown fn {fn}"
 
+/-! ## `PyOS_string_to_double` and `_Py_string_to_number_with_underscores` with their arguments -/
+
+/-- `s2d`: the value returned (all its bits), the exception and `*endptr`. ctypes cannot see the
+value returned with an exception, so here it only has to be `-1.0`. `us_c`: `complex(v)` for a `str`
+or a subclass of it, whose inner conversion has an error text of its own. -/
+def runStrings (fn : String) (j : Json) : Except String Json := do
+  match fn with
+  | "s2d" =>
+    let ov ← getStr j "ov"
+    let cls : Option (String → PyExc) := match ov with
+      | "" => none
+      | "OverflowError" => some .overflowError
+      | c => some (.named c)
+    match PyOS_string_to_double_py (← getNats j "b") (← getNat j "at") (← getBool j "end") cls with
+    | none => return fuelOut
+    | some o =>
+      let e := match o.endp with | none => Json.null | some n => toJson n
+      match o.exc with
+      | none => return Json.mkObj [("ok", Json.arr #[toJson o.ret.bits, Json.null, Json.null, e])]
+      | some x =>
+        if o.ret != dm1 then throw "not -1.0"
+        return Json.mkObj [("ok", Json.arr #[Json.null, toJson x.className, toJson x.message, e])]
+  | _ =>
+    let rj ← field j "rep"
+    let rep : Py String ← match rj.getObjVal? "ok" with
+      | .ok r => do pure (.ok (← r.getStr?))
+      | .error _ => pure (.error (.named "KeyError" "'repr'"))
+    return encPy encC (numberWithUnderscores (transformDecimalAndSpace (← getNats j "cps")) "complex" rep
+      complex_from_string_inner)
+
 /-! ## Object-level float paths -/
 
 def getExc (j : Json) : Except String PyExc := do
@@ -400,6 +431,7 @@ def runObj (fn : String) (j : Json) : Except String Json := do
 
 def run (fn : String) (j : Json) : Except String Json := do
   if fn.startsWith "o_" then runObj fn j
+  else if fn == "s2d" || fn == "us_c" then runStrings fn j
   else if fn.startsWith "c_" then runComplex fn j
   else if fn.startsWith "f_" || ["pack2", "pack4", "pack8", "unpack2", "unpack4", "unpack8", "st_unpack", "repr", "dts_c", "fmt_big",
       "fmt", "parse", "getformat", "asdouble", "info"].contains fn then

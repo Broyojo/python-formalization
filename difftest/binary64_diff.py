@@ -1453,7 +1453,75 @@ def run_obj_inner(c):
 LOW_LEVEL = set(UNARY + BINARY + ["fma", "ldexp", "ofInt", "ratio"])
 
 
+# ---------------------------------------------------------------------------
+# PyOS_string_to_double, and complex(str) for _Py_string_to_number_with_underscores
+# ---------------------------------------------------------------------------
+
+S2D = ctypes.pythonapi.PyOS_string_to_double
+S2D.restype = ctypes.c_double
+S2D.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+S2D_EXC = {"OverflowError": OverflowError, "ZeroDivisionError": ZeroDivisionError}
+UTF8_PIECES = [b"\x80", b"\xbf", b"\xc1", b"\xc3", b"\xc3\xa9", b"\xe2\x82\xac", b"\xe2\x82", b"\xe2", b"\xe0\x9f",
+               b"\xe0\xa0", b"\xed\xa0", b"\xed\xa0\x80", b"\xed\x9f", b"\xf0\x9f\x98\x80", b"\xf0\x9f\x98", b"\xf0\x9f",
+               b"\xf0", b"\xf0\x8f", b"\xf4\x8f", b"\xf4\x90", b"\xf5", b"\xff", b"a", b"'", b"\x7f"]
+
+
+def gen_s2d(rng):
+    k = rng.random()
+    if k < 0.45:
+        b = decimal_string(rng).encode()
+    elif k < 0.65:
+        w = rng.choice(["inf", "infinity", "nan", "infinit", "infini", "in", "na", "infinityy", "infnan"])
+        b = "".join(rng.choice([c, c.upper()]) for c in w).encode()
+        b = rng.choice([b"", b"+", b"-", b"--", b" "]) + b
+    else:
+        b = b"".join(rng.choice(UTF8_PIECES) for _ in range(rng.randrange(0, 6)))
+        if rng.random() < 0.7:  # around the 200 byte cut
+            b = b"x" * rng.randrange(194, 202) + b
+        if rng.random() < 0.3:
+            b = rng.choice([b"1", b"1e999", b"-1e999", b"inf"]) + b
+    if rng.random() < 0.2:
+        b += rng.choice([b"\0", b"\0x", b" ", b"x", b"\n", b"e", b"e+", b".", b"5" * 250])
+    pre = rng.choice([b"", b"", b"1", b"-", b"ab"])
+    return {"mod": "binary64", "fn": "s2d", "b": list(pre + b), "at": len(pre), "end": rng.random() < 0.5,
+            "ov": rng.choice(["", "OverflowError", "ZeroDivisionError"])}
+
+
+def run_s2d(c):
+    buf = ctypes.create_string_buffer(bytes(c["b"]))
+    base = ctypes.addressof(buf)
+    end = ctypes.c_void_p(12345)
+    ov = id(S2D_EXC[c["ov"]]) if c["ov"] else None
+    ret = exc = msg = None
+    try:
+        ret = to_bits(S2D(base + c["at"], ctypes.byref(end) if c["end"] else None, ov))
+    except Exception as e:
+        exc, msg = type(e).__name__, str(e)
+    return {"ok": [ret, exc, msg, end.value - base if c["end"] else None]}
+
+
+def gen_us(rng):
+    s = decimal_string(rng)[:60]
+    if rng.random() < 0.3:
+        s += rng.choice(["j", "+1j", "x", "-1_0j"])
+    for _ in range(rng.choice([0, 1, 1, 2, 3])):
+        i = rng.randrange(0, len(s) + 1)
+        s = s[:i] + rng.choice(["_", "_", "_", "_", "\0", "__"]) + s[i:]
+    how = rng.choice(["str", "sub", "bad"])
+    v = fromstr_value({"s": [ord(ch) for ch in s]}, how)
+    return {"mod": "binary64", "fn": "us_c", "cps": [ord(ch) for ch in s], "how": how,
+            "rep": {"err": 1} if how == "bad" else {"ok": repr(v)}}
+
+
+def run_strings(c):
+    if c["fn"] == "s2d":
+        return run_s2d(c)
+    return common.py_result(lambda: enc_c(complex(fromstr_value({"s": c["cps"]}, c["how"]))))
+
+
 def gen_all(rng):
+    if rng.random() < 0.15:
+        return gen_s2d(rng) if rng.random() < 0.7 else gen_us(rng)
     k = rng.random()
     if k < 0.22:
         return gen_case(rng)
@@ -1465,6 +1533,8 @@ def gen_all(rng):
 
 
 def run_all(c):
+    if c["fn"] in ("s2d", "us_c"):
+        return run_strings(c)
     if c["fn"].startswith("o_"):
         return run_obj(c)
     if c["fn"].startswith("c_"):
