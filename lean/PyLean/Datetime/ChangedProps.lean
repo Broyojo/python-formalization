@@ -305,12 +305,16 @@ theorem strptimeEndCheckExact_proven : StrptimeEndCheckExact := by
   · intro h; simp [strptimeEndCheck, h]
   · intro h
     refine ⟨by simp [List.drop_eq_nil_iff]; omega, ?_⟩
+    have hne : data.drop endPos ≠ [] := by simp [List.drop_eq_nil_iff]; omega
     unfold strptimeEndCheck
     rw [if_pos h]
-    rcases colonZ with _ | _ | g
-    · simp
-    · simp
-    · by_cases hc : data[endPos]? = some ':' <;> simp [hc]
+    generalize data.drop endPos = rest at hne ⊢
+    rcases rest with _ | ⟨c, l⟩
+    · exact absurd rfl hne
+    · rcases colonZ with _ | _ | g
+      · simp
+      · simp
+      · by_cases hc : c = ':' <;> simp [hc]
 
 /-- `%z` and `%:z` read the same text the same way, and a group that did not take part leaves
 the state as it was, so an absent offset gives a naive result. -/

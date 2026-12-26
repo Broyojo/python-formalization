@@ -1,4 +1,5 @@
-import PyLean.Datetime.Objects
+import PyLean.Datetime.Misc
+import PyLean.UnicodeObj.TextCase
 
 /-!
 `Lib/_strptime.py` (CPython 3.15.2): the format-to-regex translation of `TimeRE`,
@@ -34,8 +35,10 @@ structure LocaleTimeV where
   ambiguousTz : Bool
   deriving Repr, Inhabited
 
-/-- `str.lower()` for the ASCII text the C locale produces. -/
-def lowerAscii (s : String) : String := String.ofList (s.toList.map Char.toLower)
+/-- `str.lower()`, `unicode_lower_impl` over the whole of Unicode. -/
+def strLower (s : String) : Py String := do
+  let t ← UnicodeObj.unicodeLower (s.toList.map Char.toNat)
+  return String.ofList (t.map Char.ofNat)
 
 /-- `re.escape(s)`: the special characters of `re._special_chars_map`. -/
 def reEscape (s : String) : String :=
@@ -62,11 +65,6 @@ def seqToRE (toConvert : List String) (directive : String) (altregex : Option St
       | none => regex
     s!"(?P<{directive}>{regex})"
 
-/-- `_fixmonths(months)`, _strptime.py:45-52 (`'i̇'` to `'İ'`). -/
-def fixMonths (months : List String) : List String :=
-  months ++ (months.filter (fun s => (s.splitOn "i̇").length > 1)).map
-    (fun s => "İ".intercalate (s.splitOn "i̇"))
-
 /-- `_findall(haystack, needle)`, _strptime.py:33-43, as a list; `fuel` bounds the
 loop, each round moving past one match. -/
 def findallFrom (needle : List Char) : Nat → Nat → List Char → List Nat
@@ -78,6 +76,20 @@ def findallFrom (needle : List Char) : Nat → Nat → List Char → List Nat
 
 def findall (haystack needle : List Char) : List Nat :=
   if needle.isEmpty then [] else findallFrom needle (haystack.length + 1) 0 haystack
+
+/-- The leftmost occurrences of `a`, one after the other, replaced by `b`; `fuel` bounds the characters. -/
+def replaceF (a b : List Char) : Nat → List Char → List Char
+  | 0, s => s
+  | _ + 1, [] => []
+  | fuel + 1, c :: r =>
+    if a.isPrefixOf (c :: r) then b ++ replaceF a b fuel ((c :: r).drop a.length) else c :: replaceF a b fuel r
+
+/-- `s.replace(a, b)` for a nonempty `a`. -/
+def strReplace (s a b : String) : String := String.ofList (replaceF a.toList b.toList s.length s.toList)
+
+/-- `_fixmonths(months)`, _strptime.py:45-52 (`'i̇'` to `'İ'`). -/
+def fixMonths (months : List String) : List String :=
+  months ++ (months.filter (fun s => !(findall s.toList "i̇".toList).isEmpty)).map (strReplace · "i̇" "İ")
 
 /-! ### `TimeRE` -/
 
@@ -186,10 +198,7 @@ def timeREPattern (map : String → Option String) (format : String) : Except Pa
     if !f.year && f.dayD then throw (.value dayWithoutYearMsg)
     return String.ofList t
 
-/-- `s.replace(a, b)` on strings. -/
-def strReplace (s a b : String) : String := b.intercalate (s.splitOn a)
-
-/-- The `mapping` of `TimeRE.__init__`, _strptime.py:351-422, before `T`, `R`, `r`,
+/-- The `mapping` of `TimeRE.__init__`, _strptime.py:354-421, before `T`, `R`, `r`,
 `X`, `x`, `c`. -/
 def timeREBase (lt : LocaleTimeV) : List (String × String) :=
   let digit0 := "(?P<U>5[0-3]|[0-4]\\d|\\d)"
@@ -290,15 +299,26 @@ def strptimeEndCheck (data : List Char) (endPos : Nat) (colonZ : Option (Option 
     let rest := data.drop endPos
     match colonZ with
     | some (some _) =>
-      if rest.head? ≠ some ':' then
-        .error (.valueError s!"Missing colon in %:z before '{String.ofList rest}', got '{String.ofList data}'")
-      else .error (.valueError s!"unconverted data remains: {String.ofList rest}")
+      match rest with
+      | [] => .error (.indexError "string index out of range")
+      | c :: _ =>
+        if c ≠ ':' then
+          .error (.valueError s!"Missing colon in %:z before '{String.ofList rest}', got '{String.ofList data}'")
+        else .error (.valueError s!"unconverted data remains: {String.ofList rest}")
     | _ => .error (.valueError s!"unconverted data remains: {String.ofList rest}")
   else .ok ()
 
+/-- `datetime_date(y, m, d)` for three ints: the class is the C one (:22-24), whose clinic wrapper
+(clinic/_datetimemodule.c.h:131-189) makes each a C `int` in turn before the fields are checked. -/
+def dateC (y m d : Int) : Py (Int × Int × Int) := do
+  let y ← asCInt y
+  let m ← asCInt m
+  let d ← asCInt d
+  checkDate y m d
+
 /-- `_calc_julian_from_U_or_W`, _strptime.py:513-531. -/
 def calcJulianFromUorW (year weekOfYear dayOfWeek : Int) (weekStartsMon : Bool) : Py Int := do
-  let _ ← checkDate year 1 1
+  let _ ← dateC year 1 1
   let firstWeekday := dateWeekdayC year 1 1
   let (firstWeekday, dayOfWeek) := if !weekStartsMon then ((firstWeekday + 1) % 7, (dayOfWeek + 1) % 7)
     else (firstWeekday, dayOfWeek)
@@ -328,11 +348,11 @@ structure StrpState where
   julian : Option Int := none
   deriving Repr, Inhabited
 
-/-- `list.index(x)`. -/
+/-- `list.index(x)`, whose error is Objects/listobject.c:3373. -/
 def listIndex (xs : List String) (x : String) : Py Int :=
   match xs.findIdx? (· == x) with
   | some i => .ok i
-  | none => .error (.valueError "~is not in list")
+  | none => .error (.valueError "list.index(x): x not in list")
 
 /-- `parse_int`, _strptime.py:602-609. -/
 def parseIntLt (lt : LocaleTimeV) (s : String) : Py Int :=
@@ -370,6 +390,14 @@ abbrev StrpFound := List (String × Option String)
 /-- `found_dict.get(key)`, with an unmatched group reading as absent. -/
 def foundGet (found : StrpFound) (key : String) : Option String := (found.lookup key).join
 
+/-- `for value, tz_values in enumerate(locale_time.timezone)`, _strptime.py:722-733, from `value = i` on: the index of the
+first set that holds the name, unless the two names of the time zone are one and this is it. -/
+def findZone (ambiguous : Bool) (z : String) : Nat → List (List String) → Option Int
+  | _, [] => none
+  | i, vs :: rest =>
+    if vs.contains z then if ambiguous ∧ z ≠ "utc" ∧ z ≠ "gmt" then none else some i
+    else findZone ambiguous z (i + 1) rest
+
 /-- One round of `for group_key in found_dict.keys()`, _strptime.py:610-733. -/
 def strpStep (lt : LocaleTimeV) (found : StrpFound) (st : StrpState) (key : String) :
     Py StrpState := do
@@ -385,24 +413,25 @@ def strpStep (lt : LocaleTimeV) (found : StrpFound) (st : StrpState) (key : Stri
   | "Y" => return { st with year := some (← pyInt v.toList) }
   | "G" => return { st with isoYear := some (← pyInt v.toList) }
   | "m" => return { st with month := ← parseIntLt lt v }
-  | "B" => return { st with month := ← listIndex lt.fMonth (lowerAscii v) }
-  | "b" => return { st with month := ← listIndex lt.aMonth (lowerAscii v) }
+  | "B" => return { st with month := ← listIndex lt.fMonth (← strLower v) }
+  | "b" => return { st with month := ← listIndex lt.aMonth (← strLower v) }
   | "d" => return { st with day := ← parseIntLt lt v }
   | "H" => return { st with hour := ← parseIntLt lt v }
   | "I" =>
     let hour ← parseIntLt lt v
-    let ampm := lowerAscii ((foundGet found "p").getD "")
-    if some ampm == lt.amPm[1]? then
-      return { st with hour := if hour ≠ 12 then hour + 12 else hour }
-    else
-      return { st with hour := if hour = 12 then 0 else hour }
+    let ampm ← strLower ((foundGet found "p").getD "")
+    match lt.amPm[1]? with
+    | none => throw (.indexError "list index out of range")
+    | some pm =>
+      if ampm = pm then return { st with hour := if hour ≠ 12 then hour + 12 else hour }
+      else return { st with hour := if hour = 12 then 0 else hour }
   | "M" => return { st with minute := ← parseIntLt lt v }
   | "S" => return { st with second := ← parseIntLt lt v }
   | "f" =>
     let s := v.toList ++ List.replicate (6 - v.length) '0'
     return { st with fraction := ← pyInt s }
-  | "A" => return { st with weekday := some (← listIndex lt.fWeekday (lowerAscii v)) }
-  | "a" => return { st with weekday := some (← listIndex lt.aWeekday (lowerAscii v)) }
+  | "A" => return { st with weekday := some (← listIndex lt.fWeekday (← strLower v)) }
+  | "a" => return { st with weekday := some (← listIndex lt.aWeekday (← strLower v)) }
   | "w" =>
     let w ← pyInt v.toList
     return { st with weekday := some (if w = 0 then 6 else w - 1) }
@@ -421,14 +450,8 @@ def strpStep (lt : LocaleTimeV) (found : StrpFound) (st : StrpState) (key : Stri
       let (frac, off) ← parseZ z
       return { st with gmtoff := off, gmtoffFraction := if z == "Z" then st.gmtoffFraction else frac }
   | "Z" =>
-    let z := lowerAscii v
-    let rec go : Nat → List (List String) → Option Int
-      | _, [] => none
-      | i, vs :: rest =>
-        if vs.contains z then
-          if lt.ambiguousTz ∧ z ≠ "utc" ∧ z ≠ "gmt" then none else some i
-        else go (i + 1) rest
-    return { st with tz := (go 0 lt.timezone).getD st.tz }
+    let z ← strLower v
+    return { st with tz := (findZone lt.ambiguousTz z 0 lt.timezone).getD st.tz }
   | _ => return st
 
 /-- The result of `_strptime`: the eleven-item tuple, `fraction`, `gmtoff_fraction`. -/
@@ -447,9 +470,6 @@ structure StrpResult where
   fraction : Int
   gmtoffFraction : Int
   deriving Repr, DecidableEq, Inhabited
-
-/-- `datetime_date(y, m, d)` as `_strptime` uses it. -/
-def dateC (y m d : Int) : Py (Int × Int × Int) := checkDate y m d
 
 /-- `_strptime`, _strptime.py:534-807, from `found.groupdict()` on. -/
 def strptimeCore (lt : LocaleTimeV) (found : StrpFound) : Py StrpResult := do
@@ -527,13 +547,13 @@ def strptimeDate (lt : LocaleTimeV) (found : StrpFound) : Py (Int × Int × Int)
   let r ← strptimeCore lt found
   checkDatePy r.year r.month r.day
 
-/-- `_parse_tz`, _strptime.py:822-827: a `timezone`, as its offset and name. -/
+/-- `_parse_tz`, _strptime.py:822-827: a `timezone`, as its offset and name. `timedelta` and
+`timezone` are the C classes (:22-24). Object 0 is `timezone.utc`, 1 a new object. -/
 def parseTz (tzname : Option String) (gmtoff gmtoffFraction : Int) : Py Tz := do
-  let tzdelta ← deltaPy 0 gmtoff gmtoffFraction 0 0 0 0
-  let named := tzname.filter (· ≠ "")
-  if tzdelta.toUs = 0 ∧ named.isNone then return tzUTC
-  let _ ← timezonePy tzdelta
-  return ⟨1, .timezone tzdelta named⟩
+  let tzdelta ← deltaC 0 gmtoff gmtoffFraction 0 0 0 0
+  match tzname with
+  | some name => if name ≠ "" then timezoneNewC 1 tzdelta (.str name) else timezoneNewC 1 tzdelta .omitted
+  | none => timezoneNewC 1 tzdelta .omitted
 
 /-- `_strptime_datetime_time`, _strptime.py:829-839. -/
 def strptimeDatetimeTime (lt : LocaleTimeV) (found : StrpFound) : Py TM := do
