@@ -2,10 +2,10 @@ file	line	endline	name	signature	status	entry	note
 Lib/ntpath.py	34	38	_get_bothseps	_get_bothseps(path)	modelled	textlibs-path-nt-get-bothseps	
 Lib/ntpath.py	50	67	normcase	normcase(s, /)	excluded		platform: defined only under the try at Lib/ntpath.py:44-67, which needs _winapi.LCMapStringEx (Windows-only); on the Linux build this project models the import fails and the fallback at :69-77 is ntpath.normcase (modelled as normcaseNt in PathNtModel.lean, used by the relpath entry textlibs-path-nt-relpath)
 Lib/ntpath.py	80	95	isabs	isabs(s, /)	modelled	textlibs-path-nt-isabs	
-Lib/ntpath.py	99	140	join	join(path, /, *paths)	todo		awaiting re-review: textlibs-path-n-join,textlibs-path-n-join-absolute
-Lib/ntpath.py	146	168	splitdrive	splitdrive(p, /)	todo		awaiting re-review: textlibs-path-n-splitdrive
+Lib/ntpath.py	99	140	join	join(path, /, *paths)	modelled	textlibs-path-n-join,textlibs-path-n-join-absolute	
+Lib/ntpath.py	146	168	splitdrive	splitdrive(p, /)	modelled	textlibs-path-n-splitdrive	
 Lib/ntpath.py	224	237	split	split(p, /)	modelled	textlibs-path-nt-split	candidates:strsearch-split-char-fast-path,strsearch-split-rsplit-agree
-Lib/ntpath.py	245	250	splitext	splitext(p, /)	todo		awaiting re-review: textlibs-path-n-splitext
+Lib/ntpath.py	245	250	splitext	splitext(p, /)	modelled	textlibs-path-n-splitext	
 Lib/ntpath.py	256	258	basename	basename(p, /)	modelled	textlibs-path-nt-basename	
 Lib/ntpath.py	263	265	dirname	dirname(p, /)	modelled	textlibs-path-nt-dirname	
 Lib/ntpath.py	282	299	ismount	ismount(path)	modelled	textlibs-path-nt-ismount	
