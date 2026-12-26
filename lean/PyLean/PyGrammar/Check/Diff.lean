@@ -2,6 +2,8 @@ import PyLean.DiffCore
 import PyLean.PyGrammar.Ast
 import PyLean.PyGrammar.Check.Preprocess
 import PyLean.PyGrammar.Check.Constant
+import PyLean.PyGrammar.Check.Tree.Json
+import PyLean.PyGrammar.Check.Tree.Docstring
 
 /-! Difftest handler for `Python/ast.c` and `Python/ast_preprocess.c`: `fn` starts with `check.`. -/
 
@@ -34,6 +36,25 @@ def handler : Handler := fun fn j =>
     some do
       let t ← Ast.ofJ (← field j "tree")
       return encPy (fun _ => Json.null) (validate t)
+  else if fn == "check.tree" then
+    -- `kb`: what the RecursionError of this run printed; the stack is taken to run out at the
+    -- `lim`th nested call of `validate_constant`, far from both kinds of generated nesting.
+    some do
+      let t ← Tree.jModule (← field j "tree")
+      let kb ← getOptInt j "kb"
+      let lim ← getInt j "lim"
+      let used : Tree.Stack := fun fns =>
+        if (fns.countP (· == .constant) : Int) > lim then some (kb.getD 0) else none
+      return encPy (fun _ => Json.null) (Tree.validate used [] t)
+  else if fn == "check.docstring" then
+    -- the addresses of what the C function and its two Python twins find
+    some do
+      let b ← Tree.jList Tree.jStmt (← field j "body")
+      let enc : Option Tree.ObjRef → Json := fun o => match o with
+        | some r => toJson r.id
+        | none => Json.null
+      return Json.mkObj [("ok", Json.arr #[enc (Tree.getDocString b), enc (Tree.pyGetDocstring b),
+        enc (Tree.pyRawDocstring b)])]
   else if fn == "check.preprocess" then
     some do
       let t ← Ast.ofJ (← field j "tree")

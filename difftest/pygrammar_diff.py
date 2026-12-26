@@ -3,6 +3,7 @@
   --part peg       the whole parser, against `compile(..., PyCF_ONLY_AST)` (default)
   --part lexer     `_tokenize.TokenizerIter`, with and without extra_tokens
   --part check     `Python/ast.c` and `Python/ast_preprocess.c`
+  --part tree      the validator of `Python/ast.c` on trees built from the ASDL, with several faults
   --part unparse   `Lib/_ast_unparse.py` and `Python/ast_unparse.c`
   --part tokenize  the pure-Python functions of `Lib/tokenize.py`, with fallible `readline`, filename,
                    codec registry and a stand-in `TokenizerIter`
@@ -21,6 +22,7 @@ Trees are exchanged in the JSON encoding of `lean/PyLean/PyGrammar/Ast.lean`:
 Errors compare by class, message, lineno, offset, end_lineno, end_offset and text.
 """
 
+import _ast_unparse
 import _tokenize
 import ast
 import builtins
@@ -3572,8 +3574,477 @@ def run_python_const(c):
         return {"exc": type(e).__name__, "msg": str(e)}
 
 
+# ---- part tree: the validator of Python/ast.c on built trees, Check/Tree/Validate.lean
+#
+# Trees are built constructor by constructor from Parser/Python.asdl, each field good most of the
+# time and faulty with the probability of the case, so most refused trees have several faults and the
+# first one is what is compared. A list of patterns, mapping keys, keyword attributes or handlers
+# never gets a None (the type invariant of the model). A constant is any object.
+
+VT_NAMES = ["x", "y", "a", "ab", "None ", "none", "", "_a", "é"]
+VT_BAD_NAMES = ["None", "True", "False", "_"]
+VT_ATTRS = ("lineno", "col_offset", "end_lineno", "end_col_offset")
+
+
+class VT:
+    """A builder with a fault probability; `left` bounds the size of the tree."""
+
+    def __init__(self, rng, p, left=40):
+        self.rng, self.p, self.left = rng, p, left
+
+    def bad(self):
+        return self.rng.random() < self.p
+
+    def loc(self):
+        r = self.rng
+        # every node has a position, so its faults are made rarer than the others
+        if r.random() >= self.p * 0.15:
+            a = r.choice([1, 1, 2, 7])
+            k = r.random()
+            if k < 0.7:
+                c = r.randrange(5)
+                return dict(lineno=a, col_offset=c, end_lineno=a, end_col_offset=c + r.randrange(4))
+            if k < 0.9:
+                return dict(lineno=a, col_offset=r.randrange(9), end_lineno=a + 1, end_col_offset=r.randrange(9))
+            return dict(lineno=-1, col_offset=-1, end_lineno=-1, end_col_offset=-1)
+        v = [-2, -1, 0, 1, 2, 3, 2**31 - 1, -2**31]
+        return {a: r.choice(v) for a in VT_ATTRS}
+
+    def ident(self):
+        return self.rng.choice(VT_BAD_NAMES if self.bad() else VT_NAMES)
+
+    def opt(self, f, p=0.5):
+        return f() if self.rng.random() < p else None
+
+    def seq(self, f, lo=0, none=False):
+        r = self.rng
+        n = r.choice([0, 1, 1, 2]) if self.bad() else lo + r.choice([0, 0, 1, 1, 2])
+        out = [f() for _ in range(n)]
+        if none and self.bad():
+            out.insert(r.randrange(len(out) + 1), None)
+        return out
+
+    def const(self):
+        r = self.rng
+        if self.bad():
+            return const_obj(r, 2, False)
+        return r.choice([None, True, False, ..., 1, -3, 1.5, 2j, "s", b"b", (1, "a"), frozenset([1]), ()])
+
+    def exprs(self, lo=0, ctx=ast.Load):
+        return self.seq(lambda: self.expr(ctx), lo, True)
+
+    def expr(self, ctx=ast.Load):
+        r = self.rng
+        self.left -= 1
+        if self.bad():
+            ctx2 = r.choice([ast.Load, ast.Store, ast.Del])
+        else:
+            ctx2 = ctx
+        E, L = self.expr, self.loc
+        if ctx is not ast.Load and not self.bad():
+            kinds = ["Name", "Name", "Attribute", "Subscript", "Starred", "List", "Tuple"]
+        else:
+            kinds = ["Name", "Constant", "BoolOp", "NamedExpr", "BinOp", "UnaryOp", "Lambda", "IfExp", "Dict",
+                     "Set", "ListComp", "SetComp", "DictComp", "GeneratorExp", "Await", "Yield", "YieldFrom",
+                     "Compare", "Call", "FormattedValue", "Interpolation", "JoinedStr", "TemplateStr",
+                     "Attribute", "Subscript", "Starred", "List", "Tuple", "Slice"]
+        k = r.choice(kinds)
+        if self.left <= 0:
+            k = "Name" if ctx is not ast.Load else r.choice(["Name", "Constant"])
+        if k == "Name":
+            return ast.Name(self.ident(), ctx2(), **L())
+        if k == "Constant":
+            return ast.Constant(self.const(), r.choice([None, "u"]), **L())
+        if k == "BoolOp":
+            return ast.BoolOp(r.choice([ast.And, ast.Or])(), self.exprs(2), **L())
+        if k == "NamedExpr":
+            t = E() if self.bad() else ast.Name(self.ident(), r.choice([ast.Store, ast.Load])(), **L())
+            return ast.NamedExpr(t, E(), **L())
+        if k == "BinOp":
+            return ast.BinOp(E(), r.choice([ast.Add, ast.Mod, ast.Pow])(), E(), **L())
+        if k == "UnaryOp":
+            return ast.UnaryOp(r.choice([ast.USub, ast.Not])(), E(), **L())
+        if k == "Lambda":
+            return ast.Lambda(self.arguments(), E(), **L())
+        if k == "IfExp":
+            return ast.IfExp(E(), E(), E(), **L())
+        if k == "Dict":
+            ks = self.exprs()
+            vs = [E() for _ in ks]
+            if ks and r.random() < 0.3:
+                ks[r.randrange(len(ks))] = None
+            if vs and self.bad():
+                vs[r.randrange(len(vs))] = None
+            if self.bad():
+                vs.append(E())
+            return ast.Dict(ks, vs, **L())
+        if k == "Set":
+            return ast.Set(self.exprs(), **L())
+        if k in ("ListComp", "SetComp", "GeneratorExp"):
+            return getattr(ast, k)(E(), self.seq(self.comp, 1), **L())
+        if k == "DictComp":
+            return ast.DictComp(E(), self.opt(E, 0.8), self.seq(self.comp, 1), **L())
+        if k == "Await":
+            return ast.Await(E(), **L())
+        if k == "Yield":
+            return ast.Yield(self.opt(E), **L())
+        if k == "YieldFrom":
+            return ast.YieldFrom(E(), **L())
+        if k == "Compare":
+            cs = self.exprs(1)
+            ops = [ast.Lt() for _ in cs]
+            if self.bad():
+                ops = ops[1:] if r.random() < 0.5 else ops + [ast.In()]
+            return ast.Compare(E(), ops, cs, **L())
+        if k == "Call":
+            return ast.Call(E(), self.exprs(), self.seq(self.keyword), **L())
+        if k == "FormattedValue":
+            return ast.FormattedValue(E(), r.choice([-1, 115, 114]), self.opt(E), **L())
+        if k == "Interpolation":
+            return ast.Interpolation(E(), "x", r.choice([-1, 115]), self.opt(E), **L())
+        if k in ("JoinedStr", "TemplateStr"):
+            return getattr(ast, k)(self.exprs(), **L())
+        if k == "Attribute":
+            return ast.Attribute(E(), self.ident(), ctx2(), **L())
+        if k == "Subscript":
+            return ast.Subscript(E(), E(), ctx2(), **L())
+        if k == "Starred":
+            return ast.Starred(self.expr(ctx), ctx2(), **L())
+        if k in ("List", "Tuple"):
+            return getattr(ast, k)(self.exprs(0, ctx), ctx2(), **L())
+        return ast.Slice(self.opt(E), self.opt(E), self.opt(E), **L())
+
+    def comp(self):
+        return ast.comprehension(self.expr(ast.Store), self.expr(), self.exprs(), self.rng.choice([0, 1]))
+
+    def keyword(self):
+        return ast.keyword(self.opt(self.ident), self.expr(), **self.loc())
+
+    def arg(self):
+        return ast.arg(self.ident(), self.opt(self.expr, 0.4), **self.loc())
+
+    def arguments(self):
+        r = self.rng
+        po, a, ko = self.seq(self.arg), self.seq(self.arg), self.seq(self.arg)
+        d = [self.expr() for _ in range(r.randint(0, len(po) + len(a)))]
+        kd = [self.opt(self.expr) for _ in ko]
+        if self.bad():
+            d += [self.expr(), self.expr()]
+        if d and self.bad():
+            d[r.randrange(len(d))] = None
+        if self.bad():
+            kd = kd[1:] if kd and r.random() < 0.5 else kd + [None]
+        return ast.arguments(po, a, self.opt(self.arg), ko, kd, self.opt(self.arg), d)
+
+    def number(self):
+        r = self.rng
+        v = self.const() if self.bad() else r.choice([1, 2.5, 3j])
+        return ast.Constant(v, **self.loc())
+
+    def value(self):
+        """The value of a MatchValue, or a mapping key."""
+        r = self.rng
+        k = r.random()
+        if self.bad():
+            return self.expr()
+        if k < 0.25:
+            return ast.Constant(self.const(), **self.loc())
+        if k < 0.4:
+            return self.number()
+        if k < 0.55:
+            return self.signed()
+        if k < 0.8:
+            left = r.choice([self.number, self.signed])()
+            op = r.choice([ast.Add, ast.Sub] + [ast.Mult] * self.bad())()
+            right = r.choice([self.number, self.number, self.signed] if self.bad() else [self.number])()
+            if not self.bad():
+                right = ast.Constant(4j, **self.loc())
+            return ast.BinOp(left, op, right, **self.loc())
+        if k < 0.9:
+            return ast.Attribute(self.expr(), self.ident(), ast.Load(), **self.loc())
+        return r.choice([ast.JoinedStr, ast.TemplateStr])(self.exprs(), **self.loc())
+
+    def signed(self):
+        r = self.rng
+        op = r.choice([ast.Not, ast.Invert]) if self.bad() else r.choice([ast.USub, ast.UAdd])
+        return ast.UnaryOp(op(), self.expr() if self.bad() else self.number(), **self.loc())
+
+    def pattern(self, star=False):
+        r = self.rng
+        self.left -= 1
+        P, L = self.pattern, self.loc
+        cap = lambda: self.opt(self.ident, 0.6)
+        kinds = ["MatchValue", "MatchValue", "MatchSingleton", "MatchSequence", "MatchMapping", "MatchClass", "MatchAs",
+                 "MatchOr"]
+        k = r.choice(kinds)
+        if self.left <= 0:
+            k = r.choice(["MatchSingleton", "MatchAs", "MatchValue"])
+        if (star and r.random() < 0.4) or self.bad():
+            return ast.MatchStar(cap(), **L())
+        if k == "MatchValue":
+            return ast.MatchValue(self.value(), **L())
+        if k == "MatchSingleton":
+            v = self.const() if self.bad() else r.choice([None, True, False])
+            return ast.MatchSingleton(v, **L())
+        if k == "MatchSequence":
+            return ast.MatchSequence(self.seq(lambda: P(True)), **L())
+        if k == "MatchMapping":
+            ks = self.seq(self.value)
+            ps = [P() for _ in ks]
+            if self.bad():
+                ps.append(P())
+            return ast.MatchMapping(ks, ps, cap(), **L())
+        if k == "MatchClass":
+            cls = self.expr()
+            if not self.bad():
+                cls = ast.Name(self.ident(), ast.Load(), **L())
+                for _ in range(r.choice([0, 0, 1, 2])):
+                    cls = ast.Attribute(cls, self.ident(), ast.Load(), **L())
+            attrs = self.seq(self.ident)
+            kps = [P() for _ in attrs]
+            if self.bad():
+                kps.append(P())
+            return ast.MatchClass(cls, self.seq(P), attrs, kps, **L())
+        if k == "MatchAs":
+            p = self.opt(P)
+            n = cap() if p is None or self.bad() else self.ident()
+            return ast.MatchAs(p, n, **L())
+        return ast.MatchOr(self.seq(P, 2), **L())
+
+    def type_param(self):
+        r = self.rng
+        k = r.randrange(3)
+        e = lambda: self.opt(self.expr, 0.4)
+        if k == 0:
+            return ast.TypeVar(self.ident(), e(), e(), **self.loc())
+        return [ast.ParamSpec, ast.TypeVarTuple][k - 1](self.ident(), e(), **self.loc())
+
+    def type_params(self):
+        return self.seq(self.type_param, 0, True) if self.rng.random() < 0.4 else []
+
+    def body(self):
+        return self.seq(self.stmt, 1, True)
+
+    def stmts(self):
+        return self.seq(self.stmt, 0, True)
+
+    def alias(self):
+        return ast.alias("*" if self.rng.random() < 0.1 else self.ident(), self.opt(self.ident), **self.loc())
+
+    def item(self):
+        return ast.withitem(self.expr(), self.opt(lambda: self.expr(ast.Store)))
+
+    def case(self):
+        return ast.match_case(self.pattern(), self.opt(self.expr, 0.3), self.body())
+
+    def handler(self):
+        return ast.ExceptHandler(self.opt(self.expr, 0.7), self.opt(self.ident), self.body(), **self.loc())
+
+    def stmt(self):
+        r = self.rng
+        self.left -= 2
+        E, L = self.expr, self.loc
+        k = r.choice(["FunctionDef", "AsyncFunctionDef", "ClassDef", "Return", "Delete", "Assign", "TypeAlias",
+                      "AugAssign", "AnnAssign", "For", "AsyncFor", "While", "If", "With", "AsyncWith", "Match",
+                      "Match", "Match", "Raise", "Try", "TryStar", "Assert", "Import", "ImportFrom", "Global",
+                      "Nonlocal", "Expr", "Pass", "Break", "Continue"])
+        if self.left <= 0:
+            k = r.choice(["Pass", "Expr", "Import", "Global"])
+        if k in ("FunctionDef", "AsyncFunctionDef"):
+            return getattr(ast, k)(self.ident(), self.arguments(), self.body(), self.exprs(), self.opt(E, 0.3),
+                                   None, self.type_params(), **L())
+        if k == "ClassDef":
+            return ast.ClassDef(self.ident(), self.exprs(), self.seq(self.keyword), self.body(), self.exprs(),
+                                self.type_params(), **L())
+        if k == "Return":
+            return ast.Return(self.opt(E), **L())
+        if k == "Delete":
+            return ast.Delete(self.exprs(1, ast.Del), **L())
+        if k == "Assign":
+            return ast.Assign(self.exprs(1, ast.Store), E(), **L())
+        if k == "TypeAlias":
+            n = E(ast.Store) if self.bad() else ast.Name(self.ident(), ast.Store(), **L())
+            return ast.TypeAlias(n, self.type_params(), E(), **L())
+        if k == "AugAssign":
+            return ast.AugAssign(E(ast.Store), ast.Add(), E(), **L())
+        if k == "AnnAssign":
+            t = E(ast.Store)
+            s = int(isinstance(t, ast.Name))
+            return ast.AnnAssign(t, E(), self.opt(E), r.choice([0, 1, -1, 2]) if self.bad() else s, **L())
+        if k in ("For", "AsyncFor"):
+            return getattr(ast, k)(E(ast.Store), E(), self.body(), self.stmts(), **L())
+        if k in ("While", "If"):
+            return getattr(ast, k)(E(), self.body(), self.stmts(), **L())
+        if k in ("With", "AsyncWith"):
+            return getattr(ast, k)(self.seq(self.item, 1), self.body(), **L())
+        if k == "Match":
+            return ast.Match(E(), self.seq(self.case, 1), **L())
+        if k == "Raise":
+            e = self.opt(E)
+            c = self.opt(E) if e is not None or self.bad() else None
+            return ast.Raise(e, c, **L())
+        if k in ("Try", "TryStar"):
+            hs = self.seq(self.handler, r.choice([0, 1]))
+            fb = self.stmts() if hs else self.body()
+            oe = self.stmts() if hs or self.bad() else []
+            if self.bad():
+                fb = []
+            return getattr(ast, k)(self.body(), hs, oe, fb, **L())
+        if k == "Assert":
+            return ast.Assert(E(), self.opt(E), **L())
+        if k == "Import":
+            return ast.Import(self.seq(self.alias, 1), **L())
+        if k == "ImportFrom":
+            return ast.ImportFrom(self.opt(self.ident), self.seq(self.alias, 1),
+                                  -1 if self.bad() else r.choice([0, 1, None]), **L())
+        if k in ("Global", "Nonlocal"):
+            return getattr(ast, k)(self.seq(self.ident, 1, True), **L())
+        if k == "Expr":
+            return ast.Expr(E(), **L())
+        return getattr(ast, k)(**L())
+
+
+def vt_enc(v, typ="node"):
+    """`enc` with constants as objects: `a` is the address."""
+    if typ == "constant":
+        return {"a": id(v), "o": const_enc(v)}
+    if v is None:
+        return None
+    if isinstance(v, list):
+        return [vt_enc(x, typ) for x in v]
+    if typ == "identifier":
+        return {"id": enc_cps(v)}
+    if typ == "string":
+        return {"s": enc_cps(v)}
+    if typ == "int":
+        return {"n": v}
+    types = getattr(v, "_field_types", {})
+    return {"c": type(v).__name__,
+            "l": [getattr(v, a) for a in VT_ATTRS] if "lineno" in v._attributes else None,
+            "f": [vt_enc(getattr(v, n, None), _base(types.get(n))) for n in v._fields]}
+
+
+VT_MODE = {ast.Module: "exec", ast.Interactive: "single", ast.Expression: "eval", ast.FunctionType: "func_type"}
+VT_STATS = {}
+VT_STACK = 131072  # validate_constant passes 1200 nested tuples on it and not 2000 (3.15.2, measured)
+VT_LIM = 1500
+
+
+def vt_compile(t):
+    """The outcome of the validator: what runs after it on this path raises SyntaxError only."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            compile(t, "x", VT_MODE[type(t)], flags=ast.PyCF_OPTIMIZED_AST)
+        return {"ok": None}
+    except SyntaxError:
+        return {"ok": None}
+    except Exception as e:
+        return {"exc": type(e).__name__, "msg": str(e)}
+
+
+def vt_small(t):
+    out = []
+    threading.stack_size(VT_STACK)
+    try:
+        th = threading.Thread(target=lambda: out.append(vt_compile(t)))
+        th.start()
+        th.join()
+    finally:
+        threading.stack_size(0)
+    return out[0]
+
+
+def gen_case_tree(rng):
+    r = rng.random()
+    if r < 0.05:
+        return vt_doc_case(rng)
+    b = VT(rng, rng.choice([0, 0.01, 0.03, 0.03, 0.06, 0.1]), rng.choice([6, 15, 40]))
+    if r < 0.07:
+        n = rng.choice([rng.randint(1, 600), rng.randint(2500, 3500)])
+        x = ()
+        for _ in range(n):
+            x = (x,)
+        c = ast.Constant(x, **b.loc())
+        t = ast.Expression(c)
+        if rng.random() < 0.5:
+            t = ast.Module([ast.Match(ast.Name("x", ast.Load(), **b.loc()),
+                                      [ast.match_case(ast.MatchValue(c, **b.loc()), None, b.body())], **b.loc())], [])
+        elif rng.random() < 0.5:
+            t = ast.Module([ast.Assign(b.exprs(1, ast.Store), c, **b.loc())], [])
+        c.value = None
+        tree = vt_enc(t)
+        c.value = x
+        js = json.dumps(tree).replace(json.dumps({"a": id(None), "o": const_enc(None)}), json.dumps({"nest": n}), 1) \
+            if len([m for m in ast.walk(t) if isinstance(m, ast.Constant) and m is not c and m.value is None]) == 0 else None
+        if js is None:
+            return None
+        got = vt_small(t)
+        m = re.match(r"Stack overflow \(used (\d+) kB\) during compilation", got.get("msg", ""))
+        return {"mod": "pygrammar", "fn": "check.tree", "tree": json.loads(js), "kb": int(m[1]) if m else None,
+                "lim": VT_LIM, "_got": got}
+    if r < 0.45:
+        t = ast.Expression(b.expr())
+    elif r < 0.5:
+        t = ast.FunctionType(b.exprs(), b.expr())
+    elif r < 0.55:
+        t = ast.Interactive(b.stmts())
+    else:
+        t = ast.Module(b.stmts() if rng.random() < 0.3 else [b.stmt()], [])
+    got = vt_compile(t)
+    return {"mod": "pygrammar", "fn": "check.tree", "tree": vt_enc(t), "kb": None, "lim": VT_LIM, "_got": got}
+
+
+def run_python_tree(c):
+    if c["fn"] == "check.tree":
+        key = re.sub(r"-?\d+", "N", c["_got"].get("msg", "accepted"))
+        VT_STATS[key] = VT_STATS.get(key, 0) + 1
+    return c["_got"]
+
+
+def vt_doc_case(rng):
+    """Three docstring readers on a body: C through `__doc__` of the compiled module."""
+    L = dict(lineno=1, col_offset=0, end_lineno=1, end_col_offset=1)
+    vals = ["d", "", b"d", 1, None, CMyStr("m"), ("d",)]
+    body = []
+    for _ in range(rng.choice([0, 1, 1, 2])):
+        k = rng.random()
+        v = rng.choice(vals)
+        c = ast.Constant(v, **L)
+        body.append(ast.Pass(**L) if k < 0.15 else ast.Expr(ast.JoinedStr([c], **L), **L) if k < 0.25 and
+                    type(v) is str else ast.Assign([ast.Name("x", ast.Store(), **L)], c, **L) if k < 0.35 else
+                    ast.Expr(c, **L))
+    # one address per value
+    for i, s in enumerate(body):
+        for n in ast.walk(s):
+            if type(n) is ast.Constant and type(n.value) is str:
+                n.value = n.value + str(i) + "."
+    t = ast.Module(body, [])
+    py = ast.get_docstring(t, clean=False)
+    node = _ast_unparse.Unparser().get_raw_docstring(t)
+    raw = None if node is None else node.value
+    # validate_constant refuses the subclass before any caller of the C function, so the C function is
+    # observed on bodies the validator accepts, and NULL is taken for the others
+    refused = any(type(n) is ast.Constant and type(n.value) is CMyStr for n in ast.walk(t))
+    if refused:
+        cdoc = None
+        if not (type(body[0]) is ast.Expr and type(body[0].value) is ast.Constant
+                and type(body[0].value.value) is CMyStr):
+            return None
+    else:
+        ns = {}
+        try:
+            exec(compile(t, "x", "exec"), ns)
+        except Exception:
+            return None
+        cdoc = ns.get("__doc__")
+    ids = {n.value: id(n.value) for n in ast.walk(t) if type(n) is ast.Constant and isinstance(n.value, str)}
+    return {"mod": "pygrammar", "fn": "check.docstring", "body": vt_enc(body),
+            "_got": {"ok": [None if x is None else ids[x] for x in (cdoc, py, raw)]}}
+
+
 PARTS = {"peg": (gen_case_peg, run_python_peg), "lexer": (gen_case_lex, run_python_lex),
-         "const": (gen_case_const, run_python_const),
+         "const": (gen_case_const, run_python_const), "tree": (gen_case_tree, run_python_tree),
          "check": (gen_case_check, run_python_check), "tokenize": (gen_case_tokenize, run_python_tokenize),
          "unparse": (gen_case_unparse, run_python_unparse),
          "astlib": (gen_case_astlib, run_python_astlib)}
@@ -3594,4 +4065,9 @@ if __name__ == "__main__":
 
     common.json.dumps = dumps
     gen, run = PARTS[part]
-    common.main(gen, run, default_cases=5000)
+    try:
+        common.main(gen, run, default_cases=5000)
+    finally:
+        if part == "tree" and VT_STATS:
+            for k, n in sorted(VT_STATS.items(), key=lambda kv: -kv[1]):
+                print(f"{n:7d}  {k}")
