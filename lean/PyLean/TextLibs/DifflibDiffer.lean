@@ -3,7 +3,7 @@ import PyLean.TextLibs.DifflibPlain
 import PyLean.TextLibs.DifflibHtml
 
 /-!
-The methods of `Differ`, `ndiff`, `restore` and `IS_LINE_JUNK` (`Lib/difflib.py:835-1065`, `:1324-1359`, `:2075-2105`) as
+The methods of `Differ`, `ndiff`, `restore` and `IS_LINE_JUNK` (`Lib/difflib.py:836-1065`, `:1324-1359`, `:2075-2105`) as
 generators over lines that run code. A statement gives each `next()`; for each there is a theorem that no other function
 satisfies it.
 

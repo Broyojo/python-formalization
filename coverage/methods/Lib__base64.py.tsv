@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
 Lib/base64.py	32	44	_bytes_from_decode_data	_bytes_from_decode_data(s)	modelled	textlibs-base64-bytes-from-decode-data-body,textlibs-base64-bytes-from-decode-data-law	
 Lib/base64.py	49	67	b64encode	b64encode(s, altchars=None, *, padded=True, wrapcol=0)	modelled	textlibs-base64-b64encode-body,textlibs-base64-b64encode-law	
-Lib/base64.py	70	132	b64decode	b64decode(s, altchars=None, validate=_NOT_SPECIFIED, *, padded=True, ignorechars=_NOT_SPECIFIED, canonical=False)	todo		awaiting re-review: textlibs-base64-b64decode-body,textlibs-base64-b64decode-law
+Lib/base64.py	70	132	b64decode	b64decode(s, altchars=None, validate=_NOT_SPECIFIED, *, padded=True, ignorechars=_NOT_SPECIFIED, canonical=False)	modelled	textlibs-base64-b64decode-body,textlibs-base64-b64decode-law	
 Lib/base64.py	135	140	standard_b64encode	standard_b64encode(s)	modelled	textlibs-base64-standard-b64encode-body,textlibs-base64-standard-b64encode-law	
 Lib/base64.py	142	150	standard_b64decode	standard_b64decode(s)	modelled	textlibs-base64-standard-b64decode-body,textlibs-base64-standard-b64decode-law	
 Lib/base64.py	155	165	urlsafe_b64encode	urlsafe_b64encode(s, *, padded=True)	modelled	textlibs-base64-urlsafe-b64encode-body,textlibs-base64-urlsafe-b64encode-law	
