@@ -169,6 +169,9 @@ theorem containsSpec_proven : ContainsSpec := by
   · intro s
     simp [bytesContains, Obj.index?, getBuffer, Obj.buffer?, stringlibFind]
 
+theorem isTypeError_typeError (m : String) : isTypeError (.typeError m) = true := by
+  simp [isTypeError, excMatches, PyExc.className]
+
 /-- `startswith`/`endswith` with a tuple is "any item matches", stopping at a match,
 so an invalid item after the match is not looked at; a non-buffer, non-tuple argument
 gets the method's message. -/
@@ -198,8 +201,9 @@ theorem tailmatchTuple_proven : TailmatchTuple := by
   · intro s p st en dir h
     simp [bytesTailmatchObj, bytesTailmatchObj.loop, tailItem, getBuffer, Obj.buffer?, h]
   · intro s st en dir v
-    simp [bytesTailmatchObj, tailItem, getBuffer, Obj.buffer?, Obj.typeName]
-    decide
+    have h : isTypeError (notBytesLike (.int v)) = true := isTypeError_typeError _
+    simp only [bytesTailmatchObj, tailItem, getBuffer, Obj.buffer?, Obj.typeName, h, ↓reduceIte]
+    rfl
 
 /-! ## `_PyBytes_Find` -/
 

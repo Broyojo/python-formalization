@@ -2,6 +2,7 @@ import PyLean.Registry
 import PyLean.BytesObj.Diff
 import PyLean.BytesObj.Seq.Entries
 import PyLean.BytesObj.Bytes.Entries
+import PyLean.BytesObj.Bytes.SearchWrong
 import PyLean.BytesObj.Mem.Entries
 
 /-!

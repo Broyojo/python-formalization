@@ -6,6 +6,7 @@ import PyLean.BytesObj.Bytes.FromFormatProps
 import PyLean.BytesObj.Bytes.CtorProps
 import PyLean.BytesObj.Bytes.SlotsProps
 import PyLean.BytesObj.Bytes.TailProps
+import PyLean.BytesObj.Bytes.SearchHeap
 
 /-! Registry entries for bytes (Objects/bytesobject.c, Objects/bytes_methods.c) and
 bytearray (Objects/bytearrayobject.c). -/
@@ -59,7 +60,7 @@ def entries : List Entry := [
     source := "Doc/library/stdtypes.rst common sequence 'x in s', bytes note", status := .proven
     prop := ``ContainsSpec, thm := some ``containsSpec_proven },
   { id := "bytesobj-bytes-tailmatch-tuple", pyFile := "Objects/bytes_methods.c"
-    pyFns := ["tailmatch", "_Py_bytes_tailmatch", "_Py_bytes_startswith", "_Py_bytes_endswith"]
+    pyFns := ["tailmatch", "_Py_bytes_tailmatch"]
     statement := "startswith/endswith with a tuple is 'any item matches', stopping at the first match so that a later invalid item is not looked at; a non-buffer argument gets the method's own TypeError."
     source := "Doc/library/stdtypes.rst bytes.startswith", status := .proven
     prop := ``TailmatchTuple, thm := some ``tailmatchTuple_proven },
@@ -688,67 +689,67 @@ def entries : List Entry := [
     bug := some "bytesobj-bytearray-init-codec-steal"
     notes := "Scope: callbacks act on self only; a Python __buffer__ returns memoryview(bytes(...))." },
   { id := "bytesobj-bytearray-isalnum", pyFile := "Objects/bytearrayobject.c"
-    pyFns := ["bytearray_isalnum"]
+    pyFns := ["bytearray_isalnum", "_Py_bytes_isalnum"]
     statement := "For every bytearray, isalnum() is true exactly when it is non-empty and every byte is an ASCII letter or digit ([0-9A-Za-z]); the object is not changed."
     source := "Doc/library/stdtypes.rst bytearray.isalnum; bytearrayobject.c:2098-2106", status := .proven
     prop := ``BaIsalnumSpec, thm := some ``baIsalnumSpec_proven },
   { id := "bytesobj-bytearray-isalpha", pyFile := "Objects/bytearrayobject.c"
-    pyFns := ["bytearray_isalpha"]
+    pyFns := ["bytearray_isalpha", "_Py_bytes_isalpha"]
     statement := "For every bytearray, isalpha() is true exactly when it is non-empty and every byte is an ASCII letter."
     source := "Doc/library/stdtypes.rst bytearray.isalpha; bytearrayobject.c:2108-2116", status := .proven
     prop := ``BaIsalphaSpec, thm := some ``baIsalphaSpec_proven },
   { id := "bytesobj-bytearray-isascii", pyFile := "Objects/bytearrayobject.c"
-    pyFns := ["bytearray_isascii"]
+    pyFns := ["bytearray_isascii", "_Py_bytes_isascii"]
     statement := "For every bytearray, isascii() is true exactly when every byte is below 128, the empty object included."
     source := "Doc/library/stdtypes.rst bytearray.isascii; bytearrayobject.c:2118-2126", status := .proven
     prop := ``BaIsasciiSpec, thm := some ``baIsasciiSpec_proven },
   { id := "bytesobj-bytearray-isdigit", pyFile := "Objects/bytearrayobject.c"
-    pyFns := ["bytearray_isdigit"]
+    pyFns := ["bytearray_isdigit", "_Py_bytes_isdigit"]
     statement := "For every bytearray, isdigit() is true exactly when it is non-empty and every byte is an ASCII digit."
     source := "Doc/library/stdtypes.rst bytearray.isdigit; bytearrayobject.c:2128-2136", status := .proven
     prop := ``BaIsdigitSpec, thm := some ``baIsdigitSpec_proven },
   { id := "bytesobj-bytearray-islower", pyFile := "Objects/bytearrayobject.c"
-    pyFns := ["bytearray_islower"]
+    pyFns := ["bytearray_islower", "_Py_bytes_islower"]
     statement := "For every bytearray, islower() is true exactly when there is no ASCII capital and at least one ASCII small letter."
     source := "Doc/library/stdtypes.rst bytearray.islower; bytearrayobject.c:2138-2146", status := .proven
     prop := ``BaIslowerSpec, thm := some ``baIslowerSpec_proven },
   { id := "bytesobj-bytearray-isspace", pyFile := "Objects/bytearrayobject.c"
-    pyFns := ["bytearray_isspace"]
+    pyFns := ["bytearray_isspace", "_Py_bytes_isspace"]
     statement := "For every bytearray, isspace() is true exactly when it is non-empty and every byte is one of \\t\\n\\v\\f\\r and space."
     source := "Doc/library/stdtypes.rst bytearray.isspace; bytearrayobject.c:2148-2156", status := .proven
     prop := ``BaIsspaceSpec, thm := some ``baIsspaceSpec_proven },
   { id := "bytesobj-bytearray-istitle", pyFile := "Objects/bytearrayobject.c"
-    pyFns := ["bytearray_istitle"]
+    pyFns := ["bytearray_istitle", "_Py_bytes_istitle"]
     statement := "For every bytearray, istitle() is true exactly when there is an ASCII letter, every capital follows a byte that is not a letter and every small letter follows a letter."
     source := "Doc/library/stdtypes.rst bytearray.istitle; bytearrayobject.c:2158-2166", status := .proven
     prop := ``BaIstitleSpec, thm := some ``baIstitleSpec_proven },
   { id := "bytesobj-bytearray-isupper", pyFile := "Objects/bytearrayobject.c"
-    pyFns := ["bytearray_isupper"]
+    pyFns := ["bytearray_isupper", "_Py_bytes_isupper"]
     statement := "For every bytearray, isupper() is true exactly when there is no ASCII small letter and at least one ASCII capital."
     source := "Doc/library/stdtypes.rst bytearray.isupper; bytearrayobject.c:2168-2176", status := .proven
     prop := ``BaIsupperSpec, thm := some ``baIsupperSpec_proven },
   { id := "bytesobj-bytearray-capitalize", pyFile := "Objects/bytearrayobject.c"
-    pyFns := ["bytearray_capitalize"]
+    pyFns := ["bytearray_capitalize", "_Py_bytes_capitalize"]
     statement := "capitalize() gives a new bytearray whose first byte is upper-cased and the rest lower-cased (ASCII only), below 2^46 bytes; MemoryError where the copy cannot be allocated; the object is not changed."
     source := "Doc/library/stdtypes.rst bytearray.capitalize; bytearrayobject.c:2203-2211", status := .proven
     prop := ``BaCapitalizeSpec, thm := some ``baCapitalizeSpec_proven },
   { id := "bytesobj-bytearray-swapcase", pyFile := "Objects/bytearrayobject.c"
-    pyFns := ["bytearray_swapcase"]
+    pyFns := ["bytearray_swapcase", "_Py_bytes_swapcase"]
     statement := "swapcase() gives a new bytearray with ASCII small letters and capitals exchanged, every other byte kept; MemoryError where the copy cannot be allocated."
     source := "Doc/library/stdtypes.rst bytearray.swapcase; bytearrayobject.c:2485-2493", status := .proven
     prop := ``BaSwapcaseSpec, thm := some ``baSwapcaseSpec_proven },
   { id := "bytesobj-bytearray-title", pyFile := "Objects/bytearrayobject.c"
-    pyFns := ["bytearray_title"]
+    pyFns := ["bytearray_title", "_Py_bytes_title"]
     statement := "title() gives a new bytearray in which a small letter after a non-letter becomes a capital and a capital after a letter becomes small, every other byte kept; MemoryError where the copy cannot be allocated."
     source := "Doc/library/stdtypes.rst bytearray.title; bytearrayobject.c:2495-2503", status := .proven
     prop := ``BaTitleSpec, thm := some ``baTitleSpec_proven },
   { id := "bytesobj-bytearray-upper", pyFile := "Objects/bytearrayobject.c"
-    pyFns := ["bytearray_upper"]
+    pyFns := ["bytearray_upper", "_Py_bytes_upper"]
     statement := "upper() gives a new bytearray in which each byte 97-122 is 32 less and every other byte kept; MemoryError where the copy cannot be allocated."
     source := "Doc/library/stdtypes.rst bytearray.upper; bytearrayobject.c:2505-2513", status := .proven
     prop := ``BaUpperSpec, thm := some ``baUpperSpec_proven },
   { id := "bytesobj-bytearray-lower", pyFile := "Objects/bytearrayobject.c"
-    pyFns := ["bytearray_lower"]
+    pyFns := ["bytearray_lower", "_Py_bytes_lower"]
     statement := "lower() gives a new bytearray in which each byte 65-90 is 32 more and every other byte kept; MemoryError where the copy cannot be allocated."
     source := "Doc/library/stdtypes.rst bytearray.lower; bytearrayobject.c:2515-2523", status := .proven
     prop := ``BaLowerSpec, thm := some ``baLowerSpec_proven },
@@ -1054,7 +1055,8 @@ def entries : List Entry := [
     prop := ``ContainsKeepsIndexError, thm := some ``containsKeepsIndexError_refuted
     bug := some "bytesobj-bytes-contains-index-error-masked" },
   { id := "bytesobj-bytes-index-raises", pyFile := "Objects/bytes_methods.c"
-    pyFns := ["parse_args_finds_byte", "_Py_bytes_contains", "byte_converter", "formatlong", "bytes_new_impl"]
+    pyFns := ["parse_args_finds_byte", "_Py_bytes_find", "_Py_bytes_index", "_Py_bytes_rfind", "_Py_bytes_rindex",
+      "_Py_bytes_count", "_Py_bytes_contains", "byte_converter", "formatlong", "bytes_new_impl"]
     statement := "An exception from __index__ passes through find, index, count, the item conversions and the conversions of %; bytes(x) and bytearray(x) fall through on TypeError only; %c passes it on as well, and %d and its kin replace a TypeError by the format's message; in loses it."
     source := "the error paths at bytes_methods.c:418-421, :604-610, bytesobject.c:2931-2938, bytearrayobject.c:1058-1063", status := .proven
     prop := ``IndexRaisesRules, thm := some ``indexRaisesRules_proven },
@@ -1078,7 +1080,70 @@ def entries : List Entry := [
     pyFns := ["PyBytes_FromObject", "PyBytes_Join", "bytes_new_impl", "format_obj"]
     statement := "__iter__ raising: each caller keeps a non-TypeError and turns a TypeError into its own message. __bytes__ raising: bytes(x) and %b pass it on, and bytearray(x) never calls it."
     source := "bytesobject.c:3148-3163, :2910-2914, :577-584; bytearrayobject.c:1131-1138, :2262-2269", status := .proven
-    prop := ``CallRaisesRules, thm := some ``callRaisesRules_proven }
+    prop := ``CallRaisesRules, thm := some ``callRaisesRules_proven },
+  { id := "bytesobj-bytes-search-parse", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["parse_args_finds_byte"]
+    statement := "For every object: one with a buffer is kept and asked nothing, whatever its __index__; otherwise __index__ is asked, a value in range(256) is the byte, any other value of any size is ValueError('byte must be in range(0, 256)') and an exception passes; an object with neither gets TypeError(\"argument should be integer or bytes-like object, not 'T'\") with the longest beginning of its type name that has at most 200 bytes in UTF-8."
+    source := "Doc/library/stdtypes.rst bytes.find ('any bytes-like object or an integer in the range 0 to 255'); bytes_methods.c:402-430; Objects/unicodeobject.c:2623-2661 for %.200s", status := .proven
+    prop := ``Search.ParseArgsSpec, thm := some ``Search.parseArgsSpec_proven
+    notes := "The methods of the argument do not change the object searched. An exception is a class name; the subclasses of TypeError known are those of excBases. Wrong functions: SearchWrong.lean." },
+  { id := "bytesobj-bytes-search-find-internal", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["find_internal"]
+    statement := "For every function name, direction, object and bounds: the least (dir > 0) or greatest place, within the normalised bounds, of the object's bytes (any buffer, not only bytes) or of the one byte its __index__ gives, or -1; the buffer is asked for once and released once, also when nothing is found. A refused buffer request is the result with its exception, unchanged and without a release; the errors of parse_args_finds_byte are the result."
+    source := "docstring of bytes.find; bytes_methods.c:451-510", status := .proven
+    prop := ``Search.FindInternalSpec, thm := some ``Search.findInternalSpec_proven
+    notes := "The methods of the argument do not change the object searched. An exception is a class name; the subclasses of TypeError known are those of excBases. Wrong functions: SearchWrong.lean." },
+  { id := "bytesobj-bytes-search-find", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["find_internal", "_Py_bytes_find", "_Py_bytes_index", "_Py_bytes_rfind",
+      "_Py_bytes_rindex"]
+    statement := "_Py_bytes_find and _Py_bytes_index give the least place, _Py_bytes_rfind and _Py_bytes_rindex the greatest, for every argument as in bytesobj-bytes-search-find-internal; where there is none, find and rfind give -1 and index and rindex raise ValueError('subsection not found'), after the buffer is released. A refused buffer, an exception of __index__, the ValueError and the TypeError are the result of all four."
+    source := "docstrings of bytes.find, rfind, index, rindex; bytes_methods.c:512-560", status := .proven
+    prop := ``Search.FindArgSpec, thm := some ``Search.findArgSpec_proven
+    notes := "The methods of the argument do not change the object searched. An exception is a class name; the subclasses of TypeError known are those of excBases. Wrong functions: SearchWrong.lean." },
+  { id := "bytesobj-bytes-search-count", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["parse_args_finds_byte", "_Py_bytes_count"]
+    statement := "For every object: the number of rounds of the loop that repeats find from the end of the previous match, for the bytes of a buffer or the one byte of an __index__ value, and the number of places for an empty buffer; the buffer is released once. A refused buffer request, an exception of __index__, ValueError('byte must be in range(0, 256)') and the TypeError with the type name are the result."
+    source := "docstring of bytes.count; bytes_methods.c:562-599", status := .proven
+    prop := ``Search.CountArgSpec, thm := some ``Search.countArgSpec_proven
+    notes := "The methods of the argument do not change the object searched. An exception is a class name; the subclasses of TypeError known are those of excBases. Wrong functions: SearchWrong.lean. Hypothesis len(s) < sys.maxsize, true of every object." },
+  { id := "bytesobj-bytes-search-contains", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["_Py_bytes_contains"]
+    statement := "For every object: __index__ is asked first, also when there is a buffer: a value in range(256) is byte membership, any other is ValueError('byte must be in range(0, 256)'). Without a value (no __index__, or it raised anything) the buffer is asked for: whether its bytes occur, the buffer released; or the exception of the request, without a release; or, with no buffer, TypeError(\"a bytes-like object is required, not 'T'\") with at most 100 bytes of the type name."
+    source := "Doc/library/stdtypes.rst x in s; bytes_methods.c:601-622", status := .proven
+    prop := ``Search.ContainsArgSpec, thm := some ``Search.containsArgSpec_proven
+    notes := "The methods of the argument do not change the object searched. An exception is a class name; the subclasses of TypeError known are those of excBases. Wrong functions: SearchWrong.lean." },
+  { id := "bytesobj-bytes-search-tailmatch", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["tailmatch"]
+    statement := "For every object, direction and bounds: whether its bytes stand at the start (direction < 0) or the end of the normalised bounds. A bytes, a subclass too, is read directly and asked nothing; any other object is asked for its buffer, which is released once on a match and on a miss; a refused request, and the TypeError of an object without a buffer, are the result."
+    source := "comment bytes_methods.c:625-628; :629-673", status := .proven
+    prop := ``Search.TailmatchArgSpec, thm := some ``Search.tailmatchArgSpec_proven
+    notes := "The methods of the argument do not change the object searched. An exception is a class name; the subclasses of TypeError known are those of excBases. Wrong functions: SearchWrong.lean." },
+  { id := "bytesobj-bytes-search-affix", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["_Py_bytes_tailmatch"]
+    statement := "For every function name F and direction: one object gives whether its bytes match; a TypeError of the request (a subclass too) becomes TypeError('F first arg must be bytes or a tuple of bytes, not T') with the whole type name, and every other exception passes unchanged; a tuple tries its items in order: the first that matches gives True and no later item is asked anything, the first whose request raises before a match gives that exception unchanged (a TypeError too), and () or all misses give False; every buffer got is released."
+    source := "Doc/library/stdtypes.rst bytes.startswith; bytes_methods.c:675-706", status := .proven
+    prop := ``Search.TailmatchObjSpec, thm := some ``Search.tailmatchObjSpec_proven
+    notes := "The methods of the argument do not change the object searched. An exception is a class name; the subclasses of TypeError known are those of excBases. Wrong functions: SearchWrong.lean." },
+  { id := "bytesobj-bytes-search-startswith", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["_Py_bytes_startswith"]
+    statement := "_Py_bytes_startswith for every argument and bounds: one object gives whether its bytes stand at the start of the normalised bounds, TypeError('startswith first arg must be bytes or a tuple of bytes, not T') when the request for them raises a TypeError, and any other exception of the request unchanged; a tuple tries its items in order: the first that matches gives True and no later item is asked anything, the first whose request raises before a match gives that exception unchanged (a TypeError too), and () or all misses give False; every buffer got is released."
+    source := "Doc/library/stdtypes.rst bytes.startswith; bytes_methods.c:708-713", status := .proven
+    prop := ``Search.StartswithSpec, thm := some ``Search.startswithSpec_proven
+    notes := "The methods of the argument do not change the object searched. An exception is a class name; the subclasses of TypeError known are those of excBases. Wrong functions: SearchWrong.lean." },
+  { id := "bytesobj-bytes-search-endswith", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["_Py_bytes_endswith"]
+    statement := "_Py_bytes_endswith for every argument and bounds: one object gives whether its bytes stand at the end of the normalised bounds, TypeError('endswith first arg must be bytes or a tuple of bytes, not T') when the request for them raises a TypeError, and any other exception of the request unchanged; a tuple tries its items in order: the first that matches gives True and no later item is asked anything, the first whose request raises before a match gives that exception unchanged (a TypeError too), and () or all misses give False; every buffer got is released."
+    source := "Doc/library/stdtypes.rst bytes.endswith; bytes_methods.c:715-720", status := .proven
+    prop := ``Search.EndswithSpec, thm := some ``Search.endswithSpec_proven
+    notes := "The methods of the argument do not change the object searched. An exception is a class name; the subclasses of TypeError known are those of excBases. Wrong functions: SearchWrong.lean." },
+  { id := "bytesobj-bytearray-search", pyFile := "Objects/bytes_methods.c"
+    pyFns := ["parse_args_finds_byte", "find_internal", "_Py_bytes_find", "_Py_bytes_index",
+      "_Py_bytes_rfind", "_Py_bytes_rindex", "_Py_bytes_count", "_Py_bytes_contains",
+      "tailmatch", "_Py_bytes_tailmatch", "_Py_bytes_startswith", "_Py_bytes_endswith"]
+    statement := "bytearray's find, rfind, index, rindex, count, in, startswith and endswith give the result (value or exception) of the _Py_bytes_* function on the contents, for every argument whose methods do not touch the bytearray: refused buffers, raising __index__, a bytes subclass, the bytearray itself, and tuples of these; the object is left as it was, its export count included."
+    source := "_bytearray_with_buffer, bytearrayobject.c:112-125; :1336-1509", status := .proven
+    prop := ``Search.BaSearchSpec, thm := some ``Search.baSearchSpec_proven
+    notes := "Excluded: arguments whose Python methods change the bytearray while the function runs. Compares results, not the order of requests, which the bytes-search entries state." }
 ]
 
 end PyLean.BytesObj.Bytes

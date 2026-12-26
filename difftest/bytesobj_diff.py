@@ -19,7 +19,7 @@ import common
 
 
 def choose_family():
-    """`--family seq|bytes|mem|bare` restricts the run; the option is removed from argv."""
+    """`--family seq|bytes|mem|bare|bmeth` restricts the run; the option is removed from argv."""
     if "--family" not in sys.argv:
         return None
     i = sys.argv.index("--family")
@@ -4736,9 +4736,231 @@ def gen_bare(rng):
 # ===== end of family bare =============================================
 
 
+# ===== family bmeth: the search functions of Objects/bytes_methods.c on any argument =====
+#
+# An argument is `how` (how to build it) with what the C code can ask of it (see
+# lean/PyLean/BytesObj/Bytes/SearchDiff.lean). Classes log the calls of their methods in BM_LOG.
+# No method of an argument touches the object searched.
+
+BM_LOG = []
+BM_NAMES = ["C", "Sub", "a" * 99, "b" * 100, "c" * 101, "d" * 199, "e" * 200, "f" * 201, "g" * 300,
+            "\u00e9" * 50, "\u00e9" * 51, "\u00e9" * 101, "x" + "\u00e9" * 100, "\u20ac" * 34,
+            "\u20ac" * 67, "\U0001f600x" * 21, "\U0001f600" * 26, "\U0001f600" * 51]
+BM_PLAIN = [["None", "NoneType"], ["1.5", "float"], ["'ab'", "str"], ["[97]", "list"], ["{}", "dict"],
+            ["object()", "object"], ["{97}", "set"], ["(b'a',)", "tuple"], ["int", "type"], ["1j", "complex"],
+            ["iter([])", "list_iterator"], ["__import__('datetime').date(2020, 1, 1)", "datetime.date"]]
+BM_STRIDED = ["exc", "BufferError", "memoryview: underlying buffer is not C-contiguous"]
+BM_EXC = [["TypeError", "boom"], ["TSub", "boom"], ["ValueError", "boom"], ["BBoom", "boom"],
+          ["OverflowError", "boom"], ["BufferError", "boom"], ["StopIteration", "boom"]]
+BM_OPS = ["find", "rfind", "index", "rindex", "count", "contains", "startswith", "endswith"]
+
+
+def bm_exc(e):
+    return BufferError(e[1]) if e[0] == "BufferError" else _exc(e)
+
+
+def bm_bytes(rng, s):
+    r = rng.random()
+    if r < 0.6 and s:
+        i = rng.choice([0, rng.randint(0, len(s) - 1)])
+        t = s[i:i + rng.randint(0, 3)]
+        return s[-len(t):] if t and rng.random() < 0.3 else t
+    return b_rbytes(rng, rng.randint(0, 3))
+
+
+def bm_int(rng, s):
+    if s and rng.random() < 0.6:
+        return rng.choice(s)
+    return rng.choice([0, 1, 97, 255, 256, 257, -1, -2, sys.maxsize, sys.maxsize + 1, -sys.maxsize - 1,
+                       -sys.maxsize - 2, 2 ** 64, 2 ** 64 + 97, -2 ** 64, 10 ** 30])
+
+
+def bm_arg(rng, s):
+    """One argument, as JSON."""
+    def arg(how, name, obs=(False, False, False), **kw):
+        return {"how": how, "name": name, "obs": list(obs), **kw}
+    r = rng.random()
+    t = bm_bytes(rng, s)
+    if r < 0.12:
+        return arg(["bytes", t], "bytes", bytes=t, buffer=["ok", t])
+    if r < 0.18:
+        return arg(["bytearray", t], "bytearray", buffer=["ok", t])
+    if r < 0.24:
+        return arg(["view", t], "memoryview", buffer=["ok", t])
+    if r < 0.28:
+        t = t + [0] * (-len(t) % 4)
+        return arg(["array", t], "array.array", buffer=["ok", t])
+    if r < 0.33:
+        return arg(["strided"], "memoryview", buffer=BM_STRIDED)
+    if r < 0.38:
+        return arg(["released"], "memoryview",
+                   buffer=["exc", "ValueError", "operation forbidden on released memoryview object"])
+    if r < 0.46:
+        p = rng.choice(BM_PLAIN)
+        return arg(["plain", p[0]], p[1])
+    if r < 0.50:
+        v = rng.random() < 0.5
+        return arg(["bool", v], "bool", index=["ok", int(v)])
+    if r < 0.58:
+        v = bm_int(rng, s)
+        return arg(["int", v], "int", index=["ok", v])
+    # a class: its base, then its __index__, __buffer__ and __release_buffer__
+    name = rng.choice(BM_NAMES)
+    base = rng.choice(["object", "object", "object", "bytes", "int", "tuple"])
+    how = {"base": base}
+    kw, obs = {}, [False, False, False]
+    if base == "bytes":
+        how["val"] = kw["bytes"] = t
+        kw["buffer"] = ["ok", t]
+    if base == "int":
+        how["val"] = bm_int(rng, s)
+        kw["index"] = ["ok", how["val"]]
+    if rng.random() < 0.5:
+        q = rng.random()
+        if q < 0.5:
+            v = bm_int(rng, s)
+            how["index"] = ans = ["ok", v]
+        elif q < 0.85:
+            how["index"] = ans = ["exc"] + rng.choice(BM_EXC)
+        else:
+            how["index"] = ["bad"]
+            ans = ["exc", "TypeError", f"{name}.__index__() must return an int, not str"]
+        if base != "int":           # an int is its own index, `__index__` is not called
+            kw["index"], obs[0] = ans, True
+    if rng.random() < 0.6:
+        q = rng.random()
+        u = bm_bytes(rng, s)
+        if q < 0.5:
+            how["buffer"] = kw["buffer"] = ["ok", u]
+        elif q < 0.8:
+            how["buffer"] = kw["buffer"] = ["exc"] + rng.choice(BM_EXC)
+        elif q < 0.9:
+            how["buffer"] = ["strided"]
+            kw["buffer"] = BM_STRIDED
+        else:
+            how["buffer"] = ["bad"]
+            kw["buffer"] = ["exc", "TypeError", f"{name}.__buffer__() must return a memoryview, not str"]
+        obs[1] = True
+        if rng.random() < 0.8:
+            how["release"] = rng.choice(["ok", "ok", "raise"])
+            obs[2] = True
+    return arg(["class", how], name, obs, **kw)
+
+
+def bm_class(name, how, pos):
+    ns = {"__module__": "__main__", "__qualname__": name}
+    ix, bf = how.get("index"), how.get("buffer")
+    if ix:
+        def __index__(self):
+            BM_LOG.append(["index", pos])
+            if ix[0] == "exc":
+                raise bm_exc(ix[1:])
+            return "x" if ix[0] == "bad" else ix[1]
+        ns["__index__"] = __index__
+    if bf:
+        def __buffer__(self, flags):
+            BM_LOG.append(["buffer", pos])
+            if bf[0] == "exc":
+                raise bm_exc(bf[1:])
+            if bf[0] == "strided":
+                return memoryview(b"abcd")[::2]
+            return "x" if bf[0] == "bad" else memoryview(bytes(bf[1]))
+        ns["__buffer__"] = __buffer__
+    if "release" in how:
+        def __release_buffer__(self, view):
+            BM_LOG.append(["release", pos])
+            if how["release"] == "raise":
+                raise ValueError("release")
+        ns["__release_buffer__"] = __release_buffer__
+    base = getattr(builtins, how["base"])
+    cls = type(name, (base,), ns)
+    if how["base"] == "bytes":
+        return cls(bytes(how["val"]))
+    return cls(how["val"]) if how["base"] == "int" else cls()
+
+
+def bm_build(a, pos):
+    how = a["how"]
+    kind = how[0]
+    if kind == "bytes":
+        return bytes(how[1])
+    if kind == "bytearray":
+        return bytearray(how[1])
+    if kind == "view":
+        return memoryview(bytes(how[1]))
+    if kind == "array":
+        import array
+        x = array.array("i")
+        x.frombytes(bytes(how[1]))
+        return x
+    if kind == "strided":
+        return memoryview(b"abcd")[::2]
+    if kind == "released":
+        m = memoryview(b"a")
+        m.release()
+        return m
+    if kind == "plain":
+        return eval(how[1])
+    if kind in ("bool", "int"):
+        return how[1]
+    return bm_class(a["name"], how[1], pos)
+
+
+def gen_bmeth(rng):
+    s = [rng.choice([97, 98]) for _ in range(rng.randint(0, 6))] if rng.random() < 0.6 else b_rbytes(rng)
+    op = rng.choice(BM_OPS)
+    c = {"mod": "bytesobj", "fn": "bmeth." + op, "s": s, "self": rng.choice(["bytes", "bytearray"]),
+         "tuple": False, "start": None, "end": None}
+    if op != "contains":
+        c["start"], c["end"] = b_ropt(rng, s), b_ropt(rng, s)
+    if op in ("startswith", "endswith") and rng.random() < 0.6:
+        c["tuple"] = True
+        c["args"] = [bm_arg(rng, s) for _ in range(rng.choice([0, 1, 2, 2, 3, 4]))]
+        c["sub_tuple"] = rng.random() < 0.2
+        return c
+    c["args"] = [bm_arg(rng, s)]
+    if op in ("startswith", "endswith") and isinstance(bm_build(c["args"][0], 0), tuple):
+        return None                 # a tuple is not one object
+    return c
+
+
+class BmTuple(tuple):
+    """A tuple subclass whose Python-level protocol the C code does not use."""
+
+    def __iter__(self):
+        raise RuntimeError("iter")
+
+    def __len__(self):
+        raise RuntimeError("len")
+
+    def __getitem__(self, i):
+        raise RuntimeError("getitem")
+
+
+def run_bmeth(c):
+    x = getattr(builtins, c["self"])(bytes(c["s"]))
+    args = [bm_build(a, i) for i, a in enumerate(c["args"])]
+    sub = (BmTuple if c.get("sub_tuple") else tuple)(args) if c["tuple"] else args[0]
+    op = c["fn"].split(".")[1]
+    BM_LOG.clear()
+    hook, sys.unraisablehook = sys.unraisablehook, lambda _: None
+    try:
+        if op == "contains":
+            r = common.py_result(lambda: sub in x)
+        else:
+            r = common.py_result(lambda: getattr(x, op)(sub, c["start"], c["end"]))
+    finally:
+        sys.unraisablehook = hook
+    log = list(BM_LOG)
+    if c["self"] == "bytearray":
+        x.append(0)                 # the exports are released on every path
+    return {"ok": [r, log]}
+
+
 FAMILIES = {"seq": (gen_seq, run_seq), "bytes": (gen_bytes, run_bytes), "mem": (gen_mem, run_mem),
-            "bare": (gen_bare, run_bare)}
-PREFIXES = {"tuple": "seq", "list": "seq", "bytes": "bytes", "bytearray": "bytes", "mem": "mem", "bare": "bare"}
+            "bare": (gen_bare, run_bare), "bmeth": (gen_bmeth, run_bmeth)}
+PREFIXES = {"tuple": "seq", "list": "seq", "bytes": "bytes", "bytearray": "bytes", "mem": "mem", "bare": "bare",
+            "bmeth": "bmeth"}
 
 
 def main():
