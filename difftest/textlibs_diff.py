@@ -2453,6 +2453,7 @@ import re
 import _sre
 import json
 from re import _parser as sre_parse
+import textlibs_re_parser as re_parser
 
 
 def re_item(op, av):
@@ -2852,6 +2853,8 @@ class ReArea:
 
     @classmethod
     def gen(cls, r):
+        if os.environ.get("RE_PSR") == "1" or r.random() < 0.15:
+            return re_parser.gen(r, re_nodes)
         if os.environ.get("RE_VALIDATE") == "1":
             return cls.gen_validate(r)
         if os.environ.get("RE_SRE") == "1" or r.random() < 0.06:
@@ -3693,6 +3696,8 @@ class ReArea:
 
     @classmethod
     def run(cls, c):
+        if c["fn"] in ("re.psr", "re.ptpl", "re.unit", "re.width", "re.sp"):
+            return re_parser.run(c, re_nodes)
         if c["fn"] == "re.sre":
             return ReSre.run(c)
         if c["fn"] == "re.dis":
@@ -4706,8 +4711,6 @@ class ReMod:
                     out.append({"ok": ids[id(t)]})
             except Exception as e:
                 m = str(e)
-                if m.startswith("unknown group name "):
-                    m = "unknown group name"  # the model does not render the name's repr
                 out.append({"exc": type(e).__name__, "msg": m})
         ci = re._compile_template.cache_info()
         re._compile_template.cache_clear()

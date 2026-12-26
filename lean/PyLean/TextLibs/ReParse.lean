@@ -1,892 +1,618 @@
-import PyLean.Core
+import PyLean.TextLibs.ReParserEsc
+import PyLean.TextLibs.ReDump
 
 /-!
-Model of `Lib/re/_parser.py` and `PatternError` in `Lib/re/_constants.py`, CPython 3.15.2.
+Model of `_parse_sub`, `_parse`, `parse` and `parse_template` of `Lib/re/_parser.py`, CPython 3.15.2.
 
-Not modelled: `\N{...}`, which needs the Unicode name database, and non-ASCII group names, whose
-`str.isidentifier` needs XID tables. The difftest generates neither. `FutureWarning`s and
-`SRE_FLAG_DEBUG`'s dump are not part of a parse result.
+Scope limits: CPython's recursion limit (a pattern with some hundreds of nested groups raises
+`RecursionError`; the model parses it), a custom metaclass or `str` subclass with its own methods,
+and what `print` does when `stdout` fails. The fuel of `parse` is enough for every pattern
+(`ReParseFuel.lean`).
 -/
 
-namespace PyLean.TextLibs.Re
+namespace PyLean.TextLibs.Re.Psr
 
-open PyLean
+open PyLean PyLean.TextLibs.Re
+open PyLean.UnicodeObj (unicodeRepr)
 
-def MAXREPEAT : Nat := 4294967295
-def MAXGROUPS : Nat := 2147483647
-def MAXWIDTH : Nat := 2 ^ 64
+/-- `raise source.error(msg, offset)`. -/
+def serr {α : Type} (msg : Str) (offset : Int := 0) : M St α := tkM (err msg offset)
 
-def FLAG_IGNORECASE : Nat := 2
-def FLAG_LOCALE : Nat := 4
-def FLAG_MULTILINE : Nat := 8
-def FLAG_DOTALL : Nat := 16
-def FLAG_UNICODE : Nat := 32
-def FLAG_VERBOSE : Nat := 64
-def FLAG_DEBUG : Nat := 128
-def FLAG_ASCII : Nat := 256
-def TYPE_FLAGS : Nat := FLAG_ASCII ||| FLAG_LOCALE ||| FLAG_UNICODE
-def GLOBAL_FLAGS : Nat := FLAG_DEBUG
+def stell : M St Int := fun s => (.ok s.tk.tell, s)
+def snext : M St (Option Str) := fun s => (.ok s.tk.next, s)
+def sget : M St (Option Str) := tkM get_
+def smatch (c : Nat) : M St Bool := tkM (match_ c)
 
-inductive AtCode where
-  | beginning | beginningString | boundary | nonBoundary | end_ | endString
-  deriving Repr, DecidableEq, Inhabited
+/-- `warnings.warn(msg, FutureWarning, stacklevel=nested + 6)`. -/
+def warn (E : Env) (msg : Str) (nested : Nat) : M St Unit := fun s =>
+  (E.warn msg (nested + 6), { s with log := s.log ++ [(msg, nested + 6)] })
 
-inductive Cat where
-  | digit | notDigit | space | notSpace | word | notWord
-  deriving Repr, DecidableEq, Inhabited
-
-inductive SetItem where
-  | literal (c : Nat)
-  | range (lo hi : Nat)
-  | category (c : Cat)
-  | negate
-  deriving Repr, DecidableEq, Inhabited
-
-inductive RepeatKind where
-  | max | min | possessive
-  deriving Repr, DecidableEq, Inhabited
-
-/-- One `(op, av)` of a `SubPattern`. -/
-inductive Node where
-  | literal (c : Nat)
-  | notLiteral (c : Nat)
-  | any
-  | in_ (set : List SetItem)
-  | at_ (a : AtCode)
-  | groupref (g : Nat)
-  | grouprefExists (g : Nat) (yes : List Node) (no : Option (List Node))
-  | branch (alts : List (List Node))
-  | subpattern (group : Option Nat) (add del : Nat) (p : List Node)
-  | repeat_ (k : RepeatKind) (lo hi : Nat) (p : List Node)
-  | atomic (p : List Node)
-  | assert_ (dir : Int) (p : List Node)
-  | assertNot (dir : Int) (p : List Node)
-  | failure
-  deriving Repr, Inhabited
-
-/-- Python's `==` on two `(op, av)` tuples, as `_parse_sub` uses it. A `SubPattern` has no
-`__eq__`, so any two tuples that hold one compare by identity, and are different objects. -/
-def atomEq : Node → Node → Bool
-  | .literal a, .literal b | .notLiteral a, .notLiteral b | .groupref a, .groupref b => a == b
-  | .any, .any | .failure, .failure => true
-  | .in_ a, .in_ b => a == b
-  | .at_ a, .at_ b => a == b
-  | _, _ => false
-
-/-- The final `min(lo, MAXWIDTH), min(hi, MAXWIDTH)`. -/
-def clampW (w : Nat × Nat) : Nat × Nat := (Nat.min w.1 MAXWIDTH, Nat.min w.2 MAXWIDTH)
-
-mutual
-  /-- `SubPattern.getwidth`, `Lib/re/_parser.py:178-228`. `gw` is `state.groupwidths`. -/
-  def widthList (gw : List (Option (Nat × Nat))) : List Node → Nat × Nat
-    | [] => (0, 0)
-    | n :: ns =>
-      let (lo, hi) := widthNode gw n (widthList gw ns).1 (widthList gw ns).2
-      (lo, hi)
-
-  /-- The contribution of one item, added to the `lo`, `hi` of the items after it. Addition is
-  commutative, except that a repeat with `MAXREPEAT` sets `hi` outright; `getwidth` clamps
-  that with `min(hi, MAXWIDTH)` at the end, so `hi` only needs to stay above it. -/
-  def widthNode (gw : List (Option (Nat × Nat))) : Node → Nat → Nat → Nat × Nat
-    | .branch alts, lo, hi =>
-      let (i, j) := widthAlts gw alts
-      (lo + i, hi + j)
-    | .atomic p, lo, hi =>
-      let (i, j) := clampW (widthList gw p)
-      (lo + i, hi + j)
-    | .subpattern _ _ _ p, lo, hi =>
-      let (i, j) := clampW (widthList gw p)
-      (lo + i, hi + j)
-    | .repeat_ _ mn mx p, lo, hi =>
-      let (i, j) := clampW (widthList gw p)
-      (lo + i * mn, if mx = MAXREPEAT ∧ j ≠ 0 then hi + MAXWIDTH else hi + j * mx)
-    | .literal _, lo, hi | .notLiteral _, lo, hi | .any, lo, hi | .in_ _, lo, hi =>
-      (lo + 1, hi + 1)
-    | .groupref g, lo, hi =>
-      let (i, j) := ((gw.getD g none).getD (0, 0))
-      (lo + i, hi + j)
-    | .grouprefExists _ yes no, lo, hi =>
-      let (i, j) := clampW (widthList gw yes)
-      match no with
-      | some n =>
-        let (l, h) := clampW (widthList gw n)
-        (lo + Nat.min i l, hi + Nat.max j h)
-      | none => (lo, hi + j)
-    | _, lo, hi => (lo, hi)
-
-  def widthAlts (gw : List (Option (Nat × Nat))) : List (List Node) → Nat × Nat
-    | [] => (MAXWIDTH, 0)
-    | a :: as =>
-      let (l, h) := clampW (widthList gw a)
-      let (i, j) := widthAlts gw as
-      (Nat.min i l, Nat.max j h)
-end
-
-def getwidth (gw : List (Option (Nat × Nat))) (p : List Node) : Nat × Nat :=
-  clampW (widthList gw p)
-
-/-! ### `PatternError` -/
-
-def textOf (s : List Nat) : String := String.ofList (s.map Char.ofNat)
-
-/-- `PatternError.__init__`, `Lib/re/_constants.py:37-53`; `pattern` and `pos` are present. -/
-def patternMessage (msg : String) (pattern : List Nat) (pos : Int) : String :=
-  let msg1 := msg ++ s!" at position {pos}"
-  let before := pattern.take pos.toNat
-  let lineno := (before.filter (· == 10)).length + 1
-  let lastNl : Int :=
-    match (before.reverse.findIdx? (· == 10)) with
-    | some i => (before.length : Int) - 1 - i
-    | none => -1
-  let colno := pos - lastNl
-  if pattern.contains 10 then msg1 ++ s!" (line {lineno}, column {colno})" else msg1
-
-def reError (msg : String) (pattern : List Nat) (pos : Int) : PyExc :=
-  .named "PatternError" (patternMessage msg pattern pos)
-
-/-- A message that embeds a `%r`: only its class is compared. -/
-def reErrorR (msg : String) : PyExc := .named "PatternError" ("~" ++ msg)
-
-/-! ### Tokenizer -/
-
-/-- `Tokenizer`, `Lib/re/_parser.py:230-310`. `next` is a character, or a backslash and the
-character after it. -/
-structure Tk where
-  istext : Bool
-  s : List Nat
-  index : Nat
-  next : Option (List Nat)
-  deriving Repr, Inhabited
-
-/-- `Tokenizer.__next`, `Lib/re/_parser.py:240-255`. -/
-def Tk.adv (t : Tk) : Py Tk :=
-  match t.s[t.index]? with
-  | none => .ok { t with next := none }
-  | some 92 =>
-    match t.s[t.index + 1]? with
-    | none => .error (reError "bad escape (end of pattern)" t.s ((t.s.length : Int) - 1))
-    | some c => .ok { t with index := t.index + 2, next := some [92, c] }
-  | some c => .ok { t with index := t.index + 1, next := some [c] }
-
-def Tk.tell (t : Tk) : Int := (t.index : Int) - ((t.next.getD []).length : Int)
-
-/-- `msg.encode('ascii', 'backslashreplace')`, the bytes branch of `Tokenizer.error`: only the
-class is compared when non-ASCII text would be escaped. -/
-def Tk.err (t : Tk) (msg : String) (offset : Int := 0) : PyExc :=
-  if !t.istext ∧ msg.toList.any (fun c => decide (c.toNat ≥ 128)) then reErrorR msg
-  else reError msg t.s (t.tell - offset)
-
-/-- `Tokenizer.seek`, `Lib/re/_parser.py:295-297`. -/
-def Tk.seek (t : Tk) (i : Int) : Py Tk := Tk.adv { t with index := i.toNat }
-
-/-- The parser's mutable state: the `Tokenizer` and `State`, `Lib/re/_parser.py:75-109`. -/
-structure PSt where
-  tk : Tk
-  flags : Nat
-  groupdict : List (List Nat × Nat) := []
-  groupwidths : List (Option (Nat × Nat)) := [none]
-  lookbehindgroups : Option Nat := none
-  grouprefpos : List (Nat × Int) := []
-  /-- `sys.get_int_max_str_digits()`: 4300 by default, and at least 640 when set. -/
-  maxDigits : Nat := 4300
-  deriving Repr, Inhabited
-
-abbrev P := StateT PSt (Except PyExc)
-
-def pErr {α : Type} (msg : String) (offset : Int := 0) : P α := do
-  throw ((← get).tk.err msg offset)
-
-def tell : P Int := do return (← get).tk.tell
-def peek : P (Option (List Nat)) := do return (← get).tk.next
-
-/-- `State.opengroup`, `Lib/re/_parser.py:86-97`. The two errors are re-raised by the `except` in
-`_parse` with the offset `len(name) + 1`, `Lib/re/_parser.py:849-850`. That `len(name)` would be a
-`TypeError` for an unnamed group, which needs `MAXGROUPS` groups and is out of the model's reach. -/
-def opengroupPure (st : PSt) (name : Option (List Nat)) : Py (Nat × PSt) :=
-  let gid := st.groupwidths.length
-  let st' := { st with groupwidths := st.groupwidths ++ [none] }
-  if st'.groupwidths.length > MAXGROUPS then
-    .error (st.tk.err "too many groups" ((name.getD []).length + 1))
-  else
-    match name with
-    | none => .ok (gid, st')
-    | some n =>
-      if (st.groupdict.lookup n).isSome then .error (reErrorR "redefinition of group name")
-      else .ok (gid, { st' with groupdict := st.groupdict ++ [(n, gid)] })
-
-/-- `State.closegroup`, `Lib/re/_parser.py:98-99`. `width` is `p.getwidth()`. -/
-def closegroupPure (st : PSt) (gid : Nat) (width : Nat × Nat) : PSt :=
-  { st with groupwidths := st.groupwidths.set gid (some width) }
-
-/-- `Tokenizer.get`. -/
-def sget : P (Option (List Nat)) := do
-  let st ← get
-  let t ← liftM (m := Except PyExc) st.tk.adv
-  set { st with tk := t }
-  return st.tk.next
-
-/-- `Tokenizer.match`. -/
-def smatch (c : Nat) : P Bool := do
-  if (← peek) == some [c] then
-    let _ ← sget
-    return true
-  return false
-
-def isDigit (c : Nat) : Bool := 48 ≤ c && c ≤ 57
-def isOct (c : Nat) : Bool := 48 ≤ c && c ≤ 55
-def isHex (c : Nat) : Bool := isDigit c || (97 ≤ c && c ≤ 102) || (65 ≤ c && c ≤ 70)
-def isLetter (c : Nat) : Bool := (97 ≤ c && c ≤ 122) || (65 ≤ c && c ≤ 90)
-
-/-- `Tokenizer.getwhile`, `Lib/re/_parser.py:265-273`. -/
-def getwhile : Nat → (Nat → Bool) → P (List Nat)
-  | 0, _ => pure []
-  | n + 1, set => do
-    match ← peek with
-    | some [c] =>
-      if set c then
-        let _ ← sget
-        return c :: (← getwhile n set)
-      else return []
-    | _ => return []
-
-/-- `Tokenizer.getuntil`, `Lib/re/_parser.py:274-289`. `result` is the `str` so far, in which a
-two-character token counts twice. -/
-def getuntil (terminator : Nat) (name : String) : (fuel : Nat) → (result : List Nat) → P (List Nat)
-  | 0, _ => throw .modelFuel
-  | fuel + 1, result => do
-    let c ← sget
-    match c with
-    | none =>
-      if result.isEmpty then pErr ("missing " ++ name)
-      else pErr s!"missing {String.singleton (Char.ofNat terminator)}, unterminated name" result.length
-    | some t =>
-      if t == [terminator] then
-        if result.isEmpty then pErr ("missing " ++ name) 1
-        else return result
-      else getuntil terminator name fuel (result ++ t)
-
-/-- `str.isidentifier` on ASCII names. -/
-def isIdentifier (s : List Nat) : Bool :=
-  match s with
-  | [] => false
-  | c :: r =>
-    (isLetter c || c == 95) && r.all (fun x => isLetter x || isDigit x || x == 95)
-
-/-- `Tokenizer.checkgroupname`, `Lib/re/_parser.py:304-310`. -/
-def checkgroupname (name : List Nat) : P Unit := do
-  if !isIdentifier name then
-    throw (reErrorR "bad character in group name")
-
-/-- `int(s, base)` on digits already checked. -/
-def intOf (base : Nat) (s : List Nat) : Nat :=
-  s.foldl (fun x c =>
-    x * base + (if isDigit c then c - 48 else if 97 ≤ c then c - 87 else c - 55)) 0
-
-/-- `int(s)` for a decimal string: past `sys.get_int_max_str_digits()` digits it raises
-`ValueError`. -/
-def intDec (lim : Nat) (s : List Nat) : Py Nat :=
-  if s.length > lim then
-    .error (.valueError s!"Exceeds the limit ({lim} digits) for integer string conversion: value has {s.length} digits; use sys.set_int_max_str_digits() to increase the limit")
+/-- `int(s)` for ASCII decimal digits: a `ValueError` past `sys.get_int_max_str_digits()` digits. -/
+def intDec (lim : Nat) (s : Str) : Except Exc Nat :=
+  if lim ≠ 0 ∧ s.length > lim then
+    .error (.value (lit "Exceeds the limit (" ++ dec lim ++ lit " digits) for integer string conversion: value has "
+      ++ dec s.length ++ lit " digits; use sys.set_int_max_str_digits() to increase the limit"))
   else .ok (intOf 10 s)
-
-def liftPy {α : Type} (r : Py α) : P α := liftM (m := Except PyExc) r
-
-/-- `ESCAPES`, `Lib/re/_parser.py:31-40`. -/
-def escapesGet (c : Nat) : Option Nat :=
-  match c with
-  | 97 => some 7 | 98 => some 8 | 102 => some 12 | 110 => some 10
-  | 114 => some 13 | 116 => some 9 | 118 => some 11 | 92 => some 92
-  | _ => none
-
-/-- `CATEGORIES`, `Lib/re/_parser.py:42-54`. -/
-def categoriesGet (c : Nat) : Option Node :=
-  match c with
-  | 65 => some (.at_ .beginningString)
-  | 98 => some (.at_ .boundary)
-  | 66 => some (.at_ .nonBoundary)
-  | 100 => some (.in_ [.category .digit])
-  | 68 => some (.in_ [.category .notDigit])
-  | 115 => some (.in_ [.category .space])
-  | 83 => some (.in_ [.category .notSpace])
-  | 119 => some (.in_ [.category .word])
-  | 87 => some (.in_ [.category .notWord])
-  | 122 => some (.at_ .endString)
-  | 90 => some (.at_ .endString)
-  | _ => none
-
-/-- The `\x`, `\u` and `\U` escapes shared by `_class_escape` and `_escape`: the escape as
-extended by `getwhile`, and its value. -/
-def hexEscape (escape : List Nat) (n : Nat) : P (List Nat × Nat) := do
-  let more ← getwhile n isHex
-  let e := escape ++ more
-  if e.length ≠ n + 2 then pErr ("incomplete escape " ++ textOf e) e.length
-  return (e, intOf 16 more)
-
-/-- The tail of both escape functions, `Lib/re/_parser.py:364-370`, `:441-447`. -/
-def plainEscape (escape : List Nat) : P Node := do
-  match escape with
-  | [_, c] =>
-    if isLetter c then pErr ("bad escape " ++ textOf escape) 2
-    else return .literal c
-  | _ => pErr ("bad escape " ++ textOf escape) escape.length
-
-/-- `_class_escape`, `Lib/re/_parser.py:312-370`. -/
-def classEscape (escape : List Nat) : P Node := do
-  let c := escape.getD 1 0
-  if let some v := escapesGet c then return .literal v
-  if let some n := categoriesGet c then
-    match n with
-    | .in_ _ => return n
-    | _ => pure ()
-  let istext := (← get).tk.istext
-  if c = 120 then
-    return .literal (← hexEscape escape 2).2
-  else if c = 117 ∧ istext then
-    return .literal (← hexEscape escape 4).2
-  else if c = 85 ∧ istext then
-    let (e, v) ← hexEscape escape 8
-    if v > 0x10FFFF then pErr ("bad escape " ++ textOf e) e.length
-    return .literal v
-  else if isOct c then
-    let more ← getwhile 2 isOct
-    let e := escape ++ more
-    let v := intOf 8 (c :: more)
-    if v > 255 then
-      pErr s!"octal escape value {textOf e} outside of range 0-0o377" e.length
-    return .literal v
-  else if isDigit c then
-    pErr ("bad escape " ++ textOf escape) escape.length
-  else plainEscape escape
-
-/-- `State.checkgroup`, `Lib/re/_parser.py:100-101`. -/
-def checkgroup (st : PSt) (gid : Nat) : Bool :=
-  gid < st.groupwidths.length && (st.groupwidths.getD gid none).isSome
-
-/-- `State.checklookbehindgroup`, `Lib/re/_parser.py:103-109`: the message, if it raises. -/
-def lookbehindError (st : PSt) (gid : Nat) : Option String :=
-  match st.lookbehindgroups with
-  | none => none
-  | some lb =>
-    if !checkgroup st gid then some "cannot refer to an open group"
-    else if gid ≥ lb then some "cannot refer to group defined in the same lookbehind subpattern"
-    else none
-
-def checklookbehindgroup (gid : Nat) : P Unit := do
-  if let some m := lookbehindError (← get) gid then pErr m
-
-/-- `_escape`, `Lib/re/_parser.py:372-447`. -/
-def escapeCode (escape : List Nat) : P Node := do
-  let c := escape.getD 1 0
-  if let some n := categoriesGet c then return n
-  if let some v := escapesGet c then return .literal v
-  let istext := (← get).tk.istext
-  if c = 120 then
-    return .literal (← hexEscape escape 2).2
-  else if c = 117 ∧ istext then
-    return .literal (← hexEscape escape 4).2
-  else if c = 85 ∧ istext then
-    let (e, v) ← hexEscape escape 8
-    if v > 0x10FFFF then pErr ("bad escape " ++ textOf e) e.length
-    return .literal v
-  else if c = 48 then
-    let more ← getwhile 2 isOct
-    return .literal (intOf 8 (c :: more))
-  else if isDigit c then
-    -- octal escape *or* decimal group reference
-    let (e, oct) ← do
-      match ← peek with
-      | some [d] =>
-        if isDigit d then
-          let _ ← sget
-          let e := escape ++ [d]
-          match ← peek with
-          | some [t] =>
-            if isOct c && isOct d && isOct t then
-              let _ ← sget
-              pure (e ++ [t], true)
-            else pure (e, false)
-          | _ => pure (e, false)
-        else pure (escape, false)
-      | _ => pure (escape, false)
-    if oct then
-      let v := intOf 8 (e.drop 1)
-      if v > 255 then pErr s!"octal escape value {textOf e} outside of range 0-0o377" e.length
-      return .literal v
-    let group := intOf 10 (e.drop 1)
-    let st ← get
-    if group < st.groupwidths.length then
-      if !checkgroup st group then pErr "cannot refer to an open group" e.length
-      checklookbehindgroup group
-      return .groupref group
-    pErr s!"invalid group reference {group}" ((e.length : Int) - 1)
-  else plainEscape escape
 
 /-! ### `_parse_sub` -/
 
-/-- `_uniq`, `Lib/re/_parser.py:449-450`. -/
-def uniq (l : List SetItem) : List SetItem := l.eraseDups
+/-- One turn of the prefix loop of `_parse_sub`, `Lib/re/_parser.py:472-486`: the common first item, if
+every alternative has one and they are equal. -/
+def commonHead (items : List (List Node)) : Option Node :=
+  let rec go (prefix_ : Option Node) : List (List Node) → Option Node
+    | [] => prefix_
+    | [] :: _ => none                                                            -- :474-475
+    | (h :: _) :: r =>
+      match prefix_ with
+      | none => go (some h) r                                                    -- :476-477
+      | some p => if atomEq h p then go (some p) r else none                     -- :478-479
+  go none items
 
-/-- The pfx-factoring loop of `_parse_sub`, `Lib/re/_parser.py:472-488`. -/
-def factorPrefix : (fuel : Nat) → List (List Node) → List Node → List (List Node) × List Node
-  | 0, items, acc => (items, acc)
-  | fuel + 1, items, acc =>
-    match items with
-    | [] => (items, acc)
-    | first :: _ =>
-      match first with
-      | [] => (items, acc)
-      | pfx :: _ =>
-        if items.all (fun it => match it with
-            | h :: _ => atomEq pfx h
-            | [] => false) then
-          factorPrefix fuel (items.map (·.drop 1)) (acc ++ [pfx])
-        else (items, acc)
+/-- The prefix loop, `Lib/re/_parser.py:471-488`: the alternatives left and `subpattern`. Each turn takes
+an item off every alternative, so there are at most as many turns as the first one has items. -/
+def prefixLoop : Nat → List (List Node) → List Node → List (List Node) × List Node
+  | 0, items, sub => (items, sub)
+  | n + 1, items, sub =>
+    match commonHead items with
+    | none => (items, sub)
+    | some p => prefixLoop n (items.map (·.drop 1)) (sub ++ [p])                 -- :482-486
 
-/-- The character-set test of `_parse_sub`, `Lib/re/_parser.py:491-501`. -/
-def branchSet : List (List Node) → List SetItem → Option (List SetItem)
-  | [], acc => some acc
-  | [.literal c] :: r, acc => branchSet r (acc ++ [.literal c])
-  | [.in_ av] :: r, acc =>
-    match av with
-    | .negate :: _ => none
-    | _ => branchSet r (acc ++ av)
+/-- The set loop, `Lib/re/_parser.py:490-501`; `none` is a `break`. The items of an `IN` are never empty. -/
+def setLoop : List (List Node) → List SetItem → Option (List SetItem)
+  | [], set => some set
+  | [.literal c] :: r, set => setLoop r (set ++ [.literal c])                    -- :495-496
+  | [.in_ av] :: r, set =>                                                       -- :497-498
+    if av.head? = some .negate then none else setLoop r (set ++ av)
   | _, _ => none
 
-/-- `_parse_sub`'s end, `Lib/re/_parser.py:466-509`. -/
+/-- `_parse_sub` after its first loop, `Lib/re/_parser.py:466-509`. -/
 def finishSub (items : List (List Node)) : List Node :=
   match items with
-  | [one] => one
+  | [one] => one                                                                 -- :466-467
   | _ =>
-    let (items, sub) := factorPrefix (items.foldl (fun n i => n + i.length) 0 + 1) items []
-    match branchSet items [] with
-    | some set => sub ++ [.in_ (uniq set)]
-    | none => sub ++ [.branch items]
+    let (items, sub) := prefixLoop ((items.headD []).length + 1) items []
+    match setLoop items [] with
+    | some set => sub ++ [.in_ (uniq set)]                                       -- :502-506
+    | none => sub ++ [.branch items]                                             -- :508-509
 
-/-- Flag letters, `FLAGS`, `Lib/re/_parser.py:56-66`. -/
-def flagOf (c : List Nat) : Option Nat :=
-  match c with
-  | [105] => some FLAG_IGNORECASE
-  | [76] => some FLAG_LOCALE
-  | [109] => some FLAG_MULTILINE
-  | [115] => some FLAG_DOTALL
-  | [120] => some FLAG_VERBOSE
-  | [97] => some FLAG_ASCII
-  | [117] => some FLAG_UNICODE
-  | _ => none
+/-! ### The branches of `_parse` that do not recurse -/
 
-def isAlphaTok (c : List Nat) : Bool :=
-  match c with
-  | [x] => isLetter x || x ≥ 170
-  | _ => false
+/-- `this in WHITESPACE`. -/
+def isWhitespace (t : Str) : Bool :=
+  t = [32] || t = [9] || t = [10] || t = [13] || t = [11] || t = [12]
 
-/-- The first `while True` of `_parse_flags`, `Lib/re/_parser.py:891-912`: returns `add_flags`
-and the stopping character. -/
-def flagsOn : (fuel : Nat) → List Nat → Nat → P (Nat × List Nat)
-  | 0, _, _ => throw .modelFuel
-  | fuel + 1, char, add => do
-    let flag := (flagOf char).getD 0
-    let istext := (← get).tk.istext
-    if istext then
-      if char == [76] then pErr "bad inline flags: cannot use 'L' flag with a str pattern"
-    else
-      if char == [117] then pErr "bad inline flags: cannot use 'u' flag with a bytes pattern"
-    let add := add ||| flag
-    if (flag &&& TYPE_FLAGS) ≠ 0 ∧ (add &&& TYPE_FLAGS) ≠ flag then
-      pErr "bad inline flags: flags 'a', 'u' and 'L' are incompatible"
-    match ← sget with
-    | none => pErr "missing -, : or )"
-    | some c =>
-      if c == [41] || c == [45] || c == [58] then return (add, c)
-      if (flagOf c).isNone then
-        pErr (if isAlphaTok c then "unknown flag" else "missing -, : or )") c.length
-      flagsOn fuel c add
-
-/-- The second `while True` of `_parse_flags`, `Lib/re/_parser.py:925-938`. -/
-def flagsOff : (fuel : Nat) → List Nat → Nat → P Nat
-  | 0, _, _ => throw .modelFuel
-  | fuel + 1, char, del => do
-    let flag := (flagOf char).getD 0
-    if (flag &&& TYPE_FLAGS) ≠ 0 then
-      pErr "bad inline flags: cannot turn off flags 'a', 'u' and 'L'"
-    let del := del ||| flag
-    match ← sget with
-    | none => pErr "missing :"
-    | some c =>
-      if c == [58] then return del
-      if (flagOf c).isNone then
-        pErr (if isAlphaTok c then "unknown flag" else "missing :") c.length
-      flagsOff fuel c del
-
-/-- The last checks of `_parse_flags`, `Lib/re/_parser.py:940-944`. -/
-def flagsCheck (add del : Nat) : P (Option (Nat × Nat)) :=
-  if (del &&& GLOBAL_FLAGS) ≠ 0 then pErr "bad inline flags: cannot turn off global flag" 1
-  else if (add &&& del) ≠ 0 then pErr "bad inline flags: flag turned on and off" 1
-  else pure (some (add, del))
-
-/-- `_parse_flags`, `Lib/re/_parser.py:886-944`; `none` is the global form `(?x)`. -/
-def parseFlags (char : List Nat) : P (Option (Nat × Nat)) := do
-  let fuel := (← get).tk.s.length + 8
-  let (add, char) ← if char != [45] then flagsOn fuel char 0 else pure (0, char)
-  if char == [41] then
-    modify fun st => { st with flags := st.flags ||| add }
-    return none
-  if (add &&& GLOBAL_FLAGS) ≠ 0 then pErr "bad inline flags: cannot turn on global flag" 1
-  let del ←
-    if char == [45] then
-      match ← sget with
-      | none => pErr "missing flag"
-      | some c =>
-        if (flagOf c).isNone then
-          pErr (if isAlphaTok c then "unknown flag" else "missing flag") c.length
-        flagsOff fuel c 0
-    else pure 0
-  flagsCheck add del
-
-/-! ### `_parse` -/
-
-def tokIs (t : Option (List Nat)) (c : Nat) : Bool := t == some [c]
-
-def isWhitespace (c : List Nat) : Bool :=
-  match c with
-  | [x] => x == 32 || x == 9 || x == 10 || x == 13 || x == 11 || x == 12
-  | _ => false
-
-/-- `this not in SPECIAL_CHARS`. -/
+/-- `SPECIAL_CHARS`. -/
 def isSpecial (c : Nat) : Bool :=
   c == 46 || c == 92 || c == 91 || c == 123 || c == 40 || c == 41 || c == 42 || c == 43 ||
   c == 63 || c == 94 || c == 36 || c == 124
 
-/-- The item a character class code stands for: `code1[1][0]` for an `IN`. -/
+/-- A fuel for loops over tokens: one turn more than there are tokens left. -/
+def loopFuel : M St Nat := fun s => (.ok (s.tk.dec.length + 2), s)
+
+/-- The comment of a verbose pattern, `Lib/re/_parser.py:536-540`. -/
+def lineComment : Nat → M St Unit
+  | 0 => M.raise .fuel
+  | fuel + 1 => do
+    match ← sget with
+    | none => pure ()
+    | some t => if t = [10] then pure () else lineComment fuel
+
+/-- `code1[1][0]` for an `IN`, else the code itself: what a set stores for one member. -/
 def asItem : Node → SetItem
   | .literal c => .literal c
   | .in_ (i :: _) => i
   | _ => .negate
 
+/-- A member of a set that is not a range end: an escape, or the character. -/
+def setCode (E : Env) (this : Str) : M St Node :=
+  if this.head? = some 92 then tkM (classEscape E this) else pure (.literal (this.headD 0))
+
+/-- The name in 'Possible set ...', `Lib/re/_parser.py:577-581`. -/
+def setOpName (this : Str) : Str :=
+  if this = [45] then lit "difference" else if this = [38] then lit "intersection"
+  else if this = [126] then lit "symmetric difference" else lit "union"
+
 /-- The `while True` of a character set, `Lib/re/_parser.py:564-621`. -/
-def setLoop (here : Int) : (fuel : Nat) → List SetItem → P (List SetItem)
-  | 0, _ => throw .modelFuel
+def setItems (E : Env) (here : Int) (nested : Nat) : Nat → List SetItem → M St (List SetItem)
+  | 0, _ => M.raise .fuel
   | fuel + 1, set => do
-    let this? ← sget
-    let afterTell ← tell
-    match this? with
-    | none => pErr "unterminated character set" (afterTell - here)
+    match ← sget with
+    | none => serr (lit "unterminated character set") ((← stell) - here)         -- :566-568
     | some this =>
-      if this == [93] && !set.isEmpty then return set
-      let code1 ←
-        if this.head? == some 92 then classEscape this
-        else pure (Node.literal (this.headD 0))
-      if ← smatch 45 then
-        match ← sget with
-        | none => pErr "unterminated character set" ((← tell) - here)
-        | some that =>
-          if that == [93] then
-            return set ++ [asItem code1, .literal 45]
-          let code2 ←
-            if that.head? == some 92 then classEscape that
-            else pure (Node.literal (that.headD 0))
-          match code1, code2 with
-          | .literal lo, .literal hi =>
-            if hi < lo then
-              pErr s!"bad character range {textOf this}-{textOf that}"
-                (this.length + 1 + that.length)
-            setLoop here fuel (set ++ [.range lo hi])
-          | _, _ =>
-            pErr s!"bad character range {textOf this}-{textOf that}"
-              (this.length + 1 + that.length)
-      else setLoop here fuel (set ++ [asItem code1])
+      if this = [93] ∧ set ≠ [] then pure set                                    -- :569-570
+      else do
+        if this.head? ≠ some 92 ∧ set ≠ [] ∧ (this = [45] ∨ this = [38] ∨ this = [126] ∨ this = [124]) ∧
+            (← snext) = some this then                                           -- :574-584
+          warn E (lit "Possible set " ++ setOpName this ++ lit " at position " ++ intStr ((← stell) - 1)) nested
+        let code1 ← setCode E this                                               -- :571-572, :585
+        if ← smatch 45 then                                                      -- :586
+          match ← sget with
+          | none => serr (lit "unterminated character set") ((← stell) - here)   -- :589-591
+          | some that =>
+            if that = [93] then pure (set ++ [asItem code1, .literal 45])        -- :592-597
+            else do
+              if that = [45] then                                                -- :601-607
+                warn E (lit "Possible set difference at position " ++ intStr ((← stell) - 2)) nested
+              let code2 ← setCode E that                                         -- :598-599, :608
+              let bad : M St (List SetItem) :=
+                serr (lit "bad character range " ++ this ++ [45] ++ that) (this.length + 1 + that.length)
+              match code1, code2 with
+              | .literal lo, .literal hi =>                                      -- :609-617
+                if hi < lo then bad
+                else setItems E here nested fuel (set ++ [.range lo hi])
+              | _, _ => bad
+        else setItems E here nested fuel (set ++ [asItem code1])                 -- :618-621
 
-/-- The digit runs of `{m,n}`, `Lib/re/_parser.py:655-659`. -/
-def digitsRun : (fuel : Nat) → P (List Nat)
-  | 0 => pure []
+/-- The `[` branch, `Lib/re/_parser.py:547-636`: the item it appends. -/
+def charSet (E : Env) (nested : Nat) : M St Node := do
+  let here := (← stell) - 1                                                      -- :548
+  if (← snext) = some [91] then                                                  -- :554-560
+    warn E (lit "Possible nested set at position " ++ intStr (← stell)) nested
+  let negate ← smatch 94                                                         -- :561
+  let set ← setItems E here nested (← loopFuel) []
+  let set := uniq set                                                            -- :623
+  match set with
+  | [.literal c] => pure (if negate then .notLiteral c else .literal c)          -- :625-630
+  | _ => pure (.in_ (if negate then .negate :: set else set))                    -- :631-636
+
+/-- `while source.next in DIGITS: lo += sourceget()`. -/
+def digitsRun : Nat → Str → M St Str
+  | 0, _ => M.raise .fuel
+  | fuel + 1, lo => do
+    if inSet isDigit (← snext) then digitsRun fuel (lo ++ (← sget).getD [])
+    else pure lo
+
+/-- `int(s)` and the `MAXREPEAT` test, `Lib/re/_parser.py:667-674`. -/
+def repeatBound (E : Env) (s : Str) : M St Nat := do
+  let v ← M.lift (intDec E.maxDigits s)
+  if v ≥ MAXREPEAT then M.raise (.overflow (lit "the repetition number is too large"))
+  else pure v
+
+/-- The bounds of a quantifier, `Lib/re/_parser.py:639-677`; `none` is a `{` that stands for itself. -/
+def quantBounds (E : Env) (this : Str) (here : Int) : M St (Option (Nat × Nat)) := do
+  if this = [63] then pure (some (0, 1))
+  else if this = [42] then pure (some (0, MAXREPEAT))
+  else if this = [43] then pure (some (1, MAXREPEAT))
+  else if (← snext) = some [125] then pure none                                  -- :649-651
+  else do
+    let lo ← digitsRun (← loopFuel) []                                           -- :654-656
+    let hi ← (do                                                                 -- :657-661
+      if ← smatch 44 then digitsRun (← loopFuel) [] else pure lo)
+    if !(← smatch 125) then do                                                   -- :662-665
+      tkM (seek here.toNat)
+      pure none
+    else do
+      let mn ← (if lo ≠ [] then repeatBound E lo else pure 0)                    -- :667-670
+      if hi ≠ [] then do                                                         -- :671-677
+        let mx ← repeatBound E hi
+        if mx < mn then serr (lit "min repeat greater than max repeat") ((← stell) - here)
+        else pure (some (mn, mx))
+      else pure (some (mn, MAXREPEAT))
+
+/-- The quantifier applied to the last item, `Lib/re/_parser.py:680-703`. -/
+def applyRepeat (sub : List Node) (this : Str) (here : Int) (mn mx : Nat) : M St (List Node) := do
+  let bad (msg : String) : M St (List Node) := do serr (lit msg) ((← stell) - here + this.length)
+  match sub.getLast? with
+  | none | some (.at_ _) => bad "nothing to repeat"                              -- :681-687
+  | some (.repeat_ _ _ _ _) => bad "multiple repeat"                             -- :688-690
+  | some n =>
+    let item : List Node :=                                                      -- :691-694
+      match n with
+      | .subpattern none 0 0 p => p
+      | _ => [n]
+    let kind ← (do                                                               -- :695-703
+      if ← smatch 63 then pure RepeatKind.min
+      else if ← smatch 43 then pure RepeatKind.possessive
+      else pure RepeatKind.max)
+    pure (sub.dropLast ++ [.repeat_ kind mn mx item])
+
+/-- The whole quantifier branch, `Lib/re/_parser.py:638-703`: the new `subpattern`. -/
+def quantifier (E : Env) (sub : List Node) (this : Str) : M St (List Node) := do
+  let here ← stell
+  match ← quantBounds E this here with
+  | none => pure (sub ++ [.literal (this.headD 0)])
+  | some (mn, mx) => applyRepeat sub this here mn mx
+
+/-- What the text between a `(` and the contents of the group asks for. -/
+inductive Head where
+  /-- "parse group contents": `capture`, `atomic`, `name`, `add_flags`, `del_flags`. -/
+  | group (capture atomic : Bool) (name : Option Str) (add del : Nat)
+  /-- An item complete by itself. -/
+  | item (n : Node)
+  /-- A comment. -/
+  | nothing
+  /-- Lookaround: whether it is negated, `dir`, and whether this group set `lookbehindgroups`. -/
+  | look (negated : Bool) (dir : Int) (reset : Bool)
+  | cond (condgroup : Nat)
+  /-- Global flags, already added to `state.flags`. -/
+  | flags
+
+/-- A `(?#...)` comment, `Lib/re/_parser.py:750-758`. -/
+def comment (start : Int) : Nat → M St Unit
+  | 0 => M.raise .fuel
   | fuel + 1 => do
-    match ← peek with
-    | some [c] =>
-      if isDigit c then
-        let _ ← sget
-        return c :: (← digitsRun fuel)
-      return []
-    | _ => return []
+    if (← snext) = none then serr (lit "missing ), unterminated comment") ((← stell) - start)
+    else
+      if (← sget) = some [41] then pure () else comment start fuel
 
-/-- `subpattern[i: i+1] = p` for plain non-capturing groups, `Lib/re/_parser.py:877-882`. -/
-def unpackGroups (sub : List Node) : List Node :=
-  sub.flatMap fun n =>
-    match n with
-    | .subpattern none 0 0 p => p
-    | _ => [n]
+/-- `(?P...`, `Lib/re/_parser.py:721-747`. -/
+def headP : M St Head := do
+  if ← smatch 60 then do                                                         -- :723-726
+    let name ← tkM (getuntil 62 (lit "group name"))
+    tkM (checkgroupname name 1)
+    pure (.group true false (some name) 0 0)
+  else if ← smatch 61 then do                                                    -- :727-740
+    let name ← tkM (getuntil 41 (lit "group name"))
+    tkM (checkgroupname name 1)
+    let s ← M.get
+    match s.gs.groupdict.lookup name with
+    | none => serr (lit "unknown group name " ++ unicodeRepr name) (name.length + 1)
+    | some gid =>
+      if !checkgroup s.gs gid then serr (lit "cannot refer to an open group") (name.length + 1)
+      else do
+        tkM (checklookbehindgroup s.gs gid)
+        pure (.item (.groupref gid))
+  else do                                                                        -- :742-747
+    match ← sget with
+    | none => serr (lit "unexpected end of pattern")
+    | some char => serr (lit "unknown extension ?P" ++ char) (char.length + 2)
+
+/-- `(?=`, `(?!`, `(?<=` and `(?<!`, `Lib/re/_parser.py:760-775`. -/
+def headLook (char : Str) : M St Head := do
+  if char = [60] then
+    match ← sget with
+    | none => serr (lit "unexpected end of pattern")
+    | some char =>
+      if ¬(char = [61] ∨ char = [33]) then serr (lit "unknown extension ?<" ++ char) (char.length + 2)
+      else do
+        let s ← M.get
+        if s.gs.lookbehindgroups = none then                                     -- :773-775
+          M.modify fun s => { s with gs := { s.gs with lookbehindgroups := some s.gs.groups } }
+        pure (.look (char = [33]) (-1) (s.gs.lookbehindgroups = none))
+  else pure (.look (char = [33]) 1 false)
+
+/-- `(?(`, `Lib/re/_parser.py:789-813`. -/
+def headCond (E : Env) : M St Head := do
+  let condname ← tkM (getuntil 41 (lit "group name"))
+  let condgroup ← (do
+    if !(condname ≠ [] && condname.all isDigit) then do                          -- :792-797
+      tkM (checkgroupname condname 1)
+      match (← M.get).gs.groupdict.lookup condname with
+      | none => serr (lit "unknown group name " ++ unicodeRepr condname) (condname.length + 1)
+      | some g => pure g
+    else do                                                                      -- :798-810
+      let g ← M.lift (intDec E.maxDigits condname)
+      if g = 0 then serr (lit "bad group number") (condname.length + 1)
+      else if g ≥ MAXGROUPS then
+        serr (lit "invalid group reference " ++ dec g) (condname.length + 1)
+      else do
+        let t ← stell
+        M.modify fun s =>
+          if (s.gs.grouprefpos.lookup g).isSome then s
+          else { s with gs := { s.gs with
+            grouprefpos := s.gs.grouprefpos ++ [(g, t - condname.length - 1)] } }
+        pure g)
+  tkM (checklookbehindgroup (← M.get).gs condgroup)                              -- :811
+  pure (.cond condgroup)
+
+/-- From `(` to the contents of the group, `Lib/re/_parser.py:709-843`. `atStart` is
+`first and not subpattern`. -/
+def groupHead (E : Env) (atStart : Bool) (start : Int) : M St Head := do
+  if !(← smatch 63) then pure (.group true false none 0 0)                       -- :715
+  else
+    match ← sget with                                                            -- :717-719
+    | none => serr (lit "unexpected end of pattern")
+    | some char =>
+      if char = [80] then headP
+      else if char = [58] then pure (.group false false none 0 0)                -- :748-749
+      else if char = [35] then do                                                -- :750-758
+        comment start (← loopFuel)
+        pure .nothing
+      else if char = [61] ∨ char = [33] ∨ char = [60] then headLook char
+      else if char = [40] then headCond E
+      else if char = [62] then pure (.group false true none 0 0)                 -- :826-829
+      else if (flagOf char).isSome ∨ char = [45] then do                         -- :830-843
+        match ← parseFlags char with
+        | none =>
+          if !atStart then
+            serr (lit "global flags not at the start of the expression") ((← stell) - start)
+          else pure .flags
+        | some (add, del) => pure (.group false false none add del)
+      else serr (lit "unknown extension ?" ++ char) (char.length + 1)            -- :844-846
+
+/-- `state.opengroup(name)` with its `except`, `Lib/re/_parser.py:848-852`. -/
+def openGroup (name : Option Str) : M St Nat := fun s =>
+  match gsM (opengroup name) s with
+  | (.error (.pat msg _ _), s') =>
+    match name with
+    | some n => serr msg (n.length + 1) s'
+    | none => (.error (.type_ (lit "object of type 'NoneType' has no len()")), s')
+  | r => r
+
+/-- "unpack non-capturing groups", `Lib/re/_parser.py:876-882`: `i` counts down. -/
+def unpackLoop : Nat → List Node → List Node
+  | 0, sub => sub
+  | i + 1, sub =>
+    match sub[i]? with
+    | some (.subpattern none 0 0 p) => unpackLoop i (sub.take i ++ p ++ sub.drop (i + 1))
+    | _ => unpackLoop i sub
+
+def unpackGroups (sub : List Node) : List Node := unpackLoop sub.length sub
+
+/-- `if not source.match(")"): raise source.error("missing ), unterminated subpattern", ...)`. -/
+def closeParen (start : Int) : M St Unit := do
+  if !(← smatch 41) then serr (lit "missing ), unterminated subpattern") ((← stell) - start)
+  else pure ()
+
+/-! ### The recursion -/
 
 mutual
-  /-- `_parse_sub`, `Lib/re/_parser.py:452-509`. `verbose` is the truth of the argument. -/
-  def parseSub : (fuel : Nat) → Bool → Nat → P (List Node)
-    | 0, _, _ => throw .modelFuel
+  /-- `_parse_sub`, `Lib/re/_parser.py:452-509`. -/
+  def parseSub (E : Env) : Nat → Bool → Nat → M St (List Node)
+    | 0, _, _ => M.raise .fuel
     | fuel + 1, verbose, nested => do
-      let items ← parseAlts fuel verbose nested []
-      return finishSub items
+      let items ← parseAlts E fuel verbose nested []
+      pure (finishSub items)
 
-  def parseAlts : (fuel : Nat) → Bool → Nat → List (List Node) → P (List (List Node))
-    | 0, _, _, _ => throw .modelFuel
+  /-- Its first loop, :457-464. -/
+  def parseAlts (E : Env) : Nat → Bool → Nat → List (List Node) → M St (List (List Node))
+    | 0, _, _, _ => M.raise .fuel
     | fuel + 1, verbose, nested, items => do
-      let it ← parseSeq fuel verbose (nested + 1) (nested == 0 && items.isEmpty) []
-      let items := items ++ [it]
-      if ← smatch 124 then
-        let verbose ←
-          if nested == 0 then pure (decide (((← get).flags &&& FLAG_VERBOSE) ≠ 0)) else pure verbose
-        parseAlts fuel verbose nested items
-      else return items
+      let item ← parseSeq E fuel verbose (nested + 1) (nested == 0 && items.isEmpty) []
+      let items := items ++ [item]
+      if !(← smatch 124) then pure items
+      else do
+        let s ← M.get
+        let verbose := if nested == 0 then decide ((s.gs.flags &&& FLAG_VERBOSE) ≠ 0) else verbose
+        parseAlts E fuel verbose nested items
 
-  /-- The `while True` of `_parse`, `Lib/re/_parser.py:522-874`, then the unpacking of
-  non-capturing groups, `:877-882`. `sub` is the `subpattern` so far. -/
-  def parseSeq : (fuel : Nat) → Bool → Nat → Bool → List Node → P (List Node)
-    | 0, _, _, _, _ => throw .modelFuel
+  /-- `_parse`, `Lib/re/_parser.py:511-884`: the `while True`, `sub` the `subpattern` so far, then the
+  unpacking. -/
+  def parseSeq (E : Env) : Nat → Bool → Nat → Bool → List Node → M St (List Node)
+    | 0, _, _, _, _ => M.raise .fuel
     | fuel + 1, verbose, nested, first, sub => do
-      let this? ← peek
-      match this? with
-      | none => return unpackGroups sub
+      match ← snext with
+      | none => pure (unpackGroups sub)                                          -- :524-525
       | some this =>
-        if this == [124] || this == [41] then return unpackGroups sub
-        let _ ← sget
-        if verbose && isWhitespace this then
-          return ← parseSeq fuel verbose nested first sub
-        if verbose && this == [35] then
-          skipComment fuel
-          return ← parseSeq fuel verbose nested first sub
-        if this.head? == some 92 then
-          let code ← escapeCode this
-          return ← parseSeq fuel verbose nested first (sub ++ [code])
-        let c := this.headD 0
-        if !isSpecial c then
-          return ← parseSeq fuel verbose nested first (sub ++ [.literal c])
-        if c == 91 then
-          let here := (← tell) - 1
-          let negate ← smatch 94
-          let set ← setLoop here fuel []
-          let set := uniq set
-          let code : Node :=
-            match set with
-            | [.literal v] => if negate then .notLiteral v else .literal v
-            | _ => .in_ (if negate then .negate :: set else set)
-          return ← parseSeq fuel verbose nested first (sub ++ [code])
-        if c == 42 || c == 43 || c == 63 || c == 123 then
-          return ← parseRepeat fuel verbose nested first sub c
-        if c == 46 then return ← parseSeq fuel verbose nested first (sub ++ [.any])
-        if c == 40 then return ← parseGroup fuel verbose nested first sub
-        if c == 94 then
-          return ← parseSeq fuel verbose nested first (sub ++ [.at_ .beginning])
-        if c == 36 then
-          return ← parseSeq fuel verbose nested first (sub ++ [.at_ .end_])
-        throw (.assertionError "~unsupported special character")
+        if this = [124] ∨ this = [41] then pure (unpackGroups sub)               -- :526-527
+        else do
+          let _ ← sget                                                           -- :528
+          if verbose ∧ isWhitespace this then                                    -- :530-533
+            parseSeq E fuel verbose nested first sub
+          else if verbose ∧ this = [35] then do                                  -- :534-540
+            lineComment (← loopFuel)
+            parseSeq E fuel verbose nested first sub
+          else if this.head? = some 92 then do                                   -- :542-544
+            let code ← (do tkM (escape_ E this (← M.get).gs))
+            parseSeq E fuel verbose nested first (sub ++ [code])
+          else if !isSpecial (this.headD 0) then                                 -- :546-547
+            parseSeq E fuel verbose nested first (sub ++ [.literal (this.headD 0)])
+          else if this = [91] then do                                            -- :549-636
+            let code ← charSet E nested
+            parseSeq E fuel verbose nested first (sub ++ [code])
+          else if this = [42] ∨ this = [43] ∨ this = [63] ∨ this = [123] then do -- :638-703
+            let sub ← quantifier E sub this
+            parseSeq E fuel verbose nested first sub
+          else if this = [46] then                                               -- :705-706
+            parseSeq E fuel verbose nested first (sub ++ [.any])
+          else if this = [40] then do                                            -- :708-865
+            let start := (← stell) - 1
+            let head ← groupHead E (first && sub.isEmpty) start
+            match head with
+            | .flags => do                                                       -- :838-839
+              let s ← M.get
+              parseSeq E fuel (decide ((s.gs.flags &&& FLAG_VERBOSE) ≠ 0)) nested first sub
+            | _ => do
+              let items ← groupBody E fuel verbose nested start head
+              parseSeq E fuel verbose nested first (sub ++ items)
+          else if this = [94] then                                               -- :867-868
+            parseSeq E fuel verbose nested first (sub ++ [.at_ .beginning])
+          else                                                                   -- :870-871, `$`
+            parseSeq E fuel verbose nested first (sub ++ [.at_ .end_])
 
-  /-- The `while True` of a verbose comment, `Lib/re/_parser.py:536-539`. -/
-  def skipComment : (fuel : Nat) → P Unit
-    | 0 => throw .modelFuel
-    | fuel + 1 => do
-      match ← sget with
-      | none => return ()
-      | some t => if t == [10] then return () else skipComment fuel
-
-  /-- The quantifier branch, `Lib/re/_parser.py:638-703`. -/
-  def parseRepeat : (fuel : Nat) → Bool → Nat → Bool → List Node → Nat → P (List Node)
-    | 0, _, _, _, _, _ => throw .modelFuel
-    | fuel + 1, verbose, nested, first, sub, c => do
-      let here ← tell
-      let bounds ← (do
-        if c == 63 then pure (some (0, 1))
-        else if c == 42 then pure (some (0, MAXREPEAT))
-        else if c == 43 then pure (some (1, MAXREPEAT))
-        else
-          if tokIs (← peek) 125 then pure none
-          else
-            let n := (← get).tk.s.length + 1
-            let lo ← digitsRun n
-            let comma ← smatch 44
-            let hi ← if comma then digitsRun n else pure lo
-            if !(← smatch 125) then
-              let st ← get
-              let t ← liftPy (st.tk.seek here)
-              set { st with tk := t }
-              pure none
-            else
-              let mn ←
-                if lo.isEmpty then pure 0
-                else
-                  let v ← liftPy (intDec (← get).maxDigits lo)
-                  if v ≥ MAXREPEAT then
-                    throw (.overflowError "the repetition number is too large")
-                  pure v
-              let mx ←
-                if hi.isEmpty then pure MAXREPEAT
-                else
-                  let v ← liftPy (intDec (← get).maxDigits hi)
-                  if v ≥ MAXREPEAT then
-                    throw (.overflowError "the repetition number is too large")
-                  if v < mn then
-                    pErr "min repeat greater than max repeat" ((← tell) - here)
-                  pure v
-              pure (some (mn, mx)))
-      match bounds with
-      | none => parseSeq fuel verbose nested first (sub ++ [.literal 123])
-      | some (mn, mx) =>
-        let t ← tell
-        let last := sub.getLast?
-        match last with
-        | none | some (.at_ _) => pErr "nothing to repeat" (t - here + 1)
-        | some (.repeat_ _ _ _ _) => pErr "multiple repeat" (t - here + 1)
-        | some n =>
-          let item : List Node :=
-            match n with
-            | .subpattern none 0 0 p => p
-            | _ => [n]
-          let kind ← (do
-            if ← smatch 63 then pure RepeatKind.min
-            else if ← smatch 43 then pure RepeatKind.possessive
-            else pure RepeatKind.max)
-          parseSeq fuel verbose nested first (sub.dropLast ++ [.repeat_ kind mn mx item])
-
-  /-- The `(` branch, `Lib/re/_parser.py:708-865`. -/
-  def parseGroup : (fuel : Nat) → Bool → Nat → Bool → List Node → P (List Node)
-    | 0, _, _, _, _ => throw .modelFuel
-    | fuel + 1, verbose, nested, first, sub => do
-      let start := (← tell) - 1
-      let cont (n : List Node) := parseSeq fuel verbose nested first n
-      if !(← smatch 63) then
-        return ← finishGroup fuel verbose nested first sub start true false none 0 0
-      match ← sget with
-      | none => pErr "unexpected end of pattern"
-      | some char =>
-        if char == [80] then
-          if ← smatch 60 then
-            let name ← getuntil 62 "group name" (fuel + 1) []
-            checkgroupname name
-            return ← finishGroup fuel verbose nested first sub start true false (some name) 0 0
-          if ← smatch 61 then
-            let name ← getuntil 41 "group name" (fuel + 1) []
-            checkgroupname name
-            let st ← get
-            match st.groupdict.lookup name with
-            | none => throw (reErrorR "unknown group name")
-            | some gid =>
-              if !checkgroup st gid then pErr "cannot refer to an open group" (name.length + 1)
-              checklookbehindgroup gid
-              return ← cont (sub ++ [.groupref gid])
-          match ← sget with
-          | none => pErr "unexpected end of pattern"
-          | some c => pErr ("unknown extension ?P" ++ textOf c) (c.length + 2)
-        if char == [58] then
-          return ← finishGroup fuel verbose nested first sub start false false none 0 0
-        if char == [35] then
-          skipParenComment fuel start
-          return ← cont sub
-        if char == [61] || char == [33] || char == [60] then
-          let (char, dir, saved) ← (do
-            if char == [60] then
-              match ← sget with
-              | none => pErr "unexpected end of pattern"
-              | some c =>
-                if !(c == [61] || c == [33]) then
-                  pErr ("unknown extension ?<" ++ textOf c) (c.length + 2)
-                let st ← get
-                let lb := st.lookbehindgroups
-                if lb.isNone then
-                  set { st with lookbehindgroups := some st.groupwidths.length }
-                pure (c, (-1 : Int), lb)
-            else pure (char, (1 : Int), none))
-          let p ← parseSub fuel verbose (nested + 1)
-          if dir < 0 ∧ saved.isNone then
-            modify fun st => { st with lookbehindgroups := none }
-          if !(← smatch 41) then
-            pErr "missing ), unterminated subpattern" ((← tell) - start)
-          let code : Node :=
-            if char == [61] then .assert_ dir p
-            else if !p.isEmpty then .assertNot dir p
-            else .failure
-          return ← cont (sub ++ [code])
-        if char == [40] then
-          let condname ← getuntil 41 "group name" (fuel + 1) []
-          let decimal := !condname.isEmpty && condname.all isDigit
-          let condgroup ← (do
-            if !decimal then
-              checkgroupname condname
-              match (← get).groupdict.lookup condname with
-              | none => throw (reErrorR "unknown group name")
-              | some g => pure g
-            else
-              let g ← liftPy (intDec (← get).maxDigits condname)
-              if g == 0 then pErr "bad group number" (condname.length + 1)
-              if g ≥ MAXGROUPS then
-                pErr s!"invalid group reference {g}" (condname.length + 1)
-              let t ← tell
-              modify fun st =>
-                if (st.grouprefpos.lookup g).isSome then st
-                else { st with grouprefpos := st.grouprefpos ++ [(g, t - condname.length - 1)] }
-              pure g)
-          checklookbehindgroup condgroup
-          let yes ← parseSeq fuel verbose (nested + 1) false []
-          let no ← (do
-            if ← smatch 124 then
-              let n ← parseSeq fuel verbose (nested + 1) false []
-              if tokIs (← peek) 124 then
-                pErr "conditional backref with more than two branches"
-              pure (some n)
-            else pure none)
-          if !(← smatch 41) then
-            pErr "missing ), unterminated subpattern" ((← tell) - start)
-          return ← cont (sub ++ [.grouprefExists condgroup yes no])
-        if char == [62] then
-          return ← finishGroup fuel verbose nested first sub start false true none 0 0
-        if (flagOf char).isSome || char == [45] then
-          match ← parseFlags char with
-          | none =>
-            if !first || !sub.isEmpty then
-              pErr "global flags not at the start of the expression" ((← tell) - start)
-            let v : Bool := decide (((← get).flags &&& FLAG_VERBOSE) ≠ 0)
-            return ← parseSeq fuel v nested first sub
-          | some (add, del) =>
-            return ← finishGroup fuel verbose nested first sub start false false none add del
-        pErr ("unknown extension ?" ++ textOf char) (char.length + 1)
-
-  /-- The `(?#...)` comment, `Lib/re/_parser.py:750-758`. -/
-  def skipParenComment : (fuel : Nat) → Int → P Unit
-    | 0, _ => throw .modelFuel
-    | fuel + 1, start => do
-      if (← peek).isNone then
-        pErr "missing ), unterminated comment" ((← tell) - start)
-      match ← sget with
-      | some [41] => return ()
-      | _ => skipParenComment fuel start
-
-  /-- "parse group contents", `Lib/re/_parser.py:845-865`. -/
-  def finishGroup : (fuel : Nat) → Bool → Nat → Bool → List Node → Int → Bool → Bool →
-      Option (List Nat) → Nat → Nat → P (List Node)
-    | 0, _, _, _, _, _, _, _, _, _, _ => throw .modelFuel
-    | fuel + 1, verbose, nested, first, sub, start, capture, atomic, name, add, del => do
-      let group ← (do
-        if capture then
-          let (gid, st') ← liftPy (opengroupPure (← get) name)
-          set st'
-          pure (some gid)
-        else pure none)
-      let subVerbose := (verbose || (add &&& FLAG_VERBOSE) ≠ 0) && (del &&& FLAG_VERBOSE) = 0
-      let p ← parseSub fuel subVerbose (nested + 1)
-      if !(← smatch 41) then
-        pErr "missing ), unterminated subpattern" ((← tell) - start)
-      if let some g := group then
-        modify fun st => closegroupPure st g (getwidth st.groupwidths p)
-      let code : Node := if atomic then .atomic p else .subpattern group add del p
-      parseSeq fuel verbose nested first (sub ++ [code])
-
+  /-- The rest of the `(` branch: what it appends to `subpattern`. -/
+  def groupBody (E : Env) : Nat → Bool → Nat → Int → Head → M St (List Node)
+    | 0, _, _, _, _ => M.raise .fuel
+    | fuel + 1, verbose, nested, start, head => do
+      match head with
+      | .item n => pure [n]
+      | .nothing | .flags => pure []
+      | .look negated dir reset => do                                            -- :776-787
+        let p ← parseSub E fuel verbose (nested + 1)
+        if reset then M.modify fun s => { s with gs := { s.gs with lookbehindgroups := none } }
+        closeParen start
+        pure [if !negated then .assert_ dir p
+          else if p ≠ [] then .assertNot dir p
+          else .failure]
+      | .cond condgroup => do                                                    -- :812-824
+        let yes ← parseSeq E fuel verbose (nested + 1) false []
+        let no ← (do
+          if ← smatch 124 then do
+            let no ← parseSeq E fuel verbose (nested + 1) false []
+            if (← snext) = some [124] then
+              serr (lit "conditional backref with more than two branches")
+            else pure (some no)
+          else pure none)
+        closeParen start
+        pure [.grouprefExists condgroup yes no]
+      | .group capture atomic name add del => do                                 -- :847-865
+        let group ← (if capture then some <$> openGroup name else pure none)
+        let subVerbose := (verbose || (add &&& FLAG_VERBOSE) ≠ 0) && (del &&& FLAG_VERBOSE) = 0
+        let p ← parseSub E fuel subVerbose (nested + 1)
+        closeParen start
+        match group with
+        | some g => gsM (closegroup g p)
+        | none => pure ()
+        pure [if atomic then .atomic p else .subpattern group add del p]
 end
 
-/-- `fix_flags`, `Lib/re/_parser.py:946-960`. -/
-def fixFlags (istext : Bool) (flags : Nat) : Py Nat :=
-  if istext then
-    if (flags &&& FLAG_LOCALE) ≠ 0 then .error (.valueError "cannot use LOCALE flag with a str pattern")
-    else if (flags &&& FLAG_ASCII) = 0 then .ok (flags ||| FLAG_UNICODE)
-    else if (flags &&& FLAG_UNICODE) ≠ 0 then .error (.valueError "ASCII and UNICODE flags are incompatible")
-    else .ok flags
-  else
-    if (flags &&& FLAG_UNICODE) ≠ 0 then .error (.valueError "cannot use UNICODE flag with a bytes pattern")
-    else if (flags &&& FLAG_LOCALE) ≠ 0 ∧ (flags &&& FLAG_ASCII) ≠ 0 then
-      .error (.valueError "ASCII and LOCALE flags are incompatible")
-    else .ok flags
+/-! ### `parse` -/
+
+/-- What `parse` gives: the tree, its `State`, and the text `p.dump()` printed. -/
+structure Result where
+  p : List Node
+  gs : GS
+  printed : Str
+  deriving Repr, Inhabited
+
+/-- Turns of the recursion enough for a pattern of `n` characters. -/
+def parseFuel (n : Nat) : Nat := 6 * n + 8
+
+/-- The check of the conditional group numbers, `Lib/re/_parser.py:979-982`. -/
+def checkRefs (str : Src) (groups : Nat) : List (Nat × Int) → Except Exc Unit
+  | [] => .ok ()
+  | (g, pos) :: r =>
+    if g ≥ groups then .error (.pat (lit "invalid group reference " ++ dec g) (some str) (some pos))
+    else checkRefs str groups r
+
+/-- `parse` after its first line, `Lib/re/_parser.py:967-987`. -/
+def parseBody (E : Env) (str : Src) (flags : Nat) : M St Result := do
+  let p ← parseSub E (parseFuel str.cps.length) (decide ((flags &&& FLAG_VERBOSE) ≠ 0)) 0       -- :972
+  let fl ← M.lift (fixFlags str.isStr (← M.get).gs.flags)                        -- :973
+  M.modify fun s => { s with gs := { s.gs with flags := fl } }
+  if (← snext) ≠ none then serr (lit "unbalanced parenthesis")                   -- :975-977
+  else do
+    let s ← M.get
+    M.lift (checkRefs str s.gs.groups s.gs.grouprefpos)                          -- :979-982
+    pure { p, gs := s.gs, printed := if (flags &&& FLAG_DEBUG) ≠ 0 then dumpOps 0 p [] else [] }
+
+/-- `parse(str, flags=0, state=None)`, `Lib/re/_parser.py:962-987`: the result or exception, and the
+`FutureWarning`s with their `stacklevel`. -/
+def parse (E : Env) (str : Src) (flags : Nat) (state : Option GS) :
+    Except Exc Result × List (Str × Nat) :=
+  match Tk.new str with                                                          -- :965
+  | .error e => (.error e, [])
+  | .ok tk =>
+    let gs := { state.getD GS.init with flags := flags }                         -- :967-969
+    let (r, s) := parseBody E str flags { tk, gs }
+    (r, s.log)
+
+/-! ### `parse_template` -/
+
+end Psr
+
+/-- An item of a compiled replacement. -/
+inductive TItem where
+  | lit (s : List Nat)
+  | group (g : Nat)
+  deriving Repr, DecidableEq, Inhabited
+
+namespace Psr
+
+open PyLean.UnicodeObj (unicodeRepr)
+
+/-- The variables of `parse_template`: `s`, `result` and `literal`. -/
+structure TSt where
+  tk : Tk
+  result : List TItem := []
+  literal : Str := []
+  deriving Repr, DecidableEq, Inhabited
+
+def ttk {α : Type} (m : M Tk α) : M TSt α := fun s =>
+  match m s.tk with
+  | (r, t) => (r, { s with tk := t })
+
+def terr {α : Type} (msg : Str) (offset : Int := 0) : M TSt α := ttk (err msg offset)
+
+/-- `addliteral`, `Lib/re/_parser.py:996-1004`. Every character of a bytes template's literal is below
+256 (the tokenizer's latin-1 decoding, `& 0xff`, and the `0o377` check), so its `encode('latin-1')` is
+the list itself. -/
+def addliteral : M TSt Unit :=
+  M.modify fun s => { s with result := s.result ++ [.lit s.literal], literal := [] }
+
+/-- `addgroup`, `Lib/re/_parser.py:1005-1009`. -/
+def addgroup (groups : Nat) (index : Nat) (pos : Int) : M TSt Unit := do
+  if index > groups then terr (lit "invalid group reference " ++ dec index) pos
+  else do
+    addliteral
+    M.modify fun s => { s with result := s.result ++ [.group index] }
+
+def lappend (x : Str) : M TSt Unit := M.modify fun s => { s with literal := s.literal ++ x }
+
+def tnext : M TSt (Option Str) := fun s => (.ok s.tk.next, s)
+
+/-- `\g<name>`, `Lib/re/_parser.py:1018-1033`. -/
+def templateG (E : Env) (groups : Nat) (groupindex : List (Str × Nat)) : M TSt Unit := do
+  if !(← ttk (match_ 60)) then terr (lit "missing <")
+  else do
+    let name ← ttk (getuntil 62 (lit "group name"))
+    if !(name ≠ [] && name.all isDigit) then do
+      ttk (checkgroupname name 1)
+      match groupindex.lookup name with
+      | none => M.raise (.index (lit "unknown group name " ++ unicodeRepr name))
+      | some index => addgroup groups index (name.length + 1)
+    else do
+      let index ← M.lift (intDec E.maxDigits name)
+      if index ≥ MAXGROUPS then terr (lit "invalid group reference " ++ dec index) (name.length + 1)
+      else addgroup groups index (name.length + 1)
+
+/-- `\0`, `Lib/re/_parser.py:1034-1039`. -/
+def templateZero (this : Str) : M TSt Unit := do
+  let this ← (do
+    if inSet isOct (← tnext) then do
+      let this := this ++ (← ttk get_).getD []
+      if inSet isOct (← tnext) then do pure (this ++ (← ttk get_).getD [])
+      else pure this
+    else pure this)
+  lappend [intOf 8 (this.drop 1) &&& 0xff]
+
+/-- `\1` to `\9`, `Lib/re/_parser.py:1040-1054`. -/
+def templateDigit (groups : Nat) (this : Str) (c : Nat) : M TSt Unit := do
+  if inSet isDigit (← tnext) then do
+    let this := this ++ (← ttk get_).getD []
+    if isOct c && isOct (this.getD 2 0) && inSet isOct (← tnext) then do
+      let this := this ++ (← ttk get_).getD []
+      let c := intOf 8 (this.drop 1)
+      if c > 255 then
+        terr (lit "octal escape value " ++ this ++ lit " outside of range 0-0o377") this.length
+      else lappend [c]
+    else addgroup groups (intOf 10 (this.drop 1)) ((this.length : Int) - 1)
+  else addgroup groups (intOf 10 (this.drop 1)) ((this.length : Int) - 1)
+
+/-- One token of the template, `Lib/re/_parser.py:1015-1063`. -/
+def templateTok (E : Env) (groups : Nat) (groupindex : List (Str × Nat)) (this : Str) : M TSt Unit :=
+  if this.head? = some 92 then
+    let c := this.getD 1 0
+    if c = 103 then templateG E groups groupindex
+    else if c = 48 then templateZero this
+    else if isDigit c then templateDigit groups this c
+    else
+      match escapesGet this with                                                 -- :1055-1061
+      | some v => lappend [v]
+      | none =>
+        if isLetter c then terr (lit "bad escape " ++ this) this.length
+        else lappend this
+  else lappend this
+
+/-- The `while True`, `Lib/re/_parser.py:1011-1063`. -/
+def templateLoop (E : Env) (groups : Nat) (groupindex : List (Str × Nat)) : Nat → M TSt Unit
+  | 0 => M.raise .fuel
+  | fuel + 1 => do
+    match ← ttk get_ with
+    | none => pure ()
+    | some this => do
+      templateTok E groups groupindex this
+      templateLoop E groups groupindex fuel
+
+/-- `parse_template(source, pattern)`, `Lib/re/_parser.py:989-1065`; `groups` and `groupindex` are the
+pattern's. -/
+def parseTemplate (E : Env) (source : Src) (groups : Nat) (groupindex : List (Str × Nat)) :
+    Except Exc (List TItem) :=
+  match Tk.new source with
+  | .error e => .error e
+  | .ok tk =>
+    match (do templateLoop E groups groupindex (source.cps.length + 2); addliteral : M TSt Unit) { tk } with
+    | (.ok (), s) => .ok s.result
+    | (.error e, _) => .error e
+
+/-- A `str` or `bytes` pattern. -/
+def srcOf (istext : Bool) (s : Str) : Src := if istext then .str s else .bytes s
+
+end Psr
+
+/-! ### As the compiler, the engine and the module use it
+
+`\N{...}` names are not looked up here: every name is undefined. -/
 
 /-- A parsed pattern: the tree and what `compile` needs from `State`. -/
 structure Parsed where
@@ -897,150 +623,17 @@ structure Parsed where
   groupwidths : List (Option (Nat × Nat))
   deriving Repr, Inhabited
 
-/-- `parse`, `Lib/re/_parser.py:962-987`. -/
-def parse (istext : Bool) (s : List Nat) (flags : Nat) (maxDigits : Nat := 4300) : Py Parsed := do
-  let t ← Tk.adv ⟨istext, s, 0, none⟩
-  let (p, st) ← (parseSub (4 * s.length + 16) ((flags &&& FLAG_VERBOSE) ≠ 0) 0).run { tk := t, flags, maxDigits }
-  let fl ← fixFlags istext st.flags
-  if st.tk.next.isSome then
-    throw (st.tk.err "unbalanced parenthesis")
-  for (g, pos) in st.grouprefpos do
-    if g ≥ st.groupwidths.length then
-      throw (reError s!"invalid group reference {g}" s pos)
-  return ⟨p, fl, st.groupwidths.length, st.groupdict, st.groupwidths⟩
+/-- `_parser.parse(s, flags)`. -/
+def parse (istext : Bool) (s : List Nat) (flags : Nat) (maxDigits : Nat := 4300) : Py Parsed :=
+  match (Psr.parse { maxDigits } (Psr.srcOf istext s) flags none).1 with
+  | .ok r => .ok ⟨r.p, r.gs.flags, r.gs.groups, r.gs.groupdict, r.gs.groupwidths⟩
+  | .error e => .error e.toPy
 
-/-! ### `parse_template` -/
-
-/-- An item of a compiled replacement. -/
-inductive TItem where
-  | lit (s : List Nat)
-  | group (g : Nat)
-  deriving Repr, DecidableEq, Inhabited
-
-/-- The state of `parse_template`, `Lib/re/_parser.py:989-1065`. -/
-structure TSt where
-  tk : Tk
-  result : List TItem := []
-  literal : List Nat := []
-  maxDigits : Nat := 4300
-  deriving Repr, Inhabited
-
-abbrev T := StateT TSt (Except PyExc)
-
-def tget : T (Option (List Nat)) := do
-  let st ← get
-  let t ← liftM (m := Except PyExc) st.tk.adv
-  set { st with tk := t }
-  return st.tk.next
-
-def tErr {α : Type} (msg : String) (offset : Int := 0) : T α := do
-  throw ((← get).tk.err msg offset)
-
-def addLiteral : T Unit :=
-  modify fun st => { st with result := st.result ++ [.lit st.literal], literal := [] }
-
-def addGroup (groups : Nat) (index : Nat) (pos : Int) : T Unit := do
-  if index > groups then tErr s!"invalid group reference {index}" pos
-  addLiteral
-  modify fun st => { st with result := st.result ++ [.group index] }
-
-def tpeek : T (Option (List Nat)) := do return (← get).tk.next
-
-def peekOct : T (Option Nat) := do
-  match ← tpeek with
-  | some [c] => return if isOct c then some c else none
-  | _ => return none
-
-def peekDig : T (Option Nat) := do
-  match ← tpeek with
-  | some [c] => return if isDigit c then some c else none
-  | _ => return none
-
-def lappend (s : List Nat) : T Unit :=
-  modify fun st => { st with literal := st.literal ++ s }
-
-/-- The `\g<...>` of `parse_template`, `Lib/re/_parser.py:1018-1033`. -/
-def templateG (groups : Nat) (groupindex : List (List Nat × Nat)) : T Unit := do
-  let st ← get
-  if st.tk.next == some [60] then
-    let _ ← tget
-  else tErr "missing <"
-  let rec until_ : (fuel : Nat) → List Nat → T (List Nat)
-    | 0, _ => throw .modelFuel
-    | fuel + 1, result => do
-      match ← tget with
-      | none =>
-        if result.isEmpty then tErr "missing group name"
-        else tErr "missing >, unterminated name" result.length
-      | some t =>
-        if t == [62] then
-          if result.isEmpty then tErr "missing group name" 1
-          else return result
-        else until_ fuel (result ++ t)
-  let name ← until_ (st.tk.s.length + 2) []
-  if !(name.all isDigit) then
-    if !isIdentifier name then throw (reErrorR "bad character in group name")
-    match groupindex.lookup name with
-    | some i => addGroup groups i (name.length + 1)
-    | none => throw (.indexError "~unknown group name")
-  else
-    let i ← liftM (m := Except PyExc) (intDec (← get).maxDigits name)
-    if i ≥ MAXGROUPS then tErr s!"invalid group reference {i}" (name.length + 1)
-    addGroup groups i (name.length + 1)
-
-/-- The loop of `parse_template`, `Lib/re/_parser.py:1011-1063`. -/
-def templateLoop (groups : Nat) (groupindex : List (List Nat × Nat)) : (fuel : Nat) → T Unit
-  | 0 => throw .modelFuel
-  | fuel + 1 => do
-    match ← tget with
-    | none => return ()
-    | some this =>
-      match this with
-      | [92, c] =>
-        if c == 103 then templateG groups groupindex
-        else if c == 48 then
-          let a ← peekOct
-          match a with
-          | none => lappend [0]
-          | some d =>
-            let _ ← tget
-            match ← peekOct with
-            | some e =>
-              let _ ← tget
-              lappend [intOf 8 [c, d, e] % 256]
-            | none => lappend [intOf 8 [c, d] % 256]
-        else if isDigit c then
-          match ← peekDig with
-          | none => addGroup groups (c - 48) 1
-          | some d =>
-            let _ ← tget
-            let e? ← peekOct
-            match e? with
-            | some e =>
-              if isOct c && isOct d then
-                let _ ← tget
-                let v := intOf 8 [c, d, e]
-                if v > 255 then
-                  tErr s!"octal escape value {textOf [92, c, d, e]} outside of range 0-0o377" 4
-                lappend [v]
-              else addGroup groups (intOf 10 [c, d]) 2
-            | none => addGroup groups (intOf 10 [c, d]) 2
-        else
-          match escapesGet c with
-          | some v => lappend [v]
-          | none =>
-            if isLetter c then tErr ("bad escape " ++ textOf this) this.length
-            lappend this
-      | _ => lappend this
-      templateLoop groups groupindex fuel
-
-/-- `parse_template`, `Lib/re/_parser.py:989-1065`. -/
+/-- `_parser.parse_template(s, pattern)`. -/
 def parseTemplate (istext : Bool) (s : List Nat) (groups : Nat)
-    (groupindex : List (List Nat × Nat)) (maxDigits : Nat := 4300) : Py (List TItem) := do
-  let t ← Tk.adv ⟨istext, s, 0, none⟩
-  let (_, st) ← (do
-    templateLoop groups groupindex (s.length + 2)
-    addLiteral).run { tk := t, maxDigits }
-  return st.result
+    (groupindex : List (List Nat × Nat)) (maxDigits : Nat := 4300) : Py (List TItem) :=
+  match Psr.parseTemplate { maxDigits } (Psr.srcOf istext s) groups groupindex with
+  | .ok r => .ok r
+  | .error e => .error e.toPy
 
 end PyLean.TextLibs.Re

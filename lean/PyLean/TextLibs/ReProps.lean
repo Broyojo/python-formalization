@@ -49,45 +49,6 @@ theorem templateNoValueError_refuted : ¬TemplateNoValueError := by
   refine raises_of_errOf (e := .valueError "Exceeds the limit (640 digits) for integer string conversion: value has 641 digits; use sys.set_int_max_str_digits() to increase the limit") ?_ rfl
   decide +kernel
 
-/-- After reading a token, `tell()` is the position of that token, so error positions point at
-the character being looked at. -/
-def TellAfterAdv : Prop :=
-  ∀ (t t' : Tk), t.adv = .ok t' → t'.next.isSome = true → t'.tell = t.index
-
-theorem tellAfterAdv_proven : TellAfterAdv := by
-  intro t t' h hn
-  unfold Tk.adv at h
-  split at h
-  · cases h
-    simp at hn
-  · split at h
-    · cases h
-    · cases h
-      simp [Tk.tell]
-  · cases h
-    simp [Tk.tell]
-
-/-- `fix_flags`: a `str` pattern without `ASCII` gets `UNICODE`, and `LOCALE` is rejected. -/
-def FixFlagsStr : Prop :=
-  ∀ f : Nat,
-    ((f &&& FLAG_LOCALE) ≠ 0 → fixFlags true f = .error (.valueError "cannot use LOCALE flag with a str pattern")) ∧
-    ((f &&& FLAG_LOCALE) = 0 → (f &&& FLAG_ASCII) = 0 → fixFlags true f = .ok (f ||| FLAG_UNICODE))
-
-theorem fixFlagsStr_proven : FixFlagsStr := by
-  intro f
-  constructor
-  · intro h
-    simp [fixFlags, h]
-  · intro h1 h2
-    simp [fixFlags, h1, h2]
-
-/-- `_uniq` keeps exactly the same items. -/
-def UniqMembers : Prop := ∀ (l : List SetItem) (x : SetItem), x ∈ uniq l ↔ x ∈ l
-
-theorem uniqMembers_proven : UniqMembers := by
-  intro l x
-  simp [uniq, List.mem_eraseDups]
-
 /-- A pattern without a newline gets the plain position suffix, and no line or column. -/
 def MessagePlain : Prop :=
   ∀ (msg : String) (p : List Nat) (pos : Int), p.contains 10 = false →
@@ -97,22 +58,5 @@ theorem messagePlain_proven : MessagePlain := by
   intro msg p pos h
   have h' : ¬ 10 ∈ p := by simpa using h
   simp [patternMessage, h']
-
-/-- `_escape` and `_class_escape` agree on every single-character ASCII escape, except the ones
-that mean something else outside a set: `\b`, `\A`, `\B`, `\Z`, `\z` and the digits. -/
-def EscapeTwins : Prop :=
-  ∀ c < 128, c ≠ 98 ∧ c ≠ 65 ∧ c ≠ 66 ∧ c ≠ 90 ∧ c ≠ 122 ∧ ¬ (48 ≤ c ∧ c ≤ 57) →
-    let st : PSt := { tk := ⟨true, [], 0, none⟩, flags := 0 }
-    (match (escapeCode [92, c]).run st, (classEscape [92, c]).run st with
-     | .ok (a, _), .ok (b, _) => (match a, b with
-       | .literal x, .literal y => x == y
-       | .in_ x, .in_ y => x == y
-       | _, _ => false)
-     | .error a, .error b => a == b
-     | _, _ => false) = true
-
-theorem escapeTwins_proven : EscapeTwins := by
-  unfold EscapeTwins
-  decide +kernel
 
 end PyLean.TextLibs.Re
