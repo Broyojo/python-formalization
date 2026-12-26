@@ -1,0 +1,55 @@
+id: textlibs-path-ntpath-join-mixed-kinds
+title: "ntpath.join accepts a str and a bytes when the later one is absolute or has another drive"
+priority: P5
+kind: missing-error
+module: textlibs
+files: [Lib/ntpath.py]
+functions: ["join"]
+summary: |
+  `ntpath.join('a', b'/b')` returns `b'/b'`, `ntpath.join('c:/a', b'd:/b')` returns `b'd:/b'` and
+  `ntpath.join(b'a', 'c:')` returns `'c:'`. The other mixes of str and bytes raise
+  "TypeError: Can't mix strings and bytes in path components", as every mix does in posixpath.join.
+  `ntpath.join('c:/a', b'/b')` raises it too, since the drive of the first path is kept there.
+likelihood: |
+  Low. It needs str and bytes in one call, which is a mistake in the caller; the result is that the
+  mistake is noticed later, or only for some paths.
+maybe_intended: |
+  Perhaps tolerated: the first path is discarded in these cases, so nothing is concatenated.
+reproducer: |
+  import ntpath
+  import posixpath
+
+  def outcome(join, *args):
+      try:
+          return join(*args)
+      except TypeError as e:
+          return str(e)
+
+  got = [outcome(ntpath.join, 'a', b'/b'), outcome(ntpath.join, 'c:/a', b'd:/b'), outcome(ntpath.join, b'a', 'c:')]
+  others = [outcome(ntpath.join, 'a', b'b'), outcome(ntpath.join, 'c:/a', b'/b'), outcome(posixpath.join, 'a', b'/b')]
+  print(got, others)
+  if got == [b'/b', b'd:/b', 'c:'] and others == ["Can't mix strings and bytes in path components"] * 3:
+      print('REPRODUCED textlibs-path-ntpath-join-mixed-kinds')
+expected: |
+  TypeError("Can't mix strings and bytes in path components") for each of the three.
+observed: |
+  python3 3.15.2: b'/b', b'd:/b' and 'c:'. REPRODUCED.
+  main 3.16.0a2+dev and python3.14 3.14.4: the same. REPRODUCED. Each run twice, 2026-12-26.
+promised_by: |
+  Doc/library/os.path.rst:31-33: "All of these functions accept either only bytes or only string
+  objects as their parameters. The result is an object of the same type, if a path or file name is
+  returned." posixpath.join raises for every mix.
+cause: |
+  Lib/ntpath.py:113-119 and :120-126 replace result_drive, result_root and result_path by the parts of
+  the later path without an operation on both kinds, so no TypeError arises for the except clause at
+  :138. The test at :134-135 raises one only if the result has a drive, a path and no root.
+possible_fix: |
+  Compare the type of each path with that of the first before it is used, or call
+  genericpath._check_arg_types when the result is not of the type of the first path.
+duplicates: |
+  None found. #59385 (closed) asked for the message "Can't mix strings and bytes" and got it for the
+  mixes that raise; #17160 changed its text. Queries, gh search issues --repo python/cpython
+  --include-prs: ntpath join bytes str; ntpath join mix bytes; os.path.join bytes str Windows;
+  os.path.join mixing str bytes TypeError; ntpath join absolute bytes; ntpath bytes str TypeError.
+  bugforge README: no entry on ntpath.
+lean: lean/PyLean/TextLibs/PathNtJoin.lean (NtJoinRefusesMix)

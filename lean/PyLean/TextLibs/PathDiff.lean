@@ -1,6 +1,6 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.PathPxModel
-import PyLean.TextLibs.PathPxJoin
+import PyLean.TextLibs.PathNtJoin
 
 /-! `path.*` difftest cases; see `difftest/textlibs_diff.py`. -/
 
@@ -94,25 +94,44 @@ def encPV (v : PV) : Json := Json.arr #[toJson v.isb, toJson v.s]
 
 def enc2 (x : PV × PV) : Json := Json.arr #[encPV x.1, encPV x.2]
 
-/-- An argument of `path.pjoinobj`, `difftest/textlibs_pathobj_diff.py`: the state is the log of the `__fspath__` calls. -/
+/-- An argument of the `path.*obj` cases, `difftest/textlibs_pathobj_diff.py`: the state is the log of the calls. `"str"`, `"bytes"`:
+what `isinstance` finds (`"r"`: raises), and `"repr"` the class name (absent: raises). `"log"`: these questions are logged. -/
 def decJArg (j : Json) : Except String (JArg (List String)) := do
   let .ok c := j.getObjVal? "cls" | return .val (← decPV j)
-  let c : ClsName := ⟨← c.getStr?, ← getStr j "repr"⟩
-  let .ok k := j.getObjVal? "id" | return .other c
-  let k ← k.getStr?
-  let r : FsRes ← match j.getObjVal? "raise", j.getObjVal? "bad" with
-    | .ok e, _ => do pure (.raised ⟨← decExc e, ← getBool j "caught"⟩)
-    | _, .ok b => do pure (.bad (← b.getStr?))
-    | _, _ => do pure (.path (← decPV j))
-  return .fsp c fun s => (r, s ++ [k])
+  let k := match j.getObjVal? "id" with | .ok (.str k) => k | _ => ""
+  let r : Option FsRes ← match j.getObjVal? "id", j.getObjVal? "raise", j.getObjVal? "bad" with
+    | .error _, _, _ => pure none
+    | _, .ok e, _ => do pure (some (.raised ⟨← decExc e, ← getBool j "caught"⟩))
+    | _, _, .ok b => do pure (some (.bad (← b.getStr?)))
+    | _, _, _ => do pure (some (.path (← decPV j)))
+  let log := (j.getObjVal? "log").isOk
+  let step {α : Type} (tag : String) (r : Py α) (s : List String) : Py α × List String := (r, if log then s ++ [k ++ tag] else s)
+  let ask (key : String) : Py Bool := match j.getObjVal? key with
+    | .ok (.bool b) => .ok b
+    | .ok _ => .error (.valueError "cls")
+    | .error _ => .ok false
+  return .obj {
+    name := ← c.getStr?
+    fspath := r.map fun r s => (r, s ++ [k])
+    isStr := step ":class" (ask "str")
+    isBytes := step ":class" (ask "bytes")
+    clsRepr := step ":class" (match j.getObjVal? "repr" with | .ok (.str r) => .ok r | _ => .error (.valueError "cls")) }
 
-def runJoinObj (j : Json) : Except String Json := do
+def runObj (fn : String) (j : Json) : Except String Json := do
   let args ← (← (← field j "args").getArr?).toList.mapM decJArg
-  let (r, log) := joinJ (args.headD (.val ⟨false, []⟩)) (args.drop 1) []
-  return .mkObj [("ok", .mkObj [("r", encPy encPV r), ("log", toJson log)])]
+  let a := args.headD (.val ⟨false, []⟩)
+  let out {α : Type} (enc : α → Json) (r : Py α × List String) : Json := .mkObj [("ok", .mkObj [("r", encPy enc r.1), ("log", toJson r.2)])]
+  match fn with
+  | "path.pjoinobj" => return out encPV (joinJ a (args.drop 1) [])
+  | "path.njoinobj" => return out encPV (joinNJ a (args.drop 1) [])
+  | "path.psplitobj" => return out enc2 (splitJ a [])
+  | "path.psplitextobj" => return out enc2 (splitextJ a [])
+  | "path.nsplitdriveobj" => return out enc2 (splitdriveJ a [])
+  | "path.nsplitextobj" => return out enc2 (splitextNJ a [])
+  | _ => throw s!"unknown fn {fn}"
 
 def run (fn : String) (j : Json) : Except String Json := do
-  if fn = "path.pjoinobj" then return ← runJoinObj j
+  if fn.endsWith "obj" then return ← runObj fn j
   let args ← (← (← field j "args").getArr?).toList.mapM decArg
   let a := args.headD (.other "NoneType")
   let rest := args.drop 1

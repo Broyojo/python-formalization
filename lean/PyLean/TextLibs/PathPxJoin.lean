@@ -1,24 +1,20 @@
 import PyLean.TextLibs.PathPxSplit
 
 /-!
-`posixpath.join` (`Lib/posixpath.py:73-93`, 3.15.2) for every argument list. `__fspath__` of an argument is an arbitrary function of
-the interpreter state, which may raise, so that how often and in which order the arguments are read is part of the result.
+`posixpath.join` (`Lib/posixpath.py:73-93`, 3.15.2) for every argument list. `__fspath__` of an argument, and what
+`genericpath._check_arg_types` asks of it (`isinstance`, which a `__class__` property can answer, and the name of the class), are
+arbitrary functions of the interpreter state, which may raise, so that how often and in which order they are asked is part of the result.
 
 `joinJ` mirrors the body; `PxJoinAny` gives its result for every input; `join_unique` says that no other function satisfies it; the
 end of the file refutes wrong ones. (`joinP` of `PathModel.lean` is the stateless model that the callers of `join` use.)
 
-Scope: an instance of a subclass of `str` or `bytes` that overrides `startswith`, `endswith` or `+` is not modelled.
+Scope: a `str` or `bytes` is one that behaves as its text: an instance of a subclass that overrides something `join` uses (`__bool__`,
+`__len__`, `startswith`, `endswith`, `+`, or `__class__`) is not modelled.
 -/
 
 namespace PyLean.TextLibs.Path
 
 open PyLean
-
-/-- A class as the messages show it: its name in the text of `os.fspath`, and `repr(s.__class__.__name__)`. -/
-structure ClsName where
-  name : String
-  repr : String
-  deriving Repr, DecidableEq, Inhabited
 
 /-- An exception raised by Python code; `caught` is `isinstance(e, (TypeError, AttributeError, BytesWarning))`. -/
 structure Raised where
@@ -33,11 +29,19 @@ inductive FsRes where
   | raised (e : Raised)
   deriving Repr, DecidableEq, Inhabited
 
-/-- An argument: a `str` or `bytes`, an object with `__fspath__`, or any other object. -/
+/-- An object that is neither a `str` nor a `bytes`: the name of its type, its `__fspath__` if it has one, and what
+`_check_arg_types` finds: `isinstance(s, str)`, `isinstance(s, bytes)` and the text of `{s.__class__.__name__!r}`. -/
+structure ObjArg (σ : Type) where
+  name : String
+  fspath : Option (σ → FsRes × σ)
+  isStr : σ → Py Bool × σ
+  isBytes : σ → Py Bool × σ
+  clsRepr : σ → Py String × σ
+
+/-- An argument: a `str` or `bytes`, or another object. -/
 inductive JArg (σ : Type) where
   | val (v : PV)
-  | fsp (cls : ClsName) (call : σ → FsRes × σ)
-  | other (cls : ClsName)
+  | obj (o : ObjArg σ)
 
 variable {σ : Type}
 
@@ -54,12 +58,25 @@ def cut200 (t : String) : String :=
 def fspathJ (a : JArg σ) (s : σ) : Except Raised PV × σ :=
   match a with
   | .val v => (.ok v, s)
-  | .other c => (.error (typeE s!"expected str, bytes or os.PathLike object, not {cut200 c.name}"), s)
-  | .fsp c call =>
-    match call s with
-    | (.path v, s) => (.ok v, s)
-    | (.bad t, s) => (.error (typeE s!"expected {cut200 c.name}.__fspath__() to return str or bytes, not {cut200 t}"), s)
-    | (.raised e, s) => (.error e, s)
+  | .obj o =>
+    match o.fspath with
+    | none => (.error (typeE s!"expected str, bytes or os.PathLike object, not {cut200 o.name}"), s)
+    | some call =>
+      match call s with
+      | (.path v, s) => (.ok v, s)
+      | (.bad t, s) => (.error (typeE s!"expected {cut200 o.name}.__fspath__() to return str or bytes, not {cut200 t}"), s)
+      | (.raised e, s) => (.error e, s)
+
+/-- `isinstance(s, str)`, `isinstance(s, bytes)` and `{s.__class__.__name__!r}` (never asked of a `str` or `bytes`). -/
+def JArg.isStr : JArg σ → σ → Py Bool × σ
+  | .val v, s => (.ok (!v.isb), s)
+  | .obj o, s => o.isStr s
+def JArg.isBytes : JArg σ → σ → Py Bool × σ
+  | .val v, s => (.ok v.isb, s)
+  | .obj o, s => o.isBytes s
+def JArg.clsRepr : JArg σ → σ → Py String × σ
+  | .val v, s => (.ok (if v.isb then "'bytes'" else "'str'"), s)
+  | .obj o, s => o.clsRepr s
 
 def kindName (b : Bool) : String := if b then "bytes" else "str"
 
@@ -92,11 +109,29 @@ def loopJ (sep : PV) : List (JArg σ) → PV → σ → Except Raised PV × σ
       | .ok path => loopJ sep p path s
 
 /-- `genericpath._check_arg_types`, `Lib/genericpath.py:190-201`. -/
-def checkJ (fn : String) : List (JArg σ) → Bool → Bool → Except PyExc Unit
-  | [], hasstr, hasbytes => if hasstr && hasbytes then .error (.typeError "Can't mix strings and bytes in path components") else .ok ()
-  | .val v :: r, hasstr, hasbytes => if v.isb then checkJ fn r hasstr true else checkJ fn r true hasbytes
-  | .fsp c _ :: _, _, _ => .error (.typeError s!"{fn}() argument must be str, bytes, or os.PathLike object, not {c.repr}")
-  | .other c :: _, _, _ => .error (.typeError s!"{fn}() argument must be str, bytes, or os.PathLike object, not {c.repr}")
+def checkJ (fn : String) : List (JArg σ) → (hasstr hasbytes : Bool) → σ → Py Unit × σ
+  | [], hasstr, hasbytes, s =>
+    if hasstr && hasbytes then (.error (.typeError "Can't mix strings and bytes in path components"), s) else (.ok (), s)
+  | x :: r, hasstr, hasbytes, s =>
+    match x.isStr s with
+    | (.error e, s) => (.error e, s)
+    | (.ok true, s) => checkJ fn r true hasbytes s
+    | (.ok false, s) =>
+      match x.isBytes s with
+      | (.error e, s) => (.error e, s)
+      | (.ok true, s) => checkJ fn r hasstr true s
+      | (.ok false, s) =>
+        match x.clsRepr s with
+        | (.error e, s) => (.error e, s)
+        | (.ok n, s) => (.error (.typeError s!"{fn}() argument must be str, bytes, or os.PathLike object, not {n}"), s)
+
+/-- `except (TypeError, AttributeError, BytesWarning): genericpath._check_arg_types(fn, *args); raise`. -/
+def exceptJ {α : Type} (fn : String) (args : List (JArg σ)) (e : Raised) (s : σ) : Py α × σ :=
+  if e.caught then
+    match checkJ fn args false false s with
+    | (.error x, s) => (.error x, s)
+    | (.ok (), s) => (.error e.exc, s)
+  else (.error e.exc, s)
 
 /-- `posixpath.join(a, *p)`, `Lib/posixpath.py:73-93`. `_get_sep(a)` is of the kind of `a`. -/
 def joinJ (a : JArg σ) (p : List (JArg σ)) (s : σ) : Py PV × σ :=
@@ -106,12 +141,7 @@ def joinJ (a : JArg σ) (p : List (JArg σ)) (s : σ) : Py PV × σ :=
     let sep := getSepP (.val a)
     match loopJ sep p a s with
     | (.ok path, s) => (.ok path, s)
-    | (.error e, s) =>
-      if e.caught then
-        match checkJ "join" (.val a :: p) false false with
-        | .error x => (.error x, s)
-        | .ok () => (.error e.exc, s) -- `raise`
-      else (.error e.exc, s)
+    | (.error e, s) => exceptJ "join" (.val a :: p) e s
 
 /-! ### The statement -/
 
@@ -129,15 +159,39 @@ inductive Reads (k : Bool) : List (JArg σ) → σ → List (List Nat) → σ �
   | cons {b : JArg σ} {r : List (JArg σ)} {s s1 s2 : σ} {t : List Nat} {ts : List (List Nat)} :
     fspathJ b s = (.ok ⟨k, t⟩, s1) → Reads k r s1 ts s2 → Reads k (b :: r) s (t :: ts) s2
 
-/-- `os.fspath(b)` fails with a `TypeError`, an `AttributeError` or a `BytesWarning`, or gives the other kind than `k`. -/
-def BadPart (k : Bool) (b : JArg σ) (s s' : σ) : Prop :=
-  (∃ e, fspathJ b s = (.error e, s') ∧ e.caught = true) ∨ ∃ v, fspathJ b s = (.ok v, s') ∧ v.isb ≠ k
+/-- The text of `b.startswith(sep)` for a `b` of the kind `kb` and a `sep` of the other one. -/
+def mixText (kb : Bool) : String :=
+  if kb then "startswith first arg must be bytes or a tuple of bytes, not str" else "startswith first arg must be str or a tuple of str, not bytes"
 
-/-- The class of an argument that is neither a `str` nor a `bytes`. -/
-def JArg.cls? : JArg σ → Option ClsName
-  | .val _ => none
-  | .fsp c _ => some c
-  | .other c => some c
+/-- `os.fspath(b)` fails with `x`, a `TypeError`, an `AttributeError` or a `BytesWarning`, or it gives the other kind than `k`, and
+then `x` is the `TypeError` of `startswith`. -/
+def BadPart (k : Bool) (b : JArg σ) (s s' : σ) (x : PyExc) : Prop :=
+  (∃ e, fspathJ b s = (.error e, s') ∧ e.caught = true ∧ x = e.exc) ∨ ∃ v, fspathJ b s = (.ok v, s') ∧ v.isb ≠ k ∧ x = .typeError (mixText v.isb)
+
+/-- `isinstance` finds each argument, asked in order from the state `s`, to be a `str` or a `bytes`; the list says which are `bytes`.
+The second question is put only when the answer to the first is no. -/
+inductive Kinds : List (JArg σ) → σ → List Bool → σ → Prop where
+  | nil {s : σ} : Kinds [] s [] s
+  | str {x : JArg σ} {r : List (JArg σ)} {s s1 s2 : σ} {ks : List Bool} : x.isStr s = (.ok true, s1) → Kinds r s1 ks s2 → Kinds (x :: r) s (false :: ks) s2
+  | bytes {x : JArg σ} {r : List (JArg σ)} {s s1 s2 s3 : σ} {ks : List Bool} :
+    x.isStr s = (.ok false, s1) → x.isBytes s1 = (.ok true, s2) → Kinds r s2 ks s3 → Kinds (x :: r) s (true :: ks) s3
+
+/-- The arguments `args` of `fn` as `isinstance` sees them decide what comes of the exception `x`, from the state `s`.
+* All are `str` or `bytes`, and there are both: the `TypeError` "Can't mix ...".
+* All are of one kind: `x` itself.
+* The first that is neither: the `TypeError` with the name of its class. An exception of these questions replaces `x`. -/
+def Explained {α : Type} (fn : String) (args : List (JArg σ)) (x : PyExc) (s : σ) (R : Py α × σ) : Prop :=
+  (∀ ks s', Kinds args s ks s' →
+    (true ∈ ks → false ∈ ks → R = (.error (.typeError "Can't mix strings and bytes in path components"), s')) ∧
+    (true ∉ ks ∨ false ∉ ks → R = (.error x, s'))) ∧
+  (∀ pre (b : JArg σ) post ks s1 s2, args = pre ++ b :: post → Kinds pre s ks s1 →
+    (∀ e, b.isStr s1 = (.error e, s2) → R = (.error e, s2)) ∧
+    (b.isStr s1 = (.ok false, s2) → ∀ s3,
+      (∀ e, b.isBytes s2 = (.error e, s3) → R = (.error e, s3)) ∧
+      (b.isBytes s2 = (.ok false, s3) → ∀ s4,
+        (∀ e, b.clsRepr s3 = (.error e, s4) → R = (.error e, s4)) ∧
+        (∀ n, b.clsRepr s3 = (.ok n, s4) →
+          R = (.error (.typeError (fn ++ "() argument must be str, bytes, or os.PathLike object, not " ++ n)), s4)))))
 
 abbrev JoinFn := ∀ {σ : Type}, JArg σ → List (JArg σ) → σ → Py PV × σ
 
@@ -145,9 +199,8 @@ abbrev JoinFn := ∀ {σ : Type}, JArg σ → List (JArg σ) → σ → Py PV ×
 * An error of `os.fspath(a)` is the result.
 * When all are of one kind, the result is `joined`, of that kind.
 * An exception of a later argument that is no `TypeError`, `AttributeError` or `BytesWarning` is the result.
-* When a later one fails with one of these, or is of the other kind than `a`, the result is a `TypeError` about the arguments as they
-  were given: it names the class of the first of `p` that is no `str` or `bytes`, an `os.PathLike` too and even one that was never
-  read, and only when there is none says that the kinds are mixed. -/
+* When a later one fails with one of these, or is of the other kind than `a`, the arguments as they were given are looked at
+  (`Explained`), those that were never read too. -/
 def PxJoinSpec (F : JoinFn) : Prop :=
   ∀ (σ : Type) (a : JArg σ) (p : List (JArg σ)) (s s1 : σ),
     (∀ e, fspathJ a s = (.error e, s1) → F a p s = (.error e.exc, s1)) ∧
@@ -155,10 +208,7 @@ def PxJoinSpec (F : JoinFn) : Prop :=
       (∀ ts s2, Reads v.isb p s1 ts s2 → F a p s = (.ok ⟨v.isb, joined v.s ts⟩, s2)) ∧
       (∀ (pre : List (JArg σ)) (b : JArg σ) (post : List (JArg σ)) (ts : List (List Nat)) (s2 s3 : σ), p = pre ++ b :: post → Reads v.isb pre s1 ts s2 →
         (∀ e, fspathJ b s2 = (.error e, s3) → e.caught = false → F a p s = (.error e.exc, s3)) ∧
-        (BadPart v.isb b s2 s3 →
-          (∀ (q : List (JArg σ)) (x : JArg σ) (r : List (JArg σ)) (c : ClsName), p = q ++ x :: r → (∀ y ∈ q, y.cls? = none) → x.cls? = some c →
-            F a p s = (.error (.typeError ("join() argument must be str, bytes, or os.PathLike object, not " ++ c.repr)), s3)) ∧
-          ((∀ y ∈ p, y.cls? = none) → F a p s = (.error (.typeError "Can't mix strings and bytes in path components"), s3)))))
+        (∀ x, BadPart v.isb b s2 s3 x → Explained "join" (.val v :: p) x s3 (F a p s))))
 
 /-- What the documentation says of the parts: an absolute part discards all before it; an empty last part gives a path that ends in
 `/`, unless it is empty; and with no absolute part and `a` not empty, the path begins with `a`. -/
@@ -181,8 +231,9 @@ theorem stepJ_same (k : Bool) (p b : List Nat) : stepJ ⟨k, [47]⟩ ⟨k, p⟩ 
       · simp [h1, h2, h3]
       · simp [h1, h2, h3]
 
-theorem stepJ_mixed (k : Bool) (p : List Nat) (b : PV) (h : b.isb ≠ k) : ∃ e, stepJ ⟨k, [47]⟩ ⟨k, p⟩ b = .error e ∧ e.caught = true := by
-  refine ⟨_, by simp only [stepJ, affixJ, if_neg h, bind, Except.bind]; rfl, rfl⟩
+theorem stepJ_mixed (k : Bool) (p : List Nat) (b : PV) (h : b.isb ≠ k) : stepJ ⟨k, [47]⟩ ⟨k, p⟩ b = .error (typeE (mixText b.isb)) := by
+  simp only [stepJ, affixJ, if_neg h, bind, Except.bind]
+  cases hb : b.isb <;> cases k <;> simp_all [mixText, kindName, toString]
 
 theorem loopJ_reads {k : Bool} {pre : List (JArg σ)} {s s2 : σ} {ts : List (List Nat)} (h : Reads k pre s ts s2) :
     ∀ (rest : List (JArg σ)) (a : List Nat),
@@ -194,51 +245,78 @@ theorem loopJ_reads {k : Bool} {pre : List (JArg σ)} {s s2 : σ} {ts : List (Li
     simp only [List.cons_append, loopJ, h1, stepJ_same]
     exact ih rest _
 
-theorem checkJ_first (fn : String) (c : ClsName) (x : JArg σ) (r : List (JArg σ)) (hx : x.cls? = some c) :
-    ∀ (q : List (JArg σ)) (i j : Bool), (∀ y ∈ q, y.cls? = none) →
-      checkJ fn (q ++ x :: r) i j = .error (.typeError s!"{fn}() argument must be str, bytes, or os.PathLike object, not {c.repr}")
-  | [], i, j, _ => by
-    cases x with
-    | val v => simp [JArg.cls?] at hx
-    | fsp c' f => simp only [JArg.cls?, Option.some.injEq] at hx; subst hx; rfl
-    | other c' => simp only [JArg.cls?, Option.some.injEq] at hx; subst hx; rfl
-  | y :: q, i, j, h => by
-    have ih := fun i j => checkJ_first fn c x r hx q i j (fun z hz => h z (List.mem_cons_of_mem _ hz))
-    cases y with
-    | val v => cases hv : v.isb <;> simp [checkJ, hv, ih]
-    | fsp c' f => simpa [JArg.cls?] using h _ (List.mem_cons_self ..)
-    | other c' => simpa [JArg.cls?] using h _ (List.mem_cons_self ..)
+/-- `_check_arg_types` once the arguments `pre` have been seen. -/
+theorem checkJ_kinds (fn : String) {pre : List (JArg σ)} {s s1 : σ} {ks : List Bool} (h : Kinds pre s ks s1) :
+    ∀ (rest : List (JArg σ)) (i j : Bool),
+      checkJ fn (pre ++ rest) i j s = checkJ fn rest (i || decide (false ∈ ks)) (j || decide (true ∈ ks)) s1 := by
+  induction h with
+  | nil => intro rest i j; simp
+  | str h1 _ ih =>
+    intro rest i j
+    simp only [List.cons_append, checkJ, h1]
+    rw [ih]
+    simp
+  | bytes h1 h2 _ ih =>
+    intro rest i j
+    simp only [List.cons_append, checkJ, h1, h2]
+    rw [ih]
+    simp
 
-theorem checkJ_mixed (fn : String) : ∀ (p : List (JArg σ)) (i j : Bool), (∀ y ∈ p, y.cls? = none) →
-    (i = true ∨ ∃ v, .val v ∈ p ∧ v.isb = false) → (j = true ∨ ∃ v, .val v ∈ p ∧ v.isb = true) →
-    checkJ fn p i j = .error (.typeError "Can't mix strings and bytes in path components")
-  | [], i, j, _, hi, hj => by
-    have hi : i = true := by simpa using hi
-    have hj : j = true := by simpa using hj
-    simp [checkJ, hi, hj]
-  | y :: p, i, j, h, hi, hj => by
-    have ih := fun i j => checkJ_mixed fn p i j (fun z hz => h z (List.mem_cons_of_mem _ hz))
-    cases y with
-    | fsp c' f => simpa [JArg.cls?] using h _ (List.mem_cons_self ..)
-    | other c' => simpa [JArg.cls?] using h _ (List.mem_cons_self ..)
-    | val v =>
-      cases hv : v.isb with
+theorem explained_except {α : Type} (fn : String) (args : List (JArg σ)) (x : Raised) (hx : x.caught = true) (s : σ) :
+    Explained fn args x.exc s (exceptJ (α := α) fn args x s) := by
+  simp only [exceptJ, hx, ite_true]
+  refine ⟨fun ks s' h => ?_, fun pre b post ks s1 s2 e h => ?_⟩
+  · have := checkJ_kinds fn h [] false false
+    rw [List.append_nil] at this
+    rw [this]
+    refine ⟨fun h1 h2 => by simp [checkJ, h1, h2], fun h1 => ?_⟩
+    rcases h1 with h1 | h1 <;> simp [checkJ, h1]
+  · rw [e, checkJ_kinds fn h]
+    refine ⟨fun e h1 => by simp only [checkJ, h1], fun h1 s3 => ⟨fun e h2 => by simp only [checkJ, h1, h2], fun h2 s4 =>
+      ⟨fun e h3 => by simp only [checkJ, h1, h2, h3], fun n h3 => ?_⟩⟩⟩
+    simp only [checkJ, h1, h2, h3]
+    rfl
+
+/-- All arguments are found to be a `str` or a `bytes`, or there is a first one that is not. -/
+theorem kinds_cases : ∀ (p : List (JArg σ)) (s : σ),
+    (∃ ks s', Kinds p s ks s') ∨
+    ∃ pre b post ks s1 s2, p = pre ++ b :: post ∧ Kinds pre s ks s1 ∧
+      ((∃ e, b.isStr s1 = (.error e, s2)) ∨ (b.isStr s1 = (.ok false, s2) ∧ ∃ s3,
+        ((∃ e, b.isBytes s2 = (.error e, s3)) ∨ b.isBytes s2 = (.ok false, s3))))
+  | [], s => .inl ⟨_, _, .nil⟩
+  | b :: p, s => by
+    rcases h : b.isStr s with ⟨e | t, s1⟩
+    · exact .inr ⟨[], b, p, [], s, s1, rfl, .nil, .inl ⟨e, h⟩⟩
+    · cases t with
       | true =>
-        simp only [checkJ, hv, ite_true]
-        refine ih _ _ ?_ (.inl rfl)
-        rcases hi with hi | ⟨u, hu, hu2⟩
-        · exact .inl hi
-        · rcases List.mem_cons.1 hu with e | hu
-          · cases e; rw [hv] at hu2; cases hu2
-          · exact .inr ⟨u, hu, hu2⟩
+        rcases kinds_cases p s1 with ⟨ks, s', hk⟩ | ⟨pre, b', post, ks, s2, s3, e, hk, hx⟩
+        · exact .inl ⟨_, _, .str h hk⟩
+        · exact .inr ⟨b :: pre, b', post, _, s2, s3, by rw [e]; rfl, .str h hk, hx⟩
       | false =>
-        simp only [checkJ, hv, Bool.false_eq_true, ite_false]
-        refine ih _ _ (.inl rfl) ?_
-        rcases hj with hj | ⟨u, hu, hu2⟩
-        · exact .inl hj
-        · rcases List.mem_cons.1 hu with e | hu
-          · cases e; rw [hv] at hu2; cases hu2
-          · exact .inr ⟨u, hu, hu2⟩
+        rcases h2 : b.isBytes s1 with ⟨e | t, s2⟩
+        · exact .inr ⟨[], b, p, [], s, s1, rfl, .nil, .inr ⟨h, s2, .inl ⟨e, h2⟩⟩⟩
+        · cases t with
+          | false => exact .inr ⟨[], b, p, [], s, s1, rfl, .nil, .inr ⟨h, s2, .inr h2⟩⟩
+          | true =>
+            rcases kinds_cases p s2 with ⟨ks, s', hk⟩ | ⟨pre, b', post, ks, s3, s4, e, hk, hx⟩
+            · exact .inl ⟨_, _, .bytes h h2 hk⟩
+            · exact .inr ⟨b :: pre, b', post, _, s3, s4, by rw [e]; rfl, .bytes h h2 hk, hx⟩
+
+theorem explained_unique {α : Type} {fn : String} {args : List (JArg σ)} {x : PyExc} {s : σ} {R R' : Py α × σ}
+    (h : Explained fn args x s R) (h' : Explained fn args x s R') : R = R' := by
+  rcases kinds_cases args s with ⟨ks, s', hk⟩ | ⟨pre, b, post, ks, s1, s2, e, hk, ⟨e', h1⟩ | ⟨h1, s3, ⟨e', h2⟩ | h2⟩⟩
+  · by_cases h1 : true ∈ ks
+    · by_cases h2 : false ∈ ks
+      · exact ((h.1 ks s' hk).1 h1 h2).trans ((h'.1 ks s' hk).1 h1 h2).symm
+      · exact ((h.1 ks s' hk).2 (.inr h2)).trans ((h'.1 ks s' hk).2 (.inr h2)).symm
+    · exact ((h.1 ks s' hk).2 (.inl h1)).trans ((h'.1 ks s' hk).2 (.inl h1)).symm
+  · exact ((h.2 pre b post ks s1 s2 e hk).1 e' h1).trans ((h'.2 pre b post ks s1 s2 e hk).1 e' h1).symm
+  · exact (((h.2 pre b post ks s1 s2 e hk).2 h1 s3).1 e' h2).trans (((h'.2 pre b post ks s1 s2 e hk).2 h1 s3).1 e' h2).symm
+  · have f := ((h.2 pre b post ks s1 s2 e hk).2 h1 s3).2 h2
+    have g := ((h'.2 pre b post ks s1 s2 e hk).2 h1 s3).2 h2
+    rcases h3 : b.clsRepr s3 with ⟨e' | n, s4⟩
+    · exact ((f s4).1 e' h3).trans ((g s4).1 e' h3).symm
+    · exact ((f s4).2 n h3).trans ((g s4).2 n h3).symm
 
 theorem getSep_pv (v : PV) : getSepP (.val v) = ⟨v.isb, [47]⟩ := by
   obtain ⟨b, t⟩ := v; cases b <;> simp [getSepP]
@@ -246,20 +324,14 @@ theorem getSep_pv (v : PV) : getSepP (.val v) = ⟨v.isb, [47]⟩ := by
 theorem joinJ_ok {a : JArg σ} {p : List (JArg σ)} {s s1 : σ} {v : PV} (h : fspathJ a s = (.ok v, s1)) :
     joinJ a p s = match loopJ ⟨v.isb, [47]⟩ p v s1 with
       | (.ok path, s) => (.ok path, s)
-      | (.error e, s) =>
-        if e.caught then
-          match checkJ "join" (.val v :: p) false false with
-          | .error x => (.error x, s)
-          | .ok () => (.error e.exc, s)
-        else (.error e.exc, s) := by
+      | (.error e, s) => exceptJ "join" (.val v :: p) e s := by
   simp only [joinJ, h, getSep_pv]
 
-theorem loopJ_bad {k : Bool} {b : JArg σ} {post : List (JArg σ)} {s s' : σ} {t : List Nat} (h : BadPart k b s s') :
-    ∃ e, loopJ ⟨k, [47]⟩ (b :: post) ⟨k, t⟩ s = (.error e, s') ∧ e.caught = true := by
-  rcases h with ⟨e, h, hc⟩ | ⟨u, h, hu⟩
-  · exact ⟨e, by simp only [loopJ, h], hc⟩
-  · obtain ⟨e, h2, hc⟩ := stepJ_mixed k t u hu
-    exact ⟨e, by simp only [loopJ, h, h2], hc⟩
+theorem loopJ_bad {k : Bool} {b : JArg σ} {post : List (JArg σ)} {s s' : σ} {t : List Nat} {x : PyExc} (h : BadPart k b s s' x) :
+    ∃ e, loopJ ⟨k, [47]⟩ (b :: post) ⟨k, t⟩ s = (.error e, s') ∧ e.caught = true ∧ e.exc = x := by
+  rcases h with ⟨e, h, hc, rfl⟩ | ⟨u, h, hu, rfl⟩
+  · exact ⟨e, by simp only [loopJ, h], hc, rfl⟩
+  · exact ⟨typeE (mixText u.isb), by simp only [loopJ, h, stepJ_mixed k t u hu], rfl, rfl⟩
 
 theorem pxJoinSpec_joinJ : PxJoinSpec @joinJ := by
   intro σ a p s s1
@@ -270,49 +342,13 @@ theorem pxJoinSpec_joinJ : PxJoinSpec @joinJ := by
     rfl
   · have hl := loopJ_reads hr (b :: post) v.s
     rw [← hp] at hl
-    refine ⟨fun e h1 hc => ?_, fun hb => ?_⟩
+    refine ⟨fun e h1 hc => ?_, fun x hb => ?_⟩
     · have h2 : loopJ ⟨v.isb, [47]⟩ (b :: post) ⟨v.isb, joined v.s ts⟩ s2 = (.error e, s3) := by simp only [loopJ, h1]
       rw [joinJ_ok h, hl.trans h2]
-      simp only [hc, Bool.false_eq_true, ite_false]
-    · obtain ⟨e, h2, hc⟩ := loopJ_bad (post := post) (t := joined v.s ts) hb
-      have key : ∀ x, checkJ "join" (.val v :: p) false false = .error x → joinJ a p s = (.error x, s3) := by
-        intro x hx
-        rw [joinJ_ok h, hl.trans h2]
-        simp only [hc, ite_true, hx]
-      refine ⟨fun q x r c e1 hq hx => ?_, fun hall => ?_⟩
-      · refine key _ ?_
-        have := checkJ_first "join" c x r hx (.val v :: q) false false (by
-          intro y hy
-          rcases List.mem_cons.1 hy with rfl | hy
-          · rfl
-          · exact hq y hy)
-        rw [List.cons_append, ← e1] at this
-        rw [this]
-        rfl
-      · refine key _ ?_
-        have hbm : b ∈ p := by rw [hp]; simp
-        obtain ⟨u, rfl⟩ : ∃ u, b = .val u := by
-          have := hall b hbm
-          cases b with
-          | val u => exact ⟨u, rfl⟩
-          | fsp c f => simp [JArg.cls?] at this
-          | other c => simp [JArg.cls?] at this
-        have hu : u.isb ≠ v.isb := by
-          rcases hb with ⟨e, h3, _⟩ | ⟨u', h3, h4⟩
-          · simp [fspathJ] at h3
-          · simp only [fspathJ, Prod.mk.injEq, Except.ok.injEq] at h3
-            rw [h3.1]; exact h4
-        refine checkJ_mixed "join" (.val v :: p) false false ?_ (.inr ?_) (.inr ?_)
-        · intro y hy
-          rcases List.mem_cons.1 hy with rfl | hy
-          · rfl
-          · exact hall y hy
-        · cases hv : v.isb with
-          | false => exact ⟨v, List.mem_cons_self .., hv⟩
-          | true => exact ⟨u, List.mem_cons_of_mem _ hbm, by rw [hv] at hu; simpa using hu⟩
-        · cases hv : v.isb with
-          | true => exact ⟨v, List.mem_cons_self .., hv⟩
-          | false => exact ⟨u, List.mem_cons_of_mem _ hbm, by rw [hv] at hu; simpa using hu⟩
+      simp only [exceptJ, hc, Bool.false_eq_true, ite_false]
+    · obtain ⟨e, h2, hc, rfl⟩ := loopJ_bad (post := post) (t := joined v.s ts) hb
+      rw [joinJ_ok h, hl.trans h2]
+      exact explained_except "join" _ e hc s3
 
 theorem pxJoinedDoc : PxJoinedDoc := by
   refine ⟨fun a l b r h => ?_, fun a l => ?_, fun a ts => ?_⟩
@@ -350,54 +386,30 @@ theorem pxJoinAny_proven : PxJoinAny := ⟨pxJoinSpec_joinJ, pxJoinedDoc⟩
 theorem reads_cases (k : Bool) : ∀ (p : List (JArg σ)) (s : σ),
     (∃ ts s2, Reads k p s ts s2) ∨
     ∃ pre b post ts s2 s3, p = pre ++ b :: post ∧ Reads k pre s ts s2 ∧
-      ((∃ e, fspathJ b s2 = (.error e, s3) ∧ e.caught = false) ∨ BadPart k b s2 s3)
+      ((∃ e, fspathJ b s2 = (.error e, s3) ∧ e.caught = false) ∨ ∃ x, BadPart k b s2 s3 x)
   | [], s => .inl ⟨_, _, .nil⟩
   | b :: p, s => by
     rcases h : fspathJ b s with ⟨e | v, s1⟩
     · refine .inr ⟨[], b, p, [], s, s1, rfl, .nil, ?_⟩
       cases hc : e.caught with
       | false => exact .inl ⟨e, h, hc⟩
-      | true => exact .inr (.inl ⟨e, h, hc⟩)
+      | true => exact .inr ⟨_, .inl ⟨e, h, hc, rfl⟩⟩
     · by_cases hk : v.isb = k
       · have h : fspathJ b s = (.ok ⟨k, v.s⟩, s1) := by rw [h, ← hk]
         rcases reads_cases k p s1 with ⟨ts, s2, hr⟩ | ⟨pre, b', post, ts, s2, s3, e, hr, hx⟩
         · exact .inl ⟨_, _, .cons h hr⟩
         · exact .inr ⟨b :: pre, b', post, _, s2, s3, by rw [e]; rfl, .cons h hr, hx⟩
-      · exact .inr ⟨[], b, p, [], s, s1, rfl, .nil, .inr (.inr ⟨v, h, hk⟩)⟩
-
-/-- There is a first argument that is no `str` or `bytes`, or none. -/
-theorem cls_cases : ∀ (p : List (JArg σ)),
-    (∀ y ∈ p, y.cls? = none) ∨ ∃ q x r c, p = q ++ x :: r ∧ (∀ y ∈ q, y.cls? = none) ∧ x.cls? = some c
-  | [] => .inl (by simp)
-  | y :: p => by
-    cases hy : y.cls? with
-    | some c => exact .inr ⟨[], y, p, c, rfl, by simp, hy⟩
-    | none =>
-      rcases cls_cases p with h | ⟨q, x, r, c, e, hq, hx⟩
-      · left
-        intro z hz
-        rcases List.mem_cons.1 hz with rfl | hz
-        · exact hy
-        · exact h z hz
-      · refine .inr ⟨y :: q, x, r, c, by rw [e]; rfl, ?_, hx⟩
-        intro z hz
-        rcases List.mem_cons.1 hz with rfl | hz
-        · exact hy
-        · exact hq z hz
+      · exact .inr ⟨[], b, p, [], s, s1, rfl, .nil, .inr ⟨_, .inr ⟨v, h, hk, rfl⟩⟩⟩
 
 theorem join_unique {F : JoinFn} (hF : PxJoinSpec F) (a : JArg σ) (p : List (JArg σ)) (s : σ) : F a p s = joinJ a p s := by
   rcases h : fspathJ a s with ⟨e | v, s1⟩
   · exact ((hF σ a p s s1).1 e h).trans ((pxJoinSpec_joinJ σ a p s s1).1 e h).symm
   · have f := (hF σ a p s s1).2 v h
     have g := (pxJoinSpec_joinJ σ a p s s1).2 v h
-    rcases reads_cases v.isb p s1 with ⟨ts, s2, hr⟩ | ⟨pre, b, post, ts, s2, s3, hp, hr, ⟨e, h1, hc⟩ | hb⟩
+    rcases reads_cases v.isb p s1 with ⟨ts, s2, hr⟩ | ⟨pre, b, post, ts, s2, s3, hp, hr, ⟨e, h1, hc⟩ | ⟨x, hb⟩⟩
     · exact (f.1 ts s2 hr).trans (g.1 ts s2 hr).symm
     · exact ((f.2 pre b post ts s2 s3 hp hr).1 e h1 hc).trans ((g.2 pre b post ts s2 s3 hp hr).1 e h1 hc).symm
-    · have f := (f.2 pre b post ts s2 s3 hp hr).2 hb
-      have g := (g.2 pre b post ts s2 s3 hp hr).2 hb
-      rcases cls_cases p with hall | ⟨q, x, r, c, e, hq, hx⟩
-      · exact (f.2 hall).trans (g.2 hall).symm
-      · exact (f.1 q x r c e hq hx).trans (g.1 q x r c e hq hx).symm
+    · exact explained_unique ((f.2 pre b post ts s2 s3 hp hr).2 x hb) ((g.2 pre b post ts s2 s3 hp hr).2 x hb)
 
 /-! ### Wrong functions -/
 
@@ -429,7 +441,12 @@ def joinNoCheck : JoinFn := fun a p s =>
 /-- Every exception of the loop leads to the check. -/
 def joinCatchAll : JoinFn := fun {σ} a p s =>
   joinJ a (p.map fun (b : JArg σ) => match b with
-    | .fsp c f => .fsp c fun s => match f s with | (.raised e, s) => (.raised { e with caught := true }, s) | r => r
+    | .obj o => .obj { o with fspath := o.fspath.map fun f s => match f s with | (.raised e, s) => (.raised { e with caught := true }, s) | r => r }
+    | b => b) s
+/-- `isinstance` is the type of the object. -/
+def joinTypeOnly : JoinFn := fun {σ} a p s =>
+  joinJ a (p.map fun (b : JArg σ) => match b with
+    | .obj o => .obj { o with isStr := fun s => (.ok false, s), isBytes := fun s => (.ok false, s) }
     | b => b) s
 /-- The mix is seen before a wrong type. -/
 def joinMixFirst : JoinFn := fun a p s =>
@@ -438,9 +455,9 @@ def joinMixFirst : JoinFn := fun a p s =>
   | r => r
 
 def str (t : List Nat) : JArg (List Nat) := .val ⟨false, t⟩
-def PL : ClsName := ⟨"PL", "'PL'"⟩
-/-- `__fspath__` logs its number. -/
-def pl (n : Nat) (r : FsRes) : JArg (List Nat) := .fsp PL fun s => (r, n :: s)
+/-- `__fspath__` logs its number; `isinstance` finds a `str` when `lie` is set. -/
+def pl (n : Nat) (r : FsRes) (lie : Bool := false) : JArg (List Nat) :=
+  .obj ⟨"PL", some fun s => (r, n :: s), fun s => (.ok lie, s), fun s => (.ok false, s), fun s => (.ok "'PL'", s)⟩
 
 theorem not_joinTwo : ¬ PxJoinSpec @joinTwo := fun h => by
   have := join_unique h (str [97]) [str [98], str [99]] []; revert this; decide +kernel
@@ -456,6 +473,9 @@ theorem not_joinCatchAll : ¬ PxJoinSpec @joinCatchAll := fun h => by
   have := join_unique h (str [97]) [pl 1 (.raised ⟨.valueError "x", false⟩)] []; revert this; decide +kernel
 theorem not_joinMixFirst : ¬ PxJoinSpec @joinMixFirst := fun h => by
   have := join_unique h (str [97]) [pl 1 (.path ⟨true, [98]⟩)] []; revert this; decide +kernel
+/-- `join('a', Mock(spec=str))`. -/
+theorem not_joinTypeOnly : ¬ PxJoinSpec @joinTypeOnly := fun h => by
+  have := join_unique h (str [97]) [pl 1 (.bad "int") true] []; revert this; decide +kernel
 
 end WrongJoin
 

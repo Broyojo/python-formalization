@@ -272,7 +272,7 @@ def upperA (s : List Nat) : List Nat := s.map fun c => if 97 ≤ c ∧ c ≤ 122
 def findFrom (c : Nat) (s : List Nat) (start : Nat) : Option Nat :=
   ((s.drop start).findIdx? (· == c)).map (· + start)
 
-/-- The fallback `splitroot`, `Lib/ntpath.py:176-213`. -/
+/-- The fallback `splitroot`, `Lib/ntpath.py:174-216`. -/
 def splitrootN (p : List Nat) : List Nat × List Nat × List Nat :=
   let n := toBack p
   if n.head? == some 92 then
@@ -297,7 +297,7 @@ def isabsN (a : PathArg) : Py Bool := do
   let s := toBack (v.s.take 3)
   return (s.drop 1).take 2 == [58, 92] || s.take 2 == [92, 92]
 
-/-- `ntpath.splitext`, `Lib/ntpath.py:243-247`. -/
+/-- `ntpath.splitext`, `Lib/ntpath.py:245-250`. -/
 def splitextN (a : PathArg) : Py (PV × PV) := do
   let v ← fspath a
   let (r, e) := splitextL v.s 92 (some 47)
@@ -339,7 +339,7 @@ structure JSt where
   p : PV
   deriving Repr, Inhabited
 
-/-- One `p` of the `for`, `Lib/ntpath.py:113-132`. `none` is a `TypeError` in the `try`. `isb` is the
+/-- One `p` of the `for`, `Lib/ntpath.py:111-132`. `none` is a `TypeError` in the `try`. `isb` is the
 kind of `seps`. -/
 def joinStepN (isb : Bool) (st : JSt) (q : PV) : Option JSt :=
   let (d, r, t) := splitrootN q.s
@@ -363,7 +363,7 @@ def joinStepN (isb : Bool) (st : JSt) (q : PV) : Option JSt :=
       else relative pd
     else relative st.d
 
-/-- `ntpath.join`, `Lib/ntpath.py:98-145`. -/
+/-- `ntpath.join`, `Lib/ntpath.py:99-140`. -/
 def joinN (a : PathArg) (ps : List PathArg) : Py PV := do
   let a0 ← fspath a
   let e0 : PV := ⟨a0.isb, []⟩
