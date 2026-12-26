@@ -252,22 +252,18 @@ theorem markupNext_cons {s lit rest : Str} {f : Option MField}
 
 theorem fieldNameSplit_n {s : Str} {st : FSt} {first : Str} {idx : Option Nat} {rest : Str} {st' : FSt}
     (h : fieldNameSplit s st = .ok (first, idx, rest, st')) : st'.n ≤ st.n + 1 ∧ st'.kw = st.kw := by
-  have := autoNumberingRule_proven s st first idx rest st' h
   simp only [fieldNameSplit, bind, Except.bind] at h
   revert h
   rcases fieldInteger (s.takeWhile (fun c => !isFieldStop c)) with e | i
   · intro h; cases h
   · intro h
     simp only at h
-    split at h
-    · revert h
-      split
-      · intro h; cases h
-      · intro h
-        split at h <;> simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h <;>
-          obtain ⟨-, -, -, rfl⟩ := h <;> simp
-    · split at h <;> simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h <;>
-        obtain ⟨-, -, -, rfl⟩ := h <;> simp
+    repeat' split at h
+    all_goals first
+      | cases h; done
+      | (simp only [Except.ok.injEq, Prod.mk.injEq] at h
+         obtain ⟨-, -, -, rfl⟩ := h
+         simp)
 
 theorem getFieldObject_n {s : Str} {args : Option (List GObj)} {kw : Option KwMap} {st : FSt} {o : GObj}
     {st' : FSt} (h : getFieldObject s args kw st = .ok (o, st')) : st'.n ≤ st.n + 1 := by

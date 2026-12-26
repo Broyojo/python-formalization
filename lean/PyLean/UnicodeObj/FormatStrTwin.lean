@@ -263,10 +263,11 @@ theorem getField_first (args kwargs : GObj) (fn : Str) (k : FKey)
 /-- `get_field_object` against `CWorded`'s numbering and `get_field`, for every field name and
 every pair of numbering states that correspond: the same object or the same exception. -/
 theorem field_twin (b : Prop) (args : List GObj) (kwargs : List (Str × GObj)) (fn : Str) (st : FSt) (ai : AutoIdx)
-    (hR : AR st ai) (hn : st.n ≤ ssizeMax) :
+    (hR : AR st ai) (hn : st.n < anMax) :
     RelR b (fun (a : GObj × FSt) (b : GObj × AutoIdx × FKey) => a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + 1)
       (getFieldObject fn (some args) (kwOf kwargs) st)
       (pyPre withFieldC (.tuple args) (.dict kwargs) fn ai) := by
+  have hn' : (st.n : Int) ≤ ssizeMax := by rw [ssizeMax_val]; unfold anMax at hn; omega
   have hgf : withFieldC.getField = fGetField fbU baseC := rfl
   simp only [pyPre, hgf]
   generalize hfirst : fn.takeWhile (fun c => !isFieldStop c) = first
@@ -288,7 +289,7 @@ theorem field_twin (b : Prop) (args : List GObj) (kwargs : List (Str × GObj)) (
       have hp : fnsFirst fn = .ok (.str []) := by simp [fnsFirst, hfirst, hfi, bind, Except.bind]
       rcases hR with ⟨ha, hn0, rfl⟩ | ⟨ha, hn1, rfl⟩ | ⟨ha, rfl⟩
       · have hc : fieldNameSplit fn st = .ok ([], some st.n, rest, { st with an := .auto, n := st.n + 1 }) := by
-          simp [fieldNameSplit, hfirst, hrest, hfi, ha, autonumberStateError, bind, Except.bind, pure, Except.pure]
+          simp [fieldNameSplit, hfirst, hrest, hfi, ha, hn, autonumberStateError, bind, Except.bind, pure, Except.pure]
         have hr : renumber (.str []) fn (.idx 0) = .ok (decStr 0 ++ fn, .idx 1) := rfl
         have hg := getField_auto (.tuple args) (.dict kwargs) 0 (by decide) fn hfirst
         simp only [getFieldObject, hc, hp, hr, hg, hrest, bind, Except.bind, ← walk_eq]
@@ -300,9 +301,9 @@ theorem field_twin (b : Prop) (args : List GObj) (kwargs : List (Str × GObj)) (
           · exact relR_err e _ rfl
           · right; refine ⟨rfl, Or.inr (Or.inl ⟨rfl, by simp, rfl⟩), by simp⟩
       · have hc : fieldNameSplit fn st = .ok ([], some st.n, rest, { st with an := .auto, n := st.n + 1 }) := by
-          simp [fieldNameSplit, hfirst, hrest, hfi, ha, autonumberStateError, bind, Except.bind, pure, Except.pure]
+          simp [fieldNameSplit, hfirst, hrest, hfi, ha, hn, autonumberStateError, bind, Except.bind, pure, Except.pure]
         have hr : renumber (.str []) fn (.idx st.n) = .ok (decStr st.n ++ fn, .idx (st.n + 1)) := rfl
-        have hg := getField_auto (.tuple args) (.dict kwargs) st.n hn fn hfirst
+        have hg := getField_auto (.tuple args) (.dict kwargs) st.n hn' fn hfirst
         simp only [getFieldObject, hc, hp, hr, hg, hrest, bind, Except.bind, ← walk_eq]
         rw [cGetValue_tuple]
         rcases args[st.n]? with _ | x
@@ -639,12 +640,12 @@ theorem loop_twin (args : List GObj) (kwargs : List (Str × GObj)) (E : Str → 
     (hfmt : self.formatField = fFormatField fbU)
     (hplain : ∀ spec used ai, (∀ c ∈ spec, c ≠ 123 ∧ c ≠ 125) →
       self.vformatI (.str spec) (.tuple args) (.dict kwargs) used (depth - 1) ai = .ok (spec, ai, used))
-    (hE : ∀ spec st ai used, AR st ai → st.n + spec.length ≤ ssizeMax → 1 ≤ nOpen spec →
-      RelR B (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) => a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + spec.length)
+    (hE : ∀ spec st ai used, AR st ai → st.n + nOpen spec ≤ anMax → 1 ≤ nOpen spec →
+      RelR B (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) => a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + nOpen spec)
         (E spec st) (self.vformatI (.str spec) (.tuple args) (.dict kwargs) used (depth - 1) ai)) :
     ∀ (fuel : Nat) (s : List Nat) (st : FSt) (ai : AutoIdx) (used : List FKey) (out : Str) (res : List Str),
-      AR st ai → st.n + s.length ≤ ssizeMax → out = res.flatten →
-      RelR B (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) => a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + s.length)
+      AR st ai → st.n + nOpen s ≤ anMax → out = res.flatten →
+      RelR B (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) => a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + nOpen s)
         (doMarkup E (some args) (kwOf kwargs) fuel s st out)
         (vfLoop self (.tuple args) (.dict kwargs) depth (parserRun fuel s).items (parserRun fuel s).stop res ai used) := by
   intro fuel
@@ -711,7 +712,7 @@ theorem loop_twin (args : List GObj) (kwargs : List (Str × GObj)) (E : Str → 
         have hfs : FS.ofOpt (some (g.spec.getD [])) = .str (g.spec.getD []) := rfl
         rw [hfs]
         have hspec : RelR B (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) =>
-              a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ p1.2.n + (g.spec.getD []).length)
+              a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ p1.2.n + nOpen (g.spec.getD []))
             (specStep E g p1.2)
             (self.vformatI (.str (g.spec.getD [])) (.tuple args) (.dict kwargs) (addKey used p2.2.2) (depth - 1) p2.2.1) := by
           unfold specStep
@@ -751,11 +752,12 @@ same exception. Every other `IndexError`, the `[N]` lookups of a field name's re
 compared exactly. The first conjunct is the walk of a field name's rest alone: `get_field_object`'s
 loop (`getattr`, `getitem_sequence`/`getitem_idx` by `PySequence_Check`, `getitem_str`) is
 `Formatter.get_field`'s loop (`getattr`, `obj[i]`, `obj[name]`) for every object, rest and fuel. The
-length bound is the `str` type invariant (`PY_SSIZE_T_MAX`). That the recursion clause is a real
+bound is a stated limit: the number of the next automatic field is a C `int`, so the string has at
+most `INT_MAX` `{` (every automatic field takes one). That the recursion clause is a real
 difference from `Formatter` is `FormatterTwinNested`. -/
 def FormatterTwin : Prop :=
   (∀ (fuel : Nat) (o : GObj) (r : Str), walkField fuel o r = walkRest fbU fuel o r) ∧
-  ∀ (s : Str) (args : List GObj) (kwargs : List (Str × GObj)), (s.length : Int) ≤ ssizeMax →
+  ∀ (s : Str) (args : List GObj) (kwargs : List (Str × GObj)), s.count 123 ≤ anMax →
     doStringFormat s args (kwOf kwargs) = fFormat fbU cFormatter (.str s) args kwargs
 
 /-- The same without the recursion clause: `str.format` is `CWorded` with `Formatter`'s own
@@ -794,9 +796,9 @@ theorem formatterTwin_proven : FormatterTwin := by
   -- level 1: the spec of a top-level field; a field in it whose spec holds a `{` raises on both
   -- sides (C: build_string at depth 0; CWorded: _vformat at depth 0 with a `{`)
   have hE1 : ∀ (spec : Str) (st : FSt) (ai : AutoIdx) (used : List FKey), AR st ai →
-      st.n + spec.length ≤ ssizeMax → 1 ≤ nOpen spec →
+      st.n + nOpen spec ≤ anMax → 1 ≤ nOpen spec →
       RelR False (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) =>
-          a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + spec.length)
+          a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + nOpen spec)
         (buildString (some args) (kwOf kwargs) 0 spec st)
         ((cSelfK 3).vformatI (.str spec) (.tuple args) (.dict kwargs) used (1 - 1) ai) := by
     intro spec st ai used _ _ h1
@@ -811,9 +813,9 @@ theorem formatterTwin_proven : FormatterTwin := by
     rw [cSelfK_vformatI, if_neg hc]
     exact plain_spec (cSelfK 2) rfl spec _ _ used _ ai (by decide) hs
   have hE2 : ∀ (spec : Str) (st : FSt) (ai : AutoIdx) (used : List FKey), AR st ai →
-      st.n + spec.length ≤ ssizeMax → 1 ≤ nOpen spec →
+      st.n + nOpen spec ≤ anMax → 1 ≤ nOpen spec →
       RelR False (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) =>
-          a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + spec.length)
+          a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + nOpen spec)
         (buildString (some args) (kwOf kwargs) 1 spec st)
         ((cSelfK 4).vformatI (.str spec) (.tuple args) (.dict kwargs) used (2 - 1) ai) := by
     intro spec st ai used hR hb _
@@ -837,7 +839,7 @@ theorem formatterTwin_proven : FormatterTwin := by
     rw [cSelfK_vformatI, if_neg hc]
     exact plain_spec (cSelfK 3) rfl spec _ _ used _ ai (by decide) hs
   have key := loop_twin args kwargs _ (cSelfK 4) 2 False rfl rfl rfl hplain2 hE2 (s.length + 1) s {} (.idx 0) [] [] []
-    (Or.inl ⟨rfl, rfl, rfl⟩) (by simpa using hlen) rfl
+    (Or.inl ⟨rfl, rfl, rfl⟩) (by simpa [nOpen] using hlen) rfl
   have hk := relR_bind (Q := fun (x y : Str) => x = y) (g := fun r => .ok r.1) (f := fun p => .ok p.1) key
     (by intro a b h; right; exact h.1)
   rw [← hC, ← hP] at hk

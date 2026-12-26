@@ -216,7 +216,16 @@ inductive ANState where
   | init | auto | manual
   deriving Repr, DecidableEq
 
-/-- What changes while a format string is processed. `kw` is the keys asked of the mapping. -/
+/-- `INT_MAX`: `an_field_number` (unicode_format.h:32) is a C `int`. -/
+def anMax : Nat := 2147483647
+
+/-- What the model gives where `(auto_number->an_field_number)++` (unicode_format.h:385) would leave
+`int`, in the automatic field after the first `INT_MAX` ones. This is no Python outcome: nothing is
+claimed about CPython there, and the statements about numbering carry the bound. -/
+def anOverflow : PyExc := .named "CUndefinedBehavior" "~an_field_number past INT_MAX"
+
+/-- What changes while a format string is processed. `n` is `an_field_number`, never above
+`INT_MAX` (`fieldNameSplit`). `kw` is the keys asked of the mapping. -/
 structure FSt where
   an : ANState := .init
   n : Nat := 0
@@ -235,7 +244,7 @@ def autonumberStateError (state : ANState) (empty : Bool) : Py Unit :=
     .error (.valueError "cannot switch from automatic field numbering to manual field specification")
   else .ok ()
 
-/-- `field_name_split`, unicode_format.h:320-389, with `auto_number` present: first, its index,
+/-- `field_name_split`, unicode_format.h:321-389, with `auto_number` present: first, its index,
 the rest of the name, the state. -/
 def fieldNameSplit (s : Str) (st : FSt) : Py (Str × Option Nat × Str × FSt) := do
   let first := s.takeWhile (fun c => !isFieldStop c)
@@ -245,7 +254,9 @@ def fieldNameSplit (s : Str) (st : FSt) : Py (Str × Option Nat × Str × FSt) :
   let numeric := empty || idx.isSome
   let an := if st.an == .init && numeric then (if empty then .auto else .manual) else st.an
   if numeric then autonumberStateError an empty else .ok ()
-  if empty then .ok (first, some st.n, rest, { st with an, n := st.n + 1 })
+  if empty then
+    if st.n < anMax then .ok (first, some st.n, rest, { st with an, n := st.n + 1 })
+    else .error anOverflow
   else .ok (first, idx, rest, { st with an })
 
 /-- `_FieldNameIterator_attr`, unicode_format.h:213-238: up to `.` or `[`. -/
@@ -399,7 +410,7 @@ def specScan : List Nat → Nat → Str → Bool → Py (Str × Bool × List Nat
       if count == 1 then .ok (acc, e, t) else specScan t (count - 1) (acc ++ [x]) e
     else specScan t count (acc ++ [x]) e
 
-/-- `parse_field`, unicode_format.h:554-650. `conv` stays 0 with no conversion, so an explicit NUL
+/-- `parse_field`, unicode_format.h:555-650. `conv` stays 0 with no conversion, so an explicit NUL
 after `!` reads as no conversion. -/
 def parseField (s : List Nat) : Py (MField × List Nat) := do
   let (name, c, rest) ← fieldNameScan (s.length + 1) s [] 0
@@ -422,7 +433,7 @@ def parseField (s : List Nat) : Py (MField × List Nat) := do
 
 def isBrace (c : Nat) : Bool := c == 123 || c == 125
 
-/-- `MarkupIterator_next`, unicode_format.h:675-761: `none` at the end of the input, else the
+/-- `MarkupIterator_next`, unicode_format.h:676-761: `none` at the end of the input, else the
 literal text, the field if there is one, and what follows. -/
 def markupNext (s : List Nat) : Py (Option (Str × Option MField × List Nat)) := do
   if s.isEmpty then return Option.none

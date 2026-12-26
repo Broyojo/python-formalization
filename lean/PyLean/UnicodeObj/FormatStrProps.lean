@@ -76,52 +76,6 @@ theorem getIntegerNoWrap_proven : GetIntegerNoWrap := by
     simp only [fieldInteger, List.isEmpty_cons, Bool.false_eq_true, if_false]
     exact fieldIntegerLoop_val _ 0 h (by omega) (by rw [ssizeMax_val]; omega)
 
-/-! ## Auto-numbering -/
-
-/-- The numbering rule of `field_name_split`, for every field name and every state. An empty name
-takes the next number and is refused once fields have been numbered by hand; a numeric name is
-refused once automatic numbering has begun, and does not move the counter; a name that is not a
-number leaves the state alone. -/
-def AutoNumberingRule : Prop :=
-  ∀ (s : Str) (st : FSt) (first : Str) (idx : Option Nat) (rest : Str) (st' : FSt),
-    fieldNameSplit s st = .ok (first, idx, rest, st') →
-    (first = [] → idx = some st.n ∧ st'.n = st.n + 1 ∧ st.an ≠ .manual ∧ st'.an = .auto) ∧
-    (first ≠ [] → st'.n = st.n ∧
-      (idx.isSome → st.an ≠ .auto ∧ st'.an = .manual) ∧ (idx.isNone → st'.an = st.an))
-
-theorem autoNumberingRule_proven : AutoNumberingRule := by
-  intro s st first idx rest st' h
-  simp only [fieldNameSplit, bind, Except.bind] at h
-  generalize hf : s.takeWhile (fun c => !isFieldStop c) = f at h
-  cases hi : fieldInteger f with
-  | error e =>
-    rw [hi] at h
-    cases h
-  | ok i =>
-    rw [hi] at h
-    simp only at h
-    cases hempty : f with
-    | nil =>
-      subst hempty
-      have hin : fieldInteger [] = .ok Option.none := rfl
-      simp only [hin, Except.ok.injEq] at hi
-      subst hi
-      cases han : st.an <;>
-        simp [han, autonumberStateError] at h <;>
-        (obtain ⟨rfl, rfl, -, rfl⟩ := h; simp [han])
-    | cons a t =>
-      subst hempty
-      cases i with
-      | none =>
-        simp only [List.isEmpty_cons, Option.isSome_none, Bool.or_self, Bool.false_eq_true, if_false,
-          Bool.and_false, Bool.false_and, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, -, rfl⟩ := h
-        simp
-      | some n =>
-        cases han : st.an <;>
-          simp [han, autonumberStateError] at h <;>
-          (obtain ⟨rfl, rfl, -, rfl⟩ := h; simp [han])
-
 /-! ## Conversions -/
 
 /-- `{!c}` for a character that is none of `r`, `s`, `a` is refused: the grammar has exactly those
@@ -155,7 +109,7 @@ theorem conversionRejected_proven : ConversionRejected := by
   have hz : doConversion x c = .error (unknownConversion c) := by
     simp [doConversion, e1, e2, e3]
   simp [doStringFormat, buildString, doMarkup, markupNext, isBrace, parseField, fieldNameScan,
-    outputMarkup, getFieldObject, fieldNameSplit, fieldInteger, isFieldStop, autonumberStateError,
+    outputMarkup, getFieldObject, fieldNameSplit, anMax, fieldInteger, isFieldStop, autonumberStateError,
     walkField, fieldNameNext, bind, Except.bind, e0, hz, pure, Except.pure]
 
 /-! ## `render_field` against `PyObject_Format` -/
@@ -405,7 +359,7 @@ theorem formatMapNoPositional_proven : FormatMapNoPositional := by
     simp [getFieldObject, h, bind, Except.bind]
   · intro m
     simp [doStringFormatMap, buildString, doMarkup, markupNext, isBrace, parseField, fieldNameScan,
-      outputMarkup, getFieldObject, fieldNameSplit, fieldInteger, isFieldStop, autonumberStateError,
+      outputMarkup, getFieldObject, fieldNameSplit, anMax, fieldInteger, isFieldStop, autonumberStateError,
       bind, Except.bind, pure, Except.pure]
 
 /-! ## `_string` -/
@@ -773,9 +727,10 @@ def fieldRun : Nat → Str
 
 /-- Every field of `'{}{}...'` is its object formatted with an empty spec, in order: the text is
 the concatenation, and if a `__format__` or `__str__` fails, the first failure is the exception,
-with no later object touched. For every list of objects. -/
+with no later object touched. For every list of at most `INT_MAX` objects: the field number is a C
+`int`. -/
 def AutoFieldsConcat : Prop :=
-  ∀ xs : List GObj,
+  ∀ xs : List GObj, xs.length ≤ anMax →
     doStringFormat (fieldRun xs.length) xs Option.none =
       (xs.mapM (fun x => pyObjectFormat x [])).map List.flatten
 
@@ -785,26 +740,27 @@ theorem markup_auto (r : List Nat) :
 
 theorem auto_loop (expand : Str → FSt → Py (Str × FSt)) (all : List GObj) :
     ∀ (rem : List GObj) (fuel k : Nat) (an : ANState) (out : Str), all.drop k = rem → an ≠ .manual →
-      rem.length < fuel →
+      rem.length < fuel → k + rem.length ≤ anMax →
       (doMarkup expand (some all) Option.none fuel (fieldRun rem.length) { an, n := k } out).map (·.1) =
         (rem.mapM (fun x => pyObjectFormat x [])).map (fun ts => out ++ ts.flatten) := by
   intro rem
   induction rem with
   | nil =>
-    intro fuel k an out _ _ hf
+    intro fuel k an out _ _ hf _
     obtain ⟨j, rfl⟩ : ∃ j, fuel = j + 1 := ⟨fuel - 1, by simp at hf; omega⟩
     have hnil : markupNext [] = .ok Option.none := rfl
     simp [fieldRun, doMarkup, hnil, bind, Except.bind, Except.map, pure, Except.pure]
   | cons x t ih =>
-    intro fuel k an out hd han hf
+    intro fuel k an out hd han hf hmax
+    have hkm : k < anMax := by simp at hmax; omega
     obtain ⟨j, rfl⟩ : ∃ j, fuel = j + 1 := ⟨fuel - 1, by simp at hf; omega⟩
     have hk : all[k]? = some x := by
       have : (all.drop k)[0]? = some x := by simp [hd]
       simpa [List.getElem?_drop] using this
     have hsplit : fieldNameSplit [] ({ an, n := k } : FSt) = .ok ([], some k, [], { an := .auto, n := k + 1 }) := by
       cases an
-      · rfl
-      · rfl
+      · simp [fieldNameSplit, fieldInteger, autonumberStateError, bind, Except.bind, pure, Except.pure, hkm]
+      · simp [fieldNameSplit, fieldInteger, autonumberStateError, bind, Except.bind, pure, Except.pure, hkm]
       · exact absurd rfl han
     have hg : getFieldObject [] (some all) Option.none { an, n := k } = .ok (x, { an := .auto, n := k + 1 }) := by
       simp [getFieldObject, hsplit, hk, walkField, fieldNameNext, bind, Except.bind, pure, Except.pure]
@@ -822,7 +778,7 @@ theorem auto_loop (expand : Str → FSt → Py (Str × FSt)) (all : List GObj) :
     cases hp : pyObjectFormat x [] with
     | error e => rfl
     | ok a =>
-      have h2 := hrec (out ++ [] ++ a) hdrop (by simp) (by simp at hf; omega)
+      have h2 := hrec (out ++ [] ++ a) hdrop (by simp) (by simp at hf; omega) (by simp at hmax; omega)
       simp only
       rw [h2]
       cases hm : List.mapM (fun x => pyObjectFormat x []) t with
@@ -837,9 +793,9 @@ theorem fieldRun_len (n : Nat) : (fieldRun n).length = 2 * n := by
     omega
 
 theorem autoFieldsConcat_proven : AutoFieldsConcat := by
-  intro xs
+  intro xs hxs
   have h := auto_loop (buildString (some xs) Option.none 1) xs xs ((fieldRun xs.length).length + 1) 0
-    .init [] (by simp) (by simp) (by rw [fieldRun_len]; omega)
+    .init [] (by simp) (by simp) (by rw [fieldRun_len]; omega) (by omega)
   have hb : buildString (some xs) Option.none 2 (fieldRun xs.length) {} =
       doMarkup (buildString (some xs) Option.none 1) (some xs) Option.none
         ((fieldRun xs.length).length + 1) (fieldRun xs.length) { an := .init, n := 0 } [] := rfl

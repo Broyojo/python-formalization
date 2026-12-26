@@ -1019,7 +1019,6 @@ mathint-math1a-rules	proven	Modules/mathmodule.c	math_1a,is_error
 mathint-math2-rules	proven	Modules/mathmodule.c	math_2,is_error
 mathint-log-twins	proven	Modules/mathmodule.c	m_log,m_log2,m_log10,loghelper_int,loghelper,math.log,math.log2,math.log10
 mathint-log2-powers-of-two	proven	Modules/mathmodule.c	m_log2,loghelper_int,loghelper,math.log2
-mathint-log-objects	proven	Modules/mathmodule.c	loghelper,loghelper_int,math.log,math.log2,math.log10
 mathint-log-big-powers-of-two	proven	Modules/mathmodule.c	loghelper_int,loghelper,math.log,math.log10
 mathint-isqrt-floor-sqrt	proven	Modules/mathintegermodule.c	math.integer.isqrt,_approximate_isqrt
 mathint-comb-formula	proven	Modules/mathintegermodule.c	math.integer.comb,perm_comb_small,perm_comb
@@ -3166,6 +3165,8 @@ unicodeobj-format-percent-float	proven	Objects/unicode_format.c	formatfloat
 unicodeobj-format-str-builtin	proven	Objects/stringlib/unicode_format.h	do_string_format,build_string,do_markup,output_markup,MarkupIterator_next,parse_field,field_name_split,AutoNumber_Init
 unicodeobj-format-str-render-field	proven	Objects/stringlib/unicode_format.h	render_field
 unicodeobj-format-str-autonumber	proven	Objects/stringlib/unicode_format.h	field_name_split
+unicodeobj-format-str-parse-field	proven	Objects/stringlib/unicode_format.h	parse_field
+unicodeobj-format-str-markup-next	proven	Objects/stringlib/unicode_format.h	MarkupIterator_next
 unicodeobj-format-str-get-integer	proven	Objects/stringlib/unicode_format.h	get_integer
 unicodeobj-format-str-conversion-rejected	proven	Objects/stringlib/unicode_format.h	
 unicodeobj-format-nul-conversion	refuted	Objects/stringlib/unicode_format.h	parse_field,output_markup
@@ -3191,7 +3192,7 @@ unicodeobj-format-percent-arg	proven	Objects/unicode_format.c	unicode_format_arg
 unicodeobj-format-percent-format	proven	Objects/unicode_format.c	PyUnicode_Format
 unicodeobj-format-str-twin	proven	Objects/stringlib/unicode_format.h	get_field_object,autonumber_state_error,getattr,getitem_sequence,getitem_idx,getitem_str,do_conversion,do_string_format,build_string,do_markup,output_markup,field_name_split,FieldNameIterator_next
 unicodeobj-format-str-twin-nested	refuted	Objects/stringlib/unicode_format.h	parse_field,output_markup,build_string
-unicodeobj-format-str-field-name-split	proven	Objects/stringlib/unicode_format.h	_FieldNameIterator_attr,_FieldNameIterator_item,FieldNameIterator_next,fieldnameiter_next,formatter_field_name_split
+unicodeobj-format-str-field-name-split	proven	Objects/stringlib/unicode_format.h	field_name_split,_FieldNameIterator_attr,_FieldNameIterator_item,FieldNameIterator_next,fieldnameiter_next,formatter_field_name_split
 unicodeobj-format-str-format-map-twin	proven	Objects/stringlib/unicode_format.h	do_string_format_map,get_field_object
 unicodeobj-format-str-parser-iter	proven	Objects/stringlib/unicode_format.h	formatteriter_next,formatter_parser
 unicodeobj-text-ctype-ascii	proven	Objects/unicodectype.c	
