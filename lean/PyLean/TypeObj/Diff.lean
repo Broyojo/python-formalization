@@ -6,6 +6,7 @@ import PyLean.TypeObj.Buffer
 import PyLean.TypeObj.AbstractBufCDiff
 import PyLean.TypeObj.ObjProtoDiff
 import PyLean.TypeObj.DescrObjDiff
+import PyLean.TypeObj.MethObjDiff
 
 /-! Differential-testing handler for `typeobj` cases (`"mod": "typeobj"`).
 
@@ -193,6 +194,9 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "dsc_get" | "dsc_reduce" | "dsc_cmp" | "dsc_hash" | "dsc_pget" | "dsc_pcopy" =>
     -- descriptors, `difftest/typeobj_descr_diff.py`
     DescrObj.Diff.run fn j
+  | "mth_cmp" | "mth_mcmp" | "mth_hash" | "mth_mhash" | "mth_reduce" | "mth_enter" | "mth_dealloc" | "mth_mdealloc" =>
+    -- built-in and bound methods, `difftest/typeobj_meth_diff.py`
+    MethObj.Diff.run fn j
   | _ => throw s!"unknown fn {fn}"
 
 def handler : Handler := fun fn j => some (run fn j)
