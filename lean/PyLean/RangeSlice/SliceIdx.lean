@@ -39,7 +39,7 @@ def evaluateSliceIndex (o : Obj) : Py Int :=
 /-- `_PyLong_IsCompact(v)` (Include/cpython/longintrepr.h:122-125): at most one 30-bit digit. -/
 def isCompact (v : Int) : Bool := decide (-(2 ^ 30) < v ∧ v < 2 ^ 30)
 
-/-- `PyNumber_AsSsize_t(o, NULL)`, Objects/abstract.c:1468-1514: `_PyNumber_Index(o)` (:1472;
+/-- `PyNumber_AsSsize_t(o, NULL)`, Objects/abstract.c:1468-1515: `_PyNumber_Index(o)` (:1472;
 the same outcome as `numberIndex`, whose final copy to an exact int, :1460-1461, keeps the
 value), then `PyLong_AsSsize_t`; its `OverflowError` is cleared and replaced by
 `PY_SSIZE_T_MIN`/`PY_SSIZE_T_MAX` by sign (:1487-1504). -/
