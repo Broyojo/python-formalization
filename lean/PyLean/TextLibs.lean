@@ -28,6 +28,8 @@ import PyLean.TextLibs.PathNtUser
 import PyLean.TextLibs.PathNtRel
 import PyLean.TextLibs.PathPxSplit
 import PyLean.TextLibs.PathPxUser
+import PyLean.TextLibs.PathPxExt
+import PyLean.TextLibs.PathPxJoin
 import PyLean.TextLibs.PathPxReal
 import PyLean.TextLibs.ShlexProps
 import PyLean.TextLibs.ShlexObjProps
@@ -341,6 +343,24 @@ def posixpathEntries : List Entry := [
     source := "Lib/posixpath.py:177-185", status := .proven
     prop := ``Path.PxDirnameSpec, thm := some ``Path.pxDirnameSpec_proven
     notes := pxScope ++ " PathModel.lean dirnameP (mirrors the 3.15.2 body with _get_sep); PathPxSplit.lean PxHeadShape. Difftest path.pdirname 61/61 (seed 1). Wrong functions rejected on 3.15.2: 'if head:' (dirname('//') ''), head[:-1] for rstrip, rfind without + 1." },
+  { id := "textlibs-path-px-split", pyFile := "Lib/posixpath.py"
+    pyFns := ["split"]
+    statement := "posixpath.split(p), for any object: the error of os.fspath (what __fspath__ raises, or its TypeError), else two values of the kind, str or bytes, of what it gives: the text after the last '/' as tail, and as head the text up to and including that '/', with trailing '/'s stripped unless it is all '/'s."
+    source := "Lib/posixpath.py:101-110; docs: os.path.split", status := .proven
+    prop := ``Path.PxSplitAny, thm := some ``Path.pxSplitAny_proven
+    notes := "PathModel.lean splitP; PathPxExt.lean, with PxHeadShape and PxTailShape as for dirname and basename. Path.split_unique: only this function satisfies the statement. Refuted there: the head keeps its trailing slashes, a head of slashes stripped to nothing, one slash taken off, str parts for bytes, an exception of __fspath__ turned into TypeError. Difftest textlibs_pathobj_diff.py." },
+  { id := "textlibs-path-px-splitext", pyFile := "Lib/posixpath.py"
+    pyFns := ["splitext"]
+    statement := "posixpath.splitext(p), for any object: the error of os.fspath, else (root, ext) of the kind, str or bytes, of what it gives, with root + ext the whole path: ext is the last component (what follows the last '/') from its last '.' on, if something other than a dot comes before that in the component, and empty otherwise, so leading dots do not count."
+    source := "Lib/posixpath.py:118-126, Lib/genericpath.py:167-188; docs: os.path.splitext", status := .proven
+    prop := ``Path.PxSplitextAny, thm := some ``Path.pxSplitextAny_proven
+    notes := "PathModel.lean splitextP and splitextL (genericpath._splitext); PathPxExt.lean. Path.splitext_unique: only this function satisfies the statement. Refuted there: always (p, ''), leading dots counted, the first dot of the name, '.' as separator, the ntpath separators, an exception of __fspath__ turned into TypeError. Difftest textlibs_pathobj_diff.py." },
+  { id := "textlibs-path-px-join", pyFile := "Lib/posixpath.py"
+    pyFns := ["join"]
+    statement := "posixpath.join(a, *p), for every argument list. os.fspath reads a and then each of p in order, once, up to the first that fails or is of the other kind (str, bytes) than a, and none after it. An error of os.fspath(a) is the result. If all are of one kind, so is the result: from the left, an absolute part, or any part after an empty path, replaces the path, and otherwise it follows it, after a '/' unless the path ends in one. An exception of a part that is not a TypeError, AttributeError or BytesWarning is passed on. For one of these three, or a part of the other kind, the result is TypeError(\"join() argument must be str, bytes, or os.PathLike object, not 'T'\") with T the class of the first of p that is no str or bytes, an os.PathLike or a part never read included, and only when there is none TypeError(\"Can't mix strings and bytes in path components\"). An absolute part discards all before it, and an empty last part gives a path ending in '/', if not empty."
+    source := "Lib/posixpath.py:73-93, Lib/genericpath.py:190-201; docs: os.path.join", status := .proven
+    prop := ``Path.PxJoinAny, thm := some ``Path.pxJoinAny_proven
+    notes := "PathPxJoin.lean joinJ: __fspath__ is an arbitrary function of the state that may raise. The bare raise (:92) is in the mirror; the statement shows that it is never reached. Path.join_unique: only this function satisfies the statement. Refuted there: only two parts joined, an absolute part appended, a '/' after an empty path, all arguments read, the exception of the loop raised unchecked, every exception leading to the check, the mix reported before a wrong type. That T can name an os.PathLike is the defect of bugs/textlibs-path-join-pathlike-error.yaml. Not modelled: subclasses of str or bytes that override startswith, endswith or +. joinP (PathModel.lean) stays the stateless model that glob, shlex and zoneinfo use. Difftest textlibs_pathobj_diff.py." },
   { id := "textlibs-path-px-expanduser", pyFile := "Lib/posixpath.py"
     pyFns := ["expanduser"]
     statement := "posixpath.expanduser(path): the error of os.fspath; the path unless it starts with ~; for ~ alone (up to the first /) $HOME, else the current uid's pw_dir, else the path unchanged; for ~user, user (fsdecoded for bytes) passed to pwd.getpwnam, whose UnicodeEncodeError and ValueError('embedded null byte') are raised, the path unchanged when there is no such user; the home (fsencoded for bytes) stripped of trailing '/', then the rest, or '/' when that is empty."

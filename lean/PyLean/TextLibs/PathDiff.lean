@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.PathPxModel
+import PyLean.TextLibs.PathPxJoin
 
 /-! `path.*` difftest cases; see `difftest/textlibs_diff.py`. -/
 
@@ -93,7 +94,25 @@ def encPV (v : PV) : Json := Json.arr #[toJson v.isb, toJson v.s]
 
 def enc2 (x : PV × PV) : Json := Json.arr #[encPV x.1, encPV x.2]
 
+/-- An argument of `path.pjoinobj`, `difftest/textlibs_pathobj_diff.py`: the state is the log of the `__fspath__` calls. -/
+def decJArg (j : Json) : Except String (JArg (List String)) := do
+  let .ok c := j.getObjVal? "cls" | return .val (← decPV j)
+  let c : ClsName := ⟨← c.getStr?, ← getStr j "repr"⟩
+  let .ok k := j.getObjVal? "id" | return .other c
+  let k ← k.getStr?
+  let r : FsRes ← match j.getObjVal? "raise", j.getObjVal? "bad" with
+    | .ok e, _ => do pure (.raised ⟨← decExc e, ← getBool j "caught"⟩)
+    | _, .ok b => do pure (.bad (← b.getStr?))
+    | _, _ => do pure (.path (← decPV j))
+  return .fsp c fun s => (r, s ++ [k])
+
+def runJoinObj (j : Json) : Except String Json := do
+  let args ← (← (← field j "args").getArr?).toList.mapM decJArg
+  let (r, log) := joinJ (args.headD (.val ⟨false, []⟩)) (args.drop 1) []
+  return .mkObj [("ok", .mkObj [("r", encPy encPV r), ("log", toJson log)])]
+
 def run (fn : String) (j : Json) : Except String Json := do
+  if fn = "path.pjoinobj" then return ← runJoinObj j
   let args ← (← (← field j "args").getArr?).toList.mapM decArg
   let a := args.headD (.other "NoneType")
   let rest := args.drop 1
