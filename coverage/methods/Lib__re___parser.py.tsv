@@ -1,37 +1,37 @@
 file	line	endline	name	signature	status	entry	note
-Lib/re/_parser.py	77	82	State.__init__	__init__(self)	todo		awaiting re-review: textlibs-re-parser-state-init
+Lib/re/_parser.py	77	82	State.__init__	__init__(self)	modelled	textlibs-re-parser-state-init	
 Lib/re/_parser.py	84	85	State.groups	groups(self)	excluded		trivial: the body is return len(self.groupwidths) (:85), one field through len() with no branch; every use in the model is that length
-Lib/re/_parser.py	86	97	State.opengroup	opengroup(self, name=None)	todo		awaiting re-review: textlibs-re-parser-opengroup
-Lib/re/_parser.py	98	99	State.closegroup	closegroup(self, gid, p)	todo		awaiting re-review: textlibs-re-parser-closegroup
-Lib/re/_parser.py	100	101	State.checkgroup	checkgroup(self, gid)	todo		awaiting re-review: textlibs-re-parser-checkgroup
-Lib/re/_parser.py	103	109	State.checklookbehindgroup	checklookbehindgroup(self, gid, source)	todo		awaiting re-review: textlibs-re-parser-checklookbehindgroup
-Lib/re/_parser.py	113	118	SubPattern.__init__	__init__(self, state, data=None)	todo		awaiting re-review: textlibs-re-parser-subpattern-init
-Lib/re/_parser.py	120	161	SubPattern.dump	dump(self, level=0)	todo		awaiting re-review: textlibs-re-parser-dump
+Lib/re/_parser.py	86	97	State.opengroup	opengroup(self, name=None)	modelled	textlibs-re-parser-opengroup	
+Lib/re/_parser.py	98	99	State.closegroup	closegroup(self, gid, p)	modelled	textlibs-re-parser-closegroup	
+Lib/re/_parser.py	100	101	State.checkgroup	checkgroup(self, gid)	modelled	textlibs-re-parser-checkgroup	
+Lib/re/_parser.py	103	109	State.checklookbehindgroup	checklookbehindgroup(self, gid, source)	modelled	textlibs-re-parser-checklookbehindgroup	
+Lib/re/_parser.py	113	118	SubPattern.__init__	__init__(self, state, data=None)	modelled	textlibs-re-parser-subpattern-init	
+Lib/re/_parser.py	120	161	SubPattern.dump	dump(self, level=0)	todo		withdrawn: The statement is complete; only citations are wrong, and question 1 asks for the right lines. DumpLaw pins the text for every tree and level (ELSE for an empty second branch, OR at level + 1, a missing newline after FAILURE all fail). In ReDump.lean: line 12 cites _constants.py:67-68 for __repr__, which is :65-66; line 44 cites :150-155 for the else branch, which is :153-157; line 51 cites :120-159 for dump, which is :120-161; line 52 cites :143-157 for the element loop, which is :145-159; line 58 cites :158-159, which is :160-161; line 75 cites :145-157, which is :145-159.
 Lib/re/_parser.py	162	163	SubPattern.__repr__	__repr__(self)	excluded		test-support: debugging aid; the parser and compiler never call it
 Lib/re/_parser.py	164	165	SubPattern.__len__	__len__(self)	excluded		no-behaviour: one-line delegate to the underlying list; the parser's uses are the model's list operations
 Lib/re/_parser.py	166	167	SubPattern.__delitem__	__delitem__(self, index)	excluded		no-behaviour: one-line delegate to the underlying list; the parser's uses are the model's list operations
-Lib/re/_parser.py	168	171	SubPattern.__getitem__	__getitem__(self, index)	todo		awaiting re-review: textlibs-re-parser-subpattern-getitem
+Lib/re/_parser.py	168	171	SubPattern.__getitem__	__getitem__(self, index)	todo		withdrawn: The statement is complete; only citations are wrong, and question 1 asks for the right lines. SubGetitemLaw pins slice and int cases for all bounds; a view, a kept width, an unclipped bound and a refused negative index fail, and slices without a step are a fair, stated limit since the method only hands the index to the list. ReDump.lean line 128 cites PySlice_AdjustIndices as Objects/sliceobject.c:265-300, which stops inside the function: it is :264-304 (the clipping itself :273-291).
 Lib/re/_parser.py	172	173	SubPattern.__setitem__	__setitem__(self, index, code)	excluded		no-behaviour: one-line delegate to the underlying list; the parser's uses are the model's list operations
 Lib/re/_parser.py	174	175	SubPattern.insert	insert(self, index, code)	excluded		no-behaviour: one-line delegate to the underlying list; the parser's uses are the model's list operations
 Lib/re/_parser.py	176	177	SubPattern.append	append(self, code)	excluded		no-behaviour: one-line delegate to the underlying list; the parser's uses are the model's list operations
-Lib/re/_parser.py	178	228	SubPattern.getwidth	getwidth(self)	todo		awaiting re-review: textlibs-re-parser-getwidth
-Lib/re/_parser.py	231	239	Tokenizer.__init__	__init__(self, string)	todo		awaiting re-review: textlibs-re-parser-tokenizer-init
-Lib/re/_parser.py	240	255	Tokenizer.__next	__next(self)	todo		awaiting re-review: textlibs-re-parser-tokenizer-next
-Lib/re/_parser.py	256	260	Tokenizer.match	match(self, char)	todo		awaiting re-review: textlibs-re-parser-tokenizer-match
-Lib/re/_parser.py	261	264	Tokenizer.get	get(self)	todo		awaiting re-review: textlibs-re-parser-tokenizer-get
-Lib/re/_parser.py	265	273	Tokenizer.getwhile	getwhile(self, n, charset)	todo		awaiting re-review: textlibs-re-parser-tokenizer-getwhile
-Lib/re/_parser.py	274	289	Tokenizer.getuntil	getuntil(self, terminator, name)	todo		awaiting re-review: textlibs-re-parser-tokenizer-getuntil
-Lib/re/_parser.py	291	292	Tokenizer.pos	pos(self)	todo		awaiting re-review: textlibs-re-parser-tokenizer-tell
-Lib/re/_parser.py	293	294	Tokenizer.tell	tell(self)	todo		awaiting re-review: textlibs-re-parser-tokenizer-tell
-Lib/re/_parser.py	295	297	Tokenizer.seek	seek(self, index)	todo		awaiting re-review: textlibs-re-parser-tokenizer-seek
-Lib/re/_parser.py	299	302	Tokenizer.error	error(self, msg, offset=0)	todo		awaiting re-review: textlibs-re-parser-tokenizer-error
-Lib/re/_parser.py	304	310	Tokenizer.checkgroupname	checkgroupname(self, name, offset)	todo		awaiting re-review: textlibs-re-parser-checkgroupname
-Lib/re/_parser.py	312	370	_class_escape	_class_escape(source, escape)	todo		awaiting re-review: textlibs-re-parser-class-escape
-Lib/re/_parser.py	372	447	_escape	_escape(source, escape, state)	todo		awaiting re-review: textlibs-re-parser-escape
-Lib/re/_parser.py	449	450	_uniq	_uniq(items)	todo		awaiting re-review: textlibs-re-parser-uniq
-Lib/re/_parser.py	452	509	_parse_sub	_parse_sub(source, state, verbose, nested)	todo		awaiting re-review: textlibs-re-parser-parse-sub
-Lib/re/_parser.py	511	884	_parse	_parse(source, state, verbose, nested, first=False)	todo		awaiting re-review: textlibs-re-parser-parse-seq,textlibs-re-digit-limit-parse
-Lib/re/_parser.py	886	944	_parse_flags	_parse_flags(source, state, char)	todo		awaiting re-review: textlibs-re-parser-parse-flags
-Lib/re/_parser.py	946	960	fix_flags	fix_flags(src, flags)	todo		awaiting re-review: textlibs-re-parser-fix-flags
-Lib/re/_parser.py	962	987	parse	parse(str, flags=0, state=None)	todo		awaiting re-review: textlibs-re-parser-parse,textlibs-re-digit-limit-parse
-Lib/re/_parser.py	989	1065	parse_template	parse_template(source, pattern)	todo		awaiting re-review: textlibs-re-parser-template,textlibs-re-digit-limit-template
+Lib/re/_parser.py	178	228	SubPattern.getwidth	getwidth(self)	todo		withdrawn: The statement is complete; only citations are wrong, and question 1 asks for the right lines. GetwidthLaw pins the width of every kind of item, the cache read and write and the TypeError of an open group; no clamp, max for min over alternatives, a conditional without a second branch counted from its first, and SUCCESS ignored all fail; the inner caches are a fair, stated limit. In ReParserTok.lean line 144 cites :215-219 for the conditional with a second branch, which is :215-220 (j = max(j, h) is :220), and line 151 cites :220-224 for the one without, which is :221-224.
+Lib/re/_parser.py	231	239	Tokenizer.__init__	__init__(self, string)	modelled	textlibs-re-parser-tokenizer-init	
+Lib/re/_parser.py	240	255	Tokenizer.__next	__next(self)	modelled	textlibs-re-parser-tokenizer-next	
+Lib/re/_parser.py	256	260	Tokenizer.match	match(self, char)	modelled	textlibs-re-parser-tokenizer-match	
+Lib/re/_parser.py	261	264	Tokenizer.get	get(self)	modelled	textlibs-re-parser-tokenizer-get	
+Lib/re/_parser.py	265	273	Tokenizer.getwhile	getwhile(self, n, charset)	modelled	textlibs-re-parser-tokenizer-getwhile	
+Lib/re/_parser.py	274	289	Tokenizer.getuntil	getuntil(self, terminator, name)	modelled	textlibs-re-parser-tokenizer-getuntil	
+Lib/re/_parser.py	291	292	Tokenizer.pos	pos(self)	modelled	textlibs-re-parser-tokenizer-tell	
+Lib/re/_parser.py	293	294	Tokenizer.tell	tell(self)	modelled	textlibs-re-parser-tokenizer-tell	
+Lib/re/_parser.py	295	297	Tokenizer.seek	seek(self, index)	modelled	textlibs-re-parser-tokenizer-seek	
+Lib/re/_parser.py	299	302	Tokenizer.error	error(self, msg, offset=0)	modelled	textlibs-re-parser-tokenizer-error	
+Lib/re/_parser.py	304	310	Tokenizer.checkgroupname	checkgroupname(self, name, offset)	modelled	textlibs-re-parser-checkgroupname	
+Lib/re/_parser.py	312	370	_class_escape	_class_escape(source, escape)	modelled	textlibs-re-parser-class-escape	
+Lib/re/_parser.py	372	447	_escape	_escape(source, escape, state)	todo		withdrawn: The statement is complete; only citations are wrong, and question 1 asks for the right lines. EscapeLaw gives code, next position and every exception (octal, one- and two-digit references, 'invalid group reference' after the backslash, open group at it, lookbehind after the reference); two octal digits taken as octal, \0 with one digit, an open group accepted and the lookbehind check first all fail. ReParserEsc.lean line 123 cites :431-440 for the group reference: :431 is the return of the octal branch, the reference is :432-440 (code from :433).
+Lib/re/_parser.py	449	450	_uniq	_uniq(items)	modelled	textlibs-re-parser-uniq	
+Lib/re/_parser.py	452	509	_parse_sub	_parse_sub(source, state, verbose, nested)	todo		withdrawn: The statement is complete; only citations are wrong, and question 1 asks for the right lines. ParseSubLaw gives the loop over |, first and verbose at the top level, and finishSub by a law of its own (the unique longest common beginning, then set or BRANCH), with uniqueness and enough fuel; no prefix taken out, a prefix one too long, never a set, a negated set accepted and verbose not read again fail. In ReParse.lean: line 40 cites :472-486 for one turn of the prefix loop, which is :472-487; line 45 cites :474-475, which is :475-476; line 48 cites :476-477, which is :477-478; line 49 cites :478-479, which is :479-480; line 64 cites :495-496, which is :496-497; line 65 cites :497-498, which is :498-499.
+Lib/re/_parser.py	511	884	_parse	_parse(source, state, verbose, nested, first=False)	todo		withdrawn: The statement is complete; only citations are wrong, and question 1 asks for the right lines. ParseSeqLaw is a step by position, not the loop run again: steps_unique shows that no other functions take these steps, reading never goes back, and the fuel is proven enough. Every message, position and FutureWarning was checked against :511-884, and verbose ignored, {,n} read as {n}, >= MAXREPEAT read as >, a warning position one off, lookbehindgroups reset by an inner lookbehind, and a conditional's third branch accepted fail. Wrong lines in ReParse.lean (cited, then right): 174 :554-560, :556-561; 180 :547-636, :549-636; 182 :548, :550; 184 :561, :562; 271 :721-747, :720-746; 273 :723-726, :722-725; 277 :727-740, :726-739; 288 :742-747, :741-746; 293 and 306 :773-775, :772-773; 297 :760-775, :760-773; 310 :789-813, :789-810; 319 :798-810, :798-809; 331 :811, :810; 349 :826-829, :824-827; 350 :830-843, :828-840; 357 :844-846, :841-843; 359 :848-852, :847-850; 383 :777-778, :776-777; 415 :524-525, :525-526; 417 :526-527, :527-528; 419 :528, :529; 420 :530-533, :531-534; 422 :534-540, :535-540; 442 :838-839, :836-837; 460 :776-787, :774-787; 467 :812-824, :811-822; 478 :847-865, :846-865. Say also in the entry that the AssertionErrors at :679 and :874 are never reached, as the _parse_flags entry does for its two.
+Lib/re/_parser.py	886	944	_parse_flags	_parse_flags(source, state, char)	modelled	textlibs-re-parser-parse-flags	
+Lib/re/_parser.py	946	960	fix_flags	fix_flags(src, flags)	modelled	textlibs-re-parser-fix-flags	
+Lib/re/_parser.py	962	987	parse	parse(str, flags=0, state=None)	modelled	textlibs-re-parser-parse,textlibs-re-digit-limit-parse	
+Lib/re/_parser.py	989	1065	parse_template	parse_template(source, pattern)	todo		withdrawn: (1) property: the only branch of addliteral (:998-1003), str for a str template and bytes for a bytes one, is not stated: TItem.lit holds bare code points in both cases, so a function that gives str pieces for a bytes template passes TemplateLaw. Only the difftest checks the type, and neither the entry nor TemplateLaw says that it is left out. Give the pieces their type (Src.str or Src.bytes), and state that every code point of a bytes piece is below 256 when the template's are, which is why encode('latin-1') cannot raise. (2) citation: ReParse.lean line 557 cites addliteral as :996-1004, which is :997-1004. The rest is complete: numbers, names, octal, escapes, first error from the left with its position; index >= groups refused, \400 masked, an unknown letter kept and the backslash dropped from \. all fail.
