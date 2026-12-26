@@ -48,6 +48,7 @@ import PyLean.TextLibs.QuopriProps
 import PyLean.TextLibs.QuopriEntries
 import PyLean.TextLibs.ReCompilerEntries
 import PyLean.TextLibs.HtmlProps
+import PyLean.TextLibs.HtmlObjWrong
 import PyLean.TextLibs.DifflibHunks
 import PyLean.TextLibs.DifflibHtmlProps
 import PyLean.TextLibs.DifflibBytesProps
@@ -3148,16 +3149,31 @@ def entries : List Entry := [
     source := "the implementation disagreeing with itself: round trip", status := .refuted
     prop := ``PyRoundTrip, thm := some ``pyRoundTrip_refuted
     bug := some "textlibs-quopri-py-soft-break-escape" },
+  { id := "textlibs-html-escape-any", pyFile := "Lib/html/__init__.py", pyFns := ["escape"]
+    statement := "html.escape(s, quote), for every s and quote. For a str, bool(quote) is asked once (an omitted quote is true) and its exception passed on; the result is s with & replaced by &amp;, < by &lt;, > by &gt; and, when quote is true, \" by &quot; and ' by &#x27;, and every other character unchanged. For any other object, s.replace is called for &, < and >, each time on the result of the call before, then bool(quote) is asked, and if it is true replace is called for \" and '; the last result is returned, and the first exception ends it. So bytes gives TypeError(\"a bytes-like object is required, not 'str'\"), and an object of a builtin type T without replace AttributeError(\"'T' object has no attribute 'replace'\"), and quote is not looked at."
+    source := "Lib/html/__init__.py:12-25, docstring of escape", status := .proven
+    prop := ``EscapeAny, thm := some ``escapeAny_proven
+    notes := "HtmlObj.lean escapeO: replace and bool are arbitrary functions of the state that may raise. escape_unique: only this function satisfies the statement. Refuted in HtmlObjWrong.lean: &#39; for the apostrophe, every character as a reference, the quotes replaced whatever quote says, & replaced last, an exception of bool(quote) swallowed, quote looked at first, an omitted quote taken as false. An instance of a str subclass is one of the other objects. Difftest textlibs_htmlobj_diff.py." },
+  { id := "textlibs-html-replace-charref-any", pyFile := "Lib/html/__init__.py", pyFns := ["_replace_charref"]
+    statement := "_replace_charref(m), when m.group(1) raises or gives a str g, for any dictionary in the place of html5. An exception of group is passed on, and '' or '#' gives IndexError('string index out of range'). A name (no # first) gives the text of g in the dictionary, else that of its longest proper prefix of two or more characters that is there and the rest of g, else & and g. After #x or #X the number is int(rest, 16), after # it is int(rest), without the ;s at the end, and an exception of int is passed on. The text for a number is U+FFFD for 0, for a surrogate and above 0x10FFFF; the windows-1252 character for 0x80 to 0x9F (the control itself for 81, 8D, 8F, 90, 9D); nothing for 1-8, 0xB, 0xE-0x1F, 0x7F, 0xFDD0-0xFDEF and the numbers that end in FFFE or FFFF; else the character; ValueError('chr() arg not in range(0x110000)') if it is negative. For the references that unescape finds (one or more ASCII digits, at most one ;) int is computed: with a limit L of sys.set_int_max_str_digits that is not 0 (the default is 4300), more than L decimal digits, leading zeros included, give the ValueError 'Exceeds the limit (L digits) for integer string conversion: value has N digits; use sys.set_int_max_str_digits() to increase the limit', and hexadecimal ones have no limit."
+    source := "Lib/html/__init__.py:91-115 with the tables :30-88; docs: the HTML 5 rules", status := .proven
+    prop := ``CharrefAny, thm := some ``charrefAny_proven
+    notes := "HtmlObj.lean replaceCharrefO. For text that is not all digits, which unescape never passes, int is a parameter. charref_unique: only this function satisfies the statement. Refuted in HtmlObjWrong.lean: U+FFFD for every number above 127, no table for 0x80-0x9F, noncharacters kept, surrogates kept, the ValueError of int caught, the shortest prefix, the text after the prefix lost. Not modelled: a group that is no str (a pattern of str never gives one here). Difftest textlibs_htmlobj_diff.py, with other tables and limits." },
+  { id := "textlibs-html-unescape-any", pyFile := "Lib/html/__init__.py", pyFns := ["unescape"]
+    statement := "html.unescape(s), for every s and any dictionary in the place of html5. A str without & is returned itself. Any other str is cut from left to right, in exactly one way, into references and single characters: a reference is & and then # with ASCII digits, or #x or #X with hexadecimal digits, or 1 to 32 characters other than tab, line feed, form feed, space, <, &, # and ;, each time as many as there are, and then one ; if it follows. The result is the text with every reference replaced by what _replace_charref gives for it, nothing being read twice, and the exception is that of the first reference that has one. For any other object '&' in s is asked first: its exception is passed on, a false answer returns s itself, and after a true one an instance of str is read as above, an object with a buffer is TypeError('cannot use a string pattern on a bytes-like object'), and one of another class T TypeError(\"expected string or bytes-like object, got 'T'\"), with the first 200 bytes of the name."
+    source := "Lib/html/__init__.py:118-132, docstring of unescape; Modules/_sre/sre.c:510-530", status := .proven
+    prop := ``UnescapeAny, thm := some ``unescapeAny_proven
+    notes := "HtmlObj.lean unescapeO. The pattern is stated by RefAt and the cut by Cut (HtmlObjProps.lean), both independent of the scan of the model. unescape_unique: only this function satisfies the statement. Refuted in HtmlObjWrong.lean: only the five references of escape, the result read again, only the first reference, a ; required, an exception that leaves the text, the type checked before the test for &, an empty text for an object without &. Difftest textlibs_htmlobj_diff.py, with other tables and limits." },
   { id := "textlibs-html-round-trip", pyFile := "Lib/html/__init__.py", pyFns := ["escape", "unescape", "_replace_charref"]
-    statement := "unescape(escape(s, quote)) == s for every string, on the real entity table."
+    statement := "unescape(escape(s, quote)) == s for every str s and every bool quote, on the real entity table."
     source := "the implementation disagreeing with itself: round trip", status := .proven
     prop := ``UnescapeEscape, thm := some ``unescapeEscape_proven },
   { id := "textlibs-html-fast-path", pyFile := "Lib/html/__init__.py", pyFns := ["unescape"]
-    statement := "The test for '&' before the regex agrees with the regex."
+    statement := "For a str, the test for '&' before the regex agrees with the regex."
     source := "the implementation disagreeing with itself: fast and slow path", status := .proven
     prop := ``UnescapeFastPath, thm := some ``unescapeFastPath_proven },
   { id := "textlibs-html-escape-safe", pyFile := "Lib/html/__init__.py", pyFns := ["escape"]
-    statement := "The output of escape holds no < or >, and with quote no quotes."
+    statement := "For a str s and a bool quote, the output of escape holds no < or >, and with quote no quotes."
     source := "docstring of escape", status := .proven
     prop := ``EscapeSafe, thm := some ``escapeSafe_proven },
   { id := "textlibs-html-total", pyFile := "Lib/html/__init__.py", pyFns := ["unescape", "_replace_charref"]
@@ -3166,7 +3182,7 @@ def entries : List Entry := [
     prop := ``UnescapeTotal, thm := some ``unescapeTotal_refuted
     bug := some "textlibs-html-unescape-digit-limit" },
   { id := "textlibs-html-total-narrow", pyFile := "Lib/html/__init__.py", pyFns := ["unescape", "_replace_charref"]
-    statement := "With no run of more than 4300 decimal digits, unescape does not raise."
+    statement := "With no run of more than 4300 decimal digits (the default limit of sys.set_int_max_str_digits), unescape of a str does not raise."
     source := "narrows textlibs-html-total", status := .proven
     prop := ``UnescapeTotalNarrow, thm := some ``unescapeTotalNarrow_proven },
   { id := "textlibs-html-numeric-twin", pyFile := "Lib/html/__init__.py", pyFns := ["_replace_charref"]
@@ -3175,11 +3191,11 @@ def entries : List Entry := [
     prop := ``NumericTwin, thm := some ``numericTwin_refuted
     bug := some "textlibs-html-unescape-digit-limit" },
   { id := "textlibs-html-numeric-twin-narrow", pyFile := "Lib/html/__init__.py", pyFns := ["_replace_charref"]
-    statement := "With at most 4300 decimal digits, decimal and hexadecimal references of one value agree."
+    statement := "With at most 4300 decimal digits (the default limit of sys.set_int_max_str_digits), decimal and hexadecimal references of one value agree."
     source := "narrows textlibs-html-numeric-twin", status := .proven
     prop := ``NumericTwinNarrow, thm := some ``numericTwinNarrow_proven },
-  { id := "textlibs-html-numeric-valid", pyFile := "Lib/html/__init__.py", pyFns := ["_replace_charref"]
-    statement := "A numeric reference gives nothing or one scalar value, never a surrogate, for every number."
+  { id := "textlibs-html-numeric-valid", pyFile := "Lib/html/__init__.py", pyFns := []
+    statement := "What _replace_charref writes for a number (:99-105) is nothing or one scalar value, never a surrogate, for every number that is not negative."
     source := "docs: the HTML 5 rules", status := .proven
     prop := ``NumericValid, thm := some ``numericValid_proven },
   { id := "textlibs-html-named-longest", pyFile := "Lib/html/__init__.py", pyFns := ["_replace_charref"]

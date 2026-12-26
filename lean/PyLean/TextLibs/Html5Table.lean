@@ -1,5 +1,5 @@
 /-!
-`html.entities.html5`, `Lib/html/entities.py`, CPython 3.14.7, generated from the interpreter by a
+`html.entities.html5`, `Lib/html/entities.py`, CPython 3.15.2, generated from the interpreter by a
 script: each entry is the name and its text, as code points. Generated, not transcribed.
 -/
 
