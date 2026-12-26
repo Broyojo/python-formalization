@@ -3,6 +3,7 @@ import PyLean.Bytecode.Specialize
 import PyLean.Bytecode.FrameSet
 import PyLean.Bytecode.IterObjDiff
 import PyLean.Bytecode.GenObj.Diff
+import PyLean.Bytecode.EnumObjDiff
 
 /-!
 Differential-testing handler for `bytecode` cases (`"mod": "bytecode"`).
@@ -536,6 +537,9 @@ def run (fn : String) (j : Json) : Except String Json :=
     | some r => r
     | none =>
     match GenObj.run? fn j with
+    | some r => r
+    | none =>
+    match IterObj.EnumAny.Diff.run? fn j with
     | some r => r
     | none => throw s!"unknown fn {fn}"
 

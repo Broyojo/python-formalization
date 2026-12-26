@@ -148,23 +148,23 @@ structure Enum where
   longindex : Option Int
   deriving DecidableEq, Repr
 
-/-- `enum_new_impl`, lines 47-88: `PyLong_AsSsize_t` overflow switches to
+/-- `enum_new_impl`, lines 48-88: `PyLong_AsSsize_t` overflow switches to
 `en_longindex`. -/
 def enumNew (start : Int) : Enum :=
   if ssizeMin ≤ start ∧ start ≤ ssizeMax then ⟨start, none⟩ else ⟨ssizeMax, some start⟩
 
-/-- `increment_longindex_lock_held` and `enum_next_long`, lines 199-230. -/
+/-- `increment_longindex_lock_held`, lines 179-197, and `enum_next_long`, lines 200-230. -/
 def enumNextLong (en : Enum) : Enum × Int :=
   let nx := en.longindex.getD ssizeMax
   ({ en with longindex := some (nx + 1) }, nx)
 
-/-- `enum_next`, lines 232-272, past the `tp_iternext` of the wrapped iterator:
+/-- `enum_next`, lines 233-272, past the `tp_iternext` of the wrapped iterator:
 the state and the index of the pair. -/
 def enumNext (en : Enum) : Enum × Int :=
   if en.index = ssizeMax then enumNextLong en
   else ({ en with index := en.index + 1 }, en.index)
 
-/-- `enum_reduce`, lines 274-289: the `start` of the pickled call. -/
+/-- `enum_reduce`, lines 275-289: the `start` of the pickled call. -/
 def enumReduce (en : Enum) : Int :=
   match en.longindex with
   | some l => l
@@ -180,7 +180,7 @@ def counter : Nat → Int → List Int
   | 0, _ => []
   | n + 1, s => s :: counter n (s + 1)
 
-/-- `check_keyword`, `enumerate_vectorcall`, lines 103-153: `(iterable position, start
+/-- `check_keyword`, lines 90-100, and `enumerate_vectorcall`, lines 104-153: `(iterable position, start
 position)` into the arguments, or the `TypeError`. Arguments are `pos` positional
 then `kw` names. -/
 def enumArgs (npos : Nat) (kw : List String) : Except String (Nat × Option Nat) :=

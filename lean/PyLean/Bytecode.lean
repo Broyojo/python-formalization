@@ -8,6 +8,7 @@ import PyLean.Bytecode.StackEffect
 import PyLean.Bytecode.IterObj
 import PyLean.Bytecode.IterObjMethods
 import PyLean.Bytecode.IterObjAnyWrong
+import PyLean.Bytecode.EnumObjWrong
 import PyLean.Bytecode.GenObj
 import PyLean.Bytecode.SpecLocals
 import PyLean.Bytecode.SpecToBool
@@ -540,11 +541,11 @@ def entries : List Entry := GenObj.entries ++ [
     source := "calliter_iternext, Objects/iterobject.c:223-254"
     status := .proven, prop := ``IterObj.CalliterEnds, thm := some ``IterObj.calliterEnds_proven },
   { id := "bytecode-enum-counts", pyFile := "Objects/enumobject.c"
-    pyFns := ["enum_new_impl", "enumerate_vectorcall", "enum_next", "enum_next_long",
-              "increment_longindex_lock_held"]
+    pyFns := ["enum_next", "enum_next_long", "increment_longindex_lock_held"]
     statement := "enumerate(iterable, start) yields the indices start, start+1, ... for every start and length, across the Py_ssize_t fast path and the PyLong slow path and their switch at PY_SSIZE_T_MAX."
-    source := "enum_next/enum_next_long, Objects/enumobject.c:199-272"
-    status := .proven, prop := ``IterObj.EnumCounts, thm := some ``IterObj.enumCounts_proven },
+    source := "enum_next/enum_next_long, Objects/enumobject.c:179-272"
+    status := .proven, prop := ``IterObj.EnumCounts, thm := some ``IterObj.enumCounts_proven
+    notes := "The indices alone; bytecode-enum-next-any and bytecode-enum-numbers have the iterator, the items and the failures." },
   { id := "bytecode-cell-new", pyFile := "Objects/cellobject.c"
     pyFns := ["cell_new", "PyCell_New"]
     statement := "cell() takes at most one positional argument and no keywords."
@@ -739,9 +740,9 @@ def entries : List Entry := GenObj.entries ++ [
   { id := "bytecode-enum-reduce", pyFile := "Objects/enumobject.c"
     pyFns := ["enum_reduce"]
     statement := "Pickling enumerate and rebuilding continues the count unbroken, in both the fast and the slow index state."
-    source := "enum_reduce, Objects/enumobject.c:274-289"
-    status := .open, prop := ``IterObj.EnumReduce
-    notes := "Proof did not survive; needs an invariant over the enum_next fold across PY_SSIZE_T_MAX." },
+    source := "enum_reduce, Objects/enumobject.c:275-289"
+    status := .proven, prop := ``IterObj.EnumReduce, thm := some ``IterObj.EnumAny.enumReduceCounter_proven
+    notes := "About the counter alone; bytecode-enum-reduce-any has the body and bytecode-enum-numbers the whole loop." },
   { id := "bytecode-reversed-setstate", pyFile := "Objects/enumobject.c"
     pyFns := ["reversed_setstate", "reversed_len"]
     statement := "reversed.__setstate__ clamps the index to [-1, n-1] and leaves an exhausted iterator alone; __length_hint__ is then in [0, n]."
@@ -1550,7 +1551,61 @@ def entries : List Entry := GenObj.entries ++ [
     statement := "The index of iter(seq) never becomes negative, for every __getitem__ that leaves it in the range iter_setstate keeps it in. It does: a __getitem__ that calls it.__setstate__(sys.maxsize) and returns an object gets past the check, which reads the index before the call, and it_index++ wraps to -2**63."
     source := "invariant: the check at Objects/iterobject.c:64-68 and the clamp in iter_setstate, :135-136"
     status := .refuted, prop := ``IterObj.Any.SeqIndexInRange, thm := some ``IterObj.Any.seqIndexInRange_refuted
-    bug := some "bytecode-seqiter-index-wraps" }
+    bug := some "bytecode-seqiter-index-wraps" },
+  { id := "bytecode-enum-new-any", pyFile := "Objects/enumobject.c"
+    pyFns := ["enum_new_impl"]
+    statement := "enum_new_impl(type, iterable, start), for every two objects and state: the object is allocated; start is converted by PyNumber_Index (an int as it is, else __index__ called once, with the TypeErrors for an object without one and for a result that is no int, the DeprecationWarning for an instance of a subclass, and every exception of the call); only then iter(iterable) is taken (__iter__ called once, with the TypeErrors for no iterable and for a result that is no iterator); and the new object has the type it was asked for, that iterator, a pair (None, None) of its own, and start as its counter, in en_index when it fits a Py_ssize_t and else in en_longindex with en_index at PY_SSIZE_T_MAX. A start left out is 0. The first step that raises ends it."
+    source := "enum_new_impl, Objects/enumobject.c:48-88; PyNumber_Index, Objects/abstract.c:1409-1463; PyObject_GetIter, :2812-2834"
+    status := .proven, prop := ``IterObj.EnumAny.EnumNewAny, thm := some ``IterObj.EnumAny.enumNewAny_proven
+    notes := "EnumObj.lean. Difftest: bytecode_enumany_diff.py. enumNew_unique: the statement fixes the function. Wrong functions refuted in EnumObjWrong.lean: iter(iterable) before start, start ignored, a big start clipped, iterable kept without iter(). Allocations can fail in the model, and the difftest does not reach that. The half-made object is taken to be out of reach of __index__ and __iter__, which only gc.get_objects() contradicts." },
+  { id := "bytecode-enum-check-keyword-any", pyFile := "Objects/enumobject.c"
+    pyFns := ["check_keyword"]
+    statement := "check_keyword(kwnames, index, name): nothing happens when the keyword is name; any other is TypeError(\"'kw' is an invalid keyword argument for enumerate()\") with str(kw) in it, which calls the __str__ of an instance of a subclass of str, whose exception replaces the TypeError."
+    source := "check_keyword, Objects/enumobject.c:90-100"
+    status := .proven, prop := ``IterObj.EnumAny.CheckKeywordAny, thm := some ``IterObj.EnumAny.checkKeywordAny_proven
+    notes := "EnumObj.lean. Difftest: bytecode_enumany_diff.py. checkKeyword_unique: the statement fixes the function. Wrong functions refuted: every keyword passes, str() not called, the expected name in the text. Limit: a keyword is a Lean String, so one with a lone surrogate is outside." },
+  { id := "bytecode-enum-vectorcall-any", pyFile := "Objects/enumobject.c"
+    pyFns := ["enumerate_vectorcall", "check_keyword"]
+    statement := "enumerate(*pos, **kw), for every list of positional arguments and of keywords in every order: with one or two arguments in all, the iterable and the start are the ones in that place or of that name (start before iterable too) and enum_new_impl gets them, and the first keyword that is not the name that may stand there is the TypeError of check_keyword; with no argument, or three and more that are all keywords, it is TypeError(\"enumerate() missing required argument 'iterable'\"); every other call is TypeError('enumerate() takes at most 2 arguments (N given)') with N the number of all arguments, whatever the keywords are."
+    source := "enumerate_vectorcall, Objects/enumobject.c:104-153"
+    status := .proven, prop := ``IterObj.EnumAny.VectorcallAny, thm := some ``IterObj.EnumAny.vectorcallAny_proven
+    notes := "EnumObj.lean. Difftest: bytecode_enumany_diff.py. vectorcall_unique: the statement fixes the function; enum_new_impl is bytecode-enum-new-any. Wrong functions refuted: arguments by position whatever the keywords, the two swapped, start ignored, too many arguments said of three keywords. The difftest runs 0 to 5 arguments, with instances of subclasses of str as keywords." },
+  { id := "bytecode-enum-incr-any", pyFile := "Objects/enumobject.c"
+    pyFns := ["increment_longindex_lock_held"]
+    statement := "increment_longindex_lock_held(en), with NULL for en_longindex standing for PY_SSIZE_T_MAX: the value it had is returned and that value plus one is stored. When the int for PY_SSIZE_T_MAX cannot be made nothing changes; when the sum cannot be made en_longindex keeps the value it had (PY_SSIZE_T_MAX for NULL); in both cases the exception is the outcome."
+    source := "increment_longindex_lock_held, Objects/enumobject.c:179-197"
+    status := .proven, prop := ``IterObj.EnumAny.IncrAny, thm := some ``IterObj.EnumAny.incrAny_proven
+    notes := "EnumObj.lean. Difftest: bytecode_enumany_diff.py. incr_unique: the statement fixes the function. Wrong functions refuted: the new value returned, nothing stored, the counter moved on a failure. Allocations can fail in the model, and the difftest does not reach that. The critical section of the free-threaded build is not modelled." },
+  { id := "bytecode-enum-next-long-any", pyFile := "Objects/enumobject.c"
+    pyFns := ["enum_next_long"]
+    statement := "enum_next_long(en, item): the result is the pair of the index that increment_longindex_lock_held gives and the item, in this order: the tuple of the enumerate with these two in it when nobody else holds a reference to that tuple, and else a new tuple, with no other pair changed. When the increment or the new tuple fails, its exception is the outcome and the item is dropped; in the second case the counter has moved."
+    source := "enum_next_long, Objects/enumobject.c:200-230"
+    status := .proven, prop := ``IterObj.EnumAny.NextLongAny, thm := some ``IterObj.EnumAny.nextLongAny_proven
+    notes := "EnumObj.lean. Difftest: bytecode_enumany_diff.py. nextLong_unique: the statement fixes the function. Wrong functions refuted: a held tuple written, the index stuck at PY_SSIZE_T_MAX, a failure read as the end. Allocations can fail in the model, and the difftest does not reach that. A finalizer of the item that a reused pair drops (:226) is not modelled (finalization scope)." },
+  { id := "bytecode-enum-next-any", pyFile := "Objects/enumobject.c"
+    pyFns := ["enum_next"]
+    statement := "next(en), for every wrapped iterator, exception and state, and whatever the iterator does with the enumerate that calls it: the iterator is stepped once, first; its end and its exception are the outcome, and the counter has not moved. After an item the counter is read as that call left it: below PY_SSIZE_T_MAX the result is the pair (counter, item) and the counter goes up by one, at PY_SSIZE_T_MAX it is enum_next_long(en, item). The pair is the tuple of the enumerate when nobody else holds it, and else a new one."
+    source := "enum_next, Objects/enumobject.c:233-272"
+    status := .proven, prop := ``IterObj.EnumAny.NextAny, thm := some ``IterObj.EnumAny.nextAny_proven
+    notes := "EnumObj.lean. Difftest: bytecode_enumany_diff.py. next_unique: the statement fixes the function. Wrong functions refuted: the counter read before the call, a number taken by an exception, a held tuple written, an exception read as the end, no switch at PY_SSIZE_T_MAX. Allocations can fail in the model, and the difftest does not reach that. A finalizer of the item that a reused pair drops (:267) is not modelled (finalization scope)." },
+  { id := "bytecode-enum-kept-pairs", pyFile := "Objects/enumobject.c"
+    pyFns := ["enum_next", "enum_next_long"]
+    statement := "A pair that somebody holds never changes: for every wrapped iterator and state, next(en) leaves every tuple that is held after the step of the iterator as it was then, and never returns such a tuple."
+    source := "invariant: tuples are immutable; Objects/enumobject.c:216-229, :258-271"
+    status := .proven, prop := ``IterObj.EnumAny.KeptPairs, thm := some ``IterObj.EnumAny.keptPairs_proven
+    notes := "EnumObj.lean. Difftest: bytecode_enumany_diff.py. Held means a reference of somebody besides the enumerate." },
+  { id := "bytecode-enum-numbers", pyFile := "Objects/enumobject.c"
+    pyFns := ["enum_new_impl", "enum_next", "enum_next_long", "increment_longindex_lock_held", "enum_reduce"]
+    statement := "enumerate(it, start) is it with its items numbered start, start + 1, ..., for every int start, past PY_SSIZE_T_MAX too, and every sequence of items, ends and exceptions of it: the pairs are exactly (number, item), an end or an exception comes through in its place and takes no number, and the next item after one has the number that was due. After any number of steps __reduce__() is (type, (it, start + the number of items so far)), so enumerate(it, that) goes on with the numbers."
+    source := "enumerate docstring, Objects/enumobject.c:39-45; Doc/library/functions.rst, enumerate"
+    status := .proven, prop := ``IterObj.EnumAny.Numbers, thm := some ``IterObj.EnumAny.numbers_proven
+    notes := "EnumObj.lean. Difftest: bytecode_enumany_diff.py. For an iterator that does not itself use this enumerate and with memory enough: bytecode-enum-next-any has the other cases. Other code may do anything to the rest of the state between the steps, keeping or dropping pairs included." },
+  { id := "bytecode-enum-reduce-any", pyFile := "Objects/enumobject.c"
+    pyFns := ["enum_reduce"]
+    statement := "enumerate.__reduce__() is (type(en), (the wrapped iterator, index)), where the index is en_longindex when there is one and else en_index, or the exception of a failed allocation; nothing changes."
+    source := "enum_reduce, Objects/enumobject.c:275-289"
+    status := .proven, prop := ``IterObj.EnumAny.ReduceAny, thm := some ``IterObj.EnumAny.reduceAny_proven
+    notes := "EnumObj.lean. Difftest: bytecode_enumany_diff.py. reduce_unique: the statement fixes the function. Wrong functions refuted: en_index only, the index of the last pair, always 0. Allocations can fail in the model, and the difftest does not reach that. " }
 ]
 
 end PyLean.Bytecode
