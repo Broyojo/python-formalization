@@ -28,6 +28,37 @@ theorem Adv.trans {s s' s'' : St} {i j k : Nat} (h : Adv s s' i j) (h' : Adv s' 
 
 theorem Adv.refl {s : St} {i : Nat} (h : At s.tk i) : Adv s s i i := ⟨Nat.le_refl _, h.1, h.2⟩
 
+theorem charSetSpec_ok {E : Env} {n : Nat} {s s' : St} {i j : Nat} {r : Node} (_h : At s.tk i)
+    (hq : charSetSpec E n s i = .ok ((r, j), s')) : Adv s s' i j := by
+  unfold charSetSpec at hq
+  obtain ⟨l, hq⟩ := warnIf_then hq
+  dsimp only at hq
+  by_cases c : tokAt s.tk.dec i = some [94]
+  · have c' : tokAt (s.wl l).tk.dec i = some [94] := c
+    rw [decide_eq_true c', if_pos rfl] at hq
+    by_cases l1 : lone (s.wl l).tk.dec (i + 1)
+    · rw [if_pos l1] at hq; cases hq
+    rw [if_neg l1] at hq
+    cases hr : setRun E ((i : Int) - 1) n [] ((s.wl l).mv (i + 1)) (i + 1) with
+    | error e => rw [hr] at hq; cases hq
+    | ok p =>
+      obtain ⟨⟨r', j'⟩, t⟩ := p
+      obtain ⟨m1, m2, l', rfl⟩ := setRun_ok _ (Nat.le_refl _) hr
+      rw [hr] at hq; cases hq
+      exact ⟨by omega, m2, rfl⟩
+  · have c' : ¬tokAt (s.wl l).tk.dec i = some [94] := c
+    rw [decide_eq_false c', if_neg Bool.false_ne_true] at hq
+    by_cases l1 : lone (s.wl l).tk.dec i
+    · rw [if_pos l1] at hq; cases hq
+    rw [if_neg l1] at hq
+    cases hr : setRun E ((i : Int) - 1) n [] ((s.wl l).mv i) i with
+    | error e => rw [hr] at hq; cases hq
+    | ok p =>
+      obtain ⟨⟨r', j'⟩, t⟩ := p
+      obtain ⟨m1, m2, l', rfl⟩ := setRun_ok _ (Nat.le_refl _) hr
+      rw [hr] at hq; cases hq
+      exact ⟨by omega, m2, rfl⟩
+
 /-! ### Quantifiers -/
 
 /-- The digits that stand at `i`. -/
