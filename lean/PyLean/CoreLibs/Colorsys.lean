@@ -1,5 +1,5 @@
 import PyLean.Registry
-import PyLean.CoreLibs.Colorsys.Law
+import PyLean.CoreLibs.Colorsys.HlsRange
 
 /-! Registry for Lib/colorsys.py, CPython 3.15.2. -/
 
@@ -54,10 +54,9 @@ def entries : List Entry := [
     notes := "i and q of rgb_to_yiq may be negative, as documented, so it is not in the statement. " ++ limits },
   { id := "colorsys-hls-to-rgb-range", pyFile := "Lib/colorsys.py"
     pyFns := ["hls_to_rgb"]
-    statement := "For three floats from 0.0 to 1.0, hls_to_rgb raises nothing and gives three floats from 0.0 to 1.0."
-    source := "Lib/colorsys.py:99-117; docs: colorsys", status := .open
-    prop := ``HlsRange, thm := none
-    notes := "Not proven: m1 + (m2-m1)*hue*6.0 rounds four times, and that the last sum does not round above 1.0 needs an error analysis near m2 = 1.0. No counterexample in 1.9 million cases on 3.15.2, 1.5 million of them near the edges." },
+    statement := "The documented range, with the rounding of every operation: for three floats from 0.0 to 1.0, hls_to_rgb raises nothing and gives three floats from 0.0 to 1.0. In l+s-(l*s) and in the last sum of _v the exact value can be above 1.0 before it is rounded, but by at most 2**-53, and the tie goes to 1.0."
+    source := "Lib/colorsys.py:99-117; docs: colorsys, 'the coordinates are all between 0 and 1'", status := .proven
+    prop := ``HlsRange, thm := some ``hlsRange_proven, notes := limits },
   { id := "colorsys-greys", pyFile := "Lib/colorsys.py"
     pyFns := ["rgb_to_hsv", "hsv_to_rgb", "rgb_to_hls", "hls_to_rgb"]
     statement := "Greys come back bit for bit: rgb_to_hsv(v, v, v) is (0.0, 0.0, v) and hsv_to_rgb of that is (v, v, v), for every float but NaN, infinities and -0.0 included; rgb_to_hls(v, v, v) is (0.0, v, 0.0) and hls_to_rgb of that is (v, v, v), for every float from 0.0 to 1.0."
