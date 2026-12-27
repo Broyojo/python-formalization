@@ -1,0 +1,45 @@
+id: corelibs-http-chunk-size-len
+title: "http.client gives the wrong size for a chunk whose items are larger than one byte"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/http/client.py]
+functions: ["HTTPConnection._send_output"]
+summary: |
+  A chunk of a request body is written as len(chunk) in hexadecimal digits and then the bytes of the chunk. For a buffer
+  whose items are larger than a byte, len is the number of items: array.array('H', [1, 2, 3]) gives the size 3 and 6 bytes.
+  _get_content_length uses memoryview(body).nbytes for the same objects, so only the chunked encoding is wrong.
+likelihood: |
+  Low: such arrays are rare as items of a body.
+maybe_intended: |
+  No.
+reproducer: |
+  import array, http.client
+  sent = []
+  class Sock:
+      def sendall(self, data): sent.append(bytes(data))
+  c = http.client.HTTPConnection('h')
+  c.sock = Sock()
+  c.request('POST', '/', body=iter([array.array('H', [1, 2, 3])]))
+  body = b''.join(sent).split(b'\r\n\r\n', 1)[1]
+  print(body)
+  size, rest = body.split(b'\r\n', 1)
+  data = array.array('H', [1, 2, 3]).tobytes()
+  if size == b'3' and rest.startswith(data + b'\r\n') and len(data) == 6:
+      print('REPRODUCED corelibs-http-chunk-size-len')
+expected: |
+  The size line is 6.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. /usr/bin/python3.14 (3.14.4): REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/http.client.rst, endheaders: if message_body implements the buffer interface the encoding will result in a single chunk, as specified in RFC 7230, section 3.3.1.
+cause: |
+  Lib/http/client.py:1188-1191: f'{len(chunk):X}'.
+possible_fix: |
+  Use memoryview(chunk).nbytes, as _get_content_length does.
+duplicates:
+  issues: [python/cpython#67928 (open, about data types of bodies in general)]
+  queries: ["gh search issues --include-prs, open and closed: http.client chunked memoryview", "gh search issues --include-prs, open and closed: http.client chunk len array", "gh search issues --include-prs, open and closed: chunked array len nbytes", "gh search issues --include-prs, open and closed: iterable array chunk size", "bugforge README: no entry for http.client"]
+lean:
+  property: PyLean.CoreLibs.HttpMod.ChunkSizeIsBytes
+  theorem: PyLean.CoreLibs.HttpMod.chunkSizeIsBytes_refuted

@@ -1,0 +1,50 @@
+id: corelibs-http-tunnel-ipv6-host
+title: "HTTPConnection.set_tunnel with an IPv6 address sends a Host header without brackets"
+priority: P3
+kind: twin-mismatch
+module: corelibs
+files: [Lib/http/client.py]
+functions: ["HTTPConnection.set_tunnel"]
+summary: |
+  set_tunnel('::1', 443) adds the header 'Host: ::1:443' to the CONNECT request, whose first line is 'CONNECT [::1]:443'.
+  _tunnel wraps the address in brackets for the line, and putrequest does it for its own Host header; set_tunnel does not.
+likelihood: |
+  Low: a tunnel to an IPv6 literal. A proxy that checks Host may refuse the request; most ignore it.
+maybe_intended: |
+  No. gh-100985 made the brackets of the CONNECT line consistent and did not look at this header.
+reproducer: |
+  import http.client
+  sent = []
+  class Sock:
+      def sendall(self, data): sent.append(bytes(data))
+      def makefile(self, *a):
+          import io
+          return io.BytesIO(b'HTTP/1.1 200 OK\r\n\r\n')
+      def setsockopt(self, *a): pass
+      def close(self): pass
+  c = http.client.HTTPConnection('proxy.invalid', 8080)
+  c._create_connection = lambda *a: Sock()
+  c.set_tunnel('::1', 443)
+  c.connect()
+  lines = sent[0].split(b'\r\n')
+  print(lines[:2])
+  if lines[0].startswith(b'CONNECT [::1]:443 ') and lines[1] == b'Host: ::1:443':
+      print('REPRODUCED corelibs-http-tunnel-ipv6-host')
+expected: |
+  Host: [::1]:443
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. /usr/bin/python3.14 (3.14.4): REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/http.client.rst, set_tunnel: a Host header must be provided, matching the authority-form of the request
+  target provided as the destination for the CONNECT request; one is generated automatically. RFC 9110, section 7.2:
+  Host = uri-host [ ":" port ].
+cause: |
+  Lib/http/client.py:972-975 formats the host as it is; :1010 and :1292 use _wrap_ipv6.
+possible_fix: |
+  Use self._wrap_ipv6(self._tunnel_host.encode('idna')).decode('ascii') there.
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs, open and closed: http client Host header IPv6 tunnel", "gh search issues --include-prs, open and closed: set_tunnel IPv6", "gh search issues --include-prs, open and closed: set_tunnel Host header", "gh search issues --include-prs, open and closed: CONNECT Host IPv6 brackets", "gh search issues --include-prs, open and closed: set_tunnel IPv6 Host header brackets", "bugforge README: no entry for http.client"]
+lean:
+  property: PyLean.CoreLibs.HttpMod.TunnelHostBrackets
+  theorem: PyLean.CoreLibs.HttpMod.tunnelHostBrackets_refuted

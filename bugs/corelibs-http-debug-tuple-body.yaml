@@ -1,0 +1,47 @@
+id: corelibs-http-debug-tuple-body
+title: "http.client: with a debug level a request whose body is a tuple is a TypeError"
+priority: P4
+kind: wrong-exception
+module: corelibs
+files: [Lib/http/client.py]
+functions: ["HTTPConnection._send_request"]
+summary: |
+  A tuple of bytes is an iterable body, and works. After set_debuglevel(1) the same request raises TypeError: not all
+  arguments converted during string formatting, because the text for the debug output is made by '%r' % body.
+likelihood: |
+  Low: a tuple as a body and debug output together.
+maybe_intended: |
+  No.
+reproducer: |
+  import contextlib, http.client, io
+  class Sock:
+      def sendall(self, data): pass
+  def go(level):
+      c = http.client.HTTPConnection('h')
+      c.set_debuglevel(level)
+      c.sock = Sock()
+      try:
+          with contextlib.redirect_stdout(io.StringIO()):
+              c.request('POST', '/', body=(b'a', b'b'))
+      except TypeError as e:
+          return str(e)
+      return 'ok'
+  print(go(0), '|', go(1))
+  if go(0) == 'ok' and 'not all arguments converted' in go(1):
+      print('REPRODUCED corelibs-http-debug-tuple-body')
+expected: |
+  The request is sent, with debug output.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. /usr/bin/python3.14 (3.14.4): REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/http.client.rst, set_debuglevel: any value greater than 0 will cause all currently defined debug output to be printed.
+cause: |
+  Lib/http/client.py:1429-1430: print('Unable to determine size of %r' % body).
+possible_fix: |
+  '%r' % (body,)
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs, open and closed: set_debuglevel body", "gh search issues --include-prs, open and closed: http.client debuglevel TypeError", "gh search issues --include-prs, open and closed: debuglevel tuple body", "gh search issues --include-prs, open and closed: Unable to determine size of", "bugforge README: no entry for http.client"]
+lean:
+  property: PyLean.CoreLibs.HttpMod.DebugOnlyPrints
+  theorem: PyLean.CoreLibs.HttpMod.debugOnlyPrints_refuted

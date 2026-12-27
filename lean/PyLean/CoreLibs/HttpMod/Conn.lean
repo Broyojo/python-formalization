@@ -151,7 +151,7 @@ def strip6 {σ : Type} (b : Bytes) : XM (Exc U) σ Bytes :=
   if 37 ∈ b then
     if h.head? = some 91 then pure (h ++ [93]) else errH "AssertionError" (brepr h)
   else pure b
-/-- `_contains_disallowed_url_pchar_re`, :154, and `_contains_disallowed_method_pchar_re`, :161: the first match. -/
+/-- `_contains_disallowed_url_pchar_re`, :159, and `_contains_disallowed_method_pchar_re`, :166: the first match. -/
 def badUrl (s : PStr) : Option Nat := s.find? fun c => c ≤ 32 || c = 127
 def badMethod (s : PStr) : Option Nat := s.find? fun c => c ≤ 31
 /-- `_validate_method`, `_validate_path` and `_validate_host`, :1329-1352. -/
@@ -161,11 +161,11 @@ def checkMethod {σ : Type} (m : PStr) : XM (Exc U) σ Unit := match badMethod m
 def checkUrl {σ : Type} (m : PStr) : XM (Exc U) σ Unit := match badUrl m with
   | some c => errH "InvalidURL" (cs "URL can't contain control characters. " ++ repr m ++ cs " (found at least " ++ repr [c] ++ cs ")")
   | none => pure ()
-/-- `_is_legal_header_name`, :139. -/
+/-- `_is_legal_header_name`, :151. -/
 def legalName : Bytes → Bool
   | [] => false
   | c :: l => c ≠ 58 && !asciiWs c && l.all fun c => c ≠ 58 && c ≠ 13 && c ≠ 10
-/-- `_is_illegal_header_value`, :140: a line feed that no space or tab follows, or a carriage return that neither these nor a line feed follow. -/
+/-- `_is_illegal_header_value`, :152: a line feed that no space or tab follows, or a carriage return that neither these nor a line feed follow. -/
 def illegalValue : Bytes → Bool
   | [] => false
   | c :: l =>
@@ -249,7 +249,7 @@ def makeResp (debug : Int) : C ω U Nat := do
   let s ← getH
   setH fun s => { s with rs := s.rs ++ [r] }
   pure s.rs.length
-/-- The body of `_tunnel` after its response is made, :1025-1041: first what follows the header lines `l`. -/
+/-- The body of `_tunnel` after its response is made, :1031-1041: first what follows the header lines `l`. -/
 def answerLines (q : PStr × Int × PStr) (l : List Bytes) : C ω U Unit := do
   setC fun c => { c with rawProxy := some l }
   let s ← getH
@@ -392,7 +392,7 @@ def asciiOrIdna (s : PStr) : C ω U Bytes := if s.all (· < 128) then pure s els
 def forget : C ω U Unit := do
   let s ← getH
   if (s.c.response.map fun i => (s.rs.getD i {}).fp.isNone) = some true then setC fun c => { c with response := none } else pure ()
-/-- The automatic `Host` header, :1262-1304. -/
+/-- The automatic `Host` header, :1267-1300. -/
 def putHost (url : PStr) : C ω U Unit := do
   let net ← (if (cs "http").isPrefixOf url then call (W.netloc url) else pure [])
   if net ≠ [] then do
@@ -422,7 +422,7 @@ def putrequest (method url : PStr) (skipHost skipEnc : Bool) : C ω U Unit := do
       if skipHost then pure () else putHost W url
       if skipEnc then pure () else putheader W (.inl (cs "Accept-Encoding")) [.str (cs "identity")]
     else pure ()
-/-- `f'{len(chunk):X}\r\n'.encode('ascii') + chunk + b'\r\n'`, :1186-1188. -/
+/-- `f'{len(chunk):X}\r\n'.encode('ascii') + chunk + b'\r\n'`, :1190-1191. -/
 def frame (v : V U) : C ω U (V U) := do
   let (n, b) ← (match v with
     | .bytes b => pure (b.length, b)
@@ -434,7 +434,7 @@ def frame (v : V U) : C ω U (V U) := do
       let b ← call (W.raw u)
       pure (n, b))
   pure (.bytes (hexText n ++ [13, 10] ++ b ++ [13, 10]))
-/-- One chunk, :1178-1189. -/
+/-- One chunk, :1183-1192. -/
 def sendChunk (chunked : Bool) (v : V U) : C ω U Unit := do
   if ← truthV W v then do
     let s ← getH
@@ -480,7 +480,7 @@ def encodeNamed {σ : Type} (data name : PStr) : XM (Exc U) σ Bytes := lift (ma
   | none => .ok data
   | some (i, j) => .error (.py "UnicodeEncodeError" (encText "latin-1" data i j ((UnicodeObj.doTitle name).res ++ cs " (" ++ (repr ((data.drop i).take (j - i))).take 20 ++ cs ") is not valid Latin-1. Use " ++ name ++
       cs ".encode('utf-8') if you want to send it encoded in UTF-8."))))
-/-- How the body is framed, :1415-1434: whether it is chunked. -/
+/-- How the body is framed, :1418-1436: whether it is chunked. -/
 def framed (method : PStr) (body : V U) (headers : List (PStr × V U)) (chunked : Bool) : C ω U Bool :=
   let names := headers.map fun q => lower q.1
   if cs "content-length" ∈ names then pure false
@@ -497,7 +497,7 @@ def framed (method : PStr) (body : V U) (headers : List (PStr × V U)) (chunked 
       else pure ()
       putheader W (.inl (cs "Transfer-Encoding")) [.str (cs "chunked")]
       pure true
-/-- The headers, the encoding of the body, and the end, :1436-1444. -/
+/-- The headers, the encoding of the body, and the end, :1438-1444. -/
 def deliver (body : V U) (headers : List (PStr × V U)) (chunked : Bool) : C ω U Unit := do
   eachX (fun q => putheader W (.inl q.1) [q.2]) headers
   match body with

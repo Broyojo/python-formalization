@@ -105,7 +105,7 @@ def closeR : M ω U Unit := finallyX (do
 def newResp {σ : Type} [HasExt σ ω] (sock : U) (debug : Int) (method : Option PStr) : XM (Exc U) σ (Resp U) := do
   let f ← call (W.makefile sock)
   pure { fp := some f, debug := debug, method := method }
-/-- The three parts of a status line, :318-326: three words, where the third is the rest of the line; or two, with an empty reason. Anything else has an empty version. -/
+/-- The three parts of a status line, :316-324: three words, where the third is the rest of the line; or two, with an empty reason. Anything else has an empty version. -/
 def statusParts (line : PStr) : PStr × PStr × PStr := match words 2 line with
   | [v, s, r] => (v, s, r)
   | _ => match words 1 line with
@@ -142,7 +142,7 @@ def checkClose (h : U) : M ω U Bool := do
       pure (!hasWord p "keep-alive")
 /-- A Python list of bytes as text. -/
 def listRepr (l : List Bytes) : PStr := cs "[" ++ join (cs ", ") (l.map brepr) ++ cs "]"
-/-- The loop over the interim responses, :349-361, when `k` more responses may come. -/
+/-- The loop over the interim responses, :349-360, when `k` more responses may come. -/
 def interim (max : Option Int) : Nat → M ω U (PStr × Int × PStr)
   | 0 => errH "HTTPException" (cs "got more than " ++ intText W.maxInterim ++ cs " interim responses")
   | k + 1 => do
@@ -160,7 +160,7 @@ def interim (max : Option Int) : Nat → M ω U (PStr × Int × PStr)
 def eachX {E σ α : Type} (f : α → XM E σ Unit) : List α → XM E σ Unit
   | [] => pure ()
   | a :: l => do f a; eachX f l
-/-- The length of the body by the headers, :388-407. -/
+/-- The length of the body by the headers, :393-410. -/
 def bodyLength (status : Int) (method : Option PStr) (chunked : Bool) (value : Option PStr) : Option Int :=
   if status = 204 ∨ status = 304 ∨ (100 ≤ status ∧ status < 200) ∨ method = some (cs "HEAD") then some 0
   else if chunked then none
@@ -168,7 +168,7 @@ def bodyLength (status : Int) (method : Option PStr) (chunked : Bool) (value : O
     | none | some [] => none
     | some v => (intOfStr v).filter fun n => decide (0 ≤ n)
 def isChunked (te : Option PStr) : Bool := match te with | some t => decide (lower t = cs "chunked") | none => false
-/-- What `begin` learns from the headers, :375-418. -/
+/-- What `begin` learns from the headers, :380-418. -/
 def framing (status : Int) (h : U) : M ω U Unit := do
   let te ← call (W.hget h (cs "transfer-encoding"))
   let chunked := isChunked te
@@ -299,7 +299,7 @@ def safeInto (off len : Nat) : M ω U Int := do
     let s ← getH
     incomplete (upTo n ((s.buf.drop off).take len)) (some (len - n))
   else pure n
-/-- The loop of `_readinto_chunked`, :650-665: the rest of the buffer has the length `len` and begins at `off`; `total` bytes are there. -/
+/-- The loop of `_readinto_chunked`, :651-665: the rest of the buffer has the length `len` and begins at `off`; `total` bytes are there. -/
 def intoLoop : Nat → Nat → Nat → Int → M ω U Int
   | 0, _, _, _ => outOf
   | n + 1, off, len, total => do

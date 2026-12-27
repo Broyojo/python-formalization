@@ -1,0 +1,48 @@
+id: corelibs-http-short-chunk-partial
+title: "HTTPResponse.read loses the bytes of a chunk that is cut off: IncompleteRead.partial does not have them"
+priority: P3
+kind: twin-mismatch
+module: corelibs
+files: [Lib/http/client.py]
+functions: ["HTTPResponse._read_chunked"]
+summary: |
+  When the connection ends inside a chunk, _safe_read raises an IncompleteRead with the bytes that came and the number that
+  is missing. _read_chunked replaces it by one with only the whole chunks before, and without a number. For a body with
+  a Content-Length the same cut gives all the bytes and the number.
+likelihood: |
+  Medium: cut connections are common, and callers use e.partial to keep what came.
+maybe_intended: |
+  Perhaps an oversight: the exception with the bytes is still there as __cause__.
+reproducer: |
+  import http.client, io
+  class Sock:
+      def __init__(self, data): self.data = data
+      def makefile(self, *a): return io.BytesIO(self.data)
+  def cut(data):
+      r = http.client.HTTPResponse(Sock(data))
+      r.begin()
+      try:
+          r.read()
+      except http.client.IncompleteRead as e:
+          return e.partial, e.expected
+  a = cut(b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nabc')
+  b = cut(b'HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nabc')
+  print(a, b)
+  if a == (b'', None) and b == (b'abc', 2):
+      print('REPRODUCED corelibs-http-short-chunk-partial')
+expected: |
+  partial is b'abc' for both.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. /usr/bin/python3.14 (3.14.4): REPRODUCED. Each was run twice.
+promised_by: |
+  The twin: read() of a body with a length. IncompleteRead.partial is not documented beyond its name.
+cause: |
+  Lib/http/client.py:643-644: IncompleteRead(b''.join(value)) without exc.partial.
+possible_fix: |
+  IncompleteRead(b''.join(value) + exc.partial, exc.expected); the same for :668 needs the bytes in the buffer.
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs, open and closed: IncompleteRead partial chunk", "gh search issues --include-prs, open and closed: IncompleteRead chunked lost data", "gh search issues --include-prs, open and closed: http.client truncated chunk", "gh search issues --include-prs, open and closed: IncompleteRead partial chunked", "gh search issues --include-prs, open and closed: _read_chunked partial", "bugforge README: no entry for http.client"]
+lean:
+  property: PyLean.CoreLibs.HttpMod.ShortChunkKept
+  theorem: PyLean.CoreLibs.HttpMod.shortChunkKept_refuted
