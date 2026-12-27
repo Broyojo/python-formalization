@@ -11,6 +11,8 @@ import PyLean.CoreLibs.Rand
 import PyLean.CoreLibs.Warn
 import PyLean.CoreLibs.CBisect
 import PyLean.CoreLibs.GetoptObj
+import PyLean.CoreLibs.Colorsys
+import PyLean.CoreLibs.SecretsLib
 
 /-!
 Core libraries, CPython 3.15.2. One area per group of source files:
@@ -25,6 +27,8 @@ Core libraries, CPython 3.15.2. One area per group of source files:
 * `Warn`: Python/_warnings.c, Lib/_py_warnings.py (`warn_explicit`)
 * `CBisect`: Modules/_bisectmodule.c on arbitrary objects
 * `GetoptObj`: Lib/getopt.py
+* `Colorsys`: Lib/colorsys.py
+* `SecretsLib`: Lib/secrets.py
 -/
 
 namespace PyLean.CoreLibs
@@ -42,6 +46,8 @@ def entries : List Entry :=
   Rand.entries ++
   Warn.entries ++
   CBisect.entries ++
-  GetoptObj.entries
+  GetoptObj.entries ++
+  Colorsys.entries ++
+  SecretsLib.entries
 
 end PyLean.CoreLibs

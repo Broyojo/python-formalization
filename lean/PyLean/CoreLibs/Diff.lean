@@ -10,6 +10,8 @@ import PyLean.CoreLibs.Rand.MtDiff
 import PyLean.CoreLibs.Warn.Diff
 import PyLean.CoreLibs.CBisect.Tape
 import PyLean.CoreLibs.GetoptObj.Diff
+import PyLean.CoreLibs.Colorsys.Diff
+import PyLean.CoreLibs.SecretsLib.Diff
 
 /-! Differential-testing handler for `corelibs` cases (`"mod": "corelibs"`).
 `fn` is `<area>.<name>`; the area's handler gets `<name>`. -/
@@ -29,7 +31,9 @@ def areas : List (String × Handler) := [
   ("rand", Rand.handler),
   ("warn", Warn.handler),
   ("cbisect", fun fn j => if fn = "run" then some (CBisect.Tape.run j) else none),
-  ("getopt", GetoptObj.handler)
+  ("getopt", GetoptObj.handler),
+  ("colorsys", Colorsys.handler),
+  ("secrets", SecretsLib.handler)
 ]
 
 def handler : Handler := fun fn j =>
