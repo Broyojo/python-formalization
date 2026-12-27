@@ -1,0 +1,42 @@
+diff --git a/Lib/logging/__init__.py b/Lib/logging/__init__.py
+--- a/Lib/logging/__init__.py
++++ b/Lib/logging/__init__.py
+@@ -1460,7 +1460,8 @@
+         namelen = len(name)
+         for c in ph.loggerMap.keys():
+             #The if means ... if not c.parent.name.startswith(nm)
+-            if c.parent.name[:namelen] != name:
++            #The root logger is above all others, whatever its name
++            if c.parent is self.root or c.parent.name[:namelen] != name:
+                 alogger.parent = c.parent
+                 c.parent = alogger
+ 
+diff --git a/Lib/test/test_logging.py b/Lib/test/test_logging.py
+--- a/Lib/test/test_logging.py
++++ b/Lib/test/test_logging.py
+@@ -4391,6 +4391,16 @@
+             manager._fixupParents = real_fixup
+ 
+         self.assertNotIn(None, seen)
++
++    def test_parent_created_after_child(self):
++        for name in 'r', 'ro', 'roo', 'root', 'roots', 'other':
++            with self.subTest(name=name):
++                man = logging.Manager(logging.RootLogger(logging.WARNING))
++                child = man.getLogger(f'{name}.child')
++                self.assertIs(child.parent, man.root)
++                parent = man.getLogger(name)
++                self.assertIs(child.parent, parent)
++                self.assertIs(parent.parent, man.root)
+ 
+ class ChildLoggerTest(BaseTest):
+     def test_child_loggers(self):
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Lg4rPx.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Lg4rPx.rst
+new file mode 100644
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Lg4rPx.rst
+@@ -0,0 +1,4 @@
++Fix the parent of loggers created before a logger named ``r``, ``ro`` or
++``roo``. For example, ``logging.getLogger('r')`` did not become the parent
++of an existing logger ``r.x``, so its handlers did not get the messages of
++``r.x``.
