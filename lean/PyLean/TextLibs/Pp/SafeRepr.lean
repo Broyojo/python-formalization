@@ -58,7 +58,7 @@ def accLoop (body : O → Acc O → M U O (Acc O)) (it : O) : Nat → Acc O → 
     | some x =>
       let a ← body x a
       accLoop body it n a
-/-- :857-867 -/
+/-- :859-867 -/
 def dictBody (fmt : O → M U O (Tri O)) (x : O) (a : Acc O) : M U O (Acc O) := do
   let (k, v) ← W.unpack x
   let p ← fmt k
@@ -68,13 +68,13 @@ def dictBody (fmt : O → M U O (Tri O)) (x : O) (a : Acc O) : M U O (Acc O) := 
   let r ← if (← W.truth a.readable) = true then andO W p.2.1 q.2.1 else pure a.readable
   let c ← if (← W.truth p.2.2) = true then pure true else W.truth q.2.2
   return ⟨a.comps ++ [W.str (s ++ cs ": " ++ t)], r, a.recursive || c⟩
-/-- :895-902 -/
+/-- :897-904 -/
 def listBody (fmt : O → M U O (Tri O)) (x : O) (a : Acc O) : M U O (Acc O) := do
   let p ← fmt x
   let r ← W.truth p.2.1
   let c ← W.truth p.2.2
   return ⟨a.comps ++ [p.1], if r = true then a.readable else W.bool false, a.recursive || c⟩
-/-- :932-938 -/
+/-- :934-940 -/
 def viewBody (fmt : O → M U O (Tri O)) (x : O) (a : Acc O) : M U O (Acc O) := do
   let p ← fmt x
   let r ← andO W a.readable p.2.1

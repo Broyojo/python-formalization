@@ -75,7 +75,7 @@ def scanNameB (S : Meths U) (i declstartpos : Int) : M U (Option T × Int) := do
       let _ ← S.updatepos declstartpos i
       assertErr (msg (cs "expected name token at " ++ repr (sl raw declstartpos (declstartpos + 20))))
 
-/-- The loop of `parse_declaration`, :94-136; `j` is its variable. -/
+/-- The loop of `parse_declaration`, :98-136; `j` is its variable. -/
 def declPass (S : Meths U) (raw : T) (decltype : Option T) (i j : Int) : M U (Int ⊕ Int) := do
   if j < raw.length then
     match at? raw j with

@@ -212,7 +212,7 @@ def reprB (W : World U O) (S : Meths U O) (o ctx : O) (level : Int) : M U O O :=
   if (← W.truth r.2.2) = true then put fun s => { s with recursive := true }
   return r.1
 
-/-- The `elif` of `_format`, :212-216 -/
+/-- The `elif` of `_format`, :213-218 -/
 def dataclassTest (W : World U O) (o : O) : M U O Bool := do
   if (← W.isDataclass o) = true then
     if (← W.isType o) = true then return false
@@ -311,7 +311,7 @@ def parts : T → List T
   | [] => []
   | r => [r]
 
-/-- The loop, :962-970, from `i` on, and :971-972: the pieces whose `repr`s are given. `rep` is `repr`. -/
+/-- The loop, :960-970, from `i` on, and :971-972: the pieces whose `repr`s are given. `rep` is `repr`. -/
 def wrapGo (rep : T → T) (last allowance : Int) : Int → Int → T → List T → List T
   | _, _, cur, [] => if cur = [] then [] else [cur]
   | i, width, cur, p :: r =>

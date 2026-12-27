@@ -20,14 +20,14 @@ def words : Nat → T → List T
     let a := t.takeWhile fun c => !isSpace c
     let r := t.dropWhile fun c => !isSpace c
     (a ++ r.takeWhile isSpace) :: words n (r.dropWhile isSpace)
-/-- The loop over the parts of a line, :454-464: `lastLine` for `i == len(lines) - 1`; `w` is `max_width`. -/
+/-- The loop over the parts of a line, :454-468: `lastLine` for `i == len(lines) - 1`; `w` is `max_width`. -/
 def partsGo (rep : T → T) (w al : Int) (lastLine : Bool) : T → List T → List T
   | cur, [] => if cur = [] then [] else [cur]
   | cur, p :: r =>
     let w2 := if r = [] ∧ lastLine = true then w - al else w
     if (rep (cur ++ p)).length > w2 then (if cur = [] then [] else [cur]) ++ partsGo rep w al lastLine p r
     else partsGo rep w al lastLine (cur ++ p) r
-/-- The loop over the lines, :438-464: the texts whose `repr`s are `chunks`. -/
+/-- The loop over the lines, :439-468: the texts whose `repr`s are `chunks`. -/
 def piecesGo (rep : T → T) (w al : Int) : List T → List T
   | [] => []
   | l :: r =>
@@ -37,7 +37,7 @@ def strPieces (rep : T → T) (w al : Int) (t : T) : List T := piecesGo rep w al
 
 section
 variable {U O : Type} (W : World2 U O) (S : Meths2 U O) (rep : T → T)
-/-- The loop at :470-473 -/
+/-- The loop at :474-477 -/
 def strWrite (st : O) (i : Int) : Bool → List T → M U O Unit
   | _, [] => return
   | first, x :: r => do

@@ -372,7 +372,7 @@ def formatItemsP (fuel : Nat) (items : O) (p : Pos O) : M U O Unit := do
   | none => return
   | some x => itemsLoop W S p i it fuel ⟨x, [], w, w⟩
 
-/-- The loop of `_pprint_chain_map`, :711-721, from `i` on -/
+/-- The loop of `_pprint_chain_map`, :713-721, from `i` on -/
 def mapsLoop (o it : O) (p : Pos O) (indent : Int) : Nat → Int → M U O Unit
   | 0, _ => raise .modelFuel
   | n + 1, i => do

@@ -64,7 +64,7 @@ def DeclPass (S : Meths U) (raw : T) (decltype : Option T) (i : Int) (R : Res U 
       else Assert R (msg (cs "unexpected " ++ repr [c] ++ cs " char in declaration")) s
   else done (-1) s
 
-/-- `<!>` is passed; `<!` and `<!-` at the end of the text give `-1`; `<!--` is left to `parse_comment` and `<![` to `parse_marked_section`. Else the
+/-- `<!>` is passed; `<!` at the end of the text and `<!-`, also in `<!--`, give `-1`, so that `parse_comment` is never called; `<![` is left to `parse_marked_section`. Else the
 name of the declaration is read, and passes (`DeclPass`) from there on. -/
 def DeclarationSteps (S : Meths U) (fuel : Nat) (i : Int) (s : PS U) (R : Res U Int) : Prop :=
   let raw := s.rawdata
