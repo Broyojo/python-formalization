@@ -2,6 +2,7 @@ import PyLean.TextLibs.Wv.Diff
 import PyLean.TextLibs.Zf.Info
 import PyLean.TextLibs.Zf.Rec
 import PyLean.TextLibs.Zf.Comp
+import PyLean.TextLibs.Zf.Wr
 
 /-! `zf.*` difftest cases, see difftest/textlibs_zipfile.py. Each step outside is written to a log with its arguments and takes its outcome from a tape: a value, or an exception. The file is bytes and a place; a step of it can raise, or read less. -/
 
@@ -83,6 +84,87 @@ def dateD : DateW DS Int where
   gmtime n := ask "gmtime" [] [n] jIs
   now := ask "now" [] [] inJ
   localtime n := ask "localtime" [] [n] jIs
+/-- `binascii.crc32(d, x)` -/
+def crc32 (d : B) (x : Int) : Int := ((d.foldl (fun r b => crcByte crcTable b r) (x.toNat ^^^ 0xffffffff)) ^^^ 0xffffffff : Nat)
+def shD : ShW DS := { fileF false with enter := ask "enter" [] [] jU, exit := ask "exit" [] [] jU, writing := ask "writing" [] [] jB, onClose := ask "close" [] [] jU }
+def extD : ExtW DS T where
+  read := (fileF false).read
+  seek := (fileF false).seek
+  tell := (fileF false).tell
+  seekable := ask "seekable" [] [] jB
+  close := ask "close" [] [] jU
+  isAttr e := e.className == "AttributeError"
+  isType e := e.className == "TypeError"
+  crc := crc32
+  mods := {}
+  make := makeD
+  tail o := ask "tail" [o] [] jT
+  decompress o d n := ask "decompress" [o, d] n.toList jT
+  deof o := ask "eof" [o] [] jB
+  dflush o := ask "flush" [o] [] jT
+  needs o := ask "needs" [o] [] jB
+def wrD : WrW DS T where
+  write p d := ask "write" [[p], d] [] jU
+  seek p o := (fileF false).seek o none
+  tell p := (fileF false).tell
+  mods := {}
+  make := makeD
+  compress o d := ask "compress" [o, d] [] jT
+  flush o := ask "flush" [o] [] jT
+  crc := crc32
+def extJ (z : Ext T) : Json := toJson [toJson z.closed, ot z.pwd, toJson z.closeFile, toJson z.ctype, toJson z.cleft, toJson z.left, ot z.dec, toJson z.eof, toJson z.buf, toJson z.off, ot z.newlines, toJson z.mode, toJson z.name, oi z.ecrc, oi z.rcrc, toJson z.seekable,
+  match z.place with | some (a, b, c) => toJson [a, b, c] | none => .null, match z.crc0 with | some (a, b) => toJson [toJson a, oi b] | none => .null, match z.decr with | some (_, k) => toJson [k.k0, k.k1, k.k2] | none => .null]
+def wrObjJ (z : Wr T) : Json := toJson [infoJ z.info, toJson z.zip64, ot z.comp, toJson z.fsize, toJson z.csize, toJson z.crc, toJson z.closed, (match z.fp with | some n => toJson n | none => .null), toJson z.startDir, toJson (z.files.map infoJ), toJson (z.names.map fun p => toJson [toJson p.1, infoJ p.2]), toJson z.writing]
+def jb (b : Bool) : Json := toJson b
+def extOp (j : Json) : M (Ext T × DS) Json :=
+  let l := jList j; let g (k : Nat) := l.getD k .null
+  let by_ := fun b : B => toJson b
+  match (g 0).getStr?.toOption.getD "" with
+  | "init" => nul (extInit extD (jT (g 1)) (jInfo (g 2)) (jOpt jT (g 3)) (jB (g 4)))
+  | "read" => mp by_ (extRead extD 2000 (jOI (g 1)))
+  | "read1" => mp by_ (extRead1 extD 2000 (jOI (g 1)))
+  | "peek" => mp by_ (extPeek extD 2000 (inJ (g 1)))
+  | "readline" => mp by_ (extReadline (fun n => Wv.low (ask "line" [] [n] jT)) (inJ (g 1)))
+  | "seek" => mp (fun n => toJson n) (extSeek extD 2000 (inJ (g 1)) (inJ (g 2)))
+  | "tell" => mp (fun n => toJson n) extTell
+  | "close" => nul (extClose extD)
+  | "readable" => mp jb readable
+  | "seekable" => mp jb isSeekable
+  | "repr" => do let z ← Wv.self_; return toJson (extRepr (cs "zipfile.ZipExtFile") z)
+  | "step" => mp by_ (readStep extD (inJ (g 1)))
+  | "read2" => mp by_ (read2 extD (inJ (g 1)))
+  | "crc" => nul (updateCrc extD (jT (g 1)))
+  | _ => raise .modelFuel
+def wrOp (j : Json) : M (Wr T × DS) Json :=
+  let l := jList j; let g (k : Nat) := l.getD k .null
+  match (g 0).getStr?.toOption.getD "" with
+  | "init" => nul (wrInit wrD (jB (g 1)))
+  | "write" => mp (fun n => toJson n) (wrWrite wrD (match g 1 with | .null => .error (.typeError "memoryview: a bytes-like object is required, not 'str'") | b => .ok (jT b)))
+  | "set" => nul (Wv.set_ fun z => { z with fsize := inJ (g 1), csize := inJ (g 2) })
+  | "close" => nul (wrClose wrD)
+  | "file" => mp (fun (p : Option Nat) => match p with | some n => toJson n | none => .null) wrFile
+  | "name" => mp (fun t => toJson t) wrName
+  | "mode" => mp (fun t => toJson t) wrMode
+  | "writable" => mp jb wrWritable
+  | _ => raise .modelFuel
+def shOp (j : Json) : M (Shared × DS) Json :=
+  let l := jList j; let g (k : Nat) := inJ (l.getD k .null)
+  match (l.getD 0 .null).getStr?.toOption.getD "" with
+  | "init" => nul (shInit (ask "look" [] [] jU) (g 1))
+  | "read" => mp (fun b => toJson b) (shRead shD (g 1))
+  | "seek" => mp (fun n => toJson n) (shSeek shD (g 1) (g 2))
+  | "tell" => mp (fun n => toJson n) shTell
+  | "close" => nul (shClose shD)
+  | _ => raise .modelFuel
+def tlOp (j : Json) : M (Int × DS) Json :=
+  let l := jList j
+  match (l.getD 0 .null).getStr?.toOption.getD "" with
+  | "init" => nul tlInit
+  | "write" => mp (fun n => toJson n) (tlWrite (fun d => ask "write" [d] [] inJ) (jT (l.getD 1 .null)))
+  | "tell" => mp (fun n => toJson n) tlTell
+  | "flush" => nul (tlFlush (ask "flush" [] [] jU))
+  | "close" => nul (tlClose (ask "close" [] [] jU))
+  | _ => raise .modelFuel
 /-- Calls one after the other over an object: each outcome, and the object after it -/
 def seqC {C : Type} (enc : C → Json) (f : Json → M (C × DS) Json) : List Json → C × DS → List Json × DS
   | [], s => ([], s.2)
@@ -141,5 +223,9 @@ def run (fn : String) (j : Json) : Except String Json := do
       | some "decompress" => mp (fun b => toJson b) (decDecompress lzW (jT ((jList j).getD 1 .null)) (inJ ((jList j).getD 2 .null)))
       | some "init" => nul decInit
       | _ => mp (fun b => toJson b) (decNeeds lzW)
+  | "shared" => oneC (fun (z : Shared) => toJson [toJson z.open_, toJson z.pos]) ⟨false, 0⟩ shOp
+  | "tellable" => oneC (fun (z : Int) => toJson z) 0 tlOp
+  | "ext" => oneC extJ {} extOp
+  | "wr" => oneC wrObjJ { info := jInfo (fld j "info"), fp := (fld j "fp").getNat?.toOption, startDir := 7, files := (jList (fld j "files")).map jInfo, names := (jList (fld j "names")).map fun p => (jT ((jList p).getD 0 .null), jInfo ((jList p).getD 1 .null)) } wrOp
   | f => throw s!"unknown fn zf.{f}"
 end PyLean.TextLibs.Zf
