@@ -115,7 +115,7 @@ theorem excTypeStr_wrong : ¬Only (ExcTypeStrSteps tW) (fun x => do if (← tW.t
     ¬Only (ExcTypeStrSteps tW) (fun x => do if (← tW.truth (← tW.attr "_have_exc_type" x)) = false then return [0] else let q ← tW.attr "exc_type_qualname" x; let m ← tW.attr "exc_type_module" x; add tW (← add tW m (str [46])) q) :=
   ⟨wrong excTypeStr_only tW, ob 1, [ao [1, 1]], wrong excTypeStr_only tW, ob 1, [], wrong excTypeStr_only tW, ob 1, [ao [1, 1], ao (str [97]), ao (str [98])]⟩
 theorem loadLines_wrong : ¬Only (LoadLinesSteps tW 9) (fun _ => pure ()) ∧ ¬Only (LoadLinesSteps tW 9) (loadLines tW 1) ∧ ¬Only (LoadLinesSteps tW 9) (fun x => do let _ ← tW.call "iter(_)" [← tW.attr "stack" x]) :=
-  ⟨wrong loadLines_only tW 9, ob 1, [], wrong loadLines_only tW 9, ob 1, [it 1, it 2, it 3], wrong loadLines_only tW 9, ob 1, []⟩
+  ⟨wrong loadLines_only tW 9, ob 1, [], wrong loadLines_only tW 9, ob 1, [it 1, it 2, it 3], wrong loadLines_only tW 9, ob 1, [it 1]⟩
 /-- False for another type; identity; the texts compared. -/
 theorem teEq_wrong : ¬Only (TeEqSteps tW) (fun x => do if (← tW.test "isinstance(_, TracebackException)" [x.2]) = true then eqAttr tW "__dict__" x.1 x.2 else return [1, 0]) ∧ ¬Only (TeEqSteps tW) (fun x => pure (tW.bool (tW.same x.1 x.2))) ∧
     ¬Only (TeEqSteps tW) (fun x => do if (← tW.test "isinstance(_, TracebackException)" [x.2]) = true then eqAttr tW "_str" x.1 x.2 else return [9, 4]) :=

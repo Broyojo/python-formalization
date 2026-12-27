@@ -5,6 +5,7 @@ import PyLean.TextLibs.Tb.Lev
 import PyLean.TextLibs.Tb.FramesLaw
 import PyLean.TextLibs.Tb.Suggest
 import PyLean.TextLibs.Tb.Syntax
+import PyLean.TextLibs.Tb.Init
 import PyLean.TextLibs.Tb.Tape
 
 /-! `tb.*` difftest cases, see difftest/textlibs_traceback.py: a body with its arguments, in the world of Tape.lean. The answer is the outcome and the log. -/
@@ -119,6 +120,9 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "safeDir" => return oV (safeDir tW n (v 0))
   | "compute" => return oV (computeSuggestion tW n (v 0) (v 1) (v 2))
   | "findExt" => return oV (findIncompatible tW n (v 0))
+  | "onlyGen" => return oU (formatOnlyGen tW n yl (v 0) (o 1) (o 2) ((v 3).getD 1 0).toNat)
+  | "formatGen" => return oU (formatGen tW n yl (v 0) (o 1) (o 2) (o 3))
+  | "init" => return oU (teInit tW [9, 5] n { stk := v 0, ty := v 1, value := v 2, tb := v 3, limit := o 4, lookup := o 5, capture := o 6, compact := o 7, width := o 8, depth := o 9, save := o 10, seen := o 11 })
   | "byte" => return ok (match byteOffset (jT (fld j "line")) (fld j "offset").getInt?.toOption with | .ok n => toJson n | .error e => toJson e.className)
   | "width" =>
     let u := jUni j; let l := jT (fld j "line")

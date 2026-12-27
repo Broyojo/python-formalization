@@ -7,6 +7,7 @@ Usage: python3 difftest/textlibs_traceback.py --cases 50000 --seed 1
 """
 
 import builtins
+import collections.abc
 import functools
 import importlib.util
 import sys
@@ -22,8 +23,9 @@ _spec.loader.exec_module(M)
 
 ROOTS = {n: getattr(M, n) for n in dir(M) if callable(getattr(M, n))}
 METHODS = {"format", "print", "clear", "reverse", "format_exception_only", "_set_lines", "items", "rstrip", "strip", "startswith", "partition", "split", "co_positions", "indent",
-           "append", "add", "format_frame_summary", "_extract_from_extended_frame_gen", "get", "isascii", "rpartition", "removeprefix", "endswith", "iterdir"}
-MAYBE = {"tb_next", "f_back", "_lines", "_lines_dedented", "lineno", "end_lineno", "_code"}
+           "append", "add", "format_frame_summary", "_extract_from_extended_frame_gen", "get", "isascii", "rpartition", "removeprefix", "endswith", "iterdir", "_format_syntax_error", "emit", "_load_lines"}
+NUMS = {"exception_group_depth", "max_group_width", "max_group_depth"}
+MAYBE = {"tb_next", "f_back", "_lines", "_lines_dedented", "lineno", "end_lineno", "_code", "exceptions", "__cause__", "__context__", "__notes__"}
 LOG, TAPE, OBJ, GEN, FN = [], [], {}, [], [""]
 SOURCE = open(REAL.__file__, encoding="utf-8").read().splitlines()
 CONST = {1: str, 2: M.BUILTIN_EXCEPTION_LIMIT, 3: M._sentinel, 4: NotImplemented, 5: repr, 6: M._shutdown_theme}
@@ -76,6 +78,12 @@ class Fake(metaclass=Meta):
     def __getattr__(self, name):
         if name in METHODS:
             return fn("_." + name, self)
+        if name == "__module__" and PENDING:
+            raise PENDING.pop()
+        if name == "close":
+            raise AttributeError
+        if FN[0] == "formatGen" and name in NUMS:
+            return op("." + name, self).get("i", 0)
         return res(op("." + name, self), "m" if name in MAYBE else "o")
 
     def __setattr__(self, name, v):
@@ -89,12 +97,16 @@ class Fake(metaclass=Meta):
 
     def __iter__(self):
         r = res(op("iter(_)", self))
-        return obj(61) if self.n == 60 else r if isinstance(r, Fake) else obj(62)
+        if self.n in (60, 63):
+            return obj(self.n + 1)
+        return r if isinstance(r, Fake) else obj(62)
 
     def __next__(self):
         i = op("next", self)
         if i["stop"]:
             raise StopIteration
+        if self.n == 64:
+            return res(i, "o"), res(i)
         return res(i, "o" if self.n == 61 else "x")
 
     def __call__(self, *a, **k):
@@ -105,6 +117,9 @@ class Fake(metaclass=Meta):
 
     def __dir__(self):
         return fn("_.__dir__", self)()
+
+    def __repr__(self):
+        return "".join(map(chr, op("ascii(_)" if "!a}" in SOURCE[sys._getframe(1).f_lineno - 1] else "repr(_)", self)["t"]))
 
     def __contains__(self, x):
         return op("_ in _", x, self)["b"]
@@ -133,13 +148,28 @@ class Fake(metaclass=Meta):
     __ge__ = binary("_ >= _", "b")[0]
     __add__, __radd__ = binary("_ + _")
     __sub__, __rsub__ = binary("_ - _")
+
+    def __iadd__(self, o):
+        return res(op("_ += _" if FN[0] == "init" else "_ + _", self, o))
     __mul__, __rmul__ = binary("_ * _")
     __floordiv__, __rfloordiv__ = binary("_ // _")
 
 
+PENDING = []
+
+
+def module_of(o):
+    """A property that raises AttributeError makes Python ask __getattr__ again: that must not be a second step."""
+    try:
+        return o.__getattr__("__module__")
+    except AttributeError as e:
+        PENDING.append(e)
+        raise
+
+
 def obj(n):
     if n not in OBJ:
-        OBJ[n] = type.__call__(Meta, "Fake", (Fake,), {"__slots__": ()})(n)
+        OBJ[n] = type.__call__(Meta, "Fake", (Fake,), {"__slots__": (), "__module__": property(module_of)})(n)
     return OBJ[n]
 
 
@@ -371,6 +401,50 @@ SUGGEST_BASE = {
     **{n: fn(n) for n in ["_is_lazy_import", "_check_for_nested_attribute", "_get_safe___dir__", "__import__"]}}
 
 
+def class_test(what):
+    def f(o, c):
+        name = "(str, bytes)" if type(c) is tuple and c[1] is bytes else "collections.abc.Sequence" if c is collections.abc.Sequence else c.__name__
+        return op(f"{what}(_, {name})", o)["b"]
+    return f
+
+
+def error_string(value, what, *r, **k):
+    if k:
+        return safe_string(value, what, **k)
+    if r:
+        return res(op("_safe_string(e, _, _)", what, *r))
+    return res(op("_safe_string(_, _)", value, what))
+
+
+TE_BASE = {
+    "collections": SimpleNamespace(abc=collections.abc), "isinstance": class_test("isinstance"), "issubclass": class_test("issubclass"), "len": suggest_len, "getattr": lambda o, n, d: res(op(f"getattr(_, {n!r}, None)", o)),
+    "hasattr": lambda o, n: op(f"hasattr(_, {n!r})", o)["b"], "set": lambda: obj(51), "StackSummary": SS, "_safe_string": error_string, "zip": lambda a, b: op("zip(_, _)", a, b) and obj(63),
+    "sys": Names("sys", [], ["stdlib_module_names"], flags=Names("sys.flags", [], ["no_site"])), "_MISSING_STDLIB_MODULE_MESSAGES": Names("_MISSING_STDLIB_MODULE_MESSAGES", ["get"]),
+    **{n: fn(n) for n in ["_safe_get_theme", "_format_final_exc_line", "_format_note", "_ExceptionPrintContext", "id", "str", "_walk_tb_with_full_positions", "_compute_suggestion_error",
+                          "_find_incompatible_extension_module", "_get_cross_language_hint", "TracebackException"]}}
+INIT = ["limit", "lookup_lines", "capture_locals", "compact", "max_group_width", "max_group_depth", "save_exc_type", "_seen"]
+TES = {"onlyGen": lambda s, g, c, d: run_gen(TE.format_exception_only(s, _depth=d, **opts(["show_group", "colorize"], [g, c]))), "formatGen": lambda s, *a: run_gen(TE.format(s, **opts(["chain", "_ctx", "colorize"], a))),
+       "init": lambda s, t, e, b, *a: TE.__init__(s, t, e, b, **opts(INIT, a))}
+
+
+def te_case(rng):
+    f = rng.choice(list(TES))
+    ob = lambda: [4, rng.randrange(10)]
+    none, yes, no = [0], [1, 1], [1, 0]
+    maybe = lambda *v: None if rng.random() < .5 else some(rng, *v)
+    args = {"onlyGen": lambda: [ob(), maybe(yes), maybe(yes), [2, rng.choice([0, 0, 1, 2])]], "formatGen": lambda: [ob(), maybe(yes, no), maybe(none), maybe(yes)],
+            "init": lambda: [ob(), rng.choice([ob(), ob(), ob(), ob(), none]), rng.choice([ob(), ob(), ob(), ob(), none]), ob(), maybe(none), maybe(no, yes), maybe(), maybe(yes, no), maybe(none), maybe(), maybe(no), maybe(none)]}[f]()
+    tape, raises, often = [], rng.choice([.004, .04]), rng.choice([.2, .5, .8])
+    for k in range(rng.randrange(20, 110)):
+        i = item(rng, raises, lambda rng: ob())
+        if "o" in i:
+            i.update(t=T(rng.choice(["", "a", "x y"])), stop=rng.random() < .3, b=rng.random() < often, i=rng.choice([0, 0, 1, 2, 3, -1]), m=some(rng, none, none), c=none if f == "init" and rng.random() < .15 else ob())
+            if f == "init" and rng.random() < .1:
+                i["o"] = none
+        tape.append(i)
+    return dict(mod="textlibs", fn="tb." + f, args=args, tape=tape + [{"raise": ["ValueError", "end"]}])
+
+
 def suggest_case(rng):
     f = rng.choice([*SUGGEST, "compute", "compute", "compute"])
     ob = lambda: [4, rng.randrange(10)]
@@ -408,6 +482,8 @@ def suggest_case(rng):
 
 def call(c):
     f, args = c["fn"][3:], c["args"]
+    if f in TES:
+        return TES[f](*[common if a is None else dec(a) for a in args])
     if f in SUGGEST:
         return SUGGEST[f](*map(dec, args))
     if f in FRAME:
@@ -582,7 +658,7 @@ def run_python(c):
         return {"ok": [r, ROOTS["_substitution_cost"](a[:1] or "\0", b[:1] or "\0"), d if len(a) <= 6 and len(b) <= 6 else 0]}
     LOG.clear(), OBJ.clear(), GEN.clear()
     TAPE[:] = [dict(i) for i in c["tape"]]
-    FN[0], base = f, SUGGEST_BASE if f in SUGGEST else BASE
+    FN[0], base = f, SUGGEST_BASE if f in SUGGEST else TE_BASE if f in TES else BASE
     old = {n: M.__dict__.get(n, common) for n in base}
     M.__dict__.update(base)
     if f in SUGGEST:
@@ -602,7 +678,7 @@ def run_python(c):
     return {"ok": [r, [list(x) for x in LOG]]}
 
 
-VOID = {"printList", "printTb", "printException", "printExc", "printLast", "printStack", "clear", "print", "frameInit", "setLines", "walkStack", "walkTb", "walkFull", "extract", "ctxInit", "emit", "note", "loadLines"}
+VOID = {*TES, "printList", "printTb", "printException", "printExc", "printLast", "printStack", "clear", "print", "frameInit", "setLines", "walkStack", "walkTb", "walkFull", "extract", "ctxInit", "emit", "note", "loadLines"}
 EXCS = ["ImportError", "ModuleNotFoundError", "RuntimeError", "RecursionError", "ValueError", "TypeError", "KeyboardInterrupt", "AttributeError"]
 
 
@@ -682,6 +758,8 @@ def gen_case(rng):
         return dict(mod="textlibs", fn="tb.limit", n=rng.randrange(8), tb=rng.choice([None, *range(-2, 18)]), limit=rng.choice([None, "b", "b", *range(-9, 10)]))
     if rng.random() < .2:
         return text_case(rng)
+    if rng.random() < .25:
+        return te_case(rng)
     if rng.random() < .3:
         return suggest_case(rng)
     if rng.random() < .5:

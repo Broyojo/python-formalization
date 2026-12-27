@@ -41,7 +41,7 @@ def dig : Nat → Nat → T
   | 0, _ => []
   | k + 1, n => (if n < 10 then [] else dig k (n / 10)) ++ [48 + n % 10]
 
-/-- A step with its line in the log. The new list of `klass()` is `[4, 60]` and its iterator `[4, 61]`; an iterator is always an object. -/
+/-- A step with its line in the log. The new list of `klass()` is `[4, 60]` and its iterator `[4, 61]`; an iterator is always an object. That of `zip` is `[4, 64]` and gives pairs. -/
 def op (n : String) (a : List V) : M St Item := fun s =>
   match s.tape with
   | [] => (.ok {}, { s with log := s.log ++ [(n, a)] })
@@ -54,11 +54,13 @@ def getO (n : String) (a : List V) : M St V := do
   let i ← op n a
   let c := i.c.getD i.o
   return if n.startsWith "getattr(sys" then i.m.getD i.o
+    else if n = "zip(_, _)" then ob 63
+    else if n = "iter(_)" ∧ a = [ob 63] then ob 64
     else if n = "_()" ∧ i.c.isSome then ob 60
     else if n = "iter(_)" ∧ a = [ob 60] then ob 61
     else if n = "iter(_)" ∧ c.head? ≠ some 4 then ob 62
     else c
-def getA (n : String) (o : V) : M St V := do let i ← op ("." ++ n) [o]; return if n ∈ ["tb_next", "f_back", "_lines", "_lines_dedented", "lineno", "end_lineno", "_code"] then i.m.getD i.o else i.o
+def getA (n : String) (o : V) : M St V := do let i ← op ("." ++ n) [o]; return if n ∈ ["tb_next", "f_back", "_lines", "_lines_dedented", "lineno", "end_lineno", "_code", "exceptions", "__cause__", "__context__", "__notes__"] then i.m.getD i.o else i.o
 def attrT (n : String) (o : V) : M St V :=
   if o = [0] then raise (.named "AttributeError" s!"'NoneType' object has no attribute '{n}'") else
   if o = [9, 1] ∧ n = "__name__" then pure (str (cs "str")) else if o = [9, 5] ∧ n = "__name__" then pure (str (cs "repr")) else getA n o
@@ -67,6 +69,10 @@ def index (n : Nat) (i : Int) : Option Nat := if 0 ≤ i ∧ i < n then some i.t
 /-- What is not a step for the difftest: work on texts, ints, tuples and lists themselves, and the making of a generator. -/
 def pureT (n : String) (a : List V) : Option (Except PyExc V) :=
   match n, a with
+  | "iter(_)", [[0]] => some (.error (.typeError "'NoneType' object is not iterable"))
+  | "repr(_)", [[0]] | "ascii(_)", [[0]] => some (.ok (str (cs "None")))
+  | "_[_]", [[0], _] => some (.error (.typeError "'NoneType' object is not subscriptable"))
+  | "_ += _", [[0], 3 :: _] => some (.error (.typeError "unsupported operand type(s) for +=: 'NoneType' and 'str'"))
   | "''.join(_)", [6 :: _ :: r] => some (.ok (3 :: (unseq r.length r).flatMap (·.drop 1)))
   | "'\\n'.join(_)", [6 :: _ :: r] => some (.ok (3 :: (((unseq r.length r).map (·.drop 1)).intersperse [10]).flatten))
   | "_[_]", [5 :: n :: r, [2, i]] | "_[_]", [6 :: n :: r, [2, i]] => match index n.toNat i with
@@ -95,7 +101,7 @@ def pureTest (n : String) (a : List V) : Option Bool :=
   | "_ in _", [x, 5 :: _ :: r] => if x.head? = some 4 then none else some (x ∈ unseq r.length r)
   | _, _ => none
 /-- The calls that give a text: the `t` of the tape. -/
-def textual (n : String) : Bool := n ∈ ["_.rstrip()", "_.strip()", "_.lstrip()"]
+def textual (n : String) : Bool := n ∈ ["_.rstrip()", "_.strip()", "_.lstrip()", "ascii(_)", "repr(_)"]
 def callT (n : String) (a : List V) : M St V :=
   if let ("iter(_)", [6 :: k :: r]) := (n, a) then fun s => (.ok (6 :: k :: r), { s with cur := unseq r.length r }) else
   match pureT n a with
@@ -121,13 +127,14 @@ def tW : World St V where
   same a b := a == b
   same_eq _ _ := beq_iff_eq
   attr := attrT
-  setattr n o v := do let _ ← op ("." ++ n ++ "=") [o, v]
+  setattr n o v := if o = [0] then raise (.named "AttributeError" s!"'NoneType' object has no attribute '{n}' and no __dict__ for setting new attributes") else do let _ ← op ("." ++ n ++ "=") [o, v]
   call := callT
   num n a := match n, a with
     | "len(_)", [3 :: t] => pure t.length
     | "len(_)", [6 :: k :: _] => pure k
     | n, a => do return (← op n a).i
-  test n a := match pureTest n a with | some b => pure b | none => do return (← op n a).b
+  test n a := if n = "_ in _" ∧ a[1]? = some [0] then raise (.typeError "argument of type 'NoneType' is not a container or iterable") else
+    match pureTest n a with | some b => pure b | none => do return (← op n a).b
   truth v := match v with
     | [0] | [1, 0] | [2, 0] | [3] | 5 :: 0 :: _ | 6 :: 0 :: _ => pure false
     | 4 :: _ => do return (← op "bool" [v]).b
@@ -140,7 +147,7 @@ def tW : World St V where
     | 3 :: t => pure (t.map Int.toNat)
     | _ => do return (← op "str" [v]).t
   next v := if v.head? = some 6 then fun s => (.ok s.cur.head?, { s with cur := s.cur.tail }) else do
-    let i ← op "next" [v]; return if i.stop then none else some (if v = ob 61 then i.o else i.x.getD i.o)
+    let i ← op "next" [v]; return if i.stop then none else some (if v = ob 61 then i.o else if v = ob 64 then seq 5 [i.o, i.c.getD i.o] else i.x.getD i.o)
   pair v := do let l ← unpackT 2 v; return (l.getD 0 [], l.getD 1 [])
   triple v := do let l ← unpackT 3 v; return (l.getD 0 [], l.getD 1 [], l.getD 2 [])
   quad v := do let l ← unpackT 4 v; return (l.getD 0 [], l.getD 1 [], l.getD 2 [], l.getD 3 [])
