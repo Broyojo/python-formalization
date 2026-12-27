@@ -14,6 +14,7 @@ import PyLean.TextLibs.Tb.Diff
 import PyLean.TextLibs.Fc.Diff
 import PyLean.TextLibs.Ws.Diff
 import PyLean.TextLibs.Wv.Diff
+import PyLean.TextLibs.Lc.Diff
 import PyLean.TextLibs.PathDiff
 import PyLean.TextLibs.ShlexDiff
 import PyLean.TextLibs.TextwrapDiff
@@ -56,6 +57,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "fc." then Fc.run fn j
   else if fn.startsWith "ws." then Ws.run fn j
   else if fn.startsWith "wv." then Wv.run fn j
+  else if fn.startsWith "lc." then Lc.run fn j
   else if fn.startsWith "path." then Path.run fn j
   else if fn.startsWith "shlex." then Shlex.run fn j
   else if fn.startsWith "textwrap." then Textwrap.run fn j
