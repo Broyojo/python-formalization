@@ -1,0 +1,50 @@
+id: corelibs-argparse-resolve-mutex
+title: "argparse: conflict_handler='resolve' leaves a replaced option in its mutually exclusive group"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/argparse.py]
+functions: ["_ActionsContainer._handle_conflict_resolve", "_ActionsContainer._add_action", "_MutuallyExclusiveGroup._add_action", "_MutuallyExclusiveGroup._remove_action"]
+summary: |
+  When 'resolve' takes the last option string from an action of a mutually exclusive group, the action leaves the parser but not the
+  group. If the group is required, it stays required although no option of it is left, and every command line is an error.
+likelihood: |
+  Medium: _MutuallyExclusiveGroup._remove_action exists for this case and is never called by the module.
+maybe_intended: |
+  Hardly: an argument group does forget the action, by the same code path.
+reproducer: |
+  import argparse
+  p = argparse.ArgumentParser(prog='p', conflict_handler='resolve', exit_on_error=False)
+  g = p.add_mutually_exclusive_group(required=True)
+  old = g.add_argument('-x', action='store_true')
+  p.add_argument('-x', action='store_true')
+  print(old in p._actions, old in g._group_actions)
+  try:
+      print(p.parse_args(['-x']))
+  except (argparse.ArgumentError, SystemExit) as e:
+      print(repr(e))
+      if old in g._group_actions and old not in p._actions:
+          print("REPRODUCED corelibs-argparse-resolve-mutex")
+expected: |
+  The group forgets the action, as an argument group does, and `-x` is accepted.
+observed: |
+  False True, and an error that one of the arguments of the group is required. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and
+  /usr/bin/python3.14.
+promised_by: |
+  The implementation against itself: an action is in the lists of its groups exactly while it is in _actions; _ArgumentGroup keeps that, and
+  _MutuallyExclusiveGroup._remove_action (:1951-1953) is written to keep it.
+cause: |
+  Lib/argparse.py:1714 sets action.container to the container that runs _ActionsContainer._add_action. For an exclusive group that is the argument group
+  below it, since :1947 passes the action on; so :1881 calls _ArgumentGroup._remove_action.
+possible_fix: |
+  Set `action.container = self` after `self._container._add_action(action)` in _MutuallyExclusiveGroup._add_action.
+duplicates:
+  issues: ["none found; closest: gh-63661 (closed): add remove_argument(), about removing actions and what else refers to them", "gh-53596 (closed): add remove_argument_group"]
+  queries: ["gh search issues --include-prs --repo python/cpython argparse conflict_handler resolve mutually exclusive",
+    "gh search issues --include-prs --repo python/cpython argparse resolve group required",
+    "gh search issues --include-prs --repo python/cpython argparse resolve mutually exclusive group removed option",
+    "gh search issues --include-prs --repo python/cpython argparse _remove_action",
+    "gh search issues --include-prs --repo python/cpython argparse conflict_handler resolve"]
+lean:
+  property: PyLean.CoreLibs.ArgMod.Build.GroupKnown
+  theorem: PyLean.CoreLibs.ArgMod.Build.groupKnown_refuted

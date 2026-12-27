@@ -1,0 +1,43 @@
+id: corelibs-argparse-version-deprecated
+title: "argparse: action='version' accepts deprecated=True and ignores it"
+priority: P4
+kind: wrong-result
+module: corelibs
+files: [Lib/argparse.py]
+functions: ["_VersionAction.__init__"]
+summary: |
+  `add_argument('--version', action='version', version='1', deprecated=True)` makes an action whose `deprecated` is False, so that
+  `--version` gives no warning. Every other action with a `deprecated` parameter passes it on.
+likelihood: |
+  High: the parameter is in the signature and is never read. The reach is small.
+maybe_intended: |
+  No: help is passed on in the same class, and _HelpAction, the nearest one, passes deprecated on.
+reproducer: |
+  import argparse
+  p = argparse.ArgumentParser(prog='p')
+  v = p.add_argument('--version', action='version', version='1', deprecated=True)
+  c = p.add_argument('--count', action='count', deprecated=True)
+  print(v.deprecated, c.deprecated)
+  if c.deprecated and not v.deprecated:
+      print("REPRODUCED corelibs-argparse-version-deprecated")
+expected: |
+  True True, and "p: warning: option '--version' is deprecated" when it is used.
+observed: |
+  False True. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/argparse.rst:1400-1405: the keyword argument of add_argument() says whether the argument is deprecated, and
+  a warning is printed when it is used; no action is left out.
+cause: |
+  Lib/argparse.py:1315-1330: `deprecated=False` is a parameter, and is not among the arguments of super().__init__().
+possible_fix: |
+  Pass `deprecated=deprecated` to super().__init__().
+duplicates:
+  issues: ["none found; closest: gh-138525 (closed): BooleanOptionalAction drops arguments silently", "gh-118806 (merged): arguments of BooleanOptionalAction", "gh-60990: version action"]
+  queries: ["gh search issues --repo python/cpython argparse version action deprecated",
+    "gh search issues --repo python/cpython argparse deprecated VersionAction",
+    "gh search issues --repo python/cpython argparse deprecated parameter warning",
+    "gh search issues --repo python/cpython argparse version deprecated=True",
+    "gh search issues --repo python/cpython argparse BooleanOptionalAction deprecated"]
+lean:
+  property: PyLean.CoreLibs.ArgMod.Small.DeprecatedKept
+  theorem: PyLean.CoreLibs.ArgMod.Small.deprecatedKept_refuted

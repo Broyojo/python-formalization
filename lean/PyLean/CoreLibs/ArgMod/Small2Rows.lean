@@ -73,9 +73,14 @@ theorem fileReprE : FileReprE fileRepr := by
 def UsageTextE (g : ∀ U, List PStr → Except (Exc U) PStr) (b : List PStr → PStr) : Prop := (∀ U, g U [] = .error (.py "IndexError" (cs "list index out of range")) ∧ ∀ o l, g U (o :: l) = .ok o) ∧
   b [] = [] ∧ (∀ o, b [o] = o) ∧ ∀ o p l, b (o :: p :: l) = o ++ cs " | " ++ b (p :: l)
 theorem usageTextE : UsageTextE (fun _ => usage) booleanUsage := ⟨fun _ => ⟨rfl, fun _ _ => rfl⟩, rfl, fun _ => rfl, fun _ _ _ => by unfold booleanUsage; simp [join]⟩
-def TextRow : Prop := PickE kwNames (fun _ => actionKwargs) ∧ PickE parserNames (fun _ => parserKwargs) ∧ UsageTextE (fun _ => usage) booleanUsage ∧
+/-- `ArgumentError.__str__`: the message alone without a name. -/
+def ErrTextE (g : Option PStr → PStr → PStr) : Prop := ∀ m, g none m = m ∧ ∀ n, g (some n) m = cs "argument " ++ n ++ cs ": " ++ m
+/-- Wrong: always the message alone; None as a name; the name after the message. -/
+theorem errTextWrong : ¬ ErrTextE (fun _ m => m) ∧ ¬ ErrTextE (fun n m => cs "argument " ++ nameText n ++ cs ": " ++ m) ∧ ¬ ErrTextE (fun n m => match n with | none => m | some n => m ++ cs ": argument " ++ n) :=
+  ⟨fun h => absurd ((h [1]).2 [2]) (by decide +kernel), fun h => absurd (h [1]).1 (by decide +kernel), fun h => absurd ((h [1]).2 [2]) (by decide +kernel)⟩
+def TextRow : Prop := ErrTextE argText ∧ PickE kwNames (fun _ => actionKwargs) ∧ PickE parserNames (fun _ => parserKwargs) ∧ UsageTextE (fun _ => usage) booleanUsage ∧
   ∀ (ω U : Type) [DecidableEq U] (W : World ω U), HolderE W fun i => holderRepr W i.1 i.2.1 i.2.2.1 i.2.2.2
-theorem textRow_proven : TextRow := ⟨pickE _, pickE _, usageTextE, fun _ _ _ W => holderE W⟩
+theorem textRow_proven : TextRow := ⟨fun _ => ⟨rfl, fun _ => rfl⟩, pickE _, pickE _, usageTextE, fun _ _ _ W => holderE W⟩
 def NamespaceRow : Prop := NsE (fun _ => nsInit) (fun _ => nsHas) ∧ ∀ (ω U : Type) [DecidableEq U] (W : World ω U), NsEqE W fun i => nsEq W i.1 i.2
 theorem namespaceRow_proven : NamespaceRow := ⟨nsE, fun _ _ _ W => nsEqE W⟩
 def FileRow : Prop := FileReprE fileRepr ∧ ∀ (ω U : Type) [DecidableEq U] (W : World ω U) (H : Host ω U), (FileInitE H fun i => fileInit H i.1 i.2.1 i.2.2.1 i.2.2.2) ∧ FileCallE W H fun i => fileCall W H i.1 i.2

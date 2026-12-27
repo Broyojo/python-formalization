@@ -146,4 +146,21 @@ theorem regWrong : (¬ RegLaw { regFns with reg := fun _ _ _ g _ _ _ => g } ∧ 
   · exact absurd (congrArg rk ((h Nat Nat Nat [("action", [(1, 5)]), ("type", [(4, 6)])] "action" 2 7 3).2.2.2.2.2 id [("action", 1), ("k", 2)] 9)) (by decide +kernel)
   · exact absurd (congrArg rk ((h Nat Nat Nat [("action", [(1, 5)]), ("type", [(4, 6)])] "action" 2 7 3).2.2.2.2.2 id [("action", 1), ("k", 2)] 9)) (by decide +kernel)
   · exact absurd (congrArg rk ((h Nat Nat Nat [("action", [(1, 5)]), ("type", [(4, 6)])] "action" 2 7 3).2.2.2.2.2 id [("k", 2)] 9)) (by decide +kernel)
+
+/-! ### A replaced option and its exclusive group -/
+
+/-- Every action in the list of an argument group or an exclusive group is among the actions of the parser. -/
+def Known (s : BSt Log Nat) : Prop := ∀ c, c < s.conts.length → ∀ a ∈ (s.cont c).gacts, a ∈ (s.core c).acts
+/-- `add_argument` keeps this. False: with conflict_handler='resolve', an option that takes the last option string of an action of an exclusive group removes the action from the parser and its argument group, but not from the exclusive group. -/
+def GroupKnown : Prop := ∀ (s : BSt Log Nat) (c : Nat) (args : List PStr) (kw : Attrs Nat), Known s → Known (addArgument T SB c args kw s).2
+def oldNew : B Unit := do
+  let _ ← newParser T SB { addHelp := false, handler := cs "resolve" } []
+  let g ← addMutex 0 true
+  let _ ← addArgument T SB g [cs "-x"] flag
+  pure ()
+theorem groupKnown_refuted : ¬ GroupKnown := by
+  intro h
+  have h0 : Known (after oldNew) := by unfold Known; decide +kernel
+  have h1 := h (after oldNew) 0 [cs "-x"] flag h0
+  exact absurd h1 (by unfold Known; decide +kernel)
 end PyLean.CoreLibs.ArgMod.Build
