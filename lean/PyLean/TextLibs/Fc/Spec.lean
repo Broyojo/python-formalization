@@ -226,14 +226,17 @@ end
 
 /-! ### `phase1` -/
 
+section
+variable {κ β : Type} [DecidableEq κ]
+
 /-- The different items of a list, in the order in which they first occur -/
-def firsts : List T → List T
+def firsts : List κ → List κ
   | [] => []
   | x :: r => x :: (firsts r).filter fun y => y ≠ x
 /-- The dict for a list: its keys are the different values of `norm`, in the order in which they first occur, and the value of a key is the last name with it. -/
-def DictOf (norm : T → T) (l : List T) (d : List (T × T)) : Prop :=
+def DictOf (norm : β → κ) (l : List β) (d : List (κ × β)) : Prop :=
   d.map (·.1) = firsts (l.map norm) ∧ (∀ k v, (k, v) ∈ d ↔ ∃ a b, l = a ++ v :: b ∧ norm v = k ∧ ∀ x ∈ b, norm x ≠ k)
-theorem dict_keys (norm : T → T) : ∀ (l : List T) (d : List (T × T)), (l.foldl (fun d x => if d.any (·.1 == norm x) = true then d.map (fun p => if p.1 = norm x then (p.1, x) else p) else d ++ [(norm x, x)]) d).map (·.1) =
+theorem dict_keys (norm : β → κ) : ∀ (l : List β) (d : List (κ × β)), (l.foldl (fun d x => if d.any (·.1 == norm x) = true then d.map (fun p => if p.1 = norm x then (p.1, x) else p) else d ++ [(norm x, x)]) d).map (·.1) =
     d.map (·.1) ++ (firsts (l.map norm)).filter fun y => y ∉ d.map (·.1)
   | [], d => by simp [firsts]
   | x :: l, d => by
@@ -257,10 +260,10 @@ theorem dict_keys (norm : T → T) : ∀ (l : List T) (d : List (T × T)), (l.fo
       congr 1
       refine List.filter_congr fun y _ => ?_
       simp only [List.mem_append, List.mem_singleton, not_or, Bool.decide_and, ne_eq]
-def DictSome (norm : T → T) (l : List T) (d : List (T × T)) : Prop :=
+def DictSome (norm : β → κ) (l : List β) (d : List (κ × β)) : Prop :=
   (d.map (·.1)).Nodup ∧ (∀ k v, (k, v) ∈ d ↔ ∃ a b, l = a ++ v :: b ∧ norm v = k ∧ ∀ x ∈ b, norm x ≠ k)
-theorem dict_some (norm : T → T) (l : List T) : DictSome norm l (toDict norm l) := by
-  suffices h : ∀ (l pre : List T) (d : List (T × T)), DictSome norm pre d → DictSome norm (pre ++ l) (l.foldl (fun d x => if d.any (·.1 == norm x) = true then d.map (fun p => if p.1 = norm x then (p.1, x) else p) else d ++ [(norm x, x)]) d) by
+theorem dict_some (norm : β → κ) (l : List β) : DictSome norm l (toDict norm l) := by
+  suffices h : ∀ (l pre : List β) (d : List (κ × β)), DictSome norm pre d → DictSome norm (pre ++ l) (l.foldl (fun d x => if d.any (·.1 == norm x) = true then d.map (fun p => if p.1 = norm x then (p.1, x) else p) else d ++ [(norm x, x)]) d) by
     have := h l [] [] ⟨by simp, by simp⟩
     simpa [toDict] using this
   intro l
@@ -318,17 +321,13 @@ theorem dict_some (norm : T → T) (l : List T) : DictSome norm l (toDict norm l
         · rintro (⟨rfl, rfl⟩ | ⟨_, h1⟩)
           · exact .inr ⟨rfl, rfl⟩
           · exact .inl h1
-/-- `phase1` does this: with the dicts for both lists, the names of the left one whose key the right one has and those whose key it has not, and those of the right one whose key the left
-one has not. If `norm` tells all names of a list apart, as for the names in a directory with the identity of posix, these are the names of the lists themselves, in their order. -/
-def Phase1Spec (f : (T → T) → List T → List T → List T × List T × List T) : Prop := ∀ (norm : T → T) (l r : List T),
-  (∀ a b, DictOf norm l a → DictOf norm r b → f norm l r = ((a.filter fun p => b.any (·.1 == p.1)).map (·.2), (a.filter fun p => !b.any (·.1 == p.1)).map (·.2), (b.filter fun p => !a.any (·.1 == p.1)).map (·.2))) ∧
-  (∃ a, DictOf norm l a) ∧ ((l.map norm).Nodup → (r.map norm).Nodup →
-    f norm l r = (l.filter fun x => norm x ∈ r.map norm, l.filter fun x => norm x ∉ r.map norm, r.filter fun x => norm x ∉ l.map norm))
-def Phase1Law : Prop := Phase1Spec phase1
-theorem dict_ok (norm : T → T) (l : List T) : DictOf norm l (toDict norm l) := ⟨by
+/-- With the dicts for both lists: the items of the left one whose key the right one has, those whose key it has not, and those of the right one whose key the left one has not. -/
+def SplitOf (norm : β → κ) (l r : List β) (t : List β × List β × List β) : Prop := ∃ a b, DictOf norm l a ∧ DictOf norm r b ∧
+  t = ((a.filter fun p => p.1 ∈ b.map (·.1)).map (·.2), (a.filter fun p => p.1 ∉ b.map (·.1)).map (·.2), (b.filter fun p => p.1 ∉ a.map (·.1)).map (·.2))
+theorem dict_ok (norm : β → κ) (l : List β) : DictOf norm l (toDict norm l) := ⟨by
   unfold toDict; rw [dict_keys, List.map_nil, List.nil_append]; exact List.filter_eq_self.2 (by simp), (dict_some norm l).2⟩
 /-- There is only one such dict. -/
-theorem dict_unique (norm : T → T) (l : List T) {d d' : List (T × T)} (h : DictOf norm l d) (h' : DictOf norm l d') : d = d' := by
+theorem dict_unique (norm : β → κ) (l : List β) {d d' : List (κ × β)} (h : DictOf norm l d) (h' : DictOf norm l d') : d = d' := by
   have hv : ∀ k v v', (k, v) ∈ d → (k, v') ∈ d' → v = v' := by
     intro k v v' m m'
     obtain ⟨a, b, e, hk, hb⟩ := (h.2 k v).1 m
@@ -352,9 +351,9 @@ theorem dict_unique (norm : T → T) (l : List T) {d d' : List (T × T)} (h : Di
       simp only [List.map_cons, List.cons.injEq] at he
       obtain ⟨rfl, he⟩ := he
       rw [hv k v v' (by simp) (by simp), ih (fun k v v' m m' => hv k v v' (by simp [m]) (by simp [m'])) he]
-theorem dict_nodup (norm : T → T) : ∀ (l : List T), (l.map norm).Nodup → toDict norm l = l.map fun x => (norm x, x) := by
+theorem dict_nodup (norm : β → κ) : ∀ (l : List β), (l.map norm).Nodup → toDict norm l = l.map fun x => (norm x, x) := by
   intro l
-  suffices h : ∀ (l pre : List T), ((pre ++ l).map norm).Nodup → l.foldl (fun d x => if d.any (·.1 == norm x) = true then d.map (fun p => if p.1 = norm x then (p.1, x) else p) else d ++ [(norm x, x)])
+  suffices h : ∀ (l pre : List β), ((pre ++ l).map norm).Nodup → l.foldl (fun d x => if d.any (·.1 == norm x) = true then d.map (fun p => if p.1 = norm x then (p.1, x) else p) else d ++ [(norm x, x)])
       (pre.map fun x => (norm x, x)) = (pre ++ l).map fun x => (norm x, x) from h l []
   intro l
   induction l with
@@ -370,14 +369,70 @@ theorem dict_nodup (norm : T → T) : ∀ (l : List T), (l.map norm).Nodup → t
     rw [List.foldl_cons, if_neg (by rw [hx]; decide)]
     have := ih (pre ++ [x]) (by simpa using h)
     simpa using this
-theorem phase1_proven : Phase1Law := by
-  intro norm l r
-  refine ⟨fun a b ha hb => by rw [dict_unique norm l ha (dict_ok norm l), dict_unique norm r hb (dict_ok norm r)]; rfl, ⟨_, dict_ok norm l⟩, fun h1 h2 => ?_⟩
-  unfold phase1
+theorem split_iff (norm : β → κ) (l r : List β) (t) : SplitOf norm l r t ↔ t = split1 norm l r := by
+  have hm : ∀ (l : List (κ × β)) k, l.any (·.1 == k) = decide (k ∈ l.map (·.1)) := by
+    intro l k; rw [Bool.eq_iff_iff]; simp only [List.any_eq_true, beq_iff_eq, decide_eq_true_eq, List.mem_map]
+  constructor
+  · rintro ⟨a, b, ha, hb, rfl⟩
+    rw [dict_unique norm l ha (dict_ok norm l), dict_unique norm r hb (dict_ok norm r)]
+    simp only [split1, hm, decide_not]
+  · rintro rfl
+    exact ⟨_, _, dict_ok norm l, dict_ok norm r, by simp only [split1, hm, decide_not]⟩
+/-- If the keys tell all items of a list apart, as for the names in a directory with the identity of posix, there is no need for dicts. -/
+theorem split_plain (norm : β → κ) (l r : List β) (h1 : (l.map norm).Nodup) (h2 : (r.map norm).Nodup) :
+    split1 norm l r = (l.filter fun x => norm x ∈ r.map norm, l.filter fun x => norm x ∉ r.map norm, r.filter fun x => norm x ∉ l.map norm) := by
+  unfold split1
   dsimp only
   rw [dict_nodup norm l h1, dict_nodup norm r h2]
-  have hm : ∀ (l : List T) k, (l.map fun x => (norm x, x)).any (·.1 == k) = decide (k ∈ l.map norm) := by
+  have hm : ∀ (l : List β) k, (l.map fun x => (norm x, x)).any (·.1 == k) = decide (k ∈ l.map norm) := by
     intro l k; rw [Bool.eq_iff_iff]; simp only [List.any_map, List.any_eq_true, Function.comp_apply, beq_iff_eq, decide_eq_true_eq, List.mem_map]
   simp only [hm, List.filter_map, List.map_map]
   simp only [Function.comp_def, List.map_id', decide_not]
+end
+
+section
+variable {U O α : Type} (W : World U O)
+
+/-- The attribute is read and iterated twice. From the first iterator comes a name, of which `normcase` gives the key, and from the second the name that the key stands for; the first
+iterator that ends, ends it. -/
+def PairsThen (n : Nat) (R : Res U α) (d : O) (name : String) (s : U) (k : List (O × O) → U → Prop) : Prop :=
+  Then (W.attr name d s) R fun x s => Then (W.call "iter(_)" [x] s) R fun i s => Then (W.attr name d s) R fun x s => Then (W.call "iter(_)" [x] s) R fun j s =>
+    WhileThen R (fun l s k => Then (W.next i s) R fun x s => match x with
+      | none => k (.inr l) s
+      | some x => Then (W.call "os.path.normcase(_)" [x] s) R fun c s => Then (W.next j s) R fun y s => match y with
+        | none => k (.inr l) s
+        | some y => k (.inl (l ++ [(c, y)])) s) k n [] s
+theorem pairs_iff (n : Nat) (R : Res U α) (d : O) (name : String) (s : U) (k : List (O × O) → U → Prop) : PairsThen W n R d name s k ↔ Then (pairs W n d name s) R k := by
+  unfold PairsThen pairs
+  steps []
+  refine then_congr fun x s => then_congr fun i s => then_congr fun x s => then_congr fun j s => (while_iff R (fun l s k => ?_) k n [] s).symm
+  steps []
+  refine then_congr fun x s => ?_
+  cases x with
+  | none => steps []
+  | some x =>
+    steps []
+    refine then_congr fun x s => then_congr fun y s => ?_
+    cases y <;> steps []
+def Phase1Steps (n : Nat) (d : O) (s : U) (R : Res U Unit) : Prop :=
+  let _ := eqO W
+  PairsThen W n R d "left_list" s fun l s => PairsThen W n R d "right_list" s fun r s => ∃ c a b, SplitOf (·.1) l r (c, a, b) ∧
+    Stores W d R [("common", W.lst (c.map (·.2))), ("left_only", W.lst (a.map (·.2))), ("right_only", W.lst (b.map (·.2)))] s (Ret R ())
+theorem phase1_only (n : Nat) : Only (Phase1Steps W n) (phase1 W n) := by
+  intro d s R; rw [then_run]; unfold Phase1Steps phase1; dsimp only
+  let _ := eqO W
+  simp only [pairs_iff]
+  steps [Ret]
+  refine then_congr fun l s => then_congr fun r s => ?_
+  constructor
+  · rintro ⟨c, a, b, h, h'⟩
+    rw [split_iff] at h
+    rw [← h]; exact h'
+  · intro h
+    exact ⟨_, _, _, (split_iff _ _ _ _).2 rfl, h⟩
+/-- Attributes with all names apart, from two lists whose iterators give their items: the three lists are made of the lists themselves. -/
+def Phase1Law : Prop := ∀ (κ β : Type) [DecidableEq κ] (norm : β → κ) (l r : List β), (l.map norm).Nodup → (r.map norm).Nodup →
+  ∀ t, SplitOf norm l r t ↔ t = (l.filter fun x => norm x ∈ r.map norm, l.filter fun x => norm x ∉ r.map norm, r.filter fun x => norm x ∉ l.map norm)
+theorem phase1_law : Phase1Law := fun _ _ _ norm l r h1 h2 t => by rw [split_iff, split_plain norm l r h1 h2]
+end
 end PyLean.TextLibs.Fc

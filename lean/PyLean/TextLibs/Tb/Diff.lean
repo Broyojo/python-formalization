@@ -6,7 +6,7 @@ import PyLean.TextLibs.Tb.FramesLaw
 import PyLean.TextLibs.Tb.Suggest
 import PyLean.TextLibs.Tb.Syntax
 import PyLean.TextLibs.Tb.Init
-import PyLean.TextLibs.Tb.Typos
+import PyLean.TextLibs.Tb.TypoLaw
 import PyLean.TextLibs.Tb.Tape
 
 /-! `tb.*` difftest cases, see difftest/textlibs_traceback.py: a body with its arguments, in the world of Tape.lean. The answer is the outcome and the log. -/
@@ -67,7 +67,7 @@ def jParse (j : Json) : Parse := fun _ => match j.getObjVal? "raise" with | .ok 
 def look (j : Json) (t : T) : Json := (((jList j).map jList).find? fun p => jT (p.getD 0 .null) = t).elim .null (·.getD 1 .null)
 def jFrame (j : Json) : FrameV :=
   let i (k : String) := (fld j k).getInt?.toOption
-  { filename := jT (fld j "filename"), name := jT (fld j "name"), lineno := (i "lineno").getD 0, endLineno := (i "end_lineno").getD 0, colno := i "colno", endColno := i "end_colno",
+  { filename := jT (fld j "filename"), name := jT (fld j "name"), lineno := i "lineno", endLineno := i "end_lineno", colno := i "colno", endColno := i "end_colno",
     original := jT (fld j "original"), dedented := jOpt jT (fld j "dedented"), line := jT (fld j "line"),
     locals_ := (jList (fld j "locals")).map fun p => let l := (jList p).map jT; (l.getD 0 [], l.getD 1 []) }
 /-- An outcome of a parameter: `{"raise": ...}` or a value. -/
@@ -161,9 +161,9 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "anchors" => return ok (cls ((extractAnchors (jParse (fld j "parse")) (jT (fld j "seg"))).map (Option.map fun a => [a.leftLine, a.leftCol, a.rightLine, a.rightCol])))
   | "show" => return ok (cls (shouldShow (jParse (fld j "parse")) ((fld j "start").getInt?.toOption.getD 0) ((fld j "stop").getInt?.toOption.getD 0) ((jList (fld j "all")).map jT) (jAnchors (fld j "anchors"))))
   | "frameText" =>
-    let th := (jList (fld j "theme")).map jT
+    let theme (k : String) : FTheme := let th := (jList (fld j k)).map jT; ⟨th.getD 0 [], th.getD 1 [], th.getD 2 [], th.getD 3 [], th.getD 4 [], th.getD 5 []⟩
     let u := { jUni j with graphemes := fun t => (jList (look (fld j "graph") t)).map jT }
-    return ok (cls (frameText u (fun t => jParse (look (fld j "table") t) t) ⟨th.getD 0 [], th.getD 1 [], th.getD 2 [], th.getD 3 [], th.getD 4 [], th.getD 5 []⟩
+    return ok (cls (frameText u (fun t => jParse (look (fld j "table") t) t) (fun b => theme (if b = true then "theme" else "plain"))
       ((fld j "color").getBool?.toOption.getD false) (jFrame j)))
   | "typos" => return ok (cls ((findTypos (jTools j) (jTypo j)).map (Option.map fun f => toJson [toJson f.text, toJson f.offset, toJson f.endOffset, toJson f.lineno, toJson f.endLineno, toJson f.msg])))
   | "byte" => return ok (match byteOffset (jT (fld j "line")) (fld j "offset").getInt?.toOption with | .ok n => toJson n | .error e => toJson e.className)

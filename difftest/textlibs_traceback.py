@@ -636,8 +636,10 @@ def frame_text(c):
     s = lambda k: None if c[k] is None else "".join(map(chr, c[k]))
     f = SimpleNamespace(filename=s("filename"), name=s("name"), lineno=c["lineno"], end_lineno=c["end_lineno"], colno=c["colno"], end_colno=c["end_colno"], _original_lines=s("original"),
                         _dedented_lines=s("dedented"), line=s("line"), locals={"".join(map(chr, a)): "".join(map(chr, b)) for a, b in c["locals"]})
-    th = ["".join(map(chr, x)) for x in c["theme"]]
-    theme = SimpleNamespace(traceback=SimpleNamespace(filename=th[0], line_no=th[1], reset=th[2], frame=th[3], error_highlight=th[4], error_range=th[5]))
+
+    def theme(k):
+        th = ["".join(map(chr, x)) for x in c[k]]
+        return SimpleNamespace(traceback=SimpleNamespace(filename=th[0], line_no=th[1], reset=th[2], frame=th[3], error_highlight=th[4], error_range=th[5]))
     asked, lines, parse, theme_of, zipped = [], [], ast.parse, M._safe_get_theme, M._zip_display_width
 
     def note(t, *a, **k):
@@ -648,7 +650,7 @@ def frame_text(c):
         lines.append(l)
         return zipped(l, carets)
     ast.parse, M._zip_display_width = note, zipping
-    M._safe_get_theme = lambda **k: theme if k == ({"force_color": True} if c["color"] else {"force_no_color": True}) else 1 / 0
+    M._safe_get_theme = lambda **k: theme({"force_color": "theme", "force_no_color": "plain"}[next(k for k, v in k.items() if v is True)])
     try:
         r = T(STS.format_frame_summary(REAL.StackSummary(), f, **({"colorize": True} if c["color"] else {})))
     except Exception as e:
@@ -687,7 +689,13 @@ def source_case(rng):
     case = dict(filename=T(rng.choice(["f.py", "<stdin-3>", "<stdin-3", "<stdin>", "é"])), name=T(rng.choice(["g", "<module>"])), lineno=k, end_lineno=k + b - a + (rng.random() < .03), colno=rng.choice([None] + [c] * 9),
                 end_colno=rng.choice([None] + [d] * 9), original=T(original), dedented=rng.choice([None, [32, 10]]) if rng.random() < .06 else T(textwrap.dedent(original)), line=T(original.splitlines()[0].strip() if original else ""),
                 locals=[[T(a), T(b)] for a, b in rng.choice([[], [], [("a", "1"), ("b", "'x\ny'")]])], color=rng.random() < .4,
-                theme=[T(x) for x in rng.choice([["", "", "", "", "", ""], ["<f>", "<l>", "<r>", "<n>", "<h>", "<e>"]])])
+                theme=[T(x) for x in rng.choice([["", "", "", "", "", ""], ["<f>", "<l>", "<r>", "<n>", "<h>", "<e>"]])], plain=[T(x) for x in rng.choice([["", "", "", "", "", ""], ["(f)", "(l)", "(r)", "(n)", "(h)", "(e)"]])])
+    if rng.random() < .03:
+        case["lineno"] = None
+        if rng.random() < .8:
+            case["end_lineno"] = None
+    elif rng.random() < .01:
+        case["end_lineno"] = None
     _, asked, zipped = frame_text(case)
     return dict(mod="textlibs", fn="tb.frameText", **case, table=[[T(x), parsed(x)] for x in asked], graph=[[T(l), [T(str(g)) for g in unicodedata.iter_graphemes(l)]] for l in zipped], uni=uni(T(t + pad)))
 

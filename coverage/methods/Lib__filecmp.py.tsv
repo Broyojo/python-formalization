@@ -5,7 +5,7 @@ Lib/filecmp.py	70	73	_sig	_sig(st)	modelled	fc-files
 Lib/filecmp.py	75	84	_do_cmp	_do_cmp(f1, f2)	modelled	fc-files	
 Lib/filecmp.py	127	138	dircmp.__init__	__init__(self, a, b, ignore=None, hide=None, *, shallow=True)	modelled	fc-dircmp-phases	
 Lib/filecmp.py	140	146	dircmp.phase0	phase0(self)	modelled	fc-dircmp-phases	
-Lib/filecmp.py	148	153	dircmp.phase1	phase1(self)	todo		withdrawn: (fc-phase1) phase1 is a function from normcase and two lists to a triple, and the entry says itself that the reads and stores are not in the statement, but they are all that the method does: self.left_list and self.right_list are read twice each (:149-150), which runs __getattr__ and phase0 and can raise what os.listdir raises; os.path.normcase can raise; common, left_only and right_only are stored in this order, so that common stays if a later step raises; a function that stores nothing, or under other names, is not refuted. Names that are no strs (bytes directories) are not mentioned either. Needed: the body in the World with an Only statement, as for the other phases, and the present law kept for the lists.
+Lib/filecmp.py	148	153	dircmp.phase1	phase1(self)	todo		awaiting re-review: fc-phase1
 Lib/filecmp.py	155	190	dircmp.phase2	phase2(self)	modelled	fc-dircmp-phases	
 Lib/filecmp.py	192	194	dircmp.phase3	phase3(self)	modelled	fc-dircmp-phases	
 Lib/filecmp.py	196	206	dircmp.phase4	phase4(self)	modelled	fc-dircmp-phases	

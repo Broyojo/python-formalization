@@ -221,11 +221,39 @@ end
 
 /-! ### `phase1` -/
 
-/-- `dict(zip(map(normcase, l), l))`: a key keeps its first place and gets the last value. -/
-def toDict (norm : T → T) (l : List T) : List (T × T) := l.foldl (fun d x => if d.any (·.1 == norm x) = true then d.map (fun p => if p.1 = norm x then (p.1, x) else p) else d ++ [(norm x, x)]) []
-/-- `phase1`, :148-153: `common`, `left_only` and `right_only` for the two lists -/
-def phase1 (norm : T → T) (l r : List T) : List T × List T × List T :=
-  let a := toDict norm l
-  let b := toDict norm r
+/-- `dict(...)` of items whose keys are `key`: a key keeps its first place and gets the last item. -/
+def toDict {κ β : Type} [DecidableEq κ] (key : β → κ) (l : List β) : List (κ × β) :=
+  l.foldl (fun d x => if d.any (·.1 == key x) = true then d.map (fun p => if p.1 = key x then (p.1, x) else p) else d ++ [(key x, x)]) []
+/-- What `phase1` makes of the two lists of items: `common`, `left_only` and `right_only` -/
+def split1 {κ β : Type} [DecidableEq κ] (key : β → κ) (l r : List β) : List β × List β × List β :=
+  let a := toDict key l
+  let b := toDict key r
   ((a.filter fun p => b.any (·.1 == p.1)).map (·.2), (a.filter fun p => !b.any (·.1 == p.1)).map (·.2), (b.filter fun p => !a.any (·.1 == p.1)).map (·.2))
+
+section
+variable {U O : Type} (W : World U O)
+
+def eqO : DecidableEq O := fun a b => decidable_of_iff _ (W.same_eq a b)
+/-- `zip(map(os.path.normcase, self.name), self.name)`: the attribute is read twice, and there are two iterators -/
+def pairs (n : Nat) (d : O) (name : String) : M U (List (O × O)) := do
+  let i ← W.call "iter(_)" [← W.attr name d]
+  let j ← W.call "iter(_)" [← W.attr name d]
+  whileX (fun l => do
+    match ← W.next i with
+    | none => return .inr l
+    | some x => do
+      let k ← W.call "os.path.normcase(_)" [x]
+      match ← W.next j with
+      | none => return .inr l
+      | some y => return .inl (l ++ [(k, y)])) n []
+/-- `phase1`, :148-153 -/
+def phase1 (n : Nat) (d : O) : M U Unit := do
+  let _ := eqO W
+  let l ← pairs W n d "left_list"
+  let r ← pairs W n d "right_list"
+  let t := split1 (·.1) l r
+  W.setattr "common" d (W.lst (t.1.map (·.2)))
+  W.setattr "left_only" d (W.lst (t.2.1.map (·.2)))
+  W.setattr "right_only" d (W.lst (t.2.2.map (·.2)))
+end
 end PyLean.TextLibs.Fc

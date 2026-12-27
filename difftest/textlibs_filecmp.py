@@ -1,7 +1,7 @@
 """Differential test: Lib/filecmp.py against lean/PyLean/TextLibs/Fc.
 
 A body runs in a copy of the module whose globals are fakes, as in textlibs_traceback.py: each step is written to a log and takes what it does from a
-tape. The model runs over the same tape and must give the same outcome and the same log. `phase1` runs on lists of names, with str.lower as normcase.
+tape. The model runs over the same tape and must give the same outcome and the same log.
 
 Usage: python3 difftest/textlibs_filecmp.py --cases 20000 --seed 1
 """
@@ -85,7 +85,7 @@ def length(x):
 BASE = {
     "_cache": CACHE, "len": length, "clear_cache": fn("clear_cache", void=True), "_sig": fn("_sig"), "_do_cmp": fn("_do_cmp"), "open": fn("open"), "_filter": fn("_filter"), "cmpfiles": fn("cmpfiles"),
     "_cmp": lambda *a: op("_cmp(_, _, _)", *a).get("i", 0), "print": fn("print", void=True), "dircmp": fn("dircmp"),
-    "os": Names("os", ["stat", "listdir"], curdir=M.os.curdir, pardir=M.os.pardir, path=Names("os.path", ["join"])),
+    "os": Names("os", ["stat", "listdir"], curdir=M.os.curdir, pardir=M.os.pardir, path=Names("os.path", ["join", "normcase"])),
     "stat": Names("stat", ["S_IFMT"], S_IFREG=stat.S_IFREG, S_ISDIR=fn("stat.S_ISDIR", field="b"), S_ISREG=fn("stat.S_ISREG", field="b"))}
 IMPORT = builtins.__import__
 
@@ -108,24 +108,12 @@ def opts(names, a):
 
 FNS = {
     "clear": F["clear_cache"], "cmp": lambda a, b, *r: F["cmp"](a, b, **opts(["shallow"], r)), "sig": F["_sig"], "doCmp": F["_do_cmp"], "init": lambda s, a, b, *r: D.__init__(s, a, b, **opts(["ignore", "hide", "shallow"], r)),
-    "phase0": D.phase0, "phase2": D.phase2, "phase3": D.phase3, "phase4": D.phase4, "closure": D.phase4_closure, "report": D.report, "partial": D.report_partial_closure, "full": D.report_full_closure,
+    "phase0": D.phase0, "phase1": D.phase1, "phase2": D.phase2, "phase3": D.phase3, "phase4": D.phase4, "closure": D.phase4_closure, "report": D.report, "partial": D.report_partial_closure, "full": D.report_full_closure,
     "cmpfiles": lambda a, b, c, *r: F["cmpfiles"](a, b, c, **opts(["shallow"], r)), "cmp_": lambda a, b, s: F["_cmp"](a, b, s, abs=fn("abs"), cmp=fn("cmp")), "filter": F["_filter"], "demo": F["demo"]}
-
-
-def phase1(c):
-    x = SimpleNamespace(left_list=["".join(map(chr, t)) for t in c["left"]], right_list=["".join(map(chr, t)) for t in c["right"]])
-    old, M.os = M.os, SimpleNamespace(path=SimpleNamespace(normcase=str.lower))
-    try:
-        D.phase1(x)
-    finally:
-        M.os = old
-    return {"ok": [[T(n) for n in l] for l in (x.common, x.left_only, x.right_only)]}
 
 
 def run_python(c):
     f = c["fn"][3:]
-    if f == "phase1":
-        return phase1(c)
     B.LOG.clear(), B.OBJ.clear(), B.GEN.clear()
     B.TAPE[:] = [dict(i) for i in c["tape"]]
     B.FN[0] = "fc"
@@ -151,9 +139,6 @@ def run_python(c):
 
 def gen_case(rng):
     f = rng.choice([*FNS, "getattr", "phase1", "phase2", "cmp"])
-    if f == "phase1":
-        names = lambda: [T("".join(rng.choice("aAbB") for _ in range(rng.choice([1, 1, 2])))) for _ in range(rng.randrange(7))]
-        return dict(mod="textlibs", fn="fc.phase1", left=names(), right=names())
     ob = lambda: [4, rng.randrange(10)]
     maybe = lambda *v: None if rng.random() < .4 else rng.choice([ob(), *v])
     args = {"clear": lambda: [], "demo": lambda: [], "cmp": lambda: [ob(), ob(), maybe([1, 0], [1, 1])], "doCmp": lambda: [ob(), ob()], "filter": lambda: [ob(), ob()], "init": lambda: [ob(), ob(), ob(), maybe([0]), maybe([0]), maybe([1, 0])],

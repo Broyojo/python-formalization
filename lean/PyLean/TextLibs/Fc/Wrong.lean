@@ -103,11 +103,23 @@ theorem demo_wrong : ¬Only (DemoSteps tW) (fun _ => do let (_, args) ← tW.pai
       let d ← tW.call "dircmp(_, _)" [a, ← tW.call "_[_]" [args, tW.int 1]]
       let _ ← tW.call "_.report()" [d]) ∧ ¬Only (DemoSteps tW) (fun _ => pure ()) :=
   ⟨wrong demo_only tW, (), few, wrong demo_only tW, (), opt, wrong demo_only tW, (), opt⟩
-def low (t : T) : T := t.map fun c => if 65 ≤ c ∧ c ≤ 90 then c + 32 else c
-/-- The common names in the spelling of the right side; the names compared as they are; `left_only` and `right_only` exchanged -/
-theorem phase1_wrong : ¬Phase1Spec (fun n l r => ((phase1 n r l).1, (phase1 n l r).2)) ∧ ¬Phase1Spec (fun _ l r => phase1 (fun t => t) l r) ∧ ¬Phase1Spec (fun n l r => ((phase1 n l r).1, (phase1 n l r).2.2, (phase1 n l r).2.1)) := by
-  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩
-  · exact absurd ((h low [[65]] [[97]]).2.2 (by decide) (by decide)) (by decide)
-  · exact absurd ((h low [[65]] [[97]]).2.2 (by decide) (by decide)) (by decide)
-  · exact absurd ((h low [[65]] [[98]]).2.2 (by decide) (by decide)) (by decide)
+/-- `[4, n]` for a name, with the key `[4, k]`: the reads of a list with the names `l` -/
+def two (l : List (Int × Int)) : List Tp.Item := [it 1, it 2, it 1, it 3] ++ l.flatMap (fun p => [{ it p.1 with stop := false }, it p.2, { it p.1 with stop := false }]) ++ [halt]
+def sides : List Tp.Item := two [(20, 5), (21, 6), (22, 5)] ++ two [(30, 5), (31, 7)]
+def p1 (names : List String) (f : List (V × V) → List (V × V) → List V × List V × List V) (d : V) : M St Unit := do
+  let l ← pairs tW 9 d "left_list"
+  let r ← pairs tW 9 d "right_list"
+  let t := f l r
+  eachX (fun _ (p : String × List V) => tW.setattr p.1 d (tW.lst p.2)) (names.zip [t.1, t.2.1, t.2.2]) ()
+def sp (l r : List (V × V)) : List V × List V × List V := let t := split1 (·.1) l r; (t.1.map (·.2), t.2.1.map (·.2), t.2.2.map (·.2))
+def all1 : List String := ["common", "left_only", "right_only"]
+/-- Nothing stored; stored in another order; `left_only` and `right_only` exchanged; the common names in the spelling of the right side; the names compared as they are; a name for each
+item, and not for each key; the left list read only once -/
+theorem phase1_wrong : ¬Only (Phase1Steps tW 9) (p1 [] sp) ∧ ¬Only (Phase1Steps tW 9) (p1 all1.reverse fun l r => ((sp l r).2.2, (sp l r).2.1, (sp l r).1)) ∧
+    ¬Only (Phase1Steps tW 9) (p1 ["common", "right_only", "left_only"] sp) ∧ ¬Only (Phase1Steps tW 9) (p1 all1 fun l r => ((sp r l).1, (sp l r).2)) ∧
+    ¬Only (Phase1Steps tW 9) (p1 all1 fun l r => sp (l.map fun p => (p.2, p.2)) (r.map fun p => (p.2, p.2))) ∧
+    ¬Only (Phase1Steps tW 9) (p1 all1 fun l r => ((l.filter fun p => r.any (·.1 == p.1)).map (·.2), (sp l r).2)) ∧
+    ¬Only (Phase1Steps tW 9) (fun d => do let _ ← tW.attr "left_list" d; phase1 tW 9 d) :=
+  ⟨wrong phase1_only tW 9, ob 1, sides, wrong phase1_only tW 9, ob 1, sides, wrong phase1_only tW 9, ob 1, sides, wrong phase1_only tW 9, ob 1, sides, wrong phase1_only tW 9, ob 1, sides,
+    wrong phase1_only tW 9, ob 1, sides, wrong phase1_only tW 9, ob 1, sides⟩
 end PyLean.TextLibs.Fc

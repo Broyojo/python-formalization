@@ -14,8 +14,9 @@ open PyLean PyLean.CoreLibs.Cli PyLean.UnicodeObj
 structure FrameV where
   filename : T
   name : T
-  lineno : Int
-  endLineno : Int
+  /-- None for a frame without a line number; then `end_lineno` can be None too. -/
+  lineno : Option Int
+  endLineno : Option Int
   colno : Option Int
   endColno : Option Int
   original : T
@@ -31,6 +32,16 @@ structure FTheme where
   frame : T
   highlight : T
   range : T
+/-- `end_lineno - lineno` -/
+def spanOf (f : FrameV) : Py Int := match f.endLineno, f.lineno with
+  | some b, some a => .ok (b - a)
+  | none, some _ => .error (.typeError "unsupported operand type(s) for -: 'NoneType' and 'int'")
+  | some _, none => .error (.typeError "unsupported operand type(s) for -: 'int' and 'NoneType'")
+  | none, none => .error (.typeError "unsupported operand type(s) for -: 'NoneType' and 'NoneType'")
+/-- What `str.format` writes for a line number. -/
+def lineT : Option Int → T
+  | some n => intT n
+  | none => cs "None"
 def dedent (t : T) : Py T := Textwrap.dedentM (.str t)
 /-- What the carets of a line depend on: the lines, the width before the start and before the end of the instruction, and the anchors with widths for columns. -/
 structure Geo where
@@ -84,24 +95,27 @@ def outAll (one : Int → Py (List T)) : Option Int → List Int → Py (List T)
       | some p => if k - p = 2 then one (k - 1) else if k - p > 2 then pure [cs "...<" ++ intT (k - p - 1) ++ cs " lines>...\n"] else pure []
     let l ← one k
     return gap ++ l ++ (← outAll one (some k) r)
+/-- `with suppress(Exception): anchors = ...`, :641-644 -/
+def orNone (x : Py (Option Anchors)) : Option Anchors := match x with | .ok a => a | .error _ => none
 /-- :612-751, the source with carets, for ways to choose the lines and to make a row of carets -/
 def located (u : Uni) (parse : Parse) (th : FTheme) (color : Bool) (sig : Int → Option Anchors → List Int) (row : Geo → Int → T → List Nat) (f : FrameV) (ded : T) (colno endColno : Int) : Py T := do
   let orig := lines f.original
   let firstLine ← getI orig 0
-  let lastLine ← getI orig (f.endLineno - f.lineno)
+  let span ← spanOf f
+  let lastLine ← getI orig span
   let start ← byteOffset firstLine (some colno)
   let stop ← byteOffset lastLine (some endColno)
-  let all := before (lines ded) (f.endLineno - f.lineno + 1)
+  let all := before (lines ded) (span + 1)
   let head ← getI all 0
   let cut : Int := firstLine.length - head.length
-  let start := max 0 ((start : Int) - cut)
-  let stop := max 0 ((stop : Int) - cut)
+  let start : Nat := ((start : Int) - cut).toNat -- max(0, _)
+  let stop : Nat := ((stop : Int) - cut).toNat
   let dpStart := displayWidth u head (some start)
   let final ← getI all (-1)
   let dpStop := displayWidth u final (some stop)
   let seg := join all
-  let seg := (before seg (seg.length - ((final.length : Int) - stop))).drop start.toNat
-  let anchors := match extractAnchors parse seg with | .ok a => a | .error _ => none
+  let seg := (before seg (seg.length - ((final.length : Int) - stop))).drop start
+  let anchors := orNone (extractAnchors parse seg)
   let shown ← shouldShow parse start stop all anchors
   let anchors ← match anchors with
     | none => pure none
@@ -122,10 +136,11 @@ def source (u : Uni) (parse : Parse) (th : FTheme) (color : Bool) (sig : Int →
 /-- `format_frame_summary(frame_summary, colorize=...)`, :575-757 -/
 def frameWith (u : Uni) (parse : Parse) (th : FTheme) (color : Bool) (sig : Int → Option Anchors → List Int) (row : Geo → Int → T → List Nat) (f : FrameV) : Py T := do
   let file := if (cs "<stdin-").isPrefixOf f.filename = true ∧ f.filename.getLast? = some 62 then cs "<stdin>" else f.filename
-  let head := cs "  File " ++ th.filename ++ cs "\"" ++ file ++ cs "\"" ++ th.reset ++ cs ", line " ++ th.lineNo ++ intT f.lineno ++ th.reset ++ cs ", in " ++ th.frame ++ f.name ++ th.reset ++ [10]
+  let head := cs "  File " ++ th.filename ++ cs "\"" ++ file ++ cs "\"" ++ th.reset ++ cs ", line " ++ th.lineNo ++ lineT f.lineno ++ th.reset ++ cs ", in " ++ th.frame ++ f.name ++ th.reset ++ [10]
   let s ← source u parse th color sig row f
   return head ++ s ++ (f.locals_.map fun p => cs "    " ++ p.1 ++ cs " = " ++ p.2 ++ [10]).flatten
-def frameText (u : Uni) (parse : Parse) (th : FTheme) (color : Bool) (f : FrameV) : Py T := frameWith u parse th color sigLines (caretRow u) f
+/-- `themes color` is `_safe_get_theme(force_color=True).traceback` for true, `_safe_get_theme(force_no_color=True).traceback` for false, :586-589. -/
+def frameText (u : Uni) (parse : Parse) (themes : Bool → FTheme) (color : Bool) (f : FrameV) : Py T := frameWith u parse (themes color) color sigLines (caretRow u) f
 
 /-! ### The statement -/
 
@@ -141,9 +156,6 @@ def IsRow (u : Uni) (g : Geo) (k : Int) (line : T) (row : List Nat) : Prop :=
 /-- The lines that are written: in their order, the first, the last, and those of the anchors with their neighbours; none outside the source by one. -/
 def IsSig (n : Int) (a : Option Anchors) (l : List Int) : Prop :=
   l.Pairwise (· < ·) ∧ ∀ k, k ∈ l ↔ (k = 0 ∨ k = n - 1 ∨ ∃ x, a = some x ∧ ((x.leftLine - 1 ≤ k ∧ k ≤ x.leftLine + 1) ∨ (x.rightLine - 1 ≤ k ∧ k ≤ x.rightLine + 1))) ∧ k ≠ -1 ∧ k ≠ n
-def FrameSpec (u : Uni) (parse : Parse) (th : FTheme) (color : Bool) (f : FrameV) (r : Py T) : Prop :=
-  ∃ sig row, (∀ n a, IsSig n a (sig n a)) ∧ (∀ g k line, IsRow u g k line (row g k line)) ∧ r = frameWith u parse th color sig row f
-
 theorem insertU_mem (x k : Int) : ∀ l, k ∈ insertU x l ↔ k = x ∨ k ∈ l
   | [] => by simp [insertU]
   | y :: r => by
@@ -231,34 +243,4 @@ theorem row_iff (u : Uni) (g : Geo) (k : Int) (line : T) (row : List Nat) : IsRo
     have e2 := hv i _ (List.getElem?_eq_getElem b)
     exact trio e1 e2
   · rintro rfl; exact ⟨hl, hv⟩
-def FrameExact : Prop := ∀ u parse th color f r, FrameSpec u parse th color f r ↔ r = frameText u parse th color f
-theorem frame_proven : FrameExact := by
-  intro u parse th color f r
-  constructor
-  · rintro ⟨sig, row, h1, h2, rfl⟩
-    have e1 : sig = sigLines := funext fun n => funext fun a => sorted_eq (h1 n a).1 (sig_ok n a).1 fun k => ((h1 n a).2 k).trans ((sig_ok n a).2 k).symm
-    have e2 : row = caretRow u := funext fun g => funext fun k => funext fun l => (row_iff u g k l _).1 (h2 g k l)
-    rw [e1, e2]; rfl
-  · rintro rfl; exact ⟨sigLines, caretRow u, sig_ok, fun g k l => (row_iff u g k l _).2 rfl, rfl⟩
-
-/-! ### Other functions -/
-
-def pN : Parse := fun _ => .ok [.expr .other (sp 1 0 1 1)]
-def uA : Uni := ⟨fun _ => false, fun _ => "Ll", fun c => if c = 28450 then "W" else "N", fun t => t.map ([·])⟩
-def th0 : FTheme := ⟨[], [], [], [], [], []⟩
-/-- `x + b`, of which the columns 0 to 5 are the instruction, with anchors at the sign -/
-def fr (t : T) (a b : Nat) (n : Nat) : FrameV := ⟨cs "f", cs "g", 7, 7 + n, some a, some b, t, some t, t, []⟩
-def pP : Parse := fun _ => .ok [.expr (.binop (sp 2 0 2 1) (sp 2 4 2 5)) (sp 2 0 2 5)]
-/-- No carets; a caret for a character and not for a column; all lines; `^` everywhere; without the locals. -/
-theorem frame_wrong : ¬(∀ u p th c f, FrameSpec u p th c f (frameText u (fun _ => .ok []) th c f)) ∧
-    ¬(∀ u p th c f, FrameSpec u p th c f (frameText { u with width := fun _ => "N" } p th c f)) ∧
-    ¬(∀ u p th c f, FrameSpec u p th c f (frameWith u p th c (fun n _ => (List.range n.toNat).map Int.ofNat) (caretRow u) f)) ∧
-    ¬(∀ u p th c f, FrameSpec u p th c f (frameWith u p th c sigLines (fun g k l => (caretRow u g k l).map fun c => if c = 126 then 94 else c) f)) ∧
-    ¬(∀ u p th c f, FrameSpec u p th c f (frameText u p th c { f with locals_ := [] })) := by
-  have key : ∀ u p th c f r, r ≠ frameText u p th c f → ¬FrameSpec u p th c f r := fun u p th c f r hr h => hr ((frame_proven u p th c f r).1 h)
-  exact ⟨fun h => key uA pP th0 false (fr (cs "x + b") 0 5 0) _ (by decide +kernel) (h _ _ _ _ _),
-    fun h => key uA pN th0 false (fr (28450 :: cs " + b") 0 3 0) _ (by decide +kernel) (h _ _ _ _ _),
-    fun h => key uA pN th0 false (fr (cs "a\nb\nc\nd") 0 1 3) _ (by decide +kernel) (h _ _ _ _ _),
-    fun h => key uA pP th0 false (fr (cs "x + b") 0 5 0) _ (by decide +kernel) (h _ _ _ _ _),
-    fun h => key uA pN th0 false { fr [] 0 0 0 with locals_ := [(cs "a", cs "1")] } _ (by decide +kernel) (h _ _ _ _ _)⟩
 end PyLean.TextLibs.Tb

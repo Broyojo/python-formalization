@@ -23,10 +23,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "doCmp" => return oV (doCmp tW n (v 0) (v 1))
   | "init" => return oU (init tW (v 0) (v 1) (v 2) (o 3) (o 4) (o 5))
   | "phase0" => return oU (phase0 tW (v 0))
-  | "phase1" =>
-    let l (k : String) := (jList (fld j k)).map jT
-    let r := phase1 (fun t => t.map fun c => if 65 ≤ c ∧ c ≤ 90 then c + 32 else c) (l "left") (l "right")
-    return ok (toJson [r.1, r.2.1, r.2.2])
+  | "phase1" => return oU (phase1 tW n (v 0))
   | "phase2" => return oU (phase2 tW n (v 0))
   | "phase3" => return oU (phase3 tW (v 0))
   | "phase4" => return oU (phase4 tW n (v 0))

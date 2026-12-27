@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Tb.FrameText
+import PyLean.TextLibs.Tb.FrameLaw
 
 /-!
 `TracebackException._find_keyword_typos`, Lib/traceback.py:1416-1518: a keyword that makes the source of a SyntaxError compile, put in the place of a name. The tokenizer, the
@@ -115,7 +115,7 @@ def findTypos (w : Tools) (x : TypoIn) : Py (Option Fix) := do
       let t := w.tokens s.code
       tokenLoop w s (lines s.code) t.2 10 t.1
 
-/-! ### The statement -/
+/-! ### The loops as a list of trials -/
 
 /-- Everything that is tried, in order: for each of the first ten tokens that count, its words but for the empty one and the name itself. Then, if there are no more than ten, what the
 tokenizer raises. -/
@@ -204,17 +204,4 @@ theorem typos_proven : TyposExact := by
           | false => dsimp only; rw [if_neg (by rw [hs]; decide), if_pos hs]
           | true => dsimp only; rw [if_pos hs, if_neg (by rw [hs]; decide), hh]; exact Iff.rfl
 
-/-! ### Other functions -/
-
-/-- `improt x`: the word import makes it compile. -/
-def wT (words : List T) (good : T) : Tools :=
-  { keywords := [cs "import", cs "for"], suggest := none, close := fun _ => .ok words, read := fun _ => none, compile := fun t => if t = good then .ok () else .error (.named "SyntaxError" "x"),
-    tokens := fun _ => ([⟨true, cs "improt", 1, 0, 1, 6, cs "improt x"⟩, ⟨true, cs "x", 1, 7, 1, 8, cs "improt x"⟩], none) }
-def xT : TypoIn := ⟨true, cs "invalid syntax", some (1, 0, some (cs "improt x")), some 1, none, none⟩
-/-- Never a word; the first word without a look whether it compiles; also for another message; only the first name. -/
-theorem typos_wrong : ¬(∀ w x, TypoSpec w x (.ok none)) ∧ ¬(∀ w x, TypoSpec w x (findTypos { w with compile := fun t => if t = cs "improt x" then w.compile t else .ok () } x)) ∧
-    ¬(∀ w x, TypoSpec w x (findTypos w { x with msg := cs "invalid syntax" })) ∧ ¬(∀ w x, TypoSpec w x (findTypos { w with tokens := fun t => ((w.tokens t).1.take 1, none) } x)) := by
-  have key : ∀ w x r, r ≠ findTypos w x → ¬TypoSpec w x r := fun w x r hr h => hr ((typos_proven w x r).1 h)
-  exact ⟨fun h => key (wT [cs "import"] (cs "import x")) xT _ (by decide +kernel) (h _ _), fun h => key (wT [cs "for", cs "import"] (cs "import x")) xT _ (by decide +kernel) (h _ _),
-    fun h => key (wT [cs "import"] (cs "import x")) { xT with msg := cs "other" } _ (by decide +kernel) (h _ _), fun h => key (wT [cs "for"] (cs "improt for")) xT _ (by decide +kernel) (h _ _)⟩
 end PyLean.TextLibs.Tb
