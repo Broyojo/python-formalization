@@ -1,9 +1,14 @@
-"""`Unparser().visit(node)` of Lib/_ast_unparse.py against lean/PyLean/PyGrammar/Unparse/Vis/: the text or the exception, and the
+"""With --part c, Python/ast_unparse.c against lean/PyLean/PyGrammar/Unparse/CVis/: the text that `compile` keeps for an annotation
+under `from __future__ import annotations`, or its exception. A tree that the converter or the validator of Python/ast.c, or the
+symbol table, refuses does not reach the unparser and is left out.
+
+With --part py, `Unparser().visit(node)` of Lib/_ast_unparse.py against lean/PyLean/PyGrammar/Unparse/Vis/: the text or the exception, and the
 unparser that is left: the parts of the source, the precedences, the type ignores, the indentation and the two flags.
 
 The trees are parsed ones, and ones with fields that are missing, have a value of another type, or share a node. A case in which the
 model reaches an operation outside its world (the `repr` of a node, `str.replace` of another type) is counted and left out."""
 
+import __future__
 import argparse
 import ast
 import json
@@ -328,6 +333,109 @@ def gen_case(rng):
     return {"mod": "pygrammar", "fn": "unpvis", "v": enc(t, ids), "_t": (t, ids)}
 
 
+def run_c(c):
+    """The outcome of the unparser, or None if the tree does not reach it."""
+    m = ast.fix_missing_locations(ast.Module([ast.AnnAssign(ast.Name("x", ast.Store()), c["_t"][0], None, 1)], []))
+    try:
+        ns = {}
+        exec(compile(m, "x", "exec", flags=__future__.annotations.compiler_flag), ns)
+        return {"out": {"ok": [ord(x) for x in ns["__annotations__"]["x"]]}}
+    except (SystemError, TypeError, ValueError) as e:
+        if type(e) is SystemError or str(e).startswith(("must be str, not", "Exceeds the limit")):
+            return {"out": {"exc": type(e).__name__, "msg": str(e)}}
+    except (SyntaxError, RecursionError, AttributeError):
+        pass
+
+
+OPS = [ast.And, ast.Or, ast.Add, ast.Sub, ast.Mult, ast.MatMult, ast.Div, ast.Mod, ast.Pow, ast.LShift, ast.RShift, ast.BitOr,
+       ast.BitXor, ast.BitAnd, ast.FloorDiv, ast.Invert, ast.Not, ast.UAdd, ast.USub, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt,
+       ast.GtE, ast.Is, ast.IsNot, ast.In, ast.NotIn]
+LOAD = [ast.Load()]
+
+
+def loads(t):
+    """Every context that is not a `Load` where one is asked for."""
+    for n in nodes_of(t):
+        if isinstance(n, (ast.Name, ast.Attribute, ast.Subscript, ast.List, ast.Tuple, ast.Starred)):
+            n.ctx = LOAD[0]
+    for n in nodes_of(t):
+        if isinstance(n, ast.comprehension) and isinstance(n.target, ast.AST):
+            stores(n.target)
+        if isinstance(n, ast.NamedExpr):
+            stores(n.target)
+
+
+def stores(n):
+    if isinstance(n, (ast.Name, ast.Attribute, ast.Subscript, ast.List, ast.Tuple, ast.Starred)):
+        n.ctx = ast.Store()
+    for x in getattr(n, "elts", []) if isinstance(n, (ast.List, ast.Tuple)) else [n.value] if isinstance(n, ast.Starred) else []:
+        stores(x)
+
+
+def mutate_c(t, rng):
+    """A change that the validator mostly lets through."""
+    ns = [n for n in nodes_of(t) if isinstance(n, ast.expr)]
+    for _ in range(rng.choice([1, 1, 2, 4])):
+        n = rng.choice(ns)
+        names = [k for k in n._fields if k != "ctx"]
+        if isinstance(n, ast.Constant):
+            n.value, n.kind = scalar_c(rng), rng.choice([None, None, "u", b"u"])
+        elif isinstance(n, (ast.JoinedStr, ast.TemplateStr)) and rng.random() < 0.5:
+            n.values.insert(rng.randint(0, len(n.values)), rng.choice([ast.Constant(scalar_c(rng)), ast.Constant("{a}\n'\"{"), donor(rng, ns, n),
+                ast.Interpolation(donor(rng, ns, n), rng.choice(["{", "a", "", None, 5, b"{", "{1: 2}"]), rng.choice([-1, 114, 115, 97, 7, 0, -9]))]))
+        elif isinstance(n, (ast.FormattedValue, ast.Interpolation)) and rng.random() < 0.5:
+            n.conversion = rng.choice([-1, 114, 115, 97, 7, 0, -9])
+        elif names:
+            k = rng.choice(names)
+            v = getattr(n, k, None)
+            if isinstance(v, ast.expr) or v is None:
+                setattr(n, k, donor(rng, ns, n))
+            elif type(v) is list and v and isinstance(v[0], ast.expr):
+                v = list(v)
+                if rng.random() < 0.4:
+                    v.append(donor(rng, ns, n))
+                elif rng.random() < 0.5:
+                    v[rng.randrange(len(v))] = donor(rng, ns, n)
+                else:
+                    v.pop()
+                setattr(n, k, v)
+            elif isinstance(v, (ast.operator, ast.unaryop, ast.boolop)):
+                setattr(n, k, rng.choice([o for o in OPS if issubclass(o, type(v).__mro__[1])])())
+    loads(t)
+
+
+def scalar_c(rng):
+    return rng.choice([None, True, 0, 1, -1, 10 ** 30, "", "a", "{x}", "é'\"\n", 0.0, 2.5, -0.0, float("inf"), float("-inf"), float("nan"), 1j,
+                       complex(float("inf"), 1), complex(0, float("nan")), b"a", ..., (), (None,), (1, (2.5, "b"), ()), ((float("inf"),), ...),
+                       1e300 * 10 ** 9])
+
+
+def gen_case_c(rng):
+    r = rng.random()
+    if r < 0.6:
+        s = rng.choice(SNIPPETS)
+    elif r < 0.7:
+        s = rng.choice(PG.UNP_EDGE)
+    elif r < 0.9:
+        s = PG.gen_source(rng)
+    else:
+        s = rng.choice(PG.CORPUS)
+    try:
+        t = ast.parse(s)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+    es = [n for n in ast.walk(t) if isinstance(n, ast.expr)]
+    if not es:
+        return None
+    t = rng.choice(es[:3] + [rng.choice(es)])
+    if rng.random() < 0.6:
+        mutate_c(t, rng)
+    else:
+        loads(t)
+    ids = {}
+    return {"mod": "pygrammar", "fn": "unpcvis", "v": enc(t, ids), "_t": (t, ids)}
+
+
 def run_python(c):
     t, ids = c["_t"]
     u = Unparser()
@@ -344,23 +452,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", type=int, default=20000)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--part", choices=["py", "c"], default="py")
     args = ap.parse_args()
     rng = random.Random(args.seed)
-    cases = []
-    while len(cases) < args.cases:
-        c = gen_case(rng)
-        if c is not None:
-            cases.append(c)
-    good = outside = excs = 0
+    good = outside = excs = bad = 0
     kinds = {}
-    for i in range(0, len(cases), 2000):
-        part = cases[i:i + 2000]
+    for i in range(0, args.cases, 1000):  # in batches: whole library files make large trees
+        part = []
+        while len(part) < min(1000, args.cases - i):
+            c = gen_case(rng) if args.part == "py" else gen_case_c(rng)
+            if c is not None and (args.part == "py" or run_c(c) is not None):
+                part.append(c)
         for c, lean in zip(part, common.run_lean([{k: v for k, v in c.items() if k != "_t"} for c in part])):
             lean = lean.get("ok", lean)
             if lean.get("out", {}).get("outside"):
                 outside += 1
                 continue
-            py = run_python(c)
+            py = run_python(c) if args.part == "py" else run_c(c)
             for n in nodes_of(c["_t"][0]) if isinstance(c["_t"][0], ast.AST) else []:
                 kinds[type(n).__name__] = kinds.get(type(n).__name__, 0) + 1
             excs += "exc" in py["out"]
@@ -369,11 +477,11 @@ def main():
                 out["msg"] = py["out"]["msg"]  # the end of the message is the repr of a node
             if py == lean:
                 good += 1
-            elif good + 20 > i - outside:
+            elif (bad := bad + 1) <= 20:
                 keys = [k for k in py if py[k] != lean.get(k)]
                 print(f"MISMATCH {json.dumps(c['v'])[:1500]}", *(f"  {k}: python {py[k]}\n     lean {lean.get(k)}" for k in keys[:2]), sep="\n",
                       file=sys.stderr)
-    n = len(cases) - outside
+    n = args.cases - outside
     print(f"node classes {len(kinds)}, rarest {sorted((v, k) for k, v in kinds.items())[:6]}")
     print(f"python {sys.version.split()[0]}: {good}/{n} agree, {excs} exceptions, {outside} outside the world")
     sys.exit(good != n)

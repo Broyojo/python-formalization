@@ -285,7 +285,7 @@ def visEntries : List Entry := [
     statement := "write(*text): the parts come after those of self._source, in order; no other list and no other attribute changes."
     source := "Lib/_ast_unparse.py:104-106", status := .proven
     prop := ``WriteRow, thm := some ``writeRow_proven
-    notes := visScope },
+    notes := visScope ++ " Hypothesis: self._source is one of the lists there are, an invariant of the state." },
   { id := "pygrammar-unparse-vis-maybe", pyFile := "Lib/_ast_unparse.py", pyFns := ["Unparser.maybe_newline", "Unparser.maybe_semicolon"]
     statement := "maybe_newline() writes one part, a newline, if self._source has any part, and nothing if it has none; maybe_semicolon() does the same with '; '. A part that is the empty text counts."
     source := "Lib/_ast_unparse.py:84-92", status := .proven

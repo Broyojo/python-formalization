@@ -1,0 +1,49 @@
+id: pygrammar-unparse-c-find-error
+title: "compile() of a t-string annotation whose Interpolation.str is not a str is a SystemError: append_interpolation_str ignores the error of PyUnicode_Find"
+priority: P4
+kind: wrong-exception
+module: pygrammar
+files: [Python/ast_unparse.c]
+functions: [append_interpolation_str]
+summary: |
+  Under `from __future__ import annotations`, compile() turns an annotation back into text. For a
+  TemplateStr with Interpolation(value, str=None) it raises
+  SystemError: <built-in function compile> returned a result with an exception set
+  (from TypeError: must be str, not None/int/bytes) in place of the TypeError or the text.
+  ast.unparse() takes the same tree: it writes the value when str is None.
+likelihood: |
+  Low: only trees made or changed by hand; the parser always sets a str.
+maybe_intended: |
+  No. A SystemError with an exception set is an internal error; the validator of Python/ast.c lets
+  any constant through as Interpolation.str.
+reproducer: |
+  import __future__, ast
+  t = ast.TemplateStr([ast.Interpolation(ast.Name("a", ast.Load()), None, -1)])
+  m = ast.fix_missing_locations(ast.Module([ast.AnnAssign(ast.Name("x", ast.Store()), t, None, 1)], []))
+  assert ast.unparse(t) == "t'{a}'"
+  try:
+      compile(m, "x", "exec", flags=__future__.annotations.compiler_flag)
+  except SystemError as e:
+      if "returned a result with an exception set" in str(e) and isinstance(e.__cause__, TypeError):
+          print("REPRODUCED pygrammar-unparse-c-find-error")
+expected: |
+  A TypeError, or the text of the value for str=None as ast.unparse() writes it.
+promised_by: |
+  The exception convention of the C API: a function that sets the error indicator reports a failure.
+cause: |
+  Python/ast_unparse.c:717: `if (PyUnicode_Find(str, ...) == 0)` treats -2, the result with an
+  exception set, as "not found"; the writes that follow succeed and 0 is returned.
+possible_fix: |
+  Keep the result, and return -1 if it is -2.
+tested:
+  python3 (3.15.2): REPRODUCED
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): REPRODUCED
+  /usr/bin/python3.14 (3.14.4): REPRODUCED
+duplicates:
+  issues: ["python/cpython#163951 (open): the same function and the same tree; already reported, do not file"]
+  queries: ["append_interpolation_str", "Interpolation compile SystemError annotations", "ast_unparse PyUnicode_Find",
+            "Interpolation str None compile", "returned a result with an exception set t-string", "ast.Interpolation str"]
+  bugforge: "none"
+lean:
+  property: PyLean.PyGrammar.Unparse.CVis.FindErrorReported
+  theorem: PyLean.PyGrammar.Unparse.CVis.findErrorReported_refuted

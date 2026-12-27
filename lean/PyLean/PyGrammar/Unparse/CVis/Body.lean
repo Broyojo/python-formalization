@@ -469,9 +469,11 @@ def joinedStr (values : List E) (spec : Bool) : JM σ S Unit := do
     appendRepr W w body
   else W.wstr w body
 
+/-- `PyUnicode_Find(str, "{", 0, 1, 1)`, which never fails as a step: an error is a result and an error indicator that is set. -/
+def find (o : S) : JM σ S Int := fun s => (.ok (W.findBrace o s).1, (W.findBrace o s).2)
 /-- `append_interpolation_str`, :713-728. The result of `PyUnicode_Find` is only compared with 0. -/
 def interpStr (o : S) : JM σ S Unit := do
-  let i ← fun s => (.ok (W.findBrace o s).1, (W.findBrace o s).2)
+  let i ← find W o
   W.wutf8 w (if i == 0 then "{ " else "{")
   W.wstr w o
 /-- `expr_as_unicode`, :1017-1029. -/
