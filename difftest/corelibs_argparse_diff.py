@@ -19,6 +19,7 @@ import argparse
 import builtins
 import difflib
 import re
+import os
 import sys
 
 import common
@@ -794,7 +795,7 @@ OBJS = [Obj(i) for i in range(3)]
 
 
 def gen_small(rng):
-    kind = rng.choice(["repr", "nseq", "nshas", "ftinit", "ftcall", "ftrepr", "prog", "attr", "print", "print", "print", "addparser", "addparser", "usage", "errtext"])
+    kind = rng.choice(["repr", "nseq", "nshas", "ftinit", "ftcall", "ftrepr", "prog", "attr", "print", "print", "print", "addparser", "addparser", "usage", "errtext", "theme"])
     text = lambda: rng.choice(["", "a", "it's", 'q"', "\n", "%s", "\u00e9", "x y"])
     names = ["a", "b", "c d", "1x", "", "class", "\u00e9"]
     value = lambda: rng.choice([None, True, 1, 0, 5, "s", "", ["p", 1], [], lambda: OBJS[rng.randrange(3)], lambda: OBJS[1]])
@@ -827,6 +828,8 @@ def gen_small(rng):
         c["name"] = rng.choice(["__version__", "x", "it's"])
     elif kind == "usage":
         c["opts"] = rng.sample(["-a", "--no-a", "-b", "c"], rng.randrange(4))
+    elif kind == "theme":
+        c.update(can=rng.random() < 0.6, width=rng.choice([None, 50, 10, 0]), inc=rng.choice([2, 0, 7]), max=rng.choice([24, 5]), steps=[rng.choice([["set", True, 3], ["set", True, None], ["set", False, 4], ["theme"], ["decolor"], ["theme"]]) for _ in range(rng.randrange(1, 7))])
     elif kind == "errtext":
         c.update(name=rng.choice([None, "n", ""]), msg=text())
     elif kind == "print":
@@ -853,7 +856,7 @@ def gen_small(rng):
             return None if v is None else [cps(v[0]), None if v[1] is None else cps(v[1])]
         if n in ("pre", "usage", "desc", "epi"):
             return val(v)
-        if n in ("kind", "fn"):
+        if n in ("kind", "fn", "steps"):
             return v
         return cps(v) if isinstance(v, str) else v
     j = {n: js(n, v) for n, v in c.items() if n != "none"}
@@ -895,8 +898,10 @@ def run_small(case):
         return Stream(6)
 
     class Color:
+        decolor = "decolor"
+
         def can_colorize(file):
-            LOG.op(f"can f{file.i}")
+            LOG.op(f"can {'None' if file is None else 'f%d' % file.i}")
             return c["can"]
 
         def get_theme(force_color):
@@ -931,6 +936,30 @@ def run_small(case):
             a, b = A.Action(c["opts"], "d"), A.BooleanOptionalAction([], "d")
             b.option_strings = c["opts"]
             r = [cps(b.format_usage()), cps(a.format_usage())]
+        elif kind == "theme":
+            import shutil
+            real_size = shutil.get_terminal_size
+
+            def size():
+                LOG.op("term")
+                return os.terminal_size((70, 20))
+            shutil.get_terminal_size = size
+            try:
+                h = A.HelpFormatter("p", c["inc"], c["max"], c["width"])
+            finally:
+                shutil.get_terminal_size = real_size
+            r = [h._max_help_position, h._width, h._current_indent, h._level, h._action_max_length, h._root_section is h._current_section and h._root_section.parent is None]
+            for st in c["steps"]:
+                try:
+                    if st[0] == "set":
+                        h._set_color(st[1], file=file_of(st[2]))
+                        r.append("set")
+                    elif st[0] == "theme":
+                        r.append(h._theme is Colors.argparse)
+                    else:
+                        r.append(h._decolor == "decolor")
+                except Exception as e:
+                    r.append(exc(e))
         elif kind == "errtext":
             e = A.ArgumentError(None, c["msg"])
             e.argument_name = c["name"]

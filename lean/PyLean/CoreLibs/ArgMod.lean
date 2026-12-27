@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.CoreLibs.ArgMod.BuildWrong
+import PyLean.CoreLibs.ArgMod.HelpLaws
 
 /-! Lib/argparse.py. -/
 
@@ -11,6 +12,9 @@ def scope : String := "Type functions, actions and classes of the user, containe
 /-- What the entries about parsing take for granted. -/
 def limits : String := scope ++ "Limits: SUPPRESS is known by its text; a parser and its actions do not change while it parses, and its methods are not overridden, except error, exit, print_help, _print_message, _warning and convert_arg_line_to_args, which are calls to the outside; the texts are the English ones, without a translation; != is taken as the opposite of ==; the depth of @files inside each other has a bound, whose end is a RecursionError; what the regular expressions of nargs match is compared with re by the difftest of the whole parse, and a number of arguments beyond the limit of re is not modelled. "
 def building : String := scope ++ "Limits: a dest that is given is a str; keywords that a constructor does not know are a TypeError without its text; the classes of the module are not derived from, and their methods not overridden; the formatter that checks a help or metavar, and the usage for the prefix of subparsers, are calls to the outside. "
+/-- What the entries about the help take for granted. -/
+def helping : String := "textwrap.wrap and fill, the operator % with a dict, str(), upper(), splitlines(), len() of a text without colours, choices and __name__ are any functions, which may raise, but give the same for the same arguments. Limits: the texts are the English ones; SUPPRESS is known by its text; metavar is None, a str or a tuple of str; an action below another has none below it; the classes are the four of the module and their mixes, with no other method overridden; an exception leaves the indent as it was, except in add_argument. "
+def H (s : String) : String := s ++ " No other functions do this; at least three wrong ones are refuted for each."
 def entries : List PyLean.Registry.Entry := [
   { id := "argparse-values", pyFile := "Lib/argparse.py"
     pyFns := ["_get_action_name", "ArgumentError.__init__", "ArgumentParser._get_value", "ArgumentParser._check_value", "ArgumentParser._get_values"]
@@ -161,6 +165,56 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["_ActionsContainer.set_defaults", "_ActionsContainer.get_default", "_ActionsContainer.register", "_ActionsContainer._registry_get", "_ActionsContainer._pop_action_class"]
     statement := "set_defaults puts its values over the old ones, and gives each action of the container whose dest is among them that value as its default; nothing else changes. get_default is that of the first action with this dest whose default is not None, else that of set_defaults, else None. What was registered last for a value is found, all else is as before; a value without an entry gives the default, a registry that is not there a KeyError. The class of an action is what is registered for 'action', else its value itself, and 'action' leaves the keywords. No other functions do this; three wrong ones are refuted for each."
     source := "Lib/argparse.py:1608-1632 and 1833-1835", status := .proven
-    prop := ``Build.DefaultsRow, thm := some ``Build.defaultsRow_proven, notes := "The names in set_defaults are different; the container is one that the module made. Values that cannot be keys of a dict are not modelled." }
+    prop := ``Build.DefaultsRow, thm := some ``Build.defaultsRow_proven, notes := "The names in set_defaults are different; the container is one that the module made. Values that cannot be keys of a dict are not modelled." },
+  { id := "argparse-help-small", pyFile := "Lib/argparse.py"
+    pyFns := ["HelpFormatter._join_parts", "HelpFormatter._is_long_option", "HelpFormatter._get_default_metavar_for_optional", "HelpFormatter._get_default_metavar_for_positional", "MetavarTypeHelpFormatter._get_default_metavar_for_optional", "MetavarTypeHelpFormatter._get_default_metavar_for_positional", "HelpFormatter._metavar_formatter", "HelpFormatter._format_args", "HelpFormatter._format_action_invocation", "HelpFormatter._get_help_string", "ArgumentDefaultsHelpFormatter._get_help_string"]
+    statement := H "The exact text or exception for every action. Parts are joined without the empty ones and SUPPRESS. A long option has more than two characters. The default metavar is the dest, in capitals for an option, or type.__name__. A metavar that is a tuple is taken as it is, else one text is repeated: the metavar, the choices in braces, or the default. For each nargs the text of the arguments, such as '[A ...]' or 'A [A ...]', the TypeError for a tuple of another length and the ValueError for a bad nargs. An option shows all its strings, each in the colour of its length, then its arguments once. ' (default: %(default)s)' is added exactly if the help has no '%(default)', the default is not SUPPRESS, the action is not required, and it is an option or takes '?' or '*'."
+    source := "Lib/argparse.py:346-349, 441-442, 632-711, 816-823, 855-875 and 887-891", status := .proven
+    prop := ``Help.SmallTexts, thm := some ``Help.smallTexts, notes := helping },
+  { id := "argparse-help-texts", pyFile := "Lib/argparse.py"
+    pyFns := ["HelpFormatter._format_text", "HelpFormatter._apply_text_markup", "HelpFormatter._expand_help", "HelpFormatter._split_lines", "HelpFormatter._fill_text", "RawDescriptionHelpFormatter._fill_text", "RawTextHelpFormatter._split_lines"]
+    statement := H "The exact text or exception. A run of ASCII blanks is one space before a text is filled or split, unless the class is one for raw text, where the lines stay. _format_text uses % only if '%(prog)' is there, and a width of at least 11. Markup: from the left, text without a backtick between one or two backticks on both sides loses them and gets colours; without colours nothing changes. _expand_help: the dict has prog and the attributes that are not SUPPRESS, __name__ for a value that has one, and choices with commas; the whole text goes through %; with colours it is made again piece by piece, only the values of %(key) being coloured. _split_lines with colours: the lines of the text without them, with the coloured words dealt out to the lines, or the plain lines if textwrap split a word."
+    source := "Lib/argparse.py:550-575, 713-762, 774-814, 833-834 and 844-845", status := .proven
+    prop := ``Help.Texts, thm := some ``Help.texts, notes := helping ++ "What the pattern for a specifier after '%' takes is Help.specAt, which the difftest checks; the statement is relative to it. The names in vars(action) are different." },
+  { id := "argparse-help-entry", pyFile := "Lib/argparse.py"
+    pyFns := ["HelpFormatter._format_action", "HelpFormatter._iter_indented_subactions"]
+    statement := H "The exact entry of an action: the names beside the help if they fit in the column, else on their own line; the lines of the help at the column of the help, at least 11 wide; the names alone without a help; an empty help for a blank one. A help that is empty after its expansion gives only the names, without the end of the line if they fit; one of blanks an IndexError. The entries of the actions below follow, with one more indent."
+    source := "Lib/argparse.py:577-630 and 764-772", status := .proven
+    prop := ``Help.Entry, thm := some ``Help.entry, notes := helping },
+  { id := "argparse-help-own-line", pyFile := "Lib/argparse.py"
+    pyFns := ["HelpFormatter._format_action"]
+    statement := "REFUTED: the entry of an action that has a help text ends its line."
+    source := "Lib/argparse.py:612-619", status := .refuted
+    prop := ``Help.OwnLine, thm := some ``Help.ownLine_refuted, bug := some "corelibs-argparse-blank-help", notes := "With help='%(default)s' and a default of '' the next option is on the same line; with a default of ' ' the help is an IndexError." },
+  { id := "argparse-help-sections", pyFile := "Lib/argparse.py"
+    pyFns := ["HelpFormatter._Section.format_help", "HelpFormatter.format_help"]
+    statement := H "The exact text of a section: its items in turn, with one more indent unless it is the root; nothing if they give nothing; else an empty line, 'heading:' at the outer indent, unless it is None or SUPPRESS, the items and an empty line. The whole help is the root section with at most one empty line in a row, no newline in front and one at the end. The depth of sections that the model allows is always enough."
+    source := "Lib/argparse.py:260-286 and 339-344", status := .proven
+    prop := ``Help.Sections, thm := some ``Help.sections, notes := helping },
+  { id := "argparse-help-filling", pyFile := "Lib/argparse.py"
+    pyFns := ["HelpFormatter._indent", "HelpFormatter._dedent", "HelpFormatter._Section.__init__", "HelpFormatter._add_item", "HelpFormatter.start_section", "HelpFormatter.end_section", "HelpFormatter.add_text", "HelpFormatter.add_usage", "HelpFormatter.add_argument", "HelpFormatter.add_arguments", "HelpFormatter._iter_indented_subactions"]
+    statement := H "The whole state after each call, also after an exception. An indent below 0 is an AssertionError and leaves the level. An item goes to the end of the current section, and nothing else changes. A section that starts is an item of the current one, its parent. SUPPRESS adds nothing, nor does a text of None. add_argument keeps the greatest length of a name with its indent, of the action and those below it; if one of those raises, the indent stays one deeper. start_section and then end_section leave the indent, the level and the current section as they were."
+    source := "Lib/argparse.py:243-258, 288-333 and 764-772", status := .proven
+    prop := ``Help.Filling, thm := some ``Help.filling, notes := helping },
+  { id := "argparse-help-theme", pyFile := "Lib/argparse.py"
+    pyFns := ["HelpFormatter.__init__", "HelpFormatter._set_color", "HelpFormatter._get_theme_and_decolor", "HelpFormatter._theme", "HelpFormatter._decolor"]
+    statement := H "The constructor: the width given, or that of the terminal less 2, which is asked only then; the column of the help is at most max_help_position, and else 20 less than the width but not less than two indents; one empty root section; no colour. _set_color forgets the theme. The first use of the theme or of decolor asks can_colorize about the file, only if colour is set, and get_theme only if it says yes; an exception leaves nothing kept. After one use that does not raise, no other asks again until _set_color."
+    source := "Lib/argparse.py:180-237", status := .proven
+    prop := ``Help.Theme, thm := some ``Help.theme, notes := "shutil.get_terminal_size, can_colorize and get_theme are any functions of the state outside, which may raise. The theme is known as that of _colorize or the empty one." },
+  { id := "argparse-usage", pyFile := "Lib/argparse.py"
+    pyFns := ["HelpFormatter._format_usage", "HelpFormatter._get_actions_usage_parts"]
+    statement := H "The exact usage or exception. The text of each action, with brackets unless it is required or in a group, and without its outer brackets in a group; '(a | b)' or '[a | b]' for a group of several; options before positionals. A usage text goes through %. Else program and parts are on one line if they fit with the prefix; else in blocks: after a program that takes at most three quarters of the width, options and then positionals, indented past it; after a longer one, on lines of their own. An argument whose text is empty in a group of several is an IndexError."
+    source := "Lib/argparse.py:351-439 and 444-548", status := .proven
+    prop := ``Help.Usage, thm := some ``Help.usage, notes := helping ++ "The actions that are given are different objects." },
+  { id := "argparse-usage-once", pyFile := "Lib/argparse.py"
+    pyFns := ["HelpFormatter._get_actions_usage_parts"]
+    statement := "Every action that is shown is in the usage exactly once, whatever the exclusive groups are: also if it is in several of them, or they hold actions that are not given. Three wrong functions are refuted."
+    source := "Lib/argparse.py:452-487", status := .proven
+    prop := ``Help.UsageOnce, thm := some ``Help.once_law, notes := "The actions that are given are different objects. argparse-usage shows how the parts come from these entries." },
+  { id := "argparse-usage-wraps", pyFile := "Lib/argparse.py"
+    pyFns := ["HelpFormatter._format_usage"]
+    statement := "The wrapped usage loses, doubles and moves no part: its lines are lists of parts that give the program, the options and the positionals, in this order. A line with more than one part ends within the width. Each block has one way to be cut, since the first part of a line had no room in the line before."
+    source := "Lib/argparse.py:378-433", status := .proven
+    prop := ``Help.UsageLaw, thm := some ``Help.usageLaw, notes := "The width is counted without colours, as decolor gives the text. A single part may be wider than the width." }
 ]
 end PyLean.CoreLibs.ArgMod

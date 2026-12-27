@@ -35,7 +35,7 @@ observed: |
 promised_by: |
   The implementation against itself: a text that is blank as written gives a line of its own.
 cause: |
-  Lib/argparse.py:611-617: `action.help.strip()` is tested before _expand_help. An empty result adds nothing, not even the line end; a blank one gives
+  Lib/argparse.py:612-619: `action.help.strip()` is tested before _expand_help. An empty result adds nothing, not even the line end; a blank one gives
   _split_lines(...) == [], and help_lines[0] fails.
 possible_fix: |
   Expand first, and take the branch without help if the lines are empty.

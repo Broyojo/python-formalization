@@ -5,45 +5,45 @@ Lib/argparse.py	137	138	_AttributeHolder._get_args	_get_args(self)	todo		awaitin
 Lib/argparse.py	141	150	_copy_items	_copy_items(items)	todo		awaiting re-review: argparse-constant-bodies
 Lib/argparse.py	153	154	_identity	_identity(value)	todo		awaiting re-review: argparse-constant-bodies
 Lib/argparse.py	163	168	_ColorlessTheme.__getattr__	__getattr__(self, name)	todo		awaiting re-review: argparse-constant-bodies
-Lib/argparse.py	180	209	HelpFormatter.__init__	__init__(self, prog, indent_increment=2, max_help_position=24, width=None)	todo		changed-in-3.15:
-Lib/argparse.py	211	216	HelpFormatter._set_color	_set_color(self, color, *, file=None)	todo		changed-in-3.15:
-Lib/argparse.py	218	225	HelpFormatter._get_theme_and_decolor	_get_theme_and_decolor(self)	todo		changed-in-3.15: new function
-Lib/argparse.py	228	231	HelpFormatter._theme	_theme(self)	todo		changed-in-3.15: new function
-Lib/argparse.py	234	237	HelpFormatter._decolor	_decolor(self)	todo		changed-in-3.15: new function
-Lib/argparse.py	243	245	HelpFormatter._indent	_indent(self)	todo		
-Lib/argparse.py	247	250	HelpFormatter._dedent	_dedent(self)	todo		
-Lib/argparse.py	254	258	HelpFormatter._Section.__init__	__init__(self, formatter, parent, heading=None)	todo		
-Lib/argparse.py	260	286	HelpFormatter._Section.format_help	format_help(self)	todo		
-Lib/argparse.py	288	289	HelpFormatter._add_item	_add_item(self, func, args)	todo		
-Lib/argparse.py	295	299	HelpFormatter.start_section	start_section(self, heading)	todo		
-Lib/argparse.py	301	303	HelpFormatter.end_section	end_section(self)	todo		
-Lib/argparse.py	305	307	HelpFormatter.add_text	add_text(self, text)	todo		
-Lib/argparse.py	309	312	HelpFormatter.add_usage	add_usage(self, usage, actions, groups, prefix=None)	todo		
-Lib/argparse.py	314	329	HelpFormatter.add_argument	add_argument(self, action)	todo		
-Lib/argparse.py	331	333	HelpFormatter.add_arguments	add_arguments(self, actions)	todo		
-Lib/argparse.py	339	344	HelpFormatter.format_help	format_help(self)	todo		
-Lib/argparse.py	346	349	HelpFormatter._join_parts	_join_parts(self, part_strings)	todo		
-Lib/argparse.py	351	439	HelpFormatter._format_usage	_format_usage(self, usage, actions, groups, prefix)	todo		
-Lib/argparse.py	441	442	HelpFormatter._is_long_option	_is_long_option(self, string)	todo		
-Lib/argparse.py	444	548	HelpFormatter._get_actions_usage_parts	_get_actions_usage_parts(self, actions, groups)	todo		
-Lib/argparse.py	550	557	HelpFormatter._format_text	_format_text(self, text)	todo		changed-in-3.15:
-Lib/argparse.py	559	575	HelpFormatter._apply_text_markup	_apply_text_markup(self, text)	todo		changed-in-3.15: new function
-Lib/argparse.py	577	630	HelpFormatter._format_action	_format_action(self, action)	todo		
-Lib/argparse.py	632	668	HelpFormatter._format_action_invocation	_format_action_invocation(self, action)	todo		
-Lib/argparse.py	670	683	HelpFormatter._metavar_formatter	_metavar_formatter(self, action, default_metavar)	todo		
-Lib/argparse.py	685	711	HelpFormatter._format_args	_format_args(self, action, default_metavar)	todo		
-Lib/argparse.py	713	762	HelpFormatter._expand_help	_expand_help(self, action)	todo		changed-in-3.15:
-Lib/argparse.py	764	772	HelpFormatter._iter_indented_subactions	_iter_indented_subactions(self, action)	todo		
-Lib/argparse.py	774	807	HelpFormatter._split_lines	_split_lines(self, text, width)	todo		changed-in-3.15:
-Lib/argparse.py	809	814	HelpFormatter._fill_text	_fill_text(self, text, width, indent)	todo		
-Lib/argparse.py	816	817	HelpFormatter._get_help_string	_get_help_string(self, action)	todo		
-Lib/argparse.py	819	820	HelpFormatter._get_default_metavar_for_optional	_get_default_metavar_for_optional(self, action)	todo		
-Lib/argparse.py	822	823	HelpFormatter._get_default_metavar_for_positional	_get_default_metavar_for_positional(self, action)	todo		
-Lib/argparse.py	833	834	RawDescriptionHelpFormatter._fill_text	_fill_text(self, text, width, indent)	todo		
-Lib/argparse.py	844	845	RawTextHelpFormatter._split_lines	_split_lines(self, text, width)	todo		
-Lib/argparse.py	855	875	ArgumentDefaultsHelpFormatter._get_help_string	_get_help_string(self, action)	todo		changed-in-3.15:
-Lib/argparse.py	887	888	MetavarTypeHelpFormatter._get_default_metavar_for_optional	_get_default_metavar_for_optional(self, action)	todo		
-Lib/argparse.py	890	891	MetavarTypeHelpFormatter._get_default_metavar_for_positional	_get_default_metavar_for_positional(self, action)	todo		
+Lib/argparse.py	180	209	HelpFormatter.__init__	__init__(self, prog, indent_increment=2, max_help_position=24, width=None)	todo		awaiting re-review: argparse-help-theme
+Lib/argparse.py	211	216	HelpFormatter._set_color	_set_color(self, color, *, file=None)	todo		awaiting re-review: argparse-help-theme
+Lib/argparse.py	218	225	HelpFormatter._get_theme_and_decolor	_get_theme_and_decolor(self)	todo		awaiting re-review: argparse-help-theme
+Lib/argparse.py	228	231	HelpFormatter._theme	_theme(self)	todo		awaiting re-review: argparse-help-theme
+Lib/argparse.py	234	237	HelpFormatter._decolor	_decolor(self)	todo		awaiting re-review: argparse-help-theme
+Lib/argparse.py	243	245	HelpFormatter._indent	_indent(self)	todo		awaiting re-review: argparse-help-filling
+Lib/argparse.py	247	250	HelpFormatter._dedent	_dedent(self)	todo		awaiting re-review: argparse-help-filling
+Lib/argparse.py	254	258	HelpFormatter._Section.__init__	__init__(self, formatter, parent, heading=None)	todo		awaiting re-review: argparse-help-filling
+Lib/argparse.py	260	286	HelpFormatter._Section.format_help	format_help(self)	todo		awaiting re-review: argparse-help-sections
+Lib/argparse.py	288	289	HelpFormatter._add_item	_add_item(self, func, args)	todo		awaiting re-review: argparse-help-filling
+Lib/argparse.py	295	299	HelpFormatter.start_section	start_section(self, heading)	todo		awaiting re-review: argparse-help-filling
+Lib/argparse.py	301	303	HelpFormatter.end_section	end_section(self)	todo		awaiting re-review: argparse-help-filling
+Lib/argparse.py	305	307	HelpFormatter.add_text	add_text(self, text)	todo		awaiting re-review: argparse-help-filling
+Lib/argparse.py	309	312	HelpFormatter.add_usage	add_usage(self, usage, actions, groups, prefix=None)	todo		awaiting re-review: argparse-help-filling
+Lib/argparse.py	314	329	HelpFormatter.add_argument	add_argument(self, action)	todo		awaiting re-review: argparse-help-filling
+Lib/argparse.py	331	333	HelpFormatter.add_arguments	add_arguments(self, actions)	todo		awaiting re-review: argparse-help-filling
+Lib/argparse.py	339	344	HelpFormatter.format_help	format_help(self)	todo		awaiting re-review: argparse-help-sections
+Lib/argparse.py	346	349	HelpFormatter._join_parts	_join_parts(self, part_strings)	todo		awaiting re-review: argparse-help-small
+Lib/argparse.py	351	439	HelpFormatter._format_usage	_format_usage(self, usage, actions, groups, prefix)	todo		awaiting re-review: argparse-usage,argparse-usage-wraps
+Lib/argparse.py	441	442	HelpFormatter._is_long_option	_is_long_option(self, string)	todo		awaiting re-review: argparse-help-small
+Lib/argparse.py	444	548	HelpFormatter._get_actions_usage_parts	_get_actions_usage_parts(self, actions, groups)	todo		awaiting re-review: argparse-usage,argparse-usage-once
+Lib/argparse.py	550	557	HelpFormatter._format_text	_format_text(self, text)	todo		awaiting re-review: argparse-help-texts
+Lib/argparse.py	559	575	HelpFormatter._apply_text_markup	_apply_text_markup(self, text)	todo		awaiting re-review: argparse-help-texts
+Lib/argparse.py	577	630	HelpFormatter._format_action	_format_action(self, action)	todo		awaiting re-review: argparse-help-entry,argparse-help-own-line
+Lib/argparse.py	632	668	HelpFormatter._format_action_invocation	_format_action_invocation(self, action)	todo		awaiting re-review: argparse-help-small
+Lib/argparse.py	670	683	HelpFormatter._metavar_formatter	_metavar_formatter(self, action, default_metavar)	todo		awaiting re-review: argparse-help-small
+Lib/argparse.py	685	711	HelpFormatter._format_args	_format_args(self, action, default_metavar)	todo		awaiting re-review: argparse-help-small
+Lib/argparse.py	713	762	HelpFormatter._expand_help	_expand_help(self, action)	todo		awaiting re-review: argparse-help-texts
+Lib/argparse.py	764	772	HelpFormatter._iter_indented_subactions	_iter_indented_subactions(self, action)	todo		awaiting re-review: argparse-help-entry,argparse-help-filling
+Lib/argparse.py	774	807	HelpFormatter._split_lines	_split_lines(self, text, width)	todo		awaiting re-review: argparse-help-texts
+Lib/argparse.py	809	814	HelpFormatter._fill_text	_fill_text(self, text, width, indent)	todo		awaiting re-review: argparse-help-texts
+Lib/argparse.py	816	817	HelpFormatter._get_help_string	_get_help_string(self, action)	todo		awaiting re-review: argparse-help-small
+Lib/argparse.py	819	820	HelpFormatter._get_default_metavar_for_optional	_get_default_metavar_for_optional(self, action)	todo		awaiting re-review: argparse-help-small
+Lib/argparse.py	822	823	HelpFormatter._get_default_metavar_for_positional	_get_default_metavar_for_positional(self, action)	todo		awaiting re-review: argparse-help-small
+Lib/argparse.py	833	834	RawDescriptionHelpFormatter._fill_text	_fill_text(self, text, width, indent)	todo		awaiting re-review: argparse-help-texts
+Lib/argparse.py	844	845	RawTextHelpFormatter._split_lines	_split_lines(self, text, width)	todo		awaiting re-review: argparse-help-texts
+Lib/argparse.py	855	875	ArgumentDefaultsHelpFormatter._get_help_string	_get_help_string(self, action)	todo		awaiting re-review: argparse-help-small
+Lib/argparse.py	887	888	MetavarTypeHelpFormatter._get_default_metavar_for_optional	_get_default_metavar_for_optional(self, action)	todo		awaiting re-review: argparse-help-small
+Lib/argparse.py	890	891	MetavarTypeHelpFormatter._get_default_metavar_for_positional	_get_default_metavar_for_positional(self, action)	todo		awaiting re-review: argparse-help-small
 Lib/argparse.py	898	918	_get_action_name	_get_action_name(argument)	todo		awaiting re-review: argparse-values
 Lib/argparse.py	928	930	ArgumentError.__init__	__init__(self, argument, message)	todo		awaiting re-review: argparse-values
 Lib/argparse.py	932	938	ArgumentError.__str__	__str__(self)	todo		awaiting re-review: argparse-object-text

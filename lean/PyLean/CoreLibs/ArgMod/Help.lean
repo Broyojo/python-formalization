@@ -129,7 +129,7 @@ def invocation (a : Act U) : R U PStr :=
 
 /-- `action.format_usage()`. -/
 def optUsage (a : Act U) : PStr := match a.kind with | .boolean => join (cs " | ") a.opts | _ => a.opts.headD []
-/-- The part of one action, :494-539; `req` is that of its exclusive group. -/
+/-- The part of one action, :498-538; `req` is that of its exclusive group. -/
 def usagePart (inGroup : Bool) (req : Bool) (a : Act U) : R U PStr :=
   if a.opts = [] then do
     let p ← formatArgs E a (← metaPos E F a)
@@ -157,7 +157,7 @@ def takeOpts : List (Act U) → Map U → List (Act U) × Map U
       | none => takeOpts l m
 /-- An entry of the usage: the actions, and whether their group is required, if there is one. -/
 abbrev Ent (U : Type) := Option Bool × List (Act U)
-/-- :459-486; `pos` for the positionals, which come first in it and last in the usage. -/
+/-- :459-487; `pos` for the positionals, which come first in it and last in the usage. -/
 def entries (pos : Bool) : List (Act U) → Map U → List (Ent U) × Map U
   | [], m => ([], m)
   | a :: l, m =>
@@ -169,7 +169,7 @@ def entries (pos : Bool) : List (Act U) → Map U → List (Ent U) × Map U
         let r := takeOpts g.acts (m.filter fun q => decide (q.1 ≠ a.id))
         let r' := entries pos l r.2
         ((some g.required, if pos then r.1 ++ [a] else a :: r.1) :: r'.1, r'.2)
-/-- Brackets and bars around the parts of a group, :541-546. -/
+/-- Brackets and bars around the parts of a group, :540-544. -/
 def grouped (req : Bool) : List PStr → List PStr
   | [] => []
   | p :: l =>
@@ -187,7 +187,7 @@ def usageParts (acts : List (Act U)) (groups : List (Group U)) : R U (List PStr 
   let l ← o.1.mapM (entParts E F)
   let r ← p.1.mapM (entParts E F)
   .ok (l.flatten, r.flatten)
-/-- The loop of `get_lines`, :379-393: the lines without their indent; `len` is `line_len`, `n` the length of the indent. -/
+/-- The loop of `get_lines`, :387-407: the lines without their indent; `len` is `line_len`, `n` the length of the indent. -/
 def getLines (width n : Int) : List PStr → Int → List PStr → List (List PStr)
   | [], _, line => if line = [] then [] else [line]
   | p :: l, len, line =>
@@ -201,7 +201,7 @@ def linesOf (width : Int) (parts : List PStr) (indent : PStr) (first : Option In
   match first with
   | none => l.map (lineText indent)
   | some _ => (l.take 1).map (join [32]) ++ (l.drop 1).map (lineText indent)
-/-- The wrapped lines of the usage, :395-420. -/
+/-- The wrapped lines of the usage, :411-433. -/
 def wrapped (prefix_ : Int) (tw : Int) (opts pos : List PStr) : List PStr :=
   let k : Int := (E.decolor F.prog).length
   if 4 * (prefix_ + k) ≤ 3 * tw then
@@ -308,7 +308,7 @@ def helpString (a : Act U) : Option PStr :=
       some (h ++ cs " " ++ F.t.dflt ++ cs "(default: " ++ F.t.reset ++ cs "%(default)s" ++ F.t.dflt ++ cs ")" ++ F.t.reset)
     else some h
   else a.help
-/-- The specifier after a `%`: its key, if it has one, and its length, :738-751. -/
+/-- The specifier after a `%`: its key, if it has one, and its length, :735-747. -/
 def specAt (s : PStr) : Option (Option PStr × Nat) :=
   let digits (s : PStr) : Nat := if s.head? = some 42 then 1 else (s.takeWhile fun c => decide (48 ≤ c ∧ c ≤ 57)).length
   let (key, n) : Option PStr × Nat := match s with
@@ -323,7 +323,7 @@ def specAt (s : PStr) : Option (Option PStr × Nat) :=
   match (r'.drop (p + h)).head? with
   | some c => if c ∈ cs "diouxXeEfFgGcrsa" then some (key, n + f + w + p + h + 1) else none
   | none => none
-/-- `re.sub(fmt_spec, colorize, help_string)`, :738-762. -/
+/-- `re.sub(fmt_spec, colorize, help_string)`, :749-762. -/
 def colorize (params : List (PStr × Val U)) : Nat → PStr → R U PStr
   | 0, s => .ok s
   | _, [] => .ok []
@@ -342,7 +342,7 @@ def colorize (params : List (PStr × Val U)) : Nat → PStr → R U PStr
         .ok (x ++ (← colorize params n (s.drop m)))
 /-- What becomes of a value of the dict: `SUPPRESS` goes, and a value with a `__name__` becomes it. -/
 def keep (E : Env U) (v : Val U) : Option (Val U) := if isSup v then none else match v with | .str s => some (.str s) | v => some ((E.name v).getD v)
-/-- The dict for a help text, :717-727. -/
+/-- The dict for a help text, :717-725. -/
 def params (a : Act U) : R U (List (PStr × Val U)) := do
   let p := (put (cs "prog") (.str F.prog) (E.vars a)).filterMap fun q => (keep E q.2).map (q.1, ·)
   match p.lookup (cs "choices") with

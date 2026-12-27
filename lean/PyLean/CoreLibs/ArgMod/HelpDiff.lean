@@ -92,12 +92,37 @@ def helpRun (j : Json) : Except String Json := do
   let t := match r.1 with | .ok _ => Help.formatHelp E F r.2 | .error e => .error e
   return Json.mkObj [("r", match t with | .ok t => Json.mkObj [("ok", toJson t)] | .error (.py c m) => Json.mkObj [("exc", toJson [c, if m.head? = some 126 then "~" else show_ m])] | .error e => Json.mkObj [("exc", excJ e)]),
     ("widths", toJson [w.1, w.2]), ("ind", toJson r.2.ind), ("level", toJson r.2.level), ("most", toJson r.2.most)]
+/-- The constructor, `_set_color`, `_theme` and `_decolor`. -/
+def themeRun (j : Json) : Except String Json := do
+  let c ← f j "c"
+  let int (k : String) : Except String Int := do (← f c k).getInt?
+  let can ← (← f c "can").getBool?
+  let steps ← (← arr (← f c "steps")).mapM arr
+  let r := Help.init (op "term" (ok (70 : Int))) (← int "inc") (← int "max") (← optJ Json.getInt? (← f c "width")) { ext := ← extOf j }
+  let ask (v : Val U) : O Bool := op s!"can {match v with | .other u => s!"{u.kind}{u.id}" | _ => "None"}" (ok can)
+  let done (res : Json) (s : Help.Color Ext U) : Json := Json.mkObj [("r", res), ("extra", .null), ("log", toJson s.ext.log.reverse)]
+  match r with
+  | (.error e, s) => return done (Json.mkObj [("exc", excJ e)]) s
+  | (.ok ((m, w), t), s) =>
+    let mut s := s
+    let mut l : Array Json := #[toJson m, toJson w, toJson t.ind, toJson t.level, toJson t.most, .bool (t.cur = some 0 ∧ (t.secs.map (·.parent)) = [none])]
+    for x in steps do
+      match x with
+      | [_, b, v] =>
+        let file : Val U := match ← optJ Json.getNat? v with | none => .none | some i => .other ⟨"f", i⟩
+        s := (Help.setColor (← b.getBool?) file s).2
+        l := l.push "set"
+      | _ =>
+        let q := Help.themeOf ask (op "theme" (ok ())) s
+        s := q.2
+        l := l.push (match q.1 with | .ok b => .bool b | .error e => excJ e)
+    return done (Json.mkObj [("ok", .arr l)]) s
 end PyLean.CoreLibs.ArgMod.Tape
 namespace PyLean.CoreLibs.ArgMod
 open Lean PyLean.Diff in
 def handler : Handler := fun fn j => match fn with
   | "parse" => some (Tape.ofE (Tape.parseRun j))
-  | "small" => some (Tape.ofE (Tape.smallRun j))
+  | "small" => some (Tape.ofE (match (j.getObjVal? "c").bind (·.getObjVal? "kind") with | .ok (.str "theme") => Tape.themeRun j | _ => Tape.smallRun j))
   | "build" => some (Tape.ofE (Tape.buildRun j))
   | "help" => some (Tape.ofE (Tape.helpRun j))
   | _ => none
