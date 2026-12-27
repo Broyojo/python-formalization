@@ -1,0 +1,45 @@
+id: corelibs-email-param-backslash
+title: "email: set_param with a value that ends in a backslash is read back wrong, and the next set_param loses parameters"
+priority: P3
+kind: round-trip
+module: corelibs
+files: [Lib/email/message.py]
+functions: ["_parseparam"]
+summary: |
+  set_param writes a value in quotes with a backslash before each backslash and quote, so x\ becomes "x\\". _parseparam
+  splits a header at the semicolons outside quotes; it counts all quotes but those after a backslash, and does not see
+  that this backslash is itself escaped. So the quote that ends "x\\" is taken for an escaped one, and the parameters
+  after it become part of this value. get_param gives another value than was set, and none for the parameters after it.
+  Each further set_param reads the header this way and writes it again, so the message itself changes.
+likelihood: |
+  Low: values that end in a backslash are rare. A Windows path of a directory as the name of a file is one.
+maybe_intended: |
+  No.
+reproducer: |
+  from email.message import Message
+  m = Message()
+  m['Content-Type'] = 'text/plain'
+  m.set_param('a', 'x\\')
+  assert m.get_param('a') == 'x\\'
+  m.set_param('b', 'y')
+  print(m['Content-Type'], m.get_params())
+  if m.get_param('a') != 'x\\' and m.get_param('b') is None:
+      print('REPRODUCED corelibs-email-param-backslash')
+expected: |
+  get_param('a') is 'x\\' and get_param('b') is 'y'.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. 3.14.4: REPRODUCED.
+promised_by: |
+  Doc/library/email.message.rst:353-357: set_param sets a parameter in the header, get_param returns its value.
+cause: |
+  Lib/email/message.py:83, s.count('"', ind, end) - s.count('\\"', ind, end).
+possible_fix: |
+  Go through the text and skip the character after a backslash inside quotes.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs _parseparam backslash; email parameter backslash quote; get_param backslash; _parseparam quote semicolon; set_param backslash; email filename trailing backslash; email parameter escaped quote semicolon; message.py get_params quoted; parseparam; email Content-Disposition backslash filename; email get_filename quoted backslash (gh-49527, fixed in 2010, is about escaped quotes only; gh-136063 about the time that _parseparam takes)"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.EmailMod.WrittenIsFound
+  theorem: PyLean.CoreLibs.EmailMod.writtenIsFound_refuted

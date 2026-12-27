@@ -1,0 +1,40 @@
+id: corelibs-email-epilogue-lost
+title: "email parser drops all text after the end boundary if the start boundary is missing"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/email/feedparser.py]
+functions: ["FeedParser._parsegen"]
+summary: |
+  In a multipart whose end boundary comes before any start boundary the lines before it become the payload. The lines
+  after it are read in a loop that is there to collect the epilogue, but it never appends them, so the epilogue is
+  always ''. The text is in no part of the message and in no defect.
+likelihood: |
+  Low: only damaged messages. For these the parser records a defect and otherwise keeps the text.
+maybe_intended: |
+  Unlikely: the loop fills nothing, and the list `epilogue` is made and joined.
+reproducer: |
+  import email
+  m = email.message_from_string('Content-Type: multipart/mixed; boundary=b\n\npre\n--b--\nlost text\nmore\n')
+  print(repr(m.get_payload()), repr(m.epilogue), m.defects)
+  if m.get_payload() == 'pre\n' and m.epilogue == '' and 'lost' not in m.as_string():
+      print('REPRODUCED corelibs-email-epilogue-lost')
+expected: |
+  The epilogue is 'lost text\nmore\n'.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. 3.14.4: REPRODUCED.
+promised_by: |
+  Doc/library/email.message.rst:721-726: epilogue contains text that appears between the last boundary and the end of
+  the message.
+cause: |
+  Lib/email/feedparser.py:427-432: `for line in self._input` has no `epilogue.append(line)`.
+possible_fix: |
+  Append the line in the loop.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs StartBoundaryNotFoundDefect (open and closed); email epilogue lost; feedparser epilogue start boundary; email close boundary without start boundary; feedparser epilogue append; multipart end boundary missing start lost; email trailing data after boundary defect; feedparser missing start boundary payload; email multipart body lost (gh-80407, 71197, 69914 and 105333 are about other defects)"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.EmailMod.RestIsKept
+  theorem: PyLean.CoreLibs.EmailMod.restIsKept_refuted

@@ -62,13 +62,16 @@ def countIn (sub : T) : T → Nat → Int
   | [], _ => 0
   | c :: r, k + 1 => countIn sub r k
   | c :: r, 0 => if sub.isPrefixOf (c :: r) then 1 + countIn sub r (sub.length - 1) else countIn sub r 0
-def lowTrim (p : Nat → Bool) (s : T) : T := s.dropWhile p
+/-- `s[i:j]`, where a negative number counts from the end -/
+def slice (t : T) (i j : Int) : T :=
+  let at_ := fun k : Int => (if k < 0 then k + t.length else k).toNat
+  (t.take (at_ j)).drop (at_ i)
 def blank (c : Nat) : Bool := c == 32 || c == 9 || c == 10 || c == 13
 def textOut : Out' Unit where
   attr _ _ _ := .none
   setattr _ _ _ s := s
   call n a s := (.ok (match n, a with
-    | "_[_:_]", [.str t, .int i, .int j] => .str ((t.take j.toNat).drop i.toNat)
+    | "_[_:_]", [.str t, .int i, .int j] => .str (slice t i j)
     | "_ + _", [.str a, .str b] => .str (a ++ b)
     | "_.lower()", [.str t] => .str (t.map fun c => if 65 ≤ c && c ≤ 90 then c + 32 else c)
     | "_.lstrip()", [.str t] => .str (t.dropWhile blank)
@@ -78,8 +81,8 @@ def textOut : Out' Unit where
   num n a _ := match n, a with
     | "len(_)", [.str t] => t.length
     | "_.find(_, _)", [.str t, .str x, .int i] => findFrom x i.toNat (t.drop i.toNat)
-    | "_.find(_, _, _)", [.str t, .str x, .int i, .int j] => findFrom x i.toNat ((t.take j.toNat).drop i.toNat)
-    | "_.count(_, _, _)", [.str t, .str x, .int i, .int j] => countIn x ((t.take j.toNat).drop i.toNat) 0
+    | "_.find(_, _, _)", [.str t, .str x, .int i, .int j] => findFrom x i.toNat (slice t i j)
+    | "_.count(_, _, _)", [.str t, .str x, .int i, .int j] => countIn x (slice t i j) 0
     | _, _ => 0
   test _ _ _ := false
   same _ _ := false

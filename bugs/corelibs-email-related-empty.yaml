@@ -1,0 +1,47 @@
+id: corelibs-email-related-empty
+title: "EmailMessage.iter_attachments raises IndexError for a multipart/related without parts"
+priority: P3
+kind: wrong-exception
+module: corelibs
+files: [Lib/email/message.py]
+functions: ["MIMEPart.iter_attachments"]
+summary: |
+  For a multipart/related the root is taken off a copy of the list of parts with parts.pop(0). If there are no parts
+  this is "IndexError: pop from empty list". A multipart/mixed or
+  multipart/signed without parts gives an empty iterator. make_related() makes such a message, so a program that asks
+  for the attachments before it has added a part fails.
+likelihood: |
+  Low. The parser makes no such message (a multipart without any part has a text as its payload, which is handled), so
+  only messages that a program builds are concerned.
+maybe_intended: |
+  No: the method has a branch that keeps malformed multiparts from raising.
+reproducer: |
+  from email.message import EmailMessage
+  m = EmailMessage()
+  m.make_mixed()
+  assert list(m.iter_attachments()) == []
+  m = EmailMessage()
+  m.make_related()
+  try:
+      print(list(m.iter_attachments()))
+  except IndexError as e:
+      print('REPRODUCED corelibs-email-related-empty', e)
+expected: |
+  An empty iterator, as for the other multiparts without parts.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. 3.14.4: REPRODUCED.
+promised_by: |
+  Doc/library/email.message.rst:571-585 and the docstring, iter_attachments: when applied to a multipart/related, return
+  all parts except the root part. No exception is named.
+cause: |
+  Lib/email/message.py:1114, parts.pop(0) without a look at the length.
+possible_fix: |
+  yield from parts[1:]
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs iter_attachments IndexError; related empty; pop; make_related iter_attachments; email iter_attachments; get_attachments EmailMessage empty multipart (gh-124936, 72175, 62985, 63060, 65278 and 78153 are AttributeErrors of payloads that are no list)"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.EmailMod.RelatedNeverRaises
+  theorem: PyLean.CoreLibs.EmailMod.relatedNeverRaises_refuted

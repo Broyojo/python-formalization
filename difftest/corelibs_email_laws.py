@@ -1,0 +1,249 @@
+"""Direct tests of the laws of the email package that are proven in lean/PyLean/CoreLibs/EmailMod (HeadLaws, PushLaws, BoundaryLaws, WalkLaw), and tests of statements that have no proof (named `...-unproved`); corelibs_laws.py runs them. No model is used."""
+
+import email.generator
+import io
+import re
+from email import errors
+from email._policybase import Compat32
+from email.feedparser import BufferedSubFile, FeedParser
+from email.generator import Generator
+from email.message import EmailMessage, Message
+from unittest import mock
+
+NAMES = ["Subject", "subject", "SUBJECT", "To", "tO", "X-a", "x-A", "X-b", "", "ß", "İ"]
+
+
+class Own(Compat32):
+    """A policy of our own that takes every name"""
+
+    def header_max_count(self, name):
+        return [None, 0, 1, 2][len(name) % 4]
+
+    def header_store_parse(self, name, value):
+        return name, (value, "stored")
+
+    def header_fetch_parse(self, name, value):
+        return name + value[0]
+
+
+def law_headers(rng):
+    """For any headers of a message: what del, get, get_all, in, keys, values, items, a new header and replace_header give, raise and leave is what the functions of HeadLaws.lean on the list say."""
+    m = rng.choice([lambda: Message(Own()), EmailMessage])()
+    p = m.policy
+    names = NAMES if type(m) is Message else NAMES[:8]
+    m._headers = l = [p.header_store_parse(rng.choice(names), rng.choice(["v", "a b", "x@y"])) for _ in range(rng.randrange(7))]
+    l = list(l)
+    name, v = rng.choice(names), rng.choice(["new", "n@w"])
+
+    def isn(q):
+        return q[0].lower() == name.lower()
+
+    every = [p.header_fetch_parse(*q) for q in l if isn(q)]
+    fail = object()
+    assert m.get_all(name, fail) == (every or fail) and m.get(name, fail) == (every + [fail])[0] and (m.get(name) is None or every)
+    assert (name in m) is any(map(isn, l)) and m.keys() == [q[0] for q in l]
+    assert m.values() == [p.header_fetch_parse(*q) for q in l] and m.items() == [(q[0], p.header_fetch_parse(*q)) for q in l]
+    k = rng.randrange(3)
+    if k == 0:
+        del m[name]
+        assert m._headers == [q for q in l if not isn(q)] and m.get_all(name) is None
+    elif k == 1:
+        most = p.header_max_count(name)
+        try:
+            m[name] = v
+            assert (not most or len(every) < most) and m._headers == l + [p.header_store_parse(name, v)]
+        except ValueError:
+            assert most and len(every) >= most and m._headers == l
+    else:
+        try:
+            m.replace_header(name, v)
+            i = [isn(q) for q in l].index(True)
+            assert m._headers == l[:i] + [p.header_store_parse(l[i][0], v)] + l[i + 1:]
+        except KeyError as e:
+            assert not every and e.args == (name.lower(),) and m._headers == l
+
+
+def pieces(rng, t):
+    most, out = rng.choice([1, 2, 5, 30]), []
+    while t:
+        n = rng.randrange(most + 1)
+        out.append(t[:n])
+        t = t[n:]
+    return out
+
+
+def law_push(rng):
+    """The lines that push and close put on the list are those of the whole text, whatever its pieces and whatever a reader does to the list between them."""
+    t = "".join(rng.choice(["\n", "\r", "\r\n", "a", "bc", "\x0b", "\u2028", "\x85", "é"]) for _ in range(rng.randrange(20)))
+    f, got = BufferedSubFile(), []
+    for d in pieces(rng, t):
+        if rng.random() < 0.5:  # a reader takes some, and puts lines of its own at the front
+            f._lines.clear()
+            own = ["own"] * rng.randrange(3)
+            f._lines.extend(own)
+        before = list(f._lines)
+        f.push(d)
+        now = list(f._lines)
+        assert now[:len(before)] == before
+        got += now[len(before):]
+    before = list(f._lines)
+    f.close()
+    now = list(f._lines)
+    assert now[:len(before)] == before and f._closed and f._partial.getvalue() == ""
+    got += now[len(before):]
+    assert got == re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+", t) and "".join(got) == t
+
+
+def law_boundary(rng):
+    """_make_boundary gives the first of the candidates (the token between = signs, then with .0, .1 and so on) for which no line of the text is `--b` or `--b--`, with or without a carriage return after it."""
+    token = rng.randrange(1000)
+    first = "=" * 15 + email.generator._fmt % token + "=="
+    cand = [first] + [f"{first}.{i}" for i in range(12)]
+    lines = [pre + b + post for b in cand[:rng.randrange(12)] for pre, post in [(rng.choice(["--"] * 9 + ["-", " --"]), rng.choice(["", "--", "\r", "--\r"] * 3 + [" ", "--\r\r", "x"]))]]
+    rng.shuffle(lines)
+    text = "\n".join(lines + ["x"] * rng.randrange(2))
+    with mock.patch("random.randrange", lambda n: token):
+        b = Generator._make_boundary(text)
+        assert Generator._make_boundary() == first
+
+    def taken(b):
+        return any(l in (f"--{b}", f"--{b}--", f"--{b}\r", f"--{b}--\r") for l in text.split("\n"))
+
+    assert b == next(c for c in cand if not taken(c))
+
+
+def law_walk(rng):
+    """walk gives each message of the tree once, a message before its parts and the parts in their order."""
+    n = [0]
+
+    def make(d):
+        m = Message()
+        me = (n[0], m)
+        n[0] += 1
+        if d and rng.random() < 0.6:
+            m._payload = []
+            out = [me]
+            for _ in range(rng.randrange(4)):
+                p = make(d - 1)
+                m._payload.append(p[0][1])
+                out += p
+            return out
+        m._payload = rng.choice([None, "text"])
+        return [me]
+
+    want = make(4)
+    got = list(want[0][1].walk())
+    assert len(got) == len(want) and all(a is b[1] for a, b in zip(got, want))
+
+
+def law_related(rng):
+    """iter_attachments of a multipart/related with one or more parts and without a parameter start gives all parts but the first."""
+    m = EmailMessage()
+    m.make_related()
+    parts = [EmailMessage() for _ in range(rng.randrange(1, 5))]
+    for p in parts:
+        m.attach(p)
+    got = list(m.iter_attachments())
+    assert len(got) == len(parts) - 1 and all(a is b for a, b in zip(got, parts[1:]))
+    assert len(m.get_payload()) == len(parts)
+
+
+BITS = ["\n", "\r\n", "\r", "Subject: x", "From a", "From ", ": x", " cont", "--b", "--b--", "--b \n", "--c", "--c--", "body", "x\n", "\n\n", "\n--b\n", "\n--b--\n", "\n--c\n", "\n--c--\n", "Content-Type: multipart/mixed; boundary=b\n",
+        "Content-Type: multipart/mixed; boundary=c\n", "Content-Type: message/rfc822\n", "Content-Type: message/delivery-status\n", "Content-Type: multipart/digest; boundary=b\n", "Content-Type: multipart/mixed\n"]
+
+
+def dump(m):
+    return (type(m), m.get_unixfrom(), m._headers, m.preamble, m.epilogue, [(type(d), getattr(d, "line", None)) for d in m.defects], m.get_default_type(), [dump(x) for x in m._payload] if isinstance(m._payload, list) else m._payload)
+
+
+def parse(ds):
+    f = FeedParser()
+    for d in ds:
+        f.feed(d)
+    return f.close()
+
+
+def law_pieces(rng):
+    """Feeding a text in any pieces gives the message that feeding it at once gives, with the same defects."""
+    t = "".join(rng.choice(BITS) for _ in range(rng.randrange(16)))
+    assert dump(parse(pieces(rng, t))) == dump(parse([t]))
+
+
+def law_lossless(rng):
+    """Each word of a text is in a header, an envelope line, a payload, a preamble, an epilogue or the line of a defect of the result, if no part has a StartBoundaryNotFoundDefect and no line begins with a colon. (Both lose text: corelibs-email-epilogue-lost, and feedparser.py:519-522, which drops a header line without a name.)"""
+    n = [0]
+
+    def word():
+        n[0] += 1
+        return f"w{n[0]}w"
+
+    t = ""
+    for _ in range(rng.randrange(20)):
+        t += rng.choice(["\n", "\n", f"H{word()}: {word()}\n", f" {word()}\n", f"{word()}\n", f"{word()} {word()}\n", f"From {word()}\n", "--b\n", "--b--\n", "--c\n", "--c--\n", "Content-Type: multipart/mixed; boundary=b\n", "Content-Type: multipart/mixed; boundary=c\n", "Content-Type: message/rfc822\n", "Content-Type: message/delivery-status\n"])
+    m = parse([t])
+    if any(isinstance(d, errors.StartBoundaryNotFoundDefect) for p in m.walk() for d in p.defects):
+        return
+    r = repr(dump(m))
+    lost = [w for w in re.findall(r"w\d+w", t) if w not in r]
+    assert not lost, (t, lost)
+
+
+def law_roundtrip(rng):
+    """For a message in normal form: parse after flatten gives the same tree, and flatten after parse the same text. Normal: one-line headers of printable ascii, boundaries that differ and of which no line begins with `--` and one, no carriage returns, each multipart with one part or more and a boundary, the message of a message/rfc822 without an envelope line; the epilogue is a text, and not None, which parses as an empty text."""
+    n = [0]
+
+    def text():
+        return "".join(rng.choice(["\n", "a", "b c", " x", "-", "X-h: v\n", "--\n", "From a\n"]) for _ in range(rng.randrange(6)))
+
+    def make(d):
+        m = Message()
+        for _ in range(rng.randrange(3)):
+            m[rng.choice(["X-a", "x-A", "Subject"])] = rng.choice(["v", "a b", "x; y=1", "é".encode().hex()])
+        k = rng.randrange(4) if d else 0
+        if k <= 1:
+            m._payload = text()
+        elif k == 2:
+            m["Content-Type"] = "message/rfc822"
+            m._payload = [make(d - 1)]
+        else:
+            n[0] += 1
+            m["Content-Type"] = f'multipart/mixed; boundary="b{n[0]}b"'
+            m._payload = [make(d - 1) for _ in range(rng.randrange(1, 4))]
+            m.preamble = rng.choice([None, text()])
+            m.epilogue = text()
+        return m
+
+    def flat(m):
+        s = io.StringIO()
+        Generator(s, mangle_from_=False).flatten(m)
+        return s.getvalue()
+
+    def tree(m):
+        return m._headers, m.preamble, m.epilogue, [tree(x) for x in m._payload] if isinstance(m._payload, list) else m._payload
+
+    m = make(3)
+    t = flat(m)
+    back = parse([t])
+    assert tree(back) == tree(m), (t, tree(m), tree(back))
+    assert not any(p.defects for p in back.walk())
+    assert flat(back) == t
+
+
+def law_params(rng):
+    """What set_param writes, get_param reads, after any other set_param and del_param, if no value ends in a backslash."""
+    m, want = Message(), {}
+    m["Content-Type"] = "text/plain"
+    for _ in range(rng.randrange(1, 6)):
+        n = rng.choice(["foo", "bar", "baz"])
+        if rng.random() < 0.2:
+            m.del_param(n)
+            want.pop(n, None)
+        else:
+            v = "".join(rng.choice('ab;"\\= -') for _ in range(rng.randrange(1, 7))).rstrip("\\") or "v"
+            m.set_param(n, v)
+            want[n] = v
+        assert {n: m.get_param(n) for n in ("foo", "bar", "baz")} == {"foo": None, "bar": None, "baz": None} | want
+
+
+LAWS = {"email-headers-law": (law_headers, 1), "email-push-law": (law_push, 1), "email-boundary-law": (law_boundary, 1), "email-walk-law": (law_walk, 1), "email-related-law": (law_related, 1),
+        "email-pieces-unproved": (law_pieces, 1), "email-lossless-unproved": (law_lossless, 1), "email-roundtrip-unproved": (law_roundtrip, 1), "email-params-unproved": (law_params, 1)}
