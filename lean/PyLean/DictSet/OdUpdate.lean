@@ -19,8 +19,8 @@ namespace PyLean.DictSet.OdObj
 open PyLean PyLean.JsonMod PyLean.JsonMod.Any
 open PyLean.JsonMod.DecObj (JM Exn Out Then raise lift bind_run pure_run raise_run ite_run)
 
-/-- The functions of one od: its nodes and keys (`NW`), and the functions of dictobject.c that are called on it. -/
-structure MW (σ O N K : Type) extends NW σ O N K where
+/-- The functions of one od: its nodes and keys (`NodeW`), and the functions of dictobject.c that are called on it. -/
+structure MW (σ O N K : Type) extends NodeW σ O N K where
   /-- `_PyDict_SetItem_KnownHash_LockHeld(od, key, value, hash)`. -/
   dictSet : O → O → Int → JM σ O Unit
   /-- `_PyDict_DelItem_KnownHash(od, key, hash)`, with and without `_LockHeld`. -/

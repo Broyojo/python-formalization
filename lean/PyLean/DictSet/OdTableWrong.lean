@@ -70,7 +70,7 @@ structure TS where
   full : Bool := false
   log : List Nat := []
 
-def tsWorld : NW TS Nat Nat Nat where
+def tsWorld : NodeW TS Nat Nat Nat where
   ow := {
     keyError := fun k => .obj (k.getD 0)
     lookup := fun k _ s => if k = 88 then (.error (.obj 88), s) else (.ok (s.dict.idxOf? k), { s with log := s.log ++ [k] })
@@ -108,38 +108,38 @@ section
 variable {σ O N K : Type} [DecidableEq N] [DecidableEq K]
 
 /-- No node in the table; the sentinel stays; the size stays; the table is there though a lookup raised. -/
-def rsW1 (W : NW σ O N K) (n : Nat) : JM σ O Unit := do
+def rsW1 (W : NodeW σ O N K) (n : Nat) : JM σ O Unit := do
   resizeP W n
   change (modOd W fun od => { od with fast := fun _ => none })
-def rsW2 (W : NW σ O N K) (n : Nat) : JM σ O Unit := do
+def rsW2 (W : NodeW σ O N K) (n : Nat) : JM σ O Unit := do
   let old ← read fun s => (W.od s).sentinel
   resizeP W n
   change (modOd W fun od => { od with sentinel := old })
-def rsW3 (W : NW σ O N K) (n : Nat) : JM σ O Unit := do
+def rsW3 (W : NodeW σ O N K) (n : Nat) : JM σ O Unit := do
   resizeP W n
   change (modOd W fun od => { od with fastSize := 2 * od.fastSize })
-def rsW4 (W : NW σ O N K) (n : Nat) : JM σ O Unit := orElse (resizeP W n) (modOd W fun od => { od with fast := fun _ => none })
+def rsW4 (W : NodeW σ O N K) (n : Nat) : JM σ O Unit := orElse (resizeP W n) (modOd W fun od => { od with fast := fun _ => none })
 
 /-- Never a resize; always one; the index of the lookup for an empty table; an exception of the resize ignored. -/
-def giW1 (W : NW σ O N K) (_ : Nat) (k : O) (h : Int) : JM σ O Nat := indexRawP W.ow k h
-def giW2 (W : NW σ O N K) (n : Nat) (k : O) (h : Int) : JM σ O Nat := do
+def giW1 (W : NodeW σ O N K) (_ : Nat) (k : O) (h : Int) : JM σ O Nat := indexRawP W.ow k h
+def giW2 (W : NodeW σ O N K) (n : Nat) (k : O) (h : Int) : JM σ O Nat := do
   resizeP W n
   indexRawP W.ow k h
-def giW3 (W : NW σ O N K) (n : Nat) (k : O) (h : Int) : JM σ O Nat := fun s => match getIndexP W n k h s with
+def giW3 (W : NodeW σ O N K) (n : Nat) (k : O) (h : Int) : JM σ O Nat := fun s => match getIndexP W n k h s with
   | (.error _, s) => (.ok 0, s)
   | r => r
 
 /-- A second node for a key that has one; the node is not put into the table; at the head of the list; a wrong hash. -/
-def anW1 (W : NW σ O N K) (n : Nat) (k : O) (h : Int) : JM σ O Unit := do
+def anW1 (W : NodeW σ O N K) (n : Nat) (k : O) (h : Int) : JM σ O Unit := do
   let i ← getIndexP W n k h
   let node ← W.newNode
   change (modOd W fun od => { addTail node { od with key := upd od.key node k, hash := upd od.hash node h } with fast := upd od.fast i (some node) })
-def anW2 (W : NW σ O N K) (n : Nat) (k : O) (h : Int) : JM σ O Unit := do
+def anW2 (W : NodeW σ O N K) (n : Nat) (k : O) (h : Int) : JM σ O Unit := do
   let i ← getIndexP W n k h
   let old ← read fun s => (W.od s).fast i
   addNewP W n k h
   change (modOd W fun od => { od with fast := upd od.fast i old })
-def anW3 (W : NW σ O N K) (n : Nat) (k : O) (h : Int) : JM σ O Unit := do
+def anW3 (W : NodeW σ O N K) (n : Nat) (k : O) (h : Int) : JM σ O Unit := do
   let i ← getIndexP W n k h
   if (← read fun s => (W.od s).fast i).isSome then return ()
   let node ← W.newNode
@@ -147,27 +147,27 @@ def anW3 (W : NW σ O N K) (n : Nat) (k : O) (h : Int) : JM σ O Unit := do
 
 /-- The place in the table keeps the node; the key is not let go; the node that is passed is not looked at; a `KeyError` for a key
 without a node; the key is let go first. -/
-def cnW1 (W : NW σ O N K) (n : Nat) (x : Option N) (k : O) (h : Int) : JM σ O Unit := do
+def cnW1 (W : NodeW σ O N K) (n : Nat) (x : Option N) (k : O) (h : Int) : JM σ O Unit := do
   let t ← read fun s => (W.od s).fast
   clearNodeP W n x k h
   change (modOd W fun od => { od with fast := t })
-def cnW2 (W : NW σ O N K) (n : Nat) (x : Option N) (k : O) (h : Int) : JM σ O Unit := clearNodeP { W with drop := fun _ s => s } n x k h
-def cnW3 (W : NW σ O N K) (n : Nat) (_ : Option N) (k : O) (h : Int) : JM σ O Unit := clearNodeP W n none k h
-def cnW4 (W : NW σ O N K) (n : Nat) (x : Option N) (k : O) (h : Int) : JM σ O Unit := do
+def cnW2 (W : NodeW σ O N K) (n : Nat) (x : Option N) (k : O) (h : Int) : JM σ O Unit := clearNodeP { W with drop := fun _ s => s } n x k h
+def cnW3 (W : NodeW σ O N K) (n : Nat) (_ : Option N) (k : O) (h : Int) : JM σ O Unit := clearNodeP W n none k h
+def cnW4 (W : NodeW σ O N K) (n : Nat) (x : Option N) (k : O) (h : Int) : JM σ O Unit := do
   let i ← getIndexP W n k h
   if (← read fun s => (W.od s).fast i).isNone then raise (W.ow.keyError (some k))
   clearNodeP W n x k h
 
 /-- The table stays; the state stays; only the first key is let go. -/
-def caW1 (W : NW σ O N K) (n : Nat) : JM σ O Unit := do
+def caW1 (W : NodeW σ O N K) (n : Nat) : JM σ O Unit := do
   let od ← read W.od
   clearNodesP W n
   change (modOd W fun o => { o with fast := od.fast, fastSize := od.fastSize, sentinel := od.sentinel })
-def caW2 (W : NW σ O N K) (n : Nat) : JM σ O Unit := do
+def caW2 (W : NodeW σ O N K) (n : Nat) : JM σ O Unit := do
   let od ← read W.od
   clearNodesP W n
   change (modOd W fun o => { o with state := od.state })
-def caW3 (W : NW σ O N K) (_ : Nat) : JM σ O Unit := do
+def caW3 (W : NodeW σ O N K) (_ : Nat) : JM σ O Unit := do
   let f ← read fun s => (W.od s).first
   change (modOd W fun od => { od with fast := fun _ => none, fastSize := 0, sentinel := none, first := none, last := none })
   if let some n := f then change fun s => W.drop ((W.od s).key n) s

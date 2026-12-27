@@ -157,20 +157,20 @@ variable [DecidableEq N] [DecidableEq K]
 
 /-- `odictiter_iternext(di)`. -/
 def iternextLockP (H : OW σ O N K) (fuel : Nat) (od : O) (kind : Kind) : JM σ O (Option O) :=
-  critical H.enterIt H.leaveIt (iternextP (full (H.od od).toNW fuel) kind)
+  critical H.enterIt H.leaveIt (iternextP (full (H.od od).toNodeW fuel) kind)
 
 /-- `IternextSteps` (OdObj.lean), for the od whose list and table are those of OdTable.lean, with the lock of the iterator, which is
 given back also after an exception. -/
 def IternextLockSteps (H : OW σ O N K) (fuel : Nat) (od : O) (kind : Kind) (s : σ) (R : Out σ O (Option O)) : Prop :=
-  ∀ I, IternextSteps (full (H.od od).toNW fuel) kind (H.enterIt s) I → WithLock H.enterIt H.leaveIt (fun _ => I) s R
+  ∀ I, IternextSteps (full (H.od od).toNodeW fuel) kind (H.enterIt s) I → WithLock H.enterIt H.leaveIt (fun _ => I) s R
 theorem iternextLock_iff (H : OW σ O N K) (fuel : Nat) (od : O) (kind : Kind) (s : σ) (R : Out σ O (Option O)) :
     IternextLockSteps H fuel od kind s R ↔ R = iternextLockP H fuel od kind s := by
   simp only [IternextLockSteps, iternext_iff, forall_eq, iternextLockP]
-  exact critical_iff H.enterIt H.leaveIt (iternextP (full (H.od od).toNW fuel) kind) s R
+  exact critical_iff H.enterIt H.leaveIt (iternextP (full (H.od od).toNodeW fuel) kind) s R
 
 /-- The od with the copy of the iterator as the one that is stepped. -/
 def tmpWorld (H : OW σ O N K) (fuel : Nat) (od : O) : OdWorld σ O N K :=
-  { full (H.od od).toNW fuel with it := H.tmp, setIt := H.setTmp }
+  { full (H.od od).toNodeW fuel with it := H.tmp, setIt := H.setTmp }
 
 /-- One pass of the loop of `PySequence_List` (listobject.c:1338-1359). -/
 def listPass (H : OW σ O N K) (fuel : Nat) (od : O) (kind : Kind) (l : List O) : JM σ O (List O ⊕ List O) := do

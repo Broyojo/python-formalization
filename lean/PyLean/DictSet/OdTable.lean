@@ -17,7 +17,7 @@ open PyLean.JsonMod.DecObj (JM Exn Out Then raise lift bind_run pure_run raise_r
 
 /-- What the functions use. `ow` has the dict and the keys (OdObj.lean); its accessors of the list, `getIndex` and `clearNode` are
 not used, `full` puts the functions of this file there. -/
-structure NW (σ O N K : Type) where
+structure NodeW (σ O N K : Type) where
   ow : OdWorld σ O N K
   /-- `dk_log2_size` of a keys object. -/
   log2 : K → σ → Nat
@@ -33,12 +33,12 @@ structure NW (σ O N K : Type) where
 section
 variable {σ O N K : Type} [DecidableEq N] [DecidableEq K]
 
-def modOd (W : NW σ O N K) (f : OdF O N K → OdF O N K) (s : σ) : σ := W.setOd (f (W.od s)) s
+def modOd (W : NodeW σ O N K) (f : OdF O N K → OdF O N K) (s : σ) : σ := W.setOd (f (W.od s)) s
 
 /-! ### The table -/
 
 /-- One pass of `_odict_FOREACH` in `_odict_resize` (:578-586): the node, and the table so far. -/
-def fillPass (W : NW σ O N K) : Option N × (Nat → Option N) → JM σ O ((Option N × (Nat → Option N)) ⊕ (Nat → Option N))
+def fillPass (W : NodeW σ O N K) : Option N × (Nat → Option N) → JM σ O ((Option N × (Nat → Option N)) ⊕ (Nat → Option N))
   | (none, t) => pure (.inr t)
   | (some n, t) => do
     let key ← read fun s => (W.od s).key n
@@ -48,7 +48,7 @@ def fillPass (W : NW σ O N K) : Option N × (Nat → Option N) → JM σ O ((Op
     pure (.inl (next, upd t i (some n)))
 
 /-- `_odict_resize(od)`. -/
-def resizeP (W : NW σ O N K) (fuel : Nat) : JM σ O Unit := do
+def resizeP (W : NodeW σ O N K) (fuel : Nat) : JM σ O Unit := do
   let size ← read fun s => 2 ^ W.log2 (W.ow.keys s) s
   W.newTable size
   let first ← read fun s => (W.od s).first
@@ -59,7 +59,7 @@ def resizeP (W : NW σ O N K) (fuel : Nat) : JM σ O Unit := do
 made; `MemoryError` goes out. Then every node, from `od_first` on, is put into the new table at the index that the lookup of its key
 and stored hash gives (`_odict_get_index_raw`); an exception of a lookup goes out, and the od has its old table still. After the
 last node the od gets the new table, its size, and the keys object that the dict has now as `od_resize_sentinel`. -/
-def ResizeSteps (W : NW σ O N K) (fuel : Nat) (s : σ) (R : Out σ O Unit) : Prop :=
+def ResizeSteps (W : NodeW σ O N K) (fuel : Nat) (s : σ) (R : Out σ O Unit) : Prop :=
   let size := 2 ^ W.log2 (W.ow.keys s) s
   Then (W.newTable size s) R fun _ s =>
     LoopThen (fun (x : Option N × (Nat → Option N)) s again k =>
@@ -71,7 +71,7 @@ def ResizeSteps (W : NW σ O N K) (fuel : Nat) (s : σ) (R : Out σ O Unit) : Pr
       fuel ((W.od s).first, fun _ => none) s
 
 omit [DecidableEq N] [DecidableEq K] in
-theorem resize_iff (W : NW σ O N K) (fuel : Nat) (s : σ) (R : Out σ O Unit) : ResizeSteps W fuel s R ↔ R = resizeP W fuel s := by
+theorem resize_iff (W : NodeW σ O N K) (fuel : Nat) (s : σ) (R : Out σ O Unit) : ResizeSteps W fuel s R ↔ R = resizeP W fuel s := by
   rw [← then_last (resizeP W fuel s) R]
   simp only [resizeP, ResizeSteps, then_bind, then_read, then_change]
   refine then_congr fun _ s => ?_
@@ -82,7 +82,7 @@ theorem resize_iff (W : NW σ O N K) (fuel : Nat) (s : σ) (R : Out σ O Unit) :
   | some n => simp [fillPass, then_pure, then_bind, then_read, onward]
 
 /-- `_odict_get_index(od, key, hash)`. -/
-def getIndexP (W : NW σ O N K) (fuel : Nat) (key : O) (hash : Int) : JM σ O Nat := do
+def getIndexP (W : NodeW σ O N K) (fuel : Nat) (key : O) (hash : Int) : JM σ O Nat := do
   let keys ← read W.ow.keys
   let stale ← read fun s => decide ((W.od s).sentinel ≠ some keys) || decide ((W.od s).fastSize ≠ 2 ^ W.log2 keys s)
   if stale then resizeP W fuel
@@ -90,13 +90,13 @@ def getIndexP (W : NW σ O N K) (fuel : Nat) (key : O) (hash : Int) : JM σ O Na
 
 /-- The outcome `R` of `_odict_get_index`: if the table was made for another keys object, or has another size than the index table
 of this one, `_odict_resize` first, whose exceptions go out; else no resize. Then what `_odict_get_index_raw` gives. -/
-def GetIndexSteps (W : NW σ O N K) (fuel : Nat) (key : O) (hash : Int) (s : σ) (R : Out σ O Nat) : Prop :=
+def GetIndexSteps (W : NodeW σ O N K) (fuel : Nat) (key : O) (hash : Int) (s : σ) (R : Out σ O Nat) : Prop :=
   let fresh := (W.od s).sentinel = some (W.ow.keys s) ∧ (W.od s).fastSize = 2 ^ W.log2 (W.ow.keys s) s
   (fresh → IndexRawSteps W.ow key hash s R) ∧
   (¬fresh → ∀ R', ResizeSteps W fuel s R' → Then R' R fun _ s => IndexRawSteps W.ow key hash s R)
 
 omit [DecidableEq N] in
-theorem getIndex_iff (W : NW σ O N K) (fuel : Nat) (key : O) (hash : Int) (s : σ) (R : Out σ O Nat) :
+theorem getIndex_iff (W : NodeW σ O N K) (fuel : Nat) (key : O) (hash : Int) (s : σ) (R : Out σ O Nat) :
     GetIndexSteps W fuel key hash s R ↔ R = getIndexP W fuel key hash s := by
   rw [← then_last (getIndexP W fuel key hash s) R]
   simp only [getIndexP, GetIndexSteps, then_bind, then_read, resize_iff, forall_eq, indexRaw_iff]
@@ -108,7 +108,7 @@ theorem getIndex_iff (W : NW σ O N K) (fuel : Nat) (key : O) (hash : Int) (s : 
 /-! ### A new node -/
 
 /-- `_odict_add_new_node(od, key, hash)`. -/
-def addNewP (W : NW σ O N K) (fuel : Nat) (key : O) (hash : Int) : JM σ O Unit := do
+def addNewP (W : NodeW σ O N K) (fuel : Nat) (key : O) (hash : Int) : JM σ O Unit := do
   let i ← getIndexP W fuel key hash
   if (← read fun s => (W.od s).fast i).isSome then return ()
   let node ← W.newNode
@@ -120,7 +120,7 @@ def addNewP (W : NW σ O N K) (fuel : Nat) (key : O) (hash : Int) : JM σ O Unit
 (`GetIndexSteps`); an exception goes out and nothing is added. If the table has a node there, nothing changes. Else a node is made,
 whose `MemoryError` goes out; it gets the key and the hash, goes to the end of the list (`AddTailIs`) and into the table at that
 index. -/
-def AddNewSteps (W : NW σ O N K) (fuel : Nat) (key : O) (hash : Int) (s : σ) (R : Out σ O Unit) : Prop :=
+def AddNewSteps (W : NodeW σ O N K) (fuel : Nat) (key : O) (hash : Int) (s : σ) (R : Out σ O Unit) : Prop :=
   ∀ I, GetIndexSteps W fuel key hash s I → Then I R fun i s =>
     ((W.od s).fast i ≠ none → R = (.ok (), s)) ∧
     ((W.od s).fast i = none → Then (W.newNode s) R fun node s =>
@@ -129,7 +129,7 @@ def AddNewSteps (W : NW σ O N K) (fuel : Nat) (key : O) (hash : Int) (s : σ) (
         fast := upd od.fast i (some node) } s))
 
 /-- The fields of an od are memory: what is written last is there, and is read back. -/
-structure Mem (W : NW σ O N K) : Prop where
+structure Mem (W : NodeW σ O N K) : Prop where
   get : ∀ od s, W.od (W.setOd od s) = od
   set : ∀ od od' s, W.setOd od (W.setOd od' s) = W.setOd od s
 
@@ -137,7 +137,7 @@ omit [DecidableEq K] in
 theorem addTail_fast (n : N) (od : OdF O N K) : (addTail n od).fast = od.fast := by
   simp only [addTail]; cases od.last <;> rfl
 
-theorem addNew_iff (W : NW σ O N K) (M : Mem W) (fuel : Nat) (key : O) (hash : Int) (s : σ) (R : Out σ O Unit) :
+theorem addNew_iff (W : NodeW σ O N K) (M : Mem W) (fuel : Nat) (key : O) (hash : Int) (s : σ) (R : Out σ O Unit) :
     AddNewSteps W fuel key hash s R ↔ R = addNewP W fuel key hash s := by
   rw [← then_last (addNewP W fuel key hash s) R]
   simp only [addNewP, AddNewSteps, getIndex_iff, forall_eq, then_bind, then_read]
@@ -151,7 +151,7 @@ theorem addNew_iff (W : NW σ O N K) (M : Mem W) (fuel : Nat) (key : O) (hash : 
 /-! ### A node that goes -/
 
 /-- `_odict_clear_node(od, node, key, hash)`; `none` is a NULL `node`. -/
-def clearNodeP (W : NW σ O N K) (fuel : Nat) (node : Option N) (key : O) (hash : Int) : JM σ O Unit := do
+def clearNodeP (W : NodeW σ O N K) (fuel : Nat) (node : Option N) (key : O) (hash : Int) : JM σ O Unit := do
   if (← read fun s => (W.od s).first).isNone then return ()
   let i ← getIndexP W fuel key hash
   let there ← read fun s => (W.od s).fast i
@@ -166,7 +166,7 @@ def clearNodeP (W : NW σ O N K) (fuel : Nat) (node : Option N) (key : O) (hash 
 up; an exception goes out with the list as it is. The node is the one that was passed, or for NULL the one in the table at that
 index; if there is none nothing changes and there is no exception. Else its place in the table is emptied, it is taken out of the
 list (`RemoveNodeIs`), and only then its key is let go. -/
-def ClearNodeSteps (W : NW σ O N K) (fuel : Nat) (node : Option N) (key : O) (hash : Int) (s : σ) (R : Out σ O Unit) : Prop :=
+def ClearNodeSteps (W : NodeW σ O N K) (fuel : Nat) (node : Option N) (key : O) (hash : Int) (s : σ) (R : Out σ O Unit) : Prop :=
   ((W.od s).first = none → R = (.ok (), s)) ∧
   ((W.od s).first ≠ none → ∀ I, GetIndexSteps W fuel key hash s I → Then I R fun i s =>
     (node = none → (W.od s).fast i = none → R = (.ok (), s)) ∧
@@ -179,7 +179,7 @@ theorem removeNode_key (n : N) (od : OdF O N K) : (removeNode n od).key = od.key
   simp only [removeNode]; repeat' split
   all_goals rfl
 
-theorem clearNode_iff (W : NW σ O N K) (M : Mem W) (fuel : Nat) (node : Option N) (key : O) (hash : Int) (s : σ) (R : Out σ O Unit) :
+theorem clearNode_iff (W : NodeW σ O N K) (M : Mem W) (fuel : Nat) (node : Option N) (key : O) (hash : Int) (s : σ) (R : Out σ O Unit) :
     ClearNodeSteps W fuel node key hash s R ↔ R = clearNodeP W fuel node key hash s := by
   rw [← then_last (clearNodeP W fuel node key hash s) R]
   simp only [clearNodeP, ClearNodeSteps, getIndex_iff, forall_eq, then_bind, then_read]
@@ -196,7 +196,7 @@ theorem clearNode_iff (W : NW σ O N K) (M : Mem W) (fuel : Nat) (node : Option 
 /-! ### All nodes go -/
 
 /-- One pass of the loop of `_odict_clear_nodes` (:807-811). -/
-def dropPass (W : NW σ O N K) : Option N → JM σ O (Option N ⊕ Unit)
+def dropPass (W : NodeW σ O N K) : Option N → JM σ O (Option N ⊕ Unit)
   | none => pure (.inr ())
   | some n => do
     let next ← read fun s => (W.od s).next n
@@ -204,7 +204,7 @@ def dropPass (W : NW σ O N K) : Option N → JM σ O (Option N ⊕ Unit)
     pure (.inl next)
 
 /-- `_odict_clear_nodes(od)`. -/
-def clearNodesP (W : NW σ O N K) (fuel : Nat) : JM σ O Unit := do
+def clearNodesP (W : NodeW σ O N K) (fuel : Nat) : JM σ O Unit := do
   change (modOd W fun od => { od with fast := fun _ => none, fastSize := 0, sentinel := none })
   let node ← read fun s => (W.od s).first
   change (modOd W fun od => { od with first := none, last := none })
@@ -214,7 +214,7 @@ def clearNodesP (W : NW σ O N K) (fuel : Nat) : JM σ O Unit := do
 /-- The outcome `R` of `_odict_clear_nodes`: first the od has no table and an empty list, then the keys of the nodes are let go one
 by one from the old `od_first` on, the pointer to the next node read before each; what a finalizer does to the od stays. `od_state`
 counts one more at the end, on what the finalizers left. There is no exception. -/
-def ClearNodesSteps (W : NW σ O N K) (fuel : Nat) (s : σ) (R : Out σ O Unit) : Prop :=
+def ClearNodesSteps (W : NodeW σ O N K) (fuel : Nat) (s : σ) (R : Out σ O Unit) : Prop :=
   LoopThen (fun (node : Option N) s again k =>
       (node = none → k () s) ∧ ∀ n, node = some n → again ((W.od s).next n) (W.drop ((W.od s).key n) s))
     R (fun _ s => R = (.ok (), W.setOd { W.od s with state := bump (W.od s).state } s))
@@ -222,7 +222,7 @@ def ClearNodesSteps (W : NW σ O N K) (fuel : Nat) (s : σ) (R : Out σ O Unit) 
     (W.setOd { W.od s with fast := fun _ => none, fastSize := 0, sentinel := none, first := none, last := none } s)
 
 omit [DecidableEq N] [DecidableEq K] in
-theorem clearNodes_iff (W : NW σ O N K) (M : Mem W) (fuel : Nat) (s : σ) (R : Out σ O Unit) :
+theorem clearNodes_iff (W : NodeW σ O N K) (M : Mem W) (fuel : Nat) (s : σ) (R : Out σ O Unit) :
     ClearNodesSteps W fuel s R ↔ R = clearNodesP W fuel s := by
   rw [← then_last (clearNodesP W fuel s) R]
   simp only [clearNodesP, ClearNodesSteps, then_bind, then_read, then_change, modOd, M.get, M.set]
@@ -293,21 +293,21 @@ theorem keysEqual_iff (a b : σ → OdF O N K) (eq : O → O → JM σ O Bool) (
 
 /-! ### One function each -/
 
-abbrev NFun (α : Type) : Type 1 := ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NW σ O N K → Nat → α → JM σ O Unit
+abbrev NFun (α : Type) : Type 1 := ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → α → JM σ O Unit
 
-def ResizeIs (f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NW σ O N K → Nat → JM σ O Unit) : Prop :=
-  ∀ (σ O N K : Type) [DecidableEq N] [DecidableEq K] (W : NW σ O N K) (fuel : Nat) (s : σ), Mem W → ResizeSteps W fuel s (f W fuel s)
-def GetIndexIs (f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NW σ O N K → Nat → O → Int → JM σ O Nat) : Prop :=
-  ∀ (σ O N K : Type) [DecidableEq N] [DecidableEq K] (W : NW σ O N K) (fuel : Nat) (key : O) (hash : Int) (s : σ), Mem W →
+def ResizeIs (f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → JM σ O Unit) : Prop :=
+  ∀ (σ O N K : Type) [DecidableEq N] [DecidableEq K] (W : NodeW σ O N K) (fuel : Nat) (s : σ), Mem W → ResizeSteps W fuel s (f W fuel s)
+def GetIndexIs (f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → O → Int → JM σ O Nat) : Prop :=
+  ∀ (σ O N K : Type) [DecidableEq N] [DecidableEq K] (W : NodeW σ O N K) (fuel : Nat) (key : O) (hash : Int) (s : σ), Mem W →
     GetIndexSteps W fuel key hash s (f W fuel key hash s)
-def AddNewIs (f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NW σ O N K → Nat → O → Int → JM σ O Unit) : Prop :=
-  ∀ (σ O N K : Type) [DecidableEq N] [DecidableEq K] (W : NW σ O N K) (fuel : Nat) (key : O) (hash : Int) (s : σ), Mem W →
+def AddNewIs (f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → O → Int → JM σ O Unit) : Prop :=
+  ∀ (σ O N K : Type) [DecidableEq N] [DecidableEq K] (W : NodeW σ O N K) (fuel : Nat) (key : O) (hash : Int) (s : σ), Mem W →
     AddNewSteps W fuel key hash s (f W fuel key hash s)
-def ClearNodeIs (f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NW σ O N K → Nat → Option N → O → Int → JM σ O Unit) : Prop :=
-  ∀ (σ O N K : Type) [DecidableEq N] [DecidableEq K] (W : NW σ O N K) (fuel : Nat) (node : Option N) (key : O) (hash : Int) (s : σ),
+def ClearNodeIs (f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → Option N → O → Int → JM σ O Unit) : Prop :=
+  ∀ (σ O N K : Type) [DecidableEq N] [DecidableEq K] (W : NodeW σ O N K) (fuel : Nat) (node : Option N) (key : O) (hash : Int) (s : σ),
     Mem W → ClearNodeSteps W fuel node key hash s (f W fuel node key hash s)
-def ClearNodesIs (f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NW σ O N K → Nat → JM σ O Unit) : Prop :=
-  ∀ (σ O N K : Type) [DecidableEq N] [DecidableEq K] (W : NW σ O N K) (fuel : Nat) (s : σ), Mem W →
+def ClearNodesIs (f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → JM σ O Unit) : Prop :=
+  ∀ (σ O N K : Type) [DecidableEq N] [DecidableEq K] (W : NodeW σ O N K) (fuel : Nat) (s : σ), Mem W →
     ClearNodesSteps W fuel s (f W fuel s)
 def KeysEqualIs (f : ∀ {σ O N K : Type}, (σ → OdF O N K) → (σ → OdF O N K) → (O → O → JM σ O Bool) → Nat → JM σ O Bool) : Prop :=
   ∀ (σ O N K : Type) (a b : σ → OdF O N K) (eq : O → O → JM σ O Bool) (fuel : Nat) (s : σ),
@@ -320,19 +320,19 @@ theorem clearNode_is : ClearNodeIs clearNodeP := fun _ _ _ _ _ _ W n x k h s M =
 theorem clearNodes_is : ClearNodesIs clearNodesP := fun _ _ _ _ _ _ W n s M => (clearNodes_iff W M n s _).2 rfl
 theorem keysEqual_is : KeysEqualIs keysEqualP := fun _ _ _ _ a b e n s => (keysEqual_iff a b e n s _).2 rfl
 
-theorem resize_unique {f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NW σ O N K → Nat → JM σ O Unit} (h : ResizeIs f)
-    (W : NW σ O N K) (M : Mem W) (fuel : Nat) (s : σ) : f W fuel s = resizeP W fuel s := (resize_iff W _ s _).1 (h _ _ _ _ W fuel s M)
-theorem getIndex_unique {f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NW σ O N K → Nat → O → Int → JM σ O Nat}
-    (h : GetIndexIs f) (W : NW σ O N K) (M : Mem W) (fuel : Nat) (key : O) (hash : Int) (s : σ) :
+theorem resize_unique {f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → JM σ O Unit} (h : ResizeIs f)
+    (W : NodeW σ O N K) (M : Mem W) (fuel : Nat) (s : σ) : f W fuel s = resizeP W fuel s := (resize_iff W _ s _).1 (h _ _ _ _ W fuel s M)
+theorem getIndex_unique {f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → O → Int → JM σ O Nat}
+    (h : GetIndexIs f) (W : NodeW σ O N K) (M : Mem W) (fuel : Nat) (key : O) (hash : Int) (s : σ) :
     f W fuel key hash s = getIndexP W fuel key hash s := (getIndex_iff W _ _ _ s _).1 (h _ _ _ _ W fuel key hash s M)
-theorem addNew_unique {f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NW σ O N K → Nat → O → Int → JM σ O Unit}
-    (h : AddNewIs f) (W : NW σ O N K) (M : Mem W) (fuel : Nat) (key : O) (hash : Int) (s : σ) :
+theorem addNew_unique {f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → O → Int → JM σ O Unit}
+    (h : AddNewIs f) (W : NodeW σ O N K) (M : Mem W) (fuel : Nat) (key : O) (hash : Int) (s : σ) :
     f W fuel key hash s = addNewP W fuel key hash s := (addNew_iff W M _ _ _ s _).1 (h _ _ _ _ W fuel key hash s M)
-theorem clearNode_unique {f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NW σ O N K → Nat → Option N → O → Int → JM σ O Unit}
-    (h : ClearNodeIs f) (W : NW σ O N K) (M : Mem W) (fuel : Nat) (node : Option N) (key : O) (hash : Int) (s : σ) :
+theorem clearNode_unique {f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → Option N → O → Int → JM σ O Unit}
+    (h : ClearNodeIs f) (W : NodeW σ O N K) (M : Mem W) (fuel : Nat) (node : Option N) (key : O) (hash : Int) (s : σ) :
     f W fuel node key hash s = clearNodeP W fuel node key hash s := (clearNode_iff W M _ _ _ _ s _).1 (h _ _ _ _ W fuel node key hash s M)
-theorem clearNodes_unique {f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NW σ O N K → Nat → JM σ O Unit}
-    (h : ClearNodesIs f) (W : NW σ O N K) (M : Mem W) (fuel : Nat) (s : σ) : f W fuel s = clearNodesP W fuel s :=
+theorem clearNodes_unique {f : ∀ {σ O N K : Type} [DecidableEq N] [DecidableEq K], NodeW σ O N K → Nat → JM σ O Unit}
+    (h : ClearNodesIs f) (W : NodeW σ O N K) (M : Mem W) (fuel : Nat) (s : σ) : f W fuel s = clearNodesP W fuel s :=
   (clearNodes_iff W M _ s _).1 (h _ _ _ _ W fuel s M)
 omit [DecidableEq N] [DecidableEq K] in
 theorem keysEqual_unique {f : ∀ {σ O N K : Type}, (σ → OdF O N K) → (σ → OdF O N K) → (O → O → JM σ O Bool) → Nat → JM σ O Bool}
@@ -342,21 +342,21 @@ theorem keysEqual_unique {f : ∀ {σ O N K : Type}, (σ → OdF O N K) → (σ 
 /-! ### On a list -/
 
 /-- `od` has the list `l`, and letting one of its keys go leaves the pointers and keys of the nodes that are still to go. -/
-def Quiet (W : NW σ O N K) (l : List N) (nx : N → Option N) (ky : N → O) : Prop :=
+def Quiet (W : NodeW σ O N K) (l : List N) (nx : N → Option N) (ky : N → O) : Prop :=
   ∀ s, (∀ m ∈ l, (W.od s).next m = nx m ∧ (W.od s).key m = ky m) → ∀ n ∈ l, ∀ m ∈ l,
     (W.od (W.drop (ky n) s)).next m = nx m ∧ (W.od (W.drop (ky n) s)).key m = ky m
 
 /-- `_odict_clear_nodes` on an od with the list `l`, whatever the finalizers do to the od, whose list is empty by then: the keys go in
 the order of the list, each once, and after the last one `od_state` counts one more. -/
 def ClearNodesLaw : Prop :=
-  ∀ (σ O N K : Type) [DecidableEq N] [DecidableEq K] (W : NW σ O N K) (l : List N) (s : σ) (fuel : Nat), Mem W → Lists (W.od s) l →
+  ∀ (σ O N K : Type) [DecidableEq N] [DecidableEq K] (W : NodeW σ O N K) (l : List N) (s : σ) (fuel : Nat), Mem W → Lists (W.od s) l →
     Quiet W l (W.od s).next (W.od s).key → l.length < fuel →
     let empty := W.setOd { W.od s with fast := fun _ => none, fastSize := 0, sentinel := none, first := none, last := none } s
     let s' := (l.map (W.od s).key).foldl (fun s k => W.drop k s) empty
     clearNodesP W fuel s = (.ok (), W.setOd { W.od s' with state := bump (W.od s').state } s')
 
 omit [DecidableEq N] [DecidableEq K] in
-theorem drop_loop (W : NW σ O N K) (od : OdF O N K) (l : List N) (Q : Quiet W l od.next od.key) : ∀ (t a : List N) (s : σ) (n : Nat) (p : Option N),
+theorem drop_loop (W : NodeW σ O N K) (od : OdF O N K) (l : List N) (Q : Quiet W l od.next od.key) : ∀ (t a : List N) (s : σ) (n : Nat) (p : Option N),
     l = a ++ t → Seg od p t none → (∀ m ∈ l, (W.od s).next m = od.next m ∧ (W.od s).key m = od.key m) → t.length < n →
     whileX (dropPass W) n t.head? s = (.ok (), (t.map od.key).foldl (fun s k => W.drop k s) s)
   | t, a, s, 0, _, _, _, _, hn => absurd hn (Nat.not_lt_zero _)

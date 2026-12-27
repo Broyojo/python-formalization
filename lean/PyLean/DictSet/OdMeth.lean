@@ -22,7 +22,7 @@ section
 variable {σ O N K : Type} [DecidableEq N] [DecidableEq K]
 
 /-- The od of OdObj.lean whose list, table, `_odict_get_index` and `_odict_clear_node` are those of OdTable.lean. -/
-def full (W : NW σ O N K) (fuel : Nat) : OdWorld σ O N K :=
+def full (W : NodeW σ O N K) (fuel : Nat) : OdWorld σ O N K :=
   { W.ow with
     getIndex := getIndexP W fuel
     clearNode := fun n key hash => clearNodeP W fuel (some n) key hash
@@ -56,7 +56,7 @@ theorem critical_iff {α : Type} (enter leave : σ → σ) (m : JM σ O α) (s :
 
 /-- The node of the key, and what is done if there can be none (:1643-1649). -/
 def addOrUndo (W : MW σ O N K) (fuel : Nat) (key : O) (hash : Int) : JM σ O Unit := fun s =>
-  match addNewP W.toNW fuel key hash s with
+  match addNewP W.toNodeW fuel key hash s with
   | (.ok _, s) => (.ok (), s)
   | (.error .fuel, s) => (.error .fuel, s)
   | (.error e, s) => match W.dictDel key hash s with
@@ -74,9 +74,9 @@ raises, the key is deleted from the dict again and the exception goes out; one o
 as its `__context__`. (`Exn.fuel` is not an exception.) -/
 def SetKnownSteps (W : MW σ O N K) (fuel : Nat) (key value : O) (hash : Int) (s : σ) (R : Out σ O Unit) : Prop :=
   Then (W.dictSet key value hash s) R fun _ s =>
-    (∀ s', addNewP W.toNW fuel key hash s = (.ok (), s') → R = (.ok (), s')) ∧
-    (∀ s', addNewP W.toNW fuel key hash s = (.error .fuel, s') → R = (.error .fuel, s')) ∧
-    ∀ e s', addNewP W.toNW fuel key hash s = (.error e, s') → e ≠ .fuel →
+    (∀ s', addNewP W.toNodeW fuel key hash s = (.ok (), s') → R = (.ok (), s')) ∧
+    (∀ s', addNewP W.toNodeW fuel key hash s = (.error .fuel, s') → R = (.error .fuel, s')) ∧
+    ∀ e s', addNewP W.toNodeW fuel key hash s = (.error e, s') → e ≠ .fuel →
       (∀ s'', W.dictDel key hash s' = (.ok (), s'') → R = (.error e, s'')) ∧
       ∀ e2 s'', W.dictDel key hash s' = (.error e2, s'') → R = (.error (W.chain e2 e), s'')
 
@@ -87,7 +87,7 @@ theorem setKnown_iff (W : MW σ O N K) (fuel : Nat) (key value : O) (hash : Int)
   refine then_congr fun _ s => ?_
   rw [then_last]
   unfold addOrUndo
-  rcases addNewP W.toNW fuel key hash s with ⟨e | a, s1⟩
+  rcases addNewP W.toNodeW fuel key hash s with ⟨e | a, s1⟩
   · cases e <;> rcases h : W.dictDel key hash s1 with ⟨e2 | a, s2⟩ <;> simp [h]
   · simp
 
@@ -118,7 +118,7 @@ theorem setItem_iff (W : MW σ O N K) (fuel : Nat) (key value : O) (s : σ) (R :
 /-- `PyODict_DelItem_LockHeld(od, key)`. -/
 def delItemLockedP (W : MW σ O N K) (fuel : Nat) (key : O) : JM σ O Unit := do
   let hash ← W.ow.hash key
-  clearNodeP W.toNW fuel none key hash
+  clearNodeP W.toNodeW fuel none key hash
   W.dictDel key hash
 /-- `PyODict_DelItem(od, key)`. -/
 def delItemP (W : MW σ O N K) (fuel : Nat) (key : O) : JM σ O Unit := critical W.enter W.leave (delItemLockedP W fuel key)
@@ -127,17 +127,17 @@ def delItemP (W : MW σ O N K) (fuel : Nat) (key : O) : JM σ O Unit := critical
 node, `ClearNodeSteps`), which is no error if there is none; then the key goes from the dict, and `KeyError` for one that is not
 there is that of the dict. An exception goes out before the next step. -/
 def DelItemLockedSteps (W : MW σ O N K) (fuel : Nat) (key : O) (s : σ) (R : Out σ O Unit) : Prop :=
-  Then (W.ow.hash key s) R fun hash s => ∀ I, ClearNodeSteps W.toNW fuel none key hash s I → Then I R fun _ s =>
+  Then (W.ow.hash key s) R fun hash s => ∀ I, ClearNodeSteps W.toNodeW fuel none key hash s I → Then I R fun _ s =>
     Then (W.dictDel key hash s) R fun _ s => R = (.ok (), s)
-theorem delItemLocked_iff (W : MW σ O N K) (M : Mem W.toNW) (fuel : Nat) (key : O) (s : σ) (R : Out σ O Unit) :
+theorem delItemLocked_iff (W : MW σ O N K) (M : Mem W.toNodeW) (fuel : Nat) (key : O) (s : σ) (R : Out σ O Unit) :
     DelItemLockedSteps W fuel key s R ↔ R = delItemLockedP W fuel key s := by
   rw [← then_last (delItemLockedP W fuel key s) R]
-  simp only [delItemLockedP, DelItemLockedSteps, clearNode_iff W.toNW M, forall_eq, then_bind]
+  simp only [delItemLockedP, DelItemLockedSteps, clearNode_iff W.toNodeW M, forall_eq, then_bind]
 
 /-- `DelItemLockedSteps` with the lock of the od. -/
 def DelItemSteps (W : MW σ O N K) (fuel : Nat) (key : O) (s : σ) (R : Out σ O Unit) : Prop :=
   ∀ I, DelItemLockedSteps W fuel key (W.enter s) I → WithLock W.enter W.leave (fun _ => I) s R
-theorem delItem_iff (W : MW σ O N K) (M : Mem W.toNW) (fuel : Nat) (key : O) (s : σ) (R : Out σ O Unit) :
+theorem delItem_iff (W : MW σ O N K) (M : Mem W.toNodeW) (fuel : Nat) (key : O) (s : σ) (R : Out σ O Unit) :
     DelItemSteps W fuel key s R ↔ R = delItemP W fuel key s := by
   simp only [DelItemSteps, delItemLocked_iff W M, forall_eq, delItemP]
   exact critical_iff W.enter W.leave (delItemLockedP W fuel key) s R
@@ -150,7 +150,7 @@ def assSubP (W : MW σ O N K) (fuel : Nat) (v : O) (w : Option O) : JM σ O Unit
 /-- `od[v] = w` is `SetItemSteps`, and `del od[v]`, a NULL `w`, is `DelItemSteps`. -/
 def AssSubSteps (W : MW σ O N K) (fuel : Nat) (v : O) (w : Option O) (s : σ) (R : Out σ O Unit) : Prop :=
   (w = none → DelItemSteps W fuel v s R) ∧ ∀ x, w = some x → SetItemSteps W fuel v x s R
-theorem assSub_iff (W : MW σ O N K) (M : Mem W.toNW) (fuel : Nat) (v : O) (w : Option O) (s : σ) (R : Out σ O Unit) :
+theorem assSub_iff (W : MW σ O N K) (M : Mem W.toNodeW) (fuel : Nat) (v : O) (w : Option O) (s : σ) (R : Out σ O Unit) :
     AssSubSteps W fuel v w s R ↔ R = assSubP W fuel v w s := by
   simp only [AssSubSteps, delItem_iff W M, setItem_iff]
   cases w <;> simp [assSubP]
@@ -200,12 +200,12 @@ theorem setdefault_iff (H : OW σ O N K) (fuel : Nat) (self key dflt : O) (s : �
 /-- `OrderedDict.pop(self, key, default_value)`; `none` is no default. -/
 def popP (W : MW σ O N K) (fuel : Nat) (key : O) (dflt : Option O) : JM σ O O := do
   let hash ← W.ow.hash key
-  popkeyP (full W.toNW fuel) key dflt hash
+  popkeyP (full W.toNodeW fuel) key dflt hash
 
 /-- The outcome `R` of `od.pop(key)` and `od.pop(key, default)`: `hash(key)` once, whose exception goes out, also for an empty od;
 then `_odict_popkey_hash` (`PopkeySteps`) with this hash and the default. No method of a subclass is called. -/
 def PopSteps (W : MW σ O N K) (fuel : Nat) (key : O) (dflt : Option O) (s : σ) (R : Out σ O O) : Prop :=
-  Then (W.ow.hash key s) R fun hash s => PopkeySteps (full W.toNW fuel) key dflt hash s R
+  Then (W.ow.hash key s) R fun hash s => PopkeySteps (full W.toNodeW fuel) key dflt hash s R
 
 theorem pop_iff (W : MW σ O N K) (fuel : Nat) (key : O) (dflt : Option O) (s : σ) (R : Out σ O O) :
     PopSteps W fuel key dflt s R ↔ R = popP W fuel key dflt s := by
@@ -216,16 +216,16 @@ theorem pop_iff (W : MW σ O N K) (fuel : Nat) (key : O) (dflt : Option O) (s : 
 /-- `OrderedDict.clear(self)`. -/
 def clearP (H : OW σ O N K) (fuel : Nat) (self : O) : JM σ O O := do
   change (H.od self).dictClear
-  clearNodesP (H.od self).toNW fuel
+  clearNodesP (H.od self).toNodeW fuel
   return H.none
 
 /-- The outcome `R` of `od.clear()`: the dict is cleared, with what the finalizers of its items do; on what they left all nodes go
 (`ClearNodesSteps`); `None`. -/
 def ClearSteps (H : OW σ O N K) (fuel : Nat) (self : O) (s : σ) (R : Out σ O O) : Prop :=
-  ∀ I, ClearNodesSteps (H.od self).toNW fuel ((H.od self).dictClear s) I → Then I R fun _ s => R = (.ok H.none, s)
+  ∀ I, ClearNodesSteps (H.od self).toNodeW fuel ((H.od self).dictClear s) I → Then I R fun _ s => R = (.ok H.none, s)
 
 omit [DecidableEq N] [DecidableEq K] in
-theorem clear_iff (H : OW σ O N K) (fuel : Nat) (self : O) (M : Mem (H.od self).toNW) (s : σ) (R : Out σ O O) :
+theorem clear_iff (H : OW σ O N K) (fuel : Nat) (self : O) (M : Mem (H.od self).toNodeW) (s : σ) (R : Out σ O O) :
     ClearSteps H fuel self s R ↔ R = clearP H fuel self s := by
   rw [← then_last (clearP H fuel self s) R]
   simp only [clearP, ClearSteps, clearNodes_iff _ M, forall_eq, then_bind, then_change, then_pure]
@@ -366,17 +366,17 @@ def moveP (H : OW σ O N K) (fuel : Nat) (self key : O) (last : Bool) : JM σ O 
   | some first =>
     let node ← read fun s => if last then (W.od s).last.getD first else first
     if key ≠ (← read fun s => (W.od s).key node) then
-      match ← findP (full W.toNW fuel) key with
+      match ← findP (full W.toNodeW fuel) key with
       | none => raise (W.ow.keyError (some key))
       | some node =>
         if last then
           if (← read fun s => (W.od s).last) ≠ some node then
-            change (modOd W.toNW (removeNode node))
-            change (modOd W.toNW (addTail node))
+            change (modOd W.toNodeW (removeNode node))
+            change (modOd W.toNodeW (addTail node))
         else
           if (← read fun s => (W.od s).first) ≠ some node then
-            change (modOd W.toNW (removeNode node))
-            change (modOd W.toNW (addHead node))
+            change (modOd W.toNodeW (removeNode node))
+            change (modOd W.toNodeW (addHead node))
     return H.none
 
 /-- The outcome `R` of `od.move_to_end(key, last)`. `KeyError(key)` for an empty od, without a call of `hash`. If the last node, or
@@ -389,7 +389,7 @@ def MoveSteps (H : OW σ O N K) (fuel : Nat) (self key : O) (last : Bool) (s : �
   ∀ first, (W.od s).first = some first →
     let node := if last then (W.od s).last.getD first else first
     (key = (W.od s).key node → R = (.ok H.none, s)) ∧
-    (key ≠ (W.od s).key node → ∀ I, FindSteps (full W.toNW fuel) key s I → Then I R fun found s =>
+    (key ≠ (W.od s).key node → ∀ I, FindSteps (full W.toNodeW fuel) key s I → Then I R fun found s =>
       let atEnd := if last then (W.od s).last else (W.od s).first
       let put (n : N) (od : OdF O N K) : OdF O N K := if last then addTail n od else addHead n od
       (found = none → R = (.error (W.ow.keyError (some key)), s)) ∧
@@ -397,7 +397,7 @@ def MoveSteps (H : OW σ O N K) (fuel : Nat) (self key : O) (last : Bool) (s : �
         (atEnd = some n → R = (.ok H.none, s)) ∧
         (atEnd ≠ some n → R = (.ok H.none, W.setOd (put n (removeNode n (W.od s))) s)))
 
-theorem move_iff (H : OW σ O N K) (fuel : Nat) (self key : O) (last : Bool) (M : Mem (H.od self).toNW) (s : σ) (R : Out σ O O) :
+theorem move_iff (H : OW σ O N K) (fuel : Nat) (self key : O) (last : Bool) (M : Mem (H.od self).toNodeW) (s : σ) (R : Out σ O O) :
     MoveSteps H fuel self key last s R ↔ R = moveP H fuel self key last s := by
   rw [← then_last (moveP H fuel self key last s) R]
   simp only [moveP, MoveSteps, find_iff, forall_eq, then_bind, then_read]
@@ -566,13 +566,13 @@ theorem setItemLockedBody_proven : SetItemLockedBody := fun _ _ _ _ _ _ _ H fuel
 def SetItemBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self key value : O) s R,
   SetItemSteps (H.od self) fuel key value s R ↔ R = setItemP (H.od self) fuel key value s
 theorem setItemBody_proven : SetItemBody := fun _ _ _ _ _ _ _ H fuel self => setItem_iff (H.od self) fuel
-def DelItemLockedBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self key : O) s R, Mem (H.od self).toNW →
+def DelItemLockedBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self key : O) s R, Mem (H.od self).toNodeW →
   (DelItemLockedSteps (H.od self) fuel key s R ↔ R = delItemLockedP (H.od self) fuel key s)
 theorem delItemLockedBody_proven : DelItemLockedBody := fun _ _ _ _ _ _ _ H fuel self key s R M => delItemLocked_iff (H.od self) M fuel key s R
-def DelItemBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self key : O) s R, Mem (H.od self).toNW →
+def DelItemBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self key : O) s R, Mem (H.od self).toNodeW →
   (DelItemSteps (H.od self) fuel key s R ↔ R = delItemP (H.od self) fuel key s)
 theorem delItemBody_proven : DelItemBody := fun _ _ _ _ _ _ _ H fuel self key s R M => delItem_iff (H.od self) M fuel key s R
-def AssSubBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self v : O) (w : Option O) s R, Mem (H.od self).toNW →
+def AssSubBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self v : O) (w : Option O) s R, Mem (H.od self).toNodeW →
   (AssSubSteps (H.od self) fuel v w s R ↔ R = assSubP (H.od self) fuel v w s)
 theorem assSubBody_proven : AssSubBody := fun _ _ _ _ _ _ _ H fuel self v w s R M => assSub_iff (H.od self) M fuel v w s R
 def SetdefaultBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self key dflt : O) s R,
@@ -581,14 +581,14 @@ theorem setdefaultBody_proven : SetdefaultBody := fun _ _ _ _ _ _ _ => setdefaul
 def PopBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self key : O) (dflt : Option O) s R,
   PopSteps (H.od self) fuel key dflt s R ↔ R = popP (H.od self) fuel key dflt s
 theorem popBody_proven : PopBody := fun _ _ _ _ _ _ _ H fuel self => pop_iff (H.od self) fuel
-def ClearBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self : O) s R, Mem (H.od self).toNW →
+def ClearBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self : O) s R, Mem (H.od self).toNodeW →
   (ClearSteps H fuel self s R ↔ R = clearP H fuel self s)
 theorem clearBody_proven : ClearBody := fun _ _ _ _ _ _ _ H fuel self s R M => clear_iff H fuel self M s R
 def NewOdBody : Prop := ForAll fun H _ => ∀ s R, NewOdSteps H s R ↔ R = newOdP H s
 theorem newOdBody_proven : NewOdBody := fun _ _ _ _ _ _ _ H _ => newOd_iff H
 def CopyBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self : O) s R, CopySteps H fuel self s R ↔ R = copyP H fuel self s
 theorem copyBody_proven : CopyBody := fun _ _ _ _ _ _ _ => copy_iff
-def MoveBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self key : O) (last : Bool) s R, Mem (H.od self).toNW →
+def MoveBody : Prop := ForAll fun {_ O _ _} _ _ _ H fuel => ∀ (self key : O) (last : Bool) s R, Mem (H.od self).toNodeW →
   (MoveSteps H fuel self key last s R ↔ R = moveP H fuel self key last s)
 theorem moveBody_proven : MoveBody := fun _ _ _ _ _ _ _ H fuel self key last s R M => move_iff H fuel self key last M s R
 def SizeofBody : Prop := ForAll fun {_ O _ _} _ _ _ H _ => ∀ (self : O) s R, SizeofSteps (H.od self) s R ↔ R = sizeofP (H.od self) s
