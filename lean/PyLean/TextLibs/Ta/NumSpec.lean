@@ -327,6 +327,7 @@ theorem itn_spec : ItnSpec itn := by
   · simp only [itn, h]; show (if _ then _ else _) = _; rw [if_neg h1, if_neg h2]; rfl
 /-- The range of a field of `d` bytes: 0 to 8^(d-1)-1, and with GNU numbers -256^(d-1) to 256^(d-1)-1 -/
 def InField (d : Nat) (fmt n : Int) : Prop := 0 ≤ n ∧ n < 8 ^ (d - 1) ∨ fmt = 1 ∧ -256 ^ (d - 1) ≤ n ∧ n < 256 ^ (d - 1)
+instance (d : Nat) (fmt n : Int) : Decidable (InField d fmt n) := inferInstanceAs (Decidable (_ ∨ _))
 /-- A number in the range of the format is written in `d` bytes and read back, and one that is not is refused. -/
 def NumberLaw (w : Num → Nat → Int → Py B) (r : B → Py Int) : Prop := ∀ (n : Int) (d : Nat) (fmt : Int), 2 ≤ d →
   (InField d fmt n → ∃ b, w (.int n) d fmt = .ok b ∧ b.length = d ∧ r b = .ok n) ∧ (¬InField d fmt n → w (.int n) d fmt = .error (.valueError "overflow in number field"))
