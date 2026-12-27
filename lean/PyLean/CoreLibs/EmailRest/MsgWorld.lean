@@ -181,7 +181,7 @@ def Free (b t : T) : Prop := ∀ x ∈ linesOf t, (cs "--" ++ b).isPrefixOf x = 
 mutual
 /-- The first Content-Transfer-Encoding, if there is one, is one that changes nothing; another one is a defect of a multipart (feedparser.py:323-326). -/
 def PlainCoding (h : List (T × T)) : Prop := ∀ p, h.find? (fun p => lowerT p.1 == cs "content-transfer-encoding") = some p → lowerT p.2 = cs "7bit" ∨ lowerT p.2 = cs "8bit" ∨ lowerT p.2 = cs "binary"
-/-- The normal form: good headers that name the kind; the main type of a text is not `multipart` or `message`; no carriage return in a text; a multipart has no coding, a part, and a boundary that is not empty, has only letters and digits and begins no line of its preamble or its parts, and it is not a digest -/
+/-- The normal form: good headers that name the kind; the main type of a text is not `multipart` or `message`; no carriage return in a text; a multipart has no coding or one that changes nothing (`PlainCoding`), a part, and a boundary that is not empty, has only letters and digits and begins no line of its preamble or its parts, and it is not a digest -/
 def Tree.Normal (K : Kinds) : Tree → Prop
   | .leaf h t => (∀ p ∈ h, GoodHead p) ∧ 13 ∉ t ∧ (K.ctype h (cs "text/plain")).takeWhile (· != 47) ≠ cs "multipart" ∧ (K.ctype h (cs "text/plain")).takeWhile (· != 47) ≠ cs "message"
   | .inner h m => (∀ p ∈ h, GoodHead p) ∧ K.ctype h (cs "text/plain") = cs "message/rfc822" ∧ m.Normal K

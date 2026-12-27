@@ -17,5 +17,5 @@ Lib/email/feedparser.py	184	195	FeedParser.close	close(self)	modelled	email-feed
 Lib/email/feedparser.py	197	208	FeedParser._new_message	_new_message(self)	modelled	email-feed-parser	
 Lib/email/feedparser.py	210	216	FeedParser._pop_message	_pop_message(self)	modelled	email-feed-parser	
 Lib/email/feedparser.py	218	470	FeedParser._parsegen	_parsegen(self)	modelled	email-feed-parser,email-epilogue-lost	
-Lib/email/feedparser.py	472	529	FeedParser._parse_headers	_parse_headers(self, lines)	todo		awaiting re-review: email-feed-parser
+Lib/email/feedparser.py	472	529	FeedParser._parse_headers	_parse_headers(self, lines)	modelled	email-feed-parser	
 Lib/email/feedparser.py	535	536	BytesFeedParser.feed	feed(self, data)	modelled	email-feed-parser	

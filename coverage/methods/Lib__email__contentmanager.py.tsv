@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/email/contentmanager.py	10	12	ContentManager.__init__	__init__(self)	todo		awaiting re-review: email-content
+Lib/email/contentmanager.py	10	12	ContentManager.__init__	__init__(self)	modelled	email-content	
 Lib/email/contentmanager.py	14	15	ContentManager.add_get_handler	add_get_handler(self, key, handler)	modelled	email-content	
 Lib/email/contentmanager.py	17	26	ContentManager.get_content	get_content(self, msg, *args, **kw)	modelled	email-content	
 Lib/email/contentmanager.py	28	29	ContentManager.add_set_handler	add_set_handler(self, typekey, handler)	modelled	email-content	

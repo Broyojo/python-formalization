@@ -1,57 +1,57 @@
 file	line	endline	name	signature	status	entry	note
-Lib/socketserver.py	200	205	BaseServer.__init__	__init__(self, server_address, RequestHandlerClass)	todo		awaiting re-review: socketserver-loop
-Lib/socketserver.py	207	213	BaseServer.server_activate	server_activate(self)	todo		awaiting re-review: socketserver-base
-Lib/socketserver.py	215	242	BaseServer.serve_forever	serve_forever(self, poll_interval=0.5)	todo		awaiting re-review: socketserver-loop,socketserver-serve-law
-Lib/socketserver.py	244	252	BaseServer.shutdown	shutdown(self)	todo		awaiting re-review: socketserver-loop
-Lib/socketserver.py	254	260	BaseServer.service_actions	service_actions(self)	todo		awaiting re-review: socketserver-base
-Lib/socketserver.py	273	300	BaseServer.handle_request	handle_request(self)	todo		awaiting re-review: socketserver-loop
-Lib/socketserver.py	302	323	BaseServer._handle_request_noblock	_handle_request_noblock(self)	todo		awaiting re-review: socketserver-loop,socketserver-serve-law
-Lib/socketserver.py	325	330	BaseServer.handle_timeout	handle_timeout(self)	todo		awaiting re-review: socketserver-base
-Lib/socketserver.py	332	338	BaseServer.verify_request	verify_request(self, request, client_address)	todo		awaiting re-review: socketserver-base
-Lib/socketserver.py	340	347	BaseServer.process_request	process_request(self, request, client_address)	todo		awaiting re-review: socketserver-base,socketserver-serve-law
-Lib/socketserver.py	349	355	BaseServer.server_close	server_close(self)	todo		awaiting re-review: socketserver-base
-Lib/socketserver.py	357	359	BaseServer.finish_request	finish_request(self, request, client_address)	todo		awaiting re-review: socketserver-base,socketserver-serve-law
-Lib/socketserver.py	361	363	BaseServer.shutdown_request	shutdown_request(self, request)	todo		awaiting re-review: socketserver-base
-Lib/socketserver.py	365	367	BaseServer.close_request	close_request(self, request)	todo		awaiting re-review: socketserver-base
-Lib/socketserver.py	369	380	BaseServer.handle_error	handle_error(self, request, client_address)	todo		awaiting re-review: socketserver-base
-Lib/socketserver.py	382	383	BaseServer.__enter__	__enter__(self)	todo		awaiting re-review: socketserver-base
-Lib/socketserver.py	385	386	BaseServer.__exit__	__exit__(self, *args)	todo		awaiting re-review: socketserver-base
-Lib/socketserver.py	447	458	TCPServer.__init__	__init__(self, server_address, RequestHandlerClass, bind_and_activate=True)	todo		awaiting re-review: socketserver-tcp
-Lib/socketserver.py	460	476	TCPServer.server_bind	server_bind(self)	todo		awaiting re-review: socketserver-tcp
-Lib/socketserver.py	478	484	TCPServer.server_activate	server_activate(self)	todo		awaiting re-review: socketserver-tcp
-Lib/socketserver.py	486	492	TCPServer.server_close	server_close(self)	todo		awaiting re-review: socketserver-tcp
-Lib/socketserver.py	494	500	TCPServer.fileno	fileno(self)	todo		awaiting re-review: socketserver-tcp
-Lib/socketserver.py	502	508	TCPServer.get_request	get_request(self)	todo		awaiting re-review: socketserver-tcp
-Lib/socketserver.py	510	518	TCPServer.shutdown_request	shutdown_request(self, request)	todo		awaiting re-review: socketserver-tcp,socketserver-serve-law
-Lib/socketserver.py	520	522	TCPServer.close_request	close_request(self, request)	todo		awaiting re-review: socketserver-tcp,socketserver-serve-law
-Lib/socketserver.py	537	539	UDPServer.get_request	get_request(self)	todo		awaiting re-review: socketserver-udp
-Lib/socketserver.py	541	543	UDPServer.server_activate	server_activate(self)	todo		awaiting re-review: socketserver-udp
-Lib/socketserver.py	545	547	UDPServer.shutdown_request	shutdown_request(self, request)	todo		awaiting re-review: socketserver-udp
-Lib/socketserver.py	549	551	UDPServer.close_request	close_request(self, request)	todo		awaiting re-review: socketserver-udp
-Lib/socketserver.py	563	596	ForkingMixIn.collect_children	collect_children(self, *, blocking=False)	todo		awaiting re-review: socketserver-forking
-Lib/socketserver.py	598	603	ForkingMixIn.handle_timeout	handle_timeout(self)	todo		awaiting re-review: socketserver-forking
-Lib/socketserver.py	605	610	ForkingMixIn.service_actions	service_actions(self)	todo		awaiting re-review: socketserver-forking
-Lib/socketserver.py	612	635	ForkingMixIn.process_request	process_request(self, request, client_address)	todo		awaiting re-review: socketserver-forking
-Lib/socketserver.py	637	639	ForkingMixIn.server_close	server_close(self)	todo		awaiting re-review: socketserver-forking
-Lib/socketserver.py	646	650	_Threads.append	append(self, thread)	todo		awaiting re-review: socketserver-threads
-Lib/socketserver.py	652	654	_Threads.pop_all	pop_all(self)	todo		awaiting re-review: socketserver-threads
-Lib/socketserver.py	656	658	_Threads.join	join(self)	todo		awaiting re-review: socketserver-threads
-Lib/socketserver.py	660	661	_Threads.reap	reap(self)	todo		awaiting re-review: socketserver-threads
-Lib/socketserver.py	668	669	_NoThreads.append	append(self, thread)	todo		awaiting re-review: socketserver-threads
-Lib/socketserver.py	671	672	_NoThreads.join	join(self)	todo		awaiting re-review: socketserver-threads
-Lib/socketserver.py	687	698	ThreadingMixIn.process_request_thread	process_request_thread(self, request, client_address)	todo		awaiting re-review: socketserver-threads
-Lib/socketserver.py	700	708	ThreadingMixIn.process_request	process_request(self, request, client_address)	todo		awaiting re-review: socketserver-threads
-Lib/socketserver.py	710	712	ThreadingMixIn.server_close	server_close(self)	todo		awaiting re-review: socketserver-threads
-Lib/socketserver.py	757	765	BaseRequestHandler.__init__	__init__(self, request, client_address, server)	todo		awaiting re-review: socketserver-handlers
-Lib/socketserver.py	767	768	BaseRequestHandler.setup	setup(self)	todo		awaiting re-review: socketserver-handlers
-Lib/socketserver.py	770	771	BaseRequestHandler.handle	handle(self)	todo		awaiting re-review: socketserver-handlers
-Lib/socketserver.py	773	774	BaseRequestHandler.finish	finish(self)	todo		awaiting re-review: socketserver-handlers
-Lib/socketserver.py	806	817	StreamRequestHandler.setup	setup(self)	todo		awaiting re-review: socketserver-handlers
-Lib/socketserver.py	819	828	StreamRequestHandler.finish	finish(self)	todo		awaiting re-review: socketserver-handlers
-Lib/socketserver.py	835	836	_SocketWriter.__init__	__init__(self, sock)	todo		awaiting re-review: socketserver-writer
-Lib/socketserver.py	838	839	_SocketWriter.writable	writable(self)	todo		awaiting re-review: socketserver-writer
-Lib/socketserver.py	841	844	_SocketWriter.write	write(self, b)	todo		awaiting re-review: socketserver-writer
-Lib/socketserver.py	846	847	_SocketWriter.fileno	fileno(self)	todo		awaiting re-review: socketserver-writer
-Lib/socketserver.py	853	857	DatagramRequestHandler.setup	setup(self)	todo		awaiting re-review: socketserver-handlers
-Lib/socketserver.py	859	860	DatagramRequestHandler.finish	finish(self)	todo		awaiting re-review: socketserver-handlers
-Lib/socketserver.py	863	869	__getattr__	__getattr__(name)	todo		awaiting re-review: socketserver-getattr
+Lib/socketserver.py	200	205	BaseServer.__init__	__init__(self, server_address, RequestHandlerClass)	modelled	socketserver-loop	
+Lib/socketserver.py	207	213	BaseServer.server_activate	server_activate(self)	modelled	socketserver-base	
+Lib/socketserver.py	215	242	BaseServer.serve_forever	serve_forever(self, poll_interval=0.5)	modelled	socketserver-loop,socketserver-serve-law	
+Lib/socketserver.py	244	252	BaseServer.shutdown	shutdown(self)	modelled	socketserver-loop	
+Lib/socketserver.py	254	260	BaseServer.service_actions	service_actions(self)	modelled	socketserver-base	
+Lib/socketserver.py	273	300	BaseServer.handle_request	handle_request(self)	modelled	socketserver-loop	
+Lib/socketserver.py	302	323	BaseServer._handle_request_noblock	_handle_request_noblock(self)	modelled	socketserver-loop,socketserver-serve-law	
+Lib/socketserver.py	325	330	BaseServer.handle_timeout	handle_timeout(self)	modelled	socketserver-base	
+Lib/socketserver.py	332	338	BaseServer.verify_request	verify_request(self, request, client_address)	modelled	socketserver-base	
+Lib/socketserver.py	340	347	BaseServer.process_request	process_request(self, request, client_address)	modelled	socketserver-base,socketserver-serve-law	
+Lib/socketserver.py	349	355	BaseServer.server_close	server_close(self)	modelled	socketserver-base	
+Lib/socketserver.py	357	359	BaseServer.finish_request	finish_request(self, request, client_address)	modelled	socketserver-base,socketserver-serve-law	
+Lib/socketserver.py	361	363	BaseServer.shutdown_request	shutdown_request(self, request)	modelled	socketserver-base	
+Lib/socketserver.py	365	367	BaseServer.close_request	close_request(self, request)	modelled	socketserver-base	
+Lib/socketserver.py	369	380	BaseServer.handle_error	handle_error(self, request, client_address)	modelled	socketserver-base	
+Lib/socketserver.py	382	383	BaseServer.__enter__	__enter__(self)	modelled	socketserver-base	
+Lib/socketserver.py	385	386	BaseServer.__exit__	__exit__(self, *args)	modelled	socketserver-base	
+Lib/socketserver.py	447	458	TCPServer.__init__	__init__(self, server_address, RequestHandlerClass, bind_and_activate=True)	modelled	socketserver-tcp	
+Lib/socketserver.py	460	476	TCPServer.server_bind	server_bind(self)	modelled	socketserver-tcp	
+Lib/socketserver.py	478	484	TCPServer.server_activate	server_activate(self)	modelled	socketserver-tcp	
+Lib/socketserver.py	486	492	TCPServer.server_close	server_close(self)	modelled	socketserver-tcp	
+Lib/socketserver.py	494	500	TCPServer.fileno	fileno(self)	modelled	socketserver-tcp	
+Lib/socketserver.py	502	508	TCPServer.get_request	get_request(self)	modelled	socketserver-tcp	
+Lib/socketserver.py	510	518	TCPServer.shutdown_request	shutdown_request(self, request)	modelled	socketserver-tcp,socketserver-serve-law	
+Lib/socketserver.py	520	522	TCPServer.close_request	close_request(self, request)	modelled	socketserver-tcp,socketserver-serve-law	
+Lib/socketserver.py	537	539	UDPServer.get_request	get_request(self)	modelled	socketserver-udp	
+Lib/socketserver.py	541	543	UDPServer.server_activate	server_activate(self)	modelled	socketserver-udp	
+Lib/socketserver.py	545	547	UDPServer.shutdown_request	shutdown_request(self, request)	modelled	socketserver-udp	
+Lib/socketserver.py	549	551	UDPServer.close_request	close_request(self, request)	modelled	socketserver-udp	
+Lib/socketserver.py	563	596	ForkingMixIn.collect_children	collect_children(self, *, blocking=False)	modelled	socketserver-forking	
+Lib/socketserver.py	598	603	ForkingMixIn.handle_timeout	handle_timeout(self)	modelled	socketserver-forking	
+Lib/socketserver.py	605	610	ForkingMixIn.service_actions	service_actions(self)	modelled	socketserver-forking	
+Lib/socketserver.py	612	635	ForkingMixIn.process_request	process_request(self, request, client_address)	modelled	socketserver-forking	
+Lib/socketserver.py	637	639	ForkingMixIn.server_close	server_close(self)	modelled	socketserver-forking	
+Lib/socketserver.py	646	650	_Threads.append	append(self, thread)	modelled	socketserver-threads	
+Lib/socketserver.py	652	654	_Threads.pop_all	pop_all(self)	modelled	socketserver-threads	
+Lib/socketserver.py	656	658	_Threads.join	join(self)	modelled	socketserver-threads	
+Lib/socketserver.py	660	661	_Threads.reap	reap(self)	modelled	socketserver-threads	
+Lib/socketserver.py	668	669	_NoThreads.append	append(self, thread)	modelled	socketserver-threads	
+Lib/socketserver.py	671	672	_NoThreads.join	join(self)	modelled	socketserver-threads	
+Lib/socketserver.py	687	698	ThreadingMixIn.process_request_thread	process_request_thread(self, request, client_address)	modelled	socketserver-threads	
+Lib/socketserver.py	700	708	ThreadingMixIn.process_request	process_request(self, request, client_address)	modelled	socketserver-threads	
+Lib/socketserver.py	710	712	ThreadingMixIn.server_close	server_close(self)	modelled	socketserver-threads	
+Lib/socketserver.py	757	765	BaseRequestHandler.__init__	__init__(self, request, client_address, server)	modelled	socketserver-handlers	
+Lib/socketserver.py	767	768	BaseRequestHandler.setup	setup(self)	modelled	socketserver-handlers	
+Lib/socketserver.py	770	771	BaseRequestHandler.handle	handle(self)	modelled	socketserver-handlers	
+Lib/socketserver.py	773	774	BaseRequestHandler.finish	finish(self)	modelled	socketserver-handlers	
+Lib/socketserver.py	806	817	StreamRequestHandler.setup	setup(self)	modelled	socketserver-handlers	
+Lib/socketserver.py	819	828	StreamRequestHandler.finish	finish(self)	modelled	socketserver-handlers	
+Lib/socketserver.py	835	836	_SocketWriter.__init__	__init__(self, sock)	modelled	socketserver-writer	
+Lib/socketserver.py	838	839	_SocketWriter.writable	writable(self)	modelled	socketserver-writer	
+Lib/socketserver.py	841	844	_SocketWriter.write	write(self, b)	modelled	socketserver-writer	
+Lib/socketserver.py	846	847	_SocketWriter.fileno	fileno(self)	modelled	socketserver-writer	
+Lib/socketserver.py	853	857	DatagramRequestHandler.setup	setup(self)	modelled	socketserver-handlers	
+Lib/socketserver.py	859	860	DatagramRequestHandler.finish	finish(self)	modelled	socketserver-handlers	
+Lib/socketserver.py	863	869	__getattr__	__getattr__(name)	modelled	socketserver-getattr	
