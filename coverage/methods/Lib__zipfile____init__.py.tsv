@@ -1,69 +1,69 @@
 file	line	endline	name	signature	status	entry	note
-Lib/zipfile/__init__.py	202	203	_Extra.__new__	__new__(cls, val, id=None)	todo		awaiting re-review: zf-extra
-Lib/zipfile/__init__.py	205	206	_Extra.__init__	__init__(self, val, id=None)	todo		awaiting re-review: zf-extra
-Lib/zipfile/__init__.py	209	215	_Extra.read_one	read_one(cls, raw)	todo		awaiting re-review: zf-extra
-Lib/zipfile/__init__.py	218	223	_Extra.split	split(cls, data)	todo		awaiting re-review: zf-extra
-Lib/zipfile/__init__.py	226	232	_Extra.strip	strip(cls, data, xids)	todo		awaiting re-review: zf-extra
-Lib/zipfile/__init__.py	235	252	_check_zipfile	_check_zipfile(fp)	todo		awaiting re-review: zf-is-zipfile,zf-is-zipfile-position
-Lib/zipfile/__init__.py	254	270	is_zipfile	is_zipfile(filename)	todo		awaiting re-review: zf-is-zipfile,zf-is-zipfile-position
-Lib/zipfile/__init__.py	272	283	_handle_prepended_data	_handle_prepended_data(endrec, debug=0)	todo		awaiting re-review: zf-is-zipfile
-Lib/zipfile/__init__.py	285	342	_EndRecData64	_EndRecData64(fpin, offset, endrec)	todo		awaiting re-review: zf-end-record,zf-end-found
-Lib/zipfile/__init__.py	345	402	_EndRecData	_EndRecData(fpin)	todo		awaiting re-review: zf-end-record,zf-end-found
-Lib/zipfile/__init__.py	404	420	_sanitize_filename	_sanitize_filename(filename)	todo		awaiting re-review: zf-info
-Lib/zipfile/__init__.py	450	482	ZipInfo.__init__	__init__(self, filename='NoName', date_time=(1980, 1, 1, 0, 0, 0))	todo		awaiting re-review: zf-info
-Lib/zipfile/__init__.py	489	490	ZipInfo._compresslevel	_compresslevel(self)	todo		awaiting re-review: zf-info
-Lib/zipfile/__init__.py	493	494	ZipInfo._compresslevel	_compresslevel(self, value)	todo		awaiting re-review: zf-info
-Lib/zipfile/__init__.py	496	516	ZipInfo.__repr__	__repr__(self)	todo		awaiting re-review: zf-info
-Lib/zipfile/__init__.py	518	566	ZipInfo.FileHeader	FileHeader(self, zip64=None)	todo		awaiting re-review: zf-header,zf-header-back
-Lib/zipfile/__init__.py	568	576	ZipInfo._encodeFilenameFlags	_encodeFilenameFlags(self)	todo		awaiting re-review: zf-header,zf-header-back
-Lib/zipfile/__init__.py	578	621	ZipInfo._decodeExtra	_decodeExtra(self, filename_crc)	todo		awaiting re-review: zf-decode-extra
-Lib/zipfile/__init__.py	624	660	ZipInfo.from_file	from_file(cls, filename, arcname=None, *, strict_timestamps=True)	todo		awaiting re-review: zf-from-file-root,zf-from-file
-Lib/zipfile/__init__.py	662	685	ZipInfo._for_archive	_for_archive(self, archive)	todo		awaiting re-review: zf-from-file
-Lib/zipfile/__init__.py	687	697	ZipInfo.is_dir	is_dir(self)	todo		awaiting re-review: zf-info
-Lib/zipfile/__init__.py	705	711	_gen_crc	_gen_crc(crc)	todo		awaiting re-review: zf-decrypter
-Lib/zipfile/__init__.py	721	756	_ZipDecrypter	_ZipDecrypter(pwd)	todo		awaiting re-review: zf-decrypter,zf-decrypt-encrypt
-Lib/zipfile/__init__.py	761	762	LZMACompressor.__init__	__init__(self)	todo		awaiting re-review: zf-lzma
-Lib/zipfile/__init__.py	764	769	LZMACompressor._init	_init(self)	todo		awaiting re-review: zf-lzma,zf-lzma-pieces
-Lib/zipfile/__init__.py	771	774	LZMACompressor.compress	compress(self, data)	todo		awaiting re-review: zf-lzma,zf-lzma-pieces
-Lib/zipfile/__init__.py	776	779	LZMACompressor.flush	flush(self)	todo		awaiting re-review: zf-lzma,zf-lzma-pieces
-Lib/zipfile/__init__.py	784	787	LZMADecompressor.__init__	__init__(self)	todo		awaiting re-review: zf-lzma
-Lib/zipfile/__init__.py	790	796	LZMADecompressor.needs_input	needs_input(self)	todo		awaiting re-review: zf-lzma
-Lib/zipfile/__init__.py	798	816	LZMADecompressor.decompress	decompress(self, data, max_length=-1)	todo		awaiting re-review: zf-lzma,zf-lzma-pieces
-Lib/zipfile/__init__.py	840	860	_check_compression	_check_compression(compression)	todo		awaiting re-review: zf-methods
-Lib/zipfile/__init__.py	863	878	_get_compressor	_get_compressor(compress_type, compresslevel=None)	todo		awaiting re-review: zf-methods
-Lib/zipfile/__init__.py	881	898	_get_decompressor	_get_decompressor(compress_type)	todo		awaiting re-review: zf-methods
-Lib/zipfile/__init__.py	902	908	_SharedFile.__init__	__init__(self, file, pos, close, lock, writing)	todo		awaiting re-review: zf-shared
-Lib/zipfile/__init__.py	910	911	_SharedFile.tell	tell(self)	todo		awaiting re-review: zf-shared,zf-shared-alone
-Lib/zipfile/__init__.py	913	924	_SharedFile.seek	seek(self, offset, whence=0)	todo		awaiting re-review: zf-shared,zf-shared-alone
-Lib/zipfile/__init__.py	926	935	_SharedFile.read	read(self, n=-1)	todo		awaiting re-review: zf-shared,zf-shared-alone
-Lib/zipfile/__init__.py	937	941	_SharedFile.close	close(self)	todo		awaiting re-review: zf-shared
-Lib/zipfile/__init__.py	945	947	_Tellable.__init__	__init__(self, fp)	todo		awaiting re-review: zf-tellable
-Lib/zipfile/__init__.py	949	952	_Tellable.write	write(self, data)	todo		awaiting re-review: zf-tellable
-Lib/zipfile/__init__.py	954	955	_Tellable.tell	tell(self)	todo		awaiting re-review: zf-tellable
-Lib/zipfile/__init__.py	957	958	_Tellable.flush	flush(self)	todo		awaiting re-review: zf-tellable
-Lib/zipfile/__init__.py	960	961	_Tellable.close	close(self)	todo		awaiting re-review: zf-tellable
-Lib/zipfile/__init__.py	978	1027	ZipExtFile.__init__	__init__(self, fileobj, mode, zipinfo, pwd=None, close_fileobj=False)	todo		awaiting re-review: zf-ext-object,zf-ext-stream
-Lib/zipfile/__init__.py	1030	1039	ZipExtFile._init_decrypter	_init_decrypter(self)	todo		awaiting re-review: zf-ext-object
-Lib/zipfile/__init__.py	1041	1053	ZipExtFile.__repr__	__repr__(self)	todo		awaiting re-review: zf-ext-object
-Lib/zipfile/__init__.py	1055	1069	ZipExtFile.readline	readline(self, limit=-1)	todo		awaiting re-review: zf-ext-read
-Lib/zipfile/__init__.py	1071	1082	ZipExtFile.peek	peek(self, n=1)	todo		awaiting re-review: zf-ext-read,zf-ext-stream
-Lib/zipfile/__init__.py	1084	1087	ZipExtFile.readable	readable(self)	todo		awaiting re-review: zf-ext-object
-Lib/zipfile/__init__.py	1089	1122	ZipExtFile.read	read(self, n=-1)	todo		awaiting re-review: zf-ext-read,zf-ext-stream
-Lib/zipfile/__init__.py	1124	1132	ZipExtFile._update_crc	_update_crc(self, newdata)	todo		awaiting re-review: zf-ext-step,zf-ext-stream
-Lib/zipfile/__init__.py	1134	1169	ZipExtFile.read1	read1(self, n)	todo		awaiting re-review: zf-ext-read,zf-ext-stream
-Lib/zipfile/__init__.py	1171	1221	ZipExtFile._read1	_read1(self, n)	todo		awaiting re-review: zf-ext-step,zf-ext-stream
-Lib/zipfile/__init__.py	1223	1237	ZipExtFile._read2	_read2(self, n)	todo		awaiting re-review: zf-ext-step,zf-ext-stream
-Lib/zipfile/__init__.py	1239	1244	ZipExtFile.close	close(self)	todo		awaiting re-review: zf-ext-object
-Lib/zipfile/__init__.py	1246	1249	ZipExtFile.seekable	seekable(self)	todo		awaiting re-review: zf-ext-object
-Lib/zipfile/__init__.py	1251	1314	ZipExtFile.seek	seek(self, offset, whence=os.SEEK_SET)	todo		awaiting re-review: zf-ext-seek,zf-ext-stream
-Lib/zipfile/__init__.py	1316	1322	ZipExtFile.tell	tell(self)	todo		awaiting re-review: zf-ext-seek,zf-ext-stream
-Lib/zipfile/__init__.py	1326	1334	_ZipWriteFile.__init__	__init__(self, zf, zinfo, zip64)	todo		awaiting re-review: zf-write-file
-Lib/zipfile/__init__.py	1337	1338	_ZipWriteFile._fileobj	_fileobj(self)	todo		awaiting re-review: zf-write-file
-Lib/zipfile/__init__.py	1341	1342	_ZipWriteFile.name	name(self)	todo		awaiting re-review: zf-write-file
-Lib/zipfile/__init__.py	1345	1346	_ZipWriteFile.mode	mode(self)	todo		awaiting re-review: zf-write-file
-Lib/zipfile/__init__.py	1348	1349	_ZipWriteFile.writable	writable(self)	todo		awaiting re-review: zf-write-file
-Lib/zipfile/__init__.py	1351	1368	_ZipWriteFile.write	write(self, data)	todo		awaiting re-review: zf-write-file
-Lib/zipfile/__init__.py	1370	1413	_ZipWriteFile.close	close(self)	todo		awaiting re-review: zf-write-file
+Lib/zipfile/__init__.py	202	203	_Extra.__new__	__new__(cls, val, id=None)	modelled	zf-extra	
+Lib/zipfile/__init__.py	205	206	_Extra.__init__	__init__(self, val, id=None)	modelled	zf-extra	
+Lib/zipfile/__init__.py	209	215	_Extra.read_one	read_one(cls, raw)	modelled	zf-extra	
+Lib/zipfile/__init__.py	218	223	_Extra.split	split(cls, data)	modelled	zf-extra	
+Lib/zipfile/__init__.py	226	232	_Extra.strip	strip(cls, data, xids)	modelled	zf-extra	
+Lib/zipfile/__init__.py	235	252	_check_zipfile	_check_zipfile(fp)	modelled	zf-is-zipfile,zf-is-zipfile-position	
+Lib/zipfile/__init__.py	254	270	is_zipfile	is_zipfile(filename)	modelled	zf-is-zipfile,zf-is-zipfile-position	
+Lib/zipfile/__init__.py	272	283	_handle_prepended_data	_handle_prepended_data(endrec, debug=0)	modelled	zf-is-zipfile	
+Lib/zipfile/__init__.py	285	342	_EndRecData64	_EndRecData64(fpin, offset, endrec)	modelled	zf-end-record,zf-end-found	
+Lib/zipfile/__init__.py	345	402	_EndRecData	_EndRecData(fpin)	modelled	zf-end-record,zf-end-found	
+Lib/zipfile/__init__.py	404	420	_sanitize_filename	_sanitize_filename(filename)	modelled	zf-info	
+Lib/zipfile/__init__.py	450	482	ZipInfo.__init__	__init__(self, filename='NoName', date_time=(1980, 1, 1, 0, 0, 0))	modelled	zf-info	
+Lib/zipfile/__init__.py	489	490	ZipInfo._compresslevel	_compresslevel(self)	modelled	zf-info	
+Lib/zipfile/__init__.py	493	494	ZipInfo._compresslevel	_compresslevel(self, value)	modelled	zf-info	
+Lib/zipfile/__init__.py	496	516	ZipInfo.__repr__	__repr__(self)	modelled	zf-info	
+Lib/zipfile/__init__.py	518	566	ZipInfo.FileHeader	FileHeader(self, zip64=None)	modelled	zf-header,zf-header-back	
+Lib/zipfile/__init__.py	568	576	ZipInfo._encodeFilenameFlags	_encodeFilenameFlags(self)	modelled	zf-header,zf-header-back	
+Lib/zipfile/__init__.py	578	621	ZipInfo._decodeExtra	_decodeExtra(self, filename_crc)	modelled	zf-decode-extra	
+Lib/zipfile/__init__.py	624	660	ZipInfo.from_file	from_file(cls, filename, arcname=None, *, strict_timestamps=True)	modelled	zf-from-file-root,zf-from-file	
+Lib/zipfile/__init__.py	662	685	ZipInfo._for_archive	_for_archive(self, archive)	modelled	zf-from-file	
+Lib/zipfile/__init__.py	687	697	ZipInfo.is_dir	is_dir(self)	modelled	zf-info	
+Lib/zipfile/__init__.py	705	711	_gen_crc	_gen_crc(crc)	modelled	zf-decrypter	
+Lib/zipfile/__init__.py	721	756	_ZipDecrypter	_ZipDecrypter(pwd)	modelled	zf-decrypter,zf-decrypt-encrypt	
+Lib/zipfile/__init__.py	761	762	LZMACompressor.__init__	__init__(self)	modelled	zf-lzma	
+Lib/zipfile/__init__.py	764	769	LZMACompressor._init	_init(self)	modelled	zf-lzma,zf-lzma-pieces	
+Lib/zipfile/__init__.py	771	774	LZMACompressor.compress	compress(self, data)	modelled	zf-lzma,zf-lzma-pieces	
+Lib/zipfile/__init__.py	776	779	LZMACompressor.flush	flush(self)	modelled	zf-lzma,zf-lzma-pieces	
+Lib/zipfile/__init__.py	784	787	LZMADecompressor.__init__	__init__(self)	modelled	zf-lzma	
+Lib/zipfile/__init__.py	790	796	LZMADecompressor.needs_input	needs_input(self)	modelled	zf-lzma	
+Lib/zipfile/__init__.py	798	816	LZMADecompressor.decompress	decompress(self, data, max_length=-1)	modelled	zf-lzma,zf-lzma-pieces	
+Lib/zipfile/__init__.py	840	860	_check_compression	_check_compression(compression)	modelled	zf-methods	
+Lib/zipfile/__init__.py	863	878	_get_compressor	_get_compressor(compress_type, compresslevel=None)	modelled	zf-methods	
+Lib/zipfile/__init__.py	881	898	_get_decompressor	_get_decompressor(compress_type)	modelled	zf-methods	
+Lib/zipfile/__init__.py	902	908	_SharedFile.__init__	__init__(self, file, pos, close, lock, writing)	todo		withdrawn: zf-shared: the body assigns six attributes (:903-908) and the result Shared has only pos and the state of _file. (1) self.seekable = file.seekable: shInit runs the step `look` and throws its value away (M U Unit), so a body that stores nothing, or None, passes; it is public and ZipExtFile.__init__ calls it. (2) self._close, self._lock and self._writing are not in the object, which only a Lean comment says: a body that drops or swaps them passes. (3) That _file is the file given is not stated either. The difftest does not compare what is stored. Put seekable (the value that the attribute of the file gives), the three arguments and the file into the object, state them, and refute a lost seekable and swapped callbacks.
+Lib/zipfile/__init__.py	910	911	_SharedFile.tell	tell(self)	modelled	zf-shared,zf-shared-alone	
+Lib/zipfile/__init__.py	913	924	_SharedFile.seek	seek(self, offset, whence=0)	modelled	zf-shared,zf-shared-alone	
+Lib/zipfile/__init__.py	926	935	_SharedFile.read	read(self, n=-1)	modelled	zf-shared,zf-shared-alone	
+Lib/zipfile/__init__.py	937	941	_SharedFile.close	close(self)	modelled	zf-shared	
+Lib/zipfile/__init__.py	945	947	_Tellable.__init__	__init__(self, fp)	todo		withdrawn: zf-tellable: self.fp = fp (:946), half of the body, is not in the model: tlInit only sets the offset to 0, and the English does not say it. A body that never keeps the file, or keeps another object, passes; the difftest compares only offset. The note called the body constant, which it is not, since it stores its argument (the note is corrected). Put fp into the object, state that it is the argument, and refute a body without it.
+Lib/zipfile/__init__.py	949	952	_Tellable.write	write(self, data)	modelled	zf-tellable	
+Lib/zipfile/__init__.py	954	955	_Tellable.tell	tell(self)	modelled	zf-tellable	
+Lib/zipfile/__init__.py	957	958	_Tellable.flush	flush(self)	modelled	zf-tellable	
+Lib/zipfile/__init__.py	960	961	_Tellable.close	close(self)	modelled	zf-tellable	
+Lib/zipfile/__init__.py	978	1027	ZipExtFile.__init__	__init__(self, fileobj, mode, zipinfo, pwd=None, close_fileobj=False)	todo		withdrawn: zf-ext-object: self._fileobj = fileobj (:978-1027) is not in Ext, and the entry does not say so: the notes said that the object has all its attributes (corrected). A body that keeps another object, or none, passes. All other attributes, their order, the exceptions and the calls are right and pinned, and zf-ext-stream holds. Put the file into the object, state that it is the argument, and refute a body without it.
+Lib/zipfile/__init__.py	1030	1039	ZipExtFile._init_decrypter	_init_decrypter(self)	modelled	zf-ext-object	
+Lib/zipfile/__init__.py	1041	1053	ZipExtFile.__repr__	__repr__(self)	modelled	zf-ext-object	
+Lib/zipfile/__init__.py	1055	1069	ZipExtFile.readline	readline(self, limit=-1)	modelled	zf-ext-read	
+Lib/zipfile/__init__.py	1071	1082	ZipExtFile.peek	peek(self, n=1)	modelled	zf-ext-read,zf-ext-stream	
+Lib/zipfile/__init__.py	1084	1087	ZipExtFile.readable	readable(self)	modelled	zf-ext-object	
+Lib/zipfile/__init__.py	1089	1122	ZipExtFile.read	read(self, n=-1)	modelled	zf-ext-read,zf-ext-stream	
+Lib/zipfile/__init__.py	1124	1132	ZipExtFile._update_crc	_update_crc(self, newdata)	modelled	zf-ext-step,zf-ext-stream	
+Lib/zipfile/__init__.py	1134	1169	ZipExtFile.read1	read1(self, n)	modelled	zf-ext-read,zf-ext-stream	
+Lib/zipfile/__init__.py	1171	1221	ZipExtFile._read1	_read1(self, n)	modelled	zf-ext-step,zf-ext-stream	
+Lib/zipfile/__init__.py	1223	1237	ZipExtFile._read2	_read2(self, n)	modelled	zf-ext-step,zf-ext-stream	
+Lib/zipfile/__init__.py	1239	1244	ZipExtFile.close	close(self)	modelled	zf-ext-object	
+Lib/zipfile/__init__.py	1246	1249	ZipExtFile.seekable	seekable(self)	modelled	zf-ext-object	
+Lib/zipfile/__init__.py	1251	1314	ZipExtFile.seek	seek(self, offset, whence=os.SEEK_SET)	modelled	zf-ext-seek,zf-ext-stream	
+Lib/zipfile/__init__.py	1316	1322	ZipExtFile.tell	tell(self)	modelled	zf-ext-seek,zf-ext-stream	
+Lib/zipfile/__init__.py	1326	1334	_ZipWriteFile.__init__	__init__(self, zf, zinfo, zip64)	todo		withdrawn: zf-write-file: self._zinfo = zinfo (:1327) and self._zipfile = zf (:1329) are not results of wrInit: info, fp and the other attributes of the ZipFile are in the state Wr before the call, so a body without either assignment is the same function and passes; the entry does not say so. _zip64, _compressor and the three zeros are right and pinned. Give wrInit the two arguments, state the attributes of the new object, and refute a body that loses one.
+Lib/zipfile/__init__.py	1337	1338	_ZipWriteFile._fileobj	_fileobj(self)	modelled	zf-write-file	
+Lib/zipfile/__init__.py	1341	1342	_ZipWriteFile.name	name(self)	modelled	zf-write-file	
+Lib/zipfile/__init__.py	1345	1346	_ZipWriteFile.mode	mode(self)	modelled	zf-write-file	
+Lib/zipfile/__init__.py	1348	1349	_ZipWriteFile.writable	writable(self)	modelled	zf-write-file	
+Lib/zipfile/__init__.py	1351	1368	_ZipWriteFile.write	write(self, data)	modelled	zf-write-file	
+Lib/zipfile/__init__.py	1370	1413	_ZipWriteFile.close	close(self)	modelled	zf-write-file	
 Lib/zipfile/__init__.py	1448	1542	ZipFile.__init__	__init__(self, file, mode='r', compression=ZIP_STORED, allowZip64=True, compresslevel=None, *, strict_timestamps=True, metadata_encoding=None)	todo		
 Lib/zipfile/__init__.py	1544	1545	ZipFile.__enter__	__enter__(self)	todo		
 Lib/zipfile/__init__.py	1547	1548	ZipFile.__exit__	__exit__(self, type, value, traceback)	todo		

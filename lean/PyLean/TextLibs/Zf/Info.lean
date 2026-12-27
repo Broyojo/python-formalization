@@ -49,7 +49,7 @@ def sanitize (o : Os) (s : T) : T :=
 
 /-! ### `ZipInfo` (:422-697) -/
 
-/-- A ZipInfo with the slots of :425-447. `headerOffset`, `crc` and `rawTime` are none as long as nobody has set them; `compress_level` and `_end_offset` can be None. -/
+/-- A ZipInfo with the slots of :427-447. `headerOffset`, `crc` and `rawTime` are none as long as nobody has set them; `compress_level` and `_end_offset` can be None. -/
 structure Info where
   orig : T := []
   name : T := []
