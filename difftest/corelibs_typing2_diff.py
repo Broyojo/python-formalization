@@ -18,6 +18,7 @@ from typing import Annotated, Any, Generic, List, Literal, ParamSpec, Protocol, 
 
 import common
 import corelibs_typing_diff as base
+import corelibs_typing_ntuple as ntuple
 import corelibs_typing_proto as proto
 import corelibs_typing_tdict as tdict
 from corelibs_typing_diff import A1, CLS, ENV, FORMS, KIND, PARS, SGAS, VALS, P, Plain, Q, Skip, S, T, again, arg, enc, err, obj, out, tree, unh
@@ -40,7 +41,7 @@ def make(msg, cls=ValueError):
 SETS = [None, (True, ValueError, "v"), (True, TypeError, "t"), (True, AttributeError, "a"), (False, KeyboardInterrupt, "k"), (False, SystemExit, "s")]
 MARKS = [None, (True, TypeError, "t"), (True, AttributeError, "a"), (False, ValueError, "v"), (False, IndexError, "k"), (False, KeyboardInterrupt, "k")]
 FNS = ["finalinit", "sfinit", "sfattr", "sfconst", "sfconst", "typeform", "sfitem", "sfitem", "anyinst", "anyrepr", "anynew", "basecall", "basecall", "baseattr", "baseattr", "baseset", "basedir", "baseinst", "sa", "sasub", "sasub", "cast", "asserttype", "reveal", "never", "odummy",
-       "mark", "mark", "isproto", "members", "transform", "istd", "pickle", "warn", "overload", "overload", "newtype", "stub", "stub", "stubs", "scope", "scope", "uga", "uga", "iter", "lithash", "geneq", "geneq", "anneq", "anneq", *["chints"] * 5, *["fhints"] * 5, "ntc", "ntc", "ntc", *proto.FNS, *tdict.FNS]
+       "mark", "mark", "isproto", "members", "transform", "istd", "pickle", "warn", "overload", "overload", "newtype", "stub", "stub", "stubs", "scope", "scope", "uga", "uga", "iter", "lithash", "geneq", "geneq", "anneq", "anneq", *["chints"] * 5, *["fhints"] * 5, "ntc", "ntc", "ntc", *proto.FNS, *tdict.FNS, *ntuple.FNS]
 STUBS = ["SupportsInt.__int__", "SupportsFloat.__float__", "SupportsComplex.__complex__", "SupportsBytes.__bytes__", "SupportsIndex.__index__", "SupportsAbs.__abs__", "SupportsRound.__round__",
          *("IO." + n for n in "mode name close closed fileno flush isatty read readable readline readlines seek seekable tell truncate writable write writelines __enter__ __exit__".split()),
          "BinaryIO.write", "BinaryIO.__enter__", *("TextIO." + n for n in "buffer encoding errors line_buffering newlines __enter__".split()), "_IdentityCallable.__call__"]
@@ -295,6 +296,8 @@ def gen(rng):
         proto.gen(rng, fn, h, a)
     if fn in tdict.FNS:
         tdict.gen(rng, fn, h, a)
+    if fn in ntuple.FNS:
+        ntuple.gen(rng, fn, h, a)
     if fn == "ntc":
         h.update(fs=[], cs=[])
         h["x"], a["t"] = ntree(rng, rng.randrange(4), h)
@@ -466,7 +469,7 @@ def gen(rng):
     if a.get("warn"):
         a["warn"]["err"][1] = WARNED
     c = {"mod": "corelibs", "fn": "typingb." + fn, "a": a, "k": len(HID)}
-    if fn in ("uga", "iter", "lithash", "chints", "fhints", "tdnew", "tdquals"):
+    if fn in ("uga", "iter", "lithash", "chints", "fhints", "tdnew", "tdquals", *ntuple.FNS):
         c["env"] = ENV
     if fn in ("psub", "prc", "tdnew"):
         c["env"] = proto.ENV
@@ -676,6 +679,8 @@ def run(c):
         return allout(lambda: proto.run(fn, h, a))
     if fn in tdict.FNS:
         return allout(lambda: tdict.run(fn, h, a))
+    if fn in ntuple.FNS:
+        return allout(lambda: ntuple.run(fn, h, a))
     x = h.get("x")
     f = h.get("f")
     con = {"mro": lambda: f.__mro_entries__(tuple(h["l"])), "repr": lambda: repr(f), "reduce": lambda: f.__reduce__(), "call": lambda: f(*h["l"], **h["kw"]), "inst": lambda: isinstance(1, f), "sub": lambda: issubclass(int, f)}

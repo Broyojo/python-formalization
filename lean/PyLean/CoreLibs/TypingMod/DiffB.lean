@@ -3,6 +3,7 @@ import PyLean.CoreLibs.TypingMod.Simple
 import PyLean.CoreLibs.TypingMod.Hints
 import PyLean.CoreLibs.TypingMod.Proto
 import PyLean.CoreLibs.TypingMod.TDict
+import PyLean.CoreLibs.TypingMod.NTuple
 import PyLean.CoreLibs.TypingMod.Diff
 
 /-! Difftest of the short methods and functions of TypingMod, difftest/corelibs_typing2_diff.py. -/
@@ -203,6 +204,28 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
     let sel (f : PStr → Bool) : Json := arr ((names.filter f).map sJ)
     return res (fun (d : TD) => arr [d.generic, d.setOrig, sel d.keys.req, sel d.keys.opt, sel d.keys.ro, sel d.keys.mu, arr (fs.map fun (f, bs, own, t) => res kwE (tdAnnotate E { bases := bs, own := own, texts := t, checked := d.checked, module := md } f))]) (typedDict E i)
   | "tdquals" => do let E ← envJ (← field j "env"); return okJ (arr ((quals E (← o "x")).map fun (s : String) => (s : Json)))
+  | "ntcall" | "ntnew" | "ntmro" | "ntmake" | "nteager" => do
+    let E ← envJ (← field j "env")
+    let mkE ← unitOr (← field a "mk")
+    let mk : Mk Json := fun n f d m => match mkE with
+      | .error e => .error e
+      | .ok _ => .ok (arr [sJ n, arr (f.map sJ), lJ d, oJ sJ m])
+    let tx (k : String) := do outJ kwJ (← field a k)
+    let ann (r : Annot) : Json := arr ([1, 3, 4, 2].map fun f => res kwE (r f))
+    if fn = "ntcall" then
+      let t ← tx "texts"
+      return res (fun r => arr [r.1.1, ann r.1.2]) (namedTuple E mk .none (fun _ => t) (← outJ (opt strJ) (← field a "caller")) (← s "n") (← tx "fields"))
+    else if fn = "ntmro" then return res (fun l => (l.length : Json)) (ntMro (.cls 0) (.cls 1) (← list (fun j => do pure (Ob.cls (← nat j))) (← field a "bases")))
+    else if fn = "ntmake" then return res (fun r => r.1) (makeNm mk (← s "n") (← list strJ (← field a "fields")) (fun _ => .ok []) (← so "module") (← os "defaults"))
+    else if fn = "nteager" then return res ann (eager E (← kw "types") (← tx "texts"))
+    else
+      let bs ← list (fun j => do let n ← nat j; pure (if n = 0 then NB.nt else if n = 1 then .generic else .other)) (← field a "bases")
+      let own : Own ← match ← nat (← field a "own") with
+        | 0 => do pure (Own.dict (← kw "types") (← tx "texts"))
+        | 1 => do let l ← list (outJ kwJ) (← field a "outs"); pure (Own.fn fun k => l.getD k (.error ("absent", [])))
+        | _ => pure Own.none
+      let ns ← list (fun j => do match (← j.getArr?).toList with | [k, v, n] => do pure ({ key := ← strJ k, val := ← ob v, setName := ← opt (fun j => do match ← unitOr j with | .error e => pure (some e) | .ok _ => pure none) (← field n "r") } : Item) | _ => .error "item") (← field a "ns")
+      return res (fun (r : NC Json) => arr [r.cls.1, ann r.cls.2, decide (NB.generic ∈ r.bases), arr (r.assigned.map sJ), arr (r.named.map sJ)]) (ntNew E mk (← unitOr (← field a "init")) (← s "n") bs (← b "cell") (← outJ (opt strJ) (← field a "module")) own ns)
   | "tdsub" => return res (fun b => b) (tdSub .none .none)
   | "tdcall" => do
     let r := typedDictCall .none (fun (_ : Unit) b f m => (.ok (b.length, f, m) : R (Nat × Ns × Option PStr))) () (← outJ kwJ (← field a "fields")) (← outJ (opt strJ) (← field a "caller"))

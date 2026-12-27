@@ -1,5 +1,5 @@
 import PyLean.Registry
-import PyLean.CoreLibs.TypingMod.Rows20
+import PyLean.CoreLibs.TypingMod.Rows21
 
 /-! Lib/typing.py, CPython 3.15.2: what is stated and proven about it. The models are in TypingMod/, the difftests difftest/corelibs_typing_diff.py and corelibs_typing2_diff.py. -/
 
@@ -254,6 +254,11 @@ def entries : List PyLean.Registry.Entry := [
     statement := "No key is in __readonly_keys__ and in __mutable_keys__, if this is so for each base. False: one base with a: ReadOnly[int] and one with a: int. This is the finding of python/cpython#164246."
     source := "Lib/typing.py:3228-3238", status := .refuted
     prop := ``ReadOnlyOrMutable, thm := some ``readOnlyOrMutable_refuted, bug := some "corelibs-typing-typeddict-readonly-and-mutable", notes := limits },
+  { id := "typing-namedtuple", pyFile := "Lib/typing.py"
+    pyFns := ["_make_nmtuple", "_make_eager_annotate", "NamedTupleMeta.__new__", "NamedTuple", "_namedtuple_mro_entries"]
+    statement := "_make_nmtuple hands its arguments to collections.namedtuple and gives the annotate function to the class and to its __new__. _make_eager_annotate checks each type at once, with the name of the field in the text; its function gives the checked types for VALUE and FORWARDREF, the texts for STRING and a NotImplementedError for any other format. NamedTuple(name, fields): the types are checked, a later pair with the same name wins, and the class has these fields, no defaults, the module of the caller and __orig_bases__ (NamedTuple,). The class statement: an AssertionError without NamedTuple, a TypeError for __classcell__, then for a base that is not Generic; the fields are the annotations in their order; for a function the FORWARDREF ones are checked at once and what it gives later is checked again unless the format is STRING; the first field without a value after one with a value is a TypeError that names all those before it; the defaults are the values of the last fields; then, in the order of the body, a prohibited name is an AttributeError, a name that is neither special nor a field is assigned, and __set_name__ is called for each value that has it, fields too, whose exception passes; with Generic __init_subclass__ is called. The first exception passes everywhere. __mro_entries__ gives one class, and is an AssertionError without NamedTuple. Wrong functions (26) are refuted."
+    source := "Lib/typing.py:3009-3013, 3016-3027, 3031-3037, 3040-3113, 3116-3140, 3144-3146", status := .proven
+    prop := ``NtRow, thm := some ``ntRow_proven, notes := limits ++ " collections.namedtuple, annotationlib, _caller and the call of __init_subclass__ are given by their outcomes. The assignment to the class does not fail. The note that is added to an exception of __set_name__, the bases, __class_getitem__ and the assigned values are checked by the difftest and are not in the statement." },
   { id := "typing-union-old-name", pyFile := "Lib/typing.py"
     pyFns := ["_UnionGenericAliasMeta.__instancecheck__", "_UnionGenericAliasMeta.__subclasscheck__", "_UnionGenericAliasMeta.__eq__", "_UnionGenericAliasMeta.__hash__", "_UnionGenericAlias.__new__"]
     statement := "Each of these but the hash first calls warnings._deprecated('_UnionGenericAlias', remove=(3, 17)), whose exception passes. Then: isinstance and issubclass are those of Union; == is True for the class itself and for Union and NotImplemented for all else; a call gives Union[parameters]. The hash is that of Union. 13 wrong functions are refuted."
