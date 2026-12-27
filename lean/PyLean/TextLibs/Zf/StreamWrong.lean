@@ -12,6 +12,8 @@ open PyLean.TextLibs.Wv (B le unle low self_ set_ num)
 
 local macro "no" h:term : term => `(absurd $h (by decide +kernel))
 local macro "bad" h:term "," a:term "," s:term : term => `(Only.wrong $h $a $s (by decide +kernel))
+/-- A reader at a place, with the objects 1 to 5 as its attributes -/
+def sh (p : Int) : Shared := ⟨some 1, p, 2, 3, 4, some 5⟩
 deriving instance DecidableEq for Ext
 deriving instance DecidableEq for Wr
 
@@ -27,48 +29,56 @@ def sw (wr : Bool := false) (fail : List String := []) : ShW Fl :=
 
 /-! ### `_SharedFile` and `_Tellable` -/
 
-/-- The place is forgotten; the lookup of `seekable` is left out; there is no file. -/
-theorem shInit_wrong : ¬ShInitSpec ((sw).onClose) (fun _ => shInit (sw).onClose 0) ∧ ¬ShInitSpec (sw).onClose (fun p => shInit (pure ()) p) ∧ ¬ShInitSpec (sw).onClose (fun p => do shInit (sw).onClose p; set_ fun s => { s with open_ := false }) :=
-  ⟨fun h => no h 3 ⟨true, 0⟩ (fl []), fun h => no h 3 ⟨true, 0⟩ (fl []), fun h => no h 3 ⟨true, 0⟩ (fl [])⟩
+/-- Gives an object for the file, twice its number -/
+def look (f : Nat) : M Fl Nat := lf "look" (yes (2 * f)) []
+/-- The place is forgotten; the file is not kept; `seekable` is looked up and lost; it is not looked up; the lock and the callback `close` are exchanged; `close` and `writing` are exchanged; `seekable` is the file itself. -/
+theorem shInit_wrong : ∀ f : Nat → Int → Nat → Nat → Nat → M (Shared × Fl) Unit, f ∈ [fun f _ => shInit look f 0, fun f p c l w => do shInit look f p c l w; set_ fun s => { s with file := none }, fun f p c l w => do shInit look f p c l w; set_ fun s => { s with seekable := none },
+    fun f p c l w => shInit (fun _ => pure 6) f p c l w, fun f p c l w => shInit look f p l c w, fun f p c l w => shInit look f p w l c, fun f p c l w => do shInit look f p c l w; set_ fun s => { s with seekable := some f }] → ¬ShInitSpec look f := by
+  intro f hf h
+  have h := (h 3 4 5 6 7 (sh 0) (fl [])).1 6 _ rfl
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact absurd h (by decide +kernel)
 /-- 0; one more; the place is set back. -/
 theorem shTell_wrong : ¬ShTellSpec (U := Fl) (pure 0) ∧ ¬ShTellSpec (U := Fl) (do return (← shTell) + 1) ∧ ¬ShTellSpec (U := Fl) (do let p ← shTell; set_ fun s => { s with pos := 0 }; return p) :=
-  ⟨fun h => no h (⟨true, 3⟩, fl []), fun h => no h (⟨true, 3⟩, fl []), fun h => no h (⟨true, 3⟩, fl [])⟩
+  ⟨fun h => no h (sh 3, fl []), fun h => no h (sh 3, fl []), fun h => no h (sh 3, fl [])⟩
 /-- A move from the place of the file; the new place is not kept; without the lock; the writer is not asked. -/
 theorem shSeek_wrong : ¬Only (ShSeekSteps sw) (fun a => locked sw do let _ ← low (sw).writing; onFile "seek" ((sw).seek a.1 (some a.2)); shKeep sw; return (← self_).pos) ∧ ¬Only (ShSeekSteps sw) (fun a => do let s ← self_; let r ← shSeek sw a.1 a.2; set_ fun _ => s; return r) ∧
     ¬Only (ShSeekSteps sw) (fun a => do let s ← self_; let _ ← low (sw).writing; (if a.2 = 1 then onFile "seek" ((sw).seek (s.pos + a.1) none) else onFile "seek" ((sw).seek a.1 (some a.2)) : M (Shared × Fl) Unit); shKeep sw; return (← self_).pos) ∧
     ¬Only (ShSeekSteps (sw true)) (fun a => shSeek sw a.1 a.2) :=
-  ⟨bad shSeek_only sw, (1, 1), (⟨true, 2⟩, fl [1, 2, 3] 0), bad shSeek_only sw, (1, 0), (⟨true, 2⟩, fl [1, 2, 3] 0), bad shSeek_only sw, (1, 0), (⟨true, 2⟩, fl [1, 2, 3] 0), bad shSeek_only (sw true), (1, 0), (⟨true, 2⟩, fl [1, 2, 3] 0)⟩
+  ⟨bad shSeek_only sw, (1, 1), (sh 2, fl [1, 2, 3] 0), bad shSeek_only sw, (1, 0), (sh 2, fl [1, 2, 3] 0), bad shSeek_only sw, (1, 0), (sh 2, fl [1, 2, 3] 0), bad shSeek_only (sw true), (1, 0), (sh 2, fl [1, 2, 3] 0)⟩
 /-- From the place of the file; the new place is not kept; the writer is not asked; after an exception the lock is kept. -/
 theorem shRead_wrong : ¬Only (ShReadSteps sw) (fun n => locked sw do let _ ← low (sw).writing; let d ← onFile "read" ((sw).read n); shKeep sw; return d) ∧ ¬Only (ShReadSteps sw) (fun n => do let s ← self_; let r ← shRead sw n; set_ fun _ => s; return r) ∧
     ¬Only (ShReadSteps (sw true)) (shRead sw) ∧ ¬Only (ShReadSteps (sw false ["read"])) (fun n => do low (sw).enter; let _ ← low (sw).writing; let s ← self_; onFile "seek" ((sw).seek s.pos none); let d ← onFile "read" ((sw false ["read"]).read n); shKeep sw; low (sw).exit; return d) :=
-  ⟨bad shRead_only sw, 1, (⟨true, 2⟩, fl [1, 2, 3] 0), bad shRead_only sw, 1, (⟨true, 2⟩, fl [1, 2, 3] 0), bad shRead_only (sw true), 1, (⟨true, 2⟩, fl [1, 2, 3] 0), bad shRead_only (sw false ["read"]), 1, (⟨true, 2⟩, fl [1, 2, 3] 0)⟩
+  ⟨bad shRead_only sw, 1, (sh 2, fl [1, 2, 3] 0), bad shRead_only sw, 1, (sh 2, fl [1, 2, 3] 0), bad shRead_only (sw true), 1, (sh 2, fl [1, 2, 3] 0), bad shRead_only (sw false ["read"]), 1, (sh 2, fl [1, 2, 3] 0)⟩
 /-- The callback each time; the file is kept; the file is kept if the callback raises. -/
-theorem shClose_wrong : ¬ShCloseSpec sw (do set_ fun s => { s with open_ := false }; low (sw).onClose) ∧ ¬ShCloseSpec sw (do if (← self_).open_ = true then low (sw).onClose) ∧
-    ¬ShCloseSpec (sw false ["close"]) (do if (← self_).open_ = true then do low (sw false ["close"]).onClose; set_ fun s => { s with open_ := false }) :=
-  ⟨fun h => no (h ⟨false, 0⟩ (fl [])).1 rfl, fun h => no (h ⟨true, 0⟩ (fl [])).2 rfl, fun h => no (h ⟨true, 0⟩ (fl [])).2 rfl⟩
-/-- Writes only the first byte, and logs -/
-def one (d : B) : M Fl Int := lf "write" (yes (min d.length 1)) []
-def boom (_ : B) : M Fl Int := lf "write" (yes 0) ["write"]
-def clo : M Fl Unit := lf "close" (yes ()) []
-def err : M Fl Unit := lf "close" (yes ()) ["close"]
-/-- `__init__`, a constant body: the place stays. `write` adds the length of the data; answers the place; counts before it writes. `tell`: 0; one more; sets the place back. `flush` and `close`: no call; two calls; an exception is lost. -/
-theorem tellable_wrong : ¬TellableSpec (U := Fl) (pure ()) tlWrite tlTell tlFlush tlClose ∧
-    ¬TellableSpec (U := Fl) tlInit (fun w d => do let n ← low (w d); set_ fun o => o + d.length; return n) tlTell tlFlush tlClose ∧ ¬TellableSpec (U := Fl) tlInit (fun w d => do let _ ← tlWrite w d; tlTell) tlTell tlFlush tlClose ∧
-    ¬TellableSpec (U := Fl) tlInit (fun w d => do set_ fun o => o + d.length; let n ← low (w d); set_ fun o => o - d.length + n; return n) tlTell tlFlush tlClose ∧
-    ¬TellableSpec (U := Fl) tlInit tlWrite (pure 0) tlFlush tlClose ∧ ¬TellableSpec (U := Fl) tlInit tlWrite (do return (← tlTell) + 1) tlFlush tlClose ∧ ¬TellableSpec (U := Fl) tlInit tlWrite (do let o ← tlTell; set_ fun _ => 0; return o) tlFlush tlClose ∧
-    (∀ f ∈ [fun _ => pure (), fun m => do low m; low m, fun m => tryX (low m) fun _ => some (pure ())], ¬TellableSpec (U := Fl) tlInit tlWrite tlTell f tlClose ∧ ¬TellableSpec (U := Fl) tlInit tlWrite tlTell tlFlush f) := by
-  refine ⟨fun h => no h.1 3 (fl []), fun h => no (h.2.1 one [1, 2] 0 (fl [])).1 1 _ rfl, fun h => no (h.2.1 one [1, 2] 5 (fl [])).1 1 _ rfl, fun h => no (h.2.1 boom [1, 2] 0 (fl [])).2 _ _ rfl,
-    fun h => no h.2.2.1 (3, fl []), fun h => no h.2.2.1 (3, fl []), fun h => no h.2.2.1 (3, fl []), fun f hf => ?_⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
-  rcases hf with rfl | rfl | rfl
-  · exact ⟨fun h => no h.2.2.2.1 clo 0 (fl []), fun h => no h.2.2.2.2 clo 0 (fl [])⟩
-  · exact ⟨fun h => no h.2.2.2.1 clo 0 (fl []), fun h => no h.2.2.2.2 clo 0 (fl [])⟩
-  · exact ⟨fun h => no h.2.2.2.1 err 0 (fl []), fun h => no h.2.2.2.2 err 0 (fl [])⟩
+theorem shClose_wrong : ¬ShCloseSpec sw (do set_ fun s => { s with file := none }; low (sw).onClose) ∧ ¬ShCloseSpec sw (do if (← self_).open_ = true then low (sw).onClose) ∧
+    ¬ShCloseSpec (sw false ["close"]) (do if (← self_).open_ = true then do low (sw false ["close"]).onClose; set_ fun s => { s with file := none }) :=
+  ⟨fun h => no (h { sh 0 with file := none } (fl [])).1 rfl, fun h => no (h (sh 0) (fl [])).2 rfl, fun h => no (h (sh 0) (fl [])).2 rfl⟩
+/-- Writes only the first byte, and logs the file -/
+def one (f : Nat) (d : B) : M Fl Int := lf (if f = 7 then "write" else "other") (yes (min d.length 1)) []
+def boom (_ : Nat) (_ : B) : M Fl Int := lf "write" (yes 0) ["write"]
+def clo (f : Nat) : M Fl Unit := lf (if f = 7 then "close" else "other") (yes ()) []
+def err (_ : Nat) : M Fl Unit := lf "close" (yes ()) ["close"]
+/-- `__init__`: the place stays; the file is not kept; it is another one. `write` adds the length of the data; answers the place; counts before it writes; writes to another file. `tell`: 0; one more; sets the place back. `flush` and `close`: no call; two calls; an exception is lost; another file. -/
+theorem tellable_wrong : (∀ f ∈ [fun f => set_ fun s => { s with fp := f }, fun _ => set_ fun s => { s with offset := 0 }, fun f => tlInit (f + 1)], ¬TellableSpec (U := Fl) f tlWrite tlTell tlFlush tlClose) ∧
+    (∀ f : (Nat → B → M Fl Int) → B → M (Tl × Fl) Int, f ∈ [fun w d => do let n ← low (w (← self_).fp d); set_ fun s => { s with offset := s.offset + d.length }; return n, fun w d => do let _ ← tlWrite w d; tlTell, fun w d => tlWrite (fun f => w (f + 1)) d] → ¬TellableSpec (U := Fl) tlInit f tlTell tlFlush tlClose) ∧
+    ¬TellableSpec (U := Fl) tlInit (fun w d => do set_ fun s => { s with offset := s.offset + d.length }; let n ← low (w (← self_).fp d); set_ fun s => { s with offset := s.offset - d.length + n }; return n) tlTell tlFlush tlClose ∧
+    (∀ f ∈ [pure 0, do return (← tlTell) + 1, do let o ← tlTell; set_ fun s => { s with offset := 0 }; return o], ¬TellableSpec (U := Fl) tlInit tlWrite f tlFlush tlClose) ∧
+    (∀ f ∈ [fun _ => pure (), fun m => do tlFlush m; tlFlush m, fun m => tryX (tlFlush m) fun _ => some (pure ()), fun m => tlFlush fun f => m (f + 1)], ¬TellableSpec (U := Fl) tlInit tlWrite tlTell f tlClose ∧ ¬TellableSpec (U := Fl) tlInit tlWrite tlTell tlFlush f) := by
+  refine ⟨fun f hf => ?_, fun f hf => ?_, fun h => no (h.2.1 boom [1, 2] 7 0 (fl [])).2 _ _ rfl, fun f hf => ?_, fun f hf => ?_⟩ <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+  · rcases hf with rfl | rfl | rfl <;> exact fun h => no h.1 7 ⟨3, 3⟩ (fl [])
+  · rcases hf with rfl | rfl | rfl <;> exact fun h => no (h.2.1 one [1, 2] 7 5 (fl [])).1 1 _ rfl
+  · rcases hf with rfl | rfl | rfl <;> exact fun h => no h.2.2.1 (⟨7, 3⟩, fl [])
+  · rcases hf with rfl | rfl | rfl | rfl
+    · exact ⟨fun h => no h.2.2.2.1 clo 7 0 (fl []), fun h => no h.2.2.2.2 clo 7 0 (fl [])⟩
+    · exact ⟨fun h => no h.2.2.2.1 clo 7 0 (fl []), fun h => no h.2.2.2.2 clo 7 0 (fl [])⟩
+    · exact ⟨fun h => no h.2.2.2.1 err 7 0 (fl []), fun h => no h.2.2.2.2 err 7 0 (fl [])⟩
+    · exact ⟨fun h => no h.2.2.2.1 clo 7 0 (fl []), fun h => no h.2.2.2.2 clo 7 0 (fl [])⟩
 /-- The law refutes a reader that reads where the file is. -/
 theorem shared_wrong : ¬SharedLaw (fun W n => locked W do let d ← onFile "read" (W.read n); shKeep W; return d) shSeek := by
   intro h
   let W : ShW Mem := { mem false with enter := fun m => (.ok (), m), exit := fun m => (.ok (), m), writing := fun m => (.ok false, m), onClose := fun m => (.ok (), m) }
-  have := h W false rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) [(0, .read 1)] (fun _ => ⟨true, 0⟩) (fun _ => ⟨true, 0⟩) [1, 2] 0 1 0 rfl
+  have := h W false rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) [(0, .read 1)] (fun _ => sh 0) (fun _ => sh 0) [1, 2] 0 1 0 rfl
   exact absurd this (by decide +kernel)
 
 /-! ### `ZipExtFile` -/
@@ -106,14 +116,16 @@ abbrev Z := Ext Nat
 def st (n : Nat) : Z := { cleft := n, left := n, seekable := true, place := some (0, n, n), ecrc := some n, rcrc := some 0, crc0 := some (0, some n) }
 def mi (n : Nat) (ct : Int := 0) : Info := { orig := [97], name := [98], date := [], ctype := ct, crc := some n, csize := n, fsize := n + 1 }
 def five : Fl := fl [1, 2, 3, 4, 5]
-/-- The sizes are exchanged; it can always seek; an AttributeError goes on; the password is not checked; the old crc stays. -/
-theorem extInit_wrong : ¬Only (ExtInitSteps tw) (fun a => do extInit tw a.1 a.2.1 a.2.2.1 a.2.2.2; set_ fun y => { y with cleft := y.left, left := y.cleft }) ∧
-    ¬Only (ExtInitSteps tw) (fun a => do extInit tw a.1 a.2.1 a.2.2.1 a.2.2.2; set_ fun y => { y with seekable := true }) ∧
-    ¬Only (ExtInitSteps (tw { attr := true, fail := ["seekable"] })) (fun a => extInit (tw { fail := ["seekable"] }) a.1 a.2.1 a.2.2.1 a.2.2.2) ∧
-    ¬Only (ExtInitSteps tw) (fun a => tryX (extInit tw a.1 a.2.1 a.2.2.1 a.2.2.2) fun e => if e.className = "RuntimeError" then some (pure ()) else none) ∧
-    ¬Only (ExtInitSteps tw) (fun a => do extInit tw a.1 a.2.1 a.2.2.1 a.2.2.2; set_ fun y => { y with rcrc := none }) :=
-  ⟨bad extInit_only tw, ([114], mi 3, none, false), ({}, five), bad extInit_only tw, ([114], { mi 3 with crc := none }, none, false), ({}, five), bad extInit_only _, ([114], mi 3, none, false), ({}, five),
-    bad extInit_only tw, ([114], mi 3, some [1], false), ({}, fl (List.replicate 12 0)), bad extInit_only tw, ([114], mi 3, none, false), ({}, five)⟩
+/-- The sizes are exchanged; it can always seek; an AttributeError goes on; the password is not checked; the old crc stays; the file is not kept; it is another one; the file is closed also if that was not asked for. -/
+theorem extInit_wrong : ¬Only (ExtInitSteps tw) (fun a => do extInit tw a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2; set_ fun y => { y with cleft := y.left, left := y.cleft }) ∧
+    ¬Only (ExtInitSteps tw) (fun a => do extInit tw a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2; set_ fun y => { y with seekable := true }) ∧
+    ¬Only (ExtInitSteps (tw { attr := true, fail := ["seekable"] })) (fun a => extInit (tw { fail := ["seekable"] }) a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2) ∧
+    ¬Only (ExtInitSteps tw) (fun a => tryX (extInit tw a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2) fun e => if e.className = "RuntimeError" then some (pure ()) else none) ∧
+    ¬Only (ExtInitSteps tw) (fun a => do extInit tw a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2; set_ fun y => { y with rcrc := none }) ∧
+    (∀ f ∈ [none, some 0], ¬Only (ExtInitSteps tw) (fun a => do extInit tw a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2; set_ fun y => { y with file := f })) ∧ ¬Only (ExtInitSteps tw) (fun a => extInit tw a.1 a.2.1 a.2.2.1 a.2.2.2.1 true) :=
+  ⟨bad extInit_only tw, (7, [114], mi 3, none, false), ({}, five), bad extInit_only tw, (7, [114], { mi 3 with crc := none }, none, false), ({}, five), bad extInit_only _, (7, [114], mi 3, none, false), ({}, five),
+    bad extInit_only tw, (7, [114], mi 3, some [1], false), ({}, fl (List.replicate 12 0)), bad extInit_only tw, (7, [114], mi 3, none, false), ({}, five),
+    fun f hf => by simp only [List.mem_cons, List.not_mem_nil, or_false] at hf; rcases hf with rfl | rfl <;> exact bad extInit_only tw, (7, [114], mi 3, none, false), ({}, five), bad extInit_only tw, (7, [114], mi 3, none, false), ({}, five)⟩
 /-- The 12 bytes are not counted; the first byte; the keys are those of the password. -/
 theorem initDec_wrong : ¬Only (InitDecSteps tw) (fun _ => do let r ← initDecrypter tw; set_ fun y => { y with cleft := y.cleft + 12 }; return r) ∧
     ¬Only (InitDecSteps tw) (fun _ => do let k := (newDecrypter none ((← self_).pwd.getD [])).1; let _ ← initDecrypter tw; return (decrypt crcTable k.2 [0]).1.getD 0 0) ∧
@@ -229,9 +241,17 @@ def ww (fail : List String := []) : WrW Fl Nat where
   crc d x := x + d.length
 def wi (flags : Int := 0) : Info := { orig := [97], name := [98], date := [2020, 1, 2, 3, 4, 5], flags := flags, headerOffset := some 3 }
 def w0 (flags : Int := 0) : Wr Nat := { info := wi flags, fsize := 2, crc := 2 }
-/-- The compressor of the method 0 always; the header is always one with 64-bit sizes; the size goes on from what it was. -/
-theorem wrInit_wrong : ¬Only (WrInitSteps ww) (fun b => do wrInit ww b; set_ fun y => { y with comp := none }) ∧ ¬Only (WrInitSteps ww) (fun _ => wrInit ww true) ∧ ¬Only (WrInitSteps ww) (fun b => do let z ← self_; wrInit ww b; set_ fun y => { y with fsize := z.fsize }) :=
-  ⟨bad wrInit_only ww, false, ({ w0 with info := { wi with ctype := 8 } }, five), bad wrInit_only ww, false, (w0, five), bad wrInit_only ww, false, (w0, five)⟩
+/-- A new object, an archive with the number 4 and an entry with the number 6 -/
+def wn : Wr Nat := { info := {}, fsize := 2, crc := 2 }
+def za : Nat × Arch := (4, ⟨some 7, 5, [1], [([98], 1)], true⟩)
+def zi : Nat × Info := (6, { wi with ctype := 8 })
+/-- No compressor ever; the header is always one with 64-bit sizes; the size goes on from what it was; the entry is not kept; the archive is not kept; the entry is a copy of the one given. -/
+theorem wrInit_wrong : ∀ f : (Nat × Arch) × (Nat × Info) × Bool → Y Fl Nat Unit, f ∈ [fun a => do wrInit ww a.1 a.2.1 a.2.2; set_ fun y => { y with comp := none }, fun a => wrInit ww a.1 a.2.1 true, fun a => do let z ← self_; wrInit ww a.1 a.2.1 a.2.2; set_ fun y => { y with fsize := z.fsize },
+    fun a => do let z ← self_; wrInit ww a.1 a.2.1 a.2.2; set_ fun y => { y with ref := z.ref, info := z.info }, fun a => do let z ← self_; wrInit ww a.1 a.2.1 a.2.2; set_ fun y => { y with zf := z.zf, fp := z.fp, startDir := z.startDir, files := z.files, names := z.names, writing := z.writing },
+    fun a => wrInit ww a.1 (a.2.1.1 + 1, a.2.1.2) a.2.2] → ¬Only (WrInitSteps ww) f := by
+  intro f hf
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl <;> exact bad wrInit_only ww, (za, zi, false), (wn, five)
 /-- `_fileobj`: none; always the first. `name`: the original name; empty. `mode`: 'w'. `writable()`: False. The last two bodies are constant. -/
 theorem wrAsks_wrong : (∀ f ∈ [pure none, pure (some 0)], ¬WrAsksSpec (U := Fl) (O := Nat) f wrName wrMode wrWritable) ∧ (∀ f ∈ [do return (← self_).info.orig, pure []], ¬WrAsksSpec (U := Fl) (O := Nat) wrFile f wrMode wrWritable) ∧
     ¬WrAsksSpec (U := Fl) (O := Nat) wrFile wrName (pure [119]) wrWritable ∧ ¬WrAsksSpec (U := Fl) (O := Nat) wrFile wrName wrMode (pure false) := by

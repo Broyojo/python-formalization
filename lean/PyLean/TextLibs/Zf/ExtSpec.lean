@@ -16,9 +16,12 @@ variable {U C O α : Type}
 
 /-! ### `_SharedFile` -/
 
-def ShInitSpec (look : M U Unit) (f : Int → M (Shared × U) Unit) : Prop := ∀ p s u, f p (s, u) = ((look u).1, ⟨true, p⟩, (look u).2)
-theorem shInit_proven (look : M U Unit) : ShInitSpec look (shInit look) := fun p s u => by
-  simp only [shInit, bind_run, set_, low]
+/-- Each argument is the attribute of its name, `seekable` is what the file given has under that name, and nothing of the old object stays. If the file has none, the exception goes on, with the five others set. -/
+def ShInitSpec (look : Nat → M U Nat) (f : Nat → Int → Nat → Nat → Nat → M (Shared × U) Unit) : Prop := ∀ file pos close lock writing s u,
+  (∀ m v, look file u = (.ok m, v) → f file pos close lock writing (s, u) = (.ok (), ⟨some file, pos, close, lock, writing, some m⟩, v)) ∧
+  ∀ e v, look file u = (.error e, v) → f file pos close lock writing (s, u) = (.error e, ⟨some file, pos, close, lock, writing, s.seekable⟩, v)
+theorem shInit_proven (look : Nat → M U Nat) : ShInitSpec look (shInit look) := fun file pos c l w s u => by
+  refine ⟨fun m v h => ?_, fun e v h => ?_⟩ <;> simp only [shInit, bind_run, set_, low, h]
 def ShTellSpec (f : M (Shared × U) Int) : Prop := ∀ s, f s = (.ok s.1.pos, s)
 theorem shTell_proven : ShTellSpec (U := U) shTell := fun _ => rfl
 /-- The body of a `with` block of the lock: whatever its outcome is, the lock is given back after it, and an exception of that takes its place. -/
@@ -61,18 +64,18 @@ theorem shRead_only (W : ShW U) : Only (ShReadSteps W) (shRead W) := by
   refine Wv.sub_congr fun b u => ?_
   cases b <;> cases h : c.open_ <;> simp [h, Err, Ret]
 /-- Once: the file is given up, and then the callback is called. -/
-def ShCloseSpec (W : ShW U) (f : M (Shared × U) Unit) : Prop := ∀ s u, (s.open_ = false → f (s, u) = (.ok (), s, u)) ∧ (s.open_ = true → f (s, u) = ((W.onClose u).1, { s with open_ := false }, (W.onClose u).2))
+def ShCloseSpec (W : ShW U) (f : M (Shared × U) Unit) : Prop := ∀ s u, (s.open_ = false → f (s, u) = (.ok (), s, u)) ∧ (s.open_ = true → f (s, u) = ((W.onClose u).1, { s with file := none }, (W.onClose u).2))
 theorem shClose_proven (W : ShW U) : ShCloseSpec W (shClose W) := by
   refine fun s u => ⟨fun h => ?_, fun h => ?_⟩ <;> simp only [shClose, bind_run, self_, h, set_, low, if_true, if_false, Bool.false_eq_true] <;> rfl
 
 /-! ### `_Tellable` -/
 
-/-- The place is 0 at first; `write` passes the data on, adds what the file answers, and answers that; if the file raises, the place stays. `tell` is the place; `flush` and `close` are those of the file. -/
-def TellableSpec (init : M (Int × U) Unit) (write : (B → M U Int) → B → M (Int × U) Int) (tell : M (Int × U) Int) (flush close : M U Unit → M (Int × U) Unit) : Prop :=
-  (∀ o u, init (o, u) = (.ok (), 0, u)) ∧ (∀ w d o u, (∀ n v, w d u = (.ok n, v) → write w d (o, u) = (.ok n, o + n, v)) ∧ ∀ e v, w d u = (.error e, v) → write w d (o, u) = (.error e, o, v)) ∧
-  (∀ s, tell s = (.ok s.1, s)) ∧ (∀ m o u, flush m (o, u) = ((m u).1, o, (m u).2)) ∧ ∀ m o u, close m (o, u) = ((m u).1, o, (m u).2)
+/-- A new object has the file that is given, and the place 0. `write` passes the data on to that file, adds what the file answers, and answers that; if the file raises, the place stays. `tell` is the place; `flush` and `close` are those of the file. -/
+def TellableSpec (init : Nat → M (Tl × U) Unit) (write : (Nat → B → M U Int) → B → M (Tl × U) Int) (tell : M (Tl × U) Int) (flush close : (Nat → M U Unit) → M (Tl × U) Unit) : Prop :=
+  (∀ f o u, init f (o, u) = (.ok (), ⟨f, 0⟩, u)) ∧ (∀ w d f o u, (∀ n v, w f d u = (.ok n, v) → write w d (⟨f, o⟩, u) = (.ok n, ⟨f, o + n⟩, v)) ∧ ∀ e v, w f d u = (.error e, v) → write w d (⟨f, o⟩, u) = (.error e, ⟨f, o⟩, v)) ∧
+  (∀ s, tell s = (.ok s.1.offset, s)) ∧ (∀ m f o u, flush m (⟨f, o⟩, u) = ((m f u).1, ⟨f, o⟩, (m f u).2)) ∧ ∀ m f o u, close m (⟨f, o⟩, u) = ((m f u).1, ⟨f, o⟩, (m f u).2)
 theorem tellable_proven : TellableSpec (U := U) tlInit tlWrite tlTell tlFlush tlClose := by
-  refine ⟨fun _ _ => rfl, fun w d o u => ⟨fun n v h => ?_, fun e v h => ?_⟩, fun _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl⟩ <;> simp only [tlWrite, bind_run, low, h, set_] <;> rfl
+  refine ⟨fun _ _ _ => rfl, fun w d f o u => ⟨fun n v h => ?_, fun e v h => ?_⟩, fun _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl⟩ <;> simp only [tlWrite, bind_run, self_, low, h, set_] <;> rfl
 
 /-! ### `ZipExtFile`: one read -/
 
@@ -354,20 +357,20 @@ theorem pwd_only : Only (PwdSteps W) fun a => initPwd W a.1 a.2 := by
     by_cases h' : (h : Int) = c
     · simp only [h', if_true, ne_eq, not_true_eq_false, if_false]
     · simp only [h', if_false, ne_eq, not_false_eq_true, if_true]; rfl
-/-- Every attribute from the entry of the member, then a decompressor for its method, whose refusal goes on. A member without a CRC has no check. If the file says that it can seek, its place, the sizes and the crc are kept and the object can seek too; it cannot without a CRC, or if one of the two calls is an AttributeError. The password comes last. -/
-def ExtInitSteps : T × Info × Option B × Bool → Ext O × U → XR U O Unit → Prop := fun a s R =>
-  let i := a.2.1
-  let z : Ext O := { s.1 with pwd := a.2.2.1, closeFile := a.2.2.2, ctype := i.ctype, cleft := i.csize, left := i.fsize }
+/-- The file, the password and whether to close are the arguments. Every other attribute is from the entry of the member; then a decompressor for its method, whose refusal goes on. A member without a CRC has no check. If the file says that it can seek, its place, the sizes and the crc are kept and the object can seek too; it cannot without a CRC, or if one of the two calls is an AttributeError. The password comes last. -/
+def ExtInitSteps : Nat × T × Info × Option B × Bool → Ext O × U → XR U O Unit → Prop := fun a s R =>
+  let i := a.2.2.1
+  let z : Ext O := { s.1 with file := some a.1, pwd := a.2.2.2.1, closeFile := a.2.2.2.2, ctype := i.ctype, cleft := i.csize, left := i.fsize }
   Sub (getDecompressor compressorNames W.mods W.make i.ctype) z s.2 R fun d u =>
-    let z := { z with dec := d, eof := false, buf := [], off := 0, newlines := none, mode := a.1, name := i.name, ecrc := i.crc, rcrc := if i.crc.isSome = true then some (W.crc [] 0) else z.rcrc, seekable := false }
-    let fin : Ext O → U → Prop := fun z u => Then (initPwd W i a.2.2.1 (z, u)) R fun _ s => Ret R () s
+    let z := { z with dec := d, eof := false, buf := [], off := 0, newlines := none, mode := a.2.1, name := i.name, ecrc := i.crc, rcrc := if i.crc.isSome = true then some (W.crc [] 0) else z.rcrc, seekable := false }
+    let fin : Ext O → U → Prop := fun z u => Then (initPwd W i a.2.2.2.1 (z, u)) R fun _ s => Ret R () s
     let no : Ext O → PyExc → U → Prop := fun z e u => if W.isAttr e = true then fin z u else Err R e (z, u)
     Tries (W.seekable u) (fun b u => if b = true then Tries (W.tell u) (fun p u =>
       let z := { z with place := some (p, i.csize, i.fsize) }
       match z.rcrc with | none => fin z u | some c => fin { z with crc0 := some (c, i.crc), seekable := true } u) (no z) else fin z u) (no z)
-theorem extInit_only : Only (ExtInitSteps W) fun a => extInit W a.1 a.2.1 a.2.2.1 a.2.2.2 := by
+theorem extInit_only : Only (ExtInitSteps W) fun a => extInit W a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2 := by
   intro a s R
-  obtain ⟨mode, i, pwd, cf⟩ := a
+  obtain ⟨file, mode, i, pwd, cf⟩ := a
   obtain ⟨z, u⟩ := s
   rw [then_run]
   simp only [extInit, ExtInitSteps, initSeek]

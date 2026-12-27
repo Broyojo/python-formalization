@@ -14,12 +14,18 @@ open PyLean.TextLibs.Wv (B le unle low self_ set_)
 
 /-! ### `_SharedFile` (:901-941) -/
 
-/-- `_file` (none after `close`), `_pos`; the other attributes are functions that are only called -/
+/-- The six attributes. An object of the outside is a number that stands for its identity: `_file` (none after `close`), `_close`, `_lock`, `_writing`, and `seekable`, the bound method of the file (none as long as it is not set). -/
 structure Shared where
-  open_ : Bool
+  file : Option Nat
   pos : Int
+  close : Nat := 0
+  lock : Nat := 0
+  writing : Nat := 0
+  seekable : Option Nat := none
   deriving DecidableEq
-/-- The file with its methods; the two callbacks and the lock -/
+/-- `self._file is not None` -/
+def Shared.open_ (s : Shared) : Bool := s.file.isSome
+/-- What the methods of `_file`, `_lock`, `_writing` and `_close` do when they are called -/
 structure ShW (U : Type) extends Fp U where
   enter : M U Unit
   exit : M U Unit
@@ -28,11 +34,15 @@ structure ShW (U : Type) extends Fp U where
 def noFile (a : String) : PyExc := noAttr a
 section
 variable {U C : Type}
-/-- `_SharedFile(file, pos, close, lock, writing)`; `seekable` is the bound method of the file, a step when it is looked up -/
-def shInit (look : M U Unit) (pos : Int) : M (Shared × U) Unit := do
-  set_ fun s => { s with open_ := true }
+/-- `_SharedFile(file, pos, close, lock, writing)` (:902-908); `look f` is `f.seekable`, a step that gives an object or raises -/
+def shInit (look : Nat → M U Nat) (file : Nat) (pos : Int) (close lock writing : Nat) : M (Shared × U) Unit := do
+  set_ fun s => { s with file := some file }
   set_ fun s => { s with pos := pos }
-  low look
+  set_ fun s => { s with close := close }
+  set_ fun s => { s with lock := lock }
+  set_ fun s => { s with writing := writing }
+  let m ← low (look file)
+  set_ fun s => { s with seekable := some m }
 def shTell : M (Shared × U) Int := do return (← self_).pos
 def busySeek : PyExc := .valueError "Can't reposition in the ZIP file while there is an open writing handle on it. Close the writing handle before trying to read."
 def busyRead : PyExc := .valueError "Can't read from the ZIP file while there is an open writing handle on it. Close the writing handle before trying to read."
@@ -62,26 +72,35 @@ def shRead (W : ShW U) (n : Int) : M (Shared × U) B := locked W do
   return d
 def shClose (W : ShW U) : M (Shared × U) Unit := do
   if (← self_).open_ = true then do
-    set_ fun s => { s with open_ := false }
+    set_ fun s => { s with file := none }
     low W.onClose
 
 /-! ### `_Tellable` (:944-961) -/
 
-/-- `offset`; `fp` is the file -/
-def tlInit : M (Int × U) Unit := set_ fun _ => 0
-def tlWrite (write : B → M U Int) (d : B) : M (Int × U) Int := do
-  let n ← low (write d)
-  set_ fun o => o + n
+/-- `fp`, by its identity, and `offset` -/
+structure Tl where
+  fp : Nat
+  offset : Int
+  deriving DecidableEq
+/-- `_Tellable(fp)` (:945-947) -/
+def tlInit (fp : Nat) : M (Tl × U) Unit := do
+  set_ fun s => { s with fp := fp }
+  set_ fun s => { s with offset := 0 }
+/-- The methods of `fp` are steps that get the object that `self.fp` is. -/
+def tlWrite (write : Nat → B → M U Int) (d : B) : M (Tl × U) Int := do
+  let n ← low (write (← self_).fp d)
+  set_ fun s => { s with offset := s.offset + n }
   return n
-def tlTell : M (Int × U) Int := self_
-def tlFlush (flush : M U Unit) : M (Int × U) Unit := low flush
-def tlClose (close : M U Unit) : M (Int × U) Unit := low close
+def tlTell : M (Tl × U) Int := do return (← self_).offset
+def tlFlush (flush : Nat → M U Unit) : M (Tl × U) Unit := do low (flush (← self_).fp)
+def tlClose (close : Nat → M U Unit) : M (Tl × U) Unit := do low (close (← self_).fp)
 end
 
 /-! ### `ZipExtFile` (:964-1322) -/
 
-/-- The attributes. `place` is `_orig_compress_start`, `_orig_compress_size`, `_orig_file_size`, `crc0` is `_orig_start_crc`, `_orig_crc`; they and `rcrc` are none as long as they are not set. `decr` is what the decrypter keeps. -/
+/-- The attributes. `file` is `_fileobj`, by its identity, none as long as it is not set. `place` is `_orig_compress_start`, `_orig_compress_size`, `_orig_file_size`, `crc0` is `_orig_start_crc`, `_orig_crc`; they and `rcrc` are none as long as they are not set. `decr` is what the decrypter keeps. -/
 structure Ext (O : Type) where
+  file : Option Nat := none
   closed : Bool := false
   pwd : Option B := none
   closeFile : Bool := false
@@ -101,7 +120,7 @@ structure Ext (O : Type) where
   place : Option (Int × Int × Int) := none
   crc0 : Option (Int × Option Int) := none
   decr : Option (List Nat × Keys) := none
-/-- The file, `binascii.crc32`, the four modules, and the methods of the decompressors. `decompress` has no limit if none is given; `needs` is `getattr(d, 'needs_input', True)`; `line` is `io.BufferedIOBase.readline`, which calls methods of the object. -/
+/-- What the methods of `_fileobj` do, `binascii.crc32`, the four modules, and the methods of the decompressors. `decompress` has no limit if none is given; `needs` is `getattr(d, 'needs_input', True)`; `line` is `io.BufferedIOBase.readline`, which calls methods of the object. -/
 structure ExtW (U O : Type) where
   read : Int → M U B
   seek : Int → Option Int → M U Unit
@@ -161,7 +180,8 @@ def initPwd (W : ExtW U O) (i : Info) (pwd : Option B) : X U O Unit := do
     let h ← initDecrypter W
     if (h : Int) ≠ c then raise (badPwd i.orig)
 /-- `ZipExtFile(fileobj, mode, zipinfo, pwd, close_fileobj)` (:978-1027), on a new object -/
-def extInit (W : ExtW U O) (mode : T) (i : Info) (pwd : Option B) (closeFile : Bool) : X U O Unit := do
+def extInit (W : ExtW U O) (file : Nat) (mode : T) (i : Info) (pwd : Option B) (closeFile : Bool) : X U O Unit := do
+  set_ fun y => { y with file := some file }
   set_ fun y => { y with pwd := pwd, closeFile := closeFile, ctype := i.ctype, cleft := i.csize, left := i.fsize }
   let d ← low (getDecompressor compressorNames W.mods W.make i.ctype)
   set_ fun y => { y with dec := d, eof := false, buf := [], off := 0, newlines := none, mode := mode, name := i.name }

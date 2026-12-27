@@ -144,7 +144,7 @@ def StreamLaw (M : (B → Int → Int) → Mods → Nat → ExtFns) : Prop := �
     r.1 = .ok () ∧ (z.closed = false → Bio c l 0 (outs (M crc mods fuel) l r.2))
 def extM (crc : B → Int → Int) (mods : Mods) (fuel : Nat) : ExtFns :=
   let W := memW crc mods
-  ⟨extInit W, extRead W fuel, extRead1 W fuel, extPeek W fuel, extSeek W fuel, extTell⟩
+  ⟨extInit W 0, extRead W fuel, extRead1 W fuel, extPeek W fuel, extSeek W fuel, extTell⟩
 theorem outs_law (hc : CrcOk crc) (h31 : c.length ≤ 2147483647) (fuel : Nat) (hf : c.length + 1 < fuel) : ∀ (l : List Op) (z : Ext Unit) (m : Mem) (p : Nat), (∀ o ∈ l, Op.ok o) → At crc c pre post z m p → Bio c l p (outs (extM crc mods fuel) l (z, m))
   | [], _, _, _, _, _ => rfl
   | o :: r, z, m, p, hl, h => by
@@ -173,10 +173,10 @@ theorem outs_law (hc : CrcOk crc) (h31 : c.length ≤ 2147483647) (fuel : Nat) (
       rw [outs, e]; exact ⟨_, rfl, ih _ _ _ hr h⟩
 theorem stream_law : StreamLaw extM := by
   intro crc mods c pre post i mode cf z l hc h31 h1 h2 h3 h4 hl fuel hf
-  have e : extInit (memW crc mods) mode i none cf (z, ⟨pre ++ c ++ post, pre.length⟩) = (.ok (), { z with pwd := none, closeFile := cf, ctype := 0, cleft := c.length, left := c.length, dec := none, eof := false, buf := [], off := 0, newlines := none, mode := mode, name := i.name, ecrc := some (crc c 0), rcrc := some 0, seekable := true, place := some (pre.length, c.length, c.length), crc0 := some (0, some (crc c 0)), decr := none }, ⟨pre ++ c ++ post, pre.length⟩) := by
+  have e : extInit (memW crc mods) 0 mode i none cf (z, ⟨pre ++ c ++ post, pre.length⟩) = (.ok (), { z with file := some 0, pwd := none, closeFile := cf, ctype := 0, cleft := c.length, left := c.length, dec := none, eof := false, buf := [], off := 0, newlines := none, mode := mode, name := i.name, ecrc := some (crc c 0), rcrc := some 0, seekable := true, place := some (pre.length, c.length, c.length), crc0 := some (0, some (crc c 0)), decr := none }, ⟨pre ++ c ++ post, pre.length⟩) := by
     simp [extInit, initSeek, initPwd, getDecompressor, checkCompression, bind_run, set_, low, h1, h2, h3, h4, memW, mem, tryX, self_, hc.1, pure_run, Wv.lift]
-  refine ⟨by show (extInit _ _ _ _ _ _).1 = _; rw [e], fun hz => ?_⟩
-  show Bio c l 0 (outs _ l (extInit _ _ _ _ _ _).2)
+  refine ⟨by show (extInit _ _ _ _ _ _ _).1 = _; rw [e], fun hz => ?_⟩
+  show Bio c l 0 (outs _ l (extInit _ _ _ _ _ _ _).2)
   rw [e]
   refine outs_law hc h31 fuel hf l _ _ 0 hl ⟨0, ⟨hz, rfl, rfl, rfl, rfl, by omega, by simp, by simp, rfl, fun h => by simp at h, .inr ⟨rfl, ?_⟩⟩, ⟨by simp, by simp, by simp, by simp⟩⟩
   rw [List.take_zero, hc.1]
@@ -215,7 +215,7 @@ theorem shCall_pos (W : ShW Mem) (disk : Bool) (h0 : W.toFp = mem disk) (h1 : �
   have hr : W.read = (mem disk).read := by rw [h0]
   have hs : W.seek = (mem disk).seek := by rw [h0]
   have ht : W.tell = (mem disk).tell := by rw [h0]
-  obtain ⟨op, pos⟩ := s
+  obtain ⟨op, pos, cl, lk, wr, sk⟩ := s
   -- a seek that does not start from the place of the file
   have hk : ∀ (q : Int) (w : Option Int), w ≠ some 1 → (∃ k, ∀ a, (mem disk).seek q w ⟨d, a⟩ = (.ok (), ⟨d, k⟩)) ∨ ∃ e, ∀ a, (mem disk).seek q w ⟨d, a⟩ = (.error e, ⟨d, a⟩) := by
     intro q w hw
@@ -232,20 +232,20 @@ theorem shCall_pos (W : ShW Mem) (disk : Bool) (h0 : W.toFp = mem disk) (h1 : �
   | tell => exact ⟨rfl, rfl, rfl, rfl⟩
   | read n =>
     cases op with
-    | false => simp [shCall, shRead, locked, bind_run, low, h1, h2, h3, finallyX, self_, onFile, raise]
-    | true =>
+    | none => simp [Shared.open_, shCall, shRead, locked, bind_run, low, h1, h2, h3, finallyX, self_, onFile, raise]
+    | some f =>
       rcases hk pos none (by simp) with ⟨k, hk⟩ | ⟨e, hk⟩
-      · simp [shCall, shRead, locked, bind_run, low, h1, h2, h3, finallyX, self_, onFile, shKeep, hr, hs, ht, hk, set_, pure_run, show ∀ a, (mem disk).tell a = (.ok (a.pos : Int), a) from fun _ => rfl, show ∀ a, (mem disk).read n a = (.ok (if n < 0 then a.data.drop a.pos else (a.data.drop a.pos).take n.toNat), { a with pos := a.pos + (if n < 0 then a.data.drop a.pos else (a.data.drop a.pos).take n.toNat).length }) from fun _ => rfl]
-      · simp [shCall, shRead, locked, bind_run, low, h1, h2, h3, finallyX, self_, onFile, shKeep, hr, hs, ht, hk, set_, pure_run]
+      · simp [Shared.open_, shCall, shRead, locked, bind_run, low, h1, h2, h3, finallyX, self_, onFile, shKeep, hr, hs, ht, hk, set_, pure_run, show ∀ a, (mem disk).tell a = (.ok (a.pos : Int), a) from fun _ => rfl, show ∀ a, (mem disk).read n a = (.ok (if n < 0 then a.data.drop a.pos else (a.data.drop a.pos).take n.toNat), { a with pos := a.pos + (if n < 0 then a.data.drop a.pos else (a.data.drop a.pos).take n.toNat).length }) from fun _ => rfl]
+      · simp [Shared.open_, shCall, shRead, locked, bind_run, low, h1, h2, h3, finallyX, self_, onFile, shKeep, hr, hs, ht, hk, set_, pure_run]
   | seek o w =>
     cases op with
-    | false => by_cases hw : w = 1 <;> simp [shCall, shSeek, locked, bind_run, low, h1, h2, h3, finallyX, self_, onFile, raise, hw]
-    | true =>
+    | none => by_cases hw : w = 1 <;> simp [Shared.open_, shCall, shSeek, locked, bind_run, low, h1, h2, h3, finallyX, self_, onFile, raise, hw]
+    | some f =>
       by_cases hw : w = 1
       · rcases hk (pos + o) none (by simp) with ⟨k, hk⟩ | ⟨e, hk⟩ <;>
-          simp [shCall, shSeek, locked, bind_run, low, h1, h2, h3, finallyX, self_, onFile, shKeep, hs, ht, hk, set_, pure_run, hw, show ∀ a, (mem disk).tell a = (.ok (a.pos : Int), a) from fun _ => rfl]
+          simp [Shared.open_, shCall, shSeek, locked, bind_run, low, h1, h2, h3, finallyX, self_, onFile, shKeep, hs, ht, hk, set_, pure_run, hw, show ∀ a, (mem disk).tell a = (.ok (a.pos : Int), a) from fun _ => rfl]
       · rcases hk o (some w) (by simpa using hw) with ⟨k, hk⟩ | ⟨e, hk⟩ <;>
-          simp [shCall, shSeek, locked, bind_run, low, h1, h2, h3, finallyX, self_, onFile, shKeep, hs, ht, hk, set_, pure_run, hw, show ∀ a, (mem disk).tell a = (.ok (a.pos : Int), a) from fun _ => rfl]
+          simp [Shared.open_, shCall, shSeek, locked, bind_run, low, h1, h2, h3, finallyX, self_, onFile, shKeep, hs, ht, hk, set_, pure_run, hw, show ∀ a, (mem disk).tell a = (.ok (a.pos : Int), a) from fun _ => rfl]
 theorem shared_law : SharedLaw shRead shSeek := by
   intro W disk h0 h1 h2 h3 l
   induction l with

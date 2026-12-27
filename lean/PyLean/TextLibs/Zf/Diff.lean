@@ -112,15 +112,16 @@ def wrD : WrW DS T where
   compress o d := ask "compress" [o, d] [] jT
   flush o := ask "flush" [o] [] jT
   crc := crc32
-def extJ (z : Ext T) : Json := toJson [toJson z.closed, ot z.pwd, toJson z.closeFile, toJson z.ctype, toJson z.cleft, toJson z.left, ot z.dec, toJson z.eof, toJson z.buf, toJson z.off, ot z.newlines, toJson z.mode, toJson z.name, oi z.ecrc, oi z.rcrc, toJson z.seekable,
+def on (n : Option Nat) : Json := match n with | some n => toJson n | none => .null
+def extJ (z : Ext T) : Json := toJson [on z.file, toJson z.closed, ot z.pwd, toJson z.closeFile, toJson z.ctype, toJson z.cleft, toJson z.left, ot z.dec, toJson z.eof, toJson z.buf, toJson z.off, ot z.newlines, toJson z.mode, toJson z.name, oi z.ecrc, oi z.rcrc, toJson z.seekable,
   match z.place with | some (a, b, c) => toJson [a, b, c] | none => .null, match z.crc0 with | some (a, b) => toJson [toJson a, oi b] | none => .null, match z.decr with | some (_, k) => toJson [k.k0, k.k1, k.k2] | none => .null]
-def wrObjJ (z : Wr T) : Json := toJson [infoJ z.info, toJson z.zip64, ot z.comp, toJson z.fsize, toJson z.csize, toJson z.crc, toJson z.closed, (match z.fp with | some n => toJson n | none => .null), toJson z.startDir, toJson (z.files.map infoJ), toJson (z.names.map fun p => toJson [toJson p.1, infoJ p.2]), toJson z.writing]
+def wrObjJ (z : Wr T) : Json := toJson [toJson z.ref, infoJ z.info, toJson z.zf, toJson z.zip64, ot z.comp, toJson z.fsize, toJson z.csize, toJson z.crc, toJson z.closed, (match z.fp with | some n => toJson n | none => .null), toJson z.startDir, toJson z.files, toJson (z.names.map fun p => toJson [toJson p.1, toJson p.2]), toJson z.writing]
 def jb (b : Bool) : Json := toJson b
 def extOp (j : Json) : M (Ext T × DS) Json :=
   let l := jList j; let g (k : Nat) := l.getD k .null
   let by_ := fun b : B => toJson b
   match (g 0).getStr?.toOption.getD "" with
-  | "init" => nul (extInit extD (jT (g 1)) (jInfo (g 2)) (jOpt jT (g 3)) (jB (g 4)))
+  | "init" => nul (extInit extD 1 (jT (g 1)) (jInfo (g 2)) (jOpt jT (g 3)) (jB (g 4)))
   | "read" => mp by_ (extRead extD 2000 (jOI (g 1)))
   | "read1" => mp by_ (extRead1 extD 2000 (jOI (g 1)))
   | "peek" => mp by_ (extPeek extD 2000 (inJ (g 1)))
@@ -135,10 +136,10 @@ def extOp (j : Json) : M (Ext T × DS) Json :=
   | "read2" => mp by_ (read2 extD (inJ (g 1)))
   | "crc" => nul (updateCrc extD (jT (g 1)))
   | _ => raise .modelFuel
-def wrOp (j : Json) : M (Wr T × DS) Json :=
+def wrOp (a : Nat × Arch) (i : Nat × Info) (j : Json) : M (Wr T × DS) Json :=
   let l := jList j; let g (k : Nat) := l.getD k .null
   match (g 0).getStr?.toOption.getD "" with
-  | "init" => nul (wrInit wrD (jB (g 1)))
+  | "init" => nul (wrInit wrD a i (jB (g 1)))
   | "write" => mp (fun n => toJson n) (wrWrite wrD (match g 1 with | .null => .error (.typeError "memoryview: a bytes-like object is required, not 'str'") | b => .ok (jT b)))
   | "set" => nul (Wv.set_ fun z => { z with fsize := inJ (g 1), csize := inJ (g 2) })
   | "close" => nul (wrClose wrD)
@@ -150,20 +151,20 @@ def wrOp (j : Json) : M (Wr T × DS) Json :=
 def shOp (j : Json) : M (Shared × DS) Json :=
   let l := jList j; let g (k : Nat) := inJ (l.getD k .null)
   match (l.getD 0 .null).getStr?.toOption.getD "" with
-  | "init" => nul (shInit (ask "look" [] [] jU) (g 1))
+  | "init" => nul (shInit (fun f => ask "look" [[f]] [] fun j => (inJ j).toNat) 1 (g 1) 2 3 4)
   | "read" => mp (fun b => toJson b) (shRead shD (g 1))
   | "seek" => mp (fun n => toJson n) (shSeek shD (g 1) (g 2))
   | "tell" => mp (fun n => toJson n) shTell
   | "close" => nul (shClose shD)
   | _ => raise .modelFuel
-def tlOp (j : Json) : M (Int × DS) Json :=
+def tlOp (j : Json) : M (Tl × DS) Json :=
   let l := jList j
   match (l.getD 0 .null).getStr?.toOption.getD "" with
-  | "init" => nul tlInit
-  | "write" => mp (fun n => toJson n) (tlWrite (fun d => ask "write" [d] [] inJ) (jT (l.getD 1 .null)))
+  | "init" => nul (tlInit (inJ (l.getD 1 .null)).toNat)
+  | "write" => mp (fun n => toJson n) (tlWrite (fun f d => ask "write" [[f], d] [] inJ) (jT (l.getD 1 .null)))
   | "tell" => mp (fun n => toJson n) tlTell
-  | "flush" => nul (tlFlush (ask "flush" [] [] jU))
-  | "close" => nul (tlClose (ask "close" [] [] jU))
+  | "flush" => nul (tlFlush fun f => ask "flush" [[f]] [] jU)
+  | "close" => nul (tlClose fun f => ask "close" [[f]] [] jU)
   | _ => raise .modelFuel
 /-- Calls one after the other over an object: each outcome, and the object after it -/
 def seqC {C : Type} (enc : C → Json) (f : Json → M (C × DS) Json) : List Json → C × DS → List Json × DS
@@ -223,9 +224,11 @@ def run (fn : String) (j : Json) : Except String Json := do
       | some "decompress" => mp (fun b => toJson b) (decDecompress lzW (jT ((jList j).getD 1 .null)) (inJ ((jList j).getD 2 .null)))
       | some "init" => nul decInit
       | _ => mp (fun b => toJson b) (decNeeds lzW)
-  | "shared" => oneC (fun (z : Shared) => toJson [toJson z.open_, toJson z.pos]) ⟨false, 0⟩ shOp
-  | "tellable" => oneC (fun (z : Int) => toJson z) 0 tlOp
+  | "shared" => oneC (fun (z : Shared) => toJson [on z.file, toJson z.pos, toJson z.close, toJson z.lock, toJson z.writing, on z.seekable]) ⟨none, 0, 0, 0, 0, none⟩ shOp
+  | "tellable" => oneC (fun (z : Tl) => toJson [toJson z.fp, toJson z.offset]) ⟨0, 0⟩ tlOp
   | "ext" => oneC extJ {} extOp
-  | "wr" => oneC wrObjJ { info := jInfo (fld j "info"), fp := (fld j "fp").getNat?.toOption, startDir := 7, files := (jList (fld j "files")).map jInfo, names := (jList (fld j "names")).map fun p => (jT ((jList p).getD 0 .null), jInfo ((jList p).getD 1 .null)) } wrOp
+  | "wr" => 
+    let nm := (jList (fld j "names")).map fun p => (jT ((jList p).getD 0 .null), (inJ ((jList p).getD 1 .null)).toNat)
+    oneC wrObjJ { info := {}, fp := none, startDir := 0, writing := false } (wrOp (8, ⟨(fld j "fp").getNat?.toOption, 7, (jList (fld j "files")).map fun n => (inJ n).toNat, nm, true⟩) (9, jInfo (fld j "info")))
   | f => throw s!"unknown fn zf.{f}"
 end PyLean.TextLibs.Zf

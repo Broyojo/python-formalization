@@ -12,9 +12,11 @@ namespace PyLean.TextLibs.Zf
 open PyLean PyLean.CoreLibs.Cli PyLean.TextLibs.Tb
 open PyLean.TextLibs.Wv (B le unle low self_ set_ Sub)
 
-/-- `fp`, `startDir`, `files`, `names` and `writing` are attributes of the ZipFile: `fp` (none: None), `start_dir`, `filelist`, `NameToInfo` in the order of its keys, `_writing`. -/
+/-- A ZipInfo is an object that others have too: `ref` is `_zinfo`, by its identity, and `info` is what its slots are now. `zf` is `_zipfile`, by its identity, and `fp`, `startDir`, `files`, `names` and `writing` are attributes that this ZipFile has now: `fp` (none: None), `start_dir`, `filelist`, `NameToInfo` in the order of its keys, `_writing`; the entries in the two are objects, by their identity. -/
 structure Wr (O : Type) where
+  ref : Nat := 0
   info : Info
+  zf : Nat := 0
   zip64 : Bool := false
   comp : Option O := none
   fsize : Int := 0
@@ -23,8 +25,8 @@ structure Wr (O : Type) where
   closed : Bool := false
   fp : Option Nat := some 0
   startDir : Int := 0
-  files : List Info := []
-  names : List (T × Info) := []
+  files : List Nat := []
+  names : List (T × Nat) := []
   writing : Bool := true
 structure WrW (U O : Type) where
   write : Nat → B → M U Unit
@@ -39,10 +41,19 @@ section
 variable {U O : Type}
 abbrev Y (U O α : Type) := M (Wr O × U) α
 /-- `d[k] = v` of a dict: the place of a key stays -/
-def putName (d : List (T × Info)) (k : T) (v : Info) : List (T × Info) := if d.any (·.1 == k) = true then d.map fun p => if p.1 = k then (k, v) else p else d ++ [(k, v)]
-/-- `__init__(zf, zinfo, zip64)` (:1326-1334) -/
-def wrInit (W : WrW U O) (zip64 : Bool) : Y U O Unit := do
+def putName {V : Type} (d : List (T × V)) (k : T) (v : V) : List (T × V) := if d.any (·.1 == k) = true then d.map fun p => if p.1 = k then (k, v) else p else d ++ [(k, v)]
+/-- What the new object finds in the ZipFile that it is given -/
+structure Arch where
+  fp : Option Nat
+  startDir : Int
+  files : List Nat
+  names : List (T × Nat)
+  writing : Bool
+/-- `__init__(zf, zinfo, zip64)` (:1326-1334); `zf` and `zinfo` are given as identity and contents -/
+def wrInit (W : WrW U O) (zf : Nat × Arch) (zinfo : Nat × Info) (zip64 : Bool) : Y U O Unit := do
+  set_ fun y => { y with ref := zinfo.1, info := zinfo.2 }
   set_ fun y => { y with zip64 := zip64 }
+  set_ fun y => { y with zf := zf.1, fp := zf.2.fp, startDir := zf.2.startDir, files := zf.2.files, names := zf.2.names, writing := zf.2.writing }
   let z ← self_
   let c ← low (getCompressor W.mods W.make z.info.ctype z.info.level)
   set_ fun y => { y with comp := c }
@@ -125,8 +136,8 @@ def wrClose (W : WrW U O) : Y U O Unit := do
       wrFinish W
       wrLimits
       wrHeader W
-      set_ fun y => { y with files := y.files ++ [y.info] }
-      set_ fun y => { y with names := putName y.names y.info.name y.info }) (set_ fun y => { y with writing := false })
+      set_ fun y => { y with files := y.files ++ [y.ref] }
+      set_ fun y => { y with names := putName y.names y.info.name y.ref }) (set_ fun y => { y with writing := false })
 
 /-! ### What they do -/
 
@@ -141,10 +152,11 @@ theorem onFp_iff (name : String) (f : Nat → M U α) (s : Wr O × U) (R : YR U 
   cases s.1.fp <;> dsimp only <;> ways []
 theorem fileStep_congr {name : String} {f : Nat → M U α} {z : Wr O} {u : U} {R : YR U O β} {k k' : α → U → Prop} (h : ∀ a u, k a u ↔ k' a u) : FileStep name f z u R k ↔ FileStep name f z u R k' := by
   unfold FileStep; cases z.fp; exact Iff.rfl; exact Wv.sub_congr h
-/-- The compressor is made for the method and the level of the entry, and the counters are 0. Nothing else is set. -/
-def WrInitSteps (W : WrW U O) : Bool → Wr O × U → YR U O Unit → Prop := fun b s R =>
-  Sub (getCompressor W.mods W.make s.1.info.ctype s.1.info.level) { s.1 with zip64 := b } s.2 R fun c u => Ret R () ({ s.1 with zip64 := b, comp := c, fsize := 0, csize := 0, crc := 0 }, u)
-theorem wrInit_only (W : WrW U O) : Only (WrInitSteps W) (wrInit W) := by
+/-- The entry, the archive and `zip64` are the arguments; the compressor is made for the method and the level of the entry given, and the counters are 0. `closed` is the only attribute of the old object that stays: it belongs to the base class. If no compressor can be made, the three arguments are set. -/
+def WrInitSteps (W : WrW U O) : (Nat × Arch) × (Nat × Info) × Bool → Wr O × U → YR U O Unit → Prop := fun a s R =>
+  let z : Wr O := { ref := a.2.1.1, info := a.2.1.2, zf := a.1.1, zip64 := a.2.2, comp := s.1.comp, fsize := s.1.fsize, csize := s.1.csize, crc := s.1.crc, closed := s.1.closed, fp := a.1.2.fp, startDir := a.1.2.startDir, files := a.1.2.files, names := a.1.2.names, writing := a.1.2.writing }
+  Sub (getCompressor W.mods W.make a.2.1.2.ctype a.2.1.2.level) z s.2 R fun c u => Ret R () ({ z with comp := c, fsize := 0, csize := 0, crc := 0 }, u)
+theorem wrInit_only (W : WrW U O) : Only (WrInitSteps W) fun a => wrInit W a.1 a.2.1 a.2.2 := by
   intro a s R
   rw [then_run]
   simp only [wrInit, WrInitSteps]
@@ -189,7 +201,7 @@ def WrCloseSteps (W : WrW U O) : Unit → Wr O × U → YR U O Unit → Prop := 
   FinishSteps W { s.1 with closed := true } s.2 R1 fun z u =>
     if z.zip64 = false ∧ z.fsize > 2147483647 then Err R1 (.named "RuntimeError" "File size too large, try using force_zip64") (z, u)
     else if z.zip64 = false ∧ z.csize > 2147483647 then Err R1 (.named "RuntimeError" "Compressed size too large, try using force_zip64") (z, u)
-    else HeaderSteps W z u R1 fun z u => Ret R1 () ({ z with files := z.files ++ [z.info], names := putName z.names z.info.name z.info }, u)
+    else HeaderSteps W z u R1 fun z u => Ret R1 () ({ z with files := z.files ++ [z.ref], names := putName z.names z.info.name z.ref }, u)
 theorem finish_iff (W : WrW U O) (z : Wr O) (u : U) (R : YR U O Unit) (k : Wr O → U → Prop) : FinishSteps W z u R k ↔ Then (wrFinish W (z, u)) R fun _ s => k s.1 s.2 := by
   simp only [wrFinish, FinishSteps]
   ways []
@@ -211,12 +223,12 @@ def closeBody (W : WrW U O) : Y U O Unit := do
   wrFinish W
   wrLimits
   wrHeader W
-  set_ fun y => { y with files := y.files ++ [y.info] }
-  set_ fun y => { y with names := putName y.names y.info.name y.info }
+  set_ fun y => { y with files := y.files ++ [y.ref] }
+  set_ fun y => { y with names := putName y.names y.info.name y.ref }
 theorem closeBody_iff (W : WrW U O) (z : Wr O) (u : U) (R : YR U O Unit) : R = closeBody W (z, u) ↔ FinishSteps W { z with closed := true } u R fun z u =>
     if z.zip64 = false ∧ z.fsize > 2147483647 then Err R (.named "RuntimeError" "File size too large, try using force_zip64") (z, u)
     else if z.zip64 = false ∧ z.csize > 2147483647 then Err R (.named "RuntimeError" "Compressed size too large, try using force_zip64") (z, u)
-    else HeaderSteps W z u R fun z u => Ret R () ({ z with files := z.files ++ [z.info], names := putName z.names z.info.name z.info }, u) := by
+    else HeaderSteps W z u R fun z u => Ret R () ({ z with files := z.files ++ [z.ref], names := putName z.names z.info.name z.ref }, u) := by
   rw [then_run]
   simp only [closeBody, finish_iff, header_iff, wrLimits, tooLarge, show ZIP64_LIMIT = 2147483647 from rfl]
   ways []

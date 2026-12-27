@@ -32,17 +32,17 @@ Lib/zipfile/__init__.py	798	816	LZMADecompressor.decompress	decompress(self, dat
 Lib/zipfile/__init__.py	840	860	_check_compression	_check_compression(compression)	modelled	zf-methods	
 Lib/zipfile/__init__.py	863	878	_get_compressor	_get_compressor(compress_type, compresslevel=None)	modelled	zf-methods	
 Lib/zipfile/__init__.py	881	898	_get_decompressor	_get_decompressor(compress_type)	modelled	zf-methods	
-Lib/zipfile/__init__.py	902	908	_SharedFile.__init__	__init__(self, file, pos, close, lock, writing)	todo		withdrawn: zf-shared: the body assigns six attributes (:903-908) and the result Shared has only pos and the state of _file. (1) self.seekable = file.seekable: shInit runs the step `look` and throws its value away (M U Unit), so a body that stores nothing, or None, passes; it is public and ZipExtFile.__init__ calls it. (2) self._close, self._lock and self._writing are not in the object, which only a Lean comment says: a body that drops or swaps them passes. (3) That _file is the file given is not stated either. The difftest does not compare what is stored. Put seekable (the value that the attribute of the file gives), the three arguments and the file into the object, state them, and refute a lost seekable and swapped callbacks.
+Lib/zipfile/__init__.py	902	908	_SharedFile.__init__	__init__(self, file, pos, close, lock, writing)	todo		awaiting re-review: zf-shared
 Lib/zipfile/__init__.py	910	911	_SharedFile.tell	tell(self)	modelled	zf-shared,zf-shared-alone	
 Lib/zipfile/__init__.py	913	924	_SharedFile.seek	seek(self, offset, whence=0)	modelled	zf-shared,zf-shared-alone	
 Lib/zipfile/__init__.py	926	935	_SharedFile.read	read(self, n=-1)	modelled	zf-shared,zf-shared-alone	
 Lib/zipfile/__init__.py	937	941	_SharedFile.close	close(self)	modelled	zf-shared	
-Lib/zipfile/__init__.py	945	947	_Tellable.__init__	__init__(self, fp)	todo		withdrawn: zf-tellable: self.fp = fp (:946), half of the body, is not in the model: tlInit only sets the offset to 0, and the English does not say it. A body that never keeps the file, or keeps another object, passes; the difftest compares only offset. The note called the body constant, which it is not, since it stores its argument (the note is corrected). Put fp into the object, state that it is the argument, and refute a body without it.
+Lib/zipfile/__init__.py	945	947	_Tellable.__init__	__init__(self, fp)	todo		awaiting re-review: zf-tellable
 Lib/zipfile/__init__.py	949	952	_Tellable.write	write(self, data)	modelled	zf-tellable	
 Lib/zipfile/__init__.py	954	955	_Tellable.tell	tell(self)	modelled	zf-tellable	
 Lib/zipfile/__init__.py	957	958	_Tellable.flush	flush(self)	modelled	zf-tellable	
 Lib/zipfile/__init__.py	960	961	_Tellable.close	close(self)	modelled	zf-tellable	
-Lib/zipfile/__init__.py	978	1027	ZipExtFile.__init__	__init__(self, fileobj, mode, zipinfo, pwd=None, close_fileobj=False)	todo		withdrawn: zf-ext-object: self._fileobj = fileobj (:978-1027) is not in Ext, and the entry does not say so: the notes said that the object has all its attributes (corrected). A body that keeps another object, or none, passes. All other attributes, their order, the exceptions and the calls are right and pinned, and zf-ext-stream holds. Put the file into the object, state that it is the argument, and refute a body without it.
+Lib/zipfile/__init__.py	978	1027	ZipExtFile.__init__	__init__(self, fileobj, mode, zipinfo, pwd=None, close_fileobj=False)	todo		awaiting re-review: zf-ext-object,zf-ext-stream
 Lib/zipfile/__init__.py	1030	1039	ZipExtFile._init_decrypter	_init_decrypter(self)	modelled	zf-ext-object	
 Lib/zipfile/__init__.py	1041	1053	ZipExtFile.__repr__	__repr__(self)	modelled	zf-ext-object	
 Lib/zipfile/__init__.py	1055	1069	ZipExtFile.readline	readline(self, limit=-1)	modelled	zf-ext-read	
@@ -57,7 +57,7 @@ Lib/zipfile/__init__.py	1239	1244	ZipExtFile.close	close(self)	modelled	zf-ext-o
 Lib/zipfile/__init__.py	1246	1249	ZipExtFile.seekable	seekable(self)	modelled	zf-ext-object	
 Lib/zipfile/__init__.py	1251	1314	ZipExtFile.seek	seek(self, offset, whence=os.SEEK_SET)	modelled	zf-ext-seek,zf-ext-stream	
 Lib/zipfile/__init__.py	1316	1322	ZipExtFile.tell	tell(self)	modelled	zf-ext-seek,zf-ext-stream	
-Lib/zipfile/__init__.py	1326	1334	_ZipWriteFile.__init__	__init__(self, zf, zinfo, zip64)	todo		withdrawn: zf-write-file: self._zinfo = zinfo (:1327) and self._zipfile = zf (:1329) are not results of wrInit: info, fp and the other attributes of the ZipFile are in the state Wr before the call, so a body without either assignment is the same function and passes; the entry does not say so. _zip64, _compressor and the three zeros are right and pinned. Give wrInit the two arguments, state the attributes of the new object, and refute a body that loses one.
+Lib/zipfile/__init__.py	1326	1334	_ZipWriteFile.__init__	__init__(self, zf, zinfo, zip64)	todo		awaiting re-review: zf-write-file
 Lib/zipfile/__init__.py	1337	1338	_ZipWriteFile._fileobj	_fileobj(self)	modelled	zf-write-file	
 Lib/zipfile/__init__.py	1341	1342	_ZipWriteFile.name	name(self)	modelled	zf-write-file	
 Lib/zipfile/__init__.py	1345	1346	_ZipWriteFile.mode	mode(self)	modelled	zf-write-file	

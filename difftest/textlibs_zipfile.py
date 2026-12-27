@@ -244,10 +244,15 @@ class Src(File):
         step("close")
 
 
+class Look:
+    def __init__(self, n):
+        self.n = n
+
+
 class ShFile(File):
     @property
     def seekable(self):
-        step("look")
+        return Look(step("look", [chr(1)], make=lambda: S.rng.choice([5, 6]), raises=("ValueError", "AttributeError")))
 
 
 class Lock:
@@ -276,12 +281,13 @@ def keys(d):
 def ofext(z):
     g = lambda n, d=None: getattr(z, n, d)
     dec = g("_decompressor")
-    return [z.closed, None if z._pwd is None else list(z._pwd), z._close_fileobj, z._compress_type, z._compress_left, z._left, dec and T(dec.n), g("_eof", False), list(g("_readbuffer", b"")), g("_offset", 0), g("newlines"), T(g("mode", "")), T(g("name", "")), g("_expected_crc"), g("_running_crc"), g("_seekable", False),
+    return [int(z._fileobj is z.first), z.closed, None if z._pwd is None else list(z._pwd), z._close_fileobj, z._compress_type, z._compress_left, z._left, dec and T(dec.n), g("_eof", False), list(g("_readbuffer", b"")), g("_offset", 0), g("newlines"), T(g("mode", "")), T(g("name", "")), g("_expected_crc"), g("_running_crc"), g("_seekable", False),
             [z._orig_compress_start, z._orig_compress_size, z._orig_file_size] if hasattr(z, "_orig_file_size") else None, [z._orig_start_crc, z._orig_crc] if hasattr(z, "_orig_crc") else None, g("_decrypter") and keys(z._decrypter)]
 
 
 def extcall(c, f):
     z, out = Z.ZipExtFile.__new__(Z.ZipExtFile), []
+    z.first = f
     calls = {"init": lambda m, i, p, k: z.__init__(f, U(m), toinfo(i), p if p is None else bytes(p), k), "read": lambda n: list(z.read(n)), "read1": lambda n: list(z.read1(n)), "peek": lambda n: list(z.peek(n)), "readline": lambda n: list(z.readline(n)),
              "seek": lambda o, w: z.seek(o, w), "tell": z.tell, "close": z.close, "readable": z.readable, "seekable": z.seekable, "repr": lambda: T(repr(z)), "step": lambda n: list(z._read1(n)), "read2": lambda n: list(z._read2(n)), "crc": lambda d: z._update_crc(bytes(d))}
     try:
@@ -299,7 +305,8 @@ def extcall(c, f):
 def wrcall(c, f):
     z, out = Z._ZipWriteFile.__new__(Z._ZipWriteFile), []
     info = toinfo(c["info"])
-    zf = NS(fp=c["fp"] if c["fp"] is None else f, start_dir=7, filelist=[toinfo(i) for i in c["files"]], NameToInfo={U(k): toinfo(i) for k, i in c["names"]}, _writing=True)
+    zf = NS(fp=c["fp"] if c["fp"] is None else f, start_dir=7, filelist=[NS(ref=i) for i in c["files"]], NameToInfo={U(k): NS(ref=i) for k, i in c["names"]}, _writing=True)
+    ref = lambda i: 9 if i is info else i.ref
     kinds = [bytes, bytearray, memoryview, lambda d: memoryview(d).cast("H") if len(d) % 2 == 0 else d]
 
     def setc(a, b):
@@ -308,10 +315,8 @@ def wrcall(c, f):
     calls = {"init": lambda b: z.__init__(zf, info, b), "write": lambda d, k: z.write("text" if d is None else kinds[k](bytes(d))), "set": setc, "close": z.close, "file": lambda: z._fileobj and z._fileobj.n, "name": lambda: T(z.name), "mode": lambda: T(z.mode), "writable": z.writable}
     try:
         for m, *x in c["args"]:
-            n = len(zf.filelist)
             r = outcome(lambda: calls[m](*x))
-            assert len(zf.filelist) == n or zf.filelist[-1] is info is zf.NameToInfo[info.filename]
-            out.append([r, [ofinfo(info), z._zip64, g("_compressor") and T(z._compressor.n), g("_file_size", 0), g("_compress_size", 0), g("_crc", 0), z.closed, zf.fp and zf.fp.n, zf.start_dir, [ofinfo(i) for i in zf.filelist], [[T(k), ofinfo(i)] for k, i in zf.NameToInfo.items()], zf._writing]])
+            out.append([r, [ref(z._zinfo), ofinfo(z._zinfo), 8 if z._zipfile is zf else 0, z._zip64, g("_compressor") and T(z._compressor.n), g("_file_size", 0), g("_compress_size", 0), g("_crc", 0), z.closed, zf.fp and zf.fp.n, zf.start_dir, [ref(i) for i in zf.filelist], [[T(k), ref(i)] for k, i in zf.NameToInfo.items()], zf._writing]])
             if m == "init" and "ok" not in r:
                 c["args"] = c["args"][:1]
                 break
@@ -326,18 +331,20 @@ def shcall(c, f):
     def closed(x):
         assert x is f
         step("close")
-    calls = {"init": lambda p: z.__init__(f, p, closed, Lock(), lambda: step("writing", make=lambda: S.rng.random() < .1)), "read": lambda n: list(z.read(n)), "seek": lambda o, w: z.seek(o, w), "tell": z.tell, "close": z.close}
+    lock, writing = Lock(), lambda: step("writing", make=lambda: S.rng.random() < .1)
+    kept = lambda n: next((i for i, o in enumerate([None, f, closed, lock, writing]) if o is not None and o is getattr(z, n, None)), 0)
+    calls = {"init": lambda p: z.__init__(f, p, closed, lock, writing), "read": lambda n: list(z.read(n)), "seek": lambda o, w: z.seek(o, w), "tell": z.tell, "close": z.close}
     for m, *x in c["args"]:
-        out.append([outcome(lambda: calls[m](*x)), [z._file is not None, z._pos]])
+        out.append([outcome(lambda: calls[m](*x)), [kept("_file") or None, z._pos, kept("_close"), kept("_lock"), kept("_writing"), getattr(z, "seekable", NS(n=None)).n]])
     return out
 
 
 def tlcall(c):
-    f = NS(write=lambda d: step("write", [d], make=lambda: S.rng.choice([len(d), len(d), 1])), flush=lambda: step("flush"), close=lambda: step("close"))
-    z, out = Z._Tellable(f), []
-    calls = {"init": lambda: z.__init__(f), "write": lambda d: z.write(bytes(d)), "tell": z.tell, "flush": z.flush, "close": z.close}
+    mkf = lambda k: NS(n=k, write=lambda d: step("write", [chr(k), d], make=lambda: S.rng.choice([len(d), len(d), 1])), flush=lambda: step("flush", [chr(k)]), close=lambda: step("close", [chr(k)]))
+    z, out = Z._Tellable.__new__(Z._Tellable), []
+    calls = {"init": lambda k: z.__init__(mkf(k)), "write": lambda d: z.write(bytes(d)), "tell": z.tell, "flush": z.flush, "close": z.close}
     for m, *x in c["args"]:
-        out.append([outcome(lambda: calls[m](*x)), z.offset])
+        out.append([outcome(lambda: calls[m](*x)), [z.fp.n, z.offset]])
     return out
 
 
@@ -495,8 +502,8 @@ def wr_case(r, c):
     if r.random() < .8:
         z[2], z[8], z[9], z[10], z[11], z[15], z[17], z[18] = [2020, 1, 2, 3, 4, 5], 20, 20, 0, r.choice([0, 8]), r.randrange(30), 0, 0
     c["info"], c["fp"], c["pos"], c["data"] = z, r.choice([1, 1, 1, 1, 1, 1, 1, None]), r.randrange(99), []
-    old = [rinfo(r) for _ in range(r.randrange(3))]
-    c["files"], c["names"] = old, [[i[1], i] for i in {str(i[1]): i for i in old + r.choice([[], [[z[0], z[1], *rinfo(r)[2:]]]])}.values()]
+    old = [(rinfo(r)[1], i) for i in range(20, 20 + r.randrange(3))]
+    c["files"], c["names"] = [i for _, i in old], [list(i) for i in {str(i[0]): i for i in old + r.choice([[], [(z[1], 30)]])}.values()]
     lim = lambda: r.choice([0, 2**31 - 1, 2**31, 2**32, 2**64, 5])
     return [["init", r.random() < .4]] + ops(r, [["write", lambda: r.choice([None, *[list(blob(r, 9)) for _ in range(5)]]), lambda: r.randrange(4)]] * 5 + [["close"]] * 3 + [["set", lim, lim], ["file"], ["name"], ["mode"], ["writable"]], 7)
 
@@ -568,7 +575,7 @@ def gen_one(r):
         q = lambda: r.randrange(-4, 9)
         a = [["init", r.randrange(9)]] + ops(r, [["read", q]] * 4 + [["seek", q, lambda: r.choice([0, 1, 1, 2])]] * 4 + [["tell"], ["close"]], 9)
     elif fn == "tellable":
-        a = [["init"]] + ops(r, [["write", lambda: list(blob(r, 6))]] * 5 + [["tell"]] * 2 + [["flush"], ["close"], ["init"]], 9)
+        a = [["init", r.randrange(1, 5)]] + ops(r, [["write", lambda: list(blob(r, 6))]] * 5 + [["tell"]] * 2 + [["flush"], ["close"], ["init", lambda: r.randrange(1, 5)]], 9)
     elif fn == "lzcomp":
         a = [r.choice([["compress", list(blob(r, 6))], ["compress", list(blob(r, 6))], ["flush"], ["flush"], ["init"]]) for _ in range(r.randrange(1, 6))]
     else:
