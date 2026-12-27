@@ -1,0 +1,129 @@
+import PyLean.CoreLibs.AnnotLib.Conv
+import PyLean.CoreLibs.TypingMod.Diff
+
+/-! Difftest of AnnotLib, difftest/corelibs_annotationlib_diff.py. A value is a list with a letter first; the state is `[objects, dictionaries]`. -/
+
+namespace PyLean.CoreLibs.AnnotLib.Diff
+
+open Lean PyLean PyLean.Diff
+open PyLean.CoreLibs.Cli (PStr cs)
+open PyLean.CoreLibs.TypingMod.Diff (D list opt nat bool strJ arr sJ oJ res okJ outJ)
+
+partial def valJ (j : Json) : D V := do
+  match (← j.getArr?).toList with
+  | [] => .error "val"
+  | t :: l => match (← t.getStr?), l with
+    | "n", [] => return .k .none
+    | "b", [b] => return .k (.bool (← bool b))
+    | "i", [s] => match (← s.getStr?).toInt? with | some i => return .k (.int i) | none => .error "int"
+    | "f", [s] => return .k (.num (← strJ s))
+    | "s", [s] => return .k (.str (← strJ s))
+    | "B", [l] => return .k (.bytes (← list nat l))
+    | "E", [] => return .k .ell
+    | "st", [n] => return .st (← nat n)
+    | "d", [l] => return .dict (← list (fun p => do match (← p.getArr?).toList with | [a, b] => return (← valJ a, ← valJ b) | _ => .error "pair") l)
+    | "l", [l] => return .list (← list valJ l)
+    | "t", [l] => return .tup (← list valJ l)
+    | "S", [l] => return .set (← list valJ l)
+    | "sl", [a, b, c] => return .slice (← valJ a) (← valJ b) (← valJ c)
+    | "I", [v, e, c, s] => return .itp (← valJ v) (← strJ e) (← opt nat c) (← strJ s)
+    | "T", [l] => return .tmpl (← list valJ l)
+    | "o", [n] => return .obj (← nat n)
+    | s, _ => .error ("val " ++ s)
+partial def valE : V → Json
+  | .k .none => arr ["n"]
+  | .k (.bool b) => arr ["b", b]
+  | .k (.int i) => arr ["i", toString i]
+  | .k (.num s) => arr ["f", sJ s]
+  | .k (.str s) => arr ["s", sJ s]
+  | .k (.bytes l) => arr ["B", arr (l.map fun (n : Nat) => (n : Json))]
+  | .k .ell => arr ["E"]
+  | .st n => arr ["st", n]
+  | .dict l => arr ["d", arr (l.map fun p => arr [valE p.1, valE p.2])]
+  | .list l => arr ["l", arr (l.map valE)]
+  | .tup l => arr ["t", arr (l.map valE)]
+  | .set l => arr ["S", arr (l.map valE)]
+  | .slice a b c => arr ["sl", valE a, valE b, valE c]
+  | .itp v e c s => arr ["I", valE v, sJ e, oJ (fun (n : Nat) => (n : Json)) c, sJ s]
+  | .tmpl l => arr ["T", arr (l.map valE)]
+  | .obj n => arr ["o", n]
+partial def treeJ (j : Json) : D A := do
+  match (← j.getArr?).toList with
+  | [] => .error "tree"
+  | t :: l => match (← t.getStr?), l with
+    | "N", [c, l] => return .node (← c.getStr?) (← list treeJ l)
+    | "q", [l] => return .seq (← list treeJ l)
+    | "id", [s] => return .id (← strJ s)
+    | "v", [v] => return .lit (← valJ v)
+    | "i", [i] => return .int (← i.getInt?)
+    | "0", [] => return .nul
+    | s, _ => .error ("tree " ++ s)
+partial def treeE : A → Json
+  | .node c l => arr ["N", c, arr (l.map treeE)]
+  | .seq l => arr ["q", arr (l.map treeE)]
+  | .id s => arr ["id", sJ s]
+  | .lit v => arr ["v", valE v]
+  | .int i => arr ["i", i]
+  | .nul => arr ["0"]
+def pairJ {α β : Type} (f : Json → D α) (g : Json → D β) (j : Json) : D (α × β) := do match (← j.getArr?).toList with | [a, b] => return (← f a, ← g b) | _ => .error "pair"
+def namesJ := list (pairJ strJ valJ)
+def namesE (l : Names) : Json := arr (l.map fun p => arr [sJ p.1, valE p.2])
+def nE (n : Nat) : Json := n
+def ndJ (j : Json) : D Nd := do
+  if j.isNull then return .none
+  match (← j.getArr?).toList with | [t, x] => (if t == "n" then return .name (← strJ x) else return .ast (← treeJ x)) | _ => .error "nd"
+def ndE : Nd → Json | .none => .null | .name s => arr ["n", sJ s] | .ast a => arr ["a", treeE a]
+def cellJ (j : Json) : D Cell := do
+  if j.isNull then return .none
+  match (← j.getArr?).toList with | [t, x] => (if t == "c" then return .cell (← nat x) else return .dict (← list (pairJ strJ nat) x)) | _ => .error "cell"
+def cellE : Cell → Json | .none => .null | .cell n => arr ["c", n] | .dict l => arr ["d", arr (l.map fun p => arr [sJ p.1, p.2])]
+def frJ (j : Json) : D Fr := do
+  match (← j.getArr?).toList with
+  | [a, b, c, d, e, f, g, h, i, k, l, m, n] => return ⟨← bool a, ← opt strJ b, ← valJ c, ← valJ d, ← valJ e, ← opt nat f, ← ndJ g, ← opt nat h, ← opt namesJ i, ← cellJ k, ← opt nat l, ← opt nat m, ← opt strJ n⟩
+  | _ => .error "fr"
+def frE (f : Fr) : Json := arr [f.isRef, oJ sJ f.arg, valE f.isArg, valE f.isClass, valE f.module, oJ nE f.code, ndE f.node, oJ nE f.globals, oJ namesE f.extra, cellE f.cell, oJ nE f.owner, oJ nE f.sd, oJ sJ f.cache]
+def sdJ (j : Json) : D SD := do
+  match (← j.getArr?).toList with
+  | [a, b, c, d, e, f, g, h] => return ⟨← namesJ a, ← namesJ b, ← opt nat c, ← opt nat d, ← valJ e, ← list nat f, ← nat g, ← nat h⟩
+  | _ => .error "sd"
+def sdE (d : SD) : Json := arr [namesE d.items, namesE d.ns, oJ nE d.globals, oJ nE d.owner, valE d.isClass, arr (d.made.map nE), d.nextId, d.format]
+def stJ (j : Json) : D St := do let p ← pairJ (list frJ) (list sdJ) j; return ⟨p.1, p.2⟩
+def stE (s : St) : Json := arr [arr (s.frs.map frE), arr (s.sds.map sdE)]
+def envJ (j : Json) : D Env := do
+  let ps ← list (pairJ strJ (outJ treeJ)) (← field j "parse")
+  let u ← outJ strJ (← field j "unparse")
+  return { parse := fun s => (ps.lookup s).getD (.error ("absent", s)), unparse := fun _ _ => u, repr := fun _ _ => .error ("absent", []) }
+/-- An outcome with the state after it. -/
+def resS {α : Type} (f : α → Json) (r : R α × St) : Json := okJ (arr [res f r.1, stE r.2])
+def treesE (r : R (A × Option Names) × St) : Json := resS (fun p => arr [treeE p.1, oJ namesE p.2]) r
+def run (fn : String) (j : Json) : D Json := do
+  let s ← stJ (← field j "st"); let E ← envJ (← field j "env"); let i ← nat (← field j "i"); let v ← valJ (← field j "v")
+  let nm ← strJ (← field j "name"); let l ← list valJ (← field j "l"); let ts ← list treeJ (← field j "ts"); let names ← opt namesJ (← field j "names")
+  match fn with
+  | "ctor" => return okJ (treeE (tmplCtor l))
+  | "lit" => return res treeE (tmplLit l ts)
+  | "tast" => return res treeE (tmplAst E l)
+  | "conv" => return treesE (within i (fun s fmt => conv E s fmt v) s)
+  | "convg" => return treesE (within i (fun s fmt => convG E s fmt v) s)
+  | "getast" => return resS treeE (treeM i s)
+  | "make" => return resS valE (makeNew i (ts.headD .nul) names s)
+  | "item" => return resS valE (getItem E i v s)
+  | "attr" => return resS valE (getAttr i nm s)
+  | "call" => return resS valE (call E i l (names.getD []) s)
+  | "iter" => return resS (fun l => arr (l.map valE)) (iter i s)
+  | "repr" => return resS sJ (reprS E i s, s)
+  | "fmt" => return resS sJ (format i nm s)
+  | "hash" => return resS nE (hashS i s)
+  | "inits" => return res frE (initS ⟨← ndJ (← field j "node"), ← opt nat (← field j "g"), ← opt nat (← field j "o"), v, ← cellJ (← field j "cell"), some 0, names⟩)
+  | "initd" => return okJ (sdE (initD (names.getD []) (← opt nat (← field j "g")) (← opt nat (← field j "o")) v i))
+  | "missing" => return resS valE (lookup 0 nm s)
+  | "trans" => return okJ (stE (transmogrify 0 (← cellJ (← field j "cell")) s))
+  | "uname" => return resS sJ (createName 0 s)
+  | _ => match fn.splitOn " " with
+    | ["bin", op] => return resS valE (binop E op i v s)
+    | ["rbin", op] => return resS valE (rbinop E op i v s)
+    | ["cmp", op] => return resS valE (compare E op i v s)
+    | ["un", op] => return resS valE (unop op i s)
+    | _ => .error fn
+def handler (fn : String) (j : Json) : Option (Except String Json) := some (run fn j)
+end PyLean.CoreLibs.AnnotLib.Diff
