@@ -23,7 +23,7 @@ def entries : List PyLean.Registry.Entry := [
   { id := "inspect-parameter-kind", pyFile := "Lib/inspect.py"
     pyFns := ["_ParameterKind.__new__", "_ParameterKind.__str__"]
     statement := "__new__ gives a member with the number of members before it as its int and its _value_, and the text of the class body as its description, so the five kinds are 0 to 4 with their descriptions, in the order of the source. __str__ is the name of the member. The bodies are short and constant for each member. Wrong ones are refuted: numbers from 1; the description as the value; the description as the text."
-    source := "Lib/inspect.py:2646-2661", status := .proven
+    source := "Lib/inspect.py:2640-2655", status := .proven
     prop := ``KindRow, thm := some ``kindRow_proven, notes := limits },
   { id := "inspect-parameter-init", pyFile := "Lib/inspect.py"
     pyFns := ["Parameter.__init__"]
@@ -263,7 +263,7 @@ def entries : List PyLean.Registry.Entry := [
   { id := "inspect-getfullargspec", pyFile := "Lib/inspect.py"
     pyFns := ["getfullargspec"]
     statement := "From the signature that _signature_from_callable gives: args are the positional-only names and then the plain ones, varargs and varkw the names of these kinds or None, defaults those of positional parameters in order, kwonlyargs and kwonlydefaults the names and defaults of keyword-only ones, and annotations that for return first and then one for each parameter that has it; empty defaults are None. Every Exception of _signature_from_callable becomes TypeError('unsupported callable'), and any other passes. Five wrong functions are refuted, such as: without the positional-only names; KeyboardInterrupt is changed too."
-    source := "Lib/inspect.py:1285-1358", status := .proven
+    source := "Lib/inspect.py:1300-1358", status := .proven
     prop := ``FullRow, thm := some ``fullRow_proven, notes := limits ++ "_signature_from_callable, with its flags follow_wrapper_chains=False and skip_bound_arg=False, is a question here. No parameter has the name return, which is a keyword. Empty lists stand for None." },
   { id := "inspect-bound-signature", pyFile := "Lib/inspect.py"
     pyFns := ["_signature_bound_method"]
