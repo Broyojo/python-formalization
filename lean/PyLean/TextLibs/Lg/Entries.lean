@@ -401,7 +401,7 @@ def lgEntries : List Entry := [
     statement := "For all formats of style %: one that validate accepts does not fail for a record that has the fields. False: `%(message)s %`."
     source := "Doc/library/logging.rst:685-687; Lib/logging/__init__.py:455-458, 460-465", status := .refuted
     prop := ``Lg.PercentValidLaw, thm := some ``Lg.percentValidLaw_refuted, bug := some "textlibs-logging-validate-accepts-bad"
-    notes := "The bodies in an outside with a matcher for validation_pattern and a formatter for texts (Lg/SmallLaws.lean); styles_plain shows that the good format passes. Reproduced on CPython 3.15.2. Direct test of the matcher: law lg-percent-valid." },
+    notes := "The bodies in an outside with a matcher for validation_pattern and a formatter for texts (Lg/SmallLaws.lean), which knows `%%` and `%(name)s` and takes any other field to fail; `%(message)s %` fails on CPython itself; styles_plain shows that the good format passes. Reproduced on CPython 3.15.2. Direct test of the matcher: law lg-percent-valid." },
   { id := "lg-law-brace-valid", pyFile := "Lib/logging/__init__.py", pyFns := ["StrFormatStyle.validate", "StrFormatStyle._format"]
     statement := "The same for style {. False: `{0}`."
     source := "Doc/library/logging.rst:685-687; Lib/logging/__init__.py:489-505, 482-487", status := .refuted

@@ -227,8 +227,8 @@ def percText : Nat → T → Option T
   | _ + 1, [] => some []
   | n + 1, 37 :: 37 :: r => (percText n r).map (37 :: ·)
   | n + 1, 37 :: r => match percAt (37 :: r) with
-    | some (name, 115, r) => (percText n r).map (name ++ ·)
-    | _ => none
+    | some (name, _, q) => if r = 40 :: name ++ 41 :: 115 :: q then (percText n q).map (name ++ ·) else none
+    | none => none
   | n + 1, c :: r => (percText n r).map (c :: ·)
 /-- The parts of a `{` format that has no `:`, no `!` and no doubled brace: the text before a field, and its name -/
 def bracePartsOf : Nat → T → T → Option (List (T × Option T))

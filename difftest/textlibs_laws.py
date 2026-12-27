@@ -1464,6 +1464,13 @@ def lg_perc_at(t):
     return (name, r[0], r[1:]) if r[:1] and r[0] in "diouxefgcrsaDIOUXEFGCRSA%" else None
 
 
+class LgSelf(dict):
+    """Each name has itself as its text"""
+
+    def __missing__(self, k):
+        return k
+
+
 def law_lg_percent_valid(rng):
     t = "".join(rng.choice(["%", "%%", "%(message)s", "%(n_1)", "(", ")", "s", "d", "0", "-", "+", "#", "*", ".", "12", " ", "x", "%(", "%()s", "S"]) for _ in range(rng.randrange(9)))
     style = logging.PercentStyle(t or " ")
@@ -1485,7 +1492,7 @@ def law_lg_percent_valid(rng):
             out, r = out + x[0], x[2]
         else:
             out, r = out + r[0], r[1:]
-    assert t % {"message": "message", "n_1": "n_1"} == out
+    assert t % LgSelf() == out
 
 
 LAWS = {"lg-tree": (law_lg_tree, 1), "lg-cache": (law_lg_cache, 1), "lg-reach": (law_lg_reach, 1), "lg-locks": (law_lg_locks, 1), "lg-subtree": (law_lg_subtree, 1), "lg-last-record": (law_lg_last_record, 1), "lg-level-names": (law_lg_level_names, 1),
