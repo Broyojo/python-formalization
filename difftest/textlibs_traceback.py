@@ -444,6 +444,109 @@ def distance(a, b):
     return d(len(a), len(b))
 
 
+def raising(v):
+    if type(v) is dict:
+        raise getattr(builtins, v["raise"][0])(v["raise"][1])
+    return v
+
+
+class Val:
+    """An object of which the truth and the text are given, and may raise."""
+    def __init__(self, d):
+        self.d = d
+
+    def __bool__(self):
+        return raising(self.d["truth"])
+
+    def __format__(self, spec):
+        return "".join(map(chr, raising(self.d["text"])))
+    __str__ = None
+
+
+def syn(o, d):
+    s = lambda v: None if v is None else "".join(map(chr, v))
+    o.filename, o.lineno, o.end_lineno = d["filename"] and Val(d["filename"]), s(d["lineno"]), s(d["end_lineno"])
+    o.text = s(d["text"]) if d["text"] is not None else d.get("no", None)
+    o.offset, o.end_offset, o.msg = d["offset"], d["end_offset"], Val(d["msg"])
+
+
+def run_text(f, c):
+    t = "".join(map(chr, c.get("line", [])))
+    if f == "byte":
+        try:
+            return {"ok": ROOTS["_byte_offset_to_character_offset"](t, c["offset"])}
+        except UnicodeEncodeError as e:
+            return {"ok": type(e).__name__}
+    if f == "width":
+        w = ROOTS["_display_width"]
+        carets = ["".join(map(chr, x)) for x in c["carets"]]
+        return {"ok": [ROOTS["_str_width"](t[:1] or "\0"), ROOTS["_wlen"](t), w(t), w(t, c["offset"]), [[T(a), T(b)] for a, b in ROOTS["_zip_display_width"](t, carets)]]}
+    te = object.__new__(TE)
+    syn(te, c)
+
+    def typos():
+        if c["typos"]:
+            syn(te, c["typos"])
+            raising({"raise": c["typos"]["raise"]} if "raise" in c["typos"] else 0)
+    te._find_keyword_typos = typos
+    th = ["".join(map(chr, x)) for x in c["theme"]]
+    theme = SimpleNamespace(traceback=SimpleNamespace(filename=th[0], line_no=th[1], reset=th[2], type=th[3], message=th[4], error_highlight=th[5]))
+    old, M._safe_get_theme = M._safe_get_theme, lambda **k: theme if k == ({"force_color": True} if c["color"] else {"force_no_color": True}) else 1 / 0
+    out = []
+    try:
+        for x in te._format_syntax_error("".join(map(chr, c["stype"])), colorize=c["color"]):
+            out.append(T(x))
+        return {"ok": [out, None]}
+    except BaseException as e:
+        return {"ok": [out, type(e).__name__]}
+    finally:
+        M._safe_get_theme = old
+
+
+CHARS = "aab xyz(\u00e9\u0301\u200d\xad\u4e00\u6f22\uff76\u00a1\U0001f600\U0001f468\u1f00\n\f\t\x1a\x1b"
+
+
+def line_of(rng):
+    k = rng.randrange(4)
+    r = [ord(rng.choice(CHARS if k else "abc xyz \n")) for _ in range(rng.choice([0, 1, 1, 2, 3, 5, 8, 12]))]
+    if rng.random() < .3:
+        i = rng.randrange(len(r) + 1)
+        r[i:i] = T(rng.choice(["\x1b[31m", "\x1b[m", "\x1b[1;", "\x1b[0;3@@A", "\x1b[\x1b[1m", "\x1b[1\x7f"]))
+    return r
+
+
+def uni(*lines):
+    import unicodedata as u
+    return [[c, bool(u.combining(chr(c))), u.category(chr(c)), u.east_asian_width(chr(c))] for c in sorted({c for l in lines for c in l or []})]
+
+
+def syn_of(rng):
+    err = lambda: {"raise": [rng.choice(EXCS + ["GeneratorExit"]), "m"]}
+    val = lambda: {"truth": err() if rng.random() < .08 else rng.random() < .75, "text": err() if rng.random() < .08 else T(rng.choice(["f.py", "", "a b"]))}
+    t = None if rng.random() < .05 else [32] * rng.choice([0, 0, 1, 4]) + line_of(rng) + rng.choice([[], [10], [10, 10]])
+    n = len(t or []) + 3
+    num = lambda: rng.choice([rng.randrange(-2, n), rng.randrange(1, n), rng.randrange(1, n), rng.randrange(1, n), None if rng.random() < .3 else 1, "x" if rng.random() < .3 else 2])
+    return dict(filename=rng.choice([None, val(), val()]), lineno=rng.choice([None, [49], [49], [50]]), end_lineno=rng.choice([None, [49], [49], [50]]), text=t, offset=num(), end_offset=num(), msg=val())
+
+
+def text_case(rng):
+    f = rng.choice(["byte", "width", "syntax", "syntax"])
+    l = line_of(rng)
+    if f == "byte":
+        if rng.random() < .1:
+            l.insert(rng.randrange(len(l) + 1), rng.choice([0xd800, 0xdfff]))
+        return dict(mod="textlibs", fn="tb.byte", line=l, offset=rng.choice([None, rng.randrange(-12, 40), rng.randrange(12)]))
+    if f == "width":
+        import unicodedata
+        return dict(mod="textlibs", fn="tb.width", line=l, offset=rng.randrange(-5, 14), uni=uni(l), graphemes=[T(str(g)) for g in unicodedata.iter_graphemes("".join(map(chr, l)))],
+                    carets=[[rng.choice([32, 94, 126])] for _ in range(rng.randrange(20))])
+    d, e = syn_of(rng), rng.choice([None, None, syn_of(rng)])
+    if e and rng.random() < .3:
+        e["raise"] = [rng.choice(EXCS + ["SystemExit"]), "m"]
+    return dict(mod="textlibs", fn="tb.syntax", **d, typos=e, uni=uni(d["text"], e and e["text"]), stype=T(rng.choice(["SyntaxError", "E"])), color=rng.random() < .5,
+                theme=[T(x) for x in rng.choice([["", "", "", "", "", ""], ["<f>", "<l>", "<r>", "<t>", "<m>", "<h>"]])])
+
+
 def str_enc(k):
     return [3, 4, k]
 
@@ -454,6 +557,8 @@ def run_python(c):
         t, x = M._shutdown_theme, dec(c["args"][0])
         sh = lambda v: "self" if v is t else T(v) if type(v) is str else [enc(v)]
         return {"ok": [sh(getattr(t, "anything")), sh(t[x]), sh(format(t, "x")), sh(str(t)), sh(t + x), T(repr(M._sentinel))]}
+    if f in ("byte", "width", "syntax"):
+        return run_text(f, c)
     if f == "frameLen":
         return {"ok": FS.__len__(obj(1))}
     if f == "repeat":
@@ -575,6 +680,8 @@ def gen_case(rng):
         return dict(mod="textlibs", fn="tb.repeat", frames=[k for _ in range(rng.randrange(6)) for k in [rng.randrange(1, 4)] * rng.choice([1, 1, 2, 3, 4, 5, 6, 14, 103])])
     if rng.random() < .04:
         return dict(mod="textlibs", fn="tb.limit", n=rng.randrange(8), tb=rng.choice([None, *range(-2, 18)]), limit=rng.choice([None, "b", "b", *range(-9, 10)]))
+    if rng.random() < .2:
+        return text_case(rng)
     if rng.random() < .3:
         return suggest_case(rng)
     if rng.random() < .5:

@@ -46,12 +46,12 @@ Lib/traceback.py	557	573	StackSummary.from_list	from_list(klass, a_list)	todo		a
 Lib/traceback.py	575	757	StackSummary.format_frame_summary	format_frame_summary(self, frame_summary, **kwargs)	todo		changed-in-3.15:
 Lib/traceback.py	759	790	StackSummary._should_show_carets	_should_show_carets(self, start_offset, end_offset, all_lines, anchors)	todo		
 Lib/traceback.py	792	838	StackSummary.format	format(self, **kwargs)	todo		awaiting re-review: tb-stack-summary,tb-repeated-lines
-Lib/traceback.py	841	843	_byte_offset_to_character_offset	_byte_offset_to_character_offset(str, offset)	todo		
+Lib/traceback.py	841	843	_byte_offset_to_character_offset	_byte_offset_to_character_offset(str, offset)	todo		awaiting re-review: tb-widths
 Lib/traceback.py	859	1003	_extract_caret_anchors_from_line_segment	_extract_caret_anchors_from_line_segment(segment)	todo		
-Lib/traceback.py	1006	1017	_zip_display_width	_zip_display_width(line, carets)	todo		changed-in-3.15: new function
-Lib/traceback.py	1021	1036	_str_width	_str_width(c: str)	todo		changed-in-3.15: new function
-Lib/traceback.py	1042	1051	_wlen	_wlen(s: str)	todo		changed-in-3.15: new function
-Lib/traceback.py	1054	1062	_display_width	_display_width(line, offset=None)	todo		changed-in-3.15:
+Lib/traceback.py	1006	1017	_zip_display_width	_zip_display_width(line, carets)	todo		awaiting re-review: tb-widths
+Lib/traceback.py	1021	1036	_str_width	_str_width(c: str)	todo		awaiting re-review: tb-widths
+Lib/traceback.py	1042	1051	_wlen	_wlen(s: str)	todo		awaiting re-review: tb-widths
+Lib/traceback.py	1054	1062	_display_width	_display_width(line, offset=None)	todo		awaiting re-review: tb-widths
 Lib/traceback.py	1065	1067	_format_note	_format_note(note, indent, theme)	todo		awaiting re-review: tb-print-context
 Lib/traceback.py	1071	1074	_ExceptionPrintContext.__init__	__init__(self)	todo		awaiting re-review: tb-print-context
 Lib/traceback.py	1076	1077	_ExceptionPrintContext.indent	indent(self)	todo		awaiting re-review: tb-print-context
@@ -65,7 +65,7 @@ Lib/traceback.py	1349	1352	TracebackException.__eq__	__eq__(self, other)	todo		a
 Lib/traceback.py	1354	1355	TracebackException.__str__	__str__(self)	todo		awaiting re-review: tb-exception-methods
 Lib/traceback.py	1357	1414	TracebackException.format_exception_only	format_exception_only(self, *, show_group=False, _depth=0, **kwargs)	todo		changed-in-3.15:
 Lib/traceback.py	1416	1518	TracebackException._find_keyword_typos	_find_keyword_typos(self)	todo		changed-in-3.15:
-Lib/traceback.py	1521	1616	TracebackException._format_syntax_error	_format_syntax_error(self, stype, **kwargs)	todo		changed-in-3.15:
+Lib/traceback.py	1521	1616	TracebackException._format_syntax_error	_format_syntax_error(self, stype, **kwargs)	todo		awaiting re-review: tb-syntax-error
 Lib/traceback.py	1618	1716	TracebackException.format	format(self, *, chain=True, _ctx=None, **kwargs)	todo		candidates:calstat-calendar-formatstring-width
 Lib/traceback.py	1719	1725	TracebackException.print	print(self, *, file=None, chain=True, **kwargs)	todo		awaiting re-review: tb-exceptions
 Lib/traceback.py	1790	1795	_substitution_cost	_substitution_cost(ch_a, ch_b)	todo		awaiting re-review: tb-levenshtein

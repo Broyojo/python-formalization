@@ -4,6 +4,7 @@ import PyLean.TextLibs.Tb.Calls
 import PyLean.TextLibs.Tb.Lev
 import PyLean.TextLibs.Tb.FramesLaw
 import PyLean.TextLibs.Tb.Suggest
+import PyLean.TextLibs.Tb.Syntax
 import PyLean.TextLibs.Tb.Tape
 
 /-! `tb.*` difftest cases, see difftest/textlibs_traceback.py: a body with its arguments, in the world of Tape.lean. The answer is the outcome and the log. -/
@@ -32,6 +33,22 @@ def outJ {α : Type} (enc : α → Json) (r : Out PyExc St α) : Json :=
 
 /-- What the difftest does with a value that a generator gives. -/
 def yl (v : V) : M St Unit := do let _ ← op "yield" [v]
+
+/-- What `unicodedata` says of the characters of a case, and the graphemes of its line. -/
+def jUni (j : Json) : Uni :=
+  let l := (jList (fld j "uni")).map fun p => (p.getArr?.toOption.getD #[]).toList
+  let at_ (c k : Nat) : Json := ((l.find? fun p => (p.getD 0 .null).getNat?.toOption = some c).getD []).getD k .null
+  { combining := fun c => (at_ c 1).getBool?.toOption.getD false, category := fun c => (at_ c 2).getStr?.toOption.getD "", width := fun c => (at_ c 3).getStr?.toOption.getD "",
+    graphemes := fun t => if t = jT (fld j "line") then (jList (fld j "graphemes")).map jT else [] }
+def jVal (j : Json) : Val :=
+  let py {α : Type} (k : String) (f : Json → α) : Py α := match (fld j k).getObjVal? "raise" with | .ok e => .error ((decRaise e).toOption.getD .modelFuel) | _ => .ok (f (fld j k))
+  { truth := py "truth" fun x => x.getBool?.toOption.getD false, text := py "text" jT }
+def jOpt {α : Type} (f : Json → α) (j : Json) : Option α := match j with | .null => none | j => some (f j)
+def jOff (j : Json) : OffV := match j with | .null => .none | .str _ => .other | j => .int (j.getInt?.toOption.getD 0)
+def jText (j : Json) : TextV := match j with | .null => .other | j => .str (jT j)
+def jSyn (j : Json) : SynErr :=
+  { filename := jOpt jVal (fld j "filename"), lineno := jOpt jT (fld j "lineno"), endLineno := jOpt jT (fld j "end_lineno"), text := jText (fld j "text"), offset := jOff (fld j "offset"),
+    endOffset := jOff (fld j "end_offset"), msg := jVal (fld j "msg") }
 
 private def ok (j : Json) : Json := Json.mkObj [("ok", j)]
 
@@ -102,6 +119,18 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "safeDir" => return oV (safeDir tW n (v 0))
   | "compute" => return oV (computeSuggestion tW n (v 0) (v 1) (v 2))
   | "findExt" => return oV (findIncompatible tW n (v 0))
+  | "byte" => return ok (match byteOffset (jT (fld j "line")) (fld j "offset").getInt?.toOption with | .ok n => toJson n | .error e => toJson e.className)
+  | "width" =>
+    let u := jUni j; let l := jT (fld j "line")
+    return ok (toJson [toJson (strWidth u (l.headD 0)), toJson (wlen u l), toJson (displayWidth u l none), toJson (displayWidth u l (some ((fld j "offset").getInt?.toOption.getD 0))),
+      toJson ((zipWidth u l ((jList (fld j "carets")).map jT)).map fun p => [p.1, p.2])])
+  | "syntax" =>
+    let th := (jList (fld j "theme")).map jT
+    let typos : SynErr → Option PyExc × SynErr := match fld j "typos" with
+      | .null => fun e => (none, e)
+      | t => fun _ => (match t.getObjVal? "raise" with | .ok e => some ((decRaise e).toOption.getD .modelFuel) | _ => none, jSyn t)
+    let r := formatSyntax (jUni j) ⟨th.getD 0 [], th.getD 1 [], th.getD 2 [], th.getD 3 [], th.getD 4 [], th.getD 5 []⟩ ((fld j "color").getBool?.toOption.getD false) typos (jT (fld j "stype")) (jSyn j, [])
+    return ok (toJson [toJson r.2.2, match r.1 with | .ok _ => .null | .error e => toJson e.className])
   | "repeat" => return ok (toJson (rest tW (fun f => f) (fun f => f) (fun f => f) (fun f => str (f.map Int.toNat)) ([0], [0], [0]) 0 (jList (fld j "frames") |>.map fun k => jInts (toJson [toJson (4 : Nat), k]))))
   | "limit" =>
     let l := List.range ((fld j "n").getNat?.toOption.getD 0)
