@@ -302,12 +302,8 @@ def ntDelete {U : Type} (W : World U O) (delete onClose : O) : M U O Bool := do
   if (← W.test "_os.name == 'nt'" []) = true then if (← W.truth delete) = true then W.truth onClose else return false else return false
 /-- `fd, name = x` after `_mkstemp_inner` -/
 def inner {U : Type} (W : World U O) (dir pre suf flags t : O) : M U O (O × O) := do W.pair (← W.call "_mkstemp_inner(_, _, _, _, _)" [dir, pre, suf, flags, t])
-/-- `NamedTemporaryFile(...)`, :612-672 -/
-def named (delete onClose : O) : M U O O := do
-  let (pre, suf, dir, t) ← four W (← W.call "_sanitize_params(_, _, _)" [p.pre, p.suf, p.dir])
-  let flags ← W.call "_bin_openflags" []
-  let flags ← (do if (← ntDelete W delete onClose) = true then W.call "_ |= _" [flags, ← W.call "_os.O_TEMPORARY" []] else return flags)
-  let enc ← textEncoding W p
+/-- `NamedTemporaryFile(...)`, :612-672, from the opener on, :648-672 -/
+def namedOpen (delete onClose dir pre suf flags t enc : O) : M U O O :=
   within W.none (tryX (do
       let file ← ioOpen W dir enc p (do let (fd, name) ← inner (W.with O) dir pre suf flags t; setC name; return fd)
       tryX (do
@@ -319,6 +315,13 @@ def named (delete onClose : O) : M U O O := do
       if (← ntDelete (W.with O) delete onClose) = true then raise e else
       do_ (W.with O) "_os.unlink(_)" [← getC]
       raise e)) fun _ => return ()
+/-- `NamedTemporaryFile(...)`, :612-672 -/
+def named (delete onClose : O) : M U O O := do
+  let (pre, suf, dir, t) ← four W (← W.call "_sanitize_params(_, _, _)" [p.pre, p.suf, p.dir])
+  let flags ← W.call "_bin_openflags" []
+  let flags ← (do if (← ntDelete W delete onClose) = true then W.call "_ |= _" [flags, ← W.call "_os.O_TEMPORARY" []] else return flags)
+  let enc ← textEncoding W p
+  namedOpen W p delete onClose dir pre suf flags t enc
 /-- `TemporaryFile(...)`, :685-758, on systems where an open file can be unlinked -/
 def openTmp (dir flags : O) : M (U × O) O O := do
   let V := W.with O
