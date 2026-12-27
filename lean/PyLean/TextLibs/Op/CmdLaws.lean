@@ -319,7 +319,7 @@ def write (e : Ev) : List T :=
   | .many l => e.2.1 :: l
 /-- The number, the string and the value fit the parser: the string is one of the option, a short one of two characters or a long one without `=`, and the value has the number of texts that the option takes. -/
 def Fits (E : Env S) (e : Ev) : Prop :=
-  (∃ c, c ≠ 45 ∧ e.2.1 = [45, c] ∧ look E.short e.2.1 = some e.1 ∨ dd <+: e.2.1 ∧ e.2.1 ≠ dd ∧ 61 ∉ e.2.1 ∧ look E.long e.2.1 = some e.1) ∧
+  ((∃ c, c ≠ 45 ∧ e.2.1 = [45, c] ∧ look E.short e.2.1 = some e.1) ∨ dd <+: e.2.1 ∧ e.2.1 ≠ dd ∧ 61 ∉ e.2.1 ∧ look E.long e.2.1 = some e.1) ∧
   match e.2.2, E.nargs e.1 with | .none, none => True | .one _, some n => n = 1 | .many l, some n => n ≠ 1 ∧ l.length = n | _, _ => False
 theorem look_key {l : List (T × Nat)} {w : T} {i : Nat} (h : look l w = some i) : w ∈ l.map (·.1) := by
   unfold look at h; cases k : l.find? fun x => x.1 == w with
@@ -331,9 +331,9 @@ theorem write_cmd {evs : List Ev} (h : ∀ e ∈ evs, Fits E e) (pos : List T) :
   | nil => exact .stop pos
   | cons e evs ih =>
     have ih := ih fun x hx => h x (List.mem_cons_of_mem _ hx)
-    obtain ⟨i, w, v⟩ := e; obtain ⟨⟨c, hc⟩, hv⟩ := h _ List.mem_cons_self
+    obtain ⟨i, w, v⟩ := e; obtain ⟨hc, hv⟩ := h _ List.mem_cons_self
     rw [List.flatMap_cons, List.append_assoc]; unfold write; dsimp only at hc hv ⊢
-    rcases hc with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3, h4⟩
+    rcases hc with ⟨c, h1, h2, h3⟩ | ⟨h1, h2, h3, h4⟩
     · subst h2
       have hd : ¬dd <+: [45, c] := by unfold dd; simp; exact Ne.symm h1
       cases v with
