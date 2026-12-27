@@ -2702,6 +2702,31 @@ def law_gz_pieces(rng):
     assert b"".join(got) + g.read() == want and g.read(5) == b""
 
 
+def law_gz_inverts(rng):
+    """What gz-pieces assumes of the decompressor (`Inverts`), on the real one"""
+    d = gz_data(rng) if rng.random() < .5 else bytes([rng.choice(b"ab")]) * rng.randrange(600)
+    c = zlib.compressobj(rng.choice([0, 1, 6, 9]), zlib.DEFLATED, -15)
+    z = c.compress(d) + c.flush()
+    given = z + rng.randbytes(rng.choice([0, 1, 8, 30])) if rng.random() < .7 else z[:rng.randrange(len(z))]
+    o = zlib._ZlibDecompressor(wbits=-15)
+    assert not o.eof and o.needs_input
+    i, out, k, small = 0, b"", 0, rng.choice([1, 2, 5, 10**6])
+    while not o.eof and (not o.needs_input or i < len(given)):
+        ask, b = o.needs_input, b""
+        if ask:
+            b = given[i:i + rng.choice([1, 2, 7, 10**6])]
+            i += len(b)
+        n = rng.randrange(1, small + 1)
+        r = o.decompress(b, n)
+        k, out = k + 1, out + r
+        assert len(r) <= n and (ask or r)
+        assert k <= i + len(out) + 1 and d.startswith(out)
+        if o.eof:
+            assert given[:i] == z + o.unused_data and out == d
+        else:
+            assert o.unused_data == b"" and (not o.needs_input or i <= len(z))
+
+
 # --- Zp: a Path and the tree of the names
 
 def zp_tree(rng):
@@ -2749,7 +2774,7 @@ def law_zp_tree(rng):
             assert j.at == zp_text(q, isd) and j.is_dir() == isd and j.parent.at == zp_text(q[:-1], True) and j.exists() == (q in dirs or q in files)
 
 
-LAWS = {"zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
+LAWS = {"zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "gz-inverts": (law_gz_inverts, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
         "lh-rotation": (law_lh_rotation, 1), "lh-rollover-utc": (law_lh_rollover_utc, 1), "lh-rollover-local": (law_lh_rollover_local, 1), "lh-delete": (law_lh_delete, 1), "lh-retry": (law_lh_retry, 1), "lh-memory": (law_lh_memory, 1), "lh-stop": (law_lh_stop, 1),

@@ -99,9 +99,10 @@ structure Decoder (D : Type) where
 inductive Run {D : Type} (Z : Decoder D) : Nat → D → B → B → D → Prop
   | nil (s) : Run Z 0 s [] [] s
   | step {k s b n i o s'} : Z.eof s = false → 0 < n → (Z.need s = true ↔ b ≠ []) → Run Z k (Z.step s b n).2 i o s' → Run Z (k + 1) s (b ++ i) ((Z.step s b n).1 ++ o) s'
-/-- `z` is the raw stream of `d` for this object: however it is fed with a begin of `z`, or with `z` and what is behind it, it comes to its end only with all of `z`, has given `d` then, and has as `unused` what came behind; before the end it has given a begin of `d`, asks for input only if some of `z` is missing, and does not go on for ever. -/
-def Inverts {D : Type} (Z : Decoder D) (z d : B) : Prop := ∀ k i o s, Run Z k Z.new i o s → i <+: z ∨ z <+: i → k ≤ i.length + o.length + 1 ∧
-  (Z.eof s = true → i = z ++ Z.unused s ∧ o = d) ∧ (Z.eof s = false → Z.unused s = [] ∧ o <+: d ∧ (Z.need s = true → ∃ y, y ≠ [] ∧ z = i ++ y))
+/-- `z` is the raw stream of `d` for this object. A new object is not at its end and asks for input. However it is fed with a begin of `z`, or with `z` and what is behind it, it comes to its end only with all of `z`, has given `d` then, and has as `unused` what came behind; before the end it has
+given a begin of `d`; if it asks for input it has had no byte that is behind `z`, but it may ask when it has had all of `z` and not given all of `d`; if it does not ask, a call without input gives at least one byte; and it does not go on for ever. -/
+def Inverts {D : Type} (Z : Decoder D) (z d : B) : Prop := Z.eof Z.new = false ∧ Z.need Z.new = true ∧ ∀ k i o s, Run Z k Z.new i o s → i <+: z ∨ z <+: i → k ≤ i.length + o.length + 1 ∧
+  (Z.eof s = true → i = z ++ Z.unused s ∧ o = d) ∧ (Z.eof s = false → Z.unused s = [] ∧ o <+: d ∧ (Z.need s = true → i <+: z) ∧ (Z.need s = false → ∀ n, 0 < n → (Z.step s [] n).1 ≠ []))
 /-- The file has the bytes that are left and the number of reads so far; the read `j` gives at most `cut j` bytes. -/
 def memW {D : Type} (Z : Decoder D) (crc32 : B → Int → Int) (repr : B → T) (cut : Nat → Nat) (fuel : Nat) : RW ((B × Nat) × D) Unit where
   fread _ n u := let k := if n < 0 then u.1.1.length else min n.toNat (cut u.1.2); (.ok (u.1.1.take k), (u.1.1.drop k, u.1.2 + 1), u.2)
@@ -122,14 +123,14 @@ def PiecesLaw (least : Nat) : Prop := ∀ (D : Type) (Z : Decoder D) (crc32 : B 
     ((do rdInit (memW Z crc32 repr cut fuel) 3; readSizes (memW Z crc32 repr cut fuel) sizes) (s, (l.flatMap (Mb.bytes crc32), 0), x)).1 = .ok (l.flatMap (·.data))
 /-- A file that gives at least one byte, as a pipe or a socket without a buffer does -/
 def PiecesAll : Prop := PiecesLaw 1
-/-- At least two bytes: this is only tested with zlib. For every `Inverts` it is false: see the notes of `gz-pieces`. -/
+/-- At least two bytes: this is only tested with zlib. -/
 def PiecesClear : Prop := PiecesLaw 2
 /-- A decompressor for the one stream `[0]`, which has no data -/
 def nothing : Decoder (Option B) := { new := none, step := fun s b _ => ([], match s, b with | none, _ :: r => some r | s, _ => s), eof := (·.isSome), need := (·.isNone), unused := (·.getD []) }
 theorem nothing_inverts : Inverts nothing [0] [] := by
-  intro k i o s h hi
+  refine ⟨rfl, rfl, fun k i o s h hi => ?_⟩
   cases h with
-  | nil => exact ⟨by simp, fun h => by simp [nothing] at h, fun _ => ⟨rfl, by simp, fun _ => ⟨[0], by simp, rfl⟩⟩⟩
+  | nil => exact ⟨by simp, fun h => by simp [nothing] at h, fun _ => ⟨rfl, by simp, fun _ => by simp, fun h => by simp [nothing] at h⟩⟩
   | @step k _ b n i o _ h1 h2 h3 h4 =>
     rcases b with _ | ⟨c, r⟩
     · exact absurd rfl (h3.1 rfl)
