@@ -1,7 +1,11 @@
 import PyLean.CoreLibs.GettextMod.Diff
 import PyLean.CoreLibs.MimeMod.Rows
+import PyLean.CoreLibs.MimeMod.Tables
+import PyLean.CoreLibs.MimeMod.Args
+import PyLean.CoreLibs.Cli.Replay
 
-/-! Difftest of Lib/mimetypes.py, difftest/corelibs_mimetypes_diff.py. -/
+/-! Difftest of Lib/mimetypes.py, difftest/corelibs_mimetypes_diff.py; `defaults`, `known`, `parse_args` and `parser` are for
+difftest/corelibs_cliargs_diff.py. -/
 
 namespace PyLean.CoreLibs.MimeMod
 
@@ -63,5 +67,22 @@ def handler (fn : String) (j : Json) : Option (Except String Json) :=
   | "madd" => run unit fun x => mAddType O x.n x.a x.b x.strict
   | "rmt" => run (fun o s => o.elim .null fun r => dictJ strJ ((s.heap r).types true)) fun x => readMimeTypes O x.n x.v
   | "main" => run strs fun x => main O x.n
+  | "defaults" => some do
+    let l : List Nat ← fld j "names" fromJson?
+    let old ← fld j "old" (list (list (pair str str)))
+    let g i := l.getD i 0
+    let (_, s) := defaultTypes ({ dicts := fun i => old.getD i [], next := old.length, names := ⟨g 0, g 1, g 2, g 3, g 4, g 5, g 6, g 7⟩, ext := () } : Globals Unit)
+    let n := s.names
+    return Json.mkObj [("ok", .arr #[toJson [n.suffix, n.suffixDflt, n.enc, n.encDflt, n.types, n.typesDflt, n.common, n.commonDflt],
+      .arr ((List.range s.next).map fun i => dictJ strJ (s.dicts i)).toArray])]
+  | "known" => some do
+    let d : DB := { encodings := encodingTable, suffixes := suffixTable, types := fun b => if b then typeTable else commonTable }
+    let st : M := { heap := fun _ => d, next := 1, inited := true, db := some 0, maps := none, defaults := ⟨[], [], [], []⟩, known := [], ext := {} }
+    match guessPath O 60 0 (← fld j "path" str) (← fld j "strict" fromJson?) O.psplitext st with
+    | (.ok g, _) => return Json.mkObj [("ok", .arr #[optJ g.1, optJ g.2])]
+    | (.error e, _) => .error e.message
+  | "parse_args" => some (CoreLibs.Cli.Replay.result (fun p : _ × _ => Json.arr #[CoreLibs.Cli.Replay.nsJ p.1, toJson p.2]) j
+      (Cli.parseArgsM (CoreLibs.Cli.Replay.cliR j) (CoreLibs.Cli.Replay.argsOf j)))
+  | "parser" => some (.ok (CoreLibs.Cli.Replay.parserJ Cli.mimeParser))
   | _ => none
 end PyLean.CoreLibs.MimeMod

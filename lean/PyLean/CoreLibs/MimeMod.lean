@@ -1,6 +1,8 @@
 import PyLean.Registry
 import PyLean.CoreLibs.MimeMod.Rows
 import PyLean.CoreLibs.MimeMod.Laws
+import PyLean.CoreLibs.MimeMod.Tables
+import PyLean.CoreLibs.MimeMod.Args
 
 /-! Registry for Lib/mimetypes.py, CPython 3.15.2. -/
 
@@ -112,5 +114,30 @@ def entries : List Entry := [
     pyFns := ["_main"]
     statement := "For the options that _parse_args gives, a line for each type, in order. With --extension the guess_extension of it, or 'error: unknown type ' and the type if there is none or it is empty. Else, for its guess_type, 'type: ', the type, ' encoding: ' and the encoding or None; 'error: media type unknown for ' and the text if there is no type or it is empty. strict is the opposite of --lenient. Exceptions pass. Three wrong functions are refuted (lenient as strict; the other question; the first type only)."
     source := "Lib/mimetypes.py:740-760", status := .proven
-    prop := ``MainRow, thm := some ``mainRow_proven, notes := "_parse_args is a parameter: it is not modelled. " ++ scope }]
+    prop := ``MainRow, thm := some ``mainRow_proven, notes := "_parse_args is a parameter; mimetypes-parse-args says what it does. " ++ scope },
+  { id := "mimetypes-default-types", pyFile := "Lib/mimetypes.py"
+    pyFns := ["_default_mime_types"]
+    statement := "Four new dicts are made, with the items of the four displays in their order, and each is bound to two global names: suffix_map and _suffix_map_default, encodings_map and _encodings_map_default, types_map and _types_map_default, common_types and _common_types_default. No other dict changes, and nothing else. Exact, and no other function has this outcome. Four wrong functions are refuted (copies for the names without _default; the old dicts filled again; standard and common types exchanged; only the names with _default set)."
+    source := "Lib/mimetypes.py:455-713", status := .proven
+    prop := ``DefaultRow, thm := some ``defaultRow_proven, notes := "A dict is a number that stands for its items in the state; the four tables are those of the source, compared with the interpreter by difftest/corelibs_cliargs_diff.py, which also sees which names share a dict." },
+  { id := "mimetypes-tables-law", pyFile := "Lib/mimetypes.py"
+    pyFns := ["_default_mime_types"]
+    statement := "In the default tables every key is a dot and at least one other character, without a further dot or a slash, in lower case but for .Z. No key comes twice, in one table or in two, but for .gz, which is an encoding and has the type application/gzip. Every type is a type and a subtype in lower case, without parameters. Every suffix stands for the extension of a standard type followed by the extension of an encoding."
+    source := "Lib/mimetypes.py:461-713", status := .proven
+    prop := ``TablesLaw, thm := some ``tablesLaw_proven, notes := "What the rest of the module needs of the tables: a key with an upper-case letter would never be found by the types, and a suffix without its two parts would give no guess." },
+  { id := "mimetypes-known-law", pyFile := "Lib/mimetypes.py"
+    pyFns := ["_default_mime_types", "MimeTypes._guess_file_type"]
+    statement := "For an object with the default tables and a path that splits into a base and an extension whose lower case is in them: _guess_file_type gives the type of the table, for one of the common types only if strict is false, and no encoding. If the path has the extension of an encoding after such an extension, the type and that encoding. An extension that is itself an encoding, as .gz is, is not one of the first case."
+    source := "Lib/mimetypes.py:188-208 and 461-713", status := .proven
+    prop := ``KnownLaw, thm := some ``knownLaw_proven, notes := "splitext is any function that gives these parts without an effect; str.lower any function. The passes of the suffix loop are bounded by a parameter that is at least 1." },
+  { id := "mimetypes-parse-args", pyFile := "Lib/mimetypes.py"
+    pyFns := ["_parse_args"]
+    statement := "The parser with -e/--extension and -l/--lenient, which are False unless given, and at least one `type`, gets the arguments, sys.argv[1:] for None. For -h the help is printed and SystemExit(0) raised, for wrong arguments the usage and the message are printed and SystemExit(2) raised; else the outcome is the namespace and the help text, which is made after the parsing. Exceptions of these calls pass. Exact, and no other function has this outcome. Five wrong functions are refuted (the options exchanged; lenient from the start; no type allowed; the help text made first; sys.argv for an empty list)."
+    source := "Lib/mimetypes.py:719-737", status := .proven
+    prop := ``Cli.ParseArgsRow, thm := some ``Cli.parseArgsRow_proven, notes := "parse_args is the model of Lib/argparse.py in Cli/Argparse.lean, with nargs='+' for the positional (MimeMod/Args.lean); its loop always ends (parsePlus_total). The texts of the usage and the help are made by operations of the world. difftest/corelibs_cliargs_diff.py records runs of the real argparse, and compares the parser." },
+  { id := "mimetypes-parse-args-law", pyFile := "Lib/mimetypes.py"
+    pyFns := ["_parse_args"]
+    statement := "After any of the options -e and -l and then `--`, every further argument is a type, whatever it looks like, if there is at least one. Without `--` the same holds if none of them begins with a dash, but for the dash alone. Without any type the error is 'the following arguments are required: type'."
+    source := "Lib/mimetypes.py:719-737", status := .proven
+    prop := ``Cli.NamespaceLaw, thm := some ``Cli.namespaceLaw_proven, notes := "For the options in the order -e, -l, each at most once." }]
 end PyLean.CoreLibs.MimeMod
