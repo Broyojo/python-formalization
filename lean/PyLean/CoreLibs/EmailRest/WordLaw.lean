@@ -14,10 +14,10 @@ open PyLean.CoreLibs.Cli (raise bind_run pure_run raise_run cs)
 open PyLean.TextLibs.Em (headCh Oct phraseChar one64)
 
 /-- What the bytes `b` are as text of the charset `c` -/
-def asText (dec : T → T → T) (c b : T) : T := if c = cs "ascii" then b else dec c b
+def asTextFn (dec : T → T → T) (c b : T) : T := if c = cs "ascii" then b else dec c b
 /-- For a text and a charset whose codec decodes what it encodes, where the charset is not `unknown-8bit` and has no `?` and no `*`, and a language that has no `?`, or is empty: the encoding given can be left out, None, `q` or `b`; `encode` gives a word, and `decode` of it gives the text, the charset as it is written, the language and no defect. -/
 def CodeWordOf (e : ∀ {U O : Type}, World U O → O × Option O × Option O × Option O → M U O O) (d : ∀ {U O : Type}, World U O → O → M U O O) : Prop :=
-  ∀ (enc dec : T → T → T) (s c l : T) (x : Option Val) (m : Cache) (n : Nat), GoodMap m → Oct (enc c s) → asText dec c (enc c s) = s → (enc c s).length < n → 63 ∉ c → 42 ∉ c → c ≠ cs "unknown-8bit" → 63 ∉ l →
+  ∀ (enc dec : T → T → T) (s c l : T) (x : Option Val) (m : Cache) (n : Nat), GoodMap m → Oct (enc c s) → asTextFn dec c (enc c s) = s → (enc c s).length < n → 63 ∉ c → 42 ∉ c → c ≠ cs "unknown-8bit" → 63 ∉ l →
     (x = none ∨ x = some .none ∨ x = some (.str (cs "q")) ∨ x = some (.str (cs "b"))) →
     ∃ (w : T) (m' : Cache), GoodMap m' ∧ runC (e (ewOut2 n enc dec).W (.str s, some (.str c), x, some (.str l))) m = (.ok (.str w), m') ∧
       runC (d (ewOut2 n enc dec).W (.str w)) m' = (.ok (.tup [.str s, .str c, .str l, .lst []]), m')
@@ -73,7 +73,7 @@ theorem decoder_run (q : Bool) {d : T} (h : Oct d) (m : Cache) (i : List (List V
   | false => rw [call_eq _ (by decide), show (ewOut2 n enc dec).call "_(_)" [.obj (if false = true then "decode_q" else "decode_b"), .str (coded false d)] m = runC (decodeB (ewOut1 enc dec).W (.str (one64 d))) m from rfl, decB_run enc dec h m]
 /-- `decode` of a word -/
 theorem decodeWord_run {c l d : T} (q : Bool) (hd : Oct d) (hc : 63 ∉ c) (hc' : 42 ∉ c) (hl : 63 ∉ l) (m : Cache) :
-    runC (decodeWord (ewOut2 n enc dec).W (.str (wordT c (star l) (codeT q) (coded q d)))) m = (.ok (.tup [.str (asText dec c d), .str c, .str l, .lst []]), m) := by
+    runC (decodeWord (ewOut2 n enc dec).W (.str (wordT c (star l) (codeT q) (coded q d)))) m = (.ok (.tup [.str (asTextFn dec c d), .str c, .str l, .lst []]), m) := by
   have hs : 63 ∉ star l := by unfold star; split <;> simp_all
   have hk : 63 ∉ codeT q := by cases q <;> decide
   obtain ⟨p, hp⟩ := partC_star l c hc'

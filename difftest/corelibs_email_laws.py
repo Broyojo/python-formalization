@@ -1,17 +1,22 @@
-"""Direct tests of the laws of the email package that are proven in lean/PyLean/CoreLibs/EmailMod (HeadLaws, PushLaws, ReadLaw, BoundaryLaws, WalkLaw, ParamLaw) and EmailRest (PieceLaw, SmallLaws, EwLaws, WordLaw, LinesLaw), and tests of statements that have no proof (named `...-unproved`); corelibs_laws.py runs them. No model is used."""
+"""Direct tests of the laws of the email package that are proven in lean/PyLean/CoreLibs/EmailMod (HeadLaws, PushLaws, ReadLaw, BoundaryLaws, WalkLaw, ParamLaw) and EmailRest (PieceLaw, SmallLaws, EwLaws, WordLaw, LinesLaw, FoldLaw, FeedLaw, ContentLaw, TextLaw, BytesLaw, RegistryLaw), and tests of statements that have no proof (named `...-unproved`); corelibs_laws.py runs them. No model is used."""
 
 import base64
 import email.generator
 import email.mime.audio
 import email.mime.image
 import io
+import quopri
 import re
 from email import _encoded_words as ew
-from email import encoders, errors
+from email import encoders, errors, policy
+from email._header_value_parser import get_mailbox
 from email._policybase import Compat32
 from email.charset import Charset
+from email.contentmanager import _encode_text
 from email.feedparser import BufferedSubFile, FeedParser, NeedMoreData
 from email.generator import Generator
+from email.header import Header, _ValueFormatter, decode_header, make_header
+from email.headerregistry import Address, BaseHeader, HeaderRegistry, UnstructuredHeader
 from email.message import EmailMessage, Message, _parseparam
 from email.mime.application import MIMEApplication
 from email.mime.audio import MIMEAudio
@@ -385,6 +390,151 @@ def law_lines(rng):
         assert r[j + none] == m.header_encode(p.encode(c.output_codec), c.output_codec)
 
 
+def some_words(rng, k):
+    return "".join(rng.choice(["a", "bcd", ";", ",", "x" * 7, ".", " ", "  ", "\t", "\xe9"]) for _ in range(rng.randrange(k)))
+
+
+def formatter(rng, init):
+    return _ValueFormatter(init, rng.choice([5, 10, 20, 40]), rng.choice([" ", "\t", "   "]), rng.choice([";, \t", " ", "", ",", "a;"]))
+
+
+def law_fold(rng):
+    """`_append_chunk` loses and adds only blanks, whatever was appended before, and between calls of `newline`."""
+    f, want = formatter(rng, rng.choice([0, 0, 3, 12])), ""
+    for _ in range(rng.randrange(12)):
+        if rng.random() < .2:
+            f.newline()
+        elif rng.random() < .1:
+            f.add_transition()
+        else:
+            ws, t = rng.choice(["", " ", "\t", " \t "]), some_words(rng, 5)
+            before = "".join(f._lines) + str(f._current_line)
+            assert before.replace(" ", "") == want
+            f._append_chunk(ws, t)
+            want += (ws + t).replace(" ", "")
+            assert ("".join(f._lines) + str(f._current_line)).replace(" ", "") == want
+
+
+def law_feed(rng):
+    """`feed` with a charset that has an encoding: each word has a line of its own; the last is the current line."""
+    init, m = rng.choice([0, 1, 5, 9]), rng.choice([9, 20, 30])
+    f = _ValueFormatter(init, m, rng.choice([" ", "\t", "  "]), ";, \t")
+    ws = f._continuation_ws
+    word = lambda k: "".join(rng.choice("ab?=;, ") for _ in range(k)) + "z"
+    fws = rng.choice(["", " "])
+    first = rng.choice([None, word(rng.randrange(max(1, m - init - len(fws) - 1)))])
+    if first and init + len(fws) + len(first) > m:
+        first = None
+    rest = [word(rng.randrange(m + 3)) for _ in range(rng.randrange(5))]
+    f.feed(fws, "text", mock.Mock(header_encoding=1, header_encode_lines=lambda s, room: [first, *rest]))
+    head = [fws + first] if first is not None else [""] if init else []
+    if rest:
+        assert f._lines == head + [ws + w for w in rest[:-1]] and list(f._current_line) == [(ws, rest[-1])], (init, first, rest, f._lines)
+        assert any(len(ws + w) > m for w in rest[:-1]) or all(len(x) <= m for x in f._lines)
+    else:
+        assert f._lines == [] and list(f._current_line) == ([(fws, first)] if first is not None else [])
+
+
+def law_header(rng):
+    """A Header of one text and a charset that is encoded is read back by `decode_header`, and each line is within `maxlinelen`; no proof."""
+    c = rng.choice(["utf-8", "latin-1", "koi8-r"])
+    s = "".join(ch for ch in some_text(rng, c, rng.choice([1, 2, 5, 40, 120])) if ch not in "\n\r\0\x7f") or "a"
+    m, name = rng.choice([21, 24, 30, 40, 76, 78, 0]), rng.choice([None, "To", "Subject", "X-A-very-long-name-of-a-header"])
+    e = Header(s, c, maxlinelen=m, header_name=name).encode()
+    assert str(make_header(decode_header(e))) == s, (s, c, e)
+    if m:
+        first, *rest = e.split("\n")
+        assert all(len(x) <= m for x in rest) and (not first or len(first) + (len(name) + 2 if name else 0) <= m), (s, c, m, name, e)
+
+
+CTES = [None, None, "7bit", "8bit", "quoted-printable", "base64"]
+
+
+def body_text(rng, c):
+    return "".join(ch for x in range(rng.choice([0, 1, 3, 8, 30])) for ch in rng.choice(["a", "b c", "\n", "\r\n", "\r", "=", " ", "\t", "x" * 90, "\x0b", "\x85", "\u2028", "\0", ".\n", "From ", "\xe9", "\u20ac", "\u0416"]) if ch.isascii() or can(ch, c))
+
+
+def ends(s, sep="\n"):
+    lines = re.split("\r\n|\r|\n", s)
+    return "".join(x + sep for x in (lines[:-1] if not lines[-1] and len(lines) > 1 else lines))
+
+
+def law_picks(rng):
+    """`_encode_text` without `cte`: which encodings can be picked, and all lines of the payload are within the limit of the policy."""
+    c = rng.choice(["utf-8", "us-ascii", "latin-1", "koi8-r", "utf-16", "utf-7", "euc-jp"])
+    m = rng.choice([None, 0, 4, 5, 20, 30, 78])
+    p = policy.default.clone(max_line_length=m, cte_type=rng.choice(["7bit", "8bit"]), linesep=rng.choice(["\n", "\r\n"]))
+    s = body_text(rng, c)
+    if rng.random() < .3:
+        s = s.encode("ascii", "ignore").decode()
+    cte, payload = _encode_text(s, c, None, p)
+    normal = b"\n".join(s.encode(c).splitlines()) + b"\n"
+    assert not m or all(len(x) <= m for x in payload.split("\n")), (s, c, m, cte, payload)
+    if cte in ("7bit", "8bit"):
+        assert payload.encode("ascii", "surrogateescape") == normal and normal.isascii() == (cte == "7bit") and (cte == "7bit" or p.cte_type == "8bit")
+    else:
+        assert cte in ("quoted-printable", "base64")
+
+
+def law_text(rng):
+    """`_encode_text` with each `cte` is undone by the decoders; `set_content` and then `get_content` give the lines of the text."""
+    c, cte = rng.choice(["utf-8", "latin-1", "koi8-r", "cp1252", "us-ascii"]), rng.choice(CTES)
+    s = body_text(rng, c)
+    p = policy.default.clone(max_line_length=rng.choice([None, 0, 4, 20, 78]), cte_type=rng.choice(["7bit", "8bit"]), linesep=rng.choice(["\n", "\r\n"]))
+    if cte == "7bit" and not s.isascii():
+        return raises(UnicodeDecodeError, lambda: _encode_text(s, c, cte, p))
+    got, payload = _encode_text(s, c, cte, p)
+    raw = payload.encode("ascii", "surrogateescape")
+    back = {"base64": base64.b64decode, "quoted-printable": quopri.decodestring}.get(got, bytes)(raw).decode(c)
+    assert cte in (None, got) and back in (ends(s), ends(s, p.linesep)), (s, c, cte, payload)
+    m = EmailMessage(p)
+    m.set_content(s, charset=c, cte=cte)
+    assert m.get_content() == back, (s, c, cte)
+
+
+def law_bytes(rng):
+    """Bytes that are set are read back, for each `cte`, if the limit of the policy is not None."""
+    d = bytes(rng.choice([0, 9, 10, 13, 32, 46, 61, 65, 127, 200, 255]) for _ in range(rng.choice([0, 1, 2, 5, 100])))
+    cte = rng.choice(["base64", "quoted-printable", "7bit", "8bit", "binary"])
+    m = EmailMessage(policy.default.clone(max_line_length=rng.choice([0, 4, 20, 78]), linesep=rng.choice(["\n", "\r\n"])))
+    if cte == "7bit" and not d.isascii():
+        return raises(UnicodeDecodeError, lambda: m.set_content(d, "application", "x", cte=cte))
+    m.set_content(d, "application", "x", cte=cte)
+    assert m.get_content() == d and m["content-transfer-encoding"] == cte
+
+
+def law_address(rng):
+    """`str` of an Address is read back with the same three parts; no proof."""
+    word = lambda al, k: "".join(rng.choice(al) for _ in range(rng.randrange(1, k)))
+    plain, special = "abZ9!'#", rng.choice(["", ".,;@\"\\()<>[]:"])
+    d = " ".join(word(plain + special, 5) for _ in range(rng.randrange(4)))
+    u = ".".join(word(plain + special.replace(".", ""), 4) for _ in range(rng.randrange(1, 3)))
+    h = ".".join(word("abz9-", 5) for _ in range(rng.randrange(1, 4)))
+    a = Address(d, u, h)
+    m, rest = get_mailbox(str(a))
+    assert rest == "" and (m.display_name, m.local_part, m.domain) == (d or None, u, h), (d, u, h, str(a))
+    assert HeaderRegistry()("To", str(a)).addresses == (a,)
+
+
+def law_registry(rng):
+    """The class for a name is that mapped last to the same lower-case name, else that of the default map, else the default class; before BaseHeader."""
+    class Base: pass
+    class Default(UnstructuredHeader): pass
+    use, base = rng.random() < .6, rng.choice([Base, BaseHeader])
+    r, last = HeaderRegistry(base, Default, use), {}
+    start = dict(HeaderRegistry().registry)
+    names = ["subject", "Subject", "SUBJECT", "to", "To", "x-a", "X-A", "date", "Message-ID", "\u0130", "\xdf", ""]
+    for _ in range(rng.randrange(6)):
+        n = rng.choice(names)
+        c = type("C", (UnstructuredHeader,), {})
+        r.map_to_type(n, c)
+        last[n.lower()] = c
+    n = rng.choice(names)
+    want = last.get(n.lower()) or (use and start.get(n.lower())) or Default
+    got = r[n]
+    assert got.__bases__ == (want, base) and got.__name__ == "_" + want.__name__
+
+
 def raises(e, f):
     try:
         f()
@@ -393,5 +543,6 @@ def raises(e, f):
     raise AssertionError(e)
 
 
-LAWS = {"email-mime-law": (law_mime, 1), "email-ew-coders-law": (law_coders, 1), "email-ew-word-law": (law_word, 1), "email-charset-lines-law": (law_lines, 1), "email-headers-law": (law_headers, 1), "email-push-law": (law_push, 1), "email-read-law": (law_read, 1), "email-quoted-law": (law_quoted, 1), "email-boundary-law": (law_boundary, 1), "email-walk-law": (law_walk, 1), "email-related-law": (law_related, 1),
+LAWS = {"email-append-law": (law_fold, 1), "email-feed-law": (law_feed, 1), "email-encode-text-law": (law_picks, 1), "email-text-back-law": (law_text, 1), "email-registry-law": (law_registry, 1), "email-header-back-unproved": (law_header, 1), "email-bytes-back-law": (law_bytes, 1), "email-address-back-unproved": (law_address, 1),
+        "email-mime-law": (law_mime, 1), "email-ew-coders-law": (law_coders, 1), "email-ew-word-law": (law_word, 1), "email-charset-lines-law": (law_lines, 1), "email-headers-law": (law_headers, 1), "email-push-law": (law_push, 1), "email-read-law": (law_read, 1), "email-quoted-law": (law_quoted, 1), "email-boundary-law": (law_boundary, 1), "email-walk-law": (law_walk, 1), "email-related-law": (law_related, 1),
         "email-pieces-law": (law_pieces, 1), "email-lossless-unproved": (law_lossless, 1), "email-roundtrip-unproved": (law_roundtrip, 1), "email-params-unproved": (law_params, 1)}

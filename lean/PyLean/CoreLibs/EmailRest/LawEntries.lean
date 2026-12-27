@@ -2,6 +2,10 @@ import PyLean.Registry
 import PyLean.CoreLibs.EmailRest.SmallLaws
 import PyLean.CoreLibs.EmailRest.WordLaw
 import PyLean.CoreLibs.EmailRest.LinesLaw
+import PyLean.CoreLibs.EmailRest.RegistryLaw
+import PyLean.CoreLibs.EmailRest.FeedLaw
+import PyLean.CoreLibs.EmailRest.BytesLaw
+import PyLean.CoreLibs.EmailRest.OpenLaws
 
 /-! Laws of the rest of the email package -/
 
@@ -33,6 +37,58 @@ def lawEntries : List Entry := [
   { id := "email-charset-lines-law", pyFile := "Lib/email/charset.py", pyFns := ["Charset.header_encode_lines"]
     statement := "For a charset with an output codec and an encoder, every text and all `maxlengths`: there are parts that put together are the text, none empty unless the text is; the result is the encoded word of each part, in order, with None before them exactly if the first character does not fit the first line. The part on line j, where None counts as a line, has a `header_length` of at most the j-th of `maxlengths` less the length of the charset's name and 7, unless the part is one character."
     source := "Lib/email/charset.py:337-396", status := .proven, prop := ``LinesLaw, thm := some ``linesLaw_proven
-    notes := lawWorld ++ "Hypotheses: `output_codec` is not empty, `_get_encoder` gives a module, no codec raises, `maxlengths` does not end, and there are more passes than characters. The codec, `header_length` and the encoded word are any functions. That one character can be too long for its line is in the source, which has no smaller part. `linesDrop_law_wrong` refutes it for lines that lose the character that did not fit. Direct test: email-charset-lines-law." }
+    notes := lawWorld ++ "Hypotheses: `output_codec` is not empty, `_get_encoder` gives a module, no codec raises, `maxlengths` does not end, and there are more passes than characters. The codec, `header_length` and the encoded word are any functions. That one character can be too long for its line is in the source, which has no smaller part. `linesDrop_law_wrong` refutes it for lines that lose the character that did not fit. Direct test: email-charset-lines-law." },
+  { id := "email-append-law", pyFile := "Lib/email/header.py", pyFns := ["_ValueFormatter._append_chunk", "_ValueFormatter.newline"]
+    statement := "For every state of the formatter and all white space and text: `_append_chunk` ends without an exception, and the lines and the current line, put together and without blanks (only U+0020), are what they were before and then the white space and the text. So nothing but blanks is lost or added, and the order stays."
+    source := "Lib/email/header.py:433-442, 512-542", status := .proven, prop := ``KeepsLaw, thm := some ``keepsLaw_proven
+    notes := lawWorld ++ "The current line is a list of pairs, as in `_Accumulator`. `newline` in this world is a function that `newline_computes` proves equal to the mirrored body. Assumption: `_splitchars` is a text. `acLose_law_wrong` refutes it for a function that forgets the parts that go to the next line. Direct test: email-append-law." },
+  { id := "email-feed-law", pyFile := "Lib/email/header.py", pyFns := ["_ValueFormatter.feed"]
+    statement := "For a formatter without a line and with an empty current line, a charset whose `header_encoding` is not None, and what `header_encode_lines` gives: None or a word for the first line, and any words for the later ones. If the first word, after the white space, fits into the first line and is not blank, then it is the first line; for None an empty line stands there, or none if nothing of the first line is taken by the header's name. Each later word but the last has a line of its own after the continuation white space; the last one, after the same, is the current line. If `maxlinelen` is not negative and each of the words between fits with the white space, all these lines are within `maxlinelen`."
+    source := "Lib/email/header.py:447-482", status := .proven, prop := ``FeedLaw, thm := some ``feedLaw_proven
+    notes := lawWorld ++ "`_append_chunk` runs the mirrored body; `newline` is the function of email-append-law. Hypothesis: only an empty list of later words has no last word. That the words fit is email-charset-lines-law. Limits: the first chunk of a Header only; a later chunk begins with a current line that is not empty. `feLast_law_wrong` refutes it for a function that gives the last word a line too. Direct test: email-feed-law." },
+  { id := "email-header-overlong", pyFile := "Lib/email/header.py", pyFns := ["_ValueFormatter._append_chunk"]
+    statement := "If each piece of white space and text that is appended to an empty formatter fits into a line, then every line fits."
+    source := "Lib/email/header.py:512-542; Doc/library/email.header.rst:77, 121-123", status := .refuted, prop := ``LinesFit, thm := some ``linesFit_refuted
+    bug := some "corelibs-email-header-overlong"
+    notes := "False: with the limit 10 and the split characters `;` and blank the pieces of `a; bbbbb ccccc d` give the line ` bbbbb ccccc`, though it has a blank to split at." },
+  { id := "email-encode-text-law", pyFile := "Lib/email/contentmanager.py", pyFns := ["_encode_text"]
+    statement := "Without `cte`, for every text, charset and policy whose `max_line_length` is None or not negative, `_encode_text` gives an encoding and a payload. `7bit`: the lines with a line feed after each, all of ascii. `8bit`: the same, not of ascii, and only if the policy has that `cte_type`. `quoted-printable`: that of the lines with line feeds or with the policy's `linesep`, for the limit. `base64`: that of the lines with `linesep`, for the limit. No line of the payload is longer than the limit; 0 and None are sys.maxsize."
+    source := "Lib/email/contentmanager.py:132-169; Doc/library/email.policy.rst:167-170", status := .proven, prop := ``PicksLaw, thm := some ``picksLaw_proven
+    notes := lawWorld ++ "Hypotheses: the lines that quoted-printable and base64 make for a limit are within it, and base64 is ascii; for quoted-printable that needs a limit of at least 4, below which `body_encode` is a ValueError. The codec, `splitlines`, quoted-printable and base64 are any functions; bytes and the text that ascii with surrogateescape or latin-1 makes of them are one value. `etLines_law_wrong` refutes it for a function that does not look at the length. Direct test: email-encode-text-law." },
+  { id := "email-text-back-law", pyFile := "Lib/email/contentmanager.py", pyFns := ["_encode_text"]
+    statement := "For every text, a charset that writes one character after the other with `\\n` and `\\r` as these bytes and nothing else with them (as utf-8, latin-1 and koi8-r do), a policy with `linesep` `\\n` or `\\r\\n`, and `cte` None or one of `7bit`, `8bit`, `quoted-printable`, `base64`: `_encode_text` gives the encoding that was asked for, if one was, and a payload that, decoded by the encoding and by the charset, is the lines of the text (ended by `\\n`, `\\r\\n` or `\\r`), each with `\\n` after it, or each with the `linesep`. Only for `7bit` and a text that is not ascii it is a UnicodeDecodeError."
+    source := "Lib/email/contentmanager.py:132-169", status := .proven, prop := ``TextBackLaw, thm := some ``textBackLaw_proven
+    notes := lawWorld ++ "Hypotheses: `linesep` is itself in ascii; those of email-encode-text-law; what base64 and quoted-printable write can be read, where quoted-printable gives `\\n` for either line end. The lines of the text are those of `bytes.splitlines`, not of `str.splitlines`. Limit: `set_text_content` and `get_text_content` are not run; that they pass this on is in email-content, and the direct test runs both. `etNoEnd_law_wrong` refutes it for a function that does not end the last line; the encoding in that proof shows that the hypotheses can hold. Direct test: email-text-back-law." },
+  { id := "email-bytes-back-law", pyFile := "Lib/email/contentmanager.py", pyFns := ["set_bytes_content"]
+    statement := "For all bytes, a policy with any `max_line_length` but None, and `cte` left out or one of `base64`, `quoted-printable`, `7bit`, `8bit`, `binary`: `set_bytes_content` sets a payload that, decoded by the encoding (base64 if it is left out), is the bytes. Only for `7bit` and bytes that are not ascii it is a UnicodeDecodeError."
+    source := "Lib/email/contentmanager.py:220-239", status := .proven, prop := ``BytesBackLaw, thm := some ``bytesBackLaw_proven
+    notes := lawWorld ++ "Hypotheses: base64 and `b2a_qp` write ascii and can be read. `_prepare_set`, the header and `_finalize_set` are taken to succeed and to leave the payload; that `get_payload(decode=True)` decodes by the header is not run here. For None see email-bytes-no-limit. `sbText_law_wrong` refutes it for a function that calls `b2a_qp` with `istext`. Direct test: email-bytes-back-law." },
+  { id := "email-bytes-no-limit", pyFile := "Lib/email/contentmanager.py", pyFns := ["set_bytes_content"]
+    statement := "For a policy whose `max_line_length` is None or not negative, `set_bytes_content` of any bytes ends without an exception."
+    source := "Lib/email/contentmanager.py:220-239; Doc/library/email.policy.rst:167-170", status := .refuted, prop := ``NoLimitForBytes, thm := some ``noLimitForBytes_refuted
+    bug := some "corelibs-email-bytes-no-limit"
+    notes := "False for None, that the documentation allows: it is passed on as `wrapcol`, which must be an int, and gives a TypeError." },
+  { id := "email-utf16-text", pyFile := "Lib/email/contentmanager.py", pyFns := ["_encode_text"]
+    statement := "For every codec that decodes what it encodes, a text without line ends that is set with `cte` `8bit` is read back as the text and a line feed."
+    source := "Lib/email/contentmanager.py:132-169; Doc/library/email.contentmanager.rst:142-144", status := .refuted, prop := ``TextComesBack, thm := some ``textComesBack_refuted
+    bug := some "corelibs-email-utf16-text"
+    notes := "False for utf-16: the one byte of the line feed is half a character. email-text-back-law is the law for the charsets for which it holds." },
+  { id := "email-registry-law", pyFile := "Lib/email/headerregistry.py", pyFns := ["HeaderRegistry.__init__", "HeaderRegistry.map_to_type", "HeaderRegistry.__getitem__"]
+    statement := "A HeaderRegistry is made with any base class, default class and `use_default_map`; any names are mapped to classes in turn; then the class for a name is asked for. It is `type('_' + C.__name__, (C, base_class), {})`, where C is the class that was mapped last to a name that is the same in lower case; without one, the class that the default map has for the lower-case name, if this map is used; and else the default class."
+    source := "Lib/email/headerregistry.py:574-604; Doc/library/email.headerregistry.rst:350-367", status := .proven, prop := ``FactoryLaw, thm := some ``factoryLaw_proven
+    notes := lawWorld ++ "The three mirrored bodies run on one registry. `lower` is any function and the default map any list. `gcCase_law_wrong` and `mtCase_law_wrong` refute it for functions that use the name as it is written. Direct test: email-registry-law." },
+  { id := "email-group-repr", pyFile := "Lib/email/headerregistry.py", pyFns := ["Group.__repr__"]
+    statement := "If the class name and the reprs of the display name and of the addresses have as many closing as opening parentheses, then the repr of the Group too."
+    source := "Lib/email/headerregistry.py:130-133", status := .refuted, prop := ``GroupReprCloses, thm := some ``groupRepr_refuted
+    bug := some "corelibs-email-group-repr"
+    notes := "False: the format has no closing parenthesis." },
+  { id := "email-header-back-open", pyFile := "Lib/email/header.py", pyFns := []
+    statement := "`decode_header` reads lines of encoded words: for every charset name in lower case and one or more lines, each a blank and one encoded word of that charset in `q` or `b`, it gives one pair, of the payloads decoded and put together, and the name; if `ecre.split` splits such a line into the blank, the charset, the letter, the payload and the empty rest, and each payload in base64 has a length that is a multiple of 4."
+    source := "Lib/email/header.py:59-156", status := .open, prop := ``WordsAreRead
+    notes := "Not proven; only tested on CPython, for the whole way (email-header-back-unproved): for a text without line ends in utf-8, latin-1 or koi8-r, any `header_name` and `maxlinelen` 0 or at least 21, str(make_header(decode_header(Header(s, charset).encode()))) is s, and each line is within `maxlinelen`. Proven parts of that way are email-charset-lines-law and email-feed-law. Missing here: invariants of the loops of the mirrored `decode_header`; and for the whole way that the decoded parts, put together, are the encoded text. For us-ascii a line can be too long (email-header-overlong). An example is run in Lean." },
+  { id := "email-address-back-open", pyFile := "Lib/email/headerregistry.py", pyFns := []
+    statement := "`str` of an Address is read back by `get_mailbox`, completely and with the same three parts: for a display name of words of visible ASCII with one blank between them, or none; a user name of runs of visible ASCII with one dot between them; a domain of runs of characters that need no quotes, with one dot between them; all without `=`."
+    source := "Lib/email/headerregistry.py:67-92; Doc/library/email.headerregistry.rst:418-422", status := .open, prop := ``AddressIsRead
+    notes := "Not proven; only tested on CPython (email-address-back-unproved). The text is that of the mirrored bodies of `addr_spec` and `__str__`, the parser is the model of _header_value_parser in TextLibs. Outside of this class it is false: blanks at an end of the display name or two of them outside of quotes are lost, a user name that begins or ends with a dot is not quoted (gh-158706). `=` is left out because of encoded words. Missing: a proof that the quoted text is one token of the parser, and that words are read as a phrase." }
 ]
 end PyLean.CoreLibs.EmailRest

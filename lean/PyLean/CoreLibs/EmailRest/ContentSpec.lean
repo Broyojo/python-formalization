@@ -152,7 +152,7 @@ def EncodeTextIs (n : Nat) (a : O × O × O × O) (s : U) (k : O → U → Prop)
     NormalIs W no lines s fun t s => Go no (W.call "_.decode(_)" [t, W.s "ascii"]) s fun x s => gives (W.tup [W.s "7bit", x])
   after m := W.attr "max_line_length" a.2.2.2; after b := W.truth m; if b = true then go m s else go (W.glob "sys.maxsize") s
 theorem encodeText_only (n : Nat) : Only (fun a s R => EncodeTextIs W n a s (Ret R) (Err R)) (encodeText W n) := by
-  same_e encodeText EncodeTextIs [encodeBy_is, sniffed_is, surrogates, normalBody, NormalIs]
+  same_e encodeText EncodeTextIs [encodeBest, encodeBy_is, sniffed_is, surrogates, normalBody, NormalIs]
 
 /-- `_finalize_set` with disposition, filename, cid and params, each None if left out -/
 def FinishIs (h : O → U → Prop) (msg : O) (r : SetRest O) (s : U) (k : Unit → U → Prop) : Prop := then! W.call "_finalize_set(_, _, _, _, _)" [msg, r.disposition.getD W.none, r.filename.getD W.none, r.cid.getD W.none, r.params.getD W.none]; gives ()

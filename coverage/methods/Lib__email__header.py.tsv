@@ -11,12 +11,12 @@ Lib/email/header.py	398	414	Header._normalize	_normalize(self)	todo		awaiting re
 Lib/email/header.py	418	424	_ValueFormatter.__init__	__init__(self, headerlen, maxlen, continuation_ws, splitchars)	todo		awaiting re-review: email-header
 Lib/email/header.py	426	428	_ValueFormatter._str	_str(self, linesep)	todo		awaiting re-review: email-header
 Lib/email/header.py	430	431	_ValueFormatter.__str__	__str__(self)	todo		awaiting re-review: email-header
-Lib/email/header.py	433	442	_ValueFormatter.newline	newline(self)	todo		awaiting re-review: email-header
+Lib/email/header.py	433	442	_ValueFormatter.newline	newline(self)	todo		awaiting re-review: email-header,email-append-law
 Lib/email/header.py	444	445	_ValueFormatter.add_transition	add_transition(self)	todo		awaiting re-review: email-header
-Lib/email/header.py	447	482	_ValueFormatter.feed	feed(self, fws, string, charset)	todo		awaiting re-review: email-header
+Lib/email/header.py	447	482	_ValueFormatter.feed	feed(self, fws, string, charset)	todo		awaiting re-review: email-header,email-feed-law
 Lib/email/header.py	484	488	_ValueFormatter._maxlengths	_maxlengths(self)	todo		awaiting re-review: email-header
 Lib/email/header.py	490	510	_ValueFormatter._ascii_split	_ascii_split(self, fws, string, splitchars)	todo		awaiting re-review: email-header
-Lib/email/header.py	512	542	_ValueFormatter._append_chunk	_append_chunk(self, fws, string)	todo		awaiting re-review: email-header
+Lib/email/header.py	512	542	_ValueFormatter._append_chunk	_append_chunk(self, fws, string)	todo		awaiting re-review: email-header,email-append-law,email-header-overlong
 Lib/email/header.py	547	549	_Accumulator.__init__	__init__(self, initial_size=0)	todo		awaiting re-review: email-header
 Lib/email/header.py	551	552	_Accumulator.push	push(self, fws, string)	todo		awaiting re-review: email-header
 Lib/email/header.py	554	557	_Accumulator.pop_from	pop_from(self, i=0)	todo		awaiting re-review: email-header

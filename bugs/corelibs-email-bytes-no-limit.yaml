@@ -1,0 +1,44 @@
+id: corelibs-email-bytes-no-limit
+title: "EmailMessage.set_content of bytes is a TypeError if the policy has max_line_length None"
+priority: P2
+kind: wrong-result
+module: corelibs
+files: [Lib/email/contentmanager.py]
+functions: ["set_bytes_content"]
+summary: |
+  With a policy whose max_line_length is None, set_content and add_attachment with bytes raise TypeError, because the
+  limit is passed on as wrapcol. The base64 encoding is the default, so no binary attachment can be added with such a
+  policy. A limit of 0 works. gh-135307 was the same for a text and was fixed only in _encode_text.
+likelihood: |
+  Medium: None is a documented value, and people set it to switch off folding.
+maybe_intended: |
+  No: the documentation gives None and 0 the same meaning.
+reproducer: |
+  from email.message import EmailMessage
+  from email import policy
+  m = EmailMessage(policy=policy.default.clone(max_line_length=None))
+  m.set_content('text')
+  try:
+      m.add_attachment(b'data', 'application', 'octet-stream')
+  except TypeError as e:
+      print(repr(e))
+      print('REPRODUCED corelibs-email-bytes-no-limit')
+expected: |
+  The attachment is added, with its base64 in one line, as with max_line_length=0 on 3.15.2.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED, both with "'NoneType' object cannot be interpreted as an
+  integer". 3.14.4: REPRODUCED, with "unsupported operand type(s) for //"; there 0 to 3 are a ValueError as well.
+promised_by: |
+  Doc/library/email.policy.rst:167-170: "A value of 0 or None indicates that no line wrapping should be done at all."
+cause: |
+  Lib/email/contentmanager.py:225: wrapcol=msg.policy.max_line_length; binascii.b2a_base64 takes only an int.
+possible_fix: |
+  Pass `msg.policy.max_line_length or 0`.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs (open and closed): set_bytes_content max_line_length None; add_attachment max_line_length None TypeError; email policy max_line_length None base64; contentmanager _encode_base64 max_line_length; email max_line_length 0 attachment; max_line_length falsey; 135307 in:body; wrapcol email set_bytes_content; email binascii wrapcol max_line_length. gh-135307 (closed; PRs 135367, 140915, 140917) is the same for _encode_text, a comment there says that _encode_base64 needs the same; bpo-34800 (PR 9578, closed) is older; no open issue for bytes was found"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.EmailRest.NoLimitForBytes
+  theorem: PyLean.CoreLibs.EmailRest.noLimitForBytes_refuted

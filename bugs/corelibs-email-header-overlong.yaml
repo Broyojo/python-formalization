@@ -1,0 +1,41 @@
+id: corelibs-email-header-overlong
+title: "email.header.Header leaves a line longer than maxlinelen though it has a blank to split at"
+priority: P4
+kind: wrong-result
+module: corelibs
+files: [Lib/email/header.py]
+functions: ["_ValueFormatter._append_chunk"]
+summary: |
+  If a line gets too long, _append_chunk splits it at the last place of the first split character that it finds. The part
+  that remains can still be too long, and it is not split until the next word comes; then ';' is looked for first
+  again. With '; ' before and after two long words, the two words stay on one line of up to twice the limit.
+likelihood: |
+  Low: it needs long words between semicolons or commas, for example in a list of identifiers.
+maybe_intended: |
+  Partly: splitchars "are preferred during line splitting", in "very rough support" of the RFC. But the line can be split,
+  and with splitchars=' ' it is.
+reproducer: |
+  from email.header import Header
+  h = Header('a; ' + 'b' * 40 + ' ' + 'c' * 40 + '; d')
+  print([len(x) for x in h.encode().split('\n')], [len(x) for x in h.encode(splitchars=' ').split('\n')])
+  if max(len(x) for x in h.encode().split('\n')) == 83 and max(len(x) for x in h.encode(splitchars=' ').split('\n')) <= 78:
+      print('REPRODUCED corelibs-email-header-overlong')
+expected: |
+  No line is longer than 78, as with splitchars=' '.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. 3.14.4: REPRODUCED.
+promised_by: |
+  Doc/library/email.header.rst:77: "The maximum line length can be specified explicitly via maxlinelen"; :121-123 says
+  that encode wraps long lines.
+cause: |
+  Lib/email/header.py:517-542: one split for each word that is added, and none of what remains.
+possible_fix: |
+  Take the last split place before which the line fits, or split the remainder again.
+duplicates:
+  issues: [55701, 64946, 80044]
+  queries:
+    - "gh search issues --include-prs (open and closed): email.header maxlinelen splitchars too long; Header encode line longer than maxlinelen; email header folding exceeds maxlinelen; header maxlinelen semicolon split long line; email Header splitchars; email.header _append_chunk; email header wrapping whitespace splitchars higher level syntactic; email header line too long whitespace; Header.encode exceeds 78 characters; email header maxlinelen not respected (the issues listed are related, about other ways in which lines get too long or are split badly)"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.EmailRest.LinesFit
+  theorem: PyLean.CoreLibs.EmailRest.linesFit_refuted

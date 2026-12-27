@@ -145,8 +145,8 @@ def HeaderNewIs (a : O × O × O) (s : U) (k : O → U → Prop) (h : O → U �
   after x := W.call "_[_]" [d, W.s "decoded"]; ask b := "utils._has_surrogates(_)" [x]; if b = true then after x := W.call "_[_]" [d, W.s "decoded"]; after y := W.call "utils._sanitize(_)" [x]; then! W.call "_[_] = _" [d, W.s "decoded", y]; make s else make s
 theorem headerNew_only : Only (fun a s R => HeaderNewIs W a s (Ret R) (Err R)) (headerNew W) := by same_e headerNew HeaderNewIs []
 /-- `_name`, `_parse_tree` and `_defects` are set, in this order. -/
-def BaseInitIs (a : O × O × O × O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := put "_name" a.1 a.2.1; put "_parse_tree" a.1 a.2.2.1; put "_defects" a.1 a.2.2.2; gives ()
-theorem baseInit_only' : Only (fun a s R => BaseInitIs W a s (Ret R) (Err R)) (baseInit' W) := by same_e baseInit' BaseInitIs []
+def HdrInitIs (a : O × O × O × O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := put "_name" a.1 a.2.1; put "_parse_tree" a.1 a.2.2.1; put "_defects" a.1 a.2.2.2; gives ()
+theorem baseInit_only' : Only (fun a s R => HdrInitIs W a s (Ret R) (Err R)) (baseInit' W) := by same_e baseInit' HdrInitIs []
 /-- A tuple of `_defects` -/
 def GetDefectsIs (a : O) (s : U) (k : O → U → Prop) (h : O → U → Prop) : Prop :=
   after d := W.attr "_defects" a; Go h (W.call "tuple(_)" [d]) s k

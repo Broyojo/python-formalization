@@ -142,18 +142,20 @@ def sniffed (lines linesep maxlen : O) : M U O O := do
   let a ← W.num "len(_)" [qp]
   if a > (← W.num "len(_)" [b64]) then encodeBy W lines linesep maxlen (W.s "base64") else
   if (← W.num "len(_)" [lines]) ≤ 10 then return W.tup [W.s "quoted-printable", qp] else encodeBy W lines linesep maxlen (W.s "quoted-printable")
-/-- Lib/email/contentmanager.py:132-169 -/
-def encodeText (n : Nat) : O × O × O × O → M U O O := fun (string, charset, cte, policy) => do
-  let maxlen ← orV W (← W.attr "max_line_length" policy) (return W.glob "sys.maxsize")
-  let lines ← W.call "_.splitlines()" [← W.call "_.encode(_)" [string, charset]]
-  let linesep ← W.call "_.encode(_)" [← W.attr "linesep" policy, W.s "ascii"]
-  if W.isNone cte = false then encodeBy W lines linesep maxlen cte else
+/-- For `cte=None`, Lib/email/contentmanager.py:139-157 -/
+def encodeBest (n : Nat) (lines linesep maxlen policy : O) : M U O O := do
   let longest ← over W n lines (0 : Int) fun m x => do return max m (← W.num "len(_)" [x])
   if (← W.test "_ <= _" [W.int longest, maxlen]) = false then sniffed W lines linesep maxlen else
   match ← tryX (do return some (← W.call "_.decode(_)" [← normalBody W lines, W.s "ascii"])) (on W "UnicodeDecodeError" fun _ => return none) with
   | some t => return W.tup [W.s "7bit", t]
   | none =>
     if (← W.test "_ == _" [← W.attr "cte_type" policy, W.s "8bit"]) = true then return W.tup [W.s "8bit", ← surrogates W lines] else sniffed W lines linesep maxlen
+/-- Lib/email/contentmanager.py:132-169 -/
+def encodeText (n : Nat) : O × O × O × O → M U O O := fun (string, charset, cte, policy) => do
+  let maxlen ← orV W (← W.attr "max_line_length" policy) (return W.glob "sys.maxsize")
+  let lines ← W.call "_.splitlines()" [← W.call "_.encode(_)" [string, charset]]
+  let linesep ← W.call "_.encode(_)" [← W.attr "linesep" policy, W.s "ascii"]
+  if W.isNone cte = false then encodeBy W lines linesep maxlen cte else encodeBest W n lines linesep maxlen policy
 
 /-- The arguments after `cte` that every `set_*_content` has -/
 structure SetRest (O : Type) where

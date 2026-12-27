@@ -11,7 +11,7 @@ Lib/email/contentmanager.py	79	80	get_message_content	get_message_content(msg)	t
 Lib/email/contentmanager.py	86	93	get_and_fixup_unknown_message_content	get_and_fixup_unknown_message_content(msg)	todo		awaiting re-review: email-content
 Lib/email/contentmanager.py	98	112	_prepare_set	_prepare_set(msg, maintype, subtype, headers)	todo		awaiting re-review: email-content
 Lib/email/contentmanager.py	115	129	_finalize_set	_finalize_set(msg, disposition, filename, cid, params)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	132	169	_encode_text	_encode_text(string, charset, cte, policy)	todo		awaiting re-review: email-content
+Lib/email/contentmanager.py	132	169	_encode_text	_encode_text(string, charset, cte, policy)	todo		awaiting re-review: email-content,email-encode-text-law,email-text-back-law,email-utf16-text
 Lib/email/contentmanager.py	172	183	set_text_content	set_text_content(msg, string, subtype='plain', charset='utf-8', cte=None, disposition=None, filename=None, cid=None, params=None, headers=None)	todo		awaiting re-review: email-content
 Lib/email/contentmanager.py	187	216	set_message_content	set_message_content(msg, message, subtype='rfc822', cte=None, disposition=None, filename=None, cid=None, params=None, headers=None)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	220	239	set_bytes_content	set_bytes_content(msg, data, maintype, subtype, cte='base64', disposition=None, filename=None, cid=None, params=None, headers=None)	todo		awaiting re-review: email-content
+Lib/email/contentmanager.py	220	239	set_bytes_content	set_bytes_content(msg, data, maintype, subtype, cte='base64', disposition=None, filename=None, cid=None, params=None, headers=None)	todo		awaiting re-review: email-content,email-bytes-back-law,email-bytes-no-limit

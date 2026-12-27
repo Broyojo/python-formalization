@@ -1,0 +1,37 @@
+id: corelibs-email-group-repr
+title: "repr of email.headerregistry.Group has no closing parenthesis"
+priority: P4
+kind: wrong-result
+module: corelibs
+files: [Lib/email/headerregistry.py]
+functions: ["Group.__repr__"]
+summary: |
+  repr(Group('a')) is "Group(display_name='a', addresses=()", without the last parenthesis.
+likelihood: |
+  High for whoever looks at the repr, which is the only effect.
+maybe_intended: |
+  No: Address closes it.
+reproducer: |
+  from email.headerregistry import Group
+  print(repr(Group('a')))
+  if repr(Group('a')) == "Group(display_name='a', addresses=()":
+      print('REPRODUCED corelibs-email-group-repr')
+expected: |
+  Group(display_name='a', addresses=())
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. 3.14.4: REPRODUCED.
+promised_by: |
+  No sentence. Doc/reference/datamodel.rst, object.__repr__: "If at all possible, this should look like a valid Python
+  expression".
+cause: |
+  Lib/email/headerregistry.py:131: the format ends with addresses={!r} and no ')'.
+possible_fix: |
+  Add the ')'.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs (open and closed): headerregistry Group repr; Group __repr__ email missing; Group repr headerregistry; email.headerregistry Group __repr__ parenthesis; headerregistry Group repr missing closing; headerregistry repr closing parenthesis; Group repr addresses parenthesis"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.EmailRest.GroupReprCloses
+  theorem: PyLean.CoreLibs.EmailRest.groupRepr_refuted

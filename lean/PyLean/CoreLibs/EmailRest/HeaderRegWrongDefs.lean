@@ -45,7 +45,7 @@ def wrongDisposition : O → M U O O := fun self => W.attr "_params" self
 /-- gives the attribute `_parse_tree` -/
 def wrongCte : O → M U O O := fun self => W.attr "_parse_tree" self
 
-def initWith (parts : O → O → O → M U O (O × O)) (late : Bool) : O × Option O × Option O × Option O × Option O → M U O Unit := fun (self, name, username, domain, spec) => do
+def hdrInitWith (parts : O → O → O → M U O (O × O)) (late : Bool) : O × Option O × Option O × Option O × Option O → M U O Unit := fun (self, name, username, domain, spec) => do
   let e := W.s ""
   let (name, username, domain, spec) := (name.getD e, username.getD e, domain.getD e, spec.getD W.none)
   if late = true then W.setattr "_display_name" self name
@@ -56,11 +56,11 @@ def initWith (parts : O → O → O → M U O (O × O)) (late : Bool) : O × Opt
   W.setattr "_username" self username
   W.setattr "_domain" self domain
 /-- takes `addr_spec` also where a username is given, and forgets that one -/
-def aiSpec : O × Option O × Option O × Option O × Option O → M U O Unit := initWith W (fun u d p => if W.isNone p = true then return (u, d) else addrParts W W.none W.none p) false
+def aiSpec : O × Option O × Option O × Option O × Option O → M U O Unit := hdrInitWith W (fun u d p => if W.isNone p = true then return (u, d) else addrParts W W.none W.none p) false
 /-- stores the display name before the arguments are tested -/
-def aiLate : O × Option O × Option O × Option O × Option O → M U O Unit := initWith W (addrParts W) true
+def aiLate : O × Option O × Option O × Option O × Option O → M U O Unit := hdrInitWith W (addrParts W) true
 /-- does not look at what is left of `addr_spec` after the address -/
-def aiRest : O × Option O × Option O × Option O × Option O → M U O Unit := initWith W (fun username domain spec => do
+def aiRest : O × Option O × Option O × Option O × Option O → M U O Unit := hdrInitWith W (fun username domain spec => do
   if W.isNone spec = true then return (username, domain) else
   if (← orB (W.truth username) (W.truth domain)) = true then fail W "TypeError" (cs "addrspec specified when username and/or domain also specified") else
   let (a, _) ← W.pair (← W.call "parser.get_addr_spec(_)" [spec])

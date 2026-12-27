@@ -27,7 +27,7 @@ theorem emailAddressGroupRun_proven : EmailAddressGroupRun := fun {U O} W =>
   ⟨addressInit_only W, getDisplay_only W, getUsername_only W, getDomain_only W, addrSpec_only W, addressRepr_only W, addressStr_only W, addressEq_only W, groupInit_only W, getDisplay_only W, groupAddresses_only W, groupRepr_only W, groupStr_only W, groupEq_only W⟩
 def EmailBaseHeaderRun : Prop := ∀ {U O : Type} (W : World U O),
   (Only (fun a s R => HeaderNewIs W a s (Ret R) (Err R)) (headerNew W)) ∧
-  (Only (fun a s R => BaseInitIs W a s (Ret R) (Err R)) (baseInit' W)) ∧
+  (Only (fun a s R => HdrInitIs W a s (Ret R) (Err R)) (baseInit' W)) ∧
   (Only (fun a s R => GetNameIs W a s (Ret R) (Err R)) (getName W)) ∧
   (Only (fun a s R => GetDefectsIs W a s (Ret R) (Err R)) (getDefects W)) ∧
   (Only (fun a s R => ReduceIs W a s (Ret R) (Err R)) (reduce W)) ∧

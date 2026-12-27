@@ -1,0 +1,41 @@
+id: corelibs-email-utf16-text
+title: "EmailMessage.set_content with charset utf-16 or utf-32 damages the text"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/email/contentmanager.py]
+functions: ["_encode_text"]
+summary: |
+  _encode_text encodes the text and then works on the bytes: it splits them at line ends and ends the last line with the
+  one byte \n. In utf-16 that byte is half a character: get_content gives U+FFFD at the end, '\r\n' gives two line
+  ends, and a character with the byte 0x0A in it, such as U+0A0A, is changed or lost.
+likelihood: |
+  Low: utf-8 is the default and utf-16 is rare in mail.
+maybe_intended: |
+  Partly: RFC 2781 does not allow utf-16 for text types in mail; but the charset is taken without an error.
+reproducer: |
+  from email.message import EmailMessage
+  m = EmailMessage()
+  m.set_content('hello', charset='utf-16')
+  print(ascii(m.get_content()))
+  if m.get_content() == 'hello\ufffd':
+      print('REPRODUCED corelibs-email-utf16-text')
+expected: |
+  'hello\\n', as with utf-8.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. 3.14.4: REPRODUCED.
+promised_by: |
+  Doc/library/email.contentmanager.rst:142-144: "If charset is provided (which is valid only for str), encode the
+  string to bytes using the specified character set."; nothing excludes utf-16.
+cause: |
+  Lib/email/contentmanager.py:133-138: string.encode(charset).splitlines(), joined and ended with b'\\n'.
+possible_fix: |
+  Split and end the lines of the text and then encode, or refuse a charset that does not contain ascii.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs (open and closed): set_content utf-16 charset; email utf-16 text content newline; contentmanager _encode_text utf-16; email utf-16 replacement character get_content; EmailMessage set_content charset utf-16 utf-32; email splitlines bytes charset multibyte; set_content utf-32 (gh-121515 is about the line end that is added in general)"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.EmailRest.TextComesBack
+  theorem: PyLean.CoreLibs.EmailRest.textComesBack_refuted
