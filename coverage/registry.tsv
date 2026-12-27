@@ -7439,3 +7439,9 @@ secrets-token-hex	proven	Lib/secrets.py	token_hex
 secrets-token-urlsafe	proven	Lib/secrets.py	token_urlsafe
 secrets-token-law	proven	Lib/secrets.py	token_bytes,token_hex,token_urlsafe
 secrets-below-law	proven	Lib/secrets.py	randbelow
+stat-imode	proven	Lib/stat.py	S_IMODE
+stat-ifmt	proven	Lib/stat.py	S_IFMT
+stat-tests	proven	Lib/stat.py	S_ISDIR,S_ISCHR,S_ISBLK,S_ISREG,S_ISFIFO,S_ISLNK,S_ISSOCK
+stat-filemode	proven	Lib/stat.py	filemode
+stat-int-law	proven	Lib/stat.py	S_IMODE,S_IFMT,S_ISDIR,S_ISCHR,S_ISBLK,S_ISREG,S_ISFIFO,S_ISLNK,S_ISSOCK,filemode
+stat-twins	proven	Lib/stat.py	S_IMODE,S_IFMT,S_ISDIR,S_ISCHR,S_ISBLK,S_ISREG,S_ISFIFO,S_ISLNK,S_ISSOCK,filemode

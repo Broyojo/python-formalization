@@ -12,6 +12,7 @@ import PyLean.CoreLibs.CBisect.Tape
 import PyLean.CoreLibs.GetoptObj.Diff
 import PyLean.CoreLibs.Colorsys.Diff
 import PyLean.CoreLibs.SecretsLib.Diff
+import PyLean.CoreLibs.StatLib.Diff
 
 /-! Differential-testing handler for `corelibs` cases (`"mod": "corelibs"`).
 `fn` is `<area>.<name>`; the area's handler gets `<name>`. -/
@@ -33,7 +34,8 @@ def areas : List (String × Handler) := [
   ("cbisect", fun fn j => if fn = "run" then some (CBisect.Tape.run j) else none),
   ("getopt", GetoptObj.handler),
   ("colorsys", Colorsys.handler),
-  ("secrets", SecretsLib.handler)
+  ("secrets", SecretsLib.handler),
+  ("stat", StatLib.handler)
 ]
 
 def handler : Handler := fun fn j =>
