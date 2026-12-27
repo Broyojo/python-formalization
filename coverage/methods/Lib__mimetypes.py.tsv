@@ -1,22 +1,22 @@
 file	line	endline	name	signature	status	entry	note
-Lib/mimetypes.py	75	87	MimeTypes.__init__	__init__(self, filenames=(), strict=True)	todo		awaiting re-review: mimetypes-init-object
-Lib/mimetypes.py	89	118	MimeTypes.add_type	add_type(self, type, ext, strict=True)	todo		awaiting re-review: mimetypes-add-type,mimetypes-add-law
-Lib/mimetypes.py	120	174	MimeTypes.guess_type	guess_type(self, url, strict=True)	todo		awaiting re-review: mimetypes-guess-type
-Lib/mimetypes.py	176	186	MimeTypes.guess_file_type	guess_file_type(self, path, *, strict=True)	todo		awaiting re-review: mimetypes-guess-file-type
-Lib/mimetypes.py	188	208	MimeTypes._guess_file_type	_guess_file_type(self, path, strict, splitext)	todo		awaiting re-review: mimetypes-guess-path,mimetypes-guess-law
-Lib/mimetypes.py	210	227	MimeTypes.guess_all_extensions	guess_all_extensions(self, type, strict=True)	todo		awaiting re-review: mimetypes-guess-all-extensions,mimetypes-guess-law
-Lib/mimetypes.py	229	245	MimeTypes.guess_extension	guess_extension(self, type, strict=True)	todo		awaiting re-review: mimetypes-guess-extension
-Lib/mimetypes.py	247	256	MimeTypes.read	read(self, filename, strict=True)	todo		awaiting re-review: mimetypes-read
-Lib/mimetypes.py	258	276	MimeTypes.readfp	readfp(self, fp, strict=True)	todo		awaiting re-review: mimetypes-readfp
+Lib/mimetypes.py	75	87	MimeTypes.__init__	__init__(self, filenames=(), strict=True)	modelled	mimetypes-init-object	
+Lib/mimetypes.py	89	118	MimeTypes.add_type	add_type(self, type, ext, strict=True)	modelled	mimetypes-add-type,mimetypes-add-law	
+Lib/mimetypes.py	120	174	MimeTypes.guess_type	guess_type(self, url, strict=True)	modelled	mimetypes-guess-type	
+Lib/mimetypes.py	176	186	MimeTypes.guess_file_type	guess_file_type(self, path, *, strict=True)	modelled	mimetypes-guess-file-type	
+Lib/mimetypes.py	188	208	MimeTypes._guess_file_type	_guess_file_type(self, path, strict, splitext)	modelled	mimetypes-guess-path,mimetypes-guess-law	
+Lib/mimetypes.py	210	227	MimeTypes.guess_all_extensions	guess_all_extensions(self, type, strict=True)	modelled	mimetypes-guess-all-extensions,mimetypes-guess-law	
+Lib/mimetypes.py	229	245	MimeTypes.guess_extension	guess_extension(self, type, strict=True)	modelled	mimetypes-guess-extension	
+Lib/mimetypes.py	247	256	MimeTypes.read	read(self, filename, strict=True)	modelled	mimetypes-read	
+Lib/mimetypes.py	258	276	MimeTypes.readfp	readfp(self, fp, strict=True)	modelled	mimetypes-readfp	
 Lib/mimetypes.py	278	298	MimeTypes.read_windows_registry	read_windows_registry(self, strict=True)	excluded		platform: reads the Windows registry through _winapi or winreg; without both, as on every other platform, it returns at once
 Lib/mimetypes.py	301	328	MimeTypes._read_windows_registry	_read_windows_registry(cls, add_type)	excluded		platform: reads the Windows registry through _winapi or winreg; without both, as on every other platform, it returns at once
-Lib/mimetypes.py	330	350	guess_type	guess_type(url, strict=True)	todo		awaiting re-review: mimetypes-module-guess-type
-Lib/mimetypes.py	353	360	guess_file_type	guess_file_type(path, *, strict=True)	todo		awaiting re-review: mimetypes-module-guess-file-type
-Lib/mimetypes.py	363	378	guess_all_extensions	guess_all_extensions(type, strict=True)	todo		awaiting re-review: mimetypes-module-guess-all-extensions
-Lib/mimetypes.py	380	394	guess_extension	guess_extension(type, strict=True)	todo		awaiting re-review: mimetypes-module-guess-extension
-Lib/mimetypes.py	396	410	add_type	add_type(type, ext, strict=True)	todo		awaiting re-review: mimetypes-module-add-type
-Lib/mimetypes.py	413	441	init	init(files=None)	todo		awaiting re-review: mimetypes-init
-Lib/mimetypes.py	444	452	read_mime_types	read_mime_types(file)	todo		awaiting re-review: mimetypes-read-mime-types
+Lib/mimetypes.py	330	350	guess_type	guess_type(url, strict=True)	modelled	mimetypes-module-guess-type	
+Lib/mimetypes.py	353	360	guess_file_type	guess_file_type(path, *, strict=True)	modelled	mimetypes-module-guess-file-type	
+Lib/mimetypes.py	363	378	guess_all_extensions	guess_all_extensions(type, strict=True)	modelled	mimetypes-module-guess-all-extensions	
+Lib/mimetypes.py	380	394	guess_extension	guess_extension(type, strict=True)	modelled	mimetypes-module-guess-extension	
+Lib/mimetypes.py	396	410	add_type	add_type(type, ext, strict=True)	modelled	mimetypes-module-add-type	
+Lib/mimetypes.py	413	441	init	init(files=None)	modelled	mimetypes-init	
+Lib/mimetypes.py	444	452	read_mime_types	read_mime_types(file)	modelled	mimetypes-read-mime-types	
 Lib/mimetypes.py	455	713	_default_mime_types	_default_mime_types()	todo		changed-in-3.15:
 Lib/mimetypes.py	719	737	_parse_args	_parse_args(args)	todo		changed-in-3.15:
-Lib/mimetypes.py	740	760	_main	_main(args=None)	todo		awaiting re-review: mimetypes-main
+Lib/mimetypes.py	740	760	_main	_main(args=None)	modelled	mimetypes-main	

@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/reprlib.py	9	36	recursive_repr	recursive_repr(fillvalue='...')	todo		awaiting re-review: reprlib-recursive-repr,reprlib-own-set-law,reprlib-guard-law
+Lib/reprlib.py	9	36	recursive_repr	recursive_repr(fillvalue='...')	modelled	reprlib-recursive-repr,reprlib-own-set-law,reprlib-guard-law	
 Lib/reprlib.py	51	68	Repr.__init__	__init__(self, *, maxlevel=6, maxtuple=6, maxlist=6, maxarray=5, maxdict=4, maxset=6, maxfrozenset=6, maxdeque=6, maxstring=30, maxlong=40, maxother=30, fillvalue='...', indent=None)	modelled	reprlib-init	
 Lib/reprlib.py	70	71	Repr.repr	repr(self, x)	modelled	reprlib-repr	
 Lib/reprlib.py	73	91	Repr.repr1	repr1(self, x, level)	modelled	reprlib-repr1	

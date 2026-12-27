@@ -8,7 +8,7 @@ namespace PyLean.CoreLibs.LineMod
 open PyLean.Registry
 
 private def scope : String :=
-  "Exact, and no other function has this outcome. os.stat, sys.path, sys.path_importer_cache, tokenize.open, the file, decode_source, warnings.warn, the loaders, specs and their attributes are any functions of the state: they may change both caches and raise. Scope limits: file names that are keys are str; the imports of os, sys and tokenize do not fail; module_globals and sys.path do not change during the call; an object that is no dict has no method get; entries have the two forms that the module makes; a list of lines is a value, though the cache shares it with the caller; a loader gives None or a str. difftest/corelibs_linecache_diff.py runs scripted ones, which log every call."
+  "Exact, and no other function has this outcome. os.stat, sys.path, sys.path_importer_cache, tokenize.open, the file, decode_source, warnings.warn, the loaders, specs and their attributes are any functions of the state: they may change both caches and raise. Scope limits: file names that are keys are str; the imports of os, sys and tokenize do not fail; module_globals and sys.path do not change during the call; an object that is no dict has no method get; entries have the two forms that the module makes; a list of lines is a value, though the cache shares it with the caller; a loader gives None or a str; the number of parents in _read_from_archive is bounded by a parameter. difftest/corelibs_linecache_diff.py runs scripted ones, which log every call."
 
 def entries : List Registry.Entry := [
   { id := "linecache-source-unavailable", pyFile := "Lib/linecache.py"
@@ -55,7 +55,7 @@ def entries : List Registry.Entry := [
     pyFns := ["getlines", "updatecache"]
     statement := "For every file, all globals and whatever the calls do: if getlines gave lines, then in the state that it left getlines gives the same lines again, for any globals, without a call and without a change."
     source := "Lib/linecache.py:32-44,106-207", status := .proven
-    prop := ``AgainLaw, thm := some ``againLaw_proven, notes := "No lines, [], are not kept: the next call looks again." },
+    prop := ``AgainLaw, thm := some ``againLaw_proven, notes := "[] is kept only for an empty text of a loader or of an archive; else the next call looks again." },
   { id := "linecache-quiet-law", pyFile := "Lib/linecache.py"
     pyFns := ["getline"]
     statement := "If each call raises only a MemoryError or what the source names at its place (os.stat: OSError, ValueError; loaders and get_data: ImportError, OSError; decode_source: UnicodeDecodeError, SyntaxError; the join: TypeError, AttributeError; opening, reading and closing: OSError, UnicodeDecodeError, SyntaxError; all others nothing else), then getline gives a str, for every name, number and state of the caches, and module_globals None or a dict."

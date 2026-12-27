@@ -1,37 +1,37 @@
 file	line	endline	name	signature	status	entry	note
-Lib/gettext.py	71	96	_tokenize	_tokenize(plural)	todo		awaiting re-review: gettext-tokenize
-Lib/gettext.py	99	103	_error	_error(value)	todo		awaiting re-review: gettext-error
-Lib/gettext.py	119	169	_parse	_parse(tokens, priority=-1)	todo		awaiting re-review: gettext-parse-plural
-Lib/gettext.py	172	178	_as_int	_as_int(n)	todo		awaiting re-review: gettext-as-int
-Lib/gettext.py	180	196	_as_int2	_as_int2(n)	todo		awaiting re-review: gettext-as-int2
-Lib/gettext.py	199	232	c2py	c2py(plural)	todo		awaiting re-review: gettext-c2py,gettext-cvalue-law
-Lib/gettext.py	235	274	_expand_lang	_expand_lang(loc)	todo		awaiting re-review: gettext-expand-lang,gettext-expand-law
-Lib/gettext.py	278	283	NullTranslations.__init__	__init__(self, fp=None)	todo		awaiting re-review: gettext-null-init
+Lib/gettext.py	71	96	_tokenize	_tokenize(plural)	modelled	gettext-tokenize	
+Lib/gettext.py	99	103	_error	_error(value)	modelled	gettext-error	
+Lib/gettext.py	119	169	_parse	_parse(tokens, priority=-1)	modelled	gettext-parse-plural	
+Lib/gettext.py	172	178	_as_int	_as_int(n)	modelled	gettext-as-int	
+Lib/gettext.py	180	196	_as_int2	_as_int2(n)	modelled	gettext-as-int2	
+Lib/gettext.py	199	232	c2py	c2py(plural)	modelled	gettext-c2py,gettext-cvalue-law	
+Lib/gettext.py	235	274	_expand_lang	_expand_lang(loc)	modelled	gettext-expand-lang,gettext-expand-law	
+Lib/gettext.py	278	283	NullTranslations.__init__	__init__(self, fp=None)	modelled	gettext-null-init	
 Lib/gettext.py	285	286	NullTranslations._parse	_parse(self, fp)	excluded		no-behaviour: the body is `pass`; the method is there for subclasses
-Lib/gettext.py	288	292	NullTranslations.add_fallback	add_fallback(self, fallback)	todo		awaiting re-review: gettext-null-add-fallback
-Lib/gettext.py	294	297	NullTranslations.gettext	gettext(self, message)	todo		awaiting re-review: gettext-null-gettext
-Lib/gettext.py	299	306	NullTranslations.ngettext	ngettext(self, msgid1, msgid2, n)	todo		awaiting re-review: gettext-null-ngettext
-Lib/gettext.py	308	311	NullTranslations.pgettext	pgettext(self, context, message)	todo		awaiting re-review: gettext-null-pgettext
-Lib/gettext.py	313	320	NullTranslations.npgettext	npgettext(self, context, msgid1, msgid2, n)	todo		awaiting re-review: gettext-null-npgettext
+Lib/gettext.py	288	292	NullTranslations.add_fallback	add_fallback(self, fallback)	modelled	gettext-null-add-fallback	
+Lib/gettext.py	294	297	NullTranslations.gettext	gettext(self, message)	modelled	gettext-null-gettext	
+Lib/gettext.py	299	306	NullTranslations.ngettext	ngettext(self, msgid1, msgid2, n)	modelled	gettext-null-ngettext	
+Lib/gettext.py	308	311	NullTranslations.pgettext	pgettext(self, context, message)	modelled	gettext-null-pgettext	
+Lib/gettext.py	313	320	NullTranslations.npgettext	npgettext(self, context, msgid1, msgid2, n)	modelled	gettext-null-npgettext	
 Lib/gettext.py	322	323	NullTranslations.info	info(self)	excluded		trivial: returns self._info
 Lib/gettext.py	325	326	NullTranslations.charset	charset(self)	excluded		trivial: returns self._charset
-Lib/gettext.py	328	334	NullTranslations.install	install(self, names=None)	todo		awaiting re-review: gettext-null-install
-Lib/gettext.py	349	351	GNUTranslations._get_versions	_get_versions(self, version)	todo		awaiting re-review: gettext-get-versions
-Lib/gettext.py	353	440	GNUTranslations._parse	_parse(self, fp)	todo		awaiting re-review: gettext-parse-mo,gettext-mo-format-law,gettext-mo-catalog-law
-Lib/gettext.py	442	451	GNUTranslations.gettext	gettext(self, message)	todo		awaiting re-review: gettext-gnu-gettext
-Lib/gettext.py	453	463	GNUTranslations.ngettext	ngettext(self, msgid1, msgid2, n)	todo		awaiting re-review: gettext-gnu-ngettext
-Lib/gettext.py	465	475	GNUTranslations.pgettext	pgettext(self, context, message)	todo		awaiting re-review: gettext-gnu-pgettext
-Lib/gettext.py	477	488	GNUTranslations.npgettext	npgettext(self, context, msgid1, msgid2, n)	todo		awaiting re-review: gettext-gnu-npgettext
-Lib/gettext.py	492	525	find	find(domain, localedir=None, languages=None, all=False)	todo		awaiting re-review: gettext-find
-Lib/gettext.py	532	563	translation	translation(domain, localedir=None, languages=None, class_=None, fallback=False)	todo		awaiting re-review: gettext-translation,gettext-translation-cache-law
-Lib/gettext.py	566	568	install	install(domain, localedir=None, *, names=None)	todo		awaiting re-review: gettext-install
-Lib/gettext.py	577	581	textdomain	textdomain(domain=None)	todo		awaiting re-review: gettext-textdomain
-Lib/gettext.py	584	588	bindtextdomain	bindtextdomain(domain, localedir=None)	todo		awaiting re-review: gettext-bindtextdomain
-Lib/gettext.py	591	596	dgettext	dgettext(domain, message)	todo		awaiting re-review: gettext-dgettext
-Lib/gettext.py	599	608	dngettext	dngettext(domain, msgid1, msgid2, n)	todo		awaiting re-review: gettext-dngettext
-Lib/gettext.py	611	616	dpgettext	dpgettext(domain, context, message)	todo		awaiting re-review: gettext-dpgettext
-Lib/gettext.py	619	628	dnpgettext	dnpgettext(domain, context, msgid1, msgid2, n)	todo		awaiting re-review: gettext-dnpgettext
-Lib/gettext.py	631	632	gettext	gettext(message)	todo		awaiting re-review: gettext-gettext
-Lib/gettext.py	635	636	ngettext	ngettext(msgid1, msgid2, n)	todo		awaiting re-review: gettext-ngettext
-Lib/gettext.py	639	640	pgettext	pgettext(context, message)	todo		awaiting re-review: gettext-pgettext
-Lib/gettext.py	643	644	npgettext	npgettext(context, msgid1, msgid2, n)	todo		awaiting re-review: gettext-npgettext
+Lib/gettext.py	328	334	NullTranslations.install	install(self, names=None)	modelled	gettext-null-install	
+Lib/gettext.py	349	351	GNUTranslations._get_versions	_get_versions(self, version)	modelled	gettext-get-versions	
+Lib/gettext.py	353	440	GNUTranslations._parse	_parse(self, fp)	todo		withdrawn: gettext-parse-mo: the default rule self.plural = lambda n: int(n != 1) (Lib/gettext.py:362) is only a tag, `plural := none` (GettextMod/Mo.lean), and no definition says what it gives for an n; so a _parse that sets int(n > 1) or 0, or leaves plural as None, is not excluded, and the statement's 'germanic rule' has no meaning in the proposition; the difftest compares getattr(t.plural, 'text', None), which is None for each of these. Needed: the outcome of the default rule for n (n != 1 may be any object's comparison, or ints as a stated limit) in the model and the proposition, int(n > 1) and a missing rule refuted, and a difftest that calls it. Also state in the notes that reading fp.name does not raise (:358). The byte orders, versions, cut-off and corrupt files, metadata lines, charset, plural keys, exceptions and what stays after them are right, and gettext-mo-format-law and gettext-mo-catalog-law can stay
+Lib/gettext.py	442	451	GNUTranslations.gettext	gettext(self, message)	modelled	gettext-gnu-gettext	
+Lib/gettext.py	453	463	GNUTranslations.ngettext	ngettext(self, msgid1, msgid2, n)	modelled	gettext-gnu-ngettext	
+Lib/gettext.py	465	475	GNUTranslations.pgettext	pgettext(self, context, message)	modelled	gettext-gnu-pgettext	
+Lib/gettext.py	477	488	GNUTranslations.npgettext	npgettext(self, context, msgid1, msgid2, n)	modelled	gettext-gnu-npgettext	
+Lib/gettext.py	492	525	find	find(domain, localedir=None, languages=None, all=False)	modelled	gettext-find	
+Lib/gettext.py	532	563	translation	translation(domain, localedir=None, languages=None, class_=None, fallback=False)	todo		withdrawn: gettext-translation: (a) the call find(domain, localedir, languages, all=True) (Lib/gettext.py:536) is one opaque parameter, `files : EM σ (List Str)` (GettextMod/Locale.lean translationOf), so its arguments are nowhere in the model: a translation that drops languages or localedir, passes another domain, or gives all=False is not excluded and cannot even be stated; the difftest replaces find by `lambda *a, all`, which ignores the arguments too. Needed: find as an operation of (domain, localedir, languages, all), logged by the difftest, and the lost directory, the lost languages and another domain refuted. (b) `if result is None` (:559) is not mirrored: `chain` takes `some t` after the first file whatever t is, but if class_(fp) or copy.copy gives None (class_=lambda fp: None) Python takes the object of the next file as the result, where the model calls add_fallback on None; the difftest hides it, as as_obj makes every copy an object. Needed: the test of the value in chain and ChainIs, the statement, None copies in the difftest. The class, the empty list, the cache, setdefault, the closing and the order of the fallbacks are right, and gettext-translation-cache-law can stay
+Lib/gettext.py	566	568	install	install(domain, localedir=None, *, names=None)	modelled	gettext-install	
+Lib/gettext.py	577	581	textdomain	textdomain(domain=None)	modelled	gettext-textdomain	
+Lib/gettext.py	584	588	bindtextdomain	bindtextdomain(domain, localedir=None)	modelled	gettext-bindtextdomain	
+Lib/gettext.py	591	596	dgettext	dgettext(domain, message)	modelled	gettext-dgettext	
+Lib/gettext.py	599	608	dngettext	dngettext(domain, msgid1, msgid2, n)	modelled	gettext-dngettext	
+Lib/gettext.py	611	616	dpgettext	dpgettext(domain, context, message)	modelled	gettext-dpgettext	
+Lib/gettext.py	619	628	dnpgettext	dnpgettext(domain, context, msgid1, msgid2, n)	modelled	gettext-dnpgettext	
+Lib/gettext.py	631	632	gettext	gettext(message)	modelled	gettext-gettext	
+Lib/gettext.py	635	636	ngettext	ngettext(msgid1, msgid2, n)	modelled	gettext-ngettext	
+Lib/gettext.py	639	640	pgettext	pgettext(context, message)	modelled	gettext-pgettext	
+Lib/gettext.py	643	644	npgettext	npgettext(context, msgid1, msgid2, n)	modelled	gettext-npgettext	

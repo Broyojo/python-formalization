@@ -9,7 +9,7 @@ namespace PyLean.CoreLibs.MimeMod
 open PyLean.Registry
 
 private def scope : String :=
-  "Exact, and no other function has this outcome. The calls into os, urllib.parse, warnings, open and the files are any functions of the state: they may change every object and every global of the module, and raise; the first exception ends the call. Scope limits: types, extensions and paths are str, strict is a bool; the tables are dicts of str, and the methods those of MimeTypes; a dict of an object is changed, not replaced; no Windows registry. difftest/corelibs_mimetypes_diff.py runs scripted ones, which log every call."
+  "Exact, and no other function has this outcome. The calls into os, urllib.parse, warnings, open and the files are any functions of the state: they may change every object and every global of the module, and raise; the first exception ends the call. Scope limits: types, extensions and paths are str, strict is a bool; the tables are dicts of str, and the methods those of MimeTypes; a dict of an object is changed, not replaced; no Windows registry; filenames, files and knownfiles are lists or tuples of str, and knownfiles is not changed in place while init(None) goes through it; the passes of the suffix loop and the lines of a file are bounded by a parameter. difftest/corelibs_mimetypes_diff.py runs scripted ones, which log every call."
 private def module_ : String := "First, if _db is None, init(), whose exceptions pass; then on the object that _db is by then: "
 
 def entries : List Entry := [
@@ -107,7 +107,7 @@ def entries : List Entry := [
     pyFns := ["read_mime_types"]
     statement := "None for an OSError of opening the file. Else a new object is made, with init() if the module is not inited, and readfp reads the file into it as strict; the result is its table of standard types, the same dict; the file is closed in every case. Other exceptions pass, also an OSError of the reading. Four wrong functions are refuted (every exception of the opening caught; an OSError of the reading caught; the object in _db; the file left open)."
     source := "Lib/mimetypes.py:444-452", status := .proven
-    prop := ``ReadMimeTypesRow, thm := some ``readMimeTypesRow_proven, notes := "The result is given as the number of the object whose types_map[True] it is. " ++ scope },
+    prop := ``ReadMimeTypesRow, thm := some ``readMimeTypesRow_proven, notes := "The result is given as the number of the object whose types_map[True] it is. The arguments of open, UTF-8, are checked by the difftest. " ++ scope },
   { id := "mimetypes-main", pyFile := "Lib/mimetypes.py"
     pyFns := ["_main"]
     statement := "For the options that _parse_args gives, a line for each type, in order. With --extension the guess_extension of it, or 'error: unknown type ' and the type if there is none or it is empty. Else, for its guess_type, 'type: ', the type, ' encoding: ' and the encoding or None; 'error: media type unknown for ' and the text if there is no type or it is empty. strict is the opposite of --lenient. Exceptions pass. Three wrong functions are refuted (lenient as strict; the other question; the first type only)."

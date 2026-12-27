@@ -1,15 +1,15 @@
 file	line	endline	name	signature	status	entry	note
-Lib/linecache.py	17	19	clearcache	clearcache()	todo		awaiting re-review: linecache-clearcache
-Lib/linecache.py	22	29	getline	getline(filename, lineno, module_globals=None)	todo		awaiting re-review: linecache-getline,linecache-quiet-law
-Lib/linecache.py	32	44	getlines	getlines(filename, module_globals=None)	todo		awaiting re-review: linecache-getlines,linecache-again-law
-Lib/linecache.py	47	51	_getline_from_code	_getline_from_code(filename, lineno)	todo		awaiting re-review: linecache-getline-from-code
-Lib/linecache.py	53	54	_make_key	_make_key(code)	todo		awaiting re-review: linecache-getlines-from-code,linecache-register-law
-Lib/linecache.py	56	61	_getlines_from_code	_getlines_from_code(code)	todo		awaiting re-review: linecache-getlines-from-code,linecache-register-law
-Lib/linecache.py	64	71	_source_unavailable	_source_unavailable(filename)	todo		awaiting re-review: linecache-source-unavailable
-Lib/linecache.py	74	103	checkcache	checkcache(filename=None)	todo		awaiting re-review: linecache-checkcache,linecache-stale-law
-Lib/linecache.py	106	207	updatecache	updatecache(filename, module_globals=None)	todo		awaiting re-review: linecache-updatecache,linecache-again-law
-Lib/linecache.py	210	243	_read_from_archive	_read_from_archive(filename)	todo		awaiting re-review: linecache-read-from-archive
-Lib/linecache.py	246	267	lazycache	lazycache(filename, module_globals)	todo		awaiting re-review: linecache-lazycache
-Lib/linecache.py	270	294	_make_lazycache_entry	_make_lazycache_entry(filename, module_globals)	todo		awaiting re-review: linecache-make-lazycache-entry
-Lib/linecache.py	296	324	_bless_my_loader	_bless_my_loader(module_globals)	todo		awaiting re-review: linecache-bless-my-loader
-Lib/linecache.py	327	339	_register_code	_register_code(code, string, name)	todo		awaiting re-review: linecache-register-code,linecache-register-law
+Lib/linecache.py	17	19	clearcache	clearcache()	modelled	linecache-clearcache	
+Lib/linecache.py	22	29	getline	getline(filename, lineno, module_globals=None)	modelled	linecache-getline,linecache-quiet-law	
+Lib/linecache.py	32	44	getlines	getlines(filename, module_globals=None)	modelled	linecache-getlines,linecache-again-law	
+Lib/linecache.py	47	51	_getline_from_code	_getline_from_code(filename, lineno)	modelled	linecache-getline-from-code	
+Lib/linecache.py	53	54	_make_key	_make_key(code)	modelled	linecache-getlines-from-code,linecache-register-law	
+Lib/linecache.py	56	61	_getlines_from_code	_getlines_from_code(code)	modelled	linecache-getlines-from-code,linecache-register-law	
+Lib/linecache.py	64	71	_source_unavailable	_source_unavailable(filename)	modelled	linecache-source-unavailable	
+Lib/linecache.py	74	103	checkcache	checkcache(filename=None)	modelled	linecache-checkcache,linecache-stale-law	
+Lib/linecache.py	106	207	updatecache	updatecache(filename, module_globals=None)	modelled	linecache-updatecache,linecache-again-law	
+Lib/linecache.py	210	243	_read_from_archive	_read_from_archive(filename)	modelled	linecache-read-from-archive	
+Lib/linecache.py	246	267	lazycache	lazycache(filename, module_globals)	modelled	linecache-lazycache	
+Lib/linecache.py	270	294	_make_lazycache_entry	_make_lazycache_entry(filename, module_globals)	modelled	linecache-make-lazycache-entry	
+Lib/linecache.py	296	324	_bless_my_loader	_bless_my_loader(module_globals)	modelled	linecache-bless-my-loader	
+Lib/linecache.py	327	339	_register_code	_register_code(code, string, name)	modelled	linecache-register-code,linecache-register-law	
