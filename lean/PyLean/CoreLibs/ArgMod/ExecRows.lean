@@ -150,12 +150,14 @@ theorem files_iff (chars : PStr) : ∀ (d : Nat) (l : List PStr) (β : Type) (s 
     | nil => unfold FilesAre readFiles; steps
     | cons x l => unfold FilesAre readFiles; steps
   | succ d ihd =>
+    have e : ∀ l, readFiles W P chars (d + 1) l = readWith W P chars (readFiles W P chars d) l := by intro l; cases l <;> rfl
     intro l
+    rw [e]
     induction l with
-    | nil => intro β s R k; unfold FilesAre readFiles; steps
+    | nil => intro β s R k; unfold FilesAre readWith; steps
     | cons x l ih =>
       intro β s R k
-      unfold FilesAre readFiles
+      unfold FilesAre readWith
       cases x with
       | nil =>
         rw [if_pos (by simp)]; dsimp only; steps; exact ih β s R _

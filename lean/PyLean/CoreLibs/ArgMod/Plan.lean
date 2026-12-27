@@ -241,29 +241,32 @@ def execute [DecidableEq U] (sub : Sub ω U) (p : Plan U) : M ω U Seen := do
 
 /-! ### Files, :2506-2531 -/
 
-/-- `_read_args_from_files`: `depth` bounds the files in files; when it is used up the model says RecursionError, as Python does somewhere. -/
-def readFiles (chars : PStr) : Nat → List PStr → M ω U (List PStr)
-  | _, [] => pure []
-  | 0, _ => err "RecursionError" "~"
-  | d + 1, s :: l => do
+/-- `_read_args_from_files`, :2506-2531, with `more` for the call of itself. -/
+def readWith (chars : PStr) (more : List PStr → M ω U (List PStr)) : List PStr → M ω U (List PStr)
+  | [] => pure []
+  | s :: l => do
     match s with
     | [] => do
-      let r ← readFiles chars (d + 1) l
+      let r ← readWith chars more l
       pure ([] :: r)
     | c :: name =>
       if c ∉ chars then do
-        let r ← readFiles chars (d + 1) l
+        let r ← readWith chars more l
         pure ((c :: name) :: r)
       else
         let mine ← tryX (do
             let lines ← run (W.openLines name)
             finallyX (do
               let l ← mapX (fun s => run (W.convert P.id s)) lines
-              readFiles chars d l.flatten) (run (W.close name)))
+              more l.flatten) (run (W.close name)))
           fun e => if isExc W e "OSError" then some (raise (.arg none (W.excText e))) else none
-        let r ← readFiles chars (d + 1) l
+        let r ← readWith chars more l
         pure (mine ++ r)
-termination_by d l => (d, l.length)
+/-- `depth` bounds the files in files; when it is used up the model says RecursionError, as Python does somewhere. -/
+def readFiles (chars : PStr) : Nat → List PStr → M ω U (List PStr)
+  | _, [] => pure []
+  | 0, _ :: _ => err "RecursionError" "~"
+  | d + 1, l => readWith W P chars (readFiles chars d) l
 
 /-! ### The methods -/
 
