@@ -5011,6 +5011,29 @@ pygrammar-unparse-vis-match-value	proven	Lib/_ast_unparse.py	Unparser.visit_Matc
 pygrammar-unparse-vis-match-mapping	proven	Lib/_ast_unparse.py	Unparser.visit_MatchMapping
 pygrammar-unparse-vis-match-class	proven	Lib/_ast_unparse.py	Unparser.visit_MatchClass
 pygrammar-unparse-vis-match-as	proven	Lib/_ast_unparse.py	Unparser.visit_MatchAs,Unparser.visit_MatchOr
+pygrammar-unparse-cvis-repr	proven	Python/ast_unparse.c	append_repr
+pygrammar-unparse-cvis-boolop	proven	Python/ast_unparse.c	append_ast_boolop
+pygrammar-unparse-cvis-binop	proven	Python/ast_unparse.c	append_ast_binop
+pygrammar-unparse-cvis-unaryop	proven	Python/ast_unparse.c	append_ast_unaryop
+pygrammar-unparse-cvis-args	proven	Python/ast_unparse.c	append_ast_arg,append_ast_args
+pygrammar-unparse-cvis-lambda	proven	Python/ast_unparse.c	append_ast_lambda
+pygrammar-unparse-cvis-ifexp	proven	Python/ast_unparse.c	append_ast_ifexp
+pygrammar-unparse-cvis-dict	proven	Python/ast_unparse.c	append_ast_dict
+pygrammar-unparse-cvis-displays	proven	Python/ast_unparse.c	append_ast_set,append_ast_list,append_ast_tuple
+pygrammar-unparse-cvis-comprehensions	proven	Python/ast_unparse.c	append_ast_comprehension,append_ast_comprehensions,append_ast_genexp,append_ast_listcomp,append_ast_setcomp
+pygrammar-unparse-cvis-dictcomp	proven	Python/ast_unparse.c	append_ast_dictcomp
+pygrammar-unparse-cvis-compare	proven	Python/ast_unparse.c	append_ast_compare
+pygrammar-unparse-cvis-call	proven	Python/ast_unparse.c	append_ast_keyword,append_ast_call
+pygrammar-unparse-cvis-escape-braces	proven	Python/ast_unparse.c	escape_braces,append_fstring_unicode
+pygrammar-unparse-cvis-fstring-element	proven	Python/ast_unparse.c	append_fstring_element
+pygrammar-unparse-cvis-ftstring-body	proven	Python/ast_unparse.c	build_ftstring_body,append_templatestr
+pygrammar-unparse-cvis-interpolation	proven	Python/ast_unparse.c	append_interpolation_str,append_interpolation_value,append_interpolation_conversion,append_interpolation_format_spec,append_interpolation,append_formattedvalue
+pygrammar-unparse-cvis-constant	proven	Python/ast_unparse.c	append_ast_constant
+pygrammar-unparse-cvis-attribute	proven	Python/ast_unparse.c	append_ast_attribute,append_ast_slice,append_ast_subscript,append_ast_starred
+pygrammar-unparse-cvis-yield	proven	Python/ast_unparse.c	append_ast_yield,append_ast_yield_from,append_ast_await,append_named_expr
+pygrammar-unparse-cvis-expr	proven	Python/ast_unparse.c	append_ast_expr
+pygrammar-unparse-cvis-as-unicode	proven	Python/ast_unparse.c	expr_as_unicode,_PyAST_ExprAsUnicode
+pygrammar-unparse-c-find-error	refuted	Python/ast_unparse.c	
 pygrammar-unparse-str-repr	proven	Parser/string_parser.c	Unparser._write_constant
 pygrammar-ast-increment-lineno	proven	Lib/ast.py	
 pygrammar-ast-splitlines	proven	Lib/ast.py	

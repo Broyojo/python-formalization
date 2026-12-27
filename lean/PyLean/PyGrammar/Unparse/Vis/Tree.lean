@@ -250,7 +250,8 @@ def treeOps (fuel : Nat) (tr nv : V → TM Unit) (inn : V → Bool → TM Unit) 
     | .str u => pure (t ++ u)
     | _ => typeErr s!"can only concatenate str (not \"{o.typeName}\") to str"
   times t o := match intOf o with
-    | some i => pure (List.replicate i.toNat t).flatten
+    -- a text of more than 10^8 repetitions is left out: CPython can answer it with a MemoryError or an OverflowError
+    | some i => if i > 100000000 then raise .fuel else pure (List.replicate i.toNat t).flatten
     | none => typeErr s!"can't multiply sequence by non-int of type '{o.typeName}'"
   eqStr o t := match o with
     | .str u => pure (u == t)
