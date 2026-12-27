@@ -1,4 +1,4 @@
-import PyLean.CoreLibs.AnnotLib.Tape
+import PyLean.CoreLibs.AnnotLib.TapeRef
 import PyLean.CoreLibs.TypingMod.Diff
 
 /-! Difftest of AnnotLib, difftest/corelibs_annotationlib_diff.py. A value is a list with a letter first; the state is `[objects, dictionaries]`. -/
@@ -161,5 +161,28 @@ def runF (fn : String) (j : Json) : D Json := do
     | some f => let r := closeM W f owner 0 b s; return resT (fun p => arr [oJ (fun l => arr (l.map clE)) p.1, cellE p.2]) r
     | none => .error "fn"
   | _ => .error fn
-def handler (fn : String) (j : Json) : Option (Except String Json) := some (match j.getObjVal? "T" with | .ok _ => runF fn j | .error _ => run fn j)
+def refTablesJ (j : Json) : D RefTables := do
+  return { dattrs := ← tabOf j "dattrs" (pairJ valJ strJ) (outJ (opt nat)), tparams := ← tabOf j "tparams" valJ (outJ (opt (list valJ))), pnames := ← tabOf j "pnames" valJ (outJ strJ), varsOf := ← tabOf j "varsOf" valJ (outJ namesJ), idents := ← list strJ (← field j "idents"),
+           builtin := ← namesJ (← field j "builtin"), lazies := ← list nat (← field j "lazies"), eqs := ← list nat (← field j "eqs"), formats := ← tabOf j "formats" valJ strJ, parseEval := ← tabOf j "parseEval" strJ (outJ treeJ) }
+def runR (fn : String) (j : Json) : D Json := do
+  let T ← tablesJ (← field j "T"); let W := T.refWorld (← refTablesJ (← field j "Q")); let s : TS := (← stJ (← field j "st"), ← list stepJ (← field j "script"))
+  let v ← valJ (← field j "v"); let l ← list valJ (← field j "l"); let owner ← opt nat (← field j "owner"); let at_ := fun i => l.getD i (.k .none)
+  match fn with
+  | "init" => return resT frE (initRef W (s.1.fr 0) (v, at_ 0, owner, at_ 1, at_ 2) s)
+  | "sub" => return resT valE (initSubclass l [] s)
+  | "arg" => return resT sJ (argOf W 0 s)
+  | "str" => return resT sJ (resolvedStr W 0 s)
+  | "code" => return resT nE (codeOf W 0 s)
+  | "eval" => return resT valE (evaluateRef W 0 (← opt nat (← field j "g"), ← opt namesJ (← field j "lo"), ← opt (list valJ) (← field j "tps"), owner, v) s)
+  | "old" => return resT valE (evaluateOld W 0 (at_ 0) (at_ 1) (← optV (← field j "tp")) (at_ 2) s)
+  | "eq" => return resT (oJ valE) (eqRef W 0 v s)
+  | "hash" => return resT (fun i : Int => toJson i) (hashRef W 0 s)
+  | "or" => return resT valE (orRef W 0 v s)
+  | "ror" => return resT valE (rorRef W 0 v s)
+  | "repr" => return resT sJ (reprRef W 0 s)
+  | "fix" => return okJ (arr ((initFixer (← namesJ (← field j "names"))).map fun p => arr [p.1, namesE p.2]))
+  | "vname" => return resT treeE (visitName W (← namesJ (← field j "names")) (← strJ (← field j "id")) (← treeJ (← field j "node")) s)
+  | "visit" => return resT treeE (visit W (← namesJ (← field j "names")) (← treeJ (← field j "node")) s)
+  | _ => .error fn
+def handler (fn : String) (j : Json) : Option (Except String Json) := some (match j.getObjVal? "Q" with | .ok _ => runR fn j | .error _ => match j.getObjVal? "T" with | .ok _ => runF fn j | .error _ => run fn j)
 end PyLean.CoreLibs.AnnotLib.Diff

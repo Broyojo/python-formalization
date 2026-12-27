@@ -229,8 +229,9 @@ FNS = ["ctor", "lit", "tast", "tast", "conv", "conv", "conv", "convg", "convg", 
 
 
 def gen_case(rng):
-    if rng.random() < .5:
-        return fun.gen_case(rng)
+    k = rng.randrange(3)
+    if k:
+        return (fun if k == 1 else ref).gen_case(rng)
     fn = rng.choice(FNS)
     w = world(rng)
     own = [i for i, x in enumerate(w.frs) if type(x) is S]
@@ -321,6 +322,7 @@ def run_python(c):
 
 sys.modules["corelibs_annotationlib_diff"] = sys.modules[__name__]
 import corelibs_annotationlib_fun as fun  # noqa: E402  (it uses the names above)
+import corelibs_annotationlib_ref as ref  # noqa: E402
 
 if __name__ == "__main__":
     common.main(gen_case, run_python)

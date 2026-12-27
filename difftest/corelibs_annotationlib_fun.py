@@ -111,7 +111,8 @@ class Case:
         self.cells = [types.CellType(), types.CellType(1), types.CellType(base.OBJS[0]), types.CellType()]
         self.cells[2].cell_contents = self.objs[0]
         self.attrs = {}
-        self.w = World(self.objs, self.objs, G, self.cells)
+        self.globs, self.nglobs = list(G), len(G)
+        self.w = World(self.objs, self.objs, self.globs, self.cells)
 
     def add(self, x):
         self.objs.append(x)
@@ -370,6 +371,7 @@ def missing(x):
 
 def tables(case, extra=()):
     objs, w = case.objs, case.w
+    globs = [w.names(g) for g in case.globs[: case.nglobs]]  # first: to read __annotations__ of a module changes its __dict__
 
     def base_text(f):
         try:
@@ -387,7 +389,7 @@ def tables(case, extra=()):
         seen.append(v)
         reprs.append([v, base_text(lambda: repr(x))])
         names.append([v, missing(x)])
-        if type(x) is not types.CodeType and x not in ("",):
+        if type(x) is not types.CodeType and not (type(x) is str and x == ""):
             texts.append([v, base_text(lambda: format(x, ""))])
     trees, unparse = [], []
     for t in case.trees:
@@ -419,7 +421,7 @@ def tables(case, extra=()):
             "fns": [[i, [w.val(x.__code__), list(x.__code__.co_freevars), [w.index(case.cells, c) for c in x.__closure__ or ()], next(k for k, g in enumerate(G) if g is x.__globals__), w.val(x.__defaults__), w.val(x.__kwdefaults__)]] for i, x in enumerate(objs) if type(x) is REAL_FT and x.__globals__ in G],
             "typeNames": names, "texts": texts, "reprs": reprs, "unparse": unparse, "parse": [[e, base.parse(w, e)] for e in ("x", " ", "(")], "attrs": attrs,
             "cells": [w.val(c.cell_contents) if c is not case.cells[0] and c is not case.cells[3] else None for c in case.cells],
-            "builtins": [[w.val(x), w.names(x.__builtins__)] for x in objs if type(x) is REAL_FT and x.__globals__ in G], "globals": [w.names(g) for g in G], "sysModules": [[["s", k], w.val(m)] for k, m in case.mods.items()],
+            "builtins": [[w.val(x), w.names(x.__builtins__)] for x in objs if type(x) is REAL_FT and x.__globals__ in G], "globals": globs, "sysModules": [[["s", k], w.val(m)] for k, m in case.mods.items()],
             "vars": [[w.val(x), w.val(case.vars(x))] for x in typ], "names": [[w.val(x), x.__name__] for x in objs if type(x) is types.SimpleNamespace]}
 
 
