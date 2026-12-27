@@ -10,6 +10,7 @@ import PyLean.CoreLibs.CalStat
 import PyLean.CoreLibs.Rand
 import PyLean.CoreLibs.Warn
 import PyLean.CoreLibs.CBisect
+import PyLean.CoreLibs.GetoptObj
 
 /-!
 Core libraries, CPython 3.15.2. One area per group of source files:
@@ -23,6 +24,7 @@ Core libraries, CPython 3.15.2. One area per group of source files:
 * `Rand`: Lib/random.py, Modules/_randommodule.c
 * `Warn`: Python/_warnings.c, Lib/_py_warnings.py (`warn_explicit`)
 * `CBisect`: Modules/_bisectmodule.c on arbitrary objects
+* `GetoptObj`: Lib/getopt.py
 -/
 
 namespace PyLean.CoreLibs
@@ -39,6 +41,7 @@ def entries : List Entry :=
   CalStat.entries ++
   Rand.entries ++
   Warn.entries ++
-  CBisect.entries
+  CBisect.entries ++
+  GetoptObj.entries
 
 end PyLean.CoreLibs

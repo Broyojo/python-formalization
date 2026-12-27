@@ -7412,3 +7412,14 @@ cbisect-insort-left	proven	Modules/_bisectmodule.c	_bisect_insort_left_impl
 cbisect-twins-agree	proven	Modules/_bisectmodule.c	_bisect_bisect_right_impl,_bisect_bisect_left_impl,_bisect_insort_right_impl,_bisect_insort_left_impl
 cbisect-position	proven	Modules/_bisectmodule.c	_bisect_bisect_right_impl,_bisect_bisect_left_impl,_bisect_insort_right_impl,_bisect_insort_left_impl
 cbisect-twins-differ	proven	Modules/_bisectmodule.c	_bisect_bisect_right_impl,_bisect_bisect_left_impl
+getopt-error-init	proven	Lib/getopt.py	GetoptError.__init__
+getopt-short-has-arg	proven	Lib/getopt.py	short_has_arg
+getopt-long-has-args	proven	Lib/getopt.py	long_has_args
+getopt-do-longs	proven	Lib/getopt.py	do_longs
+getopt-do-shorts	proven	Lib/getopt.py	do_shorts
+getopt-getopt	proven	Lib/getopt.py	getopt
+getopt-gnu-getopt	proven	Lib/getopt.py	gnu_getopt
+getopt-reads-syntax	proven	Lib/getopt.py	getopt,gnu_getopt
+getopt-abbreviations	proven	Lib/getopt.py	long_has_args
+getopt-modes	proven	Lib/getopt.py	getopt,gnu_getopt
+getopt-older-model	proven	Lib/getopt.py	getopt
