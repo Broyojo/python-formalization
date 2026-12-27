@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.CoreLibs.Reprlib.Rows
 import PyLean.CoreLibs.Reprlib.Law
+import PyLean.CoreLibs.Reprlib.Recur
 
 /-! Registry for Lib/reprlib.py, CPython 3.15.2. -/
 
@@ -94,9 +95,16 @@ def entries : List Entry := [
     prop := ``InitRow, thm := some ``initRow_proven, notes := limits },
   { id := "reprlib-recursive-repr", pyFile := "Lib/reprlib.py"
     pyFns := ["recursive_repr"]
-    statement := "Both inner functions. The wrapper: the fill value at once if (id(self), get_ident()) is among the running pairs; else the user function is called with the pair added, and in the end, after a value or an exception, the pair is taken out and that outcome passed on. The decorator: __module__, __doc__, __name__, __qualname__, __annotate__ (default None) and __type_params__ (default ()) are each read from the user function and set on the wrapper before the next, then __wrapped__; the first exception ends it. Three wrong functions are refuted for each (the thread ignored; the pair kept after an exception; no guard; no defaults; no __wrapped__; no __doc__). Exact."
+    statement := "The three functions as objects with an identity. recursive_repr(fillvalue) returns a new decorating_function. Calling that on a user function makes a new, empty repr_running and a new wrapper over it; __module__, __doc__, __name__, __qualname__, __annotate__ (default None) and __type_params__ (default ()) are each read from the user function and set on the wrapper before the next, then __wrapped__; the first exception ends the call; else the wrapper is returned. Calling the wrapper gives the fill value at once if (id(self), get_ident()) is in its own set; else the user function is called with the pair added, in the end, after a value or an exception, the pair is taken out, and that outcome passed on. Ten wrong versions are refuted (recursive_repr returns None; the decorator returns the user function, or None; one set for all; no default; no __wrapped__; no __doc__; no guard; the thread ignored; the pair kept after an exception). Exact."
     source := "Lib/reprlib.py:9-36", status := .proven
-    prop := ``RecursiveRow, thm := some ``recursiveRow_proven, notes := limits },
+    prop := ``Recur.RecursiveRow, thm := some ``Recur.recursiveRow_proven
+    notes := "Reading and setting attributes, the user function and any other call may change the state, the heap included, and raise. Scope limits: RecursionError and MemoryError; get_ident and id do not raise. difftest/corelibs_reprlib_diff.py." },
+  { id := "reprlib-own-set-law", pyFile := "Lib/reprlib.py"
+    pyFns := ["recursive_repr"]
+    statement := "Each decoration for itself: recursive_repr(a)(f) and recursive_repr(b)(g) return two different new functions, wrappers around f with the fill value a and around g with b, with two different, new and empty sets. So while f runs for an object x, the wrapper of f gives a for x, and the wrapper of g does call g(x)."
+    source := "Lib/reprlib.py:12-36; docs: reprlib.recursive_repr", status := .proven
+    prop := ``Recur.OwnSetLaw, thm := some ``Recur.ownSetLaw_proven
+    notes := "Hypothesis: reading attributes of the user functions and setting them on the wrappers does not raise and does not decorate or call other functions, as for functions. The entry reprlib-recursive-repr has no such hypothesis." },
   { id := "reprlib-container-law", pyFile := "Lib/reprlib.py"
     pyFns := ["Repr._repr_iterable"]
     statement := "What the limits mean, without an indent: for an x whose len is the number of the items its iterator gives, and any text g(e) of an item one level down, the result for a limit 0 <= m < 2**63 is left + fillvalue + right for a level up to 0 and an x that is not empty; else left, the texts of the first m items in order with the fill value after them if there are more than m, all with ', ' between them, the trail if there is one item, and right."

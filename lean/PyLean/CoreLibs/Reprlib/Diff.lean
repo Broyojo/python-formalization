@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.CoreLibs.Reprlib.Tape
+import PyLean.CoreLibs.Reprlib.Recur
 
 /-! Difftest of Lib/reprlib.py, difftest/corelibs_reprlib_diff.py. An object is an int, a str or `{"o": k}`. -/
 
@@ -41,39 +42,68 @@ def outcome {α : Type} (sh : α → Json) : Py α → Json
   | .ok a => sh a
   | .error e => Json.mkObj [("exc", e.className), ("msg", e.message)]
 
-/-! `recursive_repr`: a tree of calls. -/
+/-! `recursive_repr`: a tree of calls of three decorated functions. The objects are numbers and texts. -/
 
 structure Node where
+  fn : Nat
   obj : Nat
   thread : Nat
   raises : Bool
   catches : Bool
   kids : List Node
+  deriving Inhabited
 
 partial def decNode (j : Json) : Except String Node := do
-  return ⟨← fromJson? (← field j "obj"), ← fromJson? (← field j "thread"), ← fromJson? (← field j "raises"), ← fromJson? (← field j "catches"),
-    ← (← (← field j "kids").getArr?).toList.mapM decNode⟩
+  return ⟨← fromJson? (← field j "fn"), ← fromJson? (← field j "obj"), ← fromJson? (← field j "thread"), ← fromJson? (← field j "raises"),
+    ← fromJson? (← field j "catches"), ← (← (← field j "kids").getArr?).toList.mapM decNode⟩
 
-/-- The state: the current thread and the log. -/
-abbrev RS := Nat × List String
-mutual
-def runNode : Nat → Node → EM (RS × Keys) String
-  | 0, _ => raise .modelFuel
-  | n + 1, d => fun ((t, log), ks) =>
-    let (r, (_, log), ks) := wrapper Prod.fst id "fill" (fun _ => body n d) d.obj ((d.thread, log), ks)
-    (r, (t, log), ks)
-def body : Nat → Node → EM (RS × Keys) String
-  | 0, _ => raise .modelFuel
-  | n + 1, d => fun ((t, log), ks) => Id.run do
-    let mut s := ((t, s!"in {d.obj}@{t}" :: log), ks)
-    let mut out := s!"{d.obj}("
+inductive Thing where | obj (n : Nat) | text (s : String) | user (n : Nat)
+abbrev RObj := Recur.Obj Thing
+def name : RObj → String
+  | .ext (.obj n) => toString n | .ext (.text s) => s | .ext (.user _) => "user" | .none => "None" | .empty => "()" | .fn n => s!"fn{n}"
+
+/-- The current thread, the log and the nodes being run. -/
+structure RS where
+  thread : Nat
+  log : List String
+  todo : List Node
+abbrev RM := EM (RS × Recur.Heap Thing)
+
+/-- The addresses of the three wrappers. -/
+def wrapperAt (fn : Nat) : RObj := .fn (2 * fn + 1)
+
+/-- The body of a user function, with calls at most `n` deep. -/
+def withUser (call : RObj → RObj → RM RObj) : Recur.Ops RS Thing where
+  ident := RS.thread
+  id := fun | .ext (.obj n) => n | _ => 0
+  attr := fun _ n d s => (.ok (d.getD (.ext (.text n))), s)
+  setattr := fun _ _ _ s => (.ok (), s)
+  call := call
+
+def ops : Nat → Recur.Ops RS Thing
+  | 0 => withUser fun _ _ => raise .modelFuel
+  | n + 1 => withUser fun user self (s, h) => Id.run do
+    let d := s.todo.headD default
+    let me := match user with | .ext (.user k) => k | _ => 99
+    let mut st := ({ s with log := s!"in {me}:{name self}@{s.thread}" :: s.log }, h)
+    let mut out := s!"{me}:{name self}("
     for k in d.kids do
-      match runNode n k s with
-      | (.ok r, s') => s := s'; out := out ++ r ++ ","
-      | (.error e, s') => s := s'; if d.catches then out := out ++ "E," else return (.error e, s)
-    if d.raises then return (.error (.valueError s!"{d.obj}"), s)
-    return (.ok (out ++ ")"), s)
-end
+      let (r, s', h') := Recur.call (ops n) (wrapperAt k.fn) (.ext (.obj k.obj)) ({ st.1 with thread := k.thread, todo := k :: st.1.todo }, st.2)
+      st := ({ s' with thread := st.1.thread, todo := st.1.todo }, h')
+      match r with
+      | .ok r => out := out ++ name r ++ ","
+      | .error e => if d.catches then out := out ++ "E," else return (.error e, st)
+    if d.raises then return (.error (.valueError (name self)), st)
+    return (.ok (.ext (.text (out ++ ")"))), st)
+
+/-- Three decorations, then a call. -/
+def runRecursive (d : Node) : Py RObj × RS × Recur.Heap Thing :=
+  let O := ops 40
+  let deco (k : Nat) : RM Unit := do
+    let f ← Recur.make (.ext (.text s!"fill{k}"))
+    let _ ← Recur.call O f (.ext (.user k))
+    pure ()
+  (do deco 0; deco 1; deco 2; Recur.call O (wrapperAt d.fn) (.ext (.obj d.obj))) (⟨d.thread, [], [d]⟩, ⟨[], []⟩)
 
 /-- The setters of a function object, on the text of the value. -/
 def setter (name : String) (v : String) : EM (List String) Unit := fun s =>
@@ -87,8 +117,8 @@ def handler (fn : String) (j : Json) : Option (Except String Json) := some do
   let text (s : Str) : Json := toJson (showS s)
   if fn = "recursive" then
     let d ← decNode (← field j "node")
-    let (r, (_, log), ks) := runNode 40 d ((0, []), [])
-    return Json.mkObj [("ok", .arr #[outcome toJson r, toJson log.reverse, toJson ks.length])]
+    let (r, s, h) := runRecursive d
+    return Json.mkObj [("ok", .arr #[outcome (fun o => toJson (name o)) r, toJson s.log.reverse, toJson (h.sets.map List.length)])]
   if fn = "init" then
     let kw ← (← (← field j "kw").getArr?).toList.mapM fun p => do
       let l ← p.getArr?
@@ -104,13 +134,19 @@ def handler (fn : String) (j : Json) : Option (Except String Json) := some do
     let at' ← (← (← field j "attrs").getArr?).toList.mapM fun p => do
       let l ← p.getArr?
       return ((← fromJson? l[0]! : String), (← fromJson? l[1]! : String))
-    let attr (n : String) (d : Option String) : EM (List String) String := fun s => match at'.lookup n, d with
-      | some "error", _ => (.error (.valueError n), s)
-      | some v, _ => (.ok v, s)
-      | none, some d => (.ok d, s)
-      | none, none => (.error (.named "AttributeError" n), s)
-    let (r, log) := decorate attr setter "None" "()" "user" []
-    return Json.mkObj [("ok", .arr #[outcome (fun _ => toJson log.reverse) r])]
+    let O : Recur.Ops (List String) String := {
+      ident := fun _ => 0, id := fun _ => 0, call := fun _ _ => raise .modelFuel
+      attr := fun _ n d s => match at'.lookup n, d with
+        | some "error", _ => (.error (.valueError n), s)
+        | some v, _ => (.ok (.ext v), s)
+        | none, some d => (.ok d, s)
+        | none, none => (.error (.named "AttributeError" n), s)
+      setattr := fun _ n v (s, h) =>
+        let v := match v with | .ext v => v | .none => "None" | .empty => "()" | .fn _ => "?"
+        let (r, s) := setter n v s
+        (r, s, h) }
+    let (r, log, h) := (do let f ← Recur.make (.ext "'fill'"); let w ← Recur.call O f (.ext "user"); pure (f, w)) ([], ⟨[], []⟩)
+    return Json.mkObj [("ok", .arr #[outcome (fun p => .arr #[toJson log.reverse, toJson (decide (p.1 = .fn 0 ∧ p.2 = .fn 1)), toJson (h.sets.map List.length)]) r])]
   let lims ← (← (← field j "lims").getArr?).toList.mapM fun x => (fromJson? x : Except String Int)
   let table := (limNames.map Prod.snd).zip lims
   let ind : Indent ← match ← field j "indent" with

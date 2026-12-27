@@ -184,7 +184,7 @@ def ev(rng):
 
 
 def node(rng, depth):
-    return {"obj": rng.randrange(3), "thread": rng.randrange(1, 3), "raises": rng.random() < 0.2, "catches": rng.random() < 0.5,
+    return {"fn": rng.choice([0, 0, 1, 1, 2]), "obj": rng.randrange(3), "thread": rng.randrange(1, 3), "raises": rng.random() < 0.2, "catches": rng.random() < 0.5,
             "kids": [node(rng, depth - 1) for _ in range(rng.randrange(3))] if depth else []}
 
 
@@ -240,34 +240,38 @@ def run_recursive(case):
     STATE.update(thread=0, ids=lambda x: x)
     todo = []
 
-    @reprlib.recursive_repr("fill")
-    def user(obj):
-        d, t = todo[-1], STATE["thread"]
-        log.append(f"in {obj}@{t}")
-        out = f"{obj}("
-        for k in d["kids"]:
-            try:
-                out += call(k) + ","
-            except ValueError:
-                if not d["catches"]:
-                    raise
-                out += "E,"
-        if d["raises"]:
-            raise ValueError(str(obj))
-        return out + ")"
+    def make(me):
+        @reprlib.recursive_repr(f"fill{me}")
+        def user(obj):
+            d, t = todo[-1], STATE["thread"]
+            log.append(f"in {me}:{obj}@{t}")
+            out = f"{me}:{obj}("
+            for k in d["kids"]:
+                try:
+                    out += call(k) + ","
+                except ValueError:
+                    if not d["catches"]:
+                        raise
+                    out += "E,"
+            if d["raises"]:
+                raise ValueError(str(obj))
+            return out + ")"
+        return user
 
     def call(d):
         old, STATE["thread"] = STATE["thread"], d["thread"]
         todo.append(d)
         try:
-            return user(d["obj"])
+            return users[d["fn"]](d["obj"])
         finally:
             STATE["thread"] = old
             todo.pop()
 
+    users = [make(k) for k in range(3)]
     r = outcome(lambda: call(case["node"]))
-    cells = [c.cell_contents for c in user.__closure__]
-    return {"ok": [r, log, len(next(c for c in cells if type(c) is set))]}
+    sets = [next(c.cell_contents for c in u.__closure__ if type(c.cell_contents) is set) for u in users]
+    assert len({id(s) for s in sets}) == 3
+    return {"ok": [r, log, [len(s) for s in sets]]}
 
 
 def run_init(case):
@@ -298,9 +302,12 @@ def run_decorate(case):
     u = U()
 
     def go():
-        w = reprlib.recursive_repr()(u)
+        f = reprlib.recursive_repr("fill")
+        w = f(u)
         assert w.__wrapped__ is u
-        return [f"{n}={getattr(w, n)!r}" for n in ATTRS] + ["__wrapped__=user"]
+        new = type(f) is type(w) is type(go) and w is not u and w is not f and f.__name__ == "decorating_function"
+        return [[f"{n}={getattr(w, n)!r}" for n in ATTRS] + ["__wrapped__=user"], new,
+                [len(c.cell_contents) for c in w.__closure__ if type(c.cell_contents) is set]]
     return {"ok": [outcome(go)]}
 
 

@@ -331,40 +331,4 @@ theorem initRow_proven : InitRow :=
   ⟨fun _ _ lit set k s r => init_iff lit set k s r, no (fun n => if n = "maxset" then some (.int 9) else none) (by decide +kernel),
     no (fun _ => none) (by decide +kernel), no (fun _ => none) (by decide +kernel)⟩
 
-/-! ### `recursive_repr` -/
-
-abbrev WrapFn := {σ O α : Type} → (σ → Nat) → (O → Nat) → α → (O → EM (σ × Keys) α) → O → EM (σ × Keys) α
-def IsWrap (f : WrapFn) : Prop := ∀ (σ O α : Type) (ident : σ → Nat) (id : O → Nat) (fill : α) (user : O → EM (σ × Keys) α) (self : O) (s : σ × Keys) r,
-  WrapperIs ident id fill user self s r ↔ r = f ident id fill user self s
-abbrev DecFn := {σ V : Type} → (String → Option V → EM σ V) → (String → V → EM σ Unit) → V → V → V → EM σ Unit
-def IsDec (f : DecFn) : Prop := ∀ (σ V : Type) (attr : String → Option V → EM σ V) (set : String → V → EM σ Unit) (a b c : V) (s : σ) r,
-  DecorateIs attr set a b c s r ↔ r = f attr set a b c s
-namespace Wrong
-/-- The thread is not looked at. -/
-def anyThread : WrapFn := fun _ id fill user self => wrapper (fun _ => 0) id fill user self
-/-- After an exception the pair stays. -/
-def noFinally : WrapFn := fun ident id fill user self s =>
-  match wrapper ident id fill user self s with
-  | (.error e, s') => (.error e, s'.1, (id self, ident s.1) :: s'.2)
-  | r => r
-def unguarded : WrapFn := fun _ _ _ user self => user self
-def noDefault : DecFn := fun attr set a b c => decorate (fun n _ => attr n none) set a b c
-def noWrapped : DecFn := fun attr set a b c => decorate attr (fun n v => if n = "__wrapped__" then pure () else set n v) a b c
-def noDoc : DecFn := fun attr set a b c => decorate attr (fun n v => if n = "__doc__" then pure () else set n v) a b c
-/-- An object without attributes but the first four; the names set, newest first. -/
-def attr4 (n : String) (d : Option Nat) : EM (List String) Nat := fun s =>
-  (if n = "__annotate__" ∨ n = "__type_params__" then (match d with | some d => .ok d | none => .error (.valueError n)) else .ok 1, s)
-def set4 (n : String) (_ : Nat) : EM (List String) Unit := fun s => (.ok (), n :: s)
-end Wrong
-def RecursiveRow : Prop := (IsWrap wrapper ∧ ¬ IsWrap anyThread ∧ ¬ IsWrap noFinally ∧ ¬ IsWrap unguarded) ∧
-  (IsDec decorate ∧ ¬ IsDec noDefault ∧ ¬ IsDec noWrapped ∧ ¬ IsDec noDoc)
-theorem recursiveRow_proven : RecursiveRow :=
-  have no {g : WrapFn} (user : Nat → EM (Nat × Keys) Nat) (s : Nat × Keys) (ne : (g id id 0 user 5 s).2.2 ≠ (wrapper id id 0 user 5 s).2.2) :
-      ¬ IsWrap g := fun hg => ne (congrArg (·.2.2) ((wrapper_iff id id 0 user 5 s _).1 ((hg _ _ _ id id 0 user 5 s _).2 rfl)))
-  have no' {g : DecFn} (ne : (g attr4 set4 7 8 9 []).2 ≠ (decorate attr4 set4 7 8 9 []).2) : ¬ IsDec g := fun hg =>
-    ne (congrArg Prod.snd ((decorate_iff attr4 set4 7 8 9 [] _).1 ((hg _ _ attr4 set4 7 8 9 [] _).2 rfl)))
-  ⟨⟨fun _ _ _ i d f u x s r => wrapper_iff i d f u x s r, no (fun _ s => (.ok 1, s.1, (8, 8) :: s.2)) (3, [(5, 0)]) (by decide +kernel),
-    no (fun _ => raise (.valueError "u")) (3, []) (by decide +kernel), no (fun _ s => (.ok 1, s.1, (8, 8) :: s.2)) (3, [(5, 3)]) (by decide +kernel)⟩,
-   ⟨fun _ _ a b c d e s r => decorate_iff a b c d e s r, no' (by decide +kernel), no' (by decide +kernel), no' (by decide +kernel)⟩⟩
-
 end PyLean.CoreLibs.Reprlib
