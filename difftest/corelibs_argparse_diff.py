@@ -9,6 +9,8 @@ error(), exit(), print_help() and _warning() of the parser. Any of these calls m
 
 `build`: a list of random calls of add_argument, add_argument_group, add_mutually_exclusive_group, set_defaults, get_default, add_subparsers and ArgumentParser itself,
 with parents, on random containers. Compared are the result or exception of each call, and at the end every action, container and shared list.
+
+`small`: repr() of an object, Namespace, FileType, _prog_name, __getattr__, the printing methods, error, exit, _warning and add_parser, with their calls of the outside.
 """
 
 import argparse
@@ -695,12 +697,284 @@ def run_parse(c):
     return {"ok": {"r": r, "ns": [[cps(k), val(v)] for k, v in vars(N).items()], "unrec": None if un is None else [cps(x) for x in un], "log": log}}
 
 
+# The small functions: texts of objects, Namespace, FileType, _prog_name, printing, add_parser.
+
+class Stream:
+    """A file: number 0 counts as false, and 3 has no write."""
+
+    def __init__(self, i):
+        self.i = i
+
+    def __bool__(self):
+        LOG.op(f"bool f{self.i}")
+        return self.i != 0
+
+    def __getattr__(self, n):
+        if n == "buffer":
+            LOG.op(f"buffer f{self.i}")
+            return Stream(self.i + 10)
+        if n == "write" and self.i != 3:
+            return lambda t: LOG.op(f"write f{self.i} {cps(t)}")
+        raise AttributeError("no")
+
+
+class Out:
+    """The formatter that notes its calls."""
+
+    def __init__(self, prog):
+        LOG.op(f"new {cps(prog)}")
+
+    def _set_color(self, c, **k):
+        LOG.op(f"color {c} {'-' if not k else 'None' if k['file'] is None else 'f%d' % k['file'].i}")
+
+    def add_usage(self, u, actions, groups):
+        assert len(actions) == 3 and len(groups) == 1
+        LOG.op(f"usage {show(u)}")
+
+    def add_text(self, t):
+        LOG.op(f"text {show(t)}")
+
+    def start_section(self, t):
+        LOG.op(f"start {show(t)}")
+
+    def add_arguments(self, a):
+        LOG.op(f"arguments {[int(x.dest) for x in a]}")
+
+    def end_section(self):
+        LOG.op("stop")
+
+    def format_help(self):
+        LOG.op("format")
+        return LOG.body
+
+
+class Colors:
+    class argparse:
+        error, warning, message, reset = "<E>", "<W>", "<M>", "<R>"
+
+
+class Sys:
+    """sys, as the module sees it."""
+
+    def __init__(self, c):
+        self.c = c
+
+    def __getattr__(self, n):
+        c = self.c
+        if n in ("stdin", "stdout", "stderr"):
+            LOG.op(n)
+            return Stream({"stdin": 5, "stdout": 1, "stderr": 2}[n])
+        if n == "argv":
+            LOG.op(n)
+            return [c["argv0"]]
+        if n == "executable":
+            LOG.op(n)
+            return "/usr/bin/py"
+        if n == "modules":
+            LOG.op(n)
+            M = type("M", (), {})
+            if c["spec"] is None:
+                return c["none"]
+            M.__spec__ = type("S", (), {"name": c["spec"][0], "origin": c["spec"][1]})
+            return {"__main__": M}
+        return getattr(sys, n)
+
+
+def file_of(i):
+    return None if i is None else Stream(i)
+
+
+def fval(v):
+    return {"o": "f", "i": v.i} if isinstance(v, Stream) else val(v)
+
+
+OBJS = [Obj(i) for i in range(3)]
+
+
+def gen_small(rng):
+    kind = rng.choice(["repr", "nseq", "nshas", "ftinit", "ftcall", "ftrepr", "prog", "attr", "print", "print", "print", "addparser", "addparser", "usage", "errtext"])
+    text = lambda: rng.choice(["", "a", "it's", 'q"', "\n", "%s", "\u00e9", "x y"])
+    names = ["a", "b", "c d", "1x", "", "class", "\u00e9"]
+    value = lambda: rng.choice([None, True, 1, 0, 5, "s", "", ["p", 1], [], lambda: OBJS[rng.randrange(3)], lambda: OBJS[1]])
+    c = {"kind": kind}
+
+    def ns(ks):
+        d = {}
+        for k in ks:
+            v = value()
+            d[k] = v() if callable(v) else v
+        return d
+    if kind == "repr":
+        c["ns"] = ns(rng.sample(names, rng.randrange(5)))
+    elif kind in ("nseq", "nshas"):
+        a = ns(rng.sample(names, rng.randrange(4)))
+        b = dict(sorted(a.items(), key=lambda _: rng.random())) if rng.random() < 0.7 else ns(rng.sample(names, rng.randrange(4)))
+        if b and rng.random() < 0.4:
+            k = rng.choice(list(b))
+            b[k] = rng.choice([1, "s", True, "t"]) if not isinstance(b[k], Obj) else OBJS[rng.randrange(3)]
+        if any(isinstance(b.get(k), Obj) != isinstance(a[k], Obj) for k in a if k in b):
+            b = dict(a)
+        c.update(a=a, b=b if rng.random() < 0.9 else None, key=rng.choice(names))
+    elif kind[:2] == "ft":
+        c.update(mode=rng.choice(["r", "rb", "w", "wb", "a", "xb", "b", "", "r+", "U"]), size=rng.choice([-1, 0, 1, -2]), enc=rng.choice([None, "utf-8", "it's", ""]), err=rng.choice([None, "strict"]), name=rng.choice(["-", "-", "no", "ok", "--", ""]))
+    elif kind == "prog":
+        c.update(prog=rng.choice([None] * 9 + ["", "pp"]), argv0=rng.choice(["/a/b.py", "b.py", "", "/a/", "x.zip"]))
+        c["spec"] = None if rng.random() < 0.2 else (rng.choice(["__main__", "m", "m.__main__", "p.q", ".__main__", "m.__main__.__main__"]), rng.choice([c["argv0"], c["argv0"], "/o", None]))
+        c["none"] = rng.choice([{}, {"__main__": 1}, {"__main__": type("M", (), {"__spec__": None})}])
+    elif kind == "attr":
+        c["name"] = rng.choice(["__version__", "x", "it's"])
+    elif kind == "usage":
+        c["opts"] = rng.sample(["-a", "--no-a", "-b", "c"], rng.randrange(4))
+    elif kind == "errtext":
+        c.update(name=rng.choice([None, "n", ""]), msg=text())
+    elif kind == "print":
+        c.update(fn=rng.choice(["print_usage", "print_help", "_print_message", "error", "_warning", "exit", "format_usage", "format_help", "_get_validation_formatter"]), file=rng.choice([None, 0, 3, 4]), text=text(), color=rng.random() < 0.6,
+                 can=rng.random() < 0.6, body=rng.choice(["T\n", "T\n", ""]), prog=rng.choice(["p", "p %s"]), usage=rng.choice([None, "u"]), desc=rng.choice([None, "d"]), epi=rng.choice([None, "e"]), status=rng.randrange(3))
+    else:
+        kw = {}
+        for n, l in (("prog", [None, "pr"]), ("color", [None, False, True]), ("help", [None, "h", ""]), ("epilog", ["e"])):
+            if rng.random() < 0.4:
+                kw[n] = rng.choice(l)
+        c.update(name=rng.choice(["x", "y", "z"]), aliases=rng.sample(["x", "y", "w", "v"], rng.randrange(3)), dep=rng.random() < 0.4, kw=kw, pre=rng.choice(["P", None, 3]), color=rng.random() < 0.5)
+    fails = [(rng.randrange(1, 9), rng.choice(FAILS + ["AttributeError"]))] if rng.random() < 0.35 else []
+    k = len(CASES)
+    CASES[k] = (c, fails)
+
+    def js(n, v):
+        if n in ("ns", "a", "b") and v is not None:
+            return [[cps(k), val(x)] for k, x in v.items()]
+        if n == "kw":
+            return [[k, val(x)] for k, x in v.items()]
+        if n in ("opts", "aliases"):
+            return [cps(x) for x in v]
+        if n == "spec":
+            return None if v is None else [cps(v[0]), None if v[1] is None else cps(v[1])]
+        if n in ("pre", "usage", "desc", "epi"):
+            return val(v)
+        if n in ("kind", "fn"):
+            return v
+        return cps(v) if isinstance(v, str) else v
+    j = {n: js(n, v) for n, v in c.items() if n != "none"}
+    if kind == "repr":
+        j["ident"] = [cps(n) for n in names if n.isidentifier()]
+    return {"mod": "corelibs", "fn": "argparse.small", "n": k, "c": j, "fails": fails, "files": [], "argv": []}
+
+
+def run_small(case):
+    global LOG
+    import warnings
+    c, fails = CASES.pop(case["n"])
+    LOG = World(fails, [], [])
+    kind = c["kind"]
+    p = None
+    if kind == "print":
+        p = A.ArgumentParser(prog=c["prog"], usage=c["usage"], description=c["desc"], epilog=c["epi"], add_help=False)
+        p.add_argument("1")
+        p.add_mutually_exclusive_group().add_argument("--two", dest="2")
+        p.add_argument_group("g", "gd").add_argument("--three", dest="3")
+        p._cached_formatter = None
+        p.color, p.formatter_class = c["color"], Out
+        LOG.body = c["body"]
+    ft = None
+    if kind in ("ftcall", "ftrepr"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            ft = A.FileType(c["mode"], c["size"], c["enc"], c["err"])
+    LOG.log.clear()
+    extra = None
+
+    def warn(m, category=None, stacklevel=1, **k):
+        LOG.op(f"warn {cps(m)} {category.__name__} {stacklevel}")
+
+    def fopen(*a):
+        LOG.op(f"open {cps(a[0])} {cps(a[1])} {a[2]} {'None' if a[3] is None else cps(a[3])} {'None' if a[4] is None else cps(a[4])}")
+        if a[0] == "no":
+            raise FileNotFoundError("gone")
+        return Stream(6)
+
+    class Color:
+        def can_colorize(file):
+            LOG.op(f"can f{file.i}")
+            return c["can"]
+
+        def get_theme(force_color):
+            assert force_color is True
+            LOG.op("theme")
+            return Colors
+    old = A._sys, A.open, warnings.warn
+    had = A.__dict__.get("_colorize")
+    A._sys, A.open, warnings.warn = Sys(c), fopen, warn
+    A.__dict__["_colorize"] = Color
+    try:
+        if kind == "repr":
+            r = cps(repr(A.Namespace(**c["ns"])))
+        elif kind == "nseq":
+            x = A.Namespace(**c["a"])
+            r = x.__eq__(3 if c["b"] is None else A.Namespace(**c["b"]))
+            r = None if r is NotImplemented else r
+        elif kind == "nshas":
+            r = c["key"] in A.Namespace(**c["a"])
+        elif kind == "ftinit":
+            f = A.FileType(c["mode"], c["size"], c["enc"], c["err"])
+            r = [cps(f._mode), f._bufsize, None if f._encoding is None else cps(f._encoding), None if f._errors is None else cps(f._errors)]
+        elif kind == "ftcall":
+            r = fval(ft(c["name"]))
+        elif kind == "ftrepr":
+            r = cps(repr(ft))
+        elif kind == "prog":
+            r = cps(A._prog_name(c["prog"]))
+        elif kind == "attr":
+            r = val(A.__getattr__(c["name"]))
+        elif kind == "usage":
+            a, b = A.Action(c["opts"], "d"), A.BooleanOptionalAction([], "d")
+            b.option_strings = c["opts"]
+            r = [cps(b.format_usage()), cps(a.format_usage())]
+        elif kind == "errtext":
+            e = A.ArgumentError(None, c["msg"])
+            e.argument_name = c["name"]
+            r = cps(str(e))
+        elif kind == "print":
+            f = getattr(p, c["fn"])
+            file = file_of(c["file"])
+            fn = c["fn"]
+            if fn == "_get_validation_formatter":
+                r = f() is f()
+            else:
+                r = f(*{"_print_message": [c["text"], file], "print_usage": [file], "print_help": [file], "exit": [c["status"], c["text"]]}.get(fn, [c["text"]] if fn in ("error", "_warning") else []))
+                r = cps(r) if isinstance(r, str) else r
+        else:
+            class Pr:
+                def __init__(self, **k):
+                    LOG.op("make " + ", ".join(f"{n}={show(v)}" for n, v in k.items()))
+
+                def _check_help(self, a):
+                    LOG.op(f"check {show(a.dest)} {show(a.metavar)} {show(a.help)}")
+            s = A._SubParsersAction([], c["pre"], Pr)
+            s._color = c["color"]
+            old_p = Pr.__new__(Pr)
+            s._name_parser_map["x"] = old_p
+            extra = lambda: [[cps(n), 0 if v is old_p else 1] for n, v in s._name_parser_map.items()] + [[cps(a.dest), val(a.metavar), val(a.help)] for a in s._choices_actions] + [sorted(map(cps, s._deprecated))]
+            s.add_parser(c["name"], aliases=c["aliases"], deprecated=c["dep"], **c["kw"])
+            r = 1
+        r = {"ok": r}
+    except (Exception, SystemExit) as e:
+        r = {"exc": exc(e)}
+    finally:
+        A._sys, A.open, warnings.warn = old
+        if had is None:
+            A.__dict__.pop("_colorize", None)
+        else:
+            A.__dict__["_colorize"] = had
+    return {"ok": {"r": r, "extra": extra() if extra else None, "log": [("eq" if x[:3] == "eq " else x) for x in LOG.log]}}
+
+
 def gen(rng):
-    return gen_build(rng) if rng.random() < 0.4 else gen_parse(rng)
+    r = rng.random()
+    return gen_build(rng) if r < 0.3 else gen_small(rng) if r < 0.5 else gen_parse(rng)
 
 
 def run(c):
-    return run_build(c) if c["fn"] == "argparse.build" else run_parse(c)
+    return {"argparse.build": run_build, "argparse.small": run_small, "argparse.parse": run_parse}[c["fn"]](c)
 
 
 def plain(x):

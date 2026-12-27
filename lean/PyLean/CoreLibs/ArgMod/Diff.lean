@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.CoreLibs.ArgMod.Plan
 import PyLean.CoreLibs.ArgMod.Build
+import PyLean.CoreLibs.ArgMod.Small2
 
 /-! Difftest of Lib/argparse.py, difftest/corelibs_argparse_diff.py. A str is a list of code points. -/
 
@@ -235,10 +236,101 @@ def buildRun (j : Json) : Except String Json := do
       ("defaults", nsJ k.defaults), ("handler", toJson c.handler), ("title", match c.title with | none => .null | some t => toJson t), ("desc", valJ c.description), ("sub", match c.sub with | none => .null | some n => toJson n),
       ("opt", toJson (if p then optionalActions s i else [])), ("pos", toJson (if p then positionalActions s i else []))]
   return Json.mkObj [("out", .arr out.reverse.toArray), ("acts", .arr acts.toArray), ("conts", .arr conts.toArray), ("log", toJson s.ext.log.reverse)]
+/-! ### Small functions -/
+
+def out {α : Type} (g : α → Json) (r : Except (Exc U) α × St Ext U) (extra : Json := .null) : Json := Json.mkObj [("r", match r.1 with | .ok a => Json.mkObj [("ok", g a)] | .error e => Json.mkObj [("exc", excJ e)]), ("extra", extra),
+  ("log", toJson (r.2.ext.log.reverse.map fun x => if x.startsWith "eq " then "eq" else x))]
+open Small in
+def smallRun (j : Json) : Except String Json := do
+  let c ← f j "c"
+  let world : World Ext U := { world with same := fun a b => match a, b with | .other u, .other v => decide (u = v) | a, b => a.same b }
+  let s0 : St Ext U := { ext := ← extOf j }
+  let str (n : String) : Except String PStr := do nats (← f c n)
+  let ostr (n : String) : Except String (Option PStr) := do optJ nats (← f c n)
+  let boolOf (n : String) : Except String Bool := do (← f c n).getBool?
+  let nsOf (j : Json) : Except String (NS U) := do (← arr j).mapM (pair nats ofJ)
+  let ps (s : PStr) : Json := toJson s
+  let os (o : Option PStr) : Json := match o with | none => .null | some s => toJson s
+  let osT (o : Option PStr) : String := match o with | none => "None" | some s => show_ s
+  let st (n : String) (i : Nat) : O (Val U) := op n (ok (.other ⟨"f", i⟩))
+  let argv0 : PStr ← (match c.getObjVal? "argv0" with | .ok j => nats j | _ => pure [])
+  let spec : Option (PStr × Option PStr) ← (match c.getObjVal? "spec" with | .ok j => optJ (pair nats (optJ nats)) j | _ => pure none)
+  let H : Host Ext U := {
+    warn := fun t k n => op s!"warn {show_ t} {k} {n}" (ok ())
+    stdio := fun b => st (if b then "stdin" else "stdout") (if b then 5 else 1)
+    buffer := fun v => match v with | .other u => op s!"buffer {u.kind}{u.id}" (ok (.other ⟨u.kind, u.id + 10⟩)) | _ => fun e => (.ok .none, e)
+    open_ := fun n m b e r => op s!"open {show_ n} {show_ m} {b} {osT e} {osT r}" fun _ => if n = cs "no" then .error (.py "FileNotFoundError" (cs "gone")) else .ok (.other ⟨"f", 6⟩)
+    text := fun x e => (.ok (match x with | .py _ t => t | _ => []), e)
+    argv0 := op "argv" (ok argv0)
+    executable := op "executable" (ok (cs "/usr/bin/py"))
+    spec := fun e => match op "modules" (ok spec) e with
+      | (.error (.py "AttributeError" _), e) => (.ok none, e)
+      | r => r
+    base := fun p => (p.reverse.takeWhile (· ≠ 47)).reverse }
+  match ← (← f c "kind").getStr? with
+  | "repr" => do
+    let id ← (← arr (← f c "ident")).mapM nats
+    return out ps (holderRepr world (fun s => decide (s ∈ id)) (cs "Namespace") [] (← nsOf (← f c "ns")) s0)
+  | "nseq" => return out (fun (o : Option Bool) => match o with | none => .null | some b => .bool b) (nsEq world (← nsOf (← f c "a")) (← optJ nsOf (← f c "b")) s0)
+  | "nshas" => return out Json.bool (.ok (nsHas (nsInit (← nsOf (← f c "a"))) (← str "key")), s0)
+  | "ftinit" => return out (fun (t : FileTy) => .arr #[ps t.mode, toJson t.bufsize, os t.encoding, os t.errors]) (fileInit H (← str "mode") (← (← f c "size").getInt?) (← ostr "enc") (← ostr "err") s0)
+  | "ftcall" => return out valJ (fileCall world H ⟨← str "mode", ← (← f c "size").getInt?, ← ostr "enc", ← ostr "err"⟩ (← str "name") s0)
+  | "ftrepr" => return out ps (.ok (fileRepr (cs "FileType") ⟨← str "mode", ← (← f c "size").getInt?, ← ostr "enc", ← ostr "err"⟩), s0)
+  | "prog" => return out ps (progName H (← ostr "prog") s0)
+  | "attr" => return out valJ (moduleAttr H (← str "name") s0)
+  | "usage" => do
+    let l ← (← arr (← f c "opts")).mapM nats
+    return out (fun a => .arr #[ps (booleanUsage l), ps a]) (usage l, s0)
+  | "errtext" => return out ps (.ok (argText (← ostr "name") (← str "msg")), s0)
+  | "print" => do
+    let body ← str "body"
+    let can ← boolOf "can"
+    let fName (v : Val U) : String := match v with | .other u => s!"{u.kind}{u.id}" | _ => "None"
+    let E : Term Ext U := {
+      stdout := st "stdout" 1, stderr := st "stderr" 2
+      truth := fun v => match v with | .other u => op s!"bool f{u.id}" (ok (u.id ≠ 0)) | _ => fun e => (.ok false, e)
+      write := fun v t => match v with | .other ⟨_, 3⟩ => fun e => (.error (.py "AttributeError" (cs "no")), e) | v => op s!"write {fName v} {show_ t}" (ok ())
+      can := fun v => op s!"can {fName v}" (ok can)
+      theme := op "theme" (ok ⟨cs "<E>", cs "<W>", cs "<M>", cs "<R>"⟩)
+      new := fun p => op s!"new {show_ p}" (ok (.other ⟨"fmt", 0⟩))
+      setColor := fun _ b f => op ("color " ++ (if b then "True" else "False") ++ " " ++ (match f with | none => "-" | some v => fName v)) (ok ())
+      addUsage := fun _ v => op s!"usage {showV v}" (ok ())
+      addText := fun _ v => op s!"text {showV v}" (ok ())
+      start := fun _ v => op s!"start {showV v}" (ok ())
+      addArguments := fun _ l => op s!"arguments {l}" (ok ())
+      stop := fun _ => op "stop" (ok ())
+      format := fun _ => op "format" (ok body) }
+    let P : Printer U := {
+      prog := ← str "prog", color := ← boolOf "color", usage := ← ofJ (← f c "usage"), description := ← ofJ (← f c "desc"), epilog := ← ofJ (← f c "epi")
+      groups := [(.str (cs "positional arguments"), .none, [1]), (.str (cs "options"), .none, [2]), (.str (cs "g"), .str (cs "gd"), [3])] }
+    let file : Val U := match ← optJ Json.getNat? (← f c "file") with | none => .none | some i => .other ⟨"f", i⟩
+    let t ← str "text"
+    let unit (_ : Unit) : Json := .null
+    match ← (← f c "fn").getStr? with
+    | "print_usage" => return out unit (printUsage world E P file s0)
+    | "print_help" => return out unit (printHelp world E P file s0)
+    | "_print_message" => return out unit (printMessage world E t file s0)
+    | "error" => return out unit (errorM world E P t s0)
+    | "_warning" => return out unit (warningM world E P t s0)
+    | "exit" => return out unit (exit world E (← (← f c "status").getInt?) t s0)
+    | "format_usage" => return out ps (formatUsage E P none s0)
+    | "format_help" => return out ps (formatHelp E P none s0)
+    | _ => return out (fun _ => .bool true) ((do
+        let r ← validation E P none
+        validation E P r.2 : M Ext U _) s0)
+  | _ => do
+    let kw ← (← arr (← f c "kw")).mapM (pair Json.getStr? ofJ)
+    let s : Build.SubSt Ext U := { pre := ← ofJ (← f c "pre"), color := .bool (← boolOf "color"), map := [(cs "x", ⟨"p", 0⟩)], ext := s0.ext }
+    let r := Build.addParser (fun v e => (.ok (match v with | .str s => s | .int n => intText n | _ => cs "None"), e)) (fun kw => op ("make " ++ ", ".intercalate (kw.map fun q => s!"{q.1}={showV q.2}")) (ok ⟨"p", 1⟩))
+      (fun _ a => op s!"check {showV (Build.attr a "dest")} {showV (Build.attr a "metavar")} {showV (Build.attr a "help")}" (ok ())) (← str "name") (← (← arr (← f c "aliases")).mapM nats) (← boolOf "dep") kw s
+    let extra : List Json := (r.2.map.map fun q => .arr #[ps q.1, toJson q.2.id]) ++ (r.2.pseudo.map fun a => .arr #[(match Build.attr a "dest" with | .str s => ps s | _ => .null), valJ (Build.attr a "metavar"), valJ (Build.attr a "help")]) ++
+      [toJson (r.2.deprecated.eraseDups.mergeSort fun a b => decide (a ≤ b))]
+    return out (fun (u : U) => toJson u.id) (r.1, { ext := r.2.ext }) (.arr extra.toArray)
 end Tape
 open Lean PyLean.Diff in
 def handler : Handler := fun fn j => match fn with
   | "parse" => some (Tape.ofE (Tape.parseRun j))
+  | "small" => some (Tape.ofE (Tape.smallRun j))
   | "build" => some (Tape.ofE (Tape.buildRun j))
   | _ => none
 end PyLean.CoreLibs.ArgMod

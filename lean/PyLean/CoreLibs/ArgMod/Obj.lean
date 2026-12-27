@@ -212,7 +212,8 @@ where go : List (Val U) → List (Val U) → Bool
   | [], [] => true
   | a :: l, b :: m => a.same b && go l m
   | _, _ => false
-def eqM (a b : Val U) : M ω U Bool := if a.plain ∧ b.plain then pure (a.same b) else run (W.eq a b)
+/-- `a is b or a == b`, as the comparisons in a list or a dict do it. -/
+def eqM (a b : Val U) : M ω U Bool := if a.plain ∧ b.plain then pure (a.same b) else if W.same a b then pure true else run (W.eq a b)
 /-- `v in l`: the items in their order, up to the first that is equal. -/
 def memM (v : Val U) : List (Val U) → M ω U Bool
   | [] => pure false
