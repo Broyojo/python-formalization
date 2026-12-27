@@ -31,8 +31,9 @@ def Kind.desc : Kind → PStr
   | .posOnly => cs "positional-only" | .posKw => cs "positional or keyword" | .varPos => cs "variadic positional"
   | .kwOnly => cs "keyword-only" | .varKw => cs "variadic keyword"
 
-/-- A finished `Parameter`. -/
+/-- A finished `Parameter`; `id` is its identity. -/
 structure Param (U : Type) where
+  id : Nat := 0
   name : PStr
   kind : Kind := .posKw
   dflt : Option U := none
