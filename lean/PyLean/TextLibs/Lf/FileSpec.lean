@@ -263,7 +263,7 @@ def CfgConvertIs (n : Nat) (a : O × O) (s : U) (k : O → U → Prop) (h : O �
       (after x := W.repr v; after y := W.repr b.2; raises "ValueError" (cs "Unable to convert " ++ x ++ cs " at " ++ y))
     after p := W.attr "DOT_PATTERN" self; after m := W.call "_.match(_)" [p, b.2]; after t := W.truth m; if t = true then GroupIs W h m s fun g s => Idx W h b.1 g s fun d s => next d m s else
     after p := W.attr "INDEX_PATTERN" self; after m := W.call "_.match(_)" [p, b.2]; after t := W.truth m; if t = true then BracketIs W h self b.1 m s fun d s => next d m s else next b.1 m s) n (d, rest) s k
-theorem cfgConvert_only (n : Nat) : Only (fun a s R => CfgConvertIs W n a s (Ret R) (Err R)) (cfgConvert W n) := by same_f CfgConvertIs cfgConvert [group_is, after_is, bracket_is]
+theorem cfgConvert_only (n : Nat) : Only (fun a s R => CfgConvertIs W n a s (Ret R) (Err R)) (cfgConvert W n) := by same_f CfgConvertIs cfgConvert [cfgPass, group_is, after_is, bracket_is]
 /-- Whether the value is of the builtin class and not of the converting one; the second is not asked if it is of the converting one. -/
 abbrev Plain (h : O → U → Prop) (v : O) (C c : String) (s : U) (k : Bool → U → Prop) : Prop := after b := W.test C [v]; if b = true then k false s else Go h (W.test c [v]) s k
 theorem isPlain_is {h : O → U → Prop} {v : O} {C c : String} {s : U} {k : Bool → U → Prop} : Tries (isPlain W v C c s) k h ↔ Plain W h v C c s k := by unfold isPlain; push []

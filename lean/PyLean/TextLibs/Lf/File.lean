@@ -279,6 +279,17 @@ def bracket (self d m : O) : M U O O := do
   let i ← group W m
   if (← asks W "_.match(_)" [← W.attr "DIGIT_PATTERN" self, i]) = false then idx W d i
   else tryX (do idx W d (← W.call "int(_)" [i])) (on W "TypeError" fun _ => idx W d i)
+/-- One pass of the loop, Lib/logging/config.py:429-449, with the item so far and the rest of the text -/
+def cfgPass (self value : O) : O × O → M U O ((O × O) ⊕ O) := fun (d, rest) => do
+  if (← W.truth rest) = false then return .inr d else
+  let m ← W.call "_.match(_)" [← W.attr "DOT_PATTERN" self, rest]
+  let (d, m) ← if (← W.truth m) = true then do pure (← idx W d (← group W m), m) else do
+    let m ← W.call "_.match(_)" [← W.attr "INDEX_PATTERN" self, rest]
+    if (← W.truth m) = true then do pure (← bracket W self d m, m) else pure (d, m)
+  if (← W.truth m) = true then return .inl (d, ← after_ W rest m) else
+  let a ← W.repr value
+  let b ← W.repr rest
+  fail W "ValueError" (cs "Unable to convert " ++ a ++ cs " at " ++ b)
 /-- Lib/logging/config.py:419-451 -/
 def cfgConvert (n : Nat) : O × O → M U O O := fun (self, value) => do
   let m ← W.call "_.match(_)" [← W.attr "WORD_PATTERN" self, value]
@@ -286,16 +297,7 @@ def cfgConvert (n : Nat) : O × O → M U O O := fun (self, value) => do
   let rest ← after_ W value m
   let c ← W.attr "config" self
   let d ← idx W c (← group W m)
-  whileX W (fun (d, rest) => do
-    if (← W.truth rest) = false then return .inr d else
-    let m ← W.call "_.match(_)" [← W.attr "DOT_PATTERN" self, rest]
-    let (d, m) ← if (← W.truth m) = true then do pure (← idx W d (← group W m), m) else do
-      let m ← W.call "_.match(_)" [← W.attr "INDEX_PATTERN" self, rest]
-      if (← W.truth m) = true then do pure (← bracket W self d m, m) else pure (d, m)
-    if (← W.truth m) = true then return .inl (d, ← after_ W rest m) else
-    let a ← W.repr value
-    let b ← W.repr rest
-    fail W "ValueError" (cs "Unable to convert " ++ a ++ cs " at " ++ b)) n (d, rest)
+  whileX W (cfgPass W self value) n (d, rest)
 /-- `not isinstance(value, Converting<C>) and isinstance(value, <c>)` -/
 def isPlain (v : O) (C c : String) : M U O Bool := do
   if (← W.test C [v]) = true then return false else W.test c [v]
