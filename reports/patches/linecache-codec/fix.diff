@@ -1,0 +1,123 @@
+diff --git a/Lib/linecache.py b/Lib/linecache.py
+index d139151..0148a58 100644
+--- a/Lib/linecache.py
++++ b/Lib/linecache.py
+@@ -148,7 +148,8 @@ def updatecache(filename, module_globals=None):
+         if lazy_entry is not None:
+             try:
+                 data = lazy_entry[0]()
+-            except (ImportError, OSError):
++            except (ImportError, OSError, SyntaxError, LookupError,
++                    UnicodeError):
+                 pass
+             else:
+                 if data is None:
+@@ -196,7 +197,7 @@ def updatecache(filename, module_globals=None):
+     try:
+         with tokenize.open(fullname) as fp:
+             lines = fp.readlines()
+-    except (OSError, UnicodeDecodeError, SyntaxError):
++    except (OSError, SyntaxError, LookupError, UnicodeError):
+         return []
+     if not lines:
+         lines = ['\n']
+@@ -239,7 +240,7 @@ def _read_from_archive(filename):
+         import importlib.util
+         try:
+             return importlib.util.decode_source(data)
+-        except (UnicodeDecodeError, SyntaxError):
++        except (SyntaxError, LookupError, UnicodeError):
+             return None
+ 
+ 
+diff --git a/Lib/test/test_linecache.py b/Lib/test/test_linecache.py
+index 202e30e..52ae8c8 100644
+--- a/Lib/test/test_linecache.py
++++ b/Lib/test/test_linecache.py
+@@ -1,6 +1,7 @@
+ """ Tests for the linecache module """
+ 
+ import importlib
++import importlib.util
+ import linecache
+ import unittest
+ import os.path
+@@ -109,6 +110,14 @@ class BadUnicode_NoDeclaration(GetLineTestsBadData, unittest.TestCase):
+ class BadUnicode_WithDeclaration(GetLineTestsBadData, unittest.TestCase):
+     file_byte_string = b'# coding=utf-8\n\x80abc'
+ 
++class NonTextEncoding(GetLineTestsBadData, unittest.TestCase):
++    # Decoding raises LookupError.
++    file_byte_string = b'# coding=hex\nabc'
++
++class UndefinedEncoding(GetLineTestsBadData, unittest.TestCase):
++    # Decoding raises UnicodeError, but not UnicodeDecodeError.
++    file_byte_string = b'# coding=undefined\nabc'
++
+ 
+ class FakeLoader:
+     def get_source(self, fullname):
+@@ -310,6 +319,26 @@ class LineCacheTests(unittest.TestCase):
+         self.assertEqual(linecache.getlines(filename, module_globals),
+                          ['source for x.y.z\n'])
+ 
++    def test_loader_undecodable_source(self):
++        class Loader:
++            def get_source(self, fullname):
++                return importlib.util.decode_source(source)
++
++        loader = Loader()
++        module_globals = {'__name__': 'a.b.c', '__loader__': loader,
++                          '__spec__': ModuleSpec('a.b.c', loader)}
++        self.addCleanup(linecache.clearcache)
++        for source in (b'\x80abc', b'# coding=unknown\nabc',
++                       b'# coding=hex\nabc', b'# coding=undefined\nabc'):
++            with self.subTest(source=source):
++                linecache.clearcache()
++                self.assertEqual(
++                    linecache.getlines(NONEXISTENT_FILENAME, module_globals),
++                    [])
++                self.assertTrue(
++                    linecache.lazycache(NONEXISTENT_FILENAME, module_globals))
++                self.assertEqual(linecache.getlines(NONEXISTENT_FILENAME), [])
++
+     def test_frozen(self):
+         filename = '<frozen fakemodule>'
+         module_globals = {'__file__': FILENAME}
+@@ -438,6 +467,7 @@ class ZipArchiveTests(unittest.TestCase):
+             zf.writestr('zipmod.py', self.MODULE_SOURCE)
+             zf.writestr('zippkg/__init__.py', self.PACKAGE_SOURCE)
+             zf.writestr('ziplatin1.py', self.LATIN1_SOURCE.encode('latin-1'))
++            zf.writestr('ziphex.py', '# coding: hex\n')
+         self.enterContext(import_helper.DirsOnSysPath(self.zip_name))
+         for name in 'zipmod', 'zippkg', 'ziplatin1':
+             self.addCleanup(import_helper.unload, name)
+@@ -481,8 +511,16 @@ class ZipArchiveTests(unittest.TestCase):
+ 
+     def test_encoding_declaration(self):
+         ziplatin1 = importlib.import_module('ziplatin1')
+-        self.assertEqual(linecache.getlines(ziplatin1.__file__),
+-                         self.LATIN1_SOURCE.splitlines(keepends=True))
++        lines = self.LATIN1_SOURCE.splitlines(keepends=True)
++        self.assertEqual(linecache.getlines(ziplatin1.__file__), lines)
++        # zipimporter.get_source() always decodes as UTF-8 and fails.
++        linecache.clearcache()
++        self.assertEqual(
++            linecache.getlines(ziplatin1.__file__, vars(ziplatin1)), lines)
++
++    def test_non_text_encoding(self):
++        filename = os.path.join(self.zip_name, 'ziphex.py')
++        self.assertEqual(linecache.getlines(filename), [])
+ 
+     def test_missing_file(self):
+         filename = os.path.join(self.zip_name, 'missing.py')
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Vd8rLs.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Vd8rLs.rst
+new file mode 100644
+index 0000000..90f5e2d
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Vd8rLs.rst
+@@ -0,0 +1,4 @@
++:func:`linecache.getline` no longer raises an exception if the source declares
++an encoding that is not a text encoding, or if the module's loader fails to
++decode the source. This also fixes formatting tracebacks for modules in a zip
++archive that are not encoded in UTF-8.

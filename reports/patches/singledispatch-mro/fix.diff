@@ -1,0 +1,56 @@
+diff --git a/Lib/functools.py b/Lib/functools.py
+index a6cc155..33544f0 100644
+--- a/Lib/functools.py
++++ b/Lib/functools.py
+@@ -821,6 +821,9 @@ def _compose_mro(cls, types):
+                                  and not isinstance(typ, GenericAlias)
+                                  and issubclass(cls, typ))
+     types = [n for n in types if is_related(n)]
++    if not types:
++        # There are no implicit ABCs to insert.
++        return list(cls.__mro__)
+     # Remove entries which are strict bases of other entries (they will end up
+     # in the MRO anyway.
+     def is_strict_base(typ):
+diff --git a/Lib/test/test_functools.py b/Lib/test/test_functools.py
+index 7727cba..568aaf0 100644
+--- a/Lib/test/test_functools.py
++++ b/Lib/test/test_functools.py
+@@ -2550,6 +2550,28 @@ class TestSingleDispatch(unittest.TestCase):
+         many_abcs = [c.Mapping, c.Sized, c.Callable, c.Container, c.Iterable]
+         self.assertEqual(mro(X, abcs=many_abcs), expected)
+ 
++    def test_dispatch_follows_mro(self):
++        # An ABC listed before a base that is also inherited through an
++        # earlier base comes first in the MRO.
++        class Base:
++            pass
++        class Child(Base):
++            pass
++        class Interface(abc.ABC):
++            pass
++        class C(Child, Interface, Base):
++            pass
++        @functools.singledispatch
++        def g(arg):
++            return "object"
++        g.register(Base, lambda arg: "Base")
++        g.register(Interface, lambda arg: "Interface")
++        mro = C.__mro__
++        self.assertLess(mro.index(Interface), mro.index(Base))
++        self.assertEqual(g(C()), "Interface")
++        self.assertEqual(functools._compose_mro(C, [Base, Interface]),
++                         list(mro))
++
+     def test_false_meta(self):
+         # see issue23572
+         class MetaA(type):
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Tn4wHb.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Tn4wHb.rst
+new file mode 100644
+index 0000000..9d42e14
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Tn4wHb.rst
+@@ -0,0 +1,3 @@
++Fix :func:`functools.singledispatch` sometimes choosing the implementation
++for a later class of the method resolution order when an earlier one is an
++:term:`abstract base class`.

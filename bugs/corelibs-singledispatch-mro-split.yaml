@@ -51,7 +51,10 @@ cause: |
   Lib/functools.py:807 and :809 split the bases, and :822-826 pass explicit_bases and other_bases as two sequences, so
   the merge never sees that I comes before J.
 possible_fix: |
-  Pass the list of the bases, list(cls.__bases__), to _c3_merge as one more sequence.
+  Return list(cls.__mro__) from _compose_mro when no registered type is an implicit ABC; draft in
+  reports/patches/singledispatch-mro. Partial: with an implicit ABC (such as Hashable) registered too, the order can still
+  differ. Passing list(cls.__bases__) to _c3_merge as one more sequence covers more, but makes some calls that work now
+  fail with "Inconsistent hierarchy".
 duplicates:
   issues: []
   queries: ["gh search issues --repo python/cpython singledispatch mro order", "gh search issues --repo python/cpython _c3_mro",
