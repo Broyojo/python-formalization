@@ -41,7 +41,7 @@ Modules/arraymodule.c	849	859	getarrayitem	getarrayitem(PyObject *op, Py_ssize_t
 Modules/arraymodule.c	862	889	ins1	ins1(arrayobject *self, Py_ssize_t where, PyObject *v)	modelled	sequences-array-buffer,sequences-array-ins1-atomic,sequences-array-ins1-failure,sequences-array-ins1-reentrant,sequences-array-ins1-stale,sequences-array-insert-agree,sequences-array-range-check	
 Modules/arraymodule.c	893	905	array_dealloc	array_dealloc(PyObject *op)	modelled	sequences-array-dealloc	
 Modules/arraymodule.c	908	1015	array_richcompare	array_richcompare(PyObject *v, PyObject *w, int op)	modelled	sequences-array-richcompare	
-Modules/arraymodule.c	1018	1021	array_length	array_length(PyObject *op)	excluded		trivial: returns Py_SIZE(op), one field with no branch (as list_length and bytearray_length)
+Modules/arraymodule.c	1018	1021	array_length	array_length(PyObject *op)	todo		awaiting re-review: easy-c-arraymodule
 Modules/arraymodule.c	1024	1031	array_item	array_item(PyObject *op, Py_ssize_t i)	modelled	sequences-array-subscript	
 Modules/arraymodule.c	1034	1058	array_slice	array_slice(arrayobject *a, Py_ssize_t ilow, Py_ssize_t ihigh)	modelled	sequences-array-clear-copy	
 Modules/arraymodule.c	1067	1074	array_array_clear_impl	array_array_clear_impl(arrayobject *self) /*[clinic end generated code: output=5efe0417062210a9 input=5dffa30e94e717a4]*/	modelled	sequences-array-clear-copy	
@@ -82,8 +82,8 @@ Modules/arraymodule.c	2138	2233	typecode_to_mformat_code	typecode_to_mformat_cod
 Modules/arraymodule.c	2250	2274	make_array	make_array(PyTypeObject *arraytype, const char *typecode, PyObject *items)	modelled	sequences-array-reduce	
 Modules/arraymodule.c	2293	2558	array__array_reconstructor_impl	array__array_reconstructor_impl(PyObject *module, PyTypeObject *arraytype, const char *typecode, enum machine_format_code mformat_code, PyObject *items) /*[clinic end generated code: output=723e3813e0a18b7b input=9f1c331baae742a6]*/	modelled	sequences-array-reconstruct-checks,sequences-array-reconstruct-utf-decode,sequences-array-mformat-slow,sequences-array-mformat-uw,sequences-array-reconstruct-utf,sequences-array-reduce	
 Modules/arraymodule.c	2571	2647	array_array___reduce_ex___impl	array_array___reduce_ex___impl(arrayobject *self, PyTypeObject *cls, PyObject *value) /*[clinic end generated code: output=4958ee5d79452ad5 input=19968cf0f91d3eea]*/	modelled	sequences-array-reduce-ex,sequences-array-reduce	
-Modules/arraymodule.c	2650	2655	array_get_typecode	array_get_typecode(PyObject *op, void *Py_UNUSED(closure))	excluded		trivial: PyUnicode_FromString of descr->typecode, one field with no branch
-Modules/arraymodule.c	2658	2662	array_get_itemsize	array_get_itemsize(PyObject *op, void *Py_UNUSED(closure))	excluded		trivial: PyLong_FromLong of descr->itemsize, one field with no branch
+Modules/arraymodule.c	2650	2655	array_get_typecode	array_get_typecode(PyObject *op, void *Py_UNUSED(closure))	todo		awaiting re-review: easy-c-arraymodule
+Modules/arraymodule.c	2658	2662	array_get_itemsize	array_get_itemsize(PyObject *op, void *Py_UNUSED(closure))	todo		awaiting re-review: easy-c-arraymodule
 Modules/arraymodule.c	2702	2727	array_repr	array_repr(PyObject *op)	modelled	sequences-array-repr-names,sequences-array-repr-w-injective	
 Modules/arraymodule.c	2730	2792	array_subscr	array_subscr(PyObject *op, PyObject *item)	modelled	sequences-array-get-slice,sequences-array-subscript	
 Modules/arraymodule.c	2795	2951	array_ass_subscr	array_ass_subscr(PyObject *op, PyObject *item, PyObject *value)	modelled	sequences-array-ass-subscr-keys,sequences-array-del-slice-agree,sequences-array-ass-slice-checks,sequences-array-slice-assign-agree,sequences-array-slice-assign-agree-nonempty,sequences-array-subscript	

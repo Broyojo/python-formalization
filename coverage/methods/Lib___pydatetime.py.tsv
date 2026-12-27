@@ -29,9 +29,9 @@ Lib/_pydatetime.py	657	768	timedelta.__new__	__new__(cls, days=0, seconds=0, mic
 Lib/_pydatetime.py	770	782	timedelta.__repr__	__repr__(self)	modelled	datetime-timedelta-repr-cls,datetime-timedelta-repr-twins,datetime-timedelta-str-repr	
 Lib/_pydatetime.py	784	794	timedelta.__str__	__str__(self)	modelled	datetime-timedelta-str-repr	
 Lib/_pydatetime.py	796	799	timedelta.total_seconds	total_seconds(self)	modelled	datetime-pydatetime-total-seconds-whole,datetime-pydatetime-total-seconds-twins	
-Lib/_pydatetime.py	803	805	timedelta.days	days(self)	excluded		trivial: the property body is `return self._days`, one field and no branch (_pydatetime.py:803-805)
-Lib/_pydatetime.py	808	810	timedelta.seconds	seconds(self)	excluded		trivial: the property body is `return self._seconds`, one field and no branch (_pydatetime.py:808-810)
-Lib/_pydatetime.py	813	815	timedelta.microseconds	microseconds(self)	excluded		trivial: the property body is `return self._microseconds`, one field and no branch (_pydatetime.py:813-815)
+Lib/_pydatetime.py	803	805	timedelta.days	days(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	808	810	timedelta.seconds	seconds(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	813	815	timedelta.microseconds	microseconds(self)	todo		awaiting re-review: easy-pydatetime
 Lib/_pydatetime.py	817	824	timedelta.__add__	__add__(self, other)	modelled	datetime-timedelta-ops-twins	
 Lib/_pydatetime.py	828	835	timedelta.__sub__	__sub__(self, other)	modelled	datetime-timedelta-ops-twins	
 Lib/_pydatetime.py	837	840	timedelta.__rsub__	__rsub__(self, other)	modelled	datetime-timedelta-rsub,datetime-timedelta-rsub-twins	
@@ -66,9 +66,9 @@ Lib/_pydatetime.py	1114	1120	date.ctime	ctime(self)	modelled	datetime-ctime
 Lib/_pydatetime.py	1122	1130	date.strftime	strftime(self, format)	modelled	datetime-pydatetime-date-strftime-whole,datetime-pydatetime-date-strftime-twins	
 Lib/_pydatetime.py	1132	1137	date.__format__	__format__(self, fmt)	modelled	datetime-date-format,datetime-format-via-strftime	
 Lib/_pydatetime.py	1139	1148	date.isoformat	isoformat(self)	modelled	datetime-date-isoformat-roundtrip,datetime-date-isoformat-text	
-Lib/_pydatetime.py	1154	1156	date.year	year(self)	excluded		trivial: the property body is `return self._year`, one field and no branch (_pydatetime.py:1154-1156)
-Lib/_pydatetime.py	1159	1161	date.month	month(self)	excluded		trivial: the property body is `return self._month`, one field and no branch (_pydatetime.py:1159-1161)
-Lib/_pydatetime.py	1164	1166	date.day	day(self)	excluded		trivial: the property body is `return self._day`, one field and no branch (_pydatetime.py:1164-1166)
+Lib/_pydatetime.py	1154	1156	date.year	year(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1159	1161	date.month	month(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1164	1166	date.day	day(self)	todo		awaiting re-review: easy-pydatetime
 Lib/_pydatetime.py	1171	1174	date.timetuple	timetuple(self)	modelled	datetime-date-timetuple	
 Lib/_pydatetime.py	1176	1182	date.toordinal	toordinal(self)	modelled	datetime-ordinal-roundtrip,datetime-toordinal-roundtrip	
 Lib/_pydatetime.py	1184	1192	date.replace	replace(self, year=None, month=None, day=None)	modelled	datetime-date-replace,datetime-date-replace-twins	
@@ -93,19 +93,19 @@ Lib/_pydatetime.py	1333	1339	tzinfo.dst	dst(self, dt)	modelled	datetime-tzinfo-b
 Lib/_pydatetime.py	1341	1366	tzinfo.fromutc	fromutc(self, dt)	modelled	datetime-pydatetime-tzinfo-fromutc-whole,datetime-pydatetime-tzinfo-fromutc-twins,datetime-pydatetime-tzinfo-fromutc-twins-const	
 Lib/_pydatetime.py	1370	1376	tzinfo.__reduce__	__reduce__(self)	modelled	datetime-tzinfo-reduce-body,datetime-tzinfo-reduce-twins,datetime-tzinfo-reduce-twins-truthy	after review 50b4b958: Python and C mirrored separately (truth test vs NULL test); the merged twin difference is refuted on record
 Lib/_pydatetime.py	1381	1382	IsoCalendarDate.__new__	__new__(cls, year, week, weekday, /)	modelled	datetime-isocalendardate,datetime-isocalendardate-new,datetime-isocalendardate-new-twins	after review 50b4b958: the body (the three objects unconverted) and C's int converters mirrored separately; the difference is refuted on record
-Lib/_pydatetime.py	1385	1386	IsoCalendarDate.year	year(self)	excluded		trivial: the property body is `return self[0]`, one item of the tuple itself and no branch (_pydatetime.py:1385-1386)
-Lib/_pydatetime.py	1389	1390	IsoCalendarDate.week	week(self)	excluded		trivial: the property body is `return self[1]`, one item of the tuple itself and no branch (_pydatetime.py:1389-1390)
-Lib/_pydatetime.py	1393	1394	IsoCalendarDate.weekday	weekday(self)	excluded		trivial: the property body is `return self[2]`, one item of the tuple itself and no branch (_pydatetime.py:1393-1394)
+Lib/_pydatetime.py	1385	1386	IsoCalendarDate.year	year(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1389	1390	IsoCalendarDate.week	week(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1393	1394	IsoCalendarDate.weekday	weekday(self)	todo		awaiting re-review: easy-pydatetime
 Lib/_pydatetime.py	1396	1399	IsoCalendarDate.__reduce__	__reduce__(self)	modelled	datetime-pydatetime-isocalendar-reduce-whole,datetime-pydatetime-isocalendar-reduce-twins	
 Lib/_pydatetime.py	1401	1403	IsoCalendarDate.__repr__	__repr__(self)	modelled	datetime-isocalendardate	
 Lib/_pydatetime.py	1436	1473	time.__new__	__new__(cls, hour=0, minute=0, second=0, microsecond=0, tzinfo=None, *, fold=0)	modelled	datetime-check-time-fields-index,datetime-time-ctor,datetime-time-ctor-fold-twins,datetime-time-fold-arg,datetime-time-fold-twins,datetime-time-new-pickle,datetime-time-new-str-state,datetime-time-pickle-ctor-twins,datetime-time-reduce-roundtrip	after review 0506b7c0: the field-path entries restored; the str pickle state on its success path (encode latin1, :1449-1451) is TimeNewStrState
 Lib/_pydatetime.py	1477	1484	time.strptime	strptime(cls, date_string, format)	modelled	datetime-time-strptime-cls,datetime-strptime-time-datetime,datetime-strptime-offset-range,datetime-strptime-class-impl,datetime-strptime-wrappers	
-Lib/_pydatetime.py	1488	1490	time.hour	hour(self)	excluded		trivial: the property body is `return self._hour`, one field and no branch (_pydatetime.py:1488-1490)
-Lib/_pydatetime.py	1493	1495	time.minute	minute(self)	excluded		trivial: the property body is `return self._minute`, one field and no branch (_pydatetime.py:1493-1495)
-Lib/_pydatetime.py	1498	1500	time.second	second(self)	excluded		trivial: the property body is `return self._second`, one field and no branch (_pydatetime.py:1498-1500)
-Lib/_pydatetime.py	1503	1505	time.microsecond	microsecond(self)	excluded		trivial: the property body is `return self._microsecond`, one field and no branch (_pydatetime.py:1503-1505)
-Lib/_pydatetime.py	1508	1510	time.tzinfo	tzinfo(self)	excluded		trivial: the property body is `return self._tzinfo`, one field and no branch (_pydatetime.py:1508-1510)
-Lib/_pydatetime.py	1513	1514	time.fold	fold(self)	excluded		trivial: the property body is `return self._fold`, one field and no branch (_pydatetime.py:1513-1514)
+Lib/_pydatetime.py	1488	1490	time.hour	hour(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1493	1495	time.minute	minute(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1498	1500	time.second	second(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1503	1505	time.microsecond	microsecond(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1508	1510	time.tzinfo	tzinfo(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1513	1514	time.fold	fold(self)	todo		awaiting re-review: easy-pydatetime
 Lib/_pydatetime.py	1520	1524	time.__eq__	__eq__(self, other)	modelled	datetime-time-compare-base,datetime-time-compare-twins,datetime-time-compare-whole-minutes	
 Lib/_pydatetime.py	1526	1530	time.__le__	__le__(self, other)	modelled	datetime-time-compare-base,datetime-time-compare-whole-minutes	
 Lib/_pydatetime.py	1532	1536	time.__lt__	__lt__(self, other)	modelled	datetime-time-compare-base,datetime-time-compare-whole-minutes	
@@ -128,12 +128,12 @@ Lib/_pydatetime.py	1766	1777	time.__setstate	__setstate(self, string, tzinfo)	mo
 Lib/_pydatetime.py	1779	1780	time.__reduce_ex__	__reduce_ex__(self, protocol)	modelled	datetime-time-pickle,datetime-time-reduce-roundtrip	after review 50b4b958: tmReduceExPy mirrors (self.__class__, self._getstate(protocol)); TimeReduceRoundtrip unpickles it
 Lib/_pydatetime.py	1782	1783	time.__reduce__	__reduce__(self)	modelled	datetime-time-pickle,datetime-time-reduce-roundtrip,datetime-reduce-dispatch-twins,datetime-reduce-dispatch-inherited	after review 50b4b958: tmReducePy is __reduce_ex__(2); TimeReduceRoundtrip shows the fold is dropped in both twins
 Lib/_pydatetime.py	1800	1833	datetime.__new__	__new__(cls, year, month=None, day=None, hour=0, minute=0, second=0, microsecond=0, tzinfo=None, *, fold=0)	modelled	datetime-datetime-ctor,datetime-datetime-ctor-fold-twins,datetime-datetime-fold-twins,datetime-datetime-new-pickle,datetime-datetime-new-str-state,datetime-datetime-reduce-roundtrip	after review 0506b7c0: the field-path entries restored; the str pickle state on its success path (bytes(year, latin1), :1805-1807) is DatetimeNewStrState
-Lib/_pydatetime.py	1837	1839	datetime.hour	hour(self)	excluded		trivial: the property body is `return self._hour`, one field and no branch (_pydatetime.py:1837-1839)
-Lib/_pydatetime.py	1842	1844	datetime.minute	minute(self)	excluded		trivial: the property body is `return self._minute`, one field and no branch (_pydatetime.py:1842-1844)
-Lib/_pydatetime.py	1847	1849	datetime.second	second(self)	excluded		trivial: the property body is `return self._second`, one field and no branch (_pydatetime.py:1847-1849)
-Lib/_pydatetime.py	1852	1854	datetime.microsecond	microsecond(self)	excluded		trivial: the property body is `return self._microsecond`, one field and no branch (_pydatetime.py:1852-1854)
-Lib/_pydatetime.py	1857	1859	datetime.tzinfo	tzinfo(self)	excluded		trivial: the property body is `return self._tzinfo`, one field and no branch (_pydatetime.py:1857-1859)
-Lib/_pydatetime.py	1862	1863	datetime.fold	fold(self)	excluded		trivial: the property body is `return self._fold`, one field and no branch (_pydatetime.py:1862-1863)
+Lib/_pydatetime.py	1837	1839	datetime.hour	hour(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1842	1844	datetime.minute	minute(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1847	1849	datetime.second	second(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1852	1854	datetime.microsecond	microsecond(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1857	1859	datetime.tzinfo	tzinfo(self)	todo		awaiting re-review: easy-pydatetime
+Lib/_pydatetime.py	1862	1863	datetime.fold	fold(self)	todo		awaiting re-review: easy-pydatetime
 Lib/_pydatetime.py	1866	1907	datetime._fromtimestamp	_fromtimestamp(cls, t, utc, tz)	modelled	datetime-pydatetime-fromtimestamp-core-whole	
 Lib/_pydatetime.py	1910	1917	datetime.fromtimestamp	fromtimestamp(cls, timestamp, tz=None)	modelled	datetime-pydatetime-fromtimestamp-whole	
 Lib/_pydatetime.py	1920	1929	datetime.utcfromtimestamp	utcfromtimestamp(cls, t)	modelled	datetime-pydatetime-utcfromtimestamp-whole	

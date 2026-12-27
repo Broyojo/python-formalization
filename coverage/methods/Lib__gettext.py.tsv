@@ -13,8 +13,8 @@ Lib/gettext.py	294	297	NullTranslations.gettext	gettext(self, message)	modelled	
 Lib/gettext.py	299	306	NullTranslations.ngettext	ngettext(self, msgid1, msgid2, n)	modelled	gettext-null-ngettext	
 Lib/gettext.py	308	311	NullTranslations.pgettext	pgettext(self, context, message)	modelled	gettext-null-pgettext	
 Lib/gettext.py	313	320	NullTranslations.npgettext	npgettext(self, context, msgid1, msgid2, n)	modelled	gettext-null-npgettext	
-Lib/gettext.py	322	323	NullTranslations.info	info(self)	excluded		trivial: returns self._info
-Lib/gettext.py	325	326	NullTranslations.charset	charset(self)	excluded		trivial: returns self._charset
+Lib/gettext.py	322	323	NullTranslations.info	info(self)	todo		awaiting re-review: easy-gettext
+Lib/gettext.py	325	326	NullTranslations.charset	charset(self)	todo		awaiting re-review: easy-gettext
 Lib/gettext.py	328	334	NullTranslations.install	install(self, names=None)	modelled	gettext-null-install	
 Lib/gettext.py	349	351	GNUTranslations._get_versions	_get_versions(self, version)	modelled	gettext-get-versions	
 Lib/gettext.py	353	440	GNUTranslations._parse	_parse(self, fp)	modelled	gettext-parse-mo,gettext-mo-format-law,gettext-mo-catalog-law	

@@ -2,7 +2,7 @@ file	line	endline	name	signature	status	entry	note
 Python/_warnings.c	30	39	check_interp	check_interp(PyInterpreterState *interp)	excluded		internal-bootstrap: raises RuntimeError only when no interpreter is current, which cannot happen while Python code runs
 Python/_warnings.c	42	46	get_current_interp	get_current_interp(void)	excluded		internal-bootstrap: returns the current interpreter, failing only when there is none (check_interp)
 Python/_warnings.c	49	57	get_current_tstate	get_current_tstate(void)	excluded		internal-bootstrap: returns the current thread state, failing only when there is none (check_interp)
-Python/_warnings.c	61	64	warnings_get_state	warnings_get_state(PyInterpreterState *interp)	excluded		trivial: returns &interp->warnings
+Python/_warnings.c	61	64	warnings_get_state	warnings_get_state(PyInterpreterState *interp)	todo		awaiting re-review: easy-c-warnings
 Python/_warnings.c	68	74	warnings_clear_state	warnings_clear_state(WarningsState *st)	excluded		no-behaviour: drops the four state references at interpreter finalization
 Python/_warnings.c	78	97	create_filter	create_filter(PyObject *category, PyObject *action_str, const char *modname)	modelled	warn-defaults-twin-narrow,warn-defaults-twin	
 Python/_warnings.c	101	132	init_filters	init_filters(PyInterpreterState *interp)	modelled	warn-defaults-twin-narrow,warn-defaults-twin	
@@ -27,7 +27,7 @@ Python/_warnings.c	652	666	update_registry	update_registry(PyInterpreterState *i
 Python/_warnings.c	669	736	show_warning	show_warning(PyThreadState *tstate, PyObject *filename, int lineno, PyObject *text, PyObject *category, PyObject *sourceline)	modelled	warn-show-warning-c-exact,warn-show-warning-c-twin,warn-show-warning-c-twin-narrow,warn-show-warning-c-stops	
 Python/_warnings.c	739	794	call_show_warning	call_show_warning(PyThreadState *tstate, PyObject *category, PyObject *text, PyObject *message, PyObject *filename, int lineno, PyObject *lineno_obj, PyObject *sourceline, PyObject *source, PyObject *module)	modelled	warn-twins-narrow,warn-twins-once,warn-twins-module-state,warn-lookup-raises,warn-twins-import	
 Python/_warnings.c	797	922	warn_explicit	warn_explicit(PyThreadState *tstate, PyObject *category, PyObject *message, PyObject *filename, int lineno, PyObject *module, PyObject *registry, PyObject *sourceline, PyObject *source)	modelled	warn-twins-narrow,warn-twins-once,warn-twins-valid-lines,warn-twins-any-version,warn-no-system-error,warn-twins-none-module,warn-twins-any-line,warn-twins-unknown-action,warn-twins-reg-obj,warn-twins-msg-raises,warn-twins-dflt-type,warn-twins-module-state,warn-lookup-raises,warn-twins-class-read-c	
-Python/_warnings.c	925	931	get_frame_filename	get_frame_filename(PyFrameObject *frame)	excluded		trivial: returns the frame's code's co_filename
+Python/_warnings.c	925	931	get_frame_filename	get_frame_filename(PyFrameObject *frame)	todo		awaiting re-review: easy-c-warnings
 Python/_warnings.c	934	955	is_internal_filename	is_internal_filename(PyObject *filename)	modelled	warn-call-twins-narrow,warn-internal-filename	
 Python/_warnings.c	958	980	is_filename_to_skip	is_filename_to_skip(PyObject *filename, PyTupleObject *skip_file_prefixes)	modelled	warn-call-twins-narrow	
 Python/_warnings.c	983	995	is_internal_frame	is_internal_frame(PyFrameObject *frame)	modelled	warn-call-twins-narrow	

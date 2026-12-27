@@ -11,8 +11,8 @@ Lib/enum.py	100	113	_make_class_unpicklable	_make_class_unpicklable(obj)	modelle
 Lib/enum.py	115	125	_iter_bits_lsb	_iter_bits_lsb(num)	modelled	corelibs-enum-iter-bits	
 Lib/enum.py	127	128	show_flag_values	show_flag_values(value)	modelled	corelibs-enum-show-flag-values	
 Lib/enum.py	130	153	bin	bin(num, max_bits=None)	modelled	corelibs-enum-bin	
-Lib/enum.py	156	157	_not_given.__repr__	__repr__(self)	excluded		trivial: returns the constant '<not given>', no branch and no field read; nothing to prove
-Lib/enum.py	161	162	_auto_null.__repr__	__repr__(self)	excluded		trivial: returns the constant '_auto_null', no branch and no field read; nothing to prove
+Lib/enum.py	156	157	_not_given.__repr__	__repr__(self)	todo		awaiting re-review: easy-enum
+Lib/enum.py	161	162	_auto_null.__repr__	__repr__(self)	todo		awaiting re-review: easy-enum
 Lib/enum.py	169	170	auto.__init__	__init__(self, value=_auto_null)	modelled	corelibs-enum-value-holders	
 Lib/enum.py	172	173	auto.__repr__	__repr__(self)	modelled	corelibs-enum-value-holders	
 Lib/enum.py	188	211	property.__get__	__get__(self, instance, ownerclass=None)	modelled	corelibs-enum-property-get	
@@ -27,7 +27,7 @@ Lib/enum.py	446	447	EnumDict.member_names	member_names(self)	modelled	corelibs-e
 Lib/enum.py	449	457	EnumDict.update	update(self, members, **more_members)	modelled	corelibs-enum-dict-update,corelibs-enum-dict-update-keys	
 Lib/enum.py	468	479	EnumType.__prepare__	__prepare__(metacls, cls, bases, **kwds)	modelled	corelibs-enum-prepare	
 Lib/enum.py	481	693	EnumType.__new__	__new__(metacls, cls, bases, classdict, *, boundary=None, _simple=False, **kwds)	modelled	corelibs-enum-type-new	
-Lib/enum.py	695	699	EnumType.__bool__	__bool__(cls)	excluded		trivial: body is the constant return True with no branch (Lib/enum.py:695-699); nothing to prove
+Lib/enum.py	695	699	EnumType.__bool__	__bool__(cls)	todo		awaiting re-review: easy-enum
 Lib/enum.py	701	748	EnumType.__call__	__call__(cls, value, names=_not_given, *values, module=None, qualname=None, type=None, start=1, boundary=None)	modelled	corelibs-enum-call-rules	
 Lib/enum.py	750	769	EnumType.__contains__	__contains__(cls, value)	modelled	corelibs-enum-contains-paths,corelibs-enum-flag-class-contains	
 Lib/enum.py	771	776	EnumType.__delattr__	__delattr__(cls, attr)	modelled	corelibs-enum-attr-guards	
@@ -52,17 +52,17 @@ Lib/enum.py	1175	1234	Enum.__new__	__new__(cls, value)	modelled	corelibs-enum-lo
 Lib/enum.py	1236	1237	Enum._add_alias_	_add_alias_(self, name)	modelled	corelibs-enum-add-alias	
 Lib/enum.py	1239	1262	Enum._add_value_alias_	_add_value_alias_(self, value)	modelled	corelibs-enum-value-alias-paths,corelibs-enum-value-alias-linked-raises,corelibs-enum-value-alias-exclusive,corelibs-enum-value-alias-bound,corelibs-enum-value-alias-found	
 Lib/enum.py	1265	1283	Enum._generate_next_value_	_generate_next_value_(name, start, count, last_values)	modelled	corelibs-enum-generate-g	
-Lib/enum.py	1286	1287	Enum._missing_	_missing_(cls, value)	excluded		trivial: returns None whatever the arguments, no branch
+Lib/enum.py	1286	1287	Enum._missing_	_missing_(cls, value)	todo		awaiting re-review: easy-enum
 Lib/enum.py	1289	1291	Enum.__repr__	__repr__(self)	modelled	corelibs-enum-repr-str	
 Lib/enum.py	1293	1294	Enum.__str__	__str__(self)	modelled	corelibs-enum-repr-str	
 Lib/enum.py	1296	1323	Enum.__dir__	__dir__(self)	modelled	corelibs-enum-member-dir	
 Lib/enum.py	1325	1326	Enum.__format__	__format__(self, format_spec)	modelled	corelibs-enum-repr-str	candidates:coll-userstring-format-spec
 Lib/enum.py	1328	1329	Enum.__hash__	__hash__(self)	modelled	corelibs-enum-hash-name	
 Lib/enum.py	1331	1332	Enum.__reduce_ex__	__reduce_ex__(self, proto)	modelled	corelibs-enum-reduce-roundtrip	
-Lib/enum.py	1334	1335	Enum.__deepcopy__	__deepcopy__(self, memo)	excluded		trivial: returns self, no branch; memo is not read
-Lib/enum.py	1337	1338	Enum.__copy__	__copy__(self)	excluded		trivial: returns self, no branch
-Lib/enum.py	1349	1351	Enum.name	name(self)	excluded		trivial: returns the field self._name_, no branch; the enum.property access path is property.__get__ (corelibs-enum-property-get)
-Lib/enum.py	1354	1356	Enum.value	value(self)	excluded		trivial: returns the field self._value_, no branch; the enum.property access path is property.__get__ (corelibs-enum-property-get)
+Lib/enum.py	1334	1335	Enum.__deepcopy__	__deepcopy__(self, memo)	todo		awaiting re-review: easy-enum
+Lib/enum.py	1337	1338	Enum.__copy__	__copy__(self)	todo		awaiting re-review: easy-enum
+Lib/enum.py	1349	1351	Enum.name	name(self)	todo		awaiting re-review: easy-enum
+Lib/enum.py	1354	1356	Enum.value	value(self)	todo		awaiting re-review: easy-enum
 Lib/enum.py	1376	1395	StrEnum.__new__	__new__(cls, *values)	modelled	corelibs-enum-strenum-rules	review: The fallible repr at :1379, :1383 and :1387 is right (probes on 3.15.2: R(), (b'x', R()), (b'x', 'ascii', R()) and four arguments raise the repr's exception; class S2(StrEnum): A = R() too), but :1391 is `% (values[2])`, not a 1-tuple, so a tuple errors argument is formatted item by item: S._new_member_(S, b'x', 'ascii', (1, R())) and class S3(StrEnum): A = b'x', 'ascii', (1, R()) raise TypeError('not all arguments converted during string formatting (required 1, got 2)'), where withRepr (c.repr reprA) gives the repr's KeyError ((R(),) and () agree by luck). StrEnumNewRules still holds, as its error clause allows a TypeError, but the mirror is wrong at :1391.
 Lib/enum.py	1398	1402	StrEnum._generate_next_value_	_generate_next_value_(name, start, count, last_values)	modelled	corelibs-enum-strenum-generate	
 Lib/enum.py	1405	1407	pickle_by_global_name	pickle_by_global_name(self, proto)	modelled	corelibs-enum-hash-name	
@@ -90,7 +90,7 @@ Lib/enum.py	1708	1729	global_flag_repr	global_flag_repr(self)	modelled	corelibs-
 Lib/enum.py	1731	1739	global_str	global_str(self)	modelled	corelibs-enum-global-reprs	
 Lib/enum.py	1741	1754	global_enum	global_enum(cls, update_str=False)	modelled	corelibs-enum-global-enum	
 Lib/enum.py	1756	1949	_simple_enum	_simple_enum(etype=Enum, *, boundary=None, use_args=None)	modelled	corelibs-enum-simple-enum,corelibs-enum-simple-flag-auto	
-Lib/enum.py	1966	1967	verify.__init__	__init__(self, *checks)	excluded		trivial: the body is the single assignment self.checks = checks (:1966-1967), storing the argument tuple with no branch and no call; verify.__call__ (:1968-2046), the decorator that reads it, is modelled separately
+Lib/enum.py	1966	1967	verify.__init__	__init__(self, *checks)	todo		awaiting re-review: easy-enum
 Lib/enum.py	1968	2046	verify.__call__	__call__(self, enumeration)	modelled	corelibs-enum-verify-rules,corelibs-enum-continuous-ints,corelibs-enum-continuous-errors,corelibs-enum-verify-named,corelibs-enum-verify,corelibs-enum-unique-aliases	
 Lib/enum.py	2048	2168	_test_simple_enum	_test_simple_enum(checked_enum, simple_enum)	excluded		test-support: compares a hand-written enum with a _simple_enum one in the test suite
 Lib/enum.py	2170	2198	_old_convert_	_old_convert_(etype, name, module, filter, source=None, *, boundary=None)	modelled	corelibs-enum-old-convert	

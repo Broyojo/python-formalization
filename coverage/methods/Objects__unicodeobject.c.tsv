@@ -7,8 +7,8 @@ Objects/unicodeobject.c	145	148	PyUnicode_SET_UTF8_LENGTH	static inline void PyU
 Objects/unicodeobject.c	159	162	PyUnicode_SET_HASH	static inline void PyUnicode_SET_HASH(PyObject *op, Py_hash_t hash)	excluded		no-behaviour: field accessor for a cached UTF-8 or hash slot, read through the functions that are modelled
 Objects/unicodeobject.c	167	172	_PyUnicode_SHARE_UTF8	static inline int _PyUnicode_SHARE_UTF8(PyObject *op)	excluded		no-behaviour: field accessor for a cached UTF-8 or hash slot, read through the functions that are modelled
 Objects/unicodeobject.c	176	181	_PyUnicode_HAS_UTF8_MEMORY	static inline int _PyUnicode_HAS_UTF8_MEMORY(PyObject *op)	excluded		no-behaviour: field accessor for a cached UTF-8 or hash slot, read through the functions that are modelled
-Objects/unicodeobject.c	202	206	_PyUnicode_GetEmpty	_PyUnicode_GetEmpty(void)	excluded		trivial: returns &_Py_STR(empty), the address of the static empty-string singleton (:202-206), no branch
-Objects/unicodeobject.c	211	214	get_interned_dict	static inline PyObject *get_interned_dict(PyInterpreterState *interp)	excluded		trivial: returns the interpreter's cached interned_strings field (:211-214), no branch
+Objects/unicodeobject.c	202	206	_PyUnicode_GetEmpty	_PyUnicode_GetEmpty(void)	todo		awaiting re-review: easy-c-unicodeobject
+Objects/unicodeobject.c	211	214	get_interned_dict	static inline PyObject *get_interned_dict(PyInterpreterState *interp)	todo		awaiting re-review: easy-c-unicodeobject
 Objects/unicodeobject.c	223	227	_PyUnicode_InternedSize	_PyUnicode_InternedSize(void)	modelled	unicodeobj-misc-interned-size	
 Objects/unicodeobject.c	231	249	_PyUnicode_InternedSize_Immortal	_PyUnicode_InternedSize_Immortal(void)	modelled	unicodeobj-misc-interned-size	
 Objects/unicodeobject.c	254	257	hashtable_unicode_hash	hashtable_unicode_hash(const void *key)	modelled	unicodeobj-misc-hashtable-lookup	
@@ -115,7 +115,7 @@ Objects/unicodeobject.c	4213	4219	PyUnicode_GetSize	PyAPI_FUNC(Py_ssize_t) PyUni
 Objects/unicodeobject.c	4222	4229	PyUnicode_GetLength	PyUnicode_GetLength(PyObject *unicode)	modelled	unicodeobj-sr-getlength-exact	
 Objects/unicodeobject.c	4232	4248	PyUnicode_ReadChar	PyUnicode_ReadChar(PyObject *unicode, Py_ssize_t index)	modelled	unicodeobj-sr-readchar-exact	
 Objects/unicodeobject.c	4251	4270	PyUnicode_WriteChar	PyUnicode_WriteChar(PyObject *unicode, Py_ssize_t index, Py_UCS4 ch)	modelled	unicodeobj-sr-writechar-exact	
-Objects/unicodeobject.c	4273	4276	PyUnicode_GetDefaultEncoding	PyUnicode_GetDefaultEncoding(void)	excluded		trivial: returns the constant "utf-8" with no branch (unicodeobject.c:4272-4276)
+Objects/unicodeobject.c	4273	4276	PyUnicode_GetDefaultEncoding	PyUnicode_GetDefaultEncoding(void)	todo		awaiting re-review: easy-c-unicodeobject
 Objects/unicodeobject.c	4280	4302	make_decode_exception	make_decode_exception(PyObject **exceptionObject, const char *encoding, const char *input, Py_ssize_t length, Py_ssize_t startpos, Py_ssize_t endpos, const char *reason)	modelled	unicodeobj-codec-callback-decode-position	
 Objects/unicodeobject.c	4306	4318	widechar_resize	widechar_resize(wchar_t **buf, Py_ssize_t *size, Py_ssize_t newsize)	excluded		platform: inside #ifdef MS_WINDOWS, not compiled on Linux or macOS
 Objects/unicodeobject.c	4328	4428	unicode_decode_call_errorhandler_wchar	unicode_decode_call_errorhandler_wchar( const char *errors, PyObject **errorHandler, const char *encoding, const char *reason, const char **input, const char **inend, Py_ssize_t *startinpos, Py_ssize_t *endinpos, PyObject **exceptionObject, const char **inptr, wchar_t **buf, Py_ssize_t *bufsize, Py_ssize_t *outpos)	excluded		platform: inside #ifdef MS_WINDOWS, not compiled on Linux or macOS
@@ -257,7 +257,7 @@ Objects/unicodeobject.c	11695	11704	unicode_find_impl	unicode_find_impl(PyObject
 Objects/unicodeobject.c	11707	11725	unicode_getitem	unicode_getitem(PyObject *self, Py_ssize_t index)	modelled	unicodeobj-sr-subscript-exact,unicodeobj-meth-index-doc	
 Objects/unicodeobject.c	11730	11746	unicode_hash	unicode_hash(PyObject *self)	modelled	unicodeobj-sr-hash-exact	
 Objects/unicodeobject.c	11759	11771	unicode_index_impl	unicode_index_impl(PyObject *str, PyObject *substr, Py_ssize_t start, Py_ssize_t end) /*[clinic end generated code: output=77558288837cdf40 input=5900ab84de55e628]*/	modelled	unicodeobj-srch-find-impl-exact	
-Objects/unicodeobject.c	11784	11788	unicode_isascii_impl	unicode_isascii_impl(PyObject *self) /*[clinic end generated code: output=c5910d64b5a8003f input=dc74e1ced821159f]*/	excluded		trivial: returns PyBool_FromLong(PyUnicode_IS_ASCII(self)), the state.ascii bit of the object, with no branch
+Objects/unicodeobject.c	11784	11788	unicode_isascii_impl	unicode_isascii_impl(PyObject *self) /*[clinic end generated code: output=c5910d64b5a8003f input=dc74e1ced821159f]*/	todo		awaiting re-review: easy-c-unicodeobject
 Objects/unicodeobject.c	11800	11831	unicode_islower_impl	unicode_islower_impl(PyObject *self) /*[clinic end generated code: output=dbd41995bd005b81 input=1879b48dfc628366]*/	modelled	unicodeobj-text-is-case-doc	
 Objects/unicodeobject.c	11843	11874	unicode_isupper_impl	unicode_isupper_impl(PyObject *self) /*[clinic end generated code: output=049209c8e7f15f59 input=77d29904aef0e3a0]*/	modelled	unicodeobj-text-is-case-doc	
 Objects/unicodeobject.c	11886	11930	unicode_istitle_impl	unicode_istitle_impl(PyObject *self) /*[clinic end generated code: output=e9bf6eb91f5d3f0e input=98d32bd2e1f06f8c]*/	modelled	unicodeobj-rtx-istitle-doc	
@@ -272,7 +272,7 @@ Objects/unicodeobject.c	12194	12200	PyUnicode_IsIdentifier	PyUnicode_IsIdentifie
 Objects/unicodeobject.c	12213	12217	unicode_isidentifier_impl	unicode_isidentifier_impl(PyObject *self) /*[clinic end generated code: output=fe585a9666572905 input=cabde62c20a3be6b]*/	modelled	unicodeobj-text-isidentifier	
 Objects/unicodeobject.c	12229	12251	unicode_isprintable_impl	unicode_isprintable_impl(PyObject *self) /*[clinic end generated code: output=3ab9626cd32dd1a0 input=18345ba847084ec5]*/	modelled	unicodeobj-text-isprintable-repr	
 Objects/unicodeobject.c	12268	12272	unicode_join	unicode_join(PyObject *self, PyObject *iterable) /*[clinic end generated code: output=6857e7cecfe7bf98 input=fd330a11ee845fb2]*/	modelled	unicodeobj-jrs-join-exact	
-Objects/unicodeobject.c	12275	12278	unicode_length	unicode_length(PyObject *self)	excluded		trivial: returns PyUnicode_GET_LENGTH(self), the length field, with no branch
+Objects/unicodeobject.c	12275	12278	unicode_length	unicode_length(PyObject *self)	todo		awaiting re-review: easy-c-unicodeobject
 Objects/unicodeobject.c	12294	12301	unicode_ljust_impl	unicode_ljust_impl(PyObject *self, Py_ssize_t width, Py_UCS4 fillchar) /*[clinic end generated code: output=1cce0e0e0a0b84b3 input=8a55f06694c20ed6]*/	modelled	unicodeobj-meth-pad-doc	
 Objects/unicodeobject.c	12310	12316	unicode_lower_impl	unicode_lower_impl(PyObject *self) /*[clinic end generated code: output=84ef9ed42efad663 input=60a2984b8beff23a]*/	modelled	unicodeobj-meth-case-doc	
 Objects/unicodeobject.c	12329	12373	_PyUnicode_XStrip	_PyUnicode_XStrip(PyObject *self, int striptype, PyObject *sepobj)	modelled	unicodeobj-meth-strip-doc	

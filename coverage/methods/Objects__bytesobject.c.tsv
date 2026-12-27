@@ -24,7 +24,7 @@ Objects/bytesobject.c	1429	1433	PyBytes_Repr	PyBytes_Repr(PyObject *obj, int sma
 Objects/bytesobject.c	1436	1507	_Py_bytes_repr	_Py_bytes_repr(const char *data, Py_ssize_t length, int smartquotes, const char *classname)	modelled	bytesobj-bytes-repr-size,bytesobj-bytes-repr-spec	
 Objects/bytesobject.c	1510	1513	bytes_repr	bytes_repr(PyObject *op)	modelled	bytesobj-bytes-repr-smart	
 Objects/bytesobject.c	1516	1525	bytes_str	bytes_str(PyObject *op)	modelled	bytesobj-bytes-warnings	
-Objects/bytesobject.c	1528	1532	bytes_length	bytes_length(PyObject *self)	excluded		trivial: returns Py_SIZE(self), one field, no branch (sq_length); len(b) is the length of the contents everywhere in the model.
+Objects/bytesobject.c	1528	1532	bytes_length	bytes_length(PyObject *self)	todo		awaiting re-review: easy-c-bytesobject
 Objects/bytesobject.c	1536	1577	_PyBytes_Concat	_PyBytes_Concat(PyObject *a, PyObject *b)	modelled	bytesobj-bytes-concat,bytesobj-bytes-concat-value	
 Objects/bytesobject.c	1580	1614	bytes_repeat	bytes_repeat(PyObject *self, Py_ssize_t n)	modelled	bytesobj-bytes-mul-specialized,bytesobj-bytes-mul-specialized-range,bytesobj-bytes-repeat	
 Objects/bytesobject.c	1617	1620	bytes_contains	bytes_contains(PyObject *self, PyObject *arg)	modelled	bytesobj-bytes-contains	
@@ -101,7 +101,7 @@ Objects/bytesobject.c	3865	3923	PyBytesWriter_FinishWithSize	PyBytesWriter_Finis
 Objects/bytesobject.c	3926	3929	PyBytesWriter_Finish	PyBytesWriter_Finish(PyBytesWriter *writer)	modelled	bytesobj-bytes-writer-finish	
 Objects/bytesobject.c	3933	3937	PyBytesWriter_FinishWithPointer	PyBytesWriter_FinishWithPointer(PyBytesWriter *writer, void *buf)	modelled	bytesobj-bytes-writer-finish	
 Objects/bytesobject.c	3941	3946	PyBytesWriter_GetData	PyBytesWriter_GetData(PyBytesWriter *writer)	excluded		no-behaviour: the pointer to the current buffer, as byteswriter_data
-Objects/bytesobject.c	3950	3955	PyBytesWriter_GetSize	PyBytesWriter_GetSize(PyBytesWriter *writer)	excluded		trivial: returns writer->size
+Objects/bytesobject.c	3950	3955	PyBytesWriter_GetSize	PyBytesWriter_GetSize(PyBytesWriter *writer)	todo		awaiting re-review: easy-c-bytesobject
 Objects/bytesobject.c	3959	3978	PyBytesWriter_Resize	PyBytesWriter_Resize(PyBytesWriter *writer, Py_ssize_t size)	modelled	bytesobj-bytes-writer,bytesobj-bytes-writer-growth	
 Objects/bytesobject.c	3982	3990	_PyBytesWriter_ResizeAndUpdatePointer	_PyBytesWriter_ResizeAndUpdatePointer(PyBytesWriter *writer, Py_ssize_t size, void *data)	modelled	bytesobj-bytes-writer	
 Objects/bytesobject.c	3994	4023	PyBytesWriter_Grow	PyBytesWriter_Grow(PyBytesWriter *writer, Py_ssize_t grow)	modelled	bytesobj-bytes-writer,bytesobj-bytes-writer-growth	

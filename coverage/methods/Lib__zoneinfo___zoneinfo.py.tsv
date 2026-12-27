@@ -6,7 +6,7 @@ Lib/zoneinfo/_zoneinfo.py	59	63	ZoneInfo.no_cache	no_cache(cls, key)	modelled	da
 Lib/zoneinfo/_zoneinfo.py	66	79	ZoneInfo._new_instance	_new_instance(cls, key)	modelled	datetime-zoneinfo-new-instance-hooks,datetime-zoneinfo-new-instance-twins	
 Lib/zoneinfo/_zoneinfo.py	82	92	ZoneInfo.from_file	from_file(cls, file_obj, /, key=None)	modelled	datetime-zoneinfo-from-file-narrow,datetime-zoneinfo-from-file-twins	
 Lib/zoneinfo/_zoneinfo.py	95	103	ZoneInfo.clear_cache	clear_cache(cls, *, only_keys=None)	modelled	datetime-zoneinfo-cache-err-subclass,datetime-zoneinfo-cache-err-twins,datetime-zoneinfo-cache-twins,datetime-zoneinfo-cache-twins-equiv,datetime-zoneinfo-cache-twins-fallible,datetime-zoneinfo-sub-cache-twins	
-Lib/zoneinfo/_zoneinfo.py	106	107	ZoneInfo.key	key(self)	excluded		trivial: property returning self._key, no branch
+Lib/zoneinfo/_zoneinfo.py	106	107	ZoneInfo.key	key(self)	todo		awaiting re-review: easy-zoneinfo
 Lib/zoneinfo/_zoneinfo.py	109	110	ZoneInfo.utcoffset	utcoffset(self, dt)	modelled	datetime-zoneinfo-lookup-methods	
 Lib/zoneinfo/_zoneinfo.py	112	113	ZoneInfo.dst	dst(self, dt)	modelled	datetime-zoneinfo-lookup-methods	
 Lib/zoneinfo/_zoneinfo.py	115	116	ZoneInfo.tzname	tzname(self, dt)	modelled	datetime-zoneinfo-lookup-methods	

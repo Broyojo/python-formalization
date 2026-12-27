@@ -31,8 +31,8 @@ Lib/random.py	789	890	Random.binomialvariate	binomialvariate(self, n=1, p=0.5)	m
 Lib/random.py	906	908	SystemRandom.random	random(self)	modelled	rand-sysrandom-random-exact	
 Lib/random.py	910	916	SystemRandom.getrandbits	getrandbits(self, k)	modelled	rand-sysrandom-getrandbits-exact,rand-sysrandom-getrandbits	
 Lib/random.py	918	922	SystemRandom.randbytes	randbytes(self, n)	modelled	rand-sysrandom-randbytes-exact	
-Lib/random.py	924	926	SystemRandom.seed	seed(self, *args, **kwds)	excluded		trivial: the body is `return None` (:926), no branch and no state: it returns None for any arguments, so Random.__init__'s self.seed(x) accepts any x for a SystemRandom
-Lib/random.py	928	930	SystemRandom._notimplemented	_notimplemented(self, *args, **kwds)	excluded		trivial: the body is one unconditional raise (:930): NotImplementedError('System entropy source does not have state.') for any arguments, with no branch; it is also getstate and setstate (:931)
+Lib/random.py	924	926	SystemRandom.seed	seed(self, *args, **kwds)	todo		awaiting re-review: easy-random
+Lib/random.py	928	930	SystemRandom._notimplemented	_notimplemented(self, *args, **kwds)	todo		awaiting re-review: easy-random
 Lib/random.py	971	985	_test_generator	_test_generator(n, func, args)	excluded		test-support: timing and summary-statistics printer for the module self-test
 Lib/random.py	988	1006	_test	_test(N=10000)	excluded		test-support: runs _test_generator over a fixed list of calls
 Lib/random.py	1020	1044	_parse_args	_parse_args(arg_list: list[str] | None)	modelled	rand-parse-args,rand-parse-args-wrong	

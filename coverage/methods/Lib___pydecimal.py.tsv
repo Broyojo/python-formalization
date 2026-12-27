@@ -1,11 +1,11 @@
 file	line	endline	name	signature	status	entry	note
-Lib/_pydecimal.py	119	120	DecimalException.handle	handle(self, context, *args)	excluded		trivial: the body is `pass`; it returns None for every signal without its own handler, which RaiseErrorCorrect states for _raise_error.
+Lib/_pydecimal.py	119	120	DecimalException.handle	handle(self, context, *args)	todo		awaiting re-review: easy-pydecimal
 Lib/_pydecimal.py	158	162	InvalidOperation.handle	handle(self, context, *args)	modelled	decimal-fix-nan-exact,decimal-check-nans-exact,decimal-compare-check-nans-exact	
-Lib/_pydecimal.py	171	172	ConversionSyntax.handle	handle(self, context, *args)	excluded		trivial: the body is `return _NaN`, one module constant with no branch; Decimal.__new__'s ConversionSyntax path (pyNew, Convert.lean) returns it.
+Lib/_pydecimal.py	171	172	ConversionSyntax.handle	handle(self, context, *args)	todo		awaiting re-review: easy-pydecimal
 Lib/_pydecimal.py	187	188	DivisionByZero.handle	handle(self, context, sign, *args)	modelled	decimal-truediv-specials	
-Lib/_pydecimal.py	198	199	DivisionImpossible.handle	handle(self, context, *args)	excluded		trivial: the body is `return _NaN`, one module constant with no branch; the NaN _divide returns is stated by decimal-divide-correct.
-Lib/_pydecimal.py	209	210	DivisionUndefined.handle	handle(self, context, *args)	excluded		trivial: the body is `return _NaN`, one module constant with no branch; 0/0 giving NaN is stated by decimal-truediv-specials.
-Lib/_pydecimal.py	236	237	InvalidContext.handle	handle(self, context, *args)	excluded		trivial: the body is `return _NaN`, one module constant with no branch.
+Lib/_pydecimal.py	198	199	DivisionImpossible.handle	handle(self, context, *args)	todo		awaiting re-review: easy-pydecimal
+Lib/_pydecimal.py	209	210	DivisionUndefined.handle	handle(self, context, *args)	todo		awaiting re-review: easy-pydecimal
+Lib/_pydecimal.py	236	237	InvalidContext.handle	handle(self, context, *args)	todo		awaiting re-review: easy-pydecimal
 Lib/_pydecimal.py	284	297	Overflow.handle	handle(self, context, sign, *args)	modelled	decimal-overflow-handle-table	
 Lib/_pydecimal.py	358	370	getcontext	getcontext()	modelled	decimal-getcontext-exact,decimal-localcontext-twins	
 Lib/_pydecimal.py	372	377	setcontext	setcontext(context)	modelled	decimal-localcontext-twins,decimal-setcontext-exact	
@@ -54,9 +54,9 @@ Lib/_pydecimal.py	1627	1653	Decimal.__floordiv__	__floordiv__(self, other, conte
 Lib/_pydecimal.py	1655	1660	Decimal.__rfloordiv__	__rfloordiv__(self, other, context=None)	modelled	decimal-reflected-operators	
 Lib/_pydecimal.py	1662	1670	Decimal.__float__	__float__(self)	modelled	decimal-float-complex-exact	
 Lib/_pydecimal.py	1672	1683	Decimal.__int__	__int__(self)	modelled	decimal-int-trunc-exact	
-Lib/_pydecimal.py	1688	1689	Decimal.real	real(self)	excluded		trivial: the property body is `return self` (:1688-1689), no branch.
-Lib/_pydecimal.py	1692	1693	Decimal.imag	imag(self)	excluded		trivial: the property body is `return Decimal(0)` (:1692-1693), one constant with no branch.
-Lib/_pydecimal.py	1695	1696	Decimal.conjugate	conjugate(self)	excluded		trivial: the body is `return self` (:1695-1696), no branch.
+Lib/_pydecimal.py	1688	1689	Decimal.real	real(self)	todo		awaiting re-review: easy-pydecimal
+Lib/_pydecimal.py	1692	1693	Decimal.imag	imag(self)	todo		awaiting re-review: easy-pydecimal
+Lib/_pydecimal.py	1695	1696	Decimal.conjugate	conjugate(self)	todo		awaiting re-review: easy-pydecimal
 Lib/_pydecimal.py	1698	1699	Decimal.__complex__	__complex__(self)	modelled	decimal-float-complex-exact	
 Lib/_pydecimal.py	1701	1711	Decimal._fix_nan	_fix_nan(self, context)	modelled	decimal-fix-nan-exact,decimal-check-nans-exact	
 Lib/_pydecimal.py	1713	1803	Decimal._fix	_fix(self, context)	modelled	decimal-fix-exact	
@@ -89,7 +89,7 @@ Lib/_pydecimal.py	2922	2954	Decimal.min	min(self, other, context=None)	modelled	
 Lib/_pydecimal.py	2956	2963	Decimal._isinteger	_isinteger(self)	modelled	decimal-isinteger-exact	
 Lib/_pydecimal.py	2965	2969	Decimal._iseven	_iseven(self)	modelled	decimal-iseven-exact	
 Lib/_pydecimal.py	2971	2977	Decimal.adjusted	adjusted(self)	modelled	decimal-adjusted-exact,decimal-logb-exact	
-Lib/_pydecimal.py	2979	2985	Decimal.canonical	canonical(self)	excluded		trivial: the body is `return self` (:2979-2985), no branch; Context.canonical's entry decimal-context-predicates-exact states it.
+Lib/_pydecimal.py	2979	2985	Decimal.canonical	canonical(self)	todo		awaiting re-review: easy-pydecimal
 Lib/_pydecimal.py	2987	2997	Decimal.compare_signal	compare_signal(self, other, context=None)	modelled	decimal-comparisons-exact	
 Lib/_pydecimal.py	2999	3069	Decimal.compare_total	compare_total(self, other, context=None)	modelled	decimal-compare-total-exact	
 Lib/_pydecimal.py	3072	3082	Decimal.compare_total_mag	compare_total_mag(self, other, context=None)	modelled	decimal-compare-total-exact,decimal-compare-total-mag-rest	
@@ -97,13 +97,13 @@ Lib/_pydecimal.py	3084	3086	Decimal.copy_abs	copy_abs(self)	modelled	decimal-cop
 Lib/_pydecimal.py	3088	3093	Decimal.copy_negate	copy_negate(self)	modelled	decimal-copy-exact	
 Lib/_pydecimal.py	3095	3099	Decimal.copy_sign	copy_sign(self, other, context=None)	modelled	decimal-copy-ops-correct	
 Lib/_pydecimal.py	3101	3174	Decimal.exp	exp(self, context=None)	modelled	decimal-exp-exact,decimal-exp-tiny-twins	
-Lib/_pydecimal.py	3176	3182	Decimal.is_canonical	is_canonical(self)	excluded		trivial: the body is `return True`, one constant with no branch.
+Lib/_pydecimal.py	3176	3182	Decimal.is_canonical	is_canonical(self)	todo		awaiting re-review: easy-pydecimal
 Lib/_pydecimal.py	3184	3190	Decimal.is_finite	is_finite(self)	modelled	decimal-classification-correct	
 Lib/_pydecimal.py	3192	3194	Decimal.is_infinite	is_infinite(self)	modelled	decimal-classification-correct	
 Lib/_pydecimal.py	3196	3198	Decimal.is_nan	is_nan(self)	modelled	decimal-classification-correct	
 Lib/_pydecimal.py	3200	3206	Decimal.is_normal	is_normal(self, context=None)	modelled	decimal-classification-exact	
 Lib/_pydecimal.py	3208	3210	Decimal.is_qnan	is_qnan(self)	modelled	decimal-classification-correct	
-Lib/_pydecimal.py	3212	3214	Decimal.is_signed	is_signed(self)	excluded		trivial: the body is `return self._sign == 1` (:3212-3214), one field with no branch; Context.is_signed's entry decimal-context-predicates-exact states it.
+Lib/_pydecimal.py	3212	3214	Decimal.is_signed	is_signed(self)	todo		awaiting re-review: easy-pydecimal
 Lib/_pydecimal.py	3216	3218	Decimal.is_snan	is_snan(self)	modelled	decimal-classification-correct	
 Lib/_pydecimal.py	3220	3226	Decimal.is_subnormal	is_subnormal(self, context=None)	modelled	decimal-classification-exact	
 Lib/_pydecimal.py	3228	3230	Decimal.is_zero	is_zero(self)	modelled	decimal-classification-exact	
@@ -124,7 +124,7 @@ Lib/_pydecimal.py	3575	3596	Decimal.next_minus	next_minus(self, context=None)	mo
 Lib/_pydecimal.py	3598	3619	Decimal.next_plus	next_plus(self, context=None)	modelled	decimal-next-plus-exact	
 Lib/_pydecimal.py	3621	3665	Decimal.next_toward	next_toward(self, other, context=None)	modelled	decimal-next-toward-exact	
 Lib/_pydecimal.py	3667	3707	Decimal.number_class	number_class(self, context=None)	modelled	decimal-classification-exact	
-Lib/_pydecimal.py	3709	3711	Decimal.radix	radix(self)	excluded		trivial: the body is `return Decimal(10)` (:3709-3711), one constant with no branch.
+Lib/_pydecimal.py	3709	3711	Decimal.radix	radix(self)	todo		awaiting re-review: easy-pydecimal
 Lib/_pydecimal.py	3713	3744	Decimal.rotate	rotate(self, other, context=None)	modelled	decimal-rotate-exact	
 Lib/_pydecimal.py	3746	3769	Decimal.scaleb	scaleb(self, other, context=None)	modelled	decimal-scaleb-exact,decimal-scaleb-rest-exact	
 Lib/_pydecimal.py	3771	3807	Decimal.shift	shift(self, other, context=None)	modelled	decimal-shift-exact	
@@ -204,7 +204,7 @@ Lib/_pydecimal.py	5157	5205	Context.number_class	number_class(self, a)	modelled	
 Lib/_pydecimal.py	5207	5222	Context.plus	plus(self, a)	modelled	decimal-context-methods-match-decimal	
 Lib/_pydecimal.py	5224	5302	Context.power	power(self, a, b, modulo=None)	modelled	decimal-context-power-delegate	
 Lib/_pydecimal.py	5304	5360	Context.quantize	quantize(self, a, b)	modelled	decimal-context-methods-match-decimal,decimal-quantize-exact	
-Lib/_pydecimal.py	5362	5368	Context.radix	radix(self)	excluded		trivial: the body is `return Decimal(10)` (:5362-5368), one constant with no branch.
+Lib/_pydecimal.py	5362	5368	Context.radix	radix(self)	todo		awaiting re-review: easy-pydecimal
 Lib/_pydecimal.py	5370	5406	Context.remainder	remainder(self, a, b)	modelled	decimal-context-methods-match-decimal	
 Lib/_pydecimal.py	5408	5440	Context.remainder_near	remainder_near(self, a, b)	modelled	decimal-context-methods-match-decimal,decimal-remainder-near-exact,decimal-remainder-near-rest	
 Lib/_pydecimal.py	5442	5469	Context.rotate	rotate(self, a, b)	modelled	decimal-context-methods-match-decimal,decimal-rotate-exact	

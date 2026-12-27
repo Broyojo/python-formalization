@@ -10,7 +10,7 @@ Objects/bytearrayobject.c	128	136	_canresize	_canresize(PyByteArrayObject *self)
 Objects/bytearrayobject.c	143	146	PyByteArray_FromObject	PyByteArray_FromObject(PyObject *input)	modelled	bytesobj-bytearray-init	
 Objects/bytearrayobject.c	149	166	_PyByteArray_FromBufferObject	_PyByteArray_FromBufferObject(PyObject *obj)	modelled	bytesobj-bytearray-init,bytesobj-bytearray-partition-after-sep	
 Objects/bytearrayobject.c	169	206	PyByteArray_FromStringAndSize	PyByteArray_FromStringAndSize(const char *bytes, Py_ssize_t size)	modelled	bytesobj-bytearray-alloc-failure,bytesobj-bytearray-from-size	
-Objects/bytearrayobject.c	209	215	PyByteArray_Size	PyByteArray_Size(PyObject *self)	excluded		trivial: release-build body returns Py_SIZE(self) after an assert only (:209-215); no branch. The doc promise of a NULL check is recorded separately as bug bytesobj-bytearray-size-null-doc (P5).
+Objects/bytearrayobject.c	209	215	PyByteArray_Size	PyByteArray_Size(PyObject *self)	todo		awaiting re-review: easy-c-bytearrayobject
 Objects/bytearrayobject.c	218	224	PyByteArray_AsString	PyByteArray_AsString(PyObject *self)	modelled	bytesobj-bytearray-resize-wf	
 Objects/bytearrayobject.c	228	260	bytearray_resize_storage	bytearray_resize_storage(PyByteArrayObject *self, Py_ssize_t new_size, Py_ssize_t alloc)	modelled	bytesobj-bytearray-resize-failure,bytesobj-bytearray-resize-left-mirror,bytesobj-bytearray-resize-storage,bytesobj-bytearray-shrink-failure	
 Objects/bytearrayobject.c	264	343	bytearray_resize_lock_held	bytearray_resize_lock_held(PyObject *self, Py_ssize_t requested_size)	modelled	bytesobj-bytearray-export-rule,bytesobj-bytearray-resize-failure,bytesobj-bytearray-resize-strategy,bytesobj-bytearray-resize-wf	

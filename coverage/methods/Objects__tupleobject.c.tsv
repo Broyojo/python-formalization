@@ -1,12 +1,12 @@
 file	line	endline	name	signature	status	entry	note
 Objects/tupleobject.c	37	62	tuple_alloc	tuple_alloc(Py_ssize_t size)	modelled	bytesobj-repeat,bytesobj-tuple-concat,bytesobj-capi-tuple-obj	
-Objects/tupleobject.c	69	72	tuple_get_empty	tuple_get_empty(void)	excluded		trivial: returns the address of the static empty-tuple singleton (tupleobject.c:69-72), with no branch; the singleton is TRes.empty, whose identity CApiTupleObj, TupleNewIterable and TupleSliceSpec pin at each caller
+Objects/tupleobject.c	69	72	tuple_get_empty	tuple_get_empty(void)	todo		awaiting re-review: easy-c-tupleobject
 Objects/tupleobject.c	75	90	PyTuple_New	PyTuple_New(Py_ssize_t size)	modelled	bytesobj-capi-tuple-obj	
 Objects/tupleobject.c	93	101	PyTuple_Size	PyTuple_Size(PyObject *op)	modelled	bytesobj-capi-agree	
 Objects/tupleobject.c	104	115	PyTuple_GetItem	PyTuple_GetItem(PyObject *op, Py_ssize_t i)	modelled	bytesobj-capi-agree	
 Objects/tupleobject.c	118	135	PyTuple_SetItem	PyTuple_SetItem(PyObject *op, Py_ssize_t i, PyObject *newitem)	modelled	bytesobj-capi-tuple-obj,bytesobj-tuple-setitem-hash-fresh	
 Objects/tupleobject.c	138	157	_PyTuple_MaybeUntrack	_PyTuple_MaybeUntrack(PyObject *op)	modelled	bytesobj-tuple-construct	
-Objects/tupleobject.c	166	169	maybe_tracked	maybe_tracked(PyObject *ob)	excluded		trivial: returns one flag of the item's type, _PyType_IS_GC(Py_TYPE(ob)) (tupleobject.c:166-169), with no branch; the callers take it as the abstract mayTrack, and TupleConstruct pins how they use it
+Objects/tupleobject.c	166	169	maybe_tracked	maybe_tracked(PyObject *ob)	todo		awaiting re-review: easy-c-tupleobject
 Objects/tupleobject.c	172	203	PyTuple_Pack	PyTuple_Pack(Py_ssize_t n, ...)	modelled	bytesobj-tuple-construct	
 Objects/tupleobject.c	206	212	_PyTuple_FromPair	_PyTuple_FromPair(PyObject *first, PyObject *second)	modelled	bytesobj-tuple-from-pair	
 Objects/tupleobject.c	215	233	_PyTuple_FromPairSteal	_PyTuple_FromPairSteal(PyObject *first, PyObject *second)	modelled	bytesobj-tuple-from-pair	
@@ -14,7 +14,7 @@ Objects/tupleobject.c	242	252	_PyStolenTuple_Free	_PyStolenTuple_Free(PyObject *
 Objects/tupleobject.c	255	283	tuple_dealloc	tuple_dealloc(PyObject *self)	modelled	bytesobj-release-order	
 Objects/tupleobject.c	286	353	tuple_repr	tuple_repr(PyObject *self)	modelled	bytesobj-repr-shape,bytesobj-repr-terminates,bytesobj-tuple-repr-errors	
 Objects/tupleobject.c	372	414	tuple_hash	tuple_hash(PyObject *op)	modelled	bytesobj-tuple-hash-cached,bytesobj-tuple-hash-empty,bytesobj-tuple-hash-guard,bytesobj-tuple-hash-not-minus-one,bytesobj-tuple-hash-one-lane,bytesobj-tuple-hash-loop	
-Objects/tupleobject.c	417	421	tuple_length	tuple_length(PyObject *self)	excluded		trivial: returns Py_SIZE(a) (tupleobject.c:417-421) with no branch, as list_length
+Objects/tupleobject.c	417	421	tuple_length	tuple_length(PyObject *self)	todo		awaiting re-review: easy-c-tupleobject
 Objects/tupleobject.c	424	432	tuple_contains	tuple_contains(PyObject *self, PyObject *el)	modelled	bytesobj-contains-agree,bytesobj-contains-identity	
 Objects/tupleobject.c	435	443	tuple_item	tuple_item(PyObject *op, Py_ssize_t i)	modelled	bytesobj-item-access,bytesobj-tuple-subscript-dispatch	
 Objects/tupleobject.c	446	469	PyTuple_FromArray	PyTuple_FromArray(PyObject *const *src, Py_ssize_t n)	modelled	bytesobj-tuple-construct,bytesobj-tuple-slice-spec	

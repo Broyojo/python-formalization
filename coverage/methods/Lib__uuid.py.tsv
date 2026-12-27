@@ -9,9 +9,9 @@ Lib/uuid.py	304	307	UUID.__gt__	__gt__(self, other)	modelled	uuid-compare
 Lib/uuid.py	309	312	UUID.__le__	__le__(self, other)	modelled	uuid-compare	
 Lib/uuid.py	314	317	UUID.__ge__	__ge__(self, other)	modelled	uuid-compare	
 Lib/uuid.py	319	320	UUID.__hash__	__hash__(self)	modelled	uuid-compare	
-Lib/uuid.py	322	323	UUID.__int__	__int__(self)	excluded		trivial: returns self.int, no branch
+Lib/uuid.py	322	323	UUID.__int__	__int__(self)	todo		awaiting re-review: easy-uuid
 Lib/uuid.py	325	326	UUID.__repr__	__repr__(self)	modelled	uuid-text	
-Lib/uuid.py	328	329	UUID.__setattr__	__setattr__(self, name, value)	todo		withdrawn: uuid-compare: the model is `setAttr _ _ := .error (TypeError 'UUID objects are immutable')` and its conjunct is true by rfl, so it says only that a constant is that constant (AGENTS.md: rfl on a one-line definition and a hard-coded constant do not count). The type and the text of the exception are right (Lib/uuid.py:328-329). Needed, one of: a model over the object, where obj.name = value for every name, int and is_safe included, and every value raises this and leaves both slots as they were, with a __setattr__ that sets the slot, one that refuses only the two slots and one that sets before it raises refuted; or an exclusion, if the lead accepts trivial: for a fixed raise (accepted in Lib/_collections_abc.py, refused in Lib/glob.py). The comparisons and the hash in the same entry are right
+Lib/uuid.py	328	329	UUID.__setattr__	__setattr__(self, name, value)	todo		awaiting re-review: easy-uuid
 Lib/uuid.py	331	333	UUID.__str__	__str__(self)	modelled	uuid-round-trip,uuid-text	
 Lib/uuid.py	336	337	UUID.bytes	bytes(self)	modelled	uuid-round-trip,uuid-text	
 Lib/uuid.py	340	343	UUID.bytes_le	bytes_le(self)	modelled	uuid-round-trip,uuid-text	
