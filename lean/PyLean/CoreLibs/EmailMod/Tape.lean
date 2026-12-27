@@ -12,6 +12,7 @@ open PyLean.CoreLibs.Cli (cs raise)
 def aboveM (c : String) : List String := match c with
   | "KeyError" | "IndexError" => ["LookupError"]
   | "UnicodeError" | "binascii.Error" => ["ValueError"]
+  | "UnicodeEncodeError" => ["UnicodeError"]
   | "errors.MultipartConversionError" => ["errors.MessageError", "TypeError"]
   | "errors.HeaderParseError" => ["errors.MessageParseError"]
   | "errors.MessageParseError" => ["errors.MessageError"]
@@ -39,6 +40,7 @@ def known : String → V → V → Option Bool
 def sumOf : String → V → V → Option V
   | "_ + _", .at 2 a, .at 2 b => some (.at 2 (a ++ b))
   | "_ + _", .int a, .int b => some (.int (a + b))
+  | "_ += _", .at 2 a, .at 2 b => some (.at 2 (a ++ b))
   | "_ - _", .int a, .int b => some (.int (a - b))
   | "_[_]", .pr (.at 6 []) l, .int i | "_[_]", .pr (.at 7 []) l, .int i =>
     let l := l.unlist

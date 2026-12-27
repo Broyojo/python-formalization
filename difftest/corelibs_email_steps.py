@@ -13,22 +13,22 @@ import steplib as L
 import textlibs_loghandlers as LH
 from steplib import LEFT, S, Mod, Ob, X, ob, obj
 
-for n, b in [("GeneratorExit", "BaseException"), ("binascii.Error", "ValueError"), ("errors.MessageError", "Exception"), ("errors.MessageParseError", "errors.MessageError"), ("errors.HeaderParseError", "errors.MessageParseError"), ("UnicodeError", "ValueError"), ("UnicodeEncodeError", "Exception")]:
+for n, b in [("GeneratorExit", "BaseException"), ("binascii.Error", "ValueError"), ("errors.MessageError", "Exception"), ("errors.MessageParseError", "errors.MessageError"), ("errors.HeaderParseError", "errors.MessageParseError"), ("UnicodeError", "ValueError"), ("UnicodeEncodeError", "UnicodeError")]:
     if n not in X:
         L.xclass(n, b)
 X["errors.MultipartConversionError"] = type("errors.MultipartConversionError", (X["errors.MessageError"], X["TypeError"]), {})
 call = lambda f, *a: ast.Call(ast.Name(f, ast.Load()), list(a), [])
 const = ast.Constant
 OPS = {ast.Lt: "<", ast.Gt: ">", ast.LtE: "<=", ast.GtE: ">=", ast.Eq: "==", ast.NotEq: "!="}
-BIN = {ast.Add: "+", ast.Sub: "-", ast.Mod: "%", ast.Mult: "*"}
+BIN = {ast.Add: "+", ast.Sub: "-", ast.Mod: "%", ast.Mult: "*", ast.BitAnd: "&", ast.FloorDiv: "//"}
 NATIVE = {"str", "enumerate", "next", "zip", "any", "all", "range"}
 
 
 class Steps(ast.NodeTransformer):
     """`lists`: the names of the lists that the body keeps for itself, in all functions of the module or by the function's name"""
 
-    def __init__(self, globs=(), lists=()):
-        self.globs, self.lists = globs, lists
+    def __init__(self, consts=(), lists=()):
+        self.consts, self.lists = consts, lists
 
     def visit_FunctionDef(self, n):
         a = n.args
@@ -48,7 +48,7 @@ class Steps(ast.NodeTransformer):
         more = [ast.arg(x.arg) for x in (a.vararg, a.kwarg) if x]
         a.args, a.vararg, a.kwarg = a.args + more, None, None
         if a.kwonlyargs:
-            assert not more
+            assert not more or not a.defaults
             a.args, a.defaults, a.kwonlyargs, a.kw_defaults = a.args + a.kwonlyargs, a.defaults + [d or const(None) for d in a.kw_defaults], [], []
         n.body = [y for x in n.body for y in (lambda r: r if isinstance(r, list) else [r])(self.visit(x))]
         n.returns = None
@@ -65,7 +65,7 @@ class Steps(ast.NodeTransformer):
     def path(self, n):
         """`a.b.c` for a name of the module or a builtin"""
         if isinstance(n, ast.Name):
-            return None if n.id in self.local else n.id
+            return None if n.id in self.local or n.id in self.consts else n.id
         if isinstance(n, ast.Attribute):
             p = self.path(n.value)
             return p and f"{p}.{n.attr}"
@@ -201,6 +201,8 @@ class Steps(ast.NodeTransformer):
             return call("_attr", n.args[1], vals[0]) if len(vals) == 2 else call("_step", const(f"getattr(_, {n.args[1].value!r}, _)"), vals[0], vals[2])
         if p == "len":
             return call("_len", *vals)
+        if p == "str" and len(vals) == 2:
+            return call("_step", const("str(_, _)"), *vals)
         if p in NATIVE:
             return ast.Call(f, vals, [])
         if p:
@@ -241,9 +243,12 @@ def cmp(op, a, b, truth):
     return L.step(f"_ {op} _", [a, b], "b" if truth else S.cfg.kinds.get(f"_ {op} _"))
 
 
+NUMS = {"-": lambda a, b: a - b, "%": lambda a, b: a % b, "&": lambda a, b: a & b, "*": lambda a, b: a * b, "//": lambda a, b: a // b}
+
+
 def binary(op, a, b):
-    if plain(a) and plain(b) and type(a) is type(b) and op != "%":
-        return a + b if op == "+" else a - b
+    if plain(a) and plain(b) and type(a) is type(b) and (op == "+" or type(a) is int):
+        return a + b if op == "+" else NUMS[op](a, b)
     return L.step(f"_ {op} _", [a, b])
 
 
@@ -256,6 +261,8 @@ def iop(op, a, b):
 def isin(a, b):
     if isinstance(b, Pairs):
         return a in [k for k, _ in b]
+    if type(b) is list:
+        return any(y is a or cmp("==", y, a, True) for y in b)
     return a in b if type(a) is str and type(b) is str else L.step("_ in _", [a, b], "b")
 
 
@@ -290,26 +297,40 @@ def exn(name="ValueError"):
     return e
 
 
+args_ = lambda: tuple(obj() for _ in range(S.rng.randrange(3)))
 kwds = lambda *names: lambda: Pairs((k, obj()) for k in S.rng.sample(names, S.rng.randrange(len(names) + 1)))
 
 
 class Module:
     """The functions of a module, and the cases for them"""
 
-    def __init__(self, module, globs=(), consts={}, lists=(), odds={}, kinds={}, raises=()):
+    def __init__(self, module, globs=(), consts={}, lists=(), odds={}, kinds={}, raises=(), ints={}):
         self.module, self.main = module, {}
-        LH.FNS.clear()
-        LH.collect(module, ast.parse(open(module.__file__).read()).body, lambda: Steps(globs, lists))
-        self.fns = dict(LH.FNS)
+        self.fns = {}
+        self.collect(ast.parse(open(module.__file__).read()).body, lambda: Steps(consts, lists))
         glob = lambda p: consts[p] if p in consts else L.step(p) if p in globs else Mod(p)
-        self.common = dict(given={**HELP, "_glob": glob}, odds=odds, kinds=kinds, raises=list(raises))
+        self.common = dict(given={**HELP, "_glob": glob}, odds=odds, kinds=kinds, raises=list(raises), ints=ints)
+
+    def collect(self, body, steps, prefix=""):
+        """Each function is made alone; a default value that is a name stays that name."""
+        for x in body:
+            if isinstance(x, ast.ClassDef):
+                self.collect(x.body, steps, x.name + ".")
+            elif isinstance(x, ast.FunctionDef):
+                x = steps().visit(x)
+                ns = {d.id: Mod(d.id) for d in x.args.defaults if isinstance(d, ast.Name)}
+                exec(compile(ast.fix_missing_locations(ast.Module([x], [])), self.module.__file__, "exec"), ns)
+                assert prefix + x.name not in self.fns
+                self.fns[prefix + x.name] = ns[x.name]
 
     def case(self, name, args, weight=1, **c):
         c["odds"] = {**self.common["odds"], **c.get("odds", {})}
         c["kinds"] = {"items": lambda: tuple(obj() for _ in range(rnd(2, 2, 2, 2, 2, 2, 1, 3))), **self.common["kinds"], **c.get("kinds", {})}
+        c["ints"] = {**self.common["ints"], **c.get("ints", {})}
+        c["never"] = c.get("never", set())
         c["raises"] = list(c.get("raises", [])) + self.common["raises"] + ["OSError", "ValueError", "KeyboardInterrupt"]
         assert name not in self.main
-        self.main[name] = (self.fns[name], args, L.Cfg(self.module, set(), given=self.common["given"], iters=True, never=set(), exits=False, **c), weight)
+        self.main[name] = (self.fns[name], args, L.Cfg(self.module, set(), given=self.common["given"], iters=True, exits=False, **c), weight)
 
 
 def make(*mods):
