@@ -1,0 +1,171 @@
+import PyLean.DiffCore
+import PyLean.TextLibs.HtmlDiff
+import PyLean.TextLibs.ReApi
+import PyLean.TextLibs.Pp.Model
+
+/-!
+`pp.*` difftest cases, see difftest/textlibs_pprint.py. Every operation on an object and every other method of the printer writes a line to a log and
+takes what it does from a tape: an exception, a value, and new values for attributes of the printer.
+-/
+
+namespace PyLean.TextLibs.Pp
+
+open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
+open PyLean.TextLibs.Html (nats decRaise)
+
+inductive V where
+  | none
+  | bool (b : Bool)
+  | int (n : Int)
+  | str (t : T)
+  | dict
+  | obj (n : Nat)
+  deriving Inhabited, DecidableEq
+
+structure D where
+  tape : List Json := []
+  log : List Json := []
+abbrev DM := M D V
+
+def vJ : V → Json
+  | .none => Json.null | .bool b => toJson b | .int n => toJson n | .str t => toJson [toJson "s", toJson t] | .dict => "dict" | .obj n => toJson [toJson "o", toJson n]
+def J (t : T) : Json := toJson t
+def decV (j : Json) : V := match j with
+  | .null => .none
+  | .bool b => .bool b
+  | .num _ => .int (j.getInt?.toOption.getD 0)
+  | _ => match j.getArr? with
+    | .ok a => .obj ((a.getD 1 (toJson 0)).getNat?.toOption.getD 0)
+    | _ => .none
+
+def fld (j : Json) (k : String) : Json := (j.getObjVal? k).toOption.getD .null
+def jI (j : Json) : Int := j.getInt?.toOption.getD 0
+def jN (j : Json) : Nat := j.getNat?.toOption.getD 0
+def jB (j : Json) : Bool := j.getBool?.toOption.getD false
+def jT (j : Json) : T := (nats j).toOption.getD []
+
+/-- The attributes that a case or a tape sets. -/
+def setP (s : PS D V) (j : Json) : PS D V :=
+  let s := match j.getObjVal? "width" with | .ok x => { s with width := jI x } | _ => s
+  let s := match j.getObjVal? "indent" with | .ok x => { s with indentPer := jI x } | _ => s
+  let s := match j.getObjVal? "pending" with | .ok x => { s with pending := jI x } | _ => s
+  let s := match j.getObjVal? "expand" with | .ok x => { s with expand := jB x } | _ => s
+  let s := match j.getObjVal? "readable" with | .ok x => { s with readable := jB x } | _ => s
+  let s := match j.getObjVal? "depth" with | .ok x => { s with depth := decV x } | _ => s
+  match j.getObjVal? "stream" with | .ok x => { s with stream := decV x } | _ => s
+
+/-- An operation: its line in the log, and what the tape says. -/
+def opX (line : List Json) : DM Json := fun s =>
+  let s := { s with u := { s.u with log := s.u.log ++ [toJson line] } }
+  match s.u.tape with
+  | [] => (.ok (Json.mkObj []), s)
+  | j :: r =>
+    let s := setP { s with u := { s.u with tape := r } } (fld j "set")
+    match j.getObjVal? "raise" with
+    | .ok e => (match decRaise e with | .ok e => .error e | .error m => .error (.named "decode" m), s)
+    | _ => (.ok j, s)
+
+def O (n : String) (a : List V) : DM V := do let j ← opX (toJson n :: a.map vJ); return .obj (jN (fld j "o"))
+def B (n : String) (a : List V) : DM Bool := do let j ← opX (toJson n :: a.map vJ); return jB (fld j "b")
+def I (n : String) (a : List V) : DM Int := do let j ← opX (toJson n :: a.map vJ); return jI (fld j "i")
+def X (n : String) (a : List V) : DM T := do let j ← opX (toJson n :: a.map vJ); return jT (fld j "t")
+def N (n : String) (a : List V) : DM Unit := do let _ ← opX (toJson n :: a.map vJ); return ()
+
+def idOf : V → Int | .obj n => 1000 + n | _ => 0
+/-- The printer that the table gives. -/
+def printer (o st : V) (a b : Int) (c : V) (l : Int) : DM Unit := N "printer" [o, st, .int a, .int b, c, .int l]
+
+def dW : World D V where
+  none := .none
+  bool := .bool
+  int := .int
+  str := .str
+  isNone := fun v => v = .none
+  id := idOf
+  truth := fun v => match v with | .none => pure false | .bool b => pure b | .int n => pure (n != 0) | .str t => pure (!t.isEmpty) | .dict => pure false | v => B "bool" [v]
+  toInt := fun v => match v with | .int n => pure n | .bool b => pure (if b then 1 else 0) | v => I "int" [v]
+  leZero := fun v => match v with | .int n => pure (n ≤ 0) | .bool b => pure (!b) | v => B "le0" [v]
+  len := fun v => match v with | .str t => pure t.length | v => do let n ← I "len" [v]; return n
+  lt := fun a b => O "lt" [a, b]
+  typeStr := fun v => X "typestr" [v]
+  typeName := fun v => X "typename" [v]
+  data := fun v => O "data" [v]
+  item := fun v n => O "item" [v, .int n]
+  stdout := O "stdout" []
+  newText := O "StringIO" []
+  getvalue := fun v => O "getvalue" [v]
+  write := fun st v => N "write" [st, v]
+  newDict := pure .dict
+  has := fun c k => match c with | .dict => pure false | c => B "has" [c, .int k]
+  copy := fun c => O "copy" [c]
+  add := fun c k => N "add" [c, .int k]
+  del := fun c k => N "del" [c, .int k]
+  dispatch := fun v => do return if (← B "dispatch" [v]) then some printer else none
+  isDataclass := fun v => B "is_dataclass" [v]
+  isType := fun v => B "istype" [v]
+  paramsRepr := fun v => B "params" [v]
+  hasWrapped := fun v => B "haswrapped" [v]
+  isGenerated := fun v => B "generated" [v]
+  isTypeError := fun e => match e with | .typeError _ => true | _ => false
+
+def tri (j : Json) : V × V × V := let l := ((fld j "r").getArr?.toOption.getD #[]).toList.map decV; (l.getD 0 (.obj 0), l.getD 1 (.bool true), l.getD 2 (.bool false))
+def dS : Meths D V where
+  safeRepr := fun o c m l => do return tri (← opX [toJson "_safe_repr", vJ o, vJ c, vJ m, toJson l])
+  format := fun o c m l => do return tri (← opX [toJson "format", vJ o, vJ c, vJ m, toJson l])
+  repr := fun o c l => O "_repr" [o, c, .int l]
+  format_ := fun o st a b c l => N "_format" [o, st, .int a, .int b, c, .int l]
+  dataclass := fun o st a b c l => N "_pprint_dataclass" [o, st, .int a, .int b, c, .int l]
+def argsL (a : Args V) : List V := [a.indent, a.width, a.depth, a.stream, a.compact, a.expand, a.sort, a.underscore]
+def dF : Front D V where
+  make := fun a => O "PrettyPrinter" (argsL a)
+  pprint := fun p o => N "pprint" [p, o]
+  pformat := fun p o => O "pformat" [p, o]
+  safeRepr := fun p o c m l => do return tri (← opX [toJson "_safe_repr", vJ p, vJ o, vJ c, vJ m, toJson l])
+  call := fun a k => do let _ ← opX [toJson "pprint", toJson (a.map vJ), toJson (k.map fun p => toJson [J p.1, vJ p.2])]; return ()
+
+def outJ {α : Type} (enc : α → Json) (r : Out PyExc (PS D V) α) : Json :=
+  let s := r.2
+  toJson [match r.1 with | .ok a => enc a | .error e => toJson [e.className, e.message], toJson s.u.log,
+    toJson [vJ s.depth, toJson s.indentPer, toJson s.width, vJ s.stream, toJson s.compact, toJson s.expand, vJ s.sort, vJ s.underscore, toJson s.pending,
+      toJson s.readable, toJson s.recursive]]
+
+def run (fn : String) (j : Json) : Except String Json := do
+  if fn == "pp.wrap" then
+    return ok (toJson ((wrapBytes Re.bytesRepr (← nats (fld j "o")) (jI (fld j "width")) (jI (fld j "allowance"))).map fun p => J (Re.bytesRepr p)))
+  let s0 : PS D V := { depth := .none, stream := .obj 90, sort := .obj 91, underscore := .obj 92, u := { tape := ((fld j "tape").getArr?.toOption.getD #[]).toList } }
+  let s := setP s0 (fld j "state")
+  let l := ((fld j "args").getArr?.toOption.getD #[]).toList.map decV
+  let v (n : Nat) : V := l.getD n .none
+  let i (k : String) : Int := jI (fld j k)
+  let a : Args V := ⟨v 1, v 2, v 3, v 4, v 5, v 6, v 7, v 8⟩
+  let oV (m : DM V) := ok (outJ vJ (m s))
+  let oU (m : DM Unit) := ok (outJ (fun _ => Json.null) (m s))
+  let oT (m : DM T) := ok (outJ J (m s))
+  match (fn.drop 3).toString with
+  | "lt" => return oV (safeLt dW (v 0) (v 1))
+  | "tuple" => return ok (outJ (fun p => toJson [vJ p.1, vJ p.2]) (safeTuple dW (v 0) s))
+  | "recursion" => return oV (recursion dW (v 0))
+  | "init" => return oU (initB dW a)
+  | "pprint" => return oU (pprintB dW dS (v 0))
+  | "pformat" => return oV (pformatB dW dS (v 0))
+  | "isrecursive" => return oV (isrecursiveB dW dS (v 0))
+  | "isreadable" => return oV (isreadableB dW dS (v 0))
+  | "format" => return ok (outJ (fun p => toJson [vJ p.1, vJ p.2.1, vJ p.2.2]) (formatB dS (v 0) (v 1) (v 2) (i "level") s))
+  | "repr" => return oV (reprB dW dS (v 0) (v 1) (i "level"))
+  | "_format" => return oU (formatMB dW dS (v 0) (v 1) (i "indent") (i "allowance") (v 2) (i "level"))
+  | "start" => return oT (blockStart (nats (fld j "t") |>.toOption.getD []) (i "indent"))
+  | "end" => return oT (blockEnd (nats (fld j "t") |>.toOption.getD []) (i "indent"))
+  | "childindent" => return ok (outJ (fun n : Int => toJson n) (childIndent (i "indent") (i "prefix") s))
+  | "child" => return oU (formatChild dS (v 0) (v 1) (i "indent") (i "allowance") (v 2) (i "level") (i "prefix"))
+  | "padding" => return oU (writePadding dW (v 0))
+  | "user_dict" | "user_list" | "user_string" => return oU (userB dW dS (v 0) (v 1) (i "indent") (i "allowance") (v 2) (i "level"))
+  | "m.pprint" => return oU (pprintF dF (v 0) a)
+  | "m.pformat" => return oV (pformatF dW dF (v 0) a)
+  | "m.pp" => return oU (ppF dF (v 0) [v 1, v 2] (v 3) [(cs "compact", v 4)])
+  | "m.saferepr" => return oV (safereprF dW dF (v 0))
+  | "m.isreadable" => return oV (isreadableF dW dF (v 0))
+  | "m.isrecursive" => return oV (isrecursiveF dW dF (v 0))
+  | _ => throw s!"unknown fn {fn}"
+where ok (j : Json) : Json := Json.mkObj [("ok", j)]
+
+end PyLean.TextLibs.Pp

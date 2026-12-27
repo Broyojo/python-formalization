@@ -1,0 +1,47 @@
+id: textlibs-pprint-bytes-allowance
+title: "pprint: the last line of a bytes object is too long if its length is a multiple of 4"
+priority: P4
+kind: wrong-result
+module: textlibs
+files: [Lib/pprint.py]
+functions: ["_wrap_bytes_repr"]
+status: new
+summary: |
+  pformat([b'a' * 24], width=16) has a line of 17 characters, though the bytes could be broken 4 bytes earlier, as
+  they are for 23 and 25 bytes. The room for the brackets that follow is left only if the number of bytes is no
+  multiple of 4. With more brackets the line is longer: pformat([[[[b'a' * 24]]]], width=20) has one of 23.
+likelihood: |
+  Moderate in nested lists of bytes: one length in four, if the last piece just fits; the effect is only a long line.
+maybe_intended: |
+  No: the line `if i == last: width -= allowance` is there to leave the room.
+reproducer: |
+  from pprint import pformat
+  longest = lambda n: max(map(len, pformat([b'a' * n], width=16).split('\n')))
+  r = [longest(n) for n in (23, 24, 25)]
+  print(r)
+  if r == [16, 17, 16]:
+      print('REPRODUCED textlibs-pprint-bytes-allowance')
+expected: |
+  [16, 16, 16]
+observed: |
+  python3 3.15.2, main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734) and /usr/bin/python3.14
+  (3.14.4), twice on each: REPRODUCED.
+  [16, 17, 16]
+promised_by: |
+  Doc/library/pprint.rst:55-57, width: "The desired maximum number of characters per line in the output. If a
+  structure cannot be formatted within the width constraint, a best effort will be made."
+cause: |
+  Lib/pprint.py:959 `last = len(object) // 4 * 4` is len(object) for a multiple of 4, and :960 range(0, len(object), 4)
+  ends before it, so that :963-964 never subtracts the allowance.
+possible_fix: |
+  last = (len(object) - 1) // 4 * 4
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs --repo python/cpython pprint bytes width",
+            "gh search issues --include-prs --repo python/cpython _wrap_bytes_repr",
+            "gh search issues --include-prs --repo python/cpython pprint bytes allowance",
+            "gh search issues --include-prs --repo python/cpython pprint line longer than width"]
+  bugforge: "no entry; row 50 is about pprint.saferepr and RecursionError"
+lean:
+  property: PyLean.TextLibs.Pp.LastFits
+  theorem: PyLean.TextLibs.Pp.lastFits_refuted

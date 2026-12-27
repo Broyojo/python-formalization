@@ -1,0 +1,49 @@
+id: textlibs-pprint-sort-cycle
+title: "pprint: sorted dicts and sets with keys of three types can depend on the order of insertion"
+priority: P5
+kind: wrong-result
+module: textlibs
+files: [Lib/pprint.py]
+functions: ["_safe_key.__lt__"]
+status: new
+summary: |
+  _safe_key compares numbers by value and what cannot be compared by the name of the type. So 5.0 < frozenset() < 1
+  (float, frozenset, int) and 1 < 5.0: the order has a cycle, and what sorted() makes of it depends on the order before.
+  pformat of equal dicts with the keys 5.0, 1 and frozenset() gives three different texts.
+likelihood: |
+  Very low: a float, a larger or smaller int and a key whose type name stands between "float" and "int".
+maybe_intended: |
+  Perhaps: the class says that it is a fallback for what has no order. But for each two types alone the order is fine.
+reproducer: |
+  from itertools import permutations
+  from pprint import pformat
+  r = {pformat(dict.fromkeys(p)) for p in permutations([5.0, frozenset(), 1])}
+  print(sorted(r))
+  if len(r) > 1:
+      print('REPRODUCED textlibs-pprint-sort-cycle')
+expected: |
+  One text for all six orders.
+observed: |
+  python3 3.15.2, main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734) and /usr/bin/python3.14
+  (3.14.4), twice on each: REPRODUCED.
+  Three texts.
+promised_by: |
+  Doc/library/pprint.rst:82-84, sort_dicts: "If True, dictionaries will be formatted with their keys sorted,
+  otherwise they will be displayed in insertion order (the default)."
+cause: |
+  Lib/pprint.py:101-106: the fallback at :105-106 is taken for each pair on its own, and mixes with the order of numbers
+  of different types.
+possible_fix: |
+  Compare by the name of the type first unless both are numbers, for which one name is used.
+duplicates:
+  issues:
+    - {number: 66910, state: closed, relation: "related: the output was not stable for keys whose order depended on id(); fixed by sorting by the name of the type"}
+    - {number: 59203, state: closed, relation: "related: other exceptions of the comparison"}
+  queries: ["gh search issues --include-prs --repo python/cpython pprint sort unorderable",
+            "gh search issues --include-prs --repo python/cpython _safe_key",
+            "gh search issues --include-prs --repo python/cpython pprint sort_dicts order mixed",
+            "gh search issues --include-prs --repo python/cpython pprint dict keys different types"]
+  bugforge: "no entry; row 50 is about pprint.saferepr and RecursionError"
+lean:
+  property: PyLean.TextLibs.Pp.KeyTransitive
+  theorem: PyLean.TextLibs.Pp.keyTransitive_refuted
