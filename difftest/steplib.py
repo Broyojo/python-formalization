@@ -376,7 +376,7 @@ def run(cfg, f, args, kw=None):
         assert "to unpack" in str(e) or "No active" in str(e)
         r = {"r": enc(X[type(e).__name__](str(e)))}
     except AttributeError as e:
-        assert str(e).startswith("'NoneType' object")
+        assert str(e).startswith("'NoneType' object"), e
         r = {"r": enc(X["AttributeError"](str(e)))}
     flush()
     return {"ok": [r, S.log]}
