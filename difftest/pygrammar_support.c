@@ -2,6 +2,7 @@
    The sources are included as they are, so the functions under test are the ones of the release; only the generated parser is a stub.
    A state is a dict of offsets into one block of memory. Py_FatalError jumps back and gives its message. */
 #define Py_BUILD_CORE 1
+#define Py_BUILD_CORE_MODULE 1
 #include <Python.h>
 #include <setjmp.h>
 static jmp_buf fatal_jump;
@@ -109,13 +110,15 @@ static int scripted_set_readline(struct tok_state *tok, const char *enc) {
     return sr_rc;
 }
 
+#define IS(n) (strcmp(fn, n) == 0)
+#include "pygrammar_support_peg.h"
+
 /* run(fn, state, args) -> (result, state) or the message of Py_FatalError */
 PyObject *tok_run(const char *fn, PyObject *st, PyObject *a) {
     struct tok_state *tok = load(st);
     volatile long r = 0;
     PyObject *extra = NULL;
     if (setjmp(fatal_jump)) { PyErr_Clear(); return PyUnicode_FromString(fatal_msg); }
-#define IS(n) (strcmp(fn, n) == 0)
     long c = geti(a, "c", 0);
     const char *msg = has(a, "msg") ? PyUnicode_AsUTF8(item(a, "msg")) : NULL;
     if (IS("containsNull")) r = contains_null_bytes(B + geti(a, "p", 0), geti(a, "n", 0));
@@ -169,7 +172,15 @@ PyObject *tok_run(const char *fn, PyObject *st, PyObject *a) {
         N(t->tok_mode_stack_index); N(t->tok_extra_tokens); N(t->comment_newline); N(t->implicit_newline); N(t->barry_as_bdfl);
         _PyTokenizer_Free(t);
     }
-    else { PyErr_SetString(PyExc_KeyError, fn); return NULL; }
+    else {
+        Parser *p = NULL;
+        A = a; seen = PyDict_New();
+        extra = peg_run(fn, tok, st, a, &p);
+        if (!extra) { PyErr_SetString(PyExc_KeyError, fn); return NULL; }
+        PyObject *e = PyErr_GetRaisedException(), *ps = p ? pdump(p) : Py_NewRef(Py_None);
+        extra = Py_BuildValue("(NNN)", extra, ps, seen);
+        PyErr_SetRaisedException(e);
+    }
     if (!extra) extra = PyLong_FromLong(r);
     return Py_BuildValue("(NN)", extra, dump(tok));
 }

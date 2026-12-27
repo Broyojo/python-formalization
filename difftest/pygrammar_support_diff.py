@@ -18,6 +18,7 @@ import warnings
 from pathlib import Path
 
 import common
+import pygrammar_support_peg as peg
 
 ROOT = Path(common.ROOT)
 SRC = next(p for p in (Path(os.environ.get("CPYTHON_SRC", "/nonexistent")), ROOT / "vendor/cpython-3.15",
@@ -27,7 +28,9 @@ SRC = next(p for p in (Path(os.environ.get("CPYTHON_SRC", "/nonexistent")), ROOT
 def build():
     with tempfile.TemporaryDirectory() as d:
         so = Path(d, "support.so")
-        inc = [SRC, SRC / "Include", SRC / "Include/internal", SRC / "Parser", sysconfig.get_path("include")]
+        table = re.search(r"static const int n_keyword_lists.*?\n};\n", (SRC / "Parser/parser.c").read_text(), re.S)
+        Path(d, "support_keywords.h").write_text(table.group())
+        inc = [d, ROOT / "difftest", SRC, SRC / "Include", SRC / "Include/internal", SRC / "Parser", sysconfig.get_path("include")]
         subprocess.run(["gcc", "-O1", "-w", "-DNDEBUG", "-shared", "-fPIC", *(f"-I{i}" for i in inc), "-o", so,
                         ROOT / "difftest/pygrammar_support.c"], check=True)
         return ctypes.PyDLL(str(so))
@@ -111,22 +114,27 @@ def warn_env(hooks):
 
 
 def run_tok(c):
-    st = {k: raw(v) for k, v in c["st"].items() if k not in ("script", "filename", "module")}
+    st = {k: raw(v) for k, v in c["st"].items() if k not in ("script", "filename", "module", "toks")}
     st["mem"] = raw(c["st"].get("mem", []))
     for k in ("filename", "module"):
         st[k] = text(c["st"].get(k))
     st["script"] = [(rc, bytes(b), done, move) for rc, b, done, move in c["st"].get("script", [])]
-    a = {k: raw(v) for k, v in c["args"].items() if k != "warn"}
+    fn = c["fn"][4:]
+    if fn in peg.FNS:
+        a = peg.to_args(c["args"], CLS)
+        st["toks"] = [tuple(raw(x) if i == 1 else x for i, x in enumerate(t)) for t in c["st"].get("toks", [])]
+    else:
+        a = {k: raw(v) for k, v in c["args"].items() if k != "warn"}
     if "cat" in a:
         a["cat"] = CLS[a["cat"]]
     if a.get("exc"):
         a["exc"] = CLS[a["exc"]["mro"][0]](a["exc"]["msg"])
     warn_env(c["args"].get("warn", []))
-    r = LIB.tok_run(c["fn"][4:].encode(), st, a)
+    r = LIB.tok_run(fn.encode(), st, a)
     if isinstance(r, str):
         return {"ok": r}
     v, d = r
-    v = list(v) if isinstance(v, (bytes, tuple)) else v
+    v = peg.result(fn, v) if fn in peg.FNS else list(v) if isinstance(v, (bytes, tuple)) else v
     out = [list(d[k]) if isinstance(d[k], bytes) else d[k] for k in FIELDS]
     for w in CALLS:
         w[4] = None if w[4] is None else list(map(ord, w[4]))
@@ -209,6 +217,9 @@ SET_ERR = [LookupError, SyntaxError, SubSyntaxError, ValueError, UnicodeError, O
 def gen(rng):
     fn = rng.choice(ONLY)
     st, a = state(rng), {}
+    if fn in peg.FNS:
+        a = peg.gen(rng, fn, st, hooks(rng))
+        return {"mod": "pygrammar", "fn": "sup." + fn, "st": st, "args": a}
     if fn == "containsNull":
         n = len(st["mem"])
         a = {"p": rng.randint(0, n), "n": rng.randint(0, n + 2)}
@@ -274,7 +285,7 @@ def gen(rng):
 
 ONLY = ["containsNull", "nextc", "backup", "lookahead", "verifyEnd", "verifyIdentifier", "decimalTail", "continuationLine", "syntaxerror",
         "syntaxerrorKnown", "indenterror", "warnInvalidEscape", "parserWarn", "normalName", "codingSpec", "checkCodingSpec", "tokenSetup",
-        "typeCommentSetup", "tokNew"]
+        "typeCommentSetup", "tokNew", *peg.FNS]
 
 if __name__ == "__main__":
     if "--only" in sys.argv:

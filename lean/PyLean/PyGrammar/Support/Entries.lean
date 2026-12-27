@@ -2,6 +2,10 @@ import PyLean.Registry
 import PyLean.PyGrammar.Support.IdentLaw
 import PyLean.PyGrammar.Support.CookieLaw
 import PyLean.PyGrammar.Support.StateLaw
+import PyLean.PyGrammar.Support.PegLaw
+import PyLean.PyGrammar.Support.OffsetLaw
+import PyLean.PyGrammar.Support.NumLaw
+import PyLean.PyGrammar.Support.StrLaw
 
 /-! Registry entries for `PyGrammar/Support`. -/
 
@@ -93,6 +97,118 @@ def stateEntries : List Entry := [
     prop := ``TokenLaw, thm := some ``tokenLaw_proven
     notes := "Three laws, one per function, each unique with three refuted functions. The assert that both pointers are NULL or neither is not assumed." } ]
 
-def entries : List Entry := lexerEntries ++ helperEntries ++ stateEntries
+def parserEntries : List Entry := [
+  { id := "pygrammar-sup-interactive-exit", pyFile := "Parser/pegen.c", pyFns := ["_PyPegen_interactive_exit"]
+    statement := "_PyPegen_interactive_exit(p) returns NULL, and if the caller of the parser gave a place for an error code it holds E_EOF (11) after it, whatever it held; without one nothing happens."
+    source := "Parser/pegen.c:18-24", status := .proven
+    prop := ``ExitLaw, thm := some ``exitLaw_proven
+    notes := "Unique. Refuted: code kept, code without a place, E_DONE, a result." },
+  { id := "pygrammar-sup-offset-line", pyFile := "Parser/pegen.c", pyFns := ["_PyPegen_byte_offset_to_character_offset_line"]
+    statement := "_PyPegen_byte_offset_to_character_offset_line(line, col, end), for a str without surrogates and end at most its length in UTF-8: from the first byte of a character it is the number of characters that start from there and before end; from inside a character, with col < end, it is -1 with ValueError 'Invalid UTF-8 sequence'; for end <= col it is 0."
+    source := "Parser/pegen.c:27-49", status := .proven
+    prop := ``OffsetLineLaw, thm := some ``offsetLineLaw_proven
+    notes := "Positions are bytes of the UTF-8 text and results are characters. Unique there. Refuted: the difference in bytes, the character that holds end left out, a start inside a character not seen. Limit: past the end the C code reads what follows the string." },
+  { id := "pygrammar-sup-offset-raw", pyFile := "Parser/pegen.c", pyFns := ["_PyPegen_byte_offset_to_character_offset_raw"]
+    statement := "_PyPegen_byte_offset_to_character_offset_raw(str, col): on the UTF-8 of any text without NUL it is the number of characters that start before byte col, where the final NUL is one more character and nothing follows it; on any bytes it is the length of the first col bytes, NUL included, decoded with 'replace'."
+    source := "Parser/pegen.c:52-66", status := .proven
+    prop := ``OffsetRawLaw, thm := some ``offsetRawLaw_proven
+    notes := "The first part rests on a proof that the decoder makes one character of each and one U+FFFD of a character cut short. Unique. Refuted: the column itself, the end without the NUL, one byte less, an error past the end. col is not negative (assert)." },
+  { id := "pygrammar-sup-offset-str", pyFile := "Parser/pegen.c", pyFns := ["_PyPegen_byte_offset_to_character_offset"]
+    statement := "_PyPegen_byte_offset_to_character_offset(line, col): with a surrogate in line it is -1 with the UnicodeEncodeError of PyUnicode_AsUTF8; else the number of characters that start before byte col, where the text ends at its first NUL, which counts."
+    source := "Parser/pegen.c:69-76", status := .proven
+    prop := ``OffsetStrLaw, thm := some ``offsetStrLaw_proven
+    notes := "Unique. Refuted: surrogates let through, columns in characters, the exception with another result." },
+  { id := "pygrammar-sup-keyword", pyFile := "Parser/pegen.c", pyFns := ["_get_keyword_or_name_type"]
+    statement := "_get_keyword_or_name_type(p, token), for every table whose list n holds words of n bytes: the type of the reserved word that the name is, else NAME, also for a name longer than every list. The table of Parser/parser.c is such a table, with 35 words, those of keyword.kwlist."
+    source := "Parser/pegen.c:163-179; Parser/parser.c:20-80", status := .proven
+    prop := ``KeyLaw, thm := some ``keyLaw_proven
+    notes := "The name has no NUL and end_col_offset - col_offset is its length, as the tokenizer makes it. Unique there. Refuted: a common beginning is enough, last list not searched, first word of a list only." },
+  { id := "pygrammar-sup-init-token", pyFile := "Parser/pegen.c", pyFns := ["initialize_token"]
+    statement := "initialize_token(p, token, new, type), for every state: the token gets the type (a name that of its reserved word), the bytes, the metadata, the level and the lines; both columns count from starting_col_offset if the tokenizer is on starting_lineno; its memos stay; fill goes up by one. Then for ERRORTOKEN the result is that of _Pypegen_raise_decode_error if the tokenizer is at E_DECODE, else of _Pypegen_tokenizer_error, else 0."
+    source := "Parser/pegen.c:182-220", status := .proven
+    prop := ``InitTokenLaw, thm := some ``initTokenLaw_proven
+    notes := "The two error functions are arbitrary. Unique. Refuted: shift on every line, no reserved words, E_DECODE for all errors, metadata lost." },
+  { id := "pygrammar-sup-expect-forced", pyFile := "Parser/pegen.c", pyFns := ["_PyPegen_expect_forced_result"]
+    statement := "_PyPegen_expect_forced_result(p, result, expected): NULL and nothing else if error_indicator is 1, even with a result; else the result; else NULL after one call that raises SyntaxError 'expected (<expected>)'."
+    source := "Parser/pegen.c:422-432", status := .proven
+    prop := ``ForcedLaw, thm := some ``forcedLaw_proven
+    notes := "_PyPegen_raise_error is arbitrary. Unique. Refuted: error_indicator not looked at, the result passed on after an error, another message." },
+  { id := "pygrammar-sup-identifier", pyFile := "Parser/pegen.c", pyFns := ["_PyPegen_new_identifier"]
+    statement := "_PyPegen_new_identifier(p, n), for every byte string, import and normalize: malformed UTF-8 is its UnicodeDecodeError; ASCII is taken as it is; other text goes through unicodedata.normalize('NFKC', text), imported once, whose exceptions come out and whose result, if not a str, is TypeError; None, True and False, after that, are ValueError; else the text is the result. After every exception the result is NULL and error_indicator is 1."
+    source := "Parser/pegen.c:495-562", status := .proven
+    prop := ``IdLaw, thm := some ``idLaw_proven
+    notes := "Unique. Refuted: ASCII normalized, nothing normalized, constants not looked for after normalization, other types let through. Limits: the type name in the message is cut after 200 characters of ASCII; interning is not shown." },
+  { id := "pygrammar-sup-string-token", pyFile := "Parser/pegen.c", pyFns := ["_PyPegen_string_token"]
+    statement := "_PyPegen_string_token(p), for every state and _PyPegen_fill_token: if all tokens are used the next is read, and a failure gives NULL and error_indicator 1; then a token of type STRING is the result and mark goes up; another gives NULL and stays."
+    source := "Parser/pegen.c:592-595, :404-419", status := .proven
+    prop := ``StringTokenLaw, thm := some ``stringTokenLaw_proven
+    notes := "This is the whole of _PyPegen_expect_token at STRING. Unique. Refuted: NAME, mark kept, error_indicator not set." },
+  { id := "pygrammar-sup-parse-number", pyFile := "Parser/pegen.c", pyFns := ["parsenumber_raw", "parsenumber"]
+    statement := "For every NUMBER token: parsenumber drops the underscores and is parsenumber_raw of the rest. parsenumber_raw gives a decimal, 0x, 0o or 0b integer below 2**63 its value at once; the text of a larger one goes to PyLong_FromString, whose exception comes out; with a point, an exponent or j it is what PyOS_string_to_double makes of the text, as float, or as complex with real part 0 if it ends with j or J."
+    source := "Parser/pegen.c:615-656, :659-685; Python/mystrtoul.c:100-301", status := .proven
+    prop := ``NumLaw, thm := some ``numLaw_proven
+    notes := "Two laws, one per function, each unique on number tokens with three or four refuted functions. PyOS_strtoul and PyOS_strtol are modelled with ERANGE and the conversion to long; that the first branch for 2**63 to 2**64-1 and the one for ERANGE agree is part of the proof. PyLong_FromString and PyOS_string_to_double are arbitrary." },
+  { id := "pygrammar-sup-number-token", pyFile := "Parser/pegen.c", pyFns := ["_PyPegen_number_token"]
+    statement := "_PyPegen_number_token(p), for every state and callee: NULL if the next token is no NUMBER; with an underscore and feature_version < 6 the SyntaxError 'Underscores in numeric literals are only supported in Python 3.6 and greater' and error_indicator 1; else the Constant with the value of parsenumber, no kind and the place of the token; if that raises, error_indicator is 1 and the exception stays, but an exact ValueError becomes SyntaxError '<text> - Consider hexadecimal for huge integer literals to avoid decimal conversion limits.' on the lines of the token without columns."
+    source := "Parser/pegen.c:688-741", status := .proven
+    prop := ``NumTokLaw, thm := some ``numTokLaw_proven
+    notes := "_PyPegen_expect_token at NUMBER is stated in the same law; parsenumber is pygrammar-sup-parse-number. Unique. Refuted: underscore error without error_indicator, every exception turned into the hint, columns in the hint, wrong end." },
+  { id := "pygrammar-sup-bad-single", pyFile := "Parser/pegen.c", pyFns := ["bad_single_statement"]
+    statement := "bad_single_statement(p) is true exactly if the buffer, from cur to the NUL, holds a byte that is no space, tab, newline or form feed and has no # before it on its line."
+    source := "Parser/pegen.c:747-770", status := .proven
+    prop := ``SingleLaw, thm := some ``singleLaw_proven
+    notes := "Unique. Refuted: comments count, only the first comment is skipped, carriage returns are blank." },
+  { id := "pygrammar-sup-parser-flags", pyFile := "Parser/pegen.c", pyFns := ["compute_parser_flags"]
+    statement := "compute_parser_flags(flags): NULL gives 0; else bit 1 of the result is bit 9 of cf_flags (DONT_IMPLY_DEDENT), bit 4 is bit 11 (IGNORE_COOKIE), bit 5 is bit 22 (BARRY_AS_BDFL), bit 6 is bit 12 (TYPE_COMMENTS), bit 8 is bit 14 (ALLOW_INCOMPLETE_INPUT), and all others are 0."
+    source := "Parser/pegen.c:773-795", status := .proven
+    prop := ``FlagsLaw, thm := some ``flagsLaw_proven
+    notes := "For every cf_flags. Unique. Refuted: flags passed through, ALLOW_INCOMPLETE_INPUT dropped, DONT_IMPLY_DEDENT always." },
+  { id := "pygrammar-sup-parser-new", pyFile := "Parser/pegen.c", pyFns := ["_PyPegen_Parser_New"]
+    statement := "_PyPegen_Parser_New(tok, start_rule, flags, feature_version, errcode, source, arena), whatever malloc finds in the memory: a parser with one zero token, mark, fill and all counters 0, size 1, n_keyword_lists -1, room for ten type comments, the arguments, and tok with type_comments from bit 6 of flags. If one of the four allocations fails: NULL and MemoryError, with type_comments set unless it was the first."
+    source := "Parser/pegen.c:800-857", status := .proven
+    prop := ``NewPLaw, thm := some ``newPLaw_proven
+    notes := "Unique. Refuted: a field left as malloc found it, type comments always, NULL without an exception, no token allocated. The keyword tables and the arena are compared by the difftest only." },
+  { id := "pygrammar-sup-reset-parser", pyFile := "Parser/pegen.c", pyFns := ["reset_parser_state_for_error_pass"]
+    statement := "reset_parser_state_for_error_pass(p), for every state: last_stmt_location is 0, the first fill tokens lose their memos and nothing else, mark is 0, call_invalid_rules 1, and the tokenizer at a prompt stops asking for lines; all else is as it was."
+    source := "Parser/pegen.c:872-886", status := .proven
+    prop := ``ResetLaw, thm := some ``resetLaw_proven
+    notes := "Unique. Refuted: memos kept, invalid rules off, tokens forgotten, prompt still asked." },
+  { id := "pygrammar-sup-end-of-source", pyFile := "Parser/pegen.c", pyFns := ["_is_end_of_source"]
+    statement := "_is_end_of_source(p) is true exactly if the tokenizer stopped with E_EOF, E_EOFS or E_EOLS."
+    source := "Parser/pegen.c:889-892", status := .proven
+    prop := ``EndLaw, thm := some ``endLaw_proven
+    notes := "Unique. Refuted: E_EOF only, every error, E_DONE too." },
+  { id := "pygrammar-sup-run-from-string", pyFile := "Parser/pegen.c", pyFns := ["_PyPegen_run_parser_from_string"]
+    statement := "_PyPegen_run_parser_from_string(str, start_rule, filename, flags, arena, module), for every tokenizer constructor and parser run: the tokenizer is _PyTokenizer_FromUTF8 with PyCF_IGNORE_COOKIE, else _PyTokenizer_FromString, with exec_input for Py_file_input only; if it gives NULL the result is NULL with its exception after _PyTokenizer_raise_init_error(filename), or MemoryError; else the parser of _PyPegen_Parser_New runs once and its result and exception are the result. It sees the file name, the module, barry_as_bdfl from CO_FUTURE_BARRY_AS_BDFL, the parser flags, no errcode, and cf_feature_version with PyCF_ONLY_AST, else 15."
+    source := "Parser/pegen.c:1052-1096", status := .proven
+    prop := ``RunLaw, thm := some ``runLaw_proven
+    notes := "Unique. Refuted: cf_feature_version without PyCF_ONLY_AST, the cookie looked at always, the exception without the file name, the module dropped." },
+  { id := "pygrammar-sup-error-line", pyFile := "Parser/pegen_errors.c", pyFns := ["get_error_line_from_tokenizer_buffers"]
+    statement := "get_error_line_from_tokenizer_buffers(p, lineno), for every text: empty if a prompt has no source yet; else line lineno (from starting_lineno if that is not 0) of the source of the statement at a prompt or of the string, at most the line after the last newline that has been read, at least the first, without its newline, decoded with 'replace'."
+    source := "Parser/pegen_errors.c:244-284", status := .proven
+    prop := ``ErrLineLaw, thm := some ``errLineLaw_proven
+    notes := "The end of what has been read is interactive_src_end or inp; if it is before the text, the end of the text. Unique. Refuted: empty line past the end, lines from 0, starting_lineno not used." },
+  { id := "pygrammar-sup-stack-overflow", pyFile := "Parser/pegen_errors.c", pyFns := ["_Pypegen_stack_overflow"]
+    statement := "_Pypegen_stack_overflow(p), for every state: error_indicator is 1 and the exception is MemoryError 'Parser stack overflowed - Python source too complex to parse', in place of any other; nothing else changes."
+    source := "Parser/pegen_errors.c:427-432", status := .proven
+    prop := ``OverflowLaw, thm := some ``overflowLaw_proven
+    notes := "Unique. Refuted: an earlier exception kept, error_indicator not set, level reset." },
+  { id := "pygrammar-sup-warn-escape", pyFile := "Parser/string_parser.c", pyFns := ["warn_invalid_escape_sequence"]
+    statement := "warn_invalid_escape_sequence(p, buffer, first_invalid_escape, t), for every state and warnings filter: 0 and nothing else in the second pass, and for a brace in FSTRING_MIDDLE, FSTRING_END, TSTRING_MIDDLE or TSTRING_END; else one warning, SyntaxWarning from feature version 12 on, else DeprecationWarning, with the octal text (three characters) for a digit from 4 to 7, on the line of the token plus the newlines before the escape. If it raises that category or a subclass: -1, known_err_token is t, and SyntaxError with the shorter text from column col - 1 to col + 1 of that line, in bytes, where col counts from the last newline, or from the token plus its opening quotes; another exception stays, with -1; else 0."
+    source := "Parser/string_parser.c:14-119", status := .proven
+    prop := ``WarnEscLaw, thm := some ``warnEscLaw_proven
+    notes := "RAISE_ERROR_KNOWN_LOCATION is arbitrary and gets these arguments. Unique. The string prefix is not counted, as in the source, so the column of b'..' is one less. Refuted: warning in the second pass, column of a later line from the token, SyntaxWarning for old versions, every exception turned. Limit: code run by the filter does not reach the parser." },
+  { id := "pygrammar-sup-decode-utf8", pyFile := "Parser/string_parser.c", pyFns := ["decode_utf8"]
+    statement := "decode_utf8(&s, end): the longest run of bytes from 0x80 on at s is decoded, strictly, with its UnicodeDecodeError, and s is moved past all of it, also after an error."
+    source := "Parser/string_parser.c:122-132", status := .proven
+    prop := ``DecLaw, thm := some ``decLaw_proven
+    notes := "Unique. Refuted: one character of two bytes, the whole text, the pointer kept after an error." },
+  { id := "pygrammar-sup-bytes-escapes", pyFile := "Parser/string_parser.c", pyFns := ["decode_bytes_with_escapes"]
+    statement := "decode_bytes_with_escapes(p, s, len, t), for every decoder, filter and state: an exception of _PyBytes_DecodeEscape2 comes out with NULL; without an invalid escape the bytes are the result; else warn_invalid_escape_sequence is called once with the string and the place of the first one, and the bytes are the result unless it gives less than 0, when it is NULL with that exception."
+    source := "Parser/string_parser.c:221-239", status := .proven
+    prop := ``BytesLaw, thm := some ``bytesLaw_proven
+    notes := "warn_invalid_escape_sequence is the mirror of pygrammar-sup-warn-escape. Unique. Refuted: result in spite of the error, no warning, place of the escape lost." } ]
+
+def entries : List Entry := lexerEntries ++ helperEntries ++ stateEntries ++ parserEntries
 
 end PyLean.PyGrammar.Support
