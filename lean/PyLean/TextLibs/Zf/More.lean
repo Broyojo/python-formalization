@@ -44,7 +44,7 @@ structure Inverts {D : Type} (I : Decomp D) (new : D) (tails : Bool) (k c : B) (
       (0 < n ∨ tails = false ∧ I.needs s = false → 0 < i ∨ 0 < j ∨ I.eof (I.run s ((k.drop x).take n) (some m)).2 = true ∨ tails = false ∧ I.needs (I.run s ((k.drop x).take n) (some m)).2 = true)
   done : ∀ x y s, At x y s → I.eof s = true → y = c.length ∧ I.flush s = []
   last : ∀ y s, At k.length y s → I.eof s = false → if tails = true then I.flush s = c.drop y else I.needs s = true → y = c.length
-/-- `io.BufferedIOBase.readline(limit)` (Modules/_io/iobase.c:569-664) of an object with `peek` -/
+/-- `io.BufferedIOBase.readline(limit)` (Modules/_io/iobase.c:568-677) of an object with `peek` -/
 def baseLine {U O : Type} (W : ExtW U O) (fuel : Nat) (limit : Int) : Nat → B → X U O B
   | 0, _ => raise .modelFuel
   | n + 1, b => do

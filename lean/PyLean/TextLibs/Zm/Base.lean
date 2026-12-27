@@ -3,7 +3,7 @@ import PyLean.TextLibs.Zf.RecSpec
 import PyLean.Binary64.Model
 
 /-!
-Lib/zipfile/__init__.py:1416-2436, CPython 3.15.2: what the methods of `ZipFile` share. An object is a record of its attributes. The `ZipInfo` objects that exist are a list, and an object is named by its place in it, so two names of one object see each other's changes. File objects are numbers; each call of one is a step outside.
+Lib/zipfile/__init__.py:1417-2436, CPython 3.15.2: what the methods of `ZipFile` share. An object is a record of its attributes. The `ZipInfo` objects that exist are a list, and an object is named by its place in it, so two names of one object see each other's changes. File objects are numbers; each call of one is a step outside.
 -/
 
 set_option linter.deprecated false

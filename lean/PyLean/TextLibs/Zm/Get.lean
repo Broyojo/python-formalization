@@ -29,11 +29,11 @@ def tooNew (v : Nat) : PyExc := notImpl (str (cs "zip file version " ++ Zf.dec (
 def fromDos (d t : Nat) : List Int := [((d / 512 + 1980 : Nat) : Int), ((d / 32 % 16 : Nat) : Int), ((d % 32 : Nat) : Int), ((t / 2048 : Nat) : Int), ((t / 32 % 64 : Nat) : Int), ((t % 32 * 2 : Nat) : Int)]
 /-- `ZipInfo(filename)` -/
 def newInfo (o : Os) (name : T) : M U Info := do let ((), i) ← within ({} : Info) (initInfo o name [1980, 1, 1, 0, 0, 0]); return i
-/-- The bytes of a name as text (:1595-1600, :1777-1781): UTF-8, or `metadata_encoding`, or cp437 -/
+/-- The bytes of a name as text (:1601-1606, :1787-1791): UTF-8, or `metadata_encoding`, or cp437 -/
 def decodeName (utf : Bool) (d : B) : Z U T := do
   let z ← self_
   if utf = true then lift (decUtf8 d) else if (z.menc.getD []) ≠ [] then low (W.decode (z.menc.getD []) d) else return decCp437 d
-/-- One pass of the loop (:1589-1631): the new `total` and what is left of the data -/
+/-- One pass of the loop (:1590-1634): the new `total` and what is left of the data -/
 def oneRecord (concat : Int) (total : Int) (rest : B) : Z U (Int × B) := do
   let c := rest.take 46
   if c.length ≠ 46 then raise (badZip "Truncated central directory")
@@ -72,7 +72,7 @@ def insertBy (key : Nat → Int) (x : Nat) : List Nat → List Nat
   | y :: r => if key x ≤ key y then x :: y :: r else y :: insertBy key x r
 /-- `sorted(l, key=key)`, which keeps the order of equal keys -/
 def sortBy (key : Nat → Int) (l : List Nat) : List Nat := l.foldr (insertBy key) []
-/-- `for zinfo in ...: zinfo._end_offset = end_offset; end_offset = zinfo.header_offset` (:1638-1640) -/
+/-- `for zinfo in ...: zinfo._end_offset = end_offset; end_offset = zinfo.header_offset` (:1636-1640) -/
 def setEnds : List Nat → Int → Z U Unit
   | [], _ => return ()
   | r :: l, e => do
@@ -106,9 +106,9 @@ def realGet : Z U Unit := do
 
 /-- The argument `file`: path-like, a str, or any other object -/
 inductive FileArg (P : Type) | like (p : P) | name (t : T) | obj (n : Nat)
-/-- `modeDict` (:1483-1484) -/
+/-- `modeDict` (:1482-1483) -/
 def modeDict : List (T × T) := [(cs "r", cs "rb"), (cs "w", cs "w+b"), (cs "x", cs "x+b"), (cs "a", cs "r+b"), (cs "r+b", cs "w+b"), (cs "w+b", cs "wb"), (cs "x+b", cs "xb")]
-/-- `while True: try: io.open(...)` (:1486-1494) -/
+/-- `while True: try: io.open(...)` (:1485-1493) -/
 def openLoop (file : T) : Nat → T → M U Nat
   | 0, _ => raise .modelFuel
   | k + 1, m => tryX (W.openF file m) fun e => if W.isOS e = true then match modeDict.lookup m with
@@ -125,7 +125,7 @@ def initNew : Z U Unit := do
     set_ fun z => { z with seekable := false }
     return false) else none
   if ok = true then tryX (do fpSeek W (← self_).startDir none) fun e => if attrOs W e = true then some (set_ fun z => { z with seekable := false }) else none
-/-- `mode == 'a'` (:1522-1536) -/
+/-- `mode == 'a'` (:1522-1535) -/
 def initAppend : Z U Unit := tryX (do
     realGet W
     fpSeek W (← self_).startDir none) fun e => if W.isBad e = true then some (do
@@ -133,7 +133,7 @@ def initAppend : Z U Unit := tryX (do
       set_ fun z => { z with didModify := true }
       let p ← fpTell W
       set_ fun z => { z with startDir := p }) else none
-/-- `except: fp = self.fp; self.fp = None; self._fpclose(fp); raise` -/
+/-- `except: fp = self.fp; self.fp = None; self._fpclose(fp); raise` (:1538-1542) -/
 def giveUp (e : PyExc) : Z U Unit := do
   let z ← self_
   set_ fun z => { z with fp := none }
@@ -240,7 +240,7 @@ def fmtLocal : List F := [.b, .b, .h, .h, .h, .h, .l, .l, .l, .h, .h]
 def sigFile : B := [80, 75, 3, 4]
 def differ (o : T) (f : B) : PyExc := badZip (str (cs "File name in directory " ++ unicodeRepr o ++ cs " and header " ++ PyLean.TextLibs.Re.bytesRepr f ++ cs " differ."))
 def bomb (o : T) : T := cs "Overlapped entries: " ++ unicodeRepr o ++ cs " (possible zip bomb)"
-/-- The local header up to the contents (:1762-1783); the `_SharedFile` is the object -/
+/-- The local header up to the contents (:1767-1785); the `_SharedFile` is the object -/
 def pastHeader (n : Nat) (i : Info) : M (Shared × (Zip × U)) (List Nat × B) := do
   let h ← shRead (shOf W n) 30
   if h.length ≠ 30 then raise (badZip "Truncated file header")
@@ -251,7 +251,7 @@ def pastHeader (n : Nat) (i : Info) : M (Shared × (Zip × U)) (List Nat × B) :
   if bit i.flags 5 = true then raise (notImpl "compressed patched data (flag bit 5)")
   if bit i.flags 6 = true then raise (notImpl "strong encryption (flag bit 6)")
   return (u, f)
-/-- The name in the header and the end of the member (:1785-1807) -/
+/-- The name in the header and the end of the member (:1787-1809) -/
 def checkMember (i : Info) (u : List Nat) (f : B) : M (Shared × (Zip × U)) Unit := do
   let name ← low (decodeName W (bit (u.getD 2 0 : Nat) 11) f)
   if name ≠ i.orig then raise (differ i.orig f)
@@ -261,7 +261,7 @@ def checkMember (i : Info) (u : List Nat) (f : B) : M (Shared × (Zip × U)) Uni
     let p ← shTell
     if p + i.csize > e then
       if some e = i.headerOffset then low (low (W.warn (bomb i.orig))) else raise (badZip (str (bomb i.orig)))
-/-- The password that is used (:1809-1822); `nm` is `repr(name)` -/
+/-- The password that is used (:1811-1822); `nm` is `repr(name)` -/
 def pickPwd (i : Info) (nm : T) (own : Option B) (p : Pwd) : Py (Option B) :=
   if bit i.flags 0 = true then
     let p := if p.truth = true then p else match own with | some b => .bytes b | none => .none_
@@ -276,7 +276,7 @@ def openTry (n : Nat) (i : Info) (nm : T) (p : Pwd) : M (Shared × (Zip × U)) (
   let p ← lift (pickPwd i nm (← low self_).pwd p)
   let ((), e) ← within ({} : Ext O) (extInit (extOf W n) n (cs "rb") i p true)
   return e
-/-- `open(zinfo, 'r', pwd)` from :1759 on, for the entry `r` -/
+/-- `open(zinfo, 'r', pwd)` from :1762 on, for the entry `r` -/
 def openRead (r : Nat) (nm : T) (p : Pwd) : Z U (Reader O) := do
   set_ fun z => { z with refCnt := z.refCnt + 1 }
   let z ← self_
@@ -296,7 +296,7 @@ def Nm.repr (z : Zip) : Nm → T
   | .name t => unicodeRepr t
   | .info r => reprInfo W.os (cs "ZipInfo") W.filemode (z.obj r)
 def closedArchive : PyExc := .valueError "Attempt to use ZIP archive that was already closed"
-/-- `open(name, 'r', pwd)` (:1736-1827) -/
+/-- `open(name, 'r', pwd)` (:1738-1827) -/
 def openR (name : Nm) (p : Pwd) : Z U (Reader O) := do
   if (← self_).fp = none then raise closedArchive
   let r ← match name with | .info r => pure r | .name t => getinfo t

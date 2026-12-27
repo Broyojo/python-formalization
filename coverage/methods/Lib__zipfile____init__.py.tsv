@@ -64,35 +64,35 @@ Lib/zipfile/__init__.py	1345	1346	_ZipWriteFile.mode	mode(self)	modelled	zf-writ
 Lib/zipfile/__init__.py	1348	1349	_ZipWriteFile.writable	writable(self)	modelled	zf-write-file	
 Lib/zipfile/__init__.py	1351	1368	_ZipWriteFile.write	write(self, data)	modelled	zf-write-file	
 Lib/zipfile/__init__.py	1370	1413	_ZipWriteFile.close	close(self)	modelled	zf-write-file	
-Lib/zipfile/__init__.py	1448	1542	ZipFile.__init__	__init__(self, file, mode='r', compression=ZIP_STORED, allowZip64=True, compresslevel=None, *, strict_timestamps=True, metadata_encoding=None)	todo		
-Lib/zipfile/__init__.py	1544	1545	ZipFile.__enter__	__enter__(self)	todo		
-Lib/zipfile/__init__.py	1547	1548	ZipFile.__exit__	__exit__(self, type, value, traceback)	todo		
-Lib/zipfile/__init__.py	1550	1562	ZipFile.__repr__	__repr__(self)	todo		
-Lib/zipfile/__init__.py	1564	1640	ZipFile._RealGetContents	_RealGetContents(self)	todo		
-Lib/zipfile/__init__.py	1642	1644	ZipFile.namelist	namelist(self)	todo		
-Lib/zipfile/__init__.py	1646	1649	ZipFile.infolist	infolist(self)	todo		
-Lib/zipfile/__init__.py	1651	1658	ZipFile.printdir	printdir(self, file=None)	todo		
-Lib/zipfile/__init__.py	1660	1674	ZipFile.testzip	testzip(self)	todo		
-Lib/zipfile/__init__.py	1676	1683	ZipFile.getinfo	getinfo(self, name)	todo		
-Lib/zipfile/__init__.py	1685	1692	ZipFile.setpassword	setpassword(self, pwd)	todo		
-Lib/zipfile/__init__.py	1695	1697	ZipFile.comment	comment(self)	todo		
-Lib/zipfile/__init__.py	1700	1710	ZipFile.comment	comment(self, comment)	todo		
-Lib/zipfile/__init__.py	1712	1716	ZipFile.read	read(self, name, pwd=None)	todo		candidates:pyio-bytesio-read-after-seek
-Lib/zipfile/__init__.py	1718	1827	ZipFile.open	open(self, name, mode='r', pwd=None, *, force_zip64=False)	todo		
-Lib/zipfile/__init__.py	1829	1869	ZipFile._open_to_write	_open_to_write(self, zinfo, force_zip64=False)	todo		
-Lib/zipfile/__init__.py	1871	1883	ZipFile.extract	extract(self, member, path=None, pwd=None)	todo		
-Lib/zipfile/__init__.py	1885	1901	ZipFile.extractall	extractall(self, path=None, members=None, pwd=None)	todo		
-Lib/zipfile/__init__.py	1904	1916	ZipFile._sanitize_windows_name	_sanitize_windows_name(cls, arcname, pathsep)	todo		
-Lib/zipfile/__init__.py	1918	1975	ZipFile._extract_member	_extract_member(self, member, targetpath, pwd)	todo		
-Lib/zipfile/__init__.py	1977	1998	ZipFile._writecheck	_writecheck(self, zinfo)	todo		
-Lib/zipfile/__init__.py	2000	2031	ZipFile.write	write(self, filename, arcname=None, compress_type=None, compresslevel=None)	todo		candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
-Lib/zipfile/__init__.py	2033	2064	ZipFile.writestr	writestr(self, zinfo_or_arcname, data, compress_type=None, compresslevel=None)	todo		
-Lib/zipfile/__init__.py	2066	2108	ZipFile.mkdir	mkdir(self, zinfo_or_directory_name, mode=511)	todo		changed-in-3.15:
-Lib/zipfile/__init__.py	2110	2112	ZipFile.__del__	__del__(self)	todo		
-Lib/zipfile/__init__.py	2114	2134	ZipFile.close	close(self)	todo		
-Lib/zipfile/__init__.py	2136	2230	ZipFile._write_end_record	_write_end_record(self)	todo		
-Lib/zipfile/__init__.py	2232	2236	ZipFile._fpclose	_fpclose(self, fp)	todo		
-Lib/zipfile/__init__.py	2242	2246	PyZipFile.__init__	__init__(self, file, mode='r', compression=ZIP_STORED, allowZip64=True, optimize=-1)	todo		
-Lib/zipfile/__init__.py	2248	2326	PyZipFile.writepy	writepy(self, pathname, basename='', filterfunc=None)	todo		changed-in-3.15:
-Lib/zipfile/__init__.py	2328	2366	PyZipFile._get_code	_get_code(self, pathname, basename)	todo		changed-in-3.15: new function
-Lib/zipfile/__init__.py	2369	2436	main	main(args=None)	todo		changed-in-3.15: candidates:calstat-calendar-main-checks,calstat-calendar-main-month-output
+Lib/zipfile/__init__.py	1448	1542	ZipFile.__init__	__init__(self, file, mode='r', compression=ZIP_STORED, allowZip64=True, compresslevel=None, *, strict_timestamps=True, metadata_encoding=None)	todo		awaiting re-review: zm-init
+Lib/zipfile/__init__.py	1544	1545	ZipFile.__enter__	__enter__(self)	todo		awaiting re-review: zm-small
+Lib/zipfile/__init__.py	1547	1548	ZipFile.__exit__	__exit__(self, type, value, traceback)	todo		awaiting re-review: zm-close
+Lib/zipfile/__init__.py	1550	1562	ZipFile.__repr__	__repr__(self)	todo		awaiting re-review: zm-small
+Lib/zipfile/__init__.py	1564	1640	ZipFile._RealGetContents	_RealGetContents(self)	todo		awaiting re-review: zm-contents
+Lib/zipfile/__init__.py	1642	1644	ZipFile.namelist	namelist(self)	todo		awaiting re-review: zm-small
+Lib/zipfile/__init__.py	1646	1649	ZipFile.infolist	infolist(self)	todo		awaiting re-review: zm-small
+Lib/zipfile/__init__.py	1651	1658	ZipFile.printdir	printdir(self, file=None)	todo		awaiting re-review: zm-small
+Lib/zipfile/__init__.py	1660	1674	ZipFile.testzip	testzip(self)	todo		awaiting re-review: zm-open
+Lib/zipfile/__init__.py	1676	1683	ZipFile.getinfo	getinfo(self, name)	todo		awaiting re-review: zm-small
+Lib/zipfile/__init__.py	1685	1692	ZipFile.setpassword	setpassword(self, pwd)	todo		awaiting re-review: zm-small
+Lib/zipfile/__init__.py	1695	1697	ZipFile.comment	comment(self)	todo		awaiting re-review: zm-small
+Lib/zipfile/__init__.py	1700	1710	ZipFile.comment	comment(self, comment)	todo		awaiting re-review: zm-small
+Lib/zipfile/__init__.py	1712	1716	ZipFile.read	read(self, name, pwd=None)	todo		awaiting re-review: zm-open
+Lib/zipfile/__init__.py	1718	1827	ZipFile.open	open(self, name, mode='r', pwd=None, *, force_zip64=False)	todo		awaiting re-review: zm-open,zm-law-one-writer
+Lib/zipfile/__init__.py	1829	1869	ZipFile._open_to_write	_open_to_write(self, zinfo, force_zip64=False)	todo		awaiting re-review: zm-writestr,zm-law-one-writer
+Lib/zipfile/__init__.py	1871	1883	ZipFile.extract	extract(self, member, path=None, pwd=None)	todo		awaiting re-review: zm-extract
+Lib/zipfile/__init__.py	1885	1901	ZipFile.extractall	extractall(self, path=None, members=None, pwd=None)	todo		awaiting re-review: zm-extract
+Lib/zipfile/__init__.py	1904	1916	ZipFile._sanitize_windows_name	_sanitize_windows_name(cls, arcname, pathsep)	todo		awaiting re-review: zm-extract
+Lib/zipfile/__init__.py	1918	1975	ZipFile._extract_member	_extract_member(self, member, targetpath, pwd)	todo		awaiting re-review: zm-extract
+Lib/zipfile/__init__.py	1977	1998	ZipFile._writecheck	_writecheck(self, zinfo)	todo		awaiting re-review: zm-writestr
+Lib/zipfile/__init__.py	2000	2031	ZipFile.write	write(self, filename, arcname=None, compress_type=None, compresslevel=None)	todo		awaiting re-review: zm-write,zm-law-one-writer
+Lib/zipfile/__init__.py	2033	2064	ZipFile.writestr	writestr(self, zinfo_or_arcname, data, compress_type=None, compresslevel=None)	todo		awaiting re-review: zm-writestr,zm-law-members,zm-law-one-writer
+Lib/zipfile/__init__.py	2066	2108	ZipFile.mkdir	mkdir(self, zinfo_or_directory_name, mode=511)	todo		awaiting re-review: zm-write,zm-law-one-writer
+Lib/zipfile/__init__.py	2110	2112	ZipFile.__del__	__del__(self)	todo		awaiting re-review: zm-close
+Lib/zipfile/__init__.py	2114	2134	ZipFile.close	close(self)	todo		awaiting re-review: zm-close,zm-law-one-writer
+Lib/zipfile/__init__.py	2136	2230	ZipFile._write_end_record	_write_end_record(self)	todo		awaiting re-review: zm-close
+Lib/zipfile/__init__.py	2232	2236	ZipFile._fpclose	_fpclose(self, fp)	todo		awaiting re-review: zm-close
+Lib/zipfile/__init__.py	2242	2246	PyZipFile.__init__	__init__(self, file, mode='r', compression=ZIP_STORED, allowZip64=True, optimize=-1)	todo		awaiting re-review: zm-pyzip
+Lib/zipfile/__init__.py	2248	2326	PyZipFile.writepy	writepy(self, pathname, basename='', filterfunc=None)	todo		awaiting re-review: zm-pyzip
+Lib/zipfile/__init__.py	2328	2366	PyZipFile._get_code	_get_code(self, pathname, basename)	todo		awaiting re-review: zm-pyzip
+Lib/zipfile/__init__.py	2369	2436	main	main(args=None)	todo		awaiting re-review: zm-main

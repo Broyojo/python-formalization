@@ -40,7 +40,7 @@ def nearLimit (n : Int) : Py Bool :=
   let f := Binary64.F64.ofInt n
   if f.isFinite = false then .error (.overflowError "int too large to convert to float")
   else .ok (Binary64.F64.gt (Binary64.F64.mul f (Binary64.F64.ofBits 0x3ff0cccccccccccd)) (Binary64.F64.ofInt 2147483647))
-/-- The entry before its header is written (:1841-1855) -/
+/-- The entry before its header is written (:1841-1852) -/
 def ready (r : Nat) : Z U Unit := do
   let z ← self_
   setObj r fun i => { i with csize := 0 }
@@ -49,7 +49,7 @@ def ready (r : Nat) : Z U Unit := do
   if (z.obj r).ctype = 14 then setObj r fun i => { i with flags := orI i.flags 2 }
   if z.seekable = false then setObj r fun i => { i with flags := orI i.flags 8 }
   if (z.obj r).eattr = 0 then setObj r fun i => { i with eattr := 0o600 * 65536 }
-/-- The header at the present place, and the writer (:1859-1869) -/
+/-- The header at the present place, and the writer (:1861-1869) -/
 def startEntry (r : Nat) (zip64 : Bool) : Z U (Wr O) := do
   let p ← fpTell W
   setObj r fun i => { i with headerOffset := some p }
@@ -121,9 +121,9 @@ def writestr (t : T ⊕ Nat) (data : T ⊕ B) (ctype level : Option Int) : Z U U
   let d ← match data with | .inl s => lift (encUtf8 s) | .inr b => pure b
   let r ← match t with | .inr r => pure r | .inl n => freshInfo W n
   writestrAt W r d ctype level
-/-- The entry that `mkdir` makes of a name (:2073-2082) -/
+/-- The entry that `mkdir` makes of a name (:2076-2081) -/
 def dirInfo (i : Info) (mode : Int) : Info := { i with csize := 0, crc := some 0, eattr := orI (andI (orI 0o40000 mode) 0xFFFF * 65536) 16, fsize := 0 }
-/-- What follows in `mkdir` when the entry is there (:2086-2108) -/
+/-- What follows in `mkdir` when the entry is there (:2085-2108) -/
 def mkdirAt (r : Nat) : Z U Unit := do
   canWrite "."
   withLock W do
@@ -175,12 +175,12 @@ def zWrite (fuel : Nat) (file : P) (arcname : Option T) (ctype level : Option In
 
 /-! ### The directory (:2114-2230) -/
 
-/-- What the record of an entry says of the sizes and the place, and the 64-bit field: `file_size`, `compress_size`, `header_offset`, `extra` (:2141-2168) -/
+/-- What the record of an entry says of the sizes and the place, and the 64-bit field: `file_size`, `compress_size`, `header_offset`, `extra` (:2141-2165) -/
 def dirSizes (i : Info) (h : Int) : Int × Int × Int × List Int :=
   let big := i.fsize > ZIP64_LIMIT ∨ i.csize > ZIP64_LIMIT
   let far := h > ZIP64_LIMIT
   (if big then 0xffffffff else i.fsize, if big then 0xffffffff else i.csize, if far then 0xffffffff else h, (if big then [i.fsize, i.csize] else []) ++ if far then [h] else [])
-/-- The record of an entry, the name, the extra field and the comment (:2138-2195) -/
+/-- The record of an entry, the name, the extra field and the comment (:2138-2190) -/
 def dirEntry (i : Info) : Py (B × B × B × B) := do
   let (date, time) ← dosStamp i.date
   let h ← match i.headerOffset with | some h => pure h | none => .error (noSlot "header_offset")
@@ -204,9 +204,9 @@ def writeEntries : List Nat → Z U Unit
   | r :: l => do
     writeEntry W r
     writeEntries l
-/-- `requires_zip64` (:2202-2208) -/
+/-- `requires_zip64` (:2197-2203) -/
 def end64 (count size off : Int) : Option String := if count > 65535 then some "Files count" else if off > ZIP64_LIMIT then some "Central directory offset" else if size > ZIP64_LIMIT then some "Central directory size" else none
-/-- The end record (:2214-2230), with numbers that are cut if there are 64-bit records -/
+/-- The end record (:2219-2230), with numbers that are cut if there are 64-bit records -/
 def endRecord (wide : Bool) (count size off : Int) (comment : B) (mode : T) : Z U Unit := do
   let m (n k : Int) : Int := if wide = true then min n k else n
   let e ← lift (pack [(.h, 0), (.h, 0), (.h, m count 0xFFFF), (.h, m count 0xFFFF), (.l, m size 0xFFFFFFFF), (.l, m off 0xFFFFFFFF), (.h, comment.length)])
@@ -214,7 +214,7 @@ def endRecord (wide : Bool) (count size off : Int) (comment : B) (mode : T) : Z 
   fpWrite W comment
   if mode = cs "a" then fpTruncate W
   fpFlush W
-/-- The 64-bit records, if `w` says what needs them (:2205-2226), and the end record -/
+/-- The 64-bit records, if `w` says what needs them (:2204-2218), and the end record -/
 def tailAt (z : Zip) (pos count size : Int) (w : Option String) : Z U Unit := do
   match w with
   | some w => do
@@ -272,11 +272,11 @@ def winName (name : T) (sep : Nat) : Z U T := do
   let t := (← self_).winTable
   let name := name.map fun c => (t.lookup c).getD c
   return joinWith sep (((splitAt sep name).map rstrip).filter (· ≠ []))
-/-- The separators `/` and `altsep` become that of the system (:1927-1931). -/
+/-- The separators `/` and `altsep` become that of the system (:1928-1931). -/
 def native (o : Os) (name : T) : T :=
   let a := if o.sep ≠ 47 then replaceC 47 o.sep name else name
   match o.alt with | some c => if c ≠ 47 then replaceC c o.sep a else a | none => a
-/-- The name inside the target directory, or none for a name that is left out (:1925-1953) -/
+/-- The name inside the target directory, or none for a name that is left out (:1927-1952) -/
 def innerName (i : Info) : Z U (Option T) := do
   let ign := (← self_).skipBad
   let sep := W.os.sep
@@ -290,10 +290,10 @@ def innerName (i : Info) : Z U (Option T) := do
     if ign = true then return none
     raise (.valueError "Empty filename.")
   return some a'
-/-- `os.mkdir`, where a directory that has come meanwhile is no error (:1964-1969) -/
+/-- `os.mkdir`, where a directory that has come meanwhile is no error (:1963-1968) -/
 def makeDir (t : T) : M U Unit := do
   if (← W.paths.isdir t) = false then tryX (W.paths.mkdir t) fun e => if W.paths.isExists e = true then some (do if (← W.paths.isdir t) = false then raise e) else none
-/-- What follows in `_extract_member` for the name inside the target directory (:1950-1975) -/
+/-- What follows in `_extract_member` for the name inside the target directory (:1954-1975) -/
 def extractTo (fuel r : Nat) (i : Info) (target : T) (p : Pwd) : Option T → Z U (Option T)
   | none => return none
   | some a => do

@@ -1,0 +1,57 @@
+id: textlibs-zip-append-erases
+title: "ZipFile(path, 'a') empties an archive that may be written but not read"
+priority: P2
+kind: data-loss
+module: textlibs
+files: [Lib/zipfile/__init__.py]
+functions: [ZipFile.__init__]
+summary: |
+  Mode 'a' opens the file with r+b, and after any OSError with w+b and then wb. This is meant for a
+  file that is not there yet. If the file is there and its permissions allow writing but not
+  reading, r+b and w+b fail with PermissionError and wb succeeds, and that empties the file. The
+  archive that is written then has only the new members; the old ones are lost, without an exception.
+likelihood: |
+  Low: a file with write permission and no read permission, such as a drop box or a log archive with
+  mode 0200 or 0220, for a user who is not root.
+maybe_intended: |
+  The steps are for a missing file and for devices that only take writes. Losing the contents of an
+  existing archive in append mode is not.
+reproducer: |
+  import os, tempfile, zipfile
+  with tempfile.TemporaryDirectory() as d:
+      p = os.path.join(d, 'z.zip')
+      with zipfile.ZipFile(p, 'w') as z:
+          z.writestr('old', b'1')
+      os.chmod(p, 0o200)
+      try:
+          with zipfile.ZipFile(p, 'a') as z:
+              z.writestr('new', b'2')
+      except OSError as e:
+          print('refused:', e)
+      os.chmod(p, 0o600)
+      names = zipfile.ZipFile(p).namelist()
+      print(names)
+      if names == ['new']:
+          print('REPRODUCED textlibs-zip-append-erases')
+expected: |
+  PermissionError, and the archive still has the member old.
+observed: |
+  python3 3.15.2: ['new'], as a user who is not root. REPRODUCED (two runs).
+  main (cpython-main/python.exe): the same (two runs).
+  /usr/bin/python3.14: the same (two runs).
+promised_by: |
+  Doc/library/zipfile.rst:191-192, "If mode is 'a' and file refers to an existing ZIP file, then additional files are added to it."
+cause: |
+  Lib/zipfile/__init__.py:1482-1493: the next mode is tried after every OSError, not only after FileNotFoundError, and the later modes truncate.
+possible_fix: |
+  In mode 'a' go on to w+b only after FileNotFoundError.
+duplicates:
+  issues: []
+  queries: ["zipfile append truncates", "zipfile append permission", "zipfile mode a data loss", "zipfile append erases archive", "zipfile append write-only", "zipfile r+b w+b",
+            "zipfile append PermissionError", "zipfile overwrites existing append", "bugforge README: no zipfile entry"]
+  note: |
+    Unquoted terms, issues and pull requests, open and closed. gh-74399 is about a file object in append mode, gh-153625 about names
+    that change when an archive is appended to, gh-164013 about a member whose writing failed.
+lean:
+  property: PyLean.TextLibs.Zm.KeepLaw
+  theorem: PyLean.TextLibs.Zm.keep_not

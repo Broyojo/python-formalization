@@ -35,6 +35,7 @@ import time
 import traceback
 import types
 import unicodedata
+import warnings
 import wave
 import weakref
 import zipapp
@@ -2429,7 +2430,164 @@ def law_zf_shared(rng):
         assert [x for x in both if x[0] == i] == play([x for x in calls if x[0] == i])
 
 
-LAWS = {"zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
+ZM_NAMES = ["a", "b", "a/b", "d/", "\xe9", "\u20ac/\U0001f600", "", "a.txt", "PK\5\6", "PK\6\7", "PK\6\7" + "a" * 16, "x" * 20, "PK\1\2" * 3]
+
+
+def zm_name(rng):
+    return rng.choice(ZM_NAMES) if rng.random() < .8 else "".join(rng.choice("ab/.PK\1\2\5\6\7 \u0416") for _ in range(rng.randrange(1, 30)))
+
+
+def zm_method(rng):
+    """With a low limit deflate could add more than the 5% that the module allows for, so there all is stored."""
+    return rng.choice([0, 0, 8]) if zipfile.ZIP64_LIMIT > 1000 else 0
+
+
+def zm_entry(rng):
+    """A name or a ZipInfo with fields that a user may set, and the contents"""
+    n, d = zm_name(rng), zf_bytes(rng, 30) * rng.choice([1, 1, 50])
+    if rng.random() < .5:
+        return n, d
+    z = zipfile.ZipInfo(n, (rng.randrange(1980, 2108), rng.randrange(1, 13), rng.randrange(1, 29), rng.randrange(24), rng.randrange(60), rng.randrange(0, 60, 2)))
+    z.comment, z.external_attr, z.internal_attr = zf_bytes(rng, 9), rng.randrange(1, 1 << 32), rng.randrange(1 << 16)
+    z.create_system, z.compress_type = rng.randrange(256), zm_method(rng)
+    z.extra = b"".join(struct.pack("<HH", rng.choice([2, 0x5455, 0xcafe]), len(e)) + e for e in (zf_bytes(rng, 6) for _ in range(rng.randrange(3))))
+    return z, d
+
+
+@contextlib.contextmanager
+def zm_limits(rng):
+    """Lower limits, so that small archives get 64-bit records"""
+    old = zipfile.ZIP64_LIMIT, zipfile.ZIP_FILECOUNT_LIMIT
+    if rng.random() < .5:
+        zipfile.ZIP64_LIMIT, zipfile.ZIP_FILECOUNT_LIMIT = rng.choice([0, 20, 60, 200, 1000]), rng.choice([0, 1, 3, 65535])
+    try:
+        yield
+    finally:
+        zipfile.ZIP64_LIMIT, zipfile.ZIP_FILECOUNT_LIMIT = old
+
+
+def zm_put(z, rng, k):
+    out = []
+    for n, d in [zm_entry(rng) for _ in range(rng.randrange(k))]:
+        with warnings.catch_warnings(action="ignore"):
+            z.writestr(n, d)
+        out.append((z.filelist[-1], d))
+    return out
+
+
+def zm_clear(d, front=b""):
+    """The hypothesis `Clear`: a locator is there only if the archive has 64-bit records."""
+    real = d[-98:-94] == b"PK\6\6" and int.from_bytes(d[-34:-26], "little") == len(d) - 98
+    if (front + d)[-42:-38] == b"PK\6\7" and not real:
+        return False
+    return not (real and front and (front + d)[len(d) - 98:len(d) - 94] == b"PK\6\6")
+
+
+def zm_same(data, want):
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        assert z.namelist() == [i.filename for i, _ in want]
+        for i, (j, d) in zip(z.filelist, want):
+            assert z.read(i) == d and data[i.header_offset:i.header_offset + 4] == b"PK\3\4"
+            for a in ("comment", "external_attr", "internal_attr", "create_system", "compress_type", "file_size", "compress_size", "CRC"):
+                assert getattr(i, a) == getattr(j, a), a
+            assert i.date_time == (*j.date_time[:5], j.date_time[5] // 2 * 2)
+            assert [e for e in zipfile._Extra.split(i.extra) if e.id != 1] == list(zipfile._Extra.split(j.extra))
+        for n in set(z.namelist()):
+            assert z.getinfo(n) is [i for i in z.filelist if i.filename == n][-1]
+
+
+def law_zm_round(rng):
+    f, front = io.BytesIO(), rng.choice([b"", zf_bytes(rng, 60), b"PK\6\6PK\3\4" * 9])
+    with zm_limits(rng):
+        with zipfile.ZipFile(f, "w", zm_method(rng)) as z:
+            want = zm_put(z, rng, 5)
+    if zm_clear(f.getvalue(), front):
+        zm_same(front + f.getvalue(), want)
+
+
+def law_zm_append(rng):
+    f = io.BytesIO()
+    with zm_limits(rng):
+        with zipfile.ZipFile(f, "w") as z:
+            want = zm_put(z, rng, 4)
+        if not zm_clear(f.getvalue()):
+            return
+        with zipfile.ZipFile(f, "a", zm_method(rng)) as z:
+            old = z.filelist[:]
+            assert [i.filename for i in old] == [i.filename for i, _ in want]
+            new = zm_put(z, rng, 4)
+    if zm_clear(f.getvalue()):
+        zm_same(f.getvalue(), want + new)
+
+
+def law_zm_members(rng):
+    """After each writestr: one member more, the last; the others and their names stay."""
+    f = io.BytesIO()
+    with zipfile.ZipFile(f, "w") as z:
+        given = zipfile.ZipInfo(zm_name(rng))
+        for _ in range(rng.randrange(1, 6)):
+            n, d = zm_entry(rng) if rng.random() < .8 else (given, b"1")
+            files, names, find = z.filelist[:], z.namelist(), dict(z.NameToInfo)
+            with warnings.catch_warnings(action="ignore"):
+                z.writestr(n, d, rng.choice([None, 0, 8]), rng.choice([None, 1, 9]))
+            i = z.filelist[-1]
+            assert len(z.filelist) == len(files) + 1 and all(a is b for a, b in zip(files, z.filelist))
+            assert (i is n) if isinstance(n, zipfile.ZipInfo) else all(i is not x for x in files) and i.filename == zipfile.ZipInfo(n).filename
+            assert z.namelist() == names + [i.filename] and z.getinfo(i.filename) is i and z._writing is False and z.fp is f
+            for m, j in find.items():
+                assert m == i.filename or z.getinfo(m) is j
+
+
+def law_zm_one_writer(rng):
+    f = io.BytesIO()
+    z = zipfile.ZipFile(f, "w")
+    with warnings.catch_warnings(action="ignore"):
+        zm_put(z, rng, 3)
+        z.writestr("in", b"1")
+        w = z.open(rng.choice(["w", zipfile.ZipInfo("w")]), "w")
+        w.write(b"12")
+        inner, folder = z.getinfo("in"), zipfile.ZipInfo("f/")
+        folder.CRC = 0
+
+        def refused(call, text):
+            old, data, attrs = {k: v for k, v in vars(z).items()}, f.getvalue(), [[getattr(i, s, None) for s in i.__slots__] for i in (*z.filelist, inner, folder)]
+            files, names, place = z.filelist[:], dict(z.NameToInfo), f.tell()
+            try:
+                call()
+            except ValueError as e:
+                assert str(e) == text, e
+            else:
+                raise AssertionError("not refused")
+            assert vars(z) == old and f.getvalue() == data and f.tell() == place and z.filelist == files and z.NameToInfo == names
+            assert attrs == [[getattr(i, s, None) for s in i.__slots__] for i in (*z.filelist, inner, folder)]
+        two = "Can't write to the ZIP file while there is another write handle open on it. Close the first handle before opening another."
+        busy = "Can't write to ZIP archive while an open writing handle exists"
+        calls = [(z.close, "Can't close the ZIP file while there is an open writing handle on it. Close the writing handle before closing the zip."),
+                 (lambda: z.open(inner), "Can't read from the ZIP file while there is an open writing handle on it. Close the writing handle before trying to read."),
+                 (lambda: z.open(inner, "w", force_zip64=rng.random() < .5), two), (lambda: z.open("n", "w"), two),
+                 (lambda: z.writestr(inner, b"2"), busy + "."), (lambda: z.writestr("n", b"2"), busy + "."), (lambda: z.mkdir(folder), busy + "."), (lambda: z.write(os.devnull), busy)]
+        for c in rng.sample(calls, len(calls)):
+            refused(*c)
+        fail = rng.random() < .3
+        if fail:
+            w._file_size = zipfile.ZIP64_LIMIT + 1
+            try:
+                w.close()
+            except RuntimeError:
+                pass
+        else:
+            w.close()
+        assert w.closed and z._writing is False and z.fp is f
+        n = len(z.filelist)
+        w.close()
+        assert len(z.filelist) == n
+        z.writestr("n", b"2")
+        z.mkdir("g")
+        assert z.namelist()[n:] == ["n", "g/"] and z.read("n") == b"2"
+        z.close()
+
+
+LAWS = {"zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
         "lh-rotation": (law_lh_rotation, 1), "lh-rollover-utc": (law_lh_rollover_utc, 1), "lh-rollover-local": (law_lh_rollover_local, 1), "lh-delete": (law_lh_delete, 1), "lh-retry": (law_lh_retry, 1), "lh-memory": (law_lh_memory, 1), "lh-stop": (law_lh_stop, 1),

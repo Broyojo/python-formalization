@@ -1,0 +1,52 @@
+id: textlibs-zip-name-as-locator
+title: "zipfile cannot open an archive that it wrote if the last name looks like a zip64 locator"
+priority: P4
+kind: round-trip
+module: textlibs
+files: [Lib/zipfile/__init__.py]
+functions: [_EndRecData64, ZipFile.writestr, ZipFile.close]
+summary: |
+  When an archive is opened, the 20 bytes before the end record are taken as the locator of 64-bit
+  records if they begin with PK\x06\x07, also if nothing in the end record asks for 64 bits. In an
+  archive without 64-bit records the end of the central directory stands there. If the last member
+  has a name of 20 bytes that begins with PK\x06\x07, and no comment or extra field, the name is read
+  as a locator, and ZipFile(...) raises BadZipFile. The archive itself is right.
+likelihood: |
+  Very low by accident: the four bytes must stand at this one place.
+maybe_intended: |
+  Not on purpose: the writer accepts the name, and the end record says that there are no 64-bit records.
+reproducer: |
+  import io, zipfile
+  f = io.BytesIO()
+  with zipfile.ZipFile(f, 'w') as z:
+      z.writestr('PK\x06\x07' + 'a' * 16, b'x')
+  try:
+      zipfile.ZipFile(f)
+  except zipfile.BadZipFile as e:
+      print(e)
+      print('REPRODUCED textlibs-zip-name-as-locator')
+expected: |
+  The archive opens and has one member.
+observed: |
+  python3 3.15.2: BadZipFile: zipfiles that span multiple disks are not supported. REPRODUCED (two runs).
+  main (cpython-main/python.exe): the same (two runs).
+  /usr/bin/python3.14: the same (two runs).
+promised_by: |
+  No sentence in the docs; an archive that the module writes should be one that it reads.
+cause: |
+  Lib/zipfile/__init__.py:278-292 look only at the signature of the 20 bytes.
+possible_fix: |
+  The writer cuts numbers that do not fit to 0xFFFF or 0xFFFFFFFF, but also writes 64-bit records for
+  an offset or size between 2**31 and 2**32, where nothing is cut. So the reader cannot simply ask for
+  a cut number; it could take the end record as it is when the locator does not lead to a 64-bit
+  record and no number is cut.
+duplicates:
+  issues: []
+  queries: ["zipfile locator name multiple disks", "zipfiles that span multiple disks", "zipfile BadZipFile multiple disks", "zip64 locator", "zipfile zip64 end of central directory locator",
+            "zipfile cannot read own archive BadZipFile", "_EndRecData64", "zipfile zip64 locator wrongly detected", "bugforge README: no zipfile entry"]
+  note: |
+    Unquoted terms, issues and pull requests, open and closed. gh-126834, gh-66300, gh-108526 and gh-54903 are about
+    archives of other programs or with a comment, not about a locator that is none.
+lean:
+  property: PyLean.TextLibs.Zm.BackAll
+  theorem: PyLean.TextLibs.Zm.back_not

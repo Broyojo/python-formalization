@@ -93,10 +93,10 @@ def leftOut (filter : Option (T → M U Bool)) (path : T) : Z U Bool := match fi
 def adding : T := cs "Adding"
 /-- `path[0:-3]` -/
 def cut3 (p : T) : T := p.take (p.length - 3)
-/-- What the loops over a directory do with a file that ends with `.py` (:2293-2303, :2310-2319) -/
+/-- What the loops over a directory do with a file that ends with `.py` (:2294-2302, :2310-2318) -/
 def addPy (filter : Option (T → M U Bool)) (path base : T) : Z U Unit := do
   if (← leftOut filter path) = true then debugSay V [skipped (cs "file") path] else addCode W V adding (cut3 path) base
-/-- The loop over a package (:2283-2303); `again` is the recursive call -/
+/-- The loop over a package (:2283-2302); `again` is the recursive call -/
 def packLoop (filter : Option (T → M U Bool)) (again : P → T → Z U Unit) (path base : T) : List T → Z U Unit
   | [] => return ()
   | f :: l => do
@@ -105,7 +105,7 @@ def packLoop (filter : Option (T → M U Bool)) (again : P → T → Z U Unit) (
       if (← low (V.isfile (W.paths.join p (cs "__init__.py")))) = true then again (V.ofT p) base
     else if (V.splitext f).2 = dotPy then addPy W V filter p base
     packLoop filter again path base l
-/-- The loop over any other directory (:2308-2319) -/
+/-- The loop over any other directory (:2307-2318) -/
 def flatLoop (filter : Option (T → M U Bool)) (path base : T) : List T → Z U Unit
   | [] => return ()
   | f :: l => do
@@ -169,7 +169,7 @@ def addOnce (fuel : Nat) (again : T → T → Z U Unit) (path zp : T) : Z U Unit
 def addToZip (fuel : Nat) : Nat → T → T → Z U Unit
   | 0 => fun _ _ => raise .modelFuel
   | k + 1 => addOnce W V fuel (addToZip fuel k)
-/-- The name in the archive for an argument (:2430-2434) -/
+/-- The name in the archive for an argument (:2431-2435) -/
 def topName (path : T) : T :=
   let z := V.basename path
   let z := if z = [] then V.basename (W.paths.dirname path) else z

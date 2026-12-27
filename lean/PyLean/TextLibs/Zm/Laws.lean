@@ -43,13 +43,13 @@ theorem ok_bind {m : M S α} {f : α → M S β} {s t : S} {b : β} (h : (m >>= 
 end
 section
 variable {U O P Mt α β : Type}
-/-- The same members under the same names; every entry that exists keeps its name. -/
-def Same (z z' : Zip) : Prop := z'.files = z.files ∧ z'.names = z.names ∧ (∀ r, (z'.obj r).name = (z.obj r).name) ∧ z.objs.length = z'.objs.length
+/-- The same members under the same names, and the same file; every entry that exists keeps its name. -/
+def Same (z z' : Zip) : Prop := z'.files = z.files ∧ z'.names = z.names ∧ (∀ r, (z'.obj r).name = (z.obj r).name) ∧ z.objs.length = z'.objs.length ∧ z'.fp.map FpO.id = z.fp.map FpO.id
 def QZ (s s' : Zip × U) : Prop := Same s.1 s'.1
-instance : Rel (QZ (U := U)) := ⟨fun _ => ⟨rfl, rfl, fun _ => rfl, rfl⟩, fun h h' => ⟨h'.1.trans h.1, h'.2.1.trans h.2.1, fun r => (h'.2.2.1 r).trans (h.2.2.1 r), h.2.2.2.trans h'.2.2.2⟩⟩
-theorem inv_low (m : M U α) : Inv (QZ (U := U)) (low m) := fun _ => ⟨rfl, rfl, fun _ => rfl, rfl⟩
-theorem inv_lift (x : Py α) : Inv (QZ (U := U)) (lift x) := fun _ => ⟨rfl, rfl, fun _ => rfl, rfl⟩
-theorem inv_self : Inv (QZ (U := U)) (self_ : Z U Zip) := fun _ => ⟨rfl, rfl, fun _ => rfl, rfl⟩
+instance : Rel (QZ (U := U)) := ⟨fun _ => ⟨rfl, rfl, fun _ => rfl, rfl, rfl⟩, fun h h' => ⟨h'.1.trans h.1, h'.2.1.trans h.2.1, fun r => (h'.2.2.1 r).trans (h.2.2.1 r), h.2.2.2.1.trans h'.2.2.2.1, h'.2.2.2.2.trans h.2.2.2.2⟩⟩
+theorem inv_low (m : M U α) : Inv (QZ (U := U)) (low m) := fun _ => ⟨rfl, rfl, fun _ => rfl, rfl, rfl⟩
+theorem inv_lift (x : Py α) : Inv (QZ (U := U)) (lift x) := fun _ => ⟨rfl, rfl, fun _ => rfl, rfl, rfl⟩
+theorem inv_self : Inv (QZ (U := U)) (self_ : Z U Zip) := fun _ => ⟨rfl, rfl, fun _ => rfl, rfl, rfl⟩
 theorem inv_set (f : Zip → Zip) (h : ∀ z, Same z (f z)) : Inv (QZ (U := U)) (set_ f) := fun s => h s.1
 theorem obj_modify (z : Zip) (r q : Nat) (f : Info → Info) (h : ∀ i, (f i).name = i.name) : (({ z with objs := z.objs.modify r f } : Zip).obj q).name = (z.obj q).name := by
   simp only [Zip.obj, List.getD_eq_getElem?_getD, List.getElem?_modify]
@@ -64,7 +64,7 @@ theorem obj_set (z : Zip) (r q : Nat) (i : Info) (h : i.name = (z.obj r).name) :
     · simp [hl, h]
     · simp [hl]
   · simp [hq]
-theorem inv_setObj (r : Nat) (f : Info → Info) (h : ∀ i, (f i).name = i.name) : Inv (QZ (U := U)) (setObj r f) := fun s => ⟨rfl, rfl, fun q => obj_modify s.1 r q f h, (List.length_modify ..).symm⟩
+theorem inv_setObj (r : Nat) (f : Info → Info) (h : ∀ i, (f i).name = i.name) : Inv (QZ (U := U)) (setObj r f) := fun s => ⟨rfl, rfl, fun q => obj_modify s.1 r q f h, (List.length_modify ..).symm, rfl⟩
 /-- `FileHeader` keeps the name -/
 def QI (s s' : Info × U) : Prop := s'.1.name = s.1.name
 instance : Rel (QI (U := U)) := ⟨fun _ => rfl, fun h h' => Eq.trans h' h⟩
@@ -78,17 +78,24 @@ theorem inv_header (b : Option Bool) : Inv (QI (U := U)) (fileHeader b) := by
     | refine inv_bind (hl _) fun _ => ?_
     | refine inv_bind (ht _ fun _ => rfl) fun _ => ?_
     | exact inv_pure _
-theorem inv_onObj (r : Nat) (m : M (Info × U) α) (h : Inv QI m) : Inv (QZ (U := U)) (onObj r m) := fun s => ⟨rfl, rfl, fun q => obj_set s.1 r q _ (h (s.1.obj r, s.2)), (List.length_set ..).symm⟩
+theorem inv_onObj (r : Nat) (m : M (Info × U) α) (h : Inv QI m) : Inv (QZ (U := U)) (onObj r m) := fun s => ⟨rfl, rfl, fun q => obj_set s.1 r q _ (h (s.1.obj r, s.2)), (List.length_set ..).symm, rfl⟩
 variable (W : ZW U O P Mt)
+theorem inv_tl (n : String) (f : Nat → M U α) (g : M (Tl × U) α) (h : ∀ t, (g t).2.1.fp = t.1.fp) : Inv (QZ (U := U)) (onSelf n f g) := by
+  intro s; unfold onSelf; rw [bind_run]; dsimp only [self_]
+  rcases hf : s.1.fp with _ | _ | t
+  · exact Rel.refl _
+  · exact ⟨rfl, rfl, fun _ => rfl, rfl, rfl⟩
+  · refine ⟨rfl, rfl, fun _ => rfl, rfl, ?_⟩
+    rw [hf]; exact congrArg some (h (t, s.2))
 theorem inv_fpWrite (d : B) : Inv (QZ (U := U)) (fpWrite W d) := by
-  intro s; unfold fpWrite onSelf; rw [bind_run]; dsimp only [self_]
-  rcases s.1.fp with _ | _ | _ <;> exact ⟨rfl, rfl, fun _ => rfl, rfl⟩
+  unfold fpWrite; refine inv_tl _ _ _ fun t => ?_
+  unfold tlWrite
+  simp only [bind_run, low, set_, pure_run, self_]
+  rcases W.write t.1.fp d t.2 with ⟨_ | _, _⟩ <;> rfl
 theorem inv_fpTell : Inv (QZ (U := U)) (fpTell W) := by
-  intro s; unfold fpTell onSelf; rw [bind_run]; dsimp only [self_]
-  rcases s.1.fp with _ | _ | _ <;> exact ⟨rfl, rfl, fun _ => rfl, rfl⟩
+  unfold fpTell; exact inv_tl _ _ _ fun t => rfl
 theorem inv_fpSeek (p : Int) (w : Option Int) : Inv (QZ (U := U)) (fpSeek W p w) := by
-  intro s; unfold fpSeek onSelf; rw [bind_run]; dsimp only [self_]
-  rcases s.1.fp with _ | _ | _ <;> exact ⟨rfl, rfl, fun _ => rfl, rfl⟩
+  unfold fpSeek; exact inv_tl _ _ _ fun t => rfl
 theorem inv_check (r : Nat) : Inv (QZ (U := U)) (writecheck W r) := by
   unfold writecheck room
   repeat' first
@@ -178,7 +185,7 @@ theorem inv_head : Inv (QW (U := U)) (wrHeader (wrOf W)) := by
 theorem set_ok {C V : Type} {f : C → C} {s s' : C × V} {x : Unit} (h : set_ f s = (.ok x, s')) : s' = (f s.1, s.2) := by cases h; rfl
 /-- A writer that has been closed without an exception has made its entry a member. -/
 theorem close_ok {w w' : Wr O} {s s' : Zip × U} (hc : w.closed = false) (h : onArch (wrClose (wrOf W)) (w, s) = (.ok (), w', s')) :
-    s'.1.files = s.1.files ++ [w.ref] ∧ s'.1.names = putName s.1.names (s.1.obj w.ref).name w.ref ∧ (∀ q, (s'.1.obj q).name = (s.1.obj q).name) ∧ s'.1.objs.length = s.1.objs.length ∧ s'.1.writing = false := by
+    s'.1.files = s.1.files ++ [w.ref] ∧ s'.1.names = putName s.1.names (s.1.obj w.ref).name w.ref ∧ (∀ q, (s'.1.obj q).name = (s.1.obj q).name) ∧ s'.1.objs.length = s.1.objs.length ∧ s'.1.writing = false ∧ s'.1.fp.map FpO.id = s.1.fp.map FpO.id := by
   unfold onArch at h
   rcases hr : wrClose (wrOf W) (load w s.1, s) with ⟨r, w1, s1⟩
   rw [hr] at h
@@ -211,10 +218,10 @@ theorem close_ok {w w' : Wr O} {s s' : Zip × U} (hc : w.closed = false) (h : on
   have i5 := set_ok h5
   have i6 := set_ok hb
   have i := Rel.trans (Rel.trans i2 i3) i4
-  obtain ⟨⟨r1, r2, r3, r4, r5⟩, q1, q2, q3, q4⟩ := i
+  obtain ⟨⟨r1, r2, r3, r4, r5⟩, q1, q2, q3, q4, q5⟩ := i
   subst i6 i5 i1
   dsimp only [load, store] at *
-  refine ⟨?_, ?_, fun q => ?_, ?_, rfl⟩
+  refine ⟨?_, ?_, fun q => ?_, ?_, rfl, q5⟩
   · rw [r1, r3]
   · rw [r1, r4, r5]
   · refine (obj_set a4.2.1 a4.1.ref q a4.1.info ?_).trans (q3 q)
@@ -264,8 +271,8 @@ theorem ready_same (r : Nat) : Inv (QZ (U := U)) (ready r) := by
     | refine inv_ite ?_ ?_
 theorem start_same (r : Nat) (x : Bool) : Inv (QZ (U := U)) (startEntry W r x) := by
   unfold startEntry
-  refine inv_bind (inv_fpTell W) fun p => inv_bind (inv_setObj _ _ fun _ => rfl) fun _ => inv_bind (inv_check W _) fun _ => inv_bind (inv_set _ fun _ => ⟨rfl, rfl, fun _ => rfl, rfl⟩) fun _ => ?_
-  exact inv_bind (inv_onObj _ _ (inv_header _)) fun h => inv_bind (inv_fpWrite W _) fun _ => inv_bind (inv_set _ fun _ => ⟨rfl, rfl, fun _ => rfl, rfl⟩) fun _ => inv_bind inv_self fun z => inv_bind (inv_new W _ _ _) fun _ => inv_pure _
+  refine inv_bind (inv_fpTell W) fun p => inv_bind (inv_setObj _ _ fun _ => rfl) fun _ => inv_bind (inv_check W _) fun _ => inv_bind (inv_set _ fun _ => ⟨rfl, rfl, fun _ => rfl, rfl, rfl⟩) fun _ => ?_
+  exact inv_bind (inv_onObj _ _ (inv_header _)) fun h => inv_bind (inv_fpWrite W _) fun _ => inv_bind (inv_set _ fun _ => ⟨rfl, rfl, fun _ => rfl, rfl, rfl⟩) fun _ => inv_bind inv_self fun z => inv_bind (inv_new W _ _ _) fun _ => inv_pure _
 theorem start_ref (r : Nat) (x : Bool) : Post (fun w : Wr O => w.ref = r ∧ w.closed = false) (startEntry W r x) := by
   unfold startEntry
   refine post_bind fun _ => post_bind fun _ => post_bind fun _ => post_bind fun _ => post_bind fun _ => post_bind fun _ => post_bind fun _ => post_bind fun z => ?_
@@ -297,7 +304,7 @@ def QV (s s' : Wr O × (Zip × U)) : Prop := s'.1.ref = s.1.ref ∧ s'.1.closed 
 instance : Rel (QV (U := U) (O := O)) := ⟨fun _ => ⟨rfl, rfl, Rel.refl _⟩, fun h h' => ⟨h'.1.trans h.1, h'.2.1.trans h.2.1, Rel.trans h.2.2 h'.2.2⟩⟩
 /-- One writer from `open` to `close`, without an exception: its entry is a member, behind the others. -/
 theorem writer_ok {r : Nat} {body : M (Wr O × (Zip × U)) α} (hb : Inv QV body) {a : α} {s s' : Zip × U} (h : withWriter W r body s = (.ok a, s')) :
-    s'.1.files = s.1.files ++ [r] ∧ s'.1.names = putName s.1.names (s.1.obj r).name r ∧ (∀ q, (s'.1.obj q).name = (s.1.obj q).name) ∧ s'.1.objs.length = s.1.objs.length ∧ s'.1.writing = false := by
+    s'.1.files = s.1.files ++ [r] ∧ s'.1.names = putName s.1.names (s.1.obj r).name r ∧ (∀ q, (s'.1.obj q).name = (s.1.obj q).name) ∧ s'.1.objs.length = s.1.objs.length ∧ s'.1.writing = false ∧ s'.1.fp.map FpO.id = s.1.fp.map FpO.id := by
   unfold withWriter at h
   obtain ⟨w, s1, h1, h⟩ := ok_bind h
   obtain ⟨hr, hc⟩ := open_ref W r false _ _ _ h1
@@ -318,10 +325,10 @@ theorem writer_ok {r : Nat} {body : M (Wr O × (Zip × U)) α} (hb : Inv QV body
     · cases h2
     · cases h2
       obtain ⟨r1, r2, q⟩ := i2
-      obtain ⟨c1, c2, c3, c4, c5⟩ := close_ok W (r2.trans hc) hy
-      obtain ⟨q1, q2, q3, q4⟩ : Same s.1 s2.1 := Rel.trans (Q := QZ (U := U)) i1 q
+      obtain ⟨c1, c2, c3, c4, c5, c6⟩ := close_ok W (r2.trans hc) hy
+      obtain ⟨q1, q2, q3, q4, q5⟩ : Same s.1 s2.1 := Rel.trans (Q := QZ (U := U)) i1 q
       rw [r1, hr] at c1 c2
-      exact ⟨by rw [c1, q1], by rw [c2, q2, q3], fun q => (c3 q).trans (q3 q), c4.trans q4.symm, c5⟩
+      exact ⟨by rw [c1, q1], by rw [c2, q2, q3], fun q => (c3 q).trans (q3 q), c4.trans q4.symm, c5, c6.trans q5⟩
 
 /-! ### The laws -/
 
@@ -376,12 +383,12 @@ theorem lookup_put (d : List (T × Nat)) (k m : T) (v : Nat) : (putName d k v).l
 def Sound (z : Zip) : Prop := ∀ q ∈ z.files, q < z.objs.length
 def namesOf (z : Zip) : List T := z.files.map fun q => (z.obj q).name
 /-- `f` is `writestr`. If it raises nothing, in whatever world: there is one member more, at the end, which is the entry that was given, or for a name a new one with the name as `ZipInfo` cleans it. The others keep their place and name, also one of the same name; `getinfo` gives the new one for its name, and for any other name what it gave before;
-and the archive is not being written any more. -/
+and the archive has the same file and is not being written any more. -/
 def MemberLaw (f : ∀ {U O P Mt : Type}, ZW U O P Mt → T ⊕ Nat → T ⊕ B → Option Int → Option Int → Z U Unit) : Prop :=
   ∀ (U O P Mt : Type) (W : ZW U O P Mt) t d c l (s s' : Zip × U), Sound s.1 → (∀ q, t = .inr q → q < s.1.objs.length) → f W t d c l s = (.ok (), s') →
     let r := match t with | .inr q => q | .inl _ => s.1.objs.length
     let n := match t with | .inr q => (s.1.obj q).name | .inl n => sanitize W.os n
-    Sound s'.1 ∧ s'.1.files = s.1.files ++ [r] ∧ (namelist s').1 = .ok (namesOf s.1 ++ [n]) ∧ (getinfo n s').1 = .ok r ∧ (∀ m, m ≠ n → (getinfo m s').1 = (getinfo m s).1) ∧ s'.1.objs.length = (match t with | .inr _ => s.1.objs.length | .inl _ => s.1.objs.length + 1) ∧ s'.1.writing = false
+    Sound s'.1 ∧ s'.1.files = s.1.files ++ [r] ∧ (namelist s').1 = .ok (namesOf s.1 ++ [n]) ∧ (getinfo n s').1 = .ok r ∧ (∀ m, m ≠ n → (getinfo m s').1 = (getinfo m s).1) ∧ s'.1.objs.length = (match t with | .inr _ => s.1.objs.length | .inl _ => s.1.objs.length + 1) ∧ s'.1.writing = false ∧ s'.1.fp.map FpO.id = s.1.fp.map FpO.id
 variable (W : ZW U O P Mt)
 theorem getinfo_one (m : T) (s : Zip × U) : (getinfo m s).1 = match s.1.names.lookup m with | some r => .ok r | none => .error (.keyError (str (cs "There is no item named " ++ PyLean.UnicodeObj.unicodeRepr m ++ cs " in the archive"))) := by
   unfold getinfo; rw [bind_run]; dsimp only [self_]; cases s.1.names.lookup m <;> rfl
@@ -404,7 +411,7 @@ theorem for_name (D : DateW U Mt) (c : Int) (l : Option Int) (s : Info × U) : (
       | exact inv_pure _
   exact this s
 theorem at_ok {r : Nat} {d : B} {c l : Option Int} {s s' : Zip × U} (h : writestrAt W r d c l s = (.ok (), s')) :
-    s'.1.files = s.1.files ++ [r] ∧ s'.1.names = putName s.1.names (s.1.obj r).name r ∧ (∀ q, (s'.1.obj q).name = (s.1.obj q).name) ∧ s'.1.objs.length = s.1.objs.length ∧ s'.1.writing = false := by
+    s'.1.files = s.1.files ++ [r] ∧ s'.1.names = putName s.1.names (s.1.obj r).name r ∧ (∀ q, (s'.1.obj q).name = (s.1.obj q).name) ∧ s'.1.objs.length = s.1.objs.length ∧ s'.1.writing = false ∧ s'.1.fp.map FpO.id = s.1.fp.map FpO.id := by
   unfold writestrAt at h
   have hw : Inv (QZ (U := U)) (canWrite "." : Z U Unit) := by
     unfold canWrite
@@ -419,7 +426,7 @@ theorem at_ok {r : Nat} {d : B} {c l : Option Int} {s s' : Zip × U} (h : writes
   have fin : ∀ s2 : Zip × U, QZ s s2 → (do
       setObj r fun i => { i with fsize := d.length }
       withLock W (withWriter W r do let _ ← onArch (wrWrite (wrOf W) (.ok d))) : Z U Unit) s2 = (.ok (), s') →
-      s'.1.files = s.1.files ++ [r] ∧ s'.1.names = putName s.1.names (s.1.obj r).name r ∧ (∀ q, (s'.1.obj q).name = (s.1.obj q).name) ∧ s'.1.objs.length = s.1.objs.length ∧ s'.1.writing = false := by
+      s'.1.files = s.1.files ++ [r] ∧ s'.1.names = putName s.1.names (s.1.obj r).name r ∧ (∀ q, (s'.1.obj q).name = (s.1.obj q).name) ∧ s'.1.objs.length = s.1.objs.length ∧ s'.1.writing = false ∧ s'.1.fp.map FpO.id = s.1.fp.map FpO.id := by
     intro s2 i2 h
     obtain ⟨_, s3, h3, h⟩ := ok_bind h
     have i3 := inv_setObj (U := U) r (fun i => { i with fsize := d.length }) (fun _ => rfl) s2; rw [h3] at i3
@@ -442,20 +449,20 @@ theorem at_ok {r : Nat} {d : B} {c l : Option Int} {s s' : Zip × U} (h : writes
           unfold onArch
           rcases hr : wrWrite (wrOf W) (.ok d) (load x.1 x.2.1, x.2) with ⟨a, w1, t⟩
           rw [hr] at q
-          obtain ⟨⟨r1, r2, r3, r4, r5⟩, q1, q2, q3, q4⟩ := q
+          obtain ⟨⟨r1, r2, r3, r4, r5⟩, q1, q2, q3, q4, q5⟩ := q
           dsimp only [load] at r1 r2 r3 r4 r5
           have q1' : t.1.files = x.2.1.files := q1
           have q2' : t.1.names = x.2.1.names := q2
           have q3' : ∀ q, (t.1.obj q).name = (x.2.1.obj q).name := q3
           have eobj : (store w1 t.1).objs = t.1.objs.set w1.ref w1.info := rfl
           have hi : w1.info.name = (t.1.obj w1.ref).name := by rw [r5, r1]; exact (q3' x.1.ref).symm
-          exact ⟨r1, r2, r3, r4, fun q => (obj_set t.1 w1.ref q w1.info hi).trans (q3' q), q4.trans (by show _ = (t.1.objs.set w1.ref w1.info).length; rw [List.length_set])⟩
-        obtain ⟨c1, c2, c3, c4, c5⟩ := writer_ok W hbody hx
-        obtain ⟨q1, q2, q3, q4⟩ : Same s.1 s4.1 := Rel.trans (Q := QZ (U := U)) (Rel.trans i2 i3) i4
-        obtain ⟨p1, p2, p3, p4⟩ := i6
+          exact ⟨r1, r2, r3, r4, fun q => (obj_set t.1 w1.ref q w1.info hi).trans (q3' q), q4.trans (by show _ = (t.1.objs.set w1.ref w1.info).length; rw [List.length_set]), q5⟩
+        obtain ⟨c1, c2, c3, c4, c5, c6⟩ := writer_ok W hbody hx
+        obtain ⟨q1, q2, q3, q4, q5⟩ : Same s.1 s4.1 := Rel.trans (Q := QZ (U := U)) (Rel.trans i2 i3) i4
+        obtain ⟨p1, p2, p3, p4, p5⟩ := i6
         have hw' : s'.1.writing = s5.1.writing := by
           have := congrArg (fun x => x.2.1.writing) hy; exact this.symm
-        refine ⟨by rw [p1, c1, q1], by rw [p2, c2, q2, q3], fun q => (p3 q).trans ((c3 q).trans (q3 q)), p4.symm.trans (c4.trans q4.symm), hw'.trans c5⟩
+        refine ⟨by rw [p1, c1, q1], by rw [p2, c2, q2, q3], fun q => (p3 q).trans ((c3 q).trans (q3 q)), p4.symm.trans (c4.trans q4.symm), hw'.trans c5, p5.trans (c6.trans q5)⟩
   have hset : ∀ (f : Info → Info), (∀ i, (f i).name = i.name) → ∀ {t t' : Zip × U}, QZ s t → setObj r f t = (.ok (), t') → QZ s t' := by
     intro f hf t t' q e
     have i := inv_setObj (U := U) r f hf t; rw [e] at i; exact Rel.trans q i
@@ -476,10 +483,10 @@ theorem names_same {z z' : Zip} (hf : ∀ q ∈ z.files, (z'.obj q).name = (z.ob
 theorem member_law : MemberLaw writestr := by
   intro U O P Mt W t d c l s s' hs hq h
   have old : ∀ (q : Nat) (b : B), q < s.1.objs.length → writestrAt W q b c l s = (.ok (), s') →
-      Sound s'.1 ∧ s'.1.files = s.1.files ++ [q] ∧ (namelist s').1 = .ok (namesOf s.1 ++ [(s.1.obj q).name]) ∧ (getinfo (s.1.obj q).name s').1 = .ok q ∧ (∀ m, m ≠ (s.1.obj q).name → (getinfo m s').1 = (getinfo m s).1) ∧ s'.1.objs.length = s.1.objs.length ∧ s'.1.writing = false := by
+      Sound s'.1 ∧ s'.1.files = s.1.files ++ [q] ∧ (namelist s').1 = .ok (namesOf s.1 ++ [(s.1.obj q).name]) ∧ (getinfo (s.1.obj q).name s').1 = .ok q ∧ (∀ m, m ≠ (s.1.obj q).name → (getinfo m s').1 = (getinfo m s).1) ∧ s'.1.objs.length = s.1.objs.length ∧ s'.1.writing = false ∧ s'.1.fp.map FpO.id = s.1.fp.map FpO.id := by
     intro q b hlt h
-    obtain ⟨h1, h2, h3, h4, h5⟩ := at_ok W h
-    refine ⟨?_, h1, ?_, ?_, ?_, h4, h5⟩
+    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := at_ok W h
+    refine ⟨?_, h1, ?_, ?_, ?_, h4, h5, h6⟩
     · intro p hp; rw [h1, List.mem_append, List.mem_singleton] at hp; rw [h4]
       rcases hp with hp | rfl
       · exact hs p hp
@@ -489,7 +496,7 @@ theorem member_law : MemberLaw writestr := by
     · rw [getinfo_one, h2, lookup_put, if_pos rfl]
     · intro m hm; rw [getinfo_one, getinfo_one, h2, lookup_put, if_neg hm]
   have new : ∀ (n : T) (b : B), (do let r ← freshInfo W n; writestrAt W r b c l : Z U Unit) s = (.ok (), s') →
-      Sound s'.1 ∧ s'.1.files = s.1.files ++ [s.1.objs.length] ∧ (namelist s').1 = .ok (namesOf s.1 ++ [sanitize W.os n]) ∧ (getinfo (sanitize W.os n) s').1 = .ok s.1.objs.length ∧ (∀ m, m ≠ sanitize W.os n → (getinfo m s').1 = (getinfo m s).1) ∧ s'.1.objs.length = s.1.objs.length + 1 ∧ s'.1.writing = false := by
+      Sound s'.1 ∧ s'.1.files = s.1.files ++ [s.1.objs.length] ∧ (namelist s').1 = .ok (namesOf s.1 ++ [sanitize W.os n]) ∧ (getinfo (sanitize W.os n) s').1 = .ok s.1.objs.length ∧ (∀ m, m ≠ sanitize W.os n → (getinfo m s').1 = (getinfo m s).1) ∧ s'.1.objs.length = s.1.objs.length + 1 ∧ s'.1.writing = false ∧ s'.1.fp.map FpO.id = s.1.fp.map FpO.id := by
     intro n b h
     obtain ⟨r, s2, h2, h⟩ := ok_bind h
     have fr : ∃ i u, i.name = sanitize W.os n ∧ r = s.1.objs.length ∧ s2 = ({ s.1 with objs := s.1.objs ++ [i] }, u) := by
@@ -513,14 +520,14 @@ theorem member_law : MemberLaw writestr := by
       cases h2
       exact ⟨j, _, n2.trans n1, rfl, rfl⟩
     obtain ⟨i, u, hn, rfl, rfl⟩ := fr
-    obtain ⟨h1, h2, h3, h4, h5⟩ := at_ok W h
+    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := at_ok W h
     have o1 : ({ s.1 with objs := s.1.objs ++ [i] } : Zip).obj s.1.objs.length = i := by simp [Zip.obj]
     have o2 : ∀ q ∈ s.1.files, ({ s.1 with objs := s.1.objs ++ [i] } : Zip).obj q = s.1.obj q := by
       intro q hq; have := hs q hq; simp [Zip.obj, List.getD_eq_getElem?_getD, List.getElem?_append_left this]
     dsimp only at h1 h2 h3 h4
     rw [o1, hn] at h2
     have hl : s'.1.objs.length = s.1.objs.length + 1 := by rw [h4]; simp
-    refine ⟨?_, h1, ?_, ?_, ?_, hl, h5⟩
+    refine ⟨?_, h1, ?_, ?_, ?_, hl, h5, h6⟩
     · intro p hp; rw [h1, List.mem_append, List.mem_singleton] at hp; rw [hl]
       rcases hp with hp | rfl
       · exact Nat.lt_succ_of_lt (hs p hp)
@@ -539,5 +546,127 @@ theorem member_law : MemberLaw writestr := by
     exact old q _ (hq q rfl) h
   · exact new n d h
   · exact old q d (hq q rfl) h
+
+/-! ### One writer at a time -/
+
+/-- `m` raises `e` and calls nothing; the archive is as it was. -/
+def Refused {S α : Type} (m : M S α) (e : PyExc) (s : S) : Prop := m s = (.error e, s)
+/-- `m` raises `e`, and the archive has at most entries more that are no members of it. -/
+def Turned (m : Z U α) (e : PyExc) (s : Zip × U) : Prop := (m s).1 = .error e ∧ ∃ l, (m s).2.1 = { s.1 with objs := s.1.objs ++ l }
+def twoWriters : PyExc := .valueError "Can't write to the ZIP file while there is another write handle open on it. Close the first handle before opening another."
+/-- While a writer is open (`_writing`, and there is a file): `close` and with it `__exit__` and `__del__`, `open` of an entry in either mode, `writestr` of an entry, `mkdir` of an entry that is a directory and `write` raise ValueError with the text of each, call nothing and change nothing. `writestr` and `open(name, 'w')` of a name do the same but for the new entry, which nobody has. For the modes 'w' of `open` the option force_zip64 is off, or the archive allows 64-bit records; the clock may raise first in `writestr` of a name. -/
+def BusyLaw (cl : ∀ {U O P Mt : Type}, ZW U O P Mt → Z U Unit) : Prop := ∀ (U O P Mt : Type) (W : ZW U O P Mt) (s : Zip × U), s.1.writing = true → s.1.fp ≠ none →
+  Refused (cl W) (.valueError "Can't close the ZIP file while there is an open writing handle on it. Close the writing handle before closing the zip.") s ∧
+  (∀ r p, Refused (openR W (.info r) p) busyRead s) ∧
+  (∀ r f, (f = true → s.1.allow64 = true) → Refused (openWrite W r f) twoWriters s) ∧
+  (∀ n f, (f = true → s.1.allow64 = true) → Turned (zOpen W (.name n) (cs "w") .none_ f) twoWriters s) ∧
+  (∀ r (d : B) c l, Refused (writestr W (.inr r) (.inr d) c l) (busyWrite ".") s) ∧
+  (∀ n (d : B) c l, Turned (writestr W (.inl n) (.inr d) c l) (busyWrite ".") s ∨ ∃ e, (freshInfo W n s).1 = .error e ∧ (writestr W (.inl n) (.inr d) c l s).1 = .error e ∧ (writestr W (.inl n) (.inr d) c l s).2.1 = s.1) ∧
+  (∀ r m, isDir W.os (s.1.obj r) = true → Refused (zMkdir W (.info r) m) (busyWrite ".") s) ∧
+  ∀ fuel file a c l, Refused (zWrite W fuel file a c l) (busyWrite "") s
+/-- `close` of a writer that is open, whatever happens in it: after it the archive is not being written, and has the same file, so that `writestr`, `mkdir` and `write` are not refused; a second `close` of the writer does nothing. -/
+def FreeLaw (cl : ∀ {U O : Type}, WrW U O → Y U O Unit) : Prop := ∀ (U O P Mt : Type) (W : ZW U O P Mt) (w : Wr O) (s : Zip × U), w.closed = false → 
+  let s' := (onArch (cl (wrOf W)) (w, s)).2
+  s'.2.1.writing = false ∧ s'.2.1.fp.map FpO.id = s.1.fp.map FpO.id ∧ (s.1.fp ≠ none → ∀ dot, canWrite dot s'.2 = (.ok (), s'.2)) ∧ s'.1.closed = true ∧ (cl (wrOf W) s').1 = .ok () ∧ (cl (wrOf W) s').2 = s'
+theorem can_busy (dot : String) (s : Zip × U) (hw : s.1.writing = true) (hf : s.1.fp ≠ none) : canWrite dot s = (.error (busyWrite dot), s) := by
+  unfold canWrite; simp [bind_run, self_, hw, hf, raise, pure_run]
+theorem can_free (dot : String) (s : Zip × U) (hw : s.1.writing = false) (hf : s.1.fp ≠ none) : canWrite dot s = (.ok (), s) := by
+  unfold canWrite; simp [bind_run, self_, hw, hf, raise, pure_run]
+theorem self_bind {C V β : Type} {f : C → M (C × V) β} (s : C × V) : (self_ >>= f) s = f s.1 s := rfl
+theorem pure_bind' {S α β : Type} {a : α} {f : α → M S β} (s : S) : ((pure a : M S α) >>= f) s = f a s := rfl
+theorem new_ok (o : Os) (n : T) (u : U) : ∃ i, newInfo o n u = (.ok i, u) := by
+  unfold newInfo; rw [bind_run]; unfold within initInfo; cases hw : o.win <;> simp [bind_run, set_, pure_run, hw]
+theorem err_bind {S α β : Type} {m : M S α} {f : α → M S β} {s t : S} {e : PyExc} (h : m s = (.error e, t)) : (m >>= f) s = (.error e, t) := by rw [bind_run, h]
+theorem ok_step {S α β : Type} {m : M S α} {f : α → M S β} {s t : S} {a : α} (h : m s = (.ok a, t)) : (m >>= f) s = f a t := by rw [bind_run, h]
+theorem write_busy (r : Nat) (f : Bool) (s : Zip × U) (hw : s.1.writing = true) (h : f = true → s.1.allow64 = true) : openWrite W r f s = (.error twoWriters, s) := by
+  unfold openWrite
+  rw [self_bind]
+  have : ¬(f = true ∧ s.1.allow64 = false) := by rintro ⟨a, b⟩; rw [h a] at b; cases b
+  dsimp only
+  rw [if_neg this, if_pos hw]; exact err_bind rfl
+theorem at_busy (r : Nat) (d : B) (c l : Option Int) (s : Zip × U) (hw : s.1.writing = true) (hf : s.1.fp ≠ none) : writestrAt W r d c l s = (.error (busyWrite "."), s) := by
+  unfold writestrAt; exact err_bind (can_busy "." s hw hf)
+theorem busy_law : BusyLaw zClose := by
+  intro U O P Mt W s hw hf
+  refine ⟨?_, ?_, fun r f h => write_busy W r f s hw h, ?_, ?_, ?_, ?_, ?_⟩
+  · show zClose W s = _
+    unfold zClose
+    rw [self_bind]; dsimp only
+    rw [if_neg hf, if_pos hw]; exact err_bind rfl
+  · intro r p; unfold Refused openR
+    rw [self_bind]; dsimp only
+    rw [if_neg hf, pure_bind', self_bind, if_pos hw]; exact err_bind rfl
+  · intro n f h
+    unfold Turned zOpen
+    rw [if_neg (by decide)]; dsimp only
+    rw [if_neg (by simp [Pwd.truth]), if_neg (by decide), self_bind, if_neg hf]
+    obtain ⟨i, hi⟩ := new_ok W.os n s.2
+    have hl : (low (newInfo W.os n) : Z U Info) s = (.ok i, s) := by unfold low; rw [hi]
+    rw [ok_step hl, self_bind]
+    have hb := write_busy W s.1.objs.length f ({ s.1 with objs := s.1.objs ++ [{ i with ctype := s.1.compression, level := s.1.level }] }, s.2) hw h
+    refine ⟨?_, [{ i with ctype := s.1.compression, level := s.1.level }], ?_⟩
+    · exact congrArg Prod.fst (err_bind (f := fun w => pure (Handle.wr w)) hb)
+    · exact congrArg (fun x => x.2.1) (err_bind (f := fun w => pure (Handle.wr w)) hb)
+  · intro r d c l; exact at_busy W r d c l s hw hf
+  · intro n d c l
+    unfold writestr; dsimp only
+    show Turned (do let r ← freshInfo W n; writestrAt W r d c l) _ s ∨ _
+    obtain ⟨i, hi⟩ := new_ok W.os n s.2
+    have hl : (low (newInfo W.os n) : Z U Info) s = (.ok i, s) := by unfold low; rw [hi]
+    rcases hx : within i (forArchive W.date s.1.compression s.1.level) s.2 with ⟨e | ⟨⟨⟩, j⟩, u⟩
+    · have hf' : freshInfo W n s = (.error e, s.1, u) := by
+        unfold freshInfo; rw [ok_step hl, self_bind]; refine err_bind ?_; unfold low; rw [hx]
+      refine .inr ⟨e, by rw [hf'], ?_, ?_⟩
+      · exact congrArg Prod.fst (err_bind (f := fun r => writestrAt W r d c l) hf')
+      · exact congrArg (fun x => x.2.1) (err_bind (f := fun r => writestrAt W r d c l) hf')
+    · have hf' : freshInfo W n s = (.ok s.1.objs.length, { s.1 with objs := s.1.objs ++ [j] }, u) := by
+        unfold freshInfo; rw [ok_step hl, self_bind]; refine (ok_step (t := (s.1, u)) (a := ((), j)) ?_).trans rfl; unfold low; rw [hx]
+      have hb := at_busy W s.1.objs.length d c l ({ s.1 with objs := s.1.objs ++ [j] }, u) hw hf
+      refine .inl ⟨?_, [j], ?_⟩
+      · rw [ok_step hf', hb]
+      · rw [ok_step hf', hb]
+  · intro r m h; unfold Refused zMkdir; dsimp only
+    rw [self_bind, if_neg (by rw [h]; decide)]
+    rw [pure_bind']; unfold mkdirAt; exact err_bind (can_busy "." s hw hf)
+  · intro fuel file a c l; exact err_bind (can_busy "" s hw hf)
+/-- What each step of a writer's `close` keeps -/
+def QF (s s' : Wr O × (Zip × U)) : Prop := s'.1.closed = s.1.closed ∧ s'.2.1.fp.map FpO.id = s.2.1.fp.map FpO.id
+instance : Rel (QF (U := U) (O := O)) := ⟨fun _ => ⟨rfl, rfl⟩, fun h h' => ⟨h'.1.trans h.1, h'.2.trans h.2⟩⟩
+theorem QW.toF {m : M (Wr O × (Zip × U)) α} (h : Inv QW m) : Inv QF m := fun s => ⟨(h s).1.2.1, (h s).2.2.2.2.2⟩
+theorem free_law : FreeLaw wrClose := by
+  intro U O P Mt W w s hc
+  have hin : Inv (QF (U := U) (O := O)) (do
+      wrFinish (wrOf W)
+      wrLimits
+      wrHeader (wrOf W)
+      set_ fun y => { y with files := y.files ++ [y.ref] }
+      set_ fun y => { y with names := putName y.names y.info.name y.ref }) :=
+    inv_bind (QW.toF (inv_finish W)) fun _ => inv_bind (QW.toF inv_limits) fun _ => inv_bind (QW.toF (inv_head W)) fun _ => inv_bind (fun _ => ⟨rfl, rfl⟩) fun _ => fun _ => ⟨rfl, rfl⟩
+  have key : (wrClose (wrOf W) (load w s.1, s)).2.1.closed = true ∧ (wrClose (wrOf W) (load w s.1, s)).2.1.writing = false ∧ (wrClose (wrOf W) (load w s.1, s)).2.2.1.fp.map FpO.id = s.1.fp.map FpO.id := by
+    unfold wrClose
+    rw [self_bind, if_neg (by simp [load, hc])]
+    unfold finallyX
+    have q := hin ({ load w s.1 with closed := true }, s)
+    rw [bind_run]
+    dsimp only [set_] at q ⊢
+    generalize (do
+      wrFinish (wrOf W)
+      wrLimits
+      wrHeader (wrOf W)
+      (fun s => (Except.ok (), ({ s.1 with files := s.1.files ++ [s.1.ref] } : Wr O), s.2) : M (Wr O × (Zip × U)) Unit)
+      (fun s => (Except.ok (), ({ s.1 with names := putName s.1.names s.1.info.name s.1.ref } : Wr O), s.2) : M (Wr O × (Zip × U)) Unit) : M (Wr O × (Zip × U)) Unit) ({ load w s.1 with closed := true }, s) = x at q ⊢
+    rcases x with ⟨r, w2, t⟩
+    exact ⟨q.1, rfl, q.2⟩
+  obtain ⟨k1, k2, k3⟩ := key
+  refine ⟨k2, k3, fun hf dot => can_free dot _ k2 ?_, k1, ?_⟩
+  · intro h
+    have h' : (wrClose (wrOf W) (load w s.1, s)).2.2.1.fp = none := h
+    rw [h'] at k3
+    cases hz : s.1.fp with
+    | none => exact hf hz
+    | some x => rw [hz] at k3; cases k3
+  · have : ∀ x : Wr O × (Zip × U), x.1.closed = true → wrClose (wrOf W) x = (.ok (), x) := by
+      intro x hx; unfold wrClose; rw [self_bind, if_pos hx]; rfl
+    exact Prod.ext_iff.1 (this (onArch (wrClose (wrOf W)) (w, s)).2 k1)
 end
 end PyLean.TextLibs.Zm
