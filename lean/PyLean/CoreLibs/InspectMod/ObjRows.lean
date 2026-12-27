@@ -93,8 +93,9 @@ theorem awaitableE : Only (AwaitableIs W) (isAwaitable W) := only fun o s R k =>
 def SigBuiltinIs (o : U) (s : ω) (R : Out (Exc U) ω β) (k : Bool → ω → Prop) : Prop :=
   Either (Inst W R o .builtin) (Either (MethodDescr W R o) (Either (Either (Inst W R o .wrapperDescr) (Either (Inst W R o .methodWrapper) (Either (Inst W R o .classmethodDescr) (Inst W R o .builtin))))
     fun k => k (decide (o = W.typeObj ∨ o = W.objectObj)))) k s
-theorem sigBuiltinE : Only (SigBuiltinIs W) (sigIsBuiltin W) := only fun o s R k => by
+theorem sigBuiltin_iff (o : U) (s : ω) (R : Out (Exc U) ω β) (k : Bool → ω → Prop) : SigBuiltinIs W o s R k ↔ Then (sigIsBuiltin W o s) R k := by
   unfold sigIsBuiltin sigIsBuiltin.nonUser SigBuiltinIs Either Inst isA; simp only [or_iff', methodDescr_iff, then_pure, Bool.decide_or]
+theorem sigBuiltinE : Only (SigBuiltinIs W) (sigIsBuiltin W) := only fun o s R k => sigBuiltin_iff W o s R k
 /-- `x is None or isinstance(x, C)`. -/
 def NoneOr (R : Out (Exc U) ω β) (o : U) (c : Cls) : Ques ω := fun k s => if o = W.none then k true s else Inst W R o c k s
 theorem noneOr_iff (o : U) (c : Cls) (s : ω) (R : Out (Exc U) ω β) (k : Bool → ω → Prop) : Then (noneOr W o c s) R k ↔ NoneOr W R o c k s := by
