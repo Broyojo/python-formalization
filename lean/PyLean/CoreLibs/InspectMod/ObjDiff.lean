@@ -1,6 +1,9 @@
 import PyLean.CoreLibs.InspectMod.Diff
 import PyLean.CoreLibs.InspectMod.Frames
 import PyLean.CoreLibs.InspectMod.Derive
+import PyLean.CoreLibs.InspectMod.Text
+import PyLean.CoreLibs.InspectMod.Static
+import PyLean.UnicodeObj.TextCase
 
 /-! Difftest of the functions that ask an object, difftest/corelibs_inspect_obj_diff.py. The objects are numbers: 0 to 5 are None, `type`, `object`, a default, the empty tuple and the coroutine mark; from 10 on objects
 that write down what they are asked; 500 more is the type of an object; from 2000 on a str. -/
@@ -152,6 +155,24 @@ def FT (isTb isFrame : Bool) (lasti : Int) (tbLine fLine : Option Int) (ps : Lis
   source o := do Tape.ask "source" o "" (); if bad = "os" then err "OSError" [] else if bad = "own" then raise (.user 5) else pure src
   isOSError e := match e with | .py "OSError" _ => true | _ => false
 def exc1 : Except (Exc Nat) Unit → Json | .ok _ => .null | .error e => encExc e
+/-- One class or object of the graph: its type, its mro, its dict, and that of the instance. -/
+structure Nd where
+  id : Nat
+  ty : Nat
+  mro : List Nat
+  dict : List (PStr × Nat)
+  inst : InstD Nat
+def decNd (j : Json) : Except String Nd := do
+  let inst ← match ← field j "inst" with | .null => pure InstD.none | .str s => pure (InstD.other (cs s)) | l => do let l ← decKw l; pure (InstD.dict fun n => l.lookup n)
+  return ⟨← getNat j "id", ← getNat j "ty", ← decL (·.getNat?) (← field j "mro"), ← decKw (← field j "dict"), inst⟩
+def statOf (g : List Nd) (own mem : List (List Nat)) : Stat Nat where
+  typeOf o := match g.find? (·.id = o) with | some n => n.ty | none => 0
+  mro o := match g.find? (·.id = o) with | some n => n.mro | none => []
+  dict o a := match g.find? (·.id = o) with | some n => n.dict.lookup a | none => none
+  inst o := match g.find? (·.id = o) with | some n => n.inst | none => .none
+  type_ := 0
+  own c d := [c, d] ∈ own
+  isMember d := [d] ∈ mem
 def typedHandler (fn : String) (j : Json) : Option (Except String Json) :=
   let ok (m : Except String Json) : Option (Except String Json) := some do return Json.mkObj [("ok", ← m)]
   let strs (k : String) : Except String (List PStr) := do decL dec (← field j k)
@@ -163,6 +184,14 @@ def typedHandler (fn : String) (j : Json) : Option (Except String Json) :=
     return encR (fun g : Got => .arr #[encStrs g.1, encOS g.2.1, encOS g.2.2]) (getArgs ⟨← strs "names", ← getNat j "n", ← getNat j "m", ← getBool j "va", ← getBool j "vk"⟩ : Except (Exc Nat) Got)
   | "missing" => ok do return exc1 (missingArgs (cs "f") (← strs "names") (← getBool j "pos") (← strs "have"))
   | "toomany" => ok do return exc1 (tooManyArgs ⟨cs "f", ← getNat j "n", ← strs "kwo", ← getBool j "va", ← getNat j "d", ← getNat j "given", ← strs "have"⟩)
+  | "cleandoc" => ok do return enc (cleandoc (← dec (← field j "s")))
+  | "indentsize" => ok do return (indentsize (fun c => UnicodeObj.unicodeIsSpace [c]) (← dec (← field j "s")) : Nat)
+  | "modname" => ok do return encOS (getmodulename (← strs "sufs") (← dec (← field j "s")))
+  | "static" => ok do
+    let E := statOf (← decL decNd (← field j "nodes")) (← decL (decL (·.getNat?)) (← field j "own")) (← decL (decL (·.getNat?)) (← field j "mem"))
+    let o ← getNat j "o"; let a ← dec (← field j "a")
+    let on : Option Nat → Json := encO
+    return .arr #[encR (fun (n : Nat) => (n : Json)) (getattrStatic E o a (← optNat (← field j "d"))), on (checkClass E (← getNat j "c") a), on (shadowed E (← getNat j "c")), if ← getBool j "chk" then encR on (checkInstance E o a) else .null]
   | "derive" => ok do
     let ps ← decPs j "ps"
     let ret ← optNat (← field j "ret")

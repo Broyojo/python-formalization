@@ -1,0 +1,46 @@
+id: corelibs-inspect-getattr-static-metaclass
+title: "inspect.getattr_static runs the __getattribute__ of a metaclass"
+priority: P3
+kind: wrong-behaviour
+module: corelibs
+files: [Lib/inspect.py]
+functions: ["_check_class", "getattr_static"]
+summary: |
+  inspect.getattr_static promises to find an attribute without __getattr__ or __getattribute__. For a class, or an object of a class, whose
+  metaclass has a __getattribute__, it reads entry.__dict__ in the usual way, so that method is called, may do anything, and may hide or
+  invent the attribute. The helper that finds a shadowed __dict__ reads the slot with type.__dict__["__dict__"].__get__ instead.
+likelihood: |
+  Low to medium: metaclasses with __getattribute__ are rare; lazy proxies and mocks have them.
+maybe_intended: |
+  Unlikely: the documentation excludes __getattribute__ by name.
+reproducer: |
+  import inspect
+  class M(type):
+      def __getattribute__(cls, name):
+          log.append(name)
+          return super().__getattribute__(name)
+  class C(metaclass=M):
+      x = 1
+  c = C()
+  log = []
+  r = inspect.getattr_static(c, 'x')
+  print(r, log)
+  if r == 1 and '__dict__' in log:
+      print('REPRODUCED corelibs-inspect-getattr-static-metaclass')
+expected: |
+  1 and an empty list.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. /usr/bin/python3.14 (3.14.4): REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/inspect.rst: getattr_static() retrieves attributes without triggering dynamic lookup via the descriptor protocol, __getattr__() or __getattribute__().
+cause: |
+  Lib/inspect.py:1721-1722: entry.__dict__, and again at 1801-1803 for the metaclass.
+possible_fix: |
+  Use _get_dunder_dict_of_class(entry), as _shadowed_dict_from_weakref_mro_tuple does at 1735. The test for a shadowed __dict__ of the metaclass would not be
+  needed then: the slot is right whatever the metaclass has.
+duplicates:
+  issues: [python/cpython#99673 (open, getmembers_static calls dir, which runs __getattribute__ of the object; another place), python/cpython#55973 (closed, a metaclass with a __dict__ of its own)]
+  queries: ["gh search issues --include-prs, open and closed: getattr_static metaclass", "getattr_static __getattribute__", "getattr_static metaclass __getattribute__", "inspect getattr_static executes code", "_check_class inspect", "getattr_static", "bugforge README: no entry for inspect"]
+lean:
+  property: PyLean.CoreLibs.InspectMod.NoCode
+  theorem: PyLean.CoreLibs.InspectMod.noCode_refuted

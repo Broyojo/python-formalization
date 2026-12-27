@@ -308,13 +308,160 @@ def t_callargs(c):
     return [[n, {"t": list(v)} if type(v) is tuple else {"d": list(map(list, v.items()))} if type(v) is dict else v] for n, v in r.items()]
 
 
+def t_cleandoc(c):
+    r = inspect.cleandoc(c["s"])
+    first = c["s"].expandtabs().split("\n")[0]
+    if first.strip(" "):
+        assert inspect.cleandoc(r) == r
+    return r
+
+
+def t_indentsize(c):
+    return inspect.indentsize(c["s"])
+
+
+def t_modname(c):
+    m = inspect.importlib.machinery
+    old, m.all_suffixes = m.all_suffixes, lambda: list(c["sufs"])
+    try:
+        return inspect.getmodulename(c["s"])
+    finally:
+        m.all_suffixes = old
+
+
+isT = lambda o: issubclass(type(o), type)
+
+
+def graph(d):
+    """The classes and objects of a description: (all objects by number, the object that is asked, the class that is asked). A question that runs code is an error."""
+    def ran(*a):
+        raise AssertionError("code ran")
+    kinds = [type(f"K{i}", (), {n: ran for n in l}) for i, l in enumerate([[], ["__get__"], ["__get__", "__set__"], ["__get__", "__delete__"], ["__set__"]])]
+
+    class Slot:
+        __slots__ = ("m",)
+
+    class Other:
+        pass
+    objs = [type, object, *kinds, *(k() for k in kinds), Slot.__dict__["m"], Other.__dict__["__dict__"], property(ran), object(), Slot]
+    vals = objs[7:12] + [objs[15]]
+    dicts = objs[12:15] + [objs[15]]
+    made = []
+    for i, m in enumerate(d["classes"]):
+        ns = {n: vals[v] for n, v in m["attrs"]}
+        if m["dict"] is not None:
+            ns["__dict__"] = dicts[m["dict"]]
+        bases = tuple(made[b] for b in m["bases"]) or ((type,) if m["ismeta"] else (Slot,))
+        if m["ga"] and not m["ismeta"]:
+            ns["__getattribute__"] = ns["__getattr__"] = ran
+        try:
+            made.append((made[m["meta"]] if m["meta"] is not None else type(bases[0]) if not m["ismeta"] else type)(f"C{i}", bases, ns))
+        except TypeError:
+            made.append(kinds[0])
+    cls = made[d["cls"]]
+    if issubclass(cls, type):
+        o = cls("T", (), {})
+    else:
+        o = object.__new__(cls)
+        if d["m"] and issubclass(cls, Slot):
+            Slot.__dict__["m"].__set__(o, {} if d["m"] == 1 else 5)
+    try:
+        dd = object.__getattribute__(o, "__dict__") if not isT(o) else {}
+        if type(dd) is dict:
+            dd.update({n: vals[v] for n, v in d["inst"]})
+    except (AttributeError, AssertionError):
+        pass
+    return objs + made + [o], made
+
+
+def t_static(c):
+    objs, made = graph(c["g"])
+    obj = lambda n: objs[n]
+    num = {}
+    for i, o in enumerate(objs):
+        num.setdefault(id(o), i)
+    miss = inspect._sentinel
+    e = lambda v: None if v is miss else num.get(id(v), 9999)
+    o, k = objs[c["o"]], objs[c["c"]]
+    a = c["a"]
+    r = []
+    for f in (lambda: e(inspect.getattr_static(o, a, *([] if c["d"] is None else [objs[c["d"]]]))), lambda: e(inspect._check_class(k, a)), lambda: e(inspect._shadowed_dict(k)), lambda: e(inspect._check_instance(o, a))):
+        r.append(plain(f))
+    if not c["chk"]:
+        r[3] = None
+    return r
+
+
+def genstatic(rng, c):
+    names = ["x", "y", "__get__", "__set__"]
+    n = rng.randint(1, 5)
+    classes = []
+    for i in range(n):
+        ismeta = rng.random() < .3
+        same = [j for j in range(i) if classes[j]["ismeta"] == ismeta]
+        metas = [j for j in range(i) if classes[j]["ismeta"]]
+        classes.append({"ismeta": ismeta, "bases": rng.sample(same, rng.randint(0, min(2, len(same)))), "meta": rng.choice(metas) if metas and not ismeta and rng.random() < .6 else None, "ga": rng.random() < .5,
+                        "attrs": [[a, rng.randrange(6)] for a in names if rng.random() < .35], "dict": rng.randrange(4) if rng.random() < .2 else None})
+    g = {"classes": classes, "m": rng.randrange(3), "cls": n - 1, "inst": [[a, rng.randrange(6)] for a in names if rng.random() < .5]}
+    objs, made = graph(g)
+    num = {}
+    for i, o in enumerate(objs):
+        num.setdefault(id(o), i)
+    mro, slot = type.__dict__["__mro__"].__get__, type.__dict__["__dict__"].__get__
+    extra = []
+
+    def ref(v):
+        if id(v) not in num:
+            num[id(v)] = 9999
+        return num[id(v)]
+    nodes, own, mem, hot = [], [], [], []
+    for i, o in enumerate(objs):
+        if num[id(o)] != i:
+            continue
+        t = type(o)
+        nd = {"id": i, "ty": num.get(id(t), 9998), "mro": [], "dict": [], "inst": None}
+        if isT(o):
+            nd["mro"] = [num.get(id(k), 9997) for k in mro(o)]
+            s = slot(o)
+            for a in names + ["__delete__", "__dict__"]:
+                if a in s:
+                    v = s[a]
+                    if a == "__dict__" and type(v) is types.GetSetDescriptorType and v.__name__ == "__dict__" and (v.__objclass__ is o or v.__objclass__ is object):
+                        nd["dict"].append([a, 5000 + i])
+                        own.append([i, 5000 + i])
+                    else:
+                        nd["dict"].append([a, ref(v)])
+        try:
+            dd = object.__getattribute__(o, "__dict__")
+            nd["inst"] = [[a, ref(dd[a])] for a in names if a in dd] if type(dd) is dict else type(dd).__name__
+        except (AttributeError, TypeError):
+            pass
+        except AssertionError:
+            hot.append(i)
+        nodes.append(nd)
+        if type(o) is types.MemberDescriptorType:
+            mem.append([i])
+    # The types of functions and descriptors, which have none of the names asked for but __get__ and __set__, are not in the graph: no such value is asked further.
+    cl = [i for i in range(len(objs)) if isT(objs[i]) and num[id(objs[i])] == i]
+    last = num[id(objs[-1])]
+    c |= {"g": g, "nodes": nodes, "own": own, "mem": mem, "o": (o := rng.choice([last, last, last, rng.choice(cl)])), "chk": not isT(objs[o]) and o not in hot, "c": rng.choice(cl), "a": rng.choice(["x", "x", "y", "y", "__get__"]), "d": rng.choice([None, 1])}
+
+
 TYPED = {k[2:]: v for k, v in list(globals().items()) if k.startswith("t_")}
 
 
 def gentyped(rng, fn):
     c = {"mod": "corelibs", "fn": "inspect." + fn, "fails": []}
     names = lambda l, k: rng.sample(l, rng.randint(0, k))
-    if fn == "frameinfo":
+    text = lambda: "".join(rng.choice("  \t\n\n a b\r\x0b\xa0") for _ in range(rng.randint(0, 24)))
+    if fn in ("cleandoc", "indentsize"):
+        c["s"] = text()
+    elif fn == "modname":
+        sufs = rng.sample([".py", ".pyc", ".so", ".abi3.so", ".cpython-315-x86_64-linux-gnu.so", ".pyw", "y", "x.py"], rng.randint(0, 6))
+        c |= {"sufs": sufs, "s": rng.choice(["", "/", "/a/b/", "d.py/", "../"]) + rng.choice(["", "a", "m.x", "."]) + rng.choice(sufs + ["", ".txt", ".py"])}
+    elif fn == "static":
+        genstatic(rng, c)
+    elif fn == "frameinfo":
         o = lambda n: None if rng.random() < .15 else rng.randint(*n)
         src = [f"l{i}" for i in range(rng.choice([0, 1, 2, 3, 5, 9]))]
         c |= {"tb": rng.random() < .5, "frame": rng.random() < .9, "lasti": rng.randint(-2, 7), "tbline": o((0, 11)), "fline": o((0, 11)), "ps": [[o((-1, 11)) for _ in range(4)] for _ in range(rng.randint(1, 4))], "src": src,
@@ -388,8 +535,8 @@ LIKE = {"awaitable": ["generator", "generator", "coroutine", "awaitable"], "genl
 
 
 def gen(rng):
-    if rng.random() < .3:
-        return gentyped(rng, rng.choice(list(TYPED) + ["callargs", "callargs", "frameinfo"]))
+    if rng.random() < .4:
+        return gentyped(rng, rng.choice(list(TYPED) + ["callargs", "callargs", "frameinfo", "static", "static"]))
     fn = rng.choice(list(RUN) + ["abstract", "functionlike", "awaitable", "codeflag:generator", "corofunction", "mark", "routine"] * 2)
     base = fn.split(":")[0]
     code = base in ("codeflag", "genfunction", "asyncgenfunction", "corofunction")

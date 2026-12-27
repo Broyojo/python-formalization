@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.CoreLibs.InspectMod.Rows
+import PyLean.CoreLibs.InspectMod.TextReg
 import PyLean.CoreLibs.InspectMod.ObjReg
 import PyLean.CoreLibs.InspectMod.DeriveReg
 
@@ -267,6 +268,36 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["_signature_bound_method"]
     statement := "The signature of a bound method takes exactly the calls that the method takes. False: for def m(self, **kw), inspect.signature(C().m) takes self=2, and the call C().m(self=2) is a TypeError for multiple values."
     source := "Lib/inspect.py:2058-2061", status := .refuted
-    prop := ``BoundTakes, thm := some ``boundTakes_refuted, notes := limits, bug := some "corelibs-inspect-bound-method-self" }
+    prop := ``BoundTakes, thm := some ``boundTakes_refuted, notes := limits, bug := some "corelibs-inspect-bound-method-self" },
+  { id := "inspect-cleandoc", pyFile := "Lib/inspect.py"
+    pyFns := ["cleandoc"]
+    statement := "The text, with tabs expanded, is cut at line feeds. The first line loses all spaces in front; the others lose as many characters as every line of them that is not blank has spaces in front, or none if all are blank; then the empty lines at both ends go. No other function has this outcome. The function applied twice is the same as once if the first line of the text is not blank, and not so in general: from '\\n  a\\n b' it makes ' a\\nb', and from that 'a\\nb'. Four wrong functions are refuted, such as: the first line counts for the margin; all spaces in front go."
+    source := "Lib/inspect.py:826-846", status := .proven
+    prop := ``CleanRow, thm := some ``cleanRow_proven, notes := "Limits: the argument is a str; what is no str, which getdoc sorts out before, is not modelled." },
+  { id := "inspect-indentsize", pyFile := "Lib/inspect.py"
+    pyFns := ["indentsize"]
+    statement := "How many white space characters the line has in front after its tabs are expanded, and what comes then is none. No other function has this outcome. Three wrong ones are refuted: a tab is one; only spaces count; the length of the line."
+    source := "Lib/inspect.py:704-705", status := .proven
+    prop := ``IndentRow, thm := some ``indentRow_proven, notes := "Which characters are white space is a question here; the difftest has the table of the interpreter." },
+  { id := "inspect-getmodulename", pyFile := "Lib/inspect.py"
+    pyFns := ["getmodulename"]
+    statement := "The part of the path after the last slash without the longest of the suffixes with which it ends, or None if it ends with none. No other function has this outcome. Four wrong ones are refuted, such as: the suffixes in the order of the list; the directory stays; the name up to its first dot."
+    source := "Lib/inspect.py:879-887", status := .proven
+    prop := ``ModNameRow, thm := some ``modNameRow_proven, notes := "Limits: os.path.basename is that of posixpath, and the path is a str. importlib.machinery.all_suffixes() is a list of strs that are not empty." },
+  { id := "inspect-getattr-static", pyFile := "Lib/inspect.py"
+    pyFns := ["getattr_static", "_check_instance", "_check_class", "_shadowed_dict", "_shadowed_dict_from_weakref_mro_tuple"]
+    statement := "_shadowed_dict: the first __dict__ in the classes of the mro that the interpreter did not make there, if there is one. _check_class: the value in the first class of the mro that has the name, where classes whose metaclass has such a __dict__ are passed over. _check_instance: the value in the dict of the object, or nothing without a dict, or a TypeError if __dict__ is no dict. getattr_static: if the object and its class both have the name, the value of the class if that is a data descriptor (its type has __get__, and __set__ or __delete__), and else that of the object; if one has it, that; for a class then its metaclass; then the default, or an AttributeError with the name. The dict of an object is not read if one of its classes has a __dict__ of its own, unless that is a member descriptor. No other functions have these outcomes. Six wrong getattr_static are refuted, such as: the object always wins; the metaclass is not looked at; and three for each helper."
+    source := "Lib/inspect.py:1710-1723, 1728-1743, 1754-1756 and 1770-1806", status := .proven
+    prop := ``StaticRow, thm := some ``staticRow_proven, notes := "Limits: the type, the mro and the dict of a class, and the dict of an instance, are slots that do not change during the call. A str is found in a dict by its value; keys that are no strs, and dicts of a subclass, are not modelled. Weak references and the cache of the helper are not modelled, as the classes live. " },
+  { id := "inspect-getattr-static-quiet", pyFile := "Lib/inspect.py"
+    pyFns := ["getattr_static", "_check_class"]
+    statement := "If no metaclass of the classes in the mro has a __getattribute__ of its own, the search of _check_class, with entry.__dict__ as an ordinary attribute, changes nothing outside, and finds what the statement on getattr_static says."
+    source := "Lib/inspect.py:1719-1723", status := .proven
+    prop := ``StaticQuiet, thm := some ``staticQuiet_proven, notes := "Limits: the type, the mro and the dict of a class, and the dict of an instance, are slots that do not change during the call. A str is found in a dict by its value; keys that are no strs, and dicts of a subclass, are not modelled. Weak references and the cache of the helper are not modelled, as the classes live. " },
+  { id := "inspect-getattr-static-runs", pyFile := "Lib/inspect.py"
+    pyFns := ["getattr_static", "_check_class"]
+    statement := "The search of _check_class runs no code of the classes. False: entry.__dict__ calls the __getattribute__ of the metaclass of entry."
+    source := "Lib/inspect.py:1719-1723", status := .refuted
+    prop := ``NoCode, thm := some ``noCode_refuted, notes := "Limits: the type, the mro and the dict of a class, and the dict of an instance, are slots that do not change during the call. A str is found in a dict by its value; keys that are no strs, and dicts of a subclass, are not modelled. Weak references and the cache of the helper are not modelled, as the classes live. ", bug := some "corelibs-inspect-getattr-static-metaclass" }
 ]
 end PyLean.CoreLibs.InspectMod
