@@ -100,6 +100,15 @@ def unescapeAttrvalue (s : T) : Py T := subRx attrCharrefRx replaceAttrCharref (
 def unquote (v : T) : T :=
   if (v.head? = some 39 ∧ v.getLast? = some 39) ∨ (v.head? = some 34 ∧ v.getLast? = some 34) then sl v 1 (-1) else v
 
+/-- :476-483: `attrvalue`, from the match of `attrfind_tolerant`. -/
+def attrVal (m : Mt) : Py (Option T) := match m.group 2 with
+  | none | some [] => .ok none
+  | some (_ :: _) => match unquote ((m.group 3).getD []) with
+    | [] => .ok (some [])
+    | v => match unescapeAttrvalue v with
+      | .error e => .error e
+      | .ok v => .ok (some v)
+
 /-- The loop over the attributes, :472-485: from `k`, `attrs` so far. The result is `k` and the attributes. -/
 def attrLoop (raw : T) (endpos : Int) : Nat → Int → Attrs → Py (Int × Attrs)
   | 0, _, _ => .error .modelFuel
@@ -107,11 +116,7 @@ def attrLoop (raw : T) (endpos : Int) : Nat → Int → Attrs → Py (Int × Att
     if k < endpos then match rmatch attrfindRx raw k with
       | none => .ok (k, attrs)
       | some m => do
-        let v ← match m.group 2 with
-          | none | some [] => pure none
-          | some (_ :: _) => match unquote ((m.group 3).getD []) with
-            | [] => pure (some [])
-            | v => some <$> unescapeAttrvalue v
+        let v ← attrVal m
         attrLoop raw endpos n m.stop (attrs ++ [(lower ((m.group 1).getD []), v)])
     else .ok (k, attrs)
 
