@@ -32,7 +32,7 @@ def iterparse : O × Option O × Option O → M U O O := fun (source, events, pa
   W.setattr "root" it W.none
   do_ W "wr = _" [← W.call "weakref.ref(_)" [it]]
   return it
-/-- The generator `iterator`, Lib/xml/etree/ElementTree.py:1257-1273 -/
+/-- The generator `iterator`, Lib/xml/etree/ElementTree.py:1256-1272 -/
 def iterparseRun (n : Nat) : O × O → M U O Unit := fun (source, pull) =>
   finallyX (do
     whileX W (fun _ => do
@@ -46,13 +46,13 @@ def iterparseRun (n : Nat) : O × O → M U O Unit := fun (source, pull) =>
     let it ← W.call "wr()" []
     if W.isNone it = false then W.setattr "root" it root)
   (do if (← nowIs W "close_source") = true then do_ W "_.close()" [source])
-/-- `close` of the iterator, Lib/xml/etree/ElementTree.py:1279-1284 -/
+/-- `close` of the iterator, Lib/xml/etree/ElementTree.py:1278-1283 -/
 def iterparseClose : O × O → M U O Unit := fun (source, gen) => do
   if (← nowIs W "close_source") = true then
     do_ W "_.close()" [source]
     do_ W "close_source = _" [W.bool false]
   do_ W "_.close()" [gen]
-/-- `__del__` of the iterator, Lib/xml/etree/ElementTree.py:1286-1291 -/
+/-- `__del__` of the iterator, Lib/xml/etree/ElementTree.py:1285-1290 -/
 def iterparseDel : O × O → M U O Unit := fun (source, warn) => do
   if (← nowIs W "close_source") = true then
     finallyX (do
@@ -263,22 +263,22 @@ def setEvents (n : Nat) : O × O × O → M U O Unit := fun (self, queue, events
   over W n events () fun _ name => setEvent W self parser append name
 /-- `append((event, x))` -/
 def report (append event x : O) : M U O Unit := do_ W "_(_)" [append, W.tup [event, x]]
-/-- The handlers that `_setevents` makes: `start(tag, attrib_in)`, :1605-1607 -/
+/-- The handlers that `_setevents` makes: `start(tag, attrib_in)`, :1604-1606 -/
 def onStart : O × O × O × O × O → M U O Unit := fun (tag, attrib, event, append, start) => do report W append event (← W.call "_(_, _)" [start, tag, attrib])
-/-- `end(tag)`, :1610-1612; `end_ns(prefix)`, :1631-1633 -/
+/-- `end(tag)`, :1609-1611; `end_ns(prefix)`, :1626-1628 -/
 def onEnd : O × O × O × O → M U O Unit := fun (tag, event, append, end_) => do report W append event (← W.call "_(_)" [end_, tag])
-/-- `start_ns(prefix, uri)`, :1617-1619 -/
+/-- `start_ns(prefix, uri)`, :1616-1618 -/
 def onStartNs : O × O × O × O × O → M U O Unit := fun (pre, uri, event, append, start) => do report W append event (← W.call "_(_, _)" [start, pre, uri])
-/-- :1621-1622, for a target without `start_ns` -/
+/-- :1620-1621, for a target without `start_ns` -/
 def onStartNs0 : O × O × O × O → M U O Unit := fun (pre, uri, event, append) => do
   let a ← orElse W pre (W.s "")
   let b ← orElse W uri (W.s "")
   report W append event (W.tup [a, b])
-/-- :1635-1636, for a target without `end_ns` -/
+/-- :1630-1631, for a target without `end_ns` -/
 def onEndNs0 : O × O × O → M U O Unit := fun (_, event, append) => report W append event W.none
-/-- :1639-1640 -/
+/-- :1634-1635 -/
 def onComment : O × O × O × O → M U O Unit := fun (text, event, append, self) => do report W append event (← W.call "_.comment(_)" [← W.attr "target" self, text])
-/-- :1643-1645 -/
+/-- :1638-1640 -/
 def onPi : O × O × O × O × O → M U O Unit := fun (target, data, event, append, self) => do report W append event (← W.call "_.pi(_, _)" [← W.attr "target" self, target, data])
 /-- Lib/xml/etree/ElementTree.py:1645-1649 -/
 def raiseError : O × O → M U O Unit := fun (_, value) => do
@@ -318,7 +318,7 @@ def parserEnd : O × O → M U O O := fun (self, tag) => do
   W.call "_.end(_)" [t, ← W.call "_._fixname(_)" [self, tag]]
 /-- `self.parser.<name>` -/
 def expatAttr (self : O) (name : String) : M U O O := do W.attr name (← W.attr "parser" self)
-/-- Lib/xml/etree/ElementTree.py:1693-1703 -/
+/-- Lib/xml/etree/ElementTree.py:1694-1703 -/
 def undefinedEntity (self text : O) : M U O Unit := do
   let expat ← W.call "from xml.parsers import expat" []
   let l ← expatAttr W self "ErrorLineNumber"

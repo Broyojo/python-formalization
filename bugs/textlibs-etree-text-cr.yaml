@@ -1,0 +1,44 @@
+id: textlibs-etree-text-cr
+title: "tostring writes a carriage return in a text as it is, so a parser reads a line feed for it"
+priority: P3
+kind: round-trip
+module: textlibs
+status: known
+files: [Lib/xml/etree/ElementTree.py]
+functions: ["_escape_cdata", "_serialize_xml"]
+summary: |
+  _escape_cdata escapes &, < and > only. A CR in the text or tail of an element is written as it is,
+  and every XML parser must read CR and CR LF as LF (XML 1.0, 2.11), so the text changes when the
+  output is read again. _escape_attrib writes &#13; for a CR, and the C14N writer &#xD; in texts too.
+likelihood: |
+  Low to medium: a document with &#13; (Windows line ends that were kept on purpose) loses the CR
+  when it is read, written and read again. Nothing warns of it.
+maybe_intended: |
+  Known upstream since 2016. The issue was closed as completed after the C14N writer was added, and a
+  comment there says that the default of tostring should stay.
+reproducer: |
+  import xml.etree.ElementTree as ET
+  e = ET.fromstring('<a>x&#13;y</a>')
+  s = ET.tostring(e)
+  print(repr(e.text), s, repr(ET.fromstring(s).text))
+  if e.text == 'x\ry' and ET.fromstring(s).text == 'x\ny':
+      print('REPRODUCED textlibs-etree-text-cr')
+expected: |
+  b'<a>x&#13;y</a>', which is read as 'x\ry' again.
+observed: |
+  python3 3.15.2: 'x\ry' b'<a>x\ry</a>' 'x\ny'. REPRODUCED (twice).
+  main (cpython-main/python.exe, 3.16.0a2+dev): the same. REPRODUCED (twice).
+  /usr/bin/python3.14 (3.14.4): the same. REPRODUCED (twice).
+promised_by: |
+  Invariant: what tostring writes is read back as the same tree. No sentence of the docs says it.
+cause: |
+  Lib/xml/etree/ElementTree.py:1030-1044: no replacement of "\r", which _escape_attrib has at :1046-1072.
+possible_fix: |
+  text.replace("\r", "&#13;") in _escape_cdata, as for attributes. It changes the output for texts with a CR.
+duplicates:
+  issues: ["python/cpython#91767 (closed, completed): the same finding"]
+  related: ["python/cpython#50002 (closed): the same for attributes in minidom", "python/cpython#51388 (closed): line ends in attribute values"]
+  queries: ["ElementTree carriage return", "etree escape '\\r' text", "ElementTree newline roundtrip serialize", "_escape_cdata", "ElementTree CR serialization text normalize", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Et.RoundTripAny
+  theorem: PyLean.TextLibs.Et.roundTripAny_refuted

@@ -1,0 +1,53 @@
+id: textlibs-etree-builder-unchecked
+title: "The C TreeBuilder closes any element for any end tag and returns an unfinished tree, where the Python class raises AssertionError"
+priority: P4
+kind: twin-divergence
+module: textlibs
+status: known
+files: [Modules/_elementtree.c, Lib/xml/etree/ElementTree.py]
+functions: ["TreeBuilder.end", "TreeBuilder.close", "treebuilder_handle_end", "treebuilder_done"]
+summary: |
+  TreeBuilder.end(tag) of the C class does not look at the tag, and close() does not look at the elements that are
+  still open: it returns the first element, or None if there was none. The Python class raises AssertionError
+  ('end tag mismatch', 'missing end tags', 'missing toplevel element'). The other way round, a second element on
+  the top level is a ParseError in C, and is dropped without a word in Python.
+likelihood: |
+  Low. expat checks the nesting itself, so only a program that feeds a TreeBuilder on its own (the docs offer that)
+  sees it: a wrong or missing end tag gives a wrong tree and no error.
+maybe_intended: |
+  Yes for end(): python/cpython#51463 was closed as won't fix. close() has a FIXME in the source.
+reproducer: |
+  import xml.etree.ElementTree as ET
+  def build(*events):
+      b = ET.TreeBuilder()
+      for name, *args in events:
+          getattr(b, name)(*args)
+      return b.close()
+  a = build(('start', 'a', {}), ('end', 'b'))
+  b = build(('start', 'a', {}), ('start', 'b', {}))
+  c = build()
+  print(ET.tostring(a), ET.tostring(b), c)
+  if a.tag == 'a' and ET.tostring(b) == b'<a><b /></a>' and c is None:
+      print('REPRODUCED textlibs-etree-builder-unchecked')
+expected: |
+  An exception for each, as from the Python class, or a sentence in the docs that nothing is checked. The docs say that
+  close "Returns an Element instance".
+observed: |
+  python3 3.15.2: b'<a />' b'<a><b /></a>' None. REPRODUCED (twice).
+  main (cpython-main/python.exe, 3.16.0a2+dev): the same. REPRODUCED (twice).
+  /usr/bin/python3.14 (3.14.4): the same. REPRODUCED (twice).
+promised_by: |
+  Doc/library/xml.etree.elementtree.rst:1332-1335 (close returns an Element instance); the twins are meant to be
+  interchangeable.
+cause: |
+  Modules/_elementtree.c:2851-2882 (the tag is not used), :3064-3077 ("FIXME: check stack size?");
+  Lib/xml/etree/ElementTree.py:1455-1459 and :1494-1506 have the checks as assert statements, which -O removes.
+possible_fix: |
+  Raise in treebuilder_done if index is not 0 or there is no root, or document that nothing is checked.
+duplicates:
+  issues: ["python/cpython#51463 (closed, won't fix): end(tag) differs between the two classes"]
+  related: []
+  queries: ["TreeBuilder close missing end tags", "TreeBuilder C Python difference", "TreeBuilder end tag mismatch", "TreeBuilder AssertionError", "_elementtree TreeBuilder unbalanced", "ElementTree C accelerator Python differ", "etree TreeBuilder", "cElementTree TreeBuilder end", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Et.BuilderTwins
+  theorem: PyLean.TextLibs.Et.builderTwins_refuted

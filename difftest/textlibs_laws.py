@@ -5,6 +5,7 @@ Usage: python3 difftest/textlibs_laws.py --cases 20000 --seed 1 [--law NAME]
 
 import configparser
 import contextlib
+import copy
 import datetime
 import errno
 import filecmp
@@ -22,6 +23,7 @@ import pickle
 import posixpath
 import pprint
 import queue
+import random
 import re
 import shutil
 import string
@@ -1859,7 +1861,416 @@ def law_lf_incremental(rng):
         assert all(n in was or n in c["loggers"] or l[0] == "ph" for n, l in now.items())
 
 
-LAWS = {"lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
+# --- Et: xml.etree.ElementTree, the Python classes (without _elementtree) and the C ones
+
+def et_modules():
+    import importlib
+    name = "xml.etree.ElementTree"
+    saved = {m: sys.modules.pop(m) for m in list(sys.modules) if m.startswith("xml.etree") or m == "_elementtree"}
+    sys.modules["_elementtree"] = None
+    try:
+        py = importlib.import_module(name)
+    finally:
+        for m in list(sys.modules):
+            if m.startswith("xml.etree") or m == "_elementtree":
+                del sys.modules[m]
+    sys.modules.update(saved)
+    return py, importlib.import_module(name)
+
+
+ETP, ETC = et_modules()
+assert ETP.Element is not ETC.Element and type(ETP.Element.append) is types.FunctionType and type(ETC.Element.append) is not types.FunctionType
+ET_CHARS = "ab <>&\"'\t\n];é\u2028\U0001f600"
+et_text = lambda rng, more="": "".join(rng.choice(ET_CHARS + more) for _ in range(rng.choice([0, 0, 1, 2, 5])))
+et_none = lambda rng, t: None if t == "" and rng.random() < .5 else t
+
+
+def et_spec(rng, size=12, more=""):
+    """A tree as (tag, text, tail, attributes, children)"""
+    left = [rng.randrange(1, size)]
+
+    def go():
+        left[0] -= 1
+        attrs = {rng.choice(["a", "b", "c1", "d-e", "é"]): et_text(rng, "\r") for _ in range(rng.choice([0, 0, 1, 3]))}
+        kids = []
+        while left[0] > 0 and rng.random() < .6:
+            kids.append(go())
+        return rng.choice(["a", "b", "c", "x.y", "é"]), et_text(rng, more), et_text(rng, more), attrs, kids
+    return go()
+
+
+def et_make(E, rng, t):
+    e = E.Element(t[0], t[3])
+    e.text, e.tail = et_none(rng, t[1]), et_none(rng, t[2])
+    for k in t[4]:
+        e.append(et_make(E, rng, k))
+    return e
+
+
+et_look = lambda e: (e.tag, e.text or "", e.tail or "", dict(e.attrib), [et_look(k) for k in e])
+
+
+def et_places(e, p=()):
+    yield p, e
+    for i, k in enumerate(e):
+        yield from et_places(k, (*p, i))
+
+
+def law_et_iter(rng):
+    """IterLaw, ItertextLaw"""
+    for E in (ETP, ETC):
+        e = et_make(E, rng, et_spec(rng))
+        tag = rng.choice([None, "*", "a", "b", "é", "zz", ""])
+        want = sorted((p, i) for i, (p, x) in enumerate(et_places(e)) if tag in (None, "*") or x.tag == tag)
+        every = [x for _, x in et_places(e)]
+        got = list(e.iter(tag))
+        assert len(got) == len(want) and all(a is every[i] for a, (_, i) in zip(got, want))
+        content = lambda e: (e.text or "") + "".join(content(k) + (k.tail or "") for k in e)
+        words = list(e.itertext())
+        assert "" not in words and None not in words and "".join(words) == content(e)
+
+
+def et_unesc(t):
+    """References of XML, read here"""
+    named = {"amp": "&", "lt": "<", "gt": ">", "quot": '"', "apos": "'"}
+    out, i = [], 0
+    while i < len(t):
+        if t[i] != "&":
+            out.append(t[i])
+            i += 1
+            continue
+        j = t.index(";", i)
+        n = t[i + 1:j]
+        out.append(chr(int(n[2:], 16)) if n.startswith("#x") else chr(int(n[1:])) if n.startswith("#") else named[n])
+        i = j + 1
+    return "".join(out)
+
+
+def law_et_escape(rng):
+    """EscapeLaw"""
+    t = "".join(rng.choice("&<>\"'\r\n\t;#axgl10mpé\x00\ud800") for _ in range(rng.randrange(12)))
+    for f, out in (("_escape_cdata", "<>"), ("_escape_attrib", "<>\"\t\n\r"), ("_escape_attrib_html", '>"'), ("_escape_cdata_c14n", "<>\r"), ("_escape_attrib_c14n", '<"\t\n\r')):
+        e = getattr(ETP, f)(t)
+        assert et_unesc(e) == t and not set(e) & set(out), (f, t)
+
+
+def et_read(s):
+    """The reader of SerLaw.lean: elements, attributes, texts and references"""
+    ends = lambda t: t.replace("\r\n", "\n").replace("\r", "\n")
+    end = " \t\r\n=/><\"'"
+
+    def up(i, stop):
+        j = i
+        while j < len(s) and s[j] not in stop:
+            j += 1
+        return s[i:j], j
+
+    def text(i):
+        t, j = up(i, "<")
+        return et_unesc(ends(t)), j
+
+    def kids(i):
+        out = []
+        while i < len(s) and not s.startswith("</", i):
+            assert s[i] == "<"
+            tag, i = up(i + 1, end)
+            assert tag
+            attrs = []
+            while s[i] == " " and s[i + 1] != "/":
+                name, i = up(i + 1, end)
+                assert name and s.startswith('="', i)
+                v, i = up(i + 2, '"')
+                assert "<" not in v
+                attrs.append((name, et_unesc(re.sub("[\t\n\r]", " ", ends(v)))))
+                i += 1
+            if s.startswith(" />", i):
+                t, l, i = "", [], i + 3
+            else:
+                assert s[i] == ">"
+                t, i = text(i + 1)
+                l, i = kids(i)
+                assert s.startswith(f"</{tag}>", i)
+                i += len(tag) + 3
+            tail, i = text(i)
+            out.append((tag, t, tail, dict(attrs), l))
+        return out, i
+    out, i = kids(0)
+    assert i == len(s)
+    return out
+
+
+def law_et_round_trip(rng):
+    """SerLaw, RoundTrip: names without `{` and texts without CR; attribute values may have it. The real parser reads the same tree when all characters are those of XML."""
+    for E in (ETP, ETC):
+        t = et_spec(rng)
+        e = et_make(E, rng, t)
+        s = E.tostring(e, "unicode", short_empty_elements=rng.random() < .5)
+        assert et_read(s) == [t], s
+        assert et_look(E.XML(s.removesuffix(E._escape_cdata(t[2])))) == (*t[:2], "", *t[3:])
+
+
+def law_et_list(rng):
+    """ListLaw; slices are tested here only, for the C class without the store to a backward slice (textlibs-etree-slice-backward-dup)"""
+    for E in (ETP, ETC):
+        new = lambda: E.Element("x")
+        l = [new() for _ in range(rng.randrange(5))]
+        e = E.Element("r")
+        e.extend(iter(l) if rng.random() < .5 else l)
+        for _ in range(8):
+            i = rng.choice([0, 1, 2, 4, 5, -1, -2, -5, -6, 2**70, -2**70])
+            if rng.random() < .4:
+                b = lambda: rng.choice([None, 0, 1, 3, -1, -3, 9, -9])
+                i = slice(b(), b(), rng.choice([None, 1, 2, -1, -2, 3]))
+            x, k = new(), rng.randrange(7)
+            if E is ETC and k == 1 and isinstance(i, slice) and i.step in (None, 1):
+                a, b, _ = i.indices(len(l))
+                if a > b:  # bugs/textlibs-etree-slice-backward-dup.yaml
+                    continue
+            y = [new() for _ in range(rng.randrange(4))]
+
+            def do(o):
+                if k == 0:
+                    return o[i]
+                if k == 1:
+                    o[i] = y if isinstance(i, slice) else x
+                elif k == 2:
+                    del o[i]
+                elif k == 3:
+                    o.append(x)
+                elif k == 4:
+                    o.insert(0 if isinstance(i, slice) else max(min(i, 2**62), -2**62), x)
+                elif k == 5:
+                    o.remove(z)
+                else:
+                    o.extend(y)
+            z = rng.choice(l) if l and rng.random() < .8 else x
+            r = []
+            for o in (l, e):
+                try:
+                    r.append(("ok", do(o)))
+                except (IndexError, ValueError) as x_:
+                    r.append((type(x_), None))
+            assert r[0][0] == r[1][0], (k, i, r)
+            assert r[0][1] == r[1][1]
+            assert len(e) == len(l) and all(a is b for a, b in zip(e, l)), (E is ETC, k, i, len(y))
+        was = list(e)
+        for f in (lambda: e.append(5), lambda: e.insert(0, "x"), lambda: e.__setitem__(0, None)):
+            if len(e):
+                try:
+                    f()
+                    assert False
+                except TypeError:
+                    assert list(e) == was
+        y = [new(), new()]
+        if E is ETP:
+            try:
+                e.extend([*y, 5, new()])
+                assert False
+            except TypeError as x_:
+                assert str(x_) == "expected an Element, not int" and list(e) == was + y
+
+
+def et_events(rng, t, root=True):
+    def data(x):
+        while x:
+            n = rng.randrange(1, len(x) + 1)
+            yield "data", x[:n]
+            x = x[n:]
+        if rng.random() < .2:
+            yield "data", ""
+    yield "start", t[0], dict(t[3])
+    yield from data(t[1])
+    for k in t[4]:
+        yield from et_events(rng, k)
+        yield from data(k[2])
+    yield "end", t[0]
+
+
+def law_et_build(rng):
+    """BuildLaw"""
+    for E in (ETP, ETC):
+        t = et_spec(rng, more="\r\x00")
+        b, first = E.TreeBuilder(), None
+        for m, *a in et_events(rng, t):
+            r = getattr(b, m)(*a)
+            first = r if first is None else first
+        e = b.close()
+        assert e is first and et_look(e) == (*t[:2], "", *t[3:]) and e.tail is None
+        assert len({id(x) for x in e.iter()}) == len(list(e.iter()))
+
+
+def law_et_refuse(rng):
+    """RefuseLaw: the Python class"""
+    b, opened, any_ = ETP.TreeBuilder(), [], False
+    for _ in range(rng.randrange(8)):
+        k = rng.randrange(4)
+        if k == 0:
+            opened.append(rng.choice("ab"))
+            b.start(opened[-1], {})
+            any_ = True
+        elif k == 1:
+            b.data("x")
+        elif k == 2 and opened:
+            b.end(opened.pop())
+        elif k == 3:
+            c = copy.deepcopy(b)
+            tag = rng.choice("abc")
+            try:
+                c.end(tag)
+                assert opened and opened[-1] == tag
+            except AssertionError as e:
+                assert opened and opened[-1] != tag and str(e) == f"end tag mismatch (expected {opened[-1]}, got {tag})"
+            except IndexError:
+                assert not opened
+    try:
+        assert b.close() is not None and any_ and not opened
+    except AssertionError as e:
+        assert str(e) == ("missing end tags" if opened else "missing toplevel element") and (opened or not any_)
+
+
+def law_et_find(rng):
+    """FindLaw"""
+    for E in (ETP, ETC):
+        e = et_make(E, rng, et_spec(rng))
+        p = rng.choice(["a", "b", "c", "é", "zz", "d-e"])
+        l = [k for k in list(e) if k.tag == p]
+        d = object()
+        got = e.findall(p)
+        assert len(got) == len(l) and all(a is b for a, b in zip(got, l))
+        assert e.find(p) is (l[0] if l else None)
+        assert e.findtext(p, d) == ((l[0].text or "") if l else d)
+
+
+def law_et_indent(rng):
+    """IndentLaw; an element may be a child in several places"""
+    for E in (ETP, ETC):
+        l = [E.Element(rng.choice("abc"), {"k": rng.choice("xy")}) for _ in range(rng.randrange(1, 9))]
+        blank = lambda: rng.choice([None, "", " ", "\n\t \r", "x", " x ", "\xa0", "\v", "\n  "])
+        for i, e in enumerate(l):
+            e.text, e.tail = blank(), blank()
+            for k in l[i + 1:]:
+                if rng.random() < .4:
+                    e.append(k)
+        was = [(e.tag, dict(e.attrib), list(e), e.text, e.tail) for e in l]
+        a, space, level = [], "  ", 0
+        if rng.random() < .7:
+            space = rng.choice(["", " ", "\t", "ab"])
+            a.append(space)
+            if rng.random() < .6:
+                level = rng.choice([0, 1, 3, -1])
+                a.append(level)
+        try:
+            E.indent(E.ElementTree(l[0]) if rng.random() < .2 else l[0], *a)
+        except ValueError:
+            assert level < 0
+        for e, (tag, attrs, kids, *texts) in zip(l, was):
+            assert (e.tag, e.attrib) == (tag, attrs) and len(e) == len(kids) and all(x is y for x, y in zip(e, kids))
+            for x, y in zip(texts, (e.text, e.tail)):
+                assert x == y or not set(x or "") - set(" \t\r\n") and y in {"\n" + space * n for n in range(level, level + 12)}, (x, y)
+
+
+def et_c14n(t, pre=()):
+    esc = lambda x, l: "".join(dict(l).get(c, c) for c in x)
+    at = [("&", "&amp;"), ("<", "&lt;"), ('"', "&quot;"), ("\t", "&#x9;"), ("\n", "&#xA;"), ("\r", "&#xD;")]
+    ct = [("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("\r", "&#xD;")]
+    return "<" + t[0] + "".join(f' {k}="{esc(v, at)}"' for k, v in sorted(t[3].items())) + ">" + esc(t[1], ct) + "".join(et_c14n(k) + esc(k[2], ct) for k in t[4]) + f"</{t[0]}>"
+
+
+def law_et_canon(rng):
+    """CanonLaw: names without namespaces against a writer that is defined here; then with namespaces and all options, another order of the attributes"""
+    t = et_spec(rng, more="\r")
+    out = []
+    w = ETP.C14NWriterTarget(out.append)
+    for m, *a in et_events(rng, t):
+        if m == "start":
+            a[1] = dict(rng.sample(sorted(a[1].items()), len(a[1])))
+        getattr(w, m)(*a)
+    assert "".join(out) == et_c14n(t)
+    names = ["a", "b", "{u}a", "{u}b", "{v}a", "{http://www.w3.org/XML/1998/namespace}space"]
+    opts = {k: v for k, v in (("exclude_attrs", ["a", "{u}b"]), ("qname_aware_attrs", ["b", "{v}a"]), ("qname_aware_tags", ["{u}a"]), ("strip_text", True), ("rewrite_prefixes", True), ("exclude_tags", ["b"])) if rng.random() < .4}
+    evs, depth = [], rng.randrange(1, 4)
+    for i in range(depth):
+        if i == 0 or rng.random() < .3:
+            evs += [("start_ns", p, u) for p, u in rng.sample([("p", "u"), ("q", "v"), ("r", "u")], 3)]
+        evs += [("start", rng.choice(names[:5]), {n: rng.choice(["preserve", "p:x", "q:y", " z", "1"]) for n in names if rng.random() < .5}), ("data", rng.choice([" p:n ", "x<", "\n"]))]
+    evs += [("end", e[1]) for e in reversed(evs) if e[0] == "start"]
+    res = []
+    for _ in range(3):
+        out = []
+        w = ETP.C14NWriterTarget(out.append, **opts)
+        for m, *a in evs:
+            if m == "start":
+                a[1] = dict(rng.sample(sorted(a[1].items()), len(a[1])))
+            getattr(w, m)(*a)
+        res.append("".join(out))
+    assert res[0] == res[1] == res[2]
+
+
+def law_et_pull(rng):
+    """PullLaw, with the real expat: a good document has the same events for every split, also into bytes"""
+    for E in (ETP, ETC):
+        t = et_spec(rng)
+        s = E.tostring(et_make(E, rng, (*t[:2], "", *t[3:])), "unicode")
+        if rng.random() < .3:
+            s = s.replace("<b", '<p:b xmlns:p="u" p:z="1"').replace("</b>", "</p:b>")
+        if rng.random() < .3:
+            s = "<?go on?><!-- c -->" + s + "<!--e-->"
+        d = s.encode() if rng.random() < .5 else s
+        kinds = ["start", "end", "start-ns", "end-ns", "comment", "pi"]
+        kinds = rng.sample(kinds, rng.randrange(1, 7))
+        look = lambda ev: (ev[0], ev[1] if not hasattr(ev[1], "tag") else (str(ev[1].tag) if isinstance(ev[1].tag, str) else ev[1].tag.__name__, dict(ev[1].attrib)))
+        full = lambda evs: [(look(x), et_look(x[1]) if x[0] == "end" else None) for x in evs]
+
+        def run(cuts, reads):
+            p, got = E.XMLPullParser(kinds), []
+            for a, b in zip([0, *cuts], [*cuts, len(d)]):
+                p.feed(d[a:b])
+                if reads and rng.random() < .5:
+                    got += [(x, look(x)) for x in p.read_events()]
+            p.close()
+            got += [(x, look(x)) for x in p.read_events()]
+            return [l for _, l in got], full([x for x, _ in got])
+        one = run([], False)
+        many = run(sorted(rng.randrange(len(d) + 1) for _ in range(rng.randrange(8))), True)
+        assert [[k, *([x[0], x[1]] if isinstance(x, tuple) else [x])] for k, x in one[0]] == [[k, *([x[0], x[1]] if isinstance(x, tuple) else [x])] for k, x in many[0]], (d, kinds)
+        strip = lambda l: [(a, b and b[:2] + b[3:]) for a, b in l]
+        assert strip(one[1]) == strip(many[1])
+
+
+def law_et_twins(rng):
+    """No Lean statement: the Python and the C classes do the same for a program of calls. Known differences are left out: the texts of exceptions, `e[i] = <no element>` for a bad i, a one-shot iterator given to a slice, `extend` with an object that is no element, a TreeBuilder that gets events that do not fit (textlibs-etree-builder-unchecked), `find('')`, `itertext` of an element that has children and a tag that is no str (textlibs-etree-itertext-qname)."""
+    seed = rng.random()
+
+    def run(E):
+        r = random.Random(seed)
+        l = [et_make(E, r, et_spec(r)) for _ in range(3)]
+        l += [k for e in l for k in e.iter()]
+        log = []
+        n = lambda x: ("el", next((i for i, e in enumerate(l) if e is x), None), re.sub("0x[0-9a-f]+", "", repr(et_look(x)))) if E.iselement(x) else [n(y) for y in x] if isinstance(x, (list, tuple)) else x if x is None or isinstance(x, (str, int, bytes, float)) else type(x).__name__ + str(getattr(x, 'text', ''))
+        plain = lambda e: all(k.tag is None or isinstance(k.tag, str) or not len(k) for k in e.iter())
+        some = lambda: r.choice([None, 1, "a", "b", "", "*", "{u}a", b"x", 2.5, E.QName("u", "a"), E.QName("a")])
+        for _ in range(12):
+            e, x, i, s = r.choice(l), r.choice(l), r.choice([0, 1, -1, 7, -9, None, "0", 1.0, True]), some()
+            c = [lambda: e[i], lambda: e.__delitem__(i), lambda: e.append(r.choice([E.Comment(s), E.ProcessingInstruction("t", s), E.Element("n"), 5])), lambda: e.insert(i, E.Element("m")), lambda: e.remove(x), lambda: e.remove(s),
+                 lambda: e.get(s, 5), lambda: e.set(s, "v"), lambda: list(e.keys()), lambda: list(e.items()), lambda: list(e.iter(s)), lambda: list(e.itertext()) if plain(e) else 0, lambda: e.find(r.choice(["a", ".//b", "*", "a/b", "[", "/a", "a[1]"])),
+                 lambda: e.findall(r.choice(["a", ".//b", "*", "a/b", "[", "/a", "b[@a]", "{*}a", "{u}*"])), lambda: e.findtext(r.choice(["a", "zz", ".//b"]), s), lambda: E.tostring(e), lambda: E.tostring(e, "unicode", method=r.choice(["html", "text", "xml", "zz"])) if plain(e) else 0,
+                 lambda: E.indent(e), lambda: e.clear(), lambda: len(e), lambda: setattr(e, "text", s), lambda: setattr(e, "tail", s), lambda: setattr(e, "tag", s), lambda: copy.copy(e), lambda: copy.deepcopy(e), lambda: E.SubElement(e, "s", {"a": "1"}, b="2"),
+                 lambda: E.SubElement(e, "s", s), lambda: E.Element(s, c="d"), lambda: E.Element("q", s), lambda: e.makeelement("z", {}), lambda: E.XML(r.choice(["<a>&#13;x</a>", "<a", "<a>&u;</a>", "<a><b/>t</a>", '<a xmlns="u" b="1"/>', ""])),
+                 lambda: E.canonicalize(E.tostring(e)), lambda: [e[1:], e[::-1], e[5:2]], lambda: e.__delitem__(slice(0, 9, 2)), lambda: E.fromstringlist(["<a>", "<b/>", "</a>"]), lambda: E.XMLID("<a id='1'><b id='2'/></a>")[1], lambda: hash(e) == hash(x)]
+            j = r.randrange(len(c))
+            c = c[j]
+            try:
+                log.append((j, n(c())))
+            except Exception as z:
+                log.append((j, type(z).__name__, str(z)))
+        return log
+    a, b = run(ETP), run(ETC)
+    for x, y in zip(a, b):
+        assert x[:2] == y[:2], (x, y)
+
+
+LAWS = {"et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
+        "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
         "lh-rotation": (law_lh_rotation, 1), "lh-rollover-utc": (law_lh_rollover_utc, 1), "lh-rollover-local": (law_lh_rollover_local, 1), "lh-delete": (law_lh_delete, 1), "lh-retry": (law_lh_retry, 1), "lh-memory": (law_lh_memory, 1), "lh-stop": (law_lh_stop, 1),
         "lg-tree": (law_lg_tree, 1), "lg-cache": (law_lg_cache, 1), "lg-reach": (law_lg_reach, 1), "lg-locks": (law_lg_locks, 1), "lg-subtree": (law_lg_subtree, 1), "lg-last-record": (law_lg_last_record, 1), "lg-level-names": (law_lg_level_names, 1),
         "lg-dollar-valid": (law_lg_dollar_valid, 1), "lg-percent-valid": (law_lg_percent_valid, 1),

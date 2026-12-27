@@ -1,0 +1,46 @@
+id: textlibs-etree-itertext-qname
+title: "itertext() leaves out the text of elements whose tag is a QName; the Python class leaves out their children too"
+priority: P3
+kind: wrong-result
+module: textlibs
+status: known
+files: [Lib/xml/etree/ElementTree.py, Modules/_elementtree.c]
+functions: ["Element.itertext", "elementiter_next"]
+summary: |
+  itertext skips every element whose tag is no str and not None. That is meant for comments and processing
+  instructions, but it holds for a QName as the tag too, which the module supports and writes to XML. The Python class
+  returns at once, without the children; the C class leaves out the own text and goes on with the children.
+  tostring(e, method="text") loses the same text.
+likelihood: |
+  Medium for programs that build trees with QName tags: text is lost and nothing is raised.
+maybe_intended: |
+  No. Reported and fixed upstream after 3.15.2 was released.
+reproducer: |
+  import xml.etree.ElementTree as ET
+  e = ET.Element(ET.QName('u', 'a'))
+  e.text = 'x'
+  ET.SubElement(e, 'b').text = 'y'
+  print(list(e.itertext()), ET.tostring(e))
+  if 'x' not in list(e.itertext()):
+      print('REPRODUCED textlibs-etree-itertext-qname')
+expected: |
+  ['x', 'y']
+observed: |
+  python3 3.15.2: ['y'] with the C class. REPRODUCED (twice). The Python class gives [].
+  main (cpython-main/python.exe, 3.16.0a2+dev, built on 2026-12-06, before the fix): the same. REPRODUCED (twice).
+  /usr/bin/python3.14 (3.14.4): ['x', 'y'], not reproduced; the C check came into 3.14 later, with gh-149571.
+promised_by: |
+  Doc/library/xml.etree.elementtree.rst:1091-1094: "loops over this element and all subelements, in document order, and
+  returns all inner text".
+cause: |
+  Lib/xml/etree/ElementTree.py:406-408 and Modules/_elementtree.c:2300-2303 (the C code has pushed the element
+  before it, so its children are still visited).
+possible_fix: |
+  Fixed upstream by GH-161878 (3.15 backport GH-163634, 3.14 backport GH-163635).
+duplicates:
+  issues: ["python/cpython#161809 (closed, fixed by GH-161878): the same finding, the difference of the two classes included"]
+  related: ["python/cpython#149571 (closed): itertext of comments, whose fix brought the check into the C code"]
+  queries: ["itertext", "ElementTree itertext comment", "ElementTree itertext QName", "ElementTree QName tag text missing", "itertext C Python children non-string tag", "ElementTree method text QName", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Et.ItertextQName
+  theorem: PyLean.TextLibs.Et.itertextQName_refuted

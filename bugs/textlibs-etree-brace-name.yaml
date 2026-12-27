@@ -1,0 +1,48 @@
+id: textlibs-etree-brace-name
+title: "Writing an element whose tag or attribute name begins with { and has no } raises 'not enough values to unpack' instead of the serialization error"
+priority: P4
+kind: error-reporting
+module: textlibs
+status: new
+files: [Lib/xml/etree/ElementTree.py]
+functions: ["_namespaces"]
+summary: |
+  add_qname in _namespaces does `uri, tag = qname[1:].rsplit("}", 1)`. For a name such as '{abc' there is
+  one piece, and the unpacking raises ValueError. The try around it catches only TypeError, so the
+  message 'cannot serialize ... (type ...)', which names the bad tag, is not given. In a large tree the user is not
+  told which element is wrong. The C14N writer has the same unpacking in _qname (:1861).
+likelihood: |
+  Low. The name must have been set by a program; no parser gives it.
+maybe_intended: |
+  Perhaps not thought of. The write does fail, and with a ValueError, which is a fair class for a bad value; only
+  the message is of no help.
+reproducer: |
+  import xml.etree.ElementTree as ET
+  root = ET.Element('root')
+  ET.SubElement(root, '{abc')
+  try:
+      ET.tostring(root)
+  except ValueError as e:
+      print('ValueError:', e)
+      if 'not enough values to unpack' in str(e):
+          print('REPRODUCED textlibs-etree-brace-name')
+expected: |
+  An exception that names the tag, as for a tag of a wrong type: TypeError: cannot serialize 5 (type int).
+observed: |
+  python3 3.15.2: ValueError: not enough values to unpack (expected 2, got 1). REPRODUCED (twice).
+  main (cpython-main/python.exe, 3.16.0a2+dev): the same. REPRODUCED (twice).
+  /usr/bin/python3.14 (3.14.4): the same. REPRODUCED (twice).
+promised_by: |
+  Nothing in the docs. The function has _raise_serialization_error for names that it cannot write.
+cause: |
+  Lib/xml/etree/ElementTree.py:820 unpacks the result of rsplit; :840 catches TypeError only.
+possible_fix: |
+  Catch (TypeError, ValueError) for the unpacking, or test for "}" first. The ValueError for default_namespace in the
+  same try must stay as it is.
+duplicates:
+  issues: []
+  related: ["python/cpython#61290 (closed): another ValueError of the same function", "python/cpython#118416 (open): register_namespace with an empty prefix"]
+  queries: ["ElementTree tostring not enough values to unpack", "etree tag brace ValueError unpack", "ElementTree invalid tag name serialize", "ElementTree _namespaces ValueError", "ElementTree QName invalid serialize", "ElementTree tag '{' crash tostring", "bugforge README: no entry"]
+lean:
+  property: PyLean.TextLibs.Et.SerializeError
+  theorem: PyLean.TextLibs.Et.serializeError_refuted

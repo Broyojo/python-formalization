@@ -263,7 +263,7 @@ def spaceMode (self attrs : O) : M U O Unit := do
   let b ← W.call "_.get(_)" [attrs, W.s "{http://www.w3.org/XML/1998/namespace}space"]
   let l ← W.attr "_preserve_space" self
   do_ W "_.append(_)" [l, ← if (← W.truth b) = true then W.call "_ == _" [b, W.s "preserve"] else do W.call "_[-1]" [← W.attr "_preserve_space" self]]
-/-- The start tag, Lib/xml/etree/ElementTree.py:1994-2002 -/
+/-- The start tag, Lib/xml/etree/ElementTree.py:1994-2003 -/
 def writeStart (n : Nat) (write parsed tag out resolved qtext : O) : M U O Unit := do
   writeTo W write (← add W (W.s "<") (← idx W (← idx W parsed tag) (W.int 0)))
   if (← W.truth out) = true then

@@ -83,19 +83,19 @@ structure WriteArgs (O : Type) where
   dflt : Option O := none
   method : Option O := none
   short : Option O := none
-/-- `method == "xml" and (xml_declaration or (xml_declaration is None and encoding.lower() != "unicode" and declared_encoding.lower() not in ("utf-8", "us-ascii")))`: Lib/xml/etree/ElementTree.py:732-735 -/
+/-- `method == "xml" and (xml_declaration or (xml_declaration is None and encoding.lower() != "unicode" and declared_encoding.lower() not in ("utf-8", "us-ascii")))`: Lib/xml/etree/ElementTree.py:734-737 -/
 def wantsDecl (method decl encoding declared : O) : M U O Bool := do
   if (← isText W method "xml") = false then return false
   else if (← W.truth decl) = true then return true
   else if W.isNone decl = false then return false
   else if (← W.test "_ != _" [← W.call "_.lower()" [encoding], W.s "unicode"]) = false then return false
   else return !(← oneOf W (← W.call "_.lower()" [declared]) ["utf-8", "us-ascii"])
-/-- The method to use, Lib/xml/etree/ElementTree.py:722-725 -/
+/-- The method to use, Lib/xml/etree/ElementTree.py:722-727 -/
 def methodOf (method : O) : M U O O := do
   if (← W.truth method) = false then return W.s "xml"
   else if (← W.test "_ in _serialize" [method]) = false then failF W "ValueError" "unknown method %r" method
   else return method
-/-- The encoding to use, Lib/xml/etree/ElementTree.py:726-730 -/
+/-- The encoding to use, Lib/xml/etree/ElementTree.py:728-732 -/
 def encodingOf (method encoding : O) : M U O O := do
   if (← W.truth encoding) = true then return encoding
   else if (← isText W method "c14n") = true then return W.s "utf-8" else return W.s "us-ascii"
@@ -121,7 +121,7 @@ def writeC14n : O × O → M U O O := fun (self, file) => W.call "_.write(_, met
 
 /-- `yield file.write, encoding` -/
 def yieldWriter (file encoding : O) : M U O Unit := do yield_ W (W.tup [← W.attr "write" file, encoding])
-/-- The binary file under the TextIOWrapper: Lib/xml/etree/ElementTree.py:777-795 -/
+/-- The binary file under the TextIOWrapper: Lib/xml/etree/ElementTree.py:776-795 -/
 def binaryFile (f write stack : O) : M U O O := do
   if (← W.test "isinstance(_, io.BufferedIOBase)" [f]) = true then return f
   else if (← W.test "isinstance(_, io.RawIOBase)" [f]) = true then do
@@ -154,7 +154,7 @@ def getWriter : O × O → M U O Unit := fun (f, encoding) => do
         let file ← W.call "io.TextIOWrapper(_, encoding=_, errors=_, newline=_)" [file, encoding, W.s "xmlcharrefreplace", W.s "\n"]
         do_ W "_.callback(_)" [stack, ← W.attr "detach" file]
         yieldWriter W file encoding
-/-- The prefix for a URI: that of `namespaces`, else that of `_namespace_map`, else `ns<n>` for `n` namespaces so far; Lib/xml/etree/ElementTree.py:822-829 -/
+/-- The prefix for a URI: that of `namespaces`, else that of `_namespace_map`, else `ns<n>` for `n` namespaces so far; Lib/xml/etree/ElementTree.py:821-827 -/
 def prefixOf (namespaces uri : O) : M U O O := do
   let p ← W.call "_.get(_)" [namespaces, uri]
   if W.isNone p = false then return p else do
@@ -162,7 +162,7 @@ def prefixOf (namespaces uri : O) : M U O O := do
     let p ← if W.isNone p = true then fmt W "ns%d" (W.int (← W.num "len(_)" [namespaces])) else pure p
     if (← W.test "_ != _" [p, W.s "xml"]) = true then do_ W "_[_] = _" [namespaces, uri, p]
     return p
-/-- `add_qname`, Lib/xml/etree/ElementTree.py:816-843 -/
+/-- `add_qname`, Lib/xml/etree/ElementTree.py:816-841 -/
 def addQname (qnames namespaces dflt qname : O) : M U O Unit :=
   tryX (do
     if (← isText W (← W.call "_[:1]" [qname]) "{") = true then
@@ -178,7 +178,7 @@ def addQname (qnames namespaces dflt qname : O) : M U O Unit :=
 /-- `if x not in qnames: add_qname(x)`, where `x` is asked for twice if it is an attribute `text` -/
 def addNew (qnames namespaces dflt : O) (x : M U O O) : M U O Unit := do
   if (← isIn W (← x) qnames) = false then addQname W qnames namespaces dflt (← x)
-/-- One element of the loop, Lib/xml/etree/ElementTree.py:847-863 -/
+/-- One element of the loop, Lib/xml/etree/ElementTree.py:845-863 -/
 def oneElem (n : Nat) (qnames namespaces dflt elem : O) : M U O Unit := do
   let new := addNew W qnames namespaces dflt
   let tag ← W.attr "tag" elem
@@ -200,7 +200,7 @@ def namespacesOf (n : Nat) : O × Option O → M U O O := fun (elem, dflt) => do
   if (← W.truth dflt) = true then do_ W "_[_] = _" [namespaces, dflt, W.s ""]
   over W n (← W.call "_.iter()" [elem]) () fun _ e => oneElem W n qnames namespaces dflt e
   return W.tup [qnames, namespaces]
-/-- The namespace declarations, Lib/xml/etree/ElementTree.py:886-894 and 943-951 -/
+/-- The namespace declarations, Lib/xml/etree/ElementTree.py:886-894 and 941-949 -/
 def writeNs (n : Nat) (write namespaces : O) : M U O Unit := do
   over W n (← W.call "sorted(_, key=lambda x: x[1])" [← W.call "_.items()" [namespaces]]) () fun _ x => do
     let (v, k) ← W.pair x
@@ -218,7 +218,7 @@ def writeAttrs (n : Nat) (write namespaces elem : O) (attr : O → M U O Unit) :
 /-- `if elem.tail: write(_escape_cdata(elem.tail))` -/
 def writeTail (write elem : O) : M U O Unit := do
   if (← W.truth (← W.attr "tail" elem)) = true then writeTo W write (← W.call "_escape_cdata(_)" [← W.attr "tail" elem])
-/-- A comment or processing instruction, or else `other`: Lib/xml/etree/ElementTree.py:868-874 and 924-930 -/
+/-- A comment or processing instruction, or else `other`: Lib/xml/etree/ElementTree.py:868-873, 913-914 and 924-929, 973-974 -/
 def writeNode (write elem : O) (other : O → O → M U O Unit) : M U O Unit := do
   let tag ← W.attr "tag" elem
   let text ← W.attr "text" elem
@@ -258,7 +258,7 @@ def serializeXml (n : Nat) : O × O × O × O × O × O → M U O Unit := fun (w
         kids
         writeEnd W write tag
       else writeTo W write (W.s " />")
-/-- One attribute, Lib/xml/etree/ElementTree.py:952-963 -/
+/-- One attribute, Lib/xml/etree/ElementTree.py:950-961 -/
 def htmlAttr (write qnames x : O) : M U O Unit := do
   let (k, v) ← W.pair x
   let k ← if (← W.test "isinstance(_, QName)" [k]) = true then W.attr "text" k else pure k
@@ -357,7 +357,7 @@ def dump : O → M U O Unit := fun elem => do
 def isWhite (name : String) (o : O) : M U O Bool := do return !(← W.truth (← W.call "_.strip(_)" [← W.attr name o, W.s " \t\r\n"]))
 /-- `not x or not x.strip(" \t\r\n")` for the attribute `x` of `o` -/
 def isBlank (name : String) (o : O) : M U O Bool := do if (← W.truth (← W.attr name o)) = false then return true else isWhite W name o
-/-- The indentation of the next level and the list with it, Lib/xml/etree/ElementTree.py:1188-1193 -/
+/-- The indentation of the next level and the list with it, Lib/xml/etree/ElementTree.py:1188-1194 -/
 def nextIndent (space : O) (level : Nat) (ind : List O) : M U O (O × List O) :=
   match ind[level + 1]? with
   | some x => return (x, ind)
@@ -370,7 +370,7 @@ def lastTail (level : Nat) : Option O × List O → M U O (List O)
   | (some child, ind) => do
     if (← isWhite W "tail" child) = true then W.setattr "tail" child (ind.getD level W.none)
     return ind
-/-- `_indent_children(elem, level)`, Lib/xml/etree/ElementTree.py:1186-1207, with the list `indentations` before and after it; at most `d` calls in one another -/
+/-- `_indent_children(elem, level)`, Lib/xml/etree/ElementTree.py:1187-1207, with the list `indentations` before and after it; at most `d` calls in one another -/
 def indentChildren (n : Nat) (space : O) : Nat → O → Nat → List O → M U O (List O)
   | 0, _, _, _ => raise W.out
   | d + 1, elem, level, ind => do
