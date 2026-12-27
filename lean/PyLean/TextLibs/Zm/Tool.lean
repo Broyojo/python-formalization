@@ -96,10 +96,23 @@ def cut3 (p : T) : T := p.take (p.length - 3)
 /-- What the loops over a directory do with a file that ends with `.py` (:2293-2303, :2310-2319) -/
 def addPy (filter : Option (T → M U Bool)) (path base : T) : Z U Unit := do
   if (← leftOut filter path) = true then debugSay V [skipped (cs "file") path] else addCode W V adding (cut3 path) base
-/-- `writepy(pathname, basename, filterfunc)` (:2248-2326), at most so many directories deep -/
-def writepy (filter : Option (T → M U Bool)) : Nat → P → T → Z U Unit
-  | 0, _, _ => raise .modelFuel
-  | k + 1, path, base => do
+/-- The loop over a package (:2283-2303); `again` is the recursive call -/
+def packLoop (filter : Option (T → M U Bool)) (again : P → T → Z U Unit) (path base : T) : List T → Z U Unit
+  | [] => return ()
+  | f :: l => do
+    let p := W.paths.join path f
+    if (← low (W.paths.isdir p)) = true then do
+      if (← low (V.isfile (W.paths.join p (cs "__init__.py")))) = true then again (V.ofT p) base
+    else if (V.splitext f).2 = dotPy then addPy W V filter p base
+    packLoop filter again path base l
+/-- The loop over any other directory (:2308-2319) -/
+def flatLoop (filter : Option (T → M U Bool)) (path base : T) : List T → Z U Unit
+  | [] => return ()
+  | f :: l => do
+    if (V.splitext f).2 = dotPy then addPy W V filter (W.paths.join path f) base
+    flatLoop filter path base l
+/-- One call of `writepy(pathname, basename, filterfunc)` (:2248-2326) -/
+def writepyOnce (filter : Option (T → M U Bool)) (again : P → T → Z U Unit) (path : P) (base : T) : Z U Unit := do
     let path ← low (W.fspath path)
     if (← leftOut filter path) = true then do
       if (← self_).debug ≠ 0 then do
@@ -114,26 +127,17 @@ def writepy (filter : Option (T → M U Bool)) : Nat → P → T → Z U Unit
         addCode W V adding (cut3 init) base
         let l := sortT (← low (V.listdir path))
         if cs "__init__.py" ∉ l then raise (.valueError "list.remove(x): x not in list")
-        let rec go : List T → Z U Unit
-          | [] => return ()
-          | f :: l => do
-            let p := W.paths.join path f
-            if (← low (W.paths.isdir p)) = true then do
-              if (← low (V.isfile (W.paths.join p (cs "__init__.py")))) = true then writepy filter k (V.ofT p) base
-            else if (V.splitext f).2 = dotPy then addPy W V filter p base
-            go l
-        go (l.erase (cs "__init__.py"))
+        packLoop W V filter again path base (l.erase (cs "__init__.py"))
       else do
         debugSay V [cs "Adding files from directory", path]
-        let rec flat : List T → Z U Unit
-          | [] => return ()
-          | f :: l => do
-            if (V.splitext f).2 = dotPy then addPy W V filter (W.paths.join path f) base
-            flat l
-        flat (sortT (← low (V.listdir path)))
+        flatLoop W V filter path base (sortT (← low (V.listdir path)))
     else do
       if path.drop (path.length - 3) ≠ dotPy then raise (.named "RuntimeError" "Files added with writepy() must end with \".py\"")
       addCode W V (cs "Adding file") (cut3 path) base
+/-- `writepy`, at most so many directories deep -/
+def writepy (filter : Option (T → M U Bool)) : Nat → P → T → Z U Unit
+  | 0 => fun _ _ => raise .modelFuel
+  | k + 1 => writepyOnce W V filter (writepy filter k)
 /-! ### `main` (:2369-2436) -/
 
 def decls : List Decl := [
@@ -149,20 +153,22 @@ def withZip {α : Type} (file mode : T) (enc : Option T) (body : Z U α) : M U �
     zInit W { file := .name file, mode, menc := enc }
     finallyX body (zClose W))
   return a
-/-- `addToZip(zf, path, zippath)` (:2418-2426); at most so many directories deep -/
-def addToZip (fuel : Nat) : Nat → T → T → Z U Unit
-  | 0, _, _ => raise .modelFuel
-  | k + 1, path, zp => do
+def addLoop (again : T → T → Z U Unit) (path zp : T) : List T → Z U Unit
+  | [] => return ()
+  | n :: l => do
+    again (W.paths.join path n) (W.paths.join zp n)
+    addLoop again path zp l
+/-- One call of `addToZip(zf, path, zippath)` (:2418-2426) -/
+def addOnce (fuel : Nat) (again : T → T → Z U Unit) (path zp : T) : Z U Unit := do
     if (← low (V.isfile path)) = true then zWrite W fuel (V.ofT path) (some zp) (some 8) none
     else if (← low (W.paths.isdir path)) = true then do
       if zp ≠ [] then zWrite W fuel (V.ofT path) (some zp) none none
-      let rec go : List T → Z U Unit
-        | [] => return ()
-        | n :: l => do
-          addToZip fuel k (W.paths.join path n) (W.paths.join zp n)
-          go l
-      go (sortT (← low (V.listdir path)))
+      addLoop W again path zp (sortT (← low (V.listdir path)))
     else return ()
+/-- `addToZip`, at most so many directories deep -/
+def addToZip (fuel : Nat) : Nat → T → T → Z U Unit
+  | 0 => fun _ _ => raise .modelFuel
+  | k + 1 => addOnce W V fuel (addToZip fuel k)
 /-- The name in the archive for an argument (:2430-2434) -/
 def topName (path : T) : T :=
   let z := V.basename path

@@ -103,30 +103,31 @@ theorem writepy_only (filter : Option (T → M U Bool)) (k : Nat) : Only (Writep
   intro a s R
   obtain ⟨p, b⟩ := a
   rw [then_run]
-  have flat : ∀ path l s, Each (fun f s k => if (V.splitext f).2 = cs ".py" then FileSteps W V filter (W.paths.join path f) b s R k else k s) l s (fun s => Ret R () s) ↔ Then (writepy.flat W V filter b path l s) R fun a s => R = (.ok a, s) := by
+  have flat : ∀ path l s, Each (fun f s k => if (V.splitext f).2 = cs ".py" then FileSteps W V filter (W.paths.join path f) b s R k else k s) l s (fun s => Ret R () s) ↔ Then (flatLoop W V filter path b l s) R fun a s => R = (.ok a, s) := by
     intro path l
     induction l with
-    | nil => intro s; simp only [Each, writepy.flat, then_pure, Ret]
+    | nil => intro s; simp only [Each, flatLoop, then_pure, Ret]
     | cons f l ih =>
       intro s
-      simp only [Each, writepy.flat]
+      simp only [Each, flatLoop]
       rw [funext fun s => propext (ih s)]
       ways [file_iff]
       exact ite_iff Iff.rfl (ih _)
   have pack : ∀ path base l s, Each (fun f s k' => let p := W.paths.join path f
         Wv.Sub (W.paths.isdir p) s.1 s.2 R fun d u =>
           if d = true then Wv.Sub (V.isfile (W.paths.join p (cs "__init__.py"))) s.1 u R fun i u => if i = true then Then (writepy W V filter k (V.ofT p) base (s.1, u)) R fun _ s => k' s else k' (s.1, u)
-          else if (V.splitext f).2 = cs ".py" then FileSteps W V filter p base (s.1, u) R k' else k' (s.1, u)) l s (fun s => Ret R () s) ↔ Then (writepy.go W V filter k path base l s) R fun a s => R = (.ok a, s) := by
+          else if (V.splitext f).2 = cs ".py" then FileSteps W V filter p base (s.1, u) R k' else k' (s.1, u)) l s (fun s => Ret R () s) ↔ Then (packLoop W V filter (writepy W V filter k) path base l s) R fun a s => R = (.ok a, s) := by
     intro path base l
     induction l with
-    | nil => intro s; simp only [Each, writepy.go, then_pure, Ret]
+    | nil => intro s; simp only [Each, packLoop, then_pure, Ret]
     | cons f l ih =>
       intro s
-      simp only [Each, writepy.go]
+      simp only [Each, packLoop]
       rw [funext fun s => propext (ih s)]
       ways [file_iff]
       goz <;> exact ih _
-  unfold writepy WritepySteps
+  show _ ↔ Then (writepyOnce W V filter (writepy W V filter k) p b s) R _
+  unfold writepyOnce WritepySteps
   rw [then_bind, Wv.low_iff']
   refine Wv.sub_congr fun path u => ?_
   rw [then_bind, wanted_iff]
@@ -224,12 +225,13 @@ theorem addToZip_only (fuel k : Nat) : Only (AddToZipSteps W V fuel (addToZip W 
   intro a s R
   obtain ⟨p, z⟩ := a
   rw [then_run]
-  have go : ∀ l s, Each (fun n s k' => Then (addToZip W V fuel k (W.paths.join p n) (W.paths.join z n) s) R fun _ s => k' s) l s (fun s => Ret R () s) ↔ Then (addToZip.go W V fuel k p z l s) R fun a s => R = (.ok a, s) := by
+  have go : ∀ l s, Each (fun n s k' => Then (addToZip W V fuel k (W.paths.join p n) (W.paths.join z n) s) R fun _ s => k' s) l s (fun s => Ret R () s) ↔ Then (addLoop W (addToZip W V fuel k) p z l s) R fun a s => R = (.ok a, s) := by
     intro l
     induction l with
-    | nil => intro s; simp only [Each, addToZip.go, then_pure, Ret]
-    | cons f l ih => intro s; simp only [Each, addToZip.go, then_bind, ih]
-  simp only [addToZip, AddToZipSteps]
+    | nil => intro s; simp only [Each, addLoop, then_pure, Ret]
+    | cons f l ih => intro s; simp only [Each, addLoop, then_bind, ih]
+  show _ ↔ Then (addOnce W V fuel (addToZip W V fuel k) p z s) R _
+  simp only [addOnce, AddToZipSteps]
   ways []
   refine Wv.sub_congr fun f u => ite_iff then_run (Wv.sub_congr fun d u => ?_)
   cases d <;> simp only [Bool.false_eq_true, if_false, if_true, go, reduceCtorEq]
