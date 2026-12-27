@@ -124,14 +124,11 @@ def unlinkPass (onexc topfd path : O) (_ : Unit) (entry : O) : M (U × Keep O) O
     (on2 V "FileNotFoundError" (fun _ => return true) "OSError" fun _ => return false)
   if next = true then return () else
   tryX (do do_ V "os.unlink(_, dir_fd=_)" [← V.attr "name" entry, topfd]) (on2 V "FileNotFoundError" (fun _ => return ()) "OSError" fun e => tellFd V onexc (W.glob "os.unlink") full e entry topfd)
-/-- The `try` of the step for a directory that has to be opened, :757-796 -/
-def openDir (onexc name : O) (j : Job O) : M (U × Keep O) O Unit := do
+/-- The `try` of the step for a directory that has to be opened, :757-796, after its stat -/
+def openRest (onexc name : O) (j : Job O) (st : O) : M (U × Keep O) O Unit := do
   let V := W.with (Keep O)
-  let st ← (match j.entry with
-    | none => V.call "os.lstat(_, dir_fd=_)" [name, j.fd]
-    | some e => V.call "_.stat(follow_symlinks=_)" [e, W.bool false])
   now "os.open"
-  let topfd ← V.call "os.open(_, _, dir_fd=_)" [name, W.glob "os.O_RDONLY | os.O_NONBLOCK", j.fd]
+  let topfd ← V.call "os.open(_, _, dir_fd=_)" [name, V.glob "os.O_RDONLY | os.O_NONBLOCK", j.fd]
   now "os.path.islink"
   finallyX (do
       if (← asks V "os.path.samestat(_, _)" [st, ← V.call "os.fstat(_)" [topfd]]) = false then fail V "OSError" (cs "Cannot call rmtree on a symbolic link")
@@ -139,6 +136,11 @@ def openDir (onexc name : O) (j : Job O) : M (U × Keep O) O Unit := do
   now "os.scandir"
   let entries ← withX V (← V.call "os.scandir(_)" [topfd]) fun it => V.call "list(_)" [it]
   eachX (unlinkPass W onexc topfd j.path) (← V.items entries) ()
+def openDir (onexc name : O) (j : Job O) : M (U × Keep O) O Unit := do
+  let V := W.with (Keep O)
+  openRest W onexc name j (← (match j.entry with
+    | none => V.call "os.lstat(_, dir_fd=_)" [name, j.fd]
+    | some e => V.call "_.stat(follow_symlinks=_)" [e, W.bool false]))
 /-- `_rmtree_safe_fd_step(stack, onexc)`, :733-803 -/
 def step (onexc : O) : M (U × Keep O) O Unit := do
   let V := W.with (Keep O)

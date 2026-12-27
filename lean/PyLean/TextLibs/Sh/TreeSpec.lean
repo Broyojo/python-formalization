@@ -138,7 +138,7 @@ def OpenIs (onexc name : O) (j : Job O) (s : U × Keep O) (k : U × Keep O → P
   Go h (V.call "os.scandir(_)" [topfd]) (s.1, s.2.1, "os.scandir") fun d s => Within V h d s (fun l s => Go h (V.items l) s fun l s => Each (UnlinkStep W onexc topfd j.path h) l () s fun _ s => k s)
     fun it s k h => Go h (V.call "list(_)" [it]) s k
 theorem open_is {x n : O} {j : Job O} {s : U × Keep O} {k : Unit → U × Keep O → Prop} {h : O → U × Keep O → Prop} : Tries (openDir W x n j s) k h ↔ OpenIs W x n j s (k ()) h := by
-  unfold OpenIs openDir
+  unfold OpenIs openDir openRest
   have H (t p : O) (l : List O) (s : U × Keep O) (k : Unit → U × Keep O → Prop) : Tries (eachX (unlinkPass W x t p) l () s) k h ↔ Each (UnlinkStep W x t p h) l () s k := (each_iff (fun a e s k => unlink_is W a e s k) _ _ _ _).symm
   cases j.entry <;> pushV [tries_push, tries_now, H]
 /-- One item is taken off the stack. The descriptor is closed, the directory removed, or it is opened as above. An OSError gets the path as its file name and goes to `onexc` with the function that raised it, the entry
