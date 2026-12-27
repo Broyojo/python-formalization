@@ -2,6 +2,7 @@ import PyLean.Registry
 import PyLean.TextLibs.Pp.Laws
 import PyLean.TextLibs.Pp.StrP
 import PyLean.TextLibs.Pp.SafeRepr
+import PyLean.TextLibs.Pp.Room
 
 /-! Registry entries of Lib/pprint.py. -/
 
@@ -175,6 +176,17 @@ def ppEntries : List Entry := [
     source := "Doc/library/pprint.rst:55-57; Lib/pprint.py:431-464", status := .proven
     prop := ``Pp.StrLaw, thm := some ``Pp.strLaw_proven
     notes := "StrP.lean. The pieces are those of pprint-str-body, for any function in the place of repr. width is _width - indent, allowance a number of brackets, never negative. The allowance counts in the last word, also where the cut is made before it. Wrong functions that it refutes: the whole text as one piece, each word a piece of its own, a last piece without regard to the allowance, a cut in a word, a line that is left out." },
+  { id := "pprint-room", pyFile := "Lib/pprint.py", pyFns := ["PrettyPrinter._pprint_dict", "PrettyPrinter._pprint_frozendict", "PrettyPrinter._pprint_ordered_dict", "PrettyPrinter._pprint_dict_view", "PrettyPrinter._pprint_list", "PrettyPrinter._pprint_tuple", "PrettyPrinter._pprint_set", "PrettyPrinter._pprint_mappingproxy", "PrettyPrinter._pprint_default_dict", "PrettyPrinter._pprint_counter", "PrettyPrinter._pprint_deque"]
+    statement := "Without _expand, for objects that are not empty: if the methods that print what is enclosed end in a line that leaves the allowance they are given free of _width, then each of these printers, which writes its closing brackets behind it, ends in a line that leaves its own allowance free."
+    source := "Doc/library/pprint.rst:55-57", status := .proven
+    prop := ``Pp.RoomLaw, thm := some ``Pp.roomLaw_proven
+    notes := "Room.lean. For any world and any measure of the current line that write moves by the length of a text; the closing texts have no newline. What is assumed of the methods is not proven of them: where an item cannot be broken they leave no room. A deque only without maxlen, which writes its last line whatever its length. Empty objects are written as they are. Wrong functions that it refutes: the same allowance passed on, allowance + 1 for a tuple of one or for a set of another class, a closing text of one character more." },
+  { id := "pprint-room-fields", pyFile := "Lib/pprint.py", pyFns := ["PrettyPrinter._pprint_simplenamespace", "PrettyPrinter._pprint_dataclass", "PrettyPrinter._pprint_template", "PrettyPrinter._pprint_interpolation", "PrettyPrinter._pprint_mapping_abc_view"]
+    statement := "The same for a SimpleNamespace, a dataclass, a Template, an Interpolation and a view of collections.abc."
+    source := "Doc/library/pprint.rst:55-57", status := .refuted
+    prop := ``Pp.RoomFields, thm := some ``Pp.roomFields_refuted
+    bug := some "textlibs-pprint-fields-allowance"
+    notes := "Room.lean. The property in Lean says that it holds for one of the five at least, so that its refutation is one for each. bugs/textlibs-pprint-fields-allowance.yaml: SimpleNamespace(a=[1, 1, 1, 1]) with width 24 is a line of 25." },
   { id := "pprint-safe-repr", pyFile := "Lib/pprint.py", pyFns := ["PrettyPrinter._safe_repr"]
     statement := "_safe_repr(o, context, maxlevels, level) gives (text, readable, recursive). str, bytes, bytearray, float, complex, bool and None: repr(o), True, False. int: the same, or with _underscore_numbers the digits in groups. Empty dict, frozendict, list, tuple: {}, Name(), [], (), True, False. Else, if maxlevels is true and level >= maxlevels, the brackets with ... between them, False, and whether id(o) is in context; if it is in context, _recursion(o), False, True. Else id(o) is put into context, self.format(x, context, maxlevels, level + 1) gives the text of each item, for a dict of each key and value, sorted by _safe_tuple if _sort_dicts is true, and id(o) is taken out; readable is whether all are, recursive whether one is. A view that has a _mapping: Name( and the format of it at the same level ); one whose class only has it: repr(o); another view: Name([ and its items, sorted if _sort_dicts, ]). Any other object: repr(o), whether it is not empty and does not start with '<', and False. If a step raises within the items, id(o) stays in context."
     source := "Lib/pprint.py:818-945", status := .proven

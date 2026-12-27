@@ -1,0 +1,60 @@
+id: textlibs-pprint-fields-allowance
+title: "pprint: no room for the closing parenthesis of a namespace, a dataclass, a template, an interpolation or a mapping view"
+priority: P4
+kind: wrong-result
+module: textlibs
+files: [Lib/pprint.py]
+functions: ["PrettyPrinter._pprint_simplenamespace", "PrettyPrinter._pprint_dataclass", "PrettyPrinter._pprint_template",
+            "PrettyPrinter._pprint_interpolation", "PrettyPrinter._pprint_mapping_abc_view"]
+status: new
+summary: |
+  pformat(SimpleNamespace(a=[1, 1, 1, 1]), width=24) is one line of 25 characters, though the list could be broken, as
+  it is for width=23. The printers of a list, a dict and every other container pass on allowance + the length of
+  their closing brackets; these five pass on allowance. A dataclass does the same, and so do the printers that are
+  new in 3.15, for a Template, an Interpolation and the views of collections.abc.
+likelihood: |
+  Moderate: any such object of which the last value just fits; the effect is only a line that is one character too
+  long, or more if they are nested.
+maybe_intended: |
+  Not for the others, which count their brackets. Nothing says that these should not.
+reproducer: |
+  import dataclasses
+  from pprint import pformat
+  from types import SimpleNamespace
+  D = dataclasses.make_dataclass('D', ['a'])
+  L = [1, 1, 1, 1]
+  longest = lambda o, w: max(map(len, pformat(o, width=w).split('\n')))
+  r = [longest(SimpleNamespace(a=L), w) for w in (23, 24)] + [longest(D(L), w) for w in (15, 16)]
+  print(r)
+  # the same list in a dict stays within the width
+  print([w for w in range(8, 40) if longest({1: L}, w) > w])
+  if r[1] == 25 and r[3] == 17 and r[0] <= 23 and r[2] <= 15:
+      print('REPRODUCED textlibs-pprint-fields-allowance')
+expected: |
+  no line longer than 24, or than 16
+observed: |
+  python3 3.15.2, main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734) and /usr/bin/python3.14 (3.14.4), twice on
+  each: REPRODUCED.
+  [16, 25, 8, 17]
+promised_by: |
+  Doc/library/pprint.rst:55-57, width: "The desired maximum number of characters per line in the output. If a
+  structure cannot be formatted within the width constraint, a best effort will be made."
+cause: |
+  Lib/pprint.py:274, 549-550, 775-777, 793-795, 808-810 pass allowance to _format_namespace_items or _format_items, and :367
+  to _format, and write ')' behind it; compare :387, allowance + 1.
+possible_fix: |
+  Pass allowance + 1.
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs --repo python/cpython pprint width SimpleNamespace",
+            "gh search issues --include-prs --repo python/cpython pprint dataclass width",
+            "gh search issues --include-prs --repo python/cpython pprint allowance",
+            "gh search issues --include-prs --repo python/cpython pprint line longer width",
+            "gh search issues --include-prs --repo python/cpython pprint line too long",
+            "gh search issues --include-prs --repo python/cpython pprint namespace closing",
+            "gh search issues --include-prs --repo python/cpython pprint KeysView width",
+            "gh search issues --include-prs --repo python/cpython pprint template interpolation"]
+  bugforge: "no entry; row 50 is about pprint.saferepr and RecursionError"
+lean:
+  property: PyLean.TextLibs.Pp.RoomFields
+  theorem: PyLean.TextLibs.Pp.roomFields_refuted
