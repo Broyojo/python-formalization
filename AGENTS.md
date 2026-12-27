@@ -24,12 +24,21 @@ Bug reports stay held to a high bar: fewer, better findings beat many weak ones.
 - A row with no behaviour worth modelling becomes `excluded` in its tsv, with a
   note starting `no-behaviour:`, `deprecated:`, `internal-bootstrap:`,
   `platform:`, `vendored:`, `test-support:`, `generated:` or `trivial:` and a
-  justification. `trivial:` is only for a body that returns one field with no
-  branch; it says there is nothing to prove, and it does not count as coverage. A
-  getter with a released-object check has a branch, so state the refusal.
+  justification. Do not add new `trivial:` rows: easy
+  functions are formalized too (see the next rule), and the old `trivial:` rows are
+  to be converted. A getter with a released-object check has a branch, so state the
+  refusal.
   Exclude honestly: reference counting, GC traversal, and allocator plumbing are
   `no-behaviour:` when they have no Python-visible effect; anything with an
   observable result is not.
+- Easy functions are formalized, not excluded. For a body that only raises a fixed
+  error, returns a constant or returns one field, the row needs an entry that names
+  the function and states its exact outcome for all arguments: the value, or the
+  exception's type and text; that the arguments are not looked at; and that no state
+  changes. For such a body only, a short proof (`rfl` included) is enough. State it
+  over the object or state the method acts on, so that a wrong function (another
+  error, another field, a changed state) fails. One entry may cover many such
+  functions if it has a conjunct for each. Say in the entry that the body is constant.
 - Generic functions are modelled over an abstract element type with explicit
   assumptions, as julia-in-lean does (for example, "if the element type's `__lt__`
   is a strict weak order"), not by picking `int` and stopping.
@@ -52,7 +61,8 @@ Bug reports stay held to a high bar: fewer, better findings beat many weak ones.
     `pyFns`, or an alias restated as a conjunct, is not coverage. If the theorem
     would still hold for any function, or discards the mirror through a
     `bind_ok`-style step, it does not count. Nor does `rfl` on a one-line
-    definition, a hard-coded constant, or a single-example instance. A refutation
+    definition, a hard-coded constant (except for the constant bodies above), or a
+  single-example instance. A refutation
     covers only the functions its counterexample runs.
   - Test a theorem by asking what wrong function would also satisfy it. If
     `fun _ => .error` or "always take the first" passes, it pins nothing, even
