@@ -1,5 +1,7 @@
 import PyLean.Registry
 import PyLean.CoreLibs.InspectMod.Rows
+import PyLean.CoreLibs.InspectMod.FromReg
+import PyLean.CoreLibs.InspectMod.TreeFmtReg
 import PyLean.CoreLibs.InspectMod.FilesReg
 import PyLean.CoreLibs.InspectMod.DocsReg
 import PyLean.CoreLibs.InspectMod.TextReg
@@ -355,6 +357,51 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["getblock"]
     statement := "For the tokens of a described source, getblock gives the lines of the definition. A definition with decorators, blank lines, comments and async in front, a header, and an indented body of lines and nested blocks: the lines up to the last line of code of the body or the last comment behind it that is indented at least as much as the body, whatever follows. A definition on one line: the lines up to its NEWLINE, if code, a DEDENT or the end follows. Any other line, such as one with a lambda: up to its NEWLINE."
     source := "Lib/inspect.py:1098-1163", status := .proven
-    prop := ``BlockLaw, thm := some ``blockLaw_proven, notes := "The difftest makes such sources, gives them to the real getblock and compares with the lines it wrote." }
+    prop := ``BlockLaw, thm := some ``blockLaw_proven, notes := "The difftest makes such sources, gives them to the real getblock and compares with the lines it wrote." },
+  { id := "inspect-walktree", pyFile := "Lib/inspect.py"
+    pyFns := ["walktree"]
+    statement := "The list sorted by module and name, where classes with equal names stay in their order; for each class the pair of it and its bases, and behind it, if children has a list for it, the tree of that list as a nested list. There is at most one result; there is one if every child is higher than its parent, as for subclasses, and sorting twice changes nothing. Five wrong functions are refuted, such as: sorted by the name alone; the children of the children are left out."
+    source := "Lib/inspect.py:1196-1204", status := .proven
+    prop := ``WalkRow, thm := some ``walkRow_proven, notes := "Limits: __module__, __name__ and __bases__ of a class are read without running code, and the names are strs. The code sorts the lists it is given in place; the model gives the result only. If classes were their own children the code would end with a RecursionError; there is no tree then." },
+  { id := "inspect-getclasstree", pyFile := "Lib/inspect.py"
+    pyFns := ["getclasstree"]
+    statement := "children has for each base, in the order in which they are met, the given classes that are put under it, each once; with unique=True a class is put only under its bases up to the first one that is itself given. The roots are the given classes without bases, and then the bases that are not given, each once. The result is the tree of the roots. At most one result; four wrong functions are refuted, such as: unique does not matter; a base that is not given is left out."
+    source := "Lib/inspect.py:1206-1230", status := .proven
+    prop := ``TreeRow, thm := some ``treeRow_proven, notes := "Limits as for walktree. The classes are given as a list and compared by identity." },
+  { id := "inspect-getclasstree-unique", pyFile := "Lib/inspect.py"
+    pyFns := ["getclasstree"]
+    statement := "With unique=True exactly one entry appears for each class in the given list. False: C(A, B) alone in the list appears under A and under B."
+    source := "Lib/inspect.py:1206-1230", status := .refuted
+    prop := ``UniqueOnce, thm := some ``uniqueOnce_refuted, notes := "The sentence is in Doc/library/inspect.rst:1255-1256 and in the docstring, :1211-1213. The loop stops only at a base that is given, :1224.", bug := some "corelibs-inspect-getclasstree-unique" },
+  { id := "inspect-formatannotation", pyFile := "Lib/inspect.py"
+    pyFns := ["formatannotation"]
+    statement := "A str as it is if quote_annotation_strings is false; an object whose __module__ is 'typing' by its repr, without 'typing.' at the start of each word; a generic alias by its str; a class by its __qualname__, with its __module__ and a dot in front unless that is builtins or the base; a ForwardRef by __forward_arg__; anything else by its repr. The questions come in this order, and an exception of one ends it; a missing __module__ of the annotation itself counts as None. Seven wrong functions are refuted, such as: 'typing.' goes in the middle of a word too; the module is always in front."
+    source := "Lib/inspect.py:1373-1389", status := .proven
+    prop := ``AnnotRow, thm := some ``annotRow_proven, notes := askLimits ++ "The assumption is that the letters of 'typing.' are in the class of the regular expression, which they are. re.sub is written here as the removal at the start of each longest run of word characters and dots. The comparison of a module with 'typing' and the joining with a dot are questions, as a module may be of any kind." },
+  { id := "inspect-formatannotationrelativeto", pyFile := "Lib/inspect.py"
+    pyFns := ["formatannotationrelativeto"]
+    statement := "__module__ of the object is read once, None if it is not there; the result is a function that gives formatannotation of its argument with that as the base module. Stated for the function and for what it gives. Four wrong functions are refuted, such as: the module does not matter; every exception is None."
+    source := "Lib/inspect.py:1391-1395", status := .proven
+    prop := ``RelativeRow, thm := some ``relativeRow_proven, notes := askLimits ++ "See the statement on formatannotation." },
+  { id := "inspect-formatargvalues", pyFile := "Lib/inspect.py"
+    pyFns := ["formatargvalues"]
+    statement := "For each name formatarg(name), then locals[name], then formatvalue of that, and the two texts together; then *varargs and **varkw in the same way with their own functions, each only if it is true; all with a comma and a space between them, in parentheses. An exception of a function or of the lookup ends it. Five wrong functions are refuted, such as: the value is looked up before the name is formatted; **kwargs is left out."
+    source := "Lib/inspect.py:1398-1419", status := .proven
+    prop := ``ArgvaluesRow, thm := some ``argvaluesRow_proven, notes := askLimits ++ "args is a list, and the functions give strs. The four default functions are checked only by the difftest, on one call." },
+  { id := "inspect-user-method", pyFile := "Lib/inspect.py"
+    pyFns := ["_signature_get_user_defined_method"]
+    statement := "None if the class has no such attribute or it is None, or if it, or with follow_wrapper_chains what it wraps, is of one of the four types of builtin methods; else the attribute, bound to the class by its __get__ unless the name is __new__. __new__ is read with getattr, any other name with getattr_static. Six wrong functions are refuted, such as: one that wraps a builtin passes; __new__ is bound too."
+    source := "Lib/inspect.py:1926-1953", status := .proven
+    prop := ``UserRow, thm := some ``userRow_proven, notes := askLimits ++ "getattr_static and unwrap with the stop condition are questions here; both have statements of their own." },
+  { id := "inspect-from-callable-helper", pyFile := "Lib/inspect.py"
+    pyFns := ["_signature_from_callable"]
+    statement := "Which object is asked, and in which order. What is not callable is a TypeError. A method: the signature of __func__, bound if skip_bound_arg. With follow_wrapper_chains the object is unwrapped first, and may be a method again. Then a __signature__ that is not None, which must be a Signature; a partialmethod, where the first parameter of the function goes in front of the signature of the rest, positional-only if there are placeholders; a partial; a function or what is like one; a builtin; a class: __call__ of its metaclass, then of __new__ and __init__ the one that comes first in the mro, then a __text_signature__, then that of object; and any other object: its __text_signature__, then __call__ of its class. The errors have their exact texts. No other function has this outcome; the ten branches are taken by examples, and ten wrong functions are refuted."
+    source := "Lib/inspect.py:2429-2629", status := .proven
+    prop := ``SigRow, thm := some ``sigRow_proven, notes := askLimits ++ "The helpers that make a signature (_signature_bound_method, _signature_get_partial, _signature_from_function, _signature_from_builtin, _signature_fromstr) are questions here, so this says nothing on their result. The number counts the calls of the function in itself; the end of the count stands for a RecursionError." },
+  { id := "inspect-from-callable", pyFile := "Lib/inspect.py"
+    pyFns := ["Signature.from_callable", "signature"]
+    statement := "Both give what _signature_from_callable gives with skip_bound_arg on and the same options: see that statement. Four wrong functions are refuted: a method keeps its first parameter; follow_wrapped=False does not matter; what is not callable passes; no signature is None."
+    source := "Lib/inspect.py:3054-3061 and 3340-3345", status := .proven
+    prop := ``FromRow, thm := some ``fromRow_proven, notes := askLimits ++ "globals, locals, eval_str, annotation_format and the class go on to the helpers; the difftest checks that _signature_from_callable passes them on." }
 ]
 end PyLean.CoreLibs.InspectMod

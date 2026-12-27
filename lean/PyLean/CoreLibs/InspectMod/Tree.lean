@@ -45,8 +45,8 @@ def collect (unique : Bool) (classes : List U) : List U → Kids U × List U →
   | [], s => s
   | c :: l, s => collect unique classes l (if W.bases c ≠ [] then (parents unique classes c (W.bases c) s.1, s.2) else if c ∉ s.2 then (s.1, s.2 ++ [c]) else s)
 /-- `getclasstree`, :1206-1230, up to the call of `walktree`. -/
-def plan (classes : List U) (unique : Bool) : Kids U × List U := let s := collect W unique classes classes ([], []); (s.1, s.2 ++ (s.1.map Prod.fst).filter fun p => decide (p ∉ classes))
-def getclasstree (n : Nat) (classes : List U) (unique : Bool) : Option (List (Tree U)) := let p := plan W classes unique; walktree W p.1 n p.2
+def treePlan (classes : List U) (unique : Bool) : Kids U × List U := let s := collect W unique classes classes ([], []); (s.1, s.2 ++ (s.1.map Prod.fst).filter fun p => decide (p ∉ classes))
+def getclasstree (n : Nat) (classes : List U) (unique : Bool) : Option (List (Tree U)) := let p := treePlan W classes unique; walktree W p.1 n p.2
 
 /-! ### What they give -/
 
@@ -232,11 +232,11 @@ theorem collect_table (unique : Bool) (classes : List U) : ∀ (l done : List U)
       split <;> simp_all
     · rw [ee, List.filter_append, parents_table]
       simp [h]
-theorem plan_is (classes : List U) (unique : Bool) (r : Kids U × List U) : PlanIs W classes unique r ↔ r = plan W classes unique := by
+theorem treePlan_is (classes : List U) (unique : Bool) (r : Kids U × List U) : PlanIs W classes unique r ↔ r = treePlan W classes unique := by
   have h := collect_table W unique classes classes []
   have h0 : (table (edges W classes unique []), (([] : List U).filter fun c => decide (W.bases c = [])).eraseDups) = (([], []) : Kids U × List U) := rfl
   rw [h0, List.nil_append] at h
-  unfold PlanIs plan
+  unfold PlanIs treePlan
   dsimp only
   rw [h]
   have k : (table (edges W classes unique classes)).map Prod.fst = ((edges W classes unique classes).map Prod.fst).eraseDups := by unfold table; rw [List.map_map]; exact List.map_id' _
@@ -247,6 +247,6 @@ theorem plan_is (classes : List U) (unique : Bool) (r : Kids U × List U) : Plan
 def TreeIs (classes : List U) (unique : Bool) (r : List (Tree U)) : Prop := ∃ p, PlanIs W classes unique p ∧ Walks W p.1 p.2 r
 theorem tree_iff (classes : List U) (unique : Bool) (r : List (Tree U)) : TreeIs W classes unique r ↔ ∃ n, getclasstree W n classes unique = some r := by
   unfold TreeIs getclasstree
-  simp only [plan_is, exists_eq_left, walks_iff]
+  simp only [treePlan_is, exists_eq_left, walks_iff]
 end
 end PyLean.CoreLibs.InspectMod

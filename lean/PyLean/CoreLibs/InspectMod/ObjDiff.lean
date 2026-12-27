@@ -5,6 +5,9 @@ import PyLean.CoreLibs.InspectMod.Text
 import PyLean.CoreLibs.InspectMod.Static
 import PyLean.CoreLibs.InspectMod.Members
 import PyLean.CoreLibs.InspectMod.Block
+import PyLean.CoreLibs.InspectMod.From
+import PyLean.CoreLibs.InspectMod.Fmt
+import PyLean.CoreLibs.InspectMod.Tree
 import PyLean.UnicodeObj.TextCase
 
 /-! Difftest of the functions that ask an object, difftest/corelibs_inspect_obj_diff.py. The objects are numbers: 0 to 5 are None, `type`, `object`, a default, the empty tuple and the coroutine mark; from 10 on objects
@@ -44,7 +47,7 @@ def getU (u : Nat) (n : String) : OM Nat := match find g u with
     | some o => do note s!"tget {u - 500} {n}"; valueOf o.tattrs n
     | none => attrErr
 def classIs (test : String → Bool) (u : Nat) : OM Bool := match find g u with
-  | none => pure (test (if u ≥ 2000 then "str" else if u = 1 ∨ u = 2 then "type" else if u = 4 then "tuple" else ""))
+  | none => pure (test (if u ≥ 2000 then "str" else if u = 1 ∨ u = 2 then "type" else if u = 4 then "tuple" else if u = 6 then "wrapperDescr" else if u = 7 then "builtin" else ""))
   | some o => if o.abc ∧ test "type" then pure true else do
     note s!"get {u} __class__"
     if o.cls = "none" then pure false else if o.cls = "own" then raise (.user 9000)
@@ -98,7 +101,7 @@ def keyOf (x : Nat) : PStr := cs s!"s{2000 + x % 5}"
 /-- `keys` are the names in a dict, `names` what `dir` gives, `mods` the modules. -/
 def DT (g : List Ob) (keys names : List (Nat × List Nat)) (mods : List (Nat × Nat)) : D Tape.St Nat :=
   let I := IT g
-  let isIn (d : Nat) (n : String) : OM Bool := if (find g d).isSome then askO "in" d s!" {n}" (pure (((keys.lookup d).getD []).any fun k => s!"s{k}" = n)) else err "TypeError" (cs "argument of type 'NoneType' is not a container or iterable")
+  let isIn (d : Nat) (n : String) : OM Bool := if (find g d).isSome then askO "in" d s!" {n}" (pure (((keys.lookup d).getD []).any fun k => s!"s{k}" = n ∨ k = 1 ∧ n = "__new__" ∨ k = 2 ∧ n = "__init__")) else err "TypeError" (cs "argument of type 'NoneType' is not a container or iterable")
   let item (d : Nat) (n : String) : OM Nat := askO "item" d s!" {n}" (match find g d with | some o => valueOf o.attrs "item" | none => attrErr)
   { I with
     get := fun u n => if n = "__class__" then (match find g u with
@@ -196,6 +199,73 @@ def srcHandler (fn : String) (j : Json) : Option (Except String Json) := do
     | [_, "lines"] => out (run st (getsourcelines S 7 10) ln)
     | [_, "source"] => out (run st (getsource S 7 10) enc)
     | _ => out (run st (getcomments S 10) encOS)
+def attrsOf (g : List Ob) (u : Nat) : List (String × Nat) := match find g u with | some o => o.attrs | none => match (if u ≥ 500 then find g (u - 500) else none) with | some o => o.tattrs | none => []
+def QT (g : List Ob) (keys : List (Nat × List Nat)) (skip : Bool) : Q Tape.St Nat :=
+  let W := DT g keys [] []
+  let say (n : String) (o : Nat) (p a : String) : OM Nat := askO n o p (valueOf (attrsOf g o) a)
+  let orSelf (n : String) (o : Nat) (a : String) : OM Nat := askO n o "" (match (attrsOf g o).lookup a with | none => pure o | some _ => valueOf (attrsOf g o) a)
+  let flag (n : String) (o : Nat) (f : String) : OM Bool := askO n o "" (match find g o with | some o => pure (o.flags.contains f) | none => attrErr)
+  { W with
+    repr := fun u => if u = 0 then pure (cs "None") else W.repr u
+    skip := skip
+    static := fun o n => tryX (say "static" o s!" {n}" n) fun e => match e with | .py "AttributeError" _ => some (pure 0) | _ => none
+    unwrapB := fun o => orSelf "unwrapB" o "uwB"
+    unwrapM := fun o => orSelf "unwrapM" o "uwM"
+    unwrap0 := fun o => orSelf "unwrap0" o "uw0"
+    isSig := classIs g (· = "signature")
+    isPm := classIs g (· = "partialmethod")
+    isPartial := classIs g (· = "partial")
+    bound := fun o => say "bound" o "" "bd"
+    partial_ := fun o p => say "partial" o s!" {p}" "pt"
+    partialNone := fun o p => say "partialNone" o s!" {p}" "pt"
+    fromFunction := fun o => say "fromfunction" o "" "ff"
+    fromBuiltin := fun o => say "frombuiltin" o "" "ff"
+    fromStr := fun o t => say "fromstr" o s!" {t}" "ff"
+    ofObject := askO "ofobject" 0 "" (pure 10)
+    params := fun o => askO "params" o "" (match find g o with | some o => pure o.items | none => attrErr)
+    isVar := fun o => flag "kind" o "asyncGenerator"
+    hasPlace := fun o => flag "args" o "generator"
+    posOnly := fun o => say "posonly" o "" "po"
+    withParams := fun o l => say "with" o s!" {l}" "po"
+    objInit := 6
+    objNew := 7 }
+def sigHandler (fn : String) (j : Json) : Option (Except String Json) := do
+  let some kind := (fn.splitOn ":").head? | none
+  if kind ≠ "sig" then none else some do
+    let g ← decL decOb (← field j "objs")
+    let keys ← decL (fun j => do match (← j.getArr?).toList with | [a, b] => return (← a.getNat?, ← decL (·.getNat?) b) | _ => .error "pair") (← field j "keys")
+    let W := QT g keys (← getBool j "skip")
+    let follow ← getBool j "follow"
+    let st ← decSt j
+    let r := match fn.splitOn ":" with
+      | [_, "user", n] => userMethod W follow (10, n) st
+      | _ => sigOf W follow 40 10 st
+    match r.1 with
+    | .error (.py "modelFuel" _) => return Json.mkObj [("ok", Json.mkObj [("r", "loop"), ("log", .arr #[])])]
+    | _ => return Json.mkObj [("ok", run st (fun _ => r) fun (n : Nat) => n)]
+def fmtHandler (fn : String) (j : Json) : Option (Except String Json) := do
+  let some kind := (fn.splitOn ":").head? | none
+  if kind ≠ "fmt" then none else some do
+    let g ← decL decOb (← field j "objs")
+    let I := IT g
+    let txt : Nat → PStr := fun u => if u = 2010 then cs "typing" else if u = 2011 then cs "builtins" else fileOf u
+    let W : A Tape.St Nat := { I with
+      repr := fun u => askO "repr" u "" (pure (cs (((find g u).bind fun o => o.attrs.lookup "rep").elim s!"<{u}>" fun k => if k % 3 = 0 then "typing.List[typing.x.typing.y]" else if k % 3 = 1 then "xtyping.a typing.typing.b,.typing.c" else "é_typing.\u00a0typing.")))
+      isTyping := fun u => pure (u = 2010)
+      isBase := fun u b => pure (u = 2011 ∨ u = b)
+      dotted := fun a b => pure (txt a ++ cs "." ++ txt b)
+      str := fun u => askO "str" u "" (pure (cs s!"[{u}]"))
+      word := fun c => c = 46 ∨ c = 95 ∨ UnicodeObj.unicodeIsAlnum [c] }
+    let st ← decSt j
+    let q ← getBool j "quote"
+    let out : Txt Nat → Json := fun t => match t with | .obj o => .arr #["o", o] | .str s => .arr #["s", enc s]
+    let r := match fn.splitOn ":" with
+      | [_, "rel"] => run st (do (← relativeTo W 11) 10) out
+      | _ => run st (formatannotation W (10, 2012, q)) out
+    return Json.mkObj [("ok", r)]
+partial def treeJson : Tree Nat → Json
+  | .entry c b => .arr #[c, nums b]
+  | .sub l => Json.mkObj [("l", .arr (l.map treeJson).toArray)]
 def decTok (j : Json) : Except String Tok := do
   match (← j.getArr?).toList with
   | [k, t, r, c, e] => do
@@ -300,6 +370,19 @@ def typedHandler (fn : String) (j : Json) : Option (Except String Json) :=
     match getblock (← strs "s") (← decL decTok (← field j "toks")) e with
       | .ok l => return encStrs l
       | .error m => return Json.mkObj [("exc", "passes"), ("msg", enc m)]
+  | "tree" => ok do
+    let keys ← decL (decL dec) (← field j "keys"); let bases ← decL (decL (·.getNat?)) (← field j "bases")
+    let W : Cl Nat := ⟨fun c => keys.getD c [], fun c => bases.getD c []⟩
+    match getclasstree W 30 (← decL (·.getNat?) (← field j "classes")) (← getBool j "unique") with
+    | some l => return .arr (l.map treeJson).toArray
+    | none => return "fuel"
+  | "argvalues" => ok do
+    let names ← decL (·.getNat?) (← field j "names")
+    let I := IT []
+    let locals ← decL (·.getNat?) (← field j "locals")
+    let say (n : String) (o : Nat) (p : String) : OM PStr := Tape.ask n o "" (cs s!"{p}{o}")
+    let f : FA Tape.St Nat := ⟨fun n => say "arg" n "a", fun n => say "varargs" n "*", fun n => say "varkw" n "**", fun n => say "value" n "=", fun n => do let _ ← Tape.ask "item" n "" (); if n ∈ locals then pure (n + 50) else err "KeyError" []⟩
+    return run (← decSt j) (formatargvalues { I with truth := fun u => pure (u ≠ 0), isTyping := fun _ => pure false, isBase := fun _ _ => pure false, dotted := fun _ _ => pure [], str := fun _ => pure [], word := fun _ => false } f (names, ← getNat j "va", ← getNat j "vk")) enc
   | "cleandoc" => ok do return enc (cleandoc (← dec (← field j "s")))
   | "indentsize" => ok do return (indentsize (fun c => UnicodeObj.unicodeIsSpace [c]) (← dec (← field j "s")) : Nat)
   | "modname" => ok do return encOS (getmodulename (← strs "sufs") (← dec (← field j "s")))

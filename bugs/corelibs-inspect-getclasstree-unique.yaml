@@ -1,0 +1,44 @@
+id: corelibs-inspect-getclasstree-unique
+title: "inspect.getclasstree(classes, unique=True) gives a class twice if two of its bases are not both in the list"
+priority: P3
+kind: wrong-behaviour
+module: corelibs
+files: [Lib/inspect.py]
+functions: ["getclasstree"]
+summary: |
+  With unique=True exactly one entry should appear for each given class. The loop over the bases of a class ends only at a base that is in the
+  list itself. A class with two bases that are both outside the list, or with one outside before one inside, is put under each of them, and
+  appears twice, with everything below it. pydoc calls getclasstree with unique=True for the tree of the classes of a module.
+likelihood: |
+  Medium: a class with a mixin from another module as its first base is common; the tree in the output of pydoc lists it twice.
+maybe_intended: |
+  Possibly for the tree of pydoc, where each outside base is shown with its subclass below it; the sentence in the documentation is then wrong.
+reproducer: |
+  import inspect
+  class A: pass
+  class B: pass
+  class C(A, B): pass
+  def entries(tree):
+      return [c for x in tree for c in (entries(x) if isinstance(x, list) else [x[0]])]
+  one = entries(inspect.getclasstree([C], unique=True))
+  two = entries(inspect.getclasstree([B, C], unique=True))
+  print([c.__name__ for c in one], [c.__name__ for c in two])
+  if one.count(C) == 2 and two.count(C) == 2:
+      print('REPRODUCED corelibs-inspect-getclasstree-unique')
+expected: |
+  C once in each list.
+observed: |
+  C twice in each list, on 3.15.2, on main (3.16.0a2+dev) and on 3.14.4, two runs each: ['A', 'C', 'B', 'C'] and ['A', 'C', 'object', 'B', 'C'].
+promised_by: |
+  Doc/library/inspect.rst:1255-1256: "If the unique argument is true, exactly one entry appears in the returned structure for each class in the given list."
+cause: |
+  Lib/inspect.py:1219-1224: the class is added to children[parent] before the test for a parent in the list, for each base up to that one.
+possible_fix: |
+  With unique=True choose one base: the first that is in the list, or else the first one. Read against the code: bases that are left out this way would no
+  longer be roots, so the tree of pydoc would lose the line of such an outside base; if that is not wanted, correct the documentation instead.
+duplicates:
+  issues: [python/cpython#63030 (closed, fixed; the same class given twice in the list, another cause)]
+  queries: ["gh search issues --include-prs, open and closed: getclasstree", "getclasstree unique", "inspect class tree duplicate entry", "walktree inspect", "inspect.getclasstree unique=True appears twice", "pyclbr getclasstree", "bugforge README: no entry for inspect"]
+lean:
+  property: PyLean.CoreLibs.InspectMod.UniqueOnce
+  theorem: PyLean.CoreLibs.InspectMod.uniqueOnce_refuted

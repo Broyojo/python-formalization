@@ -6,11 +6,13 @@ The objects write down each question. Their answers are odd, or are exceptions.
 """
 
 import abc
+import collections
 import collections.abc
 import functools
 import inspect
 import io
 import os
+import re
 import sys
 import tokenize
 import types
@@ -18,6 +20,7 @@ import types
 import common
 
 LOG, FAILS = [], set()
+REPRS = ["typing.List[typing.x.typing.y]", "xtyping.a typing.typing.b,.typing.c", "é_typing.\xa0typing."]
 
 
 class Own(Exception):
@@ -33,12 +36,13 @@ CLS = {
     "module": types.ModuleType, "type": type, "method": types.MethodType, "function": types.FunctionType, "asyncGen": types.AsyncGeneratorType, "generator": types.GeneratorType,
     "coroutine": types.CoroutineType, "traceback": types.TracebackType, "frame": types.FrameType, "code": types.CodeType, "builtin": types.BuiltinFunctionType, "methodWrapper": types.MethodWrapperType,
     "member": types.MemberDescriptorType, "getset": types.GetSetDescriptorType, "awaitable": Aw, "singledispatchGet": functools._singledispatchmethod_get, "classmethodDescr": types.ClassMethodDescriptorType,
-    "wrapperDescr": types.WrapperDescriptorType, "str": str, "tuple": tuple, "dict": dict, "partial": functools.partial, "partialmethod": functools.partialmethod, "plain": int,
-    "property": property, "cached": functools.cached_property, "dyn": types.DynamicClassAttribute}
-DOTTED = {3001: "s2001.s2000", 3002: "s2001.<locals>.s2000", 3003: "s2001.s2002.s2000", 3004: "x.s2000", 3005: "s2001.s2001", 3010: "a.pyc", 3011: "b.so", 3012: "<x>", 3013: "c.fwork", 3014: "", 3015: "d.py", 3016: "<y>.fwork", 3017: "<z", 3020: "__main__", 3021: "<module>"}
+    "wrapperDescr": types.WrapperDescriptorType, "str": str, "tuple": tuple, "dict": dict, "partial": functools.partial, "partialmethod": functools.partialmethod, "plain": int, "genericAlias": types.GenericAlias, "forwardRef": inspect.ForwardRef,
+    "property": property, "cached": functools.cached_property, "dyn": types.DynamicClassAttribute, "signature": inspect.Signature}
+DOTTED = {3001: "s2001.s2000", 3002: "s2001.<locals>.s2000", 3003: "s2001.s2002.s2000", 3004: "x.s2000", 3005: "s2001.s2001", 3010: "a.pyc", 3011: "b.so", 3012: "<x>", 3013: "c.fwork", 3014: "", 3015: "d.py", 3016: "<y>.fwork", 3017: "<z", 3020: "__main__", 3021: "<module>", 2010: "typing", 2011: "builtins"}
 FLAGS = {inspect.CO_GENERATOR: "generator", inspect.CO_COROUTINE: "coroutine", inspect.CO_ASYNC_GENERATOR: "asyncGenerator", inspect.CO_ITERABLE_COROUTINE: "iterableCoroutine", inspect.TPFLAGS_IS_ABSTRACT: "isAbstract"}
-BASE = {0: None, 1: type, 2: object, 4: (), 5: inspect._is_coroutine_mark}
+BASE = {0: None, 1: type, 2: object, 4: (), 5: inspect._is_coroutine_mark, 6: object.__init__, 7: object.__new__}
 OBJS = {}
+KEEP = []
 NUM = {}
 
 
@@ -89,7 +93,31 @@ def make(j):
         if name == "items":
             LOG.pop()
             return lambda: items("items", lambda x: (f"s{2000 + num(x) % 5}", x))
+        if "bd" in attrs and name in ("parameters", "kind", "args", "replace"):
+            LOG.pop()
+            if name == "parameters":
+                ask("params", n)
+                return types.SimpleNamespace(values=lambda: iter([obj(x) for x in j["items"]]))
+            if name == "kind":
+                ask("kind", n)
+                return inspect.Parameter.VAR_POSITIONAL if "asyncGenerator" in j["flags"] else inspect.Parameter.KEYWORD_ONLY
+            if name == "args":
+                ask("args", n)
+                return types.SimpleNamespace(count=lambda x: 2 * ("generator" in j["flags"]))
+            return replace
         return value(attrs, name)
+
+    def replace(kind=None, parameters=None):
+        if parameters is None:
+            assert kind is inspect.Parameter.POSITIONAL_ONLY
+            ask("posonly", n)
+        else:
+            ask("with", n, f" {[num(x) for x in parameters]}")
+        return value(attrs, "po")
+
+    def str_(self):
+        ask("str", n)
+        return f"[{n}]"
 
     def items(what, f):
         ask(what, n)
@@ -109,13 +137,20 @@ def make(j):
 
     def repr_(self):
         ask("repr", n)
-        return f"<{n}>"
+        return REPRS[attrs["rep"] % 3] if "rep" in attrs else f"<{n}>"
 
     def contains(self, name):
+        if name is type:
+            ask("iter", n)
+            return 1 in j["items"]
         ask("in", n, " " + name)
-        return int(name[1:]) in j["keys"]
+        return (1 if name == "__new__" else 2 if name == "__init__" else int(name[1:])) in j["keys"]
 
     def getitem(self, name):
+        if type(name) is slice:
+            assert name == slice(None, -1)
+            ask("iter", n)
+            return [obj(x) for x in j["items"]][:-1]
         ask("item", n, " " + name)
         return value(attrs, "item")
 
@@ -131,7 +166,7 @@ def make(j):
     def owndoc(self):
         ask("owndoc", n)
         return value(attrs, "own")
-    ns = {"__sub__": sub, "__contains__": contains, "__getitem__": getitem, "__dir__": dir_, "__doc__": property(owndoc), "__getattribute__": getattribute, "__and__": and_, "__bool__": bool_, "__repr__": repr_, "__iter__": lambda self: items("iter", lambda x: x),
+    ns = {"__str__": str_, "__sub__": sub, "__contains__": contains, "__getitem__": getitem, "__dir__": dir_, "__doc__": property(owndoc), "__getattribute__": getattribute, "__and__": and_, "__bool__": bool_, "__repr__": repr_, "__iter__": lambda self: items("iter", lambda x: x),
           "__setattr__": lambda self, name, v: ask("set", n, f" {name} {num(v)}")}
     if j["callable"]:
         ns["__call__"] = call
@@ -142,14 +177,21 @@ def make(j):
     OBJS[n] = o
     NUM[id(o)] = n
     NUM[id(t)] = n + 500
+    NUM[id(Meta)] = n + 1000
+    KEEP.append(Meta)
 
 
-def static(o, name):
+def static(o, name, *default):
     ask("static", num(o), " " + name)
-    return value(STATIC[num(o)], name)
+    try:
+        return value(STATIC[num(o)], name)
+    except AttributeError:
+        if not default:
+            raise
+        return default[0]
 
 
-STATIC = {}
+STATIC = collections.defaultdict(dict)
 
 
 class Mods:
@@ -278,11 +320,61 @@ class Vars:
 
 
 FAKE = Fake()
+
+
+def answer(what, attr, own=False):
+    def f(o, *more):
+        n = num(o)
+        ask(what, n, "".join(f" {num(x)}" for x in more))
+        return o if own and attr not in STATIC[n] else value(STATIC[n], attr)
+    return f
+
+
+def unwrap(o, stop=None):
+    """`unwrap`, which says how it was called."""
+    if stop is None:
+        return answer("unwrap0", "uw0", True)(o)
+    names = stop.__code__.co_names
+    assert ("_signature_is_builtin" in names) != ("MethodType" in names)
+    return answer("unwrapB", "uwB", True)(o) if "_signature_is_builtin" in names else answer("unwrapM", "uwM", True)(o)
+
+
+class SigCls:
+    @staticmethod
+    def from_callable(o):
+        assert o is object
+        ask("ofobject", 0)
+        return OBJS[10]
+
+
+OPT = {"globals": {1: 2}, "locals": {3: 4}, "eval_str": 5, "annotation_format": 6}
+
+
+def partial_(w, p, extra=()):
+    assert extra in ((), (None,))
+    return answer("partialNone" if extra else "partial", "pt")(w, p)
+
+
+def with_options(what, names):
+    def f(cls, o, *text, **kw):
+        assert cls is SigCls and kw == {n: v for n, v in (OPT | {"skip_bound_arg": SKIP[0]}).items() if n in names}
+        return answer(what, "ff")(o, *text)
+    return f
+
+
+SKIP = [True]
+HELPERS = {"unwrap": unwrap, "_signature_bound_method": answer("bound", "bd"), "_signature_get_partial": partial_, "_signature_from_function": with_options("fromfunction", ["skip_bound_arg", *OPT]),
+           "_signature_from_builtin": with_options("frombuiltin", ["skip_bound_arg"]), "_signature_fromstr": with_options("fromstr", [])}
+SIG = {"sig:of": (lambda: I._signature_from_callable(A(), follow_wrapper_chains=C[0]["follow"], skip_bound_arg=C[0]["skip"], sigcls=SigCls, **OPT), num)} | {
+    f"sig:user:{n}": (lambda n=n: I._signature_get_user_defined_method(A(), n, follow_wrapper_chains=C[0]["follow"]), num) for n in ("__new__", "__init__", "__call__")}
+C = [None]
+annotation = lambda r: ["s", r] if type(r) is str and r not in DOTTED.values() and not re.fullmatch(r"s\d+", r) else ["o", num(r)]
+FMT = {"fmt:annot": (lambda: I.formatannotation(A(), obj(2012), quote_annotation_strings=C[0]["quote"]), annotation), "fmt:rel": (lambda: I.formatannotationrelativeto(OBJS[11])(A()), annotation)}
 same = lambda v: v
 listed = lambda r: [list(r[0]), r[1]]
 SRC = {"src:file": (lambda: I.getfile(A()), num), "src:sourcefile": (lambda: I.getsourcefile(A()), same), "src:absfile": (lambda: I.getabsfile(A()), same), "src:absfile1": (lambda: I.getabsfile(A(), "q"), same),
        "src:find": (lambda: I.findsource(A()), listed), "src:lines": (lambda: I.getsourcelines(A()), listed), "src:source": (lambda: I.getsource(A()), same), "src:comments": (lambda: I.getcomments(A()), same)}
-RUN |= SRC
+RUN |= SRC | SIG | FMT
 assert I._getowndoc(type) == type.__doc__
 
 
@@ -492,6 +584,53 @@ def source(rng):
     return [l + "\n" for l in out + rest], n
 
 
+def t_tree(c):
+    made = []
+    for i, (b, k) in enumerate(zip(c["bases"], c["keys"])):
+        if i < 2:
+            made.append([object, type][i])
+        else:
+            made.append(type(k[1], tuple(made[x] for x in b), {"__module__": k[0]}))
+    enc = lambda l: [{"l": enc(x)} if type(x) is list else [made.index(x[0]), [made.index(b) for b in x[1]]] for x in l]
+    return enc(inspect.getclasstree([made[i] for i in c["classes"]], c["unique"]))
+
+
+def gentree(rng, c):
+    n = rng.randint(2, 9)
+    bases, keys, made = [[], [0]], [["builtins", "object"], ["builtins", "type"]], [object, type]
+    while len(bases) < n:
+        b = rng.sample(range(2, len(bases)), min(len(bases) - 2, rng.randint(1, 3))) or [rng.choice([0, 0, 0, 1])]
+        k = [rng.choice(["m", "m", "n", "builtins"]), rng.choice(["a", "b", "ab", "B", "object"])]
+        try:
+            made.append(type(k[1], tuple(made[i] for i in b), {"__module__": k[0]}))
+        except TypeError:
+            continue
+        bases.append(b)
+        keys.append(k)
+    c |= {"bases": bases, "keys": keys, "classes": [rng.randrange(n) for _ in range(rng.randint(0, n + 1))], "unique": rng.random() < .6}
+
+
+def t_argvalues(c):
+    say = lambda n, p: lambda o: (ask(n, o), f"{p}{o}")[1]
+
+    class Locals:
+        def __getitem__(self, n):
+            ask("item", n)
+            if n not in c["locals"]:
+                raise KeyError
+            return n + 50
+    LOG.clear()
+    try:
+        r = inspect.formatargvalues(c["names"], c["va"], c["vk"], Locals(), say("arg", "a"), say("varargs", "*"), say("varkw", "**"), say("value", "="))
+    except Own as e:
+        r = {"user": e.args[0]}
+    except KeyError:
+        r = {"exc": "KeyError", "msg": ""}
+    # The defaults.
+    assert inspect.formatargvalues(["a", "b"], "c", "d", {"a": 1, "b": "x", "c": (), "d": {}}) == "(a=1, b='x', *c=(), **d={})"
+    return {"r": r, "log": list(LOG)}
+
+
 def t_cleandoc(c):
     r = inspect.cleandoc(c["s"])
     first = c["s"].expandtabs().split("\n")[0]
@@ -640,6 +779,12 @@ def gentyped(rng, fn):
     text = lambda: "".join(rng.choice("  \t\n\n a b\r\x0b\xa0") for _ in range(rng.randint(0, 24)))
     if fn in ("cleandoc", "indentsize"):
         c["s"] = text()
+    elif fn == "tree":
+        gentree(rng, c)
+    elif fn == "argvalues":
+        c |= {"names": [rng.randint(1, 5) for _ in range(rng.randint(0, 4))], "va": rng.choice([0, 6]), "vk": rng.choice([0, 7]), "locals": [n for n in range(1, 8) if rng.random() < .97]}
+        if rng.random() < .3:
+            c["fails"] = [[rng.choice(["arg", "item", "value", "varargs", "varkw"]), rng.choice([1, 2, 3, 6, 7, 51, 56])]]
     elif fn == "getblock":
         c["s"], c["law"] = source(rng)
         if rng.random() < .5:
@@ -690,6 +835,7 @@ def run(c):
         return {"ok": TYPED[fn](c)}
     OBJS.clear()
     NUM.clear()
+    KEEP.clear()
     FAILS.clear()
     for n, o in BASE.items():
         NUM[id(o)] = n
@@ -699,6 +845,7 @@ def run(c):
     STATIC.clear()
     for j in c["objs"]:
         STATIC[j["id"]] = dict(j["attrs"])
+        STATIC[j["id"] + 500] = dict(j["tattrs"])
         make(j)
     Mods.d = dict(c.get("mods", []))
     Sys.exc = OBJS[10] if len(c["objs"]) > 1 else None
@@ -712,6 +859,15 @@ def run(c):
         finally:
             del inspect.vars
             vars(inspect).update(saved)
+    if "sig:" in c["fn"]:
+        C[0], SKIP[0] = c, c["skip"]
+        saved = {n: getattr(inspect, n) for n in HELPERS}
+        vars(inspect).update(HELPERS)
+        try:
+            return run1(f, enc)
+        finally:
+            vars(inspect).update(saved)
+    C[0] = c
     return run1(f, enc)
 
 
@@ -723,6 +879,8 @@ def run1(f, enc):
         v = f()
     except Own as e:
         r = {"user": e.args[0]}
+    except RecursionError:
+        return {"ok": {"r": "loop", "log": []}}
     except Exception as e:
         r = {"exc": type(e).__name__, "msg": "" if type(e) in (AttributeError, KeyError) or not e.args else e.args[0]}
     else:
@@ -781,6 +939,44 @@ def gensrc(rng, fn):
             "cache": [x for x in names if rng.random() < .3], "exist": [x for x in names if rng.random() < .4], "module": rng.choice(ids + [0]), "lines": text if rng.random() < .85 else [], "lines2": text[:3]}
 
 
+def gensig(rng, fn):
+    n = rng.randint(4, 14)
+    ids = [10 + i for i in range(n)]
+    good = rng.random() < .8
+
+    def val(a, me):
+        x = rng.random()
+        if x < .005:
+            return rng.choice([9000, 9001])
+        later = [i for i in ids if i > me] or [0]
+        if a in ("__signature__", "__partialmethod__", "__new__", "__init__", "__call__", "__text_signature__") and x < .3:
+            return 0
+        if a == "__init__" and x < .6:
+            return 6
+        if a == "__new__" and x < .6:
+            return 7
+        return rng.choice(later) if x < .98 else rng.choice(ids)
+    use = ["__func__", "func", "__signature__", "__partialmethod__", "__mro__", "__dict__", "__text_signature__", "__init__", "__new__", "ret"]
+    objs = []
+    for i in ids:
+        cls = rng.choice(["method", "type", "type", "type", "partial", "partialmethod", "function", "builtin", "wrapperDescr", "plain", "plain", "signature", "signature"])
+        attrs = [[a, val(a, i)] for a in use if rng.random() < (.3 if a in ("__signature__", "__partialmethod__") else .4 if a == "__text_signature__" else .93)]
+        attrs += [[a, rng.choice(ids)] for a in ("bd", "pt", "ff", "po")] + [[a, val(a, i)] for a in ("uwB", "uwM", "uw0") if rng.random() < .25]
+        t = [[a, val(a, i)] for a in ("__call__",) if rng.random() < .7] + [["__get__", rng.choice(ids)]] * (rng.random() < .4) + [["__set__", 10]] * (rng.random() < .1)
+        objs.append({"id": i, "cls": cls, "attrs": attrs, "tattrs": t, "items": [rng.choice(ids + [1] * (rng.random() < .15)) for _ in range(rng.randint(0, 4))], "keys": [k for k in (1, 2) if rng.random() < .4], "names": [],
+                     "flags": [f for f in ("asyncGenerator", "generator") if rng.random() < .4], "truth": rng.random() < .7, "callable": not good or rng.random() < .97, "abc": False})
+    asks = [[a, i] for i in ids for a in ("bound", "params", "kind", "args", "posonly", "with", "unwrapM", "unwrapB", "iter", "in", "static", "bool", "call", "repr")]
+    return {"mod": "corelibs", "fn": "inspect." + fn, "objs": objs, "fails": rng.sample(asks, 5) if rng.random() < .15 else [], "keys": [[o["id"], o["keys"]] for o in objs], "follow": rng.random() < .7, "skip": rng.random() < .7}
+
+
+def genfmt(rng, fn):
+    objs = []
+    for i in (10, 11):
+        attrs = [[a, v] for a, v in (("__module__", rng.choice([2010, 2011, 2012, 2013])), ("__qualname__", rng.choice([2014, 3001])), ("__forward_arg__", 2015), ("rep", rng.randrange(3))) if rng.random() < .9]
+        objs.append({"id": i, "cls": rng.choice(["str", "genericAlias", "type", "type", "forwardRef", "plain", "none", "own"]), "attrs": attrs, "tattrs": [], "items": [], "keys": [], "names": [], "flags": [], "truth": True, "callable": True, "abc": False})
+    return {"mod": "corelibs", "fn": "inspect." + fn, "objs": objs, "fails": [[rng.choice(["repr", "str"]), 10]] if rng.random() < .2 else [], "quote": rng.random() < .5}
+
+
 def gendoc(rng, fn):
     base = fn.split(":")[0]
     n = rng.randint(3, 9)
@@ -824,12 +1020,16 @@ def gendoc(rng, fn):
 
 def gen(rng):
     if rng.random() < .15:
+        return gensig(rng, rng.choice(list(SIG) + ["sig:of"] * 5))
+    if rng.random() < .05:
+        return genfmt(rng, rng.choice(list(FMT)))
+    if rng.random() < .15:
         return gensrc(rng, rng.choice(list(SRC) + ["src:comments"] * 4))
     if rng.random() < .3:
         return gendoc(rng, rng.choice(list(DOC)))
     if rng.random() < .4:
-        return gentyped(rng, rng.choice(list(TYPED) + ["callargs", "callargs", "frameinfo", "static", "static", "getblock", "getblock"]))
-    fn = rng.choice([f for f in RUN if f not in DOC and f not in SRC] + ["abstract", "functionlike", "awaitable", "codeflag:generator", "corofunction", "mark", "routine"] * 2)
+        return gentyped(rng, rng.choice(list(TYPED) + ["callargs", "callargs", "frameinfo", "static", "static", "getblock", "getblock", "tree", "tree"]))
+    fn = rng.choice([f for f in RUN if f not in DOC | SRC | SIG | FMT] + ["abstract", "functionlike", "awaitable", "codeflag:generator", "corofunction", "mark", "routine"] * 2)
     base = fn.split(":")[0]
     code = base in ("codeflag", "genfunction", "asyncgenfunction", "corofunction")
     use = CODE + ["_is_coroutine_marker"] * (base == "corofunction") if code else USE.get(base, [fn.split(":")[1]] if base == "attr" else [])
