@@ -2,7 +2,7 @@ import PyLean.TextLibs.Fs.Tree
 import PyLean.TextLibs.Pl.Outer
 
 /-!
-`Path.mkdir` (Lib/pathlib/__init__.py:1201-1224) on the file system of Fs/Kernel.lean: the body of Outer.lean runs, `os.mkdir` is the call of the kernel, `parent` drops the last name, and `mkdir` of a
+`Path.mkdir` (Lib/pathlib/__init__.py:1205-1224) on the file system of Fs/Kernel.lean: the body of Outer.lean runs, `os.mkdir` is the call of the kernel, `parent` drops the last name, and `mkdir` of a
 path is the body again. With `parents` exactly the directories that are missing are made.
 -/
 
