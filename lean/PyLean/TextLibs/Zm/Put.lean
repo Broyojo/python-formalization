@@ -49,14 +49,8 @@ def ready (r : Nat) : Z U Unit := do
   if (z.obj r).ctype = 14 then setObj r fun i => { i with flags := orI i.flags 2 }
   if z.seekable = false then setObj r fun i => { i with flags := orI i.flags 8 }
   if (z.obj r).eattr = 0 then setObj r fun i => { i with eattr := 0o600 * 65536 }
-def openWrite (r : Nat) (force : Bool) : Z U (Wr O) := do
-  let z ← self_
-  if force = true ∧ z.allow64 = false then raise (.valueError "force_zip64 is True, but allowZip64 was False when opening the ZIP file.")
-  if z.writing = true then raise (.valueError "Can't write to the ZIP file while there is another write handle open on it. Close the first handle before opening another.")
-  ready r
-  let zip64 ← if force = true then pure true else lift (nearLimit (z.obj r).fsize)
-  if z.allow64 = false ∧ zip64 = true then raise (.named "LargeZipFile" "Filesize would require ZIP64 extensions")
-  if z.seekable = true then fpSeek W z.startDir none
+/-- The header at the present place, and the writer (:1859-1869) -/
+def startEntry (r : Nat) (zip64 : Bool) : Z U (Wr O) := do
   let p ← fpTell W
   setObj r fun i => { i with headerOffset := some p }
   writecheck W r
@@ -67,6 +61,15 @@ def openWrite (r : Nat) (force : Bool) : Z U (Wr O) := do
   let z ← self_
   let ((), w) ← within ({ info := {} } : Wr O) (wrInit (wrOf W) (0, z.arch) (r, z.obj r) zip64)
   return w
+def openWrite (r : Nat) (force : Bool) : Z U (Wr O) := do
+  let z ← self_
+  if force = true ∧ z.allow64 = false then raise (.valueError "force_zip64 is True, but allowZip64 was False when opening the ZIP file.")
+  if z.writing = true then raise (.valueError "Can't write to the ZIP file while there is another write handle open on it. Close the first handle before opening another.")
+  ready r
+  let zip64 ← if force = true then pure true else lift (nearLimit (z.obj r).fsize)
+  if z.allow64 = false ∧ zip64 = true then raise (.named "LargeZipFile" "Filesize would require ZIP64 extensions")
+  if z.seekable = true then fpSeek W z.startDir none
+  startEntry W r zip64
 /-- What `open` gives -/
 inductive Handle (O : Type) | rd (f : Reader O) | wr (w : Wr O)
 /-- `open(name, mode, pwd, force_zip64=force)` (:1718-1827), with every mode -/

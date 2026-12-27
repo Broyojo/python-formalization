@@ -99,7 +99,7 @@ theorem ready_iff (r : Nat) (s : Zip × U) (R : ZR U β) (k : Unit → Zip × U 
 theorem openWrite_only : Only (OpenWriteSteps W) fun a => openWrite W a.1 a.2 := by
   intro a s R
   rw [then_run]
-  simp only [openWrite, OpenWriteSteps, Val, setObj, ToStart]
+  simp only [openWrite, startEntry, OpenWriteSteps, Val, setObj, ToStart]
   ways [ready_iff, Wv.lift_iff, fpSeek_iff, fpTell_iff, fpWrite_iff]
   simp only [Zip.obj, fsize_kept]
   refine ite_iff Iff.rfl (ite_iff Iff.rfl ?_)
