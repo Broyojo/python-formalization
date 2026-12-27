@@ -182,7 +182,7 @@ def getInterpreter (a : A) : M U (Option T) :=
   maybeOpen W a (cs "rb") fun f => do
     if (← W.read f 2) = cs "#!" then return some (← W.decode (bstrip (← W.readline f))) else return none
 
-/-- :191-208 -/
+/-- The arguments of the command, :191-206 -/
 def decls : List Decl := [
   { names := [cs "--output", cs "-o"], flag := false, dNone := true, dFalse := false, help := cs "The name of the output archive. Required if `SOURCE` is an archive." },
   { names := [cs "--python", cs "-p"], flag := false, dNone := true, dFalse := false, help := cs "The name of the Python interpreter to use (default: no shebang line)." },
@@ -191,7 +191,7 @@ def decls : List Decl := [
   { names := [cs "--info"], flag := true, dNone := false, dFalse := true, help := cs "Display the interpreter from the archive." },
   { names := [cs "source"], flag := false, dNone := false, dFalse := false, help := cs "Source directory (or existing archive)." }]
 def quit (s : String) : PyExc := .named "SystemExit" s
-/-- `--info`, :213-218 -/
+/-- `--info`, :211-216 -/
 def showInfo (a : Args) : M U Unit := do
   if (← W.isfileT a.source) = false then raise (quit "Can only get info for an archive file") else
   let i ← getInterpreter W (W.ofT a.source)
@@ -201,7 +201,7 @@ def showInfo (a : Args) : M U Unit := do
 def inPlace (a : Args) : M U Bool := match a.output with
   | none => return true
   | some o => do if (← W.existsT o) = true then W.samefile a.source o else return false
-/-- `main(args)`, :181-223 -/
+/-- `main(args)`, :181-227 -/
 def main : M U Unit := do
   let a ← W.parse decls
   if a.info = true then showInfo W a else
