@@ -96,6 +96,24 @@ theorem parse_error (E : Env S) (args : List T) (v : S) (its : Nat → List T) (
     rw [bindOk (a := .str t) (s' := s') (by show (match errText e with | some t => pure (.str t) | none => odd_ : CM S Ob) s' = _; rw [ht]; rfl)]; rfl
   unfold parseArgsRun; rw [this]
 
+/-- The text of `error`, called where an option has too few arguments or a value that it does not take -/
+theorem parse_exit (E : Env S) (args : List T) (v : S) (its : Nat → List T) (top : Nat) (ra la : List T) {x : Ob} (h : parseT E (size args + 1) args [] v = .error (.exc "SystemExit" [x])) :
+    parseArgsRun E args v its top ra la = .error (.exc "SystemExit" [x]) := by
+  let s0 : CS S := { rargs := ra, largs := la, vals := v, its := its, top := top }
+  let s2 : CS S := { s0 with rargs := args, largs := [] }
+  have hd := args_ends (E := E) (size args + 1) s2
+  rw [show parseT E (size args + 1) s2.rargs s2.largs s2.vals = _ from h] at hd; obtain ⟨s', hd⟩ := hd
+  have hc : do_ (lev4 E) "_._process_args(_, _, _)" [.self, .largs, .rargs, .vals] s2 = (.error (.exc "SystemExit" [x]), s') := by
+    show ((processArgs (lev3 E) (size args + 1) (.self, .largs, .rargs, .vals) >>= fun _ => pure Ob.none) >>= fun _ => pure ()) s2 = _
+    rw [bind_run, bind_run, hd]
+  have hrun : parseArgs (lev4 E) (.self, some (.strs args), some .vals) s0 = (do
+      tryX (do_ (lev4 E) "_._process_args(_, _, _)" [.self, .largs, .rargs, .vals]) (onAny (lev4 E) ["BadOptionError", "OptionValueError"] fun e => do do_ (lev4 E) "_.error(_)" [.self, ← (lev4 E).call "str(_)" [e]])
+      (lev4 E).call "_.check_values(_, _)" [.self, .vals, ← (lev4 E).call "_ + _" [.largs, .rargs]]) s2 := rfl
+  have : parseArgs (lev4 E) (.self, some (.strs args), some .vals) s0 = (.error (.exc "SystemExit" [x]), s') := by
+    rw [hrun]; refine bindErr ?_
+    unfold tryX; rw [hc]; dsimp only; unfold onAny; rw [if_neg (show ¬(["BadOptionError", "OptionValueError"].any ((lev4 E).isExc · (Ob.exc "SystemExit" [x]))) = true from fun h => by cases h)]
+  unfold parseArgsRun; rw [this]
+
 /-! ### The laws -/
 
 /-- `parse_args` gives the values `v'` and the arguments `out` if and only if the grammar reads the line as some options, and these, processed one after the other, make `v'` of the values, and `out` is what is left over between them followed by

@@ -3,12 +3,14 @@
 Usage: python3 difftest/textlibs_laws.py --cases 20000 --seed 1 [--law NAME]
 """
 
+import contextlib
 import errno
 import filecmp
 import html
 import io
 import locale
 import ntpath
+import optparse
 import os
 import pathlib
 import pickle
@@ -952,7 +954,220 @@ def law_pl_uri(rng):
     assert pl_same(pathlib.Path.from_uri(p.as_uri()), p)
 
 
-LAWS = {"pl-mkdir": (law_mkdir, .5), "pl-text": (law_pl_text, 1), "pl-posix": (law_pl_posix, 1), "pl-uri": (law_pl_uri, 1), "pl-order": (law_pl_order, 1), "pl-relative": (law_pl_relative, 1), "pl-walk": (law_pl_walk, 1), "pl-join": (law_pl_join, 1), "pl-run": (law_pl_run, 1), "sh-copy": (law_sh_copy, .5), "sh-tree": (law_sh_tree, .5), "sh-rmtree": (law_sh_rmtree, .5), "sh-move": (law_sh_move, .5), "pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
+# --- Lib/optparse.py: the grammar of command lines
+
+class OpWorld:
+    """A parser with random options, each of which adds (its number, its string, its value) to a list."""
+
+    def __init__(self, rng):
+        letters = "ab-=" if rng.random() < .1 else "abc"
+        names = {"--" + rng.choice("abx") + "".join(rng.choice(letters) for _ in range(rng.randrange(5))) for _ in range(rng.randrange(6))}
+        shorts = {"-" + c for c in rng.sample("abcxé=1", rng.randrange(5))}
+        self.seen, self.opts, self.inter = [], {}, rng.random() < .6
+        self.fail = rng.random() < .1
+        self.parser = p = optparse.OptionParser(prog="p", usage="u", add_help_option=False)
+        if not self.inter:
+            p.disable_interspersed_args()
+        everything = sorted(names) + sorted(shorts)
+        rng.shuffle(everything)
+        self.nargs = []
+        while everything:
+            mine, everything = everything[:(k := rng.randrange(1, 3))], everything[k:]
+            i, n = len(self.nargs), rng.choice([None, None, 1, 1, 1, 0, 2, 3])
+            self.nargs.append(n)
+            kw = {} if n is None else {"type": "string", "nargs": n}
+            p.add_option(*mine, action="callback", callback=self.call, callback_args=(i,), **kw)
+            self.opts.update(dict.fromkeys(mine, i))
+
+    def call(self, option, opt, value, parser, i):
+        if self.fail and value == "bad":
+            raise optparse.OptionValueError(f"{opt} is bad")
+        self.seen.append((i, opt, value))
+
+    def names(self, t):
+        """The long strings that t stands for"""
+        keys = [k for k in self.opts if k[:2] == "--"]
+        return [t] if t in keys else w if len(w := [k for k in keys if k.startswith(t)]) == 1 else []
+
+    def takes(self, n, args):
+        """All ways to take n arguments"""
+        if len(args) >= n:
+            yield args[0] if n == 1 else tuple(args[:n]), args[n:]
+
+    def shorts(self, y, args):
+        if not y:
+            yield [], args
+            return
+        w = "-" + y[0]
+        if w not in self.opts:
+            return
+        i = self.opts[w]
+        if self.nargs[i] is None:
+            for ev, rest in self.shorts(y[1:], args):
+                yield [(i, w, None)] + ev, rest
+        else:
+            for v, rest in self.takes(self.nargs[i], ([y[1:]] if y[1:] else []) + args):
+                yield [(i, w, v)], rest
+
+    def readings(self, args):
+        """All readings (options, left-over arguments, rest) that the grammar gives for the arguments, one constructor of it after the other"""
+        if not args:
+            yield [], [], []
+            return
+        x, r = args[0], args[1:]
+        if x == "--":
+            yield [], [], r
+        word = not x.startswith("-") or x == "-"
+        if word and self.inter:
+            for ev, l, rest in self.readings(r):
+                yield ev, [x] + l, rest
+        if word and not self.inter:
+            yield [], [], args
+        if x.startswith("--") and x != "--" and "=" not in x:
+            for w in self.names(x):
+                i = self.opts[w]
+                for v, r2 in [(None, r)] if self.nargs[i] is None else self.takes(self.nargs[i], r):
+                    for ev, l, rest in self.readings(r2):
+                        yield [(i, w, v)] + ev, l, rest
+        if x.startswith("--") and "=" in x:
+            name, t = x[:x.index("=")], x[x.index("=") + 1:]
+            for w in self.names(name):
+                i = self.opts[w]
+                if self.nargs[i] is not None:
+                    for v, r2 in self.takes(self.nargs[i], [t] + r):
+                        for ev, l, rest in self.readings(r2):
+                            yield [(i, w, v)] + ev, l, rest
+        if len(x) > 1 and x[0] == "-" and x[1] != "-":
+            for ev, r2 in self.shorts(x[1:], r):
+                for ev2, l, rest in self.readings(r2):
+                    yield ev + ev2, l, rest
+
+    def run(self, args):
+        """What parse_args does: (options, arguments), or the text of the error"""
+        self.seen, err = [], io.StringIO()
+        given = list(args)
+        self.parser.rargs, self.parser.largs = ["junk"], ["junk"]
+        values = optparse.Values()
+        try:
+            with contextlib.redirect_stderr(err):
+                got, rest = self.parser.parse_args(args, values)
+        except SystemExit as e:
+            assert e.code == 2 and err.getvalue().startswith("Usage: u\n\np: error: "), err.getvalue()
+            return err.getvalue()[len("Usage: u\n\np: error: "):-1]
+        assert got is values and args == given and vars(values) == {}
+        return self.seen, rest
+
+    def line(self, rng):
+        full = list(self.opts) or ["-a"]
+
+        def one():
+            w = rng.choice(full)
+            k = rng.random()
+            if k < .3:
+                return w if rng.random() < .6 else w[:rng.randrange(1, len(w) + 1)]
+            if k < .5:
+                return w[:rng.randrange(2, len(w) + 1)] + rng.choice(["=", "=v", "=a=b", "=--", "=bad", "v"])
+            if k < .65:
+                return "-" + "".join(rng.choice([o[1] for o in full if len(o) == 2] or ["a"]) for _ in range(rng.randrange(1, 4))) + rng.choice(["", "", "v", "bad"])
+            return rng.choice(["", "-", "--", "a", "v", "bad", "x y", "-z", "--zz", "=", "--=", "--=v", "é"])
+        return [one() for _ in range(rng.choice([0, 1, 1, 2, 2, 3, 4, 6]))]
+
+
+def op_error(w, args):
+    """The text of the first error, from the left, or None. Called for lines without a reading."""
+    while args:
+        x, args = args[0], args[1:]
+        if x == "--":
+            return None
+        if x[:2] == "--":
+            name, eq, t = x.partition("=")
+            keys = [k for k in w.opts if k[:2] == "--"]
+            hits = [name] if name in keys else sorted(k for k in keys if k.startswith(name))
+            if len(hits) != 1:
+                return f"ambiguous option: {name} ({', '.join(hits)}?)" if hits else f"no such option: {name}"
+            todo = [(hits[0], t if eq else None)]
+        elif x[:1] == "-" and len(x) > 1:
+            todo = [("-" + c, None) for c in x[1:]]
+        elif w.inter:
+            continue
+        else:
+            return None
+        for j, (o, t) in enumerate(todo):
+            if o not in w.opts:
+                return f"no such option: {o}"
+            n = w.nargs[w.opts[o]]
+            if n is None:
+                if t is not None:
+                    return f"{o} option does not take a value"
+                continue
+            if t is not None:
+                args = [t] + args
+            elif o[1] != "-" and x[j + 2:]:
+                args = [x[j + 2:]] + args
+            if len(args) < n:
+                return f"{o} option requires {n} argument" + "s" * (n != 1)
+            if n == 1 and args[0] == "bad" and w.fail:
+                return f"{o} is bad"
+            args = args[n:]
+            break
+    return None
+
+
+def law_op_grammar(rng):
+    w = OpWorld(rng)
+    args = w.line(rng)
+    found = list(w.readings(args))
+    assert len(found) <= 1, (args, found)
+    got = w.run(args)
+    if found and not (w.fail and any(v == "bad" for _, _, v in found[0][0])):
+        ev, left, rest = found[0]
+        assert got == (ev, left + rest), (args, got, found)
+    else:
+        assert isinstance(got, str) and got == op_error(w, args), (args, got, op_error(w, args))
+
+
+def law_op_abbrev(rng):
+    keys = ["--" + "".join(rng.choice("ab-=é") for _ in range(rng.randrange(5))) for _ in range(rng.randrange(6))]
+    d = dict.fromkeys(keys)
+    t = rng.choice(keys)[:rng.randrange(8)] if keys and rng.random() < .8 else "--" + rng.choice(["", "a", "ab", "zz"])
+    try:
+        got = optparse._match_abbrev(t, d)
+    except optparse.BadOptionError as e:
+        got, hits = None, sorted(k for k in d if k.startswith(t))
+        assert t not in d and len(hits) != 1 and isinstance(e, optparse.AmbiguousOptionError) == (len(hits) > 1)
+        assert str(e) == (f"ambiguous option: {t} ({', '.join(hits)}?)" if hits else f"no such option: {t}")
+    for w in d:
+        assert (got == w) == (t == w or t not in d and w.startswith(t) and all(k == w for k in d if k.startswith(t)))
+    assert got is None or got in d
+
+
+def law_op_write(rng):
+    w = OpWorld(rng)
+    w.fail = False
+    val = lambda: rng.choice(["", "-", "--", "-a", "--ab", "a", "=", "a=b", "x y", "bad", "é"])
+
+    def write(events):
+        out = []
+        for i, o, v in events:
+            out += [o] if v is None else [o, *v] if isinstance(v, tuple) else [f"{o}={v}"] if o[:2] == "--" else [o, v]
+        return out
+    usable = [o for o in w.opts if o[:2] != "--" or "=" not in o and o != "--"]
+    events = []
+    for o in rng.choices(usable, k=rng.randrange(5)) if usable else []:
+        n = w.nargs[w.opts[o]]
+        events.append((w.opts[o], o, None if n is None else val() if n == 1 else tuple(val() for _ in range(n))))
+    pos = [val() for _ in range(rng.randrange(4))]
+    assert w.run(write(events) + ["--"] + pos) == (events, pos)
+    if len(usable) == len(w.opts):
+        args = w.line(rng)
+        got = w.run(args)
+        if not isinstance(got, str):
+            for b in (True, False):
+                w.parser.allow_interspersed_args = b
+                assert w.run(write(got[0]) + ["--"] + got[1]) == got
+
+
+LAWS = {"op-grammar": (law_op_grammar, 1), "op-abbrev": (law_op_abbrev, 1), "op-write": (law_op_write, 1), "pl-mkdir": (law_mkdir, .5), "pl-text": (law_pl_text, 1), "pl-posix": (law_pl_posix, 1), "pl-uri": (law_pl_uri, 1), "pl-order": (law_pl_order, 1), "pl-relative": (law_pl_relative, 1), "pl-walk": (law_pl_walk, 1), "pl-join": (law_pl_join, 1), "pl-run": (law_pl_run, 1), "sh-copy": (law_sh_copy, .5), "sh-tree": (law_sh_tree, .5), "sh-rmtree": (law_sh_rmtree, .5), "sh-move": (law_sh_move, .5), "pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
         "cm-columnize": (law_columnize, 1), "za-first-line": (law_shebang, 1), "tb-limit": (law_limit, 1), "tb-repeated-lines": (law_repeat, 1), "tb-widths": (law_carets, 1), "fc-phase1": (law_common, 1), "fc-files": (law_cmp, .2), "ws": (law_weakset, 1), "tf-rollover": (law_rollover, 1), "tf-tries": (law_tries, 1)}
 
 if __name__ == "__main__":

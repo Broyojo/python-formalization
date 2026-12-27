@@ -1,6 +1,6 @@
 import PyLean.TextLibs.Op.Base
 
-/-! Lib/optparse.py:71-426, CPython 3.15.2: the errors, the help formatters and the type functions -/
+/-! Lib/optparse.py:71-425, CPython 3.15.2: the errors, the help formatters and the type functions -/
 
 namespace PyLean.TextLibs.Op
 
@@ -194,7 +194,7 @@ def titledHeading : O × O → M U O O := fun (self, h) => do
 
 /-- `val[:2].lower() == t` -/
 def begins (v : O) (t : String) : M U O Bool := do W.test "_ == _" [← W.call "_.lower()" [← W.call "_[:_]" [v, W.int 2]], W.s t]
-/-- Lib/optparse.py:387-399 -/
+/-- Lib/optparse.py:387-398 -/
 def parseNum : O × O → M U O O := fun (v, type) => do
   if (← begins W v "0x") = true then W.call "_(_, _)" [type, v, W.int 16]
   else if (← begins W v "0b") = true then
@@ -202,14 +202,14 @@ def parseNum : O × O → M U O O := fun (v, type) => do
     W.call "_(_, _)" [type, if (← W.truth r) = true then r else W.s "0", W.int 2]
   else if (← W.test "_ == _" [← W.call "_[:_]" [v, W.int 1], W.s "0"]) = true then W.call "_(_, _)" [type, v, W.int 8]
   else W.call "_(_, _)" [type, v, W.int 10]
-/-- Lib/optparse.py:401-402 -/
+/-- Lib/optparse.py:400-401 -/
 def parseInt : O → M U O O := fun v => W.call "_parse_num(_, _)" [v, W.glob "int"]
-/-- Lib/optparse.py:411-417 -/
+/-- Lib/optparse.py:410-416 -/
 def checkBuiltin : O × O × O → M U O O := fun (option, opt, v) => do
   let (cvt, what) ← W.pair (← W.call "_builtin_cvt[_]" [← W.attr "type" option])
   tryX (W.call "_(_)" [cvt, v]) (on W "ValueError" fun _ => do
     raise (W.exc "OptionValueError" [← W.call "_ % _" [← tr W "option %s: invalid %s value: %r", W.tup [opt, what, v]]]))
-/-- Lib/optparse.py:419-426 -/
+/-- Lib/optparse.py:418-425 -/
 def checkChoice : O × O × O → M U O O := fun (option, opt, v) => do
   if (← W.test "_ in _" [v, ← W.attr "choices" option]) = true then return v else
   let l ← join W ", " (← W.call "map(_, _)" [W.glob "repr", ← W.attr "choices" option])

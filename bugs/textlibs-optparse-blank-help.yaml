@@ -1,0 +1,47 @@
+id: textlibs-optparse-blank-help
+title: "optparse: --help raises IndexError for an option whose help text is blank, or empty after %default is replaced"
+priority: P3
+kind: wrong-exception
+module: textlibs
+files: [Lib/optparse.py]
+functions: ["HelpFormatter.format_option"]
+summary: |
+  With help='%default' and a default of '', or with help='  ', OptionParser.format_help() raises IndexError. A user of the program who asks for
+  --help gets a traceback and no help at all.
+likelihood: |
+  Low to medium: it needs a help text that is only the default, with an empty default, or a text of spaces only (for example an empty
+  translation padded with a space). The same mistake in argparse was reported several times.
+maybe_intended: |
+  No: help='' is shown as an option without help, by the elif branch of the same function.
+reproducer: |
+  import optparse
+  def shown(help, default):
+      p = optparse.OptionParser(prog='p')
+      p.add_option('-x', default=default, help=help)
+      try:
+          return p.format_help()
+      except IndexError as e:
+          return repr(e)
+  a, b, c = shown('%default', ''), shown('  ', None), shown('', '')
+  print(a, b, c, sep='\n')
+  if a == b == "IndexError('list index out of range')" and '-x X' in c:
+      print("REPRODUCED textlibs-optparse-blank-help")
+expected: |
+  The option on a line of its own, as for help=''.
+observed: |
+  IndexError('list index out of range') for the first two, the option for the third. REPRODUCED, twice on each of python3 3.15.2, main
+  (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  The implementation against itself: help='' gives a line without help. argparse, which has the same loop, was fixed for a blank help text.
+cause: |
+  Lib/optparse.py:301-305: `if option.help` is tested before expand_default, textwrap.wrap gives [] for a blank text, and help_lines[0] fails.
+possible_fix: |
+  Expand and wrap first, and take the branch without help if there are no lines.
+duplicates:
+  issues: ["none found for optparse; the same symptom in argparse: gh-95842 (closed), gh-82765 (closed); after the expansion in argparse: corelibs-argparse-blank-help in this repository"]
+  queries: ["gh search issues --include-prs --repo python/cpython (open and closed, separate unquoted terms): optparse help IndexError",
+    "optparse blank help", "optparse empty help", "optparse format_option", "optparse whitespace help", "optparse help_lines", "optparse textwrap",
+    "optparse format_help", "argparse whitespace help IndexError", "bugforge README: no optparse entry"]
+lean:
+  property: PyLean.TextLibs.Op.HelpShown
+  theorem: PyLean.TextLibs.Op.helpShown_refuted
