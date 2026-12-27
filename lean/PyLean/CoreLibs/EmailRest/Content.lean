@@ -46,21 +46,23 @@ def setContent : O × O × O × O × O → M U O Unit := fun (self, msg, obj, ar
 def orSet {α : Type} (self key : O) (found : O → α) (rest : M U O α) : M U O α := do
   if (← isIn W key (← W.attr "set_handlers" self)) = true then return found (← idx W (← W.attr "set_handlers" self) key) else rest
 /-- One class of the `__mro__`, Lib/email/contentmanager.py:43-56; the state is `full_path_for_error` -/
-def setClass (self : O) (path : O) (typ : O) : M U O (O ⊕ O) :=
-  orSet W self typ .inr do
+def setClass (self : O) (path : O) (typ : O) : M U O (O ⊕ (O ⊕ O)) :=
+  orSet W self typ (.inr ∘ .inr) do
     let qname ← W.attr "__qualname__" typ
     let modname ← W.call "getattr(_, '__module__', _)" [typ, W.s ""]
     let full ← if (← W.truth modname) = true then join W "." (W.tup [modname, qname]) else pure qname
     let path := if W.isNone path = true then full else path
-    orSet W self full .inr <| orSet W self qname .inr do
+    orSet W self full (.inr ∘ .inr) <| orSet W self qname (.inr ∘ .inr) do
       let name ← W.attr "__name__" typ
-      orSet W self name .inr (return .inl path)
+      orSet W self name (.inr ∘ .inr) (return .inl path)
+/-- After the loop, Lib/email/contentmanager.py:57-59 -/
+def lastSet (self : O) : O ⊕ O → M U O O
+  | .inr r => return r
+  | .inl path => orSet W self W.none id (failO W "KeyError" path)
 /-- Lib/email/contentmanager.py:40-59 -/
 def findSet (n : Nat) : O × O × O → M U O O := fun (self, _, obj) => do
   let mro ← W.attr "__mro__" (← W.call "type(_)" [obj])
-  match ← overE W n mro W.none (fun p t => do match ← setClass W self p t with | .inl p => return .inl p | .inr r => return .inr (Sum.inr r)) Sum.inl with
-  | .inr r => return r
-  | .inl path => orSet W self W.none id (failO W "KeyError" path)
+  lastSet W self (← overE W n mro W.none (setClass W self) Sum.inl)
 
 /-- Lib/email/contentmanager.py:65-68 -/
 def getText : O × Option O → M U O O := fun (msg, errors) => do
@@ -89,6 +91,11 @@ def putHeader (msg header : O) : M U O (Option O) := do
   return some header
 /-- the same, with the handler -/
 def putHeader' (msg header : O) : M U O (Option O) := tryX (putHeader W msg header) (on W "email.errors.HeaderDefect" (badHeader W msg (some header)))
+/-- The next header of an iterator, with the handler around it too -/
+def nextHeader (msg it : O) (last : Option O) : M U O (Option O ⊕ Unit) := do
+  match ← tryX (W.next it) (on W "email.errors.HeaderDefect" (badHeader W msg last)) with
+  | none => return .inr ()
+  | some header => return .inl (← putHeader' W msg header)
 /-- Lib/email/contentmanager.py:98-112 -/
 def prepareSet (n : Nat) : O × O × O × O → M U O Unit := fun (msg, maintype, subtype, headers) => do
   let ct ← join W "/" (W.tup [maintype, subtype])
@@ -101,16 +108,11 @@ def prepareSet (n : Nat) : O × O × O × O → M U O Unit := fun (msg, maintype
       return l ++ [← W.call "_.header_factory(*_)" [mp, parsed]]
     let _ ← eachX (fun (_ : Option O) h => putHeader' W msg h) made none
   else
-    match ← tryX (do return some (← W.call "iter(_)" [headers])) (on W "email.errors.HeaderDefect" fun e => badHeader W msg none e) with
-    | none => return ()
-    | some it =>
-      whileX W (fun last => do
-        match ← tryX (W.next it) (on W "email.errors.HeaderDefect" (badHeader W msg last)) with
-        | none => return .inr ()
-        | some header => return .inl (← putHeader' W msg header)) n (none : Option O)
+    let it ← tryX (W.call "iter(_)" [headers]) (on W "email.errors.HeaderDefect" fun e => do let _ ← badHeader W msg none e; return W.none)
+    whileX W (nextHeader W msg it) n none
 /-- Lib/email/contentmanager.py:115-129 -/
 def finalizeSet (n : Nat) : O × O × O × O × O → M U O Unit := fun (msg, disposition, filename, cid, params) => do
-  let disposition := if W.isNone disposition = true && !W.isNone filename then W.s "attachment" else disposition
+  let disposition := if (W.isNone disposition && !W.isNone filename) = true then W.s "attachment" else disposition
   if W.isNone disposition = false then putItem W msg (W.s "Content-Disposition") disposition
   if W.isNone filename = false then do_ W "_.set_param(_, _, header=_, replace=_)" [msg, W.s "filename", filename, W.s "Content-Disposition", W.bool true]
   if W.isNone cid = false then putItem W msg (W.s "Content-ID") cid

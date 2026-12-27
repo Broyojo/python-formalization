@@ -44,21 +44,23 @@ def OrSetIs (h : O → U → Prop) (self key : O) (s : U) (k : O → U → Prop)
 theorem orSet_is {α : Type} {h : O → U → Prop} {x key : O} {found : O → α} {m : M U O α} {s : U} {k : α → U → Prop} : Tries (orSet W x key found m s) k h ↔ OrSetIs W h x key s (fun r => k (found r)) fun s => Tries (m s) k h := by
   part_e orSet OrSetIs []
 /-- One class: the keys are the class, its path, `__qualname__`, and `__name__`, in this order; the path is `__module__`, a dot and `__qualname__`, or that alone if `__module__` is false or missing. The path of the first class is kept for the error. -/
-def SetClassIs (h : O → U → Prop) (self path typ : O) (s : U) (k : O ⊕ O → U → Prop) : Prop :=
-  OrSetIs W h self typ s (fun r => k (.inr r)) fun s =>
+def SetClassIs (h : O → U → Prop) (self path typ : O) (s : U) (k : O ⊕ (O ⊕ O) → U → Prop) : Prop :=
+  OrSetIs W h self typ s (fun r => k (.inr (.inr r))) fun s =>
     after q := W.attr "__qualname__" typ; after m := W.call "getattr(_, '__module__', _)" [typ, W.s ""]; after b := W.truth m
     ; let go (full : O) (s : U) : Prop :=
-        OrSetIs W h self full s (fun r => k (.inr r)) fun s => OrSetIs W h self q s (fun r => k (.inr r)) fun s => after n := W.attr "__name__" typ; OrSetIs W h self n s (fun r => k (.inr r)) fun s => gives (.inl (if W.isNone path = true then full else path))
+        OrSetIs W h self full s (fun r => k (.inr (.inr r))) fun s => OrSetIs W h self q s (fun r => k (.inr (.inr r))) fun s => after n := W.attr "__name__" typ; OrSetIs W h self n s (fun r => k (.inr (.inr r))) fun s => gives (.inl (if W.isNone path = true then full else path))
     if b = true then after f := W.call "_.join(_)" [W.s ".", W.tup [m, q]]; go f s else go q s
-theorem setClass_is {h : O → U → Prop} {x path typ : O} {s : U} {k : O ⊕ O → U → Prop} : Tries (setClass W x path typ s) k h ↔ SetClassIs W h x path typ s k := by
-  part_e setClass SetClassIs [orSet_is]
+theorem setClass_is {h : O → U → Prop} {x path typ : O} {s : U} {k : O ⊕ (O ⊕ O) → U → Prop} : Tries (setClass W x path typ s) k h ↔ SetClassIs W h x path typ s k := by
+  part_e setClass SetClassIs [orSet_is, Function.comp]
+theorem lastSet_is {h : O → U → Prop} {x : O} {v : O ⊕ O} {s : U} {k : O → U → Prop} : Tries (lastSet W x v s) k h ↔ match v with | .inr r => k r s | .inl path => OrSetIs W h x W.none s k fun s => h (W.exc "KeyError" [path]) s := by
+  cases v <;> (unfold lastSet; push [orSet_is, failO, id])
 /-- The classes of the `__mro__` of the object's type in their order. For each the keys are the class, its path, `__qualname__`, and `__name__`, in this order, where the path is `__module__`, a dot and `__qualname__`, or that alone if `__module__` is false or missing. The handler of the first key that is in `set_handlers` is the result. If there is none, that of the key None, and without it a KeyError with the path of the first class. The message is not looked at. -/
 def FindSetIs (n : Nat) (a : O × O × O) (s : U) (k : O → U → Prop) (h : O → U → Prop) : Prop :=
   after t := W.call "type(_)" [a.2.2]; after m := W.attr "__mro__" t
-  ; OverE W h n m W.none (fun p t s k => SetClassIs W h a.1 p t s fun v s => match v with | .inl p => k (.inl p) s | .inr r => k (.inr (.inr r)) s) Sum.inl s fun v s => match v with
+  ; OverE W h n m W.none (fun p t s k => SetClassIs W h a.1 p t s k) Sum.inl s fun v s => match v with
     | .inr r => gives r
     | .inl path => OrSetIs W h a.1 W.none s k fun s => h (W.exc "KeyError" [path]) s
-theorem findSet_only (n : Nat) : Only (fun a s R => FindSetIs W n a s (Ret R) (Err R)) (findSet W n) := by same_e findSet FindSetIs [setClass_is, orSet_is]
+theorem findSet_only (n : Nat) : Only (fun a s R => FindSetIs W n a s (Ret R) (Err R)) (findSet W n) := by same_e findSet FindSetIs [setClass_is, lastSet_is]
 
 /-- The decoded payload, a bytes, is decoded with the parameter `charset`, `ASCII` if there is none, and `errors`, `replace` if left out. -/
 def GetTextIs (a : O × Option O) (s : U) (k : O → U → Prop) (h : O → U → Prop) : Prop :=
@@ -89,9 +91,16 @@ def PutHeaderIs (h : O → U → Prop) (msg header : O) (s : U) (k : Option O �
   Go bad (W.attr "name" header) s fun n s => Go bad (W.call "_[_] = _" [msg, n, header]) s fun _ s => k (some header) s
 theorem putHeader_is {h : O → U → Prop} {msg x : O} {s : U} {k : Option O → U → Prop} : Tries (putHeader' W msg x s) k h ↔ PutHeaderIs W h msg x s k := by
   unfold putHeader' putHeader PutHeaderIs; push [ite_true, putItem, idx, badHeader_is]
+/-- The next header is put, and is the last one then; a HeaderDefect of the iterator itself is treated in the same way with the header before. -/
+def NextHeaderIs (h : O → U → Prop) (msg it : O) (last : Option O) (s : U) (k : Option O ⊕ Unit → U → Prop) : Prop :=
+  Go (fun e s => if W.isExc "email.errors.HeaderDefect" e = true then BadHeaderIs W h msg last e s else h e s) (W.next it) s fun x s => match x with | none => gives (.inr ()) | some x => PutHeaderIs W h msg x s fun l s => k (.inl l) s
+theorem nextHeader_is {h : O → U → Prop} {msg it : O} {l : Option O} {s : U} {k : Option O ⊕ Unit → U → Prop} : Tries (nextHeader W msg it l s) k h ↔ NextHeaderIs W h msg it l s k := by
+  unfold nextHeader NextHeaderIs; push [badHeader_is]
+  refine tries_congr (fun x s => ?_) fun _ _ => Iff.rfl
+  cases x <;> push [putHeader_is]
 /-- First the header Content-Type, `maintype/subtype`, is set. Nothing more if `headers` is false. If the first of them has no attribute `name`, all are parsed first: each goes, in a list of one, to `header_source_parse` of the message's policy, and what that gives to `header_factory`; nothing is set if one of these raises. Then each header is set under its name, in order. The first of its defects is raised; a HeaderDefect, from any step of this loop, becomes a ValueError with `Invalid header: ` and the folded header, whose cause it is; the headers before it stay set. -/
 def PrepareSetIs (n : Nat) (a : O × O × O × O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop :=
-  let bad (last : Option O) (e : O) (s : U) : Prop := if W.isExc "email.errors.HeaderDefect" e = true then BadHeaderIs W h a.1 last e s else h e s
+  let bad (e : O) (s : U) : Prop := if W.isExc "email.errors.HeaderDefect" e = true then BadHeaderIs W h a.1 none e s else h e s
   after ct := W.call "_.join(_)" [W.s "/", W.tup [a.2.1, a.2.2.1]]; then! W.call "_[_] = _" [a.1, W.s "Content-Type", ct]; after b := W.truth a.2.2.2; if b = false then gives () else
   after f := W.call "_[_]" [a.2.2.2, W.int 0]; after b := W.test "hasattr(_, 'name')" [f];
   if b = false then
@@ -99,18 +108,18 @@ def PrepareSetIs (n : Nat) (a : O × O × O × O) (s : U) (k : Unit → U → Pr
     ; Over W h n a.2.2.2 [] (fun l x s k => after p := W.call "_.header_source_parse(_)" [mp, W.lst [x]]; after y := W.call "_.header_factory(*_)" [mp, p]; gives (l ++ [y])) s fun made s =>
       Each (fun (_ : Option O) x s k => PutHeaderIs W h a.1 x s k) made none s fun _ s => gives ()
   else
-    Go (bad none) (W.call "iter(_)" [a.2.2.2]) s fun it s =>
-      While W h (fun (last : Option O) s k => Go (bad last) (W.next it) s fun x s => match x with | none => gives (.inr ()) | some x => PutHeaderIs W h a.1 x s fun l s => k (.inl l) s) n none s k
-theorem prepareSet_only (n : Nat) : Only (fun a s R => PrepareSetIs W n a s (Ret R) (Err R)) (prepareSet W n) := by same_e prepareSet PrepareSetIs [putHeader_is, badHeader_is]
+    Go bad (W.call "iter(_)" [a.2.2.2]) s fun it s =>
+      While W h (fun (last : Option O) s k => NextHeaderIs W h a.1 it last s k) n none s k
+theorem prepareSet_only (n : Nat) : Only (fun a s R => PrepareSetIs W n a s (Ret R) (Err R)) (prepareSet W n) := by same_e prepareSet PrepareSetIs [putHeader_is, badHeader_is, nextHeader_is]
 /-- In this order, each only if the value is not None: Content-Disposition is set to the disposition, or to `attachment` if there is only a filename; its parameter `filename` is set, with `replace=True`; Content-ID is set; and each item of `params`, by `set_param`, which without more arguments goes to Content-Type. -/
 def FinalizeSetIs (n : Nat) (a : O × O × O × O × O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop :=
   let four (s : U) : Prop := if W.isNone a.2.2.2.2 = false then after l := W.call "_.items()" [a.2.2.2.2]; OverP W h n l () (fun _ p s k => then! W.call "_.set_param(_, _)" [a.1, p.1, p.2]; gives ()) s fun _ s => gives () else gives ()
   let three (s : U) : Prop := if W.isNone a.2.2.2.1 = false then then! W.call "_[_] = _" [a.1, W.s "Content-ID", a.2.2.2.1]; four s else four s
   let two (s : U) : Prop := if W.isNone a.2.2.1 = false then then! W.call "_.set_param(_, _, header=_, replace=_)" [a.1, W.s "filename", a.2.2.1, W.s "Content-Disposition", W.bool true]; three s else three s
-  let d := if W.isNone a.2.1 = true ∧ W.isNone a.2.2.1 = false then W.s "attachment" else a.2.1
+  let d := if (W.isNone a.2.1 && !W.isNone a.2.2.1) = true then W.s "attachment" else a.2.1
   if W.isNone d = false then then! W.call "_[_] = _" [a.1, W.s "Content-Disposition", d]; two s else two s
 theorem finalizeSet_only (n : Nat) : Only (fun a s R => FinalizeSetIs W n a s (Ret R) (Err R)) (finalizeSet W n) := by
-  same_e finalizeSet FinalizeSetIs [Bool.and_eq_true, Bool.not_eq_true']
+  same_e finalizeSet FinalizeSetIs []
 
 /-- The lines, each with a line feed after it, as bytes; `h` gets the exceptions. -/
 def NormalIs (h : O → U → Prop) (lines : O) (s : U) (k : O → U → Prop) : Prop := after t := W.call "_.join(_)" [W.glob "b'\\n'", lines]; Go h (W.call "_ + _" [t, W.glob "b'\\n'"]) s k
