@@ -325,7 +325,7 @@ theorem processChar_is {h : O → U → Prop} {self rargs values arg it : O} {b 
   · push []
   · rcases b with ⟨i, _ | v⟩ <;> push [values_, ValuesIs, GiveIs, noValue, Option.none_or, Option.some_or, Bool.false_eq_true, Bool.true_eq_false, ite_false, ite_true] <;> steps
 theorem processShort_only (n : Nat) : Only (fun a s R => ProcessShortIs W n a s (Ret R) (Err R)) (processShort W n) := by
-  same_op ProcessShortIs processShort []; nx; nx; nx; exact while_iff (fun _ _ _ => processChar_is W) _ _ _ _
+  same_op ProcessShortIs processShort []; nx; nx; nx; apply while_iff; intro b s k; exact processChar_is W
 
 /-- The base name of `sys.argv[0]` for None, else `prog` -/
 def ProgNameIs (a : O) (s : U) (k : O → U → Prop) (h : O → U → Prop) : Prop :=

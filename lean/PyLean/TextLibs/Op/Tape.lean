@@ -44,6 +44,8 @@ def oW : World St V := { tW with
     | n, a => tW.test n a }
 /-- A global by its name -/
 def gl (n : String) : V := .at 4 (cs n)
+/-- None -/
+abbrev none_ : V := .at 0 []
 /-- Wrong functions made of a right one: it gives None in place of its value, does all of it twice, or gives a value in place of an exception -/
 def forget (m : M St V V) : M St V V := do let _ ← m; return .at 0 []
 def again {α : Type} (m : M St V α) : M St V α := do let _ ← m; m
