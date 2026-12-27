@@ -84,20 +84,20 @@ def infoXattrs : O × Option O → M U O O := fun (self, follow) => do
     let l ← W.items (← W.call "os.listxattr(_, follow_symlinks=_)" [← W.attr "_path" self, follow])
     return W.lst (← eachX (fun r a => do return r ++ [W.tup [a, ← W.call "os.getxattr(_, _, follow_symlinks=_)" [← W.attr "_path" self, a, follow]]]) l []))
     (on W "OSError" fun e => do if (← errnoIn W xattrErrnos e) = false then raise e else return W.lst [])
-/-- `hasattr` for each of these names, then `(follow_symlinks or fn in os.supports_follow_symlinks)`; the first that is false ends it. -/
-def can (fn : String) (follow : O) : List (String × List O) → M U O Bool
-  | [] => do if (← W.truth follow) = true then return true else W.test "_ in os.supports_follow_symlinks" [W.glob fn]
-  | t :: r => do if (← W.test t.1 t.2) = true then can fn follow r else return false
+/-- The value of `hasattr(...) and ... and (follow_symlinks or fn in os.supports_follow_symlinks)`: the first that is false ends it. -/
+def can (fn : String) (follow : O) : List (String × List O) → M U O O
+  | [] => do if (← W.truth follow) = true then return follow else return W.bool (← W.test "_ in os.supports_follow_symlinks" [W.glob fn])
+  | t :: r => do if (← W.test t.1 t.2) = true then can fn follow r else return W.bool false
 /-- Lib/pathlib/__init__.py:763-770 -/
 def copyTimes (info target follow : O) : M U O Unit := do
-  if (← can W "os.utime" follow [("hasattr(_, '_access_time_ns')", [info]), ("hasattr(_, '_mod_time_ns')", [info])]) = true then
+  if (← W.truth (← can W "os.utime" follow [("hasattr(_, '_access_time_ns')", [info]), ("hasattr(_, '_mod_time_ns')", [info])])) = true then
     let a ← W.call "_._access_time_ns(follow_symlinks=_)" [info, follow]
     let m ← W.call "_._mod_time_ns(follow_symlinks=_)" [info, follow]
     do_ W "os.utime(_, ns=_, follow_symlinks=_)" [target, W.tup [a, m], follow]
   else return ()
 /-- Lib/pathlib/__init__.py:774-785 -/
 def copyXattrs (n : Nat) (info target follow : O) : M U O Unit := do
-  if (← can W "os.setxattr" follow [("hasattr(_, '_xattrs')", [info]), ("hasattr(os, 'setxattr')", [])]) = true then
+  if (← W.truth (← can W "os.setxattr" follow [("hasattr(_, '_xattrs')", [info]), ("hasattr(os, 'setxattr')", [])])) = true then
     let l ← W.call "_._xattrs(follow_symlinks=_)" [info, follow]
     forX W (fun (_ : Unit) x => do
       let x ← W.pair x
@@ -105,13 +105,13 @@ def copyXattrs (n : Nat) (info target follow : O) : M U O Unit := do
   else return ()
 /-- Lib/pathlib/__init__.py:787-805 -/
 def copyMode (info target follow : O) : M U O Unit := do
-  if (← can W "os.chmod" follow [("hasattr(_, '_posix_permissions')", [info])]) = true then
+  if (← W.truth (← can W "os.chmod" follow [("hasattr(_, '_posix_permissions')", [info])])) = true then
     let m ← W.call "_._posix_permissions(follow_symlinks=_)" [info, follow]
     tryX (do_ W "os.chmod(_, _, follow_symlinks=_)" [target, m, follow]) (on W "NotImplementedError" fun _ => return ())
   else return ()
 /-- Lib/pathlib/__init__.py:807-817 -/
 def copyFlags (info target follow : O) : M U O Unit := do
-  if (← can W "os.chflags" follow [("hasattr(_, '_bsd_flags')", [info]), ("hasattr(os, 'chflags')", [])]) = true then
+  if (← W.truth (← can W "os.chflags" follow [("hasattr(_, '_bsd_flags')", [info]), ("hasattr(os, 'chflags')", [])])) = true then
     let f ← W.call "_._bsd_flags(follow_symlinks=_)" [info, follow]
     tryX (do_ W "os.chflags(_, _, follow_symlinks=_)" [target, f, follow]) (on W "OSError" fun e => do if (← errnoIn W [95] e) = false then raise e else return ())
   else return ()
@@ -209,11 +209,11 @@ def InfoXattrsIs (a : O × Option O) (s : U) (k : O → U → Prop) (h : O → U
   Each (fun r x s k => after p := W.attr "_path" a.1; after v := W.call "os.getxattr(_, _, follow_symlinks=_)" [p, x, f]; gives (r ++ [W.tup [x, v]])) l [] s fun r s => gives (W.lst r)
 theorem infoXattrs_only : Only (fun a s R => InfoXattrsIs W a s (Ret R) (Err R)) (infoXattrs W) := by
   intro ⟨a, b⟩ s R; rw [run_iff]; unfold InfoXattrsIs infoXattrs; dsimp only; rw [errno_is]; push []; nx; nx; nx; each []
-/-- Each of the tests in turn, and then whether links are followed or the system function can be told not to; the first that fails ends it. -/
-def CanIs (fn : String) (f : O) : List (String × List O) → U → (Bool → U → Prop) → (O → U → Prop) → Prop
-  | [], s, k, h => after b := W.truth f; if b = true then gives true else Go h (W.test "_ in os.supports_follow_symlinks" [W.glob fn]) s k
-  | t :: r, s, k, h => after b := W.test t.1 t.2; if b = true then CanIs fn f r s k h else gives false
-theorem can_is {fn : String} {f : O} {h : O → U → Prop} {k : Bool → U → Prop} : ∀ {l : List (String × List O)} {s : U}, Tries (can W fn f l s) k h ↔ CanIs W fn f l s k h
+/-- Each of the tests in turn, and then whether links are followed or the system function can be told not to; the first that fails ends it. The value is that of `and` and `or`, so its truth is asked for once more. -/
+def CanIs (fn : String) (f : O) : List (String × List O) → U → (O → U → Prop) → (O → U → Prop) → Prop
+  | [], s, k, h => after b := W.truth f; if b = true then gives f else after b := W.test "_ in os.supports_follow_symlinks" [W.glob fn]; gives (W.bool b)
+  | t :: r, s, k, h => after b := W.test t.1 t.2; if b = true then CanIs fn f r s k h else gives (W.bool false)
+theorem can_is {fn : String} {f : O} {h : O → U → Prop} {k : O → U → Prop} : ∀ {l : List (String × List O)} {s : U}, Tries (can W fn f l s) k h ↔ CanIs W fn f l s k h
   | [], s => by unfold can CanIs; push []
   | t :: r, s => by unfold can CanIs; push [can_is]
 /-- Four parts, each only if the source has the methods for it, the system has the function, and links are followed or the function can do without: both times in one call; each extended attribute, where an OSError with
@@ -221,17 +221,17 @@ EPERM, ENOTSUP, ENODATA, EINVAL or EACCES is passed over; then the permissions, 
 def CopyInfoIs (n : Nat) (a : O × O × Option O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop :=
   let (info, target, f) := a
   let f := f.getD (W.bool true)
-  let flags (s : U) : Prop := CanIs W "os.chflags" f [("hasattr(_, '_bsd_flags')", [info]), ("hasattr(os, 'chflags')", [])] s (fun b s => if b = true then
+  let flags (s : U) : Prop := CanIs W "os.chflags" f [("hasattr(_, '_bsd_flags')", [info]), ("hasattr(os, 'chflags')", [])] s (fun b s => after b := W.truth b; if b = true then
       after x := W.call "_._bsd_flags(follow_symlinks=_)" [info, f]; Go (ErrnoIs W [95] (fun _ s => gives ()) h) (W.call "os.chflags(_, _, follow_symlinks=_)" [target, x, f]) s fun _ s => gives ()
     else gives ()) h
-  let mode (s : U) : Prop := CanIs W "os.chmod" f [("hasattr(_, '_posix_permissions')", [info])] s (fun b s => if b = true then
+  let mode (s : U) : Prop := CanIs W "os.chmod" f [("hasattr(_, '_posix_permissions')", [info])] s (fun b s => after b := W.truth b; if b = true then
       after x := W.call "_._posix_permissions(follow_symlinks=_)" [info, f]; Go (Exc W "NotImplementedError" (fun _ s => flags s) h) (W.call "os.chmod(_, _, follow_symlinks=_)" [target, x, f]) s fun _ s => flags s
     else flags s) h
-  let xattrs (s : U) : Prop := CanIs W "os.setxattr" f [("hasattr(_, '_xattrs')", [info]), ("hasattr(os, 'setxattr')", [])] s (fun b s => if b = true then
+  let xattrs (s : U) : Prop := CanIs W "os.setxattr" f [("hasattr(_, '_xattrs')", [info]), ("hasattr(os, 'setxattr')", [])] s (fun b s => after b := W.truth b; if b = true then
       after l := W.call "_._xattrs(follow_symlinks=_)" [info, f];
       For W h (fun (_ : Unit) x s k => after x := W.pair x; Go (ErrnoIs W xattrErrnos (fun _ s => gives ()) h) (W.call "os.setxattr(_, _, _, follow_symlinks=_)" [target, x.1, x.2, f]) s fun _ s => gives ()) l n () s fun _ s => mode s
     else mode s) h
-  CanIs W "os.utime" f [("hasattr(_, '_access_time_ns')", [info]), ("hasattr(_, '_mod_time_ns')", [info])] s (fun b s => if b = true then
+  CanIs W "os.utime" f [("hasattr(_, '_access_time_ns')", [info]), ("hasattr(_, '_mod_time_ns')", [info])] s (fun b s => after b := W.truth b; if b = true then
       after t := W.call "_._access_time_ns(follow_symlinks=_)" [info, f]; after m := W.call "_._mod_time_ns(follow_symlinks=_)" [info, f];
       then! W.call "os.utime(_, ns=_, follow_symlinks=_)" [target, W.tup [t, m], f]; xattrs s
     else xattrs s) h

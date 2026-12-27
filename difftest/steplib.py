@@ -139,12 +139,12 @@ class Ob:
     __call__ = lambda s, *a, **kw: step(f"_({sig(a, kw)})", [s, *a, *kw.values()])
     __enter__ = lambda s: step("_.__enter__()", [s])
     __exit__ = lambda s, *a: step("_.__exit__(_, _, _)", [s, *a]) if S.cfg.exits else quiet("_.__exit__()", [s])
-    __eq__ = lambda s, o: step("_ == _", [s, o], "b")
+    __eq__ = lambda s, o: step("_ == _", [s, o], S.cfg.cmp)
     __ne__ = lambda s, o: step("_ != _", [s, o], "b")
-    __lt__ = lambda s, o: step("_ < _", [s, o], "b")
-    __gt__ = lambda s, o: step("_ > _", [s, o], "b")
-    __le__ = lambda s, o: step("_ <= _", [s, o], "b")
-    __ge__ = lambda s, o: step("_ >= _", [s, o], "b")
+    __lt__ = lambda s, o: step("_ < _", [s, o], S.cfg.cmp)
+    __gt__ = lambda s, o: step("_ > _", [s, o], S.cfg.cmp)
+    __le__ = lambda s, o: step("_ <= _", [s, o], S.cfg.cmp)
+    __ge__ = lambda s, o: step("_ >= _", [s, o], S.cfg.cmp)
     __hash__ = lambda s: s.n
     __len__ = lambda s: step("len(_)", [s], "n")
     __bool__ = lambda s: step("truth", [s], "b")
@@ -158,6 +158,8 @@ class Ob:
     __radd__ = lambda s, o: step("_ + _", [o, s])
     __sub__ = lambda s, o: step("_ - _", [s, o])
     __mul__ = lambda s, o: step("_ * _", [s, o])
+    __truediv__ = lambda s, o: step("_ / _", [s, o])
+    __neg__ = lambda s: step("-_", [s])
     __and__ = lambda s, o: step("_ & _", [s, o])
     __or__ = lambda s, o: step("_ | _", [s, o])
     __invert__ = lambda s: step("~_", [s])
@@ -166,7 +168,9 @@ class Ob:
 
     def __getitem__(self, i):
         if isinstance(i, slice):
-            assert i.step is None
+            if i.step is not None:
+                assert i == slice(None, None, -1)
+                return step("_[::-1]", [self])
             if i.stop is None:
                 return step("_[_:]", [self, i.start])
             assert i.start is None
@@ -308,7 +312,7 @@ class Globals(dict):
 
 
 class Cfg:
-    """What is known of the steps: `kinds` b, n, t or a function that makes the value; `globs` the globals and constants that are steps"""
+    """What is known of the steps: `kinds` b, n, t or a function that makes the value; `globs` the globals and constants that are steps; `cmp` the kind of a comparison, None if it gives any object"""
 
     def __init__(self, module, outside, **kw):
         self.module, self.outside = module, outside
@@ -316,6 +320,7 @@ class Cfg:
         self.methods, self.globs, self.never, self.native = set(), set(), {"_.__exit__()"}, set()
         self.types, self.dunder, self.star, self.fakes = {}, set(), set(), {}
         self.dicts = self.exits = self.iters = False
+        self.cmp = "b"
         self.raises = ["OSError"]
         self.__dict__.update(kw)
 
@@ -323,7 +328,7 @@ class Cfg:
 def imp(name, g=None, l=None, fromlist=(), level=0):
     if fromlist:
         step(f"from {name} import {', '.join(fromlist)}")
-        return types.SimpleNamespace(**{n: Mod(n) for n in fromlist})
+        return types.SimpleNamespace(**{n: X[n] if n in X else Mod(n) for n in fromlist})
     step(f"import {name}")
     return Mod(name)
 
