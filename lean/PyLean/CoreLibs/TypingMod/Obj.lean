@@ -111,7 +111,7 @@ abbrev strT : Ob := .cls 9
 def isGP (o : Ob) : Bool := o = generic ∨ o = protocol
 
 /-- What is outside of typing.py. `cRep` is repr of a class, `cName` its name by `annotationlib.type_repr`; `vRep`, `vStr`, `vTr`, `vCr` are repr, str, `annotationlib.type_repr` and `_Py_typing_type_repr` of another object; `sRep` is repr of a str, `pRep` that of a type parameter, `oRep` that of the owner of a ForwardRef;
-`dflt` is the default of a type parameter; `comp` is `compile(_rewrite_star_unpack(s), "<string>", "eval")`; `hashV` is the exception of the hash of a `val`; `cPar` is `__parameters__` of a class that is generic by `Generic`, and `noPar` the AttributeError if it has none; `getitem` is the subscript of any other class; `orV` is `a | b` where one of the two is no type (`str` or `val`). -/
+`dflt` is the default of a type parameter; `comp` is `compile(_rewrite_star_unpack(s), "<string>", "eval")`; `hashV` is the exception of the hash of a `val`; `cPar` is `__parameters__` of a class that is generic by `Generic`, and `noPar` the AttributeError if it has none; `getitem` is the subscript of any other class; `orV` is `a | b` where one of the two is no type (`str` or `val`); `sgaO` is `__origin__` of a special alias. -/
 structure Env where
   cRep : Nat → R PStr
   cName : Nat → PStr
@@ -129,26 +129,32 @@ structure Env where
   getitem : Nat → Ob → R Ob
   orV : Ob → Ob → R Ob
   noPar : Nat → Er
+  sgaO : String → Ob
 variable (E : Env)
 
 /-! ### `==` and the hash -/
 
-/-- `a == b`, where the first number bounds the nesting. -/
-def eqF : Nat → Ob → Ob → Bool
-  | 0, _, _ => false
-  | n + 1, a, b =>
-    let all2 (l m : List Ob) : Bool := l.length = m.length && (l.zip m).all fun p => eqF n p.1 p.2
+/-- `(a, type(a))` and `(b, type(b))` have one type, for two equal objects. -/
+def sameTy : Ob → Ob → Bool
+  | .val _ t, .val _ u => t = u
+  | _, _ => true
+/-- `a == b` (with `loose`), or that the two are one key of a dict: equal and with the same hash. The number bounds the nesting. The two differ in one place: `_GenericAlias.__eq__` takes an `_AnnotatedAlias` for an alias of its origin with this origin as its argument, so `List[list] == Annotated[list, 1]`. The arguments of a union and of a `Literal` are compared as sets, so as keys. An alias with the origin `Literal` is a `_LiteralGenericAlias`. -/
+def eqF : Bool → Nat → Ob → Ob → Bool
+  | _, 0, _, _ => false
+  | loose, n + 1, a, b =>
+    let all2 (l m : List Ob) : Bool := l.length = m.length && (l.zip m).all fun p => eqF loose n p.1 p.2
     let same (l m : List Ob) (f : Ob → Ob → Bool) : Bool := (l.all fun a => m.any (f a)) && m.all fun b => l.any (f · b)
     match a, b with
     | .val v _, .val w _ => v = w
     | .tup l, .tup m => all2 l m
     | .lst l, .lst m => all2 l m
     | .gen k o l _ _, .gen k' o' m _ _ =>
-      if k = .literal ∧ k' = .literal then same l m fun a b => eqF n a b && (match a, b with | .val _ t, .val _ u => t = u | _, _ => true)
-      else eqF n o o' && all2 l m
-    | .ann o l, .ann o' m => eqF n o o' && all2 l m
-    | .ga o l s, .ga o' m s' => s = s' && eqF n o o' && all2 l m
-    | .union l, .union m => same l m (eqF n)
+      if k = .literal ∨ k' = .literal then k = k' && same l m fun a b => eqF false n a b && sameTy a b
+      else eqF loose n o o' && all2 l m
+    | .gen _ o l _ _, .ann o' _ | .ann o' _, .gen _ o l _ _ => loose && eqF loose n o o' && all2 l [o']
+    | .ann o l, .ann o' m => eqF loose n o o' && all2 l m
+    | .ga o l s, .ga o' m s' => s = s' && eqF loose n o o' && all2 l m
+    | .union l, .union m => same l m (eqF false n)
     | .fwd a m o _ c, .fwd a' m' o' _ c' => a = a' ∧ m = m' ∧ o = o' ∧ c = c'
     | _, _ => a = b
 mutual
@@ -160,10 +166,12 @@ def depths : List Ob → Nat
   | [] => 0
   | a :: l => max (depth a) (depths l)
 end
-/-- `a == b`. Limit: where two `Literal` aliases are compared and an argument of one of them has no hash, CPython raises TypeError; that is `litEq`, and not this. -/
-def oeq (a b : Ob) : Bool := eqF (depth a) a b
+/-- `a` and `b` are one key of a dict. Limit: where two `Literal` aliases are compared and an argument of one of them has no hash, CPython raises TypeError; that is `litEq`, and not this or `peq`. -/
+def oeq (a b : Ob) : Bool := eqF false (max (depth a) (depth b)) a b
+/-- `a == b`. -/
+def peq (a b : Ob) : Bool := eqF true (max (depth a) (depth b)) a b
 /-- `l == m` for two tuples. -/
-def oeqs (l m : List Ob) : Bool := oeq (.tup l) (.tup m)
+def oeqs (l m : List Ob) : Bool := peq (.tup l) (.tup m)
 mutual
 /-- The exception of `hash`. A union with an argument that has no hash has none. -/
 def hashErr : Ob → Option Er

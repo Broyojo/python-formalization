@@ -6,6 +6,7 @@ The objects are real ones: aliases that typing, types.GenericAlias and Union hav
 """
 
 import collections.abc
+import contextlib
 import types
 import typing
 import warnings
@@ -89,7 +90,7 @@ class NS(NoSuper, Generic[T]):
     pass
 
 
-CLS = [type(None), Generic, Protocol, Any, collections.abc.Callable, tuple, typing._TypingEllipsis, list, int, str, dict, Union, Bad, Plain, A1, A2, AD, AP, ATP, AV, AVS, AVD, AQ, APV, A0, NS]
+CLS = [type(None), Generic, Protocol, Any, collections.abc.Callable, tuple, typing._TypingEllipsis, list, int, str, dict, Union, Bad, Plain, A1, A2, AD, AP, ATP, AV, AVS, AVD, AQ, APV, A0, NS, collections.abc.Generator, collections.abc.AsyncGenerator, contextlib.AbstractContextManager, collections.abc.Hashable]
 
 
 class Unh:
@@ -190,7 +191,8 @@ CPAR = [None if c in (NS, Generic, Protocol) or not issubclass(c, Generic) else 
 ENV = {"cls": [[out(lambda: repr(c)), type_repr(c), None if p is None else [enc(x) for x in p]] for c, p in zip(CLS, CPAR)],
        "vals": [[v, t, out(lambda: repr(x)), out(lambda: str(x)), out(lambda: type_repr(x)), crep(x), out(lambda: (hash(x), None)[1])] for v, t, x in VALS],
        "pars": [[repr(p), enc(p.__default__) if p.has_default() else None] for p in PARS],
-       "strs": [[s, repr(s), comp(s)] for s in STRS + ["m", "pm"]], "owners": [repr(o) for o in OWNERS]}
+       "strs": [[s, repr(s), comp(s)] for s in STRS + ["m", "pm"]], "owners": [repr(o) for o in OWNERS],
+       "sgas": [[s._name, enc(s.__origin__)] for s in (List, Dict, Tuple, Callable)]}
 
 
 def leaf(rng):
@@ -280,7 +282,8 @@ def subs(rng, ps):
 
 
 WHAT = ["makefwd", "convert", "check", "check", "check", "paramexpr", "unflatten", "typerepr", "typerepr", "repr", "repr", "collect", "collect", "collect", "params", "checkspec", "unpackargs", "unpackedargs", "flatten", "dedup", "unpackedtvt", "typevarlike", "tvsubst", "pssubst", "psprep", "tvtprep", "tvtprep",
-        "classgetitem", "classgetitem", "getitem", "getitem", "getitem", "getitem", "getitem", "union", "union", "copywith", "eq", "liteq", "hashable"]
+        "classgetitem", "classgetitem", "getitem", "getitem", "getitem", "getitem", "getitem", "union", "union", "copywith", "eq", "liteq", "hashable", "form", "form", "form", "form", "sga", "sga", "sga", "reduce", "origin", "args", "strip", "strip", "mro", "mro"]
+SGAS = [List, Dict, Tuple, Callable, typing.Generator, typing.AsyncGenerator, typing.ContextManager, typing.Hashable]
 HID = {}
 
 
@@ -295,7 +298,7 @@ def gen(rng):
 
     def put(k, o):
         h[k] = o
-        a[k] = [enc(x) for x in o] if k in ("l", "ps", "m") else enc(o)
+        a[k] = [enc(x) for x in o] if k in ("l", "ps", "m", "d") else enc(o)
     try:
         if fn in ("makefwd", "convert", "check"):
             put("x", rng.choice(STRS) if fn == "makefwd" and rng.random() < .9 or rng.random() < .15 else rng.choice([getattr(typing, rng.choice(FORMS)), Generic, Protocol, generic(rng), ClassVar[int], Final[int], None, (1, int), tuple("é" for _ in range(40))]) if rng.random() < .4 else obj(rng))
@@ -308,6 +311,51 @@ def gen(rng):
             x = obj(rng)
             put("x", x)
             put("y", obj(rng) if rng.random() < .3 else again(rng, x))
+            if rng.random() < .15:
+                p = [List[list], Annotated[list, 1], Annotated[list, True], Annotated[list, 1, 2], Annotated[dict, 1], Tuple[tuple], Annotated[tuple, 1], A1[A1], Annotated[A1, 1]]
+                f = rng.choice([lambda x: x, lambda x: Dict[str, x], lambda x: Union[x, int], lambda x: [x, int]])
+                put("x", f(rng.choice(p)))
+                put("y", f(rng.choice(p)))
+        elif fn == "form":
+            a["f"] = rng.choice(FORMS + ["Literal", "Concatenate", "Annotated", "Optional"])
+            x = [obj(rng) for _ in range(rng.choice([0, 1, 2, 2, 3]))]
+            if a["f"] == "Literal":
+                x = [rng.choice([v for _, _, v in VALS] + ["X", None, Literal[1, 2], Literal["X", True], int]) if rng.random() < .8 else y for y in x + x]
+            if a["f"] == "Concatenate" and rng.random() < .8:
+                x.append(rng.choice([P, ..., Q]))
+            put("x", rng.choice([getattr(typing, rng.choice(FORMS)), *map(obj, [rng])]) if rng.random() < .3 else x[0] if len(x) == 1 and rng.random() < .9 else tuple(x))
+        elif fn == "sga":
+            s = rng.choice(SGAS)
+            a.update(n=getattr(s, "_nparams"), name=s._name, inst=s._inst)
+            put("o", s.__origin__)
+            put("d", list(s._defaults))
+            h["s"] = s
+            x = [obj(rng) for _ in range(rng.choice([0, 1, 1, 2, 2, 2, 3, 4]))]
+            if s is Callable and rng.random() < .8:
+                x = [rng.choice([[obj(rng) for _ in range(rng.randrange(3))], ..., P, Concatenate[int, P], (int, "X"), obj(rng)]), rng.choice([obj(rng), int])]
+            if s is Tuple and rng.random() < .3:
+                x.append(...)
+            put("x", x[0] if len(x) == 1 and rng.random() < .9 else tuple(x))
+        elif fn == "reduce":
+            x = tree(rng, 2)
+            if not isinstance(x, typing._GenericAlias):
+                return None
+            put("x", x)
+        elif fn in ("origin", "args", "strip"):
+            put("x", rng.choice([Generic, obj(rng), typing.Required[Annotated[int, 1]], List[typing.ReadOnly[obj(rng)]]]) if rng.random() < .3 else tree(rng, 3))
+        elif fn == "mro":
+            x = rng.choice([tree(rng, 1), generic(rng), generic(rng), A1[int], List[int], Callable[[int], str]])
+            if not isinstance(x, typing._GenericAlias):
+                return None
+            l = [rng.choice([int, A1, Generic, Protocol, list, Plain, generic(rng), List[int], A1[T], List, list[int], A1[int], Ts, Any, 1, x.__origin__]) for _ in range(rng.randrange(4))]
+            if rng.random() < .95:
+                l.insert(rng.randrange(len(l) + 1), x)
+            put("x", x)
+            put("l", l)
+            a["gsub"] = [enc(c) for c in CLS if issubclass(c, Generic)]
+            es = [b for b in l if not isinstance(b, (type, typing._BaseGenericAlias))]
+            f = lambda b: (lambda m: None if m is None else (lambda r: [enc(c) for c in r] if isinstance(r, tuple) else None)(m(tuple(l))))(getattr(b, "__mro_entries__", None))
+            a["entries"] = [[enc(b), out(lambda: f(b))] for b in es]
         elif fn == "liteq":
             x = [rng.choice([*(v for _, _, v in VALS), None, "X", "int", int, (1, True), [1]][:rng.choice([5, 5, 17, 18])]) for _ in range(rng.randrange(1, 5))]
             put("l", x)
@@ -357,7 +405,7 @@ def gen(rng):
             put("l", tuple([arg(rng, 1) for _ in range(1 if type(x) is typing._AnnotatedAlias else rng.choice([1, 2, 3]))]))
     except (Skip, TypeError, AttributeError, SyntaxError, ValueError):
         return None
-    if fn in ("eq", "union", "dedup", "getitem", "classgetitem") and any(unh(x) for x in h.values()):
+    if fn in ("eq", "union", "dedup", "getitem", "classgetitem", "form", "strip", "mro", "sga") and any(unh(x) for x in h.values()):
         return None
     c = {"mod": "corelibs", "fn": "typing." + fn, "a": a, "env": ENV, "k": len(HID)}
     HID[c["k"]] = h
@@ -432,6 +480,8 @@ def run(c):
           "tvsubst": lambda: enc(typing._typevar_subst(T, X)), "pssubst": lambda: enc(typing._paramspec_subst(P, X)),
           "psprep": lambda: enc(typing._paramspec_prepare_subst(h["self"], Al(), seq())), "tvtprep": lambda: enc(typing._typevartuple_prepare_subst(h["self"], Al(), seq())),
           "classgetitem": lambda: enc(typing._generic_class_getitem(CLS[a["c"]], X)), "getitem": lambda: enc(X[h["i"]]), "union": lambda: enc(Union[X]), "copywith": lambda: enc(X.copy_with(h["l"])),
+          "form": lambda: enc(getattr(typing, a["f"])[X]), "sga": lambda: enc(h["s"][X]), "reduce": lambda: (lambda r: [enc(r[1][0]), enc(r[1][1])])(X.__reduce__()),
+          "origin": lambda: enc(typing.get_origin(X)), "args": lambda: lst(typing.get_args(X)), "strip": lambda: enc(typing._strip_annotations(X)), "mro": lambda: lst(X.__mro_entries__(tuple(h["l"]))),
           "eq": lambda: X == h["y"], "liteq": lambda: typing._LiteralGenericAlias(Literal, tuple(h["l"])) == typing._LiteralGenericAlias(Literal, tuple(h["m"])), "hashable": lambda: "err" not in (out(lambda: hash(X) and None) or ())}
     try:
         return common.py_result(fs[fn])

@@ -37,6 +37,7 @@ def E0 : Env where
   getitem n x := .ok (.ga (.cls n) (items x) false)
   orV _ _ := .error ("TypeError", [])
   noPar _ := ("AttributeError", cs "__parameters__")
+  sgaO s := if s = "List" then listT else tupleT
 
 /-! ### Questions -/
 

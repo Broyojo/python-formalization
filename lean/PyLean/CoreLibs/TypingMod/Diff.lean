@@ -1,4 +1,4 @@
-import PyLean.CoreLibs.TypingMod.Subst
+import PyLean.CoreLibs.TypingMod.Forms
 import PyLean.DiffCore
 
 /-! Difftest of TypingMod, difftest/corelibs_typing_diff.py. An object is a list with a letter first; `env` has the tables of the outside. -/
@@ -70,7 +70,7 @@ def outJ {α : Type} (f : Json → D α) (j : Json) : D (R α) := match j.getObj
   | .error _ => return .ok (← f j)
 /-- `list[x]`, `dict[x]`, `tuple[x]`; `collections.abc.Callable[x]`, _collections_abc.py:473-483; no other class of the test can be subscripted. -/
 def classItem (E0 : Nat → PStr) (c : Nat) (x : Ob) : R Ob :=
-  if c ∈ [5, 7, 10] then .ok (.ga (.cls c) (items x) false)
+  if c ∈ [5, 7, 10, 26, 27, 28] then .ok (.ga (.cls c) (items x) false)
   else if c = 4 then match x with
     | .tup [.tup l, r] | .tup [.lst l, r] => .ok (.ga (.cls 4) (l ++ [r]) false)
     | .tup [a, r] => if isParamExpr a then .ok (.ga (.cls 4) [a, r] false) else tErr (cs "~")
@@ -83,11 +83,13 @@ def envJ (j : Json) : D Env := do
   let ps ← list (fun j => do match ← row j with | [a, b] => return (← strJ a, ← opt ob b) | _ => .error "par") (← field j "pars")
   let ss ← list (fun j => do match ← row j with | [a, b, c] => return (← strJ a, ← strJ b, ← outJ (fun _ => return ()) c) | _ => .error "str") (← field j "strs")
   let os ← list strJ (← field j "owners")
+  let so ← list (fun j => do match ← row j with | [a, b] => return (← a.getStr?, ← ob b) | _ => .error "sga") (← field j "sgas")
   let bad : R PStr := .error ("absent", [])
   let v (a b : Nat) := vs.lookup (a, b)
   return { cRep := fun n => ((cl[n]?).map (·.1)).getD bad, cName := fun n => ((cl[n]?).map (·.2.1)).getD [], cPar := fun n => (cl[n]?).bind (·.2.2)
            vRep := fun a b => ((v a b).map (·.1)).getD bad, vStr := fun a b => ((v a b).map (·.2.1)).getD bad, vTr := fun a b => ((v a b).map (·.2.2.1)).getD bad, vCr := fun a b => ((v a b).map (·.2.2.2.1)).getD bad, hashV := fun a b => (v a b).bind (·.2.2.2.2)
            sRep := fun s => ((ss.lookup s).map (·.1)).getD (cs "?"), comp := fun s => ((ss.lookup s).map (·.2)).getD (.error ("absent", [])), pRep := fun n => ((ps[n]?).map (·.1)).getD [], dflt := fun n => (ps[n]?).bind (·.2), oRep := fun n => .ok (os.getD n [])
+           sgaO := fun s => (so.lookup s).getD .none
            getitem := classItem fun n => ((cl[n]?).map (·.2.1)).getD []
            orV := fun a b => if isVal a ∧ isVal b then tErr (cs "~") else match (if isVal a then b else a) with | .cls _ | .ga .. | .tup _ | .lst _ | .none | .ell => tErr (cs "~") | _ => .error ("skip", [])
            noPar := fun n => ("AttributeError", cs "type object '" ++ (((cl[n]?).map (·.2.1)).getD []).drop 9 ++ cs "' has no attribute '__parameters__'") }
@@ -127,7 +129,32 @@ def handler (fn : String) (j : Json) : Option (D Json) := some do
   | "getitem" => return res enc (subscript E (← o "x") (← o "i"))
   | "union" => return res enc (unionGet E (← o "x"))
   | "copywith" => return res enc (copyWith E (← o "x") (← os "l"))
-  | "eq" => return okJ (oeq (← o "x") (← o "y"))
+  | "eq" => return okJ (peq (← o "x") (← o "y"))
+  | "form" => do
+    let n ← (← field a "f").getStr?
+    let x ← o "x"
+    if n ∈ ["NoReturn", "Never", "Self", "LiteralString", "TypeAlias"] then return res enc (notSubscriptable n x)
+    else if n ∈ ["ClassVar", "Final"] then return res enc (varForm E n x)
+    else if n ∈ ["TypeGuard", "TypeIs", "TypeForm"] then return res enc (oneForm E n x)
+    else if n ∈ ["Required", "NotRequired", "ReadOnly"] then return res enc (keyForm E n x)
+    else if n = "Unpack" then return res enc (unpackForm E n x)
+    else if n = "Optional" then return res enc (optionalForm E n x)
+    else if n = "Concatenate" then return res enc (concatForm E n x)
+    else if n = "Literal" then return res enc (literalForm E n (items x))
+    else if n = "Annotated" then return res enc (annotatedForm E (items x))
+    else .error n
+  | "sga" => do
+    let s : Sga := { origin := ← o "o", nparams := ← (← field a "n").getInt?, name := ← (← field a "name").getStr?, inst := ← b "inst", defaults := ← os "d" }
+    let x ← o "x"
+    return res enc (if s.name = "Callable" then s.callGetitem E x else if s.name = "Tuple" then s.tupleGetitem E x else s.getitem E x)
+  | "reduce" => return res (fun p => arr [enc p.1, enc p.2]) (reduce (← o "x"))
+  | "origin" => return okJ (enc (getOrigin E (← o "x")))
+  | "args" => return okJ (lJ (getArgs (← o "x")))
+  | "strip" => do let x ← o "x"; return res enc (strip E (depth x + 1) x)
+  | "mro" => do
+    let g ← list ob (← field a "gsub")
+    let l ← list (fun j => do match (← j.getArr?).toList with | [a, b] => return (← ob a, ← outJ (opt (list ob)) b) | _ => .error "entries") (← field a "entries")
+    return res lJ (aliasMro E (fun x => decide (x ∈ g)) (fun x => (l.lookup x).getD (.ok none)) (← o "x") (← os "l"))
   | "liteq" => return res (fun b => b) (litEq E (← os "l") (← os "m"))
   | "hashable" => return okJ (hashErr E (← o "x")).isNone
   | _ => .error s!"typing.{fn}"
