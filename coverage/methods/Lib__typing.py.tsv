@@ -129,7 +129,7 @@ Lib/typing.py	2264	2321	Annotated	Annotated(self, *params)	modelled	typing-forms
 Lib/typing.py	2324	2366	runtime_checkable	runtime_checkable(cls)	todo		awaiting re-review: typing-protocol-hook,typing-decorator-results
 Lib/typing.py	2369	2377	cast	cast(typ, val)	modelled	typing-decorators	
 Lib/typing.py	2380	2393	assert_type	assert_type(val, typ, /)	modelled	typing-decorators	
-Lib/typing.py	2396	2514	get_type_hints	get_type_hints(obj, globalns=None, localns=None, include_extras=False, *, format=None)	todo		awaiting re-review: typing-get-type-hints,typing-decorator-results
+Lib/typing.py	2396	2514	get_type_hints	get_type_hints(obj, globalns=None, localns=None, include_extras=False, *, format=None)	todo		awaiting re-review: typing-get-type-hints,typing-decorator-results,typing-hints-law
 Lib/typing.py	2519	2528	_add_type_params_to_scope	_add_type_params_to_scope(type_params, globalns, localns, is_class)	modelled	typing-type-params-scope	
 Lib/typing.py	2531	2553	_strip_annotations	_strip_annotations(t)	modelled	typing-strip-annotations,typing-strip-clean	
 Lib/typing.py	2556	2583	get_origin	get_origin(tp)	modelled	typing-reduce-origin-args	
@@ -138,7 +138,7 @@ Lib/typing.py	2612	2627	is_typeddict	is_typeddict(tp)	modelled	typing-decorators
 Lib/typing.py	2633	2655	assert_never	assert_never(arg: Never, /)	modelled	typing-decorators	
 Lib/typing.py	2658	2691	no_type_check	no_type_check(arg)	todo		awaiting re-review: typing-no-type-check
 Lib/typing.py	2694	2700	_overload_dummy	_overload_dummy(*args, **kwds)	modelled	typing-decorators	
-Lib/typing.py	2707	2744	overload	overload(func)	todo		awaiting re-review: typing-overload,typing-decorator-results
+Lib/typing.py	2707	2744	overload	overload(func)	todo		awaiting re-review: typing-overload,typing-decorator-results,typing-overload-law
 Lib/typing.py	2747	2756	get_overloads	get_overloads(func)	modelled	typing-overload	
 Lib/typing.py	2759	2761	clear_overloads	clear_overloads()	modelled	typing-overload	
 Lib/typing.py	2764	2797	final	final(f)	todo		awaiting re-review: typing-decorators

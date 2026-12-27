@@ -1,5 +1,5 @@
 import PyLean.Registry
-import PyLean.CoreLibs.TypingMod.Rows23
+import PyLean.CoreLibs.TypingMod.Law6
 
 /-! Lib/typing.py, CPython 3.15.2: what is stated and proven about it. The models are in TypingMod/, the difftests difftest/corelibs_typing_diff.py and corelibs_typing2_diff.py (with corelibs_typing_proto.py, _tdict.py, _ntuple.py, _lazy.py and _attrs.py). -/
 
@@ -56,7 +56,7 @@ def entries : List PyLean.Registry.Entry := [
     prop := ``TvtPrepRow, thm := some ``tvtPrepRow_proven, notes := limits },
   { id := "typing-prepare-count-part", pyFile := "Lib/typing.py"
     pyFns := ["_typevartuple_prepare_subst"]
-    statement := "After _typevartuple_prepare_subst there is one argument for each parameter, if no argument is an unpacked tuple of any length, or if one is and no argument comes before it that is given to a parameter before the TypeVarTuple, or enough come after it. That this is the largest such class is not proven; typing-prepare-count is a call outside of it."
+    statement := "After _typevartuple_prepare_subst there is one argument for each parameter, if no argument is an unpacked tuple of any length, or if one is and no argument comes before it that is given to a parameter before the TypeVarTuple, or enough come after it. That this is the largest such class is typing-prepare-law; typing-prepare-count is a call outside of it."
     source := "Lib/typing.py:1090-1128", status := .proven
     prop := ``PrepFullPart, thm := some ``prepFullPart_proven, notes := limits },
   { id := "typing-prepare-count", pyFile := "Lib/typing.py"
@@ -298,6 +298,41 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["__getattr__"]
     statement := "__getattr__(attr) of the module, with its globals before and after: the object or the exception of typing-module-getattr; an object is stored in the globals under this name, and an exception leaves them as they were. So after an access that gave an object each further one gives this object, without a warning and without a change. Four wrong functions are refuted: nothing stored, another name, None for an exception, and an item stored after an exception."
     source := "Lib/typing.py:3880-3949", status := .proven
-    prop := ``GetGRow, thm := some ``getGRow_proven, notes := "As typing-module-getattr. The lookup of a name in the module before __getattr__ is that of its dict." }
+    prop := ``GetGRow, thm := some ``getGRow_proven, notes := "As typing-module-getattr. The lookup of a name in the module before __getattr__ is that of its dict." },
+  { id := "typing-subst-law", pyFile := "Lib/typing.py"
+    pyFns := ["_GenericAlias.__getitem__", "_GenericAlias._determine_new_args", "_GenericAlias._make_substitution"]
+    statement := "Substitution on trees of types that are defined on their own: a class, a TypeVar, *Ts, a ParamSpec, a list of types as the value of a ParamSpec, X[...] and Callable[...]. For each alias with type parameters, at most one of them a TypeVarTuple, and a value for each: X[A] is the alias of the tree in which all type parameters are replaced at the same time; the types for *Ts take its place, and so do those for a ParamSpec in a Callable, while elsewhere they stay one list. __parameters__ are the type parameters of the arguments, each once, in the order of the first appearance. X[A][B] is X[A[B]], where A[B] is A with its type parameters replaced by B. Five wrong substitutions are refuted, also one that replaces one type parameter after the other."
+    source := "Lib/typing.py:1421-1450, 1452-1479, 1481-1541", status := .proven
+    prop := ``Law.SubstLaw, thm := some ``Law.substLaw_proven, notes := limits ++ " The aliases are _GenericAlias and _CallableGenericAlias; types.GenericAlias, Union, Annotated, Literal, Concatenate, `...` and unpacked tuples are not in these trees. A TypeVarTuple with a default gets at least one type, since with none it has its default. The cache is not in the statement: see typing-cache-order. Also tested directly on CPython: difftest/corelibs_laws.py, typing-subst-law; typing-subst-unproved tests the same with types.GenericAlias, Union and Annotated, which is not proven." },
+  { id := "typing-parts-law", pyFile := "Lib/typing.py"
+    pyFns := ["get_origin", "get_args", "_GenericAlias.__reduce__", "_CallableGenericAlias.__reduce__"]
+    statement := "What a subscript made is taken apart: for a special alias such as List or Dict (also with defaults), for Tuple (also with `...`), for Callable and for a generic class with a value for each type parameter, get_origin gives the origin; the subscript with what get_args gives makes the same alias again, and so does the subscript with what __reduce__ gives. For Callable get_args gives two objects. For a generic class it gives the values in the order of the type parameters, a list for a ParamSpec as a tuple and those for a TypeVarTuple in its place. Three wrong statements are refuted, also that __args__ of a Callable could be used in this way."
+    source := "Lib/typing.py:1558-1566, 1661-1665, 2556-2583, 2586-2609", status := .proven
+    prop := ``Law.PartsLaw, thm := some ``Law.partsLaw_proven, notes := limits ++ " The same alias: the class, the origin, the arguments, the name and _inst are one. The types of the parameters of a Callable are no tuples and no lists. For a generic class the values are those of typing-subst-law. Union, Literal, Annotated and types.GenericAlias are not in the statement. Also tested directly on CPython: difftest/corelibs_laws.py, typing-parts-law; typing-parts-unproved tests other aliases, and the hash and the text, which is not proven." },
+  { id := "typing-sets-law", pyFile := "Lib/typing.py"
+    pyFns := ["Optional", "Literal", "_LiteralGenericAlias.__eq__", "_LiteralGenericAlias.__hash__"]
+    statement := "Two unions, or what Union gives for one member, are equal exactly if each member of one is equal to a member of the other, where a union among the arguments counts as its members. Two Literals, where a Literal among the arguments counts as its values, can be compared, and are equal exactly if they have the same values with the same types, so that 1, True and 1.0 are three; equal ones have one hash, for each hash of sets. Optional[X] is Union[X, None]. Three wrong rules are refuted: with the order, and without the types."
+    source := "Lib/typing.py:760-763, 767-800, 1757-1761, 1763-1764", status := .proven
+    prop := ``Law.SetsLaw, thm := some ``Law.setsLaw_proven, notes := limits ++ " Each member and value has a hash. The class _TypingEllipsis is no value of a Literal here. The hash of a union, that of a frozenset in C, is not in the statement. Also tested directly on CPython: difftest/corelibs_laws.py, typing-sets-law." },
+  { id := "typing-annotated-law", pyFile := "Lib/typing.py"
+    pyFns := ["Annotated"]
+    statement := "Annotated[Annotated[t, x...], y...] is Annotated[t, x..., y...], for every t that Annotated takes and at least one y."
+    source := "Lib/typing.py:2264-2321", status := .proven
+    prop := ``AnnotatedFlat, thm := some ``annotatedFlat, notes := limits ++ " t is no Generic[...] or Protocol[...]. Also tested directly on CPython: difftest/corelibs_laws.py, typing-annotated-law; typing-strip-unproved tests that _strip_annotations gives the type without Annotated, which is not proven." },
+  { id := "typing-prepare-law", pyFile := "Lib/typing.py"
+    pyFns := ["_typevartuple_prepare_subst"]
+    statement := "If _typevartuple_prepare_subst gives a result, this has one argument for each parameter exactly if no argument is an unpacked tuple of any length, or no parameter or no argument is before that tuple, or at least as many arguments come after it as there are parameters after the TypeVarTuple. So the class of typing-prepare-count-part is the largest one."
+    source := "Lib/typing.py:1090-1128", status := .proven
+    prop := ``Law.PrepLargest, thm := some ``Law.prepLargest_proven, notes := limits ++ " Also tested directly on CPython: difftest/corelibs_laws.py, typing-prepare-law." },
+  { id := "typing-hints-law", pyFile := "Lib/typing.py"
+    pyFns := ["get_type_hints"]
+    statement := "get_type_hints of a class, for annotations that can be read and evaluated: the names are in the order of their first appearance from the last class of the MRO to the first; the value of a name is that of the first class of the MRO that has it, as for an attribute; with include_extras this dict is the result, and without it the dict in which each value went through _strip_annotations. Four wrong functions are refuted: a base wins, the bases are not looked at, and an include_extras that is always or never true."
+    source := "Lib/typing.py:2434-2464", status := .proven
+    prop := ``Law.HintsLaw, thm := some ``Law.hintsLaw_proven, notes := limits ++ " The format is not STRING. The value of an annotation in its class is that of typing-get-type-hints. Also tested directly on CPython: difftest/corelibs_laws.py, typing-hints-law." },
+  { id := "typing-overload-law", pyFile := "Lib/typing.py"
+    pyFns := ["overload", "get_overloads", "clear_overloads"]
+    statement := "After clear_overloads() and @overload of any functions, get_overloads(f) gives those with the module and the qualified name of f, in the order in which they were decorated, if no two of them begin at one line; and after clear_overloads() it gives none. A function without __module__, __qualname__ or __code__ is not among them. Four wrong functions are refuted: the reverse order, one lost, nothing registered, and functions of another name."
+    source := "Lib/typing.py:2707-2744, 2747-2756, 2759-2761", status := .proven
+    prop := ``Law.OverloadLaw, thm := some ``Law.overloadLaw_proven, notes := "f has a module and a qualified name. For two functions at one line the second takes the place of the first: typing-overload. Also tested directly on CPython: difftest/corelibs_laws.py, typing-overload-law." }
 ]
 end PyLean.CoreLibs.TypingMod

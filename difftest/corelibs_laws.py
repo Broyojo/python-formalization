@@ -1,4 +1,6 @@
-"""Direct tests of the laws that CoreLibs/HttpMod proves about Lib/http/client.py, Lib/dis.py, Lib/inspect.py and Lib/typing.py: random inputs of the class of each Lean statement, on the real module, without the model.
+"""Direct tests of the laws that CoreLibs proves in Lean about Lib/http/client.py, Lib/dis.py, Lib/inspect.py and Lib/typing.py: random inputs of the class of each Lean statement, on the real module, without the model.
+
+The tests named `...-unproved` are of statements that are wider than what is proved: typing-subst-unproved (types.GenericAlias, Union and Annotated in the tree), typing-parts-unproved (these aliases, and the hash and the text of an alias that __reduce__ makes again) and typing-strip-unproved (_strip_annotations).
 
 Usage: python3 difftest/corelibs_laws.py --cases 20000 --seed 1 [--law NAME]
 """
@@ -506,8 +508,103 @@ def tsubst(t, env):
     return env.get(t, t) if t in TV else t
 
 
+# The trees of the Lean statement: a class, a TypeVar, `*Ts`, a ParamSpec, a list of types for a ParamSpec, and aliases of typing.
+TD = typing.TypeVarTuple("TD", default=typing.Unpack[tuple[int, str]])
+TQ = typing.ParamSpec("TQ")
+
+
+class GD(typing.Generic[typing.Unpack[TD]]):
+    pass
+
+
+STARS, SPECS = (TTS, TD), (TPS, TQ)
+LMAKERS = {"List": lambda a: typing.List[a[0]], "Dict": lambda a: typing.Dict[a[0], a[1]], "Type": lambda a: typing.Type[a[0]], "G1": lambda a: G1[a[0]], "G2": lambda a: G2[a[0], a[1]],
+           "Tuple": lambda a: typing.Tuple[tuple(a)], "GT": lambda a: GT[tuple(a)], "GD": lambda a: GD[tuple(a)], "Callable": lambda a: typing.Callable[a[:-1], a[-1]], "GP": lambda a: GP[a[0], a[1]]}
+
+
+def ltree(rng, d, star):
+    """A type; `star` is the one TypeVarTuple that may be in it, or None."""
+    if d == 0 or rng.random() < 0.25:
+        return rng.choice([int, str, type(None), typing.Any, *TV, *TV])
+    m = rng.choice(list(LMAKERS))
+    many = lambda lo, hi: [ltree(rng, d - 1, star) for _ in range(rng.randint(lo, hi))]
+    if m in ("Dict", "G2"):
+        return (m, many(2, 2))
+    if m in ("Tuple", "GT", "GD", "Callable", "GP"):
+        a = many(1, 3)
+        if star and rng.random() < 0.6:
+            a.insert(rng.randint(1 if m == "GT" else 0, len(a) - (m in ("Callable", "GP"))), star)
+        if m == "Callable" and rng.random() < 0.4:
+            a.insert(rng.randrange(len(a)), rng.choice(SPECS))
+        if m == "GP":
+            a = [rng.choice(SPECS) if rng.random() < 0.4 else ("[]", a[:-1]), a[-1]]
+        return (m, a)
+    return (m, many(1, 1))
+
+
+def lmake(t):
+    if type(t) is tuple:
+        a = [lmake(x) for x in t[1]]
+        return a if t[0] == "[]" else LMAKERS[t[0]](a)
+    return typing.Unpack[t] if t in STARS else t
+
+
+def lvars(t):
+    return list(dict.fromkeys(v for x in t[1] for v in lvars(x))) if type(t) is tuple else [t] if type(t) in (typing.TypeVar, typing.ParamSpec, typing.TypeVarTuple) else []
+
+
+def lsubst(t, env, call=False):
+    """The items that take the place of `t`; `call` is that `t` is an argument of a Callable."""
+    if type(t) is tuple:
+        return [(t[0], [y for x in t[1] for y in lsubst(x, env, t[0] == "Callable")])]
+    v = env.get(t, t)
+    if t in STARS:
+        return v if t in env else [t]
+    return v[1] if call and t in SPECS and type(v) is tuple else [v]
+
+
 def law_typing_subst(rng):
-    """With an empty cache (see bugs/corelibs-typing-cache-union-parameter-order.yaml) X[args] replaces all type parameters at the same time, in the order of the first appearance; and X[A][B] is X[A[B]]."""
+    """X[A] is X with all type parameters replaced at the same time, `*Ts` by any number of types and a ParamSpec by a list of types, whose place in a Callable the types take; `__parameters__` are those of the arguments, each once, in the order of the first appearance; and X[A][B] is X[A[B]]. A TypeVarTuple with a default gets some type."""
+    for clear in typing._cleanups:
+        clear()
+    t = ltree(rng, 3, rng.choice([None, *STARS]))
+    vs, x = lvars(t), lmake(t)
+    if type(t) is not tuple:
+        return
+    assert list(x.__parameters__) == vs, (x, vs)
+    if not vs:
+        return
+
+    def values(vs):
+        star, env = rng.choice([None, *STARS]), {}
+        for v in vs:
+            l = [star if star and rng.random() < .3 else ltree(rng, 1, star) for _ in range(rng.randint(v is TD, 2))]
+            l = [y for i, y in enumerate(l) if y is not star or y not in l[:i]]
+            env[v] = l if v in STARS else ltree(rng, 1, star) if v in TV else rng.choice([("[]", l), *SPECS])
+        args = [y for v in vs for y in (map(lmake, env[v]) if v in STARS else [lmake(env[v])])]
+        args = [tuple(y) if type(y) is list and rng.random() < .5 else y for y in args]
+        return env, args[0] if len(args) == 1 and type(args[0]) is not tuple and rng.random() < .5 else tuple(args)
+
+    def same(y, t):
+        z = lmake(t)
+        assert y == z and type(y) is type(z) and y.__args__ == z.__args__ and repr(y) == repr(z) and list(y.__parameters__) == list(z.__parameters__) == lvars(t), (x, y, z)
+    env, args = values(vs)
+    want, = lsubst(t, env)
+    y = x[args]
+    same(y, want)
+    ws = lvars(want)
+    if ws and len([w for w in ws if w in STARS]) < 2:
+        env2, args2 = values(ws)
+        both = {v: [z for e in env[v] for z in lsubst(e, env2)] if v in STARS else lsubst(env[v], env2)[0] for v in vs}
+        if TD not in both or both[TD]:
+            z = y[args2]
+            same(z, lsubst(t, both)[0])
+            same(z, lsubst(want, env2)[0])
+            assert z == x[tuple(y for v in vs for y in (map(lmake, both[v]) if v in STARS else [lmake(both[v])]))]
+
+
+def law_typing_subst_wide(rng):
+    """Not proved, for trees with aliases of C, Union and Annotated: with an empty cache (see bugs/corelibs-typing-cache-union-parameter-order.yaml) X[args] replaces all type parameters at the same time, in the order of the first appearance; and X[A][B] is X[A[B]]."""
     leaves = [int, str, type(None), *TV, *TV]
     for clear in typing._cleanups:
         clear()
@@ -535,8 +632,46 @@ def law_typing_subst(rng):
         assert y[args2] == tmake(tsubst(t, both)) == tmake(tsubst(want, env2)), (x, args, args2, y[args2], tmake(tsubst(want, env2)))
 
 
+SPECIAL = [(typing.List, 1), (typing.Set, 1), (typing.Dict, 2), (typing.DefaultDict, 2), (typing.Iterator, 1), (typing.Generator, 3), (typing.Generator, 2), (typing.Generator, 1), (typing.AsyncGenerator, 1), (typing.Type, 1), (typing.Awaitable, 1), (typing.Coroutine, 3)]
+
+
 def law_typing_parts(rng):
-    """The origin and the arguments, and what pickle and copy get, make an equal alias."""
+    """get_origin and get_args take a subscripted alias apart: a special alias such as List, also with defaults, Tuple, Callable, or a generic class with values for its type parameters. The subscript with these arguments makes an equal alias, and so does what __reduce__ gives."""
+    star = rng.choice([None, *STARS])
+    arg = lambda: rng.choice([None, "int", "T", ...]) if rng.random() < .1 else lmake(ltree(rng, 2, star))
+    k = rng.randrange(4)
+    if k == 0:
+        o, n = rng.choice(SPECIAL)
+        x, origin = o[tuple(arg() for _ in range(n))], o.__origin__
+    elif k == 1:
+        a = [arg() for _ in range(rng.randrange(4))]
+        o, origin = typing.Tuple, tuple
+        x = o[tuple(a) + ((...,) if a and rng.random() < .3 else ())]
+    elif k == 2:
+        o, origin = typing.Callable, collections.abc.Callable
+        x = o[rng.choice([..., TPS, typing.Concatenate[int, TPS], [arg() for _ in range(rng.randrange(4))], [TPS], [TV[0], TPS]]), arg()]
+        assert len(typing.get_args(x)) == 2
+    else:
+        m = rng.choice(["G1", "G2", "GT", "GD", "GP"])
+        a = [ltree(rng, 1, None) for _ in range({"G1": 1, "G2": 2, "GP": 2}.get(m) or rng.randint(1, 3))]
+        if m == "GP":
+            a[0] = rng.choice([TPS, ("[]", a[:rng.randrange(2)])])
+        o = origin = {"G1": G1, "G2": G2, "GT": GT, "GD": GD, "GP": GP}[m]
+        a = [lmake(y) for y in a]
+        x = o[tuple(a)]
+        assert typing.get_args(x) == tuple(tuple(y) if type(y) is list else y for y in a)
+    for clear in typing._cleanups:
+        clear()
+    a = typing.get_args(x)
+    assert typing.get_origin(x) is origin
+    f, r = x.__reduce__()
+    assert f is operator.getitem and r[0] is o
+    for y in (o[a], f(*r)):
+        assert y == x and type(y) is type(x) and y.__args__ == x.__args__ and y._name == x._name and y._inst == x._inst and y.__parameters__ == x.__parameters__, (x, y)
+
+
+def law_typing_parts_wide(rng):
+    """Not proved: also for aliases of C, Union and Annotated; and that an alias made again has the same hash and text."""
     t = ttree(rng, 2, [int, str, type(None), *TV], splice=rng.random() < 0.3)
     if type(t) is not tuple:
         return
@@ -580,11 +715,15 @@ def law_typing_sets(rng):
 
 
 def law_typing_annotated(rng):
-    """Annotated in Annotated is one with the metadata in order; without Annotated the type is that of the tree without them."""
+    """Annotated in Annotated is one with the metadata in order."""
     t = ttree(rng, 1, [int, str, type(None), *TV])
     x, y, z = (tuple(rng.choice([1, "x", int, [1], None]) for _ in range(rng.randrange(1, 4))) for _ in "xyz")
     b = tmake(t)
     assert typing.Annotated[(typing.Annotated[(b, *x)], *y)] == typing.Annotated[(b, *x, *y)] and typing.Annotated[(typing.Annotated[(typing.Annotated[(b, *x)], *y)], *z)].__metadata__[-len(z):] == z
+
+
+def law_typing_strip(rng):
+    """Not proved: _strip_annotations gives the type of the tree without its Annotated."""
     t = ttree(rng, 3, [int, str, type(None), *TV], makers=ONE * 2 + TWO + [m for m in MANY if m != "GP"])
     clean = lambda t: t if type(t) is not tuple else clean(t[1][0]) if t[0] == "Annotated" else (t[0], [clean(x) for x in t[1]])
     want = tmake(clean(t))
@@ -592,23 +731,23 @@ def law_typing_annotated(rng):
 
 
 def law_typing_prepare(rng):
-    """The number of the prepared arguments is that of the parameters, for the calls of the Lean statement."""
-    p, q = TV[:rng.randrange(3)], [typing.TypeVar("X") for _ in range(rng.randrange(3))]
-    left, right = [int] * rng.randrange(4), [str] * rng.randrange(4)
-    star = rng.random() < 0.6
-    args = [*left, *([*tuple[bytes, ...]] if star else []), *right]
-    alias = types.SimpleNamespace(__parameters__=(*p, TTS, *q))
+    """The number of the prepared arguments is that of the parameters exactly if there is no unpacked tuple of any length among them, or no parameter or no argument is before it, or as many arguments come after it as there are parameters after the TypeVarTuple."""
+    p, q = [typing.TypeVar("Y") for _ in range(rng.randrange(4))], [typing.TypeVar("X") for _ in range(rng.randrange(4))]
+    left, right = [rng.choice([int, tuple[int, str], typing.Unpack[tuple[int, str]], TV[0]]) for _ in range(rng.randrange(4))], [str] * rng.randrange(4)
+    star = rng.random() < 0.7
+    args = [*left, *([rng.choice([*tuple[bytes, ...], typing.Unpack[tuple[bytes, ...]]])] if star else []), *right]
+    v = rng.choice(STARS)
+    alias = types.SimpleNamespace(__parameters__=(*p, v, *q))
     try:
-        r = typing._typevartuple_prepare_subst(TTS, alias, tuple(args))
+        r = typing._typevartuple_prepare_subst(v, alias, rng.choice([tuple, list])(args))
     except TypeError:
-        assert len(args) < len(p) + len(q) and (not star or len(left) >= 1 and p)
+        assert not star and len(args) < len(p) + len(q)
         return
-    if not star or not left or not p or len(right) >= len(q):
-        assert len(r) == len(p) + 1 + len(q)
+    assert (len(r) == len(p) + 1 + len(q)) == (not star or not p or not left or len(q) <= len(right)), (p, q, args, r)
 
 
 def law_typing_hints(rng):
-    """get_type_hints of a class: the annotations of the MRO from the last class to the first in one dict, None as NoneType, stripped unless include_extras; of a function: each annotation under its name."""
+    """get_type_hints of a class: the names in the order of their first appearance from the last class of the MRO to the first; the value of a name is that of the first class of the MRO that has it, with None as NoneType; and stripped unless include_extras. (Of a function: each annotation under its name; this is in the entry typing-get-type-hints.)"""
     cs = []
     val = lambda: rng.choice([None, "int", "None", lambda: 0]) if rng.random() < .3 else tmake(ttree(rng, 2, [int, str, type(None), *TV]))
     for i in range(rng.randrange(1, 5)):
@@ -630,6 +769,8 @@ def law_typing_hints(rng):
             for k, v in c.__annotations__.items():
                 want[k] = one(v)
         got = typing.get_type_hints(o, include_extras=True)
+        mro = mro[::-1]
+        assert list(got) == list(dict.fromkeys(k for c in mro[::-1] for k in c.__annotations__)) and all(v == one(next(c.__annotations__[k] for c in mro if k in c.__annotations__)) for k, v in got.items())
         assert list(got.items()) == list(want.items()), (got, want)
         got = typing.get_type_hints(o)
         assert list(got.items()) == [(k, typing._strip_annotations(v)) for k, v in want.items()], (got, want)
@@ -638,7 +779,7 @@ def law_typing_hints(rng):
 
 
 def law_typing_overload(rng):
-    """get_overloads gives the decorated definitions of this name in their order."""
+    """After clear_overloads, get_overloads gives the decorated functions with this module and qualified name in their order, if no two begin at one line; and after clear_overloads none. A function without __module__, __qualname__ or __code__ is not among them."""
     typing.clear_overloads()
     names = [rng.choice(["f", "g", "C.f"]) for _ in range(rng.randrange(6))]
     ns, src = {"overload": typing.overload, "keep": []}, []
@@ -647,6 +788,10 @@ def law_typing_overload(rng):
         src += ["class C:", *("  " + b for b in body)] if n[0] == "C" else body
     src += ["def f(): ...", "def g(): ...", "class C:", "  def f(): ..."]
     exec("\n".join(src), ns)
+    for _ in range(rng.randrange(3)):  # other modules and objects that are no functions
+        f = types.FunctionType((lambda other: 0).__code__, {"__name__": "other"})
+        f.__qualname__ = rng.choice(["f", "g", "C.f"])
+        typing.overload(rng.choice([f, types.SimpleNamespace(__module__=__name__, __qualname__="f"), types.SimpleNamespace(__qualname__="f")]))
     got = {n: [f.__code__.co_varnames[0] for f in typing.get_overloads(o)] for n, o in (("f", ns["f"]), ("g", ns["g"]), ("C.f", ns["C"].f))}
     assert got == {n: [f"x{i}" for i, m in enumerate(names) if m == n] for n in got}
     typing.clear_overloads()
@@ -657,7 +802,7 @@ LAWS = {"http-chunked-law": (law_chunked, 1), "http-length-law": (law_length, 1)
         "dis-oparg-law": (law_dis_oparg, 1), "dis-table-law": (law_dis_table, 1), "dis-gaps-law": (law_dis_gaps, 1), "dis-agree-law": (law_dis_agree, 1),
         "inspect-bind-exact-law": (law_bind_exact, 9), "inspect-partial-calls-law": (law_partial, 9),
         "inspect-signature-text-law": (law_sig_text, 9),
-        "typing-subst-law": (law_typing_subst, 1), "typing-parts-law": (law_typing_parts, 1), "typing-sets-law": (law_typing_sets, 1), "typing-annotated-law": (law_typing_annotated, 1),
+        "typing-subst-law": (law_typing_subst, 1), "typing-parts-law": (law_typing_parts, 1), "typing-subst-unproved": (law_typing_subst_wide, 1), "typing-parts-unproved": (law_typing_parts_wide, 1), "typing-strip-unproved": (law_typing_strip, 1), "typing-sets-law": (law_typing_sets, 1), "typing-annotated-law": (law_typing_annotated, 1),
         "typing-prepare-law": (law_typing_prepare, 1), "typing-hints-law": (law_typing_hints, 1), "typing-overload-law": (law_typing_overload, 1)}
 
 if __name__ == "__main__":
