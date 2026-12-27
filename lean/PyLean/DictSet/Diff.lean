@@ -19,6 +19,7 @@ import PyLean.DictSet.Api315
 import PyLean.DictSet.ViewNew315
 import PyLean.DictSet.SetSlots315
 import PyLean.DictSet.OdRunDiff
+import PyLean.DictSet.OdOrder.Diff
 import PyLean.DictSet.OdObjDiff
 
 /-! Differential-testing handler for `dictset` cases (`"mod": "dictset"`).
@@ -1847,6 +1848,7 @@ def run (fn : String) (j : Json) : Except String Json := do
 
 def handler : Handler := fun fn j => some (if fn == "watchers" then watchRun j
   else if fn.startsWith "odany." then OdObj.runOd fn j
+  else if fn.startsWith "odorder." then OdObj.Order.runOrder j
   else if fn.startsWith "odrest." then OdObj.Run.runRest j else run fn j)
 
 end PyLean.DictSet

@@ -10,33 +10,33 @@ Objects/odictobject.c	682	716	_odict_add_new_node	_odict_add_new_node(PyODictObj
 Objects/odictobject.c	727	743	_odict_remove_node	_odict_remove_node(PyODictObject *od, _ODictNode *node)	modelled	odict-remove-node-any	
 Objects/odictobject.c	762	792	_odict_clear_node	_odict_clear_node(PyODictObject *od, _ODictNode *node, PyObject *key, Py_hash_t hash)	modelled	odict-clear-node-any	
 Objects/odictobject.c	795	813	_odict_clear_nodes	_odict_clear_nodes(PyODictObject *od)	modelled	odict-clear-nodes-any,odict-clear-nodes-list	
-Objects/odictobject.c	819	863	_odict_keys_equal	_odict_keys_equal(PyODictObject *a, PyODictObject *b)	modelled	odict-keys-equal-any,odict-keys-equal-lists	
+Objects/odictobject.c	819	863	_odict_keys_equal	_odict_keys_equal(PyODictObject *a, PyODictObject *b)	modelled	odict-keys-equal-any,odict-keys-equal-lists,odict-order-eq	
 Objects/odictobject.c	873	879	odict_mp_ass_sub	odict_mp_ass_sub(PyObject *od, PyObject *v, PyObject *w)	modelled	odict-ass-sub-any	
 Objects/odictobject.c	897	921	odict_or	odict_or(PyObject *left, PyObject *right)	modelled	odict-or-any	
 Objects/odictobject.c	924	930	odict_inplace_or	odict_inplace_or(PyObject *self, PyObject *other)	modelled	odict-ior-any	
 Objects/odictobject.c	958	962	OrderedDict_fromkeys_impl	OrderedDict_fromkeys_impl(PyTypeObject *type, PyObject *seq, PyObject *value) /*[clinic end generated code: output=c10390d452d78d6d input=1277ae0769083848]*/	modelled	odict-fromkeys-any	
 Objects/odictobject.c	970	979	OrderedDict___sizeof___impl	OrderedDict___sizeof___impl(PyODictObject *self) /*[clinic end generated code: output=1a8560db8cf83ac5 input=655e989ae24daa6a]*/	modelled	odict-sizeof-any	
-Objects/odictobject.c	989	1022	OrderedDict___reduce___impl	OrderedDict___reduce___impl(PyODictObject *od) /*[clinic end generated code: output=71eeb81f760a6a8e input=b0467c7ec400fe5e]*/	modelled	odict-reduce-any	
-Objects/odictobject.c	1041	1075	OrderedDict_setdefault_impl	OrderedDict_setdefault_impl(PyODictObject *self, PyObject *key, PyObject *default_value) /*[clinic end generated code: output=97537cb7c28464b6 input=d7b93e92734f99b5]*/	modelled	odict-setdefault-any	
+Objects/odictobject.c	989	1022	OrderedDict___reduce___impl	OrderedDict___reduce___impl(PyODictObject *od) /*[clinic end generated code: output=71eeb81f760a6a8e input=b0467c7ec400fe5e]*/	modelled	odict-reduce-any,odict-order-reduce	
+Objects/odictobject.c	1041	1075	OrderedDict_setdefault_impl	OrderedDict_setdefault_impl(PyODictObject *self, PyObject *key, PyObject *default_value) /*[clinic end generated code: output=97537cb7c28464b6 input=d7b93e92734f99b5]*/	modelled	odict-setdefault-any,odict-order-set	
 Objects/odictobject.c	1080	1113	_odict_popkey_hash	_odict_popkey_hash(PyObject *od, PyObject *key, PyObject *failobj, Py_hash_t hash)	modelled	odict-popkey-any,odict-popkey-in-step	
-Objects/odictobject.c	1131	1139	OrderedDict_pop_impl	OrderedDict_pop_impl(PyODictObject *self, PyObject *key, PyObject *default_value) /*[clinic end generated code: output=7a6447d104e7494b input=0742e3c9bf076a72]*/	modelled	odict-pop-any	
+Objects/odictobject.c	1131	1139	OrderedDict_pop_impl	OrderedDict_pop_impl(PyODictObject *self, PyObject *key, PyObject *default_value) /*[clinic end generated code: output=7a6447d104e7494b input=0742e3c9bf076a72]*/	modelled	odict-pop-any,odict-order-pop	
 Objects/odictobject.c	1157	1178	OrderedDict_popitem_impl	OrderedDict_popitem_impl(PyODictObject *self, int last) /*[clinic end generated code: output=98e7d986690d49eb input=ebf1cc91579c9e54]*/	modelled	odict-popitem-any,odict-popitem-in-step	
 Objects/odictobject.c	1222	1228	OrderedDict_clear_impl	OrderedDict_clear_impl(PyODictObject *self) /*[clinic end generated code: output=a1a76d1322f556c5 input=08b12322e74c535c]*/	modelled	odict-clear-any	
-Objects/odictobject.c	1241	1303	OrderedDict_copy_impl	OrderedDict_copy_impl(PyObject *od) /*[clinic end generated code: output=9cdbe7394aecc576 input=e329951ae617ed48]*/	modelled	odict-copy-any	
-Objects/odictobject.c	1318	1322	odict_reversed	odict_reversed(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	odict-iter-any	
-Objects/odictobject.c	1340	1373	OrderedDict_move_to_end_impl	OrderedDict_move_to_end_impl(PyODictObject *self, PyObject *key, int last) /*[clinic end generated code: output=fafa4c5cc9b92f20 input=09f8bc7053c0f6d4]*/	modelled	odict-move-to-end-any	
+Objects/odictobject.c	1241	1303	OrderedDict_copy_impl	OrderedDict_copy_impl(PyObject *od) /*[clinic end generated code: output=9cdbe7394aecc576 input=e329951ae617ed48]*/	modelled	odict-copy-any,odict-order-copy	
+Objects/odictobject.c	1318	1322	odict_reversed	odict_reversed(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	odict-iter-any,odict-order-reversed	
+Objects/odictobject.c	1340	1373	OrderedDict_move_to_end_impl	OrderedDict_move_to_end_impl(PyODictObject *self, PyObject *key, int last) /*[clinic end generated code: output=fafa4c5cc9b92f20 input=09f8bc7053c0f6d4]*/	modelled	odict-move-to-end-any,odict-order-move	
 Objects/odictobject.c	1424	1434	odict_dealloc	odict_dealloc(PyObject *op)	modelled	odict-dealloc-any	
 Objects/odictobject.c	1439	1466	odict_repr	odict_repr(PyObject *op)	modelled	odict-repr-any	
 Objects/odictobject.c	1476	1486	odict_traverse	odict_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
 Objects/odictobject.c	1491	1499	odict_tp_clear	odict_tp_clear(PyObject *op)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
-Objects/odictobject.c	1504	1535	odict_richcompare_lock_held	odict_richcompare_lock_held(PyObject *v, PyObject *w, int op)	modelled	odict-richcompare-lock-held-any	
-Objects/odictobject.c	1538	1545	odict_richcompare	odict_richcompare(PyObject *v, PyObject *w, int op)	modelled	odict-richcompare-any	
-Objects/odictobject.c	1550	1553	odict_iter	odict_iter(PyObject *op)	modelled	odict-iter-any	
+Objects/odictobject.c	1504	1535	odict_richcompare_lock_held	odict_richcompare_lock_held(PyObject *v, PyObject *w, int op)	modelled	odict-richcompare-lock-held-any,odict-order-eq	
+Objects/odictobject.c	1538	1545	odict_richcompare	odict_richcompare(PyObject *v, PyObject *w, int op)	modelled	odict-richcompare-any,odict-order-eq	
+Objects/odictobject.c	1550	1553	odict_iter	odict_iter(PyObject *op)	modelled	odict-iter-any,odict-order-reversed	
 Objects/odictobject.c	1558	1579	odict_init	odict_init(PyObject *self, PyObject *args, PyObject *kwds)	modelled	odict-init-any	
 Objects/odictobject.c	1631	1634	PyODict_New	PyODict_New(void)	modelled	odict-new-any	
 Objects/odictobject.c	1637	1652	_PyODict_SetItem_KnownHash_LockHeld	_PyODict_SetItem_KnownHash_LockHeld(PyObject *od, PyObject *key, PyObject *value, Py_hash_t hash)	modelled	odict-setitem-known-hash-any	
 Objects/odictobject.c	1656	1664	PyODict_SetItem_LockHeld	PyODict_SetItem_LockHeld(PyObject *od, PyObject *key, PyObject *value)	modelled	odict-setitem-lock-held-any	
-Objects/odictobject.c	1667	1674	PyODict_SetItem	PyODict_SetItem(PyObject *od, PyObject *key, PyObject *value)	modelled	odict-setitem-any	
+Objects/odictobject.c	1667	1674	PyODict_SetItem	PyODict_SetItem(PyObject *od, PyObject *key, PyObject *value)	modelled	odict-setitem-any,odict-order-set	
 Objects/odictobject.c	1677	1688	PyODict_DelItem_LockHeld	PyODict_DelItem_LockHeld(PyObject *od, PyObject *key)	modelled	odict-delitem-lock-held-any	
 Objects/odictobject.c	1691	1698	PyODict_DelItem	PyODict_DelItem(PyObject *od, PyObject *key)	modelled	odict-delitem-any	
 Objects/odictobject.c	1715	1725	odictiter_dealloc	odictiter_dealloc(PyObject *op)	excluded		no-behaviour: deallocation, runs when no reference remains
@@ -44,18 +44,18 @@ Objects/odictobject.c	1728	1735	odictiter_traverse	odictiter_traverse(PyObject *
 Objects/odictobject.c	1740	1790	odictiter_nextkey_lock_held	odictiter_nextkey_lock_held(odictiterobject *di)	modelled	odict-nextkey-any,odict-iter-in-step	
 Objects/odictobject.c	1794	1805	odictiter_nextkey	odictiter_nextkey(odictiterobject *di)	modelled	odict-nextkey-any	
 Objects/odictobject.c	1808	1863	odictiter_iternext_lock_held	odictiter_iternext_lock_held(PyObject *op)	modelled	odict-iternext-any,odict-iter-in-step	
-Objects/odictobject.c	1866	1873	odictiter_iternext	odictiter_iternext(PyObject *op)	modelled	odict-iternext-lock-any	
+Objects/odictobject.c	1866	1873	odictiter_iternext	odictiter_iternext(PyObject *op)	modelled	odict-iternext-lock-any,odict-order-reversed	
 Objects/odictobject.c	1881	1898	odictiter_reduce	odictiter_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	odict-iter-reduce-any	
 Objects/odictobject.c	1939	1968	odictiter_new	odictiter_new(PyODictObject *od, int kind)	modelled	odict-iter-new-any	
-Objects/odictobject.c	1973	1981	odictkeys_iter	odictkeys_iter(PyObject *op)	modelled	odict-view-iter-any	
-Objects/odictobject.c	1984	1992	odictkeys_reversed	odictkeys_reversed(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	odict-view-iter-any	
+Objects/odictobject.c	1973	1981	odictkeys_iter	odictkeys_iter(PyObject *op)	modelled	odict-view-iter-any,odict-order-reversed	
+Objects/odictobject.c	1984	1992	odictkeys_reversed	odictkeys_reversed(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	odict-view-iter-any,odict-order-reversed	
 Objects/odictobject.c	2034	2037	odictkeys_new	odictkeys_new(PyObject *od, PyObject *Py_UNUSED(ignored))	modelled	odict-view-new-any	
-Objects/odictobject.c	2042	2050	odictitems_iter	odictitems_iter(PyObject *op)	modelled	odict-view-iter-any	
-Objects/odictobject.c	2053	2061	odictitems_reversed	odictitems_reversed(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	odict-view-iter-any	
+Objects/odictobject.c	2042	2050	odictitems_iter	odictitems_iter(PyObject *op)	modelled	odict-view-iter-any,odict-order-reversed	
+Objects/odictobject.c	2053	2061	odictitems_reversed	odictitems_reversed(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	odict-view-iter-any,odict-order-reversed	
 Objects/odictobject.c	2103	2106	odictitems_new	odictitems_new(PyObject *od, PyObject *Py_UNUSED(ignored))	modelled	odict-view-new-any	
-Objects/odictobject.c	2111	2119	odictvalues_iter	odictvalues_iter(PyObject *op)	modelled	odict-view-iter-any	
-Objects/odictobject.c	2122	2130	odictvalues_reversed	odictvalues_reversed(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	odict-view-iter-any	
+Objects/odictobject.c	2111	2119	odictvalues_iter	odictvalues_iter(PyObject *op)	modelled	odict-view-iter-any,odict-order-reversed	
+Objects/odictobject.c	2122	2130	odictvalues_reversed	odictvalues_reversed(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	odict-view-iter-any,odict-order-reversed	
 Objects/odictobject.c	2172	2175	odictvalues_new	odictvalues_new(PyObject *od, PyObject *Py_UNUSED(ignored))	modelled	odict-view-new-any	
-Objects/odictobject.c	2222	2281	mutablemapping_add_pairs	mutablemapping_add_pairs(PyObject *self, PyObject *pairs)	modelled	odict-add-pairs-any	
-Objects/odictobject.c	2284	2344	mutablemapping_update_arg	mutablemapping_update_arg(PyObject *self, PyObject *arg)	modelled	odict-update-arg-any	
-Objects/odictobject.c	2347	2383	mutablemapping_update	mutablemapping_update(PyObject *self, PyObject *args, PyObject *kwargs)	modelled	odict-update-any	
+Objects/odictobject.c	2222	2281	mutablemapping_add_pairs	mutablemapping_add_pairs(PyObject *self, PyObject *pairs)	modelled	odict-add-pairs-any,odict-order-update	
+Objects/odictobject.c	2284	2344	mutablemapping_update_arg	mutablemapping_update_arg(PyObject *self, PyObject *arg)	modelled	odict-update-arg-any,odict-order-update	
+Objects/odictobject.c	2347	2383	mutablemapping_update	mutablemapping_update(PyObject *self, PyObject *args, PyObject *kwargs)	modelled	odict-update-any,odict-order-update	
