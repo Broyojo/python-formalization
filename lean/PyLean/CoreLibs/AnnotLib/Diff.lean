@@ -1,4 +1,4 @@
-import PyLean.CoreLibs.AnnotLib.Conv
+import PyLean.CoreLibs.AnnotLib.Tape
 import PyLean.CoreLibs.TypingMod.Diff
 
 /-! Difftest of AnnotLib, difftest/corelibs_annotationlib_diff.py. A value is a list with a letter first; the state is `[objects, dictionaries]`. -/
@@ -125,5 +125,41 @@ def run (fn : String) (j : Json) : D Json := do
     | ["cmp", op] => return resS valE (compare E op i v s)
     | ["un", op] => return resS valE (unop op i s)
     | _ => .error fn
-def handler (fn : String) (j : Json) : Option (Except String Json) := some (run fn j)
+/-! ### The functions, with a script and tables -/
+
+def rV := outJ valJ
+def stepJ (j : Json) : D Step := do return { kind := ← (← field j "k").getStr?, args := ← list valJ (← field j "a"), looks := ← list strJ (← field j "l"), ret := ← rV (← field j "r") }
+def optV := opt valJ
+def selfJ (j : Json) : D Self := do match (← j.getArr?).toList with | [a, b, c] => return ⟨← bool a, ← rV b, ← rV c⟩ | _ => .error "self"
+def namedJ (j : Json) : D Named := do match (← j.getArr?).toList with | [a, b, c] => return ⟨← rV a, ← outJ (opt selfJ) b, ← outJ strJ c⟩ | _ => .error "named"
+def fnJ (j : Json) : D Fn := do match (← j.getArr?).toList with | [a, b, c, d, e, f] => return ⟨← valJ a, ← list strJ b, ← list nat c, ← nat d, ← valJ e, ← valJ f⟩ | _ => .error "fn"
+def tabOf (j : Json) {α β : Type} (n : String) (f : Json → D α) (g : Json → D β) : D (List (α × β)) := do list (pairJ f g) (← field j n)
+def tablesJ (j : Json) : D Tables := do
+  let nats (n : String) := do list nat (← field j n)
+  return { bases := ← tabOf j "bases" (·.getStr?) (list (·.getStr?)), types := ← nats "types", modules := ← nats "modules", callables := ← nats "callables", strs := ← nats "strs", falses := ← nats "falses", partials := ← nats "partials",
+           named := ← tabOf j "named" nat namedJ, fns := ← tabOf j "fns" nat fnJ, typeNames := ← tabOf j "typeNames" valJ strJ, texts := ← tabOf j "texts" valJ (outJ strJ), reprs := ← tabOf j "reprs" valJ (outJ strJ), unparse := ← tabOf j "unparse" treeJ (outJ strJ),
+           parse := ← tabOf j "parse" strJ (outJ treeJ), attrs := ← tabOf j "attrs" (pairJ valJ strJ) (outJ optV), cells := ← list optV (← field j "cells"), builtins := ← tabOf j "builtins" valJ namesJ,
+           globals := ← list namesJ (← field j "globals"), sysModules := ← tabOf j "sysModules" valJ valJ, vars := ← tabOf j "vars" valJ rV, names := ← tabOf j "names" valJ strJ }
+def clE : Cl → Json | .old n => arr ["old", n] | .new v => arr ["new", valE v]
+/-- The outcome, the heap, and the number of steps that are left. -/
+def resT {α : Type} (f : α → Json) (r : R α × TS) : Json := okJ (arr [res f r.1, stE r.2.1, r.2.2.length])
+def runF (fn : String) (j : Json) : D Json := do
+  let T ← tablesJ (← field j "T"); let W := T.world; let s : TS := (← stJ (← field j "st"), ← list stepJ (← field j "script"))
+  let v ← valJ (← field j "v"); let fmt ← valJ (← field j "format"); let owner ← opt nat (← field j "owner"); let b ← bool (← field j "b")
+  match fn with
+  | "rewrite" => match v with | .k (.str t) => return okJ (sJ (rewriteStar t)) | _ => .error "text"
+  | "trepr" => return resT sJ (typeRepr W v s)
+  | "single" => return resT valE (stringifySingle W v s)
+  | "a2s" => return resT valE (toStrings W v s)
+  | "cann" => return resT valE (callAnnotate W v fmt owner b s)
+  | "ceval" => return resT valE (callEvaluate W v fmt owner s)
+  | "nspace" => return resT valE (fromNamespace W.isa (fun k => next "item" [.k (.str k)] none) (fun k d => next "get" [.k (.str k), d] none) s)
+  | "dunder" => return resT (oJ valE) (dunder W v s)
+  | "getcall" => return resT (oJ valE) (getCall W v fmt s)
+  | "getann" => return resT valE (getAnnotations W 50 v (← optV (← field j "g")) (← optV (← field j "lo")) b fmt s)
+  | "closure" => match W.fn v with
+    | some f => let r := closeM W f owner 0 b s; return resT (fun p => arr [oJ (fun l => arr (l.map clE)) p.1, cellE p.2]) r
+    | none => .error "fn"
+  | _ => .error fn
+def handler (fn : String) (j : Json) : Option (Except String Json) := some (match j.getObjVal? "T" with | .ok _ => runF fn j | .error _ => run fn j)
 end PyLean.CoreLibs.AnnotLib.Diff

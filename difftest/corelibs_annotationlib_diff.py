@@ -44,8 +44,8 @@ UN = {"invert": "Invert", "pos": "UAdd", "neg": "USub"}
 class World:
     """The numbers of the objects."""
 
-    def __init__(self):
-        self.frs, self.sds = [], []
+    def __init__(self, objs=OBJS, owners=OWNERS, globs=GLOBS, cells=CELLS):
+        self.frs, self.sds, self.objs, self.owners, self.globs, self.cells = [], [], objs, owners, globs, cells
 
     def index(self, l, x):
         return next(i for i, y in enumerate(l) if y is x)
@@ -81,7 +81,7 @@ class World:
             return ["I", self.val(x.value), x.expression, x.conversion and ord(x.conversion), x.format_spec]
         if t is tl.Template:
             return ["T", [self.val(y) for y in x]]
-        return ["o", self.index(OBJS, x)]
+        return ["o", self.index(self.objs, x)]
 
     def tree(self, x, field=None):
         if field in (("Constant", "value"), ("Interpolation", "str")):
@@ -99,18 +99,18 @@ class World:
         return None if d is None else [[k, self.val(v)] for k, v in d.items()]
 
     def cell(self, c):
-        return None if c is None else ["d", [[k, self.index(CELLS, v)] for k, v in c.items()]] if type(c) is dict else ["c", self.index(CELLS, c)]
+        return None if c is None else ["d", [[k, self.index(self.cells, v)] for k, v in c.items()]] if type(c) is dict else ["c", self.index(self.cells, c)]
 
     def node(self, n):
         return None if n is None else ["n", n] if type(n) is str else ["a", self.tree(n)]
 
     def fr(self, x):
         g = lambda n: getattr(x, n)
-        return [type(x) is F, g("__arg__"), self.val(g("__forward_is_argument__")), self.val(g("__forward_is_class__")), self.val(g("__forward_module__")), self.opt(CODES, g("__code__")), self.node(g("__ast_node__")), self.opt(GLOBS, g("__globals__")),
-                self.names(g("__extra_names__")), self.cell(g("__cell__")), self.opt(OWNERS, g("__owner__")), self.opt(self.sds, g("__stringifier_dict__")), g("__resolved_str_cache__")]
+        return [type(x) is F, g("__arg__"), self.val(g("__forward_is_argument__")), self.val(g("__forward_is_class__")), self.val(g("__forward_module__")), self.opt(CODES, g("__code__")), self.node(g("__ast_node__")), self.opt(self.globs, g("__globals__")),
+                self.names(g("__extra_names__")), self.cell(g("__cell__")), self.opt(self.owners, g("__owner__")), self.opt(self.sds, g("__stringifier_dict__")), g("__resolved_str_cache__")]
 
     def sd(self, d):
-        return [self.names(dict(d)), self.names(d.namespace), self.opt(GLOBS, d.globals), self.opt(OWNERS, d.owner), self.val(d.is_class), [self.index(self.frs, x) for x in d.stringifiers], d.next_id, int(d.format)]
+        return [self.names(dict(d)), self.names(d.namespace), self.opt(self.globs, d.globals), self.opt(self.owners, d.owner), self.val(d.is_class), [self.index(self.frs, x) for x in d.stringifiers], d.next_id, int(d.format)]
 
     def state(self):
         for d in self.sds:
@@ -229,6 +229,8 @@ FNS = ["ctor", "lit", "tast", "tast", "conv", "conv", "conv", "convg", "convg", 
 
 
 def gen_case(rng):
+    if rng.random() < .5:
+        return fun.gen_case(rng)
     fn = rng.choice(FNS)
     w = world(rng)
     own = [i for i, x in enumerate(w.frs) if type(x) is S]
@@ -273,6 +275,8 @@ def gen_case(rng):
 
 
 def run_python(c):
+    if "T" in c:
+        return fun.run_python(c)
     h = HELD.pop(c["id"])
     w, x, v, fn = h["w"], h["x"], h["v"], c["fn"][6:].split(" ")[0]
     pair = lambda r: [w.tree(r[0]), w.names(r[1])]
@@ -314,6 +318,9 @@ def run_python(c):
     r = outcome(call, enc2)
     return {"ok": [r, w.state()]}
 
+
+sys.modules["corelibs_annotationlib_diff"] = sys.modules[__name__]
+import corelibs_annotationlib_fun as fun  # noqa: E402  (it uses the names above)
 
 if __name__ == "__main__":
     common.main(gen_case, run_python)
