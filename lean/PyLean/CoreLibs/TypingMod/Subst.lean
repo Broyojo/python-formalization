@@ -59,10 +59,11 @@ def unionOf (l : List Ob) : R Ob := do
 def unionGet (x : Ob) : R Ob := match x with
   | .tup l => unionOf E l
   | a => unionOf E [a]
+/-- A str, a number, a list, a tuple or `...`, which have no `|` for types. -/
 def isVal : Ob → Bool
-  | .str _ | .val _ _ => true
+  | .str _ | .val _ _ | .lst _ | .tup _ | .ell => true
   | _ => false
-/-- `a | b`. -/
+/-- `a | b`; with one of these it is asked outside. -/
 def orOb (a b : Ob) : R Ob := if isVal a ∨ isVal b then E.orV a b else unionOf E [a, b]
 
 /-! ### Substitution -/

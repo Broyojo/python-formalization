@@ -7,6 +7,7 @@ The objects are real ones: aliases that typing, types.GenericAlias and Union hav
 
 import collections.abc
 import contextlib
+import sys
 import types
 import typing
 import warnings
@@ -114,7 +115,19 @@ def func():
 
 VALS = [(1, 0, 1), (1, 1, True), (1, 2, 1.0), (0, 0, 0), (0, 1, False), (2, 3, b"ab"), (3, 4, Unh()), (4, 5, BadRep()), (5, 6, func), (6, 7, len), (7, 8, "x".join)]
 STRS = ["int", "X", "x y", "list[int]", "", "*Ts", "(", "'a'", "é", "x\0", "a.b", "  Y"]
-OWNERS = [Plain, func, A1]
+class Owner:
+    pass
+
+
+Owner.__type_params__ = (T, S)
+OWNERS = [Plain, func, A1, Owner]
+TEXTS = ["list['N1']", "list[list['N1']]", "dict[str, 'N2']", "tuple['N3', ...]", "'N3'", "int | list['N2']", "'list[1'", "tuple[*tuple['N1', ...]]", "[1, None]"]
+NAMES = ["N1", "N2", "N3", "T", "S", "int", "qq"]
+MOD = types.ModuleType("m")
+sys.modules["m"] = MOD
+MOD.N1 = str
+MOD.N2 = "list['N1']"
+MOD.T = int
 FORMS = ["ClassVar", "Final", "Optional", "Literal", "LiteralString", "NoReturn", "Never", "Self", "TypeAlias", "Concatenate", "TypeGuard", "TypeIs", "Unpack", "Required", "NotRequired", "ReadOnly", "Annotated", "TypeForm"]
 KIND = {typing._GenericAlias: "plain", typing._CallableGenericAlias: "callable", typing._LiteralGenericAlias: "literal", typing._ConcatenateGenericAlias: "concat", typing._UnpackGenericAlias: "unpack"}
 
@@ -149,7 +162,7 @@ def enc(o):
     if isinstance(o, type):
         return ["c", CLS.index(o)] if o in CLS else skip(o)
     if t is str:
-        return ["s", o] if o in STRS else skip(o)
+        return ["s", o] if o in STRS or o in TEXTS or o in NAMES or o == "list[1" else skip(o)
     if t in (tuple, list):
         return ["t" if t is tuple else "l", [enc(x) for x in o]]
     if t is typing._AnnotatedAlias:
@@ -191,8 +204,49 @@ CPAR = [None if c in (NS, Generic, Protocol) or not issubclass(c, Generic) else 
 ENV = {"cls": [[out(lambda: repr(c)), type_repr(c), None if p is None else [enc(x) for x in p]] for c, p in zip(CLS, CPAR)],
        "vals": [[v, t, out(lambda: repr(x)), out(lambda: str(x)), out(lambda: type_repr(x)), crep(x), out(lambda: (hash(x), None)[1])] for v, t, x in VALS],
        "pars": [[repr(p), enc(p.__default__) if p.has_default() else None] for p in PARS],
-       "strs": [[s, repr(s), comp(s)] for s in STRS + ["m", "pm"]], "owners": [repr(o) for o in OWNERS],
+       "strs": [[s, repr(s), comp(s)] for s in [*dict.fromkeys(STRS + ["m", "pm", "list[1"] + TEXTS + NAMES)]], "owners": [repr(o) for o in OWNERS],
        "sgas": [[s._name, enc(s.__origin__)] for s in (List, Dict, Tuple, Callable)]}
+
+
+nsj = lambda d: None if d is None else [[k, enc(v)] for k, v in d.items() if not k.startswith("__")]
+OUTER = {"texts": [[s, enc(eval(s))] for s in TEXTS], "builtins": [["int", enc(int)]], "main": [["T", enc(T)], ["S", enc(S)]], "m": nsj(vars(MOD)), "own": [[], [], [], [["T", enc(T)], ["S", enc(S)]]]}
+
+
+def fref(rng):
+    return ForwardRef(rng.choice(TEXTS + NAMES * 2), module=rng.choice([None, None, "m", "pm"]), owner=rng.choice([None, *OWNERS]), is_class=rng.random() < .5, is_argument=rng.random() < .8)
+
+
+def etree(rng, d):
+    """A type with forward references."""
+    k = rng.random()
+    if d <= 0 or k < .3:
+        return rng.choice([fref(rng), fref(rng), fref(rng), int, T, None, List[T], "N1"])
+    a, b = etree(rng, d - 1), etree(rng, d - 1)
+    st = lambda x: rng.choice(TEXTS[:-1] + NAMES) if rng.random() < .4 else x
+    return rng.choice([lambda: list[st(a)], lambda: dict[st(a), st(b)], lambda: List[a], lambda: Dict[a, b], lambda: Union[a, b], lambda: Annotated[a, 1], lambda: collections.abc.Callable[[st(a)], st(b)], lambda: Callable[[a], b], lambda: tuple[st(a), ...],
+                       lambda: next(iter(tuple[st(a), ...])), lambda: Unpack[Tuple[a, b]], lambda: AP[[st(a)]], lambda: Optional[a], lambda: ClassVar[a]])()
+
+
+def rns(rng):
+    return None if rng.random() < .3 else {n: rng.choice([int, str, "N1", "N2", "N3", "list['N1']", etree(rng, 1), None, List[int]]) for n in rng.sample(NAMES[:5], rng.randrange(4))}
+
+
+class BH:
+    def __hash__(self):
+        raise ValueError("bh")
+
+
+XS = [(1, 0, 1), (1, 1, True), (1, 2, 1.0), (0, 0, 0), (2, 3, b"ab"), (3, 4, Unh()), (4, 5, BH())]
+
+
+class Base:
+    fail = None
+    seen = None
+
+    def __init_subclass__(cls, *args, **kw):
+        Base.seen = args, kw
+        if Base.fail:
+            raise Base.fail
 
 
 def leaf(rng):
@@ -282,7 +336,7 @@ def subs(rng, ps):
 
 
 WHAT = ["makefwd", "convert", "check", "check", "check", "paramexpr", "unflatten", "typerepr", "typerepr", "repr", "repr", "collect", "collect", "collect", "params", "checkspec", "unpackargs", "unpackedargs", "flatten", "dedup", "unpackedtvt", "typevarlike", "tvsubst", "pssubst", "psprep", "tvtprep", "tvtprep",
-        "classgetitem", "classgetitem", "getitem", "getitem", "getitem", "getitem", "getitem", "union", "union", "copywith", "eq", "liteq", "hashable", "form", "form", "form", "form", "sga", "sga", "sga", "reduce", "origin", "args", "strip", "strip", "mro", "mro"]
+        "classgetitem", "classgetitem", "getitem", "getitem", "getitem", "getitem", "getitem", "union", "union", "copywith", "eq", "liteq", "hashable", "form", "form", "form", "form", "sga", "sga", "sga", "reduce", "origin", "args", "strip", "strip", "mro", "mro", "evaltype", "evaltype", "evaltype", "evalfwd", "evalfwd", "initsub", "initsub", "tpcache"]
 SGAS = [List, Dict, Tuple, Callable, typing.Generator, typing.AsyncGenerator, typing.ContextManager, typing.Hashable]
 HID = {}
 
@@ -356,6 +410,20 @@ def gen(rng):
             es = [b for b in l if not isinstance(b, (type, typing._BaseGenericAlias))]
             f = lambda b: (lambda m: None if m is None else (lambda r: [enc(c) for c in r] if isinstance(r, tuple) else None)(m(tuple(l))))(getattr(b, "__mro_entries__", None))
             a["entries"] = [[enc(b), out(lambda: f(b))] for b in es]
+        elif fn in ("evaltype", "evalfwd"):
+            put("x", etree(rng, rng.choice([1, 2, 3])) if fn == "evaltype" else fref(rng))
+            h.update(g=rns(rng), loc=rns(rng), tps=rng.choice([None, (), (), (T,), (T, S)]))
+            a.update(g=nsj(h["g"]), loc=nsj(h["loc"]), tps=None if h["tps"] is None else [enc(x) for x in h["tps"]], guard=rng.sample(NAMES + TEXTS, rng.choice([0, 0, 0, 1, 3])), fmt=rng.choice([None, 1, 1, 3, 3, 4]), owner=rng.choice([None, 0, 1, 2, 3, 3]), prefer=fn == "evaltype" and rng.random() < .5, parent=rng.choice([None, {"m": rng.choice([None, "m"]), "o": rng.choice([None, 1, 3])}]))
+        elif fn == "initsub":
+            l = None if rng.random() < .15 else [rng.choice([generic(rng), generic(rng), A1[T], List[S], Dict[S, T], int, tree(rng, 1), A1[int], Generic if rng.random() < .3 else A2[T, D]]) for _ in range(rng.randrange(4))]
+            h["orig"] = l
+            a.update(orig=None if l is None else [enc(x) for x in l], inb=rng.random() < .6, named=rng.random() < .3, typed=rng.random() < .3, sup=rng.choice([None, None, None, None, {"err": ["ValueError", "sup"]}]))
+            if a["typed"]:
+                a.update(inb=True, sup=None)
+        elif fn == "tpcache":
+            xs = [rng.choice(XS) for _ in range(rng.randrange(1, 12))] if rng.random() < .8 else [(10 + i, 0, 10 + i) for i in rng.choices(range(rng.choice([3, 128, 131])), k=20)] + [(10 + i, 0, 10 + i) for i in range(rng.choice([127, 128, 129, 131]))] + [(10 + i, 0, 10 + i) for i in rng.choices(range(6), k=6)]
+            h["xs"] = [x for _, _, x in xs]
+            a.update(xs=[[v, t, {3: {"err": ["TypeError", "unhashable type: 'Unh'"]}, 4: {"err": ["ValueError", "bh"]}}.get(v)] for v, t, _ in xs], ys=[rng.choice([0, 5, 1000, {"err": ["TypeError", "te"]}, {"err": ["ValueError", "ve"]}]) for _ in range(rng.randrange(1, 6))] if len(xs) < 13 else [7], typed=rng.random() < .5)
         elif fn == "liteq":
             x = [rng.choice([*(v for _, _, v in VALS), None, "X", "int", int, (1, True), [1]][:rng.choice([5, 5, 17, 18])]) for _ in range(rng.randrange(1, 5))]
             put("l", x)
@@ -405,9 +473,11 @@ def gen(rng):
             put("l", tuple([arg(rng, 1) for _ in range(1 if type(x) is typing._AnnotatedAlias else rng.choice([1, 2, 3]))]))
     except (Skip, TypeError, AttributeError, SyntaxError, ValueError):
         return None
-    if fn in ("eq", "union", "dedup", "getitem", "classgetitem", "form", "strip", "mro", "sga") and any(unh(x) for x in h.values()):
+    if fn in ("eq", "union", "dedup", "getitem", "classgetitem", "form", "strip", "mro", "sga", "evaltype", "evalfwd", "initsub") and any(unh(x) for x in h.values()):
         return None
     c = {"mod": "corelibs", "fn": "typing." + fn, "a": a, "env": ENV, "k": len(HID)}
+    if fn in ("evaltype", "evalfwd"):
+        c["outer"] = OUTER
     HID[c["k"]] = h
     return c
 
@@ -450,6 +520,50 @@ def dictlist(r):
     return ["dict" if type(r) is dict else "list", [enc(x) for x in r]]
 
 
+EXC = {"TypeError": TypeError, "ValueError": ValueError}
+
+
+def initsub(h, a):
+    Base.fail = None
+    if a["typed"]:
+        K = types.new_class("K", (typing.TypedDict, Generic[T]))
+    else:
+        K = types.new_class("K", (Generic[T], Base) if a["inb"] else (A1, Base))
+    if "__orig_bases__" in vars(K):
+        del K.__orig_bases__
+    if h["orig"] is not None:
+        K.__orig_bases__ = tuple(h["orig"])
+    if a["named"]:
+        K.__name__ = "Protocol"
+    if a["sup"]:
+        Base.fail = ValueError("sup")
+    K.__parameters__ = None
+    try:
+        typing._generic_init_subclass(K, **({} if a["typed"] else {"a": 1, "b": K}))
+    finally:
+        Base.fail = None
+        assert a["typed"] or Base.seen == ((), {"a": 1, "b": K})
+    return [enc(x) for x in K.__parameters__]
+
+
+def tpcache(h, a):
+    k = 0
+
+    def func(x):
+        nonlocal k
+        y = a["ys"][k % len(a["ys"])]
+        k += 1
+        if isinstance(y, dict):
+            raise EXC[y["err"][0]](y["err"][1])
+        return y + k - 1
+    f = typing._tp_cache(func, typed=True) if a["typed"] else typing._tp_cache(func)
+    try:
+        return [[common.py_result(lambda: f(x)) for x in h["xs"]], k]
+    finally:
+        typing._caches.pop(func)
+        typing._cleanups.pop()
+
+
 def run(c):
     h, a, fn = HID[c["k"]], c["a"], c["fn"][7:]
     X = h.get("x")
@@ -482,6 +596,9 @@ def run(c):
           "classgetitem": lambda: enc(typing._generic_class_getitem(CLS[a["c"]], X)), "getitem": lambda: enc(X[h["i"]]), "union": lambda: enc(Union[X]), "copywith": lambda: enc(X.copy_with(h["l"])),
           "form": lambda: enc(getattr(typing, a["f"])[X]), "sga": lambda: enc(h["s"][X]), "reduce": lambda: (lambda r: [enc(r[1][0]), enc(r[1][1])])(X.__reduce__()),
           "origin": lambda: enc(typing.get_origin(X)), "args": lambda: lst(typing.get_args(X)), "strip": lambda: enc(typing._strip_annotations(X)), "mro": lambda: lst(X.__mro_entries__(tuple(h["l"]))),
+          "evaltype": lambda: enc(typing._eval_type(X, h["g"], h["loc"], h["tps"], recursive_guard=frozenset(a["guard"]), format=a["fmt"], owner=ow(), prefer_fwd_module=a["prefer"], parent_fwdref=a["parent"] and F(__forward_module__=a["parent"]["m"], __owner__=None if a["parent"]["o"] is None else OWNERS[a["parent"]["o"]]))),
+          "evalfwd": lambda: enc(typing.evaluate_forward_ref(X, owner=ow(), globals=h["g"], locals=h["loc"], type_params=h["tps"], format=a["fmt"], _recursive_guard=frozenset(a["guard"]))),
+          "initsub": lambda: initsub(h, a), "tpcache": lambda: tpcache(h, a),
           "eq": lambda: X == h["y"], "liteq": lambda: typing._LiteralGenericAlias(Literal, tuple(h["l"])) == typing._LiteralGenericAlias(Literal, tuple(h["m"])), "hashable": lambda: "err" not in (out(lambda: hash(X) and None) or ())}
     try:
         return common.py_result(fs[fn])

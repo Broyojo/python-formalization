@@ -1,4 +1,5 @@
 import PyLean.CoreLibs.TypingMod.Forms
+import PyLean.CoreLibs.TypingMod.Eval
 import PyLean.DiffCore
 
 /-! Difftest of TypingMod, difftest/corelibs_typing_diff.py. An object is a list with a letter first; `env` has the tables of the outside. -/
@@ -86,15 +87,44 @@ def envJ (j : Json) : D Env := do
   let so ← list (fun j => do match ← row j with | [a, b] => return (← a.getStr?, ← ob b) | _ => .error "sga") (← field j "sgas")
   let bad : R PStr := .error ("absent", [])
   let v (a b : Nat) := vs.lookup (a, b)
-  return { cRep := fun n => ((cl[n]?).map (·.1)).getD bad, cName := fun n => ((cl[n]?).map (·.2.1)).getD [], cPar := fun n => (cl[n]?).bind (·.2.2)
+  let E : Env :=
+         { cRep := fun n => ((cl[n]?).map (·.1)).getD bad, cName := fun n => ((cl[n]?).map (·.2.1)).getD [], cPar := fun n => (cl[n]?).bind (·.2.2)
            vRep := fun a b => ((v a b).map (·.1)).getD bad, vStr := fun a b => ((v a b).map (·.2.1)).getD bad, vTr := fun a b => ((v a b).map (·.2.2.1)).getD bad, vCr := fun a b => ((v a b).map (·.2.2.2.1)).getD bad, hashV := fun a b => (v a b).bind (·.2.2.2.2)
            sRep := fun s => ((ss.lookup s).map (·.1)).getD (cs "?"), comp := fun s => ((ss.lookup s).map (·.2)).getD (.error ("absent", [])), pRep := fun n => ((ps[n]?).map (·.1)).getD [], dflt := fun n => (ps[n]?).bind (·.2), oRep := fun n => .ok (os.getD n [])
            sgaO := fun s => (so.lookup s).getD .none
            getitem := classItem fun n => ((cl[n]?).map (·.2.1)).getD []
-           orV := fun a b => if isVal a ∧ isVal b then tErr (cs "~") else match (if isVal a then b else a) with | .cls _ | .ga .. | .tup _ | .lst _ | .none | .ell => tErr (cs "~") | _ => .error ("skip", [])
+           orV := fun _ _ => .error ("absent", [])
            noPar := fun n => ("AttributeError", cs "type object '" ++ (((cl[n]?).map (·.2.1)).getD []).drop 9 ++ cs "' has no attribute '__parameters__'") }
+  -- `|` with a str, a number, a list, a tuple or `...`: a class, an alias of a class, None and these themselves refuse it; a union, an alias of typing, a type parameter, a form and a ForwardRef call `Union`
+  return { E with orV := fun a b => match (if isVal a then b else a) with | .cls _ | .ga .. | .tup _ | .lst _ | .none | .ell | .str _ | .val .. => tErr (cs "~") | _ => unionOf E [a, b] }
 def unitJ (_ : Unit) : Json := .null
 def argsE (a : Args) : Json := enc a.ob
+/-- `ForwardRef.evaluate` of annotationlib for a text that is a name, or one of the texts whose value has no name of the test in it. `main` is the module of the owners. -/
+def outerJ (j : Json) : D Outer := do
+  let ns (j : Json) : D Ns := list (fun j => do match (← j.getArr?).toList with | [a, b] => return (← strJ a, ← ob b) | _ => .error "ns") j
+  let texts ← ns (← field j "texts")
+  let blt ← ns (← field j "builtins")
+  let main ← ns (← field j "main")
+  let m ← ns (← field j "m")
+  let own ← list ns (← field j "own")
+  let tpsOf (o : Option Nat) : Ns := match o with | some i => own.getD i [] | none => []
+  return { resolved := fun a => match a with | .fwd a .. => .ok a | _ => .error ("absent", [])
+           modDict := fun n => if n = cs "m" then some m else none
+           ownTps := tpsOf
+           eval := fun t g l tps f o => match t with
+             | .fwd a mod o' _ _ =>
+               let o := o <|> o'
+               let g := match g with | some g => g | none => match (mod.bind fun n => if n = cs "m" then some m else none) with | some d => d | none => if o.isSome then main else []
+               let tp : Ns := match tps with | some l => l.map fun p => ((match p with | .tv 0 => cs "T" | .tv 1 => cs "S" | _ => []), p) | none => tpsOf o
+               match texts.lookup a with
+               | some v => .ok v
+               | none => match (l.getD []).lookup a <|> tp.lookup a <|> g.lookup a <|> blt.lookup a with
+                 | some v => .ok v
+                 | none => if f = 3 then .ok t else .error ("NameError", cs "name '" ++ a ++ cs "' is not defined")
+             | _ => .error ("absent", []) }
+def ctxJ (a : Json) : D Ctx := do
+  let ns (k : String) : D (Option Ns) := do opt (list fun j => do match (← j.getArr?).toList with | [a, b] => return (← strJ a, ← ob b) | _ => .error "ns") (← field a k)
+  return { g := ← ns "g", l := ← ns "loc", tps := ← opt (list ob) (← field a "tps"), guard := ← list strJ (← field a "guard"), fmt := ← opt nat (← field a "fmt"), owner := ← opt nat (← field a "owner"), prefer := ← bool (← field a "prefer") }
 def handler (fn : String) (j : Json) : Option (D Json) := some do
   let E ← envJ (← field j "env")
   let a ← field j "a"
@@ -156,6 +186,17 @@ def handler (fn : String) (j : Json) : Option (D Json) := some do
     let l ← list (fun j => do match (← j.getArr?).toList with | [a, b] => return (← ob a, ← outJ (opt (list ob)) b) | _ => .error "entries") (← field a "entries")
     return res lJ (aliasMro E (fun x => decide (x ∈ g)) (fun x => (l.lookup x).getD (.ok none)) (← o "x") (← os "l"))
   | "liteq" => return res (fun b => b) (litEq E (← os "l") (← os "m"))
+  | "evaltype" => return res enc (evalType E (← outerJ (← field j "outer")) 80 (← o "x") (← ctxJ a) (← opt (fun j => do return (← opt strJ (← field j "m"), ← opt nat (← field j "o"))) (← field a "parent")))
+  | "evalfwd" => return res enc (evalFwd E (← outerJ (← field j "outer")) 80 (← o "x") (← ctxJ a))
+  | "initsub" => return res lJ (initSub E { sup := ← outJ (fun _ => return ()) (← field a "sup"), orig := ← opt (list ob) (← field a "orig"), inBases := ← b "inb", named := ← b "named", typed := ← b "typed" })
+  | "tpcache" => do  -- without `typed` an int is its own key, and another object is in a tuple, so 1 and True are two keys
+    let xs ← list (fun j => do match (← j.getArr?).toList with | [v, t, e] => return (← nat v, ← nat t, ← opt (fun j => do match ← outJ strJ j with | .error e => return e | _ => .error "h") e) | _ => .error "x") (← field a "xs")
+    let ys ← list (outJ nat) (← field a "ys")
+    let ty ← b "typed"
+    let st := xs.foldl (fun (st : List (R Nat) × List ((Nat × Nat × Option Er) × Nat) × Nat) x =>
+      let r := tpInner (fun x => x.2.2) (fun x y => x.1 = y.1 && (if ty then x.2.1 = y.2.1 else (x.2.1 = 0) = (y.2.1 = 0) : Bool)) (fun k _ => if h : 0 < ys.length then (match ys[k % ys.length]'(Nat.mod_lt _ h) with | .ok v => .ok (v + k) | e => e) else .ok k) st.2.1 st.2.2 x
+      (st.1 ++ [r.1], r.2)) ([], [], 0)
+    return okJ (arr [arr (st.1.map (res fun (n : Nat) => (n : Json))), (st.2.2 : Json)])
   | "hashable" => return okJ (hashErr E (← o "x")).isNone
   | _ => .error s!"typing.{fn}"
 end PyLean.CoreLibs.TypingMod.Diff
