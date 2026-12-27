@@ -5,6 +5,7 @@ values, exceptions and changes of the printer), and `_wrap_bytes_repr` on real b
 """
 import dataclasses
 import pprint as M
+import types
 
 import common
 
@@ -21,8 +22,15 @@ class Mine(Exception):
 
 
 def enc(v):
-    if type(v) is Obj:
+    if type(v) in (Obj, UObj, WObj):
         return ["o", v.n]
+    if type(v) is Write:
+        return ["o", v.st.n]
+    if type(v) is tuple:
+        return ["t", [enc(x) for x in v]]
+    if type(v) is list:  # what _pprint_dataclass makes of the scripted fields
+        assert len(v) == 1 and v[0][0] == "nm"
+        return enc(v[0][1])
     if type(v) is str:
         return ["s", J(v)]
     if type(v) is dict:
@@ -34,7 +42,7 @@ def dec(j):
     return Obj(j[1]) if isinstance(j, list) else j
 
 
-NAMES = dict(width="_width", indent="_indent_per_level", pending="_pending_prefix_len", expand="_expand", readable="_readable", depth="_depth", stream="_stream")
+NAMES = dict(compact="_compact", width="_width", indent="_indent_per_level", pending="_pending_prefix_len", expand="_expand", readable="_readable", depth="_depth", stream="_stream")
 
 
 def setp(p, d):
@@ -68,6 +76,25 @@ class Gen:
     pass
 
 
+class Write:
+    def __init__(self, st):
+        self.st = st
+
+    def __call__(self, x):
+        op("write", self.st, x)
+
+
+class Cls:
+    """`o.__class__`"""
+    def __init__(self, o):
+        self.o = o
+
+    __name__ = property(lambda self: t_(op("clsname", self.o)))
+
+
+MODE, NM = [""], [0]
+
+
 class Obj:
     __slots__ = ("n",)
 
@@ -94,7 +121,7 @@ class Obj:
         return o_(op("item", self, k))
 
     data = property(lambda self: o_(op("data", self)))
-    write = property(lambda self: lambda x: op("write", self, x) and None)
+    write = property(lambda self: Write(self))
 
     def getvalue(self):
         return o_(op("getvalue", self))
@@ -112,7 +139,44 @@ class Obj:
     def __delitem__(self, k):
         op("del", self, k)
 
-    __class__ = property(lambda self: type if b_(op("istype", self)) else Obj)
+    @property
+    def __class__(self):
+        if MODE[0] == "_format":
+            return type if b_(op("istype", self)) else Obj
+        if MODE[0] == "_pprint_set" and b_(op("isset", self)):
+            return set
+        return Cls(self)
+
+    def __iter__(self):
+        return o_(op("iter", self))
+
+    def __next__(self):
+        j = op("next", self)
+        if j.get("stop") or "o" not in j:
+            raise StopIteration
+        return UObj(j["o"])
+
+    def __str__(self):
+        return t_(op("text", self))
+
+    def items(self):
+        return o_(op("items", self))
+
+    def most_common(self):
+        return o_(op("most_common", self))
+
+    @property
+    def maxlen(self):
+        j = op("maxlen", self)
+        return None if j.get("none") else o_(j)
+
+    @property
+    def __dict__(self):
+        r = Gen()
+        r.items = lambda: o_(op("dictitems", self))
+        return r
+
+    nm = property(lambda self: Obj(NM[0]))
 
     @property
     def __dataclass_params__(self):
@@ -134,6 +198,27 @@ class Obj:
         return r
 
 
+for _n in ("_mapping", "default_factory", "maps", "strings", "interpolations", "value", "expression", "conversion", "format_spec"):
+    setattr(Obj, _n, property(lambda self, _n=_n: o_(op(_n, self))))
+
+
+class UObj(Obj):
+    """An item of a loop, which `for i, (key, ent) in ...` takes apart."""
+    __slots__ = ()
+
+    def __iter__(self):
+        j = op("unpack", self)
+        return iter((o_(j), Obj(j.get("o2", 0))))
+
+
+class WObj(Obj):
+    """What `_wrap_bytes_repr` gives, its own iterator."""
+    __slots__ = ()
+
+    def __iter__(self):
+        return self
+
+
 FIRST = [True]
 
 
@@ -151,6 +236,8 @@ class Name:
 
 class TypeShim(type):
     def __call__(cls, *a):
+        if MODE[0] == "_pprint_simplenamespace":
+            return NS if b_(op("isns", a[0])) else None
         return Name(a[0]) if len(a) == 1 and type(a[0]) is Obj else type(*a)
 
     def __instancecheck__(cls, o):
@@ -167,7 +254,29 @@ class Table:
         return (lambda self, *a: op("printer", *a) and None) if b_(op("dispatch", o)) else None
 
 
+NS = object()
+
+
+class ItemsView(type):
+    def __instancecheck__(cls, o):
+        return b_(op("isitems", o))
+
+
 class Scripted(P):
+    _dict_items_view = ItemsView("V", (), {})
+
+    def _write_indent_padding(self, w):
+        op("_write_indent_padding", w)
+
+    def _child_indent(self, *a):
+        return i_(op("_child_indent", *a))
+
+    def _format_block_start(self, *a):
+        return t_(op("_format_block_start", *a))
+
+    def _format_block_end(self, *a):
+        return t_(op("_format_block_end", *a))
+
     _dispatch = Table()
 
     def _safe_repr(self, *a):
@@ -184,6 +293,10 @@ class Scripted(P):
 
     def _pprint_dataclass(self, *a):
         op("_pprint_dataclass", *a)
+
+
+for _n in ("_format_items", "_format_dict_items", "_format_namespace_items", "_format_child", "_pprint_dict", "_pprint_bytes"):
+    setattr(Scripted, _n, lambda self, *a, _n=_n: op(_n, *a) and None)
 
 
 class Fake:
@@ -205,7 +318,39 @@ class Sys:
     stdout = property(lambda self: o_(op("stdout")))
 
 
+class Types:
+    SimpleNamespace = NS
+
+
+def fields(o):
+    NM[0] = op("fields", o).get("o", 0)
+    f, g = Gen(), Gen()
+    f.name, f.repr, g.name, g.repr = "nm", True, "other", False
+    return [g, f]
+
+
+SHIMS = dict(repr=lambda o: o_(op("repr", o)) if type(o) is Obj else repr(o), sorted=lambda o, key: o_(op("sorted", key is M._safe_tuple, o)),
+             list=lambda o: o_(op("list", o)), bytes=lambda o: o_(op("bytes", o)))
+
+
 def with_shims(f):
+    if MODE[0].startswith("_pprint"):
+        for k, v in SHIMS.items():
+            setattr(M, k, v)
+        M._types, wrap = Types, M._wrap_bytes_repr
+        M._wrap_bytes_repr = lambda *a: WObj(op("wrap", *a).get("o", 0))
+        fs, dataclasses.fields = dataclasses.fields, fields
+        try:
+            return with_shims1(f)
+        finally:
+            M._wrap_bytes_repr, dataclasses.fields = wrap, fs
+            for k in SHIMS:
+                delattr(M, k)
+            M._types = types
+    return with_shims1(f)
+
+
+def with_shims1(f):
     M.id = lambda o: 1000 + o.n if type(o) is Obj else 0
     M.type = shim
     M._StringIO = lambda: o_(op("StringIO"))
@@ -225,6 +370,7 @@ def run_python(c):
     if fn == "wrap":
         return {"ok": [J(x) for x in M._wrap_bytes_repr(bytes(c["o"]), c["width"], c["allowance"])]}
     LOG[:], TAPE[:], FIRST[:] = [], list(c["tape"]), [True]
+    MODE[0] = {"str": "_pprint_str"}.get(fn, fn)
     p = SELF[0] = object.__new__(Scripted)
     p._depth, p._indent_per_level, p._width, p._stream, p._compact, p._expand = None, 1, 80, Obj(90), False, False
     p._sort_dicts, p._underscore_numbers, p._pending_prefix_len, p._readable, p._recursive = Obj(91), Obj(92), 0, True, False
@@ -269,7 +415,9 @@ def run_python(c):
         "m.pp": (pp, same),
         "m.saferepr": (lambda: module(REAL["saferepr"], v[0]), enc), "m.isreadable": (lambda: module(REAL["isreadable"], v[0]), enc),
         "m.isrecursive": (lambda: module(REAL["isrecursive"], v[0]), enc),
-    }[fn]
+        "str": (lambda: P._pprint_str(p, U(c["text"]), *six[1:]), same),
+    }
+    f = f[fn] if fn in f else (lambda: getattr(P, fn)(p, *six), same)
 
     def go():
         try:
@@ -286,10 +434,18 @@ FNS = ["lt", "lt", "tuple", "recursion", "init", "init", "init", "pprint", "pfor
        "m.pformat", "m.pp", "m.saferepr", "m.isreadable", "m.isrecursive"]
 
 
-def item(rng):
-    j = {"o": rng.randrange(1, 9), "b": rng.random() < .6, "i": rng.choice([0, 1, 2, 3, 5, 8, 20, 80, 100]), "t": J(rng.choice(["", "a", "b", "ab", "é", "<class 'a'>"])),
+PR = ["_pprint_dataclass", "_pprint_dict", "_pprint_frozendict", "_pprint_ordered_dict", "_pprint_dict_view", "_pprint_mapping_abc_view", "_pprint_list",
+      "_pprint_tuple", "_pprint_set", "_pprint_bytes", "_pprint_bytearray", "_pprint_mappingproxy", "_pprint_simplenamespace", "_format_dict_items",
+      "_format_namespace_items", "_format_items", "_format_items", "_format_items", "_pprint_default_dict", "_pprint_counter", "_pprint_chain_map",
+      "_pprint_chain_map", "_pprint_deque", "_pprint_template", "_pprint_interpolation"]
+
+
+def item(rng, loop=False):
+    j = {"o": rng.randrange(1, 9), "o2": rng.randrange(1, 9), "stop": rng.random() < (.12 if loop else .3), "none": rng.random() < .5, "b": rng.random() < .6, "i": rng.choice([0, 1, 2, 3, 5, 8, 20, 80, 100]), "t": J(rng.choice(["", "a", "b", "ab", "é", "<class 'a'>"])),
          "r": [["o", rng.randrange(9)], rng.choice([True, False, ["o", 1], None]), rng.choice([True, False, False, ["o", 2]])]}
-    if rng.random() < .1:
+    if loop:
+        j["i"] = rng.choice([0, 1, 1, 2, 2, 3, 3, 4, 5, 8, 20])
+    if rng.random() < (.03 if loop else .1):
         j["raise"] = rng.choice([["ValueError", "v"], ["TypeError", "t"], ["TypeError", "t"], ["Mine", "m"]])
     if rng.random() < .15:
         j["set"] = state(rng, .3)
@@ -307,6 +463,17 @@ def gen_case(rng):
         n = rng.choice([0, 1, 2, 3, 4, 5, 7, 8, 9, 12, 16, 24, 30, rng.randrange(60)])
         o = [rng.choice([97, 97, 97, 0, 39, 34, 92, 10, 255, rng.randrange(256)]) for _ in range(n)]
         return dict(mod="textlibs", fn="pp.wrap", o=o, width=rng.choice([-1, 0, 1, 7, 11, 15, 16, 20, 40]), allowance=rng.choice([0, 1, 1, 2, 5]))
+    if rng.random() < .2:
+        t = "".join(rng.choice(["a", "bcd", "'", '"', " ", " ", "  ", "\n", "\r\n", "\t", "é", "\x85", "\x1c", "\u2028", "\xa0", "\ud800", "word", "longerword"])
+                    for _ in range(rng.choice([0, 1, 2, 5, 9, 20])))
+        return dict(mod="textlibs", fn="pp.str", text=J(t), args=[None, ["o", 10], ["o", 11]], tape=[item(rng, True) for _ in range(rng.choice([0, 40, 40]))],
+                    state=dict(width=rng.choice([1, 5, 10, 14, 20, 80]), expand=rng.random() < .4, indent=rng.choice([0, 1, 4])), level=rng.choice([0, 1, 1, 2]),
+                    indent=rng.choice([0, 1, 4]), allowance=rng.choice([0, 1, 3]))
+    if rng.random() < .6:
+        st = state(rng, .5)
+        s = [st, dict(st, compact=rng.random() < .6)][rng.random() < .5]
+        return dict(mod="textlibs", fn="pp." + rng.choice(PR), args=[["o", rng.randrange(10, 14)] for _ in range(3)], tape=[item(rng, True) for _ in range(rng.choice([0, 5, 12, 25, 40]))],
+                    state=s, level=rng.choice([0, 1, 1, 2]), indent=rng.choice([0, 1, 4]), allowance=rng.randrange(4))
     fn = rng.choice(FNS)
     obj = lambda: ["o", rng.randrange(10, 20)]
     args = [obj() for _ in range(9)]

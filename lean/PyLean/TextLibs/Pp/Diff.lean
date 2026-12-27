@@ -1,7 +1,7 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.HtmlDiff
 import PyLean.TextLibs.ReApi
-import PyLean.TextLibs.Pp.Model
+import PyLean.TextLibs.Pp.StrP
 
 /-!
 `pp.*` difftest cases, see difftest/textlibs_pprint.py. Every operation on an object and every other method of the printer writes a line to a log and
@@ -20,15 +20,17 @@ inductive V where
   | str (t : T)
   | dict
   | obj (n : Nat)
-  deriving Inhabited, DecidableEq
+  | tup (l : List V)
+  deriving Inhabited
 
 structure D where
   tape : List Json := []
   log : List Json := []
 abbrev DM := M D V
 
-def vJ : V → Json
+partial def vJ : V → Json
   | .none => Json.null | .bool b => toJson b | .int n => toJson n | .str t => toJson [toJson "s", toJson t] | .dict => "dict" | .obj n => toJson [toJson "o", toJson n]
+  | .tup l => toJson [toJson "t", toJson (l.map vJ)]
 def J (t : T) : Json := toJson t
 def decV (j : Json) : V := match j with
   | .null => .none
@@ -50,6 +52,7 @@ def setP (s : PS D V) (j : Json) : PS D V :=
   let s := match j.getObjVal? "indent" with | .ok x => { s with indentPer := jI x } | _ => s
   let s := match j.getObjVal? "pending" with | .ok x => { s with pending := jI x } | _ => s
   let s := match j.getObjVal? "expand" with | .ok x => { s with expand := jB x } | _ => s
+  let s := match j.getObjVal? "compact" with | .ok x => { s with compact := jB x } | _ => s
   let s := match j.getObjVal? "readable" with | .ok x => { s with readable := jB x } | _ => s
   let s := match j.getObjVal? "depth" with | .ok x => { s with depth := decV x } | _ => s
   match j.getObjVal? "stream" with | .ok x => { s with stream := decV x } | _ => s
@@ -80,9 +83,9 @@ def dW : World D V where
   bool := .bool
   int := .int
   str := .str
-  isNone := fun v => v = .none
+  isNone := fun v => match v with | .none => true | _ => false
   id := idOf
-  truth := fun v => match v with | .none => pure false | .bool b => pure b | .int n => pure (n != 0) | .str t => pure (!t.isEmpty) | .dict => pure false | v => B "bool" [v]
+  truth := fun v => match v with | .none => pure false | .bool b => pure b | .int n => pure (n != 0) | .str t => pure (!t.isEmpty) | .dict => pure false | .tup l => pure (!l.isEmpty) | v => B "bool" [v]
   toInt := fun v => match v with | .int n => pure n | .bool b => pure (if b then 1 else 0) | v => I "int" [v]
   leZero := fun v => match v with | .int n => pure (n ≤ 0) | .bool b => pure (!b) | v => B "le0" [v]
   len := fun v => match v with | .str t => pure t.length | v => do let n ← I "len" [v]; return n
@@ -129,6 +132,51 @@ def outJ {α : Type} (enc : α → Json) (r : Out PyExc (PS D V) α) : Json :=
     toJson [vJ s.depth, toJson s.indentPer, toJson s.width, vJ s.stream, toJson s.compact, toJson s.expand, vJ s.sort, vJ s.underscore, toJson s.pending,
       toJson s.readable, toJson s.recursive]]
 
+def dW2 : World2 D V := { dW with
+  clsName := fun v => X "clsname" [v]
+  attr := fun n v => do let j ← opX [toJson n, vJ v]; return if n == "maxlen" && jB (fld j "none") then .none else .obj (jN (fld j "o"))
+  meth := fun n v => O n [v]
+  dictItems := fun v => O "dictitems" [v]
+  reprO := fun v => O "repr" [v]
+  sorted := fun b v => O "sorted" [.bool b, v]
+  toList := fun v => O "list" [v]
+  toBytes := fun v => O "bytes" [v]
+  tuple := .tup
+  iter := fun v => O "iter" [v]
+  next := fun v => do let j ← opX [toJson "next", vJ v]; return match j.getObjVal? "o" with | .ok n => if jB (fld j "stop") then none else some (.obj (jN n)) | _ => none
+  unpack := fun v => do let j ← opX [toJson "unpack", vJ v]; return (.obj (jN (fld j "o")), .obj (jN (fld j "o2")))
+  isNamespace := fun v => B "isns" [v]
+  isSet := fun v => B "isset" [v]
+  isItemsView := fun v => B "isitems" [v]
+  fields := fun v => O "fields" [v]
+  text := fun v => X "text" [v]
+  wrap := fun v a b => O "wrap" [v, .int a, .int b] }
+def posL (p : Pos V) : List V := [p.st, .int p.indent, .int p.allowance, p.ctx, .int p.level]
+def dS2 : Meths2 D V where
+  repr := fun o c l => O "_repr" [o, c, .int l]
+  format_ := fun o p => N "_format" (o :: posL p)
+  formatItems := fun o p => N "_format_items" (o :: posL p)
+  dictItems := fun o p => N "_format_dict_items" (o :: posL p)
+  nsItems := fun o p => N "_format_namespace_items" (o :: posL p)
+  formatChild := fun o p n => N "_format_child" (o :: posL p ++ [.int n])
+  pprintDict := fun o p => N "_pprint_dict" (o :: posL p)
+  pprintBytes := fun o p => N "_pprint_bytes" (o :: posL p)
+  blockStart := fun t i => X "_format_block_start" [.str t, .int i]
+  blockEnd := fun t i => X "_format_block_end" [.str t, .int i]
+  childIndent := fun a b => I "_child_indent" [.int a, .int b]
+  padding := fun st => N "_write_indent_padding" [st]
+
+/-- The printers. -/
+def printers (n : Nat) : String → Option (V → Pos V → DM Unit)
+  | "_pprint_dataclass" => dataclassP dW2 dS2 | "_pprint_dict" => dictP dW2 dS2 | "_pprint_frozendict" => frozendictP dW2 dS2
+  | "_pprint_ordered_dict" => orderedP dW2 dS2 | "_pprint_dict_view" => viewP dW2 dS2 | "_pprint_mapping_abc_view" => abcViewP dW2 dS2
+  | "_pprint_list" => listP dW2 dS2 | "_pprint_tuple" => tupleP dW2 dS2 | "_pprint_set" => setP' dW2 dS2 | "_pprint_bytes" => bytesP dW2 dS2 n
+  | "_pprint_bytearray" => bytearrayP dW2 dS2 | "_pprint_mappingproxy" => proxyP dW2 dS2 | "_pprint_simplenamespace" => namespaceP dW2 dS2
+  | "_format_dict_items" => dictItemsP dW2 dS2 n | "_format_namespace_items" => nsItemsP dW2 dS2 n | "_format_items" => formatItemsP dW2 dS2 n
+  | "_pprint_default_dict" => defaultP dW2 dS2 | "_pprint_counter" => counterP dW2 dS2 | "_pprint_chain_map" => chainP dW2 dS2 n
+  | "_pprint_deque" => dequeP dW2 dS2 | "_pprint_template" => templateP dW2 dS2 | "_pprint_interpolation" => interpolationP dW2 dS2
+  | _ => none
+
 def run (fn : String) (j : Json) : Except String Json := do
   if fn == "pp.wrap" then
     return ok (toJson ((wrapBytes Re.bytesRepr (← nats (fld j "o")) (jI (fld j "width")) (jI (fld j "allowance"))).map fun p => J (Re.bytesRepr p)))
@@ -159,13 +207,16 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "child" => return oU (formatChild dS (v 0) (v 1) (i "indent") (i "allowance") (v 2) (i "level") (i "prefix"))
   | "padding" => return oU (writePadding dW (v 0))
   | "user_dict" | "user_list" | "user_string" => return oU (userB dW dS (v 0) (v 1) (i "indent") (i "allowance") (v 2) (i "level"))
+  | "str" => return oU (strP dW2 dS2 UnicodeObj.unicodeRepr (jT (fld j "text")) ⟨v 1, i "indent", i "allowance", v 2, i "level"⟩)
   | "m.pprint" => return oU (pprintF dF (v 0) a)
   | "m.pformat" => return oV (pformatF dW dF (v 0) a)
   | "m.pp" => return oU (ppF dF (v 0) [v 1, v 2] (v 3) [(cs "compact", v 4)])
   | "m.saferepr" => return oV (safereprF dW dF (v 0))
   | "m.isreadable" => return oV (isreadableF dW dF (v 0))
   | "m.isrecursive" => return oV (isrecursiveF dW dF (v 0))
-  | _ => throw s!"unknown fn {fn}"
+  | f => match printers (s.u.tape.length + 5) f with
+    | some m => return oU (m (v 0) ⟨v 1, i "indent", i "allowance", v 2, i "level"⟩)
+    | none => throw s!"unknown fn {fn}"
 where ok (j : Json) : Json := Json.mkObj [("ok", j)]
 
 end PyLean.TextLibs.Pp
