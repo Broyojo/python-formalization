@@ -75,8 +75,6 @@ structure World (U O : Type) where
   doc : O → M U O
   clean : O → M U T
   nohelp : T → M U T
-  /-- The order in which a set of these texts is listed -/
-  order : List T → List T
 
 section
 variable {U O : Type} (W : World U O)
@@ -84,17 +82,19 @@ variable {U O : Type} (W : World U O)
 /-- `except <kind>:` with the body `k` -/
 def on {α : Type} (p : PyExc → Bool) (k : M U α) (e : PyExc) : Option (M U α) := if p e = true then some k else .none
 
+/-- `if x is not None: self.n = x else: self.n = alt`, :90-97 -/
+def put (n : T) (x : O) (alt : M U O) : M U Unit := if W.isNone x = false then W.set n x else do W.set n (← alt)
 /-- `Cmd.__init__(completekey, stdin, stdout)`, :79-99 -/
 def init (key stdin stdout : O) : M U Unit := do
-  if W.isNone stdin = false then W.set (cs "stdin") stdin else W.set (cs "stdin") (← W.sysIn)
-  if W.isNone stdout = false then W.set (cs "stdout") stdout else W.set (cs "stdout") (← W.sysOut)
+  put W (cs "stdin") stdin W.sysIn
+  put W (cs "stdout") stdout W.sysOut
   W.set (cs "cmdqueue") W.nil
   W.set (cs "completekey") key
 
-/-- `self.use_rawinput and self.completekey`, :108, :151 -/
+/-- `self.use_rawinput and self.completekey`, :109, :153 -/
 def rawKey : M U Bool := do
   if (← W.raw) = true then return decide ((← W.txt (cs "completekey")) ≠ []) else return false
-/-- The command for `readline`, :113-120 -/
+/-- The command for `readline`, :114-121 -/
 def command : M U T := do
   if (← W.backend) = cs "editline" then
     if (← W.txt (cs "completekey")) = cs "tab" then return cs "bind ^I rl_complete"
@@ -107,7 +107,7 @@ def setup : M U Unit := do
   W.bind (← command W)
 /-- `line.rstrip('\r\n')` -/
 def chomp (s : T) : T := (s.reverse.dropWhile fun c => c = 10 ∨ c = 13).reverse
-/-- The next line, :130-145 -/
+/-- The next line, :132-147 -/
 def nextLine : M U T := do
   match ← W.pop with
   | some l => return l
@@ -118,7 +118,7 @@ def nextLine : M U T := do
       W.flush
       let l ← W.readline
       if l = [] then return cs "EOF" else return chomp l
-/-- `while not stop:`, whose first pass is always made, :129-148 -/
+/-- `while not stop:`, whose first pass is always made, :130-150 -/
 def loop : Nat → M U Unit
   | 0 => raise .modelFuel
   | n + 1 => do
@@ -129,15 +129,23 @@ def loop : Nat → M U Unit
     if (← W.truth s) = true then return () else loop n
 def restore : M U Unit := do
   if (← rawKey W) = true then tryX (do W.imp; W.setCompleter (← W.attr (cs "old_completer"))) (on W.isImport (return ()))
+/-- :110-124 -/
+def trySetup (b : Bool) : M U Unit := if b = true then tryX (setup W) (on W.isImport (return ())) else return ()
+/-- What is inside of `try:`, :126-151 -/
+def setIntro (intro : O) : M U Unit := if W.isNone intro = false then W.set (cs "intro") intro else return ()
+def showIntro : M U Unit := do
+  if (← W.truth (← W.attr (cs "intro"))) = true then W.out ((← W.text (← W.attr (cs "intro"))) ++ cs "\n") else return ()
+def body (n : Nat) (intro : O) : M U Unit := do
+  setIntro W intro
+  showIntro W
+  loop W n
+  W.postloop
 /-- `Cmd.cmdloop(intro)`, :101-158, with at most `n` lines -/
 def cmdloop (n : Nat) (intro : O) : M U Unit := do
   W.preloop
-  if (← rawKey W) = true then tryX (setup W) (on W.isImport (return ()))
-  finallyX (do
-    if W.isNone intro = false then W.set (cs "intro") intro
-    if (← W.truth (← W.attr (cs "intro"))) = true then W.out ((← W.text (← W.attr (cs "intro"))) ++ cs "\n")
-    loop W n
-    W.postloop) (restore W)
+  let b ← rawKey W
+  trySetup W b
+  finallyX (body W n intro) (restore W)
 
 /-- `precmd`, `postcmd`, `preloop`, `postloop`, :161-181 -/
 def precmd (line : T) : M U T := return line
@@ -147,7 +155,7 @@ def postloop : M U Unit := return ()
 
 def lstrip (s : T) : T := s.dropWhile UnicodeObj.isSpace
 def strip (s : T) : T := (lstrip (lstrip s).reverse).reverse
-/-- `while i < n and line[i] in self.identchars: i = i+1`, :198-199 -/
+/-- `while i < n and line[i] in self.identchars: i = i+1`, :199 -/
 def scan (id : T) : T → Nat
   | [] => 0
   | c :: r => if c ∈ id then scan id r + 1 else 0
@@ -187,6 +195,14 @@ def withPrefix (p : T) (names : List T) : List T := (names.filter fun a => p.isP
 /-- `Cmd.completenames(text, *ignored)`, :257-259; `a[3:]` there -/
 def completenames (text : T) : M U (List T) := do
   return ((← W.names).filter fun a => (cs "do_" ++ text).isPrefixOf a).map (·.drop 3)
+/-- The function to ask, :274-284 -/
+def compfunc (line : T) (b : Int) : M U O :=
+  if b > 0 then do
+    let x ← W.parse line
+    match x.1 with
+    | .none | some [] => W.attr (cs "completedefault")
+    | some cmd => tryX (W.attr (cs "complete_" ++ cmd)) (on W.isAttr (W.attr (cs "completedefault")))
+  else W.attr (cs "completenames")
 /-- `Cmd.complete(text, state)`, :261-289 -/
 def complete (text : T) (state : Int) : M U O := do
   if state = 0 then
@@ -196,12 +212,7 @@ def complete (text : T) (state : Int) : M U O := do
     let stripped : Int := orig.length - line.length
     let b := (← W.beg) - stripped
     let e := (← W.end_) - stripped
-    let f ← if b > 0 then do
-        let (cmd, _, _) ← W.parse line
-        match cmd with
-        | .none | some [] => W.attr (cs "completedefault")
-        | some cmd => tryX (W.attr (cs "complete_" ++ cmd)) (on W.isAttr (W.attr (cs "completedefault")))
-      else W.attr (cs "completenames")
+    let f ← compfunc W line b
     W.set (cs "completion_matches") (← W.comp f text line b e)
   tryX (do W.item (← W.attr (cs "completion_matches")) state) (on W.isIndex (return W.none))
 /-- `Cmd.get_names()`, :291-294 -/
@@ -210,13 +221,20 @@ def getNames : M U (List T) := W.dir
 def dedup : List T → List T
   | [] => []
   | a :: r => if a ∈ r then dedup r else a :: dedup r
-/-- `Cmd.complete_help(*args)`, :296-300, for at least one argument -/
+/-- `sorted(l)`, by insertion: any sort gives this list, because texts that are equal are the same -/
+def insert (a : T) : List T → List T
+  | [] => [a]
+  | b :: r => if a ≤ b then a :: b :: r else b :: insert a r
+def sorted : List T → List T
+  | [] => []
+  | a :: r => insert a (sorted r)
+/-- `Cmd.complete_help(*args)`, :296-300, for at least one argument. The order of the list there is that of a set; here it is sorted. -/
 def completeHelp (text : T) (rest : List T) : M U (List T) := do
   let commands ← W.cnames (text :: rest)
   let topics := ((← W.names).filter fun a => (cs "help_" ++ text).isPrefixOf a).map (·.drop 5)
-  return W.order (dedup (commands ++ topics))
+  return sorted (dedup (commands ++ topics))
 
-/-- `do_help(arg)` for an `arg` that is not empty, :303-322 -/
+/-- `do_help(arg)` for an `arg` that is not empty, :304-321 -/
 def helpOne (arg : T) : M U Unit := do
   match ← tryX (do return some (← W.attr (cs "help_" ++ arg))) (on W.isAttr (return .none)) with
   | some f => W.call0 f
@@ -229,7 +247,7 @@ def helpOne (arg : T) : M U Unit := do
         return true
       else return false) (on W.isAttr (return false))
     if done = false then W.out ((← W.nohelp arg) ++ cs "\n")
-/-- The loop over the names, :334-345: the commands with and without help, and the topics that are left -/
+/-- The loop over the names, :333-345: the commands with and without help, and the topics that are left -/
 def helpLoop : List T → T → List T → M U (List T × List T × List T)
   | [], _, topics => return ([], [], topics)
   | n :: r, prev, topics => do
@@ -244,7 +262,6 @@ def helpLoop : List T → T → List T → M U (List T × List T × List T)
         let (d, u, t) ← helpLoop r n topics
         return if b = true then (cmd :: d, u, t) else (d, cmd :: u, t)
     else helpLoop r prev topics
-def sorted (l : List T) : List T := l.mergeSort fun a b => decide (a ≤ b)
 def helpAll : M U Unit := do
   let names ← W.names
   let topics := dedup ((names.filter fun n => n.take 5 = cs "help_").map (·.drop 5))
@@ -268,20 +285,20 @@ end
 
 /-! ### `columnize`, :359-414 -/
 
-/-- The loop over the rows of a column, :386-391: the longest of the items from `i` in steps of one, for `k` rows -/
+/-- The loop over the rows of a column, :384-390: the longest of the items from `i` in steps of one, for `k` rows -/
 def colWidth (l : List T) (i : Nat) : Nat → Nat → Nat
   | 0, w => w
   | k + 1, w => match l[i]? with
     | none => w
     | some x => colWidth l (i + 1) k (max w x.length)
-/-- The loop over the columns, :384-395: the widths and `totwidth`, which stops when that is over `width` -/
+/-- The loop over the columns, :383-394: the widths and `totwidth`, which stops when that is over `width` -/
 def cols (l : List T) (width : Int) (nrows : Nat) : Nat → Nat → Int → List Nat × Int
   | 0, _, tot => ([], tot)
   | k + 1, col, tot =>
     let w := colWidth l (nrows * col) nrows 0
     let tot := tot + w + 2
     if tot > width then ([w], tot) else let r := cols l width nrows k (col + 1) tot; (w :: r.1, r.2)
-/-- The loop over the numbers of rows, :380-401: the first that fits, else one column -/
+/-- The loop over the numbers of rows, :379-400: the first that fits, else one column -/
 def pick (l : List T) (width : Int) : Nat → Nat → Nat × Nat × List Nat
   | 0, _ => (l.length, 1, [0])
   | k + 1, nrows =>
@@ -297,7 +314,7 @@ def ljust (x : T) (w : Nat) : T := x ++ List.replicate (w - x.length) 32
 def pad : List T → List Nat → List T
   | x :: r, w :: ws => ljust x w :: pad r ws
   | l, _ => l
-/-- One line, :403-414 -/
+/-- One line, :402-414 -/
 def row (l : List T) (nrows ncols : Nat) (ws : List Nat) (r : Nat) : T :=
   let texts := (List.range ncols).map fun c => (l[r + nrows * c]?).getD []
   joinT (cs "  ") (pad (texts.reverse.dropWhile (· = [])).reverse ws)

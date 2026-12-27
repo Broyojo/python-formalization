@@ -77,7 +77,6 @@ def tW (ident : T) : World St T where
   doc o := ask "doc" [o] [] jT
   clean o := ask "clean" [o] [] jT
   nohelp t := ask "nohelp" [t] [] jT
-  order := sorted
 
 def run (fn : String) (j : Json) : Except String Json := do
   let W := tW (jT (fld j "ident"))
