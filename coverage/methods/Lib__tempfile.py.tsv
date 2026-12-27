@@ -1,76 +1,76 @@
 file	line	endline	name	signature	status	entry	note
-Lib/tempfile.py	78	84	_exists	_exists(fn)	todo		awaiting re-review: tf-names
-Lib/tempfile.py	87	113	_infer_return_type	_infer_return_type(*args)	todo		awaiting re-review: tf-names
-Lib/tempfile.py	116	131	_sanitize_params	_sanitize_params(prefix, suffix, dir)	todo		awaiting re-review: tf-names
-Lib/tempfile.py	145	150	_RandomNameSequence.rng	rng(self)	todo		awaiting re-review: tf-names
-Lib/tempfile.py	152	153	_RandomNameSequence.__iter__	__iter__(self)	todo		awaiting re-review: tf-names
-Lib/tempfile.py	155	156	_RandomNameSequence.__next__	__next__(self)	todo		awaiting re-review: tf-names
-Lib/tempfile.py	158	183	_candidate_tempdir_list	_candidate_tempdir_list()	todo		awaiting re-review: tf-tempdir
-Lib/tempfile.py	185	225	_get_default_tempdir	_get_default_tempdir(dirlist=None)	todo		awaiting re-review: tf-tempdir
-Lib/tempfile.py	229	240	_get_candidate_names	_get_candidate_names()	todo		awaiting re-review: tf-names
-Lib/tempfile.py	243	268	_mkstemp_inner	_mkstemp_inner(dir, pre, suf, flags, output_type)	todo		awaiting re-review: tf-make,tf-law-tries
-Lib/tempfile.py	270	275	_dont_follow_symlinks	_dont_follow_symlinks(func, path, *args)	todo		awaiting re-review: tf-perms
-Lib/tempfile.py	277	283	_resetflags	_resetflags(path)	todo		awaiting re-review: tf-perms
-Lib/tempfile.py	285	287	_resetperms	_resetperms(path)	todo		awaiting re-review: tf-perms
-Lib/tempfile.py	296	302	_resetperms_fd	_resetperms_fd(dir_fd, path)	todo		awaiting re-review: tf-perms
-Lib/tempfile.py	309	337	_resetperms_at	_resetperms_at(name, dir_fd, path)	todo		awaiting re-review: tf-perms
-Lib/tempfile.py	342	344	gettempprefix	gettempprefix()	todo		awaiting re-review: tf-names
-Lib/tempfile.py	346	348	gettempprefixb	gettempprefixb()	todo		awaiting re-review: tf-names
-Lib/tempfile.py	352	362	_gettempdir	_gettempdir()	todo		awaiting re-review: tf-tempdir
-Lib/tempfile.py	364	366	gettempdir	gettempdir()	todo		awaiting re-review: tf-tempdir
-Lib/tempfile.py	368	370	gettempdirb	gettempdirb()	todo		awaiting re-review: tf-tempdir
-Lib/tempfile.py	372	408	mkstemp	mkstemp(suffix=None, prefix=None, dir=None, text=False)	todo		awaiting re-review: tf-make
-Lib/tempfile.py	411	453	mkdtemp	mkdtemp(suffix=None, prefix=None, dir=None)	todo		awaiting re-review: tf-make
-Lib/tempfile.py	455	484	mktemp	mktemp(suffix='', prefix=template, dir=None)	todo		awaiting re-review: tf-make
-Lib/tempfile.py	495	507	_TemporaryFileCloser.__init__	__init__(self, file, name, delete=True, delete_on_close=True, warn_message='Implicitly cleaning up unknown file')	todo		awaiting re-review: tf-closer
-Lib/tempfile.py	509	523	_TemporaryFileCloser.cleanup	cleanup(self, windows=_os.name == 'nt', unlink=_os.unlink)	todo		awaiting re-review: tf-closer
-Lib/tempfile.py	525	532	_TemporaryFileCloser.close	close(self)	todo		awaiting re-review: tf-closer
-Lib/tempfile.py	534	538	_TemporaryFileCloser.__del__	__del__(self)	todo		awaiting re-review: tf-closer
-Lib/tempfile.py	549	558	_TemporaryFileWrapper.__init__	__init__(self, file, name, delete=True, delete_on_close=True)	todo		awaiting re-review: tf-wrapper
-Lib/tempfile.py	560	562	_TemporaryFileWrapper.__repr__	__repr__(self)	todo		awaiting re-review: tf-wrapper
-Lib/tempfile.py	564	581	_TemporaryFileWrapper.__getattr__	__getattr__(self, name)	todo		awaiting re-review: tf-wrapper
-Lib/tempfile.py	585	587	_TemporaryFileWrapper.__enter__	__enter__(self)	todo		awaiting re-review: tf-wrapper
-Lib/tempfile.py	591	594	_TemporaryFileWrapper.__exit__	__exit__(self, exc, value, tb)	todo		awaiting re-review: tf-wrapper
-Lib/tempfile.py	596	600	_TemporaryFileWrapper.close	close(self)	todo		awaiting re-review: tf-wrapper
-Lib/tempfile.py	603	610	_TemporaryFileWrapper.__iter__	__iter__(self)	todo		awaiting re-review: tf-wrapper
-Lib/tempfile.py	612	672	NamedTemporaryFile	NamedTemporaryFile(mode='w+b', buffering=-1, encoding=None, newline=None, suffix=None, prefix=None, dir=None, delete=True, *, errors=None, delete_on_close=True)	todo		awaiting re-review: tf-files
-Lib/tempfile.py	685	758	TemporaryFile	TemporaryFile(mode='w+b', buffering=-1, encoding=None, newline=None, suffix=None, prefix=None, dir=None, *, errors=None)	todo		awaiting re-review: tf-files
-Lib/tempfile.py	767	782	SpooledTemporaryFile.__init__	__init__(self, max_size=0, mode='w+b', buffering=-1, encoding=None, newline=None, suffix=None, prefix=None, dir=None, *, errors=None)	todo		awaiting re-review: tf-spooled
-Lib/tempfile.py	786	790	SpooledTemporaryFile._check	_check(self, file)	todo		awaiting re-review: tf-spooled
-Lib/tempfile.py	792	805	SpooledTemporaryFile.rollover	rollover(self)	todo		awaiting re-review: tf-spooled,tf-law-rollover
-Lib/tempfile.py	813	816	SpooledTemporaryFile.__enter__	__enter__(self)	todo		awaiting re-review: tf-spooled
-Lib/tempfile.py	818	819	SpooledTemporaryFile.__exit__	__exit__(self, exc, value, tb)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	822	823	SpooledTemporaryFile.__iter__	__iter__(self)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	825	833	SpooledTemporaryFile.__del__	__del__(self)	todo		awaiting re-review: tf-spooled
-Lib/tempfile.py	835	836	SpooledTemporaryFile.close	close(self)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	839	840	SpooledTemporaryFile.closed	closed(self)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	843	844	SpooledTemporaryFile.encoding	encoding(self)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	847	848	SpooledTemporaryFile.errors	errors(self)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	850	852	SpooledTemporaryFile.fileno	fileno(self)	todo		awaiting re-review: tf-spooled
-Lib/tempfile.py	854	855	SpooledTemporaryFile.flush	flush(self)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	857	858	SpooledTemporaryFile.isatty	isatty(self)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	861	865	SpooledTemporaryFile.mode	mode(self)	todo		awaiting re-review: tf-spooled
-Lib/tempfile.py	868	872	SpooledTemporaryFile.name	name(self)	todo		awaiting re-review: tf-spooled
-Lib/tempfile.py	875	876	SpooledTemporaryFile.newlines	newlines(self)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	878	879	SpooledTemporaryFile.readable	readable(self)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	881	882	SpooledTemporaryFile.read	read(self, *args)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	884	885	SpooledTemporaryFile.read1	read1(self, *args)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	887	888	SpooledTemporaryFile.readinto	readinto(self, b)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	890	891	SpooledTemporaryFile.readinto1	readinto1(self, b)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	893	894	SpooledTemporaryFile.readline	readline(self, *args)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	896	897	SpooledTemporaryFile.readlines	readlines(self, *args)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	899	900	SpooledTemporaryFile.seekable	seekable(self)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	902	903	SpooledTemporaryFile.seek	seek(self, *args)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	905	906	SpooledTemporaryFile.tell	tell(self)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	908	914	SpooledTemporaryFile.truncate	truncate(self, size=None)	todo		awaiting re-review: tf-spooled
-Lib/tempfile.py	916	917	SpooledTemporaryFile.writable	writable(self)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	919	923	SpooledTemporaryFile.write	write(self, s)	todo		awaiting re-review: tf-spooled
-Lib/tempfile.py	925	933	SpooledTemporaryFile.writelines	writelines(self, iterable)	todo		awaiting re-review: tf-spooled
-Lib/tempfile.py	935	936	SpooledTemporaryFile.detach	detach(self)	todo		awaiting re-review: tf-spooled-pass
-Lib/tempfile.py	959	967	TemporaryDirectory.__init__	__init__(self, suffix=None, prefix=None, dir=None, ignore_cleanup_errors=False, *, delete=True)	todo		awaiting re-review: tf-directory
-Lib/tempfile.py	970	1035	TemporaryDirectory._rmtree	_rmtree(cls, name, ignore_errors=False, repeated=False, dir_fd=None, fullname=None)	todo		awaiting re-review: tf-directory
-Lib/tempfile.py	1038	1041	TemporaryDirectory._cleanup	_cleanup(cls, name, warn_message, ignore_errors=False, delete=True)	todo		awaiting re-review: tf-directory
-Lib/tempfile.py	1043	1044	TemporaryDirectory.__repr__	__repr__(self)	todo		awaiting re-review: tf-directory
-Lib/tempfile.py	1046	1047	TemporaryDirectory.__enter__	__enter__(self)	todo		awaiting re-review: tf-directory
-Lib/tempfile.py	1049	1051	TemporaryDirectory.__exit__	__exit__(self, exc, value, tb)	todo		awaiting re-review: tf-directory
-Lib/tempfile.py	1053	1055	TemporaryDirectory.cleanup	cleanup(self)	todo		awaiting re-review: tf-directory
+Lib/tempfile.py	78	84	_exists	_exists(fn)	modelled	tf-names	
+Lib/tempfile.py	87	113	_infer_return_type	_infer_return_type(*args)	modelled	tf-names	
+Lib/tempfile.py	116	131	_sanitize_params	_sanitize_params(prefix, suffix, dir)	modelled	tf-names	
+Lib/tempfile.py	145	150	_RandomNameSequence.rng	rng(self)	modelled	tf-names	
+Lib/tempfile.py	152	153	_RandomNameSequence.__iter__	__iter__(self)	modelled	tf-names	
+Lib/tempfile.py	155	156	_RandomNameSequence.__next__	__next__(self)	modelled	tf-names	
+Lib/tempfile.py	158	183	_candidate_tempdir_list	_candidate_tempdir_list()	modelled	tf-tempdir	
+Lib/tempfile.py	185	225	_get_default_tempdir	_get_default_tempdir(dirlist=None)	modelled	tf-tempdir	
+Lib/tempfile.py	229	240	_get_candidate_names	_get_candidate_names()	modelled	tf-names	
+Lib/tempfile.py	243	268	_mkstemp_inner	_mkstemp_inner(dir, pre, suf, flags, output_type)	modelled	tf-make,tf-law-tries	
+Lib/tempfile.py	270	275	_dont_follow_symlinks	_dont_follow_symlinks(func, path, *args)	modelled	tf-perms	
+Lib/tempfile.py	277	283	_resetflags	_resetflags(path)	modelled	tf-perms	
+Lib/tempfile.py	285	287	_resetperms	_resetperms(path)	modelled	tf-perms	
+Lib/tempfile.py	296	302	_resetperms_fd	_resetperms_fd(dir_fd, path)	modelled	tf-perms	
+Lib/tempfile.py	309	337	_resetperms_at	_resetperms_at(name, dir_fd, path)	modelled	tf-perms	
+Lib/tempfile.py	342	344	gettempprefix	gettempprefix()	modelled	tf-names	
+Lib/tempfile.py	346	348	gettempprefixb	gettempprefixb()	modelled	tf-names	
+Lib/tempfile.py	352	362	_gettempdir	_gettempdir()	modelled	tf-tempdir	
+Lib/tempfile.py	364	366	gettempdir	gettempdir()	modelled	tf-tempdir	
+Lib/tempfile.py	368	370	gettempdirb	gettempdirb()	modelled	tf-tempdir	
+Lib/tempfile.py	372	408	mkstemp	mkstemp(suffix=None, prefix=None, dir=None, text=False)	modelled	tf-make	
+Lib/tempfile.py	411	453	mkdtemp	mkdtemp(suffix=None, prefix=None, dir=None)	modelled	tf-make	
+Lib/tempfile.py	455	484	mktemp	mktemp(suffix='', prefix=template, dir=None)	modelled	tf-make	
+Lib/tempfile.py	495	507	_TemporaryFileCloser.__init__	__init__(self, file, name, delete=True, delete_on_close=True, warn_message='Implicitly cleaning up unknown file')	modelled	tf-closer	
+Lib/tempfile.py	509	523	_TemporaryFileCloser.cleanup	cleanup(self, windows=_os.name == 'nt', unlink=_os.unlink)	modelled	tf-closer	
+Lib/tempfile.py	525	532	_TemporaryFileCloser.close	close(self)	modelled	tf-closer	
+Lib/tempfile.py	534	538	_TemporaryFileCloser.__del__	__del__(self)	modelled	tf-closer	
+Lib/tempfile.py	549	558	_TemporaryFileWrapper.__init__	__init__(self, file, name, delete=True, delete_on_close=True)	modelled	tf-wrapper	
+Lib/tempfile.py	560	562	_TemporaryFileWrapper.__repr__	__repr__(self)	modelled	tf-wrapper	
+Lib/tempfile.py	564	581	_TemporaryFileWrapper.__getattr__	__getattr__(self, name)	modelled	tf-wrapper	
+Lib/tempfile.py	585	587	_TemporaryFileWrapper.__enter__	__enter__(self)	modelled	tf-wrapper	
+Lib/tempfile.py	591	594	_TemporaryFileWrapper.__exit__	__exit__(self, exc, value, tb)	modelled	tf-wrapper	
+Lib/tempfile.py	596	600	_TemporaryFileWrapper.close	close(self)	modelled	tf-wrapper	
+Lib/tempfile.py	603	610	_TemporaryFileWrapper.__iter__	__iter__(self)	modelled	tf-wrapper	
+Lib/tempfile.py	612	672	NamedTemporaryFile	NamedTemporaryFile(mode='w+b', buffering=-1, encoding=None, newline=None, suffix=None, prefix=None, dir=None, delete=True, *, errors=None, delete_on_close=True)	modelled	tf-files	
+Lib/tempfile.py	685	758	TemporaryFile	TemporaryFile(mode='w+b', buffering=-1, encoding=None, newline=None, suffix=None, prefix=None, dir=None, *, errors=None)	modelled	tf-files	
+Lib/tempfile.py	767	782	SpooledTemporaryFile.__init__	__init__(self, max_size=0, mode='w+b', buffering=-1, encoding=None, newline=None, suffix=None, prefix=None, dir=None, *, errors=None)	modelled	tf-spooled	
+Lib/tempfile.py	786	790	SpooledTemporaryFile._check	_check(self, file)	modelled	tf-spooled	
+Lib/tempfile.py	792	805	SpooledTemporaryFile.rollover	rollover(self)	modelled	tf-spooled,tf-law-rollover	
+Lib/tempfile.py	813	816	SpooledTemporaryFile.__enter__	__enter__(self)	modelled	tf-spooled	
+Lib/tempfile.py	818	819	SpooledTemporaryFile.__exit__	__exit__(self, exc, value, tb)	modelled	tf-spooled-pass	
+Lib/tempfile.py	822	823	SpooledTemporaryFile.__iter__	__iter__(self)	modelled	tf-spooled-pass	
+Lib/tempfile.py	825	833	SpooledTemporaryFile.__del__	__del__(self)	modelled	tf-spooled	
+Lib/tempfile.py	835	836	SpooledTemporaryFile.close	close(self)	modelled	tf-spooled-pass	
+Lib/tempfile.py	839	840	SpooledTemporaryFile.closed	closed(self)	modelled	tf-spooled-pass	
+Lib/tempfile.py	843	844	SpooledTemporaryFile.encoding	encoding(self)	modelled	tf-spooled-pass	
+Lib/tempfile.py	847	848	SpooledTemporaryFile.errors	errors(self)	modelled	tf-spooled-pass	
+Lib/tempfile.py	850	852	SpooledTemporaryFile.fileno	fileno(self)	modelled	tf-spooled	
+Lib/tempfile.py	854	855	SpooledTemporaryFile.flush	flush(self)	modelled	tf-spooled-pass	
+Lib/tempfile.py	857	858	SpooledTemporaryFile.isatty	isatty(self)	modelled	tf-spooled-pass	
+Lib/tempfile.py	861	865	SpooledTemporaryFile.mode	mode(self)	modelled	tf-spooled	
+Lib/tempfile.py	868	872	SpooledTemporaryFile.name	name(self)	modelled	tf-spooled	
+Lib/tempfile.py	875	876	SpooledTemporaryFile.newlines	newlines(self)	modelled	tf-spooled-pass	
+Lib/tempfile.py	878	879	SpooledTemporaryFile.readable	readable(self)	modelled	tf-spooled-pass	
+Lib/tempfile.py	881	882	SpooledTemporaryFile.read	read(self, *args)	modelled	tf-spooled-pass	
+Lib/tempfile.py	884	885	SpooledTemporaryFile.read1	read1(self, *args)	modelled	tf-spooled-pass	
+Lib/tempfile.py	887	888	SpooledTemporaryFile.readinto	readinto(self, b)	modelled	tf-spooled-pass	
+Lib/tempfile.py	890	891	SpooledTemporaryFile.readinto1	readinto1(self, b)	modelled	tf-spooled-pass	
+Lib/tempfile.py	893	894	SpooledTemporaryFile.readline	readline(self, *args)	modelled	tf-spooled-pass	
+Lib/tempfile.py	896	897	SpooledTemporaryFile.readlines	readlines(self, *args)	modelled	tf-spooled-pass	
+Lib/tempfile.py	899	900	SpooledTemporaryFile.seekable	seekable(self)	modelled	tf-spooled-pass	
+Lib/tempfile.py	902	903	SpooledTemporaryFile.seek	seek(self, *args)	modelled	tf-spooled-pass	
+Lib/tempfile.py	905	906	SpooledTemporaryFile.tell	tell(self)	modelled	tf-spooled-pass	
+Lib/tempfile.py	908	914	SpooledTemporaryFile.truncate	truncate(self, size=None)	modelled	tf-spooled	
+Lib/tempfile.py	916	917	SpooledTemporaryFile.writable	writable(self)	modelled	tf-spooled-pass	
+Lib/tempfile.py	919	923	SpooledTemporaryFile.write	write(self, s)	modelled	tf-spooled	
+Lib/tempfile.py	925	933	SpooledTemporaryFile.writelines	writelines(self, iterable)	modelled	tf-spooled	
+Lib/tempfile.py	935	936	SpooledTemporaryFile.detach	detach(self)	modelled	tf-spooled-pass	
+Lib/tempfile.py	959	967	TemporaryDirectory.__init__	__init__(self, suffix=None, prefix=None, dir=None, ignore_cleanup_errors=False, *, delete=True)	modelled	tf-directory	
+Lib/tempfile.py	970	1035	TemporaryDirectory._rmtree	_rmtree(cls, name, ignore_errors=False, repeated=False, dir_fd=None, fullname=None)	modelled	tf-directory	
+Lib/tempfile.py	1038	1041	TemporaryDirectory._cleanup	_cleanup(cls, name, warn_message, ignore_errors=False, delete=True)	modelled	tf-directory	
+Lib/tempfile.py	1043	1044	TemporaryDirectory.__repr__	__repr__(self)	modelled	tf-directory	
+Lib/tempfile.py	1046	1047	TemporaryDirectory.__enter__	__enter__(self)	modelled	tf-directory	
+Lib/tempfile.py	1049	1051	TemporaryDirectory.__exit__	__exit__(self, exc, value, tb)	modelled	tf-directory	
+Lib/tempfile.py	1053	1055	TemporaryDirectory.cleanup	cleanup(self)	modelled	tf-directory	

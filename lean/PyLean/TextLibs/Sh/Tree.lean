@@ -19,7 +19,7 @@ structure Opts (O : Type) where
   exist : O
 /-- A nested `copytree`, all arguments by position -/
 def nested (a b : O) (p : Opts O) : M U O Unit := do_ W "copytree(_, _, _, _, _, _, _)" [a, b, p.symlinks, p.ignore, p.copy, p.dangling, p.exist]
-/-- The `try` of one entry, :565-598 -/
+/-- The `try` of one entry, :562-594 -/
 def copyEntry (entry srcname dstname srcobj : O) (p : Opts O) : M U O Unit := do
   let link ← W.truth (← W.call "_.is_symlink()" [entry])
   let link ← (do
@@ -39,7 +39,7 @@ def copyEntry (entry srcname dstname srcobj : O) (p : Opts O) : M U O Unit := do
       if (← asks W "_.is_dir()" [entry]) = true then nested W srcobj dstname p else do_ W "_(_, _)" [p.copy, srcobj, dstname]
   else if (← asks W "_.is_dir()" [entry]) = true then nested W srcobj dstname p
   else do_ W "_(_, _)" [p.copy, srcobj, dstname]
-/-- A pass of the loop, :558-602, with the errors so far -/
+/-- A pass of the loop, :556-600, with the errors so far -/
 def copyPass (src dst : O) (ignored : Option O) (useEntry : Bool) (p : Opts O) (errors : List O) (entry : O) : M U O (List O) := do
   if (← (do let n ← W.attr "name" entry; match ignored with | none => return false | some l => W.test "_ in _" [n, l])) = true then return errors else
   let srcname ← W.call "os.path.join(_, _)" [src, ← W.attr "name" entry]
@@ -115,7 +115,7 @@ def now (func : String) : M (U × Keep O) O Unit := do let c ← getC; setC (c.1
 def fnName : Fn → String | .lstat => "os.lstat" | .close => "os.close" | .rmdir => "os.rmdir"
 /-- `onexc(func, path, err, direntry=..., dir_fd=...)` -/
 def tellFd (onexc func path err entry fd : O) : M U O Unit := do_ W "_(_, _, _, direntry=_, dir_fd=_)" [onexc, func, path, err, entry, fd]
-/-- A pass of the loop over the entries of a directory, :779-796 -/
+/-- A pass of the loop over the entries of a directory, :780-796 -/
 def unlinkPass (onexc topfd path : O) (_ : Unit) (entry : O) : M (U × Keep O) O Unit := do
   let V := W.with (Keep O)
   let full ← V.call "os.path.join(_, _)" [path, ← V.attr "name" entry]
@@ -124,7 +124,7 @@ def unlinkPass (onexc topfd path : O) (_ : Unit) (entry : O) : M (U × Keep O) O
     (on2 V "FileNotFoundError" (fun _ => return true) "OSError" fun _ => return false)
   if next = true then return () else
   tryX (do do_ V "os.unlink(_, dir_fd=_)" [← V.attr "name" entry, topfd]) (on2 V "FileNotFoundError" (fun _ => return ()) "OSError" fun e => tellFd V onexc (W.glob "os.unlink") full e entry topfd)
-/-- The `try` of the step for a directory that has to be opened, :757-796, after its stat -/
+/-- The `try` of the step for a directory that has to be opened, :765-796, after its stat -/
 def openRest (onexc name : O) (j : Job O) (st : O) : M (U × Keep O) O Unit := do
   let V := W.with (Keep O)
   now "os.open"
@@ -168,7 +168,7 @@ def rmtreeSafe (n : Nat) (path fd onexc : O) : M U O Unit := do
     (whileX (W.with (Keep O)) (fun (_ : Unit) => do if (← getC).1.isEmpty = true then return .inr () else step W onexc; return .inl ()) n ())
     fun c => eachX (closeAll W onexc) c.1 ()
 
-/-- The `onexc` that `rmtree` makes, :842-855: nothing; `raise`; a call of `onerror` with the class, the exception and its traceback; a call of the given function without the further arguments -/
+/-- The `onexc` that `rmtree` makes, :834-857: nothing; `raise`; a call of `onerror` with the class, the exception and its traceback; a call of the given function without the further arguments -/
 def onexcRaise : M U O O := do
   let e ← W.call "sys.exception()" []
   if W.isNone e = true then fail W "RuntimeError" (cs "No active exception to reraise") else raise e
@@ -195,7 +195,7 @@ def basename (path : O) : M U O O := do
   let alt ← W.call "os.path.altsep" []
   let sep ← W.call "_ + _" [sep, if (← W.truth alt) = true then alt else W.str []]
   W.call "os.path.basename(_)" [← W.call "_.rstrip(_)" [path, sep]]
-/-- The copy and the removal after a failed `rename`, :925-950 -/
+/-- The copy and the removal after a failed `rename`, :931-950 -/
 def byCopy (src dst real copy : O) : M U O Unit := do
   if (← asks W "os.path.islink(_)" [src]) = true then
     do_ W "os.symlink(_, _)" [← W.call "os.readlink(_)" [src], real]

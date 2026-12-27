@@ -122,7 +122,7 @@ def once (g make : String) : M U O O := do
 /-- `_get_candidate_names()`, :229-240, and `_gettempdir()`, :352-362 -/
 def candidateNames : M U O O := once W "_name_sequence" "_RandomNameSequence()"
 def gettempdir_ : M U O O := once W "tempdir" "_get_default_tempdir()"
-/-- The names for a type, :247-249 and :425-427 -/
+/-- The names for a type, :247-249 and :426-428 -/
 def namesFor (t : O) : M U O O := do let l ← W.call "_get_candidate_names()" []; if W.same t (W.glob "bytes") = true then W.call "map(_, _)" [W.glob "_os.fsencode", l] else return l
 /-- `pre + name + suf` with the next name -/
 def nextFile (names dir pre suf : O) : M U O O := do let n ← W.call "next(_)" [names]; W.call "_os.path.join(_, _)" [dir, ← W.call "_ + _" [← W.call "_ + _" [pre, n], suf]]
@@ -302,7 +302,7 @@ def ntDelete {U : Type} (W : World U O) (delete onClose : O) : M U O Bool := do
   if (← W.test "_os.name == 'nt'" []) = true then if (← W.truth delete) = true then W.truth onClose else return false else return false
 /-- `fd, name = x` after `_mkstemp_inner` -/
 def inner {U : Type} (W : World U O) (dir pre suf flags t : O) : M U O (O × O) := do W.pair (← W.call "_mkstemp_inner(_, _, _, _, _)" [dir, pre, suf, flags, t])
-/-- `NamedTemporaryFile(...)`, :612-672, from the opener on, :648-672 -/
+/-- `NamedTemporaryFile(...)`, :612-672, from the opener on, :651-672 -/
 def namedOpen (delete onClose dir pre suf flags t enc : O) : M U O O :=
   within W.none (tryX (do
       let file ← ioOpen W dir enc p (do let (fd, name) ← inner (W.with O) dir pre suf flags t; setC name; return fd)
@@ -457,7 +457,7 @@ def orAgain (ignore : O) (again : M U O Unit) : M U O Unit := do if (← W.truth
 /-- `cls._rmtree(base, ignore_errors=ignore_errors, repeated=(path == name), dir_fd=dir_fd, fullname=fullpath)` -/
 def rmAgain (c : Clean O) (base path fd full : O) : M U O Unit := do
   do_ W "_._rmtree(_, ignore_errors=_, repeated=_, dir_fd=_, fullname=_)" [c.cls, base, c.ignore, W.bool (← W.test "_ == _" [path, c.name]), fd, full]
-/-- The inner `try`, :1004-1027 -/
+/-- The inner `try`, :1001-1022 -/
 def unlinkDir (c : Clean O) (base path fd full : O) : M U O Unit := tryX (do_ W "_os.unlink(_, dir_fd=_)" [base, fd]) (on2 W "IsADirectoryError" (fun _ => rmAgain W c base path fd full) "PermissionError" fun e => do
   if (← (do if (← asks W "_os.path.isdir(_)" [full]) = true then asks W "_os.path.isjunction(_)" [full] else return true)) = true then orAgain W c.ignore (raise e)
   else rmAgain W c base path fd full)

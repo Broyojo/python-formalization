@@ -66,7 +66,7 @@ def makeTarball (base dir compress dry owner group logger root : O) : M U O O :=
 def zipAdd (zf logger path arc : O) : M U O Unit := do
   do_ W "_.write(_, _)" [zf, path, arc]
   info W "_.info(_, _)" logger [W.str (cs "adding '%s'"), path]
-/-- A directory of the walk, :1107-1126 -/
+/-- A directory of the walk, :1108-1126 -/
 def zipNames (zf logger path dirs files arc : O) : M U O Unit := do
   let arc ← W.call "os.path.normpath(_)" [arc]
   eachX (fun (_ : Unit) name => do
@@ -258,7 +258,7 @@ def accessCheck (fn mode : O) : M U O O := do
 /-- `_win_path_needs_curdir(cmd, mode)`, :1561-1568 -/
 def needsCurdir (cmd mode : O) : M U O O := do
   if (← W.truth (← W.call "_ & _" [mode, W.glob "os.X_OK"])) = false then return W.bool true else W.call "_winapi.NeedCurrentDirectoryForExePath(_)" [← W.call "os.fsdecode(_)" [cmd]]
-/-- The directories to search, :1588-1617, None for no path -/
+/-- The directories to search, :1587-1617, None for no path -/
 def dirsOf (bytes : Bool) (dir cmd mode path : O) : M U O (Option (List O)) := do
   if (← W.truth dir) = true then return some [dir] else
   let path ← (do

@@ -11,7 +11,7 @@ section
 variable {U O : Type} (W : World U O)
 
 def gave (e : List O) : O := W.exc "_GiveupOnFastCopy" e
-/-- The two file descriptors, :102-106, :143-147, :194-198 -/
+/-- The two file descriptors, :102-106, :144-148, :193-197 -/
 def filenos (src dst : O) : M U O (O × O) := tryX (do return (← W.call "_.fileno()" [src], ← W.call "_.fileno()" [dst])) (on W "Exception" fun e => raise (gave W [e]))
 /-- `err.filename = fsrc.name; err.filename2 = fdst.name` -/
 def names (src dst e : O) : M U O Unit := do
@@ -29,7 +29,7 @@ def fcopyfile (src dst flags : O) : M U O Unit := do
 def blocksize (fd : O) : M U O Int := do
   let b ← tryX (do return max (← W.num "_.st_size" [← W.call "os.fstat(_)" [fd]]) (2 ^ 23)) (on W "OSError" fun _ => return 2 ^ 27)
   if (← W.num "sys.maxsize" []) < 2 ^ 32 then return min b (2 ^ 30) else return b
-/-- What an error of the fast copy after `offset` bytes does: :156-166, :214-222 -/
+/-- What an error of the fast copy after `offset` bytes does: :160-167, :216-223 -/
 def failed (b e : O) (offset : Int) : M U O Int := do
   if isIn W (← W.attr "errno" e) [28] = true then raise e else
   if offset = 0 then
@@ -105,7 +105,7 @@ def samefile (src dst : O) : M U O O := do
 def stat_ (fn : O) : M U O O := do if (← isEntry W fn) = true then W.call "_.stat()" [fn] else W.call "os.stat(_)" [fn]
 def islink_ (fn : O) : M U O O := do if (← isEntry W fn) = true then W.call "_.is_symlink()" [fn] else W.call "os.path.islink(_)" [fn]
 
-/-- A pass of the loop over the source and the destination, :298-311: a named pipe is an error; on Windows the size of the source is kept. -/
+/-- A pass of the loop over the source and the destination, :296-308: a named pipe is an error; on Windows the size of the source is kept. -/
 def pipeCheck (first : Bool) (size fn : O) : M U O O := do
   match ← tryX (do return some (← W.call "_stat(_)" [fn])) (on W "OSError" fun _ => return none) with
   | none => return size
@@ -117,7 +117,7 @@ def pipeCheck (first : Bool) (size fn : O) : M U O O := do
     else return size
 /-- A fast copy: false if it gives up -/
 def fast (n : String) (a : List O) : M U O Bool := tryX (do do_ W n a; return true) (on W "_GiveupOnFastCopy" fun _ => return false)
-/-- The data, :320-346: the fast copies of this platform, and `copyfileobj` if none has done it -/
+/-- The data, :316-344: the fast copies of this platform, and `copyfileobj` if none has done it -/
 def copyData (size src dst : O) : M U O Unit := do
   let done ← (do
     if (← W.test "_HAS_FCOPYFILE" []) = true then
@@ -175,9 +175,9 @@ def copyxattr (src dst : O) (follow : Option O) : M U O Unit := do
 /-- `_copyxattr(*args, **kwargs)`, :406-407, where `os` has no `listxattr` -/
 def noxattr (_ : List O) (_ : List (O × O)) : M U O Unit := return ()
 
-/-- `_nop(*args, ns=None, follow_symlinks=None)`, :424-425 -/
+/-- `_nop(*args, ns=None, follow_symlinks=None)`, :423-424 -/
 def nop : O := W.glob "_nop"
-/-- `lookup(name)`, :429-441 -/
+/-- `lookup(name)`, :428-439 -/
 def lookup (follow : Bool) (name : String) : M U O O := do
   let fn ← W.call ("getattr(os, '" ++ name ++ "', _nop)") []
   if follow = true then return fn else if (← W.test "_ in os.supports_follow_symlinks" [fn]) = true then return fn else return nop W
@@ -211,7 +211,7 @@ def copy (src dst : O) (follow : Option O) : M U O O := do
   do_ W "copyfile(_, _, follow_symlinks=_)" [src, dst, f]
   do_ W "copymode(_, _, follow_symlinks=_)" [src, dst, f]
   return dst
-/-- `_winapi.CopyFile2`, :509-527: false if the old code has to do it -/
+/-- `_winapi.CopyFile2`, :507-527: false if the old code has to do it -/
 def copyFile2 (src dst f : O) : M U O Bool := do
   let a ← W.call "os.fsdecode(_)" [src]
   let b ← W.call "os.fsdecode(_)" [dst]
