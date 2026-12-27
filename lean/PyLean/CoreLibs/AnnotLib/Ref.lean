@@ -139,7 +139,7 @@ def classGlobals (name : V) : M (St × τ) (Option Nat) := fun s => if W.truthy 
     | some m => if W.truthy m s then W.dictAttr m (cs "__dict__") s else (.ok none, s)
     | none => (.ok none, s)
   else (.ok none, s)
-/-- The globals of the owner, :139-148. -/
+/-- The globals of the owner, :139-149. -/
 def ownerGlobals (owner : Option Nat) : M (St × τ) (Option Nat) :=
   if W.isType (ownV owner) then getOr W.toWorld (ownV owner) "__module__" >>= classGlobals W
   else if W.isModule (ownV owner) then W.dictAttr (ownV owner) (cs "__dict__")
@@ -149,7 +149,7 @@ def ownerGlobals (owner : Option Nat) : M (St × τ) (Option Nat) :=
 def moduleDict (f : Fr) : M (St × τ) (Option Nat) := fun s => if f.module = .k .none then (.ok none, s) else match W.module f.module s with
   | some m => W.dictAttr m (cs "__dict__") s
   | none => (.ok none, s)
-/-- `globals`, :132-152. -/
+/-- `globals`, :133-153. -/
 def pickGlobals (f : Fr) (globals owner : Option Nat) : M (St × τ) Nat := match globals with
   | some g => pure g
   | none => moduleDict W f >>= fun g => match g with
@@ -178,7 +178,7 @@ def cellsOf : Cell → List (PStr × Nat) | .dict l => l | _ => []
 /-- `type_params` and `locals`, :155-190. -/
 def pickLocals (f : Fr) (locals : Option Names) (tps : Option (List V)) (owner : Option Nat) : M (St × τ) Loc :=
   tpsM W tps owner >>= fun tps => startM W f locals tps owner >>= fun l => addParams W (tps.getD []) l.items >>= fun a => addCells W (cellsOf f.cell) a >>= fun a => pure ⟨l.given, upd a (f.extra.getD [])⟩
-/-- A single name, :194-219. -/
+/-- A single name, :193-218. -/
 def evalName (i : Nat) (fwd : Bool) (t : PStr) (g : Nat) (l : Names) : M (St × τ) V := fun s =>
   match ((l.lookup t).or ((W.globalsOf g s).lookup t)).or ((W.builtin s).lookup t) with
   | some v => if W.isLazy v then (match W.resolve v s with
@@ -191,7 +191,7 @@ def again (i : Nat) (g c : Nat) (owner : Option Nat) (l : Names) (s : St × τ) 
   match W.evalFake c g d ({ s.1 with sds := s.1.sds ++ [initD (upd (upd (W.builtin s) (W.globalsOf g s)) l) (some g) owner (s.1.fr i).isClass 3] }, s.2) with
   | (.ok v, s) => (.ok v, transmogrify d (s.1.fr i).cell s.1, s.2)
   | (.error e, s) => if W.isa e.1 "Exception" then (.ok (.st i), s) else (.error e, s)
-/-- After the first evaluation, :222-226. -/
+/-- After the first evaluation, :221-225. -/
 def afterFirst (i : Nat) (fwd : Bool) (g c : Nat) (owner : Option Nat) : (R V × Names) × (St × τ) → R V × (St × τ)
   | ((.ok v, _), s) => (.ok v, s)
   | ((.error e, l), s) => if W.isa e.1 "Exception" ∧ fwd then again W i g c owner l s else (.error e, s)
@@ -199,7 +199,7 @@ def afterFirst (i : Nat) (fwd : Bool) (g c : Nat) (owner : Option Nat) : (R V ×
 def evalExpr (i : Nat) (fwd : Bool) (g : Nat) (l : Loc) (owner : Option Nat) : M (St × τ) V := codeOf W i >>= fun c s => afterFirst W i fwd g c owner (W.evalDict c g l s)
 /-- `globals, locals, type_params, owner, format`. -/
 abbrev EvalArgs := Option Nat × Option Names × Option (List V) × Option Nat × V
-/-- After the format and the single cell, :129-242. `fwd` is `is_forwardref_format`. -/
+/-- After the format and the single cell, :130-242. `fwd` is `is_forwardref_format`. -/
 def evalRest (i : Nat) (a : EvalArgs) (fwd : Bool) : M (St × τ) V := do
   let f ← frM i
   let owner := a.2.2.2.1.or f.owner

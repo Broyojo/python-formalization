@@ -60,7 +60,7 @@ def treeOf (f : Fr) : A := match f.node with
   | .none => .nul
 /-- The name of `create_unique_name`, :719-722. -/
 def uniq (n : Nat) : PStr := cs "__annotationlib_name_" ++ cs (toString n) ++ cs "__"
-/-- :456-458; the state is `next_id`. -/
+/-- :436-438; the state is `next_id`. -/
 def fresh (v : V) : M Nat (A × Option Names) := fun n => (.ok (aName (uniq n), some [(uniq n, v)]), n + 1)
 def trees (l : List (A × Option Names)) : List A := l.map (·.1)
 def namesOf (l : List (A × Option Names)) : Names := l.foldl (fun h p => updO h p.2) []

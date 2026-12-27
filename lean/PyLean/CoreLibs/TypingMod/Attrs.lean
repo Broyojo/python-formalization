@@ -57,11 +57,11 @@ inductive Deco where
   | decorator (typed : Bool)
   deriving DecidableEq
 def cset (d : List (Nat × Lru)) (k : Nat) (v : Lru) : List (Nat × Lru) := if d.any (·.1 = k) then d.map fun p => if p.1 = k then (k, v) else p else d ++ [(k, v)]
-/-- `decorator`, :400-420. -/
+/-- `decorator`, :400-418. -/
 def decorate (typed : Bool) (func : Nat) (s : Caches) : Deco × Caches :=
   let cache : Lru := ⟨func, typed⟩
   (.inner func func, { caches := cset s.caches func cache, cleanups := s.cleanups ++ [cache] })
-/-- `_tp_cache`, :395-425. -/
+/-- `_tp_cache`, :395-423. -/
 def tpCache (func : Option Nat) (typed : Bool) (s : Caches) : Deco × Caches := match func with
   | some f => decorate typed f s
   | none => (.decorator typed, s)
@@ -116,7 +116,7 @@ inductive Back where
   deriving DecidableEq
 /-- `overload(func)`, :2707-2744. The AttributeError of a function without one of the attributes is caught. -/
 def overload (g : Reg) (f : Fn) : Reg × Back := (overloadF g f, .dummy)
-/-- `if format is None: format = annotationlib.Format.VALUE`, and `isinstance(obj, type)`, :2437-2439. -/
+/-- `if format is None: format = annotationlib.Format.VALUE`, and `isinstance(obj, type)`, :2431-2434. -/
 def typeHints (O : Outer) (n : Nat) (noCheck : Bool) (o : Opt) (format : Option Nat) (obj : List Base ⊕ Fun) : R Ns :=
   let o := { o with fmt := format.getD 1 }
   match obj with

@@ -11,7 +11,7 @@ export PyLean.CoreLibs.TypingMod (Er R Dict dset tErr okB After after_iff)
 inductive K where
   | none | bool (b : Bool) | int (i : Int) | num (text : PStr) | str (s : PStr) | bytes (l : List Nat) | ell
   deriving DecidableEq, Repr
-/-- `other is None or type(other) in (str, int, float, bool, complex)`, :409-410. -/
+/-- `other is None or type(other) in (str, int, float, bool, complex)`, :408-409. -/
 def K.simple : K → Bool
   | .bytes _ | .ell => false
   | _ => true

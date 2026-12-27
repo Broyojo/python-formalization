@@ -174,7 +174,7 @@ def fakeCall (f : Fn) (sd : SD) (owner : Option Nat) (allow : Bool) : M (St × �
 def fnOf (annotate : V) (first : String) : M (St × τ) Fn := match W.fn annotate with
   | some f => pure f
   | none => throw (W.noAttr annotate (cs first))
-/-- :772-808. -/
+/-- :768-797. -/
 def callString (annotate : V) (owner : Option Nat) (isEval : Bool) : M (St × τ) V := fun s =>
   let rest : M (St × τ) V := do
     let f ← fnOf W annotate "__closure__"
@@ -189,7 +189,7 @@ def callString (annotate : V) (owner : Option Nat) (isEval : Bool) : M (St × τ
 def evalRef (v : V) : M (St × τ) V := fun s => match v with
   | .st j => if (s.1.fr j).isRef then W.evaluate j 3 s else (.ok v, s)
   | v => (.ok v, s)
-/-- :809-879. -/
+/-- :799-880. -/
 def callForward (annotate : V) (owner : Option Nat) (isEval : Bool) : M (St × τ) V := do
   let f ← fnOf W annotate "__builtins__"
   let ns ← (fun s => (.ok (upd (W.builtins annotate s) (W.globalsOf f.globals s)), s) : M (St × τ) Names)
@@ -245,7 +245,7 @@ def getCall (obj format : V) : M (St × τ) (Option V) := do
     fun s => if (W.asDict ann s).isSome then (.ok (some ann), s) else (do let t ← W.repr obj; valueErr (t ++ cs ".__annotate__ returned a non-dict") : M (St × τ) (Option V)) s
 /-- `dict(ann)`. -/
 def copyD (ann : V) : M (St × τ) V := fun s => (.ok (.dict ((W.asDict ann s).getD [])), s)
-/-- The first part of `get_annotations`, :1001-1044: the annotations, where `inl` is returned at once and `inr` goes on. -/
+/-- The first part of `get_annotations`, :996-1036: the annotations, where `inl` is returned at once and `inr` goes on. -/
 def findAnn (obj format : V) (evalStr : Bool) : M (St × τ) (V ⊕ Option V) := fun s =>
   if evalStr ∧ ¬ fmtIs format 1 then valueErr (cs "eval_str=True is only supported with format=Format.VALUE") s
   else if fmtIs format 1 then (do
@@ -272,7 +272,7 @@ def findAnn (obj format : V) (evalStr : Bool) : M (St × τ) (V ⊕ Option V) :=
   else (do let t ← W.repr format; valueErr (cs "Unsupported format " ++ t) : M (St × τ) (V ⊕ Option V)) s
 /-- `modelFuel` is never an outcome of Python. -/
 def fuelErr : Er := ("modelFuel", [])
-/-- The loop of `get_annotations`, :1072-1094, with `seen` as the objects in `_seen_ids`. -/
+/-- The loop of `get_annotations`, :1080-1097, with `seen` as the objects in `_seen_ids`. -/
 def unwrapLoop : Nat → List V → V → M (St × τ) V
   | 0, _, _ => throw fuelErr
   | n + 1, seen, u => fun s =>
@@ -288,7 +288,7 @@ def unwrapLoop : Nat → List V → V → M (St × τ) V
         | some c => if c ∈ seen then pure u else unwrapLoop n (c :: seen) c : M (St × τ) V) s
       else (.ok u, s)
 def noneOr (v : V) : Option V := if v = .k .none then none else some v
-/-- `obj_globals`, `obj_locals`, `unwrap` before the loop, :1047-1070. -/
+/-- `obj_globals`, `obj_locals`, `unwrap` before the loop, :1050-1073. -/
 def firstSpaces (obj : V) : M (St × τ) (Option V × Option V × Option V) :=
   if W.isType obj then do
     let name ← getOr W obj "__module__"
@@ -304,7 +304,7 @@ def firstSpaces (obj : V) : M (St × τ) (Option V × Option V × Option V) :=
     | some g => pure (noneOr g, none, none)
   else if W.callable obj then do let g ← getOr W obj "__globals__"; pure (noneOr g, none, some obj)
   else pure (none, none, none)
-/-- `if hasattr(unwrap, "__globals__"): obj_globals = unwrap.__globals__`, :1095-1096. -/
+/-- `if hasattr(unwrap, "__globals__"): obj_globals = unwrap.__globals__`, :1098-1099. -/
 def lastGlobals (u : V) (g : Option V) : M (St × τ) (Option V) := do
   match ← W.getattr u (cs "__globals__") with
   | none => pure g
@@ -312,7 +312,7 @@ def lastGlobals (u : V) (g : Option V) : M (St × τ) (Option V) := do
     match ← W.getattr u (cs "__globals__") with
     | none => throw (W.noAttr u (cs "__globals__"))
     | some x => pure (noneOr x)
-/-- The namespaces for `eval`, :1046-1101. -/
+/-- The namespaces for `eval`, :1049-1104. -/
 def spaces (fuel : Nat) (obj : V) (globals locals : Option V) : M (St × τ) (Option V × Option V) :=
   if globals.isSome ∧ locals.isSome then pure (globals, locals) else do
     let r ← firstSpaces W obj
@@ -320,7 +320,7 @@ def spaces (fuel : Nat) (obj : V) (globals locals : Option V) : M (St × τ) (Op
       | none => pure r.1
       | some u => do let u ← unwrapLoop W fuel [u] u; lastGlobals W u r.1 : M (St × τ) (Option V))
     pure (globals.or g, locals.or r.2.1)
-/-- `value` or the value of its text, :1112-1118. -/
+/-- `value` or the value of its text, :1114-1118. -/
 def evalOne (g l : Option V) : V → M (St × τ) V
   | .k (.str t) => W.eval (rewriteStar t) g l
   | v => if W.isStr v then do let t ← W.str v; W.eval (rewriteStar t) g l else pure v

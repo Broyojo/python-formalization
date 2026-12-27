@@ -9,7 +9,7 @@ Lib/typing.py	325	353	_check_generic_specialization	_check_generic_specializatio
 Lib/typing.py	356	364	_unpack_args	_unpack_args(*args)	modelled	typing-argument-lists	
 Lib/typing.py	366	378	_deduplicate	_deduplicate(params, *, unhashable_fallback=False)	modelled	typing-argument-lists	
 Lib/typing.py	380	388	_flatten_literal_params	_flatten_literal_params(parameters)	modelled	typing-argument-lists	
-Lib/typing.py	395	423	_tp_cache	_tp_cache(func=None, /, *, typed=False)	todo		awaiting re-review: typing-tp-cache,typing-tp-cache-decorator
+Lib/typing.py	395	423	_tp_cache	_tp_cache(func=None, /, *, typed=False)	modelled	typing-tp-cache,typing-tp-cache-decorator	
 Lib/typing.py	426	434	_rebuild_generic_alias	_rebuild_generic_alias(alias: GenericAlias, args: tuple[object, ...])	modelled	typing-strip-annotations	
 Lib/typing.py	437	447	_deprecation_warning_for_no_type_params_passed	_deprecation_warning_for_no_type_params_passed(funcname: str)	modelled	typing-decorators	
 Lib/typing.py	450	502	_eval_type	_eval_type(t, globalns, localns, type_params, *, recursive_guard=frozenset(), format=None, owner=None, parent_fwdref=None, prefer_fwd_module=False)	modelled	typing-eval-type,typing-nested-text	
@@ -54,15 +54,15 @@ Lib/typing.py	1140	1154	_paramspec_prepare_subst	_paramspec_prepare_subst(self, 
 Lib/typing.py	1158	1215	_generic_class_getitem	_generic_class_getitem(cls, args)	modelled	typing-class-getitem	
 Lib/typing.py	1218	1255	_generic_init_subclass	_generic_init_subclass(cls, *args, **kwargs)	modelled	typing-generic-init-subclass	
 Lib/typing.py	1258	1259	_is_dunder	_is_dunder(attr)	modelled	typing-questions	
-Lib/typing.py	1271	1275	_BaseGenericAlias.__init__	__init__(self, origin, *, inst=True, name=None)	todo		awaiting re-review: typing-base-alias,typing-alias-attributes
-Lib/typing.py	1277	1288	_BaseGenericAlias.__call__	__call__(self, *args, **kwargs)	todo		awaiting re-review: typing-base-alias
+Lib/typing.py	1271	1275	_BaseGenericAlias.__init__	__init__(self, origin, *, inst=True, name=None)	modelled	typing-base-alias,typing-alias-attributes	
+Lib/typing.py	1277	1288	_BaseGenericAlias.__call__	__call__(self, *args, **kwargs)	modelled	typing-base-alias	
 Lib/typing.py	1290	1320	_BaseGenericAlias.__mro_entries__	__mro_entries__(self, bases)	modelled	typing-mro-entries	
 Lib/typing.py	1322	1330	_BaseGenericAlias.__getattr__	__getattr__(self, attr)	modelled	typing-base-alias	
 Lib/typing.py	1332	1336	_BaseGenericAlias.__setattr__	__setattr__(self, attr, val)	modelled	typing-base-alias	
 Lib/typing.py	1338	1339	_BaseGenericAlias.__instancecheck__	__instancecheck__(self, obj)	modelled	typing-base-alias	
 Lib/typing.py	1341	1343	_BaseGenericAlias.__subclasscheck__	__subclasscheck__(self, cls)	modelled	typing-base-alias	
 Lib/typing.py	1345	1347	_BaseGenericAlias.__dir__	__dir__(self)	modelled	typing-base-alias	
-Lib/typing.py	1391	1403	_GenericAlias.__init__	__init__(self, origin, args, *, inst=True, name=None)	todo		awaiting re-review: typing-alias-init,typing-alias-attributes
+Lib/typing.py	1391	1403	_GenericAlias.__init__	__init__(self, origin, args, *, inst=True, name=None)	modelled	typing-alias-init,typing-alias-attributes	
 Lib/typing.py	1405	1409	_GenericAlias.__eq__	__eq__(self, other)	modelled	typing-alias-eq-hash,typing-eq-transitive	
 Lib/typing.py	1411	1412	_GenericAlias.__hash__	__hash__(self)	modelled	typing-alias-eq-hash	
 Lib/typing.py	1414	1415	_GenericAlias.__or__	__or__(self, right)	modelled	typing-union-operators	
@@ -94,7 +94,7 @@ Lib/typing.py	1721	1724	_UnionGenericAliasMeta.__subclasscheck__	__subclasscheck
 Lib/typing.py	1726	1731	_UnionGenericAliasMeta.__eq__	__eq__(self, other)	modelled	typing-union-old-name	
 Lib/typing.py	1733	1734	_UnionGenericAliasMeta.__hash__	__hash__(self)	modelled	typing-union-old-name	
 Lib/typing.py	1746	1749	_UnionGenericAlias.__new__	__new__(cls, self_cls, parameters, /, *, name=None)	modelled	typing-union-old-name	
-Lib/typing.py	1752	1753	_value_and_type_iter	_value_and_type_iter(parameters)	todo		awaiting re-review: typing-literal-pairs,typing-literal
+Lib/typing.py	1752	1753	_value_and_type_iter	_value_and_type_iter(parameters)	modelled	typing-literal-pairs,typing-literal	
 Lib/typing.py	1757	1761	_LiteralGenericAlias.__eq__	__eq__(self, other)	modelled	typing-literal	
 Lib/typing.py	1763	1764	_LiteralGenericAlias.__hash__	__hash__(self)	modelled	typing-unpack-iter-hash	
 Lib/typing.py	1768	1773	_ConcatenateGenericAlias.copy_with	copy_with(self, params)	modelled	typing-copy-with	
@@ -117,7 +117,7 @@ Lib/typing.py	2040	2074	_ProtocolMeta.__subclasscheck__	__subclasscheck__(cls, o
 Lib/typing.py	2076	2119	_ProtocolMeta.__instancecheck__	__instancecheck__(cls, instance)	modelled	typing-protocol-meta	
 Lib/typing.py	2123	2149	_proto_hook	_proto_hook(cls, other)	modelled	typing-protocol-hook	
 Lib/typing.py	2189	2207	Protocol.__init_subclass__	__init_subclass__(cls, *args, **kwargs)	modelled	typing-protocol-hook	
-Lib/typing.py	2221	2226	_AnnotatedAlias.__init__	__init__(self, origin, metadata)	todo		awaiting re-review: typing-alias-init,typing-alias-attributes
+Lib/typing.py	2221	2226	_AnnotatedAlias.__init__	__init__(self, origin, metadata)	modelled	typing-alias-init,typing-alias-attributes	
 Lib/typing.py	2228	2231	_AnnotatedAlias.copy_with	copy_with(self, params)	modelled	typing-copy-with	
 Lib/typing.py	2233	2237	_AnnotatedAlias.__repr__	__repr__(self)	modelled	typing-alias-repr	
 Lib/typing.py	2239	2242	_AnnotatedAlias.__reduce__	__reduce__(self)	modelled	typing-reduce-origin-args	
@@ -126,23 +126,23 @@ Lib/typing.py	2250	2251	_AnnotatedAlias.__hash__	__hash__(self)	modelled	typing-
 Lib/typing.py	2253	2256	_AnnotatedAlias.__getattr__	__getattr__(self, attr)	modelled	typing-base-alias	
 Lib/typing.py	2258	2259	_AnnotatedAlias.__mro_entries__	__mro_entries__(self, bases)	modelled	typing-mro-entries	
 Lib/typing.py	2264	2321	Annotated	Annotated(self, *params)	modelled	typing-forms-more	
-Lib/typing.py	2324	2366	runtime_checkable	runtime_checkable(cls)	todo		awaiting re-review: typing-protocol-hook,typing-decorator-results
+Lib/typing.py	2324	2366	runtime_checkable	runtime_checkable(cls)	modelled	typing-protocol-hook,typing-decorator-results	
 Lib/typing.py	2369	2377	cast	cast(typ, val)	modelled	typing-decorators	
 Lib/typing.py	2380	2393	assert_type	assert_type(val, typ, /)	modelled	typing-decorators	
-Lib/typing.py	2396	2514	get_type_hints	get_type_hints(obj, globalns=None, localns=None, include_extras=False, *, format=None)	todo		awaiting re-review: typing-get-type-hints,typing-decorator-results,typing-hints-law
+Lib/typing.py	2396	2514	get_type_hints	get_type_hints(obj, globalns=None, localns=None, include_extras=False, *, format=None)	modelled	typing-get-type-hints,typing-decorator-results,typing-hints-law	
 Lib/typing.py	2519	2528	_add_type_params_to_scope	_add_type_params_to_scope(type_params, globalns, localns, is_class)	modelled	typing-type-params-scope	
 Lib/typing.py	2531	2553	_strip_annotations	_strip_annotations(t)	modelled	typing-strip-annotations,typing-strip-clean	
 Lib/typing.py	2556	2583	get_origin	get_origin(tp)	modelled	typing-reduce-origin-args	
 Lib/typing.py	2586	2609	get_args	get_args(tp)	modelled	typing-reduce-origin-args	
 Lib/typing.py	2612	2627	is_typeddict	is_typeddict(tp)	modelled	typing-decorators	
 Lib/typing.py	2633	2655	assert_never	assert_never(arg: Never, /)	modelled	typing-decorators	
-Lib/typing.py	2658	2691	no_type_check	no_type_check(arg)	todo		awaiting re-review: typing-no-type-check
+Lib/typing.py	2658	2691	no_type_check	no_type_check(arg)	modelled	typing-no-type-check	
 Lib/typing.py	2694	2700	_overload_dummy	_overload_dummy(*args, **kwds)	modelled	typing-decorators	
-Lib/typing.py	2707	2744	overload	overload(func)	todo		awaiting re-review: typing-overload,typing-decorator-results,typing-overload-law
+Lib/typing.py	2707	2744	overload	overload(func)	modelled	typing-overload,typing-decorator-results,typing-overload-law	
 Lib/typing.py	2747	2756	get_overloads	get_overloads(func)	modelled	typing-overload	
 Lib/typing.py	2759	2761	clear_overloads	clear_overloads()	modelled	typing-overload	
-Lib/typing.py	2764	2797	final	final(f)	todo		awaiting re-review: typing-decorators
-Lib/typing.py	2800	2820	disjoint_base	disjoint_base(cls)	todo		awaiting re-review: typing-decorators
+Lib/typing.py	2764	2797	final	final(f)	modelled	typing-decorators	
+Lib/typing.py	2800	2820	disjoint_base	disjoint_base(cls)	modelled	typing-decorators	
 Lib/typing.py	2939	2940	SupportsInt.__int__	__int__(self)	modelled	typing-stubs	
 Lib/typing.py	2950	2951	SupportsFloat.__float__	__float__(self)	modelled	typing-stubs	
 Lib/typing.py	2961	2962	SupportsComplex.__complex__	__complex__(self)	modelled	typing-stubs	
@@ -150,13 +150,13 @@ Lib/typing.py	2972	2973	SupportsBytes.__bytes__	__bytes__(self)	modelled	typing-
 Lib/typing.py	2983	2984	SupportsIndex.__index__	__index__(self)	modelled	typing-stubs	
 Lib/typing.py	2994	2995	SupportsAbs.__abs__	__abs__(self)	modelled	typing-stubs	
 Lib/typing.py	3005	3006	SupportsRound.__round__	__round__(self, ndigits: int=0)	modelled	typing-stubs	
-Lib/typing.py	3009	3013	_make_nmtuple	_make_nmtuple(name, fields, annotate_func, module, defaults=())	todo		awaiting re-review: typing-namedtuple
+Lib/typing.py	3009	3013	_make_nmtuple	_make_nmtuple(name, fields, annotate_func, module, defaults=())	modelled	typing-namedtuple	
 Lib/typing.py	3016	3027	_make_eager_annotate	_make_eager_annotate(types)	modelled	typing-namedtuple	
-Lib/typing.py	3040	3113	NamedTupleMeta.__new__	__new__(cls, typename, bases, ns)	todo		awaiting re-review: typing-namedtuple
-Lib/typing.py	3116	3140	NamedTuple	NamedTuple(typename, fields, /)	todo		awaiting re-review: typing-namedtuple
+Lib/typing.py	3040	3113	NamedTupleMeta.__new__	__new__(cls, typename, bases, ns)	modelled	typing-namedtuple	
+Lib/typing.py	3116	3140	NamedTuple	NamedTuple(typename, fields, /)	modelled	typing-namedtuple	
 Lib/typing.py	3144	3146	_namedtuple_mro_entries	_namedtuple_mro_entries(bases)	modelled	typing-namedtuple	
-Lib/typing.py	3154	3173	_get_typeddict_qualifiers	_get_typeddict_qualifiers(annotation_type)	todo		awaiting re-review: typing-typeddict
-Lib/typing.py	3177	3305	_TypedDictMeta.__new__	__new__(cls, name, bases, ns, total=True, closed=None, extra_items=NoExtraItems)	todo		awaiting re-review: typing-typeddict
+Lib/typing.py	3154	3173	_get_typeddict_qualifiers	_get_typeddict_qualifiers(annotation_type)	modelled	typing-typeddict	
+Lib/typing.py	3177	3305	_TypedDictMeta.__new__	__new__(cls, name, bases, ns, total=True, closed=None, extra_items=NoExtraItems)	todo		withdrawn: The body assigns __annotate__ to the class (:3297), but the result TD has no such attribute: TdIs says nothing of it, and TaIs is about a separate function tdAnnotate whose inputs (the __annotate__ of the bases, the own function, own_checked_annotations, the module) are not tied to those of the class. So a __new__ that leaves __annotate__ away, or assigns that of a base, passes, although the entry says that one wrong function for each lost attribute is refuted. Put the function of the format into TD, as in the entry for NamedTuple, state it by TaIs with the bases, the own function, the checked annotations and the module of this class, and refute a class without it, one with that of a base and one with the unchecked annotations. The other attributes, the bases, the four sets, the order of the checks and all exceptions are right.
 Lib/typing.py	3309	3311	_TypedDictMeta.__subclasscheck__	__subclasscheck__(cls, other)	modelled	typing-typeddict	
 Lib/typing.py	3316	3407	TypedDict	TypedDict(typename, fields, /, *, total=True, closed=None, extra_items=NoExtraItems)	modelled	typing-typeddict	
 Lib/typing.py	3414	3434	Required	Required(self, parameters)	modelled	typing-forms-one	
@@ -166,8 +166,8 @@ Lib/typing.py	3500	3508	NewType.__init__	__init__(self, name, tp)	modelled	typin
 Lib/typing.py	3510	3523	NewType.__mro_entries__	__mro_entries__(self, bases)	modelled	typing-newtype	
 Lib/typing.py	3525	3526	NewType.__repr__	__repr__(self)	modelled	typing-newtype	
 Lib/typing.py	3528	3529	NewType.__reduce__	__reduce__(self)	modelled	typing-newtype	
-Lib/typing.py	3531	3532	NewType.__or__	__or__(self, other)	todo		awaiting re-review: typing-newtype-or
-Lib/typing.py	3534	3535	NewType.__ror__	__ror__(self, other)	todo		awaiting re-review: typing-newtype-or
+Lib/typing.py	3531	3532	NewType.__or__	__or__(self, other)	modelled	typing-newtype-or	
+Lib/typing.py	3534	3535	NewType.__ror__	__ror__(self, other)	modelled	typing-newtype-or	
 Lib/typing.py	3563	3564	IO.mode	mode(self)	modelled	typing-stubs	
 Lib/typing.py	3568	3569	IO.name	name(self)	modelled	typing-stubs	
 Lib/typing.py	3572	3573	IO.close	close(self)	modelled	typing-stubs	
@@ -198,8 +198,8 @@ Lib/typing.py	3686	3687	TextIO.newlines	newlines(self)	modelled	typing-stubs
 Lib/typing.py	3690	3691	TextIO.__enter__	__enter__(self)	modelled	typing-stubs	
 Lib/typing.py	3694	3710	reveal_type	reveal_type(obj: T, /)	modelled	typing-decorators	
 Lib/typing.py	3714	3715	_IdentityCallable.__call__	__call__(self, arg: T, /)	modelled	typing-stubs	
-Lib/typing.py	3718	3799	dataclass_transform	dataclass_transform(*, eq_default: bool=True, order_default: bool=False, kw_only_default: bool=False, frozen_default: bool=False, field_specifiers: tuple[type[Any] | Callable[..., Any], ...]=(), **kwargs: Any)	todo		awaiting re-review: typing-decorators
-Lib/typing.py	3805	3837	override	override(method: F, /)	todo		awaiting re-review: typing-decorators
+Lib/typing.py	3718	3799	dataclass_transform	dataclass_transform(*, eq_default: bool=True, order_default: bool=False, kw_only_default: bool=False, frozen_default: bool=False, field_specifiers: tuple[type[Any] | Callable[..., Any], ...]=(), **kwargs: Any)	modelled	typing-decorators	
+Lib/typing.py	3805	3837	override	override(method: F, /)	modelled	typing-decorators	
 Lib/typing.py	3840	3858	is_protocol	is_protocol(tp: type, /)	modelled	typing-decorators	
 Lib/typing.py	3861	3877	get_protocol_members	get_protocol_members(tp: type, /)	modelled	typing-decorators	
-Lib/typing.py	3880	3949	__getattr__	__getattr__(attr)	todo		awaiting re-review: typing-module-getattr,typing-module-globals
+Lib/typing.py	3880	3949	__getattr__	__getattr__(attr)	modelled	typing-module-getattr,typing-module-globals	

@@ -1,6 +1,6 @@
 """Direct tests of the laws that CoreLibs proves in Lean about Lib/http/client.py, Lib/dis.py, Lib/inspect.py, Lib/typing.py and Lib/annotationlib.py (corelibs_annotationlib_laws.py): random inputs of the class of each Lean statement, on the real module, without the model.
 
-The tests named `...-unproved` are of statements that are wider than what is proved: typing-subst-unproved (types.GenericAlias, Union and Annotated in the tree), typing-parts-unproved (these aliases, and the hash and the text of an alias that __reduce__ makes again) typing-strip-unproved (_strip_annotations) and annotlib-text-unproved (the text of an annotation for STRING parses to the tree of the source; proved is that its tree is that of the source).
+The tests named `...-unproved` are of statements that are wider than what is proved: typing-subst-unproved (types.GenericAlias, Union and Annotated in the tree), typing-parts-unproved (these aliases, and the hash and the text of an alias that __reduce__ makes again), typing-strip-unproved (_strip_annotations) and annotlib-text-unproved (the text of an annotation for STRING parses to the tree of the source; proved is that its tree is that of the source). Two tests of laws are wider than the Lean statement too: typing-parts-law has __reduce__ of a generic class, and annotlib-forward-law has get_annotations.
 
 Usage: python3 difftest/corelibs_laws.py --cases 20000 --seed 1 [--law NAME]
 """
