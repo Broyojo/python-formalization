@@ -151,6 +151,6 @@ def run(fn, h, a):
         g = Generic in h["b"]
         assert c.__bases__ == tuple(tuple if b is typing._NamedTuple else b for b in h["b"]) and ("__class_getitem__" in c.__dict__) == g and len(h["init"].calls) == g
         assert c.__annotate__ is c.__new__.__annotate__
-        fresh = real("X", c._fields).__dict__
+        fresh = set(vars(real("X", c._fields)))
         new = [k for k in ns if k in c.__dict__ and k not in fresh and c.__dict__[k] is ns[k]]
         return [seen[0], ann(c.__annotate__), g, new, list(Val.log)]
