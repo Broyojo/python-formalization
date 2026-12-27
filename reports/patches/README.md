@@ -24,11 +24,12 @@ At most three PRs may be open at a time, and nothing is filed before the user ap
 
 1. `htmlparser-charref`: `&#169ACME` takes the rest of the document; reaches BeautifulSoup
 2. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
-3. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
-4. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
-5. `configparser-unnamed-defaults`: AttributeError in the constructor
-6. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
-7. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
-8. `argparse-version-deprecated`: small
+3. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
+4. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
+5. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
+6. `configparser-unnamed-defaults`: AttributeError in the constructor
+7. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
+8. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
+9. `argparse-version-deprecated`: small
 
 Not to be filed: `argparse-resolve-mutex` (see its `checks.md`).

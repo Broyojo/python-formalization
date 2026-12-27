@@ -1,0 +1,34 @@
+diff --git a/Lib/test/test_typing.py b/Lib/test/test_typing.py
+--- a/Lib/test/test_typing.py
++++ b/Lib/test/test_typing.py
+@@ -1154,6 +1154,9 @@
+             ('generic[*Ts, T]',                        '[str, *tuple_type[int, ...]]',                   'generic[str, *tuple_type[int, ...], int]'),
+             ('generic[*Ts, T]',                        '[*tuple_type[int, ...], str]',                   'generic[*tuple_type[int, ...], str]'),
+             ('generic[T1, *Ts, T2]',                   '[*tuple_type[int, ...]]',                        'generic[int, *tuple_type[int, ...], int]'),
++            ('generic[T1, *Ts, T2]',                   '[str, *tuple_type[int, ...]]',                   'generic[str, *tuple_type[int, ...], int]'),
++            ('generic[T1, *Ts, T2]',                   '[*tuple_type[int, ...], str]',                   'generic[int, *tuple_type[int, ...], str]'),
++            ('generic[T1, *Ts, T2]',                   '[str, *tuple_type[int, ...], bool]',             'generic[str, *tuple_type[int, ...], bool]'),
+             ('generic[T, str, *Ts]',                   '[*tuple_type[int, ...]]',                        'generic[int, str, *tuple_type[int, ...]]'),
+             ('generic[*Ts, str, T]',                   '[*tuple_type[int, ...]]',                        'generic[*tuple_type[int, ...], str, int]'),
+             ('generic[list[T], *Ts]',                  '[*tuple_type[int, ...]]',                        'generic[list[int], *tuple_type[int, ...]]'),
+diff --git a/Lib/typing.py b/Lib/typing.py
+--- a/Lib/typing.py
++++ b/Lib/typing.py
+@@ -1129,7 +1129,7 @@
+         *args[:left],
+         *([fillarg]*(typevartuple_index - left)),
+         replacement,
+-        *([fillarg]*(plen - right - left - typevartuple_index - 1)),
++        *([fillarg]*(plen - right - typevartuple_index - 1)),
+         *args[alen - right:],
+     )
+ 
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Ty7vTs.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Ty7vTs.rst
+new file mode 100644
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Ty7vTs.rst
+@@ -0,0 +1,4 @@
++Fix :exc:`TypeError` when a generic with type parameters on both sides of a
++:class:`~typing.TypeVarTuple` is subscripted with arguments that end in an
++unpacked arbitrary-length tuple, as in ``C[int, *tuple[str, ...]]`` for
++``class C(Generic[T1, *Ts, T2])``.
