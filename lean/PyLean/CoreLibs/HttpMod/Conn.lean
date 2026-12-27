@@ -190,7 +190,7 @@ def connClose : C ω U Unit := do
       setC fun c => { c with response := none }
       onResp i (closeR W)
     | none => pure ())
-/-- One item of `while datablock := f.read(self.blocksize)`, encoded for a text file, :1111-1113 and :1139-1141. -/
+/-- One item of `while datablock := f.read(self.blocksize)`, encoded for a text file, :1109-1111 and :1139-1141. -/
 def nextBlock (f : V U) : C ω U (Option (V U)) := do
   let s ← getH
   let d ← (match f with

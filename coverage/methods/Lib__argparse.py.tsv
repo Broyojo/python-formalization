@@ -2,7 +2,7 @@ file	line	endline	name	signature	status	entry	note
 Lib/argparse.py	119	132	_AttributeHolder.__repr__	__repr__(self)	modelled	argparse-object-text	
 Lib/argparse.py	134	135	_AttributeHolder._get_kwargs	_get_kwargs(self)	modelled	argparse-constant-bodies	
 Lib/argparse.py	137	138	_AttributeHolder._get_args	_get_args(self)	modelled	argparse-constant-bodies	
-Lib/argparse.py	141	150	_copy_items	_copy_items(items)	todo		awaiting re-review: argparse-constant-bodies
+Lib/argparse.py	141	150	_copy_items	_copy_items(items)	modelled	argparse-constant-bodies	
 Lib/argparse.py	153	154	_identity	_identity(value)	modelled	argparse-constant-bodies	
 Lib/argparse.py	163	168	_ColorlessTheme.__getattr__	__getattr__(self, name)	modelled	argparse-constant-bodies	
 Lib/argparse.py	180	209	HelpFormatter.__init__	__init__(self, prog, indent_increment=2, max_help_position=24, width=None)	modelled	argparse-help-theme	
@@ -44,8 +44,8 @@ Lib/argparse.py	844	845	RawTextHelpFormatter._split_lines	_split_lines(self, tex
 Lib/argparse.py	855	875	ArgumentDefaultsHelpFormatter._get_help_string	_get_help_string(self, action)	modelled	argparse-help-small	
 Lib/argparse.py	887	888	MetavarTypeHelpFormatter._get_default_metavar_for_optional	_get_default_metavar_for_optional(self, action)	modelled	argparse-help-small	
 Lib/argparse.py	890	891	MetavarTypeHelpFormatter._get_default_metavar_for_positional	_get_default_metavar_for_positional(self, action)	modelled	argparse-help-small	
-Lib/argparse.py	898	918	_get_action_name	_get_action_name(argument)	todo		awaiting re-review: argparse-values
-Lib/argparse.py	928	930	ArgumentError.__init__	__init__(self, argument, message)	todo		awaiting re-review: argparse-values
+Lib/argparse.py	898	918	_get_action_name	_get_action_name(argument)	modelled	argparse-values	
+Lib/argparse.py	928	930	ArgumentError.__init__	__init__(self, argument, message)	modelled	argparse-values	
 Lib/argparse.py	932	938	ArgumentError.__str__	__str__(self)	modelled	argparse-object-text	
 Lib/argparse.py	1001	1023	Action.__init__	__init__(self, option_strings, dest, nargs=None, const=None, default=None, type=None, choices=None, required=False, help=None, metavar=None, deprecated=False)	modelled	argparse-constructors	
 Lib/argparse.py	1025	1039	Action._get_kwargs	_get_kwargs(self)	modelled	argparse-object-text	
@@ -87,7 +87,7 @@ Lib/argparse.py	1608	1610	_ActionsContainer.register	register(self, registry_nam
 Lib/argparse.py	1612	1613	_ActionsContainer._registry_get	_registry_get(self, registry_name, value, default=None)	modelled	argparse-defaults-and-registries	
 Lib/argparse.py	1619	1626	_ActionsContainer.set_defaults	set_defaults(self, **kwargs)	modelled	argparse-defaults-and-registries	
 Lib/argparse.py	1628	1632	_ActionsContainer.get_default	get_default(self, dest)	modelled	argparse-defaults-and-registries	
-Lib/argparse.py	1639	1696	_ActionsContainer.add_argument	add_argument(self, *args, **kwargs)	todo		awaiting re-review: argparse-add-argument
+Lib/argparse.py	1639	1696	_ActionsContainer.add_argument	add_argument(self, *args, **kwargs)	modelled	argparse-add-argument	
 Lib/argparse.py	1698	1701	_ActionsContainer.add_argument_group	add_argument_group(self, *args, **kwargs)	modelled	argparse-groups	
 Lib/argparse.py	1703	1706	_ActionsContainer.add_mutually_exclusive_group	add_mutually_exclusive_group(self, **kwargs)	modelled	argparse-groups	
 Lib/argparse.py	1708	1727	_ActionsContainer._add_action	_add_action(self, action)	modelled	argparse-add-action	
@@ -101,7 +101,7 @@ Lib/argparse.py	1846	1858	_ActionsContainer._check_conflict	_check_conflict(self
 Lib/argparse.py	1860	1867	_ActionsContainer._handle_conflict_error	_handle_conflict_error(self, action, conflicting_actions)	modelled	argparse-conflicts	
 Lib/argparse.py	1869	1881	_ActionsContainer._handle_conflict_resolve	_handle_conflict_resolve(self, action, conflicting_actions)	modelled	argparse-conflicts,argparse-resolve-mutex	
 Lib/argparse.py	1883	1889	_ActionsContainer._check_help	_check_help(self, action)	modelled	argparse-add-argument	
-Lib/argparse.py	1894	1922	_ArgumentGroup.__init__	__init__(self, container, title=None, description=None, **kwargs)	todo		awaiting re-review: argparse-groups
+Lib/argparse.py	1894	1922	_ArgumentGroup.__init__	__init__(self, container, title=None, description=None, **kwargs)	modelled	argparse-groups	
 Lib/argparse.py	1924	1927	_ArgumentGroup._add_action	_add_action(self, action)	modelled	argparse-add-action	
 Lib/argparse.py	1929	1931	_ArgumentGroup._remove_action	_remove_action(self, action)	modelled	argparse-conflicts	
 Lib/argparse.py	1933	1934	_ArgumentGroup.add_argument_group	add_argument_group(self, *args, **kwargs)	modelled	argparse-groups	
@@ -110,9 +110,9 @@ Lib/argparse.py	1943	1949	_MutuallyExclusiveGroup._add_action	_add_action(self, 
 Lib/argparse.py	1951	1953	_MutuallyExclusiveGroup._remove_action	_remove_action(self, action)	modelled	argparse-conflicts	
 Lib/argparse.py	1955	1956	_MutuallyExclusiveGroup.add_mutually_exclusive_group	add_mutually_exclusive_group(self, **kwargs)	modelled	argparse-groups	
 Lib/argparse.py	1958	1980	_prog_name	_prog_name(prog=None)	modelled	argparse-prog-name	
-Lib/argparse.py	2008	2069	ArgumentParser.__init__	__init__(self, prog=None, usage=None, description=None, epilog=None, parents=[], formatter_class=HelpFormatter, prefix_chars='-', fromfile_prefix_chars=None, argument_default=None, conflict_handler='error', add_help=True, allow_abbrev=True, exit_on_error=True, *, suggest_on_error=True, color=True)	todo		awaiting re-review: argparse-parser-constructor
+Lib/argparse.py	2008	2069	ArgumentParser.__init__	__init__(self, prog=None, usage=None, description=None, epilog=None, parents=[], formatter_class=HelpFormatter, prefix_chars='-', fromfile_prefix_chars=None, argument_default=None, conflict_handler='error', add_help=True, allow_abbrev=True, exit_on_error=True, *, suggest_on_error=True, color=True)	modelled	argparse-parser-constructor	
 Lib/argparse.py	2075	2084	ArgumentParser._get_kwargs	_get_kwargs(self)	modelled	argparse-object-text	
-Lib/argparse.py	2090	2125	ArgumentParser.add_subparsers	add_subparsers(self, **kwargs)	todo		awaiting re-review: argparse-parser-constructor
+Lib/argparse.py	2090	2125	ArgumentParser.add_subparsers	add_subparsers(self, **kwargs)	modelled	argparse-parser-constructor	
 Lib/argparse.py	2127	2132	ArgumentParser._add_action	_add_action(self, action)	modelled	argparse-add-action	
 Lib/argparse.py	2134	2137	ArgumentParser._get_optional_actions	_get_optional_actions(self)	modelled	argparse-parser-constructor	
 Lib/argparse.py	2139	2142	ArgumentParser._get_positional_actions	_get_positional_actions(self)	modelled	argparse-parser-constructor	
@@ -122,7 +122,7 @@ Lib/argparse.py	2161	2197	ArgumentParser._parse_known_args2	_parse_known_args2(s
 Lib/argparse.py	2199	2504	ArgumentParser._parse_known_args	_parse_known_args(self, arg_strings, namespace, intermixed)	modelled	argparse-parse,argparse-words-used-once,argparse-double-dash,argparse-short-options-in-one-word,argparse-exclusive-groups,argparse-spelled-namespace	
 Lib/argparse.py	2506	2531	ArgumentParser._read_args_from_files	_read_args_from_files(self, arg_strings)	modelled	argparse-parse	
 Lib/argparse.py	2533	2534	ArgumentParser.convert_arg_line_to_args	convert_arg_line_to_args(self, arg_line)	modelled	argparse-constant-bodies	
-Lib/argparse.py	2536	2556	ArgumentParser._match_argument	_match_argument(self, action, arg_strings_pattern)	todo		awaiting re-review: argparse-patterns
+Lib/argparse.py	2536	2556	ArgumentParser._match_argument	_match_argument(self, action, arg_strings_pattern)	modelled	argparse-patterns	
 Lib/argparse.py	2558	2573	ArgumentParser._match_arguments_partial	_match_arguments_partial(self, actions, arg_strings_pattern)	modelled	argparse-patterns,argparse-words-used-once	
 Lib/argparse.py	2575	2619	ArgumentParser._parse_optional	_parse_optional(self, arg_string)	modelled	argparse-options,argparse-abbreviation	
 Lib/argparse.py	2621	2663	ArgumentParser._get_option_tuples	_get_option_tuples(self, option_string)	modelled	argparse-options,argparse-abbreviation	

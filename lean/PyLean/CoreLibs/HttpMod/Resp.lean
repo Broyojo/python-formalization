@@ -19,7 +19,7 @@ structure Resp (U : Type) where
   reason : Option PStr := none
   chunked : Option Bool := none
   code : Option Int := none
-  /-- `chunk_left` and `length`; none is None. Before `begin` both are `_UNKNOWN`, and nothing here looks at them. -/
+  /-- `chunk_left` and `length`; none is None. Before `begin` both are `_UNKNOWN`, which `read1`, `peek`, `readline` and `_get_chunk_left` look at in CPython and not here: a limit, stated in the entries. -/
   chunkLeft : Option Int := none
   length : Option Int := none
   willClose : Option Bool := none

@@ -181,7 +181,7 @@ theorem checkClose_iff (h : U) (s : RS ω U) (R : Out (Exc U) (RS ω U) β) (k :
     · rw [if_pos (.inr ((key conn "keep-alive").2 h2)), if_pos h2]
     · rw [if_neg (by rintro (x | x); exact h1 (hka.1 x); exact h2 ((key conn "keep-alive").1 x)), if_neg h2]
       exact then_congr fun p s => all' _ _ (key p "keep-alive") fun b => k b s
-/-- Up to `_MAXINTERIMRESPONSES` heads with the status 100 are skipped, each with its headers; `n` are still allowed. -/
+/-- Heads with the status 100 are skipped, each with its headers; after `_MAXINTERIMRESPONSES` of them it is an HTTPException. `n` are left. -/
 def InterimIs (max : Option Int) : Nat → RS ω U → Out (Exc U) (RS ω U) β → (PStr × Int × PStr → RS ω U → Prop) → Prop
   | 0, s, R, _ => Raises R "HTTPException" (cs "got more than " ++ intText W.maxInterim ++ cs " interim responses") s
   | n + 1, s, R, k => StatusIs W s R fun p s => if p.2.1 ≠ 100 then k p s else match s.r.fp with
