@@ -1,31 +1,31 @@
 file	line	endline	name	signature	status	entry	note
-Lib/traceback.py	38	38	_ShutdownTheme.__getattr__	__getattr__(self, _)	todo		changed-in-3.15: new function
-Lib/traceback.py	39	39	_ShutdownTheme.__getitem__	__getitem__(self, _)	todo		changed-in-3.15: new function
-Lib/traceback.py	40	40	_ShutdownTheme.__format__	__format__(self, _)	todo		changed-in-3.15: new function
-Lib/traceback.py	41	41	_ShutdownTheme.__str__	__str__(self)	todo		changed-in-3.15: new function
-Lib/traceback.py	42	42	_ShutdownTheme.__add__	__add__(self, other)	todo		changed-in-3.15: new function
-Lib/traceback.py	49	55	_safe_get_theme	_safe_get_theme(*, force_color=False, force_no_color=False)	todo		changed-in-3.15: new function
-Lib/traceback.py	58	62	_safe_can_colorize	_safe_can_colorize(*, file=None)	todo		changed-in-3.15: new function
-Lib/traceback.py	70	76	print_list	print_list(extracted_list, file=None)	todo		
-Lib/traceback.py	78	90	format_list	format_list(extracted_list)	todo		
-Lib/traceback.py	96	104	print_tb	print_tb(tb, limit=None, file=None)	todo		
-Lib/traceback.py	106	108	format_tb	format_tb(tb, limit=None)	todo		
-Lib/traceback.py	110	124	extract_tb	extract_tb(tb, limit=None)	todo		
-Lib/traceback.py	140	141	_Sentinel.__repr__	__repr__(self)	todo		
-Lib/traceback.py	145	157	_parse_value_tb	_parse_value_tb(exc, value, tb)	todo		
-Lib/traceback.py	160	175	print_exception	print_exception(exc, /, value=_sentinel, tb=_sentinel, limit=None, file=None, chain=True, **kwargs)	todo		
-Lib/traceback.py	181	185	_print_exception_bltin	_print_exception_bltin(exc, file=None, /)	todo		changed-in-3.15:
-Lib/traceback.py	188	201	format_exception	format_exception(exc, /, value=_sentinel, tb=_sentinel, limit=None, chain=True, **kwargs)	todo		
-Lib/traceback.py	204	223	format_exception_only	format_exception_only(exc, /, value=_sentinel, *, show_group=False, **kwargs)	todo		
-Lib/traceback.py	228	239	_format_final_exc_line	_format_final_exc_line(etype, value, *, insert_final_newline=True, colorize=False)	todo		changed-in-3.15:
-Lib/traceback.py	242	246	_safe_string	_safe_string(value, what, func=str)	todo		
-Lib/traceback.py	250	252	print_exc	print_exc(limit=None, file=None, chain=True, **kwargs)	todo		changed-in-3.15:
-Lib/traceback.py	254	256	format_exc	format_exc(limit=None, chain=True)	todo		
-Lib/traceback.py	258	267	print_last	print_last(limit=None, file=None, chain=True)	todo		
-Lib/traceback.py	274	283	print_stack	print_stack(f=None, limit=None, file=None)	todo		
-Lib/traceback.py	286	290	format_stack	format_stack(f=None, limit=None)	todo		
-Lib/traceback.py	293	305	extract_stack	extract_stack(f=None, limit=None)	todo		
-Lib/traceback.py	308	316	clear_frames	clear_frames(tb)	todo		
+Lib/traceback.py	38	38	_ShutdownTheme.__getattr__	__getattr__(self, _)	todo		awaiting re-review: tb-constants
+Lib/traceback.py	39	39	_ShutdownTheme.__getitem__	__getitem__(self, _)	todo		awaiting re-review: tb-constants
+Lib/traceback.py	40	40	_ShutdownTheme.__format__	__format__(self, _)	todo		awaiting re-review: tb-constants
+Lib/traceback.py	41	41	_ShutdownTheme.__str__	__str__(self)	todo		awaiting re-review: tb-constants
+Lib/traceback.py	42	42	_ShutdownTheme.__add__	__add__(self, other)	todo		awaiting re-review: tb-constants
+Lib/traceback.py	49	55	_safe_get_theme	_safe_get_theme(*, force_color=False, force_no_color=False)	todo		awaiting re-review: tb-theme
+Lib/traceback.py	58	62	_safe_can_colorize	_safe_can_colorize(*, file=None)	todo		awaiting re-review: tb-theme
+Lib/traceback.py	70	76	print_list	print_list(extracted_list, file=None)	todo		awaiting re-review: tb-lists
+Lib/traceback.py	78	90	format_list	format_list(extracted_list)	todo		awaiting re-review: tb-lists
+Lib/traceback.py	96	104	print_tb	print_tb(tb, limit=None, file=None)	todo		awaiting re-review: tb-lists
+Lib/traceback.py	106	108	format_tb	format_tb(tb, limit=None)	todo		awaiting re-review: tb-lists
+Lib/traceback.py	110	124	extract_tb	extract_tb(tb, limit=None)	todo		awaiting re-review: tb-lists
+Lib/traceback.py	140	141	_Sentinel.__repr__	__repr__(self)	todo		awaiting re-review: tb-constants
+Lib/traceback.py	145	157	_parse_value_tb	_parse_value_tb(exc, value, tb)	todo		awaiting re-review: tb-exceptions
+Lib/traceback.py	160	175	print_exception	print_exception(exc, /, value=_sentinel, tb=_sentinel, limit=None, file=None, chain=True, **kwargs)	todo		awaiting re-review: tb-exceptions
+Lib/traceback.py	181	185	_print_exception_bltin	_print_exception_bltin(exc, file=None, /)	todo		awaiting re-review: tb-exceptions
+Lib/traceback.py	188	201	format_exception	format_exception(exc, /, value=_sentinel, tb=_sentinel, limit=None, chain=True, **kwargs)	todo		awaiting re-review: tb-exceptions
+Lib/traceback.py	204	223	format_exception_only	format_exception_only(exc, /, value=_sentinel, *, show_group=False, **kwargs)	todo		awaiting re-review: tb-exceptions
+Lib/traceback.py	228	239	_format_final_exc_line	_format_final_exc_line(etype, value, *, insert_final_newline=True, colorize=False)	todo		awaiting re-review: tb-final-line
+Lib/traceback.py	242	246	_safe_string	_safe_string(value, what, func=str)	todo		awaiting re-review: tb-final-line
+Lib/traceback.py	250	252	print_exc	print_exc(limit=None, file=None, chain=True, **kwargs)	todo		awaiting re-review: tb-current
+Lib/traceback.py	254	256	format_exc	format_exc(limit=None, chain=True)	todo		awaiting re-review: tb-current
+Lib/traceback.py	258	267	print_last	print_last(limit=None, file=None, chain=True)	todo		awaiting re-review: tb-current
+Lib/traceback.py	274	283	print_stack	print_stack(f=None, limit=None, file=None)	todo		awaiting re-review: tb-stacks
+Lib/traceback.py	286	290	format_stack	format_stack(f=None, limit=None)	todo		awaiting re-review: tb-stacks
+Lib/traceback.py	293	305	extract_stack	extract_stack(f=None, limit=None)	todo		awaiting re-review: tb-stacks
+Lib/traceback.py	308	316	clear_frames	clear_frames(tb)	todo		awaiting re-review: tb-stacks
 Lib/traceback.py	342	366	FrameSummary.__init__	__init__(self, filename, lineno, name, *, lookup_line=True, locals=None, line=None, end_lineno=None, colno=None, end_colno=None, **kwargs)	todo		
 Lib/traceback.py	368	376	FrameSummary.__eq__	__eq__(self, other)	todo		
 Lib/traceback.py	378	379	FrameSummary.__getitem__	__getitem__(self, pos)	todo		
@@ -57,7 +57,7 @@ Lib/traceback.py	1071	1074	_ExceptionPrintContext.__init__	__init__(self)	todo
 Lib/traceback.py	1076	1077	_ExceptionPrintContext.indent	indent(self)	todo		
 Lib/traceback.py	1079	1090	_ExceptionPrintContext.emit	emit(self, text_gen, margin_char=None)	todo		
 Lib/traceback.py	1133	1319	TracebackException.__init__	__init__(self, exc_type, exc_value, exc_traceback, *, limit=None, lookup_lines=True, capture_locals=False, compact=False, max_group_width=15, max_group_depth=10, save_exc_type=True, _seen=None)	todo		changed-in-3.15:
-Lib/traceback.py	1322	1324	TracebackException.from_exception	from_exception(cls, exc, *args, **kwargs)	todo		
+Lib/traceback.py	1322	1324	TracebackException.from_exception	from_exception(cls, exc, *args, **kwargs)	todo		awaiting re-review: tb-exceptions
 Lib/traceback.py	1327	1330	TracebackException.exc_type	exc_type(self)	todo		
 Lib/traceback.py	1333	1342	TracebackException.exc_type_str	exc_type_str(self)	todo		
 Lib/traceback.py	1344	1347	TracebackException._load_lines	_load_lines(self)	todo		
@@ -67,12 +67,12 @@ Lib/traceback.py	1357	1414	TracebackException.format_exception_only	format_excep
 Lib/traceback.py	1416	1518	TracebackException._find_keyword_typos	_find_keyword_typos(self)	todo		changed-in-3.15:
 Lib/traceback.py	1521	1616	TracebackException._format_syntax_error	_format_syntax_error(self, stype, **kwargs)	todo		changed-in-3.15:
 Lib/traceback.py	1618	1716	TracebackException.format	format(self, *, chain=True, _ctx=None, **kwargs)	todo		candidates:calstat-calendar-formatstring-width
-Lib/traceback.py	1719	1725	TracebackException.print	print(self, *, file=None, chain=True, **kwargs)	todo		
-Lib/traceback.py	1790	1795	_substitution_cost	_substitution_cost(ch_a, ch_b)	todo		
+Lib/traceback.py	1719	1725	TracebackException.print	print(self, *, file=None, chain=True, **kwargs)	todo		awaiting re-review: tb-exceptions
+Lib/traceback.py	1790	1795	_substitution_cost	_substitution_cost(ch_a, ch_b)	todo		awaiting re-review: tb-levenshtein
 Lib/traceback.py	1798	1811	_is_lazy_import	_is_lazy_import(obj, attr_name)	todo		changed-in-3.15: new function
 Lib/traceback.py	1814	1848	_check_for_nested_attribute	_check_for_nested_attribute(obj, wrong_name, attrs)	todo		changed-in-3.15: new function
 Lib/traceback.py	1851	1866	_get_cross_language_hint	_get_cross_language_hint(obj, wrong_name)	todo		changed-in-3.15: new function
 Lib/traceback.py	1869	1879	_get_safe___dir__	_get_safe___dir__(obj)	todo		changed-in-3.15:
 Lib/traceback.py	1882	2000	_compute_suggestion_error	_compute_suggestion_error(exc_value, tb, wrong_name)	todo		changed-in-3.15:
-Lib/traceback.py	2003	2061	_levenshtein_distance	_levenshtein_distance(a, b, max_cost)	todo		
+Lib/traceback.py	2003	2061	_levenshtein_distance	_levenshtein_distance(a, b, max_cost)	todo		awaiting re-review: tb-levenshtein
 Lib/traceback.py	2064	2090	_find_incompatible_extension_module	_find_incompatible_extension_module(module_name)	todo		changed-in-3.15: new function

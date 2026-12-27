@@ -3,7 +3,8 @@ import PyLean.UnicodeObj.Repr
 /-!
 Plain values, and an evaluator for the texts of them: `evalText t` is what `eval(t)` gives, for a part of Python's expressions. It is written from
 Doc/reference/lexical_analysis.rst and expressions.rst and knows nothing of pprint. `none` says nothing: the text is an error, or not of this part
-(names but None, True and False, floats, calls, operators but one minus before an int, sets, bytes, octal escapes, `\N{...}`, `_` in an int, blanks at the ends).
+(names but None, True and False, floats, calls, operators but one minus before an int, sets, bytes, octal escapes, `\N{...}`, a backslash before any
+other character, `_` in an int, a zero before another digit, blanks at the ends).
 -/
 
 namespace PyLean.TextLibs.Pp.Ev

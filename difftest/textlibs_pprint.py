@@ -637,18 +637,18 @@ TOK = ["1", "0", "00", "007", "12", "-", "-3", "None", "True", "False", "Nope", 
        "'\\U00110000'", "'\\xZ'", "'\\q'", "'\\''", "'a\n'", "'a", "\"'\"", "'\\a\\b\\f\\v\\n\\r\\t\\\\'", "'\x00'", "[", "]", "(", ")", "{", "}", ",", ",", ":", " ", "\n", "b'x'", "+", "1_0", "é"]
 
 
-def text(rng, d):
+def text(rng, d, pure):
     """A text of the grammar, or near it."""
     ws = lambda: rng.choice(["", "", "", " ", "\n", " \n "])
     k = rng.random()
     if d == 0 or k < .35:
-        return rng.choice(TOK[:28] if rng.random() < .06 else ["1", "0", "12", "-3", "- 3", "None", "True", "False", "'a'", "'a' 'b'", "'a' \"b\"", "''", "'\\x41'", "'\\''"])
-    l = [text(rng, d - 1) for _ in range(rng.choice([0, 1, 1, 2, 3]))]
+        return rng.choice(TOK[:28] if rng.random() < .06 and not pure else ["1", "0", "12", "-3", "- 3", "None", "True", "False", "'a'", "'a' 'b'", "'a' \"b\"", "''", "'\\x41'", "'\\''"])
+    l = [text(rng, d - 1, pure) for _ in range(rng.choice([0, 1, 1, 2, 3]))]
     if k < .8:
         a, b = rng.choice(["[]", "()"])
     else:
         a, b = "{}"
-        l = [ws().join([x, ":", text(rng, d - 1)]) for x in l]
+        l = [ws().join([x, ":", text(rng, d - 1, pure)]) for x in l]
     return a + ws() + (ws() + "," + ws()).join(l) + ws() + (rng.choice(["", ","]) if l else "") + ws() + b
 
 
@@ -662,8 +662,8 @@ def eval_case(rng):
     elif k < .37:
         t = rng.choice(["", "-", "["]) + rng.choice(["1", "0", "9"]) * rng.choice([4299, 4300, 4301])
     else:
-        t = text(rng, rng.randrange(4))
-        whole = True
+        whole = rng.random() < .7
+        t = text(rng, rng.randrange(4), whole)
         if rng.random() < .3 and t:
             whole = False
             i = rng.randrange(len(t))
