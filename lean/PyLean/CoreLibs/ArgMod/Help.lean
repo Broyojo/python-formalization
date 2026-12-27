@@ -524,10 +524,11 @@ variable {ω U : Type}
 abbrev CM (ω U α : Type) := XM (Exc U) (Color ω U) α
 def runC {α : Type} (x : Op ω U α) : CM ω U α := fun s => ((x s.ext).1, { s with ext := (x s.ext).2 })
 def setColor (c : Bool) (f : Val U) : CM ω U Unit := fun s => (.ok (), { s with color := c, file := f, cache := none })
+def getC : CM ω U (Color ω U) := fun s => (.ok s, s)
 def setCache (b : Bool) : CM ω U Unit := fun s => (.ok (), { s with cache := some b })
 /-- `_get_theme_and_decolor`: `can` is `can_colorize(file=file)`, `get` is `get_theme(force_color=True).argparse`. -/
 def findTheme (can : Val U → Op ω U Bool) (get : Op ω U Unit) : CM ω U Unit := do
-  let s ← (fun s => (.ok s, s) : CM ω U (Color ω U))
+  let s ← getC
   if s.color then
     if ← runC (can s.file) then do
       runC get
@@ -536,12 +537,12 @@ def findTheme (can : Val U → Op ω U Bool) (get : Op ω U Unit) : CM ω U Unit
   else setCache false
 /-- `_theme` and `_decolor`. -/
 def themeOf (can : Val U → Op ω U Bool) (get : Op ω U Unit) : CM ω U Bool := do
-  let s ← (fun s => (.ok s, s) : CM ω U (Color ω U))
+  let s ← getC
   match s.cache with
   | some b => pure b
   | none => do
     findTheme can get
-    let s ← (fun s => (.ok s, s) : CM ω U (Color ω U))
+    let s ← getC
     pure (s.cache.getD false)
 /-- `HelpFormatter.__init__`, :180-209: `term` is `shutil.get_terminal_size().columns`. -/
 def init (term : Op ω U Int) (inc maxHelp : Int) (width : Option Int) : CM ω U ((Int × Int) × FSt U) := do
