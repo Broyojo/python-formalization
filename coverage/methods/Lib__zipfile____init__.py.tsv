@@ -32,38 +32,38 @@ Lib/zipfile/__init__.py	798	816	LZMADecompressor.decompress	decompress(self, dat
 Lib/zipfile/__init__.py	840	860	_check_compression	_check_compression(compression)	todo		awaiting re-review: zf-methods
 Lib/zipfile/__init__.py	863	878	_get_compressor	_get_compressor(compress_type, compresslevel=None)	todo		awaiting re-review: zf-methods
 Lib/zipfile/__init__.py	881	898	_get_decompressor	_get_decompressor(compress_type)	todo		awaiting re-review: zf-methods
-Lib/zipfile/__init__.py	902	908	_SharedFile.__init__	__init__(self, file, pos, close, lock, writing)	todo		
-Lib/zipfile/__init__.py	910	911	_SharedFile.tell	tell(self)	todo		
-Lib/zipfile/__init__.py	913	924	_SharedFile.seek	seek(self, offset, whence=0)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
-Lib/zipfile/__init__.py	926	935	_SharedFile.read	read(self, n=-1)	todo		candidates:pyio-bytesio-read-after-seek
-Lib/zipfile/__init__.py	937	941	_SharedFile.close	close(self)	todo		
-Lib/zipfile/__init__.py	945	947	_Tellable.__init__	__init__(self, fp)	todo		
-Lib/zipfile/__init__.py	949	952	_Tellable.write	write(self, data)	todo		candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
-Lib/zipfile/__init__.py	954	955	_Tellable.tell	tell(self)	todo		
-Lib/zipfile/__init__.py	957	958	_Tellable.flush	flush(self)	todo		
-Lib/zipfile/__init__.py	960	961	_Tellable.close	close(self)	todo		
-Lib/zipfile/__init__.py	978	1027	ZipExtFile.__init__	__init__(self, fileobj, mode, zipinfo, pwd=None, close_fileobj=False)	todo		
-Lib/zipfile/__init__.py	1030	1039	ZipExtFile._init_decrypter	_init_decrypter(self)	todo		
-Lib/zipfile/__init__.py	1041	1053	ZipExtFile.__repr__	__repr__(self)	todo		
-Lib/zipfile/__init__.py	1055	1069	ZipExtFile.readline	readline(self, limit=-1)	todo		
-Lib/zipfile/__init__.py	1071	1082	ZipExtFile.peek	peek(self, n=1)	todo		
-Lib/zipfile/__init__.py	1084	1087	ZipExtFile.readable	readable(self)	todo		
-Lib/zipfile/__init__.py	1089	1122	ZipExtFile.read	read(self, n=-1)	todo		candidates:pyio-bytesio-read-after-seek
-Lib/zipfile/__init__.py	1124	1132	ZipExtFile._update_crc	_update_crc(self, newdata)	todo		
-Lib/zipfile/__init__.py	1134	1169	ZipExtFile.read1	read1(self, n)	todo		
-Lib/zipfile/__init__.py	1171	1221	ZipExtFile._read1	_read1(self, n)	todo		changed-in-3.15:
-Lib/zipfile/__init__.py	1223	1237	ZipExtFile._read2	_read2(self, n)	todo		
-Lib/zipfile/__init__.py	1239	1244	ZipExtFile.close	close(self)	todo		
-Lib/zipfile/__init__.py	1246	1249	ZipExtFile.seekable	seekable(self)	todo		
-Lib/zipfile/__init__.py	1251	1314	ZipExtFile.seek	seek(self, offset, whence=os.SEEK_SET)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
-Lib/zipfile/__init__.py	1316	1322	ZipExtFile.tell	tell(self)	todo		
-Lib/zipfile/__init__.py	1326	1334	_ZipWriteFile.__init__	__init__(self, zf, zinfo, zip64)	todo		
-Lib/zipfile/__init__.py	1337	1338	_ZipWriteFile._fileobj	_fileobj(self)	todo		
-Lib/zipfile/__init__.py	1341	1342	_ZipWriteFile.name	name(self)	todo		
-Lib/zipfile/__init__.py	1345	1346	_ZipWriteFile.mode	mode(self)	todo		candidates:calstat-statistics-mode-spec
-Lib/zipfile/__init__.py	1348	1349	_ZipWriteFile.writable	writable(self)	todo		
-Lib/zipfile/__init__.py	1351	1368	_ZipWriteFile.write	write(self, data)	todo		candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
-Lib/zipfile/__init__.py	1370	1413	_ZipWriteFile.close	close(self)	todo		
+Lib/zipfile/__init__.py	902	908	_SharedFile.__init__	__init__(self, file, pos, close, lock, writing)	todo		awaiting re-review: zf-shared
+Lib/zipfile/__init__.py	910	911	_SharedFile.tell	tell(self)	todo		awaiting re-review: zf-shared,zf-shared-alone
+Lib/zipfile/__init__.py	913	924	_SharedFile.seek	seek(self, offset, whence=0)	todo		awaiting re-review: zf-shared,zf-shared-alone
+Lib/zipfile/__init__.py	926	935	_SharedFile.read	read(self, n=-1)	todo		awaiting re-review: zf-shared,zf-shared-alone
+Lib/zipfile/__init__.py	937	941	_SharedFile.close	close(self)	todo		awaiting re-review: zf-shared
+Lib/zipfile/__init__.py	945	947	_Tellable.__init__	__init__(self, fp)	todo		awaiting re-review: zf-tellable
+Lib/zipfile/__init__.py	949	952	_Tellable.write	write(self, data)	todo		awaiting re-review: zf-tellable
+Lib/zipfile/__init__.py	954	955	_Tellable.tell	tell(self)	todo		awaiting re-review: zf-tellable
+Lib/zipfile/__init__.py	957	958	_Tellable.flush	flush(self)	todo		awaiting re-review: zf-tellable
+Lib/zipfile/__init__.py	960	961	_Tellable.close	close(self)	todo		awaiting re-review: zf-tellable
+Lib/zipfile/__init__.py	978	1027	ZipExtFile.__init__	__init__(self, fileobj, mode, zipinfo, pwd=None, close_fileobj=False)	todo		awaiting re-review: zf-ext-object,zf-ext-stream
+Lib/zipfile/__init__.py	1030	1039	ZipExtFile._init_decrypter	_init_decrypter(self)	todo		awaiting re-review: zf-ext-object
+Lib/zipfile/__init__.py	1041	1053	ZipExtFile.__repr__	__repr__(self)	todo		awaiting re-review: zf-ext-object
+Lib/zipfile/__init__.py	1055	1069	ZipExtFile.readline	readline(self, limit=-1)	todo		awaiting re-review: zf-ext-read
+Lib/zipfile/__init__.py	1071	1082	ZipExtFile.peek	peek(self, n=1)	todo		awaiting re-review: zf-ext-read,zf-ext-stream
+Lib/zipfile/__init__.py	1084	1087	ZipExtFile.readable	readable(self)	todo		awaiting re-review: zf-ext-object
+Lib/zipfile/__init__.py	1089	1122	ZipExtFile.read	read(self, n=-1)	todo		awaiting re-review: zf-ext-read,zf-ext-stream
+Lib/zipfile/__init__.py	1124	1132	ZipExtFile._update_crc	_update_crc(self, newdata)	todo		awaiting re-review: zf-ext-step,zf-ext-stream
+Lib/zipfile/__init__.py	1134	1169	ZipExtFile.read1	read1(self, n)	todo		awaiting re-review: zf-ext-read,zf-ext-stream
+Lib/zipfile/__init__.py	1171	1221	ZipExtFile._read1	_read1(self, n)	todo		awaiting re-review: zf-ext-step,zf-ext-stream
+Lib/zipfile/__init__.py	1223	1237	ZipExtFile._read2	_read2(self, n)	todo		awaiting re-review: zf-ext-step,zf-ext-stream
+Lib/zipfile/__init__.py	1239	1244	ZipExtFile.close	close(self)	todo		awaiting re-review: zf-ext-object
+Lib/zipfile/__init__.py	1246	1249	ZipExtFile.seekable	seekable(self)	todo		awaiting re-review: zf-ext-object
+Lib/zipfile/__init__.py	1251	1314	ZipExtFile.seek	seek(self, offset, whence=os.SEEK_SET)	todo		awaiting re-review: zf-ext-seek,zf-ext-stream
+Lib/zipfile/__init__.py	1316	1322	ZipExtFile.tell	tell(self)	todo		awaiting re-review: zf-ext-seek,zf-ext-stream
+Lib/zipfile/__init__.py	1326	1334	_ZipWriteFile.__init__	__init__(self, zf, zinfo, zip64)	todo		awaiting re-review: zf-write-file
+Lib/zipfile/__init__.py	1337	1338	_ZipWriteFile._fileobj	_fileobj(self)	todo		awaiting re-review: zf-write-file
+Lib/zipfile/__init__.py	1341	1342	_ZipWriteFile.name	name(self)	todo		awaiting re-review: zf-write-file
+Lib/zipfile/__init__.py	1345	1346	_ZipWriteFile.mode	mode(self)	todo		awaiting re-review: zf-write-file
+Lib/zipfile/__init__.py	1348	1349	_ZipWriteFile.writable	writable(self)	todo		awaiting re-review: zf-write-file
+Lib/zipfile/__init__.py	1351	1368	_ZipWriteFile.write	write(self, data)	todo		awaiting re-review: zf-write-file
+Lib/zipfile/__init__.py	1370	1413	_ZipWriteFile.close	close(self)	todo		awaiting re-review: zf-write-file
 Lib/zipfile/__init__.py	1448	1542	ZipFile.__init__	__init__(self, file, mode='r', compression=ZIP_STORED, allowZip64=True, compresslevel=None, *, strict_timestamps=True, metadata_encoding=None)	todo		
 Lib/zipfile/__init__.py	1544	1545	ZipFile.__enter__	__enter__(self)	todo		
 Lib/zipfile/__init__.py	1547	1548	ZipFile.__exit__	__exit__(self, type, value, traceback)	todo		

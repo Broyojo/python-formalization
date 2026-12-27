@@ -58,7 +58,7 @@ def onFp (name : String) (f : Nat → M U α) : Y U O α := do
   match ← wrFile with
   | none => raise (noAttr name)
   | some p => low (f p)
-/-- `write(data)` (:1351-1370); `data` is the bytes of the argument, or what `memoryview` says of an argument that has none -/
+/-- `write(data)` (:1351-1368); `data` is the bytes of the argument, or what `memoryview` says of an argument that has none -/
 def wrWrite (W : WrW U O) (data : Py B) : Y U O Int := do
   if (← self_).closed = true then raise closedFile
   let d ← Wv.lift data
@@ -72,7 +72,7 @@ def wrWrite (W : WrW U O) (data : Py B) : Y U O Int := do
     set_ fun y => { y with csize := y.csize + e.length }
     onFp "write" fun p => W.write p e
   return n
-/-- The compressor is flushed, and the sizes and the crc go into the entry (:1377-1384). -/
+/-- The compressor is flushed, and the sizes and the crc go into the entry (:1376-1384). -/
 def wrFinish (W : WrW U O) : Y U O Unit := do
   match (← self_).comp with
   | some o => do
@@ -102,8 +102,11 @@ def setStart (W : WrW U O) : Y U O Unit := do
 def wrHeader (W : WrW U O) : Y U O Unit := do
   let z ← self_
   if bit z.info.flags 3 = true then do
-    let d ← Wv.lift (descriptor z.zip64 (z.info.crc.getD 0) z.info.csize z.info.fsize)
-    onFp "write" fun p => W.write p d
+    match ← wrFile with
+    | none => raise (noAttr "write")
+    | some p => do
+      let d ← Wv.lift (descriptor z.zip64 (z.info.crc.getD 0) z.info.csize z.info.fsize)
+      low (W.write p d)
     setStart W
   else do
     setStart W
@@ -114,7 +117,7 @@ def wrHeader (W : WrW U O) : Y U O Unit := do
     onFp "write" fun p => W.write p h
     let y ← self_
     onFp "seek" fun p => W.seek p y.startDir
-/-- `close()` (:1372-1413); `super().close()` calls `flush`, which does nothing, and sets `closed` -/
+/-- `close()` (:1370-1413); `super().close()` calls `flush`, which does nothing, and sets `closed` -/
 def wrClose (W : WrW U O) : Y U O Unit := do
   if (← self_).closed = true then return ()
   else finallyX (do
@@ -170,9 +173,11 @@ def FinishSteps (W : WrW U O) (z : Wr O) (u : U) (R : YR U O Unit) (k : Wr O →
   | none => done z z.fsize u
   | some o => Sub (W.flush o) z u R fun b u => let z := { z with csize := z.csize + b.length }; FileStep "write" (fun p => W.write p b) z u R fun _ u => done z z.csize u
 def HeaderSteps (W : WrW U O) (z : Wr O) (u : U) (R : YR U O Unit) (k : Wr O → U → Prop) : Prop :=
-  if bit z.info.flags 3 = true then
+  if bit z.info.flags 3 = true then match z.fp with
+  | none => Err R (noAttr "write") (z, u)
+  | some p =>
     (∀ e, descriptor z.zip64 (z.info.crc.getD 0) z.info.csize z.info.fsize = .error e → Err R e (z, u)) ∧ ∀ d, descriptor z.zip64 (z.info.crc.getD 0) z.info.csize z.info.fsize = .ok d →
-      FileStep "write" (fun p => W.write p d) z u R fun _ u => FileStep "tell" W.tell z u R fun t u => k { z with startDir := t } u
+      Sub (W.write p d) z u R fun _ u => Sub (W.tell p) z u R fun t u => k { z with startDir := t } u
   else FileStep "tell" W.tell z u R fun t u => let z := { z with startDir := t }
     match z.info.headerOffset with
     | none => Err R (noSlot "header_offset") (z, u)
@@ -195,9 +200,10 @@ theorem onEntry_iff (m : M (Info × U) α) (z : Wr O) (u : U) (R : YR U O β) (k
   · dsimp only; rw [then_error]; simp [Err]
   · dsimp only; rw [then_ok]; simp
 theorem header_iff (W : WrW U O) (z : Wr O) (u : U) (R : YR U O Unit) (k : Wr O → U → Prop) : HeaderSteps W z u R k ↔ Then (wrHeader W (z, u)) R fun _ s => k s.1 s.2 := by
-  simp only [wrHeader, HeaderSteps, setStart]
+  simp only [wrHeader, HeaderSteps, setStart, wrFile]
   ways [onFp_iff, Wv.lift_iff]
-  refine ite_iff Iff.rfl (fileStep_congr fun t u => ?_)
+  refine ite_iff ?_ (fileStep_congr fun t u => ?_)
+  · cases h : z.fp <;> dsimp only <;> ways [onFp_iff, Wv.lift_iff, FileStep, h]
   cases z.info.headerOffset <;> dsimp only <;> ways [onFp_iff, onEntry_iff]
 /-- What is in the `try` of `close` -/
 def closeBody (W : WrW U O) : Y U O Unit := do

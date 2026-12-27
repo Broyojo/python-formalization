@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.TextLibs.Zf.RecWrong
+import PyLean.TextLibs.Zf.StreamWrong
 
 /-! Registry entries of the records of Lib/zipfile/__init__.py. -/
 
@@ -37,7 +38,28 @@ def Lzmas : Prop := ∀ (U O L : Type) (W : Lzma U O L), LzInitSpec (U := U) (O 
   DecInitSpec (U := U) (O := O) decInit ∧ NeedsSpec W (decNeeds W) ∧ Only (DecSteps W) fun a => decDecompress W a.1 a.2
 theorem lzmas_proven : Lzmas := fun _ _ _ W => ⟨lzInit_proven, start_only W, compress_only W, flush_only W, decInit_proven, needs_proven W, dec_only W⟩
 def Crypts : Prop := CryptLaw newDecrypter decrypt
+theorem crypt_law_entry : Crypts := crypt_law
 def LzmaPieces : Prop := LzmaLaw lzCompress lzFlush fun W d => decDecompress W d (-1)
+theorem lzma_law_entry : LzmaPieces := lzma_law
+def Shareds : Prop := ∀ U : Type, (∀ look : M U Unit, ShInitSpec look (shInit look)) ∧ ShTellSpec (U := U) shTell ∧ ∀ W : ShW U, Only (ShSeekSteps W) (fun a => shSeek W a.1 a.2) ∧ Only (ShReadSteps W) (shRead W) ∧ ShCloseSpec W (shClose W)
+theorem shareds_proven : Shareds := fun _ => ⟨shInit_proven, shTell_proven, fun W => ⟨shSeek_only W, shRead_only W, shClose_proven W⟩⟩
+def Alone : Prop := SharedLaw shRead shSeek
+theorem shared_law_entry : Alone := shared_law
+def Tellables : Prop := ∀ U : Type, TellableSpec (U := U) tlInit tlWrite tlTell tlFlush tlClose
+theorem tellables_proven : Tellables := fun _ => tellable_proven
+def ExtObject : Prop := ∀ (U O : Type) (W : ExtW U O), Only (InitDecSteps W) (fun _ => initDecrypter W) ∧ Only (PwdSteps W) (fun a => initPwd W a.1 a.2) ∧ Only (ExtInitSteps W) (fun a => extInit W a.1 a.2.1 a.2.2.1 a.2.2.2) ∧ ExtReprSpec (O := O) extRepr ∧
+  AskSpec (U := U) (O := O) readable isSeekable ∧ ExtCloseSpec W (extClose W)
+theorem extObject_proven : ExtObject := fun _ _ W => ⟨initDec_only W, pwd_only W, extInit_only W, extRepr_proven, ask_proven, extClose_proven W⟩
+def ExtStep : Prop := ∀ (U O : Type) (W : ExtW U O), Only (Read2Steps W) (read2 W) ∧ Only (FeedSteps W) (feed W) ∧ (W.isType (noAttr "decompress") = false → Only (InflateSteps W) fun a => inflate W a.1 a.2) ∧ UpdateSpec W (updateCrc W) ∧ Only (StepSteps W) (readStep W)
+theorem extStep_proven : ExtStep := fun _ _ W => ⟨read2_only W, feed_only W, inflate_only W, update_proven W, step_only W⟩
+def ExtReads : Prop := ∀ (U O : Type) (W : ExtW U O), ExtReadSpec W (extRead W) ∧ ReadSpec W true (extRead1 W) ∧ (∀ fuel, Only (PeekSteps W fuel) (extPeek W fuel)) ∧ ∀ line : Int → X U O Wv.B, ReadlineSpec line (extReadline line)
+theorem extReads_proven : ExtReads := fun _ _ W => ⟨extRead_proven W, body_proven W true, peek_only W, readline_proven⟩
+def ExtMoves : Prop := ∀ (U O : Type) (W : ExtW U O), TellSpec (U := U) (O := O) extTell ∧ Only (RewindSteps W) (fun a => rewind W a.1 a.2.1 a.2.2) ∧ (∀ fuel k n, (parts n).length < k → skip W fuel k n = skipAll W fuel (parts n)) ∧ ∀ fuel, Only (SeekSteps W fuel) fun a => extSeek W fuel a.1 a.2
+theorem extMoves_proven : ExtMoves := fun _ _ W => ⟨tell_proven, rewind_only W, skip_parts W, seek_only W⟩
+def Streams : Prop := StreamLaw extM
+theorem stream_law_entry : Streams := stream_law
+def Writers : Prop := ∀ U O : Type, WrAsksSpec (U := U) (O := O) wrFile wrName wrMode wrWritable ∧ ∀ W : WrW U O, Only (WrInitSteps W) (wrInit W) ∧ Only (WrWriteSteps W) (wrWrite W) ∧ Only (WrCloseSteps W) fun _ => wrClose W
+theorem writers_proven : Writers := fun _ _ => ⟨wrAsks_proven, fun W => ⟨wrInit_only W, wrWrite_only W, wrClose_only W⟩⟩
 end Zf
 
 def zfScope : String := "TextLibs/Zf mirrors the file. Bytes are lists of numbers under 256, a text is a list of code points, struct is modelled with its exceptions. The file object, time, os, warnings and the compressors are steps: each gives any value of its type or any exception and may change everything outside. Difftest: difftest/textlibs_zipfile.py. "
@@ -106,7 +128,7 @@ def zfEntries : List Entry := [
   { id := "zf-decrypt-encrypt", pyFile := "Lib/zipfile/__init__.py", pyFns := ["_ZipDecrypter"]
     statement := "A text of bytes that was encrypted with a password by an encrypter written from the description of the format comes back from _ZipDecrypter with that password, whatever the pieces are in which it is given."
     source := "Lib/zipfile/__init__.py:721-756", status := .proven
-    prop := ``Zf.Crypts, thm := some ``Zf.crypt_law
+    prop := ``Zf.Crypts, thm := some ``Zf.crypt_law_entry
     notes := "The encrypter is `encrypt` in CompSpec.lean (APPNOTE 6.1.5 and 6.1.6). Password and text are bytes under 256. Wrong function: crypt_wrong. Direct test: difftest/textlibs_laws.py zf-crypt." },
   { id := "zf-methods", pyFile := "Lib/zipfile/__init__.py", pyFns := ["_check_compression", "_get_compressor", "_get_decompressor"]
     statement := "_check_compression accepts 0, and 8, 12, 14 and 93 if zlib, bz2, lzma and compression.zstd could be imported; without the module it is a RuntimeError with its name, and any other number a NotImplementedError. _get_compressor makes one object, with the level as it is given: compressobj(level, DEFLATED, -15), with -1 for None; BZ2Compressor(level) or BZ2Compressor(); LZMACompressor(); ZstdCompressor(level=level); None for any other number; a module that is missing is an AttributeError of None. _get_decompressor raises what _check_compression raises; else it is None for 0 and one new object for each other method, decompressobj(-15) for 8."
@@ -121,6 +143,51 @@ def zfEntries : List Entry := [
   { id := "zf-lzma-pieces", pyFile := "Lib/zipfile/__init__.py", pyFns := ["LZMACompressor._init", "LZMACompressor.compress", "LZMACompressor.flush", "LZMADecompressor.decompress"]
     statement := "With a coder that gives back its input and properties under 65536 bytes: any pieces of a text that is not empty, given to compress and then flush, and the result given to decompress in any other pieces, make one decoder, with the properties of the encoder; it gets exactly what the encoder gave, and the results together are the text."
     source := "Lib/zipfile/__init__.py:764-779, 798-816", status := .proven
-    prop := ``Zf.LzmaPieces, thm := some ``Zf.lzma_law
-    notes := "Only the header and the pieces are the matter of the law; nothing is said of lzma. max_length is -1. Wrong function: lzma_wrong. Direct test, with the real lzma: difftest/textlibs_laws.py zf-lzma." }]
+    prop := ``Zf.LzmaPieces, thm := some ``Zf.lzma_law_entry
+    notes := "Only the header and the pieces are the matter of the law; nothing is said of lzma. max_length is -1. Wrong function: lzma_wrong. Direct test, with the real lzma: difftest/textlibs_laws.py zf-lzma." },
+  { id := "zf-shared", pyFile := "Lib/zipfile/__init__.py", pyFns := ["_SharedFile.__init__", "_SharedFile.tell", "_SharedFile.seek", "_SharedFile.read", "_SharedFile.close"]
+    statement := "_SharedFile keeps the file and the place it is given, and looks up seekable of the file. tell gives its own place and does not touch the file. seek and read take the lock and give it back whatever happens; an exception of the release takes the place of the outcome. Under the lock they ask first whether a writer is open, and then raise a ValueError with its text and touch nothing. seek goes to its own place + offset if whence is 1, else passes offset and whence on; read goes to its own place first and passes n on; both then ask the file for its place, keep it, and seek gives it. If a call of the file raises, the kept place stays. After close, seek and read are an AttributeError of None. close gives the file up and then calls the callback; a second close does nothing."
+    source := "Lib/zipfile/__init__.py:901-941", status := .proven
+    prop := ``Zf.Shareds, thm := some ``Zf.shareds_proven
+    notes := zfScope ++ "The file, the lock and the two callbacks are steps. That close passes the file to the callback is checked in the difftest. Wrong functions: shInit_wrong, shTell_wrong, shSeek_wrong, shRead_wrong, shClose_wrong (StreamWrong.lean)." },
+  { id := "zf-shared-alone", pyFile := "Lib/zipfile/__init__.py", pyFns := ["_SharedFile.tell", "_SharedFile.seek", "_SharedFile.read"]
+    statement := "Any number of _SharedFile readers of one file in memory, with any calls of read, seek and tell mixed in any order: the outcomes of one reader, also its exceptions, are those that its own calls give without the others, wherever the file is at the start. Hypotheses: no writer is open, and the lock can be taken and given back."
+    source := "Lib/zipfile/__init__.py:901-941", status := .proven
+    prop := ``Zf.Alone, thm := some ``Zf.shared_law_entry
+    notes := "The calls come one after another; threads are not modelled. The bytes of the file do not change. Wrong function: shared_wrong. Direct test: difftest/textlibs_laws.py zf-shared." },
+  { id := "zf-tellable", pyFile := "Lib/zipfile/__init__.py", pyFns := ["_Tellable.__init__", "_Tellable.write", "_Tellable.tell", "_Tellable.flush", "_Tellable.close"]
+    statement := "_Tellable starts at offset 0. write passes the data on, adds what the file answers, not the length of the data, and gives that answer; if the file raises, the offset stays. tell is the offset. flush and close are one call of the file each, whose exception goes on, and the offset stays."
+    source := "Lib/zipfile/__init__.py:944-961", status := .proven
+    prop := ``Zf.Tellables, thm := some ``Zf.tellables_proven
+    notes := zfScope ++ "write of the file answers an int; None, which some files give, is not modelled. __init__ has a constant body. Wrong functions: tellable_wrong (StreamWrong.lean)." },
+  { id := "zf-ext-object", pyFile := "Lib/zipfile/__init__.py", pyFns := ["ZipExtFile.__init__", "ZipExtFile._init_decrypter", "ZipExtFile.__repr__", "ZipExtFile.readable", "ZipExtFile.seekable", "ZipExtFile.close"]
+    statement := "ZipExtFile takes method, sizes, name and CRC from the entry, makes a decompressor for the method, whose exception goes on, and starts with an empty buffer. An entry without a CRC has no check. If fileobj.seekable() is true, the place of the file, the sizes and the crc are kept and the object can seek; an AttributeError of seekable() or tell() is caught and it cannot; every other exception goes on. A password that is not empty is tried last: a new decrypter, 12 bytes from the file, 12 less to read, and the last of them must be the second byte of _raw_time with the flag 8, else the highest byte of the CRC; another one is a RuntimeError with the original name; fewer than 12 bytes are an IndexError. repr has the name and, if it is not stored, the method, or [closed]. readable is True and seekable what was found at the start; both are a ValueError on a closed object. close closes the file only if it was told to, and the object is closed also if that raises."
+    source := "Lib/zipfile/__init__.py:978-1053, 1084-1087, 1239-1249", status := .proven
+    prop := ``Zf.ExtObject, thm := some ``Zf.extObject_proven
+    notes := zfScope ++ "The object has all its attributes; those that are not set at first are none. An object whose __init__ raised is not used further. fileobj.seekable() answers a bool. An entry without a CRC on a file that can seek cannot seek, since the missing _running_crc is an AttributeError that is caught (:1012): stated as it is. crc32 is any function. Wrong functions: extInit_wrong, initDec_wrong, extRepr_wrong, ask_wrong, extClose_wrong (StreamWrong.lean)." },
+  { id := "zf-ext-step", pyFile := "Lib/zipfile/__init__.py", pyFns := ["ZipExtFile._read2", "ZipExtFile._read1", "ZipExtFile._update_crc"]
+    statement := "_read2(n) gives b'' if nothing of the member is left in the archive; else it reads once, max(n, 4096) bytes but not more than are left, counts what came, raises EOFError if nothing came, and decrypts. _read1(n) gives b'' at the end or for n under 1. Deflate: the unused tail of the decompressor first, and the file only for what is missing; stored: the file; the others: the file only if the decompressor wants input. Then deflate and the others give at most max(n, 4096) bytes, by a second call without a limit if the first raises a TypeError; the end is where the decompressor says so, or where nothing is left in the archive and it has no tail, or wants input; deflate is flushed there. The bytes are cut to what the size of the member still allows; at 0 is the end too. _update_crc goes on with the crc over them, and at the end a crc that is not the expected one is BadZipFile with the name, with the crc and the counts already changed; without an expected crc nothing is done."
+    source := "Lib/zipfile/__init__.py:1124-1132, 1171-1237", status := .proven
+    prop := ``Zf.ExtStep, thm := some ``Zf.extStep_proven
+    notes := zfScope ++ "The three parts of _read1 are functions of their own: feed (:1177-1191), inflate (:1193-1214) and the rest. A decompressor without needs_input is one that answers True. Hypothesis of the part inflate: the AttributeError of None is not taken for a TypeError. A read may give more or fewer bytes than asked for. Wrong functions: read2_wrong, step_wrong, update_wrong (StreamWrong.lean)." },
+  { id := "zf-ext-read", pyFile := "Lib/zipfile/__init__.py", pyFns := ["ZipExtFile.read", "ZipExtFile.read1", "ZipExtFile.peek", "ZipExtFile.readline"]
+    statement := "read(n) and read1(n) with more than n bytes in the buffer give n of them and move the place in the buffer. Else they empty the buffer, and what it had comes before what the calls of _read1 give: read calls it with what is still missing, None and a negative n with 2**31 - 1, until there is enough or the end; read1 stops after the first call that gives something. What a call gives over n stays in the buffer. An exception of a call goes on, and what was read before it is lost. read of a closed object is a ValueError; read1 does not ask. peek(n) with fewer than n bytes in the buffer calls read(n) and puts the bytes back in front; it gives at most 512 bytes of the buffer, which can be more or fewer than n. readline without a limit gives a line that is whole in the buffer from there; else it is io.BufferedIOBase.readline with the same limit."
+    source := "Lib/zipfile/__init__.py:1055-1122, 1134-1169", status := .proven
+    prop := ``Zf.ExtReads, thm := some ``Zf.extReads_proven
+    notes := zfScope ++ "Loops have fuel, and the statement is for every number of calls below it. BufferedIOBase.readline is a step here; readline with the real one is only tested, in zf-stream-more. Wrong functions: read_wrong, read1_wrong, peek_wrong, readline_wrong (StreamWrong.lean)." },
+  { id := "zf-ext-seek", pyFile := "Lib/zipfile/__init__.py", pyFns := ["ZipExtFile.seek", "ZipExtFile.tell"]
+    statement := "tell is the size of the member less what is still to come and what the buffer still has. tell and seek of a closed object are a ValueError, and io.UnsupportedOperation if the file cannot seek. seek counts from the start, the place or the end for whence 0, 1 and 2, any other is a ValueError, and moves a place before the start to the start and one after the end to the end. If the buffer has the place, only the place in it changes. A stored member that is not encrypted moves the file by the difference, less what the buffer had ahead, and its crc is not checked from then on. Else, for a place before the present one, the file goes back to the kept start, crc, counts and buffer are as at the start and decompressor and decrypter are new; then the bytes up to the place are read in calls of read of at most 2**24 bytes and dropped. The answer is tell()."
+    source := "Lib/zipfile/__init__.py:1251-1322", status := .proven
+    prop := ``Zf.ExtMoves, thm := some ``Zf.extMoves_proven
+    notes := zfScope ++ "Going back, reading over bytes and tell are named by the functions rewind, skip and extTell; each has its own statement in this entry; that of skip says which calls of read it makes. Wrong functions: seek_wrong, tell_wrong (StreamWrong.lean)." },
+  { id := "zf-ext-stream", pyFile := "Lib/zipfile/__init__.py", pyFns := ["ZipExtFile.__init__", "ZipExtFile._read2", "ZipExtFile._read1", "ZipExtFile._update_crc", "ZipExtFile.read", "ZipExtFile.read1", "ZipExtFile.peek", "ZipExtFile.seek", "ZipExtFile.tell"]
+    statement := "A stored member of an archive in memory, opened at the start of its contents, with any bytes before and after them: any calls of read, read1, peek, seek and tell in any order raise nothing and give what the same calls give on a BytesIO of the contents, with two differences that the statement has. seek moves a place after the end back to the end. peek, which BytesIO does not have, gives the bytes that come next, at most 512 of them, and at least as many as were asked for if there are so many and that is not over 512, and the place stays. Hypotheses: the entry has the true sizes and the true crc, there is no password, the contents are at most 2**31 - 1 bytes, peek is asked for at least one byte, whence is 0, 1 or 2, and crc32 goes on from the crc of what came before, with the crc of b'' as start."
+    source := "Lib/zipfile/__init__.py:978-1027, 1071-1082, 1089-1237, 1251-1322", status := .proven
+    prop := ``Zf.Streams, thm := some ``Zf.stream_law_entry
+    notes := "The bodies of the model themselves are run, not a second model. Only stored members without encryption: other methods, readline, and members of real archives are tested, not proved: difftest/textlibs_laws.py zf-stream-more, where read1 may give less than BytesIO. Wrong functions: stream_wrong. Direct test: zf-stream." },
+  { id := "zf-write-file", pyFile := "Lib/zipfile/__init__.py", pyFns := ["_ZipWriteFile.__init__", "_ZipWriteFile._fileobj", "_ZipWriteFile.name", "_ZipWriteFile.mode", "_ZipWriteFile.writable", "_ZipWriteFile.write", "_ZipWriteFile.close"]
+    statement := "_ZipWriteFile makes the compressor for the method and the level of the entry and starts with sizes and crc 0. _fileobj is the fp that the archive has now, name the filename of the entry, mode 'wb', writable() True. write of a closed object is a ValueError; an argument without the buffer protocol is a TypeError and changes nothing; else the size and the crc go on over its bytes, counted in bytes, the compressor gets them, its bytes, or without one the data, are written in one call, and the answer is the number of bytes given; the counts stay changed if a call raises. close does nothing the second time. The first time: the compressor is flushed and its bytes written; the entry gets both sizes, without a compressor the same, and the crc; without zip64 a size over 2**31 - 1 is a RuntimeError with its text, the file size first; with the flag 8 a descriptor with signature, crc and sizes, of 8 bytes each for zip64 and else 4, is written and start_dir is the place after it; else start_dir is the place now, and FileHeader(zip64) is written at header_offset and the file goes back; then the entry is appended to filelist and is the value of its name in NameToInfo. In every case, also after an exception, the archive's _writing is False and the object is closed. An archive without fp is an AttributeError of None."
+    source := "Lib/zipfile/__init__.py:1325-1413", status := .proven
+    prop := ``Zf.Writers, thm := some ``Zf.writers_proven
+    notes := zfScope ++ "The entry in filelist and NameToInfo is a copy of its slots in the model; that it is the same object is checked in the difftest. A buffer is given by its bytes; one that is not contiguous is not modelled. The FileHeader is that of zf-header. mode and writable have constant bodies. Wrong functions: wrInit_wrong, wrAsks_wrong, wrWrite_wrong, wrClose_wrong (StreamWrong.lean)." }]
 end PyLean.TextLibs

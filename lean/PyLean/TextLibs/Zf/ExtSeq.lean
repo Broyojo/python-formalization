@@ -111,21 +111,21 @@ theorem seek_law (fuel : Nat) (hf : 0 < fuel) (o w : Int) (hw : w ∈ [0, 1, 2])
 inductive Op
   | read (n : Option Int) | read1 (n : Option Int) | peek (n : Int) | seek (o w : Int) | tell
 /-- The methods of an object, each with an answer that is bytes or a number -/
-structure Methods where
+structure ExtFns where
   init : T → Info → Option B → Bool → X Mem Unit Unit
   read : Option Int → X Mem Unit B
   read1 : Option Int → X Mem Unit B
   peek : Int → X Mem Unit B
   seek : Int → Int → X Mem Unit Int
   tell : X Mem Unit Int
-def Methods.call (M : Methods) : Op → X Mem Unit (B ⊕ Int)
+def ExtFns.call (M : ExtFns) : Op → X Mem Unit (B ⊕ Int)
   | .read n => do return .inl (← M.read n)
   | .read1 n => do return .inl (← M.read1 n)
   | .peek n => do return .inl (← M.peek n)
   | .seek o w => do return .inr (← M.seek o w)
   | .tell => do return .inr (← M.tell)
 /-- The outcomes of calls, one after another -/
-def outs (M : Methods) : List Op → Ext Unit × Mem → List (Py (B ⊕ Int))
+def outs (M : ExtFns) : List Op → Ext Unit × Mem → List (Py (B ⊕ Int))
   | [], _ => []
   | o :: r, s => (M.call o s).1 :: outs M r (M.call o s).2
 /-- What the calls give on the contents alone, from the place `p`: `read` and `read1` as `BytesIO`; `peek` some of the bytes that come next, at least as many as are wanted, but not more than 512 or than there are; a place out of the contents is moved to their start or end. -/
@@ -139,10 +139,10 @@ def Bio (c : B) : List Op → Nat → List (Py (B ⊕ Int)) → Prop
 /-- `peek` is asked for at least one byte, `seek` has a whence that exists. -/
 def Op.ok : Op → Prop | .peek n => 0 < n | .seek _ w => w ∈ [0, 1, 2] | _ => True
 /-- A stored member with the contents `c` in an archive in memory, at the start of its contents; its entry has the true sizes and crc, and there is no password: any calls give what they give on `c`. `crc` can be any function that goes on from the crc of what came before; `c` is below 2^31 bytes. -/
-def StreamLaw (M : (B → Int → Int) → Mods → Nat → Methods) : Prop := ∀ crc mods c pre post i mode cf z l, CrcOk crc → c.length ≤ 2147483647 → i.ctype = 0 → i.csize = c.length → i.fsize = c.length → i.crc = some (crc c 0) → (∀ o ∈ l, Op.ok o) →
+def StreamLaw (M : (B → Int → Int) → Mods → Nat → ExtFns) : Prop := ∀ crc mods c pre post i mode cf z l, CrcOk crc → c.length ≤ 2147483647 → i.ctype = 0 → i.csize = c.length → i.fsize = c.length → i.crc = some (crc c 0) → (∀ o ∈ l, Op.ok o) →
   ∀ fuel, c.length + 1 < fuel → let r := (M crc mods fuel).init mode i none cf (z, ⟨pre ++ c ++ post, pre.length⟩)
     r.1 = .ok () ∧ (z.closed = false → Bio c l 0 (outs (M crc mods fuel) l r.2))
-def extM (crc : B → Int → Int) (mods : Mods) (fuel : Nat) : Methods :=
+def extM (crc : B → Int → Int) (mods : Mods) (fuel : Nat) : ExtFns :=
   let W := memW crc mods
   ⟨extInit W, extRead W fuel, extRead1 W fuel, extPeek W fuel, extSeek W fuel, extTell⟩
 theorem outs_law (hc : CrcOk crc) (h31 : c.length ≤ 2147483647) (fuel : Nat) (hf : c.length + 1 < fuel) : ∀ (l : List Op) (z : Ext Unit) (m : Mem) (p : Nat), (∀ o ∈ l, Op.ok o) → At crc c pre post z m p → Bio c l p (outs (extM crc mods fuel) l (z, m))
@@ -154,22 +154,22 @@ theorem outs_law (hc : CrcOk crc) (h31 : c.length ≤ 2147483647) (fuel : Nat) (
     cases o with
     | read n =>
       obtain ⟨z', m', e, h'⟩ := read_law (mods := mods) hc fuel hf n z m p h
-      have e : (extM crc mods fuel).call (.read n) (z, m) = (.ok (.inl (bioRead c p n)), z', m') := by simp only [Methods.call, extM, bind_run, e]; rfl
+      have e : (extM crc mods fuel).call (.read n) (z, m) = (.ok (.inl (bioRead c p n)), z', m') := by simp only [ExtFns.call, extM, bind_run, e]; rfl
       rw [outs, e]; exact ⟨_, rfl, ih _ _ _ hr h'⟩
     | read1 n =>
       obtain ⟨z', m', e, h'⟩ := body_law (mods := mods) hc true (fun _ => h31) fuel hf n z m p h
-      have e : (extM crc mods fuel).call (.read1 n) (z, m) = (.ok (.inl (bioRead c p n)), z', m') := by simp only [Methods.call, extM, extRead1, bind_run, e]; rfl
+      have e : (extM crc mods fuel).call (.read1 n) (z, m) = (.ok (.inl (bioRead c p n)), z', m') := by simp only [ExtFns.call, extM, extRead1, bind_run, e]; rfl
       rw [outs, e]; exact ⟨_, rfl, ih _ _ _ hr h'⟩
     | peek n =>
       obtain ⟨z', m', k, e, h', hk⟩ := peek_law (mods := mods) hc fuel hf n ho z m p h
-      have e : (extM crc mods fuel).call (.peek n) (z, m) = (.ok (.inl ((c.drop p).take k)), z', m') := by simp only [Methods.call, extM, bind_run, e]; rfl
+      have e : (extM crc mods fuel).call (.peek n) (z, m) = (.ok (.inl ((c.drop p).take k)), z', m') := by simp only [ExtFns.call, extM, bind_run, e]; rfl
       rw [outs, e]; exact ⟨_, k, rfl, hk.1, hk.2, ih _ _ _ hr h'⟩
     | seek o w =>
       obtain ⟨z', m', e, h'⟩ := seek_law (mods := mods) fuel (by omega) o w ho z m p h
-      have e : (extM crc mods fuel).call (.seek o w) (z, m) = (.ok (.inr (goal c p o w)), z', m') := by simp only [Methods.call, extM, bind_run, e]; rfl
+      have e : (extM crc mods fuel).call (.seek o w) (z, m) = (.ok (.inr (goal c p o w)), z', m') := by simp only [ExtFns.call, extM, bind_run, e]; rfl
       rw [outs, e]; exact ⟨_, rfl, ih _ _ _ hr h'⟩
     | tell =>
-      have e : (extM crc mods fuel).call .tell (z, m) = (.ok (.inr p), z, m) := by simp only [Methods.call, extM, bind_run, tell_law h]; rfl
+      have e : (extM crc mods fuel).call .tell (z, m) = (.ok (.inr p), z, m) := by simp only [ExtFns.call, extM, bind_run, tell_law h]; rfl
       rw [outs, e]; exact ⟨_, rfl, ih _ _ _ hr h⟩
 theorem stream_law : StreamLaw extM := by
   intro crc mods c pre post i mode cf z l hc h31 h1 h2 h3 h4 hl fuel hf

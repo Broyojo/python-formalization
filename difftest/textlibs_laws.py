@@ -30,6 +30,7 @@ import string
 import struct
 import sys
 import tempfile
+import threading
 import time
 import traceback
 import types
@@ -38,6 +39,7 @@ import wave
 import weakref
 import zipapp
 import zipfile
+import zlib
 from cmd import Cmd
 from html.parser import HTMLParser
 
@@ -2360,7 +2362,74 @@ def law_zf_lzma(rng):
     assert got == b"".join(parts)
 
 
-LAWS = {"zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
+def zf_ops(rng, n, line=False):
+    num = lambda: rng.choice([1, 1, 2, 3, 7, n, n + 1, rng.randrange(n + 2), 4096, 4097])
+    return [rng.choice([("read", rng.choice([None, -1, 0, num()])), ("read1", rng.choice([None, -1, 0, num()])), ("peek", num()), ("seek", rng.choice([-1, 1]) * rng.choice([0, num()]), rng.randrange(3)), ("tell",)] + [("readline", rng.choice([-1, 0, 5]))] * line) for _ in range(rng.randrange(1, 12))]
+
+
+def zf_check(f, c, calls, short=False):
+    """The calls on f give what they give on a BytesIO of c. With `short` read1 may give less, but not nothing before the end."""
+    b = io.BytesIO(c)
+    for name, *a in calls:
+        p = b.tell()
+        if name == "peek":
+            r = f.peek(*a)
+            assert c[p:].startswith(r) and min(a[0], 512, len(c) - p) <= len(r) <= 512, (name, a, p)
+        elif name == "seek":
+            q = min(max([0, p, len(c)][a[1]] + a[0], 0), len(c))
+            assert f.seek(*a) == b.seek(q) == f.tell()
+        elif name == "read1" and short:
+            r = f.read1(*a)
+            assert c[p:].startswith(r) and (r or p == len(c) or a[0] == 0) and (a[0] is None or a[0] < 0 or len(r) <= a[0])
+            b.seek(p + len(r))
+        else:
+            assert getattr(f, name)(*a) == getattr(b, name)(*a), (name, a, p)
+
+
+def law_zf_stream(rng):
+    c = b"".join(rng.choice([b"a", b"\n", rng.randbytes(1)]) for _ in range(rng.choice([0, 1, 5, 40]))) + rng.randbytes(rng.choice([0, 0, 4095, 4096, 9000]))
+    pre, post = rng.randbytes(rng.randrange(5)), rng.randbytes(rng.randrange(5))
+    f = io.BytesIO(pre + c + post)
+    f.seek(len(pre))
+    i = zipfile.ZipInfo("a")
+    i.compress_size = i.file_size = len(c)
+    i.CRC = zlib.crc32(c)
+    zf_check(zipfile.ZipExtFile(f, "r", i), c, zf_ops(rng, len(c)))
+
+
+def law_zf_stream_more(rng):
+    """Not in Lean: members of all methods in an archive, also with readline; read1 may give less than BytesIO."""
+    c = b"".join(rng.choice([b"a", b"\n", rng.randbytes(1)]) for _ in range(rng.choice([0, 1, 5, 40, 3000]))) * rng.choice([1, 1, 4])
+    out, m = io.BytesIO(), rng.choice([0, 0, 8, 8, 14, 93] + [12] * (zipfile.bz2 is not None))
+    with zipfile.ZipFile(out, "w", m) as z:
+        z.writestr("before", rng.randbytes(9))
+        z.writestr("x", c)
+    with zipfile.ZipFile(out) as z, z.open("x") as f:
+        zf_check(f, c, zf_ops(rng, len(c), True), m != 0)
+
+
+def law_zf_shared(rng):
+    d = rng.randbytes(rng.randrange(20))
+    calls = [(rng.randrange(3), rng.choice([("read", rng.randrange(-1, 9)), ("seek", rng.randrange(-5, 25), rng.randrange(3)), ("tell",)])) for _ in range(rng.randrange(1, 15))]
+    start = [rng.randrange(len(d) + 3) for _ in range(3)]
+
+    def play(calls):
+        f = io.BytesIO(d)
+        f.seek(rng.randrange(25))
+        lock, out = threading.RLock(), []
+        readers = [zipfile._SharedFile(f, p, None, lock, lambda: False) for p in start]
+        for i, (name, *a) in calls:
+            try:
+                out.append((i, getattr(readers[i], name)(*a)))
+            except ValueError as e:
+                out.append((i, str(e)))
+        return out
+    both = play(calls)
+    for i in range(3):
+        assert [x for x in both if x[0] == i] == play([x for x in calls if x[0] == i])
+
+
+LAWS = {"zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
         "lh-rotation": (law_lh_rotation, 1), "lh-rollover-utc": (law_lh_rollover_utc, 1), "lh-rollover-local": (law_lh_rollover_local, 1), "lh-delete": (law_lh_delete, 1), "lh-retry": (law_lh_retry, 1), "lh-memory": (law_lh_memory, 1), "lh-stop": (law_lh_stop, 1),
