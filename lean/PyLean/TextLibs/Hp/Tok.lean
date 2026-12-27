@@ -158,14 +158,14 @@ def dataSeg (C : Cfg) (md : Md) (t : T) : Py Seg :=
 whether to go on. -/
 def pass (C : Cfg) (e : Bool) (md : Md) (t : T) : Py (List Seg × Md × T × Bool) := match dataLen C md t with
   | none => .ok ([], md, t, false)
-  | some j => do
-    let d ← if j = 0 then pure [] else (dataSeg C md (t.take j)).map fun d => [d]
-    let r := t.drop j
-    if r = [] then return (d, md, [], false)
-    else match thing C e md r with
-      | .wait => return (d, md, r, false)
-      | .fail x => .error x
-      | .eat k evs md' => return (d ++ [⟨r.take k, evs⟩], md', r.drop k, true)
+  | some j => match (if j = 0 then .ok [] else (dataSeg C md (t.take j)).map fun d => [d] : Py (List Seg)) with
+    | .error x => .error x
+    | .ok d =>
+      if t.drop j = [] then .ok (d, md, [], false)
+      else match thing C e md (t.drop j) with
+        | .wait => .ok (d, md, t.drop j, false)
+        | .fail x => .error x
+        | .eat k evs md' => .ok (d ++ [⟨(t.drop j).take k, evs⟩], md', (t.drop j).drop k, true)
 
 /-- Passes until one ends the loop, or the text is at its end. -/
 def passes (C : Cfg) (e : Bool) : Nat → Md → T → Py (List Seg × Md × T)
