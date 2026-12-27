@@ -5,7 +5,7 @@ Lib/filecmp.py	70	73	_sig	_sig(st)	modelled	fc-files
 Lib/filecmp.py	75	84	_do_cmp	_do_cmp(f1, f2)	modelled	fc-files	
 Lib/filecmp.py	127	138	dircmp.__init__	__init__(self, a, b, ignore=None, hide=None, *, shallow=True)	modelled	fc-dircmp-phases	
 Lib/filecmp.py	140	146	dircmp.phase0	phase0(self)	modelled	fc-dircmp-phases	
-Lib/filecmp.py	148	153	dircmp.phase1	phase1(self)	todo		awaiting re-review: fc-phase1
+Lib/filecmp.py	148	153	dircmp.phase1	phase1(self)	modelled	fc-phase1	
 Lib/filecmp.py	155	190	dircmp.phase2	phase2(self)	modelled	fc-dircmp-phases	
 Lib/filecmp.py	192	194	dircmp.phase3	phase3(self)	modelled	fc-dircmp-phases	
 Lib/filecmp.py	196	206	dircmp.phase4	phase4(self)	modelled	fc-dircmp-phases	

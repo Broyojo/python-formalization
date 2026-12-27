@@ -43,7 +43,7 @@ Lib/traceback.py	471	475	_get_code_position	_get_code_position(code, instruction
 Lib/traceback.py	485	504	StackSummary.extract	extract(klass, frame_gen, *, limit=None, lookup_lines=True, capture_locals=False)	modelled	tb-stack-summary	
 Lib/traceback.py	507	554	StackSummary._extract_from_extended_frame_gen	_extract_from_extended_frame_gen(klass, frame_gen, *, limit=None, lookup_lines=True, capture_locals=False)	modelled	tb-stack-summary,tb-limit,tb-limit-uncaught	
 Lib/traceback.py	557	573	StackSummary.from_list	from_list(klass, a_list)	modelled	tb-stack-summary	
-Lib/traceback.py	575	757	StackSummary.format_frame_summary	format_frame_summary(self, frame_summary, **kwargs)	todo		awaiting re-review: tb-frame-text
+Lib/traceback.py	575	757	StackSummary.format_frame_summary	format_frame_summary(self, frame_summary, **kwargs)	modelled	tb-frame-text	
 Lib/traceback.py	759	790	StackSummary._should_show_carets	_should_show_carets(self, start_offset, end_offset, all_lines, anchors)	modelled	tb-anchors	
 Lib/traceback.py	792	838	StackSummary.format	format(self, **kwargs)	modelled	tb-stack-summary,tb-repeated-lines	
 Lib/traceback.py	841	843	_byte_offset_to_character_offset	_byte_offset_to_character_offset(str, offset)	modelled	tb-widths	
@@ -64,7 +64,7 @@ Lib/traceback.py	1344	1347	TracebackException._load_lines	_load_lines(self)	mode
 Lib/traceback.py	1349	1352	TracebackException.__eq__	__eq__(self, other)	modelled	tb-exception-methods	
 Lib/traceback.py	1354	1355	TracebackException.__str__	__str__(self)	modelled	tb-exception-methods	
 Lib/traceback.py	1357	1414	TracebackException.format_exception_only	format_exception_only(self, *, show_group=False, _depth=0, **kwargs)	modelled	tb-format	
-Lib/traceback.py	1416	1518	TracebackException._find_keyword_typos	_find_keyword_typos(self)	todo		awaiting re-review: tb-typos
+Lib/traceback.py	1416	1518	TracebackException._find_keyword_typos	_find_keyword_typos(self)	modelled	tb-typos	
 Lib/traceback.py	1521	1616	TracebackException._format_syntax_error	_format_syntax_error(self, stype, **kwargs)	modelled	tb-syntax-error	
 Lib/traceback.py	1618	1716	TracebackException.format	format(self, *, chain=True, _ctx=None, **kwargs)	modelled	tb-format	
 Lib/traceback.py	1719	1725	TracebackException.print	print(self, *, file=None, chain=True, **kwargs)	modelled	tb-exceptions	

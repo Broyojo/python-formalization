@@ -77,7 +77,7 @@ theorem fractionOnly_refuted : ¬FractionOnly := fun h => by
   rw [h] at this; cases this
 end Lc
 
-def lcScope : String := "TextLibs/Lc/Body.lean mirrors the file. The C functions (setlocale, localeconv, _getdefaultlocale), %, abs, int, float, comparison, encodings.normalize_encoding, os.environ and print are steps: each gives any value of its type or any exception and may change everything outside. localeconv gives any dict of texts, ints and int lists; a value of another type in it is out of scope. The alias tables and str.lower are any functions. Each statement has every call in its order and holds for only one function; the wrong functions are refuted in Lc/Wrong.lean. Difftest: difftest/textlibs_locale.py. "
+def lcScope : String := "TextLibs/Lc/Body.lean mirrors the file. The C functions (setlocale, localeconv, _getdefaultlocale), %, abs, int, float, comparison, encodings.normalize_encoding, os.environ and print are steps: each gives any value of its type or any exception and may change everything outside. localeconv gives any dict of texts, ints and int lists; a value of another type in it is out of scope. The alias tables and str.lower are any functions. The loop of _group has a bound n on its passes, and more passes are modelFuel; an n over the length of the text is enough if no interval is negative. Each statement has every call in its order and holds for only one function; the wrong functions are refuted in Lc/Wrong.lean. Difftest: difftest/textlibs_locale.py. "
 
 def lcEntries : List Entry := [
   { id := "lc-strcoll", pyFile := "Lib/locale.py", pyFns := ["_strcoll", "_strxfrm", "localeconv"]
