@@ -42,6 +42,9 @@ def className (self : O) : M U O O := do W.attr "__name__" (← W.attr "__class_
 /-- `raise C(text % x)` -/
 def failF (c t : String) (x : O) : M U O α := do raise (W.exc c [← fmt W t x])
 
+theorem while_is {γ : Type} {body : β → M U O (β ⊕ γ)} {n : Nat} {b : β} {s : U} {k : γ → U → Prop} {h : O → U → Prop} : Tries (whileX W body n b s) k h ↔ While W h (fun b s k => Tries (body b s) k h) n b s k :=
+  (while_iff (fun _ _ _ => Iff.rfl) n b s k).symm
+
 /-- `x` is what the module's name is now. -/
 abbrev Now (h : O → U → Prop) (n : String) (s : U) (k : O → U → Prop) : Prop := Go h (W.call n []) s k
 /-- The truth of what the module's name is now -/
@@ -60,5 +63,5 @@ macro "now? " x:ident " := " n:term:max "; " p:term : term => `(NowIs $(Lean.mkI
 macro "put " n:term:max o:term:max v:term:max "; " p:term : term => `(Go $(Lean.mkIdent `h) ($(Lean.mkIdent `W).setattr $n $o $v) $(Lean.mkIdent `s) fun _ $(Lean.mkIdent `s) => $p)
 macro "same " f:ident g:ident "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
   `(tactic| (intro a s R; rw [run_iff]; repeat (cases ‹_ × _›)
-             unfold $f $g; push [ite_true, ite_false, eq_self, Bool.false_eq_true, Bool.true_eq_false, oneOf_is, over_is, fmt, join, now, nowIs, andM, orM, orV, tries_onAll, locked, putLevel, className, failF, Now, NowIs, OrElse, Locked, PutLevel, ClassName, $l,*]))
+             unfold $f $g; push [ite_true, ite_false, eq_self, Bool.false_eq_true, Bool.true_eq_false, oneOf_is, over_is, while_is, fmt, join, now, nowIs, andM, orM, orV, tries_onAll, locked, putLevel, className, failF, Now, NowIs, OrElse, Locked, PutLevel, ClassName, $l,*]))
 end PyLean.TextLibs.Lg
