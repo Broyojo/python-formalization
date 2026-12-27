@@ -50,7 +50,7 @@ def enc(x):
     if type(x) is dict:
         return {"l": [13, [], [enc(a) for a in x.items()]]}
     if isinstance(x, types.FunctionType):
-        return {"l": [8, T(x.__name__), [enc(c.cell_contents) for c in x.__closure__]]} if x.__closure__ else {"a": [4, T(x.__name__)]}
+        return {"l": [8, T(S.cfg.names.get(x.__code__.co_firstlineno, x.__name__)), [enc(c.cell_contents) for c in x.__closure__]]} if x.__closure__ else {"a": [4, T(S.cfg.names.get(x.__code__.co_firstlineno, x.__name__))]}
     if isinstance(x, type):
         return {"a": [4, T(x.__name__)]}
     raise TypeError(f"enc {type(x)}")
@@ -92,7 +92,7 @@ def step(name, args=(), kind=None):
         v = S.rng.choice(c.ints.get(name, [0, 0, 1, 2, 5]))
         S.tape.append({"n": v})
     else:
-        v = kind() if kind else obj()
+        v = obj() if not kind else kind(args) if kind.__code__.co_varnames[:1] == ("a",) else kind()
         S.tape.append({"o": enc(v)})
     return v
 
@@ -107,7 +107,7 @@ class Ob:
     __slots__ = ("n",)
 
     def __getattr__(self, k):
-        if k.startswith("__"):
+        if k.startswith("__") and k != "__traceback__":
             raise AttributeError(k)
         c = S.cfg
         if k in c.methods:
@@ -127,6 +127,7 @@ class Ob:
     __le__ = lambda s, o: step("_ <= _", [s, o], "b")
     __ge__ = lambda s, o: step("_ >= _", [s, o], "b")
     __hash__ = lambda s: s.n
+    __len__ = lambda s: step("len(_)", [s], "n")
     __bool__ = lambda s: step("truth", [s], "b")
     __str__ = lambda s: step("text", [s], "t")
     __format__ = lambda s, f: str(s)
@@ -172,19 +173,28 @@ class Mod:
     """A module, function or constant of the outside, known by its name"""
     __slots__ = ("_p",)
 
-    def __init__(self, path):
-        self._p = path
+    known = {}
+
+    def __new__(cls, path):
+        if path not in cls.known:
+            cls.known[path] = object.__new__(cls)
+            cls.known[path]._p = path
+        return cls.known[path]
 
     def __getattr__(self, k):
-        if k.startswith("__"):
-            raise AttributeError(k)
         p = f"{self._p}.{k}"
         c = S.cfg
+        if k.startswith("__") and p not in c.globs:
+            raise AttributeError(k)
         return X[p] if p in X else c.consts[p] if p in c.consts else step(p) if p in c.globs else Mod(p)
 
     __call__ = lambda s, *a, **kw: step(f"{s._p}({sig(a, kw)})", [*a, *kw.values()])
     __eq__ = lambda s, o: s._p == o._p if isinstance(o, Mod) else step(f"{s._p} == {o!r}", [], "b") if isinstance(o, str) else NotImplemented
     __hash__ = lambda s: hash(s._p)
+    __rand__ = lambda s, o: step("_ & _", [o, s])
+    __getitem__ = lambda s, i: step(f"{s._p}[_]", [i])
+    __setitem__ = lambda s, i, v: quiet(f"{s._p}[_] = _", [i, v])
+    __delitem__ = lambda s, i: quiet(f"del {s._p}[_]", [i])
     __contains__ = lambda s, x: step(f"_ in {s._p}", [x], "b")
     __or__ = lambda s, o: Mod(f"{s._p} | {o._p}")
 
@@ -235,10 +245,12 @@ class Globals(dict):
             return step(k)
         if k in c.given:
             return c.given[k]
+        if k in c.real:
+            return types.FunctionType(c.module.__dict__[k].__code__, S.G)
         if k in c.outside:
             return Mod(k)
         if k == "isinstance":
-            return lambda o, t: step(f"isinstance({nm(o)}, {nm(t)})", [o] if nm(o) == "_" else [], "b")
+            return lambda o, t: step(f"isinstance(_, {nm(t)})", [o], "b")
         if k == "hasattr":
             return lambda o, n: hasattr(o, n) if isinstance(o, types.ModuleType) else step(f"hasattr({nm(o)}, {n!r})", [o] if nm(o) == "_" else [], "b")
         if k == "getattr":
@@ -256,7 +268,7 @@ class Cfg:
 
     def __init__(self, module, outside, **kw):
         self.module, self.outside = module, outside
-        self.kinds, self.odds, self.ints, self.items, self.attrs, self.consts, self.given, self.stores = {}, {}, {}, {}, {}, {}, {}, {}
+        self.kinds, self.odds, self.ints, self.items, self.attrs, self.consts, self.given, self.stores, self.names, self.real = {}, {}, {}, {}, {}, {}, {}, {}, {}, set()
         self.methods, self.globs, self.never, self.native = set(), set(), {"_.__exit__()"}, set()
         self.raises = ["OSError"]
         self.__dict__.update(kw)
@@ -281,14 +293,37 @@ def bind(f, cfg):
     return r, G
 
 
+def handling(g):
+    """`g` called while an exception is handled, or none; the model asks for it by a step"""
+    e = X["OSError"]() if S.rng.random() < .8 else None
+    S.log.append(["sys.exception()", []])
+    if e is None:
+        S.tape.append({"o": NONE})
+        return g
+    e.n = 1
+    S.tape.append({"o": enc(e)})
+
+    def f(*args):
+        try:
+            raise e
+        except XBase:
+            return g(*args)
+    return f
+
+
 def run(cfg, f, args, kw=None):
     """The outcome and the log, and the tape as a side effect"""
     S.log, S.tape, S.cfg = [], [], cfg
     g, S.G = bind(f, cfg)
+    if getattr(cfg, "active", False):
+        g = handling(g)
     try:
         r = {"v": enc(g(*args, **(kw or {})))}
     except XBase as e:
         r = {"r": enc(e)}
+    except (RuntimeError, ValueError) as e:
+        assert "to unpack" in str(e) or "No active" in str(e)
+        r = {"r": enc(X[type(e).__name__](str(e)))}
     except AttributeError as e:
         assert str(e).startswith("'NoneType' object")
         r = {"r": enc(X["AttributeError"](str(e)))}

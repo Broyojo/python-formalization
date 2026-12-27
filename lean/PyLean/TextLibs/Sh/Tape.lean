@@ -77,13 +77,21 @@ def tW : World St V where
   clo n l := .pr (.at 8 (cs n)) (.list l)
   exc := excV
   isNone v := v == .at 0 []
+  isNone_none := rfl
   same a b := a == b
   isExc := isExcV
   attr n o := if o = .at 0 [] then raise (excV "AttributeError" [tx s!"'NoneType' object has no attribute '{n}'"]) else do return (← op ("." ++ n) [o]).o
   setattr n o v := do let _ ← op ("." ++ n ++ "=") [o, v]
-  call n a := do return (← op n a).o
-  num n a := do return (← op n a).i
-  test n a := do return (← op n a).b
+  call n a := match n, a with
+    | "_[_]", [.pr (.at k []) l, .int i] => if 6 ≤ k ∧ k ≤ 7 then (match l.unlist[i.toNat]? with | some v => return v | none => raise (excV "IndexError" [])) else do return (← op n a).o
+    | "_(_, _)", .at 4 t :: r => do return (← op (String.ofList (t.map Char.ofNat) ++ "(_, _)") r).o
+    | n, a => do return (← op n a).o
+  num n a := match n, a with
+    | "len(_)", [.pr _ l] => return l.unlist.length
+    | n, a => do return (← op n a).i
+  test n a := match n, a with
+    | "_ == _", [.at 2 a, .at 2 b] => return a == b
+    | n, a => do return (← op n a).b
   callKw f a k := do
     let names := a.map (fun _ => "_") ++ k.map fun x => match x.1 with | .at 2 t => String.ofList (t.map Char.ofNat) ++ "=_" | _ => "?"
     return (← op ("_(" ++ ", ".intercalate names ++ ")") (f :: a ++ k.map (·.2))).o

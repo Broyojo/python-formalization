@@ -31,6 +31,7 @@ structure World (U O : Type) where
   /-- A new exception of the class with these arguments -/
   exc : String → List O → O
   isNone : O → Bool
+  isNone_none : isNone none = true
   /-- `a is b`; for a text or an int, the same value -/
   same : O → O → Bool
   /-- `except <class>` -/
@@ -167,6 +168,50 @@ theorem for_iff {W : World U O} {body : β → O → M U O β} {step : β → O 
   | none => simp only [tries_pure]
   | some x => simp only [tries_bind, H, tries_pure]
 
+section
+variable {U O α β γ : Type}
+/-- A loop that a pass can end with a value; None if no pass does -/
+def seekX (body : β → γ → M U O (β ⊕ α)) : List γ → β → M U O (Option α)
+  | [], _ => return none
+  | x :: r, b => do
+    match ← body b x with
+    | .inl b => seekX body r b
+    | .inr a => return some a
+def Seek (step : β → γ → U → (β ⊕ α → U → Prop) → Prop) : List γ → β → U → (Option α → U → Prop) → Prop
+  | [], _, s, k => k none s
+  | x :: r, b, s, k => step b x s fun x s => match x with
+    | .inl b => Seek step r b s k
+    | .inr a => k (some a) s
+theorem seek_iff {body : β → γ → M U O (β ⊕ α)} {step : β → γ → U → (β ⊕ α → U → Prop) → Prop} {h : O → U → Prop} (H : ∀ b x s k, step b x s k ↔ Tries (body b x s) k h) :
+    ∀ l b s k, Seek step l b s k ↔ Tries (seekX body l b s) k h
+  | [], b, s, k => by simp only [Seek, seekX, tries_pure]
+  | x :: r, b, s, k => by
+    unfold Seek seekX; rw [tries_bind, H]; refine tries_congr (fun x s => ?_) fun _ _ => Iff.rfl
+    cases x with
+    | inl b => exact seek_iff H r b s k
+    | inr a => simp only [tries_pure]
+/-- `except (c, ...)` -/
+def onAny (W : World U O) (l : List String) (g : O → M U O α) (e : O) : Option (M U O α) := if l.any (W.isExc · e) = true then some (g e) else none
+theorem tries_onAny {W : World U O} {l : List String} {g : O → M U O α} {m : M U O α} {s : U} {k : α → U → Prop} {h : O → U → Prop} :
+    Tries (tryX m (onAny W l g) s) k h ↔ Tries (m s) k fun e s => if l.any (W.isExc · e) = true then Tries (g e s) k h else h e s := by
+  unfold tryX onAny
+  rcases m s with ⟨e | a, s1⟩
+  · rw [tries_error]; dsimp only; by_cases x : l.any (W.isExc · e) = true
+    · rw [ite_eq_left x, ite_eq_left x]
+    · rw [ite_eq_right x, ite_eq_right x]; exact tries_error _ _ _ _
+  · dsimp only; rw [tries_ok, tries_ok]
+abbrev ExcAny (W : World U O) (l : List String) (g h : O → U → Prop) : O → U → Prop := fun e s => if l.any (W.isExc · e) = true then g e s else h e s
+theorem excAny_eq {W : World U O} {l : List String} {g h : O → U → Prop} : ExcAny W l g h = fun e s => if l.any (W.isExc · e) = true then g e s else h e s := rfl
+end
+
+section
+variable {U O α β γ : Type} {s : U} {h : O → U → Prop}
+theorem each_step {body : β → γ → M U O β} {step : β → γ → U → (β → U → Prop) → Prop} {l : List γ} {b : β} {k k' : β → U → Prop} (H : ∀ b x s k, step b x s k ↔ Tries (body b x s) k h) (K : ∀ b s, k b s ↔ k' b s) :
+    Each step l b s k ↔ Tries (eachX body l b s) k' h := (each_iff H l b s k).trans (tries_congr K fun _ _ => Iff.rfl)
+theorem seek_step {body : β → γ → M U O (β ⊕ α)} {step : β → γ → U → (β ⊕ α → U → Prop) → Prop} {l : List γ} {b : β} {k k' : Option α → U → Prop} (H : ∀ b x s k, step b x s k ↔ Tries (body b x s) k h)
+    (K : ∀ b s, k b s ↔ k' b s) : Seek step l b s k ↔ Tries (seekX body l b s) k' h := (seek_iff H l b s k).trans (tries_congr K fun _ _ => Iff.rfl)
+end
+
 /-! ### More state: a part of the world that the body itself keeps -/
 
 /-- A step of the world does not touch the part `C`. -/
@@ -186,6 +231,7 @@ def World.with (W : World U O) (C : Type) : World (U × C) O where
   clo := W.clo
   exc := W.exc
   isNone := W.isNone
+  isNone_none := W.isNone_none
   same := W.same
   isExc := W.isExc
   attr n o := low (W.attr n o)
@@ -267,10 +313,11 @@ abbrev Within (W : World U O) (h : O → U → Prop) (m : O) (s : U) (k : α →
 end
 /-- Pushes the statement through a body, and closes it if both sides are the same then. -/
 macro "push" "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
-  `(tactic| simp only [tries_bind, tries_pure, tries_raise, tries_ite, tries_on, tries_on2, tries_finally, do_, asks, fail, withX, Go, Do, exc_eq, Fail, Asks, Within, $l,*])
+  `(tactic| simp only [tries_bind, tries_pure, tries_raise, tries_ite, tries_on, tries_on2, tries_finally, tries_onAny, excAny_eq, do_, asks, fail, withX, Go, Do, exc_eq, Fail, Asks, Within, $l,*])
 /-- A loop: a pass of the body is a pass of the statement. -/
 macro "loop" d:ident "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (apply while_iff; intro _ _ _; unfold $d; push [$l,*]))
 macro "each" "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (apply each_iff; intro _ _ _ _; push [$l,*]))
+macro "seek" "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (apply seek_iff; intro _ _ _ _; push [$l,*]))
 /-- Goes to the next step -/
 macro "nx" : tactic => `(tactic| refine tries_congr (fun _ _ => ?_) fun _ _ => Iff.rfl)
 macro "pushV" "[" l:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
