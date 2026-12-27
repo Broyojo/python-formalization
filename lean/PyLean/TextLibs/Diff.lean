@@ -19,6 +19,7 @@ import PyLean.TextLibs.Cm.Diff
 import PyLean.TextLibs.Za.Diff
 import PyLean.TextLibs.Zf.Diff
 import PyLean.TextLibs.Zm.Diff
+import PyLean.TextLibs.Gz.Diff
 import PyLean.TextLibs.Sh.Diff
 import PyLean.TextLibs.Pl.Diff
 import PyLean.TextLibs.Op.Diff
@@ -84,6 +85,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "za." then Za.run fn j
   else if fn.startsWith "zf." then Zf.run fn j
   else if fn.startsWith "zm." then Zm.run fn j
+  else if fn.startsWith "gz." then Gz.run fn j
   else if fn.startsWith "path." then Path.run fn j
   else if fn.startsWith "shlex." then Shlex.run fn j
   else if fn.startsWith "textwrap." then Textwrap.run fn j
