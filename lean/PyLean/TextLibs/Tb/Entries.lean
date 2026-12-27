@@ -174,7 +174,7 @@ def tbEntries : List Entry := [
     notes := tbScope ++ "Suggest.lean, SuggestSpec.lean. SuggestWrong.lean refutes at least three other functions for each. The table of the hints is written out in Suggest.lean, with the name as text. The imports of inspect, unicodedata and importlib inside the functions are steps for the statement, and take place without a step in the difftest; the import of _suggestions is a step in both. The distance is a step here, and tb-levenshtein says what it is." },
   { id := "tb-closest-name", pyFile := "Lib/traceback.py", pyFns := ["_compute_suggestion_error"]
     statement := "Of the names other than the wrong one, whose distance from it is at most (the characters of both + 3) / 3 and less than the number of its characters, the search finds one with the least distance, and the first of those that are equally close; None if there is no such name."
-    source := "Lib/traceback.py:1967-1991", status := .proven
+    source := "Lib/traceback.py:1969-1991", status := .proven
     prop := ``Tb.ClosestLaw, thm := some ``Tb.closestLaw_proven
     notes := "SuggestLaw.lean. For names that hold still (Plain): == is true for the same name only, no name is empty, and the distance function gives the distance if that is not above the limit and something above the limit if it is, which tb-levenshtein proves for the names whose middle parts have at most 40 characters. An other character counts 2 in the distance, another case 1." },
   { id := "tb-widths", pyFile := "Lib/traceback.py", pyFns := ["_byte_offset_to_character_offset", "_str_width", "_wlen", "_display_width", "_zip_display_width"]

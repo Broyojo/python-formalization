@@ -1,20 +1,20 @@
 file	line	endline	name	signature	status	entry	note
-Lib/filecmp.py	26	28	clear_cache	clear_cache()	todo		awaiting re-review: fc-files
-Lib/filecmp.py	30	68	cmp	cmp(f1, f2, shallow=True)	todo		awaiting re-review: fc-files
-Lib/filecmp.py	70	73	_sig	_sig(st)	todo		awaiting re-review: fc-files
-Lib/filecmp.py	75	84	_do_cmp	_do_cmp(f1, f2)	todo		awaiting re-review: fc-files
-Lib/filecmp.py	127	138	dircmp.__init__	__init__(self, a, b, ignore=None, hide=None, *, shallow=True)	todo		awaiting re-review: fc-dircmp-phases
-Lib/filecmp.py	140	146	dircmp.phase0	phase0(self)	todo		awaiting re-review: fc-dircmp-phases
-Lib/filecmp.py	148	153	dircmp.phase1	phase1(self)	todo		awaiting re-review: fc-phase1
-Lib/filecmp.py	155	190	dircmp.phase2	phase2(self)	todo		awaiting re-review: fc-dircmp-phases
-Lib/filecmp.py	192	194	dircmp.phase3	phase3(self)	todo		awaiting re-review: fc-dircmp-phases
-Lib/filecmp.py	196	206	dircmp.phase4	phase4(self)	todo		awaiting re-review: fc-dircmp-phases
-Lib/filecmp.py	208	211	dircmp.phase4_closure	phase4_closure(self)	todo		awaiting re-review: fc-dircmp-phases
-Lib/filecmp.py	213	236	dircmp.report	report(self)	todo		awaiting re-review: fc-reports
-Lib/filecmp.py	238	242	dircmp.report_partial_closure	report_partial_closure(self)	todo		awaiting re-review: fc-reports
-Lib/filecmp.py	244	248	dircmp.report_full_closure	report_full_closure(self)	todo		awaiting re-review: fc-reports
-Lib/filecmp.py	256	260	dircmp.__getattr__	__getattr__(self, attr)	todo		awaiting re-review: fc-dircmp-phases
-Lib/filecmp.py	265	283	cmpfiles	cmpfiles(a, b, common, shallow=True)	todo		awaiting re-review: fc-cmpfiles
-Lib/filecmp.py	292	296	_cmp	_cmp(a, b, sh, abs=abs, cmp=cmp)	todo		awaiting re-review: fc-cmpfiles
-Lib/filecmp.py	301	302	_filter	_filter(flist, skip)	todo		awaiting re-review: fc-cmpfiles
-Lib/filecmp.py	307	317	demo	demo()	todo		awaiting re-review: fc-reports
+Lib/filecmp.py	26	28	clear_cache	clear_cache()	modelled	fc-files	
+Lib/filecmp.py	30	68	cmp	cmp(f1, f2, shallow=True)	modelled	fc-files	
+Lib/filecmp.py	70	73	_sig	_sig(st)	modelled	fc-files	
+Lib/filecmp.py	75	84	_do_cmp	_do_cmp(f1, f2)	modelled	fc-files	
+Lib/filecmp.py	127	138	dircmp.__init__	__init__(self, a, b, ignore=None, hide=None, *, shallow=True)	modelled	fc-dircmp-phases	
+Lib/filecmp.py	140	146	dircmp.phase0	phase0(self)	modelled	fc-dircmp-phases	
+Lib/filecmp.py	148	153	dircmp.phase1	phase1(self)	todo		withdrawn: (fc-phase1) phase1 is a function from normcase and two lists to a triple, and the entry says itself that the reads and stores are not in the statement, but they are all that the method does: self.left_list and self.right_list are read twice each (:149-150), which runs __getattr__ and phase0 and can raise what os.listdir raises; os.path.normcase can raise; common, left_only and right_only are stored in this order, so that common stays if a later step raises; a function that stores nothing, or under other names, is not refuted. Names that are no strs (bytes directories) are not mentioned either. Needed: the body in the World with an Only statement, as for the other phases, and the present law kept for the lists.
+Lib/filecmp.py	155	190	dircmp.phase2	phase2(self)	modelled	fc-dircmp-phases	
+Lib/filecmp.py	192	194	dircmp.phase3	phase3(self)	modelled	fc-dircmp-phases	
+Lib/filecmp.py	196	206	dircmp.phase4	phase4(self)	modelled	fc-dircmp-phases	
+Lib/filecmp.py	208	211	dircmp.phase4_closure	phase4_closure(self)	modelled	fc-dircmp-phases	
+Lib/filecmp.py	213	236	dircmp.report	report(self)	modelled	fc-reports	
+Lib/filecmp.py	238	242	dircmp.report_partial_closure	report_partial_closure(self)	modelled	fc-reports	
+Lib/filecmp.py	244	248	dircmp.report_full_closure	report_full_closure(self)	modelled	fc-reports	
+Lib/filecmp.py	256	260	dircmp.__getattr__	__getattr__(self, attr)	modelled	fc-dircmp-phases	
+Lib/filecmp.py	265	283	cmpfiles	cmpfiles(a, b, common, shallow=True)	modelled	fc-cmpfiles	
+Lib/filecmp.py	292	296	_cmp	_cmp(a, b, sh, abs=abs, cmp=cmp)	modelled	fc-cmpfiles	
+Lib/filecmp.py	301	302	_filter	_filter(flist, skip)	modelled	fc-cmpfiles	
+Lib/filecmp.py	307	317	demo	demo()	modelled	fc-reports	

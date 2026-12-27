@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
 Lib/html/parser.py	93	103	_replace_attr_charref	_replace_attr_charref(match)	modelled	hp-attr-value	
 Lib/html/parser.py	105	106	_unescape_attrvalue	_unescape_attrvalue(s)	modelled	hp-attr-value	
-Lib/html/parser.py	137	150	HTMLParser.__init__	__init__(self, *, convert_charrefs=True, scripting=False)	todo		awaiting re-review: hp-init-reset,hp-init-call
+Lib/html/parser.py	137	150	HTMLParser.__init__	__init__(self, *, convert_charrefs=True, scripting=False)	modelled	hp-init-reset,hp-init-call	
 Lib/html/parser.py	152	163	HTMLParser.reset	reset(self)	modelled	hp-init-reset	
 Lib/html/parser.py	165	193	HTMLParser.feed	feed(self, data)	modelled	hp-feed-close-body,hp-feed-ends,hp-accounted,hp-pieces-plain	
 Lib/html/parser.py	195	201	HTMLParser.close	close(self)	modelled	hp-feed-close-body,hp-feed-ends,hp-accounted,hp-pieces-plain	
