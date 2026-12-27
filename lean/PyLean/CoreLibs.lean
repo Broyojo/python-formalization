@@ -22,6 +22,7 @@ import PyLean.CoreLibs.NetrcMod
 import PyLean.CoreLibs.UuidMod
 import PyLean.CoreLibs.ConfigMod
 import PyLean.CoreLibs.ArgMod
+import PyLean.CoreLibs.HttpMod
 import PyLean.CoreLibs.Easy
 
 /-!
@@ -48,6 +49,7 @@ Core libraries, CPython 3.15.2. One area per group of source files:
 * `UuidMod`: Lib/uuid.py
 * `ConfigMod`: Lib/configparser.py
 * `ArgMod`: Lib/argparse.py
+* `HttpMod`: Lib/http/client.py
 * `Easy`: functions with a small body, of 49 files of Lib/ and 24 C files
 -/
 
@@ -78,6 +80,7 @@ def entries : List Entry :=
   UuidMod.entries ++
   ConfigMod.entries ++
   ArgMod.entries ++
+  HttpMod.entries ++
   Easy.entries
 
 end PyLean.CoreLibs
