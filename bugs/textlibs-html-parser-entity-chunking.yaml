@@ -54,4 +54,6 @@ possible_fix: |
 duplicates: |
   None found. #140875 (closed) was about dropped ampersands with convert_charrefs=False. Queries: gh
   search issues --repo python/cpython "HTMLParser feed chunk"; "html.parser convert_charrefs".
-lean: not modelled; html.parser has no Lean model yet, so there is no refutation.
+lean:
+  property: PyLean.TextLibs.Hp.EntityPieces
+  theorem: PyLean.TextLibs.Hp.entityPieces_refuted

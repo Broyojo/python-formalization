@@ -1,0 +1,73 @@
+id: textlibs-html-parser-quote-chunking
+title: "HTMLParser: a start tag with a > inside a quoted value depends on where the feed splits"
+priority: P4
+kind: wrong-result
+module: textlibs
+files: [Lib/html/parser.py]
+functions: ["HTMLParser.goahead", "HTMLParser.check_for_whole_start_tag"]
+status: new
+summary: |
+  feed("<a b= 'x>y'>z") gives one start tag whose attribute b is x>y. The same text as feed("<a b= 'x>") and
+  feed("y'>z") gives a start tag that ends at the first >, and the data y'>z. With no white space around the =
+  the parser waits, as it should.
+likelihood: |
+  Low: it needs white space beside the = of an attribute, a > inside its quoted value, and a boundary there.
+maybe_intended: |
+  No: for b='x> without the white space the parser waits for the closing quote.
+reproducer: |
+  from html.parser import HTMLParser
+
+  class P(HTMLParser):
+      def __init__(self, **kw):
+          self.seen = []
+          super().__init__(**kw)
+      def handle_starttag(self, tag, attrs):
+          self.seen.append(('start', tag, attrs))
+      def handle_endtag(self, tag):
+          self.seen.append(('end', tag))
+      def handle_data(self, data):
+          self.seen.append(('data', data))
+      def handle_charref(self, name):
+          self.seen.append(('charref', name))
+
+  def run(*pieces, **kw):
+      p = P(**kw)
+      for x in pieces:
+          p.feed(x)
+      p.close()
+      return p.seen
+
+  a, b = run("<a b= 'x>y'>z"), run("<a b= 'x>", "y'>z")
+  print(a, b)
+  if a[0] == ('start', 'a', [('b', 'x>y')]) and b[0] != a[0]:
+      print('REPRODUCED textlibs-html-parser-quote-chunking')
+expected: |
+  The same calls however the text is split, but for how data is cut.
+observed: |
+  python3 3.15.2, main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734) and /usr/bin/python3.14
+  (3.14.4), twice on each: REPRODUCED.
+  [('start', 'a', [('b', 'x>y')]), ('data', 'z')] and a start tag that ends at the first >, then data.
+promised_by: |
+  Doc/library/html.parser.rst:99-100: "It is processed insofar as it consists of complete elements;
+  incomplete data is buffered until more data is fed", and :356-358, by which only data may be cut.
+cause: |
+  Lib/html/parser.py:57-70: where the quoted value of locatetagend has no closing quote yet, the pattern goes
+  back to an attribute without that value and reads on up to the >, and check_for_whole_start_tag (:506-513)
+  takes a match that ends in > for a whole tag.
+possible_fix: |
+  Do not let the pattern give up a quoted value that has begun: wait if the text ends inside of one.
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs --repo python/cpython html.parser feed",
+            "gh search issues --include-prs --repo python/cpython HTMLParser incremental",
+            "gh search issues --include-prs --repo python/cpython HTMLParser chunk",
+            "gh search issues --include-prs --repo python/cpython HTMLParser split",
+            "gh search issues --include-prs --repo python/cpython HTMLParser goahead",
+            "gh search issues --include-prs --repo python/cpython convert_charrefs",
+            "gh search issues --include-prs --repo python/cpython HTMLParser quote",
+            "gh search issues --include-prs --repo python/cpython HTMLParser attribute quote",
+            "gh search issues --include-prs --repo python/cpython locatetagend"]
+  bugforge: "no entry with this cause; rows 71, 132 and 133 of the list are about html.parser"
+lean:
+  property: PyLean.TextLibs.Hp.QuotePieces
+  theorem: PyLean.TextLibs.Hp.quotePieces_refuted

@@ -1,0 +1,71 @@
+id: textlibs-html-parser-charref-chunking
+title: "HTMLParser: a long numeric reference is cut in two if the feed splits inside of it"
+priority: P5
+kind: wrong-result
+module: textlibs
+files: [Lib/html/parser.py]
+functions: ["HTMLParser.goahead"]
+status: new
+summary: |
+  With convert_charrefs, the default, '&#' + '0'*40 + '65;' is the data A. Fed as '&#' + '0'*40 and '65;' it is
+  the data U+FFFD and 65;. The parser looks for an & only in the last 34 characters of what it has.
+likelihood: |
+  Very low: a numeric reference of more than 34 characters.
+maybe_intended: |
+  Perhaps: the window is a deliberate bound, and only leading zeros make a valid reference so long.
+reproducer: |
+  from html.parser import HTMLParser
+
+  class P(HTMLParser):
+      def __init__(self, **kw):
+          self.seen = []
+          super().__init__(**kw)
+      def handle_starttag(self, tag, attrs):
+          self.seen.append(('start', tag, attrs))
+      def handle_endtag(self, tag):
+          self.seen.append(('end', tag))
+      def handle_data(self, data):
+          self.seen.append(('data', data))
+      def handle_charref(self, name):
+          self.seen.append(('charref', name))
+
+  def run(*pieces, **kw):
+      p = P(**kw)
+      for x in pieces:
+          p.feed(x)
+      p.close()
+      return p.seen
+
+  z = '&#' + '0' * 40
+  a, b = run(z + '65;'), run(z, '65;')
+  print(a, b)
+  if a == [('data', 'A')] and b == [('data', '\ufffd'), ('data', '65;')]:
+      print('REPRODUCED textlibs-html-parser-charref-chunking')
+expected: |
+  The data A, perhaps in several calls.
+observed: |
+  python3 3.15.2, main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734) and /usr/bin/python3.14
+  (3.14.4), twice on each: REPRODUCED.
+  [('data', 'A')] and [('data', '\ufffd'), ('data', '65;')].
+promised_by: |
+  Doc/library/html.parser.rst:99-100: "It is processed insofar as it consists of complete elements;
+  incomplete data is buffered until more data is fed", and :356-358, by which only data may be cut.
+cause: |
+  Lib/html/parser.py:256 `amppos = rawdata.rfind('&', max(i, n-34))`: an & further back is not seen, and :261
+  takes all the text for data, which :271 converts.
+possible_fix: |
+  Look also for a numeric reference that the end of the text cuts, whatever its length.
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs --repo python/cpython html.parser feed",
+            "gh search issues --include-prs --repo python/cpython HTMLParser incremental",
+            "gh search issues --include-prs --repo python/cpython HTMLParser chunk",
+            "gh search issues --include-prs --repo python/cpython HTMLParser split",
+            "gh search issues --include-prs --repo python/cpython HTMLParser goahead",
+            "gh search issues --include-prs --repo python/cpython convert_charrefs",
+            "gh search issues --include-prs --repo python/cpython HTMLParser charref",
+            "gh search issues --include-prs --repo python/cpython html.parser leading zeros charref"]
+  bugforge: "no entry"
+lean:
+  property: PyLean.TextLibs.Hp.ReferencePieces
+  theorem: PyLean.TextLibs.Hp.referencePieces_refuted

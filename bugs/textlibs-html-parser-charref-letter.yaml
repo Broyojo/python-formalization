@@ -1,0 +1,76 @@
+id: textlibs-html-parser-charref-letter
+title: "HTMLParser(convert_charrefs=False): a decimal reference before a letter a-f takes the rest of the document"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/html/parser.py]
+functions: ["HTMLParser.goahead"]
+status: new
+summary: |
+  With convert_charrefs=False, feed('&#12a <b>c</b>') makes no call at all, and nothing fed after it does. close()
+  then calls handle_charref('12a <b>c</b>') once with the whole rest of the document: the tags in it are lost.
+  '&#12g <b>c</b>' gives charref 12, data and the tags, as expected.
+likelihood: |
+  Low to moderate: convert_charrefs=False, and a decimal reference without its ; before one of the letters
+  a-f or A-F, as in "&#169ACME".
+maybe_intended: |
+  No: a call with a name that is not a number, and markup that is not parsed, serve nobody.
+reproducer: |
+  from html.parser import HTMLParser
+
+  class P(HTMLParser):
+      def __init__(self, **kw):
+          self.seen = []
+          super().__init__(**kw)
+      def handle_starttag(self, tag, attrs):
+          self.seen.append(('start', tag, attrs))
+      def handle_endtag(self, tag):
+          self.seen.append(('end', tag))
+      def handle_data(self, data):
+          self.seen.append(('data', data))
+      def handle_charref(self, name):
+          self.seen.append(('charref', name))
+
+  def run(*pieces, **kw):
+      p = P(**kw)
+      for x in pieces:
+          p.feed(x)
+      p.close()
+      return p.seen
+
+  a, b = run('&#12a <b>c</b>', convert_charrefs=False), run('&#12g <b>c</b>', convert_charrefs=False)
+  print(a, b)
+  if a == [('charref', '12a <b>c</b>')] and ('start', 'b', []) in b:
+      print('REPRODUCED textlibs-html-parser-charref-letter')
+expected: |
+  [('charref', '12'), ('data', 'a '), ('start', 'b', []), ('data', 'c'), ('end', 'b')]
+observed: |
+  python3 3.15.2, main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734) and /usr/bin/python3.14
+  (3.14.4), twice on each: REPRODUCED.
+  [('charref', '12a <b>c</b>')] and [('charref', '12'), ('data', 'g '), ('start', 'b', []), ('data', 'c'), ('end', 'b')].
+promised_by: |
+  Doc/library/html.parser.rst:184-187: handle_charref gets a decimal or hexadecimal number, "in this case the
+  method will receive '62' or 'x3E'"; and :99-100, complete elements are processed.
+cause: |
+  Lib/html/parser.py:26 charref ends in [^0-9a-fA-F] for decimal references too, so it does not match before
+  such a letter; :27 incomplete_charref does match, and :336-343 waits, or at the end hands over rawdata[i+2:].
+possible_fix: |
+  Let a decimal reference end at any character that is not a digit: &#(?:[0-9]+(?![0-9])|...), with a character
+  behind it; and at the end hand over only the number.
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs --repo python/cpython html.parser feed",
+            "gh search issues --include-prs --repo python/cpython HTMLParser incremental",
+            "gh search issues --include-prs --repo python/cpython HTMLParser chunk",
+            "gh search issues --include-prs --repo python/cpython HTMLParser split",
+            "gh search issues --include-prs --repo python/cpython HTMLParser goahead",
+            "gh search issues --include-prs --repo python/cpython convert_charrefs",
+            "gh search issues --include-prs --repo python/cpython HTMLParser charref",
+            "gh search issues --include-prs --repo python/cpython incomplete_charref",
+            "gh search issues --include-prs --repo python/cpython HTMLParser numeric character reference letter",
+            "gh search issues --include-prs --repo python/cpython handle_charref rest of document",
+            "gh search issues --include-prs --repo python/cpython HTMLParser charref hex digit"]
+  bugforge: "no entry with this cause; rows 71, 132 and 133 of the list are about html.parser"
+lean:
+  property: PyLean.TextLibs.Hp.CharrefNumbers
+  theorem: PyLean.TextLibs.Hp.charrefNumbers_refuted
