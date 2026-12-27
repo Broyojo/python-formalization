@@ -41,10 +41,11 @@ In this order:
 5. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
 6. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
 7. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
-8. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
-9. `configparser-unnamed-defaults`: AttributeError in the constructor
-10. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
-11. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
-12. `argparse-version-deprecated`: small
+8. `email-param-backslash`: parameters after a value that ends in a backslash are lost
+9. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
+10. `configparser-unnamed-defaults`: AttributeError in the constructor
+11. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
+12. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
+13. `argparse-version-deprecated`: small
 
 Not to be filed: `argparse-resolve-mutex` (see its `checks.md`).
