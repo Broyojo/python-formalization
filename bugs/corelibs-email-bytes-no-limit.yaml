@@ -8,7 +8,7 @@ functions: ["set_bytes_content"]
 summary: |
   With a policy whose max_line_length is None, set_content and add_attachment with bytes raise TypeError, because the
   limit is passed on as wrapcol. The base64 encoding is the default, so no binary attachment can be added with such a
-  policy. A limit of 0 works. gh-135307 was the same for a text and was fixed only in _encode_text.
+  policy; email.policy.HTTP is one. A limit of 0 works. gh-135307 was the same for a text and was fixed only in _encode_text.
 likelihood: |
   Medium: None is a documented value, and people set it to switch off folding.
 maybe_intended: |
@@ -35,9 +35,10 @@ cause: |
 possible_fix: |
   Pass `msg.policy.max_line_length or 0`.
 duplicates:
-  issues: []
+  issues: [78981]
   queries:
-    - "gh search issues --include-prs (open and closed): set_bytes_content max_line_length None; add_attachment max_line_length None TypeError; email policy max_line_length None base64; contentmanager _encode_base64 max_line_length; email max_line_length 0 attachment; max_line_length falsey; 135307 in:body; wrapcol email set_bytes_content; email binascii wrapcol max_line_length. gh-135307 (closed; PRs 135367, 140915, 140917) is the same for _encode_text, a comment there says that _encode_base64 needs the same; bpo-34800 (PR 9578, closed) is older; no open issue for bytes was found"
+    - "gh search issues --include-prs (open and closed): set_bytes_content max_line_length None; add_attachment max_line_length None TypeError; email policy max_line_length None base64; contentmanager _encode_base64 max_line_length; email max_line_length 0 attachment; max_line_length falsey; 135307 in:body; wrapcol email set_bytes_content; email binascii wrapcol max_line_length. gh-135307 (closed; PRs 135367, 140915, 140917) is the same for _encode_text, a comment there says that _encode_base64 needs the same; bpo-34800 (PR 9578, closed) is older"
+    - "gh search issues --include-prs: email policy max_line_length None. gh-78981 (open since 2018, confirmed as a bug) reports the same for bytes and text; PR 9578 (closed) and PR 123581 (open, stale, conflicts with main) are fixes for it"
     - "bugforge README: no match"
 lean:
   property: PyLean.CoreLibs.EmailRest.NoLimitForBytes

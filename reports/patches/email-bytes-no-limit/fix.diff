@@ -1,0 +1,53 @@
+diff --git a/Lib/email/contentmanager.py b/Lib/email/contentmanager.py
+index c0090af..0c73a4c 100644
+--- a/Lib/email/contentmanager.py
++++ b/Lib/email/contentmanager.py
+@@ -222,7 +222,9 @@ def set_bytes_content(msg, data, maintype, subtype, cte='base64',
+                      params=None, headers=None):
+     _prepare_set(msg, maintype, subtype, headers)
+     if cte == 'base64':
+-        data = binascii.b2a_base64(data, wrapcol=msg.policy.max_line_length)
++        # If max_line_length is 0 or None, there is no limit.
++        maxlen = msg.policy.max_line_length or 0
++        data = binascii.b2a_base64(data, wrapcol=maxlen)
+         data = data.decode('ascii')
+     elif cte == 'quoted-printable':
+         # XXX: quoprimime.body_encode won't encode newline characters in data,
+diff --git a/Lib/test/test_email/test_contentmanager.py b/Lib/test/test_email/test_contentmanager.py
+index 3115941..42dd1ac 100644
+--- a/Lib/test/test_email/test_contentmanager.py
++++ b/Lib/test/test_email/test_contentmanager.py
+@@ -708,6 +708,25 @@ class TestRawDataManager(TestEmailBase):
+         self.assertEqual(m.get_payload(decode=True), content)
+         self.assertEqual(m.get_content(), content)
+ 
++    def test_set_bytes_base64_no_max_line_length(self):
++        content = b'\xff' * 100
++        for max_line_length in (0, None):
++            with self.subTest(max_line_length=max_line_length):
++                m = self.message(
++                    policy=self.policy.clone(max_line_length=max_line_length))
++                raw_data_manager.set_content(m, content, 'image', 'jpg')
++                self.assertEqual(m['Content-Transfer-Encoding'], 'base64')
++                # The payload is a single line.
++                self.assertEqual(m.get_payload(), '/' * 133 + 'w==\n')
++                self.assertEqual(m.get_content(), content)
++
++    def test_add_attachment_with_http_policy(self):
++        m = self.message(policy=policy.HTTP)
++        m.set_content('text')
++        m.add_attachment(b'data', 'application', 'octet-stream')
++        attachment, = m.iter_attachments()
++        self.assertEqual(attachment.get_content(), b'data')
++
+     def test_set_application_octet_stream_with_8bit_cte(self):
+         # In 8bit mode, universal line end logic applies.  It is up to the
+         # application to make sure the lines are short enough; we don't check.
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-78981.Bn0Lim.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-78981.Bn0Lim.rst
+new file mode 100644
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-78981.Bn0Lim.rst
+@@ -0,0 +1,3 @@
++Fix :exc:`TypeError` in :meth:`email.message.EmailMessage.set_content` and
++``add_attachment()`` for binary data if the policy has no maximum line length,
++for example :data:`email.policy.HTTP`.
