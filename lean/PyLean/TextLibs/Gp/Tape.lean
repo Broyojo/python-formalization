@@ -83,6 +83,7 @@ def scripted : XWorld St V where
       | _, _ => (tape 4300).op o l }
   prim := tpPrim
   exc := tpExc
+  unpack _ _ := outside
 
 /-! ### Built-in values -/
 

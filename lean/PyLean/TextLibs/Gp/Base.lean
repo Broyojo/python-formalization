@@ -15,6 +15,8 @@ structure XWorld (σ O : Type) extends OWorld σ O where
   prim : String → List O → JM σ O O
   /-- `C(msg)` for an exception class `C`. -/
   exc : String → PStr → Exn O
+  /-- `a, b, ... = o` with `n` names. -/
+  unpack : (n : Nat) → O → JM σ O (Fin n → O)
 
 /-- A body whose arguments are `A O`. -/
 abbrev Fn (A : Type → Type) := {σ O : Type} → XWorld σ O → A O → JM σ O O
