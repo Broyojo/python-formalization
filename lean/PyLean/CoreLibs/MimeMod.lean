@@ -31,7 +31,7 @@ def entries : List Entry := [
   { id := "mimetypes-extensions-law", pyFile := "Lib/mimetypes.py"
     pyFns := []
     statement := "The converse, which the docs state: every extension that guess_all_extensions gives for a type is mapped to this type by guess_type. False: after add_type('text/plain', '.txt') and add_type('a/b', '.txt') the extensions of text/plain have '.txt', whose type is a/b."
-    source := "Lib/mimetypes.py:115-118,222", status := .refuted
+    source := "Lib/mimetypes.py:115-118,222", status := .refuted, bug := some "corelibs-mimetypes-stale-extension"
     prop := ``ExtensionsLaw, thm := some ``extensionsLaw_refuted, notes := "bugs/corelibs-mimetypes-stale-extension.yaml, a duplicate of gh-164133" },
   { id := "mimetypes-guess-path", pyFile := "Lib/mimetypes.py"
     pyFns := ["MimeTypes._guess_file_type"]

@@ -64,7 +64,7 @@ def entries : List Registry.Entry := [
   { id := "linecache-never-law", pyFile := "Lib/linecache.py"
     pyFns := []
     statement := "The docs: getline \"will never raise an exception\". So also if the opening or the reading of the file raises anything else. False: a LookupError of tokenize.open, as for a file that begins with `# coding: hex`, passes."
-    source := "Lib/linecache.py:196-200", status := .refuted
+    source := "Lib/linecache.py:196-200", status := .refuted, bug := some "corelibs-linecache-getline-raises"
     prop := ``NeverLaw, thm := some ``neverLaw_refuted, notes := "bugs/corelibs-linecache-getline-raises.yaml" },
   { id := "linecache-checkcache", pyFile := "Lib/linecache.py"
     pyFns := ["checkcache"]

@@ -45,7 +45,7 @@ def entries : List Entry := [
   { id := "gettext-c2py-is-c", pyFile := "Lib/gettext.py"
     pyFns := []
     statement := "The same without the condition on || and &&: false. c2py('n||5')(0) is 5, and C has 1."
-    source := "Lib/gettext.py:116,153-155", status := .refuted
+    source := "Lib/gettext.py:116,153-155", status := .refuted, bug := some "corelibs-gettext-c2py-logical-value"
     prop := ``C2pyIsC, thm := some ``c2pyIsC_refuted, notes := "bugs/corelibs-gettext-c2py-logical-value.yaml" },
   { id := "gettext-as-int2", pyFile := "Lib/gettext.py"
     pyFns := ["_as_int2"]
