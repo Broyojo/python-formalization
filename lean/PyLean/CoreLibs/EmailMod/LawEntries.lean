@@ -10,7 +10,7 @@ import PyLean.CoreLibs.EmailMod.ParamLaw
 
 namespace PyLean.CoreLibs.EmailMod
 open PyLean.Registry
-def lawWorld : String := "The mirrored body, the same as that of the row, runs in a world (`LawWorld.lean`) whose steps answer as Python does; that they do is an assumption, tested on CPython by difftest/corelibs_email_laws.py. "
+def lawWorld : String := "The mirrored body, the same as that of the row, runs in a world (`LawWorld.lean`) whose steps answer as Python does; that they do is an assumption, tested on CPython by difftest/corelibs_email_laws.py. A loop has more passes than it needs. "
 
 def lawEntries : List Entry := [
   { id := "email-headers-compute-law", pyFile := "Lib/email/message.py", pyFns := ["Message.__delitem__", "Message.get_all", "Message.get", "Message.__contains__", "Message.keys", "Message.values", "Message.items", "Message.__setitem__", "Message.replace_header"]
@@ -28,7 +28,7 @@ def lawEntries : List Entry := [
   { id := "email-read-law", pyFile := "Lib/email/feedparser.py", pyFns := ["BufferedSubFile.readline"]
     statement := "What the parser reads does not depend on the pieces. For every state of the buffer, all matchers of the end and every way to cut the rest of the text into pieces: a read of the parser, which yields NeedMoreData and asks again as long as there is no line, gives the next line of the whole text, and exactly this line is gone from what is still to be read. At the end of the text, or if one of the matchers on the stack takes the line, it gives '' and nothing is gone. `readline` itself gives '' for a closed buffer without lines, NeedMoreData for an open one, '' for a line that a matcher takes, which stays, and else the first line."
     source := "Lib/email/feedparser.py:79-95, and the reads in _parsegen, as 374-378", status := .proven, prop := ``ReadLaw, thm := some ``readLaw_proven
-    notes := lawWorld ++ "The caller feeds the next piece when the parser yields, and closes it after the last one; what `push` and `close` then add is what email-pieces-lines-law proves of their bodies. The matchers are any functions of the line. Limits: one read, not the whole of `_parsegen`; that the message is the same for all pieces is only tested (email-pieces-unproved), and open. Direct test: email-read-law." },
+    notes := lawWorld ++ "The caller feeds the next piece when the parser yields, and closes it after the last one; what `push` and `close` then add is what email-pieces-lines-law proves of their bodies. The matchers are any functions of the line. A state of the buffer is one in which, once it is closed, no text is kept back and no piece is still to come, as `close` leaves it. Limits: one read, not the whole of `_parsegen`; that the message is the same for all pieces is only tested (email-pieces-unproved), and open. Direct test: email-read-law." },
   { id := "email-boundary-law", pyFile := "Lib/email/generator.py", pyFns := ["Generator._make_boundary"]
     statement := "For every text and every random token: with more passes than four times the lines of the text the search ends, and it gives a boundary b such that no line of the text is `--b` or `--b--`, with or without a `\\r` after it. It is the first such one of the token between `=` signs and then this with `.0`, `.1` and so on after it: each one before it is on a line of the text."
     source := "Lib/email/generator.py:385-400", status := .proven, prop := ``BoundaryIsNoLine, thm := some ``boundaryIsNoLine_proven

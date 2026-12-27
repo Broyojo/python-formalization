@@ -117,7 +117,7 @@ def foldBinary : O × O × O → M U O O := fun (self, name, value) => do
   let b ← W.call "_ == _" [← W.attr "cte_type" self, W.s "7bit"]
   let folded ← W.call "_._fold(_, _, sanitize=_)" [self, name, value, b]
   W.call "_.encode(_, _)" [folded, W.s "ascii", W.s "surrogateescape"]
-/-- The parts of the text before the header, and the header or None, Lib/email/_policybase.py:361-381 -/
+/-- The parts of the text before the header, and the header or None, Lib/email/_policybase.py:361-380 -/
 def foldParts (first name value san : O) : M U O (List O × O) := do
   if (← W.test "isinstance(_, str)" [value]) = false then return ([first], value)
   if (← asks W "_has_surrogates(_)" [value]) = false then return ([first], ← W.call "header.Header(_, header_name=_)" [value, name])

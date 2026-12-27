@@ -156,7 +156,7 @@ Lib/typing.py	3040	3113	NamedTupleMeta.__new__	__new__(cls, typename, bases, ns)
 Lib/typing.py	3116	3140	NamedTuple	NamedTuple(typename, fields, /)	modelled	typing-namedtuple	
 Lib/typing.py	3144	3146	_namedtuple_mro_entries	_namedtuple_mro_entries(bases)	modelled	typing-namedtuple	
 Lib/typing.py	3154	3173	_get_typeddict_qualifiers	_get_typeddict_qualifiers(annotation_type)	modelled	typing-typeddict	
-Lib/typing.py	3177	3305	_TypedDictMeta.__new__	__new__(cls, name, bases, ns, total=True, closed=None, extra_items=NoExtraItems)	todo		awaiting re-review: typing-typeddict,typing-typeddict-readonly
+Lib/typing.py	3177	3305	_TypedDictMeta.__new__	__new__(cls, name, bases, ns, total=True, closed=None, extra_items=NoExtraItems)	modelled	typing-typeddict,typing-typeddict-readonly	
 Lib/typing.py	3309	3311	_TypedDictMeta.__subclasscheck__	__subclasscheck__(cls, other)	modelled	typing-typeddict	
 Lib/typing.py	3316	3407	TypedDict	TypedDict(typename, fields, /, *, total=True, closed=None, extra_items=NoExtraItems)	modelled	typing-typeddict	
 Lib/typing.py	3414	3434	Required	Required(self, parameters)	modelled	typing-forms-one	
