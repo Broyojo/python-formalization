@@ -269,13 +269,15 @@ def winName (name : T) (sep : Nat) : Z U T := do
   let t := (← self_).winTable
   let name := name.map fun c => (t.lookup c).getD c
   return joinWith sep (((splitAt sep name).map rstrip).filter (· ≠ []))
+/-- The separators `/` and `altsep` become that of the system (:1927-1931). -/
+def native (o : Os) (name : T) : T :=
+  let a := if o.sep ≠ 47 then replaceC 47 o.sep name else name
+  match o.alt with | some c => if c ≠ 47 then replaceC c o.sep a else a | none => a
 /-- The name inside the target directory, or none for a name that is left out (:1925-1953) -/
 def innerName (i : Info) : Z U (Option T) := do
   let ign := (← self_).skipBad
   let sep := W.os.sep
-  let a := if sep ≠ 47 then replaceC 47 sep i.name else i.name
-  let a := match W.os.alt with | some c => if c ≠ 47 then replaceC c sep a else a | none => a
-  let (drive, root, a) := W.paths.splitroot a
+  let (drive, root, a) := W.paths.splitroot (native W.os i.name)
   if ign = true ∧ (drive ≠ [] ∨ root ≠ []) then return none
   if ign = true ∧ cs ".." ∈ splitAt sep a then return none
   let a := joinWith sep ((splitAt sep a).filter (· ∉ [[], cs ".", cs ".."]))
@@ -288,11 +290,8 @@ def innerName (i : Info) : Z U (Option T) := do
 /-- `os.mkdir`, where a directory that has come meanwhile is no error (:1964-1969) -/
 def makeDir (t : T) : M U Unit := do
   if (← W.paths.isdir t) = false then tryX (W.paths.mkdir t) fun e => if W.paths.isExists e = true then some (do if (← W.paths.isdir t) = false then raise e) else none
-/-- `_extract_member(member, targetpath, pwd)` (:1918-1975) -/
-def extractMember (fuel : Nat) (m : Nm) (target : T) (p : Pwd) : Z U (Option T) := do
-  let r ← match m with | .info r => pure r | .name t => getinfo t
-  let i := (← self_).obj r
-  match ← innerName W i with
+/-- What follows in `_extract_member` for the name inside the target directory (:1950-1975) -/
+def extractTo (fuel r : Nat) (i : Info) (target : T) (p : Pwd) : Option T → Z U (Option T)
   | none => return none
   | some a => do
     let t := W.paths.normpath (W.paths.join target a)
@@ -308,6 +307,12 @@ def extractMember (fuel : Nat) (m : Nm) (target : T) (p : Pwd) : Z U (Option T) 
         let o ← low (low (low (W.openF t (cs "wb"))))
         finallyX (copyX (extRead (extOf W f.n) fuel (some W.bufsize)) (fun d => low (low (low (do let _ ← W.write o d)))) fuel) (low (low (low (W.close o))))
       return some t
+/-- `_extract_member(member, targetpath, pwd)` (:1918-1975) -/
+def extractMember (fuel : Nat) (m : Nm) (target : T) (p : Pwd) : Z U (Option T) := do
+  let r ← match m with | .info r => pure r | .name t => getinfo t
+  let i := (← self_).obj r
+  let n ← innerName W i
+  extractTo W fuel r i target p n
 /-- `if path is None: os.getcwd() else: os.fspath(path)` -/
 def targetDir : Option P → M U T | none => W.paths.getcwd | some p => W.fspath p
 /-- `extract(member, path, pwd)` (:1871-1883) -/
