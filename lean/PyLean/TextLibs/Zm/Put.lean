@@ -128,7 +128,7 @@ def mkdirAt (r : Nat) : Z U Unit := do
     if z.seekable = true then fpSeek W z.startDir none
     let p ← fpTell W
     setObj r fun i => { i with headerOffset := some p }
-    if (z.obj r).ctype = 14 then setObj r fun i => { i with flags := orI i.flags 2 }
+    if ((← self_).obj r).ctype = 14 then setObj r fun i => { i with flags := orI i.flags 2 }
     writecheck W r
     set_ fun z => { z with didModify := true }
     set_ fun z => { z with files := z.files ++ [r] }
@@ -203,11 +203,16 @@ def writeEntries : List Nat → Z U Unit
     writeEntries l
 /-- `requires_zip64` (:2202-2208) -/
 def end64 (count size off : Int) : Option String := if count > 65535 then some "Files count" else if off > ZIP64_LIMIT then some "Central directory offset" else if size > ZIP64_LIMIT then some "Central directory size" else none
-def writeTail (pos : Int) : Z U Unit := do
-  let z ← self_
-  let count : Int := z.files.length
-  let size := pos - z.startDir
-  let w := end64 count size z.startDir
+/-- The end record (:2214-2230), with numbers that are cut if there are 64-bit records -/
+def endRecord (wide : Bool) (count size off : Int) (comment : B) (mode : T) : Z U Unit := do
+  let m (n k : Int) : Int := if wide = true then min n k else n
+  let e ← lift (pack [(.h, 0), (.h, 0), (.h, m count 0xFFFF), (.h, m count 0xFFFF), (.l, m size 0xFFFFFFFF), (.l, m off 0xFFFFFFFF), (.h, comment.length)])
+  fpWrite W (sigEnd ++ e)
+  fpWrite W comment
+  if mode = cs "a" then fpTruncate W
+  fpFlush W
+/-- The 64-bit records, if `w` says what needs them (:2205-2226), and the end record -/
+def tailAt (z : Zip) (pos count size : Int) (w : Option String) : Z U Unit := do
   match w with
   | some w => do
     if z.allow64 = false then raise (large w)
@@ -216,12 +221,10 @@ def writeTail (pos : Int) : Z U Unit := do
     let l ← lift (pack [(.l, 0), (.q, pos), (.l, 1)])
     fpWrite W (sigLoc64 ++ l)
   | none => pure ()
-  let m (n k : Int) : Int := if w.isSome = true then min n k else n
-  let e ← lift (pack [(.h, 0), (.h, 0), (.h, m count 0xFFFF), (.h, m count 0xFFFF), (.l, m size 0xFFFFFFFF), (.l, m z.startDir 0xFFFFFFFF), (.h, z.comment.length)])
-  fpWrite W (sigEnd ++ e)
-  fpWrite W z.comment
-  if z.mode = cs "a" then fpTruncate W
-  fpFlush W
+  endRecord W w.isSome count size z.startDir z.comment z.mode
+def writeTail (pos : Int) : Z U Unit := do
+  let z ← self_
+  tailAt W z pos z.files.length (pos - z.startDir) (end64 z.files.length (pos - z.startDir) z.startDir)
 def writeEnd : Z U Unit := do
   writeEntries W (← self_).files
   let p ← fpTell W
@@ -232,6 +235,7 @@ def zClose : Z U Unit := do
   if z.fp = none then return () else do
     if z.writing = true then raise (.valueError "Can't close the ZIP file while there is an open writing handle on it. Close the writing handle before closing the zip.")
     finallyX (if z.mode ∈ [cs "w", cs "x", cs "a"] ∧ z.didModify = true then withLock W (do
+        let z ← self_
         if z.seekable = true then fpSeek W z.startDir none
         writeEnd W) else return ()) (do
       let z ← self_

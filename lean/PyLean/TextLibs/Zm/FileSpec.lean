@@ -92,6 +92,16 @@ theorem fpFlush_iff (s : Zip × U) (R : ZR U β) (k : Unit → Zip × U → Prop
   rcases hw : W.flush t.fp s.2 with ⟨e | a, v⟩
   · simp only [then_error]; simp [tl_same s t h, ← h]
   · simp only [then_ok]; simp [← h]
+theorem fpWrite_congr {d : B} {s : Zip × U} {R : ZR U β} {k k' : Zip × U → Prop} (h : ∀ s, k s ↔ k' s) : FpWrite W d s R k ↔ FpWrite W d s R k' := by
+  rw [show k = k' from funext fun s => propext (h s)]
+theorem fpTell_congr {s : Zip × U} {R : ZR U β} {k k' : Int → Zip × U → Prop} (h : ∀ p s, k p s ↔ k' p s) : FpTell W s R k ↔ FpTell W s R k' := by
+  rw [show k = k' from funext fun p => funext fun s => propext (h p s)]
+theorem fpSeek_congr {p : Int} {w : Option Int} {s : Zip × U} {R : ZR U β} {k k' : Zip × U → Prop} (h : ∀ s, k s ↔ k' s) : FpSeek W p w s R k ↔ FpSeek W p w s R k' := by
+  rw [show k = k' from funext fun s => propext (h s)]
+theorem fpFlush_congr {s : Zip × U} {R : ZR U β} {k k' : Zip × U → Prop} (h : ∀ s, k s ↔ k' s) : FpFlush W s R k ↔ FpFlush W s R k' := by
+  rw [show k = k' from funext fun s => propext (h s)]
+theorem fpTrunc_congr {s : Zip × U} {R : ZR U β} {k k' : Zip × U → Prop} (h : ∀ s, k s ↔ k' s) : FpTrunc W s R k ↔ FpTrunc W s R k' := by
+  rw [show k = k' from funext fun s => propext (h s)]
 
 /-- `_fpclose(fp)`: an AssertionError if nobody uses the file any more. One user less; the last one closes the file, if the archive has opened it itself. -/
 def FpCloseSteps : FpO → Zip × U → ZR U Unit → Prop := fun fp s R =>
