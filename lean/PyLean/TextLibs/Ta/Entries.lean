@@ -3,6 +3,7 @@ import PyLean.TextLibs.Ta.NumWrong
 import PyLean.TextLibs.Ta.FileWrong
 import PyLean.TextLibs.Ta.StreamWrong
 import PyLean.TextLibs.Ta.StreamGz
+import PyLean.TextLibs.Ta.InfoWrong
 
 /-! Registry entries of Lib/tarfile.py. -/
 
@@ -41,6 +42,15 @@ def StreamReads : Prop := StreamReadLaw stInit sstep
 theorem streamReads_proven : StreamReads := stream_read_law
 def StreamWrites : Prop := StreamWriteLaw stInit stWrite stClose
 theorem streamWrites_proven : StreamWrites := stream_write_law
+def Filters : Prop := (∀ (U F : Type) (W : PathW U F), Only (fun (a : TI F × T × Bool) s R => AttrsIs W a.1 a.2.1 a.2.2 s (Ret R) (Err R)) (fun a => filteredAttrs W a.1 a.2.1 a.2.2) ∧ Only (FilterIs W false) (fun a => tarFilter W a.1 a.2) ∧ Only (FilterIs W true) (fun a => dataFilter W a.1 a.2)) ∧ TrustedSpec fullyTrusted
+theorem filters_proven : Filters := ⟨fun _ _ W => ⟨attrs_only W, filter_only W false, filter_only W true⟩, trusted_spec⟩
+def FilterKeeps : Prop := KeepsLaw tarFilter dataFilter
+theorem filterKeeps_proven : FilterKeeps := keeps_law
+def FilterTwice : Prop := TwiceLaw tarFilter ∧ TwiceLaw dataFilter
+theorem filterTwice_proven : FilterTwice := ⟨twice false, twice true⟩
+def InfoSmall : Prop := InfoInitSpec tiInit ∧ TypesSpec isreg isfile isdir issym islnk ischr isblk isfifo issparse isdev ∧ BlockSpec block ∧ PathSpec getPath setPath getLinkpath setLinkpath ∧ ReprSpec tiRepr ∧
+  ∀ (U F : Type), (∀ warn : String → String → Int → M U Unit, Only (GetTarfileIs (F := F) warn) (fun _ => getTarfile warn) ∧ Only (SetTarfileIs (F := F) warn) (setTarfile warn)) ∧ ∀ copy : Bool → TI F → M U (TI F), Only (ReplaceIs copy) fun a => tiReplace copy a.1 a.2.1 a.2.2
+theorem infoSmall_proven : InfoSmall := ⟨infoInit_spec, types_spec, block_spec, path_spec, repr_spec, fun _ _ => ⟨fun w => ⟨getTarfile_only w, setTarfile_only w⟩, replace_only⟩⟩
 end Ta
 
 private def taScope : String := "Python source, tested on CPython 3.15.2 by difftest/textlibs_tar.py. Files, os, print, shutil, the clock, imports and the objects of the compression modules are steps that may give any value of their type or raise. Exceptions are the class and the text; __cause__ and __context__ are not modelled. "
@@ -115,5 +125,25 @@ def taEntries : List Entry := [
     statement := "The same as tar-stream-read for comptype 'gz': the file has a gzip header without flags, a raw deflate stream of the data, and at least one byte more. Assumed of the inflater (Inflates): it uses a first part of the bytes that it gets and gives the others back as its tail, gives the data in order and never more than the limit, uses at least one byte or gives at least one, and uses bytes behind the stream only when all data have been given."
     source := "Lib/tarfile.py:365-441, 511-627", status := .open
     prop := ``Ta.StreamGzLaw, thm := none
-    notes := taScope ++ "Only tested, statement and assumption, on the real zlib with short reads, small blocks, limits from 1 on, and long matches: textlibs_laws.py --law tar-stream-gz. The proof would be the invariant of tar-stream-read with the state of the inflater." }]
+    notes := taScope ++ "Only tested, statement and assumption, on the real zlib with short reads, small blocks, limits from 1 on, and long matches: textlibs_laws.py --law tar-stream-gz. The proof would be the invariant of tar-stream-read with the state of the inflater." },
+  { id := "tar-filters", pyFile := "Lib/tarfile.py", pyFns := ["_get_filtered_attrs", "fully_trusted_filter", "tar_filter", "data_filter"]
+    statement := "_get_filtered_attrs, in this order: the real path of the destination; the name without '/' and os.sep at its start; if that is absolute an AbsolutePathError; if one of its parts is '..', normpath of it; the real path of the destination joined with the name; if commonpath of that and the destination is not the destination an OutsideDestinationError with that path; for a hard or symbolic link whose name is '.' after normpath the same error; the permissions. None stays None. For tar_filter they are the bits of 0o755 that are set. For data_filter: a file or a hard link gets read and write for the owner, x for each who has it but only if the owner has it, r for group and others who have it, and nothing else; a directory or a symbolic link gets None; any other type is a SpecialFileError. Then, for data_filter, uid, gid, uname and gname get None, and for a link: an absolute linkname is an AbsoluteLinkError; normpath of it is the new one; the real path of the destination joined with the directory of the name (without separators at its end; only for a symbolic link) and the new linkname must be inside, as before, else a LinkOutsideDestinationError with that path. realpath is asked with ALLOW_MISSING. The dictionary has only the attributes that change, in the order name, mode, uid, gid, uname, gname, linkname; a name that began with a separator is always in it. An exception of a function of os.path goes on. tar_filter and data_filter give the member itself if the dictionary is empty, else member.replace of it with deep=False. fully_trusted_filter gives the member itself, looks at nothing and changes nothing (constant body)."
+    source := "Lib/tarfile.py:827-922", status := .proven
+    prop := ``Ta.Filters, thm := some ``Ta.filters_proven
+    notes := taScope ++ "Tested by difftest/textlibs_tarinfo.py with os.path of POSIX and of Windows. The functions of os.path, os.sep and copy.copy are outside and may give anything; path and the tests of the type are those of the class (tar-info-small), not of a subclass. name and linkname are str, the permissions an int or None. The order of the dictionary is only tested. Wrong functions: attrs_wrong, trusted_wrong, tar_wrong, data_wrong (InfoWrong.lean)." },
+  { id := "tar-filter-keeps", pyFile := "Lib/tarfile.py", pyFns := ["_get_filtered_attrs", "tar_filter", "data_filter"]
+    statement := "Whatever the functions of os.path give, and with a copy.copy that gives the same attributes: a member from tar_filter has all attributes of the first but name and mode, and mode is the bits of 0o755 of the old one, or None; a member from data_filter has all but name, mode, linkname, uid, gid, uname and gname; the last four are None; linkname has only changed for a link; the type is a regular file, a link or a directory, or mode was None; mode is as tar-filters says. If it is the same object, no attribute has changed."
+    source := "Lib/tarfile.py:827-922", status := .proven
+    prop := ``Ta.FilterKeeps, thm := some ``Ta.filterKeeps_proven
+    notes := taScope ++ "These are the attributes that Doc/library/tarfile.rst names for the two filters, but one: with mode None the filter does not refuse a special file (859, 875-877), as the statement says. Direct test: textlibs_laws.py --law tar-filter-keeps. Wrong functions: keeps_wrong (InfoWrong.lean)." },
+  { id := "tar-filter-twice", pyFile := "Lib/tarfile.py", pyFns := ["_get_filtered_attrs", "tar_filter", "data_filter"]
+    statement := "If tar_filter or data_filter gives a member, the same filter with the same destination gives that member itself, with no change. Assumed: os.sep is '/'; the functions of os.path always give the same for the same argument (the file system does not change); a path is absolute if and only if it begins with '/'; normpath of its own result is that result, and it leaves a path absolute or not absolute; copy.copy gives the same attributes."
+    source := "Lib/tarfile.py:827-922", status := .proven
+    prop := ``Ta.FilterTwice, thm := some ``Ta.filterTwice_proven
+    notes := taScope ++ "Nothing is assumed of realpath, join, dirname and commonpath but that they are functions. Direct test, also of what is assumed of normpath: textlibs_laws.py --law tar-filter-twice. Wrong functions: twice_wrong (InfoWrong.lean)." },
+  { id := "tar-info-small", pyFile := "Lib/tarfile.py", pyFns := ["TarInfo.__init__", "TarInfo.tarfile", "TarInfo.path", "TarInfo.linkpath", "TarInfo.__repr__", "TarInfo.replace", "TarInfo._block", "TarInfo.isreg", "TarInfo.isfile", "TarInfo.isdir", "TarInfo.issym", "TarInfo.islnk", "TarInfo.ischr", "TarInfo.isblk", "TarInfo.isfifo", "TarInfo.issparse", "TarInfo.isdev"]
+    statement := "__init__ sets name to the argument, mode 0o644, type b'0', linkname, uname and gname '', sparse None, pax_headers {}, and the other numbers 0; _tarfile, _sparse_structs and _link_target are not set (constant body). tarfile, to read and to set, first warns with its text, DeprecationWarning and stacklevel 2; if that raises, nothing else happens; then it gives _tarfile, or the AttributeError if that is not set, or sets it. path is name and linkpath is linkname, to read and to set, and no other attribute changes. __repr__ is '<C N at 0xI>' with the name of the class, the repr of the name, and id(self) in base 16. replace makes one copy, deepcopy or, for deep=False, copy, and sets the attributes that are given, also to None; the others are those of the copy; self does not change. _block: a negative number is InvalidHeaderError 'invalid offset'; else the least multiple of 512 that is not below it. isreg and isfile: type is b'0', a byte 0, b'7' or b'S'; isdir b'5'; issym b'2'; islnk b'1'; ischr b'3'; isblk b'4'; isfifo b'6'; isdev one of the last three; issparse: sparse is not None, an empty list too."
+    source := "Lib/tarfile.py:979-1068, 1736-1785", status := .proven
+    prop := ``Ta.InfoSmall, thm := some ``Ta.infoSmall_proven
+    notes := taScope ++ "Tested by difftest/textlibs_tarinfo.py. The attributes have the types that the module gives them; mode, uid, gid, mtime, uname and gname may be None. Which objects a copy shares with self is copy's: the statement has the one call. import warnings is not a step. Wrong functions: infoInit_wrong, tarfile_wrong, path_wrong, repr_wrong, replace_wrong, block_wrong, types_wrong (InfoWrong.lean)." }]
 end PyLean.TextLibs

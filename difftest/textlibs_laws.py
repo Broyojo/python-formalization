@@ -2963,7 +2963,63 @@ def law_tar_stream_gz(rng):
     s.close()
 
 
-LAWS = {"tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
+TAR_PARTS = ["a", "b", "..", "..", ".", "", "dest", "c d", "\xe9", "x..", "..."]
+
+
+def tar_member(rng):
+    path = lambda: rng.choice(["", "", "", "/", "//", "../", "../dest/"]) + "/".join(rng.choice(TAR_PARTS) for _ in range(rng.randrange(1, 5))) + rng.choice(["", "", "/"])
+    t = tarfile.TarInfo(path())
+    t.type = rng.choice([b"0", b"0", b"\0", b"1", b"2", b"2", b"3", b"5", b"6", b"7", b"S", b"L"])
+    t.linkname, t.mode, t.uid, t.gid, t.uname, t.gname = path(), rng.choice([None, 0o644, 0o777, 0o4755, rng.randrange(2**12), rng.randrange(-2**14, 2**14)]), rng.choice([None, 0, 5]), rng.choice([None, 0, 5]), rng.choice([None, "", "u"]), rng.choice([None, "", "u"])
+    t.size, t.mtime, t.devmajor, t.offset, t.pax_headers, t.sparse = rng.randrange(9), rng.choice([None, 1.5, 3]), rng.randrange(3), rng.randrange(3), rng.choice([{}, {"a": "b"}]), rng.choice([None, [(0, 1)]])
+    return t
+
+
+TAR_ATTRS = ("name", "mode", "uid", "gid", "size", "mtime", "chksum", "type", "linkname", "uname", "gname", "devmajor", "devminor", "offset", "offset_data", "pax_headers", "sparse")
+tar_show = lambda t, *leave: [(n, getattr(t, n)) for n in TAR_ATTRS if n not in leave]
+
+
+def tar_filtered(rng):
+    """A member, and what a filter gives for it, for a destination that has no file on the disk"""
+    while True:
+        t, f, dest = tar_member(rng), rng.choice([tarfile.tar_filter, tarfile.data_filter]), rng.choice(["/no such/dest", "/no such/dest/", "/"])
+        try:
+            old = tar_show(t)
+            r = f(t, dest)
+        except tarfile.FilterError as e:
+            assert e.tarinfo is t
+            continue
+        assert old == tar_show(t)
+        return t, f, dest, r
+
+
+def law_tar_filter_keeps(rng):
+    t, f, dest, r = tar_filtered(rng)
+    if r is not t:
+        assert tar_show(r) != tar_show(t)
+    b = lambda i: t.mode >> i & 1
+    if f is tarfile.tar_filter:
+        assert tar_show(r, "name", "mode") == tar_show(t, "name", "mode") and r.mode == (None if t.mode is None else sum(b(i) << i for i in (0, 2, 3, 5, 6, 7, 8)))
+        return
+    assert tar_show(r, "name", "mode", "linkname", "uid", "gid", "uname", "gname") == tar_show(t, "name", "mode", "linkname", "uid", "gid", "uname", "gname") and r.uid is r.gid is r.uname is r.gname is None
+    assert r.linkname == t.linkname or t.type in (b"1", b"2")
+    assert t.mode is None or t.type in (b"0", b"\0", b"7", b"S", b"1", b"2", b"5")
+    if t.mode is None or t.type in (b"2", b"5"):
+        assert r.mode is None
+    else:
+        assert r.mode == 0o600 | b(6) << 6 | (b(6) & b(3)) << 3 | (b(6) & b(0)) | b(5) << 5 | b(2) << 2
+
+
+def law_tar_filter_twice(rng):
+    """And what the law assumes of normpath"""
+    t, f, dest, r = tar_filtered(rng)
+    assert f(r, dest) is r
+    for p in (t.name, t.linkname, dest):
+        q = posixpath.normpath(p)
+        assert posixpath.normpath(q) == q and (q[:1] == "/") == (p[:1] == "/")
+
+
+LAWS = {"tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
         "zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "gz-inverts": (law_gz_inverts, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),

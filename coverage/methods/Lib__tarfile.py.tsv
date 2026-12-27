@@ -45,19 +45,19 @@ Lib/tarfile.py	799	801	SpecialFileError.__init__	__init__(self, tarinfo)	todo		a
 Lib/tarfile.py	804	806	AbsoluteLinkError.__init__	__init__(self, tarinfo)	todo		awaiting re-review: tar-filter-errors
 Lib/tarfile.py	809	813	LinkOutsideDestinationError.__init__	__init__(self, tarinfo, path)	todo		awaiting re-review: tar-filter-errors
 Lib/tarfile.py	816	820	LinkFallbackError.__init__	__init__(self, tarinfo, path)	todo		awaiting re-review: tar-filter-errors
-Lib/tarfile.py	827	907	_get_filtered_attrs	_get_filtered_attrs(member, dest_path, for_data=True)	todo		changed-in-3.15:
-Lib/tarfile.py	909	910	fully_trusted_filter	fully_trusted_filter(member, dest_path)	todo		
-Lib/tarfile.py	912	916	tar_filter	tar_filter(member, dest_path)	todo		
-Lib/tarfile.py	918	922	data_filter	data_filter(member, dest_path)	todo		
-Lib/tarfile.py	979	1001	TarInfo.__init__	__init__(self, name='')	todo		
-Lib/tarfile.py	1004	1010	TarInfo.tarfile	tarfile(self)	todo		
-Lib/tarfile.py	1013	1019	TarInfo.tarfile	tarfile(self, tarfile)	todo		
-Lib/tarfile.py	1022	1024	TarInfo.path	path(self)	todo		
-Lib/tarfile.py	1027	1028	TarInfo.path	path(self, name)	todo		
-Lib/tarfile.py	1031	1033	TarInfo.linkpath	linkpath(self)	todo		
-Lib/tarfile.py	1036	1037	TarInfo.linkpath	linkpath(self, linkname)	todo		
-Lib/tarfile.py	1039	1040	TarInfo.__repr__	__repr__(self)	todo		
-Lib/tarfile.py	1042	1068	TarInfo.replace	replace(self, *, name=_KEEP, mtime=_KEEP, mode=_KEEP, linkname=_KEEP, uid=_KEEP, gid=_KEEP, uname=_KEEP, gname=_KEEP, deep=True, _KEEP=_KEEP)	todo		candidates:strsearch-replace-str-bytes
+Lib/tarfile.py	827	907	_get_filtered_attrs	_get_filtered_attrs(member, dest_path, for_data=True)	todo		awaiting re-review: tar-filters,tar-filter-keeps,tar-filter-twice
+Lib/tarfile.py	909	910	fully_trusted_filter	fully_trusted_filter(member, dest_path)	todo		awaiting re-review: tar-filters
+Lib/tarfile.py	912	916	tar_filter	tar_filter(member, dest_path)	todo		awaiting re-review: tar-filters,tar-filter-keeps,tar-filter-twice
+Lib/tarfile.py	918	922	data_filter	data_filter(member, dest_path)	todo		awaiting re-review: tar-filters,tar-filter-keeps,tar-filter-twice
+Lib/tarfile.py	979	1001	TarInfo.__init__	__init__(self, name='')	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1004	1010	TarInfo.tarfile	tarfile(self)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1013	1019	TarInfo.tarfile	tarfile(self, tarfile)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1022	1024	TarInfo.path	path(self)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1027	1028	TarInfo.path	path(self, name)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1031	1033	TarInfo.linkpath	linkpath(self)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1036	1037	TarInfo.linkpath	linkpath(self, linkname)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1039	1040	TarInfo.__repr__	__repr__(self)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1042	1068	TarInfo.replace	replace(self, *, name=_KEEP, mtime=_KEEP, mode=_KEEP, linkname=_KEEP, uid=_KEEP, gid=_KEEP, uname=_KEEP, gname=_KEEP, deep=True, _KEEP=_KEEP)	todo		awaiting re-review: tar-info-small
 Lib/tarfile.py	1070	1096	TarInfo.get_info	get_info(self)	todo		
 Lib/tarfile.py	1098	1113	TarInfo.tobuf	tobuf(self, format=DEFAULT_FORMAT, encoding=ENCODING, errors='surrogateescape')	todo		
 Lib/tarfile.py	1115	1126	TarInfo.create_ustar_header	create_ustar_header(self, info, encoding, errors)	todo		
@@ -83,17 +83,17 @@ Lib/tarfile.py	1683	1687	TarInfo._proc_gnusparse_01	_proc_gnusparse_01(self, nex
 Lib/tarfile.py	1689	1703	TarInfo._proc_gnusparse_10	_proc_gnusparse_10(self, next, pax_headers, tarfile)	todo		
 Lib/tarfile.py	1705	1726	TarInfo._apply_pax_info	_apply_pax_info(self, pax_headers, encoding, errors)	todo		
 Lib/tarfile.py	1728	1734	TarInfo._decode_pax_field	_decode_pax_field(self, value, encoding, fallback_encoding, fallback_errors)	todo		
-Lib/tarfile.py	1736	1746	TarInfo._block	_block(self, count)	todo		
-Lib/tarfile.py	1748	1750	TarInfo.isreg	isreg(self)	todo		
-Lib/tarfile.py	1752	1754	TarInfo.isfile	isfile(self)	todo		
-Lib/tarfile.py	1756	1758	TarInfo.isdir	isdir(self)	todo		
-Lib/tarfile.py	1760	1762	TarInfo.issym	issym(self)	todo		
-Lib/tarfile.py	1764	1766	TarInfo.islnk	islnk(self)	todo		
-Lib/tarfile.py	1768	1770	TarInfo.ischr	ischr(self)	todo		
-Lib/tarfile.py	1772	1774	TarInfo.isblk	isblk(self)	todo		
-Lib/tarfile.py	1776	1778	TarInfo.isfifo	isfifo(self)	todo		
-Lib/tarfile.py	1780	1781	TarInfo.issparse	issparse(self)	todo		
-Lib/tarfile.py	1783	1785	TarInfo.isdev	isdev(self)	todo		
+Lib/tarfile.py	1736	1746	TarInfo._block	_block(self, count)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1748	1750	TarInfo.isreg	isreg(self)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1752	1754	TarInfo.isfile	isfile(self)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1756	1758	TarInfo.isdir	isdir(self)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1760	1762	TarInfo.issym	issym(self)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1764	1766	TarInfo.islnk	islnk(self)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1768	1770	TarInfo.ischr	ischr(self)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1772	1774	TarInfo.isblk	isblk(self)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1776	1778	TarInfo.isfifo	isfifo(self)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1780	1781	TarInfo.issparse	issparse(self)	todo		awaiting re-review: tar-info-small
+Lib/tarfile.py	1783	1785	TarInfo.isdev	isdev(self)	todo		awaiting re-review: tar-info-small
 Lib/tarfile.py	1816	1918	TarFile.__init__	__init__(self, name=None, mode='r', fileobj=None, format=None, tarinfo=None, dereference=None, ignore_zeros=None, encoding=None, errors='surrogateescape', pax_headers=None, debug=None, errorlevel=None, copybufsize=None, stream=False, mtime=None)	todo		changed-in-3.15:
 Lib/tarfile.py	1932	2039	TarFile.open	open(cls, name=None, mode='r', fileobj=None, bufsize=RECORDSIZE, **kwargs)	todo		changed-in-3.15:
 Lib/tarfile.py	2042	2047	TarFile.taropen	taropen(cls, name, mode='r', fileobj=None, **kwargs)	todo		

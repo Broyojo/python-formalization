@@ -79,6 +79,8 @@ MODS = {
 
 
 def imp(name, g=None, l=None, fromlist=(), level=0):
+    if name == "warnings":
+        return NS(warn=lambda text, cls, stacklevel: step("warn", [text, cls.__name__], [stacklevel], raises=("DeprecationWarning", "ValueError")))
     if name == "io":
         return NS(**{**vars(io), "BufferedReader": Reader})
     if name in MODS:
@@ -93,7 +95,7 @@ def print_(s, end):
 
 
 Z = types.ModuleType("tarfile_copy")
-Z.__dict__.update({"__file__": sys.modules["io"].__file__.replace("io.py", "tarfile.py"), "__builtins__": {**vars(builtins), "__import__": imp, "print": print_}})
+Z.__dict__.update({"__name__": "tarfile", "__file__": sys.modules["io"].__file__.replace("io.py", "tarfile.py"), "__builtins__": {**vars(builtins), "__import__": imp, "print": print_}})
 exec(compile(open(Z.__file__, encoding="utf-8").read(), Z.__file__, "exec"), Z.__dict__)
 
 
