@@ -70,12 +70,13 @@ def run1 (j : Json) (s : FS) : Json × FS :=
   | "copyfileobj" => r4 null (copyF (natJ (fldJ j "i")) d (match fldJ j "n" with | .null => none | x => some (.int (x.getInt?.toOption.getD 0))) s)
   | "fastcopy" => r4 null (sendF (natJ (fldJ j "i")) d s)
   | _ => (.null, s)
-def runAll : List Json → FS → List Json → List Json × FS
-  | [], s, r => (r.reverse, s)
-  | j :: l, s, r => let (x, s) := run1 j s; runAll l s (x :: r)
 def dump (s : FS) : Json := toJson (sortS (s.nodes.map fun x => "/".intercalate (x.1.map strN) ++ " " ++ (jKind x.2.kind).compress ++ (if x.2.kind = .file then (toJson (s.data x.2.ino)).compress else "")))
+/-- The value of each call, and the tree after it, null if that is the tree before it -/
+def runAll : List Json → FS → Json → List Json → List Json
+  | [], _, _, r => r.reverse
+  | j :: l, s, d, r => let (x, s) := run1 j s; let d' := dump s; runAll l s d' (toJson [x, if d' == d then .null else d'] :: r)
 def run (j : Json) : Except String Json :=
   let s : FS := { mount := some [109] }
-  let (r, s) := runAll (arrJ (fldJ j "ops")) (s.add [[109]] .dir) []
-  .ok (Json.mkObj [("ok", toJson [toJson r, dump s])])
+  let s := s.add [[109]] .dir
+  .ok (Json.mkObj [("ok", toJson (runAll (arrJ (fldJ j "ops")) s (dump s) []))])
 end PyLean.TextLibs.Fs

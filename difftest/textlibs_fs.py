@@ -1,7 +1,7 @@
 """Differential test: the file system of lean/PyLean/TextLibs/Fs against the kernel, by random sequences of calls in a new temporary directory.
 
 The directory stands for the root: an absolute path of the model gets its name in front, and a call that would leave it by `..` is not made. The model has a second file system at /m. There is no mount here, so that `rename`
-gives EXDEV between /m and the rest is done by a wrapper of `os.rename`, from fs/namei.c; everything else is the kernel. The numbers of descriptors are compared too. copy2, copytree, rmtree and move of shutil and mkdir of pathlib (pmkdir) run on the kernel
+gives EXDEV between /m and the rest is done by a wrapper of `os.rename`, from fs/namei.c; everything else is the kernel. After each call the whole tree is compared, the contents of the files and the texts of the links included (null where the call has changed nothing). The numbers of descriptors are compared too. copy2, copytree, rmtree and move of shutil and mkdir of pathlib (pmkdir) run on the kernel
 here, and their bodies in the model there.
 
 Usage: python3 difftest/textlibs_fs.py --cases 20000 --seed 1
@@ -92,7 +92,12 @@ def rename(a, b, **k):
 os.rename = rename
 
 
+LIVE = []
+
+
 def txt(rng, trail=.05):
+    if LIVE and rng.random() < .35:  # a path that is there
+        return [True, rng.choice(LIVE).split("/"), rng.random() < trail]
     c = [rng.choice(NAMES) for _ in range(rng.choice([1, 1, 1, 2, 2, 3]))]
     if rng.random() < .1:
         c[rng.randrange(len(c))] = rng.choice([".", "..", ".."])
@@ -169,10 +174,12 @@ def step(rng, base, fds):
     if o in ("fstat", "scanfd", "close", "read", "write", "sendfile", "copyfileobj", "fastcopy"):
         c["d"] = fd()
         c["i"] = fd()
-    if o in ("sendfile", "copyfileobj", "fastcopy") and rng.random() < .9:
+    if o in ("read", "sendfile", "copyfileobj", "fastcopy") and rng.random() < .9:
         mode = lambda n, m: n in fds and stat.S_ISREG(os.fstat(base + n).st_mode) and fcntl.fcntl(base + n, fcntl.F_GETFL) & 3 == m
         out, src = [n for n in range(12) if mode(n, os.O_WRONLY)], [n for n in range(12) if mode(n, os.O_RDONLY)]
-        if out and src:
+        if o == "read" and src:
+            c["d"] = rng.choice(src)
+        elif out and src:
             c["d"], c["i"] = rng.choice(out), rng.choice(src)
     at = c.get("at")
     r = base + at if at is not None else None
@@ -289,6 +296,7 @@ def step(rng, base, fds):
 
 
 def gen_case(rng):
+    LIVE.clear()
     os.mkdir(ROOT)
     os.mkdir(ROOT + "/m")
     os.chdir(ROOT)
@@ -298,24 +306,26 @@ def gen_case(rng):
         hold.append(os.open(os.devnull, os.O_RDONLY))
     base = os.dup(hold[0])
     os.close(base)
-    fds, ops, out = [], [], []
+    fds, ops, out, last = [], [], [], dump()
     try:
         for _ in range(rng.choice([5, 15, 30, 45])):
             r = step(rng, base, fds)
             if r:
                 ops.append(r[0])
-                out.append(r[1])
-        end = dump()
+                now = dump()
+                out.append([r[1], now if now != last else None])
+                last = now
+                LIVE[:] = [x.split(" ")[0] for x in now if x[0] != " "]
     finally:
         os.closerange(base, base + 60)
         for h in hold:
             os.close(h)
         os.chdir(TMP)
         shutil.rmtree(ROOT)
-    for c, v in zip(ops, out):
+    for c, (v, _) in zip(ops, out):
         s = STAT.setdefault(c["o"], [0, 0])
         s["ok" not in v] += 1
-    return dict(mod="textlibs", fn="fs.run", ops=ops, py={"ok": [out, end]})
+    return dict(mod="textlibs", fn="fs.run", ops=ops, py={"ok": out})
 
 
 STAT = {}
