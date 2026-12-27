@@ -17,8 +17,8 @@ open PyLean.CoreLibs.Cli (raise tryX Tries tries_congr cs)
 section
 variable {U O : Type} (W : World U O)
 
-/-- `get_handlers` and then `set_handlers` become new empty dicts. -/
-def ManagerInitIs (self : O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := put "get_handlers" self (W.lst []); put "set_handlers" self (W.lst []); gives ()
+/-- `get_handlers` becomes a new empty dict, and then `set_handlers` another one. -/
+def ManagerInitIs (self : O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := after d := W.call "{}" []; put "get_handlers" self d; after e := W.call "{}" []; put "set_handlers" self e; gives ()
 theorem managerInit_only : Only (fun a s R => ManagerInitIs W a s (Ret R) (Err R)) (managerInit W) := by same_e managerInit ManagerInitIs []
 /-- `get_handlers[key]` becomes the handler. -/
 def AddGetIs (a : O × O × O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := after d := W.attr "get_handlers" a.1; then! W.call "_[_] = _" [d, a.2.1, a.2.2]; gives ()

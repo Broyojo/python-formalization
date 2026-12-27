@@ -179,11 +179,13 @@ def GoodHead (p : T × T) : Prop := p.1 ≠ [] ∧ (∀ c ∈ p.1, 33 ≤ c ∧ 
 /-- No line of the text begins with `--` and the boundary. -/
 def Free (b t : T) : Prop := ∀ x ∈ linesOf t, (cs "--" ++ b).isPrefixOf x = false
 mutual
-/-- The normal form: good headers that name the kind; no carriage return in a text; a multipart has a part, and a boundary that is not empty, has only letters and digits and begins no line of its preamble or its parts, and it is not a digest -/
+/-- The first Content-Transfer-Encoding, if there is one, is one that changes nothing; another one is a defect of a multipart (feedparser.py:323-326). -/
+def PlainCoding (h : List (T × T)) : Prop := ∀ p, h.find? (fun p => lowerT p.1 == cs "content-transfer-encoding") = some p → lowerT p.2 = cs "7bit" ∨ lowerT p.2 = cs "8bit" ∨ lowerT p.2 = cs "binary"
+/-- The normal form: good headers that name the kind; the main type of a text is not `multipart` or `message`; no carriage return in a text; a multipart has no coding, a part, and a boundary that is not empty, has only letters and digits and begins no line of its preamble or its parts, and it is not a digest -/
 def Tree.Normal (K : Kinds) : Tree → Prop
-  | .leaf h t => (∀ p ∈ h, GoodHead p) ∧ 13 ∉ t ∧ (cs "multipart/").isPrefixOf (K.ctype h (cs "text/plain")) = false ∧ (cs "message/").isPrefixOf (K.ctype h (cs "text/plain")) = false
+  | .leaf h t => (∀ p ∈ h, GoodHead p) ∧ 13 ∉ t ∧ (K.ctype h (cs "text/plain")).takeWhile (· != 47) ≠ cs "multipart" ∧ (K.ctype h (cs "text/plain")).takeWhile (· != 47) ≠ cs "message"
   | .inner h m => (∀ p ∈ h, GoodHead p) ∧ K.ctype h (cs "text/plain") = cs "message/rfc822" ∧ m.Normal K
-  | .parts h b pre epi l => (∀ p ∈ h, GoodHead p) ∧ K.ctype h (cs "text/plain") = cs "multipart/mixed" ∧ K.bound h = some b ∧ b ≠ [] ∧ b.all isWord = true ∧ l ≠ [] ∧ 13 ∉ epi ∧
+  | .parts h b pre epi l => (∀ p ∈ h, GoodHead p) ∧ K.ctype h (cs "text/plain") = cs "multipart/mixed" ∧ PlainCoding h ∧ K.bound h = some b ∧ b ≠ [] ∧ b.all isWord = true ∧ l ≠ [] ∧ 13 ∉ epi ∧
       (∀ p, pre = some p → 13 ∉ p ∧ Free b p) ∧ allNormal K b l
 def allNormal (K : Kinds) (b : T) : List Tree → Prop
   | [] => True

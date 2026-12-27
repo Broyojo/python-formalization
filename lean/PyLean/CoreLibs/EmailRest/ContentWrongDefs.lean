@@ -19,9 +19,18 @@ variable {U O : Type} (W : World U O)
 /-- begins with handlers that are there already -/
 def cmShared : O → M U O Unit := fun self => do
   W.setattr "get_handlers" self (W.glob "raw_data_manager.get_handlers")
-  W.setattr "set_handlers" self (W.lst [])
+  W.setattr "set_handlers" self (← W.call "{}" [])
 /-- makes no `set_handlers` -/
-def cmGetOnly : O → M U O Unit := fun self => W.setattr "get_handlers" self (W.lst [])
+def cmGetOnly : O → M U O Unit := fun self => do W.setattr "get_handlers" self (← W.call "{}" [])
+/-- makes lists and no dicts -/
+def cmLists : O → M U O Unit := fun self => do
+  W.setattr "get_handlers" self (W.lst [])
+  W.setattr "set_handlers" self (W.lst [])
+/-- has one dict for both, so that the handlers of get and set are mixed -/
+def cmOneDict : O → M U O Unit := fun self => do
+  let d ← W.call "{}" []
+  W.setattr "get_handlers" self d
+  W.setattr "set_handlers" self d
 /-- stores among the set handlers -/
 def agSet : O × O × O → M U O Unit := addSet W
 /-- takes the handler for the key -/

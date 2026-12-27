@@ -208,7 +208,7 @@ theorem decodedInit_only : Only (fun a s R => DecodedInitIs W a s (Ret R) (Err R
 def DescribeIs (h : O → U → Prop) (self part : O) (s : U) (k : O → U → Prop) : Prop :=
   after f := W.attr "_fmt" self; after t := W.call "_.get_content_type()" [part]; after m := W.call "_.get_content_maintype()" [part]; after u := W.call "_.get_content_subtype()" [part]; after n := W.call "_.get_filename(_)" [part, W.s "[no filename]"];
   after d := W.call "_.get(_, _)" [part, W.s "Content-Description", W.s "[no description]"]; after e := W.call "_.get(_, _)" [part, W.s "Content-Transfer-Encoding", W.s "[no encoding]"];
-  Go h (W.call "_ % _" [f, W.lst [W.tup [W.s "type", t], W.tup [W.s "maintype", m], W.tup [W.s "subtype", u], W.tup [W.s "filename", n], W.tup [W.s "description", d], W.tup [W.s "encoding", e]]]) s k
+  Go h (W.call "_ % _" [f, W.clo "dict" [W.tup [W.s "type", t], W.tup [W.s "maintype", m], W.tup [W.s "subtype", u], W.tup [W.s "filename", n], W.tup [W.s "description", d], W.tup [W.s "encoding", e]]]) s k
 theorem describe_is {h : O → U → Prop} {x y : O} {s : U} {k : O → U → Prop} : Tries (describe W x y s) k h ↔ DescribeIs W h x y s k := by part_e describe DescribeIs [kwOf, List.map]
 /-- For each part that `walk()` gives, in order: for one of main type text, its payload, not decoded, is printed to the generator; for a multipart nothing; for any other the text that is said below is printed. -/
 def DecodedDispatchIs (n : Nat) (a : O × O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop :=

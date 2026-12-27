@@ -1,6 +1,6 @@
 import PyLean.CoreLibs.EmailMod.Base
 
-/-! Lib/email/generator.py:28-522, CPython 3.15.2. A dict display is the list of its keys and values, in order. -/
+/-! Lib/email/generator.py:28-522, CPython 3.15.2. A dict display is `W.clo "dict"` with its keys and values, in order. -/
 
 namespace PyLean.CoreLibs.EmailMod
 

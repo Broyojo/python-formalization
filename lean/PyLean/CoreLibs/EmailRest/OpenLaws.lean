@@ -48,13 +48,17 @@ def wordOut (split lines : T → List T) (q b : T → T) : Out' (List Val) where
   isExc _ _ := false
   view v s := match v with | .obj "parts" => some s | _ => none
 def wordW (split lines : T → List T) (q b : T → T) : World (Store (List Val)) Val := { (wordOut split lines q b).W with truth := fun v => fun u => (.ok (match v with | .obj "parts" => !u.s.isEmpty | v => v.truth), u) }
-/-- For every charset name in lower case and all lines of encoded words of it, each with a blank before it, as `feed` writes them after the first: `decode_header` gives one pair, the payloads decoded and put together, and the name; if `ecre.split` splits a line with one word into the text before it, the charset, the letter, the payload and the text after it, and every payload in base64 has a length that is a multiple of 4. -/
+/-- For every charset name in lower case and all lines of encoded words of it, each with a blank before it, as `feed` writes them after the first: `decode_header` gives one pair, the payloads decoded and put together, and the name; if `ecre.split` splits a line with one word into the text before it, the charset, the letter, the payload and the text after it, every payload in base64 has a length that is a multiple of 4, and no payload between two others is only blanks. -/
 def WordsAreRead : Prop := ∀ (split lines : T → List T) (q b : T → T) (header c : T) (ps : List (Bool × T)) (n : Nat),
   lines header = ps.map (fun p => 32 :: ewLine c p.1 p.2) → ps ≠ [] → ps.length + 3 < n → c ≠ [] → c.map (fun x => if 65 ≤ x ∧ x ≤ 90 then x + 32 else x) = c →
   (∀ p ∈ ps, split (32 :: ewLine c p.1 p.2) = [[32], c, if p.1 = true then [98] else [113], p.2, []] ∧ (p.1 = true → p.2.length % 4 = 0)) →
+  (∀ p ∈ ps.tail.dropLast, p.2 = [] ∨ p.2.any (fun c => c != 32 && c != 9) = true) →
   (decodeHeader (wordW split lines q b) n (.str header) ⟨[], []⟩).1 = .ok (.lst [.tup [.str (ps.flatMap fun p => if p.1 = true then b p.2 else q p.2), .str c]])
 def pairIn (r : Except Val Val) : Option (T × T) := match r with | .ok (.lst [.tup [.str a, .str b]]) => some (a, b) | _ => none
 theorem wordsAreRead_example : pairIn (decodeHeader (wordW (fun t => if t = 32 :: ewLine (cs "x") false [65] then [[32], cs "x", [113], [65], []] else [[32], cs "x", [98], cs "QUJD", []]) (fun _ => [32 :: ewLine (cs "x") false [65], 32 :: ewLine (cs "x") true (cs "QUJD")]) (fun t => t) (fun _ => [66])) 9 (.str []) ⟨[], []⟩).1 = some ([65, 66], cs "x") := by decide +kernel
+
+/-- Why no payload in the middle is only blanks: `=?x?q? ?=` between two words is dropped (header.py:108-113); no encoder writes it, `encode_q` has `_` for a blank. -/
+theorem wordsAreRead_blank : pairIn (decodeHeader (wordW (fun t => if t = 32 :: ewLine (cs "x") false [65] then [[32], cs "x", [113], [65], []] else [[32], cs "x", [113], [32], []]) (fun _ => [32 :: ewLine (cs "x") false [65], 32 :: ewLine (cs "x") false [32], 32 :: ewLine (cs "x") false [65]]) (fun t => t) (fun t => t)) 9 (.str []) ⟨[], []⟩).1 = some ([65, 65], cs "x") := by decide +kernel
 
 /-! ### str of an Address -/
 
@@ -83,7 +87,7 @@ def strOfAddress (d u h : T) : T := textIn (addressStr (addrOut d u h (textIn (a
 /-- Letters, digits and the other signs that need no quotes, without `=` -/
 def plainC (c : Nat) : Bool := 33 ≤ c && c < 127 && !isSpecial c && c != 61
 def visible (c : Nat) : Bool := 33 ≤ c && c < 127 && c != 61
-/-- For every display name of words of visible ASCII with one blank between them (or none), user name of runs of visible ASCII with one dot between them, and domain of runs of plain characters with one dot between them, all without `=`: `get_mailbox` reads the text of the address completely, and the mailbox has the same three parts. -/
+/-- For every display name of words of visible ASCII with one blank between them (or none), any user name of visible ASCII, with dots at any place (runs with a dot between two; a run may have dots itself), and domain of runs of plain characters with one dot between them, all without `=`: `get_mailbox` reads the text of the address completely, and the mailbox has the same three parts. -/
 def AddressIsRead : Prop := ∀ (ds us hs : List T) (fuel : Nat), (∀ x ∈ ds ++ us, x ≠ [] ∧ x.all visible = true) → (∀ x ∈ hs, x ≠ [] ∧ x.all plainC = true) → us ≠ [] → hs ≠ [] →
   (strOfAddress (joinB [32] ds) (joinB [46] us) (joinB [46] hs)).length + 9 < fuel →
   ∃ m, getMailbox cfgCaught fuel (strOfAddress (joinB [32] ds) (joinB [46] us) (joinB [46] hs)) = .ok (m, []) ∧ m.localPart = .ok (some (joinB [46] us)) ∧ m.domain = .ok (some (joinB [46] hs)) ∧

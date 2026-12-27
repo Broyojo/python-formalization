@@ -168,6 +168,9 @@ theorem FeedParser__parse_headers_wrong2 : Refuted (parseHeaders_only eW) (heade
 /-- `FeedParser._parse_headers`: the opposite of what `_ in _` says -/
 theorem FeedParser__parse_headers_wrong3 : Refuted (parseHeaders_only eW) (parseHeaders (deny "_ in _" eW)) :=
   bad (parseHeaders_only eW), (ob 4, [ob 0]), { tape := [ok (ob 0), no, ok (ob 3), no, is (-1)] }
+/-- `_parse_headers` whose AssertionError has another text -/
+theorem FeedParser__parse_headers_wrong4 : Refuted (parseHeaders_only eW) (parseHeaders (text' "_parse_headers fed line with no : and no leading WS" "" eW)) :=
+  bad (parseHeaders_only eW), (ob 4, [ob 0]), { tape := [ok (ob 0), no, ok (ob 3), no, is (-1)] }
 /-- `BytesFeedParser.feed` that fails for bytes that are not ascii -/
 theorem BytesFeedParser_feed_wrong1 : Refuted (bytesFeed_only eW) (bytesStrict eW) :=
   bad (bytesFeed_only eW), (ob 0, ob 3), { tape := [ok (ob 1), ok (ob 2)] }

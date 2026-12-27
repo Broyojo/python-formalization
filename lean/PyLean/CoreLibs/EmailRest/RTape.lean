@@ -22,6 +22,8 @@ def rW : World St V := { eW with
   call := fun n a => match a with
     | [a, b] => match timesOf n a b with | some r => return r | none => eW.call n [a, b]
     | a => eW.call n a }
+/-- The world for a wrong body that writes `[]` where the source has `{}` -/
+def listed (W : World St V) : World St V := { W with call := fun n a => if n = "{}" then return W.lst [] else W.call n a }
 /-- The names and values of a `**kw` -/
 def kwIn (v : V) : List (String × V) := (pairs v).map fun p => (match p.1 with | .at 2 t => String.ofList (t.map Char.ofNat) | _ => "", p.2)
 end PyLean.CoreLibs.EmailRest

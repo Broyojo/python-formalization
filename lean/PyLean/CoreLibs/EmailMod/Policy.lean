@@ -139,7 +139,7 @@ def foldWith : O × O × O × O → M U O O := fun (self, name, value, san) => d
 def newInit : O × List (O × O) → M U O Unit := fun (self, kw) => do
   if kw.any (fun p => W.same p.1 (W.s "header_factory")) = false then
     do_ W "object.__setattr__(_, _, _)" [self, W.s "header_factory", ← W.call "HeaderRegistry()" []]
-  do_ W "super().__init__(**_)" [self, W.lst (kw.map fun p => W.tup [p.1, p.2])]
+  do_ W "super().__init__(**_)" [self, W.clo "dict" (kw.map fun p => W.tup [p.1, p.2])]
 /-- Lib/email/policy.py:106-112 -/
 def newMaxCount : O × O → M U O O := fun (self, name) => do W.attr "max_count" (← idx W (← W.attr "header_factory" self) name)
 /-- Lib/email/policy.py:137-155 -/

@@ -188,7 +188,7 @@ def foAlways : O × O → M U O O := foldWith W true true
 /-- does not append a tree that is empty -/
 def foNoTree : O × O → M U O O := foldWith W false false
 /-- calls the new class -/
-def rhCall : O × O × O → M U O O := fun (name, bases, value) => do W.call "_(_)" [← W.call "type(_, _, _)" [name, bases, W.lst []], value]
+def rhCall : O × O × O → M U O O := fun (name, bases, value) => do W.call "_(_)" [← W.call "type(_, _, _)" [name, bases, ← W.call "{}" []], value]
 /-- gives the bases as the name -/
 def rhTurned : O × O × O → M U O O := fun (name, bases, value) => reconstructHeader W (bases, name, value)
 /-- stores the value as it is given in place of the text of the tree -/
@@ -314,7 +314,7 @@ def ivKeeps : O × O × List (String × O) → M U O Unit := fun (self, args, kw
   superInit W self args kw
 def paramsWith (name val : O → M U O O) (n : Nat) : O × O × O → M U O Unit := fun (cls, value, kwds) => do
   let tree ← parseTree W cls value kwds
-  if W.isNone (← W.attr "params" tree) = true then putItem W kwds (W.s "params") (W.lst []) else
+  if W.isNone (← W.attr "params" tree) = true then putItem W kwds (W.s "params") (← W.call "{}" []) else
   let l ← overP W n (← W.attr "params" tree) [] fun l (a, b) => do
     let a ← name (← W.call "utils._sanitize(_)" [a])
     return l ++ [W.tup [a, ← val (← W.call "utils._sanitize(_)" [b])]]
@@ -382,7 +382,7 @@ def icEarly : O × O × O → M U O Unit := fun (self, args, kw) => do
 def riNever : O × Option O × Option O × Option O → M U O Unit := fun (self, base, default, _) => registryInit W (self, base, default, some (W.bool false))
 /-- takes the default map itself, so that `map_to_type` changes it for all -/
 def riShared : O × Option O × Option O × Option O → M U O Unit := fun (self, base, default, use) => do
-  W.setattr "registry" self (← if (← W.truth (use.getD (W.bool true))) = true then pure (W.glob "_default_header_map") else pure (W.lst []))
+  W.setattr "registry" self (← if (← W.truth (use.getD (W.bool true))) = true then pure (W.glob "_default_header_map") else W.call "{}" [])
   W.setattr "base_class" self (base.getD (W.glob "BaseHeader"))
   W.setattr "default_class" self (default.getD (W.glob "UnstructuredHeader"))
 /-- stores the name as it is written -/
@@ -394,14 +394,14 @@ def gcCase : O × O → M U O O := fun (self, name) => do
   let r ← W.attr "registry" self
   let cls ← W.call "_.get(_, _)" [r, name, ← W.attr "default_class" self]
   let n ← add W (W.s "_") (← W.attr "__name__" cls)
-  W.call "type(_, _, _)" [n, W.tup [cls, ← W.attr "base_class" self], W.lst []]
+  W.call "type(_, _, _)" [n, W.tup [cls, ← W.attr "base_class" self], ← W.call "{}" []]
 /-- has the base class first, so that its methods win -/
 def gcOrder : O × O → M U O O := fun (self, name) => do
   let r ← W.attr "registry" self
   let l ← W.call "_.lower()" [name]
   let cls ← W.call "_.get(_, _)" [r, l, ← W.attr "default_class" self]
   let n ← add W (W.s "_") (← W.attr "__name__" cls)
-  W.call "type(_, _, _)" [n, W.tup [← W.attr "base_class" self, cls], W.lst []]
+  W.call "type(_, _, _)" [n, W.tup [← W.attr "base_class" self, cls], ← W.call "{}" []]
 /-- gives the value as the name -/
 def moSwap : O × O × O → M U O O := fun (self, name, value) => do W.call "_(_, _)" [← idx W self name, value, name]
 /-- does not give the name to the class -/

@@ -3,7 +3,7 @@
 The functions are compiled from the source of the module, in which each expression that asks something of an object is made a call of a helper here:
 `x.name`, `x.name = v`, `x[i]`, `x[i:j]`, `x + y`, `x == y`, `x in y`, `len(x)`, `isinstance(x, T)`, `x.method(...)`, `f(...)`, `a, b = x`, `*x` in a tuple, `yield x`. A helper computes what Python itself knows (two texts, two ints, a real tuple or list) and makes a step of the rest.
 The text of the step is the text of the expression with `_` for each operand. The order in which the operands are looked at is that of the source; a method is looked up together with the call. `**kw` of a definition is one argument, the list of its pairs, and the lists named in `lists` are
-those that a body makes for itself: they stay real lists. `x in {a, b}` for constants is one step with that text. A dict display is the list of its keys and values. Statements, loops, `and`, `or`, `not`, `try`, `with` and the truth of an object stay as they are in the source.
+those that a body makes for itself: they stay real lists. `x in {a, b}` for constants is one step with that text. `{}` is a step that gives a new object; another dict display, and what a `**kw` holds, is a dict of its keys and values in order, which is no list for the model. Statements, loops, `and`, `or`, `not`, `try`, `with` and the truth of an object stay as they are in the source.
 """
 
 import ast
@@ -29,7 +29,7 @@ class Steps(ast.NodeTransformer):
     """`lists`: the names of the lists that the body keeps for itself, in all functions of the module or by the function's name"""
 
     def __init__(self, consts=(), lists=(), plain=()):
-        """`plain`: `reversed` is a step of the model; `assert` leaves the text of its exception out"""
+        """`plain`: the builtins, like `reversed`, that are steps of the model"""
         self.plain = plain
         self.consts, self.lists, self.inner = consts, lists, set()
 
@@ -195,7 +195,7 @@ class Steps(ast.NodeTransformer):
     def visit_Dict(self, n):
         if self.name == "__new__":      # `kwds`, which `parse` fills: an object of the outside
             return call("_step", const("{_: _}"), *[x for k, v in zip(n.keys, n.values) for x in (self.visit(k), self.visit(v))])
-        return call("_dict", *[x for k, v in zip(n.keys, n.values) for x in (self.visit(k), self.visit(v))])
+        return call("_step", const("{}")) if not n.keys else call("_dict", *[x for k, v in zip(n.keys, n.values) for x in (self.visit(k), self.visit(v))])
 
     def visit_DictComp(self, n):
         """the pairs, and the dict of them as a step"""
@@ -211,7 +211,7 @@ class Steps(ast.NodeTransformer):
         return call("_step", const("yield from _"), self.visit(n.value))
 
     def visit_Assert(self, n):
-        return ast.If(ast.UnaryOp(ast.Not(), self.visit(n.test)), [ast.Raise(ast.Call(call("_exc", const("AssertionError")), [self.visit(n.msg)], []) if n.msg and "assert" not in self.plain else call("_exc", const("AssertionError")), None)], [])
+        return ast.If(ast.UnaryOp(ast.Not(), self.visit(n.test)), [ast.Raise(ast.Call(call("_exc", const("AssertionError")), [self.visit(n.msg)], []) if n.msg else call("_exc", const("AssertionError")), None)], [])
 
     def visit_Raise(self, n):
         n = self.generic_visit(n)
@@ -265,7 +265,7 @@ class Steps(ast.NodeTransformer):
 
 
 class Pairs(list):
-    """What a `**kw` holds"""
+    """What a `**kw` or a dict display holds"""
     items = lambda s: list(s)
     get = lambda s, k, d=None: next((v for m, v in s if m == k), d)
 
@@ -277,6 +277,8 @@ class Pairs(list):
         raise X["KeyError"](k)
 
 
+ENC = L.enc
+L.enc = lambda x: {"l": [8, L.T("dict"), [L.enc(p) for p in x]]} if isinstance(x, Pairs) else ENC(x)       # a dict is no list
 plain = lambda x: type(x) in (int, str)
 real = lambda x: isinstance(x, (tuple, list))
 

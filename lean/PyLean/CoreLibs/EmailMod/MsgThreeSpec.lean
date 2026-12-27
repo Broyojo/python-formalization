@@ -93,10 +93,10 @@ theorem iterParts_only : Only (fun a s R => IterPartsIs W a s (Ret R) (Err R)) (
 def ManagerOrIs (h : O → U → Prop) (self : O) (cm : Option O) (s : U) (k : O → U → Prop) : Prop := if W.isNone (cm.getD W.none) = true then after p := W.attr "policy" self; Go h (W.attr "content_manager" p) s k else gives (cm.getD W.none)
 theorem managerOr_is {h : O → U → Prop} {x : O} {c : Option O} {s : U} {k : O → U → Prop} : Tries (managerOr W x c s) k h ↔ ManagerOrIs W h x c s k := by part_e managerOr ManagerOrIs []
 /-- `get_content` of the content manager with the message and all arguments and keywords as they are -/
-def PartGetContentIs (a : CallArgs O × Option O) (s : U) (k : O → U → Prop) (h : O → U → Prop) : Prop := with m := (ManagerOrIs W h a.1.self) a.2; Go h (W.call "_.get_content(_, *_, **_)" [m, a.1.self, W.tup a.1.args, W.lst (a.1.kw.map fun p => W.tup [p.1, p.2])]) s k
+def PartGetContentIs (a : CallArgs O × Option O) (s : U) (k : O → U → Prop) (h : O → U → Prop) : Prop := with m := (ManagerOrIs W h a.1.self) a.2; Go h (W.call "_.get_content(_, *_, **_)" [m, a.1.self, W.tup a.1.args, W.clo "dict" (a.1.kw.map fun p => W.tup [p.1, p.2])]) s k
 theorem partGetContent_only : Only (fun a s R => PartGetContentIs W a s (Ret R) (Err R)) (partGetContent W) := by same_e partGetContent PartGetContentIs [managerOr_is, kwOf]
 /-- `set_content` of the content manager with the message and all arguments and keywords as they are; its value is not used. -/
-def PartSetContentIs (a : CallArgs O × Option O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := with m := (ManagerOrIs W h a.1.self) a.2; then! W.call "_.set_content(_, *_, **_)" [m, a.1.self, W.tup a.1.args, W.lst (a.1.kw.map fun p => W.tup [p.1, p.2])]; gives ()
+def PartSetContentIs (a : CallArgs O × Option O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := with m := (ManagerOrIs W h a.1.self) a.2; then! W.call "_.set_content(_, *_, **_)" [m, a.1.self, W.tup a.1.args, W.clo "dict" (a.1.kw.map fun p => W.tup [p.1, p.2])]; gives ()
 theorem partSetContent_only : Only (fun a s R => PartSetContentIs W a s (Ret R) (Err R)) (partSetContent W) := by same_e partSetContent PartSetContentIs [managerOr_is, kwOf]
 /-- A new object of the type of `self`, called with its policy -/
 abbrev SameKindIs (h : O → U → Prop) (self : O) (s : U) (k : O → U → Prop) : Prop := after c := W.call "type(_)" [self]; after p := W.attr "policy" self; Go h (W.call "_(policy=_)" [c, p]) s k
@@ -127,7 +127,7 @@ theorem makeMixed_only : Only (fun a s R => MakeKindIs W "mixed" [] a s (Ret R) 
 /-- A message that is no multipart of the subtype is first made one by its method `make_<subtype>`. A new part of the same type and policy gets the content by `set_content` with all arguments and keywords. If `_disp` (None if left out) is true and the part has no content-disposition yet, it gets it. Then the part is attached. -/
 def AddMultipartIs (a : CallArgs O × O × Option O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop :=
   let disp := a.2.2.getD W.none
-  let part (s : U) : Prop := with p := (SameKindIs W h) a.1.self; then! W.call "_.set_content(*_, **_)" [p, W.tup a.1.args, W.lst (a.1.kw.map fun p => W.tup [p.1, p.2])];
+  let part (s : U) : Prop := with p := (SameKindIs W h) a.1.self; then! W.call "_.set_content(*_, **_)" [p, W.tup a.1.args, W.clo "dict" (a.1.kw.map fun p => W.tup [p.1, p.2])];
     let join (s : U) : Prop := then! W.call "_.attach(_)" [a.1.self, p]; gives ()
     after b := W.truth disp; if b = true then (after b := W.test "_ in _" [W.s "content-disposition", p]; if b = false then then! W.call "_[_] = _" [p, W.s "Content-Disposition", disp]; join s else join s) else join s
   let make (s : U) : Prop := after m := W.call "_ + _" [W.s "make_", a.2.1]; after f := W.call "getattr(_, _)" [a.1.self, m]; then! W.call "_()" [f]; part s
@@ -135,11 +135,11 @@ def AddMultipartIs (a : CallArgs O × O × Option O) (s : U) (k : Unit → U →
   after t := W.call "_.get_content_subtype()" [a.1.self]; after b := W.test "_ != _" [t, a.2.1]; if b = true then make s else part s
 theorem addMultipart_only : Only (fun a s R => AddMultipartIs W a s (Ret R) (Err R)) (addMultipart W) := by same_e addMultipart AddMultipartIs [sameKind_is, kwOf, Bool.not_eq_true']
 /-- `_add_multipart` with the subtype, all arguments, the disposition and all keywords: add_related is `related` and `inline`, add_attachment `mixed` and `attachment`. -/
-def AddKindIs (sub disp : String) (a : CallArgs O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := then! W.call "_._add_multipart(_, *_, _disp=_, **_)" [a.self, W.s sub, W.tup a.args, W.s disp, W.lst (a.kw.map fun p => W.tup [p.1, p.2])]; gives ()
+def AddKindIs (sub disp : String) (a : CallArgs O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := then! W.call "_._add_multipart(_, *_, _disp=_, **_)" [a.self, W.s sub, W.tup a.args, W.s disp, W.clo "dict" (a.kw.map fun p => W.tup [p.1, p.2])]; gives ()
 theorem addRelated_only : Only (fun a s R => AddKindIs W "related" "inline" a s (Ret R) (Err R)) (addKind W "related" "inline") := by same_e addKind AddKindIs [kwOf]
 theorem addAttachment_only : Only (fun a s R => AddKindIs W "mixed" "attachment" a s (Ret R) (Err R)) (addKind W "mixed" "attachment") := by same_e addKind AddKindIs [kwOf]
 /-- `_add_multipart` with `alternative` and all arguments and keywords, without a disposition -/
-def AddAlternativeIs (a : CallArgs O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := then! W.call "_._add_multipart(_, *_, **_)" [a.self, W.s "alternative", W.tup a.args, W.lst (a.kw.map fun p => W.tup [p.1, p.2])]; gives ()
+def AddAlternativeIs (a : CallArgs O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := then! W.call "_._add_multipart(_, *_, **_)" [a.self, W.s "alternative", W.tup a.args, W.clo "dict" (a.kw.map fun p => W.tup [p.1, p.2])]; gives ()
 theorem addAlternative_only : Only (fun a s R => AddAlternativeIs W a s (Ret R) (Err R)) (addAlternative W) := by same_e addAlternative AddAlternativeIs [kwOf]
 /-- The headers become a new empty list, and then the payload None. Nothing else changes. -/
 def ClearAllIs (self : O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := put "_headers" self (W.lst []); put "_payload" self W.none; gives ()
@@ -150,7 +150,7 @@ def ClearContentIs (n : Nat) (self : O) (s : U) (k : Unit → U → Prop) (h : O
 theorem clearContent_only (n : Nat) : Only (fun a s R => ClearContentIs W n a s (Ret R) (Err R)) (clearContent W n) := by same_e clearContent ClearContentIs [isContent_is]
 /-- `set_content` of MIMEPart with all arguments and keywords; then MIME-Version 1.0 is set if there is none. -/
 def EmailSetContentIs (a : CallArgs O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop :=
-  then! W.call "super().set_content(*_, **_)" [a.self, W.tup a.args, W.lst (a.kw.map fun p => W.tup [p.1, p.2])]; after b := W.test "_ in _" [W.s "MIME-Version", a.self]; if b = false then then! W.call "_[_] = _" [a.self, W.s "MIME-Version", W.s "1.0"]; gives () else gives ()
+  then! W.call "super().set_content(*_, **_)" [a.self, W.tup a.args, W.clo "dict" (a.kw.map fun p => W.tup [p.1, p.2])]; after b := W.test "_ in _" [W.s "MIME-Version", a.self]; if b = false then then! W.call "_[_] = _" [a.self, W.s "MIME-Version", W.s "1.0"]; gives () else gives ()
 theorem emailSetContent_only : Only (fun a s R => EmailSetContentIs W a s (Ret R) (Err R)) (emailSetContent W) := by same_e emailSetContent EmailSetContentIs [kwOf]
 end
 end PyLean.CoreLibs.EmailMod

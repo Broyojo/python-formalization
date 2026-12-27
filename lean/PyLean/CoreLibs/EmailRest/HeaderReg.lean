@@ -160,7 +160,7 @@ def foldHeader : O × O → M U O O := fun (self, policy) => do
   W.call "_.fold(policy=_)" [header, policy]
 /-- Lib/email/headerregistry.py:254-255 -/
 def reconstructHeader : O × O × O → M U O O := fun (name, bases, value) => do
-  W.call "_._reconstruct(_)" [← W.call "type(_, _, _)" [name, bases, W.lst []], value]
+  W.call "_._reconstruct(_)" [← W.call "type(_, _, _)" [name, bases, ← W.call "{}" []], value]
 
 /-! ### The parse and init methods -/
 
@@ -288,7 +288,7 @@ def getVersion : O → M U O O := oneField W "_version"
 /-- Lib/email/headerregistry.py:445-455 -/
 def parseParams (n : Nat) : O × O × O → M U O Unit := fun (cls, value, kwds) => do
   let tree ← parseTree W cls value kwds
-  if W.isNone (← W.attr "params" tree) = true then putItem W kwds (W.s "params") (W.lst []) else
+  if W.isNone (← W.attr "params" tree) = true then putItem W kwds (W.s "params") (← W.call "{}" []) else
   let l ← overP W n (← W.attr "params" tree) [] fun l (name, value) => do
     let a ← W.call "_.lower()" [← W.call "utils._sanitize(_)" [name]]
     return l ++ [W.tup [a, ← W.call "utils._sanitize(_)" [value]]]
@@ -339,7 +339,7 @@ def parseReferences : O × O × O → M U O Unit := fun (cls, value, kwds) => do
 
 /-- Lib/email/headerregistry.py:578-594 -/
 def registryInit : O × Option O × Option O × Option O → M U O Unit := fun (self, base, default, use) => do
-  W.setattr "registry" self (W.lst [])
+  W.setattr "registry" self (← W.call "{}" [])
   W.setattr "base_class" self (base.getD (W.glob "BaseHeader"))
   W.setattr "default_class" self (default.getD (W.glob "UnstructuredHeader"))
   if (← W.truth (use.getD (W.bool true))) = true then do_ W "_.update(_)" [← W.attr "registry" self, W.glob "_default_header_map"]
@@ -353,7 +353,7 @@ def getClass : O × O → M U O O := fun (self, name) => do
   let l ← W.call "_.lower()" [name]
   let cls ← W.call "_.get(_, _)" [r, l, ← W.attr "default_class" self]
   let n ← add W (W.s "_") (← W.attr "__name__" cls)
-  W.call "type(_, _, _)" [n, W.tup [cls, ← W.attr "base_class" self], W.lst []]
+  W.call "type(_, _, _)" [n, W.tup [cls, ← W.attr "base_class" self], ← W.call "{}" []]
 /-- Lib/email/headerregistry.py:606-616 -/
 def makeHeaderObj : O × O × O → M U O O := fun (self, name, value) => do W.call "_(_, _)" [← idx W self name, name, value]
 end

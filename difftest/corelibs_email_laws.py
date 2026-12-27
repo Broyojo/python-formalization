@@ -4,12 +4,13 @@ import base64
 import email.generator
 import email.mime.audio
 import email.mime.image
+import email.quoprimime
 import io
 import quopri
 import re
 from email import _encoded_words as ew
 from email import encoders, errors, policy
-from email._header_value_parser import get_mailbox
+from email._header_value_parser import SPECIALS, get_mailbox
 from email._policybase import Compat32
 from email.charset import Charset
 from email.contentmanager import _encode_text
@@ -215,79 +216,99 @@ def law_pieces(rng):
 
 
 def law_lossless(rng):
-    """Each word of a text is in a header, an envelope line, a payload, a preamble, an epilogue or the line of a defect of the result, if no part has a StartBoundaryNotFoundDefect and no line begins with a colon. (Both lose text: corelibs-email-epilogue-lost, and feedparser.py:519-522, which drops a header line without a name.)"""
+    """The class of `NothingIsLost` in MsgWorld.lean: each word of a text (letters and digits with none next to them) is in a name or value of a header, the envelope line, the payload, the preamble, the epilogue or the line of a defect of some message, if no part has a StartBoundaryNotFoundDefect and no line begins with a colon. (Both lose text: corelibs-email-epilogue-lost, and feedparser.py:519-522, which drops a header line without a name.)"""
     n = [0]
 
     def word():
         n[0] += 1
         return f"w{n[0]}w"
 
-    t = ""
-    for _ in range(rng.randrange(20)):
-        t += rng.choice(["\n", "\n", f"H{word()}: {word()}\n", f" {word()}\n", f"{word()}\n", f"{word()} {word()}\n", f"From {word()}\n", "--b\n", "--b--\n", "--c\n", "--c--\n", "Content-Type: multipart/mixed; boundary=b\n", "Content-Type: multipart/mixed; boundary=c\n", "Content-Type: message/rfc822\n", "Content-Type: message/delivery-status\n"])
+    ends = rng.choice([["\n"], ["\n"], ["\r\n"], ["\n", "\r", "\r\n"]])
+    bits = [lambda: "", lambda: "", lambda: f"H{word()}: {word()}", lambda: f" {word()}", lambda: f"{word()}", lambda: f"{word()} {word()}", lambda: f"From {word()}", lambda: "--b", lambda: "--b--", lambda: "--c", lambda: "--c--", lambda: f"--b {word()}", lambda: f"--b--{word()}",
+            lambda: "Content-Type: multipart/mixed; boundary=b", lambda: "Content-Type: multipart/mixed; boundary=c", lambda: "Content-Type: message/rfc822", lambda: "Content-Type: message/delivery-status", lambda: "content-type: multipart/digest; boundary=\"b\"",
+            lambda: "".join(rng.choice(["a", "9", ":", " ", "\t", "-", "\xe9", "Z", ";"]) for _ in range(rng.randrange(6)))]
+    t = "".join(rng.choice(bits)() + rng.choice(ends) for _ in range(rng.randrange(20))) + rng.choice(["", rng.choice(bits)()])
     m = parse([t])
-    if any(isinstance(d, errors.StartBoundaryNotFoundDefect) for p in m.walk() for d in p.defects):
+    if re.search(r"(?:^|[\r\n]):", t) or any(isinstance(d, errors.StartBoundaryNotFoundDefect) for p in m.walk() for d in p.defects):
         return
-    r = repr(dump(m))
-    lost = [w for w in re.findall(r"w\d+w", t) if w not in r]
+    texts = [x for p in m.walk() for x in [p.get_unixfrom(), *(y for h in p._headers for y in h), p._payload, p.preamble, p.epilogue, *(getattr(d, "line", None) for d in p.defects)] if isinstance(x, str)]
+    lost = [w for w in re.findall(r"[A-Za-z0-9]+", t) if not any(w in x for x in texts)]
     assert not lost, (t, lost)
 
 
 def law_roundtrip(rng):
-    """For a message in normal form: parse after flatten gives the same tree, and flatten after parse the same text. Normal: one-line headers of printable ascii, boundaries that differ and of which no line begins with `--` and one, no carriage returns, each multipart with one part or more and a boundary, the message of a message/rfc822 without an envelope line; the epilogue is a text, and not None, which parses as an empty text."""
-    n = [0]
+    """The class of `Tree.Normal` in MsgWorld.lean, with the types and boundaries that Message itself reads: the parser finds the tree in the text of the tree, without a defect; and Generator writes this text. The names and values of headers are any printable ascii of at most 78 characters together, texts any characters but a carriage return; the type of a text has a slash or not, `multipart` and `message` alone included, which are read as text/plain; the first Content-Transfer-Encoding of a multipart is one of the three that change nothing."""
+    printable = "".join(map(chr, range(33, 127)))
+    any_of = lambda s, k: "".join(rng.choice(s) for _ in range(k))
+    case = lambda s: rng.choice([str.lower, str.upper, str.title])(s)
 
     def text():
-        return "".join(rng.choice(["\n", "a", "b c", " x", "-", "X-h: v\n", "--\n", "From a\n"]) for _ in range(rng.randrange(6)))
+        return "".join(rng.choice(["\n", "\n", "a", "b c", " x", "-", "--", "X-h: v\n", "--\n", "From a\n", "--b", "\t", "\x0b", "\x85", "\u2028", "\xe9", "\0", ": ", "Content-Type: multipart/mixed; boundary=z\n"]) for _ in range(rng.randrange(8)))
+
+    def head(kind, b):
+        few = lambda: [(any_of(printable.replace(":", ""), rng.randrange(1, 9)) if rng.random() < .5 else rng.choice(["From", "To", "X-a", "Subject"]), any_of(printable, 1) + rng.choice(["", any_of(printable + " ", rng.randrange(60)) + any_of(printable, 1)])) for _ in range(rng.randrange(3))]
+        ct = {"inner": ["message/rfc822", "Message/RFC822 ; x=1"], "parts": [f"multipart/mixed; boundary={b}", f'Multipart/MIXED; a="b;c"; BOUNDARY="{b}"'], "leaf": ["text/plain", "text", "multipart", "message", "a/b/c", "image/gif; boundary=q", ";", "x/multipart/y"]}[kind]
+        l = few() + ([(case("content-type"), rng.choice(ct))] if kind != "leaf" or rng.random() < .5 else [])
+        if rng.random() < .3:
+            l.append((case("content-transfer-encoding"), case(rng.choice(["7bit", "8bit", "binary"])) if kind == "parts" else rng.choice(["base64", "x", "7bit"])))
+        return l + few()
+
+    def free(b, t):
+        return not any(x.startswith("--" + b) for x in t.split("\n"))
 
     def make(d):
+        """(headers, preamble, epilogue, payload), and its text"""
+        k = rng.choice(["leaf", "inner", "parts", "parts"]) if d else "leaf"
+        b = any_of("ab1Z", rng.randrange(1, 4))
+        h = head(k, b)
         m = Message()
-        for _ in range(rng.randrange(3)):
-            m[rng.choice(["X-a", "x-A", "Subject"])] = rng.choice(["v", "a b", "x; y=1", "é".encode().hex()])
-        k = rng.randrange(4) if d else 0
-        if k <= 1:
-            m._payload = text()
-        elif k == 2:
-            m["Content-Type"] = "message/rfc822"
-            m._payload = [make(d - 1)]
-        else:
-            n[0] += 1
-            m["Content-Type"] = f'multipart/mixed; boundary="b{n[0]}b"'
-            m._payload = [make(d - 1) for _ in range(rng.randrange(1, 4))]
-            m.preamble = rng.choice([None, text()])
-            m.epilogue = text()
-        return m
-
-    def flat(m):
-        s = io.StringIO()
-        Generator(s, mangle_from_=False).flatten(m)
-        return s.getvalue()
+        m._headers = h
+        kind = m.get_content_type()
+        top = "".join(f"{n}: {v}\n" for n, v in h) + "\n"
+        if k == "leaf":
+            if kind.split("/")[0] in ("multipart", "message"):
+                return make(d)
+            t = text()
+            return (h, None, None, t), top + t
+        if kind != {"inner": "message/rfc822", "parts": "multipart/mixed"}[k] or k == "parts" and m.get_boundary() != b:
+            return make(d)
+        if k == "inner":
+            m, t = make(d - 1)
+            return (h, None, None, [m]), top + t
+        l = [make(d - 1) for _ in range(rng.randrange(1, 4))]
+        pre, epi = rng.choice([None, text()]), text()
+        if not all(free(b, x) for x in [pre or "", *(t for _, t in l)]):
+            return make(d)
+        return (h, pre, epi, [m for m, _ in l]), top + ("" if pre is None else pre + "\n") + f"--{b}\n" + f"\n--{b}\n".join(t for _, t in l) + f"\n--{b}--\n" + epi
 
     def tree(m):
         return m._headers, m.preamble, m.epilogue, [tree(x) for x in m._payload] if isinstance(m._payload, list) else m._payload
 
-    m = make(3)
-    t = flat(m)
+    want, t = make(3)
     back = parse([t])
-    assert tree(back) == tree(m), (t, tree(m), tree(back))
-    assert not any(p.defects for p in back.walk())
-    assert flat(back) == t
+    assert tree(back) == want, (t, want, tree(back))
+    assert not any(p.defects for p in back.walk()) and back.get_unixfrom() is None, t
+    s = io.StringIO()
+    Generator(s, mangle_from_=False).flatten(back)
+    assert s.getvalue() == t, (s.getvalue(), t)
 
 
 def law_params(rng):
-    """What set_param writes, get_param reads, after any other set_param and del_param, if no value ends in a backslash."""
+    """What set_param writes, get_param reads: any number of names of letters, digits and `-` and of values of printable ascii that are not empty and do not end in a backslash; and also after any del_param, which the statement does not have."""
     m, want = Message(), {}
     m["Content-Type"] = "text/plain"
-    for _ in range(rng.randrange(1, 6)):
-        n = rng.choice(["foo", "bar", "baz"])
-        if rng.random() < 0.2:
+    letters = "aAbBzZ09-"
+    names = ["".join(rng.choice(letters) for _ in range(rng.randrange(1, 4))) for _ in range(4)] + ["charset", "Boundary", "text"]
+    for _ in range(rng.randrange(7)):
+        n = rng.choice(names)
+        if rng.random() < 0.15:
             m.del_param(n)
-            want.pop(n, None)
+            want.pop(n.lower(), None)
         else:
-            v = "".join(rng.choice('ab;"\\= -') for _ in range(rng.randrange(1, 7))).rstrip("\\") or "v"
+            v = "".join(rng.choice([chr(rng.randrange(32, 127)), *'"\\;= \'*%<>']) for _ in range(rng.randrange(1, 9))).rstrip("\\") or "v"
             m.set_param(n, v)
-            want[n] = v
-        assert {n: m.get_param(n) for n in ("foo", "bar", "baz")} == {"foo": None, "bar": None, "baz": None} | want
+            want[n.lower()] = v
+        assert [m.get_param(x) for x in names] == [want.get(x.lower()) for x in names], (m["content-type"], want)
 
 
 def law_mime(rng):
@@ -504,16 +525,31 @@ def law_bytes(rng):
 
 
 def law_address(rng):
-    """`str` of an Address is read back with the same three parts; no proof."""
-    word = lambda al, k: "".join(rng.choice(al) for _ in range(rng.randrange(1, k)))
-    plain, special = "abZ9!'#", rng.choice(["", ".,;@\"\\()<>[]:"])
-    d = " ".join(word(plain + special, 5) for _ in range(rng.randrange(4)))
-    u = ".".join(word(plain + special.replace(".", ""), 4) for _ in range(rng.randrange(1, 3)))
-    h = ".".join(word("abz9-", 5) for _ in range(rng.randrange(1, 4)))
+    """`str` of an Address is read back with the same three parts, for the class of `AddressIsRead` in OpenLaws.lean: words of any visible ascii for the display name, any visible ascii for the user name, dots at any place too, and runs of characters that need no quotes for the domain, all without `=`; no proof."""
+    visible = [chr(c) for c in range(33, 127) if c != 61]
+    plain = [c for c in visible if c not in SPECIALS]
+    word = lambda k: "".join(rng.choice(rng.choice([visible, plain, plain, ".", '"\\', ",;@?"])) for _ in range(rng.randrange(1, k)))
+    d = " ".join(word(6) for _ in range(rng.randrange(4)))
+    u = word(rng.choice([2, 4, 9]))
+    h = ".".join("".join(rng.choice(plain) for _ in range(rng.randrange(1, 5))) for _ in range(rng.randrange(1, 4)))
     a = Address(d, u, h)
     m, rest = get_mailbox(str(a))
     assert rest == "" and (m.display_name, m.local_part, m.domain) == (d or None, u, h), (d, u, h, str(a))
     assert HeaderRegistry()("To", str(a)).addresses == (a,)
+
+
+def law_words(rng):
+    """`decode_header` of lines of encoded words of one charset, as WordsAreRead in OpenLaws.lean has them: the payloads decoded and put together. No payload between two others is only blanks; if one is, it is dropped."""
+    c, l = rng.choice(["utf-8", "latin-1", "x-y"]), []
+    for _ in range(rng.randrange(1, 6)):
+        d = bytes(rng.choice([65, 32, 95, 61, 200, 10]) for _ in range(rng.randrange(5)))
+        q = rng.random() < .5
+        raw = rng.random() < .3
+        l.append((d, "q", rng.choice(["A", " ", "  ", "A ", " A", "\t", ""]) if raw else ew.encode_q(d)) if q else (d, "b", base64.b64encode(d).decode()))
+    read = lambda x: email.quoprimime.header_decode(x[2]).encode("raw-unicode-escape") if x[1] == "q" else x[0]
+    kept = [x for i, x in enumerate(l) if not (0 < i < len(l) - 1 and x[2].isspace())]
+    got = decode_header("\n".join(f" =?{c}?{e}?{t}?=" for _, e, t in l))
+    assert got == [(b"".join(map(read, kept)), c)], (l, got)
 
 
 def law_registry(rng):
@@ -543,6 +579,6 @@ def raises(e, f):
     raise AssertionError(e)
 
 
-LAWS = {"email-append-law": (law_fold, 1), "email-feed-law": (law_feed, 1), "email-encode-text-law": (law_picks, 1), "email-text-back-law": (law_text, 1), "email-registry-law": (law_registry, 1), "email-header-back-unproved": (law_header, 1), "email-bytes-back-law": (law_bytes, 1), "email-address-back-unproved": (law_address, 1),
+LAWS = {"email-append-law": (law_fold, 1), "email-feed-law": (law_feed, 1), "email-encode-text-law": (law_picks, 1), "email-text-back-law": (law_text, 1), "email-registry-law": (law_registry, 1), "email-header-back-unproved": (law_header, 1), "email-words-unproved": (law_words, 1), "email-bytes-back-law": (law_bytes, 1), "email-address-back-unproved": (law_address, 1),
         "email-mime-law": (law_mime, 1), "email-ew-coders-law": (law_coders, 1), "email-ew-word-law": (law_word, 1), "email-charset-lines-law": (law_lines, 1), "email-headers-law": (law_headers, 1), "email-push-law": (law_push, 1), "email-read-law": (law_read, 1), "email-quoted-law": (law_quoted, 1), "email-boundary-law": (law_boundary, 1), "email-walk-law": (law_walk, 1), "email-related-law": (law_related, 1),
         "email-pieces-law": (law_pieces, 1), "email-lossless-unproved": (law_lossless, 1), "email-roundtrip-unproved": (law_roundtrip, 1), "email-params-unproved": (law_params, 1)}

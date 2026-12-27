@@ -90,7 +90,7 @@ def fold78 : O × O × O × O → M U O O := fun (self, name, value, san) => do
   let sep ← W.attr "linesep" self
   join W "" (W.lst (parts ++ [sep]))
 /-- `EmailPolicy.__init__` that leaves the factory of the class to all instances -/
-def initShared : O × List (O × O) → M U O Unit := fun (self, kw) => do_ W "super().__init__(**_)" [self, W.lst (kw.map fun p => W.tup [p.1, p.2])]
+def initShared : O × List (O × O) → M U O Unit := fun (self, kw) => do_ W "super().__init__(**_)" [self, W.clo "dict" (kw.map fun p => W.tup [p.1, p.2])]
 /-- `EmailPolicy.header_max_count` of the factory, for every name -/
 def maxOfFactory : O × O → M U O O := fun (self, _) => do W.attr "max_count" (← W.attr "header_factory" self)
 /-- `EmailPolicy.header_store_parse` that takes each value with a `name`, whatever the name is -/

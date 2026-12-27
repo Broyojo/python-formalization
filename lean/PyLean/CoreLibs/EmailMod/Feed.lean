@@ -325,7 +325,7 @@ def headerLine (self : O) (m : Nat) (name : O) (value : List O) (line : O) (i : 
     if i = 0 then
       noteCur W self "errors.InvalidHeaderDefect(_)" [W.s "Missing header name."]
       return .inl (name, value)
-    else if i < 0 then raise (W.exc "AssertionError" [])
+    else if i < 0 then fail W "AssertionError" (cs "_parse_headers fed line with no : and no leading WS")
     else return .inl (← W.call "_[:_]" [line, W.int i], [line])
 /-- Lib/email/feedparser.py:472-529 -/
 def parseHeaders : O × List O → M U O Unit := fun (self, lines) => do

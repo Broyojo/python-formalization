@@ -20,6 +20,12 @@ theorem ContentManager___init___wrong2 : Refuted (managerInit_only rW) (cmGetOnl
 /-- A `ContentManager.__init__` that does not have the step `get_handlers`, as if it gave None, no or 0 -/
 theorem ContentManager___init___wrong3 : Refuted (managerInit_only rW) (managerInit (skip "get_handlers" rW)) :=
   bad (managerInit_only rW), (ob 2), { tape := [] }
+/-- A `ContentManager.__init__` that makes lists and no dicts -/
+theorem ContentManager___init___wrong4 : Refuted (managerInit_only rW) (cmLists rW) :=
+  bad (managerInit_only rW), (ob 2), { tape := [] }
+/-- A `ContentManager.__init__` that has one dict for both -/
+theorem ContentManager___init___wrong5 : Refuted (managerInit_only rW) (cmOneDict rW) :=
+  bad (managerInit_only rW), (ob 2), { tape := [] }
 /-- A `ContentManager.add_get_handler` that stores among the set handlers -/
 theorem ContentManager_add_get_handler_wrong1 : Refuted (addGet_only rW) (agSet rW) :=
   bad (addGet_only rW), (ob 2, ob 2, ob 5), { tape := [] }

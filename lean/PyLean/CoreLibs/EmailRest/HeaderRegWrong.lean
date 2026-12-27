@@ -176,6 +176,9 @@ theorem _reconstruct_header_wrong2 : Refuted (reconstructHeader_only rW) (rhTurn
 /-- A `_reconstruct_header` that does not have the step `_._reconstruct(_)`, as if it gave None, no or 0 -/
 theorem _reconstruct_header_wrong3 : Refuted (reconstructHeader_only rW) (reconstructHeader (skip "_._reconstruct(_)" rW)) :=
   bad (reconstructHeader_only rW), (ob 4, ob 0, ob 2), { tape := [] }
+/-- A `_reconstruct_header` that has a list where the source has a dict -/
+theorem _reconstruct_header_wrong4 : Refuted (reconstructHeader_only rW) (reconstructHeader (listed rW)) :=
+  bad (reconstructHeader_only rW), (ob 4, ob 0, ob 2), { tape := [] }
 /-- A `UnstructuredHeader.parse` that stores the value as it is given in place of the text of the tree -/
 theorem UnstructuredHeader_parse_wrong1 : Refuted (parseUnstructured_only rW) (puValue rW) :=
   bad (parseUnstructured_only rW), (ob 4, ob 0, ob 2), { tape := [] }
@@ -296,6 +299,9 @@ theorem ParameterizedMIMEHeader_parse_wrong2 : Refuted (parseParams_only rW Emai
 /-- A `ParameterizedMIMEHeader.parse` that does not have the step `_[_] = _`, as if it gave None, no or 0 -/
 theorem ParameterizedMIMEHeader_parse_wrong3 : Refuted (parseParams_only rW EmailMod.fuel) (parseParams (skip "_[_] = _" rW) EmailMod.fuel) :=
   bad (parseParams_only rW EmailMod.fuel), (ob 2, ob 3, ob 4), { tape := [] }
+/-- A `ParameterizedMIMEHeader.parse` that has a list where the source has a dict -/
+theorem ParameterizedMIMEHeader_parse_wrong4 : Refuted (parseParams_only rW EmailMod.fuel) (parseParams (listed rW) EmailMod.fuel) :=
+  bad (parseParams_only rW EmailMod.fuel), (ob 2, ob 3, ob 4), { tape := [ok (ob 1)] }
 /-- A `ParameterizedMIMEHeader.init` that leaves `params` among the keywords -/
 theorem ParameterizedMIMEHeader_init_wrong1 : Refuted (initParams_only rW) (ipKeeps rW) :=
   bad (initParams_only rW), (ob 0, tupV [], kwIn (lstV [tupV [tx "params", ob 4]])), { tape := [] }
@@ -398,6 +404,9 @@ theorem HeaderRegistry___init___wrong2 : Refuted (registryInit_only rW) (riShare
 /-- A `HeaderRegistry.__init__` that takes the object itself for its `registry` -/
 theorem HeaderRegistry___init___wrong3 : Refuted (registryInit_only rW) (registryInit (skip1 "registry" rW)) :=
   bad (registryInit_only rW), (ob 4, some (ob 2), none, some (.at 1 [1])), { tape := [] }
+/-- A `HeaderRegistry.__init__` that has a list where the source has a dict -/
+theorem HeaderRegistry___init___wrong4 : Refuted (registryInit_only rW) (registryInit (listed rW)) :=
+  bad (registryInit_only rW), (ob 4, some (ob 2), none, some (.at 1 [1])), { tape := [] }
 /-- A `HeaderRegistry.map_to_type` that stores the name as it is written -/
 theorem HeaderRegistry_map_to_type_wrong1 : Refuted (mapToType_only rW) (mtCase rW) :=
   bad (mapToType_only rW), (ob 3, ob 2, ob 1), { tape := [] }
@@ -415,6 +424,9 @@ theorem HeaderRegistry___getitem___wrong2 : Refuted (getClass_only rW) (gcOrder 
   bad (getClass_only rW), (ob 1, ob 3), { tape := [ok (ob 0), ok (ob 2), ok (ob 5), ok (ob 4)] }
 /-- A `HeaderRegistry.__getitem__` that does not have the step `_ + _`, as if it gave None, no or 0 -/
 theorem HeaderRegistry___getitem___wrong3 : Refuted (getClass_only rW) (getClass (skip "_ + _" rW)) :=
+  bad (getClass_only rW), (ob 1, ob 3), { tape := [ok (ob 0), ok (ob 2), ok (ob 5), ok (ob 4)] }
+/-- A `HeaderRegistry.__getitem__` that has a list where the source has a dict -/
+theorem HeaderRegistry___getitem___wrong4 : Refuted (getClass_only rW) (getClass (listed rW)) :=
   bad (getClass_only rW), (ob 1, ob 3), { tape := [ok (ob 0), ok (ob 2), ok (ob 5), ok (ob 4)] }
 /-- A `HeaderRegistry.__call__` that gives the value as the name -/
 theorem HeaderRegistry___call___wrong1 : Refuted (makeHeaderObj_only rW) (moSwap rW) :=

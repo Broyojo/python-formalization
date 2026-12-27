@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/email/contentmanager.py	10	12	ContentManager.__init__	__init__(self)	todo		withdrawn: (email-content) The world has no dict of its own: `{}` is written `W.lst []` (Content.lean:20-21), the term for an empty list, though the entry says "new empty dicts". So `self.get_handlers = []` meets the statement, and the difftest cannot see it: `visit_Dict` and `_dict` in difftest/corelibs_email_steps.py make a list (`Pairs`) of a dict display. Two dicts and one dict under both names are the same value too, which would mix the handlers of get and set; say that they are two. To do: a new empty dict as a step or term of its own in the body, the spec and the difftest, and that wrong function refuted. All else agrees with the source.
+Lib/email/contentmanager.py	10	12	ContentManager.__init__	__init__(self)	todo		awaiting re-review: email-content
 Lib/email/contentmanager.py	14	15	ContentManager.add_get_handler	add_get_handler(self, key, handler)	modelled	email-content	
 Lib/email/contentmanager.py	17	26	ContentManager.get_content	get_content(self, msg, *args, **kw)	modelled	email-content	
 Lib/email/contentmanager.py	28	29	ContentManager.add_set_handler	add_set_handler(self, typekey, handler)	modelled	email-content	

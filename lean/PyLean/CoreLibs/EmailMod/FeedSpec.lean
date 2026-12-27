@@ -211,7 +211,7 @@ theorem parsegen_only (n : Nat) : Only (fun a s R => ParsegenIs W n a s (Ret R) 
 abbrev StoreHeaderIs (h : O → U → Prop) (self : O) (value : List O) (s : U) (k : U → Prop) : Prop := after c := W.attr "_cur" self; after p := W.attr "policy" self; after v := W.call "_.header_source_parse(_)" [p, W.lst value]; then! W.call "_.set_raw(*_)" [c, v]; k s
 theorem storeHeader_is {h : O → U → Prop} {x : O} {l : List O} {s : U} {k : Unit → U → Prop} : Tries (storeHeader W x l s) k h ↔ StoreHeaderIs W h x l s (k ()) := by part_e storeHeader StoreHeaderIs []
 /-- One line. If its first character is a blank or a tab, it is a line more of the header that is open; without one, a FirstHeaderLineIsContinuationDefect with the line, which is dropped. Any other line ends the open header, which is stored. A line `From ` is the envelope if it is the first (without its line end, by `set_unixfrom`); if it is the last, it is put back to the input and all
-ends; else it is a MisplacedEnvelopeHeaderDefect, and dropped. A line with `:` at its start is an InvalidHeaderDefect, and dropped; without any `:` it is an AssertionError; else what is before the `:` is the name of the open header. -/
+ends; else it is a MisplacedEnvelopeHeaderDefect, and dropped. A line with `:` at its start is an InvalidHeaderDefect, and dropped; without any `:` it is an AssertionError with the text `_parse_headers fed line with no : and no leading WS`; else what is before the `:` is the name of the open header. -/
 def HeaderLineIs (h : O → U → Prop) (self : O) (m : Nat) (name : O) (value : List O) (line : O) (i : Nat) (s : U) (k : (O × List O) ⊕ Option (O × List O) → U → Prop) : Prop :=
   let start (name : O) (value : List O) (s : U) : Prop :=
     ask b := "_.startswith(_)" [line, W.s "From "]; if b = true then
@@ -219,7 +219,7 @@ def HeaderLineIs (h : O → U → Prop) (self : O) (m : Nat) (name : O) (value :
       if i = 0 then after mo := W.call "NLCRE_eol.search(_)" [line]; after b := W.truth mo; if b = true then CutEndIs W h line mo s from_ else from_ line s else
       if i + 1 = m then after x := W.attr "_input" self; then! W.call "_.unreadline(_)" [x, line]; gives (.inr none) else NoteCurIs W h self "errors.MisplacedEnvelopeHeaderDefect(_)" [line] s fun s => gives (.inl (name, value))
     else after j := W.num "_.find(_)" [line, W.s ":"]; if j = 0 then NoteCurIs W h self "errors.InvalidHeaderDefect(_)" [W.s "Missing header name."] s fun s => gives (.inl (name, value)) else
-      if j < 0 then h (W.exc "AssertionError" []) s else after x := W.call "_[:_]" [line, W.int j]; gives (.inl (x, [line]))
+      if j < 0 then raises "AssertionError" (cs "_parse_headers fed line with no : and no leading WS") else after x := W.call "_[:_]" [line, W.int j]; gives (.inl (x, [line]))
   after c := W.call "_[_]" [line, W.int 0]; after b := W.test "_ in _" [c, W.s " \t"]; if b = true then
     after b := W.truth name; if b = false then NoteCurIs W h self "errors.FirstHeaderLineIsContinuationDefect(_)" [line] s fun s => gives (.inl (name, value)) else gives (.inl (name, value ++ [line]))
   else after b := W.truth name; if b = true then StoreHeaderIs W h self value s fun s => start (W.s "") [] s else start name value s

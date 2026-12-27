@@ -28,8 +28,9 @@ def factoryOut (lower : T → T) (D : List (T × Val)) : Out' Factory where
   attr n o s := match n with
     | "registry" => .obj "registry" | "base_class" => s.base | "default_class" => s.default | "__name__" => .str (nameOf o) | _ => .none
   setattr n _ v s := match n with
-    | "registry" => { s with reg := [] } | "base_class" => { s with base := v } | "default_class" => { s with default := v } | _ => s
+    | "registry" => (match v with | .clo "dict" [] => { s with reg := [] } | _ => s) | "base_class" => { s with base := v } | "default_class" => { s with default := v } | _ => s
   call n a s := match n, a with
+    | "{}", _ => (.ok (.clo "dict" []), s)
     | "_.lower()", [.str t] => (.ok (.str (lower t)), s)
     | "_[_] = _", [_, .str k, v] => (.ok .none, { s with reg := (k, v) :: s.reg })
     | "_.update(_)", _ => (.ok .none, { s with reg := D ++ s.reg })
@@ -43,7 +44,7 @@ def factoryOut (lower : T → T) (D : List (T × Val)) : Out' Factory where
   isExc _ _ := false
   view _ _ := none
 /-- The new class of `c` and the base class -/
-def classWith (c base : Val) : Val := .clo "type" [.str (cs "_" ++ nameOf c), .tup [c, base], .lst []]
+def classWith (c base : Val) : Val := .clo "type" [.str (cs "_" ++ nameOf c), .tup [c, base], .clo "dict" []]
 structure Factories where
   make : ∀ {U O : Type}, World U O → O × Option O × Option O × Option O → M U O Unit := @registryInit
   map : ∀ {U O : Type}, World U O → O × O × O → M U O Unit := @mapToType

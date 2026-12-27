@@ -17,8 +17,8 @@ variable {U O : Type} (W : World U O)
 
 /-- Lib/email/contentmanager.py:10-12 -/
 def managerInit : O → M U O Unit := fun self => do
-  W.setattr "get_handlers" self (W.lst [])
-  W.setattr "set_handlers" self (W.lst [])
+  W.setattr "get_handlers" self (← W.call "{}" [])
+  W.setattr "set_handlers" self (← W.call "{}" [])
 /-- Lib/email/contentmanager.py:14-15 -/
 def addGet : O × O × O → M U O Unit := fun (self, key, handler) => do putItem W (← W.attr "get_handlers" self) key handler
 /-- Lib/email/contentmanager.py:28-29 -/

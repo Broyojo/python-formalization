@@ -136,7 +136,7 @@ theorem foldWith_only : Only (fun a s R => FoldWithIs W a s (Ret R) (Err R)) (fo
 
 /-- Unless `header_factory` is one of the keywords, the instance gets a new HeaderRegistry of its own, by `object.__setattr__`. Then `__init__` of the class above gets all keywords. -/
 def NewInitIs (a : O × List (O × O)) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop :=
-  let rest (s : U) : Prop := then! W.call "super().__init__(**_)" [a.1, W.lst (a.2.map fun p => W.tup [p.1, p.2])]; gives ()
+  let rest (s : U) : Prop := then! W.call "super().__init__(**_)" [a.1, W.clo "dict" (a.2.map fun p => W.tup [p.1, p.2])]; gives ()
   if a.2.any (fun p => W.same p.1 (W.s "header_factory")) = true then rest s else after r := W.call "HeaderRegistry()" []; then! W.call "object.__setattr__(_, _, _)" [a.1, W.s "header_factory", r]; rest s
 theorem newInit_only : Only (fun a s R => NewInitIs W a s (Ret R) (Err R)) (newInit W) := by
   same_e newInit NewInitIs []

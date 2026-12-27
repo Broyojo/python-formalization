@@ -110,8 +110,8 @@ theorem finallyG_is {h : O → U → Prop} {m : M U O α} {c : M U O β} {s : U}
   unfold finallyG; rcases m s with ⟨e | a, s1⟩
   · dsimp only; rw [CoreLibs.Cli.tries_error]; push []
   · dsimp only; rw [CoreLibs.Cli.tries_ok]; push []
-/-- The names and values of a `**kw` as one object -/
-def kwOf (kw : List (O × O)) : O := W.lst (kw.map fun p => W.tup [p.1, p.2])
+/-- The dict of a `**kw` or of a display with these keys and values, in order; it is no list. An empty display `{}` is the step `{}`, which gives a new object each time. -/
+def kwOf (kw : List (O × O)) : O := W.clo "dict" (kw.map fun p => W.tup [p.1, p.2])
 /-- `raise TypeError(...)` with a message that is an object -/
 def failO (c : String) (m : O) : M U O α := raise (W.exc c [m])
 end

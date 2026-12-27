@@ -165,9 +165,9 @@ def FoldHeaderIs (a : O × O) (s : U) (k : O → U → Prop) (h : O → U → Pr
   ; let rest (s : U) : Prop := after t := W.attr "_parse_tree" a.1; then! W.call "_.append(_)" [m, t]; Go h (W.call "_.fold(policy=_)" [m, a.2]) s k
   after t := W.attr "_parse_tree" a.1; after b := W.truth t; if b = true then after w := W.call "parser.WhiteSpaceTerminal(_, _)" [W.s " ", W.s "fws"]; after c := W.call "parser.CFWSList(_)" [W.lst [w]]; then! W.call "_.append(_)" [m, c]; rest s else rest s
 theorem foldHeader_only : Only (fun a s R => FoldHeaderIs W a s (Ret R) (Err R)) (foldHeader W) := by same_e foldHeader FoldHeaderIs []
-/-- A new class with the name, the bases and an empty dict, and its `_reconstruct` of the value -/
+/-- A new class with the name, the bases and a new empty dict, and its `_reconstruct` of the value -/
 def ReconstructHeaderIs (a : O × O × O) (s : U) (k : O → U → Prop) (h : O → U → Prop) : Prop :=
-  after t := W.call "type(_, _, _)" [a.1, a.2.1, W.lst []]; Go h (W.call "_._reconstruct(_)" [t, a.2.2]) s k
+  after d := W.call "{}" []; after t := W.call "type(_, _, _)" [a.1, a.2.1, d]; Go h (W.call "_._reconstruct(_)" [t, a.2.2]) s k
 theorem reconstructHeader_only : Only (fun a s R => ReconstructHeaderIs W a s (Ret R) (Err R)) (reconstructHeader W) := by same_e reconstructHeader ReconstructHeaderIs []
 
 /-! ### parse and init of the classes -/
@@ -262,9 +262,9 @@ theorem parseVersion_only : Only (fun a s R => ParseVersionIs W a s (Ret R) (Err
 def InitVersionIs (a : O × O × List (String × O)) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop :=
   PopIs W h "version" a.2.2 s fun p s => put "_version" a.1 p.1; PopIs W h "major" p.2 s fun p s => put "_major" a.1 p.1; PopIs W h "minor" p.2 s fun p s => put "_minor" a.1 p.1; SuperIs W h a.1 a.2.1 (namesOf W p.2) s k
 theorem initVersion_only : Only (fun a s R => InitVersionIs W a s (Ret R) (Err R)) (initVersion W) := by same_e initVersion InitVersionIs [popKw_is, superInit, SuperIs]
-/-- `parse_tree` is what `value_parser` gives, `decoded` its text, and `defects` is extended by its `all_defects`. `params` is an empty dict if the tree's `params` is None, and else a dict of its pairs in their order, each name by `_sanitize` and in lower case, each value by `_sanitize`. -/
+/-- `parse_tree` is what `value_parser` gives, `decoded` its text, and `defects` is extended by its `all_defects`. `params` is a new empty dict if the tree's `params` is None, and else a dict of its pairs in their order, each name by `_sanitize` and in lower case, each value by `_sanitize`. -/
 def ParseParamsIs (n : Nat) (a : O × O × O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop :=
-  ParseTreeIs W h a s fun t s => after p := W.attr "params" t; if W.isNone p = true then then! W.call "_[_] = _" [a.2.2, W.s "params", W.lst []]; gives () else
+  ParseTreeIs W h a s fun t s => after p := W.attr "params" t; if W.isNone p = true then after d := W.call "{}" []; then! W.call "_[_] = _" [a.2.2, W.s "params", d]; gives () else
   after p := W.attr "params" t; OverP W h n p [] (fun l p s k => after x := W.call "utils._sanitize(_)" [p.1]; after x := W.call "_.lower()" [x]; after y := W.call "utils._sanitize(_)" [p.2]; gives (l ++ [W.tup [x, y]])) s fun l s => after d := W.call "dict(_)" [W.lst l]; then! W.call "_[_] = _" [a.2.2, W.s "params", d]; gives ()
 theorem parseParams_only (n : Nat) : Only (fun a s R => ParseParamsIs W n a s (Ret R) (Err R)) (parseParams W n) := by same_e parseParams ParseParamsIs [parseTree_is]
 /-- `_params` is the keyword `params`, a KeyError if it is not there; the other arguments go to `init` of the next class. -/
@@ -311,15 +311,15 @@ theorem parseReferences_only : Only (fun a s R => ParseReferencesIs W a s (Ret R
 
 /-- `registry` is a new empty dict, `base_class` is BaseHeader if left out, `default_class` is UnstructuredHeader if left out. If `use_default_map` is true or left out, `registry` is updated by `_default_header_map`. -/
 def RegistryInitIs (a : O × Option O × Option O × Option O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop :=
-  put "registry" a.1 (W.lst []); put "base_class" a.1 (a.2.1.getD (W.glob "BaseHeader")); put "default_class" a.1 (a.2.2.1.getD (W.glob "UnstructuredHeader")); after b := W.truth (a.2.2.2.getD (W.bool true)); if b = true then after r := W.attr "registry" a.1; then! W.call "_.update(_)" [r, W.glob "_default_header_map"]; gives () else gives ()
+  after d := W.call "{}" []; put "registry" a.1 d; put "base_class" a.1 (a.2.1.getD (W.glob "BaseHeader")); put "default_class" a.1 (a.2.2.1.getD (W.glob "UnstructuredHeader")); after b := W.truth (a.2.2.2.getD (W.bool true)); if b = true then after r := W.attr "registry" a.1; then! W.call "_.update(_)" [r, W.glob "_default_header_map"]; gives () else gives ()
 theorem registryInit_only : Only (fun a s R => RegistryInitIs W a s (Ret R) (Err R)) (registryInit W) := by same_e registryInit RegistryInitIs []
 /-- The class is stored in `registry` under the name in lower case. -/
 def MapToTypeIs (a : O × O × O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop :=
   after r := W.attr "registry" a.1; after l := W.call "_.lower()" [a.2.1]; then! W.call "_[_] = _" [r, l, a.2.2]; gives ()
 theorem mapToType_only : Only (fun a s R => MapToTypeIs W a s (Ret R) (Err R)) (mapToType W) := by same_e mapToType MapToTypeIs []
-/-- The class in `registry` under the name in lower case, `default_class` if there is none; the result is a new class with `_` and its name as name, and it and `base_class` as bases, in this order. -/
+/-- The class in `registry` under the name in lower case, `default_class` if there is none; the result is a new class with `_` and its name as name, it and `base_class` as bases, in this order, and a new empty dict as its attributes. -/
 def GetClassIs (a : O × O) (s : U) (k : O → U → Prop) (h : O → U → Prop) : Prop :=
-  after r := W.attr "registry" a.1; after l := W.call "_.lower()" [a.2]; after d := W.attr "default_class" a.1; after c := W.call "_.get(_, _)" [r, l, d]; after m := W.attr "__name__" c; after m := W.call "_ + _" [W.s "_", m]; after b := W.attr "base_class" a.1; Go h (W.call "type(_, _, _)" [m, W.tup [c, b], W.lst []]) s k
+  after r := W.attr "registry" a.1; after l := W.call "_.lower()" [a.2]; after d := W.attr "default_class" a.1; after c := W.call "_.get(_, _)" [r, l, d]; after m := W.attr "__name__" c; after m := W.call "_ + _" [W.s "_", m]; after b := W.attr "base_class" a.1; after d := W.call "{}" []; Go h (W.call "type(_, _, _)" [m, W.tup [c, b], d]) s k
 theorem getClass_only : Only (fun a s R => GetClassIs W a s (Ret R) (Err R)) (getClass W) := by same_e getClass GetClassIs []
 /-- `self[name]` is called with the name, as it is given, and the value. -/
 def MakeHeaderObjIs (a : O × O × O) (s : U) (k : O → U → Prop) (h : O → U → Prop) : Prop :=
