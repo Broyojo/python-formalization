@@ -9,7 +9,7 @@ Lib/typing.py	325	353	_check_generic_specialization	_check_generic_specializatio
 Lib/typing.py	356	364	_unpack_args	_unpack_args(*args)	modelled	typing-argument-lists	
 Lib/typing.py	366	378	_deduplicate	_deduplicate(params, *, unhashable_fallback=False)	modelled	typing-argument-lists	
 Lib/typing.py	380	388	_flatten_literal_params	_flatten_literal_params(parameters)	modelled	typing-argument-lists	
-Lib/typing.py	395	423	_tp_cache	_tp_cache(func=None, /, *, typed=False)	todo		withdrawn: typing-tp-cache models only inner: the parameter typed and the call form func=None, the store in _caches, the append of cache_clear to _cleanups and functools.wraps are in no statement (the notes say so), so a decorator that ignores typed, or registers no cleanup, passes; put the decorator into the model with its two lists and typed as part of the key, and refute these.
+Lib/typing.py	395	423	_tp_cache	_tp_cache(func=None, /, *, typed=False)	todo		awaiting re-review: typing-tp-cache,typing-tp-cache-decorator
 Lib/typing.py	426	434	_rebuild_generic_alias	_rebuild_generic_alias(alias: GenericAlias, args: tuple[object, ...])	modelled	typing-strip-annotations	
 Lib/typing.py	437	447	_deprecation_warning_for_no_type_params_passed	_deprecation_warning_for_no_type_params_passed(funcname: str)	modelled	typing-decorators	
 Lib/typing.py	450	502	_eval_type	_eval_type(t, globalns, localns, type_params, *, recursive_guard=frozenset(), format=None, owner=None, parent_fwdref=None, prefer_fwd_module=False)	modelled	typing-eval-type,typing-nested-text	
@@ -54,15 +54,15 @@ Lib/typing.py	1140	1154	_paramspec_prepare_subst	_paramspec_prepare_subst(self, 
 Lib/typing.py	1158	1215	_generic_class_getitem	_generic_class_getitem(cls, args)	modelled	typing-class-getitem	
 Lib/typing.py	1218	1255	_generic_init_subclass	_generic_init_subclass(cls, *args, **kwargs)	modelled	typing-generic-init-subclass	
 Lib/typing.py	1258	1259	_is_dunder	_is_dunder(attr)	modelled	typing-questions	
-Lib/typing.py	1271	1275	_BaseGenericAlias.__init__	__init__(self, origin, *, inst=True, name=None)	todo		withdrawn: The body makes four assignments and ConstBase has three; __slots__ = None is only in the notes of typing-base-alias; add it to the result and refute an __init__ without it.
-Lib/typing.py	1277	1288	_BaseGenericAlias.__call__	__call__(self, *args, **kwargs)	todo		withdrawn: BaseCallIs gives the assignment to a function `set r a` that gets the result and the alias but not the name of the attribute, so that it is __orig_class__ is only in the comment and the English; give the name to set, as markF does, and refute another name.
+Lib/typing.py	1271	1275	_BaseGenericAlias.__init__	__init__(self, origin, *, inst=True, name=None)	todo		awaiting re-review: typing-base-alias,typing-alias-attributes
+Lib/typing.py	1277	1288	_BaseGenericAlias.__call__	__call__(self, *args, **kwargs)	todo		awaiting re-review: typing-base-alias
 Lib/typing.py	1290	1320	_BaseGenericAlias.__mro_entries__	__mro_entries__(self, bases)	modelled	typing-mro-entries	
 Lib/typing.py	1322	1330	_BaseGenericAlias.__getattr__	__getattr__(self, attr)	modelled	typing-base-alias	
 Lib/typing.py	1332	1336	_BaseGenericAlias.__setattr__	__setattr__(self, attr, val)	modelled	typing-base-alias	
 Lib/typing.py	1338	1339	_BaseGenericAlias.__instancecheck__	__instancecheck__(self, obj)	modelled	typing-base-alias	
 Lib/typing.py	1341	1343	_BaseGenericAlias.__subclasscheck__	__subclasscheck__(self, cls)	modelled	typing-base-alias	
 Lib/typing.py	1345	1347	_BaseGenericAlias.__dir__	__dir__(self)	modelled	typing-base-alias	
-Lib/typing.py	1391	1403	_GenericAlias.__init__	__init__(self, origin, args, *, inst=True, name=None)	todo		withdrawn: The body assigns __parameters__ and, without a name, __module__ = origin.__module__; GenIs drops the value of CollectIs (`fun _ =>`) and has no module, so an __init__ that sets __parameters__ = () or never sets __module__ passes; ViewsAre joins view and collect only in typing-collect-parameters, which does not name this function; state both attributes of the new alias (and the failure of origin.__module__) and refute these.
+Lib/typing.py	1391	1403	_GenericAlias.__init__	__init__(self, origin, args, *, inst=True, name=None)	todo		awaiting re-review: typing-alias-init,typing-alias-attributes
 Lib/typing.py	1405	1409	_GenericAlias.__eq__	__eq__(self, other)	modelled	typing-alias-eq-hash,typing-eq-transitive	
 Lib/typing.py	1411	1412	_GenericAlias.__hash__	__hash__(self)	modelled	typing-alias-eq-hash	
 Lib/typing.py	1414	1415	_GenericAlias.__or__	__or__(self, right)	modelled	typing-union-operators	
@@ -94,7 +94,7 @@ Lib/typing.py	1721	1724	_UnionGenericAliasMeta.__subclasscheck__	__subclasscheck
 Lib/typing.py	1726	1731	_UnionGenericAliasMeta.__eq__	__eq__(self, other)	modelled	typing-union-old-name	
 Lib/typing.py	1733	1734	_UnionGenericAliasMeta.__hash__	__hash__(self)	modelled	typing-union-old-name	
 Lib/typing.py	1746	1749	_UnionGenericAlias.__new__	__new__(cls, self_cls, parameters, /, *, name=None)	modelled	typing-union-old-name	
-Lib/typing.py	1752	1753	_value_and_type_iter	_value_and_type_iter(parameters)	todo		withdrawn: No Lean function has this body: typing-literal uses the relation pairEq (equal and of one type) in place of the pairs (a, type(a)); model the generator over the arguments, state its items in order, use it in the models of ==, hash and Literal, and refute a pair without the type and the order reversed.
+Lib/typing.py	1752	1753	_value_and_type_iter	_value_and_type_iter(parameters)	todo		awaiting re-review: typing-literal-pairs,typing-literal
 Lib/typing.py	1757	1761	_LiteralGenericAlias.__eq__	__eq__(self, other)	modelled	typing-literal	
 Lib/typing.py	1763	1764	_LiteralGenericAlias.__hash__	__hash__(self)	modelled	typing-unpack-iter-hash	
 Lib/typing.py	1768	1773	_ConcatenateGenericAlias.copy_with	copy_with(self, params)	modelled	typing-copy-with	
@@ -117,7 +117,7 @@ Lib/typing.py	2040	2074	_ProtocolMeta.__subclasscheck__	__subclasscheck__(cls, o
 Lib/typing.py	2076	2119	_ProtocolMeta.__instancecheck__	__instancecheck__(cls, instance)	modelled	typing-protocol-meta	
 Lib/typing.py	2123	2149	_proto_hook	_proto_hook(cls, other)	modelled	typing-protocol-hook	
 Lib/typing.py	2189	2207	Protocol.__init_subclass__	__init_subclass__(cls, *args, **kwargs)	modelled	typing-protocol-hook	
-Lib/typing.py	2221	2226	_AnnotatedAlias.__init__	__init__(self, origin, metadata)	todo		withdrawn: AnnIs drops the value of CollectIs, so __parameters__ of the new alias is not in the statement, nor are _name = 'Annotated', _inst and __args__ = (origin,); state all attributes that super().__init__(origin, origin, name='Annotated') sets and refute empty __parameters__, another name and other __args__.
+Lib/typing.py	2221	2226	_AnnotatedAlias.__init__	__init__(self, origin, metadata)	todo		awaiting re-review: typing-alias-init,typing-alias-attributes
 Lib/typing.py	2228	2231	_AnnotatedAlias.copy_with	copy_with(self, params)	modelled	typing-copy-with	
 Lib/typing.py	2233	2237	_AnnotatedAlias.__repr__	__repr__(self)	modelled	typing-alias-repr	
 Lib/typing.py	2239	2242	_AnnotatedAlias.__reduce__	__reduce__(self)	modelled	typing-reduce-origin-args	
@@ -126,23 +126,23 @@ Lib/typing.py	2250	2251	_AnnotatedAlias.__hash__	__hash__(self)	modelled	typing-
 Lib/typing.py	2253	2256	_AnnotatedAlias.__getattr__	__getattr__(self, attr)	modelled	typing-base-alias	
 Lib/typing.py	2258	2259	_AnnotatedAlias.__mro_entries__	__mro_entries__(self, bases)	modelled	typing-mro-entries	
 Lib/typing.py	2264	2321	Annotated	Annotated(self, *params)	modelled	typing-forms-more	
-Lib/typing.py	2324	2366	runtime_checkable	runtime_checkable(cls)	todo		withdrawn: The result is only in the notes: RcIs has the three assignments and the exception, so a decorator that gives None passes; put the class into the outcome and refute None.
+Lib/typing.py	2324	2366	runtime_checkable	runtime_checkable(cls)	todo		awaiting re-review: typing-protocol-hook,typing-decorator-results
 Lib/typing.py	2369	2377	cast	cast(typ, val)	modelled	typing-decorators	
 Lib/typing.py	2380	2393	assert_type	assert_type(val, typ, /)	modelled	typing-decorators	
-Lib/typing.py	2396	2514	get_type_hints	get_type_hints(obj, globalns=None, localns=None, include_extras=False, *, format=None)	todo		withdrawn: The first branch, `if format is None: format = VALUE`, which is that of every call without format, is not in the model (Opt.fmt is a number; the difftest writes 1 for None) and not a stated limit, so None as FORWARDREF passes; make fmt an Option as in _eval_type, state it and refute that. The rest is right.
+Lib/typing.py	2396	2514	get_type_hints	get_type_hints(obj, globalns=None, localns=None, include_extras=False, *, format=None)	todo		awaiting re-review: typing-get-type-hints,typing-decorator-results
 Lib/typing.py	2519	2528	_add_type_params_to_scope	_add_type_params_to_scope(type_params, globalns, localns, is_class)	modelled	typing-type-params-scope	
 Lib/typing.py	2531	2553	_strip_annotations	_strip_annotations(t)	modelled	typing-strip-annotations,typing-strip-clean	
 Lib/typing.py	2556	2583	get_origin	get_origin(tp)	modelled	typing-reduce-origin-args	
 Lib/typing.py	2586	2609	get_args	get_args(tp)	modelled	typing-reduce-origin-args	
 Lib/typing.py	2612	2627	is_typeddict	is_typeddict(tp)	modelled	typing-decorators	
 Lib/typing.py	2633	2655	assert_never	assert_never(arg: Never, /)	modelled	typing-decorators	
-Lib/typing.py	2658	2691	no_type_check	no_type_check(arg)	todo		withdrawn: The result arg is only in the notes, so a decorator that gives None passes; the attribute and its value True are only in the comment; getattr(arg, key) for a name of dir, and __name__ of an object with __qualname__, can raise and end the call, which the model excludes by a limit; put the result, the name and the value into the outcome and make the reading of an attribute fallible.
+Lib/typing.py	2658	2691	no_type_check	no_type_check(arg)	todo		awaiting re-review: typing-no-type-check
 Lib/typing.py	2694	2700	_overload_dummy	_overload_dummy(*args, **kwds)	modelled	typing-decorators	
-Lib/typing.py	2707	2744	overload	overload(func)	todo		withdrawn: The result is only in the notes: StepIs and HasMod are about the registry, so an overload that gives func back passes; put the result, _overload_dummy for each func also after the AttributeError, into the outcome and refute func and None.
+Lib/typing.py	2707	2744	overload	overload(func)	todo		awaiting re-review: typing-overload,typing-decorator-results
 Lib/typing.py	2747	2756	get_overloads	get_overloads(func)	modelled	typing-overload	
 Lib/typing.py	2759	2761	clear_overloads	clear_overloads()	modelled	typing-overload	
-Lib/typing.py	2764	2797	final	final(f)	todo		withdrawn: The value is not in the statement: MarkIs asks `set attr` with the name alone, so a final that assigns False to __final__ passes, and True is only in the comment and the English; give the value to set and refute another one.
-Lib/typing.py	2800	2820	disjoint_base	disjoint_base(cls)	todo		withdrawn: As for final: the value True of the assignment to __disjoint_base__ is not in MarkIs, only in the comment and the English; give the value to set and refute another one.
+Lib/typing.py	2764	2797	final	final(f)	todo		awaiting re-review: typing-decorators
+Lib/typing.py	2800	2820	disjoint_base	disjoint_base(cls)	todo		awaiting re-review: typing-decorators
 Lib/typing.py	2939	2940	SupportsInt.__int__	__int__(self)	modelled	typing-stubs	
 Lib/typing.py	2950	2951	SupportsFloat.__float__	__float__(self)	modelled	typing-stubs	
 Lib/typing.py	2961	2962	SupportsComplex.__complex__	__complex__(self)	modelled	typing-stubs	
@@ -150,13 +150,13 @@ Lib/typing.py	2972	2973	SupportsBytes.__bytes__	__bytes__(self)	modelled	typing-
 Lib/typing.py	2983	2984	SupportsIndex.__index__	__index__(self)	modelled	typing-stubs	
 Lib/typing.py	2994	2995	SupportsAbs.__abs__	__abs__(self)	modelled	typing-stubs	
 Lib/typing.py	3005	3006	SupportsRound.__round__	__round__(self, ndigits: int=0)	modelled	typing-stubs	
-Lib/typing.py	3009	3013	_make_nmtuple	_make_nmtuple(name, fields, annotate_func, module, defaults=())	todo		withdrawn: The body assigns annotate_func to two attributes, __annotate__ of the class and of its __new__; makeNm has one value for both, so a function that sets only one of them cannot be told from this one, and the second is only in the comment and the English; give each its own field and refute one lost.
+Lib/typing.py	3009	3013	_make_nmtuple	_make_nmtuple(name, fields, annotate_func, module, defaults=())	todo		awaiting re-review: typing-namedtuple
 Lib/typing.py	3016	3027	_make_eager_annotate	_make_eager_annotate(types)	modelled	typing-namedtuple	
-Lib/typing.py	3040	3113	NamedTupleMeta.__new__	__new__(cls, typename, bases, ns)	todo		withdrawn: By the notes themselves not in the statement: the assigned values (NtNewIs has only names), __class_getitem__ for Generic, the bases with tuple in the place of _NamedTuple, and the note added to an exception of __set_name__; the arguments (val, nm_tpl, key) of __set_name__ are not there either, nor an exception of type(val).__set_name__ that is no AttributeError. So a class that gets None for each value, or no __class_getitem__, passes. State them and refute these. The order of the checks, the fields, the defaults and the loop are right.
-Lib/typing.py	3116	3140	NamedTuple	NamedTuple(typename, fields, /)	todo		withdrawn: The dict comprehension takes a pair from fields and checks its type before it takes the next one; the model has all pairs first (fields : R Ns) and then the checks. For [('a', (1, 2)), 1], or an iterator that raises later, CPython gives the TypeError of _type_check for 'a', the model the exception of the second item; so 'the first exception passes' is false there. Model fields as items that end with an exception or not, state the order, and add such lists to the difftest, which has only [1] and None.
+Lib/typing.py	3040	3113	NamedTupleMeta.__new__	__new__(cls, typename, bases, ns)	todo		awaiting re-review: typing-namedtuple
+Lib/typing.py	3116	3140	NamedTuple	NamedTuple(typename, fields, /)	todo		awaiting re-review: typing-namedtuple
 Lib/typing.py	3144	3146	_namedtuple_mro_entries	_namedtuple_mro_entries(bases)	modelled	typing-namedtuple	
-Lib/typing.py	3154	3173	_get_typeddict_qualifiers	_get_typeddict_qualifiers(annotation_type)	todo		withdrawn: For Required, NotRequired and ReadOnly the body yields and then unpacks (annotation_type,) = get_args(...), a ValueError unless there is one argument; the model and Quals.stop give no qualifier and no error there. Such an alias can be made: Required[Unpack[Ts]][int, str], and [()] for none. Make the result fallible, with the qualifier before the exception, state it, and add such aliases to qtree of the difftest.
-Lib/typing.py	3177	3305	_TypedDictMeta.__new__	__new__(cls, name, bases, ns, total=True, closed=None, extra_items=NoExtraItems)	todo		withdrawn: __total__, __closed__, __extra_items__, the value of __orig_bases__ (only that it is set) and that the bases are (Generic, dict) or (dict,) are only in the notes, so a class without them, or with total for closed, passes; the ValueError of _get_typeddict_qualifiers for an alias of Required with another number of arguments than one is missing (see that row); the repr of closed in the TypeError cannot raise in the model. State all attributes and these exceptions and refute each lost attribute. The four sets, the order of the checks and __annotate__ are right.
+Lib/typing.py	3154	3173	_get_typeddict_qualifiers	_get_typeddict_qualifiers(annotation_type)	todo		awaiting re-review: typing-typeddict
+Lib/typing.py	3177	3305	_TypedDictMeta.__new__	__new__(cls, name, bases, ns, total=True, closed=None, extra_items=NoExtraItems)	todo		awaiting re-review: typing-typeddict
 Lib/typing.py	3309	3311	_TypedDictMeta.__subclasscheck__	__subclasscheck__(cls, other)	modelled	typing-typeddict	
 Lib/typing.py	3316	3407	TypedDict	TypedDict(typename, fields, /, *, total=True, closed=None, extra_items=NoExtraItems)	modelled	typing-typeddict	
 Lib/typing.py	3414	3434	Required	Required(self, parameters)	modelled	typing-forms-one	
@@ -166,8 +166,8 @@ Lib/typing.py	3500	3508	NewType.__init__	__init__(self, name, tp)	modelled	typin
 Lib/typing.py	3510	3523	NewType.__mro_entries__	__mro_entries__(self, bases)	modelled	typing-newtype	
 Lib/typing.py	3525	3526	NewType.__repr__	__repr__(self)	modelled	typing-newtype	
 Lib/typing.py	3528	3529	NewType.__reduce__	__reduce__(self)	modelled	typing-newtype	
-Lib/typing.py	3531	3532	NewType.__or__	__or__(self, other)	todo		withdrawn: typing-union-operators is about objects of the trees, and its notes say that a NewType is none of them, so no proposition says anything about this method; state it for a NewType as self (the structure NT, or a value with its equality) with the operand order, and refute the other order and a lost operand; the difftest does not have it.
-Lib/typing.py	3534	3535	NewType.__ror__	__ror__(self, other)	todo		withdrawn: As for NewType.__or__: by the notes of typing-union-operators a NewType is no object of the model, so the statement does not reach this method; state it for a NewType as self, with other first.
+Lib/typing.py	3531	3532	NewType.__or__	__or__(self, other)	todo		awaiting re-review: typing-newtype-or
+Lib/typing.py	3534	3535	NewType.__ror__	__ror__(self, other)	todo		awaiting re-review: typing-newtype-or
 Lib/typing.py	3563	3564	IO.mode	mode(self)	modelled	typing-stubs	
 Lib/typing.py	3568	3569	IO.name	name(self)	modelled	typing-stubs	
 Lib/typing.py	3572	3573	IO.close	close(self)	modelled	typing-stubs	
@@ -198,8 +198,8 @@ Lib/typing.py	3686	3687	TextIO.newlines	newlines(self)	modelled	typing-stubs
 Lib/typing.py	3690	3691	TextIO.__enter__	__enter__(self)	modelled	typing-stubs	
 Lib/typing.py	3694	3710	reveal_type	reveal_type(obj: T, /)	modelled	typing-decorators	
 Lib/typing.py	3714	3715	_IdentityCallable.__call__	__call__(self, arg: T, /)	modelled	typing-stubs	
-Lib/typing.py	3718	3799	dataclass_transform	dataclass_transform(*, eq_default: bool=True, order_default: bool=False, kw_only_default: bool=False, frozen_default: bool=False, field_specifiers: tuple[type[Any] | Callable[..., Any], ...]=(), **kwargs: Any)	todo		withdrawn: TransIs gives the dict to `set` but not the name of the attribute, so that it is __dataclass_transform__ is only in the comment, and the English does not say it; give the name to set and refute another one.
-Lib/typing.py	3805	3837	override	override(method: F, /)	todo		withdrawn: As for final: the value True of the assignment to __override__ is not in MarkIs, only in the comment and the English; give the value to set and refute another one.
+Lib/typing.py	3718	3799	dataclass_transform	dataclass_transform(*, eq_default: bool=True, order_default: bool=False, kw_only_default: bool=False, frozen_default: bool=False, field_specifiers: tuple[type[Any] | Callable[..., Any], ...]=(), **kwargs: Any)	todo		awaiting re-review: typing-decorators
+Lib/typing.py	3805	3837	override	override(method: F, /)	todo		awaiting re-review: typing-decorators
 Lib/typing.py	3840	3858	is_protocol	is_protocol(tp: type, /)	modelled	typing-decorators	
 Lib/typing.py	3861	3877	get_protocol_members	get_protocol_members(tp: type, /)	modelled	typing-decorators	
-Lib/typing.py	3880	3949	__getattr__	__getattr__(attr)	todo		withdrawn: globals()[attr] = obj is an effect of the body for each of the seven names and is only in the notes; so a function that stores nothing, and makes and warns again at each access, passes; put the globals after the call into the outcome (the object under the name, and nothing after an exception) and refute this. The objects, the warnings and the AttributeError are right.
+Lib/typing.py	3880	3949	__getattr__	__getattr__(attr)	todo		awaiting re-review: typing-module-getattr,typing-module-globals

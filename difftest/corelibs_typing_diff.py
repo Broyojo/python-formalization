@@ -113,7 +113,8 @@ def func():
     pass
 
 
-VALS = [(1, 0, 1), (1, 1, True), (1, 2, 1.0), (0, 0, 0), (0, 1, False), (2, 3, b"ab"), (3, 4, Unh()), (4, 5, BadRep()), (5, 6, func), (6, 7, len), (7, 8, "x".join)]
+NEW1, NEW2 = typing.NewType("NEW1", int), typing.NewType("NEW2", str)
+VALS = [(1, 0, 1), (1, 1, True), (1, 2, 1.0), (0, 0, 0), (0, 1, False), (2, 3, b"ab"), (3, 4, Unh()), (4, 5, BadRep()), (5, 6, func), (6, 7, len), (7, 8, "x".join), (8, 9, NEW1), (9, 9, NEW2)]
 STRS = ["int", "X", "x y", "list[int]", "", "*Ts", "(", "'a'", "é", "x\0", "a.b", "  Y"]
 class Owner:
     pass
@@ -556,7 +557,7 @@ def tpcache(h, a):
         if isinstance(y, dict):
             raise EXC[y["err"][0]](y["err"][1])
         return y + k - 1
-    f = typing._tp_cache(func, typed=True) if a["typed"] else typing._tp_cache(func)
+    f = typing._tp_cache(typed=a["typed"])(func) if len(a["xs"]) % 2 else typing._tp_cache(func, typed=True) if a["typed"] else typing._tp_cache(func)
     try:
         return [[common.py_result(lambda: f(x)) for x in h["xs"]], k]
     finally:

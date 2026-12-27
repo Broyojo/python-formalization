@@ -4,7 +4,7 @@ import PyLean.CoreLibs.TypingMod.Hints
 import PyLean.CoreLibs.TypingMod.Proto
 import PyLean.CoreLibs.TypingMod.TDict
 import PyLean.CoreLibs.TypingMod.NTuple
-import PyLean.CoreLibs.TypingMod.Lazy
+import PyLean.CoreLibs.TypingMod.Attrs
 import PyLean.CoreLibs.TypingMod.Diff
 
 /-! Difftest of the short methods and functions of TypingMod, difftest/corelibs_typing2_diff.py. -/
@@ -68,8 +68,8 @@ def protoD (E : D Env) (fn : String) (a : Json) : D Json := do
   | "phook" => return res (oJ fun (b : Bool) => (b : Json)) (protoHook (← b "own") (← ps "attrs") (← b "sub") (← mro))
   | "pinitsub" => return res (fun (s : Sets) => arr [oJ (fun (b : Bool) => (b : Json)) s.prot, s.inherited, s.hook, s.init]) (protoInitSub (← ru "sup") (← b "own") (← b "base") (← b "runtime") (← b "hasHook") (← b "init"))
   | "prc" => do
-    let r := runtimeCheckable (← E) (← b "generic") (← b "prot") (← outJ strJ (← field a "rep")) (← b "marked") (← list (fun j => do match (← j.getArr?).toList with | [x, r] => return (← strJ x, ← excJ bool r) | _ => .error "m") (← field a "members"))
-    return okJ (arr [r.1.runtime, oJ (fun (b : Bool) => (b : Json)) r.1.inherited, oJ sortJ r.1.nonCallable, oJ (fun (e : Er) => arr [e.1, sJ e.2]) r.2])
+    let r := runtimeCheckableR (← E) 7 (← b "generic") (← b "prot") (← outJ strJ (← field a "rep")) (← b "marked") (← list (fun j => do match (← j.getArr?).toList with | [x, r] => return (← strJ x, ← excJ bool r) | _ => .error "m") (← field a "members"))
+    return okJ (arr [r.1.runtime, oJ (fun (b : Bool) => (b : Json)) r.1.inherited, oJ sortJ r.1.nonCallable, res (fun (n : Nat) => (n : Json)) r.2])
   | _ => .error s!"typing.{fn}"
 def handlerB (fn : String) (j : Json) : Option (D Json) := some do
   let a ← field j "a"
@@ -143,10 +143,10 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
   | "overload" => do
     let fj (j : Json) : D Fn := do match (← j.getArr?).toList with | [i, m, q, l] => return ⟨← nat i, ← opt strJ m, ← opt strJ q, ← opt nat l⟩ | _ => .error "fn"
     let fs ← list fj (← field a "fs"); let qs ← list fj (← field a "qs")
-    let g := fs.foldl overloadF []
+    let (g, backs) := fs.foldl (fun (g, l) f => let r := overload g f; (r.1, l ++ [match r.2 with | .dummy => ("dummy" : Json) | _ => Json.null])) (([], []) : Reg × List Json)
     let g := if ← b "clear" then clearOverloads g else g
     let nJ (n : Nat) : Json := n
-    return okJ (arr [arr (g.map fun p => arr [sJ p.1, arr (p.2.map fun q => arr [sJ q.1, arr (q.2.map fun l => arr [nJ l.1, nJ l.2])])]), arr (qs.map fun f => res (fun l => arr (l.map nJ)) (getOverloads g f))])
+    return okJ (arr [arr (g.map fun p => arr [sJ p.1, arr (p.2.map fun q => arr [sJ q.1, arr (q.2.map fun l => arr [nJ l.1, nJ l.2])])]), arr (qs.map fun f => res (fun l => arr (l.map nJ)) (getOverloads g f)), arr backs])
   | "newtype" => do
     let n := ntInit (cs "typing") (← s "caller") (← s "n") (← o "x")
     return okJ (arr [sJ n.qual, sJ n.name, enc n.super, sJ n.module, sJ (ntRepr n), sJ (ntReduce n), res enc (ntSubclass n (← s "sub") (← s "q"))])
@@ -174,13 +174,14 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
     let E ← envJ (← field j "env"); let O ← outerJ (← field a "outer")
     let ns (j : Json) (k : String) : D Ns := do kwJ (← field j k)
     let ons (k : String) : D (Option Ns) := do opt kwJ (← field a k)
-    let q : Opt := { g := ← ons "g", l := ← ons "l", extras := ← b "extras", fmt := ← nat (← field a "fmt"), owner := some 4 }
+    let q : Opt := { g := ← ons "g", l := ← ons "l", extras := ← b "extras", fmt := 0, owner := some 4 }
+    let fmt ← opt nat (← field a "fmt")
     if fn = "chints" then
       let mro ← list (fun j => do return ({ ann := ← outJ kwJ (← field j "ann"), glob := ← ns j "glob", vars := ← ns j "vars", tps := ← ns j "tps" } : Base)) (← field a "mro")
-      return res kwE (classHints E O 80 (← b "nc") q mro)
+      return res kwE (typeHints E O 80 (← b "nc") q fmt (.inl mro))
     else
       let chain ← list (fun j => do match (← j.getArr?).toList with | [i, g] => return (← nat i, ← kwJ g) | _ => .error "chain") (← field a "chain")
-      return res kwE (funHints E O 80 (← b "nc") q { ann := ← outJ kwJ (← field a "ann"), isModule := ← b "mod", known := ← b "known", repr := ← outJ strJ (← field a "rep"), glob := ← ns a "glob", chain := chain, tps := ← ns a "tps" })
+      return res kwE (typeHints E O 80 (← b "nc") q fmt <| .inr { ann := ← outJ kwJ (← field a "ann"), isModule := ← b "mod", known := ← b "known", repr := ← outJ strJ (← field a "rep"), glob := ← ns a "glob", chain := chain, tps := ← ns a "tps" })
   | "ntc" => do
     let rec nt (n : Nat) (j : Json) : D Nt := match n with
       | 0 => .error "nt"
@@ -244,14 +245,31 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
     if fn = "byte" then return res (fun b => b) (byteCheck warn (← s "m") (← s "n") (← outJ bool (← field a "sup")))
     else
       let r ← s "rep"
-      return res (fun (l : Lazy) => match l with
+      let r := getattrG (fun _ => r) warn [] (← s "n")
+      return res (fun (l : Lazy) => arr [arr (r.2.map fun p => sJ p.1), decide (r.2.map (·.2) = [l]), match l with
         | .forwardRef => arr ["ForwardRef"] | .collect => arr ["collect"] | .byteString => arr ["ByteString"]
-        | .alias m c n k d => arr [sJ m, sJ c, n, oJ sJ k, d]) (moduleGetattr (fun _ => r) warn (← s "n"))
+        | .alias m c n k d => arr [sJ m, sJ c, n, oJ sJ k, d]]) r.1
   | "tdsub" => return res (fun b => b) (tdSub .none .none)
   | "tdcall" => do
     let r := typedDictCall .none (fun (_ : Unit) b f m => (.ok (b.length, f, m) : R (Nat × Ns × Option PStr))) () (← outJ kwJ (← field a "fields")) (← outJ (opt strJ) (← field a "caller"))
     let e ← outJ (fun _ => return ()) (← field a "new")
     let r : R ((Nat × Ns × Option PStr) × List Ob) := match e, r with | .error e, .ok _ => .error e | _, r => r
     return res (fun p => arr [(p.1.1 : Json), kwE p.1.2.1, oJ sJ p.1.2.2]) r
+  | "attrbase" => return okJ (kwE (baseAttrs (← o "x") (← b "inst") (← so "name")))
+  | "attrgen" => return res kwE (genAttrs (← envJ (← field j "env")) (← o "x") (← o "y") (← b "inst") (← so "name") (← outJ ob (← field a "mod")))
+  | "attrann" => return res kwE (annAttrs (← envJ (← field j "env")) (← o "x") (← os "l") (← outJ ob (← field a "mod")))
+  | "newor" => do
+    let E ← envJ (← field j "env")
+    match ← o "x" with
+    | .val i t => do let y ← o "y"; let r ← b "right"; return res enc (if r then NewT.ror E ⟨i, t⟩ y else NewT.or E ⟨i, t⟩ y)
+    | _ => .error "newor"
+  | "pairs" => return okJ (arr ((valueAndType (← os "l")).map fun p => arr [enc p.1, match p.2 with
+      | .none => arr ["none"] | .ell => arr ["ell"] | .str => arr ["str"] | .tup => arr ["tup"] | .lst => arr ["lst"] | .ann => arr ["ann"] | .ga => arr ["ga"] | .union => arr ["union"] | .fwd => arr ["fwd"] | .form => arr ["form"]
+      | .tv => arr ["tv"] | .ps => arr ["ps"] | .tvt => arr ["tvt"] | .sga => arr ["sga"] | .mcls _ => arr ["mcls"] | .val t => arr ["val", t] | .gen k => arr ["gen", ((kinds.find? (·.2 = k)).map (·.1)).getD ""]]))
+  | "tpdeco" => do
+    let ops ← list (fun j => do match (← j.getArr?).toList with | [w, f, t] => return (← w.getStr?, ← nat f, ← t.getBool?) | _ => .error "op") (← field a "ops")
+    let r := ops.foldl (fun (r : List Deco × Caches) (w, f, t) => let x := if w = "f" then tpCache (some f) t r.2 else if w = "d" then tpCache none t r.2 else decorate t f (tpCache none t r.2).2; (r.1 ++ [x.1], x.2)) (([], ⟨[], []⟩) : List Deco × Caches)
+    let nJ (n : Nat) : Json := n
+    return okJ (arr [arr (r.1.map fun d => match d with | .inner f w => arr ["inner", nJ f, nJ w] | .decorator t => arr ["dec", t]), arr (r.2.caches.map fun p => arr [nJ p.1, nJ p.2.func, p.2.typed]), arr (r.2.cleanups.map fun c => arr [nJ c.func, c.typed])])
   | _ => protoD (do envJ (← field j "env")) fn a
 end PyLean.CoreLibs.TypingMod.Diff

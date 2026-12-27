@@ -58,6 +58,7 @@ def run(fn, h, a):
     n, g = h["n"], typing.__dict__
     old = {k: g[k] for k in [n] if k in g}
     g.pop(n, None)
+    before = dict(g)
     try:
         with patched((warnings, "warn", warn), (warnings, "_deprecated", deprecated)):
             try:
@@ -65,10 +66,16 @@ def run(fn, h, a):
             except BaseException:
                 assert n not in g
                 raise
-        assert g[n] is x and seen == [a["want"]] * (n in TEXTS)
+            now = [k for k in g if k not in before], [v for k, v in g.items() if k not in before] == [x]
+            assert getattr(typing, n) is x
+        assert seen == [a["want"]] * (n in TEXTS)
     finally:
         g.pop(n, None)
         g.update(old)
+    return [*now, describe(x)]
+
+
+def describe(x):
     if x is annotationlib.ForwardRef:
         return ["ForwardRef"]
     if x is typing._collect_type_parameters:

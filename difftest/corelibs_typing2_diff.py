@@ -19,6 +19,7 @@ from typing import Annotated, Any, Generic, List, Literal, ParamSpec, Protocol, 
 import common
 import corelibs_typing_diff as base
 import corelibs_typing_lazy as lazy
+import corelibs_typing_attrs as attrs
 import corelibs_typing_ntuple as ntuple
 import corelibs_typing_proto as proto
 import corelibs_typing_tdict as tdict
@@ -42,7 +43,7 @@ def make(msg, cls=ValueError):
 SETS = [None, (True, ValueError, "v"), (True, TypeError, "t"), (True, AttributeError, "a"), (False, KeyboardInterrupt, "k"), (False, SystemExit, "s")]
 MARKS = [None, (True, TypeError, "t"), (True, AttributeError, "a"), (False, ValueError, "v"), (False, IndexError, "k"), (False, KeyboardInterrupt, "k")]
 FNS = ["finalinit", "sfinit", "sfattr", "sfconst", "sfconst", "typeform", "sfitem", "sfitem", "anyinst", "anyrepr", "anynew", "basecall", "basecall", "baseattr", "baseattr", "baseset", "basedir", "baseinst", "sa", "sasub", "sasub", "cast", "asserttype", "reveal", "never", "odummy",
-       "mark", "mark", "isproto", "members", "transform", "istd", "pickle", "warn", "overload", "overload", "newtype", "stub", "stub", "stubs", "scope", "scope", "uga", "uga", "iter", "lithash", "geneq", "geneq", "anneq", "anneq", *["chints"] * 5, *["fhints"] * 5, "ntc", "ntc", "ntc", *proto.FNS, *tdict.FNS, *ntuple.FNS, *lazy.FNS]
+       "mark", "mark", "isproto", "members", "transform", "istd", "pickle", "warn", "overload", "overload", "newtype", "stub", "stub", "stubs", "scope", "scope", "uga", "uga", "iter", "lithash", "geneq", "geneq", "anneq", "anneq", *["chints"] * 5, *["fhints"] * 5, "ntc", "ntc", "ntc", *proto.FNS, *tdict.FNS, *ntuple.FNS, *lazy.FNS, *attrs.FNS]
 STUBS = ["SupportsInt.__int__", "SupportsFloat.__float__", "SupportsComplex.__complex__", "SupportsBytes.__bytes__", "SupportsIndex.__index__", "SupportsAbs.__abs__", "SupportsRound.__round__",
          *("IO." + n for n in "mode name close closed fileno flush isatty read readable readline readlines seek seekable tell truncate writable write writelines __enter__ __exit__".split()),
          "BinaryIO.write", "BinaryIO.__enter__", *("TextIO." + n for n in "buffer encoding errors line_buffering newlines __enter__".split()), "_IdentityCallable.__call__"]
@@ -190,7 +191,7 @@ def genhints(rng, fn, h, a):
     fmt = fmt or 1
     tps = [[p.__name__, enc(p)] for p in getattr(o, "__type_params__", ())]
     with owned(o):
-        a.update(g=h["g"] if h["g"] is None else ns(h["g"]), l=h["l"] if h["l"] is None else ns(h["l"]), extras=h["extras"], fmt=fmt, nc=bool(h.get("nc")))
+        a.update(g=h["g"] if h["g"] is None else ns(h["g"]), l=h["l"] if h["l"] is None else ns(h["l"]), extras=h["extras"], fmt=h["fmt"], nc=bool(h.get("nc")))
         if fn == "chints":
             mod = lambda c: vars(sys.modules[c.__module__]) if c.__module__ in sys.modules else {}
             main = mod(o)
@@ -350,6 +351,8 @@ def gen(rng):
         ntuple.gen(rng, fn, h, a)
     if fn in lazy.FNS:
         lazy.gen(rng, fn, h, a)
+    if fn in attrs.FNS:
+        attrs.gen(rng, fn, h, a, obj)
     if fn == "ntc":
         h.update(fs=[], cs=[])
         h["x"], a["t"] = ntree(rng, rng.randrange(4), h)
@@ -522,7 +525,7 @@ def gen(rng):
     if a.get("warn"):
         a["warn"]["err"][1] = WARNED
     c = {"mod": "corelibs", "fn": "typingb." + fn, "a": a, "k": len(HID)}
-    if fn in ("uga", "iter", "lithash", "chints", "fhints", "tdnew", "tdquals", *ntuple.FNS):
+    if fn in ("uga", "iter", "lithash", "chints", "fhints", "tdnew", "tdquals", *ntuple.FNS, *attrs.FNS):
         c["env"] = ENV
     if fn in ("psub", "prc", "tdnew"):
         c["env"] = proto.ENV
@@ -625,10 +628,10 @@ def overload(h, a):
         ids[id(g)] = i
         keep.append(g)
         return g
-    keep = []
+    keep, backs = [], []
     typing.clear_overloads()
     for r in a["fs"]:
-        assert typing.overload(fn(r)) is typing._overload_dummy
+        backs.append("dummy" if typing.overload(fn(r)) is typing._overload_dummy else None)
     if a["clear"]:
         typing.clear_overloads()
     qs = [fn(r) for r in a["qs"]]
@@ -638,7 +641,7 @@ def overload(h, a):
     for r in rs:
         if "exc" in r:
             r["msg"] = "~"
-    return [g, rs]
+    return [g, rs, backs]
 
 
 class NoMod:
@@ -735,6 +738,8 @@ def run(c):
         return allout(lambda: proto.run(fn, h, a))
     if fn in tdict.FNS:
         return allout(lambda: tdict.run(fn, h, a))
+    if fn in attrs.FNS:
+        return allout(lambda: attrs.run(fn, h, a))
     if fn in ntuple.FNS:
         return allout(lambda: ntuple.run(fn, h, a))
     if fn in lazy.FNS:

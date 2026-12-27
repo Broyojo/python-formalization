@@ -394,9 +394,9 @@ def run(fn, h, a):
                 delattr(c, k)
         old, e = c.__dict__.get(ks[1]), None
         try:
-            assert typing.runtime_checkable(c) is c
+            e = {"ok": 7 if typing.runtime_checkable(c) is c else None}
         except BaseException as x:
-            e = [type(x).__name__, str(x)]
+            e = {"exc": type(x).__name__, "msg": str(x)}
         d = c.__dict__
         ran = ks[0] in d
         assert d.get(ks[0], True) is True and (ran or d.get(ks[1]) is old)
