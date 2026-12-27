@@ -14,6 +14,7 @@ from corelibs_typing_tdict import encs, res, row
 T = base.T
 FNS = ["ntnew"] * 6 + ["ntcall", "ntcall", "ntmro", "ntmake", "nteager"]
 Meta = typing.NamedTupleMeta
+base.ENV["strs"] += [[s, repr(s), base.comp(s)] for s in ["Val", "Nl'", "x", "y", "z", "a", "b", "c", "d"] if s not in [l[0] for l in base.ENV["strs"]]]
 KEYS = ["a", "b", "c", "d"]
 BAD = ["_make", "_source", "__new__", "_fields"]
 SPECIAL = ["__name__", "__annotations_cache__"]
@@ -39,9 +40,59 @@ class Val:
         self.e = e
 
     def __set_name__(self, o, n):
-        self.log.append(n)
+        self.log.append((self, o, n))
         if self.e:
             raise self.e
+
+
+class NoLook(type):
+    """The look-up of `__set_name__` in a class of this class raises `e`."""
+    def __getattribute__(cls, n):
+        if n == "__set_name__":
+            raise type.__getattribute__(cls, "e")
+        return type.__getattribute__(cls, n)
+
+
+class Attr(AttributeError):
+    pass
+
+
+def value(rng):
+    k = rng.random()
+    if k < .6:
+        return rng.choice([1, int, None, 0, "s"])
+    if k < .9:
+        return Val(rng.choice([None, None, None, *ERRS]))
+    return NoLook("Nl'", (), {"e": rng.choice([AttributeError("x"), Attr("y"), ERRS[0], ERRS[2], ERRS[3]])})()
+
+
+def own(v):
+    return type(v) is Val or type(type(v)) is NoLook
+
+
+def encv(k, v):
+    """The own values stand for themselves by the name under which they are."""
+    return ["s", "value " + k] if own(v) else encs(v)
+
+
+def look(v):
+    if type(v) is Val:
+        return {"k": 2, "r": {"err": [type(v.e).__name__, str(v.e)]} if v.e else []}
+    if own(v):
+        e = type.__getattribute__(type(v), "e")
+        return {"k": 0 if isinstance(e, AttributeError) else 1, "r": {"err": [type(e).__name__, str(e)]}}
+    return {"k": 0, "r": []}
+
+
+def pairs(f):
+    """The pairs up to the end or the first exception."""
+    l = []
+    try:
+        for n, t in f():
+            l.append([n, encs(t)])
+    except BaseException as e:
+        return l, {"err": [type(e).__name__, str(e)]}
+    return l, None
 
 
 def texts(d):
@@ -63,16 +114,25 @@ def gen(rng, fn, h, a):
         a.update(types=row(d), texts=texts(d))
     elif fn == "ntcall":
         l = [(rng.choice(KEYS), tree(rng) if rng.random() < .3 else rng.choice([int, str, None])) for _ in range(rng.randrange(5))]
-        f = h["f"] = rng.choice([l, l, l, l, tuple(l), [1], None])
+        k = rng.random()
+        if k < .3:
+            l.insert(rng.randrange(len(l) + 1), rng.choice([1, None, (), ("a",), ("a", int, 1), "ab", "abc", ["c", int]]))
+        e = rng.choice(ERRS)
+
+        def raising():
+            yield from l
+            raise e
+        f = h["f"] = (lambda: l) if k < .5 else (lambda: tuple(l)) if k < .6 else raising if k < .8 else (lambda: iter(l)) if k < .95 else lambda: None
         c = h["c"] = rout(rng, None, "m")
 
         def checked():
-            return {n: typing._type_check(t, "") for n, t in f}
+            return {n: typing._type_check(t, "") for n, t in f()}
         try:
             t = texts(checked())
-        except Exception:
+        except BaseException:
             t = []
-        a.update(n="X", fields=out(lambda: [[n, enc(t)] for n, t in f]), caller=c.out(), texts=t)
+        ps, stop = pairs(f)
+        a.update(n="X", pairs=ps, stop=stop, caller=c.out(), texts=t)
     else:
         bs = h["b"] = tuple(rng.sample([typing._NamedTuple] * 1 + [Generic] + ([int] if rng.random() < .15 else []), rng.randrange(1, 3))) if rng.random() < .3 else (typing._NamedTuple,)
         t = types_(rng) if rng.random() < .8 else {}
@@ -80,7 +140,7 @@ def gen(rng, fn, h, a):
         ns = {}
         n = rng.choice([len(fields)] * 3 + [rng.randrange(5)])
         for k in [f for i, f in enumerate(fields) if i >= n or rng.random() < .1] + rng.sample(["x", "y", "z", *SPECIAL], rng.randrange(4)) + ([rng.choice(BAD)] if rng.random() < .1 else []):
-            ns[k] = rng.choice([1, int, None, 0]) if rng.random() < .7 else Val(rng.choice([None, None, None, *ERRS[:3], ERRS[3]]))
+            ns[k] = value(rng)
         k = rng.random()
         fn_ = None
         if k < .45:
@@ -107,7 +167,7 @@ def gen(rng, fn, h, a):
         call = lambda f: out(lambda: row(annotationlib.call_annotate_function(fn_, f), encs if f == 4 else enc))
         a.update(n="X", bases=[[typing._NamedTuple, Generic, int].index(b) for b in bs], cell="__classcell__" in ns, module=ns["__module__"] if "__module__" in ns else {"err": ["KeyError", "'__module__'"]}, own=0 if "__annotations__" in ns else 1 if fn_ else 2, init=init.out(),
                  types=row(t), texts=texts(t), outs=[[], *(call(f) for f in (1, 2, 3, 4))] if fn_ else [],
-                 ns=[[k, enc(v) if k in KEYS and type(v) is not Val else enc(None), {"r": None if type(v) is not Val else {"err": [type(v.e).__name__, str(v.e)]} if v.e else []}] for k, v in ns.items()])
+                 ns=[[k, enc(None) if k.startswith("__a") else encv(k, v), {"t": type(v).__name__, **look(v)}] for k, v in ns.items()])
 
 
 def ann(f):
@@ -125,7 +185,7 @@ def run(fn, h, a):
 
     def namedtuple(name, fields, *, defaults, module):
         h["mk"]()
-        seen.append([name, list(fields), [enc(None if type(x) is Val else x) for x in defaults], module])
+        seen.append([name, list(fields), [encv(next(k for k in fields if h["ns"].get(k, h) is x), x) if own(x) else encs(x) for x in defaults], module])
         return real(name, fields, defaults=defaults, module=module)
     with patched((collections, "namedtuple", namedtuple)):
         if fn == "ntmake":
@@ -135,22 +195,22 @@ def run(fn, h, a):
             return seen[0]
         if fn == "ntcall":
             with patched((typing, "_caller", h["c"])):
-                c = NamedTuple("X", h["f"])
-            assert c.__orig_bases__ == (NamedTuple,) and c.__annotate__ is c.__new__.__annotate__
-            return [seen[0], ann(c.__annotate__)]
+                c = NamedTuple("X", h["f"]())
+            assert c.__orig_bases__ == (NamedTuple,)
+            return [seen[0], ann(c.__annotate__), ann(c.__new__.__annotate__), [["F", "NamedTuple"] if x is NamedTuple else enc(x) for x in c.__orig_bases__]]
         Val.log.clear()
         ns = h["ns"]
         with patched((typing, "_generic_init_subclass", h["init"])):
             try:
                 c = Meta("X", h["b"], ns)
             except BaseException as e:
-                if type(ns.get(Val.log[-1]) if Val.log else None) is Val and ns[Val.log[-1]].e is e:
-                    assert e.__notes__[-1] == f"Error calling __set_name__ on 'Val' instance {Val.log[-1]!r} in 'X'"
-                    e.__notes__.clear()
+                if getattr(e, "__notes__", None):
+                    n = e.__notes__.pop()
+                    assert not e.__notes__
+                    return ["noted", type(e).__name__, str(e), n]
                 raise
-        g = Generic in h["b"]
-        assert c.__bases__ == tuple(tuple if b is typing._NamedTuple else b for b in h["b"]) and ("__class_getitem__" in c.__dict__) == g and len(h["init"].calls) == g
-        assert c.__annotate__ is c.__new__.__annotate__
-        fresh = set(vars(real("X", c._fields)))
-        new = [k for k in ns if k in c.__dict__ and k not in fresh and c.__dict__[k] is ns[k]]
-        return [seen[0], ann(c.__annotate__), g, new, list(Val.log)]
+        g = c.__dict__.get("__class_getitem__")
+        assert g is None or type(g) is classmethod
+        fresh = vars(real("X", c._fields))
+        new = [k for k in ns if k in c.__dict__ and k != "__annotate_func__" and (k in "xyz" or c.__dict__[k] is ns[k] and k not in fresh)]
+        return [seen[0], ann(c.__annotate__), ann(c.__new__.__annotate__), [[None, Generic, int, tuple].index(b) for b in c.__bases__], g and g.__func__.__name__, [[k, encv(k, c.__dict__[k])] for k in new], [[encv(n, v), o is c, n] for v, o, n in Val.log], len(h["init"].calls) == 1]

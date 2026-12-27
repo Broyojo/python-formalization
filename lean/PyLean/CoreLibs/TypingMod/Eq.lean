@@ -54,6 +54,7 @@ theorem step_iff (n : Nat) (a b : Ob) : Q (n + 1) a b ↔ Step (Q n) a b := by
   · exact same_and (eqF false n) ..
 theorem sameTy_refl (a : Ob) : sameTy a a = true := by cases a <;> simp [sameTy]
 theorem sameTy_symm (a b : Ob) (h : sameTy a b = true) : sameTy b a = true := by cases a <;> cases b <;> simp [sameTy] at * <;> exact h.symm
+theorem step_gen {P : Ob → Ob → Prop} {k o l n i} {b : Ob} (h : Step P (.gen k o l n i) b) : ∃ k' o' l' n' i', b = .gen k' o' l' n' i' := by cases b <;> simp [Step] at h ⊢
 theorem step_refl {P : Ob → Ob → Prop} (a : Ob) (h : ∀ b, depth b < depth a → P b b) : Step P a a := by
   have hl : ∀ (l : List Ob) x, x ∈ l → depth x ≤ depths l := by
     intro l; induction l with
@@ -116,6 +117,9 @@ theorem q_trans : ∀ n a b c, Q n a b → Q n b c → Q n a c
       | val v t =>
         obtain ⟨u, rfl⟩ := (step_val v t b).1 g1; obtain ⟨w, rfl⟩ := (step_val v u c).1 g2
         have e1 := h1.2; have e2 := h2.2; simp only [sameTy, decide_eq_true_eq] at *; exact e1.trans e2
+      | gen k o l n i =>
+        obtain ⟨_, _, _, _, _, rfl⟩ := step_gen g1; obtain ⟨_, _, _, _, _, rfl⟩ := step_gen g2
+        have e1 := h1.2; have e2 := h2.2; simp only [sameTy, decide_eq_true_eq] at *; exact e1.trans e2
       | _ => rfl
 theorem q_symm : ∀ n a b, Q n a b → Q n b a
   | 0, _, _, h => by cases h
@@ -167,6 +171,9 @@ theorem pairEquiv : Equiv pairEq where
     cases a with
     | val v t =>
       obtain ⟨u, rfl⟩ := (step_val v t b).1 ((oeq_step _ _).1 h.1); obtain ⟨w, rfl⟩ := (step_val v u c).1 ((oeq_step _ _).1 h'.1)
+      have e1 := h.2; have e2 := h'.2; simp only [sameTy, decide_eq_true_eq] at *; exact e1.trans e2
+    | gen k o l n i =>
+      obtain ⟨_, _, _, _, _, rfl⟩ := step_gen ((oeq_step _ _).1 h.1); obtain ⟨_, _, _, _, _, rfl⟩ := step_gen ((oeq_step _ _).1 h'.1)
       have e1 := h.2; have e2 := h'.2; simp only [sameTy, decide_eq_true_eq] at *; exact e1.trans e2
     | _ => rfl
 /-- `==` of the aliases of typing.py is transitive. -/

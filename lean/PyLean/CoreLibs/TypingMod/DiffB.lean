@@ -103,7 +103,7 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
   | "anynew" => return res (fun _ => "new") (anyNew (← b "any") (fun l => if l = [] then .ok .none else .error ("absent", [])) (← os "l") (← kw "kw"))
   | "basecall" => do
     let r ← unitOr (← field a "call"); let st ← setJ (← field a "set")
-    return res enc (baseCall (← ba) (← outJ strJ (← field a "oname")) (fun l k => do r; pure (.tup (l ++ k.flatMap fun p => [.str p.1, p.2]))) (fun _ _ => st) (← os "l") (← kw "kw"))
+    return res enc (baseCall (← ba) (← outJ strJ (← field a "oname")) (fun l k => do r; pure (.tup (l ++ k.flatMap fun p => [.str p.1, p.2]))) (fun _ n _ => if n = cs "__orig_class__" then st else some (false, "absent", [])) (← os "l") (← kw "kw"))
   | "baseattr" => do
     let g ← outJ ob (← field a "get")
     return res enc ((if ← b "ann" then annGetattr else baseGetattr) (← ba) (← b "has") (← outJ strJ (← field a "oname")) (fun _ => g) (← s "a"))
@@ -127,16 +127,16 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
   | "mark" => do
     let st ← setJ (← field a "set"); let w ← (← field a "w").getStr?
     let f := if w = "final" then finalF else if w = "override" then overrideF else disjointF
-    return res enc (f (fun n => if n = cs ("__" ++ (if w = "disjoint_base" then "disjoint_base" else w) ++ "__") then st else some (false, "absent", [])) (← o "x"))
+    return res enc (f (fun n v => if v = .val 1 1 ∧ n = cs ("__" ++ (if w = "disjoint_base" then "disjoint_base" else w) ++ "__") then st else some (false, "absent", [])) (← o "x"))
   | "isproto" => return okJ (enc (isProtocol (← b "t") (← o "flag") (← b "truth") (← b "p")))
   | "members" => return res sortJ (protocolMembers (← b "p") (← outJ strJ (← field a "rep")) (← outJ (list strJ) (← field a "attrs")))
   | "transform" => do
     let l ← os "l"; let k ← kw "kw"; let g (i : Nat) := l.getD i .none
     let e ← unitOr (← field a "set")
     let show' (d : List (PStr × (Ob ⊕ Kw))) : PStr := cs (arr (d.map fun p => arr [sJ p.1, match p.2 with | .inl x => enc x | .inr k => kwE k])).compress
-    return (match transform (g 0) (g 1) (g 2) (g 3) (g 4) k (fun d => some ("dict", show' d)) .none, e with
+    return (match transform (g 0) (g 1) (g 2) (g 3) (g 4) k (fun n d => some ("dict", n ++ show' d)) .none, e with
       | .error (_, d), .ok _ => okJ (sJ d)
-      | _, _ => res enc (transform (g 0) (g 1) (g 2) (g 3) (g 4) k (fun _ => match e with | .error e => some e | _ => none) .none))
+      | _, _ => res enc (transform (g 0) (g 1) (g 2) (g 3) (g 4) k (fun _ _ => match e with | .error e => some e | _ => none) .none))
   | "istd" => do let r ← outJ bool (← field a "r"); return res (fun b => b) (isTypedDict (fun _ n => if n = cs "_TypedDictMeta" then r else .error ("absent", [])) .none)
   | "pickle" => do let r := (if ← b "kwargs" then pickleKwargs else pickleArgs) (← o "x"); return okJ (arr [sJ r.1, lJ r.2])
   | "warn" => do let r := warnNoTps (← s "n") (← s "q"); return okJ (arr [sJ r.1, r.2.1, r.2.2])
@@ -196,15 +196,15 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
     let bs ← list (fun j => do
       let b (k : String) := do bool (← field j k)
       let r ← ps j "req"; let p ← ps j "opt"; let q ← ps j "ro"; let m ← ps j "mu"
-      return ({ isTD := ← b "isTD", isG := ← b "isG", gen := ← b "gen", keys := { req := r.contains, opt := p.contains, ro := q.contains, mu := m.contains } } : TB)) (← field a "bases")
+      return ({ isTD := ← b "isTD", isG := ← b "isG", gen := ← b "gen", id := ← ob (← field j "id"), keys := { req := r.contains, opt := p.contains, ro := q.contains, mu := m.contains } } : TB)) (← field a "bases")
     let md ← so "module"
-    let i : TDin := { bases := bs, closed := ← so "closed", extra := ← b "extra", total := ← b "total", orig := ← b "orig", made := ← unitOr (← field a "made"), own := ← outJ kwJ (← field a "own"), module := md, owner := some 4 }
+    let i : TDin := { bases := bs, closed := ← o "closed", closedRep := ← outJ strJ (← field a "crep"), extra := ← opt ob (← field a "extra"), total := ← o "total", totalB := ← outJ bool (← field a "totalb"), orig := ← opt ob (← field a "orig"), made := ← unitOr (← field a "made"), own := ← outJ kwJ (← field a "own"), module := md, owner := some 4 }
     let names ← ps a "names"
     let fs ← list (fun j => do
       return ((← nat (← field j "fmt")), (← list (outJ kwJ) (← field j "bases")), (← opt (outJ kwJ) (← field j "own")), (← outJ kwJ (← field j "texts")))) (← field a "fs")
     let sel (f : PStr → Bool) : Json := arr ((names.filter f).map sJ)
-    return res (fun (d : TD) => arr [d.generic, d.setOrig, sel d.keys.req, sel d.keys.opt, sel d.keys.ro, sel d.keys.mu, arr (fs.map fun (f, bs, own, t) => res kwE (tdAnnotate E { bases := bs, own := own, texts := t, checked := d.checked, module := md } f))]) (typedDict E i)
-  | "tdquals" => do let E ← envJ (← field j "env"); return okJ (arr ((quals E (← o "x")).map fun (s : String) => (s : Json)))
+    return res (fun (d : TD) => arr [lJ d.bases, enc d.orig, enc d.total, enc d.closed, oJ enc d.extra, sel d.keys.req, sel d.keys.opt, sel d.keys.ro, sel d.keys.mu, arr (fs.map fun (f, bs, own, t) => res kwE (tdAnnotate E { bases := bs, own := own, texts := t, checked := d.checked, module := md } f))]) (typedDict E i)
+  | "tdquals" => do let E ← envJ (← field j "env"); let r := qualsR E (← o "x"); return okJ (arr [arr (r.1.map fun (s : String) => (s : Json)), oJ (fun (e : Er) => arr [e.1, sJ e.2]) r.2])
   | "ntcall" | "ntnew" | "ntmro" | "ntmake" | "nteager" => do
     let E ← envJ (← field j "env")
     let mkE ← unitOr (← field a "mk")
@@ -215,7 +215,8 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
     let ann (r : Annot) : Json := arr ([1, 3, 4, 2].map fun f => res kwE (r f))
     if fn = "ntcall" then
       let t ← tx "texts"
-      return res (fun r => arr [r.1.1, ann r.1.2]) (namedTuple E mk .none (fun _ => t) (← outJ (opt strJ) (← field a "caller")) (← s "n") (← tx "fields"))
+      let fs ← kw "pairs"; let stop ← opt (fun j => do match ← unitOr j with | .error e => pure e | .ok _ => .error "stop") (← field a "stop")
+      return res (fun r => arr [r.1.1, ann r.1.2.1, ann r.1.2.2, lJ r.2]) (namedTuple E mk (.form "NamedTuple") (fun _ => t) (← outJ (opt strJ) (← field a "caller")) (← s "n") (fs, stop))
     else if fn = "ntmro" then return res (fun l => (l.length : Json)) (ntMro (.cls 0) (.cls 1) (← list (fun j => do pure (Ob.cls (← nat j))) (← field a "bases")))
     else if fn = "ntmake" then return res (fun r => r.1) (makeNm mk (← s "n") (← list strJ (← field a "fields")) (fun _ => .ok []) (← so "module") (← os "defaults"))
     else if fn = "nteager" then return res ann (eager E (← kw "types") (← tx "texts"))
@@ -225,8 +226,14 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
         | 0 => do pure (Own.dict (← kw "types") (← tx "texts"))
         | 1 => do let l ← list (outJ kwJ) (← field a "outs"); pure (Own.fn fun k => l.getD k (.error ("absent", [])))
         | _ => pure Own.none
-      let ns ← list (fun j => do match (← j.getArr?).toList with | [k, v, n] => do pure ({ key := ← strJ k, val := ← ob v, setName := ← opt (fun j => do match ← unitOr j with | .error e => pure (some e) | .ok _ => pure none) (← field n "r") } : Item) | _ => .error "item") (← field a "ns")
-      return res (fun (r : NC Json) => arr [r.cls.1, ann r.cls.2, decide (NB.generic ∈ r.bases), arr (r.assigned.map sJ), arr (r.named.map sJ)]) (ntNew E mk (← unitOr (← field a "init")) (← s "n") bs (← b "cell") (← outJ (opt strJ) (← field a "module")) own ns)
+      let ns ← list (fun j => do match (← j.getArr?).toList with | [k, v, n] => do pure ({ key := ← strJ k, val := ← ob v, tname := ← strJ (← field n "t"), setName := ← (do
+        let e := do match ← unitOr (← field n "r") with | .error e => pure (some e) | .ok _ => pure none
+        match ← nat (← field n "k") with | 0 => pure Look.absent | 1 => pure (match ← e with | some e => Look.fails e | none => .absent) | _ => pure (.call (← e))) } : Item) | _ => .error "item") (← field a "ns")
+      let init ← unitOr (← field a "init")
+      let nb : NB → Json := fun b => match b with | .nt => (0 : Nat) | .generic => (1 : Nat) | .other => (2 : Nat) | .tup => (3 : Nat)
+      return res (fun (m : Made Json) => match m with
+        | .noted e n => arr ["noted", e.1, sJ e.2, sJ n]
+        | .cls r => arr [r.cls.1, ann r.cls.2.1, ann r.cls.2.2, arr (r.bases.map nb), oJ (fun c => match c with | .of (n : String) => (n : Json)) r.getitem, kwE r.assigned, arr (r.named.map fun p => arr [enc p.1, decide (p.2.1.compress = r.cls.1.compress), sJ p.2.2]), r.inited]) (ntNew E mk (fun _ => init) (← s "n") bs (← b "cell") (← outJ (opt strJ) (← field a "module")) own ns)
   | "lazy" | "byte" => do
     let w ← unitOr (← field a "wrn")
     let dep : Dep → Json := fun d => match d with | .warn t => arr [sJ t] | .deprecated n m x y => arr [sJ n, oJ sJ m, x, y]

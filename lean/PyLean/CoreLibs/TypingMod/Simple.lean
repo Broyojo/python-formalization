@@ -56,12 +56,12 @@ structure BA where
 def baseInit (origin : Ob) (inst : Bool) (name : Option PStr) : BA := ⟨origin, name, inst⟩
 /-- An exception of an assignment, with whether the clause of the body catches its class. -/
 abbrev Set := Option (Bool × Er)
-/-- `oname` is `origin.__name__`; `call` is the call of the origin; `set r a` is `r.__orig_class__ = a`, and `true` is for a subclass of Exception. -/
-def baseCall (a : BA) (oname : R PStr) (call : List Ob → Kw → R Ob) (set : Ob → BA → Set) (args : List Ob) (kw : Kw) : R Ob := do
+/-- `oname` is `origin.__name__`; `call` is the call of the origin; `set r name a` is `setattr(r, name, a)`, and `true` is for a subclass of Exception. -/
+def baseCall (a : BA) (oname : R PStr) (call : List Ob → Kw → R Ob) (set : Ob → PStr → BA → Set) (args : List Ob) (kw : Kw) : R Ob := do
   if ¬ a.inst then tErr (cs "Type " ++ a.name.getD (cs "None") ++ cs " cannot be instantiated; use " ++ (← oname) ++ cs "() instead")
   else
     let r ← call args kw
-    match set r a with
+    match set r (cs "__orig_class__") a with
     | some (false, e) => .error e
     | _ => pure r
 /-- `has` is that `__origin__` is in the `__dict__` of the alias; `oget` is `getattr(origin, attr)`. -/
@@ -114,8 +114,8 @@ def assertNever (r : R PStr) : R Ob := do
   let v ← r
   .error ("AssertionError", cs "Expected code to be unreachable, but got: " ++ if v.length > 100 then v.take 100 ++ cs "..." else v)
 def overloadDummy (_args : List Ob) (_kw : Kw) : R Ob := .error ("NotImplementedError", cs "You should not call an overloaded function. A series of @overload-decorated functions outside a stub module should always be followed by an implementation that is not @overload-ed.")
-/-- `final`, :2764-2797, `override`, :3805-3837 and `disjoint_base`, :2800-2820: `set attr` is `f.attr = True`, with `true` for a subclass of AttributeError or TypeError. -/
-def markF (attr : String) (caught : Bool) (set : PStr → Set) (f : Ob) : R Ob := match set (cs attr) with
+/-- `final`, :2764-2797, `override`, :3805-3837 and `disjoint_base`, :2800-2820: `set attr v` is `f.attr = v`, with `true` for a subclass of AttributeError or TypeError. -/
+def markF (attr : String) (caught : Bool) (set : PStr → Ob → Set) (f : Ob) : R Ob := match set (cs attr) (.val 1 1) with
   | some (b, e) => if b && caught then pure f else .error e
   | none => pure f
 def finalF := markF "__final__" true
@@ -126,9 +126,9 @@ def bO (b : Bool) : Ob := if b then .val 1 1 else .val 0 1
 def isProtocol (isType : Bool) (flag : Ob) (truth isProto : Bool) : Ob := if ¬ isType then bO false else if ¬ truth then flag else bO (!isProto)
 def protocolMembers (isP : Bool) (rep : R PStr) (attrs : R (List PStr)) : R (List PStr) := do
   if ¬ isP then tErr ((← rep) ++ cs " is not a Protocol") else return (← attrs).eraseDups
-/-- `dataclass_transform(...)(f)`: the dict that is assigned to `f.__dataclass_transform__`; an exception of this passes. -/
-def transform (eq order kwOnly frozen fields : Ob) (kwargs : Kw) (set : List (PStr × (Ob ⊕ Kw)) → Option Er) (f : Ob) : R Ob :=
-  match set [(cs "eq_default", .inl eq), (cs "order_default", .inl order), (cs "kw_only_default", .inl kwOnly), (cs "frozen_default", .inl frozen), (cs "field_specifiers", .inl fields), (cs "kwargs", .inr kwargs)] with
+/-- `dataclass_transform(...)(f)`: `set name d` is `setattr(f, name, d)`; an exception of this passes. -/
+def transform (eq order kwOnly frozen fields : Ob) (kwargs : Kw) (set : PStr → List (PStr × (Ob ⊕ Kw)) → Option Er) (f : Ob) : R Ob :=
+  match set (cs "__dataclass_transform__") [(cs "eq_default", .inl eq), (cs "order_default", .inl order), (cs "kw_only_default", .inl kwOnly), (cs "frozen_default", .inl frozen), (cs "field_specifiers", .inl fields), (cs "kwargs", .inr kwargs)] with
   | some e => .error e
   | none => pure f
 /-- `is_typeddict`; `isinst` is isinstance with a class of typing by its name. -/

@@ -552,8 +552,9 @@ def transform(h, a):
     if h["bad"]:
         return dec(make("v")())
     f = Fails()
-    assert dec(f) is f and list(vars(f)) == ["__dataclass_transform__"]
-    return json.dumps([[k, kwe(v) if k == "kwargs" else enc(v)] for k, v in f.__dataclass_transform__.items()], separators=(",", ":"), ensure_ascii=False)
+    assert dec(f) is f
+    (n, d), = vars(f).items()
+    return n + json.dumps([[k, kwe(v) if k == "kwargs" else enc(v)] for k, v in d.items()], separators=(",", ":"), ensure_ascii=False)
 
 
 def overload(h, a):

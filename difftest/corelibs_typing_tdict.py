@@ -17,6 +17,23 @@ KEYS = ["a", "b", "c", "d"]
 SETS = [("req", "__required_keys__"), ("opt", "__optional_keys__"), ("ro", "__readonly_keys__"), ("mu", "__mutable_keys__")]
 
 
+Ts = typing.TypeVarTuple("Ts")
+
+
+class BadBool:
+    def __bool__(self):
+        raise ValueError("bool")
+
+
+class BadRepr:
+    def __repr__(self):
+        raise KeyError("repr")
+
+
+BADB, BADR = BadBool(), BadRepr()
+encx = lambda v: ["s", "bad bool"] if v is BADB else ["s", "bad repr"] if v is BADR else ["s", v] if type(v) is str else enc(v)
+
+
 def qtree(rng, d=3):
     """An annotation with qualifiers, also in places where they do not count."""
     k = rng.random()
@@ -26,7 +43,7 @@ def qtree(rng, d=3):
     if type(x) is tuple:
         return x
     try:
-        return rng.choice([lambda: Required[x], lambda: NotRequired[x], lambda: ReadOnly[x], lambda: ReadOnly[x], lambda: Annotated[x, 1], lambda: Annotated[x, 1, 0], lambda: list[x], lambda: List[x]])()
+        return rng.choice([lambda: Required[x], lambda: NotRequired[x], lambda: ReadOnly[x], lambda: ReadOnly[x], lambda: Annotated[x, 1], lambda: Annotated[x, 1, 0], lambda: list[x], lambda: List[x], lambda: rng.choice([Required, NotRequired, ReadOnly])[typing.Unpack[Ts]][rng.choice([(), (x,), (x, int), (x, int, str)])]])()
     except TypeError:
         return x
 
@@ -95,20 +112,20 @@ def gen(rng, fn, h, a):
         if rng.random() < .05:
             ns["__slots__"] = 5
         if rng.random() < .3:
-            ns["__orig_bases__"] = (1,)
+            ns["__orig_bases__"] = rng.choice([(1,), None, (int, str)])
         kw = {}
         if rng.random() < .7:
-            kw["total"] = rng.choice([True, False, 1, 0])
+            kw["total"] = rng.choice([True, False, 1, 0, None, "x", BADB])
         if rng.random() < .25:
-            kw["closed"] = rng.choice([True, False, None])
+            kw["closed"] = rng.choice([True, False, None, "c", BADR])
         if rng.random() < .25:
-            kw["extra_items"] = rng.choice([int, None, NoExtra])
+            kw["extra_items"] = rng.choice([int, None, List[int], NoExtra, NoExtra])
         h.update(l=l, bs=bs, ns=ns, kw=kw, fmts=[1, 3, 4] + ([2] if not any(b is not Generic for b in bs) and "__annotate_func__" not in ns else []))
         fn_ = ns.get("__annotate_func__")
         call = lambda f, fmt, o=None: annotationlib.call_annotate_function(f, fmt, owner=o)
         with owned(object(), l):
-            a.update(bases=[{"isTD": type(b) is Meta, "isG": b is Generic, "gen": issubclass(b, Generic), **{k: sorted(b.__dict__.get(n, ())) for k, n in SETS}} for b in bs],
-                     closed=None if kw.get("closed") is None else repr(kw["closed"]), extra=kw.get("extra_items", NoExtra) is not NoExtra, total=bool(kw.get("total", True)), orig="__orig_bases__" in ns, made=out(lambda: type.__new__(type, "X", (dict,), {k: v for k, v in ns.items() if k == "__slots__"}) and None),
+            a.update(bases=[{"isTD": type(b) is Meta, "isG": b is Generic, "gen": issubclass(b, Generic), "id": ["s", b.__name__], **{k: sorted(b.__dict__.get(n, ())) for k, n in SETS}} for b in bs],
+                     closed=encx(kw.get("closed")), crep=out(lambda: repr(kw.get("closed"))), extra=None if kw.get("extra_items", NoExtra) is NoExtra else enc(kw["extra_items"]), total=encx(kw.get("total", True)), totalb=out(lambda: bool(kw.get("total", True))), orig=enc(ns["__orig_bases__"]) if "__orig_bases__" in ns else None, made=out(lambda: type.__new__(Meta, "X", (Generic, dict) if any(issubclass(b, Generic) for b in bs) else (dict,), {k: v for k, v in ns.items() if k in ("__slots__", "__orig_bases__")}) and None),
                      own=out(lambda: row(ns["__annotations__"] if "__annotations__" in ns else call(fn_, 3) if fn_ else {})), module=ns["__module__"], names=KEYS,
                      fs=[{"fmt": f, "bases": [out(lambda: row(call(b.__annotate__, f, b), encs)) for b in bs if type(b) is Meta and b.__annotate__ is not None], "own": out(lambda: row(call(fn_, f), encs)) if fn_ else None, "texts": out(lambda: row(annotationlib.annotations_to_string(ns.get("__annotations__", {})), encs)) if f == 4 else []} for f in h["fmts"]])
 
@@ -122,7 +139,13 @@ def res(f):
 
 def run(fn, h, a):
     if fn == "tdquals":
-        return [q._name for q in typing._get_typeddict_qualifiers(h["x"])]
+        l = []
+        try:
+            for q in typing._get_typeddict_qualifiers(h["x"]):
+                l.append(q._name)
+        except ValueError as e:
+            return [l, ["ValueError", str(e)]]
+        return [l, None]
     if fn == "tdsub":
         return issubclass(int, Meta("X", (), {}))
     if fn == "tdcall":
@@ -139,7 +162,7 @@ def run(fn, h, a):
         return seen[0]
     bs, ns, kw = h["bs"], h["ns"], h["kw"]
     td = Meta("X", bs, dict(ns), **kw)
-    assert td.__bases__ in ((dict,), (Generic, dict)) and td.__total__ is kw.get("total", True) and td.__closed__ is kw.get("closed") and td.__extra_items__ is kw.get("extra_items", NoExtra)
-    assert td.__orig_bases__ == ns.get("__orig_bases__", bs) and all(type(getattr(td, n)) is frozenset for _, n in SETS)
+    assert all(type(getattr(td, n)) is frozenset for _, n in SETS)
     with owned(td, h["l"]):
-        return [Generic in td.__bases__, "__orig_bases__" not in ns, *(sorted(getattr(td, n)) for _, n in SETS), [res(lambda: row(td.__annotate__(f), encs)) for f in h["fmts"]]]
+        o = td.__orig_bases__
+        return [[enc(b) for b in td.__bases__], enc(o) if "__orig_bases__" in ns else ["t", [["s", b.__name__] for b in o]], encx(td.__total__), encx(td.__closed__), None if td.__extra_items__ is NoExtra else enc(td.__extra_items__), *(sorted(getattr(td, n)) for _, n in SETS), [res(lambda: row(td.__annotate__(f), encs)) for f in h["fmts"]]]

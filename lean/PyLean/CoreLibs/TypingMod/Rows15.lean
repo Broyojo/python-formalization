@@ -81,11 +81,11 @@ theorem unpackedRow_proven : UnpackedRow := ⟨⟨unpackedE, iterE', litHashE, l
 
 /-! ### Decorators and short functions -/
 
-/-- `final(f)` and `override(f)`: one assignment of True, to `f.__final__` or `f.__override__`; an AttributeError or TypeError of it is dropped; every other exception passes; the result is `f`. -/
-def MarkIs (attr : String) (caught : Bool) (i : (PStr → Set) × Ob) (r : R Ob) : Prop := (∀ e, i.1 (cs attr) = some (false, e) → r = .error e) ∧ (∀ e, i.1 (cs attr) = some (true, e) → r = if caught = true then .ok i.2 else .error e) ∧ (i.1 (cs attr) = none → r = .ok i.2)
+/-- `final(f)` and `override(f)`: one assignment, of True (`.val 1 1`) to `f.__final__` or `f.__override__`; an AttributeError or TypeError of it is dropped; every other exception passes; the result is `f`. -/
+def MarkIs (attr : String) (caught : Bool) (i : (PStr → Ob → Set) × Ob) (r : R Ob) : Prop := (∀ e, i.1 (cs attr) (.val 1 1) = some (false, e) → r = .error e) ∧ (∀ e, i.1 (cs attr) (.val 1 1) = some (true, e) → r = if caught = true then .ok i.2 else .error e) ∧ (i.1 (cs attr) (.val 1 1) = none → r = .ok i.2)
 theorem markE (attr : String) (caught : Bool) : OnlyP (MarkIs attr caught) (fun i => markF attr caught i.1 i.2) := by
   rintro ⟨s, f⟩ r; unfold MarkIs markF; dsimp only
-  rcases s (cs attr) with _ | ⟨_ | _, e⟩ <;> cases caught <;> simp [pure, Except.pure]
+  rcases s (cs attr) (.val 1 1) with _ | ⟨_ | _, e⟩ <;> cases caught <;> simp [pure, Except.pure]
 /-- The text of the AssertionError has the repr, of which more than 100 characters are cut to the first 100 and `...`; an exception of repr passes. -/
 def NeverIs (i : R PStr) (r : R Ob) : Prop := After i r fun v => (v.length ≤ 100 → r = .error ("AssertionError", cs "Expected code to be unreachable, but got: " ++ v)) ∧
   (100 < v.length → ∃ u w, v = u ++ w ∧ u.length = 100 ∧ r = .error ("AssertionError", cs "Expected code to be unreachable, but got: " ++ (u ++ cs "...")))
@@ -113,10 +113,10 @@ theorem membersIs (i : Bool × R PStr × R (List PStr)) : MembersIs i (protocolM
     cases l with
     | error e => exact ⟨fun _ h => by cases h; rfl, fun _ h => by cases h⟩
     | ok l => exact ⟨fun _ h => (by cases h), fun _ h => by cases h; exact ⟨_, rfl, nodup_eraseDups' _ _ (Nat.le_refl _), fun s => mem_eraseDups' _ _⟩⟩
-/-- One assignment of a dict with these six keys in this order; an exception of it passes; the result is the decorated object. -/
-def TransIs (i : (Ob × Ob × Ob × Ob × Ob × Kw) × (List (PStr × (Ob ⊕ Kw)) → Option Er) × Ob) (r : R Ob) : Prop :=
-  ∀ d, d.map (·.1) = [cs "eq_default", cs "order_default", cs "kw_only_default", cs "frozen_default", cs "field_specifiers", cs "kwargs"] → d.map (·.2) = [.inl i.1.1, .inl i.1.2.1, .inl i.1.2.2.1, .inl i.1.2.2.2.1, .inl i.1.2.2.2.2.1, .inr i.1.2.2.2.2.2] → (∀ e, i.2.1 d = some e → r = .error e) ∧ (i.2.1 d = none → r = .ok i.2.2)
-def transF (i : (Ob × Ob × Ob × Ob × Ob × Kw) × (List (PStr × (Ob ⊕ Kw)) → Option Er) × Ob) : R Ob := transform i.1.1 i.1.2.1 i.1.2.2.1 i.1.2.2.2.1 i.1.2.2.2.2.1 i.1.2.2.2.2.2 i.2.1 i.2.2
+/-- One assignment, to `__dataclass_transform__`, of a dict with these six keys in this order; an exception of it passes; the result is the decorated object. -/
+def TransIs (i : (Ob × Ob × Ob × Ob × Ob × Kw) × (PStr → List (PStr × (Ob ⊕ Kw)) → Option Er) × Ob) (r : R Ob) : Prop :=
+  ∀ d, d.map (·.1) = [cs "eq_default", cs "order_default", cs "kw_only_default", cs "frozen_default", cs "field_specifiers", cs "kwargs"] → d.map (·.2) = [.inl i.1.1, .inl i.1.2.1, .inl i.1.2.2.1, .inl i.1.2.2.2.1, .inl i.1.2.2.2.2.1, .inr i.1.2.2.2.2.2] → (∀ e, i.2.1 (cs "__dataclass_transform__") d = some e → r = .error e) ∧ (i.2.1 (cs "__dataclass_transform__") d = none → r = .ok i.2.2)
+def transF (i : (Ob × Ob × Ob × Ob × Ob × Kw) × (PStr → List (PStr × (Ob ⊕ Kw)) → Option Er) × Ob) : R Ob := transform i.1.1 i.1.2.1 i.1.2.2.1 i.1.2.2.2.1 i.1.2.2.2.2.1 i.1.2.2.2.2.2 i.2.1 i.2.2
 theorem transE : OnlyP TransIs transF := by
   rintro ⟨⟨a, b, c, d, e, k⟩, set, f⟩ r; unfold TransIs transF transform; dsimp only
   have one : ∀ x : List (PStr × (Ob ⊕ Kw)), x.map (·.1) = [cs "eq_default", cs "order_default", cs "kw_only_default", cs "frozen_default", cs "field_specifiers", cs "kwargs"] → x.map (·.2) = [.inl a, .inl b, .inl c, .inl d, .inl e, .inr k] →
@@ -133,7 +133,7 @@ theorem transE : OnlyP TransIs transF := by
   · intro h
     have := h [(cs "eq_default", .inl a), (cs "order_default", .inl b), (cs "kw_only_default", .inl c), (cs "frozen_default", .inl d), (cs "field_specifiers", .inl e), (cs "kwargs", .inr k)] rfl rfl
     revert this
-    cases set [(cs "eq_default", .inl a), (cs "order_default", .inl b), (cs "kw_only_default", .inl c), (cs "frozen_default", .inl d), (cs "field_specifiers", .inl e), (cs "kwargs", .inr k)] with
+    cases set (cs "__dataclass_transform__") [(cs "eq_default", .inl a), (cs "order_default", .inl b), (cs "kw_only_default", .inl c), (cs "frozen_default", .inl d), (cs "field_specifiers", .inl e), (cs "kwargs", .inr k)] with
     | none => intro this; exact this.2 rfl
     | some x => intro this; exact this.1 x rfl
   · rintro rfl x h1 h2; rw [one x h1 h2]
@@ -146,27 +146,27 @@ def ConstFns : Prop := (∀ t v, castF t v = .ok v) ∧ (∀ v t, assertType v t
   ¬ (∀ t v, castF t v = .ok t) ∧ ¬ (∀ v t, assertType v t = .ok t) ∧ ¬ (∀ q o, revealType q o = ([], o)) ∧ ¬ (∀ a k, overloadDummy a k = .ok .none) ∧ ¬ (∀ isinst t, isTypedDict isinst t = isinst t (cs "dict")) ∧ ¬ (∀ o, pickleArgs o = pickleKwargs o) ∧ ¬ (∀ n q, warnNoTps n q = warnNoTps q q)
 theorem constFns : ConstFns := ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ => rfl, fun _ _ => rfl, fun h => absurd (h intT strT) (by decide +kernel), fun h => absurd (h intT strT) (by decide +kernel), fun h => absurd (h [] intT) (by decide +kernel),
   fun h => absurd (h [] []) (by decide +kernel), fun h => absurd (h (fun _ s => .ok (s = cs "dict")) intT) (by decide +kernel), fun h => absurd (h intT) (by decide +kernel), fun h => absurd (h [97] []) (by decide +kernel)⟩
-def setE (s : String) (c : Bool) (a : PStr) : Set := if a = cs s then some (c, "E", []) else none
-/-- Wrong `final`: each exception is dropped; none is; another attribute. `override` and `disjoint_base` in place of it and each other. Wrong `assert_never`: never cut; cut at 99; no error for a repr that fails. Wrong `is_protocol`: False in place of the value; true for Protocol; no look at the class. Wrong `get_protocol_members`: no error; the names with repetitions. Wrong `dataclass_transform`: two options exchanged; the keywords left out; the exception dropped. -/
+def setE (s : String) (c : Bool) (a : PStr) (v : Ob) : Set := if a = cs s ∧ v = .val 1 1 then some (c, "E", []) else none
+/-- Wrong `final`: each exception is dropped; none is; another attribute; the value False. `override` and `disjoint_base` in place of it and each other. Wrong `assert_never`: never cut; cut at 99; no error for a repr that fails. Wrong `is_protocol`: False in place of the value; true for Protocol; no look at the class. Wrong `get_protocol_members`: no error; the names with repetitions. Wrong `dataclass_transform`: two options exchanged; the keywords left out; the exception dropped; another attribute. -/
 theorem decoWrong : (let S := MarkIs "__final__" true;
-      ¬ OnlyP S (fun i => .ok i.2) ∧ ¬ OnlyP S (fun i => markF "__final__" false i.1 i.2) ∧ ¬ OnlyP S (fun i => overrideF i.1 i.2)) ∧
+      ¬ OnlyP S (fun i => .ok i.2) ∧ ¬ OnlyP S (fun i => markF "__final__" false i.1 i.2) ∧ ¬ OnlyP S (fun i => overrideF i.1 i.2) ∧ ¬ OnlyP S (fun i => markF "__final__" true (fun a _ => i.1 a (.val 0 1)) i.2)) ∧
     (let S := MarkIs "__override__" true;
-      ¬ OnlyP S (fun i => .ok i.2) ∧ ¬ OnlyP S (fun i => markF "__override__" false i.1 i.2) ∧ ¬ OnlyP S (fun i => finalF i.1 i.2)) ∧
+      ¬ OnlyP S (fun i => .ok i.2) ∧ ¬ OnlyP S (fun i => markF "__override__" false i.1 i.2) ∧ ¬ OnlyP S (fun i => finalF i.1 i.2) ∧ ¬ OnlyP S (fun i => markF "__override__" true (fun a _ => i.1 a (.val 0 1)) i.2)) ∧
     (let S := MarkIs "__disjoint_base__" false;
-      ¬ OnlyP S (fun i => .ok i.2) ∧ ¬ OnlyP S (fun i => markF "__disjoint_base__" true i.1 i.2) ∧ ¬ OnlyP S (fun i => finalF i.1 i.2)) ∧
+      ¬ OnlyP S (fun i => .ok i.2) ∧ ¬ OnlyP S (fun i => markF "__disjoint_base__" true i.1 i.2) ∧ ¬ OnlyP S (fun i => finalF i.1 i.2) ∧ ¬ OnlyP S (fun i => markF "__disjoint_base__" false (fun a _ => i.1 a (.val 0 1)) i.2)) ∧
     (let S := NeverIs; let f := fun (n : Nat) (i : R PStr) => (do let v ← i; .error ("AssertionError", cs "Expected code to be unreachable, but got: " ++ if v.length > n then v.take n ++ cs "..." else v) : R Ob);
       ¬ OnlyP S (f 200) ∧ ¬ OnlyP S (f 99) ∧ ¬ OnlyP S (fun i => assertNever (match i with | .error _ => .ok [] | i => i))) ∧
     (let S := ProtoIs;
       ¬ OnlyP S (fun i => if i.1 && i.2.2.1 && !i.2.2.2 then .val 1 1 else .val 0 1) ∧ ¬ OnlyP S (fun i => isProtocol i.1 i.2.1 i.2.2.1 false) ∧ ¬ OnlyP S (fun i => isProtocol true i.2.1 i.2.2.1 i.2.2.2)) ∧
     (¬ (∀ i, MembersIs i i.2.2) ∧ ¬ (∀ i, MembersIs i (protocolMembers true i.2.1 i.2.2)) ∧ ¬ (∀ i, MembersIs i (protocolMembers i.1 (.ok []) i.2.2))) ∧
     (let S := TransIs;
-      ¬ OnlyP S (fun i => transF ((i.1.2.1, i.1.1, i.1.2.2), i.2)) ∧ ¬ OnlyP S (fun i => transF ((i.1.1, i.1.2.1, i.1.2.2.1, i.1.2.2.2.1, i.1.2.2.2.2.1, []), i.2)) ∧ ¬ OnlyP S (fun i => .ok i.2.2)) := by
-  refine ⟨⟨notOnlyP (markE _ _) (setE "__final__" false, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__final__" true, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__final__" false, intT) (by decide +kernel)⟩,
-    ⟨notOnlyP (markE _ _) (setE "__override__" false, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__override__" true, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__override__" false, intT) (by decide +kernel)⟩,
-    ⟨notOnlyP (markE _ _) (setE "__disjoint_base__" true, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__disjoint_base__" true, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__disjoint_base__" true, intT) (by decide +kernel)⟩,
+      ¬ OnlyP S (fun i => transF ((i.1.2.1, i.1.1, i.1.2.2), i.2)) ∧ ¬ OnlyP S (fun i => transF ((i.1.1, i.1.2.1, i.1.2.2.1, i.1.2.2.2.1, i.1.2.2.2.2.1, []), i.2)) ∧ ¬ OnlyP S (fun i => .ok i.2.2) ∧ ¬ OnlyP S (fun i => transF (i.1, fun _ => i.2.1 (cs "__transform__"), i.2.2))) := by
+  refine ⟨⟨notOnlyP (markE _ _) (setE "__final__" false, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__final__" true, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__final__" false, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__final__" false, intT) (by decide +kernel)⟩,
+    ⟨notOnlyP (markE _ _) (setE "__override__" false, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__override__" true, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__override__" false, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__override__" false, intT) (by decide +kernel)⟩,
+    ⟨notOnlyP (markE _ _) (setE "__disjoint_base__" true, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__disjoint_base__" true, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__disjoint_base__" true, intT) (by decide +kernel), notOnlyP (markE _ _) (setE "__disjoint_base__" true, intT) (by decide +kernel)⟩,
     ⟨notOnlyP neverE (.ok (List.replicate 101 97)) (by decide +kernel), notOnlyP neverE (.ok (List.replicate 100 97)) (by decide +kernel), notOnlyP neverE (.error ("E", [])) (by decide +kernel)⟩,
     ⟨notOnlyP protoE (true, .none, false, false) (by decide +kernel), notOnlyP protoE (true, .none, true, true) (by decide +kernel), notOnlyP protoE (false, .none, true, false) (by decide +kernel)⟩, ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩,
-    ⟨notOnlyP transE ((intT, strT, intT, intT, intT, []), fun d => if d.head? = some (cs "eq_default", .inl intT) then none else some ("E", []), intT) (by decide +kernel), notOnlyP transE ((intT, strT, intT, intT, intT, [([], intT)]), fun d => if d.getLast? = some (cs "kwargs", .inr []) then none else some ("E", []), intT) (by decide +kernel), notOnlyP transE ((intT, strT, intT, intT, intT, []), fun _ => some ("E", []), intT) (by decide +kernel)⟩⟩
+    ⟨notOnlyP transE ((intT, strT, intT, intT, intT, []), fun _ d => if d.head? = some (cs "eq_default", .inl intT) then none else some ("E", []), intT) (by decide +kernel), notOnlyP transE ((intT, strT, intT, intT, intT, [([], intT)]), fun _ d => if d.getLast? = some (cs "kwargs", .inr []) then none else some ("E", []), intT) (by decide +kernel), notOnlyP transE ((intT, strT, intT, intT, intT, []), fun _ _ => some ("E", []), intT) (by decide +kernel), notOnlyP transE ((intT, strT, intT, intT, intT, []), fun n _ => if n = cs "__transform__" then none else some ("E", []), intT) (by decide +kernel)⟩⟩
   · have := (h (true, .ok [], .ok [[], []])).2 rfl; obtain ⟨m, e, h, _⟩ := this.2 _ rfl; cases e; revert h; decide +kernel
   · have := (h (false, .ok [], .ok [])).1 rfl; have := this.2 _ rfl; revert this; decide +kernel
   · have := (h (false, .ok [97], .ok [])).1 rfl; have := this.2 _ rfl; revert this; decide +kernel

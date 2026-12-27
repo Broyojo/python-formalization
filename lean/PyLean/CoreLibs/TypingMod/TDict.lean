@@ -9,26 +9,40 @@ open PyLean.CoreLibs.Cli (PStr cs)
 variable (E : Env)
 
 /-- `_get_typeddict_qualifiers`, :3154-3173; the number bounds the nesting. -/
-def qualsF : Nat → Ob → List String
-  | 0, _ => []
-  | n + 1, t => match getOrigin E t, getArgs t with
-    | .form "Annotated", a :: _ => qualsF n a
-    | .form "Required", [a] => "Required" :: qualsF n a
-    | .form "NotRequired", [a] => "NotRequired" :: qualsF n a
-    | .form "ReadOnly", [a] => "ReadOnly" :: qualsF n a
-    | _, _ => []
-def quals (t : Ob) : List String := qualsF E (depth t) t
+def unpackOne (l : List Ob) : R Ob := match l with
+  | [a] => .ok a
+  | [] => .error ("ValueError", cs "not enough values to unpack (expected 1, got 0)")
+  | l => .error ("ValueError", cs "too many values to unpack (expected 1, got " ++ cs (toString l.length) ++ cs ")")
+/-- The qualifiers that are yielded, and the exception of `(annotation_type,) = get_args(annotation_type)` that ends the generator. -/
+abbrev Qs := List String × Option Er
+def qualsF : Nat → Ob → Qs
+  | 0, _ => ([], none)
+  | n + 1, t =>
+    let next (s : String) : Qs := match unpackOne (getArgs t) with
+      | .ok a => let r := qualsF n a; (s :: r.1, r.2)
+      | .error e => ([s], some e)
+    match getOrigin E t with
+    | .form "Annotated" => match getArgs t with
+      | a :: _ => qualsF n a
+      | [] => ([], none)
+    | .form "Required" => next "Required"
+    | .form "NotRequired" => next "NotRequired"
+    | .form "ReadOnly" => next "ReadOnly"
+    | _ => ([], none)
+def qualsR (t : Ob) : Qs := qualsF E (depth t) t
+def quals (t : Ob) : List String := (qualsR E t).1
 /-- The four sets of keys, each as the question whether a name is in it. -/
 structure K4 where
   req : PStr → Bool := fun _ => false
   opt : PStr → Bool := fun _ => false
   ro : PStr → Bool := fun _ => false
   mu : PStr → Bool := fun _ => false
-/-- A base: its metaclass is that of TypedDict; it is Generic; it is a subclass of Generic; the sets in its `__dict__`, or empty ones. -/
+/-- A base: its metaclass is that of TypedDict; it is Generic; it is a subclass of Generic; the object; the sets in its `__dict__`, or empty ones. -/
 structure TB where
   isTD : Bool
   isG : Bool
   gen : Bool
+  id : Ob
   keys : K4
 /-- One turn of the loop over the bases, :3225-3235. -/
 def baseStep (s : K4) (b : TB) : K4 where
@@ -38,43 +52,57 @@ def baseStep (s : K4) (b : TB) : K4 where
   mu k := s.mu k || b.keys.mu k
 def add (f : PStr → Bool) (a : PStr) : PStr → Bool := fun k => k = a || f k
 def drop (f : PStr → Bool) (a : PStr) : PStr → Bool := fun k => !decide (k = a) && f k
-def isReq (total : Bool) (t : Ob) : Bool := if "Required" ∈ quals E t then true else if "NotRequired" ∈ quals E t then false else total
+def isReq (total : R Bool) (t : Ob) : Bool := if "Required" ∈ quals E t then true else if "NotRequired" ∈ quals E t then false else total = .ok true
+/-- What `set(_get_typeddict_qualifiers(...))` raises, or `if is_required` where `is_required` is `total`, :3238-3246. -/
+def keyErr (total : R Bool) (t : Ob) : Option Er := match (qualsR E t).2, total with
+  | some e, _ => some e
+  | none, .error e => if "Required" ∈ quals E t ∨ "NotRequired" ∈ quals E t then none else some e
+  | none, .ok _ => none
 /-- One turn of the loop over the own annotations, :3237-3262. -/
-def ownStep (total : Bool) (s : K4) (p : PStr × Ob) : R K4 :=
+def ownStep (total : R Bool) (s : K4) (p : PStr × Ob) : R K4 :=
+  match keyErr E total p.2 with
+  | some e => .error e
+  | none =>
   let s := if isReq E total p.2 then { s with req := add s.req p.1, opt := drop s.opt p.1 } else { s with opt := add s.opt p.1, req := drop s.req p.1 }
   if "ReadOnly" ∈ quals E p.2 then
     if s.mu p.1 then tErr (cs "Cannot override mutable key " ++ E.sRep p.1 ++ cs " with read-only key")
     else .ok { s with ro := add s.ro p.1 }
   else .ok { s with mu := add s.mu p.1, ro := drop s.ro p.1 }
-/-- The arguments: the bases; the repr of `closed` if it is not None; that `extra_items` is given; `total`; that the new class has `__orig_bases__`; the outcome of `type.__new__`; the own annotations; the module and the new class as an owner. -/
+/-- The arguments: the bases; `closed` and its repr; `extra_items`, none for NoExtraItems; `total` and its truth; `__orig_bases__` of the class body, if it is there; the outcome of `type.__new__`; the own annotations; the module and the new class as an owner. -/
 structure TDin where
   bases : List TB
-  closed : Option PStr
-  extra : Bool
-  total : Bool
-  orig : Bool
+  closed : Ob
+  closedRep : R PStr
+  extra : Option Ob
+  total : Ob
+  totalB : R Bool
+  orig : Option Ob
   made : R Unit
   own : R Ns
   module : Option PStr
   owner : Option Nat
-/-- The new class: Generic is a base before dict; `__orig_bases__` is assigned; the four sets; the own annotations after `_type_check`. -/
+abbrev dictT : Ob := .cls 10
+/-- The new class: `__bases__`; `__orig_bases__`; the four sets; the own annotations after `_type_check`, which its `__annotate__` reads; `__total__`, `__closed__`, and `__extra_items__`, none for NoExtraItems. -/
 structure TD where
-  generic : Bool
-  setOrig : Bool
+  bases : List Ob
+  orig : Ob
   keys : K4
   checked : Ns
+  total : Ob
+  closed : Ob
+  extra : Option Ob
 def tdMsg : PStr := cs "TypedDict('Name', {f0: t0, f1: t1, ...}); each t must be a type"
 def checkAll (module : Option PStr) (owner : Option Nat) (l : Ns) : R Ns := l.mapM fun p => do pure (p.1, ← typeCheck E p.2 { msg := tdMsg, module := module, owner := owner })
 /-- `_TypedDictMeta.__new__`, :3177-3305. -/
 def typedDict (i : TDin) : R TD :=
   if i.bases.any fun b => !b.isTD && !b.isG then tErr (cs "cannot inherit from both a TypedDict type and a non-TypedDict base class")
-  else if i.closed ≠ none ∧ i.extra = true then tErr (cs "Cannot combine closed=" ++ i.closed.getD [] ++ cs " and extra_items")
+  else if i.closed ≠ .none ∧ i.extra ≠ none then (do let c ← i.closedRep; tErr (cs "Cannot combine closed=" ++ c ++ cs " and extra_items"))
   else do
     let _ ← i.made
     let own ← i.own
     let l ← checkAll E i.module i.owner own
-    let k ← l.foldlM (ownStep E i.total) (i.bases.foldl baseStep {})
-    pure ⟨i.bases.any (·.gen), !i.orig, k, l⟩
+    let k ← l.foldlM (ownStep E i.totalB) (i.bases.foldl baseStep {})
+    pure ⟨if i.bases.any (·.gen) then [generic, dictT] else [dictT], i.orig.getD (.tup (i.bases.map (·.id))), k, l, i.total, i.closed, i.extra⟩
 /-- What the `__annotate__` that it makes reads, :3269-3295, for one format: the annotations of each base but Generic that has an `__annotate__`; what the own function gives, if there is one; the own annotations as texts; those of `own_checked_annotations`. -/
 structure TA where
   bases : List (R Ns)

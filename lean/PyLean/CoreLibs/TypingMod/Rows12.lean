@@ -81,19 +81,19 @@ theorem anyRow_proven : AnyRow :=
 
 /-! ### Aliases -/
 
-/-- Everything `alias(*args, **kw)` asks: the alias; `origin.__name__`; the call of the origin; the assignment of `__orig_class__`; the arguments. -/
-abbrev CallQ := BA × R PStr × (List Ob → Kw → R Ob) × (Ob → BA → Set) × List Ob × Kw
+/-- Everything `alias(*args, **kw)` asks: the alias; `origin.__name__`; the call of the origin; the assignment of an attribute of the result, by its name; the arguments. -/
+abbrev CallQ := BA × R PStr × (List Ob → Kw → R Ob) × (Ob → PStr → BA → Set) × List Ob × Kw
 /-- Without `_inst` a TypeError with both names. Else the origin is called with the same arguments; an exception of it passes; of the result `__orig_class__` is set to the alias, and an Exception of this is dropped; the result is that of the origin. -/
 def BaseCallIs (i : CallQ) (r : R Ob) : Prop :=
   (i.1.inst = false → After i.2.1 r fun n => r = .error ("TypeError", cs "Type " ++ i.1.name.getD (cs "None") ++ cs " cannot be instantiated; use " ++ n ++ cs "() instead")) ∧
-  (i.1.inst = true → After (i.2.2.1 i.2.2.2.2.1 i.2.2.2.2.2) r fun v => (∀ e, i.2.2.2.1 v i.1 = some (false, e) → r = .error e) ∧ ((∀ e, i.2.2.2.1 v i.1 ≠ some (false, e)) → r = .ok v))
+  (i.1.inst = true → After (i.2.2.1 i.2.2.2.2.1 i.2.2.2.2.2) r fun v => (∀ e, i.2.2.2.1 v (cs "__orig_class__") i.1 = some (false, e) → r = .error e) ∧ ((∀ e, i.2.2.2.1 v (cs "__orig_class__") i.1 ≠ some (false, e)) → r = .ok v))
 theorem baseCallE : OnlyP BaseCallIs (fun i => baseCall i.1 i.2.1 i.2.2.1 i.2.2.2.1 i.2.2.2.2.1 i.2.2.2.2.2) := by
   rintro ⟨⟨o, n, b⟩, nm, call, set, args, kw⟩ r; unfold BaseCallIs baseCall; dsimp only
   cases b
   · simp only [true_implies, Bool.false_eq_true, false_implies, and_true, not_false_eq_true, if_true]; exact after_iff _ _ _
   · simp only [Bool.true_eq_false, false_implies, true_implies, true_and, not_true_eq_false, if_false]
     rw [← after_iff]; refine after_congr fun v => ?_
-    rcases set v ⟨o, n, true⟩ with _ | ⟨_ | _, e⟩ <;> simp [pure, Except.pure]
+    rcases set v (cs "__orig_class__") ⟨o, n, true⟩ with _ | ⟨_ | _, e⟩ <;> simp [pure, Except.pure]
 /-- `alias.attr` where the alias has no such attribute itself. -/
 abbrev GetQ := BA × Bool × R PStr × (PStr → R Ob) × PStr
 /-- For `__name__` and `__qualname__` the name of the alias, or without one (or with an empty one) `origin.__name__`; else, for no dunder, the attribute of the origin, if the alias has its `__origin__` already; else an AttributeError. -/
@@ -137,14 +137,15 @@ theorem dirIs (sup orig : List PStr) : DirIs (sup, orig) (baseDir sup orig) := b
 def baI : BA := ⟨intT, none, true⟩
 def baL : BA := ⟨intT, some (cs "L"), false⟩
 def okC (l : List Ob) (k : Kw) : R Ob := .ok (.tup (l ++ k.map (·.2)))
-def setN (_ : Ob) (_ : BA) : Set := none
-def setX (_ : Ob) (_ : BA) : Set := some (true, "ValueError", [])
-def setK (_ : Ob) (_ : BA) : Set := some (false, "KeyboardInterrupt", [])
+def setN (_ : Ob) (_ : PStr) (_ : BA) : Set := none
+def setX (_ : Ob) (_ : PStr) (_ : BA) : Set := some (true, "ValueError", [])
+def setK (_ : Ob) (n : PStr) (_ : BA) : Set := if n = cs "__orig_class__" then some (false, "KeyboardInterrupt", []) else none
 def ogI (s : PStr) : R Ob := .ok (.str s)
 def setS (b : Bool) (s : PStr) (_ : Ob) : R Unit := .error (if b then "self" else "origin", s)
-/-- Wrong `__call__`: `_inst` has no effect; the keywords are lost; an exception of the assignment passes; each is dropped, KeyboardInterrupt too. Wrong `__getattr__`: the name of the origin always; a dunder is asked of the origin; the origin is asked before it is there; no name for an `_AnnotatedAlias`, and that of the origin. Wrong `__setattr__`: always the alias; always the origin; `_defaults` goes to the origin. Wrong `__dir__`: with the dunders of the origin; without the names of the alias; a name twice. -/
+/-- Wrong `__call__`: `_inst` has no effect; the keywords are lost; an exception of the assignment passes; each is dropped, KeyboardInterrupt too; another attribute. Wrong `__getattr__`: the name of the origin always; a dunder is asked of the origin; the origin is asked before it is there; no name for an `_AnnotatedAlias`, and that of the origin. Wrong `__setattr__`: always the alias; always the origin; `_defaults` goes to the origin. Wrong `__dir__`: with the dunders of the origin; without the names of the alias; a name twice. -/
 theorem baseWrong : (let S := BaseCallIs; let f := fun (i : CallQ) => baseCall i.1 i.2.1 i.2.2.1 i.2.2.2.1 i.2.2.2.2.1 i.2.2.2.2.2
-      ¬ OnlyP S (fun i => f ({ i.1 with inst := true }, i.2)) ∧ ¬ OnlyP S (fun i => f (i.1, i.2.1, i.2.2.1, i.2.2.2.1, i.2.2.2.2.1, [])) ∧ ¬ OnlyP S (fun i => do let v ← f i; match i.2.2.2.1 v i.1 with | some (_, e) => .error e | none => .ok v) ∧ ¬ OnlyP S (fun i => f (i.1, i.2.1, i.2.2.1, fun _ _ => none, i.2.2.2.2))) ∧
+      ¬ OnlyP S (fun i => f ({ i.1 with inst := true }, i.2)) ∧ ¬ OnlyP S (fun i => f (i.1, i.2.1, i.2.2.1, i.2.2.2.1, i.2.2.2.2.1, [])) ∧ ¬ OnlyP S (fun i => do let v ← f i; match i.2.2.2.1 v (cs "__orig_class__") i.1 with | some (_, e) => .error e | none => .ok v) ∧ ¬ OnlyP S (fun i => f (i.1, i.2.1, i.2.2.1, fun _ _ _ => none, i.2.2.2.2)) ∧
+      ¬ OnlyP S (fun i => f (i.1, i.2.1, i.2.2.1, fun v _ a => i.2.2.2.1 v (cs "__origin__") a, i.2.2.2.2))) ∧
     (let S := BaseGetIs; let f := fun (i : GetQ) => baseGetattr i.1 i.2.1 i.2.2.1 i.2.2.2.1 i.2.2.2.2;
       ¬ OnlyP S (fun i => f ({ i.1 with name := none }, i.2)) ∧ ¬ OnlyP S (fun i => match f i with | .error _ => i.2.2.2.1 i.2.2.2.2 | r => r) ∧ ¬ OnlyP S (fun i => f (i.1, true, i.2.2))) ∧
     (let S := AnnGetIs; let f := fun (i : GetQ) => annGetattr i.1 i.2.1 i.2.2.1 i.2.2.2.1 i.2.2.2.2;
@@ -152,7 +153,7 @@ theorem baseWrong : (let S := BaseCallIs; let f := fun (i : CallQ) => baseCall i
     (let S := BaseSetIs;
       ¬ OnlyP S (fun i => i.1 true i.2.1 i.2.2) ∧ ¬ OnlyP S (fun i => i.1 false i.2.1 i.2.2) ∧ ¬ OnlyP S (fun i => if i.2.1 = cs "_defaults" then i.1 false i.2.1 i.2.2 else baseSetattr i.1 i.2.1 i.2.2)) ∧
     (¬ (∀ a b, DirIs (a, b) (a ++ b).eraseDups) ∧ ¬ (∀ a b, DirIs (a, b) (baseDir [] b)) ∧ ¬ (∀ a b, DirIs (a, b) (a ++ b.filter fun s => !dunder s))) := by
-  refine ⟨⟨notOnlyP baseCallE (baL, .ok [], okC, setN, [], []) (by decide +kernel), notOnlyP baseCallE (baI, .ok [], okC, setN, [], [([], .none)]) (by decide +kernel), notOnlyP baseCallE (baI, .ok [], okC, setX, [], []) (by decide +kernel), notOnlyP baseCallE (baI, .ok [], okC, setK, [], []) (by decide +kernel)⟩,
+  refine ⟨⟨notOnlyP baseCallE (baL, .ok [], okC, setN, [], []) (by decide +kernel), notOnlyP baseCallE (baI, .ok [], okC, setN, [], [([], .none)]) (by decide +kernel), notOnlyP baseCallE (baI, .ok [], okC, setX, [], []) (by decide +kernel), notOnlyP baseCallE (baI, .ok [], okC, setK, [], []) (by decide +kernel), notOnlyP baseCallE (baI, .ok [], okC, setK, [], []) (by decide +kernel)⟩,
     ⟨notOnlyP baseGetE (baL, true, .ok [], ogI, cs "__name__") (by decide +kernel), notOnlyP baseGetE (baL, true, .ok [], ogI, cs "__x__") (by decide +kernel), notOnlyP baseGetE (baL, false, .ok [], ogI, cs "x") (by decide +kernel)⟩,
     ⟨notOnlyP annGetE (baL, true, .ok [], ogI, cs "__name__") (by decide +kernel), notOnlyP annGetE (baL, true, .ok [], ogI, cs "__x__") (by decide +kernel), notOnlyP annGetE (baL, false, .ok [], ogI, cs "x") (by decide +kernel)⟩,
     ⟨notOnlyP baseSetE (setS, cs "x", .none) (by decide +kernel), notOnlyP baseSetE (setS, cs "__x__", .none) (by decide +kernel), notOnlyP baseSetE (setS, cs "_defaults", .none) (by decide +kernel)⟩, fun h => ?_, fun h => ?_, fun h => ?_⟩

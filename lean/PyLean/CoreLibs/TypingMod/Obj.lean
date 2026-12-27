@@ -134,9 +134,10 @@ variable (E : Env)
 
 /-! ### `==` and the hash -/
 
-/-- `(a, type(a))` and `(b, type(b))` have one type, for two equal objects. -/
+/-- `type(a) is type(b)`, for two equal objects: only another object and an alias of typing can be equal to one of another class. -/
 def sameTy : Ob → Ob → Bool
   | .val _ t, .val _ u => t = u
+  | .gen k _ _ _ _, .gen k' _ _ _ _ => k = k'
   | _, _ => true
 /-- `a == b` (with `loose`), or that the two are one key of a dict: equal and with the same hash. The number bounds the nesting. The two differ in one place: `_GenericAlias.__eq__` takes an `_AnnotatedAlias` for an alias of its origin with this origin as its argument, so `List[list] == Annotated[list, 1]`. The arguments of a union and of a `Literal` are compared as sets, so as keys. An alias with the origin `Literal` is a `_LiteralGenericAlias`. -/
 def eqF : Bool → Nat → Ob → Ob → Bool
