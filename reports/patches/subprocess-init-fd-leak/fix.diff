@@ -1,0 +1,83 @@
+diff --git a/Lib/subprocess.py b/Lib/subprocess.py
+index fea2f00..09b2bce 100644
+--- a/Lib/subprocess.py
++++ b/Lib/subprocess.py
+@@ -1226,14 +1226,20 @@ class Popen:
+             if errread != -1:
+                 errread = msvcrt.open_osfhandle(errread.Detach(), 0)
+ 
++        # Our ends of the pipes for which no file has been opened yet.
++        # A descriptor is removed before io.open(), which may close it when
++        # it fails: closing it twice could hit a file of another thread.
++        unopened_fds = [fd for fd in (p2cwrite, c2pread, errread) if fd != -1]
+         try:
+             if p2cwrite != -1:
++                unopened_fds.remove(p2cwrite)
+                 self.stdin = io.open(p2cwrite, 'wb', bufsize)
+                 if self.text_mode:
+                     self.stdin = io.TextIOWrapper(self.stdin, write_through=True,
+                             line_buffering=line_buffering,
+                             encoding=encoding, errors=errors)
+             if c2pread != -1:
++                unopened_fds.remove(c2pread)
+                 self.stdout = io.open(c2pread, 'rb', bufsize)
+                 if self.text_mode:
+                     self.stdout = io.TextIOWrapper(self.stdout,
+@@ -1243,6 +1249,7 @@ class Popen:
+                         # in sync with the file descriptor (gh-85394).
+                         self.stdout._CHUNK_SIZE = 1
+             if errread != -1:
++                unopened_fds.remove(errread)
+                 self.stderr = io.open(errread, 'rb', bufsize)
+                 if self.text_mode:
+                     self.stderr = io.TextIOWrapper(self.stderr,
+@@ -1267,6 +1274,12 @@ class Popen:
+                 except OSError:
+                     pass  # Ignore EBADF or other errors.
+ 
++            for fd in unopened_fds:
++                try:
++                    os.close(fd)
++                except OSError:
++                    pass
++
+             if not self._closed_child_pipe_fds:
+                 to_close = []
+                 if stdin == PIPE:
+diff --git a/Lib/test/test_subprocess.py b/Lib/test/test_subprocess.py
+index 4ca468b..678c8e0 100644
+--- a/Lib/test/test_subprocess.py
++++ b/Lib/test/test_subprocess.py
+@@ -1676,6 +1676,25 @@ class ProcessTestCase(BaseTestCase):
+                                  stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE)
+ 
++    def test_leaking_fds_on_file_error(self):
++        # The descriptors of all pipes must be closed if a file object
++        # for one of them cannot be created.
++        PIPE = subprocess.PIPE
++        for kwargs, exc in [
++            ({'encoding': 'nonexistent'}, LookupError),
++            ({'encoding': 'utf-8', 'errors': 42}, TypeError),
++        ]:
++            for pipes in [
++                {'stdin': PIPE, 'stdout': PIPE, 'stderr': PIPE},
++                {'stdout': PIPE, 'stderr': PIPE},
++                {'stdin': PIPE},
++            ]:
++                with self.subTest(kwargs=kwargs, pipes=list(pipes)):
++                    before = os_helper.fd_count()
++                    with self.assertRaises(exc):
++                        subprocess.Popen(ZERO_RETURN_CMD, **pipes, **kwargs)
++                    self.assertEqual(os_helper.fd_count(), before)
++
+     def test_nonexisting_with_pipes(self):
+         # bpo-30121: Popen with pipes must close properly pipes on error.
+         # Previously, os.close() was called with a Windows handle which is not
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-01.gh-issue-XXXXXX.Sp7fDl.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-01.gh-issue-XXXXXX.Sp7fDl.rst
+new file mode 100644
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-01.gh-issue-XXXXXX.Sp7fDl.rst
+@@ -0,0 +1,2 @@
++Fix a file descriptor leak in :class:`subprocess.Popen` when a file object for
++a pipe cannot be created, for example because the *encoding* is unknown.
