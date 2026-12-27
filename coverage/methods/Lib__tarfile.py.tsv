@@ -58,19 +58,19 @@ Lib/tarfile.py	1031	1033	TarInfo.linkpath	linkpath(self)	todo		awaiting re-revie
 Lib/tarfile.py	1036	1037	TarInfo.linkpath	linkpath(self, linkname)	todo		awaiting re-review: tar-info-small
 Lib/tarfile.py	1039	1040	TarInfo.__repr__	__repr__(self)	todo		awaiting re-review: tar-info-small
 Lib/tarfile.py	1042	1068	TarInfo.replace	replace(self, *, name=_KEEP, mtime=_KEEP, mode=_KEEP, linkname=_KEEP, uid=_KEEP, gid=_KEEP, uname=_KEEP, gname=_KEEP, deep=True, _KEEP=_KEEP)	todo		awaiting re-review: tar-info-small
-Lib/tarfile.py	1070	1096	TarInfo.get_info	get_info(self)	todo		
-Lib/tarfile.py	1098	1113	TarInfo.tobuf	tobuf(self, format=DEFAULT_FORMAT, encoding=ENCODING, errors='surrogateescape')	todo		
-Lib/tarfile.py	1115	1126	TarInfo.create_ustar_header	create_ustar_header(self, info, encoding, errors)	todo		
-Lib/tarfile.py	1128	1140	TarInfo.create_gnu_header	create_gnu_header(self, info, encoding, errors)	todo		
-Lib/tarfile.py	1142	1198	TarInfo.create_pax_header	create_pax_header(self, info, encoding)	todo		
-Lib/tarfile.py	1201	1204	TarInfo.create_pax_global_header	create_pax_global_header(cls, pax_headers)	todo		
-Lib/tarfile.py	1206	1220	TarInfo._posix_split_name	_posix_split_name(self, name, encoding, errors)	todo		
-Lib/tarfile.py	1223	1262	TarInfo._create_header	_create_header(info, format, encoding, errors)	todo		
-Lib/tarfile.py	1265	1272	TarInfo._create_payload	_create_payload(payload)	todo		
-Lib/tarfile.py	1275	1289	TarInfo._create_gnu_long_header	_create_gnu_long_header(cls, name, type, encoding, errors)	todo		
-Lib/tarfile.py	1292	1340	TarInfo._create_pax_generic_header	_create_pax_generic_header(cls, pax_headers, type, encoding)	todo		
-Lib/tarfile.py	1343	1349	TarInfo.frombuf	frombuf(cls, buf, encoding, errors)	todo		
-Lib/tarfile.py	1352	1417	TarInfo._frombuf	_frombuf(cls, buf, encoding, errors, *, dircheck=True)	todo		
+Lib/tarfile.py	1070	1096	TarInfo.get_info	get_info(self)	todo		awaiting re-review: tar-get-info
+Lib/tarfile.py	1098	1113	TarInfo.tobuf	tobuf(self, format=DEFAULT_FORMAT, encoding=ENCODING, errors='surrogateescape')	todo		awaiting re-review: tar-get-info,tar-header-back
+Lib/tarfile.py	1115	1126	TarInfo.create_ustar_header	create_ustar_header(self, info, encoding, errors)	todo		awaiting re-review: tar-formats,tar-ustar-slash
+Lib/tarfile.py	1128	1140	TarInfo.create_gnu_header	create_gnu_header(self, info, encoding, errors)	todo		awaiting re-review: tar-formats
+Lib/tarfile.py	1142	1198	TarInfo.create_pax_header	create_pax_header(self, info, encoding)	todo		awaiting re-review: tar-formats
+Lib/tarfile.py	1201	1204	TarInfo.create_pax_global_header	create_pax_global_header(cls, pax_headers)	todo		awaiting re-review: tar-headers
+Lib/tarfile.py	1206	1220	TarInfo._posix_split_name	_posix_split_name(self, name, encoding, errors)	todo		awaiting re-review: tar-split,tar-ustar-slash
+Lib/tarfile.py	1223	1262	TarInfo._create_header	_create_header(info, format, encoding, errors)	todo		awaiting re-review: tar-headers,tar-header-back
+Lib/tarfile.py	1265	1272	TarInfo._create_payload	_create_payload(payload)	todo		awaiting re-review: tar-headers
+Lib/tarfile.py	1275	1289	TarInfo._create_gnu_long_header	_create_gnu_long_header(cls, name, type, encoding, errors)	todo		awaiting re-review: tar-headers
+Lib/tarfile.py	1292	1340	TarInfo._create_pax_generic_header	_create_pax_generic_header(cls, pax_headers, type, encoding)	todo		awaiting re-review: tar-headers
+Lib/tarfile.py	1343	1349	TarInfo.frombuf	frombuf(cls, buf, encoding, errors)	todo		awaiting re-review: tar-frombuf,tar-header-back
+Lib/tarfile.py	1352	1417	TarInfo._frombuf	_frombuf(cls, buf, encoding, errors, *, dircheck=True)	todo		awaiting re-review: tar-frombuf,tar-header-back
 Lib/tarfile.py	1420	1424	TarInfo.fromtarfile	fromtarfile(cls, tarfile)	todo		
 Lib/tarfile.py	1427	1434	TarInfo._fromtarfile	_fromtarfile(cls, tarfile, *, dircheck=True)	todo		
 Lib/tarfile.py	1447	1458	TarInfo._proc_member	_proc_member(self, tarfile)	todo		
@@ -81,8 +81,8 @@ Lib/tarfile.py	1537	1661	TarInfo._proc_pax	_proc_pax(self, tarfile)	todo		change
 Lib/tarfile.py	1663	1681	TarInfo._proc_gnusparse_00	_proc_gnusparse_00(self, next, raw_headers)	todo		
 Lib/tarfile.py	1683	1687	TarInfo._proc_gnusparse_01	_proc_gnusparse_01(self, next, pax_headers)	todo		
 Lib/tarfile.py	1689	1703	TarInfo._proc_gnusparse_10	_proc_gnusparse_10(self, next, pax_headers, tarfile)	todo		
-Lib/tarfile.py	1705	1726	TarInfo._apply_pax_info	_apply_pax_info(self, pax_headers, encoding, errors)	todo		
-Lib/tarfile.py	1728	1734	TarInfo._decode_pax_field	_decode_pax_field(self, value, encoding, fallback_encoding, fallback_errors)	todo		
+Lib/tarfile.py	1705	1726	TarInfo._apply_pax_info	_apply_pax_info(self, pax_headers, encoding, errors)	todo		awaiting re-review: tar-pax-fields
+Lib/tarfile.py	1728	1734	TarInfo._decode_pax_field	_decode_pax_field(self, value, encoding, fallback_encoding, fallback_errors)	todo		awaiting re-review: tar-pax-fields
 Lib/tarfile.py	1736	1746	TarInfo._block	_block(self, count)	todo		awaiting re-review: tar-info-small
 Lib/tarfile.py	1748	1750	TarInfo.isreg	isreg(self)	todo		awaiting re-review: tar-info-small
 Lib/tarfile.py	1752	1754	TarInfo.isfile	isfile(self)	todo		awaiting re-review: tar-info-small

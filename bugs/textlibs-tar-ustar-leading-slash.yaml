@@ -1,0 +1,63 @@
+id: textlibs-tar-ustar-leading-slash
+title: "tarfile: in USTAR_FORMAT an absolute name of 101 bytes loses its leading slash without an error"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/tarfile.py]
+functions: ["TarInfo._posix_split_name", "TarInfo.create_ustar_header", "TarInfo._frombuf"]
+summary: |
+  A name of more than 100 bytes is cut at a slash into a prefix and a name (_posix_split_name,
+  Lib/tarfile.py:1206-1220). The first slash for which both parts are short enough is taken. For a
+  name that begins with a slash and has at most 100 bytes behind it, that is the first character,
+  and the prefix is "". A reader takes an empty prefix as no prefix (1414-1416), so the name that
+  comes back has no leading slash, and getmember() does not find the name that was written. The GNU
+  and pax formats give the name back. Another slash further on, which would keep the name, is not
+  tried.
+likelihood: |
+  Low. TarFile.gettarinfo() strips leading slashes, so only a name that the caller sets on a TarInfo
+  is affected, only in the ustar format, which is not the default, and only with a rest of exactly
+  100 bytes (101 with the slash): shorter names are not cut, and longer ones are cut further on or
+  refused.
+maybe_intended: |
+  No: the function raises ValueError("name is too long") when a name cannot be stored, and here it
+  stores another name.
+reproducer: |
+  import io, tarfile
+  def back(name, format):
+      f = io.BytesIO()
+      with tarfile.open(fileobj=f, mode="w", format=format) as t:
+          t.addfile(tarfile.TarInfo(name))
+      f.seek(0)
+      with tarfile.open(fileobj=f) as t:
+          return t.getnames()[0]
+  name = "/" + "f" * 100
+  ustar, gnu, pax = (back(name, f) for f in (tarfile.USTAR_FORMAT, tarfile.GNU_FORMAT, tarfile.PAX_FORMAT))
+  print(ustar == name, ustar == name[1:], gnu == name, pax == name)
+  if ustar == name[1:] and gnu == pax == name:
+      print('REPRODUCED textlibs-tar-ustar-leading-slash')
+expected: |
+  The same name, by a cut at a later slash, or ValueError("name is too long") if there is none.
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and 3.14.4 (/usr/bin/python3.14): the name comes
+  back without its leading slash. REPRODUCED, twice on each.
+promised_by: |
+  No sentence of the docs says it. Doc/library/tarfile.rst:1471-1472 says that the ustar format
+  "supports filenames up to a length of at best 256 characters". The two other formats give the name
+  back.
+cause: |
+  Lib/tarfile.py:1211-1216 accepts i = 1 with prefix "" for a name that begins with a slash.
+possible_fix: |
+  Require a prefix that is not empty in the loop of _posix_split_name.
+duplicates:
+  issues: []
+  queries: ["tarfile ustar leading slash", "_posix_split_name", "tarfile leading slash lost",
+            "tarfile absolute name ustar", "tarfile absolute path", "tarfile split name prefix empty",
+            "tarfile ustar prefix empty", "tarfile prefix ustar header", "tarfile posix prefix",
+            "tarfile USTAR_FORMAT", "create_ustar_header", "tarfile name is too long",
+            "tarfile 100 leading slash", "bugforge README: no tarfile entry"]
+  note: |
+    Queries run as separate unquoted terms with --include-prs, open and closed. gh-66186 and
+    gh-91387 (closed) are about the trailing slash of a long directory name, not this.
+lean:
+  property: PyLean.TextLibs.Ta.BackSlash
+  theorem: PyLean.TextLibs.Ta.backSlash_refuted

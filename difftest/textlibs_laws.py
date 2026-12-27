@@ -3019,7 +3019,60 @@ def law_tar_filter_twice(rng):
         assert posixpath.normpath(q) == q and (q[:1] == "/") == (p[:1] == "/")
 
 
-LAWS = {"tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
+def tar_name(rng, enc):
+    k = rng.choice([1, 5, 98, 99, 100, 101, 102, 155, 156, 157, 200, 255, 256, 257])
+    s = [rng.choice("abc" if enc == "ascii" or rng.random() < .97 else "\xe9\xff") for _ in range(k)]
+    for i in {rng.randrange(k) for _ in range(rng.randrange(4))} | ({k - 101} if k > 101 and rng.random() < .5 else set()):
+        s[i] = "/"
+    return "".join(s)
+
+
+def law_tar_split(rng):
+    """The parts join to the name and are short enough, and there is an answer whenever a cut is possible; it is the first one"""
+    enc = rng.choice(["ascii", "latin-1", "utf-8"])
+    n = tar_name(rng, enc)
+    fits = [(n[:i], n[i + 1:]) for i, c in enumerate(n) if c == "/" and len(n[:i].encode(enc)) <= 155 and len(n[i + 1:].encode(enc)) <= 100]
+    try:
+        r = tarfile.TarInfo()._posix_split_name(n, enc, "strict")
+    except ValueError as e:
+        assert str(e) == "name is too long" and not fits, n
+    else:
+        assert r == fits[0] and "/".join(r) == n
+
+
+def law_tar_header_back(rng):
+    """tobuf in the formats ustar and GNU, then frombuf, for a name with room and numbers in range"""
+    enc, fmt = rng.choice(["ascii", "latin-1", "utf-8"]), rng.choice([tarfile.USTAR_FORMAT, tarfile.GNU_FORMAT])
+    err = rng.choice(["strict", "surrogateescape"])
+
+    def num(d):
+        lim = 256 if fmt == tarfile.GNU_FORMAT and rng.random() < .5 else 8
+        return rng.choice([0, 1, lim ** (d - 1) - 1, rng.randrange(lim ** (d - 1))] + ([-1, -(256 ** (d - 1))] if lim == 256 else []))
+    t = tarfile.TarInfo(tar_name(rng, enc))
+    t.type = bytes([rng.choice([0, *b"01234567", 255, rng.randrange(256)])])
+    if t.type in (b"S", b"L", b"K") or t.type == b"\0" and t.name.endswith("/"):
+        return
+    t.mode, t.uid, t.gid, t.size, t.mtime, t.devmajor, t.devminor = rng.choice([0o644, 0o7777, 0o100755, -1, rng.randrange(10**6)]), num(8), num(8), num(12), num(12), num(8), num(8)
+    t.linkname = tar_name(rng, enc)[:rng.choice([0, 5, 50])]
+    t.uname, t.gname = ("".join(rng.choice("ab" if enc == "ascii" else "a\xe9") for _ in range(rng.choice([0, 1, 16]))) for _ in "ug")
+    out = t.name + "/" * (t.isdir() and not t.name.endswith("/"))
+    if len(out.encode(enc)) > 100:
+        if fmt == tarfile.GNU_FORMAT:
+            return
+        try:
+            if not t._posix_split_name(out, enc, err)[0]:
+                return
+        except ValueError:
+            return
+    b = t.tobuf(fmt, enc, err)
+    r = tarfile.TarInfo.frombuf(b, enc, err)
+    assert len(b) == 512 and (r.name.rstrip("/") == t.name.rstrip("/") if t.isdir() else r.name == t.name)
+    dev = t.type in (b"3", b"4")
+    want = dict(mode=t.mode & 0o7777, uid=t.uid, gid=t.gid, size=t.size, mtime=t.mtime, type=t.type, linkname=t.linkname, uname=t.uname, gname=t.gname, devmajor=t.devmajor * dev, devminor=t.devminor * dev, offset=0, offset_data=0, pax_headers={}, sparse=None)
+    assert all(getattr(r, k) == v and type(getattr(r, k)) is type(v) for k, v in want.items()), (want, vars)
+
+
+LAWS = {"tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
         "zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "gz-inverts": (law_gz_inverts, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
