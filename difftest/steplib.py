@@ -28,7 +28,7 @@ def nm(x):
         return repr(x)
     if isinstance(x, tuple):
         return "(" + ", ".join(map(nm, x)) + ")"
-    if isinstance(x, Ob) and x.n in S.cfg.types:
+    if isinstance(x, Ob) and S.cfg and x.n in S.cfg.types:
         return S.cfg.types[x.n]
     if isinstance(x, Ob):
         return "_"
@@ -46,7 +46,7 @@ def enc(x):
         return {"a": [2, T(x)]}
     if type(x) is bytes:
         return {"a": [4, T(repr(x))]}
-    if isinstance(x, Ob) and x.n in S.cfg.types:
+    if isinstance(x, Ob) and S.cfg and x.n in S.cfg.types:
         return {"a": [4, T(S.cfg.types[x.n])]}
     if isinstance(x, (Ob, Kw)):
         return {"a": [3, [x.n]]}
@@ -72,7 +72,7 @@ def flush():
     for k, v in list(S.cfg.stores.items()):
         if dict.__contains__(S.G, k):
             w = dict.pop(S.G, k)
-            S.log.append([f"{k} = _", [enc(w)]] if v is ANY else [f"{k} = {v!r}", []])
+            S.log.append([f"{k} = _", [enc(w)]] if v is ANY else [f"{k} = {w!r}", []])
             S.tape.append({})
 
 

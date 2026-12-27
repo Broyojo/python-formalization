@@ -50,7 +50,7 @@ FD = {"fileno"}
 case("_fastcopy_fcopyfile", lambda: [obj(), obj(), obj()], methods=FD, kinds=ERR(22, 95, 5))
 case("_determine_linux_fastcopy_blocksize", lambda: [obj()], attrs={"st_size": "_.st_size"}, globs={"sys.maxsize"}, kinds={"_.st_size": "n", "sys.maxsize": "n"},
      ints={"_.st_size": [0, 1, 2**23 - 1, 2**23, 2**23 + 1, 2**27, 2**30 - 1, 2**30, 2**30 + 1, 2**40, -1], "sys.maxsize": [2**31 - 1, 2**32 - 1, 2**32, 2**63 - 1]})
-LINUX = dict(methods=FD, consts={"os.SEEK_CUR": 1}, stores={"_USE_CP_SENDFILE": 0}, ints={"os.lseek(_, _, _)": [0, 0, 3]})
+LINUX = dict(methods=FD, consts={"os.SEEK_CUR": 1}, stores={"_USE_CP_SENDFILE": False}, ints={"os.lseek(_, _, _)": [0, 0, 3]})
 SIZE = {"_determine_linux_fastcopy_blocksize(_)": "n", "os.copy_file_range(_, _, _, offset_dst=_)": "n", "os.sendfile(_, _, _, _)": "n", "os.lseek(_, _, _)": "n"}
 case("_fastcopy_copy_file_range", lambda: [obj(), obj()], kinds={**SIZE, **ERR(28, 22, 5)}, **LINUX)
 case("_fastcopy_sendfile", lambda: [obj(), obj()], kinds={**SIZE, **ERR(28, 88, 88, 5)}, **LINUX)

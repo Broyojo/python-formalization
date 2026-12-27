@@ -43,5 +43,5 @@ def int' (n n' : Int) (W : World St V) : World St V := { W with int := fun x => 
 def noNone (W : World St V) : World St V := { W with isNone := fun o => o == .at 13 [], none := .at 13 [], isNone_none := rfl }
 /-- The statement with this proof does not hold for `g`. -/
 abbrev Refuted {U O α A : Type} {Steps : A → U → Res U O α → Prop} {f : A → M U O α} (_ : Only Steps f) (g : A → M U O α) : Prop := ¬Only Steps g
-macro "bad" h:term "," a:term "," s:term : term => `(Only.wrong $h $a $s (by decide +kernel))
+scoped macro "bad" h:term "," a:term "," s:term : term => `(Only.wrong $h $a $s (by decide +kernel))
 end PyLean.TextLibs.Sh
