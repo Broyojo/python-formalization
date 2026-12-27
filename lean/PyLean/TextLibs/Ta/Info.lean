@@ -1,7 +1,7 @@
 import PyLean.TextLibs.Ta.Files
 
 /-!
-`TarInfo` (Lib/tarfile.py:943-1785): the object, `replace`, the small methods, and the filters (:827-922).
+`TarInfo` (Lib/tarfile.py:940-1785): the object, `replace`, the small methods, and the filters (:827-922).
 -/
 
 namespace PyLean.TextLibs.Ta
@@ -147,7 +147,7 @@ def lstrip (cs s : T) : T := s.dropWhile fun c => cs.contains c
 def rstrip (cs s : T) : T := (s.reverse.dropWhile fun c => cs.contains c).reverse
 section
 variable {U F : Type} (W : PathW U F)
-/-- :859-882 -/
+/-- :857-877 -/
 def permPart (t : TI F) (data : Bool) (a : Repl) : M U Repl := match t.mode with
   | none => pure a
   | some m => do
@@ -160,13 +160,13 @@ def permPart (t : TI F) (data : Bool) (a : Repl) : M U Repl := match t.mode with
         else raise (fexc (specialErr t t.name)))
       else pure (some mode)
     pure (if mode ≠ some m then { a with mode := some mode } else a)
-/-- :883-892 -/
+/-- :878-887 -/
 def ownerPart (t : TI F) (a : Repl) : Repl :=
   let a := if t.uid ≠ none then { a with uid := some none } else a
   let a := if t.gid ≠ none then { a with gid := some none } else a
   let a := if t.uname ≠ none then { a with uname := some none } else a
   if t.gname ≠ none then { a with gname := some none } else a
-/-- :895-906 -/
+/-- :888-906 -/
 def linkPart (t : TI F) (dest name : T) (a : Repl) : M U Repl := do
   if ← W.isabs t.linkname then raise (fexc (absLinkErr t t.name)) else do
   let normal ← W.normpath t.linkname

@@ -122,7 +122,7 @@ def readRaw (size : Int) : SM U F D N B := do
     else return .inr t) W.fuel (← aBuf)
   set_ fun x => { x with buf := some (sliceFrom t size) }
   return slice t 0 size
-/-- `try: ... except self.exception as e: raise ReadError("invalid compressed data") from e` (:586-590, :601-604) -/
+/-- `try: ... except self.exception as e: raise ReadError("invalid compressed data") from e` (:588-592, :603-606) -/
 def guarded (m : SM U F D N B) : SM U F D N B := tryX m fun e => some (do if W.isA (← aExc) e = true then raise (readErr "invalid compressed data") else raise e)
 /-- One pass of `while c < size` (:576-609); `t` is the join of the list, and `c` its length -/
 def stPass (size : Int) (t : B) : SM U F D N (B ⊕ B) := do
@@ -249,7 +249,7 @@ def codec (mode : T) (dec exc enc : T) (args : List (Option Int)) : SM U F D N U
   else do
     let d ← low (W.make enc args)
     set_ fun x => { x with cmp := some d }
-/-- The body of the `try` (:393-435) -/
+/-- The body of the `try` (:390-435) -/
 def initTry (a : StArgs F N) (ct : T) : SM U F D N Unit := do
   if ct = cs "gz" then do
     import_ W (cs "zlib") "zlib module is not available"
@@ -296,7 +296,7 @@ def stInit (a : StArgs F N) : SM U F D N Unit := do
   set_ fun x => { x with pos := some 0 }
   set_ fun x => { x with closed := some false }
   orClose W (initTry W a ct)
-/-- `if self.mode == "w" and self.comptype != "tar"` (:497-498) and `if self.mode == "w" and self.buf` (:500-505) -/
+/-- `if self.mode == "w" and self.comptype != "tar"` (:498-499) and `if self.mode == "w" and self.buf` (:501-506) -/
 def takeRest : SM U F D N Unit := do
   if (← aMode) = cs "w" then
     if (← aType) ≠ cs "tar" then do
