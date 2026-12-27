@@ -15,6 +15,7 @@ import PyLean.CoreLibs.Colorsys
 import PyLean.CoreLibs.SecretsLib
 import PyLean.CoreLibs.StatLib
 import PyLean.CoreLibs.Reprlib
+import PyLean.CoreLibs.GettextMod
 
 /-!
 Core libraries, CPython 3.15.2. One area per group of source files:
@@ -33,6 +34,7 @@ Core libraries, CPython 3.15.2. One area per group of source files:
 * `SecretsLib`: Lib/secrets.py
 * `StatLib`: Lib/stat.py
 * `Reprlib`: Lib/reprlib.py
+* `GettextMod`: Lib/gettext.py
 -/
 
 namespace PyLean.CoreLibs
@@ -54,6 +56,7 @@ def entries : List Entry :=
   Colorsys.entries ++
   SecretsLib.entries ++
   StatLib.entries ++
-  Reprlib.entries
+  Reprlib.entries ++
+  GettextMod.entries
 
 end PyLean.CoreLibs

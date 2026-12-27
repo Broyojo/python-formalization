@@ -122,7 +122,7 @@ def NullPgettextRow : Prop :=
 theorem nullPgettextRow_proven : NullPgettextRow :=
   have h : Is (fun W self c m _ _ => NullPgettextIs W self c m) (fun W self c m _ _ => nullPgettext W self c m) := fun _ _ _ W _ _ _ _ _ _ _ => via_iff W fun _ => Iff.rfl
   ⟨h, no h [] .none .none .none (by decide +kernel), no h [.ok (.obj 7)] .none .none .none (by decide +kernel),
-    no h [.ok (.int 0)] .none .none .none (by decide +kernel), no h [.ok (.obj 7)] .none .none .none (by decide +kernel),
+    no h [.ok (.int 0)] .none .none .none (by decide +kernel), no h [.ok (.obj 7), .ok .none, .ok (.obj 7)] .none .none .none (by decide +kernel),
     no h [] .none .none .none (by decide +kernel)⟩
 
 def NullNgettextRow : Prop :=

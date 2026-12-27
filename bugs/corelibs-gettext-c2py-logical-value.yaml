@@ -1,0 +1,52 @@
+id: corelibs-gettext-c2py-logical-value
+title: "gettext.c2py: `||` and `&&` give the value of an operand, not 0 or 1 as in C, so the plural form differs from GNU gettext"
+priority: P4
+kind: wrong-result
+module: corelibs
+files: [Lib/gettext.py]
+functions: ["c2py", "_parse"]
+summary: |
+  c2py turns the C expression of a Plural-Forms header into Python text and writes `||` as `or` and `&&` as `and`
+  (Lib/gettext.py:116, 153-155). In C the two operators give 0 or 1; in Python they give one of their operands. So
+  c2py('n||5')(0) is 5 where C has 1, and c2py('(n||5)+1')(3) is 4 where C has 2. Where the value of `||` or `&&` is
+  the plural index, or an operand of an arithmetic operator or of a comparison, GNUTranslations looks for another
+  form than GNU gettext does. As a condition (`c ? a : b`, `!c`, or inside another `||` or `&&` there) the truth is
+  the same, and so is the value if both operands are 0 or 1 already, as in `n==1 || n%10==1`.
+likelihood: |
+  Low. The headers that are in use have comparisons on both sides of `||` and `&&`, for which the values agree
+  (proved: gettext-cvalue-law). It takes a header that uses a bare number there, like `plural=n&&n`.
+maybe_intended: |
+  Possibly not considered. The comment at Lib/gettext.py:62-66 says that the supported subset of C has "the only
+  incompatible difference" that integer literals beginning with zero are decimal.
+reproducer: |
+  import gettext
+  got = [gettext.c2py("n||5")(n) for n in (0, 1, 3)] + [gettext.c2py("(n||5)+1")(3), gettext.c2py("n&&5")(2)]
+  c = [1, 1, 1, 2, 1]                 # what C gives
+  print(got, "C:", c)
+  if got != c:
+      print("REPRODUCED corelibs-gettext-c2py-logical-value")
+expected: |
+  [1, 1, 1, 2, 1]
+observed: |
+  [5, 1, 3, 4, 5] on python3 3.15.2, main (python.exe) and /usr/bin/python3.14. REPRODUCED, twice on each.
+promised_by: |
+  The docstring of c2py ("returns a Python function that implements an equivalent expression", Lib/gettext.py:200-202)
+  and the comment at Lib/gettext.py:62-66 (literals beginning with zero are "the only incompatible difference").
+cause: |
+  Lib/gettext.py:116 `_c2py_ops = frozendict({'||': 'or', '&&': 'and', '/': '//'})`, written as they are at :155.
+possible_fix: |
+  Write a `||` or `&&` whose value is used as a number so that it gives a truth value, for example
+  `bool(a or b)`; True and False are 1 and 0 for the operators around it and for the int() of the result.
+duplicates:
+  issues: ["gh-157451 (closed, fixed by PR 157453): the precedence of `!`, another difference from C; `||` and `&&` are not mentioned"]
+  queries: ["gh search issues --repo python/cpython --include-prs gettext c2py",
+    "gh search issues --repo python/cpython --include-prs gettext plural or operator",
+    "gh search issues --repo python/cpython --include-prs gettext plural ||",
+    "gh search issues --repo python/cpython --include-prs gettext plural forms logical value (empty)",
+    "gh search issues --repo python/cpython --include-prs ngettext wrong plural",
+    "gh search issues --repo python/cpython --include-prs c2py boolean (empty)",
+    "gh search issues --repo python/cpython --include-prs c2py precedence",
+    "bugforge README: no match for gettext"]
+lean:
+  property: PyLean.CoreLibs.GettextMod.C2pyIsC
+  theorem: PyLean.CoreLibs.GettextMod.c2pyIsC_refuted

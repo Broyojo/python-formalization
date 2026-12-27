@@ -10,11 +10,12 @@ namespace PyLean.CoreLibs.GettextMod
 open PyLean
 open PyLean.CoreLibs.Functools.Eff (EM raise bind_run pure_run)
 
-/-- The operations of Python objects `V` that the text of an expression uses; each may run any code. -/
+/-- The operations of Python objects `V` that the text of an expression uses; an operator may run any code. The truth of an object is a function of
+it: CPython does not ask an object again for a truth that it knows by then, as in `a and b and c`, so how often `__bool__` runs is not said here. -/
 structure Num (σ V : Type) where
   int : Nat → V
   bool : Bool → V
-  truth : V → EM σ Bool
+  truth : V → Bool
   /-- `a <op> b`, for an operator other than `or` and `and`. -/
   binop : Op → V → V → EM σ V
 
@@ -24,11 +25,11 @@ def Ex.py {σ V : Type} (N : Num σ V) (n : V) : Ex → EM σ V
   | .n => pure n
   | .num k => pure (N.int k)
   | .paren a => a.py N n
-  | .not a => do let a ← a.py N n; let t ← N.truth a; pure (N.bool !t)
-  | .bin .or a b => do let a ← a.py N n; if ← N.truth a then pure a else b.py N n
-  | .bin .and a b => do let a ← a.py N n; if ← N.truth a then b.py N n else pure a
+  | .not a => do let a ← a.py N n; pure (N.bool !N.truth a)
+  | .bin .or a b => do let a ← a.py N n; if N.truth a then pure a else b.py N n
+  | .bin .and a b => do let a ← a.py N n; if N.truth a then b.py N n else pure a
   | .bin o a b => do let a ← a.py N n; let b ← b.py N n; N.binop o a b
-  | .cond c a b => do let c ← c.py N n; if ← N.truth c then a.py N n else b.py N n
+  | .cond c a b => do let c ← c.py N n; if N.truth c then a.py N n else b.py N n
 
 def zeroDiv : PyExc := .zeroDivisionError "division by zero"
 def ofBool (b : Bool) : Int := if b then 1 else 0
@@ -43,7 +44,7 @@ def intOp (o : Op) (a b : Int) : Py Int := match o with
 def ints : Num Unit Int where
   int k := k
   bool := ofBool
-  truth a := pure (a ≠ 0)
+  truth a := a ≠ 0
   binop o a b := fun s => (intOp o a b, s)
 
 /-- The value for an int. -/
@@ -133,7 +134,7 @@ theorem val_not (a : Ex) (n : Int) : (Ex.not a).val n = match a.val n with | .er
   · show Except.ok (ofBool (!decide (x ≠ 0))) = Except.ok _
     by_cases h : x = 0 <;> simp [ofBool, h]
 theorem test_run (f g : EM Unit Int) (x : Int) :
-    (do if ← ints.truth x then f else g : EM Unit Int) () = if x = 0 then g () else f () := by
+    (if ints.truth x then f else g : EM Unit Int) () = if x = 0 then g () else f () := by
   show (if decide (x ≠ 0) = true then f else g) () = _
   by_cases h : x = 0 <;> simp [h]
 theorem val_cond (c a b : Ex) (n : Int) : (Ex.cond c a b).val n = match c.val n with

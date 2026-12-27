@@ -110,23 +110,24 @@ def forms (charset id : Str) : Nat → List Bytes → EM (Self P) Unit
     | .error e => (.error e, s)
     | .ok t => forms charset id (i + 1) l { s with catalog := put (.form id i) t s.catalog }
 def orAscii (c : Option Str) : Str := match c with | some c => if c ≠ [] then c else cs "ascii" | none => cs "ascii"
-/-- An entry, :396-440: the metadata if the message is empty, then the message or its plural forms. -/
-def entry (msg tmsg : Bytes) : EM (Self P) Unit := do
-  if msg.length = 0 then metaLines E none (splitC 10 tmsg)
-  let charset ← getS fun s : Self P => orAscii s.charset
+/-- :430-437: the message, or its plural forms. -/
+def store (msg tmsg : Bytes) : EM (Self P) Unit := fun s =>
+  let charset := orAscii s.charset
   if 0 ∈ msg then
     match splitC 0 msg with
     | [id, _] => match E.decode charset id with
-      | .error e => raise e
-      | .ok id => forms E charset id 0 (splitC 0 tmsg)
-    | l => raise (twoErr l.length)
-  else match E.decode charset msg with
-    -- the value of an assignment comes first
-    | r => match E.decode charset tmsg with
-      | .error e => raise e
-      | .ok t => match r with
-        | .error e => raise e
-        | .ok m => fun s => (.ok (), { s with catalog := put (.one m) t s.catalog })
+      | .error e => (.error e, s)
+      | .ok id => forms E charset id 0 (splitC 0 tmsg) s
+    | l => (.error (twoErr l.length), s)
+  -- the value of an assignment comes first
+  else match E.decode charset tmsg with
+    | .error e => (.error e, s)
+    | .ok t => match E.decode charset msg with
+      | .error e => (.error e, s)
+      | .ok m => (.ok (), { s with catalog := put (.one m) t s.catalog })
+/-- An entry, :396-437: the metadata if the message is empty, then the message. -/
+def entry (msg tmsg : Bytes) : EM (Self P) Unit :=
+  if msg.length = 0 then do metaLines E none (splitC 10 tmsg); store E msg tmsg else store E msg tmsg
 
 /-- The loop over the two tables, :385-440. -/
 def entries (le : Bool) (buf : Bytes) : Nat → Nat → Nat → EM (Self P) Unit

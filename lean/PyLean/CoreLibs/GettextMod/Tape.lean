@@ -8,7 +8,7 @@ open PyLean
 open PyLean.CoreLibs.Functools.Eff (EM raise)
 
 inductive Val where
-  | none | int (n : Nat) | str (s : String) | obj (k : Nat)
+  | none | int (n : Int) | str (s : String) | obj (k : Nat)
   deriving DecidableEq, Repr
 
 structure St where
@@ -40,12 +40,14 @@ def key : Key Val → String | .one a => a.show | .pair a b => s!"({shows [a, b]
 
 def world : World St Val where
   none := .none
-  int := .int
+  int n := .int n
   attr o n := do
     let v ← op s!"{o.show}.{n}"
     pure (if n = "_catalog" ∨ n = "CONTEXT" then asObj v else if n = "_fallback" then (match v with | .none => .none | .int 0 => .int 0 | v => asObj v) else v)
   setattr o n v := do let _ ← op s!"{o.show}.{n} = {v.show}"; pure ()
-  call o n a := op s!"{o.show}.{n}({shows a})"
+  call o n a := match o with
+    | .obj _ => op s!"{o.show}.{n}({shows a})"
+    | v => raise (.named "AttributeError" s!"'{typeName v}' object has no attribute '{n}'")
   truth := truth
   eqOne
     | .int n => pure (n = 1)
@@ -69,7 +71,7 @@ def world : World St Val where
   item d k := op s!"{d.show}[{key k}]"
   setBuiltin n v := do let _ ← op s!"builtins {n} = {v.show}"; pure ()
   setOf o := do match ← op s!"set({o.show})" with
-    | .int n => pure ((["gettext", "ngettext", "npgettext", "pgettext", "other"].zipIdx.filter fun (_, i) => n / 2 ^ i % 2 = 1).map (·.1))
+    | .int n => pure ((["gettext", "ngettext", "npgettext", "pgettext", "other"].zipIdx.filter fun (_, i) => n / (2 ^ i : Nat) % 2 = 1).map (·.1))
     | _ => pure []
   order l := l
   order_perm _ := .refl _

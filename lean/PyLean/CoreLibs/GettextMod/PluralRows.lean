@@ -329,13 +329,24 @@ theorem not_c2py {f : (Nat → Bool) → Nat → (Str → Option PyExc) → Str 
   h ((c2py_iff asciiWord_word n _ s _).1 ((hf _ asciiWord_word n _ s _).2 rfl))
 
 /-- The function that `c2py` returns, run on the scripted objects. -/
+def flip : Op → Option Op
+  | .eq => some .eq | .ne => some .ne | .lt => some .gt | .gt => some .lt | .le => some .ge | .ge => some .le | _ => none
 def tapeNum : Num St Val where
   int n := Val.int n
   bool b := Val.int (if b then 1 else 0)
-  truth := world.truth
-  binop o a b := Tape.op s!"{a.show} {ofStr o.text} {b.show}"
+  truth | .int n => n ≠ 0 | .obj k => k % 2 = 1 | .str s => s ≠ "" | .none => false
+  binop o a b := match a, b with
+    | .int m, .int n => match intOp o m n with | .ok k => pure (.int k) | .error e => raise e
+    | .obj _, b => Tape.op s!"{a.show} {ofStr o.text} {b.show}"
+    -- Python asks the second operand with the comparison turned round
+    | a, b => match flip o with
+      | some f => Tape.op s!"{b.show} {ofStr f.text} {a.show}"
+      | none => Tape.op s!"{a.show} {ofStr o.text} {b.show}"
 def tapeInt : Val → Bool | .int _ => true | _ => false
-def toInt (v : Val) : EM St Val := match v with | .int n => pure (.int n) | v => Tape.op s!"int {v.show}"
+def toInt (v : Val) : EM St Val := match v with
+  | .int n => pure (.int n)
+  | .obj k => do match ← Tape.op s!"int S{k}" with | .int n => pure (.int n) | _ => raise (.typeError "~")
+  | _ => raise (.typeError "~")
 def IsFunc (f : {σ V : Type} → World σ V → Num σ V → (V → Bool) → (V → EM σ V) → Ex → V → EM σ V) : Prop :=
   ∀ (σ V : Type) (W : World σ V) (N : Num σ V) isInt toInt e n s r, FuncIs W N isInt toInt e n s r ↔ r = f W N isInt toInt e n s
 def funcRaw {σ V : Type} (_ : World σ V) (N : Num σ V) (_ : V → Bool) (toInt : V → EM σ V) (e : Ex) (n : V) : EM σ V := do let v ← e.py N n; toInt v
