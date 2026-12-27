@@ -4,6 +4,7 @@ import PyLean.PyGrammar.Unparse.Diff
 import PyLean.PyGrammar.Check.Diff
 import PyLean.PyGrammar.Peg.Diff
 import PyLean.PyGrammar.AstLib.Diff
+import PyLean.PyGrammar.Support.Diff
 
 /-! Differential-testing handler for `pygrammar` cases (`"mod": "pygrammar"`).
 A case's `fn` is `<part>.<name>`; each part has its own handler. -/
@@ -14,7 +15,7 @@ open Lean PyLean PyLean.Diff
 
 def run (fn : String) (j : Json) : Except String Json :=
   match Lexer.handler fn j <|> Unparse.handler fn j <|> Check.handler fn j <|> Peg.handler fn j <|>
-      AstLib.handler fn j with
+      AstLib.handler fn j <|> Support.handler fn j with
   | some r => r
   | none => throw s!"unknown fn {fn}"
 
