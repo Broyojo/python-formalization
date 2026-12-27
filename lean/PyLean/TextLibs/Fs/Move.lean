@@ -262,6 +262,21 @@ theorem go_ok {s : FS} (hw : Wf s) {a b r : Txt} {A T : Path} {m : Node} (ha : s
       show (w.get q).map w.seen = _
       have sn : w.seen = u.seen := by funext n; unfold FS.seen; rw [w1.data]
       rw [w1.get, sn]; split <;> rfl
+/-- The source is not the directory that is the target, or it is a link to it: no plain `rename`. -/
+theorem not_same {n k : Nat} {s : FS} (hw : Wf s) {a b : Txt} {A B : Path} {m : Node} {j : Nat} (ha : s.locate none a false = .ok A) (hla : a.slash = false) (hA : s.get A = some m) (hb : s.locate none b true = .ok B) (hBj : s.get B = some ⟨j, .dir⟩) (hAB : A ≠ B) :
+    (do if (← asks (mvW n k) "_samefile(_, _)" [.path a, .path b]) = true then return !(← asks (mvW n k) "os.path.islink(_)" [.path a]) else return false : F Bool) s = (.ok false, s) := by
+  have LB := stat_of (look_of (f := true) (by rw [Bool.true_or]; exact hb) hBj (.inr rfl))
+  by_cases hk : ∀ t, m.kind ≠ .link t
+  · have L : s.stat none a true = .ok m := stat_of (look_of (by rw [Bool.true_or]; exact locate_mono (s := s) (fun _ _ h => h) rfl rfl (.inr rfl) (.inl ⟨m, hA, .inr hk⟩) ha) hA (.inl hla))
+    have : (m.ino == j) = false := by
+      rw [beq_eq_false_iff_ne]; intro h
+      have := hw.inos _ _ _ _ hA hBj h; exact hAB this
+    simp only [bind_run, m_same, asTxt, L, LB, this, Bool.false_eq_true, ite_false, pure_run]
+  · have L : s.stat none a false = .ok m := stat_of (look_of (by rw [hla]; exact ha) hA (.inl hla))
+    have : isLinkK m.kind = true := by obtain ⟨i, k⟩ := m; cases k <;> first | rfl | exact (hk (fun _ h => nomatch h)).elim
+    have K : kindIs s none a false isLinkK = true := by unfold kindIs; rw [L]; exact this
+    obtain ⟨g, X⟩ : ∃ g, asks (mvW n k) "_samefile(_, _)" [.path a, .path b] s = (.ok g, s) := ⟨_, m_same _ _ _⟩
+    cases g <;> simp only [bind_run, X, m_islink, asTxt, K, Bool.false_eq_true, ite_false, ite_true, pure_run, Bool.not_true]
 /-- Where the text that `rename` gets leads: to the free place `T`. It is the target itself, or the name of the source in it if it names a directory. -/
 def Goes (s : FS) (a b r : Txt) (T : Path) : Prop :=
   (r = b ∧ b.special = false ∧ b.slash = false ∧ s.locate none b false = .ok T) ∨ ∃ B c, s.locate none b true = .ok B ∧ s.isDir B = true ∧ a.last = some c ∧ r = b.join c ∧ T = B ++ [c]
@@ -301,18 +316,7 @@ theorem move_tree {s : FS} (hw : Wf s) {a b r : Txt} {A T : Path} {m : Node} (oa
     have LB := stat_of (look_of (f := true) (by rw [Bool.true_or]; exact hb) hBj (.inr rfl))
     have K1 : kindIs s none b true isDirK = true := by unfold kindIs; rw [LB]; rfl
     have K2 : kindIs s none (b.join c) true (fun _ => true) = false := kindIs_none (hr true) (.inl rfl) hT
-    have same : (do if (← asks (mvW n k) "_samefile(_, _)" [.path a, .path b]) = true then return !(← asks (mvW n k) "os.path.islink(_)" [.path a]) else return false : F Bool) s = (.ok false, s) := by
-      by_cases hk : ∀ t, m.kind ≠ .link t
-      · have L : s.stat none a true = .ok m := stat_of (look_of (by rw [Bool.true_or]; exact locate_mono (s := s) (fun _ _ h => h) rfl rfl (.inr rfl) (.inl ⟨m, hA, .inr hk⟩) ha) hA (.inl hla))
-        have : (m.ino == j) = false := by
-          rw [beq_eq_false_iff_ne]; intro h
-          have := hw.inos _ _ _ _ hA hBj h; subst this; rw [List.isPrefixOf_iff_prefix.2 (List.prefix_refl _)] at hAB; cases hAB
-        simp only [bind_run, m_same, asTxt, L, LB, this, Bool.false_eq_true, ite_false, pure_run]
-      · have L : s.stat none a false = .ok m := stat_of (look_of (by rw [hla]; exact ha) hA (.inl hla))
-        have : isLinkK m.kind = true := by obtain ⟨i, k⟩ := m; cases k <;> first | rfl | exact (hk (fun _ h => nomatch h)).elim
-        have K : kindIs s none a false isLinkK = true := by unfold kindIs; rw [L]; exact this
-        obtain ⟨g, X⟩ : ∃ g, asks (mvW n k) "_samefile(_, _)" [.path a, .path b] s = (.ok g, s) := ⟨_, m_same _ _ _⟩
-        cases g <;> simp only [bind_run, X, m_islink, asTxt, K, Bool.false_eq_true, ite_false, ite_true, pure_run, Bool.not_true]
+    have same := not_same (n := n) (k := k) hw (b := b) ha hla hA hb hBj fun h => by rw [h, List.isPrefixOf_iff_prefix.2 (List.prefix_refl _)] at hAB; cases hAB
     unfold move
     simp only [bind_run, do_, m_audit, pure_run, m_isdir, asTxt, K1, Bool.true_eq_false, ite_false]
     simp only [bind_run] at same
