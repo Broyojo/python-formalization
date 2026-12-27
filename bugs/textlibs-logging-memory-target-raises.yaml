@@ -35,7 +35,7 @@ expected: |
 observed: |
   ['a', 'b', 'a', 'b', 'a', 'b'], with 3 exceptions and 4 records in the buffer. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
 promised_by: |
-  Doc/library/logging.handlers.rst:965-968: flushing means just sending the buffered records to the target, if there is one; the buffer is also cleared when buffered records are sent to the target.
+  Doc/library/logging.handlers.rst:965-967: flushing means just sending the buffered records to the target, if there is one; the buffer is also cleared when buffered records are sent to the target.
 cause: |
   Lib/logging/handlers.py:1449-1453: `for record in self.buffer: self.target.handle(record)`, then `self.buffer.clear()`. BufferingHandler.emit (:1377-1379) has no try.
 possible_fix: |

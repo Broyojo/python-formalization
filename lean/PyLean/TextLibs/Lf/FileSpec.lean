@@ -247,7 +247,7 @@ theorem group_is {h : O → U → Prop} {m : O} {s : U} {k : O → U → Prop} :
 /-- The text after the match -/
 def AfterIs (h : O → U → Prop) (rest m : O) (s : U) (k : O → U → Prop) : Prop := after e := W.call "_.end()" [m]; Go h (W.call "_[_:]" [rest, e]) s k
 theorem after_is {h : O → U → Prop} {r m : O} {s : U} {k : O → U → Prop} : Tries (after_ W r m s) k h ↔ AfterIs W h r m s k := by push_f after_ AfterIs []
-/-- The item of `d` by the text in the brackets. If the text begins with a number, it is taken as an int, and after a TypeError of that (or of `int`), and no other exception, by the text itself: so a dict with the text as a key but not the int gives a KeyError. -/
+/-- The item of `d` by the text in the brackets. If all of the text is a number (`DIGIT_PATTERN` matches), it is taken as an int, and after a TypeError of that (or of `int`), and no other exception, by the text itself: so a dict with the text as a key but not the int gives a KeyError. -/
 def BracketIs (h : O → U → Prop) (self d m : O) (s : U) (k : O → U → Prop) : Prop :=
   GroupIs W h m s fun i s => after p := W.attr "DIGIT_PATTERN" self; ask b := "_.match(_)" [p, i]; if b = false then Idx W h d i s k else
   let bad := Exc W "TypeError" (fun _ s => Idx W h d i s k) h
