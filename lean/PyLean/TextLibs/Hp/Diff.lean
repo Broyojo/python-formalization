@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.HtmlDiff
 import PyLean.TextLibs.Hp.Tok
+import PyLean.TextLibs.Hp.Call
 
 /-!
 `hp.*` difftest cases, see difftest/textlibs_htmlparser.py. The handlers of a parser, and in `hp.body` every method that a body calls, write a
@@ -240,6 +241,11 @@ def run (fn : String) (j : Json) : Except String Json := do
     let some r := rxNamed name | throw s!"no pattern {name}"
     let t ← text "t"
     ok (toJson [mtJ (rmatch r t (← int "i")), mtJ (rsearch r t (← int "i"))])
+  | "hp.init" =>
+    let kw ← (← (← j.getObjVal? "kw").getArr?).toList.mapM fun p => do return ((← nats (← p.getArrVal? 0)), (← (← p.getArrVal? 1).getBool?))
+    let args ← (← (← j.getObjVal? "args").getArr?).toList.mapM (·.getBool?)
+    let r := initCall (scripted : Meths D) args kw { u := { tape := (← acts "tape") } }
+    ok (match r.1 with | .error (.typeError _) => "TypeError" | _ => toJson [toJson r.2.convert, toJson r.2.scripting])
   | "hp.attr" =>
     let t ← text "t"
     let e (r : Py T) : Json := match r with | .ok t => J t | .error e => excJ e

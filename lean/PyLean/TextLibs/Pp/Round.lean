@@ -1,5 +1,6 @@
 import PyLean.TextLibs.Pp.StrP
 import PyLean.TextLibs.Pp.SafeRepr
+import PyLean.TextLibs.Pp.Eval
 
 /-!
 What pformat prints for lists, tuples, dicts and strs of plain values is an expression for the same value. The bodies of Model.lean, Printers.lean, StrP.lean
@@ -9,14 +10,7 @@ and SafeRepr.lean are put together here, each calling the others, over values th
 namespace PyLean.TextLibs.Pp
 
 open PyLean PyLean.CoreLibs.Cli
-
-/-- A plain value. An `atom` is any object of which the `repr` is `t`, such as an int, a float, `None`. -/
-inductive Val where
-  | atom (t : T)
-  | str (t : T)
-  | list (l : List Val)
-  | tup (l : List Val)
-  | dict (l : List (Val × Val))
+open Ev (Atom Val atomText)
 
 /-! ### Python's grammar for such a value -/
 
@@ -30,13 +24,13 @@ inductive Items' {α : Type} (P : α → T → Prop) : List α → T → Prop wh
 /-- `key: value` -/
 inductive Entry (P : Val → T → Prop) : Val × Val → T → Prop where
   | mk {k v a w c} : P k a → WS w → P v c → Entry P (k, v) (a ++ [58] ++ w ++ c)
-/-- String literals beside each other are one string. `rep` is `repr` of a `str`. -/
+/-- String literals beside each other, with something between them, are one string. `rep` is `repr` of a `str`. -/
 inductive Lits (rep : T → T) : T → T → Prop where
   | one (s) : Lits rep (rep s) s
-  | cons (s) {w u s'} : WS w → Lits rep u s' → Lits rep (rep s ++ w ++ u) (s ++ s')
+  | cons (s) {w u s'} : WS w → w ≠ [] → Lits rep u s' → Lits rep (rep s ++ w ++ u) (s ++ s')
 /-- `Reads rep b t v`: the text `t` is an expression for `v`; within brackets if `b`, where it can go over more lines. -/
 inductive Reads (rep : T → T) : Bool → T → Val → Prop where
-  | atom {b t} : Reads rep b t (.atom t)
+  | atom {b a} : Reads rep b (atomText a) (.atom a)
   | lit {b s} : Reads rep b (rep s) (.str s)
   | lits {u s} : Lits rep u s → Reads rep true u (.str s)
   | paren {b u s w w'} : WS w → Lits rep u s → WS w' → Reads rep b ([40] ++ w ++ u ++ w' ++ [41]) (.str s)
@@ -99,7 +93,7 @@ def joinT : List Obj → T
 section
 variable (rep : T → T) (srt : List (Val × Val) → List (Val × Val))
 def reprV : Obj → Obj
-  | .val (.atom t) => .text t
+  | .val (.atom a) => .text (atomText a)
   | .val (.str t) => .text (rep t)
   | _ => .other
 /-- No object is in itself, so that `in context` is always false. `D` is the table of printers. -/
@@ -646,7 +640,7 @@ theorem do_dict {n : Nat} {f : Fmt} (hp : ∀ l, (srt l).Perm l) (hf : FmtOK rep
       simpa using this
 
 theorem do_pieces (st : Obj) (i : Int) : ∀ (l : List T) (s : PS Heap Obj) (first : Bool), l ≠ [] → L <+: s.u.its →
-    Does L (strWrite (w0 rep srt).toWorld2 rep st i first l) s fun _ u => ∃ w z, WS w ∧ (first = true → w = []) ∧ u = w ++ z ∧ Lits rep z l.flatten
+    Does L (strWrite (w0 rep srt).toWorld2 rep st i first l) s fun _ u => ∃ w z, WS w ∧ (first = true → w = []) ∧ (first = false → w ≠ []) ∧ u = w ++ z ∧ Lits rep z l.flatten
   | [], _, _, h, _ => absurd rfl h
   | x :: r, s, first, _, hl => by
     rw [strWrite]
@@ -657,14 +651,14 @@ theorem do_pieces (st : Obj) (i : Int) : ∀ (l : List T) (s : PS Heap Obj) (fir
       | nil => rw [strWrite]; exact does_pure k1.2.2.2 (by simpa using Lits.one x)
       | cons y q =>
         refine does_mono (do_pieces st i (y :: q) s1 false nofun k1.2.2.2) (List.prefix_refl _) ?_
-        rintro _ _ ⟨w, z, hw, _, rfl, hz⟩
-        have := Lits.cons x hw hz; simpa using this
+        rintro _ _ ⟨w, z, hw, _, hne, rfl, hz⟩
+        have := Lits.cons x hw (hne rfl) hz; simpa using this
     cases first with
-    | true => exact does_mono (tail s hl) (List.prefix_refl _) fun _ u h => ⟨[], u, ws_nil, fun _ => rfl, rfl, h⟩
+    | true => exact does_mono (tail s hl) (List.prefix_refl _) fun _ u h => ⟨[], u, ws_nil, fun _ => rfl, nofun, rfl, h⟩
     | false =>
       refine does_bind (do_wr st _ hl) fun _ _ s1 k1 e1 => ?_
       subst e1
-      exact does_mono (tail s1 k1.2.2.2) (List.prefix_refl _) fun _ u h => ⟨_, u, ws_nl i, nofun, rfl, h⟩
+      exact does_mono (tail s1 k1.2.2.2) (List.prefix_refl _) fun _ u h => ⟨_, u, ws_nl i, nofun, by simp, rfl, h⟩
 theorem do_str {n : Nat} {f : Fmt} {p : Pos Obj} (ha : 0 ≤ p.allowance) (t : T) :
     Does s.u.its (strP (w0 rep srt).toWorld2 (hS rep srt n f) rep t p) s fun _ u => Reads rep (decide (p.level ≠ 1)) u (.str t) := by
   have ne : ∀ {w al}, 0 ≤ al → t ≠ [] → strPieces rep w al t ≠ [] := fun h ht e => ht (by rw [← (strLaw_proven rep t _ _ h).1, e]; rfl)
@@ -686,7 +680,7 @@ theorem do_str {n : Nat} {f : Fmt} {p : Pos Obj} (ha : 0 ≤ p.allowance) (t : T
       · refine does_bind (do_start n f p.st [40] i (List.prefix_refl _)) fun _ _ s1 k1 q1 => ?_
         obtain ⟨w, hw, rfl⟩ := q1
         refine does_bind (do_pieces p.st i _ s1 true (ne (by omega) h0) k1.2.2.2) fun _ _ s2 k2 q2 => ?_
-        obtain ⟨w1, z, hw1, _, rfl, hz⟩ := q2
+        obtain ⟨w1, z, hw1, _, _, rfl, hz⟩ := q2
         rw [(strLaw_proven rep t _ _ (by omega)).1] at hz
         unfold closeParen
         refine does_silent (a := s2.indentPer) rfl ?_
@@ -702,7 +696,7 @@ theorem do_str {n : Nat} {f : Fmt} {p : Pos Obj} (ha : 0 ≤ p.allowance) (t : T
         rw [one_line rep h2]
         exact does_mono (do_wr p.st _ (List.prefix_refl _)) (List.prefix_refl _) fun _ _ e => e ▸ .lit
       · refine does_mono (does_last (do_pieces p.st p.indent _ s true (ne ha h0) (List.prefix_refl _))) (List.prefix_refl _) ?_
-        rintro _ _ ⟨w1, z, _, hw1, rfl, hz⟩
+        rintro _ _ ⟨w1, z, _, hw1, _, rfl, hz⟩
         rw [(strLaw_proven rep t _ _ ha).1] at hz
         rw [hw1 rfl]
         exact by simpa [h1] using Reads.lits hz
@@ -769,7 +763,7 @@ theorem format_ok (hp : ∀ l, (srt l).Perm l) {n : Nat} {g : Obj → Obj → Ob
     refine does_silent (a := false) rfl ?_
     exact does_pure k1.2.2.2 ⟨rfl, by simpa using h1, by simp [h2], u, rfl, hu⟩
   cases v with
-  | atom t => exact does_pure (List.prefix_refl _) ⟨rfl, t, rfl, .atom⟩
+  | atom a => exact does_pure (List.prefix_refl _) ⟨rfl, _, rfl, .atom⟩
   | str t => exact does_pure (List.prefix_refl _) ⟨rfl, _, rfl, .lit⟩
   | list l1 =>
     obtain ⟨hl, hs⟩ := hv
@@ -993,7 +987,7 @@ example (rep : T → T) (b : Bool) : ¬Reads rep b [] (.list []) := by
   generalize ht : ([] : T) = t at h
   cases h with
   | list => simp at ht
-theorem no_comma (rep : T → T) (b : Bool) : ¬Reads rep b (cs "(1)") (.tup [.atom (cs "1")]) := by
+theorem no_comma (rep : T → T) (b : Bool) : ¬Reads rep b (cs "(1)") (.tup [.atom (.int 1)]) := by
   intro h
   generalize ht : cs "(1)" = t at h
   cases h with
@@ -1001,6 +995,8 @@ theorem no_comma (rep : T → T) (b : Bool) : ¬Reads rep b (cs "(1)") (.tup [.a
   | one hw ht' h1 h2 =>
     cases ht'
     have := congrArg List.length ht
+    have e : atomText (.int 1) = [49] := by rw [atomText, if_neg (by decide)]; show Ev.digits 1 = _; rw [Ev.digits]; rfl
+    rw [e] at this
     simp [cs] at this
     omega
 example : ¬Reads (fun t => [39] ++ t ++ [39]) false (cs "'a'\n'b'") (.str (cs "ab")) := by

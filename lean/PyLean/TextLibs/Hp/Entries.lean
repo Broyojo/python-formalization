@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.TextLibs.Hp.Laws
+import PyLean.TextLibs.Hp.Call
 
 /-! Registry entries of Lib/_markupbase.py and Lib/html/parser.py. -/
 
@@ -81,7 +82,12 @@ def hpEntries : List Entry := [
     statement := "HTMLParser.__init__(convert_charrefs, scripting) stores the two and calls self.reset(). reset() makes rawdata '', lasttag '???', interesting the pattern [&<], cdata_elem None, _support_cdata and _escapable True, _pending empty, _pending_len 0, _parse_threshold 1, lineno 1 and offset 0, and leaves every other attribute as it was."
     source := "Lib/html/parser.py:137-150, 152-163, Lib/_markupbase.py:32-34", status := .proven
     prop := ``Hp.InitBody, thm := some ``Hp.initBody_proven
-    notes := hpScope ++ "The arguments are given (the defaults of the signature are not stated). super() is ParserBase: a class with another base between the two is out of scope. That what a parser did before reset() is without effect is part of hp-accounted, for any state." },
+    notes := hpScope ++ "The arguments are given; how a call is bound to them, and the defaults, are in hp-init-call. super() is ParserBase: a class with another base between the two is out of scope. That what a parser did before reset() is without effect is part of hp-accounted, for any state." },
+  { id := "hp-init-call", pyFile := "Lib/html/parser.py", pyFns := ["HTMLParser.__init__"]
+    statement := "HTMLParser(*args, **kw): with no argument by position and no keyword but convert_charrefs and scripting, convert_charrefs is stored, True if it is not given, and scripting, False if it is not given, and reset() runs. With any other argument it is a TypeError, and nothing is stored."
+    source := "Lib/html/parser.py:137-150", status := .proven
+    prop := ``Hp.InitCalls, thm := some ``Hp.initCalls_proven
+    notes := hpScope ++ "Hp/Call.lean, with the binding of a call of Pp/Call.lean. The two arguments are bools, as in the rest of the model; the text of the TypeError is not stated. Call.lean refutes convert_charrefs False by default, scripting True by default, and convert_charrefs taken by position. Difftest hp.init." },
   { id := "hp-feed-close-body", pyFile := "Lib/html/parser.py", pyFns := ["HTMLParser.feed", "HTMLParser.close"]
     statement := "feed(data): _pending_len grows by len(data). If it is below _parse_threshold, data is appended to _pending and that is all. Else rawdata gets all of _pending and data behind it, _pending is emptied and _pending_len 0, and self.goahead(0) runs; then _parse_threshold is 1 if rawdata is shorter than before the call, else len(rawdata). close(): _pending, if it is not empty, goes to rawdata in the same way, and self.goahead(1) runs."
     source := "Lib/html/parser.py:165-193, 195-201", status := .proven

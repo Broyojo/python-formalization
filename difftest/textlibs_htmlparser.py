@@ -173,6 +173,16 @@ def run_python(c):
         g = lambda m, k: J(m.group(k)) if k <= m.re.groups else None
         e = lambda m: m and [m.start(), m.end(), g(m, 1), g(m, 2), g(m, 3)]
         return {"ok": [e((p if n.endswith("_match") else p.match)(t, i)), e((p.__self__ if n.endswith("_match") else p).search(t, i))]}
+    if fn == "hp.init":
+        p = Scripted.__new__(Scripted)
+        p.log, p.tape = [], [dict(a) for a in c["tape"]]
+        try:
+            assert H.__init__(p, *c["args"], **{U(n): v for n, v in c["kw"]}) is None
+        except TypeError:
+            return {"ok": "TypeError"}
+        except Exception:
+            pass
+        return {"ok": [p.convert_charrefs, p.scripting]}
     if fn == "hp.attr":
         t = U(c["t"])
 
@@ -353,6 +363,9 @@ def cut(rng, t):
 
 
 def gen_case(rng):
+    if rng.random() < .03:
+        kw = rng.sample(["convert_charrefs", "scripting", "bogus"], rng.choice([0, 1, 1, 2, 2, 3]))
+        return dict(mod="textlibs", fn="hp.init", args=[rng.random() < .5 for _ in range(rng.choice([0, 0, 0, 0, 1, 2]))], kw=[[J(n), rng.random() < .5] for n in kw], tape=[])
     r = rng.random()
     if r < .2:
         return dict(mod="textlibs", fn="hp.tok", convert=rng.random() < .5, scripting=rng.random() < .3, support=rng.random() < .8,

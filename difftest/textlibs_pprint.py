@@ -3,10 +3,10 @@ values, exceptions and changes of the printer), and `_wrap_bytes_repr` on real b
 
     python3 difftest/textlibs_pprint.py [--cases N] [--seed S]
 """
-import ast
 import dataclasses
 import pprint as M
 import types
+import warnings
 
 import common
 
@@ -443,7 +443,44 @@ def tree(j):
         return tuple(tree(x) for x in j["t"])
     if "d" in j:
         return {tree(k): tree(v) for k, v in j["d"]}
-    return ast.literal_eval(U(j["a"]))
+    return int(j["i"]) if "i" in j else {"None": None, "True": True, "False": False}[j["a"]]
+
+
+def val(v):
+    """The JSON of a plain value, None for any other."""
+    if type(v) in (bool, type(None)):
+        return {"a": repr(v)}
+    if type(v) is int:
+        return {"i": str(v)}
+    if type(v) is str:
+        return {"s": J(v)}
+    if type(v) in (list, tuple):
+        l = [val(x) for x in v]
+        return None if None in l else {"l" if type(v) is list else "t": l}
+    if type(v) is dict:
+        l = [[val(x) for x in p] for p in v.items()]
+        return None if any(None in p for p in l) else {"d": l}
+    return None
+
+
+def evaluate(t):
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return val(eval(t, {"__builtins__": {}}))
+    except (Exception, MemoryError):
+        return None
+
+
+def same_val(v, w):
+    """The same types and contents, and the same dicts in any order."""
+    if type(v) is not type(w):
+        return False
+    if type(v) in (list, tuple):
+        return len(v) == len(w) and all(map(same_val, v, w))
+    if type(v) is dict:
+        return len(v) == len(w) and all(any(same_val(k, x) and same_val(v[k], w[x]) for x in w) for k in v)
+    return v == w
 
 
 def run_python(c):
@@ -451,8 +488,11 @@ def run_python(c):
     if fn == "plain":
         v = tree(c["v"])
         t = REAL["pformat"](v, c["indent"], c["width"], compact=c["compact"], expand=c["expand"], sort_dicts=False)
-        assert repr(ast.literal_eval(t)) == repr(v), t
-        return {"ok": J(t)}
+        assert same_val(v, eval(t)), t
+        assert same_val(v, eval(REAL["pformat"](v, c["indent"], c["width"], compact=c["compact"], expand=c["expand"]))), t
+        return {"ok": [J(t), val(v)]}
+    if fn == "eval":
+        return {"ok": True}
     if fn == "wrap":
         return {"ok": [J(x) for x in M._wrap_bytes_repr(bytes(c["o"]), c["width"], c["allowance"])]}
     LOG[:], TAPE[:], FIRST[:] = [], list(c["tape"]), [True]
@@ -479,12 +519,39 @@ def run_python(c):
         M.pprint = fake
         return REAL["pp"](v[0], v[1], v[2], sort_dicts=v[3], compact=v[4])
 
+    def bound(f, *a, **k):
+        """A call with any arguments: the TypeError of the binding has a text that is not compared."""
+        M.PrettyPrinter = Fake
+        try:
+            return f(*a, **k)
+        except TypeError as e:
+            if not LOG and "argument" in str(e) and not str(e).startswith("int()"):
+                raise TypeError("~arguments") from None
+            raise
+
+    def bound_pp(*a, **k):
+        def fake(*a, **k):
+            op("pprint", [enc(x) for x in a], [[J(n), enc(x)] for n, x in k.items()], raw=True)
+        M.pprint = fake
+        return bound(REAL["pp"], *a, **k)
+
+    def key():
+        a, b = M._safe_key(dec(c["args"][0])), M._safe_key(dec(c["args"][1]))
+        if c["again"]:
+            assert a.__init__(v[2]) is None
+        r = a < b
+        return [[enc(a.obj), enc(b.obj)], enc(r)]
+    kws = {U(n): dec(x) for n, x in c.get("kw", [])}
+    given = [dec(x) for x in c["args"]]
+
     def tup():
         r = M._safe_tuple(v[0])
         return [enc(r[0].obj), enc(r[1].obj)]
     f = {
         "lt": (lambda: M._safe_key(v[0]) < M._safe_key(v[1]), enc),
-        "tuple": (tup, same),
+        "tuple": (tup, same), "keytuple": (tup, same), "key": (key, same),
+        "c.pprint": (lambda: bound(REAL["pprint"], *given, **kws), same), "c.pformat": (lambda: bound(REAL["pformat"], *given, **kws), enc),
+        "c.pp": (lambda: bound_pp(*given, **kws), same), "c.init": (lambda: bound(P.__init__, p, *given, **kws), same),
         "recursion": (lambda: M._recursion(v[0]), enc),
         "init": (lambda: P.__init__(p, v[1], v[2], v[3], v[4], **kw), same),
         "pprint": (lambda: P.pprint(p, v[0]), same), "pformat": (lambda: P.pformat(p, v[0]), enc),
@@ -551,8 +618,8 @@ def plain(rng, d, key=False):
     k = rng.random()
     if d == 0 or k < .3:
         if rng.random() < .5:
-            return {"a": J(rng.choice(["0", "1", "None", "True", "123456", "1.5", "b'ab'", "-7"]))}
-        return {"s": J("".join(rng.choice(["a", "bcd", "'", " ", " ", "\n", "é", "word"]) for _ in range(rng.choice([0, 1, 2, 6, 12]))))}
+            return rng.choice([{"i": str(rng.choice([0, 1, 1, 123456, -7, -1, 10**25, rng.randrange(-10**9, 10**9)]))}, {"a": rng.choice(["None", "True", "False"])}])
+        return {"s": J("".join(rng.choice(["a", "bcd", "'", '"', "\\", " ", " ", "\n", "é", "word", "\0", "\x7f", "\ud800", "\U0001f600", "\U000e0001"]) for _ in range(rng.choice([0, 1, 2, 6, 12]))))}
     if key or k < .55:
         return {"t": [plain(rng, d - 1, key) for _ in range(rng.choice([0, 1, 1, 2, 3]))]}
     if k < .8:
@@ -566,7 +633,65 @@ def plain(rng, d, key=False):
     return {"d": l}
 
 
+TOK = ["1", "0", "00", "007", "12", "-", "-3", "None", "True", "False", "Nope", "1.5", "1e3", "'a'", "'b'", '"c"', "''", "'\\x41'", "'\\u00e9'", "'\\U0001F600'",
+       "'\\U00110000'", "'\\xZ'", "'\\q'", "'\\''", "'a\n'", "'a", "\"'\"", "'\\a\\b\\f\\v\\n\\r\\t\\\\'", "'\x00'", "[", "]", "(", ")", "{", "}", ",", ",", ":", " ", "\n", "b'x'", "+", "1_0", "é"]
+
+
+def text(rng, d):
+    """A text of the grammar, or near it."""
+    ws = lambda: rng.choice(["", "", "", " ", "\n", " \n "])
+    k = rng.random()
+    if d == 0 or k < .35:
+        return rng.choice(TOK[:28] if rng.random() < .06 else ["1", "0", "12", "-3", "- 3", "None", "True", "False", "'a'", "'a' 'b'", "'a' \"b\"", "''", "'\\x41'", "'\\''"])
+    l = [text(rng, d - 1) for _ in range(rng.choice([0, 1, 1, 2, 3]))]
+    if k < .8:
+        a, b = rng.choice(["[]", "()"])
+    else:
+        a, b = "{}"
+        l = [ws().join([x, ":", text(rng, d - 1)]) for x in l]
+    return a + ws() + (ws() + "," + ws()).join(l) + ws() + (rng.choice(["", ","]) if l else "") + ws() + b
+
+
+def eval_case(rng):
+    k, whole = rng.random(), False
+    if k < .3:
+        t = "".join(rng.choice(TOK) for _ in range(rng.randrange(1, 7)))
+    elif k < .34:
+        n = rng.choice([1, 5, 150, 198, 199, 200, 201])
+        t = "[" * n + rng.choice(["", "1", "'a'"]) + "]" * n
+    elif k < .37:
+        t = rng.choice(["", "-", "["]) + rng.choice(["1", "0", "9"]) * rng.choice([4299, 4300, 4301])
+    else:
+        t = text(rng, rng.randrange(4))
+        whole = True
+        if rng.random() < .3 and t:
+            whole = False
+            i = rng.randrange(len(t))
+            t = t[:i] + rng.choice(TOK + ["", ""]) + t[i + 1:]
+    v = evaluate(t)
+    return dict(mod="textlibs", fn="pp.eval", text=J(t), expect=v, sure=v is not None and (whole or repr(eval(t)) == t))
+
+
+NM_KW = ["object", "stream", "indent", "width", "depth", "compact", "expand", "sort_dicts", "underscore_numbers"]
+
+
+def call_case(rng):
+    kw = {n: rng.choice([["o", rng.randrange(10, 20)], None, True, False, 1, 5]) for n in rng.sample(NM_KW, rng.choice([0, 0, 1, 1, 2, 3])) if n != "object" or rng.random() < .3}
+    if rng.random() < .1:
+        kw[rng.choice(["bogus", "args", "Width"])] = 1
+    args = [rng.choice([["o", rng.randrange(10, 20)], ["o", 10], None, True, 1, 7]) for _ in range(rng.choice([0, 1, 1, 1, 1, 2, 2, 3, 4, 5, 6]))]
+    return dict(mod="textlibs", fn="pp.c." + rng.choice(["pprint", "pformat", "pp", "init"]), args=args, kw=[[J(n), x] for n, x in kw.items()],
+                tape=[item(rng) for _ in range(rng.randrange(8))], state={})
+
+
 def gen_case(rng):
+    if rng.random() < .15:
+        return eval_case(rng)
+    if rng.random() < .15:
+        return call_case(rng)
+    if rng.random() < .05:
+        return dict(mod="textlibs", fn=rng.choice(["pp.key", "pp.key", "pp.keytuple"]), args=[["o", rng.randrange(10, 14)] for _ in range(3)], again=rng.random() < .5,
+                    tape=[dict(item(rng), **({"raise": ["TypeError", "t"]} if i == 0 and rng.random() < .5 else {})) for i in range(rng.randrange(6))], state={})
     if rng.random() < .15:
         e = rng.random() < .4
         return dict(mod="textlibs", fn="pp.plain", v=plain(rng, rng.randrange(5)), indent=rng.choice([0, 1, 1, 2, 4]), width=rng.choice([1, 5, 10, 20, 30, 40, 80, -1]),
