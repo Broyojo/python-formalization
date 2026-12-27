@@ -2,7 +2,7 @@ file	line	endline	name	signature	status	entry	note
 Python/_warnings.c	30	39	check_interp	check_interp(PyInterpreterState *interp)	excluded		internal-bootstrap: raises RuntimeError only when no interpreter is current, which cannot happen while Python code runs
 Python/_warnings.c	42	46	get_current_interp	get_current_interp(void)	excluded		internal-bootstrap: returns the current interpreter, failing only when there is none (check_interp)
 Python/_warnings.c	49	57	get_current_tstate	get_current_tstate(void)	excluded		internal-bootstrap: returns the current thread state, failing only when there is none (check_interp)
-Python/_warnings.c	61	64	warnings_get_state	warnings_get_state(PyInterpreterState *interp)	todo		awaiting re-review: easy-c-warnings
+Python/_warnings.c	61	64	warnings_get_state	warnings_get_state(PyInterpreterState *interp)	modelled	easy-c-warnings	
 Python/_warnings.c	68	74	warnings_clear_state	warnings_clear_state(WarningsState *st)	excluded		no-behaviour: drops the four state references at interpreter finalization
 Python/_warnings.c	78	97	create_filter	create_filter(PyObject *category, PyObject *action_str, const char *modname)	modelled	warn-defaults-twin-narrow,warn-defaults-twin	
 Python/_warnings.c	101	132	init_filters	init_filters(PyInterpreterState *interp)	modelled	warn-defaults-twin-narrow,warn-defaults-twin	

@@ -138,7 +138,7 @@ def positionalKw (dest : PStr) (kw : Attrs U) : BM ω U (Attrs U) := do
       let free ← lift (memM W (attr kw "nargs") [.str (cs "?"), .str (cs "*"), .str (cs "..."), .str SUPPRESS])
       pure (put "dest" (.str dest) (if free then kw else put "required" (.bool true) kw))
 def lstrip (chars s : PStr) : PStr := s.dropWhile fun c => decide (c ∈ chars)
-/-- The loop of :1812-1826: `prio` is `priority`. -/
+/-- The loop of :1809-1824: `prio` is `priority`. -/
 def inferDest (chars : PStr) : List PStr → Nat → Option PStr → Option PStr
   | [], _, d => d
   | o :: l, prio, d =>
@@ -291,7 +291,7 @@ def checkHelp (c : Nat) (n : Node U) : BM ω U Unit := do
   let s ← getB
   if truthy (attr n.attrs "help") ∧ (s.cont c).sort = .parser then tryX (call (S.expand n)) (badHelp W)
   else pure ()
-/-- :1674-1684: the type function. -/
+/-- :1679-1686: the type function. -/
 def checkType (k : Core U) (t : Val U) : BM ω U Unit :=
   let no {α : Type} (m : BM ω U PStr) (t : String) : BM ω U α := do
     let r ← m
@@ -313,7 +313,7 @@ def checkMetavar (c : Nat) (n : Node U) : BM ω U Unit := do
   let s ← getB
   if (s.cont c).sort = .parser then tryX (call (S.formatArgs n)) (badMetavar W)
   else pure ()
-/-- :1647-1660: the keyword arguments of a positional or an option, and its option strings. -/
+/-- :1648-1657: the keyword arguments of a positional or an option, and its option strings. -/
 def kwargsOf (chars : PStr) (args : List PStr) (kw : Attrs U) : BM ω U (List PStr × Attrs U) :=
   let optional : BM ω U (List PStr × Attrs U) := do pure (args, ← optionalKw chars args kw)
   match args with
@@ -326,7 +326,7 @@ def kwargsOf (chars : PStr) (args : List PStr) (kw : Attrs U) : BM ω U (List PS
     else if (kw.lookup "dest").isSome then errB "TypeError" (cs "dest supplied twice for positional argument, did you mean metavar?")
     else do pure ([], ← positionalKw W (c :: d) kw)
   | _ => optional
-/-- :1662-1667. -/
+/-- :1659-1665. -/
 def withDefault (k : Core U) (argDefault : Val U) (kw : Attrs U) : Attrs U :=
   if (kw.lookup "default").isSome then kw
   else match (isStr (attr kw "dest")).bind fun d => k.defaults.lookup d with
@@ -389,7 +389,7 @@ def titles (s : BSt ω U) : List Nat → List (Option PStr × Nat) → Except (O
   | [], m => .ok m
   | g :: l, m => if (m.lookup (s.cont g).title).isSome then .error (s.cont g).title else titles s l (m ++ [((s.cont g).title, g)])
 def titleText (t : Option PStr) : PStr := match t with | none => cs "None" | some t => repr t
-/-- :1745-1758, with `m` for `title_group_map` and `g` for `group_map`. -/
+/-- :1745-1757, with `m` for `title_group_map` and `g` for `group_map`. -/
 def copyGroups (c : Nat) : List Nat → List (Option PStr × Nat) → List (Nat × Nat) → BM ω U (List (Option PStr × Nat) × List (Nat × Nat))
   | [], m, g => pure (m, g)
   | x :: l, m, g => do
@@ -401,7 +401,7 @@ def copyGroups (c : Nat) : List Nat → List (Option PStr × Nat) → List (Nat 
         let y ← addGroup c q.title q.description (some q.handler)
         pure (m ++ [(q.title, y)]))
     copyGroups c l m (q.gacts.foldl (fun g a => put a ((m.lookup q.title).getD 0) g) g)
-/-- :1763-1773. -/
+/-- :1762-1772. -/
 def copyMutex (c other : Nat) (m : List (Option PStr × Nat)) : List Nat → List (Nat × Nat) → BM ω U (List (Nat × Nat))
   | [], g => pure g
   | x :: l, g => do
