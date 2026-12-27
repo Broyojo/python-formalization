@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/email/mime/message.py	16	MIMEMessage.__init__	FAITHFUL	yes	yes	yes	email-mime-message: exact on :16-33, every step in its order with its exceptions, and only one function meets it. Each fail: a function that attaches by the method of the object, which always raises; one that takes anything for a message; one that does not have the step `MIMENonMultipart.__init__(_, _, _, policy=_)`, as if it gave None, no or 0.

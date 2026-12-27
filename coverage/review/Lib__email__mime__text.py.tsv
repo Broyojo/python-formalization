@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/email/mime/text.py	15	MIMEText.__init__	FAITHFUL	yes	yes	yes	email-mime-text: exact on :15-40, every step in its order with its exceptions, and only one function meets it. Each fail: a function that always says `us-ascii` if no charset is given; one that always says `utf-8` if no charset is given; one that does not have the step `MIMENonMultipart.__init__(_, _, _, policy=_, charset=_)`, as if it gave None, no or 0.

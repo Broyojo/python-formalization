@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/email/mime/base.py	17	MIMEBase.__init__	FAITHFUL	yes	yes	yes	email-mime-law,email-mime-base: exact on :17-29, every step in its order with its exceptions, and only one function meets it. Each fail: a function that loses the parameters; one that passes None on as the policy; one that does not have the step `message.Message.__init__(_, policy=_)`, as if it gave None, no or 0.

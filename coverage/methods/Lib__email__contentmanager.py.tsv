@@ -1,17 +1,17 @@
 file	line	endline	name	signature	status	entry	note
-Lib/email/contentmanager.py	10	12	ContentManager.__init__	__init__(self)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	14	15	ContentManager.add_get_handler	add_get_handler(self, key, handler)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	17	26	ContentManager.get_content	get_content(self, msg, *args, **kw)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	28	29	ContentManager.add_set_handler	add_set_handler(self, typekey, handler)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	31	38	ContentManager.set_content	set_content(self, msg, obj, *args, **kw)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	40	59	ContentManager._find_set_handler	_find_set_handler(self, msg, obj)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	65	68	get_text_content	get_text_content(msg, errors='replace')	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	72	73	get_non_text_content	get_non_text_content(msg)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	79	80	get_message_content	get_message_content(msg)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	86	93	get_and_fixup_unknown_message_content	get_and_fixup_unknown_message_content(msg)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	98	112	_prepare_set	_prepare_set(msg, maintype, subtype, headers)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	115	129	_finalize_set	_finalize_set(msg, disposition, filename, cid, params)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	132	169	_encode_text	_encode_text(string, charset, cte, policy)	todo		awaiting re-review: email-content,email-encode-text-law,email-text-back-law,email-utf16-text
-Lib/email/contentmanager.py	172	183	set_text_content	set_text_content(msg, string, subtype='plain', charset='utf-8', cte=None, disposition=None, filename=None, cid=None, params=None, headers=None)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	187	216	set_message_content	set_message_content(msg, message, subtype='rfc822', cte=None, disposition=None, filename=None, cid=None, params=None, headers=None)	todo		awaiting re-review: email-content
-Lib/email/contentmanager.py	220	239	set_bytes_content	set_bytes_content(msg, data, maintype, subtype, cte='base64', disposition=None, filename=None, cid=None, params=None, headers=None)	todo		awaiting re-review: email-content,email-bytes-back-law,email-bytes-no-limit
+Lib/email/contentmanager.py	10	12	ContentManager.__init__	__init__(self)	todo		withdrawn: (email-content) The world has no dict of its own: `{}` is written `W.lst []` (Content.lean:20-21), the term for an empty list, though the entry says "new empty dicts". So `self.get_handlers = []` meets the statement, and the difftest cannot see it: `visit_Dict` and `_dict` in difftest/corelibs_email_steps.py make a list (`Pairs`) of a dict display. Two dicts and one dict under both names are the same value too, which would mix the handlers of get and set; say that they are two. To do: a new empty dict as a step or term of its own in the body, the spec and the difftest, and that wrong function refuted. All else agrees with the source.
+Lib/email/contentmanager.py	14	15	ContentManager.add_get_handler	add_get_handler(self, key, handler)	modelled	email-content	
+Lib/email/contentmanager.py	17	26	ContentManager.get_content	get_content(self, msg, *args, **kw)	modelled	email-content	
+Lib/email/contentmanager.py	28	29	ContentManager.add_set_handler	add_set_handler(self, typekey, handler)	modelled	email-content	
+Lib/email/contentmanager.py	31	38	ContentManager.set_content	set_content(self, msg, obj, *args, **kw)	modelled	email-content	
+Lib/email/contentmanager.py	40	59	ContentManager._find_set_handler	_find_set_handler(self, msg, obj)	modelled	email-content	
+Lib/email/contentmanager.py	65	68	get_text_content	get_text_content(msg, errors='replace')	modelled	email-content	
+Lib/email/contentmanager.py	72	73	get_non_text_content	get_non_text_content(msg)	modelled	email-content	
+Lib/email/contentmanager.py	79	80	get_message_content	get_message_content(msg)	modelled	email-content	
+Lib/email/contentmanager.py	86	93	get_and_fixup_unknown_message_content	get_and_fixup_unknown_message_content(msg)	modelled	email-content	
+Lib/email/contentmanager.py	98	112	_prepare_set	_prepare_set(msg, maintype, subtype, headers)	modelled	email-content	
+Lib/email/contentmanager.py	115	129	_finalize_set	_finalize_set(msg, disposition, filename, cid, params)	modelled	email-content	
+Lib/email/contentmanager.py	132	169	_encode_text	_encode_text(string, charset, cte, policy)	modelled	email-content,email-encode-text-law,email-text-back-law,email-utf16-text	
+Lib/email/contentmanager.py	172	183	set_text_content	set_text_content(msg, string, subtype='plain', charset='utf-8', cte=None, disposition=None, filename=None, cid=None, params=None, headers=None)	modelled	email-content	
+Lib/email/contentmanager.py	187	216	set_message_content	set_message_content(msg, message, subtype='rfc822', cte=None, disposition=None, filename=None, cid=None, params=None, headers=None)	modelled	email-content	
+Lib/email/contentmanager.py	220	239	set_bytes_content	set_bytes_content(msg, data, maintype, subtype, cte='base64', disposition=None, filename=None, cid=None, params=None, headers=None)	modelled	email-content,email-bytes-back-law,email-bytes-no-limit	

@@ -17,5 +17,5 @@ Lib/email/feedparser.py	184	195	FeedParser.close	close(self)	modelled	email-feed
 Lib/email/feedparser.py	197	208	FeedParser._new_message	_new_message(self)	modelled	email-feed-parser	
 Lib/email/feedparser.py	210	216	FeedParser._pop_message	_pop_message(self)	modelled	email-feed-parser	
 Lib/email/feedparser.py	218	470	FeedParser._parsegen	_parsegen(self)	modelled	email-feed-parser,email-epilogue-lost	
-Lib/email/feedparser.py	472	529	FeedParser._parse_headers	_parse_headers(self, lines)	modelled	email-feed-parser	
+Lib/email/feedparser.py	472	529	FeedParser._parse_headers	_parse_headers(self, lines)	todo		withdrawn: (email-feed-parser) the AssertionError for a line without a colon has no arguments in the model (EmailMod/Feed.lean:328, FeedSpec.lean:222), but :524 raises it with "_parse_headers fed line with no : and no leading WS". A body with another text, or none, passes. The difftest hides it: difftest/corelibs_email.py:136 sets plain=(..., "assert") for this module, which leaves the text out. To do: put the text into the model, the spec and the English, take "assert" out of `plain` so that the test compares the text again, and refute a function with another text. All else on :472-529 agrees with the source.
 Lib/email/feedparser.py	535	536	BytesFeedParser.feed	feed(self, data)	modelled	email-feed-parser	

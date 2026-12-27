@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/email/mime/nonmultipart.py	16	MIMENonMultipart.attach	FAITHFUL	yes	yes	yes	email-mime-nonmultipart: exact on :16-21, every step in its order with its exceptions, and only one function meets it. The body is constant or gives one field. Fails: a function that attaches after all.

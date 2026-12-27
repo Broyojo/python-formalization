@@ -1,56 +1,56 @@
 file	line	endline	name	signature	status	entry	note
-Lib/email/headerregistry.py	12	52	Address.__init__	__init__(self, display_name='', username='', domain='', addr_spec=None)	todo		awaiting re-review: email-address-group
-Lib/email/headerregistry.py	55	56	Address.display_name	display_name(self)	todo		awaiting re-review: email-address-group
-Lib/email/headerregistry.py	59	60	Address.username	username(self)	todo		awaiting re-review: email-address-group
-Lib/email/headerregistry.py	63	64	Address.domain	domain(self)	todo		awaiting re-review: email-address-group
-Lib/email/headerregistry.py	67	78	Address.addr_spec	addr_spec(self)	todo		awaiting re-review: email-address-group
-Lib/email/headerregistry.py	80	83	Address.__repr__	__repr__(self)	todo		awaiting re-review: email-address-group
-Lib/email/headerregistry.py	85	92	Address.__str__	__str__(self)	todo		awaiting re-review: email-address-group
-Lib/email/headerregistry.py	94	99	Address.__eq__	__eq__(self, other)	todo		awaiting re-review: email-address-group
-Lib/email/headerregistry.py	104	120	Group.__init__	__init__(self, display_name=None, addresses=None)	todo		awaiting re-review: email-address-group
-Lib/email/headerregistry.py	123	124	Group.display_name	display_name(self)	todo		awaiting re-review: email-address-group
-Lib/email/headerregistry.py	127	128	Group.addresses	addresses(self)	todo		awaiting re-review: email-address-group
-Lib/email/headerregistry.py	130	133	Group.__repr__	__repr__(self)	todo		awaiting re-review: email-address-group,email-group-repr
-Lib/email/headerregistry.py	135	143	Group.__str__	__str__(self)	todo		awaiting re-review: email-address-group
-Lib/email/headerregistry.py	145	149	Group.__eq__	__eq__(self, other)	todo		awaiting re-review: email-address-group
-Lib/email/headerregistry.py	188	196	BaseHeader.__new__	__new__(cls, name, value)	todo		awaiting re-review: email-base-header
-Lib/email/headerregistry.py	198	201	BaseHeader.init	init(self, name, *, parse_tree, defects)	todo		awaiting re-review: email-base-header
-Lib/email/headerregistry.py	204	205	BaseHeader.name	name(self)	todo		awaiting re-review: email-base-header
-Lib/email/headerregistry.py	208	209	BaseHeader.defects	defects(self)	todo		awaiting re-review: email-base-header
-Lib/email/headerregistry.py	211	219	BaseHeader.__reduce__	__reduce__(self)	todo		awaiting re-review: email-base-header
-Lib/email/headerregistry.py	222	223	BaseHeader._reconstruct	_reconstruct(cls, value)	todo		awaiting re-review: email-base-header
-Lib/email/headerregistry.py	225	251	BaseHeader.fold	fold(self, *, policy)	todo		awaiting re-review: email-base-header
-Lib/email/headerregistry.py	254	255	_reconstruct_header	_reconstruct_header(cls_name, bases, value)	todo		awaiting re-review: email-base-header
-Lib/email/headerregistry.py	264	266	UnstructuredHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	291	309	DateHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	311	313	DateHeader.init	init(self, *args, **kw)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	316	317	DateHeader.datetime	datetime(self)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	330	333	AddressHeader.value_parser	value_parser(value)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	336	361	AddressHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	363	366	AddressHeader.init	init(self, *args, **kw)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	369	370	AddressHeader.groups	groups(self)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	373	377	AddressHeader.addresses	addresses(self)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	388	392	SingleAddressHeader.address	address(self)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	407	416	MIMEVersionHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	418	422	MIMEVersionHeader.init	init(self, *args, **kw)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	425	426	MIMEVersionHeader.major	major(self)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	429	430	MIMEVersionHeader.minor	minor(self)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	433	434	MIMEVersionHeader.version	version(self)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	445	455	ParameterizedMIMEHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	457	459	ParameterizedMIMEHeader.init	init(self, *args, **kw)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	462	463	ParameterizedMIMEHeader.params	params(self)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	470	473	ContentTypeHeader.init	init(self, *args, **kw)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	476	477	ContentTypeHeader.maintype	maintype(self)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	480	481	ContentTypeHeader.subtype	subtype(self)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	484	485	ContentTypeHeader.content_type	content_type(self)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	492	495	ContentDispositionHeader.init	init(self, *args, **kw)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	498	499	ContentDispositionHeader.content_disposition	content_disposition(self)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	509	512	ContentTransferEncodingHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	514	516	ContentTransferEncodingHeader.init	init(self, *args, **kw)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	519	520	ContentTransferEncodingHeader.cte	cte(self)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	529	532	MessageIDHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	541	544	ReferencesHeader.parse	parse(cls, value, kwds)	todo		awaiting re-review: email-header-classes
-Lib/email/headerregistry.py	578	594	HeaderRegistry.__init__	__init__(self, base_class=BaseHeader, default_class=UnstructuredHeader, use_default_map=True)	todo		awaiting re-review: email-header-registry,email-registry-law
-Lib/email/headerregistry.py	596	600	HeaderRegistry.map_to_type	map_to_type(self, name, cls)	todo		awaiting re-review: email-header-registry,email-registry-law
-Lib/email/headerregistry.py	602	604	HeaderRegistry.__getitem__	__getitem__(self, name)	todo		awaiting re-review: email-header-registry,email-registry-law
-Lib/email/headerregistry.py	606	616	HeaderRegistry.__call__	__call__(self, name, value)	todo		awaiting re-review: email-header-registry
+Lib/email/headerregistry.py	12	52	Address.__init__	__init__(self, display_name='', username='', domain='', addr_spec=None)	modelled	email-address-group	
+Lib/email/headerregistry.py	55	56	Address.display_name	display_name(self)	modelled	email-address-group	
+Lib/email/headerregistry.py	59	60	Address.username	username(self)	modelled	email-address-group	
+Lib/email/headerregistry.py	63	64	Address.domain	domain(self)	modelled	email-address-group	
+Lib/email/headerregistry.py	67	78	Address.addr_spec	addr_spec(self)	modelled	email-address-group	
+Lib/email/headerregistry.py	80	83	Address.__repr__	__repr__(self)	modelled	email-address-group	
+Lib/email/headerregistry.py	85	92	Address.__str__	__str__(self)	modelled	email-address-group	
+Lib/email/headerregistry.py	94	99	Address.__eq__	__eq__(self, other)	modelled	email-address-group	
+Lib/email/headerregistry.py	104	120	Group.__init__	__init__(self, display_name=None, addresses=None)	modelled	email-address-group	
+Lib/email/headerregistry.py	123	124	Group.display_name	display_name(self)	modelled	email-address-group	
+Lib/email/headerregistry.py	127	128	Group.addresses	addresses(self)	modelled	email-address-group	
+Lib/email/headerregistry.py	130	133	Group.__repr__	__repr__(self)	modelled	email-address-group,email-group-repr	
+Lib/email/headerregistry.py	135	143	Group.__str__	__str__(self)	modelled	email-address-group	
+Lib/email/headerregistry.py	145	149	Group.__eq__	__eq__(self, other)	modelled	email-address-group	
+Lib/email/headerregistry.py	188	196	BaseHeader.__new__	__new__(cls, name, value)	modelled	email-base-header	
+Lib/email/headerregistry.py	198	201	BaseHeader.init	init(self, name, *, parse_tree, defects)	modelled	email-base-header	
+Lib/email/headerregistry.py	204	205	BaseHeader.name	name(self)	modelled	email-base-header	
+Lib/email/headerregistry.py	208	209	BaseHeader.defects	defects(self)	modelled	email-base-header	
+Lib/email/headerregistry.py	211	219	BaseHeader.__reduce__	__reduce__(self)	modelled	email-base-header	
+Lib/email/headerregistry.py	222	223	BaseHeader._reconstruct	_reconstruct(cls, value)	modelled	email-base-header	
+Lib/email/headerregistry.py	225	251	BaseHeader.fold	fold(self, *, policy)	modelled	email-base-header	
+Lib/email/headerregistry.py	254	255	_reconstruct_header	_reconstruct_header(cls_name, bases, value)	todo		withdrawn: (email-base-header) The world has no dict of its own: `{}` is written `W.lst []` (HeaderReg.lean:163, source :255), the term for an empty list, though the entry says "an empty dict". So `type(cls_name, bases, [])`, in Python a TypeError, meets the statement, and the difftest cannot see it: `visit_Dict` and `_dict` in difftest/corelibs_email_steps.py make a list (`Pairs`) of a dict display. To do: a new empty dict as a step or term of its own in the body, the spec and the difftest, and that wrong function refuted. All else agrees with the source.
+Lib/email/headerregistry.py	264	266	UnstructuredHeader.parse	parse(cls, value, kwds)	modelled	email-header-classes	
+Lib/email/headerregistry.py	291	309	DateHeader.parse	parse(cls, value, kwds)	modelled	email-header-classes	
+Lib/email/headerregistry.py	311	313	DateHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
+Lib/email/headerregistry.py	316	317	DateHeader.datetime	datetime(self)	modelled	email-header-classes	
+Lib/email/headerregistry.py	330	333	AddressHeader.value_parser	value_parser(value)	modelled	email-header-classes	
+Lib/email/headerregistry.py	336	361	AddressHeader.parse	parse(cls, value, kwds)	modelled	email-header-classes	
+Lib/email/headerregistry.py	363	366	AddressHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
+Lib/email/headerregistry.py	369	370	AddressHeader.groups	groups(self)	modelled	email-header-classes	
+Lib/email/headerregistry.py	373	377	AddressHeader.addresses	addresses(self)	modelled	email-header-classes	
+Lib/email/headerregistry.py	388	392	SingleAddressHeader.address	address(self)	modelled	email-header-classes	
+Lib/email/headerregistry.py	407	416	MIMEVersionHeader.parse	parse(cls, value, kwds)	modelled	email-header-classes	
+Lib/email/headerregistry.py	418	422	MIMEVersionHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
+Lib/email/headerregistry.py	425	426	MIMEVersionHeader.major	major(self)	modelled	email-header-classes	
+Lib/email/headerregistry.py	429	430	MIMEVersionHeader.minor	minor(self)	modelled	email-header-classes	
+Lib/email/headerregistry.py	433	434	MIMEVersionHeader.version	version(self)	modelled	email-header-classes	
+Lib/email/headerregistry.py	445	455	ParameterizedMIMEHeader.parse	parse(cls, value, kwds)	todo		withdrawn: (email-header-classes) The world has no dict of its own: `{}` is written `W.lst []` (HeaderReg.lean:291, source :450), the term for an empty list, though the entry says "an empty dict". So `kwds['params'] = []` meets the statement, and the difftest cannot see it: `visit_Dict` and `_dict` in difftest/corelibs_email_steps.py make a list (`Pairs`) of a dict display. To do: a new empty dict as a step or term of its own in the body, the spec and the difftest, and that wrong function refuted. All else agrees with the source.
+Lib/email/headerregistry.py	457	459	ParameterizedMIMEHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
+Lib/email/headerregistry.py	462	463	ParameterizedMIMEHeader.params	params(self)	modelled	email-header-classes	
+Lib/email/headerregistry.py	470	473	ContentTypeHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
+Lib/email/headerregistry.py	476	477	ContentTypeHeader.maintype	maintype(self)	modelled	email-header-classes	
+Lib/email/headerregistry.py	480	481	ContentTypeHeader.subtype	subtype(self)	modelled	email-header-classes	
+Lib/email/headerregistry.py	484	485	ContentTypeHeader.content_type	content_type(self)	modelled	email-header-classes	
+Lib/email/headerregistry.py	492	495	ContentDispositionHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
+Lib/email/headerregistry.py	498	499	ContentDispositionHeader.content_disposition	content_disposition(self)	modelled	email-header-classes	
+Lib/email/headerregistry.py	509	512	ContentTransferEncodingHeader.parse	parse(cls, value, kwds)	modelled	email-header-classes	
+Lib/email/headerregistry.py	514	516	ContentTransferEncodingHeader.init	init(self, *args, **kw)	modelled	email-header-classes	
+Lib/email/headerregistry.py	519	520	ContentTransferEncodingHeader.cte	cte(self)	modelled	email-header-classes	
+Lib/email/headerregistry.py	529	532	MessageIDHeader.parse	parse(cls, value, kwds)	modelled	email-header-classes	
+Lib/email/headerregistry.py	541	544	ReferencesHeader.parse	parse(cls, value, kwds)	modelled	email-header-classes	
+Lib/email/headerregistry.py	578	594	HeaderRegistry.__init__	__init__(self, base_class=BaseHeader, default_class=UnstructuredHeader, use_default_map=True)	todo		withdrawn: (email-header-registry,email-registry-law) The world has no dict of its own: `{}` is written `W.lst []` (HeaderReg.lean:342, source :590), the term for an empty list, though the entry says "a new empty dict". So `self.registry = []`, in Python an AttributeError at `update`, meets the statement, and the difftest cannot see it: `visit_Dict` and `_dict` in difftest/corelibs_email_steps.py make a list (`Pairs`) of a dict display. email-registry-law does not help: its outside empties the registry for any value. To do: a new empty dict as a step or term of its own in the body, the spec and the difftest, and that wrong function refuted. All else agrees with the source.
+Lib/email/headerregistry.py	596	600	HeaderRegistry.map_to_type	map_to_type(self, name, cls)	modelled	email-header-registry,email-registry-law	
+Lib/email/headerregistry.py	602	604	HeaderRegistry.__getitem__	__getitem__(self, name)	todo		withdrawn: (email-header-registry,email-registry-law) The world has no dict of its own: `{}` is written `W.lst []` (HeaderReg.lean:356, source :604), the term for an empty list, and the entry does not say what the third argument of `type` is. So a third argument `[]` for `type`, in Python a TypeError, meets the statement, and the difftest cannot see it: `visit_Dict` and `_dict` in difftest/corelibs_email_steps.py make a list (`Pairs`) of a dict display. email-registry-law writes `{}` in its English and has the same `.lst []` (`classWith`). To do: a new empty dict as a step or term of its own in the body, the spec and the difftest, and that wrong function refuted. All else agrees with the source.
+Lib/email/headerregistry.py	606	616	HeaderRegistry.__call__	__call__(self, name, value)	modelled	email-header-registry	

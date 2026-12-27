@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/email/mime/multipart.py	15	MIMEMultipart.__init__	FAITHFUL	yes	yes	yes	email-mime-multipart: exact on :15-47, every step in its order with its exceptions, and only one function meets it. Each fail: a function that does not make the payload a list, so an empty one is no multipart; one that takes the subparts as the payload, so the list of the caller is that of the message; one that does not have the step `_payload`, as if it gave None, no or 0.

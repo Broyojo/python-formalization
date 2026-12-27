@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/email/mime/application.py	16	MIMEApplication.__init__	FAITHFUL	yes	yes	yes	email-mime-application: exact on :16-37, every step in its order with its exceptions, and only one function meets it. Each fail: a function that takes None for the default subtype; one that lets the encoder run before there is a payload; one that does not have the step `_(_)`, as if it gave None, no or 0.
