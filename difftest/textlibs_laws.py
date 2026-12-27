@@ -3,6 +3,7 @@
 Usage: python3 difftest/textlibs_laws.py --cases 20000 --seed 1 [--law NAME]
 """
 
+import errno
 import filecmp
 import html
 import io
@@ -10,6 +11,7 @@ import locale
 import os
 import pprint
 import re
+import shutil
 import struct
 import sys
 import tempfile
@@ -542,7 +544,202 @@ def law_tries(rng):
         assert (got, count) == ((7, stop + 1) if stop < n else (FileExistsError, n))
 
 
-LAWS = {"pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
+# --- Sh.LawCopy, Sh.LawTree, Sh.LawRemove and Sh.LawMove: the laws of shutil on real files, in a new directory
+
+def sh_tree(rng, top, depth=3):
+    """A directory with files, links of all kinds and directories"""
+    os.mkdir(top)
+    for name in rng.sample(["a", "b", "f", "\u00e9 x", ".h", "l"], rng.randrange(5)):
+        p = os.path.join(top, name)
+        kind = rng.random()
+        if kind < .4 and depth:
+            sh_tree(rng, p, depth - 1)
+        elif kind < .7:
+            with open(p, "wb") as f:
+                f.write(rng.randbytes(rng.choice([0, 1, 9, 5000])))
+        else:
+            os.symlink(rng.choice(["a", "b", "nowhere", ".", "..", "../a", "l", os.path.dirname(top), "a/b"]), p)
+
+
+def sh_view(top):
+    """What is at each path under `top`"""
+    r = {}
+    for d, dirs, files in os.walk(top):
+        for n in dirs + files:
+            p = os.path.join(d, n)
+            q = os.path.relpath(p, top)
+            if os.path.islink(p):
+                r[q] = ("link", os.readlink(p))
+            elif os.path.isdir(p):
+                r[q] = ("dir",)
+            else:
+                with open(p, "rb") as f:
+                    r[q] = ("file", f.read())
+    return r
+
+
+def sh_fds():
+    return sorted((n, os.readlink("/proc/self/fd/" + n)) for n in os.listdir("/proc/self/fd") if os.path.exists("/proc/self/fd/" + n))
+
+
+def sh_under(v, p):
+    """The part of the view at and under `p`, by the path from there"""
+    return {os.path.relpath(q, p): x for q, x in v.items() if q == p or q.startswith(p + "/")}
+
+
+def sh_rest(v, *ps):
+    return {q: x for q, x in v.items() if not any(q == p or q.startswith(p + "/") for p in ps)}
+
+
+def sh_world(rng, d):
+    """`src`, `other` and `box`, and `to-box`, a link to it"""
+    for n in ["src", "other", "box"]:
+        sh_tree(rng, os.path.join(d, n))
+    os.symlink("box", os.path.join(d, "to-box"))
+
+
+def sh_text(rng, d, q):
+    """A text that leads to `q` in `d`"""
+    head, tail = os.path.split(q)
+    return rng.choice([q, d + "/" + q, "other/../" + q, "./" + q, "to-box/../" + q, os.path.join(d, "box", "..", head, tail), "to-" + q if q.startswith("box/") else q])
+
+
+def law_sh_copy(rng):
+    with tempfile.TemporaryDirectory() as d:
+        a, b = rng.randbytes(rng.choice([0, 1, 7, 300, 70000])), rng.randbytes(rng.choice([0, 3, 400]))
+        x, y = os.path.join(d, "x"), os.path.join(d, "y")
+        for p, data in [(x, a), (y, b)]:
+            with open(p, "wb") as f:
+                f.write(data)
+        p1, p2 = rng.randrange(len(a) + 3), rng.randrange(len(b) + 5)
+        with open(x, "rb", buffering=0) as f, open(y, "r+b", buffering=0) as g:
+            f.seek(p1), g.seek(p2)
+            send = rng.random() < .5
+            if send:
+                shutil._fastcopy_sendfile(f, g)
+                part = a
+            else:
+                shutil.copyfileobj(f, g, *rng.choice([[], [0], [-1], [-7], [1 if len(a) < 400 else 999], [5000], [2 ** 40 if rng.random() < .01 else 64]]))
+                part = a[p1:]
+            assert f.tell() == (p1 if send else p1 + len(part)) and g.tell() == p2 + len(part)
+        with open(y, "rb") as g, open(x, "rb") as f:
+            assert f.read() == a
+            assert g.read() == (b[:p2] + bytes(max(0, p2 - len(b))) + part + b[p2 + len(part):] if part else b)
+
+
+def in_dir(f):
+    """In a new directory that is the working directory"""
+    def g(rng):
+        old = os.getcwd()
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            os.chdir(d)
+            try:
+                sh_world(rng, d)
+                f(rng, d)
+            finally:
+                os.chdir(old)
+    return g
+
+
+@in_dir
+def law_sh_tree(rng, d):
+    v = sh_view(".")
+    dirs = [q for q, x in v.items() if x == ("dir",)]
+    a = rng.choice(["src"] * 3 + dirs)
+    if rng.random() < .25:  # something is there
+        b = rng.choice(list(v))
+        try:
+            shutil.copytree(sh_text(rng, d, a), sh_text(rng, d, b), symlinks=True)
+            assert False
+        except FileExistsError:
+            assert sh_view(".") == v
+        return
+    b = os.path.join(rng.choice(["", "box", rng.choice(dirs)]), "new")
+    if (b + "/").startswith(a + "/"):
+        return
+    fds, t = sh_fds(), sh_text(rng, d, b) + rng.choice(["", "/"])
+    assert shutil.copytree(sh_text(rng, d, a) + rng.choice(["", "/"]), t, symlinks=True) == t
+    w = sh_view(".")
+    assert sh_under(w, b) == sh_under(v, a) and sh_rest(w, b) == v and sh_fds() == fds
+
+
+@in_dir
+def law_sh_rmtree(rng, d):
+    v = sh_view(".")
+    q = rng.choice(["src"] * len(v) + list(v) + ["nothing", "src/nothing"])
+    fd, t = None, sh_text(rng, d, q)
+    if q in ("other", "box") and "/../" in t:  # the path leads through the tree
+        return
+    if rng.random() < .4 and not t.startswith("/"):
+        fd = os.open(".", os.O_RDONLY)
+        os.chdir("other")
+    calls = []
+
+    def onexc(func, path, err, **kw):
+        calls.append(func)
+        raise err
+    fds = sh_fds()
+    try:
+        got = shutil._rmtree_safe_fd(t, fd, onexc)
+    except OSError as e:
+        got = e
+    assert sh_fds() == fds
+    os.chdir(d)
+    if fd is not None:
+        os.close(fd)
+    w = sh_view(".")
+    if v.get(q) == ("dir",):
+        assert got is None and not calls and w == sh_rest(v, q), (got, calls)
+    else:
+        assert isinstance(got, OSError) and calls and w == v, (got, calls)
+
+
+@in_dir
+def law_sh_move(rng, d):
+    v = sh_view(".")
+    a = rng.choice(["src"] * 2 + list(v))
+    dirs = [q for q, x in v.items() if x == ("dir",)]
+    into = rng.random() < .6
+    if into:
+        b = rng.choice(["box", ".", rng.choice(dirs)])
+        real = os.path.normpath(os.path.join(b, os.path.basename(a)))
+    else:
+        b = real = os.path.normpath(os.path.join(rng.choice(["", "box", rng.choice(dirs)]), "new"))
+    s, t = sh_text(rng, d, a), sh_text(rng, d, b)
+    if a in ("other", "box") and "/../" in s or a == b:
+        return
+    if into and rng.random() < .3:
+        t += "/"
+    rename, other = os.rename, rng.random() < .5
+    if other:  # another file system
+        def fails(x, y):
+            os.lstat(x)
+            raise OSError(errno.EXDEV, "simulated", x)
+        os.rename = fails
+    try:
+        got = shutil.move(s, t)
+    except shutil.Error as e:
+        got = e
+    except OSError:
+        if v.get(real, ("",))[0] != "link":  # outside of the law
+            raise
+        return
+    finally:
+        os.rename = rename
+    w = sh_view(".")
+    if real in v:
+        if v[real][0] != "link":
+            assert type(got) is shutil.Error and w == v
+    elif (real + "/").startswith(a + "/"):
+        if v[a] == ("dir",):
+            assert type(got) is shutil.Error and w == v
+    else:
+        assert got == (os.path.join(t, os.path.basename(a)) if into else t), (got, t)
+        assert sh_under(w, real) == sh_under(v, a) and w == {**sh_rest(v, a), **{os.path.normpath(os.path.join(real, q)): x for q, x in sh_under(v, a).items()}}
+
+
+LAWS = {"sh-copy": (law_sh_copy, .5), "sh-tree": (law_sh_tree, .5), "sh-rmtree": (law_sh_rmtree, .5), "sh-move": (law_sh_move, .5), "pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
         "cm-columnize": (law_columnize, 1), "za-first-line": (law_shebang, 1), "tb-limit": (law_limit, 1), "tb-repeated-lines": (law_repeat, 1), "tb-widths": (law_carets, 1), "fc-phase1": (law_common, 1), "fc-files": (law_cmp, .2), "ws": (law_weakset, 1), "tf-rollover": (law_rollover, 1), "tf-tries": (law_tries, 1)}
 
 if __name__ == "__main__":

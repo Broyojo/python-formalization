@@ -1,8 +1,7 @@
+import PyLean.TextLibs.Fs.Laws
 import PyLean.Registry
 import PyLean.TextLibs.Sh.Small
 import PyLean.TextLibs.Sh.Laws
-import PyLean.TextLibs.Sh.RmLaw
-import PyLean.TextLibs.Sh.TreeWorld
 
 /-! Registry entries of Lib/shutil.py. -/
 
@@ -90,26 +89,14 @@ def System : Prop := ∀ (U O : Type) (W : World U O),
   (Only (fun a s R => WhichIs W a s (Ret R) (Err R)) fun a => which W a.1 a.2.1 a.2.2) ∧
   (Only (fun a s R => GetattrIs W a s (Ret R) (Err R)) (moduleGetattr W))
 theorem system_proven : System := fun U O W => ⟨usage_only W, chown_only W, terminal_only W, access_only W, curdir_only W, which_only W, getattr_only W⟩
-def LawCopy : Prop :=
-  (∀ (U O : Type) (W : World U O) (src dst r w : O) (data : O → T) (rest : U → List T) (got : U → T), Streams W src dst r w data rest got → ∀ (length : Option O) (n : Nat) (s : U), (∀ p ∈ rest s, p ≠ []) → (rest s).length < n →
-    ∃ s', copyfileobj W n src dst length s = (.ok (), s') ∧ got s' = got s ++ (rest s).flatten) ∧
-  ∀ (U O : Type) (W : World U O) (src dst a b : O) (file : T) (got : U → T), Sends W src dst a b file got → ∀ (n : Nat) (s : U), file.length < n → ∃ s', sendfile W n src dst s = (.ok (), s') ∧ got s' = got s ++ file
-theorem lawCopy_proven : LawCopy := ⟨fun _ _ W src dst r w data rest got h => copyfileobj_all W src dst r w data rest got h, fun _ _ W src dst a b file got h => sendfile_all W src dst a b file got h⟩
-def LawTree : Prop :=
-  (∀ (U O : Type) (copy yes no : O) (S : O → Tree → Prop) (E : O → Nat → Tree → Prop) (D : O → Path → Prop) (L : O → Nat → Prop) (view : U → Path → Option Node) (W : Nat → World U O) (none dangling : O), (∀ n, Files (W n) copy yes no S E D L view) →
-    (∀ n, (W n).isNone none = true) → (∀ n a b s, (W (n + 1)).call "copytree(_, _, _, _, _, _, _)" [a, b, yes, none, copy, dangling, no] s = copytree (W n) a b ⟨yes, none, copy, dangling, no⟩ s) →
-    ∀ (n : Nat) (l : List (Nat × Tree)), Fits (n + 1) (.dir l) → ∀ x b p s, S x (.dir l) → D b p → (∀ q, p <+: q → view s q = Option.none) →
-    ∃ s', copytree (W n) x b ⟨yes, none, copy, dangling, no⟩ s = (.ok b, s') ∧ view s' = graft (view s) p (.dir l)) ∧
-  ∀ (n : Nat) (l : List (Nat × Tree)), Fits (n + 1) (.dir l) → ∀ (p : Path) (v : View), (∀ q, p <+: q → v q = none) →
-    copytree (world n) (.src (.dir l)) (.path p) ⟨.yes, .none, .copy, .no, .no⟩ v = (.ok (.path p), graft v p (.dir l))
-theorem lawTree_proven : LawTree := ⟨fun _ _ _ _ _ _ _ _ _ _ W none dangling F hn again => copytree_equal W none dangling F hn again, world_copies⟩
-def LawRemove : Prop :=
-  ∀ (U O : Type) (W : World U O) (path fd onexc : O) (Own : O → Prop) (Safe : U → Prop), (∀ s, Safe s → Safe (W.test "isinstance(_, bytes)" [path] s).2) →
-    (∀ p, p = path ∨ Gave W "os.fsdecode(_)" [path] p → InTree W p fd Own Safe) → ∀ (n : Nat) (s : U), Safe s → Safe (rmtreeSafe W n path fd onexc s).2
-theorem lawRemove_proven : LawRemove := fun _ _ _ path fd onexc Own Safe hs T => rmtree_stays path fd onexc Own Safe hs T
-def LawMove : Prop :=
-  ∀ (U O : Type) (W : World U O) (src dst : O) (copy : Option O) (Intact Done : U → Prop), Moves W src (copy.getD (W.glob "copy2")) Intact Done → ∀ s, Intact s → Tries (move W src dst copy s) (fun _ s' => Done s') fun _ s' => Intact s' ∨ Done s'
-theorem lawMove_proven : LawMove := fun _ _ W src dst copy I D h s hs => move_keeps W src dst copy I D h s hs
+def LawCopy : Prop := Fs.CopyLaw Fs.copyB ∧ Fs.SendLaw Fs.sendB
+theorem lawCopy_proven : LawCopy := ⟨Fs.copy_law, Fs.send_law⟩
+def LawTree : Prop := Fs.TreeLaw Fs.treeB
+theorem lawTree_proven : LawTree := Fs.tree_law
+def LawRemove : Prop := Fs.RemoveLaw Fs.rmB
+theorem lawRemove_proven : LawRemove := Fs.remove_law
+def LawMove : Prop := Fs.MoveLaw Fs.mvB
+theorem lawMove_proven : LawMove := Fs.move_law
 def LawWhich : Prop :=
   ∀ (U O : Type) (W : World U O) (cmd mode path dir name pr : O) (bytes : Bool) (dirs files : List O) (norm : O → O) (join : O → O → O) (good : O → Bool) (s : U), Fixed W mode norm join good s →
     W.test "isinstance(_, bytes)" [cmd] s = (.ok bytes, s) → W.call "os.path.split(_)" [cmd] s = (.ok pr, s) → W.pair pr s = (.ok (dir, name), s) → dirsOf W bytes dir name mode path s = (.ok (some dirs), s) → filesOf W bytes name mode s = (.ok files, s) →
@@ -120,6 +107,8 @@ def LawFormats : Prop :=
 theorem lawFormats_proven : LawFormats := fun _ key l => sorted_formats key l
 end Sh
 
+/-- What the file system of the laws is -/
+def fsScope : String := "The file system is a model that has directories, files with contents, links, working directory, descriptors that are used again after close, dir_fd, one place where another file system is mounted, and the errors of the calls; difftest/textlibs_fs.py compares it, with these functions in it, with Linux on random sequences of calls. copy2 is one step in it. It has no hard links, permissions, times, special files, full disk, limits on names, links whose text ends with a slash, or other processes. The error EXDEV was simulated in the tests, and no real mount was used. "
 def shScope : String := "TextLibs/Sh/Copy.lean, Tree.lean and Arch.lean mirror the file. Calls of os, stat, files, tarfile, zipfile, pwd, grp, fnmatch and of given functions, attributes, truth, str() and operators of objects are steps, named by their source text: each gives any object or raises any object, and may change everything outside. The wrong functions, bodies with a step left out, changed or in another place, are refuted in WrongCopy.lean, WrongTree.lean, WrongArch.lean and Small.lean. Limits: a loop that goes on for ever has no outcome; a list that a body goes through is read at once, so a change of it during the loop is not seen; errno numbers are those of Linux; names of formats, extensions and names of extra arguments are texts, so one that cannot be hashed is outside; an object in a message is formatted by str(), so a tuple as the right side of % is outside; a function gets all of its arguments, and the defaults of the signatures are not in the statements (the difftest fills them in for some functions); a call with the same keyword twice is a step like others. Difftest: difftest/textlibs_shutil.py runs the code of the functions with every step recorded. "
 
 def shEntries : List Entry := [
@@ -174,25 +163,25 @@ def shEntries : List Entry := [
     prop := ``Sh.System, thm := some ``Sh.system_proven
     notes := shScope ++ "disk_usage is the one for systems with os.statvfs. Wrong functions: diskUsage_wrong1 to diskUsage_wrong3, chown_wrong1 to chown_wrong5, getTerminalSize_wrong1 to getTerminalSize_wrong5, accessCheck_wrong1 to accessCheck_wrong3, winPathNeedsCurdir_wrong1 to winPathNeedsCurdir_wrong3, which_wrong1 to which_wrong6, moduleGetattr_wrong1 to moduleGetattr_wrong4." },
   { id := "sh-law-copy", pyFile := "Lib/shutil.py", pyFns := ["copyfileobj", "_fastcopy_sendfile"]
-    statement := "For a source that gives its data in pieces, cut in any way and none of them empty before the end, copyfileobj with any length ends without an exception and the target has, after what it had, all bytes of the source in their order. For a kernel that sends from the offset it is given any number of bytes, but not 0 before the end of the file, _fastcopy_sendfile sends the whole file, each byte once."
+    statement := "On the file system of Fs/Kernel.lean, for a file that is open for reading and another file that is open for writing: copyfileobj with raw files, for no length and for every int as length, ends without an exception, and the target has, from its position on, all bytes from the position of the source on, over what was there; if the position is behind the end, zeros are between. What the target had before and after that stays. Both positions are then after the bytes, and nothing else has changed. _fastcopy_sendfile does the same with all bytes of the source from its beginning, wherever its position is, and leaves that position."
     source := "Lib/shutil.py:249-257, 178-227", status := .proven
     prop := ``Sh.LawCopy, thm := some ``Sh.lawCopy_proven
-    notes := shScope ++ "The reads, the writes and the kernel are assumed to work; then no other assumption on the outside is made. A stream that is not blocking and gives None is outside of the law. Loops have fuel for more passes than there are pieces, or bytes." },
+    notes := shScope ++ fsScope ++ "Assumed: the two descriptors are open on different files. The loops have fuel; the law is for all large enough fuel. Buffered and text files, and streams that are no files, are outside. Wrong functions: Fs.copy_wrong1 (arguments exchanged), copy_wrong2 (one read), copy_wrong3 (nothing), send_wrong1 (arguments exchanged), send_wrong2 (each block from one byte later), send_wrong3 (nothing). Direct tests: law sh-copy of difftest/textlibs_laws.py." },
   { id := "sh-law-tree", pyFile := "Lib/shutil.py", pyFns := ["copytree", "_copytree"]
-    statement := "In a file system where each step does what it is for: copytree with symlinks=True and without ignore, for a source directory of any shape and a target where there is nothing, gives the target back; then the target has every file, link and directory of the source at the same path under it, with the same contents, and nothing else, and every other path is as it was."
+    statement := "On the file system of Fs/Kernel.lean, for copytree with symlinks=True and the other arguments as they are by default, and a source that leads to a directory: if nothing is at the target, its parent is a directory, and the target is not in the source, then the target comes back, and it has every file with its contents, every link with its text and every directory of the source at the same place under it, and nothing else; every other path has what it had, and the descriptors are as they were. If something is at the target, FileExistsError is raised, and nothing has changed."
     source := "Lib/shutil.py:611-657, 545-609", status := .proven
     prop := ``Sh.LawTree, thm := some ``Sh.lawTree_proven
-    notes := shScope ++ "A tree has files and links with contents, and directories with different names; modes and times are not in it. The world of a nested copytree is the world with one level less, and the law holds for every depth. world_copies gives a world where all assumptions hold. Which errors are collected is in sh-copytree: one for each entry that fails, in their order, and those of a nested copy in its place." },
+    notes := shScope ++ fsScope ++ "Assumed: the names in the text of the target are not empty and the last one is not '.' or '..'. That the parent of the target is there is the assumption that the kernel can resolve the target: a missing parent, which os.makedirs would make too, is outside of the law, and so is a target in the source. The calls that nest and the loop have fuel; the law is for all large enough fuel. Wrong functions: Fs.tree_wrong1 (files skipped), tree_wrong2 (into a directory that is there), tree_wrong3 (arguments exchanged), tree_wrong4 (links followed). Direct tests: law sh-tree of difftest/textlibs_laws.py." },
   { id := "sh-law-rmtree", pyFile := "Lib/shutil.py", pyFns := ["_rmtree_safe_fd", "_rmtree_safe_fd_step"]
-    statement := "However _rmtree_safe_fd ends, with None or an exception, everything outside of the tree is as it was: an unlink or a rmdir is done only for a name in a directory of the tree, by the descriptor of that directory, or for the tree itself."
+    statement := "On the file system of Fs/Kernel.lean: _rmtree_safe_fd for a path that leads, without following a last link, to a directory removes the directory and all that is in it, ends without an exception, whatever onexc would do, and every other path, the contents of the files and all descriptors are as they were. For a path that leads to a file or a link, also a link to a directory, or to nothing, and with the onexc of rmtree that raises, it ends with an exception, and paths, contents and descriptors are as they were."
     source := "Lib/shutil.py:714-731, 733-803", status := .proven
     prop := ``Sh.LawRemove, thm := some ``Sh.lawRemove_proven
-    notes := shScope ++ "Assumed of the outside: no other step changes what is outside of the tree, onexc included; an unlink or a rmdir of a name in a directory of the tree does not either; and a directory that was opened from one of the tree, or as the tree itself, is one of the tree if samestat says that it is the file that stat has seen. That the tree itself is gone at the end is not stated." },
+    notes := shScope ++ fsScope ++ "Assumed for the directory: the last name of the path is not '.' or '..'; the path does not lead through what is in the directory itself, as a/x/../../a does; and neither it nor what is in it is the root or a place where another file system is mounted. dir_fd is None or a descriptor. The loop has fuel; the law is for all large enough fuel. Wrong functions: Fs.remove_wrong1 (os.unlink without dir_fd), remove_wrong2 (os.unlink of the full path with dir_fd), remove_wrong3 (os.unlink of the full path without dir_fd), remove_wrong4 (the first stat follows a link). Direct tests: law sh-rmtree of difftest/textlibs_laws.py." },
   { id := "sh-law-move", pyFile := "Lib/shutil.py", pyFns := ["move"]
-    statement := "In whatever way move ends, the source is as it was or all of it is at the target; and it is at the target if move gives a value. So after a copy that failed the source is not removed."
+    statement := "On the file system of Fs/Kernel.lean, for move with copy2, and a source that is a file, a link or a directory: the real target is the target, or the name of the source in it if the target leads to a directory. If nothing is there and it is not in the source, move gives it, and then it has all that the source had, each at the same place under it, nothing is at the source, and every other path has what it had; that is so both when os.rename does it and when it fails because the target is on another file system. If the source is a directory and the real target is in it, or if the name is taken in the directory by a file or a directory, shutil.Error is raised, and nothing has changed."
     source := "Lib/shutil.py:883-951", status := .proven
     prop := ``Sh.LawMove, thm := some ``Sh.lawMove_proven
-    notes := shScope ++ "Assumed of the outside: only rename, unlink and rmtree can harm the source; rename and the copies (symlink, copytree, the copy function) have done all if they give a value, and have not harmed the source if they raise; nothing takes back what is at the target. When the copy is done instead of rename is in sh-move: exactly if rename raises OSError." },
+    notes := shScope ++ fsScope ++ "Assumed: the text of the source has no empty name, does not end with '.', '..' or a slash, and the source is not the root or a place where another file system is mounted; the path of a source that is a directory does not lead through what is in it. The text of the target has no empty name, and if it is itself the real target it does not end with '.', '..' or a slash. Outside of the law: a target that is a file, which is replaced; the source and the target being one directory; a link at the real target. The loops have fuel; the law is for all large enough fuel. Wrong functions: Fs.move_wrong1 (arguments exchanged), move_wrong2 (the source stays after a copy), move_wrong3 (the source goes, nothing is copied). Direct tests: law sh-move of difftest/textlibs_laws.py." },
   { id := "sh-law-which", pyFile := "Lib/shutil.py", pyFns := ["which"]
     statement := "For an outside that does not change: which gives the first path that passes _access_check, in the order of the directories and in each of them in the order of the names, or None if there is none. That a directory is not searched twice does not change that."
     source := "Lib/shutil.py:1571-1651", status := .proven
