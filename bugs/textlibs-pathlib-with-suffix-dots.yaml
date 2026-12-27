@@ -1,0 +1,45 @@
+id: textlibs-pathlib-with-suffix-dots
+title: "PurePath('..').with_suffix('.x') gives '...x', which has no suffix"
+priority: P4
+kind: contract
+module: textlibs
+files: [Lib/pathlib/__init__.py]
+functions: ["PurePath.with_suffix", "PurePath.suffix", "PurePath.stem"]
+summary: |
+  For a name that is only dots, with_suffix appends the suffix to the dots, and the result has a name
+  that starts with dots, so that `suffix` is ''. `PurePath('a/..').with_suffix('.x')` is `a/...x`, and
+  another `with_suffix('.y')` gives `a/...x.y` in place of `a/...y`. For a path that ends in '..' the
+  result is a new name in the directory `a`, and no longer the parent. For every other name the law is
+  proved on POSIX (pl-law-suffix).
+likelihood: |
+  Very low: it needs with_suffix on a path that ends in '..' (or on a file named '...').
+maybe_intended: |
+  Unclear. Names of only dots have no suffix by design, as in os.path.splitext, and "the new suffix is
+  appended" is what happens. with_suffix raises ValueError for the paths '.' and '/', which have no name
+  either in this sense; '..' passes because it counts as a name.
+reproducer: |
+  from pathlib import PurePosixPath
+  p = PurePosixPath('a/..').with_suffix('.x')
+  print(repr(p), repr(p.suffix), repr(p.with_suffix('.y')))
+  if p.suffix != '.x':
+      print('REPRODUCED textlibs-pathlib-with-suffix-dots')
+expected: |
+  A path whose suffix is '.x', or ValueError as for a path without a name.
+observed: |
+  python3 3.15.2: PurePosixPath('a/...x') '' PurePosixPath('a/...x.y'). REPRODUCED.
+  main 3.16.0a2+dev and 3.14.4: the same. REPRODUCED.
+promised_by: |
+  docs, PurePath.with_suffix: "Return a new path with the suffix changed. If the original path doesn't
+  have a suffix, the new suffix is appended instead."
+cause: |
+  Lib/pathlib/__init__.py:436-443 checks only that the stem is not empty, but the stem of '..' is '..'
+  (:446-455), while suffix (:458-468) takes the dots at the beginning of the name away first.
+possible_fix: |
+  In with_suffix, raise ValueError also if stem.strip('.') is empty.
+duplicates: |
+  None found for this case. Related: python/cpython#82805 (dots at the end, fixed in 3.14), #100157,
+  #121347 (what a suffix is, open), #79112.
+  Queries (gh search issues --repo python/cpython --include-prs, open and closed, words not quoted):
+  pathlib with_suffix dots; pathlib with_suffix suffix empty; pathlib with_suffix trailing dot;
+  pathlib suffix leading dots; pathlib with_suffix wrong suffix. Not in the bugforge list.
+lean: lean/PyLean/TextLibs/Pl/TextFinal.lean (SuffixSet, suffixSet_refuted)

@@ -1,0 +1,50 @@
+id: textlibs-pathlib-windows-name-like-drive
+title: "PureWindowsPath: for a name such as 'c:x', parent / name and the parts lead to another path"
+priority: P4
+kind: contract
+module: textlibs
+files: [Lib/pathlib/__init__.py]
+functions: ["PurePath.parts", "PurePath.parent", "PurePath.name", "PurePath.joinpath"]
+summary: |
+  A name with one letter before a colon looks like a drive when it stands alone. `PureWindowsPath('/d/c:x')`
+  has the parent `\d` and the name `c:x`, but `p.parent / p.name` is `c:x`, a path relative to drive
+  C. `PureWindowsPath('./c:')` and `PureWindowsPath('c:')` have the same `parts`, `('c:',)`, and are not
+  equal. `str(p)`, `with_name`, `parent` and `relative_to` keep the difference, with './' in front of
+  the name. On POSIX both laws are proved (pl-law-parent, pl-law-parts).
+likelihood: |
+  Very low. A file name cannot have a colon on Windows, so the only names of this kind are those of
+  alternate data streams of files with a name of one letter (stream `x` of the file `c`). A program
+  that takes such a path apart and joins it again then uses a path on another drive.
+maybe_intended: |
+  Yes, most likely. In python/cpython#80486 the maintainers of the time agreed that './c:a' cannot be
+  split into two paths that join to it, because 'c:a' alone is relative to a drive, and that joining
+  '.' and 'c:a' gives 'c:a'. The fix there (#102454, in 3.12) was for the text of the path only. A
+  note in the documentation of `name` and `parts` is what could be asked for.
+reproducer: |
+  from pathlib import PureWindowsPath
+  p = PureWindowsPath('/d/c:x')
+  print(repr(p.parent), repr(p.name), repr(p.parent / p.name))
+  a, b = PureWindowsPath('./c:'), PureWindowsPath('c:')
+  print(a.parts, b.parts, a == b)
+  if p.parent / p.name != p and a.parts == b.parts and a != b:
+      print('REPRODUCED textlibs-pathlib-windows-name-like-drive')
+expected: |
+  `p.parent / p.name == p`, and different parts for different paths.
+observed: |
+  python3 3.15.2: `p.parent / p.name` is PureWindowsPath('c:x'); both parts are ('c:',). REPRODUCED.
+  main 3.16.0a2+dev and 3.14.4: the same. REPRODUCED.
+promised_by: |
+  No explicit sentence. docs: `parts` is "A tuple giving access to the path's various components",
+  `name` "A string representing the final path component".
+cause: |
+  Lib/pathlib/__init__.py:376-382 (parts) and :402-407 (name) give the first name as it is, without the
+  './' that _format_parsed_parts (:268-269) puts before it in the text; a join reads it as a drive.
+possible_fix: |
+  Documentation only.
+duplicates: |
+  Known in substance: python/cpython#80486 (closed), PR #102454 (merged), PR #12361. Related: #110488.
+  Queries (gh search issues --repo python/cpython --include-prs, open and closed, words not quoted):
+  PureWindowsPath parts drive colon; PureWindowsPath parent name drive; PureWindowsPath name colon;
+  pathlib alternate data stream; pathlib NTFS stream colon; PureWindowsPath parts ambiguous;
+  PureWindowsPath joinpath drive name; bpo-36305. Not in the bugforge list.
+lean: lean/PyLean/TextLibs/Pl/TextFinal.lean (WinParts, winParts_refuted; WinParent, winParent_refuted)
