@@ -3,7 +3,7 @@
 The functions are compiled from the source of the module, in which each expression that asks something of an object is made a call of a helper here:
 `x.name`, `x.name = v`, `x[i]`, `x[i:j]`, `x + y`, `x == y`, `x in y`, `len(x)`, `isinstance(x, T)`, `x.method(...)`, `f(...)`, `a, b = x`, `*x` in a tuple, `yield x`. A helper computes what Python itself knows (two texts, two ints, a real tuple or list) and makes a step of the rest.
 The text of the step is the text of the expression with `_` for each operand. The order in which the operands are looked at is that of the source; a method is looked up together with the call. `**kw` of a definition is one argument, the list of its pairs, and the lists named in `lists` are
-those that a body makes for itself: they stay real lists. A dict display is the list of its keys and values. Statements, loops, `and`, `or`, `not`, `try`, `with` and the truth of an object stay as they are in the source.
+those that a body makes for itself: they stay real lists. `x in {a, b}` for constants is one step with that text. A dict display is the list of its keys and values. Statements, loops, `and`, `or`, `not`, `try`, `with` and the truth of an object stay as they are in the source.
 """
 
 import ast
@@ -21,7 +21,7 @@ call = lambda f, *a: ast.Call(ast.Name(f, ast.Load()), list(a), [])
 const = ast.Constant
 OPS = {ast.Lt: "<", ast.Gt: ">", ast.LtE: "<=", ast.GtE: ">=", ast.Eq: "==", ast.NotEq: "!="}
 BIN = {ast.Add: "+", ast.Sub: "-", ast.Mod: "%", ast.Mult: "*", ast.BitAnd: "&", ast.FloorDiv: "//"}
-NATIVE = {"str", "enumerate", "next", "zip", "any", "all", "range"}
+NATIVE = {"str", "enumerate", "next", "zip", "any", "all", "range", "ord"}
 
 
 class Steps(ast.NodeTransformer):
@@ -53,6 +53,10 @@ class Steps(ast.NodeTransformer):
                 self.asked(x.value)
         more = [ast.arg(x.arg) for x in (a.vararg, a.kwarg) if x]
         a.args, a.vararg, a.kwarg = a.args + more, None, None
+        if a.kwonlyargs and more and a.defaults:        # `*, k=v, **kw` after arguments with a default value: `kw` is last; without one, it is before `k`
+            assert a.args[-1] is more[-1]
+            a.args = a.args[:-len(more)] + a.kwonlyargs + more
+            a.defaults, a.kwonlyargs, a.kw_defaults = a.defaults + [d or const(None) for d in a.kw_defaults] + [const(None)] * len(more), [], []
         if a.kwonlyargs:
             assert not more or not a.defaults
             a.args, a.defaults, a.kwonlyargs, a.kw_defaults = a.args + a.kwonlyargs, a.defaults + [d or const(None) for d in a.kw_defaults], [], []
@@ -171,6 +175,8 @@ class Steps(ast.NodeTransformer):
         if isinstance(o, (ast.Is, ast.IsNot)):
             return ast.Compare(a, [o], [self.visit(b)])
         if isinstance(o, (ast.In, ast.NotIn)):
+            if isinstance(b, ast.Set):
+                return call("_test", const("_ in " + ast.unparse(b)), a)
             c = call("_oneof", a, self.visit(b)) if isinstance(b, (ast.Tuple, ast.List)) else call("_in", a, self.visit(b))
             return ast.UnaryOp(ast.Not(), c) if isinstance(o, ast.NotIn) else c
         return call("_cmp", const(OPS[type(o)]), a, self.visit(b), t)
@@ -336,6 +342,10 @@ class Module:
             elif isinstance(x, ast.FunctionDef):
                 x = steps().visit(x)
                 ns = {d.id: Mod(d.id) for d in x.args.defaults if isinstance(d, ast.Name)}
+                for i, d in enumerate(x.args.defaults):
+                    if isinstance(d, ast.Attribute):
+                        ns[f"_d{i}"] = Mod(ast.unparse(d))
+                        x.args.defaults[i] = ast.Name(f"_d{i}", ast.Load())
                 exec(compile(ast.fix_missing_locations(ast.Module([x], [])), self.module.__file__, "exec"), ns)
                 assert prefix + x.name not in self.fns
                 self.fns[prefix + x.name] = ns[x.name]
@@ -350,9 +360,10 @@ class Module:
         self.main[name] = (self.fns[name], args, L.Cfg(self.module, set(), given=self.common["given"], iters=True, exits=False, **c), weight)
 
 
-def make(*mods):
-    main = {k: v for m in mods for k, v in m.main.items()}
-    inner = LH.make(main, "emailmod")
+def make(*mods, key="emailmod", **named):
+    """The functions of the modules `named` have the name of the module in front, as `audio:_what`."""
+    main = {k: v for m in mods for k, v in m.main.items()} | {f"{n}:{k}": v for n, m in named.items() for k, v in m.main.items()}
+    inner = LH.make(main, key)
 
     def gen_case(rng, name=None, p=None):
         c = inner(rng, name, p)

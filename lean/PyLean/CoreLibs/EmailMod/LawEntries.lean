@@ -36,7 +36,7 @@ def lawEntries : List Entry := [
   { id := "email-walk-law", pyFile := "Lib/email/iterators.py", pyFns := []
     statement := "For every tree of messages, of any depth and width, `walk` gives the messages at a list of places in which every place of the tree is, none twice; a message comes before all messages inside it, and those before all of later parts."
     source := "Lib/email/iterators.py:20-28; Doc/library/email.message.rst:472-477", status := .proven, prop := ``WalkOnceInOrder, thm := some ``walkOnceInOrder_proven
-    notes := lawWorld ++ "The generator is modelled by the list of what it gives. Limits: the tree does not change while it is walked. The row of `walk` in iterators.py is not claimed by this entry. Direct test: email-walk-law." },
+    notes := lawWorld ++ "The generator is modelled by the list of what it gives. Limits: the tree does not change while it is walked. The row of `walk` in iterators.py is not claimed by this entry; email-walk-rows-law is about its body. Direct test: email-walk-law." },
   { id := "email-related-empty", pyFile := "Lib/email/message.py", pyFns := ["MIMEPart.iter_attachments"]
     statement := "For every multipart/related without a parameter start and every list of its parts, `iter_attachments` ends without an exception."
     source := "Lib/email/message.py:1074-1127; Doc/library/email.message.rst:571-585", status := .refuted, prop := ``RelatedNeverRaises, thm := some ``relatedNeverRaises_refuted, bug := some "corelibs-email-related-empty"

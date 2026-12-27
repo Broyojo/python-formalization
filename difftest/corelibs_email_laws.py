@@ -1,13 +1,22 @@
-"""Direct tests of the laws of the email package that are proven in lean/PyLean/CoreLibs/EmailMod (HeadLaws, PushLaws, ReadLaw, BoundaryLaws, WalkLaw, ParamLaw) and EmailRest (PieceLaw), and tests of statements that have no proof (named `...-unproved`); corelibs_laws.py runs them. No model is used."""
+"""Direct tests of the laws of the email package that are proven in lean/PyLean/CoreLibs/EmailMod (HeadLaws, PushLaws, ReadLaw, BoundaryLaws, WalkLaw, ParamLaw) and EmailRest (PieceLaw, SmallLaws), and tests of statements that have no proof (named `...-unproved`); corelibs_laws.py runs them. No model is used."""
 
+import base64
 import email.generator
+import email.mime.audio
+import email.mime.image
 import io
 import re
-from email import errors
+from email import encoders, errors
 from email._policybase import Compat32
 from email.feedparser import BufferedSubFile, FeedParser, NeedMoreData
 from email.generator import Generator
 from email.message import EmailMessage, Message, _parseparam
+from email.mime.application import MIMEApplication
+from email.mime.audio import MIMEAudio
+from email.mime.image import MIMEImage
+from email.mime.message import MIMEMessage
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 from email.utils import quote
 from unittest import mock
 
@@ -274,5 +283,57 @@ def law_params(rng):
         assert {n: m.get_param(n) for n in ("foo", "bar", "baz")} == {"foo": None, "bar": None, "baz": None} | want
 
 
-LAWS = {"email-headers-law": (law_headers, 1), "email-push-law": (law_push, 1), "email-read-law": (law_read, 1), "email-quoted-law": (law_quoted, 1), "email-boundary-law": (law_boundary, 1), "email-walk-law": (law_walk, 1), "email-related-law": (law_related, 1),
+def law_mime(rng):
+    """The headers, the payload and the default type of a new message of each class of email.mime, and what the encoders add and change."""
+    data = bytes(rng.choice([0, 9, 10, 32, 61, 65, 127, 128, 255]) for _ in range(rng.randrange(80)))
+    sub, params = rng.choice(["x", "X-y", "plain"]), rng.choice([{}, {"name": "a b"}, {"x_y": None}, {"a": "1", "b": '"'}])
+    par = "".join("; " + (k.replace("_", "-") + ("" if v is None else '="%s"' % quote(v))) for k, v in params.items())
+    b64 = base64.encodebytes(data).decode()
+    head = lambda main, sub, *more: [("Content-Type", f"{main}/{sub}{par}"), ("MIME-Version", "1.0"), *more]
+    is_64 = ("Content-Transfer-Encoding", "base64")
+    m = MIMEApplication(data, **params)
+    assert m._headers == head("application", "octet-stream", is_64) and m._payload == b64 and m.get_default_type() == "text/plain"
+    m = MIMEApplication(data, sub, **params)
+    assert m._headers == head("application", sub, is_64) and m._payload == b64 and m.get_payload(decode=True) == data
+    raises(TypeError, lambda: MIMEApplication(data, None))
+    for c, what, main in (MIMEAudio, email.mime.audio._what, "audio"), (MIMEImage, email.mime.image._what, "image"):
+        assert c(data, sub, **params)._headers == head(main, sub, is_64)
+        d = rng.choice([b"", b".snd", b"GIF89a", b"BM", b"RIFF1234WAVEfmt ", b"RIFF1234WEBP", b"FORM1234AIFC", b"P4\n", b"P5", b"\x89PNG\r\n\x1a\n", b"xxxxxxExif", b"II"]) + data
+        if what(d) is None:
+            raises(TypeError, lambda: c(d))
+        else:
+            m = c(d, rng.choice([None]), **params)
+            assert m._headers == head(main, what(d), is_64) and m._payload == base64.encodebytes(d).decode()
+    inner = Message()
+    m = MIMEMessage(inner)
+    par = ""
+    assert m._headers == head("message", "rfc822") and m._payload == [inner] and m.get_default_type() == "message/rfc822" and MIMEMessage(inner, sub)._headers == head("message", sub)
+    raises(TypeError, lambda: MIMEMessage("x"))
+    raises(errors.MultipartConversionError, lambda: m.attach(inner))
+    t = "".join(rng.choice("ab \n\xe9\u20ac") for _ in range(rng.randrange(5)))
+    for m, s, c in (MIMEText(t), "plain", "us-ascii" if t.isascii() else "utf-8"), (MIMEText(t, sub, "utf-8"), sub, "utf-8"):
+        assert m._headers[:2] == [("Content-Type", f'text/{s}; charset="{c}"'), ("MIME-Version", "1.0")] and str(m.get_charset()) == c
+    parts = [Message() for _ in range(rng.randrange(4))]
+    m = MIMEMultipart(sub, None, parts)
+    assert m._headers == head("multipart", sub) and m._payload == parts and m._payload is not parts and MIMEMultipart()._payload == [] and MIMEMultipart()._headers == head("multipart", "mixed")
+    for f, name, pay in (encoders.encode_base64, "base64", b64), (encoders.encode_quopri, "quoted-printable", encoders._qencode(data)), (encoders.encode_7or8bit, "7bit" if data.isascii() else "8bit", data):
+        m = Message()
+        m["A"] = "1"
+        m.set_payload(data)
+        f(m)
+        assert m._headers == [("A", "1"), ("Content-Transfer-Encoding", name)] and m._payload == (pay if isinstance(pay, str) else pay.decode("ascii", "surrogateescape"))
+    m = Message()
+    encoders.encode_7or8bit(m)
+    assert m._headers == [("Content-Transfer-Encoding", "7bit")] and m._payload is None
+
+
+def raises(e, f):
+    try:
+        f()
+    except e:
+        return
+    raise AssertionError(e)
+
+
+LAWS = {"email-mime-law": (law_mime, 1), "email-headers-law": (law_headers, 1), "email-push-law": (law_push, 1), "email-read-law": (law_read, 1), "email-quoted-law": (law_quoted, 1), "email-boundary-law": (law_boundary, 1), "email-walk-law": (law_walk, 1), "email-related-law": (law_related, 1),
         "email-pieces-law": (law_pieces, 1), "email-lossless-unproved": (law_lossless, 1), "email-roundtrip-unproved": (law_roundtrip, 1), "email-params-unproved": (law_params, 1)}
