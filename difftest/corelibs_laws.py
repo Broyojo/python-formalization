@@ -1,18 +1,21 @@
-"""Direct tests of the laws that CoreLibs/HttpMod proves about Lib/http/client.py, Lib/dis.py and Lib/inspect.py: random inputs of the class of each Lean statement, on the real module, without the model.
+"""Direct tests of the laws that CoreLibs/HttpMod proves about Lib/http/client.py, Lib/dis.py, Lib/inspect.py and Lib/typing.py: random inputs of the class of each Lean statement, on the real module, without the model.
 
 Usage: python3 difftest/corelibs_laws.py --cases 20000 --seed 1 [--law NAME]
 """
 
 import calendar
+import collections.abc
 import colorsys
 import dis
 import functools
 import inspect
 import io
+import operator
 import re
 import shlex
 import statistics
 import types
+import typing
 from http import client
 
 import lawtest
@@ -447,10 +450,185 @@ def law_sig_text(rng):
     assert inspect.signature(ns["f"]) == s
 
 
+# Lib/typing.py. A type is a tree of its own here, `(maker, children)`, a class, a type parameter or, for `*Ts` and the list of a Callable, a leaf that a list takes the place of;
+# what is substituted, counted or stripped is computed on the tree and never by typing.
+TV = [typing.TypeVar("T"), typing.TypeVar("S"), typing.TypeVar("U", bound=int)]
+TPS, TTS = typing.ParamSpec("TPS"), typing.TypeVarTuple("TTS")
+
+
+class G1(typing.Generic[TV[0]]):
+    pass
+
+
+class G2(typing.Generic[TV[0], TV[1]]):
+    pass
+
+
+class GT(typing.Generic[TV[0], typing.Unpack[TTS]]):
+    pass
+
+
+class GP(typing.Generic[TPS, TV[0]]):
+    pass
+
+
+MAKERS = {"List": lambda a: typing.List[a[0]], "list": lambda a: list[a[0]], "Dict": lambda a: typing.Dict[a[0], a[1]], "G1": lambda a: G1[a[0]], "G2": lambda a: G2[a[0], a[1]], "Type": lambda a: typing.Type[a[0]],
+          "tuple": lambda a: tuple[tuple(a)], "Tuple": lambda a: typing.Tuple[tuple(a)], "GT": lambda a: GT[tuple(a)], "Union": lambda a: typing.Union[tuple(a)],
+          "Callable": lambda a: typing.Callable[a[:-1], a[-1]], "abc": lambda a: collections.abc.Callable[a[:-1], a[-1]], "GP": lambda a: GP[a[:-1], a[-1]], "Annotated": lambda a: typing.Annotated[a[0], "m", 1]}
+ONE, TWO, MANY = ["List", "list", "G1", "Type", "Annotated"], ["Dict", "G2"], ["tuple", "Tuple", "GT", "Union", "Callable", "abc", "GP"]
+SPLICE = {"tuple", "Tuple", "GT", "Callable", "abc", "GP"}
+
+
+def ttree(rng, d, leaves, splice=False, makers=ONE + TWO + MANY):
+    """`splice` allows `*Ts` once in a list that can take it."""
+    if d == 0 or rng.random() < 0.2:
+        return rng.choice(leaves)
+    m = rng.choice(makers)
+    n = 1 if m in ONE else 2 if m in TWO else rng.randrange(1, 4)
+    a = [ttree(rng, d - 1, leaves, splice, makers) for _ in range(n)]
+    if splice and m in SPLICE and rng.random() < 0.5:
+        a.insert(rng.randrange(1 if m == "GT" else 0, n if m in ("Callable", "abc", "GP") else n + 1), TTS)
+    return (m, a)
+
+
+def tmake(t):
+    return MAKERS[t[0]]([typing.Unpack[TTS] if x is TTS else tmake(x) for x in t[1]]) if type(t) is tuple else t
+
+
+def tvars(t):
+    """The type parameters from left to right, each once."""
+    return list(dict.fromkeys(v for x in t[1] for v in tvars(x))) if type(t) is tuple else [t] if t in TV or t is TTS else []
+
+
+def tsubst(t, env):
+    if type(t) is tuple:
+        return (t[0], [y for x in t[1] for y in (env.get(x, [x]) if x is TTS else [tsubst(x, env)])])
+    return env.get(t, t) if t in TV else t
+
+
+def law_typing_subst(rng):
+    """With an empty cache (see bugs/corelibs-typing-cache-union-parameter-order.yaml) X[args] replaces all type parameters at the same time, in the order of the first appearance; and X[A][B] is X[A[B]]."""
+    leaves = [int, str, type(None), *TV, *TV]
+    for clear in typing._cleanups:
+        clear()
+    t = ttree(rng, 3, leaves, splice=rng.random() < 0.6)
+    vs = tvars(t)
+    x = tmake(t)
+    if type(t) is not tuple or isinstance(x, (type, *map(type, (TV[0], TTS)))) and not isinstance(x, types.GenericAlias):
+        return  # Union[T] is T
+    assert list(x.__parameters__) == vs, (x, vs)
+    if not vs:
+        return
+
+    def values(vs):
+        env = {v: [ttree(rng, 1, leaves) for _ in range(rng.randrange(3))] if v is TTS else ttree(rng, 1, leaves) for v in vs}
+        return env, tuple(y for v in vs for y in (map(tmake, env[v]) if v is TTS else [tmake(env[v])]))
+    env, args = values(vs)
+    want = tsubst(t, env)
+    y = x[args]
+    assert y == tmake(want), (x, args, y, tmake(want))
+    ws = tvars(want)
+    if ws and getattr(y, "__parameters__", ()):
+        env2, args2 = values(ws)
+        assert list(y.__parameters__) == ws
+        both = {v: [tsubst(e, env2) for e in env[v]] if v is TTS else tsubst(env[v], env2) for v in vs}
+        assert y[args2] == tmake(tsubst(t, both)) == tmake(tsubst(want, env2)), (x, args, args2, y[args2], tmake(tsubst(want, env2)))
+
+
+def law_typing_parts(rng):
+    """The origin and the arguments, and what pickle and copy get, make an equal alias."""
+    t = ttree(rng, 2, [int, str, type(None), *TV], splice=rng.random() < 0.3)
+    if type(t) is not tuple:
+        return
+    x = tmake(t)
+    o, a = typing.get_origin(x), typing.get_args(x)
+    if o is typing.Annotated:
+        assert (a[0], a[1:]) == (tmake(t[1][0]), ("m", 1)) or typing.get_origin(tmake(t[1][0])) is typing.Annotated
+    if t[0] == "GP":
+        assert o is GP and o[a[0], a[1]] == x
+    elif o is collections.abc.Callable:
+        assert (typing.Callable if isinstance(x, typing._GenericAlias) else o)[a[0], a[1]] == x and (a[0] is ... or type(a[0]) is list or a[0] is TPS), (x, a)
+    elif o is not None:
+        assert o[a] == x or isinstance(x, typing._GenericAlias) and x._name in ("List", "Dict", "Type", "Tuple") and (o[a].__origin__, o[a].__args__) == (x.__origin__, x.__args__), (x, o[a])
+    if isinstance(x, typing._GenericAlias):
+        f, r = x.__reduce__()
+        y = f(*r)
+        assert f is operator.getitem and y == x and hash(y) == hash(x) and repr(y) == repr(x) and y.__parameters__ == x.__parameters__ and type(y) is type(x), (x, y)
+
+
+def law_typing_sets(rng):
+    """Two unions are equal exactly if they have the same members, and two Literals exactly if they have the same values with their types; equal ones have one hash. Optional[X] is Union[X, None]."""
+    pool = [tmake(ttree(rng, 1, [int, str, type(None), *TV])) for _ in range(4)] + [int, None]
+    l, m = ([rng.choice(pool) for _ in range(rng.randrange(1, 5))] for _ in "ab")
+    flat = lambda l: [type(None) if y is None else y for x in l for y in (x.__args__ if isinstance(x, typing.Union) else (x,))]
+    has = lambda l, x: any(x == y for y in l)
+    a, b = typing.Union[tuple(l)], typing.Union[tuple(m)]
+    same = all(has(flat(m), x) for x in flat(l)) and all(has(flat(l), x) for x in flat(m))
+    assert (a == b) == same and (not same or hash(a) == hash(b))
+    k = l + [rng.choice(l)]
+    rng.shuffle(k)
+    c = typing.Union[tuple(k)]
+    assert c == a and hash(c) == hash(a)
+    x = l[0]
+    assert typing.Optional[x] == typing.Union[x, None] == typing.Union[None, x]
+    vals = [0, 1, 2, True, False, "a", "1", b"a", None, 1.0]
+    p, q = ([rng.choice(vals) for _ in range(rng.randrange(1, 5))] for _ in "ab")
+    key = lambda l: {(type(v), v) for v in l}
+    a, b = typing.Literal[tuple(p)], typing.Literal[tuple(q)]
+    assert (a == b) == (key(p) == key(q)) and (a != b or hash(a) == hash(b)) and key(a.__args__) == key(p) and len(a.__args__) == len(key(p))
+    assert typing.Literal[a, tuple(q)[0]] == typing.Literal[(*p, q[0])]
+
+
+def law_typing_annotated(rng):
+    """Annotated in Annotated is one with the metadata in order; without Annotated the type is that of the tree without them."""
+    t = ttree(rng, 1, [int, str, type(None), *TV])
+    x, y, z = (tuple(rng.choice([1, "x", int, [1], None]) for _ in range(rng.randrange(1, 4))) for _ in "xyz")
+    b = tmake(t)
+    assert typing.Annotated[(typing.Annotated[(b, *x)], *y)] == typing.Annotated[(b, *x, *y)] and typing.Annotated[(typing.Annotated[(typing.Annotated[(b, *x)], *y)], *z)].__metadata__[-len(z):] == z
+    t = ttree(rng, 3, [int, str, type(None), *TV], makers=ONE * 2 + TWO + [m for m in MANY if m != "GP"])
+    clean = lambda t: t if type(t) is not tuple else clean(t[1][0]) if t[0] == "Annotated" else (t[0], [clean(x) for x in t[1]])
+    want = tmake(clean(t))
+    assert typing._strip_annotations(tmake(t)) == want, (tmake(t), want)
+
+
+def law_typing_prepare(rng):
+    """The number of the prepared arguments is that of the parameters, for the calls of the Lean statement."""
+    p, q = TV[:rng.randrange(3)], [typing.TypeVar("X") for _ in range(rng.randrange(3))]
+    left, right = [int] * rng.randrange(4), [str] * rng.randrange(4)
+    star = rng.random() < 0.6
+    args = [*left, *([*tuple[bytes, ...]] if star else []), *right]
+    alias = types.SimpleNamespace(__parameters__=(*p, TTS, *q))
+    try:
+        r = typing._typevartuple_prepare_subst(TTS, alias, tuple(args))
+    except TypeError:
+        assert len(args) < len(p) + len(q) and (not star or len(left) >= 1 and p)
+        return
+    if not star or not left or not p or len(right) >= len(q):
+        assert len(r) == len(p) + 1 + len(q)
+
+
+def law_typing_overload(rng):
+    """get_overloads gives the decorated definitions of this name in their order."""
+    typing.clear_overloads()
+    names = [rng.choice(["f", "g", "C.f"]) for _ in range(rng.randrange(6))]
+    ns, src = {"overload": typing.overload, "keep": []}, []
+    for i, n in enumerate(names):
+        body = [f"@overload", f"def {n[-1]}(x{i}): ...", f"keep.append({n[-1]})"]
+        src += ["class C:", *("  " + b for b in body)] if n[0] == "C" else body
+    src += ["def f(): ...", "def g(): ...", "class C:", "  def f(): ..."]
+    exec("\n".join(src), ns)
+    got = {n: [f.__code__.co_varnames[0] for f in typing.get_overloads(o)] for n, o in (("f", ns["f"]), ("g", ns["g"]), ("C.f", ns["C"].f))}
+    assert got == {n: [f"x{i}" for i, m in enumerate(names) if m == n] for n in got}
+    typing.clear_overloads()
+    assert typing.get_overloads(ns["f"]) == []
+
+
 LAWS = {"http-chunked-law": (law_chunked, 1), "http-length-law": (law_length, 1), "http-writes-law": (law_writes, 1), "http-head-law": (law_head, 1), "http-order-law": (law_order, 1),
         "dis-oparg-law": (law_dis_oparg, 1), "dis-table-law": (law_dis_table, 1), "dis-gaps-law": (law_dis_gaps, 1), "dis-agree-law": (law_dis_agree, 1),
         "inspect-bind-exact-law": (law_bind_exact, 9), "inspect-partial-calls-law": (law_partial, 9),
-        "inspect-signature-text-law": (law_sig_text, 9)}
+        "inspect-signature-text-law": (law_sig_text, 9),
+        "typing-subst-law": (law_typing_subst, 1), "typing-parts-law": (law_typing_parts, 1), "typing-sets-law": (law_typing_sets, 1), "typing-annotated-law": (law_typing_annotated, 1),
+        "typing-prepare-law": (law_typing_prepare, 1), "typing-overload-law": (law_typing_overload, 1)}
 
 if __name__ == "__main__":
     lawtest.main(LAWS)

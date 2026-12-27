@@ -1,0 +1,40 @@
+id: corelibs-typing-cache-union-parameter-order
+title: "List[Union[S, List[T]]][int, str] puts int and str in the wrong places if List[Union[List[T], S]] was made before"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/typing.py]
+functions: ["_tp_cache", "_SpecialGenericAlias.__getitem__"]
+summary: |
+  The two unions are equal, so the cache of List[...] gives the alias of the first for the second. Its type parameters are in the order T, S and not S, T,
+    so List[Union[S, List[T]]][int, str] is List[Union[List[int], str]] in place of List[Union[int, List[str]]]. What an alias means depends on what another module did with the same type parameters before.
+    All aliases of typing, user-defined generics and Annotated go through this cache.
+likelihood: |
+  Low: it needs one union in two orders with the same TypeVar objects, inside of an alias of typing, and arguments for them by position. The result is then a wrong type without an error.
+maybe_intended: |
+  In part: the documentation of typing.get_args says that the order of the arguments of a union may differ due to type caching (gh-86483). It does not say that the type parameters change their
+    order, and that a substitution then gives another type.
+reproducer: |
+  from typing import List, TypeVar, Union
+  T, S = TypeVar("T"), TypeVar("S")
+  print(List[Union[List[T], S]][int, str])
+  print(List[Union[S, List[T]]][int, str])
+  if List[Union[S, List[T]]][int, str] == List[Union[List[int], str]]:
+      print("REPRODUCED corelibs-typing-cache-union-parameter-order")
+expected: |
+  typing.List[typing.List[int] | str]
+  typing.List[int | typing.List[str]]
+observed: |
+  python3 3.15.2: REPRODUCED. main: REPRODUCED. /usr/bin/python3.14: REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/typing.rst, user-defined generic types: the type parameters of an alias take the arguments in the order in which they appear. Compare list[Union[S, List[T]]][int, str], which has no cache and is right.
+cause: |
+  Lib/typing.py:395-423: the key of functools.lru_cache is the parameters by == and hash. Union compares its arguments as a set, but __parameters__ (:253-322) is in the order of the first appearance.
+possible_fix: |
+  Do not use a cached alias whose __args__ are equal but have another order of type parameters, for example with __parameters__ of the arguments in the key.
+duplicates:
+  issues: [python/cpython#86483 (documentation of the order of get_args; not the substitution), python/cpython#112618 (another effect of the same cache on metadata)]
+  queries: ["gh search issues --include-prs, open and closed: typing cache Union order type variables", "gh search issues --include-prs, open and closed: _tp_cache Union equal wrong alias", "gh search issues --include-prs, open and closed: typing lru_cache Union order substitution", "gh search issues --include-prs, open and closed: get_args Union order caching", "gh search issues --include-prs, open and closed: typing generic alias cache TypeVar order", "bugforge README: no entry for typing"]
+lean:
+  property: PyLean.CoreLibs.TypingMod.CacheOrder
+  theorem: PyLean.CoreLibs.TypingMod.cacheOrder_refuted

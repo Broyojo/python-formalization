@@ -1,5 +1,5 @@
 import PyLean.Registry
-import PyLean.CoreLibs.TypingMod.Rows16
+import PyLean.CoreLibs.TypingMod.Rows17
 
 /-! Lib/typing.py, CPython 3.15.2: what is stated and proven about it. The models are in TypingMod/, the difftests difftest/corelibs_typing_diff.py and corelibs_typing2_diff.py. -/
 
@@ -129,6 +129,11 @@ def entries : List PyLean.Registry.Entry := [
     statement := "The wrapped function, for every function, hash and `==`: with an equal key in the cache its value and no call; else one call, whose value is kept, up to 128 of them, the least recently used one first out; after a TypeError of the hash or of the function the function is called again and this outcome, a value or an exception, is the result and is not kept; another exception passes. Seven wrong functions are refuted."
     source := "Lib/typing.py:395-423", status := .proven
     prop := ``CacheRow, thm := some ``cacheRow_proven, notes := limits ++ " The key is the argument: with typed=False a lone int or str is its own key and any other object is in a tuple, so 1 and True are two keys, but Annotated[int, 1] and Annotated[int, True] are one, and List of the second gives the alias of the first if that was made before (compare gh-112618). The function does not call the wrapper again while it runs. The decorator itself, functools.update_wrapper and the lists _caches and _cleanups are not in the statement." },
+  { id := "typing-cache-order", pyFile := "Lib/typing.py"
+    pyFns := ["_tp_cache", "_SpecialGenericAlias.__getitem__"]
+    statement := "What X[b][args] is does not depend on an earlier X[a], for a special alias X. False: List[Union[List[T], S]] and then List[Union[S, List[T]]][int, str], since the two unions are equal and the cache gives the first alias, whose type parameters have another order."
+    source := "Lib/typing.py:253-322, 395-423, 1604-1625", status := .refuted
+    prop := ``CacheOrder, thm := some ``cacheOrder_refuted, bug := some "corelibs-typing-cache-union-parameter-order", notes := limits },
   { id := "typing-generic-init-subclass", pyFile := "Lib/typing.py"
     pyFns := ["_generic_init_subclass"]
     statement := "super().__init_subclass__ with the same arguments first, whose exception passes; then a TypeError for plain Generic among the bases as they were written, or, if these are not kept, among __bases__ (not for the class Protocol, nor for a TypedDict); then __parameters__: () without written bases, else those of _collect_type_parameters with validate_all; with one Generic[...] or Protocol[...] its own ones, and a TypeError if one of the others is not listed there; a TypeError for two of these. Seven wrong functions are refuted."
