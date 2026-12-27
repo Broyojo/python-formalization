@@ -288,25 +288,29 @@ theorem hintsRow_proven : HintsRow := ⟨fun E O n => ⟨classHintsE E O n, fun 
 
 /-! ### `no_type_check` -/
 
-/-- What one attribute of a class adds: nothing if it is not defined in the class; a function itself; the function of a bound method; what the call `f` for a class does. -/
+/-- What one attribute of a class adds: the exception of its reading; nothing if it is not defined in the class; the assignment of True to `__no_type_check__` of a function itself, or of the function of a bound method, whose exception passes even if it is a TypeError; what the call `f` for a class does. -/
 def PartIs (f : Nt → Marked) (q m : Option PStr) (a : Nt) (r : Marked) : Prop :=
   let Own := ∃ p, a.qual = some p ∧ p = q.getD [] ++ cs "." ++ a.name ∧ a.module = m
-  (¬ Own → r = ([], none)) ∧ (Own → (a.kind = .fn → r = ([a.id], none)) ∧ (∀ i, a.kind = .meth i → r = ([i], none)) ∧ (a.kind = .cls → r = f a) ∧ (a.kind = .other → r = ([], none)))
+  (∀ e, a.read = some e → r = ([], some e)) ∧ (a.read = none → (¬ Own → r = ([], none)) ∧ (Own → (a.kind = .fn → r = ([(a.id, cs "__no_type_check__", .val 1 1)], none)) ∧ (∀ i, a.kind = .meth i → (a.set = none → r = ([(i, cs "__no_type_check__", .val 1 1)], none)) ∧ ∀ c e, a.set = some (c, e) → r = ([], some e)) ∧ (a.kind = .cls → r = f a) ∧ (a.kind = .other → r = ([], none))))
 /-- One after the other, up to the first exception. -/
 def SeqIs (l : List Marked) (r : Marked) : Prop := ((∀ x ∈ l, x.2 = none) → r = ((l.map (·.1)).flatten, none)) ∧ ∀ u x e w, l = u ++ (x, some e) :: w → (∀ y ∈ u, y.2 = none) → r = ((u.map (·.1)).flatten ++ x, some e)
-/-- `no_type_check(arg)`, where `f` is `no_type_check` for the classes in it: for a class what its attributes add, in the order of `dir`, whose exception passes; then the object itself, where a TypeError of the assignment is caught and any other exception passes. -/
+/-- `no_type_check(arg)`, where `f` is `no_type_check` for the classes in it: for a class what its attributes add, in the order of `dir`, whose exception passes; then True is assigned to `__no_type_check__` of the object itself, where a TypeError of the assignment is caught and any other exception passes. -/
 def NtcIs (f : Nt → Marked) (t : Nt) (r : Marked) : Prop := ∀ ps p : _, ps.length = t.attrs.length → (∀ (i : Nat) a x, t.attrs[i]? = some a → ps[i]? = some x → PartIs f t.qual t.module a x) → (t.kind = .cls → SeqIs ps p) → (t.kind ≠ .cls → p = ([], none)) →
-  (p.2 ≠ none → r = p) ∧ (p.2 = none → (t.set = none → r = (p.1 ++ [t.id], none)) ∧ (∀ e, t.set = some (true, e) → r = (p.1, none)) ∧ (∀ e, t.set = some (false, e) → r = (p.1, some e)))
-def partF (f : Nt → Marked) (q m : Option PStr) (a : Nt) : Marked := if ¬ own q m a then ([], none) else match a.kind with
-  | .fn => ([a.id], none)
-  | .meth i => ([i], none)
-  | .cls => f a
-  | .other => ([], none)
+  (p.2 ≠ none → r = p) ∧ (p.2 = none → (t.set = none → r = (p.1 ++ [(t.id, cs "__no_type_check__", .val 1 1)], none)) ∧ (∀ e, t.set = some (true, e) → r = (p.1, none)) ∧ (∀ e, t.set = some (false, e) → r = (p.1, some e)))
+def partF (f : Nt → Marked) (q m : Option PStr) (a : Nt) : Marked := match a.read with
+  | some e => ([], some e)
+  | none => if ¬ own q m a then ([], none) else match a.kind with
+    | .fn => ([(a.id, cs "__no_type_check__", .val 1 1)], none)
+    | .meth i => match a.set with
+      | none => ([(i, cs "__no_type_check__", .val 1 1)], none)
+      | some (_, e) => ([], some e)
+    | .cls => f a
+    | .other => ([], none)
 theorem partE (f : Nt → Marked) (q m : Option PStr) : OnlyP (PartIs f q m) (partF f q m) := by
   intro a r; unfold PartIs partF
   have h : (∃ p, a.qual = some p ∧ p = q.getD [] ++ cs "." ++ a.name ∧ a.module = m) ↔ own q m a = true := by unfold own; cases a.qual <;> simp
   dsimp only; rw [h]
-  cases own q m a <;> cases a.kind <;> simp
+  cases a.read <;> cases own q m a <;> cases a.kind <;> rcases a.set with _ | ⟨_, _⟩ <;> simp
 def seqF : List Marked → Marked
   | [] => ([], none)
   | r :: l => match r.2 with
@@ -349,7 +353,7 @@ def ntcF (f : Nt → Marked) (t : Nt) : Marked :=
   match p.2 with
   | some e => (p.1, some e)
   | none => match t.set with
-    | none => (p.1 ++ [t.id], none)
+    | none => (p.1 ++ [(t.id, cs "__no_type_check__", .val 1 1)], none)
     | some (c, e) => (p.1, if c then none else some e)
 theorem ntcE (f : Nt → Marked) : OnlyP (NtcIs f) (ntcF f) := by
   intro t r; unfold NtcIs ntcF
@@ -368,8 +372,8 @@ theorem ntcE (f : Nt → Marked) : OnlyP (NtcIs f) (ntcF f) := by
     intro p; by_cases h : t.kind = .cls
     · simp only [h, true_implies, ne_eq, not_true_eq_false, false_implies, and_true, if_true]; exact seqE _ _
     · simp [h]
-  have : ∀ p : Marked, ((p.2 ≠ none → r = p) ∧ (p.2 = none → (t.set = none → r = (p.1 ++ [t.id], none)) ∧ (∀ e, t.set = some (true, e) → r = (p.1, none)) ∧ (∀ e, t.set = some (false, e) → r = (p.1, some e)))) ↔
-      r = (match p.2 with | some e => (p.1, some e) | none => match t.set with | none => (p.1 ++ [t.id], none) | some (c, e) => (p.1, if c then none else some e)) := by
+  have : ∀ p : Marked, ((p.2 ≠ none → r = p) ∧ (p.2 = none → (t.set = none → r = (p.1 ++ [(t.id, cs "__no_type_check__", .val 1 1)], none)) ∧ (∀ e, t.set = some (true, e) → r = (p.1, none)) ∧ (∀ e, t.set = some (false, e) → r = (p.1, some e)))) ↔
+      r = (match p.2 with | some e => (p.1, some e) | none => match t.set with | none => (p.1 ++ [(t.id, cs "__no_type_check__", .val 1 1)], none) | some (c, e) => (p.1, if c then none else some e)) := by
     rintro ⟨p, e⟩; cases e with
     | some e => simp
     | none => rcases t.set with _ | ⟨_ | _, e⟩ <;> simp
@@ -383,12 +387,12 @@ theorem marks_eq (q m : Option PStr) : ∀ l, marks q m l = seqF (l.map (partF n
     show (match (partF noTypeCheck q m a).2 with | some e => _ | none => _) = _
     rfl
 theorem ntc_eq (t : Nt) : noTypeCheck t = ntcF noTypeCheck t := by
-  obtain ⟨i, k, q, n, m, s, l⟩ := t; conv => lhs; unfold noTypeCheck
+  obtain ⟨i, k, q, n, m, s, rd, l⟩ := t; conv => lhs; unfold noTypeCheck
   rw [marks_eq]; rfl
 mutual
 /-- There is one function that does this for every object. -/
 theorem ntc_uniq (f : Nt → Marked) (h : ∀ t, f t = ntcF f t) : ∀ t, f t = noTypeCheck t
-  | .mk i k q n m s l => by
+  | .mk i k q n m s rd l => by
     rw [h, ntc_eq]; unfold ntcF; dsimp only [Nt.attrs, Nt.qual, Nt.module]; rw [ntc_uniqL f h q m l]
 theorem ntc_uniqL (f : Nt → Marked) (h : ∀ t, f t = ntcF f t) (q m : Option PStr) : ∀ l : List Nt, l.map (partF f q m) = l.map (partF noTypeCheck q m)
   | [] => rfl
@@ -400,15 +404,29 @@ theorem ntcOnly (f : Nt → Marked) : (∀ t, NtcIs f t (f t)) ↔ f = noTypeChe
   ⟨fun h => funext (ntc_uniq f fun t => (ntcE f t _).1 (h t)), fun h => by subst h; exact fun t => (ntcE _ t _).2 (ntc_eq t)⟩
 theorem notNtc {f : Nt → Marked} (t : Nt) (h : f t ≠ noTypeCheck t) : ¬ ∀ t, NtcIs f t (f t) := fun k => h (congrFun ((ntcOnly f).1 k) t)
 def adopt (q m : Option PStr) (all : Bool) : Nt → Nt
-  | .mk i k q' n m' s l => .mk i k (if all then some (q.getD [] ++ cs "." ++ n) else q') n (if all then m' else m) s l
-def nC (qual : String) (set : Set) (l : List Nt) : Nt := .mk 0 .cls (some (cs qual)) (cs "C") (some (cs "m")) set l
-def nF (kind : NKind) (qual : String) (md : String) : Nt := .mk 1 kind (some (cs qual)) (cs "f") (some (cs md)) none []
-/-- Wrong: only the object itself; an inherited function too; a function of another module too; not the class itself; the TypeError passes; every exception is caught. -/
+  | .mk i k q' n m' s rd l => .mk i k (if all then some (q.getD [] ++ cs "." ++ n) else q') n (if all then m' else m) s rd l
+def unread : Nt → Nt
+  | .mk i k q n m s _ l => .mk i k q n m s none l
+def unset : Nt → Nt
+  | .mk i k q n m _ r l => .mk i k q n m none r l
+def nC (qual : String) (set : Set) (l : List Nt) : Nt := .mk 0 .cls (some (cs qual)) (cs "C") (some (cs "m")) set none l
+def nF (kind : NKind) (qual : String) (md : String) : Nt := .mk 1 kind (some (cs qual)) (cs "f") (some (cs md)) none none []
+def nB : Nt := .mk 1 .other none [] none none (some ("ValueError", [])) []
+def nM : Nt := .mk 1 (.meth 2) (some (cs "C.f")) (cs "f") (some (cs "m")) (some (true, "TypeError", [])) none []
+/-- What `no_type_check(arg)` gives: the assignments are those of `noTypeCheck`; and `arg` itself, or the exception. -/
+def NtcRes (t : Nt) (r : List (Nat × PStr × Ob) × R Nat) : Prop := r.1 = (noTypeCheck t).1 ∧ ((noTypeCheck t).2 = none → r.2 = .ok t.id) ∧ ∀ e, (noTypeCheck t).2 = some e → r.2 = .error e
+theorem ntcResE : OnlyP NtcRes noTypeCheckR := by
+  rintro t ⟨a, b⟩; unfold NtcRes noTypeCheckR; rcases noTypeCheck t with ⟨l, _ | e⟩ <;> simp
+/-- Wrong: only the object itself; an inherited function too; a function of another module too; not the class itself; the TypeError passes; every exception is caught; an attribute that cannot be read is left out; an exception for the function of a method is caught; another name; another value. For the result: None, here another object; an exception that is lost. -/
 def NtcRow : Prop := (∀ f : Nt → Marked, (∀ t, NtcIs f t (f t)) ↔ f = noTypeCheck) ∧ (let N := fun (f : Nt → Marked) => ¬ ∀ t, NtcIs f t (f t);
-  N (fun t => ntcF noTypeCheck (.mk t.id t.kind t.qual t.name t.module t.set [])) ∧ N (fun t => noTypeCheck (.mk t.id t.kind t.qual t.name t.module t.set (t.attrs.map (adopt t.qual t.module true)))) ∧
-  N (fun t => noTypeCheck (.mk t.id t.kind t.qual t.name t.module t.set (t.attrs.map (adopt t.qual t.module false)))) ∧ N (fun t => ((noTypeCheck t).1.filter (· ≠ t.id), (noTypeCheck t).2)) ∧
-  N (fun t => noTypeCheck (.mk t.id t.kind t.qual t.name t.module (t.set.map fun p => (false, p.2)) t.attrs)) ∧ N (fun t => ((noTypeCheck t).1, none)))
+  N (fun t => ntcF noTypeCheck (.mk t.id t.kind t.qual t.name t.module t.set none [])) ∧ N (fun t => noTypeCheck (.mk t.id t.kind t.qual t.name t.module t.set none (t.attrs.map (adopt t.qual t.module true)))) ∧
+  N (fun t => noTypeCheck (.mk t.id t.kind t.qual t.name t.module t.set none (t.attrs.map (adopt t.qual t.module false)))) ∧ N (fun t => ((noTypeCheck t).1.filter (·.1 ≠ t.id), (noTypeCheck t).2)) ∧
+  N (fun t => noTypeCheck (.mk t.id t.kind t.qual t.name t.module (t.set.map fun p => (false, p.2)) none t.attrs)) ∧ N (fun t => ((noTypeCheck t).1, none)) ∧ N (fun t => noTypeCheck (.mk t.id t.kind t.qual t.name t.module t.set none (t.attrs.map unread))) ∧ N (fun t => noTypeCheck (.mk t.id t.kind t.qual t.name t.module t.set none (t.attrs.map unset))) ∧
+  N (fun t => ((noTypeCheck t).1.map fun p => (p.1, cs "__no_type_checks__", p.2.2), (noTypeCheck t).2)) ∧ N (fun t => ((noTypeCheck t).1.map fun p => (p.1, p.2.1, .val 0 1), (noTypeCheck t).2))) ∧
+  OnlyP NtcRes noTypeCheckR ∧ ¬ OnlyP NtcRes (fun t => ((noTypeCheckR t).1, (noTypeCheckR t).2.map fun _ => 7)) ∧ ¬ OnlyP NtcRes (fun t => ((noTypeCheckR t).1, .ok t.id))
 theorem ntcRow_proven : NtcRow := ⟨ntcOnly,
-  notNtc (nC "C" none [nF .fn "C.f" "m"]) (by decide +kernel), notNtc (nC "C" none [nF .fn "B.f" "m"]) (by decide +kernel), notNtc (nC "C" none [nF .fn "C.f" "k"]) (by decide +kernel),
-  notNtc (nC "C" none []) (by decide +kernel), notNtc (nC "C" (some (true, "TypeError", [])) []) (by decide +kernel), notNtc (nC "C" (some (false, "ValueError", [])) []) (by decide +kernel)⟩
+  ⟨notNtc (nC "C" none [nF .fn "C.f" "m"]) (by decide +kernel), notNtc (nC "C" none [nF .fn "B.f" "m"]) (by decide +kernel), notNtc (nC "C" none [nF .fn "C.f" "k"]) (by decide +kernel),
+  notNtc (nC "C" none []) (by decide +kernel), notNtc (nC "C" (some (true, "TypeError", [])) []) (by decide +kernel), notNtc (nC "C" (some (false, "ValueError", [])) []) (by decide +kernel),
+  notNtc (nC "C" none [nB]) (by decide +kernel), notNtc (nC "C" none [nM]) (by decide +kernel), notNtc (nC "C" none []) (by decide +kernel), notNtc (nC "C" none []) (by decide +kernel)⟩,
+  ntcResE, notOnlyP ntcResE (nC "C" none []) (by decide +kernel), notOnlyP ntcResE (nC "C" none [nB]) (by decide +kernel)⟩
 end PyLean.CoreLibs.TypingMod

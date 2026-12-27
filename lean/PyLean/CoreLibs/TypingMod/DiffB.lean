@@ -187,9 +187,11 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
       | n + 1 => do
         let k ← (← field j "k").getStr?
         let kind ← if k = "fn" then pure NKind.fn else if k = "cls" then pure .cls else if k = "meth" then do pure (.meth (← nat (← field j "f"))) else pure .other
-        return .mk (← nat (← field j "i")) kind (← opt strJ (← field j "q")) (← strJ (← field j "n")) (← opt strJ (← field j "m")) (← setJ (← field j "set")) (← list (nt n) (← field j "l"))
-    let r := noTypeCheck (← nt 9 (← field a "t"))
-    return okJ (arr [arr ((r.1.mergeSort (· ≤ ·)).map fun (i : Nat) => (i : Json)), oJ (fun (e : Er) => arr [e.1, sJ e.2]) r.2])
+        return .mk (← nat (← field j "i")) kind (← opt strJ (← field j "q")) (← strJ (← field j "n")) (← opt strJ (← field j "m")) (← setJ (← field j "set")) (← opt (fun j => do match ← unitOr j with | .error e => pure e | .ok _ => .error "read") (← field j "read")) (← list (nt n) (← field j "l"))
+    let r := noTypeCheckR (← nt 9 (← field a "t"))
+    let plain ← list nat (← field a "plain")
+    let f (l : List (Nat × PStr × Ob)) : Json := arr (l.map fun p => arr [(p.1 : Json), sJ p.2.1, enc p.2.2])
+    return okJ (arr [f (r.1.filter (·.1 ∉ plain)), f ((r.1.filter (·.1 ∈ plain)).mergeSort (·.1 ≤ ·.1)), res (fun (i : Nat) => (i : Json)) r.2])
   | "tdnew" => do
     let E ← envJ (← field j "env")
     let ps (j : Json) (k : String) : D (List PStr) := do list strJ (← field j k)

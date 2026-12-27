@@ -220,11 +220,10 @@ class Marks(type):
     """Records each new attribute, and refuses it with `exc`."""
     def __setattr__(cls, n, v):
         exc = type.__getattribute__(cls, "exc")
-        if n == "__no_type_check__":
-            assert v is True
+        if n.startswith("__no_"):
             if exc:
                 raise exc[1](exc[2])
-            LOG.append(id(cls))
+            LOG.append([id(cls), n, enc(v)])
         else:
             type.__setattr__(cls, n, v)
 
@@ -235,8 +234,45 @@ class Marks(type):
 LOG = []
 
 
-class LogF:
-    pass
+class Func:
+    """A callable, as the function of a bound method, that records the assignment or refuses it."""
+    def __init__(self, exc):
+        self.__dict__["exc"] = exc
+
+    def __call__(self):
+        pass
+
+    def __setattr__(self, n, v):
+        if self.exc:
+            raise self.exc
+        LOG.append([id(self), n, enc(v)])
+
+
+class Unread:
+    """An object one of whose names cannot be read."""
+    def __init__(self, n, e):
+        self.n, self.e = n, e
+
+    def __getattribute__(self, n):
+        if n == object.__getattribute__(self, "n"):
+            raise object.__getattribute__(self, "e")
+        return {"__qualname__": "C.f", "__name__": "f", "__module__": "m"}.get(n) or object.__getattribute__(self, n)
+
+
+class Desc:
+    def __init__(self, e):
+        self.e = e
+
+    def __get__(self, o, c):
+        raise self.e
+
+
+def attempt(x, qual, mod):
+    """What ends the reading of the attribute, by the expressions of the body."""
+    try:
+        hasattr(x, "__qualname__") and x.__qualname__ != f"{qual}.{x.__name__}" or getattr(x, "__module__", None) != mod
+    except Exception as e:
+        return {"err": [type(e).__name__, str(e)]}
 
 
 def ntree(rng, d, h):
@@ -253,36 +289,49 @@ def nclass(rng, d, h, qual, name, mod):
         n = rng.choice(["f", "g", "K"])
         q = rng.choice([f"{qual}.{n}"] * 4 + [n, f"B.{n}", f"{qual}.x"])
         m = rng.choice([mod] * 5 + ["k", None])
-        k = rng.choice(["fn", "static", "meth", "cls", "other", "noq"])
+        k = rng.choice(["fn", "static", "meth", "cls", "other", "noq", "bad", "func"])
         key = f"k{i}"
         if k == "cls":
             x, j = nclass(rng, d - 1, h, q, n, m or "k")
             type.__setattr__(c, key, x)
+        elif k == "bad":
+            e = rng.choice([ValueError("r"), AttributeError("r"), TypeError("r")])
+            x = rng.choice([Unread(rng.choice(["__qualname__", "__name__", "__module__"]), e), Desc(e), types.SimpleNamespace(__qualname__=q)])
+            type.__setattr__(c, key, x)
+            if type(x) is Desc:
+                r = {"err": [type(e).__name__, str(e)]}
+            else:
+                r = attempt(x, qual, mod)
+            j = {"k": "other", "i": 0, "n": n, "q": None, "m": m, "set": None, "l": [], "read": r}
+        elif k == "func":
+            e = rng.choice([None, None, TypeError("s"), ValueError("s")])
+            f = Func(e)
+            f.__dict__.update(__name__=n, __qualname__=q, __module__=m)
+            h["fs"].append(f)
+            type.__setattr__(c, key, types.MethodType(f, 1))
+            j = {"k": "meth", "i": id(f), "f": id(f), "n": n, "q": q, "m": m, "set": e and [True, type(e).__name__, str(e)], "l": [], "read": None}
         elif k in ("other", "noq"):
             x = types.SimpleNamespace(__name__=n, __module__=m) if k == "noq" else types.SimpleNamespace(__name__=n, __qualname__=q, __module__=m)
             type.__setattr__(c, key, x)
-            j = {"k": "other", "i": id(x), "n": n, "q": None if k == "noq" else q, "m": m, "set": None, "l": []}
+            j = {"k": "other", "i": id(x), "n": n, "q": None if k == "noq" else q, "m": m, "set": None, "l": [], "read": None}
         else:
             def f(*a):
                 pass
             f.__name__, f.__qualname__, f.__module__ = n, q, m
             h["fs"].append(f)
             type.__setattr__(c, key, f if k == "fn" else (staticmethod if k == "static" else classmethod)(f))
-            j = {"k": "meth" if k == "meth" else "fn", "i": id(f), "f": id(f), "n": n, "q": q, "m": m, "set": None, "l": []}
+            j = {"k": "meth" if k == "meth" else "fn", "i": id(f), "f": id(f), "n": n, "q": q, "m": m, "set": None, "l": [], "read": None}
         c.names.append(key)
         l.append(j)
     h["cs"].append(c)
-    return c, {"k": "cls", "i": id(c), "n": name, "q": qual, "m": mod, "set": exc and [exc[0], exc[1].__name__, exc[2]], "l": l}
+    return c, {"k": "cls", "i": id(c), "n": name, "q": qual, "m": mod, "set": exc and [exc[0], exc[1].__name__, exc[2]], "l": l, "read": None}
 
 
 def ntc(h):
     LOG.clear()
-    e = None
-    try:
-        assert typing.no_type_check(h["x"]) is h["x"]
-    except Exception as x:
-        e = [type(x).__name__, str(x)]
-    return [sorted(LOG + [id(f) for f in h["fs"] if getattr(f, "__no_type_check__", None) is True]), e]
+    r = tdict.res(lambda: id(typing.no_type_check(h["x"])))
+    fs = sorted((f for f in h["fs"] if type(f) is not Func), key=id)
+    return [list(LOG), [[id(f), k, enc(v)] for f in fs for k, v in vars(f).items()], r]
 
 
 def gen(rng):
@@ -304,6 +353,7 @@ def gen(rng):
     if fn == "ntc":
         h.update(fs=[], cs=[])
         h["x"], a["t"] = ntree(rng, rng.randrange(4), h)
+        a["plain"] = [id(f) for f in h["fs"] if type(f) is not Func]
     kwargs = lambda *more: {k: obj(rng) for k in rng.sample(["a", "b", "_roo", "k", *more], rng.randrange(4))}
     try:
         if fn in ("finalinit", "odummy", "anynew"):

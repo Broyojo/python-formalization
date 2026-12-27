@@ -85,41 +85,50 @@ def funHints (n : Nat) (noCheck : Bool) (o : Opt) (f : Fun) : R Ns := do
 inductive NKind where
   | fn | meth (func : Nat) | cls | other
   deriving DecidableEq
-/-- An object: its identity, its kind; `__qualname__` (None without one), `__name__`, `__module__`; the exception of the assignment, where `true` is for a TypeError; the attributes in the order of `dir`. -/
+/-- An object: its identity, its kind; `__qualname__` (None without one), `__name__`, `__module__`; the exception of the assignment, where `true` is for a TypeError; for an attribute of a class, the exception that ends its reading: of `getattr(arg, key)`, or of its `__qualname__`, `__name__` or `__module__`; the attributes in the order of `dir`. For a bound method the assignment is that to its function. -/
 inductive Nt where
-  | mk (id : Nat) (kind : NKind) (qual : Option PStr) (name : PStr) (module : Option PStr) (set : Set) (attrs : List Nt)
+  | mk (id : Nat) (kind : NKind) (qual : Option PStr) (name : PStr) (module : Option PStr) (set : Set) (read : Option Er) (attrs : List Nt)
 def Nt.id : Nt → Nat | .mk i .. => i
 def Nt.kind : Nt → NKind | .mk _ k .. => k
 def Nt.qual : Nt → Option PStr | .mk _ _ q .. => q
 def Nt.name : Nt → PStr | .mk _ _ _ n .. => n
 def Nt.module : Nt → Option PStr | .mk _ _ _ _ m .. => m
-def Nt.set : Nt → Set | .mk _ _ _ _ _ s _ => s
-def Nt.attrs : Nt → List Nt | .mk _ _ _ _ _ _ l => l
+def Nt.set : Nt → Set | .mk _ _ _ _ _ s .. => s
+def Nt.read : Nt → Option Er | .mk _ _ _ _ _ _ r _ => r
+def Nt.attrs : Nt → List Nt | .mk _ _ _ _ _ _ _ l => l
 /-- The attribute `m` is defined in the class with this qualified name and this module. -/
 def own (qual : Option PStr) (module : Option PStr) (m : Nt) : Bool := match m.qual with
   | none => false
   | some q => q = qual.getD [] ++ cs "." ++ m.name ∧ m.module = module
-/-- The identities of the objects that got `__no_type_check__ = True`, in order, and the exception that ends the call. -/
-abbrev Marked := List Nat × Option Er
+/-- The assignments, in order: the identity of the object, the name of the attribute, the value; and the exception that ends the call. -/
+abbrev Marked := List (Nat × PStr × Ob) × Option Er
 mutual
 def noTypeCheck : Nt → Marked
-  | .mk i k q _ m s l =>
+  | .mk i k q _ m s _ l =>
     let r := if k = .cls then marks q m l else ([], none)
     match r.2 with
     | some e => (r.1, some e)
     | none => match s with
-      | none => (r.1 ++ [i], none)
+      | none => (r.1 ++ [(i, cs "__no_type_check__", .val 1 1)], none)
       | some (c, e) => (r.1, if c then none else some e)
 def marks (q m : Option PStr) : List Nt → Marked
   | [] => ([], none)
   | a :: l =>
-    let r : Marked := if ¬ own q m a then ([], none) else match a.kind with
-      | .fn => ([a.id], none)
-      | .meth f => ([f], none)
-      | .cls => noTypeCheck a
-      | .other => ([], none)
+    let r : Marked := match a.read with
+      | some e => ([], some e)
+      | none => if ¬ own q m a then ([], none) else match a.kind with
+        | .fn => ([(a.id, cs "__no_type_check__", .val 1 1)], none)
+        | .meth f => match a.set with
+          | none => ([(f, cs "__no_type_check__", .val 1 1)], none)
+          | some (_, e) => ([], some e)
+        | .cls => noTypeCheck a
+        | .other => ([], none)
     match r.2 with
     | some e => (r.1, some e)
     | none => let t := marks q m l; (r.1 ++ t.1, t.2)
 end
+/-- `no_type_check(arg)`: the assignments, and the object that comes back or the exception. -/
+def noTypeCheckR (t : Nt) : List (Nat × PStr × Ob) × R Nat := match noTypeCheck t with
+  | (l, none) => (l, .ok t.id)
+  | (l, some e) => (l, .error e)
 end PyLean.CoreLibs.TypingMod
