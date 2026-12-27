@@ -30,6 +30,7 @@ import PyLean.CoreLibs.AnnotLib
 import PyLean.CoreLibs.EmailMod
 import PyLean.CoreLibs.EmailRest
 import PyLean.CoreLibs.SelectMod
+import PyLean.CoreLibs.SockServMod
 import PyLean.CoreLibs.SubprocMod
 import PyLean.CoreLibs.Easy
 
@@ -103,7 +104,7 @@ def entries : List Entry :=
   AnnotLib.entries ++
   EmailMod.entries ++
   EmailRest.entries ++
-  SubprocMod.entries ++ SelectMod.entries ++
+  SubprocMod.entries ++ SelectMod.entries ++ SockServMod.entries ++
   Easy.entries
 
 end PyLean.CoreLibs
