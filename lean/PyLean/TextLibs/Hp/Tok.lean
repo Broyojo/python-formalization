@@ -154,29 +154,28 @@ def dataLen (C : Cfg) (md : Md) (t : T) : Option Nat :=
 def dataSeg (C : Cfg) (md : Md) (t : T) : Py Seg :=
   if C.convert = true ∧ md.esc = true then (Html.unescape t).map fun u => ⟨t, [.data u]⟩ else .ok ⟨t, [.data t]⟩
 
-/-- One pass of the loop: data, if there is any, and what stands behind it, if there is something. `none`: wait. Else the pieces, the mode, and the
-text that is left. -/
-def pass (C : Cfg) (e : Bool) (md : Md) (t : T) : Py (Option (List Seg × Md × T)) := match dataLen C md t with
-  | none => .ok none
+/-- One pass of the loop: data, if there is any, and what stands behind it, if there is something. The pieces, the mode, the text that is left, and
+whether to go on. -/
+def pass (C : Cfg) (e : Bool) (md : Md) (t : T) : Py (List Seg × Md × T × Bool) := match dataLen C md t with
+  | none => .ok ([], md, t, false)
   | some j => do
     let d ← if j = 0 then pure [] else (dataSeg C md (t.take j)).map fun d => [d]
     let r := t.drop j
-    if r = [] then return some (d, md, [])
+    if r = [] then return (d, md, [], false)
     else match thing C e md r with
-      | .wait => return some (d, md, r)
+      | .wait => return (d, md, r, false)
       | .fail x => .error x
-      | .eat k evs md' => return some (d ++ [⟨r.take k, evs⟩], md', r.drop k)
+      | .eat k evs md' => return (d ++ [⟨r.take k, evs⟩], md', r.drop k, true)
 
-/-- Passes until one gives nothing, or the text is at its end. -/
+/-- Passes until one ends the loop, or the text is at its end. -/
 def passes (C : Cfg) (e : Bool) : Nat → Md → T → Py (List Seg × Md × T)
   | 0, _, _ => .error .modelFuel
   | n + 1, md, t =>
     if t = [] then .ok ([], md, [])
     else match pass C e md t with
       | .error x => .error x
-      | .ok none => .ok ([], md, t)
-      | .ok (some ([], md', r)) => .ok ([], md', r)
-      | .ok (some (segs, md', r)) => match passes C e n md' r with
+      | .ok (segs, md', r, false) => .ok (segs, md', r)
+      | .ok (segs, md', r, true) => match passes C e n md' r with
         | .error x => .error x
         | .ok (segs', q) => .ok (segs ++ segs', q)
 
