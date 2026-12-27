@@ -155,12 +155,14 @@ def digits (base : Nat) : Bool → Nat → PStr → Option Nat
 def noPrefix (base : Nat) (s : PStr) : PStr := match s with
   | 48 :: x :: l => if base = 16 ∧ (x = 120 ∨ x = 88) then (match l with | 95 :: l => l | l => l) else s
   | s => s
+/-- Whether there is a '-', and what follows the sign. -/
+def signOf (s : PStr) : Bool × PStr := match s with | 43 :: l => (false, l) | 45 :: l => (true, l) | l => (false, l)
 /-- `int(s, base)` for ASCII, with none for the ValueError. More than 4300 digits are one, for base 10. -/
 def intOf (base : Nat) (s : PStr) : Option Int :=
   let s := stripBy asciiWs s
-  let (neg, s) := match s with | 43 :: l => (false, l) | 45 :: l => (true, l) | l => (false, l)
-  let s := noPrefix base s
-  if base = 10 ∧ 4300 < (s.filter (· ≠ 95)).length then none else (digits base false 0 s).map fun n => if neg then -(n : Int) else n
+  let q := signOf s
+  let s := noPrefix base q.2
+  if base = 10 ∧ 4300 < (s.filter (· ≠ 95)).length then none else (digits base false 0 s).map fun n => if q.1 then -(n : Int) else n
 /-- `int(s)` of a str: a character beyond ASCII counts as its decimal digit or as white space. -/
 def intOfStr (s : PStr) : Option Int := intOf 10 (if s.all (· < 128) then s else UnicodeObj.transformDecimalAndSpace s)
 
