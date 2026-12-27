@@ -1,0 +1,50 @@
+id: corelibs-selectors-modify-mask
+title: "modify() of the poll, epoll and devpoll selectors accepts events that register() refuses"
+priority: P4
+kind: inconsistency
+module: corelibs
+files: [Lib/selectors.py]
+functions: ["_PollLikeSelector.modify"]
+summary: |
+  `register(f, 0)` raises "ValueError: Invalid events: 0", and so does `modify(f, 0)` of SelectSelector and
+  KqueueSelector. PollSelector, EpollSelector (the default on Linux) and DevpollSelector take any number in `modify`,
+  store it in the key and register its bits 1 and 2 only.
+likelihood: |
+  Low. A program that computes 0 for "nothing to wait for" gets a key without events in place of the error.
+maybe_intended: |
+  No. The check was in `register`, which `modify` called before 3.7.
+reproducer: |
+  import os, selectors
+  r, w = os.pipe()
+  sel = selectors.PollSelector()
+  sel.register(r, selectors.EVENT_READ)
+  key = sel.modify(r, 0)
+  print(key.events)
+  other = selectors.SelectSelector()
+  other.register(r, selectors.EVENT_READ)
+  try:
+      other.modify(r, 0)
+  except ValueError as e:
+      print('SelectSelector:', e)
+      if key.events == 0:
+          print('REPRODUCED corelibs-selectors-modify-mask')
+expected: |
+  ValueError: Invalid events: 0
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): OBS2. 3.14.4: OBS3.
+promised_by: |
+  Doc/library/selectors.rst:141-143, `modify`: "This returns a new SelectorKey instance, or raises a ValueError in case of
+  invalid event mask or file descriptor".
+cause: |
+  Lib/selectors.py:361-383: the events go to the lower selector and into the key without the check of lines 239-240.
+possible_fix: |
+  The check of `_BaseSelectorImpl.register` at the start of `_PollLikeSelector.modify`.
+duplicates:
+  issues: ["python/cpython#160431 (open, 2026-10-23): the same; PR #160432 is open"]
+  related: []
+  queries:
+    - "gh search issues --include-prs, open and closed: selectors modify invalid events; selectors modify ValueError event mask; PollSelector modify events; EpollSelector modify; _PollLikeSelector; _PollLikeSelector modify; selectors modify"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.SelectMod.ModifyRejects
+  theorem: PyLean.CoreLibs.SelectMod.modifyRejects_refuted

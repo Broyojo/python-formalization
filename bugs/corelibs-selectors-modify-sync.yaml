@@ -1,0 +1,54 @@
+id: corelibs-selectors-modify-sync
+title: "modify() of the poll, epoll and devpoll selectors changes what is watched, but not the key, if comparing the data raises"
+priority: P4
+kind: inconsistency
+module: corelibs
+files: [Lib/selectors.py]
+functions: ["_PollLikeSelector.modify"]
+summary: |
+  `modify(f, events, data)` first gives the new events to poll or epoll and then compares `data` with the old data by
+  `!=`. If this comparison raises, or gives an object without a truth, as two numpy arrays do, the exception goes on and
+  the key still has the old events. From then on the system watches for the new events: `select` returns at once, each
+  time, with the key and the events 0, and the old event is never reported.
+likelihood: |
+  Low: it needs data whose comparison raises, and a program that goes on after the exception.
+maybe_intended: |
+  No; an error of the lower selector is undone a few lines above.
+reproducer: |
+  import os, selectors
+  class Table:
+      """Data that cannot be compared as a whole, like an array"""
+      def __ne__(self, other):
+          raise ValueError('the truth value of an array is ambiguous')
+  r, w = os.pipe()
+  sel = selectors.PollSelector()
+  sel.register(w, selectors.EVENT_READ, Table())
+  print(sel.select(0))
+  try:
+      sel.modify(w, selectors.EVENT_WRITE, Table())
+  except ValueError as e:
+      print(e)
+  ready = sel.select(0)
+  print(sel.get_key(w).events, [events for key, events in ready])
+  if sel.get_key(w).events == selectors.EVENT_READ and [events for key, events in ready] == [0]:
+      print('REPRODUCED corelibs-selectors-modify-sync')
+expected: |
+  After the exception the key and the lower selector agree: both have the old events, or the file is not registered.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): OBS2. 3.14.4: OBS3.
+promised_by: |
+  No sentence of the documentation. Doc/library/selectors.rst:162 on `select`: "events is a bitmask of events ready on this file object".
+cause: |
+  Lib/selectors.py:368-383: `self._selector.modify` comes before `data != key.data`.
+possible_fix: |
+  Compare the data before the lower selector is changed, or store the key whenever the events have changed, without the
+  comparison.
+duplicates:
+  issues: []
+  related: ["python/cpython#160431 (open): the same method does not check the events"]
+  queries:
+    - "gh search issues --include-prs, open and closed: selectors modify; _PollLikeSelector modify; selectors modify data comparison; selector modify numpy data; selectors data != key.data; selectors modify __eq__ data; selectors modify ambiguous truth value; selector out of sync kernel registration; selectors modify exception epoll state; selectors key.data comparison; epoll modify data equality"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.SelectMod.SelectorSync
+  theorem: PyLean.CoreLibs.SelectMod.selectorSync_refuted

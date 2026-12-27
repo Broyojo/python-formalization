@@ -32,6 +32,7 @@ import PyLean.CoreLibs.AnnotLib.Diff
 import PyLean.CoreLibs.EmailMod.Diff
 import PyLean.CoreLibs.EmailRest.Diff
 import PyLean.CoreLibs.SubprocMod.Diff
+import PyLean.CoreLibs.SelectMod.Diff
 
 /-! Differential-testing handler for `corelibs` cases (`"mod": "corelibs"`).
 `fn` is `<area>.<name>`; the area's handler gets `<name>`. -/
@@ -59,7 +60,7 @@ def areas : List (String × Handler) := [
   ("gettext", GettextMod.handler), ("mimetypes", MimeMod.handler),
   ("linecache", LineMod.handler), ("netrc", NetrcMod.handler), ("uuid", UuidMod.handler), ("configparser", ConfigMod.Tape.handler),
   ("easy", Easy.handler), ("argparse", ArgMod.handler),
-  ("httpclient", HttpMod.handler), ("dis", DisMod.Diff.handler), ("typing", TypingMod.Diff.handler), ("typingb", TypingMod.Diff.handlerB), ("annot", AnnotLib.Diff.handler), ("emailmod", EmailMod.handler), ("emailrest", EmailRest.handler), ("subproc", SubprocMod.handler), ("inspect", fun fn j => InspectMod.handler fn j <|> InspectMod.docHandler fn j <|> InspectMod.srcHandler fn j <|> InspectMod.sigHandler fn j <|> InspectMod.fmtHandler fn j <|> InspectMod.objHandler fn j <|> InspectMod.typedHandler fn j <|> InspectMod.wholeHandler fn j <|> InspectMod.ModDiff.handler fn j <|> InspectMod.StrDiff.handler fn j)
+  ("httpclient", HttpMod.handler), ("dis", DisMod.Diff.handler), ("typing", TypingMod.Diff.handler), ("typingb", TypingMod.Diff.handlerB), ("annot", AnnotLib.Diff.handler), ("emailmod", EmailMod.handler), ("emailrest", EmailRest.handler), ("subproc", SubprocMod.handler), ("selectmod", SelectMod.handler), ("inspect", fun fn j => InspectMod.handler fn j <|> InspectMod.docHandler fn j <|> InspectMod.srcHandler fn j <|> InspectMod.sigHandler fn j <|> InspectMod.fmtHandler fn j <|> InspectMod.objHandler fn j <|> InspectMod.typedHandler fn j <|> InspectMod.wholeHandler fn j <|> InspectMod.ModDiff.handler fn j <|> InspectMod.StrDiff.handler fn j)
 ]
 
 def handler : Handler := fun fn j =>
