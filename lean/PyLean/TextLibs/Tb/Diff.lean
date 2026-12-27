@@ -3,6 +3,7 @@ import PyLean.TextLibs.HtmlDiff
 import PyLean.TextLibs.Tb.Calls
 import PyLean.TextLibs.Tb.Lev
 import PyLean.TextLibs.Tb.FramesLaw
+import PyLean.TextLibs.Tb.Suggest
 import PyLean.TextLibs.Tb.Tape
 
 /-! `tb.*` difftest cases, see difftest/textlibs_traceback.py: a body with its arguments, in the world of Tape.lean. The answer is the outcome and the log. -/
@@ -23,6 +24,7 @@ def jItem (j : Json) : Item where
   x := (j.getObjVal? "x").toOption.map jInts
   m := (j.getObjVal? "m").toOption.map jInts
   b := (fld j "b").getBool?.toOption.getD false
+  i := (fld j "i").getInt?.toOption.getD 0
   t := jT (fld j "t")
   stop := (fld j "stop").getBool?.toOption.getD false
 def outJ {α : Type} (enc : α → Json) (r : Out PyExc St α) : Json :=
@@ -94,6 +96,12 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "loadLines" => return oU (loadLines tW n (v 0))
   | "teEq" => return oV (teEq tW (v 0) (v 1))
   | "teStr" => return oV (teStr tW (v 0))
+  | "isLazy" => return oV (do return tW.bool (← isLazy tW (v 0) (v 1)))
+  | "nested" => return oV (checkNested tW n (v 0) (v 1) (v 2))
+  | "hint" => return oV (crossHint tW (v 0) (((v 1).drop 1).map Int.toNat))
+  | "safeDir" => return oV (safeDir tW n (v 0))
+  | "compute" => return oV (computeSuggestion tW n (v 0) (v 1) (v 2))
+  | "findExt" => return oV (findIncompatible tW n (v 0))
   | "repeat" => return ok (toJson (rest tW (fun f => f) (fun f => f) (fun f => f) (fun f => str (f.map Int.toNat)) ([0], [0], [0]) 0 (jList (fld j "frames") |>.map fun k => jInts (toJson [toJson (4 : Nat), k]))))
   | "limit" =>
     let l := List.range ((fld j "n").getNat?.toOption.getD 0)

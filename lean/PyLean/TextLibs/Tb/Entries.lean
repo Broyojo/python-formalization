@@ -3,6 +3,8 @@ import PyLean.TextLibs.Tb.CallsWrong
 import PyLean.TextLibs.Tb.Lev
 import PyLean.TextLibs.Tb.FramesLaw
 import PyLean.TextLibs.Tb.FramesWrong
+import PyLean.TextLibs.Tb.SuggestLaw
+import PyLean.TextLibs.Tb.SuggestWrong
 
 /-! Registry entries of Lib/traceback.py. -/
 
@@ -53,6 +55,12 @@ theorem context_proven : Context := fun _ _ W => ⟨ctxInit_only W, ctxIndent_on
 def SmallMethods : Prop := ∀ (U O : Type) (W : World U O), Only (ExcTypeSteps W) (excType W) ∧ Only (ExcTypeStrSteps W) (excTypeStr W) ∧ (∀ n, Only (LoadLinesSteps W n) (loadLines W n)) ∧
   (Only (TeEqSteps W) fun x => teEq W x.1 x.2) ∧ Only (TeStrSteps W) (teStr W)
 theorem smallMethods_proven : SmallMethods := fun _ _ W => ⟨excType_only W, excTypeStr_only W, loadLines_only W, teEq_only W, teStr_only W⟩
+def Suggestions : Prop := ∀ (U O : Type) (W : World U O), (Only (LazySteps W) fun x => isLazy W x.1 x.2) ∧ (∀ n, Only (CheckNestedSteps W n) fun x => checkNested W n x.1 x.2.1 x.2.2) ∧
+  (Only (CrossHintSteps W) fun x => crossHint W x.1 x.2) ∧ (∀ n, Only (SafeDirSteps W n) (safeDir W n)) ∧ (∀ n, Only (ComputeSteps W n) fun x => computeSuggestion W n x.1 x.2.1 x.2.2) ∧
+  (∀ n, (Only (AttrNamesSteps W n) fun x => attrNames W n x.1 x.2.1 x.2.2) ∧ Only (ModuleNamesSteps W n) (moduleNames W n) ∧ (Only (ImportNamesSteps W n) fun x => importNames W n x.1 x.2) ∧
+    Only (NameNamesSteps W n) fun x => nameNames W n x.1 x.2.1 x.2.2) ∧ ∀ n, Only (FindSteps W n) (findIncompatible W n)
+theorem suggestions_proven : Suggestions := fun _ _ W => ⟨lazy_only W, checkNested_only W, crossHint_only W, safeDir_only W, compute_only W,
+  fun n => ⟨attrNames_only W n, moduleNames_only W n, importNames_only W n, nameNames_only W n⟩, find_only W⟩
 end Tb
 
 def tbScope : String := "TextLibs/Tb/World.lean, Calls.lean, CallsSpec.lean. Everything outside a body is any world: each attribute, call, operator, truth value and text of an object is a step that can give any object, raise any exception and change everything, and need not do the same the next time. A step is named by the text of the call and has its arguments in order, so another function of the module that is called, also in a changed module, is such a step; what it does is in its own entry. Only says that the body fulfils the statement and that no function with another outcome does. If a step raises, that is the outcome, and nothing follows, unless the statement says more. An argument that is not given is told apart from every object, and the default is in the statement; the binding of arguments to parameters is not modelled. Limits: MemoryError and RecursionError in the body itself, __context__ of what is raised, signals. Each loop has a bound on its passes, beyond which the statement says nothing. CallsWrong.lean refutes at least three other functions for each. Difftest difftest/textlibs_traceback.py runs the real body with fakes that write each step to a log. "
@@ -143,6 +151,16 @@ def tbEntries : List Entry := [
     statement := "exc_type gives a DeprecationWarning for the caller and then _exc_type. exc_type_str is None if _have_exc_type is false; else exc_type_qualname, with exc_type_module and a dot before it unless that is __main__ or builtins, and <unknown> for a module that is no str. _load_lines() reads line of each frame of stack. == with a TracebackException compares the two __dict__, and is NotImplemented for anything else. str() is _str."
     source := "Lib/traceback.py:1327-1355", status := .proven
     prop := ``Tb.SmallMethods, thm := some ``Tb.smallMethods_proven
-    notes := tbScope ++ "Frames.lean, FramesSpec.lean, FramesWrong.lean. str() of the interpreter also refuses a _str that is no str." }
+    notes := tbScope ++ "Frames.lean, FramesSpec.lean, FramesWrong.lean. str() of the interpreter also refuses a _str that is no str." },
+  { id := "tb-suggestions", pyFile := "Lib/traceback.py", pyFns := ["_is_lazy_import", "_check_for_nested_attribute", "_get_cross_language_hint", "_get_safe___dir__", "_compute_suggestion_error", "_find_incompatible_extension_module"]
+    statement := "_compute_suggestion_error(exc, tb, wrong) is None for a wrong that is no str; it takes the NFKC form of a name that is not ASCII. The names are: for an AttributeError those of exc.obj, without the ones with an underscore at the start unless wrong has one or the last frame of tb has obj as its self; for a ModuleNotFoundError those that the finders of sys.meta_path discover in the parent package; for another ImportError those of the module exc.name; for a NameError the local, global and builtin names of the last frame, where self.wrong is the answer if self has that attribute. Any Exception on the way means None. If the normalized name is there, that is the answer; else what the module _suggestions gives; else None for more than 750 names or a wrong name of more than 40 characters; else the closest name (tb-closest-name); else, for an AttributeError, name.wrong for the first of 20 public attributes that has an attribute wrong, found without running a descriptor or a lazy import. _get_safe___dir__(obj) is the sorted list of the strs in obj.__dir__(), or in type(obj).__dir__(obj) after a TypeError, that are no lazy imports. _get_cross_language_hint(obj, name) is the hint of the table for the first type of which obj is an instance. _find_incompatible_extension_module(name) is the name of the first file in the parent package, or in the directories of sys.path, that begins with the last part and a dot and ends with the last extension suffix."
+    source := "Lib/traceback.py:1749-1787, 1798-2000, 2064-2090", status := .proven
+    prop := ``Tb.Suggestions, thm := some ``Tb.suggestions_proven
+    notes := tbScope ++ "Suggest.lean, SuggestSpec.lean. SuggestWrong.lean refutes at least three other functions for each. The table of the hints is written out in Suggest.lean, with the name as text. The imports of inspect, unicodedata and importlib inside the functions are steps for the statement, and take place without a step in the difftest; the import of _suggestions is a step in both. The distance is a step here, and tb-levenshtein says what it is." },
+  { id := "tb-closest-name", pyFile := "Lib/traceback.py", pyFns := ["_compute_suggestion_error"]
+    statement := "Of the names other than the wrong one, whose distance from it is at most (the characters of both + 3) / 3 and less than the number of its characters, the search finds one with the least distance, and the first of those that are equally close; None if there is no such name."
+    source := "Lib/traceback.py:1967-1991", status := .proven
+    prop := ``Tb.ClosestLaw, thm := some ``Tb.closestLaw_proven
+    notes := "SuggestLaw.lean. For names that hold still (Plain): == is true for the same name only, no name is empty, and the distance function gives the distance if that is not above the limit and something above the limit if it is, which tb-levenshtein proves for the names whose middle parts have at most 40 characters. An other character counts 2 in the distance, another case 1." }
 ]
 end PyLean.TextLibs

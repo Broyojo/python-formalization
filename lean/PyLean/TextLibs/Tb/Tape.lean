@@ -19,12 +19,15 @@ structure Item where
   x : Option V := none
   m : Option V := none
   b : Bool := false
+  i : Int := 0
   t : T := []
   stop : Bool := true
   deriving DecidableEq, Inhabited
 structure St where
   tape : List Item := []
   log : List (String × List V) := []
+  /-- What is left of the list that a loop runs over. -/
+  cur : List V := []
   deriving DecidableEq
 
 def seq (k : Int) (l : List V) : V := k :: l.length :: l.flatMap fun x => (x.length : Int) :: x
@@ -42,7 +45,7 @@ def dig : Nat → Nat → T
 def op (n : String) (a : List V) : M St Item := fun s =>
   match s.tape with
   | [] => (.ok {}, { s with log := s.log ++ [(n, a)] })
-  | i :: r => (match i.raise with | some e => .error e | none => .ok i, { tape := r, log := s.log ++ [(n, a)] })
+  | i :: r => (match i.raise with | some e => .error e | none => .ok i, { s with tape := r, log := s.log ++ [(n, a)] })
 def isExc (c : String) (e : PyExc) : Bool :=
   let n := e.className
   c == n || (c == "ImportError" && n == "ModuleNotFoundError") || (c == "RuntimeError" && (n == "RecursionError" || n == "NotImplementedError")) ||
@@ -57,6 +60,7 @@ def getO (n : String) (a : List V) : M St V := do
     else c
 def getA (n : String) (o : V) : M St V := do let i ← op ("." ++ n) [o]; return if n ∈ ["tb_next", "f_back", "_lines", "_lines_dedented", "lineno", "end_lineno", "_code"] then i.m.getD i.o else i.o
 def attrT (n : String) (o : V) : M St V :=
+  if o = [0] then raise (.named "AttributeError" s!"'NoneType' object has no attribute '{n}'") else
   if o = [9, 1] ∧ n = "__name__" then pure (str (cs "str")) else if o = [9, 5] ∧ n = "__name__" then pure (str (cs "repr")) else getA n o
 /-- Python's index into a sequence of `n` items. -/
 def index (n : Nat) (i : Int) : Option Nat := if 0 ≤ i ∧ i < n then some i.toNat else if i < 0 ∧ -n ≤ i then some (i + n).toNat else none
@@ -65,7 +69,6 @@ def pureT (n : String) (a : List V) : Option (Except PyExc V) :=
   match n, a with
   | "''.join(_)", [6 :: _ :: r] => some (.ok (3 :: (unseq r.length r).flatMap (·.drop 1)))
   | "'\\n'.join(_)", [6 :: _ :: r] => some (.ok (3 :: (((unseq r.length r).map (·.drop 1)).intersperse [10]).flatten))
-  | "iter(_)", [6 :: r] => some (.ok (6 :: r))
   | "_[_]", [5 :: n :: r, [2, i]] | "_[_]", [6 :: n :: r, [2, i]] => match index n.toNat i with
     | some k => some (.ok ((unseq r.length r).getD k []))
     | none => some (.error (.indexError "tuple index out of range"))
@@ -82,17 +85,19 @@ def pureT (n : String) (a : List V) : Option (Except PyExc V) :=
   | "{**_, _: _}", [d, k, v] => some (.ok (d ++ [(k.length : Int)] ++ k ++ [(v.length : Int)] ++ v))
   | "extended_frame_gen()", _ => some (.ok (ob 50))
   | "set()", [] => some (.ok (ob 51))
-  | _, _ => if n.startsWith "import " ∨ n.startsWith "from " then some (.ok [0]) else none
+  | _, _ => if n ≠ "import _suggestions" ∧ (n.startsWith "import " ∨ n.startsWith "from ") then some (.ok [0]) else none
 def pureTest (n : String) (a : List V) : Option Bool :=
   match n, a with
   | "_ < _", [[2, x], [2, y]] => some (decide (x < y))
   | "_ >= _", [[2, x], [2, y]] => some (decide (x ≥ y))
   | "_ != _", [x, y] => if x.head? = some 4 ∨ y.head? = some 4 then none else some (x != y)
+  | "_ in _", [x, 6 :: _ :: r] => some (x ∈ unseq r.length r)
   | "_ in _", [x, 5 :: _ :: r] => if x.head? = some 4 then none else some (x ∈ unseq r.length r)
   | _, _ => none
 /-- The calls that give a text: the `t` of the tape. -/
 def textual (n : String) : Bool := n ∈ ["_.rstrip()", "_.strip()", "_.lstrip()"]
 def callT (n : String) (a : List V) : M St V :=
+  if let ("iter(_)", [6 :: k :: r]) := (n, a) then fun s => (.ok (6 :: k :: r), { s with cur := unseq r.length r }) else
   match pureT n a with
   | some (.ok v) => pure v
   | some (.error e) => raise e
@@ -118,6 +123,10 @@ def tW : World St V where
   attr := attrT
   setattr n o v := do let _ ← op ("." ++ n ++ "=") [o, v]
   call := callT
+  num n a := match n, a with
+    | "len(_)", [3 :: t] => pure t.length
+    | "len(_)", [6 :: k :: _] => pure k
+    | n, a => do return (← op n a).i
   test n a := match pureTest n a with | some b => pure b | none => do return (← op n a).b
   truth v := match v with
     | [0] | [1, 0] | [2, 0] | [3] | 5 :: 0 :: _ | 6 :: 0 :: _ => pure false
@@ -130,7 +139,7 @@ def tW : World St V where
     | [9, 3] => pure (cs "<implicit>")
     | 3 :: t => pure (t.map Int.toNat)
     | _ => do return (← op "str" [v]).t
-  next v := do
+  next v := if v.head? = some 6 then fun s => (.ok s.cur.head?, { s with cur := s.cur.tail }) else do
     let i ← op "next" [v]; return if i.stop then none else some (if v = ob 61 then i.o else i.x.getD i.o)
   pair v := do let l ← unpackT 2 v; return (l.getD 0 [], l.getD 1 [])
   triple v := do let l ← unpackT 3 v; return (l.getD 0 [], l.getD 1 [], l.getD 2 [])

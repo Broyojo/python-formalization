@@ -222,6 +222,7 @@ noncomputable def limW (α : Type) (tb : Option Int) : World Unit (Lim α) where
     | "itertools.islice(_, _)", [.frames l, .int i] => pure (.frames (l.take i.toNat))
     | "collections.deque(_, maxlen=_)", [.frames l, .int i] => pure (.frames (l.drop (l.length - i.toNat)))
     | _, _ => pure .none
+  num _ _ := pure 0
   test n a := match n, a with
     | "_ < _", [.int a, .int b] => pure (decide (a < b))
     | "_ >= _", [.int a, .int b] => pure (decide (a ≥ b))

@@ -37,6 +37,8 @@ structure World (U O : Type) where
   setattr : String → O → O → M U Unit
   /-- Any other call, operator, or global. -/
   call : String → List O → M U O
+  /-- A call that always gives an int: `len`, `_levenshtein_distance`. -/
+  num : String → List O → M U Int
   /-- One of which only the truth is used: `isinstance`, `hasattr`, comparisons in an `if`. -/
   test : String → List O → M U Bool
   /-- The truth of `o` -/

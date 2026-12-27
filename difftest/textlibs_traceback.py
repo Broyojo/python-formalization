@@ -6,11 +6,13 @@ writes a line to a log and takes what it does from a tape. The model runs over t
 Usage: python3 difftest/textlibs_traceback.py --cases 50000 --seed 1
 """
 
+import builtins
 import functools
 import importlib.util
 import sys
 import traceback as REAL
 import types
+from types import SimpleNamespace
 
 import common
 
@@ -20,9 +22,10 @@ _spec.loader.exec_module(M)
 
 ROOTS = {n: getattr(M, n) for n in dir(M) if callable(getattr(M, n))}
 METHODS = {"format", "print", "clear", "reverse", "format_exception_only", "_set_lines", "items", "rstrip", "strip", "startswith", "partition", "split", "co_positions", "indent",
-           "append", "add", "format_frame_summary", "_extract_from_extended_frame_gen"}
+           "append", "add", "format_frame_summary", "_extract_from_extended_frame_gen", "get", "isascii", "rpartition", "removeprefix", "endswith", "iterdir"}
 MAYBE = {"tb_next", "f_back", "_lines", "_lines_dedented", "lineno", "end_lineno", "_code"}
-LOG, TAPE, OBJ, GEN = [], [], {}, []
+LOG, TAPE, OBJ, GEN, FN = [], [], {}, [], [""]
+SOURCE = open(REAL.__file__, encoding="utf-8").read().splitlines()
 CONST = {1: str, 2: M.BUILTIN_EXCEPTION_LIMIT, 3: M._sentinel, 4: NotImplemented, 5: repr, 6: M._shutdown_theme}
 EMPTY = {"o": [0], "b": False, "t": [], "stop": True}
 
@@ -44,6 +47,9 @@ class Meta(type):
     @property
     def __name__(cls):
         return dec(op(".__name__", cls)["o"])
+
+    def __getattribute__(cls, name):
+        return fn("_.__dir__", cls) if name == "__dir__" else type.__getattribute__(cls, name)
 
 
 def res(i, k="c"):
@@ -97,7 +103,17 @@ class Fake(metaclass=Meta):
     def __str__(self):
         return res(op("_(_)", str, self))
 
+    def __dir__(self):
+        return fn("_.__dir__", self)()
+
+    def __contains__(self, x):
+        return op("_ in _", x, self)["b"]
+
     def __eq__(self, o):
+        if FN[0] in SUGGEST:
+            if "in d" in SOURCE[sys._getframe(1).f_lineno - 1]:
+                return self is o
+            return op("_ == _", self, o)["b"]
         if type(o) is str and o == "__main__":
             return op("_ in _", self, ("__main__", "builtins"))["b"]
         if type(o) is str and o == "builtins":
@@ -105,6 +121,8 @@ class Fake(metaclass=Meta):
         return res(op("_ == _", *((o, self) if type(o) is tuple else (self, o))))
 
     def __getitem__(self, i):
+        if type(i) is slice and i.start is None:
+            return res(op("_[:_]", self, i.stop))
         return res(op("_[_:]", self, i.start) if type(i) is slice else op("_[_]", self, i))
 
     def __neg__(self):
@@ -300,8 +318,98 @@ FRAME = {
     "excTypeStr": TE.exc_type_str.fget, "loadLines": TE._load_lines, "teEq": TE.__eq__, "teStr": lambda s: TE.__str__(s)}
 
 
+class Star:
+    """What is given on with a star."""
+    def __init__(self, v):
+        self.v = v
+
+    def __iter__(self):
+        yield self
+
+
+class Nt:
+    def __eq__(self, o):
+        assert o == "nt"
+        return op("os.name == 'nt'")["b"]
+
+
+def suggest_attr(o, n, *d):
+    if d:
+        assert d == (None,) and n in ("__dict__", "discover")
+        return res(op(f"getattr(_, {n!r}, None)", o))
+    return res(op("getattr(_, _)", o, n))
+
+
+def suggest_len(l):
+    return len(l) if type(l) is list else op("len(_)", l).get("i", 0)
+
+
+CLASSES = {types.ModuleType: "ModuleType", types.LazyImportType: "LazyImportType"}
+IMPORTLIB = SimpleNamespace(util=Names("importlib.util", ["find_spec"]), machinery=Names("importlib.machinery", [], ["EXTENSION_SUFFIXES"]), resources=Names("importlib.resources", ["files"], readers=SimpleNamespace(
+    MultiplexedPath=lambda s: res(op("importlib.resources.readers.MultiplexedPath(*_)", s.v)))))
+IMPORTS = {"inspect": SimpleNamespace(getattr_static=fn("getattr_static")), "unicodedata": SimpleNamespace(normalize=fn("normalize")), "importlib.machinery": IMPORTLIB, "importlib.resources.readers": IMPORTLIB}
+
+
+def importer(name, g=None, *a):
+    if g is not M.__dict__:
+        return IMPORT(name, g, *a)
+    if name == "_suggestions":
+        op("import _suggestions")
+        return Names("_suggestions", ["_generate_suggestions"])
+    return IMPORTS[name]
+
+
+IMPORT = builtins.__import__
+SUGGEST = {
+    "isLazy": ROOTS["_is_lazy_import"], "nested": ROOTS["_check_for_nested_attribute"], "hint": ROOTS["_get_cross_language_hint"], "safeDir": ROOTS["_get_safe___dir__"],
+    "compute": ROOTS["_compute_suggestion_error"], "findExt": ROOTS["_find_incompatible_extension_module"]}
+SUGGEST_BASE = {
+    "isinstance": lambda o, c: op(f"isinstance(_, {CLASSES.get(c, c.__name__)})", o)["b"], "getattr": suggest_attr, "len": suggest_len, "list": fn("list"), "sorted": lambda g: res(op("sorted(_)", list(g))),
+    "hasattr": lambda o, n: op("hasattr(_, '__get__')", o)["b"] if type(n) is str else op("hasattr(_, _)", o, n)["b"], "importlib": IMPORTLIB, "sys": Names("sys", [], ["meta_path", "path"]),
+    "_levenshtein_distance": lambda *a: op("_levenshtein_distance(_, _, _)", *a).get("i", 0), "os": SimpleNamespace(name=Nt(), path=SimpleNamespace(isdir=1)), "pathlib": SimpleNamespace(Path=2),
+    "filter": lambda f, l: res(op("filter(os.path.isdir, _)", l)) if f == 1 else 1 / 0, "map": lambda f, l: Star(res(op("map(pathlib.Path, _)", l))) if f == 2 else 1 / 0,
+    **{n: fn(n) for n in ["_is_lazy_import", "_check_for_nested_attribute", "_get_safe___dir__", "__import__"]}}
+
+
+def suggest_case(rng):
+    f = rng.choice([*SUGGEST, "compute", "compute", "compute"])
+    ob = lambda: [4, rng.randrange(10)]
+    args = {"isLazy": lambda: [ob(), ob()], "nested": lambda: [ob(), ob(), ob()], "hint": lambda: [ob(), [3, *T(rng.choice([*M._CROSS_LANGUAGE_HINTS, "x", "", "Push"]))]],
+            "compute": lambda: [ob(), some(rng, [0]), rng.choice([ob(), ob(), ob(), ob(), [0]])]}.get(f, lambda: [ob()])()
+    tape, raises, stop, kind = [], rng.choice([.01, .1]), rng.choice([.03, .15, .5]), rng.randrange(4)
+    for k in range(rng.randrange(70)):
+        i = item(rng, raises, lambda rng: ob())
+        if "o" in i:
+            i.update(m=[0] if rng.random() < .8 else ob(), stop=rng.random() < stop, i=rng.choice([751, 40, 41, -1]) if rng.random() < .03 else rng.randrange(9))
+            i["c"] = [9, 3] if f == "nested" and rng.random() < .3 else [0] if f == "isLazy" and rng.random() < .2 else ob()
+            if f == "hint":
+                i["b"] = rng.random() < .3
+            if f == "compute" and k == 0:
+                i["b"] = rng.random() < .95
+            if f == "compute" and k == 2:
+                i["b"] = rng.random() < .7
+            if f == "compute" and 2 < k < 7 and rng.random() < .8:
+                i["b"] = k == 3 + kind
+        tape.append(i)
+    if f == "findExt" and len(tape) > 7:
+        t = {"o": seq(5, [obj(1), ".", obj(2)]), "b": rng.random() < .5}
+        tape[5] = {"o": [4, 1], "b": rng.random() < .5}
+        for k in (0, 2):
+            if rng.random() < .9:
+                tape[k]["b"] = True
+        if tape[5]["b"] and rng.random() < .1:
+            tape[6] = {"raise": ["ValueError", "m"]}
+        else:
+            tape[7 if tape[5]["b"] else 6] = t
+    elif f == "findExt":
+        del tape[5:]
+    return dict(mod="textlibs", fn="tb." + f, args=args, tape=tape + [{"raise": ["ValueError", "end"]}])
+
+
 def call(c):
     f, args = c["fn"][3:], c["args"]
+    if f in SUGGEST:
+        return SUGGEST[f](*map(dec, args))
     if f in FRAME:
         return FRAME[f](*[common if a is None else dec(a) for a in args])
     pos = [dec(a) for a, k in zip(args, KEYS[f]) if k == 0 or k == 1 and a is not None]
@@ -369,14 +477,18 @@ def run_python(c):
         return {"ok": [r, ROOTS["_substitution_cost"](a[:1] or "\0", b[:1] or "\0"), d if len(a) <= 6 and len(b) <= 6 else 0]}
     LOG.clear(), OBJ.clear(), GEN.clear()
     TAPE[:] = [dict(i) for i in c["tape"]]
-    old = {n: M.__dict__.get(n, common) for n in BASE}
-    M.__dict__.update(BASE)
+    FN[0], base = f, SUGGEST_BASE if f in SUGGEST else BASE
+    old = {n: M.__dict__.get(n, common) for n in base}
+    M.__dict__.update(base)
+    if f in SUGGEST:
+        builtins.__import__ = importer
     try:
         r = call(c)
         r = T(r) if f in ("finalLine", "frameRepr") else [enc(x) for x in r] if f == "parse" else None if f in VOID else enc(r)
     except BaseException as e:
         r = [type(e).__name__, str(e)]
     finally:
+        FN[0], builtins.__import__ = "", IMPORT
         for n, v in old.items():
             if v is common:
                 del M.__dict__[n]
@@ -463,6 +575,8 @@ def gen_case(rng):
         return dict(mod="textlibs", fn="tb.repeat", frames=[k for _ in range(rng.randrange(6)) for k in [rng.randrange(1, 4)] * rng.choice([1, 1, 2, 3, 4, 5, 6, 14, 103])])
     if rng.random() < .04:
         return dict(mod="textlibs", fn="tb.limit", n=rng.randrange(8), tb=rng.choice([None, *range(-2, 18)]), limit=rng.choice([None, "b", "b", *range(-9, 10)]))
+    if rng.random() < .3:
+        return suggest_case(rng)
     if rng.random() < .5:
         return frame_case(rng) if rng.random() < .998 else dict(mod="textlibs", fn="tb.frameLen", args=[[4, 1]])
     k = rng.random()

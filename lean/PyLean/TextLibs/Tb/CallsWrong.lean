@@ -8,7 +8,7 @@ namespace PyLean.TextLibs.Tb.Tp
 open PyLean PyLean.CoreLibs.Cli
 
 /-- `f` is refuted by what it does with `a` on the tape `l`. -/
-macro "wrong" h:term "," a:term "," l:term : term => `(Only.wrong $h $a (St.mk $l []) (by decide +kernel))
+macro "wrong" h:term "," a:term "," l:term : term => `(Only.wrong $h $a (St.mk $l [] []) (by decide +kernel))
 
 def imp : Item := { raise := some (.named "ImportError" "x") }
 def val : Item := { raise := some (.valueError "x") }
