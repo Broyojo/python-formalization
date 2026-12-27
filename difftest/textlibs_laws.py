@@ -486,8 +486,64 @@ def law_weakset(rng):
         assert all((x in s) == (id(x) in m) for x in things) and 5 not in s
 
 
+# --- Tf.LawRollover: contents and position are the same before and after, in binary and in text mode; and Tf.CheckIs: a write rolls over if the position is more than max_size
+
+def law_rollover(rng):
+    kind = rng.choice(["w+b", "w+"])
+    limit = rng.choice([0, 1, 5, 8, 20])
+    nl = rng.choice([None, "", "\n", "\r\n"]) if kind == "w+" else None
+    wide = rng.random() < .5  # then no text is written over another, which could cut a character
+    piece = lambda: bytes(rng.choices(b"ab\n\0", k=rng.randrange(9))) if kind == "w+b" else "".join(rng.choices("ab\n\u00e9\u65e5" if wide else "ab\n", k=rng.randrange(9)))
+    with tempfile.TemporaryDirectory() as d, tempfile.SpooledTemporaryFile(limit, kind, dir=d, newline=nl, encoding=None if kind == "w+b" else "utf-8") as f, \
+            (io.BytesIO() if kind == "w+b" else io.TextIOWrapper(io.BytesIO(), encoding="utf-8", newline=nl)) as m:
+        rolled = False
+        for _ in range(rng.randrange(5)):
+            x = piece()
+            assert f.write(x) == m.write(x)
+            rolled = rolled or bool(limit) and m.tell() > limit
+            assert f._rolled == rolled, (limit, kind)
+            if not wide and rng.random() < .3:
+                m.seek(0), f.seek(0)
+        if kind == "w+b" and rng.random() < .5:
+            p = rng.randrange(30)
+            assert f.seek(p) == m.seek(p)
+        pos = f.tell()
+        assert pos == m.tell()
+        old = f._file
+        f.rollover()
+        assert f._rolled and (f._file is old) == rolled and f.tell() == pos and not os.listdir(d)
+        f.seek(0), m.seek(0)
+        assert f.read() == m.read()
+
+
+# --- Tf.LawTries: at most TMP_MAX files are tried
+
+def law_tries(rng):
+    count, n, stop = 0, rng.randrange(1, 9), rng.randrange(12)
+    error = rng.choice([FileExistsError, FileExistsError, PermissionError])
+
+    def opener(*args):
+        nonlocal count
+        count += 1
+        if count <= stop:
+            raise error
+        return 7
+    old, tempfile.TMP_MAX = tempfile.TMP_MAX, n
+    real, tempfile._os.open = os.open, opener
+    try:
+        got = tempfile._mkstemp_inner("/none", "a", "b", 0, str)[0]
+    except OSError as e:
+        got = type(e)
+    finally:
+        tempfile.TMP_MAX, tempfile._os.open = old, real
+    if error is PermissionError and stop:
+        assert (got, count) == (PermissionError, 1)
+    else:
+        assert (got, count) == ((7, stop + 1) if stop < n else (FileExistsError, n))
+
+
 LAWS = {"pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
-        "cm-columnize": (law_columnize, 1), "za-first-line": (law_shebang, 1), "tb-limit": (law_limit, 1), "tb-repeated-lines": (law_repeat, 1), "tb-widths": (law_carets, 1), "fc-phase1": (law_common, 1), "fc-files": (law_cmp, .2), "ws": (law_weakset, 1)}
+        "cm-columnize": (law_columnize, 1), "za-first-line": (law_shebang, 1), "tb-limit": (law_limit, 1), "tb-repeated-lines": (law_repeat, 1), "tb-widths": (law_carets, 1), "fc-phase1": (law_common, 1), "fc-files": (law_cmp, .2), "ws": (law_weakset, 1), "tf-rollover": (law_rollover, 1), "tf-tries": (law_tries, 1)}
 
 if __name__ == "__main__":
     lawtest.main(LAWS)
