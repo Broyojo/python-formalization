@@ -9,7 +9,7 @@ Lib/xml/etree/ElementPath.py	178	181	prepare_self	prepare_self(next, token)	mode
 Lib/xml/etree/ElementPath.py	183	212	prepare_descendant	prepare_descendant(next, token)	modelled	textlibs-elementpath-prepare-descendant-exact	
 Lib/xml/etree/ElementPath.py	214	225	prepare_parent	prepare_parent(next, token)	modelled	textlibs-elementpath-prepare-parent-exact	
 Lib/xml/etree/ElementPath.py	227	344	prepare_predicate	prepare_predicate(next, token)	modelled	textlibs-elementpath-prepare-predicate-exact	
-Lib/xml/etree/ElementPath.py	359	360	_SelectorContext.__init__	__init__(self, root)	todo		awaiting re-review: easy-elementpath
+Lib/xml/etree/ElementPath.py	359	360	_SelectorContext.__init__	__init__(self, root)	modelled	easy-elementpath	
 Lib/xml/etree/ElementPath.py	367	406	iterfind	iterfind(elem, path, namespaces=None)	modelled	textlibs-elementpath-iterfind-exact	
 Lib/xml/etree/ElementPath.py	411	412	find	find(elem, path, namespaces=None)	modelled	textlibs-elementpath-find-exact	
 Lib/xml/etree/ElementPath.py	417	418	findall	findall(elem, path, namespaces=None)	modelled	textlibs-elementpath-findall-exact	

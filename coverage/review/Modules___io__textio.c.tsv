@@ -1,7 +1,7 @@
 file	line	name	verdict	mirror	property	settled	reason
 Modules/_io/textio.c	67	_io__TextIOBase_detach_impl	FAITHFUL	yes	yes	yes	mirrors :67-72: UnsupportedOperation('detach') for every class, with the object unchanged (BaseStubs). Rejected: NotImplementedError, the text of _pyio, None returned, a changed state.
-Modules/_io/textio.c	147	_io__TextIOBase_encoding_get_impl	FAITHFUL	-	-	-	trivial applies as the project uses it: the body is the constant None (:147-151), no branch, nothing to prove (a constant, not literally one field).
-Modules/_io/textio.c	181	_io__TextIOBase_errors_get_impl	FAITHFUL	-	-	-	trivial applies as the project uses it: the body is the constant None (:181-185), no branch, nothing to prove (a constant, not literally one field).
+Modules/_io/textio.c	147	_io__TextIOBase_encoding_get_impl	FAITHFUL	yes	yes	yes	The body (:147-151) is `Py_RETURN_NONE;`; the conjunct for it gives the outcome and the state for every argument, over an object with all its fields, so that another value, field or error or a change fails. The difftest compares it
+Modules/_io/textio.c	181	_io__TextIOBase_errors_get_impl	FAITHFUL	yes	yes	yes	The body (:181-185) is `Py_RETURN_NONE;`; the conjunct for it gives the outcome and the state for every argument, over an object with all its fields, so that another value, field or error or a change fails. The difftest compares it
 Modules/_io/textio.c	271	incrementalnewlinedecoder_traverse	FAITHFUL	-	-	-	GC traversal, no-behaviour by policy (:271-278).
 Modules/_io/textio.c	281	incrementalnewlinedecoder_clear	FAITHFUL	-	-	-	tp_clear that only drops references (:281-287).
 Modules/_io/textio.c	290	incrementalnewlinedecoder_dealloc	FAITHFUL	-	-	-	only clears, drops references and frees (:290-298); no finalizer of its own.

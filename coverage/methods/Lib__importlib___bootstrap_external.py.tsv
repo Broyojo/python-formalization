@@ -34,7 +34,7 @@ Lib/importlib/_bootstrap_external.py	685	689	WindowsRegistryFinder._open_registr
 Lib/importlib/_bootstrap_external.py	692	704	WindowsRegistryFinder._search_registry	_search_registry(cls, fullname)	excluded		platform: WindowsRegistryFinder exists only where winreg imports (Windows); _search_registry reads the registry through winreg.
 Lib/importlib/_bootstrap_external.py	707	726	WindowsRegistryFinder.find_spec	find_spec(cls, fullname, path=None, target=None)	excluded		platform: WindowsRegistryFinder exists only where winreg imports (Windows); find_spec consults the registry.
 Lib/importlib/_bootstrap_external.py	734	740	_LoaderBasics.is_package	is_package(self, fullname)	modelled	importsys-lb-is-package	
-Lib/importlib/_bootstrap_external.py	742	743	_LoaderBasics.create_module	create_module(self, spec)	todo		awaiting re-review: easy-bootstrap-external
+Lib/importlib/_bootstrap_external.py	742	743	_LoaderBasics.create_module	create_module(self, spec)	modelled	easy-bootstrap-external	
 Lib/importlib/_bootstrap_external.py	745	751	_LoaderBasics.exec_module	exec_module(self, module)	modelled	importsys-lb-exec-module	
 Lib/importlib/_bootstrap_external.py	756	762	SourceLoader.path_mtime	path_mtime(self, path)	modelled	importsys-path-stats	
 Lib/importlib/_bootstrap_external.py	764	776	SourceLoader.path_stats	path_stats(self, path)	modelled	importsys-path-stats	
@@ -53,15 +53,15 @@ Lib/importlib/_bootstrap_external.py	942	945	SourceFileLoader.path_stats	path_st
 Lib/importlib/_bootstrap_external.py	947	950	SourceFileLoader._cache_bytecode	_cache_bytecode(self, source_path, bytecode_path, data)	modelled	importsys-cache-bytecode	
 Lib/importlib/_bootstrap_external.py	952	980	SourceFileLoader.set_data	set_data(self, path, data, *, _mode=438)	modelled	importsys-set-data	
 Lib/importlib/_bootstrap_external.py	987	1001	SourcelessFileLoader.get_code	get_code(self, fullname)	modelled	importsys-sourceless-get-code	
-Lib/importlib/_bootstrap_external.py	1003	1005	SourcelessFileLoader.get_source	get_source(self, fullname)	todo		awaiting re-review: easy-bootstrap-external
+Lib/importlib/_bootstrap_external.py	1003	1005	SourcelessFileLoader.get_source	get_source(self, fullname)	modelled	easy-bootstrap-external	
 Lib/importlib/_bootstrap_external.py	1016	1018	ExtensionFileLoader.__init__	__init__(self, name, path)	modelled	importsys-loader-eq-hash	
 Lib/importlib/_bootstrap_external.py	1020	1022	ExtensionFileLoader.__eq__	__eq__(self, other)	modelled	importsys-loader-eq-hash	
 Lib/importlib/_bootstrap_external.py	1024	1025	ExtensionFileLoader.__hash__	__hash__(self)	modelled	importsys-loader-eq-hash	
 Lib/importlib/_bootstrap_external.py	1027	1033	ExtensionFileLoader.create_module	create_module(self, spec)	modelled	importsys-ext-module	
 Lib/importlib/_bootstrap_external.py	1035	1039	ExtensionFileLoader.exec_module	exec_module(self, module)	modelled	importsys-ext-module	
 Lib/importlib/_bootstrap_external.py	1041	1045	ExtensionFileLoader.is_package	is_package(self, fullname)	modelled	importsys-ext-is-package	
-Lib/importlib/_bootstrap_external.py	1047	1049	ExtensionFileLoader.get_code	get_code(self, fullname)	todo		awaiting re-review: easy-bootstrap-external
-Lib/importlib/_bootstrap_external.py	1051	1053	ExtensionFileLoader.get_source	get_source(self, fullname)	todo		awaiting re-review: easy-bootstrap-external
+Lib/importlib/_bootstrap_external.py	1047	1049	ExtensionFileLoader.get_code	get_code(self, fullname)	modelled	easy-bootstrap-external	
+Lib/importlib/_bootstrap_external.py	1051	1053	ExtensionFileLoader.get_source	get_source(self, fullname)	modelled	easy-bootstrap-external	
 Lib/importlib/_bootstrap_external.py	1056	1058	ExtensionFileLoader.get_filename	get_filename(self, fullname)	modelled	importsys-check-name	
 Lib/importlib/_bootstrap_external.py	1078	1083	NamespacePath.__init__	__init__(self, name, path, path_finder)	modelled	importsys-namespace-recalc	
 Lib/importlib/_bootstrap_external.py	1085	1093	NamespacePath._find_parent_path_names	_find_parent_path_names(self)	modelled	importsys-namespace-parent-path	
@@ -75,10 +75,10 @@ Lib/importlib/_bootstrap_external.py	1133	1134	NamespacePath.__repr__	__repr__(s
 Lib/importlib/_bootstrap_external.py	1136	1137	NamespacePath.__contains__	__contains__(self, item)	modelled	importsys-namespace-methods	
 Lib/importlib/_bootstrap_external.py	1139	1140	NamespacePath.append	append(self, item)	modelled	importsys-namespace-methods	
 Lib/importlib/_bootstrap_external.py	1151	1152	NamespaceLoader.__init__	__init__(self, name, path, path_finder)	modelled	importsys-namespace-loader	
-Lib/importlib/_bootstrap_external.py	1154	1155	NamespaceLoader.is_package	is_package(self, fullname)	todo		awaiting re-review: easy-bootstrap-external
-Lib/importlib/_bootstrap_external.py	1157	1158	NamespaceLoader.get_source	get_source(self, fullname)	todo		awaiting re-review: easy-bootstrap-external
+Lib/importlib/_bootstrap_external.py	1154	1155	NamespaceLoader.is_package	is_package(self, fullname)	modelled	easy-bootstrap-external	
+Lib/importlib/_bootstrap_external.py	1157	1158	NamespaceLoader.get_source	get_source(self, fullname)	modelled	easy-bootstrap-external	
 Lib/importlib/_bootstrap_external.py	1160	1161	NamespaceLoader.get_code	get_code(self, fullname)	modelled	importsys-ns-get-code	
-Lib/importlib/_bootstrap_external.py	1163	1164	NamespaceLoader.create_module	create_module(self, spec)	todo		awaiting re-review: easy-bootstrap-external
+Lib/importlib/_bootstrap_external.py	1163	1164	NamespaceLoader.create_module	create_module(self, spec)	modelled	easy-bootstrap-external	
 Lib/importlib/_bootstrap_external.py	1166	1167	NamespaceLoader.exec_module	exec_module(self, module)	excluded		no-behaviour: body is `pass`.
 Lib/importlib/_bootstrap_external.py	1169	1171	NamespaceLoader.get_resource_reader	get_resource_reader(self, module)	modelled	importsys-namespace-loader	
 Lib/importlib/_bootstrap_external.py	1185	1200	PathFinder.invalidate_caches	invalidate_caches()	modelled	importsys-pf-invalidate-caches	

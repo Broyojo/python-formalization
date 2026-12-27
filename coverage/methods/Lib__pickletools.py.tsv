@@ -25,7 +25,7 @@ Lib/pickletools.py	837	850	read_float8	read_float8(f)	modelled	pickletools-read-
 Lib/pickletools.py	875	894	read_long1	read_long1(f)	modelled	pickletools-read-long-exact	
 Lib/pickletools.py	907	928	read_long4	read_long4(f)	modelled	pickletools-read-long-exact	
 Lib/pickletools.py	963	974	StackObject.__init__	__init__(self, name, obtype, doc)	excluded		internal-bootstrap: asserts and field stores for the static stack objects built at import; dis shows each by its name, which ToolsTable.lean records
-Lib/pickletools.py	976	977	StackObject.__repr__	__repr__(self)	todo		awaiting re-review: easy-pickletools
+Lib/pickletools.py	976	977	StackObject.__repr__	__repr__(self)	modelled	easy-pickletools	
 Lib/pickletools.py	1126	1152	OpcodeInfo.__init__	__init__(self, name, code, arg, stack_before, stack_after, proto, doc)	excluded		internal-bootstrap: asserts and field stores for the static opcodes list built at import; the result is ToolsTable.opTable, generated from that list
 Lib/pickletools.py	2252	2288	assure_pickle_consistency	assure_pickle_consistency(verbose=False)	excluded		internal-bootstrap: called once at import (:2290) and deleted (:2291); it raises ValueError, failing the import, only if the opcode table and pickle.py disagree; on 3.15.2 the tables agree and the import succeeds
 Lib/pickletools.py	2296	2326	_genops	_genops(data, yield_end_pos=False)	modelled	pickletools-genops-exact,pickletools-genops-fuel,pickletools-genops-wellformed	

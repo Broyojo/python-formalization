@@ -94,8 +94,8 @@ Modules/_datetimemodule.c	3032	3053	delta_total_seconds	delta_total_seconds(PyOb
 Modules/_datetimemodule.c	3056	3060	delta_reduce	delta_reduce(PyObject *op, PyObject *Py_UNUSED(dummy))	modelled	datetime-timedelta-reduce-cls	
 Modules/_datetimemodule.c	3173	3181	look_up_delta	look_up_delta(int days, int seconds, int microseconds, PyTypeObject *type)	modelled	datetime-new-delta-ex,datetime-timedelta-ctor-obj	
 Modules/_datetimemodule.c	3191	3195	date_year	date_year(PyObject *op, void *Py_UNUSED(closure))	modelled	datetime-packed-accessors	
-Modules/_datetimemodule.c	3198	3202	date_month	date_month(PyObject *op, void *Py_UNUSED(closure))	todo		awaiting re-review: easy-c-datetimemodule
-Modules/_datetimemodule.c	3205	3209	date_day	date_day(PyObject *op, void *Py_UNUSED(closure))	todo		awaiting re-review: easy-c-datetimemodule
+Modules/_datetimemodule.c	3198	3202	date_month	date_month(PyObject *op, void *Py_UNUSED(closure))	modelled	easy-c-datetimemodule	
+Modules/_datetimemodule.c	3205	3209	date_day	date_day(PyObject *op, void *Py_UNUSED(closure))	modelled	easy-c-datetimemodule	
 Modules/_datetimemodule.c	3221	3232	date_from_pickle	date_from_pickle(PyTypeObject *type, PyObject *state)	modelled	datetime-date-ctor-args,datetime-date-pickle	
 Modules/_datetimemodule.c	3235	3270	date_new	date_new(PyTypeObject *type, PyObject *args, PyObject *kw)	modelled	datetime-date-ctor,datetime-date-ctor-args,datetime-date-ctor-twins,datetime-date-new-index-missing	
 Modules/_datetimemodule.c	3284	3288	datetime_date_impl	datetime_date_impl(PyTypeObject *type, int year, int month, int day) /*[clinic end generated code: output=6654caa3dea7d518 input=fd1bac0658690455]*/	modelled	datetime-date-ctor,datetime-date-ctor-args	
@@ -153,12 +153,12 @@ Modules/_datetimemodule.c	4498	4504	timezone_dst	timezone_dst(PyObject *op, PyOb
 Modules/_datetimemodule.c	4507	4523	timezone_fromutc	timezone_fromutc(PyObject *op, PyObject *arg)	modelled	datetime-astimezone-to-timezone,datetime-timezone-fromutc,datetime-timezone-method-args	
 Modules/_datetimemodule.c	4526	4532	timezone_getinitargs	timezone_getinitargs(PyObject *op, PyObject *Py_UNUSED(dummy))	modelled	datetime-timezone-getinitargs	
 Modules/_datetimemodule.c	4603	4609	look_up_timezone	look_up_timezone(PyObject *offset, PyObject *name)	modelled	datetime-init-types-twins,datetime-timezone-new	
-Modules/_datetimemodule.c	4620	4624	time_hour	time_hour(PyObject *op, void *Py_UNUSED(closure))	todo		awaiting re-review: easy-c-datetimemodule
-Modules/_datetimemodule.c	4627	4631	time_minute	time_minute(PyObject *op, void *Py_UNUSED(closure))	todo		awaiting re-review: easy-c-datetimemodule
-Modules/_datetimemodule.c	4635	4639	py_time_second	py_time_second(PyObject *op, void *Py_UNUSED(closure))	todo		awaiting re-review: easy-c-datetimemodule
+Modules/_datetimemodule.c	4620	4624	time_hour	time_hour(PyObject *op, void *Py_UNUSED(closure))	modelled	easy-c-datetimemodule	
+Modules/_datetimemodule.c	4627	4631	time_minute	time_minute(PyObject *op, void *Py_UNUSED(closure))	modelled	easy-c-datetimemodule	
+Modules/_datetimemodule.c	4635	4639	py_time_second	py_time_second(PyObject *op, void *Py_UNUSED(closure))	modelled	easy-c-datetimemodule	
 Modules/_datetimemodule.c	4642	4646	time_microsecond	time_microsecond(PyObject *op, void *Py_UNUSED(closure))	modelled	datetime-packed-accessors	
 Modules/_datetimemodule.c	4649	4654	time_tzinfo	time_tzinfo(PyObject *op, void *Py_UNUSED(closure))	modelled	datetime-c-tzinfo-getters-whole	
-Modules/_datetimemodule.c	4657	4661	time_fold	time_fold(PyObject *op, void *Py_UNUSED(closure))	todo		awaiting re-review: easy-c-datetimemodule
+Modules/_datetimemodule.c	4657	4661	time_fold	time_fold(PyObject *op, void *Py_UNUSED(closure))	modelled	easy-c-datetimemodule	
 Modules/_datetimemodule.c	4678	4707	time_from_pickle	time_from_pickle(PyTypeObject *type, PyObject *state, PyObject *tzinfo)	modelled	datetime-time-new-pickle,datetime-time-new-str-state,datetime-time-pickle,datetime-time-reduce-roundtrip	
 Modules/_datetimemodule.c	4710	4749	time_new	time_new(PyTypeObject *type, PyObject *args, PyObject *kw)	modelled	datetime-check-time-fields-index,datetime-time-ctor,datetime-time-ctor-fold-twins,datetime-time-new-pickle,datetime-time-new-str-state,datetime-time-pickle-ctor-twins,datetime-time-reduce-roundtrip	
 Modules/_datetimemodule.c	4770	4775	datetime_time_impl	datetime_time_impl(PyTypeObject *type, int hour, int minute, int second, int microsecond, PyObject *tzinfo, int fold) /*[clinic end generated code: output=f06bb4315225e7f6 input=0148df5e8138fe7b]*/	modelled	datetime-time-ctor	
@@ -179,12 +179,12 @@ Modules/_datetimemodule.c	5191	5258	datetime_time_fromisoformat_impl	datetime_ti
 Modules/_datetimemodule.c	5269	5287	time_getstate	time_getstate(PyDateTime_Time *self, int proto)	modelled	datetime-time-pickle,datetime-time-reduce-roundtrip	
 Modules/_datetimemodule.c	5297	5301	datetime_time___reduce_ex___impl	datetime_time___reduce_ex___impl(PyDateTime_Time *self, int proto) /*[clinic end generated code: output=ccfab65f5c320c1b input=4cd06bb3ac3657bb]*/	modelled	datetime-time-reduce-ex-all-int,datetime-time-reduce-ex-cls	
 Modules/_datetimemodule.c	5308	5312	datetime_time___reduce___impl	datetime_time___reduce___impl(PyDateTime_Time *self) /*[clinic end generated code: output=9a2fcc87e64ce300 input=0fb8dd14d275857f]*/	modelled	datetime-time-reduce-ex-cls,datetime-reduce-dispatch-twins,datetime-reduce-dispatch-inherited	
-Modules/_datetimemodule.c	5398	5402	datetime_hour	datetime_hour(PyObject *op, void *Py_UNUSED(closure))	todo		awaiting re-review: easy-c-datetimemodule
-Modules/_datetimemodule.c	5405	5409	datetime_minute	datetime_minute(PyObject *op, void *Py_UNUSED(closure))	todo		awaiting re-review: easy-c-datetimemodule
-Modules/_datetimemodule.c	5412	5416	datetime_second	datetime_second(PyObject *op, void *Py_UNUSED(closure))	todo		awaiting re-review: easy-c-datetimemodule
+Modules/_datetimemodule.c	5398	5402	datetime_hour	datetime_hour(PyObject *op, void *Py_UNUSED(closure))	modelled	easy-c-datetimemodule	
+Modules/_datetimemodule.c	5405	5409	datetime_minute	datetime_minute(PyObject *op, void *Py_UNUSED(closure))	modelled	easy-c-datetimemodule	
+Modules/_datetimemodule.c	5412	5416	datetime_second	datetime_second(PyObject *op, void *Py_UNUSED(closure))	modelled	easy-c-datetimemodule	
 Modules/_datetimemodule.c	5419	5423	datetime_microsecond	datetime_microsecond(PyObject *op, void *Py_UNUSED(closure))	modelled	datetime-packed-accessors	
 Modules/_datetimemodule.c	5426	5431	datetime_tzinfo	datetime_tzinfo(PyObject *op, void *Py_UNUSED(closure))	modelled	datetime-c-tzinfo-getters-whole	
-Modules/_datetimemodule.c	5434	5438	datetime_fold	datetime_fold(PyObject *op, void *Py_UNUSED(closure))	todo		awaiting re-review: easy-c-datetimemodule
+Modules/_datetimemodule.c	5434	5438	datetime_fold	datetime_fold(PyObject *op, void *Py_UNUSED(closure))	modelled	easy-c-datetimemodule	
 Modules/_datetimemodule.c	5455	5484	datetime_from_pickle	datetime_from_pickle(PyTypeObject *type, PyObject *state, PyObject *tzinfo)	modelled	datetime-datetime-new-pickle,datetime-datetime-new-str-state,datetime-datetime-pickle,datetime-datetime-reduce-roundtrip	
 Modules/_datetimemodule.c	5487	5526	datetime_new	datetime_new(PyTypeObject *type, PyObject *args, PyObject *kw)	modelled	datetime-datetime-ctor,datetime-datetime-ctor-fold-twins,datetime-datetime-new-pickle,datetime-datetime-new-str-state,datetime-datetime-reduce-roundtrip	
 Modules/_datetimemodule.c	5550	5558	datetime_datetime_impl	datetime_datetime_impl(PyTypeObject *type, int year, int month, int day, int hour, int minute, int second, int microsecond, PyObject *tzinfo, int fold) /*[clinic end generated code: output=47983ddb47d36037 input=c7fd85dcf6fe9691]*/	modelled	datetime-datetime-ctor	

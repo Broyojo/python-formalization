@@ -14,7 +14,7 @@ Modules/_pickle.c	543	Pdata_push	FAITHFUL	yes	yes	yes	cPush puts the object on t
 Modules/_pickle.c	563	Pdata_poptuple	FAITHFUL	yes	yes	yes	cPopTuple mirrors start < fence, then the slice in push order and the size reset; HandStackTwins pins TUPLE, TUPLE1-3 and FROZENSET against pop_mark and stack[-n:], so a reversed or fence-blind slice fails.
 Modules/_pickle.c	584	Pdata_poplist	FAITHFUL	yes	yes	yes	splitAt is the slice from start without a fence test, as at :587-597; LIST in HandStackTwins pins it against pop_mark() (a reversed or short slice fails).
 Modules/_pickle.c	757	PyMemoTable_New	FAITHFUL	yes	-	-	Allocates an empty 8-slot table; MemoryError is the only visible outcome.
-Modules/_pickle.c	808	PyMemoTable_Size	FAITHFUL	yes	-	-	trivial: the body is return self->mt_used (:810), one field read with no branch; the earlier objection to no-behaviour: is met by the relabel.
+Modules/_pickle.c	808	PyMemoTable_Size	FAITHFUL	yes	yes	yes	The body (:808-811) is `return self->mt_used;`; the conjunct for it gives the outcome and the state for every argument, over an object with all its fields, so that another value, field or error or a change fails. The difftest compares it
 Modules/_pickle.c	827	PyMemoTable_Del	FAITHFUL	yes	-	-	Clear (decref every key) and free; reference dropping only.
 Modules/_pickle.c	840	_PyMemoTable_Lookup	FAITHFUL	yes	-	-	Open-addressing probe on pointer keys; reachable only through Get and Set, whose map results are the visible part.
 Modules/_pickle.c	865	_PyMemoTable_ResizeTable	FAITHFUL	yes	-	-	Rehash into a larger table, MemoryError on failure; no visible effect beyond allocation.

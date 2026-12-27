@@ -1,8 +1,8 @@
 file	line	endline	name	signature	status	entry	note
-Lib/importlib/resources/abc.py	28	37	ResourceReader.open_resource	open_resource(self, resource: Text)	todo		awaiting re-review: easy-res-abc
-Lib/importlib/resources/abc.py	40	50	ResourceReader.resource_path	resource_path(self, resource: Text)	todo		awaiting re-review: easy-res-abc
-Lib/importlib/resources/abc.py	53	58	ResourceReader.is_resource	is_resource(self, path: Text)	todo		awaiting re-review: easy-res-abc
-Lib/importlib/resources/abc.py	61	63	ResourceReader.contents	contents(self)	todo		awaiting re-review: easy-res-abc
+Lib/importlib/resources/abc.py	28	37	ResourceReader.open_resource	open_resource(self, resource: Text)	modelled	easy-res-abc	
+Lib/importlib/resources/abc.py	40	50	ResourceReader.resource_path	resource_path(self, resource: Text)	modelled	easy-res-abc	
+Lib/importlib/resources/abc.py	53	58	ResourceReader.is_resource	is_resource(self, path: Text)	modelled	easy-res-abc	
+Lib/importlib/resources/abc.py	61	63	ResourceReader.contents	contents(self)	modelled	easy-res-abc	
 Lib/importlib/resources/abc.py	81	84	Traversable.iterdir	iterdir(self)	excluded		no-behaviour: abstract method whose body is only its docstring (returns None); every concrete class overrides it, and instantiating the ABC/Protocol without it raises TypeError
 Lib/importlib/resources/abc.py	86	91	Traversable.read_bytes	read_bytes(self)	modelled	importsys-res-trav-read	
 Lib/importlib/resources/abc.py	93	100	Traversable.read_text	read_text(self, encoding: Optional[str]=None, errors: Optional[str]=None)	modelled	importsys-res-defaults,importsys-res-trav-read	
@@ -16,6 +16,6 @@ Lib/importlib/resources/abc.py	152	159	Traversable.open	open(self, mode: str='r'
 Lib/importlib/resources/abc.py	163	166	Traversable.name	name(self)	excluded		no-behaviour: abstract method whose body is only its docstring (returns None); every concrete class overrides it, and instantiating the ABC/Protocol without it raises TypeError
 Lib/importlib/resources/abc.py	176	177	TraversableResources.files	files(self)	excluded		no-behaviour: abstract method whose body is only its docstring (returns None); every concrete class overrides it, and instantiating the ABC/Protocol without it raises TypeError
 Lib/importlib/resources/abc.py	179	180	TraversableResources.open_resource	open_resource(self, resource: StrPath)	modelled	importsys-res-trav-resources	
-Lib/importlib/resources/abc.py	182	183	TraversableResources.resource_path	resource_path(self, resource: Any)	todo		awaiting re-review: easy-res-abc
+Lib/importlib/resources/abc.py	182	183	TraversableResources.resource_path	resource_path(self, resource: Any)	modelled	easy-res-abc	
 Lib/importlib/resources/abc.py	185	186	TraversableResources.is_resource	is_resource(self, path: StrPath)	modelled	importsys-res-trav-resources	
 Lib/importlib/resources/abc.py	188	189	TraversableResources.contents	contents(self)	modelled	importsys-res-trav-resources	

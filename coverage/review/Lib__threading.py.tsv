@@ -10,6 +10,6 @@ Lib/threading.py	477	Semaphore.acquire	FAITHFUL	yes	yes	yes	startOp .sAcq/semLoo
 Lib/threading.py	524	Semaphore.release	FAITHFUL	yes	yes	yes	startOp .sRel/semRelBody mirror :531-535; SemConserve pins +n and conservation (the n < 1 ValueError and the notify(n) wakeup are not pinned).
 Lib/threading.py	558	BoundedSemaphore.__init__	FAITHFUL	yes	yes	yes	newSem v true mirrors super().__init__(value) then _initial_value = value (:559-560); SemInit ties both _value and _initial_value to the argument and the negative check precedes the bound, so a wrong bound fails.
 Lib/threading.py	567	BoundedSemaphore.release	FAITHFUL	yes	yes	yes	bsemRelBody mirrors :577-583; BSemBounded pins ValueError('Semaphore released too many times') with no change exactly when _value + n > _initial_value, else +n, and _value <= _initial_value under every schedule.
-Lib/threading.py	610	Event.is_set	FAITHFUL	-	-	-	trivial: `return self._flag` (:612).
+Lib/threading.py	610	Event.is_set	FAITHFUL	yes	yes	yes	The body (:610-612) is `return self._flag`; the conjunct GivesAttr for it fixes that outcome with the whole state, over an object with all its fields, so that another value, field or error or a change fails. The difftest compares it
 Lib/threading.py	614	Event.isSet	FAITHFUL	-	-	-	deprecated applies: warns (:620-622) and returns is_set().
-Lib/threading.py	824	Barrier.parties	FAITHFUL	-	-	-	trivial: property `return self._parties` (:826).
+Lib/threading.py	824	Barrier.parties	FAITHFUL	yes	yes	yes	The body (:824-826) is `return self._parties`; the conjunct GivesAttr for it fixes that outcome with the whole state, over an object with all its fields, so that another value, field or error or a change fails. The difftest compares it

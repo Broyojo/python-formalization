@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
 Objects/genobject.c	42	51	gen_try_set_frame_state	gen_try_set_frame_state(PyGenObject *gen, int8_t *expected, int8_t state)	excluded		platform: free-threaded build only: the function and its caller macro are inside #ifdef Py_GIL_DISABLED (:40-54); the default build defines _Py_GEN_TRY_SET_FRAME_STATE as the plain assignment ((gen)->gi_frame_state = (state), true) (:55-57), which the _PyGen_ClearFrame model mirrors
-Objects/genobject.c	69	71	_PyGen_GetCode	_PyGen_GetCode(PyGenObject *gen) {	todo		awaiting re-review: easy-c-genobject
-Objects/genobject.c	74	79	PyGen_GetCode	PyGen_GetCode(PyGenObject *gen) {	todo		awaiting re-review: easy-c-genobject
+Objects/genobject.c	69	71	_PyGen_GetCode	_PyGen_GetCode(PyGenObject *gen) {	modelled	easy-c-genobject	
+Objects/genobject.c	74	79	PyGen_GetCode	PyGen_GetCode(PyGenObject *gen) {	modelled	easy-c-genobject	
 Objects/genobject.c	82	105	gen_traverse	gen_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of the references a generator holds; no effect on the state machine
 Objects/genobject.c	108	164	gen_finalize	gen_finalize(PyObject *self)	modelled	gen-finalize-outcomes	
 Objects/genobject.c	167	175	gen_clear_frame	gen_clear_frame(PyGenObject *gen)	modelled	gen-close-fast-slow-agree,gen-close-idempotent	
@@ -24,9 +24,9 @@ Objects/genobject.c	761	774	gen_iternext	gen_iternext(PyObject *self)	modelled	g
 Objects/genobject.c	783	799	_PyGen_SetStopIterationValue	_PyGen_SetStopIterationValue(PyObject *value)	modelled	gen-stop-iteration-value	
 Objects/genobject.c	811	826	_PyGen_FetchStopIterationValue	_PyGen_FetchStopIterationValue(PyObject **pvalue)	modelled	gen-stop-iteration-value,gen-fetch-stopiteration-null	
 Objects/genobject.c	829	834	gen_repr	gen_repr(PyObject *self)	modelled	gen-repr-outcomes	
-Objects/genobject.c	837	842	gen_get_name	gen_get_name(PyObject *self, void *Py_UNUSED(ignored))	todo		awaiting re-review: easy-c-genobject
+Objects/genobject.c	837	842	gen_get_name	gen_get_name(PyObject *self, void *Py_UNUSED(ignored))	modelled	easy-c-genobject	
 Objects/genobject.c	845	861	gen_set_name	gen_set_name(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	modelled	gen-name-setters	
-Objects/genobject.c	864	869	gen_get_qualname	gen_get_qualname(PyObject *self, void *Py_UNUSED(ignored))	todo		awaiting re-review: easy-c-genobject
+Objects/genobject.c	864	869	gen_get_qualname	gen_get_qualname(PyObject *self, void *Py_UNUSED(ignored))	modelled	easy-c-genobject	
 Objects/genobject.c	872	888	gen_set_qualname	gen_set_qualname(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	modelled	gen-name-setters	
 Objects/genobject.c	891	914	gen_getyieldfrom	gen_getyieldfrom(PyObject *self, void *Py_UNUSED(ignored))	modelled	gen-yieldfrom-attr	
 Objects/genobject.c	918	923	gen_getrunning	gen_getrunning(PyObject *self, void *Py_UNUSED(ignored))	modelled	gen-state-attrs	

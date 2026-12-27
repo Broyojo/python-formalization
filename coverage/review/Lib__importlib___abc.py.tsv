@@ -1,2 +1,2 @@
 file	line	name	verdict	mirror	property	settled	reason
-Lib/importlib/_abc.py	10	Loader.create_module	FAITHFUL	-	-	-	trivial applies as the project uses it: the constant `return None` (:18), no branch; module_from_spec then creates the module.
+Lib/importlib/_abc.py	10	Loader.create_module	FAITHFUL	yes	yes	yes	The body (:10-18) is `return None`; the conjunct Gives for it fixes that outcome with the whole state, over an object with all its fields, so that another value, field or error or a change fails. The difftest compares it

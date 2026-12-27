@@ -1,8 +1,8 @@
 file	line	endline	name	signature	status	entry	note
 Objects/sliceobject.c	29	36	ellipsis_new	ellipsis_new(PyTypeObject *type, PyObject *args, PyObject *kwargs)	modelled	rangeslice-ellipsis-type	
 Objects/sliceobject.c	39	46	ellipsis_dealloc	ellipsis_dealloc(PyObject *ellipsis)	excluded		no-behaviour: unreachable from Python and without effect: Ellipsis is immortal, so Py_DECREF never frees it and this tp_dealloc is never called; if it were, it only re-marks the object immortal (_Py_SetImmortal, sliceobject.c:41-45). Finalization policy (AGENTS.md).
-Objects/sliceobject.c	49	52	ellipsis_repr	ellipsis_repr(PyObject *op)	todo		awaiting re-review: easy-c-sliceobject
-Objects/sliceobject.c	55	58	ellipsis_reduce	ellipsis_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		awaiting re-review: easy-c-sliceobject
+Objects/sliceobject.c	49	52	ellipsis_repr	ellipsis_repr(PyObject *op)	modelled	easy-c-sliceobject	
+Objects/sliceobject.c	55	58	ellipsis_reduce	ellipsis_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	easy-c-sliceobject	
 Objects/sliceobject.c	121	142	_PyBuildSlice_Consume2	_PyBuildSlice_Consume2(PyObject *start, PyObject *stop, PyObject *step)	modelled	rangeslice-slice-build,rangeslice-slice-new	
 Objects/sliceobject.c	145	158	PySlice_New	PySlice_New(PyObject *start, PyObject *stop, PyObject *step)	modelled	rangeslice-slice-build,rangeslice-slice-new,rangeslice-from-indices	
 Objects/sliceobject.c	161	165	_PyBuildSlice_ConsumeRefs	_PyBuildSlice_ConsumeRefs(PyObject *start, PyObject *stop)	modelled	rangeslice-store-slice-key	

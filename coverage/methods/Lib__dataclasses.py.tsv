@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
-Lib/dataclasses.py	176	177	_HAS_DEFAULT_FACTORY_CLASS.__repr__	__repr__(self)	todo		awaiting re-review: easy-dataclasses
+Lib/dataclasses.py	176	177	_HAS_DEFAULT_FACTORY_CLASS.__repr__	__repr__(self)	modelled	easy-dataclasses	
 Lib/dataclasses.py	193	194	_FIELD_BASE.__init__	__init__(self, name)	modelled	corelibs-dc-field-base-init	
-Lib/dataclasses.py	195	196	_FIELD_BASE.__repr__	__repr__(self)	todo		awaiting re-review: easy-dataclasses
+Lib/dataclasses.py	195	196	_FIELD_BASE.__repr__	__repr__(self)	modelled	easy-dataclasses	
 Lib/dataclasses.py	248	249	InitVar.__init__	__init__(self, type)	modelled	corelibs-dc-initvar-init	
 Lib/dataclasses.py	251	257	InitVar.__repr__	__repr__(self)	modelled	corelibs-dc-initvar-repr	
 Lib/dataclasses.py	259	260	InitVar.__class_getitem__	__class_getitem__(cls, type)	modelled	corelibs-dc-initvar-getitem	

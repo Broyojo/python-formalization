@@ -1,6 +1,6 @@
 file	line	name	verdict	mirror	property	settled	reason
 Lib/importlib/metadata/_context.py	44	ExceptionTrap.__init__	FAITHFUL	yes	yes	yes	etInit binds (self, exceptions=(Exception,)) with CPython's binding TypeErrors and stores exceptions, exc_info left at the class default; EtStateRules 1-5 pin default, positional, keyword, duplicate and surplus arguments.
-Lib/importlib/metadata/_context.py	47	ExceptionTrap.__enter__	FAITHFUL	-	-	-	trivial: applies: the body is return self (:48), no branch and no call.
+Lib/importlib/metadata/_context.py	47	ExceptionTrap.__enter__	FAITHFUL	yes	yes	yes	The body (:47-48) is `return self`; the conjunct GivesSelf for it fixes that outcome with the whole state, over an object with all its fields, so that another value, field or error or a change fails. The difftest compares it
 Lib/importlib/metadata/_context.py	51	ExceptionTrap.type	FAITHFUL	yes	yes	yes	etType is self.exc_info[0]; ContextRules 2 and 5 fix the element and the IndexError on an empty exc_info.
 Lib/importlib/metadata/_context.py	55	ExceptionTrap.value	FAITHFUL	yes	yes	yes	etValue is self.exc_info[1]; ContextRules 3 and 5 fix the element and the IndexError on a one-item exc_info (stored by __exit__(cls)).
 Lib/importlib/metadata/_context.py	59	ExceptionTrap.tb	FAITHFUL	yes	yes	yes	etTb is self.exc_info[2]; ContextRules 4 and 5 fix the element and the IndexError on a two-item exc_info.

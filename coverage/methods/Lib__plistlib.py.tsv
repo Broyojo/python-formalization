@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/plistlib.py	81	88	UID.__init__	__init__(self, data)	modelled	textlibs-plist-uid-init,textlibs-plist-uid-reduce	
-Lib/plistlib.py	90	91	UID.__index__	__index__(self)	todo		awaiting re-review: easy-plistlib
+Lib/plistlib.py	90	91	UID.__index__	__index__(self)	modelled	easy-plistlib	
 Lib/plistlib.py	93	94	UID.__repr__	__repr__(self)	modelled	textlibs-plist-uid-repr	
 Lib/plistlib.py	96	97	UID.__reduce__	__reduce__(self)	modelled	textlibs-plist-uid-reduce	
 Lib/plistlib.py	99	102	UID.__eq__	__eq__(self, other)	modelled	textlibs-plist-uid-eq,textlibs-plist-uid-hash	

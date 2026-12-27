@@ -6,14 +6,14 @@ Lib/importlib/metadata/__init__.py	125	133	Sectioned.read	read(text, filter_=Non
 Lib/importlib/metadata/__init__.py	136	137	Sectioned.valid	valid(line: str)	modelled	importsys-meta-sectioned	
 Lib/importlib/metadata/__init__.py	214	216	EntryPoint.__init__	__init__(self, name: str, value: str, group: str)	modelled	importsys-meta-entrypoint	
 Lib/importlib/metadata/__init__.py	218	225	EntryPoint.load	load(self)	modelled	importsys-meta-entrypoint	
-Lib/importlib/metadata/__init__.py	228	229	EntryPoint.module	module(self)	todo		awaiting re-review: easy-metadata
-Lib/importlib/metadata/__init__.py	232	233	EntryPoint.attr	attr(self)	todo		awaiting re-review: easy-metadata
+Lib/importlib/metadata/__init__.py	228	229	EntryPoint.module	module(self)	modelled	easy-metadata	
+Lib/importlib/metadata/__init__.py	232	233	EntryPoint.attr	attr(self)	modelled	easy-metadata	
 Lib/importlib/metadata/__init__.py	236	237	EntryPoint.extras	extras(self)	modelled	importsys-meta-entrypoint	
 Lib/importlib/metadata/__init__.py	240	249	EntryPoint._match	_match(self)	modelled	importsys-meta-entrypoint	
 Lib/importlib/metadata/__init__.py	251	253	EntryPoint._for	_for(self, dist)	modelled	importsys-meta-entrypoint	
 Lib/importlib/metadata/__init__.py	255	277	EntryPoint.matches	matches(self, **params)	modelled	importsys-meta-entrypoint	
 Lib/importlib/metadata/__init__.py	280	293	EntryPoint._disallow_dist	_disallow_dist(params)	modelled	importsys-meta-entrypoint	
-Lib/importlib/metadata/__init__.py	295	296	EntryPoint._key	_key(self)	todo		awaiting re-review: easy-metadata
+Lib/importlib/metadata/__init__.py	295	296	EntryPoint._key	_key(self)	modelled	easy-metadata	
 Lib/importlib/metadata/__init__.py	298	299	EntryPoint.__lt__	__lt__(self, other)	modelled	importsys-meta-entrypoint	
 Lib/importlib/metadata/__init__.py	301	302	EntryPoint.__eq__	__eq__(self, other)	modelled	importsys-meta-entrypoint	
 Lib/importlib/metadata/__init__.py	304	305	EntryPoint.__setattr__	__setattr__(self, name, value)	modelled	importsys-meta-entrypoint	

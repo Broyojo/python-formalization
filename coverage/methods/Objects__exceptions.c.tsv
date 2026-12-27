@@ -21,15 +21,15 @@ Objects/exceptions.c	421	428	BaseException___context___get_impl	BaseException___
 Objects/exceptions.c	438	456	BaseException___context___set_impl	BaseException___context___set_impl(PyBaseExceptionObject *self, PyObject *value) /*[clinic end generated code: output=b4cb52dcca1da3bd input=fe79e7c0a0854004]*/	modelled	typeobj-exc-chain-refusals,typeobj-exc-context-set	
 Objects/exceptions.c	465	472	BaseException___cause___get_impl	BaseException___cause___get_impl(PyBaseExceptionObject *self) /*[clinic end generated code: output=987f6c4d8a0bdbab input=40e0eac427b6e602]*/	modelled	typeobj-exc-cause-get	
 Objects/exceptions.c	482	501	BaseException___cause___set_impl	BaseException___cause___set_impl(PyBaseExceptionObject *self, PyObject *value) /*[clinic end generated code: output=6161315398aaf541 input=3fdd9a0d1674abc9]*/	modelled	typeobj-exc-chain-refusals,typeobj-exc-cause-suppress	
-Objects/exceptions.c	515	522	PyException_GetTraceback	PyException_GetTraceback(PyObject *self)	todo		awaiting re-review: easy-c-exceptions
+Objects/exceptions.c	515	522	PyException_GetTraceback	PyException_GetTraceback(PyObject *self)	modelled	easy-c-exceptions	
 Objects/exceptions.c	526	533	PyException_SetTraceback	PyException_SetTraceback(PyObject *self, PyObject *tb)	modelled	typeobj-exc-capi-set-traceback	
-Objects/exceptions.c	536	543	PyException_GetCause	PyException_GetCause(PyObject *self)	todo		awaiting re-review: easy-c-exceptions
+Objects/exceptions.c	536	543	PyException_GetCause	PyException_GetCause(PyObject *self)	modelled	easy-c-exceptions	
 Objects/exceptions.c	547	554	PyException_SetCause	PyException_SetCause(PyObject *self, PyObject *cause)	modelled	typeobj-exc-cause-suppress,typeobj-exc-subset-suppress-context	
-Objects/exceptions.c	557	564	PyException_GetContext	PyException_GetContext(PyObject *self)	todo		awaiting re-review: easy-c-exceptions
+Objects/exceptions.c	557	564	PyException_GetContext	PyException_GetContext(PyObject *self)	modelled	easy-c-exceptions	
 Objects/exceptions.c	568	573	PyException_SetContext	PyException_SetContext(PyObject *self, PyObject *context)	modelled	typeobj-exc-context-set	
-Objects/exceptions.c	576	583	PyException_GetArgs	PyException_GetArgs(PyObject *self)	todo		awaiting re-review: easy-c-exceptions
+Objects/exceptions.c	576	583	PyException_GetArgs	PyException_GetArgs(PyObject *self)	modelled	easy-c-exceptions	
 Objects/exceptions.c	586	592	PyException_SetArgs	PyException_SetArgs(PyObject *self, PyObject *args)	modelled	typeobj-exc-capi-set-args	
-Objects/exceptions.c	595	599	PyExceptionClass_Name	PyExceptionClass_Name(PyObject *ob)	todo		awaiting re-review: easy-c-exceptions
+Objects/exceptions.c	595	599	PyExceptionClass_Name	PyExceptionClass_Name(PyObject *ob)	modelled	easy-c-exceptions	
 Objects/exceptions.c	743	747	PyStopIterationObject_CAST	PyStopIterationObject_CAST(PyObject *self)	excluded		no-behaviour: pointer cast with a debug assert
 Objects/exceptions.c	750	765	StopIteration_init	StopIteration_init(PyObject *op, PyObject *args, PyObject *kwds)	modelled	typeobj-exc-stopiteration-value	
 Objects/exceptions.c	768	773	StopIteration_clear	StopIteration_clear(PyObject *op)	excluded		no-behaviour: GC tp_clear; drops references, no Python-visible effect while the object is reachable

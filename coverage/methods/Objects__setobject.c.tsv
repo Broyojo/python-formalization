@@ -25,7 +25,7 @@ Objects/setobject.c	710	731	set_next	set_next(PySetObject *so, Py_ssize_t *pos_p
 Objects/setobject.c	734	754	set_dealloc	set_dealloc(PyObject *self)	modelled	set-dealloc-order	
 Objects/setobject.c	757	808	set_repr_lock_held	set_repr_lock_held(PySetObject *so)	modelled	set-repr-body	
 Objects/setobject.c	811	819	set_repr	set_repr(PyObject *self)	modelled	set-repr-body	
-Objects/setobject.c	822	826	set_len	set_len(PyObject *self)	todo		awaiting re-review: easy-c-setobject
+Objects/setobject.c	822	826	set_len	set_len(PyObject *self)	modelled	easy-c-setobject	
 Objects/setobject.c	829	898	set_merge_lock_held	set_merge_lock_held(PySetObject *so, PyObject *otherset)	modelled	set-merge-refines	
 Objects/setobject.c	911	934	set_pop_impl	set_pop_impl(PySetObject *so) /*[clinic end generated code: output=4d65180f1271871b input=9296c84921125060]*/	modelled	set-pop	
 Objects/setobject.c	937	946	set_traverse	set_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour

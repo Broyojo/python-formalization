@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/re/_parser.py	77	82	State.__init__	__init__(self)	modelled	textlibs-re-parser-state-init	
-Lib/re/_parser.py	84	85	State.groups	groups(self)	todo		awaiting re-review: easy-re-parser
+Lib/re/_parser.py	84	85	State.groups	groups(self)	modelled	easy-re-parser	
 Lib/re/_parser.py	86	97	State.opengroup	opengroup(self, name=None)	modelled	textlibs-re-parser-opengroup	
 Lib/re/_parser.py	98	99	State.closegroup	closegroup(self, gid, p)	modelled	textlibs-re-parser-closegroup	
 Lib/re/_parser.py	100	101	State.checkgroup	checkgroup(self, gid)	modelled	textlibs-re-parser-checkgroup	

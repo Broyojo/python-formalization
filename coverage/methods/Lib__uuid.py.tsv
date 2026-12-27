@@ -9,9 +9,9 @@ Lib/uuid.py	304	307	UUID.__gt__	__gt__(self, other)	modelled	uuid-compare
 Lib/uuid.py	309	312	UUID.__le__	__le__(self, other)	modelled	uuid-compare	
 Lib/uuid.py	314	317	UUID.__ge__	__ge__(self, other)	modelled	uuid-compare	
 Lib/uuid.py	319	320	UUID.__hash__	__hash__(self)	modelled	uuid-compare	
-Lib/uuid.py	322	323	UUID.__int__	__int__(self)	todo		awaiting re-review: easy-uuid
+Lib/uuid.py	322	323	UUID.__int__	__int__(self)	modelled	easy-uuid	
 Lib/uuid.py	325	326	UUID.__repr__	__repr__(self)	modelled	uuid-text	
-Lib/uuid.py	328	329	UUID.__setattr__	__setattr__(self, name, value)	todo		awaiting re-review: easy-uuid
+Lib/uuid.py	328	329	UUID.__setattr__	__setattr__(self, name, value)	modelled	easy-uuid	
 Lib/uuid.py	331	333	UUID.__str__	__str__(self)	modelled	uuid-round-trip,uuid-text	
 Lib/uuid.py	336	337	UUID.bytes	bytes(self)	modelled	uuid-round-trip,uuid-text	
 Lib/uuid.py	340	343	UUID.bytes_le	bytes_le(self)	modelled	uuid-round-trip,uuid-text	

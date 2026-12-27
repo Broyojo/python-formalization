@@ -16,8 +16,8 @@ Lib/urllib/parse.py	250	261	_NetlocResultMixinBytes._userinfo	_userinfo(self)	mo
 Lib/urllib/parse.py	264	277	_NetlocResultMixinBytes._hostinfo	_hostinfo(self)	modelled	textlibs-urllib-netloc-twin	
 Lib/urllib/parse.py	286	292	_ResultBase.__replace__	__replace__(self, /, **kwargs)	modelled	textlibs-urllib-replace	
 Lib/urllib/parse.py	294	300	_ResultBase._replace	_replace(self, /, **kwargs)	modelled	textlibs-urllib-replace	
-Lib/urllib/parse.py	302	303	_ResultBase.__copy__	__copy__(self)	todo		awaiting re-review: easy-urlparse
-Lib/urllib/parse.py	305	306	_ResultBase.__deepcopy__	__deepcopy__(self, memo)	todo		awaiting re-review: easy-urlparse
+Lib/urllib/parse.py	302	303	_ResultBase.__copy__	__copy__(self)	modelled	easy-urlparse	
+Lib/urllib/parse.py	305	306	_ResultBase.__deepcopy__	__deepcopy__(self, memo)	modelled	easy-urlparse	
 Lib/urllib/parse.py	308	317	_ResultBase.__getstate__	__getstate__(self)	modelled	textlibs-urllib-getstate,textlibs-urllib-getstate-never-raises	
 Lib/urllib/parse.py	323	328	_DefragResultBase.geturl	geturl(self)	modelled	textlibs-urllib-defrag-geturl,textlibs-urllib-defrag-round-trip	
 Lib/urllib/parse.py	334	335	_SplitResultBase.geturl	geturl(self)	modelled	textlibs-urllib-geturl-whole	

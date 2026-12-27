@@ -41,7 +41,7 @@ Lib/threading.py	567	583	BoundedSemaphore.release	release(self, n=1)	modelled	th
 Lib/threading.py	597	599	Event.__init__	__init__(self)	todo		
 Lib/threading.py	601	604	Event.__repr__	__repr__(self)	todo		
 Lib/threading.py	606	608	Event._at_fork_reinit	_at_fork_reinit(self)	todo		
-Lib/threading.py	610	612	Event.is_set	is_set(self)	todo		awaiting re-review: easy-threading
+Lib/threading.py	610	612	Event.is_set	is_set(self)	modelled	easy-threading	
 Lib/threading.py	614	623	Event.isSet	isSet(self)	excluded		deprecated: isSet() warns DeprecationWarning ('use is_set() instead', Lib/threading.py:620-622) and returns is_set()
 Lib/threading.py	625	634	Event.set	set(self)	todo		
 Lib/threading.py	636	644	Event.clear	clear(self)	todo		
@@ -56,7 +56,7 @@ Lib/threading.py	780	785	Barrier._exit	_exit(self)	todo
 Lib/threading.py	787	805	Barrier.reset	reset(self)	todo		
 Lib/threading.py	807	815	Barrier.abort	abort(self)	todo		
 Lib/threading.py	817	821	Barrier._break	_break(self)	todo		
-Lib/threading.py	824	826	Barrier.parties	parties(self)	todo		awaiting re-review: easy-threading
+Lib/threading.py	824	826	Barrier.parties	parties(self)	modelled	easy-threading	
 Lib/threading.py	829	835	Barrier.n_waiting	n_waiting(self)	todo		
 Lib/threading.py	838	840	Barrier.broken	broken(self)	todo		
 Lib/threading.py	868	870	serialize_iterator.__init__	__init__(self, iterable)	todo		changed-in-3.15: new function

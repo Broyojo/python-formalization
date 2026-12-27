@@ -17,7 +17,7 @@ Lib/genericpath.py	140	148	samefile	samefile(f1, f2, /)	modelled	genericpath-sam
 Lib/genericpath.py	153	157	sameopenfile	sameopenfile(fp1, fp2)	modelled	genericpath-samefile-any	
 Lib/genericpath.py	167	188	_splitext	_splitext(p, sep, altsep, extsep)	modelled	genericpath-splitext-any,genericpath-splitext-law	
 Lib/genericpath.py	190	201	_check_arg_types	_check_arg_types(funcname, *args)	modelled	genericpath-check-any,genericpath-check-law	
-Lib/genericpath.py	209	210	ALL_BUT_LAST.__repr__	__repr__(self)	todo		awaiting re-review: easy-genericpath
+Lib/genericpath.py	209	210	ALL_BUT_LAST.__repr__	__repr__(self)	modelled	easy-genericpath	
 Lib/genericpath.py	211	212	ALL_BUT_LAST.__reduce__	__reduce__(self)	modelled	genericpath-reduce-any	
-Lib/genericpath.py	217	218	ALLOW_MISSING.__repr__	__repr__(self)	todo		awaiting re-review: easy-genericpath
+Lib/genericpath.py	217	218	ALLOW_MISSING.__repr__	__repr__(self)	modelled	easy-genericpath	
 Lib/genericpath.py	219	220	ALLOW_MISSING.__reduce__	__reduce__(self)	modelled	genericpath-reduce-any	

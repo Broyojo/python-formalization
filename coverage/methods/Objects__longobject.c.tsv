@@ -134,8 +134,8 @@ Objects/longobject.c	5954	5961	long_float	long_float(PyObject *v)	modelled	longo
 Objects/longobject.c	5975	6018	long_new_impl	long_new_impl(PyTypeObject *type, PyObject *x, PyObject *obase) /*[clinic end generated code: output=e47cfe777ab0f24c input=81c98f418af9eb6f]*/	modelled	longobj-int-new	
 Objects/longobject.c	6026	6059	long_subtype_new	long_subtype_new(PyTypeObject *type, PyObject *x, PyObject *obase)	modelled	longobj-subtype-new	
 Objects/longobject.c	6066	6070	int___getnewargs___impl	int___getnewargs___impl(PyObject *self) /*[clinic end generated code: output=839a49de3f00b61b input=5904770ab1fb8c75]*/	modelled	longobj-int-identity	
-Objects/longobject.c	6073	6076	long_get0	long_get0(PyObject *Py_UNUSED(self), void *Py_UNUSED(context))	todo		awaiting re-review: easy-c-longobject
-Objects/longobject.c	6079	6082	long_get1	long_get1(PyObject *Py_UNUSED(self), void *Py_UNUSED(ignored))	todo		awaiting re-review: easy-c-longobject
+Objects/longobject.c	6073	6076	long_get0	long_get0(PyObject *Py_UNUSED(self), void *Py_UNUSED(context))	modelled	easy-c-longobject	
+Objects/longobject.c	6079	6082	long_get1	long_get1(PyObject *Py_UNUSED(self), void *Py_UNUSED(ignored))	modelled	easy-c-longobject	
 Objects/longobject.c	6094	6110	int___format___impl	int___format___impl(PyObject *self, PyObject *format_spec) /*[clinic end generated code: output=b4929dee9ae18689 input=d5e1254a47e8d1dc]*/	modelled	longobj-int-format	
 Objects/longobject.c	6118	6193	_PyLong_DivmodNear	_PyLong_DivmodNear(PyObject *a, PyObject *b)	modelled	longobj-divmod-near	
 Objects/longobject.c	6207	6265	int___round___impl	int___round___impl(PyObject *self, PyObject *o_ndigits) /*[clinic end generated code: output=954fda6b18875998 input=30c2aec788263144]*/	modelled	longobj-int-round,mathint-round-half-even	
@@ -148,7 +148,7 @@ Objects/longobject.c	6395	6425	int_to_bytes_impl	int_to_bytes_impl(PyObject *sel
 Objects/longobject.c	6452	6504	int_from_bytes_impl	int_from_bytes_impl(PyTypeObject *type, PyObject *bytes_obj, PyObject *byteorder, int is_signed) /*[clinic end generated code: output=efc5d68e31f9314f input=95801e50b942e164]*/	modelled	mathint-from-bytes-value,mathint-bytes-roundtrip,mathint-bytes-arg-errors,mathint-from-bytes-dispatch	
 Objects/longobject.c	6507	6510	long_long_meth	long_long_meth(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	longobj-int-identity	
 Objects/longobject.c	6513	6516	long_long_getter	long_long_getter(PyObject *self, void *Py_UNUSED(ignored))	modelled	longobj-int-identity	
-Objects/longobject.c	6526	6530	int_is_integer_impl	int_is_integer_impl(PyObject *self) /*[clinic end generated code: output=90f8e794ce5430ef input=aacf01a2c81c0244]*/	todo		awaiting re-review: easy-c-longobject
+Objects/longobject.c	6526	6530	int_is_integer_impl	int_is_integer_impl(PyObject *self) /*[clinic end generated code: output=90f8e794ce5430ef input=aacf01a2c81c0244]*/	modelled	easy-c-longobject	
 Objects/longobject.c	6533	6553	long_vectorcall	long_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	longobj-vectorcall	
 Objects/longobject.c	6721	6748	PyLong_GetInfo	PyLong_GetInfo(void)	modelled	longobj-get-info	
 Objects/longobject.c	6754	6764	_PyLong_InitTypes	_PyLong_InitTypes(PyInterpreterState *interp)	excluded		internal-bootstrap: registers the sys.int_info struct sequence at interpreter start

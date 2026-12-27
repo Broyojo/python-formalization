@@ -8,7 +8,7 @@ Lib/stat.py	62	64	S_ISREG	S_ISREG(mode)	modelled	stat-tests,stat-int-law,stat-tw
 Lib/stat.py	66	68	S_ISFIFO	S_ISFIFO(mode)	modelled	stat-tests,stat-int-law,stat-twins	
 Lib/stat.py	70	72	S_ISLNK	S_ISLNK(mode)	modelled	stat-tests,stat-int-law,stat-twins	
 Lib/stat.py	74	76	S_ISSOCK	S_ISSOCK(mode)	modelled	stat-tests,stat-int-law,stat-twins	
-Lib/stat.py	78	80	S_ISDOOR	S_ISDOOR(mode)	todo		awaiting re-review: easy-stat
-Lib/stat.py	82	84	S_ISPORT	S_ISPORT(mode)	todo		awaiting re-review: easy-stat
-Lib/stat.py	86	88	S_ISWHT	S_ISWHT(mode)	todo		awaiting re-review: easy-stat
+Lib/stat.py	78	80	S_ISDOOR	S_ISDOOR(mode)	modelled	easy-stat	
+Lib/stat.py	82	84	S_ISPORT	S_ISPORT(mode)	modelled	easy-stat	
+Lib/stat.py	86	88	S_ISWHT	S_ISWHT(mode)	modelled	easy-stat	
 Lib/stat.py	164	183	filemode	filemode(mode)	modelled	stat-filemode,stat-int-law,stat-twins	

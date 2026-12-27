@@ -14,13 +14,13 @@ Python/bytecodes.c	245	245	opcode:RESUME_CHECK_JIT	macro(RESUME_CHECK_JIT) =	mod
 Python/bytecodes.c	250	250	opcode:_MONITOR_RESUME	op(_MONITOR_RESUME, (--)) {	todo		changed-in-3.15:
 Python/bytecodes.c	260	260	opcode:INSTRUMENTED_RESUME	macro(INSTRUMENTED_RESUME) =	todo		changed-in-3.15:
 Python/bytecodes.c	271	271	opcode:LOAD_FAST_CHECK	inst(LOAD_FAST_CHECK, (-- value)) {	modelled	bytecode-load-fast-check	
-Python/bytecodes.c	283	283	opcode:LOAD_FAST	replicate(8) pure inst(LOAD_FAST, (-- value)) {	todo		awaiting re-review: easy-c-bytecodes
-Python/bytecodes.c	288	288	opcode:LOAD_FAST_BORROW	replicate(8) pure inst (LOAD_FAST_BORROW, (-- value)) {	todo		awaiting re-review: easy-c-bytecodes
+Python/bytecodes.c	283	283	opcode:LOAD_FAST	replicate(8) pure inst(LOAD_FAST, (-- value)) {	modelled	easy-c-bytecodes	
+Python/bytecodes.c	288	288	opcode:LOAD_FAST_BORROW	replicate(8) pure inst (LOAD_FAST_BORROW, (-- value)) {	modelled	easy-c-bytecodes	
 Python/bytecodes.c	293	293	opcode:LOAD_FAST_AND_CLEAR	inst(LOAD_FAST_AND_CLEAR, (-- value)) {	modelled	bytecode-load-clear-store	
 Python/bytecodes.c	298	298	opcode:LOAD_FAST_LOAD_FAST	inst(LOAD_FAST_LOAD_FAST, ( -- value1, value2)) {	modelled	bytecode-load-superinstructions	
 Python/bytecodes.c	305	305	opcode:LOAD_FAST_BORROW_LOAD_FAST_BORROW	inst(LOAD_FAST_BORROW_LOAD_FAST_BORROW, ( -- value1, value2)) {	modelled	bytecode-load-superinstructions	
-Python/bytecodes.c	312	312	opcode:LOAD_CONST	inst(LOAD_CONST, (-- value)) {	todo		awaiting re-review: easy-c-bytecodes
-Python/bytecodes.c	317	317	opcode:LOAD_SMALL_INT	replicate(4) inst(LOAD_SMALL_INT, (-- value)) {	todo		awaiting re-review: easy-c-bytecodes
+Python/bytecodes.c	312	312	opcode:LOAD_CONST	inst(LOAD_CONST, (-- value)) {	modelled	easy-c-bytecodes	
+Python/bytecodes.c	317	317	opcode:LOAD_SMALL_INT	replicate(4) inst(LOAD_SMALL_INT, (-- value)) {	modelled	easy-c-bytecodes	
 Python/bytecodes.c	323	323	opcode:STORE_FAST	macro(STORE_FAST) = _SWAP_FAST + POP_TOP;	modelled	bytecode-load-clear-store,bytecode-store-fast	
 Python/bytecodes.c	325	325	opcode:_SWAP_FAST	replicate(8) op(_SWAP_FAST, (value -- trash)) {	modelled	bytecode-swap-fast	
 Python/bytecodes.c	336	336	opcode:STORE_FAST_LOAD_FAST	inst(STORE_FAST_LOAD_FAST, (value1 -- value2)) {	modelled	bytecode-store-superinstructions	
@@ -31,12 +31,12 @@ Python/bytecodes.c	369	369	opcode:_POP_TOP_INT	op(_POP_TOP_INT, (value --)) {	ex
 Python/bytecodes.c	374	374	opcode:_POP_TOP_FLOAT	op(_POP_TOP_FLOAT, (value --)) {	excluded		no-behaviour: an assert and PyStackRef_CLOSE_SPECIALIZED with _PyFloat_ExactDealloc (:374-377); an exact float has no finalizer, so dropping it has no Python-visible effect
 Python/bytecodes.c	379	379	opcode:_POP_TOP_UNICODE	op(_POP_TOP_UNICODE, (value --)) {	excluded		no-behaviour: an assert and PyStackRef_CLOSE_SPECIALIZED with _PyUnicode_ExactDealloc (:379-382); an exact str has no finalizer, so dropping it has no Python-visible effect
 Python/bytecodes.c	384	384	opcode:_POP_TOP_OPARG	op(_POP_TOP_OPARG, (args[oparg] -- )) {	excluded		no-behaviour: _PyStackRef_CloseStack(args, oparg) (:384-387) only drops oparg references; a finalizer it may trigger is outside the model by the stated finalization scope limit (as POP_TOP, :359-361), and the pops are the DSL signature (args[oparg] --), not the body
-Python/bytecodes.c	389	389	opcode:PUSH_NULL	pure inst(PUSH_NULL, (-- res)) {	todo		awaiting re-review: easy-c-bytecodes
+Python/bytecodes.c	389	389	opcode:PUSH_NULL	pure inst(PUSH_NULL, (-- res)) {	modelled	easy-c-bytecodes	
 Python/bytecodes.c	393	393	opcode:END_FOR	no_save_ip inst(END_FOR, (value -- )) {	modelled	bytecode-end-for	
 Python/bytecodes.c	403	403	opcode:POP_ITER	inst(POP_ITER, (iter, index_or_null -- )) {	excluded		no-behaviour: (void)index_or_null and PyStackRef_CLOSE(iter) (:403-407) only drop references; a finalizer is outside the model by the stated finalization scope limit
 Python/bytecodes.c	409	409	opcode:INSTRUMENTED_END_FOR	no_save_ip tier1 inst(INSTRUMENTED_END_FOR, (receiver, index_or_null, value -- receiver, index_or_null)) {	todo		changed-in-3.15:
 Python/bytecodes.c	421	421	opcode:INSTRUMENTED_POP_ITER	tier1 inst(INSTRUMENTED_POP_ITER, (iter, index_or_null -- )) {	todo		changed-in-3.15:
-Python/bytecodes.c	428	428	opcode:END_SEND	pure inst(END_SEND, (receiver, index_or_null, value -- val)) {	todo		awaiting re-review: easy-c-bytecodes
+Python/bytecodes.c	428	428	opcode:END_SEND	pure inst(END_SEND, (receiver, index_or_null, value -- val)) {	modelled	easy-c-bytecodes	
 Python/bytecodes.c	436	436	opcode:INSTRUMENTED_END_SEND	tier1 inst(INSTRUMENTED_END_SEND, (receiver, index_or_null, value -- val)) {	todo		changed-in-3.15:
 Python/bytecodes.c	451	451	opcode:UNARY_NEGATIVE	macro(UNARY_NEGATIVE) = _UNARY_NEGATIVE + POP_TOP;	modelled	bytecode-unary	
 Python/bytecodes.c	453	453	opcode:_UNARY_NEGATIVE	op(_UNARY_NEGATIVE, (value -- res, v)) {	modelled	bytecode-unary-uops	
@@ -534,8 +534,8 @@ Python/bytecodes.c	6136	6136	opcode:_SAVE_RETURN_OFFSET	op(_SAVE_RETURN_OFFSET, 
 Python/bytecodes.c	6145	6145	opcode:_EXIT_TRACE	tier2 op(_EXIT_TRACE, (exit_p/4 --)) {	todo		changed-in-3.15: todo: trace-exit machinery; needs a model of executors, exit counters and warm-up (side exits, executor chaining) that the Bytecode model does not have
 Python/bytecodes.c	6165	6165	opcode:_DYNAMIC_EXIT	tier2 op(_DYNAMIC_EXIT, (exit_p/4 --)) {	todo		changed-in-3.15: new function; todo: trace-exit machinery; needs a model of executors, exit counters and warm-up (side exits, executor chaining) that the Bytecode model does not have
 Python/bytecodes.c	6184	6184	opcode:_CHECK_VALIDITY	tier2 op(_CHECK_VALIDITY, (--)) {	modelled	bytecode-check-validity	
-Python/bytecodes.c	6188	6188	opcode:_LOAD_CONST_INLINE	tier2 pure op(_LOAD_CONST_INLINE, (ptr/4 -- value)) {	todo		awaiting re-review: easy-c-bytecodes
-Python/bytecodes.c	6192	6192	opcode:_LOAD_CONST_INLINE_BORROW	tier2 pure op(_LOAD_CONST_INLINE_BORROW, (ptr/4 -- value)) {	todo		awaiting re-review: easy-c-bytecodes
+Python/bytecodes.c	6188	6188	opcode:_LOAD_CONST_INLINE	tier2 pure op(_LOAD_CONST_INLINE, (ptr/4 -- value)) {	modelled	easy-c-bytecodes	
+Python/bytecodes.c	6192	6192	opcode:_LOAD_CONST_INLINE_BORROW	tier2 pure op(_LOAD_CONST_INLINE_BORROW, (ptr/4 -- value)) {	modelled	easy-c-bytecodes	
 Python/bytecodes.c	6196	6196	opcode:_RROT_3	tier2 pure op(_RROT_3, (bottom, middle, top -- bottom, middle, top)) {	modelled	bytecode-rrot-3	
 Python/bytecodes.c	6203	6203	opcode:_START_EXECUTOR	tier2 op(_START_EXECUTOR, (executor/4 --)) {	todo		changed-in-3.15: todo: trace-exit machinery; needs a model of executors, exit counters and warm-up (side exits, executor chaining) that the Bytecode model does not have
 Python/bytecodes.c	6217	6217	opcode:_MAKE_WARM	tier2 op(_MAKE_WARM, (--)) {	todo		todo: sets current_executor->vm_data.cold = false (:6217-6219), the first uop after _START_EXECUTOR in every trace (Python/optimizer.c:1203). The flag is observable: when _PY_EVAL_JIT_INVALIDATE_COLD_BIT is set, _Py_HandlePending runs _Py_Executors_InvalidateCold (Python/ceval_gil.c:1406-1411; Python/optimizer.c:2012-2044), which invalidates every executor whose flag is still true and sets it on the rest; executor_invalidate -> _Py_ExecutorDetach (:1919-1930, :1897-1912) rewrites ENTER_EXECUTOR in co_code back to the original opcode and oparg (:1907-1908), which dis(adaptive=True) shows. Needs an executor model (per-executor valid/cold flags, the executor list the sweep scans, ENTER_EXECUTOR installed in a mutable co_code) that the Bytecode model does not have: it takes an executor's validity as a parameter of _CHECK_VALIDITY and has no cold flag or sweep, so a model here could only be a no-op. The pod's 3.15.2 has no JIT, so no trace runs there.

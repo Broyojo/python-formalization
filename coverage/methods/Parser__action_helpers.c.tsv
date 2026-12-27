@@ -1,12 +1,12 @@
 file	line	endline	name	signature	status	entry	note
-Parser/action_helpers.c	13	16	_PyPegen_dummy_name	_PyPegen_dummy_name(Parser *p, ...)	todo		awaiting re-review: easy-c-action-helpers
+Parser/action_helpers.c	13	16	_PyPegen_dummy_name	_PyPegen_dummy_name(Parser *p, ...)	modelled	easy-c-action-helpers	
 Parser/action_helpers.c	20	29	_PyPegen_singleton_seq	_PyPegen_singleton_seq(Parser *p, void *a)	modelled	pygrammar-peg-seq-insert-append	
 Parser/action_helpers.c	33	50	_PyPegen_seq_insert_in_front	_PyPegen_seq_insert_in_front(Parser *p, void *a, asdl_seq *seq)	modelled	pygrammar-peg-seq-insert-append	
 Parser/action_helpers.c	54	71	_PyPegen_seq_append_to_end	_PyPegen_seq_append_to_end(Parser *p, asdl_seq *seq, void *a)	modelled	pygrammar-peg-seq-insert-append	
 Parser/action_helpers.c	74	82	_get_flattened_seq_size	_get_flattened_seq_size(asdl_seq *seqs)	modelled	pygrammar-peg-seq-flatten	
 Parser/action_helpers.c	86	106	_PyPegen_seq_flatten	_PyPegen_seq_flatten(Parser *p, asdl_seq *seqs)	modelled	pygrammar-peg-seq-flatten	
 Parser/action_helpers.c	109	113	_PyPegen_seq_last_item	_PyPegen_seq_last_item(asdl_seq *seq)	modelled	pygrammar-peg-seq-last-item	
-Parser/action_helpers.c	116	119	_PyPegen_seq_first_item	_PyPegen_seq_first_item(asdl_seq *seq)	todo		awaiting re-review: easy-c-action-helpers
+Parser/action_helpers.c	116	119	_PyPegen_seq_first_item	_PyPegen_seq_first_item(asdl_seq *seq)	modelled	easy-c-action-helpers	
 Parser/action_helpers.c	123	139	_PyPegen_join_names_with_dot	_PyPegen_join_names_with_dot(Parser *p, expr_ty first_name, expr_ty second_name)	modelled	pygrammar-rule-join-names	
 Parser/action_helpers.c	143	161	_PyPegen_seq_count_dots	_PyPegen_seq_count_dots(asdl_seq *seq)	modelled	pygrammar-peg-seq-count-dots	
 Parser/action_helpers.c	180	194	_PyPegen_map_names_to_ids	_PyPegen_map_names_to_ids(Parser *p, asdl_expr_seq *seq)	modelled	pygrammar-peg-map-names-to-ids	

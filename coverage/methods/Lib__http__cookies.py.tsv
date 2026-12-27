@@ -5,9 +5,9 @@ Lib/http/cookies.py	199	203	_unquote_replace	_unquote_replace(m)	modelled	cookie
 Lib/http/cookies.py	205	223	_unquote	_unquote(str)	modelled	cookies-unquote-any,cookies-quote-law	
 Lib/http/cookies.py	238	243	_getdate	_getdate(future=0, weekdayname=_weekdayname, monthname=_monthname)	modelled	cookies-getdate-any	
 Lib/http/cookies.py	284	289	Morsel.__init__	__init__(self)	modelled	cookies-morsel-init	
-Lib/http/cookies.py	292	293	Morsel.key	key(self)	todo		awaiting re-review: easy-cookies
-Lib/http/cookies.py	296	297	Morsel.value	value(self)	todo		awaiting re-review: easy-cookies
-Lib/http/cookies.py	300	301	Morsel.coded_value	coded_value(self)	todo		awaiting re-review: easy-cookies
+Lib/http/cookies.py	292	293	Morsel.key	key(self)	modelled	easy-cookies	
+Lib/http/cookies.py	296	297	Morsel.value	value(self)	modelled	easy-cookies	
+Lib/http/cookies.py	300	301	Morsel.coded_value	coded_value(self)	modelled	easy-cookies	
 Lib/http/cookies.py	303	309	Morsel.__setitem__	__setitem__(self, K, V)	modelled	cookies-morsel-setitem	
 Lib/http/cookies.py	311	317	Morsel.setdefault	setdefault(self, key, val=None)	modelled	cookies-morsel-setitem	
 Lib/http/cookies.py	319	325	Morsel.__eq__	__eq__(self, morsel)	modelled	cookies-morsel-eq	

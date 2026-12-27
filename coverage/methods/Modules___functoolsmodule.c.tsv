@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Modules/_functoolsmodule.c	38	43	get_functools_state	get_functools_state(PyObject *module)	excluded		internal-bootstrap: module-state accessor with no Python-visible behaviour of its own
-Modules/_functoolsmodule.c	63	66	placeholder_repr	placeholder_repr(PyObject *op)	todo		awaiting re-review: easy-c-functoolsmodule
+Modules/_functoolsmodule.c	63	66	placeholder_repr	placeholder_repr(PyObject *op)	modelled	easy-c-functoolsmodule	
 Modules/_functoolsmodule.c	69	72	placeholder_reduce	placeholder_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	corelibs-functools-c-placeholder-pickle	
 Modules/_functoolsmodule.c	80	86	placeholder_dealloc	placeholder_dealloc(PyObject* self)	excluded		no-behaviour: frees the singleton; no Python-visible effect
 Modules/_functoolsmodule.c	89	109	placeholder_new	placeholder_new(PyTypeObject *type, PyObject *args, PyObject *kwargs)	modelled	corelibs-functools-placeholder	
@@ -19,7 +19,7 @@ Modules/_functoolsmodule.c	801	863	partial_setstate	partial_setstate(PyObject *s
 Modules/_functoolsmodule.c	913	919	keyobject_clear	keyobject_clear(PyObject *op)	excluded		no-behaviour: GC clear of owned references
 Modules/_functoolsmodule.c	922	929	keyobject_dealloc	keyobject_dealloc(PyObject *ko)	excluded		no-behaviour: deallocation
 Modules/_functoolsmodule.c	932	939	keyobject_traverse	keyobject_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal
-Modules/_functoolsmodule.c	949	952	keyobject_text_signature	keyobject_text_signature(PyObject *Py_UNUSED(self), void *Py_UNUSED(ignored))	todo		awaiting re-review: easy-c-functoolsmodule
+Modules/_functoolsmodule.c	949	952	keyobject_text_signature	keyobject_text_signature(PyObject *Py_UNUSED(self), void *Py_UNUSED(ignored))	modelled	easy-c-functoolsmodule	
 Modules/_functoolsmodule.c	986	1004	keyobject_call	keyobject_call(PyObject *self, PyObject *args, PyObject *kwds)	modelled	corelibs-functools-c-key-call	
 Modules/_functoolsmodule.c	1007	1038	keyobject_richcompare	keyobject_richcompare(PyObject *self, PyObject *other, int op)	modelled	corelibs-functools-cmp-to-key-duck,corelibs-functools-cmp-to-key-ne,corelibs-functools-cmp-to-key-twins	
 Modules/_functoolsmodule.c	1050	1064	_functools_cmp_to_key_impl	_functools_cmp_to_key_impl(PyObject *module, PyObject *mycmp) /*[clinic end generated code: output=71eaad0f4fc81f33 input=d1b76f231c0dfeb3]*/	modelled	corelibs-functools-c-key-call	
@@ -44,8 +44,8 @@ Modules/_functoolsmodule.c	1754	1760	lru_cache_descr_get	lru_cache_descr_get(PyO
 Modules/_functoolsmodule.c	1770	1786	_functools__lru_cache_wrapper_cache_info_impl	_functools__lru_cache_wrapper_cache_info_impl(PyObject *self) /*[clinic end generated code: output=cc796a0b06dbd717 input=00e1acb31aa21ecc]*/	modelled	corelibs-functools-c-lru-cache-info	
 Modules/_functoolsmodule.c	1796	1812	_functools__lru_cache_wrapper_cache_clear_impl	_functools__lru_cache_wrapper_cache_clear_impl(PyObject *self) /*[clinic end generated code: output=58423b35efc3e381 input=dfa33acbecf8b4b2]*/	modelled	corelibs-functools-lru-twins-empty,corelibs-lru-clear-resets	
 Modules/_functoolsmodule.c	1815	1818	lru_cache_reduce	lru_cache_reduce(PyObject *self, PyObject *Py_UNUSED(dummy))	modelled	corelibs-functools-c-lru-reduce	
-Modules/_functoolsmodule.c	1821	1824	lru_cache_copy	lru_cache_copy(PyObject *self, PyObject *Py_UNUSED(args))	todo		awaiting re-review: easy-c-functoolsmodule
-Modules/_functoolsmodule.c	1827	1830	lru_cache_deepcopy	lru_cache_deepcopy(PyObject *self, PyObject *Py_UNUSED(args))	todo		awaiting re-review: easy-c-functoolsmodule
+Modules/_functoolsmodule.c	1821	1824	lru_cache_copy	lru_cache_copy(PyObject *self, PyObject *Py_UNUSED(args))	modelled	easy-c-functoolsmodule	
+Modules/_functoolsmodule.c	1827	1830	lru_cache_deepcopy	lru_cache_deepcopy(PyObject *self, PyObject *Py_UNUSED(args))	modelled	easy-c-functoolsmodule	
 Modules/_functoolsmodule.c	1833	1852	lru_cache_tp_traverse	lru_cache_tp_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal
 Modules/_functoolsmodule.c	1928	1992	_functools_exec	_functools_exec(PyObject *module)	excluded		internal-bootstrap: module initialisation, creates the types
 Modules/_functoolsmodule.c	1995	2005	_functools_traverse	_functools_traverse(PyObject *module, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of module state

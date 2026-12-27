@@ -35,7 +35,7 @@ Lib/importlib/_bootstrap.py	583	594	ModuleSpec.__init__	__init__(self, name, loa
 Lib/importlib/_bootstrap.py	596	602	ModuleSpec.__repr__	__repr__(self)	modelled	importsys-module-spec,importsys-module-spec-repr	review: specRepr mirrors :596-602 including list and non-list submodule_search_locations, but ModuleSpecBasics states repr only for a freshly constructed spec (locations None or []), so the common case of a non-empty path list (and format() of a non-list) is unpinned; quantify over any ModuleSpec state.
 Lib/importlib/_bootstrap.py	604	614	ModuleSpec.__eq__	__eq__(self, other)	modelled	importsys-spec-eq	
 Lib/importlib/_bootstrap.py	617	623	ModuleSpec.cached	cached(self)	modelled	importsys-get-cached	
-Lib/importlib/_bootstrap.py	626	627	ModuleSpec.cached	cached(self, cached)	todo		awaiting re-review: easy-bootstrap
+Lib/importlib/_bootstrap.py	626	627	ModuleSpec.cached	cached(self, cached)	modelled	easy-bootstrap	
 Lib/importlib/_bootstrap.py	630	635	ModuleSpec.parent	parent(self)	modelled	importsys-spec-parent	
 Lib/importlib/_bootstrap.py	638	639	ModuleSpec.has_location	has_location(self)	modelled	importsys-module-spec	
 Lib/importlib/_bootstrap.py	642	643	ModuleSpec.has_location	has_location(self, value)	modelled	importsys-module-spec	

@@ -4,16 +4,16 @@ Lib/asyncio/tasks.py	44	53	all_tasks	all_tasks(loop=None)	modelled	asynciofut-t-
 Lib/asyncio/tasks.py	84	122	Task.__init__	__init__(self, coro, *, loop=None, name=None, context=None, eager_start=False)	modelled	asynciofut-t-init	
 Lib/asyncio/tasks.py	124	133	Task.__del__	__del__(self)	modelled	asynciofut-t-del	
 Lib/asyncio/tasks.py	137	138	Task.__repr__	__repr__(self)	modelled	asynciofut-t-repr	
-Lib/asyncio/tasks.py	140	141	Task.get_coro	get_coro(self)	todo		awaiting re-review: easy-aio-tasks
-Lib/asyncio/tasks.py	143	144	Task.get_context	get_context(self)	todo		awaiting re-review: easy-aio-tasks
-Lib/asyncio/tasks.py	146	147	Task.get_name	get_name(self)	todo		awaiting re-review: easy-aio-tasks
+Lib/asyncio/tasks.py	140	141	Task.get_coro	get_coro(self)	modelled	easy-aio-tasks	
+Lib/asyncio/tasks.py	143	144	Task.get_context	get_context(self)	modelled	easy-aio-tasks	
+Lib/asyncio/tasks.py	146	147	Task.get_name	get_name(self)	modelled	easy-aio-tasks	
 Lib/asyncio/tasks.py	149	150	Task.set_name	set_name(self, value)	modelled	asynciofut-t-set-name	
 Lib/asyncio/tasks.py	152	153	Task.set_result	set_result(self, result)	modelled	asynciofut-t-set-result	
 Lib/asyncio/tasks.py	155	156	Task.set_exception	set_exception(self, exception)	modelled	asynciofut-t-set-exception	
 Lib/asyncio/tasks.py	158	179	Task.get_stack	get_stack(self, *, limit=None)	modelled	asynciofut-t-get-stack	
 Lib/asyncio/tasks.py	181	190	Task.print_stack	print_stack(self, *, limit=None, file=None)	modelled	asynciofut-t-print-stack,asynciofut-t-print-stack-one-stream	
 Lib/asyncio/tasks.py	192	232	Task.cancel	cancel(self, msg=None)	modelled	asynciofut-t-cancel	
-Lib/asyncio/tasks.py	234	240	Task.cancelling	cancelling(self)	todo		awaiting re-review: easy-aio-tasks
+Lib/asyncio/tasks.py	234	240	Task.cancelling	cancelling(self)	modelled	easy-aio-tasks	
 Lib/asyncio/tasks.py	242	254	Task.uncancel	uncancel(self)	modelled	asynciofut-py-cancel-counts	
 Lib/asyncio/tasks.py	256	273	Task.__eager_start	__eager_start(self)	modelled	asynciofut-t-eager-start	
 Lib/asyncio/tasks.py	275	290	Task.__step	__step(self, exc=None)	modelled	asynciofut-twins-task	
@@ -26,8 +26,8 @@ Lib/asyncio/tasks.py	449	495	wait_for	wait_for(fut, timeout)	modelled	asynciofut
 Lib/asyncio/tasks.py	497	542	_wait	_wait(fs, timeout, return_when, loop)	modelled	asynciofut-t-wait-inner	
 Lib/asyncio/tasks.py	545	564	_cancel_and_wait	_cancel_and_wait(fut)	modelled	asynciofut-t-cancel-and-wait	
 Lib/asyncio/tasks.py	574	589	_AsCompletedIterator.__init__	__init__(self, aws, timeout)	modelled	asynciofut-t-as-completed	
-Lib/asyncio/tasks.py	591	592	_AsCompletedIterator.__aiter__	__aiter__(self)	todo		awaiting re-review: easy-aio-tasks
-Lib/asyncio/tasks.py	594	595	_AsCompletedIterator.__iter__	__iter__(self)	todo		awaiting re-review: easy-aio-tasks
+Lib/asyncio/tasks.py	591	592	_AsCompletedIterator.__aiter__	__aiter__(self)	modelled	easy-aio-tasks	
+Lib/asyncio/tasks.py	594	595	_AsCompletedIterator.__iter__	__iter__(self)	modelled	easy-aio-tasks	
 Lib/asyncio/tasks.py	597	602	_AsCompletedIterator.__anext__	__anext__(self)	modelled	asynciofut-t-aci-anext	
 Lib/asyncio/tasks.py	604	609	_AsCompletedIterator.__next__	__next__(self)	modelled	asynciofut-t-aci-next	
 Lib/asyncio/tasks.py	611	616	_AsCompletedIterator._handle_timeout	_handle_timeout(self)	modelled	asynciofut-t-aci-handle-timeout	

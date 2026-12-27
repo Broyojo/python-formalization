@@ -16,7 +16,7 @@ Modules/_pickle.c	563	581	Pdata_poptuple	Pdata_poptuple(PickleState *state, Pdat
 Modules/_pickle.c	584	598	Pdata_poplist	Pdata_poplist(Pdata *self, Py_ssize_t start)	modelled	pickle-load-stack-twins	
 Modules/_pickle.c	757	777	PyMemoTable_New	PyMemoTable_New(void)	excluded		no-behaviour: allocation only; the sole visible outcome is MemoryError on allocator failure
 Modules/_pickle.c	780	805	PyMemoTable_Copy	PyMemoTable_Copy(PyMemoTable *self)	todo		
-Modules/_pickle.c	808	811	PyMemoTable_Size	PyMemoTable_Size(PyMemoTable *self)	todo		awaiting re-review: easy-c-pickle
+Modules/_pickle.c	808	811	PyMemoTable_Size	PyMemoTable_Size(PyMemoTable *self)	modelled	easy-c-pickle	
 Modules/_pickle.c	814	824	PyMemoTable_Clear	PyMemoTable_Clear(PyMemoTable *self)	todo		
 Modules/_pickle.c	827	835	PyMemoTable_Del	PyMemoTable_Del(PyMemoTable *self)	excluded		no-behaviour: reference counting or GC support, no visible effect beyond object lifetime
 Modules/_pickle.c	840	861	_PyMemoTable_Lookup	_PyMemoTable_Lookup(PyMemoTable *self, PyObject *key)	excluded		no-behaviour: pointer-keyed hash table whose visible behaviour is a map, modelled as EncSt.memo in lean/PyLean/Pickle/Enc.lean

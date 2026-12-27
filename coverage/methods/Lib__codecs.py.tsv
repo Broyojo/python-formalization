@@ -2,26 +2,26 @@ file	line	endline	name	signature	status	entry	note
 Lib/codecs.py	94	107	CodecInfo.__new__	__new__(cls, encode, decode, streamreader=None, streamwriter=None, incrementalencoder=None, incrementaldecoder=None, name=None, *, _is_text_encoding=None)	modelled	unicodeobj-codecs-py-codecinfo-new	
 Lib/codecs.py	109	112	CodecInfo.__repr__	__repr__(self)	modelled	unicodeobj-codecs-py-codecinfo-repr	
 Lib/codecs.py	114	115	CodecInfo.__getnewargs__	__getnewargs__(self)	modelled	unicodeobj-codecs-py-codecinfo-getnewargs	
-Lib/codecs.py	141	158	Codec.encode	encode(self, input, errors='strict')	todo		awaiting re-review: easy-codecs
-Lib/codecs.py	160	181	Codec.decode	decode(self, input, errors='strict')	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	141	158	Codec.encode	encode(self, input, errors='strict')	modelled	easy-codecs	
+Lib/codecs.py	160	181	Codec.decode	decode(self, input, errors='strict')	modelled	easy-codecs	
 Lib/codecs.py	189	198	IncrementalEncoder.__init__	__init__(self, errors='strict')	modelled	unicodeobj-codecs-py-encoder-state	
-Lib/codecs.py	200	204	IncrementalEncoder.encode	encode(self, input, final=False)	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	200	204	IncrementalEncoder.encode	encode(self, input, final=False)	modelled	easy-codecs	
 Lib/codecs.py	206	209	IncrementalEncoder.reset	reset(self)	excluded		no-behaviour: docstring-only body (codecs.py:206-209); returns None with no effect on self or its arguments; the reset hook for subclasses, whose overrides are modelled with them
-Lib/codecs.py	211	215	IncrementalEncoder.getstate	getstate(self)	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	211	215	IncrementalEncoder.getstate	getstate(self)	modelled	easy-codecs	
 Lib/codecs.py	217	221	IncrementalEncoder.setstate	setstate(self, state)	excluded		no-behaviour: docstring-only body (codecs.py:217-221); returns None, ignores state, no effect; the setstate hook for subclasses, whose overrides are modelled with them
 Lib/codecs.py	229	232	BufferedIncrementalEncoder.__init__	__init__(self, errors='strict')	modelled	unicodeobj-codecs-py-encoder-state	
-Lib/codecs.py	234	237	BufferedIncrementalEncoder._buffer_encode	_buffer_encode(self, input, errors, final)	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	234	237	BufferedIncrementalEncoder._buffer_encode	_buffer_encode(self, input, errors, final)	modelled	easy-codecs	
 Lib/codecs.py	239	245	BufferedIncrementalEncoder.encode	encode(self, input, final=False)	modelled	unicodeobj-codecs-py-buffered-code	
 Lib/codecs.py	247	249	BufferedIncrementalEncoder.reset	reset(self)	modelled	unicodeobj-codecs-py-encoder-state	
 Lib/codecs.py	251	252	BufferedIncrementalEncoder.getstate	getstate(self)	modelled	unicodeobj-codecs-py-encoder-state	
 Lib/codecs.py	254	255	BufferedIncrementalEncoder.setstate	setstate(self, state)	modelled	unicodeobj-codecs-py-encoder-state	
 Lib/codecs.py	263	271	IncrementalDecoder.__init__	__init__(self, errors='strict')	modelled	unicodeobj-codecs-py-decoder-state	
-Lib/codecs.py	273	277	IncrementalDecoder.decode	decode(self, input, final=False)	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	273	277	IncrementalDecoder.decode	decode(self, input, final=False)	modelled	easy-codecs	
 Lib/codecs.py	279	282	IncrementalDecoder.reset	reset(self)	excluded		no-behaviour: docstring-only body (codecs.py:279-282); returns None with no effect on self or its arguments; the reset hook for subclasses, whose overrides are modelled with them
-Lib/codecs.py	284	296	IncrementalDecoder.getstate	getstate(self)	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	284	296	IncrementalDecoder.getstate	getstate(self)	modelled	easy-codecs	
 Lib/codecs.py	298	304	IncrementalDecoder.setstate	setstate(self, state)	excluded		no-behaviour: docstring-only body (codecs.py:298-304); returns None, ignores state, no effect (so setstate((b\"\", 0)) matches the equally empty reset()); the setstate hook for subclasses
 Lib/codecs.py	312	315	BufferedIncrementalDecoder.__init__	__init__(self, errors='strict')	modelled	unicodeobj-codecs-py-decoder-state	
-Lib/codecs.py	317	320	BufferedIncrementalDecoder._buffer_decode	_buffer_decode(self, input, errors, final)	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	317	320	BufferedIncrementalDecoder._buffer_decode	_buffer_decode(self, input, errors, final)	modelled	easy-codecs	
 Lib/codecs.py	322	328	BufferedIncrementalDecoder.decode	decode(self, input, final=False)	modelled	unicodeobj-codecs-py-buffered-code	
 Lib/codecs.py	330	332	BufferedIncrementalDecoder.reset	reset(self)	modelled	unicodeobj-codecs-py-decoder-state	
 Lib/codecs.py	334	336	BufferedIncrementalDecoder.getstate	getstate(self)	modelled	unicodeobj-codecs-py-decoder-state	
@@ -32,20 +32,20 @@ Lib/codecs.py	383	388	StreamWriter.writelines	writelines(self, list)	modelled	un
 Lib/codecs.py	390	400	StreamWriter.reset	reset(self)	excluded		no-behaviour: docstring-only body with `pass` (codecs.py:390-400); returns None with no effect on self or its arguments; the reset hook for subclasses, called by StreamWriter.seek (modelled there as a call of whatever self.reset is)
 Lib/codecs.py	402	405	StreamWriter.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-writer	
 Lib/codecs.py	407	412	StreamWriter.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	
-Lib/codecs.py	414	415	StreamWriter.__enter__	__enter__(self)	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	414	415	StreamWriter.__enter__	__enter__(self)	modelled	easy-codecs	
 Lib/codecs.py	417	418	StreamWriter.__exit__	__exit__(self, type, value, tb)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	420	421	StreamWriter.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	429	452	StreamReader.__init__	__init__(self, stream, errors='strict')	modelled	unicodeobj-codecs-py-stream-reader-misc	
-Lib/codecs.py	454	455	StreamReader.decode	decode(self, input, errors='strict')	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	454	455	StreamReader.decode	decode(self, input, errors='strict')	modelled	easy-codecs	
 Lib/codecs.py	457	535	StreamReader.read	read(self, size=-1, chars=-1, firstline=False)	modelled	unicodeobj-codecs-py-stream-reader-read	
 Lib/codecs.py	537	610	StreamReader.readline	readline(self, size=None, keepends=True)	modelled	unicodeobj-codecs-py-stream-reader-readline	
 Lib/codecs.py	612	625	StreamReader.readlines	readlines(self, sizehint=None, keepends=True)	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	627	638	StreamReader.reset	reset(self)	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	640	646	StreamReader.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	648	654	StreamReader.__next__	__next__(self)	modelled	unicodeobj-codecs-py-stream-reader-misc	
-Lib/codecs.py	656	657	StreamReader.__iter__	__iter__(self)	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	656	657	StreamReader.__iter__	__iter__(self)	modelled	easy-codecs	
 Lib/codecs.py	659	664	StreamReader.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	
-Lib/codecs.py	666	667	StreamReader.__enter__	__enter__(self)	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	666	667	StreamReader.__enter__	__enter__(self)	modelled	easy-codecs	
 Lib/codecs.py	669	670	StreamReader.__exit__	__exit__(self, type, value, tb)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	672	673	StreamReader.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	690	706	StreamReaderWriter.__init__	__init__(self, stream, Reader, Writer, errors='strict')	modelled	unicodeobj-codecs-py-stream-rw	
@@ -53,13 +53,13 @@ Lib/codecs.py	708	710	StreamReaderWriter.read	read(self, size=-1)	modelled	unico
 Lib/codecs.py	712	714	StreamReaderWriter.readline	readline(self, size=None, keepends=True)	modelled	unicodeobj-codecs-py-srw-readline	
 Lib/codecs.py	716	718	StreamReaderWriter.readlines	readlines(self, sizehint=None, keepends=True)	modelled	unicodeobj-codecs-py-srw-readlines	
 Lib/codecs.py	720	723	StreamReaderWriter.__next__	__next__(self)	modelled	unicodeobj-codecs-py-stream-rw	
-Lib/codecs.py	725	726	StreamReaderWriter.__iter__	__iter__(self)	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	725	726	StreamReaderWriter.__iter__	__iter__(self)	modelled	easy-codecs	
 Lib/codecs.py	728	730	StreamReaderWriter.write	write(self, data)	modelled	unicodeobj-codecs-py-srw-write	
 Lib/codecs.py	732	734	StreamReaderWriter.writelines	writelines(self, list)	modelled	unicodeobj-codecs-py-srw-writelines	
 Lib/codecs.py	736	739	StreamReaderWriter.reset	reset(self)	modelled	unicodeobj-codecs-py-stream-rw	
 Lib/codecs.py	741	745	StreamReaderWriter.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-rw	
 Lib/codecs.py	747	752	StreamReaderWriter.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	
-Lib/codecs.py	756	757	StreamReaderWriter.__enter__	__enter__(self)	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	756	757	StreamReaderWriter.__enter__	__enter__(self)	modelled	easy-codecs	
 Lib/codecs.py	759	760	StreamReaderWriter.__exit__	__exit__(self, type, value, tb)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	762	763	StreamReaderWriter.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	787	813	StreamRecoder.__init__	__init__(self, stream, encode, decode, Reader, Writer, errors='strict')	modelled	unicodeobj-codecs-py-stream-recoder	
@@ -67,13 +67,13 @@ Lib/codecs.py	815	819	StreamRecoder.read	read(self, size=-1)	modelled	unicodeobj
 Lib/codecs.py	821	828	StreamRecoder.readline	readline(self, size=None)	modelled	unicodeobj-codecs-py-stream-recoder	
 Lib/codecs.py	830	834	StreamRecoder.readlines	readlines(self, sizehint=None)	modelled	unicodeobj-codecs-py-stream-recoder	
 Lib/codecs.py	836	841	StreamRecoder.__next__	__next__(self)	modelled	unicodeobj-codecs-py-stream-recoder	
-Lib/codecs.py	843	844	StreamRecoder.__iter__	__iter__(self)	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	843	844	StreamRecoder.__iter__	__iter__(self)	modelled	easy-codecs	
 Lib/codecs.py	846	849	StreamRecoder.write	write(self, data)	modelled	unicodeobj-codecs-py-stream-recoder	
 Lib/codecs.py	851	855	StreamRecoder.writelines	writelines(self, list)	modelled	unicodeobj-codecs-py-stream-recoder	
 Lib/codecs.py	857	860	StreamRecoder.reset	reset(self)	modelled	unicodeobj-codecs-py-recoder-reset	
 Lib/codecs.py	862	866	StreamRecoder.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-recoder	
 Lib/codecs.py	868	873	StreamRecoder.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	
-Lib/codecs.py	875	876	StreamRecoder.__enter__	__enter__(self)	todo		awaiting re-review: easy-codecs
+Lib/codecs.py	875	876	StreamRecoder.__enter__	__enter__(self)	modelled	easy-codecs	
 Lib/codecs.py	878	879	StreamRecoder.__exit__	__exit__(self, type, value, tb)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	881	882	StreamRecoder.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	886	935	open	open(filename, mode='r', encoding=None, errors='strict', buffering=-1)	modelled	unicodeobj-codecs-py-open	

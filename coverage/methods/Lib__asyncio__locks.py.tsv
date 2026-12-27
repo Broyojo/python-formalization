@@ -3,13 +3,13 @@ Lib/asyncio/locks.py	13	17	_ContextManagerMixin.__aenter__	__aenter__(self)	mode
 Lib/asyncio/locks.py	19	20	_ContextManagerMixin.__aexit__	__aexit__(self, exc_type, exc, tb)	modelled	asynciolocks-aexit	
 Lib/asyncio/locks.py	75	77	Lock.__init__	__init__(self)	modelled	asynciolocks-lock-init	
 Lib/asyncio/locks.py	79	84	Lock.__repr__	__repr__(self)	modelled	asynciolocks-lock-repr	
-Lib/asyncio/locks.py	86	88	Lock.locked	locked(self)	todo		awaiting re-review: easy-aio-locks
+Lib/asyncio/locks.py	86	88	Lock.locked	locked(self)	modelled	easy-aio-locks	
 Lib/asyncio/locks.py	90	125	Lock.acquire	acquire(self)	modelled	asynciolocks-lock-mutex	
 Lib/asyncio/locks.py	127	142	Lock.release	release(self)	modelled	asynciolocks-lock-mutex	
 Lib/asyncio/locks.py	144	155	Lock._wake_up_first	_wake_up_first(self)	modelled	asynciolocks-lock-mutex	
 Lib/asyncio/locks.py	167	169	Event.__init__	__init__(self)	modelled	asynciolocks-event-init	
 Lib/asyncio/locks.py	171	176	Event.__repr__	__repr__(self)	modelled	asynciolocks-event-repr	
-Lib/asyncio/locks.py	178	180	Event.is_set	is_set(self)	todo		awaiting re-review: easy-aio-locks
+Lib/asyncio/locks.py	178	180	Event.is_set	is_set(self)	modelled	easy-aio-locks	
 Lib/asyncio/locks.py	182	192	Event.set	set(self)	modelled	asynciolocks-event-no-lost-wakeup	
 Lib/asyncio/locks.py	194	198	Event.clear	clear(self)	modelled	asynciolocks-event-no-lost-wakeup	
 Lib/asyncio/locks.py	200	216	Event.wait	wait(self)	modelled	asynciolocks-event-no-lost-wakeup	
@@ -39,6 +39,6 @@ Lib/asyncio/locks.py	558	567	Barrier._wait	_wait(self)	modelled	asynciolocks-bar
 Lib/asyncio/locks.py	569	575	Barrier._exit	_exit(self)	modelled	asynciolocks-barrier-exit,asynciolocks-barrier-index-unique	
 Lib/asyncio/locks.py	577	590	Barrier.reset	reset(self)	modelled	asynciolocks-barrier-reset	
 Lib/asyncio/locks.py	592	600	Barrier.abort	abort(self)	modelled	asynciolocks-barrier-abort	
-Lib/asyncio/locks.py	603	605	Barrier.parties	parties(self)	todo		awaiting re-review: easy-aio-locks
+Lib/asyncio/locks.py	603	605	Barrier.parties	parties(self)	modelled	easy-aio-locks	
 Lib/asyncio/locks.py	608	612	Barrier.n_waiting	n_waiting(self)	modelled	asynciolocks-barrier-n-waiting	
 Lib/asyncio/locks.py	615	617	Barrier.broken	broken(self)	modelled	asynciolocks-barrier-broken	
