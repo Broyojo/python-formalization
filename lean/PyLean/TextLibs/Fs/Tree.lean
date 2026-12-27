@@ -73,7 +73,7 @@ theorem entry_copied {k : Nat} (hct : CopyOk ct k) {s u : FS} (hw : Wf s) (E : E
   have hc : s.get (A ++ [c]) = some n := (mem_get hw.keys).1 (mem_kids.1 hy)
   have pc : Plain c := hw.names _ _ _ hc
   have hcu := E.get _ _ hc
-  have hau : u.locate none a true = .ok A := E.locate (.inr (.inr (E.dir hA))) ha
+  have hau : u.locate none a true = .ok A := E.locate (.inr (.inr (dir_nolink (E.dir hA)))) ha
   have hAu := E.dir hA
   have hbc (f : Bool) : u.locate none (b.join c) f = .ok (T ++ [c]) := locate_join hb hT pc (.inr (free_nolink hf))
   have sl (t : Txt) : (t.join c).slash = false := by rw [join_plain t pc]
@@ -210,7 +210,7 @@ theorem loop_copied {k : Nat} (hct : CopyOk ct k) {s : FS} (hw : Wf s) {a b : Tx
       · obtain ⟨z, rfl⟩ := List.isPrefixOf_iff_prefix.1 e
         rw [ite_eq_left rfl, List.drop_left, List.append_assoc, vA]; unfold sofar
         rw [List.append_assoc, ite_eq_left (List.isPrefixOf_iff_prefix.2 (List.prefix_append _ _)), List.drop_left]; simp
-    obtain ⟨w, g1, g2, g3⟩ := ih (l ++ [y.1]) v (fun z hz => hr z (List.mem_cons_of_mem _ hz)) (by simpa using hn) (E.trans h2) (h2.locate (.inr (.inr (h2.dir hTd))) hb) hv
+    obtain ⟨w, g1, g2, g3⟩ := ih (l ++ [y.1]) v (fun z hz => hr z (List.mem_cons_of_mem _ hz)) (by simpa using hn) (E.trans h2) (h2.locate (.inr (.inr (dir_nolink (h2.dir hTd)))) hb) hv
     refine ⟨w, ?_, h2.trans g2, fun q => by rw [g3]; simp⟩
     have P : copyPass (CW ct) (.path a) (.path b) none true keep [] (entry a y) u = (.ok [], v) := by
       unfold copyPass
@@ -223,7 +223,7 @@ theorem copytree_ok {k : Nat} (hct : ∀ j, k = j + 1 → CopyOk ct j) : CopyOk 
   obtain ⟨D, c, _, pc, rfl, hD, _⟩ := locate_split ob hs hb
   have P := add_put (k := .dir) hw hD pc hT (fun _ h => nomatch h) (by simp)
   have hTd : (s.add (D ++ [c]) .dir).isDir (D ++ [c]) = true := isDir_iff.2 ⟨s.next, by rw [get_add, hT]; simp⟩
-  have hb1 : (s.add (D ++ [c]) .dir).locate none b true = .ok (D ++ [c]) := locate_mono (s := s) P.get rfl rfl (.inr rfl) (.inr (.inr hTd)) hb
+  have hb1 : (s.add (D ++ [c]) .dir).locate none b true = .ok (D ++ [c]) := locate_mono (s := s) P.get rfl rfl (.inr rfl) (.inr (.inr (dir_nolink hTd))) hb
   have hv (q : Path) : (s.add (D ++ [c]) .dir).view q = sofar s A (D ++ [c]) [] q := by
     rw [P.new]; unfold sofar
     by_cases e : q = D ++ [c]
@@ -251,7 +251,7 @@ theorem copytree_ok {k : Nat} (hct : ∀ j, k = j + 1 → CopyOk ct j) : CopyOk 
       have := loop_copied (hct k rfl) hw ob hk ha hA hAT hT (s.kids A) [] _ (fun _ h => h) (by simpa using kids_nodup hw A) P.toExt hb1 hv
       exact this
   obtain ⟨v, h1, h2, h3⟩ := loop
-  have hS : v.stat none b true = .ok ⟨s.next, .dir⟩ := stat_of (look_of (by rw [Bool.true_or]; exact h2.locate (.inr (.inr (h2.dir hTd))) hb1) (h2.get _ _ (by rw [get_add, hT]; simp)) (.inr rfl))
+  have hS : v.stat none b true = .ok ⟨s.next, .dir⟩ := stat_of (look_of (by rw [Bool.true_or]; exact h2.locate (.inr (.inr (dir_nolink (h2.dir hTd)))) hb1) (h2.get _ _ (by rw [get_add, hT]; simp)) (.inr rfl))
   have hC : s.scandir (asTxt x) = .ok (s.kids A) := by
     unfold FS.scandir; rw [look_of (by rw [Bool.true_or]; exact ha) eA (.inr rfl)]; rfl
   refine ⟨v, ?_, P.toExt.trans h2, fun q => ?_⟩

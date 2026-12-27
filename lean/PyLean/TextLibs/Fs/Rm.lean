@@ -436,7 +436,7 @@ theorem bare_get (s : FS) (D q : Path) : (s.bare D).get q = if (!below D q) = tr
 /-- The path leads to `D` without going through anything in it. -/
 def Direct (s : FS) (at_ : Option Nat) (t : Txt) (D : Path) : Prop := (s.bare D).locate at_ t false = .ok D
 theorem locate_mono {s s' : FS} (hg : ∀ q n, s.get q = some n → s'.get q = some n) (hf : s'.fd = s.fd) (hc : s'.cwd = s.cwd) {f f' : Bool} (h1 : f = f' ∨ f' = true) {at_ : Option Nat} {t : Txt} {D : Path}
-    (hD : (∃ n, s.get D = some n ∧ (f = f' ∨ ∀ t, n.kind ≠ .link t)) ∨ f' = false ∨ s'.isDir D = true) (h : s.locate at_ t f = .ok D) : s'.locate at_ t f' = .ok D := by
+    (hD : (∃ n, s.get D = some n ∧ (f = f' ∨ ∀ t, n.kind ≠ .link t)) ∨ f' = false ∨ ∀ i t, s'.get D ≠ some ⟨i, .link t⟩) (h : s.locate at_ t f = .ok D) : s'.locate at_ t f' = .ok D := by
   unfold FS.locate at h ⊢
   split at h
   · cases h
@@ -471,7 +471,7 @@ theorem direct_all {s : FS} {at_ : Option Nat} {t : Txt} {D : Path} (h : Direct 
     · rename_i h; rw [hg q (by simpa using h)]; exact e
     · cases e
   have hD' : s'.isDir D = true := by unfold FS.isDir at hD ⊢; rw [hg D (by simp [below])]; exact hD
-  exact ⟨locate_mono (s := s.bare D) G hf hc (.inl rfl) (.inr (.inl rfl)) h, locate_mono (s := s.bare D) G hf hc (.inr rfl) (.inr (.inr hD')) h⟩
+  exact ⟨locate_mono (s := s.bare D) G hf hc (.inl rfl) (.inr (.inl rfl)) h, locate_mono (s := s.bare D) G hf hc (.inr rfl) (.inr (.inr (dir_nolink hD'))) h⟩
 theorem short_all (s : FS) (hk : (s.nodes.map Prod.fst).Nodup) : ∃ B, Short s B := by
   suffices H : ∀ l : List (Path × Node), ∃ B, ∀ x ∈ l, x.1.length ≤ B by
     obtain ⟨B, h⟩ := H s.nodes; exact ⟨B, fun q n e => h _ ((mem_get hk).2 e)⟩

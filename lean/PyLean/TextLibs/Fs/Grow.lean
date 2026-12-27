@@ -25,7 +25,7 @@ theorem Ext.trans {s t u : FS} (a : Ext s t) (b : Ext t u) : Ext s u :=
 theorem Ext.view {s u : FS} (h : Ext s u) (hw : Wf s) {q : Path} {n : Node} (e : s.get q = some n) : u.view q = s.view q := by
   rw [view_some e, view_some (h.get _ _ e)]; unfold FS.seen; rw [h.data _ (hw.fresh _ _ e)]
 theorem Ext.dir {s u : FS} (h : Ext s u) {q : Path} (e : s.isDir q = true) : u.isDir q = true := by obtain ⟨i, e⟩ := isDir_iff.1 e; exact isDir_iff.2 ⟨i, h.get _ _ e⟩
-theorem Ext.locate {s u : FS} (h : Ext s u) {at_ : Option Nat} {t : Txt} {f : Bool} {D : Path} (hD : (∃ n, s.get D = some n) ∨ f = false ∨ u.isDir D = true) (e : s.locate at_ t f = .ok D) : u.locate at_ t f = .ok D :=
+theorem Ext.locate {s u : FS} (h : Ext s u) {at_ : Option Nat} {t : Txt} {f : Bool} {D : Path} (hD : (∃ n, s.get D = some n) ∨ f = false ∨ ∀ i t, u.get D ≠ some ⟨i, .link t⟩) (e : s.locate at_ t f = .ok D) : u.locate at_ t f = .ok D :=
   locate_mono h.get h.fd h.cwd (.inl rfl) (hD.imp (fun ⟨n, e⟩ => ⟨n, e, .inl rfl⟩) id) e
 /-- Only `p` is new, with `v`. -/
 structure Put (s u : FS) (p : Path) (v : Seen) : Prop extends Ext s u where

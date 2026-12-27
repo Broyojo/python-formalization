@@ -129,8 +129,9 @@ theorem walk_join (s : FS) (f : Bool) {c : Name} {D : Path} (hD : s.isDir D = tr
   induction k with
   | zero => exact inner _ _ fun _ _ h => nomatch h
   | succ k ih => exact inner _ _ ih
+theorem dir_nolink {s : FS} {D : Path} (h : s.isDir D = true) : ∀ i t, s.get D ≠ some ⟨i, .link t⟩ := fun i t e => by obtain ⟨j, e'⟩ := isDir_iff.1 h; rw [e] at e'; cases e'
 /-- What was there is still there: a path that led somewhere leads there still, to something that was there, or to a new place that is no link. -/
-theorem walk_mono {s s' : FS} (H : ∀ q n, s.get q = some n → s'.get q = some n) {f f' : Bool} (hf : f = f' ∨ f' = true) {D : Path} (hD : (∃ n, s.get D = some n ∧ (f = f' ∨ ∀ t, n.kind ≠ .link t)) ∨ f' = false ∨ s'.isDir D = true) :
+theorem walk_mono {s s' : FS} (H : ∀ q n, s.get q = some n → s'.get q = some n) {f f' : Bool} (hf : f = f' ∨ f' = true) {D : Path} (hD : (∃ n, s.get D = some n ∧ (f = f' ∨ ∀ t, n.kind ≠ .link t)) ∨ f' = false ∨ ∀ i t, s'.get D ≠ some ⟨i, .link t⟩) :
     ∀ (k : Nat) (r : List Name) (p : Path), walk s f k p r = .ok D → walk s' f' k p r = .ok D := by
   intro k
   have inner (deep deep' : Path → List Name → R Path) (H' : ∀ r p, deep p r = .ok D → deep' p r = .ok D) : ∀ (r : List Name) (p : Path), walkIn s f deep p r = .ok D → walkIn s' f' deep' p r = .ok D := by
@@ -161,7 +162,7 @@ theorem walk_mono {s s' : FS} (H : ∀ q n, s.get q = some n → s'.get q = some
           · rcases hD with ⟨n, h, _⟩ | h | h
             · rw [e] at h; cases h
             · simp [h]
-            · obtain ⟨i, h⟩ := isDir_iff.1 h; rw [e'] at h; cases h
+            · exact (h _ _ e').elim
           · exact walkIn_nil _
         · cases h
       · rw [H _ _ e]; exact ih _ h
@@ -174,7 +175,7 @@ theorem walk_mono {s s' : FS} (H : ∀ q n, s.get q = some n → s'.get q = some
             · subst h'; rw [ite_eq_left c]
             · exact (h' t rfl).elim
           · rw [ite_eq_left ⟨c.1, h⟩]
-          · obtain ⟨j, h⟩ := isDir_iff.1 h; rw [H _ _ e] at h; cases h
+          · exact (h _ _ (H _ _ e)).elim
         · rename_i c
           rw [ite_eq_right fun c' => c ⟨c'.1, hf.elim (fun h => h.trans c'.2) fun h => by rw [h] at c'; cases c'.2⟩]; exact H' _ _ h
       · rw [H _ _ e]; exact ih _ h
