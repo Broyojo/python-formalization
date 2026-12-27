@@ -8,18 +8,22 @@ namespace PyLean.CoreLibs.InspectMod
 open PyLean PyLean.CoreLibs.Cli
 set_option linter.unusedSimpArgs false
 
-/-! ### Sorting by name -/
+/-! ### Sorting by a key -/
 
-def putName {U : Type} (x : PStr × U) : List (PStr × U) → List (PStr × U)
+section
+variable {κ : Type} [LE κ] [DecidableLE κ] [DecidableEq κ]
+
+def putName {U : Type} (x : κ × U) : List (κ × U) → List (κ × U)
   | [] => [x]
   | y :: l => if x.1 ≤ y.1 then x :: y :: l else y :: putName x l
 /-- Any stable sort gives this list, see `stable_iff`. -/
-def byName {U : Type} : List (PStr × U) → List (PStr × U)
+def byName {U : Type} : List (κ × U) → List (κ × U)
   | [] => []
   | x :: l => putName x (byName l)
 /-- The names go up, and the pairs of one name are those of `l` in their order. -/
-def Stable {U : Type} (l r : List (PStr × U)) : Prop := r.Pairwise (fun a b => a.1 ≤ b.1) ∧ ∀ n : PStr, r.filter (fun x => decide (x.1 = n)) = l.filter fun x => decide (x.1 = n)
-theorem mem_put {U : Type} (x : PStr × U) : ∀ (l : List (PStr × U)) (z : PStr × U), z ∈ putName x l → z = x ∨ z ∈ l
+def Stable {U : Type} (l r : List (κ × U)) : Prop := r.Pairwise (fun a b => a.1 ≤ b.1) ∧ ∀ n : κ, r.filter (fun x => decide (x.1 = n)) = l.filter fun x => decide (x.1 = n)
+variable [Std.IsLinearOrder κ]
+theorem mem_put {U : Type} (x : κ × U) : ∀ (l : List (κ × U)) (z : κ × U), z ∈ putName x l → z = x ∨ z ∈ l
   | [], z, h => by simpa [putName] using h
   | y :: l, z, h => by
     unfold putName at h
@@ -28,17 +32,17 @@ theorem mem_put {U : Type} (x : PStr × U) : ∀ (l : List (PStr × U)) (z : PSt
     · rcases List.mem_cons.1 h with rfl | h
       · simp
       · rcases mem_put x l z h with h | h <;> simp [h]
-theorem put_sorted {U : Type} (x : PStr × U) : ∀ l : List (PStr × U), l.Pairwise (fun a b => a.1 ≤ b.1) → (putName x l).Pairwise fun a b => a.1 ≤ b.1
+theorem put_sorted {U : Type} (x : κ × U) : ∀ l : List (κ × U), l.Pairwise (fun a b => a.1 ≤ b.1) → (putName x l).Pairwise fun a b => a.1 ≤ b.1
   | [], _ => by simp [putName]
   | y :: l, h => by
     obtain ⟨h1, h2⟩ := List.pairwise_cons.1 h
     unfold putName
     split
     · rename_i hx
-      exact List.pairwise_cons.2 ⟨fun z hz => (List.mem_cons.1 hz).elim (fun e => e ▸ hx) fun hz => List.le_trans hx (h1 z hz), h⟩
+      exact List.pairwise_cons.2 ⟨fun z hz => (List.mem_cons.1 hz).elim (fun e => e ▸ hx) fun hz => Std.le_trans hx (h1 z hz), h⟩
     · rename_i hx
-      exact List.pairwise_cons.2 ⟨fun z hz => (mem_put x l z hz).elim (fun e => e ▸ (List.le_total y.1 x.1).resolve_right hx) (h1 z), put_sorted x l h2⟩
-theorem put_filter {U : Type} (x : PStr × U) (n : PStr) : ∀ l : List (PStr × U), (putName x l).filter (fun x => decide (x.1 = n)) = (x :: l).filter fun x => decide (x.1 = n)
+      exact List.pairwise_cons.2 ⟨fun z hz => (mem_put x l z hz).elim (fun e => e ▸ (Std.le_total (a := y.1) (b := x.1)).resolve_right hx) (h1 z), put_sorted x l h2⟩
+theorem put_filter {U : Type} (x : κ × U) (n : κ) : ∀ l : List (κ × U), (putName x l).filter (fun x => decide (x.1 = n)) = (x :: l).filter fun x => decide (x.1 = n)
   | [] => rfl
   | y :: l => by
     unfold putName
@@ -46,27 +50,27 @@ theorem put_filter {U : Type} (x : PStr × U) (n : PStr) : ∀ l : List (PStr ×
     · rfl
     · rename_i hx
       have ih := put_filter x n l
-      have hne : ¬ (x.1 = n ∧ y.1 = n) := fun ⟨a, b⟩ => hx (by rw [a, b]; exact List.le_refl _)
+      have hne : ¬ (x.1 = n ∧ y.1 = n) := fun ⟨a, b⟩ => hx (by rw [a, b]; exact Std.le_refl _)
       simp only [List.filter_cons, ih]
       by_cases h1 : x.1 = n <;> by_cases h2 : y.1 = n <;> simp [h1, h2]
       exact (hne ⟨h1, h2⟩).elim
-theorem byName_stable {U : Type} : ∀ l : List (PStr × U), Stable l (byName l)
+theorem byName_stable {U : Type} : ∀ l : List (κ × U), Stable l (byName l)
   | [] => ⟨List.Pairwise.nil, fun _ => rfl⟩
   | x :: l => ⟨put_sorted x _ (byName_stable l).1, fun n => by unfold byName; rw [put_filter, List.filter_cons, List.filter_cons, (byName_stable l).2 n]⟩
-theorem stable_eq {U : Type} : ∀ r r' : List (PStr × U), r.Pairwise (fun a b => a.1 ≤ b.1) → r'.Pairwise (fun a b => a.1 ≤ b.1) →
-    (∀ n : PStr, r.filter (fun x => decide (x.1 = n)) = r'.filter fun x => decide (x.1 = n)) → r = r'
+theorem stable_eq {U : Type} : ∀ r r' : List (κ × U), r.Pairwise (fun a b => a.1 ≤ b.1) → r'.Pairwise (fun a b => a.1 ≤ b.1) →
+    (∀ n : κ, r.filter (fun x => decide (x.1 = n)) = r'.filter fun x => decide (x.1 = n)) → r = r'
   | [], [], _, _, _ => rfl
   | [], y :: ys, _, _, h => by have := h y.1; simp at this
   | x :: xs, [], _, _, h => by have := h x.1; simp at this
   | x :: xs, y :: ys, p, q, h => by
-    have mem : ∀ (l l' : List (PStr × U)) (z : PStr × U), (∀ n : PStr, l.filter (fun x => decide (x.1 = n)) = l'.filter fun x => decide (x.1 = n)) → z ∈ l → z ∈ l' := fun l l' z h hz => by
+    have mem : ∀ (l l' : List (κ × U)) (z : κ × U), (∀ n : κ, l.filter (fun x => decide (x.1 = n)) = l'.filter fun x => decide (x.1 = n)) → z ∈ l → z ∈ l' := fun l l' z h hz => by
       have : z ∈ l.filter fun x => decide (x.1 = z.1) := by simp [hz]
       rw [h z.1] at this; exact (List.mem_filter.1 this).1
     have hx := mem _ _ x h (by simp)
     have hy := mem _ _ y (fun n => (h n).symm) (by simp)
-    have le1 : x.1 ≤ y.1 := (List.mem_cons.1 hy).elim (fun h' => h' ▸ List.le_refl _) fun h' => (List.pairwise_cons.1 p).1 _ h'
-    have le2 : y.1 ≤ x.1 := (List.mem_cons.1 hx).elim (fun h' => h' ▸ List.le_refl _) fun h' => (List.pairwise_cons.1 q).1 _ h'
-    have e : x.1 = y.1 := List.le_antisymm le1 le2
+    have le1 : x.1 ≤ y.1 := (List.mem_cons.1 hy).elim (fun h' => h' ▸ Std.le_refl _) fun h' => (List.pairwise_cons.1 p).1 _ h'
+    have le2 : y.1 ≤ x.1 := (List.mem_cons.1 hx).elim (fun h' => h' ▸ Std.le_refl _) fun h' => (List.pairwise_cons.1 q).1 _ h'
+    have e : x.1 = y.1 := Std.le_antisymm le1 le2
     have h0 := h x.1
     rw [List.filter_cons_of_pos (by simp), List.filter_cons_of_pos (by simp [e])] at h0
     have exy := (List.cons.inj h0).1
@@ -76,8 +80,10 @@ theorem stable_eq {U : Type} : ∀ r r' : List (PStr × U), r.Pairwise (fun a b 
     by_cases hn : x.1 = n
     · rw [List.filter_cons_of_pos (by simp [hn]), List.filter_cons_of_pos (by simp [hn])] at this; exact (List.cons.inj this).2
     · rw [List.filter_cons_of_neg (by simp [hn]), List.filter_cons_of_neg (by simp [hn])] at this; exact this
-theorem stable_iff {U : Type} (l r : List (PStr × U)) : Stable l r ↔ r = byName l :=
+theorem stable_iff {U : Type} (l r : List (κ × U)) : Stable l r ↔ r = byName l :=
   ⟨fun h => stable_eq r _ h.1 (byName_stable l).1 fun n => (h.2 n).trans ((byName_stable l).2 n).symm, fun h => h ▸ byName_stable l⟩
+
+end
 
 section
 variable {ω U β : Type} [DecidableEq U] (W : D ω U)

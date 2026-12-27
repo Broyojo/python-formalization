@@ -339,7 +339,7 @@ def entries : List PyLean.Registry.Entry := [
   { id := "inspect-getsourcelines", pyFile := "Lib/inspect.py"
     pyFns := ["getsourcelines", "getsource"]
     statement := "getsourcelines: the object without its wrappers is given to findsource; a traceback becomes its frame; for a module and for a frame whose code has the name <module>, all lines and 0; else getblock of the lines from the first one on, and its number plus 1. getsource: these lines put together. No other functions have these outcomes; four and three wrong ones are refuted, such as: a wrapper is not followed; the numbers start at 0; only the first line."
-    source := "Lib/inspect.py:1174-1184 and 1192-1193", status := .proven
+    source := "Lib/inspect.py:1173-1184 and 1192-1193", status := .proven
     prop := ``SourceRow, thm := some ``sourceRow_proven, notes := askLimits ++ "getblock is a question here; the statement on getblock says what it gives. The first number is the recursion limit, for unwrap." },
   { id := "inspect-getcomments", pyFile := "Lib/inspect.py"
     pyFns := ["getcomments"]
