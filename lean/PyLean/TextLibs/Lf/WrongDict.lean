@@ -12,20 +12,20 @@ open PyLean.TextLibs.Lg (gl)
 open PyLean.TextLibs.Op (forget again mute none_)
 open PyLean.CoreLibs.Cli (cs)
 
+/-- `_is_queue_like_object` is not `putOnly`. -/
+theorem lf_is_queue_like_object_wrong1 : Refuted (queueLike_only fW) (putOnly fW) :=
+  bad (queueLike_only fW), (ob 2), { tape := [no, ok (ob 2), no, ok (ob 2), yes, { raise := some (errV "ValueError" 0) }] }
+
 /-- `_is_queue_like_object`: the opposite of what `isinstance(_, (queue.Queue, queue.SimpleQueue))` says -/
-theorem lf_is_queue_like_object_wrong1 : Refuted (queueLike_only fW) (queueLike (deny "isinstance(_, (queue.Queue, queue.SimpleQueue))" fW)) :=
+theorem lf_is_queue_like_object_wrong2 : Refuted (queueLike_only fW) (queueLike (deny "isinstance(_, (queue.Queue, queue.SimpleQueue))" fW)) :=
   bad (queueLike_only fW), (ob 4), { tape := [yes] }
 
 /-- `_is_queue_like_object`: without `from multiprocessing.queues import Queue`, as if it gave None, no or 0 -/
-theorem lf_is_queue_like_object_wrong2 : Refuted (queueLike_only fW) (queueLike (skip "from multiprocessing.queues import Queue" fW)) :=
+theorem lf_is_queue_like_object_wrong3 : Refuted (queueLike_only fW) (queueLike (skip "from multiprocessing.queues import Queue" fW)) :=
   bad (queueLike_only fW), (ob 3), { tape := [no, { raise := some (errV "ValueError" 2) }] }
 
 /-- `_is_queue_like_object`: None in place of its value -/
-theorem lf_is_queue_like_object_wrong3 : Refuted (queueLike_only fW) (fun a => forget (queueLike fW a)) :=
-  bad (queueLike_only fW), (ob 4), { tape := [yes] }
-
-/-- `_is_queue_like_object`: all of it twice -/
-theorem lf_is_queue_like_object_wrong4 : Refuted (queueLike_only fW) (fun a => again (queueLike fW a)) :=
+theorem lf_is_queue_like_object_wrong4 : Refuted (queueLike_only fW) (fun a => forget (queueLike fW a)) :=
   bad (queueLike_only fW), (ob 4), { tape := [yes] }
 
 /-- `DictConfigurator.configure` is not `alwaysFull`. -/
@@ -44,21 +44,21 @@ theorem lfDictConfigurator_configure_wrong3 : Refuted (configure_only fW fuel) (
 theorem lfDictConfigurator_configure_wrong4 : Refuted (configure_only fW fuel) (configure (skip "_ % _" fW) fuel) :=
   bad (configure_only fW fuel), (ob 4), { tape := [ok (ob 5), yes, ok (ob 2), yes, ok (ob 2), ok (ob 5)] }
 
+/-- `DictConfigurator.configure_formatter` is not `fmtAlways`. -/
+theorem lfDictConfigurator_configure_formatter_wrong1 : Refuted (confFormatter_only fW) (fmtAlways fW) :=
+  bad (confFormatter_only fW), (ob 1, ob 4), { tape := [yes, ok (ob 3), { raise := some (errV "TypeError" 2) }, { raise := some (errV "TypeError" 2) }] }
+
 /-- `DictConfigurator.configure_formatter`: each truth is taken for its opposite -/
-theorem lfDictConfigurator_configure_formatter_wrong1 : Refuted (confFormatter_only fW) (confFormatter (denyAll fW)) :=
+theorem lfDictConfigurator_configure_formatter_wrong2 : Refuted (confFormatter_only fW) (confFormatter (denyAll fW)) :=
   bad (confFormatter_only fW), (ob 4, ob 2), { tape := [no, ok (ob 2), {}, ok (ob 5), {}, ok (ob 5), { raise := some (errV "TypeError" 1) }] }
 
 /-- `DictConfigurator.configure_formatter`: no `except TypeError` -/
-theorem lfDictConfigurator_configure_formatter_wrong2 : Refuted (confFormatter_only fW) (confFormatter (lose "TypeError" fW)) :=
+theorem lfDictConfigurator_configure_formatter_wrong3 : Refuted (confFormatter_only fW) (confFormatter (lose "TypeError" fW)) :=
   bad (confFormatter_only fW), (ob 1, ob 4), { tape := [yes, ok (ob 3), { raise := some (errV "TypeError" 2) }, { raise := some (errV "TypeError" 2) }] }
 
 /-- `DictConfigurator.configure_formatter`: without `_(_, _, _, _, **_)`, as if it gave None, no or 0 -/
-theorem lfDictConfigurator_configure_formatter_wrong3 : Refuted (confFormatter_only fW) (confFormatter (skip "_(_, _, _, _, **_)" fW)) :=
+theorem lfDictConfigurator_configure_formatter_wrong4 : Refuted (confFormatter_only fW) (confFormatter (skip "_(_, _, _, _, **_)" fW)) :=
   bad (confFormatter_only fW), (ob 4, ob 3), { tape := [no, ok (ob 4), {}, ok (ob 2), {}, {}, ok (ob 3), yes, ok (ob 1), ok (ob 5)] }
-
-/-- `DictConfigurator.configure_formatter`: the text `datefmtx` in place of `datefmt` -/
-theorem lfDictConfigurator_configure_formatter_wrong4 : Refuted (confFormatter_only fW) (confFormatter (text' "datefmt" "datefmtx" fW)) :=
-  bad (confFormatter_only fW), (ob 0, ob 0), { tape := [no, ok (ob 2), { raise := some (errV "OSError" 0) }] }
 
 /-- `DictConfigurator.configure_filter` is not `filterPlain`. -/
 theorem lfDictConfigurator_configure_filter_wrong1 : Refuted (confFilter_only fW) (filterPlain fW) :=
@@ -108,37 +108,37 @@ theorem lfDictConfigurator__configure_queue_handler_wrong3 : Refuted (queueHandl
 theorem lfDictConfigurator__configure_queue_handler_wrong4 : Refuted (queueHandler_only fW) (queueHandler (skip "listener" fW)) :=
   bad (queueHandler_only fW), (ob 2, ob 1, ob 5), { tape := [no, ok (ob 4), ok (ob 5), ok (ob 4), ok (ob 2), ok (ob 3), ok (ob 1), ok (ob 4), ok (ob 3)] }
 
+/-- `DictConfigurator.configure_handler` is not `formatterName`. -/
+theorem lfDictConfigurator_configure_handler_wrong1 : Refuted (confHandler_only fW fuel) (formatterName fW fuel) :=
+  bad (confHandler_only fW fuel), (ob 1, ob 2), { tape := [ok (ob 1), ok (ob 1), { raise := some (errV "TypeError" 0) }] }
+
 /-- `DictConfigurator.configure_handler`: the opposite of what `isinstance(_, logging.Handler)` says -/
-theorem lfDictConfigurator_configure_handler_wrong1 : Refuted (confHandler_only fW fuel) (confHandler (deny "isinstance(_, logging.Handler)" fW) fuel) :=
+theorem lfDictConfigurator_configure_handler_wrong2 : Refuted (confHandler_only fW fuel) (confHandler (deny "isinstance(_, logging.Handler)" fW) fuel) :=
   bad (confHandler_only fW fuel), (ob 1, ob 0), { tape := [ok (ob 3), {}, ok (ob 2), ok (ob 2), no, ok (ob 1), no, ok (ob 5), yes, no, yes, ok (ob 3), ok (ob 1), ok (ob 5), ok (ob 0), no, ok (ob 5), ok (ob 3), ok (ob 2)] }
 
 /-- `DictConfigurator.configure_handler`: no `except Exception` -/
-theorem lfDictConfigurator_configure_handler_wrong2 : Refuted (confHandler_only fW fuel) (confHandler (lose "Exception" fW) fuel) :=
+theorem lfDictConfigurator_configure_handler_wrong3 : Refuted (confHandler_only fW fuel) (confHandler (lose "Exception" fW) fuel) :=
   bad (confHandler_only fW fuel), (ob 3, ob 3), { tape := [ok (ob 5), ok (ob 2), yes, { raise := some (errV "TypeError" 2) }, ok (ob 2), { raise := some (errV "TypeError" 2) }] }
 
 /-- `DictConfigurator.configure_handler`: without `isinstance(_, dict)`, as if it gave None, no or 0 -/
-theorem lfDictConfigurator_configure_handler_wrong3 : Refuted (confHandler_only fW fuel) (confHandler (skip "isinstance(_, dict)" fW) fuel) :=
+theorem lfDictConfigurator_configure_handler_wrong4 : Refuted (confHandler_only fW fuel) (confHandler (skip "isinstance(_, dict)" fW) fuel) :=
   bad (confHandler_only fW fuel), (ob 4, ob 5), { tape := [ok (ob 4), {}, {}, ok (ob 3), no, ok (ob 0), no, ok (ob 2), no, yes, yes, ok (ob 0), no, no, ok (ob 3), no, ok (ob 1)] }
 
-/-- `DictConfigurator.configure_handler`: `__cause__` is not set -/
-theorem lfDictConfigurator_configure_handler_wrong4 : Refuted (confHandler_only fW fuel) (confHandler (skip "__cause__" fW) fuel) :=
-  bad (confHandler_only fW fuel), (ob 3, ob 3), { tape := [ok (ob 5), ok (ob 2), yes, { raise := some (errV "TypeError" 2) }, ok (ob 2), { raise := some (errV "TypeError" 2) }] }
+/-- `DictConfigurator.add_handlers` is not `skipUnknown`. -/
+theorem lfDictConfigurator_add_handlers_wrong1 : Refuted (addHandlers_only fW fuel) (skipUnknown fW fuel) :=
+  bad (addHandlers_only fW fuel), (ob 5, ob 1, ob 0), { tape := [ok (ob 2), { stop := false, o := ob 2 }, { raise := some (errV "ValueError" 2) }, { raise := some (errV "KeyboardInterrupt" 1) }] }
 
 /-- `DictConfigurator.add_handlers`: `except Exception` takes every exception -/
-theorem lfDictConfigurator_add_handlers_wrong1 : Refuted (addHandlers_only fW fuel) (addHandlers (grab "Exception" fW) fuel) :=
+theorem lfDictConfigurator_add_handlers_wrong2 : Refuted (addHandlers_only fW fuel) (addHandlers (grab "Exception" fW) fuel) :=
   bad (addHandlers_only fW fuel), (ob 3, ob 3, ob 1), { tape := [ok (ob 2), { stop := false, o := ob 2 }, { raise := some (errV "KeyboardInterrupt" 1) }] }
 
 /-- `DictConfigurator.add_handlers`: without `_.addHandler(_)`, as if it gave None, no or 0 -/
-theorem lfDictConfigurator_add_handlers_wrong2 : Refuted (addHandlers_only fW fuel) (addHandlers (skip "_.addHandler(_)" fW) fuel) :=
+theorem lfDictConfigurator_add_handlers_wrong3 : Refuted (addHandlers_only fW fuel) (addHandlers (skip "_.addHandler(_)" fW) fuel) :=
   bad (addHandlers_only fW fuel), (ob 1, ob 0, ob 1), { tape := [ok (ob 4), { stop := false, o := ob 4 }, ok (ob 2), ok (ob 0), ok (ob 5), ok (ob 2), {}] }
 
 /-- `DictConfigurator.add_handlers`: `__cause__` is not set -/
-theorem lfDictConfigurator_add_handlers_wrong3 : Refuted (addHandlers_only fW fuel) (addHandlers (skip "__cause__" fW) fuel) :=
+theorem lfDictConfigurator_add_handlers_wrong4 : Refuted (addHandlers_only fW fuel) (addHandlers (skip "__cause__" fW) fuel) :=
   bad (addHandlers_only fW fuel), (ob 5, ob 4, ob 1), { tape := [ok (ob 4), { stop := false, o := ob 2 }, { raise := some (errV "OSError" 1) }, ok (ob 5), { raise := some (errV "KeyboardInterrupt" 0) }] }
-
-/-- `DictConfigurator.add_handlers`: the text `handlersx` in place of `handlers` -/
-theorem lfDictConfigurator_add_handlers_wrong4 : Refuted (addHandlers_only fW fuel) (addHandlers (text' "handlers" "handlersx" fW) fuel) :=
-  bad (addHandlers_only fW fuel), (ob 5, ob 1, ob 3), { tape := [ok (ob 1), { stop := false, o := ob 1 }, ok (ob 5), { raise := some (errV "KeyboardInterrupt" 1) }] }
 
 /-- `DictConfigurator.common_logger_config` is not `dropIfNamed`. -/
 theorem lfDictConfigurator_common_logger_config_wrong1 : Refuted (commonConfig_only fW fuel) (dropIfNamed fW fuel) :=

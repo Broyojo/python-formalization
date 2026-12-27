@@ -44,37 +44,37 @@ theorem lfConfigStreamHandler_handle_wrong3 : Refuted (serveOne_only fW fuel) (s
 theorem lfConfigStreamHandler_handle_wrong4 : Refuted (serveOne_only fW fuel) (serveOne (skip "_(_)" fW) fuel) :=
   bad (serveOne_only fW fuel), (ob 1), { tape := [ok (ob 3), ok (ob 1), is 4, ok (ob 0), ok (ob 2), ok (ob 1), ok (ob 1), is 9, no, ok (ob 1), ok (ob 0), ok (ob 2), {}, ok (ob 2), ok (ob 0), ok (ob 3), { raise := some (errV "KeyboardInterrupt" 2) }] }
 
+/-- `ConfigSocketReceiver.__init__` is not `onlyInet`. -/
+theorem lfConfigSocketReceiver___init___wrong1 : Refuted (recvInit_only fW fuel) (onlyInet fW) :=
+  bad (recvInit_only fW fuel), (ob 3, ⟨some (ob 4), some none_, some none_, some none_, some (ob 5)⟩), { tape := [{ raise := some (errV "KeyboardInterrupt" 2) }] }
+
 /-- `ConfigSocketReceiver.__init__`: the opposite of what `_ == _` says -/
-theorem lfConfigSocketReceiver___init___wrong1 : Refuted (recvInit_only fW fuel) (recvInit (deny "_ == _" fW) fuel) :=
+theorem lfConfigSocketReceiver___init___wrong2 : Refuted (recvInit_only fW fuel) (recvInit (deny "_ == _" fW) fuel) :=
   bad (recvInit_only fW fuel), (ob 5, ⟨none, some none_, some none_, none, some none_⟩), { tape := [ok (ob 0), ok (ob 0), { stop := false, o := ob 4 }, ok (ob 0), yes, { raise := some (errV "OSError" 0) }] }
 
 /-- `ConfigSocketReceiver.__init__`: no `except OSError` -/
-theorem lfConfigSocketReceiver___init___wrong2 : Refuted (recvInit_only fW fuel) (recvInit (lose "OSError" fW) fuel) :=
+theorem lfConfigSocketReceiver___init___wrong3 : Refuted (recvInit_only fW fuel) (recvInit (lose "OSError" fW) fuel) :=
   bad (recvInit_only fW fuel), (ob 2, ⟨none, some (ob 4), some (ob 0), some (ob 5), some none_⟩), { tape := [{ raise := some (errV "OSError" 2) }, ok (ob 3), ok (ob 4), { raise := some (errV "ValueError" 1) }] }
 
 /-- `ConfigSocketReceiver.__init__`: without `_.__enter__()`, as if it gave None, no or 0 -/
-theorem lfConfigSocketReceiver___init___wrong3 : Refuted (recvInit_only fW fuel) (recvInit (skip "_.__enter__()" fW) fuel) :=
+theorem lfConfigSocketReceiver___init___wrong4 : Refuted (recvInit_only fW fuel) (recvInit (skip "_.__enter__()" fW) fuel) :=
   bad (recvInit_only fW fuel), (ob 2, ⟨none, some (ob 4), some (ob 0), some (ob 5), some none_⟩), { tape := [{ raise := some (errV "OSError" 2) }, ok (ob 3), ok (ob 4), { raise := some (errV "ValueError" 1) }] }
 
-/-- `ConfigSocketReceiver.__init__`: `timeout` is not set -/
-theorem lfConfigSocketReceiver___init___wrong4 : Refuted (recvInit_only fW fuel) (recvInit (skip "timeout" fW) fuel) :=
-  bad (recvInit_only fW fuel), (ob 1, ⟨some none_, none, some none_, some none_, some (ob 5)⟩), { tape := [{ raise := some (errV "OSError" 2) }, ok (ob 1), ok (ob 2), ok (ob 2), ok (ob 5), ok (ob 4), ok (ob 2), ok (ob 5), ok (ob 2)] }
+/-- `ConfigSocketReceiver.serve_until_stopped` is not `closeFirst`. -/
+theorem lfConfigSocketReceiver_serve_until_stopped_wrong1 : Refuted (serve_only fW fuel) (closeFirst fW fuel) :=
+  bad (serve_only fW fuel), (ob 0), { tape := [{ raise := some (errV "OSError" 1) }] }
 
 /-- `ConfigSocketReceiver.serve_until_stopped`: each truth is taken for its opposite -/
-theorem lfConfigSocketReceiver_serve_until_stopped_wrong1 : Refuted (serve_only fW fuel) (serve (denyAll fW) fuel) :=
+theorem lfConfigSocketReceiver_serve_until_stopped_wrong2 : Refuted (serve_only fW fuel) (serve (denyAll fW) fuel) :=
   bad (serve_only fW fuel), (ob 5), { tape := [ok (ob 0), { raise := some (errV "ValueError" 2) }] }
 
 /-- `ConfigSocketReceiver.serve_until_stopped`: without `_.__enter__()`, as if it gave None, no or 0 -/
-theorem lfConfigSocketReceiver_serve_until_stopped_wrong2 : Refuted (serve_only fW fuel) (serve (skip "_.__enter__()" fW) fuel) :=
+theorem lfConfigSocketReceiver_serve_until_stopped_wrong3 : Refuted (serve_only fW fuel) (serve (skip "_.__enter__()" fW) fuel) :=
   bad (serve_only fW fuel), (ob 2), { tape := [ok (ob 1), ok (ob 3), ok (ob 3), ok (ob 5), ok (tupV [(ob 1), (ob 0), (ob 2)]), no, ok (ob 2), { raise := some (errV "KeyboardInterrupt" 0) }] }
 
 /-- `ConfigSocketReceiver.serve_until_stopped`: 1 in place of 0 -/
-theorem lfConfigSocketReceiver_serve_until_stopped_wrong3 : Refuted (serve_only fW fuel) (serve (int' 0 1 fW) fuel) :=
+theorem lfConfigSocketReceiver_serve_until_stopped_wrong4 : Refuted (serve_only fW fuel) (serve (int' 0 1 fW) fuel) :=
   bad (serve_only fW fuel), (ob 5), { tape := [ok (ob 0), { raise := some (errV "ValueError" 2) }] }
-
-/-- `ConfigSocketReceiver.serve_until_stopped`: the attribute `abort` has another name -/
-theorem lfConfigSocketReceiver_serve_until_stopped_wrong4 : Refuted (serve_only fW fuel) (serve (swap "abort" "other" fW) fuel) :=
-  bad (serve_only fW fuel), (ob 2), { tape := [ok (ob 0), ok (ob 4), ok (ob 4), ok (ob 5), ok (tupV [(ob 1), (ob 5), (ob 0)]), no, ok (ob 2), ok (ob 4), { raise := some (errV "KeyboardInterrupt" 0) }, { raise := some (errV "OSError" 0) }] }
 
 /-- `Server.__init__`: without `threading.Event()`, as if it gave None, no or 0 -/
 theorem lfServer___init___wrong1 : Refuted (threadInit_only fW) (threadInit (skip "threading.Event()" fW)) :=

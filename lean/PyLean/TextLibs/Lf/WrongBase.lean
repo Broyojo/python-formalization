@@ -28,20 +28,20 @@ theorem lfConvertingMixin_convert_with_key_wrong3 : Refuted (convertKey_only fW)
 theorem lfConvertingMixin_convert_with_key_wrong4 : Refuted (convertKey_only fW) (convertKey (skip "key" fW)) :=
   bad (convertKey_only fW), (ob 0, ob 2, ob 4, some (.at 1 [0])), { tape := [ok (ob 1), ok (ob 0), yes, ok (ob 0), ok (ob 3)] }
 
+/-- `ConvertingMixin.convert` is not `parentAlways`. -/
+theorem lfConvertingMixin_convert_wrong1 : Refuted (convertIn_only fW) (parentAlways fW) :=
+  bad (convertIn_only fW), (ob 1, ob 2), { tape := [ok (ob 1), ok (ob 2)] }
+
 /-- `ConvertingMixin.convert`: the opposite of what `type(_) in (ConvertingDict, ConvertingList, ConvertingTuple)` says -/
-theorem lfConvertingMixin_convert_wrong1 : Refuted (convertIn_only fW) (convertIn (deny "type(_) in (ConvertingDict, ConvertingList, ConvertingTuple)" fW)) :=
+theorem lfConvertingMixin_convert_wrong2 : Refuted (convertIn_only fW) (convertIn (deny "type(_) in (ConvertingDict, ConvertingList, ConvertingTuple)" fW)) :=
   bad (convertIn_only fW), (ob 1, ob 1), { tape := [ok (ob 4), ok (ob 3), no] }
 
 /-- `ConvertingMixin.convert`: without `_.convert(_)`, as if it gave None, no or 0 -/
-theorem lfConvertingMixin_convert_wrong2 : Refuted (convertIn_only fW) (convertIn (skip "_.convert(_)" fW)) :=
+theorem lfConvertingMixin_convert_wrong3 : Refuted (convertIn_only fW) (convertIn (skip "_.convert(_)" fW)) :=
   bad (convertIn_only fW), (ob 3, ob 4), { tape := [ok (ob 3), { raise := some (errV "OSError" 1) }] }
 
 /-- `ConvertingMixin.convert`: `parent` is not set -/
-theorem lfConvertingMixin_convert_wrong3 : Refuted (convertIn_only fW) (convertIn (skip "parent" fW)) :=
-  bad (convertIn_only fW), (ob 5, ob 3), { tape := [ok (ob 2), ok (ob 2), yes, ok (ob 2)] }
-
-/-- `ConvertingMixin.convert`: the attribute `parent` has another name -/
-theorem lfConvertingMixin_convert_wrong4 : Refuted (convertIn_only fW) (convertIn (swap "parent" "other" fW)) :=
+theorem lfConvertingMixin_convert_wrong4 : Refuted (convertIn_only fW) (convertIn (skip "parent" fW)) :=
   bad (convertIn_only fW), (ob 5, ob 3), { tape := [ok (ob 2), ok (ob 2), yes, ok (ob 2)] }
 
 /-- `ConvertingDict.__getitem__`: without `_.convert_with_key(_, _)`, as if it gave None, no or 0 -/
@@ -108,36 +108,36 @@ theorem lfConvertingList___getitem___wrong3 : Refuted (itemOf_only fW "list.__ge
 theorem lfConvertingList___getitem___wrong4 : Refuted (itemOf_only fW "list.__getitem__(_, _)") (fun a => again (itemOf fW "list.__getitem__(_, _)" a)) :=
   bad (itemOf_only fW "list.__getitem__(_, _)"), (ob 0, ob 1), { tape := [ok (ob 2), ok (ob 1)] }
 
+/-- `ConvertingList.pop` is not `popFirst`. -/
+theorem lfConvertingList_pop_wrong1 : Refuted (listPop_only fW) (popFirst fW) :=
+  bad (listPop_only fW), (ob 5, none), { tape := [{ raise := some (errV "KeyboardInterrupt" 2) }] }
+
 /-- `ConvertingList.pop`: without `list.pop(_, _)`, as if it gave None, no or 0 -/
-theorem lfConvertingList_pop_wrong1 : Refuted (listPop_only fW) (listPop (skip "list.pop(_, _)" fW)) :=
+theorem lfConvertingList_pop_wrong2 : Refuted (listPop_only fW) (listPop (skip "list.pop(_, _)" fW)) :=
   bad (listPop_only fW), (ob 4, some none_), { tape := [{ raise := some (errV "OSError" 1) }] }
 
 /-- `ConvertingList.pop`: the arguments of `_.convert(_)` the other way round -/
-theorem lfConvertingList_pop_wrong2 : Refuted (listPop_only fW) (listPop (turn "_.convert(_)" fW)) :=
+theorem lfConvertingList_pop_wrong3 : Refuted (listPop_only fW) (listPop (turn "_.convert(_)" fW)) :=
   bad (listPop_only fW), (ob 4, some none_), { tape := [ok (ob 0), ok (ob 0)] }
 
 /-- `ConvertingList.pop`: None in place of its value -/
-theorem lfConvertingList_pop_wrong3 : Refuted (listPop_only fW) (fun a => forget (listPop fW a)) :=
+theorem lfConvertingList_pop_wrong4 : Refuted (listPop_only fW) (fun a => forget (listPop fW a)) :=
   bad (listPop_only fW), (ob 2, some none_), { tape := [ok (ob 2), ok (ob 2)] }
 
-/-- `ConvertingList.pop`: all of it twice -/
-theorem lfConvertingList_pop_wrong4 : Refuted (listPop_only fW) (fun a => again (listPop fW a)) :=
-  bad (listPop_only fW), (ob 2, some none_), { tape := [ok (ob 2), ok (ob 2)] }
+/-- `ConvertingTuple.__getitem__` is not `tupleStores`. -/
+theorem lfConvertingTuple___getitem___wrong1 : Refuted (tupleItem_only fW) (tupleStores fW) :=
+  bad (tupleItem_only fW), (ob 0, ob 1), { tape := [ok (ob 4), ok (ob 3)] }
 
 /-- `ConvertingTuple.__getitem__`: without `_.convert_with_key(_, _, replace=_)`, as if it gave None, no or 0 -/
-theorem lfConvertingTuple___getitem___wrong1 : Refuted (tupleItem_only fW) (tupleItem (skip "_.convert_with_key(_, _, replace=_)" fW)) :=
+theorem lfConvertingTuple___getitem___wrong2 : Refuted (tupleItem_only fW) (tupleItem (skip "_.convert_with_key(_, _, replace=_)" fW)) :=
   bad (tupleItem_only fW), (ob 0, ob 1), { tape := [ok (ob 4), ok (ob 3)] }
 
 /-- `ConvertingTuple.__getitem__`: the arguments of `tuple.__getitem__(_, _)` the other way round -/
-theorem lfConvertingTuple___getitem___wrong2 : Refuted (tupleItem_only fW) (tupleItem (turn "tuple.__getitem__(_, _)" fW)) :=
+theorem lfConvertingTuple___getitem___wrong3 : Refuted (tupleItem_only fW) (tupleItem (turn "tuple.__getitem__(_, _)" fW)) :=
   bad (tupleItem_only fW), (ob 3, ob 4), { tape := [{ raise := some (errV "OSError" 0) }] }
 
 /-- `ConvertingTuple.__getitem__`: None in place of its value -/
-theorem lfConvertingTuple___getitem___wrong3 : Refuted (tupleItem_only fW) (fun a => forget (tupleItem fW a)) :=
-  bad (tupleItem_only fW), (ob 0, ob 1), { tape := [ok (ob 4), ok (ob 3)] }
-
-/-- `ConvertingTuple.__getitem__`: all of it twice -/
-theorem lfConvertingTuple___getitem___wrong4 : Refuted (tupleItem_only fW) (fun a => again (tupleItem fW a)) :=
+theorem lfConvertingTuple___getitem___wrong4 : Refuted (tupleItem_only fW) (fun a => forget (tupleItem fW a)) :=
   bad (tupleItem_only fW), (ob 0, ob 1), { tape := [ok (ob 4), ok (ob 3)] }
 
 /-- `BaseConfigurator.__init__`: without `ConvertingDict(_)`, as if it gave None, no or 0 -/
@@ -236,19 +236,19 @@ theorem lfBaseConfigurator_configure_custom_wrong3 : Refuted (custom_only fW fue
 theorem lfBaseConfigurator_configure_custom_wrong4 : Refuted (custom_only fW fuel) (custom (skip "_[_] = _" fW) fuel) :=
   bad (custom_only fW fuel), (ob 2, ob 1), { tape := [ok (ob 2), no, ok (ob 5), ok (ob 3), ok (ob 4), { stop := false, o := ob 0 }, yes, ok (ob 1), yes, ok (ob 1), { raise := some (errV "ValueError" 0) }] }
 
+/-- `BaseConfigurator.as_tuple` is not `tupleAll`. -/
+theorem lfBaseConfigurator_as_tuple_wrong1 : Refuted (asTuple_only fW) (tupleAll fW) :=
+  bad (asTuple_only fW), (ob 5, ob 5), { tape := [no] }
+
 /-- `BaseConfigurator.as_tuple`: the opposite of what `isinstance(_, list)` says -/
-theorem lfBaseConfigurator_as_tuple_wrong1 : Refuted (asTuple_only fW) (asTuple (deny "isinstance(_, list)" fW)) :=
+theorem lfBaseConfigurator_as_tuple_wrong2 : Refuted (asTuple_only fW) (asTuple (deny "isinstance(_, list)" fW)) :=
   bad (asTuple_only fW), (ob 5, ob 5), { tape := [no] }
 
 /-- `BaseConfigurator.as_tuple`: without `tuple(_)`, as if it gave None, no or 0 -/
-theorem lfBaseConfigurator_as_tuple_wrong2 : Refuted (asTuple_only fW) (asTuple (skip "tuple(_)" fW)) :=
+theorem lfBaseConfigurator_as_tuple_wrong3 : Refuted (asTuple_only fW) (asTuple (skip "tuple(_)" fW)) :=
   bad (asTuple_only fW), (ob 1, ob 0), { tape := [yes, ok (ob 2)] }
 
 /-- `BaseConfigurator.as_tuple`: None in place of its value -/
-theorem lfBaseConfigurator_as_tuple_wrong3 : Refuted (asTuple_only fW) (fun a => forget (asTuple fW a)) :=
-  bad (asTuple_only fW), (ob 5, ob 5), { tape := [no] }
-
-/-- `BaseConfigurator.as_tuple`: all of it twice -/
-theorem lfBaseConfigurator_as_tuple_wrong4 : Refuted (asTuple_only fW) (fun a => again (asTuple fW a)) :=
+theorem lfBaseConfigurator_as_tuple_wrong4 : Refuted (asTuple_only fW) (fun a => forget (asTuple fW a)) :=
   bad (asTuple_only fW), (ob 5, ob 5), { tape := [no] }
 end PyLean.TextLibs.Lf

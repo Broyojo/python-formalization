@@ -170,5 +170,71 @@ def readyLast : O → M U O Unit := fun self => do
 def stopKeeps : Unit → M U O Unit := fun _ => do
   withX W (← now W "logging._lock") fun _ => do
     if (← W.truth (← now W "_listener")) = true then W.setattr "abort" (← now W "_listener") (W.int 1)
+/-- `_create_formatters` that keeps each formatter under the name of its section -/
+def bySection (n : Nat) : O → M U O O := fun cp => do
+  let l ← idx W (← idx W cp (W.s "formatters")) (W.s "keys")
+  if (← W.num "len(_)" [l]) = 0 then W.call "{}" [] else
+  let l ← splitKeys W l
+  let formatters ← W.call "{}" []
+  over W n l () fun _ form => do oneFormatter W cp formatters (← fmt W "formatter_%s" form)
+  return formatters
+/-- `_install_handlers` that forgets the targets of the MemoryHandlers -/
+def noTargets (n : Nat) : O × O → M U O O := fun (cp, formatters) => do
+  let l ← idx W (← idx W cp (W.s "handlers")) (W.s "keys")
+  if (← W.num "len(_)" [l]) = 0 then W.call "{}" [] else
+  let l ← splitKeys W l
+  let handlers ← W.call "{}" []
+  let fixups ← W.call "[]" []
+  over W n l () fun _ hand => oneHandler W cp formatters handlers fixups hand
+  return handlers
+/-- `ConvertingMixin.convert` that sets the parent of a value that is not converted too -/
+def parentAlways : O × O → M U O O := fun (self, value) => do
+  let r ← W.call "_.convert(_)" [← W.attr "configurator" self, value]
+  if (← isOurs W r) = true then W.setattr "parent" r self
+  return r
+/-- `ConvertingList.pop` that takes the first item if no index is given -/
+def popFirst : O × Option O → M U O O := fun (self, i) => do W.call "_.convert(_)" [self, ← W.call "list.pop(_, _)" [self, i.getD (W.int 0)]]
+/-- `ConvertingTuple.__getitem__` that tries to store the converted item in the tuple -/
+def tupleStores : O × O → M U O O := fun (self, key) => do W.call "_.convert_with_key(_, _)" [self, key, ← W.call "tuple.__getitem__(_, _)" [self, key]]
+/-- `as_tuple` that makes a tuple of everything, so that a host name becomes its letters -/
+def tupleAll : O × O → M U O O := fun (_, v) => W.call "tuple(_)" [v]
+/-- `_is_queue_like_object` that asks for `put_nowait` only -/
+def putOnly : O → M U O O := fun x => do
+  if (← W.test "isinstance(_, (queue.Queue, queue.SimpleQueue))" [x]) = true then return W.bool true else
+  do_ W "from multiprocessing.queues import Queue" []
+  if (← W.test "isinstance(_, Queue)" [x]) = true then return W.bool true else
+  return W.bool (← W.test "callable(_)" [← W.call "getattr(_, 'put_nowait', None)" [x]])
+/-- `configure_formatter` that tries `fmt` after each TypeError, whatever its text says -/
+def fmtAlways : O × O → M U O O := fun (self, config) => do
+  if (← isIn W (W.s "()") config) = true then
+    let factory ← idx W config (W.s "()")
+    tryX (W.call "_.configure_custom(_)" [self, config]) (on W "TypeError" fun _ => do
+      do_ W "_[_] = _" [config, W.s "fmt", ← W.call "_.pop(_)" [config, W.s "format"]]
+      do_ W "_[_] = _" [config, W.s "()", factory]
+      W.call "_.configure_custom(_)" [self, config])
+  else plainFormatter W config
+/-- `configure_handler` that gives the handler the name of the formatter, not the formatter -/
+def formatterName (n : Nat) : O × O → M U O O := fun (self, config) => do
+  let copy ← W.call "dict(_)" [config]
+  let f ← W.call "_.pop(_, _)" [config, W.s "formatter", W.none]
+  let level ← W.call "_.pop(_, _)" [config, W.s "level", W.none]
+  let filters ← W.call "_.pop(_, _)" [config, W.s "filters", W.none]
+  let factory ← factoryOf W n self config copy
+  let kw ← identKeys W n config
+  finish W n self config f level filters (← makeIt W factory kw)
+/-- `add_handlers` that passes over the names that are not there -/
+def skipUnknown (n : Nat) : O × O × O → M U O Unit := fun (self, logger, handlers) => do
+  over W n handlers () fun _ h => tryX (do do_ W "_.addHandler(_)" [logger, ← named W self "handlers" h]) (on W "Exception" fun _ => return ())
+/-- `serve_until_stopped` that closes the server before it serves -/
+def closeFirst (n : Nat) : O → M U O Unit := fun self => do
+  do_ W "_.server_close()" [self]
+  serve W n self
+/-- `ConfigSocketReceiver.__init__` that does not look at the family of the address, so that a host with only an IPv6 address fails -/
+def onlyInet : O × RecvArgs O → M U O Unit := fun (self, a) => do
+  do_ W "ThreadingTCPServer.__init__(_, _, _)" [self, W.tup [a.host.getD (W.s "localhost"), a.port.getD (W.int 9030)], a.handler.getD W.none]
+  withX W (← now W "logging._lock") fun _ => W.setattr "abort" self (W.int 0)
+  W.setattr "timeout" self (W.int 1)
+  W.setattr "ready" self (a.ready.getD W.none)
+  W.setattr "verify" self (a.verify.getD W.none)
 end
 end PyLean.TextLibs.Lf
