@@ -38,7 +38,7 @@ observed: |
 promised_by: |
   Doc/library/typing.rst: __readonly_keys__ are the keys that carry the ReadOnly qualifier, __mutable_keys__ those that do not carry it.
 cause: |
-  Lib/typing.py:3236-3237: the two sets of each base are added, and nothing is taken out of the other set, as :3229-3235 does for required and optional keys.
+  Lib/typing.py:3234-3235: the two sets of each base are added, and nothing is taken out of the other set, as :3226-3232 does for required and optional keys.
 possible_fix: |
   For each base, take its mutable keys out of the read-only ones, or refuse the class.
 duplicates:

@@ -1,7 +1,7 @@
 import PyLean.CoreLibs.TypingMod.Eval
 import PyLean.CoreLibs.TypingMod.Simple
 
-/-! Lib/typing.py, CPython 3.15.2: `get_type_hints`, :2396-2512, and `no_type_check`, :2658-2691. -/
+/-! Lib/typing.py, CPython 3.15.2: `get_type_hints`, :2396-2514, and `no_type_check`, :2658-2691. -/
 
 namespace PyLean.CoreLibs.TypingMod
 
@@ -31,7 +31,7 @@ structure Opt where
   extras : Bool
   fmt : Nat
   owner : Option Nat
-/-- The value for an annotation, :2453-2459 and :2497-2511. -/
+/-- The value for an annotation, :2458-2463 and :2502-2512. -/
 def hintValue (n : Nat) (o : Opt) (isArg isCls : Bool) (g l : Ns) (v : Ob) : R Ob := do
   let v ← match v with | .str _ => makeFwd E v { isArg := isArg, isCls := isCls } none | v => pure v
   let v ← evalType E O n v { g := some g, l := some l, tps := some [], guard := [], fmt := some o.fmt, owner := o.owner, prefer := true } none
@@ -41,7 +41,7 @@ def upd (h : Ns) (l : Ns) : Ns := l.foldl (fun h p => dset h p.1 p.2) h
 def annLoop (f : Ob → R Ob) : Ns → Ns → R Ns
   | [], h => pure h
   | (k, v) :: l, h => do annLoop f l (dset h k (← f v))
-/-- The two namespaces for a class, :2437-2452. -/
+/-- The two namespaces for a class, :2441-2456. -/
 def baseNs (o : Opt) (b : Base) : Ns × Ns :=
   let g := o.g.getD b.glob
   let l := o.l.getD b.vars
@@ -60,11 +60,11 @@ def classHints (n : Nat) (noCheck : Bool) (o : Opt) (mro : List Base) : R Ns := 
   if noCheck then pure [] else
   let h ← baseLoop E O n o mro.reverse []
   if o.extras ∨ o.fmt = 4 then pure h else stripHints E h
-/-- The loop over `__wrapped__`, :2480-2486. -/
+/-- The loop over `__wrapped__`, :2488-2494. -/
 def unwrap (repr : R PStr) : List Nat → List (Nat × Ns) → Ns → R Ns
   | _, [], g => pure g
   | seen, (i, g) :: l, _ => if i ∈ seen then do .error ("ValueError", cs "wrapper loop when unwrapping " ++ (← repr)) else unwrap repr (i :: seen) l g
-/-- `globalns` of an object that is no class, :2473-2491. -/
+/-- `globalns` of an object that is no class, :2482-2494. -/
 def globF (o : Opt) (f : Fun) : R Ns := match o.g with
   | some g => pure g
   | none => if f.isModule then pure f.glob else unwrap f.repr [] f.chain []

@@ -231,7 +231,7 @@ theorem taE : OnlyP (TaIs E) (fun i => tdAnnotate E i.1 i.2) := by
 
 /-! ### The assertion, the functional form, and what is wrong -/
 
-/-- `assert required_keys.isdisjoint(optional_keys)`, :3267-3270, never fails. -/
+/-- `assert required_keys.isdisjoint(optional_keys)`, :3264-3267, never fails. -/
 theorem assert_holds (i : TDin) (d : TD) (h : typedDict E i = .ok d) (k : PStr) : ¬ (d.keys.req k = true ∧ d.keys.opt k = true) := by
   have hb : ∀ (bs : List TB) (s : K4), (∀ k, ¬ (s.req k = true ∧ s.opt k = true)) → ∀ k, ¬ ((bs.foldl baseStep s).req k = true ∧ (bs.foldl baseStep s).opt k = true) := by
     intro bs; induction bs with

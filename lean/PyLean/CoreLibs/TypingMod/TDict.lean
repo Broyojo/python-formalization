@@ -30,7 +30,7 @@ structure TB where
   isG : Bool
   gen : Bool
   keys : K4
-/-- One turn of the loop over the bases, :3228-3238. -/
+/-- One turn of the loop over the bases, :3225-3235. -/
 def baseStep (s : K4) (b : TB) : K4 where
   req k := (s.req k || b.keys.req k) && !b.keys.opt k
   opt k := (s.opt k && !b.keys.req k) || b.keys.opt k
@@ -39,7 +39,7 @@ def baseStep (s : K4) (b : TB) : K4 where
 def add (f : PStr → Bool) (a : PStr) : PStr → Bool := fun k => k = a || f k
 def drop (f : PStr → Bool) (a : PStr) : PStr → Bool := fun k => !decide (k = a) && f k
 def isReq (total : Bool) (t : Ob) : Bool := if "Required" ∈ quals E t then true else if "NotRequired" ∈ quals E t then false else total
-/-- One turn of the loop over the own annotations, :3240-3265. -/
+/-- One turn of the loop over the own annotations, :3237-3262. -/
 def ownStep (total : Bool) (s : K4) (p : PStr × Ob) : R K4 :=
   let s := if isReq E total p.2 then { s with req := add s.req p.1, opt := drop s.opt p.1 } else { s with opt := add s.opt p.1, req := drop s.req p.1 }
   if "ReadOnly" ∈ quals E p.2 then
@@ -75,7 +75,7 @@ def typedDict (i : TDin) : R TD :=
     let l ← checkAll E i.module i.owner own
     let k ← l.foldlM (ownStep E i.total) (i.bases.foldl baseStep {})
     pure ⟨i.bases.any (·.gen), !i.orig, k, l⟩
-/-- What the `__annotate__` that it makes reads, :3272-3303, for one format: the annotations of each base but Generic that has an `__annotate__`; what the own function gives, if there is one; the own annotations as texts; those of `own_checked_annotations`. -/
+/-- What the `__annotate__` that it makes reads, :3269-3295, for one format: the annotations of each base but Generic that has an `__annotate__`; what the own function gives, if there is one; the own annotations as texts; those of `own_checked_annotations`. -/
 structure TA where
   bases : List (R Ns)
   own : Option (R Ns)

@@ -4,6 +4,7 @@ import PyLean.CoreLibs.TypingMod.Hints
 import PyLean.CoreLibs.TypingMod.Proto
 import PyLean.CoreLibs.TypingMod.TDict
 import PyLean.CoreLibs.TypingMod.NTuple
+import PyLean.CoreLibs.TypingMod.Lazy
 import PyLean.CoreLibs.TypingMod.Diff
 
 /-! Difftest of the short methods and functions of TypingMod, difftest/corelibs_typing2_diff.py. -/
@@ -226,6 +227,17 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
         | _ => pure Own.none
       let ns ← list (fun j => do match (← j.getArr?).toList with | [k, v, n] => do pure ({ key := ← strJ k, val := ← ob v, setName := ← opt (fun j => do match ← unitOr j with | .error e => pure (some e) | .ok _ => pure none) (← field n "r") } : Item) | _ => .error "item") (← field a "ns")
       return res (fun (r : NC Json) => arr [r.cls.1, ann r.cls.2, decide (NB.generic ∈ r.bases), arr (r.assigned.map sJ), arr (r.named.map sJ)]) (ntNew E mk (← unitOr (← field a "init")) (← s "n") bs (← b "cell") (← outJ (opt strJ) (← field a "module")) own ns)
+  | "lazy" | "byte" => do
+    let w ← unitOr (← field a "wrn")
+    let dep : Dep → Json := fun d => match d with | .warn t => arr [sJ t] | .deprecated n m x y => arr [sJ n, oJ sJ m, x, y]
+    let want ← field a "want"
+    let warn : Dep → R Unit := fun d => if (dep d).compress = want.compress then w else .error ("warning", cs (dep d).compress)
+    if fn = "byte" then return res (fun b => b) (byteCheck warn (← s "m") (← s "n") (← outJ bool (← field a "sup")))
+    else
+      let r ← s "rep"
+      return res (fun (l : Lazy) => match l with
+        | .forwardRef => arr ["ForwardRef"] | .collect => arr ["collect"] | .byteString => arr ["ByteString"]
+        | .alias m c n k d => arr [sJ m, sJ c, n, oJ sJ k, d]) (moduleGetattr (fun _ => r) warn (← s "n"))
   | "tdsub" => return res (fun b => b) (tdSub .none .none)
   | "tdcall" => do
     let r := typedDictCall .none (fun (_ : Unit) b f m => (.ok (b.length, f, m) : R (Nat × Ns × Option PStr))) () (← outJ kwJ (← field a "fields")) (← outJ (opt strJ) (← field a "caller"))

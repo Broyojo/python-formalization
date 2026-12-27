@@ -52,7 +52,7 @@ def callerF (mod frame : Nat → R (Option PStr)) (depth : Nat) (dflt : PStr) : 
     else .error e
 /-- `_allow_reckless_class_checks`, :1942-1950. -/
 def reckless (caller : Nat → R (Option PStr)) (depth : Nat) : R Bool := do pure (decide ((← caller depth) ∈ [some (cs "abc"), some (cs "_py_abc"), some (cs "functools"), none]))
-/-- `_lazy_load_getattr_static`, :1966-1970, with the cache before and after; `imp` is the import. -/
+/-- `_lazy_load_getattr_static`, :1965-1970, with the cache before and after; `imp` is the import. -/
 def lazyLoad (cache : Option Ob) (imp : R Ob) : R Ob × Option Ob := match cache with
   | some x => (.ok x, some x)
   | none => match imp with
@@ -99,7 +99,7 @@ structure PC where
   ty : R Bool
   abc : R Bool
 def onlyRuntime : PStr := cs "Instance and class checks can only be used with @runtime_checkable protocols"
-/-- The DeprecationWarning, :2054-2063 and :2094-2104. -/
+/-- The DeprecationWarning, :2053-2062 and :2092-2102. -/
 def PC.deprecated (c : PC) : R Unit := if c.inherited then (do c.warn ((← c.rep) ++ cs " isn't explicitly decorated with @runtime_checkable but it is used in issubclass() or isinstance(). Instance and class checks can only be used with @runtime_checkable protocols. This will raise a TypeError in Python 3.20.")) else .ok ()
 def joinS : List PStr → PStr
   | [] => []
@@ -119,7 +119,7 @@ def subCheck (E : Env) (c : PC) (isType : Bool) : R Bool :=
   else do
     let a ← c.reck
     if a then c.abc else if ¬ c.runtime then (do let _ ← arg1 isType; tErr onlyRuntime) else checks
-/-- One member of the protocol, :2110-2117: its name and what `getattr_static` gives, that is, whether it is None. -/
+/-- One member of the protocol, :2109-2115: its name and what `getattr_static` gives, that is, whether it is None. -/
 def missing (non : List PStr) (m : PStr × R Bool) : Option (R Bool) := match m.2 with
   | .error e => if e.1 = "AttributeError" then some (.ok false) else some (.error e)
   | .ok none' => if none' ∧ m.1 ∉ non then some (.ok false) else none

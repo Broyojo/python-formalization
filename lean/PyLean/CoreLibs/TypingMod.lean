@@ -1,7 +1,7 @@
 import PyLean.Registry
-import PyLean.CoreLibs.TypingMod.Rows21
+import PyLean.CoreLibs.TypingMod.Rows22
 
-/-! Lib/typing.py, CPython 3.15.2: what is stated and proven about it. The models are in TypingMod/, the difftests difftest/corelibs_typing_diff.py and corelibs_typing2_diff.py. -/
+/-! Lib/typing.py, CPython 3.15.2: what is stated and proven about it. The models are in TypingMod/, the difftests difftest/corelibs_typing_diff.py and corelibs_typing2_diff.py (with corelibs_typing_proto.py, _tdict.py, _ntuple.py and _lazy.py). -/
 
 namespace PyLean.CoreLibs.TypingMod
 
@@ -222,7 +222,7 @@ def entries : List PyLean.Registry.Entry := [
   { id := "typing-get-type-hints", pyFile := "Lib/typing.py"
     pyFns := ["get_type_hints"]
     statement := "For a class: {} with __no_type_check__; else one dict of the annotations of all classes of the MRO from the last to the first, where a name keeps the place of its first appearance and has the value of its last. The annotations of a class are evaluated with globalns, or the dict of the module of that class, and localns, or vars of that class; if neither is given the two are exchanged, so that the module comes before the class; its type parameters are added to them. A str is a ForwardRef for a class attribute; the value is what _eval_type gives with the format, the object as the owner and the globals of the module of a reference preferred; None becomes NoneType. For STRING the annotations stay as they are; else, without include_extras, each value goes through _strip_annotations. For another object: {} with __no_type_check__; a TypeError for one without annotations that is no module, not callable and has neither __annotations__ nor __annotate__; else the values in the order of the annotations, with globalns, or the dict of a module, or __globals__ of the last object that __wrapped__ leads to (a ValueError for a loop); localns is by default the same; a str is an argument if the object is no module. Every first exception passes. Eleven wrong functions are refuted."
-    source := "Lib/typing.py:2396-2512", status := .proven
+    source := "Lib/typing.py:2396-2514", status := .proven
     prop := ``HintsRow, thm := some ``hintsRow_proven, notes := limits ++ " annotationlib.get_annotations, vars, __module__ with sys.modules, __type_params__ and __wrapped__ are given with the object; the annotations are a dict with str keys, so no name comes twice. ForwardRef.evaluate is outside, as in typing-eval-type. A format other than VALUE, FORWARDREF and STRING is refused by get_annotations; this is not tested." },
   { id := "typing-no-type-check", pyFile := "Lib/typing.py"
     pyFns := ["no_type_check"]
@@ -237,7 +237,7 @@ def entries : List PyLean.Registry.Entry := [
   { id := "typing-protocol-meta", pyFile := "Lib/typing.py"
     pyFns := ["_ProtocolMeta.__new__", "_ProtocolMeta.__init__", "_ProtocolMeta.__subclasscheck__", "_ProtocolMeta.__instancecheck__"]
     statement := "__new__: with Protocol among the bases, but for the class Protocol itself, the first base that is not object, Generic, one of the allowed classes of the standard library or a protocol is a TypeError with its repr; else ABCMeta.__new__ with the same arguments. __init__: that of ABCMeta, then __protocol_attrs__ for a protocol only. issubclass: for Protocol that of type; for a class that is no protocol, or if the caller is an allowed module, that of ABCMeta; else a TypeError for one that is not runtime-checkable, the DeprecationWarning for an inherited mark, a TypeError with the sorted members that are no methods if the class has the hook of a protocol, and that of ABCMeta; before both TypeErrors an argument that is no class is another TypeError. isinstance: the same start, but the allowed modules are asked only for a protocol that is not runtime-checkable; after the warning true if ABCMeta says so; else false exactly if the first member that is missing (AttributeError), or is None and a method, comes before any other exception, which passes. Wrong functions (19) are refuted."
-    source := "Lib/typing.py:1953-1963, 2016-2033, 2035-2038, 2040-2074, 2076-2119", status := .proven
+    source := "Lib/typing.py:1953-1962, 2016-2033, 2035-2038, 2040-2074, 2076-2119", status := .proven
     prop := ``MetaRow, thm := some ``metaRow_proven, notes := limits ++ " The flags of the class, _allow_reckless_class_checks, warnings.warn, getattr_static and the checks of type and ABCMeta are given by their outcomes, any one of them an exception; the difftest checks the arguments they get. The members come in the order of the set." },
   { id := "typing-protocol-hook", pyFile := "Lib/typing.py"
     pyFns := ["_proto_hook", "Protocol.__init_subclass__", "runtime_checkable"]
@@ -252,13 +252,18 @@ def entries : List PyLean.Registry.Entry := [
   { id := "typing-typeddict-readonly", pyFile := "Lib/typing.py"
     pyFns := ["_TypedDictMeta.__new__"]
     statement := "No key is in __readonly_keys__ and in __mutable_keys__, if this is so for each base. False: one base with a: ReadOnly[int] and one with a: int. This is the finding of python/cpython#164246."
-    source := "Lib/typing.py:3228-3238", status := .refuted
+    source := "Lib/typing.py:3225-3235", status := .refuted
     prop := ``ReadOnlyOrMutable, thm := some ``readOnlyOrMutable_refuted, bug := some "corelibs-typing-typeddict-readonly-and-mutable", notes := limits },
   { id := "typing-namedtuple", pyFile := "Lib/typing.py"
     pyFns := ["_make_nmtuple", "_make_eager_annotate", "NamedTupleMeta.__new__", "NamedTuple", "_namedtuple_mro_entries"]
     statement := "_make_nmtuple hands its arguments to collections.namedtuple and gives the annotate function to the class and to its __new__. _make_eager_annotate checks each type at once, with the name of the field in the text; its function gives the checked types for VALUE and FORWARDREF, the texts for STRING and a NotImplementedError for any other format. NamedTuple(name, fields): the types are checked, a later pair with the same name wins, and the class has these fields, no defaults, the module of the caller and __orig_bases__ (NamedTuple,). The class statement: an AssertionError without NamedTuple, a TypeError for __classcell__, then for a base that is not Generic; the fields are the annotations in their order; for a function the FORWARDREF ones are checked at once and what it gives later is checked again unless the format is STRING; the first field without a value after one with a value is a TypeError that names all those before it; the defaults are the values of the last fields; then, in the order of the body, a prohibited name is an AttributeError, a name that is neither special nor a field is assigned, and __set_name__ is called for each value that has it, fields too, whose exception passes; with Generic __init_subclass__ is called. The first exception passes everywhere. __mro_entries__ gives one class, and is an AssertionError without NamedTuple. Wrong functions (26) are refuted."
-    source := "Lib/typing.py:3009-3013, 3016-3027, 3031-3037, 3040-3113, 3116-3140, 3144-3146", status := .proven
+    source := "Lib/typing.py:3009-3013, 3016-3027, 3031-3036, 3040-3113, 3116-3140, 3144-3146", status := .proven
     prop := ``NtRow, thm := some ``ntRow_proven, notes := limits ++ " collections.namedtuple, annotationlib, _caller and the call of __init_subclass__ are given by their outcomes. The assignment to the class does not fail. The note that is added to an exception of __set_name__, the bases, __class_getitem__ and the assigned values are checked by the difftest and are not in the statement." },
+  { id := "typing-module-getattr", pyFile := "Lib/typing.py"
+    pyFns := ["__getattr__"]
+    statement := "For every name: ForwardRef is that of annotationlib; Pattern and Match are aliases of the class of re with this name, with one parameter; ContextManager and AsyncContextManager are aliases of the class of contextlib with Abstract before the name, with two parameters, the second bool | None by default; _collect_parameters warns with this text and is _collect_type_parameters; ByteString warns by warnings._deprecated with these arguments and is an alias of collections.abc.ByteString, whose isinstance and issubclass warn before they answer as another alias does; the exception of a warning passes. Any other name is an AttributeError with its repr. Five wrong functions are refuted."
+    source := "Lib/typing.py:3880-3949", status := .proven
+    prop := ``LazyRow, thm := some ``lazyRow_proven, notes := "The objects are named by what makes them. That the object is stored in the globals under the name, and nothing after an exception, is checked by the difftest. The imports do not fail." },
   { id := "typing-union-old-name", pyFile := "Lib/typing.py"
     pyFns := ["_UnionGenericAliasMeta.__instancecheck__", "_UnionGenericAliasMeta.__subclasscheck__", "_UnionGenericAliasMeta.__eq__", "_UnionGenericAliasMeta.__hash__", "_UnionGenericAlias.__new__"]
     statement := "Each of these but the hash first calls warnings._deprecated('_UnionGenericAlias', remove=(3, 17)), whose exception passes. Then: isinstance and issubclass are those of Union; == is True for the class itself and for Union and NotImplemented for all else; a call gives Union[parameters]. The hash is that of Union. 13 wrong functions are refuted."

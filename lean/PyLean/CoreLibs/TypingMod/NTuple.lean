@@ -46,7 +46,7 @@ inductive Own where
   | none
 def prohibited : List PStr := ["__new__", "__init__", "__slots__", "__getnewargs__", "_fields", "_field_defaults", "_make", "_replace", "_asdict", "_source"].map cs
 def special : List PStr := ["__module__", "__name__", "__annotations__", "__annotate__", "__annotate_func__", "__annotations_cache__"].map cs
-/-- The names of the fields and the new `__annotate__`, :3049-3075. -/
+/-- The names of the fields and the new `__annotate__`, :3050-3073. -/
 def ownFields : Own → R (List PStr × Annot)
   | .dict l t => do pure (l.map (·.1), ← eager E l t)
   | .fn f => do
@@ -54,13 +54,13 @@ def ownFields : Own → R (List PStr × Annot)
     let _ ← l.mapM fun p => typeCheck E p.2 { msg := cs "field annotation must be a type" }
     pure (l.map (·.1), fun k => do let a ← f k; if k ≠ 4 then checkFields E a else pure a)
   | .none => .ok ([], fun _ => .ok [])
-/-- The loop for the defaults, :3076-3084; `ds` are the names with a default so far. -/
+/-- The loop for the defaults, :3074-3082; `ds` are the names with a default so far. -/
 def defaultsF (ns : List Item) : List PStr → List PStr → R (List PStr)
   | [], ds => .ok ds
   | n :: l, ds => if ns.any (·.key = n) then defaultsF ns l (ds ++ [n])
     else if ds ≠ [] then tErr (cs "Non-default namedtuple field " ++ n ++ cs " cannot follow default field" ++ (if ds.length > 1 then cs "s" else []) ++ cs " " ++ joinS ds)
     else defaultsF ns l ds
-/-- The loop over the namespace, :3093-3115: the names that are assigned to the class, those whose `__set_name__` is called, and the exception. -/
+/-- The loop over the namespace, :3091-3109: the names that are assigned to the class, those whose `__set_name__` is called, and the exception. -/
 def fill (fields : List PStr) : List Item → List PStr × List PStr × Option Er
   | [] => ([], [], none)
   | i :: l =>
