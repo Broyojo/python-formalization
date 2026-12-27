@@ -308,21 +308,33 @@ def helpString (a : Act U) : Option PStr :=
       some (h ++ cs " " ++ F.t.dflt ++ cs "(default: " ++ F.t.reset ++ cs "%(default)s" ++ F.t.dflt ++ cs ")" ++ F.t.reset)
     else some h
   else a.help
+/-- `(?:\*|\d+)?`: the length of what it takes. -/
+def digitsAt (s : PStr) : Nat := if s.head? = some 42 then 1 else (s.takeWhile fun c => decide (48 ≤ c ∧ c ≤ 57)).length
+/-- `(?:\.(?:\*|\d+))?` and `[hlL]?`: the lengths of what they take. -/
+def precAt : PStr → Nat
+  | 46 :: x => if digitsAt x = 0 then 0 else digitsAt x + 1
+  | _ => 0
+def modAt : PStr → Nat
+  | c :: _ => if c ∈ cs "hlL" then 1 else 0
+  | [] => 0
+/-- The length of a specifier after its key: flags, width, precision, length modifier, conversion type, :741-745. -/
+def tailAt (s : PStr) : Option Nat :=
+  let f := (s.takeWhile fun c => decide (c ∈ cs "-#0 +")).length
+  let r := s.drop f
+  let w := digitsAt r
+  let r := r.drop w
+  let p := precAt r
+  let r := r.drop p
+  let h := modAt r
+  match r.drop h with
+  | c :: _ => if c ∈ cs "diouxXeEfFgGcrsa" then some (f + w + p + h + 1) else none
+  | [] => none
 /-- The specifier after a `%`: its key, if it has one, and its length, :735-747. -/
-def specAt (s : PStr) : Option (Option PStr × Nat) :=
-  let digits (s : PStr) : Nat := if s.head? = some 42 then 1 else (s.takeWhile fun c => decide (48 ≤ c ∧ c ≤ 57)).length
-  let (key, n) : Option PStr × Nat := match s with
-    | 40 :: r => let k := r.takeWhile (· ≠ 41); if k.length < r.length then (some k, k.length + 2) else (none, 0)
-    | _ => (none, 0)
-  let r := s.drop n
-  let f := (r.takeWhile fun c => decide (c ∈ cs "-#0 +")).length
-  let w := digits (r.drop f)
-  let r' := r.drop (f + w)
-  let p := match r' with | 46 :: x => if digits x = 0 then 0 else digits x + 1 | _ => 0
-  let h := match r'.drop p with | c :: _ => if c ∈ cs "hlL" then 1 else 0 | _ => 0
-  match (r'.drop (p + h)).head? with
-  | some c => if c ∈ cs "diouxXeEfFgGcrsa" then some (key, n + f + w + p + h + 1) else none
-  | none => none
+def specAt (s : PStr) : Option (Option PStr × Nat) := match s with
+  | 40 :: r =>
+    let k := r.takeWhile (· ≠ 41)
+    if k.length < r.length then (tailAt (r.drop (k.length + 1))).map fun m => (some k, k.length + 2 + m) else none
+  | s => (tailAt s).map fun m => (none, m)
 /-- `re.sub(fmt_spec, colorize, help_string)`, :749-762. -/
 def colorize (params : List (PStr × Val U)) : Nat → PStr → R U PStr
   | 0, s => .ok s

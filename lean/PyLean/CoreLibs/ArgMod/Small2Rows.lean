@@ -123,6 +123,8 @@ def ConstRow (c : Consts) : Prop := (∀ U o, c.kwargs U o = o) ∧ (∀ U o, c.
   ∀ U, (∀ t, c.colorless U (95 :: t) = .error (.py "AttributeError" (95 :: t))) ∧ c.colorless U [] = .ok [] ∧ ∀ x t, x ≠ 95 → c.colorless U (x :: t) = .ok []
 theorem constRow_proven : ConstRow consts := ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ _ => ⟨rfl, fun _ => rfl, fun _ => rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl, fun _ => rfl, fun _ _ _ _ _ _ _ => rfl,
   fun _ => ⟨fun _ => rfl, rfl, fun x t h => by show Small.colorless (x :: t) = _; unfold Small.colorless; rw [if_neg (by simpa using h)]⟩⟩
+def ConstBodies : Prop := ConstRow consts
+theorem constBodies : ConstBodies := constRow_proven
 theorem constWrong : ¬ ConstRow { consts with kwargs := fun _ _ => [] } ∧ ¬ ConstRow { consts with args := fun _ o => o.map (·.2) } ∧ ¬ ConstRow { consts with copy := fun _ _ _ v => pure v } ∧ ¬ ConstRow { consts with identity := fun _ _ => .none } ∧
     ¬ ConstRow { consts with call := fun _ _ _ => pure .none } ∧ ¬ ConstRow { consts with convert := fun s => s.splitOn 32 } ∧ ¬ ConstRow { consts with subactions := fun _ o => o.lookup "choices" } ∧ ¬ ConstRow { consts with colorless := fun _ _ => .ok [] } := by
   refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩

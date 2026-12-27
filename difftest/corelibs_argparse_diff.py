@@ -958,7 +958,7 @@ def run_small(case):
                         r.append(h._theme is Colors.argparse)
                     else:
                         r.append(h._decolor == "decolor")
-                except Exception as e:
+                except (Exception, SystemExit) as e:
                     r.append(exc(e))
         elif kind == "errtext":
             e = A.ArgumentError(None, c["msg"])

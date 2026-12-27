@@ -1,4 +1,5 @@
 import PyLean.CoreLibs.ArgMod.HelpUsage2
+import PyLean.CoreLibs.ArgMod.HelpSpec
 
 /-! `HelpFormatter`, continued: the depth of the sections, and wrong functions for the colouring of `%`. -/
 
@@ -134,8 +135,8 @@ end
 
 def SmallTexts : Prop := JoinRow joinParts ∧ LongRow isLong ∧ MetaRow metaOpt metaPos ∧ MetavarRow metavarN ∧ ArgsRow formatArgs ∧ InvocationRow invocation ∧ HelpStringRow helpString
 theorem smallTexts : SmallTexts := ⟨join_row, long_row, meta_row, metavar_row, args_row, invocation_row, helpString_row⟩
-def Texts : Prop := BlanksRow oneSpace ∧ FillRow fillText ∧ SplitRow splitLines ∧ MarkRow markup ∧ TextRow formatText ∧ ParamsRow params ∧ ColorizeRow colorOf ∧ ExpandRow expandHelp
-theorem texts : Texts := ⟨blanks_row, fill_row, split_row, mark_row, text_row, params_row, colorize_row, expand_row⟩
+def Texts : Prop := BlanksRow oneSpace ∧ FillRow fillText ∧ SplitRow splitLines ∧ MarkRow markup ∧ TextRow formatText ∧ ParamsRow params ∧ SpecRow specAt ∧ ColorizeRow colorOf ∧ ExpandRow expandHelp
+theorem texts : Texts := ⟨blanks_row, fill_row, split_row, mark_row, text_row, params_row, spec_row, colorize_row, expand_row⟩
 def Entry : Prop := ActionRow oneAction ∧ WithSubsRow formatAction
 theorem entry : Entry := ⟨action_row, withSubs_row⟩
 /-- The depth of the model is enough for every formatter that `start_section`, `end_section` and the methods that add an item can make. -/
@@ -167,4 +168,5 @@ def UsageLaw : Prop := ∀ {U : Type} (E : Env U),
   ∀ width n start parts a b, Wraps E width n start parts a → Wraps E width n start parts b → a = b
 theorem usageLaw : UsageLaw := fun E => ⟨fun F pre tw opts pos hp => usage_wraps E F pre tw opts pos hp, fun i l hl hc => line_length E i l hl hc, fun w n s p a b ha hb => wraps_unique E w n a b s p ha hb⟩
 def UsageOnce : Prop := OnceLaw bothEntries
+theorem usageOnce : UsageOnce := once_law
 end PyLean.CoreLibs.ArgMod.Help
