@@ -185,14 +185,14 @@ structure LogArgs (O : Type) where
   extra : Option O
   stackInfo : Option O
   stacklevel : Option O
-/-- Lib/logging/__init__.py:1655-1665: file, line, function and stack text -/
+/-- Lib/logging/__init__.py:1655-1665: file, line, function and stack text. Another number of items than four is a ValueError of the unpacking at :1661, which the clause at :1662 takes too. -/
 def callerOf (self si level : O) : M U O (O × O × O × O) := do
   let no : O × O × O × O := (W.s "(unknown file)", W.int 0, W.s "(unknown function)", W.none)
   if (← nowIs W "_srcfile") = true then
     tryX (do
         match ← W.items (← W.call "_.findCaller(_, _)" [self, si, level]) with
         | [a, b, c, d] => return (a, b, c, d)
-        | _ => raise W.out) (on W "ValueError" fun _ => return no)
+        | _ => return no) (on W "ValueError" fun _ => return no)
   else return no
 /-- Lib/logging/__init__.py:1666-1670 -/
 def excTuple (e : O) : M U O O := do

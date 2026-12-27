@@ -157,11 +157,11 @@ def MakeRecordIs (n : Nat) (a : O × MakeArgs O) (s : U) (k : O → U → Prop) 
       after v := W.call "_[_]" [a.extra.getD W.none, key]; after d := W.attr "__dict__" r; then! W.call "_[_] = _" [d, key, v]; gives ()) s fun _ s => gives r
   else gives r
 theorem makeRecord_only (n : Nat) : Only (fun a s R => MakeRecordIs W n a s (Ret R) (Err R)) (makeRecord W n) := by same MakeRecordIs makeRecord [RaiseF]
-/-- File, line, function and stack text of the caller by `findCaller`; the fixed ones if `_srcfile` is false or `findCaller` raises ValueError. -/
+/-- File, line, function and stack text of the caller by `findCaller`; the fixed ones if `_srcfile` is false, if `findCaller` raises ValueError, or if it gives another number of items than four. -/
 def CallerOfIs (h : O → U → Prop) (self si level : O) (s : U) (k : O × O × O × O → U → Prop) : Prop :=
   let no (s : U) : Prop := gives (W.s "(unknown file)", W.int 0, W.s "(unknown function)", W.none)
   now? b := "_srcfile"; if b = true then let h := Exc W "ValueError" (fun _ s => no s) h
-    after l := W.call "_.findCaller(_, _)" [self, si, level]; Go h (W.items l) s fun l s => match l with | [a, b, c, d] => gives (a, b, c, d) | _ => h W.out s
+    after l := W.call "_.findCaller(_, _)" [self, si, level]; Go h (W.items l) s fun l s => match l with | [a, b, c, d] => gives (a, b, c, d) | _ => no s
   else no s
 theorem callerOf_is {h : O → U → Prop} {self si level : O} {s : U} {k : O × O × O × O → U → Prop} : Tries (callerOf W self si level s) k h ↔ CallerOfIs W h self si level s k := by
   unfold callerOf CallerOfIs; push [nowIs, now, NowIs]; nx; nx; split

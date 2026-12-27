@@ -26,6 +26,10 @@ def lW : World St V := { Op.oW with
     | .at 4 t => if t = cs "_lock" ∨ t = cs "_handlerList" then do return (← op "truth" [v]).b else return true
     | v => Op.oW.truth v
   isExc := isExcL
+  items := fun v => match v with
+    | .at 0 _ => CoreLibs.Cli.raise (excV "TypeError" [tx "cannot unpack non-iterable NoneType object"])
+    | .int _ => CoreLibs.Cli.raise (excV "TypeError" [tx "cannot unpack non-iterable int object"])
+    | v => Op.oW.items v
   repr := fun v => match v with
     | .int _ | .at 0 _ | .at 1 _ => tW.text v
     | v => Op.oW.repr v

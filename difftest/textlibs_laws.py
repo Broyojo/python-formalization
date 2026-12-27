@@ -24,6 +24,7 @@ import struct
 import sys
 import tempfile
 import traceback
+import types
 import unicodedata
 import wave
 import weakref
@@ -1337,7 +1338,28 @@ def law_lg_locks(rng):
 
         def handleError(self, record):
             fail()
-    names = ("_lock", "_handlers", "_handlerList", "raiseExceptions", "_levelToName", "_nameToLevel")
+    class File(logging.FileHandler):
+        createLock, format, filter, handleError = Hand.createLock, Hand.format, Hand.filter, Hand.handleError
+
+        def _open(self):
+            fail()
+            return Stream()
+
+    class Text(io.StringIO):
+        """What findCaller takes with `with`"""
+
+        def __enter__(self):
+            stacks.__enter__()
+            return self
+
+        def __exit__(self, *e):
+            stacks.__exit__(*e)
+
+        def write(self, t):
+            fail()
+            return super().write(t)
+    stacks = LgLock(fail)
+    names = ("_lock", "_handlers", "_handlerList", "raiseExceptions", "_levelToName", "_nameToLevel", "io")
     old = {n: getattr(logging, n) for n in names}
     hook, sys.unraisablehook = sys.unraisablehook, lambda *a: None      # the callback of a weak reference may fail too
     lock = LgLock(lambda: None)
@@ -1346,13 +1368,18 @@ def law_lg_locks(rng):
             logging._lock, logging._handlers, logging._handlerList = lock, weakref.WeakValueDictionary(), []
             logging._levelToName, logging._nameToLevel = dict(old["_levelToName"]), dict(old["_nameToLevel"])
             logging.raiseExceptions = rng.random() < .5
+            logging.io = types.SimpleNamespace(StringIO=Text, text_encoding=io.text_encoding)
             hs = [Hand(Stream()) for _ in range(3)]
+            files = [File("x", delay=True) for _ in range(2)]
+            for x in files:
+                x.stream = rng.choice([None, Stream()])
             lock.fail = fail
             for _ in range(rng.randrange(1, 25)):
                 h, l = rng.choice(hs), rng.choice(w.loggers())
                 rec = logging.LogRecord("n", 30, "p", 1, "m", (), None)
                 f = rng.choice([
                     lambda: logging.addLevelName(rng.choice([5, []]), rng.choice(["A", []])), lambda: h.set_name(rng.choice(["a", "b", "", None, []])), lambda: h.handle(rec), h.close, h.flush,
+                    rng.choice(files).close, lambda: rng.choice(files).handle(rec), lambda: l.findCaller(rng.random() < .8, rng.choice([1, 2, 50])),
                     lambda: h.setStream(Stream()), lambda: l.addHandler(h), lambda: l.removeHandler(h), lambda: l.isEnabledFor(rng.choice([10, 30, "x"])), l.getChildren, w.manager._clear_cache,
                     lambda: w.manager.getLogger(rng.choice(w.pool or ["zz"])), lambda: logging.shutdown([weakref.ref(x) for x in hs]), lambda: logging._addHandlerRef(h),
                     lambda: logging._removeHandlerRef(weakref.ref(h)), lambda: logging._register_at_fork_reinit_lock(h),
@@ -1361,7 +1388,7 @@ def law_lg_locks(rng):
                     f()
                 except (Exception, KeyboardInterrupt, LgBoom):
                     pass
-                assert lock.held == 0 and all(x.lock.held == 0 for x in hs)
+                assert lock.held == stacks.held == 0 and all(x.lock.held == 0 for x in hs + files)
             try:
                 logging._prepareFork()
             except (Exception, KeyboardInterrupt, LgBoom):

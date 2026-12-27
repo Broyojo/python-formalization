@@ -1,7 +1,7 @@
 """Differential test: Lib/logging/__init__.py against lean/PyLean/TextLibs/Lg. See steplib.py for how the functions run.
 
 The functions come from a copy of the module in which these expressions are calls of a step, because Python does not ask an object of ours for them: `fmt % x` and `sep.join(x)` with a text of the source on the left (but not
-`fmt % (a, b)` with only %s and %r, which the compiler makes into the texts of a and b), `x in 'rsa'`, a new list or dict that is stored in an attribute, `{**a, **b}`, the dict of `__getattr__`, `C.__init__(...)`, `x.__traceback__`, `x.__class__`.
+`fmt % (a, b)` with only %s and %r, which the compiler makes into the texts of a and b), `x in 'rsa'`, a new list or dict that is stored in an attribute, `{**a, **b}`, the dict of `__getattr__`, `C.__init__(...)`, `x.__traceback__`, `x.__class__`. `except ValueError` also takes the real ValueError, which Python itself raises for an unpacking.
 The tuple of `*args` and the dict of `**kwargs` are one object each: `def f(msg, *args, **kwargs)` is `def f(msg, args, kwargs)`, and a call with `*args, **kwargs` is a step with `*_` and `**_` in its text. A float is known by its text.
 Nothing else of the source is changed.
 
@@ -38,6 +38,13 @@ class Steps(ast.NodeTransformer):
             more = []
             return n
         a.vararg = a.kwarg = None
+        return n
+
+    def visit_ExceptHandler(self, n):
+        """The ValueError that Python itself raises for an unpacking is not the class that stands for ValueError here."""
+        self.generic_visit(n)
+        if isinstance(n.type, ast.Name) and n.type.id == "ValueError":
+            n.type = ast.Tuple([n.type, ast.Name("_ValueError", ast.Load())], ast.Load())
         return n
 
     def visit_BinOp(self, n):
@@ -136,7 +143,7 @@ Ob.__iadd__ = lambda s, o: L.step("_ += _", [s, o])
 GIVEN = {**KNOWN, "_mod": lambda a, b: L.step("_ % _", [a, b]), "_in": lambda a, b: a in b if isinstance(a, str) else L.step("_ in _", [a, b], "b"), "_list": lambda: L.step("[]"), "_dict": lambda: L.step("{}"), "_one": lambda a: L.step("{_: None}", [a]),
          "__traceback__": lambda e: L.step(".__traceback__", [e]), "__class__": lambda e: L.step(".__class__", [e]), "_merge": lambda a, b: L.step("{**_, **_}", [a, b]), "_star": lambda t, *a: L.step(t, a), "_join": lambda a, b: L.step("_.join(_)", [a, b]),
          "_table": lambda d, k: dict(d)[k] if isinstance(k, str) else L.step("{_: _, _: _}[_]", [x for p in d for x in p] + [k]), "set": lambda g=None: set() if g is None else L.step("set(_)", [list(g)]),
-         "issubclass": lambda a, b: L.step(f"issubclass(_, {L.nm(b)})", [a], "b"), "__name__": "logging",
+         "issubclass": lambda a, b: L.step(f"issubclass(_, {L.nm(b)})", [a], "b"), "__name__": "logging", "_ValueError": ValueError,
          **{"f_" + t: Mod(t) for t in ("1e9", "0.0", "999.0", "1e6")}, "f_1000000000.0": Mod("1e9"), "f_1000000.0": Mod("1e6"),
          **{"_init_" + c: (lambda c: lambda *a: L.step(f"{c}.__init__({L.sig(a, {})})", a))(c) for c in ("Filterer", "Handler", "StreamHandler", "Logger")}}
 OUT = {"os", "sys", "io", "time", "threading", "traceback", "weakref", "collections", "Template", "str", "int", "type", "frozenset", "reversed", "open", "LogRecord", "Logger", "PlaceHolder", "Formatter", "FileHandler", "StreamHandler",
@@ -172,7 +179,7 @@ def case(name, args, weight=1, **c):
 
 ns = lambda k, *more: lambda: [*(obj() for _ in range(k)), *(m() for m in more)]
 quad = lambda: (obj(), rnd("", ob(1), ob(2), None), rnd("", None, ob(3)), rnd(None, "r", "s", "a", "x", ob(2)))
-four = lambda *a: tuple(obj() for _ in range(4))
+four = lambda: rnd(None, 7, tuple(obj() for _ in range(rnd(4, 4, 4, 4, 4, 4, 3, 5, 0))), tuple(obj() for _ in range(4)))
 case("getLevelNamesMapping", ns(0))
 case("getLevelName", ns(1), weight=2)
 case("addLevelName", ns(2))
@@ -338,6 +345,9 @@ def gen_case(rng, name=None, p=None):
     k = {names[i]: x for i, x in enumerate(a) if i >= n and x is not LEFT}
     try:
         c["py"] = L.run(cfg, f, a[:n], k)
+    except TypeError as e:      # of an unpacking
+        assert str(e).startswith("cannot unpack non-iterable"), e
+        c["py"] = {"ok": [{"r": {"l": [9, T("TypeError"), [L.enc(str(e))]]}}, S.log]}
     except AssertionError as e:
         if e.args:
             raise
