@@ -1,0 +1,42 @@
+id: corelibs-inspect-bound-kwargs-tuple
+title: "BoundArguments.kwargs has an entry for *args after bind_partial and apply_defaults"
+priority: P4
+kind: wrong-result
+module: corelibs
+files: [Lib/inspect.py]
+functions: ["BoundArguments.kwargs", "BoundArguments.apply_defaults"]
+summary: |
+  For def f(a, *b, **kw), signature(f).bind_partial() and apply_defaults() give the arguments {'b': (), 'kw': {}}, and kwargs is then
+  {'b': ()}. No keyword can reach *b: partial(f, *ba.args, **ba.kwargs)(1) puts b=() into kw, and without **kw it is a TypeError.
+likelihood: |
+  Low: it takes bind_partial with an omitted required parameter before *args, and apply_defaults.
+maybe_intended: |
+  Unlikely, but args and kwargs of an incomplete binding are not described.
+reproducer: |
+  import inspect
+  from functools import partial
+  def f(a, *b, **kw): return a, b, kw
+  ba = inspect.signature(f).bind_partial()
+  ba.apply_defaults()
+  print(ba.arguments, ba.args, ba.kwargs)
+  r = partial(f, *ba.args, **ba.kwargs)(1)
+  print(r)
+  if ba.kwargs == {'b': ()} and r == (1, (), {'b': ()}):
+      print('REPRODUCED corelibs-inspect-bound-kwargs-tuple')
+expected: |
+  ba.kwargs is {}.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. /usr/bin/python3.14 (3.14.4): REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/inspect.rst, BoundArguments.kwargs: a dict of keyword arguments values.
+cause: |
+  Lib/inspect.py:2898-2909: once the keywords have begun, a parameter of the kind VAR_POSITIONAL is stored like a plain keyword.
+possible_fix: |
+  Pass over VAR_POSITIONAL in that branch. A tuple that is not empty would then be lost without a word; it can only be there if the caller
+  changed arguments by hand.
+duplicates:
+  issues: [none found]
+  queries: ["gh search issues --include-prs, open and closed: BoundArguments apply_defaults bind_partial args kwargs", "gh search issues --include-prs, open and closed: BoundArguments kwargs empty tuple", "gh search issues --include-prs, open and closed: bind_partial apply_defaults kwargs", "gh search issues --include-prs, open and closed: inspect BoundArguments kwargs var positional", "bugforge README: no entry for inspect"]
+lean:
+  property: PyLean.CoreLibs.InspectMod.KwargsNoTuple
+  theorem: PyLean.CoreLibs.InspectMod.kwargsNoTuple_refuted

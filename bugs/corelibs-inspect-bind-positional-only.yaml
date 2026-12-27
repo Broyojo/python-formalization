@@ -1,0 +1,47 @@
+id: corelibs-inspect-bind-positional-only
+title: "Signature.bind gives a positional-only parameter the value of a keyword"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/inspect.py]
+functions: ["Signature._bind", "Signature.bind"]
+summary: |
+  For def f(a=1, b=2, /), signature(f).bind(b=3) gives {'b': 3}, though f(b=3) is a TypeError. For def g(a=1, b=2, /, **kw) the
+  call g(b=3) has b=2 and kw={'b': 3}, but bind(b=3) gives b=3 and no kw. It takes two omitted positional-only parameters
+  with defaults: the first loop of _bind handles only the first that no keyword names, and the second loop does not look at the kind.
+likelihood: |
+  Low: a caller must pass the name of a positional-only parameter as a keyword.
+maybe_intended: |
+  No. The first omitted parameter is handled as the call does it.
+reproducer: |
+  import inspect
+  def f(a=1, b=2, /): pass
+  def g(a=1, b=2, /, **kw): return a, b, kw
+  got = inspect.signature(f).bind(b=3).arguments
+  try:
+      f(b=3)
+  except TypeError as e:
+      real = str(e)
+  b = inspect.signature(g).bind(b=3)
+  b.apply_defaults()
+  print(got, real, b.arguments, g(b=3))
+  if got == {'b': 3} and b.arguments == {'a': 1, 'b': 3, 'kw': {}} and g(b=3) == (1, 2, {'b': 3}):
+      print('REPRODUCED corelibs-inspect-bind-positional-only')
+expected: |
+  A TypeError for f, and {'a': 1, 'b': 2, 'kw': {'b': 3}} for g.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): not reproduced, fixed there by gh-162669. /usr/bin/python3.14 (3.14.4): REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/inspect.rst, Signature.bind: raises a TypeError if the passed arguments do not match the signature.
+cause: |
+  Lib/inspect.py:3166-3172: the loop ends at the first omitted parameter with a default that no keyword names, and the loop at
+  3205-3227 takes the keyword of any plain parameter, also a positional-only one.
+possible_fix: |
+  In the second loop pass over a positional-only parameter whose name is a keyword and note it in pos_only_param_in_kwargs. This is
+  what gh-162669 does.
+duplicates:
+  issues: [python/cpython#162668 (closed, the same defect), python/cpython#162669 (merged fix, on main), python/cpython#107831 (open, the same for getcallargs)]
+  queries: ["gh search issues --include-prs, open and closed: Signature.bind positional-only keyword", "gh search issues --include-prs, open and closed: inspect bind positional only default kwargs", "gh search issues --include-prs, open and closed: bind_partial positional only keyword kwargs", "bugforge README: no entry for inspect"]
+lean:
+  property: PyLean.CoreLibs.InspectMod.BindTakesCalls
+  theorem: PyLean.CoreLibs.InspectMod.bindTakesCalls_refuted

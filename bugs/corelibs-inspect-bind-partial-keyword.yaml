@@ -1,0 +1,43 @@
+id: corelibs-inspect-bind-partial-keyword
+title: "signature(partial(f, a=1)) is a ValueError where f has a positional-only a and **kwargs"
+priority: P4
+kind: wrong-exception
+module: corelibs
+files: [Lib/inspect.py]
+functions: ["Signature._bind", "Signature.bind_partial"]
+summary: |
+  For def f(a, /, **kw), partial(f, a=1)(5) works and gives a=5, kw={'a': 1}. Signature.bind_partial(a=1) is a TypeError that the
+  positional-only argument is missing, although bind_partial may leave parameters open, and so inspect.signature of the
+  partial object is a ValueError that it has incorrect arguments.
+likelihood: |
+  Low: the name of a positional-only parameter must be a key of **kwargs.
+maybe_intended: |
+  Unlikely: the documentation of bind_partial allows the omission of some required arguments.
+reproducer: |
+  import inspect
+  from functools import partial
+  def f(a, /, **kw): return a, kw
+  p = partial(f, a=1)
+  print(p(5))
+  try:
+      inspect.signature(p)
+  except ValueError as e:
+      print(e)
+      if p(5) == (5, {'a': 1}) and 'has incorrect arguments' in str(e):
+          print('REPRODUCED corelibs-inspect-bind-partial-keyword')
+expected: |
+  A signature (a, /, **kw).
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): not reproduced, fixed there by gh-162669. /usr/bin/python3.14 (3.14.4): REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/inspect.rst, Signature.bind_partial: the same as Signature.bind, but allows the omission of some required arguments (mimics functools.partial behavior).
+cause: |
+  Lib/inspect.py:3146-3149: the error for a positional-only parameter named by a keyword does not look at partial.
+possible_fix: |
+  Raise only if partial is false, and pass over the parameter otherwise. gh-162669 does this on main.
+duplicates:
+  issues: [python/cpython#162669 (merged, changes this line too), python/cpython#162668 (closed), python/cpython#134299 (about bind_partial in general)]
+  queries: ["gh search issues --include-prs, open and closed: bind_partial positional only keyword kwargs", "gh search issues --include-prs, open and closed: signature partial incorrect arguments positional-only kwargs", "gh search issues --include-prs, open and closed: partial object has incorrect arguments", "bugforge README: no entry for inspect"]
+lean:
+  property: PyLean.CoreLibs.InspectMod.BindPartialTakes
+  theorem: PyLean.CoreLibs.InspectMod.bindPartialTakes_refuted
