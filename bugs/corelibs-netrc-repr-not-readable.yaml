@@ -1,0 +1,51 @@
+id: corelibs-netrc-repr-not-readable
+title: "netrc.__repr__ writes values without quotes, so that the text is not always a netrc file with the same entries"
+priority: P4
+kind: round-trip
+module: corelibs
+files: [Lib/netrc.py]
+functions: ["netrc.__repr__"]
+summary: |
+  The docs say that __repr__ dumps the data "in the format of a netrc file". An empty login gives a line `login ` without
+  a value, and the parser takes the next word, `password`, for the login. The same holds of a value with white space, a
+  backslash or a quote in front, all of which the parser reads from quotes.
+likelihood: |
+  Known: gh-158560 (open) has this case and others.
+maybe_intended: |
+  The change for gh-74989 took the quotes of repr() away; the text that is written is not meant as Python.
+reproducer: |
+  import netrc, os, tempfile
+  with tempfile.TemporaryDirectory() as d:
+      name = os.path.join(d, "n")
+      def read(text):
+          with open(name, "w") as f:
+              f.write(text)
+          return netrc.netrc(name)
+      n = read("machine a password p\n")
+      print(n.hosts, repr(repr(n)))
+      try:
+          same = read(repr(n)).hosts == n.hosts
+      except netrc.NetrcParseError as e:
+          print(str(e).replace(name, "FILE"))
+          same = False
+      if not same:
+          print("REPRODUCED corelibs-netrc-repr-not-readable")
+expected: |
+  The same hosts.
+observed: |
+  NetrcParseError: bad follower token 'p' (FILE, line 3) on python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+  REPRODUCED, twice on each.
+promised_by: |
+  Doc/library/netrc.rst:83-86: "Dump the class data as a string in the format of a netrc file."
+cause: |
+  Lib/netrc.py:193-196 puts the values into the text as they are.
+possible_fix: |
+  Write a value that is empty or has a special character in quotes, with a backslash in front of quotes and backslashes.
+duplicates:
+  issues: ["gh-158560 (open): the same defect", "gh-74989 (closed): the change that took the quotes away"]
+  queries: ["gh search issues --repo python/cpython netrc repr",
+    "gh search issues --repo python/cpython netrc quote",
+    "gh search issues --repo python/cpython netrc lineno NetrcParseError"]
+lean:
+  property: PyLean.CoreLibs.NetrcMod.ReprReadBack
+  theorem: PyLean.CoreLibs.NetrcMod.reprReadBack_refuted

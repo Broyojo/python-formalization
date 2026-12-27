@@ -1,0 +1,50 @@
+id: corelibs-netrc-comment-words
+title: "netrc: a comment line outside of an entry is an error if its first word is more than # and a second word follows"
+priority: P4
+kind: parser
+module: corelibs
+files: [Lib/netrc.py]
+functions: ["netrc._parse"]
+summary: |
+  Outside of an entry the rest of a comment line is only skipped if the token is `#` alone and no newline was read since
+  the token before. For `#my hosts` the token is `#my`, and `hosts` is then a bad toplevel token. Inside of an entry the
+  same line is skipped.
+likelihood: |
+  Known: gh-104306 (open) is about the other half of the same condition, a comment after an empty line.
+maybe_intended: |
+  Hardly: the loop for the tokens of an entry skips the line in both cases.
+reproducer: |
+  import netrc, os, tempfile
+  with tempfile.TemporaryDirectory() as d:
+      name = os.path.join(d, "n")
+      def read(text):
+          with open(name, "w") as f:
+              f.write(text)
+          try:
+              return netrc.netrc(name).hosts
+          except netrc.NetrcParseError as e:
+              return str(e).replace(name, "FILE")
+      inside = read("machine a\n#my hosts\nlogin b password c\n")
+      outside = read("#my hosts\nmachine a\nlogin b password c\n")
+      print(inside, outside)
+      if inside != outside:
+          print("REPRODUCED corelibs-netrc-comment-words")
+expected: |
+  The same entries for both files.
+observed: |
+  bad toplevel token 'hosts' (FILE, line 2) for the second file on python3 3.15.2, main (python.exe) and
+  /usr/bin/python3.14. REPRODUCED, twice on each.
+promised_by: |
+  Nothing explicit; the docs of netrc say only that comments are discarded by __repr__ (Doc/library/netrc.rst:85-86).
+cause: |
+  Lib/netrc.py:103 `if lexer.lineno == saved_lineno and len(tt) == 1`, against :139-142 for an entry.
+possible_fix: |
+  The condition of the inner loop, with the line taken before the white space is skipped.
+duplicates:
+  issues: ["gh-104306 (open): netrc emits syntax errors for comments after blank lines", "gh-78313, gh-56218 (closed): comments"]
+  queries: ["gh search issues --repo python/cpython netrc comment",
+    "gh search issues --repo python/cpython netrc line number",
+    "gh search issues --repo python/cpython netrc lineno NetrcParseError"]
+lean:
+  property: PyLean.CoreLibs.NetrcMod.CommentSkipped
+  theorem: PyLean.CoreLibs.NetrcMod.commentSkipped_refuted

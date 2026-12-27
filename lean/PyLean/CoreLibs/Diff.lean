@@ -17,6 +17,7 @@ import PyLean.CoreLibs.Reprlib.Diff
 import PyLean.CoreLibs.GettextMod.Diff
 import PyLean.CoreLibs.MimeMod.Diff
 import PyLean.CoreLibs.LineMod.Diff
+import PyLean.CoreLibs.NetrcMod.Diff
 
 /-! Differential-testing handler for `corelibs` cases (`"mod": "corelibs"`).
 `fn` is `<area>.<name>`; the area's handler gets `<name>`. -/
@@ -42,7 +43,7 @@ def areas : List (String × Handler) := [
   ("stat", StatLib.handler),
   ("reprlib", Reprlib.handler),
   ("gettext", GettextMod.handler), ("mimetypes", MimeMod.handler),
-  ("linecache", LineMod.handler)
+  ("linecache", LineMod.handler), ("netrc", NetrcMod.handler)
 ]
 
 def handler : Handler := fun fn j =>
