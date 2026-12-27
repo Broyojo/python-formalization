@@ -1,0 +1,54 @@
+id: emailaddr-comment-twice
+title: "email.utils: a comment before the @ of an address is in the display name twice"
+priority: P4
+kind: wrong-result
+module: email
+files: [Lib/email/_parseaddr.py]
+functions: ["AddrlistClass.getaddress"]
+status: new
+summary: |
+  parseaddr('john(c)@x.com') gives ('c c', 'john@x.com'), while parseaddr('john@x.com (c)') and
+  parseaddr('(c) john@x.com') give ('c', 'john@x.com'). getaddress() reads a phrase first; where it
+  stops at '.' or '@' it starts again from the beginning with getaddrspec(), and sets self.pos and
+  self.commentlist back to what they were. But oldcl is the list self.commentlist itself and not a
+  copy, and comments are appended to it, so it still has the ones of the first reading.
+likelihood: |
+  Low: a comment inside the address is rare; the address itself is right.
+maybe_intended: |
+  No: `self.commentlist = oldcl` has no effect as it stands, since both names are one list.
+reproducer: |
+  from email.utils import parseaddr
+  a, b, c = parseaddr('john(c)@x.com'), parseaddr('john@x.com (c)'), parseaddr('(c) john@x.com')
+  print(a, b, c)
+  if a == ('c c', 'john@x.com') and b == c == ('c', 'john@x.com'):
+      print('REPRODUCED emailaddr-comment-twice')
+expected: |
+  ('c', 'john@x.com') for all three.
+observed: |
+  python3 3.15.2, main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734) and /usr/bin/python3.14
+  (3.14.4): ('c c', 'john@x.com') ('c', 'john@x.com') ('c', 'john@x.com'). REPRODUCED, twice on each.
+promised_by: |
+  The comment at Lib/email/_parseaddr.py:292-293, "email address is just an addrspec / this isn't very
+  efficient since we start over", and the statement at :295 that sets the comments back.
+cause: |
+  Lib/email/_parseaddr.py:280 `oldcl = self.commentlist` and :295 `self.commentlist = oldcl` name one
+  list; gotonext (:255) and getphraselist (:510) append to it.
+possible_fix: |
+  oldcl = self.commentlist[:]
+  at :280.
+duplicates:
+  issues:
+    - {number: 159475, state: open, relation: "related: parseaddr(strict=True) accepts a comment inside the local part; its examples show the doubled comment, but it asks for a refusal in strict mode"}
+    - {number: 159618, state: open, relation: "the pull request for 159475: strict mode only, so strict=False would still give the comment twice"}
+  queries: ["gh search issues --include-prs --repo python/cpython parseaddr comment",
+            "gh search issues --include-prs --repo python/cpython getaddresses comment",
+            "gh search issues --include-prs --repo python/cpython email address comment duplicated",
+            "gh search issues --include-prs --repo python/cpython parseaddr realname comment",
+            "gh search issues --include-prs --repo python/cpython AddrlistClass",
+            "gh search issues --include-prs --repo python/cpython email.utils comment",
+            "gh search issues --include-prs --repo python/cpython _parseaddr",
+            "gh issue view 159475", "gh pr view 159618"]
+  bugforge: "no entry"
+lean:
+  property: PyLean.TextLibs.Em.CommentOnce
+  theorem: PyLean.TextLibs.Em.commentOnce_refuted

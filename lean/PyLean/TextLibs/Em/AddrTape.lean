@@ -63,6 +63,9 @@ def adS : XWorld St V := { em with
     | _, _ => emOp o l
   prim := fun name l => match name, l with
     | "%", [.str f, v] => pctOne f v
+    | ">=", [.str a, .str b] => pure (.bool (!lexLt natLt a b))
+    | ">", [.str a, .str b] => pure (.bool (lexLt natLt b a))
+    | "<", [.str a, .str b] => pure (.bool (lexLt natLt a b))
     | _, _ => emPrim name l
   getattr := fun o k => match o, k with
     | .list _, "append" | .list _, "remove" => pure (.bound o k)
