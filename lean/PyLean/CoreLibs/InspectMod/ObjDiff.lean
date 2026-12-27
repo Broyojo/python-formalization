@@ -1,0 +1,172 @@
+import PyLean.CoreLibs.InspectMod.Diff
+import PyLean.CoreLibs.InspectMod.Frames
+import PyLean.CoreLibs.InspectMod.CallArgs
+
+/-! Difftest of the functions that ask an object, difftest/corelibs_inspect_obj_diff.py. The objects are numbers: 0 to 5 are None, `type`, `object`, a default, the empty tuple and the coroutine mark; from 10 on objects
+that write down what they are asked; 500 more is the type of an object; from 2000 on a str. -/
+
+namespace PyLean.CoreLibs.InspectMod
+
+open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
+
+structure Ob where
+  id : Nat
+  cls : String
+  attrs : List (String × Nat)
+  tattrs : List (String × Nat)
+  items : List Nat
+  flags : List String
+  truth : Bool
+  callable : Bool
+  abc : Bool
+def Flag.str : Flag → String | .generator => "generator" | .coroutine => "coroutine" | .asyncGenerator => "asyncGenerator" | .iterableCoroutine => "iterableCoroutine" | .isAbstract => "isAbstract"
+def clsText : Cls → String
+  | .module => "module" | .type => "type" | .method => "method" | .function => "function" | .asyncGen => "asyncGen" | .generator => "generator" | .coroutine => "coroutine" | .traceback => "traceback" | .frame => "frame"
+  | .code => "code" | .builtin => "builtin" | .methodWrapper => "methodWrapper" | .member => "member" | .getset => "getset" | .awaitable => "awaitable" | .singledispatchGet => "singledispatchGet"
+  | .classmethodDescr => "classmethodDescr" | .wrapperDescr => "wrapperDescr" | .str => "str" | .tuple => "tuple" | .dict => "dict" | .genericAlias => "genericAlias" | .forwardRef => "forwardRef"
+abbrev OM (α : Type) := M Tape.St Nat α
+def note (s : String) : OM Unit := fun e => (.ok (), { e with log := s :: e.log })
+def attrErr {α : Type} : OM α := err "AttributeError" []
+/-- A question that may be in the list of those that raise. -/
+def askO {α : Type} (name : String) (u : Nat) (more : String) (a : OM α) : OM α := do Tape.ask name u more (); a
+section
+variable (g : List Ob)
+def find (u : Nat) : Option Ob := g.find? (·.id = u)
+def valueOf (l : List (String × Nat)) (n : String) : OM Nat := match l.lookup n with | none => attrErr | some 9000 => raise (.user 9000) | some 9001 => err "ValueError" (cs "x") | some v => pure v
+def getU (u : Nat) (n : String) : OM Nat := match find g u with
+  | some o => do note s!"get {u} {n}"; valueOf o.attrs n
+  | none => match (if u ≥ 500 then find g (u - 500) else none) with
+    | some o => do note s!"tget {u - 500} {n}"; valueOf o.tattrs n
+    | none => attrErr
+def classIs (test : String → Bool) (u : Nat) : OM Bool := match find g u with
+  | none => pure (test (if u = 1 ∨ u = 2 then "type" else if u = 4 then "tuple" else ""))
+  | some o => if o.abc ∧ test "type" then pure true else do
+    note s!"get {u} __class__"
+    if o.cls = "none" then pure false else if o.cls = "own" then raise (.user 9000) else pure (test o.cls)
+def loopM (test : Nat → OM (Option Nat)) : Nat → Nat → OM Nat
+  | 0, _ => err "modelFuel" []
+  | n + 1, u => do match ← test u with | none => pure u | some v => loopM test n v
+def unPart : Nat → OM Nat := loopM (fun u => do if ← classIs g (· = "partial") u then some <$> getU g u "func" else pure none) 99
+def catchA (m : OM Nat) (d : Nat) : OM Nat := tryX m fun e => match e with | .py "AttributeError" _ => some (pure d) | _ => none
+def unPartM (u : Nat) : OM Nat := do
+  if u = 0 then pure 0 else
+    loopM (fun u => do
+      let v ← loopM (fun u => do let p ← catchA (getU g u "__partialmethod__") 0; if ← classIs g (· = "partialmethod") p then some <$> getU g u "__partialmethod__" else pure none) 99 u
+      let v ← loopM (fun u => do if ← classIs g (· = "partialmethod") u then some <$> getU g u "func" else pure none) 99 v
+      let v ← unPart g v
+      pure (if v = u then none else some v)) 99 u
+def IT : I Tape.St Nat where
+  none := 0
+  typeObj := 1
+  objectObj := 2
+  void := 3
+  empty := 4
+  mark := 5
+  isinst u c := if c = .awaitable then classIs g (fun s => s = "awaitable" ∨ s = "coroutine") u else classIs g (· = clsText c) u
+  typeOf u := u + 500
+  get := getU g
+  isAttr e := match e with | .py "AttributeError" _ => true | _ => false
+  flag u f := askO "and" u (" " ++ f.str) (pure (match find g u with | some o => o.flags.contains f.str | none => false))
+  truth u := match find g u with | some o => askO "bool" u "" (pure o.truth) | none => pure (u ≠ 0 ∧ u ≠ 4)
+  callable u := match find g u with | some o => o.callable | none => u = 1 ∨ u = 2
+  repr u := askO "repr" u "" (pure (cs s!"<{u}>"))
+  set u n v := askO "set" u s!" {n} {v}" (pure ())
+  unPartial := unPart g
+  unPartialmethod := unPartM g
+  isABCMeta u := pure (match find g (u - 500) with | some o => o.abc | none => false)
+  values u := askO "items" u "" (pure (match find g u with | some o => o.items | none => []))
+  iter u := if u = 4 then pure [] else askO "iter" u "" (pure (match find g u with | some o => o.items | none => []))
+  getO u n := if n ≥ 2000 then getU g u s!"s{n}" else err "TypeError" (cs "attribute name must be string, not 'T'")
+  frame := do note "frame"; pure 10
+  exception := do note "exception"; pure 10
+  call f a := match find g f with
+    | some o => if o.callable then askO "call" f s!" {a}" (valueOf o.attrs "ret") else err "TypeError" (cs "'T' object is not callable")
+    | none => err "TypeError" (cs "not callable")
+end
+def decAttrs (j : Json) : Except String (List (String × Nat)) := decL (fun j => do match (← j.getArr?).toList with | [a, b] => return (← a.getStr?, ← b.getNat?) | _ => .error "attrs") j
+def decOb (j : Json) : Except String Ob := do
+  return ⟨← getNat j "id", ← getStr j "cls", ← decAttrs (← field j "attrs"), ← decAttrs (← field j "tattrs"), ← decL (·.getNat?) (← field j "items"), ← decL (·.getStr?) (← field j "flags"), ← getBool j "truth", ← getBool j "callable", ← getBool j "abc"⟩
+def allCls : List Cls := [.module, .type, .method, .member, .getset, .function, .asyncGen, .generator, .coroutine, .traceback, .frame, .code, .builtin, .methodWrapper]
+def objHandler (fn : String) (j : Json) : Option (Except String Json) := do
+  let some gr := (match (do let l ← decL decOb (← field j "objs"); return l : Except String _) with | .ok g => some g | .error _ => none) | none
+  let W := IT gr
+  let b : Bool → Json := fun b => b
+  let n : Nat → Json := fun (n : Nat) => n
+  let d : Option Nat → Json := fun o => match o with | none => "{}" | some v => v
+  let go {α : Type} (m : OM α) (f : α → Json) : Option (Except String Json) := some do return Json.mkObj [("ok", run (← decSt j) m f)]
+  let rec_ (inner : Bool) (u : Nat) : OM (Nat × Nat) := do
+    Tape.ask "info" u "" ()
+    if inner then do let f ← getU gr u "tb_frame"; pure (f, u) else pure (u, u)
+  let recs : List (Nat × Nat) → Json := fun l => .arr (l.map fun x => nums [x.1, x.2]).toArray
+  match fn.splitOn ":" with
+  | ["isA", c] => match allCls.find? (clsText · = c) with | some c => go (isA W c 10) b | none => none
+  | ["package"] => go (isPackage W 10) b
+  | ["methoddescr"] => go (isMethodDescr W 10) b
+  | ["datadescr"] => go (isDataDescr W 10) b
+  | ["routine"] => go (isRoutine W 10) b
+  | ["awaitable"] => go (isAwaitable W 10) b
+  | ["sigbuiltin"] => go (sigIsBuiltin W 10) b
+  | ["functionlike"] => go (sigIsFunctionlike W 10) b
+  | ["codeflag", f] => go (hasCodeFlag W 99 (10, if f = "generator" then .generator else if f = "coroutine" then .coroutine else .iterableCoroutine)) b
+  | ["genfunction"] => go (isGenFunction W 99 10) b
+  | ["asyncgenfunction"] => go (isAsyncGenFunction W 99 10) b
+  | ["mark"] => go (hasMark W 99 10) b
+  | ["corofunction"] => go (isCoroFunction W 99 10) b
+  | ["markcoro"] => go (markCoro W 10) n
+  | ["abstract"] => go (isAbstract W 10) b
+  | ["attr", a] => go (attr W a 10) n
+  | ["genlocals"] => go (genLocals W .generator " is not a Python generator" "gi_frame" 10) d
+  | ["agenlocals"] => go (genLocals W .asyncGen " is not a Python async generator" "ag_frame" 10) d
+  | ["corolocals"] => go (coroLocals W 10) d
+  | ["descrget"] => go (descrGet W (10, 11)) n
+  | ["unwrap"] => go (unwrap W 7 (10, none)) n
+  | ["unwrapstop"] => go (unwrap W 7 (10, some 11)) n
+  | ["outer"] => go (frames W (rec_ false) "f_back" 99 10) recs
+  | ["inner"] => go (frames W (rec_ true) "tb_next" 99 10) recs
+  | ["stack"] => go (stack W (frames W (rec_ false) "f_back" 99)) recs
+  | ["trace"] => go (trace { W with exception := do note "exception"; pure (if gr.length = 1 then 0 else 10) } (frames W (rec_ true) "tb_next" 99)) recs
+  | _ => none
+
+/-! ### Typed cases -/
+
+def optInt (j : Json) : Except String (Option Int) := match j with | .null => return none | j => return some (← j.getInt?)
+def decPos (j : Json) : Except String Pos := do match ← decL optInt j with | [a, b, c, d] => return (a, b, c, d) | _ => .error "pos"
+def encI (o : Option Int) : Json := match o with | none => .null | some n => n
+def encPos (p : Pos) : Json := .arr #[encI p.1, encI p.2.1, encI p.2.2.1, encI p.2.2.2]
+def encStrs (l : List PStr) : Json := .arr (l.map enc).toArray
+def encOS (o : Option PStr) : Json := match o with | none => .null | some s => enc s
+/-- 1 is a traceback, 2 its frame or the frame, 3 the code. -/
+def FT (isTb isFrame : Bool) (lasti : Int) (tbLine fLine : Option Int) (ps : List Pos) (src : List PStr) (bad : String) : FQ Tape.St Nat where
+  isTb o := pure (isTb ∧ o = 1)
+  isFrame _ := pure isFrame
+  tbFrame o := Tape.ask "tb_frame" o "" 2
+  tbLasti o := Tape.ask "tb_lasti" o "" lasti
+  tbLineno o := Tape.ask "tb_lineno" o "" tbLine
+  fLineno o := Tape.ask "f_lineno" o "" fLine
+  fLasti o := Tape.ask "f_lasti" o "" lasti
+  fCode o := Tape.ask "f_code" o "" 3
+  coName o := Tape.ask "co_name" o "" (cs "g")
+  coPositions o := Tape.ask "co_positions" o "" ps
+  repr o := Tape.ask "repr" o "" (cs s!"<{o}>")
+  fileOf o := Tape.ask "file" o "" (cs "F")
+  source o := do Tape.ask "source" o "" (); if bad = "os" then err "OSError" [] else if bad = "own" then raise (.user 5) else pure src
+  isOSError e := match e with | .py "OSError" _ => true | _ => false
+def exc1 : Except (Exc Nat) Unit → Json | .ok _ => .null | .error e => encExc e
+def typedHandler (fn : String) (j : Json) : Option (Except String Json) :=
+  let ok (m : Except String Json) : Option (Except String Json) := some do return Json.mkObj [("ok", ← m)]
+  let strs (k : String) : Except String (List PStr) := do decL dec (← field j k)
+  match fn with
+  | "frameinfo" => ok do
+    let Q := FT (← getBool j "tb") (← getBool j "frame") (← (← field j "lasti").getInt?) (← optInt (← field j "tbline")) (← optInt (← field j "fline")) (← decL decPos (← field j "ps")) (← strs "src") (← getStr j "bad")
+    return run (← decSt j) (frameInfo Q (if ← getBool j "tb" then 1 else 2, ← (← field j "ctx").getInt?)) fun r => .arr #[enc r.filename, encI r.lineno, enc r.function, match r.context with | none => .null | some l => encStrs l, encI r.index, encPos r.positions]
+  | "getargs" => ok do
+    return encR (fun g : Got => .arr #[encStrs g.1, encOS g.2.1, encOS g.2.2]) (getArgs ⟨← strs "names", ← getNat j "n", ← getNat j "m", ← getBool j "va", ← getBool j "vk"⟩ : Except (Exc Nat) Got)
+  | "missing" => ok do return exc1 (missingArgs (cs "f") (← strs "names") (← getBool j "pos") (← strs "have"))
+  | "toomany" => ok do return exc1 (tooManyArgs ⟨cs "f", ← getNat j "n", ← strs "kwo", ← getBool j "va", ← getNat j "d", ← getNat j "given", ← strs "have"⟩)
+  | "callargs" => ok do
+    let on : Option PStr → Option PStr := id
+    let oj (k : String) : Except String (Option PStr) := do match ← field j k with | .null => return none | v => return some (← dec v)
+    let s : Spec Nat := { args := ← strs "a", varargs := on (← oj "va"), varkw := ← oj "vk", defaults := ← decL (·.getNat?) (← field j "d"), kwonly := ← strs "kwo", kwdefaults := ← decKw (← field j "kwd") }
+    return encR encArgs (callArgs (cs "f") s (← decL (·.getNat?) (← field j "args")) (← decKw (← field j "kw")))
+  | _ => none
+end PyLean.CoreLibs.InspectMod
