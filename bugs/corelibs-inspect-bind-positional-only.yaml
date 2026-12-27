@@ -34,8 +34,8 @@ observed: |
 promised_by: |
   Doc/library/inspect.rst, Signature.bind: raises a TypeError if the passed arguments do not match the signature.
 cause: |
-  Lib/inspect.py:3166-3172: the loop ends at the first omitted parameter with a default that no keyword names, and the loop at
-  3205-3227 takes the keyword of any plain parameter, also a positional-only one.
+  Lib/inspect.py:3149-3155: the loop ends at the first omitted parameter with a default that no keyword names, and the loop at
+  3202-3230 takes the keyword of any plain parameter, also a positional-only one.
 possible_fix: |
   In the second loop pass over a positional-only parameter whose name is a keyword and note it in pos_only_param_in_kwargs. This is
   what gh-162669 does.

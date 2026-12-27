@@ -32,7 +32,7 @@ observed: |
 promised_by: |
   Doc/library/inspect.rst, Signature.bind_partial: the same as Signature.bind, but allows the omission of some required arguments (mimics functools.partial behavior).
 cause: |
-  Lib/inspect.py:3146-3149: the error for a positional-only parameter named by a keyword does not look at partial.
+  Lib/inspect.py:3139-3142: the error for a positional-only parameter named by a keyword does not look at partial.
 possible_fix: |
   Raise only if partial is false, and pass over the parameter otherwise. gh-162669 does this on main.
 duplicates:

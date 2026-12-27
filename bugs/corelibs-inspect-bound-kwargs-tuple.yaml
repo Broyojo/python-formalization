@@ -30,7 +30,7 @@ observed: |
 promised_by: |
   Doc/library/inspect.rst, BoundArguments.kwargs: a dict of keyword arguments values.
 cause: |
-  Lib/inspect.py:2898-2909: once the keywords have begun, a parameter of the kind VAR_POSITIONAL is stored like a plain keyword.
+  Lib/inspect.py:2899-2909: once the keywords have begun, a parameter of the kind VAR_POSITIONAL is stored like a plain keyword.
 possible_fix: |
   Pass over VAR_POSITIONAL in that branch. A tuple that is not empty would then be lost without a word; it can only be there if the caller
   changed arguments by hand.

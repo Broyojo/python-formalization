@@ -1,0 +1,44 @@
+id: corelibs-inspect-bound-method-self
+title: "The signature of a bound method takes the name of the bound parameter as a keyword of **kwargs, but the call is a TypeError"
+priority: P4
+kind: wrong-value
+module: corelibs
+files: [Lib/inspect.py]
+functions: ["_signature_bound_method", "_signature_get_partial", "signature"]
+summary: |
+  For def m(self, **kw) in a class, inspect.signature(C().m) is (**kw), so bind(self=2) works, but C().m(self=2) is a TypeError
+  for multiple values for 'self'. The same holds for partial(f, 1) with def f(a, **kw): the signature (**kw) takes a=2, the call does not.
+  Code that checks a call with bind before it makes the call gets a TypeError from the call.
+likelihood: |
+  Low: a keyword must have the name of a parameter that is bound already, and the function must have **kwargs.
+maybe_intended: |
+  Yes, possibly: no Signature can say that **kwargs refuses one name.
+reproducer: |
+  import inspect
+  class C:
+      def m(self, **kw): return kw
+  c = C()
+  b = inspect.signature(c.m).bind(self=2)
+  print(b)
+  try:
+      c.m(self=2)
+  except TypeError as e:
+      print(e)
+      if b.arguments == {'kw': {'self': 2}} and 'multiple values' in str(e):
+          print('REPRODUCED corelibs-inspect-bound-method-self')
+expected: |
+  A signature whose bind refuses self=2, or a note in the documentation.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. /usr/bin/python3.14 (3.14.4): REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/inspect.rst: signature() is the call signature of the given callable; Signature.bind raises a TypeError if the arguments do not match the signature.
+cause: |
+  Lib/inspect.py:2058-2061: the first parameter is taken away, and its name is not kept. For a partial object, 2024-2026.
+possible_fix: |
+  None in Signature without a new field for names that are taken; a sentence in the documentation of signature().
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs, open and closed: inspect signature bind self keyword kwargs bound method", "signature bound method accepts self keyword bind", "signature bind self kwargs method", "inspect bound method signature bind kwargs self conflict", "Signature.bind partial keyword already bound kwargs", "inspect signature partial VAR_KEYWORD accepts", "bugforge README: no entry for inspect"]
+lean:
+  property: PyLean.CoreLibs.InspectMod.BoundTakes
+  theorem: PyLean.CoreLibs.InspectMod.boundTakes_refuted

@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.CoreLibs.InspectMod.Rows
 import PyLean.CoreLibs.InspectMod.ObjReg
+import PyLean.CoreLibs.InspectMod.DeriveReg
 
 /-! Lib/inspect.py. -/
 
@@ -105,17 +106,17 @@ def entries : List PyLean.Registry.Entry := [
   { id := "inspect-bind-takes-calls", pyFile := "Lib/inspect.py"
     pyFns := ["Signature._bind", "Signature.bind"]
     statement := "bind takes exactly the calls that the function takes, for every signature and call. False: for def f(a=1, b=2, /), bind(b=3) gives b the value 3, and f(b=3) is a TypeError. With **kwargs the call is good, but b=3 goes into kwargs and b keeps its default."
-    source := "Lib/inspect.py:3175-3192 and 3196-3227", status := .refuted
+    source := "Lib/inspect.py:3138-3155 and 3202-3230", status := .refuted
     prop := ``BindTakesCalls, thm := some ``bindTakesCalls_refuted, notes := limits, bug := some "corelibs-inspect-bind-positional-only" },
   { id := "inspect-bind-partial-takes", pyFile := "Lib/inspect.py"
     pyFns := ["Signature._bind", "Signature.bind_partial"]
     statement := "bind_partial takes what later positional arguments can complete to a call. False: for def f(a, /, **kw) the call f(5, a=1) is good, but bind_partial(a=1) is a TypeError, so signature(partial(f, a=1)) is a ValueError."
-    source := "Lib/inspect.py:3146-3160", status := .refuted
+    source := "Lib/inspect.py:3138-3142", status := .refuted
     prop := ``BindPartialTakes, thm := some ``bindPartialTakes_refuted, notes := limits, bug := some "corelibs-inspect-bind-partial-keyword" },
   { id := "inspect-bound-kwargs-tuple", pyFile := "Lib/inspect.py"
     pyFns := ["BoundArguments.kwargs", "BoundArguments.apply_defaults"]
     statement := "The keywords of the result of bind_partial never have the name of *args, which no keyword can reach. False after apply_defaults: for def f(a, *b), bind_partial() gives the kwargs {'b': ()}."
-    source := "Lib/inspect.py:2883-2911 and 2926-2929", status := .refuted
+    source := "Lib/inspect.py:2896-2911 and 2930-2931", status := .refuted
     prop := ``KwargsNoTuple, thm := some ``kwargsNoTuple_refuted, notes := limits, bug := some "corelibs-inspect-bound-kwargs-tuple" },
   { id := "inspect-bound-args", pyFile := "Lib/inspect.py"
     pyFns := ["BoundArguments.args", "BoundArguments.kwargs"]
@@ -246,6 +247,26 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["getcallargs"]
     statement := "For every function that def can make and every call: the first keyword, in the order of the call, that reaches nothing or whose parameter has a positional argument is the TypeError; then too many positional arguments; then all positional parameters without a value, and then all keyword-only ones, each in one text. Else the dict has the positional arguments, *args, **kwargs, the keywords, the defaults of positional and those of keyword-only parameters, in this order. Five wrong functions are refuted, such as: the defaults left out; an unknown keyword passed over."
     source := "Lib/inspect.py:1464-1516", status := .proven
-    prop := ``CallArgsRow, thm := some ``callArgsRow_proven, notes := askLimits ++ "The FullArgSpec of the function is the start; the object of a method is the first argument. The difftest checks on real functions that getcallargs raises exactly if the call does, and has the same values, unless a keyword names a positional-only parameter: getcallargs takes that." }
+    prop := ``CallArgsRow, thm := some ``callArgsRow_proven, notes := askLimits ++ "The FullArgSpec of the function is the start; the object of a method is the first argument. The difftest checks on real functions that getcallargs raises exactly if the call does, and has the same values, unless a keyword names a positional-only parameter: getcallargs takes that." },
+  { id := "inspect-from-function", pyFile := "Lib/inspect.py"
+    pyFns := ["_signature_from_function"]
+    statement := "For every function that def can make, with positional-only, plain, *args, keyword-only and **kwargs parameters in this order and any other local variables, the signature has exactly these parameters, in the order in which they are written, each with its kind; the defaults belong to the last positional parameters, and __kwdefaults__ and the annotations are looked up by name; the return annotation is that for 'return'. It is the same with and without the check of the parameters, which finds nothing to refuse. Four wrong functions are refuted, such as: all positional parameters can be named; the defaults belong to the first ones."
+    source := "Lib/inspect.py:2341-2417", status := .proven
+    prop := ``FromFunctionRow, thm := some ``fromFunctionRow_proven, notes := limits ++ "Names are identifiers and no keywords, as def takes them; the model has the other names too ('.0' of a comprehension). The branch for what is no function and the one for __text_signature__ (:2328-2340) are not in the statement; annotationlib.get_annotations is not modelled." },
+  { id := "inspect-getfullargspec", pyFile := "Lib/inspect.py"
+    pyFns := ["getfullargspec"]
+    statement := "From the signature that _signature_from_callable gives: args are the positional-only names and then the plain ones, varargs and varkw the names of these kinds or None, defaults those of positional parameters in order, kwonlyargs and kwonlydefaults the names and defaults of keyword-only ones, and annotations that for return first and then one for each parameter that has it; empty defaults are None. Every Exception of _signature_from_callable becomes TypeError('unsupported callable'), and any other passes. Five wrong functions are refuted, such as: without the positional-only names; KeyboardInterrupt is changed too."
+    source := "Lib/inspect.py:1285-1358", status := .proven
+    prop := ``FullRow, thm := some ``fullRow_proven, notes := limits ++ "_signature_from_callable, with its flags follow_wrapper_chains=False and skip_bound_arg=False, is a question here. No parameter has the name return, which is a keyword. Empty lists stand for None." },
+  { id := "inspect-bound-signature", pyFile := "Lib/inspect.py"
+    pyFns := ["_signature_bound_method"]
+    statement := "For a signature that the constructor lets pass: without a parameter, or with a keyword-only one or **kwargs first, ValueError('invalid method signature'); if *args is first, the same signature; else the signature without its first parameter, whose rules hold again. The function takes a call with the object in front exactly if this signature takes the call, with the same values, unless a keyword has the name of the first parameter. Four wrong functions are refuted, such as: *args is taken away."
+    source := "Lib/inspect.py:2052-2070", status := .proven
+    prop := ``BoundRow, thm := some ``boundRow_proven, notes := limits },
+  { id := "inspect-bound-takes", pyFile := "Lib/inspect.py"
+    pyFns := ["_signature_bound_method"]
+    statement := "The signature of a bound method takes exactly the calls that the method takes. False: for def m(self, **kw), inspect.signature(C().m) takes self=2, and the call C().m(self=2) is a TypeError for multiple values."
+    source := "Lib/inspect.py:2058-2061", status := .refuted
+    prop := ``BoundTakes, thm := some ``boundTakes_refuted, notes := limits, bug := some "corelibs-inspect-bound-method-self" }
 ]
 end PyLean.CoreLibs.InspectMod
