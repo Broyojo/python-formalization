@@ -162,7 +162,7 @@ def queuePart (self config : O) : M U O Unit := do
     else if (← asks W "_is_queue_like_object(_)" [q]) = false then bad
 /-- `raise TypeError('Invalid listener specifier %r' % l)` -/
 def badListener {α : Type} (l : O) : M U O α := badType W "Invalid listener specifier %r" l
-/-- Lib/logging/config.py:831-842: what the text or the dict stands for -/
+/-- Lib/logging/config.py:831-841: what the text or the dict stands for -/
 def listenerOf (self l : O) : M U O O := do
   if (← W.test "isinstance(_, str)" [l]) = true then
     let x ← W.call "_.resolve(_)" [self, l]
@@ -233,7 +233,7 @@ def finish (n : Nat) (self config f level filters r : O) : M U O O := do
   if (← W.truth filters) = true then do_ W "_.add_filters(_, _)" [self, r, filters]
   giveProps W n config r
   return r
-/-- Lib/logging/config.py:782-868 -/
+/-- Lib/logging/config.py:781-867 -/
 def factoryOf (n : Nat) (self config copy : O) : M U O O := do
   if (← isIn W (W.s "()") config) = true then
     let c ← W.call "_.pop(_)" [config, W.s "()"]

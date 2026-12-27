@@ -1,0 +1,37 @@
+id: textlibs-logging-incremental-enables
+title: "logging.config: an incremental configuration enables a disabled logger that it names"
+priority: P4
+kind: doc-mismatch
+module: textlibs
+files: [Lib/logging/config.py]
+functions: ["DictConfigurator.configure_logger"]
+summary: |
+  With "incremental": True, dictConfig() is documented to process only the level and propagate of the loggers. configure_logger() also sets `disabled` to False, for an incremental configuration too. A logger that the program or an earlier configuration switched off is on again after a change of its level, also after one with an empty entry.
+likelihood: |
+  Low: it needs an incremental configuration that names a disabled logger.
+maybe_intended: |
+  Perhaps: the line was added by gh-96530 for the full configuration, and nothing there speaks of the incremental one.
+reproducer: |
+  import logging, logging.config
+  log = logging.getLogger("noisy")
+  log.disabled = True
+  logging.config.dictConfig({"version": 1, "incremental": True, "loggers": {"noisy": {"propagate": True}}})
+  print(log.disabled)
+  if not log.disabled:
+      print("REPRODUCED textlibs-logging-incremental-enables")
+expected: |
+  True
+observed: |
+  False. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/logging.config.rst:385-389: the system will "process only the level settings in the handlers entries, and the level and propagate settings in the loggers and root entries".
+cause: |
+  Lib/logging/config.py:933: `logger.disabled = False`, without a look at `incremental`.
+possible_fix: |
+  Set it only if `incremental` is false, or name it in the documentation.
+duplicates:
+  issues: ["none found; the line comes from gh-90195 (closed, gh-96530)"]
+  queries: ["gh search issues --include-prs --repo python/cpython (open and closed, separate unquoted terms): dictConfig incremental disabled logger enabled", "logging incremental disabled", "logger.disabled dictConfig re-enable", "incremental dictConfig", "configure_logger disabled", "configure_logger logger.disabled False", "bugforge README: no logging.config entry"]
+lean:
+  property: PyLean.TextLibs.Lf.IncrementalOnly
+  theorem: PyLean.TextLibs.Lf.incrementalOnly_refuted

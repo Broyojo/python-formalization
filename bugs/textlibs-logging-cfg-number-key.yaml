@@ -1,0 +1,39 @@
+id: textlibs-logging-cfg-number-key
+title: "logging.config: cfg://x[123] does not fall back to the key '123' of a dict, as the documentation says; it is a KeyError"
+priority: P3
+kind: doc-mismatch
+module: textlibs
+files: [Lib/logging/config.py]
+functions: ["BaseConfigurator.cfg_convert"]
+summary: |
+  In a cfg:// path a number in brackets is tried as an int first. The documentation promises that the string is tried if that fails. The code tries the string only after a TypeError, and a dict without the key raises KeyError. For a list, a tuple or a value that cannot be indexed the second try is a TypeError as well, so the fallback never helps.
+  A configuration that comes from JSON has only string keys, so there a key of digits cannot be reached by brackets.
+likelihood: |
+  Low to medium: it needs a key of digits (a port, a year, an id) and the form with brackets; `.123` works.
+maybe_intended: |
+  No: both the documentation and the `except` say that the string is tried.
+reproducer: |
+  import logging.config
+  b = logging.config.BaseConfigurator({"ports": {"8080": "web"}})
+  print(b.convert("cfg://ports.8080"))
+  try:
+      print(b.convert("cfg://ports[8080]"))
+  except KeyError as e:
+      print("KeyError", e)
+      print("REPRODUCED textlibs-logging-cfg-number-key")
+expected: |
+  web, for both.
+observed: |
+  KeyError 8080 for the second. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/logging.config.rst:686-697: "If an index value consists only of decimal digits, access will be attempted using the corresponding integer value, falling back to the string value if needed"; `...mykey[123]` is tried as `['mykey'][123]`, "and fall back to config_dict['handlers']['myhandler']['mykey']['123'] if that fails".
+cause: |
+  Lib/logging/config.py:440-444: `except TypeError: d = d[idx]` around `d = d[n]`.
+possible_fix: |
+  `except (TypeError, KeyError): d = d[idx]`.
+duplicates:
+  issues: ["none found; near: gh-103384 (closed, other characters in the brackets)"]
+  queries: ["gh search issues --include-prs --repo python/cpython (open and closed, separate unquoted terms): logging cfg index string key digit", "dictConfig cfg KeyError integer key", "logging cfg_convert", "logging config cfg:// fallback", "logging.config integer string value fall back", "logging cfg protocol", "cfg:// digits KeyError dictConfig", "logging.config INDEX_PATTERN", "logging.config DIGIT_PATTERN", "bugforge README: no logging.config entry"]
+lean:
+  property: PyLean.TextLibs.Lf.PathLawDoc
+  theorem: PyLean.TextLibs.Lf.pathLawDoc_refuted

@@ -1,0 +1,39 @@
+id: textlibs-logging-config-child-stays-disabled
+title: "logging.config: a logger that an earlier configuration disabled stays disabled when a new one names its parent, also with disable_existing_loggers=False"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/logging/config.py]
+functions: ["_handle_existing_loggers", "_install_loggers", "DictConfigurator.configure"]
+summary: |
+  By default dictConfig() and fileConfig() disable the existing loggers that are not named and not below a named one. If a second configuration names the parent, the logger below it gets its level, handlers and propagate reset, so that it uses those of the parent, but `disabled` is not reset. It stays silent, and nothing says so.
+  With disable_existing_loggers=False every other existing logger is enabled; only those below a named one stay disabled.
+likelihood: |
+  Medium: a library or a framework configures logging first, and the program configures it again with its package as the name; the loggers of the modules of that package, made at import, stay silent.
+maybe_intended: |
+  Partly: the code can be read as "children are left as they are". But the level and the handlers are reset, and the same effect for the named logger itself was taken as a bug and fixed (gh-90195).
+reproducer: |
+  import logging, logging.config
+  child = logging.getLogger("app.db")
+  other = logging.getLogger("other")
+  logging.config.dictConfig({"version": 1})
+  logging.config.dictConfig({"version": 1, "disable_existing_loggers": False, "loggers": {"app": {"level": "INFO"}}})
+  print(logging.getLogger("app").disabled, child.disabled, other.disabled)
+  if child.disabled and not other.disabled and not logging.getLogger("app").disabled:
+      print("REPRODUCED textlibs-logging-config-child-stays-disabled")
+expected: |
+  False False False
+observed: |
+  False True False. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/logging.config.rst:106-113: with False the existing loggers "are left enabled"; the default disables existing loggers "unless they or their ancestors are explicitly named in the logging configuration".
+cause: |
+  Lib/logging/config.py:193-199: for a name in child_loggers the level, the handlers and propagate are set, and `disabled` is not; only the other branch sets `logger.disabled = disable_existing`.
+possible_fix: |
+  `logger.disabled = False` in the branch for child_loggers.
+duplicates:
+  issues: ["none found for the loggers below; the named logger itself: gh-90195 (closed, fixed by gh-96530); near: gh-88655 (closed)"]
+  queries: ["gh search issues --include-prs --repo python/cpython (open and closed, separate unquoted terms): dictConfig disable_existing_loggers child still disabled", "logging child logger remains disabled dictConfig", "disable_existing_loggers", "dictConfig disabled child loggers", "fileConfig disabled loggers", "dictConfig existing child loggers", "logging.config child_loggers", "_handle_existing_loggers", "gh-90195 logger disabled", "bugforge README: no logging.config entry"]
+lean:
+  property: PyLean.TextLibs.Lf.EnabledAny
+  theorem: PyLean.TextLibs.Lf.enabledAny_refuted
