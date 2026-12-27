@@ -230,7 +230,7 @@ def tapeIter : V → JM St V V
   | v@(.ext _) => do
     match ← step "iter" [v] with
     | r@(.ext _) => pure r
-    | r => typeErr s!"iter() returned non-iterator of type '{r.typeName}'"
+    | r => typeErr s!"{v.typeName}.__iter__() must return an iterator, not {r.typeName}"
   | .str t => newIter (t.map fun c => .str [c])
   | .bytes t => newIter (t.map fun (c : Nat) => .int c)
   | .tup t | .list t => newIter t.items
