@@ -29,6 +29,7 @@ import PyLean.CoreLibs.TypingMod
 import PyLean.CoreLibs.AnnotLib
 import PyLean.CoreLibs.EmailMod
 import PyLean.CoreLibs.EmailRest
+import PyLean.CoreLibs.SubprocMod
 import PyLean.CoreLibs.Easy
 
 /-!
@@ -62,6 +63,7 @@ Core libraries, CPython 3.15.2. One area per group of source files:
 * `AnnotLib`: Lib/annotationlib.py
 * `EmailMod`: Lib/email/_policybase.py, policy.py, message.py, feedparser.py, generator.py
 * `EmailRest`: the other files of Lib/email
+* `SubprocMod`: Lib/subprocess.py on POSIX
 * `Easy`: functions with a small body, of 49 files of Lib/ and 24 C files
 -/
 
@@ -99,6 +101,7 @@ def entries : List Entry :=
   AnnotLib.entries ++
   EmailMod.entries ++
   EmailRest.entries ++
+  SubprocMod.entries ++
   Easy.entries
 
 end PyLean.CoreLibs
