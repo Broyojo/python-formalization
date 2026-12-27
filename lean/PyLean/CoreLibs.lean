@@ -27,6 +27,7 @@ import PyLean.CoreLibs.InspectMod
 import PyLean.CoreLibs.DisMod
 import PyLean.CoreLibs.TypingMod
 import PyLean.CoreLibs.AnnotLib
+import PyLean.CoreLibs.EmailMod
 import PyLean.CoreLibs.Easy
 
 /-!
@@ -58,6 +59,7 @@ Core libraries, CPython 3.15.2. One area per group of source files:
 * `DisMod`: Lib/dis.py
 * `TypingMod`: Lib/typing.py
 * `AnnotLib`: Lib/annotationlib.py
+* `EmailMod`: Lib/email/_policybase.py, policy.py, message.py, feedparser.py, generator.py
 * `Easy`: functions with a small body, of 49 files of Lib/ and 24 C files
 -/
 
@@ -93,6 +95,7 @@ def entries : List Entry :=
   DisMod.entries ++
   TypingMod.entries ++
   AnnotLib.entries ++
+  EmailMod.entries ++
   Easy.entries
 
 end PyLean.CoreLibs
