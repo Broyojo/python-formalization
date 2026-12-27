@@ -48,7 +48,7 @@ def evalAll {U : Type} (ev : PStr → Option U) : List (Param PStr) → Option (
 section
 variable {ω U : Type} (W : World ω U)
 
-/-- The rule of the constructor for defaults, :3024-3036: behind a positional parameter with a default each positional one has one. -/
+/-- The rule of the constructor for defaults, :3030-3041: behind a positional parameter with a default each positional one has one. -/
 def Dflts (ps : List (Param U)) : Prop := ps.Pairwise fun p q => p.dflt.isSome = true → q.kind = .posOnly ∨ q.kind = .posKw → p.kind = .posOnly ∨ p.kind = .posKw → q.dflt.isSome = true
 /-- `str(s)`, for a signature that the constructor lets pass with names that are NAMEs, where the texts of the annotations and defaults do not change the state and are expressions that evaluate to the same value: the text is a header of `def` as the grammar has it, in which the pieces are read as
 the parameters of `s`, with their kinds, annotations and defaults, and a return annotation, if there is one, that gives that of `s`. The identity of the Parameter objects is not in the text. -/
