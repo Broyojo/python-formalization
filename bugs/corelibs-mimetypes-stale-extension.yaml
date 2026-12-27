@@ -1,0 +1,52 @@
+id: corelibs-mimetypes-stale-extension
+title: "mimetypes: after add_type() gives an extension another type, guess_all_extensions() of the old type still has it"
+priority: P4
+kind: wrong-result
+module: corelibs
+files: [Lib/mimetypes.py]
+functions: ["MimeTypes.add_type", "MimeTypes.guess_all_extensions"]
+summary: |
+  add_type() replaces the type of an extension in types_map, but leaves the extension in the list of the old type in
+  types_map_inv. So guess_all_extensions(), and guess_extension() too, give for the old type an extension that
+  guess_type() maps to the new one. Already reported: gh-164133.
+likelihood: |
+  Medium for programs that change the type of a known extension, or on systems whose mime.types files do.
+maybe_intended: |
+  No sign of it; an open pull request removes the extension from the old list.
+reproducer: |
+  import mimetypes
+  db = mimetypes.MimeTypes()
+  db.add_type("application/x-notes", ".txt")
+  got = (".txt" in db.guess_all_extensions("text/plain"), db.guess_type("a.txt")[0])
+  print(got)
+  if got[0] and got[1] != "text/plain":
+      print("REPRODUCED corelibs-mimetypes-stale-extension")
+expected: |
+  (False, 'application/x-notes')
+observed: |
+  (True, 'application/x-notes') on python3 3.15.2, main (python.exe) and /usr/bin/python3.14. REPRODUCED, twice on each.
+promised_by: |
+  Doc/library/mimetypes.rst:75-79, guess_all_extensions: the extensions "would be mapped to the MIME type *type* by
+  guess_type()"; the docstring too, Lib/mimetypes.py:213-216.
+cause: |
+  Lib/mimetypes.py:115 overwrites types_map[strict][ext]; nothing removes ext from types_map_inv[strict][old type].
+possible_fix: |
+  Remove the extension from the list of the old type in add_type(), as PR 164137 does.
+duplicates:
+  issues: ["gh-164133 (open), with PR 164137 (open): the same defect. DUPLICATE, not to be filed.",
+    "gh-83622 (open): types that are not in lower case cannot be found, another defect"]
+  queries: ["gh search issues --repo python/cpython --include-prs mimetypes add_type guess_all_extensions (empty)",
+    "gh search issues --repo python/cpython --include-prs mimetypes types_map_inv",
+    "gh search issues --repo python/cpython --include-prs mimetypes guess_all_extensions",
+    "gh search issues --repo python/cpython --include-prs mimetypes guess_extension wrong after add_type (empty)",
+    "gh search issues --repo python/cpython --include-prs mimetypes add_type old extension (empty)",
+    "gh search issues --repo python/cpython --include-prs mimetypes guess_all_extensions stale (empty)",
+    "gh search issues --repo python/cpython --include-prs mimetypes guess_extension mapped (empty)",
+    "gh search issues --repo python/cpython --include-prs mimetypes override type extension (empty)",
+    "gh search issues --repo python/cpython --include-prs mimetypes add_type replace: PR 164137",
+    "gh search issues --repo python/cpython --include-prs mimetypes guess_extension guess_type inconsistent (empty)",
+    "gh search issues --repo python/cpython --include-prs mimetypes add_type inverse (empty)",
+    "bugforge README: no match for mimetypes"]
+lean:
+  property: PyLean.CoreLibs.MimeMod.ExtensionsLaw
+  theorem: PyLean.CoreLibs.MimeMod.extensionsLaw_refuted

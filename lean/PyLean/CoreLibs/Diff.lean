@@ -15,6 +15,7 @@ import PyLean.CoreLibs.SecretsLib.Diff
 import PyLean.CoreLibs.StatLib.Diff
 import PyLean.CoreLibs.Reprlib.Diff
 import PyLean.CoreLibs.GettextMod.Diff
+import PyLean.CoreLibs.MimeMod.Diff
 
 /-! Differential-testing handler for `corelibs` cases (`"mod": "corelibs"`).
 `fn` is `<area>.<name>`; the area's handler gets `<name>`. -/
@@ -39,7 +40,7 @@ def areas : List (String × Handler) := [
   ("secrets", SecretsLib.handler),
   ("stat", StatLib.handler),
   ("reprlib", Reprlib.handler),
-  ("gettext", GettextMod.handler)
+  ("gettext", GettextMod.handler), ("mimetypes", MimeMod.handler)
 ]
 
 def handler : Handler := fun fn j =>
