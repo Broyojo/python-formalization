@@ -41,7 +41,7 @@ cause: |
   Lib/configparser.py:698-699 calls _read_defaults, :700 sets _allow_unnamed_section. ConfigParser._read_defaults (:1286-1297)
   calls read_dict, that add_section (:1279-1284), and that _validate_value_types, which reads the attribute (:1251-1253).
 possible_fix: |
-  Set self._allow_unnamed_section before the defaults are read.
+  Set self._allow_unnamed_section before the defaults are read; draft in reports/patches/configparser-unnamed-defaults.
 duplicates:
   issues: []
   queries: ["gh search issues --repo python/cpython configparser UNNAMED_SECTION default_section",

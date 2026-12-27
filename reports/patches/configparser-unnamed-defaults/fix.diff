@@ -1,0 +1,43 @@
+diff --git a/Lib/configparser.py b/Lib/configparser.py
+index f28aba7..80c970d 100644
+--- a/Lib/configparser.py
++++ b/Lib/configparser.py
+@@ -767,9 +767,9 @@ class RawConfigParser(MutableMapping):
+             )
+         if converters is not _UNSET:
+             self._converters.update(converters)
++        self._allow_unnamed_section = allow_unnamed_section
+         if defaults:
+             self._read_defaults(defaults)
+-        self._allow_unnamed_section = allow_unnamed_section
+ 
+     def defaults(self):
+         return self._defaults
+diff --git a/Lib/test/test_configparser.py b/Lib/test/test_configparser.py
+index f24d7b8..ce38b21 100644
+--- a/Lib/test/test_configparser.py
++++ b/Lib/test/test_configparser.py
+@@ -2423,6 +2423,15 @@ class SectionlessTestCase(unittest.TestCase):
+         self.assertEqual('1', cfg[configparser.UNNAMED_SECTION]['a'])
+         self.assertEqual('2', cfg[configparser.UNNAMED_SECTION]['b'])
+ 
++    def test_defaults_in_unnamed_section(self):
++        for cls in configparser.RawConfigParser, configparser.ConfigParser:
++            with self.subTest(cls=cls):
++                cfg = cls({'a': '1'},
++                          default_section=configparser.UNNAMED_SECTION,
++                          allow_unnamed_section=True)
++                self.assertEqual({'a': '1'}, cfg.defaults())
++                self.assertEqual([], cfg.sections())
++
+ 
+ class InvalidInputTestCase(unittest.TestCase):
+     """Tests for issue #65697, where configparser will write configs
+diff --git a/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Cp3dUn.rst b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Cp3dUn.rst
+new file mode 100644
+index 0000000..cb7a894
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-27-00-00-00.gh-issue-XXXXXX.Cp3dUn.rst
+@@ -0,0 +1,2 @@
++Fix :exc:`AttributeError` when :class:`configparser.ConfigParser` is created
++with *defaults* and with :const:`!UNNAMED_SECTION` as the *default_section*.
