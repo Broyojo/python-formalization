@@ -3149,7 +3149,78 @@ def law_tar_records(rng):
     assert r.name == "n" and list(tar.pax_headers.items()) == list(d.items())
 
 
-LAWS = {"tar-long-back": (law_tar_long_back, 1), "tar-records": (law_tar_records, 1), "tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
+def tarf_archive(rng):
+    """An archive in memory, its names, and its bytes: names that repeat, links, long names, pax headers, data; now and then with nothing or something else at its end"""
+    f, names, n = io.BytesIO(), [], rng.choice([0, 1, 2, 3, 6])
+    # An archive of a global header alone cannot be opened (gh-149578, fixed on main).
+    with tarfile.open(fileobj=f, mode="w", format=rng.choice([0, 1, 2]), pax_headers=rng.choice([None, {"a": "b"}]) if n else None) as t:
+        for _ in range(n):
+            m = tarfile.TarInfo(rng.choice(["a", "b", "a/b", "d", "d/", "d//", "/", "x" * 100, "y" * 90 + "/z", "\xe9"]))
+            m.type = rng.choice([b"0", b"0", b"5", b"1", b"2", b"7", b"3"])
+            m.linkname = rng.choice(["", "a", "b"])
+            data = rng.randbytes(rng.choice([0, 1, 511, 512, 513])) if m.type in b"07" else b""
+            m.size = len(data)
+            t.addfile(m, io.BytesIO(data))
+            names.append(t.members[-1])
+    b = f.getvalue()
+    end = t.offset - 1024
+    return b[:end] + rng.choice([b"", bytes(512), bytes(1024), bytes(9000), b[end:], b"\1" * 512, b"x" * 100]) if names else b
+
+
+def law_tarf_iter(rng):
+    """The steps of __iter__ give each member once, in order, and then the end, with next, _load, getmembers, getnames, getmember and steps of other generators in between"""
+    b = tarf_archive(rng)
+    open_ = lambda: tarfile.open(fileobj=io.BytesIO(b), mode="r:")
+    key = lambda m: (m.offset, m.name, m.type, m.size, m.offset_data)
+    whole = [key(m) for m in open_().getmembers()]
+    t, others = open_(), []
+
+    def between():
+        for _ in range(rng.choice([0, 0, 1, 1, 2, 3])):
+            c = rng.randrange(7)
+            if c == 0:
+                t.next()
+            elif c == 1 and rng.random() < .3:
+                t._load()
+            elif c == 2 and rng.random() < .3:
+                t.getmembers()
+            elif c == 3 and rng.random() < .3:
+                t.getnames()
+            elif c == 4 and rng.random() < .3:
+                try:
+                    t.getmember(rng.choice(["a", "d/", "none"]))
+                except KeyError:
+                    pass
+            elif c == 5:
+                others.append(iter(t))
+            elif others:
+                next(rng.choice(others), None)
+    between()
+    # As in the law: firstmember is None, or the first member and that is in members
+    got, it = [], iter(t)
+    for m in it:
+        got.append(m)
+        between()
+    assert [key(m) for m in got] == whole and all(a is b for a, b in zip(got, t.members, strict=True)), (got, whole)
+    assert next(it, None) is None
+
+
+def law_tarf_last(rng):
+    """getmember gives the last member with the name, or else with the name without the '/' at its end, or else a KeyError"""
+    t = tarfile.open(fileobj=io.BytesIO(tarf_archive(rng)), mode="r:")
+    if rng.random() < .3:
+        for m in t.members:
+            m.name = rng.choice(["d/", "", "q"])
+    l, name = list(t.getmembers()), rng.choice(["a", "b", "a/b", "d", "d/", "d//", "/", "", "x" * 100, "none", "none/", "y" * 90 + "/z/"])
+    want = [m for m in l if m.name == name] or (name.endswith("/") and [m for m in l if m.name == name.rstrip("/")])
+    try:
+        got = t.getmember(name)
+    except KeyError:
+        got = None
+    assert got is (want[-1] if want else None) and t.members == l
+
+
+LAWS = {"tarf-iter": (law_tarf_iter, 1), "tarf-last": (law_tarf_last, 1), "tar-long-back": (law_tar_long_back, 1), "tar-records": (law_tar_records, 1), "tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
         "zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "gz-inverts": (law_gz_inverts, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),

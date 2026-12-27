@@ -1,0 +1,59 @@
+id: textlibs-tar-next-append
+title: "tarfile: next() on an archive opened in mode 'a' raises AttributeError for firstmember"
+priority: P4
+kind: wrong-exception
+module: textlibs
+files: [Lib/tarfile.py]
+functions: ["TarFile.next", "TarFile.__init__"]
+summary: |
+  TarFile.next() begins with self._check("ra") (Lib/tarfile.py:2934), which lets an archive of mode
+  'a' through, and then looks at self.firstmember. That attribute is set by __init__ only for mode
+  'r' (1889-1891), and the class has none, so next() on an archive that was opened to append raises
+  AttributeError: 'TarFile' object has no attribute 'firstmember'. In mode 'w' the same call gives a
+  clear OSError ("bad operation for mode 'w'"). getmembers(), getmember() and a for loop work in
+  mode 'a', because __init__ has read all members there.
+likelihood: |
+  Low. Who appends to an archive seldom steps through it with next(), and a for loop works.
+maybe_intended: |
+  Partly: the docs describe next() for an archive that is "opened for reading", so a refusal in mode
+  'a' would be right too. An AttributeError for an internal attribute is neither a refusal nor what
+  _check("ra") says.
+reproducer: |
+  import io, tarfile
+  f = io.BytesIO()
+  with tarfile.open(fileobj=f, mode="w") as t:
+      t.addfile(tarfile.TarInfo("a"))
+  def outcome(mode):
+      f.seek(0)
+      t = tarfile.open(fileobj=f, mode=mode)
+      try:
+          return t.next()
+      except Exception as e:
+          return type(e).__name__ + ": " + str(e)
+  r, a = outcome("r"), outcome("a")
+  print(r, "|", a)
+  if isinstance(r, tarfile.TarInfo) and str(a).startswith("AttributeError"):
+      print("REPRODUCED textlibs-tar-next-append")
+expected: |
+  A member or None, as _check("ra") lets the mode through, or OSError("bad operation for mode 'a'").
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe) and 3.14.4 (/usr/bin/python3.14): AttributeError:
+  'TarFile' object has no attribute 'firstmember'. REPRODUCED, twice on each.
+promised_by: |
+  No sentence of the docs. The code itself: _check("ra") at Lib/tarfile.py:2934.
+cause: |
+  Lib/tarfile.py:1889-1891 sets firstmember only for mode 'r'; 2935 reads it in every mode that
+  _check lets through.
+possible_fix: |
+  Set self.firstmember = None before the branches of __init__, or _check("r") in next().
+duplicates:
+  issues: []
+  queries: ["tarfile next append mode firstmember", "firstmember", "TarFile next AttributeError",
+            "TarFile.next", "tarfile iterate opened for append", "bugforge README: no tarfile entry"]
+  note: |
+    Queries run as separate unquoted terms with --include-prs, open and closed. Near, but other
+    defects: gh-157257 (open PR, tracebacks of next), gh-149761, gh-91078 (next on an empty file),
+    gh-60835, gh-102120.
+lean:
+  property: PyLean.TextLibs.Taf.NextAppend
+  theorem: PyLean.TextLibs.Taf.Rw.nextAppend_refuted

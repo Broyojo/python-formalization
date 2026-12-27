@@ -94,17 +94,17 @@ Lib/tarfile.py	1772	1774	TarInfo.isblk	isblk(self)	modelled	tar-info-small
 Lib/tarfile.py	1776	1778	TarInfo.isfifo	isfifo(self)	modelled	tar-info-small	
 Lib/tarfile.py	1780	1781	TarInfo.issparse	issparse(self)	modelled	tar-info-small	
 Lib/tarfile.py	1783	1785	TarInfo.isdev	isdev(self)	modelled	tar-info-small	
-Lib/tarfile.py	1816	1918	TarFile.__init__	__init__(self, name=None, mode='r', fileobj=None, format=None, tarinfo=None, dereference=None, ignore_zeros=None, encoding=None, errors='surrogateescape', pax_headers=None, debug=None, errorlevel=None, copybufsize=None, stream=False, mtime=None)	todo		changed-in-3.15:
-Lib/tarfile.py	1932	2039	TarFile.open	open(cls, name=None, mode='r', fileobj=None, bufsize=RECORDSIZE, **kwargs)	todo		changed-in-3.15:
-Lib/tarfile.py	2042	2047	TarFile.taropen	taropen(cls, name, mode='r', fileobj=None, **kwargs)	todo		
-Lib/tarfile.py	2050	2081	TarFile.gzopen	gzopen(cls, name, mode='r', fileobj=None, compresslevel=6, **kwargs)	todo		changed-in-3.15:
-Lib/tarfile.py	2084	2109	TarFile.bz2open	bz2open(cls, name, mode='r', fileobj=None, compresslevel=9, **kwargs)	todo		
-Lib/tarfile.py	2112	2137	TarFile.xzopen	xzopen(cls, name, mode='r', fileobj=None, preset=None, **kwargs)	todo		
-Lib/tarfile.py	2140	2172	TarFile.zstopen	zstopen(cls, name, mode='r', fileobj=None, level=None, options=None, zstd_dict=None, **kwargs)	todo		
-Lib/tarfile.py	2186	2205	TarFile.close	close(self)	todo		
-Lib/tarfile.py	2207	2218	TarFile.getmember	getmember(self, name)	todo		changed-in-3.15:
-Lib/tarfile.py	2220	2228	TarFile.getmembers	getmembers(self)	todo		
-Lib/tarfile.py	2230	2234	TarFile.getnames	getnames(self)	todo		
+Lib/tarfile.py	1816	1918	TarFile.__init__	__init__(self, name=None, mode='r', fileobj=None, format=None, tarinfo=None, dereference=None, ignore_zeros=None, encoding=None, errors='surrogateescape', pax_headers=None, debug=None, errorlevel=None, copybufsize=None, stream=False, mtime=None)	todo		awaiting re-review: tarf-next-append,tarf-init
+Lib/tarfile.py	1932	2039	TarFile.open	open(cls, name=None, mode='r', fileobj=None, bufsize=RECORDSIZE, **kwargs)	todo		awaiting re-review: tarf-open
+Lib/tarfile.py	2042	2047	TarFile.taropen	taropen(cls, name, mode='r', fileobj=None, **kwargs)	todo		awaiting re-review: tarf-init
+Lib/tarfile.py	2050	2081	TarFile.gzopen	gzopen(cls, name, mode='r', fileobj=None, compresslevel=6, **kwargs)	todo		awaiting re-review: tarf-compressed
+Lib/tarfile.py	2084	2109	TarFile.bz2open	bz2open(cls, name, mode='r', fileobj=None, compresslevel=9, **kwargs)	todo		awaiting re-review: tarf-compressed
+Lib/tarfile.py	2112	2137	TarFile.xzopen	xzopen(cls, name, mode='r', fileobj=None, preset=None, **kwargs)	todo		awaiting re-review: tarf-compressed
+Lib/tarfile.py	2140	2172	TarFile.zstopen	zstopen(cls, name, mode='r', fileobj=None, level=None, options=None, zstd_dict=None, **kwargs)	todo		awaiting re-review: tarf-compressed
+Lib/tarfile.py	2186	2205	TarFile.close	close(self)	todo		awaiting re-review: tarf-small
+Lib/tarfile.py	2207	2218	TarFile.getmember	getmember(self, name)	todo		awaiting re-review: tarf-find,tarf-iter-once,tarf-last
+Lib/tarfile.py	2220	2228	TarFile.getmembers	getmembers(self)	todo		awaiting re-review: tarf-find,tarf-iter-once
+Lib/tarfile.py	2230	2234	TarFile.getnames	getnames(self)	todo		awaiting re-review: tarf-find,tarf-iter-once
 Lib/tarfile.py	2236	2340	TarFile.gettarinfo	gettarinfo(self, name=None, arcname=None, fileobj=None)	todo		changed-in-3.15:
 Lib/tarfile.py	2342	2384	TarFile.list	list(self, verbose=True, *, members=None)	todo		
 Lib/tarfile.py	2386	2435	TarFile.add	add(self, name, arcname=None, recursive=True, *, filter=None)	todo		
@@ -129,15 +129,15 @@ Lib/tarfile.py	2804	2870	TarFile.makelink_with_filter	makelink_with_filter(self,
 Lib/tarfile.py	2872	2904	TarFile.chown	chown(self, tarinfo, targetpath, numeric_owner)	todo		
 Lib/tarfile.py	2906	2914	TarFile.chmod	chmod(self, tarinfo, targetpath)	todo		
 Lib/tarfile.py	2916	2927	TarFile.utime	utime(self, tarinfo, targetpath)	todo		
-Lib/tarfile.py	2930	2992	TarFile.next	next(self)	todo		
-Lib/tarfile.py	2997	3035	TarFile._getmember	_getmember(self, name, tarinfo=None, normalize=False)	todo		
-Lib/tarfile.py	3037	3044	TarFile._load	_load(self)	todo		
-Lib/tarfile.py	3046	3053	TarFile._check	_check(self, mode=None)	todo		
-Lib/tarfile.py	3055	3072	TarFile._find_link_target	_find_link_target(self, tarinfo)	todo		
-Lib/tarfile.py	3074	3103	TarFile.__iter__	__iter__(self)	todo		
-Lib/tarfile.py	3105	3109	TarFile._dbg	_dbg(self, level, msg)	todo		
-Lib/tarfile.py	3111	3113	TarFile.__enter__	__enter__(self)	todo		
-Lib/tarfile.py	3115	3123	TarFile.__exit__	__exit__(self, type, value, traceback)	todo		
-Lib/tarfile.py	3129	3145	is_tarfile	is_tarfile(name)	todo		
+Lib/tarfile.py	2930	2992	TarFile.next	next(self)	todo		awaiting re-review: tarf-next,tarf-next-append,tarf-iter-once
+Lib/tarfile.py	2997	3035	TarFile._getmember	_getmember(self, name, tarinfo=None, normalize=False)	todo		awaiting re-review: tarf-find,tarf-last
+Lib/tarfile.py	3037	3044	TarFile._load	_load(self)	todo		awaiting re-review: tarf-next,tarf-iter-once
+Lib/tarfile.py	3046	3053	TarFile._check	_check(self, mode=None)	todo		awaiting re-review: tarf-small
+Lib/tarfile.py	3055	3072	TarFile._find_link_target	_find_link_target(self, tarinfo)	todo		awaiting re-review: tarf-find
+Lib/tarfile.py	3074	3103	TarFile.__iter__	__iter__(self)	todo		awaiting re-review: tarf-iter,tarf-iter-once
+Lib/tarfile.py	3105	3109	TarFile._dbg	_dbg(self, level, msg)	todo		awaiting re-review: tarf-small
+Lib/tarfile.py	3111	3113	TarFile.__enter__	__enter__(self)	todo		awaiting re-review: tarf-small
+Lib/tarfile.py	3115	3123	TarFile.__exit__	__exit__(self, type, value, traceback)	todo		awaiting re-review: tarf-small
+Lib/tarfile.py	3129	3145	is_tarfile	is_tarfile(name)	todo		awaiting re-review: tarf-module
 Lib/tarfile.py	3150	3246	main	main()	todo		changed-in-3.15: candidates:calstat-calendar-main-checks,calstat-calendar-main-month-output
-Lib/tarfile.py	3249	3255	__getattr__	__getattr__(name)	todo		changed-in-3.15: new function
+Lib/tarfile.py	3249	3255	__getattr__	__getattr__(name)	todo		awaiting re-review: tarf-module
