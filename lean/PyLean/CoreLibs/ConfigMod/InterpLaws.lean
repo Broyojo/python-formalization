@@ -541,7 +541,7 @@ theorem setGetLaw_proven : SetGetLaw := by
             dsimp only; rw [this]; unfold extendedSet extendedKey; rw [show cs "${" = 36 :: [123] from rfl]; dsimp only; rw [check_esc, then_pure]
         rw [this, then_ok]; exact k1
     unfold TypesIs
-    rw [if_neg (by simp), if_neg (by simp), if_neg (by simp)]
+    rw [if_neg (by simp), if_neg (by simp), if_neg (by simp), if_neg (by simp)]
     dsimp only
     split
     · rw [truth_str, then_ok]; split

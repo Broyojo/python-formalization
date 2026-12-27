@@ -337,7 +337,7 @@ def run_op(p, name, a):
         "get": lambda: outcome(lambda: p.get(d[0], d[1], raw=a[2], vars=d[3], **kwargs(a, 4)), oenc),
         "getattr": lambda: outcome(lambda: getattr(p, txt(a[5]))(d[0], d[1], raw=a[2], vars=d[3], **kwargs(a, 4)), oenc),
         "items": lambda: outcome(lambda: p.items(*([] if a[0] is None else [dec(a[0][0])]), raw=a[1], vars=d[2]),
-                                 lambda r: "view" if type(r).__name__ == "ItemsView" else [[cps(k), enc(v)] for k, v in r]),
+                                 lambda r: [[enc(k), v.num] for k, v in r] if type(r).__name__ == "ItemsView" else [[cps(k), enc(v)] for k, v in r]),
         "popitem": lambda: outcome(p.popitem, lambda r: [enc(r[0]), r[1].num]),
         "has_option": lambda: outcome(lambda: p.has_option(d[0], d[1]), ident),
         "set": lambda: outcome(lambda: p.set(d[0], d[1], d[2]), ident),
@@ -544,7 +544,7 @@ def fallback(rng):
 def gen_program(rng):
     args = {"delimiters": [cps(d) for d in rng.choice(DELIMS)], "comment_prefixes": [cps(d) for d in rng.choice(COMMENTS)], "inline_comment_prefixes": [cps(d) for d in rng.choice(INLINE)],
             "allow_no_value": rng.random() < .4, "strict": rng.random() < .6, "empty_lines_in_values": rng.random() < .65, "allow_unnamed_section": rng.random() < .35,
-            "default_section": S("DEFAULT") if rng.random() < .85 else rng.choice([S("a"), S("common"), None, S("")]),
+            "default_section": S("DEFAULT") if rng.random() < .85 else rng.choice([S("a"), S("common"), None, S(""), "U", "U"]),
             "interpolation": rng.choice(["unset"] * 5 + ["none", "plain", "basic", "basic", "extended", "extended", "extended", "user"]),
             "converters": None, "defaults": None}
     if rng.random() < .01:

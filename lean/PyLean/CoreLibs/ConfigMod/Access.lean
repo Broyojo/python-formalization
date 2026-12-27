@@ -23,6 +23,7 @@ def sections : M ω U (List (Obj U)) := do return (← peek).sections.map (·.1)
 /-- `RawConfigParser.add_section`, :710-726. -/
 def addSection (sec : Obj U) : M ω U Unit := do
   if sec = C.dflt then do let r ← reprM W sec; fail "ValueError" (ofStr (cs "Invalid section name: " ++ r))
+  else if sec = .unnamed ∧ ¬ C.ready then notYet W
   else if sec = .unnamed ∧ ¬ C.allowUnnamed then raise (.cfg unnamedDisabledError)
   else if ((← peek).sections.lookup sec).isSome then cfg (dupSectionError W sec .none .none)
   else do
@@ -111,11 +112,14 @@ def interpolate (n : Nat) : Obj U → Obj U → Obj U → List (Dict U) → M ω
   beforeGet W (fun s o v => getRaw W C n s o (some v)) (fun s o => getRaw W C n s o none) (itemsRaw W C n)
 def get (n : Nat) (sec opt : Obj U) (raw : Bool) (vars : Obj U) (fallback : Option (Obj U)) : M ω U (Obj U) :=
   getWith W C (interpolate W C n) n sec opt raw vars fallback
-/-- `items`, :889-917. Without a section it is the view of `Mapping.items()`, none here. -/
-def items (n : Nat) (sec : Option (Obj U)) (raw : Bool) (vars : Obj U) : M ω U (Option (Dict U)) :=
+/-- What `items` gives: the list of a section, or a new `ItemsView` of the parser, which has nothing in it but the parser. -/
+inductive Items (U : Type) where | list (d : Dict U) | view
+  deriving DecidableEq, Repr
+/-- `items`, :889-917. Without a section it is `Mapping.items()`, Lib/_collections_abc.py:811-813. -/
+def items (n : Nat) (sec : Option (Obj U)) (raw : Bool) (vars : Obj U) : M ω U (Items U) :=
   match sec with
-  | none => return none
-  | some sec => do let l ← itemsWith W C (interpolate W C n) n sec raw vars; return some l
+  | none => return .view
+  | some sec => do let l ← itemsWith W C (interpolate W C n) n sec raw vars; return .list l
 /-- `_get`, :860-861, for a method `get`. -/
 def getConverted (get : Obj U → Obj U → Bool → Obj U → Option (Obj U) → M ω U (Obj U)) (sec : Obj U) (conv : Obj U → M ω U (Obj U)) (opt : Obj U)
     (raw : Bool) (vars : Obj U) : M ω U (Obj U) := do
@@ -138,9 +142,11 @@ def convertToBoolean : Obj U → M ω U (Obj U)
     | some b => return b
     | none => fail "ValueError" (ofStr (cs "Not a boolean: " ++ s))
   | o => noAttr W o "lower"
-/-- `getint`, `getfloat`, :874-882: `conv` is `int` or `float`; `getboolean`, :884-887. -/
-def getNumber (get : Obj U → Obj U → Bool → Obj U → Option (Obj U) → M ω U (Obj U)) (conv : Obj U) (sec opt : Obj U) (raw : Bool) (vars : Obj U)
-    (fallback : Option (Obj U)) : M ω U (Obj U) := getConv W get sec opt (fun v => run (W.call conv v)) raw vars fallback
+/-- `getint`, :874-877; `getfloat`, :879-882; `getboolean`, :884-887. -/
+def getInt (get : Obj U → Obj U → Bool → Obj U → Option (Obj U) → M ω U (Obj U)) (sec opt : Obj U) (raw : Bool) (vars : Obj U)
+    (fallback : Option (Obj U)) : M ω U (Obj U) := getConv W get sec opt (fun v => run (W.int v)) raw vars fallback
+def getFloat (get : Obj U → Obj U → Bool → Obj U → Option (Obj U) → M ω U (Obj U)) (sec opt : Obj U) (raw : Bool) (vars : Obj U)
+    (fallback : Option (Obj U)) : M ω U (Obj U) := getConv W get sec opt (fun v => run (W.float v)) raw vars fallback
 def getBoolean (get : Obj U → Obj U → Bool → Obj U → Option (Obj U) → M ω U (Obj U)) (sec opt : Obj U) (raw : Bool) (vars : Obj U)
     (fallback : Option (Obj U)) : M ω U (Obj U) := getConv W get sec opt (convertToBoolean W C) raw vars fallback
 
@@ -206,6 +212,11 @@ def popItem : M ω U (Obj U × Proxy U) := do
 /-- `__len__`, :1056-1057, and `__iter__`, :1059-1061. -/
 def length : M ω U Nat := do return (← peek).sections.length + 1
 def iterKeys : M ω U (List (Obj U)) := do return C.dflt :: (← peek).sections.map (·.1)
+/-- What iterating the view of `items()` gives, if the parser is as it is now, Lib/_collections_abc.py:882-884: `(key, parser[key])` for each key of the parser. -/
+def viewPairs : List (Obj U) → M ω U (List (Obj U × Proxy U))
+  | [] => return []
+  | k :: ks => do let p ← getItem C k; let l ← viewPairs ks; return (k, p) :: l
+def viewList : M ω U (List (Obj U × Proxy U)) := do let ks ← iterKeys C; viewPairs C ks
 /-- `__setitem__`, :1033-1044, for the method `read_dict` applied to `{key: value}`. -/
 def setItem (readDict1 : Obj U → Obj U → M ω U Unit) (key value : Obj U) : M ω U Unit := do
   let same ← (if ← containsKey C key then do let p ← getItem C key; return decide (value = .proxy p.id) else return false)
@@ -219,7 +230,7 @@ def setItem (readDict1 : Obj U → Obj U → M ω U Unit) (key value : Obj U) : 
 /-- `_validate_value_types`, :1242-1261. -/
 def validateTypes (sec opt value : Obj U) : M ω U Unit := do
   (match sec with
-    | .unnamed => if ¬ C.allowUnnamed then raise (.cfg unnamedDisabledError) else return ()
+    | .unnamed => if ¬ C.ready then notYet W else if ¬ C.allowUnnamed then raise (.cfg unnamedDisabledError) else return ()
     | .str _ => return ()
     | _ => fail "TypeError" "section names must be strings or UNNAMED_SECTION" : M ω U Unit)
   (match opt with
@@ -381,7 +392,7 @@ def init (dfltInterp : Interp) (readDefaults : Conf U → Obj U → M ω U Unit)
     | .inst i => change fun s => { s with interp := i }
     | .other o => fail "TypeError" ("interpolation= must be None or an instance of Interpolation; got an object of type " ++ typeText W o) : M ω U Unit)
   (match a.converters with | some l => convUpdate W C l | none => return () : M ω U Unit)
-  if ← truth W a.defaults then do readDefaults C a.defaults; return C else return C
+  if ← truth W a.defaults then do readDefaults { C with ready := false } a.defaults; return C else return C
 
 /-! ### `write`, :963-1003 and :1231-1240 -/
 

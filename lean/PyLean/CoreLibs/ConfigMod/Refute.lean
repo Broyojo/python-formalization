@@ -39,6 +39,8 @@ def W0 : World PStr Empty Unit Unit where
   beforeWrite _ _ v s := (.ok v, s.ext)
   className := "ConfigParser"
   call _ o s := (.ok o, s.ext)
+  int o s := (.ok o, s.ext)
+  float o s := (.ok o, s.ext)
   classAttr _ := none
   dir s := (.ok [], s.ext)
   callable _ s := (.ok true, s.ext)
@@ -113,6 +115,8 @@ def W1 : World PStr Unit Unit Unit where
   beforeWrite _ _ v s := (.ok v, s.ext)
   className := "ConfigParser"
   call _ o s := (.ok o, s.ext)
+  int o s := (.ok o, s.ext)
+  float o s := (.ok o, s.ext)
   classAttr _ := none
   dir s := (.ok [], s.ext)
   callable _ s := (.ok true, s.ext)
@@ -126,7 +130,7 @@ theorem varsReach_refuted : ¬ VarsReach := by
 
 /-- `items` gives each option the value that `get` gives. -/
 def ItemsAsGet : Prop := ∀ (ω U F I : Type) [DecidableEq U] (W : World ω U F I) (f : PStr → PStr), Pure W f → (∀ o, f (f o) = f o) → ∀ (a : Args U) (n : Nat) (sec o : PStr) (s s1 : St ω U) (l : Dict U) (v : Obj U),
-  items W a.conf n (some (.str sec)) false .none s = (.ok (some l), s1) → (o, v) ∈ l → f o = o → get W a.conf n (.str sec) (.str o) false .none none s = (.ok v, s1)
+  items W a.conf n (some (.str sec)) false .none s = (.ok (.list l), s1) → (o, v) ∈ l → f o = o → get W a.conf n (.str sec) (.str o) false .none none s = (.ok v, s1)
 /-- `optionxform` replaced by one that gives the name itself, as the docs show. -/
 def W2 : World PStr Empty Unit Unit := { W0 with xform := fun o s => match o with | .str t => (.ok t, s.ext) | _ => (.error (.py (.named "AttributeError" "lower")), s.ext) }
 theorem itemsAsGet_refuted : ¬ ItemsAsGet := by

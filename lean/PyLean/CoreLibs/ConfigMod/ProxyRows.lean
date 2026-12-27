@@ -147,14 +147,14 @@ theorem convs_iff : ∀ (l : List (Obj U × Obj U)) (s : St ω U) (R : Out (Exc 
 def InterpArg.pick (dfltInterp : Interp) : InterpArg U → Option Interp
   | .unset => some dfltInterp | .none => some .plain | .inst i => some i | .other _ => Option.none
 /-- A new parser: everything empty; the getters of the class; the proxy of the default section; an `interpolation` that is no Interpolation is a TypeError with
-its type; the converters; then the defaults, if they are true. -/
+its type; the converters; then the defaults, if they are true, read by a parser that has no `_allow_unnamed_section` yet. -/
 def InitIs (dfltInterp : Interp) (readDefaults : Conf U → Obj U → M ω U Unit) (a : Args U) (s : St ω U) (R : Out (Exc U) (St ω U) (Conf U)) : Prop :=
   ConvInitIs W { s with sections := [], defaults := [], proxies := [], convs := [], attrs := [] } R fun s => ProxyIs W a.dflt s R fun p s =>
     match a.interp.pick dfltInterp with
     | none => R = (.error (excOf "TypeError" ("interpolation= must be None or an instance of Interpolation; got an object of type " ++
         (match a.interp with | .other o => typeText W o | _ => ""))), { s with proxies := put a.dflt p s.proxies })
     | some i => ConvsAre W a.conf (a.converters.getD []) { s with proxies := put a.dflt p s.proxies, interp := i } R fun s =>
-      Then (truth W a.defaults s) R fun b s => if b then Then (readDefaults a.conf a.defaults s) R fun _ s => R = (.ok a.conf, s) else R = (.ok a.conf, s)
+      Then (truth W a.defaults s) R fun b s => if b then Then (readDefaults { a.conf with ready := false } a.defaults s) R fun _ s => R = (.ok a.conf, s) else R = (.ok a.conf, s)
 theorem init_iff (dfltInterp : Interp) (readDefaults : Conf U → Obj U → M ω U Unit) (a : Args U) (s : St ω U) (R : Out (Exc U) (St ω U) (Conf U)) :
     InitIs W dfltInterp readDefaults a s R ↔ R = init W dfltInterp readDefaults a s := by
   unfold InitIs init setProxy; refine Iff.trans ?_ (then_last ..); steps

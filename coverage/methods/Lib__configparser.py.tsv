@@ -33,10 +33,10 @@ Lib/configparser.py	582	585	_Line.__init__	__init__(self, val, comments)	modelle
 Lib/configparser.py	589	600	_CommentSpec.__init__	__init__(self, full_prefixes, inline_prefixes)	modelled	configparser-comments	
 Lib/configparser.py	602	603	_CommentSpec.strip	strip(self, text)	modelled	configparser-comments	
 Lib/configparser.py	605	606	_CommentSpec.wrap	wrap(self, text)	modelled	configparser-comments	
-Lib/configparser.py	656	700	RawConfigParser.__init__	__init__(self, defaults=None, dict_type=_default_dict, allow_no_value=False, *, delimiters=('=', ':'), comment_prefixes=('#', ';'), inline_comment_prefixes=None, strict=True, empty_lines_in_values=True, default_section=DEFAULTSECT, interpolation=_UNSET, converters=_UNSET, allow_unnamed_section=False)	modelled	configparser-init	
+Lib/configparser.py	656	700	RawConfigParser.__init__	__init__(self, defaults=None, dict_type=_default_dict, allow_no_value=False, *, delimiters=('=', ':'), comment_prefixes=('#', ';'), inline_comment_prefixes=None, strict=True, empty_lines_in_values=True, default_section=DEFAULTSECT, interpolation=_UNSET, converters=_UNSET, allow_unnamed_section=False)	todo		awaiting re-review: configparser-init,configparser-init-complete
 Lib/configparser.py	702	703	RawConfigParser.defaults	defaults(self)	modelled	configparser-constant-bodies	
 Lib/configparser.py	705	708	RawConfigParser.sections	sections(self)	modelled	configparser-sections-look	
-Lib/configparser.py	710	726	RawConfigParser.add_section	add_section(self, section)	modelled	configparser-sections-change	
+Lib/configparser.py	710	726	RawConfigParser.add_section	add_section(self, section)	todo		awaiting re-review: configparser-sections-change
 Lib/configparser.py	728	733	RawConfigParser.has_section	has_section(self, section)	modelled	configparser-sections-look	
 Lib/configparser.py	735	742	RawConfigParser.options	options(self, section)	modelled	configparser-options	
 Lib/configparser.py	744	769	RawConfigParser.read	read(self, filenames, encoding=None)	modelled	configparser-read-files	
@@ -46,10 +46,10 @@ Lib/configparser.py	791	821	RawConfigParser.read_dict	read_dict(self, dictionary
 Lib/configparser.py	823	858	RawConfigParser.get	get(self, section, option, *, raw=False, vars=None, fallback=_UNSET)	modelled	configparser-get,configparser-interpolation-ends,configparser-set-get-law	
 Lib/configparser.py	860	861	RawConfigParser._get	_get(self, section, conv, option, **kwargs)	modelled	configparser-convert	
 Lib/configparser.py	863	871	RawConfigParser._get_conv	_get_conv(self, section, option, conv, *, raw=False, vars=None, fallback=_UNSET, **kwargs)	modelled	configparser-convert	
-Lib/configparser.py	874	877	RawConfigParser.getint	getint(self, section, option, *, raw=False, vars=None, fallback=_UNSET, **kwargs)	todo		withdrawn: configparser-convert has one conjunct for getint and getfloat, `getNumber W get conv` for every object conv, and nothing says that conv is int here and float there: getint with float, with str or with the identity satisfies it. The rest (raw, vars, fallback, NoSectionError and NoOptionError) is right (Lib/configparser.py:874-877). Needed: int and float as two calls of World, getint and getfloat as two functions with the fixed converter, one conjunct for each, and the difftest on both
-Lib/configparser.py	879	882	RawConfigParser.getfloat	getfloat(self, section, option, *, raw=False, vars=None, fallback=_UNSET, **kwargs)	todo		withdrawn: configparser-convert has one conjunct for getint and getfloat, `getNumber W get conv` for every object conv, and nothing says that conv is float here and int there: getfloat with int, with str or with the identity satisfies it. The rest (raw, vars, fallback, NoSectionError and NoOptionError) is right (Lib/configparser.py:879-882). Needed: int and float as two calls of World, getint and getfloat as two functions with the fixed converter, one conjunct for each, and the difftest on both
+Lib/configparser.py	874	877	RawConfigParser.getint	getint(self, section, option, *, raw=False, vars=None, fallback=_UNSET, **kwargs)	todo		awaiting re-review: configparser-numbers
+Lib/configparser.py	879	882	RawConfigParser.getfloat	getfloat(self, section, option, *, raw=False, vars=None, fallback=_UNSET, **kwargs)	todo		awaiting re-review: configparser-numbers
 Lib/configparser.py	884	887	RawConfigParser.getboolean	getboolean(self, section, option, *, raw=False, vars=None, fallback=_UNSET, **kwargs)	modelled	configparser-convert	
-Lib/configparser.py	889	917	RawConfigParser.items	items(self, section=_UNSET, raw=False, vars=None)	todo		withdrawn: configparser-get states `itemsWith`, the body for a section (Lib/configparser.py:902-917), which is right; the branch :900-901 is not modelled: `items` gives none for it and no theorem names it, so that parser.items() could give anything. That call is ordinary and documented (Doc/library/configparser.rst:1214-1218: section_name, section_proxy pairs with the default section). Needed: for no section the pairs (key, parser[key]) for the default section and then the sections in order, raw and vars not looked at and nothing changed, or at least what list() of the view gives, as was done for __iter__; the statement over `items` itself, not `itemsWith`; the difftest on the pairs, where it now compares the word 'view'
+Lib/configparser.py	889	917	RawConfigParser.items	items(self, section=_UNSET, raw=False, vars=None)	todo		awaiting re-review: configparser-items,configparser-items-as-get
 Lib/configparser.py	919	930	RawConfigParser.popitem	popitem(self)	modelled	configparser-sections-change	
 Lib/configparser.py	932	933	RawConfigParser.optionxform	optionxform(self, optionstr)	modelled	configparser-options	
 Lib/configparser.py	935	947	RawConfigParser.has_option	has_option(self, section, option)	modelled	configparser-options	
@@ -75,10 +75,10 @@ Lib/configparser.py	1198	1202	RawConfigParser._read_defaults	_read_defaults(self
 Lib/configparser.py	1204	1222	RawConfigParser._unify_values	_unify_values(self, section, vars)	modelled	configparser-get	
 Lib/configparser.py	1224	1229	RawConfigParser._convert_to_boolean	_convert_to_boolean(self, value)	modelled	configparser-convert	
 Lib/configparser.py	1231	1240	RawConfigParser._validate_key_contents	_validate_key_contents(self, key)	modelled	configparser-write,configparser-write-read-law	
-Lib/configparser.py	1242	1261	RawConfigParser._validate_value_types	_validate_value_types(self, *, section='', option='', value='')	modelled	configparser-types	
+Lib/configparser.py	1242	1261	RawConfigParser._validate_value_types	_validate_value_types(self, *, section='', option='', value='')	todo		awaiting re-review: configparser-types
 Lib/configparser.py	1264	1265	RawConfigParser.converters	converters(self)	modelled	configparser-constant-bodies	
 Lib/configparser.py	1273	1277	ConfigParser.set	set(self, section, option, value=None)	modelled	configparser-types,configparser-set-get-law	
-Lib/configparser.py	1279	1284	ConfigParser.add_section	add_section(self, section)	modelled	configparser-types	
+Lib/configparser.py	1279	1284	ConfigParser.add_section	add_section(self, section)	todo		awaiting re-review: configparser-types
 Lib/configparser.py	1286	1297	ConfigParser._read_defaults	_read_defaults(self, defaults)	modelled	configparser-read-dict	
 Lib/configparser.py	1303	1310	SectionProxy.__init__	__init__(self, parser, name)	modelled	configparser-proxy	
 Lib/configparser.py	1312	1313	SectionProxy.__repr__	__repr__(self)	modelled	configparser-proxy	
@@ -96,5 +96,5 @@ Lib/configparser.py	1380	1387	ConverterMapping.__init__	__init__(self, parser)	m
 Lib/configparser.py	1389	1390	ConverterMapping.__getitem__	__getitem__(self, key)	modelled	configparser-converters	
 Lib/configparser.py	1392	1406	ConverterMapping.__setitem__	__setitem__(self, key, value)	modelled	configparser-converters	
 Lib/configparser.py	1408	1420	ConverterMapping.__delitem__	__delitem__(self, key)	modelled	configparser-converters	
-Lib/configparser.py	1422	1423	ConverterMapping.__iter__	__iter__(self)	todo		withdrawn: in configparser-converters the names that iterating gives are any list with the right members and length, so that a reversed or sorted one satisfies it, though the entry says exact; the order is that of the dict _data (Lib/configparser.py:1422-1423). Needed: convKeys s = (.ok (s.convs.map (·.1)), s), as in the proof. The other five functions of the entry are pinned
+Lib/configparser.py	1422	1423	ConverterMapping.__iter__	__iter__(self)	todo		awaiting re-review: configparser-converters
 Lib/configparser.py	1425	1426	ConverterMapping.__len__	__len__(self)	modelled	configparser-converters	

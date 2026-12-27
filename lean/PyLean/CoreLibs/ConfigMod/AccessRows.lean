@@ -11,17 +11,21 @@ set_option linter.unusedSimpArgs false
 section
 variable {ω U F I α β : Type} [DecidableEq U] (W : World ω U F I) (C : Conf U)
 
+theorem then_notYet {γ : Type} (s : St ω U) (R : Out (Exc U) (St ω U) β) (k : γ → St ω U → Prop) :
+    Then ((notYet W : M ω U γ) s) R k ↔ R = (.error (excOf "AttributeError" ("'" ++ W.className ++ "' object has no attribute '_allow_unnamed_section'")), s) := then_error _ s R k
+
 /-! ### Sections -/
 
 /-- `add_section`: the default section is a ValueError; UNNAMED_SECTION, unless it is allowed, and a section that is there are errors; else a new empty dict
 with a proxy. If the making of the proxy fails, the section stays without one. -/
 def AddIs (sec : Obj U) (s : St ω U) (R : Out (Exc U) (St ω U) β) (k : St ω U → Prop) : Prop :=
   if sec = C.dflt then Then (reprM W sec s) R fun r s => R = (.error (excOf "ValueError" (ofStr (cs "Invalid section name: " ++ r))), s)
+  else if sec = .unnamed ∧ ¬ C.ready then R = (.error (excOf "AttributeError" ("'" ++ W.className ++ "' object has no attribute '_allow_unnamed_section'")), s)
   else if sec = .unnamed ∧ ¬ C.allowUnnamed then R = (.error (.cfg unnamedDisabledError), s)
   else if (s.sections.lookup sec).isSome then Then (dupSectionError W sec .none .none s) R fun e s => R = (.error (.cfg e), s)
   else ProxyIs W sec { s with sections := put sec [] s.sections } R fun p s => k { s with proxies := put sec p s.proxies }
 theorem add_iff (sec : Obj U) (s : St ω U) (R : Out (Exc U) (St ω U) β) (k : St ω U → Prop) : AddIs W C sec s R k ↔ Then (addSection W C sec s) R fun _ s => k s := by
-  unfold AddIs addSection setSection setProxy; steps; simp only [proxy_iff]
+  unfold AddIs addSection setSection setProxy; steps; simp only [proxy_iff, then_notYet]
 /-- `options`: the names in the section in their order, then those of the defaults that are not in it. -/
 def OptionsAre (sec : Obj U) (s : St ω U) (R : Out (Exc U) (St ω U) β) (k : List PStr → St ω U → Prop) : Prop :=
   match s.sections.lookup sec with
@@ -323,7 +327,8 @@ instance (o : Obj U) : Decidable (∃ t, o = .str t) := match o with
 /-- `_validate_value_types`: the section, the option and the value are looked at in this order. A value that is no str passes only if `allow_no_value` is
 true and it is false; its truth is asked for only then. -/
 def TypesIs (sec opt value : Obj U) (s : St ω U) (R : Out (Exc U) (St ω U) β) (k : St ω U → Prop) : Prop :=
-  if sec = .unnamed ∧ ¬ C.allowUnnamed then R = (.error (.cfg unnamedDisabledError), s)
+  if sec = .unnamed ∧ ¬ C.ready then R = (.error (excOf "AttributeError" ("'" ++ W.className ++ "' object has no attribute '_allow_unnamed_section'")), s)
+  else if sec = .unnamed ∧ ¬ C.allowUnnamed then R = (.error (.cfg unnamedDisabledError), s)
   else if sec ≠ .unnamed ∧ ¬ (∃ t, sec = .str t) then R = (.error (excOf "TypeError" "section names must be strings or UNNAMED_SECTION"), s)
   else if ¬ (∃ t, opt = .str t) then R = (.error (excOf "TypeError" "option keys must be strings"), s)
   else
@@ -339,7 +344,8 @@ theorem types_iff (sec opt value : Obj U) (s : St ω U) (R : Out (Exc U) (St ω 
     intro s; cases value <;> simp <;> steps
   cases sec with
   | unnamed =>
-    by_cases h : C.allowUnnamed = true <;> simp only [h, true_and, not_true, not_false_eq_true, ne_eq, false_and, ite_true, ite_false, Bool.false_eq_true] <;> steps
+    by_cases h0 : C.ready = true <;> by_cases h : C.allowUnnamed = true <;> simp only [h0, h, true_and, not_true, not_false_eq_true, ne_eq, false_and, ite_true, ite_false, Bool.false_eq_true] <;> steps
+    any_goals (rw [then_notYet])
     simp only [hv]
     cases opt <;> simp only [reduceCtorEq, exists_false, not_false_eq_true, ite_true, Obj.str.injEq, exists_eq', not_true, ite_false] <;> steps
     cases C.allowNoValue <;> simp only [ite_true, ite_false, Bool.false_eq_true, not_true, not_false_eq_true] <;> cases value <;> exact Iff.rfl

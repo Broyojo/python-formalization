@@ -111,6 +111,8 @@ def base (cls xf : String) : World Ext U Nat Nat where
   call f v := match f with
     | .other u => op s!"call {show_ f} {show_ v}" fun e => (.ok (.other ⟨"o", u.id⟩), e)
     | o => quiet fun e => (.error (ty s!"'{tyName o}' object is not callable"), e)
+  int v := op s!"call conv70 {show_ v}" fun e => (.ok (.other ⟨"o", 70⟩), e)
+  float v := op s!"call conv71 {show_ v}" fun e => (.ok (.other ⟨"o", 71⟩), e)
   className := cls
   classAttr n := if n = cs "getint" then some (.other ⟨"meth", 0⟩) else if n = cs "getfloat" then some (.other ⟨"meth", 1⟩) else if n = cs "getboolean" then some (.other ⟨"meth", 2⟩) else none
   dir := quiet fun e => (.ok ([cs "BOOLEAN_STATES", cs "get", cs "getboolean", cs "getfloat", cs "getint", cs "getoff", cs "items"]), e)
@@ -183,7 +185,8 @@ def Cls.rd (c : Cls) := fun f o => read c.W c.C (nextLine c.W) f o N
 def Cls.impl (c : Cls) : Obj U → Obj U → Obj U → Bool → Obj U → Option (Obj U) → M Ext U (Obj U)
   | .getter v => fun s o raw vars fb => getConv c.W c.get s o (fun x => run (c.W.call v x)) raw vars fb
   | .other ⟨_, 2⟩ => getBoolean c.W c.C c.get
-  | .other ⟨_, k⟩ => getNumber c.W c.get (.other ⟨"conv", 70 + k⟩)
+  | .other ⟨_, 0⟩ => getInt c.W c.get
+  | .other ⟨_, _⟩ => getFloat c.W c.get
   | _ => c.get
 def opt? (j : Json) : Except String (Option (Obj U)) := match j with
   | .arr #[x] => do return some (← decObj x)
@@ -212,7 +215,10 @@ def step (c : Cls) (name : String) (a : List Json) : Except String (S → Json �
     go objJ (do let f ← getAttr W g; c.impl f sec op raw vars fb)
   | "items" => do
     let sec ← opt? (a.getD 0 .null)
-    go (fun | none => "view" | some d => dictJ d) (items W C N sec (← b 1) (← o 2))
+    let raw ← b 1; let vars ← o 2
+    .ok fun s => match items W C N sec raw vars s with
+      | (.ok .view, s) => let (r, s) := viewList C s; (outJ (fun l => .arr (l.map pr).toArray) r, s)
+      | (r, s) => (outJ (fun | .view => .null | .list d => dictJ d) r, s)
   | "popitem" => go pr (popItem C)
   | "has_option" => do go Json.bool (hasOption W C (← o 0) (← o 1))
   | "set" => do go unitJ (c.set (← o 0) (← o 1) (← o 2))

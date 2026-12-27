@@ -135,6 +135,9 @@ structure World (ω U F I : Type) where
   className : String
   /-- `f(o)` for any object `f`; the attributes `get...` of the class of the parser. -/
   call : Obj U → Obj U → Op ω U (Obj U)
+  /-- `int(o)` and `float(o)`: two calls, with any value. -/
+  int : Obj U → Op ω U (Obj U)
+  float : Obj U → Op ω U (Obj U)
   classAttr : PStr → Option (Obj U)
   /-- `dir(parser)`, and `callable(getattr(parser, name))`. -/
   dir : Op ω U (List PStr)
@@ -154,6 +157,8 @@ structure Conf (U : Type) where
   booleans : List (PStr × Obj U) := [(cs "1", .bool true), (cs "yes", .bool true), (cs "true", .bool true), (cs "on", .bool true),
     (cs "0", .bool false), (cs "no", .bool false), (cs "false", .bool false), (cs "off", .bool false)]
   allowUnnamed : Bool := false
+  /-- Whether the parser has the attribute `_allow_unnamed_section`: not while `__init__` reads the defaults, :698-700. No source is read then. -/
+  ready : Bool := true
   /-- `SECTCRE.match(s)`: the group `header`. -/
   sect : PStr → Option PStr
   /-- `_optcre.match(s)`: the groups `option`, `vi` and `value`. -/
@@ -228,6 +233,9 @@ def truth : Obj U → M ω U Bool
   | _ => pure true
 def noAttr {α : Type} (o : Obj U) (name : String) : M ω U α :=
   fail "AttributeError" ("'" ++ typeName W o ++ "' object has no attribute '" ++ name ++ "'")
+
+/-- `self._allow_unnamed_section` before `__init__` has set it. -/
+def notYet {α : Type} : M ω U α := fail "AttributeError" ("'" ++ W.className ++ "' object has no attribute '_allow_unnamed_section'")
 
 /-- The classes of an exception. -/
 def Cls.bases : Cls → List String

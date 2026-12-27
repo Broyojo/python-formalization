@@ -129,6 +129,8 @@ theorem keysLaw_proven : KeysLaw := by
     · next h1 =>
       split at this
       · cases this
+      split at this
+      · cases this
       · split at this
         · rcases hr : dupSectionError W sec .none .none s with ⟨e | r, t⟩
           · rw [hr, then_error] at this; cases this
@@ -168,12 +170,11 @@ theorem getRow_proven : GetRow := fun _ _ _ _ _ W C => ⟨fun n a b => exact_of 
 def ConvertRow : Prop := ∀ (ω U F I : Type) [DecidableEq U] (W : World ω U F I) (C : Conf U) (get : Obj U → Obj U → Bool → Obj U → Option (Obj U) → M ω U (Obj U)),
   (∀ sec conv opt raw vars, Exact (fun s R => Then (get sec opt raw vars none s) R fun v s => R = conv v s) (getConverted get sec conv opt raw vars)) ∧
   (∀ sec opt conv raw vars fallback, Exact (ConvIs W get conv sec opt raw vars fallback) (getConv W get sec opt conv raw vars fallback)) ∧
-  (∀ conv sec opt raw vars fallback, Exact (ConvIs W get (fun v => run (W.call conv v)) sec opt raw vars fallback) (getNumber W get conv sec opt raw vars fallback)) ∧
   (∀ v, Exact (BooleanIs W C v) (convertToBoolean W C v)) ∧
   ∀ sec opt raw vars fallback, Exact (ConvIs W get (convertToBoolean W C) sec opt raw vars fallback) (getBoolean W C get sec opt raw vars fallback)
 theorem convertRow_proven : ConvertRow := fun _ _ _ _ _ W C get => ⟨fun sec conv opt raw vars s R => by
     unfold getConverted; refine Iff.trans ?_ (then_last ..); rw [then_bind]; exact then_congr fun v s => (then_last ..).symm,
-  fun a b c d e f => conv_iff W get c a b d e f, fun a b c d e f => conv_iff W get _ b c d e f, boolean_iff W C, fun a b c d e => conv_iff W get _ a b c d e⟩
+  fun a b c d e f => conv_iff W get c a b d e f, boolean_iff W C, fun a b c d e => conv_iff W get _ a b c d e⟩
 def TypesRow : Prop := ∀ (ω U F I : Type) [DecidableEq U] (W : World ω U F I) (C : Conf U),
   (∀ sec opt value, Exact (fun s R => TypesIs W C sec opt value s R fun s => R = (.ok (), s)) (validateTypes W C sec opt value)) ∧
   (∀ sec opt value, Exact (fun s R => TypesIs W C (.str []) opt value s R fun s => SetIs W C sec opt value s R fun s => R = (.ok (), s)) (cpSet W C sec opt value)) ∧
@@ -186,7 +187,7 @@ def ConverterRow : Prop := ∀ (ω U F I : Type) [DecidableEq U] (W : World ω U
   Exact (fun s R => ConvInitIs W s R fun s => R = (.ok (), s)) (convInit W) ∧
   (∀ key value, Exact (fun s R => ConvSetIs W C key value s R fun s => R = (.ok (), s)) (convSet W C key value)) ∧
   (∀ key, Exact (fun s R => ConvDelIs C key s R fun s => R = (.ok (), s)) (convDel C key : M ω U Unit)) ∧
-  ∀ s : St ω U, ∃ keys, convKeys s = (.ok keys, s) ∧ convLen s = (.ok keys.length, s) ∧
+  ∀ s : St ω U, ∃ keys, keys = s.convs.map (·.1) ∧ convKeys s = (.ok keys, s) ∧ convLen s = (.ok keys.length, s) ∧
     ∀ key, (∀ k, key = .str k → k ∈ keys → ∃ v, (k, v) ∈ s.convs ∧ convGet key s = (.ok v, s)) ∧ ((∀ k ∈ keys, key ≠ .str k) → convGet key s = (.error (.key key), s))
 theorem lookup_mem {K A : Type} [BEq K] [LawfulBEq K] (k : K) (v : A) : ∀ l : List (K × A), l.lookup k = some v → (k, v) ∈ l
   | [], h => by simp at h
@@ -198,7 +199,7 @@ theorem lookup_mem {K A : Type} [BEq K] [LawfulBEq K] (k : K) (v : A) : ∀ l : 
       rw [this] at h; exact List.mem_cons_of_mem _ (lookup_mem k v l h)
 theorem converterRow_proven : ConverterRow := by
   intro ω U F I _ W C
-  refine ⟨exact_unit (convInit_iff W), fun a b => exact_unit (convSet_iff W C a b), fun a => exact_unit (convDel_iff C a), fun s => ⟨s.convs.map (·.1), rfl, by simp [convLen]; rfl, fun key => ⟨?_, ?_⟩⟩⟩
+  refine ⟨exact_unit (convInit_iff W), fun a b => exact_unit (convSet_iff W C a b), fun a => exact_unit (convDel_iff C a), fun s => ⟨s.convs.map (·.1), rfl, rfl, by simp [convLen]; rfl, fun key => ⟨?_, ?_⟩⟩⟩
   · rintro k rfl hk
     rw [← isSome_mem, Option.isSome_iff_exists] at hk
     obtain ⟨v, hv⟩ := hk
