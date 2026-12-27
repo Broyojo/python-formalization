@@ -49,7 +49,7 @@ def mainArgs : M ω U (NS V) := do
 def walk : List PStr → U → M ω U U
   | [], o => pure o
   | p :: l, o => do walk l (← W.getP o p)
-/-- `_main`, :3465-3507; `n` is the recursion limit, for `getsource`. -/
+/-- `_main`, :3461-3507; `n` is the recursion limit, for `getsource`. -/
 def mainO (n : Nat) (_ : Unit) : M ω U Unit := do
   W.reconfigure
   let ns ← mainArgs C

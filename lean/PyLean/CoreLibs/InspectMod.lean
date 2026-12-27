@@ -434,7 +434,7 @@ def entries : List PyLean.Registry.Entry := [
   { id := "inspect-classify", pyFile := "Lib/inspect.py"
     pyFns := ["classify_class_attrs"]
     statement := "The names are those of dir(cls) and then, for each class in the mro, those of the DynamicClassAttributes in its __dict__ whose fget is not None. For each name in turn: getattr(cls, name), but not for __dict__ and not for a name that already has an entry; an Exception counts as no object. The home of the object is its __objclass__, if that is the class or in its mro; else the last class of the mro whose attribute is this object, and after that the last metaclass (type and object do not count) whose __getattr__ gives it. Then the first class, or after them metaclass, that has the name in its __dict__ is the home, unless a metaclass is that already. Without a home there is no entry. The kind goes by the object in the dict: static method, class method or property, and then this object stands in the entry; else the object of getattr, or that of the dict if that is None, is a method if isroutine holds of it, or data. No other function has this outcome. Six wrong ones are refuted, such as: an exception of getattr passes; the metaclasses are not looked at; the object of a static method is that of getattr; the class that is asked is always the home. One example has every case."
-    source := "Lib/inspect.py:576-660", status := .proven
+    source := "Lib/inspect.py:575-660", status := .proven
     prop := ``PyLean.CoreLibs.InspectMod.Cmd.ClassifyRow, thm := some ``PyLean.CoreLibs.InspectMod.Cmd.classifyRow_proven, notes := askLimits ++ "Classes are compared by identity. isroutine is the function of the entry on it. A name may have two entries, one from dir and one as a DynamicClassAttribute; the comment at :581 says so." },
   { id := "inspect-getmodule", pyFile := "Lib/inspect.py"
     pyFns := ["getmodule"]
@@ -454,7 +454,7 @@ def entries : List PyLean.Registry.Entry := [
   { id := "inspect-main", pyFile := "Lib/inspect.py"
     pyFns := ["_main"]
     statement := "The errors of sys.stdout are set to backslashreplace, then sys.argv[1:] is parsed: one required argument, and -d or --details; -h prints the help and exits with 0, an error prints the usage and exits with 2. The part in front of the first ':' is imported; an Exception there prints one line with the name, the class and the text to sys.stderr and exits with 2. If there is a ':', the rest, cut at each '.', is looked up attribute by attribute, where an exception passes. The details are made in any case. With -d they are printed; else an error in them is the argument of sys.exit, and without one the source is printed. No other function has this outcome. Four wrong ones are refuted, such as: -d does not matter; an object without a source exits with 0; what stands behind the ':' is not looked up. Five examples show the ways out."
-    source := "Lib/inspect.py:3465-3507", status := .proven
+    source := "Lib/inspect.py:3461-3507", status := .proven
     prop := ``PyLean.CoreLibs.InspectMod.Cmd.MainRow, thm := some ``PyLean.CoreLibs.InspectMod.Cmd.mainRow_proven, notes := askLimits ++ "The parser is the model of argparse in CoreLibs/Cli; it writes a required argument as an optional one with an error if it is missing. The texts of the help and of the usage are not in the statement. getsource and the two functions for the details are those of the entries on them." },
   { id := "inspect-strip-non-python-syntax", pyFile := "Lib/inspect.py"
     pyFns := ["_signature_strip_non_python_syntax"]

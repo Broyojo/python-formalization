@@ -39,21 +39,21 @@ def dynOf : List (PStr × U) → M ω U (List PStr)
 def dynNames : List U → M ω U (List PStr)
   | [] => pure []
   | c :: l => do let a ← dynOf W (← W.items (← W.get c "__dict__")); let r ← dynNames l; pure (a ++ r)
-/-- :620-623. -/
+/-- :619-622. -/
 def sameIn (g : U) (n : PStr) : List U → Option U → M ω U (Option U)
   | [], last => pure last
   | c :: l, last => do let x ← getND W c n; sameIn g n l (if x = g then some c else last)
-/-- :625-631. -/
+/-- :624-630. -/
 def sameMeta (cls g : U) (n : PStr) : List U → Option U → M ω U (Option U)
   | [], last => pure last
   | c :: l, last => do
     let x ← tryX (do let x ← W.ask (← W.get c "__getattr__") cls n; pure (some x)) fun e => if W.isAttr e then some (pure none) else none
     sameMeta cls g n l (if x = some g then some c else last)
-/-- :613-633. -/
+/-- :612-632. -/
 def homeOf (cls : U) (bases metas : List U) (g : U) (n : PStr) : M ω U (Option U) := do
   let h ← getD W.toI g "__objclass__" W.none
   if h ∈ bases then pure (some h) else sameMeta W cls g n metas (← sameIn W g n bases none)
-/-- :634-639: the defining class and the object in the dict. -/
+/-- :633-638: the defining class and the object in the dict. -/
 def inDicts (metas : List U) (n : PStr) (h : Option U) : List U → M ω U (Option U × U)
   | [] => pure (h, W.none)
   | c :: l => do
@@ -61,10 +61,10 @@ def inDicts (metas : List U) (n : PStr) (h : Option U) : List U → M ω U (Opti
       let d ← W.itemN (← W.get c "__dict__") n
       pure (if h.any (· ∈ metas) then h else some c, d)
     else inDicts metas n h l
-/-- :646-658. -/
+/-- :645-657. -/
 def kindOf (d o : U) : M ω U (AK × U) := do
   if ← W.isStat d then pure (.static, d) else if ← W.isClsm d then pure (.classm, d) else if ← W.isProp d then pure (.property, d) else if ← isRoutine W.toI o then pure (.method, o) else pure (.data, o)
-/-- The body of the loop, :603-659; `old` if the name was processed. -/
+/-- The body of the loop, :601-659; `old` if the name was processed. -/
 def oneName (cls : U) (bases metas : List U) (old : Bool) (n : PStr) : M ω U (Option (Attribute U)) := do
   let g ← (if old ∨ n = cs "__dict__" then pure none else tryX (do let x ← W.getN cls n; pure (some x)) fun e => if W.isExc e then some (pure none) else none : M ω U (Option U))
   let h ← (match g with | none => pure none | some g => homeOf W cls bases metas g n : M ω U (Option U))
@@ -78,7 +78,7 @@ def allNames (cls : U) (bases metas : List U) : List PStr → List PStr → M ω
     let a ← oneName W cls bases metas (decide (n ∈ done)) n
     let r ← allNames cls bases metas (if a.isSome then n :: done else done) l
     pure (a.toList ++ r)
-/-- `classify_class_attrs(cls)`, :576-660. -/
+/-- `classify_class_attrs(cls)`, :575-660. -/
 def classify (cls : U) : M ω U (List (Attribute U)) := do
   let m ← W.get cls "__mro__"
   let mm ← W.iter (← W.get (W.typeOf cls) "__mro__")

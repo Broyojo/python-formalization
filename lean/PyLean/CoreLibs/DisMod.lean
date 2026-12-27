@@ -41,7 +41,7 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["findlinestarts"]
     statement := "For every list that co_lines() can give: the start and the line of each item whose line, which may be None, is not that of the item before; the first always counts. Four wrong functions are refuted."
     source := "Lib/dis.py:993-1005", status := .proven
-    prop := ``StartsRow, thm := some ``startsRow_proven, notes := limits },
+    prop := ``StartsRow, thm := some ``startsRow_proven, notes := limits ++ " The body compares the lines by identity (is not); co_lines() makes one item of neighbours with the same line, so two equal ints that are different objects do not follow each other." },
   { id := "dis-find-names", pyFile := "Lib/dis.py"
     pyFns := ["_find_imports", "_find_store_names"]
     statement := "_find_store_names: for each STORE_NAME and STORE_GLOBAL in order the name with the number of its argument; a number that is not there is an IndexError at this point. _find_imports: for each IMPORT_NAME whose two instructions before it, without EXTENDED_ARG, are constants: the name with the number arg >> 2, the level and the fromlist, by _get_const_value. An incomplete end of the code is an IndexError, for _find_imports before the first item. Eight wrong functions are refuted."
@@ -111,7 +111,7 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["dis", "distb", "disassemble", "_disassemble_recursive", "_disassemble_str"]
     statement := "disassemble prints the instructions and the exception table of one code object, with labels for both, and passes on lasti and the four options. _disassemble_recursive prints this and then, unless depth is 0 or less, a heading and the same with depth - 1 for each constant with a co_code. _disassemble_str compiles under the name <dis> first. distb takes the given traceback as it is, or else the last frame of sys.last_exc, or of sys.last_traceback; RuntimeError without both. dis goes by the kind of its object in this order: None, what is behind __func__ and the code attributes, an object with __dict__ (each function, class and so on in it by name, where a TypeError becomes a 'Sorry:' line), code, bytes (arguments alone), str, and else a TypeError; depth and all options are passed on, but for bytes only show_caches and show_offsets. 25 wrong functions are refuted."
     source := "Lib/dis.py:86-138, 140-151, 822-845, 847-859, 934-936", status := .proven
-    prop := ``DisRow, thm := some ``disRow_proven, notes := objLimits ++ " A subclass of str is a str. The file is passed on to every print; the difftest checks this." },
+    prop := ``DisRow, thm := some ``disRow_proven, notes := objLimits ++ " A subclass of str is a str. The file is passed on to every print; the difftest checks this. Bytes, and bytearrays of whole code units, are meant: for a bytearray with an incomplete end CPython has another text of the IndexError ('bytearray index out of range'). sys.last_exc, if it is there, is an exception, as documented; for None CPython gives the RuntimeError and does not look at sys.last_traceback." },
   { id := "dis-bytecode", pyFile := "Lib/dis.py"
     pyFns := ["Bytecode.__init__", "Bytecode.__iter__", "Bytecode.__repr__", "Bytecode.from_traceback", "Bytecode.info", "Bytecode.dis"]
     statement := "__init__ keeps the code of the object, the object, the first line and its difference from co_firstlineno, the line starts, the exception table, current_offset and the four options. __iter__ is _get_instructions_bytes with labels of jumps and of the table. __repr__ is the class name and the repr of the original object in parentheses. from_traceback follows tb_next to the last frame, and passes on two options, show_caches and adaptive. info is _format_code_info. dis is the text that _disassemble_bytes prints, with the instruction at current_offset marked; an exception passes. The width of the line column is that of the numbers before the difference is added. 23 wrong functions are refuted."
@@ -136,7 +136,7 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["_unpack_opargs"]
     statement := "For code of whole instructions the first item of _unpack_opargs is at 0, each begins where the one before ends with its caches, and the last ends at the end of the code."
     source := "Lib/dis.py:946-975", status := .proven
-    prop := ``NoGaps, thm := some ``noGaps_proven, notes := limits ++ " Also tested directly on CPython: difftest/corelibs_laws.py, dis-gaps-law, which checks findlabels against the targets too." },
+    prop := ``NoGaps, thm := some ``noGaps_proven, notes := limits ++ " Also tested directly on CPython: difftest/corelibs_laws.py, dis-gaps-law, which checks findlabels against the targets too. The caches are those of the tables of dis, which has none for INSTRUMENTED_*." },
   { id := "dis-tables-law", pyFile := "Lib/dis.py"
     pyFns := ["_deoptop", "_get_cache_size"]
     statement := "The tables that dis uses agree with those of the interpreter, as modelled in Bytecode/Opcode.lean, for each of its 234 opcodes that is not INSTRUMENTED_*: the base, the number of caches and whether there is an argument. For every opcode they agree on whether it is a relative jump."

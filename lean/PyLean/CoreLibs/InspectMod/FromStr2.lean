@@ -50,16 +50,16 @@ structure SQ (ω U : Type) extends I ω U where
 section
 variable {ω U β : Type} [DecidableEq U] (W : SQ ω U)
 def vErr {A : Type} : M ω U A := err "ValueError" []
-/-- `wrap_value`, :2208-2220. -/
+/-- `wrap_value`, :2202-2214. -/
 def wrapValue (m : Option U) (s : PStr) : M ω U (Expr U) := do
   let v ← tryX (W.evalMod m s) fun e => if W.isNameError e then some (tryX (W.evalSys s) fun e => if W.isNameError e then some vErr else none) else none
   if ← W.simple v then pure (.const v) else vErr
-/-- `a.b.c` of a chain of attributes down to a name, :2224-2232. -/
+/-- `a.b.c` of a chain of attributes down to a name, :2217-2227. -/
 def chainText : Expr U → Option PStr
   | .name id _ => some id
   | .attr e a => (chainText e).map fun s => s ++ [46] ++ a
   | _ => none
-/-- `RewriteSymbolics().visit`, :2222-2255. -/
+/-- `RewriteSymbolics().visit`, :2216-2247. -/
 def visit (m : Option U) : Expr U → M ω U (Expr U)
   | .const v => pure (.const v)
   | .name id load => if load then wrapValue W m id else vErr
@@ -75,7 +75,7 @@ def visit (m : Option U) : Expr U → M ω U (Expr U)
   | .node k cs => do let cs ← visit m cs; pure (.node k cs)
   | .nil => pure .nil
   | .cons a b => do let a ← visit m a; let b ← visit m b; pure (.cons a b)
-/-- `p`, :2257-2266: `d` is the default node; `none` for None and for `_empty`. -/
+/-- `p`, :2249-2257: `d` is the default node; `none` for None and for `_empty`. -/
 def addParam (obj : U) (m : Option U) (k : Kind) (a : PArg) (d : Option (Expr U)) : M ω U (Param U) := do
   if a.2 then err "ValueError" (cs "Annotations are not currently supported") else
   let v ← (match d with
@@ -85,12 +85,12 @@ def addParam (obj : U) (m : Option U) (k : Kind) (a : PArg) (d : Option (Expr U)
 def addAll (obj : U) (m : Option U) : List (Kind × PArg × Option (Expr U)) → M ω U (List (Param U))
   | [] => pure []
   | (k, a, d) :: l => do let p ← addParam W obj m k a d; let ps ← addAll obj m l; pure (p :: ps)
-/-- The parameters in the order of :2268-2295, each with its kind and its default. -/
+/-- The parameters in the order of :2259-2285, each with its kind and its default. -/
 def FnArgs.order (f : FnArgs U) : List (Kind × PArg × Option (Expr U)) :=
   let ds := List.replicate (f.posonly.length + f.args.length - f.defaults.length) none ++ f.defaults.map some
   (f.posonly.zip ds).map (fun x => (.posOnly, x)) ++ (f.args.zip (ds.drop f.posonly.length)).map (fun x => (.posKw, x)) ++ (f.vararg.map fun a => (Kind.varPos, a, none)).toList ++
     (f.kwonly.zip f.kwDefaults).map (fun x => (.kwOnly, x)) ++ (f.kwarg.map fun a => (Kind.varKw, a, none)).toList
-/-- The module whose names are looked up, :2188-2199. -/
+/-- The module whose names are looked up, :2182-2194. -/
 def findModule (obj : U) : M ω U (Option U) := do
   let n ← getD W.toI obj "__module__" W.none
   let n ← (do if ← W.truth n then pure n else (do let c ← getD W.toI obj "__objclass__" W.none; getD W.toI c "__module__" W.none) : M ω U U)

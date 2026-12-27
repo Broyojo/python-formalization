@@ -40,7 +40,7 @@ variable {ω U β : Type} [DecidableEq U] (W : G ω U)
 
 /-- `sys.modules.get(modulesbyfile[f])`. -/
 def modOfFile (f : PStr) : M ω U U := do W.modGet (← W.byFile f)
-/-- The loop over the modules, :950-961. The value of the chained assignment, `module.__name__`, comes first, then the entry for `f`, then `os.path.realpath(f)` and its entry. -/
+/-- The loop over the modules, :948-958. The value of the chained assignment, `module.__name__`, comes first, then the entry for `f`, then `os.path.realpath(f)` and its entry. -/
 def learn : List (U × U) → M ω U Unit
   | [] => pure ()
   | (n, m) :: l => do
@@ -55,7 +55,7 @@ def learn : List (U × U) → M ω U Unit
         W.setFile (← W.realpath p) own
         learn l
     else learn l
-/-- `hasattr(m, o.__name__) and getattr(m, o.__name__) is o`, :967-969 and :972-974. -/
+/-- `hasattr(m, o.__name__) and getattr(m, o.__name__) is o`, :965-968 and :971-974. -/
 def holds (m o : U) : M ω U Bool := do
   let n ← W.get o "__name__"
   let there ← tryX (do let _ ← W.getO m n; pure true) fun e => if W.isAttr e then some (pure false) else none

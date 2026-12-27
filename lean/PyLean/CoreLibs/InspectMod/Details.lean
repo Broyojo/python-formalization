@@ -14,10 +14,10 @@ variable {ω U β : Type} [DecidableEq U] (W : G ω U)
 def fileText (u : U) : Option PStr := if u = W.none then none else some (W.text u)
 /-- `s.partition(':')[2]`. -/
 def afterColon (s : PStr) : PStr := (s.dropWhile (· ≠ 58)).drop 1
-/-- `try: getsourcefile(target) except Exception: try: getsourcefile(module) except Exception: None`, :3382-3388. -/
+/-- `try: getsourcefile(target) except Exception: try: getsourcefile(module) except Exception: None`, :3380-3386. -/
 def sourceOf (target m : U) : M ω U (Option PStr) :=
   tryX (getsourcefile W.toF target) fun e => if W.isException e then some (tryX (getsourcefile W.toF m) fun e => if W.isException e then some (pure none) else none) else none
-/-- :3390-3399: what is reported as the target, and the source file. -/
+/-- :3388-3397: what is reported as the target, and the source file. -/
 def reported (m target : U) (nominal : PStr) (name : PStr) (src : Option PStr) : M ω U (PStr × Option PStr) := do
   if target = m then pure (name, src)
   else
@@ -25,7 +25,7 @@ def reported (m target : U) (nominal : PStr) (name : PStr) (src : Option PStr) :
     let q := if (fileText W q).getD [] = [] then afterColon nominal else W.text q
     let src ← (if src = some (cs "<frozen " ++ name ++ cs ">") then (do pure (fileText W (← W.get m "__file__"))) else pure src)
     pure (name ++ cs ":" ++ q, src)
-/-- :3409-3426: the error, or the line; a loader and paths for a module. -/
+/-- :3407-3426: the error, or the line; a loader and paths for a module. -/
 def finishD (m target : U) (src : Option PStr) (d : Details U) : M ω U (Details U) := do
   let noSrc := src.getD [] = []
   let error ← (if noSrc then (do
