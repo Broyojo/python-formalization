@@ -17,7 +17,7 @@ variable {U O : Type} (W : World U O)
 
 /-- A copy of the dict from names to levels -/
 def LevelNamesIs (a : Unit) (s : U) (k : O → U → Prop) (h : O → U → Prop) : Prop := Go h (W.call "_.copy()" [W.glob "_nameToLevel"]) s k
-theorem levelNames_only : Only (fun a s R => LevelNamesIs W a s (Ret R) (Err R)) (levelNamesMapping W) := by same LevelNamesIs levelNamesMapping []
+theorem levelNamesMapping_only : Only (fun a s R => LevelNamesIs W a s (Ret R) (Err R)) (levelNamesMapping W) := by same LevelNamesIs levelNamesMapping []
 /-- What `_levelToName` has for the level, if that is not None; else what `_nameToLevel` has for it, if that is not None; else `Level %s`. -/
 def GetLevelNameIs (a : O) (s : U) (k : O → U → Prop) (h : O → U → Prop) : Prop :=
   after r := W.call "_.get(_)" [W.glob "_levelToName", a]; if W.isNone r = false then gives r else

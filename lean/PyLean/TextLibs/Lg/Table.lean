@@ -12,7 +12,7 @@ def fuel : Nat := 200
 def tableIn (W : World St V) (fn : String) (a : List V) : Option (M St V V) :=
   let v (i : Nat) : V := a.getD i (.at 0 [])
   let o (i : Nat) : Option V := if a.getD i (.at 12 []) = .at 12 [] then none else some (v i)
-  let u (m : M St V Unit) : M St V V := do m; return W.none
+  let u (m : M St V Unit) : M St V V := do m; return .at 0 []
   match fn with
   | "getLevelNamesMapping" => levelNamesMapping W ()
   | "getLevelName" => getLevelName W (v 0)
@@ -99,7 +99,7 @@ def tableIn (W : World St V) (fn : String) (a : List V) : Option (M St V V) :=
   | "getLoggerClass" => getGlobal W "_loggerClass" ()
   | "Manager.__init__" => u (managerInit W (v 0, v 1))
   | "Manager.disable:1363" => getAttr W "_disable" (v 0)
-  | "Manager.disable:1367" => u (putLevel W "_disable" (v 0) (v 1))
+  | "Manager.disable:1367" => u (managerSetDisable W (v 0, v 1))
   | "Manager.getLogger" => getLogger_ W (v 0, v 1)
   | "Manager.setLoggerClass" => u (managerSetClass W (v 0, v 1))
   | "Manager.setLogRecordFactory" => u (setAttr_ W "logRecordFactory" (v 0, v 1))

@@ -54,6 +54,9 @@ def GetLoggerIs (a : O × O) (s : U) (k : O → U → Prop) (h : O → U → Pro
       else gives r
     else NewLoggerIs W h self name s fun l s => then! W.call "_._fixupParents(_)" [self, l]; gives l
 theorem getLogger__only : Only (fun a s R => GetLoggerIs W a s (Ret R) (Err R)) (getLogger_ W) := by same GetLoggerIs getLogger_ [newLogger_is]
+/-- `_disable` becomes what `_checkLevel` gives for the value. The caches of the loggers stay as they are. -/
+def SetDisableIs (a : O × O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := PutLevel W h "_disable" a.1 a.2 s k
+theorem managerSetDisable_only : Only (fun a s R => SetDisableIs W a s (Ret R) (Err R)) (managerSetDisable W) := by same SetDisableIs managerSetDisable []
 /-- The class of this manager for new loggers, with the same check -/
 def ManagerSetClassIs (a : O × O) (s : U) (k : Unit → U → Prop) (h : O → U → Prop) : Prop := CheckClassIs W h a.2 s fun s => Go h (W.setattr "loggerClass" a.1 a.2) s k
 theorem managerSetClass_only : Only (fun a s R => ManagerSetClassIs W a s (Ret R) (Err R)) (managerSetClass W) := by same ManagerSetClassIs managerSetClass [checkClass_is]

@@ -58,6 +58,8 @@ def getLogger_ : O × O → M U O O := fun (self, name) => do
       let l ← newLogger W self name
       do_ W "_._fixupParents(_)" [self, l]
       return l
+/-- Lib/logging/__init__.py:1366-1368: the setter of the property `disable`; the caches stay as they are. -/
+def managerSetDisable : O × O → M U O Unit := fun (self, v) => putLevel W "_disable" self v
 /-- Lib/logging/__init__.py:1401-1409 -/
 def managerSetClass : O × O → M U O Unit := fun (self, klass) => do checkClass W klass; W.setattr "loggerClass" self klass
 /-- Lib/logging/__init__.py:1427-1436: the name `sub` above the logger. The parent if it is one, else what there was. -/
