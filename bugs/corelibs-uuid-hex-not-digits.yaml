@@ -1,0 +1,46 @@
+id: corelibs-uuid-hex-not-digits
+title: "uuid.UUID takes a str whose 32 characters are not all hexadecimal digits"
+priority: P4
+kind: validation
+module: corelibs
+files: [Lib/uuid.py]
+functions: ["UUID.__init__"]
+summary: |
+  After the prefix, the braces and the dashes are taken away, 32 characters have to be left, and int(_, 16) reads them. It
+  also takes single underscores between digits, a sign, 0x, white space at the ends and decimal digits of other scripts,
+  so that a text with fewer than 32 hexadecimal digits gives a UUID with other fields than it seems to say.
+likelihood: |
+  Known: gh-125651 (open) has the underscore. The Lean law uuid-hex-law says exactly which texts are taken.
+maybe_intended: |
+  No: the docs and the error message speak of hexadecimal digits.
+reproducer: |
+  import uuid
+  t = "1_345678-1234-5678-1234-567812345678"
+  try:
+      u = uuid.UUID(t)
+  except ValueError as e:
+      print(e)
+  else:
+      print(u)
+      print("REPRODUCED corelibs-uuid-hex-not-digits")
+expected: |
+  ValueError: badly formed hexadecimal UUID string.
+observed: |
+  01345678-1234-5678-1234-567812345678 on python3 3.15.2 and /usr/bin/python3.14 (3.14.4): REPRODUCED, twice on each.
+  main (python.exe, 3.16.0a2+): not reproduced, twice. There UUID is the class of Modules/_uuidmodule.c, whose parser
+  takes hexadecimal digits only (:713-724) and gives the ValueError; the class of Lib/uuid.py:259-261 is as before.
+promised_by: |
+  Doc/library/uuid.rst:47: "Create a UUID from either a string of 32 hexadecimal digits".
+cause: |
+  Lib/uuid.py:218-220 checks the length only and leaves the rest to int().
+possible_fix: |
+  Check that every character is a hexadecimal digit before int() is called.
+duplicates:
+  issues: ["gh-125651 (open): the same defect, with an underscore", "gh-80938 (open): dashes at any place"]
+  queries: ["gh search issues --repo python/cpython uuid underscore",
+    "gh search issues --repo python/cpython uuid strict parsing",
+    "gh search issues --repo python/cpython UUID invalid string",
+    "gh search issues --repo python/cpython uuid ValueError hex string"]
+lean:
+  property: PyLean.CoreLibs.UuidMod.HexDigitsOnly
+  theorem: PyLean.CoreLibs.UuidMod.hexDigitsOnly_refuted
