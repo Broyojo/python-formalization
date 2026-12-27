@@ -104,6 +104,7 @@ def emAddrEntries : List Entry := [
     statement := "A comment is the display name wherever it stands in an address without '<': 'a(c)@d' and 'a@d (c)' are read alike."
     source := "comment at Lib/email/_parseaddr.py:292-293 ('since we start over') and the statement at :295", status := .refuted
     prop := ``Em.CommentOnce, thm := some ``Em.commentOnce_refuted
+    bug := some "emailaddr-comment-twice"
     notes := adReal ++ "bugs/emailaddr-comment-twice.yaml: AddressList('a(c)@d').addresslist is [('c c', 'a@d')], since oldcl at :280 is the list itself and not a copy." },
   { id := "emaildate-total-law", pyFile := "Lib/email/_parseaddr.py", pyFns := ["_parsedate_tz", "parsedate_tz", "parsedate"]
     statement := "For every str t, none of the three raises, and either all give None, or there are ints y, m, d, hh, mm, ss and an offset o, None or an int, with _parsedate_tz(t) == [y, m, d, hh, mm, ss, 0, 1, -1, o], parsedate_tz(t) the tuple of the same with 0 for an o that is None, and parsedate(t) the tuple of the first nine."
