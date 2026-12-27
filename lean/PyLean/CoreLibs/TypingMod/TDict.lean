@@ -37,13 +37,26 @@ structure K4 where
   opt : PStr → Bool := fun _ => false
   ro : PStr → Bool := fun _ => false
   mu : PStr → Bool := fun _ => false
-/-- A base: its metaclass is that of TypedDict; it is Generic; it is a subclass of Generic; the object; the sets in its `__dict__`, or empty ones. -/
+/-- An `__annotate__` function by its outcome for each format. -/
+abbrev Annot := Nat → R Ns
+/-- The annotations of the class body: `__annotations__` with their texts, a function, or none. -/
+inductive Own where
+  | dict (l : Ns) (texts : R Ns)
+  | fn (f : Annot)
+  | none
+/-- `own_annotations`, :3208-3217: the dict; what the function gives for FORWARDREF; no names. -/
+def Own.now : Own → R Ns
+  | .dict l _ => .ok l
+  | .fn f => f 3
+  | .none => .ok []
+/-- A base: its metaclass is that of TypedDict; it is Generic; it is a subclass of Generic; the object; the sets in its `__dict__`, or empty ones; its `__annotate__`, unless that is None, called by `call_annotate_function(..., owner=base)`. -/
 structure TB where
   isTD : Bool
   isG : Bool
   gen : Bool
   id : Ob
   keys : K4
+  annotate : Option Annot := none
 /-- One turn of the loop over the bases, :3225-3235. -/
 def baseStep (s : K4) (b : TB) : K4 where
   req k := (s.req k || b.keys.req k) && !b.keys.opt k
@@ -68,7 +81,7 @@ def ownStep (total : R Bool) (s : K4) (p : PStr × Ob) : R K4 :=
     if s.mu p.1 then tErr (cs "Cannot override mutable key " ++ E.sRep p.1 ++ cs " with read-only key")
     else .ok { s with ro := add s.ro p.1 }
   else .ok { s with mu := add s.mu p.1, ro := drop s.ro p.1 }
-/-- The arguments: the bases; `closed` and its repr; `extra_items`, none for NoExtraItems; `total` and its truth; `__orig_bases__` of the class body, if it is there; the outcome of `type.__new__`; the own annotations; the module and the new class as an owner. -/
+/-- The arguments: the bases; `closed` and its repr; `extra_items`, none for NoExtraItems; `total` and its truth; `__orig_bases__` of the class body, if it is there; the outcome of `type.__new__`; the annotations of the class body; the module and the new class as an owner. -/
 structure TDin where
   bases : List TB
   closed : Ob
@@ -78,11 +91,11 @@ structure TDin where
   totalB : R Bool
   orig : Option Ob
   made : R Unit
-  own : R Ns
+  own : Own
   module : Option PStr
   owner : Option Nat
 abbrev dictT : Ob := .cls 10
-/-- The new class: `__bases__`; `__orig_bases__`; the four sets; the own annotations after `_type_check`, which its `__annotate__` reads; `__total__`, `__closed__`, and `__extra_items__`, none for NoExtraItems. -/
+/-- The new class: `__bases__`; `__orig_bases__`; the four sets; `own_checked_annotations`; `__total__`, `__closed__`, and `__extra_items__`, none for NoExtraItems; `__annotate__`, if it is assigned. -/
 structure TD where
   bases : List Ob
   orig : Ob
@@ -91,18 +104,9 @@ structure TD where
   total : Ob
   closed : Ob
   extra : Option Ob
+  annotate : Option Annot
 def tdMsg : PStr := cs "TypedDict('Name', {f0: t0, f1: t1, ...}); each t must be a type"
 def checkAll (module : Option PStr) (owner : Option Nat) (l : Ns) : R Ns := l.mapM fun p => do pure (p.1, ← typeCheck E p.2 { msg := tdMsg, module := module, owner := owner })
-/-- `_TypedDictMeta.__new__`, :3177-3305. -/
-def typedDict (i : TDin) : R TD :=
-  if i.bases.any fun b => !b.isTD && !b.isG then tErr (cs "cannot inherit from both a TypedDict type and a non-TypedDict base class")
-  else if i.closed ≠ .none ∧ i.extra ≠ none then (do let c ← i.closedRep; tErr (cs "Cannot combine closed=" ++ c ++ cs " and extra_items"))
-  else do
-    let _ ← i.made
-    let own ← i.own
-    let l ← checkAll E i.module i.owner own
-    let k ← l.foldlM (ownStep E i.totalB) (i.bases.foldl baseStep {})
-    pure ⟨if i.bases.any (·.gen) then [generic, dictT] else [dictT], i.orig.getD (.tup (i.bases.map (·.id))), k, l, i.total, i.closed, i.extra⟩
 /-- What the `__annotate__` that it makes reads, :3269-3295, for one format: the annotations of each base but Generic that has an `__annotate__`; what the own function gives, if there is one; the own annotations as texts; those of `own_checked_annotations`. -/
 structure TA where
   bases : List (R Ns)
@@ -117,6 +121,23 @@ def tdAnnotate (i : TA) (fmt : Nat) : R Ns := do
   let l ← i.bases.mapM id
   let o ← ownAnnos E i fmt
   pure (upd (l.foldl upd []) o)
+/-- What the `__annotate__` of the class for the arguments `i`, with the checked annotations `l`, reads for one format: the `__annotate__` of each base that is not Generic and has one; the function of the class body; the texts of the annotations of the class body; `l`; the module of the class. -/
+def taOf (i : TDin) (l : Ns) (fmt : Nat) : TA where
+  bases := i.bases.filterMap fun b => if b.isG then none else b.annotate.map (· fmt)
+  own := match i.own with | .fn f => some (f fmt) | _ => none
+  texts := match i.own with | .dict _ t => t | _ => .ok []
+  checked := l
+  module := i.module
+/-- `_TypedDictMeta.__new__`, :3177-3305. -/
+def typedDict (i : TDin) : R TD :=
+  if i.bases.any fun b => !b.isTD && !b.isG then tErr (cs "cannot inherit from both a TypedDict type and a non-TypedDict base class")
+  else if i.closed ≠ .none ∧ i.extra ≠ none then (do let c ← i.closedRep; tErr (cs "Cannot combine closed=" ++ c ++ cs " and extra_items"))
+  else do
+    let _ ← i.made
+    let own ← i.own.now
+    let l ← checkAll E i.module i.owner own
+    let k ← l.foldlM (ownStep E i.totalB) (i.bases.foldl baseStep {})
+    pure ⟨if i.bases.any (·.gen) then [generic, dictT] else [dictT], i.orig.getD (.tup (i.bases.map (·.id))), k, l, i.total, i.closed, i.extra, some fun fmt => tdAnnotate E (taOf i l fmt) fmt⟩
 /-- `_TypedDictMeta.__subclasscheck__`, :3309-3311. -/
 def tdSub (_cls _other : Ob) : R Bool := tErr (cs "TypedDict does not support instance and class checks")
 /-- `TypedDict(typename, fields, total=, closed=, extra_items=)`, :3316-3407: `fields` is what `dict(fields)` gives; `γ` is the type of the name and the three options; `new` is `_TypedDictMeta(...)` for the bases, `__annotations__`, `__module__` if there is one. The second result is `__orig_bases__`. -/

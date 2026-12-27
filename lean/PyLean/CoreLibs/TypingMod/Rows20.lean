@@ -206,14 +206,37 @@ theorem own_err (total : R Bool) (l u : Ns) (p : PStr × Ob) (w : Ns) (s : K4) (
     · rw [h]
     · rw [h]; dsimp only; rw [if_pos h1, if_pos (by split <;> exact hm.trans h2), h3]; rfl
   rw [this]; rfl
-/-- `_TypedDictMeta(...)`. A TypeError for a base that is neither a TypedDict nor Generic, then for `closed` (not None) with `extra_items`, unless repr of `closed` raises; the exceptions of the creation of the class, of the own annotations and of `_type_check` pass, in this order. Then the first own annotation that is an exception by `Clashes` gives it. Else the class: its bases are dict, after Generic if a base is a subclass of it; `__orig_bases__` is that of the class body, or else the tuple of the bases of the statement; the own annotations are those of `_type_check`; `__total__`, `__closed__` and `__extra_items__` are the arguments as they are; and each name is in the four sets as `OwnIs` says after what the bases say. -/
+/-- The `__annotate__` of the class for a format: one dict of the annotations of the bases, in their order, and the own ones after them; the first exception passes. The own ones: what the own function gives, each through `_type_check` unless the format is STRING; without such a function the texts for STRING, the checked ones for VALUE and FORWARDREF, and a NotImplementedError for any other. -/
+def TaIs (i : TA × Nat) (r : R Ns) : Prop := After (i.1.bases.mapM id) r fun l => ∀ o, ((∀ f, i.1.own = some f → After f o fun a => (i.2 ≠ 4 → o = checkAll E i.1.module none a) ∧ (¬ i.2 ≠ 4 → o = .ok a)) ∧
+    (i.1.own = none → (i.2 = 4 → o = i.1.texts) ∧ (¬ i.2 = 4 → (i.2 = 3 ∨ i.2 = 1 → o = .ok i.1.checked) ∧ (¬ (i.2 = 3 ∨ i.2 = 1) → o = .error ("NotImplementedError", cs (toString i.2)))))) → After o r fun o => ∀ d, DictOf (l.flatten ++ o) d → r = .ok d
+theorem taE : OnlyP (TaIs E) (fun i => tdAnnotate E i.1 i.2) := by
+  rintro ⟨i, f⟩ r; unfold TaIs tdAnnotate; dsimp only
+  have ho : OnlyP (fun (_ : Unit) o => (∀ g, i.own = some g → After g o fun a => (f ≠ 4 → o = checkAll E i.module none a) ∧ (¬ f ≠ 4 → o = .ok a)) ∧
+    (i.own = none → (f = 4 → o = i.texts) ∧ (¬ f = 4 → (f = 3 ∨ f = 1 → o = .ok i.checked) ∧ (¬ (f = 3 ∨ f = 1) → o = .error ("NotImplementedError", cs (toString f)))))) (fun _ => ownAnnos E i f) := by
+    intro _ o; unfold ownAnnos; cases i.own with
+    | none => simp only [reduceCtorEq, false_implies, implies_true, true_and, true_implies]; exact iteC Iff.rfl (iteE ..)
+    | some g => simp only [Option.some.injEq, forall_eq', reduceCtorEq, false_implies, and_true]; exact afterC fun a => iteC Iff.rfl Iff.rfl
+  refine afterC fun l => (viaE ho () (fun o => After o r _)).trans (afterC fun o => ?_)
+  have hf : ∀ (l : List Ns) (h : Ns), l.foldl upd h = upd h l.flatten := by
+    intro l; induction l with
+    | nil => intro h; rfl
+    | cons a l ih => intro h; rw [List.foldl_cons, ih, List.flatten_cons, upd_app]
+  simp only [dictE, forall_eq, upd_app, hf]; rfl
+
+/-- `__annotate__` of the class: it is assigned, and for each format it gives what `TaIs` says for the bases, the function and the texts of the class body, the checked annotations and the module of this class. -/
+def AnnotateIs (i : TDin) (l : Ns) (a : Option Annot) : Prop := ∃ f, a = some f ∧ ∀ fmt, TaIs E (taOf i l fmt, fmt) (f fmt)
+theorem annotateE (i : TDin) (l : Ns) (a : Option Annot) : AnnotateIs E i l a ↔ a = some fun fmt => tdAnnotate E (taOf i l fmt) fmt := by
+  unfold AnnotateIs; constructor
+  · rintro ⟨f, rfl, h⟩; exact congrArg some (funext fun fmt => (taE E _ _).1 (h fmt))
+  · rintro rfl; exact ⟨_, rfl, fun fmt => (taE E _ _).2 rfl⟩
+/-- `_TypedDictMeta(...)`. A TypeError for a base that is neither a TypedDict nor Generic, then for `closed` (not None) with `extra_items`, unless repr of `closed` raises; the exceptions of the creation of the class, of the own annotations and of `_type_check` pass, in this order. Then the first own annotation that is an exception by `Clashes` gives it. Else the class: its bases are dict, after Generic if a base is a subclass of it; `__orig_bases__` is that of the class body, or else the tuple of the bases of the statement; the own annotations are those of `_type_check`; `__total__`, `__closed__` and `__extra_items__` are the arguments as they are; `__annotate__` is that of `AnnotateIs`; and each name is in the four sets as `OwnIs` says after what the bases say. -/
 def TdIs (i : TDin) (r : R TD) : Prop :=
   ((∃ b ∈ i.bases, b.isTD = false ∧ b.isG = false) → r = .error (TE "cannot inherit from both a TypedDict type and a non-TypedDict base class")) ∧ (¬ (∃ b ∈ i.bases, b.isTD = false ∧ b.isG = false) →
   (i.closed ≠ .none ∧ i.extra ≠ none → After i.closedRep r fun c => r = .error ("TypeError", cs "Cannot combine closed=" ++ c ++ cs " and extra_items")) ∧ (¬ (i.closed ≠ .none ∧ i.extra ≠ none) →
-  After i.made r fun _ => After i.own r fun own => After (checkAll E i.module i.owner own) r fun l => ∀ s, (∀ k, Inherits i.bases k s) →
+  After i.made r fun _ => After i.own.now r fun own => After (checkAll E i.module i.owner own) r fun l => ∀ s, (∀ k, Inherits i.bases k s) →
     (∀ u p w e, l = u ++ p :: w → (∀ q ∈ u, ∀ e, ¬ Clashes E i.totalB s q e) → Clashes E i.totalB s p e → r = .error e) ∧
     ((∀ p ∈ l, ∀ e, ¬ Clashes E i.totalB s p e) → ∃ d, r = .ok d ∧ (((∃ b ∈ i.bases, b.gen = true) → d.bases = [generic, dictT]) ∧ (¬ (∃ b ∈ i.bases, b.gen = true) → d.bases = [dictT])) ∧ ((∀ v, i.orig = some v → d.orig = v) ∧ (i.orig = none → d.orig = .tup (i.bases.map (·.id)))) ∧
-      d.checked = l ∧ d.total = i.total ∧ d.closed = i.closed ∧ d.extra = i.extra ∧ ∀ k, OwnIs E i.totalB s l k d.keys)))
+      d.checked = l ∧ d.total = i.total ∧ d.closed = i.closed ∧ d.extra = i.extra ∧ AnnotateIs E i l d.annotate ∧ ∀ k, OwnIs E i.totalB s l k d.keys)))
 theorem k4_ext {s s' : K4} (h : ∀ k, s.req k = s'.req k ∧ s.opt k = s'.opt k ∧ s.ro k = s'.ro k ∧ s.mu k = s'.mu k) : s = s' := by
   obtain ⟨a, b, c, d⟩ := s; obtain ⟨a', b', c', d'⟩ := s'; dsimp only at h
   rw [show a = a' from funext fun k => (h k).1, show b = b' from funext fun k => (h k).2.1, show c = c' from funext fun k => (h k).2.2.1, show d = d' from funext fun k => (h k).2.2.2]
@@ -226,7 +249,7 @@ theorem own_uniq {total : R Bool} {s a b : K4} {l : Ns} (h : ∀ k, OwnIs E tota
     obtain ⟨x1, x2, x3, x4⟩ := (h p.1).1 p.2 hm; obtain ⟨y1, y2, y3, y4⟩ := (h' p.1).1 p.2 hm
     exact ⟨Bool.eq_iff_iff.2 (x1.trans y1.symm), Bool.eq_iff_iff.2 (x2.trans y2.symm), Bool.eq_iff_iff.2 (x3.trans y3.symm), Bool.eq_iff_iff.2 (x4.trans y4.symm)⟩
 /-- The own annotations are a dict. -/
-def OwnDict (i : TDin) : Prop := ∀ l, i.own = .ok l → (l.map (·.1)).Nodup
+def OwnDict (i : TDin) : Prop := ∀ l, i.own.now = .ok l → (l.map (·.1)).Nodup
 theorem firstClash (total : R Bool) (s : K4) : ∀ l : Ns, (∀ p ∈ l, ¬ Clash E total s p) ∨ ∃ u p w, l = u ++ p :: w ∧ (∀ q ∈ u, ¬ Clash E total s q) ∧ Clash E total s p
   | [] => .inl fun _ h => by cases h
   | a :: l => by
@@ -251,33 +274,16 @@ theorem tdE (i : TDin) (hd : OwnDict i) (r : R TD) : TdIs E i r ↔ r = typedDic
     rw [show (∃ b ∈ i.bases, b.gen = true) ↔ i.bases.any (·.gen) = true from List.any_eq_true.symm]; exact iteE ..
   have ho : ∀ d : TD, ((∀ v, i.orig = some v → d.orig = v) ∧ (i.orig = none → d.orig = .tup (i.bases.map (·.id)))) ↔ d.orig = i.orig.getD (.tup (i.bases.map (·.id))) := fun d => by cases i.orig <;> simp
   have hc : ∀ q s, (∀ e, ¬ Clashes E i.totalB s q e) ↔ ¬ Clash E i.totalB s q := fun q s => by unfold Clash; rw [not_exists]
-  simp only [hg, ho, hc]
+  simp only [hg, ho, hc, annotateE]
   rcases firstClash E i.totalB (i.bases.foldl baseStep {}) l with h | ⟨u, p, w, e, h1, x, h2⟩
   · obtain ⟨s', e', h'⟩ := own_ok E i.totalB l _ hn h
     rw [e']; constructor
-    · intro k; obtain ⟨⟨a, b, c, d, t, cl, ex⟩, rfl, k1, k2, k3, k5, k6, k7, k4⟩ := k.2 h; dsimp only at k1 k2 k3 k4 k5 k6 k7; subst k1 k2 k3 k5 k6 k7; rw [own_uniq E k4 h']; rfl
-    · rintro rfl; exact ⟨fun u p w x e k1 k2 => absurd ⟨x, k2⟩ (h p (by rw [e]; simp)), fun _ => ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, h'⟩⟩
+    · intro k; obtain ⟨⟨a, b, c, d, t, cl, ex, an⟩, rfl, k1, k2, k3, k5, k6, k7, k8, k4⟩ := k.2 h; dsimp only at k1 k2 k3 k4 k5 k6 k7 k8; subst k1 k2 k3 k5 k6 k7 k8; rw [own_uniq E k4 h']; rfl
+    · rintro rfl; exact ⟨fun u p w x e k1 k2 => absurd ⟨x, k2⟩ (h p (by rw [e]; simp)), fun _ => ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, h'⟩⟩
   · rw [own_err E i.totalB l u p w _ x e hn h1 h2]; constructor
     · intro k; exact k.1 u p w x e h1 h2
     · rintro rfl; refine ⟨fun u' p' w' x' e' k1 k2 => ?_, fun k => absurd ⟨x, h2⟩ (k p (by rw [e]; simp))⟩
       have := own_err E i.totalB l u' p' w' _ x' e' hn k1 k2; rw [own_err E i.totalB l u p w _ x e hn h1 h2] at this; injection this with this; show Except.error _ = _; rw [this]
-/-- The `__annotate__` of the class for a format: one dict of the annotations of the bases, in their order, and the own ones after them; the first exception passes. The own ones: what the own function gives, each through `_type_check` unless the format is STRING; without such a function the texts for STRING, the checked ones for VALUE and FORWARDREF, and a NotImplementedError for any other. -/
-def TaIs (i : TA × Nat) (r : R Ns) : Prop := After (i.1.bases.mapM id) r fun l => ∀ o, ((∀ f, i.1.own = some f → After f o fun a => (i.2 ≠ 4 → o = checkAll E i.1.module none a) ∧ (¬ i.2 ≠ 4 → o = .ok a)) ∧
-    (i.1.own = none → (i.2 = 4 → o = i.1.texts) ∧ (¬ i.2 = 4 → (i.2 = 3 ∨ i.2 = 1 → o = .ok i.1.checked) ∧ (¬ (i.2 = 3 ∨ i.2 = 1) → o = .error ("NotImplementedError", cs (toString i.2)))))) → After o r fun o => ∀ d, DictOf (l.flatten ++ o) d → r = .ok d
-theorem taE : OnlyP (TaIs E) (fun i => tdAnnotate E i.1 i.2) := by
-  rintro ⟨i, f⟩ r; unfold TaIs tdAnnotate; dsimp only
-  have ho : OnlyP (fun (_ : Unit) o => (∀ g, i.own = some g → After g o fun a => (f ≠ 4 → o = checkAll E i.module none a) ∧ (¬ f ≠ 4 → o = .ok a)) ∧
-    (i.own = none → (f = 4 → o = i.texts) ∧ (¬ f = 4 → (f = 3 ∨ f = 1 → o = .ok i.checked) ∧ (¬ (f = 3 ∨ f = 1) → o = .error ("NotImplementedError", cs (toString f)))))) (fun _ => ownAnnos E i f) := by
-    intro _ o; unfold ownAnnos; cases i.own with
-    | none => simp only [reduceCtorEq, false_implies, implies_true, true_and, true_implies]; exact iteC Iff.rfl (iteE ..)
-    | some g => simp only [Option.some.injEq, forall_eq', reduceCtorEq, false_implies, and_true]; exact afterC fun a => iteC Iff.rfl Iff.rfl
-  refine afterC fun l => (viaE ho () (fun o => After o r _)).trans (afterC fun o => ?_)
-  have hf : ∀ (l : List Ns) (h : Ns), l.foldl upd h = upd h l.flatten := by
-    intro l; induction l with
-    | nil => intro h; rfl
-    | cons a l ih => intro h; rw [List.foldl_cons, ih, List.flatten_cons, upd_app]
-  simp only [dictE, forall_eq, upd_app, hf]; rfl
-
 /-! ### The assertion, the functional form, and what is wrong -/
 
 /-- `assert required_keys.isdisjoint(optional_keys)`, :3264-3267, never fails. -/
@@ -315,7 +321,7 @@ theorem assert_holds (i : TDin) (d : TD) (h : typedDict E i = .ok d) (k : PStr) 
   · cases h1 : i.closedRep <;> rw [h1] at h <;> cases h
   cases h1 : i.made with
   | error e => rw [h1] at h; cases h
-  | ok _ => rw [h1] at h; cases h2 : i.own with
+  | ok _ => rw [h1] at h; cases h2 : i.own.now with
     | error e => rw [h2] at h; cases h
     | ok own => rw [h2] at h; cases h3 : checkAll E i.module i.owner own with
       | error e => simp only [bind, Except.bind, h3] at h; cases h
@@ -325,31 +331,46 @@ theorem assert_holds (i : TDin) (d : TD) (h : typedDict E i = .ok d) (k : PStr) 
 /-- `TypedDict(name, fields, ...)`: the metaclass is called with no bases, `dict(fields)` as the annotations, the module of the caller if it is not None, and the name and the options as they are; `__orig_bases__` is `(TypedDict,)`. The exceptions of `dict(fields)`, of `_caller` and of the metaclass pass. -/
 def TdCallIs : Prop := ∀ (α γ : Type) (td : Ob) (new : γ → List Ob → Ns → Option PStr → R α) (o : γ) (f : R Ns) (c : R (Option PStr)) (r : R (α × List Ob)), (After f r fun f => After c r fun m => After (new o [] f m) r fun x => r = .ok (x, [td])) ↔ r = typedDictCall td new o f c
 theorem tdCallIs : TdCallIs := fun _ _ _ _ _ _ _ _ => afterC fun _ => afterC fun _ => after_iff _ _ _
-/-- What a name is in the result. -/
-def seen (k : PStr) (r : R TD) : R ((List Bool × Ns) × List Ob × List Ob × Option Ob) := r.map fun d => (([d.keys.req k, d.keys.opt k, d.keys.ro k, d.keys.mu k], d.checked), d.bases, [d.orig, d.total, d.closed], d.extra)
+instance iNs : DecidableEq (R Ns) := inferInstance
+abbrev Seen := (List Bool × Ns) × (List Ob × Option (List (R Ns))) × List Ob × Option Ob
+instance iSeenB : DecidableEq (List Ob × Option (List (R Ns))) := instDecidableEqProd
+instance iSeenA : DecidableEq (List Bool × Ns) := instDecidableEqProd
+instance iSeenC : DecidableEq (List Ob × Option Ob) := instDecidableEqProd
+instance iSeenD : DecidableEq ((List Ob × Option (List (R Ns))) × List Ob × Option Ob) := instDecidableEqProd
+instance iSeenE : DecidableEq Seen := instDecidableEqProd
+instance iSeen : DecidableEq (R Seen) := inferInstanceAs (DecidableEq (Except Er Seen))
+/-- What a name is in the result, with `__annotate__` at the formats 1 to 4. -/
+def seen (k : PStr) (r : R TD) : R Seen := r.map fun d => (([d.keys.req k, d.keys.opt k, d.keys.ro k, d.keys.mu k], d.checked), (d.bases, d.annotate.map fun f => [1, 2, 3, 4].map f), [d.orig, d.total, d.closed], d.extra)
 theorem notTd {g : TDin → R TD} (i : TDin) (hd : OwnDict i) (k : PStr) (h : seen k (g i) ≠ seen k (typedDict E i)) : ¬ ∀ i, OwnDict i → TdIs E i (g i) := fun x => h (by rw [(tdE E i hd _).1 (x i hd)])
 def one (a : String) : PStr → Bool := fun k => k = cs a
-def bTD (k : K4) : TB := ⟨true, false, false, intT, k⟩
-def td0 (bs : List TB) (l : Ns) : TDin := ⟨bs, .none, .ok [], none, .val 1 1, .ok true, none, .ok (), .ok l, none, none⟩
+def bTD (k : K4) : TB := ⟨true, false, false, intT, k, none⟩
+def td0 (bs : List TB) (l : Ns) : TDin := ⟨bs, .none, .ok [], none, .val 1 1, .ok true, none, .ok (), .dict l (.ok []), none, none⟩
+/-- A base with an `__annotate__`. -/
+def bA : TB := { bTD {} with annotate := some fun _ => .ok [(cs "b", strT)] }
 theorem td0_dict (bs v) : OwnDict (td0 bs [(cs "a", v)]) := fun l e => by cases e; simp
 theorem td0_nil (bs) : OwnDict (td0 bs []) := fun l e => by cases e; simp
 def fo2 : Ob := .gen .plain (.form "Required") [intT, strT] none true
 def fo (n : String) (a : Ob) : Ob := .gen .plain (.form n) [a] none true
-/-- Wrong for the qualifiers: only the outermost; Annotated ends the list; the argument of any alias; no exception for two arguments; the exception without the qualifier. For the class: any base; `closed` with `extra_items`; `total` not used; the bases do not count; the first base decides; no TypeError for a mutable key; Generic never a base; its own bases as `__orig_bases__`; that of the class body is not used; no `__total__`, `__closed__` or `__extra_items__`; an exception of the qualifiers is no annotation. For `__annotate__`: only the own ones; the own ones first; each one checked. For the call: the class itself as a base; no module; other `__orig_bases__`. For issubclass: an answer. -/
+/-- Wrong for the qualifiers: only the outermost; Annotated ends the list; the argument of any alias; no exception for two arguments; the exception without the qualifier. For the class: any base; `closed` with `extra_items`; `total` not used; the bases do not count; the first base decides; no TypeError for a mutable key; Generic never a base; its own bases as `__orig_bases__`; that of the class body is not used; no `__total__`, `__closed__` or `__extra_items__`; an exception of the qualifiers is no annotation; no `__annotate__`; that of a base; one that gives the annotations of the class body without `_type_check`; one without the bases; one that has the function of the class body give the ones for FORWARDREF for each format; one without the module. For `__annotate__` of given annotations: only the own ones; the own ones first; each one checked. For the call: the class itself as a base; no module; other `__orig_bases__`. For issubclass: an answer. -/
 def TdWrong : Prop :=
   (¬ OnlyP (Quals E0) (fun t => ((quals E0 t).take 1, (qualsR E0 t).2)) ∧ ¬ OnlyP (Quals E0) (fun t => match t with | .ann _ _ => ([], none) | t => qualsR E0 t) ∧ ¬ OnlyP (Quals E0) (fun t => qualsR E0 (match t with | .gen _ _ [a] _ _ => a | t => t)) ∧ ¬ OnlyP (Quals E0) (fun t => (quals E0 t, none)) ∧ ¬ OnlyP (Quals E0) (fun t => match qualsR E0 t with | (_, some e) => ([], some e) | r => r)) ∧
   (let N := fun (g : TDin → R TD) => ¬ ∀ i, OwnDict i → TdIs E0 i (g i); let f := typedDict E0; N (fun i => f { i with bases := i.bases.map fun b => { b with isTD := true } }) ∧ N (fun i => f { i with extra := none }) ∧ N (fun i => f { i with totalB := .ok true }) ∧
     N (fun i => f { i with bases := [] }) ∧ N (fun i => f { i with bases := i.bases.reverse }) ∧ N (fun i => f { i with bases := i.bases.map fun b => { b with keys := { b.keys with mu := fun _ => false } } }) ∧ N (fun i => (f i).map fun d => { d with bases := [dictT] }) ∧ N (fun i => (f i).map fun d => { d with orig := .tup d.bases }) ∧ N (fun i => f { i with orig := none }) ∧ N (fun i => (f i).map fun d => { d with total := .none }) ∧ N (fun i => (f i).map fun d => { d with closed := .none }) ∧ N (fun i => (f i).map fun d => { d with extra := none }) ∧
-    N (fun i => f { i with own := i.own.map fun l => l.filter fun p => (qualsR E0 p.2).2 = none })) ∧
+    N (fun i => f { i with own := match i.own with | .dict l t => .dict (l.filter fun p => (qualsR E0 p.2).2 = none) t | o => o }) ∧
+    N (fun i => (f i).map fun d => { d with annotate := none }) ∧ N (fun i => (f i).map fun d => { d with annotate := i.bases.findSome? (·.annotate) }) ∧ N (fun i => (f i).map fun d => { d with annotate := i.own.now.toOption.map fun l fmt => tdAnnotate E0 (taOf i l fmt) fmt }) ∧
+    N (fun i => (f i).map fun d => { d with annotate := some fun fmt => tdAnnotate E0 (taOf { i with bases := [] } d.checked fmt) fmt }) ∧ N (fun i => (f i).map fun d => { d with annotate := some fun fmt => tdAnnotate E0 { taOf i d.checked fmt with own := (taOf i d.checked 3).own } fmt }) ∧
+    N (fun i => (f i).map fun d => { d with annotate := some fun fmt => tdAnnotate E0 { taOf i d.checked fmt with module := none } fmt })) ∧
   (let S := TaIs E0; ¬ OnlyP S (fun i => ownAnnos E0 i.1 i.2) ∧ ¬ OnlyP S (fun i => do let o ← ownAnnos E0 i.1 i.2; pure ((← i.1.bases.mapM id).foldl upd o)) ∧ ¬ OnlyP S (fun i => do checkAll E0 i.1.module none (← tdAnnotate E0 i.1 i.2))) ∧
   (let new := fun (_ : Unit) (b : List Ob) (_ : Ns) (m : Option PStr) => (.ok (.tup b, m) : R (Ob × Option PStr)); let C := fun (g : Ob → R Ns → R (Option PStr) → R ((Ob × Option PStr) × List Ob)) => ¬ ∀ td f c, g td f c = typedDictCall td new () f c;
     C (fun td f c => do pure (← new () [td] (← f) (← c), [td])) ∧ C (fun td f c => do let _ ← c; pure (← new () [] (← f) none, [td])) ∧ C (fun _ f c => do pure (← new () [] (← f) (← c), []))) ∧
   ¬ (∀ a b, tdSub a b = .ok false)
 theorem tdWrong : TdWrong :=
   ⟨⟨notOnlyP (qualsE E0) (fo "Required" (fo "ReadOnly" intT)) (by decide +kernel), notOnlyP (qualsE E0) (.ann (fo "ReadOnly" intT) [intT]) (by decide +kernel), notOnlyP (qualsE E0) (fo "ReadOnly" intT) (by decide +kernel), notOnlyP (qualsE E0) fo2 (by decide +kernel), notOnlyP (qualsE E0) fo2 (by decide +kernel)⟩,
-   ⟨notTd E0 (td0 [⟨false, false, false, intT, {}⟩] []) (td0_nil _) [] (by decide +kernel), notTd E0 { td0 [] [] with closed := .val 1 1, extra := some intT } (fun l e => by cases e; simp) [] (by decide +kernel), notTd E0 { td0 [] [(cs "a", intT)] with totalB := .ok false } (fun l e => by cases e; simp) (cs "a") (by decide +kernel),
-    notTd E0 (td0 [bTD { req := one "a" }] []) (td0_nil _) (cs "a") (by decide +kernel), notTd E0 (td0 [bTD { req := one "a" }, bTD { opt := one "a" }] []) (td0_nil _) (cs "a") (by decide +kernel), notTd E0 (td0 [bTD { mu := one "a" }] [(cs "a", fo "ReadOnly" intT)]) (td0_dict _ _) (cs "a") (by decide +kernel), notTd E0 (td0 [⟨false, true, true, generic, {}⟩] []) (td0_nil _) [] (by decide +kernel),
-    notTd E0 (td0 [] []) (td0_nil _) [] (by decide +kernel), notTd E0 { td0 [] [] with orig := some intT } (fun l e => by cases e; simp) [] (by decide +kernel), notTd E0 (td0 [] []) (td0_nil _) [] (by decide +kernel), notTd E0 { td0 [] [] with closed := .val 1 1 } (fun l e => by cases e; simp) [] (by decide +kernel), notTd E0 { td0 [] [] with extra := some intT } (fun l e => by cases e; simp) [] (by decide +kernel), notTd E0 (td0 [] [(cs "a", fo2)]) (td0_dict _ _) [] (by decide +kernel)⟩,
+   ⟨notTd E0 (td0 [⟨false, false, false, intT, {}, none⟩] []) (td0_nil _) [] (by decide +kernel), notTd E0 { td0 [] [] with closed := .val 1 1, extra := some intT } (fun l e => by cases e; simp) [] (by decide +kernel), notTd E0 { td0 [] [(cs "a", intT)] with totalB := .ok false } (fun l e => by cases e; simp) (cs "a") (by decide +kernel),
+    notTd E0 (td0 [bTD { req := one "a" }] []) (td0_nil _) (cs "a") (by decide +kernel), notTd E0 (td0 [bTD { req := one "a" }, bTD { opt := one "a" }] []) (td0_nil _) (cs "a") (by decide +kernel), notTd E0 (td0 [bTD { mu := one "a" }] [(cs "a", fo "ReadOnly" intT)]) (td0_dict _ _) (cs "a") (by decide +kernel), notTd E0 (td0 [⟨false, true, true, generic, {}, none⟩] []) (td0_nil _) [] (by decide +kernel),
+    notTd E0 (td0 [] []) (td0_nil _) [] (by decide +kernel), notTd E0 { td0 [] [] with orig := some intT } (fun l e => by cases e; simp) [] (by decide +kernel), notTd E0 (td0 [] []) (td0_nil _) [] (by decide +kernel), notTd E0 { td0 [] [] with closed := .val 1 1 } (fun l e => by cases e; simp) [] (by decide +kernel), notTd E0 { td0 [] [] with extra := some intT } (fun l e => by cases e; simp) [] (by decide +kernel), notTd E0 (td0 [] [(cs "a", fo2)]) (td0_dict _ _) [] (by decide +kernel),
+    notTd E0 (td0 [] []) (td0_nil _) [] (by decide +kernel), notTd E0 (td0 [bA] []) (td0_nil _) [] (by decide +kernel), notTd E0 (td0 [] [(cs "a", .none)]) (td0_dict _ _) [] (by decide +kernel),
+    notTd E0 (td0 [bA] []) (td0_nil _) [] (by decide +kernel), notTd E0 { td0 [] [] with own := .fn fun k => if k = 3 then .ok [] else .ok [(cs "a", intT)] } (fun l e => by cases e; simp) [] (by decide +kernel), notTd E0 { td0 [] [] with own := .fn fun _ => .ok [(cs "a", .str (cs "x"))], module := some (cs "m") } (fun l e => by cases e; simp) [] (by decide +kernel)⟩,
    ⟨notOnlyP (taE E0) (⟨[.ok [(cs "a", intT)]], none, .ok [], [], none⟩, 1) (by decide +kernel), notOnlyP (taE E0) (⟨[.ok [(cs "a", intT)]], none, .ok [], [(cs "a", strT)], none⟩, 1) (by decide +kernel), notOnlyP (taE E0) (⟨[.ok [(cs "a", .none)]], none, .ok [], [], none⟩, 1) (by decide +kernel)⟩,
    ⟨fun h => absurd (h intT (.ok []) (.ok none)) (by decide +kernel), fun h => absurd (h intT (.ok []) (.ok (some []))) (by decide +kernel), fun h => absurd (h intT (.ok []) (.ok none)) (by decide +kernel)⟩,
    fun h => absurd (h intT intT) (by decide +kernel)⟩

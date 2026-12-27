@@ -33,9 +33,20 @@ class EqObj:
         self.case = case
 
     def __eq__(self, other):
-        return self.case.outside("eq", [self.case.enc(self), self.case.enc(other)])
+        rng = self.case.rng
+        return self.case.outside("eq", [self.case.enc(self), self.case.enc(other)], leaf=lambda: rng.choice([True, True, *self.case.bools, *self.case.bools, self.case.leaf([])]), bad=.15)
 
     __hash__ = object.__hash__
+
+
+class BoolObj:
+    """What an == can give: an object whose bool is a step."""
+
+    def __init__(self, case):
+        self.case = case
+
+    def __bool__(self):
+        return self.case.outside("bool", [self.case.enc(self)], leaf=lambda: self.case.rng.random() < .6, bad=.35)
 
 
 class Case(fun.Case):
@@ -151,7 +162,7 @@ def owners(rng, case):
 def a_ref(rng, case):
     """A ForwardRef with any slots."""
     opt = lambda p, f: f() if rng.random() < p else None
-    v = lambda: rng.choice([None, 1, "s", *case.objs[:7], *case.lazies])
+    v = lambda: rng.choice([None, 1, "s", *case.objs[:7], *case.lazies, *case.eqs, *case.eqs])
     names = lambda: {n: v() for n in rng.sample(["x", "a", "T", "zz"], rng.randrange(1, 4))}
     cell = lambda: rng.choice([rng.choice(case.cells), {n: rng.choice(case.cells) for n in rng.sample(["x", "a", "T", "zz"], rng.randrange(4))}])
     text = opt(.7, lambda: rng.choice(TEXTS))
@@ -159,7 +170,7 @@ def a_ref(rng, case):
     if text is None and rng.random() < .8:
         node = ast.parse(rng.choice(["x", "x.y", "a[x]", "f(x, k=a)", "a"]), mode="eval").body
     return base.slots(F.__new__(F), arg=text, ast_node=node, code=opt(.2, lambda: rng.choice(CODES)), resolved_str_cache=opt(.15, lambda: rng.choice(TEXTS)), extra_names=opt(.35, names) if rng.random() < .9 else {}, cell=opt(.4, cell),
-                      forward_is_argument=rng.random() < .5, forward_is_class=rng.choice([True, False, False, case.eqs[0]]), forward_module=rng.choice([None, None, None, "annmod1", "annmod2", "annmod3", "annmod4", "nomod", case.eqs[0]]),
+                      forward_is_argument=rng.random() < .5, forward_is_class=rng.choice([True, False, False, *case.eqs]), forward_module=rng.choice([None, None, None, "annmod1", "annmod2", "annmod3", "annmod4", "nomod", *case.eqs]),
                       globals=opt(.4, lambda: rng.choice(case.globs)), owner=opt(.4, lambda: rng.choice(case.owners)))
 
 
@@ -188,7 +199,8 @@ def gen_case(rng):
     w = case.w
     case.trees = [al._template_to_ast(fun.tl.Template("t", fun.tl.Interpolation(1, e, None, ""))) for e in ("x", " ", "(")]
     case.lazies = [case.add(Lazy(case)) for _ in range(2)]
-    case.eqs = [case.add(EqObj(case))]
+    case.eqs = [case.add(EqObj(case)) for _ in range(2)]
+    case.bools = [case.add(BoolObj(case)) for _ in range(2)]
     case.globs.append({"x": case.lazies[0], "a": case.objs[0]})
     case.builtins = types.SimpleNamespace(b1=1, a=2, x=case.lazies[1])
     case.mods = {"annmod1": Obj({"__dict__": case.globs[0]}), "annmod2": Obj({"__dict__": err(rng)}), "annmod3": Obj({"__dict__": case.globs[1]}, False), "annmod4": Obj({})}
@@ -305,5 +317,5 @@ def tables(case):
     return {"dattrs": [[[w.val(x), n], out(lambda: index(getattr(x, n, None)))] for x in has for n in ("__dict__", "__globals__") if not isinstance(x, type)],
             "tparams": [[w.val(x), out(lambda: params(x))] for x in has],
             "pnames": [[w.val(x), x.__name__] for x in case.objs if type(x) is types.SimpleNamespace], "varsOf": [[w.val(x), w.names(case.vars(x))] for x in has if isinstance(x, type)],
-            "idents": [t for t in texts if t.isidentifier() and not keyword.iskeyword(t)], "builtin": w.names(vars(case.builtins)), "lazies": [w.index(case.objs, x) for x in case.lazies], "eqs": [w.index(case.objs, x) for x in case.eqs],
+            "idents": [t for t in texts if t.isidentifier() and not keyword.iskeyword(t)], "builtin": w.names(vars(case.builtins)), "lazies": [w.index(case.objs, x) for x in case.lazies], "eqs": [w.index(case.objs, x) for x in case.eqs], "bools": [w.index(case.objs, x) for x in case.bools],
             "formats": [[w.val(f), str(NotImplementedError(f))] for f in (2, "x", 0)], "parseEval": [[t, out(lambda: parse(t))] for t in texts]}

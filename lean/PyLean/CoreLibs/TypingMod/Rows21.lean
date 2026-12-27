@@ -242,7 +242,6 @@ def NtWrong : Prop :=
   (let S := FillIs (α := Nat) E0; let f := fun (i : FillIn Nat) => fill E0 i.1 i.2.1 i.2.2.1 i.2.2.2; ¬ OnlyP S (fun (c, n, l, i) => f (c, n, l, i.map fun x => if x.key ∈ special then { x with key := cs "q" } else x)) ∧ ¬ OnlyP S (fun (c, n, _, i) => f (c, n, [], i)) ∧ ¬ OnlyP S (fun (c, n, l, i) => f (c, n, l, i.filter fun x => x.key ∉ l)) ∧
     ¬ OnlyP S (fun i => ((f i).1, (f i).2.1.map fun p => (.str p.2.2, p.2.1, p.2.2), (f i).2.2)) ∧ ¬ OnlyP S (fun i => ((f i).1, (f i).2.1, (f i).2.2.map fun e => (e.1, none))) ∧ ¬ OnlyP S (fun (c, n, l, i) => f (c, n, l, i.map fun x => match x.setName with | .fails _ => { x with setName := .absent } | _ => x)))
 instance iC0 : DecidableEq C0 := inferInstance
-instance iNs : DecidableEq (R Ns) := inferInstance
 instance iNamed : DecidableEq (List (Ob × C0 × PStr)) := inferInstance
 instance iAs : DecidableEq (List (PStr × Ob)) := inferInstance
 instance iHead : DecidableEq (C0 × R Ns × R Ns) := inferInstance

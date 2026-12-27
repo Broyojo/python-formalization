@@ -17,6 +17,8 @@ structure RefTables where
   lazies : List Nat := []
   /-- Objects whose `==` is a step. -/
   eqs : List Nat := []
+  /-- Objects whose `__bool__` is a step. -/
+  bools : List Nat := []
   formats : List (V × PStr) := []
   parseEval : List (PStr × R A) := []
 def natV : Option Nat → V | some n => .k (.int n) | none => .k .none
@@ -41,6 +43,7 @@ def Tables.refWorld (T : Tables) (Q : RefTables) : RefWorld (List Step) := { T.w
   formatText := fun v => ((Q.formats.find? (·.1 = v)).map (·.2)).getD []
   parseEval := fun t => ((Q.parseEval.find? (·.1 = t)).map (·.2)).getD (.error ("absent", t))
   eq := fun a b => if isIn Q.eqs a then next "eq" [a, b] none else if isIn Q.eqs b then next "eq" [b, a] none else pure (boolV (decide (a = b)))
+  boolOf := fun v => if isIn Q.bools v then do let r ← next "bool" [v] none; pure (decide (r = boolV true)) else fun s => (.ok (T.world.truthy v s), s)
   same := fun a b => decide (a = b)
   hash := fun k => do let v ← next "hash" [.k (.str k.text), k.module, natV k.globals, k.isClass, cellV k.cell, ownV k.owner, (match k.extra with | none => .k .none | some l => pairsV l)] none; pure (vInt v)
   union := fun a b => next "union" [a, b] none

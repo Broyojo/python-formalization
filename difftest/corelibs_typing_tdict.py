@@ -123,11 +123,13 @@ def gen(rng, fn, h, a):
         h.update(l=l, bs=bs, ns=ns, kw=kw, fmts=[1, 3, 4] + ([2] if not any(b is not Generic for b in bs) and "__annotate_func__" not in ns else []))
         fn_ = ns.get("__annotate_func__")
         call = lambda f, fmt, o=None: annotationlib.call_annotate_function(f, fmt, owner=o)
+        # the outcome for each format that is used; the others are not asked for
+        outs = lambda f, o: [out(lambda: row(call(f, k, o), enc if k == 3 and o is None else encs)) if k in h["fmts"] else {"err": ["absent", ""]} for k in range(5)]
         with owned(object(), l):
-            a.update(bases=[{"isTD": type(b) is Meta, "isG": b is Generic, "gen": issubclass(b, Generic), "id": ["s", b.__name__], **{k: sorted(b.__dict__.get(n, ())) for k, n in SETS}} for b in bs],
+            a.update(bases=[{"isTD": type(b) is Meta, "isG": b is Generic, "gen": issubclass(b, Generic), "id": ["s", b.__name__], **{k: sorted(b.__dict__.get(n, ())) for k, n in SETS}, "ann": None if type(b) is not Meta or b.__annotate__ is None else outs(b.__annotate__, b)} for b in bs],
                      closed=encx(kw.get("closed")), crep=out(lambda: repr(kw.get("closed"))), extra=None if kw.get("extra_items", NoExtra) is NoExtra else enc(kw["extra_items"]), total=encx(kw.get("total", True)), totalb=out(lambda: bool(kw.get("total", True))), orig=enc(ns["__orig_bases__"]) if "__orig_bases__" in ns else None, made=out(lambda: type.__new__(Meta, "X", (Generic, dict) if any(issubclass(b, Generic) for b in bs) else (dict,), {k: v for k, v in ns.items() if k in ("__slots__", "__orig_bases__")}) and None),
-                     own=out(lambda: row(ns["__annotations__"] if "__annotations__" in ns else call(fn_, 3) if fn_ else {})), module=ns["__module__"], names=KEYS,
-                     fs=[{"fmt": f, "bases": [out(lambda: row(call(b.__annotate__, f, b), encs)) for b in bs if type(b) is Meta and b.__annotate__ is not None], "own": out(lambda: row(call(fn_, f), encs)) if fn_ else None, "texts": out(lambda: row(annotationlib.annotations_to_string(ns.get("__annotations__", {})), encs)) if f == 4 else []} for f in h["fmts"]])
+                     own=0 if "__annotations__" in ns else 1 if fn_ else 2, types=row(ns.get("__annotations__", {})), outs=outs(fn_, None) if fn_ else [], module=ns["__module__"], names=KEYS,
+                     texts=out(lambda: row(annotationlib.annotations_to_string(ns.get("__annotations__", {})), encs)), fs=h["fmts"])
 
 
 def res(f):

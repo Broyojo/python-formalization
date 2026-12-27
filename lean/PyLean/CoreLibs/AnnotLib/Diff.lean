@@ -163,7 +163,7 @@ def runF (fn : String) (j : Json) : D Json := do
   | _ => .error fn
 def refTablesJ (j : Json) : D RefTables := do
   return { dattrs := ← tabOf j "dattrs" (pairJ valJ strJ) (outJ (opt nat)), tparams := ← tabOf j "tparams" valJ (outJ (opt (list valJ))), pnames := ← tabOf j "pnames" valJ (outJ strJ), varsOf := ← tabOf j "varsOf" valJ (outJ namesJ), idents := ← list strJ (← field j "idents"),
-           builtin := ← namesJ (← field j "builtin"), lazies := ← list nat (← field j "lazies"), eqs := ← list nat (← field j "eqs"), formats := ← tabOf j "formats" valJ strJ, parseEval := ← tabOf j "parseEval" strJ (outJ treeJ) }
+           builtin := ← namesJ (← field j "builtin"), lazies := ← list nat (← field j "lazies"), eqs := ← list nat (← field j "eqs"), bools := ← list nat (← field j "bools"), formats := ← tabOf j "formats" valJ strJ, parseEval := ← tabOf j "parseEval" strJ (outJ treeJ) }
 def runR (fn : String) (j : Json) : D Json := do
   let T ← tablesJ (← field j "T"); let W := T.refWorld (← refTablesJ (← field j "Q")); let s : TS := (← stJ (← field j "st"), ← list stepJ (← field j "script"))
   let v ← valJ (← field j "v"); let l ← list valJ (← field j "l"); let owner ← opt nat (← field j "owner"); let at_ := fun i => l.getD i (.k .none)

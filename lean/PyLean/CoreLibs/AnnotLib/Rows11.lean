@@ -60,24 +60,19 @@ theorem sortLaw : SortLaw := fun β l => by
 
 /-! ### `__eq__` -/
 
-/-- `a and b and …`: the first value that is false, and what comes after it is not evaluated; or else the last one. -/
+/-- `a and b and …`: the first value whose bool is false, and what comes after it is not evaluated; or else the last one, whose bool is not asked for. The first exception, of a value or of its bool, ends it. -/
 def allM : List (M (St × τ) V) → M (St × τ) V
   | [] => pure (boolV true)
   | [m] => m
-  | m :: l => m >>= fun x s => if W.truthy x s = true then allM l s else (.ok x, s)
+  | m :: l => m >>= fun x => W.boolOf x >>= fun b => if b = true then allM l else pure x
 /-- The same for tests. -/
 def allB : List (M (St × τ) Bool) → M (St × τ) Bool
   | [] => pure true
   | m :: l => m >>= fun b => if b = true then allB l else pure false
-/-- Two items of a tuple of pairs are equal: the names are the same, and the values are the same object or `==` says it. -/
-def itemEq (p q : PStr × V) : M (St × τ) Bool := if p.1 ≠ q.1 then pure false else if W.same p.2 q.2 = true then pure true else W.eq p.2 q.2 >>= fun x s => (.ok (W.truthy x s), s)
-theorem pairsEq_cons (n m : PStr) (v w : V) (l k : Names) : pairsEq W ((n, v) :: l) ((m, w) :: k) = if n ≠ m then pure false else if W.same v w then pairsEq W l k else W.eq v w >>= fun e s => if W.truthy e s then pairsEq W l k s else (.ok false, s) := by
+/-- Two items of a tuple of pairs are equal: the names are the same, and the values are the same object or bool of the result of `==` says it; an exception of either passes. -/
+def itemEq (p q : PStr × V) : M (St × τ) Bool := if p.1 ≠ q.1 then pure false else if W.same p.2 q.2 = true then pure true else W.eq p.2 q.2 >>= W.boolOf
+theorem pairsEq_cons (n m : PStr) (v w : V) (l k : Names) : pairsEq W ((n, v) :: l) ((m, w) :: k) = if n ≠ m then pure false else if W.same v w then pairsEq W l k else W.eq v w >>= fun e => W.boolOf e >>= fun b => if b = true then pairsEq W l k else pure false := by
   conv => lhs; unfold pairsEq
-theorem bindW {σ : Type} (m : M σ V) (t : V → σ → Bool) (k : M σ Bool) : (m >>= (fun e s => if t e s = true then k s else (.ok false, s) : V → M σ Bool)) = ((m >>= (fun x s => (.ok (t x s), s) : V → M σ Bool)) >>= fun b => if b = true then k else pure false) := by
-  funext s; rcases h : m s with ⟨_ | x, s'⟩
-  · exact (bind_err h).trans (bind_err (bind_err h)).symm
-  · have h2 : (m >>= (fun x s => (.ok (t x s), s) : V → M σ Bool)) s = (.ok (t x s'), s') := bind_ok h
-    refine (bind_ok h).trans (Eq.trans ?_ (bind_ok h2).symm); cases t x s' <;> rfl
 theorem pairs_all : ∀ a b : Names, pairsEq W a b = allB ((a.zip b).map (fun p => itemEq W p.1 p.2) ++ [pure (decide (a.length = b.length))])
   | [], [] => by unfold pairsEq; rfl
   | [], q :: b => by unfold pairsEq; rfl
@@ -90,7 +85,7 @@ theorem pairs_all : ∀ a b : Names, pairsEq W a b = allB ((a.zip b).map (fun p 
     by_cases h : n = m
     · subst h; simp only [ne_eq, not_true_eq_false, if_false]; by_cases h2 : W.same v w = true
       · simp only [h2, if_true]; rfl
-      · simp only [h2, Bool.false_eq_true, if_false]; exact bindW (W.eq v w) W.truthy (pairsEq W a b)
+      · simp only [h2, Bool.false_eq_true, if_false]; exact (bindA _ _ _).symm
     · simp only [ne_eq, h, not_false_eq_true, if_true]; rfl
 /-- Two dicts of cells are equal: the same number of names, and each name of the one has the same cell in the other. Anything else is equal if it is the same object: None, or one cell. -/
 def SameCell (c d : Cell) : Prop := (∃ l m, c = .dict l ∧ d = .dict m ∧ l.length = m.length ∧ ∀ p ∈ l, m.lookup p.1 = some p.2) ∨ (c = d ∧ ∀ l, c ≠ .dict l)
@@ -100,7 +95,7 @@ theorem cellEq_iff (c d : Cell) : cellEq c d = true ↔ SameCell c d := by
 def ExtraEqIs (a b : Option Names) (m : M (St × τ) V) : Prop := let k := fun (n : Option Names) => n.getD []
   (k a = [] ∧ k b = [] → m = pure (boolV true)) ∧ (¬ (k a = [] ↔ k b = []) → m = pure (boolV false)) ∧
   (k a ≠ [] ∧ k b ≠ [] → m = (allB (((sortN (k a)).zip (sortN (k b))).map (fun p => itemEq W p.1 p.2) ++ [pure (decide ((sortN (k a)).length = (sortN (k b)).length))]) >>= fun b => pure (boolV b)))
-/-- `ref == other`. NotImplemented for what is no ForwardRef. Or else the texts of both, which can store them, and then seven comparisons with `and`: the texts; the modules with `==`; the globals are the same object; the class flags with `==`; the cells; the owners with `==`; the extra names. The result is the value of the first comparison that is false, which is not always a bool, or that of the last. `is_argument`, the code, the tree and the stored text do not count. -/
+/-- `ref == other`. NotImplemented for what is no ForwardRef. Or else the texts of both, which can store them, and then seven comparisons with `and`: the texts; the modules with `==`; the globals are the same object; the class flags with `==`; the cells; the owners with `==`; the extra names. The result is the value of the first comparison that is false, which is not always a bool, or that of the last; the exception of an `==`, or of bool of its result, passes, and what comes after it is not compared. `is_argument`, the code, the tree and the stored text do not count. -/
 def EqIs (i : Nat × V × (St × τ)) (r : R (Option V) × (St × τ)) : Prop := let (i, other, s) := i
   ((∀ j, other = .st j → (s.1.fr j).isRef = false) → r = (.ok none, s)) ∧ ∀ j, other = .st j → (s.1.fr j).isRef = true → ∀ o, ArgIs W i s o → Then o r fun t s1 => ∀ o, ArgIs W j s1 o → Then o r fun u s2 => let f := s2.1.fr i; let g := s2.1.fr j
     ∀ b, (b = true ↔ SameCell f.cell g.cell) → ∀ m, ExtraEqIs W f.extra g.extra m →
@@ -113,18 +108,17 @@ theorem extraEqC (a b : Option Names) (m : M (St × τ) V) : ExtraEqIs W a b m �
   unfold ExtraEqIs extraM extraKey; dsimp only
   by_cases ha : a.getD [] = [] <;> by_cases hb : b.getD [] = [] <;> simp [ha, hb, pairs_all]
 /-- The two truth values. -/
-def BoolLaw : Prop := ∀ b s, W.truthy (boolV b) s = b
+def BoolLaw : Prop := ∀ b, W.boolOf (boolV b) = pure b
 theorem eqRefE (hb : BoolLaw W) : OnlyP (EqIs W) (fun i => eqRef W i.1 i.2.1 i.2.2) := by
   rintro ⟨i, other, s⟩ r; unfold EqIs; dsimp only
   by_cases h : ∃ j, other = .st j ∧ (s.1.fr j).isRef = true
   · obtain ⟨j, rfl, hj⟩ := h
     have h0 : (∀ j', V.st j = .st j' → (s.1.fr j').isRef = false) ↔ False := ⟨fun h => Bool.false_ne_true ((h j rfl).symm.trans hj), False.elim⟩
     simp only [h0, false_implies, true_and, V.st.injEq, forall_eq', hj, Bool.true_eq_false, reduceCtorEq, false_implies, true_and, forall_const]
-    have ht : ∀ (P : Prop) [Decidable P] (k : M (St × τ) V), ((pure (boolV (decide P)) : M (St × τ) V) >>= fun x s => if W.truthy x s = true then k s else (.ok x, s)) = if ¬ P then pure (boolV false) else k := by
-      intro P _ k; funext s; show (if W.truthy (boolV (decide P)) s = true then k s else (.ok (boolV (decide P)), s)) = _
-      rw [hb]; by_cases h : P <;> simp [h]; rfl
-    have hc : ∀ (c : Bool) (k : M (St × τ) V), ((pure (boolV c) : M (St × τ) V) >>= fun x s => if W.truthy x s = true then k s else (.ok x, s)) = if ¬ c = true then pure (boolV false) else k := by
-      intro c k; have := ht (c = true) k; rwa [show decide (c = true) = c by cases c <;> rfl] at this
+    have ht : ∀ (P : Prop) [Decidable P] (k : M (St × τ) V), ((pure (boolV (decide P)) : M (St × τ) V) >>= fun x => W.boolOf x >>= fun b => if b = true then k else pure x) = if ¬ P then pure (boolV false) else k := by
+      intro P _ k; rw [pureB, hb, pureB]; by_cases h : P <;> simp [h]
+    have hc : ∀ (c : Bool) (k : M (St × τ) V), ((pure (boolV c) : M (St × τ) V) >>= fun x => W.boolOf x >>= fun b => if b = true then k else pure x) = if ¬ c = true then pure (boolV false) else k := by
+      intro c k; rw [pureB, hb, pureB]; cases c <;> simp
     have e : eqRef W i (.st j) s = (argOf W i >>= fun t => argOf W j >>= fun u => fun s2 => (allM W [pure (boolV (decide (t = u))), W.eq (s2.1.fr i).module (s2.1.fr j).module, pure (boolV (decide ((s2.1.fr i).globals = (s2.1.fr j).globals))), W.eq (s2.1.fr i).isClass (s2.1.fr j).isClass, pure (boolV (cellEq (s2.1.fr i).cell (s2.1.fr j).cell)), W.eq (ownV (s2.1.fr i).owner) (ownV (s2.1.fr j).owner), extraM W (s2.1.fr i).extra (s2.1.fr j).extra] >>= fun x => pure (some x)) s2) s := by
       unfold eqRef; dsimp only; rw [if_pos hj]; refine congrFun (congrArg _ (funext fun t => congrArg _ (funext fun u => funext fun s2 => ?_))) s
       unfold allM allM allM allM allM allM allM; rw [ht, ht, hc]; rfl

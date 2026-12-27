@@ -199,14 +199,17 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
     let bs ← list (fun j => do
       let b (k : String) := do bool (← field j k)
       let r ← ps j "req"; let p ← ps j "opt"; let q ← ps j "ro"; let m ← ps j "mu"
-      return ({ isTD := ← b "isTD", isG := ← b "isG", gen := ← b "gen", id := ← ob (← field j "id"), keys := { req := r.contains, opt := p.contains, ro := q.contains, mu := m.contains } } : TB)) (← field a "bases")
+      return ({ isTD := ← b "isTD", isG := ← b "isG", gen := ← b "gen", id := ← ob (← field j "id"), keys := { req := r.contains, opt := p.contains, ro := q.contains, mu := m.contains }, annotate := ← opt (fun j => do let l ← list (outJ kwJ) j; pure fun k => l.getD k (.error ("absent", []))) (← field j "ann") } : TB)) (← field a "bases")
     let md ← so "module"
-    let i : TDin := { bases := bs, closed := ← o "closed", closedRep := ← outJ strJ (← field a "crep"), extra := ← opt ob (← field a "extra"), total := ← o "total", totalB := ← outJ bool (← field a "totalb"), orig := ← opt ob (← field a "orig"), made := ← unitOr (← field a "made"), own := ← outJ kwJ (← field a "own"), module := md, owner := some 4 }
+    let own : Own ← match ← nat (← field a "own") with
+      | 0 => do pure (Own.dict (← kwJ (← field a "types")) (← outJ kwJ (← field a "texts")))
+      | 1 => do let l ← list (outJ kwJ) (← field a "outs"); pure (Own.fn fun k => l.getD k (.error ("absent", [])))
+      | _ => pure Own.none
+    let i : TDin := { bases := bs, closed := ← o "closed", closedRep := ← outJ strJ (← field a "crep"), extra := ← opt ob (← field a "extra"), total := ← o "total", totalB := ← outJ bool (← field a "totalb"), orig := ← opt ob (← field a "orig"), made := ← unitOr (← field a "made"), own := own, module := md, owner := some 4 }
     let names ← ps a "names"
-    let fs ← list (fun j => do
-      return ((← nat (← field j "fmt")), (← list (outJ kwJ) (← field j "bases")), (← opt (outJ kwJ) (← field j "own")), (← outJ kwJ (← field j "texts")))) (← field a "fs")
+    let fs ← list nat (← field a "fs")
     let sel (f : PStr → Bool) : Json := arr ((names.filter f).map sJ)
-    return res (fun (d : TD) => arr [lJ d.bases, enc d.orig, enc d.total, enc d.closed, oJ enc d.extra, sel d.keys.req, sel d.keys.opt, sel d.keys.ro, sel d.keys.mu, arr (fs.map fun (f, bs, own, t) => res kwE (tdAnnotate E { bases := bs, own := own, texts := t, checked := d.checked, module := md } f))]) (typedDict E i)
+    return res (fun (d : TD) => arr [lJ d.bases, enc d.orig, enc d.total, enc d.closed, oJ enc d.extra, sel d.keys.req, sel d.keys.opt, sel d.keys.ro, sel d.keys.mu, arr (fs.map fun f => match d.annotate with | some a => res kwE (a f) | none => .null)]) (typedDict E i)
   | "tdquals" => do let E ← envJ (← field j "env"); let r := qualsR E (← o "x"); return okJ (arr [arr (r.1.map fun (s : String) => (s : Json)), oJ (fun (e : Er) => arr [e.1, sJ e.2]) r.2])
   | "ntcall" | "ntnew" | "ntmro" | "ntmake" | "nteager" => do
     let E ← envJ (← field j "env")

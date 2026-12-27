@@ -82,7 +82,7 @@ theorem oldWrong : (let S := OldIs W1; ¬ OnlyP S (fun i => oF (i.1, i.2.1, i.2.
 
 /-! ### Comparison, hash, `|` and repr -/
 
-theorem boolLaw1 : BoolLaw W1 := fun b s => by cases b <;> rfl
+theorem boolLaw1 : BoolLaw W1 := fun b => by cases b <;> rfl
 def qF (i : Nat × V × TS) : R (Option V) × TS := eqRef W1 i.1 i.2.1 i.2.2
 /-- `__eq__` as if a slot were the same in all objects; the slots stay. -/
 def blind (g : Fr → Fr) (i : Nat × V × TS) : R (Option V) × TS := let r := qF (i.1, i.2.1, { i.2.2.1 with frs := i.2.2.1.frs.map g }, i.2.2.2); (r.1, i.2.2.1, r.2.2)
@@ -91,10 +91,22 @@ def pair (f g : Fr) : Nat × V × TS := (0, .st 1, hR [f, g])
 theorem eqWrong : (let S := EqIs W1; ¬ OnlyP S (fun i => match qF i with | (.ok none, s) => (.ok (some (boolV false)), s) | r => r) ∧ ¬ OnlyP S (blind fun f => { f with module := noV }) ∧ ¬ OnlyP S (blind fun f => { f with globals := none }) ∧ ¬ OnlyP S (blind fun f => { f with isClass := noV }) ∧ ¬ OnlyP S (blind fun f => { f with cell := .none }) ∧ ¬ OnlyP S (blind fun f => { f with owner := none }) ∧ ¬ OnlyP S (blind fun f => { f with extra := none }) ∧
     ¬ OnlyP S (fun i => if (i.2.2.1.fr 0).isArg ≠ (i.2.2.1.fr 1).isArg then (.ok (some (boolV false)), i.2.2) else qF i) ∧ ¬ OnlyP S (fun i => if (i.2.2.1.fr 0).extra ≠ (i.2.2.1.fr 1).extra then (.ok (some (boolV false)), i.2.2) else qF i)) ∧
     ¬ OnlyP (EqIs ({ W1 with eq := fun _ _ => pure (iV 0) } : RefWorld (List Step))) (fun i => (.ok (some (boolV false)), i.2.2)) := by
-  have e := eqRefE W1 boolLaw1; have e2 := eqRefE ({ W1 with eq := fun _ _ => pure (iV 0) } : RefWorld (List Step)) fun b s => by cases b <;> rfl
+  have e := eqRefE W1 boolLaw1; have e2 := eqRefE ({ W1 with eq := fun _ _ => pure (iV 0) } : RefWorld (List Step)) fun b => by cases b <;> rfl
   exact ⟨⟨notOnlyP e (0, iV 1, hR [rf "x"]) (by decide +kernel), notOnlyP e (pair (rf "x") { rf "x" with module := sV "m1" }) (by decide +kernel), notOnlyP e (pair (rf "x") { rf "x" with globals := some 1 }) (by decide +kernel), notOnlyP e (pair (rf "x") { rf "x" with isClass := boolV true }) (by decide +kernel), notOnlyP e (pair (rf "x") { rf "x" with cell := .cell 0 }) (by decide +kernel),
     notOnlyP e (pair (rf "x") { rf "x" with owner := some 4 }) (by decide +kernel), notOnlyP e (pair (rf "x") { rf "x" with extra := some [(cs "a", iV 1)] }) (by decide +kernel), notOnlyP e (pair (rf "x") { rf "x" with isArg := boolV true }) (by decide +kernel),
     notOnlyP e (pair { rf "x" with extra := some [(cs "a", iV 1), (cs "b", iV 2)] } { rf "x" with extra := some [(cs "b", iV 2), (cs "a", iV 1)] }) (by decide +kernel)⟩, notOnlyP e2 (pair (rf "x") (rf "x")) (by decide +kernel)⟩
+/-- An object whose bool is a ValueError, as an array has it, is what `==` gives for two different objects. -/
+def Warr : RefWorld (List Step) := { W1 with eq := fun a b => pure (if a = b then boolV true else iV 7), boolOf := fun v => match v with | .k (.bool b) => pure b | _ => throw ("ValueError", cs "ambiguous") }
+theorem boolLawArr : BoolLaw Warr := fun b => rfl
+/-- `__eq__` with another bool of what `==` gives. -/
+def eqBool (b : V → M TS Bool) (i : Nat × V × TS) : R (Option V) × TS := eqRef { Warr with boolOf := b } i.1 i.2.1 i.2.2
+/-- An exception of bool is an answer. -/
+def orB (d : Bool) (v : V) : M TS Bool := fun s => match Warr.boolOf v s with | (.error _, s) => (.ok d, s) | r => r
+def exOf (a : V) (f : Fr) : Fr := { f with extra := some [(cs "a", a)] }
+/-- Wrong for `__eq__`: an exception of the bool of what `==` gives is taken as false, or as true; in the chain, and for the value of an extra name. -/
+theorem eqBoolWrong : ¬ OnlyP (EqIs Warr) (eqBool (orB false)) ∧ ¬ OnlyP (EqIs Warr) (eqBool (orB true)) ∧ ¬ OnlyP (EqIs Warr) (fun i => match eqRef Warr i.1 i.2.1 i.2.2 with | (.error e, s) => if ((i.2.2.1.fr i.1).extra ≠ none) then (.ok (some (boolV false)), s) else (.error e, s) | r => r) := by
+  have e := eqRefE Warr boolLawArr
+  exact ⟨notOnlyP e (pair (rf "x") { rf "x" with module := sV "m1" }) (by decide +kernel), notOnlyP e (pair (rf "x") { rf "x" with module := sV "m1" }) (by decide +kernel), notOnlyP e (pair (exOf (iV 1) (rf "x")) (exOf (iV 2) (rf "x"))) (by decide +kernel)⟩
 def keyS (m : V) (c : V) (e : V) : Step := stepR "hash" [sV "x", m, noV, boolV false, c, noV, e] (.ok (iV 42))
 def two : Fr := { rf "x" with module := sV "m1", cell := .dict [(cs "b", 1), (cs "a", 0)], extra := some [(cs "b", iV 2), (cs "a", iV 1)] }
 def twoS : Step := keyS (sV "m1") (.tup [.tup [sV "a", iV 0], .tup [sV "b", iV 1]]) (.tup [.tup [sV "a", iV 1], .tup [sV "b", iV 2]])
@@ -121,6 +133,6 @@ def SlotRow : Prop := (∀ (τ : Type) (W : RefWorld τ), OnlyP (fun i : Nat × 
 theorem slotRow_proven : SlotRow := ⟨fun _ W => ⟨fun i => argC W i.1 i.2, fun i => resolvedC W i.1 i.2, fun i => codeC W i.1 i.2, vnameE W, visitLaw_iff W⟩, slotWrong⟩
 def EvalRow : Prop := (∀ (τ : Type) (W : RefWorld τ), OnlyP (EvaluateRefIs W) (fun i => evaluateRef W i.1 i.2.1 i.2.2) ∧ OnlyP (OldIs W) (fun i => evaluateOld W i.1 i.2.1 i.2.2.1 i.2.2.2.1 i.2.2.2.2.1 i.2.2.2.2.2)) ∧ (∀ l new n, (addNew l new).lookup n = (l.lookup n).or (new.lookup n)) ∧ (type_of% evalWrong) ∧ (type_of% oldWrong)
 theorem evalRow_proven : EvalRow := ⟨fun _ W => ⟨evaluateRefE W, oldE W⟩, fun l new n => addNew_lookup new l n, evalWrong, oldWrong⟩
-def EqRow : Prop := (∀ (τ : Type) (W : RefWorld τ), (BoolLaw W → OnlyP (EqIs W) (fun i => eqRef W i.1 i.2.1 i.2.2)) ∧ OnlyP (HashRefIs W) (fun i => hashRef W i.1 i.2) ∧ OnlyP (OrIs W true) (fun i => orRef W i.1 i.2.1 i.2.2) ∧ OnlyP (OrIs W false) (fun i => rorRef W i.1 i.2.1 i.2.2) ∧ OnlyP (ReprRefIs W) (fun i => reprRef W i.1 i.2)) ∧ SortLaw ∧ (type_of% eqWrong) ∧ (type_of% restWrong)
-theorem eqRow_proven : EqRow := ⟨fun _ W => ⟨eqRefE W, hashRefE W, (orE W).1, (orE W).2, reprRefE W⟩, sortLaw, eqWrong, restWrong⟩
+def EqRow : Prop := (∀ (τ : Type) (W : RefWorld τ), (BoolLaw W → OnlyP (EqIs W) (fun i => eqRef W i.1 i.2.1 i.2.2)) ∧ OnlyP (HashRefIs W) (fun i => hashRef W i.1 i.2) ∧ OnlyP (OrIs W true) (fun i => orRef W i.1 i.2.1 i.2.2) ∧ OnlyP (OrIs W false) (fun i => rorRef W i.1 i.2.1 i.2.2) ∧ OnlyP (ReprRefIs W) (fun i => reprRef W i.1 i.2)) ∧ SortLaw ∧ (type_of% eqWrong) ∧ (type_of% eqBoolWrong) ∧ (type_of% restWrong)
+theorem eqRow_proven : EqRow := ⟨fun _ W => ⟨eqRefE W, hashRefE W, (orE W).1, (orE W).2, reprRefE W⟩, sortLaw, eqWrong, eqBoolWrong, restWrong⟩
 end PyLean.CoreLibs.AnnotLib

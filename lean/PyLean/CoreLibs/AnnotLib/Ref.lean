@@ -51,6 +51,8 @@ structure RefWorld (τ : Type) extends World τ where
   parseEval : PStr → R A
   /-- `x == y`. -/
   eq : V → V → M (St × τ) V
+  /-- `bool(x)` for an object that `==` gives: it may raise, and may change the state. -/
+  boolOf : V → M (St × τ) Bool
   /-- `x is y`. -/
   same : V → V → Bool
   hash : HashKey → M (St × τ) Int
@@ -240,11 +242,12 @@ def ins {β : Type} (p : PStr × β) : List (PStr × β) → List (PStr × β)
 def sortN {β : Type} (l : List (PStr × β)) : List (PStr × β) := l.foldr ins []
 /-- `tuple(sorted(names.items())) if names else None`. -/
 def extraKey (n : Option Names) : Option Names := if n.getD [] = [] then none else some (sortN (n.getD []))
-/-- `==` of two tuples of pairs: the first pair that differs decides, and then the length. An item is equal to itself without `==`. -/
+/-- `==` of two tuples of pairs: the first pair that differs decides, and then the length. An item is equal to itself without `==`. An exception of `==`, or of bool of its result, passes. -/
 def pairsEq : Names → Names → M (St × τ) Bool
   | (n, v) :: l, (m, w) :: k => if n ≠ m then pure false else if W.same v w then pairsEq l k else do
       let e ← W.eq v w
-      fun s => if W.truthy e s then pairsEq l k s else (.ok false, s)
+      let b ← W.boolOf e
+      if b = true then pairsEq l k else pure false
   | [], [] => pure true
   | _, _ => pure false
 /-- Dicts of cells with the same names and cells, or else the same object. -/
@@ -254,8 +257,8 @@ def cellEq : Cell → Cell → Bool
   | .cell a, .cell b => a = b
   | _, _ => false
 def boolV (b : Bool) : V := .k (.bool b)
-/-- `x and rest`. -/
-def andM (x : V) (rest : M (St × τ) V) : M (St × τ) V := fun s => if W.truthy x s then rest s else (.ok x, s)
+/-- `x and rest`. An exception of `bool(x)` passes. -/
+def andM (x : V) (rest : M (St × τ) V) : M (St × τ) V := W.boolOf x >>= fun b => if b = true then rest else pure x
 /-- `__eq__`, :307-329. `none` is NotImplemented. -/
 def eqRef (i : Nat) (other : V) : M (St × τ) (Option V) := fun s => match other with
   | .st j => if (s.1.fr j).isRef then (do

@@ -11,8 +11,6 @@ variable (E : Env)
 
 /-- `collections.namedtuple(name, fields, defaults=, module=)`; `α` is the type of a class. -/
 abbrev Mk (α : Type) := PStr → List PStr → List Ob → Option PStr → R α
-/-- An `__annotate__` function by its outcome for each format. -/
-abbrev Annot := Nat → R Ns
 /-- A class of `_make_nmtuple`: the class of `collections.namedtuple`, `__annotate__` of it, and `__annotate__` of its `__new__`. -/
 abbrev Nm (α : Type) := α × Annot × Annot
 /-- `_make_nmtuple`, :3009-3013. -/
@@ -54,11 +52,6 @@ structure Item where
   val : Ob
   tname : PStr
   setName : Look
-/-- The annotations of the class body: `__annotations__` with their texts, a function, or none. -/
-inductive Own where
-  | dict (l : Ns) (texts : R Ns)
-  | fn (f : Annot)
-  | none
 def prohibited : List PStr := ["__new__", "__init__", "__slots__", "__getnewargs__", "_fields", "_field_defaults", "_make", "_replace", "_asdict", "_source"].map cs
 def special : List PStr := ["__module__", "__name__", "__annotations__", "__annotate__", "__annotate_func__", "__annotations_cache__"].map cs
 /-- The names of the fields and the new `__annotate__`, :3050-3073. -/
