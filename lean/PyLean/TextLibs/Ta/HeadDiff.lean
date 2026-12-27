@@ -32,7 +32,7 @@ def infoJ (i : Info) : Json := let p (n : String) (o : Option Json) : List Json 
 def jInfo (j : Json) : Info := let g (k : String) : Option Json := (j.getObjVal? k).toOption
   { name := (g "name").map jT, mode := (g "mode").map jOI, uid := (g "uid").map jNum, gid := (g "gid").map jNum, size := (g "size").map jNum, mtime := (g "mtime").map jNum, chksum := (g "chksum").map inJ, type := (g "type").map (jOpt jT), linkname := (g "linkname").map jT, uname := (g "uname").map (jOpt jT), gname := (g "gname").map (jOpt jT),
     devmajor := (g "devmajor").map inJ, devminor := (g "devminor").map inJ, magic := (g "magic").map jT, prefix_ := (g "prefix").map jT }
-def tiJ' (t : TI Nat) : Json := toJson [tiJ t, match t.structs with | none => .null | some (l, x, n) => toJson [toJson (l.map fun p => [p.1, p.2]), toJson x, toJson n]]
+def tiJ' (t : TI Nat) : Json := toJson [tiJ t, match t.structs with | none => unset | some (l, x, n) => toJson [toJson (l.map fun p => [p.1, p.2]), toJson x, toJson n]]
 def hrun (fn : String) (j : Json) : Except String Json := do
   let W := txtD (fld j "tab"); let l := jList (fld j "args"); let g (k : Nat) := l.getD k .null
   let t := jTI (fld j "info"); let i := jInfo (fld j "dict"); let e := jT (fld j "enc"); let r := jT (fld j "err")
@@ -41,6 +41,7 @@ def hrun (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "tarh.getinfo" => return infoJ (getInfo t)
   | "tarh.tobuf" => return b (tobuf W t (inJ (g 0)) e r)
+  | "tarh.tobuf0" => return b (tobufDefault W (jT (g 0)) t)
   | "tarh.ustar" => return im (createUstar W e r)
   | "tarh.gnu" => return im (createGnu W e r)
   | "tarh.pax" => return im (createPax W t.pax e)

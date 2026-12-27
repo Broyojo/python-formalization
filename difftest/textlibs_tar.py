@@ -2,7 +2,7 @@
 
 The real functions run with `os`, `sys`, `shutil`, `time`, `print`, the files and the objects of `zlib`, `bz2`, `lzma` and `compression.zstd` replaced by objects whose calls are steps: a step writes its
 arguments to a log and gives something chosen when the case is made, or raises. The model gets these outcomes as a tape and must give the same outcome, the same attributes of the objects, and the same log.
-An attribute that is not set is None in the comparison, on both sides. No real compression module is used, so that bz2 can be missing.
+An attribute that is not set is the text 'unset' in the comparison, on both sides, and not None. No real compression module is used, so that bz2 can be missing.
 
 Usage: python3 difftest/textlibs_tar.py --cases 20000 --seed 1
 """
@@ -177,12 +177,12 @@ def blk(b):
 
 
 def proxj(p):
-    return [p.fileobj.k, list(p.buf), p.__dict__["read"].__self__.k if "read" in p.__dict__ else None]
+    return [p.fileobj.k, list(p.buf), p.__dict__["read"].__self__.k if "read" in p.__dict__ else "unset"]
 
 
 def stj(s):
     d = dict(s.__dict__)
-    q = lambda n, f=lambda v: v: f(d.pop(n)) if n in d else None
+    q = lambda n, f=lambda v: v: f(d.pop(n)) if n in d else "unset"
     out = [q("_extfileobj"), q("name", T), q("mode", T), q("comptype", T), q("fileobj", lambda f: f.k if type(f) is File else proxj(f)), q("bufsize"), q("buf", list), q("pos"), q("closed"), "zlib" in d, q("crc"), q("exception", lambda c: T(EXN[c])), q("cmp", lambda c: T(c.n))]
     assert d.pop("zlib", MODS["zlib"]) is MODS["zlib"] and not d, d
     return out
@@ -249,7 +249,7 @@ def call(c):
         st.__init__(None if n is None else Name(n), U(m), U(ct), None if f is None else File(f), b, l, p, totm(t))
     f1, f2 = File(1), File(2)
     calls = {
-        "stn": lambda k, s, n: list(Z.stn(None if s is None else U(s), n, *CODECS[k])), "nts": lambda k, b: T(Z.nts(bytes(b), *CODECS[k])), "nti": lambda b: Z.nti(bytes(b)), "itn": lambda n, d, f: list(Z.itn(totm(n), d, f)),
+        "stn": lambda k, s, n: list(Z.stn(None if s is None else U(s), n, *CODECS[k])), "nts": lambda k, b: T(Z.nts(bytes(b), *CODECS[k])), "nti": lambda b: Z.nti(bytes(b)), "itn": lambda n, d, f: (lambda b: [{bytearray: True, bytes: False}[type(b)], list(b)])(Z.itn(totm(n), d, f)),
         "chksums": lambda b: list(Z.calc_chksums(bytes(b))), "copy": lambda l, b, e: Z.copyfileobj(f1, f2, l, [OSError, Z.ReadError][e], b), "saferead": lambda n: list(Z._safe_read(f1, n)), "print": lambda s: Z._safe_print(Text(U(s))), "err": err,
         "llinit": llinit, "llclose": lambda: ll.close(), "llread": lambda n: list(ll.read(n)), "llwrite": lambda b: ll.write(bytes(b)),
         "pxinit": pxinit, "pxread": lambda n: list(px.read(n)), "pxtype": lambda: T(px.getcomptype()), "pxclose": lambda: px.close(),
@@ -261,7 +261,7 @@ def call(c):
     out = []
     for m, *x in c["args"]:
         v = outcome(lambda: calls[m](*x))
-        out.append([v, [ll.__dict__.get("fd"), proxj(px), [ff.fileobj.k, ff.offset, ff.size, ff.position, T(ff.name), ff.closed, ff.map_index, [blk(b) for b in ff.map]], stj(st)]])
+        out.append([v, [ll.__dict__.get("fd", "unset"), proxj(px), [ff.fileobj.k, ff.offset, ff.size, ff.position, T(ff.name), ff.closed, ff.map_index, [blk(b) for b in ff.map]], stj(st)]])
     return [out, list(S.log)]
 
 

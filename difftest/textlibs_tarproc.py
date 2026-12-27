@@ -1,7 +1,7 @@
 """Differential test: how Lib/tarfile.py reads the next member (`fromtarfile`, `_fromtarfile`, `_proc_*`), against lean/PyLean/TextLibs/Ta/Proc.lean.
 
 The functions run as they are (in the copy of the module of textlibs_tar.py), with the real codecs utf-8 and ascii, on an object with the five attributes of a TarFile that they use. `read` and `tell` of its file are steps: the file is a small archive that is made for the case, mostly from the headers that the module itself writes, with
-changed bytes, short reads and exceptions now and then. `int` of a text or of bytes and `float` of a text come to the model as a table of the calls that were made. The attributes of the member, the offset and the pax_headers of the archive and the calls of the file are compared; after an exception, the member is not.
+changed bytes, short reads and exceptions now and then. `int` of a text or of bytes and `float` of a text come to the model as a table of the calls that were made. The attributes of the member, the offset and the pax_headers of the archive and the calls of the file are compared; the member whose method is called is compared after the call too, also after an exception.
 
 Usage: python3 difftest/textlibs_tarproc.py --cases 20000 --seed 1
 """
@@ -64,7 +64,9 @@ def call(c, data=b""):
     F = {"from": lambda: Z.TarInfo.fromtarfile(tar), "_from": lambda: Z.TarInfo._fromtarfile(tar, dircheck=a[0]), "member": lambda: t._proc_member(tar), "builtin": lambda: t._proc_builtin(tar), "long": lambda: t._proc_gnulong(tar), "sparse": lambda: t._proc_sparse(tar), "pax": lambda: t._proc_pax(tar),
          "s00": lambda: on(lambda t: t._proc_gnusparse_00(t, raw(a[0]))), "s01": lambda: on(lambda t: t._proc_gnusparse_01(t, {U(k): U(v) for k, v in a[0]})), "s10": lambda: on(lambda t: t._proc_gnusparse_10(t, {}, tar))}
     r = outcome(lambda: H.show(F[c["fn"][5:]]()))
-    return [r, [tar.offset, [[T(k), T(v)] for k, v in tar.pax_headers.items()]], list(S.log)]
+    after = lambda: [tar.offset, [[T(k), T(v)] for k, v in tar.pax_headers.items()]]
+    r = [r, after(), list(S.log)]
+    return [r, [H.show(t), after()]] if c["fn"][5:] in ("member", "builtin", "long", "sparse", "pax") else r
 
 
 KEYS = [b"path", b"path", b"linkpath", b"uname", b"gname", b"size", b"size", b"mtime", b"uid", b"gid", b"comment", b"hdrcharset", b"hdrcharset", b"GNU.sparse.map", b"GNU.sparse.size", b"GNU.sparse.realsize", b"GNU.sparse.name", b"GNU.sparse.offset", b"GNU.sparse.numbytes", b"GNU.sparse.major", b"GNU.sparse.minor", b"\xe9", b""]

@@ -1,6 +1,7 @@
 import PyLean.TextLibs.Gz.Diff
 import PyLean.TextLibs.DifflibBytes
 import PyLean.TextLibs.Ta.Stream
+import PyLean.TextLibs.Ta.State
 
 /-! `tar.*` difftest cases, see difftest/textlibs_tar.py. Each step outside is written to a log with its arguments and takes its outcome from a tape. After each call come its outcome and all attributes of the objects. -/
 
@@ -70,17 +71,20 @@ def owD : OutW DS T where
   decode b e := ask "decode" [b, e] [] jT
   print t e := ask "print" [t, cs e] [] jU
 
+/-- An attribute that is not set, which is not None -/
+def unset : Json := "unset"
+def os' {α : Type} [ToJson α] (o : Option α) : Json := match o with | some v => toJson v | none => unset
 structure Held where
   ll : Llf := none
   px : Prox Nat := ⟨0, [], none⟩
   ff : Fif Nat T := ⟨0, 0, 0, 0, [], true, 0, []⟩
   st : Stm Nat T Nat := {}
-def pxJ (p : Prox Nat) : Json := toJson [toJson p.fileobj, toJson p.buf, on p.over]
+def pxJ (p : Prox Nat) : Json := toJson [toJson p.fileobj, toJson p.buf, os' p.over]
 def blkI (b : Blk) : List Int := [if b.data = true then 1 else 0, b.start, b.stop] ++ (match b.at_ with | some n => [1, n] | none => [0])
 def ffJ (f : Fif Nat T) : Json := toJson [toJson f.fileobj, toJson f.offset, toJson f.size, toJson f.position, toJson f.name, toJson f.closed, toJson f.index, toJson (f.map.map blkI)]
 def ob' (o : Option Bool) : Json := match o with | some b => toJson b | none => .null
-def stJ (s : Stm Nat T Nat) : Json := toJson [ob' s.ext, ot s.name, ot s.mode, ot s.comptype, match s.fileobj with | none => .null | some (.file f) => toJson f | some (.proxy p) => pxJ p, oi s.bufsize, ot s.buf, oi s.pos, ob' s.closed, toJson s.zlib, oi s.crc, ot s.exc, ot s.cmp]
-def heldJ (h : Held) : Json := toJson [oi h.ll, pxJ h.px, ffJ h.ff, stJ h.st]
+def stJ (s : Stm Nat T Nat) : Json := toJson [os' s.ext, os' s.name, os' s.mode, os' s.comptype, match s.fileobj with | none => unset | some (.file f) => toJson f | some (.proxy p) => pxJ p, os' s.bufsize, os' s.buf, os' s.pos, os' s.closed, toJson s.zlib, os' s.crc, os' s.exc, os' s.cmp]
+def heldJ (h : Held) : Json := toJson [os' h.ll, pxJ h.px, ffJ h.ff, stJ h.st]
 section
 variable {α : Type}
 def onL (m : M (Llf × DS) α) : M (Held × DS) α := fun s => let r := m (s.1.ll, s.2); (r.1, { s.1 with ll := r.2.1 }, r.2.2)
@@ -96,7 +100,7 @@ def op (j : Json) : M (Held × DS) Json := do
   | "stn" => lift ((stn (codecOf (g 1)) (jOpt jT (g 2)) (nat (g 3))).map t1)
   | "nts" => lift ((nts (codecOf (g 1)) (jT (g 2))).map t1)
   | "nti" => lift ((nti (jT (g 1))).map i1)
-  | "itn" => lift ((itn (jNum (g 1)) (nat (g 2)) (i 3)).map t1)
+  | "itn" => lift ((itnObj (jNum (g 1)) (nat (g 2)) (i 3)).map fun x => toJson [toJson x.1, toJson x.2])
   | "chksums" => lift ((calcChksums (jT (g 1))).map fun x => toJson [x.1, x.2])
   | "copy" => low (nul (copyfileobj cwD (fun m => if nat (g 3) = 0 then .named "OSError" m else .named "ReadError" m) (jOI (g 1)) (jOI (g 2))))
   | "saferead" => low (mp t1 (safeRead cwD.read (i 1)))

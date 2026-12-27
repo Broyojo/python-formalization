@@ -1,5 +1,5 @@
 import PyLean.TextLibs.Ta.HeadDiff
-import PyLean.TextLibs.Ta.Proc
+import PyLean.TextLibs.Ta.State
 
 /-! `tarp.*` difftest cases, see difftest/textlibs_tarproc.py. -/
 
@@ -26,14 +26,17 @@ def prun (fn : String) (j : Json) : Except String Json := do
   let c : Tar := ⟨inJ (fld j "offset"), jPairs (fld j "pax"), jT (fld j "enc"), jT (fld j "err")⟩
   let go := fun (m : TM DS (TI Nat)) => let r := m (c, s); toJson [outE tiJ' r.1, tarJ r.2.1, toJson (r.2.2.log.map fun x => toJson [toJson x.1, toJson x.2.1, toJson x.2.2])]
   let next := fromTar W 60 60 false
+  -- the member after the call too, also after an exception; the others change only the next member
+  let own := fun (m : M (TI Nat × (Tar × DS)) Unit) (t' : TM DS (TI Nat)) => let r := m (t, c, s); toJson [go t', toJson [tiJ' r.2.1, tarJ r.2.2.1]]
+  let same := fun (t' : TM DS (TI Nat)) => toJson [go t', toJson [tiJ' t, tarJ (t' (c, s)).2.1]]
   match fn with
   | "tarp.from" => return go (fromtarfile W 60 60)
   | "tarp._from" => return go (fromTar W 60 60 (jB (g 0)))
-  | "tarp.member" => return go (procMember W 60 next t)
-  | "tarp.builtin" => return go (procBuiltin W t)
-  | "tarp.long" => return go (procLong W next t)
-  | "tarp.sparse" => return go (procSparse W 60 t)
-  | "tarp.pax" => return go (procPax W next t)
+  | "tarp.member" => return if t.type ∈ ([[76], [75], [120], [103], [88]] : List B) then same (procMember W 60 next t) else own (if t.type = [83] then sparseM W 60 else builtinM W) (procMember W 60 next t)
+  | "tarp.builtin" => return own (builtinM W) (procBuiltin W t)
+  | "tarp.long" => return same (procLong W next t)
+  | "tarp.sparse" => return own (sparseM W 60) (procSparse W 60 t)
+  | "tarp.pax" => return same (procPax W next t)
   | "tarp.s00" => return go (lift (sparse00 W (jRaw (g 0)) t))
   | "tarp.s01" => return go (lift (sparse01 W (jPairs (g 0)) t))
   | "tarp.s10" => return go (sparse10 W t)

@@ -3073,40 +3073,55 @@ def law_tar_header_back(rng):
 
 
 def law_tar_long_back(rng):
-    """tobuf in the formats GNU and pax, then fromtarfile, for names of any length"""
-    enc, fmt = rng.choice(["ascii", "latin-1", "utf-8"]), rng.choice([tarfile.PAX_FORMAT, tarfile.GNU_FORMAT])
-    err, gnu = rng.choice(["strict", "surrogateescape"]), fmt == tarfile.GNU_FORMAT
+    """tobuf in the formats GNU and pax, then fromtarfile, for long names, every type and numbers up to the limit of 4300 digits; the codecs are some that agree with ASCII"""
+    enc, fmt = rng.choice(["ascii", "latin-1", "utf-8", "cp1252", "koi8-r", "gbk", "euc-jp"]), rng.choice([tarfile.PAX_FORMAT, tarfile.GNU_FORMAT])
+    err, gnu = rng.choice(["strict", "surrogateescape", "replace", "ignore"]), fmt == tarfile.GNU_FORMAT
+    code = (enc, err) if gnu else ("utf-8", "strict")
+
+    def ok(s):  # TextOk
+        try:
+            b = s.encode(*code)
+            return "\0" not in s and 0 not in b and (not gnu or b.decode(*code) == s)
+        except UnicodeError:
+            return False
+    more = [c for c in "\xe9\xff\u0416\u3042\u4e00\u20ac\U0001f600\udce9\x01\x7f=" if ok(c)]
 
     def text(k):
-        a = "abc /=\n" + ("" if gnu and enc == "ascii" else "\xe9\xff" if gnu and enc == "latin-1" else "\xe9\u0416\U0001f600") * (rng.random() < .3)
-        return "".join(rng.choice(a) for _ in range(k))
+        a = "abc /=\n" + "".join(more) * (rng.random() < .4)
+        s = "".join(rng.choice(a) for _ in range(k))
+        return s if ok(s) else "a" * k
 
     def num(d):
         if not gnu:
-            return rng.choice([0, 1, 8 ** (d - 1) - 1, 8 ** (d - 1), rng.randrange(8 ** d), 10 ** rng.choice([20, 90, 100, 3999])])
+            return rng.choice([0, 1, 8 ** (d - 1) - 1, 8 ** (d - 1), rng.randrange(8 ** d), 10 ** rng.choice([20, 90, 100, 4299]), 10 ** 4300 - 1, rng.randrange(10 ** rng.randrange(1, 4301))])
         lim = rng.choice([8, 256])
-        return rng.choice([0, 1, lim ** (d - 1) - 1, rng.randrange(lim ** (d - 1))] + ([-1, -(256 ** (d - 1))] if lim == 256 else []))
-    t = tarfile.TarInfo(text(rng.choice([0, 1, 5, 98, 99, 100, 101, 102, 155, 256, 511, 512, 513, 2000])))
+        return rng.choice([0, 1, lim ** (d - 1) - 1, rng.randrange(lim ** (d - 1))] + ([-1, -rng.randrange(256 ** (d - 1)), -(256 ** (d - 1))] if lim == 256 else []))
+    t = tarfile.TarInfo(text(rng.choice([0, 1, 5, 98, 99, 100, 101, 102, 155, 256, 511, 512, 513, 2000] + [10 ** 5] * (rng.random() < .01))))
     t.type = bytes([rng.choice([0, *b"01234567", 255, rng.randrange(256)])])
-    if t.type in tarfile.GNU_TYPES[:2] + (b"S", b"x", b"g", b"X"):
+    if t.type in (b"S", b"L", b"K", b"x", b"g", b"X"):
         return
     if t.type != b"5":
         t.name = t.name.rstrip("/")
-    t.mode, t.uid, t.gid, t.size = rng.choice([0o644, 0o7777, 0o100755, -1, rng.randrange(10**6)]), num(8), num(8), abs(num(12)) % (256 ** 11 if gnu else 10 ** 4000)
+    full = t.name + "/" * (t.type == b"5" and not t.name.endswith("/"))
+    t.mode, t.uid, t.gid, t.size = rng.choice([0o644, 0o7777, 0o100755, -1, rng.randrange(10**6), -(10 ** 5000), 10 ** 5000]), num(8), num(8), abs(num(12)) % (256 ** 11 if gnu else 10 ** 4300)
     t.mtime = num(12) if gnu else rng.choice([0, 8 ** 11 - 1, rng.randrange(8 ** 11)])
+    dev = t.type in (b"3", b"4")
     t.devmajor, t.devminor = (num(8) if gnu else rng.randrange(8 ** 7) for _ in "ab")
     t.linkname = text(rng.choice([0, 5, 99, 100, 101, 600]))
     t.uname, t.gname = (text(rng.choice([0, 1, 32, 33, 700])) for _ in "ab")
     if gnu:
-        while max(len(x.encode(enc)) for x in (t.uname, t.gname)) > 32:
-            t.uname, t.gname = t.uname[:-1][:32], t.gname[:-1][:32]
+        for n in ("uname", "gname"):
+            while len(getattr(t, n).encode(*code)) > 32:
+                setattr(t, n, getattr(t, n)[:-1][:32])
+    if not all(map(ok, (full, t.linkname, t.uname, t.gname))):
+        return
     b = t.tobuf(fmt, enc, err)
     tar = tarfile.TarFile.__new__(tarfile.TarFile)
     tar.fileobj, tar.offset, tar.pax_headers, tar.encoding, tar.errors = io.BytesIO(b), 0, {}, enc, err
     try:  # gh-162741: the first 100 bytes of a long name are decoded too
         if gnu:
-            for x in (t.name + "/" * (t.isdir() and not t.name.endswith("/")), t.linkname):
-                x.encode(enc)[:100].decode(enc, err)
+            for x in (full, t.linkname):
+                x.encode(*code)[:100].decode(*code)
     except UnicodeDecodeError:
         try:
             tarfile.TarInfo.fromtarfile(tar)
@@ -3114,11 +3129,11 @@ def law_tar_long_back(rng):
             return
         assert 0
     r = tarfile.TarInfo.fromtarfile(tar)
-    dev = t.type in (b"3", b"4")
     data = t.type in (b"0", b"\0", b"7") or t.type not in tarfile.SUPPORTED_TYPES
     assert r.name.rstrip("/") == t.name.rstrip("/") if t.isdir() else r.name == t.name, (r.name, t.name)
     want = dict(mode=t.mode & 0o7777, uid=t.uid, gid=t.gid, size=t.size, mtime=t.mtime, type=t.type, linkname=t.linkname, uname=t.uname, gname=t.gname, devmajor=t.devmajor * dev, devminor=t.devminor * dev, offset=0, offset_data=len(b), sparse=None)
-    assert all(getattr(r, k) == v and type(getattr(r, k)) is type(v) for k, v in want.items()), (want, vars)
+    bad = [k for k, v in want.items() if getattr(r, k) != v or type(getattr(r, k)) is not type(v)]
+    assert not bad, (bad, enc, err, fmt, t.type)
     assert not hasattr(r, "_link_target") and not hasattr(r, "_sparse_structs")
     assert (tar.offset, tar.pax_headers) == (len(b) + (t.size + 511) // 512 * 512 * data, {})
 

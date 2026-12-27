@@ -1,7 +1,7 @@
 """Differential test: the filters of Lib/tarfile.py and the small methods of `TarInfo` against lean/PyLean/TextLibs/Ta/Info.lean.
 
 The real functions run in the copy of the module of textlibs_tar.py. Each function of `os.path`, `copy.copy`, `copy.deepcopy` and `warnings.warn` is a step: it is called with the real `posixpath` or `ntpath`, but `realpath` follows a table that is made for the case, and now and then a step gives something else or raises.
-The object comes with any attributes; after each call all of them are compared, and a result says whether it is the same object.
+The object comes with any attributes; after each call all of them are compared, one that is not set as the text 'unset', and a result says whether it is the same object.
 
 Usage: python3 difftest/textlibs_tarinfo.py --cases 20000 --seed 1
 """
@@ -54,7 +54,7 @@ def dec(n, v):
 
 def show(t):
     assert not hasattr(t, "_sparse_structs")
-    return [enc(n, getattr(t, n)) if hasattr(t, n) else None for n in ATTRS]
+    return [enc(n, getattr(t, n)) if hasattr(t, n) else "unset" for n in ATTRS]
 
 
 def paths(real, P):

@@ -1,7 +1,7 @@
 """Differential test: how Lib/tarfile.py writes and reads a header, against lean/PyLean/TextLibs/Ta/Head.lean.
 
 The functions run as they are (in the copy of the module of textlibs_tar.py), with the real codecs utf-8 and ascii. `str` and `round` of a number and `int` and `float` of a text come to the model as a table that the case has, made with the real functions.
-A dictionary `info` that a method gets is compared after the call too, as are all attributes of the object.
+A dictionary `info` that a method gets is compared after the call too, with its order, as are all attributes of the object.
 
 Usage: python3 difftest/textlibs_tarhead.py --cases 20000 --seed 1
 """
@@ -30,7 +30,7 @@ ORDER = ["name", "mode", "uid", "gid", "size", "mtime", "chksum", "type", "linkn
 
 def dshow(d):
     assert set(d) <= set(ORDER)
-    return [[n, eenc(n, d[n])] for n in ORDER if n in d]
+    return [[n, eenc(n, v)] for n, v in d.items()]
 
 
 def member(c):
@@ -42,10 +42,13 @@ def member(c):
 
 
 def show(t):
-    s = getattr(t, "_sparse_structs", None)
-    if s is not None:
-        del t._sparse_structs
-    return [I.show(t), s and [[list(x) for x in s[0]], s[1], s[2]]]
+    if not hasattr(t, "_sparse_structs"):
+        return [I.show(t), "unset"]
+    s = t._sparse_structs
+    del t._sparse_structs
+    r = [I.show(t), [[list(x) for x in s[0]], s[1], s[2]]]
+    t._sparse_structs = s
+    return r
 
 
 def call(c):
@@ -57,7 +60,7 @@ def call(c):
         r = outcome(lambda: list(f(d)))
         return [r, dshow(d)]
     F = {
-        "getinfo": lambda: [list(t.get_info()) == ORDER[:13] or 1 / 0, dshow(t.get_info())][1], "tobuf": lambda: outcome(lambda: list(t.tobuf(a[0], enc, err))), "ustar": lambda: with_info(lambda d: t.create_ustar_header(d, enc, err)), "gnu": lambda: with_info(lambda d: t.create_gnu_header(d, enc, err)),
+        "getinfo": lambda: [list(t.get_info()) == ORDER[:13] or 1 / 0, dshow(t.get_info())][1], "tobuf": lambda: outcome(lambda: list(t.tobuf(a[0], enc, err))), "tobuf0": lambda: [U(a[0]) == Z.ENCODING or 1 / 0, outcome(lambda: list(t.tobuf()))][1], "ustar": lambda: with_info(lambda d: t.create_ustar_header(d, enc, err)), "gnu": lambda: with_info(lambda d: t.create_gnu_header(d, enc, err)),
         "pax": lambda: with_info(lambda d: t.create_pax_header(d, enc)), "split": lambda: outcome(lambda: [T(x) for x in t._posix_split_name(U(a[0]), enc, err)]), "header": lambda: outcome(lambda: list(t._create_header(d, a[0], enc, err))), "payload": lambda: list(t._create_payload(bytes(a[0]))),
         "long": lambda: outcome(lambda: list(t._create_gnu_long_header(U(a[0]), bytes(a[1]), enc, err))), "generic": lambda: outcome(lambda: list(Z.TarInfo._create_pax_generic_header(t.pax_headers, bytes(a[0]), enc))), "global": lambda: outcome(lambda: list(Z.TarInfo.create_pax_global_header(t.pax_headers))),
         "frombuf": lambda: outcome(lambda: show(Z.TarInfo.frombuf(bytes(a[0]), enc, err) if a[1] is None else Z.TarInfo._frombuf(bytes(a[0]), enc, err, dircheck=a[1]))), "decode": lambda: outcome(lambda: T(t._decode_pax_field(bytes(a[0]), enc, U(a[1]), err))),
@@ -130,12 +133,14 @@ def tab(x):
 
 
 def gen_case(r):
-    fn = r.choice(["getinfo", "tobuf", "tobuf", "tobuf", "tobuf", "ustar", "gnu", "pax", "pax", "split", "header", "payload", "long", "generic", "generic", "global", "frombuf", "frombuf", "frombuf", "frombuf", "decode", "apply", "apply"])
+    fn = r.choice(["getinfo", "tobuf", "tobuf", "tobuf", "tobuf", "tobuf0", "ustar", "gnu", "pax", "pax", "split", "header", "payload", "long", "generic", "generic", "global", "frombuf", "frombuf", "frombuf", "frombuf", "decode", "apply", "apply"])
     enc, err = r.choice([("utf-8", "surrogateescape"), ("utf-8", "surrogateescape"), ("utf-8", "strict"), ("ascii", "strict"), ("ascii", "surrogateescape")])
     c = {"mod": "textlibs", "fn": "tarh." + fn, "info": info(r), "enc": T(enc), "err": T(err), "args": [], "dict": {}, "tab": {}}
     nums, texts = [], []
     if fn == "tobuf":
         c["args"] = [r.choice([0, 1, 2, 2, 2, 5, -1] if r.random() < .3 else [0, 1, 2])]
+    elif fn == "tobuf0":
+        c["args"] = [T(Z.ENCODING)]
     elif fn in ("ustar", "gnu", "pax", "header"):
         d = dict(dshow(member(c).get_info()))
         if r.random() < .3:

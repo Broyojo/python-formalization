@@ -16,7 +16,7 @@ def jTI (j : Json) : TI Nat := let l := jList j; let g (k : Nat) := l.getD k .nu
   { name := jT (g 0), mode := jOI (g 1), uid := jOI (g 2), gid := jOI (g 3), size := inJ (g 4), mtime := jNum (g 5), chksum := inJ (g 6), type := jT (g 7), linkname := jT (g 8), uname := jOpt jT (g 9), gname := jOpt jT (g 10), devmajor := inJ (g 11), devminor := inJ (g 12), offset := inJ (g 13), offsetData := inJ (g 14),
     pax := jPairs (g 15), sparse := jMap (g 16), tarfile := match g 17 with | .null => none | j => some (jOpt nat ((jList j).getD 0 .null)), structs := none, linkTarget := jOpt jT (g 18) }
 def tiJ (t : TI Nat) : Json := toJson [toJson t.name, oi t.mode, oi t.uid, oi t.gid, toJson t.size, numJ t.mtime, toJson t.chksum, toJson t.type, toJson t.linkname, ot t.uname, ot t.gname, toJson t.devmajor, toJson t.devminor, toJson t.offset, toJson t.offsetData, toJson (t.pax.map fun p => [p.1, p.2]),
-  match t.sparse with | none => .null | some l => toJson (l.map fun p => [p.1, p.2]), match t.tarfile with | none => .null | some f => toJson [match f with | none => Json.null | some n => toJson n], ot t.linkTarget]
+  match t.sparse with | none => .null | some l => toJson (l.map fun p => [p.1, p.2]), match t.tarfile with | none => unset | some f => toJson [match f with | none => Json.null | some n => toJson n], os' t.linkTarget]
 def jRepl (j : Json) : Repl := let g (k : String) : Option Json := (j.getObjVal? k).toOption
   { name := (g "name").map jT, mtime := (g "mtime").map jNum, mode := (g "mode").map jOI, linkname := (g "linkname").map jT, uid := (g "uid").map jOI, gid := (g "gid").map jOI, uname := (g "uname").map (jOpt jT), gname := (g "gname").map (jOpt jT) }
 /-- The new attributes in the order of the dictionary -/
