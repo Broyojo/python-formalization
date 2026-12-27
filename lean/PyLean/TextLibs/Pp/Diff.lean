@@ -3,6 +3,7 @@ import PyLean.TextLibs.HtmlDiff
 import PyLean.TextLibs.ReApi
 import PyLean.TextLibs.Pp.StrP
 import PyLean.TextLibs.Pp.SafeRepr
+import PyLean.TextLibs.Pp.Round
 
 /-!
 `pp.*` difftest cases, see difftest/textlibs_pprint.py. Every operation on an object and every other method of the printer writes a line to a log and
@@ -201,6 +202,22 @@ def dfmt (o c m : V) (l : Int) : DM (V × V × V) := do
   let l := ((fld j "r").getArr?.toOption.getD #[]).toList
   return ((l[0]?.map decT).getD (.str [120]), (l[1]?.map decV).getD (.bool true), (l[2]?.map decV).getD (.bool false))
 
+instance : Inhabited Val := ⟨.atom []⟩
+/-- A plain value: `{"a": repr}`, `{"s": text}`, `{"l": [...]}`, `{"t": [...]}`, `{"d": [[k, v], ...]}` -/
+partial def valOf (j : Json) : Val :=
+  let arr (k : String) : Option (List Json) := (fld j k).getArr?.toOption.map (·.toList)
+  match arr "l", arr "t", arr "d" with
+  | some l, _, _ => .list (l.map valOf)
+  | _, some l, _ => .tup (l.map valOf)
+  | _, _, some l => .dict (l.map fun p => match p.getArr? with | .ok a => (valOf (a.getD 0 .null), valOf (a.getD 1 .null)) | _ => (.atom [], .atom []))
+  | _, _, _ => match j.getObjVal? "s" with | .ok t => .str (jT t) | _ => .atom (jT (fld j "a"))
+def plainJ (j : Json) : Json :=
+  let s : PS Heap Obj := PS.mk .none (jI (fld j "indent")) (jI (fld j "width")) .none (jB (fld j "compact")) (jB (fld j "expand")) (.flag false) (.flag false) 0 true false {}
+  match (hPformat UnicodeObj.unicodeRepr id 60 (valOf (fld j "v")) s).1 with
+  | .ok (.text t) => toJson t
+  | .ok _ => "other"
+  | .error e => toJson e.className
+
 def run (fn : String) (j : Json) : Except String Json := do
   if fn == "pp.wrap" then
     return ok (toJson ((wrapBytes Re.bytesRepr (← nats (fld j "o")) (jI (fld j "width")) (jI (fld j "allowance"))).map fun p => J (Re.bytesRepr p)))
@@ -232,6 +249,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "padding" => return oU (writePadding dW (v 0))
   | "user_dict" | "user_list" | "user_string" => return oU (userB dW dS (v 0) (v 1) (i "indent") (i "allowance") (v 2) (i "level"))
   | "str" => return oU (strP dW2 dS2 UnicodeObj.unicodeRepr (jT (fld j "text")) ⟨v 1, i "indent", i "allowance", v 2, i "level"⟩)
+  | "plain" => return ok (plainJ j)
   | "safe" => return ok (outJ triJ (safeReprB (dW3 (kindOf j)) dfmt (s.u.tape.length + 5) (v 0) (v 1) (v 2) (i "level") s))
   | "m.pprint" => return oU (pprintF dF (v 0) a)
   | "m.pformat" => return oV (pformatF dW dF (v 0) a)

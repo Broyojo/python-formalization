@@ -3,6 +3,7 @@ values, exceptions and changes of the printer), and `_wrap_bytes_repr` on real b
 
     python3 difftest/textlibs_pprint.py [--cases N] [--seed S]
 """
+import ast
 import dataclasses
 import pprint as M
 import types
@@ -432,8 +433,26 @@ def with_shims1(f):
             setattr(M, k, v)
 
 
+def tree(j):
+    """The value of a `pp.plain` case."""
+    if "s" in j:
+        return U(j["s"])
+    if "l" in j:
+        return [tree(x) for x in j["l"]]
+    if "t" in j:
+        return tuple(tree(x) for x in j["t"])
+    if "d" in j:
+        return {tree(k): tree(v) for k, v in j["d"]}
+    return ast.literal_eval(U(j["a"]))
+
+
 def run_python(c):
     fn = c["fn"][3:]
+    if fn == "plain":
+        v = tree(c["v"])
+        t = REAL["pformat"](v, c["indent"], c["width"], compact=c["compact"], expand=c["expand"], sort_dicts=False)
+        assert repr(ast.literal_eval(t)) == repr(v), t
+        return {"ok": J(t)}
     if fn == "wrap":
         return {"ok": [J(x) for x in M._wrap_bytes_repr(bytes(c["o"]), c["width"], c["allowance"])]}
     LOG[:], TAPE[:], FIRST[:] = [], list(c["tape"]), [True]
@@ -528,7 +547,30 @@ def state(rng, q):
     return {k: v for k, v in d.items() if rng.random() < q}
 
 
+def plain(rng, d, key=False):
+    k = rng.random()
+    if d == 0 or k < .3:
+        if rng.random() < .5:
+            return {"a": J(rng.choice(["0", "1", "None", "True", "123456", "1.5", "b'ab'", "-7"]))}
+        return {"s": J("".join(rng.choice(["a", "bcd", "'", " ", " ", "\n", "é", "word"]) for _ in range(rng.choice([0, 1, 2, 6, 12]))))}
+    if key or k < .55:
+        return {"t": [plain(rng, d - 1, key) for _ in range(rng.choice([0, 1, 1, 2, 3]))]}
+    if k < .8:
+        return {"l": [plain(rng, d - 1) for _ in range(rng.choice([0, 1, 2, 3, 6]))]}
+    seen, l = set(), []
+    for _ in range(rng.choice([0, 1, 2, 3])):
+        k = plain(rng, min(d - 1, 2), True)
+        if tree(k) not in seen:
+            seen.add(tree(k))
+            l.append([k, plain(rng, d - 1)])
+    return {"d": l}
+
+
 def gen_case(rng):
+    if rng.random() < .15:
+        e = rng.random() < .4
+        return dict(mod="textlibs", fn="pp.plain", v=plain(rng, rng.randrange(5)), indent=rng.choice([0, 1, 1, 2, 4]), width=rng.choice([1, 5, 10, 20, 30, 40, 80, -1]),
+                    expand=e, compact=not e and rng.random() < .5)
     if rng.random() < .3:
         n = rng.choice([0, 1, 2, 3, 4, 5, 7, 8, 9, 12, 16, 24, 30, rng.randrange(60)])
         o = [rng.choice([97, 97, 97, 0, 39, 34, 92, 10, 255, rng.randrange(256)]) for _ in range(n)]

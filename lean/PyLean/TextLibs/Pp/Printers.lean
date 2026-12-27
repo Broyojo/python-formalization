@@ -325,10 +325,9 @@ structure It (O : Type) where
   delim : T
   width : Int
   max : Int
-/-- A pass, :622-647; `none` after the last. -/
-def itemsPass (p : Pos O) (indent : Int) (it : O) (v : It O) : M U O (Option (It O)) := do
+/-- A pass behind `next(it)`, :624-647, which gave `nxt`; `none` after the last. -/
+def itemsRest (p : Pos O) (indent : Int) (v : It O) (nxt : Option O) : M U O (Option (It O)) := do
   let nl : T := cs ",\n" ++ spaces indent
-  let nxt ← W.next it
   let last := nxt.isNone
   let max := if last = true then v.max - p.allowance else v.max
   let width := if last = true then v.width - p.allowance else v.width
@@ -353,6 +352,10 @@ def itemsPass (p : Pos O) (indent : Int) (it : O) (v : It O) : M U O (Option (It
       return go (cs ", ") (width' - w)
     else plain d width'
   else plain v.delim width
+/-- A pass, :621-647 -/
+def itemsPass (p : Pos O) (indent : Int) (it : O) (v : It O) : M U O (Option (It O)) := do
+  let nxt ← W.next it
+  itemsRest W S p indent v nxt
 def itemsLoop (p : Pos O) (indent : Int) (it : O) : Nat → It O → M U O Unit
   | 0, _ => raise .modelFuel
   | n + 1, v => do

@@ -347,7 +347,7 @@ theorem nsItemsP_only (fuel : Nat) : Only (NsItemsSteps W S fuel) (fun x => nsIt
 
 theorem itemsPass_iff (p : Pos O) (i : Int) (it : O) (R : Res U O Unit) (v : It O) (s : PS U O) (again : It O → PS U O → Prop) (done : PS U O → Prop) :
     Then (itemsPass W S p i it v s) R (fun r s => match r with | none => done s | some v => again v s) ↔ ItemPass W S p i it R v s again done := by
-  steps [itemsPass, ItemPass]
+  steps [itemsPass, itemsRest, ItemPass]
   refine then_congr fun nxt s => ?_
   cases nxt with
   | none =>
