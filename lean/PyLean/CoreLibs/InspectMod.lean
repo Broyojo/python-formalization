@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.CoreLibs.InspectMod.Rows
+import PyLean.CoreLibs.InspectMod.DocsReg
 import PyLean.CoreLibs.InspectMod.TextReg
 import PyLean.CoreLibs.InspectMod.ObjReg
 import PyLean.CoreLibs.InspectMod.DeriveReg
@@ -298,6 +299,31 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["getattr_static", "_check_class"]
     statement := "The search of _check_class runs no code of the classes. False: entry.__dict__ calls the __getattribute__ of the metaclass of entry."
     source := "Lib/inspect.py:1719-1723", status := .refuted
-    prop := ``NoCode, thm := some ``noCode_refuted, notes := "Limits: the type, the mro and the dict of a class, and the dict of an instance, are slots that do not change during the call. A str is found in a dict by its value; keys that are no strs, and dicts of a subclass, are not modelled. Weak references and the cache of the helper are not modelled, as the classes live. ", bug := some "corelibs-inspect-getattr-static-metaclass" }
+    prop := ``NoCode, thm := some ``noCode_refuted, notes := "Limits: the type, the mro and the dict of a class, and the dict of an instance, are slots that do not change during the call. A str is found in a dict by its value; keys that are no strs, and dicts of a subclass, are not modelled. Weak references and the cache of the helper are not modelled, as the classes live. ", bug := some "corelibs-inspect-getattr-static-metaclass" },
+  { id := "inspect-findclass", pyFile := "Lib/inspect.py"
+    pyFns := ["_findclass"]
+    statement := "The module sys.modules.get(func.__module__), or None if it is not there; then the attributes named in func.__qualname__ without the last part, one after the other; None if the end is no class. No other function has this outcome. Three wrong ones are refuted: the last part is followed too; the end need not be a class; a missing module is an error."
+    source := "Lib/inspect.py:708-715", status := .proven
+    prop := ``FindclassRow, thm := some ``findclassRow_proven, notes := askLimits ++ "The cut of __qualname__ at its dots is a question." },
+  { id := "inspect-finddoc", pyFile := "Lib/inspect.py"
+    pyFns := ["_finddoc"]
+    statement := "For a class, if search_in_class is true: the first __doc__ in its mro that is not None, where object and classes without a __doc__ are passed over, else None. For a method, a function, a builtin, a property, a cached property and a descriptor, tried in this order: the class that owns it and its name there; None if a function, a property, a cached property or a descriptor is not the object of that name in its class; for a member descriptor of a class whose __slots__ is a dict with the name, the text in it; else the first __doc__ that is not None of the objects of that name in the mro of the owner. The questions are asked in the stated order and their exceptions pass, except the AttributeErrors in the two walks along the mro. No other function has this outcome. Six wrong ones are refuted, such as: the text of object counts; the first class ends the search; search_in_class does not matter."
+    source := "Lib/inspect.py:718-782", status := .proven
+    prop := ``FinddocRow, thm := some ``finddocRow_proven, notes := askLimits ++ "The items of an mro are read before the walk starts. The two strs that are joined for a builtin are one question with their comparison; self.__qualname__ and obj.__qualname__ are read before it." },
+  { id := "inspect-getowndoc", pyFile := "Lib/inspect.py"
+    pyFns := ["_getowndoc"]
+    statement := "What object.__getattribute__ gives for __doc__; None if that is None, or if the object is not type and its class has a str equal to it as its __doc__; None too if any of the questions, the comparison included, raises an AttributeError. No other function has this outcome. Four wrong ones are refuted: the text of the class counts; no text counts; a missing text is an error; every exception is None."
+    source := "Lib/inspect.py:787-797", status := .proven
+    prop := ``OwndocRow, thm := some ``owndocRow_proven, notes := askLimits },
+  { id := "inspect-getdoc", pyFile := "Lib/inspect.py"
+    pyFns := ["getdoc"]
+    statement := "The __doc__ of the object, or with fallback_to_class_doc=False what _getowndoc gives; if that is None, what _finddoc gives with search_in_class=inherit_class_doc. The result is cleandoc of it if it is a str, else None. An AttributeError of the first question and an AttributeError or a TypeError of _finddoc give None; other exceptions pass. No other function has this outcome. Five wrong ones are refuted, such as: the text is not cleaned; _finddoc is not asked; a flag does not matter."
+    source := "Lib/inspect.py:805-819", status := .proven
+    prop := ``GetdocRow, thm := some ``getdocRow_proven, notes := askLimits },
+  { id := "inspect-getmembers", pyFile := "Lib/inspect.py"
+    pyFns := ["_getmembers", "getmembers", "getmembers_static"]
+    statement := "The names are those of dir(object) and, for a class, those of the DynamicClassAttributes in the dicts of its __bases__, up to the first AttributeError there. For each name in this order: what the getter gives, or, if that is an AttributeError or the name was taken before, the value in the first dict of the mro of a class that has the name; without such a value there is no entry. An entry stays if the predicate is false as an object or its answer is true. The result is the only list whose names go up and in which the entries of one name stay in their order. The getter of getmembers is getattr and that of getmembers_static is getattr_static. No other functions have these outcomes. Five wrong ones are refuted for _getmembers, such as: not sorted; the predicate does not matter; and three for each of the other two, among them the getter of the other one."
+    source := "Lib/inspect.py:486-525, 530 and 544", status := .proven
+    prop := ``MembersRow, thm := some ``membersRow_proven, notes := askLimits ++ "dir gives a list of strs, and the keys of the dicts are strs. A dict and a list of bases are read before the walk over them. The getter of getmembers_static is the model of the statement on getattr_static, which changes nothing outside." }
 ]
 end PyLean.CoreLibs.InspectMod

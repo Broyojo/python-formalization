@@ -10,23 +10,49 @@ set_option linter.unusedSimpArgs false
 
 /-! ### Sorting by name -/
 
-def byName {U : Type} (l : List (PStr × U)) : List (PStr × U) := l.mergeSort fun a b => decide (a.1 ≤ b.1)
+def putName {U : Type} (x : PStr × U) : List (PStr × U) → List (PStr × U)
+  | [] => [x]
+  | y :: l => if x.1 ≤ y.1 then x :: y :: l else y :: putName x l
+/-- Any stable sort gives this list, see `stable_iff`. -/
+def byName {U : Type} : List (PStr × U) → List (PStr × U)
+  | [] => []
+  | x :: l => putName x (byName l)
 /-- The names go up, and the pairs of one name are those of `l` in their order. -/
 def Stable {U : Type} (l r : List (PStr × U)) : Prop := r.Pairwise (fun a b => a.1 ≤ b.1) ∧ ∀ n : PStr, r.filter (fun x => decide (x.1 = n)) = l.filter fun x => decide (x.1 = n)
-theorem byName_stable {U : Type} (l : List (PStr × U)) : Stable l (byName l) := by
-  have tr : ∀ a b c : PStr × U, decide (a.1 ≤ b.1) = true → decide (b.1 ≤ c.1) = true → decide (a.1 ≤ c.1) = true := fun a b c h h' => by
-    simp only [decide_eq_true_eq] at *; exact List.le_trans h h'
-  have tot : ∀ a b : PStr × U, (decide (a.1 ≤ b.1) || decide (b.1 ≤ a.1)) = true := fun a b => by
-    simp only [Bool.or_eq_true, decide_eq_true_eq]; exact List.le_total a.1 b.1
-  refine ⟨(List.pairwise_mergeSort tr tot l).imp (by simp), fun n => ?_⟩
-  have hp : (l.filter fun x => decide (x.1 = n)).Pairwise fun a b => decide (a.1 ≤ b.1) = true := by
-    rw [List.pairwise_filter]
-    refine List.pairwise_of_forall fun a b h1 h2 => ?_
-    simp only [decide_eq_true_eq] at *; rw [h1, h2]; exact List.le_refl _
-  have hs := (List.sublist_mergeSort tr tot hp List.filter_sublist).filter fun x => decide (x.1 = n)
-  rw [List.filter_filter] at hs
-  simp only [Bool.and_self] at hs
-  exact (hs.eq_of_length ((List.mergeSort_perm l _).filter _).length_eq.symm).symm
+theorem mem_put {U : Type} (x : PStr × U) : ∀ (l : List (PStr × U)) (z : PStr × U), z ∈ putName x l → z = x ∨ z ∈ l
+  | [], z, h => by simpa [putName] using h
+  | y :: l, z, h => by
+    unfold putName at h
+    split at h
+    · simpa using h
+    · rcases List.mem_cons.1 h with rfl | h
+      · simp
+      · rcases mem_put x l z h with h | h <;> simp [h]
+theorem put_sorted {U : Type} (x : PStr × U) : ∀ l : List (PStr × U), l.Pairwise (fun a b => a.1 ≤ b.1) → (putName x l).Pairwise fun a b => a.1 ≤ b.1
+  | [], _ => by simp [putName]
+  | y :: l, h => by
+    obtain ⟨h1, h2⟩ := List.pairwise_cons.1 h
+    unfold putName
+    split
+    · rename_i hx
+      exact List.pairwise_cons.2 ⟨fun z hz => (List.mem_cons.1 hz).elim (fun e => e ▸ hx) fun hz => List.le_trans hx (h1 z hz), h⟩
+    · rename_i hx
+      exact List.pairwise_cons.2 ⟨fun z hz => (mem_put x l z hz).elim (fun e => e ▸ (List.le_total y.1 x.1).resolve_right hx) (h1 z), put_sorted x l h2⟩
+theorem put_filter {U : Type} (x : PStr × U) (n : PStr) : ∀ l : List (PStr × U), (putName x l).filter (fun x => decide (x.1 = n)) = (x :: l).filter fun x => decide (x.1 = n)
+  | [] => rfl
+  | y :: l => by
+    unfold putName
+    split
+    · rfl
+    · rename_i hx
+      have ih := put_filter x n l
+      have hne : ¬ (x.1 = n ∧ y.1 = n) := fun ⟨a, b⟩ => hx (by rw [a, b]; exact List.le_refl _)
+      simp only [List.filter_cons, ih]
+      by_cases h1 : x.1 = n <;> by_cases h2 : y.1 = n <;> simp [h1, h2]
+      exact (hne ⟨h1, h2⟩).elim
+theorem byName_stable {U : Type} : ∀ l : List (PStr × U), Stable l (byName l)
+  | [] => ⟨List.Pairwise.nil, fun _ => rfl⟩
+  | x :: l => ⟨put_sorted x _ (byName_stable l).1, fun n => by unfold byName; rw [put_filter, List.filter_cons, List.filter_cons, (byName_stable l).2 n]⟩
 theorem stable_eq {U : Type} : ∀ r r' : List (PStr × U), r.Pairwise (fun a b => a.1 ≤ b.1) → r'.Pairwise (fun a b => a.1 ≤ b.1) →
     (∀ n : PStr, r.filter (fun x => decide (x.1 = n)) = r'.filter fun x => decide (x.1 = n)) → r = r'
   | [], [], _, _, _ => rfl
