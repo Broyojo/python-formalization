@@ -92,8 +92,8 @@ Lib/inspect.py	1956	2044	_signature_get_partial	_signature_get_partial(wrapped_s
 Lib/inspect.py	2047	2070	_signature_bound_method	_signature_bound_method(sig)	modelled	inspect-bound-signature,inspect-bound-takes	
 Lib/inspect.py	2073	2084	_signature_is_builtin	_signature_is_builtin(obj)	modelled	inspect-signature-tests	
 Lib/inspect.py	2087	2107	_signature_is_functionlike	_signature_is_functionlike(obj)	modelled	inspect-signature-tests	
-Lib/inspect.py	2110	2156	_signature_strip_non_python_syntax	_signature_strip_non_python_syntax(signature)	todo		changed-in-3.15:
-Lib/inspect.py	2159	2304	_signature_fromstr	_signature_fromstr(cls, obj, s, skip_bound_arg=True)	todo		changed-in-3.15:
+Lib/inspect.py	2110	2156	_signature_strip_non_python_syntax	_signature_strip_non_python_syntax(signature)	todo		awaiting re-review: inspect-strip-non-python-syntax
+Lib/inspect.py	2159	2304	_signature_fromstr	_signature_fromstr(cls, obj, s, skip_bound_arg=True)	todo		awaiting re-review: inspect-fromstr
 Lib/inspect.py	2307	2320	_signature_from_builtin	_signature_from_builtin(cls, func, skip_bound_arg=True)	modelled	inspect-from-builtin	
 Lib/inspect.py	2323	2417	_signature_from_function	_signature_from_function(cls, func, skip_bound_arg=True, globals=None, locals=None, eval_str=False, *, annotation_format=Format.VALUE)	todo		awaiting re-review: inspect-from-function
 Lib/inspect.py	2420	2426	_descriptor_get	_descriptor_get(descriptor, obj)	modelled	inspect-descriptor-get	

@@ -12,6 +12,7 @@ import PyLean.CoreLibs.InspectMod.ObjReg
 import PyLean.CoreLibs.InspectMod.DeriveReg
 import PyLean.CoreLibs.InspectMod.ModuleReg
 import PyLean.CoreLibs.InspectMod.Classify
+import PyLean.CoreLibs.InspectMod.FromStrReg
 
 /-! Lib/inspect.py. -/
 
@@ -452,6 +453,16 @@ def entries : List PyLean.Registry.Entry := [
     pyFns := ["_main"]
     statement := "The errors of sys.stdout are set to backslashreplace, then sys.argv[1:] is parsed: one required argument, and -d or --details; -h prints the help and exits with 0, an error prints the usage and exits with 2. The part in front of the first ':' is imported; an Exception there prints one line with the name, the class and the text to sys.stderr and exits with 2. If there is a ':', the rest, cut at each '.', is looked up attribute by attribute, where an exception passes. The details are made in any case. With -d they are printed; else an error in them is the argument of sys.exit, and without one the source is printed. No other function has this outcome. Four wrong ones are refuted, such as: -d does not matter; an object without a source exits with 0; what stands behind the ':' is not looked up. Five examples show the ways out."
     source := "Lib/inspect.py:3465-3507", status := .proven
-    prop := ``PyLean.CoreLibs.InspectMod.Cmd.MainRow, thm := some ``PyLean.CoreLibs.InspectMod.Cmd.mainRow_proven, notes := askLimits ++ "The parser is the model of argparse in CoreLibs/Cli; it writes a required argument as an optional one with an error if it is missing. The texts of the help and of the usage are not in the statement. getsource and the two functions for the details are those of the entries on them." }
+    prop := ``PyLean.CoreLibs.InspectMod.Cmd.MainRow, thm := some ``PyLean.CoreLibs.InspectMod.Cmd.mainRow_proven, notes := askLimits ++ "The parser is the model of argparse in CoreLibs/Cli; it writes a required argument as an optional one with an error if it is missing. The texts of the help and of the usage are not in the statement. getsource and the two functions for the details are those of the entries on them." },
+  { id := "inspect-strip-non-python-syntax", pyFile := "Lib/inspect.py"
+    pyFns := ["_signature_strip_non_python_syntax"]
+    statement := "For every str and every tokenizer: an empty text is given back with None. Else the lines that are not empty are encoded as ASCII, with a UnicodeEncodeError for other characters, and tokenized; the first token must be the encoding (AssertionError, or StopIteration without tokens). A second '$' operator is an AssertionError, before an exception that the tokenizer raises later. Else the result is the texts of the tokens without the '$', one after the other, a space after each comma, without the white space around them and without line feeds, and the number of comma operators before the '$', or None without one. Nine wrong functions are refuted."
+    source := "Lib/inspect.py:2110-2156", status := .proven
+    prop := ``StripRow, thm := some ``stripRow_proven, notes := "The tokenizer is another module and is any function from the lines to tokens and an exception at their end; the difftest gives the model what tokenize.tokenize gives. The argument is a str: None, which the body gives back too, is left out. The text of the UnicodeEncodeError is not stated." },
+  { id := "inspect-fromstr", pyFile := "Lib/inspect.py"
+    pyFns := ["_signature_fromstr"]
+    statement := "The text without the marks is parsed as 'def foo<text>: pass'; a SyntaxError is a ValueError with the repr of the object and ' builtin has invalid signature', and other exceptions pass. The module is that named by __module__ of the object, or, if this is false or missing, of its __objclass__. The parameters come in the order positional-only, positional, *args, keyword-only, **kwargs, each with its kind and default; an annotation is a ValueError. In a default every name and dotted name is replaced by its value in the module, or after a NameError among sys.modules, which must be a constant of a simple class, and +, - and | of two constants by the result, left side first, in every node of the tree; then it is evaluated as a literal; a ValueError of all this is the ValueError above, and other exceptions pass. With a '$' and no parameter it is an AssertionError; else the first parameter goes, if __self__ is a module, or is not None and skip_bound_arg is on, and becomes positional-only otherwise. The class gets the parameters and checks them, without a return annotation. 21 wrong functions are refuted."
+    source := "Lib/inspect.py:2159-2304", status := .proven
+    prop := ``FromstrRow, thm := some ``fromstrRow_proven, notes := askLimits ++ " ast.parse, eval of a name, ast.literal_eval, the sum of two values and sys.modules are any functions of the state outside (ast.parse of the text alone); the parsed text is a function definition, since it begins with def foo and has no line feed. The parameters are finished Parameter objects of the class Parameter, a subclass of Signature with another _parameter_cls is left out." }
 ]
 end PyLean.CoreLibs.InspectMod
