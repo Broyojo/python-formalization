@@ -13,7 +13,7 @@ import steplib as L
 import textlibs_loghandlers as LH
 from steplib import LEFT, S, Mod, Ob, X, ob, obj
 
-for n, b in [("GeneratorExit", "BaseException"), ("StopIteration", "Exception"), ("AssertionError", "Exception"), ("TypeError", "Exception"), ("binascii.Error", "ValueError"), ("errors.MessageError", "Exception"), ("HeaderWriteError", "errors.MessageError"), ("errors.MessageParseError", "errors.MessageError"), ("errors.HeaderParseError", "errors.MessageParseError"), ("UnicodeError", "ValueError"), ("UnicodeEncodeError", "UnicodeError"), ("UnicodeDecodeError", "UnicodeError"), ("errors.CharsetError", "errors.MessageError")]:
+for n, b in [("GeneratorExit", "BaseException"), ("StopIteration", "Exception"), ("AssertionError", "Exception"), ("TypeError", "Exception"), ("binascii.Error", "ValueError"), ("errors.MessageError", "Exception"), ("HeaderWriteError", "errors.MessageError"), ("errors.MessageParseError", "errors.MessageError"), ("errors.HeaderParseError", "errors.MessageParseError"), ("UnicodeError", "ValueError"), ("UnicodeEncodeError", "UnicodeError"), ("UnicodeDecodeError", "UnicodeError"), ("errors.CharsetError", "errors.MessageError"), ("email.errors.HeaderDefect", "Exception")]:
     if n not in X:
         L.xclass(n, b)
 X["errors.MultipartConversionError"] = type("errors.MultipartConversionError", (X["errors.MessageError"], X["TypeError"]), {})
@@ -21,7 +21,8 @@ call = lambda f, *a: ast.Call(ast.Name(f, ast.Load()), list(a), [])
 const = ast.Constant
 OPS = {ast.Lt: "<", ast.Gt: ">", ast.LtE: "<=", ast.GtE: ">=", ast.Eq: "==", ast.NotEq: "!="}
 BIN = {ast.Add: "+", ast.Sub: "-", ast.Mod: "%", ast.Mult: "*", ast.BitAnd: "&", ast.FloorDiv: "//"}
-NATIVE = {"str", "enumerate", "next", "zip", "any", "all", "range", "ord", "sum", "divmod"}
+NATIVE = {"str", "enumerate", "next", "zip", "any", "all", "range", "ord", "sum", "divmod", "reversed"}
+NUMBERS = {"part_count", "_initial_size"}      # a method and an attribute of header.py whose values are ints
 
 
 class Steps(ast.NodeTransformer):
@@ -38,8 +39,8 @@ class Steps(ast.NodeTransformer):
             self.inner = inner
             return n
         self.inner = {x.name for x in ast.walk(n) if isinstance(x, ast.FunctionDef)} - {n.name}
-        self.local = {x.id for x in ast.walk(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)} | {x.arg for x in ast.walk(n) if isinstance(x, ast.arg)} | self.inner
-        self.kw = a.kwarg and a.kwarg.arg
+        self.local = {x.id for x in ast.walk(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)} | {x.arg for x in ast.walk(n) if isinstance(x, ast.arg)} | {x.name for x in ast.walk(n) if isinstance(x, ast.ExceptHandler) and x.name} | self.inner
+        self.kw, self.name = a.kwarg and a.kwarg.arg, n.name
         self.mine = set(self.lists.get(n.name, ())) if isinstance(self.lists, dict) else set(self.lists)
         self.truths = set()
         for x in ast.walk(n):
@@ -88,7 +89,7 @@ class Steps(ast.NodeTransformer):
     def visit_Attribute(self, n):
         assert isinstance(n.ctx, ast.Load)
         p = self.path(n)
-        return call("_exc" if p in X else "_glob", const(p)) if p else call("_attr", const(n.attr), self.visit(n.value))
+        return call("_exc" if p in X else "_glob", const(p)) if p else call("_num", const("." + n.attr), self.visit(n.value)) if n.attr in NUMBERS else call("_attr", const(n.attr), self.visit(n.value))
 
     def visit_Subscript(self, n):
         s = n.slice
@@ -128,6 +129,8 @@ class Steps(ast.NodeTransformer):
 
     def visit_AugAssign(self, n):
         o = BIN[type(n.op)]
+        if isinstance(n.target, ast.Subscript):
+            return ast.Expr(call("_isub", const(o), self.visit(n.target.value), self.visit(n.target.slice), ast.Lambda(ast.arguments([], [], None, [], [], None, []), self.visit(n.value))))
         if isinstance(n.target, ast.Name):
             return ast.Assign([n.target], call("_iop", const(o), ast.Name(n.target.id, ast.Load()), self.visit(n.value)))
         assert isinstance(n.target, ast.Attribute) and isinstance(n.target.value, ast.Name)
@@ -153,6 +156,9 @@ class Steps(ast.NodeTransformer):
 
     def visit_Delete(self, n):
         t, = n.targets
+        if isinstance(t, ast.Subscript) and isinstance(t.value, ast.Name) and t.value.id in self.mine:
+            t.slice = self.visit(t.slice)
+            return n
         if isinstance(t, ast.Attribute):
             return ast.Expr(call("_quiet", const(f"del _.{t.attr}"), self.visit(t.value)))
         return ast.Expr(call("_quiet", const("del _[_]"), self.visit(t.value), self.visit(t.slice)))
@@ -185,7 +191,13 @@ class Steps(ast.NodeTransformer):
         return n if not n.elts else self.generic_visit(n)
 
     def visit_Dict(self, n):
+        if self.name == "__new__":      # `kwds`, which `parse` fills: an object of the outside
+            return call("_step", const("{_: _}"), *[x for k, v in zip(n.keys, n.values) for x in (self.visit(k), self.visit(v))])
         return call("_dict", *[x for k, v in zip(n.keys, n.values) for x in (self.visit(k), self.visit(v))])
+
+    def visit_DictComp(self, n):
+        """the pairs, and the dict of them as a step"""
+        return call("_step", const("dict(_)"), self.visit(ast.ListComp(ast.Tuple([n.key, n.value], ast.Load()), n.generators)))
 
     def visit_Starred(self, n):
         return ast.Starred(call("_items", self.visit(n.value)), n.ctx)
@@ -197,7 +209,7 @@ class Steps(ast.NodeTransformer):
         return call("_step", const("yield from _"), self.visit(n.value))
 
     def visit_Assert(self, n):
-        return ast.If(ast.UnaryOp(ast.Not(), self.visit(n.test)), [ast.Raise(call("_exc", const("AssertionError")), None)], [])
+        return ast.If(ast.UnaryOp(ast.Not(), self.visit(n.test)), [ast.Raise(ast.Call(call("_exc", const("AssertionError")), [self.visit(n.msg)], []) if n.msg else call("_exc", const("AssertionError")), None)], [])
 
     def visit_Raise(self, n):
         n = self.generic_visit(n)
@@ -205,6 +217,14 @@ class Steps(ast.NodeTransformer):
 
     def visit_Call(self, n):
         f, p = n.func, self.path(n.func)
+        if ast.unparse(n) == "zip(*[iter(parts)] * 2)":
+            return call("_twos", self.visit(n.args[0].value.left.elts[0].args[0]))
+        if ast.unparse(n) == "max(map(len, lines), default=0)":
+            return call("_longest", self.visit(n.args[0].args[1]))
+        if p == "tuple" and n.args and isinstance(n.args[0], ast.GeneratorExp):
+            return call("_tup", self.visit(ast.ListComp(n.args[0].elt, n.args[0].generators)))
+        if isinstance(f, ast.Attribute) and f.attr in NUMBERS:
+            return call("_num", const(f"_.{f.attr}()"), self.visit(f.value))
         if isinstance(f, ast.Name) and f.id == "super" and not n.args:
             return n
         text = lambda name: name + "(" + ", ".join(["*_" if isinstance(a, ast.Starred) else "_" for a in n.args] + [f"{k.arg}=_" if k.arg else "**_" for k in n.keywords]) + ")"
@@ -246,6 +266,13 @@ class Pairs(list):
     """What a `**kw` holds"""
     items = lambda s: list(s)
     get = lambda s, k, d=None: next((v for m, v in s if m == k), d)
+
+    def pop(s, k):
+        for i, (m, v) in enumerate(s):
+            if m == k:
+                del s[i]
+                return v
+        raise X["KeyError"](k)
 
 
 plain = lambda x: type(x) in (int, str)
@@ -300,14 +327,37 @@ def unpack(n, v):
     return v
 
 
+def twos(x):
+    """`zip(*[iter(x)]*2)`"""
+    it = iter(x)
+    while True:
+        try:
+            a = next(it)
+            b = next(it)
+        except StopIteration:
+            return
+        yield a, b
+
+
+def isub(op, l, i, v):
+    """`l[i] op= v()`"""
+    a = L.step("_[_]", [l, i])
+    L.quiet("_[_] = _", [l, i, iop(op, a, v())])
+
+
 def frm(v, e):
     BaseException.__setattr__(v, "n", None)
     L.quiet(".__cause__=", [v, e])
     return v
 
 
-HELP = {"_dict": lambda *a: Pairs(zip(a[::2], a[1::2])), "_exc": X.__getitem__, "_attr": attr, "_put": put, "_seti": lambda v, t, *a: L.quiet(t, [*a, v]), "_sub": lambda x, i: x[i] if real(x) and type(i) is int and -len(x) <= i < len(x) else L.step("_[_]", [x, i]), "_step": lambda t, *a: L.step(t, a), "_quiet": lambda t, *a: L.quiet(t, a),
-        "_test": lambda t, *a: L.step(t, a, "b"), "_cmp": cmp, "_bin": binary, "_iop": iop, "_in": isin, "_oneof": lambda x, l: any(cmp("==", x, y, True) for y in l), "_unpack": unpack, "_pairs": lambda n, i: map(lambda x: unpack(n, x), i),
+def longest(l):
+    """`max(map(len, l), default=0)`"""
+    return max([L.step("len(_)", [x], "n") for x in l], default=0)
+
+
+HELP = {"_longest": longest, "_tup": tuple, "_twos": twos, "_isub": isub, "_num": lambda t, a: L.step(t, [a], "n"), "_dict": lambda *a: Pairs(zip(a[::2], a[1::2])), "_exc": X.__getitem__, "_attr": attr, "_put": put, "_seti": lambda v, t, *a: L.quiet(t, [*a, v]), "_sub": lambda x, i: x[i] if real(x) and type(i) is int and -len(x) <= i < len(x) else L.step("_[_]", [x, i]), "_step": lambda t, *a: L.step(t, a), "_quiet": lambda t, *a: L.quiet(t, a),
+        "_test": lambda t, *a: L.step(t, a, "b"), "_cmp": cmp, "_bin": binary, "_iop": iop, "_in": isin, "_oneof": lambda x, l: any(x is y is None or cmp("==", x, y, True) for y in l), "_unpack": unpack, "_pairs": lambda n, i: map(lambda x: unpack(n, x), i),
         "_items": lambda x: x if real(x) else L.step("items", [x]), "_len": lambda x: len(x) if type(x) in (str, tuple, list) else L.step("len(_)", [x], "n"), "_from": frm, "str": str, "map": map, "BaseException": L.XBase}
 rnd = lambda *a: S.rng.choice(a)
 pick = lambda *v: lambda: S.rng.choice(v)
@@ -322,6 +372,15 @@ def exn(name="ValueError"):
     e = X[name]()
     e.n = S.rng.randrange(3)
     return e
+
+
+def closed():
+    """The end of a generator that has none itself: `close()` at a `yield`, most often after some passes"""
+    if S.rng.random() < .35:
+        e = exn("GeneratorExit")
+        S.tape.append({"r": L.enc(e)})
+        raise e
+    return obj()
 
 
 args_ = lambda: tuple(obj() for _ in range(S.rng.randrange(3)))
