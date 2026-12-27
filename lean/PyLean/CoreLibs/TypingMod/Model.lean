@@ -99,6 +99,7 @@ def unpackedArgs : Ob → R (Option (List Ob))
     | .gen _ o l _ _ | .ga o l _ => if o = tupleT then .ok (some l) else tErr (cs "Unpack[...] must be used with a tuple type")
     | .ann o _ => if o = tupleT then .ok (some [o]) else tErr (cs "Unpack[...] must be used with a tuple type")
     | _ => .ok none
+  | .gen .unpack _ _ _ _ => .error ("AssertionError", [])
   | .ga o l true => .ok (if o = tupleT then some l else none)
   | _ => .ok none
 /-- `_unpack_args`, :356-364. -/

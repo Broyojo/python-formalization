@@ -300,7 +300,7 @@ def view : Ob → View × List Ob
   | .lst l => (.sub false [], firsts [] ((views l).flatMap (·.2)))
   | .gen k o args _ _ =>
     let ps := match collectV E (isGP o) false ((views args).map (·.1)) with | .ok l => l | .error _ => []
-    (if isGP o then .base ps else .sub (k = .unpack && (match args with | [.tvt _] => true | _ => false)) ps, ps)
+    (if isGP o then .base ps else if k = .unpack ∧ args.length ≠ 1 then .many [.error ("AssertionError", [])] else .sub (k = .unpack && (match args with | [.tvt _] => true | _ => false)) ps, ps)
   | .ann o _ =>
     let ps := match collectV E (isGP o) false [(view o).1] with | .ok l => l | .error _ => []
     (if isGP o then .base ps else .sub false ps, ps)
