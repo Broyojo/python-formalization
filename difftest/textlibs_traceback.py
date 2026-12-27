@@ -6,6 +6,7 @@ writes a line to a log and takes what it does from a tape. The model runs over t
 Usage: python3 difftest/textlibs_traceback.py --cases 50000 --seed 1
 """
 
+import ast
 import builtins
 import collections.abc
 import functools
@@ -547,7 +548,20 @@ def syn(o, d):
 
 
 def run_text(f, c):
-    t = "".join(map(chr, c.get("line", [])))
+    t = "".join(map(chr, c.get("line", c.get("seg", []))))
+    if f == "typos":
+        return {"ok": typo_run(c, lambda kind, x: next(v for k, v in c[kind] if k == T(x)))}
+    if f == "frameText":
+        return {"ok": frame_text(c)[0]}
+    if f in ("anchors", "show"):
+        try:
+            if f == "show":
+                return {"ok": STS._should_show_carets(None, c["start"], c["stop"], ["".join(map(chr, l)) for l in c["all"]], c["anchors"] and M._Anchors(*c["anchors"]))}
+            r = ROOTS["_extract_caret_anchors_from_line_segment"](t)
+            assert r is None or r[4:] == ("~", "^")
+            return {"ok": r and list(r[:4])}
+        except Exception as e:
+            return {"ok": type(e).__name__}
     if f == "byte":
         try:
             return {"ok": ROOTS["_byte_offset_to_character_offset"](t, c["offset"])}
@@ -579,6 +593,232 @@ def run_text(f, c):
         M._safe_get_theme = old
 
 
+def parsed(t):
+    """What the model is told about `ast.parse(t)`."""
+    span = lambda e: [e.lineno, e.col_offset, e.end_lineno, e.end_col_offset]
+
+    def expr(e):
+        if isinstance(e, ast.BinOp):
+            return dict(k="binop", a=span(e.left), b=span(e.right))
+        if isinstance(e, ast.Subscript):
+            return dict(k="subscript", a=span(e.value))
+        return dict(k="call", a=span(e.func), named=isinstance(e.func, ast.Name)) if isinstance(e, ast.Call) else dict(k="other")
+
+    def stmt(s):
+        n = {ast.Expr: "expr", ast.Return: "ret", ast.Assign: "assign"}.get(type(s))
+        if n is None or s.value is None:
+            return dict(s="other")
+        return dict(s=n, e=expr(s.value), at=span(s.value), targets=[isinstance(x, ast.Name) for x in getattr(s, "targets", [])])
+    try:
+        return [stmt(s) for s in ast.parse(t).body]
+    except Exception as e:
+        return {"raise": [type(e).__name__, "~"]}
+
+
+def expr_of(rng, d=2):
+    gap = lambda: rng.choice(["", "", " ", "  ", "\n", " # +(\n", " \\\n ", " # )[é\n\n", "\t"])
+    e = lambda: expr_of(rng, d - 1)
+    k = rng.randrange(6) if d else 0
+    if k == 0:
+        return rng.choice(["a", "é", "漢字", "x1", "'(+'", "1", "'é#'", "()"])
+    if k == 1:
+        return "(" + gap() + e() + gap() + ")"
+    if k == 2:
+        return e() + gap() + "[" + gap() + e() + gap() + "]"
+    if k == 3:
+        return e() + gap() + "(" + gap() + e() + gap() + ")"
+    return e() + gap() + rng.choice(["+", "-", "**", "//", "@", "<<", "%", "and", "<"]) + gap() + e()
+
+
+def frame_text(c):
+    """The real function, and what `ast.parse` and `iter_graphemes` were asked for."""
+    import textwrap
+    s = lambda k: None if c[k] is None else "".join(map(chr, c[k]))
+    f = SimpleNamespace(filename=s("filename"), name=s("name"), lineno=c["lineno"], end_lineno=c["end_lineno"], colno=c["colno"], end_colno=c["end_colno"], _original_lines=s("original"),
+                        _dedented_lines=s("dedented"), line=s("line"), locals={"".join(map(chr, a)): "".join(map(chr, b)) for a, b in c["locals"]})
+    th = ["".join(map(chr, x)) for x in c["theme"]]
+    theme = SimpleNamespace(traceback=SimpleNamespace(filename=th[0], line_no=th[1], reset=th[2], frame=th[3], error_highlight=th[4], error_range=th[5]))
+    asked, lines, parse, theme_of, zipped = [], [], ast.parse, M._safe_get_theme, M._zip_display_width
+
+    def note(t, *a, **k):
+        asked.append(t)
+        return parse(t, *a, **k)
+
+    def zipping(l, carets):
+        lines.append(l)
+        return zipped(l, carets)
+    ast.parse, M._zip_display_width = note, zipping
+    M._safe_get_theme = lambda **k: theme if k == ({"force_color": True} if c["color"] else {"force_no_color": True}) else 1 / 0
+    try:
+        r = T(STS.format_frame_summary(REAL.StackSummary(), f, **({"colorize": True} if c["color"] else {})))
+    except Exception as e:
+        r = type(e).__name__
+    finally:
+        ast.parse, M._safe_get_theme, M._zip_display_width = parse, theme_of, zipped
+    return r, asked, lines
+
+
+def source_case(rng):
+    import textwrap
+    import unicodedata
+    pad = " " * rng.choice([0, 0, 2, 4])
+    t = rng.choice(["", "", "return ", "x = ", "é = "]) + (lambda e: "f(" + e + ")" if rng.random() < .3 else e)(expr_of(rng)) + rng.choice(["", "", "", "  # c", " + 1"])
+    if rng.random() < .25:
+        t = "(" + t + rng.choice(["\n"] * 3 + ["+1", " +\n é\n\n", ",\n\t漢"]) * rng.randrange(6) + ")"
+    lines = [pad + l for l in (t.splitlines() or [""])]
+    n = len(lines)
+    places = []
+    try:
+        places = [(e.lineno, e.end_lineno, e.col_offset, e.end_col_offset) for e in ast.walk(ast.parse("if 1:\n" + "\n".join(lines) if pad else "\n".join(lines))) if isinstance(e, ast.expr)]
+        if pad:
+            places = [(a - 1, b - 1, c, d) for a, b, c, d in places]
+    except Exception:
+        pass
+    if places and rng.random() < .85:
+        a, b, c, d = rng.choice(places)
+    else:
+        a = rng.randrange(1, n + 1)
+        b = rng.randrange(a, n + 1)
+        c, d = rng.randrange(0, 12), rng.randrange(0, 16)
+    original = "\n".join(lines[a - 1:b])
+    if rng.random() < .03:
+        original = ""
+    k = rng.randrange(1, 50)
+    case = dict(filename=T(rng.choice(["f.py", "<stdin-3>", "<stdin-3", "<stdin>", "é"])), name=T(rng.choice(["g", "<module>"])), lineno=k, end_lineno=k + b - a + (rng.random() < .03), colno=rng.choice([None] + [c] * 9),
+                end_colno=rng.choice([None] + [d] * 9), original=T(original), dedented=rng.choice([None, [32, 10]]) if rng.random() < .06 else T(textwrap.dedent(original)), line=T(original.splitlines()[0].strip() if original else ""),
+                locals=[[T(a), T(b)] for a, b in rng.choice([[], [], [("a", "1"), ("b", "'x\ny'")]])], color=rng.random() < .4,
+                theme=[T(x) for x in rng.choice([["", "", "", "", "", ""], ["<f>", "<l>", "<r>", "<n>", "<h>", "<e>"]])])
+    _, asked, zipped = frame_text(case)
+    return dict(mod="textlibs", fn="tb.frameText", **case, table=[[T(x), parsed(x)] for x in asked], graph=[[T(l), [T(str(g)) for g in unicodedata.iter_graphemes(l)]] for l in zipped], uni=uni(T(t + pad)))
+
+
+def typo_run(c, ask):
+    """The real function; `ask(kind, text)` gives what a parameter gives."""
+    import codeop
+    import difflib
+    import keyword
+    import tokenize
+    s = lambda v: None if v is None else "".join(map(chr, v))
+    te = object.__new__(TE)
+    te._is_syntax_error, te.msg, te.filename, te.text = c["is"], s(c["msg"]), s(c["filename"]), s(c["text"])
+    te._exc_metadata = c["info"] and (c["info"][0], c["info"][1], s(c["info"][2]))
+    te.lineno = None if c["lineno"] is None else str(c["lineno"])
+    te.offset = te.end_offset = te.end_lineno = 7
+    before = dict(te.__dict__)
+
+    def get(kind, x):
+        r = ask(kind, x)
+        if isinstance(r, dict) and "raise" in r and "l" not in r:
+            raise {"TokenError": tokenize.TokenError}.get(r["raise"][0]) or getattr(builtins, r["raise"][0])("m")
+        return r
+
+    def tokens(readline):
+        r = get("tokens", readline.__self__.getvalue())
+        for name, t, a, b, e, f, l in r["l"]:
+            yield SimpleNamespace(type=tokenize.NAME if name else -7, string=s(t), start=(a, b), end=(e, f), line=s(l))
+        if "raise" in r:
+            raise {"TokenError": tokenize.TokenError}.get(r["raise"][0]) or getattr(builtins, r["raise"][0])("m")
+
+    def opener(name):
+        r = get("files", name)
+        if r is None:
+            raise OSError
+        import io
+        return io.StringIO(s(r))
+    names = [(codeop, "compile_command", lambda t, symbol, flags: get("compile", t) if (symbol, flags) == ("exec", codeop.PyCF_ONLY_AST) else 1 / 0), (tokenize, "generate_tokens", tokens),
+             (difflib, "get_close_matches", lambda w, l, n, cutoff: [s(x) for x in get("close", w)] if (l is keyword.kwlist, n, cutoff) == (True, 3, .5) else 1 / 0)]
+    old = [(m, n, getattr(m, n)) for m, n, _ in names]
+    module, had = sys.modules.get("_suggestions"), "_suggestions" in sys.modules
+    sys.modules["_suggestions"] = None if c["suggest"] is None else SimpleNamespace(_generate_suggestions=lambda l, w: s(get("suggest", w)) if l is keyword.kwlist else 1 / 0)
+    M.open = opener
+    for m, n, f in names:
+        setattr(m, n, f)
+    try:
+        assert TE._find_keyword_typos(te) is None
+        return None if te.__dict__ == before else [T(te.text), te.offset, te.end_offset, te.lineno, te.end_lineno, T(te.msg)]
+    except Exception as e:
+        return type(e).__name__
+    finally:
+        del M.open
+        for m, n, f in old:
+            setattr(m, n, f)
+        if had:
+            sys.modules["_suggestions"] = module
+        else:
+            del sys.modules["_suggestions"]
+
+
+def typo_case(rng):
+    import codeop
+    import difflib
+    import io
+    import keyword
+    import tokenize
+    word = lambda: rng.choice(["improt", "x", "fro", "whlie", "ture", "Tru", "esle", "y1", "for", "in", "é", "esync", "deff", "clas", "retrun", "="])
+    line = lambda: " " * rng.choice([0, 0, 0, 2]) + " ".join(word() for _ in range(rng.choice([1, 2, 3, 4, 14] if rng.random() < .3 else [1, 2, 3]))) + rng.choice(["", ":", " 1", " (", " # improt", " '"])
+    src = "\n".join(line() for _ in range(rng.choice([1, 1, 2, 3]))) + rng.choice(["", "\n"])
+    if rng.random() < .03:
+        src += " " + "x" * rng.choice([1000, 1010, 1024, 1100])
+    some = lambda x: None if rng.random() < .3 else x
+    n = src.count("\n") + 1
+    c = {"is": rng.random() < .98, "msg": T(rng.choice(["invalid syntax"] * 8 + ["invalid syntax. Perhaps you forgot a comma?", "Perhaps you forgot a comma", "other", ""])),
+         "info": rng.choice([None] + [[rng.randrange(-1, n + 1), rng.randrange(5), some(T(src))]] * 9), "lineno": rng.choice([None] + [rng.randrange(-1, n + 2)] * 5 + [n] * 5), "filename": rng.choice([None, [], T("a"), T("a"), T("b")]),
+         "text": rng.choice([None] + [T(src)] * 9), "suggest": rng.choice([None, []]), "close": [], "files": [[T("a"), T(src)], [T("b"), None]], "compile": [], "tokens": [], "keywords": [T(k) for k in keyword.kwlist]}
+    fake = rng.random() < .5
+    err = lambda *n: {"raise": [rng.choice(n), "~"]}
+
+    def ask(kind, x):
+        for k, v in c[kind]:
+            if k == T(x):
+                return v
+        if kind == "compile":
+            if fake:
+                v = err("SyntaxError", "IndentationError") if not c[kind] or rng.random() < .7 else err("ValueError", "OverflowError") if rng.random() < .1 else 0
+            else:
+                try:
+                    v = codeop_compile(x, symbol="exec", flags=codeop.PyCF_ONLY_AST) and 0
+                    v = 0
+                except Exception as e:
+                    v = err(type(e).__name__)
+        elif kind == "close":
+            v = err("ValueError") if rng.random() < .01 else [T(w) for w in (rng.choices(["for", "", x, "if", "import"], k=rng.randrange(5)) if fake else close(x, keyword.kwlist, n=3, cutoff=.5))]
+        elif kind == "suggest":
+            v = err("ValueError") if rng.random() < .01 else rng.choice([None, [], T("for"), T("import"), T(x)])
+        else:
+            v = {"l": []}
+            try:
+                for t in generate(io.StringIO(x).readline):
+                    v["l"].append([t.type == tokenize.NAME, T(t.string), *t.start, *t.end, T(t.line)])
+            except Exception as e:
+                v["raise"] = [type(e).__name__, "~"]
+        c[kind].append([T(x), v])
+        return v
+    codeop_compile, close, generate = codeop.compile_command, difflib.get_close_matches, tokenize.generate_tokens
+    typo_run(c, ask)
+    return dict(mod="textlibs", fn="tb.typos", **c)
+
+
+def segment_case(rng):
+    t = expr_of(rng)
+    if rng.random() < .15:
+        i = rng.randrange(len(t) + 1)
+        t = t[:i] + rng.choice(["", "\n", ")", ";", "\x0c", "\u2028", " "]) + t[i + rng.randrange(2):]
+    if rng.random() < .5:
+        return dict(mod="textlibs", fn="tb.anchors", seg=T(t), parse=parsed(f"(\n{t}\n)"))
+    pre, post = rng.choice([("", ""), ("return ", ""), ("return ", ""), ("x = ", ""), ("x = ", ""), ("x = y = ", ""), ("x.y = ", ""), ("  ", " "), ("return ", "  # c"), ("x = ", " + 1"), ("return", ""), ("import ", ""), ("if ", ":")])
+    t = "" if rng.random() < .03 else pre + (rng.choice(["f", "g.h", "é"]) + "(" + t + ")" if rng.random() < .6 else t) + post
+    lines = t.splitlines() or [t]
+    whole = rng.random() < .7
+    try:
+        v = ast.parse("\n".join(lines)).body[0].value
+        start, stop = v.col_offset, v.end_col_offset
+    except Exception:
+        start, stop = len(pre), len(lines[-1]) - len(post)
+    if not whole:
+        start, stop = rng.randrange(-3, 12), rng.randrange(-3, 16)
+    return dict(mod="textlibs", fn="tb.show", all=[T(l) for l in lines], start=start, stop=stop, anchors=rng.choice([None, None, None, [0, 1, 0, 2]]), parse=parsed("\n".join(lines)))
+
+
 CHARS = "aab xyz(\u00e9\u0301\u200d\xad\u4e00\u6f22\uff76\u00a1\U0001f600\U0001f468\u1f00\n\f\t\x1a\x1b"
 
 
@@ -606,6 +846,10 @@ def syn_of(rng):
 
 
 def text_case(rng):
+    if rng.random() < .4:
+        return segment_case(rng)
+    if rng.random() < .4:
+        return source_case(rng) if rng.random() < .6 else typo_case(rng)
     f = rng.choice(["byte", "width", "syntax", "syntax"])
     l = line_of(rng)
     if f == "byte":
@@ -633,7 +877,7 @@ def run_python(c):
         t, x = M._shutdown_theme, dec(c["args"][0])
         sh = lambda v: "self" if v is t else T(v) if type(v) is str else [enc(v)]
         return {"ok": [sh(getattr(t, "anything")), sh(t[x]), sh(format(t, "x")), sh(str(t)), sh(t + x), T(repr(M._sentinel))]}
-    if f in ("byte", "width", "syntax"):
+    if f in ("byte", "width", "syntax", "anchors", "show", "frameText", "typos"):
         return run_text(f, c)
     if f == "frameLen":
         return {"ok": FS.__len__(obj(1))}

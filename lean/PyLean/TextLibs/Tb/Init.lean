@@ -46,7 +46,7 @@ def lineText (stk e : O) (a : String) : M U Unit := do
   let t ← if W.isNone n = true then pure W.none else W.call "str(_)" [n]
   W.setattr a stk t
 def copyAttr (stk e : O) (a : String) : M U Unit := do W.setattr a stk (← W.attr a e)
-/-- :1173-1186 -/
+/-- :1174-1185 -/
 def initSyntax (stk e : O) : M U Unit := do
   copyAttr W stk e "filename"
   lineText W stk e "lineno"
@@ -63,11 +63,11 @@ def initSuggest (stk e tb wrong : O) (plain other : O → List (Piece O)) : M U 
   let t ← W.truth x
   if t = true then suggest W stk x (plain x) (other x)
   return x
-/-- :1187-1195 -/
+/-- :1188-1194 -/
 def initImport (stk e tb : O) : M U Unit := do
   let wrong ← W.call "getattr(_, 'name_from', None)" [e]
   let _ ← initSuggest W stk e tb wrong meant meant'
-/-- :1196-1218 -/
+/-- :1196-1215 -/
 def initModule (stk e tb : O) : M U Unit := do
   let name ← W.call "getattr(_, 'name', None)" [e]
   let std ← W.test "_ in _" [name, ← W.call "sys.stdlib_module_names" []]
@@ -85,7 +85,7 @@ def initModule (stk e tb : O) : M U Unit := do
         let x ← W.call "_compute_suggestion_error(_, _, _)" [e, tb, name]
         let t ← W.truth x
         if t = true then addStr W stk (meant x)
-/-- :1219-1236 -/
+/-- :1218-1232 -/
 def initAttribute (stk e tb : O) : M U Unit := do
   let wrong ← W.call "getattr(_, 'name', None)" [e]
   let has ← W.test "hasattr(_, 'obj')" [e]
@@ -95,7 +95,7 @@ def initAttribute (stk e tb : O) : M U Unit := do
   else
     let _ ← initSuggest W stk e tb wrong (fun x => [lit ". Did you mean '.", .obj x, lit "' instead of '.", .obj wrong, lit "'?"])
       fun x => [lit ". Did you mean '.", .obj x, lit "' (", .asc x, lit ") instead of '.", .obj wrong, lit "' (", .asc wrong, lit ")?"]
-/-- :1237-1251 -/
+/-- :1235-1246 -/
 def initName (stk e tb : O) : M U Unit := do
   let wrong ← W.call "getattr(_, 'name', None)" [e]
   let x ← initSuggest W stk e tb wrong meant meant'
@@ -104,7 +104,7 @@ def initName (stk e tb : O) : M U Unit := do
     let t ← W.truth x
     if t = true then addStr W stk [lit " Or did you forget to import '", .obj wrong, lit "'?"]
     else addStr W stk [lit ". Did you forget to import '", .obj wrong, lit "'?"]
-/-- :1172-1251 -/
+/-- :1173-1246 -/
 def initKind (stk ty e tb : O) : M U Unit := do
   let b ← isSub W ty "SyntaxError"
   if b = true then initSyntax W stk e else
@@ -153,7 +153,7 @@ def link (a : InitArgs O) (seen e : O) (name : String) (need : Bool) : M U O := 
         let x ← W.attr name e
         let t ← W.attr "__traceback__" (← W.attr name e)
         make W a seen ty x t
-/-- `need_context`, :1281-1286 -/
+/-- `need_context`, :1273-1278 -/
 def needContext (a : InitArgs O) (e cause : O) : M U Bool := do
   let c ← W.truth (a.compact.getD (W.bool false))
   if c = false then return true
@@ -162,7 +162,7 @@ def needContext (a : InitArgs O) (e cause : O) : M U Bool := do
 def push (te e x : O) (name : String) (q : List (O × O)) : M U (List (O × O)) := do
   let t ← W.truth x
   if t = true then return q ++ [(← W.attr name te, ← W.attr name e)] else return q
-/-- A pass of the loop, :1264-1319, for the pair taken from the end of the queue; the new end. -/
+/-- A pass of the loop, :1257-1319, for the pair taken from the end of the queue; the new end. -/
 def linkPass (n : Nat) (a : InitArgs O) (seen te e : O) (q : List (O × O)) : M U (List (O × O)) := do
   let cause ← link W a seen e "__cause__" true
   let need ← needContext W a e cause

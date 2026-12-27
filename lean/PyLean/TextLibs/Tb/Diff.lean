@@ -6,6 +6,7 @@ import PyLean.TextLibs.Tb.FramesLaw
 import PyLean.TextLibs.Tb.Suggest
 import PyLean.TextLibs.Tb.Syntax
 import PyLean.TextLibs.Tb.Init
+import PyLean.TextLibs.Tb.Typos
 import PyLean.TextLibs.Tb.Tape
 
 /-! `tb.*` difftest cases, see difftest/textlibs_traceback.py: a body with its arguments, in the world of Tape.lean. The answer is the outcome and the log. -/
@@ -50,6 +51,40 @@ def jText (j : Json) : TextV := match j with | .null => .other | j => .str (jT j
 def jSyn (j : Json) : SynErr :=
   { filename := jOpt jVal (fld j "filename"), lineno := jOpt jT (fld j "lineno"), endLineno := jOpt jT (fld j "end_lineno"), text := jText (fld j "text"), offset := jOff (fld j "offset"),
     endOffset := jOff (fld j "end_offset"), msg := jVal (fld j "msg") }
+
+def jSpan (j : Json) : Span := match jInts j with | [a, b, c, d] => ⟨a, b, c, d⟩ | _ => ⟨0, 0, 0, 0⟩
+def jExpr (j : Json) : ExprK := match (fld j "k").getStr?.toOption.getD "" with
+  | "binop" => .binop (jSpan (fld j "a")) (jSpan (fld j "b"))
+  | "subscript" => .subscript (jSpan (fld j "a"))
+  | "call" => .call (jSpan (fld j "a")) ((fld j "named").getBool?.toOption.getD false)
+  | _ => .other
+def jStmt (j : Json) : Stmt :=
+  let e := jExpr (fld j "e"); let w := jSpan (fld j "at")
+  match (fld j "s").getStr?.toOption.getD "" with
+  | "expr" => .expr e w | "ret" => .ret e w | "assign" => .assign ((jList (fld j "targets")).map fun b => b.getBool?.toOption.getD false) e w | _ => .other
+def jParse (j : Json) : Parse := fun _ => match j.getObjVal? "raise" with | .ok e => .error ((decRaise e).toOption.getD .modelFuel) | _ => .ok ((jList j).map jStmt)
+/-- A table from texts to what a parameter gives for them. -/
+def look (j : Json) (t : T) : Json := (((jList j).map jList).find? fun p => jT (p.getD 0 .null) = t).elim .null (·.getD 1 .null)
+def jFrame (j : Json) : FrameV :=
+  let i (k : String) := (fld j k).getInt?.toOption
+  { filename := jT (fld j "filename"), name := jT (fld j "name"), lineno := (i "lineno").getD 0, endLineno := (i "end_lineno").getD 0, colno := i "colno", endColno := i "end_colno",
+    original := jT (fld j "original"), dedented := jOpt jT (fld j "dedented"), line := jT (fld j "line"),
+    locals_ := (jList (fld j "locals")).map fun p => let l := (jList p).map jT; (l.getD 0 [], l.getD 1 []) }
+/-- An outcome of a parameter: `{"raise": ...}` or a value. -/
+def jPy {α : Type} (f : Json → α) (j : Json) : Py α := match j.getObjVal? "raise" with | .ok e => .error ((decRaise e).toOption.getD .modelFuel) | _ => .ok (f j)
+def jTok (j : Json) : Tok :=
+  let l := jList j; let i (k : Nat) := ((l.getD k .null).getInt?.toOption).getD 0
+  ⟨((l.getD 0 .null).getBool?.toOption).getD false, jT (l.getD 1 .null), i 2, (i 3).toNat, i 4, (i 5).toNat, jT (l.getD 6 .null)⟩
+def jTools (j : Json) : Tools :=
+  { keywords := (jList (fld j "keywords")).map jT, suggest := match fld j "suggest" with | .null => none | t => some fun x => jPy (jOpt jT) (look t x),
+    close := fun x => jPy (fun l => (jList l).map jT) (look (fld j "close") x), read := fun x => jOpt jT (look (fld j "files") x), compile := fun x => jPy (fun _ => ()) (look (fld j "compile") x),
+    tokens := fun x => let t := look (fld j "tokens") x; ((jList (fld t "l")).map jTok, match t.getObjVal? "raise" with | .ok e => (decRaise e).toOption | _ => none) }
+def jTypo (j : Json) : TypoIn :=
+  { isSyntax := (fld j "is").getBool?.toOption.getD false, msg := jT (fld j "msg"),
+    info := jOpt (fun m => let l := jList m; (((l.getD 0 .null).getInt?.toOption).getD 0, ((l.getD 1 .null).getInt?.toOption).getD 0, jOpt jT (l.getD 2 .null))) (fld j "info"),
+    lineno := (fld j "lineno").getInt?.toOption, filename := jOpt jT (fld j "filename"), text := jOpt jT (fld j "text") }
+def jAnchors (j : Json) : Option Anchors := match j with | .null => none | j => match jInts j with | [a, b, c, d] => some ⟨a, b, c, d⟩ | _ => none
+def cls {α : Type} [ToJson α] (r : Py α) : Json := match r with | .ok x => toJson x | .error e => toJson e.className
 
 private def ok (j : Json) : Json := Json.mkObj [("ok", j)]
 
@@ -123,6 +158,14 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "onlyGen" => return oU (formatOnlyGen tW n yl (v 0) (o 1) (o 2) ((v 3).getD 1 0).toNat)
   | "formatGen" => return oU (formatGen tW n yl (v 0) (o 1) (o 2) (o 3))
   | "init" => return oU (teInit tW [9, 5] n { stk := v 0, ty := v 1, value := v 2, tb := v 3, limit := o 4, lookup := o 5, capture := o 6, compact := o 7, width := o 8, depth := o 9, save := o 10, seen := o 11 })
+  | "anchors" => return ok (cls ((extractAnchors (jParse (fld j "parse")) (jT (fld j "seg"))).map (Option.map fun a => [a.leftLine, a.leftCol, a.rightLine, a.rightCol])))
+  | "show" => return ok (cls (shouldShow (jParse (fld j "parse")) ((fld j "start").getInt?.toOption.getD 0) ((fld j "stop").getInt?.toOption.getD 0) ((jList (fld j "all")).map jT) (jAnchors (fld j "anchors"))))
+  | "frameText" =>
+    let th := (jList (fld j "theme")).map jT
+    let u := { jUni j with graphemes := fun t => (jList (look (fld j "graph") t)).map jT }
+    return ok (cls (frameText u (fun t => jParse (look (fld j "table") t) t) ⟨th.getD 0 [], th.getD 1 [], th.getD 2 [], th.getD 3 [], th.getD 4 [], th.getD 5 []⟩
+      ((fld j "color").getBool?.toOption.getD false) (jFrame j)))
+  | "typos" => return ok (cls ((findTypos (jTools j) (jTypo j)).map (Option.map fun f => toJson [toJson f.text, toJson f.offset, toJson f.endOffset, toJson f.lineno, toJson f.endLineno, toJson f.msg])))
   | "byte" => return ok (match byteOffset (jT (fld j "line")) (fld j "offset").getInt?.toOption with | .ok n => toJson n | .error e => toJson e.className)
   | "width" =>
     let u := jUni j; let l := jT (fld j "line")

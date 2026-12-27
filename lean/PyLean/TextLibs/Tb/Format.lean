@@ -27,7 +27,7 @@ def mapX (n : Nat) (o : O) (f : O → M U O) : M U (List O) := do
 def yieldAll (yld : O → M U Unit) (l : List O) : M U Unit := eachX (fun _ x => yld x) l ()
 /-- `3 * _depth * ' '` -/
 def pad (depth : Nat) : O := W.str (List.replicate (3 * depth) 32)
-/-- The notes, :1402-1410 -/
+/-- The notes, :1401-1410 -/
 def formatNotes (n : Nat) (yld : O → M U Unit) (stk ind theme : O) : M U Unit := do
   let s ← W.test "isinstance(_, collections.abc.Sequence)" [← W.attr "__notes__" stk]
   let s ← if s = true then do pure (!(← W.test "isinstance(_, (str, bytes))" [← W.attr "__notes__" stk])) else pure false
@@ -79,7 +79,7 @@ def formatOnlyGen (n : Nat) (yld : O → M U Unit) (stk : O) (group colorize : O
 /-- `_cause_message`, `_context_message`, :130-136 -/
 def causeMessage : T := cs "\nThe above exception was the direct cause of the following exception:\n\n"
 def contextMessage : T := cs "\nDuring handling of the above exception, another exception occurred:\n\n"
-/-- The next exception of the chain with the message, or None, :1639-1648 -/
+/-- The next exception of the chain with the message, or None, :1638-1648 -/
 def chained (exc : O) : M U (Option T × O) := do
   let c ← W.attr "__cause__" exc
   if W.isNone c = false then return (some causeMessage, ← W.attr "__cause__" exc)
@@ -87,7 +87,7 @@ def chained (exc : O) : M U (Option T × O) := do
     let x ← W.attr "__context__" exc
     let use ← if W.isNone x = true then pure false else do pure (!(← W.truth (← W.attr "__suppress_context__" exc)))
     if use = true then return (some contextMessage, ← W.attr "__context__" exc) else return (none, W.none)
-/-- `while exc:`, :1637-1651 -/
+/-- `while exc:`, :1637-1650 -/
 def chainOf (n : Nat) (exc : O) : M U (List (Option T × O)) :=
   whileX (fun (b : O × List (Option T × O)) => do
     let t ← W.truth b.1
@@ -99,7 +99,7 @@ def chainOf (n : Nat) (exc : O) : M U (List (Option T × O)) :=
 def emit (n : Nat) (yld : O → M U Unit) (ctx x : O) : M U Unit := do yieldFrom W n yld (← W.call "_.emit(_)" [ctx, x])
 /-- `_ctx.exception_group_depth = v + d` for the value `v` that it has -/
 def deeper (ctx : O) (d : Int) : M U Unit := do W.setattr "exception_group_depth" ctx (W.int ((← W.num ".exception_group_depth" [ctx]) + d))
-/-- `if exc.stack: ...`, :1658-1660, 1674-1678; `head` emits the first line. -/
+/-- `if exc.stack: ...`, :1658-1660, 1672-1676; `head` emits the first line. -/
 def emitStack (n : Nat) (yld : O → M U Unit) (exc ctx colorize : O) (head : M U Unit) : M U Unit := do
   let s ← W.truth (← W.attr "stack" exc)
   if s = true then
@@ -110,7 +110,7 @@ def emitStack (n : Nat) (yld : O → M U Unit) (exc ctx colorize : O) (head : M 
 def ruled (yld : O → M U Unit) (ctx : O) (l : List T) : M U Unit := do
   let i ← W.call "_.indent()" [ctx]
   yld (← eachX (fun a t => W.call "_ + _" [a, W.str t]) l i)
-/-- A pass of `for i in range(n):`, :1688-1712 -/
+/-- A pass of `for i in range(n):`, :1686-1712 -/
 def groupPass (n : Nat) (yld : O → M U Unit) (stk exc ctx chain colorize : O) (nums k : Int) (i : Nat) : M U Unit := do
   if (i : Int) = k - 1 then W.setattr "need_close" ctx (W.bool true)
   let _ ← W.num ".max_group_width" [stk]
@@ -128,7 +128,7 @@ def groupPass (n : Nat) (yld : O → M U Unit) (stk exc ctx chain colorize : O) 
     ruled W yld ctx [cs "+------------------------------------\n"]
     W.setattr "need_close" ctx (W.bool false)
   deeper W ctx (-1)
-/-- One exception of the chain, :1653-1716 -/
+/-- One exception of the chain, :1657-1716 -/
 def formatOne (n : Nat) (yld : O → M U Unit) (stk ctx chain colorize exc : O) : M U Unit := do
   if W.isNone (← W.attr "exceptions" exc) = true then
     emitStack W n yld exc ctx colorize (emit W n yld ctx (W.str (cs "Traceback (most recent call last):\n")))
