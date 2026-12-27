@@ -187,7 +187,7 @@ def hashErrs : List Ob → Option Er
   | [] => none
   | a :: l => match hashErr a with | some e => some e | none => hashErrs l
 end
-/-- `_LiteralGenericAlias.__eq__`, :1755-1759, for the arguments of two `Literal` aliases: two sets of pairs of an item and its type. -/
+/-- `_LiteralGenericAlias.__eq__`, :1757-1761, for the arguments of two `Literal` aliases: two sets of pairs of an item and its type. -/
 def litEq (l m : List Ob) : R Bool :=
   let e (x : Er) : R Bool := .error ("TypeError", cs "cannot use 'tuple' as a set element (" ++ x.2 ++ cs ")")
   match hashErrs E l, hashErrs E m with
