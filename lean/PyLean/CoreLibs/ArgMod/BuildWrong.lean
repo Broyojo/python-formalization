@@ -21,64 +21,116 @@ def nh (h : String) : Node Nat := { attrs := [("dest", .str (cs "d")), ("help", 
 /-- Wrong: no check; a check for groups too; every exception is a ValueError; the KeyError passes. -/
 theorem helpWrong : ¬ HelpE T SB (fun _ => pure ()) ∧ ¬ HelpE T SB (fun i => call (SB.expand i.2)) ∧ ¬ HelpE T SB (fun i => tryX (checkHelp T SB i.1 i.2) fun _ => some (errB "ValueError" (cs "badly formed help string"))) :=
   ⟨noU (helpE T SB) (0, nh "h") se (seeB unit) (by decide +kernel), noU (helpE T SB) (2, nh "h") se (seeB unit) (by decide +kernel), noU (helpE T SB) (0, nh "!") se (seeB unit) (by decide +kernel)⟩
-/-- Wrong: the default of the parser is not used; a container that is always the parser; no check of the type; no check of a positional without arguments; the action is made but not added. -/
+/-- `hex` is registered for the object 1, a callable. -/
+def sHex : BSt Log Nat := after do
+  world0 "error"
+  registerType 3 (.str (cs "hex")) (.other 1)
+/-- Wrong: the default of the parser is not used; a container that is always the parser; no check of the type; no check of a positional without arguments; the action is made but not added; no str is a type; a list as the action is unknown, not a TypeError. -/
 theorem argWrong : ¬ ArgE T SB (fun i => do
       setB fun s => s.onCore i.1 fun k => { k with defaults := [] }
       addArgument T SB i.1 i.2.1 i.2.2) ∧ ¬ ArgE T SB (fun i => addArgument T SB 0 i.2.1 i.2.2) ∧ ¬ ArgE T SB (fun i => addArgument T SB i.1 i.2.1 (i.2.2.filter fun q => q.1 ≠ "type")) ∧
     ¬ ArgE T SB (fun i => addArgument T SB i.1 i.2.1 (i.2.2.filter fun q => q.1 ≠ "action")) ∧ ¬ ArgE T SB (fun i => do
       let n ← addArgument T SB i.1 i.2.1 i.2.2
       setB fun _ => se
-      pure n) :=
+      pure n) ∧ ¬ ArgE T SB (fun i => match i.2.2.lookup "type" with
+      | some (.str t) => errB "TypeError" (repr t ++ cs " is not callable")
+      | _ => addArgument T SB i.1 i.2.1 i.2.2) ∧ ¬ ArgE T SB (fun i => match i.2.2.lookup "action" with
+      | some (.list _) => errB "ValueError" (cs "unknown action []")
+      | _ => addArgument T SB i.1 i.2.1 i.2.2) :=
   ⟨noV (argE T SB) (0, [cs "-z"], []) (setSt 0 [(cs "z", .int 5)] se) (seeB one) (by decide +kernel), noV (argE T SB) (3, [cs "-z"], []) se (seeB one) (by decide +kernel), noV (argE T SB) (0, [cs "-z"], [("type", .int 3)]) se (seeB one) (by decide +kernel),
-   noV (argE T SB) (0, [cs "z"], flag) se (seeB one) (by decide +kernel), noV (argE T SB) (0, [cs "-z"], []) se (seeB one) (by decide +kernel)⟩
+   noV (argE T SB) (0, [cs "z"], flag) se (seeB one) (by decide +kernel), noV (argE T SB) (0, [cs "-z"], []) se (seeB one) (by decide +kernel), noV (argE T SB) (0, [cs "-z"], [("type", .str (cs "hex"))]) sHex (seeB one) (by decide +kernel),
+   noV (argE T SB) (0, [cs "-z"], [("action", .list [])]) se (seeB one) (by decide +kernel)⟩
+/-- Wrong: nothing is registered; the object is registered for None; None is registered instead of the object. -/
+theorem registerWrong : ¬ RegisterLaw (fun _ _ _ _ _ _ => pure ()) ∧ ¬ RegisterLaw (fun _ _ _ c _ o => registerType c .none o) ∧ ¬ RegisterLaw (fun _ _ _ c v _ => registerType c v .none) := by
+  have key (f : ∀ (ω U : Type) [DecidableEq U], Nat → Val U → Val U → BM ω U Unit) (hn : seeB unit (checkType T SB ((f Log Nat 0 (.str (cs "hex")) (.other 1) se).2.core 0) (.str (cs "hex")) se) ≠ seeB unit (.ok (), se)) : ¬ RegisterLaw f := fun h =>
+    hn (congrArg (seeB unit) (h Log Nat T SB se 0 0 (.str (cs "hex")) 1 (by decide +kernel) rfl (by simp) (by decide) (by decide) se))
+  exact ⟨key _ (by decide +kernel), key _ (by decide +kernel), key _ (by decide +kernel)⟩
 def full0 : B Unit := do
-  let _ ← newParser T SB { chars := cs "+", argDefault := .int 7, handler := cs "resolve" } []
+  let _ ← newParser T SB { chars := cs "+", argDefault := .int 7, handler := cs "resolve", color := .bool false, cls := .int 4 } []
   pure ()
 def sf : BSt Log Nat := after full0
-/-- Wrong constructors of a group: the handler is always 'error'; its own lists; the prefix characters are `-`; without the description. The same for the exclusive group, which is always, or never, required. -/
-theorem initWrong : (¬ InitE (ω := Log) (U := Nat) .group (fun i => newGroup i.1 .group i.2.1 i.2.2.1 (some (i.2.2.2.getD (cs "error")))) ∧ ¬ InitE (ω := Log) (U := Nat) .group (fun i => do
-        let g ← newGroup i.1 .group i.2.1 i.2.2.1 i.2.2.2
+def g0 (o : GOpts Nat) : GroupArg Nat := (0, o)
+/-- Wrong constructors of a group: the handler is always 'error'; its own lists; the prefix characters are `-`; without the description. With `prefix_chars`: no warning; the warning after the check of the handler; the keyword has no effect; nor has `argument_default`. The same for the exclusive group, which is always, or never, required. -/
+theorem initWrong : (¬ InitE SB .group (fun i => newGroup SB i.1 .group { i.2 with handler := some (i.2.handler.getD (cs "error")) }) ∧ ¬ InitE SB .group (fun i => do
+        let g ← newGroup SB i.1 .group i.2
         setB fun s => { s.onCont g fun c => { c with core := s.cores.length } with cores := s.cores ++ [{}] }
-        pure g) ∧ ¬ InitE (ω := Log) (U := Nat) .group (fun i => do
-        let g ← newGroup i.1 .group i.2.1 i.2.2.1 i.2.2.2
+        pure g) ∧ ¬ InitE SB .group (fun i => do
+        let g ← newGroup SB i.1 .group i.2
         setB fun s => s.onCont g fun c => { c with chars := [45] }
-        pure g) ∧ ¬ InitE (ω := Log) (U := Nat) .group (fun i => newGroup i.1 .group i.2.1 .none i.2.2.2)) ∧
-    (¬ InitE (ω := Log) (U := Nat) (.mutex 0 true) (fun i => newGroup i.1 (.mutex 0 false) i.2.1 i.2.2.1 i.2.2.2) ∧ ¬ InitE (ω := Log) (U := Nat) (.mutex 0 false) (fun i => newGroup i.1 (.mutex 0 true) i.2.1 i.2.2.1 i.2.2.2) ∧
-      ¬ InitE (ω := Log) (U := Nat) (.mutex 0 true) (fun i => newGroup i.1 .group i.2.1 i.2.2.1 i.2.2.2)) :=
-  ⟨⟨noV (initE .group) (0, none, .none, none) sf (seeB one) (by decide +kernel), noV (initE .group) (0, none, .none, none) sf (seeB one) (by decide +kernel), noV (initE .group) (0, none, .none, none) sf (seeB one) (by decide +kernel), noV (initE .group) (0, none, .int 1, none) sf (seeB one) (by decide +kernel)⟩,
-   noV (initE (.mutex 0 true)) (0, none, .none, none) sf (seeB one) (by decide +kernel), noV (initE (.mutex 0 false)) (0, none, .none, none) sf (seeB one) (by decide +kernel), noV (initE (.mutex 0 true)) (0, none, .none, none) sf (seeB one) (by decide +kernel)⟩
+        pure g) ∧ ¬ InitE SB .group (fun i => newGroup SB i.1 .group { i.2 with description := .none })) ∧
+    (¬ InitE SB .group (fun i => newGroup { SB with host := { HT with warn := fun _ _ _ l => (.ok (), l) } } i.1 .group i.2) ∧ ¬ InitE SB .group (fun i => do
+        let _ ← getHandler (i.2.handler.getD (cs "error"))
+        newGroup SB i.1 .group i.2) ∧ ¬ InitE SB .group (fun i => do
+        let s ← getB
+        let g ← newGroup SB i.1 .group i.2
+        setB fun t => t.onCont g fun c => { c with chars := (s.cont i.1).chars }
+        pure g) ∧ ¬ InitE SB .group (fun i => newGroup SB i.1 .group { i.2 with argDefault := none })) ∧
+    (¬ InitE SB (.mutex 0 true) (fun i => newGroup SB i.1 (.mutex 0 false) i.2) ∧ ¬ InitE SB (.mutex 0 false) (fun i => newGroup SB i.1 (.mutex 0 true) i.2) ∧
+      ¬ InitE SB (.mutex 0 true) (fun i => newGroup SB i.1 .group i.2)) :=
+  ⟨⟨noV (initE SB .group) (g0 {}) sf (seeB one) (by decide +kernel), noV (initE SB .group) (g0 {}) sf (seeB one) (by decide +kernel), noV (initE SB .group) (g0 {}) sf (seeB one) (by decide +kernel), noV (initE SB .group) (g0 { description := .int 1 }) sf (seeB one) (by decide +kernel)⟩,
+   ⟨noV (initE SB .group) (g0 { chars := some (cs "/") }) sf (seeB one) (by decide +kernel), noV (initE SB .group) (g0 { chars := some (cs "/"), handler := some (cs "x") }) sf (seeB one) (by decide +kernel), noV (initE SB .group) (g0 { chars := some (cs "/") }) sf (seeB one) (by decide +kernel),
+    noV (initE SB .group) (g0 { argDefault := some (.int 1) }) sf (seeB one) (by decide +kernel)⟩,
+   noV (initE SB (.mutex 0 true)) (g0 {}) sf (seeB one) (by decide +kernel), noV (initE SB (.mutex 0 false)) (g0 {}) sf (seeB one) (by decide +kernel), noV (initE SB (.mutex 0 true)) (g0 {}) sf (seeB one) (by decide +kernel)⟩
 /-- Wrong: the parser does not know the group; without the title; an argument group takes a group too; an exclusive group in an exclusive one; the parser does not know it; never required. -/
-theorem groupWrong : (¬ GroupE (ω := Log) (U := Nat) (fun i => newGroup i.1 .group i.2.1 i.2.2.1 i.2.2.2) ∧ ¬ GroupE (ω := Log) (U := Nat) (fun i => addGroup i.1 none i.2.2.1 i.2.2.2) ∧ ¬ GroupE (ω := Log) (U := Nat) (fun i => addGroup i.1 i.2.1 i.2.2.1 none) ∧
-      ¬ GroupE (ω := Log) (U := Nat) (fun i => addGroup 0 i.2.1 i.2.2.1 i.2.2.2)) ∧
-    (¬ MutexE (ω := Log) (U := Nat) (fun i => newGroup i.1 (.mutex i.1 i.2) none .none none) ∧ ¬ MutexE (ω := Log) (U := Nat) (fun i => addMutex i.1 false) ∧ ¬ MutexE (ω := Log) (U := Nat) (fun i => addMutex 0 i.2)) :=
-  ⟨⟨noV groupE (0, some (cs "t"), .none, none) se (seeB one) (by decide +kernel), noV groupE (0, some (cs "t"), .none, none) se (seeB one) (by decide +kernel), noV groupE (0, none, .none, some (cs "x")) se (seeB one) (by decide +kernel), noV groupE (3, none, .none, none) se (seeB one) (by decide +kernel)⟩,
-   noV mutexE (0, true) se (seeB one) (by decide +kernel), noV mutexE (0, true) se (seeB one) (by decide +kernel), noV mutexE (4, true) se (seeB one) (by decide +kernel)⟩
+theorem groupWrong : (¬ GroupE SB (fun i => newGroup SB i.1 .group i.2) ∧ ¬ GroupE SB (fun i => addGroup SB i.1 { i.2 with title := none }) ∧ ¬ GroupE SB (fun i => addGroup SB i.1 { i.2 with handler := none }) ∧
+      ¬ GroupE SB (fun i => addGroup SB 0 i.2)) ∧
+    (¬ MutexE SB (fun i => newGroup SB i.1 (.mutex i.1 i.2) {}) ∧ ¬ MutexE SB (fun i => addMutex SB i.1 false) ∧ ¬ MutexE SB (fun i => addMutex SB 0 i.2)) :=
+  ⟨⟨noV (groupE SB) (0, { title := some (cs "t") }) se (seeB one) (by decide +kernel), noV (groupE SB) (0, { title := some (cs "t") }) se (seeB one) (by decide +kernel), noV (groupE SB) (0, { handler := some (cs "x") }) se (seeB one) (by decide +kernel), noV (groupE SB) (3, {}) se (seeB one) (by decide +kernel)⟩,
+   noV (mutexE SB) (0, true) se (seeB one) (by decide +kernel), noV (mutexE SB) (0, true) se (seeB one) (by decide +kernel), noV (mutexE SB) (4, true) se (seeB one) (by decide +kernel)⟩
 def sc : BSt Log Nat := after (child "error")
 /-- Wrong: only the actions; without the exclusive groups; without the groups; the defaults of the parent too. -/
-theorem contWrong : ¬ ContE T (fun i => do
+theorem contWrong : ¬ ContE T SB (fun i => do
       let s ← getB
-      eachX (fun a => addAction T a i.1) (s.core i.2).acts) ∧ ¬ ContE T (fun i => do
+      eachX (fun a => addAction T a i.1) (s.core i.2).acts) ∧ ¬ ContE T SB (fun i => do
       setB fun s => s.onCore i.2 fun k => { k with mutex := [] }
-      addContainer T i.1 i.2) ∧ ¬ ContE T (fun i => do
+      addContainer T SB i.1 i.2) ∧ ¬ ContE T SB (fun i => do
       setB fun s => s.onCont i.2 fun k => { k with groups := [] }
-      addContainer T i.1 i.2) ∧ ¬ ContE T (fun i => newParser.parent T i.1 i.2) :=
-  ⟨noU (contE T) (6, 0) sc (seeB unit) (by decide +kernel), noU (contE T) (6, 0) sc (seeB unit) (by decide +kernel), noU (contE T) (6, 0) sc (seeB unit) (by decide +kernel), noU (contE T) (6, 0) (setSt 0 [(cs "z", .int 5)] sc) (seeB unit) (by decide +kernel)⟩
+      addContainer T SB i.1 i.2) ∧ ¬ ContE T SB (fun i => newParser.take T SB i.1 i.2) :=
+  ⟨noU (contE T SB) (6, 0) sc (seeB unit) (by decide +kernel), noU (contE T SB) (6, 0) sc (seeB unit) (by decide +kernel), noU (contE T SB) (6, 0) sc (seeB unit) (by decide +kernel), noU (contE T SB) (6, 0) (setSt 0 [(cs "z", .int 5)] sc) (seeB unit) (by decide +kernel)⟩
 def po : Opts_ Nat := { chars := cs "+", argDefault := .int 7, handler := cs "resolve", description := .int 3 }
-/-- Wrong, for `ArgumentParser`: always a help; no parents; `-h` also without `-` as prefix character. For `_ActionsContainer`, whose constructor it calls: the handler is not checked; `argument_default` or the description is lost; no class of action is registered. -/
+/-- `m`, and then a change of what the new parser keeps. -/
+def thenAttr (n : String) (v : Val Nat) (i : Opts_ Nat × List (Option Nat)) : B Nat := do
+  let p ← newParser T SB i.1 i.2
+  setB fun s => s.onCont p fun c => { c with attrs := put n v c.attrs }
+  pure p
+def off : Val Nat := .bool false
+def keeps : Opts_ Nat := { addHelp := false, prog := some (cs "p"), usage := .int 1, epilog := .int 2, formatter := .int 3, fromfile := .str (cs "@"), abbrev_ := off, exitOnError := off, suggest := off, color := off, cls := .int 4 }
+/-- Wrong, for `ArgumentParser`: always a help; no parents; `-h` also without `-` as prefix character; what is no parser among the parents is left out, or is found before the first parent is taken; a group is a parent; `prog` is not looked for. Each of the arguments that are kept is forgotten, or has its default.
+For `_ActionsContainer`, whose constructor it calls: the handler is not checked; `argument_default` or the description is lost; no class of action is registered. -/
 theorem parserWrong : (¬ ParserE T SB (fun i => newParser T SB { i.1 with addHelp := true } i.2) ∧ ¬ ParserE T SB (fun i => newParser T SB i.1 []) ∧ ¬ ParserE T SB (fun i => if i.1.chars = cs "+" then newParser T SB { i.1 with chars := cs "-+" } i.2 else newParser T SB i.1 i.2)) ∧
+    (¬ ParserE T SB (fun i => newParser T SB i.1 (i.2.filter (·.isSome))) ∧ ¬ ParserE T SB (fun i => newParser T SB i.1 (if none ∈ i.2 then [none] else i.2)) ∧ ¬ ParserE T SB (fun i => do
+        let p ← newParser T SB i.1 []
+        eachX (fun q => match q with | some q => newParser.take T SB p q | none => errB "TypeError" (cs "parents must be a list of ArgumentParser")) i.2
+        pure p) ∧ ¬ ParserE T SB (fun i => newParser T SB { i.1 with prog := some (i.1.prog.getD (cs "prog")) } i.2)) ∧
+    (∀ q ∈ [("prog", Val.none), ("usage", .none), ("epilog", .none), ("formatter_class", .none), ("fromfile_prefix_chars", .none), ("add_help", .bool true), ("allow_abbrev", .bool true), ("exit_on_error", .bool true), ("suggest_on_error", .bool true), ("color", .bool true)],
+      ¬ ParserE T SB (thenAttr q.1 q.2)) ∧
     (¬ ParserE T SB (fun i => newParser T SB { i.1 with handler := cs "error" } i.2) ∧ ¬ ParserE T SB (fun i => newParser T SB { i.1 with argDefault := .none } i.2) ∧ ¬ ParserE T SB (fun i => newParser T SB { i.1 with description := .none } i.2) ∧ ¬ ParserE T SB (fun i => do
         let p ← newParser T SB i.1 i.2
         setB fun s => s.onCore p fun k => { k with actions := [] }
-        pure p)) :=
-  ⟨⟨noV (parserE T SB) ({ addHelp := false }, []) se (seeB one) (by decide +kernel), noV (parserE T SB) ({}, [0]) se (seeB one) (by decide +kernel), noV (parserE T SB) (po, []) se (seeB one) (by decide +kernel)⟩,
-   noV (parserE T SB) ({ handler := cs "bad" }, []) se (seeB one) (by decide +kernel), noV (parserE T SB) (po, []) se (seeB one) (by decide +kernel), noV (parserE T SB) (po, []) se (seeB one) (by decide +kernel), noV (parserE T SB) (po, []) se (seeB one) (by decide +kernel)⟩
-/-- Wrong: any number of times; the title is not used; the prefix is empty without `prog`; the usage has all options. -/
-theorem subsWrong : ¬ SubsE T SB (fun i => do
+        pure p)) := by
+  refine ⟨⟨noV (parserE T SB) ({ addHelp := false }, []) se (seeB one) (by decide +kernel), noV (parserE T SB) ({}, [some 0]) se (seeB one) (by decide +kernel), noV (parserE T SB) (po, []) se (seeB one) (by decide +kernel)⟩,
+    ⟨noV (parserE T SB) ({}, [none]) se (seeB one) (by decide +kernel), noV (parserE T SB) ({}, [some 0, none]) se (seeB one) (by decide +kernel), noV (parserE T SB) ({}, [some 3]) se (seeB one) (by decide +kernel), noV (parserE T SB) ({}, []) se (seeB one) (by decide +kernel)⟩, ?_,
+    noV (parserE T SB) ({ handler := cs "bad" }, []) se (seeB one) (by decide +kernel), noV (parserE T SB) (po, []) se (seeB one) (by decide +kernel), noV (parserE T SB) (po, []) se (seeB one) (by decide +kernel), noV (parserE T SB) (po, []) se (seeB one) (by decide +kernel)⟩
+  intro q hq
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+  rcases hq with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact noV (parserE T SB) (keeps, []) se (seeB one) (by decide +kernel)
+/-- A parser 0 of the class 4 without colour. -/
+def sk : BSt Log Nat := after do
+  let _ ← newParser T SB keeps []
+/-- Wrong: any number of times; the title is not used; the prefix is empty without `prog`; the usage has all options; the subparsers are always of the class 0, or a `parser_class` is not used; the colour is always on; the `action` is not used, or is not called with the prefix. -/
+theorem subsWrong : (¬ SubsE T SB (fun i => do
       setB fun s => s.onCont i.1 fun c => { c with sub := none }
       addSubparsers T SB i.1 i.2) ∧ ¬ SubsE T SB (fun i => addSubparsers T SB i.1 (i.2.filter fun q => q.1 ≠ "title")) ∧ ¬ SubsE T SB (fun i => addSubparsers T SB i.1 (fill "prog" (.str []) i.2)) ∧
-    ¬ SubsE T { SB with usage := fun _ _ _ l => (.ok (cs "U"), l) } (fun i => addSubparsers T SB i.1 i.2) :=
-  ⟨noV (subsE T SB) (0, []) (se.onCont 0 fun c => { c with sub := some 1 }) (seeB one) (by decide +kernel), noV (subsE T SB) (0, [("title", .str (cs "T"))]) se (seeB one) (by decide +kernel), noV (subsE T SB) (0, []) se (seeB one) (by decide +kernel),
-   noV (subsE T _) (0, []) se (seeB one) (by decide +kernel)⟩
+    ¬ SubsE T { SB with usage := fun _ _ _ _ l => (.ok (cs "U"), l) } (fun i => addSubparsers T SB i.1 i.2)) ∧
+    ¬ SubsE T SB (fun i => addSubparsers T SB i.1 (if (i.2.lookup "parser_class").isSome then i.2 else i.2 ++ [("parser_class", .int 0)])) ∧ ¬ SubsE T SB (fun i => addSubparsers T SB i.1 (i.2.filter fun q => q.1 ≠ "parser_class")) ∧
+    ¬ SubsE T SB (fun i => do
+      let a ← addSubparsers T SB i.1 i.2
+      setB fun s => s.onAct a fun n => { n with attrs := put "color" (.bool true) n.attrs }
+      pure a) ∧ ¬ SubsE T SB (fun i => addSubparsers T SB i.1 (i.2.filter fun q => q.1 ≠ "action")) ∧
+    ¬ SubsE T SB (fun i => addSubparsers T { SB with make := fun u o k => SB.make u o (k.filter fun q => q.1 ≠ "prog") } i.1 i.2) :=
+  ⟨⟨noV (subsE T SB) (0, []) (se.onCont 0 fun c => { c with sub := some 1 }) (seeB one) (by decide +kernel), noV (subsE T SB) (0, [("title", .str (cs "T"))]) se (seeB one) (by decide +kernel), noV (subsE T SB) (0, []) se (seeB one) (by decide +kernel),
+    noV (subsE T _) (0, []) se (seeB one) (by decide +kernel)⟩, noV (subsE T SB) (0, []) sk (seeB one) (by decide +kernel), noV (subsE T SB) (0, [("parser_class", .int 6)]) sk (seeB one) (by decide +kernel), noV (subsE T SB) (0, []) sk (seeB one) (by decide +kernel),
+   noV (subsE T SB) (0, [("action", .other 1)]) sk (seeB one) (by decide +kernel), noV (subsE T SB) (0, [("action", .other 1)]) sk (seeB one) (by decide +kernel)⟩
 
 /-! ### `add_parser` -/
 
@@ -155,7 +207,7 @@ def Known (s : BSt Log Nat) : Prop := ∀ c, c < s.conts.length → ∀ a ∈ (s
 def GroupKnown : Prop := ∀ (s : BSt Log Nat) (c : Nat) (args : List PStr) (kw : Attrs Nat), Known s → Known (addArgument T SB c args kw s).2
 def oldNew : B Unit := do
   let _ ← newParser T SB { addHelp := false, handler := cs "resolve" } []
-  let g ← addMutex 0 true
+  let g ← addMutex SB 0 true
   let _ ← addArgument T SB g [cs "-x"] flag
   pure ()
 theorem groupKnown_refuted : ¬ GroupKnown := by

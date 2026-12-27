@@ -281,5 +281,13 @@ def actionName (a : Act U) : M ω U (Option PStr) :=
 def argError {α : Type} (a : Act U) (msg : PStr) : M ω U α := do
   let n ← actionName W a
   raise (.arg n msg)
+/-- `_get_action_name`, :898-918: None for None. -/
+def nameOf : Option (Act U) → M ω U (Option PStr)
+  | none => pure none
+  | some a => actionName W a
+/-- `raise ArgumentError(argument, msg)`, :928-930, also for None, as for the required arguments and groups, which name themselves in the message. -/
+def errorOf {α : Type} (a : Option (Act U)) (msg : PStr) : M ω U α := do
+  let n ← nameOf W a
+  raise (.arg n msg)
 end
 end PyLean.CoreLibs.ArgMod

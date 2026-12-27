@@ -22,6 +22,17 @@ structure Node (U : Type) where
   attrs : Attrs U := []
   owner : Nat := 0
   deriving Inhabited
+/-- A key of the registry of types: None, an int (a bool is one), a str, or an object, which is known by its identity. -/
+inductive TKey (U : Type) where
+  | none | int (n : Int) | str (s : PStr) | obj (u : U)
+  deriving DecidableEq, Repr
+/-- What is registered as a type: `_identity`, or an object. -/
+inductive TVal (U : Type) where
+  | ident | val (v : Val U)
+/-- A list cannot be a key. -/
+def keyOf {U : Type} : Val U → Option (TKey U)
+  | .none => some .none | .bool b => some (.int b.toNat) | .int n => some (.int n) | .str s => some (.str s) | .other u => some (.obj u) | .list _ => none
+def unhashable : PStr := cs "cannot use 'list' as a dict key (unhashable type: 'list')"
 inductive Sort_ where
   | parser | group | mutex (parent : Nat) (required : Bool)
   deriving DecidableEq, Repr
@@ -40,6 +51,9 @@ structure Cont (U : Type) where
   pos : Nat := 0
   opt : Nat := 0
   sub : Option Nat := none
+  /-- What `ArgumentParser.__init__` keeps for later, :2032-2041, and `type(self)`, of a parser. -/
+  attrs : Attrs U := []
+  cls : Val U := .none
   deriving Inhabited
 /-- `_actions`, `_option_string_actions`, `_defaults`, `_has_negative_number_optionals`, `_mutually_exclusive_groups`, and the two registries. -/
 structure Core (U : Type) where
@@ -49,7 +63,7 @@ structure Core (U : Type) where
   neg : Bool := false
   mutex : List Nat := []
   actions : List (Option PStr × Cls U) := []
-  types : List (Option U × TyFn U) := []
+  types : List (TKey U × TVal U) := []
   deriving Inhabited
 structure BSt (ω U : Type) where
   acts : List (Node U) := []
@@ -57,15 +71,17 @@ structure BSt (ω U : Type) where
   cores : List (Core U) := []
   ext : ω
 abbrev BM (ω U α : Type) := XM (Exc U) (BSt ω U) α
-/-- What is outside: `cls(**kwargs)` of a class of the user, with the option strings first; `_format_args(action, None)` and `_expand_help(action)` of the validation formatter; the usage, without spaces around it, that a new formatter gives for the parser, these actions and these exclusive groups; whether an object is the class `FileType`. -/
+/-- What is outside: `cls(**kwargs)` of a class of the user, with the option strings first; `_format_args(action, None)` and `_expand_help(action)` of the validation formatter; the usage, without spaces around it, that a new formatter of this class for this `prog` gives, without colour, for these actions and these exclusive groups; whether an object is the class `FileType`. -/
 structure Shop (ω U : Type) where
   make : U → List PStr → Attrs U → Op ω U (Attrs U × List PStr)
   formatArgs : Node U → Op ω U Unit
   expand : Node U → Op ω U Unit
-  usage : Nat → List Nat → List Nat → Op ω U PStr
+  usage : Val U → Val U → List Nat → List Nat → Op ω U PStr
   fileType : U → Bool
   /-- The class of this module that the object is, such as `BooleanOptionalAction`. -/
   known : U → Option (Cls U)
+  /-- `warnings.warn`, and what `_prog_name` asks for. -/
+  host : Host ω U
 
 section
 variable {ω U : Type} [DecidableEq U] (W : World ω U) (S : Shop ω U)
@@ -112,6 +128,14 @@ def findClass (k : Core U) (v : Val U) : Option (Cls U) := match v with
   | .str s => k.actions.lookup (some s)
   | .other u => if W.callable u then some ((S.known u).getD (.user u)) else none
   | _ => none
+/-- The same for `action`, where a list is a TypeError. -/
+def actionClass (k : Core U) (v : Val U) : BM ω U (Option (Cls U)) := match v with
+  | .list _ => errB "TypeError" unhashable
+  | v => pure (findClass W S k v)
+/-- `register('type', v, o)`, :1608-1610: every container that shares the registry has it. -/
+def registerType (c : Nat) (v o : Val U) : BM ω U Unit := match keyOf v with
+  | none => errB "TypeError" unhashable
+  | some k => setB fun s => s.onCore c fun d => { d with types := put k (.val o) d.types }
 /-- `set_defaults`, :1619-1626. -/
 def setDefaults (c : Nat) (kw : NS U) : BM ω U Unit := setB fun s =>
   let s := s.onCore c fun k => { k with defaults := kw.foldl (fun d q => put q.1 q.2 d) k.defaults }
@@ -176,6 +200,9 @@ def argsOf (c : Cls U) (opts : List PStr) (kw : Attrs U) : Args U :=
   { opts := opts, dest := (isStr (attr kw "dest")).getD [], nargs := attr kw "nargs", const := attr kw "const", dflt := (kw.lookup "default").getD d, type := attr kw "type", choices := attr kw "choices",
     required := (kw.lookup "required").getD (.bool false), help := attr kw "help", metavar := attr kw "metavar", deprecated := (kw.lookup "deprecated").getD (.bool false) }
 def optsOf (a : Attrs U) : List PStr := match a.lookup "option_strings" with | some (.list l) => l.filterMap isStr | _ => []
+/-- `_SubParsersAction.__init__`, :1354-1377: `prog` is `_prog_prefix`, `parser_class` is `_parser_class`, `color` is `_color`, and the choices are the new dict, here an empty list. -/
+def parsersAttrs (kw : Attrs U) : Attrs U := [("dest", (kw.lookup "dest").getD (.str SUPPRESS)), ("nargs", .str (cs "A...")), ("const", .none), ("default", .none), ("type", .none), ("choices", .list []),
+  ("required", (kw.lookup "required").getD (.bool false)), ("help", attr kw "help"), ("metavar", attr kw "metavar"), ("deprecated", .bool false), ("prog", attr kw "prog"), ("parser_class", attr kw "parser_class"), ("color", .bool true)]
 /-- `action_class(**kwargs)`: the option strings and the other attributes. -/
 def construct (c : Cls U) (opts : List PStr) (kw : Attrs U) : BM ω U (Node U) :=
   let node (a : Attrs U) : Node U := { cls := c, opts := optsOf a, attrs := a.filter fun q => q.1 ≠ "option_strings" }
@@ -200,7 +227,8 @@ def construct (c : Cls U) (opts : List PStr) (kw : Attrs U) : BM ω U (Node U) :
       | .boolean => match Small.boolean a with
         | .ok r => pure (node r)
         | .error e => raise e
-      | _ => errB "TypeError" (cs "~")
+      | .parsers => if (kw.lookup "prog").isNone ∨ (kw.lookup "parser_class").isNone then errB "TypeError" (cs "~") else pure { cls := .parsers, opts := opts, attrs := parsersAttrs kw }
+      | .user _ => errB "TypeError" (cs "~")
 
 /-! ### Adding and removing -/
 
@@ -296,18 +324,15 @@ def checkType (k : Core U) (t : Val U) : BM ω U Unit :=
   let no {α : Type} (m : BM ω U PStr) (t : String) : BM ω U α := do
     let r ← m
     errB "TypeError" (r ++ cs t)
-  let obj (f : TyFn U) : BM ω U Unit := match f with
+  match keyOf t with
+  | none => errB "TypeError" unhashable
+  | some key => match (k.types.lookup key).getD (.val t) with
     | .ident => pure ()
-    | .obj none => errB "TypeError" (cs "None is not callable")
-    | .obj (some u) =>
+    | .val (.other u) =>
       if ¬ W.callable u then no (call (W.repr u)) " is not callable"
       else if S.fileType u then no (call (W.repr u)) " is a FileType class object, instance of it must be passed"
       else pure ()
-  match t with
-  | .none => obj ((k.types.lookup none).getD (.obj none))
-  | .other u => obj ((k.types.lookup (some u)).getD (.obj (some u)))
-  | .list _ => errB "TypeError" (cs "~")
-  | t => no (lift (reprM W t)) " is not callable"
+    | .val v => no (lift (reprM W v)) " is not callable"
 /-- :1689-1694. -/
 def checkMetavar (c : Nat) (n : Node U) : BM ω U Unit := do
   let s ← getB
@@ -338,7 +363,8 @@ def addArgument (c : Nat) (args : List PStr) (kw : Attrs U) : BM ω U Nat := do
   let r ← kwargsOf W (s.cont c).chars args kw
   let kw := withDefault (s.core c) (s.cont c).argDefault r.2
   let name := attr kw "action"
-  match findClass W S (s.core c) name with
+  let cls ← actionClass W S (s.core c) name
+  match cls with
   | none => do
     let t ← lift (reprM W name)
     errB "ValueError" (cs "unknown action " ++ t)
@@ -359,19 +385,27 @@ def addArgument (c : Nat) (args : List PStr) (kw : Attrs U) : BM ω U Nat := do
 
 /-! ### Groups and parsers -/
 
-/-- `_ArgumentGroup.__init__`, :1894-1922, for the container `c`; none of the options is given a value of its own but `conflict_handler`. The number of the group. -/
-def newGroup (c : Nat) (sort : Sort_) (title : Option PStr) (description : Val U) (handler : Option PStr) : BM ω U Nat := do
+/-- The arguments of `add_argument_group`: none for a `conflict_handler`, `prefix_chars` or `argument_default` that is not given. -/
+structure GOpts (U : Type) where
+  title : Option PStr := none
+  description : Val U := .none
+  handler : Option PStr := none
+  chars : Option PStr := none
+  argDefault : Option (Val U) := none
+/-- `_ArgumentGroup.__init__`, :1894-1922, for the container `c`. The number of the group. -/
+def newGroup (c : Nat) (sort : Sort_) (o : GOpts U) : BM ω U Nat := do
+  if o.chars.isSome then call (S.host.warn (cs "The use of the undocumented 'prefix_chars' parameter in ArgumentParser.add_argument_group() is deprecated.") "DeprecationWarning" 3) else pure ()
   let s ← getB
   let p := s.cont c
-  let h := handler.getD p.handler
+  let h := o.handler.getD p.handler
   let _ ← getHandler h
-  setB fun s => { s with conts := s.conts ++ [{ sort := sort, core := p.core, chars := p.chars, handler := h, argDefault := p.argDefault, title := title, description := description }] }
+  setB fun s => { s with conts := s.conts ++ [{ sort := sort, core := p.core, chars := o.chars.getD p.chars, handler := h, argDefault := o.argDefault.getD p.argDefault, title := o.title, description := o.description }] }
   pure s.conts.length
 /-- `add_argument_group`, :1698-1701 and 1933-1934. -/
-def addGroup (c : Nat) (title : Option PStr) (description : Val U) (handler : Option PStr) : BM ω U Nat := do
+def addGroup (c : Nat) (o : GOpts U) : BM ω U Nat := do
   let s ← getB
   if (s.cont c).sort = .parser then do
-    let g ← newGroup c .group title description handler
+    let g ← newGroup S c .group o
     setB fun s => s.onCont c fun p => { p with groups := p.groups ++ [g] }
     pure g
   else errB "ValueError" (cs "argument groups cannot be nested")
@@ -381,7 +415,7 @@ def addMutex (c : Nat) (required : Bool) : BM ω U Nat := do
   match (s.cont c).sort with
   | .mutex _ _ => errB "ValueError" (cs "mutually exclusive groups cannot be nested")
   | _ => do
-    let g ← newGroup c (.mutex c required) none .none none
+    let g ← newGroup S c (.mutex c required) {}
     setB fun s => s.onCore c fun k => { k with mutex := k.mutex ++ [g] }
     pure g
 /-- :1734-1741: the groups by their titles. -/
@@ -398,7 +432,7 @@ def copyGroups (c : Nat) : List Nat → List (Option PStr × Nat) → List (Nat 
     let m ← (match m.lookup q.title with
       | some _ => pure m
       | none => do
-        let y ← addGroup c q.title q.description (some q.handler)
+        let y ← addGroup S c { title := q.title, description := q.description, handler := some q.handler }
         pure (m ++ [(q.title, y)]))
     copyGroups c l m (q.gacts.foldl (fun g a => put a ((m.lookup q.title).getD 0) g) g)
 /-- :1762-1772. -/
@@ -407,7 +441,7 @@ def copyMutex (c other : Nat) (m : List (Option PStr × Nat)) : List Nat → Lis
   | x :: l, g => do
     let s ← getB
     let (p, r) := match (s.cont x).sort with | .mutex p r => (p, r) | _ => (other, false)
-    let y ← addMutex (if p = other then c else (m.lookup (s.cont p).title).getD 0) r
+    let y ← addMutex S (if p = other then c else (m.lookup (s.cont p).title).getD 0) r
     copyMutex c other m l ((s.cont x).gacts.foldl (fun g a => put a y g) g)
 /-- `_add_container_actions`, :1732-1776. -/
 def addContainer (c other : Nat) : BM ω U Unit := do
@@ -415,30 +449,43 @@ def addContainer (c other : Nat) : BM ω U Unit := do
   match titles s (s.cont c).groups [] with
   | .error t => errB "ValueError" (cs "cannot merge actions - two groups are named " ++ titleText t)
   | .ok m => do
-    let r ← copyGroups c (s.cont other).groups m []
-    let g ← copyMutex c other r.1 (s.core other).mutex r.2
+    let r ← copyGroups S c (s.cont other).groups m []
+    let g ← copyMutex S c other r.1 (s.core other).mutex r.2
     let s ← getB
     eachX (fun a => addAction W a ((g.lookup a).getD c)) (s.core other).acts
 def registry : List (Option PStr × Cls U) := [(none, .store), (some (cs "store"), .store), (some (cs "store_const"), .storeConst), (some (cs "store_true"), .storeTrue), (some (cs "store_false"), .storeFalse),
   (some (cs "append"), .append), (some (cs "append_const"), .appendConst), (some (cs "count"), .count), (some (cs "help"), .help), (some (cs "version"), .version), (some (cs "parsers"), .parsers), (some (cs "extend"), .extend)]
-/-- The options of a parser that matter here. -/
+/-- The arguments of `ArgumentParser(...)`; `cls` is the class that is called. -/
 structure Opts_ (U : Type) where
+  prog : Option PStr := none
+  usage : Val U := .none
+  epilog : Val U := .none
+  formatter : Val U := .none
+  fromfile : Val U := .none
+  abbrev_ : Val U := .bool true
+  exitOnError : Val U := .bool true
+  suggest : Val U := .bool true
+  color : Val U := .bool true
+  cls : Val U := .none
   chars : PStr := [45]
   argDefault : Val U := .none
   handler : PStr := cs "error"
   addHelp : Bool := true
   description : Val U := .none
-/-- `ArgumentParser.__init__`, :2008-2069, for parents that are parsers. The number of the parser. -/
-def newParser (o : Opts_ U) (parents : List Nat) : BM ω U Nat := do
+/-- `ArgumentParser.__init__`, :2008-2069. A parent is the number of a container, or none for any other object. The number of the parser. -/
+def newParser (o : Opts_ U) (parents : List (Option Nat)) : BM ω U Nat := do
   let _ ← getHandler o.handler
   let s ← getB
   let p := s.conts.length
-  setB fun s => { s with cores := s.cores ++ [{ actions := registry }], conts := s.conts ++ [{ sort := .parser, core := s.cores.length, chars := o.chars, handler := o.handler, argDefault := o.argDefault, description := o.description }] }
-  let a ← addGroup p (some (cs "positional arguments")) .none none
+  setB fun s => { s with cores := s.cores ++ [{ actions := registry }], conts := s.conts ++ [{ sort := .parser, core := s.cores.length, chars := o.chars, handler := o.handler, argDefault := o.argDefault, description := o.description, cls := o.cls }] }
+  let prog ← lift (progName S.host o.prog)
+  setB fun s => s.onCont p fun c => { c with attrs := [("prog", .str prog), ("usage", o.usage), ("epilog", o.epilog), ("formatter_class", o.formatter), ("fromfile_prefix_chars", o.fromfile), ("add_help", .bool o.addHelp),
+    ("allow_abbrev", o.abbrev_), ("exit_on_error", o.exitOnError), ("suggest_on_error", o.suggest), ("color", o.color)] }
+  let a ← addGroup S p { title := some (cs "positional arguments") }
   setB fun s => s.onCont p fun c => { c with pos := a }
-  let b ← addGroup p (some (cs "options")) .none none
+  let b ← addGroup S p { title := some (cs "options") }
   setB fun s => s.onCont p fun c => { c with opt := b }
-  setB fun s => s.onCore p fun k => { k with types := put none .ident k.types }
+  setB fun s => s.onCore p fun k => { k with types := put .none .ident k.types }
   match (if 45 ∈ o.chars then some 45 else o.chars.head?) with
   | none => errB "IndexError" (cs "string index out of range")
   | some d => do
@@ -451,30 +498,40 @@ def newParser (o : Opts_ U) (parents : List Nat) : BM ω U Nat := do
       pure p
 where
   /-- One parent, :2065-2069. -/
-  parent (p q : Nat) : BM ω U Unit := do
-    addContainer W p q
+  parent (p : Nat) (q : Option Nat) : BM ω U Unit := do
+    let s ← getB
+    match q.filter fun q => decide ((s.cont q).sort = .parser) with
+    | none => errB "TypeError" (cs "parents must be a list of ArgumentParser")
+    | some q => take p q
+  /-- The actions of a parser, and then its `_defaults` over those that are there. -/
+  take (p q : Nat) : BM ω U Unit := do
+    addContainer W S p q
     setB fun s => s.onCore p fun k => { k with defaults := (s.core q).defaults.foldl (fun d r => put r.1 r.2 d) k.defaults }
 /-- `_get_optional_actions`, `_get_positional_actions`, :2134-2142. -/
 def optionalActions (s : BSt ω U) (c : Nat) : List Nat := (s.core c).acts.filter fun a => decide ((s.act a).opts ≠ [])
 def positionalActions (s : BSt ω U) (c : Nat) : List Nat := (s.core c).acts.filter fun a => decide ((s.act a).opts = [])
-/-- `add_subparsers`, :2090-2125, without an `action` of its own. The number of the action. -/
+/-- `add_subparsers`, :2090-2125. The number of the action. -/
 def addSubparsers (c : Nat) (kw : Attrs U) : BM ω U Nat := do
   let s ← getB
   if (s.cont c).sub.isSome then errB "ValueError" (cs "cannot have multiple subparser arguments")
   else do
+    let P := s.cont c
+    let kw := if (kw.lookup "parser_class").isSome then kw else kw ++ [("parser_class", P.cls)]
     let g ← (if (kw.lookup "title").isSome ∨ (kw.lookup "description").isSome then
-        addGroup c (match kw.lookup "title" with | some t => isStr t | none => some (cs "subcommands")) (attr kw "description") none
-      else pure (s.cont c).pos)
+        addGroup S c { title := match kw.lookup "title" with | some t => isStr t | none => some (cs "subcommands"), description := attr kw "description" }
+      else pure P.pos)
     setB fun s => s.onCont c fun p => { p with sub := some g }
     let kw := kw.filter fun q => q.1 ≠ "title" ∧ q.1 ≠ "description"
     let s ← getB
     let need := (optionalActions s c).filter fun a => truthy (attr (s.act a).attrs "required")
-    let prog ← (if isNone (attr kw "prog") then do pure (.str (← call (S.usage c (need ++ positionalActions s c) (s.core c).mutex))) else pure (attr kw "prog"))
+    let prog ← (if isNone (attr kw "prog") then do pure (.str (← call (S.usage (attr P.attrs "formatter_class") (attr P.attrs "prog") (need ++ positionalActions s c) (s.core c).mutex))) else pure (attr kw "prog"))
     let kw := put "prog" prog kw
-    if ∃ q ∈ kw, q.1 ≠ "dest" ∧ q.1 ∉ accepts (.parsers : Cls U) then errB "TypeError" (cs "~")
-    else do
-      let n : Node U := { cls := .parsers, opts := [], attrs := [("dest", (kw.lookup "dest").getD (.str SUPPRESS)), ("nargs", .str (cs "A...")), ("const", .none), ("default", .none), ("type", .none), ("choices", .list []),
-        ("required", (kw.lookup "required").getD (.bool false)), ("help", attr kw "help"), ("metavar", attr kw "metavar"), ("deprecated", .bool false), ("prog", prog)] }
+    let cls ← actionClass W S (s.core c) ((kw.lookup "action").getD (.str (cs "parsers")))
+    match cls with
+    | none => errB "TypeError" (cs "~")
+    | some cls => do
+      let n ← construct W S cls [] (kw.filter fun q => q.1 ≠ "action")
+      let n := { n with attrs := put "color" (attr P.attrs "color") n.attrs }
       checkHelp W S c n
       let s ← getB
       setB fun s => { s with acts := s.acts ++ [n] }

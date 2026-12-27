@@ -23,6 +23,7 @@ def modOf (params : List (PStr × Val U)) : Nat → PStr → R U PStr
     let k := s.takeWhile (· ≠ 41)
     match params.lookup k with
     | none => .error (.py "KeyError" k)
+    | some (.other ⟨"ty", 3⟩) => .error (.py "RuntimeError" (cs "str"))
     | some v => do
       let r := s.drop (k.length + 1)
       let left := decide (r.head? = some 45)
@@ -69,8 +70,12 @@ def helpRun (j : Json) : Except String Json := do
     lines := fun s k => PyLean.StrSearch.strSplitlines s k
     upper := fun s => s.map fun c => if 97 ≤ c ∧ c ≤ 122 then c - 32 else c
     decolor := fun s => if c 14 = [] then s else noColor s.length s
-    str := fun v => .ok (textOf v)
-    elems := fun _ => .error (.py "TypeError" (cs "~"))
+    str := fun v => match v with | .other ⟨"ty", 3⟩ => .error (.py "RuntimeError" (cs "str")) | v => .ok (textOf v)
+    elems := fun u => match u with
+      | ⟨"box", 0⟩ => .ok [.str (cs "x"), .int 1, .other ⟨"ty", 2⟩]
+      | ⟨"box", 1⟩ => .ok []
+      | ⟨"box", 2⟩ => .ok [.int 1, .other ⟨"ty", 3⟩]
+      | _ => .error (.py "RuntimeError" (cs "box"))
     name := nameOf
     typeName := fun a => match a.type with
       | none => .error (.py "AttributeError" (cs "'NoneType' object has no attribute '__name__'"))

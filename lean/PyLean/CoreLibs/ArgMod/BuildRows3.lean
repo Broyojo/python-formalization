@@ -29,12 +29,12 @@ def PosE (m : PStr × Attrs U → BM ω U (Attrs U)) : Prop := ValB (fun i => Po
 def OptE (m : PStr × List PStr × Attrs U → BM ω U (Attrs U)) : Prop := ValB (fun i => OptIs i.1 i.2.1 i.2.2) m
 def HelpE (m : Nat × Node U → BM ω U Unit) : Prop := UnitB (fun i => HelpCheckIs W S i.1 i.2) m
 def ArgE (m : Nat × List PStr × Attrs U → BM ω U Nat) : Prop := ValB (fun i => ArgIs W S i.1 i.2.1 i.2.2) m
-abbrev GroupArg (U : Type) := Nat × Option PStr × Val U × Option PStr
-def InitE (sort : Sort_) (m : GroupArg U → BM ω U Nat) : Prop := ValB (fun i => NewGroupIs i.1 sort i.2.1 i.2.2.1 i.2.2.2) m
-def GroupE (m : GroupArg U → BM ω U Nat) : Prop := ValB (fun i => AddGroupIs i.1 i.2.1 i.2.2.1 i.2.2.2) m
-def MutexE (m : Nat × Bool → BM ω U Nat) : Prop := ValB (fun i => AddMutexIs i.1 i.2) m
-def ContE (m : Nat × Nat → BM ω U Unit) : Prop := UnitB (fun i => ContainerIs W i.1 i.2) m
-def ParserE (m : Opts_ U × List Nat → BM ω U Nat) : Prop := ValB (fun i => ParserIs W S i.1 i.2) m
+abbrev GroupArg (U : Type) := Nat × GOpts U
+def InitE (sort : Sort_) (m : GroupArg U → BM ω U Nat) : Prop := ValB (fun i => NewGroupIs S i.1 sort i.2) m
+def GroupE (m : GroupArg U → BM ω U Nat) : Prop := ValB (fun i => AddGroupIs S i.1 i.2) m
+def MutexE (m : Nat × Bool → BM ω U Nat) : Prop := ValB (fun i => AddMutexIs S i.1 i.2) m
+def ContE (m : Nat × Nat → BM ω U Unit) : Prop := UnitB (fun i => ContainerIs W S i.1 i.2) m
+def ParserE (m : Opts_ U × List (Option Nat) → BM ω U Nat) : Prop := ValB (fun i => ParserIs W S i.1 i.2) m
 def SubsE (m : Nat × Attrs U → BM ω U Nat) : Prop := ValB (fun i => SubsIs W S i.1 i.2) m
 abbrev NameArg (U : Type) := PStr × List PStr × Bool × Attrs U
 def NameE (text : Val U → Op ω U PStr) (make : Attrs U → Op ω U U) (check : U → Attrs U → Op ω U Unit) (m : NameArg U → SM ω U U) : Prop := ValB (fun i => AddParserIs text make check i.1 i.2.1 i.2.2.1 i.2.2.2) m
@@ -53,10 +53,10 @@ theorem posE : PosE W fun i => positionalKw W i.1 i.2 := valB fun i s R k => pos
 theorem optE : OptE (ω := ω) (U := U) fun i => optionalKw i.1 i.2.1 i.2.2 := valB fun i s R k => opt_iff _ _ _ s R k
 theorem helpE : HelpE W S fun i => checkHelp W S i.1 i.2 := unitB fun i s R k => helpCheck_iff W S _ _ s R k
 theorem argE : ArgE W S fun i => addArgument W S i.1 i.2.1 i.2.2 := valB fun i s R k => arg_iff W S _ _ _ s R k
-theorem initE (sort : Sort_) : InitE (ω := ω) (U := U) sort fun i => newGroup i.1 sort i.2.1 i.2.2.1 i.2.2.2 := valB fun i s R k => newGroup_iff _ _ _ _ _ s R k
-theorem groupE : GroupE (ω := ω) (U := U) fun i => addGroup i.1 i.2.1 i.2.2.1 i.2.2.2 := valB fun i s R k => addGroup_iff _ _ _ _ s R k
-theorem mutexE : MutexE (ω := ω) (U := U) fun i => addMutex i.1 i.2 := valB fun i s R k => addMutex_iff _ _ s R k
-theorem contE : ContE W fun i => addContainer W i.1 i.2 := unitB fun i s R k => container_iff W _ _ s R k
+theorem initE (sort : Sort_) : InitE S sort fun i => newGroup S i.1 sort i.2 := valB fun i s R k => newGroup_iff S _ _ _ s R k
+theorem groupE : GroupE S fun i => addGroup S i.1 i.2 := valB fun i s R k => addGroup_iff S _ _ s R k
+theorem mutexE : MutexE S fun i => addMutex S i.1 i.2 := valB fun i s R k => addMutex_iff S _ _ s R k
+theorem contE : ContE W S fun i => addContainer W S i.1 i.2 := unitB fun i s R k => container_iff W S _ _ s R k
 theorem parserE : ParserE W S fun i => newParser W S i.1 i.2 := valB fun i s R k => parser_iff W S _ _ s R k
 theorem subsE : SubsE W S fun i => addSubparsers W S i.1 i.2 := valB fun i s R k => subs_iff W S _ _ s R k
 theorem nameE (text : Val U → Op ω U PStr) (make : Attrs U → Op ω U U) (check : U → Attrs U → Op ω U Unit) : NameE text make check fun i => addParser text make check i.1 i.2.1 i.2.2.1 i.2.2.2 :=
@@ -99,11 +99,11 @@ theorem conflictRow_proven : ConflictRow := fun _ _ _ => ⟨handlerE, confErrE, 
 def AddRow : Prop := (∀ (ω U : Type) [DecidableEq U] (W : World ω U), (BaseAddE W fun i => baseAdd W i.1 i.2) ∧ AddE W fun i => addAction W i.1 i.2) ∧ MapLaw ∧ NegLaw
 theorem addRow_proven : AddRow := ⟨fun _ _ _ W => ⟨baseAddE W, addE W⟩, mapLaw, negLaw⟩
 def ArgRow : Prop := (∀ (ω U : Type) [DecidableEq U] (W : World ω U) (S : Shop ω U), (PosE W fun i => positionalKw W i.1 i.2) ∧ OptE (ω := ω) (U := U) (fun i => optionalKw i.1 i.2.1 i.2.2) ∧ (HelpE W S fun i => checkHelp W S i.1 i.2) ∧
-  ArgE W S fun i => addArgument W S i.1 i.2.1 i.2.2) ∧ DefaultLaw fun _ => withDefault
-theorem argRow_proven : ArgRow := ⟨fun _ _ _ W S => ⟨posE W, optE, helpE W S, argE W S⟩, defaultLaw⟩
-def GroupRow : Prop := (∀ (ω U : Type) [DecidableEq U] (W : World ω U), (∀ sort, InitE (ω := ω) (U := U) sort fun i => newGroup i.1 sort i.2.1 i.2.2.1 i.2.2.2) ∧ GroupE (ω := ω) (U := U) (fun i => addGroup i.1 i.2.1 i.2.2.1 i.2.2.2) ∧
-  MutexE (ω := ω) (U := U) (fun i => addMutex i.1 i.2) ∧ ContE W fun i => addContainer W i.1 i.2) ∧ TitlesLaw
-theorem groupRow_proven : GroupRow := ⟨fun _ _ _ W => ⟨initE, groupE, mutexE, contE W⟩, titlesLaw⟩
+  ArgE W S fun i => addArgument W S i.1 i.2.1 i.2.2) ∧ (DefaultLaw fun _ => withDefault) ∧ (RegisterLaw fun _ _ _ => registerType) ∧ ParsersMade
+theorem argRow_proven : ArgRow := ⟨fun _ _ _ W S => ⟨posE W, optE, helpE W S, argE W S⟩, defaultLaw, registerLaw, parsersMade⟩
+def GroupRow : Prop := (∀ (ω U : Type) [DecidableEq U] (W : World ω U) (S : Shop ω U), (∀ sort, InitE S sort fun i => newGroup S i.1 sort i.2) ∧ GroupE S (fun i => addGroup S i.1 i.2) ∧
+  MutexE S (fun i => addMutex S i.1 i.2) ∧ ContE W S fun i => addContainer W S i.1 i.2) ∧ TitlesLaw
+theorem groupRow_proven : GroupRow := ⟨fun _ _ _ W S => ⟨initE S, groupE S, mutexE S, contE W S⟩, titlesLaw⟩
 def ParserRow : Prop := (∀ (ω U : Type) [DecidableEq U] (W : World ω U) (S : Shop ω U), (ParserE W S fun i => newParser W S i.1 i.2) ∧ SubsE W S fun i => addSubparsers W S i.1 i.2) ∧ ActionsLaw (fun _ _ => optionalActions) (fun _ _ => positionalActions)
 theorem parserRow_proven : ParserRow := ⟨fun _ _ _ W S => ⟨parserE W S, subsE W S⟩, actionsLaw⟩
 def NameRow : Prop := ∀ (ω U : Type) [DecidableEq U] (text : Val U → Op ω U PStr) (make : Attrs U → Op ω U U) (check : U → Attrs U → Op ω U Unit), NameE text make check fun i => addParser text make check i.1 i.2.1 i.2.2.1 i.2.2.2
@@ -118,13 +118,14 @@ def SB : Shop Log Nat where
   make u o k := fun l => (.ok (k, o), note "make" l)
   formatArgs n := fun l => (if n.dest = cs "bad" then .error (.py "TypeError" []) else .ok (), note "args" l)
   expand n := fun l => (match attr n.attrs "help" with | .str [37] => .error (.py "KeyError" []) | .str [33] => .error (.py "RuntimeError" []) | _ => .ok (), note "expand" l)
-  usage c a g := fun l => (.ok (cs "U"), (c :: a ++ 99 :: g) :: l)
+  usage c p a g := fun l => (.ok (cs "U"), (c.code ++ p.code ++ a ++ 99 :: g) :: l)
   fileType u := u = 5
   known _ := none
+  host := HT
 def opt0 : Val Nat → List Nat | v => v.code
 def codeNode (n : Node Nat) : List (List Nat) := codeA n.attrs :: [n.owner] :: n.opts
 def codeSort : Sort_ → List Nat | .parser => [0] | .group => [1] | .mutex p r => [2, p, r.toNat]
-def codeCont (c : Cont Nat) : List (List Nat) := [codeSort c.sort, [c.core], c.chars, c.handler, c.argDefault.code, (match c.title with | none => [0] | some t => 1 :: t), c.description.code, c.gacts, c.groups, [c.pos, c.opt, (c.sub.getD 98)]]
+def codeCont (c : Cont Nat) : List (List Nat) := [codeSort c.sort, [c.core], c.chars, c.handler, c.argDefault.code, (match c.title with | none => [0] | some t => 1 :: t), c.description.code, c.gacts, c.groups, [c.pos, c.opt, (c.sub.getD 98)], codeA c.attrs, c.cls.code]
 def codeCore (c : Core Nat) : List (List Nat) := [c.acts, c.optMap.map (·.2), (c.defaults.map fun q => q.1 ++ q.2.code).flatten, [c.neg.toNat, c.actions.length, c.types.length], c.mutex] ++ c.optMap.map (·.1)
 def seeB {α : Type} (f : α → List Nat) (r : Out (Exc Nat) (BSt Log Nat) α) : (List Nat ⊕ Exc Nat) × List (List (List Nat)) :=
   ((match r.1 with | .ok a => .inl (f a) | .error e => .inr e), r.2.acts.map codeNode ++ [] :: r.2.conts.map codeCont ++ [] :: r.2.cores.map codeCore ++ [r.2.ext])
@@ -138,9 +139,9 @@ def flag : Attrs Nat := [("action", .str (cs "store_true"))]
 /-- A parser 0 with its groups 1 and 2, an argument group 3, an exclusive group 4 in the parser and 5 in the group 3; the actions 0 (`-a`, `--all`) of 4, 1 (`-b`) of 5, 2 (`p`) and 3 (`-1`) of the parser; the action 4 (`-a`, `--new`) and 5 (`q`) are not added yet. -/
 def world0 (handler : String) : B Unit := do
   let _ ← newParser T SB { addHelp := false, handler := cs handler } []
-  let _ ← addGroup 0 (some (cs "g")) .none none
-  let _ ← addMutex 0 true
-  let _ ← addMutex 3 false
+  let _ ← addGroup SB 0 { title := some (cs "g") }
+  let _ ← addMutex SB 0 true
+  let _ ← addMutex SB 3 false
   let _ ← addArgument T SB 4 [cs "-a", cs "--all"] flag
   let _ ← addArgument T SB 5 [cs "-b"] flag
   let _ ← addArgument T SB 0 [cs "p"] []

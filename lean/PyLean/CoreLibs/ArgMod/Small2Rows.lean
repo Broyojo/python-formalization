@@ -117,20 +117,21 @@ def consts : Consts where
   subactions _ o := o.lookup "_choices_actions"
   colorless _ := colorless
 def ConstRow (c : Consts) : Prop := (∀ U o, c.kwargs U o = o) ∧ (∀ U o, c.args U o = []) ∧
-  (∀ ω U (W : World ω U) s, c.copy ω U W .none s = (.ok (.list []), s) ∧ (∀ l, c.copy ω U W (.list l) s = (.ok (.list l), s)) ∧ ∀ u, c.copy ω U W (.other u) s = run (W.copy u) s) ∧
+  (∀ ω U (W : World ω U) s, c.copy ω U W .none s = (.ok (.list []), s) ∧ (∀ v, v ≠ .none → (∀ u, v ≠ .other u) → c.copy ω U W v s = (.ok v, s)) ∧ ∀ u, c.copy ω U W (.other u) s = run (W.copy u) s) ∧
   (∀ U v, c.identity U v = v) ∧ (∀ ω U v s, c.call ω U v s = (.error (.py "NotImplementedError" (cs ".__call__() not defined")), s)) ∧ (∀ s, c.convert s = [s]) ∧
   (∀ U (a : Args U) p k m l d, c.subactions U (subParsers a p k m l d) = some (.other l)) ∧
   ∀ U, (∀ t, c.colorless U (95 :: t) = .error (.py "AttributeError" (95 :: t))) ∧ c.colorless U [] = .ok [] ∧ ∀ x t, x ≠ 95 → c.colorless U (x :: t) = .ok []
-theorem constRow_proven : ConstRow consts := ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ _ => ⟨rfl, fun _ => rfl, fun _ => rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl, fun _ => rfl, fun _ _ _ _ _ _ _ => rfl,
+theorem constRow_proven : ConstRow consts := ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ _ => ⟨rfl, fun v h1 h2 => by cases v with | none => exact absurd rfl h1 | other u => exact absurd rfl (h2 u) | _ => rfl, fun _ => rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl, fun _ => rfl, fun _ _ _ _ _ _ _ => rfl,
   fun _ => ⟨fun _ => rfl, rfl, fun x t h => by show Small.colorless (x :: t) = _; unfold Small.colorless; rw [if_neg (by simpa using h)]⟩⟩
 def ConstBodies : Prop := ConstRow consts
 theorem constBodies : ConstBodies := constRow_proven
-theorem constWrong : ¬ ConstRow { consts with kwargs := fun _ _ => [] } ∧ ¬ ConstRow { consts with args := fun _ o => o.map (·.2) } ∧ ¬ ConstRow { consts with copy := fun _ _ _ v => pure v } ∧ ¬ ConstRow { consts with identity := fun _ _ => .none } ∧
+theorem constWrong : ¬ ConstRow { consts with kwargs := fun _ _ => [] } ∧ ¬ ConstRow { consts with args := fun _ o => o.map (·.2) } ∧ ¬ ConstRow { consts with copy := fun _ _ _ v => pure v } ∧ ¬ ConstRow { consts with copy := fun _ _ W v => match v with | .str _ | .int _ => err "TypeError" "x" | v => copyItems W v } ∧ ¬ ConstRow { consts with identity := fun _ _ => .none } ∧
     ¬ ConstRow { consts with call := fun _ _ _ => pure .none } ∧ ¬ ConstRow { consts with convert := fun s => s.splitOn 32 } ∧ ¬ ConstRow { consts with subactions := fun _ o => o.lookup "choices" } ∧ ¬ ConstRow { consts with colorless := fun _ _ => .ok [] } := by
-  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  refine ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
   · exact absurd (h.1 Nat [("a", .none)]) (by simp)
   · exact absurd (h.2.1 Nat [("a", .none)]) (by simp)
   · exact absurd (congrArg (see Val.code) (h.2.2.1 Log Nat T e0).1) (by decide +kernel)
+  · exact absurd (congrArg (see Val.code) ((h.2.2.1 Log Nat T e0).2.1 (.str [120]) (by simp) (by simp))) (by decide +kernel)
   · exact absurd (h.2.2.2.1 Nat (.int 1)) (by simp)
   · exact absurd (congrArg (see Val.code) (h.2.2.2.2.1 Log Nat .none e0)) (by decide +kernel)
   · exact absurd (h.2.2.2.2.2.1 [97, 32, 98]) (by decide +kernel)

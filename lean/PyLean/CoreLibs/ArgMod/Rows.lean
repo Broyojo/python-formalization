@@ -11,8 +11,9 @@ set_option linter.unusedSectionVars false
 
 section
 variable {ω U : Type} [DecidableEq U] (W : World ω U) (P : Parser U)
-def NameE (m : Act U → M ω U (Option PStr)) : Prop := ∀ a, Exact (fun s R => NameIs W a s R fun v s => R = (.ok v, s)) (m a)
-def ErrorE (m : Act U → PStr → M ω U Unit) : Prop := ∀ a t, Exact (fun s R => ErrorIs W a t s R) (m a t)
+/-- For None the name is None: nothing is called and nothing changes. -/
+def NameE (m : Option (Act U) → M ω U (Option PStr)) : Prop := (∀ s, m none s = (.ok none, s)) ∧ ∀ a, Exact (fun s R => NameIs W a s R fun v s => R = (.ok v, s)) (m (some a))
+def ErrorE (m : Option (Act U) → PStr → M ω U Unit) : Prop := (∀ t s, m none t s = (.error (.arg none t), s)) ∧ ∀ a t, Exact (fun s R => ErrorIs W a t s R) (m (some a) t)
 def ValueE (m : Act U → PStr → M ω U (Val U)) : Prop := ∀ a t, Exact (fun s R => ValueIs W P a t s R fun v s => R = (.ok v, s)) (m a t)
 def CheckE (m : Act U → Val U → M ω U Unit) : Prop := ∀ a v, Exact (fun s R => CheckIs W P a v s R fun s => R = (.ok (), s)) (m a v)
 def ValuesE (m : Act U → List PStr → M ω U (Val U)) : Prop := ∀ a l, Exact (fun s R => ValuesAre W P a l s R fun v s => R = (.ok v, s)) (m a l)
@@ -27,8 +28,8 @@ def MixedE (sub : Sub ω U) (m : Nat → Option (List PStr) → M ω U (List PSt
 def ArgsE (sub : Sub ω U) (m : Nat → Option (List PStr) → M ω U Unit) : Prop := ∀ d l, Exact (fun s R => ArgsAre W P sub d l s R fun s => R = (.ok (), s)) (m d l)
 def MixedArgsE (sub : Sub ω U) (m : Nat → Option (List PStr) → M ω U Unit) : Prop := ∀ d l, Exact (fun s R => MixedArgsAre W P sub d l s R fun s => R = (.ok (), s)) (m d l)
 
-theorem nameE : NameE W (actionName W) := fun a => exact_of fun s R k => name_iff W a s R k
-theorem errorE : ErrorE W (argError W) := fun a t s R => (error_iff W a t s R _).trans (then_last ..)
+theorem nameE : NameE W (nameOf W) := ⟨fun _ => rfl, fun a => exact_of fun s R k => name_iff W a s R k⟩
+theorem errorE : ErrorE W (errorOf W) := ⟨fun _ _ => rfl, fun a t s R => (error_iff W a t s R _).trans (then_last ..)⟩
 theorem valueE : ValueE W P (getValue W P) := fun a t => exact_of fun s R k => value_iff W P a t s R k
 theorem checkE : CheckE W P (checkValue W P) := fun a v => exact_unit fun s R k => check_iff W P a v s R k
 theorem valuesE : ValuesE W P (getValues W P) := fun a l => exact_of fun s R k => values_iff W P a l s R k
@@ -103,17 +104,24 @@ def texts : List PStr → List Nat := fun l => l.flatMap (0 :: ·)
 
 def optA : Act Nat := { opts := [cs "-x"], dest := cs "d" }
 def posA : Act Nat := { dest := cs "d" }
-theorem nameWrong : ¬ NameE T (fun a => pure (some a.dest)) ∧
-    ¬ NameE T (fun a => match a.metavar with | .tuple l => pure (some (join (cs ", ") l)) | _ => actionName T a) ∧
-    ¬ NameE T (fun a => if a.opts = [] ∧ a.metavar = .none ∧ a.dest = SUPPRESS then pure none else actionName T a) ∧
-    ¬ NameE T (fun a => match a.metavar with | .str m => if a.opts = [] then pure (some m) else actionName T a | _ => actionName T a) :=
-  ⟨fun h => other (nameE T optA) e0 (see text) (by decide +kernel) (h optA),
-   fun h => other (nameE T { posA with metavar := .tuple [[1], [2]], nargs := .plus }) e0 (see text) (by decide +kernel) (h _),
-   fun h => other (nameE T { posA with dest := SUPPRESS, choices := .chars [97] }) e0 (see text) (by decide +kernel) (h _),
-   fun h => other (nameE T { posA with metavar := .str SUPPRESS }) e0 (see text) (by decide +kernel) (h _)⟩
-theorem errorWrong : ¬ ErrorE T (fun _ t => raise (.arg none t)) ∧ ¬ ErrorE T (fun a t => raise (.arg (some a.dest) t)) ∧ ¬ ErrorE T (fun _ t => raise (.argType t)) :=
-  ⟨fun h => other (errorE T optA []) e0 (see unit) (by decide +kernel) (h optA []), fun h => other (errorE T optA []) e0 (see unit) (by decide +kernel) (h optA []),
-   fun h => other (errorE T optA []) e0 (see unit) (by decide +kernel) (h optA [])⟩
+def orNone (f : Act Nat → M Log Nat (Option PStr)) : Option (Act Nat) → M Log Nat (Option PStr) | none => pure none | some a => f a
+/-- Wrong: always the dest; a tuple always with commas; no choices; SUPPRESS as a metavar is the name; None raises, or is the text "None". -/
+theorem nameWrong : ¬ NameE T (orNone fun a => pure (some a.dest)) ∧
+    ¬ NameE T (orNone fun a => match a.metavar with | .tuple l => pure (some (join (cs ", ") l)) | _ => actionName T a) ∧
+    ¬ NameE T (orNone fun a => if a.opts = [] ∧ a.metavar = .none ∧ a.dest = SUPPRESS then pure none else actionName T a) ∧
+    ¬ NameE T (orNone fun a => match a.metavar with | .str m => if a.opts = [] then pure (some m) else actionName T a | _ => actionName T a) ∧
+    ¬ NameE T (fun a => match a with | none => err "AttributeError" "'NoneType' object has no attribute 'option_strings'" | some a => actionName T a) ∧
+    ¬ NameE T (fun a => match a with | none => pure (some (cs "None")) | some a => actionName T a) :=
+  ⟨fun h => other ((nameE T).2 optA) e0 (see text) (by decide +kernel) (h.2 optA),
+   fun h => other ((nameE T).2 { posA with metavar := .tuple [[1], [2]], nargs := .plus }) e0 (see text) (by decide +kernel) (h.2 _),
+   fun h => other ((nameE T).2 { posA with dest := SUPPRESS, choices := .chars [97] }) e0 (see text) (by decide +kernel) (h.2 _),
+   fun h => other ((nameE T).2 { posA with metavar := .str SUPPRESS }) e0 (see text) (by decide +kernel) (h.2 _),
+   fun h => absurd (congrArg (see text) (h.1 e0)) (by decide +kernel), fun h => absurd (congrArg (see text) (h.1 e0)) (by decide +kernel)⟩
+/-- Wrong: never a name; always the dest; another exception; None raises something else. -/
+theorem errorWrong : ¬ ErrorE T (fun _ t => raise (.arg none t)) ∧ ¬ ErrorE T (fun a t => raise (.arg (a.map (·.dest)) t)) ∧ ¬ ErrorE T (fun _ t => raise (.argType t)) ∧
+    ¬ ErrorE T (fun a t => match a with | none => err "AttributeError" "'NoneType' object has no attribute 'option_strings'" | some a => argError T a t) :=
+  ⟨fun h => other ((errorE T).2 optA []) e0 (see unit) (by decide +kernel) (h.2 optA []), fun h => other ((errorE T).2 optA []) e0 (see unit) (by decide +kernel) (h.2 optA []),
+   fun h => other ((errorE T).2 optA []) e0 (see unit) (by decide +kernel) (h.2 optA []), fun h => absurd (congrArg (see unit) (h.1 [] e0)) (by decide +kernel)⟩
 /-- Wrong: an ArgumentTypeError is 'invalid TYPE value' too; a ValueError passes; every exception is an ArgumentError; the text stands in the error as it is. -/
 theorem valueWrong : ¬ ValueE T {} (fun a s => match a.type with | some 1 => argError T a (cs "invalid int value: " ++ repr s) | _ => getValue T {} a s) ∧
     ¬ ValueE T {} (fun a s => match a.type with | some n => run (T.call n s) | none => pure (.str s)) ∧
@@ -143,7 +151,7 @@ theorem valuesWrong : ¬ ValuesE T {} (fun a l => if l = [] ∧ a.nargs = .opt t
    fun h => other (valuesE T {} { oneOf with nargs := .plus } [[98], [97]]) e0 (see Val.code) (by decide +kernel) (h _ _),
    fun h => other (valuesE T {} { oneOf with nargs := .rem } [[97]]) e0 (see Val.code) (by decide +kernel) (h _ _)⟩
 /-- The row of the values. -/
-def ValueRow : Prop := (∀ (ω U : Type) [DecidableEq U] (W : World ω U) (P : Parser U), NameE W (actionName W) ∧ ErrorE W (argError W) ∧ ValueE W P (getValue W P) ∧ CheckE W P (checkValue W P) ∧ ValuesE W P (getValues W P))
+def ValueRow : Prop := (∀ (ω U : Type) [DecidableEq U] (W : World ω U) (P : Parser U), NameE W (nameOf W) ∧ ErrorE W (errorOf W) ∧ ValueE W P (getValue W P) ∧ CheckE W P (checkValue W P) ∧ ValuesE W P (getValues W P))
 theorem valueRow_proven : ValueRow := fun _ _ _ W P => ⟨nameE W, errorE W, valueE W P, checkE W P, valuesE W P⟩
 
 /-! ### Actions -/

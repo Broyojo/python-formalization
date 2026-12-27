@@ -8,7 +8,7 @@ after an exception, and the log of every call of something outside: type functio
 error(), exit(), print_help() and _warning() of the parser. Any of these calls may raise.
 
 `build`: a list of random calls of add_argument, add_argument_group, add_mutually_exclusive_group, set_defaults, get_default, add_subparsers and ArgumentParser itself,
-with parents, on random containers. Compared are the result or exception of each call, and at the end every action, container and shared list.
+register for types, with parents (also what is no parser), parser_class, action, prefix_chars and argument_default of groups, on random containers. Compared are the result or exception of each call, the warnings and what _prog_name asks for, and at the end every action, container and shared list.
 
 `small`: repr() of an object, Namespace, FileType, _prog_name, __getattr__, the printing methods, error, exit, _warning and add_parser, with their calls of the outside.
 
@@ -211,6 +211,7 @@ class P(A.ArgumentParser):
         P.count += 1
         ALL.append(self)
         super().__init__(*a, **k)
+        self.register("type", "num", Ty(0))
 
     def error(self, m):
         LOG.op(f"error {self.num} {cps(m)}")
@@ -313,7 +314,7 @@ def add(rng, c, depth, i):
     if (takes and kw.get("nargs") == "?" or act in ("store_const", "append_const")) and rng.random() < 0.6:
         kw["const"] = some_value(rng)
     if takes and rng.random() < 0.45:
-        kw["type"] = Ty(rng.randrange(8))
+        kw["type"] = Ty(rng.randrange(8)) if rng.random() < 0.85 else "num"
     if takes and rng.random() < 0.25:
         kw["choices"] = rng.choice([["a", "b", "12"], "abc", [1, 12, 3], [["a"]], Cont(rng.randrange(4)), [], ["yy", 1, None, True], [Obj(1), Obj(2)], ["x", "yy", "-1"]])
     if act not in ("help", "version") and rng.random() < 0.4 or act in ("append", "extend", "count") and rng.random() < 0.3:
@@ -394,7 +395,7 @@ def dump_action(a, i):
     kind = a.n if isinstance(a, UAct) else next(k for c, k in KINDS if isinstance(a, c))
     subs = a._name_parser_map if kind == "parsers" else {}
     return {"id": i, "kind": kind, "opts": [cps(o) for o in a.option_strings], "dest": cps(a.dest), "nargs": a.nargs, "const": val(a.const), "default": val(a.default),
-            "type": None if a.type is None else val(a.type), "choices": val(list(a.choices) if isinstance(a.choices, dict) else a.choices), "required": bool(a.required),
+            "type": None if a.type is None else {"o": "tystr", "i": 0} if a.type == "num" else val(a.type), "choices": val(list(a.choices) if isinstance(a.choices, dict) else a.choices), "required": bool(a.required),
             "help": None if a.help is None else cps(a.help), "metavar": None if a.metavar is None else {"t": [cps(x) for x in a.metavar]} if isinstance(a.metavar, tuple) else cps(a.metavar),
             "deprecated": bool(a.deprecated), "neg": [cps(o) for o in getattr(a, "neg_option_strings", [])], "version": cps(a.version) if getattr(a, "version", None) is not None else None,
             "subs": [[cps(k), v.num] for k, v in subs.items()], "subDepr": [cps(x) for x in getattr(a, "_deprecated", ())]}
@@ -437,7 +438,16 @@ class Made(A.Action):
         super().__init__([] if self.n == 2 else option_strings, dest, **kw)
 
 
+class SubAct(A._SubParsersAction):
+    n = 3
+
+    def __init__(self, option_strings, **kw):
+        LOG.op("make 3")
+        super().__init__(option_strings, **kw)
+
+
 MADE = [type(f"M{i}", (Made,), {"n": i}) for i in range(3)]
+TYS, NOCALL = [Ty(i) for i in range(8)], [NoCall(i) for i in range(5)]
 CONTS, ACTS = [], []
 real_init, real_check = A._ActionsContainer.__init__, A._ActionsContainer._check_help
 
@@ -463,24 +473,36 @@ class Check:
 
 
 class Usage:
+    kind, n = "fmt", 0
+
     def __init__(self, prog):
-        pass
+        self.prog = prog
 
     def _set_color(self, c):
         assert c is False
 
     def add_usage(self, usage, actions, groups, prefix):
         assert usage is None and prefix == ""
-        self.t = f"usage {[ACTS.index(a) for a in actions]} {[CONTS.index(g) for g in groups]}"
+        self.t = f"usage fmt{self.n} {show(self.prog)} {[ACTS.index(a) for a in actions]} {[CONTS.index(g) for g in groups]}"
 
     def format_help(self):
         LOG.op(self.t)
         return "\n U  "
 
 
+class Usage1(Usage):
+    n = 1
+
+
 class Q(A.ArgumentParser):
+    kind, n = "Q", 0
+
     def _get_validation_formatter(self):
         return Check()
+
+
+class Q1(Q):
+    n = 1
 
 
 def bval(v):
@@ -489,7 +511,7 @@ def bval(v):
     if v is A.BooleanOptionalAction:
         return {"o": "bool", "i": 0}
     if isinstance(v, type):
-        return {"o": "cls", "i": v.n}
+        return {"o": getattr(v, "kind", "cls") if not issubclass(v, A.Action) else "cls", "i": v.n}
     return val(v)
 
 
@@ -500,20 +522,23 @@ def gen_kw(rng):
         if rng.random() < p:
             v = rng.choice(l)
             kw[n] = v() if callable(v) and not isinstance(v, (type, Obj)) else v
-    act = rng.choice(["store"] * 4 + ["store_const", "store_true", "store_false", "append", "append_const", "count", "extend", "help", "version", None, A.BooleanOptionalAction] + MADE)
+    act = rng.choice(["store"] * 4 + ["store_const", "store_true", "store_false", "append", "append_const", "count", "extend", "help", "version", None, A.BooleanOptionalAction] + MADE + ["parsers", SubAct])
+    subs = act in ("parsers", SubAct)
     put(0.6, "action", [act])
-    put(0.03, "action", ["stor", 3, lambda: NoCall(1)])
+    put(0.03, "action", ["stor", 3, [], NOCALL[1]])
     put(0.25, "dest", ["d", "e-x", "foo", "", "p", S])
-    p = 0.1 if act in ("store_const", "store_true", "store_false", "append_const", "count", "help", "version", A.BooleanOptionalAction) else 1
-    put(0.4 * p, "nargs", ["?", "*", "+", 1, 2, 0, False, "...", "A...", S, lambda: NoCall(4)])
+    p = 0.03 if subs else 0.1 if act in ("store_const", "store_true", "store_false", "append_const", "count", "help", "version", A.BooleanOptionalAction) else 1
+    put(0.4 * p, "nargs", ["?", "*", "+", 1, 2, 0, False, "...", "A...", S, NOCALL[4]])
     put(0.2 * p if act not in ("store_const", "append_const") else 0.5, "const", [1, "c", None])
-    put(0.3, "default", [None, 1, "x", [], S])
-    put(0.35 * p, "type", [None, lambda: Ty(1), lambda: Ty(2), A.FileType, "int", 3, [], lambda: NoCall(2)])
+    put(0.3 * p if subs else 0.3, "default", [None, 1, "x", [], S])
+    put(0.35 * p, "type", [None, TYS[1], TYS[2], A.FileType, "int", "hex", "hex", "hex", 3, 1, [], NOCALL[2]])
     put(0.1 * p, "choices", [["a"], "ab", None])
     put(0.2, "required", [True, True, False, 0, 1])
     put(0.4, "help", [None, "", "h", "%(x)s", S])
     put(0.2 * p, "metavar", [None, "M"])
-    put(0.15, "deprecated", [True, False])
+    put(0.15 * p if subs else 0.15, "deprecated", [True, False])
+    put(0.9 if subs else 0.01, "prog", ["pr", None])
+    put(0.9 if subs else 0.01, "parser_class", [Q, Q1, "x", None])
     put(0.7 if act == "version" else 0.02, "version", ["1", None])
     return kw
 
@@ -524,7 +549,9 @@ def gen_build(rng):
 
     def parser():
         return {"op": "parser", "chars": rng.choice(["-"] * 5 + ["-+", "+-", "+", "/", ""]), "argdef": rng.choice([None] * 4 + [5, S, "ad"]), "handler": rng.choice(["error"] * 4 + ["resolve"] * 5 + ["bad"]),
-                "help": rng.random() < 0.5, "parents": [rng.randrange(9) for _ in range(rng.choice([0, 0, 1, 1, 2]))] if ops else [], "desc": rng.choice([None, "D"])}
+                "help": rng.random() < 0.5, "parents": [-1 if (r := rng.random()) < 0.07 else 100 + rng.randrange(60) if r < 0.14 else rng.randrange(9) for _ in range(rng.choice([0, 0, 1, 1, 2, 3]))] if ops else [], "desc": rng.choice([None, "D"]),
+                "prog": rng.choice([None, "prog", "", "p q"]), "usage": rng.choice([None, "u", 1]), "epilog": rng.choice([None, "e", []]), "formatter": rng.choice([Usage, Usage1]), "fromfile": rng.choice([None, "@", "@%"]), "cls": rng.choice([Q, Q1]),
+                **{n: rng.choice([True, True, False, 0, None]) for n in ("abbrev", "exit", "suggest", "color")}}
     ops.append(parser())
     for _ in range(rng.randrange(1, 15)):
         r, c = rng.random(), rng.randrange(60)
@@ -538,40 +565,46 @@ def gen_build(rng):
                 kw["dest"] = "pd"
             ops.append({"op": "arg", "c": c, "args": args, "kw": kw})
         elif r < 0.7:
-            ops.append({"op": "group", "c": c, "title": rng.choice([None, "g", "h", "options"]), "desc": rng.choice([None, "D"]), "handler": rng.choice([None, None, None, "error", "resolve", "bad"])})
+            ops.append({"op": "group", "c": c, "title": rng.choice([None, "g", "h", "options"]), "desc": rng.choice([None, "D"]), "handler": rng.choice([None, None, None, "error", "resolve", "bad"]),
+                        **({"chars": rng.choice(["-", "+", "/-", ""])} if rng.random() < 0.3 else {}), **({"argdef": rng.choice([None, 6, "gd"])} if rng.random() < 0.3 else {})})
         elif r < 0.8:
             ops.append({"op": "mutex", "c": c, "required": rng.random() < 0.5})
-        elif r < 0.85:
+        elif r < 0.83:
+            ops.append({"op": "reg", "c": c, "v": rng.choice(["hex", "hex", "hex", "int", 1, True, None, NOCALL[2], []]), "o": rng.choice([TYS[1], TYS[2], TYS[2], TYS[3], A.FileType, "y", 3, None, NOCALL[3], [1]])})
+        elif r < 0.86:
             ops.append({"op": "set", "c": c, "kw": {rng.choice(["d", "foo", "p", "x"]): rng.choice([None, 1, "s"]) for _ in range(2)}})
         elif r < 0.9:
             ops.append({"op": "get", "c": c, "dest": rng.choice(["d", "foo", "p", "x", "help"])})
         elif r < 0.95:
             kw = {}
-            for n, l in (("title", ["t", None]), ("description", ["D", None]), ("prog", ["pr", None]), ("dest", ["cmd"]), ("required", [True, False]), ("help", ["h", None, ""]), ("metavar", ["M"]), ("bad", [1])):
+            for n, l in (("title", ["t", None]), ("description", ["D", None]), ("prog", ["pr", None]), ("dest", ["cmd"]), ("required", [True, False]), ("help", ["h", None, ""]), ("metavar", ["M"]), ("bad", [1]),
+                         ("parser_class", [Q, Q1, "x", None]), ("action", ["parsers", SubAct, SubAct, SubAct, MADE[0], "store", "nope", None, [], NOCALL[1]])):
                 if rng.random() < (0.3 if n != "bad" else 0.04):
                     kw[n] = rng.choice(l)
             ops.append({"op": "subs", "c": c, "kw": kw})
         else:
             ops.append(parser())
     fails = [(rng.randrange(1, 12), rng.choice(FAILS + ["KeyError"]))] if rng.random() < 0.3 else []
+    argv0 = rng.choice(["/a/b.py", "b.py", ""])
+    host = {"argv0": argv0, "spec": None if rng.random() < 0.3 else (rng.choice(["__main__", "m", "m.__main__"]), rng.choice([argv0, argv0, "/o"])), "none": rng.choice([{}, {"__main__": 1}])}
     k = len(CASES)
-    CASES[k] = (ops, fails)
+    CASES[k] = (ops, fails, host)
 
     def js(o):
         o = dict(o)
         for n in ("args", ):
             if n in o:
                 o[n] = [cps(x) for x in o[n]]
-        for n in ("chars", "handler", "title", "dest"):
+        for n in ("chars", "handler", "title", "dest", "prog"):
             if n in o:
                 o[n] = None if o[n] is None else cps(o[n])
         if "kw" in o:
             o["kw"] = [[n, bval(v)] for n, v in o["kw"].items()]
-        for n in ("argdef", "desc"):
+        for n in ("argdef", "desc", "usage", "epilog", "formatter", "fromfile", "abbrev", "exit", "suggest", "color", "cls", "v", "o"):
             if n in o:
-                o[n] = val(o[n])
+                o[n] = bval(o[n])
         return o
-    return {"mod": "corelibs", "fn": "argparse.build", "n": k, "ops": [js(o) for o in ops], "fails": fails, "files": [], "argv": []}
+    return {"mod": "corelibs", "fn": "argparse.build", "n": k, "ops": [js(o) for o in ops], "argv0": cps(argv0), "spec": None if host["spec"] is None else [cps(x) for x in host["spec"]], "fails": fails, "files": [], "argv": []}
 
 
 ATTRS = ["dest", "nargs", "const", "default", "type", "choices", "required", "help", "metavar", "deprecated"]
@@ -579,11 +612,17 @@ ATTRS = ["dest", "nargs", "const", "default", "type", "choices", "required", "he
 
 def run_build(c):
     global LOG
-    ops, fails = CASES.pop(c["n"])
+    import warnings
+    ops, fails, host = CASES.pop(c["n"])
     LOG = World(fails, [], [])
     CONTS.clear()
     ACTS.clear()
     A._ActionsContainer.__init__, A._ActionsContainer._check_help = init, check
+    old = A._sys, warnings.warn
+
+    def warn(m, category=None, stacklevel=1, **k):
+        LOG.op(f"warn {cps(m)} {category.__name__} {stacklevel}")
+    A._sys, warnings.warn = Sys(host), warn
     out = []
     try:
         for o in ops:
@@ -591,15 +630,17 @@ def run_build(c):
             ps = [x for x in CONTS if isinstance(x, Q)]
             try:
                 if o["op"] == "parser":
-                    p = Q(prog="prog", description=o["desc"], prefix_chars=o["chars"], argument_default=o["argdef"], conflict_handler=o["handler"], add_help=o["help"], formatter_class=Usage,
-                          parents=[ps[i % len(ps)] for i in o["parents"]] if ps else [])
+                    p = o["cls"](prog=o["prog"], usage=o["usage"], epilog=o["epilog"], fromfile_prefix_chars=o["fromfile"], allow_abbrev=o["abbrev"], exit_on_error=o["exit"], suggest_on_error=o["suggest"], color=o["color"], description=o["desc"], prefix_chars=o["chars"], argument_default=o["argdef"], conflict_handler=o["handler"], add_help=o["help"], formatter_class=o["formatter"],
+                          parents=[object() if i == -1 else CONTS[i % len(CONTS)] if i >= 100 else ps[i % len(ps)] for i in o["parents"]] if ps else [])
                     r = CONTS.index(p)
                 elif C is None:
                     r = None
                 elif o["op"] == "arg":
                     r = ACTS.index(C.add_argument(*o["args"], **o["kw"]))
                 elif o["op"] == "group":
-                    r = CONTS.index(C.add_argument_group(o["title"], o["desc"], **({} if o["handler"] is None else {"conflict_handler": o["handler"]})))
+                    r = CONTS.index(C.add_argument_group(o["title"], o["desc"], **({} if o["handler"] is None else {"conflict_handler": o["handler"]}), **({"prefix_chars": o["chars"]} if "chars" in o else {}), **({"argument_default": o["argdef"]} if "argdef" in o else {})))
+                elif o["op"] == "reg":
+                    r = C.register("type", o["v"], o["o"])
                 elif o["op"] == "mutex":
                     r = CONTS.index(C.add_mutually_exclusive_group(required=o["required"]))
                 elif o["op"] == "set":
@@ -613,16 +654,20 @@ def run_build(c):
                 out.append({"ok": r})
             except (Exception, SystemExit) as e:
                 out.append({"exc": exc(e)})
+                if CONTS and isinstance(CONTS[-1], Q) and not hasattr(CONTS[-1], "prog"):
+                    break  # _prog_name raised: nobody has this parser
         ai, ci = {id(a): i for i, a in enumerate(ACTS)}, {id(x): i for i, x in enumerate(CONTS)}
         acts = [{"opts": [cps(o) for o in a.option_strings], "attrs": [bval([] if isinstance(getattr(a, n), dict) else getattr(a, n)) for n in ATTRS], "owner": ci[id(a.container)] if hasattr(a, "container") else 0,
-                 "more": val(getattr(a, "version", getattr(a, "_prog_prefix", None)))} for a in ACTS]
-        conts = [{"gacts": [ai[id(a)] for a in getattr(x, "_group_actions", [])], "groups": [ci[id(g)] for g in (x._action_groups if isinstance(x, Q) else [])], "acts": [ai[id(a)] for a in x._actions],
+                 "cls": bval(getattr(a, "_parser_class", None)), "color": bval(getattr(a, "_color", None)), "more": val(getattr(a, "version", getattr(a, "_prog_prefix", None)))} for a in ACTS]
+        kept = ["prog", "usage", "epilog", "formatter_class", "fromfile_prefix_chars", "add_help", "allow_abbrev", "exit_on_error", "suggest_on_error", "color"]
+        conts = [{"kept": [bval(getattr(x, n, None)) for n in kept] + [cps(x.prefix_chars), val(x.argument_default)], "gacts": [ai[id(a)] for a in getattr(x, "_group_actions", [])], "groups": [ci[id(g)] for g in (x._action_groups if isinstance(x, Q) else [])], "acts": [ai[id(a)] for a in x._actions],
                   "map": [[cps(k), ai[id(a)]] for k, a in x._option_string_actions.items()], "neg": bool(x._has_negative_number_optionals), "mutex": [ci[id(g)] for g in x._mutually_exclusive_groups],
                   "defaults": [[cps(k), val(v)] for k, v in x._defaults.items()], "handler": cps(x.conflict_handler), "title": None if getattr(x, "title", None) is None else cps(x.title), "desc": val(x.description),
                   "sub": ci[id(x._subparsers)] if getattr(x, "_subparsers", None) is not None else None,
                   "opt": [ACTS.index(a) for a in x._get_optional_actions()] if isinstance(x, Q) else [], "pos": [ACTS.index(a) for a in x._get_positional_actions()] if isinstance(x, Q) else []} for x in CONTS]
     finally:
         A._ActionsContainer.__init__, A._ActionsContainer._check_help = real_init, real_check
+        A._sys, warnings.warn = old
     return {"ok": {"out": out, "acts": acts, "conts": conts, "log": LOG.log}}
 
 
@@ -1011,7 +1056,22 @@ class Ty2:
             self.__name__ = ["int", "%s"][i]
 
     def __str__(self):
+        if self.i == 3:
+            raise RuntimeError("str")
         return f"T{self.i}"
+
+
+class Box:
+    """Choices for the help text that are no list: their items, an item whose str() raises, or an exception."""
+    kind = "box"
+
+    def __init__(self, i):
+        self.i = i
+
+    def __iter__(self):
+        if self.i == 3:
+            raise RuntimeError("box")
+        return iter([["x", 1, Ty2(2)], [], [1, Ty2(3)]][self.i])
 
 
 class Holder(A.Action):
@@ -1043,14 +1103,14 @@ def gen_help(rng):
         names = ["-a", "-b", "--long", "--a-much-longer-option", "-xy", "--no-a", "+p"]
         opts = rng.sample(names, rng.choice([0, 0, 1, 1, 2, 3]))
         cls = Holder if deep and rng.random() < 0.15 else A.BooleanOptionalAction if opts and rng.random() < 0.15 else A.Action
-        kw = {"help": text(True) if rng.random() < 0.8 else rng.choice([None, S]), "default": rng.choice([None, 5, "s", "", " ", S, "two words", Ty2(0), True, "%%", "`t`"])}
+        kw = {"help": text(True) if rng.random() < 0.8 else rng.choice([None, S]), "default": rng.choice([None, 5, "s", "", " ", S, "two words", Ty2(0), Ty2(3), True, "%%", "`t`"])}
         a = cls([], rng.choice(["d", "dest", "a_long_destination", "", S] if rng.random() < 0.3 else ["d", "dest"]), **kw)
         a.option_strings = opts
         a.required = rng.random() < 0.3
         if cls is not A.BooleanOptionalAction:
             a.nargs = rng.choice([None, None, None, 0, 0, 1, 2, 3, "?", "*", "+", A.REMAINDER, A.PARSER, S] + ["bad"] * (rng.random() < 0.1))
-            a.type = rng.choice([None, None, Ty2(0), Ty2(0), Ty2(1)] + [Ty2(2)] * (rng.random() < 0.2))
-            a.choices = rng.choice([None] * 5 + [["x", 1], [], "abc", ["one", "two"]])
+            a.type = rng.choice([None, None, Ty2(0), Ty2(0), Ty2(1)] + [Ty2(2), Ty2(3)] * (rng.random() < 0.2))
+            a.choices = rng.choice([None] * 5 + [["x", 1], [], "abc", ["one", "two"], Box(0), Box(rng.randrange(4))])
             r = rng.random()
             a.metavar = None if r < 0.6 else rng.choice(["M", "", "[N]", "A B", "META" * 5]) if r < 0.9 else rng.choice([("A", "B"), ("A",), ("A", "B", "C"), ()])
         if cls is Holder:

@@ -81,9 +81,15 @@ def nargsError (n : NArgs) : PStr := match n with
   | .sup => cs "expected " ++ SUPPRESS ++ cs " arguments"
   | .num n => if n = 1 then cs "expected 1 argument" else cs "expected " ++ intText n ++ cs " arguments"
   | .bad => []
-/-- `_match_argument`, :2536-2556, with none for the ArgumentError with `nargsError`. -/
+/-- The number that `_match_argument` gives, with none for the ArgumentError with `nargsError`. -/
 def matchArgument (a : Act U) (l : List L) : Option Nat :=
   ((items a.nargs (decide (a.opts ≠ []))).bind fun g => runs g l).map List.sum
+/-- `_match_argument`, :2536-2556: the TypeError of the pattern, the number, or the ArgumentError. -/
+def matchArg (a : Act U) (l : List L) : M ω U Nat :=
+  if a.nargs = .bad then err "TypeError" "~%d format: a real number is required"
+  else match matchArgument a l with
+    | some n => pure n
+    | none => argError W a (nargsError a.nargs)
 /-- Zeros at the end go. -/
 def trim (l : List Nat) : List Nat := (l.reverse.dropWhile (· = 0)).reverse
 /-- One step of `_match_arguments_partial`, :2562-2572: the pattern of all of `acts`. -/

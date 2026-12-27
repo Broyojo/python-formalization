@@ -20,6 +20,25 @@ def MatchE (g : ∀ U : Type, Act U → List L → Option Nat) : Prop := ∀ (U 
   match items a.nargs (decide (a.opts ≠ [])) with
   | none => g U a l = none
   | some is => ∃ r, Best is l r ∧ g U a l = r.map List.sum
+/-- What the ArgumentError says that is expected. -/
+def expected : NArgs → PStr
+  | .one => cs "expected one argument"
+  | .opt => cs "expected at most one argument"
+  | .plus => cs "expected at least one argument"
+  | .star => cs "expected * arguments"
+  | .rem => cs "expected ... arguments"
+  | .parser => cs "expected A... arguments"
+  | .sup => cs "expected ==SUPPRESS== arguments"
+  | .num n => cs "expected " ++ cs (toString n) ++ cs (if n = 1 then " argument" else " arguments")
+  | .bad => []
+/-- `_match_argument` with its exceptions: an `nargs` that is no int is a TypeError, before anything is matched; else the best match counts, and without one it is an ArgumentError of the action with the text for its `nargs`. Nothing changes but by the name of the action. -/
+def MatchArgE (g : ∀ (ω U : Type) [DecidableEq U] (_ : World ω U), Act U → List L → M ω U Nat) : Prop := ∀ (ω U : Type) [DecidableEq U] (W : World ω U) (a : Act U) (l : List L) (s : St ω U),
+  if a.nargs = .bad then g ω U W a l s = (.error (.py "TypeError" (cs "~%d format: a real number is required")), s)
+  else match items a.nargs (decide (a.opts ≠ [])) with
+    | none => ErrorIs W a (expected a.nargs) s (g ω U W a l s)
+    | some is => ∃ r, Best is l r ∧ match r with
+      | some r => g ω U W a l s = (.ok r.sum, s)
+      | none => ErrorIs W a (expected a.nargs) s (g ω U W a l s)
 def PartialE (g : ∀ U : Type, List (Act U) → List L → List Nat) : Prop := ∀ (U : Type) (acts : List (Act U)) (l : List L), PartialIs acts l (g U acts l)
 theorem patternE : PatternE nargsPattern := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun _ => ⟨_, rfl⟩⟩
 theorem matchE : MatchE (fun _ => matchArgument) := by
@@ -29,6 +48,28 @@ theorem matchE : MatchE (fun _ => matchArgument) := by
   cases items a.nargs (decide (a.opts ≠ [])) with
   | none => rfl
   | some is => exact ⟨_, runs_best is l, rfl⟩
+theorem expected_eq (n : NArgs) : nargsError n = expected n := by
+  cases n with
+  | num n => unfold nargsError expected intText; by_cases h : n = 1 <;> simp [h] <;> decide
+  | _ => decide +kernel
+theorem errorIs_iff {ω U α : Type} [DecidableEq U] (W : World ω U) (a : Act U) (t : PStr) (s : St ω U) (R : Out (Exc U) (St ω U) α) : ErrorIs W a t s R ↔ R = argError W a t s :=
+  (error_iff W a t s R fun v s => R = (.ok v, s)).trans (then_last ..)
+theorem matchArgE : MatchArgE fun _ _ _ => matchArg := by
+  intro ω U _ W a l s
+  by_cases h : a.nargs = .bad
+  · rw [if_pos h]; dsimp only; unfold matchArg; rw [if_pos h]; rfl
+  · rw [if_neg h]
+    have bad (hm : matchArgument a l = none) : ErrorIs W a (expected a.nargs) s (matchArg W a l s) := by
+      unfold matchArg; rw [if_neg h, hm]; dsimp only; rw [expected_eq]
+      exact (errorIs_iff W a (expected a.nargs) s _).2 rfl
+    cases hi : items a.nargs (decide (a.opts ≠ [])) with
+    | none => exact bad (by unfold matchArgument; rw [hi]; rfl)
+    | some is =>
+      refine ⟨runs is l, runs_best is l, ?_⟩
+      have e : matchArgument a l = (runs is l).map List.sum := by unfold matchArgument; rw [hi]; rfl
+      cases hr : runs is l with
+      | none => exact bad (by rw [e, hr]; rfl)
+      | some r => dsimp only; unfold matchArg; rw [if_neg h, e, hr]; rfl
 /-- There is one best match of a sequence of patterns, and one number of actions from the front that has any, so there is one answer. -/
 theorem partial_unique {U : Type} (acts : List (Act U)) (l : List L) (r : List Nat) (h : PartialIs acts l r) : r = matchPartial acts l acts.length := by
   rcases h with ⟨h1, h2⟩ | ⟨n, gs, ns, h1, h2, h3, h4, h5, h6⟩ <;> rcases partial_law acts l with ⟨g1, g2⟩ | ⟨n', gs', ns', g1, g2, g3, g4, g5, g6⟩
@@ -45,10 +86,10 @@ theorem partial_unique {U : Type} (acts : List (Act U)) (l : List L) (r : List N
     have := (best_iff _ _ _).1 h5; have g := (best_iff _ _ _).1 g5
     rw [← g] at this; cases this
     rw [h6, g6]
-def PatternRow : Prop := PatternE nargsPattern ∧ MatchE (fun _ => matchArgument) ∧ OptionCount ∧ PartialE (fun _ acts l => matchPartial acts l acts.length) ∧
+def PatternRow : Prop := PatternE nargsPattern ∧ (MatchE (fun _ => matchArgument) ∧ MatchArgE fun _ _ _ => matchArg) ∧ OptionCount ∧ PartialE (fun _ acts l => matchPartial acts l acts.length) ∧
   (∀ (U : Type) (acts : List (Act U)) (l : List L) (r : List Nat), PartialIs acts l r ↔ r = matchPartial acts l acts.length) ∧
   ∀ (U : Type) (acts : List (Act U)) (l : List L), (matchPartial acts l acts.length).length ≤ acts.length ∧ (matchPartial acts l acts.length).sum ≤ l.length
-theorem patternRow_proven : PatternRow := ⟨patternE, matchE, optionCount, fun _ acts l => partial_law acts l, fun _ acts l r => ⟨partial_unique acts l r, fun h => h ▸ partial_law acts l⟩, fun _ acts l => partial_bound acts l⟩
+theorem patternRow_proven : PatternRow := ⟨patternE, ⟨matchE, matchArgE⟩, optionCount, fun _ acts l => partial_law acts l, fun _ acts l r => ⟨partial_unique acts l r, fun h => h ▸ partial_law acts l⟩, fun _ acts l => partial_bound acts l⟩
 def posN (n : NArgs) : Act Nat := { posA with nargs := n }
 /-- Wrong patterns: the same text for an option as for a positional; `[A]` where 3.15 has `[AO]` for a number; `(A*)` for `'+'`. -/
 theorem patternWrong : ¬ PatternE (fun n _ => nargsPattern n false) ∧ ¬ PatternE (fun n o => match n with | .num k => .ok (if o then "([A]{" ++ toString k ++ "})" else "((?:-*A){" ++ toString k ++ "}-*)") | n => nargsPattern n o) ∧
@@ -68,6 +109,24 @@ theorem match_other (g : ∀ U : Type, Act U → List L → Option Nat) (a : Act
 /-- Wrong: all plain arguments whatever `nargs` is; the shortest match; an option is the same as a positional. -/
 theorem matchWrong : ¬ MatchE (fun _ _ l => some (lead [.A] l)) ∧ ¬ MatchE (fun _ a l => match a.nargs with | .star => some 0 | _ => matchArgument a l) ∧ ¬ MatchE (fun _ a l => matchArgument { a with opts := [] } l) :=
   ⟨match_other _ optA [.A, .A] (by decide +kernel), match_other _ { optA with nargs := .star } [.A] (by decide +kernel), match_other _ optA [.A, .D] (by decide +kernel)⟩
+/-- Wrong: always the text for one argument; a TypeError for a match that fails; no TypeError for a bad `nargs`; the error has no name; no match gives 0. -/
+theorem matchArgWrong : ¬ MatchArgE (fun _ _ _ W a l => match matchArgument a l with | some n => pure n | none => if a.nargs = .bad then matchArg W a l else argError W a (cs "expected one argument")) ∧
+    ¬ MatchArgE (fun _ _ _ W a l => match matchArgument a l with | some n => pure n | none => matchArg W { a with nargs := .bad } l) ∧
+    ¬ MatchArgE (fun _ _ _ W a l => match matchArgument a l with | some n => pure n | none => argError W a (expected a.nargs)) ∧
+    ¬ MatchArgE (fun _ _ _ W a l => match matchArgument a l with | some n => pure n | none => if a.nargs = .bad then matchArg W a l else raise (.arg none (expected a.nargs))) ∧
+    ¬ MatchArgE (fun _ _ _ W a l => match matchArgument a l with | some n => pure n | none => if a.nargs = .bad then matchArg W a l else pure 0) := by
+  have key (g : ∀ (ω U : Type) [DecidableEq U] (_ : World ω U), Act U → List L → M ω U Nat) (hg : see (fun n => [n]) (g Log Nat T { optA with nargs := .plus } [] e0) ≠ see (fun n => [n]) (matchArg T { optA with nargs := .plus } [] e0)) : ¬ MatchArgE g := by
+    intro H
+    have h := H Log Nat T { optA with nargs := .plus } [] e0
+    rw [if_neg (by decide)] at h
+    obtain ⟨r, h1, h2⟩ := h
+    have hr : r = none := by
+      rw [(best_iff _ _ _).1 h1]; decide +kernel
+    subst hr
+    refine hg (congrArg (see fun n => [n]) ?_)
+    exact (errorIs_iff T { optA with nargs := .plus } (expected .plus) e0 _).1 h2
+  refine ⟨key _ (by decide +kernel), key _ (by decide +kernel), fun H => ?_, key _ (by decide +kernel), key _ (by decide +kernel)⟩
+  exact absurd (congrArg (see fun n => [n]) (H Log Nat T { optA with nargs := .bad } [] e0)) (by decide +kernel)
 /-- Wrong: each action alone, the first one takes all it can; the counts of all or nothing; the empty ones at the end are kept before an option, or go always. -/
 theorem partialWrong : ¬ PartialE (fun _ acts l => match acts with | [] => [] | a :: _ => (matchArgument a l).toList) ∧ ¬ PartialE (fun _ acts l => (matchAll acts l).getD []) ∧
     ¬ PartialE (fun _ acts l => ((acts.mapM fun a => items a.nargs (decide (a.opts ≠ []))).bind fun gs => (runs gs.flatten l).map (groups gs)).getD []) ∧ ¬ PartialE (fun _ acts l => trim (matchPartial acts l acts.length)) := by

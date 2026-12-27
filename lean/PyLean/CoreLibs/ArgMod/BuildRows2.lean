@@ -77,7 +77,7 @@ def ArgIs (c : Nat) (args : List PStr) (kw : Attrs U) (s : BSt ω U) (R : Out (E
   let d := s.core c
   KwIs W (s.cont c).chars args kw s R fun r s1 =>
   let kw := withDefault d (s.cont c).argDefault r.2
-  match findClass W S d (attr kw "action") with
+  ClassIs W S d (attr kw "action") s1 R fun cls s1 => match cls with
   | none => Then (lift (reprM W (attr kw "action")) s1) R fun t s => R = (.error (.py "ValueError" (cs "unknown action " ++ t)), s)
   | some cls => Then (construct W S cls r.1 (kw.filter fun q => q.1 ≠ "action") s1) R fun n s =>
     Then (lift (if n.opts = [] then isZero W (attr n.attrs "nargs") else pure false) s) R fun z s =>
@@ -88,10 +88,12 @@ theorem arg_iff (c : Nat) (args : List PStr) (kw : Attrs U) (s : BSt ω U) (R : 
   unfold ArgIs addArgument; stepsB
   rw [kw_iff]
   refine then_congr fun r s1 => ?_
-  split
-  · next h => rw [h]; dsimp only; stepsB
-  · next cls h =>
-    rw [h]; dsimp only; stepsB
+  rw [class_iff]
+  refine then_congr fun cls s1 => ?_
+  cases cls with
+  | none => dsimp only; stepsB
+  | some cls =>
+    dsimp only; stepsB
     refine then_congr fun n s => then_congr fun z s => ite_iff Iff.rfl ?_
     rw [typeCheck_iff]
     refine then_congr fun _ s => ?_
@@ -141,13 +143,50 @@ theorem defaultLaw : DefaultLaw fun _ => withDefault := by
       | true => exact ⟨fun _ _ => rfl, h⟩
       | false => exact ⟨fun n hn => by simp only [Bool.false_eq_true, ite_false]; rw [lookup_put, if_neg hn], by simp only [Bool.false_eq_true, ite_false]; rw [lookup_put, if_pos rfl]⟩
 
+/-- A type that is registered counts as what is registered for it: a str that names a callable passes, and every container that shares the registry knows it. -/
+def RegisterLaw (f : ∀ (ω U : Type) [DecidableEq U], Nat → Val U → Val U → BM ω U Unit) : Prop := ∀ (ω U : Type) [DecidableEq U] (W : World ω U) (S : Shop ω U) (s : BSt ω U) (c e : Nat) (v : Val U) (u : U), (s.cont c).core < s.cores.length → (s.cont e).core = (s.cont c).core →
+  (∀ l, v ≠ .list l) → W.callable u = true → S.fileType u = false → ∀ s', checkType W S ((f ω U c v (.other u) s).2.core e) v s' = (.ok (), s')
+theorem registerLaw : RegisterLaw fun _ _ _ => registerType := by
+  intro ω U _ W S s c e v u hc he hv h1 h2 s'
+  have one (key : TKey U) (hk : keyOf v = some key) : checkType W S ((registerType c v (.other u) s).2.core e) v s' = (.ok (), s') := by
+    have hd : ((registerType c v (.other u) s).2.core e).types.lookup key = some (.val (.other u)) := by
+      unfold registerType; rw [hk]
+      show ((s.onCore c _).core e).types.lookup key = _
+      unfold BSt.core BSt.onCore
+      show ((s.cores.modify (s.cont c).core _)[(s.cont e).core]?.getD {}).types.lookup key = _
+      rw [he, List.getElem?_modify, List.getElem?_eq_getElem hc]
+      simp [lookup_put]
+    unfold checkType; rw [hk]; dsimp only; rw [hd]; simp [h1, h2]; rfl
+  cases v with
+  | list l => exact absurd rfl (hv l)
+  | _ => exact one _ rfl
+/-- `_SubParsersAction(...)` as a constructor: a keyword that it does not know, or no `prog` or `parser_class`, is a TypeError; else these attributes, with `_color` True. -/
+def ParsersMade : Prop := ∀ (ω U : Type) [DecidableEq U] (W : World ω U) (S : Shop ω U) (opts : List PStr) (kw : Attrs U) (s : BSt ω U), construct W S .parsers opts kw s =
+  if (∃ q ∈ kw, q.1 ∉ ["dest", "prog", "parser_class", "required", "help", "metavar"]) ∨ (kw.lookup "prog").isNone ∨ (kw.lookup "parser_class").isNone then (.error (.py "TypeError" (cs "~")), s)
+  else (.ok ⟨.parsers, opts, [("dest", (kw.lookup "dest").getD (.str SUPPRESS)), ("nargs", .str (cs "A...")), ("const", .none), ("default", .none), ("type", .none), ("choices", .list []), ("required", (kw.lookup "required").getD (.bool false)),
+    ("help", attr kw "help"), ("metavar", attr kw "metavar"), ("deprecated", .bool false), ("prog", attr kw "prog"), ("parser_class", attr kw "parser_class"), ("color", .bool true)], 0⟩, s)
+theorem parsersMade : ParsersMade := by
+  intro ω U _ W S opts kw s
+  have e : (∃ q ∈ kw, q.1 ≠ "dest" ∧ q.1 ∉ accepts (.parsers : Cls U)) ↔ ∃ q ∈ kw, q.1 ∉ ["dest", "prog", "parser_class", "required", "help", "metavar"] := by
+    constructor <;> rintro ⟨q, h1, h2⟩ <;> refine ⟨q, h1, ?_⟩ <;> simp_all [accepts]
+  unfold construct; dsimp only
+  by_cases h : ∃ q ∈ kw, q.1 ∉ ["dest", "prog", "parser_class", "required", "help", "metavar"]
+  · rw [if_pos (e.2 h), if_pos (.inl h)]; rfl
+  · rw [if_neg (fun g => h (e.1 g))]
+    by_cases g : (kw.lookup "prog").isNone ∨ (kw.lookup "parser_class").isNone
+    · rw [if_pos g, if_pos (.inr g)]; rfl
+    · rw [if_neg g, if_neg (by rintro (x | x); exact h x; exact g x)]; rfl
+
 /-! ### Groups -/
 
-/-- The new container shares the lists, dicts and registries of `c`, and has its prefix characters and `argument_default`, and its conflict handler, if none is given. The handler is checked first. -/
-def NewGroupIs (c : Nat) (sort : Sort_) (title : Option PStr) (description : Val U) (handler : Option PStr) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) : Prop :=
+/-- With `prefix_chars` the DeprecationWarning is first, and nothing is made if it raises. Then the handler is checked. The new container shares the lists, dicts and registries of `c`, and has its conflict handler, prefix characters and `argument_default`, each unless it is given, and the title and description. -/
+def NewGroupIs (c : Nat) (sort : Sort_) (o : GOpts U) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) : Prop :=
   let p := s.cont c
-  HandlerIs (handler.getD p.handler) s R fun _ s => k s.conts.length { s with
-    conts := s.conts ++ [⟨sort, p.core, p.chars, handler.getD p.handler, p.argDefault, title, description, [], [], 0, 0, none⟩] }
+  let made (s : BSt ω U) := HandlerIs (o.handler.getD p.handler) s R fun _ s => k s.conts.length { s with
+    conts := s.conts ++ [⟨sort, p.core, o.chars.getD p.chars, o.handler.getD p.handler, o.argDefault.getD p.argDefault, o.title, o.description, [], [], 0, 0, none, [], .none⟩] }
+  match o.chars with
+  | some _ => Then (call (S.host.warn (cs "The use of the undocumented 'prefix_chars' parameter in ArgumentParser.add_argument_group() is deprecated.") "DeprecationWarning" 3) s) R fun _ s => made s
+  | none => made s
 theorem handler_same (h : PStr) (s : BSt ω U) (b : Bool) (s' : BSt ω U) (e : getHandler h s = (.ok b, s')) : s' = s := by
   unfold getHandler at e
   split at e
@@ -155,19 +194,37 @@ theorem handler_same (h : PStr) (s : BSt ω U) (b : Bool) (s' : BSt ω U) (e : g
   · split at e
     · cases e; rfl
     · cases e
-theorem newGroup_iff (c : Nat) (sort : Sort_) (title : Option PStr) (description : Val U) (handler : Option PStr) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) :
-    NewGroupIs c sort title description handler s R k ↔ Then (newGroup c sort title description handler s) R k := by
-  unfold NewGroupIs newGroup; stepsB
-  rw [handler_iff]
-  rcases h : getHandler (handler.getD (s.cont c).handler) s with ⟨e | b, s'⟩
-  · rw [then_error, then_error]
-  · rw [then_ok, then_ok, handler_same _ _ _ _ h]
+theorem newGroup_iff (c : Nat) (sort : Sort_) (o : GOpts U) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) :
+    NewGroupIs S c sort o s R k ↔ Then (newGroup S c sort o s) R k := by
+  have made (p : Cont U) (s : BSt ω U) (hp : s.cont c = p) : (HandlerIs (o.handler.getD p.handler) s R fun _ s => k s.conts.length { s with
+      conts := s.conts ++ [⟨sort, p.core, o.chars.getD p.chars, o.handler.getD p.handler, o.argDefault.getD p.argDefault, o.title, o.description, [], [], 0, 0, none, [], .none⟩] }) ↔
+      Then (getHandler (o.handler.getD (s.cont c).handler) s) R fun _ s' => k s.conts.length { s' with
+        conts := s'.conts ++ [⟨sort, (s.cont c).core, o.chars.getD (s.cont c).chars, o.handler.getD (s.cont c).handler, o.argDefault.getD (s.cont c).argDefault, o.title, o.description, [], [], 0, 0, none, [], .none⟩] } := by
+    subst hp
+    rw [handler_iff]
+    rcases h : getHandler (o.handler.getD (s.cont c).handler) s with ⟨e | b, s'⟩
+    · rw [then_error, then_error]
+    · rw [then_ok, then_ok, handler_same _ _ _ _ h]
+  unfold NewGroupIs newGroup
+  cases h : o.chars with
+  | none =>
+    simp only [Option.isSome_none, Bool.false_eq_true, ite_false]; stepsB
+    simp only [h] at made; exact made _ s rfl
+  | some x =>
+    simp only [Option.isSome_some, ite_true]; stepsB
+    rcases hw : call (S.host.warn (cs "The use of the undocumented 'prefix_chars' parameter in ArgumentParser.add_argument_group() is deprecated.") "DeprecationWarning" 3) s with ⟨e | b, s'⟩
+    · rw [then_error, then_error]
+    · rw [then_ok, then_ok]
+      have hc : s'.cont c = s.cont c := by
+        have h2 : (_, _).2 = s' := congrArg Prod.snd hw
+        rw [← h2]; rfl
+      simp only [h] at made; exact made _ s' hc
 /-- Only a parser has argument groups; the group is the last of `_action_groups`. -/
-def AddGroupIs (c : Nat) (title : Option PStr) (description : Val U) (handler : Option PStr) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) : Prop :=
-  if (s.cont c).sort = .parser then NewGroupIs c .group title description handler s R fun g s => k g (s.onCont c fun p => { p with groups := p.groups ++ [g] })
+def AddGroupIs (c : Nat) (o : GOpts U) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) : Prop :=
+  if (s.cont c).sort = .parser then NewGroupIs S c .group o s R fun g s => k g (s.onCont c fun p => { p with groups := p.groups ++ [g] })
   else R = (.error (.py "ValueError" (cs "argument groups cannot be nested")), s)
-theorem addGroup_iff (c : Nat) (title : Option PStr) (description : Val U) (handler : Option PStr) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) :
-    AddGroupIs c title description handler s R k ↔ Then (addGroup c title description handler s) R k := by
+theorem addGroup_iff (c : Nat) (o : GOpts U) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) :
+    AddGroupIs S c o s R k ↔ Then (addGroup S c o s) R k := by
   unfold AddGroupIs addGroup; stepsB
   exact ite_iff (newGroup_iff ..) Iff.rfl
 instance (s : Sort_) : Decidable (∃ p r, s = .mutex p r) := match s with
@@ -177,8 +234,8 @@ instance (s : Sort_) : Decidable (∃ p r, s = .mutex p r) := match s with
 /-- An exclusive group takes no exclusive group; else the new one is the last of the shared `_mutually_exclusive_groups`. -/
 def AddMutexIs (c : Nat) (required : Bool) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) : Prop :=
   if ∃ p r, (s.cont c).sort = .mutex p r then R = (.error (.py "ValueError" (cs "mutually exclusive groups cannot be nested")), s)
-  else NewGroupIs c (.mutex c required) none .none none s R fun g s => k g (s.onCore c fun d => { d with mutex := d.mutex ++ [g] })
-theorem addMutex_iff (c : Nat) (required : Bool) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) : AddMutexIs c required s R k ↔ Then (addMutex c required s) R k := by
+  else NewGroupIs S c (.mutex c required) {} s R fun g s => k g (s.onCore c fun d => { d with mutex := d.mutex ++ [g] })
+theorem addMutex_iff (c : Nat) (required : Bool) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) : AddMutexIs S c required s R k ↔ Then (addMutex S c required s) R k := by
   unfold AddMutexIs addMutex; stepsB
   cases (s.cont c).sort with
   | mutex p r => dsimp only; stepsB; rw [if_pos ⟨p, r, rfl⟩]
@@ -227,7 +284,7 @@ def CopyGroupsIs (c : Nat) : List Nat → List (Option PStr × Nat) → List (Na
     let next (y : Nat) (m : List (Option PStr × Nat)) (s : BSt ω U) := CopyGroupsIs c l m (q.gacts.foldl (fun g a => put a y g) g) s R k
     match m.lookup q.title with
     | some y => next y m s
-    | none => AddGroupIs c q.title q.description (some q.handler) s R fun y s => next y (m ++ [(q.title, y)]) s
+    | none => AddGroupIs S c { title := q.title, description := q.description, handler := some q.handler } s R fun y s => next y (m ++ [(q.title, y)]) s
 theorem lookup_append_new {K A : Type} [BEq K] [LawfulBEq K] (k : K) (v : A) : ∀ l : List (K × A), l.lookup k = none → (l ++ [(k, v)]).lookup k = some v
   | [], _ => by simp [List.lookup]
   | (a, b) :: l, h => by
@@ -237,7 +294,7 @@ theorem lookup_append_new {K A : Type} [BEq K] [LawfulBEq K] (k : K) (v : A) : �
     | true => rw [g] at h; cases h
     | false => rw [g] at h; exact lookup_append_new k v l h
 theorem copyGroups_iff (c : Nat) : ∀ (l : List Nat) (m : List (Option PStr × Nat)) (g : List (Nat × Nat)) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : List (Option PStr × Nat) → List (Nat × Nat) → BSt ω U → Prop),
-    CopyGroupsIs c l m g s R k ↔ Then (copyGroups c l m g s) R fun r s => k r.1 r.2 s
+    CopyGroupsIs S c l m g s R k ↔ Then (copyGroups S c l m g s) R fun r s => k r.1 r.2 s
   | [], m, g, s, R, k => by unfold CopyGroupsIs copyGroups; stepsB
   | x :: l, m, g, s, R, k => by
     unfold CopyGroupsIs copyGroups; stepsB
@@ -254,9 +311,9 @@ def CopyMutexIs (c other : Nat) (m : List (Option PStr × Nat)) : List Nat → L
   | [], g, s, _, k => k g s
   | x :: l, g, s, R, k =>
     let (p, r) := match (s.cont x).sort with | .mutex p r => (p, r) | _ => (other, false)
-    AddMutexIs (if p = other then c else (m.lookup (s.cont p).title).getD 0) r s R fun y s' => CopyMutexIs c other m l ((s.cont x).gacts.foldl (fun g a => put a y g) g) s' R k
+    AddMutexIs S (if p = other then c else (m.lookup (s.cont p).title).getD 0) r s R fun y s' => CopyMutexIs c other m l ((s.cont x).gacts.foldl (fun g a => put a y g) g) s' R k
 theorem copyMutex_iff (c other : Nat) (m : List (Option PStr × Nat)) : ∀ (l : List Nat) (g : List (Nat × Nat)) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : List (Nat × Nat) → BSt ω U → Prop),
-    CopyMutexIs c other m l g s R k ↔ Then (copyMutex c other m l g s) R k
+    CopyMutexIs S c other m l g s R k ↔ Then (copyMutex S c other m l g s) R k
   | [], g, s, R, k => by unfold CopyMutexIs copyMutex; stepsB
   | x :: l, g, s, R, k => by
     unfold CopyMutexIs copyMutex; stepsB
@@ -266,9 +323,9 @@ theorem copyMutex_iff (c other : Nat) (m : List (Option PStr × Nat)) : ∀ (l :
 def ContainerIs (c other : Nat) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : BSt ω U → Prop) : Prop :=
   match titles s (s.cont c).groups [] with
   | .error t => R = (.error (.py "ValueError" (cs "cannot merge actions - two groups are named " ++ titleText t)), s)
-  | .ok m => CopyGroupsIs c (s.cont other).groups m [] s R fun m g s1 => CopyMutexIs c other m (s.core other).mutex g s1 R fun g s2 =>
+  | .ok m => CopyGroupsIs S c (s.cont other).groups m [] s R fun m g s1 => CopyMutexIs S c other m (s.core other).mutex g s1 R fun g s2 =>
     EachB (fun a s R k => AddIs W a ((g.lookup a).getD c) s R k) (s2.core other).acts s2 R k
-theorem container_iff (c other : Nat) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : BSt ω U → Prop) : ContainerIs W c other s R k ↔ Then (addContainer W c other s) R fun _ s => k s := by
+theorem container_iff (c other : Nat) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : BSt ω U → Prop) : ContainerIs W S c other s R k ↔ Then (addContainer W S c other s) R fun _ s => k s := by
   unfold ContainerIs addContainer; stepsB
   split
   · next t h => rw [h]; dsimp only; stepsB
@@ -281,27 +338,41 @@ theorem container_iff (c other : Nat) (s : BSt ω U) (R : Out (Exc U) (BSt ω U)
 
 /-! ### The parser -/
 
-/-- One parent: its actions, and then its `_defaults` over those of the parser. -/
-def ParentIs (p q : Nat) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : BSt ω U → Prop) : Prop :=
-  ContainerIs W p q s R fun s => k (s.onCore p fun d => { d with defaults := (s.core q).defaults.foldl (fun d r => put r.1 r.2 d) d.defaults })
-theorem parent_iff (p q : Nat) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : BSt ω U → Prop) : ParentIs W p q s R k ↔ Then (newParser.parent W p q s) R fun _ s => k s := by
-  unfold ParentIs newParser.parent; stepsB; exact container_iff ..
+/-- One parent. Anything but a parser, a group too, is a TypeError; what the parents before it gave stays. Else its actions, and then its `_defaults` over those of the parser. -/
+def ParentIs (p : Nat) (q : Option Nat) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : BSt ω U → Prop) : Prop :=
+  let bad := R = (.error (.py "TypeError" (cs "parents must be a list of ArgumentParser")), s)
+  match q with
+  | none => bad
+  | some q => if (s.cont q).sort = .parser then
+      ContainerIs W S p q s R fun s => k (s.onCore p fun d => { d with defaults := (s.core q).defaults.foldl (fun d r => put r.1 r.2 d) d.defaults })
+    else bad
+theorem parent_iff (p : Nat) (q : Option Nat) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : BSt ω U → Prop) : ParentIs W S p q s R k ↔ Then (newParser.parent W S p q s) R fun _ s => k s := by
+  unfold ParentIs newParser.parent; stepsB
+  cases q with
+  | none => dsimp only [Option.filter]; stepsB
+  | some q =>
+    dsimp only [Option.filter]
+    by_cases h : (s.cont q).sort = .parser
+    · simp only [h, decide_true, ite_true]; unfold newParser.take; stepsB; exact container_iff ..
+    · simp only [h, decide_false, ite_false, Bool.false_eq_true]; stepsB
 def helpKw (U : Type) : Attrs U := [("action", .str (cs "help")), ("default", .str SUPPRESS), ("help", .str (cs "show this help message and exit"))]
 /-- The handler is checked before anything is made. Then a container with lists of its own, the twelve classes of actions, and the groups "positional arguments" and "options"; None stands for `_identity` as a type. The option for the help begins with `-` if that is a prefix character,
-else with the first one; without any, an IndexError, also if there is no help. Then the parents, in their order. -/
-def ParserIs (o : Opts_ U) (parents : List Nat) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) : Prop :=
+else with the first one; without any, an IndexError, also if there is no help. Then the parents, in their order. The parser keeps `prog`, from `_prog_name`, and nine arguments as they are; an exception of `_prog_name` comes before the groups. -/
+def ParserIs (o : Opts_ U) (parents : List (Option Nat)) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) : Prop :=
   HandlerIs o.handler s R fun _ s =>
   let p := s.conts.length
-  AddGroupIs p (some (cs "positional arguments")) .none none { s with
+  Then (lift (progName S.host o.prog) { s with
       cores := s.cores ++ [⟨[], [], [], false, [], registry, []⟩]
-      conts := s.conts ++ [⟨.parser, s.cores.length, o.chars, o.handler, o.argDefault, none, o.description, [], [], 0, 0, none⟩] } R fun a s =>
-  AddGroupIs p (some (cs "options")) .none none (s.onCont p fun c => { c with pos := a }) R fun b s =>
-  let s := (s.onCont p fun c => { c with opt := b }).onCore p fun d => { d with types := put none .ident d.types }
-  let rest (s : BSt ω U) := EachB (ParentIs W p) parents s R fun s => k p s
+      conts := s.conts ++ [⟨.parser, s.cores.length, o.chars, o.handler, o.argDefault, none, o.description, [], [], 0, 0, none, [], o.cls⟩] }) R fun prog s =>
+  AddGroupIs S p { title := some (cs "positional arguments") } (s.onCont p fun c => { c with attrs := [("prog", .str prog), ("usage", o.usage), ("epilog", o.epilog), ("formatter_class", o.formatter),
+      ("fromfile_prefix_chars", o.fromfile), ("add_help", .bool o.addHelp), ("allow_abbrev", o.abbrev_), ("exit_on_error", o.exitOnError), ("suggest_on_error", o.suggest), ("color", o.color)] }) R fun a s =>
+  AddGroupIs S p { title := some (cs "options") } (s.onCont p fun c => { c with pos := a }) R fun b s =>
+  let s := (s.onCont p fun c => { c with opt := b }).onCore p fun d => { d with types := put .none .ident d.types }
+  let rest (s : BSt ω U) := EachB (ParentIs W S p) parents s R fun s => k p s
   match (if 45 ∈ o.chars then some 45 else o.chars.head?) with
   | none => R = (.error (.py "IndexError" (cs "string index out of range")), s)
   | some d => if o.addHelp then ArgIs W S p [[d, 104], [d, d, 104, 101, 108, 112]] (helpKw U) s R fun _ s => rest s else rest s
-theorem parser_iff (o : Opts_ U) (parents : List Nat) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) : ParserIs W S o parents s R k ↔ Then (newParser W S o parents s) R k := by
+theorem parser_iff (o : Opts_ U) (parents : List (Option Nat)) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) : ParserIs W S o parents s R k ↔ Then (newParser W S o parents s) R k := by
   have hh : cs "h" = [104] := by decide
   have he : cs "help" = [104, 101, 108, 112] := by decide
   unfold ParserIs newParser; stepsB
@@ -309,6 +380,7 @@ theorem parser_iff (o : Opts_ U) (parents : List Nat) (s : BSt ω U) (R : Out (E
   rcases h : getHandler o.handler s with ⟨e | b, s'⟩
   · rw [then_error, then_error]
   · rw [then_ok, then_ok, handler_same _ _ _ _ h]
+    refine then_congr fun prog s => ?_
     rw [addGroup_iff]
     refine then_congr fun a s => ?_
     rw [addGroup_iff]
@@ -318,9 +390,9 @@ theorem parser_iff (o : Opts_ U) (parents : List Nat) (s : BSt ω U) (R : Out (E
     | none => dsimp only; stepsB
     | some d =>
       dsimp only; stepsB
-      refine ite_iff ?_ (eachB_iff (fun q s R k => parent_iff W _ q s R k) _ _ R _)
+      refine ite_iff ?_ (eachB_iff (fun q s R k => parent_iff W S _ q s R k) _ _ R _)
       rw [arg_iff, hh, he]
-      exact then_congr fun _ s => eachB_iff (fun q s R k => parent_iff W _ q s R k) _ _ R _
+      exact then_congr fun _ s => eachB_iff (fun q s R k => parent_iff W S _ q s R k) _ _ R _
 /-- `_get_optional_actions` and `_get_positional_actions`: the actions with, and those without option strings, in their order. -/
 def ActionsLaw (o p : ∀ (ω U : Type), BSt ω U → Nat → List Nat) : Prop := ∀ (ω U : Type) (s : BSt ω U) (c : Nat),
   (o ω U s c).Sublist (s.core c).acts ∧ (p ω U s c).Sublist (s.core c).acts ∧ (∀ a ∈ o ω U s c, (s.act a).opts ≠ []) ∧ (∀ a ∈ p ω U s c, (s.act a).opts = []) ∧ (o ω U s c).length + (p ω U s c).length = (s.core c).acts.length
@@ -334,38 +406,61 @@ theorem actionsLaw : ActionsLaw (fun _ _ => optionalActions) (fun _ _ => positio
     induction (s.core c).acts with
     | nil => rfl
     | cons a l ih => by_cases h : (s.act a).opts = [] <;> simp [List.filter_cons, h] at ih ⊢ <;> omega
-/-- Once only. With a title or description the action has a group of its own, called "subcommands" if no title is given; else it is with the positionals. The prefix of the names is `prog`, else the usage for the required options, the positionals and the exclusive groups.
-The help is checked; then the action, whose `nargs` is `'A...'`, is added. `_subparsers` is set before all of this, and stays if it fails. -/
+/-- Once only. `parser_class` is the class of the parser, if it is not given. With a title or description the action has a group of its own, called "subcommands" if no title is given; else it is with the positionals. The prefix of the names is `prog`, else the usage, by the formatter and
+the name of the parser, for the required options, the positionals and the exclusive groups. The class of the action is that for `action`, without it the one registered for 'parsers', and it is called without option strings, with all other keywords. The action gets the `color` of the parser;
+the help is checked; then it is added. `_subparsers` is set before all of this, and stays if it fails. -/
 def SubsIs (c : Nat) (kw : Attrs U) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) : Prop :=
+  let P := s.cont c
+  let kw := if (kw.lookup "parser_class").isSome then kw else kw ++ [("parser_class", P.cls)]
   let rest (g : Nat) (s : BSt ω U) :=
     let s := s.onCont c fun p => { p with sub := some g }
     let kw := kw.filter fun q => q.1 ≠ "title" ∧ q.1 ≠ "description"
+    let d := s.core c
     let go (prog : Val U) (s : BSt ω U) :=
       let kw := put "prog" prog kw
-      if ∃ q ∈ kw, q.1 ≠ "dest" ∧ q.1 ∉ ["prog", "parser_class", "required", "help", "metavar"] then R = (.error (.py "TypeError" (cs "~")), s)
-      else
-        let n : Node U := ⟨.parsers, [], [("dest", (kw.lookup "dest").getD (.str SUPPRESS)), ("nargs", .str (cs "A...")), ("const", .none), ("default", .none), ("type", .none), ("choices", .list []),
-          ("required", (kw.lookup "required").getD (.bool false)), ("help", attr kw "help"), ("metavar", attr kw "metavar"), ("deprecated", .bool false), ("prog", prog)], 0⟩
+      ClassIs W S d ((kw.lookup "action").getD (.str (cs "parsers"))) s R fun cls s => match cls with
+      | none => R = (.error (.py "TypeError" (cs "~")), s)
+      | some cls => Then (construct W S cls [] (kw.filter fun q => q.1 ≠ "action") s) R fun n s =>
+        let n := { n with attrs := put "color" (attr P.attrs "color") n.attrs }
         HelpCheckIs W S c n s R fun s => AddIs W s.acts.length g { s with acts := s.acts ++ [n] } R fun s' => k s.acts.length s'
     let need := (optionalActions s c).filter fun a => truthy (attr (s.act a).attrs "required")
-    if isNone (attr kw "prog") then Then (call (S.usage c (need ++ positionalActions s c) (s.core c).mutex) s) R fun t s => go (.str t) s
+    if isNone (attr kw "prog") then Then (call (S.usage (attr P.attrs "formatter_class") (attr P.attrs "prog") (need ++ positionalActions s c) (s.core c).mutex) s) R fun t s => go (.str t) s
     else go (attr kw "prog") s
-  if (s.cont c).sub.isSome then R = (.error (.py "ValueError" (cs "cannot have multiple subparser arguments")), s)
+  if P.sub.isSome then R = (.error (.py "ValueError" (cs "cannot have multiple subparser arguments")), s)
   else if (kw.lookup "title").isSome ∨ (kw.lookup "description").isSome then
-    AddGroupIs c (match kw.lookup "title" with | some t => isStr t | none => some (cs "subcommands")) (attr kw "description") none s R rest
-  else rest (s.cont c).pos s
+    AddGroupIs S c { title := match kw.lookup "title" with | some t => isStr t | none => some (cs "subcommands"), description := attr kw "description" } s R rest
+  else rest P.pos s
 theorem subs_iff (c : Nat) (kw : Attrs U) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Nat → BSt ω U → Prop) : SubsIs W S c kw s R k ↔ Then (addSubparsers W S c kw s) R k := by
-  unfold SubsIs addSubparsers accepts; stepsB
+  have tail (P : Cont U) (g : Nat) (kw : Attrs U) (d : Core U) (s : BSt ω U) :
+      (ClassIs W S d ((kw.lookup "action").getD (.str (cs "parsers"))) s R fun cls s => match cls with
+        | none => R = (.error (.py "TypeError" (cs "~")), s)
+        | some cls => Then (construct W S cls [] (kw.filter fun q => q.1 ≠ "action") s) R fun n s =>
+          let n := { n with attrs := put "color" (attr P.attrs "color") n.attrs }
+          HelpCheckIs W S c n s R fun s => AddIs W s.acts.length g { s with acts := s.acts ++ [n] } R fun s' => k s.acts.length s') ↔
+      Then (actionClass W S d ((kw.lookup "action").getD (.str (cs "parsers"))) s) R fun cls s => Then ((match cls with
+        | none => errB "TypeError" (cs "~")
+        | some cls => do
+          let n ← construct W S cls [] (kw.filter fun q => q.1 ≠ "action")
+          let n := { n with attrs := put "color" (attr P.attrs "color") n.attrs }
+          checkHelp W S c n
+          let s ← getB
+          setB fun s => { s with acts := s.acts ++ [n] }
+          addAction W s.acts.length g
+          pure s.acts.length : BM ω U Nat) s) R k := by
+    rw [class_iff]
+    refine then_congr fun cls s => ?_
+    cases cls with
+    | none => dsimp only; stepsB
+    | some cls =>
+      dsimp only; stepsB
+      refine then_congr fun n s => ?_
+      rw [helpCheck_iff]
+      exact then_congr fun _ s => add_iff ..
+  unfold SubsIs addSubparsers; stepsB
   refine ite_iff Iff.rfl (ite_iff ?_ ?_)
   · rw [addGroup_iff]
-    refine then_congr fun g s => ite_iff (then_congr fun t s => ?_) ?_ <;>
-    · refine ite_iff Iff.rfl ?_
-      rw [helpCheck_iff]
-      exact then_congr fun _ s => add_iff ..
-  · refine ite_iff (then_congr fun t s => ?_) ?_ <;>
-    · refine ite_iff Iff.rfl ?_
-      rw [helpCheck_iff]
-      exact then_congr fun _ s => add_iff ..
+    exact then_congr fun g s => ite_iff (then_congr fun t s => tail _ _ _ _ _) (tail _ _ _ _ _)
+  · exact ite_iff (then_congr fun t s => tail _ _ _ _ _) (tail _ _ _ _ _)
 
 /-! ### Defaults and registries -/
 

@@ -173,45 +173,60 @@ theorem metaCheck_iff (c : Nat) (n : Node U) (s : BSt ω U) (R : Out (Exc U) (BS
 /-- What stands for the type: what is registered for it, or itself. `_identity` passes; a callable passes if it is not the class `FileType`; anything else is a TypeError with its repr. A list cannot be looked up. -/
 def TypeCheckIs (d : Core U) (t : Val U) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : BSt ω U → Prop) : Prop :=
   let no (r : PStr) (s : BSt ω U) := R = (.error (.py "TypeError" (r ++ cs " is not callable")), s)
-  let obj : TyFn U → Prop := fun
+  let obj : TVal U → Prop := fun
     | .ident => k s
-    | .obj none => no (cs "None") s
-    | .obj (some u) => if W.callable u ∧ ¬ S.fileType u then k s else Then (call (W.repr u) s) R fun r s =>
+    | .val (.other u) => if W.callable u ∧ ¬ S.fileType u then k s else Then (call (W.repr u) s) R fun r s =>
         if W.callable u then R = (.error (.py "TypeError" (r ++ cs " is a FileType class object, instance of it must be passed")), s) else no r s
+    | .val v => Then (lift (reprM W v) s) R no
   match t with
-  | .none => obj ((d.types.lookup none).getD (.obj none))
-  | .other u => obj ((d.types.lookup (some u)).getD (.obj (some u)))
-  | .list _ => R = (.error (.py "TypeError" (cs "~")), s)
-  | t => Then (lift (reprM W t) s) R no
+  | .none => obj ((d.types.lookup .none).getD (.val t))
+  | .bool b => obj ((d.types.lookup (.int (if b then 1 else 0))).getD (.val t))
+  | .int n => obj ((d.types.lookup (.int n)).getD (.val t))
+  | .str n => obj ((d.types.lookup (.str n)).getD (.val t))
+  | .other u => obj ((d.types.lookup (.obj u)).getD (.val t))
+  | .list _ => R = (.error (.py "TypeError" (cs "cannot use 'list' as a dict key (unhashable type: 'list')")), s)
 theorem typeCheck_iff (d : Core U) (t : Val U) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : BSt ω U → Prop) : TypeCheckIs W S d t s R k ↔ Then (checkType W S d t s) R fun _ s => k s := by
   unfold TypeCheckIs checkType
-  have none_ : cs "None" ++ cs " is not callable" = cs "None is not callable" := by decide
-  have h : ∀ f : TyFn U, _ := fun f => by
-    exact show (match f with
+  have h : ∀ (key : TKey U) (t : Val U), (match (d.types.lookup key).getD (.val t) with
       | .ident => k s
-      | .obj none => R = (.error (.py "TypeError" (cs "None" ++ cs " is not callable")), s)
-      | .obj (some u) => if W.callable u ∧ ¬ S.fileType u then k s else Then (call (W.repr u) s) R fun r s =>
-          if W.callable u then R = (.error (.py "TypeError" (r ++ cs " is a FileType class object, instance of it must be passed")), s) else R = (.error (.py "TypeError" (r ++ cs " is not callable")), s) : Prop) ↔
-      Then ((match f with
+      | .val (.other u) => if W.callable u ∧ ¬ S.fileType u then k s else Then (call (W.repr u) s) R fun r s =>
+          if W.callable u then R = (.error (.py "TypeError" (r ++ cs " is a FileType class object, instance of it must be passed")), s) else R = (.error (.py "TypeError" (r ++ cs " is not callable")), s)
+      | .val v => Then (lift (reprM W v) s) R fun r s => R = (.error (.py "TypeError" (r ++ cs " is not callable")), s) : Prop) ↔
+      Then ((match (d.types.lookup key).getD (.val t) with
         | .ident => pure ()
-        | .obj none => errB "TypeError" (cs "None is not callable")
-        | .obj (some u) => if ¬ W.callable u then (do
+        | .val (.other u) => if ¬ W.callable u then (do
               let r ← call (W.repr u)
               errB "TypeError" (r ++ cs " is not callable"))
             else if S.fileType u then (do
               let r ← call (W.repr u)
               errB "TypeError" (r ++ cs " is a FileType class object, instance of it must be passed"))
-            else pure () : BM ω U Unit) s) R fun _ s => k s from by
-        rcases f with _ | _ | u
-        · dsimp only; stepsB
-        · dsimp only; stepsB; rw [none_]
-        · dsimp only; stepsB
-          cases W.callable u <;> cases S.fileType u <;> simp
+            else pure ()
+        | .val v => (do
+              let r ← lift (reprM W v)
+              errB "TypeError" (r ++ cs " is not callable")) : BM ω U Unit) s) R fun _ s => k s := by
+    intro key t
+    rcases (d.types.lookup key).getD (.val t) with _ | v
+    · dsimp only; stepsB
+    · cases v with
+      | other u =>
+        dsimp only; stepsB
+        cases W.callable u <;> cases S.fileType u <;> simp
+      | _ => dsimp only; stepsB
   cases t with
-  | none => exact h _
-  | other u => exact h _
-  | list l => dsimp only; stepsB
-  | _ => dsimp only; stepsB
+  | none => exact h .none _
+  | bool b => cases b <;> exact h _ _
+  | int n => exact h (.int n) _
+  | str n => exact h (.str n) _
+  | other u => exact h (.obj u) _
+  | list l => dsimp only [keyOf]; stepsB; rfl
+/-- What is there for `action`: a list is a TypeError; none for what is no class. -/
+def ClassIs (d : Core U) (v : Val U) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Option (Cls U) → BSt ω U → Prop) : Prop := match v with
+  | .list _ => R = (.error (.py "TypeError" (cs "cannot use 'list' as a dict key (unhashable type: 'list')")), s)
+  | v => k (findClass W S d v) s
+theorem class_iff (d : Core U) (v : Val U) (s : BSt ω U) (R : Out (Exc U) (BSt ω U) β) (k : Option (Cls U) → BSt ω U → Prop) : ClassIs W S d v s R k ↔ Then (actionClass W S d v s) R k := by
+  unfold ClassIs actionClass
+  cases v <;> dsimp only <;> stepsB
+  rfl
 /-- The dest of option strings: that of the first with two prefix characters and more than two in all; else of the first with more than two; else of the first. The prefix characters go from its left end. -/
 def destOf (chars : PStr) (args : List PStr) : Option PStr :=
   ((args.find? fun o => decide (2 < o.length ∧ o[1]?.getD 0 ∈ chars)).or ((args.find? fun o => decide (2 < o.length)).or args.head?)).map fun o => o.dropWhile fun c => decide (c ∈ chars)
