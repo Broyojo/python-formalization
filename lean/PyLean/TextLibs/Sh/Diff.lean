@@ -101,10 +101,11 @@ def table (fn : String) (a : List V) : Option (M St V V) :=
   | "which" => which W (v 0) ((o 1).getD (.int 1)) ((o 2).getD W.none)
   | "__getattr__" => moduleGetattr W (v 0)
   | _ => none
-def run (fn : String) (j : Json) : Except String Json :=
+def runWith (table : String → List V → Option (M St V V)) (fn : String) (j : Json) : Except String Json :=
   match table ((fn.drop 3).toString) ((jList (fld j "args")).map vJ) with
   | none => throw s!"no {fn}"
   | some m =>
     let r := m { tape := (jList (fld j "tape")).map itemJ }
     return Json.mkObj [("ok", toJson [(match r.1 with | .ok v => Json.mkObj [("v", jV v)] | .error e => Json.mkObj [("r", jV e)]), toJson (r.2.log.map fun x => toJson [toJson x.1, toJson (x.2.map jV)])])]
+def run : String → Json → Except String Json := runWith table
 end PyLean.TextLibs.Sh

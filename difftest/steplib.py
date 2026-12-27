@@ -20,6 +20,7 @@ class S:
 T = lambda s: [ord(c) for c in s]
 NONE = {"a": [0, []]}
 LEFT = {"a": [12, []]}
+ANY = object()
 
 
 def nm(x):
@@ -27,6 +28,10 @@ def nm(x):
         return repr(x)
     if isinstance(x, tuple):
         return "(" + ", ".join(map(nm, x)) + ")"
+    if isinstance(x, Ob) and x.n in S.cfg.types:
+        return S.cfg.types[x.n]
+    if isinstance(x, Ob):
+        return "_"
     return x._p if isinstance(x, Mod) else x.__name__ if hasattr(x, "__name__") and not isinstance(x, (Ob, XBase)) else "_"
 
 
@@ -39,14 +44,20 @@ def enc(x):
         return {"i": x}
     if type(x) is str:
         return {"a": [2, T(x)]}
-    if isinstance(x, Ob):
+    if type(x) is bytes:
+        return {"a": [4, T(repr(x))]}
+    if isinstance(x, Ob) and x.n in S.cfg.types:
+        return {"a": [4, T(S.cfg.types[x.n])]}
+    if isinstance(x, (Ob, Kw)):
         return {"a": [3, [x.n]]}
     if isinstance(x, Mod):
         return {"a": [4, T(x._p)]}
     if isinstance(x, XBase):
         return {"l": [10, T(type(x).__name__), [{"a": [3, [x.n]]}]]} if x.n is not None else {"l": [9, T(type(x).__name__), [enc(a) for a in BaseException.args.__get__(x)]]}
-    if type(x) in (tuple, list):
-        return {"l": [6 if type(x) is tuple else 7, [], [enc(a) for a in x]]}
+    if isinstance(x, (tuple, list)):
+        return {"l": [6 if isinstance(x, tuple) else 7, [], [enc(a) for a in x]]}
+    if type(x) is dict and S.cfg.dicts:
+        return {"l": [8, T("{" + ", ".join(f"{k!r}: _" for k in x) + "}"), [enc(v) for v in x.values()]]}
     if type(x) is dict:
         return {"l": [13, [], [enc(a) for a in x.items()]]}
     if isinstance(x, types.FunctionType):
@@ -60,8 +71,8 @@ def flush():
     """`global X; X = v` is not seen when it happens, but before the next step."""
     for k, v in list(S.cfg.stores.items()):
         if dict.__contains__(S.G, k):
-            v = dict.pop(S.G, k)
-            S.log.append([f"{k} = {v!r}", []])
+            w = dict.pop(S.G, k)
+            S.log.append([f"{k} = _", [enc(w)]] if v is ANY else [f"{k} = {v!r}", []])
             S.tape.append({})
 
 
@@ -106,10 +117,15 @@ class Ob:
     """An object that nothing is known of"""
     __slots__ = ("n",)
 
+    def __getattribute__(self, k):
+        return step(".__class__", [self]) if k == "__class__" and "__class__" in S.cfg.dunder else object.__getattribute__(self, k)
+
     def __getattr__(self, k):
-        if k.startswith("__") and k != "__traceback__":
-            raise AttributeError(k)
         c = S.cfg
+        if k.startswith("__") and k != "__traceback__" and k not in c.dunder:
+            raise AttributeError(k)
+        if k in c.star:
+            return lambda *a: step(f"_.{k}(*_)", [self, *a])
         if k in c.methods:
             return lambda *a, **kw: step(f"_.{k}({sig(a, kw)})", [self, *a, *kw.values()])
         return step(c.attrs.get(k, "." + k), [self])
@@ -117,9 +133,12 @@ class Ob:
     def __setattr__(self, k, v):
         step(f".{k}=", [self, v])
 
+    def __delattr__(self, k):
+        quiet(f"del _.{k}", [self])
+
     __call__ = lambda s, *a, **kw: step(f"_({sig(a, kw)})", [s, *a, *kw.values()])
     __enter__ = lambda s: step("_.__enter__()", [s])
-    __exit__ = lambda s, *a: quiet("_.__exit__()", [s])
+    __exit__ = lambda s, *a: step("_.__exit__(_, _, _)", [s, *a]) if S.cfg.exits else quiet("_.__exit__()", [s])
     __eq__ = lambda s, o: step("_ == _", [s, o], "b")
     __ne__ = lambda s, o: step("_ != _", [s, o], "b")
     __lt__ = lambda s, o: step("_ < _", [s, o], "b")
@@ -132,7 +151,7 @@ class Ob:
     __str__ = lambda s: step("text", [s], "t")
     __format__ = lambda s, f: str(s)
     __repr__ = lambda s: step("repr", [s], "t")
-    __iter__ = lambda s: s
+    __iter__ = lambda s: step("iter(_)", [s]) if S.cfg.iters else s
     __next__ = lambda s: step("next", [s], "next")
     __contains__ = lambda s, x: step("_ in _", [x, s], "b")
     __add__ = lambda s, o: step("_ + _", [s, o])
@@ -141,12 +160,16 @@ class Ob:
     __mul__ = lambda s, o: step("_ * _", [s, o])
     __and__ = lambda s, o: step("_ & _", [s, o])
     __or__ = lambda s, o: step("_ | _", [s, o])
+    __invert__ = lambda s: step("~_", [s])
     __ior__ = lambda s, o: step("_ |= _", [s, o])
     __iadd__ = lambda s, o: step("_ += _", [s, o])
 
     def __getitem__(self, i):
         if isinstance(i, slice):
-            assert i.start is None and i.step is None
+            assert i.step is None
+            if i.stop is None:
+                return step("_[_:]", [self, i.start])
+            assert i.start is None
             return step("_[:_]", [self, i.stop])
         return step("_[_]", [self, i])
 
@@ -169,6 +192,21 @@ objs = lambda k=4: [obj() for _ in range(S.rng.randrange(k))]
 sig = lambda a, kw: ", ".join(["_"] * len(a) + [f"{k}=_" for k in kw])
 
 
+class Kw(dict):
+    """A dict that is only passed on as `**d` or asked for a key"""
+
+    def __init__(self, n):
+        dict.__init__(self, _kw=self)
+        self.n = n
+
+    __getitem__ = lambda s, k: dict.__getitem__(s, k) if k == "_kw" else step("_[_]", [s, k])
+
+
+class Lst(list):
+    """A list whose text is a step"""
+    __str__ = lambda s: step("text", [s], "t")
+
+
 class Mod:
     """A module, function or constant of the outside, known by its name"""
     __slots__ = ("_p",)
@@ -188,7 +226,13 @@ class Mod:
             raise AttributeError(k)
         return X[p] if p in X else c.consts[p] if p in c.consts else step(p) if p in c.globs else Mod(p)
 
-    __call__ = lambda s, *a, **kw: step(f"{s._p}({sig(a, kw)})", [*a, *kw.values()])
+    def __call__(self, *a, **kw):
+        if self._p in S.cfg.fakes:
+            return S.cfg.fakes[self._p](*a, **kw)
+        if "_kw" in kw:
+            return step(f"{self._p}(**_)", [kw["_kw"]])
+        return step(f"{self._p}({sig(a, kw)})", [*a, *kw.values()])
+
     __eq__ = lambda s, o: s._p == o._p if isinstance(o, Mod) else step(f"{s._p} == {o!r}", [], "b") if isinstance(o, str) else NotImplemented
     __hash__ = lambda s: hash(s._p)
     __rand__ = lambda s, o: step("_ & _", [o, s])
@@ -254,7 +298,7 @@ class Globals(dict):
         if k == "hasattr":
             return lambda o, n: hasattr(o, n) if isinstance(o, types.ModuleType) else step(f"hasattr({nm(o)}, {n!r})", [o] if nm(o) == "_" else [], "b")
         if k == "getattr":
-            return lambda o, n, *d: getattr(o, n, *d) if isinstance(o, types.ModuleType) else step(f"getattr({nm(o)}, {', '.join([repr(n), *map(nm, d)])})", [o] if nm(o) == "_" else [])
+            return lambda o, n, *d: getattr(o, n, *d) if isinstance(o, types.ModuleType) else step("getattr(_, _)", [o, n]) if isinstance(n, Ob) else step(f"getattr(_, {n!r}, _)", [o, *d]) if d and isinstance(d[0], Ob) else step(f"getattr({nm(o)}, {', '.join([repr(n), *map(nm, d)])})", [o] if nm(o) == "_" else [])
         if k in c.native:
             return getattr(builtins, k)
         v = c.module.__dict__[k] if k in c.module.__dict__ else getattr(builtins, k)
@@ -270,6 +314,8 @@ class Cfg:
         self.module, self.outside = module, outside
         self.kinds, self.odds, self.ints, self.items, self.attrs, self.consts, self.given, self.stores, self.names, self.real = {}, {}, {}, {}, {}, {}, {}, {}, {}, set()
         self.methods, self.globs, self.never, self.native = set(), set(), {"_.__exit__()"}, set()
+        self.types, self.dunder, self.star, self.fakes = {}, set(), set(), {}
+        self.dicts = self.exits = self.iters = False
         self.raises = ["OSError"]
         self.__dict__.update(kw)
 
