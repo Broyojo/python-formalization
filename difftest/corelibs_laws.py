@@ -411,9 +411,46 @@ def law_partial(rng):
         assert (good(p, *b, **m) is not None) == (good(function(g), *b, **m) is not None and not any(n in m for n in taken))
 
 
+class Meta:
+    """An object whose repr is an expression that gives an equal one."""
+    def __init__(self, n):
+        self.n = n
+
+    def __repr__(self):
+        return f"Meta({self.n!r})"
+
+    def __eq__(self, other):
+        return type(other) is Meta and other.n == self.n
+
+    __hash__ = None
+
+
+def rand_value(rng, depth=2):
+    c = rng.randrange(9 if depth else 6)
+    if c < 6:
+        return [rng.randrange(-9, 9), rng.choice(["", "a, b", "/", "*", "->", "'\"", "=x", "\n)", "é"]), None, rng.choice([True, ...]), rng.choice([-0.5, 2j, 1e300]), Meta(rng.randrange(3))][c]
+    l = [rand_value(rng, depth - 1) for _ in range(rng.randrange(3))]
+    return [l, tuple(l), dict(enumerate(l))][c - 6]
+
+
+def law_sig_text(rng):
+    """The text of a signature after `def f` is a function with an equal signature."""
+    def ann():
+        return rng.choice([EMPTY, EMPTY, int, str, list[int], int | None, dict[str, int], "a, b", "T", 3, None, Meta(1)])
+    s = rand_sig(rng, ["a", "é", "match", "_", "x1"])
+    s = inspect.Signature([p.replace(annotation=ann(), default=EMPTY if p.default is EMPTY else rand_value(rng)) for p in s.parameters.values()], return_annotation=ann())
+    ns = {"Meta": Meta, "__name__": __name__}
+    exec(f"def f{s}: pass", ns)
+    assert inspect.signature(ns["f"]) == s
+    ns.pop("f")
+    exec(f"def f{s.format(max_width=rng.randrange(40))}: pass", ns)
+    assert inspect.signature(ns["f"]) == s
+
+
 LAWS = {"http-chunked-law": (law_chunked, 1), "http-length-law": (law_length, 1), "http-writes-law": (law_writes, 1), "http-head-law": (law_head, 1), "http-order-law": (law_order, 1),
         "dis-oparg-law": (law_dis_oparg, 1), "dis-table-law": (law_dis_table, 1), "dis-gaps-law": (law_dis_gaps, 1), "dis-agree-law": (law_dis_agree, 1),
-        "inspect-bind-exact-law": (law_bind_exact, 9), "inspect-partial-calls-law": (law_partial, 9)}
+        "inspect-bind-exact-law": (law_bind_exact, 9), "inspect-partial-calls-law": (law_partial, 9),
+        "inspect-signature-text-law": (law_sig_text, 9)}
 
 if __name__ == "__main__":
     lawtest.main(LAWS)

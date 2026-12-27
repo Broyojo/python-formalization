@@ -14,6 +14,7 @@ import PyLean.CoreLibs.InspectMod.ModuleReg
 import PyLean.CoreLibs.InspectMod.Classify
 import PyLean.CoreLibs.InspectMod.FromStrReg
 import PyLean.CoreLibs.InspectMod.PartialLaw
+import PyLean.CoreLibs.InspectMod.TextLaw
 
 /-! Lib/inspect.py. -/
 
@@ -472,8 +473,13 @@ def entries : List PyLean.Registry.Entry := [
     prop := ``BindExact, thm := some ``bindExact_proven, notes := "The call is the rule of the reference manual, as in the entry inspect-bind-law. Limits: finished parameters with the names of a def; no keyword comes twice. Also tested directly on CPython with real functions: difftest/corelibs_laws.py, inspect-bind-exact-law." },
   { id := "inspect-partial-calls-law", pyFile := "Lib/inspect.py"
     pyFns := ["_signature_get_partial", "Signature._bind"]
-    statement := "For g = signature(partial(f, *args, **kw)), where the signature of f is one that the constructor lets pass: the partial object accepts the call (*b, **m) if and only if g accepts it and no keyword of m names a positional-or-keyword parameter of f that args has filled. So g accepts every call that the object accepts, and too much only where f has **kwargs. Hypotheses: no argument is functools.Placeholder; no keyword of the partial object names an omitted positional-only parameter that has no default, or that comes behind another omitted one which no keyword names."
+    statement := "For g = signature(partial(f, *args, **kw)), where the signature of f is one that the constructor lets pass: the partial object accepts the call (*b, **m) if and only if g accepts it and no keyword of m names a positional-or-keyword parameter of f that args has filled. So g accepts every call that the object accepts. Hypotheses: no argument is functools.Placeholder; no keyword of the partial object names an omitted positional-only parameter that has no default, or that comes behind another omitted one which no keyword names."
     source := "Lib/inspect.py:1956-2044", status := .proven
-    prop := ``PartialLaw, thm := some ``partialLaw_proven, notes := "The hypothesis on keywords is needed: see inspect-bind-partial-takes and inspect-bind-takes-calls. A call is by the rule of the reference manual, and the partial object calls f(*args, *b, **{**kw, **m}). Where signature() is a ValueError, nothing is said. A partial object with Placeholder arguments is left out. Also tested directly on CPython with real functions: difftest/corelibs_laws.py, inspect-partial-calls-law." }
+    prop := ``PartialLaw, thm := some ``partialLaw_proven, notes := "The hypothesis on keywords is needed: see inspect-bind-partial-takes and inspect-bind-takes-calls. A call is by the rule of the reference manual, and the partial object calls f(*args, *b, **{**kw, **m}). Where signature() is a ValueError, nothing is said. A partial object with Placeholder arguments is left out. Also tested directly on CPython with real functions: difftest/corelibs_laws.py, inspect-partial-calls-law." },
+  { id := "inspect-signature-text-law", pyFile := "Lib/inspect.py"
+    pyFns := ["Signature.__str__", "Signature.format", "Parameter._format"]
+    statement := "str(signature) after 'def f' is the header of a function with an equal signature. For every signature that the constructor lets pass, with names that are NAMEs, whose annotations and defaults have texts that are expressions for the same values: the text is '(', pieces with ', ' between them, ')' and, if there is a return annotation, ' -> ' and an expression for it; and the grammar of def reads the pieces as exactly the parameters of the signature, in order, with their names, kinds, annotations and defaults, and accepts them ('/' and '*' where they may stand, defaults after defaults, no name twice)."
+    source := "Lib/inspect.py:2791-2812, 3276-3337", status := .proven
+    prop := ``TextLaw, thm := some ``textLaw_proven, notes := "The reader is a model of Grammar/python.gram:318-381 over the pieces between the commas. Not modelled, and so not proved: that the tokenizer splits the text into just these pieces, and the compiler. This is what the direct test on CPython covers, with commas, stars, slashes and quotes in the values: difftest/corelibs_laws.py, inspect-signature-text-law, which compiles the text and compares the signatures, also with max_width. Values are taken up to equality; the texts do not change the state. The constructor lets keywords pass as names of positional-only parameters, and such a signature is no header." }
 ]
 end PyLean.CoreLibs.InspectMod
