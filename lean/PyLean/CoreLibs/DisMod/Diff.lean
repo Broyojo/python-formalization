@@ -1,4 +1,4 @@
-import PyLean.CoreLibs.DisMod.Code
+import PyLean.CoreLibs.DisMod.Rows4
 import PyLean.CoreLibs.InspectMod.ObjDiff
 
 /-! Difftest of DisMod, difftest/corelibs_dis_diff.py. The objects are numbers; `objs` has what each of them answers. -/
@@ -105,7 +105,10 @@ def handler (fn : String) (j : Json) : Option (Except String Json) := some do
   | "starts" => return okJ (arr ((lineStarts (← L triple a "lines")).map fun p => arr [(p.1 : Nat), oI p.2]))
   | "labelsmap" => do
     let es ← L entryJ a "es"
-    return ofE (fun L => arr [arr ((mapOf L).map fun p => arr [p.1, p.2]), arr ((labeled L es).map fun e => arr [e.1.1, e.1.2.1, e.1.2.2])]) (labelsMap (← bytes "l", es))
+    return ofE (fun r => arr [arr (r.1.map fun p => arr [p.1, p.2]), arr (r.2.map fun e => arr [arr [e.1.1, e.1.2.1, e.1.2.2], entE e.2])]) (makeLabels (← bytes "l", es))
+  | "getlabel" => do
+    let c ← resolverJ (← field a "res")
+    if h : (c.labels.map (·.1)).Nodup then return okJ (oI (getLabel (⟨c, h⟩, ← n "off"))) else .error "dict"
   | "linew" => return okJ (linenoWidth (← opt (decL (opt int)) (← field a "l")))
   | "posw" => return okJ (positionsWidth (← L posJ a "l"))
   | "line" => return textE (printLine (← fmtJ (← field a "fmt")) (← instrJ (← field a "i")) (← getBool a "cur"), none)
@@ -113,7 +116,7 @@ def handler (fn : String) (j : Json) : Option (Except String Json) := some do
   | "str" => return okJ (enc (instrStr (← instrJ (← field a "i"))))
   | "fields" => do
     let i ← instrJ (← field a "i")
-    return okJ (arr [ofE instrE' (make i), oI i.arg, ofE (fun (n : Int) => n) (deoptop i.opcode), ofE enc (baseName i.opcode), (i.offset + 2 : Int), ofE (fun (n : Int) => n) (endOffset i), ofE oI (jumpTarget i.opcode i.arg i.offset), i.label.isSome])
+    return okJ (arr [ofE instrE' (make i), oI i.arg, ofE (fun (n : Int) => n) i.baseOpcode, ofE enc i.baseOpname, (i.offset + 2 : Int), ofE (fun (n : Int) => n) (endOffset i), ofE oI i.jumpTarget, i.label.isSome])
   | "ptable" => return textE (printTable (← L (pr (fun j => do match ← decL int j with | [a, b, c] => return (a, b, c) | _ => .error "t") entryJ) a "es"), none)
   | "gen" => return okJ (genE' instrE' (genInstrs Q.rep (← gcJ (← field a "g"))))
   | "disbytes" => return textE (disBytes Q.rep (← gcJ (← field a "g"), ← n "lasti", ← L (pr (fun j => do match ← decL int j with | [a, b, c] => return (a, b, c) | _ => .error "t") entryJ) a "es", ← opt fmtJ (← field a "fmt")))
@@ -132,9 +135,9 @@ def handler (fn : String) (j : Json) : Option (Except String Json) := some do
   | "stores" => return okJ (genE' enc (storeNames (cd.names, cd.code)))
   | "imports" => return okJ (genE' (fun p => arr [enc p.1, valJ p.2.1, valJ p.2.2]) (imports (cd.consts, cd.names, cd.code)))
   | "bytecode" | "fromtb" => do
-    let b : R (BC Nat) ← (if fn = "bytecode" then do pure (bcInit Q (x, ← opt int (← field a "first"), ← opt int (← field a "cur"), ← optsJ (← field a "opts"))) else do pure (bcFromTb Q (← tbJ (← field a "tb"), ← getBool a "caches", ← getBool a "adaptive")) : D (R (BC Nat)))
-    return ofE (fun b => arr [(b.co : Nat), b.firstLine, b.lineOff, arr (b.starts.map fun p => arr [(p.1 : Nat), oI p.2]), (b.orig : Nat), oI b.cur, arr (b.entries.map entE), arr [b.opts.caches, b.opts.adaptive, b.opts.offsets, b.opts.positions],
-      ofE (genE' instrE') (bcIter Q b), ofE enc (bcRepr Q (cs "Bytecode", b)), ofE enc (bcInfo Q b), ofE enc (bcDis Q b)]) b
+    let b : R (PStr × BC Nat) ← (if fn = "bytecode" then do pure ((bcInit Q (x, ← opt int (← field a "first"), ← opt int (← field a "cur"), ← optsJ (← field a "opts"))).map fun b => (cs "Bytecode", b)) else do pure (fromTb (bytecodeCls Q (← strJ (← field a "cls"))) (← tbJ (← field a "tb"), ← getBool a "caches", ← getBool a "adaptive")) : D (R (PStr × BC Nat)))
+    return ofE (fun (k, b) => arr [(b.co : Nat), b.firstLine, b.lineOff, arr (b.starts.map fun p => arr [(p.1 : Nat), oI p.2]), (b.orig : Nat), oI b.cur, arr (b.entries.map entE), arr [b.opts.caches, b.opts.adaptive, b.opts.offsets, b.opts.positions],
+      ofE (genE' instrE') (bcIter Q b), ofE enc (bcRepr Q (k, b)), ofE enc (bcInfo Q b), ofE enc (bcDis Q b)]) b
   | "main" => do
     let files ← L (pr (opt strJ) (res nat)) a "files"
     return okJ (match main Q cliEnv (← S) (fun p => (files.lookup p).getD (.error ("OSError", "nofile"))) 60 (← L strJ a "argv") with | .help => arr ["help"] | .usage m => arr ["usage", enc m] | .text t => arr [enc (t.1.flatMap (· ++ [10])), exJ t.2])

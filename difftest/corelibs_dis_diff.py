@@ -393,7 +393,7 @@ def rop(rng):
 def instr(rng):
     op = rng.choice(OPS)
     n = lambda: rng.choice([0, 1, 5, 10, 99, 100, 1000, 12345])
-    return {"opname": dis._all_opname[op] if rng.random() < .9 else rng.choice(["nope", "x" * 23, ""]), "opcode": op if rng.random() < .8 else rop(rng), "arg": rng.choice([None, 0, 3, 12, -5, 99999, 1234567]), "argrepr": rng.choice(["", "x", "to L3", "é + NULL"]), "offset": rng.choice([0, 0, 2, 100, 10000]), "start": 0,
+    return {"opname": dis._all_opname[op] if rng.random() < .9 else rng.choice(["nope", "x" * 23, ""]), "opcode": op if rng.random() < .8 else rop(rng), "arg": rng.choice([None, 0, 3, 12, -5, 99999, 1234567]), "argrepr": rng.choice(["", "x", "to L3", "é + NULL"]), "offset": rng.choice([0, 0, 2, 100, 10000]), "start": rng.choice([0, 2, 98]),
             "starts": rng.random() < .5, "line": rng.choice([None, n(), -3]), "label": rng.choice([None, None, 1, 12, 1234]), "positions": rng.choice([None, *[list(p) for p in posns(rng, 4)]]),
             "cache": rng.choice([None, [], [["counter", 1, [1, 2]]], [["counter", 1, [255, 255]], ["version", 2, [rng.randrange(256) for _ in range(4)]], ["z", 0, []], ["descr", 4, [rng.randrange(256) for _ in range(8)]], ["s", 1, []]]])}
 
@@ -414,7 +414,7 @@ def resolver(rng, w, c, n):
     return {"consts": q([w.ref(x) for x in c.co_consts]), "names": q(list(c.co_names)), "vars": q([v for v in w.code(c)["locals"]]), "labels": [list(p) for p in labels.items()]}
 
 
-WHAT = ["deopt", "cachesize", "back", "target", "offsetfrom", "varint", "table", "flags", "constvalue", "constinfo", "nameinfo", "arg", "arg", "arg", "arg", "unpack", "unpack", "labels", "starts", "labelsmap", "labelsmap", "linew", "posw", "line", "line", "instr", "str", "fields", "ptable", "gen", "gen", "gen", "disbytes", "tryc", "getcode", "getcode", "info", "finfo", "show",
+WHAT = ["deopt", "cachesize", "back", "target", "offsetfrom", "varint", "table", "flags", "constvalue", "constinfo", "nameinfo", "arg", "arg", "arg", "arg", "unpack", "unpack", "labels", "starts", "labelsmap", "labelsmap", "getlabel", "linew", "posw", "line", "line", "instr", "str", "fields", "ptable", "gen", "gen", "gen", "disbytes", "tryc", "getcode", "getcode", "info", "finfo", "show",
         "array", "getinstrs", "getinstrs", "disassemble", "disassemble", "rec", "rec", "disstr", "distb", "distb", "dis", "dis", "dis", "stores", "imports", "imports", "bytecode", "bytecode", "bytecode", "fromtb", "main", "main"]
 HID = {}
 
@@ -457,6 +457,8 @@ def gen(rng):
         a = {"f": flag(rng)}
     elif fn in ("unpack", "labels", "labelsmap"):
         a = {"l": code_bytes(rng), "es": [ent() for _ in range(rng.choice([0, 1, 2]))]}
+    elif fn == "getlabel":
+        a = {"res": resolver(rng, w, anycode(rng), code_bytes(rng)), "off": rng.choice([0, 1, 2, 4, 6, 8, 10, -10, rng.randrange(50)])}
     elif fn == "starts":
         a = {"lines": lines(rng, rng.randrange(30))}
     elif fn == "linew":
@@ -493,7 +495,7 @@ def gen(rng):
     elif fn in ("distb", "fromtb"):
         last()
         h["tb"] = tb(rng) if fn == "fromtb" or rng.random() < .5 else None
-        a.update(tb=h["tb"] and [[w.ref(c), i] for c, i in h["tb"]], opts=opts(), caches=rng.random() < .5, adaptive=rng.random() < .5)
+        a.update(tb=h["tb"] and [[w.ref(c), i] for c, i in h["tb"]], opts=opts(), caches=rng.random() < .5, adaptive=rng.random() < .5, cls=rng.choice(["Bytecode", "Sub", "Sub2"]))
     else:
         x = anyobj(rng) if fn in ("getcode", "info", "show", "dis", "bytecode", "getinstrs") else rng.choice(SRC) if fn == "disstr" else anycode(rng)
         h["x"] = x
@@ -598,6 +600,19 @@ def mktb(l):
     return r
 
 
+GOT = []
+
+
+class Sub(dis.Bytecode):
+    pass
+
+
+class Sub2(Sub):
+    def __init__(self, *a, **k):
+        GOT.append((a, k))
+        super().__init__(*a, **k)
+
+
 def bytecode(w, b):
     P = common.py_result
     ex = [list(e) for e in b.exception_entries]
@@ -696,7 +711,9 @@ def run(c):
         return P(lambda: [list(p) for p in dis.findlinestarts(F(co_lines=lambda: a["lines"]))])
     if fn == "labelsmap":
         es = [entry(e) for e in a["es"]]
-        return P(lambda: (lambda m: [[list(p) for p in m.items()], [[e.start_label, e.end_label, e.target_label] for e in es]])(dis._make_labels_map(bytes(a["l"]), es)))
+        return P(lambda: (lambda m: [[list(p) for p in m.items()], [[[e.start_label, e.end_label, e.target_label], list(e)] for e in es]])(dis._make_labels_map(bytes(a["l"]), es)))
+    if fn == "getlabel":
+        return P(lambda: mkres(w, a["res"]).get_label_for_offset(a["off"]))
     if fn == "linew":
         return P(lambda: dis._get_lineno_width(None if a["l"] is None else dict(enumerate(a["l"]))))
     if fn == "posw":
@@ -754,7 +771,16 @@ def run(c):
     if fn == "bytecode":
         return P(lambda: bytecode(w, dis.Bytecode(x, first_line=a["first"], current_offset=a["cur"], **o)))
     if fn == "fromtb":
-        return P(lambda: bytecode(w, dis.Bytecode.from_traceback(mktb(h["tb"]), show_caches=a["caches"], adaptive=a["adaptive"])))
+        c = {"Bytecode": dis.Bytecode, "Sub": Sub, "Sub2": Sub2}[a["cls"]]
+
+        def f():
+            GOT.clear()
+            b = c.from_traceback(mktb(h["tb"]), show_caches=a["caches"], adaptive=a["adaptive"])
+            assert type(b) is c
+            if c is Sub2:
+                assert GOT == [((h["tb"][-1][0],), {"current_offset": h["tb"][-1][1], "show_caches": a["caches"], "adaptive": a["adaptive"]})]
+            return bytecode(w, b)
+        return P(f)
     if fn == "main":
         return {"ok": runmain(a, h)}
 

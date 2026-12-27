@@ -1,5 +1,5 @@
 import PyLean.Registry
-import PyLean.CoreLibs.DisMod.Rows3
+import PyLean.CoreLibs.DisMod.Rows4
 
 /-! Lib/dis.py. -/
 
@@ -48,9 +48,9 @@ def entries : List PyLean.Registry.Entry := [
     source := "Lib/dis.py:1007-1031, 1033-1046", status := .proven
     prop := ``StoresRow, thm := some ``storesRow_proven, notes := limits },
   { id := "dis-labels-map", pyFile := "Lib/dis.py"
-    pyFns := ["_make_labels_map", "ArgResolver.get_label_for_offset"]
-    statement := "The offsets with a label are the targets of the jumps and the starts, ends and targets of the entries, and no others; the labels are 1, 2, ... in the order of the offsets, and the lookup gives the label of exactly these offsets, else None. The labels that are stored in the entries are the first argument of dis-formatter's table. Four wrong functions are refuted."
-    source := "Lib/dis.py:575-576, 862-875", status := .proven
+    pyFns := ["_make_labels_map"]
+    statement := "The offsets with a label are the targets of the jumps and the starts, ends and targets of the entries, and no others; the labels are 1, 2, ... in the order of the offsets. The labels that are stored in the entries are in dis-labels-stored. Four wrong functions are refuted."
+    source := "Lib/dis.py:862-875", status := .proven
     prop := ``MapRow, thm := some ``mapRow_proven, notes := limits },
   { id := "dis-constants", pyFile := "Lib/dis.py"
     pyFns := ["_get_const_value", "_get_const_info", "_get_name_info"]
@@ -63,8 +63,8 @@ def entries : List PyLean.Registry.Entry := [
     source := "Lib/dis.py:578-657", status := .proven
     prop := ``ArgRow, thm := some ``argRow_proven, notes := limits },
   { id := "dis-fields", pyFile := "Lib/dis.py"
-    pyFns := ["_Unknown.__repr__", "Instruction.make", "Instruction.oparg", "Instruction.baseopcode", "Instruction.baseopname", "Instruction.cache_offset", "Instruction.end_offset", "Instruction.jump_target", "Instruction.is_jump_target", "Formatter.__init__", "ArgResolver.__init__", "ArgResolver.offset_from_jump_arg"]
-    statement := "make puts the opcode with the given name into the tuple and the other arguments into their fields; a name that is no opcode is a KeyError. oparg is arg; baseopcode is _deoptop of the opcode, baseopname its name; cache_offset is offset + 2; end_offset adds two for each cache that the opcode itself (not its base) has; jump_target is _get_jump_target of opcode, arg and offset, and so is offset_from_jump_arg of its arguments; is_jump_target is that the label is not None. Formatter.__init__ keeps the file and the five options and drops line_offset; ArgResolver.__init__ keeps its arguments, with an empty dict for a labels_map that is None. repr of UNKNOWN is '<unknown>'; this body is constant, and several others return one field. Wrong functions are refuted for each."
+    pyFns := ["_Unknown.__repr__", "Instruction.make", "Instruction.oparg", "Instruction.cache_offset", "Instruction.end_offset", "Instruction.is_jump_target", "Formatter.__init__", "ArgResolver.__init__", "ArgResolver.offset_from_jump_arg"]
+    statement := "make puts the opcode with the given name into the tuple and the other arguments into their fields; a name that is no opcode is a KeyError. oparg is arg; cache_offset is offset + 2; end_offset adds two for each cache that the opcode itself (not its base) has; offset_from_jump_arg of its three arguments is what _get_jump_target gives for them; is_jump_target is that the label is not None. Formatter.__init__ keeps the file and the five options and drops line_offset; ArgResolver.__init__ keeps its arguments, with an empty dict for a labels_map that is None. repr of UNKNOWN is '<unknown>'; this body is constant, and several others return one field. Wrong functions are refuted for each."
     source := "Lib/dis.py:186-187, 383-432, 443-462, 557-561, 563-573", status := .proven
     prop := ``FieldsRow, thm := some ``fieldsRow_proven, notes := limits ++ " end_offset is wrong for a specialized opcode that has caches (it is then the offset of the first cache): the entry states what the body gives." },
   { id := "dis-instructions", pyFile := "Lib/dis.py"
@@ -113,10 +113,25 @@ def entries : List PyLean.Registry.Entry := [
     source := "Lib/dis.py:86-138, 140-151, 822-845, 847-859, 934-936", status := .proven
     prop := ``DisRow, thm := some ``disRow_proven, notes := objLimits ++ " A subclass of str is a str. The file is passed on to every print; the difftest checks this. Bytes, and bytearrays of whole code units, are meant: for a bytearray with an incomplete end CPython has another text of the IndexError ('bytearray index out of range'). sys.last_exc, if it is there, is an exception, as documented; for None CPython gives the RuntimeError and does not look at sys.last_traceback." },
   { id := "dis-bytecode", pyFile := "Lib/dis.py"
-    pyFns := ["Bytecode.__init__", "Bytecode.__iter__", "Bytecode.__repr__", "Bytecode.from_traceback", "Bytecode.info", "Bytecode.dis"]
-    statement := "__init__ keeps the code of the object, the object, the first line and its difference from co_firstlineno, the line starts, the exception table, current_offset and the four options. __iter__ is _get_instructions_bytes with labels of jumps and of the table. __repr__ is the class name and the repr of the original object in parentheses. from_traceback follows tb_next to the last frame, and passes on two options, show_caches and adaptive. info is _format_code_info. dis is the text that _disassemble_bytes prints, with the instruction at current_offset marked; an exception passes. The width of the line column is that of the numbers before the difference is added. 23 wrong functions are refuted."
+    pyFns := ["Bytecode.__init__", "Bytecode.__iter__", "Bytecode.__repr__", "Bytecode.info", "Bytecode.dis"]
+    statement := "__init__ keeps the code of the object, the object, the first line and its difference from co_firstlineno, the line starts, the exception table, current_offset and the four options. __iter__ is _get_instructions_bytes with labels of jumps and of the table. __repr__ is the class name and the repr of the original object in parentheses. from_traceback is in dis-from-traceback. info is _format_code_info. dis is the text that _disassemble_bytes prints, with the instruction at current_offset marked; an exception passes. The width of the line column is that of the numbers before the difference is added. 23 wrong functions are refuted."
     source := "Lib/dis.py:1057-1072, 1074-1087, 1089-1091, 1094-1100, 1102-1104, 1106-1143", status := .proven
     prop := ``BytecodeRow, thm := some ``bytecodeRow_proven, notes := objLimits },
+  { id := "dis-instruction-properties", pyFile := "Lib/dis.py"
+    pyFns := ["Instruction.baseopcode", "Instruction.baseopname", "Instruction.jump_target"]
+    statement := "For every instruction, with all its fields: baseopcode is the outcome of _deoptop for the field opcode; baseopname is the name of this base; jump_target is the outcome of _get_jump_target for the fields opcode, arg and offset. No other field is looked at: an opcode that is no index of the tables is the IndexError of _deoptop, and a jump without an argument is a TypeError. 13 wrong functions are refuted, among them those that take start_offset, argval, label or the field opname."
+    source := "Lib/dis.py:395-401, 403-409, 421-427", status := .proven
+    prop := ``InstrRow, thm := some ``instrRow_proven, notes := limits ++ " baseopname reads dis.opname; this list has the same names as _all_opname, which the model reads." },
+  { id := "dis-labels-stored", pyFile := "Lib/dis.py"
+    pyFns := ["_make_labels_map", "ArgResolver.get_label_for_offset"]
+    statement := "get_label_for_offset gives, for every resolver and every offset, the value that its dict labels_map has for the offset, and None if the offset is no key. _make_labels_map gives the dict with the offsets of dis-labels-map in their order as keys and 1, 2, ... as values; after it each entry, whose other fields are as before, has as start_label, end_label and target_label the values of this dict for its start, end and target; if findlabels raises, no entry is changed. For this dict the lookup is the label of dis-labels-map. 13 wrong functions are refuted."
+    source := "Lib/dis.py:575-576, 862-875", status := .proven
+    prop := ``LabelRow, thm := some ``labelRow_proven, notes := limits ++ " The keys of labels_map are ints; a dict has each key once. The entries are different objects, as _parse_exception_table makes them." },
+  { id := "dis-from-traceback", pyFile := "Lib/dis.py"
+    pyFns := ["Bytecode.from_traceback"]
+    statement := "The outcome is that of one call of the class on which the method is called: with the code object of the last frame, which tb_next leads to, and with the keywords current_offset (the tb_lasti of this frame), show_caches and adaptive, and no other. The class is any function with any result or exception. For Bytecode, or a subclass with its __init__, it is an instance of this class with the fields that dis-bytecode states for these arguments. Seven wrong functions are refuted, one of which makes a Bytecode for a subclass."
+    source := "Lib/dis.py:1093-1100", status := .proven
+    prop := ``FromTbRow, thm := some ``fromTbRow_proven, notes := objLimits ++ " The list of tracebacks is finite: a loop of tb_next, which CPython refuses to make, does not end." },
   { id := "dis-main", pyFile := "Lib/dis.py"
     pyFns := ["main"]
     statement := "With the parser of argparse (CoreLibs/Cli) for -C, -O, -P, -S and an optional file: the help or the error of the parser; else the standard input for '-', also without an argument, or the file, is read as bytes, compiled as 'exec' under the name <stdin> or that of the file, and dis prints it with the four options. An exception of opening, reading or compiling passes. Nine wrong functions are refuted."

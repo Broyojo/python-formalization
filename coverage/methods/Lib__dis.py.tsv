@@ -14,11 +14,11 @@ Lib/dis.py	340	341	_get_cache_size	_get_cache_size(opname)	modelled	dis-opcodes,
 Lib/dis.py	343	359	_get_jump_target	_get_jump_target(op, arg, offset)	modelled	dis-opcodes,dis-adaptive-instrumented	
 Lib/dis.py	383	388	Instruction.make	make(opname, arg, argval, argrepr, offset, start_offset, starts_line, line_number, label=None, positions=None, cache_info=None)	modelled	dis-fields	
 Lib/dis.py	391	393	Instruction.oparg	oparg(self)	modelled	dis-fields	
-Lib/dis.py	396	401	Instruction.baseopcode	baseopcode(self)	todo		withdrawn: dis-fields states DeoptIs of deoptop over a bare number, not over the instruction, so that self.opcode is what is asked is in no statement, and a property that takes the base of another field (self.arg, or a number of its own) passes; state it for every Instr U (r is the outcome of _deoptop of i.opcode, with its IndexError) and refute such functions.
-Lib/dis.py	404	409	Instruction.baseopname	baseopname(self)	todo		withdrawn: dis-fields states BaseNameIs over a bare number, not over the instruction, so that self.opcode is what is asked is in no statement, and a property that names the base of another field passes; state it for every Instr U and refute such functions.
+Lib/dis.py	396	401	Instruction.baseopcode	baseopcode(self)	todo		awaiting re-review: dis-instruction-properties
+Lib/dis.py	404	409	Instruction.baseopname	baseopname(self)	todo		awaiting re-review: dis-instruction-properties
 Lib/dis.py	412	414	Instruction.cache_offset	cache_offset(self)	modelled	dis-fields	
 Lib/dis.py	417	419	Instruction.end_offset	end_offset(self)	modelled	dis-fields	
-Lib/dis.py	422	427	Instruction.jump_target	jump_target(self)	todo		withdrawn: dis-fields states only TargetIs of _get_jump_target over three arguments; that they are self.opcode, self.arg and self.offset is in no statement, so a property that gives start_offset, which differs after an EXTENDED_ARG, passes; state it for every Instr U and refute start_offset, a lost argument and the target of another opcode.
+Lib/dis.py	422	427	Instruction.jump_target	jump_target(self)	todo		awaiting re-review: dis-instruction-properties
 Lib/dis.py	430	432	Instruction.is_jump_target	is_jump_target(self)	modelled	dis-fields	
 Lib/dis.py	434	438	Instruction.__str__	__str__(self)	modelled	dis-formatter	
 Lib/dis.py	443	462	Formatter.__init__	__init__(self, file=None, lineno_width=0, offset_width=0, label_width=0, line_offset=0, show_caches=False, *, show_positions=False)	modelled	dis-fields	
@@ -27,7 +27,7 @@ Lib/dis.py	482	542	Formatter.print_instruction_line	print_instruction_line(self,
 Lib/dis.py	544	553	Formatter.print_exception_table	print_exception_table(self, exception_entries)	modelled	dis-formatter	
 Lib/dis.py	557	561	ArgResolver.__init__	__init__(self, co_consts=None, names=None, varname_from_oparg=None, labels_map=None)	modelled	dis-fields	
 Lib/dis.py	563	573	ArgResolver.offset_from_jump_arg	offset_from_jump_arg(self, op, arg, offset)	modelled	dis-fields	
-Lib/dis.py	575	576	ArgResolver.get_label_for_offset	get_label_for_offset(self, offset)	todo		withdrawn: The body is self.labels_map.get(offset, None), a lookup in the dict of the resolver; dis-labels-map states labelAt, the place in a sorted list, and nothing joins the two; the equation for Res.label is only in dis-fields, which does not name this function, has no wrong function for it and does not mention it in its statement; state over every resolver and offset that the result is the value of the dict or None, name the function there, and refute the label of the next offset, 0 for None and the number of the offset.
+Lib/dis.py	575	576	ArgResolver.get_label_for_offset	get_label_for_offset(self, offset)	todo		awaiting re-review: dis-labels-stored
 Lib/dis.py	578	657	ArgResolver.get_argval_argrepr	get_argval_argrepr(self, op, arg, offset)	modelled	dis-argument,dis-adaptive-instrumented	
 Lib/dis.py	659	687	get_instructions	get_instructions(x, *, first_line=None, show_caches=None, adaptive=False)	modelled	dis-get-instructions,dis-agree-law,dis-print-law,dis-get-instructions-labels,dis-adaptive-instrumented	
 Lib/dis.py	689	708	_get_const_value	_get_const_value(op, arg, co_consts)	modelled	dis-constants	
@@ -39,7 +39,7 @@ Lib/dis.py	761	764	_is_backward_jump	_is_backward_jump(op)	modelled	dis-opcodes
 Lib/dis.py	766	819	_get_instructions_bytes	_get_instructions_bytes(code, linestarts=None, line_offset=0, co_positions=None, original_code=None, arg_resolver=None)	modelled	dis-instructions	
 Lib/dis.py	822	845	disassemble	disassemble(co, lasti=-1, *, file=None, show_caches=False, adaptive=False, show_offsets=False, show_positions=False)	modelled	dis-dis,dis-print-law	
 Lib/dis.py	847	859	_disassemble_recursive	_disassemble_recursive(co, *, file=None, depth=None, show_caches=False, adaptive=False, show_offsets=False, show_positions=False)	modelled	dis-dis	
-Lib/dis.py	862	875	_make_labels_map	_make_labels_map(original_code, exception_entries=())	todo		withdrawn: The effect of :871-874, that start_label, end_label and target_label are stored in each exception entry, is in no proposition of dis-labels-map: the statement only has a sentence on it, and LabeledIs is used in dis-dis and dis-bytecode, which do not name this function; so a function that stores none, or swaps start and end, passes; add a conjunct on the entries after the call (labels of start, end and target) and refute these. The returned map is right and fixed.
+Lib/dis.py	862	875	_make_labels_map	_make_labels_map(original_code, exception_entries=())	todo		awaiting re-review: dis-labels-map,dis-labels-stored
 Lib/dis.py	879	889	_get_lineno_width	_get_lineno_width(linestarts)	modelled	dis-widths	
 Lib/dis.py	891	906	_get_positions_width	_get_positions_width(code)	modelled	dis-widths	
 Lib/dis.py	908	922	_disassemble_bytes	_disassemble_bytes(code, lasti=-1, linestarts=None, *, line_offset=0, exception_entries=(), co_positions=None, original_code=None, arg_resolver=None, formatter=None)	modelled	dis-print	
@@ -53,7 +53,7 @@ Lib/dis.py	1033	1046	_find_store_names	_find_store_names(co)	modelled	dis-find-n
 Lib/dis.py	1057	1072	Bytecode.__init__	__init__(self, x, *, first_line=None, current_offset=None, show_caches=False, adaptive=False, show_offsets=False, show_positions=False)	modelled	dis-bytecode,dis-agree-law	
 Lib/dis.py	1074	1087	Bytecode.__iter__	__iter__(self)	modelled	dis-bytecode,dis-agree-law,dis-get-instructions-labels	
 Lib/dis.py	1089	1091	Bytecode.__repr__	__repr__(self)	modelled	dis-bytecode	
-Lib/dis.py	1094	1100	Bytecode.from_traceback	from_traceback(cls, tb, *, show_caches=False, adaptive=False)	todo		withdrawn: The body calls cls(...), and the class is neither in the model nor a stated limit, so a function that gives a Bytecode for a subclass passes; put the class into the result, or state it, refute the fixed class, and test a subclass. The last frame, tb_lasti and the two options are right and fixed.
+Lib/dis.py	1094	1100	Bytecode.from_traceback	from_traceback(cls, tb, *, show_caches=False, adaptive=False)	todo		awaiting re-review: dis-from-traceback
 Lib/dis.py	1102	1104	Bytecode.info	info(self)	modelled	dis-bytecode	
 Lib/dis.py	1106	1143	Bytecode.dis	dis(self)	modelled	dis-bytecode	
 Lib/dis.py	1146	1169	main	main(args=None)	modelled	dis-main	
