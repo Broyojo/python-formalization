@@ -26,7 +26,7 @@ G.EXC["InvalidHeaderError"] = Z.InvalidHeaderError
 G.EXC["ReadError"] = Z.ReadError
 READ = ("OSError", "OSError", "EOFError", "ValueError", "error", "LZMAError", "ZstdError", "KeyboardInterrupt", "InvalidHeaderError")
 ANY = ("OSError", "ValueError", "KeyboardInterrupt")
-NOW = NS(data=b"", keep=[], ids={}, made=0, tf=None, names={})
+NOW = NS(file=lambda k: File(k), data=b"", keep=[], ids={}, made=0, tf=None, names={})
 opt = lambda t: "\0" if t is None else "\1" + t
 oi = lambda n: [0] if n is None else [1, n]
 
@@ -164,7 +164,7 @@ def tarfile(cls, j):
     q = lambda v: None if v is None else U(v)
     (_, name, t.mode, t._mode, f, t._extfileobj, t.stream, t.format, t.dereference, t.ignore_zeros, t.encoding, t.errors, pax, t.debug, t.errorlevel, t.copybufsize, t.closed, ms, t._loaded, t.offset, inodes, unames, gnames, first, made) = j
     t.name, t.mode, t._mode, t.encoding, t.errors = q(name), U(t.mode), U(t._mode), U(t.encoding), U(t.errors)
-    t.fileobj, t.pax_headers, t.members, t.inodes, t._unames, t._gnames, t.made = File(f), {U(k): U(v) for k, v in pax}, [mem(m) for m in ms], {(a, b): U(n) for a, b, n in inodes}, {k: U(v) for k, v in unames}, {k: U(v) for k, v in gnames}, made
+    t.fileobj, t.pax_headers, t.members, t.inodes, t._unames, t._gnames, t.made = NOW.file(f), {U(k): U(v) for k, v in pax}, [mem(m) for m in ms], {(a, b): U(n) for a, b, n in inodes}, {k: U(v) for k, v in unames}, {k: U(v) for k, v in gnames}, made
     if first != "unset":
         t.firstmember = first and mem(first)
     return t
@@ -227,7 +227,7 @@ def call(c, data=b"", calls=None):
          "istar": lambda f, n: Z.is_tarfile(File(f) if f is not None else U(n)), "attr": lambda n: T(Z.__getattr__(U(n))), "check": lambda m: held.tf._check(*([] if m is None else [U(m)])), "dbg": lambda n, m: held.tf._dbg(n, U(m)), "close": lambda: held.tf.close(), "enter": enter,
          "exit": lambda none: held.tf.__exit__(*([None] * 3 if none else [ValueError, ValueError("x"), None])), "next": lambda: memj(held.tf.next()), "load": lambda: held.tf._load(), "getmembers": members, "getnames": lambda: [T(n) for n in held.tf.getnames()],
          "getone": lambda n, t, norm: memj(held.tf._getmember(U(n), ref(t), norm)), "getmember": lambda n: memj(held.tf.getmember(U(n))), "target": lambda t: memj(held.tf._find_link_target(ref(t))), "iter": it, "step": go}
-    F.update((calls or {}))
+    F.update(calls(held, cls, ref) if calls else {})
     out = []
     for m, *x in c["args"]:
         NOW.tf = held.tf
