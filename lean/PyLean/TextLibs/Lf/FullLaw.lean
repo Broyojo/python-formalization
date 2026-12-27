@@ -163,12 +163,6 @@ def S.done (s : S) : S := let s := P.loggers.foldl (S.make P) { s with ex := s.n
 theorem make_it (s : S) (l : List T) (t : T) : S.make P { s with it := l } t = { S.make P s t with it := l } := by
   unfold S.make S.get S.out; dsimp only
   by_cases a : t ∈ s.ex <;> by_cases b : t ∈ s.names <;> by_cases c : (s.ls t).ph = true <;> simp [a, b, c]
-theorem rest_it (s : S) (l : List T) (t : T) : S.rest P { s with it := l } t = { S.rest P s t with it := l } := by
-  unfold S.rest; dsimp only
-  by_cases a : t ∈ s.ch <;> by_cases c : (s.ls t).ph = true <;> simp [a, c]
-theorem fold_it (g : S → T → S) (hg : ∀ s l t, g { s with it := l } t = { g s t with it := l }) : ∀ (l : List T) (s : S) (i : List T), l.foldl g { s with it := i } = { l.foldl g s with it := i }
-  | [], _, _ => rfl
-  | t :: l, s, i => by rw [List.foldl_cons, hg, fold_it g hg l]; rfl
 theorem make_ex (s : S) (t : T) : (S.make P s t).ex = (s.out t).ex ∧ (S.make P s t).ch = (s.out t).ch := (get_rest (s.out t) t).2.2
 theorem full_run (s : S) (hP : P.handlers = []) (h1 : P.loggers.length < n) (h2 : s.names.length < n) : full (setW2 P n) n .self .conf .noD s = (.ok (), s.done P) := by
   have pos : 0 < n := by omega
@@ -332,7 +326,7 @@ theorem rest_fold : ∀ (l : List T) (s : S), l.Nodup → (l.foldl (S.rest P) s)
 end
 /-- For any loggers that exist, any names in `loggers` of the configuration with any entries, and any `disable_existing_loggers`: after the full configuration each named logger is enabled. A logger that is not named but is below a named one keeps `disabled` as it was; it gets the level 0, no handlers and `propagate` True (a placeholder stays as it was).
 Every other one gets `disable_existing_loggers` as `disabled` and stays as it was in all else. There are no other new loggers.
-Of the state: the names are different, and the name before each dot of a name is there too, as `getLogger` sees to; no name in the configuration is empty (that is the root logger). -/
+Of the state: the names are different, and the name before each dot of a name is there too, as `getLogger` sees to, but for names with two dots in a row (`getLogger("a..b")` makes no placeholder for `a`); no name in the configuration is empty (that is the root logger). -/
 def FullLaw : Prop := ∀ (P : Conf) (n : Nat) (s : S), P.handlers = [] → s.ch = [] → s.names.Nodup → (∀ p q, p ≠ [] → p ++ 46 :: q ∈ s.names → p ∈ s.names) → (∀ t ∈ P.loggers, t ≠ []) → P.loggers.length < n → s.names.length < n →
   ∃ s', full (setW2 P n) n .self .conf .noD s = (.ok (), s') ∧ (∀ t, t ∈ s'.names ↔ t ∈ s.names ∨ t ∈ P.loggers) ∧ (∀ t ∈ P.loggers, (s'.ls t).off = false) ∧
   ∀ t ∈ s.names, t ∉ P.loggers → ((∃ p ∈ P.loggers, ∃ q, t = p ++ 46 :: q) → s'.ls t = if (s.ls t).ph then s.ls t else { s.ls t with level := 0, hs := [], prop := true }) ∧

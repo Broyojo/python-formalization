@@ -3,6 +3,7 @@
 Usage: python3 difftest/textlibs_laws.py --cases 20000 --seed 1 [--law NAME]
 """
 
+import configparser
 import contextlib
 import datetime
 import errno
@@ -11,6 +12,7 @@ import html
 import io
 import locale
 import logging
+import logging.config
 import logging.handlers
 import ntpath
 import optparse
@@ -1721,7 +1723,144 @@ def law_lh_stop(rng):
         assert q.unfinished_tasks == 0
 
 
-LAWS = {"lh-rotation": (law_lh_rotation, 1), "lh-rollover-utc": (law_lh_rollover_utc, 1), "lh-rollover-local": (law_lh_rollover_local, 1), "lh-delete": (law_lh_delete, 1), "lh-retry": (law_lh_retry, 1), "lh-memory": (law_lh_memory, 1), "lh-stop": (law_lh_stop, 1),
+LF_WORDS = ["a", "b", "ab", "1", "0", "12", "_x", "\u00e9", "\u0663", "x1"]
+LF_TEXTS = [*LF_WORDS, "", " ", "a b", "1 ", "-1", "a.b", "1\n", "\u00b2", "007"]
+
+
+def lf_tree(rng, d):
+    k = rng.randrange(5) if d else 4
+    if k < 2:
+        return {rng.choice([*LF_TEXTS, 0, 1, 12, 7, 3, -1]): lf_tree(rng, d - 1) for _ in range(rng.randrange(1, 6))}
+    if k < 4:
+        return rng.choice([list, tuple])(lf_tree(rng, d - 1) for _ in range(rng.randrange(1, 4)))
+    return rng.choice([5, None, 2.5, "text", "x", ""])
+
+
+def law_lf_path(rng):
+    """PathLaw"""
+    c = {rng.choice(LF_WORDS): lf_tree(rng, 4) for _ in range(rng.randrange(1, 5))}
+    sp = lambda: rng.choice(["", "", "", " ", "\t ", "\u2003"])
+    w = rng.choice([*c, "zz"] if rng.random() < .1 else [*c])
+    path, want = sp() + w + sp(), lambda: c[w]
+    def item(d, i, text, br):
+        return lambda: d()[int(text) if br and re.fullmatch(r"\d+", text.removesuffix("\n")) else text]
+    for i in range(rng.randrange(5)):
+        try:
+            v = want()
+            keys = [str(k) for k in v] if isinstance(v, dict) else [str(k) for k in range(len(v) + 1)]
+        except Exception:
+            keys = []
+        text = rng.choice(keys) if keys and rng.random() < .85 else rng.choice(LF_TEXTS)
+        br = not re.fullmatch(r"\w+", text) or rng.random() < .5
+        path += f"[{text}]" + sp() if br else "." + sp() + text + sp()
+        want = item(want, i, text, br)
+    def out(f):
+        try:
+            return repr(f())
+        except (KeyError, IndexError, TypeError) as e:
+            return type(e)
+    b = logging.config.BaseConfigurator(c)
+    x = out(want)
+    assert out(lambda: b.cfg_convert(path)) == x, (c, path)
+    if "\n" not in path:
+        assert out(lambda: b.convert("cfg://" + path)) == x, (c, path)
+
+
+LF_NAMES = ["a", "b", "a.b", "a-b", "ab", "a.b.c", "b.a", "a.", "a.b-c", "a..b", "c.d.e", "a b", "A", "a.c", ".a", "a.b.c.d"]
+
+
+@contextlib.contextmanager
+def lf_world(rng):
+    """Loggers of their own, some made with random states"""
+    old = logging.root, logging.Logger.root, logging.Logger.manager
+    root = logging.RootLogger(30)
+    logging.root = logging.Logger.root = root
+    logging.Logger.manager = logging.Manager(root)
+    try:
+        for n in rng.sample(LF_NAMES, rng.randrange(8)):
+            l = logging.getLogger(n)
+            l.disabled, l.propagate = rng.random() < .4, rng.random() < .6
+            l.setLevel(rng.choice([0, 10, 20, 50]))
+            for _ in range(rng.randrange(3)):
+                l.addHandler(logging.NullHandler())
+            if rng.random() < .3:
+                l.addFilter(logging.Filter("a"))
+        yield logging.Logger.manager.loggerDict
+    finally:
+        logging.root, logging.Logger.root, logging.Logger.manager = old
+
+
+def lf_look(d):
+    return {n: ("ph", getattr(l, "disabled", None)) if isinstance(l, logging.PlaceHolder) else [l.level, l.propagate, l.disabled, list(l.handlers), list(l.filters)] for n, l in d.items()}
+
+
+def law_lf_full(rng):
+    """FullLaw and EnabledLaw, with dictConfig and fileConfig; the configuration also has a formatter and a handler"""
+    with lf_world(rng) as d:
+        was = lf_look(d)
+        if any(n[:i] and n[:i] not in d for n in d for i, c in enumerate(n) if c == "."):
+            assert any(".." in n for n in d)    # the state is one that the law is not about: getLogger("a..b") makes no placeholder for "a"
+            return
+        named, flag, ini = rng.sample(LF_NAMES, rng.randrange(5)), rng.random() < .6, rng.random() < .4
+        if ini:
+            p = configparser.RawConfigParser()
+            p.read_dict({"loggers": {"keys": ",".join(["root", *(f"k{i}" for i in range(len(named)))])}, "handlers": {"keys": "h"}, "formatters": {"keys": "f"}, "formatter_f": {}, "handler_h": {"class": "NullHandler", "formatter": "f"},
+                         "logger_root": {"handlers": "h"}, **{f"logger_k{i}": {"qualname": n, "handlers": rng.choice(["", "h"]), **({"level": "INFO"} if rng.random() < .5 else {})} for i, n in enumerate(named)}})
+            logging.config.fileConfig(p, disable_existing_loggers=flag)
+        else:
+            c = {"version": 1, "formatters": {"f": {"format": "%(message)s"}}, "handlers": {"h": {"class": "logging.NullHandler", "formatter": "f"}},
+                 "loggers": {n: {k: v for k, v in (("level", 20), ("handlers", ["h"]), ("propagate", rng.random() < .5)) if rng.random() < .5} for n in named}}
+            if rng.random() < .5:
+                c["root"] = {"level": "INFO"}
+            if not flag or rng.random() < .5:
+                c["disable_existing_loggers"] = flag
+            logging.config.dictConfig(c)
+        now = lf_look(d)
+        real = lambda t: {n for n in t if t[n][0] != "ph"}
+        assert real(now) == real(was) | set(named)
+        assert all(not d[n].disabled for n in named)
+        below = {n for n in d if any(n.startswith(p + ".") for p in named)}
+        for n, l in was.items():
+            if n in named:
+                continue
+            if n in below:
+                assert now[n] == (l if l[0] == "ph" else [0, True, l[2], [], l[4]]), (n, named)
+            elif l[0] == "ph":
+                assert now[n] == ("ph", flag), (n, named)
+            else:
+                assert now[n] == [l[0], l[1], flag, *l[3:]], (n, named)
+        if flag and not any(l[2] for l in was.values() if l[0] != "ph"):
+            assert {n for n in real(now) if not d[n].disabled} == {n for n in real(now) if n in named or n in below}
+
+
+def law_lf_incremental(rng):
+    """IncrementalLaw"""
+    with lf_world(rng) as d:
+        hs = {}
+        for n in rng.sample(["h1", "h2", "h3"], rng.randrange(4)):
+            hs[n] = logging.NullHandler(rng.choice([0, 10, 30]))
+            hs[n].name = n
+        was, lev = lf_look(d), {n: h.level for n, h in hs.items()}
+        entry = lambda *ks: {k: f() for k, f in {"level": lambda: rng.choice([0, 10, 40, "INFO", "NOTSET", None]), "propagate": lambda: rng.random() < .5, "handlers": lambda: ["h1"], "filters": lambda: ["f"], "formatter": lambda: "f"}.items() if k in ks and rng.random() < .6}
+        c = {"version": 1, "incremental": True, "formatters": {"f": 5}, "filters": {"f": 5}, "handlers": {n: entry("level", "formatter", "filters") for n in hs if rng.random() < .7},
+             "loggers": {n: entry("level", "propagate", "handlers", "filters") for n in rng.sample(LF_NAMES, rng.randrange(5))}}
+        logging.config.dictConfig(c)
+        num = lambda x, old: old if x is None else logging._checkLevel(x)
+        for n, h in hs.items():
+            x = c["handlers"].get(n, {}).get("level")
+            assert h.level == (lev[n] if x in (None, 0) else num(x, 0)), (n, c)
+            assert not h.filters and h.formatter is None
+        now = lf_look(d)
+        for n, e in c["loggers"].items():
+            l = was.get(n, ("ph",))
+            l = [0, True, False, [], []] if l[0] == "ph" else l
+            assert now[n] == [num(e.get("level"), l[0]), e.get("propagate", l[1]), False, *l[3:]], (n, c)
+        assert all(now[n] == l for n, l in was.items() if n not in c["loggers"])
+        assert all(n in was or n in c["loggers"] or l[0] == "ph" for n, l in now.items())
+
+
+LAWS = {"lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),
+        "lh-rotation": (law_lh_rotation, 1), "lh-rollover-utc": (law_lh_rollover_utc, 1), "lh-rollover-local": (law_lh_rollover_local, 1), "lh-delete": (law_lh_delete, 1), "lh-retry": (law_lh_retry, 1), "lh-memory": (law_lh_memory, 1), "lh-stop": (law_lh_stop, 1),
         "lg-tree": (law_lg_tree, 1), "lg-cache": (law_lg_cache, 1), "lg-reach": (law_lg_reach, 1), "lg-locks": (law_lg_locks, 1), "lg-subtree": (law_lg_subtree, 1), "lg-last-record": (law_lg_last_record, 1), "lg-level-names": (law_lg_level_names, 1),
         "lg-dollar-valid": (law_lg_dollar_valid, 1), "lg-percent-valid": (law_lg_percent_valid, 1),
         "op-grammar": (law_op_grammar, 1), "op-abbrev": (law_op_abbrev, 1), "op-write": (law_op_write, 1), "pl-mkdir": (law_mkdir, .5), "pl-text": (law_pl_text, 1), "pl-posix": (law_pl_posix, 1), "pl-uri": (law_pl_uri, 1), "pl-order": (law_pl_order, 1), "pl-relative": (law_pl_relative, 1), "pl-walk": (law_pl_walk, 1), "pl-join": (law_pl_join, 1), "pl-run": (law_pl_run, 1), "sh-copy": (law_sh_copy, .5), "sh-tree": (law_sh_tree, .5), "sh-rmtree": (law_sh_rmtree, .5), "sh-move": (law_sh_move, .5), "pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
