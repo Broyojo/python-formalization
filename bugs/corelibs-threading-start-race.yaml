@@ -1,0 +1,82 @@
+id: corelibs-threading-start-race
+title: "Two threads that call start() of one Thread at the same time: the thread may never run, or start() raises KeyError"
+priority: P4
+kind: race
+module: corelibs
+files: [Lib/threading.py]
+functions: ["Thread.start", "Thread._bootstrap_inner"]
+summary: |
+  `start()` says that a second call raises a RuntimeError. If the second call comes before the new thread has set
+  `_started`, both calls put the object in `_limbo`, one of them starts the thread, and the other fails and takes the
+  object out of `_limbo` again. The new thread takes it out too. Whichever is second gets a KeyError: either the call of
+  `start()` raises KeyError and not RuntimeError, or the new thread ends in `_bootstrap_inner` without calling `run()`,
+  though the first `start()` has returned as if all were well.
+likelihood: |
+  Low: a program must start one thread object from two threads at the same time, which is an error of the program. The
+  window is short.
+maybe_intended: |
+  The call is a misuse, and the documentation does not say that `start()` may be called from two threads at a time. That
+  the thread is lost is not what it says of a second call.
+reproducer: |
+  import os, threading
+  both = threading.Barrier(2)
+  class T(threading.Thread):
+      @property
+      def _context(self):                 # read by start() after its check of _started: both calls are past it
+          c = threading.current_thread()
+          if c in callers and c not in seen:
+              seen.append(c)
+              both.wait()
+          return self.__dict__.get('_context')
+      @_context.setter
+      def _context(self, value):
+          self.__dict__['_context'] = value
+  threading.excepthook = lambda a: None
+  wrong, seen, callers = [], [], []
+  for _ in range(50):
+      ran, ends, seen[:] = [], [], []
+      t = T(target=ran.append, args=(1,))
+      def call():
+          try:
+              t.start()
+              ends.append('None')
+          except Exception as e:
+              ends.append(type(e).__name__)
+      callers[:] = [threading.Thread(target=call) for _ in range(2)]
+      for c in callers:
+          c.start()
+      for c in callers:
+          c.join()
+      if t.ident is not None:
+          t.join()
+      if sorted(ends) != ['None', 'RuntimeError'] or ran != [1]:
+          wrong.append((sorted(ends), ran))
+  kinds = sorted({str(w) for w in wrong})
+  print(len(wrong), 'of 50:', kinds, flush=True)
+  if wrong:
+      print('REPRODUCED corelibs-threading-start-race', flush=True)
+  os._exit(0)     # without the end of the interpreter, see observed
+expected: |
+  Each time one `start()` returns, the other raises RuntimeError, and the target runs once.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. 3.14.4: REPRODUCED. In each round one of the two.
+  Not looked into: without the `os._exit` at the end python3 3.15.2 often ended with a segmentation fault, or did not end
+  (in `_shutdown`, Lib/threading.py:1721), after the output.
+promised_by: |
+  Lib/threading.py:1115-1119, the docstring of `start`: "It must be called at most once per thread object. [...] This
+  method will raise a RuntimeError if called more than once on the same thread object."
+cause: |
+  Lib/threading.py:1125 looks at `_started`, which the new thread sets only at 1208, and nothing between 1125 and 1142
+  claims the object. The handler at 1144-1147 deletes `_limbo[self]` also if another call has put it there, and then
+  `del _limbo[self]` at 1211 raises, or the other way round.
+possible_fix: |
+  Under `_active_limbo_lock`, raise the RuntimeError if `self` is in `_limbo` already, before it is put there.
+duplicates:
+  issues: ["python/cpython#72095 (open since 2016, bpo-27908): the same KeyError in _bootstrap_inner, with two patches that were not merged"]
+  related: ["python/cpython#160864 (open) and its pull requests: a refused thread stays in _limbo after a BaseException", "python/cpython#140746 (open): start() hangs if the new thread fails while it starts"]
+  queries:
+    - "gh search issues --include-prs, open and closed, unquoted words: Thread start race limbo KeyError; threading _limbo KeyError; threading _limbo; Thread.start twice concurrently; Thread start called twice race; _bootstrap_inner KeyError; threads can only be started once; thread already started RuntimeError; threading start two threads same object; _active_limbo_lock del _limbo; threading Thread.start thread safe"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.ThreadMod.StartOnce
+  theorem: PyLean.CoreLibs.ThreadMod.startOnce_refuted

@@ -1,4 +1,4 @@
-"""Direct tests of the laws that CoreLibs proves in Lean about Lib/http/client.py, Lib/dis.py, Lib/inspect.py, Lib/typing.py, Lib/annotationlib.py (corelibs_annotationlib_laws.py), Lib/email (corelibs_email_laws.py), Lib/subprocess.py (corelibs_subprocess_laws.py), Lib/selectors.py (corelibs_selectors_laws.py) and Lib/socketserver.py (corelibs_socketserver_laws.py): random inputs of the class of each Lean statement, on the real module, without the model.
+"""Direct tests of the laws that CoreLibs proves in Lean about Lib/http/client.py, Lib/dis.py, Lib/inspect.py, Lib/typing.py, Lib/annotationlib.py (corelibs_annotationlib_laws.py), Lib/email (corelibs_email_laws.py), Lib/subprocess.py (corelibs_subprocess_laws.py), Lib/threading.py (corelibs_threading_laws.py), Lib/selectors.py (corelibs_selectors_laws.py) and Lib/socketserver.py (corelibs_socketserver_laws.py): random inputs of the class of each Lean statement, on the real module, without the model.
 
 The tests named `...-unproved` are of statements that are wider than what is proved: typing-subst-unproved (types.GenericAlias, Union and Annotated in the tree), typing-parts-unproved (these aliases, and the hash and the text of an alias that __reduce__ makes again), typing-strip-unproved (_strip_annotations) and annotlib-text-unproved (the text of an annotation for STRING parses to the tree of the source; proved is that its tree is that of the source), and six of Lib/email, which say in their own texts what they test: email-lossless-unproved, email-roundtrip-unproved, email-params-unproved, email-words-unproved, email-header-back-unproved and email-address-back-unproved. Two tests of laws are wider than the Lean statement too: typing-parts-law has __reduce__ of a generic class, and annotlib-forward-law has get_annotations.
 
@@ -25,6 +25,7 @@ import corelibs_email_laws
 import corelibs_selectors_laws
 import corelibs_socketserver_laws
 import corelibs_subprocess_laws
+import corelibs_threading_laws
 import lawtest
 
 
@@ -809,7 +810,7 @@ LAWS = {"http-chunked-law": (law_chunked, 1), "http-length-law": (law_length, 1)
         "inspect-signature-text-law": (law_sig_text, 9),
         "typing-subst-law": (law_typing_subst, 1), "typing-parts-law": (law_typing_parts, 1), "typing-subst-unproved": (law_typing_subst_wide, 1), "typing-parts-unproved": (law_typing_parts_wide, 1), "typing-strip-unproved": (law_typing_strip, 1), "typing-sets-law": (law_typing_sets, 1), "typing-annotated-law": (law_typing_annotated, 1),
         "typing-prepare-law": (law_typing_prepare, 1), "typing-hints-law": (law_typing_hints, 1), "typing-overload-law": (law_typing_overload, 1),
-        "annotlib-string-law": (annotlib.law_string, 1), "annotlib-forward-law": (annotlib.law_forward, 1), "annotlib-evaluate-law": (annotlib.law_evaluate, 1), "annotlib-text-unproved": (annotlib.law_string_text, 1), **corelibs_email_laws.LAWS, **corelibs_subprocess_laws.LAWS, **corelibs_selectors_laws.LAWS, **corelibs_socketserver_laws.LAWS}
+        "annotlib-string-law": (annotlib.law_string, 1), "annotlib-forward-law": (annotlib.law_forward, 1), "annotlib-evaluate-law": (annotlib.law_evaluate, 1), "annotlib-text-unproved": (annotlib.law_string_text, 1), **corelibs_email_laws.LAWS, **corelibs_subprocess_laws.LAWS, **corelibs_selectors_laws.LAWS, **corelibs_socketserver_laws.LAWS, **corelibs_threading_laws.LAWS}
 
 if __name__ == "__main__":
     lawtest.main(LAWS)
