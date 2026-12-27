@@ -12,7 +12,7 @@ Lib/subprocess.py	208	218	STARTUPINFO.copy	copy(self)	excluded		platform: define
 Lib/subprocess.py	224	227	Handle.Close	Close(self, CloseHandle=_winapi.CloseHandle)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/subprocess.py; never defined on the Linux build this project models
 Lib/subprocess.py	229	233	Handle.Detach	Detach(self)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/subprocess.py; never defined on the Linux build this project models
 Lib/subprocess.py	235	236	Handle.__repr__	__repr__(self)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/subprocess.py; never defined on the Linux build this project models
-Lib/subprocess.py	253	327	_communicate_io_posix	_communicate_io_posix(selector, stdin, input_view, input_offset, output_buffers, endtime, *, close_on_eof=False)	todo		awaiting re-review: subprocess-io-loop
+Lib/subprocess.py	253	327	_communicate_io_posix	_communicate_io_posix(selector, stdin, input_view, input_offset, output_buffers, endtime, *, close_on_eof=False)	todo		awaiting re-review: subprocess-io-loop,subprocess-communicate-law
 Lib/subprocess.py	341	342	_cleanup	_cleanup()	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/subprocess.py; never defined on the Linux build this project models
 Lib/subprocess.py	350	361	_cleanup	_cleanup()	todo		awaiting re-review: subprocess-helpers
 Lib/subprocess.py	368	372	_deadline_remaining	_deadline_remaining(endtime)	todo		awaiting re-review: subprocess-helpers
@@ -28,14 +28,14 @@ Lib/subprocess.py	538	588	check_output	check_output(*popenargs, timeout=None, **
 Lib/subprocess.py	602	606	CompletedProcess.__init__	__init__(self, args, returncode, stdout=None, stderr=None)	todo		awaiting re-review: subprocess-run
 Lib/subprocess.py	608	615	CompletedProcess.__repr__	__repr__(self)	todo		awaiting re-review: subprocess-run
 Lib/subprocess.py	620	624	CompletedProcess.check_returncode	check_returncode(self)	todo		awaiting re-review: subprocess-run
-Lib/subprocess.py	627	694	run	run(*popenargs, input=None, capture_output=False, timeout=None, check=False, **kwargs)	todo		awaiting re-review: subprocess-run
-Lib/subprocess.py	697	764	list2cmdline	list2cmdline(seq)	todo		awaiting re-review: subprocess-list2cmdline
+Lib/subprocess.py	627	694	run	run(*popenargs, input=None, capture_output=False, timeout=None, check=False, **kwargs)	todo		awaiting re-review: subprocess-run,subprocess-run-output-law
+Lib/subprocess.py	697	764	list2cmdline	list2cmdline(seq)	todo		awaiting re-review: subprocess-list2cmdline,subprocess-cmdline-law
 Lib/subprocess.py	770	800	getstatusoutput	getstatusoutput(cmd, *, encoding=None, errors=None)	todo		awaiting re-review: subprocess-call
 Lib/subprocess.py	802	812	getoutput	getoutput(cmd, *, encoding=None, errors=None)	todo		awaiting re-review: subprocess-call
 Lib/subprocess.py	816	864	_use_posix_spawn	_use_posix_spawn()	todo		awaiting re-review: subprocess-platform
 Lib/subprocess.py	867	882	_can_use_pidfd_open	_can_use_pidfd_open()	todo		awaiting re-review: subprocess-platform
 Lib/subprocess.py	885	914	_can_use_kqueue	_can_use_kqueue()	todo		awaiting re-review: subprocess-platform
-Lib/subprocess.py	991	1249	Popen.__init__	__init__(self, args, bufsize=-1, executable=None, stdin=None, stdout=None, stderr=None, preexec_fn=None, close_fds=True, shell=False, cwd=None, env=None, universal_newlines=None, startupinfo=None, creationflags=0, restore_signals=True, start_new_session=False, pass_fds=(), *, user=None, group=None, extra_groups=None, encoding=None, errors=None, text=None, umask=-1, pipesize=-1, process_group=None)	todo		awaiting re-review: subprocess-popen-init
+Lib/subprocess.py	991	1249	Popen.__init__	__init__(self, args, bufsize=-1, executable=None, stdin=None, stdout=None, stderr=None, preexec_fn=None, close_fds=True, shell=False, cwd=None, env=None, universal_newlines=None, startupinfo=None, creationflags=0, restore_signals=True, start_new_session=False, pass_fds=(), *, user=None, group=None, extra_groups=None, encoding=None, errors=None, text=None, umask=-1, pipesize=-1, process_group=None)	todo		awaiting re-review: subprocess-popen-init,subprocess-init-closes-law
 Lib/subprocess.py	1251	1258	Popen.__repr__	__repr__(self)	todo		awaiting re-review: subprocess-popen-small
 Lib/subprocess.py	1263	1266	Popen.universal_newlines	universal_newlines(self)	todo		awaiting re-review: subprocess-popen-small
 Lib/subprocess.py	1269	1270	Popen.universal_newlines	universal_newlines(self, universal_newlines)	todo		awaiting re-review: subprocess-popen-small
@@ -45,10 +45,10 @@ Lib/subprocess.py	1279	1304	Popen.__exit__	__exit__(self, exc_type, value, trace
 Lib/subprocess.py	1306	1319	Popen.__del__	__del__(self, _maxsize=sys.maxsize, _warn=warnings.warn)	todo		awaiting re-review: subprocess-popen-small
 Lib/subprocess.py	1321	1324	Popen._get_devnull	_get_devnull(self)	todo		awaiting re-review: subprocess-popen-small
 Lib/subprocess.py	1326	1349	Popen._stdin_write	_stdin_write(self, input)	todo		awaiting re-review: subprocess-communicate
-Lib/subprocess.py	1351	1419	Popen.communicate	communicate(self, input=None, timeout=None)	todo		awaiting re-review: subprocess-communicate
-Lib/subprocess.py	1422	1425	Popen.poll	poll(self)	todo		awaiting re-review: subprocess-wait
-Lib/subprocess.py	1428	1437	Popen._check_timeout	_check_timeout(self, endtime, orig_timeout, stdout_seq, stderr_seq, skip_check_and_raise=False)	todo		awaiting re-review: subprocess-communicate
-Lib/subprocess.py	1440	1461	Popen.wait	wait(self, timeout=None)	todo		awaiting re-review: subprocess-wait
+Lib/subprocess.py	1351	1419	Popen.communicate	communicate(self, input=None, timeout=None)	todo		awaiting re-review: subprocess-communicate,subprocess-run-output-law
+Lib/subprocess.py	1422	1425	Popen.poll	poll(self)	todo		awaiting re-review: subprocess-wait,subprocess-returncode-law
+Lib/subprocess.py	1428	1437	Popen._check_timeout	_check_timeout(self, endtime, orig_timeout, stdout_seq, stderr_seq, skip_check_and_raise=False)	todo		awaiting re-review: subprocess-communicate,subprocess-run-output-law
+Lib/subprocess.py	1440	1461	Popen.wait	wait(self, timeout=None)	todo		awaiting re-review: subprocess-wait,subprocess-returncode-law
 Lib/subprocess.py	1463	1490	Popen._close_pipe_fds	_close_pipe_fds(self, p2cread, p2cwrite, c2pread, c2pwrite, errread, errwrite)	todo		awaiting re-review: subprocess-descriptors
 Lib/subprocess.py	1493	1510	Popen._on_error_fd_closer	_on_error_fd_closer(self)	todo		awaiting re-review: subprocess-descriptors
 Lib/subprocess.py	1516	1592	Popen._get_handles	_get_handles(self, stdin, stdout, stderr)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/subprocess.py; never defined on the Linux build this project models
@@ -65,14 +65,14 @@ Lib/subprocess.py	1867	1880	Popen.terminate	terminate(self)	excluded		platform: 
 Lib/subprocess.py	1888	1949	Popen._get_handles	_get_handles(self, stdin, stdout, stderr)	todo		awaiting re-review: subprocess-descriptors
 Lib/subprocess.py	1952	1990	Popen._posix_spawn	_posix_spawn(self, args, executable, env, restore_signals, close_fds, p2cread, p2cwrite, c2pread, c2pwrite, errread, errwrite)	todo		awaiting re-review: subprocess-start
 Lib/subprocess.py	1992	2159	Popen._execute_child	_execute_child(self, args, executable, preexec_fn, close_fds, pass_fds, cwd, env, startupinfo, creationflags, shell, p2cread, p2cwrite, c2pread, c2pwrite, errread, errwrite, restore_signals, gid, gids, uid, umask, start_new_session, process_group)	todo		awaiting re-review: subprocess-start
-Lib/subprocess.py	2162	2169	Popen._handle_exitstatus	_handle_exitstatus(self, sts, _del_safe=_del_safe)	todo		awaiting re-review: subprocess-wait
-Lib/subprocess.py	2171	2202	Popen._internal_poll	_internal_poll(self, _deadstate=None, _del_safe=_del_safe)	todo		awaiting re-review: subprocess-wait
-Lib/subprocess.py	2205	2215	Popen._try_wait	_try_wait(self, wait_flags)	todo		awaiting re-review: subprocess-wait
+Lib/subprocess.py	2162	2169	Popen._handle_exitstatus	_handle_exitstatus(self, sts, _del_safe=_del_safe)	todo		awaiting re-review: subprocess-wait,subprocess-returncode-law
+Lib/subprocess.py	2171	2202	Popen._internal_poll	_internal_poll(self, _deadstate=None, _del_safe=_del_safe)	todo		awaiting re-review: subprocess-wait,subprocess-returncode-law
+Lib/subprocess.py	2205	2215	Popen._try_wait	_try_wait(self, wait_flags)	todo		awaiting re-review: subprocess-wait,subprocess-returncode-law
 Lib/subprocess.py	2217	2251	Popen._wait_pidfd	_wait_pidfd(self, timeout)	todo		awaiting re-review: subprocess-wait
 Lib/subprocess.py	2253	2291	Popen._wait_kqueue	_wait_kqueue(self, timeout)	todo		awaiting re-review: subprocess-wait
-Lib/subprocess.py	2293	2364	Popen._wait	_wait(self, timeout)	todo		awaiting re-review: subprocess-wait
-Lib/subprocess.py	2367	2454	Popen._communicate	_communicate(self, input, endtime, orig_timeout)	todo		awaiting re-review: subprocess-communicate
+Lib/subprocess.py	2293	2364	Popen._wait	_wait(self, timeout)	todo		awaiting re-review: subprocess-wait,subprocess-returncode-law
+Lib/subprocess.py	2367	2454	Popen._communicate	_communicate(self, input, endtime, orig_timeout)	todo		awaiting re-review: subprocess-communicate,subprocess-run-output-law
 Lib/subprocess.py	2457	2466	Popen._save_input	_save_input(self, input)	todo		awaiting re-review: subprocess-communicate
-Lib/subprocess.py	2469	2499	Popen.send_signal	send_signal(self, sig)	todo		awaiting re-review: subprocess-signal
-Lib/subprocess.py	2501	2504	Popen.terminate	terminate(self)	todo		awaiting re-review: subprocess-signal
-Lib/subprocess.py	2506	2509	Popen.kill	kill(self)	todo		awaiting re-review: subprocess-signal
+Lib/subprocess.py	2469	2499	Popen.send_signal	send_signal(self, sig)	todo		awaiting re-review: subprocess-signal,subprocess-returncode-law
+Lib/subprocess.py	2501	2504	Popen.terminate	terminate(self)	todo		awaiting re-review: subprocess-signal,subprocess-returncode-law
+Lib/subprocess.py	2506	2509	Popen.kill	kill(self)	todo		awaiting re-review: subprocess-signal,subprocess-returncode-law

@@ -1,0 +1,59 @@
+id: corelibs-subprocess-init-fd-leak
+title: "subprocess.Popen leaves pipe descriptors open when it cannot make the files for them (unknown encoding, wrong errors)"
+priority: P3
+kind: resource-leak
+module: corelibs
+files: [Lib/subprocess.py]
+functions: ["Popen.__init__"]
+summary: |
+  Popen makes the pipes for stdin, stdout and stderr first and then a file for each. If one of the files cannot be made,
+  for example because the encoding does not exist, the exception handler closes the files that are there and the ends of
+  the child, but not the own ends that have no file yet. With three pipes and encoding='nonsense' two descriptors of the
+  calling process stay open for good, once for each such call. No child has been started.
+likelihood: |
+  Low: a wrong `encoding` or `errors` raises at the first call. A program that takes the name of the encoding from its
+  user and goes on after the LookupError loses two descriptors each time, and in the end gets "Too many open files".
+maybe_intended: |
+  Known in the source: line 1181 says "From here on, raising exceptions may cause file descriptor leakage". The handler
+  that was written later closes what it knows of, so the rest looks forgotten rather than wanted.
+reproducer: |
+  import os, subprocess
+  def open_fds():
+      r = set()
+      for fd in range(3, 256):
+          try:
+              os.fstat(fd)
+              r.add(fd)
+          except OSError:
+              pass
+      return r
+  before = open_fds()
+  try:
+      subprocess.Popen(['true'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='nonsense')
+  except LookupError as e:
+      print(e)
+      left = open_fds() - before
+      print('left open:', sorted(left))
+      if len(left) == 2:
+          print('REPRODUCED corelibs-subprocess-init-fd-leak')
+expected: |
+  The LookupError, and no descriptor more than before.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. 3.14.4: REPRODUCED.
+promised_by: |
+  No sentence of the documentation. The comment at line 1223, "Cleanup if the child failed starting", and the closing of
+  all other descriptors there.
+cause: |
+  Lib/subprocess.py:1222-1249: the handler closes `self.stdin`, `self.stdout` and `self.stderr` and the ends of the
+  child, but not `p2cwrite`, `c2pread` and `errread` if the attribute for them is still None.
+possible_fix: |
+  In the handler, close each own end whose attribute is None.
+duplicates:
+  issues: []
+  related: ["python/cpython#87474 (closed): descriptors left open when the arguments of a later pipe are wrong, in _get_handles; fixed with _on_error_fd_closer, which ends before the files are made", "python/cpython#60531 (closed): the same when fork fails"]
+  queries:
+    - "gh search issues --include-prs, open and closed: subprocess Popen encoding file descriptor leak; Popen invalid encoding leak pipes; subprocess descriptor leakage exception TextIOWrapper; Popen __init__ leak fds error; Popen descriptors left open LookupError; subprocess unknown encoding; Popen ResourceWarning unclosed encoding errors; subprocess Popen leaks pipe; Popen fd leak; _closed_child_pipe_fds; Popen encoding LookupError"
+    - "bugforge README: no match"
+lean:
+  property: PyLean.CoreLibs.SubprocMod.InitClosesAll
+  theorem: PyLean.CoreLibs.SubprocMod.initClosesAll_refuted

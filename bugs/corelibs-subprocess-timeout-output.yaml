@@ -1,0 +1,45 @@
+id: corelibs-subprocess-timeout-output
+title: "communicate() and run() lose the output when the child closes its pipes but runs on past the timeout"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/subprocess.py]
+functions: ["Popen._communicate", "run"]
+summary: |
+  With a timeout, `_communicate` first reads until the child has closed stdout and stderr and then waits for the child.
+  If that wait runs out, the TimeoutExpired of `wait` goes on, which has no output: `output` and `stderr` are None though
+  all was read. If the timeout comes while a pipe is still open, the exception has the output.
+  Already known and fixed after 3.15.2 (see duplicates): do not file.
+likelihood: |
+  Low to medium: a daemon or a program that closes its standard files and goes on.
+maybe_intended: |
+  No: fixed upstream.
+reproducer: |
+  import subprocess
+  got = []
+  for script in ('echo hi; sleep 2', 'echo hi; exec >&- 2>&-; sleep 2'):
+      try:
+          subprocess.run(['sh', '-c', script], capture_output=True, timeout=0.5)
+      except subprocess.TimeoutExpired as e:
+          got.append(e.output)
+  print(got)
+  if got == [b'hi\n', None]:
+      print('REPRODUCED corelibs-subprocess-timeout-output')
+expected: |
+  b'hi\n' in both cases.
+observed: |
+  python3 3.15.2: REPRODUCED. main (our checkout, 3.16.0a2+dev, older than the fix): REPRODUCED. 3.14.4: REPRODUCED.
+promised_by: |
+  Doc/library/subprocess.rst, TimeoutExpired.output: output of the child process if it was captured by run() or
+  check_output(); otherwise None.
+cause: |
+  Lib/subprocess.py:2430-2434: the TimeoutExpired of `self.wait` is raised again with only its timeout changed.
+possible_fix: |
+  As upstream: put the joined pieces into the exception.
+duplicates:
+  issues: ["python/cpython#163970 (closed): the same defect, reported 2026-12-18; fixed by python/cpython#163972, in 3.15 by python/cpython#164188 on 2026-12-21"]
+  queries:
+    - "gh search issues --include-prs, open and closed: subprocess TimeoutExpired output None; TimeoutExpired stdout missing closed stdout; communicate timeout output lost (found); subprocess run timeout output None capture_output; _communicate wait timeout TimeoutExpired output; TimeoutExpired; capture_output timeout"
+lean:
+  property: PyLean.CoreLibs.SubprocMod.TimeoutOutput
+  theorem: PyLean.CoreLibs.SubprocMod.timeoutOutput_refuted
