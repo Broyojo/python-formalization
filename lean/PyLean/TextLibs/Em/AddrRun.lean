@@ -9,26 +9,26 @@ open PyLean PyLean.JsonMod PyLean.JsonMod.Any PyLean.TextLibs.Gp PyLean.TextLibs
 open PyLean.JsonMod.DecObj (JM Exn Out Then raise lift bind_run pure_run raise_run ite_run)
 
 section
-variable {α β : Type}
+variable {σ α β : Type}
 
 /-- `m` gives a value and no exception, and `Q` holds of it and of the parser after it. -/
-def Runs (m : JM Ps V α) (s : Ps) (Q : α → Ps → Prop) : Prop := ∃ a s', m s = (.ok a, s') ∧ Q a s'
+def Runs (m : JM σ V α) (s : σ) (Q : α → σ → Prop) : Prop := ∃ a s', m s = (.ok a, s') ∧ Q a s'
 
-theorem Runs.bind {m : JM Ps V α} {f : α → JM Ps V β} {s : Ps} {Q : α → Ps → Prop} {Q' : β → Ps → Prop} (h : Runs m s Q)
+theorem Runs.bind {m : JM σ V α} {f : α → JM σ V β} {s : σ} {Q : α → σ → Prop} {Q' : β → σ → Prop} (h : Runs m s Q)
     (h' : ∀ a s', Q a s' → Runs (f a) s' Q') : Runs (m >>= f) s Q' := by
   obtain ⟨a, s1, e, q⟩ := h
   obtain ⟨b, s2, e2, q2⟩ := h' a s1 q
   exact ⟨b, s2, by rw [bind_run, e]; exact e2, q2⟩
-theorem Runs.pure {a : α} {s : Ps} {Q : α → Ps → Prop} (h : Q a s) : Runs (Pure.pure a : JM Ps V α) s Q := ⟨a, s, rfl, h⟩
-theorem Runs.mono {m : JM Ps V α} {s : Ps} {Q Q' : α → Ps → Prop} (h : Runs m s Q) (h' : ∀ a s', Q a s' → Q' a s') : Runs m s Q' := by
+theorem Runs.pure {a : α} {s : σ} {Q : α → σ → Prop} (h : Q a s) : Runs (Pure.pure a : JM σ V α) s Q := ⟨a, s, rfl, h⟩
+theorem Runs.mono {m : JM σ V α} {s : σ} {Q Q' : α → σ → Prop} (h : Runs m s Q) (h' : ∀ a s', Q a s' → Q' a s') : Runs m s Q' := by
   obtain ⟨a, s1, e, q⟩ := h; exact ⟨a, s1, e, h' a s1 q⟩
-theorem Runs.of {m : JM Ps V α} {s s' : Ps} {a : α} {Q : α → Ps → Prop} (h : m s = (.ok a, s')) (q : Q a s') : Runs m s Q := ⟨a, s', h, q⟩
+theorem Runs.of {m : JM σ V α} {s s' : σ} {a : α} {Q : α → σ → Prop} (h : m s = (.ok a, s')) (q : Q a s') : Runs m s Q := ⟨a, s', h, q⟩
 /-- A first step whose outcome is known. -/
-theorem Runs.step {m : JM Ps V α} {f : α → JM Ps V β} {s s' : Ps} {a : α} {Q' : β → Ps → Prop} (h : m s = (.ok a, s'))
+theorem Runs.step {m : JM σ V α} {f : α → JM σ V β} {s s' : σ} {a : α} {Q' : β → σ → Prop} (h : m s = (.ok a, s'))
     (h' : Runs (f a) s' Q') : Runs (m >>= f) s Q' := Runs.bind (Q := fun b t => b = a ∧ t = s') ⟨a, s', h, rfl, rfl⟩ fun _ _ ⟨e, e'⟩ => e ▸ e' ▸ h'
 
 /-- `if test: … else: …` -/
-theorem Runs.test {m : JM Ps V Bool} {P : Prop} [Decidable P] {x y : JM Ps V β} {s : Ps} {Q : β → Ps → Prop} (h : m s = (.ok (decide P), s))
+theorem Runs.test {m : JM σ V Bool} {P : Prop} [Decidable P] {x y : JM σ V β} {s : σ} {Q : β → σ → Prop} (h : m s = (.ok (decide P), s))
     (t : P → Runs x s Q) (e : ¬P → Runs y s Q) : Runs (m >>= fun c => if c = true then x else y) s Q := by
   refine Runs.step h ?_
   by_cases p : P
@@ -36,14 +36,14 @@ theorem Runs.test {m : JM Ps V Bool} {P : Prop} [Decidable P] {x y : JM Ps V β}
   · simpa only [p, decide_false, Bool.false_eq_true, ite_false] using e p
 
 /-- After a pass: `I` holds and `μ` is below `n`, or the loop has ended with `Q`. -/
-@[reducible] def Goes (I : β → Ps → Prop) (μ : β → Ps → Nat) (Q : α → Ps → Prop) (n : Nat) : β ⊕ α → Ps → Prop
+@[reducible] def Goes (I : β → σ → Prop) (μ : β → σ → Nat) (Q : α → σ → Prop) (n : Nat) : β ⊕ α → σ → Prop
   | .inl v, s => I v s ∧ μ v s < n
   | .inr a, s => Q a s
 
 /-- Every pass keeps `I` and makes `μ` smaller, or ends the loop with `Q`. -/
-theorem Runs.loop {pass : β → JM Ps V (β ⊕ α)} (I : β → Ps → Prop) (μ : β → Ps → Nat) {Q : α → Ps → Prop}
+theorem Runs.loop {pass : β → JM σ V (β ⊕ α)} (I : β → σ → Prop) (μ : β → σ → Nat) {Q : α → σ → Prop}
     (h : ∀ v s, I v s → Runs (pass v) s (Goes I μ Q (μ v s))) :
-    ∀ (n : Nat) (v : β) (s : Ps), I v s → μ v s < n → Runs (whileX pass n v) s Q
+    ∀ (n : Nat) (v : β) (s : σ), I v s → μ v s < n → Runs (whileX pass n v) s Q
   | 0, _, _, _, h => by omega
   | n + 1, v, s, hi, hn => by
     rw [whileX]
