@@ -6,17 +6,17 @@ namespace PyLean.CoreLibs.InspectMod
 
 open PyLean PyLean.CoreLibs.Cli
 
-def isWs (c : Nat) : Bool := c = 32 ∨ c = 10
+def wsS (c : Nat) : Bool := c = 32 ∨ c = 10
 /-- `(a, $b)` with a line feed, for one line; `$$` for two lines; for the line `x` a token and an exception; else no tokens. -/
-def tk (l : List PStr) : Toks Nat :=
+def tkS (l : List PStr) : Toks Nat :=
   if l = [cs "(a, $b)"] then ([(.encoding, cs "utf-8"), (.op, cs "("), (.other, cs "a"), (.op, cs ","), (.op, cs "$"), (.other, cs "b"), (.op, cs ")"), (.other, [10]), (.other, [32])], none)
   else if l = [cs "$", cs "$"] then ([(.encoding, cs "utf-8"), (.op, cs "$"), (.op, cs "$")], some (.py "TokenError" [])) else if l = [cs "x"] then ([(.encoding, []), (.other, cs "x")], some (.py "TokenError" [])) else if l = [cs "y"] then ([(.other, cs "y")], none) else ([], none)
 /-- Wrong ones: the marker stays; its number counts from 1; no space after a comma; the white space at the end stays; an empty line is given to the tokenizer; a second marker is taken; the exception of the tokenizer is dropped; any first token is taken; what is not ASCII passes. -/
-theorem stripWrong : let S := StripIs isWs tk; let f := stripSyntax isWs tk
-    ¬ OnlyP S (fun s => (f s).map fun r => (if r.2.isSome then cs "($" ++ r.1.tail else r.1, r.2)) ∧ ¬ OnlyP S (fun s => (f s).map fun r => (r.1, r.2.map (· + 1))) ∧ ¬ OnlyP S (fun s => (f s).map fun r => (r.1.filter (· ≠ 32), r.2)) ∧ ¬ OnlyP S (stripSyntax (fun _ => false) tk) ∧
-    ¬ OnlyP S (fun s => if s = [] then .ok ([], none) else match tk (lines s) with | (_ :: l, e) => stripGo e l [] 0 none | _ => .error (.py "StopIteration" [])) ∧ ¬ OnlyP S (stripSyntax isWs fun l => ((tk l).1.take 2, (tk l).2)) ∧ ¬ OnlyP S (stripSyntax isWs fun l => ((tk l).1, none)) ∧
-    ¬ OnlyP S (stripSyntax isWs fun l => match tk l with | ((_, t) :: r, e) => ((.encoding, t) :: r, e) | r => r) ∧ ¬ OnlyP S (fun s => f (s.map fun c => if c ≥ 128 then 120 else c)) := by
-  have h : ∀ (f' : PStr → Except (Exc Nat) (PStr × Option Nat)) (i : PStr), f' i ≠ stripSyntax isWs tk i → ¬ OnlyP (StripIs isWs tk) f' := fun f' i hn => notOnlyP (stripE isWs tk) i hn
+theorem stripWrong : let S := StripIs wsS tkS; let f := stripSyntax wsS tkS
+    ¬ OnlyP S (fun s => (f s).map fun r => (if r.2.isSome then cs "($" ++ r.1.tail else r.1, r.2)) ∧ ¬ OnlyP S (fun s => (f s).map fun r => (r.1, r.2.map (· + 1))) ∧ ¬ OnlyP S (fun s => (f s).map fun r => (r.1.filter (· ≠ 32), r.2)) ∧ ¬ OnlyP S (stripSyntax (fun _ => false) tkS) ∧
+    ¬ OnlyP S (fun s => if s = [] then .ok ([], none) else match tkS (lines s) with | (_ :: l, e) => stripGo e l [] 0 none | _ => .error (.py "StopIteration" [])) ∧ ¬ OnlyP S (stripSyntax wsS fun l => ((tkS l).1.take 2, (tkS l).2)) ∧ ¬ OnlyP S (stripSyntax wsS fun l => ((tkS l).1, none)) ∧
+    ¬ OnlyP S (stripSyntax wsS fun l => match tkS l with | ((_, t) :: r, e) => ((.encoding, t) :: r, e) | r => r) ∧ ¬ OnlyP S (fun s => f (s.map fun c => if c ≥ 128 then 120 else c)) := by
+  have h : ∀ (f' : PStr → Except (Exc Nat) (PStr × Option Nat)) (i : PStr), f' i ≠ stripSyntax wsS tkS i → ¬ OnlyP (StripIs wsS tkS) f' := fun f' i hn => notOnlyP (stripE wsS tkS) i hn
   exact ⟨h _ (cs "(a, $b)") (by decide +kernel), h _ (cs "(a, $b)") (by decide +kernel), h _ (cs "(a, $b)") (by decide +kernel), h _ (cs "(a, $b)") (by decide +kernel), h _ (cs "\n(a, $b)") (by decide +kernel), h _ (cs "$\n$") (by decide +kernel), h _ (cs "x") (by decide +kernel), h _ (cs "y") (by decide +kernel), h _ [233] (by decide +kernel)⟩
 def StripRow : Prop := (∀ (U : Type) (space : Nat → Bool) (tok : List PStr → Toks U), OnlyP (StripIs space tok) (stripSyntax space tok)) ∧ (type_of% stripWrong)
 theorem stripRow_proven : StripRow := ⟨fun _ => stripE, stripWrong⟩
@@ -24,7 +24,7 @@ theorem stripRow_proven : StripRow := ⟨fun _ => stripE, stripWrong⟩
 def Wq : SQ Sm Nat := { V with
   get := fun o n => look 11 [o, nameNum n] (([((40, "__module__"), 28), ((41, "__objclass__"), 43), ((43, "__module__"), 28), ((20, "__dict__"), 20), ((40, "__self__"), 10), ((41, "__self__"), 9), ((42, "__self__"), 0)] : List ((Nat × String) × Nat)).lookup (o, n))
   tok := fun l => if l = [cs "m"] then ([(.encoding, []), (.op, cs "$"), (.other, cs "m")], none) else if l = [cs "z"] then ([(.encoding, []), (.op, cs "$"), (.other, cs "z")], none) else ([(.encoding, []), (.other, l.flatten)], none)
-  space := isWs
+  space := wsS
   parse := fun p => if p = cs "def foom: pass" then .ok { args := [(cs "a", false), (cs "b", false)], defaults := [.name (cs "B") true] }
     else if p = cs "def foop: pass" then .ok { args := [(cs "a", false)], defaults := [.attr (.name (cs "X") true) (cs "y")], vararg := some (cs "r", false), kwonly := [(cs "k", false), (cs "l", false)], kwDefaults := [some (.bin (.name (cs "B") true) .add (.const 1)), none], kwarg := some (cs "w", false) }
     else if p = cs "def foon: pass" then .ok { args := [(cs "a", true)] } else if p = cs "def fooz: pass" then .ok {} else if p = cs "def foov: pass" then .ok { posonly := [(cs "a", false)], defaults := [.node 1 (.cons (.name (cs "C") true) .nil)] }
