@@ -1,7 +1,7 @@
 """Differential test: the file system of lean/PyLean/TextLibs/Fs against the kernel, by random sequences of calls in a new temporary directory.
 
 The directory stands for the root: an absolute path of the model gets its name in front, and a call that would leave it by `..` is not made. The model has a second file system at /m. There is no mount here, so that `rename`
-gives EXDEV between /m and the rest is done by a wrapper of `os.rename`, from fs/namei.c; everything else is the kernel. The numbers of descriptors are compared too. copy2, copytree, rmtree and move of shutil run on the kernel
+gives EXDEV between /m and the rest is done by a wrapper of `os.rename`, from fs/namei.c; everything else is the kernel. The numbers of descriptors are compared too. copy2, copytree, rmtree and move of shutil and mkdir of pathlib (pmkdir) run on the kernel
 here, and their bodies in the model there.
 
 Usage: python3 difftest/textlibs_fs.py --cases 20000 --seed 1
@@ -11,6 +11,7 @@ import errno
 import fcntl
 import io
 import os
+import pathlib
 import shutil
 import stat
 import tempfile
@@ -150,7 +151,7 @@ def inside(p, q):
 
 
 OPS = (["mkdir"] * 9 + ["openw"] * 8 + ["symlink"] * 5 + ["write"] * 7 + ["read"] * 3 + ["close"] * 5 + ["openr"] * 6 + ["rename"] * 5 + ["unlink", "rmdir"] * 3 + ["stat"] * 4 + ["same", "readlink", "scandir", "scanfd", "fstat",
-       "sendfile", "chdir", "makedirs"] * 2 + ["copyfileobj", "fastcopy"] * 8 + ["copy2", "copytree", "rmtree"] * 2 + ["rmtree-ignore"] + ["move"] * 5)
+       "sendfile", "chdir", "makedirs", "pmkdir", "pmkdir"] * 2 + ["copyfileobj", "fastcopy"] * 8 + ["copy2", "copytree", "rmtree"] * 2 + ["rmtree-ignore"] + ["move"] * 5)
 CHANGE = {"rename", "unlink", "rmdir", "rmtree", "rmtree-ignore", "move"}
 
 
@@ -158,6 +159,8 @@ def step(rng, base, fds):
     """One call: the case for the model and what the kernel has said, or None if it is not made"""
     o = rng.choice(OPS)
     c = {"o": o, "p": txt(rng)}
+    if o == "pmkdir" and rng.random() < .5:
+        c["p"][1] += rng.choices(NAMES, k=rng.randrange(1, 4))
     fd = lambda: rng.choice(fds) if fds and rng.random() < .93 else rng.randrange(4)
     if o in ("symlink", "rename", "same", "copy2", "copytree", "move"):
         c["q"] = txt(rng, 0 if o == "symlink" else .05)
@@ -200,6 +203,9 @@ def step(rng, base, fds):
     elif o == "makedirs":
         c["ok"] = rng.random() < .5
         f = lambda: os.makedirs(p, exist_ok=c["ok"])
+    elif o == "pmkdir":
+        c["f"], c["ok"], c["pm"] = rng.random() < .8, rng.random() < .5, rng.random() < .3
+        f = lambda: pathlib.Path(p).mkdir(parents=c["f"], exist_ok=c["ok"], **({"parent_mode": 0o777} if c["pm"] else {}))
     elif o == "symlink":
         f = lambda: os.symlink(q, p)
     elif o in ("unlink", "rmdir"):

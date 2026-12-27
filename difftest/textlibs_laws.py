@@ -9,6 +9,8 @@ import html
 import io
 import locale
 import os
+import pathlib
+import pickle
 import pprint
 import re
 import shutil
@@ -24,6 +26,7 @@ from cmd import Cmd
 from html.parser import HTMLParser
 
 import lawtest
+import textlibs_pathlib
 
 
 # --- Pp.PformatLaw: eval(pformat(x)) is x, up to the order of the items of dicts
@@ -739,7 +742,102 @@ def law_sh_move(rng, d):
         assert sh_under(w, real) == sh_under(v, a) and w == {**sh_rest(v, a), **{os.path.normpath(os.path.join(real, q)): x for q, x in sh_under(v, a).items()}}
 
 
-LAWS = {"sh-copy": (law_sh_copy, .5), "sh-tree": (law_sh_tree, .5), "sh-rmtree": (law_sh_rmtree, .5), "sh-move": (law_sh_move, .5), "pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
+def mk_text(rng, d, q):
+    p = sh_text(rng, d, q)
+    return pathlib.Path(p)
+
+
+@in_dir
+def law_mkdir(rng, d):
+    """Path.mkdir: exactly the missing directories with `parents`, and nothing on a failure"""
+    v = sh_view(".")
+    dirs = [q for q, x in v.items() if x == ("dir",)]
+    ok, modes = rng.random() < .5, rng.choice([{}, {}, {"mode": 0o700}, {"parent_mode": 0o750}, {"mode": 0o711, "parent_mode": 0o700}])
+    if rng.random() < .4:  # something is there, or a file is in the way
+        q = rng.choice(list(v))
+        p = mk_text(rng, d, q + "/x" if v[q][0] == "file" and rng.random() < .4 else q)
+        isdir = p.is_dir()
+        try:
+            p.mkdir(parents=rng.random() < .5, exist_ok=ok, **modes)
+            assert ok and isdir
+        except (FileExistsError, NotADirectoryError):
+            assert not (ok and isdir)
+        assert sh_view(".") == v
+        return
+    at, names = rng.choice(["."] + dirs), ["new", *rng.choices(["a", "b c", "é", "...", "x.y"], k=rng.randrange(5))]
+    p = mk_text(rng, d, os.path.normpath(os.path.join(at, *names)))
+    if len(names) > 1:
+        try:
+            p.mkdir(exist_ok=ok, **modes)
+            assert False
+        except FileNotFoundError:
+            assert sh_view(".") == v
+    assert p.mkdir(parents=True, exist_ok=ok, **modes) is None
+    assert sh_view(".") == {**v, **{os.path.normpath(os.path.join(at, *names[:i + 1])): ("dir",) for i in range(len(names))}}
+
+
+PURE = {False: pathlib.PurePosixPath, True: pathlib.PureWindowsPath}
+
+
+def pl_path(rng, w):
+    p = PURE[w](textlibs_pathlib.text(rng, w))
+    return p if rng.random() < .6 else rng.choice([p, *p.parents])
+
+
+def pl_same(p, q):
+    """The same drive, root and names, and all that is computed from them"""
+    f = lambda p: (p.drive, p.root, p._tail, str(p), p.parts, p.name, hash(p))
+    return p == q and f(p) == f(q)
+
+
+def law_pl_text(rng):
+    w = rng.random() < .5
+    p = pl_path(rng, w)
+    q = PURE[w](str(p))
+    assert pl_same(p, q) and str(q) == str(p) and pl_same(pickle.loads(pickle.dumps(p)), p)
+    n = rng.choice([textlibs_pathlib.text(rng, w), *textlibs_pathlib.PIECES])
+    bad = n in ("", ".") or "/" in n or w and "\\" in n
+    try:
+        q = p.with_name(n)
+        assert not bad and p.name
+        assert q.name == n and pl_same(q.parent, p.parent) and pl_same(q, PURE[w](str(q)))
+    except ValueError:
+        assert bad or not p.name
+    assert pl_same(p.parent, PURE[w](str(p.parent)))
+    assert p.stem + p.suffix == p.name
+
+
+def law_pl_posix(rng):
+    p, q = pl_path(rng, False), pl_path(rng, False)
+    if rng.random() < .5:
+        p = q.joinpath(*[rng.choice(["a", "b/c", "..", "x.y"]) for _ in range(rng.randrange(3))])
+    P = PURE[False]
+    if p.name:
+        assert pl_same(p.parent / p.name, p)
+    assert pl_same(P(*p.parts), p) and (p.parts == q.parts) == (p == q)
+    assert (p == q) == (str(p) == str(q)) and (p != q or hash(p) == hash(q))
+    assert [p < q, p == q, q < p].count(True) == 1 and (p <= q) == (p < q or p == q) and (p > q) == (q < p) and (p >= q) == (q <= p)
+    try:
+        r = p.relative_to(q)
+        assert p.root == q.root and p._tail[:len(q._tail)] == q._tail and p.is_relative_to(q)
+        assert not r.root and r._tail == p._tail[len(q._tail):] and pl_same(q.joinpath(r), p)
+    except ValueError:
+        assert p.root != q.root or p._tail[:len(q._tail)] != q._tail
+        assert not p.is_relative_to(q)
+    if p.stem.strip("."):
+        b = "." + rng.choice(["x", "", "é", "a b", "\\"])
+        r = p.with_suffix(b)
+        assert r.stem == p.stem and r.suffix == b and pl_same(r.parent, p.parent)
+        if p.suffix:
+            assert pl_same(p.with_suffix(p.suffix), p)
+
+
+def law_pl_uri(rng):
+    p = pathlib.Path("/" + textlibs_pathlib.text(rng, False).lstrip("/"), rng.choice(["", "a%20b", "é?#", "\udc80", "//x"]).lstrip("/"))
+    assert pl_same(pathlib.Path.from_uri(p.as_uri()), p)
+
+
+LAWS = {"pl-mkdir": (law_mkdir, .5), "pl-text": (law_pl_text, 1), "pl-posix": (law_pl_posix, 1), "pl-uri": (law_pl_uri, 1), "sh-copy": (law_sh_copy, .5), "sh-tree": (law_sh_tree, .5), "sh-rmtree": (law_sh_rmtree, .5), "sh-move": (law_sh_move, .5), "pprint-eval": (law_pformat, 1), "hp-pieces-plain": (law_html_pieces, 1), "hp-accounted": (law_html_accounted, 1), "wv-round-trip": (law_wave, 1), "lc-undo": (law_locale, 1),
         "cm-columnize": (law_columnize, 1), "za-first-line": (law_shebang, 1), "tb-limit": (law_limit, 1), "tb-repeated-lines": (law_repeat, 1), "tb-widths": (law_carets, 1), "fc-phase1": (law_common, 1), "fc-files": (law_cmp, .2), "ws": (law_weakset, 1), "tf-rollover": (law_rollover, 1), "tf-tries": (law_tries, 1)}
 
 if __name__ == "__main__":

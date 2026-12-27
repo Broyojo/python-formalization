@@ -1,3 +1,4 @@
+import PyLean.TextLibs.Pl.MkdirLaw
 import PyLean.DiffCore
 import PyLean.TextLibs.Fs.World
 
@@ -41,6 +42,7 @@ def run1 (j : Json) (s : FS) : Json × FS :=
   match (fldJ j "o").getStr?.toOption.getD "" with
   | "mkdir" => r1 (s.mkdir t)
   | "makedirs" => (match FS.makedirs (boolJ (fldJ j "ok")) (t.comps.length + 1) s t with | (.ok _, s) => (ok .null, s) | (.error e, s) => (errJ (.err e), s))
+  | "pmkdir" => r4 null (Pl.Mk.mkdirF t (boolJ (fldJ j "f")) (boolJ (fldJ j "ok")) (if boolJ (fldJ j "pm") then some (.int 511) else none) s)
   | "symlink" => r1 (s.symlink u t)
   | "unlink" => r1 (s.unlink at_ t)
   | "rmdir" => r1 (s.rmdir at_ t)
