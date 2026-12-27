@@ -1,0 +1,48 @@
+id: wave-set-after-empty-write
+title: "Parameters of Wave_write can be changed after writeframes(b''), when the header is written"
+priority: P5
+kind: doc-mismatch
+module: wave
+files: [Lib/wave.py]
+functions: ["Wave_write.setnchannels", "Wave_write.setparams"]
+status: duplicate
+duplicate_of: python/cpython#158768 (closed as not planned)
+summary: |
+  The setters look at the bytes of audio written so far, not at whether the header is there. After
+  writeframes(b'') the header is in the file, and setnchannels(2) is still taken; the header keeps the old
+  number. NOT A NEW FINDING: python/cpython#158768.
+likelihood: |
+  Very low: an empty first write and then new parameters.
+maybe_intended: |
+  Perhaps nobody meant it, but the issue was closed as not planned.
+reproducer: |
+  import io, wave
+  f = io.BytesIO()
+  w = wave.open(f, 'wb')
+  w.setparams((1, 2, 8000, 0, 'NONE', 'x'))
+  w.writeframes(b'')
+  w.setnchannels(2)
+  w.writeframes(bytes(8))
+  w.close()
+  f.seek(0)
+  if wave.open(f).getnchannels() == 1:
+      print('REPRODUCED wave-set-after-empty-write')
+expected: |
+  setnchannels raises wave.Error.
+observed: |
+  It is taken, and the header still says one channel.
+tested: "REPRODUCED twice on each of python3 3.15.2, main (3.16.0a2+dev) and python3.14 (3.14.4)."
+promised_by: |
+  Doc/library/wave.rst:344-346: "it is invalid to set any parameters after calling writeframes() or writeframesraw(), and any attempt to do so will raise wave.Error."
+cause: |
+  Lib/wave.py:495-496 and the other setters test _datawritten, not _headerwritten.
+possible_fix: |
+  Test _headerwritten.
+lean: |
+  noChange_refuted (lean/PyLean/TextLibs/Wv/Leak.lean).
+duplicates:
+  issues:
+    - {number: 158768, state: closed, relation: same, reason: "the same, closed as not planned"}
+  queries: ["wave setparams format sampwidth", "wave IEEE float setparams", "wave setformat", "wave setnchannels after writeframes", "wave empty writeframes parameters", "wave cannot change parameters", "wave RuntimeError", "wave.open RuntimeError", "wave chunk skip RuntimeError", "wave chunk seek past end", "wave LIST chunk", "wave trailing chunk", "wave malformed file", "wave truncated file", "wave corrupt", "wave odd chunk padding", "wave.Wave_read EOFError", "wave _comptype AttributeError", "wave getparams AttributeError", "wave setcomptype", "wave_write", "wave _Chunk seek"]
+  search: "gh search issues --repo python/cpython --include-prs, open and closed, 2026-12-27"
+  bugforge: "cpython#158768 is in the list"

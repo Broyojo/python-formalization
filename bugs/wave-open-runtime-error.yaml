@@ -1,0 +1,48 @@
+id: wave-open-runtime-error
+title: "wave.open raises a bare RuntimeError for a chunk that is larger than the rest of the RIFF chunk"
+priority: P4
+kind: wrong-exception
+module: wave
+files: [Lib/wave.py]
+functions: ["Wave_read.initfp", "_Chunk.skip", "_Chunk.seek"]
+status: new
+summary: |
+  A chunk before the data whose size goes beyond the RIFF chunk, or an odd last chunk without its byte of
+  padding, makes wave.open raise RuntimeError without a text. A file that cannot seek gives EOFError for the
+  first of these. So a program that catches wave.Error and EOFError does not catch this.
+likelihood: |
+  Low to medium: files that are cut off, or that have a wrong RIFF size.
+maybe_intended: |
+  No; a RuntimeError without a text is no message for a user. That truncated files give EOFError and not wave.Error is
+  intended (comment in python/cpython#153692).
+reproducer: |
+  import io, struct, wave
+  body = (b'WAVEfmt ' + struct.pack('<LHHLLHH', 16, 1, 1, 8000, 8000, 1, 8)
+          + b'LIST' + struct.pack('<L', 1000) + b'abcd')
+  try:
+      wave.open(io.BytesIO(b'RIFF' + struct.pack('<L', len(body)) + body))
+  except RuntimeError as e:
+      print(repr(e))
+      print('REPRODUCED wave-open-runtime-error')
+expected: |
+  wave.Error (or EOFError).
+observed: |
+  RuntimeError()
+tested: "REPRODUCED twice on each of python3 3.15.2, main (3.16.0a2+dev) and python3.14 (3.14.4)."
+promised_by: |
+  Doc/library/wave.rst:62-65: Error is "raised when something is impossible because it violates the WAV specification".
+cause: |
+  Lib/wave.py:216 _Chunk.skip calls self.file.seek(n, 1), where the file is the RIFF chunk, and catches only OSError
+  (:219); _Chunk.seek raises RuntimeError for a place after the end, :168-169.
+possible_fix: |
+  Raise EOFError or Error in place of RuntimeError in _Chunk.seek, or catch it in initfp.
+lean: |
+  onlyWaveError_refuted (lean/PyLean/TextLibs/Wv/Leak.lean); wv-open-errors says which exceptions there are.
+duplicates:
+  issues:
+    - {number: 153692, state: open, relation: related, reason: "EOFError for a truncated fmt chunk; another exception and place"}
+    - {number: 78269, state: closed, relation: related, reason: "RuntimeError of the removed chunk.py through sndhdr"}
+    - {number: 151308, state: open, relation: related, reason: "a data chunk with a wrong size"}
+  queries: ["wave setparams format sampwidth", "wave IEEE float setparams", "wave setformat", "wave setnchannels after writeframes", "wave empty writeframes parameters", "wave cannot change parameters", "wave RuntimeError", "wave.open RuntimeError", "wave chunk skip RuntimeError", "wave chunk seek past end", "wave LIST chunk", "wave trailing chunk", "wave malformed file", "wave truncated file", "wave corrupt", "wave odd chunk padding", "wave.Wave_read EOFError", "wave _comptype AttributeError", "wave getparams AttributeError", "wave setcomptype", "wave_write", "wave _Chunk seek"]
+  search: "gh search issues --repo python/cpython --include-prs, open and closed, 2026-12-27"
+  bugforge: "no match in vendor/bugforge-results/README.md"

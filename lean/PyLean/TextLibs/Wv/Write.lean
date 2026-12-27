@@ -50,7 +50,7 @@ variable {U : Type}
 /-- `initfp(file)`, :468-480 -/
 def writeInit : M (Wr × U) Unit := set_ fun w =>
   { w with gone := false, nch := 0, format := 1, width := 0, rate := 0, nframes := 0, written := 0, dataW := 0, dataL := 0, factPos := none, header := false }
-/-- `Wave_write.__init__(f)`, :454-466 -/
+/-- `Wave_write.__init__(f)`, :456-466 -/
 def writeNew (F : Fl U) (isPath : Bool) : M U Wr := do
   if isPath = true then F.openF "wb"
   orClose F isPath (do let (_, w) ← within { opened := isPath } writeInit; return w)

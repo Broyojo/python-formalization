@@ -1,0 +1,47 @@
+id: wave-getparams-no-comptype
+title: "Wave_write.getparams, getcomptype and getcompname raise AttributeError before setcomptype"
+priority: P5
+kind: wrong-exception
+module: wave
+files: [Lib/wave.py]
+functions: ["Wave_write.getparams", "Wave_write.getcomptype", "Wave_write.getcompname"]
+status: new
+summary: |
+  initfp gives every parameter a first value but _comptype and _compname. So getparams on a writer whose
+  channels, width and rate are set raises AttributeError for a private name, not wave.Error; the other
+  getters raise wave.Error with a text if the parameter is not set. setcomptype need not be called to write.
+likelihood: |
+  Low: it needs a program that sets the parameters one by one and asks for them all.
+maybe_intended: |
+  No.
+reproducer: |
+  import io, wave
+  w = wave.open(io.BytesIO(), 'wb')
+  w.setnchannels(1)
+  w.setsampwidth(2)
+  w.setframerate(8000)
+  try:
+      w.getparams()
+  except AttributeError as e:
+      print(e)
+      print('REPRODUCED wave-getparams-no-comptype')
+expected: |
+  The parameters with 'NONE', or wave.Error 'not all parameters set'.
+observed: |
+  AttributeError: 'Wave_write' object has no attribute '_comptype'
+tested: "REPRODUCED twice on each of python3 3.15.2, main (3.16.0a2+dev) and python3.14 (3.14.4)."
+promised_by: |
+  The getters next to them raise wave.Error for a parameter that is not set (Lib/wave.py:501-504, 584-585). The
+  documentation of getparams names no exception.
+cause: |
+  Lib/wave.py:468-480 does not set _comptype and _compname; :562-566 and :586-587 read them.
+possible_fix: |
+  Set _comptype = 'NONE' and _compname = 'not compressed' in initfp.
+lean: |
+  paramsError_refuted (lean/PyLean/TextLibs/Wv/Leak.lean); wv-write-get.
+duplicates:
+  issues:
+    - {number: 145450, state: closed, relation: related, reason: "documents the getters"}
+  queries: ["wave setparams format sampwidth", "wave IEEE float setparams", "wave setformat", "wave setnchannels after writeframes", "wave empty writeframes parameters", "wave cannot change parameters", "wave RuntimeError", "wave.open RuntimeError", "wave chunk skip RuntimeError", "wave chunk seek past end", "wave LIST chunk", "wave trailing chunk", "wave malformed file", "wave truncated file", "wave corrupt", "wave odd chunk padding", "wave.Wave_read EOFError", "wave _comptype AttributeError", "wave getparams AttributeError", "wave setcomptype", "wave_write", "wave _Chunk seek"]
+  search: "gh search issues --repo python/cpython --include-prs, open and closed, 2026-12-27"
+  bugforge: "no match in vendor/bugforge-results/README.md"

@@ -1,0 +1,50 @@
+id: wave-setparams-order
+title: "Wave_write.setparams refuses valid float parameters if a PCM sample width is already set"
+priority: P4
+kind: logic-error
+module: wave
+files: [Lib/wave.py]
+functions: ["Wave_write.setparams", "Wave_write.setformat"]
+status: duplicate
+duplicate_of: python/cpython#160030 (open)
+summary: |
+  setparams calls setformat before setsampwidth, and setformat checks the new format against the sample
+  width that is still set. So a tuple that is right for a new object is refused by one that had a width of
+  1, 2 or 3, and the number of channels is already changed then. NOT A NEW FINDING: python/cpython#160030.
+  Found here independently.
+likelihood: |
+  Low: a program must set PCM parameters and then change to floats before it writes.
+maybe_intended: |
+  No. The check in setformat is meant for calls of setformat alone.
+reproducer: |
+  import io, wave
+  w = wave.open(io.BytesIO(), 'wb')
+  new = (1, 4, 8000, 0, 'NONE', 'x', 3)
+  w.setparams(new)
+  w = wave.open(io.BytesIO(), 'wb')
+  w.setparams((1, 2, 8000, 0, 'NONE', 'x'))
+  try:
+      w.setparams(new)
+  except wave.Error as e:
+      print(e)
+      print('REPRODUCED wave-setparams-order')
+  w.setnchannels(1)
+expected: |
+  The parameters are set, as on the new object.
+observed: |
+  wave.Error: unsupported sample width for IEEE float format
+tested: "REPRODUCED twice on each of python3 3.15.2 and main (3.16.0a2+dev). Not on python3.14 (3.14.4), whose setparams has no format."
+promised_by: |
+  Doc/library/wave.rst, setparams: "with values valid for the set*() methods. Sets all parameters."
+cause: |
+  Lib/wave.py:576-577, setformat before setsampwidth; the check is in setformat, :555-556.
+possible_fix: |
+  In setparams, set _sampwidth to 0 before setformat, or check all items first and then store them.
+lean: |
+  paramsFree_refuted (lean/PyLean/TextLibs/Wv/Leak.lean); setparams itself is in wv-write-set.
+duplicates:
+  issues:
+    - {number: 160030, state: open, relation: same, reason: "the same defect and cause"}
+  queries: ["wave setparams format sampwidth", "wave IEEE float setparams", "wave setformat", "wave setnchannels after writeframes", "wave empty writeframes parameters", "wave cannot change parameters", "wave RuntimeError", "wave.open RuntimeError", "wave chunk skip RuntimeError", "wave chunk seek past end", "wave LIST chunk", "wave trailing chunk", "wave malformed file", "wave truncated file", "wave corrupt", "wave odd chunk padding", "wave.Wave_read EOFError", "wave _comptype AttributeError", "wave getparams AttributeError", "wave setcomptype", "wave_write", "wave _Chunk seek"]
+  search: "gh search issues --repo python/cpython --include-prs, open and closed, 2026-12-27"
+  bugforge: "no match in vendor/bugforge-results/README.md"
