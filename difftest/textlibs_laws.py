@@ -3072,7 +3072,69 @@ def law_tar_header_back(rng):
     assert all(getattr(r, k) == v and type(getattr(r, k)) is type(v) for k, v in want.items()), (want, vars)
 
 
-LAWS = {"tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
+def law_tar_long_back(rng):
+    """tobuf in the formats GNU and pax, then fromtarfile, for names of any length"""
+    enc, fmt = rng.choice(["ascii", "latin-1", "utf-8"]), rng.choice([tarfile.PAX_FORMAT, tarfile.GNU_FORMAT])
+    err, gnu = rng.choice(["strict", "surrogateescape"]), fmt == tarfile.GNU_FORMAT
+
+    def text(k):
+        a = "abc /=\n" + ("" if gnu and enc == "ascii" else "\xe9\xff" if gnu and enc == "latin-1" else "\xe9\u0416\U0001f600") * (rng.random() < .3)
+        return "".join(rng.choice(a) for _ in range(k))
+
+    def num(d):
+        if not gnu:
+            return rng.choice([0, 1, 8 ** (d - 1) - 1, 8 ** (d - 1), rng.randrange(8 ** d), 10 ** rng.choice([20, 90, 100, 3999])])
+        lim = rng.choice([8, 256])
+        return rng.choice([0, 1, lim ** (d - 1) - 1, rng.randrange(lim ** (d - 1))] + ([-1, -(256 ** (d - 1))] if lim == 256 else []))
+    t = tarfile.TarInfo(text(rng.choice([0, 1, 5, 98, 99, 100, 101, 102, 155, 256, 511, 512, 513, 2000])))
+    t.type = bytes([rng.choice([0, *b"01234567", 255, rng.randrange(256)])])
+    if t.type in tarfile.GNU_TYPES[:2] + (b"S", b"x", b"g", b"X"):
+        return
+    if t.type != b"5":
+        t.name = t.name.rstrip("/")
+    t.mode, t.uid, t.gid, t.size = rng.choice([0o644, 0o7777, 0o100755, -1, rng.randrange(10**6)]), num(8), num(8), abs(num(12)) % (256 ** 11 if gnu else 10 ** 4000)
+    t.mtime = num(12) if gnu else rng.choice([0, 8 ** 11 - 1, rng.randrange(8 ** 11)])
+    t.devmajor, t.devminor = (num(8) if gnu else rng.randrange(8 ** 7) for _ in "ab")
+    t.linkname = text(rng.choice([0, 5, 99, 100, 101, 600]))
+    t.uname, t.gname = (text(rng.choice([0, 1, 32, 33, 700])) for _ in "ab")
+    if gnu:
+        while max(len(x.encode(enc)) for x in (t.uname, t.gname)) > 32:
+            t.uname, t.gname = t.uname[:-1][:32], t.gname[:-1][:32]
+    b = t.tobuf(fmt, enc, err)
+    tar = tarfile.TarFile.__new__(tarfile.TarFile)
+    tar.fileobj, tar.offset, tar.pax_headers, tar.encoding, tar.errors = io.BytesIO(b), 0, {}, enc, err
+    try:  # gh-162741: the first 100 bytes of a long name are decoded too
+        if gnu:
+            for x in (t.name + "/" * (t.isdir() and not t.name.endswith("/")), t.linkname):
+                x.encode(enc)[:100].decode(enc, err)
+    except UnicodeDecodeError:
+        try:
+            tarfile.TarInfo.fromtarfile(tar)
+        except UnicodeDecodeError:
+            return
+        assert 0
+    r = tarfile.TarInfo.fromtarfile(tar)
+    dev = t.type in (b"3", b"4")
+    data = t.type in (b"0", b"\0", b"7") or t.type not in tarfile.SUPPORTED_TYPES
+    assert r.name.rstrip("/") == t.name.rstrip("/") if t.isdir() else r.name == t.name, (r.name, t.name)
+    want = dict(mode=t.mode & 0o7777, uid=t.uid, gid=t.gid, size=t.size, mtime=t.mtime, type=t.type, linkname=t.linkname, uname=t.uname, gname=t.gname, devmajor=t.devmajor * dev, devminor=t.devminor * dev, offset=0, offset_data=len(b), sparse=None)
+    assert all(getattr(r, k) == v and type(getattr(r, k)) is type(v) for k, v in want.items()), (want, vars)
+    assert not hasattr(r, "_link_target") and not hasattr(r, "_sparse_structs")
+    assert (tar.offset, tar.pax_headers) == (len(b) + (t.size + 511) // 512 * 512 * data, {})
+
+
+def law_tar_records(rng):
+    """The records that _create_pax_generic_header writes are read by _proc_pax with the same keys and values: the dictionary of a global header"""
+    key = lambda: "".join(rng.choice("ab.\n \0\xe9\u0416") for _ in range(rng.choice([1, 1, 2, 5, 80, 93, 990])))
+    d = {key(): "".join(rng.choice("01= \n\0b\xe9\u0416") for _ in range(rng.choice([0, 1, 5, 80, 88, 95, 985, 10000]))) for _ in range(rng.randrange(5))}
+    b = tarfile.TarInfo.create_pax_global_header(d)
+    tar = tarfile.TarFile.__new__(tarfile.TarFile)
+    tar.fileobj, tar.offset, tar.pax_headers, tar.encoding, tar.errors = io.BytesIO(b + tarfile.TarInfo("n").tobuf()), 0, {}, "utf-8", "strict"
+    r = tarfile.TarInfo.fromtarfile(tar)
+    assert r.name == "n" and list(tar.pax_headers.items()) == list(d.items())
+
+
+LAWS = {"tar-long-back": (law_tar_long_back, 1), "tar-records": (law_tar_records, 1), "tar-split": (law_tar_split, 1), "tar-header-back": (law_tar_header_back, 1), "tar-filter-keeps": (law_tar_filter_keeps, 1), "tar-filter-twice": (law_tar_filter_twice, 1), "tar-number": (law_tar_number, 1), "tar-field": (law_tar_field, 1), "tar-copy": (law_tar_copy, 1), "tar-safe-read": (law_tar_safe_read, .1), "tar-infile": (law_tar_infile, 1), "tar-stream-read": (law_tar_stream_read, 1), "tar-stream-write": (law_tar_stream_write, 1), "tar-stream-gz": (law_tar_stream_gz, 1),
         "zp-tree": (law_zp_tree, 1), "gz-round": (law_gz_round, 1), "gz-one-shot": (law_gz_one_shot, 1), "gz-refuse": (law_gz_refuse, 1), "gz-back": (law_gz_back, 1), "gz-pieces": (law_gz_pieces, 1), "gz-inverts": (law_gz_inverts, 1), "zm-round": (law_zm_round, 1), "zm-append": (law_zm_append, 1), "zm-members": (law_zm_members, 1), "zm-one-writer": (law_zm_one_writer, 1), "zf-stream": (law_zf_stream, 1), "zf-stream-more": (law_zf_stream_more, .3), "zf-shared": (law_zf_shared, 1), "zf-found": (law_zf_found, 1), "zf-found64": (law_zf_found64, 1), "zf-name": (law_zf_name, 1), "zf-date": (law_zf_date, 1), "zf-crypt": (law_zf_crypt, 1), "zf-lzma": (law_zf_lzma, .2),
         "et-iter": (law_et_iter, 1), "et-escape": (law_et_escape, 1), "et-round-trip": (law_et_round_trip, 1), "et-list": (law_et_list, 1), "et-build": (law_et_build, 1), "et-refuse": (law_et_refuse, 1), "et-find": (law_et_find, 1), "et-indent": (law_et_indent, 1), "et-canon": (law_et_canon, 1), "et-pull": (law_et_pull, 1), "et-twins": (law_et_twins, 1),
         "lf-path": (law_lf_path, 1), "lf-full": (law_lf_full, 1), "lf-incremental": (law_lf_incremental, 1),

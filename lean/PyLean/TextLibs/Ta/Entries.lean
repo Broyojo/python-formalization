@@ -4,7 +4,7 @@ import PyLean.TextLibs.Ta.FileWrong
 import PyLean.TextLibs.Ta.StreamWrong
 import PyLean.TextLibs.Ta.StreamGz
 import PyLean.TextLibs.Ta.InfoWrong
-import PyLean.TextLibs.Ta.BackWrong
+import PyLean.TextLibs.Ta.ProcWrong
 
 /-! Registry entries of Lib/tarfile.py. -/
 
@@ -15,6 +15,17 @@ open PyLean.TextLibs.Tb (T)
 open PyLean.TextLibs.Wv (B)
 open PyLean.TextLibs.Sh (Only Ret Err)
 namespace Ta
+def ProcBuiltin : Prop := ∀ (U F : Type) (W : RW U), BuiltinSpec (F := F) W (procBuiltin W) ∧ LongNameSpec (F := F) W (fun a => procLong W a.1 a.2) ∧ SparseSpec (F := F) W fun a => procSparse W a.1 a.2
+theorem procBuiltin_proven : ProcBuiltin := fun _ _ W => ⟨builtin_spec W, longName_spec W, sparse_spec W⟩
+def ProcPax : Prop := ∀ (U F : Type) (W : RW U), ProcPaxSpec (F := F) W (fun a => procPax W a.1 a.2) ∧ RecordsSpec (fun b => recordsOf (b.length + 1) b [] none) ∧ FillSpec W (fillGo W)
+theorem procPax_proven : ProcPax := fun _ _ W => ⟨procPax_spec W, records_spec, fill_spec W⟩
+def SparseMaps : Prop := ∀ (U F : Type) (W : RW U), S00Spec (F := F) W (sparse00 W) ∧ S01Spec (F := F) W (sparse01 W) ∧ S10Spec (F := F) W (sparse10 W)
+theorem sparseMaps_proven : SparseMaps := fun _ _ W => ⟨s00_spec W, s01_spec W, s10_spec W⟩
+def FromFile : Prop := ∀ (U F : Type) (W : RW U), FromTopSpec (F := F) W (fun a => fromtarfile W a.1 (a.2 + 1)) ∧ FromSpec (F := F) W (fun a => fromTar W a.1 (a.2.1 + 1) a.2.2) ∧ MemberSpec (F := F) W fun a => procMember W a.1 a.2.1 a.2.2
+theorem fromFile_proven : FromFile := fun _ _ W => ⟨fromTop_spec W, from_spec W, member_spec W⟩
+def RecordsBack : Prop := RecordsLaw fun b => recordsOf (b.length + 1) b [] none
+theorem recordsBack_proven : RecordsBack := records_law
+def LongNames : Prop := ∀ F : Type, LongBack F
 def Fields : Prop := StnSpec stn ∧ NtsSpec nts ∧ NtiSpec nti ∧ ItnSpec itn ∧ ChksumSpec calcChksums
 theorem fields_proven : Fields := ⟨stn_spec, nts_spec, nti_spec, itn_spec, chksum_spec⟩
 def Copies : Prop := CopySpec copyfileobj ∧ SafeReadSpec safeRead ∧ PrintSpec safePrint
@@ -69,6 +80,8 @@ theorem headerBack_proven : HeaderBack := fun _ => ⟨header_law, back_law⟩
 end Ta
 
 private def thScope : String := "Python source, tested on CPython 3.15.2 by difftest/textlibs_tarhead.py with the real codecs utf-8 and ascii. The codecs, str and round of a number and int and float of a text are arguments of the model that may give any value or exception. The attributes and the values of info have the types that the module gives them: name and linkname str, size and the device numbers int, type bytes; mode, uid, gid, mtime, uname, gname may be None, and only uid, gid, size and mtime float. Exceptions are the class and the text. "
+
+private def tpScope : String := "Python source, tested on CPython 3.15.2 by difftest/textlibs_tarproc.py with the real codecs utf-8 and ascii, on an object with fileobj, offset, pax_headers, encoding and errors. read and tell of the file are steps that may give any value of their type or raise; the codecs and int and float of a text or of bytes are arguments of the model that may give any value or exception. Exceptions are the class and the text. After an exception the state of the archive is stated, but not that of the member, which the caller does not get. "
 
 private def taScope : String := "Python source, tested on CPython 3.15.2 by difftest/textlibs_tar.py. Files, os, print, shutil, the clock, imports and the objects of the compression modules are steps that may give any value of their type or raise. Exceptions are the class and the text; __cause__ and __context__ are not modelled. "
 
@@ -197,10 +210,40 @@ def taEntries : List Entry := [
     statement := "tobuf in format ustar or GNU and then frombuf, with the same encoding and errors, give a block of 512 bytes and a member with the same name, uid, gid, size, mtime, type, linkname, uname and gname, the last twelve bits of mode, the device numbers for types b'3' and b'4' and else 0, and all else as __init__ leaves it but the checksum; for a directory the name is the same up to '/' at its end. Assumed: the numbers are ints in the range of their field and format; linkname, uname, gname and the name (with the '/' of a directory) have encodings of at most 100, 32, 32 and 100 bytes with no byte 0 that are decoded to the same text; or, in ustar, the name is longer and is cut into two such parts of which the first is not empty; the type is one byte and not S, L or K, and not a byte 0 with a name that ends in '/'; '' is encoded to nothing and back, and bytes are below 256. The same is proven for _create_header and _frombuf with any prefix and magic."
     source := "Lib/tarfile.py:1098-1140, 1206-1262, 1342-1417", status := .proven
     prop := ``Ta.HeaderBack, thm := some ``Ta.headerBack_proven
-    notes := thScope ++ "Only one block: pax, and names that need a GNU long name, are read by fromtarfile, which is not modelled yet. Direct test: textlibs_laws.py --law tar-header-back. Wrong functions: back_wrong, headerLaw_wrong (BackWrong.lean)." },
+    notes := thScope ++ "Only one block: for pax and for names that need a GNU long name see tar-long-back. Direct test: textlibs_laws.py --law tar-header-back. Wrong functions: back_wrong, headerLaw_wrong (BackWrong.lean)." },
   { id := "tar-ustar-slash", pyFile := "Lib/tarfile.py", pyFns := ["TarInfo._posix_split_name", "TarInfo.create_ustar_header"]
     statement := "tar-header-back without the assumption that the first part of a cut name is not empty. False: a name of '/' and 100 more characters is cut into '' and the rest, and comes back without its '/'."
     source := "Lib/tarfile.py:1206-1220, 1414-1416", status := .refuted, bug := some "textlibs-tar-ustar-leading-slash"
     prop := ``Ta.BackSlash, thm := some ``Ta.backSlash_refuted
-    notes := thScope ++ "gettarinfo takes away leading slashes, so only a name that the caller sets is affected." }]
+    notes := thScope ++ "gettarinfo takes away leading slashes, so only a name that the caller sets is affected." },
+  { id := "tar-fromtarfile", pyFile := "Lib/tarfile.py", pyFns := ["TarInfo.fromtarfile", "TarInfo._fromtarfile", "TarInfo._proc_member"]
+    statement := "_fromtarfile: 512 bytes are asked for; _frombuf makes the member with encoding and errors of the archive and with dircheck as given; its offset is what tell gives less 512; the result is that of _proc_member. An exception of read, _frombuf, tell or _proc_member goes on, in this order. fromtarfile is this with dircheck. _proc_member chooses by the type: L and K _proc_gnulong, S _proc_sparse, x, g and X _proc_pax, every other type _proc_builtin. The header that _proc_gnulong and _proc_pax ask for next is read by _fromtarfile without dircheck."
+    source := "Lib/tarfile.py:1419-1458", status := .proven
+    prop := ``Ta.FromFile, thm := some ``Ta.fromFile_proven
+    notes := tpScope ++ "The four methods are the mirrored bodies of tar-proc and tar-proc-pax, not those of a subclass. The model has a bound for the number of headers of one member and of blocks of a sparse map, and gives an error of its own when it is reached; CPython has the recursion limit there (a RecursionError), which is not in the model. Wrong functions: from_wrong, fromTop_wrong, member_wrong (ProcWrong.lean)." },
+  { id := "tar-proc", pyFile := "Lib/tarfile.py", pyFns := ["TarInfo._proc_builtin", "TarInfo._proc_gnulong", "TarInfo._proc_sparse"]
+    statement := "_proc_builtin: offset_data is what tell gives; the offset of the archive becomes that, and _block(size) more for a regular file (types 0, byte 0, 7, S) and for a type that tarfile does not know; then _apply_pax_info with the pax_headers of the archive; the name of a type 5 loses each '/' at its end. _proc_gnulong: _block(size) bytes are read by _safe_read; the next header is read, and a HeaderError of any class is a SubsequentHeaderError with the same text, another exception goes on; the next member gets the offset of this one, and nts of the bytes as name (type L) or linkname (K); if it is of type 5, its name loses one '/' at its end. _proc_sparse: without _sparse_structs an AttributeError; while the flag is set, 512 bytes are read, their 21 pairs of numbers of twelve bytes, but those with a 0, are put behind the list, and byte 504 is the next flag; a number that nti refuses is the exception (IndexError for no bytes), and a block without byte 504 an IndexError; then sparse is the list, offset_data what tell gives, the offset of the archive that and _block(size), size the original size; _sparse_structs is gone."
+    source := "Lib/tarfile.py:1460-1535", status := .proven
+    prop := ``Ta.ProcBuiltin, thm := some ``Ta.procBuiltin_proven
+    notes := tpScope ++ "The next header is any step here; tar-fromtarfile says which one it is. _safe_read, nti, nts, _block and _apply_pax_info are the mirrored bodies of their rows. The except ValueError at 1524 catches nothing, because InvalidHeaderError is no ValueError. Known: the IndexError of a short block is gh-158181. Wrong functions: builtin_wrong, longName_wrong, sparse_wrong (ProcWrong.lean)." },
+  { id := "tar-proc-pax", pyFile := "Lib/tarfile.py", pyFns := ["TarInfo._proc_pax"]
+    statement := "_block(size) bytes are read by _safe_read. They are records up to the end or to a byte 0 where a record would begin; anything else there is InvalidHeaderError 'invalid header'. A record is a number of at most 20 digits, a space, a key that is not empty and has no '=', a '=', a value and a newline, and the number is the length of it all. The keys are decoded as UTF-8; the values of path, linkpath, uname and gname in the encoding of the archive if the first hdrcharset is BINARY, else as UTF-8, and all other values as UTF-8, by _decode_pax_field with the encoding (UTF-8 for the others) and errors of the archive as second try. They go in order into the pax_headers of the archive (type g) or into a copy; if one is refused, those before it stay. Then the next header is read, with a HeaderError as a SubsequentHeaderError. With a key GNU.sparse.map _proc_gnusparse_01 makes its map, else with GNU.sparse.size _proc_gnusparse_00, else with GNU.sparse.major 1 and minor 0 _proc_gnusparse_10; for type g the keys are those that the archive has now. For the types x and X _apply_pax_info puts the dictionary into the next member; with a key size the offset of the archive becomes the offset of the next member, 512 more, and _block of int of the value more if it has data (0 for a ValueError); then the next member gets the offset of this one. It is the result."
+    source := "Lib/tarfile.py:1537-1661", status := .proven
+    prop := ``Ta.ProcPax, thm := some ``Ta.procPax_proven
+    notes := tpScope ++ "The next header is any step here; tar-fromtarfile says which one it is. What the regular expression and the checks take as a record is stated without them. _apply_pax_info, _decode_pax_field and the three for maps are the mirrored bodies of their rows. Wrong functions: procPax_wrong, records_wrong, fill_wrong (ProcWrong.lean)." },
+  { id := "tar-sparse-maps", pyFile := "Lib/tarfile.py", pyFns := ["TarInfo._proc_gnusparse_00", "TarInfo._proc_gnusparse_01", "TarInfo._proc_gnusparse_10"]
+    statement := "Each sets sparse of the next member to a list of pairs. 00: the numbers of the records GNU.sparse.offset with those of GNU.sparse.numbytes, in order, up to the end of the shorter list; the first value that int of its UTF-8 text refuses with a ValueError is InvalidHeaderError 'invalid header', another exception goes on. 01: the numbers between the commas of GNU.sparse.map, the first with the second and so on; a last one alone is left out; a missing key is a KeyError; the first exception of int goes on. 10: 512 bytes are read; the number in the first line is the number of pairs, and their numbers follow, one in a line; before each, 512 bytes more are read if no newline is left; a missing newline is the ValueError of an unpacking, and an exception of int goes on; offset_data is what tell gives then. Nothing else changes."
+    source := "Lib/tarfile.py:1663-1703", status := .proven
+    prop := ``Ta.SparseMaps, thm := some ``Ta.sparseMaps_proven
+    notes := tpScope ++ "Known: the ValueErrors that are no InvalidHeaderError are gh-153636. Wrong functions: s00_wrong, s01_wrong, s10_wrong (ProcWrong.lean)." },
+  { id := "tar-pax-records", pyFile := "Lib/tarfile.py", pyFns := ["TarInfo._proc_pax", "TarInfo._create_pax_generic_header"]
+    statement := "The records that _create_pax_generic_header writes are read by _proc_pax with the same keys and values, in order: for any list of keys that are not empty and have no '=', any values, and any number of bytes 0 behind the records. Assumed: a record has less than 10^20 bytes. The law is about the bytes of keys and values; tar-headers says that these are the records written."
+    source := "Lib/tarfile.py:1291-1340, 1552-1597", status := .proven
+    prop := ``Ta.RecordsBack, thm := some ``Ta.recordsBack_proven
+    notes := tpScope ++ "Direct test, with the texts, through create_pax_global_header and fromtarfile: textlibs_laws.py --law tar-records. Wrong functions: recordsLaw_wrong (ProcWrong.lean)." },
+  { id := "tar-long-back", pyFile := "Lib/tarfile.py", pyFns := ["TarInfo.tobuf", "TarInfo.fromtarfile"]
+    statement := "tobuf in the GNU format or in pax and then fromtarfile, with the same encoding and errors, give the same name (for a directory up to '/' at its end), linkname, uname, gname, uid, gid, size, mtime and type, the last twelve bits of mode, the device numbers for the types 3 and 4 and else 0, offset 0 and offset_data the length of the bytes; the offset of the archive is behind the blocks of the data, and its pax_headers stay empty. The names may have any length. Assumed: no character 0; the texts can be encoded and decoded (GNU: in the encoding of the archive, uname and gname in at most 32 bytes; pax: in UTF-8); in the GNU format the first 100 bytes of name and linkname are text by themselves; the numbers are ints in the range of their field (pax: uid, gid and size from 0 to 10^4000, mtime from 0 to 8^11-1); size is not negative; the type is one byte, not S, L, K, x, g or X; only the name of a directory ends in '/'; the member has no pax_headers of its own; the encoding of the archive agrees with ASCII."
+    source := "Lib/tarfile.py:1098-1198, 1419-1507, 1537-1661", status := .open
+    prop := ``Ta.LongNames
+    notes := tpScope ++ "A test, not a law: not proved, so no wrong functions; textlibs_laws.py --law tar-long-back. Without the assumption about the first 100 bytes it is false for errors 'strict': gh-162741, which the test found again." }]
 end PyLean.TextLibs
