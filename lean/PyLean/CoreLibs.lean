@@ -24,6 +24,7 @@ import PyLean.CoreLibs.ConfigMod
 import PyLean.CoreLibs.ArgMod
 import PyLean.CoreLibs.HttpMod
 import PyLean.CoreLibs.InspectMod
+import PyLean.CoreLibs.DisMod
 import PyLean.CoreLibs.Easy
 
 /-!
@@ -52,6 +53,7 @@ Core libraries, CPython 3.15.2. One area per group of source files:
 * `ArgMod`: Lib/argparse.py
 * `HttpMod`: Lib/http/client.py
 * `InspectMod`: Lib/inspect.py
+* `DisMod`: Lib/dis.py
 * `Easy`: functions with a small body, of 49 files of Lib/ and 24 C files
 -/
 
@@ -84,6 +86,7 @@ def entries : List Entry :=
   ArgMod.entries ++
   HttpMod.entries ++
   InspectMod.entries ++
+  DisMod.entries ++
   Easy.entries
 
 end PyLean.CoreLibs

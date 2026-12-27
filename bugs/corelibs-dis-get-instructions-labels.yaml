@@ -1,0 +1,44 @@
+id: corelibs-dis-get-instructions-labels
+title: "dis.get_instructions and dis.Bytecode give different labels and is_jump_target for code with an exception table"
+priority: P4
+kind: twin-disagreement
+module: corelibs
+files: [Lib/dis.py]
+functions: ["get_instructions", "Bytecode.__iter__"]
+summary: |
+  For a function with a try statement, get_instructions(f) numbers the targets of jumps alone, but Bytecode(f) also the starts, ends and
+  handlers of the exception table. So the same instruction has another label, another text ("to L1" and "to L5"), and another
+  is_jump_target, and what get_instructions gives does not match the listing of dis.dis(f).
+likelihood: |
+  High for whoever compares the two, but the effect is small: the label numbers in a listing, and is_jump_target.
+maybe_intended: |
+  Perhaps: get_instructions gives no exception table, so its labels are complete for what it gives. But then is_jump_target of Bytecode is
+  True for instructions that nothing jumps to.
+reproducer: |
+  import dis
+  def f():
+      try:
+          g()
+      except ValueError:
+          pass
+  a = [(i.offset, i.label) for i in dis.get_instructions(f) if i.label]
+  b = [(i.offset, i.label) for i in dis.Bytecode(f) if i.label]
+  print(a, b)
+  if a != b:
+      print('REPRODUCED corelibs-dis-get-instructions-labels')
+expected: |
+  The same labels from both.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. /usr/bin/python3.14 (3.14.4): REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/dis.rst, Instruction.is_jump_target: True if other code jumps to here, otherwise False. This is so for get_instructions and not for Bytecode.
+cause: |
+  Lib/dis.py:681 calls _make_labels_map(original_code) without the exception entries; Lib/dis.py:1077 gives them.
+possible_fix: |
+  Give the entries in both, and keep is_jump_target for the targets of jumps and handlers.
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs, open and closed: get_instructions label exception table", "gh search issues --include-prs, open and closed: dis get_instructions is_jump_target exception handler", "gh search issues --include-prs, open and closed: dis Bytecode labels differ get_instructions", "gh search issues --include-prs, open and closed: dis labels exception table get_instructions Bytecode", "gh search issues --include-prs, open and closed: dis show_offsets labels exception entries", "gh search issues --include-prs, open and closed: is_jump_target Bytecode", "gh search issues --include-prs, open and closed: dis is_jump_target try block", "gh search issues --include-prs, open and closed: dis labels Bytecode exception_entries", "bugforge README: no entry for dis"]
+lean:
+  property: PyLean.CoreLibs.DisMod.LabelsAgree
+  theorem: PyLean.CoreLibs.DisMod.labelsAgree_refuted

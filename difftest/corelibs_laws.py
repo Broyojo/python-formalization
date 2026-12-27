@@ -1,10 +1,16 @@
-"""Direct tests of the laws that CoreLibs/HttpMod proves about Lib/http/client.py: random inputs of the class of each Lean statement, on the real module, without the model.
+"""Direct tests of the laws that CoreLibs/HttpMod proves about Lib/http/client.py, Lib/dis.py and Lib/inspect.py: random inputs of the class of each Lean statement, on the real module, without the model.
 
 Usage: python3 difftest/corelibs_laws.py --cases 20000 --seed 1 [--law NAME]
 """
 
+import calendar
+import colorsys
+import dis
 import io
 import re
+import shlex
+import statistics
+import types
 from http import client
 
 import lawtest
@@ -228,7 +234,105 @@ def law_order(rng):
             c.sock.raw.data = reply()
 
 
-LAWS = {"http-chunked-law": (law_chunked, 1), "http-length-law": (law_length, 1), "http-writes-law": (law_writes, 1), "http-head-law": (law_head, 1), "http-order-law": (law_order, 1)}
+# Lib/dis.py
+
+def codes(co):
+    yield co
+    for c in co.co_consts:
+        if isinstance(c, types.CodeType):
+            yield from codes(c)
+
+
+POOL = [c for m in (calendar, colorsys, shlex, statistics) for c in codes(compile(open(m.__file__).read(), m.__file__, "exec"))]
+REAL = [n for n in dis.opmap.values() if n < 256 and n != dis.EXTENDED_ARG and n != 0]
+
+
+def write_instr(op, arg):
+    """write_instr of Python/assemble.c"""
+    size = 4 if arg >= 1 << 24 else 3 if arg >= 1 << 16 else 2 if arg >= 1 << 8 else 1
+    out = []
+    for k in range(size - 1, 0, -1):
+        out += [dis.EXTENDED_ARG, arg >> 8 * k & 0xFF]
+    return bytes(out + [op, arg & 0xFF] + [0, 0] * dis._inline_cache_entries.get(dis.opname[op], 0))
+
+
+def program(rng):
+    return [(rng.choice(REAL), rng.choice([0, 1, 255, 256, 65535, 65536, 2**24 - 1, 2**24, 2**31 - 1, 2**31, 2**32 - 1, rng.randrange(2**rng.randrange(1, 33))])) for _ in range(rng.randrange(12))]
+
+
+def cint(n):
+    return n if n < 2**31 else n - 2**32
+
+
+def law_dis_oparg(rng):
+    prog, code, want = program(rng), b"", []
+    for op, arg in prog:
+        start, b = len(code), write_instr(op, arg)
+        n = (arg >= 256) + (arg >= 1 << 16) + (arg >= 1 << 24)
+        want.append((start + 2 * n, start, op, cint(arg) if op in dis.hasarg else None))
+        code += b
+    assert [t for t in dis._unpack_opargs(code) if t[2] != dis.EXTENDED_ARG] == want
+    # And what the compiler writes: the names and constants come in their order, also behind the 256th.
+    if rng.random() < 0.02:
+        n = rng.choice([3, 255, 256, 257, 700])
+        got = [i.argval for i in dis.get_instructions("[" + ", ".join(f"n{k}" for k in range(n)) + "]") if i.opname == "LOAD_NAME"]
+        assert got == [f"n{k}" for k in range(n)]
+
+
+def exc_item(v, msb):
+    """assemble_emit_exception_table_item of Python/assemble.c"""
+    out = []
+    for k in (24, 18, 12, 6):
+        if v >= 1 << k:
+            out.append(v >> k & 0x3F | 64 | msb)
+            msb = 0
+    return bytes(out + [v & 0x3F | msb])
+
+
+def law_dis_table(rng):
+    num = lambda top: rng.choice([0, 1, 63, 64, 4095, 4096, 2**18 - 1, 2**18, 2**24, top - 1, rng.randrange(top)])
+    es = [(num(2**30), num(2**30), num(2**30), num(2**29), rng.random() < 0.5) for _ in range(rng.randrange(6))]
+    enc = lambda es: b"".join(exc_item(s, 128) + exc_item(n, 0) + exc_item(t, 0) + exc_item(d * 2 + l, 0) for s, n, t, d, l in es)
+    parse = lambda b: [tuple(e) for e in dis._parse_exception_table(types.SimpleNamespace(co_exceptiontable=b))]
+    assert parse(enc(es)) == [(2 * s, 2 * (s + n), 2 * t, d, l) for s, n, t, d, l in es]
+    # The bytes of the assembler itself are those of the encoding.
+    b = rng.choice(POOL).co_exceptiontable
+    assert enc([(s // 2, (e - s) // 2, t // 2, d, l) for s, e, t, d, l in parse(b)]) == b
+
+
+def law_dis_gaps(rng):
+    co = rng.choice(POOL).co_code if rng.random() < 0.3 else b"".join(write_instr(*x) for x in program(rng))
+    at, targets = 0, []
+    for off, start, op, arg in dis._unpack_opargs(co):
+        assert off == at
+        caches = dis._inline_cache_entries.get(dis.opname[op], 0)
+        at = off + 2 + 2 * caches
+        if op in dis.hasjump:
+            back = dis.opname[op] in ("JUMP_BACKWARD", "JUMP_BACKWARD_NO_INTERRUPT", "END_ASYNC_FOR")
+            t = at - 2 * arg if back else at + 2 * arg
+            if t not in targets:
+                targets.append(t)
+    assert at == len(co)
+    assert dis.findlabels(co) == targets
+
+
+def law_dis_agree(rng):
+    co = rng.choice([c for c in POOL if not c.co_exceptiontable])
+    first, adaptive = rng.choice([None, 1, 7, 10**6]), rng.random() < 0.5
+    bc = dis.Bytecode(co, first_line=first, adaptive=adaptive)
+    assert list(bc) == list(dis.get_instructions(co, first_line=first, adaptive=adaptive))
+    lasti, flags = rng.choice([-1, 0, 2, 40]), {k: rng.random() < 0.5 for k in ("show_caches", "show_offsets", "show_positions")}
+    f, out = io.StringIO(), io.StringIO()
+    dis.disassemble(co, lasti, file=f, adaptive=adaptive, **flags)
+    fmt = dis.Formatter(file=out, lineno_width=dis._get_positions_width(co) if flags["show_positions"] else dis._get_lineno_width(dict(dis.findlinestarts(co))), offset_width=len(str(max(len(co.co_code) - 2, 9999))) if flags["show_offsets"] else 0,
+                        label_width=4 + len(str(len(dis.findlabels(co.co_code)))), show_caches=flags["show_caches"], show_positions=flags["show_positions"])
+    dis.print_instructions(dis.get_instructions(co, adaptive=adaptive), (), fmt, lasti=lasti)
+    assert f.getvalue() == out.getvalue()
+    assert repr(dis.UNKNOWN) == "<unknown>"
+
+
+LAWS = {"http-chunked-law": (law_chunked, 1), "http-length-law": (law_length, 1), "http-writes-law": (law_writes, 1), "http-head-law": (law_head, 1), "http-order-law": (law_order, 1),
+        "dis-oparg-law": (law_dis_oparg, 1), "dis-table-law": (law_dis_table, 1), "dis-gaps-law": (law_dis_gaps, 1), "dis-agree-law": (law_dis_agree, 1)}
 
 if __name__ == "__main__":
     lawtest.main(LAWS)

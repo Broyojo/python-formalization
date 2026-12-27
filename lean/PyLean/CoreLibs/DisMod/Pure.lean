@@ -250,7 +250,7 @@ theorem tableE : OnlyP TableIs parseTable := by
   have h : TableIs l _ := ⟨qs, t, h1, (no_quad t).1 h2, rfl⟩
   rw [← key _ h]; exact h
 
-/-! The encoder, `assemble_emit_exception_table_item` and `assemble_emit_exception_table_entry`, Python/assemble.c:98-151. -/
+/-! The encoder, `assemble_emit_exception_table_item` and `assemble_emit_exception_table_entry`, Python/assemble.c:104-155. -/
 
 /-- `value` with the bit `msb`, 0 or 128, on the first byte. -/
 def encItem (v msb : Nat) : List Nat :=

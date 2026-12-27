@@ -1,0 +1,53 @@
+id: corelibs-dis-adaptive-monitoring
+title: "dis.dis(f, adaptive=True) raises a bare AssertionError when sys.monitoring has instrumented a loop"
+priority: P3
+kind: wrong-exception
+module: corelibs
+files: [Lib/dis.py, Lib/opcode.py]
+functions: ["_get_jump_target", "_is_backward_jump", "ArgResolver.get_argval_argrepr", "get_instructions", "dis"]
+summary: |
+  While a tool of sys.monitoring listens to BRANCH_LEFT, a for loop has INSTRUMENTED_FOR_ITER in its
+  adaptive code. dis.dis(f, adaptive=True) and get_instructions(f, adaptive=True) then stop in the middle with an AssertionError
+  without a text. An async for with BRANCH_RIGHT does the same through INSTRUMENTED_END_ASYNC_FOR. dis without adaptive works.
+likelihood: |
+  Low: one must show the adaptive code of a function that a coverage or debugging tool instruments with branch events. The effect is an
+  exception of the disassembler; the program that is shown is not touched.
+maybe_intended: |
+  No: it is an internal assertion, and other instrumented instructions (LINE, INSTRUCTION, JUMP events) are shown without it.
+reproducer: |
+  import dis, sys
+  def f():
+      for x in (1, 2):
+          pass
+  list(dis.get_instructions(f, adaptive=True))
+  m = sys.monitoring
+  m.use_tool_id(3, 'demo')
+  ev = getattr(m.events, 'BRANCH_LEFT', None) or m.events.BRANCH
+  m.register_callback(3, ev, lambda *a: None)
+  m.set_events(3, ev)
+  f()
+  try:
+      dis.dis(f, adaptive=True)
+  except AssertionError as e:
+      print('AssertionError', repr(str(e)))
+      print('REPRODUCED corelibs-dis-adaptive-monitoring')
+  finally:
+      m.set_events(3, 0); m.free_tool_id(3)
+expected: |
+  A listing with INSTRUMENTED_FOR_ITER and its label.
+observed: |
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. /usr/bin/python3.14 (3.14.4): REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/dis.rst, dis: if adaptive is True, this function will display specialized bytecode that may be different from the original bytecode.
+cause: |
+  Lib/dis.py:343-359: the caches of a jump are looked up for the base of the opcode, but opcode.py has neither a base nor caches for
+  INSTRUMENTED_*, so the target of INSTRUMENTED_FOR_ITER is one code unit too low. Lib/dis.py:761-764 does not know
+  INSTRUMENTED_END_ASYNC_FOR as a backward jump. The offset has no label, and Lib/dis.py:578-657 asserts that it has one.
+possible_fix: |
+  Map INSTRUMENTED_X to X in _deoptop, as the interpreter does with _PyOpcode_Deopt and the instrumentation tables, and use the base in _is_backward_jump.
+duplicates:
+  issues: [python/cpython#137030 (another assertion, not this one)]
+  queries: ["gh search issues --include-prs, open and closed: dis adaptive monitoring AssertionError", "gh search issues --include-prs, open and closed: dis INSTRUMENTED_FOR_ITER", "gh search issues --include-prs, open and closed: dis assert lbl is not None", "gh search issues --include-prs, open and closed: dis adaptive instrumented jump target", "bugforge README: no entry for dis"]
+lean:
+  property: PyLean.CoreLibs.DisMod.AdaptiveWorks
+  theorem: PyLean.CoreLibs.DisMod.adaptiveWorks_refuted
