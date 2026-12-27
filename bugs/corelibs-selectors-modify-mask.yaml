@@ -31,7 +31,7 @@ reproducer: |
 expected: |
   ValueError: Invalid events: 0
 observed: |
-  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): OBS2. 3.14.4: OBS3.
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. 3.14.4: REPRODUCED.
 promised_by: |
   Doc/library/selectors.rst:141-143, `modify`: "This returns a new SelectorKey instance, or raises a ValueError in case of
   invalid event mask or file descriptor".

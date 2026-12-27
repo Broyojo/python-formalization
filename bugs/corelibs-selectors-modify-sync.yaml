@@ -35,7 +35,7 @@ reproducer: |
 expected: |
   After the exception the key and the lower selector agree: both have the old events, or the file is not registered.
 observed: |
-  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): OBS2. 3.14.4: OBS3.
+  python3 3.15.2: REPRODUCED. main (3.16.0a2+dev): REPRODUCED. 3.14.4: REPRODUCED.
 promised_by: |
   No sentence of the documentation. Doc/library/selectors.rst:162 on `select`: "events is a bitmask of events ready on this file object".
 cause: |
