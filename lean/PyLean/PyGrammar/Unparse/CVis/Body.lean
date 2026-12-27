@@ -230,7 +230,7 @@ def aArg (a : Arg E S) : JM σ S Unit := do
     W.expr w e prTest
   | none => pure ()
 
-/-- The body of the first loop of `append_ast_args` after the comma, :246-262: the argument, its default and `, /`. -/
+/-- The body of the first loop of `append_ast_args` after the comma, :247-260: the argument, its default and `, /`. -/
 def posArg (a : Args E S) (i : Nat) : JM σ S Unit :=
   let npos := a.posonlyargs.length
   if i < npos then do aArg W w (← get a.posonlyargs i) else do aArg W w (← get a.args (i - npos))
@@ -244,7 +244,7 @@ def posPass (a : Args E S) (i : Nat) : JM σ S Unit := do
   posArg W w a i
   posDefault W w a i
   strIf W w (a.posonlyargs.length != 0 && i + 1 == a.posonlyargs.length) ", /"
-/-- The body of the loop over the keyword-only arguments after the comma, :277-287. -/
+/-- The body of the loop over the keyword-only arguments after the comma, :277-286. -/
 def kwDefault (a : Args E S) (i : Nat) : JM σ S Unit :=
   let di : Int := (i : Int) - a.kwonlyargs.length + a.kwDefaults.length
   if di ≥ 0 then do
@@ -257,7 +257,7 @@ def kwDefault (a : Args E S) (i : Nat) : JM σ S Unit :=
 def kwPass (a : Args E S) (i : Nat) : JM σ S Unit := do
   aArg W w (← get a.kwonlyargs i)
   kwDefault W w a i
-/-- The vararg or the bare `*`, :265-271. -/
+/-- The vararg or the bare `*`, :264-270. -/
 def starPart (a : Args E S) (first : Bool) : JM σ S Bool :=
   if a.vararg.isSome || a.kwonlyargs.length != 0 then do
     strIf W w (!first) ", "

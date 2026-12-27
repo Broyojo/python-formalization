@@ -258,7 +258,7 @@ def MatchAsRow : Prop :=
   (Exactly vMatchOr SMatchOr)
 theorem matchAsRow_proven : MatchAsRow := ⟨matchAs_is, matchOr_is⟩
 
-def visScope : String := "Unparse/Vis/. A node is any object: every attribute read, truth test, isinstance, iteration and dict operation on it is any function of the state, which can raise anything, change anything and answer differently the next time, so missing and odd fields are inside; self.traverse of a child is one too. The outcome is followed step by step and is the only one the statement allows (Exactly); an exception of any step goes out with what was written and stored before it. A new line is self.fill's, and if there is one, if it has one, is the truth test of the source. Limits: the recursion limit, MemoryError, __context__, and iterations of more than World.fuel items are left open. Difftest difftest/pygrammar_unparse_vis.py: parsed and mutated trees, the text or the exception and all the attributes left."
+def visScope : String := "Unparse/Vis/. A node is any object: every attribute read, truth test, isinstance, iteration and dict operation on it is any function of the state, which can raise anything, change anything and answer differently the next time, so missing and odd fields are inside; self.traverse of a child is one too. The outcome is followed step by step and is the only one the statement allows (Exactly); an exception of any step goes out with what was written and stored before it. A new line is self.fill's, and if there is one, if it has one, is the truth test of the source. Limits: self is an Unparser with the methods of the class; an iterator gives itself for iter(), which the for loop of interleave calls on it once more; a str + an object and a str * an object give a str (no __radd__ or __rmul__ with another result); reading node.lineno does not replace _type_ignores, and nodes that a nested unparser visits do not change the outer one; the recursion limit, MemoryError, __context__, and iterations of more than World.fuel items are left open. Difftest difftest/pygrammar_unparse_vis.py: parsed and mutated trees, the text or the exception and all the attributes left; its nodes have plain attributes, so fields that run code, odd iterators and subclasses of str are in the statement but not tested, and a case that needs the repr of a node is left out."
 
 def visEntries : List Entry := [
   { id := "pygrammar-unparse-vis-next", pyFile := "Lib/_ast_unparse.py", pyFns := ["_Precedence.next"]
@@ -272,7 +272,7 @@ def visEntries : List Entry := [
     prop := ``InitRow, thm := some ``initRow_proven
     notes := visScope },
   { id := "pygrammar-unparse-vis-interleave", pyFile := "Lib/_ast_unparse.py", pyFns := ["Unparser.interleave"]
-    statement := "interleave(inter, f, seq), for any inter, f and seq: iter(seq); then f on the first item, and for each later one inter() and then f on it. Nothing is called for no items. A StopIteration that f raises for the first item ends the call quietly with the other items unread; one of a later f or of inter goes out, as every other exception does."
+    statement := "interleave(inter, f, seq), for any inter and f and any seq whose iterator gives itself for iter(): iter(seq); then f on the first item, and for each later one inter() and then f on it. Nothing is called for no items. A StopIteration that f raises for the first item ends the call quietly with the other items unread; one of a later f or of inter goes out, as every other exception does."
     source := "Lib/_ast_unparse.py:62-72", status := .proven
     prop := ``InterleaveRow, thm := some ``interleaveRow_proven
     notes := visScope },
@@ -307,7 +307,7 @@ def visEntries : List Entry := [
     prop := ``BlockRow, thm := some ``blockRow_proven
     notes := visScope },
   { id := "pygrammar-unparse-vis-delimit", pyFile := "Lib/_ast_unparse.py", pyFns := ["Unparser.delimit", "Unparser.delimit_if"]
-    statement := "with self.delimit(start, end): body writes start, runs the body and writes end; if the body raises, end is not written. delimit_if does that if the condition is true, and else it is the body alone."
+    statement := "with self.delimit(start, end): body writes start, runs the body and writes end; if the body raises, end is not written. delimit_if does that if the condition is true, and else it is the body alone; an exception of the truth test of the condition is not stated here (visit_ClassDef, whose condition is an object, has it)."
     source := "Lib/_ast_unparse.py:133-145", status := .proven
     prop := ``DelimitRow, thm := some ``delimitRow_proven
     notes := visScope },

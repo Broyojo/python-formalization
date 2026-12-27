@@ -46,7 +46,7 @@ def strHelper (string : PStr) (quoteTypes : List PStr) (escapeSpecial : Bool) : 
     return (escaped, possible)
   return (escaped, possible)
 
-/-- The loop of `_ftstring_helper`, :580-600; `none` is `fallback_to_repr`. -/
+/-- The loop of `_ftstring_helper`, :580-599; `none` is `fallback_to_repr`. -/
 def ftLoop : List (PStr × Bool) → List PStr → List PStr → Py (Option (List PStr × List PStr))
   | [], quoteTypes, newParts => return some (newParts, quoteTypes)
   | (value, isConstant) :: parts, quoteTypes, newParts =>
@@ -60,7 +60,7 @@ def ftLoop : List (PStr × Bool) → List PStr → List PStr → Py (Option (Lis
       let new := quoteTypes.filter (!isIn · value)
       ftLoop parts (if !new.isEmpty then new else quoteTypes) (newParts ++ [value])
 
-/-- The loop after `fallback_to_repr`, :607-612. -/
+/-- The loop after `fallback_to_repr`, :606-612. -/
 def ftRepr : List (PStr × Bool) → Py (List PStr)
   | [] => return []
   | (value, isConstant) :: parts => do

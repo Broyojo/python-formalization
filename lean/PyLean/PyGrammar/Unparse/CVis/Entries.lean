@@ -160,7 +160,7 @@ theorem asUnicodeRow_proven : AsUnicodeRow :=
   ⟨fun _ _ _ _ W e l s r => exprAsUnicode_iff W e l s r,
     fun _ _ _ _ W e s r => exprAsUnicode_iff W e prTest s r⟩
 
-def cScope : String := "Unparse/CVis/. The nodes are the C structs of any tree, for any type of expressions and objects; repr, PyUnicode_Replace, the writer and the calls for the children are any functions of the state, each of which can fail with any exception. What is written is given as the list of calls (the actions) with their arguments; run does them in order, and the first that fails ends the function with its exception. The statement is an equation, or an equivalence, with the body, so it leaves one function. Not in the model: the size of a writer, reference counts and the C stack. Difftest difftest/pygrammar_unparse_vis.py --part c: annotations compiled under from __future__ import annotations, parsed and mutated."
+def cScope : String := "Unparse/CVis/. The nodes are the C structs of any tree, for any type of expressions and objects; repr, PyUnicode_Replace, the writer and the calls for the children are any functions of the state, each of which can fail with any exception. What is written is given as the list of calls (the actions) with their arguments; run does them in order, and the first that fails ends the function with its exception. The statement is an equation, or an equivalence, with the body, so it leaves one function. Not in the model: the size of a writer, reference counts and the C stack. Difftest difftest/pygrammar_unparse_vis.py --part c: annotations compiled under from __future__ import annotations, parsed and mutated; a tree that the validator or the symbol table refuses is left out. No statement here relates the C code to ast.unparse."
 
 def cEntries : List Entry := [
   { id := "pygrammar-unparse-cvis-repr", pyFile := "Python/ast_unparse.c", pyFns := ["append_repr"]
@@ -222,7 +222,7 @@ def cEntries : List Entry := [
     statement := "append_ast_compare(writer, e, level): left and, for each pair, the operator by the table of the 10 comparisons (cmpTable) between spaces and the comparator, all operands at PR_CMP + 1, in parentheses if level > PR_CMP. Another operator number is the SystemError 'unexpected comparison kind' where it comes, with what is before it written."
     source := "Python/ast_unparse.c:481-542", status := .proven
     prop := ``CompareRow, thm := some ``compareRow_proven
-    notes := cScope ++ " Hypothesis: as many operators as comparators, the assert of the function." },
+    notes := cScope ++ " Hypothesis: as many operators as comparators, the assert of the function, which validate_expr of Python/ast.c asks for too." },
   { id := "pygrammar-unparse-cvis-call", pyFile := "Python/ast_unparse.c", pyFns := ["append_ast_keyword", "append_ast_call"]
     statement := "append_ast_keyword(writer, kw): the name and '=', or '**' if it is NULL, and the value at PR_TEST. append_ast_call(writer, e): func at PR_ATOM, and in parentheses the args at PR_TEST and then the keywords with ', ' between all of them; a call with one argument that is a generator expression, and no keyword, has only the parentheses of the generator expression."
     source := "Python/ast_unparse.c:545-595", status := .proven
@@ -262,7 +262,7 @@ def cEntries : List Entry := [
     statement := "append_ast_yield(writer, e): '(yield)', or '(yield ', the value at PR_TEST and ')'; append_ast_yield_from: '(yield from ', the value at PR_TEST and ')'; both have their parentheses at every level. append_ast_await(writer, e, level): 'await ' and the value at PR_ATOM, in parentheses if level > PR_AWAIT. append_named_expr(writer, e, level): target, ' := ' and value, both at PR_ATOM, in parentheses if level > PR_TUPLE."
     source := "Python/ast_unparse.c:899-937", status := .proven
     prop := ``YieldRow, thm := some ``yieldRow_proven
-    notes := cScope },
+    notes := cScope ++ " The symbol table refuses yield, await and := directly in an annotation (they pass in a lambda), so the difftest reaches these functions seldom." },
   { id := "pygrammar-unparse-cvis-expr", pyFile := "Python/ast_unparse.c", pyFns := ["append_ast_expr"]
     statement := "append_ast_expr(writer, e, level), for each of the 29 kinds of expression, what is written, down to the calls for the children: the statements about the functions above in one table (SExpr). A Constant that is Ellipsis is '...'; any other has its kind, if that is not NULL, before the constant. A Name is its id. Another kind is the SystemError 'unknown expression kind' with nothing written."
     source := "Python/ast_unparse.c:940-1014", status := .proven
@@ -278,6 +278,6 @@ def cEntries : List Entry := [
     source := "the exception convention of the C API", status := .refuted
     prop := ``FindErrorReported, thm := some ``findErrorReported_refuted
     bug := some "pygrammar-unparse-c-find-error"
-    notes := cScope ++ " The result -2 is compared only with 0 (:717), so the text is written and 0 is returned with the exception set: compile() of an annotation with Interpolation(str=None) under the annotations future is a SystemError." } ]
+    notes := cScope ++ " The result -2 is compared only with 0 (:716), so the text is written and 0 is returned with the exception set: compile() of an annotation with Interpolation(str=None) under the annotations future is a SystemError." } ]
 
 end PyLean.PyGrammar.Unparse.CVis

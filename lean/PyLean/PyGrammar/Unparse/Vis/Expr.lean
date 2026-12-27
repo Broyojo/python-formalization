@@ -467,7 +467,7 @@ def annot (node : O) (name : String) : M σ O Unit := do
   if ← has W (← W.getattr node name) "annotation" then
     wr W ": "
     child W (← W.getattr node name) "annotation"
-/-- One of the normal arguments, :1003-1013: `first`, and the index of the argument from 1. -/
+/-- One of the normal arguments, :1003-1014: `first`, and the index of the argument from 1. -/
 def argPass (node : O) (b : Bool × Nat) (elements : O) : M σ O (Bool × Nat) := do
   let (a, d) ← W.unpack2 elements
   wrIf W (!b.1) ", "

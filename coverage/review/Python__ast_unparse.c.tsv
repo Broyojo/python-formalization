@@ -1,2 +1,46 @@
 file	line	name	verdict	mirror	property	settled	reason
+Python/ast_unparse.c	87	append_repr	FAITHFUL	yes	yes	yes	appendRepr mirrors :89-113; SRepr: inf replaced only for an exact infinite float and an exact complex, every failure passed on. nan replaced too, subclasses included, no replacement for a complex, repr's failure swallowed each fail.
+Python/ast_unparse.c	140	append_ast_boolop	FAITHFUL	yes	yes	yes	aBoolop mirrors :144-158; every value at pr + 1. The level raised from value to value as in Python, And and Or exchanged, >= for > each fail.
+Python/ast_unparse.c	162	append_ast_binop	FAITHFUL	yes	yes	yes	aBinop mirrors :166-193 with the switch by the enum numbers of pycore_ast.h; binTable gives text and the three levels. ** like the others, FloorDiv and Pow exchanged, no SystemError each fail.
+Python/ast_unparse.c	197	append_ast_unaryop	FAITHFUL	yes	yes	yes	aUnaryop mirrors :202-217. 'not' without its space, the operand at pr + 1, no SystemError each fail.
+Python/ast_unparse.c	221	append_ast_arg	FAITHFUL	yes	yes	yes	aArg mirrors :223-230. The annotation lost, at PR_TUPLE, ':' without a space each fail.
+Python/ast_unparse.c	234	append_ast_args	FAITHFUL	yes	yes	yes	aArgs mirrors :236-296 with first through both loops and both di; argParts describes the parts for lists of any lengths. No '/', no bare '*', the defaults on the first arguments, '=' for a NULL kw_default, ', ' first each fail.
+Python/ast_unparse.c	300	append_ast_lambda	FAITHFUL	yes	yes	yes	aLambda mirrors :302-310. A space for *a alone, none for positional-only ones, the body above PR_TEST each fail.
+Python/ast_unparse.c	314	append_ast_ifexp	FAITHFUL	yes	yes	yes	aIfexp mirrors :316-323. test first, orelse at PR_TEST + 1, no parentheses each fail.
+Python/ast_unparse.c	327	append_ast_dict	FAITHFUL	yes	yes	yes	aDict mirrors :332-349; the hypothesis of equal lengths is checked by validate_expr (Python/ast.c:283-288). '**' at PR_TEST, value before key, no comma each fail.
+Python/ast_unparse.c	353	append_ast_set	FAITHFUL	yes	yes	yes	aSet mirrors :357-364. '{*()}' for no elements, brackets, the elements at PR_TUPLE each fail.
+Python/ast_unparse.c	368	append_ast_list	FAITHFUL	yes	yes	yes	aList mirrors :372-379. Braces, a comma after a single one, the elements at PR_TUPLE each fail.
+Python/ast_unparse.c	383	append_ast_tuple	FAITHFUL	yes	yes	yes	aTuple mirrors :387-402. No comma after a single one, '' at PR_TUPLE for an empty one, parentheses always each fail.
+Python/ast_unparse.c	406	append_ast_comprehension	FAITHFUL	yes	yes	yes	aComprehension mirrors :410-420. ' for ' for an asynchronous one, the conditions at PR_TEST, only the first condition each fail.
+Python/ast_unparse.c	424	append_ast_comprehensions	FAITHFUL	yes	yes	yes	aComprehensions mirrors :427-433; each generator in order, unfolded. Only the first, the reverse order, ', ' between them each fail.
+Python/ast_unparse.c	437	append_ast_genexp	FAITHFUL	yes	yes	yes	aGenexp mirrors :439-442. Brackets, elt at PR_TUPLE, the generators first each fail.
+Python/ast_unparse.c	446	append_ast_listcomp	FAITHFUL	yes	yes	yes	aListcomp mirrors :448-451. Parentheses, elt at PR_TUPLE, the generators first each fail.
+Python/ast_unparse.c	455	append_ast_setcomp	FAITHFUL	yes	yes	yes	aSetcomp mirrors :457-460. Brackets, elt at PR_TUPLE, the generators first each fail.
+Python/ast_unparse.c	464	append_ast_dictcomp	FAITHFUL	yes	yes	yes	aDictcomp mirrors :466-477 with the 3.15 branch for a NULL value. '**' lost, value before key, the key at PR_EXPR each fail.
+Python/ast_unparse.c	481	append_ast_compare	FAITHFUL	yes	yes	yes	aCompare mirrors :488-541; the hypothesis is the assert of :494, which validate_expr checks (Python/ast.c:322-332). 'is' for IsNot, the operands at PR_CMP, no SystemError each fail.
+Python/ast_unparse.c	545	append_ast_keyword	FAITHFUL	yes	yes	yes	aKeyword mirrors :547-559. ' = ', the name lost, the value at PR_TUPLE each fail.
+Python/ast_unparse.c	563	append_ast_call	FAITHFUL	yes	yes	yes	aCall mirrors :569-594 with the case of one generator expression. Double parentheses for it, that case with a keyword too, no comma between args and keywords each fail.
+Python/ast_unparse.c	598	escape_braces	FAITHFUL	yes	yes	yes	escapeBraces mirrors :602-610. Only '{', the braces halved, a failure of the first replacement ignored each fail.
+Python/ast_unparse.c	614	append_fstring_unicode	FAITHFUL	yes	yes	yes	fstringUnicode mirrors :617-623 with both replacements unfolded. Written without the escape, written twice, 0 after a failure each fail.
+Python/ast_unparse.c	627	append_fstring_element	FAITHFUL	yes	yes	yes	fstringElement mirrors :629-644; SElement unfolds the function called for each kind. is_format_spec lost for a JoinedStr, the kinds t and f exchanged, no SystemError each fail.
+Python/ast_unparse.c	650	build_ftstring_body	FAITHFUL	yes	yes	yes	buildBody mirrors :652-668; Fresh: a new writer, each value in turn, discarded once after a failure. The later values written after a failure, no discard, is_format_spec lost each fail.
+Python/ast_unparse.c	672	append_templatestr	FAITHFUL	yes	yes	yes	templateStr mirrors :674-686; the body before 't', repr unfolded. 'f', 't' before the body is built, the body without repr each fail.
 Python/ast_unparse.c	690	append_joinedstr	FAITHFUL	yes	yes	yes	JoinedSteps fixes :693-707 for any body, repr and writer that can fail: the body first with its is_format_spec, then the body as it is, or f and repr(body) (joined_unique); JoinedText on trees. f in a format spec, never an f, f written before the body is built, no quotes each fail.
+Python/ast_unparse.c	713	append_interpolation_str	FAITHFUL	yes	yes	yes	interpStr mirrors :715-727 with the result of PyUnicode_Find only compared with 0; the statement has the failed search as the code behaves (no brace, the state it leaves). '{{', always '{ ', -1 for a failed search each fail.
+Python/ast_unparse.c	731	append_interpolation_value	FAITHFUL	yes	yes	yes	interpValue mirrors :735-741: the text of a new writer at PR_TEST + 1, then append_interpolation_str unfolded. PR_TEST (a lambda without parentheses), written straight to the writer, no space before a brace each fail.
+Python/ast_unparse.c	745	append_interpolation_conversion	FAITHFUL	yes	yes	yes	interpConversion mirrors :747-768; convActs by number. '!r' for 's', the SystemError for a negative number, nothing for an unknown one each fail.
+Python/ast_unparse.c	772	append_interpolation_format_spec	FAITHFUL	yes	yes	yes	interpSpec mirrors :774-781. ':' for NULL, is_format_spec false, no ':' each fail.
+Python/ast_unparse.c	785	append_interpolation	FAITHFUL	yes	yes	yes	interpolation mirrors :787-799, all parts unfolded, str and not value. The value used, the format spec before the conversion, no '}' each fail.
+Python/ast_unparse.c	803	append_formattedvalue	FAITHFUL	yes	yes	yes	formattedValue mirrors :805-817, all parts unfolded. PR_TUPLE for the value, the format spec before the conversion, no '}' each fail.
+Python/ast_unparse.c	821	append_ast_constant	FAITHFUL	yes	yes	yes	aConstant mirrors :823-838; SConst: exact tuples only, items by the function itself. (1) for (1,), a subclass of tuple taken as one, the items by repr each fail.
+Python/ast_unparse.c	842	append_ast_attribute	FAITHFUL	yes	yes	yes	aAttribute mirrors :845-858. No space after an int, a space for a bool, the attr first each fail.
+Python/ast_unparse.c	862	append_ast_slice	FAITHFUL	yes	yes	yes	aSlice mirrors :864-878. '::' without a step, no ':' without lower, step before upper each fail.
+Python/ast_unparse.c	882	append_ast_subscript	FAITHFUL	yes	yes	yes	aSubscript mirrors :884-887. The slice at PR_TEST, the value at PR_TEST, parentheses each fail.
+Python/ast_unparse.c	891	append_ast_starred	FAITHFUL	yes	yes	yes	aStarred mirrors :893-895. '**', the value at PR_TEST, '*' last each fail.
+Python/ast_unparse.c	899	append_ast_yield	FAITHFUL	yes	yes	yes	aYield mirrors :901-907. No parentheses, '(yield )' for NULL, the value at PR_ATOM each fail.
+Python/ast_unparse.c	911	append_ast_yield_from	FAITHFUL	yes	yes	yes	aYieldFrom mirrors :913-915. '(yield ', no parentheses, the value at PR_ATOM each fail.
+Python/ast_unparse.c	919	append_ast_await	FAITHFUL	yes	yes	yes	aAwait mirrors :921-925. Parentheses always, the value at PR_AWAIT, no space each fail.
+Python/ast_unparse.c	929	append_named_expr	FAITHFUL	yes	yes	yes	aNamedExpr mirrors :931-936. No parentheses, parentheses only above PR_TEST, ' = ' each fail.
+Python/ast_unparse.c	940	append_ast_expr	FAITHFUL	yes	yes	yes	aExpr mirrors :942-1013 for all 29 kinds; SExpr unfolds what each writes. level lost for one kind, no kind prefix of a Constant, 'Ellipsis', no SystemError each fail; Paired is checked by validate_expr.
+Python/ast_unparse.c	1017	expr_as_unicode	FAITHFUL	yes	yes	yes	exprAsUnicode mirrors :1019-1028; Fresh: a new writer, its text, discarded after a failure. PR_TEST for every level, the text written so far after a failure, no discard each fail.
+Python/ast_unparse.c	1032	_PyAST_ExprAsUnicode	FAITHFUL	yes	yes	yes	pyAstExprAsUnicode is :1034 with expr_as_unicode unfolded at PR_TEST. PR_TUPLE (a, b without parentheses), PR_ATOM, an exception swallowed each fail.

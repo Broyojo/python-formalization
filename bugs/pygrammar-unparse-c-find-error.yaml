@@ -31,7 +31,7 @@ expected: |
 promised_by: |
   The exception convention of the C API: a function that sets the error indicator reports a failure.
 cause: |
-  Python/ast_unparse.c:717: `if (PyUnicode_Find(str, ...) == 0)` treats -2, the result with an
+  Python/ast_unparse.c:716: `if (PyUnicode_Find(str, ...) == 0)` treats -2, the result with an
   exception set, as "not found"; the writes that follow succeed and 0 is returned.
 possible_fix: |
   Keep the result, and return -1 if it is -2.
