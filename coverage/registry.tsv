@@ -7402,3 +7402,13 @@ warn-repr-spec	proven	Lib/_py_warnings.py	catch_warnings.__repr__
 warn-catch-restores	proven	Lib/_py_warnings.py	catch_warnings.__init__,catch_warnings.__enter__,catch_warnings.__exit__,_Context.__init__,_Context.copy,_new_context,_set_context,_get_context,_get_filters,_GlobalContext._filters
 warn-catch-enter-atomic	refuted	Lib/_py_warnings.py	catch_warnings.__enter__
 warn-record-captures	proven	Lib/_py_warnings.py	_showwarnmsg,_showwarnmsg_impl,_Context._record_warning,catch_warnings.__enter__,_new_context,_set_context
+cbisect-get-sq-item	proven	Modules/_bisectmodule.c	get_sq_item
+cbisect-internal-right	proven	Modules/_bisectmodule.c	internal_bisect_right
+cbisect-internal-left	proven	Modules/_bisectmodule.c	internal_bisect_left
+cbisect-bisect-right	proven	Modules/_bisectmodule.c	_bisect_bisect_right_impl
+cbisect-bisect-left	proven	Modules/_bisectmodule.c	_bisect_bisect_left_impl
+cbisect-insort-right	proven	Modules/_bisectmodule.c	_bisect_insort_right_impl
+cbisect-insort-left	proven	Modules/_bisectmodule.c	_bisect_insort_left_impl
+cbisect-twins-agree	proven	Modules/_bisectmodule.c	_bisect_bisect_right_impl,_bisect_bisect_left_impl,_bisect_insort_right_impl,_bisect_insort_left_impl
+cbisect-position	proven	Modules/_bisectmodule.c	_bisect_bisect_right_impl,_bisect_bisect_left_impl,_bisect_insort_right_impl,_bisect_insort_left_impl
+cbisect-twins-differ	proven	Modules/_bisectmodule.c	_bisect_bisect_right_impl,_bisect_bisect_left_impl

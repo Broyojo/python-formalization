@@ -8,6 +8,7 @@ import PyLean.CoreLibs.Misc.Diff
 import PyLean.CoreLibs.CalStat.Diff
 import PyLean.CoreLibs.Rand.MtDiff
 import PyLean.CoreLibs.Warn.Diff
+import PyLean.CoreLibs.CBisect.Tape
 
 /-! Differential-testing handler for `corelibs` cases (`"mod": "corelibs"`).
 `fn` is `<area>.<name>`; the area's handler gets `<name>`. -/
@@ -25,7 +26,8 @@ def areas : List (String × Handler) := [
   ("misc", Misc.handler),
   ("calstat", CalStat.handler),
   ("rand", Rand.handler),
-  ("warn", Warn.handler)
+  ("warn", Warn.handler),
+  ("cbisect", fun fn j => if fn = "run" then some (CBisect.Tape.run j) else none)
 ]
 
 def handler : Handler := fun fn j =>

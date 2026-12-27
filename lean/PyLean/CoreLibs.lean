@@ -9,6 +9,7 @@ import PyLean.CoreLibs.Misc
 import PyLean.CoreLibs.CalStat
 import PyLean.CoreLibs.Rand
 import PyLean.CoreLibs.Warn
+import PyLean.CoreLibs.CBisect
 
 /-!
 Core libraries, CPython 3.15.2. One area per group of source files:
@@ -21,6 +22,7 @@ Core libraries, CPython 3.15.2. One area per group of source files:
 * `CalStat`: Lib/calendar.py, Lib/statistics.py
 * `Rand`: Lib/random.py, Modules/_randommodule.c
 * `Warn`: Python/_warnings.c, Lib/_py_warnings.py (`warn_explicit`)
+* `CBisect`: Modules/_bisectmodule.c on arbitrary objects
 -/
 
 namespace PyLean.CoreLibs
@@ -36,6 +38,7 @@ def entries : List Entry :=
   Misc.entries ++
   CalStat.entries ++
   Rand.entries ++
-  Warn.entries
+  Warn.entries ++
+  CBisect.entries
 
 end PyLean.CoreLibs
