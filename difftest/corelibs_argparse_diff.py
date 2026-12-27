@@ -11,6 +11,8 @@ error(), exit(), print_help() and _warning() of the parser. Any of these calls m
 with parents, on random containers. Compared are the result or exception of each call, and at the end every action, container and shared list.
 
 `small`: repr() of an object, Namespace, FileType, _prog_name, __getattr__, the printing methods, error, exit, _warning and add_parser, with their calls of the outside.
+
+`help`: HelpFormatter and its subclasses, filled by random calls; the results of textwrap are taken from CPython.
 """
 
 import argparse
@@ -968,13 +970,157 @@ def run_small(case):
     return {"ok": {"r": r, "extra": extra() if extra else None, "log": [("eq" if x[:3] == "eq " else x) for x in LOG.log]}}
 
 
+# HelpFormatter and its subclasses: a formatter of a random class is filled by random calls.
+
+class Ty2:
+    """A type for the help text: 0 and 1 have a __name__."""
+    kind = "ty"
+
+    def __init__(self, i):
+        self.i = i
+        if i < 2:
+            self.__name__ = ["int", "%s"][i]
+
+    def __str__(self):
+        return f"T{self.i}"
+
+
+class Holder(A.Action):
+    def _get_subactions(self):
+        return self.below
+
+
+CODES = ["usage", "prog", "prog_extra", "heading", "summary_long_option", "summary_short_option", "summary_label", "summary_action", "long_option", "short_option", "label", "action", "default", "interpolated_value", "reset"]
+
+
+def gen_help(rng):
+    import textwrap
+    import shutil
+    import types
+    words = ["a", "bb", "ccc-ddd", "word", "longer-than-most-words", "`code`", "``x y``", "`", "(e)", "x" * 30, "\u00e9", "tail."]
+    marks = ["%(default)s", "%(default)s", "%(prog)s", "%%", "%(choices)s", "%(type)s", "%(dest)s", "%(metavar)s", "%(default)6s", "%(default)-4s|", "`%(default)s`"]
+    gaps = [" "] * 8 + ["  ", "\n", "\n\n", "\t", "\u2003", "\x1c"]
+
+    def text(marked):
+        if rng.random() < 0.12:
+            return rng.choice(["", " ", "\n", "%(default)s", "\n\n\nx", S])
+        l = [rng.choice(marks) if marked and rng.random() < 0.25 else rng.choice(words) for _ in range(rng.choice([1, 2, 3, 6, 12]))]
+        if rng.random() < 0.02 and marked:
+            l.append("%(nope)s")
+        return "".join(w + rng.choice(gaps) for w in l)[:-1]
+    acts = []
+
+    def action(deep=True):
+        names = ["-a", "-b", "--long", "--a-much-longer-option", "-xy", "--no-a", "+p"]
+        opts = rng.sample(names, rng.choice([0, 0, 1, 1, 2, 3]))
+        cls = Holder if deep and rng.random() < 0.15 else A.BooleanOptionalAction if opts and rng.random() < 0.15 else A.Action
+        kw = {"help": text(True) if rng.random() < 0.8 else rng.choice([None, S]), "default": rng.choice([None, 5, "s", "", " ", S, "two words", Ty2(0), True, "%%", "`t`"])}
+        a = cls([], rng.choice(["d", "dest", "a_long_destination", "", S] if rng.random() < 0.3 else ["d", "dest"]), **kw)
+        a.option_strings = opts
+        a.required = rng.random() < 0.3
+        if cls is not A.BooleanOptionalAction:
+            a.nargs = rng.choice([None, None, None, 0, 0, 1, 2, 3, "?", "*", "+", A.REMAINDER, A.PARSER, S] + ["bad"] * (rng.random() < 0.1))
+            a.type = rng.choice([None, None, Ty2(0), Ty2(0), Ty2(1)] + [Ty2(2)] * (rng.random() < 0.2))
+            a.choices = rng.choice([None] * 5 + [["x", 1], [], "abc", ["one", "two"]])
+            r = rng.random()
+            a.metavar = None if r < 0.6 else rng.choice(["M", "", "[N]", "A B", "META" * 5]) if r < 0.9 else rng.choice([("A", "B"), ("A",), ("A", "B", "C"), ()])
+        if cls is Holder:
+            a.below = [action(False) for _ in range(rng.randrange(3))]
+        acts.append(a)
+        return a
+    bases = [A.RawDescriptionHelpFormatter, A.RawTextHelpFormatter, A.ArgumentDefaultsHelpFormatter, A.MetavarTypeHelpFormatter]
+    mix = rng.choice([[], [], [], [], [0], [1], [2], [2], [3], [2, 3], [0, 2], [1, 2, 3]])
+    cls = type("H", tuple(bases[i] for i in mix) or (A.HelpFormatter,), {})
+    color = rng.random() < 0.4
+    init = {"prog": rng.choice(["p", "prog", "a long program name", "x" * 40, "", "%s"]), "inc": rng.choice([2, 2, 2, 0, 5]), "max": rng.choice([24, 24, 10, 4, 60]), "width": rng.choice([None, 78, 40, 30, 20, 12, 5, 1, 0]), "columns": rng.choice([80, 50, 10])}
+    tape = {"wrap": [], "fill": []}
+    real = textwrap.wrap, textwrap.fill, shutil.get_terminal_size, A.__dict__.get("_colorize")
+
+    def note(kind, a, f):
+        try:
+            r = f()
+        except Exception as e:
+            tape[kind].append(a + [{"exc": [type(e).__name__, cps(str(e))]}])
+            raise
+        tape[kind].append(a + [[cps(x) for x in r] if kind == "wrap" else cps(r)])
+        return r
+
+    def wrap(t, w):
+        return note("wrap", [cps(t), w], lambda: real[0](t, w))
+
+    def fill(t, w, *, initial_indent, subsequent_indent):
+        assert initial_indent == subsequent_indent
+        return note("fill", [cps(t), w, cps(initial_indent)], lambda: "\n".join(real[0](t, w, initial_indent=initial_indent, subsequent_indent=subsequent_indent)))
+    theme = types.SimpleNamespace(**{n: f"\x1b[{i + 30}m" for i, n in enumerate(CODES)})
+    fake = types.SimpleNamespace(can_colorize=lambda file: True, get_theme=lambda force_color: types.SimpleNamespace(argparse=theme), decolor=lambda t: re.sub("\x1b\\[[0-9]+m", "", t))
+    ops, groups = [], []
+    depth = 0
+
+    def dump_act(a):
+        return {"id": acts.index(a), "kind": "boolean" if isinstance(a, A.BooleanOptionalAction) else "store", "opts": [cps(o) for o in a.option_strings], "dest": cps(a.dest), "nargs": a.nargs, "const": None, "default": val(a.default),
+                "type": None if a.type is None else val(a.type), "choices": val(a.choices), "required": a.required, "help": None if a.help is None else cps(a.help),
+                "metavar": None if a.metavar is None else {"t": [cps(x) for x in a.metavar]} if isinstance(a.metavar, tuple) else cps(a.metavar), "deprecated": False, "neg": [], "version": None, "subs": [], "subDepr": []}
+    textwrap.wrap, textwrap.fill, shutil.get_terminal_size = wrap, fill, lambda: types.SimpleNamespace(columns=init["columns"])
+    A.__dict__["_colorize"] = fake
+    try:
+        fmt = cls(init["prog"], init["inc"], init["max"], init["width"])
+        w = [fmt._max_help_position, fmt._width]
+        fmt._set_color(color)
+        r = state = None
+        try:
+            for _ in range(rng.randrange(1, 8)):
+                k = rng.choice(["usage", "usage", "text", "text", "start", "start", "end", "act", "act", "act", "act", "act"])
+                if k == "end" and depth == 0 and rng.random() < 0.9:
+                    k = "act"
+                if k == "start":
+                    depth += 1
+                    h = rng.choice(["options", None, S, "", "%s"])
+                    ops.append([k, None if h is None else cps(h)])
+                    fmt.start_section(h)
+                elif k == "end":
+                    depth -= 1
+                    ops.append([k])
+                    fmt.end_section()
+                elif k == "text":
+                    t = rng.choice([None, S]) if rng.random() < 0.1 else rng.choice(["%(prog)s is %% good", "%(prog)s", "100% x"]) if rng.random() < 0.2 else text(False)
+                    ops.append([k, None if t is None else cps(t)])
+                    fmt.add_text(t)
+                elif k == "act":
+                    a = action()
+                    ops.append([k, acts.index(a)])
+                    fmt.add_argument(a)
+                else:
+                    u = rng.choice([S, "%(prog)s [x]", "u %% x", ""]) if rng.random() < 0.2 else None
+                    n = [action() for _ in range(rng.choice([0, 1, 2, 3, 5, 8]))]
+                    gs = [(rng.random() < 0.5, rng.sample(n, rng.randrange(0, min(4, len(n)) + 1))) for _ in range(rng.choice([0, 0, 1, 1, 2, 3]))]
+                    pre = rng.choice([None, None, None, "", "Use: "])
+                    ops.append([k, None if u is None else cps(u), [acts.index(a) for a in n], [[q, [acts.index(a) for a in l]] for q, l in gs], None if pre is None else cps(pre)])
+                    fmt.add_usage(u, n, [types.SimpleNamespace(required=q, _group_actions=l) for q, l in gs], pre)
+            state = {"ind": fmt._current_indent, "level": fmt._level, "most": fmt._action_max_length}
+            r = {"ok": cps(fmt.format_help())}
+        except Exception as e:
+            r = {"exc": [type(e).__name__, "~" if isinstance(e, ValueError) and "nargs" not in str(e) or "format:" in str(e) else exc(e)[1]]}
+        res = {"r": r, "widths": w, **(state or {"ind": fmt._current_indent, "level": fmt._level, "most": fmt._action_max_length})}
+    finally:
+        textwrap.wrap, textwrap.fill, shutil.get_terminal_size = real[:3]
+        A.__dict__.pop("_colorize", None)
+        if real[3] is not None:
+            A.__dict__["_colorize"] = real[3]
+    k = len(CASES)
+    CASES[k] = res
+    names = ["option_strings", "dest", "nargs", "const", "default", "type", "choices", "required", "help", "metavar"]
+    return {"mod": "corelibs", "fn": "argparse.help", "n": k, "init": {"prog": cps(init["prog"]), "inc": init["inc"], "max": init["max"], "width": init["width"], "columns": init["columns"]}, "mix": mix,
+            "codes": [cps(getattr(theme, n)) for n in CODES] if color else [[] for _ in CODES], "ops": ops, "acts": [dump_act(a) for a in acts], "below": [[acts.index(b) for b in a.below] if isinstance(a, Holder) else None for a in acts],
+            "vars": [[[cps(n), val(v) if not isinstance(v := getattr(a, n), tuple) else {"s": cps(str(v))}] for n in names] for a in acts], "wrap": tape["wrap"], "fill": tape["fill"]}
+
+
 def gen(rng):
     r = rng.random()
-    return gen_build(rng) if r < 0.3 else gen_small(rng) if r < 0.5 else gen_parse(rng)
+    return gen_build(rng) if r < 0.2 else gen_small(rng) if r < 0.35 else gen_help(rng) if r < 0.7 else gen_parse(rng)
 
 
 def run(c):
-    return {"argparse.build": run_build, "argparse.small": run_small, "argparse.parse": run_parse}[c["fn"]](c)
+    return {"argparse.build": run_build, "argparse.small": run_small, "argparse.parse": run_parse, "argparse.help": lambda c: {"ok": CASES.pop(c["n"])}}[c["fn"]](c)
 
 
 def plain(x):

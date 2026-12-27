@@ -21,7 +21,7 @@ import PyLean.CoreLibs.NetrcMod.Diff
 import PyLean.CoreLibs.UuidMod.Diff
 import PyLean.CoreLibs.ConfigMod.Diff
 import PyLean.CoreLibs.Easy.Diff
-import PyLean.CoreLibs.ArgMod.Diff
+import PyLean.CoreLibs.ArgMod.HelpDiff
 
 /-! Differential-testing handler for `corelibs` cases (`"mod": "corelibs"`).
 `fn` is `<area>.<name>`; the area's handler gets `<name>`. -/

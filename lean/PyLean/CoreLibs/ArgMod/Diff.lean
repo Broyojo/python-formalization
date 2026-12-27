@@ -327,10 +327,3 @@ def smallRun (j : Json) : Except String Json := do
       [toJson (r.2.deprecated.eraseDups.mergeSort fun a b => decide (a ≤ b))]
     return out (fun (u : U) => toJson u.id) (r.1, { ext := r.2.ext }) (.arr extra.toArray)
 end Tape
-open Lean PyLean.Diff in
-def handler : Handler := fun fn j => match fn with
-  | "parse" => some (Tape.ofE (Tape.parseRun j))
-  | "small" => some (Tape.ofE (Tape.smallRun j))
-  | "build" => some (Tape.ofE (Tape.buildRun j))
-  | _ => none
-end PyLean.CoreLibs.ArgMod

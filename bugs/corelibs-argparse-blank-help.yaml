@@ -1,0 +1,52 @@
+id: corelibs-argparse-blank-help
+title: "argparse: a help text that is blank after its expansion joins two entries or raises IndexError"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/argparse.py]
+functions: ["HelpFormatter._format_action"]
+summary: |
+  With `help='%(default)s'` and a default of '', the entry has no line end, and the next option is printed on the same line. With a
+  default of ' ', format_help() and --help raise IndexError.
+likelihood: |
+  Medium. The same IndexError for a help text that is blank as written was reported three times and fixed; the check is still made before the
+  expansion only.
+maybe_intended: |
+  No: the branch `elif not action_header.endswith('\n')` adds the line end for a text that is blank as written.
+reproducer: |
+  import argparse
+  def text(*defaults):
+      p = argparse.ArgumentParser(prog='p', add_help=False)
+      for i, d in enumerate(defaults):
+          p.add_argument('--o%d' % i, metavar='X', default=d, help='%(default)s')
+      try:
+          return p.format_help()
+      except IndexError as e:
+          return repr(e)
+  a, b = text('', 'why'), text(' ')
+  print(repr(a), b, sep='\n')
+  if '--o0 X  ' in a and '--o0 X  \n' not in a and 'IndexError' in b:
+      print("REPRODUCED corelibs-argparse-blank-help")
+expected: |
+  Both options on lines of their own, as for help=' '.
+observed: |
+  '  --o0 X    --o1 X  why\n' and IndexError('list index out of range'). REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and
+  /usr/bin/python3.14.
+promised_by: |
+  The implementation against itself: a text that is blank as written gives a line of its own.
+cause: |
+  Lib/argparse.py:611-617: `action.help.strip()` is tested before _expand_help. An empty result adds nothing, not even the line end; a blank one gives
+  _split_lines(...) == [], and help_lines[0] fails.
+possible_fix: |
+  Expand first, and take the branch without help if the lines are empty.
+duplicates:
+  issues: ["none found for a text that is blank after the expansion; same symptom for a literal blank help: gh-95842 (closed), gh-82765 (closed), gh-84136 (closed), gh-71139 (closed)"]
+  queries: ["gh search issues --include-prs --repo python/cpython argparse print_help IndexError list index",
+    "gh search issues --include-prs --repo python/cpython argparse _format_action help_lines",
+    "gh search issues --include-prs --repo python/cpython argparse help whitespace IndexError",
+    "gh search issues --include-prs --repo python/cpython argparse help empty default same line",
+    "gh search issues --include-prs --repo python/cpython argparse help default empty string formatter",
+    "gh search issues --include-prs --repo python/cpython argparse _split_lines empty"]
+lean:
+  property: PyLean.CoreLibs.ArgMod.Help.OwnLine
+  theorem: PyLean.CoreLibs.ArgMod.Help.ownLine_refuted
