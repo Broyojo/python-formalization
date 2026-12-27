@@ -52,7 +52,7 @@ theorem patternLaw_proven : PatternLaw := patMatch_eq
 
 end Ck
 
-def ckScope : String := "TextLibs/Ck/Base.lean, Morsel.lean, Cookie.lean. Every object is a value of any type, and every call and every operation on one is any function of the state: it can raise any exception, change anything, and answer differently the next time (JsonMod/AnyProg.lean). Exact says that the body fulfils the steps and that no function with another outcome does. A function of the module that the body calls is a call of the global: its own body is in its own entry. Limits: the globals of the module are those it was imported with; an iterator that does not end is left open; asserts are on (no -O); the recursion limit, MemoryError and __context__. Difftest difftest/textlibs_cookies.py: scripted objects and globals that log and raise. "
+def ckScope : String := "TextLibs/Ck/Base.lean, Morsel.lean, Cookie.lean. Every object is a value of any type, and every call and every operation on one is any function of the state: it can raise any exception, change anything, and answer differently the next time (JsonMod/AnyProg.lean). Exact says that the body fulfils the steps and that no function with another outcome does. A function of the module that the body calls is a call of the global: its own body is in its own entry. Limits: the parameters are given (the defaults in the signatures are not stated); an import inside a body finds its module; the globals of the module are those it was imported with; an iterator that does not end is left open; asserts are on (no -O); the recursion limit, MemoryError and __context__. Difftest difftest/textlibs_cookies.py: scripted objects and globals that log and raise. "
 
 def ckEntries : List Entry := [
   { id := "cookies-control-any", pyFile := "Lib/http/cookies.py", pyFns := ["_has_control_character"]
@@ -162,7 +162,7 @@ def ckEntries : List Entry := [
     notes := "In the world txtW, with the regular expression as it stands. For other values cookies-control-any says that str(v) is searched." },
   { id := "cookies-pattern-law", pyFile := "Lib/http/cookies.py", pyFns := ["BaseCookie.__parse_string"]
     statement := "_CookiePattern.match(t), for every text t: spaces are skipped; the key is the shortest beginning, all of key characters, that can be followed by (spaces, '=', spaces and) a value and then an end, or by an end alone; an end is spaces and then ';', the end of the text, or nothing more if there was a space. The value is the first of these that is followed by an end: a string in quotes, a date, the longest run of value characters; if none is, but spaces follow the '=', it is empty. The match ends after that end."
-    source := "Lib/http/cookies.py:463-486", status := .proven
+    source := "Lib/http/cookies.py:465-486", status := .proven
     prop := ``Ck.PatternLaw, thm := some ``Ck.patternLaw_proven
     notes := "patMatch is the regular expression as it stands, with the priorities of re (greedy, lazy, alternatives from the left) and re.ASCII, in Ck/Rx.lean; cookieMatch is the reading in one pass that the statement describes. The date alternative keeps its regular expression in both. The scan from an index i is the match of the rest of the text: the pattern has nothing that looks back." },
   { id := "cookies-load-own", pyFile := "Lib/http/cookies.py", pyFns := ["BaseCookie.__parse_string"]

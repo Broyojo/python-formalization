@@ -1,37 +1,37 @@
 file	line	endline	name	signature	status	entry	note
-Lib/http/cookies.py	177	181	_has_control_character	_has_control_character(*val)	todo		awaiting re-review: cookies-control-any,cookies-control-law
-Lib/http/cookies.py	184	194	_quote	_quote(str)	todo		awaiting re-review: cookies-quote-any,cookies-quote-law
-Lib/http/cookies.py	199	203	_unquote_replace	_unquote_replace(m)	todo		awaiting re-review: cookies-unquote-any
-Lib/http/cookies.py	205	223	_unquote	_unquote(str)	todo		awaiting re-review: cookies-unquote-any,cookies-quote-law
-Lib/http/cookies.py	238	243	_getdate	_getdate(future=0, weekdayname=_weekdayname, monthname=_monthname)	todo		awaiting re-review: cookies-getdate-any
-Lib/http/cookies.py	284	289	Morsel.__init__	__init__(self)	todo		awaiting re-review: cookies-morsel-init
+Lib/http/cookies.py	177	181	_has_control_character	_has_control_character(*val)	modelled	cookies-control-any,cookies-control-law	
+Lib/http/cookies.py	184	194	_quote	_quote(str)	modelled	cookies-quote-any,cookies-quote-law	
+Lib/http/cookies.py	199	203	_unquote_replace	_unquote_replace(m)	modelled	cookies-unquote-any	
+Lib/http/cookies.py	205	223	_unquote	_unquote(str)	modelled	cookies-unquote-any,cookies-quote-law	
+Lib/http/cookies.py	238	243	_getdate	_getdate(future=0, weekdayname=_weekdayname, monthname=_monthname)	modelled	cookies-getdate-any	
+Lib/http/cookies.py	284	289	Morsel.__init__	__init__(self)	modelled	cookies-morsel-init	
 Lib/http/cookies.py	292	293	Morsel.key	key(self)	excluded		trivial: the body is the single statement `return self._key` (Lib/http/cookies.py:293) with no branch
 Lib/http/cookies.py	296	297	Morsel.value	value(self)	excluded		trivial: the body is the single statement `return self._value` (Lib/http/cookies.py:297) with no branch
 Lib/http/cookies.py	300	301	Morsel.coded_value	coded_value(self)	excluded		trivial: the body is the single statement `return self._coded_value` (Lib/http/cookies.py:301) with no branch
-Lib/http/cookies.py	303	309	Morsel.__setitem__	__setitem__(self, K, V)	todo		awaiting re-review: cookies-morsel-setitem
-Lib/http/cookies.py	311	317	Morsel.setdefault	setdefault(self, key, val=None)	todo		awaiting re-review: cookies-morsel-setitem
-Lib/http/cookies.py	319	325	Morsel.__eq__	__eq__(self, morsel)	todo		awaiting re-review: cookies-morsel-eq
-Lib/http/cookies.py	329	333	Morsel.copy	copy(self)	todo		awaiting re-review: cookies-morsel-copy
-Lib/http/cookies.py	335	345	Morsel.update	update(self, values)	todo		awaiting re-review: cookies-morsel-update
-Lib/http/cookies.py	347	349	Morsel.__ior__	__ior__(self, values)	todo		awaiting re-review: cookies-morsel-update
-Lib/http/cookies.py	351	352	Morsel.isReservedKey	isReservedKey(self, K)	todo		awaiting re-review: cookies-morsel-set
-Lib/http/cookies.py	354	366	Morsel.set	set(self, key, val, coded_val)	todo		awaiting re-review: cookies-morsel-set
-Lib/http/cookies.py	368	373	Morsel.__getstate__	__getstate__(self)	todo		awaiting re-review: cookies-morsel-state
-Lib/http/cookies.py	375	384	Morsel.__setstate__	__setstate__(self, state)	todo		awaiting re-review: cookies-morsel-state
-Lib/http/cookies.py	386	387	Morsel.output	output(self, attrs=None, header='Set-Cookie:')	todo		awaiting re-review: cookies-morsel-output
-Lib/http/cookies.py	391	392	Morsel.__repr__	__repr__(self)	todo		awaiting re-review: cookies-morsel-output
-Lib/http/cookies.py	394	410	Morsel._js_output	_js_output(self, attrs=None)	todo		awaiting re-review: cookies-morsel-js
-Lib/http/cookies.py	412	418	Morsel.js_output	js_output(self, attrs=None)	todo		awaiting re-review: cookies-morsel-js
-Lib/http/cookies.py	420	451	Morsel.OutputString	OutputString(self, attrs=None)	todo		awaiting re-review: cookies-morsel-string
-Lib/http/cookies.py	495	502	BaseCookie.value_decode	value_decode(self, val)	todo		awaiting re-review: cookies-value-coding
-Lib/http/cookies.py	504	511	BaseCookie.value_encode	value_encode(self, val)	todo		awaiting re-review: cookies-value-coding
-Lib/http/cookies.py	513	515	BaseCookie.__init__	__init__(self, input=None)	todo		awaiting re-review: cookies-cookie-set
-Lib/http/cookies.py	517	521	BaseCookie.__set	__set(self, key, real_value, coded_value)	todo		awaiting re-review: cookies-cookie-set
-Lib/http/cookies.py	523	530	BaseCookie.__setitem__	__setitem__(self, key, value)	todo		awaiting re-review: cookies-cookie-set
-Lib/http/cookies.py	532	541	BaseCookie.output	output(self, attrs=None, header='Set-Cookie:', sep='\\r\\n')	todo		awaiting re-review: cookies-cookie-output
-Lib/http/cookies.py	545	550	BaseCookie.__repr__	__repr__(self)	todo		awaiting re-review: cookies-cookie-output
-Lib/http/cookies.py	552	563	BaseCookie.js_output	js_output(self, attrs=None)	todo		awaiting re-review: cookies-cookie-output
-Lib/http/cookies.py	565	577	BaseCookie.load	load(self, rawdata)	todo		awaiting re-review: cookies-cookie-load
-Lib/http/cookies.py	579	637	BaseCookie.__parse_string	__parse_string(self, str, patt=_CookiePattern)	todo		awaiting re-review: cookies-cookie-parse,cookies-pattern-law,cookies-load-own
-Lib/http/cookies.py	647	648	SimpleCookie.value_decode	value_decode(self, val)	todo		awaiting re-review: cookies-value-coding
-Lib/http/cookies.py	650	652	SimpleCookie.value_encode	value_encode(self, val)	todo		awaiting re-review: cookies-value-coding
+Lib/http/cookies.py	303	309	Morsel.__setitem__	__setitem__(self, K, V)	modelled	cookies-morsel-setitem	
+Lib/http/cookies.py	311	317	Morsel.setdefault	setdefault(self, key, val=None)	modelled	cookies-morsel-setitem	
+Lib/http/cookies.py	319	325	Morsel.__eq__	__eq__(self, morsel)	modelled	cookies-morsel-eq	
+Lib/http/cookies.py	329	333	Morsel.copy	copy(self)	modelled	cookies-morsel-copy	
+Lib/http/cookies.py	335	345	Morsel.update	update(self, values)	modelled	cookies-morsel-update	
+Lib/http/cookies.py	347	349	Morsel.__ior__	__ior__(self, values)	modelled	cookies-morsel-update	
+Lib/http/cookies.py	351	352	Morsel.isReservedKey	isReservedKey(self, K)	modelled	cookies-morsel-set	
+Lib/http/cookies.py	354	366	Morsel.set	set(self, key, val, coded_val)	modelled	cookies-morsel-set	
+Lib/http/cookies.py	368	373	Morsel.__getstate__	__getstate__(self)	modelled	cookies-morsel-state	
+Lib/http/cookies.py	375	384	Morsel.__setstate__	__setstate__(self, state)	modelled	cookies-morsel-state	
+Lib/http/cookies.py	386	387	Morsel.output	output(self, attrs=None, header='Set-Cookie:')	modelled	cookies-morsel-output	
+Lib/http/cookies.py	391	392	Morsel.__repr__	__repr__(self)	modelled	cookies-morsel-output	
+Lib/http/cookies.py	394	410	Morsel._js_output	_js_output(self, attrs=None)	modelled	cookies-morsel-js	
+Lib/http/cookies.py	412	418	Morsel.js_output	js_output(self, attrs=None)	modelled	cookies-morsel-js	
+Lib/http/cookies.py	420	451	Morsel.OutputString	OutputString(self, attrs=None)	modelled	cookies-morsel-string	
+Lib/http/cookies.py	495	502	BaseCookie.value_decode	value_decode(self, val)	modelled	cookies-value-coding	
+Lib/http/cookies.py	504	511	BaseCookie.value_encode	value_encode(self, val)	modelled	cookies-value-coding	
+Lib/http/cookies.py	513	515	BaseCookie.__init__	__init__(self, input=None)	modelled	cookies-cookie-set	
+Lib/http/cookies.py	517	521	BaseCookie.__set	__set(self, key, real_value, coded_value)	modelled	cookies-cookie-set	
+Lib/http/cookies.py	523	530	BaseCookie.__setitem__	__setitem__(self, key, value)	modelled	cookies-cookie-set	
+Lib/http/cookies.py	532	541	BaseCookie.output	output(self, attrs=None, header='Set-Cookie:', sep='\\r\\n')	modelled	cookies-cookie-output	
+Lib/http/cookies.py	545	550	BaseCookie.__repr__	__repr__(self)	modelled	cookies-cookie-output	
+Lib/http/cookies.py	552	563	BaseCookie.js_output	js_output(self, attrs=None)	modelled	cookies-cookie-output	
+Lib/http/cookies.py	565	577	BaseCookie.load	load(self, rawdata)	modelled	cookies-cookie-load	
+Lib/http/cookies.py	579	637	BaseCookie.__parse_string	__parse_string(self, str, patt=_CookiePattern)	modelled	cookies-cookie-parse,cookies-pattern-law,cookies-load-own	
+Lib/http/cookies.py	647	648	SimpleCookie.value_decode	value_decode(self, val)	modelled	cookies-value-coding	
+Lib/http/cookies.py	650	652	SimpleCookie.value_encode	value_encode(self, val)	modelled	cookies-value-coding	

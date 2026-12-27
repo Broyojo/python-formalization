@@ -18,7 +18,7 @@ section
 variable {σ O : Type}
 
 /-- `os.stat` and `os.lstat` are functions of the path that change nothing, with a mode, an inode and a device; the tests of `stat`
-look at the type bits of the mode (Lib/stat.py:49-85); numbers and booleans are those of Python. -/
+look at the type bits of the mode (Lib/stat.py:50-72); numbers and booleans are those of Python. -/
 structure Files (W : XWorld σ O) (st lst : O → Except (Exn O) O) (mode : O → Nat) (ino dev : O → Int) : Prop where
   stat : ∀ p s, W.call (W.glob "os.stat") [p] s = (st p, s)
   lstat : ∀ p s, W.call (W.glob "os.lstat") [p] s = (lst p, s)

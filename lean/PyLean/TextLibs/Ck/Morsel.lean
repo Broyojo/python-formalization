@@ -335,7 +335,7 @@ theorem moRepr_exact : Exact MoReprSteps moReprP := Fixes.exact fun σ O W a s R
   rw [← then_last (moReprP W a s) R]
   simp only [moReprP, MoReprSteps, then_bind, then_pure]
 
-/-- The text before and after the encoded cookie (:405-411). -/
+/-- The text before and after the encoded cookie (:404-410). -/
 def jsPre : String := "\n        <script type=\"text/javascript\">\n        <!-- begin hiding\n        document.cookie = decodeURIComponent(\""
 def jsPost : String := "\");\n        // end hiding -->\n        </script>\n        "
 

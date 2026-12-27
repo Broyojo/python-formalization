@@ -24,7 +24,7 @@ theorem starBody_proven : StarBody := ⟨star_exact, handle_exact⟩
 
 end Zg
 
-def zgScope : String := "TextLibs/Zg/Body.lean. Every object is a value of any type, and every call and every operation on one is any function of the state: it can raise any exception, change anything, and answer differently the next time (JsonMod/AnyProg.lean). Exact says that the body fulfils the steps and that no function with another outcome does. A function or method that the body calls is a call: its own body is in its own entry. Limits: the globals of the module are those it was imported with; an iterator that does not end is left open; asserts are on (no -O); the recursion limit, MemoryError and __context__. Difftest difftest/textlibs_zipglob.py: scripted objects and globals that log and raise. "
+def zgScope : String := "TextLibs/Zg/Body.lean. Every object is a value of any type, and every call and every operation on one is any function of the state: it can raise any exception, change anything, and answer differently the next time (JsonMod/AnyProg.lean). Exact says that the body fulfils the steps and that no function with another outcome does. A function or method that the body calls is a call: its own body is in its own entry. Limits: the parameters are given (the default of seps is not stated); the globals of the module are those it was imported with; an iterator that does not end is left open; asserts are on (no -O); the recursion limit, MemoryError and __context__. Difftest difftest/textlibs_zipglob.py: scripted objects and globals that log and raise. "
 
 def zgEntries : List Entry := [
   { id := "zipglob-init", pyFile := "Lib/zipfile/_path/glob.py", pyFns := ["Translator.__init__"]
@@ -59,9 +59,9 @@ def zgEntries : List Entry := [
     notes := zgScope },
   { id := "zipglob-text-law", pyFile := "Lib/zipfile/_path/glob.py", pyFns := ["Translator.translate", "Translator.extend", "Translator.match_dirs", "Translator.translate_core", "Translator.replace", "Translator.restrict_rglob", "Translator.star_not_empty", "separate"]
     statement := "For a str pattern without '[', Translator('/').translate(pattern) raises ValueError('** must appear alone in a path segment') exactly if one of the segments pattern.split('/') contains '**' and is not '**'. Else it is '(?s:' + '/'.join(texts) + '[/]?)\\z' with one text for each segment: '*' alone is '[^/][^/]*', '**' alone is '.*', and in any other segment '*' is '[^/]*', '?' is '[^/]', and another character is re.escape of it."
-    source := "docstrings at Lib/zipfile/_path/glob.py:27-61, 78-93", status := .proven
+    source := "docstrings at Lib/zipfile/_path/glob.py:27-62, 78-94", status := .proven
     prop := ``Zg.GlobText, thm := some ``Zg.globText_proven
-    notes := "All bodies run, one in the other, in the worlds w0, w1, w2 of Zg/Law.lean, where re.escape, re.split, re.sub, re.finditer (for the patterns of this module and the separator '/', the one zipfile.Path.glob uses) and str.replace are functions on texts written in Zg/Text.lean. The difftest compares them, also for patterns with '[', with the module as it is. Open: which names the regular expression matches, for which there is no semantics of its text here, and patterns with sets." }
+    notes := "The bodies of the methods run, one in the other (separate and handle_segment do not: they are the functions findT and handleT on texts, their bodies are in zipglob-core and zipglob-star), in the worlds w0, w1, w2 of Zg/Law.lean, where re.escape, re.split, re.sub, re.finditer (for the patterns of this module and the separator '/', the one zipfile.Path.glob uses) and str.replace are functions on texts written in Zg/Text.lean. The difftest compares them, also for patterns with '[', with the module as it is. Open: which names the regular expression matches, for which there is no semantics of its text here, and patterns with sets." }
 ]
 
 end PyLean.TextLibs

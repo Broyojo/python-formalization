@@ -38,7 +38,7 @@ theorem reduceBody_proven : ReduceBody := reduce_exact
 
 end Gp
 
-def gpScope : String := "TextLibs/Gp/Path.lean. Every object is a value of any type, and every call and every operation on one is any function of the state: it can raise any exception, change anything, and answer differently the next time (JsonMod/AnyProg.lean). Exact says that the body fulfils the steps and that no function with another outcome does. Limits: the globals of the module are those it was imported with; an iterator that does not end is left open; the recursion limit, MemoryError and __context__. Difftest difftest/textlibs_genericpath.py: scripted objects and globals that log and raise. "
+def gpScope : String := "TextLibs/Gp/Path.lean. Every object is a value of any type, and every call and every operation on one is any function of the state: it can raise any exception, change anything, and answer differently the next time (JsonMod/AnyProg.lean). Exact says that the body fulfils the steps and that no function with another outcome does. Limits: the globals of the module are those it was imported with; the import of warnings inside commonprefix finds the module; an iterator that does not end is left open; the recursion limit, MemoryError and __context__. Difftest difftest/textlibs_genericpath.py: scripted objects and globals that log and raise. "
 
 def gpEntries : List Entry := [
   { id := "genericpath-exists-any", pyFile := "Lib/genericpath.py", pyFns := ["exists", "lexists"]
@@ -98,12 +98,12 @@ def gpEntries : List Entry := [
     notes := gpScope ++ "Wrong functions refuted in Gp/Wrong.lean: self.__name__; __qualname__; the class itself." },
   { id := "genericpath-tests-law", pyFile := "Lib/genericpath.py", pyFns := ["exists", "lexists", "isfile", "isdir", "islink", "samefile"]
     statement := "When os.stat and os.lstat are functions of the path whose errors are OSErrors or ValueErrors: exists(p) is true exactly if os.stat(p) gives something, lexists(p) if os.lstat(p) does; isfile(p) and isdir(p) are never both true, and either only if exists(p); islink(p) only if lexists(p); for p and q that exist samefile(p, q) is true exactly if inode and device are equal, it is samefile(q, p), and samefile(p, p) is true."
-    source := "law, independent of the text; docs of os.path; Lib/stat.py:49-85", status := .proven
+    source := "law, independent of the text; docs of os.path; Lib/stat.py:50-72", status := .proven
     prop := ``Gp.TestsFit, thm := some ``Gp.testsFit_proven
     notes := "Files says what the world does: the calls are functions of the path that change nothing, the tests of stat look at the type bits of the mode, and numbers and booleans are those of Python." },
   { id := "genericpath-commonprefix-law", pyFile := "Lib/genericpath.py", pyFns := ["_commonprefix"]
     statement := "For a list or a tuple of str, of bytes, or of lists or tuples of str: '' if it is empty; else a value of the kind of the items that is a prefix of each of them and of which every common prefix of them is a prefix."
-    source := "docs: 'Return the longest path prefix (taken character-by-character) that is a prefix of all paths in list'", status := .proven
+    source := "Doc/library/os.path.rst:112-114: 'Return the longest string prefix (taken character-by-character) that is a prefix of all strings in list. If list is empty, return the empty string'", status := .proven
     prop := ``Gp.LongestPrefix, thm := some ``Gp.longestPrefix_proven
     notes := "The items are exact built-in values, no longer than PY_SSIZE_T_MAX, an invariant. min, max, map, tuple and os.fspath are the built-in ones on them (the world real, Gp/Tape.lean, which the difftest runs against the module as it is). bytes parts of paths are left out." },
   { id := "genericpath-splitext-law", pyFile := "Lib/genericpath.py", pyFns := ["_splitext"]
