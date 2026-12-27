@@ -17,6 +17,7 @@ import PyLean.CoreLibs.StatLib
 import PyLean.CoreLibs.Reprlib
 import PyLean.CoreLibs.GettextMod
 import PyLean.CoreLibs.MimeMod
+import PyLean.CoreLibs.LineMod
 
 /-!
 Core libraries, CPython 3.15.2. One area per group of source files:
@@ -37,6 +38,7 @@ Core libraries, CPython 3.15.2. One area per group of source files:
 * `Reprlib`: Lib/reprlib.py
 * `GettextMod`: Lib/gettext.py
 * `MimeMod`: Lib/mimetypes.py
+* `LineMod`: Lib/linecache.py
 -/
 
 namespace PyLean.CoreLibs
@@ -60,6 +62,7 @@ def entries : List Entry :=
   StatLib.entries ++
   Reprlib.entries ++
   GettextMod.entries ++
-  MimeMod.entries
+  MimeMod.entries ++
+  LineMod.entries
 
 end PyLean.CoreLibs

@@ -1,0 +1,59 @@
+id: corelibs-linecache-getline-raises
+title: "linecache.getline raises LookupError or UnicodeError for a file whose coding cookie names a codec that is no text encoding"
+priority: P4
+kind: wrong-exception
+module: corelibs
+files: [Lib/linecache.py]
+functions: ["updatecache", "getlines", "getline"]
+summary: |
+  The docs say that getline() "will never raise an exception --- it will return '' on errors". updatecache() catches
+  OSError, UnicodeDecodeError and SyntaxError around tokenize.open() and readlines(). For a file whose first line is
+  `# coding: hex` (or rot13, base64, zlib ...) tokenize finds the codec, but io.TextIOWrapper refuses it with a
+  LookupError; for `# coding: undefined` the reading raises a UnicodeError that is no UnicodeDecodeError. Both leave
+  getline(). For an unknown codec tokenize raises a SyntaxError, and getline() gives ''.
+likelihood: |
+  Low. Such a file cannot be compiled, so no traceback leads to it; it takes a tool that calls getline() on any file.
+maybe_intended: |
+  Not by the docs. The set of exceptions was widened before for the same reason (UnicodeDecodeError, SyntaxError).
+reproducer: |
+  import linecache, os, tempfile
+  hits = 0
+  with tempfile.TemporaryDirectory() as d:
+      for enc in ("hex", "rot13", "undefined", "nosuchcodec"):
+          name = os.path.join(d, enc + ".py")
+          with open(name, "w") as f:
+              f.write(f"# coding: {enc}\nx = 1\n")
+          try:
+              print(enc, repr(linecache.getline(name, 2)))
+          except Exception as e:
+              print(enc, f"raised {type(e).__name__}: {e}")
+              hits += 1
+  if hits:
+      print("REPRODUCED corelibs-linecache-getline-raises")
+expected: |
+  '' for each of the four files.
+observed: |
+  LookupError for hex and rot13, UnicodeError for undefined, '' for nosuchcodec, on python3 3.15.2, main (python.exe)
+  and /usr/bin/python3.14. REPRODUCED, twice on each.
+promised_by: |
+  Doc/library/linecache.rst:25-27: "This function will never raise an exception --- it will return '' on errors".
+cause: |
+  Lib/linecache.py:199 `except (OSError, UnicodeDecodeError, SyntaxError)`.
+possible_fix: |
+  Catch LookupError and UnicodeError there too, or raise a SyntaxError in tokenize.open() for a codec that is no text
+  encoding, as for an unknown one.
+duplicates:
+  issues: ["gh-55935 (closed): the docs about files that cannot be decoded; LookupError is not mentioned in the title"]
+  queries: ["gh search issues --repo python/cpython --include-prs linecache LookupError (empty)",
+    "gh search issues --repo python/cpython --include-prs linecache encoding",
+    "gh search issues --repo python/cpython --include-prs linecache not a text encoding (empty)",
+    "gh search issues --repo python/cpython --include-prs tokenize.open LookupError (empty)",
+    "gh search issues --repo python/cpython --include-prs traceback not a text encoding (empty)",
+    "gh search issues --repo python/cpython --include-prs linecache UnicodeError (empty)",
+    "gh search issues --repo python/cpython --include-prs linecache never raise (empty)",
+    "gh search issues --repo python/cpython --include-prs linecache getline raises: PR 27570, unrelated",
+    "gh search issues --repo python/cpython --include-prs linecache updatecache",
+    "bugforge README: no match for linecache"]
+lean:
+  property: PyLean.CoreLibs.LineMod.NeverLaw
+  theorem: PyLean.CoreLibs.LineMod.neverLaw_refuted

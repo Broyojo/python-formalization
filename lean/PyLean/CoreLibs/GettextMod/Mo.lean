@@ -71,7 +71,7 @@ def second (sep s : Str) : Py Str := match upTo sep s with
 def marker : Str := cs "#-#-#-#-#"
 def isMarker (s : Str) : Bool := marker.isPrefixOf s && marker.isSuffixOf s
 
-/-- One line of the metadata, :400-421, with `lastk`. -/
+/-- One line of the metadata, :398-418, with `lastk`. -/
 def metaLine (lastk : Option Str) (line : Bytes) : EM (Self P) (Option Str) := fun s =>
   match E.utf8 line with
   | .error e => (.error e, s)
@@ -110,7 +110,7 @@ def forms (charset id : Str) : Nat → List Bytes → EM (Self P) Unit
     | .error e => (.error e, s)
     | .ok t => forms charset id (i + 1) l { s with catalog := put (.form id i) t s.catalog }
 def orAscii (c : Option Str) : Str := match c with | some c => if c ≠ [] then c else cs "ascii" | none => cs "ascii"
-/-- :430-437: the message, or its plural forms. -/
+/-- :428-437: the message, or its plural forms. -/
 def store (msg tmsg : Bytes) : EM (Self P) Unit := fun s =>
   let charset := orAscii s.charset
   if 0 ∈ msg then
@@ -125,11 +125,11 @@ def store (msg tmsg : Bytes) : EM (Self P) Unit := fun s =>
     | .ok t => match E.decode charset msg with
       | .error e => (.error e, s)
       | .ok m => (.ok (), { s with catalog := put (.one m) t s.catalog })
-/-- An entry, :396-437: the metadata if the message is empty, then the message. -/
+/-- An entry, :394-437: the metadata if the message is empty, then the message. -/
 def entry (msg tmsg : Bytes) : EM (Self P) Unit :=
   if msg.length = 0 then do metaLines E none (splitC 10 tmsg); store E msg tmsg else store E msg tmsg
 
-/-- The loop over the two tables, :385-440. -/
+/-- The loop over the two tables, :383-440. -/
 def entries (le : Bool) (buf : Bytes) : Nat → Nat → Nat → EM (Self P) Unit
   | 0, _, _ => pure ()
   | n + 1, mi, ti =>
