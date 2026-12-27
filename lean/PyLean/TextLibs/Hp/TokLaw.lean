@@ -355,6 +355,40 @@ theorem abrupt_text {s s' : At} (h : Reads commentabruptcloseRx s s') : s.rest.t
           have e : s'.pos - s.pos = 1 := by omega
           rw [e, b1, b2]; rfl
 
+/-- Where a comment is closed, and by what. -/
+theorem comment_key {t : T} (hl : 4 ≤ t.length) {m : Mt} (hm : ((rmatch commentabruptcloseRx t 4).orElse fun _ => rsearch commentcloseRx' t 4) = some m) :
+    4 ≤ m.start ∧ m.start < m.stop ∧ m.stop ≤ t.length ∧ (t.drop m.start).take (m.stop - m.start) ∈ ["-->", "--!>", ">", "->"].map cs := by
+  cases h1 : rmatch commentabruptcloseRx t 4 with
+  | some x =>
+    rw [h1] at hm; cases hm
+    have hb := rmatch_bounds h1; have hl1 : commentabruptcloseRx.least = 1 := rfl
+    have h1 : rmatch commentabruptcloseRx t ((4 : Nat) : Int) = some m := h1
+    obtain ⟨s', h5, h6⟩ := (rmatch_law _ _ _).2 m h1
+    have hp : (atPos t ((4 : Nat) : Int)).pos = 4 := by simp only [atPos]; omega
+    have hms : m.start = 4 := by rw [h6]; exact hp
+    have hmp : m.stop = s'.pos := by rw [h6]
+    have := abrupt_text h5
+    rw [(at0 t 4).1, hp, ← hmp] at this
+    refine ⟨by omega, by omega, by omega, ?_⟩
+    rw [hms]; rcases this with h | h <;> rw [h] <;> decide
+  | none =>
+    rw [h1] at hm
+    have hm : rsearch commentcloseRx' t 4 = some m := hm
+    have hb := rsearch_bounds hm; have hl1 : commentcloseRx'.least = 3 := rfl
+    have h2 := rsearch_law commentcloseRx' t 4
+    rw [hm] at h2
+    obtain ⟨j, h7, h8, ⟨s', h5, h6, _⟩, _⟩ := h2
+    have := close_text h5
+    have hp : (atPos t (4 : Int)).pos = 4 := by simp only [atPos]; omega
+    have hr : ((atPos t (4 : Int)).skip j).rest = t.drop m.start := by
+      show (atPos t ((4 : Nat) : Int)).rest.drop j = _
+      rw [(at0 t 4).1, List.drop_drop, h8, hp]
+    have hq : ((atPos t (4 : Int)).skip j).pos = m.start := h8.symm
+    rw [hr, hq] at this
+    refine ⟨by omega, by omega, by omega, ?_⟩
+    rw [h6]
+    rcases this with h | h <;> rw [h] <;> decide
+
 theorem commentTok_says (ho : startsAt t (cs "<!--") 0 = true) (h : commentTok md t = .eat k evs md') : 0 < k ∧ k ≤ t.length ∧ Good C ⟨t.take k, evs⟩ := by
   have h4 : t.take 4 = cs "<!--" := starts_take ho
   have hl : 4 ≤ t.length := starts_len ho
@@ -363,37 +397,7 @@ theorem commentTok_says (ho : startsAt t (cs "<!--") 0 = true) (h : commentTok m
   · cases h
   · rename_i m hm
     cases h
-    have key : 4 ≤ m.start ∧ m.start < m.stop ∧ m.stop ≤ t.length ∧ (t.drop m.start).take (m.stop - m.start) ∈ ["-->", "--!>", ">", "->"].map cs := by
-      cases h1 : rmatch commentabruptcloseRx t 4 with
-      | some x =>
-        rw [h1] at hm; cases hm
-        have hb := rmatch_bounds h1; have hl1 : commentabruptcloseRx.least = 1 := rfl
-        have h1 : rmatch commentabruptcloseRx t ((4 : Nat) : Int) = some m := h1
-        obtain ⟨s', h5, h6⟩ := (rmatch_law _ _ _).2 m h1
-        have hp : (atPos t ((4 : Nat) : Int)).pos = 4 := by simp only [atPos]; omega
-        have hms : m.start = 4 := by rw [h6]; exact hp
-        have hmp : m.stop = s'.pos := by rw [h6]
-        have := abrupt_text h5
-        rw [(at0 t 4).1, hp, ← hmp] at this
-        refine ⟨by omega, by omega, by omega, ?_⟩
-        rw [hms]; rcases this with h | h <;> rw [h] <;> decide
-      | none =>
-        rw [h1] at hm
-        have hm : rsearch commentcloseRx' t 4 = some m := hm
-        have hb := rsearch_bounds hm; have hl1 : commentcloseRx'.least = 3 := rfl
-        have h2 := rsearch_law commentcloseRx' t 4
-        rw [hm] at h2
-        obtain ⟨j, h7, h8, ⟨s', h5, h6, _⟩, _⟩ := h2
-        have := close_text h5
-        have hp : (atPos t (4 : Int)).pos = 4 := by simp only [atPos]; omega
-        have hr : ((atPos t (4 : Int)).skip j).rest = t.drop m.start := by
-          show (atPos t ((4 : Nat) : Int)).rest.drop j = _
-          rw [(at0 t 4).1, List.drop_drop, h8, hp]
-        have hq : ((atPos t (4 : Int)).skip j).pos = m.start := h8.symm
-        rw [hr, hq] at this
-        refine ⟨by omega, by omega, by omega, ?_⟩
-        rw [h6]
-        rcases this with h | h <;> rw [h] <;> decide
+    have key := comment_key hl hm
     obtain ⟨k1, k2, k3, k4⟩ := key
     refine ⟨by omega, k3, nonempty_take (by omega) k3, .inl ⟨_, rfl, ?_⟩⟩
     simp only []
