@@ -179,6 +179,10 @@ def body (S : Meths D) (fuel : Nat) (fn : String) (t : T) (i k : Int) (b : Bool)
   | "parse_bogus_comment" => I (parseBogusCommentB S i b) | "parse_pi" => I (parsePiB S i) | "parse_starttag" => I (parseStarttagB S i)
   | "check_for_whole_start_tag" => I (checkWholeB i) | "parse_endtag" => I (parseEndtagB S i)
   | "handle_startendtag" => V (handleStartendtagB S t [(t, none)])
+  | "handle_starttag" => V (handleStarttagB t i) | "handle_endtag" => V (handleEndtagB t) | "handle_charref" => V (handleCharrefB t)
+  | "handle_entityref" => V (handleEntityrefB t) | "handle_data" => V (handleDataB t) | "handle_comment" => V (handleCommentB t)
+  | "handle_decl" => V (handleDeclB t) | "handle_pi" => V (handlePiB t) | "unknown_decl" => V (unknownDeclB t)
+  | "ParserBase.unknown_decl" => V (baseUnknownDeclB t)
   | _ => .error s!"unknown body {fn}"
 
 def evJ (p : (Int × Int) × Ev) : Json :=

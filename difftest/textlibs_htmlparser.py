@@ -124,6 +124,8 @@ BODY_B = ["ParserBase.reset", "getpos", "updatepos", "_scan_name", "parse_declar
 BODY_H = ["reset", "__init__", "feed", "close", "get_starttag_text", "set_cdata_mode", "clear_cdata_mode", "_set_support_cdata", "goahead", "goahead",
           "goahead", "goahead", "parse_html_declaration", "parse_comment", "parse_bogus_comment", "parse_pi", "parse_starttag", "parse_starttag",
           "check_for_whole_start_tag", "parse_endtag", "handle_startendtag"]
+EMPTY = ["handle_starttag", "handle_endtag", "handle_charref", "handle_entityref", "handle_data", "handle_comment", "handle_decl", "handle_pi",
+         "unknown_decl", "ParserBase.unknown_decl"]
 RX_B = ["_declname_match", "_declstringlit_match", "_commentclose", "_markedsectionclose", "_msmarkedsectionclose"]
 RX_H = ["interesting_normal", "incomplete", "entityref", "charref", "incomplete_charref", "attr_charref", "starttagopen", "endtagopen", "piclose",
         "commentclose", "commentabruptclose", "tagfind_tolerant", "attrfind_tolerant", "locatetagend", "attrfind_tolerant", "locatetagend",
@@ -143,6 +145,10 @@ def call_body(p, c):
             return result(p, lambda: f(p, i, k), (lambda v: [J(v[0]), v[1]]) if n == "_scan_name" else lambda v: v)
         case "parse_marked_section" | "ParserBase.parse_comment" | "parse_comment" | "parse_bogus_comment":
             return result(p, lambda: f(p, i, b))
+        case "handle_starttag":
+            return result(p, lambda: f(p, t, i))
+        case _ if n in EMPTY:
+            return result(p, lambda: f(p, t))
         case "feed":
             return result(p, lambda: f(p, t))
         case "set_cdata_mode":
@@ -373,7 +379,7 @@ def gen_case(rng):
     if r < .65:
         t = rng.choice([ref(rng), value(rng), words(rng), ref(rng) + ref(rng)])
         return dict(mod="textlibs", fn="hp.attr", t=J(t))
-    n = rng.choice(BODY_B[2:] + BODY_B + BODY_H * 2)
+    n = rng.choice(BODY_B[2:] + BODY_B + BODY_H * 2 + EMPTY)
     t = rng.choice(["", "", "", "\n", "x"]) + (decl(rng) if n in BODY_B else document(rng))
     if rng.random() < .3:
         t = damage(rng, t)

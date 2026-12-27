@@ -92,7 +92,20 @@ def DeclarationEnds : Prop := ∀ (U : Type) (H : Handlers U), H.Fair → ∀ (i
   Post (parseDeclaration (html H) (enough s) i) s (fun k _ => Behind i k) ∧ Post (parseDeclaration (base H) (enough s) i) s (fun k _ => Behind i k)
 theorem declarationEnds_proven : DeclarationEnds := fun _ _ hf i s h => ⟨declaration_post hf (whole_html hf) i s h, declaration_post hf (whole_base hf) i s h⟩
 
+/-- `ParserBase.unknown_decl(data)` returns None, for any object, and changes nothing. -/
+def BaseUnknownDecl : Prop := ∀ (U A : Type) (x : A) (s : PS U), baseUnknownDeclB x s = (.ok (), s)
+theorem baseUnknownDecl_proven : BaseUnknownDecl := fun _ _ _ _ => rfl
+
 /-! ### Lib/html/parser.py -/
+
+/-- Each of the nine empty handlers returns None, for any objects, and changes nothing. -/
+def EmptyHandlers : Prop := ∀ (U A B : Type) (x : A) (y : B) (s : PS U),
+  handleStarttagB x y s = (.ok (), s) ∧ handleEndtagB x s = (.ok (), s) ∧ handleCharrefB x s = (.ok (), s) ∧ handleEntityrefB x s = (.ok (), s) ∧
+  handleDataB x s = (.ok (), s) ∧ handleCommentB x s = (.ok (), s) ∧ handleDeclB x s = (.ok (), s) ∧ handlePiB x s = (.ok (), s) ∧ unknownDeclB x s = (.ok (), s)
+theorem emptyHandlers_proven : EmptyHandlers := fun _ _ _ _ _ _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+/-- `get_starttag_text()` returns the attribute, None or a text, and changes nothing. -/
+def StarttagText : Prop := ∀ (U : Type) (s : PS U), getStarttagText s = (.ok s.starttagText, s)
+theorem starttagText_proven : StarttagText := fun _ _ => rfl
 
 def AttrValueBody : Prop := (∀ ref, replaceAttrCharref ref = attrRef ref) ∧
   SubSteps attrCharrefRx attrRef unescapeAttrvalue ∧ ∀ g, SubSteps attrCharrefRx attrRef g → g = unescapeAttrvalue

@@ -12,4 +12,4 @@ Lib/_markupbase.py	260	314	ParserBase._parse_doctype_attlist	_parse_doctype_attl
 Lib/_markupbase.py	317	337	ParserBase._parse_doctype_notation	_parse_doctype_notation(self, i, declstartpos)	todo		awaiting re-review: hp-doctype-parts,hp-declaration-ends
 Lib/_markupbase.py	340	372	ParserBase._parse_doctype_entity	_parse_doctype_entity(self, i, declstartpos)	todo		awaiting re-review: hp-doctype-parts,hp-declaration-ends
 Lib/_markupbase.py	376	392	ParserBase._scan_name	_scan_name(self, i, declstartpos)	todo		awaiting re-review: hp-scan-name,hp-declaration-ends
-Lib/_markupbase.py	395	396	ParserBase.unknown_decl	unknown_decl(self, data)	excluded		no-behaviour: the body (:396) is `pass`; subclasses override it, and the parser's calls of it are in the entries hp-goahead-body, hp-starttag-body, hp-endtag-body, hp-declaration-comment-pi and hp-parse-declaration.
+Lib/_markupbase.py	395	396	ParserBase.unknown_decl	unknown_decl(self, data)	todo		awaiting re-review: hp-base-unknown-decl

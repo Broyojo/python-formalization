@@ -168,6 +168,20 @@ def closeB (S : Meths U) : M U Unit := do
     put fun s => { s with pendingLen := 0 }
   S.goahead true
 
+/-- The handlers that a subclass overrides: the body of each is `pass`, whatever the arguments are. `handle_starttag`, :551-552; `handle_endtag`,
+:555-556; `handle_charref`, :559-560; `handle_entityref`, :563-564; `handle_data`, :567-568; `handle_comment`, :571-572; `handle_decl`, :575-576;
+`handle_pi`, :579-580; `unknown_decl`, :582-583, and that of `ParserBase`, Lib/_markupbase.py:395-396. -/
+def handleStarttagB {A B : Type} (_tag : A) (_attrs : B) : M U Unit := pure ()
+def handleEndtagB {A : Type} (_tag : A) : M U Unit := pure ()
+def handleCharrefB {A : Type} (_name : A) : M U Unit := pure ()
+def handleEntityrefB {A : Type} (_name : A) : M U Unit := pure ()
+def handleDataB {A : Type} (_data : A) : M U Unit := pure ()
+def handleCommentB {A : Type} (_data : A) : M U Unit := pure ()
+def handleDeclB {A : Type} (_decl : A) : M U Unit := pure ()
+def handlePiB {A : Type} (_data : A) : M U Unit := pure ()
+def unknownDeclB {A : Type} (_data : A) : M U Unit := pure ()
+def baseUnknownDeclB {A : Type} (_data : A) : M U Unit := pure ()
+
 /-- `get_starttag_text`, :205-207 -/
 def getStarttagText : M U (Option T) := get (·.starttagText)
 

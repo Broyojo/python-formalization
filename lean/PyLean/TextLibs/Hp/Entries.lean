@@ -57,6 +57,21 @@ def hpEntries : List Entry := [
     source := "invariant (no hang); -1 for an incomplete declaration, comment at Lib/_markupbase.py:137", status := .proven
     prop := ``Hp.DeclarationEnds, thm := some ``Hp.declarationEnds_proven
     notes := hpReal ++ "Hp/Doctype.lean, DeclEnds.lean: every loop makes at most as many passes as there are characters, since every pass moves on. HTMLParser itself does not call parse_declaration; a subclass can." },
+  { id := "hp-base-unknown-decl", pyFile := "Lib/_markupbase.py", pyFns := ["ParserBase.unknown_decl"]
+    statement := "ParserBase.unknown_decl(data) returns None for every object data, which is not looked at, and no attribute of the parser changes."
+    source := "Lib/_markupbase.py:395-396", status := .proven
+    prop := ``Hp.BaseUnknownDecl, thm := some ``Hp.baseUnknownDecl_proven
+    notes := "The body is constant: `pass`. Hp/Parser.lean; difftest hp.body." },
+  { id := "hp-empty-handlers", pyFile := "Lib/html/parser.py", pyFns := ["HTMLParser.handle_starttag", "HTMLParser.handle_endtag", "HTMLParser.handle_charref", "HTMLParser.handle_entityref", "HTMLParser.handle_data", "HTMLParser.handle_comment", "HTMLParser.handle_decl", "HTMLParser.handle_pi", "HTMLParser.unknown_decl"]
+    statement := "handle_starttag(tag, attrs), handle_endtag(tag), handle_charref(name), handle_entityref(name), handle_data(data), handle_comment(data), handle_decl(decl), handle_pi(data) and unknown_decl(data) of HTMLParser return None for all objects as arguments, which are not looked at, and no attribute of the parser changes."
+    source := "Lib/html/parser.py:551-552, 555-556, 559-560, 563-564, 567-568, 571-572, 575-576, 579-580, 582-583", status := .proven
+    prop := ``Hp.EmptyHandlers, thm := some ``Hp.emptyHandlers_proven
+    notes := "The bodies are constant: `pass`. One conjunct for each. Hp/Parser.lean; difftest hp.body. When the parser calls them, and with what, is in hp-goahead-body, hp-starttag-body, hp-endtag-body and hp-declaration-comment-pi, where they are any code." },
+  { id := "hp-starttag-text", pyFile := "Lib/html/parser.py", pyFns := ["HTMLParser.get_starttag_text"]
+    statement := "get_starttag_text() returns the attribute __starttag_text, None or a text, as it is, and changes nothing."
+    source := "Lib/html/parser.py:203, 205-207", status := .proven
+    prop := ``Hp.StarttagText, thm := some ``Hp.starttagText_proven
+    notes := "The body is constant but for the one attribute that it reads. What parse_starttag stores there is in hp-starttag-body; reset() leaves it (hp-init-reset). Difftest hp.body." },
   { id := "hp-attr-value", pyFile := "Lib/html/parser.py", pyFns := ["_replace_attr_charref", "_unescape_attrvalue"]
     statement := "_unescape_attrvalue(s): from left to right, each '&' with a number ('#', or '#x', and digits) or a name (a letter, then letters and digits) and a ';' or '=' behind it, if there is one, is replaced and every other character kept. The replacement, _replace_attr_charref, is html.unescape of the reference if it is numeric, or if it does not end in '=' and is in the table html5 without its '&'; else the reference itself. The first exception goes out."
     source := "Lib/html/parser.py:28, 93-103, 105-106", status := .proven
