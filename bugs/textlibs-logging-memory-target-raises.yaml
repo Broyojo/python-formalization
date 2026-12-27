@@ -1,0 +1,48 @@
+id: textlibs-logging-memory-target-raises
+title: "logging: when the target of a MemoryHandler raises, the records before it are given to the target again at each flush, and those after it never come"
+priority: P4
+kind: wrong-result
+module: textlibs
+files: [Lib/logging/handlers.py]
+functions: ["MemoryHandler.flush"]
+summary: |
+  flush() gives each record of the buffer to the target and empties the buffer after the loop. If handle() of the target raises for one record, the buffer stays as it is: each later record that is over the capacity begins the loop again, so the records before the bad one are written again and again, the bad one raises
+  again, and none after it is written. The buffer grows without a limit. The exception goes out of the logging call, since emit() has no handleError() here.
+likelihood: |
+  Low: most handlers catch exceptions in emit(). It needs a filter of the target that raises, or a handler of the user without try.
+maybe_intended: |
+  Partly: that nothing is lost can be a reason to keep the buffer. But records are written many times, and nothing says so.
+reproducer: |
+  import logging, logging.handlers
+  got = []
+  class Target(logging.Handler):
+      def handle(self, record):
+          got.append(record.getMessage())
+          if record.getMessage() == "b":
+              raise ValueError("b")
+  h = logging.handlers.MemoryHandler(2, target=Target())
+  raised = 0
+  for text in "abcd":
+      try:
+          h.emit(logging.LogRecord("n", 20, "p", 1, text, (), None))
+      except ValueError:
+          raised += 1
+  print(got, raised, len(h.buffer))
+  if got == ["a", "b", "a", "b", "a", "b"] and raised == 3 and len(h.buffer) == 4:
+      print("REPRODUCED textlibs-logging-memory-target-raises")
+expected: |
+  Each record is given to the target at most once; and an exception goes to handleError() as in other handlers.
+observed: |
+  ['a', 'b', 'a', 'b', 'a', 'b'], with 3 exceptions and 4 records in the buffer. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/logging.handlers.rst:965-968: flushing means just sending the buffered records to the target, if there is one; the buffer is also cleared when buffered records are sent to the target.
+cause: |
+  Lib/logging/handlers.py:1449-1453: `for record in self.buffer: self.target.handle(record)`, then `self.buffer.clear()`. BufferingHandler.emit (:1377-1379) has no try.
+possible_fix: |
+  Take each record out of the buffer before it is given to the target, and catch Exception with handleError(record).
+duplicates:
+  issues: ["none found; near: gh-162757 (open, RotatingFileHandler loses records after a failed rollover)"]
+  queries: ["gh search issues --include-prs --repo python/cpython (open and closed, separate unquoted terms): MemoryHandler flush exception", "MemoryHandler duplicate", "MemoryHandler target exception", "MemoryHandler flush raises", "BufferingHandler flush exception", "bugforge README: no logging entry"]
+lean:
+  property: PyLean.TextLibs.Lh.MemoryLawAny
+  theorem: PyLean.TextLibs.Lh.memoryLawAny_refuted

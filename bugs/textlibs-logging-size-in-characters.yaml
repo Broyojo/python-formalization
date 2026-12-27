@@ -1,0 +1,41 @@
+id: textlibs-logging-size-in-characters
+title: "logging: RotatingFileHandler compares maxBytes with a sum of bytes and characters, so a file with text that is not ASCII goes over maxBytes"
+priority: P4
+kind: wrong-result
+module: textlibs
+files: [Lib/logging/handlers.py]
+functions: ["RotatingFileHandler.shouldRollover"]
+summary: |
+  The size of the file in bytes plus the length of the record in characters is compared with maxBytes. A record in Japanese has three bytes for each character, so a file can be larger than maxBytes by up to three times the length of one record.
+likelihood: |
+  Common for logs that are not ASCII, but the file is over the limit by a part of one record only.
+maybe_intended: |
+  Yes: closed as invalid in 2014 with the reason that the size is not exact; the documentation says `nearly maxBytes`.
+reproducer: |
+  import logging, logging.handlers, os, tempfile
+  with tempfile.TemporaryDirectory() as d:
+      p = os.path.join(d, "log")
+      h = logging.handlers.RotatingFileHandler(p, maxBytes=100, backupCount=1, encoding="utf-8")
+      for text in ["a", "\u65e5" * 90]:
+          h.emit(logging.LogRecord("n", 20, "p", 1, text, (), None))
+      h.close()
+      size, files = os.path.getsize(p), sorted(os.listdir(d))
+  print(size, files)
+  if size == 273 and files == ["log"]:
+      print("REPRODUCED textlibs-logging-size-in-characters")
+expected: |
+  A new file for the second record, as for a record of 270 ASCII characters.
+observed: |
+  273 bytes in one file with maxBytes=100. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/logging.handlers.rst:320-325: the file is closed when the size is about to be exceeded.
+cause: |
+  Lib/logging/handlers.py:207-208: `msg = '%s\\n' % self.format(record)`, then `pos + len(msg) >= self.maxBytes`, where pos is from tell().
+possible_fix: |
+  Count `len(msg.encode(self.encoding, self.errors))`, or leave it and say in the documentation that characters are counted.
+duplicates:
+  issues: ["gh-64336 (closed as invalid, 2014): duplicate"]
+  queries: ["gh search issues --include-prs --repo python/cpython (open and closed, separate unquoted terms): RotatingFileHandler encoding bytes", "RotatingFileHandler maxBytes unicode", "RotatingFileHandler shouldRollover characters", "bugforge README: no logging entry"]
+lean:
+  property: PyLean.TextLibs.Lh.SizeLawBytes
+  theorem: PyLean.TextLibs.Lh.sizeLawBytes_refuted

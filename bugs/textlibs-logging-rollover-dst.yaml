@@ -1,0 +1,51 @@
+id: textlibs-logging-rollover-dst
+title: "logging: TimedRotatingFileHandler with when='midnight' rolls over hours away from midnight after a change of the clock in Dublin, Casablanca and Lord Howe"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/logging/handlers.py]
+functions: ["TimedRotatingFileHandler.computeRollover"]
+summary: |
+  The rollover that is computed on the day of a clock change is not at midnight in some zones. In Europe/Dublin it is at 22:00 of the same day in October and at 02:00 in March; in Africa/Casablanca the same around Ramadan; in Australia/Lord_Howe it is 30 minutes off. The file then covers the wrong hours, and
+  in October there are two rollovers for one date: the second finds the name taken, so it does not rotate and the records of the evening go into the file of the next day (seen with a clock that this program sets: log.2026-10-26 begins at 22:00 on the 25th).
+likelihood: |
+  Certain for a process in these zones that logs in the first hours of the day of a change, twice a year; the zones are few, but Ireland is one of them. Whether tm_isdst is 1 in winter there depends on how the zone data were built: it is so on the Linux system of the tests, and not on macOS, where Dublin and Casablanca are right.
+maybe_intended: |
+  No: the code has a part that corrects for daylight saving time. That a zone has another kind of it was probably not thought of.
+reproducer: |
+  import logging.handlers, os, tempfile, time
+
+  class Clock:                                  # the time module, with a clock that this program sets
+      def __getattr__(self, name): return getattr(time, name)
+      def time(self): return self.now
+  clock = logging.handlers.time = Clock()
+
+  def next_rollover(zone, *moment):
+      os.environ["TZ"] = zone; time.tzset()
+      clock.now = time.mktime((*moment, 0, 0, -1))
+      with tempfile.TemporaryDirectory() as d:
+          h = logging.handlers.TimedRotatingFileHandler(os.path.join(d, "log"), when="midnight", delay=True)
+          h.close()
+      return time.strftime("%Y-%m-%d %H:%M", time.localtime(h.rolloverAt))
+
+  got = [next_rollover("Europe/London", 2026, 10, 25, 0, 0, 5), next_rollover("Europe/Dublin", 2026, 10, 25, 0, 0, 5),
+         next_rollover("Europe/Dublin", 2026, 3, 29, 0, 0, 5), next_rollover("Australia/Lord_Howe", 2026, 10, 4, 0, 0, 5)]
+  print(got)
+  if got == ["2026-10-26 00:00", "2026-10-25 22:00", "2026-03-30 02:00", "2026-10-04 23:30"]:
+      print("REPRODUCED textlibs-logging-rollover-dst")
+expected: |
+  The next midnight of the local time: 2026-10-26 00:00 in Dublin, 2026-03-30 00:00, and 2026-10-05 00:00 on Lord Howe.
+observed: |
+  ['2026-10-26 00:00', '2026-10-25 22:00', '2026-03-30 02:00', '2026-10-04 23:30'] (London, Dublin, Dublin, Lord Howe). REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/logging.handlers.rst:390-392: 'midnight' rolls over at midnight, if atTime is not specified. And the comments of the code at :358 and :362.
+cause: |
+  Lib/logging/handlers.py:354-364: if tm_isdst is not the same now and at the rollover, 3600 seconds are added or taken away by the direction of tm_isdst. In Dublin the zone data have the standard time in summer and a daylight saving time that is an hour behind in winter, so the correction goes the wrong way; on Lord Howe the change is 30 minutes.
+possible_fix: |
+  Use the change of tm_gmtoff in the place of the hour and of the direction of tm_isdst: add `localtime(now).tm_gmtoff - localtime(rollover).tm_gmtoff`, with the same care for a time that is left out.
+duplicates:
+  issues: ["none found for these zones; near: gh-160433 (closed, names of backups around a change, New York), gh-83842 (closed by its author, about the usual change), gh-58475 (closed, name of the file), gh-83985 (open, constants of time in Dublin)"]
+  queries: ["gh search issues --include-prs --repo python/cpython (open and closed, separate unquoted terms): TimedRotatingFileHandler Dublin", "negative DST logging", "TimedRotatingFileHandler timezone", "TimedRotatingFileHandler midnight wrong time", "TimedRotatingFileHandler Lord_Howe", "computeRollover DST", "computeRollover", "logging tm_isdst", "Europe/Dublin", "Dublin isdst", "Dublin time zone daylight", "TimedRotatingFileHandler daylight saving", "TimedRotatingFileHandler half hour", "bugforge README: no logging entry"]
+lean:
+  property: PyLean.TextLibs.Lh.LocalLawAny
+  theorem: PyLean.TextLibs.Lh.localLawAny_refuted

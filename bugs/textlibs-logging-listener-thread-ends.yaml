@@ -1,0 +1,50 @@
+id: textlibs-logging-listener-thread-ends
+title: "logging: an exception of a handler or of its filter ends the thread of a QueueListener, and all later records stay in the queue"
+priority: P3
+kind: data-loss
+module: textlibs
+files: [Lib/logging/handlers.py]
+functions: ["QueueListener._monitor", "QueueListener.stop"]
+summary: |
+  The thread of the listener calls handle() without a try. If it raises, for example because a filter of a handler has an error for one record, the thread ends with a traceback on stderr, and no handler gets any later record. The program goes on to put records into the queue, which grows. stop() returns without
+  an error, and start() says that the listener has started already until stop() was called. Without a queue the same filter gives an exception for that one logging call only.
+likelihood: |
+  Low to medium: emit() of the handlers of the library catches exceptions, so it needs a filter that raises, a handler of the user, or an override of prepare() or handle(). But then the whole log of the program stops from one record.
+maybe_intended: |
+  Probably not: neither the docstring of _monitor nor the documentation speaks of such an end.
+reproducer: |
+  import logging, logging.handlers, queue, threading
+  threading.excepthook = lambda args: print("thread ended:", args.exc_type.__name__)
+  got = []
+  class Seen(logging.Handler):
+      def emit(self, record):
+          got.append(record.getMessage())
+  def refuse(record):
+      return record.args["user"] != "x"          # KeyError for a record without this key
+  h = Seen()
+  h.addFilter(refuse)
+  q = queue.Queue()
+  listener = logging.handlers.QueueListener(q, h)
+  for args in ({"user": "a"}, {"name": "b"}, {"user": "c"}):
+      q.put(logging.LogRecord("n", 20, "p", 1, "%s", (args,), None))
+  listener.start()
+  listener.stop()
+  print(got, q.qsize())
+  if len(got) == 1 and q.qsize() == 2:         # the record of c and the sentinel
+      print("REPRODUCED textlibs-logging-listener-thread-ends")
+expected: |
+  The record of c is given to the handler, and after stop() nothing is left in the queue.
+observed: |
+  One record of three arrives; the record of c and the sentinel stay in the queue. REPRODUCED, twice on each of python3 3.15.2, main (python.exe) and /usr/bin/python3.14.
+promised_by: |
+  Doc/library/logging.handlers.rst:1210-1214: this asks the thread to terminate, and then waits for it to do so; if you do not call this before your application exits, there may be some records still left on the queue, which won't be processed.
+cause: |
+  Lib/logging/handlers.py:1634-1644: the try around dequeue(), handle() and task_done() has only `except queue.Empty`.
+possible_fix: |
+  Catch Exception around self.handle(record), report it as Handler.handleError does (with logging.raiseExceptions), call task_done(), and go on.
+duplicates:
+  issues: ["none found; near: gh-72117 (fixed in 2016, records lost by stop()), gh-60875 (closed, the sentinel)"]
+  queries: ["gh search issues --include-prs --repo python/cpython (open and closed, separate unquoted terms): QueueListener exception thread", "QueueListener handler raises", "QueueListener monitor", "QueueListener thread dies exception", "QueueListener _monitor exception", "QueueListener filter exception", "QueueListener stops logging", "QueueListener thread terminates", "bugforge README: no logging entry"]
+lean:
+  property: PyLean.TextLibs.Lh.StopLawAny
+  theorem: PyLean.TextLibs.Lh.stopLawAny_refuted
