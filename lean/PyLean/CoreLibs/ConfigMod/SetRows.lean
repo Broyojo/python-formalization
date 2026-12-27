@@ -247,7 +247,7 @@ theorem beforeSetRow_proven : BeforeSetRow := by
 
 /-! ### Bodies that are constant or give one attribute -/
 
-/-- The attributes of a parser that hold an object, :657-700, and those of a `SectionProxy`, :1305-1306: which object each of them holds. -/
+/-- The attributes of a parser that hold an object, :656-700, and those of a `SectionProxy`, :1305-1306: which object each of them holds. -/
 structure ParserRefs (A : Type) where
   dict : A
   sections : A

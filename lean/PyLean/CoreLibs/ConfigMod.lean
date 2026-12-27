@@ -154,7 +154,7 @@ def entries : List PyLean.Registry.Entry := [
   { id := "configparser-interpolation-ends", pyFile := "Lib/configparser.py"
     pyFns := ["BasicInterpolation._interpolate_some", "ExtendedInterpolation._interpolate_some", "RawConfigParser.get"]
     statement := "get() ends for both interpolations, whatever the values are and also if they refer to each other in a circle: for a text of L characters L + 1 passes are enough, and ten levels."
-    source := "Lib/configparser.py:444-483 and 505-559", status := .proven
+    source := "Lib/configparser.py:444-483, 505-559 and 823-858", status := .proven
     prop := ``EndsLaw, thm := some ``endsLaw_proven, notes := limits ++ "Without vars. The calls of something outside end. How many references are followed in all is not bounded here." },
   { id := "configparser-set-get-law", pyFile := "Lib/configparser.py"
     pyFns := ["ConfigParser.set", "RawConfigParser.get", "BasicInterpolation.before_set", "ExtendedInterpolation.before_set"]
@@ -164,7 +164,7 @@ def entries : List PyLean.Registry.Entry := [
   { id := "configparser-write-read-law", pyFile := "Lib/configparser.py"
     pyFns := ["RawConfigParser.write", "RawConfigParser._write_section", "RawConfigParser._validate_key_contents", "RawConfigParser.read_string", "RawConfigParser._read", "RawConfigParser._join_multiline_values"]
     statement := "What write writes is read back: for every parser with the contents below, write gives no error and changes nothing, and a new parser with the same arguments reads the text without an error to the same sections, options, values and defaults, all in the same order. The contents: no unnamed section; names of sections that differ from each other and from the default one, not empty; names of options that differ in their dict, are as optionxform leaves them, are not empty, have no white space at their end and are not refused by write. A value is a str whose first line, written behind the name and the delimiter, is an option with this name and value and no header, and whose other lines are kept, or empty if empty_lines_in_values is true; it has no carriage return and no white space at its end. Or it is None with allow_no_value and a name without a delimiter in it. Every line that is written, a header too, has no white space at its ends but for the indentation, does not begin with a comment prefix and has no inline comment."
-    source := "Lib/configparser.py:963-1003, 1063-1196 and 1231-1240", status := .proven
+    source := "Lib/configparser.py:786-789, 963-1003, 1063-1196 and 1231-1240", status := .proven
     prop := ``WriteReadLaw, thm := some ``writeReadLaw_proven, notes := limits ++ "optionxform is a function of the name without another effect; the file puts each text at its end; no interpolation of the user; the converters of the reading parser have their getters. That other contents are not read back is not proven; among 60000 random parsers exactly those with these contents were. The refuted configparser-write-read-back has the cases that write accepts and that are lost." },
   { id := "configparser-write-read-plain", pyFile := "Lib/configparser.py"
     pyFns := []
