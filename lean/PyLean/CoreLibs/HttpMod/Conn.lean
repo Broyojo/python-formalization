@@ -480,30 +480,37 @@ def encodeNamed {σ : Type} (data name : PStr) : XM (Exc U) σ Bytes := lift (ma
   | none => .ok data
   | some (i, j) => .error (.py "UnicodeEncodeError" (encText "latin-1" data i j ((UnicodeObj.doTitle name).res ++ cs " (" ++ (repr ((data.drop i).take (j - i))).take 20 ++ cs ") is not valid Latin-1. Use " ++ name ++
       cs ".encode('utf-8') if you want to send it encoded in UTF-8."))))
+/-- How the body is framed, :1415-1434: whether it is chunked. -/
+def framed (method : PStr) (body : V U) (headers : List (PStr × V U)) (chunked : Bool) : C ω U Bool :=
+  let names := headers.map fun q => lower q.1
+  if cs "content-length" ∈ names then pure false
+  else if cs "transfer-encoding" ∈ names then pure chunked
+  else match contentLength W body method with
+    | some n => do
+      putheader W (.inl (cs "Content-Length")) [.str (intText n)]
+      pure false
+    | none => if body.isNone then pure false else do
+      let s ← getH
+      if s.c.debug > 0 then do
+        let t ← percentR W body
+        call (W.print (cs "Unable to determine size of " ++ t))
+      else pure ()
+      putheader W (.inl (cs "Transfer-Encoding")) [.str (cs "chunked")]
+      pure true
+/-- The headers, the encoding of the body, and the end, :1436-1444. -/
+def deliver (body : V U) (headers : List (PStr × V U)) (chunked : Bool) : C ω U Unit := do
+  eachX (fun q => putheader W (.inl q.1) [q.2]) headers
+  match body with
+  | .str s => do
+    let b ← encodeNamed s (cs "body")
+    endheaders W (.bytes b) chunked
+  | b => endheaders W b chunked
 /-- `_send_request`, :1400-1444. -/
 def sendRequest (method url : PStr) (body : V U) (headers : List (PStr × V U)) (chunked : Bool) : C ω U Unit := do
   let names := headers.map fun q => lower q.1
   putrequest W method url (decide (cs "host" ∈ names)) (decide (cs "accept-encoding" ∈ names))
-  let chunked ← (
-    if cs "content-length" ∈ names then pure false
-    else if cs "transfer-encoding" ∈ names then pure chunked
-    else match contentLength W body method with
-      | some n => do
-        putheader W (.inl (cs "Content-Length")) [.str (intText n)]
-        pure false
-      | none => if body.isNone then pure false else do
-        let s ← getH
-        if s.c.debug > 0 then do
-          let t ← percentR W body
-          call (W.print (cs "Unable to determine size of " ++ t))
-        else pure ()
-        putheader W (.inl (cs "Transfer-Encoding")) [.str (cs "chunked")]
-        pure true)
-  eachX (fun q => putheader W (.inl q.1) [q.2]) headers
-  let body ← (match body with
-    | .str s => do return V.bytes (← encodeNamed s (cs "body"))
-    | b => pure b)
-  endheaders W body chunked
+  let c ← framed W method body headers chunked
+  deliver W body headers c
 /-- `request`, :1395-1398. -/
 def request (method url : PStr) (body : V U) (headers : List (PStr × V U)) (chunked : Bool) : C ω U Unit := sendRequest W method url body headers chunked
 
