@@ -1,0 +1,42 @@
+id: corelibs-typing-hints-paramspec-list
+title: "get_type_hints leaves strings and Annotated inside the argument list of a ParamSpec"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/typing.py]
+functions: ["_eval_type", "_strip_annotations", "get_type_hints"]
+summary: |
+  For class Z(Generic[P]) with a ParamSpec P, get_type_hints gives Z[['C']] for the annotation Z[['C']] and Z[[Annotated[int, 1]]] for Z[[Annotated[int, 1]]]:
+    the string is not evaluated and the metadata are not removed. For Callable[['C'], ...] both are done.
+likelihood: |
+  Low to moderate: a user of get_type_hints, such as a dependency-injection or serialization library, gets a str or an Annotated where a type is promised, but only for a user-defined generic over a ParamSpec.
+maybe_intended: |
+  Unlikely: the same list in Callable is evaluated and stripped.
+reproducer: |
+  from typing import Annotated, Callable, Generic, ParamSpec, get_type_hints
+  P = ParamSpec("P")
+  class Z(Generic[P]): pass
+  class C: pass
+  def f(a: Z[["C"]], b: Z[[Annotated[int, 1]]], c: Callable[["C"], Annotated[int, 1]]): pass
+  h = get_type_hints(f)
+  print(h)
+  assert h["c"] == Callable[[C], int]
+  if h["a"].__args__ == (("C",),) and h["b"].__args__ == ((Annotated[int, 1],),):
+      print("REPRODUCED corelibs-typing-hints-paramspec-list")
+expected: |
+  {'a': __main__.Z[[__main__.C]], 'b': __main__.Z[[int]], 'c': typing.Callable[[__main__.C], int]}
+observed: |
+  python3 3.15.2: REPRODUCED. main: REPRODUCED. /usr/bin/python3.14: REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/typing.rst, get_type_hints: strings are evaluated as forward references, and 'the function recursively replaces all occurrences of Annotated[T, ...], Required[T], NotRequired[T], and ReadOnly[T] with T, unless include_extras is set to True'.
+cause: |
+  The arguments of a ParamSpec are one tuple in __args__. Lib/typing.py:487-494 (_eval_type) and :2537-2541 (_strip_annotations) recurse into each argument, but neither has a case for a tuple,
+    so it comes back unchanged. Callable has its arguments flat in __args__.
+possible_fix: |
+  Map both functions over an argument that is a tuple.
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs, open and closed: get_type_hints ParamSpec list", "gh search issues --include-prs, open and closed: get_type_hints ParamSpec string nested", "gh search issues --include-prs, open and closed: _strip_annotations ParamSpec", "bugforge README: no entry for typing"]
+lean:
+  property: PyLean.CoreLibs.TypingMod.StripClean
+  theorem: PyLean.CoreLibs.TypingMod.stripClean_refuted

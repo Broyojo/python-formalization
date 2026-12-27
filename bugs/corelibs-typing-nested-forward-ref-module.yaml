@@ -1,0 +1,43 @@
+id: corelibs-typing-nested-forward-ref-module
+title: "evaluate_forward_ref loses the module of the reference for a string two levels deep"
+priority: P3
+kind: wrong-exception
+module: corelibs
+files: [Lib/typing.py]
+functions: ["_eval_type", "evaluate_forward_ref"]
+summary: |
+  With ForwardRef("list['X']", module='mmm'), evaluate_forward_ref finds X in the module mmm. With "list[list['X']]" it raises NameError: name 'X' is not defined.
+likelihood: |
+  Low: it needs a reference with a module, evaluated outside of get_type_hints with its own globals, and a string inside two or more builtin generics.
+maybe_intended: |
+  No: the first level was made to work by handing the reference on.
+reproducer: |
+  import sys, types, typing
+  from annotationlib import ForwardRef
+  m = types.ModuleType("mmm")
+  m.X = int
+  sys.modules["mmm"] = m
+  ev = lambda s: typing.evaluate_forward_ref(ForwardRef(s, module="mmm"), type_params=())
+  assert ev("list['X']") == list[int]
+  try:
+      print(ev("list[list['X']]"))
+  except NameError as e:
+      print("NameError:", e)
+      print("REPRODUCED corelibs-typing-nested-forward-ref-module")
+expected: |
+  list[list[int]]
+observed: |
+  python3 3.15.2: REPRODUCED. main: REPRODUCED. /usr/bin/python3.14: REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/library/typing.rst, evaluate_forward_ref: it 'also recursively evaluates forward references nested within the type hint'.
+cause: |
+  Lib/typing.py:481 gives a nested string the module of parent_fwdref. The recursive call at :488-491 does not pass parent_fwdref, so a string one level further down
+    gets a ForwardRef without a module.
+possible_fix: |
+  Pass parent_fwdref=parent_fwdref in the recursive call.
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs, open and closed: typing nested ForwardRef module globals", "gh search issues --include-prs, open and closed: _eval_type parent_fwdref", "gh search issues --include-prs, open and closed: evaluate_forward_ref nested string", "bugforge README: no entry for typing"]
+lean:
+  property: PyLean.CoreLibs.TypingMod.NestedText
+  theorem: PyLean.CoreLibs.TypingMod.nestedText_refuted

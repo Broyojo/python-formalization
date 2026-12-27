@@ -1,0 +1,223 @@
+import PyLean.Registry
+import PyLean.CoreLibs.TypingMod.Rows16
+
+/-! Lib/typing.py, CPython 3.15.2: what is stated and proven about it. The models are in TypingMod/, the difftests difftest/corelibs_typing_diff.py and corelibs_typing2_diff.py. -/
+
+namespace PyLean.CoreLibs.TypingMod
+
+open PyLean.Registry
+
+def limits : String := "The objects are trees: classes by their identity, strings, other values with an equality, a type, a hash and texts, special forms, TypeVar, ParamSpec and TypeVarTuple with a default, tuples, lists, the aliases of typing, types.GenericAlias, unions, ForwardRef and the bare special aliases. repr, str and hash of a value, the compiler for a str, the subscript and `|` of a class are functions from outside, with any result, and have one answer for one object. Subclasses of the classes of typing, a metaclass with its own `==` or hash, and an object that changes while it is looked at are not in the statement. Where two Literal aliases with an argument without a hash are compared inside of a structure, CPython raises a TypeError that the model does not have; the statement about Literal has it. An exception is its class and its text. The callees that are rows of this file are their models, not arbitrary functions."
+def entries : List PyLean.Registry.Entry := [
+  { id := "typing-questions", pyFile := "Lib/typing.py"
+    pyFns := ["_is_param_expr", "_should_unflatten_callable_args", "_is_unpacked_typevartuple", "_is_typevar_like", "_is_dunder"]
+    statement := "For every object: _is_param_expr is true exactly for `...`, a tuple, a list, a ParamSpec and a Concatenate alias; _should_unflatten_callable_args exactly for the origin collections.abc.Callable with arguments that are not two of which the first is such an expression; _is_unpacked_typevartuple exactly for Unpack[Ts] of a TypeVarTuple; _is_typevar_like exactly for a TypeVar, a ParamSpec and Unpack[Ts]; _is_dunder exactly for a text that starts and ends with two underscores, which may be the same ones, so '__' is one. 17 wrong functions are refuted."
+    source := "Lib/typing.py:210-212, 215-236, 1070-1074, 1077-1078, 1258-1259", status := .proven
+    prop := ``AskRow, thm := some ``askRow_proven, notes := limits },
+  { id := "typing-convert-check", pyFile := "Lib/typing.py"
+    pyFns := ["_make_forward_ref", "_type_convert", "_type_check"]
+    statement := "_make_forward_ref: a str that compiles gives a ForwardRef with the text and the flags of the call; its module and owner are those of the parent reference, or those of the call where the parent has None or there is no parent; a SyntaxError becomes the SyntaxError with the text of the reference, any other exception passes. _type_convert: None becomes NoneType, a str such a reference with is_class=allow_special_forms, each other object is itself. _type_check: this converted argument, or a TypeError for the first that holds of: an alias of Generic or Protocol (or of ClassVar and Final, by the two options); a bare special form, Generic or Protocol, unless it can stand alone; a tuple, with the first 100 characters of its repr. 18 wrong functions are refuted."
+    source := "Lib/typing.py:168-174, 177-207, 996-1005", status := .proven
+    prop := ``CheckRow, thm := some ``checkRow_proven, notes := limits },
+  { id := "typing-type-repr", pyFile := "Lib/typing.py"
+    pyFns := ["_type_repr"]
+    statement := "For every object: for a tuple the texts that _type_repr gives for its items, joined by ', ', in square brackets; for an object of typing its repr; for a class its name with the module, or without it for builtins; for `...` three dots; for any other object what annotationlib.type_repr gives. The first exception of an item passes. Five wrong functions are refuted."
+    source := "Lib/typing.py:239-250", status := .proven
+    prop := ``TypeReprRow, thm := some ``typeReprRow_proven, notes := limits },
+  { id := "typing-argument-lists", pyFile := "Lib/typing.py"
+    pyFns := ["_unpack_args", "_flatten_literal_params", "_deduplicate"]
+    statement := "_unpack_args: each argument like *tuple[int, str] gives its items in its place, one like *tuple[int, ...] stays, each other argument stays, in the order of the arguments; the first exception of __typing_unpacked_tuple_args__ passes. _flatten_literal_params: each Literal alias gives its arguments in its place. _deduplicate, for every type of items with any hash and any `==` that is an equivalence: a dict with the items that are not equal to an earlier one, in order; if an item has no hash, the exception of the first such item, but with unhashable_fallback and a TypeError a list of the same items. 18 wrong functions are refuted."
+    source := "Lib/typing.py:356-364, 366-378, 380-388", status := .proven
+    prop := ``ListRow, thm := some ``listRow_proven, notes := limits },
+  { id := "typing-specialization-count", pyFile := "Lib/typing.py"
+    pyFns := ["_check_generic_specialization"]
+    statement := "For every class and number of arguments: a TypeError for a class without parameters; no error for as many arguments as parameters, or for fewer where the first parameter without an argument has a default; else a TypeError with the two numbers, where parameters with a default do not count if there are too few arguments. Seven wrong functions are refuted."
+    source := "Lib/typing.py:325-353", status := .proven
+    prop := ``SpecRow, thm := some ``specRow_proven, notes := limits },
+  { id := "typing-subst-one", pyFile := "Lib/typing.py"
+    pyFns := ["_typevar_subst", "_paramspec_subst", "_paramspec_prepare_subst"]
+    statement := "_typevar_subst: the argument as _type_check gives it, or a TypeError if this is unpacked (Unpack[...] or *tuple[...]). _paramspec_subst: for a list or a tuple the tuple of its items as _type_check gives them; another parameter expression is itself; anything else is a TypeError. _paramspec_prepare_subst, with the ParamSpec at the place k: the arguments, with the default at the end if only that one is missing; a TypeError if there is none for the place k; for the only parameter all arguments as one, unless the first is a parameter expression; a list at the place k becomes a tuple. 19 wrong functions are refuted."
+    source := "Lib/typing.py:1081-1087, 1131-1137, 1140-1154", status := .proven
+    prop := ``SubstRow, thm := some ``substRow_proven, notes := limits },
+  { id := "typing-collect-parameters", pyFile := "Lib/typing.py"
+    pyFns := ["_collect_type_parameters"]
+    statement := "For all arguments and both options: the exception of the first argument that has one, or else the parameters of the last Generic[...] or Protocol[...] (without validate_all), or without one the parameters of all arguments, each once, in the order of the first appearance. The exceptions: a default after a TypeVarTuple, no default after a default (for bare parameters, with enforce_default_ordering), those of the items of a tuple, and an AttributeError for a new parameter after a Generic[...]. The parameters of an alias are what the function gives for its arguments. A law: without a Generic[...], or with validate_all, a result has no parameter twice and exactly the parameters of the arguments. 11 wrong functions are refuted."
+    source := "Lib/typing.py:253-322", status := .proven
+    prop := ``CollectRow, thm := some ``collectRow_proven, notes := limits },
+  { id := "typing-collect-clean", pyFile := "Lib/typing.py"
+    pyFns := ["_collect_type_parameters"]
+    statement := "_collect_type_parameters raises no AttributeError, whatever the arguments are. False: Generic[T] and then S inside of the argument list of a Callable."
+    source := "Lib/typing.py:253-322", status := .refuted
+    prop := ``CollectClean, thm := some ``collectClean_refuted, bug := some "corelibs-typing-collect-tuple-append", notes := limits },
+  { id := "typing-typevartuple-prepare", pyFile := "Lib/typing.py"
+    pyFns := ["_typevartuple_prepare_subst"]
+    statement := "For all parameters, with the TypeVarTuple anywhere among them, and all arguments: a TypeError for a second TypeVarTuple, for a second unpacked tuple of any length, or for too few arguments; else the arguments are cut into three parts, of which the middle one becomes one argument (a list or a tuple as the arguments are), or the unpacked default if it is empty and there is one; with an unpacked tuple of any length its item type stands for the missing arguments before and after it, in the numbers that the code computes. Eight wrong functions are refuted."
+    source := "Lib/typing.py:1090-1128", status := .proven
+    prop := ``TvtPrepRow, thm := some ``tvtPrepRow_proven, notes := limits },
+  { id := "typing-prepare-count-part", pyFile := "Lib/typing.py"
+    pyFns := ["_typevartuple_prepare_subst"]
+    statement := "After _typevartuple_prepare_subst there is one argument for each parameter, if no argument is an unpacked tuple of any length, or if one is and no argument comes before it that is given to a parameter before the TypeVarTuple, or enough come after it. This is the largest class of calls for which it holds in the model; the rest is typing-prepare-count."
+    source := "Lib/typing.py:1090-1128", status := .proven
+    prop := ``PrepFullPart, thm := some ``prepFullPart_proven, notes := limits },
+  { id := "typing-prepare-count", pyFile := "Lib/typing.py"
+    pyFns := ["_typevartuple_prepare_subst"]
+    statement := "After _typevartuple_prepare_subst there is one argument for each parameter. False: [T, *Ts, S] with [int, *tuple[str, ...]] leaves S without one."
+    source := "Lib/typing.py:1090-1128", status := .refuted
+    prop := ``PrepFull, thm := some ``prepFull_refuted, bug := some "corelibs-typing-unbounded-tuple-after-argument", notes := limits },
+  { id := "typing-alias-init", pyFile := "Lib/typing.py"
+    pyFns := ["_BaseGenericAlias.__init__", "_GenericAlias.__init__", "_AnnotatedAlias.__init__"]
+    statement := "_GenericAlias(origin, args, inst=, name=): an exception of _collect_type_parameters for the arguments, where the order of defaults is asked for Generic and Protocol only; else the alias with these fields, where _TypingEllipsis becomes `...` among the arguments. _AnnotatedAlias(origin, metadata): of an Annotated the type in it is the origin, and its metadata come before the new ones. Eight wrong functions are refuted."
+    source := "Lib/typing.py:1271-1275, 1391-1403, 2221-2226", status := .proven
+    prop := ``InitRow, thm := some ``initRow_proven, notes := limits },
+  { id := "typing-forms-one", pyFile := "Lib/typing.py"
+    pyFns := ["ClassVar", "Final", "TypeGuard", "TypeForm", "TypeIs", "Required", "NotRequired", "ReadOnly", "Unpack", "NoReturn", "Never", "Self", "LiteralString", "TypeAlias"]
+    statement := "ClassVar[x], Final[x], TypeGuard[x], TypeForm[x], TypeIs[x], Required[x], NotRequired[x], ReadOnly[x] and Unpack[x], for every x: the alias of the form with x as _type_check gives it, with special forms for ClassVar and Final only, and with the text of the form in the TypeError; for Unpack the alias is an _UnpackGenericAlias. NoReturn, Never, Self, LiteralString and TypeAlias have a constant body: a TypeError with the name for every x, which is not looked at. 15 wrong functions are refuted."
+    source := "Lib/typing.py:623-638, 644-665, 669-685, 689-712, 716-735, 738-757, 804-817, 847-899, 903-924, 928-993, 1777-1824, 3414-3434, 3438-3453, 3457-3473", status := .proven
+    prop := ``OneRow, thm := some ``oneRow_proven, notes := limits },
+  { id := "typing-forms-more", pyFile := "Lib/typing.py"
+    pyFns := ["Optional", "Concatenate", "Annotated"]
+    statement := "Optional[x]: Union of x as _type_check gives it, and NoneType. Concatenate[...]: the last parameter must be `...` or a ParamSpec and stays, the others are what _type_check gives; else a TypeError. Annotated[t, m, ...]: the alias of t as _type_check gives it, with special forms, and the metadata as they are; fewer than two parameters, or *Ts as the first, are a TypeError. Laws: Annotated[Annotated[t, x...], y...] is Annotated[t, x..., y...]; Optional[x] is Union[x, None]. 14 wrong functions are refuted."
+    source := "Lib/typing.py:760-763, 821-843, 2264-2321", status := .proven
+    prop := ``MoreRow, thm := some ``moreRow_proven, notes := limits },
+  { id := "typing-literal", pyFile := "Lib/typing.py"
+    pyFns := ["Literal", "_LiteralGenericAlias.__eq__", "_value_and_type_iter"]
+    statement := "Literal[...], for all values: the arguments of each Literal among them in its place, and of these the ones that are not equal, with one type, to an earlier one, also if one has no hash. `==` of two such aliases: true exactly if each argument of one is equal to one of the other with the same type, so the order and the number have no effect, and 1 and True differ; a TypeError if an argument has no hash, so that Literal[[]] == Literal[[]] raises. Nine wrong functions are refuted."
+    source := "Lib/typing.py:767-800, 1752-1753, 1757-1761", status := .proven
+    prop := ``LiteralRow, thm := some ``literalRow_proven, notes := limits ++ " The TypeError of Literal[[]] == Literal[[]] is in the statement and is not reported as a bug: Literal accepts such values only so that they can be written (gh-88167)." },
+  { id := "typing-special-getitem", pyFile := "Lib/typing.py"
+    pyFns := ["_SpecialGenericAlias.__getitem__", "_SpecialGenericAlias.copy_with", "_CallableType.copy_with", "_CallableType.__getitem__", "_CallableType.__getitem_inner__", "_TupleType.__getitem__"]
+    statement := "List[...], Dict[...] and the like: the items as _type_check gives them, the last defaults for missing ones, and with the right number the alias of the origin with the name and _inst of the special alias (copy_with); else a TypeError with the numbers. Callable[a, r]: a tuple of two, else a TypeError; r as _type_check gives it, before the arguments, each as _type_convert gives it; `...` and a parameter expression stay one argument; the alias is a _CallableGenericAlias. Tuple[...]: `...` is good only as the last of two or more. 19 wrong functions are refuted."
+    source := "Lib/typing.py:1604-1625, 1627-1629, 1669-1671, 1673-1685, 1688-1698, 1703-1712", status := .proven
+    prop := ``SgaRow, thm := some ``sgaRow_proven, notes := limits },
+  { id := "typing-copy-with", pyFile := "Lib/typing.py"
+    pyFns := ["_GenericAlias.copy_with", "_ConcatenateGenericAlias.copy_with", "_AnnotatedAlias.copy_with"]
+    statement := "copy_with(args) of a _GenericAlias: a new alias with the same class, origin, name and _inst and these arguments; of Concatenate: a tuple if the last argument is a list or a tuple, and the arguments of a Concatenate in its place if the last one is one; of an _AnnotatedAlias: one with the only argument as the origin and the same metadata, or an AssertionError for another number. Seven wrong functions are refuted."
+    source := "Lib/typing.py:1543-1544, 1768-1773, 2228-2231", status := .proven
+    prop := ``CopyRow, thm := some ``copyRow_proven, notes := limits },
+  { id := "typing-alias-getitem", pyFile := "Lib/typing.py"
+    pyFns := ["_GenericAlias.__getitem__", "_GenericAlias._determine_new_args", "_GenericAlias._make_substitution", "_UnpackGenericAlias.__getitem__", "_UnpackGenericAlias.__typing_is_unpacked_typevartuple__"]
+    statement := "alias[args], for every alias and all arguments: Unpack[Ts][x] is x; an alias of Generic or Protocol, or without type parameters, is a TypeError; the arguments are converted and unpacked and go through __typing_prepare_subst__ of each parameter in order; with one for each parameter, all parameters are replaced at the same time in the tree of the arguments: a class stays, *Ts and the tuple of a ParamSpec in Callable are taken apart, a tuple is replaced in each item, and an inner alias is subscripted with the values of its own parameters; else a TypeError with the two numbers. Stated as an inductive relation on trees, sound and complete for the function. 14 wrong functions are refuted, one of which replaces the parameters one after the other."
+    source := "Lib/typing.py:1421-1450, 1452-1479, 1481-1541, 1833-1836, 1850-1853", status := .proven
+    prop := ``GetRow, thm := some ``getRow_proven, notes := limits },
+  { id := "typing-class-getitem", pyFile := "Lib/typing.py"
+    pyFns := ["_generic_class_getitem"]
+    statement := "cls[args]: for Generic and Protocol at least one argument, all of them type variables (or *Ts) and each once, and the alias of these; for a subclass __typing_prepare_subst__ of each of its __parameters__ in order, the check of the number, and the alias of the arguments, where that of a TypeVarTuple is taken apart. The arguments are converted first. Eight wrong functions are refuted."
+    source := "Lib/typing.py:1158-1215", status := .proven
+    prop := ``ClassRow, thm := some ``classRow_proven, notes := limits },
+  { id := "typing-reduce-origin-args", pyFile := "Lib/typing.py"
+    pyFns := ["_GenericAlias.__reduce__", "_CallableGenericAlias.__reduce__", "_AnnotatedAlias.__reduce__", "get_origin", "get_args"]
+    statement := "__reduce__ gives operator.getitem and two arguments: the special alias of the name, or the origin without a name, and the only argument (if it is no tuple) or the tuple of them; for Callable the arguments as a list, or the one parameter expression, and the result; for Annotated the form, and the type before the metadata. get_origin: Annotated; the origin of an alias or a special alias; Generic for itself; Union for a union; None for each other object. get_args: the type and the metadata of Annotated; the arguments, for Callable with the list of all but the last; those of a union; () for each other object. 13 wrong functions are refuted."
+    source := "Lib/typing.py:1558-1566, 1661-1665, 2239-2242, 2556-2583, 2586-2609", status := .proven
+    prop := ``PartsRow, thm := some ``partsRow_proven, notes := limits ++ " P.args and P.kwargs are no objects of the model." },
+  { id := "typing-strip-annotations", pyFile := "Lib/typing.py"
+    pyFns := ["_strip_annotations", "_rebuild_generic_alias"]
+    statement := "For every tree: Annotated gives what its type gives; Required, NotRequired and ReadOnly what their argument gives; an alias or a union is itself if its arguments are equal to what they give, else a new one: by copy_with, by the subscript of the origin (where a flat Callable gets its list back, and Unpack an unpacked one), or by `|` from the left; each other object is itself; the first exception passes. Stated as an inductive relation. Seven wrong functions are refuted."
+    source := "Lib/typing.py:426-434, 2531-2553", status := .proven
+    prop := ``StripRow, thm := some ``stripRow_proven, notes := limits },
+  { id := "typing-strip-clean", pyFile := "Lib/typing.py"
+    pyFns := ["_strip_annotations"]
+    statement := "_strip_annotations leaves no Annotated in a type. False: Z[[Annotated[int, 1]]] for a class with a ParamSpec stays as it is."
+    source := "Lib/typing.py:2531-2553", status := .refuted
+    prop := ``StripClean, thm := some ``stripClean_refuted, bug := some "corelibs-typing-hints-paramspec-list", notes := limits },
+  { id := "typing-union-operators", pyFile := "Lib/typing.py"
+    pyFns := ["_SpecialForm.__or__", "_SpecialForm.__ror__", "_GenericAlias.__or__", "_GenericAlias.__ror__", "_SpecialGenericAlias.__or__", "_SpecialGenericAlias.__ror__", "NewType.__or__", "NewType.__ror__"]
+    statement := "self | other is Union[self, other], and other | self is Union[other, self], with the operands in this order: the arguments of a union in its place, each as _type_check gives it, but a class, None and an alias of a class as they are; of equal ones the first; one alone is no union. The four classes have one body. Seven wrong functions are refuted."
+    source := "Lib/typing.py:561-565, 1414-1418, 1644-1648, 3531-3535", status := .proven
+    prop := ``OrRow, thm := some ``orRow_proven, notes := limits ++ " Union[...] itself is the C code of Objects/unionobject.c, described here for these operands. A NewType is no object of the trees; its two methods are the same body." },
+  { id := "typing-tp-cache", pyFile := "Lib/typing.py"
+    pyFns := ["_tp_cache"]
+    statement := "The wrapped function, for every function, hash and `==`: with an equal key in the cache its value and no call; else one call, whose value is kept, up to 128 of them, the least recently used one first out; after a TypeError of the hash or of the function the function is called again and this outcome, a value or an exception, is the result and is not kept; another exception passes. Seven wrong functions are refuted."
+    source := "Lib/typing.py:395-423", status := .proven
+    prop := ``CacheRow, thm := some ``cacheRow_proven, notes := limits ++ " The key is the argument: with typed=False a lone int or str is its own key and any other object is in a tuple, so 1 and True are two keys, but Annotated[int, 1] and Annotated[int, True] are one, and List of the second gives the alias of the first if that was made before (compare gh-112618). The function does not call the wrapper again while it runs. The decorator itself, functools.update_wrapper and the lists _caches and _cleanups are not in the statement." },
+  { id := "typing-generic-init-subclass", pyFile := "Lib/typing.py"
+    pyFns := ["_generic_init_subclass"]
+    statement := "super().__init_subclass__ with the same arguments first, whose exception passes; then a TypeError for plain Generic among the bases as they were written, or, if these are not kept, among __bases__ (not for the class Protocol, nor for a TypedDict); then __parameters__: () without written bases, else those of _collect_type_parameters with validate_all; with one Generic[...] or Protocol[...] its own ones, and a TypeError if one of the others is not listed there; a TypeError for two of these. Seven wrong functions are refuted."
+    source := "Lib/typing.py:1218-1255", status := .proven
+    prop := ``InitSubRow, thm := some ``initSubRow_proven, notes := limits },
+  { id := "typing-eval-type", pyFile := "Lib/typing.py"
+    pyFns := ["_eval_type", "evaluate_forward_ref"]
+    statement := "The two functions call each other; the statement is a relation for all calls, and the model is sound and complete for it: the function ends with r exactly if the relation gives r. _eval_type: a ForwardRef by evaluate_forward_ref, with the globals of its module where these are preferred, and the type parameters of the owner in them; an alias or a union is itself if its arguments are equal to their values, else a new one; a str in an alias of a class is a ForwardRef with the module and owner of the parent. evaluate_forward_ref: the text for STRING; the reference itself if its text is guarded; a value that is a ForwardRef for FORWARDREF; else _eval_type of the value with the text guarded and the reference as the parent. Wrong functions (14) are refuted."
+    source := "Lib/typing.py:450-502, 1008-1067", status := .proven
+    prop := ``EvalRow, thm := some ``evalRow_proven, notes := limits ++ " ForwardRef.evaluate and __resolved_str__ of annotationlib are functions from outside, with any result. An owner is a true object. A call that does not end has no result; RecursionError is not modelled." },
+  { id := "typing-nested-text", pyFile := "Lib/typing.py"
+    pyFns := ["_eval_type"]
+    statement := "If list['X'] as the value of a reference can be evaluated, then list[list['X']] can. False: the inner str does not get the module of the reference."
+    source := "Lib/typing.py:450-502", status := .refuted
+    prop := ``NestedText, thm := some ``nestedText_refuted, bug := some "corelibs-typing-nested-forward-ref-module", notes := limits },
+  { id := "typing-special-form-methods", pyFile := "Lib/typing.py"
+    pyFns := ["_Final.__init_subclass__", "_SpecialForm.__init__", "_SpecialForm.__getattr__", "_SpecialForm.__mro_entries__", "_SpecialForm.__repr__", "_SpecialForm.__reduce__", "_SpecialForm.__call__", "_SpecialForm.__instancecheck__", "_SpecialForm.__subclasscheck__", "_SpecialForm.__getitem__", "_TypedCacheSpecialForm.__getitem__", "_TypeFormForm.__call__"]
+    statement := "_Final.__init_subclass__: a TypeError unless there is a keyword _root. A new form keeps the function and has its name and docstring. __getattr__: the name for __name__ and __qualname__, else an AttributeError with the attribute. repr is 'typing.' and the name, __reduce__ the name; __mro_entries__, a call, isinstance and issubclass are TypeErrors with the repr, whatever the arguments are; TypeForm(x) is x (constant bodies). __getitem__: one call of the function with the form and the parameters as one argument; for Literal and Annotated a tuple as so many arguments. 22 wrong functions are refuted."
+    source := "Lib/typing.py:510-512, 538-541, 543-547, 549-550, 552-553, 555-556, 558-559, 567-568, 570-571, 573-575, 579-582, 588-589", status := .proven
+    prop := ``FormsRow, thm := some ``formsRow_proven, notes := limits ++ " The cache of _SpecialForm.__getitem__ is typing-tp-cache; this statement is about the function under it." },
+  { id := "typing-any", pyFile := "Lib/typing.py"
+    pyFns := ["_AnyMeta.__instancecheck__", "_AnyMeta.__repr__", "Any.__new__"]
+    statement := "For Any itself: isinstance(x, Any) and Any(...) are TypeErrors for all arguments, and repr is typing.Any. For a subclass: what type.__instancecheck__, type.__repr__ and the next __new__ give, where the last gets the class alone and none of the arguments. Nine wrong functions are refuted."
+    source := "Lib/typing.py:593-596, 598-601, 616-619", status := .proven
+    prop := ``AnyRow, thm := some ``anyRow_proven, notes := limits ++ " The methods of the base classes are functions from outside, with any result." },
+  { id := "typing-base-alias", pyFile := "Lib/typing.py"
+    pyFns := ["_BaseGenericAlias.__init__", "_BaseGenericAlias.__call__", "_BaseGenericAlias.__getattr__", "_BaseGenericAlias.__setattr__", "_BaseGenericAlias.__instancecheck__", "_BaseGenericAlias.__subclasscheck__", "_BaseGenericAlias.__dir__", "_AnnotatedAlias.__getattr__"]
+    statement := "alias(*args, **kw): without _inst a TypeError with the names; else the origin is called with the same arguments, its exception passes, __orig_class__ of the result is set to the alias, an Exception of this is dropped and any other BaseException passes. __getattr__: for __name__ and __qualname__ the name of the alias, or without one that of the origin ('Annotated' for an _AnnotatedAlias); a dunder, or an alias without __origin__, is an AttributeError; else the attribute of the origin. __setattr__: a dunder and _name, _inst, _nparams, _defaults go to the alias, each other name to the origin. __instancecheck__ asks __subclasscheck__ about type(obj), which is a TypeError always. __dir__: the names of the alias and those of the origin that are no dunders, each once, in some order. __init__ keeps its three arguments. 20 wrong functions are refuted."
+    source := "Lib/typing.py:1271-1275, 1277-1288, 1322-1330, 1332-1336, 1338-1339, 1341-1343, 1345-1347, 2253-2256", status := .proven
+    prop := ``BaseRow, thm := some ``baseRow_proven, notes := limits ++ " The call of the origin, getattr and setattr are functions from outside, with any result. __init__ also sets __slots__ to None." },
+  { id := "typing-special-alias", pyFile := "Lib/typing.py"
+    pyFns := ["_SpecialGenericAlias.__init__", "_SpecialGenericAlias.__repr__", "_SpecialGenericAlias.__subclasscheck__", "_SpecialGenericAlias.__reduce__"]
+    statement := "A new special alias has the given arguments, the name of the class if none is given, and the docstring 'Deprecated alias to' with the qualified name, after the module if this is not builtins. repr is 'typing.' and the name; __reduce__ gives the name. issubclass(c, alias): of the two origins for a special alias, of c and the origin for an object that is no alias, and a TypeError for an alias with arguments. Nine wrong functions are refuted."
+    source := "Lib/typing.py:1592-1601, 1631-1632, 1634-1639, 1641-1642", status := .proven
+    prop := ``SaRow, thm := some ``saRow_proven, notes := limits },
+  { id := "typing-mro-entries", pyFile := "Lib/typing.py"
+    pyFns := ["_BaseGenericAlias.__mro_entries__", "_GenericAlias.__mro_entries__", "_AnnotatedAlias.__mro_entries__"]
+    statement := "For all bases. Annotated[C, ...] gives C. An alias of a special form is a TypeError. A named alias (List[int]): its origin, if no base is equal to it, and then Generic, unless after the alias comes another alias, a class under Generic, or an object whose __mro_entries__ gives a tuple with one; an exception of this method passes; a ValueError if the alias is not among the bases. Generic[...]: nothing beside Protocol or before another alias, else Generic. Each other alias: its origin. 9 wrong functions are refuted."
+    source := "Lib/typing.py:1290-1320, 1568-1581, 2258-2259", status := .proven
+    prop := ``MroRow, thm := some ``mroRow_proven, notes := limits ++ " issubclass(b, Generic) and the __mro_entries__ of a base are functions from outside; the second is given the bases, does not change them, and has one answer for each object." },
+  { id := "typing-alias-repr", pyFile := "Lib/typing.py"
+    pyFns := ["_GenericAlias.__repr__", "_CallableGenericAlias.__repr__", "_UnpackGenericAlias.__repr__", "_AnnotatedAlias.__repr__"]
+    statement := "For every alias: 'typing.' and its name, or without one the origin by _type_repr, and in brackets the arguments by _type_repr with ', ' between them, or () without any. Callable, unless the first of two arguments is a parameter expression, has the texts of all but the last in brackets of their own; Unpack writes 'typing.Unpack' and its first argument; Annotated writes the type by _type_repr and the metadata by repr. The first exception passes. Seven wrong functions are refuted."
+    source := "Lib/typing.py:1546-1556, 1652-1659, 1828-1831, 2233-2237", status := .proven
+    prop := ``RepRow, thm := some ``repRow_proven, notes := limits },
+  { id := "typing-alias-eq-hash", pyFile := "Lib/typing.py"
+    pyFns := ["_GenericAlias.__eq__", "_GenericAlias.__hash__", "_AnnotatedAlias.__eq__", "_AnnotatedAlias.__hash__"]
+    statement := "_GenericAlias.__eq__: NotImplemented for an object that is no alias of typing; else that the origins are equal and the tuples of the arguments are, where Annotated[C, ...] has the one argument C. _AnnotatedAlias.__eq__: NotImplemented for all but an Annotated; else that the types are equal and the tuples of the metadata. The hashes are those of the pair of the origin and the arguments, or the metadata. 11 wrong functions are refuted."
+    source := "Lib/typing.py:1405-1409, 1411-1412, 2244-2248, 2250-2251", status := .proven
+    prop := ``EqRow, thm := some ``eqRow_proven, notes := limits },
+  { id := "typing-eq-transitive", pyFile := "Lib/typing.py"
+    pyFns := ["_GenericAlias.__eq__", "_AnnotatedAlias.__eq__"]
+    statement := "a == b and b == c give a == c for the objects of typing. False: Annotated[list, 1] == List[list] == Annotated[list, 2]."
+    source := "Lib/typing.py:1405-1409, 2221-2226, 2244-2248", status := .refuted
+    prop := ``EqTrans, thm := some ``eqTrans_refuted, bug := some "corelibs-typing-alias-equals-annotated", notes := limits },
+  { id := "typing-unpack-iter-hash", pyFile := "Lib/typing.py"
+    pyFns := ["_UnpackGenericAlias.__typing_unpacked_tuple_args__", "_GenericAlias.__iter__", "_LiteralGenericAlias.__hash__"]
+    statement := "__typing_unpacked_tuple_args__ of Unpack[a]: the arguments of a, if it is an alias of tuple; a TypeError for an alias of anything else; None for each other a. Iteration of an alias gives one item, Unpack[alias], or its exception. The hash of a Literal alias: the TypeError of the first argument without a hash, else the hash of the set of its pairs. A law: Literal aliases that are equal have one hash, for each hash of sets that agrees on equal sets. Nine wrong functions are refuted."
+    source := "Lib/typing.py:1583-1584, 1763-1764, 1838-1847", status := .proven
+    prop := ``UnpackedRow, thm := some ``unpackedRow_proven, notes := limits ++ " An _AnnotatedAlias has __iter__ = None and is not iterable." },
+  { id := "typing-decorators", pyFile := "Lib/typing.py"
+    pyFns := ["_deprecation_warning_for_no_type_params_passed", "cast", "assert_type", "reveal_type", "assert_never", "_overload_dummy", "final", "override", "disjoint_base", "is_protocol", "get_protocol_members", "is_typeddict", "dataclass_transform", "_pickle_psargs", "_pickle_pskwargs"]
+    statement := "final and override: one assignment of True to __final__ or __override__, whose AttributeError or TypeError is dropped and each other exception passes, and the object itself. disjoint_base: the same with __disjoint_base__, and every exception passes. assert_never: an AssertionError with the repr, cut after 100 characters. is_protocol: False for no class; the value of _is_protocol if it is false; else whether it is not Protocol. get_protocol_members: the set of __protocol_attrs__, or a TypeError with the repr. dataclass_transform: one assignment of the dict with the six keys, and the object itself. cast, assert_type, reveal_type (which prints the name of the class), _overload_dummy, is_typeddict, the two pickle functions and the warning have constant bodies. 28 wrong functions are refuted."
+    source := "Lib/typing.py:437-447, 1975-1976, 1980-1981, 2369-2377, 2380-2393, 2612-2627, 2633-2655, 2694-2700, 2764-2797, 2800-2820, 3694-3710, 3718-3799, 3805-3837, 3840-3858, 3861-3877", status := .proven
+    prop := ``DecoRow, thm := some ``decoRow_proven, notes := limits ++ " getattr, setattr, repr, isinstance and the stream are outside; assert_never is given the outcome of repr." },
+  { id := "typing-stubs", pyFile := "Lib/typing.py"
+    pyFns := ["SupportsInt.__int__", "SupportsFloat.__float__", "SupportsComplex.__complex__", "SupportsBytes.__bytes__", "SupportsIndex.__index__", "SupportsAbs.__abs__", "SupportsRound.__round__", "IO.mode", "IO.name", "IO.close", "IO.closed", "IO.fileno", "IO.flush", "IO.isatty", "IO.read", "IO.readable", "IO.readline", "IO.readlines", "IO.seek", "IO.seekable", "IO.tell", "IO.truncate", "IO.writable", "IO.write", "IO.writelines", "IO.__enter__", "IO.__exit__", "BinaryIO.write", "BinaryIO.__enter__", "TextIO.buffer", "TextIO.encoding", "TextIO.errors", "TextIO.line_buffering", "TextIO.newlines", "TextIO.__enter__", "_IdentityCallable.__call__"]
+    statement := "These 36 functions have the constant body `pass` or `...`: each gives None for every object and all arguments, looks at none of them, raises nothing and changes no attribute. So `with` of an IO that does not override __enter__ binds None and not the file. A function that raises NotImplementedError, one that clears the attributes, and one that gives its argument are refuted for each."
+    source := "Lib/typing.py:2939-2940, 2950-2951, 2961-2962, 2972-2973, 2983-2984, 2994-2995, 3005-3006, 3561-3642, 3650-3656, 3664-3691, 3714-3715", status := .proven
+    prop := ``StubRow, thm := some ``stubRow_proven, notes := "The bodies are constant. A call with a wrong number of arguments is a TypeError of the call itself and not in the statement." },
+  { id := "typing-overload", pyFile := "Lib/typing.py"
+    pyFns := ["overload", "get_overloads", "clear_overloads"]
+    statement := "The registry before and after overload(f), for every registry and f: for the module, the qualified name and the first line of f (of f.__func__ if it has one) the function is f, in the place of an earlier one with this line or at the end; all else is as before; without __module__ nothing changes; without __qualname__ or __code__ the dicts up to there are made. get_overloads(f): the functions of its module and name in the order of the dict, [] if there are none, an AttributeError without __module__, or without __qualname__ if the module is known. clear_overloads leaves nothing. Seven wrong functions are refuted."
+    source := "Lib/typing.py:2707-2744, 2747-2756, 2759-2761", status := .proven
+    prop := ``OverloadRow, thm := some ``overloadRow_proven, notes := limits ++ " __module__ and __qualname__ are strings, and co_firstlineno an int. overload gives _overload_dummy, which the difftest checks." },
+  { id := "typing-newtype", pyFile := "Lib/typing.py"
+    pyFns := ["NewType.__init__", "NewType.__mro_entries__", "NewType.__repr__", "NewType.__reduce__"]
+    statement := "NewType(name, tp), for every name and tp: __qualname__ is the name, __name__ the part after its last dot, __supertype__ is tp, and __module__ is that of the caller, or that of the class if this is typing. repr is the module, a dot and the qualified name; __reduce__ gives the qualified name. A class with it among its bases is a TypeError with the name of the class, its repr, and __name__. Nine wrong functions are refuted."
+    source := "Lib/typing.py:3500-3508, 3510-3523, 3525-3526, 3528-3529", status := .proven
+    prop := ``NewTypeRow, thm := some ``newTypeRow_proven, notes := limits ++ " The name is a str. __mro_entries__ gives one class, whose __init_subclass__ raises; the statement is about the class statement." },
+  { id := "typing-type-params-scope", pyFile := "Lib/typing.py"
+    pyFns := ["_add_type_params_to_scope"]
+    statement := "For each name n, the value of n in the new globals and in the new locals. Not in a class: the last type parameter with this name, and nothing in the locals. In a class: the same with the first one, if the name is not in the globals; a name that is there keeps both values. Each other name keeps both. Three wrong functions are refuted."
+    source := "Lib/typing.py:2519-2528", status := .proven
+    prop := ``ScopeRow, thm := some ``scopeRow_proven, notes := limits ++ " Without type parameters the two dicts themselves are given back, else copies; the difftest checks this, that the arguments are not changed, and the order of the keys." },
+  { id := "typing-union-old-name", pyFile := "Lib/typing.py"
+    pyFns := ["_UnionGenericAliasMeta.__instancecheck__", "_UnionGenericAliasMeta.__subclasscheck__", "_UnionGenericAliasMeta.__eq__", "_UnionGenericAliasMeta.__hash__", "_UnionGenericAlias.__new__"]
+    statement := "Each of these but the hash first calls warnings._deprecated('_UnionGenericAlias', remove=(3, 17)), whose exception passes. Then: isinstance and issubclass are those of Union; == is True for the class itself and for Union and NotImplemented for all else; a call gives Union[parameters]. The hash is that of Union. 13 wrong functions are refuted."
+    source := "Lib/typing.py:1716-1719, 1721-1724, 1726-1731, 1733-1734, 1746-1749", status := .proven
+    prop := ``UgaRow, thm := some ``ugaRow_proven, notes := limits }
+]
+end PyLean.CoreLibs.TypingMod

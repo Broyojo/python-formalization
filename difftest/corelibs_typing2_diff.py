@@ -15,7 +15,7 @@ import warnings
 from typing import Annotated, Any, Generic, List, Literal, ParamSpec, Protocol, TypedDict, Union
 
 import common
-from corelibs_typing_diff import A1, CLS, ENV, FORMS, KIND, PARS, SGAS, VALS, P, Plain, Q, Skip, S, T, arg, enc, err, obj, out, tree, unh
+from corelibs_typing_diff import A1, CLS, ENV, FORMS, KIND, PARS, SGAS, VALS, P, Plain, Q, Skip, S, T, again, arg, enc, err, obj, out, tree, unh
 
 NAMES = ["__name__", "__qualname__", "__x__", "x", "_name", "_inst", "_nparams", "_defaults", "__", "___", "__x", "x__", "é", "append", "__module__", "_y", "__orig__", "real", ""]
 STRS = ["a", "a.b", "a.b.c", ".", "", "é.ü", "a.", "'", "typing", "__main__", "x y"]
@@ -35,7 +35,7 @@ def make(msg, cls=ValueError):
 SETS = [None, (True, ValueError, "v"), (True, TypeError, "t"), (True, AttributeError, "a"), (False, KeyboardInterrupt, "k"), (False, SystemExit, "s")]
 MARKS = [None, (True, TypeError, "t"), (True, AttributeError, "a"), (False, ValueError, "v"), (False, IndexError, "k"), (False, KeyboardInterrupt, "k")]
 FNS = ["finalinit", "sfinit", "sfattr", "sfconst", "sfconst", "typeform", "sfitem", "sfitem", "anyinst", "anyrepr", "anynew", "basecall", "basecall", "baseattr", "baseattr", "baseset", "basedir", "baseinst", "sa", "sasub", "sasub", "cast", "asserttype", "reveal", "never", "odummy",
-       "mark", "mark", "isproto", "members", "transform", "istd", "pickle", "warn", "overload", "overload", "newtype", "stub", "stub", "stubs", "scope", "scope", "uga", "uga", "iter", "lithash"]
+       "mark", "mark", "isproto", "members", "transform", "istd", "pickle", "warn", "overload", "overload", "newtype", "stub", "stub", "stubs", "scope", "scope", "uga", "uga", "iter", "lithash", "geneq", "geneq", "anneq", "anneq"]
 STUBS = ["SupportsInt.__int__", "SupportsFloat.__float__", "SupportsComplex.__complex__", "SupportsBytes.__bytes__", "SupportsIndex.__index__", "SupportsAbs.__abs__", "SupportsRound.__round__",
          *("IO." + n for n in "mode name close closed fileno flush isatty read readable readline readlines seek seekable tell truncate writable write writelines __enter__ __exit__".split()),
          "BinaryIO.write", "BinaryIO.__enter__", *("TextIO." + n for n in "buffer encoding errors line_buffering newlines __enter__".split()), "_IdentityCallable.__call__"]
@@ -242,12 +242,21 @@ def gen(rng):
             if not isinstance(x, typing._GenericAlias):
                 return None
             a["x"] = enc(x)
+        elif fn in ("geneq", "anneq"):
+            x = rng.choice([tree(rng, 1), tree(rng, 2), List[list], Annotated[list, 1]]) if fn == "geneq" else Annotated[obj(rng), rng.choice([1, "x", int]), *some(2)]
+            if not isinstance(x, typing._GenericAlias):
+                return None
+            y = again(rng, x) if rng.random() < .6 else rng.choice([obj(rng), Annotated[list, 1], List[list], List[int]])
+            if rng.random() < .2 and type(x) is typing._AnnotatedAlias:
+                y = rng.choice([typing._AnnotatedAlias(x.__origin__, (2,)), typing._AnnotatedAlias(list, x.__metadata__)])
+            h.update(x=x, y=y)
+            a.update(x=enc(x), y=enc(y))
         elif fn == "lithash":
             h["l"] = [rng.choice([*(v for _, _, v in VALS), [1], "X", None, (1, [2])]) for _ in range(rng.randrange(5))]
             a["l"] = list(map(enc, h["l"]))
     except (Skip, TypeError, AttributeError, SyntaxError, ValueError):
         return None
-    if fn == "uga" and any(unh(x) for x in h.values()):
+    if fn in ("uga", "geneq", "anneq") and any(unh(x) for x in h.values()):
         return None
     if a.get("warn"):
         a["warn"]["err"][1] = WARNED
@@ -395,6 +404,12 @@ def stub(h, a):
     return [kwe(vars(self)), r]
 
 
+def eqm(cls, x, y):
+    r = cls.__eq__(x, y)
+    assert out(lambda: typing._GenericAlias.__hash__(x)) == out(lambda: hash((x.__origin__, x.__args__))) and (cls is typing._GenericAlias or out(lambda: hash(x)) == out(lambda: hash((x.__origin__, x.__metadata__))))
+    return None if r is NotImplemented else r
+
+
 def scope(h, a):
     g, d, ps = h["g"], h["d"], h["ps"]
     g0, d0 = dict(g), dict(d)
@@ -460,6 +475,7 @@ def run(c):
           "isproto": lambda: enc(typing.is_protocol(x)), "members": lambda: sorted(typing.get_protocol_members(x)), "transform": lambda: transform(h, a), "istd": lambda: typing.is_typeddict(x),
           "pickle": lambda: (lambda r: [r[0].__name__, [enc(y) for y in r[1]]])(copyreg.dispatch_table[typing.ParamSpecKwargs if h["kwargs"] else typing.ParamSpecArgs](h["p"].kwargs if h["kwargs"] else h["p"].args)),
           "warn": lambda: warned(lambda: typing._deprecation_warning_for_no_type_params_passed(a["n"])), "overload": lambda: overload(h, a), "newtype": lambda: newtype(h, a), "stub": lambda: stub(h, a), "stubs": lambda: STUBS, "scope": lambda: scope(h, a), "uga": lambda: uga(h, a),
+          "geneq": lambda: eqm(typing._GenericAlias, x, h["y"]), "anneq": lambda: eqm(typing._AnnotatedAlias, x, h["y"]),
           "iter": lambda: [enc(y) for y in typing._GenericAlias.__iter__(x)], "lithash": lambda: hash(typing._LiteralGenericAlias(Literal, tuple(h["l"]))) and None}
     r = allout(fs[fn])
     if fn in ("basedir", "members") and "ok" in r:

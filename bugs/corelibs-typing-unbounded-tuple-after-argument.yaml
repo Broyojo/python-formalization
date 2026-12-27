@@ -1,0 +1,43 @@
+id: corelibs-typing-unbounded-tuple-after-argument
+title: "Subscripting a TypeVarTuple generic with an argument and then *tuple[X, ...] fails with 'Too few arguments'"
+priority: P2
+kind: wrong-exception
+module: corelibs
+files: [Lib/typing.py]
+functions: ["_typevartuple_prepare_subst"]
+summary: |
+  For class E(Generic[T, *Ts, S]), E[int, *tuple[str, ...]] raises TypeError: Too few arguments ... actual 2, expected at least 3.
+    E[*tuple[str, ...]] and E[*tuple[str, ...], int] work, and so should this: T is int, and S is taken from the unbounded tuple.
+    tuple[T, *Ts, S][int, *tuple[str, ...]] and typing.Tuple do the same.
+likelihood: |
+  Moderate for code with TypeVarTuple: an annotation or a base class with these arguments raises when it is evaluated. Type checkers accept it.
+maybe_intended: |
+  No: the two neighbouring forms work, and the message counts arguments that the unbounded tuple is there to supply.
+reproducer: |
+  from typing import Generic, TypeVar, TypeVarTuple
+  T, S, Ts = TypeVar("T"), TypeVar("S"), TypeVarTuple("Ts")
+  class E(Generic[T, *Ts, S]): pass
+  print(E[*tuple[str, ...]], E[*tuple[str, ...], int])
+  try:
+      print(E[int, *tuple[str, ...]])
+  except TypeError as e:
+      print("TypeError:", e)
+      print("REPRODUCED corelibs-typing-unbounded-tuple-after-argument")
+expected: |
+  __main__.E[int, *tuple[str, ...], str]
+observed: |
+  python3 3.15.2: REPRODUCED. main: REPRODUCED. /usr/bin/python3.14: REPRODUCED. Each was run twice.
+promised_by: |
+  PEP 646, Splitting Arbitrary-Length Tuples: 'We assume the arbitrary-length tuple contains at least as many items as there are TypeVars, such that individual instances of the inner type are bound to any TypeVars present'; its last example has an argument before the unbounded tuple.
+cause: |
+  Lib/typing.py:1126 fills the parameters after the TypeVarTuple with plen - right - left - typevartuple_index - 1 items. left is the number of arguments before
+    the unbounded tuple, which belongs to the parameters before the TypeVarTuple only (line 1124 has typevartuple_index - left), so each of them takes one item away on the right.
+    test_typing.py has cases with arguments only on one side where the count comes out right.
+possible_fix: |
+  Drop '- left' from line 1126: plen - right - typevartuple_index - 1. PyLean.CoreLibs.TypingMod.PrepFullPart says for which calls the number is right today.
+duplicates:
+  issues: [python/cpython#91162 (the design of the substitution, closed; not this)]
+  queries: ["gh search issues --include-prs, open and closed: TypeVarTuple too few arguments unpacked tuple", "gh search issues --include-prs, open and closed: _typevartuple_prepare_subst", "gh search issues --include-prs, open and closed: TypeVarTuple unbounded tuple substitution", "bugforge README: no entry for typing"]
+lean:
+  property: PyLean.CoreLibs.TypingMod.PrepFull
+  theorem: PyLean.CoreLibs.TypingMod.prepFull_refuted

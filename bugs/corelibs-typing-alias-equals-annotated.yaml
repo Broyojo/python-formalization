@@ -1,0 +1,37 @@
+id: corelibs-typing-alias-equals-annotated
+title: "List[list] == Annotated[list, 'x'] is True, with different hashes"
+priority: P3
+kind: wrong-result
+module: corelibs
+files: [Lib/typing.py]
+functions: ["_GenericAlias.__eq__", "_AnnotatedAlias.__eq__", "_AnnotatedAlias.__init__"]
+summary: |
+  typing.List[list] is equal to Annotated[list, 'x'] and to Annotated[list, 'y'], which are not equal to each other, and the hashes differ: {a, b} has two members that are equal.
+    The same for each alias C[C] and Annotated[C, ...], such as Tuple[tuple].
+likelihood: |
+  Low: it needs an alias whose only argument is its own origin. A comparison of annotations then says that two different types are equal.
+maybe_intended: |
+  No: equal objects must have equal hashes.
+reproducer: |
+  from typing import Annotated, List, get_type_hints
+  a, b, c = List[list], Annotated[list, "x"], Annotated[list, "y"]
+  print(a == b, a == c, b == c, hash(a) == hash(b), len({a, b}))
+  if a == b and a == c and b != c and hash(a) != hash(b):
+      print("REPRODUCED corelibs-typing-alias-equals-annotated")
+expected: |
+  False False False False 2
+observed: |
+  python3 3.15.2: REPRODUCED. main: REPRODUCED. /usr/bin/python3.14: REPRODUCED. Each was run twice.
+promised_by: |
+  Doc/reference/datamodel.rst, object.__hash__: the only required property is that objects which compare equal have the same hash value.
+cause: |
+  _AnnotatedAlias is a subclass of _GenericAlias and gives its origin as the only item of __args__ (Lib/typing.py:2221-2226). _GenericAlias.__eq__ (:1405-1409) accepts every _GenericAlias and compares
+    __origin__ and __args__, so the metadata are not looked at. _AnnotatedAlias.__eq__ (:2244-2248) gives NotImplemented for the other order, and Python then asks the first one.
+possible_fix: |
+  Return NotImplemented (or False) in _GenericAlias.__eq__ for an _AnnotatedAlias.
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs, open and closed: typing Annotated equality List hash", "gh search issues --include-prs, open and closed: _GenericAlias __eq__ _AnnotatedAlias", "gh search issues --include-prs, open and closed: Annotated alias compare equal", "bugforge README: no entry for typing"]
+lean:
+  property: PyLean.CoreLibs.TypingMod.EqTrans
+  theorem: PyLean.CoreLibs.TypingMod.eqTrans_refuted

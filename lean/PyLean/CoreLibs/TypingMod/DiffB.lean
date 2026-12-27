@@ -1,3 +1,4 @@
+import PyLean.CoreLibs.TypingMod.Rows14
 import PyLean.CoreLibs.TypingMod.Simple
 import PyLean.CoreLibs.TypingMod.Diff
 
@@ -107,6 +108,12 @@ def handlerB (fn : String) (j : Json) : Option (D Json) := some do
     | "eq" => return res (oJ fun (b : Bool) => (b : Json)) (ugaEq w (← b "s") (← b "u"))
     | "new" => do let E ← envJ (← field j "env"); return res enc (ugaNew w (fun x => unionOf E (items x)) (← o "x"))
     | w => .error w
+  | "geneq" => do
+    let x ← o "x"; let y ← o "y"
+    return okJ (oJ (fun (b : Bool) => (b : Json)) (if h : isGen x = true then genEq ⟨x, h⟩ y else none))
+  | "anneq" => do
+    let y ← o "y"
+    return okJ (oJ (fun (b : Bool) => (b : Json)) (match ← o "x" with | .ann a m => annEq ⟨.ann a m, a, m, rfl⟩ y | _ => none))
   | "iter" => do let E ← envJ (← field j "env"); return res lJ (iterA E (← o "x"))
   | "lithash" => do let E ← envJ (← field j "env"); return res (fun _ => Json.null) (litHash E (fun _ => 0) (← os "l"))
   | _ => .error s!"typing.{fn}"

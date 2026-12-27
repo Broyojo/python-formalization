@@ -1,0 +1,45 @@
+id: corelibs-typing-collect-tuple-append
+title: "Callable[[Generic[T], S], int] raises AttributeError: 'tuple' object has no attribute 'append'"
+priority: P4
+kind: wrong-exception
+module: corelibs
+files: [Lib/typing.py]
+functions: ["_collect_type_parameters"]
+summary: |
+  Since 3.15 an alias with Generic[T] or Protocol[T] followed by a type parameter inside the argument list of a Callable or a ParamSpec generic raises an AttributeError about a tuple.
+    3.14 accepts it.
+likelihood: |
+  Very low: Generic[T] is no valid type there, and a type checker refuses it. The effect is a confusing internal error in place of an alias or a TypeError.
+maybe_intended: |
+  The refusal could be; an AttributeError about an internal list is not.
+reproducer: |
+  from typing import Callable, Generic, ParamSpec, TypeVar
+  P, T, S = ParamSpec("P"), TypeVar("T"), TypeVar("S")
+  class C(Generic[P, T]): pass
+  bad = []
+  for f in (lambda: C[[Generic[T], S], int], lambda: Callable[[Generic[T], S], int]):
+      try:
+          f()
+      except TypeError as e:
+          print("TypeError:", e)
+      except AttributeError as e:
+          print("AttributeError:", e)
+          bad.append(e)
+  if bad:
+      print("REPRODUCED corelibs-typing-collect-tuple-append")
+expected: |
+  An alias, as in 3.14, or a TypeError that names Generic[T].
+observed: |
+  python3 3.15.2: REPRODUCED. main: REPRODUCED. /usr/bin/python3.14: not reproduced, the aliases are made. Each was run twice.
+promised_by: |
+  None: an internal error leaks.
+cause: |
+  Lib/typing.py:315 replaces the list parameters by t.__parameters__, which is a tuple; the next type parameter is then appended to it at :290, :304 or :321. The branch is new in 3.15.
+possible_fix: |
+  parameters = list(t.__parameters__).
+duplicates:
+  issues: []
+  queries: ["gh search issues --include-prs, open and closed: typing tuple object has no attribute append", "gh search issues --include-prs, open and closed: _collect_type_parameters tuple", "gh search issues --include-prs, open and closed: typing Generic Callable AttributeError append", "bugforge README: no entry for typing"]
+lean:
+  property: PyLean.CoreLibs.TypingMod.CollectClean
+  theorem: PyLean.CoreLibs.TypingMod.collectClean_refuted
