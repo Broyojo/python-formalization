@@ -82,6 +82,7 @@ def Parser.setErr (p : Parser) (e : Option Exn) : Parser := { p with tok := { p.
 def Parser.err (p : Parser) : Option Exn := p.tok.err
 /-- `p->tokens[i]` -/
 def Parser.token (p : Parser) (i : Int) : PToken := p.tokens.getD i.toNat {}
+def ofS (s : String) : List Nat := s.toList.map Char.toNat
 /-- A C string: the bytes before the first NUL. -/
 def cstr (s : List Nat) : List Nat := s.takeWhile (· ≠ 0)
 

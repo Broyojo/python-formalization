@@ -5139,6 +5139,15 @@ pygrammar-sup-stack-overflow	proven	Parser/pegen_errors.c	_Pypegen_stack_overflo
 pygrammar-sup-warn-escape	proven	Parser/string_parser.c	warn_invalid_escape_sequence
 pygrammar-sup-decode-utf8	proven	Parser/string_parser.c	decode_utf8
 pygrammar-sup-bytes-escapes	proven	Parser/string_parser.c	decode_bytes_with_escapes
+pygrammar-sup-read-string	proven	Parser/tokenizer/readline_tokenizer.c	tok_readline_string
+pygrammar-sup-underflow-readline	proven	Parser/tokenizer/readline_tokenizer.c	tok_underflow_readline
+pygrammar-sup-from-readline	proven	Parser/tokenizer/readline_tokenizer.c	_PyTokenizer_FromReadline
+pygrammar-sup-from-utf8	proven	Parser/tokenizer/utf8_tokenizer.c	_PyTokenizer_FromUTF8
+pygrammar-sup-iter-new	proven	Python/Python-tokenize.c	tokenizeriter_new_impl
+pygrammar-sup-iter-error	proven	Python/Python-tokenize.c	_tokenizer_error
+pygrammar-sup-iter-line	proven	Python/Python-tokenize.c	_get_current_line
+pygrammar-sup-iter-columns	proven	Python/Python-tokenize.c	_get_col_offsets
+pygrammar-sup-iter-next	proven	Python/Python-tokenize.c	tokenizeriter_next
 textlibs-struct-int-round-trip	proven	Modules/_struct.c	get_pylong,get_long,get_ulong,get_longlong,get_ulonglong,get_ssize_t,get_size_t,nu_byte,nu_ubyte,nu_short,nu_ushort,nu_int,nu_uint,nu_long,nu_ulong,nu_ssize_t,nu_size_t,nu_longlong,nu_ulonglong,nu_void_p,np_byte,np_ubyte,np_short,np_ushort,np_int,np_uint,np_long,np_ulong,np_ssize_t,np_size_t,np_longlong,np_ulonglong,np_void_p,bu_short,bu_int,bu_uint,bu_longlong,bu_ulonglong,bp_int,bp_uint,bp_longlong,bp_ulonglong,lu_short,lu_int,lu_uint,lu_longlong,lu_ulonglong,lp_int,lp_uint,lp_longlong,lp_ulonglong
 textlibs-struct-endian-tables	proven	Modules/_struct.c	init_endian_tables
 textlibs-struct-std-int-range	proven	Modules/_struct.c	bp_int,bp_uint,bp_longlong,bp_ulonglong,lp_int,lp_uint,lp_longlong,lp_ulonglong,_range_error,get_pylong,get_long,get_ulong

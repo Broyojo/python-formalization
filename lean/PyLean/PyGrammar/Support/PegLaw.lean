@@ -394,7 +394,6 @@ theorem key_is : KeyIs keywordOrName := by
       | nil => rfl
       | cons k ks => exact go_lookup t _ rfl h0 _ fun x hx => ht _ _ hi x hx
 
-def ofS (s : String) : List Nat := s.toList.map Char.toNat
 def nameTok (s : String) : NewToken := ⟨0, 1, 0, 1, (ofS s).length, ofS s, none⟩
 
 /-- Wrong: a name that starts like a reserved word is it. -/

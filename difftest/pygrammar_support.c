@@ -18,9 +18,13 @@ static const char *fatal_msg;
 #define tok_underflow_string tok_underflow_string8
 #include "Parser/tokenizer/utf8_tokenizer.c"
 #undef tok_underflow_string
+static int rl_ensure(const char *line, struct tok_state *tok, int lineno);
+#define _PyTokenizer_ensure_utf8 rl_ensure
 #include "Parser/tokenizer/readline_tokenizer.c"
+#undef _PyTokenizer_ensure_utf8
 
 static char *B;             /* the block; NUL to its end */
+static int freed;           /* _PyTokenizer_error_ret has freed it */
 #define CAP 4096
 
 static PyObject *item(PyObject *d, const char *k) { PyObject *v = PyDict_GetItemString(d, k); return v ? v : Py_None; }
@@ -56,7 +60,8 @@ static int scripted_underflow(struct tok_state *tok) {
 static struct tok_state *load(PyObject *d) {
     struct tok_state *tok = _PyTokenizer_tok_new();
     char *s; Py_ssize_t n;
-    if (!B) B = PyMem_Malloc(CAP);
+    if (!B || freed) B = PyMem_Malloc(CAP);
+    freed = 0;
     memset(B, 0, CAP);
     PyBytes_AsStringAndSize(item(d, "mem"), &s, &n);
     memcpy(B, s, n);
@@ -112,6 +117,7 @@ static int scripted_set_readline(struct tok_state *tok, const char *enc) {
 
 #define IS(n) (strcmp(fn, n) == 0)
 #include "pygrammar_support_peg.h"
+#include "pygrammar_support_iter.h"
 
 /* run(fn, state, args) -> (result, state) or the message of Py_FatalError */
 PyObject *tok_run(const char *fn, PyObject *st, PyObject *a) {
@@ -175,7 +181,8 @@ PyObject *tok_run(const char *fn, PyObject *st, PyObject *a) {
     else {
         Parser *p = NULL;
         A = a; seen = PyDict_New();
-        extra = peg_run(fn, tok, st, a, &p);
+        extra = iter_run(fn, tok, a);
+        if (!extra) extra = peg_run(fn, tok, st, a, &p);
         if (!extra) { PyErr_SetString(PyExc_KeyError, fn); return NULL; }
         PyObject *e = PyErr_GetRaisedException(), *ps = p ? pdump(p) : Py_NewRef(Py_None);
         extra = Py_BuildValue("(NNN)", extra, ps, seen);

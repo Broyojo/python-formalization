@@ -46,8 +46,9 @@ def handler : Handler := fun fn j =>
     -- hand-built 5-tuples `[type, str, srow, scol, erow, ecol]` (line `''`), which the tokenizer
     -- itself does not make: `Untokenizer().untokenize(tokens)`
     some do
-      let raw : List (Nat × List Nat × Int × Int × Int × Int) ← fromJson? (← field j "toks")
-      let ts := raw.map fun (ty, s, a, b, c, d) => (⟨ty, s, a, b, c, d, []⟩ : TokInfo)
+      let ts ← (← (← field j "toks").getArr?).toList.mapM fun t => do
+        let int (k : Nat) : Except String Int := do fromJson? (← t.getArrVal? k)
+        return (⟨← fromJson? (← t.getArrVal? 0), ← fromJson? (← t.getArrVal? 1), ← int 2, ← int 3, ← int 4, ← int 5, []⟩ : TokInfo)
       match untokenize ts with
       | some out => return Json.mkObj [("ok", toJson out)]
       | none => return Json.mkObj [("ok", Json.null)]

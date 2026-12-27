@@ -18,6 +18,7 @@ import warnings
 from pathlib import Path
 
 import common
+import pygrammar_support_iter as iters
 import pygrammar_support_peg as peg
 
 ROOT = Path(common.ROOT)
@@ -39,6 +40,7 @@ def build():
 LIB = build()
 LIB.tok_run.restype = ctypes.py_object
 LIB.tok_run.argtypes = [ctypes.c_char_p, ctypes.py_object, ctypes.py_object]
+iters.poke = LIB.tok_poke
 FIELDS = ["buf", "cur", "inp", "null", "start", "done", "lineno", "firstLineno", "startingCol", "col", "level", "lineStart",
           "multiLineStart", "decodingErred", "decState", "encoding", "enc", "contLine", "extra", "implicitNewline", "reportWarnings",
           "modeIndex"]
@@ -120,21 +122,23 @@ def run_tok(c):
         st[k] = text(c["st"].get(k))
     st["script"] = [(rc, bytes(b), done, move) for rc, b, done, move in c["st"].get("script", [])]
     fn = c["fn"][4:]
-    if fn in peg.FNS:
+    if fn in iters.FNS:
+        a = iters.to_args(c["args"], CLS)
+    elif fn in peg.FNS:
         a = peg.to_args(c["args"], CLS)
         st["toks"] = [tuple(raw(x) if i == 1 else x for i, x in enumerate(t)) for t in c["st"].get("toks", [])]
     else:
         a = {k: raw(v) for k, v in c["args"].items() if k != "warn"}
     if "cat" in a:
         a["cat"] = CLS[a["cat"]]
-    if a.get("exc"):
+    if a.get("exc") and fn not in iters.FNS:
         a["exc"] = CLS[a["exc"]["mro"][0]](a["exc"]["msg"])
     warn_env(c["args"].get("warn", []))
     r = LIB.tok_run(fn.encode(), st, a)
     if isinstance(r, str):
         return {"ok": r}
     v, d = r
-    v = peg.result(fn, v) if fn in peg.FNS else list(v) if isinstance(v, (bytes, tuple)) else v
+    v = iters.result(fn, v) if fn in iters.FNS else peg.result(fn, v) if fn in peg.FNS else list(v) if isinstance(v, (bytes, tuple)) else v
     out = [list(d[k]) if isinstance(d[k], bytes) else d[k] for k in FIELDS]
     for w in CALLS:
         w[4] = None if w[4] is None else list(map(ord, w[4]))
@@ -217,6 +221,8 @@ SET_ERR = [LookupError, SyntaxError, SubSyntaxError, ValueError, UnicodeError, O
 def gen(rng):
     fn = rng.choice(ONLY)
     st, a = state(rng), {}
+    if fn in iters.FNS:
+        return {"mod": "pygrammar", "fn": "sup." + fn, "st": st, "args": iters.gen(rng, fn, st)}
     if fn in peg.FNS:
         a = peg.gen(rng, fn, st, hooks(rng))
         return {"mod": "pygrammar", "fn": "sup." + fn, "st": st, "args": a}
@@ -285,7 +291,7 @@ def gen(rng):
 
 ONLY = ["containsNull", "nextc", "backup", "lookahead", "verifyEnd", "verifyIdentifier", "decimalTail", "continuationLine", "syntaxerror",
         "syntaxerrorKnown", "indenterror", "warnInvalidEscape", "parserWarn", "normalName", "codingSpec", "checkCodingSpec", "tokenSetup",
-        "typeCommentSetup", "tokNew", *peg.FNS]
+        "typeCommentSetup", "tokNew", *peg.FNS, *iters.FNS]
 
 if __name__ == "__main__":
     if "--only" in sys.argv:
